@@ -8,6 +8,9 @@ const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
+const Settings = preload("res://scripts/core/settings.gd")
+const OptionsList = preload("res://scripts/ui/options_list.gd")
+const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -50,7 +53,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_smoke_sim",
+		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 	]
 	for t in tests:
 		_current = t
@@ -1318,15 +1321,141 @@ func test_audio_sounds() -> void:
 		check(AudioScript.NAMES.has(AudioScript.sound_for(kind, {})), "Ton für %s bekannt" % kind)
 	for cmd in AudioScript.UI_SOUNDS:
 		check(AudioScript.NAMES.has(AudioScript.UI_SOUNDS[cmd]), "Menüton für %s bekannt" % cmd)
-	# Lautstärke-Schnittstelle für Optionsmenüs.
+	# Genau ein Satz Busse: Audio spielt auf den Bussen der Optionen, die Optionen regeln deren Lautstärke.
+	eq(AudioScript.SFX_BUS, Settings.BUS_SFX, "Effekte-Bus aus den Einstellungen")
+	eq(AudioScript.MUSIC_BUS, Settings.BUS_MUSIC, "Musik-Bus aus den Einstellungen")
+	var bus_names := {}
+	for i in AudioServer.bus_count:
+		var bn := AudioServer.get_bus_name(i)
+		check(not bus_names.has(bn), "Bus %s nur einmal" % bn)
+		bus_names[bn] = true
+	check(bus_names.has(Settings.BUS_SFX) and bus_names.has(Settings.BUS_MUSIC), "Busse aus default_bus_layout.tres")
+	for old in ["SFX", "Music"]:
+		check(not bus_names.has(old), "kein alter Bus %s" % old)
 	var a = AudioScript.new()
 	root.add_child(a)
-	a.set_volume("SFX", 0.5)
-	check(absf(a.get_volume("SFX") - 0.5) < 0.01, "SFX-Lautstärke 0.5")
-	a.set_volume("Music", 0.0)
-	eq(a.get_volume("Music"), 0.0, "Musik stumm")
-	a.set_volume("Music", 1.0)
-	check(absf(a.get_volume("Music") - 1.0) < 0.01, "Musik wieder voll")
 	a.play("dice")
 	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	var on_sfx := true
+	for c in a.get_children():
+		if c is AudioStreamPlayer and c != a._music and c.bus != Settings.BUS_SFX:
+			on_sfx = false
+	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
+	eq(a._music.bus, Settings.BUS_MUSIC, "Musik läuft auf dem Musik-Bus")
+	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
+	Settings.apply_audio({"music": 5, "sfx": 0})
+	check(AudioServer.is_bus_mute(si), "Option Effekte 0 schaltet die Effekte stumm")
+	Settings.apply_audio(Settings.defaults())
+	check(not AudioServer.is_bus_mute(si), "Standard: Effekte hörbar")
+	eq(AudioServer.bus_count, bus_names.size(), "apply_audio legt keine Busse doppelt an")
 	a.free()
+
+
+# --- Menüs und Optionen ------------------------------------------------------------
+
+const TEST_SETTINGS := "user://test_settings.cfg"
+
+
+func test_settings() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "fehlende Datei -> Standard")
+	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "board": "riesig"}
+	eq(Settings.save_settings(s, TEST_SETTINGS), OK, "speichern")
+	eq(Settings.load_settings(TEST_SETTINGS), s, "laden = gespeichert")
+	var bad := Settings.sanitize({"music": 99, "sfx": -4, "hold_to_show": "ja", "board": "winzig"})
+	eq(bad.music, Settings.VOLUME_MAX, "Lautstärke nach oben begrenzt")
+	eq(bad.sfx, 0, "Lautstärke nach unten begrenzt")
+	eq(bad.hold_to_show, false, "falscher Typ -> Standard")
+	eq(bad.board, "standard", "unbekannte Brettgröße -> Standard")
+	var f := FileAccess.open(TEST_SETTINGS, FileAccess.WRITE)
+	f.store_string("das ist [kein gültiges\nConfigFile")
+	f.close()
+	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "kaputte Datei -> Standard")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	check(Settings.volume_db(0) <= -60.0, "Stufe 0 = stumm")
+	check(is_equal_approx(Settings.volume_db(Settings.VOLUME_MAX), 0.0), "volle Stufe = 0 dB")
+	Settings.apply_audio({"music": 0, "sfx": 5})
+	var mi := AudioServer.get_bus_index(Settings.BUS_MUSIC)
+	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
+	check(mi >= 0 and si >= 0, "Busse Musik und Effekte angelegt")
+	check(AudioServer.is_bus_mute(mi), "Musik stumm")
+	check(not AudioServer.is_bus_mute(si), "Effekte hörbar")
+	Settings.apply_audio(Settings.defaults())
+	eq(AudioServer.get_bus_index(Settings.BUS_MUSIC), mi, "kein doppelter Bus")
+	for b in Settings.BOARD_SIZES:
+		check(Game.load_config("res://data/balance.json", b[0]).size() > 0, "Brettgröße %s in balance.json" % b[0])
+
+
+func test_options_list() -> void:
+	var o = OptionsList.new()
+	o.save_path = ""
+	o.setup({"music": 5, "sfx": 5, "hold_to_show": false, "board": "standard"})
+	var got := []
+	o.closed.connect(func(v): got.append(v))
+	eq(o.current_row(), "music", "startet bei Musik")
+	o.handle(&"right")
+	o.handle(&"right")
+	eq(o.values.music, 7, "Musik lauter")
+	for k in 20:
+		o.handle(&"left")
+	eq(o.values.music, 0, "nicht unter 0")
+	o.handle(&"down")
+	o.handle(&"down")
+	eq(o.current_row(), "hold_to_show", "dritte Zeile")
+	o.handle(&"accept")
+	eq(o.values.hold_to_show, true, "A schaltet um")
+	o.handle(&"down")
+	o.handle(&"right")
+	eq(o.values.board, "gross", "Brett weiter")
+	o.handle(&"left")
+	o.handle(&"left")
+	eq(o.values.board, "riesig", "Brett rückwärts im Kreis")
+	o.handle(&"up")
+	o.handle(&"up")
+	o.handle(&"up")
+	o.handle(&"up")
+	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
+	o.handle(&"accept")
+	eq(got.size(), 1, "Zurück schließt")
+	if got.size() == 1:
+		eq(got[0], {"music": 0, "sfx": 5, "hold_to_show": true, "board": "riesig"}, "Werte beim Schließen")
+	o.handle(&"back")
+	eq(got.size(), 2, "B schließt ebenfalls")
+	o.free()
+	Settings.apply_audio(Settings.defaults())
+
+
+func test_pause_menu() -> void:
+	var pm = PauseMenu.new()
+	pm.cfg = cfg
+	root.add_child(pm)
+	var resumed := [0]
+	var quit := [0]
+	pm.resumed.connect(func(): resumed[0] += 1)
+	pm.quit_confirmed.connect(func(): quit[0] += 1)
+	eq(pm.page, "main", "Startseite")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(pm.page, "rules", "Regeln")
+	pm.handle(&"back")
+	eq(pm.page, "main", "Regeln -> zurück")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(pm.page, "confirm", "Sicherheitsfrage")
+	pm.handle(&"accept")
+	eq(pm.page, "main", "Nein -> zurück")
+	eq(quit[0], 0, "Nein verlässt nicht")
+	eq(pm.page, "main", "Auswahl steht wieder auf Hauptmenü")
+	pm.handle(&"accept")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(quit[0], 1, "Ja verlässt")
+	pm.handle(&"start")
+	eq(resumed[0], 1, "+ setzt fort")
+	pm.show_main()
+	pm.handle(&"back")
+	eq(resumed[0], 2, "B auf der Startseite setzt fort")
+	var txt: String = PauseMenu.rules_text(cfg)
+	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
+	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
+	pm.free()

@@ -78,3 +78,25 @@ static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width
 	s.shadow_offset = Vector2(0, 3)
 	s.anti_aliasing = true
 	return s
+
+
+## Tischplatte aus Holzdielen als Hintergrund (Lobby, Menüs). Aufruf aus _draw().
+static func draw_table(ci: CanvasItem, size: Vector2) -> void:
+	ci.draw_rect(Rect2(Vector2.ZERO, size), WOOD_DARK)
+	var plank := 64.0
+	var y := 0.0
+	var i := 0
+	while y < size.y:
+		var shade := 0.03 * float((i * 7) % 3)
+		var col := WOOD.lerp(WOOD_DARK, 0.35 + shade)
+		ci.draw_rect(Rect2(0, y, size.x, plank - 2), col)
+		ci.draw_rect(Rect2(0, y + plank - 2, size.x, 2), Color(0, 0, 0, 0.35))
+		# versetzte Stoßfugen
+		var x := fmod(float(i * 397), 520.0) - 520.0
+		while x < size.x:
+			ci.draw_rect(Rect2(x, y, 2, plank - 2), Color(0, 0, 0, 0.22))
+			x += 520.0
+		y += plank
+		i += 1
+	# Vignette
+	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.18))

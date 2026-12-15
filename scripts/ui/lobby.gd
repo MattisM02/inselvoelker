@@ -3,6 +3,8 @@ extends Control
 ## Wird komplett per InputRouter-Signalen pro Gerät gesteuert (kein GUI-Fokus).
 
 signal start_requested(seats: Array, options: Dictionary)
+## B ohne eigenen Platz: zurück zum Hauptmenü.
+signal back_requested
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
@@ -21,6 +23,8 @@ var _people_ids: Array = []
 # Jeder Platz: {"device": int, "idx": int (Index in _people_ids), "locked": bool}
 var _seats: Array = []
 var _hold_to_show := false
+## Vorgaben aus den Optionen: {"hold_to_show": bool, "board": Preset}. Vor dem Einfügen setzen.
+var defaults: Dictionary = {}
 var _board_idx := 0
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
 var _board_info: Array = []
@@ -47,8 +51,7 @@ func _ready() -> void:
 ## Leert alle Plätze und Optionen (z. B. nach einer beendeten Partie).
 func reset() -> void:
 	_seats.clear()
-	_hold_to_show = false
-	_board_idx = _first_valid_board()
+	_apply_defaults()
 	_show_hint("")
 	_refresh()
 
@@ -85,7 +88,17 @@ func _load_peoples() -> void:
 			_board_info.append({})
 		else:
 			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg)})
+	_apply_defaults()
+
+
+## Option „Karten nur beim Halten“ und Brettgröße aus den Vorgaben (sonst aus / erste gültige Größe).
+func _apply_defaults() -> void:
+	_hold_to_show = bool(defaults.get("hold_to_show", false))
 	_board_idx = _first_valid_board()
+	var want := str(defaults.get("board", ""))
+	for i in BOARD_SIZES.size():
+		if BOARD_SIZES[i][0] == want and _board_valid(i):
+			_board_idx = i
 
 
 # --- Eingabe -----------------------------------------------------------------
@@ -102,6 +115,9 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			elif not _seats[seat].locked:
 				_lock(seat)
 		&"back":
+			if seat < 0 and _seats.is_empty():
+				back_requested.emit()
+				return
 			if seat >= 0:
 				if _seats[seat].locked:
 					_seats[seat].locked = false
@@ -294,25 +310,7 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
-	# Tischplatte aus Holzdielen.
-	draw_rect(Rect2(Vector2.ZERO, size), UITheme.WOOD_DARK)
-	var plank := 64.0
-	var y := 0.0
-	var i := 0
-	while y < size.y:
-		var shade := 0.03 * float((i * 7) % 3)
-		var col := UITheme.WOOD.lerp(UITheme.WOOD_DARK, 0.35 + shade)
-		draw_rect(Rect2(0, y, size.x, plank - 2), col)
-		draw_rect(Rect2(0, y + plank - 2, size.x, 2), Color(0, 0, 0, 0.35))
-		# versetzte Stoßfugen
-		var x := fmod(float(i * 397), 520.0) - 520.0
-		while x < size.x:
-			draw_rect(Rect2(x, y, 2, plank - 2), Color(0, 0, 0, 0.22))
-			x += 520.0
-		y += plank
-		i += 1
-	# Vignette
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.18))
+	UITheme.draw_table(self, size)
 
 
 func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -377,7 +375,7 @@ func _build_ui() -> void:
 	_hint_label.visible = false
 	info_box.add_child(_hint_label)
 
-	_controls_label = _label("A: Beitreten / Bestätigen    B: Zurück / Verlassen    ◀ ▶: Volk wählen (Platz 1 danach: Brettgröße)    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_controls_label = _label("A: Beitreten / Bestätigen    B: Verlassen (leer: Hauptmenü)    ◀ ▶: Volk (Platz 1 danach: Brett)    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	info_box.add_child(_controls_label)
 	if OS.is_debug_build():
 		var kb := _label("Tastatur: Enter/Leertaste = A    Esc = B    Pfeile/WASD    Y/Z = Y    Tab = +    (Test: mehrere Plätze möglich)", UITheme.FONT_SIZE_SMALL, Color(UITheme.PARCHMENT_DIM, 0.75), HORIZONTAL_ALIGNMENT_CENTER)

@@ -1,13 +1,14 @@
 extends Node
 ## Soundeffekte und Musik (Autoload "Audio").
-## Effekte laufen über den Bus "SFX", Musik über "Music". Beide Busse legt das Skript selbst an.
-## Lautstärke für Optionsmenüs: set_volume("SFX" | "Music" | "Master", 0.0 bis 1.0), get_volume(bus).
+## Effekte laufen über den Bus "Effekte", Musik über "Musik" (Namen aus settings.gd, Busse in
+## default_bus_layout.tres). Die Lautstärke regeln die Optionen über Settings.apply_audio().
 ## Spielereignisse: attach(game) verbindet game.event; welche Datei zu welchem Ereignis gehört,
 ## steht in sound_for(). Dateien: assets/sfx/<name>.ogg, Quellen in assets/sfx/LICENSES.md.
 
 const SFX_DIR := "res://assets/sfx/"
-const SFX_BUS := "SFX"
-const MUSIC_BUS := "Music"
+const Settings = preload("res://scripts/core/settings.gd")
+const SFX_BUS: String = Settings.BUS_SFX
+const MUSIC_BUS: String = Settings.BUS_MUSIC
 const POOL_SIZE := 8
 const NAMES: Array[String] = [
 	"dice", "build_road", "build_settlement", "build_city",
@@ -76,8 +77,6 @@ func _ready() -> void:
 func _setup() -> void:
 	if _music != null:
 		return
-	_ensure_bus(SFX_BUS)
-	_ensure_bus(MUSIC_BUS)
 	for n in NAMES:
 		var path := SFX_DIR + n + ".ogg"
 		if ResourceLoader.exists(path):
@@ -129,34 +128,6 @@ func play_music(path: String) -> void:
 
 func stop_music() -> void:
 	_music.stop()
-
-
-## Lautstärke eines Busses, linear von 0.0 (stumm) bis 1.0 (voll).
-func set_volume(bus: String, linear: float) -> void:
-	_setup()
-	var idx := AudioServer.get_bus_index(bus)
-	if idx < 0:
-		return
-	linear = clampf(linear, 0.0, 1.0)
-	AudioServer.set_bus_volume_db(idx, linear_to_db(linear) if linear > 0.0 else -80.0)
-	AudioServer.set_bus_mute(idx, linear <= 0.0)
-
-
-func get_volume(bus: String) -> float:
-	_setup()
-	var idx := AudioServer.get_bus_index(bus)
-	if idx < 0 or AudioServer.is_bus_mute(idx):
-		return 0.0
-	return clampf(db_to_linear(AudioServer.get_bus_volume_db(idx)), 0.0, 1.0)
-
-
-func _ensure_bus(bus: String) -> void:
-	if AudioServer.get_bus_index(bus) >= 0:
-		return
-	AudioServer.add_bus()
-	var idx := AudioServer.bus_count - 1
-	AudioServer.set_bus_name(idx, bus)
-	AudioServer.set_bus_send(idx, "Master")
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
