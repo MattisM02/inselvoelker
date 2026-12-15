@@ -123,6 +123,7 @@ func _render() -> void:
 		var key: String = ROWS[i]
 		var row := PanelContainer.new()
 		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(6)
 		sb.content_margin_left = 12
 		sb.content_margin_right = 12
 		sb.content_margin_top = 4

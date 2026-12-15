@@ -258,7 +258,7 @@ func show_hand(game, p: int) -> void:
 		row.add_child(_res_icon(r, 28))
 		var l := Label.new()
 		l.text = "%s  %d" % [Res.NAMES[r], pl.res[r]]
-		UITheme.res_text(l, 20)
+		UITheme.res_text(l, 20, Res.COLORS[r])
 		# Keine Karte dieser Sorte: Kachel zurücknehmen, damit die vorhandenen ins Auge fallen.
 		if pl.res[r] == 0:
 			cell.modulate = Color(1, 1, 1, 0.6)

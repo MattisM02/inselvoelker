@@ -1537,11 +1537,12 @@ func test_theme_fonts_and_panels() -> void:
 		check(not src.contains("◀") and not src.contains("▶"), "%s: keine winzigen ◀ ▶" % path)
 	for f in ["OFL-Alegreya.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
 		check(FileAccess.file_exists("res://assets/fonts/" + f), "Lizenz %s liegt bei" % f)
-	# Holzpaneel: kantig (Ecke deckend, Stil blocky), deckende Mitte, gleiche Textur aus dem Zwischenspeicher.
+	# Holzpaneel: runde (durchsichtige) Ecke, Tintenkontur am Rand, deckende Mitte, Textur aus dem Zwischenspeicher.
 	var wp: StyleBoxTexture = UiThemeScript.wood_panel(UiThemeScript.GOLD)
 	var img: Image = wp.texture.get_image()
 	eq(img.get_width(), UiThemeScript.WOOD_TEX, "Holztextur-Größe")
-	check(img.get_pixel(0, 0).a > 0.9, "Ecke kantig (nicht abgerundet)")
+	check(img.get_pixel(0, 0).a < 0.05, "Ecke abgerundet")
+	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, 1).is_equal_approx(Color(UiThemeScript.INK, 1.0)), "Comic-Kontur in Tinte")
 	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
 	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")
@@ -1557,13 +1558,15 @@ func test_theme_fonts_and_panels() -> void:
 		var plain: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r])
 		var sel: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], true)
 		check(sel.border_color == UiThemeScript.GOLD and plain.border_color != UiThemeScript.GOLD, "%s: nur die gewählte Kachel hat Goldrand" % Res.NAMES[r])
-		check(plain.border_color.get_luminance() < 0.25, "%s: Normalrand dunkel (Gold hebt sich ab)" % Res.NAMES[r])
-		check(sel.border_width_left > plain.border_width_left and sel.bg_color.get_luminance() > plain.bg_color.get_luminance(), "%s: Auswahl dicker und heller" % Res.NAMES[r])
-		# Heller Text hat zusätzlich einen Tintenumriss (res_text), daher reicht mittlere Helligkeit.
-		check(plain.bg_color.get_luminance() < 0.5, "%s: Fläche dunkel genug für hellen Text mit Umriss" % Res.NAMES[r])
+		check(plain.border_color.get_luminance() < 0.25, "%s: Normalkontur dunkel (Gold hebt sich ab)" % Res.NAMES[r])
+		check(sel.border_width_left > plain.border_width_left, "%s: Auswahl mit dickerem Rand" % Res.NAMES[r])
+		var tc: Color = UiThemeScript.res_text_color(Res.COLORS[r])
+		for bg in [plain.bg_color, sel.bg_color]:
+			check(UiThemeScript.contrast(tc, bg) >= 4.5, "%s: Text lesbar (Kontrast %.1f)" % [Res.NAMES[r], UiThemeScript.contrast(tc, bg)])
 	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
 		check(FileAccess.get_file_as_string(path).contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
-	# Stil „blocky“: keine runden Ecken an Kacheln und schlichten Panels.
-	eq(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left, 0, "Rohstoff-Kachel kantig")
-	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, 0, "Panel kantig")
-	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a > 0.9, "Pergament kantig")
+	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
+	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
+	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
+	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
+	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")

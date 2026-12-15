@@ -418,6 +418,10 @@ func _build_card(i: int) -> Dictionary:
 	join_a.custom_minimum_size = Vector2(64, 64)
 	var circle := StyleBoxFlat.new()
 	circle.bg_color = UITheme.GOLD
+	circle.set_corner_radius_all(32)
+	circle.border_color = UITheme.INK
+	circle.set_border_width_all(UITheme.OUTLINE)
+	circle.anti_aliasing = true
 	join_a.add_theme_stylebox_override("normal", circle)
 	join_a.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	join_a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -475,6 +479,9 @@ func _build_card(i: int) -> Dictionary:
 func _badge_style(col: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
+	s.set_corner_radius_all(8)
+	s.border_color = UITheme.INK
+	s.set_border_width_all(2)
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 1

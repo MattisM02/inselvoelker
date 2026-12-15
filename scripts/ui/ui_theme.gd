@@ -38,9 +38,12 @@ const BOLD_WEIGHT := 760
 const LINE_TRIM_TOP := -4
 const LINE_TRIM_BOTTOM := -3
 
-## Holzpaneel-Textur: Kantenlänge und 9-Patch-Rand (Rand und Innenkante bleiben unverzerrt).
+## Holzpaneel-Textur: Kantenlänge und 9-Patch-Rand (Kontur, Rand und runde Ecken bleiben unverzerrt).
 const WOOD_TEX := 192
 const WOOD_MARGIN := 22
+## Comicstil: runde Ecken und eine klare dunkle Kontur (Tinte) um Flächen und Kacheln.
+const CORNER := 12
+const OUTLINE := 3
 
 static var _fonts := {}
 static var _textures := {}
@@ -150,8 +153,8 @@ static func title_label(text: String, font_size: int = FONT_SIZE_TITLE) -> Label
 
 # --- Flächen ----------------------------------------------------------------------
 
-## Kantiges Panel mit Rand und Innenabstand (schlicht, ohne Maserung).
-static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width: int = 2, radius: int = 0) -> StyleBoxFlat:
+## Schlichtes Panel mit Rand und Innenabstand (flach, ohne Maserung).
+static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width: int = 2, radius: int = CORNER) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
 	s.border_color = border
@@ -168,34 +171,55 @@ static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width
 	return s
 
 
-## Rohstoff-Kachel (Hand, Handel, Auswahl): schlichte, flache Fläche in der Rohstofffarbe, dunkel genug für
-## hellen Text, dunkler Rand. selected: dicker Goldrand und hellere Fläche (der dunkle Normalrand sorgt
-## dafür, dass Gold auch neben Getreide eindeutig ist).
-## Überall gleich, damit derselbe Rohstoff überall gleich aussieht (docs/stil.md).
+## Rohstoff-Kachel (Hand, Handel, Auswahl), Comicstil: kräftige flache Rohstofffarbe, klare dunkle Kontur,
+## runde Ecken. Die Fläche ist leicht abgedunkelt, damit heller Text mit Tintenumriss lesbar bleibt.
+## selected: dicker Goldrand, Fläche unverändert (Textkontrast). Die dunkle Normalkontur sorgt dafür, dass Gold auch neben
+## Getreide eindeutig ist). Überall gleich, damit derselbe Rohstoff überall gleich aussieht (docs/stil.md).
 static func res_tile(color: Color, selected := false, margin := 4) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = color.darkened(0.25 if selected else 0.42)
-	s.border_color = GOLD if selected else color.darkened(0.7)
-	s.set_border_width_all(4 if selected else 2)
+	s.bg_color = color.darkened(0.3)
+	s.border_color = GOLD if selected else INK
+	s.set_border_width_all(4 if selected else OUTLINE)
+	s.set_corner_radius_all(8)
 	s.content_margin_left = margin + 2
 	s.content_margin_right = margin + 2
 	s.content_margin_top = margin
 	s.content_margin_bottom = margin
+	s.anti_aliasing = true
 	return s
 
 
-## Text auf einer Rohstoff-Kachel: Pergament mit Tintenumriss, auf jeder Rohstofffarbe lesbar.
-static func res_text(l: Label, font_size: int) -> void:
+## Textfarbe auf einer Rohstoff-Kachel dieser Farbe: Tinte auf hellen Farben (Wolle, Getreide),
+## Pergament auf dunklen – jeweils die mit dem höheren Kontrast.
+static func res_text_color(color: Color) -> Color:
+	var bg := color.darkened(0.3)
+	return INK if contrast(INK, bg) >= contrast(PARCHMENT, bg) else PARCHMENT
+
+
+## Kontrastverhältnis zweier Farben nach WCAG (1 bis 21; Text gut lesbar ab 4,5).
+static func contrast(a: Color, b: Color) -> float:
+	var la := _rel_luminance(a)
+	var lb := _rel_luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+static func _rel_luminance(c: Color) -> float:
+	var l := c.srgb_to_linear()
+	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+
+
+## Text auf einer Rohstoff-Kachel der Farbe color: kontrastreiche Farbe (res_text_color), ohne Schatten.
+static func res_text(l: Label, font_size: int, color: Color) -> void:
 	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", PARCHMENT)
-	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_color_override("font_color", res_text_color(color))
+	l.add_theme_constant_override("outline_size", 0)
 	l.add_theme_constant_override("shadow_outline_size", 0)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 
 
-## Holzpaneel: kantige Holzfläche mit ruhiger Maserung, farbigem Rand und heller Innenkante, ohne
-## Verzierungen (Stil: blocky, schlicht). border: Randfarbe (z. B. Volksfarbe), opacity: Deckkraft der
-## Holzfläche, tint: Lasur (Farbe, Stärke = Alpha), z. B. ein Hauch Volksfarbe.
+## Holzpaneel im Comicstil: flache Holzfläche mit kaum sichtbarer Maserung, klare dunkle Außenkontur,
+## farbiger Rand, runde Ecken, keine Verzierungen. border: Randfarbe (z. B. Volksfarbe), opacity: Deckkraft
+## der Holzfläche, tint: Lasur (Farbe, Stärke = Alpha), z. B. ein Hauch Volksfarbe.
 static func wood_panel(border: Color = PANEL_BORDER, opacity := 0.96, border_width := 3, tint := Color(0, 0, 0, 0)) -> StyleBoxTexture:
 	var key := "wood|%s|%.2f|%d|%s" % [border.to_html(), opacity, border_width, tint.to_html()]
 	if not _textures.has(key):
@@ -203,7 +227,7 @@ static func wood_panel(border: Color = PANEL_BORDER, opacity := 0.96, border_wid
 	return _texture_box(_textures[key], 16, 12)
 
 
-## Pergamentfläche: kantig, helles Creme, leicht fleckig, gerade Tintenkante. Text darauf in INK.
+## Pergamentfläche im Comicstil: flaches Creme, klare Tintenkontur, runde Ecken. Text darauf in INK.
 static func parchment_panel() -> StyleBoxTexture:
 	if not _textures.has("parchment"):
 		_textures["parchment"] = ImageTexture.create_from_image(_parchment_image())
@@ -224,9 +248,21 @@ static func _texture_box(tex: Texture2D, margin_x: int, margin_y: int) -> StyleB
 	return s
 
 
-## Abstand eines Pixels (Mitte x, y) zum nächsten Rand eines Quadrats der Kantenlänge n; > 0 innen.
-static func _inside_dist(x: float, y: float, n: float) -> float:
-	return minf(minf(x, n - x), minf(y, n - y))
+## Abstand eines Punkts zum Rand eines abgerundeten Quadrats (Kantenlänge n, Eckradius r); > 0 innen.
+static func _inside_dist(x: float, y: float, n: float, r: float) -> float:
+	var h := n * 0.5
+	var qx := absf(x - h) - (h - r)
+	var qy := absf(y - h) - (h - r)
+	return -(Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - r)
+
+
+## Gemeinsamer Rand für Holz und Pergament: außen die Tintenkontur (OUTLINE), weich gegen den Hintergrund.
+static func _outline(col: Color, d: float) -> Color:
+	if d < OUTLINE:
+		col = Color(INK, 1.0)
+	if d < 0.5:
+		col.a *= maxf(d + 0.5, 0.0)
+	return col
 
 
 static func _wood_image(border: Color, opacity: float, bw: int, tint: Color) -> Image:
@@ -237,36 +273,31 @@ static func _wood_image(border: Color, opacity: float, bw: int, tint: Color) -> 
 	noise.frequency = 0.05
 	for y in n:
 		for x in n:
-			var d := _inside_dist(x + 0.5, y + 0.5, n)
-			# Maserung: lange waagrechte Fasern, leicht gewellt.
+			var d := _inside_dist(x + 0.5, y + 0.5, n, CORNER)
+			if d <= -0.5:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			# Flaches Holz, nur ein Hauch Maserung (lange waagrechte Fasern).
 			var g := noise.get_noise_2d(x * 0.18, y * 2.4)
-			var ring := sin((y + g * 16.0) * 0.5) * 0.5 + 0.5
-			var col := WOOD_DARK.lerp(WOOD, 0.55 + 0.35 * g).lerp(WOOD_LIGHT, 0.16 * ring)
+			var col := WOOD.lerp(WOOD_DARK, 0.35 + 0.12 * g)
 			col = col.lerp(Color(tint.r, tint.g, tint.b), tint.a)
 			col.a = opacity
-			if d < bw:
-				col = border.darkened(0.25 if d < 1.0 else 0.0)
-			elif d < bw + 2:
-				col = col.lerp(WOOD_LIGHT.lightened(0.25), 0.5)  # helle Innenkante, gerade
-				col.a = opacity
-			img.set_pixel(x, y, col)
+			if d < OUTLINE + bw:
+				col = Color(border, 1.0)
+			img.set_pixel(x, y, _outline(col, d))
 	return img
 
 
 static func _parchment_image() -> Image:
 	var n := WOOD_TEX
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var noise := FastNoiseLite.new()
-	noise.seed = 23
-	noise.frequency = 0.04
 	for y in n:
 		for x in n:
-			var d := _inside_dist(x + 0.5, y + 0.5, n)
-			var spot := noise.get_noise_2d(x, y)
-			var col := PARCHMENT.lerp(PARCHMENT_DIM, 0.2 + 0.15 * spot)
-			if d < 2.0:
-				col = INK.lerp(col, 0.3)  # gerade Tintenkante
-			img.set_pixel(x, y, col)
+			var d := _inside_dist(x + 0.5, y + 0.5, n, CORNER)
+			if d <= -0.5:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			img.set_pixel(x, y, _outline(PARCHMENT, d))
 	return img
 
 

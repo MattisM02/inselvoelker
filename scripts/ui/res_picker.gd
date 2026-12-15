@@ -92,17 +92,17 @@ func _render() -> void:
 		v.add_child(ic)
 		var lbl := Label.new()
 		lbl.text = Res.NAMES[i]
-		UITheme.res_text(lbl, 16 if Res.NAMES[i].length() > 5 else 18)
+		UITheme.res_text(lbl, 16 if Res.NAMES[i].length() > 5 else 18, Res.COLORS[i])
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(lbl)
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if mode == "counts":
 			val.text = str(_counts[i])
-			UITheme.res_text(val, 26)
+			UITheme.res_text(val, 26, Res.COLORS[i])
 		else:
 			val.text = str(_info[i])
-			UITheme.res_text(val, 18)
+			UITheme.res_text(val, 18, Res.COLORS[i])
 			if not _enabled[i]:
 				cell.modulate = Color(1, 1, 1, 0.4)
 		v.add_child(val)
