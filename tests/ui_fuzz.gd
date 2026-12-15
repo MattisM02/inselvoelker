@@ -3,17 +3,22 @@ extends Node
 ## so wie Spieler an der Tastatur (im Debug-Build darf die Tastatur alle Plätze belegen).
 ## Aufruf: godot --path . res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --shots=<ordner> --players=4
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
+##   [--board-size=<0|1|2>] Brettgröße in der Lobby wählen: Normal, Groß, Sehr groß (Standard 0)
 ## Ohne --headless entstehen Screenshots im angegebenen Ordner.
 
 const Game = preload("res://scripts/core/game.gd")
 ## Frames, die nach dem Sieg bis zur wieder bedienbaren Auswahl vergehen dürfen.
 const RETURN_TIMEOUT := 300
+## Erwarteter Brettradius je Lobby-Auswahl (Normal, Groß, Sehr groß).
+const BOARD_RADII: Array[int] = [2, 3, 4]
 
 var _main: Node
 var _rng := RandomNumberGenerator.new()
 var _steps := 3000
 var _shots := ""
 var _players := 4
+var _board_size := 0
+var _board_checked := false
 var _step := 0
 var _shot_no := 0
 var _lobby_script: Array = []
@@ -45,6 +50,8 @@ func _ready() -> void:
 			_rich = true
 		elif a.begins_with("--players="):
 			_players = int(a.get_slice("=", 1))
+		elif a.begins_with("--board-size="):
+			_board_size = int(a.get_slice("=", 1))
 	_rng.seed = input_seed
 	if game_seed < 0:
 		game_seed = absi(input_seed)
@@ -63,6 +70,12 @@ func _ready() -> void:
 		for k in i:
 			_lobby_script.append(&"right")
 		_lobby_script.append(&"accept")
+	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ◀ ▶. Ohne --board-size einmal hin und zurück.
+	if _board_size > 0:
+		for k in _board_size:
+			_lobby_script.append(&"right")
+	else:
+		_lobby_script.append_array([&"right", &"left"])
 	_lobby_script.append(&"start")
 
 
@@ -91,6 +104,13 @@ func _process(_delta: float) -> void:
 			_finish("FEHLER: Partie startete nicht.")
 		return
 	var game = gs.game
+	if not _board_checked:
+		_board_checked = true
+		var want: int = BOARD_RADII[clampi(_board_size, 0, BOARD_RADII.size() - 1)]
+		if game.board.radius != want:
+			_finish("FEHLER: Brettgröße aus der Lobby nicht übernommen (Radius %d statt %d)." % [game.board.radius, want])
+			return
+		print("UI_FUZZ Brett aus der Lobby: Radius %d, %d Häfen" % [game.board.radius, game.board.harbors.size()])
 	_seen_phases[game.phase] = true
 	_max_turn = maxi(_max_turn, game.turn_number)
 	var view_key := "%s_%s" % [gs.mode, Game.Phase.keys()[game.phase]]
