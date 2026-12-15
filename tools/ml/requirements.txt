@@ -1,0 +1,5 @@
+gymnasium==1.4.0
+numpy==2.5.5
+sb3_contrib==2.9.2
+stable_baselines3==2.9.2
+torch==2.15.0+cpu
