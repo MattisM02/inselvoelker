@@ -1,81 +1,113 @@
-# Inselvölker – Spielbeschreibung und Entwicklungsplan
-
+Inselvölker – Spielbeschreibung und Entwicklungsplan
 Dec 15, 2026 @Mattis
-
 Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt ist. Alles andere entscheidest du selbst, etwa Architektur, Code-Struktur, Kamera, UI-Layout, Inselgröße und Zusammensetzung des Kartenstapels.
-
-## Rahmen
-
-- Godot 4, GDScript.
-- 3D im Brettspiel-Look: Spielbrett auf einem Tisch, Figuren wie aus Holz, Low-Poly. Bis die Regeln vollständig laufen, nur Platzhaltergrafik.
-- 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller.
-- Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.
-- Nicht in Version 1: Online-Modus, KI-Gegner.
-
-## Spielregeln
-
+Rahmen
+• Godot 4, GDScript.
+• 3D im Brettspiel-Look: Spielbrett auf einem Tisch, Figuren wie aus Holz, Low-Poly. Bis die Regeln vollständig laufen, nur Platzhaltergrafik.
+• 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller.
+• Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.
+• Nicht in Version 1: Online-Modus, KI-Gegner.
+Spielregeln
 Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen.
-
-**Spielfeld:** zufällig erzeugte Insel aus Sechseckfeldern, umgeben von Meer. Jedes Landfeld trägt eine Zahl von 2 bis 12 außer 7. Häfen an der Küste tauschen 3:1 (beliebiger Rohstoff) oder 2:1 (ein bestimmter Rohstoff).
-
-**Landschaften:** Wald → Holz · Hügel → Lehm · Weideland → Wolle · Ackerland → Getreide · Gebirge → Erz · Wüste → nichts, Startfeld des Sturms.
-
-**Aufbau:** Jeder wählt ein Volk, jedes Volk nur einmal. Reihum setzt jeder 1 Siedlung und 1 angrenzende Straße, danach in umgekehrter Reihenfolge noch einmal. Die zweite Siedlung bringt sofort je 1 Rohstoff der angrenzenden Felder.
-
-**Zug:**
-
-1. Mit 2 Würfeln würfeln. Felder mit dieser Zahl produzieren: 1 Karte pro angrenzender Siedlung, 2 pro Stadt.
-2. Handeln und bauen in beliebiger Reihenfolge. Gehandelt wird nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen.
-3. Höchstens 1 Entwicklungskarte ausspielen.
-4. Volksfähigkeit einsetzen, falls aufgeladen.
-5. Zug beenden.
-
-**Baukosten:**
-
-| Bau | Kosten |
-| --- | --- |
-| Straße | 1 Holz, 1 Lehm |
-| Siedlung | 1 Holz, 1 Lehm, 1 Wolle, 1 Getreide |
-| Stadt (ersetzt eine Siedlung) | 3 Erz, 2 Getreide |
-| Entwicklungskarte | 1 Wolle, 1 Getreide, 1 Erz |
-
+Spielfeld: zufällig erzeugte Insel aus Sechseckfeldern, umgeben von Meer. Jedes Landfeld trägt eine Zahl von 2 bis 12 außer 7. Häfen an der Küste tauschen 3:1 (beliebiger Rohstoff) oder 2:1 (ein bestimmter Rohstoff).
+Landschaften: Wald → Holz · Hügel → Lehm · Weideland → Wolle · Ackerland → Getreide · Gebirge → Erz · Wüste → nichts, Startfeld des Sturms.
+Aufbau: Jeder wählt ein Volk, jedes Volk nur einmal. Reihum setzt jeder 1 Siedlung und 1 angrenzende Straße, danach in umgekehrter Reihenfolge noch einmal. Die zweite Siedlung bringt sofort je 1 Rohstoff der angrenzenden Felder.
+Zug:
+1.  Mit 2 Würfeln würfeln. Felder mit dieser Zahl produzieren: 1 Karte pro angrenzender Siedlung, 2 pro Stadt.
+2.  Handeln und bauen in beliebiger Reihenfolge. Gehandelt wird nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen.
+3.  Höchstens 1 Entwicklungskarte ausspielen.
+4.  Volksfähigkeit einsetzen, falls aufgeladen.
+5.  Zug beenden.
+Baukosten:
+Bau
+Kosten
+Straße
+1 Holz, 1 Lehm
+Siedlung
+1 Holz, 1 Lehm, 1 Wolle, 1 Getreide
+Stadt (ersetzt eine Siedlung)
+3 Erz, 2 Getreide
+Entwicklungskarte
+1 Wolle, 1 Getreide, 1 Erz
 Neue Siedlungen liegen am eigenen Straßennetz und halten mindestens zwei Kanten Abstand zu jedem anderen Gebäude.
-
-**Die 7:** Niemand produziert. Wer mehr als 7 Rohstoffkarten hat, wirft die Hälfte ab (abgerundet). Der aktive Spieler versetzt den Sturm auf ein anderes Feld, das dann nicht produziert. Danach zieht er einem Spieler mit Gebäude an diesem Feld 1 zufällige Karte.
-
-**Entwicklungskarten:** Wächter (Sturm versetzen und 1 Karte ziehen) · Wegebau (2 Straßen gratis) · Fund (2 beliebige Rohstoffe aus der Bank) · Handelsmonopol (einen Rohstoff nennen, alle geben dir ihre Karten dieser Art) · Siegpunkt (1 verdeckter Punkt).
-
-**Siegpunkte:** Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 (mind. 5 zusammenhängende Straßen, länger als alle anderen) · Stärkste Wache 2 (mind. 3 ausgespielte Wächter, mehr als alle anderen).
-
-## Völker
-
+Die 7: Niemand produziert. Wer mehr als 7 Rohstoffkarten hat, wirft die Hälfte ab (abgerundet). Der aktive Spieler versetzt den Sturm auf ein anderes Feld, das dann nicht produziert. Danach zieht er einem Spieler mit Gebäude an diesem Feld 1 zufällige Karte.
+Entwicklungskarten: Wächter (Sturm versetzen und 1 Karte ziehen) · Wegebau (2 Straßen gratis) · Fund (2 beliebige Rohstoffe aus der Bank) · Handelsmonopol (einen Rohstoff nennen, alle geben dir ihre Karten dieser Art) · Siegpunkt (1 verdeckter Punkt).
+Siegpunkte: Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 (mind. 5 zusammenhängende Straßen, länger als alle anderen) · Stärkste Wache 2 (mind. 3 ausgespielte Wächter, mehr als alle anderen).
+Völker
 Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Codeänderung anpassbar sein.
-
-| Volk | Spielweise | Passiv | Aktiv (Abklingzeit) | Schwäche |
-| --- | --- | --- | --- | --- |
-| Handelsliga | Tauschen statt selbst produzieren | Bankhandel 3:1 statt 4:1 | Markttag (3 Züge): 1 Rohstoff 1:1 mit der Bank tauschen | Muss bei einer 7 schon ab 7 Karten abwerfen statt ab 8 |
-| Bergvolk | Früh auf Städte gehen | Städte kosten 2 Erz statt 3 | Tiefer Stollen (4 Züge): 1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt | Bankhandel 5:1 statt 4:1 |
-| Waldläufer | Breit ausdehnen, Sturm aushalten | Ein Feld mit Sturm liefert ihnen trotzdem 1 Karte pro Gebäude | Pfadfinder (3 Züge): 1 Straße kostenlos bauen | Städte kosten 4 Erz statt 3 |
-| Seefahrerbund | Küste und Häfen nutzen, Führende bremsen | Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt | Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen | Siedlungen abseits der Küste kosten 1 Holz extra |
-
-- Aktive Fähigkeiten nur im eigenen Zug nach dem Würfeln, höchstens einmal pro Zug. Die Abklingzeit zählt eigene Züge und startet leer.
-- Jedes Volk hat eine Farbe und ein Symbol, damit es auch ohne Farbsehen erkennbar ist.
-- Balancing-Ziel: Jedes Volk gewinnt 22–28 % der 4er-Partien. Dafür eine Headless-Simulation mit Bots bauen, nur fürs Balancing, nicht als spielbare Gegner.
-
-## Handkarten und Controller
-
-- **Beitritt:** „A drücken“ weist dem Controller einen Spielerplatz zu. Danach wählt jeder sein Volk mit dem eigenen Controller.
-- **Sichtbarkeit:** Rohstoff- und Entwicklungskarten sieht nur der aktive Spieler. Für alle anderen wird nur die Anzahl angezeigt.
-- **Zugwechsel:** Karten sofort ausblenden. Dann ein Zwischenbildschirm „\[Volk\] ist am Zug – A drücken“, den nur der Controller dieses Spielers bestätigen kann. Erst danach seine Karten einblenden.
-- **Option:** Karten nur sichtbar, solange eine Taste gehalten wird.
-- **Handelsangebot:** Der Empfänger sieht nur das Angebot und ob er es bezahlen kann. Er nimmt mit seinem eigenen Controller an oder lehnt ab.
-- **Abwerfen bei 7:** Betroffene Spieler nacheinander, jeweils mit Zwischenbildschirm.
-- **Diebstahl:** Öffentlich erscheint nur „1 Karte gestohlen“.
-- **Controller getrennt:** Das Spiel pausiert, bis ein Gerät den Platz übernimmt.
-
-## Reihenfolge
-
-1. Alle Regeln und den lokalen Multiplayer mit Platzhaltergrafik umsetzen, bis eine komplette Partie spielbar ist.
-2. Die Völker einbauen.
-3. Grafik und Sound: 3D-Modelle und Bilder liefere ich teils aus Higgsfield (glTF), Musik aus einem separaten Tool. Platzhalter so anlegen, dass sie sich einfach austauschen lassen.
-4. Balancing, Menüs und ein kurzes Tutorial.
+Volk
+Spielweise
+Passiv
+Aktiv (Abklingzeit)
+Schwäche
+Handelsliga
+Tauschen statt selbst produzieren
+Bankhandel 3:1 statt 4:1
+Markttag (3 Züge): 1 Rohstoff 1:1 mit der Bank tauschen
+Muss bei einer 7 schon ab 7 Karten abwerfen statt ab 8
+Bergvolk
+Früh auf Städte gehen
+Städte kosten 2 Erz statt 3
+Tiefer Stollen (4 Züge): 1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt
+Bankhandel 5:1 statt 4:1
+Waldläufer
+Breit ausdehnen, Sturm aushalten
+Ein Feld mit Sturm liefert ihnen trotzdem 1 Karte pro Gebäude
+Pfadfinder (3 Züge): 1 Straße kostenlos bauen
+Städte kosten 4 Erz statt 3
+Seefahrerbund
+Küste und Häfen nutzen, Führende bremsen
+Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt
+Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen
+Siedlungen abseits der Küste kosten 1 Holz extra
+• Aktive Fähigkeiten nur im eigenen Zug nach dem Würfeln, höchstens einmal pro Zug. Die Abklingzeit zählt eigene Züge und startet leer.
+• Jedes Volk hat eine Farbe und ein Symbol, damit es auch ohne Farbsehen erkennbar ist.
+• Balancing-Ziel: Jedes Volk gewinnt 22–28 % der 4er-Partien. Dafür eine Headless-Simulation mit Bots bauen, nur fürs Balancing, nicht als spielbare Gegner.
+Handkarten und Controller
+• Beitritt: „A drücken“ weist dem Controller einen Spielerplatz zu. Danach wählt jeder sein Volk mit dem eigenen Controller.
+• Sichtbarkeit: Rohstoff- und Entwicklungskarten sieht nur der aktive Spieler. Für alle anderen wird nur die Anzahl angezeigt.
+• Zugwechsel: Karten sofort ausblenden. Dann ein Zwischenbildschirm „[Volk] ist am Zug – A drücken“, den nur der Controller dieses Spielers bestätigen kann. Erst danach seine Karten einblenden.
+• Option: Karten nur sichtbar, solange eine Taste gehalten wird.
+• Handelsangebot: Der Empfänger sieht nur das Angebot und ob er es bezahlen kann. Er nimmt mit seinem eigenen Controller an oder lehnt ab.
+• Abwerfen bei 7: Betroffene Spieler nacheinander, jeweils mit Zwischenbildschirm.
+• Diebstahl: Öffentlich erscheint nur „1 Karte gestohlen“.
+• Controller getrennt: Das Spiel pausiert, bis ein Gerät den Platz übernimmt.
+Assets mit Higgsfield
+Du darfst Assets über die Higgsfield-CLI erzeugen, mit höchstens 1.200 Credits für die gesamte Grafikphase. Kosten pro Versuch laut Higgsfield-Kostenabfrage, Stand Dezember 2026:
+Asset
+Menge
+Modell und Kosten pro Versuch
+Landfelder inkl. Meer und Küste
+8
+Tripo Text-to-3D, 5 Credits
+Spielfiguren: Straße, Siedlung, Stadt je Volk
+12
+Tripo, 5 Credits. Meshy 6 (25 Credits) nur, wenn Tripo nicht reicht
+Sturm, Würfel, Hafen, Zahlenchip
+4
+Tripo, 5 Credits
+Kartenmotive, Volkswappen, Porträts
+18
+Standard-Bildmodell in 1k, 1–2 Credits
+Hintergrundmusik, instrumental, loopbar
+3 Stücke à ca. 2 Min.
+ElevenLabs Music v2.5, ca. 17 Credits
+• Stil: Low-Poly, Figuren wie bemaltes Holz, eine gemeinsame Farbpalette, jedes Volk in seiner Farbe. 3D als GLB mit höchstens 5.000 Flächen.
+• Kosten: Vor jeder Generierung die Kosten abfragen. Jede Generierung mit Asset, Modell und Credits in assets/credits_log.csv eintragen.
+• Grenzen: Höchstens 4 Versuche pro Asset, danach mich fragen. Bei 960 Credits (80 %) anhalten und mich fragen.
+• Nur ein Agent erzeugt Assets, auch wenn mehrere parallel arbeiten.
+• Ohne meine Zustimmung nicht: Videos, Upscaling, teurere Modelle als oben.
+• Soundeffekte nicht aus Higgsfield, sondern aus einer freien CC0-Bibliothek.
+Freigabe per Storyboard (Pflicht für jeden Agenten, ohne Ausnahme)
+Vor jeder Aktion, die Higgsfield-Credits verbraucht (Bild, Video, 3D, Musik, Upscaling, jeder Neuversuch):
+1.  Storyboard ohne Credits erstellen: eine grobe Fassung dessen, was entstehen soll, z. B. Skizze, Blockout in Godot oder Blender, Layout als SVG oder Mockup mit Platzhaltern. Bei Musik: Stimmung, Tempo, Instrumente und Länge als Text.
+2.  Screenshot über die Telegram-Verbindung an mich schicken, dazu: Asset, Zweck, geplanter Prompt, Modell, Einstellungen, Kosten laut Kostenabfrage, Versuch Nr. x von 4, aktueller Budgetstand.
+3.  Auf meine Freigabe warten. Generiert wird nur nach einem ausdrücklichen „OK“ von mir in Telegram. Ohne Antwort wird nicht generiert, dann an etwas anderem weiterarbeiten.
+4.  Eine Freigabe gilt nur für genau die gezeigte Generierung. Ändern sich Prompt, Modell, Einstellungen oder Kosten, braucht es ein neues Storyboard.
+5.  Bei Änderungswünschen das Storyboard anpassen und erneut schicken.
+Mehrere Assets dürfen in einem Storyboard gebündelt werden, jedes Asset braucht aber eine eigene Freigabe.
+Reihenfolge
+1.  Alle Regeln und den lokalen Multiplayer mit Platzhaltergrafik umsetzen, bis eine komplette Partie spielbar ist.
+2.  Die Völker einbauen.
+3.  Grafik und Sound: Assets nach dem Abschnitt „Assets mit Higgsfield“ erzeugen. Platzhalter so anlegen, dass sie sich einfach austauschen lassen.
+4.  Balancing, Menüs und ein kurzes Tutorial.
