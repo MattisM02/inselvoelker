@@ -8,6 +8,7 @@ const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
+const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -54,6 +55,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_card_count_text",
 	]
 	for t in tests:
 		_current = t
@@ -1336,6 +1338,16 @@ func test_audio_sounds() -> void:
 	root.add_child(a)
 	a.play("dice")
 	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	# Headless (Dummy-Treiber) darf nichts abspielen: Wiedergaben enden dort nie und blieben beim
+	# Beenden als Speicherrest im Log („ObjectDB instances were leaked“).
+	check(AudioScript.is_headless(), "Tests laufen headless")
+	var any_playing := false
+	for c in a.get_children():
+		if c is AudioStreamPlayer and c.playing:
+			any_playing = true
+	check(not any_playing, "headless: kein Abspieler läuft nach play")
+	a.play_music(AudioScript.SFX_DIR + "dice.ogg")
+	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
 		if c is AudioStreamPlayer and c != a._music and c.bus != Settings.BUS_SFX:
@@ -1459,3 +1471,14 @@ func test_pause_menu() -> void:
 	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
 	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
 	pm.free()
+
+
+## Kartenzahl in Menüs („Von wem ziehst du?“): Einzahl bei genau einer Karte (Fehlersuche: „1 Karten“).
+func test_card_count_text() -> void:
+	eq(UiThemeScript.cards(1), "1 Karte", "1 Karte")
+	eq(UiThemeScript.cards(0), "0 Karten", "0 Karten")
+	eq(UiThemeScript.cards(3), "3 Karten", "3 Karten")
+	# Keine fest verdrahtete Mehrzahl hinter einer Kartenzahl in den Auswahlmenüs mehr.
+	for path in ["res://scripts/game/game_screen.gd", "res://scripts/game/tutorial.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(not src.contains("%d Karten)"), "%s: Kartenzahl über UiTheme.cards" % path)

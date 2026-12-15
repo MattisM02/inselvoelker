@@ -104,7 +104,9 @@ func play(sound: String, volume_db := 0.0) -> void:
 	_next = (_next + 1) % _pool.size()
 	p.stream = stream
 	p.volume_db = volume_db
-	if p.is_inside_tree():
+	# Headless (Tests, Dummy-Audiotreiber) wird nichts ausgegeben: Wiedergaben dort enden nie und
+	# blieben beim Beenden als Speicherrest übrig („ObjectDB instances were leaked“).
+	if p.is_inside_tree() and not is_headless():
 		p.play()
 
 
@@ -123,7 +125,8 @@ func play_music(path: String) -> void:
 		_music.stop()
 		return
 	_music.stream = load(path)
-	_music.play()
+	if not is_headless():
+		_music.play()
 
 
 func stop_music() -> void:
@@ -140,3 +143,8 @@ func _on_input(_device: int, cmd: StringName) -> void:
 	var s: String = UI_SOUNDS.get(cmd, "")
 	if s != "":
 		play(s, -6.0)
+
+
+## Läuft das Spiel ohne Fenster und Tonausgabe (headless)?
+static func is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"

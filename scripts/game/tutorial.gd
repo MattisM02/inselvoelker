@@ -201,7 +201,7 @@ func _goto(id: String) -> void:
 			_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Öffentlich erscheint nur „1 Karte gestohlen“.")
 			var items: Array = []
 			for v in game.steal_candidates:
-				items.append({"id": v, "text": "Von %s ziehen (%d Karten)" % [game.players[v].display_name(), game.players[v].card_count()]})
+				items.append({"id": v, "text": "Von %s ziehen (%s)" % [game.players[v].display_name(), UiTheme.cards(game.players[v].card_count())]})
 			_menu(items, func(v):
 				if _ok(game.steal(v)):
 					_goto("ability"))
