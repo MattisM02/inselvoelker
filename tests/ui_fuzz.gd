@@ -249,6 +249,14 @@ func _shot(label: String) -> void:
 
 
 func _finish(msg: String) -> void:
+	# Ton: Während einer gespielten Partie müssen Spiel- und Menütöne ausgelöst worden sein.
+	var played: Dictionary = Audio.played
+	if msg.begins_with("OK") and _max_turn >= 2:
+		for s in ["dice", "build_settlement", "build_road", "ui_confirm"]:
+			if int(played.get(s, 0)) == 0:
+				msg = "FEHLER: Ton %s nie ausgelöst (gespielt: %s)" % [s, str(played)]
+				break
+	print("UI_FUZZ Töne: ", played)
 	print("UI_FUZZ ", msg)
 	set_process(false)
 	get_tree().quit(0 if msg.begins_with("OK") else 1)

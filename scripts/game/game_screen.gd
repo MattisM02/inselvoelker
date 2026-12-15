@@ -54,6 +54,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		return
 	game = Game.new()
 	game.event.connect(_on_event)
+	Audio.attach(game)
 	var ids: Array = []
 	for s in seats:
 		ids.append(s.people)

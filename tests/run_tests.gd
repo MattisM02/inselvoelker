@@ -7,6 +7,7 @@ const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
+const AudioScript = preload("res://scripts/autoload/audio.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -49,7 +50,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_smoke_sim",
+		"test_audio_sounds", "test_smoke_sim",
 	]
 	for t in tests:
 		_current = t
@@ -1283,3 +1284,49 @@ func test_smoke_sim() -> void:
 	var big := Sim.run_games(5, 777, false, "gross")
 	eq(big.errors, [], "Simulationsfehler auf dem großen Brett")
 	eq(big.finished, 5, "alle Partien auf dem großen Brett beendet")
+
+
+# --- Ton -----------------------------------------------------------------------
+
+func test_audio_sounds() -> void:
+	var lic := FileAccess.get_file_as_string("res://assets/sfx/LICENSES.md")
+	for n in AudioScript.NAMES:
+		check(ResourceLoader.exists("res://assets/sfx/%s.ogg" % n), "Datei %s.ogg vorhanden" % n)
+		check(lic.contains("`%s.ogg`" % n), "%s.ogg in LICENSES.md" % n)
+	check(lic.contains("CC0"), "Lizenz CC0 genannt")
+	var cases := {
+		"rolled": [{}, "dice"],
+		"built": [{"kind": "city"}, "build_city"],
+		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "card_gain"],
+		"dev_bought": [{}, "card_draw"],
+		"discarded": [{}, "card_discard"],
+		"trade_done": [{}, "trade_ok"],
+		"trade_declined": [{}, "trade_no"],
+		"storm": [{}, "storm"],
+		"stolen": [{}, "steal"],
+		"ability": [{}, "ability"],
+		"win": [{}, "win"],
+		"turn": [{}, ""],
+	}
+	for kind in cases:
+		eq(AudioScript.sound_for(kind, cases[kind][0]), cases[kind][1], "Ton für " + kind)
+	eq(AudioScript.sound_for("produced", {"gains": [[0, 0, 0, 0, 0]]}), "", "kein Ton ohne Ertrag")
+	eq(AudioScript.sound_for("built", {"kind": "road"}), "build_road", "Straße")
+	eq(AudioScript.sound_for("built", {"kind": "settlement"}), "build_settlement", "Siedlung")
+	# Jeder zugeordnete Ton und jeder Menüton gehört zu NAMES (sonst bliebe es still).
+	for kind in ["dev_played", "bank_trade", "monopoly", "longest_road", "largest_army"]:
+		check(AudioScript.NAMES.has(AudioScript.sound_for(kind, {})), "Ton für %s bekannt" % kind)
+	for cmd in AudioScript.UI_SOUNDS:
+		check(AudioScript.NAMES.has(AudioScript.UI_SOUNDS[cmd]), "Menüton für %s bekannt" % cmd)
+	# Lautstärke-Schnittstelle für Optionsmenüs.
+	var a = AudioScript.new()
+	root.add_child(a)
+	a.set_volume("SFX", 0.5)
+	check(absf(a.get_volume("SFX") - 0.5) < 0.01, "SFX-Lautstärke 0.5")
+	a.set_volume("Music", 0.0)
+	eq(a.get_volume("Music"), 0.0, "Musik stumm")
+	a.set_volume("Music", 1.0)
+	check(absf(a.get_volume("Music") - 1.0) < 0.01, "Musik wieder voll")
+	a.play("dice")
+	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	a.free()
