@@ -3,6 +3,7 @@ extends Node3D
 ## Nur Darstellung, keine Spiellogik. 2D-Brettkoordinaten (x, y) werden zu 3D (x, Höhe, y).
 ##
 ## Platzhalter austauschen: Jede Figur und jedes Feld wird über _instance(name, ...) erzeugt.
+## Figuren je Volk (road/settlement/city_<volk>.glb) bekommen den Comic-Look aus _toonify().
 ## Liegt eine Datei res://assets/models/<name>.glb vor, wird sie statt des Primitivs instanziert.
 ## Namen: tile_forest, tile_hills, tile_pasture, tile_fields, tile_mountains, tile_desert,
 ## tile_coast (Meer neben Land, sonst tile_sea), tile_sea, number_chip, harbor, storm, die,
@@ -25,6 +26,8 @@ const TABLE_Y := -0.32  # Tischoberkante
 const PIECE_SCALE := 1.6  # Gebäudegröße relativ zu den Primitiv-Maßen
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
+const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
+const OUTLINE_SHADER := preload("res://assets/shaders/outline.gdshader")
 const TERRAIN_IDS := {
 	"forest": 0, "hills": 1, "pasture": 2, "fields": 3, "mountains": 4, "desert": 5, "sea": 6,
 }
@@ -768,6 +771,7 @@ func _piece(base: String, p: int, fallback: Callable) -> Node3D:
 	if pl != null and pl.people_id != "":
 		var own := _load_model(base + "_" + pl.people_id)
 		if own != null:
+			_toonify(own)
 			return own
 	var generic := _load_model(base)
 	if generic != null:
@@ -801,6 +805,9 @@ func _make_building(p: int, city: bool) -> Node3D:
 	var sym := _make_symbol(symbol, col)
 	if sym != null:
 		sym.position = Vector3(-0.08, 0.58, 0) if city else Vector3(0, 0.35, 0)
+		var top := _model_top(node)
+		if node.has_meta("toon") and top > 0.0:
+			sym.position = Vector3(0, top + 0.06, 0)
 		node.add_child(sym)
 	node.scale = Vector3.ONE * PIECE_SCALE
 	return node
@@ -1064,6 +1071,41 @@ func _instance(n: String, fallback: Callable) -> Node3D:
 	if node == null and fallback.is_valid():
 		node = fallback.call()
 	return node
+
+
+## Comic-Look für Figuren-Modelle: Toon-Licht in Stufen plus dunkle Kontur (docs/stil.md).
+func _toonify(n: Node3D) -> void:
+	n.set_meta("toon", true)
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.get_active_material(i)
+			var key := "toon_%d" % (src.get_instance_id() if src != null else 0)
+			if not _mat_cache.has(key):
+				var t := ShaderMaterial.new()
+				t.shader = TOON_SHADER
+				if src is BaseMaterial3D:
+					t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
+					t.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
+				var o := ShaderMaterial.new()
+				o.shader = OUTLINE_SHADER
+				t.next_pass = o
+				_mat_cache[key] = t
+			m.set_surface_override_material(i, _mat_cache[key])
+
+
+## Höchster Punkt aller Meshes im lokalen Raum von n (ohne n.scale), 0 ohne Meshes.
+func _model_top(n: Node3D) -> float:
+	var top := 0.0
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var xf: Transform3D = Transform3D.IDENTITY
+		var p: Node = m
+		while p != n and p != null:
+			xf = (p as Node3D).transform * xf if p is Node3D else xf
+			p = p.get_parent()
+		top = maxf(top, (xf * m.get_aabb()).end.y)
+	return top
 
 
 func _tint(n: Node, col: Color) -> void:
