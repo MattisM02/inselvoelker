@@ -249,19 +249,21 @@ func show_hand(game, p: int) -> void:
 	for c in _hand_res.get_children():
 		c.queue_free()
 	for r in Res.COUNT:
+		# Keine Karte dieser Sorte: Kachel deckend zurücknehmen (Text bleibt lesbar), Symbol blasser.
+		var empty: bool = pl.res[r] == 0
 		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 5))
+		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 5, empty))
 		cell.custom_minimum_size = Vector2(108, 0)
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 4)
-		row.add_child(_res_icon(r, 28))
+		var icon := _res_icon(r, 28)
+		if empty:
+			icon.modulate = Color(1, 1, 1, 0.5)
+		row.add_child(icon)
 		var l := Label.new()
 		l.text = "%s  %d" % [Res.NAMES[r], pl.res[r]]
-		UITheme.res_text(l, 20, Res.COLORS[r])
-		# Keine Karte dieser Sorte: Kachel zurücknehmen, damit die vorhandenen ins Auge fallen.
-		if pl.res[r] == 0:
-			cell.modulate = Color(1, 1, 1, 0.6)
+		UITheme.res_text(l, 20, Res.COLORS[r], empty)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(l)
 		cell.add_child(row)

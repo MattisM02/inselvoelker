@@ -1563,8 +1563,15 @@ func test_theme_fonts_and_panels() -> void:
 		var tc: Color = UiThemeScript.res_text_color(Res.COLORS[r])
 		for bg in [plain.bg_color, sel.bg_color]:
 			check(UiThemeScript.contrast(tc, bg) >= 4.5, "%s: Text lesbar (Kontrast %.1f)" % [Res.NAMES[r], UiThemeScript.contrast(tc, bg)])
+		# Zurückgenommene Kachel (keine Karte / nicht wählbar): deckend, Text weiterhin lesbar.
+		var mt: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], false, 4, true)
+		eq(mt.bg_color.a, 1.0, "%s: zurückgenommene Kachel deckend" % Res.NAMES[r])
+		var mc := UiThemeScript.contrast(UiThemeScript.res_text_color(Res.COLORS[r], true), mt.bg_color)
+		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
 	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
-		check(FileAccess.get_file_as_string(path).contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
+		var src := FileAccess.get_file_as_string(path)
+		check(src.contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
+		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
 	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
 	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
 	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")

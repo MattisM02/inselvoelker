@@ -175,9 +175,11 @@ static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width
 ## runde Ecken. Die Fläche ist leicht abgedunkelt, damit heller Text mit Tintenumriss lesbar bleibt.
 ## selected: dicker Goldrand, Fläche unverändert (Textkontrast). Die dunkle Normalkontur sorgt dafür, dass Gold auch neben
 ## Getreide eindeutig ist). Überall gleich, damit derselbe Rohstoff überall gleich aussieht (docs/stil.md).
-static func res_tile(color: Color, selected := false, margin := 4) -> StyleBoxFlat:
+## muted: zurückgenommen (keine Karte, nicht wählbar) – deckend abgedunkelt statt durchsichtig, damit der
+## Text darauf lesbar bleibt (kein modulate auf der Kachel).
+static func res_tile(color: Color, selected := false, margin := 4, muted := false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = color.darkened(0.3)
+	s.bg_color = res_tile_bg(color, muted)
 	s.border_color = GOLD if selected else INK
 	s.set_border_width_all(4 if selected else OUTLINE)
 	s.set_corner_radius_all(8)
@@ -189,10 +191,18 @@ static func res_tile(color: Color, selected := false, margin := 4) -> StyleBoxFl
 	return s
 
 
-## Textfarbe auf einer Rohstoff-Kachel dieser Farbe: Tinte auf hellen Farben (Wolle, Getreide),
-## Pergament auf dunklen – jeweils die mit dem höheren Kontrast.
-static func res_text_color(color: Color) -> Color:
+## Deckende Flächenfarbe einer Rohstoff-Kachel (muted: Richtung dunkles Holz zurückgenommen).
+static func res_tile_bg(color: Color, muted := false) -> Color:
 	var bg := color.darkened(0.3)
+	return bg.lerp(WOOD_DARK, 0.6) if muted else bg
+
+
+## Textfarbe auf einer Rohstoff-Kachel: Tinte auf hellen Farben (Wolle, Getreide), Pergament auf dunklen –
+## jeweils die mit dem höheren Kontrast. Auf zurückgenommenen Kacheln mattes Pergament, solange es lesbar ist.
+static func res_text_color(color: Color, muted := false) -> Color:
+	var bg := res_tile_bg(color, muted)
+	if muted and contrast(PARCHMENT_DIM, bg) >= 4.5:
+		return PARCHMENT_DIM
 	return INK if contrast(INK, bg) >= contrast(PARCHMENT, bg) else PARCHMENT
 
 
@@ -209,9 +219,9 @@ static func _rel_luminance(c: Color) -> float:
 
 
 ## Text auf einer Rohstoff-Kachel der Farbe color: kontrastreiche Farbe (res_text_color), ohne Schatten.
-static func res_text(l: Label, font_size: int, color: Color) -> void:
+static func res_text(l: Label, font_size: int, color: Color, muted := false) -> void:
 	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", res_text_color(color))
+	l.add_theme_color_override("font_color", res_text_color(color, muted))
 	l.add_theme_constant_override("outline_size", 0)
 	l.add_theme_constant_override("shadow_outline_size", 0)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))

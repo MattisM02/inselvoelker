@@ -78,8 +78,10 @@ func _render() -> void:
 	for c in _row.get_children():
 		c.queue_free()
 	for i in Res.COUNT:
+		# Nicht wählbar: Kachel deckend zurücknehmen statt durchsichtig, damit der Text lesbar bleibt.
+		var muted: bool = mode != "counts" and not _enabled[i]
 		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[i], i == _index, 3))
+		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[i], i == _index, 3, muted))
 		cell.custom_minimum_size = Vector2(64, 0)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -89,10 +91,12 @@ func _render() -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if muted:
+			ic.modulate = Color(1, 1, 1, 0.45)
 		v.add_child(ic)
 		var lbl := Label.new()
 		lbl.text = Res.NAMES[i]
-		UITheme.res_text(lbl, 16 if Res.NAMES[i].length() > 5 else 18, Res.COLORS[i])
+		UITheme.res_text(lbl, 16 if Res.NAMES[i].length() > 5 else 18, Res.COLORS[i], muted)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(lbl)
 		var val := Label.new()
@@ -102,9 +106,7 @@ func _render() -> void:
 			UITheme.res_text(val, 26, Res.COLORS[i])
 		else:
 			val.text = str(_info[i])
-			UITheme.res_text(val, 18, Res.COLORS[i])
-			if not _enabled[i]:
-				cell.modulate = Color(1, 1, 1, 0.4)
+			UITheme.res_text(val, 18, Res.COLORS[i], muted)
 		v.add_child(val)
 		cell.add_child(v)
 		_row.add_child(cell)
