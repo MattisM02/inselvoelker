@@ -1552,3 +1552,14 @@ func test_theme_fonts_and_panels() -> void:
 	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true), "HUD-Holz ist eine Kopie")
 	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
 	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true).texture, "HUD-Holz teilt die Textur")
+	# Rohstoff-Kacheln: überall dieselbe Gestaltung, Auswahl eindeutig (Goldrand nur bei der gewählten).
+	for r in Res.COUNT:
+		var plain: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r])
+		var sel: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], true)
+		check(sel.border_color == UiThemeScript.GOLD and plain.border_color != UiThemeScript.GOLD, "%s: nur die gewählte Kachel hat Goldrand" % Res.NAMES[r])
+		check(plain.border_color.get_luminance() < 0.25, "%s: Normalrand dunkel (Gold hebt sich ab)" % Res.NAMES[r])
+		check(sel.border_width_left > plain.border_width_left and sel.bg_color.get_luminance() > plain.bg_color.get_luminance(), "%s: Auswahl dicker und heller" % Res.NAMES[r])
+		# Heller Text hat zusätzlich einen Tintenumriss (res_text), daher reicht mittlere Helligkeit.
+		check(plain.bg_color.get_luminance() < 0.5, "%s: Fläche dunkel genug für hellen Text mit Umriss" % Res.NAMES[r])
+	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
+		check(FileAccess.get_file_as_string(path).contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)

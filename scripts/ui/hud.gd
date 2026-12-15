@@ -6,7 +6,6 @@ const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-const PANEL_BG := Color(0.13, 0.09, 0.06, 0.88)
 const ACCENT := Color(0.95, 0.75, 0.35)
 ## Ränder (links, oben, rechts, unten), die Spielerleiste, linke Spalte, Aktionsbereich und Handkarten
 ## belegen – das Brett wird in den Rest gesetzt (board_view.fit_margins). Bei Änderungen an den
@@ -31,20 +30,6 @@ var _overlay_panel: PanelContainer
 var _overlay_symbol
 var _overlay_title: Label
 var _overlay_text: Label
-
-
-static func panel_style(bg := PANEL_BG, border := Color(0, 0, 0, 0), width := 0) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	if width > 0:
-		sb.border_color = border
-		sb.set_border_width_all(width)
-	return sb
 
 
 ## Holzpaneel (ui_theme) mit den knappen HUD-Innenrändern, damit die Leisten so hoch bleiben wie bisher
@@ -265,7 +250,7 @@ func show_hand(game, p: int) -> void:
 		c.queue_free()
 	for r in Res.COUNT:
 		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", panel_style(Res.COLORS[r].darkened(0.3)))
+		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 5))
 		cell.custom_minimum_size = Vector2(108, 0)
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -273,7 +258,10 @@ func show_hand(game, p: int) -> void:
 		row.add_child(_res_icon(r, 28))
 		var l := Label.new()
 		l.text = "%s  %d" % [Res.NAMES[r], pl.res[r]]
-		l.add_theme_font_size_override("font_size", 20)
+		UITheme.res_text(l, 20)
+		# Keine Karte dieser Sorte: Kachel zurücknehmen, damit die vorhandenen ins Auge fallen.
+		if pl.res[r] == 0:
+			cell.modulate = Color(1, 1, 1, 0.6)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(l)
 		cell.add_child(row)

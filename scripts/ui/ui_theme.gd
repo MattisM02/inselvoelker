@@ -168,6 +168,37 @@ static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width
 	return s
 
 
+## Rohstoff-Kachel (Hand, Handel, Auswahl): bemaltes Holzplättchen in der Rohstofffarbe, dunkel genug für
+## hellen Text, dunkler Rand, unten etwas dicker wie eine Plättchenkante. selected: dicker Goldrand und
+## hellere Fläche (der dunkle Normalrand sorgt dafür, dass Gold auch neben Getreide eindeutig ist).
+## Überall gleich, damit derselbe Rohstoff überall gleich aussieht (docs/stil.md).
+static func res_tile(color: Color, selected := false, margin := 4) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color.darkened(0.25 if selected else 0.42)
+	s.border_color = GOLD if selected else color.darkened(0.7)
+	s.set_border_width_all(4 if selected else 2)
+	s.border_width_bottom = 5 if selected else 4
+	s.set_corner_radius_all(8)
+	s.content_margin_left = margin + 2
+	s.content_margin_right = margin + 2
+	s.content_margin_top = margin
+	s.content_margin_bottom = margin
+	s.shadow_color = Color(0, 0, 0, 0.4)
+	s.shadow_size = 3
+	s.shadow_offset = Vector2(0, 2)
+	s.anti_aliasing = true
+	return s
+
+
+## Text auf einer Rohstoff-Kachel: Pergament mit Tintenumriss, auf jeder Rohstofffarbe lesbar.
+static func res_text(l: Label, font_size: int) -> void:
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", PARCHMENT)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_constant_override("shadow_outline_size", 0)
+
+
 ## Holzpaneel: dunkles Holz mit Maserung, farbiger Rand, helle Innenkante und Messingnägel in den
 ## Ecken. border: Randfarbe (z. B. Volksfarbe), opacity: Deckkraft der Holzfläche, tint: Lasur (Farbe,
 ## Stärke = Alpha), z. B. ein Hauch Volksfarbe.

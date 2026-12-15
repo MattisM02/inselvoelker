@@ -12,7 +12,7 @@ const TILE_SCALE := 0.975
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2:
-		push_error("Aufruf: -- <eingabe.glb> <ausgabe.glb> [drehung_grad]")
+		push_error("Aufruf: -- <eingabe.glb> <ausgabe.glb> [drehung_grad] [breite]")
 		quit(1)
 		return
 	var yaw := deg_to_rad(float(args[2])) if args.size() > 2 else 0.0
@@ -28,8 +28,15 @@ func _init() -> void:
 	model.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3.ZERO)
 
 	var box := _bounds(model, model.transform)
+	# Ohne Meshes (oder nur flache/leere) gibt es keine Größe: sonst Division durch null.
+	var base := maxf(box.size.x, box.size.z) if args.size() > 3 else box.size.x
+	if base <= 0.0:
+		push_error("%s enthält keine Meshes mit Ausdehnung – nichts zu normalisieren." % args[0])
+		model.free()
+		quit(1)
+		return
 	# Felder über die Breite in X, Requisiten über die größere Grundfläche.
-	var s := width / (maxf(box.size.x, box.size.z) if args.size() > 3 else box.size.x)
+	var s := width / base
 	var c := box.get_center()
 	var root := Node3D.new()
 	root.name = args[1].get_file().get_basename()
