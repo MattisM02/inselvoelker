@@ -122,8 +122,10 @@ func _step() -> void:
 		idx = 0
 		state.round = r + 1
 	state.people_idx = idx
-	_save_state()
-	if accepted and not save_weights(state.best, out_path):
+	var saved := _save_state()
+	if not saved:
+		_log("  Zwischenstand nicht gespeichert, Gewichte werden erst nach dem nächsten Speichern ausgegeben")
+	if accepted and saved and not save_weights(state.best, out_path):
 		_log("  Konnte %s nicht schreiben (wird beim Fortsetzen nachgeholt)" % out_path)
 
 
@@ -208,17 +210,18 @@ func _load_state() -> void:
 		state.fitness[id] = -1.0
 
 
-func _save_state() -> void:
+## Speichert den Zustand; true, wenn er vollständig an seinem Platz liegt.
+func _save_state() -> bool:
 	var tmp := state_path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("Kann Zustand nicht speichern")
-		return
+		return false
 	f.store_string(JSON.stringify(state))
 	f.close()
 	if _read_state(tmp) == null:
 		push_error("Zustand unvollständig geschrieben")
-		return
+		return false
 	# Austausch ohne Lücke: alte Fassung erst zur Sicherung (.bak) umbenennen, dann die neue an ihren
 	# Platz. Endet der Prozess dazwischen, findet _load_state() .tmp oder .bak.
 	var target := ProjectSettings.globalize_path(state_path)
@@ -231,6 +234,8 @@ func _save_state() -> void:
 		DirAccess.remove_absolute(target)  # unbrauchbarer Stand, sonst scheitert das Umbenennen
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), target) != OK:
 		push_error("Zustand konnte nicht ersetzt werden")
+		return false
+	return true
 
 
 func _log(line: String) -> void:
