@@ -1,0 +1,234 @@
+extends Node
+## Bedienungstest: startet die echte Hauptszene und drückt zufällige Tasten über InputRouter,
+## so wie Spieler an der Tastatur (im Debug-Build darf die Tastatur alle Plätze belegen).
+## Aufruf: godot --path . res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --shots=<ordner> --players=4
+##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
+## Ohne --headless entstehen Screenshots im angegebenen Ordner.
+
+const Game = preload("res://scripts/core/game.gd")
+## Frames, die nach dem Sieg bis zur wieder bedienbaren Auswahl vergehen dürfen.
+const RETURN_TIMEOUT := 300
+
+var _main: Node
+var _rng := RandomNumberGenerator.new()
+var _steps := 3000
+var _shots := ""
+var _players := 4
+var _step := 0
+var _shot_no := 0
+var _lobby_script: Array = []
+var _max_turn := 0
+var _seen_phases := {}
+var _seen_views := {}
+var _pending_shot := ""
+var _wait := 0
+var _rich := false
+var _returned := false
+var _return_deadline := 0
+## Test "Karten nur beim Halten": 0 = offen, 1–3 = läuft (über mehrere Frames), -1 = bestanden.
+var _hold_test := 0
+
+
+func _ready() -> void:
+	var input_seed := 1
+	var game_seed := -1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--steps="):
+			_steps = int(a.get_slice("=", 1))
+		elif a.begins_with("--seed="):
+			input_seed = int(a.get_slice("=", 1))
+		elif a.begins_with("--game-seed="):
+			game_seed = int(a.get_slice("=", 1))
+		elif a.begins_with("--shots="):
+			_shots = a.get_slice("=", 1)
+		elif a == "--rich":
+			_rich = true
+		elif a.begins_with("--players="):
+			_players = int(a.get_slice("=", 1))
+	_rng.seed = input_seed
+	if game_seed < 0:
+		game_seed = absi(input_seed)
+	print("UI_FUZZ Seeds: Eingaben %d, Spiel %d" % [input_seed, game_seed])
+	if _shots != "" and DisplayServer.get_name() != "headless":
+		var err := DirAccess.make_dir_recursive_absolute(_shots)
+		if err != OK:
+			_finish("FEHLER: Screenshot-Ordner %s nicht anlegbar (%s)" % [_shots, error_string(err)])
+			return
+	_main = load("res://scenes/main.tscn").instantiate()
+	_main.game_seed = game_seed
+	add_child(_main)
+	# Lobby: beitreten, Volk wählen (nach rechts weiter, falls vergeben), bestätigen; dann Start.
+	for i in _players:
+		_lobby_script.append(&"accept")
+		for k in i:
+			_lobby_script.append(&"right")
+		_lobby_script.append(&"accept")
+	_lobby_script.append(&"start")
+
+
+func _press(cmd: StringName) -> void:
+	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
+	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
+
+
+func _process(_delta: float) -> void:
+	_step += 1
+	if not _lobby_script.is_empty():
+		_press(_lobby_script.pop_front())
+		if _lobby_script.is_empty():
+			_shot("lobby_done")
+		return
+	var gs = _main.get("_game")
+	if _returned and _step > _return_deadline:
+		_finish("FEHLER: nach dem Sieg nicht innerhalb von %d Frames zurück in der Auswahl." % RETURN_TIMEOUT)
+		return
+	if gs == null and _returned:
+		if _lobby_ready():
+			_finish(_ok_or_hold_error("OK: Partie bis zum Sieg gespielt und zurück in der Auswahl."))
+		return
+	if gs == null:
+		if _step > 200:
+			_finish("FEHLER: Partie startete nicht.")
+		return
+	var game = gs.game
+	_seen_phases[game.phase] = true
+	_max_turn = maxi(_max_turn, game.turn_number)
+	var view_key := "%s_%s" % [gs.mode, Game.Phase.keys()[game.phase]]
+	if _wait > 0:
+		_wait -= 1
+		if _wait == 0:
+			_shot(_pending_shot)
+		return
+	if not _seen_views.has(view_key):
+		_seen_views[view_key] = _step
+		_pending_shot = view_key
+		if _shots != "":
+			_wait = 3
+			return
+	if game.phase == Game.Phase.GAME_OVER:
+		if not _returned:
+			_returned = true
+			_return_deadline = _step + RETURN_TIMEOUT
+			print("UI_FUZZ Sieger %s nach %d Zügen, zurück zur Auswahl ..." % [game.players[game.winner].display_name(), game.turn_number])
+		_press(&"accept")
+		return
+	if _rich and game.phase == Game.Phase.MAIN and game.current().card_count() < 12:
+		for r in 5:
+			if game.bank[r] > 0:
+				game.bank[r] -= 1
+				game.current().res[r] += 1
+	if _step >= _steps:
+		_finish(_ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()]))
+		return
+	if _hold_step(gs):
+		return
+	_press(_choose(gs))
+
+
+## Neue Auswahl ist da und nimmt Eingaben an.
+func _lobby_ready() -> bool:
+	var layer = _main.get("_lobby_layer")
+	if layer == null or not is_instance_valid(layer) or not layer.is_inside_tree() or layer.get_child_count() == 0:
+		return false
+	var lobby = layer.get_child(0)
+	if not lobby.is_visible_in_tree() or lobby.get("_people_ids").is_empty():
+		return false
+	if not InputRouter.pressed.is_connected(lobby.handle_pressed):
+		return false
+	# Probeeingabe über InputRouter: A tritt bei, B verlässt den Platz wieder.
+	var before: int = lobby.get("_seats").size()
+	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
+	var joined: bool = lobby.get("_seats").size() == before + 1
+	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"back")
+	return joined and lobby.get("_seats").size() == before
+
+
+func _ok_or_hold_error(msg: String) -> String:
+	if _hold_test != -1:
+		return "FEHLER: Test \"Karten nur beim Halten\" lief nicht vollständig (Stand %d)." % _hold_test
+	return msg
+
+
+## Hält Y über mehrere Frames: Karten nur während des Haltens sichtbar. Liefert true, solange der Test läuft.
+func _hold_step(gs) -> bool:
+	if _hold_test == -1:
+		return false
+	var p: int = gs.revealed_for
+	var hand_visible: bool = gs.hud.get("_hand_panel").visible
+	match _hold_test:
+		0:
+			if gs.mode != "widget" or p < 0 or gs.mode_player != p or gs.game.phase != Game.Phase.MAIN:
+				return false
+			gs.options["hold_to_show"] = true
+			gs._refresh()
+			if gs.hud.get("_hand_panel").visible:
+				_finish("FEHLER: Halten-Test: Karten sichtbar, obwohl Y nicht gehalten wird.")
+				return true
+			InputRouter.pressed.emit(int(gs.seats[p].device), &"y")
+			_hold_test = 1
+		1, 2:
+			if not hand_visible:
+				_finish("FEHLER: Halten-Test: Karten nicht sichtbar, obwohl Y gehalten wird (Frame %d)." % _hold_test)
+				return true
+			if _hold_test == 2:
+				InputRouter.released.emit(int(gs.seats[p].device), &"y")
+			_hold_test += 1
+		3:
+			if hand_visible:
+				_finish("FEHLER: Halten-Test: Karten nach dem Loslassen noch sichtbar.")
+				return true
+			gs.options["hold_to_show"] = false
+			gs._refresh()
+			_hold_test = -1
+			print("UI_FUZZ Halten-Test bestanden (Schritt %d)." % _step)
+	return true
+
+
+func _choose(gs) -> StringName:
+	var r := _rng.randf()
+	if gs.mode == "cover":
+		return &"accept"
+	if gs.mode == "widget" and gs._widget and gs._widget.get("mode") == "counts":
+		# Abwerfen und Handel: Mengen erhöhen, dann bestätigen.
+		if r < 0.35:
+			return &"up"
+		if r < 0.6:
+			return &"right"
+		if r < 0.9:
+			return &"accept"
+		return &"back"
+	if r < 0.45:
+		return &"accept"
+	if r < 0.7:
+		return &"down"
+	if r < 0.8:
+		return &"up"
+	if r < 0.88:
+		return [&"left", &"right"][_rng.randi_range(0, 1)]
+	if r < 0.96:
+		return &"back"
+	return &"y"
+
+
+func _phase_names() -> String:
+	var names: Array[String] = []
+	for k in _seen_phases:
+		names.append(Game.Phase.keys()[k])
+	return ", ".join(names)
+
+
+func _shot(label: String) -> void:
+	if _shots == "" or DisplayServer.get_name() == "headless":
+		return
+	_shot_no += 1
+	var img := get_viewport().get_texture().get_image()
+	var path := "%s/%02d_%s.png" % [_shots, _shot_no, label]
+	var err := img.save_png(path)
+	if err != OK:
+		_finish("FEHLER: Screenshot %s nicht gespeichert (%s)" % [path, error_string(err)])
+
+
+func _finish(msg: String) -> void:
+	print("UI_FUZZ ", msg)
+	set_process(false)
+	get_tree().quit(0 if msg.begins_with("OK") else 1)

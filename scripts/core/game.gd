@@ -1,0 +1,908 @@
+extends RefCounted
+## Spiellogik ohne Grafik. Jede Aktion prüft ihre Regeln und liefert {ok: bool, err: String}.
+## Alle Zahlen kommen aus data/balance.json, Volkswerte aus dem Abschnitt "peoples".
+
+const Res = preload("res://scripts/core/res.gd")
+const HexBoard = preload("res://scripts/core/hex_board.gd")
+const PlayerState = preload("res://scripts/core/player_state.gd")
+
+## Öffentliche Ereignisse für Anzeige und Protokoll. Enthalten nie verdeckte Informationen.
+signal event(kind: String, data: Dictionary)
+
+enum Phase { SETUP_SETTLEMENT, SETUP_ROAD, ROLL, DISCARD, MOVE_STORM, STEAL, MAIN, ROAD_BUILDING, TRADE_PENDING, GAME_OVER }
+
+var cfg: Dictionary = {}
+var rng := RandomNumberGenerator.new()
+var board := HexBoard.new()
+var players: Array = []
+var bank: Array = Res.empty()
+var dev_deck: Array = []
+
+var phase: int = Phase.SETUP_SETTLEMENT
+var active := 0
+var start_player := 0
+var turn_number := 0
+var setup_order: Array = []
+var setup_step := 0
+var last_setup_settlement := -1
+var storm_hex := -1
+var last_roll: Array = [0, 0]
+var discard_queue: Array = []
+var discard_needed := {}
+var return_phase: int = Phase.MAIN
+var steal_candidates: Array = []
+var free_roads := 0
+var free_roads_source := ""
+var pending_trade := {}
+var buildings := {}  # Ecke -> {player, city}
+var roads := {}  # Kante -> Spieler
+var longest_road_holder := -1
+var largest_army_holder := -1
+var winner := -1
+
+
+static func load_config(path := "res://data/balance.json") -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("Konfiguration fehlt: " + path)
+		return {}
+	var data = JSON.parse_string(f.get_as_text())
+	return data if data is Dictionary else {}
+
+
+## Startet eine neue Partie. people_ids in Sitzreihenfolge. start = -1 lost den Startspieler aus.
+func setup(config: Dictionary, people_ids: Array, seed_value: int, start := -1) -> void:
+	cfg = config
+	rng.seed = seed_value
+	board.generate(cfg.get("board", {}), cfg.get("trade", {}), rng)
+	storm_hex = board.desert_hex
+	var per := int(cfg.get("bank_per_resource", 19))
+	bank = [per, per, per, per, per]
+	dev_deck.clear()
+	var deck_cfg: Dictionary = cfg.get("dev_deck", {})
+	for t in Res.DEV_TYPES:
+		for n in int(deck_cfg.get(t, 0)):
+			dev_deck.append(t)
+	HexBoard.shuffle(dev_deck, rng)
+	players.clear()
+	var pieces: Dictionary = cfg.get("pieces", {})
+	for i in people_ids.size():
+		var p := PlayerState.new()
+		p.index = i
+		p.people_id = people_ids[i]
+		p.people = cfg.get("peoples", {}).get(people_ids[i], {"name": "Spieler %d" % (i + 1)})
+		p.roads_left = int(pieces.get("road", 15))
+		p.settlements_left = int(pieces.get("settlement", 5))
+		p.cities_left = int(pieces.get("city", 4))
+		players.append(p)
+	start_player = start if start >= 0 else rng.randi_range(0, players.size() - 1)
+	setup_order.clear()
+	for k in players.size():
+		setup_order.append((start_player + k) % players.size())
+	for k in range(players.size() - 1, -1, -1):
+		setup_order.append(setup_order[k])
+	setup_step = 0
+	active = setup_order[0]
+	phase = Phase.SETUP_SETTLEMENT
+	turn_number = 0
+	buildings.clear()
+	roads.clear()
+	longest_road_holder = -1
+	largest_army_holder = -1
+	winner = -1
+	pending_trade = {}
+	_emit("start", {"player": active})
+
+
+# --- Hilfen ------------------------------------------------------------------
+
+func _ok() -> Dictionary:
+	return {"ok": true, "err": ""}
+
+
+func _fail(msg: String) -> Dictionary:
+	return {"ok": false, "err": msg}
+
+
+func _emit(kind: String, data := {}) -> void:
+	event.emit(kind, data)
+
+
+func player(i: int):
+	return players[i]
+
+
+func current():
+	return players[active]
+
+
+func is_setup() -> bool:
+	return phase == Phase.SETUP_SETTLEMENT or phase == Phase.SETUP_ROAD
+
+
+## Baukosten eines Spielers, Volksabweichungen eingerechnet. vertex nur für Siedlungen.
+func cost_of(p: int, kind: String, vertex := -1) -> Array:
+	var base: Dictionary = cfg.get("costs", {}).get(kind, {})
+	var over: Dictionary = players[p].mod("costs", {})
+	if over.has(kind):
+		base = over[kind]
+	var c := Res.from_dict(base)
+	if kind == "settlement" and vertex >= 0 and not board.vertices[vertex].coastal:
+		var extra = players[p].mod("inland_settlement_extra", null)
+		if extra is Dictionary:
+			c = Res.add(c, Res.from_dict(extra))
+	return c
+
+
+func can_afford(p: int, cost: Array) -> bool:
+	return Res.covers(players[p].res, cost)
+
+
+func _pay(p: int, cost: Array) -> void:
+	for i in Res.COUNT:
+		players[p].res[i] -= cost[i]
+		bank[i] += cost[i]
+
+
+func _take_from_bank(p: int, r: int, n: int) -> int:
+	var got := mini(n, bank[r])
+	bank[r] -= got
+	players[p].res[r] += got
+	return got
+
+
+func public_vp(p: int) -> int:
+	var vp := 0
+	for v in buildings:
+		if buildings[v].player == p:
+			vp += 2 if buildings[v].city else 1
+	var bonus := int(cfg.get("bonus_points", 2))
+	if longest_road_holder == p:
+		vp += bonus
+	if largest_army_holder == p:
+		vp += bonus
+	return vp
+
+
+func total_vp(p: int) -> int:
+	return public_vp(p) + players[p].dev_count("victory_point")
+
+
+func _check_win() -> void:
+	if phase == Phase.GAME_OVER or is_setup():
+		return
+	if total_vp(active) >= int(cfg.get("win_points", 10)):
+		winner = active
+		phase = Phase.GAME_OVER
+		_emit("win", {"player": active, "vp": total_vp(active)})
+
+
+# --- Bauplätze ---------------------------------------------------------------
+
+func _distance_ok(v: int) -> bool:
+	if buildings.has(v):
+		return false
+	for n in board.vertices[v].neighbors:
+		if buildings.has(n):
+			return false
+	return true
+
+
+func _touches_own_road(p: int, v: int) -> bool:
+	for ei in board.vertices[v].edges:
+		if roads.get(ei, -1) == p:
+			return true
+	return false
+
+
+func _blocked_for(p: int, v: int) -> bool:
+	return buildings.has(v) and buildings[v].player != p
+
+
+func valid_settlement_spots(p: int) -> Array:
+	var out: Array = []
+	for v in board.vertices.size():
+		if not _distance_ok(v):
+			continue
+		if is_setup() or _touches_own_road(p, v):
+			out.append(v)
+	return out
+
+
+func valid_city_spots(p: int) -> Array:
+	var out: Array = []
+	for v in buildings:
+		if buildings[v].player == p and not buildings[v].city:
+			out.append(v)
+	return out
+
+
+func valid_road_spots(p: int) -> Array:
+	var out: Array = []
+	if phase == Phase.SETUP_ROAD:
+		for ei in board.vertices[last_setup_settlement].edges:
+			if not roads.has(ei):
+				out.append(ei)
+		return out
+	for ei in board.edges.size():
+		if roads.has(ei):
+			continue
+		var e = board.edges[ei]
+		for v in [e.a, e.b]:
+			if buildings.has(v) and buildings[v].player == p:
+				out.append(ei)
+				break
+			if not _blocked_for(p, v) and _touches_own_road(p, v):
+				out.append(ei)
+				break
+	return out
+
+
+## Siedlungsplätze, die der Spieler gerade bezahlen kann (Kosten hängen beim Seefahrerbund vom Platz ab).
+func affordable_settlement_spots(p: int) -> Array:
+	var out: Array = []
+	if players[p].settlements_left <= 0:
+		return out
+	for v in valid_settlement_spots(p):
+		if can_afford(p, cost_of(p, "settlement", v)):
+			out.append(v)
+	return out
+
+
+# --- Aufbau ------------------------------------------------------------------
+
+func place_setup_settlement(v: int) -> Dictionary:
+	if phase != Phase.SETUP_SETTLEMENT:
+		return _fail("Jetzt wird keine Siedlung gesetzt.")
+	if v < 0 or v >= board.vertices.size() or not _distance_ok(v):
+		return _fail("Hier darf keine Siedlung stehen.")
+	buildings[v] = {"player": active, "city": false}
+	players[active].settlements_left -= 1
+	last_setup_settlement = v
+	var gained := Res.empty()
+	if setup_step >= players.size():
+		for hi in board.vertices[v].hexes:
+			var h = board.hexes[hi]
+			if h.land and Res.TERRAIN_RES.has(h.terrain):
+				var r: int = Res.TERRAIN_RES[h.terrain]
+				gained[r] += _take_from_bank(active, r, 1)
+	_emit("built", {"player": active, "kind": "settlement", "vertex": v, "gained": gained})
+	phase = Phase.SETUP_ROAD
+	return _ok()
+
+
+func place_setup_road(ei: int) -> Dictionary:
+	if phase != Phase.SETUP_ROAD:
+		return _fail("Jetzt wird keine Straße gesetzt.")
+	if not valid_road_spots(active).has(ei):
+		return _fail("Die Straße muss an die neue Siedlung grenzen.")
+	roads[ei] = active
+	players[active].roads_left -= 1
+	_emit("built", {"player": active, "kind": "road", "edge": ei})
+	setup_step += 1
+	if setup_step >= setup_order.size():
+		active = start_player
+		turn_number = 1
+		_begin_turn()
+	else:
+		active = setup_order[setup_step]
+		phase = Phase.SETUP_SETTLEMENT
+	return _ok()
+
+
+func _begin_turn() -> void:
+	var p = players[active]
+	p.ability_used_this_turn = false
+	p.dev_played_this_turn = false
+	var cd := int(p.ability().get("cooldown", 0))
+	if cd > 0:
+		p.ability_charge = mini(p.ability_charge + 1, cd)
+	phase = Phase.ROLL
+	_emit("turn", {"player": active, "turn": turn_number})
+	_check_win()
+
+
+# --- Würfeln, Produktion, Sturm ---------------------------------------------
+
+func roll(forced := 0) -> Dictionary:
+	if phase != Phase.ROLL:
+		return _fail("Jetzt wird nicht gewürfelt.")
+	var d1 := rng.randi_range(1, 6)
+	var d2 := rng.randi_range(1, 6)
+	if forced >= 2 and forced <= 12:
+		d1 = clampi(forced - 1, 1, 6)
+		d2 = forced - d1
+	last_roll = [d1, d2]
+	var sum := d1 + d2
+	_emit("rolled", {"player": active, "dice": [d1, d2], "sum": sum})
+	if sum == 7:
+		_start_seven()
+	else:
+		_produce(sum)
+		phase = Phase.MAIN
+	return _ok()
+
+
+func _produce(sum: int) -> void:
+	var demand: Array = []
+	for p in players:
+		demand.append(Res.empty())
+	for hi in board.hexes.size():
+		var h = board.hexes[hi]
+		if not h.land or h.number != sum or not Res.TERRAIN_RES.has(h.terrain):
+			continue
+		var r: int = Res.TERRAIN_RES[h.terrain]
+		for v in h.vertices:
+			if v < 0 or not buildings.has(v):
+				continue
+			var b = buildings[v]
+			var amount := 2 if b.city else 1
+			if hi == storm_hex:
+				amount = int(players[b.player].mod("storm_yield_per_building", 0))
+			demand[b.player][r] += amount
+	var gains: Array = []
+	for p in players:
+		gains.append(Res.empty())
+	for r in Res.COUNT:
+		var need := 0
+		var takers := 0
+		for pi in players.size():
+			need += demand[pi][r]
+			if demand[pi][r] > 0:
+				takers += 1
+		if need == 0:
+			continue
+		if need <= bank[r] or takers == 1:
+			for pi in players.size():
+				if demand[pi][r] > 0:
+					gains[pi][r] = _take_from_bank(pi, r, demand[pi][r])
+		else:
+			_emit("shortage", {"resource": r})
+	_emit("produced", {"gains": gains})
+
+
+func discard_limit(p: int) -> int:
+	return int(players[p].mod("discard_more_than", cfg.get("discard_more_than", 7)))
+
+
+func _start_seven() -> void:
+	discard_queue.clear()
+	discard_needed.clear()
+	for pi in players.size():
+		var n: int = players[pi].card_count()
+		if n > discard_limit(pi):
+			discard_queue.append(pi)
+			discard_needed[pi] = n / 2
+	return_phase = Phase.MAIN
+	if discard_queue.is_empty():
+		phase = Phase.MOVE_STORM
+	else:
+		phase = Phase.DISCARD
+		_emit("discard_needed", {"players": discard_queue.duplicate()})
+
+
+func discarding_player() -> int:
+	return discard_queue[0] if phase == Phase.DISCARD and not discard_queue.is_empty() else -1
+
+
+func discard(p: int, amounts: Array) -> Dictionary:
+	if discarding_player() != p:
+		return _fail("Dieser Spieler wirft gerade nicht ab.")
+	if Res.total(amounts) != int(discard_needed[p]):
+		return _fail("Es müssen genau %d Karten abgeworfen werden." % discard_needed[p])
+	if not Res.covers(players[p].res, amounts):
+		return _fail("So viele Karten hast du nicht.")
+	_pay(p, amounts)
+	discard_queue.pop_front()
+	_emit("discarded", {"player": p, "count": Res.total(amounts)})
+	if discard_queue.is_empty():
+		phase = Phase.MOVE_STORM
+	return _ok()
+
+
+func valid_storm_hexes() -> Array:
+	var out: Array = []
+	for hi in board.land_hexes():
+		if hi != storm_hex:
+			out.append(hi)
+	return out
+
+
+func move_storm(hi: int) -> Dictionary:
+	if phase != Phase.MOVE_STORM:
+		return _fail("Der Sturm wird gerade nicht versetzt.")
+	if not valid_storm_hexes().has(hi):
+		return _fail("Der Sturm muss auf ein anderes Landfeld.")
+	storm_hex = hi
+	_emit("storm", {"player": active, "hex": hi})
+	steal_candidates.clear()
+	for v in board.hexes[hi].vertices:
+		if v >= 0 and buildings.has(v):
+			var owner: int = buildings[v].player
+			if owner != active and not steal_candidates.has(owner) and players[owner].card_count() > 0:
+				steal_candidates.append(owner)
+	if steal_candidates.is_empty():
+		phase = return_phase
+	elif steal_candidates.size() == 1:
+		_steal_from(steal_candidates[0])
+		phase = return_phase
+	else:
+		phase = Phase.STEAL
+	_check_win()
+	return _ok()
+
+
+func steal(victim: int) -> Dictionary:
+	if phase != Phase.STEAL or not steal_candidates.has(victim):
+		return _fail("Von diesem Spieler kann nicht gezogen werden.")
+	_steal_from(victim)
+	phase = return_phase
+	return _ok()
+
+
+## Zieht dem Opfer bis zu count zufällige Karten (Sturm: immer 1).
+func _steal_from(victim: int, count := 1) -> void:
+	var got := 0
+	for i in count:
+		var r := _random_card(victim)
+		if r < 0:
+			break
+		players[victim].res[r] -= 1
+		players[active].res[r] += 1
+		got += 1
+	_emit("stolen", {"player": active, "victim": victim, "count": got})
+
+
+func _random_card(p: int) -> int:
+	var n: int = players[p].card_count()
+	if n == 0:
+		return -1
+	var pick := rng.randi_range(0, n - 1)
+	for r in Res.COUNT:
+		pick -= players[p].res[r]
+		if pick < 0:
+			return r
+	return -1
+
+
+# --- Bauen -------------------------------------------------------------------
+
+func _require_main() -> String:
+	if phase != Phase.MAIN:
+		return "Das geht gerade nicht."
+	return ""
+
+
+func build_road(ei: int) -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	if players[active].roads_left <= 0:
+		return _fail("Keine Straßen mehr übrig.")
+	if not valid_road_spots(active).has(ei):
+		return _fail("Hier kann keine Straße gebaut werden.")
+	var cost := cost_of(active, "road")
+	if not can_afford(active, cost):
+		return _fail("Zu wenig Rohstoffe.")
+	_pay(active, cost)
+	_place_road(ei)
+	return _ok()
+
+
+func _place_road(ei: int) -> void:
+	roads[ei] = active
+	players[active].roads_left -= 1
+	_emit("built", {"player": active, "kind": "road", "edge": ei})
+	_update_longest_road()
+	_check_win()
+
+
+func build_settlement(v: int) -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	if players[active].settlements_left <= 0:
+		return _fail("Keine Siedlungen mehr übrig.")
+	if not valid_settlement_spots(active).has(v):
+		return _fail("Hier kann keine Siedlung gebaut werden.")
+	var cost := cost_of(active, "settlement", v)
+	if not can_afford(active, cost):
+		return _fail("Zu wenig Rohstoffe.")
+	_pay(active, cost)
+	buildings[v] = {"player": active, "city": false}
+	players[active].settlements_left -= 1
+	_emit("built", {"player": active, "kind": "settlement", "vertex": v})
+	_update_longest_road()
+	_check_win()
+	return _ok()
+
+
+func build_city(v: int) -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	if players[active].cities_left <= 0:
+		return _fail("Keine Städte mehr übrig.")
+	if not valid_city_spots(active).has(v):
+		return _fail("Eine Stadt ersetzt eine eigene Siedlung.")
+	var cost := cost_of(active, "city")
+	if not can_afford(active, cost):
+		return _fail("Zu wenig Rohstoffe.")
+	_pay(active, cost)
+	buildings[v].city = true
+	players[active].settlements_left += 1
+	players[active].cities_left -= 1
+	_emit("built", {"player": active, "kind": "city", "vertex": v})
+	_check_win()
+	return _ok()
+
+
+func buy_dev() -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	if dev_deck.is_empty():
+		return _fail("Keine Entwicklungskarten mehr.")
+	var cost := cost_of(active, "dev")
+	if not can_afford(active, cost):
+		return _fail("Zu wenig Rohstoffe.")
+	_pay(active, cost)
+	var t: String = dev_deck.pop_back()
+	players[active].dev_cards.append({"type": t, "turn": turn_number})
+	_emit("dev_bought", {"player": active})
+	_check_win()
+	return _ok()
+
+
+# --- Handel ------------------------------------------------------------------
+
+func has_harbor(p: int, h: int) -> bool:
+	var harbor = board.harbors[h]
+	for v in harbor.vertices:
+		if buildings.has(v) and buildings[v].player == p:
+			return true
+	if players[p].mod("harbor_via_road", false):
+		for v in harbor.vertices:
+			if _touches_own_road(p, v):
+				return true
+	return false
+
+
+## Tauschkurs für einen Rohstoff: Bank, Volk und Häfen eingerechnet.
+func trade_rate(p: int, r: int) -> int:
+	var rate := int(players[p].mod("bank_rate", cfg.get("trade", {}).get("bank_rate", 4)))
+	for h in board.harbors.size():
+		var harbor = board.harbors[h]
+		if (harbor.resource == -1 or harbor.resource == r) and has_harbor(p, h):
+			rate = mini(rate, int(harbor.rate))
+	return rate
+
+
+func bank_trade(give: int, get_res: int) -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	if give == get_res:
+		return _fail("Wähle zwei verschiedene Rohstoffe.")
+	var rate := trade_rate(active, give)
+	if players[active].res[give] < rate:
+		return _fail("Du brauchst %d %s." % [rate, Res.NAMES[give]])
+	if bank[get_res] < 1:
+		return _fail("Die Bank hat kein %s mehr." % Res.NAMES[get_res])
+	var cost := Res.empty()
+	cost[give] = rate
+	_pay(active, cost)
+	_take_from_bank(active, get_res, 1)
+	_emit("bank_trade", {"player": active, "give": give, "rate": rate, "get": get_res})
+	return _ok()
+
+
+func propose_trade(to: int, give: Array, want: Array) -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	if to == active or to < 0 or to >= players.size():
+		return _fail("Ungültiger Handelspartner.")
+	if give.size() != Res.COUNT or want.size() != Res.COUNT or give.min() < 0 or want.min() < 0:
+		return _fail("Ungültige Mengen.")
+	if Res.total(give) == 0 or Res.total(want) == 0:
+		return _fail("Beide Seiten müssen etwas geben.")
+	if not can_afford(active, give):
+		return _fail("So viel hast du nicht.")
+	pending_trade = {"from": active, "to": to, "give": give.duplicate(), "want": want.duplicate()}
+	phase = Phase.TRADE_PENDING
+	_emit("trade_offer", {"from": active, "to": to, "give": give, "want": want})
+	return _ok()
+
+
+func trade_target_can_pay() -> bool:
+	return phase == Phase.TRADE_PENDING and can_afford(pending_trade.to, pending_trade.want)
+
+
+func respond_trade(accept: bool) -> Dictionary:
+	if phase != Phase.TRADE_PENDING:
+		return _fail("Es gibt kein offenes Angebot.")
+	var t := pending_trade
+	phase = Phase.MAIN
+	pending_trade = {}
+	if accept:
+		if not can_afford(t.to, t.want) or not can_afford(t.from, t.give):
+			_emit("trade_declined", {"from": t.from, "to": t.to})
+			return _fail("Der Handel kann nicht bezahlt werden.")
+		for r in Res.COUNT:
+			players[t.from].res[r] += t.want[r] - t.give[r]
+			players[t.to].res[r] += t.give[r] - t.want[r]
+		_emit("trade_done", {"from": t.from, "to": t.to, "give": t.give, "want": t.want})
+	else:
+		_emit("trade_declined", {"from": t.from, "to": t.to})
+	return _ok()
+
+
+# --- Entwicklungskarten -------------------------------------------------------
+
+func playable_dev_types(p: int) -> Array:
+	var out: Array = []
+	if phase != Phase.MAIN or p != active or players[p].dev_played_this_turn:
+		return out
+	var strict: bool = cfg.get("dev_not_in_turn_bought", true)
+	for c in players[p].dev_cards:
+		if c.type == "victory_point" or out.has(c.type):
+			continue
+		if strict and int(c.turn) >= turn_number:
+			continue
+		out.append(c.type)
+	return out
+
+
+## args: discovery -> {"res": [r1, r2]}, monopoly -> {"res": r}
+func play_dev(type: String, args := {}) -> Dictionary:
+	if not playable_dev_types(active).has(type):
+		return _fail("Diese Karte kann jetzt nicht ausgespielt werden.")
+	var p = players[active]
+	match type:
+		"discovery":
+			var picks: Array = args.get("res", [])
+			if picks.size() != 2:
+				return _fail("Wähle zwei Rohstoffe.")
+			var need := Res.empty()
+			for r in picks:
+				need[int(r)] += 1
+			if not Res.covers(bank, need):
+				return _fail("Die Bank hat diese Rohstoffe nicht.")
+		"monopoly":
+			if int(args.get("res", -1)) < 0:
+				return _fail("Wähle einen Rohstoff.")
+		"road_building":
+			if p.roads_left <= 0 or valid_road_spots(active).is_empty():
+				return _fail("Du kannst gerade keine Straße bauen.")
+	for i in p.dev_cards.size():
+		if p.dev_cards[i].type == type:
+			p.dev_cards.remove_at(i)
+			break
+	p.dev_played_this_turn = true
+	_emit("dev_played", {"player": active, "type": type})
+	match type:
+		"guard":
+			p.played_guards += 1
+			_update_largest_army()
+			return_phase = Phase.MAIN
+			phase = Phase.MOVE_STORM
+			_check_win()
+		"road_building":
+			_start_free_roads(2, "dev")
+		"discovery":
+			for r in args.res:
+				_take_from_bank(active, int(r), 1)
+		"monopoly":
+			var r := int(args.res)
+			var got := 0
+			for o in players:
+				if o.index != active:
+					got += o.res[r]
+					o.res[r] = 0
+			p.res[r] += got
+			_emit("monopoly", {"player": active, "resource": r, "count": got})
+	return _ok()
+
+
+func _start_free_roads(n: int, source: String) -> void:
+	free_roads = mini(n, players[active].roads_left)
+	free_roads_source = source
+	phase = Phase.ROAD_BUILDING if free_roads > 0 else Phase.MAIN
+
+
+func build_free_road(ei: int) -> Dictionary:
+	if phase != Phase.ROAD_BUILDING:
+		return _fail("Jetzt gibt es keine Gratis-Straße.")
+	if not valid_road_spots(active).has(ei):
+		return _fail("Hier kann keine Straße gebaut werden.")
+	_place_road(ei)
+	free_roads -= 1
+	if phase == Phase.ROAD_BUILDING and (free_roads <= 0 or players[active].roads_left <= 0 or valid_road_spots(active).is_empty()):
+		free_roads = 0
+		phase = Phase.MAIN
+	return _ok()
+
+
+func finish_free_roads() -> Dictionary:
+	if phase != Phase.ROAD_BUILDING:
+		return _fail("Jetzt gibt es keine Gratis-Straße.")
+	free_roads = 0
+	phase = Phase.MAIN
+	return _ok()
+
+
+# --- Volksfähigkeiten ----------------------------------------------------------
+
+func ability_cooldown(p: int) -> int:
+	return int(players[p].ability().get("cooldown", 0))
+
+
+func ability_ready(p: int) -> bool:
+	var cd := ability_cooldown(p)
+	return cd > 0 and players[p].ability_charge >= cd and not players[p].ability_used_this_turn
+
+
+## Warum die Fähigkeit gerade nicht geht; leer, wenn sie nutzbar ist.
+func ability_block_reason(p: int) -> String:
+	var pl = players[p]
+	if pl.ability().is_empty():
+		return "Keine Fähigkeit."
+	if pl.ability_used_this_turn:
+		return "Diesen Zug schon genutzt."
+	var left := ability_cooldown(p) - int(pl.ability_charge)
+	if left > 0:
+		return "Noch %d %s." % [left, "Zug" if left == 1 else "Züge"]
+	if phase != Phase.MAIN or p != active:
+		return "Nur im eigenen Zug nach dem Würfeln."
+	match pl.ability().get("id", ""):
+		"market_day":
+			var n := ability_amount(p)
+			if not range(Res.COUNT).any(func(r): return pl.res[r] >= n):
+				return "Keine Rohstoffe zum Tauschen." if n == 1 else "Von keinem Rohstoff %d Karten zum Tauschen." % n
+		"deep_shaft":
+			if not _has_building_at_terrain(p, "mountains"):
+				return "Kein eigenes Gebäude am Gebirge."
+			if bank[Res.ORE] <= 0:
+				return "Die Bank hat kein Erz mehr."
+		"pathfinder":
+			if pl.roads_left <= 0 or valid_road_spots(p).is_empty():
+				return "Keine Straße möglich."
+		"privateer":
+			if privateer_targets(p).is_empty():
+				return "Niemand mit mehr Siegpunkten und Karten."
+	return ""
+
+
+## Menge einer Volksfähigkeit ("amount" in balance.json, Standard 1).
+func ability_amount(p: int) -> int:
+	return maxi(1, int(players[p].ability().get("amount", 1)))
+
+
+func _has_building_at_terrain(p: int, terrain: String) -> bool:
+	for v in buildings:
+		if buildings[v].player != p:
+			continue
+		for hi in board.vertices[v].hexes:
+			if board.hexes[hi].terrain == terrain:
+				return true
+	return false
+
+
+## Kaperfahrt: Ziele mit mehr sichtbaren Siegpunkten und mindestens 1 Karte.
+func privateer_targets(p: int) -> Array:
+	var out: Array = []
+	for o in players:
+		if o.index != p and public_vp(o.index) > public_vp(p) and o.card_count() > 0:
+			out.append(o.index)
+	return out
+
+
+## args: market_day -> {"give": r, "get": r}, privateer -> {"victim": i}
+func use_ability(args := {}) -> Dictionary:
+	var reason := ability_block_reason(active)
+	if reason != "":
+		return _fail(reason)
+	var p = players[active]
+	var id: String = p.ability().get("id", "")
+	var n := ability_amount(active)
+	match id:
+		"market_day":
+			var give := int(args.get("give", -1))
+			var get_res := int(args.get("get", -1))
+			if give < 0 or get_res < 0 or give == get_res:
+				return _fail("Wähle zwei verschiedene Rohstoffe.")
+			if p.res[give] < n:
+				return _fail("Du hast zu wenig %s." % Res.NAMES[give])
+			if bank[get_res] < n:
+				return _fail("Die Bank hat zu wenig %s." % Res.NAMES[get_res])
+			var c := Res.empty()
+			c[give] = n
+			_pay(active, c)
+			_take_from_bank(active, get_res, n)
+		"deep_shaft":
+			_take_from_bank(active, Res.ORE, n)
+		"pathfinder":
+			_start_free_roads(n, "ability")
+		"privateer":
+			var victim := int(args.get("victim", -1))
+			if not privateer_targets(active).has(victim):
+				return _fail("Von diesem Spieler kann nicht gezogen werden.")
+			_steal_from(victim, n)
+		_:
+			return _fail("Unbekannte Fähigkeit.")
+	p.ability_charge = 0
+	p.ability_used_this_turn = true
+	_emit("ability", {"player": active, "id": id})
+	return _ok()
+
+
+# --- Zugende -------------------------------------------------------------------
+
+func end_turn() -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	active = (active + 1) % players.size()
+	turn_number += 1
+	_begin_turn()
+	return _ok()
+
+
+# --- Sonderpunkte ---------------------------------------------------------------
+
+func road_length(p: int) -> int:
+	var best := 0
+	var starts := {}
+	for ei in roads:
+		if roads[ei] == p:
+			starts[board.edges[ei].a] = true
+			starts[board.edges[ei].b] = true
+	for v in starts:
+		best = maxi(best, _dfs(p, v, {}))
+	return best
+
+
+func _dfs(p: int, v: int, used: Dictionary) -> int:
+	var best := 0
+	for ei in board.vertices[v].edges:
+		if roads.get(ei, -1) != p or used.has(ei):
+			continue
+		var o := board.other_end(ei, v)
+		used[ei] = true
+		var length := 1
+		if not _blocked_for(p, o):
+			length += _dfs(p, o, used)
+		used.erase(ei)
+		best = maxi(best, length)
+	return best
+
+
+func _update_longest_road() -> void:
+	var minimum := int(cfg.get("longest_road_min", 5))
+	var lengths: Array = []
+	var top := 0
+	for pi in players.size():
+		lengths.append(road_length(pi))
+		top = maxi(top, lengths[pi])
+	var old := longest_road_holder
+	if old >= 0 and lengths[old] == top and top >= minimum:
+		return
+	var leaders: Array = []
+	for pi in players.size():
+		if lengths[pi] == top:
+			leaders.append(pi)
+	longest_road_holder = leaders[0] if top >= minimum and leaders.size() == 1 else -1
+	if longest_road_holder != old:
+		_emit("longest_road", {"player": longest_road_holder, "length": top})
+
+
+func _update_largest_army() -> void:
+	var minimum := int(cfg.get("largest_army_min", 3))
+	var p = players[active]
+	if p.played_guards < minimum or largest_army_holder == active:
+		return
+	if largest_army_holder >= 0 and players[largest_army_holder].played_guards >= p.played_guards:
+		return
+	largest_army_holder = active
+	_emit("largest_army", {"player": active, "count": p.played_guards})

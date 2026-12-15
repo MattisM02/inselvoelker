@@ -1,0 +1,1140 @@
+extends SceneTree
+## Tests der reinen Spiellogik. Aufruf:
+##   godot --headless --path . --script res://tests/run_tests.gd
+## Exit-Code 0 = alles bestanden, 1 = mindestens ein Fehler.
+
+const Res = preload("res://scripts/core/res.gd")
+const Game = preload("res://scripts/core/game.gd")
+const HexBoard = preload("res://scripts/core/hex_board.gd")
+const Sim = preload("res://tests/sim.gd")
+
+const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+const HL := 0
+const BV := 1
+const WL := 2
+const SF := 3
+
+var cfg: Dictionary
+var passed := 0
+var failed := 0
+var _fails: Array = []
+var _current := ""
+var _errlog := ErrorCounter.new()
+
+
+## Zählt Skriptfehler: Bricht ein Test durch einen Laufzeitfehler ab, gilt er als FAIL.
+class ErrorCounter extends Logger:
+	var count := 0
+	var _mutex := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT or error_type == ERROR_TYPE_ERROR:
+			_mutex.lock()
+			count += 1
+			_mutex.unlock()
+
+
+func _initialize() -> void:
+	OS.add_logger(_errlog)
+	cfg = Game.load_config()
+	var tests: Array[String] = [
+		"test_board_topology", "test_setup_snake_order", "test_setup_rules",
+		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
+		"test_seven_discard_storm_steal", "test_seven_single_victim_and_no_cards",
+		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
+		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade",
+		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
+		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
+		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
+		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
+		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
+		"test_smoke_sim",
+	]
+	for t in tests:
+		_current = t
+		var before := failed
+		var errors_before := _errlog.count
+		call(t)
+		if _errlog.count != errors_before:
+			check(false, "Laufzeitfehler, Test abgebrochen")
+		if failed == before:
+			print("PASS  ", t)
+		else:
+			print("FAIL  ", t)
+	print("")
+	for f in _fails:
+		print("  - ", f)
+	print("Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	quit(0 if failed == 0 else 1)
+
+
+# --- Hilfen ------------------------------------------------------------------
+
+func check(cond: bool, msg: String) -> bool:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		_fails.append("%s: %s" % [_current, msg])
+	return cond
+
+
+func eq(a, b, msg: String) -> bool:
+	return check(a == b, "%s (erwartet %s, ist %s)" % [msg, str(b), str(a)])
+
+
+func ok(r: Dictionary, msg: String) -> bool:
+	return check(r.ok, "%s sollte klappen: %s" % [msg, r.err])
+
+
+func no(r: Dictionary, msg: String) -> bool:
+	return check(not r.ok, "%s sollte scheitern" % msg)
+
+
+## Neue Partie, Aufbau übersprungen: leeres Brett, Phase MAIN, Spieler 0 aktiv, Zug 1.
+func fresh(seed_value := 1, peoples: Array = P4):
+	var g = Game.new()
+	g.setup(cfg, peoples, seed_value, 0)
+	g.setup_step = g.setup_order.size()
+	g.active = 0
+	g.turn_number = 1
+	g.phase = Game.Phase.MAIN
+	return g
+
+
+## Gibt Spieler p Rohstoffe aus der Bank (hält die Erhaltung ein).
+func give(g, p: int, amounts: Array) -> void:
+	for r in Res.COUNT:
+		g.bank[r] -= amounts[r]
+		g.players[p].res[r] += amounts[r]
+
+
+## Alle Handkarten zurück in die Bank.
+func clear_hands(g) -> void:
+	for p in g.players:
+		for r in Res.COUNT:
+			g.bank[r] += p.res[r]
+			p.res[r] = 0
+
+
+func arr(wood := 0, brick := 0, wool := 0, grain := 0, ore := 0) -> Array:
+	return [wood, brick, wool, grain, ore]
+
+
+func conserved(g) -> bool:
+	return Sim.check_invariants(g, int(cfg.bank_per_resource)) == ""
+
+
+## Einfacher Pfad aus n Kanten über freie Ecken, die nicht in avoid liegen. Liefert {vertices, edges}.
+func find_path(g, n: int, avoid: Dictionary = {}) -> Dictionary:
+	for start in g.board.vertices.size():
+		if avoid.has(start):
+			continue
+		var res := _path_dfs(g, [start], [], n, avoid)
+		if not res.is_empty():
+			return res
+	return {}
+
+
+func _path_dfs(g, vs: Array, es: Array, n: int, avoid: Dictionary) -> Dictionary:
+	if es.size() == n:
+		return {"vertices": vs.duplicate(), "edges": es.duplicate()}
+	var last: int = vs[vs.size() - 1]
+	for ei in g.board.vertices[last].edges:
+		var o: int = g.board.other_end(ei, last)
+		if vs.has(o) or avoid.has(o) or g.roads.has(ei):
+			continue
+		vs.append(o)
+		es.append(ei)
+		var r := _path_dfs(g, vs, es, n, avoid)
+		if not r.is_empty():
+			return r
+		vs.pop_back()
+		es.pop_back()
+	return {}
+
+
+## Ecken in avoid + deren Nachbarn markieren.
+func block_around(g, avoid: Dictionary, vs: Array) -> void:
+	for v in vs:
+		avoid[v] = true
+		for n in g.board.vertices[v].neighbors:
+			avoid[n] = true
+
+
+## Ein produzierendes Landfeld mit Zahl, nicht unter dem Sturm.
+func producing_hex(g, terrain := "") -> int:
+	for hi in g.board.land_hexes():
+		var h = g.board.hexes[hi]
+		if h.terrain == "desert" or hi == g.storm_hex:
+			continue
+		if terrain != "" and h.terrain != terrain:
+			continue
+		return hi
+	return -1
+
+
+## Ecke von Feld hi, an der kein anderes Feld dieselbe Zahl hat.
+func clean_vertices(g, hi: int) -> Array:
+	var out: Array = []
+	var num: int = g.board.hexes[hi].number
+	for v in g.board.hexes[hi].vertices:
+		var clean := true
+		for other in g.board.vertices[v].hexes:
+			if other != hi and g.board.hexes[other].number == num:
+				clean = false
+		if clean:
+			out.append(v)
+	return out
+
+
+func vertex_where(g, pred: Callable) -> int:
+	for v in g.board.vertices.size():
+		if pred.call(v):
+			return v
+	return -1
+
+
+# --- Brett ---------------------------------------------------------------------
+
+func test_board_topology() -> void:
+	var expected_numbers: Array = cfg.board.numbers.map(func(x): return int(x))
+	expected_numbers.sort()
+	var bad := 0
+	for s in 300:
+		var b = HexBoard.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		b.generate(cfg.board, cfg.trade, rng)
+		var land := 0
+		var sea := 0
+		var deserts := 0
+		var nums: Array = []
+		var problems: Array = []
+		for h in b.hexes:
+			if h.land:
+				land += 1
+				if h.terrain == "desert":
+					deserts += 1
+					if h.number != 0:
+						problems.append("Wüste mit Zahl")
+				else:
+					nums.append(h.number)
+					if h.number < 2 or h.number > 12 or h.number == 7:
+						problems.append("ungültige Zahl")
+			else:
+				sea += 1
+		nums.sort()
+		if land != 19: problems.append("land %d" % land)
+		if sea != 18: problems.append("meer %d" % sea)
+		if deserts != 1: problems.append("wüsten %d" % deserts)
+		if b.desert_hex < 0 or b.desert_hex >= b.hexes.size() or b.hexes[b.desert_hex].terrain != "desert": problems.append("desert_hex")
+		if nums != expected_numbers: problems.append("zahlen")
+		if b.vertices.size() != 54: problems.append("ecken %d" % b.vertices.size())
+		if b.edges.size() != 72: problems.append("kanten %d" % b.edges.size())
+		var coastal := 0
+		for e in b.edges:
+			if e.coastal:
+				coastal += 1
+		if coastal != 30: problems.append("küste %d" % coastal)
+		var coastal_v := 0
+		for v in b.vertices:
+			if v.coastal:
+				coastal_v += 1
+			var land_n := 0
+			for hi in v.hexes:
+				if b.hexes[hi].land:
+					land_n += 1
+			if land_n < 1 or land_n > 3 or v.hexes.size() != 3:
+				problems.append("ecke mit %d Feldern" % v.hexes.size())
+			if v.neighbors.size() < 2 or v.neighbors.size() > 3:
+				problems.append("ecke mit %d Nachbarn" % v.neighbors.size())
+		if coastal_v != 30: problems.append("küstenecken %d" % coastal_v)
+		# Häfen
+		if b.harbors.size() != 9: problems.append("häfen %d" % b.harbors.size())
+		var hv := {}
+		var generic := 0
+		var per_res := [0, 0, 0, 0, 0]
+		for h in b.harbors:
+			if not b.edges[h.edge].coastal: problems.append("hafen nicht an küste")
+			if h.sea_hex < 0 or b.hexes[h.sea_hex].land: problems.append("hafen ohne meer")
+			for v in h.vertices:
+				if hv.has(v): problems.append("häfen teilen ecke")
+				hv[v] = true
+			if h.resource < 0:
+				generic += 1
+				if h.rate != 3: problems.append("3:1-kurs")
+			else:
+				per_res[h.resource] += 1
+				if h.rate != 2: problems.append("2:1-kurs")
+		if generic != 4 or per_res != [1, 1, 1, 1, 1]: problems.append("hafenarten")
+		# 6 und 8 nie benachbart
+		for hi in b.hexes.size():
+			var n1: int = b.hexes[hi].number
+			if n1 != 6 and n1 != 8:
+				continue
+			for nb in b.neighbors_of_hex(hi):
+				var n2: int = b.hexes[nb].number
+				if n2 == 6 or n2 == 8:
+					problems.append("6/8 benachbart")
+		if not problems.is_empty():
+			bad += 1
+			if bad <= 3:
+				check(false, "seed %d: %s" % [s, str(problems)])
+	eq(bad, 0, "Bretter mit Fehlern (von 300)")
+
+
+# --- Aufbau --------------------------------------------------------------------
+
+func test_setup_snake_order() -> void:
+	var g = Game.new()
+	g.setup(cfg, P4, 5, 1)
+	eq(g.setup_order, [1, 2, 3, 0, 0, 3, 2, 1], "Schlangenreihenfolge")
+	eq(g.phase, Game.Phase.SETUP_SETTLEMENT, "Startphase")
+	var g3 = Game.new()
+	g3.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 5, 2)
+	eq(g3.setup_order, [2, 0, 1, 1, 0, 2], "Schlangenreihenfolge 3 Spieler")
+	for step in 8:
+		eq(g.active, g.setup_order[step], "aktiver Spieler in Schritt %d" % step)
+		var spots: Array = g.valid_settlement_spots(g.active)
+		var v: int = spots[0]
+		var before: Array = g.players[g.active].res.duplicate()
+		ok(g.place_setup_settlement(v), "Aufbau-Siedlung")
+		var expected := Res.empty()
+		if step >= 4:
+			for hi in g.board.vertices[v].hexes:
+				var h = g.board.hexes[hi]
+				if Res.TERRAIN_RES.has(h.terrain):
+					expected[Res.TERRAIN_RES[h.terrain]] += 1
+		eq(Res.add(g.players[g.active].res, before.map(func(x): return -x)), expected, "Rohstoffe aus Siedlung %d" % step)
+		eq(g.phase, Game.Phase.SETUP_ROAD, "danach Straße")
+		ok(g.place_setup_road(g.valid_road_spots(g.active)[0]), "Aufbau-Straße")
+	eq(g.phase, Game.Phase.ROLL, "nach Aufbau würfeln")
+	eq(g.active, 1, "Startspieler beginnt")
+	eq(g.turn_number, 1, "Zug 1")
+	eq(g.buildings.size(), 8, "8 Siedlungen")
+	eq(g.roads.size(), 8, "8 Straßen")
+	for p in g.players:
+		eq(p.settlements_left, 3, "Siedlungsvorrat")
+		eq(p.roads_left, 13, "Straßenvorrat")
+	check(conserved(g), "Erhaltung nach Aufbau")
+
+
+func test_setup_rules() -> void:
+	var g = Game.new()
+	g.setup(cfg, P4, 9, 0)
+	var v: int = g.valid_settlement_spots(0)[0]
+	no(g.place_setup_road(0), "Straße vor Siedlung")
+	ok(g.place_setup_settlement(v), "erste Siedlung")
+	no(g.place_setup_settlement(v), "zweite Siedlung im selben Schritt")
+	# Straße muss an die neue Siedlung grenzen
+	var far := -1
+	for ei in g.board.edges.size():
+		var e = g.board.edges[ei]
+		if e.a != v and e.b != v:
+			far = ei
+			break
+	no(g.place_setup_road(far), "Straße nicht an der Siedlung")
+	ok(g.place_setup_road(g.board.vertices[v].edges[0]), "Straße an der Siedlung")
+	# Abstandsregel im Aufbau
+	var nb: int = g.board.vertices[v].neighbors[0]
+	no(g.place_setup_settlement(nb), "Nachbarecke im Aufbau")
+	no(g.place_setup_settlement(v), "besetzte Ecke im Aufbau")
+	check(not g.valid_settlement_spots(1).has(nb), "Nachbarecke nicht in valid_settlement_spots")
+	eq(Res.total(g.players[0].res), 0, "erste Siedlung bringt nichts")
+
+
+# --- Produktion ----------------------------------------------------------------
+
+func test_production() -> void:
+	var g = fresh(3)
+	var hi := producing_hex(g)
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var vs := clean_vertices(g, hi)
+	# zwei nicht benachbarte saubere Ecken suchen
+	var a := -1
+	var b := -1
+	for x in vs:
+		for y in vs:
+			if x != y and not g.board.vertices[x].neighbors.has(y):
+				a = x
+				b = y
+	if not check(a >= 0, "zwei saubere Ecken gefunden"):
+		return
+	g.buildings[a] = {"player": 0, "city": false}
+	g.buildings[b] = {"player": 1, "city": true}
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(h.number), "würfeln")
+	eq(g.phase, Game.Phase.MAIN, "nach Würfeln MAIN")
+	eq(g.players[0].res[r], 1, "Siedlung bringt 1")
+	eq(g.players[1].res[r], 2, "Stadt bringt 2")
+	eq(Res.total(g.players[2].res), 0, "Unbeteiligter bekommt nichts")
+	check(conserved(g), "Erhaltung")
+	# andere Zahl: nichts vom Feld
+	var other := 2 if h.number != 2 else 3
+	clear_hands(g)
+	g.phase = Game.Phase.ROLL
+	g.roll(other)
+	var got_other := 0
+	for hx in g.board.vertices[a].hexes:
+		if g.board.hexes[hx].number == other and Res.TERRAIN_RES.has(g.board.hexes[hx].terrain):
+			got_other += 1
+	eq(Res.total(g.players[0].res), got_other, "andere Zahl")
+
+
+func test_storm_blocks_and_waldlaeufer() -> void:
+	var g = fresh(4)
+	var hi := producing_hex(g)
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var vs := clean_vertices(g, hi)
+	var placed: Array = []
+	for v in vs:
+		var okv := true
+		for q in placed:
+			if g.board.vertices[q].neighbors.has(v):
+				okv = false
+		if okv and placed.size() < 2:
+			placed.append(v)
+	if not check(placed.size() == 2, "zwei Ecken"):
+		return
+	# Bergvolk-Stadt und Waldläufer-Stadt am Sturmfeld
+	g.buildings[placed[0]] = {"player": BV, "city": true}
+	g.buildings[placed[1]] = {"player": WL, "city": true}
+	g.storm_hex = hi
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[BV].res[r], 0, "Sturm blockiert normale Spieler")
+	eq(g.players[WL].res[r], 1, "Waldläufer bekommt trotz Sturm 1 pro Gebäude (auch Stadt)")
+	check(conserved(g), "Erhaltung")
+
+
+func test_production_shortage() -> void:
+	var g = fresh(6)
+	var hi := producing_hex(g)
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var vs := clean_vertices(g, hi)
+	var a: int = vs[0]
+	var b := -1
+	for y in vs:
+		if y != a and not g.board.vertices[a].neighbors.has(y):
+			b = y
+	g.buildings[a] = {"player": 0, "city": true}
+	g.buildings[b] = {"player": 1, "city": true}
+	# Bank hat nur 3: zwei Empfänger mit Bedarf 4 -> keiner bekommt etwas
+	var take := Res.empty()
+	take[r] = g.bank[r] - 3
+	give(g, 2, take)
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[0].res[r] + g.players[1].res[r], 0, "Engpass: niemand bekommt")
+	# nur ein Empfänger, Bank hat 1 statt der verlangten 2: er bekommt den Rest
+	g.buildings.erase(b)
+	var take2 := Res.empty()
+	take2[r] = g.bank[r] - 1
+	give(g, 2, take2)
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[0].res[r], 1, "einziger Empfänger bekommt den Rest der Bank")
+	eq(g.bank[r], 0, "Bank leer")
+	check(conserved(g), "Erhaltung")
+
+
+# --- Die 7 ---------------------------------------------------------------------
+
+func test_seven_discard_storm_steal() -> void:
+	var g = fresh(7)
+	g.active = SF
+	give(g, HL, arr(7, 0, 0, 0, 0))    # Handelsliga: 7 Karten -> muss abwerfen (3)
+	give(g, BV, arr(0, 7, 0, 0, 0))    # Bergvolk: 7 -> nein
+	give(g, WL, arr(2, 2, 2, 2, 1))    # 9 -> 4
+	give(g, SF, arr(0, 0, 0, 0, 8))    # aktiver Spieler wirft auch ab: 4
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "7 würfeln")
+	eq(g.phase, Game.Phase.DISCARD, "Abwerfen")
+	eq(g.discard_queue, [HL, WL, SF], "Abwerfende")
+	eq(g.discard_needed.get(HL), 3, "Handelsliga wirft 3")
+	eq(g.discard_needed.get(WL), 4, "9 Karten -> 4")
+	eq(g.discarding_player(), HL, "zuerst Handelsliga")
+	no(g.discard(WL, arr(1, 1, 1, 1, 0)), "falscher Spieler")
+	no(g.discard(HL, arr(2, 0, 0, 0, 0)), "zu wenig")
+	no(g.discard(HL, arr(0, 3, 0, 0, 0)), "nicht vorhanden")
+	no(g.end_turn(), "Zug beenden beim Abwerfen")
+	ok(g.discard(HL, arr(3, 0, 0, 0, 0)), "Handelsliga wirft ab")
+	ok(g.discard(WL, arr(1, 1, 1, 1, 0)), "Waldläufer wirft ab")
+	eq(g.phase, Game.Phase.DISCARD, "noch einer")
+	ok(g.discard(SF, arr(0, 0, 0, 0, 4)), "Seefahrer wirft ab")
+	eq(g.phase, Game.Phase.MOVE_STORM, "Sturm versetzen")
+	eq(Res.total(g.players[HL].res), 4, "Handelsliga hat 4")
+	eq(Res.total(g.players[BV].res), 7, "Bergvolk behält 7")
+	check(conserved(g), "Erhaltung nach Abwurf")
+	# Sturm
+	no(g.move_storm(g.storm_hex), "gleiches Feld")
+	var sea := -1
+	for i in g.board.hexes.size():
+		if not g.board.hexes[i].land:
+			sea = i
+			break
+	no(g.move_storm(sea), "Meerfeld")
+	var target := producing_hex(g)
+	var tv: Array = g.board.hexes[target].vertices
+	g.buildings[tv[0]] = {"player": HL, "city": false}
+	g.buildings[tv[2]] = {"player": WL, "city": false}
+	g.buildings[tv[4]] = {"player": SF, "city": false}  # eigenes Gebäude: kein Ziel
+	ok(g.move_storm(target), "Sturm versetzen")
+	eq(g.storm_hex, target, "Sturm steht")
+	eq(g.phase, Game.Phase.STEAL, "Ziel wählen")
+	eq(g.steal_candidates.size(), 2, "zwei Kandidaten")
+	check(not g.steal_candidates.has(SF), "nicht von sich selbst")
+	no(g.steal(BV), "Bergvolk hat kein Gebäude dort")
+	var sf_before := Res.total(g.players[SF].res)
+	ok(g.steal(WL), "von Waldläufer ziehen")
+	eq(Res.total(g.players[WL].res), 4, "Opfer -1")
+	eq(Res.total(g.players[SF].res), sf_before + 1, "Dieb +1")
+	eq(g.phase, Game.Phase.MAIN, "danach MAIN")
+	check(conserved(g), "Erhaltung")
+
+
+func test_seven_single_victim_and_no_cards() -> void:
+	var g = fresh(8)
+	g.phase = Game.Phase.ROLL
+	g.roll(7)
+	eq(g.phase, Game.Phase.MOVE_STORM, "niemand muss abwerfen")
+	var target := producing_hex(g)
+	var tv: Array = g.board.hexes[target].vertices
+	g.buildings[tv[0]] = {"player": 1, "city": false}
+	g.buildings[tv[3]] = {"player": 2, "city": false}
+	give(g, 1, arr(0, 0, 1, 0, 0))
+	ok(g.move_storm(target), "Sturm")
+	eq(g.phase, Game.Phase.MAIN, "einziges Ziel wird automatisch bestohlen")
+	eq(g.players[0].res, arr(0, 0, 1, 0, 0), "Karte erhalten")
+	eq(Res.total(g.players[1].res), 0, "Opfer leer")
+	# keine Produktion bei 7
+	var hi := producing_hex(g)
+	eq(g.players[2].res, Res.empty(), "keine Produktion bei 7")
+	check(hi >= 0, "")
+
+
+# --- Bauen ---------------------------------------------------------------------
+
+func test_distance_rule_and_road_connectivity() -> void:
+	var g = fresh(10)
+	var path := find_path(g, 3)
+	var v: Array = path.vertices
+	var e: Array = path.edges
+	g.buildings[v[0]] = {"player": 0, "city": false}
+	give(g, 0, arr(10, 10, 5, 5, 0))
+	check(g.valid_road_spots(0).has(e[0]), "Straße an eigener Siedlung möglich")
+	ok(g.build_road(e[0]), "Straße 1")
+	no(g.build_road(e[0]), "doppelte Straße")
+	no(g.build_road(e[2]), "unverbundene Straße")
+	no(g.build_settlement(v[1]), "Abstandsregel (Nachbar)")
+	no(g.build_settlement(v[0]), "besetzte Ecke")
+	ok(g.build_road(e[1]), "Straße 2")
+	ok(g.build_settlement(v[2]), "Siedlung im Abstand 2 am Netz")
+	eq(g.buildings[v[2]].player, 0, "Siedlung steht")
+	# unverbundene Ecke weit weg
+	var avoid := {}
+	block_around(g, avoid, v)
+	var far := vertex_where(g, func(x): return not avoid.has(x) and g._distance_ok(x))
+	no(g.build_settlement(far), "Siedlung ohne Straßenanschluss")
+	check(not g.valid_settlement_spots(0).has(far), "nicht in valid_settlement_spots")
+	eq(g.players[0].settlements_left, 4, "Vorrat")
+	eq(g.players[0].roads_left, 13, "Straßenvorrat")
+	check(conserved(g), "Erhaltung")
+
+
+func test_road_blocked_by_opponent() -> void:
+	var g = fresh(11)
+	var path := find_path(g, 3)
+	var v: Array = path.vertices
+	var e: Array = path.edges
+	g.roads[e[0]] = 0
+	g.roads[e[1]] = 0          # Straße v0-v1-v2
+	g.buildings[v[2]] = {"player": 1, "city": false}  # Gegner sitzt am Ende
+	give(g, 0, arr(5, 5, 0, 0, 0))
+	check(not g.valid_road_spots(0).has(e[2]), "nicht durch gegnerische Siedlung")
+	no(g.build_road(e[2]), "Straße durch Gegner")
+	# an der anderen Seite (v0) geht es weiter
+	var side := -1
+	for ei in g.board.vertices[v[1]].edges:
+		if ei != e[0] and ei != e[1]:
+			side = ei
+	if side >= 0:
+		ok(g.build_road(side), "Abzweig an freier Ecke")
+	# eigene Siedlung blockiert nicht
+	g.buildings[v[2]] = {"player": 0, "city": false}
+	check(g.valid_road_spots(0).has(e[2]), "durch eigene Siedlung erlaubt")
+
+
+func test_building_costs() -> void:
+	var g = fresh(12)
+	eq(g.cost_of(HL, "city"), arr(0, 0, 0, 2, 3), "Stadt normal")
+	eq(g.cost_of(BV, "city"), arr(0, 0, 0, 2, 2), "Stadt Bergvolk")
+	eq(g.cost_of(WL, "city"), arr(0, 0, 0, 2, 4), "Stadt Waldläufer")
+	eq(g.cost_of(SF, "city"), arr(0, 0, 0, 2, 3), "Stadt Seefahrer")
+	eq(g.cost_of(HL, "road"), arr(1, 1, 0, 0, 0), "Straße")
+	eq(g.cost_of(HL, "dev"), arr(0, 0, 1, 1, 1), "Entwicklung")
+	var coastal := vertex_where(g, func(x): return g.board.vertices[x].coastal)
+	var inland := vertex_where(g, func(x): return not g.board.vertices[x].coastal)
+	eq(g.cost_of(SF, "settlement", coastal), arr(1, 1, 1, 1, 0), "Seefahrer Küste")
+	eq(g.cost_of(SF, "settlement", inland), arr(2, 1, 1, 1, 0), "Seefahrer Inland +1 Holz")
+	eq(g.cost_of(HL, "settlement", inland), arr(1, 1, 1, 1, 0), "andere Inland normal")
+
+	# Bergvolk baut Stadt mit 2 Erz
+
+	for p in [BV, WL]:
+		var vv := vertex_where(g, func(x): return g._distance_ok(x))
+		g.buildings[vv] = {"player": p, "city": false}
+	g.active = BV
+	var bv_spot: int = g.valid_city_spots(BV)[0]
+	give(g, BV, arr(0, 0, 0, 2, 2))
+	ok(g.build_city(bv_spot), "Bergvolk-Stadt mit 2 Erz")
+	eq(g.players[BV].res, Res.empty(), "bezahlt")
+	eq(g.players[BV].cities_left, 3, "Stadtvorrat")
+	eq(g.players[BV].settlements_left, 6, "Siedlung zurück in den Vorrat")
+	eq(g.public_vp(BV), 2, "Stadt = 2 SP")
+	no(g.build_city(bv_spot), "Stadt auf Stadt")
+	g.active = WL
+	var wl_spot: int = g.valid_city_spots(WL)[0]
+	give(g, WL, arr(0, 0, 0, 2, 3))
+	no(g.build_city(wl_spot), "Waldläufer braucht 4 Erz")
+	give(g, WL, arr(0, 0, 0, 0, 1))
+	ok(g.build_city(wl_spot), "Waldläufer-Stadt mit 4 Erz")
+
+
+	# Seefahrer: Siedlung im Inland braucht 1 Holz extra
+	g.active = SF
+	var target := -1
+	var via := -1
+	for x in g.board.vertices.size():
+		if g.board.vertices[x].coastal or not g._distance_ok(x):
+			continue
+		for ei in g.board.vertices[x].edges:
+			var o: int = g.board.other_end(ei, x)
+			if not g.buildings.has(o):
+				target = x
+				via = ei
+				break
+		if target >= 0:
+			break
+	g.roads[via] = SF
+	give(g, SF, arr(1, 1, 1, 1, 0))
+	check(not g.affordable_settlement_spots(SF).has(target), "Inland nicht bezahlbar")
+	no(g.build_settlement(target), "Inland ohne Extra-Holz")
+	give(g, SF, arr(1, 0, 0, 0, 0))
+	check(g.affordable_settlement_spots(SF).has(target), "jetzt bezahlbar")
+	ok(g.build_settlement(target), "Inland mit Extra-Holz")
+	eq(g.players[SF].res, Res.empty(), "alles bezahlt")
+	check(conserved(g), "Erhaltung")
+
+
+func test_piece_limits() -> void:
+	var g = fresh(13)
+	var path := find_path(g, 2)
+	g.buildings[path.vertices[0]] = {"player": 0, "city": false}
+	give(g, 0, arr(5, 5, 5, 5, 6))
+	g.players[0].roads_left = 0
+	no(g.build_road(path.edges[0]), "keine Straßen übrig")
+	g.players[0].cities_left = 0
+	no(g.build_city(path.vertices[0]), "keine Städte übrig")
+	g.players[0].roads_left = 5
+	ok(g.build_road(path.edges[0]), "Straße")
+	ok(g.build_road(path.edges[1]), "Straße 2")
+	g.players[0].settlements_left = 0
+	no(g.build_settlement(path.vertices[2]), "keine Siedlungen übrig")
+	check(g.affordable_settlement_spots(0).is_empty(), "affordable_settlement_spots leer")
+
+
+# --- Handel --------------------------------------------------------------------
+
+func test_trade_rates() -> void:
+	var g = fresh(14)
+	for r in Res.COUNT:
+		eq(g.trade_rate(HL, r), 3, "Handelsliga Bank")
+		eq(g.trade_rate(BV, r), 5, "Bergvolk Bank")
+		eq(g.trade_rate(WL, r), 4, "Waldläufer Bank")
+		eq(g.trade_rate(SF, r), 4, "Seefahrer Bank")
+	var generic := -1
+	var specific := -1
+	for h in g.board.harbors.size():
+		if g.board.harbors[h].resource < 0 and generic < 0:
+			generic = h
+		if g.board.harbors[h].resource >= 0 and specific < 0:
+			specific = h
+	var gh = g.board.harbors[generic]
+	var sh = g.board.harbors[specific]
+	var sr: int = sh.resource
+	# Bergvolk an 3:1-Hafen
+	g.buildings[gh.vertices[0]] = {"player": BV, "city": false}
+	for r in Res.COUNT:
+		eq(g.trade_rate(BV, r), 3, "Bergvolk mit 3:1-Hafen")
+	# Waldläufer an 2:1-Hafen
+	g.buildings[sh.vertices[1]] = {"player": WL, "city": true}
+	eq(g.trade_rate(WL, sr), 2, "2:1 für den Hafenrohstoff")
+	eq(g.trade_rate(WL, (sr + 1) % 5), 4, "andere Rohstoffe 4:1")
+	# Handelsliga am 2:1-Hafen nur per Straße: zählt nicht
+	var road_edge := -1
+	for ei in g.board.vertices[sh.vertices[0]].edges:
+		if ei != sh.edge:
+			road_edge = ei
+	g.roads[road_edge] = HL
+	eq(g.trade_rate(HL, sr), 3, "Straße allein reicht für andere nicht")
+	# Seefahrer: Straße an einer Hafenecke reicht
+	g.roads[road_edge] = SF
+	eq(g.trade_rate(SF, sr), 2, "Seefahrer: Hafen per Straße")
+	eq(g.trade_rate(SF, (sr + 1) % 5), 4, "Seefahrer andere Rohstoffe")
+	check(g.has_harbor(SF, specific), "has_harbor per Straße")
+	check(not g.has_harbor(HL, specific), "has_harbor ohne Gebäude")
+
+
+func test_bank_trade() -> void:
+	var g = fresh(15)
+	g.active = WL
+	give(g, WL, arr(4, 0, 0, 0, 0))
+	no(g.bank_trade(0, 0), "gleicher Rohstoff")
+	no(g.bank_trade(1, 0), "nicht vorhanden")
+	ok(g.bank_trade(0, 4), "4 Holz gegen 1 Erz")
+	eq(g.players[WL].res, arr(0, 0, 0, 0, 1), "Tausch")
+	g.active = HL
+	give(g, HL, arr(0, 3, 0, 0, 0))
+	ok(g.bank_trade(1, 2), "Handelsliga 3:1")
+	eq(g.players[HL].res, arr(0, 0, 1, 0, 0), "Handelsliga hat Wolle")
+	g.active = BV
+	give(g, BV, arr(4, 0, 0, 0, 0))
+	no(g.bank_trade(0, 1), "Bergvolk braucht 5")
+	give(g, BV, arr(1, 0, 0, 0, 0))
+	ok(g.bank_trade(0, 1), "Bergvolk 5:1")
+	# Bank leer
+	var g2 = fresh(15)
+	give(g2, 1, arr(0, 0, 0, 0, 19))
+	give(g2, 0, arr(0, 0, 0, 3, 0))
+	no(g2.bank_trade(3, 4), "Bank hat kein Erz")
+	check(conserved(g) and conserved(g2), "Erhaltung")
+
+
+func test_player_trade() -> void:
+	var g = fresh(16)
+	give(g, 0, arr(2, 0, 0, 0, 0))
+	give(g, 1, arr(0, 0, 0, 0, 1))
+	no(g.propose_trade(0, arr(1), arr(0, 0, 0, 0, 1)), "mit sich selbst")
+	no(g.propose_trade(1, arr(3), arr(0, 0, 0, 0, 1)), "mehr geben als vorhanden")
+	no(g.propose_trade(1, Res.empty(), arr(0, 0, 0, 0, 1)), "nichts geben")
+	no(g.propose_trade(1, arr(1), Res.empty()), "nichts wollen")
+	no(g.propose_trade(1, arr(-1, 0, 0, 0, 2), arr(0, 0, 0, 0, 1)), "negative Mengen")
+	no(g.propose_trade(1, arr(1), arr(0, 0, 0, -1, 2)), "negative Wunschmengen")
+	ok(g.propose_trade(1, arr(1), arr(0, 0, 0, 0, 1)), "Angebot")
+	eq(g.phase, Game.Phase.TRADE_PENDING, "wartet")
+	check(g.trade_target_can_pay(), "Empfänger kann zahlen")
+	no(g.end_turn(), "Zugende während Angebot")
+	no(g.build_road(0), "Bauen während Angebot")
+	ok(g.respond_trade(false), "ablehnen")
+	eq(g.phase, Game.Phase.MAIN, "zurück in MAIN")
+	eq(g.players[0].res, arr(2), "abgelehnt: unverändert")
+	ok(g.propose_trade(1, arr(1), arr(0, 0, 0, 0, 1)), "Angebot 2")
+	ok(g.respond_trade(true), "annehmen")
+	eq(g.players[0].res, arr(1, 0, 0, 0, 1), "Anbieter")
+	eq(g.players[1].res, arr(1, 0, 0, 0, 0), "Empfänger")
+	ok(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "Angebot an Habenichts")
+	check(not g.trade_target_can_pay(), "kann nicht zahlen")
+	no(g.respond_trade(true), "Annahme ohne Deckung")
+	eq(g.phase, Game.Phase.MAIN, "MAIN nach gescheiterter Annahme")
+	eq(g.players[0].res, arr(1, 0, 0, 0, 1), "unverändert")
+	no(g.respond_trade(true), "kein offenes Angebot")
+	check(conserved(g), "Erhaltung")
+
+
+# --- Entwicklungskarten ----------------------------------------------------------
+
+func test_dev_buy_and_timing() -> void:
+	var g = fresh(17)
+	var deck_size: int = g.dev_deck.size()
+	eq(deck_size, 25, "Stapelgröße")
+	no(g.buy_dev(), "ohne Rohstoffe")
+	give(g, 0, arr(0, 0, 1, 1, 1))
+	g.dev_deck[g.dev_deck.size() - 1] = "discovery"
+	ok(g.buy_dev(), "kaufen")
+	eq(g.dev_deck.size(), deck_size - 1, "Stapel -1")
+	eq(g.players[0].dev_cards.size(), 1, "Karte auf der Hand")
+	eq(g.players[0].res, Res.empty(), "bezahlt")
+	eq(g.playable_dev_types(0), [], "nicht im Kaufzug spielbar")
+	no(g.play_dev("discovery", {"res": [0, 1]}), "im Kaufzug")
+	# Nächster eigener Zug
+	for k in 4:
+		g.end_turn()
+		g.roll(6 if k % 2 == 0 else 8)
+	eq(g.active, 0, "wieder Spieler 0")
+	eq(g.playable_dev_types(0), ["discovery"], "jetzt spielbar")
+	g.phase = Game.Phase.ROLL
+	eq(g.playable_dev_types(0), [], "nicht vor dem Würfeln")
+	g.phase = Game.Phase.MAIN
+	g.players[1].dev_cards.append({"type": "discovery", "turn": 0})
+	eq(g.playable_dev_types(1), [], "nicht für andere Spieler")
+	g.players[1].dev_cards.pop_back()
+	# max 1 pro Zug
+	g.players[0].dev_cards.append({"type": "monopoly", "turn": 0})
+	ok(g.play_dev("discovery", {"res": [0, 1]}), "Fund")
+	eq(g.playable_dev_types(0), [], "zweite Karte im selben Zug nicht")
+	no(g.play_dev("monopoly", {"res": 0}), "zweite Karte")
+	# leerer Stapel
+	g.dev_deck.clear()
+	give(g, 0, arr(0, 0, 1, 1, 1))
+	no(g.buy_dev(), "leerer Stapel")
+	check(conserved(g), "Erhaltung")
+
+
+func test_dev_guard() -> void:
+	var g = fresh(18)
+	g.players[0].dev_cards.append({"type": "guard", "turn": 0})
+	var target := producing_hex(g)
+	var tv: Array = g.board.hexes[target].vertices
+	g.buildings[tv[0]] = {"player": 2, "city": false}
+	give(g, 2, arr(0, 1, 0, 0, 0))
+	ok(g.play_dev("guard"), "Wächter")
+	eq(g.phase, Game.Phase.MOVE_STORM, "Sturm versetzen")
+	eq(g.players[0].played_guards, 1, "gezählt")
+	eq(g.players[0].dev_cards.size(), 0, "Karte weg")
+	ok(g.move_storm(target), "Sturm")
+	eq(g.phase, Game.Phase.MAIN, "zurück in MAIN")
+	eq(g.players[0].res, arr(0, 1, 0, 0, 0), "1 Karte gezogen")
+	check(conserved(g), "Erhaltung")
+
+
+func test_dev_road_building() -> void:
+	var g = fresh(19)
+	var path := find_path(g, 3)
+	g.buildings[path.vertices[0]] = {"player": 0, "city": false}
+	g.players[0].dev_cards.append({"type": "road_building", "turn": 0})
+	ok(g.play_dev("road_building"), "Wegebau")
+	eq(g.phase, Game.Phase.ROAD_BUILDING, "Gratis-Straßen")
+	no(g.build_free_road(path.edges[2]), "unverbunden")
+	ok(g.build_free_road(path.edges[0]), "Straße 1")
+	eq(g.phase, Game.Phase.ROAD_BUILDING, "noch eine")
+	ok(g.build_free_road(path.edges[1]), "Straße 2")
+	eq(g.phase, Game.Phase.MAIN, "fertig")
+	eq(g.players[0].res, Res.empty(), "kostenlos")
+	eq(g.players[0].roads_left, 13, "Vorrat")
+	# Wegebau ohne mögliche Straße
+	var g2 = fresh(19)
+	g2.players[0].dev_cards.append({"type": "road_building", "turn": 0})
+	no(g2.play_dev("road_building"), "ohne Anschluss")
+	eq(g2.players[0].dev_cards.size(), 1, "Karte bleibt")
+	# Abbrechen
+	var g3 = fresh(19)
+	g3.buildings[path.vertices[0]] = {"player": 0, "city": false}
+	g3.players[0].dev_cards.append({"type": "road_building", "turn": 0})
+	g3.play_dev("road_building")
+	ok(g3.build_free_road(path.edges[0]), "eine Straße")
+	ok(g3.finish_free_roads(), "abbrechen")
+	eq(g3.phase, Game.Phase.MAIN, "MAIN")
+
+
+func test_dev_discovery() -> void:
+	var g = fresh(20)
+	g.players[0].dev_cards.append({"type": "discovery", "turn": 0})
+	no(g.play_dev("discovery", {"res": [1]}), "nur ein Rohstoff")
+	ok(g.play_dev("discovery", {"res": [4, 4]}), "2 Erz")
+	eq(g.players[0].res, arr(0, 0, 0, 0, 2), "2 Erz erhalten")
+	var g2 = fresh(20)
+	give(g2, 1, arr(0, 0, 0, 0, 18))
+	g2.players[0].dev_cards.append({"type": "discovery", "turn": 0})
+	no(g2.play_dev("discovery", {"res": [4, 4]}), "Bank hat nur 1 Erz")
+	eq(g2.players[0].dev_cards.size(), 1, "Karte bleibt")
+	check(conserved(g) and conserved(g2), "Erhaltung")
+
+
+func test_dev_monopoly() -> void:
+	var g = fresh(21)
+	give(g, 1, arr(0, 0, 3, 0, 1))
+	give(g, 2, arr(0, 0, 2, 0, 0))
+	give(g, 0, arr(0, 0, 1, 0, 0))
+	g.players[0].dev_cards.append({"type": "monopoly", "turn": 0})
+	no(g.play_dev("monopoly", {}), "ohne Rohstoff")
+	ok(g.play_dev("monopoly", {"res": Res.WOOL}), "Monopol Wolle")
+	eq(g.players[0].res[Res.WOOL], 6, "alle Wolle")
+	eq(g.players[1].res, arr(0, 0, 0, 0, 1), "Spieler 1 abgegeben")
+	eq(g.players[2].res[Res.WOOL], 0, "Spieler 2 abgegeben")
+	check(conserved(g), "Erhaltung")
+
+
+func test_dev_victory_point() -> void:
+	var g = fresh(22)
+	g.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+	eq(g.playable_dev_types(0), [], "Siegpunkt wird nicht ausgespielt")
+	no(g.play_dev("victory_point"), "Siegpunkt spielen")
+	eq(g.total_vp(0), 1, "zählt verdeckt")
+	eq(g.public_vp(0), 0, "nicht öffentlich")
+
+
+# --- Sonderpunkte ----------------------------------------------------------------
+
+func test_longest_road() -> void:
+	var g = fresh(23)
+	var path0 := find_path(g, 5)
+	var avoid := {}
+	block_around(g, avoid, path0.vertices)
+	for i in 4:
+		g.roads[path0.edges[i]] = 0
+	eq(g.road_length(0), 4, "Länge 4")
+	give(g, 0, arr(1, 1, 0, 0, 0))
+	ok(g.build_road(path0.edges[4]), "5. Straße")
+	eq(g.road_length(0), 5, "Länge 5")
+	eq(g.longest_road_holder, 0, "Längster Handelsweg ab 5")
+	eq(g.public_vp(0), 2, "2 Punkte")
+	# Gleichstand: Halter behält
+	var path1 := find_path(g, 7, avoid)
+	if not check(not path1.is_empty(), "zweiter Pfad"):
+		return
+	for i in 4:
+		g.roads[path1.edges[i]] = 1
+	g.active = 1
+	give(g, 1, arr(3, 3, 0, 0, 0))
+	ok(g.build_road(path1.edges[4]), "Spieler 1: 5. Straße")
+	eq(g.longest_road_holder, 0, "Gleichstand: Halter behält")
+	ok(g.build_road(path1.edges[5]), "Spieler 1: 6. Straße")
+	eq(g.longest_road_holder, 1, "länger: Wechsel")
+	eq(g.public_vp(0), 0, "Spieler 0 verliert Punkte")
+	# Zyklus/Verzweigung zählt nicht doppelt: Länge bleibt Pfadlänge
+	eq(g.road_length(1), 6, "Länge 6")
+	# Unterbrechung durch gegnerische Siedlung an einer inneren Ecke (Index 2..4)
+	var mid := -1
+	var spur := -1
+	var mid_i := -1
+	for i in [3, 2, 4]:
+		var cand: int = path1.vertices[i]
+		for ei in g.board.vertices[cand].edges:
+			if not path1.edges.has(ei) and not g.roads.has(ei):
+				mid = cand
+				spur = ei
+				mid_i = i
+		if mid >= 0:
+			break
+	if not check(mid >= 0, "Abzweig an einer inneren Ecke"):
+		return
+	g.active = 2
+	g.roads[spur] = 2
+	check(g._distance_ok(mid), "Ecke frei")
+	give(g, 2, arr(1, 1, 1, 1, 0))
+	ok(g.build_settlement(mid), "Spieler 2 setzt Siedlung in den Weg")
+	eq(g.road_length(1), maxi(mid_i, 6 - mid_i), "unterbrochen")
+	eq(g.longest_road_holder, 0, "Spieler 0 (5) übernimmt wieder")
+	# Spieler 0 verliert seine 5er-Straße ebenfalls -> niemand
+	g.roads.erase(path0.edges[2])
+	g._update_longest_road()
+	eq(g.longest_road_holder, -1, "niemand mehr >= 5")
+	check(conserved(g), "Erhaltung")
+
+
+func test_largest_army() -> void:
+	var g = fresh(24)
+	var far := producing_hex(g)
+	var alt := -1
+	for hi in g.board.land_hexes():
+		if hi != far and hi != g.storm_hex:
+			alt = hi
+	var play_guard = func(p: int) -> void:
+		g.active = p
+		g.phase = Game.Phase.MAIN
+		g.players[p].dev_played_this_turn = false
+		g.players[p].dev_cards.append({"type": "guard", "turn": 0})
+		ok(g.play_dev("guard"), "Wächter von %d" % p)
+		g.move_storm(far if g.storm_hex != far else alt)
+	g.players[0].played_guards = 1
+	play_guard.call(0)
+	eq(g.largest_army_holder, -1, "2 Wächter reichen nicht")
+	play_guard.call(0)
+	eq(g.largest_army_holder, 0, "3 Wächter")
+	eq(g.public_vp(0), 2, "2 Punkte")
+	g.players[1].played_guards = 2
+	play_guard.call(1)
+	eq(g.largest_army_holder, 0, "Gleichstand: Halter behält")
+	play_guard.call(1)
+	eq(g.largest_army_holder, 1, "mehr: Wechsel")
+	eq(g.public_vp(0), 0, "Punkte weg")
+	eq(g.public_vp(1), 2, "Punkte neu")
+
+
+func test_win_only_in_own_turn() -> void:
+	var g = fresh(25)
+	# Spieler 1 hat 10 verdeckte Punkte, ist aber nicht am Zug
+	for k in 10:
+		g.players[1].dev_cards.append({"type": "victory_point", "turn": 0})
+	# Spieler 0: 1 Siedlung + 8 Siegpunktkarten = 9
+	var v0 := vertex_where(g, func(x): return g._distance_ok(x))
+	g.buildings[v0] = {"player": 0, "city": false}
+	for k in 8:
+		g.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+	eq(g.total_vp(0), 9, "9 Punkte")
+	give(g, 0, arr(0, 0, 0, 3, 3))
+	ok(g.build_city(v0), "Stadt -> 10")
+	eq(g.phase, Game.Phase.GAME_OVER, "Spielende")
+	eq(g.winner, 0, "Spieler 0 gewinnt im eigenen Zug, nicht Spieler 1")
+	no(g.end_turn(), "nach Spielende nichts mehr")
+	no(g.bank_trade(3, 4), "nach Spielende kein Handel")
+	# Spieler 1 gewinnt erst, wenn er dran ist
+	var g2 = fresh(25)
+	for k in 10:
+		g2.players[1].dev_cards.append({"type": "victory_point", "turn": 0})
+	give(g2, 0, arr(1, 1, 1, 1, 0))
+	g2.phase = Game.Phase.ROLL
+	g2.roll(6)
+	eq(g2.phase, Game.Phase.MAIN, "Spieler 0 spielt weiter")
+	eq(g2.winner, -1, "noch kein Sieger")
+	ok(g2.end_turn(), "Zugende")
+	eq(g2.winner, 1, "Spieler 1 gewinnt zu Beginn seines Zugs")
+	eq(g2.phase, Game.Phase.GAME_OVER, "Spielende")
+	# Sieg durch gekaufte Siegpunktkarte
+	var g3 = fresh(26)
+	for k in 9:
+		g3.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+	g3.dev_deck.append("victory_point")
+	give(g3, 0, arr(0, 0, 1, 1, 1))
+	ok(g3.buy_dev(), "Siegpunktkarte kaufen")
+	eq(g3.winner, 0, "Sieg durch Siegpunktkarte")
+	# Im Aufbau kein Sieg
+	var g4 = Game.new()
+	g4.setup(cfg, P4, 27, 0)
+	for k in 12:
+		g4.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+	g4.place_setup_settlement(g4.valid_settlement_spots(0)[0])
+	eq(g4.winner, -1, "kein Sieg im Aufbau")
+
+
+# --- Volksfähigkeiten ------------------------------------------------------------
+
+func _cycle_to(g, p: int) -> void:
+	# Zug beenden bis p am Zug ist, nach dem Würfeln (Würfe ohne 7)
+	if g.phase == Game.Phase.MAIN:
+		g.end_turn()
+	while g.active != p:
+		g.roll(6)
+		g.end_turn()
+	g.roll(8)
+
+
+func test_ability_cooldown() -> void:
+	var g = Game.new()
+	g.setup(cfg, P4, 30, 0)
+	for p in g.players:
+		eq(p.ability_charge, 0, "startet leer")
+	while g.is_setup():
+		var spots: Array = g.valid_settlement_spots(g.active)
+		g.place_setup_settlement(spots[0])
+		g.place_setup_road(g.valid_road_spots(g.active)[0])
+	eq(g.active, 0, "Spieler 0 beginnt")
+	eq(g.players[0].ability_charge, 1, "erster eigener Zug: 1")
+	eq(g.players[1].ability_charge, 0, "andere zählen nicht mit")
+	no(g.use_ability({"give": 0, "get": 1}), "vor dem Würfeln und nicht geladen")
+	g.roll(8)
+	check(g.ability_block_reason(0).begins_with("Noch 2"), "Noch 2 Züge: " + g.ability_block_reason(0))
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 2, "zweiter eigener Zug")
+	eq(g.players[1].ability_charge, 1, "Spieler 1 hatte einen Zug")
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 3, "dritter eigener Zug: voll (Abklingzeit 3)")
+	check(g.ability_ready(0), "bereit")
+	eq(g.players[1].ability_charge, 2, "Bergvolk (4) noch nicht voll")
+	# Nur in MAIN
+	g.phase = Game.Phase.ROLL
+	check(g.ability_block_reason(0) != "", "nicht vor dem Würfeln")
+	g.phase = Game.Phase.MAIN
+	clear_hands(g)
+	give(g, 0, arr(2, 0, 0, 0, 0))
+	ok(g.use_ability({"give": 0, "get": 4}), "Markttag")
+	no(g.use_ability({"give": 0, "get": 4}), "zweimal im selben Zug")
+	eq(g.players[0].ability_charge, 0, "geleert")
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 1, "lädt wieder")
+	no(g.use_ability({"give": 0, "get": 4}), "noch nicht wieder")
+	# Volle Ladung bleibt bis zur Nutzung, wächst aber nicht darüber
+	g.players[0].ability_charge = 3
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 3, "Ladung gedeckelt")
+	check(conserved(g), "Erhaltung")
+
+
+func test_ability_market_day() -> void:
+	var g = fresh(31)
+	g.players[HL].ability_charge = 3
+	check(g.ability_block_reason(HL).begins_with("Keine Rohstoffe"), "ohne Karten")
+	give(g, HL, arr(0, 1, 0, 0, 0))
+	no(g.use_ability({"give": 1, "get": 1}), "gleicher Rohstoff")
+	no(g.use_ability({"give": 0, "get": 1}), "nicht vorhanden")
+	ok(g.use_ability({"give": 1, "get": 3}), "1 Lehm -> 1 Getreide")
+	eq(g.players[HL].res, arr(0, 0, 0, 1, 0), "getauscht")
+	check(conserved(g), "Erhaltung")
+
+
+func test_ability_deep_shaft() -> void:
+	var g = fresh(32)
+	g.active = BV
+	g.players[BV].ability_charge = 4
+	check(g.ability_block_reason(BV).begins_with("Kein eigenes"), "ohne Gebirge")
+	no(g.use_ability(), "ohne Gebirge")
+	var m := producing_hex(g, "mountains")
+	if m < 0:
+		m = g.board.land_hexes().filter(func(x): return g.board.hexes[x].terrain == "mountains")[0]
+	g.buildings[g.board.hexes[m].vertices[0]] = {"player": BV, "city": false}
+	ok(g.use_ability(), "Tiefer Stollen")
+	eq(g.players[BV].res, arr(0, 0, 0, 0, 1), "1 Erz")
+	eq(g.players[BV].ability_charge, 0, "geleert")
+	check(conserved(g), "Erhaltung")
+
+
+func test_ability_pathfinder() -> void:
+	var g = fresh(33)
+	g.active = WL
+	g.players[WL].ability_charge = 3
+	check(g.ability_block_reason(WL) != "", "ohne Anschluss keine Straße")
+	var path := find_path(g, 2)
+	g.buildings[path.vertices[0]] = {"player": WL, "city": false}
+	ok(g.use_ability(), "Pfadfinder")
+	eq(g.phase, Game.Phase.ROAD_BUILDING, "Gratis-Straße")
+	ok(g.build_free_road(path.edges[0]), "Straße")
+	eq(g.phase, Game.Phase.MAIN, "nur eine")
+	eq(g.players[WL].res, Res.empty(), "kostenlos")
+	eq(g.roads.get(path.edges[0]), WL, "Straße steht")
+
+
+func test_ability_privateer() -> void:
+	var g = fresh(34)
+	g.active = SF
+	g.players[SF].ability_charge = 4
+	var spots: Array = []
+	for v in g.board.vertices.size():
+		if g._distance_ok(v) and spots.size() < 3:
+			g.buildings[v] = {"player": [HL, BV, SF][spots.size()], "city": spots.size() == 0}
+			spots.append(v)
+	# HL 2 SP, BV 1 SP (+1 verdeckt), SF 1 SP
+	g.players[BV].dev_cards.append({"type": "victory_point", "turn": 0})
+	check(g.ability_block_reason(SF) != "", "Ziele ohne Karten")
+	give(g, BV, arr(1, 0, 0, 0, 0))
+	check(g.ability_block_reason(SF) != "", "Bergvolk hat sichtbar nicht mehr Punkte")
+	give(g, HL, arr(0, 0, 0, 1, 0))
+	eq(g.privateer_targets(SF), [HL], "nur Handelsliga")
+	no(g.use_ability({"victim": BV}), "falsches Ziel")
+	ok(g.use_ability({"victim": HL}), "Kaperfahrt")
+	eq(g.players[SF].res, arr(0, 0, 0, 1, 0), "Karte erbeutet")
+	check(conserved(g), "Erhaltung")
+
+
+func test_actions_need_main_phase() -> void:
+	var g = fresh(35)
+	g.phase = Game.Phase.ROLL
+	give(g, 0, arr(5, 5, 5, 5, 5))
+	no(g.build_road(0), "Straße vor dem Würfeln")
+	no(g.buy_dev(), "Karte vor dem Würfeln")
+	no(g.bank_trade(0, 1), "Handel vor dem Würfeln")
+	no(g.end_turn(), "Zugende vor dem Würfeln")
+	ok(g.roll(5), "würfeln")
+	no(g.roll(5), "zweimal würfeln")
+
+
+func test_smoke_sim() -> void:
+	var r := Sim.run_games(20, 4242)
+	eq(r.errors, [], "Simulationsfehler")
+	eq(r.finished, 20, "alle Partien beendet")
+	print("      ", Sim.format_result(r).replace("\n", "\n      "))
