@@ -238,6 +238,10 @@ func _process(_delta: float) -> void:
 			_finish("FEHLER: Brettgröße aus der Lobby nicht übernommen (Radius %d statt %d)." % [game.board.radius, want])
 			return
 		print("UI_FUZZ Brett aus der Lobby: Radius %d, %d Häfen" % [game.board.radius, game.board.harbors.size()])
+		var vis_err := _board_visible_error(gs)
+		if vis_err != "":
+			_finish("FEHLER: " + vis_err)
+			return
 	_seen_phases[game.phase] = true
 	_max_turn = maxi(_max_turn, game.turn_number)
 	var view_key := "%s_%s" % [gs.mode, Game.Phase.keys()[game.phase]]
@@ -278,6 +282,25 @@ func _process(_delta: float) -> void:
 	if _hold_step(gs):
 		return
 	_press(_choose(gs))
+
+
+## Brett vollständig sichtbar: alle Feldecken (echte Kamera) liegen im Bereich, den die Oberfläche frei
+## lässt (Spielerleiste, linke Spalte, Aktionsmenü, Handkarten), und das Brett füllt ihn gut aus.
+func _board_visible_error(gs) -> String:
+	var cam: Camera3D = gs.view.camera()
+	var size: Vector2 = gs.get_viewport().get_visible_rect().size
+	var m: Array = gs.view.fit_margins
+	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
+	var pts: PackedVector3Array = gs.view.board_points()
+	var b := Rect2(cam.unproject_position(pts[0]), Vector2.ZERO)
+	for p in pts:
+		b = b.expand(cam.unproject_position(p))
+	print("UI_FUZZ Brettausschnitt: Brett %s im freien Bereich %s (Bild %s)" % [b, free, size])
+	if not free.grow(1.0).encloses(b):
+		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [b, free]
+	if b.size.x < free.size.x * 0.95 and b.size.y < free.size.y * 0.95:
+		return "Brett nutzt den freien Bereich nicht aus: Brett %s, frei %s." % [b, free]
+	return ""
 
 
 ## Neue Auswahl ist da und nimmt Eingaben an.

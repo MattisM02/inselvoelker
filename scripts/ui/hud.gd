@@ -7,6 +7,10 @@ const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 
 const PANEL_BG := Color(0.13, 0.09, 0.06, 0.88)
 const ACCENT := Color(0.95, 0.75, 0.35)
+## Ränder (links, oben, rechts, unten), die Spielerleiste, linke Spalte, Aktionsbereich und Handkarten
+## belegen – das Brett wird in den Rest gesetzt (board_view.fit_margins). Bei Änderungen an den
+## Positionen unten mitziehen: links 12+330+8, oben 10+92+8, rechts 372+8, unten 150+8.
+const BOARD_MARGINS: Array = [350.0, 110.0, 380.0, 158.0]
 
 var _players_row: HBoxContainer
 var _player_cards: Array = []

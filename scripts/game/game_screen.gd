@@ -71,6 +71,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	game.setup(cfg, ids, seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi())
 
 	view = BoardView.new()
+	view.fit_margins = Hud.BOARD_MARGINS
 	add_child(view)
 	view.build(game)
 	_canvas = CanvasLayer.new()
