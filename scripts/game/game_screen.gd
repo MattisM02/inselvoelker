@@ -19,6 +19,8 @@ const NO_DEVICE := -2
 const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
+## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
+const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
 var game
 var seats: Array = []  # [{device, people}]
@@ -208,7 +210,7 @@ func _advance() -> void:
 		P.STEAL:
 			var items: Array = []
 			for v in game.steal_candidates:
-				items.append({"id": v, "text": "%s (%d Karten)" % [_name(v), game.players[v].card_count()]})
+				items.append({"id": v, "text": "%s (%s)" % [_name(v), UiTheme.cards(game.players[v].card_count())]})
 			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
 			m.confirmed.connect(func(v): _do(game.steal(v)))
 			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
@@ -413,7 +415,7 @@ func _player_trade_flow(p: int) -> void:
 	var items: Array = []
 	for o in game.players:
 		if o.index != p:
-			items.append({"id": o.index, "text": "%s (%d Karten)" % [o.display_name(), o.card_count()]})
+			items.append({"id": o.index, "text": "%s (%s)" % [o.display_name(), UiTheme.cards(o.card_count())]})
 	var m = _menu("Mit wem handeln?", items)
 	hud.set_prompt("Handel: Partner wählen.")
 	m.confirmed.connect(func(to: int):
@@ -476,13 +478,13 @@ func _ability_flow(p: int) -> void:
 				en.append(pl.res[r] >= n)
 				info.append("hast %d" % pl.res[r])
 			var give_pk = _picker()
-			give_pk.setup_single("Markttag: %d Rohstoff abgeben" % n, en, info)
+			give_pk.setup_single("Markttag: 1 Rohstoff abgeben" if n == 1 else "Markttag: %d gleiche Rohstoffe abgeben" % n, en, info)
 			_mark_private(give_pk)
 			give_pk.confirmed.connect(_on_market_give)
 		"privateer":
 			var items: Array = []
 			for v in game.privateer_targets(p):
-				items.append({"id": v, "text": "%s (%d SP, %d Karten)" % [_name(v), game.public_vp(v), game.players[v].card_count()]})
+				items.append({"id": v, "text": "%s (%d SP, %s)" % [_name(v), game.public_vp(v), UiTheme.cards(game.players[v].card_count())]})
 			var m = _menu("Kaperfahrt: Von wem ziehen?", items)
 			m.confirmed.connect(func(v: int): _do(game.use_ability({"victim": v})))
 		_:
@@ -556,6 +558,7 @@ func _show_lost() -> void:
 	var i: int = _lost_seats[0]
 	var pl = game.players[i]
 	hud.hide_hand()
+	hud.set_hint(HINT_LOST)
 	hud.show_overlay("Pause – Controller getrennt", "Der Controller von %s ist getrennt.\nA auf einem freien Controller drücken, um den Platz zu übernehmen." % pl.display_name(),
 		str(pl.people.get("symbol", "")), pl.color())
 
@@ -622,6 +625,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			var i: int = _lost_seats.pop_front()
 			seats[i].device = device
 			hud.hide_overlay()
+			# Der Hinweis „Platz übernehmen“ gilt nur im Verlust-Fenster; das nächste setzt ggf. seinen eigenen.
+			hud.set_hint("")
 			if _lost_seats.is_empty():
 				revealed_for = -1
 			_advance()

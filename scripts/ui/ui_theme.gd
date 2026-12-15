@@ -100,3 +100,8 @@ static func draw_table(ci: CanvasItem, size: Vector2) -> void:
 		i += 1
 	# Vignette
 	ci.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.18))
+
+
+## „1 Karte“, „3 Karten“ – Kartenzahl mit passender Einzahl/Mehrzahl.
+static func cards(n: int) -> String:
+	return "%d Karte" % n if n == 1 else "%d Karten" % n
