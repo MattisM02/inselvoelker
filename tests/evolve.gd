@@ -38,6 +38,8 @@ var out_path := DEFAULT_OUT
 
 var state := {}
 var _start_ms := 0
+## Übernommene Gewichte, die noch nicht ausgegeben sind (Ausgabe erst nach gespeichertem Zwischenstand).
+var _export_pending := false
 
 
 func _initialize() -> void:
@@ -122,11 +124,16 @@ func _step() -> void:
 		idx = 0
 		state.round = r + 1
 	state.people_idx = idx
+	if accepted:
+		_export_pending = true
 	var saved := _save_state()
 	if not saved:
 		_log("  Zwischenstand nicht gespeichert, Gewichte werden erst nach dem nächsten Speichern ausgegeben")
-	if accepted and saved and not save_weights(state.best, out_path):
-		_log("  Konnte %s nicht schreiben (wird beim Fortsetzen nachgeholt)" % out_path)
+	if saved and _export_pending:
+		if save_weights(state.best, out_path):
+			_export_pending = false
+		else:
+			_log("  Konnte %s nicht schreiben (nächster Versuch nach dem nächsten Speichern)" % out_path)
 
 
 ## Siegquote von Volk id mit Gewichten w; die anderen Völker spielen mit ihren besten Gewichten.
