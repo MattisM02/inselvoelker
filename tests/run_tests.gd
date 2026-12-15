@@ -58,7 +58,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area",
-		"test_theme_fonts_and_panels",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental",
 	]
 	for t in tests:
 		_current = t
@@ -1577,3 +1577,42 @@ func test_theme_fonts_and_panels() -> void:
 	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
 	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+
+
+## Leistung: sync() baut nur Geändertes neu, Modelle werden einmal geladen und geteilt.
+func test_board_sync_incremental() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var storm := 1 if g.storm_hex >= 0 else 0
+	eq(bv.piece_count(), storm, "Startbrett: nur der Sturm")
+	var vi: int = g.valid_settlement_spots(0)[0]
+	g.buildings[vi] = {"player": 0}
+	var ei: int = g.board.edges.size() - 1
+	g.roads[ei] = 1
+	bv.sync(g)
+	eq(bv.piece_count(), storm + 2, "Siedlung und Straße gebaut")
+	var pieces: Node3D = bv.get_node("Pieces")
+	var before: Array = pieces.get_children()
+	bv.sync(g)
+	eq(pieces.get_children(), before, "unveränderter Stand: dieselben Knoten, nichts neu gebaut")
+	g.buildings[vi] = {"player": 0, "city": true}
+	bv.sync(g)
+	eq(bv.piece_count(), storm + 2, "Stadt ersetzt die Siedlung")
+	var kept := 0
+	for n in before:
+		if n in pieces.get_children():
+			kept += 1
+	eq(kept, storm + 1, "Straße (und Sturm) bleiben als Knoten erhalten")
+	var other := 0 if g.storm_hex != 0 else 1
+	g.storm_hex = other
+	bv.sync(g)
+	eq(bv.piece_count(), 3, "Sturm versetzt: genau ein Sturm")
+	g.roads.erase(ei)
+	bv.sync(g)
+	eq(bv.piece_count(), 2, "entfernte Straße verschwindet")
+	# Modelle: einmal geladen, dieselbe Vorlage für jedes Brett; fehlende Modelle ergeben null.
+	check(BoardView.model_scene("settlement_bergvolk") == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
+	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
+	bv.free()

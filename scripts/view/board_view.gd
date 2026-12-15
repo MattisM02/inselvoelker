@@ -63,6 +63,11 @@ var _mat_cache := {}
 var _dice_anchor := Vector3.INF
 var _dice_scale := 1.0
 var _last_dice := [0, 0]
+## Figuren auf dem Brett nach Schlüssel (Straße/Gebäude/Sturm samt Besitzer und Stufe); sync() baut nur
+## hinzugekommene neu und entfernt verschwundene, statt bei jedem Refresh alles neu aufzubauen.
+var _piece_nodes := {}
+## Geladene Modelle (Pfad -> PackedScene oder null), geteilt von allen Brettern; siehe preload_models().
+static var _scenes := {}
 
 
 # --- Öffentliche Schnittstelle --------------------------------------------------
@@ -87,6 +92,7 @@ func build(game) -> void:
 	_target_ids = []
 	_selected = -1
 	_dice_anchor = Vector3.INF
+	_piece_nodes = {}
 	_build_environment()
 	_build_table()
 	for i in _board.hexes.size():
@@ -97,25 +103,55 @@ func build(game) -> void:
 	sync(game)
 
 
-## Baut Straßen, Gebäude und Sturm aus dem Spielstand neu auf.
+## Gleicht Straßen, Gebäude und Sturm mit dem Spielstand ab: nur Geändertes wird gebaut bzw. entfernt.
 func sync(game) -> void:
 	_game = game
 	_board = game.board
-	_clear(_pieces)
-	_storm_node = null
+	var want := {}
 	for ei in game.roads:
-		_pieces.add_child(_make_road(int(ei), int(game.roads[ei])))
+		want["r%d_%d" % [int(ei), int(game.roads[ei])]] = ["road", int(ei), int(game.roads[ei])]
 	for vi in game.buildings:
 		var b: Dictionary = game.buildings[vi]
-		var node := _make_building(int(b.player), bool(b.get("city", false)))
-		node.position = world_pos("vertex", int(vi))
-		_pieces.add_child(node)
+		var city := bool(b.get("city", false))
+		want["b%d_%d_%s" % [int(vi), int(b.player), city]] = ["building", int(vi), int(b.player), city]
 	if game.storm_hex >= 0:
-		_storm_node = _instance("storm", _make_storm)
-		_storm_node.position = world_pos("hex", game.storm_hex)
-		_pieces.add_child(_storm_node)
-	if _selected >= 0:
+		want["s%d" % game.storm_hex] = ["storm", int(game.storm_hex)]
+	var changed := false
+	for key in _piece_nodes.keys():
+		if not want.has(key):
+			var old: Node3D = _piece_nodes[key]
+			if old == _storm_node:
+				_storm_node = null
+			_pieces.remove_child(old)
+			old.queue_free()
+			_piece_nodes.erase(key)
+			changed = true
+	for key in want:
+		if _piece_nodes.has(key):
+			continue
+		var d: Array = want[key]
+		var node: Node3D
+		match d[0]:
+			"road":
+				node = _make_road(d[1], d[2])
+			"building":
+				node = _make_building(d[2], d[3])
+				node.position = world_pos("vertex", d[1])
+			"storm":
+				node = _instance("storm", _make_storm)
+				node.position = world_pos("hex", d[1])
+				_storm_node = node
+		_pieces.add_child(node)
+		_piece_nodes[key] = node
+		changed = true
+	# Die Auswahl zeigt je nach Gebäude am Platz Siedlung oder Stadt als Vorschau.
+	if changed and _selected >= 0:
 		_build_selected()
+
+
+## Zahl der Figuren-Knoten (Straßen, Gebäude, Sturm) – für Tests.
+func piece_count() -> int:
+	return _piece_nodes.size()
 
 
 ## kind: "vertex", "edge", "hex" oder "" (leeren). Zeigt dezente Marker auf allen möglichen Zielen.
@@ -639,9 +675,8 @@ func _build_camera() -> void:
 	_camera.name = "Camera"
 	_camera.fov = CAMERA_FOV
 	# Der Blickwinkel bleibt gleich, der Abstand wächst mit dem Brett, damit es immer ganz zu sehen ist.
-	_camera.position = CAMERA_DIR * _scale()
+	_aim_camera(CAMERA_DIR * _scale(), Vector3(0, 0, 0.7 * _scale()))
 	_static.add_child(_camera)
-	_camera.look_at(Vector3(0, 0, 0.7 * _scale()), Vector3.UP)
 	_camera.current = true
 	fit_camera()
 	var vp := get_viewport()
@@ -650,6 +685,11 @@ func _build_camera() -> void:
 
 
 # --- Bildausschnitt -------------------------------------------------------------
+
+## Kamera an pos mit Blick auf target (auch außerhalb des Szenenbaums, anders als look_at).
+func _aim_camera(pos: Vector3, target: Vector3) -> void:
+	_camera.transform = Transform3D(Basis.looking_at(target - pos, Vector3.UP), pos)
+
 
 const CAMERA_FOV := 38.0
 ## Blickrichtung (Kamera relativ zum Zielpunkt); nur die Richtung zählt, der Abstand wird angepasst.
@@ -670,8 +710,7 @@ func fit_camera() -> void:
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		return
 	var fit := fit_view(board_points(), CAMERA_DIR, CAMERA_FOV, size, rect)
-	_camera.position = fit.position
-	_camera.look_at(fit.target, Vector3.UP)
+	_aim_camera(fit.position, fit.target)
 	# Würfel: unter dem Brett rechts neben den Handkarten (dort liegt keine Oberfläche), gleich groß
 	# wirkend auf jeder Brettgröße.
 	var dice_px := Vector2(rect.end.x - 140.0, rect.end.y + 60.0)
@@ -1058,12 +1097,33 @@ func _edge_yaw(ei: int) -> float:
 
 
 func _load_model(n: String) -> Node3D:
+	var scene: PackedScene = model_scene(n)
+	return scene.instantiate() if scene != null else null
+
+
+## Modell <n> aus assets/models, einmal geladen und von allen Brettern geteilt (null, wenn es fehlt).
+## Läuft für den Pfad ein Hintergrund-Laden (preload_models), wird dessen Ergebnis abgeholt (wartet bei Bedarf).
+static func model_scene(n: String) -> PackedScene:
 	var path := MODEL_DIR + n + ".glb"
-	if ResourceLoader.exists(path):
-		var scene = load(path)
-		if scene is PackedScene:
-			return scene.instantiate()
-	return null
+	if not _scenes.has(path):
+		var scene = null
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			scene = ResourceLoader.load_threaded_get(path)  # wartet, falls noch nicht fertig
+		elif ResourceLoader.exists(path):
+			scene = load(path)
+		_scenes[path] = scene if scene is PackedScene else null
+	return _scenes[path]
+
+
+## Startet das Laden aller Modelle im Hintergrund (beim Programmstart), damit der Aufbau des Bretts zu
+## Spielbeginn nicht auf die Dateien wartet. Gibt die Zahl der angestoßenen Modelle zurück.
+static func preload_models() -> int:
+	var n := 0
+	for f in ResourceLoader.list_directory(MODEL_DIR):
+		if f.ends_with(".glb") and not _scenes.has(MODEL_DIR + f):
+			if ResourceLoader.load_threaded_request(MODEL_DIR + f) == OK:
+				n += 1
+	return n
 
 
 func _instance(n: String, fallback: Callable) -> Node3D:

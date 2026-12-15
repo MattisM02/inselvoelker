@@ -9,6 +9,7 @@ const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
 
 var _menu_layer: CanvasLayer
 var _lobby_layer: CanvasLayer
@@ -25,6 +26,8 @@ func _ready() -> void:
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
 	Settings.apply_audio(settings)
+	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
+	BoardView.preload_models()
 	_show_menu()
 
 
