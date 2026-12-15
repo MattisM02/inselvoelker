@@ -7,6 +7,7 @@ const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
+const AudioScript = preload("res://scripts/autoload/audio.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -52,7 +53,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 	]
 	for t in tests:
 		_current = t
@@ -1286,6 +1287,68 @@ func test_smoke_sim() -> void:
 	var big := Sim.run_games(5, 777, false, "gross")
 	eq(big.errors, [], "Simulationsfehler auf dem großen Brett")
 	eq(big.finished, 5, "alle Partien auf dem großen Brett beendet")
+
+
+# --- Ton -----------------------------------------------------------------------
+
+func test_audio_sounds() -> void:
+	var lic := FileAccess.get_file_as_string("res://assets/sfx/LICENSES.md")
+	for n in AudioScript.NAMES:
+		check(ResourceLoader.exists("res://assets/sfx/%s.ogg" % n), "Datei %s.ogg vorhanden" % n)
+		check(lic.contains("`%s.ogg`" % n), "%s.ogg in LICENSES.md" % n)
+	check(lic.contains("CC0"), "Lizenz CC0 genannt")
+	var cases := {
+		"rolled": [{}, "dice"],
+		"built": [{"kind": "city"}, "build_city"],
+		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "card_gain"],
+		"dev_bought": [{}, "card_draw"],
+		"discarded": [{}, "card_discard"],
+		"trade_done": [{}, "trade_ok"],
+		"trade_declined": [{}, "trade_no"],
+		"storm": [{}, "storm"],
+		"stolen": [{}, "steal"],
+		"ability": [{}, "ability"],
+		"win": [{}, "win"],
+		"turn": [{}, ""],
+	}
+	for kind in cases:
+		eq(AudioScript.sound_for(kind, cases[kind][0]), cases[kind][1], "Ton für " + kind)
+	eq(AudioScript.sound_for("produced", {"gains": [[0, 0, 0, 0, 0]]}), "", "kein Ton ohne Ertrag")
+	eq(AudioScript.sound_for("built", {"kind": "road"}), "build_road", "Straße")
+	eq(AudioScript.sound_for("built", {"kind": "settlement"}), "build_settlement", "Siedlung")
+	# Jeder zugeordnete Ton und jeder Menüton gehört zu NAMES (sonst bliebe es still).
+	for kind in ["dev_played", "bank_trade", "monopoly", "longest_road", "largest_army"]:
+		check(AudioScript.NAMES.has(AudioScript.sound_for(kind, {})), "Ton für %s bekannt" % kind)
+	for cmd in AudioScript.UI_SOUNDS:
+		check(AudioScript.NAMES.has(AudioScript.UI_SOUNDS[cmd]), "Menüton für %s bekannt" % cmd)
+	# Genau ein Satz Busse: Audio spielt auf den Bussen der Optionen, die Optionen regeln deren Lautstärke.
+	eq(AudioScript.SFX_BUS, Settings.BUS_SFX, "Effekte-Bus aus den Einstellungen")
+	eq(AudioScript.MUSIC_BUS, Settings.BUS_MUSIC, "Musik-Bus aus den Einstellungen")
+	var bus_names := {}
+	for i in AudioServer.bus_count:
+		var bn := AudioServer.get_bus_name(i)
+		check(not bus_names.has(bn), "Bus %s nur einmal" % bn)
+		bus_names[bn] = true
+	check(bus_names.has(Settings.BUS_SFX) and bus_names.has(Settings.BUS_MUSIC), "Busse aus default_bus_layout.tres")
+	for old in ["SFX", "Music"]:
+		check(not bus_names.has(old), "kein alter Bus %s" % old)
+	var a = AudioScript.new()
+	root.add_child(a)
+	a.play("dice")
+	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	var on_sfx := true
+	for c in a.get_children():
+		if c is AudioStreamPlayer and c != a._music and c.bus != Settings.BUS_SFX:
+			on_sfx = false
+	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
+	eq(a._music.bus, Settings.BUS_MUSIC, "Musik läuft auf dem Musik-Bus")
+	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
+	Settings.apply_audio({"music": 5, "sfx": 0})
+	check(AudioServer.is_bus_mute(si), "Option Effekte 0 schaltet die Effekte stumm")
+	Settings.apply_audio(Settings.defaults())
+	check(not AudioServer.is_bus_mute(si), "Standard: Effekte hörbar")
+	eq(AudioServer.bus_count, bus_names.size(), "apply_audio legt keine Busse doppelt an")
+	a.free()
 
 
 # --- Menüs und Optionen ------------------------------------------------------------

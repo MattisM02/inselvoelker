@@ -186,6 +186,7 @@ func _join(device: int) -> void:
 				idx = i
 				break
 	_seats.append({"device": device, "idx": max(idx, 0), "locked": false})
+	Audio.play("join")
 
 
 func _lock(seat: int) -> void:

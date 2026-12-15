@@ -168,8 +168,16 @@ func _tutorial_step() -> String:
 		if tut.is_paused():
 			return "Pause im Tutorial schließt nicht."
 		return ""
+	var sounds_before := _ui_sounds(&"accept")
 	_press(&"accept")
+	if _ui_sounds(&"accept") != sounds_before + 1:
+		return "Kein Menüton im Tutorial."
 	return ""
+
+
+## Wie oft der Menüton zu cmd bisher gespielt wurde (Autoload Audio).
+func _ui_sounds(cmd: StringName) -> int:
+	return int(Audio.played.get(Audio.UI_SOUNDS.get(cmd, ""), 0))
 
 
 func _press(cmd: StringName) -> void:
@@ -300,7 +308,11 @@ func _pause_step(gs) -> bool:
 	if _pause_test == 0 and (gs.mode != "widget" or gs.game.phase != Game.Phase.MAIN):
 		return false
 	var entry: Array = PAUSE_SEQ[_pause_test]
+	var sounds_before := _ui_sounds(entry[0])
 	_press(entry[0])
+	if _ui_sounds(entry[0]) != sounds_before + 1:
+		_finish("FEHLER: Kein Menüton im Pausemenü nach %s." % entry[0])
+		return true
 	var page: String = "closed" if not gs.is_paused() else gs.pause_menu.page
 	if page != entry[1]:
 		_finish("FEHLER: Pausemenü nach %s auf Seite %s statt %s." % [entry[0], page, entry[1]])
@@ -396,6 +408,14 @@ func _shot(label: String) -> void:
 
 
 func _finish(msg: String) -> void:
+	# Ton: Während einer gespielten Partie müssen Spiel- und Menütöne ausgelöst worden sein.
+	var played: Dictionary = Audio.played
+	if msg.begins_with("OK") and _max_turn >= 2:
+		for s in ["dice", "build_settlement", "build_road", "ui_confirm"]:
+			if int(played.get(s, 0)) == 0:
+				msg = "FEHLER: Ton %s nie ausgelöst (gespielt: %s)" % [s, str(played)]
+				break
+	print("UI_FUZZ Töne: ", played)
 	print("UI_FUZZ ", msg)
 	set_process(false)
 	get_tree().quit(0 if msg.begins_with("OK") else 1)

@@ -45,6 +45,7 @@ func start(seed_value := DEFAULT_SEED) -> void:
 		return
 	game = Game.new()
 	game.event.connect(_on_event)
+	Audio.attach(game)
 	game.setup(cfg, PEOPLES, seed_value, ME)
 	_auto_setup()
 	view = BoardView.new()
