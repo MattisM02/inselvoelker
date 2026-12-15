@@ -5,7 +5,7 @@ Credit-Plan bis Monatsende (Dezember 2026), von Mattis freigegeben am 16.12.:
 Gesamt 1.000 Credits (PLUS). Bisher ca. 67 verbraucht.
 
 Plan je Bereich (Obergrenze):
-- Spielfiguren (12, Bild->3D, blocky): 250–300
+- Spielfiguren (12, Bild->3D, comicartig laut docs/stil.md; „blocky“ am 16.12. aufgehoben): 250–300
 - Feld-Requisiten neu als Bild->3D, passend zu den Figuren: 100–150
 - Sturm, Würfel, Hafen (Steg mit Boot), Zahlenchips: 80–100
 - Deko um die Insel (Fischerboote, Leuchtturm, Möwen, Felsen im Meer, Marktstand): 100–150

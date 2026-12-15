@@ -84,8 +84,10 @@ Quelle: `data/balance.json`. Jedes Volk hat zusätzlich eine Form (Kreis, Dreiec
 Budget je Bereich: `docs/credit_plan.md`. Jede Generierung mit Bereich in `assets/credits_log.csv`.
 
 - Vorgehen nach SPEC.md, Abschnitt „Assets mit Higgsfield“ und „Freigabe per Storyboard“.
-- **3D:** Tripo Text-to-3D, ein Einzelobjekt je Auftrag, `face_limit` 1.500 für Requisiten, 5.000 für größere Teile. Ganze Feldplatten nicht erzeugen lassen (Tripo macht daraus Ringe oder stellt sie hochkant), die Platte kommt aus dem Code.
-- **Bewährter Prompt-Anfang:** „Small low-poly board game prop, … , matte hand-painted colors, single object, no background“. Negativ: „hexagon tile, plate, frame, text, letters, logo, photorealistic, raw wood color“.
+- **3D (Standard ab 16.12.): Bild zu 3D.** Erst ein 2D-Konzeptbild (GPT Image 2.6, 1k, 1 Credit), nach Mattis’ OK daraus 3D mit Tripo H3.1 Image-to-3D, `face_limit` 1.500, PBR aus. Gilt für Figuren, neue Feld-Requisiten und Deko (siehe `docs/credit_plan.md`). Ein Einzelobjekt je Auftrag, nacheinander statt parallel.
+- Die ersten sechs Feld-Requisiten (deco_*) entstanden noch mit Tripo Text-to-3D. Ganze Feldplatten nie erzeugen lassen (Tripo macht daraus Ringe oder stellt sie hochkant), die Platte kommt aus dem Code.
+- **Bewährter Bild-Prompt (Figuren):** „Simple cartoon-style game piece for a cozy medieval board game, toon shading, bold dark outlines, bright flat colours, slightly exaggerated chunky proportions, very few details, single object, three-quarter view from above, plain light cream background, no text, no base plate“. Straßen ausdrücklich als „short straight flat road segment, long narrow rectangle lying flat“ beschreiben.
+- **Bewährter Prompt-Anfang (Text-to-3D, alt):** „Small low-poly board game prop, … , matte hand-painted colors, single object, no background“. Negativ: „hexagon tile, plate, frame, text, letters, logo, photorealistic, raw wood color“.
 - „Painted wooden toy“ vermeiden: Tripo liest das als rohes Holz und färbt alles orange-braun.
-- Nach dem Herunterladen mit `tools/normalize_glb.gd` auf Größe und Ursprung bringen, dann unter `assets/models/` ablegen.
+- Nach dem Herunterladen mit `tools/normalize_glb.gd` auf Größe und Ursprung bringen, dann unter `assets/models/` ablegen. Siedlung Breite 0,27, Stadt 0,45, Straße `0.62x0.2` (längs +X), Vorderseite nach +Z.
 - Jede Generierung in `assets/credits_log.csv` eintragen.

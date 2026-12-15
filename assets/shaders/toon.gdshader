@@ -17,7 +17,11 @@ void fragment() {
 }
 
 void light() {
-	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
-	float stepped = floor(ndl * float(bands) + 0.5) / float(bands);
-	DIFFUSE_LIGHT += mix(shadow_floor, 1.0, stepped) * LIGHT_COLOR / PI * ALBEDO;
+	// bands = Anzahl der Lichtstufen (2 → hell/dunkel, 3 → hell/mittel/dunkel).
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float steps = float(max(bands - 1, 1));
+	float stepped = floor(ndl * steps + 0.5) / steps;
+	// Abschwächung und Schatten erst nach der Stufung: außerhalb der Reichweite
+	// eines Punktlichts (ATTENUATION = 0) kommt so auch kein Grundlicht dazu.
+	DIFFUSE_LIGHT += mix(shadow_floor, 1.0, stepped) * ATTENUATION * LIGHT_COLOR / PI * ALBEDO;
 }
