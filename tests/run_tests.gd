@@ -19,9 +19,24 @@ var passed := 0
 var failed := 0
 var _fails: Array = []
 var _current := ""
+var _errlog := ErrorCounter.new()
+
+
+## Zählt Skriptfehler: Bricht ein Test durch einen Laufzeitfehler ab, gilt er als FAIL.
+class ErrorCounter extends Logger:
+	var count := 0
+	var _mutex := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT or error_type == ERROR_TYPE_ERROR:
+			_mutex.lock()
+			count += 1
+			_mutex.unlock()
 
 
 func _initialize() -> void:
+	OS.add_logger(_errlog)
 	cfg = Game.load_config()
 	var tests: Array[String] = [
 		"test_board_topology", "test_setup_snake_order", "test_setup_rules",
@@ -39,7 +54,10 @@ func _initialize() -> void:
 	for t in tests:
 		_current = t
 		var before := failed
+		var errors_before := _errlog.count
 		call(t)
+		if _errlog.count != errors_before:
+			check(false, "Laufzeitfehler, Test abgebrochen")
 		if failed == before:
 			print("PASS  ", t)
 		else:
@@ -211,7 +229,7 @@ func test_board_topology() -> void:
 		if land != 19: problems.append("land %d" % land)
 		if sea != 18: problems.append("meer %d" % sea)
 		if deserts != 1: problems.append("wüsten %d" % deserts)
-		if b.desert_hex < 0 or b.hexes[b.desert_hex].terrain != "desert": problems.append("desert_hex")
+		if b.desert_hex < 0 or b.desert_hex >= b.hexes.size() or b.hexes[b.desert_hex].terrain != "desert": problems.append("desert_hex")
 		if nums != expected_numbers: problems.append("zahlen")
 		if b.vertices.size() != 54: problems.append("ecken %d" % b.vertices.size())
 		if b.edges.size() != 72: problems.append("kanten %d" % b.edges.size())
@@ -413,11 +431,15 @@ func test_production_shortage() -> void:
 	g.phase = Game.Phase.ROLL
 	g.roll(h.number)
 	eq(g.players[0].res[r] + g.players[1].res[r], 0, "Engpass: niemand bekommt")
-	# nur ein Empfänger: bekommt den Rest
+	# nur ein Empfänger, Bank hat 1 statt der verlangten 2: er bekommt den Rest
 	g.buildings.erase(b)
+	var take2 := Res.empty()
+	take2[r] = g.bank[r] - 1
+	give(g, 2, take2)
 	g.phase = Game.Phase.ROLL
 	g.roll(h.number)
-	eq(g.players[0].res[r], 2, "einziger Empfänger bekommt, was da ist")
+	eq(g.players[0].res[r], 1, "einziger Empfänger bekommt den Rest der Bank")
+	eq(g.bank[r], 0, "Bank leer")
 	check(conserved(g), "Erhaltung")
 
 
@@ -749,7 +771,9 @@ func test_dev_buy_and_timing() -> void:
 	g.phase = Game.Phase.ROLL
 	eq(g.playable_dev_types(0), [], "nicht vor dem Würfeln")
 	g.phase = Game.Phase.MAIN
+	g.players[1].dev_cards.append({"type": "discovery", "turn": 0})
 	eq(g.playable_dev_types(1), [], "nicht für andere Spieler")
+	g.players[1].dev_cards.pop_back()
 	# max 1 pro Zug
 	g.players[0].dev_cards.append({"type": "monopoly", "turn": 0})
 	ok(g.play_dev("discovery", {"res": [0, 1]}), "Fund")
@@ -1084,10 +1108,11 @@ func test_ability_privateer() -> void:
 		if g._distance_ok(v) and spots.size() < 3:
 			g.buildings[v] = {"player": [HL, BV, SF][spots.size()], "city": spots.size() == 0}
 			spots.append(v)
-	# HL 2 SP, BV 1 SP, SF 1 SP
+	# HL 2 SP, BV 1 SP (+1 verdeckt), SF 1 SP
+	g.players[BV].dev_cards.append({"type": "victory_point", "turn": 0})
 	check(g.ability_block_reason(SF) != "", "Ziele ohne Karten")
 	give(g, BV, arr(1, 0, 0, 0, 0))
-	check(g.ability_block_reason(SF) != "", "Bergvolk hat nicht mehr Punkte")
+	check(g.ability_block_reason(SF) != "", "Bergvolk hat sichtbar nicht mehr Punkte")
 	give(g, HL, arr(0, 0, 0, 1, 0))
 	eq(g.privateer_targets(SF), [HL], "nur Handelsliga")
 	no(g.use_ability({"victim": BV}), "falsches Ziel")

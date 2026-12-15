@@ -440,12 +440,17 @@ func steal(victim: int) -> Dictionary:
 	return _ok()
 
 
-func _steal_from(victim: int) -> void:
-	var r := _random_card(victim)
-	if r >= 0:
+## Zieht dem Opfer bis zu count zufällige Karten (Sturm: immer 1).
+func _steal_from(victim: int, count := 1) -> void:
+	var got := 0
+	for i in count:
+		var r := _random_card(victim)
+		if r < 0:
+			break
 		players[victim].res[r] -= 1
 		players[active].res[r] += 1
-	_emit("stolen", {"player": active, "victim": victim})
+		got += 1
+	_emit("stolen", {"player": active, "victim": victim, "count": got})
 
 
 func _random_card(p: int) -> int:
@@ -752,8 +757,9 @@ func ability_block_reason(p: int) -> String:
 		return "Nur im eigenen Zug nach dem Würfeln."
 	match pl.ability().get("id", ""):
 		"market_day":
-			if pl.card_count() == 0:
-				return "Keine Rohstoffe zum Tauschen."
+			var n := ability_amount(p)
+			if not range(Res.COUNT).any(func(r): return pl.res[r] >= n):
+				return "Keine Rohstoffe zum Tauschen." if n == 1 else "Von keinem Rohstoff %d Karten zum Tauschen." % n
 		"deep_shaft":
 			if not _has_building_at_terrain(p, "mountains"):
 				return "Kein eigenes Gebäude am Gebirge."
@@ -766,6 +772,11 @@ func ability_block_reason(p: int) -> String:
 			if privateer_targets(p).is_empty():
 				return "Niemand mit mehr Siegpunkten und Karten."
 	return ""
+
+
+## Menge einer Volksfähigkeit ("amount" in balance.json, Standard 1).
+func ability_amount(p: int) -> int:
+	return maxi(1, int(players[p].ability().get("amount", 1)))
 
 
 func _has_building_at_terrain(p: int, terrain: String) -> bool:
@@ -794,29 +805,30 @@ func use_ability(args := {}) -> Dictionary:
 		return _fail(reason)
 	var p = players[active]
 	var id: String = p.ability().get("id", "")
+	var n := ability_amount(active)
 	match id:
 		"market_day":
 			var give := int(args.get("give", -1))
 			var get_res := int(args.get("get", -1))
 			if give < 0 or get_res < 0 or give == get_res:
 				return _fail("Wähle zwei verschiedene Rohstoffe.")
-			if p.res[give] < 1:
-				return _fail("Du hast kein %s." % Res.NAMES[give])
-			if bank[get_res] < 1:
-				return _fail("Die Bank hat kein %s mehr." % Res.NAMES[get_res])
+			if p.res[give] < n:
+				return _fail("Du hast zu wenig %s." % Res.NAMES[give])
+			if bank[get_res] < n:
+				return _fail("Die Bank hat zu wenig %s." % Res.NAMES[get_res])
 			var c := Res.empty()
-			c[give] = 1
+			c[give] = n
 			_pay(active, c)
-			_take_from_bank(active, get_res, 1)
+			_take_from_bank(active, get_res, n)
 		"deep_shaft":
-			_take_from_bank(active, Res.ORE, int(p.ability().get("amount", 1)))
+			_take_from_bank(active, Res.ORE, n)
 		"pathfinder":
-			_start_free_roads(1, "ability")
+			_start_free_roads(n, "ability")
 		"privateer":
 			var victim := int(args.get("victim", -1))
 			if not privateer_targets(active).has(victim):
 				return _fail("Von diesem Spieler kann nicht gezogen werden.")
-			_steal_from(victim)
+			_steal_from(victim, n)
 		_:
 			return _fail("Unbekannte Fähigkeit.")
 	p.ability_charge = 0

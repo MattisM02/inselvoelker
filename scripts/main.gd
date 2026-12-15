@@ -8,6 +8,8 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 var _lobby_layer: CanvasLayer
 var _game
+## Fester Spiel-Seed für Tests; -1 = zufällig (normales Spiel).
+var game_seed := -1
 
 
 func _ready() -> void:
@@ -29,7 +31,7 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	_game = GameScreen.new()
 	add_child(_game)
 	_game.finished.connect(_end_game)
-	_game.start(seats, options)
+	_game.start(seats, options, game_seed)
 
 
 func _end_game() -> void:

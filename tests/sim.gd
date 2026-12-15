@@ -17,7 +17,11 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := 200
 	var seed_value := 1
-	if args.size() >= 1 and args[0].is_valid_int():
+	if args.size() >= 1:
+		if not args[0].is_valid_int() or int(args[0]) <= 0:
+			printerr("Partienzahl muss eine positive ganze Zahl sein: %s" % args[0])
+			quit(2)
+			return
 		n = int(args[0])
 	if args.size() >= 2 and args[1].is_valid_int():
 		seed_value = int(args[1])

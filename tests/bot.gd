@@ -306,15 +306,16 @@ func _try_ability(g, p: int) -> Dictionary:
 		"market_day":
 			var target := _target_cost(g, p)
 			var need := _missing(pl.res, target)
+			var n: int = g.ability_amount(p)
 			var want := -1
 			for r in Res.COUNT:
-				if need[r] > 0 and g.bank[r] > 0:
+				if need[r] > 0 and g.bank[r] >= n:
 					want = r
 					break
 			if want < 0:
 				return {"ok": false}
 			for r in Res.COUNT:
-				if r != want and pl.res[r] - target[r] >= 1:
+				if r != want and pl.res[r] - target[r] >= n:
 					return g.use_ability({"give": r, "get": want})
 			return {"ok": false}
 		"privateer":

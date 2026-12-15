@@ -35,7 +35,10 @@ var _board_ids: Array = []
 var _board_sel := -1
 var _board_pick: Callable
 var _board_back: Callable
-var _y_held := {}
+## Geräte, die Y gerade halten (pro Gerät, damit ein Loslassen nie verloren geht).
+var _y_devices := {}
+## Ob der aktuelle Hinweis private Kartendetails zeigt.
+var _private_toast := false
 ## Sitzplätze, deren Controller getrennt wurde.
 var _lost_seats: Array = []
 
@@ -101,13 +104,34 @@ func _result(r: Dictionary) -> bool:
 func _refresh() -> void:
 	view.sync(game)
 	hud.update_players(game)
-	var show: bool = revealed_for >= 0 and mode != "cover"
-	if options.get("hold_to_show", false) and not _y_held.get(revealed_for, false):
-		show = false
+	var show: bool = revealed_for >= 0 and mode != "cover" and not _cards_hidden()
 	if show:
 		hud.show_hand(game, revealed_for)
 	else:
 		hud.hide_hand()
+	_apply_privacy()
+
+
+## Option "Karten nur beim Halten zeigen": verdeckt, solange der aufgedeckte Spieler Y nicht hält.
+func _cards_hidden() -> bool:
+	if not options.get("hold_to_show", false):
+		return false
+	return not (revealed_for >= 0 and revealed_for < seats.size() and _y_devices.has(int(seats[revealed_for].device)))
+
+
+## Auswahlfenster mit eigenen Karten (Kartentypen, Bestände) gelten als privat.
+func _mark_private(w: Control) -> void:
+	w.set_meta("private", true)
+	_apply_privacy()
+
+
+func _apply_privacy() -> void:
+	var hidden := _cards_hidden()
+	if is_instance_valid(_widget) and _widget.get_meta("private", false):
+		_widget.visible = not hidden
+	if hidden and _private_toast:
+		hud.hide_toast()
+		_private_toast = false
 
 
 func _set_widget(w: Control) -> void:
@@ -330,7 +354,11 @@ func _on_main_choice(id) -> void:
 			var r: Dictionary = game.buy_dev()
 			if r.ok and game.players[p].dev_cards.size() > before:
 				var t: String = game.players[p].dev_cards[-1].type
-				hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
+				if _cards_hidden():
+					hud.toast("Entwicklungskarte gekauft – Y halten, um sie zu sehen.", 3.5)
+				else:
+					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
+					_private_toast = true
 			_do(r)
 		"bank":
 			_bank_trade_flow(p)
@@ -393,6 +421,7 @@ func _play_dev_flow(p: int) -> void:
 	for t in game.playable_dev_types(p):
 		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t]})
 	var m = _menu("Welche Karte?", items)
+	_mark_private(m)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
 	m.confirmed.connect(_on_dev_chosen)
 
@@ -426,13 +455,15 @@ func _ability_flow(p: int) -> void:
 	var pl = game.players[p]
 	match pl.ability().get("id", ""):
 		"market_day":
+			var n: int = game.ability_amount(p)
 			var en: Array = []
 			var info: Array = []
 			for r in Res.COUNT:
-				en.append(pl.res[r] > 0)
+				en.append(pl.res[r] >= n)
 				info.append("hast %d" % pl.res[r])
 			var give_pk = _picker()
-			give_pk.setup_single("Markttag: 1 Rohstoff abgeben", en, info)
+			give_pk.setup_single("Markttag: %d Rohstoff abgeben" % n, en, info)
+			_mark_private(give_pk)
 			give_pk.confirmed.connect(_on_market_give)
 		"privateer":
 			var items: Array = []
@@ -445,13 +476,14 @@ func _ability_flow(p: int) -> void:
 
 
 func _on_market_give(give: int) -> void:
+	var n: int = game.ability_amount(game.active)
 	var en2: Array = []
 	var info2: Array = []
 	for r in Res.COUNT:
-		en2.append(r != give and game.bank[r] > 0)
+		en2.append(r != give and game.bank[r] >= n)
 		info2.append("Bank %d" % game.bank[r])
 	var get_pk = _picker()
-	get_pk.setup_single("Markttag: 1 %s gegen …" % Res.NAMES[give], en2, info2)
+	get_pk.setup_single("Markttag: %d %s gegen …" % [n, Res.NAMES[give]], en2, info2)
 	get_pk.confirmed.connect(func(get_res: int): _do(game.use_ability({"give": give, "get": get_res})))
 
 
@@ -494,6 +526,7 @@ func _show_game_over() -> void:
 func _on_device_connection(device: int, connected: bool) -> void:
 	if connected:
 		return
+	_y_devices.erase(device)
 	for i in seats.size():
 		if int(seats[i].device) == device and not _lost_seats.has(i):
 			_lost_seats.append(i)
@@ -521,6 +554,8 @@ func _device_in_use(device: int) -> bool:
 # --- Eingaben --------------------------------------------------------------------------
 
 func _on_pressed(device: int, cmd: StringName) -> void:
+	if cmd == &"y":
+		_y_devices[device] = true
 	if mode == "lost":
 		if cmd == &"accept" and (not _device_in_use(device) or device == InputRouter.KEYBOARD):
 			var i: int = _lost_seats.pop_front()
@@ -531,7 +566,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_advance()
 		return
 	if cmd == &"y" and revealed_for >= 0 and _device_owns(revealed_for, device):
-		_y_held[revealed_for] = true
 		_refresh()
 		return
 	match mode:
@@ -562,8 +596,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 
 
 func _on_released(device: int, cmd: StringName) -> void:
-	if cmd == &"y" and revealed_for >= 0 and _device_owns(revealed_for, device):
-		_y_held[revealed_for] = false
+	if cmd != &"y":
+		return
+	_y_devices.erase(device)
+	if revealed_for >= 0 and _device_owns(revealed_for, device):
 		_refresh()
 
 
@@ -601,7 +637,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var h = game.board.hexes[d.hex]
 			text = "%s versetzt den Sturm auf %s%s." % [_name(d.player), Res.TERRAIN_NAMES[h.terrain], (" (%d)" % h.number) if h.number > 0 else ""]
 		"stolen":
-			text = "%s zieht bei %s: 1 Karte gestohlen." % [_name(d.player), _name(d.victim)]
+			var c: int = d.get("count", 1)
+			text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
 		"dev_bought":
 			text = "%s kauft eine Entwicklungskarte." % _name(d.player)
 		"dev_played":

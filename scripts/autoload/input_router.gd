@@ -57,6 +57,9 @@ const KEYS := {
 
 # device -> {"dpad": {dir: true}, "sx": StringName, "sy": StringName, "active": {dir: Restzeit}}
 var _joy := {}
+# device -> {Taste/Knopf: Befehl}: gehaltene Befehlstasten (Tastatur auch Richtungen),
+# damit bei Geräte- oder Fokusverlust die Freigaben nachgereicht werden.
+var _held := {}
 
 
 func _ready() -> void:
@@ -80,7 +83,6 @@ func connected_joypads() -> Array:
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if not connected:
 		_release_all(device)
-		_joy.erase(device)
 	device_connection.emit(device, connected)
 
 
@@ -103,8 +105,10 @@ func _input(event: InputEvent) -> void:
 			_update_dirs(d)
 		elif JOY_BUTTONS.has(b):
 			if event.pressed:
+				_held.get_or_add(d, {})[b] = JOY_BUTTONS[b]
 				pressed.emit(d, JOY_BUTTONS[b])
 			else:
+				_unhold(d, b)
 				released.emit(d, JOY_BUTTONS[b])
 		else:
 			return
@@ -121,8 +125,6 @@ func _input(event: InputEvent) -> void:
 		_update_dirs(d)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
-		if event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
-			return
 		var code: int = event.physical_keycode
 		if code == KEY_NONE:
 			code = event.keycode
@@ -130,9 +132,15 @@ func _input(event: InputEvent) -> void:
 			return
 		var cmd: StringName = KEYS[code]
 		if event.pressed:
+			# Tastenkombinationen mit Strg/Alt/Meta nicht als Befehl werten,
+			# Freigaben aber immer weiterleiten.
+			if event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+				return
 			if not event.echo or cmd in DIRECTIONS:
+				_held.get_or_add(KEYBOARD, {})[code] = cmd
 				pressed.emit(KEYBOARD, cmd)
 		else:
+			_unhold(KEYBOARD, code)
 			released.emit(KEYBOARD, cmd)
 		get_viewport().set_input_as_handled()
 
@@ -184,21 +192,32 @@ func _process(delta: float) -> void:
 				pressed.emit(d, dir)
 
 
+func _unhold(device: int, key: int) -> void:
+	if _held.has(device):
+		_held[device].erase(key)
+
+
+## Gibt alles frei, was das Gerät gerade hält: Richtungen und Befehlstasten.
 func _release_all(device: int) -> void:
-	if not _joy.has(device):
-		return
-	var st: Dictionary = _joy[device]
-	var dirs: Array = st.active.keys()
-	st.dpad.clear()
-	st.sx = &""
-	st.sy = &""
-	st.active.clear()
-	for dir in dirs:
-		released.emit(device, dir)
+	var cmds: Array = []
+	if _joy.has(device):
+		cmds.append_array(_joy[device].active.keys())
+		_joy.erase(device)
+	if _held.has(device):
+		for c in _held[device].values():
+			if not cmds.has(c):
+				cmds.append(c)
+		_held.erase(device)
+	for c in cmds:
+		released.emit(device, c)
 
 
 func _notification(what: int) -> void:
-	# Bei Fokusverlust kommen keine Loslass-Ereignisse mehr: gehaltene Richtungen lösen.
+	# Bei Fokusverlust kommen keine Loslass-Ereignisse mehr: gehaltene Richtungen und Tasten lösen.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		for d in _joy.keys():
+		var devices: Array = _joy.keys()
+		for d in _held.keys():
+			if not devices.has(d):
+				devices.append(d)
+		for d in devices:
 			_release_all(d)
