@@ -109,7 +109,11 @@ func _harbor_value(g, p: int, hb: int) -> float:
 		return 0.0
 	var harbor = g.board.harbors[hb]
 	if int(harbor.resource) < 0:
-		return maxf(0.0, float(g.trade_rate(p, Res.WOOD) - int(harbor.rate))) * 0.8
+		# Kursgewinn über alle Rohstoffe (ein 2:1-Hafen deckt nur einen ab).
+		var sum := 0.0
+		for r in Res.COUNT:
+			sum += maxf(0.0, float(g.trade_rate(p, r) - int(harbor.rate)))
+		return sum * 0.16
 	var r := int(harbor.resource)
 	var gain := float(g.trade_rate(p, r) - int(harbor.rate))
 	if gain <= 0.0:

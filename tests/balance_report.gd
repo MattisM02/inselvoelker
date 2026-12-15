@@ -22,7 +22,11 @@ func _initialize() -> void:
 			quit(2)
 			return
 		n = int(args[0])
-	if args.size() >= 2 and args[1].is_valid_int():
+	if args.size() >= 2:
+		if not args[1].is_valid_int():
+			printerr("Seed muss eine ganze Zahl sein: %s" % args[1])
+			quit(2)
+			return
 		seed_value = int(args[1])
 	var r := Sim.run_games(n, seed_value)
 	print(report(r, seed_value))
