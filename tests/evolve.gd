@@ -161,9 +161,9 @@ static func save_weights(best: Dictionary, path: String) -> bool:
 		push_error("Kann %s nicht schreiben" % path)
 		return false
 	f.store_string(JSON.stringify(out, "  ", false) + "\n")
-	var err := f.get_error()
 	f.close()
-	return err == OK
+	# Erst nach close() ist alles geschrieben: Datei zurücklesen und prüfen.
+	return JSON.parse_string(FileAccess.get_file_as_string(path)) == out
 
 
 ## Liest einen Zustand; null, wenn die Datei fehlt oder unbrauchbar ist.
@@ -186,6 +186,14 @@ func _load_state() -> void:
 		for id in Sim.PEOPLES:
 			state.best[id] = Bot.clamp_weights(state.best.get(id, {}))
 		_log("Zustand geladen aus %s" % path)
+		if path == state_path + ".tmp":
+			# Einzige gültige Kopie nicht neu schreiben, sondern an ihren Platz verschieben.
+			var target := ProjectSettings.globalize_path(state_path)
+			if FileAccess.file_exists(state_path):
+				DirAccess.remove_absolute(target)
+			DirAccess.rename_absolute(ProjectSettings.globalize_path(path), target)
+		elif path != state_path:
+			_save_state()  # Wiederhergestellten Stand sofort zum Hauptstand machen.
 		# Übernommene Gewichte erneut ausgeben, falls der Lauf vor dem Schreiben endete.
 		if state.get("history", []).any(func(h): return h.get("accepted", false)):
 			if not save_weights(state.best, out_path):
@@ -206,19 +214,20 @@ func _save_state() -> void:
 		push_error("Kann Zustand nicht speichern")
 		return
 	f.store_string(JSON.stringify(state))
-	var err := f.get_error()
 	f.close()
-	if err != OK:
+	if _read_state(tmp) == null:
 		push_error("Zustand unvollständig geschrieben")
 		return
 	# Austausch ohne Lücke: alte Fassung erst zur Sicherung (.bak) umbenennen, dann die neue an ihren
 	# Platz. Endet der Prozess dazwischen, findet _load_state() .tmp oder .bak.
 	var target := ProjectSettings.globalize_path(state_path)
 	var bak := ProjectSettings.globalize_path(state_path + ".bak")
-	if FileAccess.file_exists(state_path):
+	if _read_state(state_path) != null:  # nur einen gültigen Stand zur Sicherung machen
 		if FileAccess.file_exists(state_path + ".bak"):
 			DirAccess.remove_absolute(bak)
 		DirAccess.rename_absolute(target, bak)
+	elif FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(target)  # unbrauchbarer Stand, sonst scheitert das Umbenennen
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), target) != OK:
 		push_error("Zustand konnte nicht ersetzt werden")
 
