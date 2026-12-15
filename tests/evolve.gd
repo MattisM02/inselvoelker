@@ -106,11 +106,12 @@ func _step() -> void:
 			best_c = cand
 	var accepted := false
 	var conf_txt := ""
-	if best_f > f_parent:
+	# -1 = Messung mit Fehler (z. B. Zuggrenze): dann wird nichts übernommen.
+	if f_parent >= 0.0 and best_f > f_parent:
 		var cp := fitness(id, parent, set_seed + 5, confirm)
 		var cc := fitness(id, best_c, set_seed + 5, confirm)
 		conf_txt = "  Bestätigung %.1f %% vs %.1f %%" % [100.0 * cc, 100.0 * cp]
-		if cc > cp:
+		if cp >= 0.0 and cc >= 0.0 and cc > cp:
 			accepted = true
 			state.best[id] = best_c
 			state.fitness[id] = cc
