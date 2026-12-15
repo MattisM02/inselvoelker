@@ -1834,6 +1834,7 @@ func test_controller_type() -> void:
 	eq(ControllerType.POSITION[&"back"], 1, "Zurück = rechte Taste")
 
 
+
 class FakeGame:
 	var winner := -1
 	var players := [0, 0, 0, 0]
