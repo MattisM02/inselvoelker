@@ -53,18 +53,18 @@
       "symbol": "diamond",
       "playstyle": "Breit ausdehnen, Sturm aushalten",
       "passive": "Ein Feld mit Sturm liefert trotzdem 1 Karte pro Gebäude",
-      "weakness": "Städte kosten 4 Erz statt 3",
-      "modifiers": { "storm_yield_per_building": 1, "costs": { "city": { "ore": 4, "grain": 2 } } },
-      "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 3, "amount": 1, "text": "1 Straße kostenlos bauen" }
+      "weakness": "Städte kosten 5 Erz statt 3",
+      "modifiers": { "storm_yield_per_building": 1, "costs": { "city": { "ore": 5, "grain": 2 } } },
+      "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "text": "1 Straße kostenlos bauen" }
     },
     "seefahrerbund": {
       "name": "Seefahrerbund",
       "color": "#2F68C8",
       "symbol": "square",
       "playstyle": "Küste und Häfen nutzen, Führende bremsen",
-      "passive": "Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt",
+      "passive": "Hafen zählt schon mit eigener Straße daran. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab",
       "weakness": "Siedlungen abseits der Küste kosten 1 Holz extra",
-      "modifiers": { "harbor_via_road": true, "inland_settlement_extra": { "wood": 1 } },
+      "modifiers": { "harbor_via_road": true, "discard_more_than": 10, "inland_settlement_extra": { "wood": 1 } },
       "ability": { "id": "privateer", "name": "Kaperfahrt", "cooldown": 4, "amount": 1, "text": "Einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen" }
     }
   }
