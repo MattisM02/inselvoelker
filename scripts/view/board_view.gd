@@ -22,7 +22,6 @@ const SEA_H := 0.1  # Oberkante Meerfeld
 const TILE_SCALE := 0.975  # schmale Fuge zwischen den Feldern
 const BASE_R := 7.0  # Umkreis der Grundplatte beim Standardbrett (Radius 2)
 const TABLE_Y := -0.32  # Tischoberkante
-const LANTERN_ENERGY := 2.2
 const PIECE_SCALE := 1.6  # Gebäudegröße relativ zu den Primitiv-Maßen
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
@@ -279,7 +278,7 @@ func _build_environment() -> void:
 	env.background_color = Color("#2a1f18")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#ffe2c0")
-	env.ambient_light_energy = 0.32
+	env.ambient_light_energy = 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -293,7 +292,7 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color("#fff1dc")
-	sun.light_energy = 0.9
+	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 40.0
@@ -325,7 +324,7 @@ func _build_table() -> void:
 	tex.seamless = true
 	tex.noise = noise
 	var ramp := Gradient.new()
-	# Dunkler Wirtshaustisch (Nussbaum), damit Brett und Laternenlicht davor hervortreten.
+	# Dunkler, ruhiger Tisch (Nussbaum), damit das Brett klar davor hervortritt.
 	ramp.set_color(0, Color("#4a2c18"))
 	ramp.set_color(1, Color("#7a5133"))
 	tex.color_ramp = ramp
@@ -334,17 +333,6 @@ func _build_table() -> void:
 	tm.uv1_scale = Vector3(2.0, 24.0, 1.0)
 	table.material_override = tm
 	_static.add_child(table)
-
-	# Laterne über dem Brett (docs/stil.md: warmes Licht): hellt die Insel warm auf, zum Tischrand hin
-	# fällt das Licht ab. Ohne Schatten (die wirft schon das Hauptlicht).
-	var lantern := OmniLight3D.new()
-	lantern.name = "Lantern"
-	lantern.light_color = Color("#ffc987")
-	lantern.light_energy = LANTERN_ENERGY
-	lantern.omni_range = 16.0 * _scale()
-	lantern.omni_attenuation = 1.4
-	lantern.position = Vector3(0, 6.5 * _scale(), 0.8 * _scale())
-	_static.add_child(lantern)
 
 	# Grundplatte: Holzrahmen und dunkles Tiefsee-Brett unter der Insel.
 	var frame := MeshInstance3D.new()

@@ -349,7 +349,7 @@ func _build_ui() -> void:
 		_cards.append(card)
 
 	var info := PanelContainer.new()
-	var info_style := UITheme.wood_panel(UITheme.PANEL_BORDER, 0.92, 2, false)
+	var info_style := UITheme.wood_panel(UITheme.PANEL_BORDER, 0.92, 2)
 	info_style.content_margin_top = 6
 	info_style.content_margin_bottom = 6
 	info.add_theme_stylebox_override("panel", info_style)
@@ -418,8 +418,6 @@ func _build_card(i: int) -> Dictionary:
 	join_a.custom_minimum_size = Vector2(64, 64)
 	var circle := StyleBoxFlat.new()
 	circle.bg_color = UITheme.GOLD
-	circle.set_corner_radius_all(32)
-	circle.anti_aliasing = true
 	join_a.add_theme_stylebox_override("normal", circle)
 	join_a.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	join_a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -477,7 +475,6 @@ func _build_card(i: int) -> Dictionary:
 func _badge_style(col: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
-	s.set_corner_radius_all(8)
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 1
@@ -513,7 +510,7 @@ func _board_text() -> String:
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.wood_panel(Color(UITheme.PANEL_BORDER, 0.45), 0.6, 2, false))
+		c.panel.add_theme_stylebox_override("panel", UITheme.wood_panel(Color(UITheme.PANEL_BORDER, 0.45), 0.6, 2))
 		c.title.modulate = Color(1, 1, 1, 0.55)
 		c.device.text = "frei"
 		c.badge.visible = false
@@ -530,7 +527,7 @@ func _refresh_card(i: int) -> void:
 	var taken := not locked and _locked_by_other(idx, i)
 
 	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert.
-	var style := UITheme.wood_panel(col if locked else Color(col, 0.7), 0.94, 5 if locked else 3, true, Color(col, 0.16) if locked else Color(0, 0, 0, 0))
+	var style := UITheme.wood_panel(col if locked else Color(col, 0.7), 0.94, 5 if locked else 3, Color(col, 0.16) if locked else Color(0, 0, 0, 0))
 	c.panel.add_theme_stylebox_override("panel", style)
 	c.title.modulate = Color.WHITE
 	c.device.text = InputRouter.device_name(seat.device)
