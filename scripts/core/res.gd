@@ -35,6 +35,11 @@ const DEV_TEXTS := {
 }
 
 
+## Symbol des Rohstoffs (gleiches Bild in HUD, Karten und auf dem Brett).
+static func icon(r: int) -> Texture2D:
+	return load("res://assets/icons/res_%s.svg" % KEYS[r])
+
+
 static func empty() -> Array:
 	return [0, 0, 0, 0, 0]
 

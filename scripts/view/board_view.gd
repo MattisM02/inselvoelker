@@ -8,6 +8,8 @@ extends Node3D
 ## tile_coast (Meer neben Land, sonst tile_sea), tile_sea, number_chip, harbor, storm, die,
 ## road / settlement / city, jeweils zuerst als <name>_<volk-id> (z. B. settlement_bergvolk, wird
 ## unverändert benutzt), sonst <name> (wird in Spielerfarbe eingefärbt), sonst Primitiv.
+## Feld-Deko: deco_<landschaft> (z. B. deco_forest) wird je Landfeld dreimal am Rand aufgestellt,
+## sonst Primitiv-Deko. Die Platte selbst kommt aus dem Code (Shader assets/shaders/terrain.gdshader).
 ## Konventionen für GLBs: 1 Einheit = Kantenlänge eines Felds, Ursprung in der Mitte der Unterseite,
 ## Straßen liegen entlang +X, Felder sind spitz oben (Ecken bei -30°, 30°, 90° ...), Oberseite auf TILE_H.
 
@@ -21,6 +23,12 @@ const TILE_SCALE := 0.975  # schmale Fuge zwischen den Feldern
 const BASE_R := 7.0  # Umkreis der Grundplatte beim Standardbrett (Radius 2)
 const TABLE_Y := -0.32  # Tischoberkante
 const PIECE_SCALE := 1.6  # Gebäudegröße relativ zu den Primitiv-Maßen
+
+const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
+const TERRAIN_IDS := {
+	"forest": 0, "hills": 1, "pasture": 2, "fields": 3, "mountains": 4, "desert": 5, "sea": 6,
+}
+const ICON_SIZE := 0.3  # Kantenlänge des Rohstoffsymbols auf dem Feld
 
 const TERRAIN_COLORS := {
 	"forest": Color("#2e6b34"),
@@ -370,8 +378,21 @@ func _make_tile(terrain: String) -> Node3D:
 	var top := SEA_H if terrain == "sea" else TILE_H
 	var m := MeshInstance3D.new()
 	m.mesh = _hex_prism_mesh(TILE_SCALE, 0.0, top)
-	m.material_override = _matte(col, 0.6 if terrain == "sea" else 0.9)
+	m.material_override = _terrain_mat(terrain, col)
 	root.add_child(m)
+	if terrain == "sea":
+		return root
+	_add_res_icon(root, terrain, top)
+	var deco := _load_model("deco_" + terrain)
+	if deco != null:
+		var n := 2 if terrain == "desert" else 3
+		for k in n:
+			var d: Node3D = deco if k == 0 else _load_model("deco_" + terrain)
+			var a := deg_to_rad(120.0 * k)
+			d.position = _v3(Vector2(0.55, 0).rotated(a), top)
+			d.rotation.y = a * 1.7 + 0.4  # gleiche Requisiten nicht alle gleich ausgerichtet
+			root.add_child(d)
+		return root
 	# Kleine Deko in Feldmitte-Nähe, damit Landschaften auch ohne Farbe erkennbar sind.
 	var spots: Array[Vector2] = []
 	for a in [0.0, 120.0, 240.0]:
@@ -416,6 +437,34 @@ func _make_tile(terrain: String) -> Node3D:
 				c.radial_segments = 6
 				_deco(root, c, Color("#5d8a3a"), p, top + 0.1)
 	return root
+
+
+## Material der Feldplatte: prozedurale Oberfläche je Landschaft (einmal je Landschaft gebaut).
+func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
+	var key := "terrain_" + terrain
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = TERRAIN_SHADER
+	m.set_shader_parameter("terrain", TERRAIN_IDS.get(terrain, 0))
+	m.set_shader_parameter("base_color", col)
+	_mat_cache[key] = m
+	return m
+
+
+## Rohstoffsymbol flach auf dem Feld, in der freien Lücke vorne rechts zwischen den Deko-Plätzen.
+func _add_res_icon(root: Node3D, terrain: String, top: float) -> void:
+	if not Res.TERRAIN_RES.has(terrain):
+		return
+	var s := Sprite3D.new()
+	s.name = "ResIcon"
+	s.texture = Res.icon(Res.TERRAIN_RES[terrain])
+	s.pixel_size = ICON_SIZE / float(s.texture.get_width())
+	s.rotation_degrees.x = -90
+	s.position = _v3(Vector2(0.6, 0).rotated(deg_to_rad(60)), top + 0.004)
+	s.shaded = true
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	root.add_child(s)
 
 
 func _deco_tree(root: Node3D, p: Vector2, top: float) -> void:

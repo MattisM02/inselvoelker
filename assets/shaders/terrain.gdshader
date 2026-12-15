@@ -1,0 +1,96 @@
+shader_type spatial;
+// Prozedurale Oberfläche der Feldplatten (keine Bilddateien, keine Credits).
+// Muster je Landschaft, Koordinaten aus der Welt-XZ-Ebene, damit benachbarte Felder nicht gleich aussehen.
+// 0 Wald, 1 Hügel, 2 Weide, 3 Acker, 4 Gebirge, 5 Wüste, 6 Meer
+
+uniform int terrain = 0;
+uniform vec3 base_color : source_color = vec3(0.18, 0.42, 0.2);
+uniform vec3 side_color : source_color = vec3(0.36, 0.24, 0.15);
+
+varying vec3 world_pos;
+varying vec3 world_normal;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 4; i++) {
+		v += a * vnoise(p);
+		p *= 2.03;
+		a *= 0.5;
+	}
+	return v;
+}
+
+// Abstand zur nächsten Zellkante (für Risse und Steinplatten).
+float cell_edge(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 g = vec2(float(x), float(y));
+			vec2 o = vec2(hash(i + g), hash(i + g + 17.0));
+			float d = length(g + o - f);
+			if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+		}
+	}
+	return d2 - d1;
+}
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec2 p = world_pos.xz;
+	vec3 c = base_color;
+	float n = fbm(p * 3.0);
+	float rough = 0.9;
+	if (terrain == 0) {  // Wald: dunkles Gras mit Moosflecken
+		c *= 0.8 + 0.4 * n;
+		c = mix(c, base_color * 0.55, smoothstep(0.55, 0.7, fbm(p * 1.4 + 7.0)) * 0.6);
+	} else if (terrain == 1) {  // Hügel: Lehm mit Rissen
+		c *= 0.88 + 0.25 * n;
+		c = mix(c * 0.6, c, smoothstep(0.02, 0.08, cell_edge(p * 4.0)));
+	} else if (terrain == 2) {  // Weide: helles Gras, Blumentupfer
+		c *= 0.85 + 0.3 * n;
+		float dots = step(0.985, hash(floor(p * 28.0)));
+		c = mix(c, vec3(0.98, 0.95, 0.8), dots * 0.8);
+	} else if (terrain == 3) {  // Acker: Furchen in Reihen
+		float rows = sin((p.x * 0.5 + p.y * 0.87) * 40.0 + n * 2.0) * 0.5 + 0.5;
+		c *= 0.78 + 0.3 * rows + 0.1 * n;
+	} else if (terrain == 4) {  // Gebirge: Steinplatten
+		float e = cell_edge(p * 3.0 + n);
+		c *= 0.82 + 0.3 * vnoise(p * 9.0);
+		c = mix(c * 0.55, c, smoothstep(0.03, 0.12, e));
+	} else if (terrain == 5) {  // Wüste: Dünenwellen
+		float dunes = sin((p.x * 0.8 - p.y * 0.6) * 9.0 + n * 5.0) * 0.5 + 0.5;
+		c *= 0.9 + 0.14 * dunes + 0.06 * n;
+		rough = 1.0;
+	} else {  // Meer: bewegte Wellen mit hellen Kämmen
+		vec2 q = p * 2.2 + vec2(TIME * 0.06, TIME * 0.04);
+		float w = fbm(q + fbm(q * 1.7 - TIME * 0.05));
+		c *= 0.8 + 0.35 * w;
+		c = mix(c, vec3(0.75, 0.88, 0.95), smoothstep(0.66, 0.74, w) * 0.5);
+		rough = 0.45;
+	}
+	// Seitenflächen: Erde bzw. dunkleres Wasser, damit die Platte wie ein Holzklotz mit Belag wirkt.
+	float side = 1.0 - smoothstep(0.4, 0.7, world_normal.y);
+	vec3 sc = terrain == 6 ? base_color * 0.6 : side_color * (0.85 + 0.3 * n);
+	ALBEDO = mix(c, sc, side);
+	ROUGHNESS = rough;
+	SPECULAR = 0.25;
+}
