@@ -131,7 +131,16 @@ func _lobby_ready() -> bool:
 	if layer == null or not is_instance_valid(layer) or not layer.is_inside_tree() or layer.get_child_count() == 0:
 		return false
 	var lobby = layer.get_child(0)
-	return lobby.is_visible_in_tree() and not lobby.get("_people_ids").is_empty()
+	if not lobby.is_visible_in_tree() or lobby.get("_people_ids").is_empty():
+		return false
+	if not InputRouter.pressed.is_connected(lobby.handle_pressed):
+		return false
+	# Probeeingabe über InputRouter: A tritt bei, B verlässt den Platz wieder.
+	var before: int = lobby.get("_seats").size()
+	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
+	var joined: bool = lobby.get("_seats").size() == before + 1
+	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"back")
+	return joined and lobby.get("_seats").size() == before
 
 
 func _ok_or_hold_error(msg: String) -> String:
