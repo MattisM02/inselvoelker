@@ -1341,6 +1341,10 @@ func test_audio_sounds() -> void:
 	# Headless (Dummy-Treiber) darf nichts abspielen: Wiedergaben enden dort nie und blieben beim
 	# Beenden als Speicherrest im Log („ObjectDB instances were leaked“).
 	check(AudioScript.is_headless(), "Tests laufen headless")
+	# Die Abspieler hängen hier nicht im Baum (root ist in _initialize noch nicht aktiv), darum
+	# die Entscheidung selbst prüfen: auch im Baum spielt headless nichts.
+	check(not AudioScript.should_play(true), "headless: auch im Baum kein Abspielen")
+	check(not AudioScript.should_play(false), "außerhalb des Baums kein Abspielen")
 	var any_playing := false
 	for c in a.get_children():
 		if c is AudioStreamPlayer and c.playing:

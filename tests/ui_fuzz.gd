@@ -264,14 +264,15 @@ func _process(_delta: float) -> void:
 			if game.bank[r] > 0:
 				game.bank[r] -= 1
 				game.current().res[r] += 1
+	# Vor der Schlussprüfung: eine laufende Übernahme erst abschließen und verbuchen.
+	if _lose_step(gs):
+		return
 	if _step >= _steps:
 		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ -> Ja muss im Hauptmenü landen.
 		if gs.mode != "lost" and gs.mode != "gameover" and not gs.is_paused():
 			_quit_msg = _ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()])
 			_lobby_script.append_array([&"start", &"down", &"down", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
 			return
-	if _lose_step(gs):
-		return
 	if _pause_step(gs):
 		return
 	if _hold_step(gs):
@@ -312,7 +313,8 @@ func _lose_step(gs) -> bool:
 	if _lose_at <= 0 or _lost_frame == -1 or _step < _lose_at:
 		return false
 	if _lost_frame == 0:
-		if gs.mode == "gameover" or gs.is_paused():
+		# Nicht mitten in Pausemenü- oder Halten-Test und nicht mehr in der Schlussphase trennen.
+		if gs.mode == "gameover" or gs.is_paused() or _pause_test > 0 or _hold_test > 0 or _step >= _steps:
 			return false
 		InputRouter.device_connection.emit(InputRouter.KEYBOARD, false)
 		if gs.mode != "lost":
