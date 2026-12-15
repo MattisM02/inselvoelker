@@ -160,10 +160,11 @@ static func save_weights(best: Dictionary, path: String) -> bool:
 	if f == null:
 		push_error("Kann %s nicht schreiben" % path)
 		return false
-	f.store_string(JSON.stringify(out, "  ", false) + "\n")
+	var text := JSON.stringify(out, "  ", false) + "\n"
+	f.store_string(text)
 	f.close()
 	# Erst nach close() ist alles geschrieben: Datei zurücklesen und prüfen.
-	return JSON.parse_string(FileAccess.get_file_as_string(path)) == out
+	return FileAccess.get_file_as_string(path) == text
 
 
 ## Liest einen Zustand; null, wenn die Datei fehlt oder unbrauchbar ist.
