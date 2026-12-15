@@ -30,18 +30,83 @@ const NUMBER_ORDER: Array[int] = [5, 9, 4, 10, 3, 11, 6, 8]
 const EDGE_NUMBERS_FROM := 10
 
 
-## Wählt aus dem Abschnitt "board" der balance.json das Preset aus ("preset" oder preset_name)
-## und liefert dessen Einstellungen samt "preset". Ohne "presets" wird cfg unverändert zurückgegeben.
+## Wählt aus dem Abschnitt "board" der balance.json das Preset aus ("preset" oder preset_name) und
+## liefert die fertige Brettkonfiguration: gemeinsame Einstellungen + Preset + "preset".
+## Fehlen "terrain" oder die Hafenzahlen, werden sie aus den Verhältnissen berechnet (derive_terrain,
+## derive_harbors). Ein Preset darf sie auch fest angeben; validate_config prüft dann die Summe.
 static func resolve_config(board_cfg: Dictionary, preset_name := "") -> Dictionary:
-	if not board_cfg.has("presets"):
-		return board_cfg
-	var name := preset_name if preset_name != "" else str(board_cfg.get("preset", "standard"))
-	var presets: Dictionary = board_cfg.presets
-	if not presets.has(name):
-		return {"error": "Brett-Preset fehlt: " + name}
-	var out: Dictionary = presets[name].duplicate(true)
-	out["preset"] = name
+	var out := {}
+	if board_cfg.has("presets"):
+		var name := preset_name if preset_name != "" else str(board_cfg.get("preset", "standard"))
+		var presets: Dictionary = board_cfg.presets
+		if not presets.has(name):
+			return {"error": "Brett-Preset fehlt: " + name}
+		for k in board_cfg:
+			if k != "presets" and k != "preset":
+				out[k] = board_cfg[k]
+		out.merge(presets[name].duplicate(true), true)
+		out["preset"] = name
+	else:
+		out = board_cfg.duplicate(true)
+	var r := int(out.get("radius", -1))
+	if r < 1:
+		return out
+	if not out.has("terrain"):
+		out["terrain"] = derive_terrain(land_count(r), out.get("terrain_ratio", {}), float(out.get("fields_per_desert", 19)))
+	if not out.has("harbors_generic") or not out.has("harbors_per_resource"):
+		var h := derive_harbors(r, out.get("harbor_ratio", {}))
+		out["harbors_generic"] = h.generic
+		out["harbors_per_resource"] = h.per_resource
 	return out
+
+
+## Landschaften für land Felder: Wüsten ≈ land / fields_per_desert (mindestens 1), der Rest nach
+## ratio (z. B. 4:4:4:3:3) mit größtem Rest gerundet. Eine Landschaft mit größerem Anteil bekommt nie
+## weniger Felder als eine mit kleinerem; die Summe ist genau land.
+static func derive_terrain(land: int, ratio: Dictionary, fields_per_desert: float) -> Dictionary:
+	var deserts := maxi(1, roundi(land / maxf(fields_per_desert, 1.0)))
+	var rest := land - deserts
+	var keys: Array = ratio.keys()
+	var total := 0.0
+	for k in keys:
+		total += float(ratio[k])
+	var out := {}
+	if keys.is_empty() or total <= 0.0:
+		out["desert"] = land
+		return out
+	var rem := []
+	var used := 0
+	for i in keys.size():
+		var quota := rest * float(ratio[keys[i]]) / total
+		out[keys[i]] = int(floor(quota))
+		used += out[keys[i]]
+		rem.append([quota - floor(quota), float(ratio[keys[i]]), i])
+	# Größter Rest zuerst, bei Gleichstand der größere Anteil, dann die Reihenfolge in balance.json.
+	rem.sort_custom(func(a, b): return a[0] > b[0] + 1e-9 or (absf(a[0] - b[0]) <= 1e-9 and (a[1] > b[1] or (a[1] == b[1] and a[2] < b[2]))))
+	for j in rest - used:
+		out[keys[rem[j][2]]] += 1
+	# Sicherheitsnetz: größerer Anteil nie weniger Felder.
+	var changed := true
+	while changed:
+		changed = false
+		for a in keys:
+			for b in keys:
+				if float(ratio[a]) > float(ratio[b]) and out[a] < out[b]:
+					out[a] += 1
+					out[b] -= 1
+					changed = true
+	out["desert"] = deserts
+	return out
+
+
+## Häfen proportional zur Küstenlänge: ratio {"coast_edges": 30, "generic": 4, "per_resource": 1} heißt
+## 4 Häfen 3:1 und je 1 Hafen 2:1 pro Rohstoff auf 30 Küstenkanten (= Radius 2). Je Rohstoff mindestens 1.
+static func derive_harbors(r: int, ratio: Dictionary) -> Dictionary:
+	var scale := 6.0 * (2 * r + 1) / float(ratio.get("coast_edges", 30))
+	return {
+		"generic": maxi(0, roundi(float(ratio.get("generic", 4)) * scale)),
+		"per_resource": maxi(1, roundi(float(ratio.get("per_resource", 1)) * scale)),
+	}
 
 
 static func land_count(r: int) -> int:

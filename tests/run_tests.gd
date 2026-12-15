@@ -200,7 +200,7 @@ func vertex_where(g, pred: Callable) -> int:
 
 func test_board_topology() -> void:
 	var raw: Dictionary = Game.load_config().get("board", {})
-	var presets := ["standard", "gross"]
+	var presets := ["standard", "gross", "riesig"]
 	for preset in presets:
 		var bcfg := HexBoard.resolve_config(_raw_board(), preset)
 		eq(HexBoard.validate_config(bcfg), "", "Preset %s gültig" % preset)
@@ -342,18 +342,48 @@ func test_board_numbers_and_config_errors() -> void:
 			hi = maxi(hi, pool.count(v))
 		check(hi - lo <= 1, "gleichmäßig bei %d" % count)
 	eq(HexBoard.number_pool(18).count(6), 2, "18 Chips wie das klassische Set")
-	# Standard: 19 Felder, je 3 pro Rohstoff.
+	# Standard laut Mattis: 19 Felder, Wald/Weide/Acker je 4, Hügel/Gebirge je 3, 1 Wüste.
 	var std := HexBoard.resolve_config(_raw_board(), "standard")
 	eq(HexBoard.land_count(int(std.radius)), 19, "Standard hat 19 Landfelder")
-	for t in Res.TERRAIN_RES:
-		eq(int(std.terrain.get(t, 0)), 3, "Standard: 3× " + t)
+	var expected := {"forest": 4, "pasture": 4, "fields": 4, "hills": 3, "mountains": 3, "desert": 1}
+	for t in expected:
+		eq(int(std.terrain.get(t, 0)), expected[t], "Standard: Anzahl " + t)
 	eq(HexBoard.harbor_count(std), 9, "Standard: 9 Häfen")
 	eq(int(std.harbors_generic), 4, "Standard: 4 Häfen 3:1")
+	eq(int(std.harbors_per_resource), 1, "Standard: je 1 Hafen 2:1")
+	# Größere Bretter: Mengen aus den Verhältnissen 4:4:4:3:3, ~1 Wüste je 19 Felder, Häfen nach Küstenlänge.
+	var big_expected := {
+		3: [{"forest": 8, "pasture": 8, "fields": 7, "hills": 6, "mountains": 6, "desert": 2}, 6, 1],
+		4: [{"forest": 13, "pasture": 13, "fields": 13, "hills": 10, "mountains": 9, "desert": 3}, 7, 2],
+	}
+	for r in [2, 3, 4, 5, 6]:
+		var raw := _raw_board()
+		raw.presets["test"] = {"radius": r}
+		var c := HexBoard.resolve_config(raw, "test")
+		eq(HexBoard.validate_config(c), "", "Radius %d gültig" % r)
+		var sum := 0
+		for t in c.terrain:
+			sum += int(c.terrain[t])
+		eq(sum, HexBoard.land_count(r), "Radius %d: Summe = Feldanzahl" % r)
+		check(int(c.terrain.desert) >= 1, "Radius %d: mindestens 1 Wüste" % r)
+		for a in ["forest", "pasture", "fields"]:
+			for b in ["hills", "mountains"]:
+				check(int(c.terrain[a]) >= int(c.terrain[b]), "Radius %d: %s ≥ %s" % [r, a, b])
+		check(int(c.harbors_generic) > int(c.harbors_per_resource), "Radius %d: mehr 3:1- als 2:1-Häfen je Rohstoff" % r)
+		if big_expected.has(r):
+			for t in big_expected[r][0]:
+				eq(int(c.terrain[t]), big_expected[r][0][t], "Radius %d: Anzahl %s" % [r, t])
+			eq(int(c.harbors_generic), big_expected[r][1], "Radius %d: Häfen 3:1" % r)
+			eq(int(c.harbors_per_resource), big_expected[r][2], "Radius %d: Häfen 2:1 je Rohstoff" % r)
+	# Ein Preset darf Mengen auch fest angeben.
+	var fixed := _raw_board()
+	fixed.presets["fest"] = {"radius": 2, "terrain": {"forest": 3, "hills": 3, "pasture": 3, "fields": 3, "mountains": 3, "desert": 4}}
+	eq(int(HexBoard.resolve_config(fixed, "fest").terrain.desert), 4, "feste Mengen haben Vorrang")
 	# Falsche Konfigurationen sind Ladefehler, keine stille Fehlbelegung.
 	var wrong := std.duplicate(true)
-	wrong.terrain.desert = 3
+	wrong.terrain.desert = 0
 	check(HexBoard.validate_config(wrong) != "", "zu wenige Landschaften erkannt")
-	wrong.terrain.desert = 5
+	wrong.terrain.desert = 2
 	check(HexBoard.validate_config(wrong) != "", "zu viele Landschaften erkannt")
 	wrong = std.duplicate(true)
 	wrong.terrain["vulkan"] = 0
