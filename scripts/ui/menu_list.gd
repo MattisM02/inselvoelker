@@ -74,6 +74,15 @@ func _render() -> void:
 	_hint.visible = _hint.text != ""
 
 
+## Markiert den Eintrag mit dieser id (falls vorhanden).
+func select(id) -> void:
+	for i in _items.size():
+		if _items[i].get("id") == id:
+			_index = i
+			_render()
+			return
+
+
 func current() -> Dictionary:
 	return _items[_index] if _index >= 0 and _index < _items.size() else {}
 
