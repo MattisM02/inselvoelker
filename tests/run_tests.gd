@@ -1545,3 +1545,10 @@ func test_theme_fonts_and_panels() -> void:
 	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
 	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")
+	# HUD-Holz: eigene Kopie mit knappen Innenrändern (Leistenhöhen und BOARD_MARGINS bleiben gleich),
+	# der Zwischenspeicher von wood_panel() wird dabei nicht verändert.
+	var hw: StyleBoxTexture = Hud.wood()
+	eq([hw.content_margin_left, hw.content_margin_top], [12.0, 8.0], "HUD-Holz: knappe Innenränder")
+	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true), "HUD-Holz ist eine Kopie")
+	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
+	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true).texture, "HUD-Holz teilt die Textur")

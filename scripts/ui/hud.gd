@@ -4,6 +4,7 @@ extends Control
 
 const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 const PANEL_BG := Color(0.13, 0.09, 0.06, 0.88)
 const ACCENT := Color(0.95, 0.75, 0.35)
@@ -46,6 +47,17 @@ static func panel_style(bg := PANEL_BG, border := Color(0, 0, 0, 0), width := 0)
 	return sb
 
 
+## Holzpaneel (ui_theme) mit den knappen HUD-Innenrändern, damit die Leisten so hoch bleiben wie bisher
+## (BOARD_MARGINS). Kopie, weil wood_panel() Styleboxen zwischenspeichert und teilt.
+static func wood(border := ACCENT, width := 2, opacity := 0.94, nails := true, tint := Color(0, 0, 0, 0), margin_x := 12, margin_y := 8) -> StyleBoxTexture:
+	var sb: StyleBoxTexture = UITheme.wood_panel(border, opacity, width, nails, tint).duplicate()
+	sb.content_margin_left = margin_x
+	sb.content_margin_right = margin_x
+	sb.content_margin_top = margin_y
+	sb.content_margin_bottom = margin_y
+	return sb
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,7 +73,7 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 8)
 	add_child(left)
 	var prompt_panel := PanelContainer.new()
-	prompt_panel.add_theme_stylebox_override("panel", panel_style(PANEL_BG, ACCENT, 2))
+	prompt_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2))
 	_prompt = Label.new()
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt.custom_minimum_size = Vector2(306, 0)
@@ -69,7 +81,7 @@ func _ready() -> void:
 	prompt_panel.add_child(_prompt)
 	left.add_child(prompt_panel)
 	var log_panel := PanelContainer.new()
-	log_panel.add_theme_stylebox_override("panel", panel_style(Color(0.1, 0.07, 0.05, 0.72)))
+	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.78, false))
 	_log = Label.new()
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log.custom_minimum_size = Vector2(306, 0)
@@ -92,7 +104,7 @@ func _ready() -> void:
 	_hand_panel.offset_left = 12
 	_hand_panel.offset_top = -150
 	_hand_panel.offset_bottom = -40
-	_hand_panel.add_theme_stylebox_override("panel", panel_style(PANEL_BG, ACCENT, 2))
+	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2))
 	var hand_box := VBoxContainer.new()
 	hand_box.add_theme_constant_override("separation", 4)
 	_hand_title = Label.new()
@@ -133,7 +145,8 @@ func _ready() -> void:
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast.add_theme_font_size_override("font_size", 22)
-	_toast.add_theme_stylebox_override("normal", panel_style(Color(0.35, 0.08, 0.05, 0.92)))
+	# Ereignis-Hinweis: Holz mit roter Lasur und warmem Rand, damit er sich vom Rest abhebt.
+	_toast.add_theme_stylebox_override("normal", wood(UITheme.WARN, 3, 0.97, true, Color(0.75, 0.12, 0.05, 0.35), 18, 8))
 	_toast.visible = false
 	add_child(_toast)
 
@@ -146,7 +159,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
 	_overlay_panel = PanelContainer.new()
-	_overlay_panel.add_theme_stylebox_override("panel", panel_style(Color(0.2, 0.14, 0.09, 0.97), ACCENT, 3))
+	_overlay_panel.add_theme_stylebox_override("panel", wood(UITheme.GOLD, 3, 0.97, true, Color(0, 0, 0, 0), 28, 20))
 	center.add_child(_overlay_panel)
 	var ob := VBoxContainer.new()
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -161,6 +174,10 @@ func _ready() -> void:
 	_overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overlay_title.add_theme_font_size_override("font_size", 34)
+	_overlay_title.add_theme_font_override("font", UITheme.font_title())
+	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
+	_overlay_title.add_theme_color_override("font_outline_color", UITheme.INK)
+	_overlay_title.add_theme_constant_override("outline_size", 6)
 	ob.add_child(_overlay_title)
 	_overlay_text = Label.new()
 	_overlay_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -186,7 +203,8 @@ func update_players(game) -> void:
 		var is_active: bool = p.index == game.active
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(w, 92)
-		panel.add_theme_stylebox_override("panel", panel_style(PANEL_BG, p.color() if is_active else Color(0, 0, 0, 0), 4 if is_active else 0))
+		# Am Zug: Rand in Volksfarbe und ein Hauch Volksfarbe im Holz (wie die Lobby-Karten).
+		panel.add_theme_stylebox_override("panel", wood(p.color() if is_active else UITheme.PANEL_BORDER, 4 if is_active else 2, 0.92, is_active, Color(p.color(), 0.14) if is_active else Color(0, 0, 0, 0)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var sym = VolkSymbol.new()
@@ -303,7 +321,7 @@ func set_action(widget: Control) -> void:
 		c.queue_free()
 	if widget:
 		if widget is PanelContainer:
-			widget.add_theme_stylebox_override("panel", panel_style(PANEL_BG, ACCENT, 2))
+			widget.add_theme_stylebox_override("panel", wood(ACCENT, 2))
 		_action_area.add_child(widget)
 
 
