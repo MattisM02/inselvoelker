@@ -14,7 +14,13 @@ const STEP_CAP := 200000
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
+	var board_preset := ""
+	var args: Array = []
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--board="):
+			board_preset = arg.trim_prefix("--board=")
+		else:
+			args.append(arg)
 	var n := 200
 	var seed_value := 1
 	if args.size() >= 1:
@@ -25,7 +31,7 @@ func _initialize() -> void:
 		n = int(args[0])
 	if args.size() >= 2 and args[1].is_valid_int():
 		seed_value = int(args[1])
-	var result := run_games(n, seed_value, true)
+	var result := run_games(n, seed_value, true, board_preset)
 	print(format_result(result))
 	quit(0 if result.errors.is_empty() else 1)
 

@@ -54,6 +54,8 @@ static func resolve_config(board_cfg: Dictionary, preset_name := "") -> Dictiona
 	if not out.has("terrain"):
 		out["terrain"] = derive_terrain(land_count(r), out.get("terrain_ratio", {}), float(out.get("fields_per_desert", 19)))
 	if not out.has("harbors_generic") or not out.has("harbors_per_resource"):
+		if float(out.get("harbor_ratio", {}).get("coast_edges", 30)) <= 0.0:
+			return {"error": "Brett: harbor_ratio.coast_edges muss größer als 0 sein"}
 		var h := derive_harbors(r, out.get("harbor_ratio", {}))
 		out["harbors_generic"] = h.generic
 		out["harbors_per_resource"] = h.per_resource
@@ -134,9 +136,12 @@ static func validate_config(cfg: Dictionary) -> String:
 		total += int(terrain[t])
 	if total != land_count(r):
 		return "Brett: %d Landschaften für %d Landfelder (radius %d)" % [total, land_count(r), r]
+	for k in ["harbors_generic", "harbors_per_resource"]:
+		if int(cfg.get(k, 0)) < 0:
+			return "Brett: %s darf nicht negativ sein" % k
 	var coast := 6 * (2 * r + 1)
 	var h := harbor_count(cfg)
-	if h < 0 or h > coast / 2:
+	if h > coast / 2:
 		return "Brett: %d Häfen passen nicht an %d Küstenkanten" % [h, coast]
 	return ""
 
@@ -225,8 +230,10 @@ func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 
 	_assign_numbers(rng)
 	_build_topology()
-	_place_harbors(cfg, trade_cfg, rng)
-	return ""
+	err = _place_harbors(cfg, trade_cfg, rng)
+	if err != "":
+		push_error(err)
+	return err
 
 
 ## Zahlen auf alle produzierenden Landfelder; 6 und 8 nie nebeneinander.
@@ -351,7 +358,9 @@ func _build_topology() -> void:
 ## Häfen gleichmäßig rund um die Insel: n Zielwinkel im Abstand 360°/n (zufällig gedreht), je Ziel die
 ## nächstgelegene Küstenkante, die keine Ecke mit einem schon gesetzten Hafen teilt.
 ## So liegen nie zwei Häfen an benachbarten Kanten oder an derselben Ecke.
-func _place_harbors(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGenerator) -> void:
+## Läuft das in eine Sackgasse (sehr enge Küste), folgen weitere Drehungen und zuletzt gleiche Abstände
+## entlang der Küste. Rückgabe: leer = alle Häfen gesetzt, sonst die Fehlermeldung (nichts gesetzt).
+func _place_harbors(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGenerator) -> String:
 	var coast: Array = []
 	for ei in edges.size():
 		if edges[ei].coastal:
@@ -362,30 +371,23 @@ func _place_harbors(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 	for r in Res.COUNT:
 		for n in int(cfg.get("harbors_per_resource", 1)):
 			kinds.append(r)
-	if coast.is_empty() or kinds.is_empty():
-		return
+	if kinds.is_empty():
+		return ""
 	shuffle(kinds, rng)
 	var count := kinds.size()
-	var step := TAU / count
 	var start := rng.randf() * TAU
-	var used := {}
+	var chosen: Array = []
+	for attempt in 24:
+		chosen = _harbor_edges_by_angle(coast, count, start + attempt * TAU / (24.0 * count))
+		if chosen.size() == count:
+			break
+	if chosen.size() != count:
+		chosen = _harbor_edges_by_spacing(coast, count)
+	if chosen.size() != count:
+		return "Brett: %d Häfen passen nicht an die Küste" % count
 	for k in count:
-		var target := start + k * step
-		var ei := -1
-		var best := INF
-		for c in coast:
-			if used.has(edges[c].a) or used.has(edges[c].b):
-				continue
-			var diff := absf(angle_difference(edge_mid(c).angle(), target))
-			if diff < best:
-				best = diff
-				ei = c
-		if ei < 0:
-			push_error("Brett: kein Platz für Hafen %d" % k)
-			return
+		var ei: int = chosen[k]
 		var e = edges[ei]
-		used[e.a] = true
-		used[e.b] = true
 		var sea := -1
 		for hi in e.hexes:
 			if not hexes[hi].land:
@@ -397,6 +399,47 @@ func _place_harbors(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 		e.harbor = hid
 		vertices[e.a].harbor = hid
 		vertices[e.b].harbor = hid
+	return ""
+
+
+## Je Zielwinkel die nächste freie Küstenkante. Liefert weniger als count Kanten bei einer Sackgasse.
+func _harbor_edges_by_angle(coast: Array, count: int, start: float) -> Array:
+	var used := {}
+	var out: Array = []
+	for k in count:
+		var target := start + k * TAU / count
+		var ei := -1
+		var best := INF
+		for c in coast:
+			if used.has(edges[c].a) or used.has(edges[c].b):
+				continue
+			var diff := absf(angle_difference(edge_mid(c).angle(), target))
+			if diff < best:
+				best = diff
+				ei = c
+		if ei < 0:
+			return out
+		used[edges[ei].a] = true
+		used[edges[ei].b] = true
+		out.append(ei)
+	return out
+
+
+## Rückfallebene: Küstenkanten nach Winkel sortiert und in gleichen Abständen gewählt. Bei
+## count ≤ Küste/2 liegt zwischen zwei Häfen immer mindestens eine freie Kante.
+func _harbor_edges_by_spacing(coast: Array, count: int) -> Array:
+	var sorted := coast.duplicate()
+	sorted.sort_custom(func(x, y): return edge_mid(x).angle() < edge_mid(y).angle())
+	var out: Array = []
+	var used := {}
+	for k in count:
+		var ei: int = sorted[int(floor(k * sorted.size() / float(count)))]
+		if used.has(edges[ei].a) or used.has(edges[ei].b):
+			return []
+		used[edges[ei].a] = true
+		used[edges[ei].b] = true
+		out.append(ei)
+	return out
 
 
 func edge_mid(ei: int) -> Vector2:

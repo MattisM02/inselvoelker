@@ -391,6 +391,33 @@ func test_board_numbers_and_config_errors() -> void:
 	wrong = std.duplicate(true)
 	wrong.harbors_generic = 20
 	check(HexBoard.validate_config(wrong) != "", "zu viele Häfen erkannt")
+	wrong = std.duplicate(true)
+	wrong.harbors_generic = 5
+	wrong.harbors_per_resource = -1
+	check(HexBoard.validate_config(wrong) != "", "negative Hafenzahl erkannt")
+	var zero := _raw_board()
+	zero.harbor_ratio.coast_edges = 0
+	check(HexBoard.validate_config(HexBoard.resolve_config(zero, "standard")) != "", "coast_edges 0 erkannt")
+	# Engste Küste: Radius 1 mit 9 Häfen auf 18 Küstenkanten muss trotzdem voll belegt werden.
+	var tight := _raw_board()
+	tight.presets["eng"] = {"radius": 1, "harbors_generic": 4, "harbors_per_resource": 1}
+	var tcfg := HexBoard.resolve_config(tight, "eng")
+	eq(HexBoard.validate_config(tcfg), "", "Radius 1 mit 9 Häfen gültig")
+	var tight_bad := 0
+	for s in 200:
+		var b = HexBoard.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		if b.generate(tcfg, cfg.trade, rng) != "" or b.harbors.size() != 9:
+			tight_bad += 1
+			continue
+		var seen := {}
+		for h in b.harbors:
+			for v in h.vertices:
+				if seen.has(v):
+					tight_bad += 1
+				seen[v] = true
+	eq(tight_bad, 0, "Radius 1: alle 9 Häfen ohne gemeinsame Ecke (200 Seeds)")
 	check(HexBoard.validate_config(HexBoard.resolve_config(_raw_board(), "gibtsnicht")) != "", "fehlendes Preset erkannt")
 	eq(int(Game.load_config("res://data/balance.json", "gross").board.radius), 3, "Preset per Option wählbar")
 
