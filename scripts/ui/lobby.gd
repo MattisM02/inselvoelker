@@ -48,7 +48,7 @@ func _ready() -> void:
 func reset() -> void:
 	_seats.clear()
 	_hold_to_show = false
-	_board_idx = 0
+	_board_idx = _first_valid_board()
 	_show_hint("")
 	_refresh()
 
@@ -85,6 +85,7 @@ func _load_peoples() -> void:
 			_board_info.append({})
 		else:
 			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg)})
+	_board_idx = _first_valid_board()
 
 
 # --- Eingabe -----------------------------------------------------------------
@@ -198,13 +199,25 @@ func _is_host(device: int) -> bool:
 	return not _seats.is_empty() and _seats[0].device == device and _seats[0].locked
 
 
+func _board_valid(idx: int) -> bool:
+	return idx >= 0 and idx < _board_info.size() and not _board_info[idx].is_empty()
+
+
+## Erste gültige Brettgröße (Normal, wenn vorhanden); 0, wenn keine gültig ist (Start ist dann gesperrt).
+func _first_valid_board() -> int:
+	for i in BOARD_SIZES.size():
+		if _board_valid(i):
+			return i
+	return 0
+
+
 ## Nächste verfügbare Brettgröße; fehlende oder fehlerhafte Presets werden übersprungen.
 func _cycle_board(step: int) -> void:
 	var n := BOARD_SIZES.size()
 	var idx := _board_idx
 	for k in n:
 		idx = posmod(idx + step, n)
-		if idx < _board_info.size() and not _board_info[idx].is_empty():
+		if _board_valid(idx):
 			_board_idx = idx
 			return
 
@@ -224,6 +237,9 @@ func _try_start() -> void:
 		if not s.locked:
 			_show_hint("Noch nicht alle haben ihr Volk mit A bestätigt.")
 			return
+	if not _board_valid(_board_idx):
+		_show_hint("Keine gültige Brettgröße in balance.json.")
+		return
 	_show_hint("")
 	start_requested.emit(get_seats(), get_options())
 
