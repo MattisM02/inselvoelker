@@ -14,6 +14,7 @@ const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const BcRecorder = preload("res://tests/bc_recorder.gd")
+const Opt = preload("res://tests/optimize_balance.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -71,7 +72,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -3615,3 +3616,51 @@ func test_save_slots() -> void:
 	eq(SaveSlots.next_free(), 3, "gelöschter Platz wieder frei")
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+# --- Werte-Optimierer (Stufe 3) -------------------------------------------------
+
+func test_balance_optimizer() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var base: Array = Opt.read_vector(cfg)
+	eq(base.size(), Opt.PARAMS.size(), "ein Wert je Parameter")
+	# Unveränderter Vektor = unveränderte Konfiguration
+	eq(Opt.apply_vector(cfg, base).peoples, cfg.peoples, "Ausgangswerte ändern nichts")
+	for i in Opt.PARAMS.size():
+		var b: Array = Opt.bounds(base, i)
+		check(b[0] <= base[i] and base[i] <= b[1], "Ausgangswert %s in der Spanne" % Opt.PARAMS[i][1])
+		check(b[1] - b[0] <= 2, "Spanne höchstens ±1 (%s)" % Opt.PARAMS[i][1])
+		check(b[0] >= 1 or Opt.PARAMS[i][1].ends_with("wood"), "keine Fähigkeit oder Stärke wird abgeschafft (%s)" % Opt.PARAMS[i][1])
+	# Nachbarn bleiben in den Grenzen und ändern 1–2 Werte
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for k in 50:
+		var nb: Array = Opt.neighbor(base, base, rng)
+		var d: int = Opt.change_size(base, nb)
+		check(d >= 1 and d <= 2, "Nachbar ändert 1–2 Einheiten")
+		for i in nb.size():
+			var b: Array = Opt.bounds(base, i)
+			check(nb[i] >= b[0] and nb[i] <= b[1], "Nachbar in den Grenzen")
+	# Ein geänderter Wert landet an der richtigen Stelle, balance.json bleibt unberührt
+	var v2: Array = base.duplicate()
+	var iw := -1
+	for i in Opt.PARAMS.size():
+		if Opt.PARAMS[i][0] == "waldlaeufer" and Opt.PARAMS[i][1] == "modifiers.bank_rate":
+			iw = i
+	v2[iw] = 3
+	var c2: Dictionary = Opt.apply_vector(cfg, v2)
+	eq(int(c2.peoples.waldlaeufer.modifiers.bank_rate), 3, "neue kleine Stärke gesetzt")
+	check(not cfg.peoples.waldlaeufer.modifiers.has("bank_rate"), "Original-Konfiguration unverändert")
+	var g = Game.new()
+	g.setup(c2, Sim.PEOPLES.duplicate(), 1)
+	eq(g.trade_rate(2, 0), 3, "Spiel nutzt den geänderten Wert")
+	# Kennzahlen der Simulation und Zielfunktion
+	var r: Dictionary = Sim.run_games(20, 5, false, "", {}, cfg)
+	check(r.has("lead_changes") and r.lead_changes > 0.0, "Führungswechsel gezählt")
+	for id in Sim.PEOPLES:
+		check(r.ability_uses.has(id), "Fähigkeitseinsätze für %s gezählt" % id)
+	var s: Dictionary = Opt.score(r, base, base, r.lead_changes)
+	check(is_finite(s.total) and s.total >= 0.0, "Zielwert berechnet")
+	eq(s.change, 0, "keine Änderung = 0 Änderungskosten")
+	var s2: Dictionary = Opt.score(r, v2, base, r.lead_changes)
+	check(s2.total > s.total, "Änderungen kosten im Zielwert")
