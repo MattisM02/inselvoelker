@@ -588,13 +588,15 @@ func test_seven_discard_storm_steal() -> void:
 	give(g, HL, arr(7, 0, 0, 0, 0))    # Handelsliga: 7 Karten -> muss abwerfen (3)
 	give(g, BV, arr(0, 7, 0, 0, 0))    # Bergvolk: 7 -> nein
 	give(g, WL, arr(2, 2, 2, 2, 1))    # 9 -> 4
-	give(g, SF, arr(0, 0, 0, 0, 8))    # aktiver Spieler wirft auch ab: 4
+	give(g, SF, arr(0, 0, 0, 0, 11))   # Seefahrer (großer Laderaum): erst ab 11 Karten, aktiv: 5
 	g.phase = Game.Phase.ROLL
 	ok(g.roll(7), "7 würfeln")
 	eq(g.phase, Game.Phase.DISCARD, "Abwerfen")
 	eq(g.discard_queue, [HL, WL, SF], "Abwerfende")
 	eq(g.discard_needed.get(HL), 3, "Handelsliga wirft 3")
 	eq(g.discard_needed.get(WL), 4, "9 Karten -> 4")
+	eq(g.discard_needed.get(SF), 5, "Seefahrer: 11 Karten -> 5")
+	eq(g.discard_limit(SF), 10, "Seefahrer behalten bis 10 Karten")
 	eq(g.discarding_player(), HL, "zuerst Handelsliga")
 	no(g.discard(WL, arr(1, 1, 1, 1, 0)), "falscher Spieler")
 	no(g.discard(HL, arr(2, 0, 0, 0, 0)), "zu wenig")
@@ -603,7 +605,7 @@ func test_seven_discard_storm_steal() -> void:
 	ok(g.discard(HL, arr(3, 0, 0, 0, 0)), "Handelsliga wirft ab")
 	ok(g.discard(WL, arr(1, 1, 1, 1, 0)), "Waldläufer wirft ab")
 	eq(g.phase, Game.Phase.DISCARD, "noch einer")
-	ok(g.discard(SF, arr(0, 0, 0, 0, 4)), "Seefahrer wirft ab")
+	ok(g.discard(SF, arr(0, 0, 0, 0, 5)), "Seefahrer wirft ab")
 	eq(g.phase, Game.Phase.MOVE_STORM, "Sturm versetzen")
 	eq(Res.total(g.players[HL].res), 4, "Handelsliga hat 4")
 	eq(Res.total(g.players[BV].res), 7, "Bergvolk behält 7")
@@ -711,7 +713,7 @@ func test_building_costs() -> void:
 	var g = fresh(12)
 	eq(g.cost_of(HL, "city"), arr(0, 0, 0, 2, 3), "Stadt normal")
 	eq(g.cost_of(BV, "city"), arr(0, 0, 0, 2, 2), "Stadt Bergvolk")
-	eq(g.cost_of(WL, "city"), arr(0, 0, 0, 2, 4), "Stadt Waldläufer")
+	eq(g.cost_of(WL, "city"), arr(0, 0, 0, 2, 5), "Stadt Waldläufer")
 	eq(g.cost_of(SF, "city"), arr(0, 0, 0, 2, 3), "Stadt Seefahrer")
 	eq(g.cost_of(HL, "road"), arr(1, 1, 0, 0, 0), "Straße")
 	eq(g.cost_of(HL, "dev"), arr(0, 0, 1, 1, 1), "Entwicklung")
@@ -737,10 +739,10 @@ func test_building_costs() -> void:
 	no(g.build_city(bv_spot), "Stadt auf Stadt")
 	g.active = WL
 	var wl_spot: int = g.valid_city_spots(WL)[0]
-	give(g, WL, arr(0, 0, 0, 2, 3))
-	no(g.build_city(wl_spot), "Waldläufer braucht 4 Erz")
+	give(g, WL, arr(0, 0, 0, 2, 4))
+	no(g.build_city(wl_spot), "Waldläufer braucht 5 Erz")
 	give(g, WL, arr(0, 0, 0, 0, 1))
-	ok(g.build_city(wl_spot), "Waldläufer-Stadt mit 4 Erz")
+	ok(g.build_city(wl_spot), "Waldläufer-Stadt mit 5 Erz")
 
 
 	# Seefahrer: Siedlung im Inland braucht 1 Holz extra
@@ -1224,7 +1226,7 @@ func test_ability_deep_shaft() -> void:
 func test_ability_pathfinder() -> void:
 	var g = fresh(33)
 	g.active = WL
-	g.players[WL].ability_charge = 3
+	g.players[WL].ability_charge = 5
 	check(g.ability_block_reason(WL) != "", "ohne Anschluss keine Straße")
 	var path := find_path(g, 2)
 	g.buildings[path.vertices[0]] = {"player": WL, "city": false}
