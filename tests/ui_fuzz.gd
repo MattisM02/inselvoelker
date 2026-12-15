@@ -466,6 +466,13 @@ func _finish(msg: String) -> void:
 			if int(played.get(s, 0)) == 0:
 				msg = "FEHLER: Ton %s nie ausgelöst (gespielt: %s)" % [s, str(played)]
 				break
+	# Headless (Dummy-Treiber) darf der echte Abspielweg nichts starten: solche Wiedergaben enden
+	# nie und hinterlassen beim Beenden „ObjectDB instances were leaked“. Hier hängt Audio im Baum.
+	if msg.begins_with("OK") and Audio.is_headless():
+		for c in Audio.get_children():
+			if c is AudioStreamPlayer and c.is_inside_tree() and c.playing:
+				msg = "FEHLER: Headless läuft ein Abspieler (%s), Audio.play muss should_play beachten." % c.name
+				break
 	print("UI_FUZZ Töne: ", played)
 	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms])
 	print("UI_FUZZ ", msg)
