@@ -6,7 +6,7 @@ Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gem�
 
 - **Warm statt kühl.** Licht ist warm (Kerze, Laterne), Schatten sind braun, nicht schwarz oder blau.
 - **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung, Pergament. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
-- **Low-Poly, matt.** Klare Flächen, wenige Details, Rauheit hoch (0,8–1,0). Figuren sehen aus wie bemaltes Holz (Farbe auf Holz, nicht rohes Holz).
+- **Blockig, matt.** Kantige Quader und Keile wie Holzklötze, flache Flächen, sehr wenige Polygone, keine Rundungen und keine Kleinteile (Mattis, 16.12.). Rauheit hoch (0,8–1,0). Bemaltes Holz, nicht rohes Holz.
 - **Lesbar vor schön.** Jede Landschaft und jeder Rohstoff ist an Form *und* Farbe erkennbar, auch ohne Farbsehen.
 
 ## Farbpalette
@@ -75,11 +75,13 @@ Quelle: `data/balance.json`. Jedes Volk hat zusätzlich eine Form (Kreis, Dreiec
 ## Formen
 
 - **Felder:** spitz oben (Ecken bei -30°, 30°, 90° …), Platte aus dem Code, Kantenlänge 1. Die Mitte bleibt frei für den Zahlenchip.
-- **Requisiten:** 3 je Feld am Rand (Wüste 2), Grundfläche ca. 0,32, Höhe höchstens ca. 0,45, Ursprung unten mittig.
-- **Figuren:** schlicht, klobig, abgerundete Kanten, wie gedrechselte Holzspielsteine.
+- **Requisiten:** 3 je Feld am Rand (Wüste 2), Grundfläche ca. 0,32, Höhe höchstens ca. 0,45, Ursprung unten mittig. Blockig wie die Figuren (Quader-Bäume, Würfel-Schaf, Stufenfels).
+- **Figuren:** blockig aus wenigen Quadern und Keilen, große Flächen in Volksfarbe, je Volk EIN übertriebenes Merkmal als Silhouette, von oben auf dem Fernseher erkennbar: Handelsliga goldene Waage (Dach braun), Bergvolk Stufenfels, Waldläufer Stelzen (Stadt mit Jagdsitz), Seefahrerbund Mast mit Segel. Straßen sind schlichte Balken in Volksfarbe.
 - **Symbole und Icons:** dicke dunkle Umrisslinie (`#2b1d12`, ca. 3 px bei 64 px), flache Füllungen, 1–2 Lichtakzente, kein Verlauf.
 
 ## Erzeugte Assets (Higgsfield)
+
+Budget je Bereich: `docs/credit_plan.md`. Jede Generierung mit Bereich in `assets/credits_log.csv`.
 
 - Vorgehen nach SPEC.md, Abschnitt „Assets mit Higgsfield“ und „Freigabe per Storyboard“.
 - **3D:** Tripo Text-to-3D, ein Einzelobjekt je Auftrag, `face_limit` 1.500 für Requisiten, 5.000 für größere Teile. Ganze Feldplatten nicht erzeugen lassen (Tripo macht daraus Ringe oder stellt sie hochkant), die Platte kommt aus dem Code.
