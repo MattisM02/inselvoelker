@@ -2,11 +2,21 @@
   "win_points": 10,
   "bank_per_resource": 19,
   "board": {
-    "radius": 2,
-    "terrain": { "forest": 4, "hills": 3, "pasture": 4, "fields": 4, "mountains": 3, "desert": 1 },
-    "numbers": [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
-    "harbors_generic": 4,
-    "harbors_per_resource": 1
+    "preset": "standard",
+    "presets": {
+      "standard": {
+        "radius": 2,
+        "terrain": { "forest": 3, "hills": 3, "pasture": 3, "fields": 3, "mountains": 3, "desert": 4 },
+        "harbors_generic": 4,
+        "harbors_per_resource": 1
+      },
+      "gross": {
+        "radius": 3,
+        "terrain": { "forest": 6, "hills": 6, "pasture": 6, "fields": 6, "mountains": 6, "desert": 7 },
+        "harbors_generic": 6,
+        "harbors_per_resource": 1
+      }
+    }
   },
   "costs": {
     "road": { "wood": 1, "brick": 1 },

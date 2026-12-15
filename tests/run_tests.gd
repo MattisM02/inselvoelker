@@ -39,7 +39,7 @@ func _initialize() -> void:
 	OS.add_logger(_errlog)
 	cfg = Game.load_config()
 	var tests: Array[String] = [
-		"test_board_topology", "test_setup_snake_order", "test_setup_rules",
+		"test_board_topology", "test_board_numbers_and_config_errors", "test_setup_snake_order", "test_setup_rules",
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_seven_single_victim_and_no_cards",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
@@ -199,24 +199,46 @@ func vertex_where(g, pred: Callable) -> int:
 # --- Brett ---------------------------------------------------------------------
 
 func test_board_topology() -> void:
-	var expected_numbers: Array = cfg.board.numbers.map(func(x): return int(x))
+	var raw: Dictionary = Game.load_config().get("board", {})
+	var presets := ["standard", "gross"]
+	for preset in presets:
+		var bcfg := HexBoard.resolve_config(_raw_board(), preset)
+		eq(HexBoard.validate_config(bcfg), "", "Preset %s gültig" % preset)
+		_check_boards(bcfg, preset)
+	eq(raw.get("preset", ""), "standard", "Standard-Preset aktiv")
+
+
+## Roher Abschnitt "board" aus balance.json (mit allen Presets).
+func _raw_board() -> Dictionary:
+	var f := FileAccess.open("res://data/balance.json", FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text())
+	return data.board
+
+
+func _check_boards(bcfg: Dictionary, preset: String) -> void:
+	var r := int(bcfg.radius)
+	var land_n := HexBoard.land_count(r)
+	var deserts_cfg := int(bcfg.terrain.get("desert", 0))
+	var expected_numbers := HexBoard.number_pool(land_n - deserts_cfg)
 	expected_numbers.sort()
+	var n_harbors := HexBoard.harbor_count(bcfg)
 	var bad := 0
-	for s in 300:
+	var storm_spots := {}
+	for s in 200:
 		var b = HexBoard.new()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = s
-		b.generate(cfg.board, cfg.trade, rng)
+		eq(b.generate(bcfg, cfg.trade, rng), "", "generate ohne Fehler")
 		var land := 0
 		var sea := 0
-		var deserts := 0
+		var terrain_count := {}
 		var nums: Array = []
 		var problems: Array = []
 		for h in b.hexes:
 			if h.land:
 				land += 1
+				terrain_count[h.terrain] = terrain_count.get(h.terrain, 0) + 1
 				if h.terrain == "desert":
-					deserts += 1
 					if h.number != 0:
 						problems.append("Wüste mit Zahl")
 				else:
@@ -226,49 +248,34 @@ func test_board_topology() -> void:
 			else:
 				sea += 1
 		nums.sort()
-		if land != 19: problems.append("land %d" % land)
-		if sea != 18: problems.append("meer %d" % sea)
-		if deserts != 1: problems.append("wüsten %d" % deserts)
-		if b.desert_hex < 0 or b.desert_hex >= b.hexes.size() or b.hexes[b.desert_hex].terrain != "desert": problems.append("desert_hex")
+		if land != land_n: problems.append("land %d" % land)
+		if sea != 6 * (r + 1): problems.append("meer %d" % sea)
+		for t in bcfg.terrain:
+			if terrain_count.get(t, 0) != int(bcfg.terrain[t]): problems.append("anzahl %s" % t)
+		if b.desert_hex < 0 or b.hexes[b.desert_hex].terrain != "desert": problems.append("sturm nicht auf wüste")
+		storm_spots[b.desert_hex] = true
 		if nums != expected_numbers: problems.append("zahlen")
-		if b.vertices.size() != 54: problems.append("ecken %d" % b.vertices.size())
-		if b.edges.size() != 72: problems.append("kanten %d" % b.edges.size())
+		if b.vertices.size() != 6 * (r + 1) * (r + 1): problems.append("ecken %d" % b.vertices.size())
+		if b.edges.size() != 9 * r * r + 15 * r + 6: problems.append("kanten %d" % b.edges.size())
 		var coastal := 0
 		for e in b.edges:
 			if e.coastal:
 				coastal += 1
-		if coastal != 30: problems.append("küste %d" % coastal)
+		if coastal != 6 * (2 * r + 1): problems.append("küste %d" % coastal)
 		var coastal_v := 0
 		for v in b.vertices:
 			if v.coastal:
 				coastal_v += 1
-			var land_n := 0
+			var land_v := 0
 			for hi in v.hexes:
 				if b.hexes[hi].land:
-					land_n += 1
-			if land_n < 1 or land_n > 3 or v.hexes.size() != 3:
+					land_v += 1
+			if land_v < 1 or land_v > 3 or v.hexes.size() != 3:
 				problems.append("ecke mit %d Feldern" % v.hexes.size())
 			if v.neighbors.size() < 2 or v.neighbors.size() > 3:
 				problems.append("ecke mit %d Nachbarn" % v.neighbors.size())
-		if coastal_v != 30: problems.append("küstenecken %d" % coastal_v)
-		# Häfen
-		if b.harbors.size() != 9: problems.append("häfen %d" % b.harbors.size())
-		var hv := {}
-		var generic := 0
-		var per_res := [0, 0, 0, 0, 0]
-		for h in b.harbors:
-			if not b.edges[h.edge].coastal: problems.append("hafen nicht an küste")
-			if h.sea_hex < 0 or b.hexes[h.sea_hex].land: problems.append("hafen ohne meer")
-			for v in h.vertices:
-				if hv.has(v): problems.append("häfen teilen ecke")
-				hv[v] = true
-			if h.resource < 0:
-				generic += 1
-				if h.rate != 3: problems.append("3:1-kurs")
-			else:
-				per_res[h.resource] += 1
-				if h.rate != 2: problems.append("2:1-kurs")
-		if generic != 4 or per_res != [1, 1, 1, 1, 1]: problems.append("hafenarten")
+		if coastal_v != 6 * (2 * r + 1): problems.append("küstenecken %d" % coastal_v)
+		problems.append_array(_harbor_problems(b, bcfg, n_harbors))
 		# 6 und 8 nie benachbart
 		for hi in b.hexes.size():
 			var n1: int = b.hexes[hi].number
@@ -281,8 +288,81 @@ func test_board_topology() -> void:
 		if not problems.is_empty():
 			bad += 1
 			if bad <= 3:
-				check(false, "seed %d: %s" % [s, str(problems)])
-	eq(bad, 0, "Bretter mit Fehlern (von 300)")
+				check(false, "%s seed %d: %s" % [preset, s, str(problems)])
+	eq(bad, 0, "%s: Bretter mit Fehlern (von 200)" % preset)
+	check(storm_spots.size() > 1 or deserts_cfg <= 1, "%s: Sturm startet auf wechselnden Wüsten" % preset)
+
+
+## Häfen: richtige Anzahl und Arten, an der Küste, keine gemeinsamen Ecken (also auch nie an
+## benachbarten Kanten) und gleichmäßig verteilt: jeder Winkelabstand zwischen 60 % und 140 % von 360°/n.
+func _harbor_problems(b, bcfg: Dictionary, n: int) -> Array:
+	var problems: Array = []
+	if b.harbors.size() != n:
+		return ["häfen %d statt %d" % [b.harbors.size(), n]]
+	var hv := {}
+	var generic := 0
+	var per_res := [0, 0, 0, 0, 0]
+	var angles: Array = []
+	for h in b.harbors:
+		if not b.edges[h.edge].coastal: problems.append("hafen nicht an küste")
+		if h.sea_hex < 0 or b.hexes[h.sea_hex].land: problems.append("hafen ohne meer")
+		for v in h.vertices:
+			if hv.has(v): problems.append("häfen teilen ecke")
+			hv[v] = true
+		angles.append(fposmod(rad_to_deg(b.edge_mid(h.edge).angle()), 360.0))
+		if h.resource < 0:
+			generic += 1
+			if h.rate != int(cfg.trade.generic_harbor_rate): problems.append("3:1-kurs")
+		else:
+			per_res[h.resource] += 1
+			if h.rate != int(cfg.trade.specific_harbor_rate): problems.append("2:1-kurs")
+	var pr := int(bcfg.harbors_per_resource)
+	if generic != int(bcfg.harbors_generic) or per_res != [pr, pr, pr, pr, pr]: problems.append("hafenarten")
+	angles.sort()
+	var ideal := 360.0 / n
+	for i in n:
+		var gap: float = fposmod(angles[(i + 1) % n] - angles[i], 360.0)
+		if gap < ideal * 0.6 or gap > ideal * 1.4:
+			problems.append("hafenabstand %.0f° (ideal %.0f°)" % [gap, ideal])
+	return problems
+
+
+func test_board_numbers_and_config_errors() -> void:
+	# Zahlenchips: 2..12 ohne 7, 2 und 12 je einmal, die anderen gleich oft (±1).
+	for count in [15, 18, 30, 45]:
+		var pool := HexBoard.number_pool(count)
+		eq(pool.size(), count, "%d Chips" % count)
+		eq(pool.count(2), 1, "eine 2 bei %d" % count)
+		eq(pool.count(12), 1, "eine 12 bei %d" % count)
+		eq(pool.count(7), 0, "keine 7 bei %d" % count)
+		var lo := 99
+		var hi := 0
+		for v in [3, 4, 5, 6, 8, 9, 10, 11]:
+			lo = mini(lo, pool.count(v))
+			hi = maxi(hi, pool.count(v))
+		check(hi - lo <= 1, "gleichmäßig bei %d" % count)
+	eq(HexBoard.number_pool(18).count(6), 2, "18 Chips wie das klassische Set")
+	# Standard: 19 Felder, je 3 pro Rohstoff.
+	var std := HexBoard.resolve_config(_raw_board(), "standard")
+	eq(HexBoard.land_count(int(std.radius)), 19, "Standard hat 19 Landfelder")
+	for t in Res.TERRAIN_RES:
+		eq(int(std.terrain.get(t, 0)), 3, "Standard: 3× " + t)
+	eq(HexBoard.harbor_count(std), 9, "Standard: 9 Häfen")
+	eq(int(std.harbors_generic), 4, "Standard: 4 Häfen 3:1")
+	# Falsche Konfigurationen sind Ladefehler, keine stille Fehlbelegung.
+	var wrong := std.duplicate(true)
+	wrong.terrain.desert = 3
+	check(HexBoard.validate_config(wrong) != "", "zu wenige Landschaften erkannt")
+	wrong.terrain.desert = 5
+	check(HexBoard.validate_config(wrong) != "", "zu viele Landschaften erkannt")
+	wrong = std.duplicate(true)
+	wrong.terrain["vulkan"] = 0
+	check(HexBoard.validate_config(wrong) != "", "unbekannte Landschaft erkannt")
+	wrong = std.duplicate(true)
+	wrong.harbors_generic = 20
+	check(HexBoard.validate_config(wrong) != "", "zu viele Häfen erkannt")
+	check(HexBoard.validate_config(HexBoard.resolve_config(_raw_board(), "gibtsnicht")) != "", "fehlendes Preset erkannt")
+	eq(int(Game.load_config("res://data/balance.json", "gross").board.radius), 3, "Preset per Option wählbar")
 
 
 # --- Aufbau --------------------------------------------------------------------
@@ -1138,3 +1218,6 @@ func test_smoke_sim() -> void:
 	eq(r.errors, [], "Simulationsfehler")
 	eq(r.finished, 20, "alle Partien beendet")
 	print("      ", Sim.format_result(r).replace("\n", "\n      "))
+	var big := Sim.run_games(5, 777, false, "gross")
+	eq(big.errors, [], "Simulationsfehler auf dem großen Brett")
+	eq(big.finished, 5, "alle Partien auf dem großen Brett beendet")

@@ -18,7 +18,75 @@ var vertices: Array = []
 var edges: Array = []
 ## Häfen: {resource (-1 = beliebig), rate, edge, vertices, sea_hex}
 var harbors: Array = []
+## Startfeld des Sturms: eine zufällige Wüste (-1, wenn es keine gibt).
 var desert_hex := -1
+var desert_hexes: Array[int] = []
+var radius := 0
+
+## Reihenfolge, in der die Zahlen 3..11 (ohne 7) reihum verteilt werden: Jede Zahl kommt gleich oft vor,
+## übrige Chips gehen zuerst an die mittleren Zahlen, 6 und 8 zuletzt (weniger heiße Felder).
+const NUMBER_ORDER: Array[int] = [5, 9, 4, 10, 3, 11, 6, 8]
+## Ab so vielen Zahlenchips kommen 2 und 12 je einmal dazu.
+const EDGE_NUMBERS_FROM := 10
+
+
+## Wählt aus dem Abschnitt "board" der balance.json das Preset aus ("preset" oder preset_name)
+## und liefert dessen Einstellungen samt "preset". Ohne "presets" wird cfg unverändert zurückgegeben.
+static func resolve_config(board_cfg: Dictionary, preset_name := "") -> Dictionary:
+	if not board_cfg.has("presets"):
+		return board_cfg
+	var name := preset_name if preset_name != "" else str(board_cfg.get("preset", "standard"))
+	var presets: Dictionary = board_cfg.presets
+	if not presets.has(name):
+		return {"error": "Brett-Preset fehlt: " + name}
+	var out: Dictionary = presets[name].duplicate(true)
+	out["preset"] = name
+	return out
+
+
+static func land_count(r: int) -> int:
+	return 3 * r * (r + 1) + 1
+
+
+static func harbor_count(cfg: Dictionary) -> int:
+	return int(cfg.get("harbors_generic", 4)) + Res.COUNT * int(cfg.get("harbors_per_resource", 1))
+
+
+## Prüft eine (aufgelöste) Brettkonfiguration. Leerer Text = in Ordnung, sonst die Fehlermeldung.
+static func validate_config(cfg: Dictionary) -> String:
+	if cfg.has("error"):
+		return str(cfg.error)
+	var r := int(cfg.get("radius", -1))
+	if r < 1:
+		return "Brett: radius muss mindestens 1 sein"
+	var terrain: Dictionary = cfg.get("terrain", {})
+	var total := 0
+	for t in terrain:
+		if t != "desert" and not Res.TERRAIN_RES.has(t):
+			return "Brett: unbekannte Landschaft '%s'" % t
+		if int(terrain[t]) < 0:
+			return "Brett: negative Anzahl für '%s'" % t
+		total += int(terrain[t])
+	if total != land_count(r):
+		return "Brett: %d Landschaften für %d Landfelder (radius %d)" % [total, land_count(r), r]
+	var coast := 6 * (2 * r + 1)
+	var h := harbor_count(cfg)
+	if h < 0 or h > coast / 2:
+		return "Brett: %d Häfen passen nicht an %d Küstenkanten" % [h, coast]
+	return ""
+
+
+## Zahlenchips für count produzierende Felder: 2..12 ohne 7, 2 und 12 je einmal (ab EDGE_NUMBERS_FROM),
+## die übrigen reihum nach NUMBER_ORDER, also gleichmäßig verteilt.
+static func number_pool(count: int) -> Array:
+	var out: Array = []
+	if count >= EDGE_NUMBERS_FROM:
+		out.append_array([2, 12])
+	var i := 0
+	while out.size() < count:
+		out.append(NUMBER_ORDER[i % NUMBER_ORDER.size()])
+		i += 1
+	return out
 
 
 static func hex_center(c: Vector2i) -> Vector2:
@@ -42,14 +110,23 @@ static func shuffle(arr: Array, rng: RandomNumberGenerator) -> void:
 		arr[j] = t
 
 
-func generate(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGenerator) -> void:
+## Erzeugt die Insel. cfg ist der Abschnitt "board" (mit oder ohne Presets).
+## Passt die Konfiguration nicht (z. B. Landschaften ≠ Landfelder), bleibt das Brett leer und es gibt
+## einen Fehler mit Meldung statt einer stillen Fehlbelegung. Rückgabe: leer = in Ordnung.
+func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGenerator) -> String:
 	hexes.clear()
 	hex_at.clear()
 	vertices.clear()
 	edges.clear()
 	harbors.clear()
 	desert_hex = -1
-	var radius := int(cfg.get("radius", 2))
+	desert_hexes.clear()
+	var cfg := resolve_config(board_cfg)
+	var err := validate_config(cfg)
+	if err != "":
+		push_error(err)
+		return err
+	radius = int(cfg.radius)
 
 	var land_coords: Array[Vector2i] = []
 	var sea_coords: Array[Vector2i] = []
@@ -67,41 +144,67 @@ func generate(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGenerator
 	for t in terrain_cfg:
 		for n in int(terrain_cfg[t]):
 			terrains.append(t)
-	while terrains.size() < land_coords.size():
-		terrains.append("desert")
-	terrains.resize(land_coords.size())
 	shuffle(terrains, rng)
 
 	for i in land_coords.size():
 		var c := land_coords[i]
 		hex_at[c] = hexes.size()
 		hexes.append({"coord": c, "pos": hex_center(c), "terrain": terrains[i], "number": 0, "land": true, "vertices": []})
-		if terrains[i] == "desert" and desert_hex < 0:
-			desert_hex = hexes.size() - 1
+		if terrains[i] == "desert":
+			desert_hexes.append(hexes.size() - 1)
 	for c in sea_coords:
 		hex_at[c] = hexes.size()
 		hexes.append({"coord": c, "pos": hex_center(c), "terrain": "sea", "number": 0, "land": false, "vertices": []})
+	if not desert_hexes.is_empty():
+		desert_hex = desert_hexes[rng.randi_range(0, desert_hexes.size() - 1)]
 
-	_assign_numbers(cfg.get("numbers", []), rng)
+	_assign_numbers(rng)
 	_build_topology()
 	_place_harbors(cfg, trade_cfg, rng)
+	return ""
 
 
 ## Zahlen auf alle produzierenden Landfelder; 6 und 8 nie nebeneinander.
-func _assign_numbers(numbers: Array, rng: RandomNumberGenerator) -> void:
+## Erst die heißen Zahlen (6, 8) auf Felder ohne heißen Nachbarn, danach der Rest zufällig.
+func _assign_numbers(rng: RandomNumberGenerator) -> void:
 	var producing: Array[int] = []
 	for i in hexes.size():
-		if hexes[i].land and hexes[i].terrain != "desert":
+		if hexes[i].land and Res.TERRAIN_RES.has(hexes[i].terrain):
 			producing.append(i)
-	var nums := numbers.duplicate()
-	while nums.size() < producing.size():
-		nums.append(nums[rng.randi_range(0, nums.size() - 1)] if nums.size() > 0 else 5)
-	for attempt in 2000:
-		shuffle(nums, rng)
-		for k in producing.size():
-			hexes[producing[k]].number = int(nums[k])
-		if _hot_numbers_apart():
-			return
+	var hot: Array = []
+	var cold: Array = []
+	for n in number_pool(producing.size()):
+		if n == 6 or n == 8:
+			hot.append(n)
+		else:
+			cold.append(n)
+	for attempt in 500:
+		for i in producing:
+			hexes[i].number = 0
+		var order := producing.duplicate()
+		shuffle(order, rng)
+		var rest: Array[int] = []
+		var placed := 0
+		for i in order:
+			if placed < hot.size() and not _has_hot_neighbor(i):
+				hexes[i].number = hot[placed]
+				placed += 1
+			else:
+				rest.append(i)
+		if placed < hot.size():
+			continue
+		shuffle(cold, rng)
+		for k in rest.size():
+			hexes[rest[k]].number = cold[k]
+		return
+	push_error("Brett: 6 und 8 lassen sich nicht getrennt verteilen")
+
+
+func _has_hot_neighbor(i: int) -> bool:
+	for n in neighbors_of_hex(i):
+		if hexes[n].number == 6 or hexes[n].number == 8:
+			return true
+	return false
 
 
 func _hot_numbers_apart() -> bool:
@@ -180,12 +283,14 @@ func _build_topology() -> void:
 		e.coastal = land == 1
 
 
+## Häfen gleichmäßig rund um die Insel: n Zielwinkel im Abstand 360°/n (zufällig gedreht), je Ziel die
+## nächstgelegene Küstenkante, die keine Ecke mit einem schon gesetzten Hafen teilt.
+## So liegen nie zwei Häfen an benachbarten Kanten oder an derselben Ecke.
 func _place_harbors(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGenerator) -> void:
 	var coast: Array = []
 	for ei in edges.size():
 		if edges[ei].coastal:
 			coast.append(ei)
-	coast.sort_custom(func(x, y): return edge_mid(x).angle() < edge_mid(y).angle())
 	var kinds: Array = []
 	for n in int(cfg.get("harbors_generic", 4)):
 		kinds.append(-1)
@@ -195,11 +300,27 @@ func _place_harbors(cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 	if coast.is_empty() or kinds.is_empty():
 		return
 	shuffle(kinds, rng)
-	var count := mini(kinds.size(), coast.size() / 2)
-	var offset := rng.randi_range(0, coast.size() - 1)
+	var count := kinds.size()
+	var step := TAU / count
+	var start := rng.randf() * TAU
+	var used := {}
 	for k in count:
-		var ei: int = coast[(offset + int(floor(k * coast.size() / float(count)))) % coast.size()]
+		var target := start + k * step
+		var ei := -1
+		var best := INF
+		for c in coast:
+			if used.has(edges[c].a) or used.has(edges[c].b):
+				continue
+			var diff := absf(angle_difference(edge_mid(c).angle(), target))
+			if diff < best:
+				best = diff
+				ei = c
+		if ei < 0:
+			push_error("Brett: kein Platz für Hafen %d" % k)
+			return
 		var e = edges[ei]
+		used[e.a] = true
+		used[e.b] = true
 		var sea := -1
 		for hi in e.hexes:
 			if not hexes[hi].land:

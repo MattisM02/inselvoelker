@@ -46,7 +46,7 @@ var _lost_seats: Array = []
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
 	options = opts
-	var cfg: Dictionary = Game.load_config()
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", str(opts.get("board", "")))
 	game = Game.new()
 	game.event.connect(_on_event)
 	var ids: Array = []

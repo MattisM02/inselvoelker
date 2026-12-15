@@ -18,7 +18,7 @@ const MODEL_DIR := "res://assets/models/"
 const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
 const TILE_SCALE := 0.975  # schmale Fuge zwischen den Feldern
-const BASE_R := 7.0  # Umkreis der Grundplatte
+const BASE_R := 7.0  # Umkreis der Grundplatte beim Standardbrett (Radius 2)
 const TABLE_Y := -0.32  # Tischoberkante
 const PIECE_SCALE := 1.6  # Gebäudegröße relativ zu den Primitiv-Maßen
 
@@ -216,7 +216,7 @@ func set_dice(d1: int, d2: int) -> void:
 	var vals := [d1, d2]
 	for k in 2:
 		var die := _instance("die_%d" % clampi(vals[k], 1, 6), _make_die.bind(clampi(vals[k], 1, 6)))
-		die.position = Vector3(6.0 + k * 0.85, TABLE_Y, 4.7 - k * 0.35)
+		die.position = Vector3(6.0 * _scale() + k * 0.85, TABLE_Y, 4.7 * _scale() - k * 0.35)
 		die.rotation.y = deg_to_rad(12.0 - k * 27.0)
 		_dice.add_child(die)
 
@@ -319,13 +319,13 @@ func _build_table() -> void:
 	# Grundplatte: Holzrahmen und dunkles Tiefsee-Brett unter der Insel.
 	var frame := MeshInstance3D.new()
 	frame.name = "BoardFrame"
-	frame.mesh = _hex_prism_mesh(BASE_R + 0.35, TABLE_Y, -0.02)
+	frame.mesh = _hex_prism_mesh(BASE_R * _scale() + 0.35, TABLE_Y, -0.02)
 	frame.rotation.y = deg_to_rad(30)
 	frame.material_override = _matte(Color("#5b3a22"))
 	_static.add_child(frame)
 	var base := MeshInstance3D.new()
 	base.name = "BoardBase"
-	base.mesh = _hex_prism_mesh(BASE_R, -0.02, 0.0)
+	base.mesh = _hex_prism_mesh(BASE_R * _scale(), -0.02, 0.0)
 	base.rotation.y = deg_to_rad(30)
 	base.material_override = _matte(Color("#1d4a72"))
 	_static.add_child(base)
@@ -565,13 +565,21 @@ func _make_harbor() -> Node3D:
 	return root
 
 
+## Größe des Bretts relativ zum Standardbrett (Radius 2 + Meerring = 3 Felder vom Mittelpunkt).
+func _scale() -> float:
+	if _board == null or _board.radius <= 0:
+		return 1.0
+	return (_board.radius + 1) / 3.0
+
+
 func _build_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "Camera"
 	_camera.fov = 38.0
-	_camera.position = Vector3(0, 14.6, 10.7)
+	# Der Blickwinkel bleibt gleich, der Abstand wächst mit dem Brett, damit es immer ganz zu sehen ist.
+	_camera.position = Vector3(0, 14.6, 10.7) * _scale()
 	_static.add_child(_camera)
-	_camera.look_at(Vector3(0, 0, 0.7), Vector3.UP)
+	_camera.look_at(Vector3(0, 0, 0.7 * _scale()), Vector3.UP)
 	_camera.current = true
 
 

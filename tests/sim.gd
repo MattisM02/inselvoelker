@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless-Simulation mit Bots (Balancing). Aufruf:
-##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed]
+##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed] [--board=<preset>]
 ## Prüft pro Partie: Sieger innerhalb der Zuggrenze, keine negativen Rohstoffe,
 ## Bank + Handkarten je Rohstoff == bank_per_resource.
 
@@ -31,8 +31,8 @@ func _initialize() -> void:
 
 
 ## Spielt n Partien. Liefert {games, wins: {people: n}, seat_wins, avg_turns, max_turns, errors: Array[String]}.
-static func run_games(n: int, seed_value := 1, verbose := false) -> Dictionary:
-	var cfg := Game.load_config()
+static func run_games(n: int, seed_value := 1, verbose := false, board_preset := "") -> Dictionary:
+	var cfg := Game.load_config("res://data/balance.json", board_preset)
 	var per := int(cfg.get("bank_per_resource", 19))
 	var wins := {}
 	for id in PEOPLES:
