@@ -6,21 +6,28 @@ signal start_requested(seats: Array, options: Dictionary)
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
+const HexBoard := preload("res://scripts/core/hex_board.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
 const MAX_SEATS := 4
 const MIN_SEATS := 3
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 const HINT_SECONDS := 3.0
+## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
+const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 
 var _peoples: Dictionary = {}
 var _people_ids: Array = []
 # Jeder Platz: {"device": int, "idx": int (Index in _people_ids), "locked": bool}
 var _seats: Array = []
 var _hold_to_show := false
+var _board_idx := 0
+## Je Eintrag aus BOARD_SIZES: {fields, harbors} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
+var _board_info: Array = []
 
 var _cards: Array = []
 var _option_label: Label
+var _board_label: Label
 var _ready_label: Label
 var _hint_label: Label
 var _controls_label: Label
@@ -41,6 +48,7 @@ func _ready() -> void:
 func reset() -> void:
 	_seats.clear()
 	_hold_to_show = false
+	_board_idx = 0
 	_show_hint("")
 	_refresh()
 
@@ -54,7 +62,7 @@ func get_seats() -> Array:
 
 
 func get_options() -> Dictionary:
-	return {"hold_to_show": _hold_to_show}
+	return {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0]}
 
 
 # --- Daten -------------------------------------------------------------------
@@ -70,6 +78,13 @@ func _load_peoples() -> void:
 		return
 	_peoples = data["peoples"]
 	_people_ids = _peoples.keys()
+	_board_info.clear()
+	for size in BOARD_SIZES:
+		var bcfg := HexBoard.resolve_config(data.get("board", {}), size[0])
+		if HexBoard.validate_config(bcfg) != "":
+			_board_info.append({})
+		else:
+			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg)})
 
 
 # --- Eingabe -----------------------------------------------------------------
@@ -94,6 +109,8 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"left", &"right":
 			if seat >= 0 and not _seats[seat].locked:
 				_cycle(seat, -1 if cmd == &"left" else 1)
+			elif _is_host(device):
+				_cycle_board(-1 if cmd == &"left" else 1)
 		&"y":
 			if seat >= 0:
 				_hold_to_show = not _hold_to_show
@@ -174,6 +191,22 @@ func _cycle(seat: int, step: int) -> void:
 		if not _locked_by_other(idx, seat):
 			break
 	_seats[seat].idx = idx
+
+
+## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald sein Volk bestätigt ist.
+func _is_host(device: int) -> bool:
+	return not _seats.is_empty() and _seats[0].device == device and _seats[0].locked
+
+
+## Nächste verfügbare Brettgröße; fehlende oder fehlerhafte Presets werden übersprungen.
+func _cycle_board(step: int) -> void:
+	var n := BOARD_SIZES.size()
+	var idx := _board_idx
+	for k in n:
+		idx = posmod(idx + step, n)
+		if idx < _board_info.size() and not _board_info[idx].is_empty():
+			_board_idx = idx
+			return
 
 
 func _locked_by_other(idx: int, seat: int) -> bool:
@@ -312,6 +345,9 @@ func _build_ui() -> void:
 	info_box.add_theme_constant_override("separation", 2)
 	info.add_child(info_box)
 
+	_board_label = _label("", UITheme.FONT_SIZE, UITheme.PARCHMENT)
+	info_box.add_child(_board_label)
+
 	var top_line := HBoxContainer.new()
 	info_box.add_child(top_line)
 	_option_label = _label("", UITheme.FONT_SIZE, UITheme.PARCHMENT)
@@ -324,7 +360,7 @@ func _build_ui() -> void:
 	_hint_label.visible = false
 	info_box.add_child(_hint_label)
 
-	_controls_label = _label("A: Beitreten / Bestätigen    B: Zurück / Verlassen    ◀ ▶: Volk wählen    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_controls_label = _label("A: Beitreten / Bestätigen    B: Zurück / Verlassen    ◀ ▶: Volk wählen (Platz 1 danach: Brettgröße)    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	info_box.add_child(_controls_label)
 	if OS.is_debug_build():
 		var kb := _label("Tastatur: Enter/Leertaste = A    Esc = B    Pfeile/WASD    Y/Z = Y    Tab = +    (Test: mehrere Plätze möglich)", UITheme.FONT_SIZE_SMALL, Color(UITheme.PARCHMENT_DIM, 0.75), HORIZONTAL_ALIGNMENT_CENTER)
@@ -442,12 +478,23 @@ func _refresh() -> void:
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_option_label.text = "Y: Karten nur sichtbar, solange Y gehalten wird: %s" % ("an" if _hold_to_show else "aus")
+	_board_label.text = _board_text()
 	var all_locked := _seats.size() >= MIN_SEATS
 	for s in _seats:
 		if not s.locked:
 			all_locked = false
 	_ready_label.text = "Alle bereit – + drücken zum Starten!" if all_locked else "%d/%d Spieler" % [_seats.size(), MAX_SEATS]
 	_ready_label.add_theme_color_override("font_color", UITheme.OK if all_locked else UITheme.PARCHMENT_DIM)
+
+
+## Zeile der Brettgröße, z. B. "Brett: ◀ Normal ▶   19 Felder · 9 Häfen   (Platz 1: ◀ ▶)".
+func _board_text() -> String:
+	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
+	var detail := "nicht verfügbar"
+	if not info.is_empty():
+		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
+	var who := "Platz 1: ◀ ▶ ändern" if not _seats.is_empty() and _seats[0].locked else "Platz 1 wählt nach dem Bestätigen mit ◀ ▶"
+	return "Brett: ◀ %s ▶   %s   (%s)" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 
 func _refresh_card(i: int) -> void:
