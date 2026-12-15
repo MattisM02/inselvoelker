@@ -1230,6 +1230,9 @@ func test_ability_pathfinder() -> void:
 	check(g.ability_block_reason(WL) != "", "ohne Anschluss keine Straße")
 	var path := find_path(g, 2)
 	g.buildings[path.vertices[0]] = {"player": WL, "city": false}
+	g.players[WL].ability_charge = 4
+	no(g.use_ability(), "Pfadfinder bei Ladung 4 noch nicht bereit (Abklingzeit 5)")
+	g.players[WL].ability_charge = 5
 	ok(g.use_ability(), "Pfadfinder")
 	eq(g.phase, Game.Phase.ROAD_BUILDING, "Gratis-Straße")
 	ok(g.build_free_road(path.edges[0]), "Straße")
