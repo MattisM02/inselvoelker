@@ -17,10 +17,10 @@ const LABELS := {
 	"back": "Zurück",
 }
 const HINTS := {
-	"music": "◀ ▶: leiser / lauter",
-	"sfx": "◀ ▶: leiser / lauter",
-	"hold_to_show": "Eigene Karten nur sichtbar, solange Y gehalten wird. A oder ◀ ▶: an / aus",
-	"board": "Vorauswahl in der Lobby, dort weiter änderbar. ◀ ▶: wechseln",
+	"music": "⯇ ⯈: leiser / lauter",
+	"sfx": "⯇ ⯈: leiser / lauter",
+	"hold_to_show": "Eigene Karten nur sichtbar, solange Y gehalten wird. A oder ⯇ ⯈: an / aus",
+	"board": "Vorauswahl in der Lobby, dort weiter änderbar. ⯇ ⯈: wechseln",
 	"back": "A: speichern und zurück",
 }
 
@@ -34,15 +34,11 @@ var _hint: Label
 
 func _init() -> void:
 	custom_minimum_size = Vector2(620, 0)
-	add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.2, 0.14, 0.09, 0.97), UITheme.GOLD, 3, 12))
+	add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
-	var title := Label.new()
-	title.text = "Optionen"
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var title := UITheme.title_label("Optionen", 32)
 	box.add_child(title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
@@ -112,11 +108,11 @@ func value_text(key: String) -> String:
 	match key:
 		"music", "sfx":
 			var v := int(values[key])
-			return "◀ %s ▶" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
+			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
 		"hold_to_show":
-			return "◀ %s ▶" % ("an" if values.hold_to_show else "aus")
+			return "⯇ %s ⯈" % ("an" if values.hold_to_show else "aus")
 		"board":
-			return "◀ %s ▶" % Settings.board_name(values.board)
+			return "⯇ %s ⯈" % Settings.board_name(values.board)
 	return ""
 
 

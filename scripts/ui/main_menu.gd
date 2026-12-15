@@ -58,19 +58,21 @@ func _build_ui() -> void:
 	var top := Control.new()
 	top.custom_minimum_size = Vector2(0, 40)
 	root.add_child(top)
-	var title := Label.new()
-	title.text = "Inselvölker"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 72)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
-	title.add_theme_color_override("font_outline_color", UITheme.INK)
-	title.add_theme_constant_override("outline_size", 14)
-	root.add_child(title)
+	root.add_child(UITheme.title_label("Inselvölker", 80))
+	# Untertitel auf einem Pergamentband
+	var ribbon := CenterContainer.new()
+	root.add_child(ribbon)
+	var band := PanelContainer.new()
+	band.add_theme_stylebox_override("panel", UITheme.parchment_panel())
+	ribbon.add_child(band)
 	var sub := Label.new()
 	sub.text = "Ein Inselspiel für 3–4 Völker"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
-	root.add_child(sub)
+	sub.add_theme_font_override("font", UITheme.font_bold())
+	sub.add_theme_font_size_override("font_size", 24)
+	sub.add_theme_color_override("font_color", UITheme.INK)
+	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	band.add_child(sub)
 	_center = CenterContainer.new()
 	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_center)
@@ -95,7 +97,7 @@ func _show_main(select := "") -> void:
 	page = "main"
 	var m = MenuList.new()
 	m.custom_minimum_size = Vector2(420, 0)
-	m.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.2, 0.14, 0.09, 0.97), UITheme.GOLD, 3, 12))
+	m.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
 	m.setup("", ITEMS, false)
 	if select != "":
 		m.select(select)
@@ -125,14 +127,14 @@ func _show_options() -> void:
 		settings = values
 		_show_main("options"))
 	_set_widget(o)
-	_controls.text = "Hoch/Runter: wählen · ◀ ▶: ändern · B: speichern und zurück"
+	_controls.text = "Hoch/Runter: wählen · ⯇ ⯈: ändern · B: speichern und zurück"
 
 
 func _show_quit() -> void:
 	page = "quit"
 	var m = MenuList.new()
 	m.custom_minimum_size = Vector2(420, 0)
-	m.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.2, 0.14, 0.09, 0.97), UITheme.GOLD, 3, 12))
+	m.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
 	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
