@@ -58,6 +58,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area",
+		"test_theme_fonts_and_panels",
 	]
 	for t in tests:
 		_current = t
@@ -1513,3 +1514,34 @@ func test_board_fits_free_area() -> void:
 			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
 			check(BoardView.project(w, fit.position, fit.target, BoardView.CAMERA_FOV, view).distance_to(px) < 0.5, "%s %s: Würfelplatz" % [preset, view])
 		bv.free()
+
+
+## Mittelalterliche Oberfläche: Schriften, Ziffern, Pfeile und Holzflächen.
+func test_theme_fonts_and_panels() -> void:
+	var body: FontVariation = UiThemeScript.font_body()
+	var title: Font = UiThemeScript.font_title()
+	check(body.base_font != null and title != null, "Schriften laden")
+	var ts := TextServerManager.get_primary_interface()
+	eq(int(body.opentype_features.get(ts.name_to_tag("lnum"), 0)), 1, "Versalziffern (0/1 nicht wie o/ı)")
+	var h := body.get_height(UiThemeScript.FONT_SIZE)
+	check(h >= 24.0 and h <= 30.0, "Zeilenhöhe wie bisher (%.1f px bei %d px)" % [h, UiThemeScript.FONT_SIZE])
+	check(title.has_char("ö".unicode_at(0)), "Titelschrift hat ö")
+	# Stick-Pfeile: Alegreya hat ◀ ▶ nur winzig, darum ⯇ ⯈ aus der Symbolschrift.
+	var alegreya: FontFile = load(UiThemeScript.FONT_BODY_PATH)
+	var symbols: FontFile = load(UiThemeScript.FONT_SYMBOLS_PATH)
+	for ch in [UiThemeScript.ARROW_L, UiThemeScript.ARROW_R]:
+		check(not alegreya.has_char(ch.unicode_at(0)) and symbols.has_char(ch.unicode_at(0)), "Pfeil %s kommt aus der Symbolschrift" % ch)
+	check(body.fallbacks.has(symbols), "Symbolschrift ist Rückfall der Textschrift")
+	for path in ["res://scripts/ui/lobby.gd", "res://scripts/ui/options_list.gd", "res://scripts/ui/main_menu.gd", "res://scripts/ui/hud.gd", "res://scripts/game/game_screen.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(not src.contains("◀") and not src.contains("▶"), "%s: keine winzigen ◀ ▶" % path)
+	for f in ["OFL-Alegreya.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
+		check(FileAccess.file_exists("res://assets/fonts/" + f), "Lizenz %s liegt bei" % f)
+	# Holzpaneel: abgerundete (durchsichtige) Ecke, deckende Mitte, gleiche Textur aus dem Zwischenspeicher.
+	var wp: StyleBoxTexture = UiThemeScript.wood_panel(UiThemeScript.GOLD)
+	var img: Image = wp.texture.get_image()
+	eq(img.get_width(), UiThemeScript.WOOD_TEX, "Holztextur-Größe")
+	check(img.get_pixel(0, 0).a < 0.05, "Ecke abgerundet")
+	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
+	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
+	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")

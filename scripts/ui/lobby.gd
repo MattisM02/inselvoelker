@@ -335,9 +335,7 @@ func _build_ui() -> void:
 	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
-	var title := _label("Inselvölker", UITheme.FONT_SIZE_TITLE, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	title.add_theme_color_override("font_outline_color", UITheme.INK)
-	title.add_theme_constant_override("outline_size", 10)
+	var title := UITheme.title_label("Inselvölker", UITheme.FONT_SIZE_TITLE + 6)
 	root.add_child(title)
 
 
@@ -351,7 +349,7 @@ func _build_ui() -> void:
 		_cards.append(card)
 
 	var info := PanelContainer.new()
-	var info_style := UITheme.panel_style(Color(0.1, 0.065, 0.04, 0.8), UITheme.PANEL_BORDER, 2, 10)
+	var info_style := UITheme.wood_panel(UITheme.PANEL_BORDER, 0.92, 2, false)
 	info_style.content_margin_top = 6
 	info_style.content_margin_bottom = 6
 	info.add_theme_stylebox_override("panel", info_style)
@@ -375,7 +373,7 @@ func _build_ui() -> void:
 	_hint_label.visible = false
 	info_box.add_child(_hint_label)
 
-	_controls_label = _label("A: Beitreten / Bestätigen    B: Verlassen (leer: Hauptmenü)    ◀ ▶: Volk (Platz 1 danach: Brett)    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_controls_label = _label("A: Beitreten / Bestätigen    B: Verlassen (leer: Hauptmenü)    ⯇ ⯈: Volk (Platz 1 danach: Brett)    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	info_box.add_child(_controls_label)
 	if OS.is_debug_build():
 		var kb := _label("Tastatur: Enter/Leertaste = A    Esc = B    Pfeile/WASD    Y/Z = Y    Tab = +    (Test: mehrere Plätze möglich)", UITheme.FONT_SIZE_SMALL, Color(UITheme.PARCHMENT_DIM, 0.75), HORIZONTAL_ALIGNMENT_CENTER)
@@ -438,7 +436,7 @@ func _build_card(i: int) -> Dictionary:
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 6)
 	c.info.add_child(name_row)
-	c.arrow_l = _label("◀", 22, UITheme.GOLD)
+	c.arrow_l = _label("⯇", 22, UITheme.GOLD)
 	c.arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_l)
 	c.symbol = VolkSymbol.new()
@@ -451,7 +449,7 @@ func _build_card(i: int) -> Dictionary:
 	c.name.clip_text = true
 	c.name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_row.add_child(c.name)
-	c.arrow_r = _label("▶", 22, UITheme.GOLD)
+	c.arrow_r = _label("⯈", 22, UITheme.GOLD)
 	c.arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_r)
 
@@ -467,7 +465,7 @@ func _build_card(i: int) -> Dictionary:
 	c.details.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	c.details.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.details.add_theme_font_size_override("normal_font_size", UITheme.FONT_SIZE_SMALL)
-	c.details.add_theme_constant_override("line_separation", 0)
+	c.details.add_theme_constant_override("line_separation", 3)
 	c.info.add_child(c.details)
 
 	c.status = _label("", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -502,20 +500,20 @@ func _refresh() -> void:
 	_ready_label.add_theme_color_override("font_color", UITheme.OK if all_locked else UITheme.PARCHMENT_DIM)
 
 
-## Zeile der Brettgröße, z. B. "Brett: ◀ Normal ▶   19 Felder · 9 Häfen   (Platz 1: ◀ ▶)".
+## Zeile der Brettgröße, z. B. "Brett: ⯇ Normal ⯈   19 Felder · 9 Häfen   (Platz 1: ⯇ ⯈)".
 func _board_text() -> String:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Platz 1: ◀ ▶ ändern" if not _seats.is_empty() and _seats[0].locked else "Platz 1 wählt nach dem Bestätigen mit ◀ ▶"
-	return "Brett: ◀ %s ▶   %s   (%s)" % [BOARD_SIZES[_board_idx][1], detail, who]
+	var who := "Platz 1: ⯇ ⯈ ändern" if not _seats.is_empty() and _seats[0].locked else "Platz 1 wählt nach dem Bestätigen mit ⯇ ⯈"
+	return "Brett: ⯇ %s ⯈   %s   (%s)" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.1, 0.065, 0.04, 0.55), Color(UITheme.PANEL_BORDER, 0.45), 2, 12))
+		c.panel.add_theme_stylebox_override("panel", UITheme.wood_panel(Color(UITheme.PANEL_BORDER, 0.45), 0.6, 2, false))
 		c.title.modulate = Color(1, 1, 1, 0.55)
 		c.device.text = "frei"
 		c.badge.visible = false
@@ -531,10 +529,9 @@ func _refresh_card(i: int) -> void:
 	var locked: bool = seat.locked
 	var taken := not locked and _locked_by_other(idx, i)
 
-	var bg := UITheme.PANEL_BG
-	if locked:
-		bg = UITheme.PANEL_BG.lerp(Color(col, UITheme.PANEL_BG.a), 0.18)
-	c.panel.add_theme_stylebox_override("panel", UITheme.panel_style(bg, col if locked else Color(col, 0.7), 5 if locked else 2, 12))
+	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert.
+	var style := UITheme.wood_panel(col if locked else Color(col, 0.7), 0.94, 5 if locked else 3, true, Color(col, 0.16) if locked else Color(0, 0, 0, 0))
+	c.panel.add_theme_stylebox_override("panel", style)
 	c.title.modulate = Color.WHITE
 	c.device.text = InputRouter.device_name(seat.device)
 	c.empty.visible = false
@@ -563,8 +560,8 @@ func _refresh_card(i: int) -> void:
 		c.status.text = "B: Auswahl ändern"
 		c.status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	elif taken:
-		c.status.text = "Schon vergeben – ◀ ▶ wählen"
+		c.status.text = "Schon vergeben – ⯇ ⯈ wählen"
 		c.status.add_theme_color_override("font_color", UITheme.WARN)
 	else:
-		c.status.text = "◀ ▶ wählen · A bestätigen"
+		c.status.text = "⯇ ⯈ wählen · A bestätigen"
 		c.status.add_theme_color_override("font_color", UITheme.PARCHMENT)

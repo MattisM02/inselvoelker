@@ -98,7 +98,7 @@ func _ready() -> void:
 		for k in i:
 			_lobby_script.append(&"right")
 		_lobby_script.append(&"accept")
-	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ◀ ▶. Ohne --board-size einmal hin und zurück.
+	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ⯇ ⯈. Ohne --board-size einmal hin und zurück.
 	if _board_size > 0:
 		for k in _board_size:
 			_lobby_script.append(&"right")
