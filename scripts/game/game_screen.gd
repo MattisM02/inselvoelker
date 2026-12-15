@@ -3,6 +3,8 @@ extends Node
 ## Jede Eingabe zählt nur vom Gerät des Spielers, der gerade gefragt ist.
 
 signal finished
+## Pausemenü: „Zurück zum Hauptmenü“ bestätigt.
+signal quit_to_menu
 
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -11,10 +13,12 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const NO_DEVICE := -2
 
 const P := Game.Phase
-const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen"
-const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück"
+const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · +: Pause"
+const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
 
 var game
 var seats: Array = []  # [{device, people}]
@@ -41,6 +45,10 @@ var _y_devices := {}
 var _private_toast := false
 ## Sitzplätze, deren Controller getrennt wurde.
 var _lost_seats: Array = []
+## Pausemenü (nur das Gerät, das pausiert hat, bedient es).
+var pause_menu: Control
+var _pause_device := NO_DEVICE
+var _pause_layer: CanvasLayer
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -276,7 +284,7 @@ func _menu(title: String, items: Array, cancel := true):
 	m.setup(title, items, cancel)
 	m.cancelled.connect(_advance)
 	_set_widget(m)
-	hud.set_hint(HINT_MENU if cancel else "Hoch/Runter: wählen · A: bestätigen")
+	hud.set_hint(HINT_MENU if cancel else "Hoch/Runter: wählen · A: bestätigen · +: Pause")
 	return m
 
 
@@ -532,6 +540,8 @@ func _on_device_connection(device: int, connected: bool) -> void:
 	if connected:
 		return
 	_y_devices.erase(device)
+	if device == _pause_device:
+		close_pause()
 	for i in seats.size():
 		if int(seats[i].device) == device and not _lost_seats.has(i):
 			_lost_seats.append(i)
@@ -556,11 +566,53 @@ func _device_in_use(device: int) -> bool:
 	return false
 
 
+# --- Pause ----------------------------------------------------------------------------
+
+func is_paused() -> bool:
+	return _pause_device != NO_DEVICE
+
+
+## Öffnet das Pausemenü; nur dieses Gerät bedient es, alle anderen Eingaben ruhen.
+func open_pause(device: int) -> void:
+	if is_paused():
+		return
+	_pause_device = device
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 10
+	add_child(_pause_layer)
+	pause_menu = PauseMenu.new()
+	pause_menu.cfg = game.cfg
+	for i in seats.size():
+		if int(seats[i].device) == device:
+			pause_menu.owner_name = _name(i)
+			break
+	_pause_layer.add_child(pause_menu)
+	pause_menu.resumed.connect(close_pause)
+	pause_menu.quit_confirmed.connect(func():
+		close_pause()
+		quit_to_menu.emit())
+
+
+func close_pause() -> void:
+	_pause_device = NO_DEVICE
+	if is_instance_valid(_pause_layer):
+		_pause_layer.queue_free()
+	_pause_layer = null
+	pause_menu = null
+
+
 # --- Eingaben --------------------------------------------------------------------------
 
 func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"y":
 		_y_devices[device] = true
+	if is_paused():
+		if device == _pause_device:
+			pause_menu.handle(cmd)
+		return
+	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
+		open_pause(device)
+		return
 	if mode == "lost":
 		if cmd == &"accept" and (not _device_in_use(device) or device == InputRouter.KEYBOARD):
 			var i: int = _lost_seats.pop_front()

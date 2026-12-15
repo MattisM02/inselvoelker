@@ -1,0 +1,145 @@
+extends Control
+## Pausemenü über dem Spiel: Weiter, Regeln kurz, Zurück zum Hauptmenü (mit Bestätigung).
+## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
+
+signal resumed
+signal quit_confirmed
+
+const MenuList = preload("res://scripts/ui/menu_list.gd")
+const Res = preload("res://scripts/core/res.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+
+## "main", "rules" oder "confirm"
+var page := "main"
+## Wer pausiert hat (Anzeige im Titel), z. B. "Handelsliga".
+var owner_name := ""
+## Spielkonfiguration für die Baukosten in der Regelübersicht (leer = Standardtext).
+var cfg: Dictionary = {}
+## Text der Sicherheitsfrage beim Verlassen.
+var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
+var _center: CenterContainer
+var _widget: Control
+
+
+func _init() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = UITheme.make_theme()
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.04, 0.03, 0.02, 0.86)
+	add_child(dim)
+	_center = CenterContainer.new()
+	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_center)
+	show_main()
+
+
+func _set_widget(w: Control) -> void:
+	if is_instance_valid(_widget):
+		_widget.queue_free()
+	_widget = w
+	_center.add_child(w)
+
+
+func _menu(title: String, items: Array, cancel := true):
+	var m = MenuList.new()
+	m.custom_minimum_size = Vector2(460, 0)
+	m.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.2, 0.14, 0.09, 0.97), UITheme.GOLD, 3, 12))
+	m.setup(title, items, cancel)
+	_set_widget(m)
+	return m
+
+
+func show_main(select := "") -> void:
+	page = "main"
+	var title := "Pause" + ((" – " + owner_name) if owner_name != "" else "")
+	var m = _menu(title, [
+		{"id": "resume", "text": "Weiter", "hint": "+ oder B: ebenfalls weiter"},
+		{"id": "rules", "text": "Regeln kurz"},
+		{"id": "quit", "text": "Zurück zum Hauptmenü"},
+	])
+	if select != "":
+		m.select(select)
+	m.confirmed.connect(_on_main_choice)
+	m.cancelled.connect(func(): resumed.emit())
+
+
+func _on_main_choice(id) -> void:
+	match id:
+		"resume":
+			resumed.emit()
+		"rules":
+			show_rules()
+		"quit":
+			show_confirm()
+
+
+func show_rules() -> void:
+	page = "rules"
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(900, 0)
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.2, 0.14, 0.09, 0.97), UITheme.GOLD, 3, 12))
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Regeln kurz"
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", UITheme.GOLD)
+	box.add_child(title)
+	var text := Label.new()
+	text.text = rules_text(cfg)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_theme_font_size_override("font_size", 19)
+	box.add_child(text)
+	var hint := Label.new()
+	hint.text = "A oder B: zurück"
+	hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	box.add_child(hint)
+	_set_widget(panel)
+
+
+func show_confirm() -> void:
+	page = "confirm"
+	var m = _menu(quit_question, [
+		{"id": "no", "text": "Nein, weiterspielen"},
+		{"id": "yes", "text": "Ja, zum Hauptmenü"},
+	])
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			quit_confirmed.emit()
+		else:
+			show_main("quit"))
+	m.cancelled.connect(func(): show_main("quit"))
+
+
+func handle(cmd: StringName) -> void:
+	if cmd == &"start":
+		resumed.emit()
+		return
+	if page == "rules":
+		if cmd == &"accept" or cmd == &"back":
+			show_main("rules")
+		return
+	if is_instance_valid(_widget) and _widget.has_method("handle"):
+		_widget.handle(cmd)
+
+
+## Kurzfassung der Regeln; Baukosten aus der Konfiguration, wenn vorhanden.
+static func rules_text(config: Dictionary = {}) -> String:
+	var costs: Dictionary = config.get("costs", {})
+	var c := func(kind: String, fallback: String) -> String:
+		return Res.describe(Res.from_dict(costs[kind])) if costs.has(kind) else fallback
+	var win := int(config.get("win_points", 10))
+	var lines: Array[String] = [
+		"Ziel: als Erster im eigenen Zug %d Siegpunkte." % win,
+		"Zug: würfeln – Felder mit der Zahl liefern 1 Karte je Siedlung, 2 je Stadt. Dann handeln und bauen, höchstens 1 Entwicklungskarte ausspielen, Volksfähigkeit nutzen, wenn aufgeladen.",
+		"Bauen: Straße %s · Siedlung %s · Stadt %s · Entwicklungskarte %s." % [
+			c.call("road", "1 Holz, 1 Lehm"), c.call("settlement", "1 Holz, 1 Lehm, 1 Wolle, 1 Getreide"),
+			c.call("city", "3 Erz, 2 Getreide"), c.call("dev", "1 Wolle, 1 Getreide, 1 Erz")],
+		"Siedlungen liegen am eigenen Straßennetz, mit mindestens zwei Kanten Abstand zu jedem Gebäude.",
+		"Handel: nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen (3:1, 2:1).",
+		"Die 7: niemand erhält etwas, wer zu viele Karten hat, wirft die Hälfte ab. Der Sturm zieht weiter und blockiert sein Feld; danach 1 Karte von einem Nachbarn ziehen.",
+		"Siegpunkte: Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 · Stärkste Wache 2.",
+	]
+	return "\n".join(lines)

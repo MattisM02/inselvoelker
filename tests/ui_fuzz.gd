@@ -1,6 +1,7 @@
 extends Node
 ## Bedienungstest: startet die echte Hauptszene und drückt zufällige Tasten über InputRouter,
 ## so wie Spieler an der Tastatur (im Debug-Build darf die Tastatur alle Plätze belegen).
+## Ablauf: Hauptmenü, Optionen, Tutorial (komplett), Lobby, Partie mit Pausemenü- und Halten-Test.
 ## Aufruf: godot --path . res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --shots=<ordner> --players=4
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
 ##   [--board-size=<0|1|2>] Brettgröße in der Lobby wählen: Normal, Groß, Sehr groß (Standard 0)
@@ -32,6 +33,13 @@ var _returned := false
 var _return_deadline := 0
 ## Test "Karten nur beim Halten": 0 = offen, 1–3 = läuft (über mehrere Frames), -1 = bestanden.
 var _hold_test := 0
+var _script_frames := 0
+var _script_end := 0
+var _quit_msg := ""
+var _tutorial_steps := {}
+var _tutorial_paused := false
+## Pausemenü-Test in der Partie: 0 = offen, >0 = Schritt, -1 = bestanden.
+var _pause_test := 0
 
 
 func _ready() -> void:
@@ -63,7 +71,17 @@ func _ready() -> void:
 			return
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = game_seed
+	_main.settings_path = ""  # echte Optionen des Nutzers weder lesen noch überschreiben
 	add_child(_main)
+	# Hauptmenü -> Optionen durchblättern -> Tutorial komplett -> leere Lobby: B zurück ins Menü -> Spielen.
+	_lobby_script.append_array([
+		"wait:menu", "shot:menu",
+		&"down", &"down", &"accept", "check:options_open", "shot:options",
+		&"right", &"left", &"down", &"down", &"accept", &"accept", &"down", &"right", &"left", &"back",
+		"check:options_closed",
+		&"up", &"accept", "wait:tutorial", "tutorial",
+		"wait:menu", &"accept", "wait:lobby", &"back", "wait:menu", &"accept", "wait:lobby",
+	])
 	# Lobby: beitreten, Volk wählen (nach rechts weiter, falls vergeben), bestätigen; dann Start.
 	for i in _players:
 		_lobby_script.append(&"accept")
@@ -79,6 +97,81 @@ func _ready() -> void:
 	_lobby_script.append(&"start")
 
 
+## Führt den nächsten Eintrag des Ablaufs aus. Einträge: StringName = Taste drücken,
+## "wait:<bildschirm>" = warten, bis main.screen() passt, "shot:<name>" = Screenshot,
+## "check:<name>" = Prüfung, "tutorial" = Tutorial mit A bis zum Ende durchspielen.
+## Liefert eine Fehlermeldung oder "".
+func _script_step() -> String:
+	var item = _lobby_script[0]
+	if item is StringName:
+		_lobby_script.pop_front()
+		_press(item)
+		return ""
+	var s := str(item)
+	if s.begins_with("wait:"):
+		_script_frames += 1
+		if _main.screen() == s.trim_prefix("wait:"):
+			_lobby_script.pop_front()
+			_script_frames = 0
+		elif _script_frames > RETURN_TIMEOUT:
+			return "Bildschirm %s nicht erreicht (ist %s)." % [s.trim_prefix("wait:"), _main.screen()]
+		return ""
+	if s.begins_with("shot:"):
+		_lobby_script.pop_front()
+		_pending_shot = s.trim_prefix("shot:")
+		if _shots != "":
+			_wait = 3
+		return ""
+	if s.begins_with("check:"):
+		_lobby_script.pop_front()
+		var menu = _main.get("_menu_layer").get_child(0)
+		match s.trim_prefix("check:"):
+			"options_open":
+				if menu.page != "options":
+					return "Optionen öffnen sich nicht (Seite %s)." % menu.page
+			"options_closed":
+				if menu.page != "main" or not menu.settings.has("music"):
+					return "Optionen schließen nicht zurück ins Hauptmenü (Seite %s)." % menu.page
+		return ""
+	if s == "tutorial":
+		return _tutorial_step()
+	return "Unbekannter Ablaufschritt %s" % s
+
+
+## Spielt das Tutorial mit A durch, Screenshot je Schritt; prüft am Ende, dass alle Schritte kamen.
+func _tutorial_step() -> String:
+	_script_frames += 1
+	if _script_frames > 400:
+		return "Tutorial endet nicht (Schritt %s)." % str(_tutorial_steps.keys())
+	var tut = _main.get("_tutorial")
+	if tut == null:
+		for need in ["intro", "roll", "yield", "build", "trade", "storm", "steal", "ability", "end", "done"]:
+			if not _tutorial_steps.has(need):
+				return "Tutorial-Schritt %s fehlte (gesehen: %s)." % [need, ", ".join(_tutorial_steps.keys())]
+		print("UI_FUZZ Tutorial durchgespielt: %s" % ", ".join(_tutorial_steps.keys()))
+		_lobby_script.pop_front()
+		_script_frames = 0
+		return ""
+	if not _tutorial_steps.has(tut.step):
+		_tutorial_steps[tut.step] = true
+		_pending_shot = "tutorial_" + tut.step
+		if _shots != "":
+			_wait = 3
+			return ""
+	if tut.step == "trade" and not _tutorial_paused:
+		# Pause im Tutorial: öffnen, Regeln ansehen, weiter.
+		_tutorial_paused = true
+		_press(&"start")
+		if not tut.is_paused():
+			return "Pause im Tutorial öffnet nicht."
+		_press(&"start")
+		if tut.is_paused():
+			return "Pause im Tutorial schließt nicht."
+		return ""
+	_press(&"accept")
+	return ""
+
+
 func _press(cmd: StringName) -> void:
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
 	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
@@ -87,9 +180,17 @@ func _press(cmd: StringName) -> void:
 func _process(_delta: float) -> void:
 	_step += 1
 	if not _lobby_script.is_empty():
-		_press(_lobby_script.pop_front())
-		if _lobby_script.is_empty():
+		if _wait > 0:
+			_wait -= 1
+			if _wait == 0:
+				_shot(_pending_shot)
+			return
+		var err := _script_step()
+		if err != "":
+			_finish("FEHLER: " + err)
+		elif _lobby_script.is_empty():
 			_shot("lobby_done")
+			_script_end = _step
 		return
 	var gs = _main.get("_game")
 	if _returned and _step > _return_deadline:
@@ -99,8 +200,12 @@ func _process(_delta: float) -> void:
 		if _lobby_ready():
 			_finish(_ok_or_hold_error("OK: Partie bis zum Sieg gespielt und zurück in der Auswahl."))
 		return
+	if gs == null and _quit_msg != "":
+		print("UI_FUZZ Pause -> Hauptmenü bestanden.")
+		_finish(_quit_msg)
+		return
 	if gs == null:
-		if _step > 200:
+		if _step > _script_end + 200:
 			_finish("FEHLER: Partie startete nicht.")
 		return
 	var game = gs.game
@@ -138,7 +243,12 @@ func _process(_delta: float) -> void:
 				game.bank[r] -= 1
 				game.current().res[r] += 1
 	if _step >= _steps:
-		_finish(_ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()]))
+		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ -> Ja muss im Hauptmenü landen.
+		if gs.mode != "lost" and gs.mode != "gameover" and not gs.is_paused():
+			_quit_msg = _ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()])
+			_lobby_script.append_array([&"start", &"down", &"down", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
+			return
+	if _pause_step(gs):
 		return
 	if _hold_step(gs):
 		return
@@ -166,7 +276,44 @@ func _lobby_ready() -> bool:
 func _ok_or_hold_error(msg: String) -> String:
 	if _hold_test != -1:
 		return "FEHLER: Test \"Karten nur beim Halten\" lief nicht vollständig (Stand %d)." % _hold_test
+	if _pause_test != -1:
+		return "FEHLER: Pausemenü-Test lief nicht vollständig (Stand %d)." % _pause_test
 	return msg
+
+
+## Pausemenü in der Partie: +, Regeln, zurück, „Hauptmenü“ -> Nein, + schließt. Je Frame ein Schritt.
+const PAUSE_SEQ: Array = [
+	[&"start", "main", "pause"],
+	[&"down", "main", ""],
+	[&"accept", "rules", "pause_rules"],
+	[&"back", "main", ""],
+	[&"down", "main", ""],
+	[&"accept", "confirm", "pause_confirm"],
+	[&"accept", "main", ""],
+	[&"start", "closed", ""],
+]
+
+
+func _pause_step(gs) -> bool:
+	if _pause_test == -1:
+		return false
+	if _pause_test == 0 and (gs.mode != "widget" or gs.game.phase != Game.Phase.MAIN):
+		return false
+	var entry: Array = PAUSE_SEQ[_pause_test]
+	_press(entry[0])
+	var page: String = "closed" if not gs.is_paused() else gs.pause_menu.page
+	if page != entry[1]:
+		_finish("FEHLER: Pausemenü nach %s auf Seite %s statt %s." % [entry[0], page, entry[1]])
+		return true
+	if entry[2] != "":
+		_pending_shot = entry[2]
+		if _shots != "":
+			_wait = 3
+	_pause_test += 1
+	if _pause_test >= PAUSE_SEQ.size():
+		_pause_test = -1
+		print("UI_FUZZ Pausemenü-Test bestanden (Schritt %d)." % _step)
+	return true
 
 
 ## Hält Y über mehrere Frames: Karten nur während des Haltens sichtbar. Liefert true, solange der Test läuft.
