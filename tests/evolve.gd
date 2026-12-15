@@ -206,8 +206,11 @@ func _load_state() -> void:
 			_save_state()  # Wiederhergestellten Stand sofort zum Hauptstand machen.
 		# Übernommene Gewichte erneut ausgeben, falls der Lauf vor dem Schreiben endete.
 		if state.get("history", []).any(func(h): return h.get("accepted", false)):
-			if not save_weights(state.best, out_path):
-				_log("  Konnte %s nicht schreiben" % out_path)
+			_export_pending = true
+			if save_weights(state.best, out_path):
+				_export_pending = false
+			else:
+				_log("  Konnte %s nicht schreiben (nächster Versuch nach dem nächsten Speichern)" % out_path)
 		return
 	var start := Bot.load_weights(out_path)
 	state = {"round": 0, "people_idx": 0, "best": {}, "sigma": {}, "fitness": {}, "history": []}
