@@ -1,0 +1,111 @@
+extends SceneTree
+## Headless-Simulation mit Bots (Balancing). Aufruf:
+##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed]
+## Prüft pro Partie: Sieger innerhalb der Zuggrenze, keine negativen Rohstoffe,
+## Bank + Handkarten je Rohstoff == bank_per_resource.
+
+const Res = preload("res://scripts/core/res.gd")
+const Game = preload("res://scripts/core/game.gd")
+const Bot = preload("res://tests/bot.gd")
+
+const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+const TURN_CAP := 1000
+const STEP_CAP := 200000
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var n := 200
+	var seed_value := 1
+	if args.size() >= 1 and args[0].is_valid_int():
+		n = int(args[0])
+	if args.size() >= 2 and args[1].is_valid_int():
+		seed_value = int(args[1])
+	var result := run_games(n, seed_value, true)
+	print(format_result(result))
+	quit(0 if result.errors.is_empty() else 1)
+
+
+## Spielt n Partien. Liefert {games, wins: {people: n}, seat_wins, avg_turns, max_turns, errors: Array[String]}.
+static func run_games(n: int, seed_value := 1, verbose := false) -> Dictionary:
+	var cfg := Game.load_config()
+	var per := int(cfg.get("bank_per_resource", 19))
+	var wins := {}
+	for id in PEOPLES:
+		wins[id] = 0
+	var seat_wins := [0, 0, 0, 0]
+	var errors: Array = []
+	var total_turns := 0
+	var max_turns := 0
+	var finished := 0
+	var seat_rng := RandomNumberGenerator.new()
+	seat_rng.seed = seed_value * 7919 + 13
+	for gi in n:
+		var peoples: Array = PEOPLES.duplicate()
+		for i in range(peoples.size() - 1, 0, -1):
+			var j := seat_rng.randi_range(0, i)
+			var t = peoples[i]
+			peoples[i] = peoples[j]
+			peoples[j] = t
+		var g = Game.new()
+		g.setup(cfg, peoples, seed_value * 100003 + gi)
+		var bot = Bot.new(seed_value * 31 + gi)
+		var steps := 0
+		var err := ""
+		while g.phase != Game.Phase.GAME_OVER:
+			steps += 1
+			if steps > STEP_CAP:
+				err = "Schrittgrenze erreicht"
+				break
+			if g.turn_number > TURN_CAP:
+				err = "Zuggrenze %d erreicht" % TURN_CAP
+				break
+			var r: Dictionary = bot.step(g)
+			if not r.ok and g.phase != Game.Phase.MAIN:
+				# Außerhalb der Hauptphase muss jede Bot-Aktion gültig sein, sonst hängt das Spiel.
+				err = "Aktion fehlgeschlagen in Phase %d: %s" % [g.phase, r.err]
+				break
+			err = check_invariants(g, per)
+			if err != "":
+				break
+		if err == "" and (g.winner < 0 or g.total_vp(g.winner) < int(cfg.get("win_points", 10))):
+			err = "Kein gültiger Sieger"
+		if err != "":
+			errors.append("Partie %d (seed %d): %s" % [gi, seed_value * 100003 + gi, err])
+			continue
+		finished += 1
+		wins[g.players[g.winner].people_id] += 1
+		seat_wins[(g.winner - g.start_player + 4) % 4] += 1
+		total_turns += g.turn_number
+		max_turns = maxi(max_turns, g.turn_number)
+		if verbose and (gi + 1) % 50 == 0:
+			print("  %d/%d Partien" % [gi + 1, n])
+	return {
+		"games": n, "finished": finished, "wins": wins, "seat_wins": seat_wins,
+		"avg_turns": float(total_turns) / maxf(1.0, float(finished)), "max_turns": max_turns, "errors": errors,
+	}
+
+
+static func check_invariants(g, per: int) -> String:
+	for r in Res.COUNT:
+		var sum: int = g.bank[r]
+		if g.bank[r] < 0:
+			return "Bank negativ bei %s" % Res.KEYS[r]
+		for p in g.players:
+			if p.res[r] < 0:
+				return "Spieler %d hat negativ %s" % [p.index, Res.KEYS[r]]
+			sum += p.res[r]
+		if sum != per:
+			return "Erhaltung verletzt bei %s: %d" % [Res.KEYS[r], sum]
+	return ""
+
+
+static func format_result(r: Dictionary) -> String:
+	var lines: Array[String] = []
+	lines.append("Partien: %d, beendet: %d, Ø Züge: %.1f, max Züge: %d" % [r.games, r.finished, r.avg_turns, r.max_turns])
+	for id in PEOPLES:
+		lines.append("  %-14s %4d Siege  %5.1f %%" % [id, r.wins[id], 100.0 * r.wins[id] / maxf(1.0, float(r.finished))])
+	lines.append("  Siege nach Sitz (0 = Startspieler): %s" % str(r.seat_wins))
+	for e in r.errors:
+		lines.append("  FEHLER: " + e)
+	return "\n".join(lines)

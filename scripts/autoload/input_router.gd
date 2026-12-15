@@ -1,0 +1,204 @@
+extends Node
+## Autoload "InputRouter": übersetzt Controller- und Tastatur-Eingaben in
+## geräte-bezogene Befehle. Godots eingebauter GUI-Fokus ist zwischen allen
+## Geräten geteilt, deshalb wird die gesamte UI über diese Signale gesteuert.
+##
+## Befehle: up, down, left, right, accept, back, x, y, lb, rb, start
+## Ein einzelner quer gehaltener Joy-Con reicht: Stick/Steuerkreuz,
+## A/B/X/Y, SL/SR (lb/rb) und +/- (start).
+
+signal pressed(device: int, cmd: StringName)
+signal released(device: int, cmd: StringName)
+signal device_connection(device: int, connected: bool)
+
+const KEYBOARD := -1
+
+const REPEAT_DELAY := 0.4
+const REPEAT_INTERVAL := 0.13
+const AXIS_PRESS := 0.5
+const AXIS_RELEASE := 0.35
+
+const DIRECTIONS: Array[StringName] = [&"up", &"down", &"left", &"right"]
+
+const JOY_BUTTONS := {
+	JOY_BUTTON_A: &"accept",
+	JOY_BUTTON_B: &"back",
+	JOY_BUTTON_X: &"x",
+	JOY_BUTTON_Y: &"y",
+	JOY_BUTTON_LEFT_SHOULDER: &"lb",
+	JOY_BUTTON_RIGHT_SHOULDER: &"rb",
+	JOY_BUTTON_START: &"start",
+	# Ein linker Joy-Con hat nur "-": ebenfalls als Start werten.
+	JOY_BUTTON_BACK: &"start",
+}
+
+const JOY_DPAD := {
+	JOY_BUTTON_DPAD_UP: &"up",
+	JOY_BUTTON_DPAD_DOWN: &"down",
+	JOY_BUTTON_DPAD_LEFT: &"left",
+	JOY_BUTTON_DPAD_RIGHT: &"right",
+}
+
+# Physische Tastencodes (US-Layout-Positionen). Y und Z sind beide "y",
+# damit QWERTZ und QWERTY gleichermaßen funktionieren.
+const KEYS := {
+	KEY_UP: &"up", KEY_W: &"up",
+	KEY_DOWN: &"down", KEY_S: &"down",
+	KEY_LEFT: &"left", KEY_A: &"left",
+	KEY_RIGHT: &"right", KEY_D: &"right",
+	KEY_ENTER: &"accept", KEY_KP_ENTER: &"accept", KEY_SPACE: &"accept",
+	KEY_ESCAPE: &"back", KEY_BACKSPACE: &"back",
+	KEY_X: &"x",
+	KEY_Y: &"y", KEY_Z: &"y",
+	KEY_Q: &"lb",
+	KEY_E: &"rb",
+	KEY_TAB: &"start",
+}
+
+# device -> {"dpad": {dir: true}, "sx": StringName, "sy": StringName, "active": {dir: Restzeit}}
+var _joy := {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+func device_name(device: int) -> String:
+	if device == KEYBOARD:
+		return "Tastatur"
+	var n := Input.get_joy_name(device)
+	if n.strip_edges().is_empty():
+		return "Controller %d" % (device + 1)
+	return n
+
+
+func connected_joypads() -> Array:
+	return Array(Input.get_connected_joypads())
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if not connected:
+		_release_all(device)
+		_joy.erase(device)
+	device_connection.emit(device, connected)
+
+
+func _state(device: int) -> Dictionary:
+	if not _joy.has(device):
+		_joy[device] = {"dpad": {}, "sx": &"", "sy": &"", "active": {}}
+	return _joy[device]
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var d: int = event.device
+		var b: int = event.button_index
+		if JOY_DPAD.has(b):
+			var st := _state(d)
+			if event.pressed:
+				st.dpad[JOY_DPAD[b]] = true
+			else:
+				st.dpad.erase(JOY_DPAD[b])
+			_update_dirs(d)
+		elif JOY_BUTTONS.has(b):
+			if event.pressed:
+				pressed.emit(d, JOY_BUTTONS[b])
+			else:
+				released.emit(d, JOY_BUTTONS[b])
+		else:
+			return
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadMotion:
+		var d: int = event.device
+		var st := _state(d)
+		if event.axis == JOY_AXIS_LEFT_X:
+			st.sx = _axis_dir(st.sx, event.axis_value, &"left", &"right")
+		elif event.axis == JOY_AXIS_LEFT_Y:
+			st.sy = _axis_dir(st.sy, event.axis_value, &"up", &"down")
+		else:
+			return
+		_update_dirs(d)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey:
+		if event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+			return
+		var code: int = event.physical_keycode
+		if code == KEY_NONE:
+			code = event.keycode
+		if not KEYS.has(code):
+			return
+		var cmd: StringName = KEYS[code]
+		if event.pressed:
+			if not event.echo or cmd in DIRECTIONS:
+				pressed.emit(KEYBOARD, cmd)
+		else:
+			released.emit(KEYBOARD, cmd)
+		get_viewport().set_input_as_handled()
+
+
+func _axis_dir(cur: StringName, v: float, neg: StringName, pos: StringName) -> StringName:
+	if cur == pos and v < AXIS_RELEASE:
+		cur = &""
+	elif cur == neg and v > -AXIS_RELEASE:
+		cur = &""
+	if cur == &"":
+		if v >= AXIS_PRESS:
+			cur = pos
+		elif v <= -AXIS_PRESS:
+			cur = neg
+	return cur
+
+
+func _update_dirs(device: int) -> void:
+	var st := _state(device)
+	var want := {}
+	for dir in st.dpad:
+		want[dir] = true
+	if st.sx != &"":
+		want[st.sx] = true
+	if st.sy != &"":
+		want[st.sy] = true
+	var active: Dictionary = st.active
+	for dir in active.keys():
+		if not want.has(dir):
+			active.erase(dir)
+			released.emit(device, dir)
+	for dir in want:
+		if not active.has(dir):
+			active[dir] = REPEAT_DELAY
+			pressed.emit(device, dir)
+
+
+func _process(delta: float) -> void:
+	for d in _joy.keys():
+		if not _joy.has(d):
+			continue
+		var active: Dictionary = _joy[d].active
+		for dir in active.keys():
+			if not active.has(dir):
+				continue
+			active[dir] -= delta
+			if active[dir] <= 0.0:
+				active[dir] += REPEAT_INTERVAL
+				pressed.emit(d, dir)
+
+
+func _release_all(device: int) -> void:
+	if not _joy.has(device):
+		return
+	var st: Dictionary = _joy[device]
+	var dirs: Array = st.active.keys()
+	st.dpad.clear()
+	st.sx = &""
+	st.sy = &""
+	st.active.clear()
+	for dir in dirs:
+		released.emit(device, dir)
+
+
+func _notification(what: int) -> void:
+	# Bei Fokusverlust kommen keine Loslass-Ereignisse mehr: gehaltene Richtungen lösen.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		for d in _joy.keys():
+			_release_all(d)

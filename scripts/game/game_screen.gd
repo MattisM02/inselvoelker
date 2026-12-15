@@ -1,0 +1,628 @@
+extends Node
+## Eine laufende Partie: verbindet Spiellogik, 3D-Brett, Anzeige und die Controller der Spieler.
+## Jede Eingabe zählt nur vom Gerät des Spielers, der gerade gefragt ist.
+
+signal finished
+
+const Game = preload("res://scripts/core/game.gd")
+const Res = preload("res://scripts/core/res.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
+const MenuList = preload("res://scripts/ui/menu_list.gd")
+const ResPicker = preload("res://scripts/ui/res_picker.gd")
+const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+
+const P := Game.Phase
+const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen"
+const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück"
+
+var game
+var seats: Array = []  # [{device, people}]
+var options := {}
+var view
+var hud
+var _canvas: CanvasLayer
+
+## Wessen Handkarten gerade aufgedeckt sind (-1 = niemand).
+var revealed_for := -1
+## Wer gerade Eingaben machen darf und was er bedient.
+var mode := ""  # cover, board, widget, offer, gameover
+var mode_player := -1
+var _cover_then: Callable
+var _widget: Control
+var _board_kind := ""
+var _board_ids: Array = []
+var _board_sel := -1
+var _board_pick: Callable
+var _board_back: Callable
+var _y_held := {}
+## Sitzplätze, deren Controller getrennt wurde.
+var _lost_seats: Array = []
+
+
+func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
+	seats = seat_list
+	options = opts
+	var cfg: Dictionary = Game.load_config()
+	game = Game.new()
+	game.event.connect(_on_event)
+	var ids: Array = []
+	for s in seats:
+		ids.append(s.people)
+	game.setup(cfg, ids, seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi())
+
+	view = BoardView.new()
+	add_child(view)
+	view.build(game)
+	_canvas = CanvasLayer.new()
+	add_child(_canvas)
+	hud = Hud.new()
+	hud.theme = UiTheme.make_theme()
+	_canvas.add_child(hud)
+
+	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.released.connect(_on_released)
+	InputRouter.device_connection.connect(_on_device_connection)
+	_advance()
+
+
+func _exit_tree() -> void:
+	if InputRouter.pressed.is_connected(_on_pressed):
+		InputRouter.pressed.disconnect(_on_pressed)
+		InputRouter.released.disconnect(_on_released)
+		InputRouter.device_connection.disconnect(_on_device_connection)
+
+
+# --- Hilfen ---------------------------------------------------------------------
+
+func _name(p: int) -> String:
+	return game.players[p].display_name() if p >= 0 else "niemand"
+
+
+func _device_owns(p: int, device: int) -> bool:
+	return p >= 0 and p < seats.size() and int(seats[p].device) == device
+
+
+func _required_player() -> int:
+	match game.phase:
+		P.DISCARD:
+			return game.discarding_player()
+		P.TRADE_PENDING:
+			return int(game.pending_trade.to)
+	return game.active
+
+
+func _result(r: Dictionary) -> bool:
+	if not r.ok:
+		hud.toast(r.err)
+	return r.ok
+
+
+func _refresh() -> void:
+	view.sync(game)
+	hud.update_players(game)
+	var show: bool = revealed_for >= 0 and mode != "cover"
+	if options.get("hold_to_show", false) and not _y_held.get(revealed_for, false):
+		show = false
+	if show:
+		hud.show_hand(game, revealed_for)
+	else:
+		hud.hide_hand()
+
+
+func _set_widget(w: Control) -> void:
+	_widget = w
+	hud.set_action(w)
+
+
+func _clear_interaction() -> void:
+	_set_widget(null)
+	view.set_targets("", [], Color.WHITE)
+	_board_kind = ""
+	_board_ids = []
+	_board_sel = -1
+
+
+# --- Ablauf -----------------------------------------------------------------------
+
+## Leitet aus dem Spielzustand ab, wer was als Nächstes tun muss, und zeigt es an.
+func _advance() -> void:
+	_clear_interaction()
+	if not _lost_seats.is_empty():
+		_show_lost()
+		return
+	if game.phase == P.GAME_OVER:
+		_show_game_over()
+		return
+	if game.phase == P.TRADE_PENDING:
+		revealed_for = -1
+		_show_offer()
+		return
+	var p := _required_player()
+	if revealed_for != p:
+		_cover(p)
+		return
+	hud.hide_overlay()
+	mode_player = p
+	var pl = game.players[p]
+	match game.phase:
+		P.SETUP_SETTLEMENT:
+			var round_no := 1 if game.setup_step < game.players.size() else 2
+			_pick_board("vertex", game.valid_settlement_spots(p),
+				"%s: Setze deine %s Siedlung." % [_name(p), "erste" if round_no == 1 else "zweite"],
+				func(v): _do(game.place_setup_settlement(v)))
+		P.SETUP_ROAD:
+			_pick_board("edge", game.valid_road_spots(p), "%s: Setze eine Straße an die neue Siedlung." % _name(p),
+				func(e): _do(game.place_setup_road(e)))
+		P.ROLL:
+			var m = _menu("%s ist am Zug." % _name(p), [{"id": "roll", "text": "Würfeln"}], false)
+			m.confirmed.connect(func(_id): _do(game.roll()))
+			hud.set_prompt("%s: Würfeln." % _name(p))
+		P.DISCARD:
+			var need: int = game.discard_needed[p]
+			var picker = _picker()
+			picker.setup_counts("Wirf %d Karten ab" % need, pl.res.duplicate(), need, false)
+			picker.confirmed.connect(func(counts): _do(game.discard(p, counts)))
+			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
+		P.MOVE_STORM:
+			_pick_board("hex", game.valid_storm_hexes(), "%s: Versetze den Sturm auf ein anderes Feld." % _name(p),
+				func(h): _do(game.move_storm(h)))
+		P.STEAL:
+			var items: Array = []
+			for v in game.steal_candidates:
+				items.append({"id": v, "text": "%s (%d Karten)" % [_name(v), game.players[v].card_count()]})
+			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
+			m.confirmed.connect(func(v): _do(game.steal(v)))
+			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
+		P.ROAD_BUILDING:
+			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
+			_pick_board("edge", game.valid_road_spots(p),
+				"%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads],
+				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
+		P.MAIN:
+			_main_menu()
+	_refresh()
+
+
+## Abdeckbild: Karten verstecken, bis der richtige Controller A drückt.
+func _cover(p: int) -> void:
+	revealed_for = -1
+	hud.hide_toast()
+	mode = "cover"
+	mode_player = p
+	_refresh()
+	var pl = game.players[p]
+	var title := "%s ist am Zug" % _name(p)
+	if game.phase == P.DISCARD:
+		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
+	hud.show_overlay(title, "A drücken (nur der Controller von %s)" % _name(p), str(pl.people.get("symbol", "")), pl.color())
+	hud.set_prompt(title)
+	hud.set_hint("")
+	_cover_then = func():
+		revealed_for = p
+		_advance()
+
+
+func _do(r: Dictionary) -> void:
+	_result(r)
+	if r.ok and game.phase == P.MAIN and game.active != revealed_for:
+		revealed_for = -1
+	_advance()
+
+
+# --- Brettauswahl ------------------------------------------------------------------
+
+func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable()) -> void:
+	mode = "board"
+	_set_widget(null)
+	_board_kind = kind
+	_board_ids = ids
+	_board_pick = on_pick
+	_board_back = on_back
+	hud.set_prompt(prompt)
+	hud.set_hint(HINT_BOARD + (" · B: zurück" if on_back.is_valid() else ""))
+	view.set_targets(kind, ids, game.players[mode_player].color())
+	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
+	view.set_selected(_board_sel)
+	if ids.is_empty():
+		hud.toast("Kein gültiger Platz.")
+
+
+func _board_input(cmd: StringName) -> void:
+	var dirs := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
+	if dirs.has(cmd):
+		_board_sel = view.step_selection(_board_kind, _board_ids, _board_sel, dirs[cmd])
+		view.set_selected(_board_sel)
+	elif cmd == &"accept" and _board_sel >= 0:
+		_board_pick.call(_board_sel)
+	elif cmd == &"back" and _board_back.is_valid():
+		_board_back.call()
+
+
+# --- Menüs -------------------------------------------------------------------------
+
+func _menu(title: String, items: Array, cancel := true):
+	mode = "widget"
+	var m = MenuList.new()
+	m.setup(title, items, cancel)
+	m.cancelled.connect(_advance)
+	_set_widget(m)
+	hud.set_hint(HINT_MENU if cancel else "Hoch/Runter: wählen · A: bestätigen")
+	return m
+
+
+func _picker():
+	mode = "widget"
+	var pk = ResPicker.new()
+	pk.cancelled.connect(_advance)
+	_set_widget(pk)
+	hud.set_hint("")
+	return pk
+
+
+func _cost_text(c: Array) -> String:
+	return Res.describe(c)
+
+
+func _main_menu() -> void:
+	var p: int = game.active
+	var pl = game.players[p]
+	var items: Array = []
+	var road_cost: Array = game.cost_of(p, "road")
+	var road_ok: bool = pl.roads_left > 0 and game.can_afford(p, road_cost) and not game.valid_road_spots(p).is_empty()
+	items.append({"id": "road", "text": "Straße bauen", "enabled": road_ok, "hint": "Kosten: " + _cost_text(road_cost)})
+	var set_cost: Array = game.cost_of(p, "settlement")
+	var set_hint := "Kosten: " + _cost_text(set_cost)
+	if pl.mod("inland_settlement_extra", null) != null:
+		set_hint += " (abseits der Küste +1 Holz)"
+	items.append({"id": "settlement", "text": "Siedlung bauen", "enabled": not game.affordable_settlement_spots(p).is_empty(), "hint": set_hint})
+	var city_cost: Array = game.cost_of(p, "city")
+	var city_ok: bool = pl.cities_left > 0 and game.can_afford(p, city_cost) and not game.valid_city_spots(p).is_empty()
+	items.append({"id": "city", "text": "Stadt bauen", "enabled": city_ok, "hint": "Kosten: " + _cost_text(city_cost)})
+	var dev_cost: Array = game.cost_of(p, "dev")
+	items.append({"id": "dev", "text": "Entwicklungskarte kaufen", "enabled": game.can_afford(p, dev_cost) and not game.dev_deck.is_empty(),
+		"hint": "Kosten: %s · noch %d im Stapel" % [_cost_text(dev_cost), game.dev_deck.size()]})
+	var can_bank := false
+	for r in Res.COUNT:
+		if pl.res[r] >= game.trade_rate(p, r):
+			can_bank = true
+	items.append({"id": "bank", "text": "Mit Bank / Hafen tauschen", "enabled": can_bank, "hint": "Deine Kurse: " + _rates_text(p)})
+	items.append({"id": "trade", "text": "Mit Spieler handeln", "enabled": pl.card_count() > 0})
+	var playable: Array = game.playable_dev_types(p)
+	var play_hint := ""
+	if pl.dev_played_this_turn:
+		play_hint = "Diesen Zug schon eine Karte ausgespielt."
+	elif playable.is_empty() and not pl.dev_cards.is_empty():
+		play_hint = "Neue Karten erst ab dem nächsten Zug; Siegpunkte zählen von selbst."
+	items.append({"id": "play", "text": "Entwicklungskarte ausspielen", "enabled": not playable.is_empty(), "hint": play_hint})
+	var ab: Dictionary = pl.ability()
+	if not ab.is_empty():
+		var reason: String = game.ability_block_reason(p)
+		items.append({"id": "ability", "text": "Fähigkeit: %s" % ab.get("name", ""), "enabled": reason == "",
+			"hint": str(ab.get("text", "")) + ("" if reason == "" else " – " + reason)})
+	items.append({"id": "end", "text": "Zug beenden"})
+	var m = _menu("%s – Würfel: %d" % [_name(p), game.last_roll[0] + game.last_roll[1]], items, false)
+	m.confirmed.connect(_on_main_choice)
+	hud.set_prompt("%s: Handeln, bauen, Karten spielen – dann Zug beenden." % _name(p))
+
+
+func _rates_text(p: int) -> String:
+	var parts: Array[String] = []
+	for r in Res.COUNT:
+		parts.append("%s %d:1" % [Res.NAMES[r], game.trade_rate(p, r)])
+	return ", ".join(parts)
+
+
+func _on_main_choice(id) -> void:
+	var p: int = game.active
+	match id:
+		"road":
+			var spots: Array = game.valid_road_spots(p)
+			_pick_board("edge", spots, "Wo soll die Straße hin?", func(e): _do(game.build_road(e)), _advance)
+		"settlement":
+			_pick_board("vertex", game.affordable_settlement_spots(p), "Wo soll die Siedlung hin?",
+				func(v): _do(game.build_settlement(v)), _advance)
+		"city":
+			_pick_board("vertex", game.valid_city_spots(p), "Welche Siedlung wird zur Stadt?",
+				func(v): _do(game.build_city(v)), _advance)
+		"dev":
+			var before: int = game.players[p].dev_cards.size()
+			var r: Dictionary = game.buy_dev()
+			if r.ok and game.players[p].dev_cards.size() > before:
+				var t: String = game.players[p].dev_cards[-1].type
+				hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
+			_do(r)
+		"bank":
+			_bank_trade_flow(p)
+		"trade":
+			_player_trade_flow(p)
+		"play":
+			_play_dev_flow(p)
+		"ability":
+			_ability_flow(p)
+		"end":
+			_do(game.end_turn())
+
+
+func _bank_trade_flow(p: int) -> void:
+	var pl = game.players[p]
+	var enabled: Array = []
+	var info: Array = []
+	for r in Res.COUNT:
+		var rate: int = game.trade_rate(p, r)
+		enabled.append(pl.res[r] >= rate)
+		info.append("%d:1" % rate)
+	var give_pk = _picker()
+	give_pk.setup_single("Was gibst du ab?", enabled, info)
+	hud.set_prompt("Bankhandel: Rohstoff zum Abgeben wählen.")
+	give_pk.confirmed.connect(func(give: int):
+		var en2: Array = []
+		var info2: Array = []
+		for r in Res.COUNT:
+			en2.append(r != give and game.bank[r] > 0)
+			info2.append("Bank %d" % game.bank[r])
+		var get_pk = _picker()
+		get_pk.setup_single("%d %s gegen …" % [game.trade_rate(p, give), Res.NAMES[give]], en2, info2)
+		hud.set_prompt("Bankhandel: Was möchtest du bekommen?")
+		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
+
+
+func _player_trade_flow(p: int) -> void:
+	var items: Array = []
+	for o in game.players:
+		if o.index != p:
+			items.append({"id": o.index, "text": "%s (%d Karten)" % [o.display_name(), o.card_count()]})
+	var m = _menu("Mit wem handeln?", items)
+	hud.set_prompt("Handel: Partner wählen.")
+	m.confirmed.connect(func(to: int):
+		var give_pk = _picker()
+		give_pk.setup_counts("Du gibst …", game.players[p].res.duplicate())
+		hud.set_prompt("Handel mit %s: Was gibst du?" % _name(to))
+		give_pk.confirmed.connect(func(give: Array):
+			var cap: Array = []
+			for r in Res.COUNT:
+				cap.append(mini(9, game.players[to].card_count()))
+			var want_pk = _picker()
+			want_pk.setup_counts("… und möchtest dafür", cap)
+			hud.set_prompt("Handel mit %s: Was möchtest du?" % _name(to))
+			want_pk.confirmed.connect(func(want: Array): _do(game.propose_trade(to, give, want)))))
+
+
+func _play_dev_flow(p: int) -> void:
+	var items: Array = []
+	for t in game.playable_dev_types(p):
+		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t]})
+	var m = _menu("Welche Karte?", items)
+	hud.set_prompt("Entwicklungskarte ausspielen.")
+	m.confirmed.connect(_on_dev_chosen)
+
+
+func _on_dev_chosen(t: String) -> void:
+	match t:
+		"discovery":
+			var cap: Array = []
+			for r in Res.COUNT:
+				cap.append(mini(2, game.bank[r]))
+			var pk = _picker()
+			pk.setup_counts("Fund: 2 Rohstoffe aus der Bank", cap, 2)
+			pk.confirmed.connect(_on_discovery_chosen)
+		"monopoly":
+			var pk = _picker()
+			pk.setup_single("Handelsmonopol: Welcher Rohstoff?", [true, true, true, true, true], ["", "", "", "", ""])
+			pk.confirmed.connect(func(r: int): _do(game.play_dev("monopoly", {"res": r})))
+		_:
+			_do(game.play_dev(t))
+
+
+func _on_discovery_chosen(counts: Array) -> void:
+	var picks: Array = []
+	for r in Res.COUNT:
+		for n in counts[r]:
+			picks.append(r)
+	_do(game.play_dev("discovery", {"res": picks}))
+
+
+func _ability_flow(p: int) -> void:
+	var pl = game.players[p]
+	match pl.ability().get("id", ""):
+		"market_day":
+			var en: Array = []
+			var info: Array = []
+			for r in Res.COUNT:
+				en.append(pl.res[r] > 0)
+				info.append("hast %d" % pl.res[r])
+			var give_pk = _picker()
+			give_pk.setup_single("Markttag: 1 Rohstoff abgeben", en, info)
+			give_pk.confirmed.connect(_on_market_give)
+		"privateer":
+			var items: Array = []
+			for v in game.privateer_targets(p):
+				items.append({"id": v, "text": "%s (%d SP, %d Karten)" % [_name(v), game.public_vp(v), game.players[v].card_count()]})
+			var m = _menu("Kaperfahrt: Von wem ziehen?", items)
+			m.confirmed.connect(func(v: int): _do(game.use_ability({"victim": v})))
+		_:
+			_do(game.use_ability())
+
+
+func _on_market_give(give: int) -> void:
+	var en2: Array = []
+	var info2: Array = []
+	for r in Res.COUNT:
+		en2.append(r != give and game.bank[r] > 0)
+		info2.append("Bank %d" % game.bank[r])
+	var get_pk = _picker()
+	get_pk.setup_single("Markttag: 1 %s gegen …" % Res.NAMES[give], en2, info2)
+	get_pk.confirmed.connect(func(get_res: int): _do(game.use_ability({"give": give, "get": get_res})))
+
+
+# --- Handelsangebot ---------------------------------------------------------------
+
+func _show_offer() -> void:
+	hud.hide_toast()
+	var t: Dictionary = game.pending_trade
+	mode = "offer"
+	mode_player = int(t.to)
+	_refresh()
+	var can_pay: bool = game.trade_target_can_pay()
+	var text := "%s bietet: %s\nund möchte dafür: %s\n\n%s kann %s." % [
+		_name(t.from), Res.describe(t.give), Res.describe(t.want), _name(t.to), "bezahlen" if can_pay else "NICHT bezahlen"]
+	var pl = game.players[t.to]
+	hud.show_overlay("Angebot an %s" % _name(t.to), text + "\n\nA: annehmen · B: ablehnen  (Controller von %s)" % _name(t.to),
+		str(pl.people.get("symbol", "")), pl.color())
+	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
+
+
+# --- Spielende -----------------------------------------------------------------------
+
+func _show_game_over() -> void:
+	hud.hide_toast()
+	hud.set_prompt("Spielende")
+	hud.set_hint("")
+	mode = "gameover"
+	mode_player = -1
+	revealed_for = -1
+	_refresh()
+	var lines: Array[String] = []
+	for p in game.players:
+		lines.append("%s: %d Siegpunkte (davon %d verdeckt)" % [p.display_name(), game.total_vp(p.index), p.dev_count("victory_point")])
+	var w = game.players[game.winner]
+	hud.show_overlay("%s gewinnt!" % w.display_name(), "\n".join(lines) + "\n\nA: zurück zur Auswahl", str(w.people.get("symbol", "")), w.color())
+
+
+# --- Getrennte Controller ------------------------------------------------------------
+
+func _on_device_connection(device: int, connected: bool) -> void:
+	if connected:
+		return
+	for i in seats.size():
+		if int(seats[i].device) == device and not _lost_seats.has(i):
+			_lost_seats.append(i)
+	if not _lost_seats.is_empty():
+		_advance()
+
+
+func _show_lost() -> void:
+	hud.hide_toast()
+	mode = "lost"
+	var i: int = _lost_seats[0]
+	var pl = game.players[i]
+	hud.hide_hand()
+	hud.show_overlay("Pause – Controller getrennt", "Der Controller von %s ist getrennt.\nA auf einem freien Controller drücken, um den Platz zu übernehmen." % pl.display_name(),
+		str(pl.people.get("symbol", "")), pl.color())
+
+
+func _device_in_use(device: int) -> bool:
+	for i in seats.size():
+		if int(seats[i].device) == device and not _lost_seats.has(i):
+			return true
+	return false
+
+
+# --- Eingaben --------------------------------------------------------------------------
+
+func _on_pressed(device: int, cmd: StringName) -> void:
+	if mode == "lost":
+		if cmd == &"accept" and (not _device_in_use(device) or device == InputRouter.KEYBOARD):
+			var i: int = _lost_seats.pop_front()
+			seats[i].device = device
+			hud.hide_overlay()
+			if _lost_seats.is_empty():
+				revealed_for = -1
+			_advance()
+		return
+	if cmd == &"y" and revealed_for >= 0 and _device_owns(revealed_for, device):
+		_y_held[revealed_for] = true
+		_refresh()
+		return
+	match mode:
+		"gameover":
+			if cmd == &"accept" and _device_in_use(device):
+				finished.emit()
+		"cover":
+			if cmd == &"accept" and _device_owns(mode_player, device):
+				hud.hide_overlay()
+				_cover_then.call()
+		"offer":
+			if _device_owns(mode_player, device):
+				if cmd == &"accept":
+					if game.trade_target_can_pay():
+						hud.hide_overlay()
+						_do(game.respond_trade(true))
+					else:
+						hud.toast("Du kannst das nicht bezahlen.")
+				elif cmd == &"back":
+					hud.hide_overlay()
+					_do(game.respond_trade(false))
+		"board":
+			if _device_owns(mode_player, device):
+				_board_input(cmd)
+		"widget":
+			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
+				_widget.handle(cmd)
+
+
+func _on_released(device: int, cmd: StringName) -> void:
+	if cmd == &"y" and revealed_for >= 0 and _device_owns(revealed_for, device):
+		_y_held[revealed_for] = false
+		_refresh()
+
+
+# --- Protokoll ------------------------------------------------------------------------------
+
+func _on_event(kind: String, d: Dictionary) -> void:
+	var text := ""
+	match kind:
+		"start":
+			text = "%s beginnt mit dem Aufbau." % _name(d.player)
+		"turn":
+			text = "Zug %d: %s" % [d.turn, _name(d.player)]
+		"rolled":
+			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
+			if view:
+				view.set_dice(d.dice[0], d.dice[1])
+		"produced":
+			var parts: Array[String] = []
+			for i in d.gains.size():
+				if Res.total(d.gains[i]) > 0:
+					parts.append("%s %s" % [_name(i), Res.describe(d.gains[i])])
+			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
+		"shortage":
+			text = "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[d.resource]
+		"built":
+			var what: String = {"road": "eine Straße", "settlement": "eine Siedlung", "city": "eine Stadt"}[d.kind]
+			text = "%s baut %s." % [_name(d.player), what]
+			if d.has("gained") and Res.total(d.gained) > 0:
+				text += " Erhält %s." % Res.describe(d.gained)
+		"discard_needed":
+			text = "Eine 7! Abwerfen müssen: %s." % ", ".join(d.players.map(func(i): return _name(i)))
+		"discarded":
+			text = "%s wirft %d Karten ab." % [_name(d.player), d.count]
+		"storm":
+			var h = game.board.hexes[d.hex]
+			text = "%s versetzt den Sturm auf %s%s." % [_name(d.player), Res.TERRAIN_NAMES[h.terrain], (" (%d)" % h.number) if h.number > 0 else ""]
+		"stolen":
+			text = "%s zieht bei %s: 1 Karte gestohlen." % [_name(d.player), _name(d.victim)]
+		"dev_bought":
+			text = "%s kauft eine Entwicklungskarte." % _name(d.player)
+		"dev_played":
+			text = "%s spielt %s aus." % [_name(d.player), Res.DEV_NAMES[d.type]]
+		"monopoly":
+			text = "%s erhält %d %s." % [_name(d.player), d.count, Res.NAMES[d.resource]]
+		"bank_trade":
+			text = "%s tauscht %d %s gegen 1 %s." % [_name(d.player), d.rate, Res.NAMES[d.give], Res.NAMES[d.get]]
+		"trade_offer":
+			text = "%s macht %s ein Angebot." % [_name(d.from), _name(d.to)]
+		"trade_done":
+			text = "Handel: %s gibt %s, %s gibt %s." % [_name(d.from), Res.describe(d.give), _name(d.to), Res.describe(d.want)]
+		"trade_declined":
+			text = "%s lehnt das Angebot ab." % _name(d.to)
+		"ability":
+			text = "%s nutzt %s." % [_name(d.player), game.players[d.player].ability().get("name", "")]
+		"longest_road":
+			text = ("%s hat jetzt den Längsten Handelsweg (%d)." % [_name(d.player), d.length]) if d.player >= 0 else "Niemand hat mehr den Längsten Handelsweg."
+		"largest_army":
+			text = "%s hat jetzt die Stärkste Wache (%d)." % [_name(d.player), d.count]
+		"win":
+			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
+	if text != "" and hud:
+		hud.add_log(text)
