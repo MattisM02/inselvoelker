@@ -41,13 +41,27 @@ var largest_army_holder := -1
 var winner := -1
 
 
-static func load_config(path := "res://data/balance.json") -> Dictionary:
+## Lädt balance.json und löst das Brett-Preset auf: board_preset, sonst "--board=<name>" auf der
+## Kommandozeile, sonst board.preset. Eine unpassende Brettkonfiguration ist ein Ladefehler ({}).
+static func load_config(path := "res://data/balance.json", board_preset := "") -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		push_error("Konfiguration fehlt: " + path)
 		return {}
 	var data = JSON.parse_string(f.get_as_text())
-	return data if data is Dictionary else {}
+	if not data is Dictionary:
+		push_error("Konfiguration unlesbar: " + path)
+		return {}
+	if board_preset == "":
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--board="):
+				board_preset = a.trim_prefix("--board=")
+	data.board = HexBoard.resolve_config(data.get("board", {}), board_preset)
+	var err := HexBoard.validate_config(data.board)
+	if err != "":
+		push_error(err)
+		return {}
+	return data
 
 
 ## Startet eine neue Partie. people_ids in Sitzreihenfolge. start = -1 lost den Startspieler aus.

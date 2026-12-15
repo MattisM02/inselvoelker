@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless-Simulation mit Bots (Balancing). Aufruf:
-##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed]
+##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed] [--board=<preset>]
 ## Prüft pro Partie: Sieger innerhalb der Zuggrenze, keine negativen Rohstoffe,
 ## Bank + Handkarten je Rohstoff == bank_per_resource.
 
@@ -14,7 +14,13 @@ const STEP_CAP := 200000
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
+	var board_preset := ""
+	var args: Array = []
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--board="):
+			board_preset = arg.trim_prefix("--board=")
+		else:
+			args.append(arg)
 	var n := 200
 	var seed_value := 1
 	if args.size() >= 1:
@@ -25,14 +31,14 @@ func _initialize() -> void:
 		n = int(args[0])
 	if args.size() >= 2 and args[1].is_valid_int():
 		seed_value = int(args[1])
-	var result := run_games(n, seed_value, true)
+	var result := run_games(n, seed_value, true, board_preset)
 	print(format_result(result))
 	quit(0 if result.errors.is_empty() else 1)
 
 
 ## Spielt n Partien. Liefert {games, wins: {people: n}, seat_wins, avg_turns, max_turns, errors: Array[String]}.
-static func run_games(n: int, seed_value := 1, verbose := false) -> Dictionary:
-	var cfg := Game.load_config()
+static func run_games(n: int, seed_value := 1, verbose := false, board_preset := "") -> Dictionary:
+	var cfg := Game.load_config("res://data/balance.json", board_preset)
 	var per := int(cfg.get("bank_per_resource", 19))
 	var wins := {}
 	for id in PEOPLES:

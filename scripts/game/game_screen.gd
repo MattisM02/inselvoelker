@@ -46,7 +46,12 @@ var _lost_seats: Array = []
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
 	options = opts
-	var cfg: Dictionary = Game.load_config()
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", str(opts.get("board", "")))
+	if cfg.is_empty():
+		# Ladefehler (Meldung steht schon im Log): keine Partie auf leerem Brett, zurück zur Auswahl.
+		push_error("Partie nicht gestartet: Konfiguration fehlerhaft")
+		finished.emit.call_deferred()
+		return
 	game = Game.new()
 	game.event.connect(_on_event)
 	var ids: Array = []
