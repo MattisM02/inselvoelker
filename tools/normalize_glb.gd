@@ -2,8 +2,9 @@ extends SceneTree
 ## Bringt ein erzeugtes GLB auf die Konventionen aus scripts/view/board_view.gd:
 ## Ursprung in der Mitte der Unterseite, Breite über die Flachseiten = sqrt(3) * Kante * TILE_SCALE.
 ## Aufruf:
-##   godot --headless --path . --script res://tools/normalize_glb.gd -- <eingabe.glb> <ausgabe.glb> [drehung_grad]
+##   godot --headless --path . --script res://tools/normalize_glb.gd -- <eingabe.glb> <ausgabe.glb> [drehung_grad] [breite]
 ## Die optionale Drehung um Y richtet ein flach-oben-Sechseck spitz oben aus (meist 30 oder 90).
+## breite: Zielbreite in X (Standard: ein ganzes Feld). Requisiten (deco_*) z. B. 0.32.
 
 const TILE_SCALE := 0.975
 
@@ -15,6 +16,7 @@ func _init() -> void:
 		quit(1)
 		return
 	var yaw := deg_to_rad(float(args[2])) if args.size() > 2 else 0.0
+	var width := float(args[3]) if args.size() > 3 else sqrt(3.0) * TILE_SCALE
 
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
@@ -26,7 +28,8 @@ func _init() -> void:
 	model.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3.ZERO)
 
 	var box := _bounds(model, model.transform)
-	var s := sqrt(3.0) * TILE_SCALE / box.size.x
+	# Felder über die Breite in X, Requisiten über die größere Grundfläche.
+	var s := width / (maxf(box.size.x, box.size.z) if args.size() > 3 else box.size.x)
 	var c := box.get_center()
 	var root := Node3D.new()
 	root.name = args[1].get_file().get_basename()

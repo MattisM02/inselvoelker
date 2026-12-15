@@ -92,6 +92,13 @@ func _render() -> void:
 		cell.custom_minimum_size = Vector2(64, 0)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		var ic := TextureRect.new()
+		ic.texture = Res.icon(i)
+		ic.custom_minimum_size = Vector2(32, 32)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ic)
 		var lbl := Label.new()
 		lbl.text = Res.NAMES[i]
 		lbl.add_theme_font_size_override("font_size", 16 if Res.NAMES[i].length() > 5 else 18)

@@ -222,6 +222,16 @@ func update_players(game) -> void:
 
 # --- Hand ------------------------------------------------------------------------
 
+static func _res_icon(r: int, px: int) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = Res.icon(r)
+	t.custom_minimum_size = Vector2(px, px)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
 func show_hand(game, p: int) -> void:
 	if p < 0:
 		_hand_panel.visible = false
@@ -235,11 +245,16 @@ func show_hand(game, p: int) -> void:
 		var cell := PanelContainer.new()
 		cell.add_theme_stylebox_override("panel", panel_style(Res.COLORS[r].darkened(0.3)))
 		cell.custom_minimum_size = Vector2(108, 0)
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 4)
+		row.add_child(_res_icon(r, 28))
 		var l := Label.new()
 		l.text = "%s  %d" % [Res.NAMES[r], pl.res[r]]
 		l.add_theme_font_size_override("font_size", 20)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(l)
+		row.add_child(l)
+		cell.add_child(row)
 		_hand_res.add_child(cell)
 	var counts := {}
 	for c in pl.dev_cards:
