@@ -1,39 +1,39 @@
-Asset,Modell,Credits,Datum,Versuch,Status
-tile_forest,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_hills,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_pasture,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_fields,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_mountains,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_desert,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_sea,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_coast,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_forest,tripo_3d,5,2026-12-15,2,fertig
-tile_hills,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_pasture,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_fields,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_mountains,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_desert,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_sea,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_coast,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet
-tile_forest,tripo_3d,5,2026-12-15,2,1b fertig
-tile_hills,tripo_3d,5,2026-12-15,1,1b fertig
-tile_pasture,tripo_3d,5,2026-12-15,1,1b fertig
-tile_fields,tripo_3d,5,2026-12-15,1,1b fertig
-deco_forest,tripo_3d,5,2026-12-15,1,1c fertig
-deco_hills,tripo_3d,5,2026-12-15,1,1c fertig
-deco_pasture,tripo_3d,5,2026-12-15,1,1c fertig
-deco_fields,tripo_3d,5,2026-12-15,1,1c fertig
-deco_mountains,tripo_3d,5,2026-12-15,1,1c fertig
-deco_desert,tripo_3d,5,2026-12-15,1,1c fertig
-konzept_road_handelsliga,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_settlement_handelsliga,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_city_handelsliga,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_road_bergvolk,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_settlement_bergvolk,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_city_bergvolk,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_road_waldlaeufer,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_settlement_waldlaeufer,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_city_waldlaeufer,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_road_seefahrerbund,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_settlement_seefahrerbund,gpt_image_2_6,1,2026-12-15,1,2b fertig
-konzept_city_seefahrerbund,gpt_image_2_6,1,2026-12-15,1,2b fertig
+Asset,Modell,Credits,Datum,Versuch,Status,Bereich
+tile_forest,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_hills,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_pasture,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_fields,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_mountains,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_desert,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_sea,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_coast,tripo_3d,0,2026-12-15,1,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_forest,tripo_3d,5,2026-12-15,2,fertig,Feld-Requisiten
+tile_hills,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_pasture,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_fields,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_mountains,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_desert,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_sea,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_coast,tripo_3d,0,2026-12-15,2,Zeitüberschreitung bei Higgsfield; 5 Credits erstattet,Feld-Requisiten
+tile_forest,tripo_3d,5,2026-12-15,2,1b fertig,Feld-Requisiten
+tile_hills,tripo_3d,5,2026-12-15,1,1b fertig,Feld-Requisiten
+tile_pasture,tripo_3d,5,2026-12-15,1,1b fertig,Feld-Requisiten
+tile_fields,tripo_3d,5,2026-12-15,1,1b fertig,Feld-Requisiten
+deco_forest,tripo_3d,5,2026-12-15,1,1c fertig,Feld-Requisiten
+deco_hills,tripo_3d,5,2026-12-15,1,1c fertig,Feld-Requisiten
+deco_pasture,tripo_3d,5,2026-12-15,1,1c fertig,Feld-Requisiten
+deco_fields,tripo_3d,5,2026-12-15,1,1c fertig,Feld-Requisiten
+deco_mountains,tripo_3d,5,2026-12-15,1,1c fertig,Feld-Requisiten
+deco_desert,tripo_3d,5,2026-12-15,1,1c fertig,Feld-Requisiten
+konzept_road_handelsliga,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_settlement_handelsliga,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_city_handelsliga,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_road_bergvolk,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_settlement_bergvolk,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_city_bergvolk,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_road_waldlaeufer,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_settlement_waldlaeufer,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_city_waldlaeufer,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_road_seefahrerbund,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_settlement_seefahrerbund,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
+konzept_city_seefahrerbund,gpt_image_2_6,1,2026-12-15,1,2b fertig,Spielfiguren
