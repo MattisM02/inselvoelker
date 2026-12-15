@@ -1,0 +1,89 @@
+# Stilrichtlinie Inselvölker
+
+Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gemütlich**, wie ein handgemachtes Brettspiel aus Holz auf einem Wirtshaustisch im Laternenlicht.
+
+## Grundsätze
+
+- **Warm statt kühl.** Licht ist warm (Kerze, Laterne), Schatten sind braun, nicht schwarz oder blau.
+- **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung, Pergament. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
+- **Low-Poly, matt.** Klare Flächen, wenige Details, Rauheit hoch (0,8–1,0). Figuren sehen aus wie bemaltes Holz (Farbe auf Holz, nicht rohes Holz).
+- **Lesbar vor schön.** Jede Landschaft und jeder Rohstoff ist an Form *und* Farbe erkennbar, auch ohne Farbsehen.
+
+## Farbpalette
+
+### Tisch, Rahmen, UI (Holz und Pergament)
+
+| Name | Wert | Einsatz |
+| --- | --- | --- |
+| Holz dunkel | `#24170f` | Panel-Hintergrund, Schatten |
+| Holz | `#3b2718` | Panels, Buttons |
+| Holz hell | `#5a3d26` | Hervorhebung, Rahmen innen |
+| Brettrahmen | `#5b3a22` | Rahmen um die Insel |
+| Panelrand | `#8a6a3f` | Ränder |
+| Pergament | `#f1e4c6` | Text auf Holz, Zahlenchips |
+| Pergament matt | `#cdb991` | Nebentext |
+| Gold | `#e9c46a` | Auswahl, Fokus, wichtige Hinweise |
+| Tinte | `#1b120b` | Umrisse, Text auf Pergament |
+
+Quelle im Code: `scripts/ui/ui_theme.gd`.
+
+### Landschaften (Feldplatten)
+
+| Landschaft | Grundfarbe | Oberfläche (Shader) | Requisit am Rand |
+| --- | --- | --- | --- |
+| Wald | `#2e6b34` | dunkles Gras, Moosflecken | Baumgruppe |
+| Hügel | `#c4602f` | Lehm mit Rissen | Lehmhügel mit Ziegeln |
+| Weide | `#93c95a` | helles Gras, Blumentupfer | Schaf |
+| Acker | `#e3b93e` | Furchen in Reihen | Getreidegarbe |
+| Gebirge | `#8a8f96` | Steinplatten | Felsgipfel mit Erz |
+| Wüste | `#dcc58e` | Dünenwellen | Kaktus mit Steinen |
+| Meer | `#2f78b8` | bewegte Wellen, helle Kämme | keins |
+
+Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `assets/shaders/terrain.gdshader`.
+
+### Rohstoffe
+
+| Rohstoff | Farbe | Symbol (`assets/icons/`) |
+| --- | --- | --- |
+| Holz | `#2f7d32` | gestapelte Stämme (`res_wood.svg`) |
+| Lehm | `#c0612b` | Ziegelstapel (`res_brick.svg`) |
+| Wolle | `#9ccc65` | Wollknäuel (`res_wool.svg`) |
+| Getreide | `#e8c547` | Ähre (`res_grain.svg`) |
+| Erz | `#7d8590` | Gesteinsbrocken mit Kristallen (`res_ore.svg`) |
+
+Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
+
+### Völker
+
+| Volk | Farbe |
+| --- | --- |
+| Handelsliga | `#ECE6D6` (Elfenbein) |
+| Bergvolk | `#C4372E` (Rot) |
+| Waldläufer | `#E8862A` (Orange) |
+| Seefahrerbund | `#2F68C8` (Blau) |
+
+Quelle: `data/balance.json`. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat).
+
+## Materialien
+
+- **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.
+- **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Textflächen.
+- **Bemalte Oberflächen:** satte, leicht entsättigte Farben, keine Neonfarben, keine reinen Primärfarben.
+- **Wasser:** einziges Material mit niedriger Rauheit (ca. 0,45), sanft bewegt.
+- **Licht:** Hauptlicht warm (`#fff1dc`), schwaches kühles Fülllicht, Umgebungslicht warm (`#ffe2c0`). Glühen nur für Markierungen.
+
+## Formen
+
+- **Felder:** spitz oben (Ecken bei -30°, 30°, 90° …), Platte aus dem Code, Kantenlänge 1. Die Mitte bleibt frei für den Zahlenchip.
+- **Requisiten:** 3 je Feld am Rand (Wüste 2), Grundfläche ca. 0,32, Höhe höchstens ca. 0,45, Ursprung unten mittig.
+- **Figuren:** schlicht, klobig, abgerundete Kanten, wie gedrechselte Holzspielsteine.
+- **Symbole und Icons:** dicke dunkle Umrisslinie (`#2b1d12`, ca. 3 px bei 64 px), flache Füllungen, 1–2 Lichtakzente, kein Verlauf.
+
+## Erzeugte Assets (Higgsfield)
+
+- Vorgehen nach SPEC.md, Abschnitt „Assets mit Higgsfield“ und „Freigabe per Storyboard“.
+- **3D:** Tripo Text-to-3D, ein Einzelobjekt je Auftrag, `face_limit` 1.500 für Requisiten, 5.000 für größere Teile. Ganze Feldplatten nicht erzeugen lassen (Tripo macht daraus Ringe oder stellt sie hochkant), die Platte kommt aus dem Code.
+- **Bewährter Prompt-Anfang:** „Small low-poly board game prop, … , matte hand-painted colors, single object, no background“. Negativ: „hexagon tile, plate, frame, text, letters, logo, photorealistic, raw wood color“.
+- „Painted wooden toy“ vermeiden: Tripo liest das als rohes Holz und färbt alles orange-braun.
+- Nach dem Herunterladen mit `tools/normalize_glb.gd` auf Größe und Ursprung bringen, dann unter `assets/models/` ablegen.
+- Jede Generierung in `assets/credits_log.csv` eintragen.
