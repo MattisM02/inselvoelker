@@ -6,7 +6,7 @@ Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gem�
 
 - **Warm statt kühl.** Licht ist warm (Kerze, Laterne), Schatten sind braun, nicht schwarz oder blau.
 - **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung, Pergament. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
-- **Blockig, matt.** Kantige Quader und Keile wie Holzklötze, flache Flächen, sehr wenige Polygone, keine Rundungen und keine Kleinteile (Mattis, 16.12.). Rauheit hoch (0,8–1,0). Bemaltes Holz, nicht rohes Holz.
+- **Comicartig, simpel (Mattis, 16.12.).** Toon-Look: klare dunkle Konturen, kräftige flache Farben in 2–3 Lichtstufen, leicht übertriebene Proportionen (dicke Dächer, große Türen), wenig Details. Matt, bemaltes Holz statt rohes Holz. Der blockige Kurs vom 16.12. ist aufgehoben.
 - **Lesbar vor schön.** Jede Landschaft und jeder Rohstoff ist an Form *und* Farbe erkennbar, auch ohne Farbsehen.
 
 ## Farbpalette
@@ -75,8 +75,8 @@ Quelle: `data/balance.json`. Jedes Volk hat zusätzlich eine Form (Kreis, Dreiec
 ## Formen
 
 - **Felder:** spitz oben (Ecken bei -30°, 30°, 90° …), Platte aus dem Code, Kantenlänge 1. Die Mitte bleibt frei für den Zahlenchip.
-- **Requisiten:** 3 je Feld am Rand (Wüste 2), Grundfläche ca. 0,32, Höhe höchstens ca. 0,45, Ursprung unten mittig. Blockig wie die Figuren (Quader-Bäume, Würfel-Schaf, Stufenfels).
-- **Figuren:** blockig aus wenigen Quadern und Keilen, große Flächen in Volksfarbe, je Volk EIN übertriebenes Merkmal als Silhouette, von oben auf dem Fernseher erkennbar: Handelsliga goldene Waage (Dach braun), Bergvolk Stufenfels, Waldläufer Stelzen (Stadt mit Jagdsitz), Seefahrerbund Mast mit Segel. Straßen sind schlichte Balken in Volksfarbe.
+- **Requisiten:** 3 je Feld am Rand (Wüste 2), Grundfläche ca. 0,32, Höhe höchstens ca. 0,45, Ursprung unten mittig. Im selben Comic-Stil wie die Figuren.
+- **Figuren:** Gebäude wie in den Konzeptbildern aus Storyboard 2b, aber comicartig vereinfacht. Große Flächen in Volksfarbe, je Volk ein gut sichtbares Merkmal: Handelsliga Fachwerk mit braunem Dach und Marktstand, Bergvolk Stein mit Mineneingang und Burgturm, Waldläufer Blockhaus (Stadt mit schmalerer zweiter Etage und Jagdsitz), Seefahrerbund Fischerhaus mit Anker und Leuchtturm.
 - **Symbole und Icons:** dicke dunkle Umrisslinie (`#2b1d12`, ca. 3 px bei 64 px), flache Füllungen, 1–2 Lichtakzente, kein Verlauf.
 
 ## Erzeugte Assets (Higgsfield)
