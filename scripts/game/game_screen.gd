@@ -599,6 +599,9 @@ func close_pause() -> void:
 		_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	# Während der Pause gedrücktes/losgelassenes Y gilt sofort (Option „Karten nur beim Halten“).
+	if game != null and hud != null and mode != "lost":
+		_refresh()
 
 
 # --- Eingaben --------------------------------------------------------------------------
