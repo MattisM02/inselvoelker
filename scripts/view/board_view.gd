@@ -48,6 +48,10 @@ var _target_color := Color.WHITE
 var _selected := -1
 var _time := 0.0
 var _mat_cache := {}
+## Würfelplatz (fit_camera setzt ihn ins freie Bild); INF = Standardplatz neben dem Brett.
+var _dice_anchor := Vector3.INF
+var _dice_scale := 1.0
+var _last_dice := [0, 0]
 
 
 # --- Öffentliche Schnittstelle --------------------------------------------------
@@ -71,6 +75,7 @@ func build(game) -> void:
 	_target_kind = ""
 	_target_ids = []
 	_selected = -1
+	_dice_anchor = Vector3.INF
 	_build_environment()
 	_build_table()
 	for i in _board.hexes.size():
@@ -208,16 +213,20 @@ func step_selection(kind: String, ids: Array, current: int, dir: Vector2) -> int
 
 ## Zeigt zwei Würfel am Tischrand; (0, 0) blendet sie aus.
 func set_dice(d1: int, d2: int) -> void:
+	_last_dice = [d1, d2]
 	if _dice == null:
 		return
+	if _dice_anchor == Vector3.INF:
+		_dice_anchor = Vector3(6.0 * _scale(), TABLE_Y, 4.7 * _scale())
 	_clear(_dice)
 	if d1 <= 0 and d2 <= 0:
 		return
 	var vals := [d1, d2]
 	for k in 2:
 		var die := _instance("die_%d" % clampi(vals[k], 1, 6), _make_die.bind(clampi(vals[k], 1, 6)))
-		die.position = Vector3(6.0 * _scale() + k * 0.85, TABLE_Y, 4.7 * _scale() - k * 0.35)
+		die.position = _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
 		die.rotation.y = deg_to_rad(12.0 - k * 27.0)
+		die.scale = Vector3.ONE * _dice_scale
 		_dice.add_child(die)
 
 
@@ -575,12 +584,121 @@ func _scale() -> float:
 func _build_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "Camera"
-	_camera.fov = 38.0
+	_camera.fov = CAMERA_FOV
 	# Der Blickwinkel bleibt gleich, der Abstand wächst mit dem Brett, damit es immer ganz zu sehen ist.
-	_camera.position = Vector3(0, 14.6, 10.7) * _scale()
+	_camera.position = CAMERA_DIR * _scale()
 	_static.add_child(_camera)
 	_camera.look_at(Vector3(0, 0, 0.7 * _scale()), Vector3.UP)
 	_camera.current = true
+	fit_camera()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(fit_camera):
+		vp.size_changed.connect(fit_camera)
+
+
+# --- Bildausschnitt -------------------------------------------------------------
+
+const CAMERA_FOV := 38.0
+## Blickrichtung (Kamera relativ zum Zielpunkt); nur die Richtung zählt, der Abstand wird angepasst.
+const CAMERA_DIR := Vector3(0, 14.6, 10.7)
+
+## Ränder (links, oben, rechts, unten) in Pixeln des sichtbaren Bereichs, die die Oberfläche belegt.
+## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
+var fit_margins: Array = []
+
+
+## Setzt die Kamera so, dass alle Felder in den freien Bereich passen (siehe fit_margins).
+func fit_camera() -> void:
+	if _camera == null or _board == null or fit_margins.size() != 4:
+		return
+	var size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var rect := Rect2(fit_margins[0], fit_margins[1],
+		size.x - fit_margins[0] - fit_margins[2], size.y - fit_margins[1] - fit_margins[3])
+	if rect.size.x <= 0 or rect.size.y <= 0:
+		return
+	var fit := fit_view(board_points(), CAMERA_DIR, CAMERA_FOV, size, rect)
+	_camera.position = fit.position
+	_camera.look_at(fit.target, Vector3.UP)
+	# Würfel: unter dem Brett rechts neben den Handkarten (dort liegt keine Oberfläche), gleich groß
+	# wirkend auf jeder Brettgröße.
+	var dice_px := Vector2(rect.end.x - 140.0, rect.end.y + 60.0)
+	_dice_anchor = unproject_to_plane(dice_px, fit.position, fit.target, CAMERA_FOV, size, TABLE_Y)
+	_dice_scale = fit.position.distance_to(fit.target) / CAMERA_DIR.length()
+	if _game != null:
+		set_dice(_last_dice[0], _last_dice[1])
+
+
+## Punkt auf der waagrechten Ebene y = plane_y, der im Bild bei px (Pixel) liegt (Umkehrung von project).
+static func unproject_to_plane(px: Vector2, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2, plane_y: float) -> Vector3:
+	var t := tan(deg_to_rad(fov_deg) * 0.5)
+	var nx := px.x / view.x * 2.0 - 1.0
+	var ny := 1.0 - px.y / view.y * 2.0
+	var dir := Basis.looking_at(target - pos, Vector3.UP) * Vector3(nx * t * view.x / view.y, ny * t, -1.0)
+	if absf(dir.y) < 0.0001:
+		return Vector3(pos.x, plane_y, pos.z)
+	return pos + dir * ((plane_y - pos.y) / dir.y)
+
+
+## Eckpunkte aller Felder (Land und Meer) in 3D; Häfen liegen auf Meerfeldern.
+func board_points() -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	for h in _board.hexes:
+		var y := TILE_H if h.land else SEA_H
+		for k in 6:
+			var a := deg_to_rad(60.0 * k - 30.0)
+			pts.append(_v3(h.pos + Vector2(cos(a), sin(a)), y))
+	return pts
+
+
+## Bildpunkt (Pixel) eines 3D-Punkts für eine Kamera bei pos mit Blick auf target (wie Camera3D,
+## Höhe hält das Sichtfeld fov_deg).
+static func project(p: Vector3, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2) -> Vector2:
+	var local := Basis.looking_at(target - pos, Vector3.UP).inverse() * (p - pos)
+	var f := 1.0 / tan(deg_to_rad(fov_deg) * 0.5)
+	var depth := maxf(-local.z, 0.001)
+	var nx := local.x / depth * f / (view.x / view.y)
+	var ny := local.y / depth * f
+	return Vector2((nx + 1.0) * 0.5 * view.x, (1.0 - ny) * 0.5 * view.y)
+
+
+## Pixel-Rechteck, das die projizierten Punkte einnehmen.
+static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2) -> Rect2:
+	var r := Rect2(project(points[0], pos, target, fov_deg, view), Vector2.ZERO)
+	for p in points:
+		r = r.expand(project(p, pos, target, fov_deg, view))
+	return r
+
+
+## Kamera (Blickrichtung dir bleibt) so verschieben und annähern, dass die Punkte das Rechteck rect
+## möglichst ausfüllen, ohne herauszuragen. Liefert {position, target}.
+static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2) -> Dictionary:
+	var d := dir.normalized()
+	var target := Vector3.ZERO
+	for p in points:
+		target += Vector3(p.x, 0, p.z)
+	target /= maxf(1.0, float(points.size()))
+	var dist := dir.length()
+	var sin_elev := maxf(d.y, 0.1)
+	for i in 60:
+		var b := projected_bounds(points, target + d * dist, target, fov_deg, view)
+		dist *= maxf(b.size.x / rect.size.x, b.size.y / rect.size.y)
+		b = projected_bounds(points, target + d * dist, target, fov_deg, view)
+		var off := rect.get_center() - b.get_center()
+		var world_per_px := 2.0 * dist * tan(deg_to_rad(fov_deg) * 0.5) / view.y
+		target.x -= off.x * world_per_px
+		target.z -= off.y * world_per_px / sin_elev
+	# Nie über den Rand hinaus: in kleinen Schritten zurückweichen und neu mitteln, bis alles drin ist.
+	for i in 40:
+		var b := projected_bounds(points, target + d * dist, target, fov_deg, view)
+		if rect.encloses(b):
+			break
+		dist *= 1.005
+		b = projected_bounds(points, target + d * dist, target, fov_deg, view)
+		var off := rect.get_center() - b.get_center()
+		var world_per_px := 2.0 * dist * tan(deg_to_rad(fov_deg) * 0.5) / view.y
+		target.x -= off.x * world_per_px
+		target.z -= off.y * world_per_px / sin_elev
+	return {"position": target + d * dist, "target": target}
 
 
 # --- Figuren --------------------------------------------------------------------

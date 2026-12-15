@@ -12,6 +12,8 @@ const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -55,7 +57,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text",
+		"test_card_count_text", "test_board_fits_free_area",
 	]
 	for t in tests:
 		_current = t
@@ -1486,3 +1488,28 @@ func test_card_count_text() -> void:
 	for path in ["res://scripts/game/game_screen.gd", "res://scripts/game/tutorial.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(not src.contains("%d Karten)"), "%s: Kartenzahl über UiTheme.cards" % path)
+
+
+## Brett vollständig sichtbar: Bei jeder Brettgröße und Bildbreite passen alle Feldecken in den Bereich,
+## den die Oberfläche frei lässt (Aktionsmenü rechts, linke Spalte, Spielerleiste, Handkarten).
+func test_board_fits_free_area() -> void:
+	var m: Array = Hud.BOARD_MARGINS
+	for preset in ["standard", "gross", "riesig"]:
+		var g = Game.new()
+		g.setup(Game.load_config("res://data/balance.json", preset), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+		var bv = BoardView.new()
+		bv._board = g.board
+		var pts: PackedVector3Array = bv.board_points()
+		eq(pts.size(), g.board.hexes.size() * 6, "%s: sechs Ecken je Feld" % preset)
+		# 1280x720 (auch 1920x1080: gleicher sichtbarer Bereich) und ein breiteres Bild (aspect expand).
+		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
+			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
+			var fit: Dictionary = BoardView.fit_view(pts, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free)
+			var b: Rect2 = BoardView.projected_bounds(pts, fit.position, fit.target, BoardView.CAMERA_FOV, view)
+			check(free.grow(0.5).encloses(b), "%s %s: Brett %s im freien Bereich %s" % [preset, view, b, free])
+			check(b.size.x >= free.size.x * 0.95 or b.size.y >= free.size.y * 0.95, "%s %s: Brett füllt den Bereich" % [preset, view])
+			# Würfelplatz: Umkehrung der Projektion trifft den Bildpunkt.
+			var px := Vector2(free.end.x - 140.0, free.end.y + 60.0)
+			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
+			check(BoardView.project(w, fit.position, fit.target, BoardView.CAMERA_FOV, view).distance_to(px) < 0.5, "%s %s: Würfelplatz" % [preset, view])
+		bv.free()

@@ -49,6 +49,7 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	game.setup(cfg, PEOPLES, seed_value, ME)
 	_auto_setup()
 	view = BoardView.new()
+	view.fit_margins = Hud.BOARD_MARGINS
 	add_child(view)
 	view.build(game)
 	_canvas = CanvasLayer.new()
