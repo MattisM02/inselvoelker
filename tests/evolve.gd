@@ -123,8 +123,8 @@ func _step() -> void:
 		state.round = r + 1
 	state.people_idx = idx
 	_save_state()
-	if accepted:
-		save_weights(state.best, out_path)
+	if accepted and not save_weights(state.best, out_path):
+		_log("  Konnte %s nicht schreiben (wird beim Fortsetzen nachgeholt)" % out_path)
 
 
 ## Siegquote von Volk id mit Gewichten w; die anderen Völker spielen mit ihren besten Gewichten.
@@ -148,7 +148,8 @@ static func mutate(w: Dictionary, sigma: float, rng: RandomNumberGenerator) -> D
 	return Bot.clamp_weights(out)
 
 
-static func save_weights(best: Dictionary, path: String) -> void:
+## Schreibt die besten Gewichte als JSON. Rückgabe: true bei Erfolg.
+static func save_weights(best: Dictionary, path: String) -> bool:
 	var out := {}
 	for id in Sim.PEOPLES:
 		var w := {}
@@ -158,19 +159,38 @@ static func save_weights(best: Dictionary, path: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_error("Kann %s nicht schreiben" % path)
-		return
+		return false
 	f.store_string(JSON.stringify(out, "  ", false) + "\n")
+	var err := f.get_error()
+	f.close()
+	return err == OK
+
+
+## Liest einen Zustand; null, wenn die Datei fehlt oder unbrauchbar ist.
+static func _read_state(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if data is Dictionary and data.has("best") and data.best is Dictionary:
+		return data
+	return null
 
 
 func _load_state() -> void:
-	if not fresh and FileAccess.file_exists(state_path):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(state_path))
-		if data is Dictionary and data.has("best"):
-			state = data
-			for id in Sim.PEOPLES:
-				state.best[id] = Bot.clamp_weights(state.best.get(id, {}))
-			_log("Zustand geladen aus %s" % state_path)
-			return
+	# Reihenfolge: Zustand, sonst die unterbrochene neue Fassung (.tmp), sonst die vorige (.bak).
+	for path in ([] if fresh else [state_path, state_path + ".tmp", state_path + ".bak"]):
+		var data = _read_state(path)
+		if data == null:
+			continue
+		state = data
+		for id in Sim.PEOPLES:
+			state.best[id] = Bot.clamp_weights(state.best.get(id, {}))
+		_log("Zustand geladen aus %s" % path)
+		# Übernommene Gewichte erneut ausgeben, falls der Lauf vor dem Schreiben endete.
+		if state.get("history", []).any(func(h): return h.get("accepted", false)):
+			if not save_weights(state.best, out_path):
+				_log("  Konnte %s nicht schreiben" % out_path)
+		return
 	var start := Bot.load_weights(out_path)
 	state = {"round": 0, "people_idx": 0, "best": {}, "sigma": {}, "fitness": {}, "history": []}
 	for id in Sim.PEOPLES:
@@ -186,11 +206,21 @@ func _save_state() -> void:
 		push_error("Kann Zustand nicht speichern")
 		return
 	f.store_string(JSON.stringify(state))
+	var err := f.get_error()
 	f.close()
+	if err != OK:
+		push_error("Zustand unvollständig geschrieben")
+		return
+	# Austausch ohne Lücke: alte Fassung erst zur Sicherung (.bak) umbenennen, dann die neue an ihren
+	# Platz. Endet der Prozess dazwischen, findet _load_state() .tmp oder .bak.
 	var target := ProjectSettings.globalize_path(state_path)
+	var bak := ProjectSettings.globalize_path(state_path + ".bak")
 	if FileAccess.file_exists(state_path):
-		DirAccess.remove_absolute(target)
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), target)
+		if FileAccess.file_exists(state_path + ".bak"):
+			DirAccess.remove_absolute(bak)
+		DirAccess.rename_absolute(target, bak)
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), target) != OK:
+		push_error("Zustand konnte nicht ersetzt werden")
 
 
 func _log(line: String) -> void:
