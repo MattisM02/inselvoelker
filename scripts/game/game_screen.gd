@@ -57,6 +57,13 @@ var options := {}
 var _yield_result := {}
 var _start_result := {}
 var _start_left := 0.0
+## Computerzug-Bühne: Ereignisse des laufenden Bot-Schritts, Restzeit der Anzeige, danach kurzer Abstand.
+var _bot_events: Array = []
+var _bot_stepping := false
+var _bot_show_left := 0.0
+var _bot_quick := false
+## „Seit deinem Zug“ je menschlichem Platz: {vp: {Spieler: Siegpunkte}, acts: {Spieler: {Art: Anzahl}}, titles: []}.
+var _since := {}
 var _start_ties := 0
 var _yield_log := ""
 var _rolling_now := false
@@ -522,6 +529,8 @@ func _advance() -> void:
 			_pick_board("edge", game.valid_road_spots(p), "%s: Setze eine Straße an die neue Siedlung." % _name(p),
 				func(e): _do(game.place_setup_road(e)))
 		P.ROLL:
+			if _show_since(p):
+				return
 			_start_roll(p)
 		P.DISCARD:
 			var need: int = game.discard_needed[p]
@@ -826,17 +835,25 @@ func _bot_act(p: int) -> void:
 func _schedule_bot() -> void:
 	_bot_token += 1
 	var token := _bot_token
-	if bot_delay <= 0.0:
+	var delay := bot_delay
+	if _bot_quick:
+		# Direkt nach einer Bühne: nur ein kurzer Abstand, die Mindestzeit lief schon.
+		delay = minf(bot_delay, float(_pace().get("gap", 0.35)))
+		_bot_quick = false
+	if delay <= 0.0:
 		_bot_step.call_deferred(token)
 	else:
-		get_tree().create_timer(bot_delay).timeout.connect(func(): _bot_step(token))
+		get_tree().create_timer(delay).timeout.connect(func(): _bot_step(token))
 
 
 func _bot_step(token: int) -> void:
 	if token != _bot_token or mode != "bot" or game == null or bot == null or is_paused():
 		return
 	_bot_token += 1
+	_bot_events.clear()
+	_bot_stepping = true
 	var r: Dictionary = bot.step(game)
+	_bot_stepping = false
 	if r.ok:
 		_bot_fails = 0
 	else:
@@ -848,12 +865,262 @@ func _bot_step(token: int) -> void:
 		elif _bot_fails > 60:
 			push_error("Bot hängt in Phase %d: %s" % [game.phase, r.err])
 			return
+	if r.ok and _stage_bot_action():
+		return
 	_advance()
+
+
+## Takt der Computerzüge (balance.json, bot_pace): Mindestdauer je Aktionsart.
+func _pace() -> Dictionary:
+	return game.cfg.get("bot_pace", {}) if game != null else {}
+
+
+## Faktor für die Bühnenzeiten: Tempo „schnell“ kürzt, „langsam“ dehnt, ohne Bot-Pause (Tests) keine Bühne.
+func _pace_scale() -> float:
+	if bot_delay <= 0.0:
+		return 0.0
+	match str(options.get("speed", "normal")):
+		"fast":
+			return float(_pace().get("fast_scale", 0.5))
+		"slow":
+			return float(_pace().get("slow_scale", 1.4))
+	return 1.0
+
+
+## Bühne für den gerade ausgeführten Bot-Schritt: Banner, Ring am Platz, Kamera folgt; true = läuft.
+func _stage_bot_action() -> bool:
+	var k := _pace_scale()
+	if k <= 0.0 or fx == null or fx.bot_stage == null:
+		return false
+	var info := bot_stage_info(_bot_events)
+	if info.is_empty():
+		return false
+	var secs := float(_pace().get(str(info.pace), 1.2)) * k
+	# Zugwechsel zu einem Computer: das Farbband zeigt schon _on_event („turn“), hier nur die Haltezeit.
+	if not bool(info.get("band", false)):
+		fx.bot_stage.show_action(int(info.actor), info.items, info.target, secs)
+	var tg: Dictionary = info.target
+	if not tg.is_empty() and str(tg.kind) != "player" and view != null:
+		view.set_focus(view.world_pos(str(tg.kind), int(tg.id)))
+	mode = "bot_show"
+	mode_player = int(info.actor)
+	_bot_show_left = secs
+	_hint("A: weiter · +: Pause")
+	return true
+
+
+func _bot_show_done() -> void:
+	if mode != "bot_show":
+		return
+	mode = ""
+	_bot_quick = true
+	_advance()
+
+
+## Welche Aktion ein Bot-Schritt war (aus seinen Spielereignissen): {actor, items, target, pace} oder {}.
+## items: Text und Symbole fürs Banner; target: Platz für den Ring; pace: Schlüssel in bot_pace.
+func bot_stage_info(events: Array) -> Dictionary:
+	var by := {}
+	for e in events:
+		if not by.has(e[0]):
+			by[e[0]] = e[1]
+	var Stage = fx.bot_stage if fx != null else null
+	var icon := func(key: String) -> Texture2D: return Stage.icon_tex(key) if Stage != null else null
+	var res_items := func(counts: Array) -> Array:
+		var out: Array = []
+		for r in Res.COUNT:
+			if r < counts.size() and int(counts[r]) > 0:
+				out.append([Res.icon(r), int(counts[r])])
+		return out
+	if by.has("dev_played"):
+		var d: Dictionary = by.dev_played
+		return {"actor": int(d.player), "items": ["spielt", icon.call("dev_played"), str(Res.DEV_NAMES.get(int(d.type), "eine Karte"))],
+			"target": {"kind": "player", "id": int(d.player)}, "pace": "dev"}
+	if by.has("ability"):
+		var d: Dictionary = by.ability
+		var nm := str(game.players[int(d.player)].ability().get("name", "Fähigkeit"))
+		return {"actor": int(d.player), "items": ["nutzt", nm], "target": {"kind": "player", "id": int(d.player)}, "pace": "ability"}
+	if by.has("stolen"):
+		var d: Dictionary = by.stolen
+		var c := int(d.get("count", 1))
+		return {"actor": int(d.player), "items": ["zieht bei", _short(int(d.victim)), "%d %s" % [c, "Karte" if c == 1 else "Karten"]],
+			"target": {"kind": "player", "id": int(d.victim)}, "pace": "steal"}
+	if by.has("storm"):
+		var d: Dictionary = by.storm
+		return {"actor": int(d.player), "items": ["versetzt den Sturm"], "target": {"kind": "hex", "id": int(d.hex)}, "pace": "storm"}
+	if by.has("built"):
+		var d: Dictionary = by.built
+		var kind := str(d.kind)
+		var what: String = {"road": "baut eine Straße", "settlement": "baut eine Siedlung", "city": "baut eine Stadt"}[kind]
+		var tg := {"kind": "edge", "id": int(d.edge)} if kind == "road" else {"kind": "vertex", "id": int(d.vertex)}
+		return {"actor": int(d.player), "items": [what, icon.call(kind)], "target": tg, "pace": "road" if kind == "road" else "build"}
+	if by.has("trade_done"):
+		var d: Dictionary = by.trade_done
+		var items: Array = ["handelt mit", _short(int(d.from)) + ":", icon.call("trade")]
+		items.append_array(res_items.call(d.want))
+		items.append("gegen")
+		items.append_array(res_items.call(d.give))
+		# Zwischen zwei Computern nur kurz (das Angebot selbst wurde nicht gezeigt).
+		var bots := is_bot(int(d.from)) and is_bot(int(d.to))
+		return {"actor": int(d.to), "items": items, "target": {"kind": "player", "id": int(d.from)}, "pace": "trade_bot" if bots else "trade"}
+	if by.has("trade_offer"):
+		var d: Dictionary = by.trade_offer
+		# Angebote zwischen Computern bleiben unsichtbar; nur ein Abschluss zählt.
+		if is_bot(int(d.from)) and is_bot(int(d.to)):
+			return {}
+		var items: Array = ["bietet", _short(int(d.to)) + ":"]
+		items.append_array(res_items.call(d.give))
+		items.append("für")
+		items.append_array(res_items.call(d.want))
+		return {"actor": int(d.from), "items": items, "target": {"kind": "player", "id": int(d.to)}, "pace": "offer"}
+	if by.has("bank_trade"):
+		var d: Dictionary = by.bank_trade
+		return {"actor": int(d.player), "items": ["tauscht", [Res.icon(int(d.give)), int(d.rate)], "gegen", Res.icon(int(d.get))],
+			"target": {}, "pace": "trade"}
+	if by.has("dev_bought"):
+		var d: Dictionary = by.dev_bought
+		return {"actor": int(d.player), "items": ["kauft eine Entwicklungskarte", icon.call("dev_bought")],
+			"target": {"kind": "player", "id": int(d.player)}, "pace": "dev"}
+	if by.has("discarded"):
+		var d: Dictionary = by.discarded
+		return {"actor": int(d.player), "items": ["wirft %d Karten ab" % int(d.count)], "target": {"kind": "player", "id": int(d.player)}, "pace": "discard"}
+	if by.has("trade_declined"):
+		var d: Dictionary = by.trade_declined
+		if is_bot(int(d.from)) and is_bot(int(d.to)):
+			return {}
+		return {"actor": int(d.to), "items": ["lehnt das Angebot ab"], "target": {}, "pace": "decline"}
+	if by.has("turn"):
+		var nxt := int(by.turn.player)
+		if is_bot(nxt):
+			# Zugwechsel zu einem Computer: Farbband mit Medaillon und Name (zeigt _on_event), kurz halten.
+			return {"actor": nxt, "items": [], "target": {}, "pace": "turn", "band": true}
+		# Zugende vor einem Menschen: wer fertig ist (der Zug davor).
+		var prev: int = (nxt - 1 + game.players.size()) % game.players.size()
+		return {"actor": prev, "items": ["beendet den Zug"], "target": {}, "pace": "end"}
+	return {}
+
+
+## Kurzname zum Anzeigen (HUD-Regel: hud.player_name).
+func _short(p: int) -> String:
+	if hud != null and hud.has_method("player_name"):
+		var n: String = hud.player_name(p)
+		if n != "":
+			return n
+	return _name(p)
+
+
+# --- Seit deinem Zug ---------------------------------------------------------------
+
+## Ereignis in alle Merklisten der Menschen eintragen (nicht in die des Handelnden selbst).
+func _note_since(kind: String, d: Dictionary) -> void:
+	if _since.is_empty():
+		return
+	var actor := int(d.get("player", d.get("from", -1)))
+	if kind == "trade_done":
+		actor = int(d.to)
+	for h in _since:
+		var rec: Dictionary = _since[h]
+		var key := ""
+		var n := 1
+		match kind:
+			"built":
+				key = str(d.kind)
+			"bank_trade", "trade_done":
+				key = "trade"
+			"dev_bought":
+				key = "dev_bought"
+			"dev_played":
+				key = "dev_played"
+			"stolen":
+				if int(d.victim) == int(h):
+					key = "stole_you"
+					n = int(d.get("count", 1))
+			"longest_road", "largest_army":
+				if int(d.player) >= 0:
+					rec.titles.append([int(d.player), "Längster Handelsweg" if kind == "longest_road" else "Stärkste Wache"])
+		if key == "" or actor < 0 or actor == int(h):
+			continue
+		var acts: Dictionary = rec.acts.get(actor, {})
+		acts[key] = int(acts.get(key, 0)) + n
+		rec.acts[actor] = acts
+
+
+func _since_reset(h: int) -> void:
+	var vp := {}
+	for q in game.players.size():
+		vp[q] = game.public_vp(q)
+	_since[h] = {"vp": vp, "acts": {}, "titles": []}
+
+
+## Zeilen der Tafel „Seit deinem Zug“ für h (leer = nichts passiert).
+func since_rows(h: int) -> Array:
+	if not _since.has(h):
+		return []
+	var rec: Dictionary = _since[h]
+	var Stage = fx.bot_stage if fx != null else null
+	var rows: Array = []
+	for q in game.players.size():
+		if q == h:
+			continue
+		var items: Array = []
+		var acts: Dictionary = rec.acts.get(q, {})
+		for key in ["settlement", "city", "road", "trade", "dev_bought", "dev_played"]:
+			if int(acts.get(key, 0)) > 0:
+				items.append([Stage.icon_tex(key) if Stage != null else null, int(acts[key])])
+		if int(acts.get("stole_you", 0)) > 0:
+			items.append(Stage.CardBack.new() if Stage != null else "Karte")
+			items.append("−%d von dir" % int(acts.stole_you))
+		var dv: int = game.public_vp(q) - int(rec.vp.get(q, game.public_vp(q)))
+		if dv != 0:
+			items.append(Stage.icon_tex("vp") if Stage != null else "SP")
+			items.append("%+d" % dv)
+		for t in rec.titles:
+			if int(t[0]) == q:
+				items.append(str(t[1]))
+		items = items.filter(func(x): return x != null)
+		if not items.is_empty():
+			rows.append({"player": q, "items": items})
+	# Titel, die du verloren hast, stehen bei dem, der sie jetzt hat; eigene Siegpunkte (z. B. durch Titelverlust).
+	var dme: int = game.public_vp(h) - int(rec.vp.get(h, game.public_vp(h)))
+	if dme != 0:
+		rows.append({"player": h, "items": [Stage.icon_tex("vp") if Stage != null else "SP", "%+d" % dme]})
+	return rows
+
+
+## Vor dem eigenen Wurf: Tafel zeigen, wenn seit dem letzten eigenen Zug etwas passiert ist; true = offen.
+func _show_since(p: int) -> bool:
+	if not _since.has(p):
+		_since_reset(p)
+		return false
+	var rows := since_rows(p)
+	_since_reset(p)
+	if rows.is_empty() or _pace_scale() <= 0.0 or fx == null or fx.bot_stage == null:
+		return false
+	mode = "summary"
+	mode_player = p
+	fx.bot_stage.show_summary(p, rows, _kind_for(p))
+	hud.set_prompt("%s: Das ist seit deinem letzten Zug passiert." % _short(p))
+	_hint("A: weiter · +: Pause")
+	return true
+
+
+func _since_done() -> void:
+	if mode != "summary":
+		return
+	fx.bot_stage.hide_summary()
+	mode = ""
+	_start_roll(mode_player)
+	_refresh()
 
 
 ## Schütteln erkennen: Ruck = Abweichung der Beschleunigung von ihrem geglätteten Wert, in g
 ## (Schwelle dice.shake_g in balance.json).
 func _process(delta: float) -> void:
+	if mode == "bot_show" and not is_paused() and not _fx_covered():
+		_bot_show_left -= delta
+		if _bot_show_left <= 0.0:
+			_bot_show_done()
+		return
 	if mode == "start_wait" and not is_paused() and not _fx_covered():
 		_start_left -= delta
 		if _start_left <= 0.0:
@@ -1516,6 +1783,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"intro":
 			if cmd == &"accept":
 				_intro_confirm(device)
+		"bot_show":
+			# Computerzug: A zeigt sofort die nächste Aktion.
+			if cmd == &"accept" and _device_in_use(device):
+				_bot_show_done()
+		"summary":
+			if cmd == &"accept" and _device_owns(mode_player, device):
+				_since_done()
 		"yielding":
 			# Animation: jeder darf beschleunigen. Offene Tafel: nur der aktive Mensch bestätigt (Computer: jeder).
 			if cmd == &"accept" and _device_in_use(device):
@@ -1675,6 +1949,12 @@ func _on_pointer(pos: Vector2) -> void:
 			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
+		"bot_show":
+			if _device_in_use(kb):
+				InputRouter.claim_pointer()
+		"summary":
+			if _device_owns(mode_player, kb):
+				InputRouter.claim_pointer()
 		"yielding":
 			# Würfel-Sequenz: Klick beschleunigt bzw. bestätigt die Tafel (wie A).
 			if _device_owns(mode_player, kb) or (is_ai(mode_player) and _device_in_use(kb)):
@@ -1780,12 +2060,18 @@ func close_history() -> void:
 	_history_device = NO_DEVICE
 
 func _on_event(kind: String, d: Dictionary) -> void:
+	if _bot_stepping:
+		_bot_events.append([kind, d])
+	_note_since(kind, d)
 	var text := ""
 	match kind:
 		"start":
 			text = "%s beginnt mit dem Aufbau." % _name(d.player)
 		"turn":
 			text = "Zug %d: %s" % [d.turn, _name(d.player)]
+			# Zugwechsel zu einem Computer: kurzes Farbband (Menschen bekommen ihr Abdeckbild bzw. die Würfel).
+			if is_bot(int(d.player)) and _pace_scale() > 0.0 and fx != null and fx.bot_stage != null:
+				fx.bot_stage.show_turn(int(d.player), float(_pace().get("turn", 0.8)) * _pace_scale())
 			if fx != null and fx.stage != null:
 				fx.stage.clear_pin()
 			# Am Ende jedes Zugs (= Beginn des nächsten) automatisch speichern, nach dem Zugwechsel.
