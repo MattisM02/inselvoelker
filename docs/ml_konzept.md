@@ -95,6 +95,32 @@ Python spricht mit ihm über JSON-Zeilen.
   - Größe der Änderung (mittel)
   - Jede Fähigkeit wird regelmäßig genutzt (niedrig)
 
+### Umsetzung
+
+`tests/optimize_balance.gd` sucht per (1+λ)-Verfahren über 22 Volkswerte, je ±1 vom heutigen Stand
+(Bankkurs, Abwurfgrenze, Stadtkosten, Abklingzeit und Stärke der Fähigkeit). Ein Kandidat wird nur
+übernommen, wenn er auch auf frischen Partien besser ist. Der Lauf ist fortsetzbar (`--rounds=1` für
+Abschnitte), `--focus=<volk>` legt den Schwerpunkt auf ein Volk, `--check=<n>` misst den besten Stand
+auf Seeds nach, die die Suche nie benutzt. Ergebnis: `user://balance_opt/proposal.json`.
+`balance.json` ändert der Optimierer nie; übernommen wird nur nach Mattis' Entscheidung.
+
+### Ergebnis (16.12.2026)
+
+Vorschlag: Abklingzeit der Handelsliga-Fähigkeit 3 → 4 Züge (einzige Änderung).
+Nachmessung auf 3500 frischen Partien mit trainierten Bots, Stand main nach fairerem Brettgenerator
+(#59) und neuem Bot (#63):
+
+| Volk | heute | Vorschlag |
+|---|---|---|
+| Handelsliga | 28,8 % | 25,8 % |
+| Bergvolk | 28,7 % | 28,8 % |
+| Waldläufer | 20,9 % | 21,7 % |
+| Seefahrerbund | 21,7 % | 23,8 % |
+
+Ø 66 Züge, Sitzvorteil unter 1,2 pp. Vor #59/#63 ergab derselbe Vorschlag 25,6 / 26,3 / 22,9 /
+25,2 % (gegen 29,1 / 25,4 / 20,8 / 24,7 % heute), Gegenprobe mit einfachen Bots 22,3 / 25,5 / 25,5 /
+26,7 %. Offen: das Bergvolk ist auf dem neuen Stand zu stark, der Waldläufer zu schwach.
+
 ## Absicherung
 
 - Ausgewertet wird auf zurückgehaltenen Seeds, die im Training nie vorkamen.
