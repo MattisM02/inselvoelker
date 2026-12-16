@@ -3,8 +3,8 @@ shader_type spatial;
 // Wellenkämme, die nach Südost wandern, sanfte Vertex-Wellen. Keine Spiegelung, keine Transparenz.
 render_mode specular_disabled;
 
-uniform vec3 deep : source_color = vec3(0.09, 0.26, 0.3);  // tiefes Blaugrün
-uniform vec3 mid : source_color = vec3(0.14, 0.34, 0.37);
+uniform vec3 deep : source_color = vec3(0.06, 0.2, 0.25);  // tiefes Blaugrün
+uniform vec3 mid : source_color = vec3(0.11, 0.29, 0.33);
 uniform vec3 crest : source_color = vec3(0.7, 0.78, 0.76);
 uniform float amplitude = 0.015;
 uniform float wave_period = 4.0;

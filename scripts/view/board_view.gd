@@ -51,8 +51,8 @@ const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² =
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
 ## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
 const SOCKET_COLOR := Color("#4e3624")
-const BEACH_COLOR := Color("#cdbb93")
-const SHALLOW_COLOR := Color("#3a6d6b")
+const BEACH_COLOR := Color("#ede5cf")  # heller Strand: klare Grenze zwischen Insel und Meer
+const SHALLOW_COLOR := Color("#2f6664")
 const FOAM_COLOR := Color("#e4ebe6")
 const BEACH_W := 0.28
 const SOCKET_W := 0.38
@@ -88,17 +88,18 @@ const SEA_SHADER := preload("res://assets/shaders/sea.gdshader")
 const TERRAIN_IDS := {
 	"forest": 0, "hills": 1, "pasture": 2, "fields": 3, "mountains": 4, "desert": 5, "sea": 6,
 }
-const ICON_SIZE := 0.13  # Kantenlänge des Rohstoffsymbols oben auf dem Chip
+const ICON_SIZE := 0.15  # Kantenlänge des Rohstoffsymbols oben auf dem Chip
 
 const TERRAIN_COLORS := {
-	# Gedeckte, natürliche Töne (docs/stil.md): kein Neon, das Spiel wirkt ernster.
-	"forest": Color("#3b5a34"),  # tiefes Olivgrün
-	"hills": Color("#9c5b3e"),  # Terrakotta-Braun
-	"pasture": Color("#8ea56c"),  # Salbeigrün
-	"fields": Color("#c6a45c"),  # Ocker/Stroh
-	"mountains": Color("#7f858c"),  # kühles Schiefergrau
-	"desert": Color("#cbb78f"),  # Sandbeige
-	"sea": Color("#1f4f58"),  # tiefes Blaugrün
+	# Gedeckte, natürliche Töne (docs/stil.md), aber mit klaren Helligkeitsstufen, damit sich Felder trennen:
+	# Wald dunkel, Lehm mittel, Gebirge mittel-kühl, Weide und Acker hell, Wüste am hellsten.
+	"forest": Color("#2b4a2a"),  # tiefes Tannengrün (dunkelste Stufe)
+	"hills": Color("#86432c"),  # Terrakotta-Rotbraun (mittlere Stufe)
+	"pasture": Color("#9fbe6a"),  # helles Wiesengrün
+	"fields": Color("#cfa044"),  # warmes Weizengold
+	"mountains": Color("#737c87"),  # kühles Schiefergrau
+	"desert": Color("#dcc490"),  # heller, warmer Sand
+	"sea": Color("#163f4a"),  # tiefes Blaugrün
 }
 
 var _game = null
@@ -947,7 +948,7 @@ func _build_environment() -> void:
 	sky_mat.sky_top_color = Color("#56789a")
 	sky_mat.sky_horizon_color = Color("#d6cdb8")
 	sky_mat.ground_horizon_color = Color("#5e8a88")
-	sky_mat.ground_bottom_color = Color("#1f4f58")
+	sky_mat.ground_bottom_color = Color("#163f4a")
 	sky_mat.sun_angle_max = 1.0
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
@@ -956,14 +957,17 @@ func _build_environment() -> void:
 	# Natürlicheres Licht (docs/stil.md): Umgebungslicht vom Himmel, warmes, leicht abendliches Sonnenlicht,
 	# ACES-Tonemapping, Farben entsättigt; bleibt hell genug und lesbar.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.7
+	# Mehr Hell-Dunkel: Sonne stärker, Umgebungslicht schwächer; Weißpunkt höher, damit Lichter nicht
+	# ausbleichen; leichte Farbkorrektur statt Grauschleier (Sättigung knapp unter 1, Kontrast hoch).
+	env.ambient_light_sky_contribution = 0.6
 	env.ambient_light_color = Color("#f3dcc0")
-	env.ambient_light_energy = 0.5
+	env.ambient_light_energy = 0.36
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.04
+	env.tonemap_white = 6.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.86
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 0.96
+	env.adjustment_contrast = 1.16
 	env.glow_enabled = true
 	env.glow_intensity = 0.25
 	env.glow_hdr_threshold = 1.4
@@ -975,7 +979,7 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color("#ffd9ad")  # warm, leicht abendlich
-	sun.light_energy = 1.45
+	sun.light_energy = 1.75
 	sun.shadow_enabled = true
 	sun.shadow_blur = 2.5  # weiche Schattenkanten
 	sun.light_angular_distance = 1.5
@@ -987,7 +991,7 @@ func _build_environment() -> void:
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
 	fill.light_color = Color("#a9bccf")
-	fill.light_energy = 0.2
+	fill.light_energy = 0.14
 	fill.rotation_degrees = Vector3(-35, 150, 0)
 	_static.add_child(fill)
 
@@ -2303,14 +2307,14 @@ func _piece_base(r: float) -> MeshInstance3D:
 	mi.name = "PieceBase"
 	mi.mesh = _shared("base_%.2f" % r, _cyl_mesh.bind(r, 0.035, 20))
 	mi.position.y = 0.0175
-	mi.material_override = _matte(Color("#e6dcc4"))
+	mi.material_override = _matte(Color("#f2ead6"))
 	return mi
 
 
 func _ground_shadow(r: float) -> MeshInstance3D:
 	if not _mat_cache.has("ground_shadow"):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.1, 0.06, 0.03, 0.35)
+		m.albedo_color = Color(0.08, 0.05, 0.03, 0.5)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_mat_cache["ground_shadow"] = m
