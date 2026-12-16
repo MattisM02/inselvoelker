@@ -74,7 +74,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_tinyglade", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene",
@@ -1730,7 +1730,7 @@ const TEST_SETTINGS := "user://test_settings.cfg"
 func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "fehlende Datei -> Standard")
-	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "open_res": false, "board": "riesig", "bot_speed": "fast"}
+	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "open_res": false, "board": "riesig", "bot_speed": "fast", "stil_tinyglade": false}
 	eq(Settings.save_settings(s, TEST_SETTINGS), OK, "speichern")
 	eq(Settings.load_settings(TEST_SETTINGS), s, "laden = gespeichert")
 	var bad := Settings.sanitize({"music": 99, "sfx": -4, "hold_to_show": "ja", "board": "winzig"})
@@ -1799,7 +1799,7 @@ func test_options_list() -> void:
 	o.handle(&"accept")
 	eq(got.size(), 1, "Zurück schließt")
 	if got.size() == 1:
-		eq(got[0], {"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig", "bot_speed": "slow"}, "Werte beim Schließen")
+		eq(got[0], {"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig", "bot_speed": "slow", "stil_tinyglade": false}, "Werte beim Schließen")
 	o.handle(&"back")
 	eq(got.size(), 2, "B schließt ebenfalls")
 	o.free()
@@ -2574,6 +2574,46 @@ func test_palette_contrast() -> void:
 	check(_lab(BoardView.BOARD_SAND).x <= 65.0, "Brett-Sand dunkler als das frühere Cremeweiß")
 	check(_lab(BoardView.FOAM_COLOR).x <= 80.0, "Schaumlinie gedämpft, kein weißes Band")
 	check(_lab(Color("#f2ead6")).x - _lab(BoardView.BOARD_SAND).x >= 25.0, "Figurensockel heben sich vom Sand ab")
+
+
+## Stil-Prototyp „Tiny-Glade-Stimmung“: Schalter in den Einstellungen (Standard aus), Brett baut in beiden
+## Stilen und schaltet hin und zurück; Prototyp-Palette bleibt unterscheidbar (Wald am dunkelsten).
+func test_stil_tinyglade() -> void:
+	eq(Settings.defaults().stil_tinyglade, false, "Prototyp standardmäßig aus")
+	eq(Settings.sanitize({"stil_tinyglade": true}).stil_tinyglade, true, "Schalter an bleibt an")
+	eq(Settings.sanitize({"stil_tinyglade": "ja"}).stil_tinyglade, false, "kaputter Wert -> aus")
+	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
+	var min_de := 999.0
+	for i in land.size():
+		check(_lab(BoardView.TG_TERRAIN[land[i]]).x > _lab(BoardView.TG_TERRAIN.forest).x or land[i] == "forest", "Prototyp: Wald dunkelste Stufe (%s)" % land[i])
+		for j in range(i + 1, land.size()):
+			min_de = minf(min_de, _lab(BoardView.TG_TERRAIN[land[i]]).distance_to(_lab(BoardView.TG_TERRAIN[land[j]])))
+	check(min_de >= 12.0, "Prototyp: Landschaften paarweise mindestens ΔE 12 (ist %.1f)" % min_de)
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.tinyglade = true
+	bv.build(g)
+	var flora: Array = bv.find_children("TgTuft*", "MultiMeshInstance3D", true, false)
+	check(not flora.is_empty(), "Prototyp: Gras auf Weide und Wald")
+	check(not bv.find_children("TgFlower*", "MultiMeshInstance3D", true, false).is_empty(), "Prototyp: Blumen")
+	var n := 0
+	for f in flora:
+		n += (f as MultiMeshInstance3D).multimesh.instance_count
+	check(n > 200, "Prototyp: genug Grasbüschel (%d)" % n)
+	check(bv.camera().attributes is CameraAttributesPractical and bv.camera().attributes.dof_blur_far_enabled, "Prototyp: Tilt-Shift-Unschärfe")
+	var we: WorldEnvironment = bv.find_child("Environment", true, false)
+	check(we.environment.glow_enabled and we.environment.glow_blend_mode == Environment.GLOW_BLEND_MODE_SOFTLIGHT, "Prototyp: sanftes Bloom")
+	var tm: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))
+	eq(tm.get_shader_parameter("organic"), 1.0, "Prototyp: weiche Feldränder")
+	check(int(tm.get_shader_parameter("ao_count")) > 0, "Prototyp: Kontaktschatten unter Requisiten")
+	bv.set_style(false)
+	check(bv.find_children("TgTuft*", "MultiMeshInstance3D", true, false).is_empty(), "heute: kein Gras")
+	check(bv.camera().attributes == null, "heute: keine Tiefenunschärfe")
+	var tm2: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))
+	check(tm2.get_shader_parameter("organic") == null or float(tm2.get_shader_parameter("organic")) == 0.0, "heute: Feldränder wie bisher")
+	eq(bv.terrain_color("pasture"), BoardView.TERRAIN_COLORS.pasture, "heute: Palette wie bisher")
+	bv.free()
 
 
 ## Figurenfarben: gegen das warme Licht ausgeglichen, sodass Volksfarbe mal Lichtfarbe wieder den Farbton aus

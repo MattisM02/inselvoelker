@@ -22,6 +22,9 @@ const DEFAULTS := {
 	"open_res": true,
 	"board": "standard",
 	"bot_speed": "normal",
+	# Prototyp Brett-Stil (Stimmung wie Tiny Glade): weiches Sonnenlicht, Pastell, Gras, Tilt-Shift.
+	# Umschalten: hier, per Startparameter -- --stil=tinyglade|heute oder im Spiel mit F7.
+	"stil_tinyglade": false,
 }
 
 
@@ -44,6 +47,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.board = raw.board
 	if typeof(raw.get("bot_speed")) == TYPE_STRING and speed_index(raw.bot_speed) >= 0:
 		s.bot_speed = raw.bot_speed
+	if typeof(raw.get("stil_tinyglade")) == TYPE_BOOL:
+		s.stil_tinyglade = raw.stil_tinyglade
 	return s
 
 
@@ -65,6 +70,16 @@ static func save_settings(s: Dictionary, path := PATH) -> int:
 	for key in clean:
 		cf.set_value(SECTION, key, clean[key])
 	return cf.save(path)
+
+
+## Brett-Stil-Prototyp an? Startparameter -- --stil=tinyglade bzw. --stil=heute gehen der Einstellung vor.
+static func tinyglade(s: Dictionary) -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a == "--stil=tinyglade":
+			return true
+		if a == "--stil=heute":
+			return false
+	return bool(s.get("stil_tinyglade", false))
 
 
 static func board_index(preset: String) -> int:

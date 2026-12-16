@@ -108,6 +108,27 @@ const TERRAIN_COLORS := {
 	"sea": Color("#163f4a"),  # tiefes Blaugrün
 }
 
+## Stil-Prototyp „Tiny-Glade-Stimmung“ (nur Stimmungsreferenz, nichts übernommen): weiches, warmes, tiefes
+## Sonnenlicht, pastellig-natürliche Palette, weiche Feldränder, Gras und Blumen auf Weide und Wald, klares
+## ruhiges Wasser, leichte Tilt-Shift-Unschärfe, sanftes Bloom, weichere Figuren. Schalter: Einstellung
+## stil_tinyglade (scripts/core/settings.gd), Startparameter -- --stil=tinyglade, im Spiel F7 (set_style).
+var tinyglade := false
+var _built_tinyglade := false
+## Palette des Prototyps: Moosgrün, Sandbeige, weiches Steingrau, gedämpftes Ziegelrot; leicht entsättigt,
+## Helligkeitsstufen wie heute (Wald dunkel, Lehm und Gebirge mittel, Weide/Acker/Wüste hell).
+const TG_TERRAIN := {
+	"forest": Color("#5b7446"),  # Moosgrün
+	"hills": Color("#b0705a"),  # gedämpftes Ziegelrot
+	"pasture": Color("#a8c27e"),  # helles Wiesengrün
+	"fields": Color("#dbbd72"),  # weiches Weizengold
+	"mountains": Color("#9b9a95"),  # weiches Steingrau
+	"desert": Color("#dcc7a1"),  # Sandbeige
+	"sea": Color("#4f9aa0"),
+}
+const TG_SAND := Color("#cdb994")
+const TG_GRASS := {"pasture": Color("#a3c274"), "forest": Color("#6f8d4c")}
+const TG_FLOWERS: Array[Color] = [Color("#f6f1e4"), Color("#f2d377"), Color("#eaa9a0"), Color("#b9a8d8")]
+
 var _game = null
 var _board = null
 var _camera: Camera3D
@@ -192,6 +213,9 @@ func build(game) -> void:
 	_game = game
 	_board = game.board
 	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
+	if tinyglade != _built_tinyglade:
+		_mat_cache = {}  # Materialien tragen Stil-Parameter
+		_built_tinyglade = tinyglade
 	_sails.clear()
 	for c in get_children():
 		remove_child(c)
@@ -230,11 +254,38 @@ func build(game) -> void:
 		_build_hex(i)
 	for i in _board.harbors.size():
 		_build_harbor(i)
+	if tinyglade:
+		_build_flora()
 	# Gleiche Meshes mit gleichem Material: ein Draw Call statt vieler (Budget 120).
 	_batch(_static, _static)
 	_build_smoke()
 	_build_camera()
 	sync(game)
+
+
+## Stil umschalten (Prototyp): baut das Brett mit gleichem Spielstand neu, Zielmarker und Auswahl bleiben.
+func set_style(on: bool) -> void:
+	tinyglade = on
+	if _game == null:
+		return
+	var kind := _target_kind
+	var ids := _target_ids.duplicate()
+	var col := _target_color
+	var sel := _selected
+	build(_game)
+	if kind != "":
+		set_targets(kind, ids, col)
+	if sel >= 0:
+		set_selected(sel, false)
+
+
+## Farbe einer Landschaft im aktuellen Stil.
+func terrain_color(terrain: String) -> Color:
+	return TG_TERRAIN.get(terrain, Color.MAGENTA) if tinyglade else TERRAIN_COLORS.get(terrain, Color.MAGENTA)
+
+
+func _sand() -> Color:
+	return TG_SAND if tinyglade else BEACH_COLOR
 
 
 ## Gleicht Straßen, Gebäude und Sturm mit dem Spielstand ab: nur Geändertes wird gebaut bzw. entfernt.
@@ -667,6 +718,13 @@ func _update_camera(delta: float) -> void:
 		_cam_pos = _cam_pos.lerp(goal.position, k)
 		_cam_target = _cam_target.lerp(goal.target, k)
 	_aim_camera(_cam_pos, _cam_target)
+	var attr := _camera.attributes as CameraAttributesPractical
+	if attr != null:
+		var d := _cam_pos.distance_to(_cam_target)
+		attr.dof_blur_far_distance = d * 1.15
+		attr.dof_blur_far_transition = d * 0.5
+		attr.dof_blur_near_distance = d * 0.8
+		attr.dof_blur_near_transition = d * 0.35
 	# Würfel mitführen: Ebene unter dem Würfelplatz im Bild, Größe nach Kameraabstand.
 	if _dice != null and _dice_px != Vector2.INF and _dice_anchor != Vector3.INF:
 		var a := unproject_to_plane(_dice_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, DICE_Y)
@@ -1070,6 +1128,9 @@ func _clear(n: Node) -> void:
 
 
 func _build_environment() -> void:
+	if tinyglade:
+		_build_environment_tg()
+		return
 	var env := Environment.new()
 	# Himmel gedeckt: graublau oben, warmer heller Dunst am Horizont; das Meer reicht bis dorthin.
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -1122,6 +1183,189 @@ func _build_environment() -> void:
 	fill.light_energy = 0.14
 	fill.rotation_degrees = Vector3(-35, 150, 0)
 	_static.add_child(fill)
+
+
+## Prototyp: weiches, warmes Licht einer tief stehenden Sonne mit langen, weichen Schatten; pastelliger Himmel,
+## helles Umgebungslicht (weiche Kontraste), AgX-Tonemapping, leicht entsättigt, sanftes Bloom und ein Hauch
+## warmer Dunst. SSAO/SDFGI gibt es im Mobile-Renderer nicht: die Umgebungsverdeckung zeichnet der
+## Gelände-Shader (Kontaktschatten unter Requisiten, dunklere Fugen), wie eingebacken und ohne Mehrkosten.
+func _build_environment_tg() -> void:
+	var env := Environment.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#8db3cf")
+	sky_mat.sky_horizon_color = Color("#f2e0c6")
+	sky_mat.ground_horizon_color = Color("#a8cbc3")
+	sky_mat.ground_bottom_color = Color("#3d8088")
+	sky_mat.sun_angle_max = 8.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.7
+	env.ambient_light_color = Color("#f6e4cc")
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 5.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.9
+	env.adjustment_contrast = 1.06
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 0.85
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.fog_enabled = true
+	env.fog_light_color = Color("#efdcc4")
+	env.fog_density = 0.0018
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.1
+	# Echte SSAO nur im Forward+-Renderer (Vergleich: --rendering-method forward_plus); Mobile ignoriert es.
+	env.ssao_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssao_radius = 0.5
+	env.ssao_intensity = 1.2
+	var we := WorldEnvironment.new()
+	we.name = "Environment"
+	we.environment = env
+	_static.add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = Color("#ffd3a3")  # warmes Nachmittagslicht
+	sun.light_energy = 2.15
+	sun.shadow_enabled = true
+	sun.shadow_blur = 4.0  # sehr weiche Schattenkanten
+	sun.light_angular_distance = 3.0
+	sun.shadow_opacity = 0.9  # Schatten nie schwarz, Umgebungslicht hellt auf
+	sun.directional_shadow_max_distance = 40.0
+	sun.rotation_degrees = Vector3(-30, -55, 0)  # tiefer Sonnenstand, lange Schatten
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_static.add_child(sun)
+
+	var fill := DirectionalLight3D.new()
+	fill.name = "Fill"
+	fill.light_color = Color("#bccbdb")  # kühles Himmelslicht von der Gegenseite
+	fill.light_energy = 0.25
+	fill.rotation_degrees = Vector3(-40, 130, 0)
+	_static.add_child(fill)
+
+
+## Prototyp: Grasbüschel und Blumen auf Weide und Wald (zwei MultiMeshes, ohne Schatten, wiegen im Wind).
+## Feste Saat je Feld, frei von Chip-Terrasse, Randzone (Straßen, Gebäude) und Requisiten.
+func _build_flora() -> void:
+	var tufts: Array = []
+	var heads: Array = []
+	var rng := RandomNumberGenerator.new()
+	for i in _board.hexes.size():
+		var h = _board.hexes[i]
+		if not h.land or not TG_GRASS.has(h.terrain):
+			continue
+		var terrain: String = h.terrain
+		var terrace := int(h.number) > 0
+		rng.seed = 9173 + i * 31
+		var avoid: Array = []
+		for e in PROP_LAYOUT.get(terrain, []):
+			avoid.append(e[1])
+		var n := 110 if terrain == "pasture" else 70
+		var flowers := 30 if terrain == "pasture" else 8
+		var base: Color = TG_GRASS[terrain]
+		for k in n:
+			var p := Vector2.ZERO
+			var ok := false
+			for _t in 10:
+				p = Vector2(rng.randf_range(-0.78, 0.78), rng.randf_range(-0.78, 0.78))
+				if hex_r(p.x, p.y) > 0.78 or (terrace and p.distance_to(TERRACE_C) < TERRACE_FLAT):
+					continue
+				ok = avoid.all(func(a): return p.distance_to(a) > 0.11)
+				if ok:
+					break
+			if not ok:
+				continue
+			var y := TILE_H + relief(terrain, p.x, p.y, terrace)
+			var s := rng.randf_range(0.9, 1.6)
+			var at := _v3(h.pos + p, y - 0.005)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+			var shade := rng.randi() % 3
+			tufts.append([Transform3D(b, at), base.lightened(0.08 * (shade - 1)) if shade != 1 else base])
+			if k < flowers:
+				heads.append([Transform3D(b, at), TG_FLOWERS[rng.randi() % TG_FLOWERS.size()]])
+	# Je Farbe ein MultiMesh mit eigenem Material (Farbe als albedo; ein Draw Call je Farbe).
+	var groups := {}
+	for item in tufts + heads:
+		var col: Color = item[1]
+		var flower := TG_FLOWERS.has(col)
+		var key := ("tg_flower_" if flower else "tg_tuft_") + col.to_html()
+		if not groups.has(key):
+			groups[key] = [_shared("tg_flower" if flower else "tg_tuft", _flower_mesh if flower else _tuft_mesh), [], _flora_mat(col)]
+		groups[key][1].append(item[0])
+	for key in groups:
+		var list: Array = groups[key][1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = groups[key][0]
+		mm.instance_count = list.size()
+		for k in list.size():
+			mm.set_instance_transform(k, list[k])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = key.capitalize().replace(" ", "")
+		mmi.multimesh = mm
+		mmi.material_override = groups[key][2]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_static.add_child(mmi)
+
+
+## Material für Gras und Blumen: Requisiten-Shader mit Wind, Farbe als albedo (im Cache, damit set_calm wirkt).
+func _flora_mat(col: Color) -> ShaderMaterial:
+	var key := "tg_flora_" + col.to_html()
+	if not _mat_cache.has(key):
+		var t := ShaderMaterial.new()
+		t.shader = PROP_TOON_SHADER
+		t.set_shader_parameter("wind", 0.35)
+		t.set_shader_parameter("soft", 1.0)
+		t.set_shader_parameter("saturation", 0.9)
+		t.set_shader_parameter("albedo", col)
+		_mat_cache[key] = t
+	return _mat_cache[key]
+
+
+## Grasbüschel: 7 schmale, nach außen geneigte Halme (beidseitig), unten dunkel, Spitzen hell; Normalen nach
+## oben, damit das Büschel weich wie die Wiese darunter beleuchtet wird.
+static func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in 7:
+		var a := b * TAU / 7.0 + 0.3 * sin(b * 2.1)
+		var d := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-d.z, 0, d.x) * 0.009
+		var root := d * 0.012
+		var tip := d * (0.03 + 0.012 * (b % 3)) + Vector3(0, 0.06 + 0.02 * ((b * 5) % 3), 0)
+		for tri in [[root - side, root + side, tip], [root + side, root - side, tip]]:
+			for k in 3:
+				st.set_normal(Vector3.UP)
+				st.set_color(Color(0.62, 0.62, 0.6) if k < 2 else Color(1.1, 1.1, 1.06))
+				st.add_vertex(tri[k])
+	return st.commit()
+
+
+## Blüte: kleiner Stern aus 5 Blättern über dem Büschel, Mitte hell.
+static func _flower_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector3(0.004, 0.075, 0.0)
+	for k in 5:
+		var a0 := k * TAU / 5.0
+		var a1 := a0 + TAU / 10.0
+		var a2 := a0 + TAU / 5.0
+		var p0 := c + Vector3(cos(a0), 0, sin(a0)) * 0.012
+		var p1 := c + Vector3(cos(a1), 0.004, sin(a1)) * 0.024
+		var p2 := c + Vector3(cos(a2), 0, sin(a2)) * 0.012
+		for tri in [[c, p0, p1], [c, p1, p2], [c, p1, p0], [c, p2, p1]]:
+			for v in tri:
+				st.set_normal(Vector3.UP)
+				st.set_color(Color(1.2, 1.1, 0.75) if v == c else Color.WHITE)
+				st.add_vertex(v)
+	return st.commit()
 
 
 ## Drei Möwen kreisen über dem Wasser rund um die Insel.
@@ -1273,9 +1517,20 @@ func _build_sea() -> void:
 	m.set_shader_parameter("land_count", centers.size())
 	m.set_shader_parameter("shore_apothem", _shore_radius() * 0.866)
 	# Sandgrund im Flachwasser: heller, feiner Sand des Strands (unter Wasser türkis gefiltert, nicht braun).
-	var wet := BEACH_COLOR.lightened(0.18)
+	var wet := _sand().lightened(0.18)
 	m.set_shader_parameter("sand", wet)
 	m.set_shader_parameter("foam_color", FOAM_COLOR)
+	if tinyglade:
+		# Klares, ruhiges Wasser: hell-türkis, wenig Absorption (Grund lange sichtbar), weiche Wellen, wenig Schaum.
+		m.set_shader_parameter("deep", Color("#2e7d88"))
+		m.set_shader_parameter("body", Color("#62bab5"))
+		m.set_shader_parameter("absorb", Vector3(1.5, 0.55, 0.42))
+		m.set_shader_parameter("amplitude", 0.005)
+		m.set_shader_parameter("wave_strength", 0.45)
+		m.set_shader_parameter("foam_amount", 0.5)
+		m.set_shader_parameter("gloss_rough", 0.32)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
+		m.set_shader_parameter("foam_color", Color("#f1efe4"))
+		m.set_shader_parameter("sand", TG_SAND.lightened(0.12))
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1289,7 +1544,7 @@ func _build_base() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Beach"
 	mi.mesh = _land_skirt_mesh(1.0 + BEACH_W, 1.0 + BEACH_W + BEACH_SLOPE_W, TILE_H - 0.02, BEACH_FOOT_H)
-	mi.material_override = _matte(BEACH_COLOR, 0.95)
+	mi.material_override = _matte(_sand(), 0.95)
 	_static.add_child(mi)
 
 
@@ -1530,7 +1785,7 @@ func _touches_land(i: int) -> bool:
 
 func _make_tile(terrain: String, terrace := true) -> Node3D:
 	var root := Node3D.new()
-	var col: Color = TERRAIN_COLORS.get(terrain, Color.MAGENTA)
+	var col: Color = terrain_color(terrain)
 	var top := SEA_H if terrain == "sea" else TILE_H
 	var m := MeshInstance3D.new()
 	if not _meshes.has("prism_%.2f" % top):
@@ -1787,6 +2042,7 @@ func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 		var t := ShaderMaterial.new()
 		t.shader = PROP_TOON_SHADER
 		t.set_shader_parameter("wind", wind)
+		t.set_shader_parameter("soft", 1.0 if tinyglade else 0.0)
 		t.set_shader_parameter("hop", hop)
 		if src is BaseMaterial3D:
 			t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
@@ -2009,6 +2265,22 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	m.set_shader_parameter("side_color", FLANK_COLORS.get(terrain, col * 0.6))
 	if terrain == "mountains":
 		m.set_shader_parameter("snow_h", TILE_H + 0.78 * relief_max(terrain))
+	if tinyglade:
+		m.set_shader_parameter("organic", 1.0)
+		m.set_shader_parameter("rim_color", TG_SAND.lerp(col, 0.3))
+		# Kontaktschatten unter den Requisiten (gleiche Lage in jedem Feld dieser Landschaft).
+		var spots := PackedVector3Array()
+		if _has_props(terrain):
+			for e in PROP_LAYOUT[terrain]:
+				var at: Vector2 = e[1]
+				var size: float = float(e[3]) if e.size() > 3 else 1.0
+				spots.append(Vector3(at.x, at.y, (0.2 if PROP_SHADOW.has(e[0]) else 0.13) * size))
+		else:
+			for at in PROP_SPOTS:
+				spots.append(Vector3(at.x, at.y, 0.18))
+		spots.resize(mini(spots.size(), 16))
+		m.set_shader_parameter("ao_spots", spots)
+		m.set_shader_parameter("ao_count", spots.size())
 	_mat_cache[key] = m
 	return m
 
@@ -2385,6 +2657,13 @@ func _build_camera() -> void:
 	_camera.fov = CAMERA_FOV
 	# Der Blickwinkel bleibt gleich, der Abstand wächst mit dem Brett, damit es immer ganz zu sehen ist.
 	_aim_camera(CAMERA_DIR * _scale(), Vector3(0, 0, 0.7 * _scale()))
+	if tinyglade:
+		# Leichte Tilt-Shift-Unschärfe: Brettmitte scharf, vorn und hinten weich (Abstände folgen der Kamera).
+		var attr := CameraAttributesPractical.new()
+		attr.dof_blur_far_enabled = true
+		attr.dof_blur_near_enabled = true
+		attr.dof_blur_amount = 0.035
+		_camera.attributes = attr
 	_static.add_child(_camera)
 	_camera.current = true
 	fit_camera()
@@ -3146,6 +3425,7 @@ func _toonify(n: Node3D, tint := Color(1, 1, 1, 0)) -> void:
 			if not _mat_cache.has(key):
 				var t := ShaderMaterial.new()
 				t.shader = TOON_SHADER
+				t.set_shader_parameter("soft", 1.0 if tinyglade else 0.0)
 				if src is BaseMaterial3D:
 					t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 					t.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)

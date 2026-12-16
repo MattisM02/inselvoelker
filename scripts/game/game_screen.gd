@@ -25,6 +25,7 @@ const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const IntroBoard = preload("res://scripts/ui/intro_board.gd")
@@ -217,6 +218,7 @@ func _begin() -> void:
 		bot_delay = float(_pace().get("delay", 0.9)) * speed_scale()
 
 	view = BoardView.new()
+	view.tinyglade = Settings.tinyglade(Settings.load_settings())
 	view.fit_margins = Hud.BOARD_MARGINS
 	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
@@ -2024,11 +2026,24 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_throw()
 
 
+## Brett-Stil umschalten und merken; das Brett wird mit gleichem Spielstand neu aufgebaut.
+func toggle_style() -> void:
+	var s := Settings.load_settings()
+	s.stil_tinyglade = not view.tinyglade
+	Settings.save_settings(s)
+	view.set_style(s.stil_tinyglade)
+
+
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
 func _unhandled_input(event: InputEvent) -> void:
 	# Pos1: Gesamtansicht (Kamera zurück).
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and _mouse_camera():
 		view.reset_view()
+		get_viewport().set_input_as_handled()
+		return
+	# F7: Brett-Stil umschalten (Prototyp heute / Tiny-Glade-Stimmung), zum direkten Vergleich.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7 and game != null and view != null:
+		toggle_style()
 		get_viewport().set_input_as_handled()
 		return
 	# V: Verlauf auf/zu (Tastatur).

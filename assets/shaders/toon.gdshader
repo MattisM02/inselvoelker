@@ -9,6 +9,8 @@ uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, hint_default_white;
 uniform float saturation : hint_range(0.5, 2.0) = 0.8;
 uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.0);
+// Stil-Prototyp (0 = heute): weicheres, mattes Material wie bemaltes, geschliffenes Holz mit sanftem Saum.
+uniform float soft = 0.0;
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb;
@@ -17,7 +19,11 @@ void fragment() {
 	// Volksfarbe nicht verschieben, nur ihre Helligkeit bleibt als Schattierung.
 	c = mix(vec3(g), c, saturation * (1.0 - tint.a));
 	c = mix(c, tint.rgb * (0.62 + 0.55 * g), tint.a);
+	// Weicher: dunkle Töne leicht angehoben (pastellig), matter, sanftes Gegenlicht am Rand.
+	c = mix(c, c * 0.92 + vec3(0.05, 0.045, 0.04), soft);
 	ALBEDO = c;
-	ROUGHNESS = 0.78;
-	SPECULAR = 0.25;
+	ROUGHNESS = mix(0.78, 0.95, soft);
+	SPECULAR = mix(0.25, 0.1, soft);
+	RIM = 0.25 * soft;
+	RIM_TINT = 0.6;
 }

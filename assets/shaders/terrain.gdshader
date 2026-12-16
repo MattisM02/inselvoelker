@@ -8,10 +8,18 @@ uniform vec3 base_color : source_color = vec3(0.18, 0.42, 0.2);
 uniform vec3 side_color : source_color = vec3(0.36, 0.24, 0.15);
 // Gebirge: ab dieser Höhe (Feldkoordinaten) Schneekuppe; sehr hoch = aus.
 uniform float snow_h = 99.0;
+// Stil-Prototyp (Tiny-Glade-Stimmung, 0 = heute): weiche, ausgefranste Feldränder in rim_color, ruhigere
+// Muster und Kontaktschatten unter den Requisiten (wie eingebackene Umgebungsverdeckung, ohne SSAO).
+uniform float organic = 0.0;
+uniform vec3 rim_color : source_color = vec3(0.8, 0.72, 0.58);
+// Requisiten des Felds in Feldkoordinaten: (x, z, Radius); gleiche Lage in jedem Feld dieser Landschaft.
+uniform vec3 ao_spots[16];
+uniform int ao_count = 0;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float local_y;
+varying vec2 tile_c;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -56,6 +64,7 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	local_y = VERTEX.y;
+	tile_c = MODEL_MATRIX[3].xz;
 }
 
 void fragment() {
@@ -105,7 +114,31 @@ void fragment() {
 	// Gebirge: Schneekuppe oben (auch auf steilen Hängen, mit ausgefranstem Rand).
 	float snow = step(snow_h + 0.08 * (n - 0.5), local_y);
 	c = mix(c, vec3(0.96, 0.97, 1.0) * (0.92 + 0.08 * world_normal.y), snow);
+	if (organic > 0.0) {
+		vec2 q = world_pos.xz - tile_c;
+		// Sechseckabstand (Ecken oben/unten, Kanten links/rechts): 1 = Kante der Platte.
+		float hd = max(abs(q.x), max(abs(q.x * 0.5 + q.y * 0.866), abs(q.x * 0.5 - q.y * 0.866))) / 0.8314;
+		// Ruhigere, malerische Fläche: Muster halb zurück zur Grundfarbe, große weiche Farbwolken.
+		vec3 calm = base_color * (0.92 + 0.16 * fbm(p * 0.9 + 3.0));
+		c = mix(c, mix(calm, c, 0.45), organic * (1.0 - side) * (1.0 - snow));
+		// Weicher, ausgefranster Rand: der Belag läuft unregelmäßig in Sand/Erde aus statt an der Sechseckkante.
+		float fray = (fbm(p * 5.0 + 11.0) - 0.5) * 0.14 + (vnoise(p * 23.0) - 0.5) * 0.04;
+		float rim = smoothstep(0.76, 0.94, hd + fray) * (1.0 - side);
+		c = mix(c, rim_color * (0.9 + 0.15 * n), rim * organic);
+		// Umgebungsverdeckung: Kontaktschatten unter Requisiten, leicht dunklere Fugen.
+		float ao = 0.0;
+		for (int i = 0; i < 16; i++) {
+			if (i >= ao_count) {
+				break;
+			}
+			float d = length(q - ao_spots[i].xy) / ao_spots[i].z;
+			ao = max(ao, (1.0 - smoothstep(0.35, 1.0, d)) * 0.42);
+		}
+		ao = max(ao, smoothstep(0.93, 1.02, hd) * 0.18);
+		c *= 1.0 - ao * organic;
+		rough = mix(rough, 1.0, organic);
+	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = 0.25;
+	SPECULAR = mix(0.25, 0.12, organic);
 }
