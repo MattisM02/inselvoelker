@@ -1637,8 +1637,10 @@ func test_audio_sounds() -> void:
 	var cases := {
 		"rolled": [{}, ""],
 		"built": [{"kind": "city"}, "build_city"],
-		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "card_gain"],
-		"dev_bought": [{}, "card_draw"],
+		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "res_brick"],
+		"bank_trade": [{"rate": 2}, "harbor_trade"],
+		"longest_road": [{}, "vp"],
+		"dev_bought": [{}, "dev_bought"],
 		"discarded": [{}, "card_discard"],
 		"trade_done": [{}, "trade_ok"],
 		"trade_declined": [{}, "trade_no"],
