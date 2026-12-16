@@ -1928,6 +1928,7 @@ const CHIP_R := 0.28
 const COAST_SCALE := 1.4
 ## Häfen stehen so weit vor der Feldkante im Wasser (Sockel + Strand liegen dazwischen).
 const HARBOR_OUT := 0.3
+const HARBOR_WATER_H := 0.06  # Dicke der Wasserscheibe im Hafenmodell (Modellmaß), wird entfernt
 const LIGHTHOUSE_H := 0.75
 
 
@@ -2021,6 +2022,7 @@ func _build_harbor(i: int) -> void:
 	var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
 	var out := (sea_c - mid).normalized()
 	var root := _instance("harbor", _make_harbor)
+	_strip_harbor_water(root)
 	root.name = "Harbor%d" % i
 	# Der Anleger steht vor Sockel und Strand im Wasser; Stege führen vom Land hinüber.
 	root.position = _v3(mid + out * HARBOR_OUT, SEA_H)
@@ -2082,6 +2084,53 @@ func _build_harbor(i: int) -> void:
 	flag.position = flag_pos + Vector3(0.1, 0.33, 0)
 	flag.material_override = _matte(Color("#f4f1e8") if res < 0 else Res.COLORS[res])
 	_static.add_child(flag)
+
+
+## Das erzeugte Hafenmodell bringt eine hellblaue Wasserscheibe unter dem Steg mit (unterste Schicht,
+## ca. 0,04 hoch). Sie passt nicht zum Meer-Shader: entfernen, der Steg steht dann im echten Wasser.
+## Das bereinigte Mesh wird einmal gebaut und von allen Häfen geteilt.
+func _strip_harbor_water(root: Node3D) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var src := mi.mesh
+		if src == null or src.get_surface_count() == 0:
+			continue
+		var key := "harbor_dry_%d" % src.get_instance_id()
+		if not _meshes.has(key):
+			_meshes[key] = _without_bottom_layer(src, HARBOR_WATER_H)
+		var mats: Array = []
+		for i in src.get_surface_count():
+			mats.append(mi.get_surface_override_material(i) if mi.get_surface_override_material(i) != null else src.surface_get_material(i))
+		mi.mesh = _meshes[key]
+		for i in mats.size():
+			mi.set_surface_override_material(i, mats[i])
+
+
+## Kopie von src ohne die Dreiecke, die ganz in der untersten Schicht (Höhe h über dem tiefsten Punkt) liegen.
+static func _without_bottom_layer(src: Mesh, h: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var miny := src.get_aabb().position.y
+	for s in src.get_surface_count():
+		var a := src.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		if idx.is_empty():
+			idx = PackedInt32Array(range(v.size()))
+		var keep := PackedInt32Array()
+		for t in idx.size() / 3:
+			var low := true
+			for k in 3:
+				if v[idx[t * 3 + k]].y > miny + h:
+					low = false
+					break
+			if not low:
+				keep.append(idx[t * 3])
+				keep.append(idx[t * 3 + 1])
+				keep.append(idx[t * 3 + 2])
+		a[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
 
 
 func _make_harbor() -> Node3D:
