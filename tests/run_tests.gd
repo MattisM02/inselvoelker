@@ -66,7 +66,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_board_fits_free_area", "test_easter_egg_one_forest",
+		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
@@ -1736,6 +1736,39 @@ func test_hud_kit() -> void:
 	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
 	bar.free()
+	hud.free()
+
+
+## Handelsangebot: Bekommen/Geben als Spuren, Hand vorher -> nachher, Annehmen gesperrt, wenn nicht bezahlbar.
+func test_offer_view() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._overlay == null:
+		hud._ready()
+	var to = g.players[1]
+	to.res = [0, 1, 2, 3, 1]
+	hud.show_offer(g.players[0], to, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "keyboard")
+	check(hud.overlay_visible(), "Angebot als Überblendung")
+	var extra: Control = hud._overlay_extra
+	check(extra.find_child("Bekommen", true, false) != null and extra.find_child("Geben", true, false) != null, "Spuren Bekommen und Geben")
+	var hand: Control = extra.find_child("Hand", true, false)
+	check(hand != null, "Hand vorher -> nachher")
+	if hand != null:
+		eq(hand.find_child("Res0", true, false).find_child("Nachher", true, false).text, "0 → 1", "Holz kommt dazu")
+		eq(hand.find_child("Res3", true, false).find_child("Nachher", true, false).text, "3 → 1", "Getreide geht weg")
+		eq(hand.find_child("Res2", true, false).find_child("Nachher", true, false).text, "2", "Wolle bleibt")
+	check(hud._offer_buttons[&"accept"].get_meta("enabled") == true, "bezahlbar: Annehmen frei")
+	check(extra.find_child("NichtBezahlbar", true, false) == null, "bezahlbar: kein Warnhinweis")
+	to.res = [0, 1, 2, 1, 0]
+	hud.show_offer(g.players[0], to, [0, 0, 0, 0, 2], [0, 0, 1, 2, 1], false, "xbox")
+	check(hud._offer_buttons[&"accept"].get_meta("enabled") == false, "nicht bezahlbar: Annehmen gesperrt")
+	check(extra.find_child("NichtBezahlbar", true, false) != null, "nicht bezahlbar: roter Hinweis")
+	var hand2: Control = extra.find_child("Hand", true, false)
+	if hand2 != null:
+		eq(hand2.find_child("Res3", true, false).find_child("Nachher", true, false).text, "1 → ✕", "fehlender Rohstoff mit Kreuz")
+	eq(hud.offer_hover(Vector2(-50, -50)), &"", "Maus neben den Knöpfen: kein Befehl")
 	hud.free()
 
 
