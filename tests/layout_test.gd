@@ -1,0 +1,263 @@
+extends Node
+## Feste Knöpfe (Regel von Mattis): „Knöpfe sollen sich nicht bewegen, schon gar nicht durchs Hovern.“
+## Für alle Bildschirme: Lage und Größe aller Bedienflächen vor und nach Hover, Fokuswechsel und Textänderung
+## vergleichen – 0 px Abweichung. Texte (Labels) selbst dürfen sich ändern, ihre Kästen nicht verschieben.
+
+const LobbyScript = preload("res://scripts/ui/lobby.gd")
+const MainMenu = preload("res://scripts/ui/main_menu.gd")
+const GameScreen = preload("res://scripts/game/game_screen.gd")
+const Game = preload("res://scripts/core/game.gd")
+const TestSaves = preload("res://tests/test_saves.gd")
+const KB := -1
+const TOL := 0.5
+
+var router: Node
+var passed := 0
+var failed := 0
+
+
+func _ready() -> void:
+	var saves := TestSaves.isolate("layout_test_saves")
+	router = get_tree().root.get_node("InputRouter")
+	await test_main_menu()
+	await test_lobby()
+	await test_game()
+	TestSaves.clear(saves)
+	print("LAYOUT_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func check(cond: bool, msg: String) -> bool:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("  - FEHLER: ", msg)
+	return cond
+
+
+func frames(n := 2) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func press(cmd: StringName, device := KB) -> void:
+	router.pressed.emit(device, cmd)
+	router.released.emit(device, cmd)
+
+
+func move(pos: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	router._input(ev)
+
+
+func center(c: Control) -> Vector2:
+	return c.get_global_transform_with_canvas() * (c.size * 0.5)
+
+
+## Lage aller sichtbaren Bedienflächen (alles außer Text und Tastenbildern) unter root: Knoten -> Rect.
+func snap(root: Node) -> Dictionary:
+	var out := {}
+	_snap(root, out)
+	return out
+
+
+func _snap(n: Node, out: Dictionary) -> void:
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is Control and not (n is Label or n is RichTextLabel):
+		var c := n as Control
+		var t := c.get_global_transform_with_canvas()
+		out[c] = Rect2(t.origin, c.size * t.get_scale())
+	for ch in n.get_children():
+		_snap(ch, out)
+
+
+## Vergleicht zwei Schnappschüsse: gemeinsame Knoten müssen exakt gleich liegen.
+func same(a: Dictionary, b: Dictionary, what: String) -> void:
+	var moved: Array[String] = []
+	for k in a:
+		if not is_instance_valid(k) or not b.has(k):
+			continue
+		var ra: Rect2 = a[k]
+		var rb: Rect2 = b[k]
+		if absf(ra.position.x - rb.position.x) > TOL or absf(ra.position.y - rb.position.y) > TOL \
+				or absf(ra.size.x - rb.size.x) > TOL or absf(ra.size.y - rb.size.y) > TOL:
+			if moved.size() < 4:
+				moved.append("%s %s -> %s" % [_name(k), str(ra), str(rb)])
+			else:
+				moved.append("…")
+				break
+	check(moved.is_empty(), "%s: Flächen verschoben: %s" % [what, "; ".join(moved)])
+
+
+func _name(n: Node) -> String:
+	var p := n.get_parent()
+	var s := "%s(%s)" % [n.name, n.get_class()]
+	if p != null:
+		s = "%s/%s" % [p.name, s]
+	if n.get_script() != null:
+		s += "[" + str(n.get_script().resource_path.get_file()) + "]"
+	return s
+
+
+## Führt act aus und prüft, dass unter root nichts verrutscht.
+func stable(root: Node, what: String, act: Callable) -> void:
+	await frames(2)
+	var a := snap(root)
+	act.call()
+	await frames(3)
+	same(a, snap(root), what)
+
+
+## Zeiger über jede Fläche der Liste fahren, danach zurück; Fokus mit den Richtungen durchschalten.
+func hover_all(root: Node, items: Array, what: String) -> void:
+	for i in items.size():
+		if not is_instance_valid(items[i]):
+			continue  # Zeile wurde inzwischen neu gebaut
+		var c: Control = items[i]
+		if c.is_visible_in_tree():
+			await stable(root, "%s: Hover %d" % [what, i], func(): move(center(c)))
+	await stable(root, "%s: Zeiger weg" % what, func(): move(Vector2(2, 2)))
+
+
+func cycle(root: Node, cmds: Array, what: String) -> void:
+	for cmd in cmds:
+		await stable(root, "%s: %s" % [what, cmd], func(): press(cmd))
+
+
+# --- Hauptmenü ----------------------------------------------------------------------
+
+func test_main_menu() -> void:
+	var menu = MainMenu.new()
+	menu.settings_path = ""
+	add_child(menu)
+	await frames(8)
+	await hover_all(menu, menu._buttons, "Hauptmenü")
+	await cycle(menu, [&"down", &"down", &"down", &"up", &"up", &"up"], "Hauptmenü Fokus")
+	# Optionen: Werte ändern (Text wechselt) und Zeilen wechseln.
+	var ids: Array = MainMenu.items().map(func(it): return it.id)
+	menu._index = ids.find("options")
+	press(&"accept")
+	await frames(10)
+	if check(menu.page == "options", "Optionen offen"):
+		var o = menu._widget
+		await cycle(menu, [&"right", &"right", &"left", &"down", &"right", &"left", &"down", &"right", &"down", &"right", &"left", &"down", &"right", &"up"], "Optionen")
+		var rows: Array = o._list.get_children() if o.get("_list") != null else []
+		await hover_all(menu, rows, "Optionen")
+		press(&"back")
+		await frames(10)
+	menu._index = ids.find("test")
+	press(&"accept")
+	await frames(10)
+	if check(menu.page == "test", "Testpartie-Einstellungen offen"):
+		await cycle(menu, [&"right", &"left", &"down", &"right", &"right", &"down", &"right", &"down", &"left", &"up", &"up"], "Testpartie")
+		# Namenseingabe: Buchstaben tippen (Text wächst), Tasten wechseln.
+		var ts = menu._widget
+		ts.values.mode = "bots"
+		ts._index = ts.rows().find("name")
+		ts._render()
+		press(&"accept")
+		await frames(6)
+		if check(ts.is_naming(), "Namenseingabe offen"):
+			await cycle(menu, [&"accept", &"right", &"accept", &"down", &"accept", &"right", &"right", &"accept", &"up", &"left"], "Namenseingabe")
+			press(&"back")
+			press(&"back")
+			await frames(4)
+		press(&"back")
+		await frames(10)
+	remove_child(menu)
+	menu.free()
+
+
+# --- Lobby -------------------------------------------------------------------------
+
+func test_lobby() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	await frames(4)
+	press(&"accept", 0)
+	press(&"accept", 1)
+	press(&"accept", KB)
+	await frames(6)
+	# Volk wechseln (Namen unterschiedlich lang), Bot hinzufügen, Brettgröße.
+	for dev in [0, KB]:
+		await cycle(lobby, [&"right", &"right", &"right", &"left", &"right"].map(func(c): return c), "Lobby Volk Gerät %d" % dev) if dev == KB else null
+	await stable(lobby, "Lobby: Controller wechselt Volk", func(): press(&"right", 0))
+	await stable(lobby, "Lobby: Controller wechselt Volk zurück", func(): press(&"left", 0))
+	await stable(lobby, "Lobby: Controller 2 wechselt Volk", func(): press(&"right", 1))
+	var cards: Array = []
+	for c in lobby._cards:
+		cards.append(c.panel)
+		for k in ["arrow_l", "arrow_r"]:
+			if c.has(k) and c[k] is Control:
+				cards.append(c[k])
+	await hover_all(lobby, cards, "Lobby")
+	await stable(lobby, "Lobby: bereit", func(): press(&"accept", 0))
+	await stable(lobby, "Lobby: nicht mehr bereit", func(): press(&"back", 0))
+	remove_child(lobby)
+	lobby.free()
+	await frames(2)
+
+
+# --- Partie ------------------------------------------------------------------------
+
+func test_game() -> void:
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([{"device": KB, "people": "handelsliga"}, {"device": 0, "people": "bergvolk"}, {"device": 1, "people": "waldlaeufer"}], {"start_roll": false}, 5)
+	await frames(4)
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = 0
+	g.turn_number = 3
+	g.phase = Game.Phase.MAIN
+	g.players[0].res = [3, 2, 1, 0, 4]
+	gs.revealed_for = 0
+	gs._advance()
+	await frames(6)
+	var bar = gs._widget
+	if check(bar != null and bar.get("_row") != null, "Aktionsleiste offen"):
+		await cycle(gs.hud, [&"right", &"right", &"right", &"right", &"right", &"right", &"right", &"right", &"left", &"left"], "Aktionsleiste Fokus")
+		await hover_all(gs.hud, bar._row.get_children(), "Aktionsleiste")
+		await stable(gs.hud, "Aktionsleiste: A auf gesperrte Aktion (Meldung)", func():
+			bar.select("city")
+			press(&"accept"))
+	# Handeln-Menü, Bankhandel-Auswahl, Spielerhandel-Mengen.
+	gs._on_main_choice("trade_menu")
+	await frames(4)
+	await cycle(gs.hud, [&"down", &"up", &"down"], "Handeln-Menü")
+	if gs._widget and gs._widget.get("_list") != null:
+		await hover_all(gs.hud, gs._widget._list.get_children(), "Handeln-Menü")
+	gs._player_trade_flow(0)
+	await frames(4)
+	await cycle(gs.hud, [&"up", &"up", &"right", &"up", &"down", &"right", &"right", &"up", &"left"], "Spielerhandel Mengen")
+	gs._bank_trade_flow(0)
+	await frames(4)
+	await cycle(gs.hud, [&"right", &"right", &"left", &"down", &"up"], "Bankhandel")
+	# Handelsangebot an die Tastatur: Hover über Annehmen/Ablehnen.
+	g.active = 1
+	g.players[1].res = [2, 0, 0, 0, 0]
+	g.players[0].res = [0, 0, 1, 0, 0]
+	if check(g.propose_trade(0, [1, 0, 0, 0, 0], [0, 0, 1, 0, 0]).ok, "Angebot gestellt"):
+		gs.revealed_for = -1
+		gs._advance()
+		await frames(6)
+		if check(gs.mode == "offer", "Angebot offen (%s)" % gs.mode):
+			await hover_all(gs.hud, gs.hud._offer_buttons.values(), "Handelsangebot")
+		g.respond_trade(false)
+	g.active = 0
+	gs.revealed_for = 0
+	# Pause.
+	gs._advance()
+	await frames(4)
+	press(&"start")
+	await frames(6)
+	if check(gs.is_paused(), "Pause offen"):
+		await cycle(gs, [&"down", &"down", &"down", &"up", &"up"], "Pause")
+		press(&"start")
+		await frames(4)
+	remove_child(gs)
+	gs.free()
+	await frames(2)

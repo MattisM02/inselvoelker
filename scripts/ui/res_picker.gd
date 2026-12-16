@@ -66,6 +66,10 @@ func _init() -> void:
 	_need = Label.new()
 	_need.add_theme_font_override("font", UITheme.font_bold())
 	_need.add_theme_font_size_override("font_size", 20)
+	# Feste Breite: die Plakette wächst nicht mit der Zahl (Knöpfe/Überschrift bleiben stehen).
+	need_box.custom_minimum_size = Vector2(88, 0)
+	_need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.fit_text(_need, 20, 14)
 	need_box.add_child(_need)
 	head.add_child(need_box)
 	_row = HBoxContainer.new()

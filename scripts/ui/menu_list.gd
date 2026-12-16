@@ -47,13 +47,12 @@ func _init() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
-	box.add_child(_hint)
+	box.add_child(UITheme.fixed_slot(_hint, 0))
 	_keys = HBoxContainer.new()
 	_keys.name = "Tasten"
 	_keys.alignment = BoxContainer.ALIGNMENT_CENTER
 	_keys.add_theme_constant_override("separation", 6)
-	_keys.visible = false
-	box.add_child(_keys)
+	box.add_child(UITheme.fixed_slot(_keys, 30))
 
 
 func setup(title: String, items: Array, cancel := true) -> void:
@@ -75,6 +74,7 @@ func _render() -> void:
 	for i in _items.size():
 		var it: Dictionary = _items[i]
 		var row := PanelContainer.new()
+		row.custom_minimum_size.y = UITheme.ROW_H_ICON
 		var enabled: bool = it.get("enabled", true)
 		var sb: StyleBoxFlat = UITheme.button_box("focus" if i == _index else "normal").duplicate()
 		if i != _index:
@@ -116,12 +116,16 @@ func _render() -> void:
 		row.add_child(h)
 		_list.add_child(row)
 	var cur := current()
+	# Feste Höhe für Hinweis und Tastenzeile (Platz für den längsten Eintrag): die Tafel wächst nicht beim Wechseln.
+	UITheme.reserve_lines(_hint, _items.map(func(it): return str(it.get("hint", ""))), custom_minimum_size.x - 40.0)
 	_hint.text = str(cur.get("hint", "")) if not cur.is_empty() else ""
-	_hint.visible = _hint.text != ""
 	var keys := str(cur.get("keys", "")) if not cur.is_empty() else ""
+	var any_keys := _items.any(func(it): return str(it.get("keys", "")) != "")
 	if keys != "":
 		KeyHints.fill(_keys, kind, keys, 24.0, UITheme.FS_SMALL + 1)
-	_keys.visible = keys != ""
+	else:
+		KeyHints.fill(_keys, kind, "", 24.0, UITheme.FS_SMALL + 1)
+	_keys.get_parent().visible = any_keys
 
 
 ## Markiert den Eintrag mit dieser id (falls vorhanden).

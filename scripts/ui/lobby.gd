@@ -705,6 +705,7 @@ func _build_ui() -> void:
 
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 18)
+	line.custom_minimum_size.y = 68  # feste Höhe: Startbalken/Hinweise ändern die Kartenhöhe darüber nicht
 	info_box.add_child(line)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 0)
@@ -764,6 +765,7 @@ func _build_card(i: int) -> Dictionary:
 	panel.add_child(box)
 
 	var head := HBoxContainer.new()
+	head.custom_minimum_size.y = 40  # feste Kopfzeile: „Bereit ✓“ ändert die Höhe nicht
 	box.add_child(head)
 	c.title = _label("Spieler %d" % (i + 1), 24, UITheme.GOLD)
 	c.title.add_theme_font_override("font", UITheme.font_bold())
@@ -823,14 +825,14 @@ func _build_card(i: int) -> Dictionary:
 	name_row.add_child(c.arrow_l)
 	# Wappen des Volks (assets/ui/wappen_<volk>.png); ohne Bild die große Form als Ersatz.
 	c.crest = TextureRect.new()
-	c.crest.custom_minimum_size = Vector2(150, 150)
+	c.crest.custom_minimum_size = Vector2(120, 120)
 	c.crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	c.crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	c.crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_row.add_child(c.crest)
 	c.symbol = VolkSymbol.new()
-	c.symbol.custom_minimum_size = Vector2(92, 92)
+	c.symbol.custom_minimum_size = Vector2(84, 84)
 	c.symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(c.symbol)
 	c.arrow_r = _label(UITheme.ARROW_R, 34, UITheme.GOLD)
@@ -849,11 +851,19 @@ func _build_card(i: int) -> Dictionary:
 	name_line.add_child(c.mini)
 	c.name = _label("", 30, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.name.add_theme_font_override("font", UITheme.font_bold())
+	# Feste Breite: die Form davor bleibt stehen, lange Namen werden kleiner geschrieben.
+	c.name.custom_minimum_size.x = 140
+	UITheme.fit_text(c.name, 30, 18)
 	name_line.add_child(c.name)
 
 	c.playstyle = _label("", 22, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	c.playstyle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	c.info.add_child(c.playstyle)
+	# Feste Höhe für den Spielstil (längster aller Völker): der Volkswechsel verschiebt nichts.
+	c.info.add_child(UITheme.fixed_slot(c.playstyle, 0))
+	var styles: Array = []
+	for k in _people_ids.size():
+		styles.append(str(_people(k).get("playstyle", "")))
+	UITheme.reserve_lines(c.playstyle, styles, 200.0, 3)
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -867,16 +877,18 @@ func _build_card(i: int) -> Dictionary:
 	c.strip_syms = []
 	for k in _people_ids.size():
 		var s := VolkSymbol.new()
-		s.custom_minimum_size = Vector2(22, 22)
+		s.custom_minimum_size = Vector2(28, 28)
 		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		c.strip.add_child(s)
 		c.strip_syms.append(s)
 
-	# Tastenzeile des Platzes: [Bestätigen] Bereit  [Zurück] Verlassen
-	c.keys = HBoxContainer.new()
-	c.keys.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.keys.add_theme_constant_override("separation", 6)
-	box.add_child(c.keys)
+	# Tastenzeile des Platzes: [Bestätigen] Bereit  [Zurück] Verlassen – umbrechend in fester Höhe (zwei
+	# Zeilen), damit sie die Karte weder breiter macht noch Inhalte darüber verschiebt.
+	c.keys = HFlowContainer.new()
+	c.keys.alignment = FlowContainer.ALIGNMENT_CENTER
+	c.keys.add_theme_constant_override("h_separation", 6)
+	c.keys.add_theme_constant_override("v_separation", 2)
+	box.add_child(UITheme.fixed_slot(c.keys, 96))
 	c.keys_state = ""
 	return c
 
@@ -898,21 +910,20 @@ func _badge_style(col: Color) -> StyleBoxFlat:
 func _pop(seat: int, from: float) -> void:
 	if seat < 0 or seat >= _cards.size() or not is_inside_tree():
 		return
+	# Feste Tafeln: kurzes Aufleuchten statt Größenänderung.
 	var p: Control = _cards[seat].panel
-	p.pivot_offset = p.size * 0.5
-	p.scale = Vector2.ONE * from
-	var t := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.tween_property(p, "scale", Vector2.ONE, 0.12)
+	p.modulate = Color(1.25, 1.2, 1.1) if from >= 1.0 else Color(0.8, 0.8, 0.8)
+	create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(p, "modulate", Color.WHITE, 0.18)
 
 
 ## Volkswechsel: Wappen kurz aufspringen lassen.
 func _bump(seat: int) -> void:
 	if seat < 0 or seat >= _cards.size() or not is_inside_tree():
 		return
+	# Feste Lage: Wappen leuchtet kurz auf statt zu springen.
 	for s: Control in [_cards[seat].symbol, _cards[seat].crest]:
-		s.pivot_offset = s.size * 0.5
-		s.scale = Vector2.ONE * 0.8
-		create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(s, "scale", Vector2.ONE, 0.1)
+		s.modulate = Color(1.35, 1.3, 1.2)
+		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(s, "modulate", Color.WHITE, 0.16)
 
 
 func _refresh() -> void:
@@ -1004,10 +1015,10 @@ func _refresh_card(i: int) -> void:
 		c.device.text = "frei"
 		c.kind = ""
 		c.device_icon.queue_redraw()
-		c.badge.visible = false
+		c.badge.modulate.a = 0.0
 		c.empty.visible = true
 		c.info.visible = false
-		c.keys.visible = false
+		c.keys.modulate.a = 0.0
 		return
 	var seat: Dictionary = _seats[i]
 	var idx: int = seat.idx
@@ -1038,10 +1049,11 @@ func _refresh_card(i: int) -> void:
 	c.crest.texture = crest
 	c.crest.visible = crest != null
 	c.symbol.visible = crest == null
-	c.name.text = _people_name(idx)
+	UITheme.set_fit_text(c.name, _people_name(idx))
 	c.name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
-	c.arrow_l.visible = not locked
-	c.arrow_r.visible = not locked
+	# Pfeile nur ausblenden (unsichtbar, Platz bleibt): Wappen und Karte stehen fest.
+	c.arrow_l.modulate.a = 0.0 if locked else 1.0
+	c.arrow_r.modulate.a = 0.0 if locked else 1.0
 	c.playstyle.text = str(p.get("playstyle", ""))
 	for k in c.strip_syms.size():
 		var s = c.strip_syms[k]
@@ -1050,12 +1062,12 @@ func _refresh_card(i: int) -> void:
 		var other := _locked_by_other(k, i)
 		var pc := _people_color(k)
 		s.color = Color(pc.lerp(UITheme.WOOD_DARK, 0.65), 0.6) if other else pc
-		s.custom_minimum_size = Vector2(28, 28) if k == idx else Vector2(20, 20)
+		s.fill = 1.0 if k == idx else 0.72
 
-	c.badge.visible = locked
+	c.badge.modulate.a = 1.0 if locked else 0.0
 
 	var state := "%s|%s|%s|%s" % [kind, "locked" if locked else ("taken" if taken else "open"), i, _footer_kind()]
-	c.keys.visible = true
+	c.keys.modulate.a = 1.0
 	if c.keys_state != state:
 		c.keys_state = state
 		for ch in c.keys.get_children():
