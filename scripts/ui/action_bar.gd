@@ -67,7 +67,9 @@ func _render() -> void:
 		var l := Label.new()
 		l.text = str(it.get("text", ""))
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", 18)
+		l.add_theme_font_size_override("font_size", 17)
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.clip_text = true
 		l.add_theme_color_override("font_color", text_color(enabled, selected))
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 		cell.add_child(l)
@@ -86,8 +88,8 @@ func _render() -> void:
 static func tile_style(enabled: bool, selected: bool) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.set_corner_radius_all(8)
-	s.content_margin_left = 6
-	s.content_margin_right = 6
+	s.content_margin_left = 3
+	s.content_margin_right = 3
 	s.content_margin_top = 6
 	s.content_margin_bottom = 6
 	s.border_color = UITheme.INK

@@ -305,7 +305,8 @@ func _board_visible_error(gs) -> String:
 	print("UI_FUZZ Brettausschnitt: Brett %s im freien Bereich %s (Bild %s)" % [b, free, size])
 	if not free.grow(1.0).encloses(b):
 		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [b, free]
-	if b.size.x < free.size.x * 0.95 and b.size.y < free.size.y * 0.95:
+	var inner := free.grow(-gs.view.fit_pad() * size.y)
+	if b.size.x < inner.size.x * 0.95 and b.size.y < inner.size.y * 0.95:
 		return "Brett nutzt den freien Bereich nicht aus: Brett %s, frei %s." % [b, free]
 	return ""
 

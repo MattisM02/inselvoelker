@@ -37,7 +37,7 @@ var pause_menu: Control
 var _gain_text := ""
 ## Läuft die Würfelanimation: was nach dem Wurf geschieht (sonst ungültig).
 var _rolling: Callable
-var roll_seconds := 0.9
+var roll_seconds := 0.7
 
 
 func start(seed_value := DEFAULT_SEED) -> void:
@@ -398,6 +398,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "Würfel: %d + %d = %d" % [d.dice[0], d.dice[1], d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
+			if hud:
+				hud.show_roll(int(d.sum), view.dice_screen_pos() if view else Vector2.INF)
 		"built":
 			text = "%s baut %s." % [game.players[d.player].display_name(), {"road": "eine Straße", "settlement": "eine Siedlung", "city": "eine Stadt"}[d.kind]]
 		"bank_trade":

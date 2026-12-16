@@ -58,7 +58,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_hills",
 	]
 	for t in tests:
 		_current = t
@@ -1619,3 +1619,23 @@ func test_board_sync_incremental() -> void:
 	check(BoardView.model_scene("settlement_bergvolk") == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
 	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
 	bv.free()
+
+
+## Geländeprofil je Landschaft (designkonzept_v2): Höhenreihenfolge, flache Randzone, Chip-Terrasse.
+func test_board_hills() -> void:
+	# Höhenreihenfolge und flache Randzone.
+	var order := ["desert", "fields", "pasture", "forest", "hills", "mountains"]
+	for k in order.size() - 1:
+		check(BoardView.relief_max(order[k]) < BoardView.relief_max(order[k + 1]), "%s niedriger als %s" % [order[k], order[k + 1]])
+	for t in order:
+		var peak := 0.0
+		for x in range(-8, 9):
+			for z in range(-8, 9):
+				var p := Vector2(x, z) / 10.0
+				var hgt: float = BoardView.relief(t, p.x, p.y)
+				peak = maxf(peak, hgt)
+				if p.length() > BoardView.RIM_R:
+					eq(hgt, 0.0, "%s: Randzone flach bei %s" % [t, p])
+		check(peak <= BoardView.relief_max(t) + 0.03, "%s: nicht höher als im Profil" % t)
+		eq(BoardView.relief(t, BoardView.TERRACE_C.x, BoardView.TERRACE_C.y), BoardView.TERRACE_H, "%s: Chip-Terrasse flach" % t)
+	check(BoardView.relief("mountains", -0.17, -0.22) > 0.5, "Gebirge: hoher Gipfel hinten")

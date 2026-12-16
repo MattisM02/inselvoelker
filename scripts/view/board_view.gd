@@ -1,5 +1,5 @@
 extends Node3D
-## 3D-Ansicht des Spielbretts: Tisch, Insel, Zahlenchips, Häfen, Figuren, Sturm, Würfel und Zielmarker.
+## 3D-Ansicht des Spielbretts: Insel im Meer, Zahlenchips, Häfen, Figuren, Sturm, Würfel und Zielmarker.
 ## Nur Darstellung, keine Spiellogik. 2D-Brettkoordinaten (x, y) werden zu 3D (x, Höhe, y).
 ##
 ## Platzhalter austauschen: Jede Figur und jedes Feld wird über _instance(name, ...) erzeugt.
@@ -9,32 +9,57 @@ extends Node3D
 ## tile_coast (Meer neben Land, sonst tile_sea), tile_sea, number_chip, harbor, storm, die,
 ## road / settlement / city, jeweils zuerst als <name>_<volk-id> (z. B. settlement_bergvolk, wird
 ## unverändert benutzt), sonst <name> (wird in Spielerfarbe eingefärbt), sonst Primitiv.
-## Feld-Deko: deco_<landschaft> (z. B. deco_forest) wird je Landfeld dreimal am Rand aufgestellt,
+## Feld-Deko: deco_<landschaft> (z. B. deco_forest) steht je Landfeld dreimal im hinteren Innenbereich,
 ## sonst Primitiv-Deko. Die Platte selbst kommt aus dem Code (Shader assets/shaders/terrain.gdshader).
 ## Konventionen für GLBs: 1 Einheit = Kantenlänge eines Felds, Ursprung in der Mitte der Unterseite,
 ## Straßen liegen entlang +X, Felder sind spitz oben (Ecken bei -30°, 30°, 90° ...), Oberseite auf TILE_H.
 
 const Res = preload("res://scripts/core/res.gd")
+const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 const MODEL_DIR := "res://assets/models/"
 
 const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
-const TILE_SCALE := 0.975  # schmale Fuge zwischen den Feldern
-## Würfel treiben auf dem Wasser vor der Insel.
+const TILE_SCALE := 0.96  # Fuge 0,04 E zwischen den Feldern
+## Geländeprofil je Landschaft (designkonzept_v2, Abschnitt 2): höchste Erhebung über der flachen Randzone.
+## Reihenfolge Wüste < Acker < Weide < Wald < Hügel < Gebirge.
+const RELIEF_MAX := {
+	"desert": 0.06, "fields": 0.08, "pasture": 0.14, "forest": 0.16, "hills": 0.3, "mountains": 0.6,
+}
+const RIM_R := 0.82  # ab hier (1 = Ecke) ist jedes Feld flach: Platz für Straßen und Gebäude
+const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
+const TERRACE_R := 0.3
+const TERRACE_H := 0.04
+const HILL_SUBDIV := 7  # Unterteilung je Sechstel des Höhenfelds (6 × 7² = 294 Dreiecke)
+## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
+const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
+## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
+const SOCKET_COLOR := Color("#5b3a22")
+const BEACH_COLOR := Color("#f0dfae")
+const SHALLOW_COLOR := Color("#5fc3d6")
+const FOAM_COLOR := Color("#f4fbff")
+const BEACH_W := 0.28
+const SOCKET_W := 0.38
+const SHALLOW_W := 0.95
+## Würfel treiben auf dem Wasser vor der Insel; Kantenlänge im Bild (Pixel bei 720 Zeilen, 1080p: 96).
 const DICE_Y := SEA_H
-## Strand unter jedem Landfeld: etwas breiter als die Platte, reicht unter die Wasseroberfläche.
-const BEACH_SCALE := 1.12
-const BEACH_COLOR := Color("#ecd49a")
-const PIECE_SCALE := 1.85  # Gebäudegröße relativ zu den Primitiv-Maßen
+const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel so ~64 px
+const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
+## Bewegung: höchstens so viele hüpfende Schafe (CPU-bewegte Objekte, Budget 40 insgesamt).
+const MAX_SMOKE := 8
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
 const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
 const OUTLINE_SHADER := preload("res://assets/shaders/outline.gdshader")
+const PROP_TOON_SHADER := preload("res://assets/shaders/prop_toon.gdshader")
+const PROP_OUTLINE_SHADER := preload("res://assets/shaders/prop_outline.gdshader")
+const SMOKE_SHADER := preload("res://assets/shaders/smoke.gdshader")
+const SEA_SHADER := preload("res://assets/shaders/sea.gdshader")
 const TERRAIN_IDS := {
 	"forest": 0, "hills": 1, "pasture": 2, "fields": 3, "mountains": 4, "desert": 5, "sea": 6,
 }
-const ICON_SIZE := 0.3  # Kantenlänge des Rohstoffsymbols auf dem Feld
+const ICON_SIZE := 0.13  # Kantenlänge des Rohstoffsymbols oben auf dem Chip
 
 const TERRAIN_COLORS := {
 	"forest": Color("#2e6b34"),
@@ -71,6 +96,15 @@ var _cam_ready := false
 ## Würfelplatz im Bild (Pixel) und Bildgröße: die Würfel bleiben dort, auch wenn die Kamera zoomt.
 var _dice_px := Vector2.INF
 var _view_size := Vector2(1280, 720)
+## Lebendiges Brett: wiegende Deko [node, phase], laufende Schafe [node, mitte, radius, tempo, phase],
+## Zusammengefasste Figuren (MultiMeshes), nach jeder Änderung aus _pieces neu gebaut.
+var _pieces_batch: Node3D = null
+## Möwen [node, radius, höhe, tempo, phase] (die einzigen CPU-bewegten Teile neben Schaum und Würfeln).
+var _gulls: Array = []
+var _foam: Node3D = null
+var _smoke_count := 0
+## Wind-/Wellenstärke für alles Lebendige (1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“).
+var _calm := 1.0
 ## Würfel rollen gerade (Sekunden seit Beginn, -1 = ruhig).
 var _rolling := -1.0
 var _roll_flip := 0.0
@@ -101,6 +135,7 @@ func build(game) -> void:
 		c.queue_free()
 	_static = _layer("Static")
 	_pieces = _layer("Pieces")
+	_pieces_batch = _layer("PiecesBatch")
 	_markers = _layer("Markers")
 	_dice = _layer("Dice")
 	_selected_node = null
@@ -109,6 +144,9 @@ func build(game) -> void:
 	_selected = -1
 	_dice_anchor = Vector3.INF
 	_piece_nodes = {}
+	_gulls = []
+	_foam = null
+	_smoke_count = 0
 	_fit = {}
 	_cam_ready = false
 	_focus = Vector3.INF
@@ -118,10 +156,15 @@ func build(game) -> void:
 	_zoom = default_zoom(_board.radius if _board != null else 2)
 	_build_environment()
 	_build_sea()
+	_build_base()
+	_build_gulls()
 	for i in _board.hexes.size():
 		_build_hex(i)
 	for i in _board.harbors.size():
 		_build_harbor(i)
+	# Gleiche Meshes mit gleichem Material: ein Draw Call statt vieler (Budget 120).
+	_batch(_static, _static)
+	_build_smoke()
 	_build_camera()
 	sync(game)
 
@@ -167,9 +210,97 @@ func sync(game) -> void:
 		_pieces.add_child(node)
 		_piece_nodes[key] = node
 		changed = true
+	if changed:
+		_rebatch_pieces()
 	# Die Auswahl zeigt je nach Gebäude am Platz Siedlung oder Stadt als Vorschau.
 	if changed and _selected >= 0:
 		_build_selected()
+
+
+## Figuren neu zusammenfassen: Straßen gleicher Völker, Siedlungen, Städte je ein MultiMesh.
+func _rebatch_pieces() -> void:
+	_clear(_pieces_batch)
+	_batch(_pieces, _pieces_batch)
+
+
+# --- Zusammenfassen (Draw Calls sparen) -----------------------------------------------
+
+## Fasst alle sichtbaren, unbewegten MeshInstance3D unter root mit gleichem Mesh, gleichen Materialien und
+## gleicher Schatteneinstellung zu je einem MultiMeshInstance3D unter target zusammen und blendet die
+## Einzelstücke aus (die Knoten bleiben, z. B. für Tests und Auswahl). Bewegte Teile (Schafe, Möwen, Rauch,
+## Sturm) bleiben einzeln. Der Wind im Requisiten-Shader wirkt je Instanz weiter (MODEL_MATRIX).
+func _batch(root: Node3D, target: Node3D) -> void:
+	var groups := {}
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not _batchable(mi, root):
+			continue
+		var mats: Array = []
+		for si in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(si)
+			mats.append(m.get_instance_id() if m != null else 0)
+		var key := "%d|%s|%d" % [mi.mesh.get_rid().get_id(), str(mats), mi.cast_shadow]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(mi)
+	for key in groups:
+		var list: Array = groups[key]
+		if list.size() < 2:
+			continue
+		var first: MeshInstance3D = list[0]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh_with_materials(first)
+		mm.instance_count = list.size()
+		for k in list.size():
+			mm.set_instance_transform(k, _relative_transform(list[k], root))
+			list[k].visible = false
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Batch"
+		mmi.multimesh = mm
+		mmi.cast_shadow = first.cast_shadow
+		if first.mesh.get_surface_count() == 1 and first.get_active_material(0) != null:
+			mmi.material_override = first.get_active_material(0)
+		target.add_child(mmi)
+
+
+func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
+	if not mi.visible:
+		return false
+	var n: Node = mi.get_parent()
+	while n != null and n != root:
+		var nm := String(n.name)
+		if not (n as Node3D).visible or nm.begins_with("Gull") or nm == "Smoke" or n == _storm_node:
+			return false
+		n = n.get_parent()
+	return true
+
+
+func _relative_transform(n: Node3D, root: Node3D) -> Transform3D:
+	var t := n.transform
+	var p: Node = n.get_parent()
+	while p != null and p != root:
+		t = (p as Node3D).transform * t
+		p = p.get_parent()
+	return t
+
+
+## Mesh für das MultiMesh: bei mehreren Flächen eine Kopie, in der die aktiven Materialien eingetragen sind.
+func _mesh_with_materials(mi: MeshInstance3D) -> Mesh:
+	if mi.mesh.get_surface_count() == 1 or not (mi.mesh is ArrayMesh):
+		return mi.mesh
+	var key := "mm_%d_%d" % [mi.mesh.get_instance_id(), mi.get_active_material(0).get_instance_id() if mi.get_active_material(0) else 0]
+	if not _mat_cache.has(key):
+		var copy: ArrayMesh = mi.mesh.duplicate()
+		for si in copy.get_surface_count():
+			copy.surface_set_material(si, mi.get_active_material(si))
+		_mat_cache[key] = copy
+	return _mat_cache[key]
+
+
+## Bildpunkt der Würfel (Mitte, in Koordinaten des Viewports); INF vor dem ersten Einpassen.
+func dice_screen_pos() -> Vector2:
+	return _dice_px
 
 
 ## Zahl der Figuren-Knoten (Straßen, Gebäude, Sturm) – für Tests.
@@ -225,7 +356,9 @@ func set_selected(id: int) -> void:
 const ZOOM_MIN := 0.45
 const ZOOM_STEP := 0.15
 ## Wie schnell die Kamera ihrem Ziel folgt (je Sekunde, exponentiell).
-const CAMERA_FOLLOW := 5.0
+const CAMERA_FOLLOW := 12.0  # ~250 ms bis fast am Ziel, weich auslaufend
+## In der Gesamtansicht folgt die Kamera der Auswahl nur leicht (6 % des Abstands zur Mitte).
+const FOLLOW_OVERVIEW := 0.06
 
 
 ## Näher heran (d < 0) oder weiter weg (d > 0), in Grenzen: ganz weg = die ganze Insel.
@@ -266,7 +399,7 @@ func camera_goal() -> Dictionary:
 		var off := f - center
 		if off.length() > r:
 			off = off.normalized() * r
-		goal = center + off * t
+		goal = center + off * lerpf(FOLLOW_OVERVIEW, 1.0, t)
 	var dir: Vector3 = _fit.position - _fit.target
 	return {"position": goal + dir * _zoom, "target": goal}
 
@@ -301,7 +434,12 @@ func world_pos(kind: String, id: int) -> Vector3:
 			return _v3(_board.edge_mid(id), TILE_H)
 		"hex":
 			var h = _board.hexes[id]
-			return _v3(h.pos, TILE_H if h.land else SEA_H)
+			if not h.land:
+				return _v3(h.pos, SEA_H)
+			# Mitte der Chip-Terrasse (bei der Wüste ohne Chip die Feldmitte).
+			if int(h.number) > 0:
+				return _v3(h.pos + TERRACE_C, TILE_H + TERRACE_H + 0.04)
+			return _v3(h.pos, TILE_H + relief(h.terrain, 0.0, 0.0, false))
 	return Vector3.ZERO
 
 
@@ -412,11 +550,45 @@ func _process(delta: float) -> void:
 			var mat = m.material_override
 			if mat is StandardMaterial3D:
 				mat.emission_energy_multiplier = e
+	_animate_life()
 	if _storm_node != null and is_instance_valid(_storm_node):
 		var c := _storm_node.get_node_or_null("Cloud")
 		if c != null:
 			c.position.y = 1.0 + 0.05 * sin(_time * 1.6)
 			c.rotation.y = _time * 0.2
+
+
+## Lebendiges Brett: Wind, Rauch und Wasser laufen im Shader; hier nur wenige Knoten (Schafe, Möwen,
+## Schaumlinie; zusammen höchstens 40 CPU-bewegte Objekte).
+func _animate_life() -> void:
+	if _calm <= 0.0:
+		return
+	for g in _gulls:
+		var node: Node3D = g[0]
+		var a: float = _time * g[3] + g[4]
+		node.position = Vector3(cos(a) * g[1], g[2] + sin(_time * 0.7 + g[4]) * 0.15, sin(a) * g[1])
+		node.rotation.y = -a
+		var flap := sin(_time * 7.0 + g[4]) * 0.45
+		node.get_child(0).rotation.x = flap
+		node.get_child(1).rotation.x = -flap
+	if _foam != null:
+		# Schaumlinie am Sockel pulsiert um 0,03 E (Periode 3,5 s).
+		var k := 1.0 + 0.03 * sin(_time * TAU / 3.5) * _calm / maxf(1.0, float(_board.radius + 1) * 1.73)
+		_foam.scale = Vector3(k, 1.0, k)
+
+
+## Stärke aller Umgebungsbewegung: 1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“
+## (dann steht alles außer dem Wasser still).
+func set_calm(v: float) -> void:
+	_calm = v
+	for key in _mat_cache:
+		var m = _mat_cache[key]
+		if m is ShaderMaterial and m.shader == SMOKE_SHADER:
+			m.set_shader_parameter("calm", v)
+		if m is ShaderMaterial and m.shader == PROP_TOON_SHADER:
+			m.set_shader_parameter("calm", v)
+			if m.next_pass is ShaderMaterial:
+				m.next_pass.set_shader_parameter("calm", v)
 
 
 func _layer(n: String) -> Node3D:
@@ -447,14 +619,9 @@ func _build_environment() -> void:
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	# Leichter Dunst macht den Horizont weich (nicht den Himmel).
-	env.fog_enabled = true
-	env.fog_light_color = Color("#bfe6f2")
-	env.fog_density = 0.006
-	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#ffe2c0")
-	env.ambient_light_energy = 0.38
+	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -468,11 +635,12 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color("#fff1dc")
-	sun.light_energy = 1.05
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 40.0
-	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_static.add_child(sun)
 
 	var fill := DirectionalLight3D.new()
@@ -483,17 +651,81 @@ func _build_environment() -> void:
 	_static.add_child(fill)
 
 
-## Meer bis zum Horizont, im selben Wellen-Material wie früher die Meerfelder (die entfallen).
+## Drei Möwen kreisen über dem Wasser rund um die Insel.
+func _build_gulls() -> void:
+	var wing := BoxMesh.new()
+	wing.size = Vector3(0.05, 0.012, 0.2)
+	var mat := _matte(Color("#fbfbf7"))
+	for k in 3:
+		var g := Node3D.new()
+		g.name = "Gull%d" % k
+		for side in [-1.0, 1.0]:
+			var w := MeshInstance3D.new()
+			w.mesh = wing
+			w.material_override = mat
+			w.position = Vector3(0, 0, side * 0.1)
+			g.add_child(w)  # wirft einen Schatten aufs Wasser
+		_static.add_child(g)
+		var r := 5.0 * _scale() + 0.6 * k
+		_gulls.append([g, r, 3.0 - 0.3 * k, TAU / (25.0 + 3.0 * k), k * 2.1])
+
+
+## Meer (60 × 60 E je Standardbrett): eigener Shader mit Farbstufen, Wellenkämmen und sanften Vertex-Wellen.
 func _build_sea() -> void:
 	var sea := MeshInstance3D.new()
 	sea.name = "Sea"
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(600, 600)
+	pm.size = Vector2(60, 60) * maxf(1.0, _scale())
+	pm.subdivide_width = 90
+	pm.subdivide_depth = 90
 	sea.mesh = pm
 	sea.position = Vector3(0, SEA_H - 0.01, 0)
-	sea.material_override = _terrain_mat("sea", TERRAIN_COLORS["sea"])
+	var m := ShaderMaterial.new()
+	m.shader = SEA_SHADER
+	sea.material_override = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static.add_child(sea)
+
+
+## Unter der Insel, je eine Fläche für das ganze Brett (wenige Draw Calls): flaches Wasser, Schaumlinie,
+## dunkler Holzsockel und Strandrand aus hellem Karton.
+func _build_base() -> void:
+	var layers := [
+		["Shallow", SOCKET_W + SHALLOW_W, SEA_H - 0.2, SEA_H + 0.02, SHALLOW_COLOR],
+		["Foam", SOCKET_W + 0.07, SEA_H - 0.2, SEA_H + 0.03, FOAM_COLOR],
+		["Socket", SOCKET_W, SEA_H - 0.3, SEA_H + 0.06, SOCKET_COLOR],
+		["Beach", BEACH_W, SEA_H - 0.3, TILE_H - 0.02, BEACH_COLOR],
+	]
+	for l in layers:
+		var mi := MeshInstance3D.new()
+		mi.name = l[0]
+		mi.mesh = _land_union_mesh(1.0 + l[1], l[2], l[3])
+		mi.material_override = _matte(l[4], 0.95)
+		if l[0] == "Shallow" or l[0] == "Foam":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_static.add_child(mi)
+		if l[0] == "Foam":
+			_foam = mi
+
+
+## Alle Landfelder als Sechseck-Prismen (Eckradius r) in einem Mesh; die Vereinigung ergibt den Inselumriss.
+func _land_union_mesh(r: float, y0: float, y1: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for h in _board.hexes:
+		if not h.land:
+			continue
+		var o := Vector3(h.pos.x, 0, h.pos.y)
+		for i in 6:
+			var a0 := deg_to_rad(60.0 * i - 30.0)
+			var a1 := deg_to_rad(60.0 * (i + 1) - 30.0)
+			var p := o + Vector3(cos(a0), 0, sin(a0)) * r
+			var q := o + Vector3(cos(a1), 0, sin(a1)) * r
+			_tri(st, o + Vector3(0, y1, 0), p + Vector3(0, y1, 0), q + Vector3(0, y1, 0), Vector3.UP)
+			var n := Vector3(cos(deg_to_rad(60.0 * i)), 0, sin(deg_to_rad(60.0 * i)))
+			_tri(st, p + Vector3(0, y0, 0), p + Vector3(0, y1, 0), q + Vector3(0, y1, 0), n)
+			_tri(st, p + Vector3(0, y0, 0), q + Vector3(0, y1, 0), q + Vector3(0, y0, 0), n)
+	return st.commit()
 
 
 func _build_hex(i: int) -> void:
@@ -502,26 +734,12 @@ func _build_hex(i: int) -> void:
 	if not h.land:
 		return
 	var terrain: String = h.terrain
-	var node := _instance("tile_" + terrain, _make_tile.bind(terrain))
+	var node := _make_tile(terrain, int(h.number) > 0)
 	node.name = "Hex%d" % i
 	node.position = _v3(h.pos, 0.0)
 	_static.add_child(node)
-	# Sandstrand unter der Platte: so ragt die Insel aus dem Wasser.
-	var beach := MeshInstance3D.new()
-	beach.name = "Beach%d" % i
-	beach.mesh = _beach_mesh()
-	beach.material_override = _matte(BEACH_COLOR, 0.95)
-	beach.position = node.position
-	_static.add_child(beach)
-	if h.land and int(h.number) > 0:
+	if int(h.number) > 0:
 		_build_chip(i)
-
-
-## Strandsockel eines Landfelds (einmal je Brett gebaut und geteilt).
-func _beach_mesh() -> Mesh:
-	if not _mat_cache.has("beach_mesh"):
-		_mat_cache["beach_mesh"] = _hex_prism_mesh(BEACH_SCALE, SEA_H - 0.25, TILE_H - 0.06)
-	return _mat_cache["beach_mesh"]
 
 
 func _touches_land(i: int) -> bool:
@@ -531,71 +749,276 @@ func _touches_land(i: int) -> bool:
 	return false
 
 
-func _make_tile(terrain: String) -> Node3D:
+func _make_tile(terrain: String, terrace := true) -> Node3D:
 	var root := Node3D.new()
 	var col: Color = TERRAIN_COLORS.get(terrain, Color.MAGENTA)
 	var top := SEA_H if terrain == "sea" else TILE_H
 	var m := MeshInstance3D.new()
-	m.mesh = _hex_prism_mesh(TILE_SCALE, 0.0, top)
+	if not _mat_cache.has("prism_%.2f" % top):
+		_mat_cache["prism_%.2f" % top] = _hex_prism_mesh(TILE_SCALE, 0.0, top)
+	m.mesh = _mat_cache["prism_%.2f" % top]
 	m.material_override = _terrain_mat(terrain, col)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(m)
 	if terrain == "sea":
 		return root
-	_add_res_icon(root, terrain, top)
+	# Gewölbte Oberseite nach Höhenprofil; Randzone flach, vorne die Chip-Terrasse.
+	var hill := MeshInstance3D.new()
+	hill.name = "Hill"
+	hill.mesh = _hill_mesh(terrain, terrace)
+	hill.material_override = m.material_override
+	# Wirft Schatten (Relief), bekommt ihn aber vor allem von Requisiten und Figuren.
+	root.add_child(hill)
 	var deco := _load_model("deco_" + terrain)
-	if deco != null:
-		var n := 2 if terrain == "desert" else 3
-		for k in n:
-			var d: Node3D = deco if k == 0 else _load_model("deco_" + terrain)
-			var a := deg_to_rad(120.0 * k)
-			d.position = _v3(Vector2(0.55, 0).rotated(a), top)
-			d.rotation.y = a * 1.7 + 0.4  # gleiche Requisiten nicht alle gleich ausgerichtet
-			root.add_child(d)
-		return root
-	# Kleine Deko in Feldmitte-Nähe, damit Landschaften auch ohne Farbe erkennbar sind.
-	var spots: Array[Vector2] = []
-	for a in [0.0, 120.0, 240.0]:
-		spots.append(Vector2(0.55, 0).rotated(deg_to_rad(a)))
+	var spots: Array = PROP_SPOTS.duplicate()
+	if terrain == "desert":
+		spots.pop_back()
+	var wind := 0.0
 	match terrain:
 		"forest":
-			for p in spots:
-				_deco_tree(root, p, top)
-		"mountains":
-			for p in spots:
-				_deco(root, _cone(0.17, 0.32, 5), Color("#6d7178"), p, top + 0.16)
-				_deco(root, _cone(0.062, 0.12, 5), Color("#f2f2f2"), p, top + 0.265)
-		"hills":
-			for p in spots:
+			wind = 0.05
+		"fields":
+			wind = 0.06
+		"desert":
+			wind = 0.03
+	if deco != null:
+		for k in spots.size():
+			var d: Node3D = deco if k == 0 else _load_model("deco_" + terrain)
+			var p: Vector2 = spots[k]
+			d.position = _v3(p, TILE_H + relief(terrain, p.x, p.y, terrace))
+			d.rotation.y = 0.9 * k + 0.4  # gleiche Requisiten nicht alle gleich ausgerichtet
+			# Weide: die Schafgruppe hüpft ab und zu und dreht sich dabei (im Shader).
+			_toon_prop(d, wind, 0.04 if terrain == "pasture" else 0.0)
+			root.add_child(d)
+	else:
+		_primitive_props(root, terrain, spots, terrace)
+		_add_sheep(root, terrain, terrace)
+	if terrain == "hills":
+		_add_smoke(root, _v3(spots[0], TILE_H + relief(terrain, spots[0].x, spots[0].y, terrace) + 0.25))
+	return root
+
+
+## Requisiten als Primitive, falls deco_<landschaft>.glb fehlt.
+func _primitive_props(root: Node3D, terrain: String, spots: Array, terrace: bool) -> void:
+	for p in spots:
+		var y := TILE_H + relief(terrain, p.x, p.y, terrace)
+		match terrain:
+			"forest":
+				var tree := Node3D.new()
+				tree.position = _v3(p, y)
+				root.add_child(tree)
+				_deco_tree(tree, Vector2.ZERO, 0.0)
+			"mountains":
+				_deco(root, _cone(0.062, 0.12, 5), Color("#f2f2f2"), p, y + 0.06)
+			"hills":
 				var s := SphereMesh.new()
-				s.radius = 0.15
-				s.height = 0.2
+				s.radius = 0.12
+				s.height = 0.16
 				s.is_hemisphere = true
 				s.radial_segments = 8
 				s.rings = 3
-				_deco(root, s, Color("#a44c22"), p, top)
-		"pasture":
-			for p in spots:
+				_deco(root, s, Color("#a44c22"), p, y)
+			"fields":
 				var b := BoxMesh.new()
-				b.size = Vector3(0.14, 0.08, 0.09)
-				_deco(root, b, Color("#f4f1e8"), p, top + 0.04)
-				var hd := BoxMesh.new()
-				hd.size = Vector3(0.05, 0.05, 0.05)
-				_deco(root, hd, Color("#3a3a3a"), p + Vector2(0.08, 0), top + 0.07)
-		"fields":
-			for p in spots:
-				var b := BoxMesh.new()
-				b.size = Vector3(0.28, 0.05, 0.06)
+				b.size = Vector3(0.24, 0.05, 0.06)
 				for k in 3:
-					_deco(root, b, Color("#c99a22"), p + Vector2(0, (k - 1) * 0.09), top + 0.025)
-		"desert":
-			for p in [spots[0], spots[2]]:
+					_deco(root, b, Color("#c99a22"), p + Vector2(0, (k - 1) * 0.08), y + 0.025)
+			"desert":
 				var c := CylinderMesh.new()
 				c.top_radius = 0.035
 				c.bottom_radius = 0.04
 				c.height = 0.2
 				c.radial_segments = 6
-				_deco(root, c, Color("#5d8a3a"), p, top + 0.1)
-	return root
+				_deco(root, c, Color("#5d8a3a"), p, y + 0.1)
+
+
+## Comic-Look für Requisiten (3 Lichtstufen, Kontur 0,010) mit Wind im Shader (wind 0 = starr).
+func _toon_prop(n: Node3D, wind: float, hop := 0.0) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			m.set_surface_override_material(i, _toon_mat(m.get_active_material(i), wind, hop))
+
+
+## Comic-Material mit Kontur, Wind und Hüpfen (je Ausgangsmaterial und Einstellung einmal gebaut).
+func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
+	var key := "prop_%d_%.3f_%.3f" % [src.get_instance_id() if src != null else 0, wind, hop]
+	if not _mat_cache.has(key):
+		var t := ShaderMaterial.new()
+		t.shader = PROP_TOON_SHADER
+		t.set_shader_parameter("wind", wind)
+		t.set_shader_parameter("hop", hop)
+		if src is BaseMaterial3D:
+			t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
+			t.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
+		var o := ShaderMaterial.new()
+		o.shader = PROP_OUTLINE_SHADER
+		o.set_shader_parameter("wind", wind)
+		o.set_shader_parameter("hop", hop)
+		t.next_pass = o
+		_mat_cache[key] = t
+	return _mat_cache[key]
+
+
+## Geländehöhe über der flachen Randzone an Stelle (x, z) eines Felds (Eckradius 1, +z zur Kamera).
+## Randzone (r > RIM_R) immer 0; die Chip-Terrasse vorne ist flach auf TERRACE_H; die Masse liegt hinten.
+static func relief(terrain: String, x: float, z: float, terrace := true) -> float:
+	var r := Vector2(x, z).length()
+	var inner := 1.0 - smoothstep(RIM_R - 0.2, RIM_R, r)
+	var h := 0.0
+	var top: float = RELIEF_MAX.get(terrain, 0.0)
+	match terrain:
+		"forest":
+			h = top * _bump(x, z + 0.2, 0.62)
+		"pasture":
+			h = top * maxf(_bump(x + 0.24, z + 0.12, 0.36), _bump(x - 0.22, z + 0.3, 0.34))
+		"fields":
+			h = top * smoothstep(0.35, -0.6, z)
+		"hills":
+			var d := 0.3 * _bump(x, z + 0.22, 0.66)
+			h = floorf((d + 0.015) / 0.1) * 0.1
+		"mountains":
+			var a := clampf(1.0 - Vector2(x + 0.17, z + 0.22).length() / 0.48, 0.0, 1.0)
+			var b := clampf(1.0 - Vector2(x - 0.22, z + 0.12).length() / 0.42, 0.0, 1.0)
+			h = maxf(top * a, top * 0.78 * b) + 0.025 * sin(x * 23.0) * sin(z * 19.0) * maxf(a, b)
+		"desert":
+			h = top * (0.5 + 0.5 * sin((x * 0.8 - z * 0.6) * 9.5)) * smoothstep(0.75, 0.2, r)
+	h = maxf(h, 0.0) * inner
+	if terrace:
+		var t := 1.0 - smoothstep(TERRACE_R, TERRACE_R + 0.08, Vector2(x, z).distance_to(TERRACE_C))
+		h = lerpf(h, TERRACE_H, t)
+	return h
+
+
+static func _bump(x: float, z: float, rad: float) -> float:
+	var b := clampf(1.0 - (x * x + z * z) / (rad * rad), 0.0, 1.0)
+	return b * b * (3.0 - 2.0 * b)
+
+
+## Höchste Geländehöhe einer Landschaft (für Tests und Reihenfolge).
+static func relief_max(terrain: String) -> float:
+	return float(RELIEF_MAX.get(terrain, 0.0))
+
+
+## Gewölbte Feldoberseite als Höhenfeld: jedes Sechstel in HILL_SUBDIV² Dreiecke, flach schattiert
+## (Comic), je Landschaft einmal gebaut und geteilt.
+func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
+	var key := "hill_%s_%s" % [terrain, terrace]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := HILL_SUBDIV
+	for sec in 6:
+		var a0 := deg_to_rad(60.0 * sec - 30.0)
+		var a1 := deg_to_rad(60.0 * (sec + 1) - 30.0)
+		var c0 := Vector2(cos(a0), sin(a0)) * TILE_SCALE
+		var c1 := Vector2(cos(a1), sin(a1)) * TILE_SCALE
+		# Punkt (i, j) im Dreieck Mitte–c0–c1: i Schritte Richtung c0, j Richtung c1 (i + j <= n).
+		var pt := func(i: int, j: int) -> Vector3:
+			var p: Vector2 = c0 * (float(i) / n) + c1 * (float(j) / n)
+			return Vector3(p.x, TILE_H + 0.002 + relief(terrain, p.x, p.y, terrace), p.y)
+		for i in n:
+			for j in n - i:
+				_hill_tri(st, pt.call(i, j), pt.call(i + 1, j), pt.call(i, j + 1))
+				if i + j + 2 <= n:
+					_hill_tri(st, pt.call(i + 1, j), pt.call(i + 1, j + 1), pt.call(i, j + 1))
+	var mesh := st.commit()
+	_mat_cache[key] = mesh
+	return mesh
+
+
+func _hill_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var nrm := (b - a).cross(c - a).normalized()
+	if nrm.y < 0.0:
+		nrm = -nrm
+	_tri(st, a, b, c, nrm)
+
+
+## Schafe auf der Weide: hüpfen einzeln ab und zu und drehen sich dabei (_process).
+func _add_sheep(root: Node3D, terrain: String, terrace: bool) -> void:
+	if terrain != "pasture":
+		return
+	var spots := [Vector2(-0.18, -0.05), Vector2(0.3, -0.48)]
+	for k in spots.size():
+		var p: Vector2 = spots[k]
+		var sheep := MeshInstance3D.new()
+		sheep.name = "Sheep%d" % k
+		sheep.mesh = _shared("sheep", _sheep_mesh)
+		sheep.material_override = _toon_mat(null, 0.0, 0.04)
+		sheep.position = _v3(p, TILE_H + relief(terrain, p.x, p.y, terrace))
+		sheep.rotation.y = 1.3 * k + 0.5
+		root.add_child(sheep)
+
+
+## Schaf aus Rumpf und Kopf in einem Mesh (Farben als Vertexfarben): ein Draw Call für alle Schafe.
+static func _sheep_mesh() -> Mesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for part in [[Vector3(0.12, 0.08, 0.08), Vector3(0, 0.06, 0), Color("#fbf6e8")],
+			[Vector3(0.045, 0.05, 0.05), Vector3(0.075, 0.08, 0), Color("#2e2a26")]]:
+		var a: Array = _box_mesh(part[0]).get_mesh_arrays()
+		var base := verts.size()
+		for v in a[Mesh.ARRAY_VERTEX]:
+			verts.append(v + part[1])
+			cols.append(part[2])
+		norms.append_array(a[Mesh.ARRAY_NORMAL])
+		for i in a[Mesh.ARRAY_INDEX]:
+			idx.append(base + i)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+## Rauchquelle: drei Comic-Wölkchen als Billboards, ganz im Shader animiert (höchstens MAX_SMOKE Quellen).
+func _add_smoke(root: Node3D, pos: Vector3) -> void:
+	if _smoke_count >= MAX_SMOKE:
+		return
+	_smoke_count += 1
+	var smoke := Node3D.new()
+	smoke.name = "Smoke"
+	smoke.position = pos
+	# Nur eine Markierung; _build_smoke() macht aus allen Quellen ein einziges MultiMesh.
+	root.add_child(smoke)
+
+
+## Alle Rauchquellen des Bretts als ein MultiMesh (3 Wölkchen je Quelle, Phase in INSTANCE_CUSTOM).
+func _build_smoke() -> void:
+	var sources: Array = _static.find_children("Smoke", "Node3D", true, false)
+	if sources.is_empty():
+		return
+	if not _mat_cache.has("smoke"):
+		var mat := ShaderMaterial.new()
+		mat.shader = SMOKE_SHADER
+		_mat_cache["smoke"] = mat
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = q
+	mm.instance_count = sources.size() * 3
+	for si in sources.size():
+		var t := _relative_transform(sources[si], _static)
+		t.basis = Basis()
+		for k in 3:
+			mm.set_instance_transform(si * 3 + k, t)
+			mm.set_instance_custom_data(si * 3 + k, Color(k / 3.0 + randf() * 0.1, 0, 0, 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "SmokeBatch"
+	mmi.multimesh = mm
+	mmi.material_override = _mat_cache["smoke"]
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = mm.get_aabb().grow(0.5)
+	_static.add_child(mmi)
 
 
 ## Material der Feldplatte: prozedurale Oberfläche je Landschaft (einmal je Landschaft gebaut).
@@ -607,23 +1030,10 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	m.shader = TERRAIN_SHADER
 	m.set_shader_parameter("terrain", TERRAIN_IDS.get(terrain, 0))
 	m.set_shader_parameter("base_color", col)
+	# Seitenwand in abgedunkelter Feldfarbe (× 0,6), steile Flanken ebenso.
+	m.set_shader_parameter("side_color", col * 0.6)
 	_mat_cache[key] = m
 	return m
-
-
-## Rohstoffsymbol flach auf dem Feld, in der freien Lücke vorne rechts zwischen den Deko-Plätzen.
-func _add_res_icon(root: Node3D, terrain: String, top: float) -> void:
-	if not Res.TERRAIN_RES.has(terrain):
-		return
-	var s := Sprite3D.new()
-	s.name = "ResIcon"
-	s.texture = Res.icon(Res.TERRAIN_RES[terrain])
-	s.pixel_size = ICON_SIZE / float(s.texture.get_width())
-	s.rotation_degrees.x = -90
-	s.position = _v3(Vector2(0.6, 0).rotated(deg_to_rad(60)), top + 0.004)
-	s.shaded = true
-	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	root.add_child(s)
 
 
 func _deco_tree(root: Node3D, p: Vector2, top: float) -> void:
@@ -654,9 +1064,8 @@ func _cone(r: float, h: float, seg: int) -> CylinderMesh:
 	return c  # um die Mitte zentriert
 
 
-## Zahlenchip: Radius und Neigung zur Kamera (Grad).
-const CHIP_R := 0.3
-const CHIP_TILT := 35.0
+## Zahlenchip (Ø 0,52 E, Dicke 0,04): liegt flach auf der Terrasse vor dem Hügel, wird nie verdeckt.
+const CHIP_R := 0.28
 
 
 func _build_chip(i: int) -> void:
@@ -664,45 +1073,80 @@ func _build_chip(i: int) -> void:
 	var num := int(h.number)
 	var hot := num == 6 or num == 8
 	var chip := _instance("number_chip", _make_chip)
-	# Schräg aufgestellt, zur Kamera geneigt: so bleibt die Zahl auch aus dem flachen Blick lesbar.
-	chip.position = _v3(h.pos, TILE_H + CHIP_R * sin(deg_to_rad(CHIP_TILT)) + 0.02)
-	chip.rotation_degrees.x = CHIP_TILT
+	chip.position = _v3(h.pos + TERRACE_C, TILE_H + TERRACE_H)
 	chip.name = "Chip%d" % i
 	_static.add_child(chip)
+	var ink := Color("#b3261e") if hot else Color("#2b2118")
 	var lbl := Label3D.new()
 	lbl.text = str(num)
-	lbl.font_size = 72
-	lbl.pixel_size = 0.004
+	lbl.font = UiTheme.font_bold()  # Alegreya fett
+	lbl.font_size = 110 if hot else 96
+	lbl.pixel_size = 0.0036
 	lbl.outline_size = 0
-	lbl.modulate = Color("#b3261e") if hot else Color("#2b2118")
+	lbl.modulate = ink
 	lbl.rotation_degrees.x = -90
-	lbl.position = Vector3(0, 0.052, -0.03)
+	lbl.position = Vector3(0, 0.045, 0.01)
 	lbl.double_sided = false
+	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chip.add_child(lbl)
-	var pips := Label3D.new()
-	pips.text = "•".repeat(6 - absi(7 - num))
-	pips.font_size = 64
-	pips.pixel_size = 0.004
-	pips.outline_size = 0
-	pips.modulate = lbl.modulate
-	pips.rotation_degrees.x = -90
-	pips.position = Vector3(0, 0.052, 0.15)
-	chip.add_child(pips)
+	# Wahrscheinlichkeitspunkte als kleine Scheiben (lassen sich zusammenfassen, anders als Text).
+	var n_pips := 6 - absi(7 - num)
+	for k in n_pips:
+		var pip := MeshInstance3D.new()
+		pip.mesh = _shared("pip", _cyl_mesh.bind(0.017, 0.006, 8))
+		pip.material_override = _matte(ink)
+		pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pip.position = Vector3((k - (n_pips - 1) * 0.5) * 0.045, 0.043, 0.19)
+		chip.add_child(pip)
+	# Rohstoffsymbol oben am Chip.
+	if Res.TERRAIN_RES.has(h.terrain):
+		var ic := MeshInstance3D.new()
+		ic.name = "ResIcon"
+		ic.mesh = _shared("icon_quad", _icon_quad)
+		ic.material_override = _icon_mat(int(Res.TERRAIN_RES[h.terrain]))
+		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ic.position = Vector3(0, 0.043, -0.165)
+		chip.add_child(ic)
+
+
+func _icon_quad() -> Mesh:
+	var q := PlaneMesh.new()
+	q.size = Vector2(ICON_SIZE, ICON_SIZE)
+	return q
+
+
+## Rohstoffsymbol als flaches, ungeschattetes Bild (je Rohstoff ein Material).
+func _icon_mat(r: int) -> StandardMaterial3D:
+	var key := "icon_%d" % r
+	if not _mat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = Res.icon(r)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_cache[key] = m
+	return _mat_cache[key]
 
 
 func _make_chip() -> Node3D:
 	var root := Node3D.new()
+	# Tintenrand: etwas größere dunkle Scheibe darunter.
+	var rim := MeshInstance3D.new()
+	rim.mesh = _shared("chip_rim", _cyl_mesh.bind(CHIP_R + 0.018, 0.036, 28))
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rim.position.y = 0.018
+	rim.material_override = _matte(Color("#2b1d12"))
+	root.add_child(rim)
 	var m := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = CHIP_R
-	c.bottom_radius = CHIP_R
-	c.height = 0.05
-	c.radial_segments = 24
-	m.mesh = c
-	m.position.y = 0.025
-	m.material_override = _matte(Color("#f3e7c9"))
+	m.mesh = _shared("chip", _cyl_mesh.bind(CHIP_R, 0.04, 28))
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position.y = 0.02
+	m.material_override = _matte(Color("#f1e4c6"))
 	root.add_child(m)
 	return root
+
+
+## Hafenschild: Bildhöhe der Schrift bei fixed_size (Anteil der Bildhöhe je Schriftpunkt × 2·tan(FOV/2)).
+const HARBOR_SIGN_PX := 0.00042
 
 
 func _build_harbor(i: int) -> void:
@@ -724,41 +1168,53 @@ func _build_harbor(i: int) -> void:
 		var p0: Vector2 = v + (mid - v) * 0.25
 		var d := pier_base - p0
 		var plank := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(d.length(), 0.03, 0.06)
-		plank.mesh = bm
+		plank.mesh = _shared("unit_box", _box_mesh.bind(Vector3.ONE))
+		plank.scale = Vector3(d.length(), 0.03, 0.06)
+		plank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plank.material_override = _matte(Color("#8b5e34"))
 		plank.position = _v3((p0 + pier_base) * 0.5, SEA_H + 0.07)
 		plank.rotation.y = atan2(-d.y, d.x)
 		_static.add_child(plank)
 	var res: int = int(hb.resource)
 	var lbl := Label3D.new()
-	lbl.text = "%d:1" % int(hb.rate) if res < 0 else "%d:1 %s" % [int(hb.rate), Res.NAMES[res]]
+	lbl.text = "%d:1 ?" % int(hb.rate) if res < 0 else "%d:1" % int(hb.rate)
 	# Kleines Schild am Steg (Tinte auf Pergament-Umriss), wird von Feldern davor verdeckt.
-	lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# Holztafel-Schild: immer zur Kamera, an allen Häfen gleich groß im Bild (fixed_size, ~28 px bei 1080p).
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.fixed_size = true
+	lbl.font = UiTheme.font_bold()
 	lbl.font_size = 40
-	lbl.pixel_size = 0.0026
+	lbl.pixel_size = HARBOR_SIGN_PX
+	lbl.no_depth_test = true
+	lbl.render_priority = 1
 	lbl.outline_size = 16
 	lbl.outline_modulate = Color("#f1e4c6")
 	lbl.modulate = Color("#1b120b")
 	lbl.position = _v3(mid + out * 0.62, SEA_H + 0.48)
 	_static.add_child(lbl)
+	if res >= 0:
+		# Rohstoff als Symbol rechts neben „2:1“.
+		lbl.offset = Vector2(-26, 0)
+		var ic := Sprite3D.new()
+		ic.texture = Res.icon(res)
+		ic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		ic.fixed_size = true
+		ic.pixel_size = HARBOR_SIGN_PX * 44.0 / float(ic.texture.get_width())
+		ic.offset = Vector2(float(ic.texture.get_width()) * 0.62, 0)
+		ic.no_depth_test = true
+		ic.render_priority = 2
+		ic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		ic.position = lbl.position
+		_static.add_child(ic)
 	# Fähnchen in Rohstofffarbe (weiß = beliebiger Rohstoff).
 	var flag_pos := _v3(mid + out * 0.62, SEA_H)
 	var pole := MeshInstance3D.new()
-	var pc := CylinderMesh.new()
-	pc.top_radius = 0.015
-	pc.bottom_radius = 0.015
-	pc.height = 0.4
-	pc.radial_segments = 6
-	pole.mesh = pc
+	pole.mesh = _shared("pole", _cyl_mesh.bind(0.015, 0.4, 6))
 	pole.position = flag_pos + Vector3(0, 0.2, 0)
 	pole.material_override = _matte(Color("#4a2f18"))
 	_static.add_child(pole)
 	var flag := MeshInstance3D.new()
-	var fb := BoxMesh.new()
-	fb.size = Vector3(0.2, 0.13, 0.02)
-	flag.mesh = fb
+	flag.mesh = _shared("flag", _box_mesh.bind(Vector3(0.2, 0.13, 0.02)))
 	flag.position = flag_pos + Vector3(0.1, 0.33, 0)
 	flag.material_override = _matte(Color("#f4f1e8") if res < 0 else Res.COLORS[res])
 	_static.add_child(flag)
@@ -767,21 +1223,15 @@ func _build_harbor(i: int) -> void:
 func _make_harbor() -> Node3D:
 	var root := Node3D.new()
 	var deck := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.42, 0.05, 0.26)
-	deck.mesh = bm
+	deck.mesh = _shared("deck", _box_mesh.bind(Vector3(0.42, 0.05, 0.26)))
 	deck.position = Vector3(0.48, 0.08, 0)
 	deck.material_override = _matte(Color("#a0703f"))
 	root.add_child(deck)
 	for px in [0.3, 0.66]:
 		for pz in [-0.11, 0.11]:
 			var post := MeshInstance3D.new()
-			var c := CylinderMesh.new()
-			c.top_radius = 0.025
-			c.bottom_radius = 0.025
-			c.height = 0.2
-			c.radial_segments = 6
-			post.mesh = c
+			post.mesh = _shared("post", _cyl_mesh.bind(0.025, 0.2, 6))
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			post.position = Vector3(px, 0.05, pz)
 			post.material_override = _matte(Color("#5a3a1e"))
 			root.add_child(post)
@@ -816,13 +1266,20 @@ func _aim_camera(pos: Vector3, target: Vector3) -> void:
 	_camera.transform = Transform3D(Basis.looking_at(target - pos, Vector3.UP), pos)
 
 
-const CAMERA_FOV := 40.0
+const CAMERA_FOV := 35.0
 ## Blickrichtung (Kamera relativ zum Zielpunkt); nur die Richtung zählt, der Abstand wird angepasst.
-const CAMERA_DIR := Vector3(0, 4.9, 10.0)
+const CAMERA_DIR := Vector3(0, 16.0, 8.5)  # 62° Neigung (designkonzept_v2)
 
 ## Ränder (links, oben, rechts, unten) in Pixeln des sichtbaren Bereichs, die die Oberfläche belegt.
 ## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
 var fit_margins: Array = []
+## Luft zwischen Brett und freiem Bereich, Anteil der Bildhöhe.
+const FIT_PAD := 0.02
+
+
+func fit_pad() -> float:
+	return FIT_PAD
+
 
 
 ## Setzt die Kamera so, dass alle Felder in den freien Bereich passen (siehe fit_margins).
@@ -834,6 +1291,8 @@ func fit_camera() -> void:
 		size.x - fit_margins[0] - fit_margins[2], size.y - fit_margins[1] - fit_margins[3])
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		return
+	# Etwas Luft zum Rand (FIT_PAD der Bildhöhe).
+	rect = rect.grow(-FIT_PAD * size.y)
 	var fit := fit_view(board_points(), CAMERA_DIR, CAMERA_FOV, size, rect)
 	_fit = fit
 	# Die Kamera gleitet in _process hin; vor dem ersten Bild sitzt sie sofort richtig.
@@ -845,7 +1304,9 @@ func fit_camera() -> void:
 	_dice_px = dice_px
 	_view_size = size
 	_dice_anchor = unproject_to_plane(dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
-	_dice_scale = 0.45 * fit.position.distance_to(fit.target) / CAMERA_DIR.length()
+	# Würfelkante im Bild DICE_PX hoch (bezogen auf 720 Zeilen): Größe aus Abstand und Sichtfeld.
+	var dist: float = (fit.position as Vector3).distance_to(_dice_anchor)
+	_dice_scale = DICE_PX / 720.0 * 2.0 * dist * tan(deg_to_rad(CAMERA_FOV) * 0.5) / 0.5
 	if _game != null:
 		set_dice(_last_dice[0], _last_dice[1])
 
@@ -986,8 +1447,27 @@ func _make_building(p: int, city: bool) -> Node3D:
 		if node.has_meta("toon") and top > 0.0:
 			sym.position = Vector3(0, top + 0.06, 0)
 		node.add_child(sym)
+	# Dunkler Kreis darunter (35 %), damit die Figur „gesetzt“ wirkt.
+	node.add_child(_ground_shadow(0.2 if city else 0.13))
 	node.scale = Vector3.ONE * PIECE_SCALE
 	return node
+
+
+## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).
+func _ground_shadow(r: float) -> MeshInstance3D:
+	if not _mat_cache.has("ground_shadow"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.1, 0.06, 0.03, 0.35)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_cache["ground_shadow"] = m
+	var mi := MeshInstance3D.new()
+	mi.name = "GroundShadow"
+	mi.mesh = _shared("shadow_%.2f" % r, _cyl_mesh.bind(r, 0.002, 20))
+	mi.position.y = 0.003
+	mi.material_override = _mat_cache["ground_shadow"]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 func _make_settlement_mesh(col: Color) -> Node3D:
@@ -1309,6 +1789,29 @@ func _model_top(n: Node3D) -> float:
 func _tint(n: Node, col: Color) -> void:
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = _matte(col)
+
+
+## Geteiltes Mesh je Schlüssel (gleiche Meshes lassen sich zusammenfassen, siehe _batch).
+func _shared(key: String, make: Callable) -> Mesh:
+	if not _mat_cache.has("mesh_" + key):
+		_mat_cache["mesh_" + key] = make.call()
+	return _mat_cache["mesh_" + key]
+
+
+static func _box_mesh(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+static func _cyl_mesh(r: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
 
 
 func _matte(col: Color, rough := 0.85) -> StandardMaterial3D:

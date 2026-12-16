@@ -23,7 +23,7 @@ const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: P
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
 const HINT_ROLL := "Es wird gewürfelt … (A: sofort)"
 ## Dauer der Würfelanimation zu Zugbeginn (Sekunden); Tests können sie verkürzen.
-const ROLL_SECONDS := 0.9
+const ROLL_SECONDS := 0.7
 ## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
 const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
@@ -161,6 +161,9 @@ func _apply_privacy() -> void:
 
 func _set_widget(w: Control, bar := false) -> void:
 	_widget = w
+	# Während der Platzwahl auf dem Brett läuft die Umgebung (Wind, Schafe, Möwen) halb so stark.
+	if view:
+		view.set_calm(1.0)
 	hud.set_action(w, bar)
 
 
@@ -287,6 +290,7 @@ func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on
 	hud.set_prompt(prompt)
 	hud.set_hint(HINT_BOARD + (" · B: zurück" if on_back.is_valid() else ""))
 	view.set_targets(kind, ids, game.players[mode_player].color())
+	view.set_calm(0.5)
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
 	if ids.is_empty():
@@ -377,11 +381,9 @@ func _main_menu() -> void:
 	for r in Res.COUNT:
 		if pl.res[r] >= game.trade_rate(p, r):
 			can_bank = true
-	items.append({"id": "bank", "text": "Bank / Hafen", "enabled": can_bank, "reason": "" if can_bank else "von keinem Rohstoff genug für deinen Kurs",
-		"hint": "Kurse: " + _rates_text(p)})
 	var can_trade: bool = pl.card_count() > 0
-	items.append({"id": "trade", "text": "Handeln", "enabled": can_trade, "reason": "" if can_trade else "du hast keine Karten",
-		"hint": "Mit einem Mitspieler tauschen"})
+	items.append({"id": "trade_menu", "text": "Handeln", "enabled": can_trade, "reason": "" if can_trade else "du hast keine Karten",
+		"hint": "Mit Bank, Hafen oder Mitspielern tauschen"})
 	var playable: Array = game.playable_dev_types(p)
 	var play_why := ""
 	if pl.dev_played_this_turn:
@@ -436,6 +438,8 @@ func _on_main_choice(id) -> void:
 					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
 					_private_toast = true
 			_do(r)
+		"trade_menu":
+			_trade_menu(p)
 		"bank":
 			_bank_trade_flow(p)
 		"trade":
@@ -446,6 +450,23 @@ func _on_main_choice(id) -> void:
 			_ability_flow(p)
 		"end":
 			_do(game.end_turn())
+
+
+## Handeln: Bank/Hafen oder Mitspieler (B: zurück zur Aktionsleiste).
+func _trade_menu(p: int) -> void:
+	var pl = game.players[p]
+	var can_bank := false
+	for r in Res.COUNT:
+		if pl.res[r] >= game.trade_rate(p, r):
+			can_bank = true
+	var items: Array = [
+		{"id": "bank", "text": "Mit Bank / Hafen tauschen", "enabled": can_bank,
+			"hint": "Deine Kurse: " + _rates_text(p) + ("" if can_bank else " – von keinem Rohstoff genug")},
+		{"id": "trade", "text": "Mit Spieler handeln"},
+	]
+	var m = _menu("Handeln", items)
+	m.confirmed.connect(_on_main_choice)
+	hud.set_prompt("%s: Mit wem tauschen?" % _name(p))
 
 
 func _bank_trade_flow(p: int) -> void:
@@ -752,6 +773,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
+			if hud:
+				hud.show_roll(int(d.sum), view.dice_screen_pos() if view else Vector2.INF)
 		"produced":
 			var parts: Array[String] = []
 			for i in d.gains.size():
