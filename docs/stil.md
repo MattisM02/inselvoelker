@@ -40,7 +40,7 @@ Quelle im Code: `scripts/ui/ui_theme.gd`.
 | Acker | `#cfa044` (warmes Weizengold) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
 | Gebirge | `#737c87` (kühles Schiefergrau, mittel) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei kleine Erzkristalle. Kein Stollen. |
 | Wüste | `#dcc490` (heller, warmer Sand) | Dünenwellen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
-| Meer | `#163f4a` (tiefes Blaugrün), Flachwasser `#2f6664`, Strand `#ede5cf` (hell, klare Grenze) | bewegte Wellen, gedämpfte Kämme | keins |
+| Meer | `#163f4a` (tiefes Petrol) draußen; Flachwasser ohne feste Farbe: klares Wasser über Sandgrund, Verlauf nach Tiefe (Beer-Lambert: Sand → Türkis → Grünblau → Petrol), keine Kante; Strand `#ede5cf` (hell, fällt flach unter die Wasserlinie) | Wellennormalen in drei Skalen, Himmelsspiegelung, Sonnenglitzern; Schaumsaum am Strand läuft auf und zieht zurück; nur feine, seltene Schaumkronen draußen | keins |
 
 Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `assets/shaders/terrain.gdshader`.
 
@@ -85,7 +85,7 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 - **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.
 - **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Textflächen.
 - **Bemalte Oberflächen:** gedeckte, entsättigte Farben (Modelle Sättigung 0,72–0,8 im Shader, Bild 0,96 bei Kontrast 1,16), keine Neonfarben, keine reinen Primärfarben.
-- **Wasser:** einziges Material mit niedriger Rauheit (ca. 0,45), sanft bewegt.
+- **Wasser:** einziges Material mit niedriger Rauheit (ca. 0,16, Schaum 0,75), sanft bewegt; empfängt keine Schatten (`assets/shaders/sea.gdshader`).
 - **Licht:** früher Abend, Hauptlicht warm (`#ffd9ad`, 42° hoch) mit weichen Schatten, schwaches kühles Fülllicht, Umgebungslicht vom Himmel, ACES-Tonemapping. Kontrastreich (Mattis, 16.12.): Sonne 1,75 gegen Umgebungslicht 0,36, Weißpunkt 6, leichte Farbkorrektur statt Grauschleier; Figuren auf hellem Sockel mit deutlichem Bodenschatten. Figurenfarben werden im linearen Raum gegen das warme Licht ausgeglichen (`PIECE_LIGHT`, 1 / 0,86 / 0,7) und die Modelltextur vor dem Einfärben entsättigt, damit die Volksfarbe aus balance.json im Bild ankommt (Purpur nicht magenta). Glühen nur für Markierungen.
 - **Messbarer Kontrast** (Test `test_palette_contrast`): Landschaften paarweise mindestens ΔE 25 (CIE-Lab) auseinander, Helligkeitsspanne mindestens 45 L* (Wald < Lehm < Gebirge < Acker/Weide < Wüste); Volksfarben mindestens ΔE 24 zu jeder Landschaft; Strand mindestens 60 L* heller als das Meer.
 - **Keine Konturen, kein Toon:** Figuren und Requisiten nutzen weiches Standardlicht (`toon.gdshader`, `prop_toon.gdshader`, Namen historisch). Chips haben einen Holzrand statt eines schwarzen Rings, Auswahlringe einen halbdurchsichtigen Schatten.
