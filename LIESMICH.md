@@ -6,6 +6,8 @@
 2. Doppelklick auf **`Inselvoelker.exe`**.
 3. Im Hauptmenü mit Hoch/Runter wählen und bestätigen (untere Taste der Tastenraute, Tastatur: Enter).
    - **Spielen** führt in die Lobby: Jeder Spieler drückt auf seinem Controller **irgendeine Taste** und hat sofort einen Platz mit einem freien Volk. Mit ⯇ ⯈ ein anderes Volk wählen, Bestätigen = bereit. Zurück löst „bereit“, nochmal Zurück verlässt den Platz. Sind alle bereit (mindestens 3), startet die Partie nach 1,5 Sekunden von selbst; **+**/Start startet sofort.
+   - **Computergegner** in der Lobby: **X** füllt den nächsten freien Platz mit einem Computer (zufälliges freies Volk, gleich bereit), **RB** wechselt sein Volk, **LB** entfernt ihn. Ein Mensch plus Computer reicht für eine Partie. **F9** startet aus der Lobby sofort eine Testpartie.
+   - **Testpartie** (letzter Eintrag im Hauptmenü): allein mit einem Controller spielen. Modus „Gegen Computer“ (du spielst Platz 1, 2 oder 3 Computer den Rest) oder „Ein Controller für alle“ (du bedienst reihum jeden Platz). Volk, Tempo der Computer (Normal/Schnell) und Brettgröße wählbar. In der Partie öffnet **X** (Tastatur **F8**) die Testhilfen: +3 von jedem Rohstoff, nächsten Wurf festlegen, Sieg auslösen. Nur in der Testpartie.
    - Das Spiel erkennt die Controllerart (Joy-Con links/rechts/Paar, Pro Controller, Xbox, PlayStation, Tastatur) und zeigt sie auf dem Platz an. Tastenbilder zeigen die **Lage** der Taste: unten = Bestätigen, rechts = Zurück.
    - **Anleitung** spielt eine geführte erste Runde.
    - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße, **Spiel beenden**. Wird beim Verlassen gespeichert.
@@ -45,6 +47,8 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 | Tab | + (Start, Pause) |
 
 Die Tastatur belegt nur **einen** Spielerplatz. Für eine Partie mit 3–4 Spielern braucht es also Controller.
+
+**Maus:** gehört zur Tastatur. Linksklick in der Lobby tritt bei. Zeiger über einem Menüeintrag, einer Aktion oder einem Bauplatz markiert ihn, Linksklick bestätigt, Rechtsklick ist Zurück, das Mausrad zoomt. Auf Abdeckbild und schwebenden Würfeln genügt ein Klick irgendwo. Nur wer mit der Tastatur spielt, kann mit der Maus handeln.
 
 ## Neu bauen (für die KI-Agenten)
 

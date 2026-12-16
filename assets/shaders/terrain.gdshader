@@ -6,9 +6,12 @@ shader_type spatial;
 uniform int terrain = 0;
 uniform vec3 base_color : source_color = vec3(0.18, 0.42, 0.2);
 uniform vec3 side_color : source_color = vec3(0.36, 0.24, 0.15);
+// Gebirge: ab dieser Höhe (Feldkoordinaten) Schneekuppe; sehr hoch = aus.
+uniform float snow_h = 99.0;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
+varying float local_y;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -52,6 +55,7 @@ float cell_edge(vec2 p) {
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	local_y = VERTEX.y;
 }
 
 void fragment() {
@@ -87,10 +91,19 @@ void fragment() {
 		c = mix(c, vec3(0.75, 0.88, 0.95), smoothstep(0.66, 0.74, w) * 0.5);
 		rough = 0.45;
 	}
-	// Seitenflächen: Erde bzw. dunkleres Wasser, damit die Platte wie ein Holzklotz mit Belag wirkt.
-	float side = 1.0 - smoothstep(0.4, 0.7, world_normal.y);
-	vec3 sc = terrain == 6 ? base_color * 0.6 : side_color * (0.85 + 0.3 * n);
-	ALBEDO = mix(c, sc, side);
+	// Seitenflächen und steile Flanken: Erde, Lehm oder Fels (je Landschaft), dunkleres Wasser beim Meer.
+	// Harte Stufe statt Verlauf: Comic-Look, die Flanke hebt sich klar vom Belag ab.
+	float side = 1.0 - smoothstep(0.5, 0.56, world_normal.y);
+	vec3 sc = terrain == 6 ? base_color * 0.6 : side_color * (0.82 + 0.3 * n);
+	if (terrain == 4 || terrain == 1) {
+		// Fels und Lehm: Schichtlinien in der Flanke.
+		sc *= 0.86 + 0.18 * step(0.5, fract(local_y * 22.0 + n * 0.8));
+	}
+	c = mix(c, sc, side);
+	// Gebirge: Schneekuppe oben (auch auf steilen Hängen, mit ausgefranstem Rand).
+	float snow = step(snow_h + 0.08 * (n - 0.5), local_y);
+	c = mix(c, vec3(0.96, 0.97, 1.0) * (0.92 + 0.08 * world_normal.y), snow);
+	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
 }

@@ -8,10 +8,15 @@ extends Control
 ## COUNTDOWN Sekunden; Start/+ startet sofort, Zurück bricht ab. Vier Spieler: je 2 Tastendrücke.
 ## Die Geräteart (Joy-Con, Pro Controller, Xbox, PlayStation, Tastatur …) erkennt InputRouter beim
 ## Verbinden; Tastenbilder zeigen die Lage der Taste (button_glyph.gd).
+## Computergegner: X füllt den nächsten freien Platz mit einem Bot (zufälliges freies Volk, gleich
+## bereit), RB wechselt das Volk des letzten Bots, LB entfernt ihn. Bots zählen zu MIN_SEATS, es muss
+## aber mindestens ein Mensch dabei sein. F9 startet sofort eine Testpartie (test_requested).
 
 signal start_requested(seats: Array, options: Dictionary)
 ## B ohne eigenen Platz (und niemand beigetreten): zurück zum Hauptmenü.
 signal back_requested
+## F9: Testpartie mit diesem Gerät und Volk ("" = zufällig) starten.
+signal test_requested(device: int, people: String)
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
@@ -25,6 +30,8 @@ const BALANCE_PATH := "res://data/balance.json"
 const MAX_SEATS := 4
 const MIN_SEATS := 3
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
+## Gerätenummer eines Computerplatzes (wie GameScreen.BOT_DEVICE).
+const BOT_DEVICE := -10
 const HINT_SECONDS := 3.0
 ## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
 const COUNTDOWN := 1.5
@@ -35,7 +42,7 @@ const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig
 
 var _peoples: Dictionary = {}
 var _people_ids: Array = []
-# Jeder Platz: {"device": int, "idx": int (Index in _people_ids), "locked": bool}
+# Jeder Platz: {"device": int, "idx": int (Index in _people_ids), "locked": bool, "bot": bool}
 var _seats: Array = []
 var _hold_to_show := false
 ## Vorgaben aus den Optionen: {"hold_to_show": bool, "board": Preset}. Vor dem Einfügen setzen.
@@ -101,7 +108,7 @@ func reset() -> void:
 func get_seats() -> Array:
 	var out: Array = []
 	for s in _seats:
-		out.append({"device": s.device, "people": _people_ids[s.idx]})
+		out.append({"device": s.device, "people": _people_ids[s.idx], "bot": bool(s.get("bot", false))})
 	return out
 
 
@@ -111,12 +118,90 @@ func get_options() -> Dictionary:
 
 ## Sind alle Beigetretenen bereit und genug Spieler da?
 func all_ready() -> bool:
-	if _seats.size() < MIN_SEATS:
+	if _seats.size() < MIN_SEATS or human_count() == 0:
 		return false
 	for s in _seats:
 		if not s.locked:
 			return false
 	return true
+
+
+func human_count() -> int:
+	var n := 0
+	for s in _seats:
+		if not s.get("bot", false):
+			n += 1
+	return n
+
+
+# --- Computergegner ------------------------------------------------------------
+
+## Nächsten freien Platz mit einem Bot füllen: zufälliges Volk, das noch niemand hat; gleich bereit.
+func add_bot() -> bool:
+	if _seats.size() >= MAX_SEATS:
+		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+		Audio.play("trade_no", -10.0)
+		return false
+	var free: Array = []
+	for i in _people_ids.size():
+		if not _locked_by_other(i, -1):
+			free.append(i)
+	if free.is_empty():
+		_show_hint("Kein Volk mehr frei.")
+		return false
+	_cancel_countdown()
+	auto_cancelled = false
+	var idx: int = free[randi() % free.size()]
+	_seats.append({"device": BOT_DEVICE, "idx": idx, "locked": true, "bot": true})
+	_push_viewers(idx, _seats.size() - 1)
+	Audio.play("join", -4.0, 0.8)
+	_pop(_seats.size() - 1, 0.9)
+	return true
+
+
+## Letzten Bot entfernen.
+func remove_bot() -> bool:
+	for i in range(_seats.size() - 1, -1, -1):
+		if _seats[i].get("bot", false):
+			_cancel_countdown()
+			_seats.remove_at(i)
+			Audio.play("leave", -4.0)
+			return true
+	return false
+
+
+## Volk des letzten Bots wechseln (nur auf freie Völker).
+func cycle_bot(step: int) -> void:
+	for i in range(_seats.size() - 1, -1, -1):
+		if _seats[i].get("bot", false):
+			_cycle(i, step)
+			_push_viewers(_seats[i].idx, i)
+			Audio.play("ui_move", -6.0)
+			_bump(i)
+			return
+
+
+## Wer (noch nicht bereit) dasselbe Volk wie Platz seat ansieht, wird weitergeschoben.
+func _push_viewers(idx: int, seat: int) -> void:
+	for i in _seats.size():
+		if i != seat and not _seats[i].locked and _seats[i].idx == idx:
+			_cycle(i, 1)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or _started or _people_ids.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+		get_viewport().set_input_as_handled()
+		var device := KEYBOARD
+		var people := ""
+		for s in _seats:
+			if not s.get("bot", false):
+				device = s.device
+				people = _people_ids[s.idx]
+				break
+		_started = true
+		test_requested.emit(device, people)
 
 
 # --- Daten -------------------------------------------------------------------
@@ -163,7 +248,8 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		if cmd in JOIN_CMDS:
 			_join(device)
 		elif cmd == &"back":
-			if _seats.is_empty():
+			if human_count() == 0:
+				_seats.clear()
 				Audio.play("ui_back", -6.0)
 				back_requested.emit()
 				return
@@ -195,6 +281,12 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"y":
 			_hold_to_show = not _hold_to_show
 			Audio.play("ui_move", -6.0)
+		&"x":
+			add_bot()
+		&"lb":
+			remove_bot()
+		&"rb":
+			cycle_bot(1)
 		&"start":
 			_try_start()
 		_:
@@ -308,9 +400,7 @@ func _lock(seat: int) -> void:
 	Audio.play("ready", -3.0)
 	_pop(seat, 1.06)
 	# Andere, die dasselbe Volk ansehen, weiterschieben.
-	for i in _seats.size():
-		if i != seat and not _seats[i].locked and _seats[i].idx == idx:
-			_cycle(i, 1)
+	_push_viewers(idx, seat)
 
 
 func _cycle(seat: int, step: int) -> void:
@@ -325,7 +415,16 @@ func _cycle(seat: int, step: int) -> void:
 
 ## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald er bereit ist.
 func _is_host(device: int) -> bool:
-	return not _seats.is_empty() and _seats[0].device == device and _seats[0].locked
+	var h := _host_seat()
+	return h >= 0 and _seats[h].device == device and _seats[h].locked
+
+
+## Erster menschlicher Platz (-1 = keiner).
+func _host_seat() -> int:
+	for i in _seats.size():
+		if not _seats[i].get("bot", false):
+			return i
+	return -1
 
 
 func _board_valid(idx: int) -> bool:
@@ -361,7 +460,7 @@ func _locked_by_other(idx: int, seat: int) -> bool:
 ## Start sofort (Start/+ oder Balken voll). Liefert, ob gestartet wurde.
 func _try_start() -> bool:
 	if _seats.size() < MIN_SEATS:
-		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste drücken." % MIN_SEATS)
+		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % MIN_SEATS)
 		Audio.play("trade_no", -10.0)
 		return false
 	if not all_ready():
@@ -727,7 +826,9 @@ func _refresh() -> void:
 ## Fußzeile mit Tastenbildern; Geräteart des ersten Platzes (sonst Tastatur/erstes Gamepad).
 func _refresh_footer() -> void:
 	var kind := _footer_kind()
-	var key := "%s|%s|%s" % [kind, all_ready(), _seats.is_empty()]
+	var can_bot := human_count() > 0 and _seats.size() < MAX_SEATS
+	var has_bot := human_count() < _seats.size()
+	var key := "%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -740,6 +841,11 @@ func _refresh_footer() -> void:
 		pairs = [[&"back", "Hauptmenü"]]
 	else:
 		pairs = [[&"y", "Kartenoption"]]
+	if can_bot:
+		pairs.append([&"x", "Computer dazu"])
+	if has_bot:
+		pairs.append([&"rb", "Bot-Volk"])
+		pairs.append([&"lb", "Bot entfernen"])
 	for pair in pairs:
 		_footer.add_child(ButtonGlyph.make(kind, pair[0], 30.0))
 		_footer.add_child(_label(pair[1], 20, UITheme.PARCHMENT_DIM))
@@ -749,8 +855,8 @@ func _refresh_footer() -> void:
 
 
 func _footer_kind() -> String:
-	if not _seats.is_empty():
-		return InputRouter.device_kind(_seats[0].device)
+	if _host_seat() >= 0:
+		return InputRouter.device_kind(_seats[_host_seat()].device)
 	var pads := InputRouter.connected_joypads()
 	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
 
@@ -761,7 +867,7 @@ func _board_text() -> String:
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Spieler 1: %s %s ändern" % [UITheme.ARROW_L, UITheme.ARROW_R] if not _seats.is_empty() and _seats[0].locked else "Spieler 1 wählt, sobald bereit"
+	var who := "Spieler 1: %s %s ändern" % [UITheme.ARROW_L, UITheme.ARROW_R] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 
@@ -784,13 +890,14 @@ func _refresh_card(i: int) -> void:
 	var col := _people_color(idx)
 	var locked: bool = seat.locked
 	var taken := not locked and _locked_by_other(idx, i)
-	var kind := InputRouter.device_kind(seat.device)
+	var is_bot: bool = seat.get("bot", false)
+	var kind := "bot" if is_bot else InputRouter.device_kind(seat.device)
 
 	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert.
 	var style := UITheme.wood_panel(col if locked else Color(col, 0.75), 0.95, 5 if locked else 3, Color(col, 0.18) if locked else Color(col, 0.06))
 	c.panel.add_theme_stylebox_override("panel", style)
 	c.title.modulate = Color.WHITE
-	c.device.text = ControllerType.display_name(kind)
+	c.device.text = "Computer" if is_bot else ControllerType.display_name(kind)
 	c.kind = kind
 	c.device_icon.queue_redraw()
 	c.empty.visible = false
@@ -820,13 +927,15 @@ func _refresh_card(i: int) -> void:
 
 	c.badge.visible = locked
 
-	var state := "%s|%s|%s" % [kind, "locked" if locked else ("taken" if taken else "open"), i]
+	var state := "%s|%s|%s|%s" % [kind, "locked" if locked else ("taken" if taken else "open"), i, _footer_kind()]
 	c.keys.visible = true
 	if c.keys_state != state:
 		c.keys_state = state
 		for ch in c.keys.get_children():
 			ch.queue_free()
-		if locked:
+		if is_bot:
+			c.keys.add_child(_label("Computergegner", 20, UITheme.GOLD))
+		elif locked:
 			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))
 			c.keys.add_child(_label("Ändern", 20, UITheme.PARCHMENT_DIM))
 		elif taken:
@@ -851,6 +960,13 @@ func _draw_device(c: Dictionary) -> void:
 	var ink := UITheme.INK
 	var body := UITheme.PARCHMENT_DIM
 	match kind:
+		"bot":
+			# Kleiner Holzkopf mit zwei Augen: Computerplatz.
+			var r := Rect2(4, 3, s.x - 8, s.y - 6)
+			ci.draw_rect(r, body)
+			ci.draw_rect(r, ink, false, 2.0)
+			ci.draw_circle(Vector2(r.position.x + r.size.x * 0.3, r.get_center().y), 2.5, ink)
+			ci.draw_circle(Vector2(r.position.x + r.size.x * 0.7, r.get_center().y), 2.5, ink)
 		"keyboard":
 			var r := Rect2(1, 4, s.x - 2, s.y - 8)
 			ci.draw_rect(r, body)

@@ -110,15 +110,7 @@ func hover(pos: Vector2) -> StringName:
 	if i != _index:
 		_index = i
 		_render()
-	var cmd: StringName = &"accept"
-	var row: Control = _list.get_child(i) if i < _list.get_child_count() else null
-	if row != null and row.get_child_count() > 0 and row.get_child(0).get_child_count() > 1:
-		var val: Control = row.get_child(0).get_child(1)
-		if value_text(rows[i]) != "" and Pointer.over(val, pos):
-			var mid := val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.5, 0)
-			if pos.x < mid.x:
-				cmd = &"left"
-	return cmd
+	return Pointer.value_row_cmd(_list.get_child(i), pos)
 
 
 func _change(step: int) -> void:

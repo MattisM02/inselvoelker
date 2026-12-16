@@ -2,6 +2,9 @@ extends Control
 ## Anzeige über dem Brett: Spielerleiste, Hinweis, Protokoll, eigene Hand, Aktionsbereich und Überblendungen.
 ## Zeigt nur, was game_screen.gd freigibt; verdeckte Karten anderer Spieler erscheinen nur als Anzahl.
 
+## Für Effekte (scripts/view/fx.gd): die Abdeckung „… ist am Zug“ wurde gezeigt.
+signal overlay_shown(overlay: Control, panel: Control, color: Color)
+
 const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -37,6 +40,9 @@ var _toast: Label
 var _toast_timer := 0.0
 ## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
 var _roll_sum: Label
+## „A: Würfeln“ groß unter den schwebenden Würfeln (show_dice_call).
+var _dice_call: Label
+var _dice_call_anchor := Callable()
 var _roll_timer := 0.0
 ## Liefert die Würfelposition im Bild; die Summe folgt ihr, solange sie sichtbar ist.
 var _roll_anchor := Callable()
@@ -179,6 +185,18 @@ func _ready() -> void:
 	_roll_sum.visible = false
 	add_child(_roll_sum)
 
+	_dice_call = Label.new()
+	_dice_call.name = "DiceCall"
+	_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dice_call.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_dice_call.add_theme_font_override("font", UITheme.font_bold())
+	_dice_call.add_theme_font_size_override("font_size", 30)
+	_dice_call.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_dice_call.add_theme_stylebox_override("normal", wood(UITheme.GOLD, 3, 0.97, Color(0, 0, 0, 0), 18, 6))
+	_dice_call.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dice_call.visible = false
+	add_child(_dice_call)
+
 	_overlay = ColorRect.new()
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.color = Color(0.05, 0.04, 0.03, 0.82)
@@ -220,6 +238,11 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast.visible = false
+	if _dice_call.visible:
+		_place_dice_call()
+		# Sanftes Pulsieren (heller/dunkler, immer deckend): lädt zum Würfeln ein.
+		var v := 0.9 + 0.1 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
+		_dice_call.modulate = Color(v, v, v, 1.0)
 	if _roll_timer > 0.0:
 		_roll_timer -= delta
 		_place_roll_sum()
@@ -375,6 +398,33 @@ func show_roll(sum: int, anchor := Callable(), seconds := 1.0) -> void:
 	_roll_timer = seconds
 
 
+## Hinweis zum Würfeln groß unter den schwebenden Würfeln; anchor liefert den Bildpunkt (BoardView.dice_call_pos).
+func show_dice_call(text: String, anchor := Callable()) -> void:
+	_dice_call.text = text
+	_dice_call.size = Vector2.ZERO
+	_dice_call_anchor = anchor
+	_dice_call.visible = true
+	_place_dice_call()
+
+
+func hide_dice_call() -> void:
+	_dice_call.visible = false
+
+
+func dice_call_text() -> String:
+	return _dice_call.text if _dice_call.visible else ""
+
+
+func _place_dice_call() -> void:
+	var vp := get_viewport_rect().size
+	var at: Vector2 = _dice_call_anchor.call() if _dice_call_anchor.is_valid() else Vector2.INF
+	if at == Vector2.INF:
+		at = vp * 0.5 + Vector2(0, 90)
+	var sz := _dice_call.get_combined_minimum_size()
+	_dice_call.size = sz
+	_dice_call.position = (at - Vector2(sz.x * 0.5, 0)).clamp(Vector2.ZERO, (vp - sz).max(Vector2.ZERO))
+
+
 func _place_roll_sum() -> void:
 	var at: Vector2 = _roll_anchor.call() if _roll_anchor.is_valid() else Vector2.INF
 	if at == Vector2.INF:
@@ -418,6 +468,7 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	if symbol_shape != "":
 		_overlay_symbol.shape = symbol_shape
 		_overlay_symbol.color = symbol_color
+	overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
 
 
 func hide_overlay() -> void:
@@ -426,3 +477,26 @@ func hide_overlay() -> void:
 
 func overlay_visible() -> bool:
 	return _overlay.visible
+
+
+## Für Effekte: Bildschirmrechteck des Banners von Spieler i (leer, solange es nicht angeordnet ist).
+func player_rect(i: int) -> Rect2:
+	if _players_row == null:
+		return Rect2()
+	# Aus der Leiste berechnet: frisch neu aufgebaute Banner sind im selben Frame noch nicht angeordnet.
+	var k := 0
+	for c in _players_row.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if k == i:
+			var w: float = (c as Control).custom_minimum_size.x
+			var sep := _players_row.get_theme_constant("separation")
+			var h: float = (c as Control).custom_minimum_size.y
+			return Rect2(_players_row.global_position + Vector2(i * (w + sep), 0), Vector2(w, h))
+		k += 1
+	return Rect2()
+
+
+## Für Effekte: Bildschirmrechteck der eigenen Hand (leer, wenn sie verborgen ist).
+func hand_rect() -> Rect2:
+	return _hand_panel.get_global_rect() if _hand_panel != null and _hand_panel.visible else Rect2()

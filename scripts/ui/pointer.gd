@@ -24,3 +24,15 @@ static func index_at(container: Control, pos: Vector2) -> int:
 		if over(rows[i], pos):
 			return i
 	return -1
+
+
+## Zeile „Name … ⯇ Wert ⯈“ (Optionen, Testpartie): Klick auf die linke Hälfte des Werts heißt „links“
+## (verringern), sonst „accept“ (wie A: erhöhen, umschalten, auslösen).
+static func value_row_cmd(row: Control, pos: Vector2) -> StringName:
+	if row == null or row.get_child_count() == 0 or row.get_child(0).get_child_count() < 2:
+		return &"accept"
+	var val: Control = row.get_child(0).get_child(1)
+	if not (val is Label) or val.text == "" or not over(val, pos):
+		return &"accept"
+	var mid := val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.5, 0)
+	return &"left" if pos.x < mid.x else &"accept"

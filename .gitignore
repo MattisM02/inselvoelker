@@ -7,3 +7,5 @@ data/bot_weights.json.tmp
 
 # Exporte (tools/export_windows.ps1)
 build/
+tools/ml/runs/
+__pycache__/

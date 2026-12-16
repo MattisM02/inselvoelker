@@ -6,6 +6,7 @@ extends Node
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
 ##   [--lose-at=<schritt>] Controller-Verlust in der Partie simulieren (Pause, dann Übernahme mit A)
 ##   [--board-size=<0|1|2>] Brettgröße in der Lobby wählen: Normal, Groß, Sehr groß (Standard 0)
+##   [--mouse=<0..1>] Anteil der Schritte, in denen zusätzlich die Maus über die Oberfläche fährt (Standard 0)
 ## Ohne --headless entstehen Screenshots im angegebenen Ordner.
 
 const Game = preload("res://scripts/core/game.gd")
@@ -18,6 +19,8 @@ var _main: Node
 var _rng := RandomNumberGenerator.new()
 ## Eigener Zufall für Mausbewegungen, damit die Tastenfolge je Seed gleich bleibt.
 var _mouse_rng := RandomNumberGenerator.new()
+## Anteil der Schritte mit Mausbewegung (--mouse=0.25); 0 = aus, damit Standardläufe reproduzierbar bleiben.
+var _mouse := 0.0
 var _steps := 3000
 var _shots := ""
 var _players := 4
@@ -76,6 +79,8 @@ func _ready() -> void:
 			_players = int(a.get_slice("=", 1))
 		elif a.begins_with("--board-size="):
 			_board_size = int(a.get_slice("=", 1))
+		elif a.begins_with("--mouse="):
+			_mouse = clampf(float(a.get_slice("=", 1)), 0.0, 1.0)
 	_rng.seed = input_seed
 	_mouse_rng.seed = input_seed + 1
 	if game_seed < 0:
@@ -203,7 +208,12 @@ func _press(cmd: StringName) -> void:
 
 
 func _process(_delta: float) -> void:
-	_step += 1
+	# Würfelflug (Spiel oder Tutorial): im Zeitraffer abwarten, zählt nicht als Schritt – sonst fräße jeder
+	# Wurf (1,25 s) rund 200 Schritte und die Partie käme nicht weit. Eingaben ruhen währenddessen.
+	var flying := _dice_flying()
+	Engine.time_scale = 4.0 if flying else 1.0
+	if not flying:
+		_step += 1
 	var now := Time.get_ticks_msec()
 	var cur = _main.get("_game") if _main else null
 	if cur != _last_game:
@@ -217,6 +227,8 @@ func _process(_delta: float) -> void:
 			_slowest_ms = maxi(_slowest_ms, now - _last_ms)
 	_load_steps = maxi(_load_steps - 1, 0)
 	_last_ms = now
+	if flying:
+		return
 	if not _lobby_script.is_empty():
 		if _wait > 0:
 			_wait -= 1
@@ -301,10 +313,11 @@ func _process(_delta: float) -> void:
 	_press(_choose(gs))
 
 
-## Maus über die Oberfläche bewegen (nur Hover, eigener Zufall): markiert Einträge und Bauplätze unter
-## dem Zeiger, ohne die Tastenfolge zu verändern. Prüft, dass das auf keinem Bildschirm abstürzt.
+## Maus über die Oberfläche bewegen (nur Hover, eigener Zufall, mit --mouse): markiert Einträge und
+## Bauplätze unter dem Zeiger. Die Tastenfolge bleibt gleich, die Auswahl nicht. Prüft, dass das auf
+## keinem Bildschirm abstürzt.
 func _mouse_hover(gs) -> void:
-	if _mouse_rng.randf() > 0.25:
+	if _mouse <= 0.0 or _mouse_rng.randf() >= _mouse:
 		return
 	var ev := InputEventMouseMotion.new()
 	var size: Vector2 = gs.get_viewport().get_visible_rect().size
@@ -471,6 +484,16 @@ func _hold_step(gs) -> bool:
 			_hold_test = -1
 			print("UI_FUZZ Halten-Test bestanden (Schritt %d)." % _step)
 	return true
+
+
+func _dice_flying() -> bool:
+	if _main == null:
+		return false
+	var gs = _main.get("_game")
+	if gs != null and is_instance_valid(gs) and gs.get("mode") == "throwing":
+		return true
+	var tut = _main.get("_tutorial")
+	return tut != null and is_instance_valid(tut) and bool(tut.get("_throwing"))
 
 
 func _choose(gs) -> StringName:

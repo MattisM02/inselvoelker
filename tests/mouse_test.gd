@@ -168,7 +168,6 @@ func test_main_menu() -> void:
 
 func test_board() -> void:
 	var gs = GameScreen.new()
-	gs.roll_seconds = 30.0
 	add_child(gs)
 	gs.start([
 		{"device": router.KEYBOARD, "people": "handelsliga"},
@@ -205,5 +204,18 @@ func test_board() -> void:
 	check(gs.mode_player != first, "der Nächste ist dran")
 	click(Vector2(5, 5))
 	eq(gs.mode, "cover", "fremdes Abdeckbild: Mausklick wirkt nicht")
+	# Würfeln: Aufbau überspringen, die Tastatur ist am Zug; ein Klick irgendwo würfelt.
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = first
+	g.phase = P.ROLL
+	gs.revealed_for = -1
+	gs._advance()
+	await frames(3)
+	click(Vector2(5, 5))
+	eq(gs.mode, "rolling", "Klick bestätigt den Zugbeginn, die Würfel schweben")
+	await frames(3)
+	click(Vector2(5, 5))
+	eq(gs.mode, "throwing", "Klick irgendwo würfelt")
 	remove_child(gs)
 	gs.free()

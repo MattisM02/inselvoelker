@@ -35,9 +35,12 @@ var _board_pick: Callable
 var _pause_layer: CanvasLayer
 var pause_menu: Control
 var _gain_text := ""
-## Läuft die Würfelanimation: was nach dem Wurf geschieht (sonst ungültig).
+## Warten die Würfel auf A oder fliegen sie: was nach dem Wurf geschieht (sonst ungültig).
 var _rolling: Callable
-var roll_seconds := 0.7
+## Festgelegte Summe des anstehenden Wurfs (Tutorial-Drehbuch).
+var _roll_forced := 0
+var _throwing := false
+var _landed := false
 
 
 func start(seed_value := DEFAULT_SEED) -> void:
@@ -56,6 +59,8 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
 	add_child(view)
 	view.build(game)
+	view.dice_hit.connect(func(strength: float): Audio.play("dice", linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.92, 1.1)))
+	view.dice_landed.connect(_on_dice_landed)
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
@@ -156,8 +161,8 @@ func _goto(id: String) -> void:
 			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
 			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("roll"))
 		"roll":
-			_say("Jeder Zug beginnt von selbst mit dem Würfeln. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
-			_auto_roll(func():
+			_say("Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A (Tastatur: Leertaste oder Enter). Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
+			_auto_roll(_good_number(), func():
 				var before: Array = me.res.duplicate()
 				game.roll(_good_number())
 				var gained := Res.empty()
@@ -166,8 +171,8 @@ func _goto(id: String) -> void:
 				_gain_text = Res.describe(gained)
 				_goto("yield"))
 		"yield":
-			# Die Erklärung aus dem Würfelschritt bleibt hier stehen (das Würfeln läuft nach 0,7 s von selbst).
-			_say("Jeder Zug beginnt von selbst mit dem Würfeln. Gewürfelt: %d – alle Felder mit dieser Zahl liefern Rohstoffe an die Gebäude an ihren Ecken. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
+			# Die Erklärung aus dem Würfelschritt bleibt hier stehen.
+			_say("Jeder Zug beginnt mit dem Würfeln. Gewürfelt: %d – alle Felder mit dieser Zahl liefern Rohstoffe an die Gebäude an ihren Ecken. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
 			_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("build"))
 		"build":
 			var cost: Array = game.cost_of(ME, "road")
@@ -192,8 +197,8 @@ func _goto(id: String) -> void:
 					game._take_from_bank(o.index, Res.WOOD, 1)
 			_trim_hands()
 			game.phase = P.ROLL
-			_say("Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Wir würfeln jetzt eine 7.")
-			_menu([{"id": "seven", "text": "Weiter – nächster Zug"}], func(_id): _auto_roll(func():
+			_say("Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Im nächsten Zug fällt eine 7: würfle mit A.")
+			_menu([{"id": "seven", "text": "Weiter – nächster Zug"}], func(_id): _auto_roll(7, func():
 				game.roll(7)
 				_trim_after_seven()
 				_say("Versetze den Sturm auf ein Feld deiner Mitspieler (Stick, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.")
@@ -240,17 +245,35 @@ func _goto(id: String) -> void:
 	_refresh()
 
 
-## Zugbeginn wie im Spiel: Würfel kullern kurz, dann wird gewürfelt (then würfelt und macht weiter).
-## A würfelt sofort.
-func _auto_roll(then: Callable) -> void:
+## Zugbeginn wie im Spiel: die Würfel schweben in der Mitte, A wirft sie (jeder Controller darf), die
+## Augen stehen fest (forced = Summe); nach der Landung würfelt then und macht weiter.
+func _auto_roll(forced: int, then: Callable) -> void:
 	_clear()
 	_rolling = then
-	view.roll_dice()
-	hud.set_hint("Es wird gewürfelt … (A: sofort)")
-	var token := step
-	get_tree().create_timer(roll_seconds).timeout.connect(func():
-		if step == token and not is_paused():
-			_roll_now())
+	_roll_forced = forced
+	_throwing = false
+	_landed = false
+	view.await_dice()
+	hud.show_dice_call("A: Würfeln", view.dice_call_pos)
+	hud.set_hint("A: Würfeln (Tastatur: Leertaste/Enter/Klick)")
+
+
+func _throw_now() -> void:
+	if not _rolling.is_valid() or _throwing:
+		return
+	_throwing = true
+	hud.hide_dice_call()
+	hud.set_hint("")
+	var dd: Array = game.draw_dice(_roll_forced)
+	view.throw_dice(dd[0], dd[1])
+
+
+func _on_dice_landed() -> void:
+	if not _throwing:
+		return
+	_landed = true
+	if not is_paused():
+		_roll_now()
 
 
 func _roll_now() -> void:
@@ -258,6 +281,8 @@ func _roll_now() -> void:
 		return
 	var then := _rolling
 	_rolling = Callable()
+	_throwing = false
+	_landed = false
 	then.call()
 
 
@@ -299,6 +324,7 @@ func _say(text: String) -> void:
 func _clear() -> void:
 	_widget = null
 	hud.set_action(null)
+	hud.hide_dice_call()
 	view.set_targets("", [], Color.WHITE)
 	_board_kind = ""
 	_board_ids = []
@@ -360,8 +386,8 @@ func close_pause() -> void:
 		_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
-	# Fiel das Ende der Würfelanimation in die Pause, jetzt würfeln.
-	if _rolling.is_valid():
+	# Landeten die Würfel während der Pause, jetzt weitermachen.
+	if _rolling.is_valid() and _landed:
 		_roll_now()
 
 
@@ -378,7 +404,7 @@ func _on_pressed(_device: int, cmd: StringName) -> void:
 		return
 	if _rolling.is_valid():
 		if cmd == &"accept":
-			_roll_now()
+			_throw_now()
 		return
 	if _board_kind != "":
 		var dirs := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}

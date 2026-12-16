@@ -14,6 +14,9 @@ extends Node3D
 ## Konventionen für GLBs: 1 Einheit = Kantenlänge eines Felds, Ursprung in der Mitte der Unterseite,
 ## Straßen liegen entlang +X, Felder sind spitz oben (Ecken bei -30°, 30°, 90° ...), Oberseite auf TILE_H.
 
+## Für Effekte (scripts/view/fx.gd): eine Figur kam neu aufs Brett (kind: road, building, storm).
+signal piece_added(node: Node3D, kind: String)
+
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
@@ -23,16 +26,25 @@ const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
 const TILE_SCALE := 0.96  # Fuge 0,04 E zwischen den Feldern
 ## Geländeprofil je Landschaft (designkonzept_v2, Abschnitt 2): höchste Erhebung über der flachen Randzone.
-## Reihenfolge Wüste < Acker < Weide < Wald < Hügel < Gebirge.
+## Reihenfolge Wüste < Acker < Weide < Wald < Hügel < Gebirge. Jedes Feld ist ein kleiner Hügel: ein Sockel
+## (PLINTH_H) mit sichtbarer Erd-/Felsflanke, darauf die landschaftstypische Form.
 const RELIEF_MAX := {
-	"desert": 0.06, "fields": 0.08, "pasture": 0.14, "forest": 0.16, "hills": 0.3, "mountains": 0.6,
+	"desert": 0.32, "fields": 0.36, "pasture": 0.42, "forest": 0.5, "hills": 0.66, "mountains": 1.3,
 }
-const RIM_R := 0.82  # ab hier (1 = Ecke) ist jedes Feld flach: Platz für Straßen und Gebäude
+## Abstände im Feld als Sechseckabstand (hex_r: 1 = Kante bzw. Ecke, Höhenlinien parallel zu den Kanten,
+## passend zu den Gitterreihen des Hügel-Meshes: TILE_SCALE * k / HILL_SUBDIV).
+const RIM_R := 0.875  # ab hier ist jedes Feld flach: Platz für Straßen und Gebäude
+const FLANK_R := 0.785  # Sockelflanke von hier bis RIM_R: eine Gitterreihe, steil (Erd- bzw. Felsfarbe im Shader)
+const PLINTH_H := 0.18
+const FLANK_COLORS := {
+	"forest": Color("#5e4027"), "pasture": Color("#6f5434"), "fields": Color("#7d5a30"),
+	"hills": Color("#8c3d1a"), "mountains": Color("#6b6763"), "desert": Color("#b58a52"),
+}  # Höhe des Sockels: jedes Feld ragt mindestens so weit aus dem Brett
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
 const TERRACE_FLAT := TERRACE_R + 0.15
-const TERRACE_H := 0.04
-const HILL_SUBDIV := 7  # Unterteilung je Sechstel des Höhenfelds (6 × 7² = 294 Dreiecke)
+const TERRACE_H := PLINTH_H  # Chip liegt auf dem Sockel
+const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² = 726 Dreiecke, für Grate und Gipfel)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
 ## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
@@ -46,6 +58,20 @@ const SHALLOW_W := 0.95
 ## Würfel treiben auf dem Wasser vor der Insel; Kantenlänge im Bild (Pixel bei 720 Zeilen, 1080p: 96).
 const DICE_Y := SEA_H
 const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel so ~64 px
+## Interaktiver Wurf: Würfel schweben groß in der Bildmitte (Kante HOVER_PX bei 720 Zeilen), bis der
+## aktive Spieler würfelt; dann fliegen, prallen und rollen sie in THROW_SECONDS auf ihren Platz.
+const HOVER_PX := 95.0
+const THROW_SECONDS := 1.25
+const DIE_SIZE := 0.5
+## Augenseite -> Flächennormale (Gegenseiten ergeben 7).
+const DIE_FACES := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
+## Aufprall-Zeitpunkte (Anteil der Wurfzeit) und Stärke des Klangs.
+const DICE_HITS := [[0.42, 1.0], [0.64, 0.55], [0.79, 0.3]]
+
+## Ein Würfel prallt auf (Stärke 1 = erster Aufprall); für den Würfelklang.
+signal dice_hit(strength: float)
+## Beide Würfel liegen still (nach throw_dice).
+signal dice_landed
 const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
 ## Bewegung: höchstens so viele hüpfende Schafe (CPU-bewegte Objekte, Budget 40 insgesamt).
 const MAX_SMOKE := 8
@@ -108,11 +134,16 @@ var _foam: Node3D = null
 var _smoke_count := 0
 ## Wind-/Wellenstärke für alles Lebendige (1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“).
 var _calm := 1.0
-## Würfel rollen gerade (Sekunden seit Beginn, -1 = ruhig).
-var _rolling := -1.0
+## Würfel: "rest" (liegen auf ihrem Platz), "await" (schweben in der Bildmitte), "throw" (im Flug).
+var _dice_mode := "rest"
+var _dice_t := 0.0
+var _throw_vals := [1, 1]
+var _throw_from: Array[Transform3D] = []
+var _throw_hits := [0, 0]
+## Bildmitte des freien Bereichs (Schwebeplatz der Würfel), INF bis fit_camera.
+var _dice_center_px := Vector2.INF
 ## Umgebungsuhr: läuft mit _calm (halb so schnell bei Eingaben, steht bei 0) – ohne Phasensprung.
 var _ambient := 0.0
-var _roll_flip := 0.0
 var _mat_cache := {}
 ## Würfelplatz (fit_camera setzt ihn ins freie Bild); INF = Standardplatz neben dem Brett.
 var _dice_anchor := Vector3.INF
@@ -222,11 +253,22 @@ func sync(game) -> void:
 		_pieces.add_child(node)
 		_piece_nodes[key] = node
 		changed = true
+		piece_added.emit(node, d[0])
 	if changed:
 		_rebatch_pieces()
 	# Die Auswahl zeigt je nach Gebäude am Platz Siedlung oder Stadt als Vorschau.
 	if changed and _selected >= 0:
 		_build_selected()
+
+
+## Für Effekte: Figuren neu zusammenfassen, sobald eine fertig animiert ist.
+func rebatch() -> void:
+	_rebatch_pieces()
+
+
+## Für Effekte: „Bewegung reduzieren“ ist an (set_calm(0)).
+func motion_reduced() -> bool:
+	return _calm <= 0.0
 
 
 ## Figuren neu zusammenfassen: Straßen gleicher Völker, Siedlungen, Städte je ein MultiMesh.
@@ -282,12 +324,12 @@ func _batch(root: Node3D, target: Node3D) -> void:
 
 
 func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
-	if not mi.visible:
+	if not mi.visible or mi.has_meta("fx_moving"):
 		return false
 	var n: Node = mi.get_parent()
 	while n != null and n != root:
 		var nm := String(n.name)
-		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node:
+		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node or n.has_meta("fx_moving"):
 			return false
 		n = n.get_parent()
 	return true
@@ -546,25 +588,54 @@ func step_selection(kind: String, ids: Array, current: int, dir: Vector2) -> int
 	return best_id
 
 
-## Zeigt zwei Würfel, die vor der Insel auf dem Wasser treiben; (0, 0) blendet sie aus.
+## Zeigt zwei Würfel, die vor der Insel auf dem Wasser liegen; (0, 0) blendet sie aus.
 func set_dice(d1: int, d2: int) -> void:
 	_last_dice = [d1, d2]
-	_rolling = -1.0
-	_place_dice(d1, d2, false)
+	_dice_mode = "rest"
+	_place_dice(d1, d2)
 
 
-## Würfel kullern übers Wasser (Augen wechseln, Würfel drehen und hüpfen), bis set_dice das Ergebnis zeigt.
-func roll_dice() -> void:
-	_rolling = 0.0
-	_roll_flip = 0.0
-	_place_dice(randi_range(1, 6), randi_range(1, 6), true)
+## Zugbeginn: die Würfel schweben groß in der Bildmitte und wackeln einladend, bis throw_dice kommt.
+func await_dice() -> void:
+	_dice_mode = "await"
+	_dice_t = 0.0
+	_place_dice(5, 3)
+	_update_dice(0.0)
 
 
-func dice_rolling() -> bool:
-	return _rolling >= 0.0
+## Wurf: die Würfel fliegen vom Schwebeplatz auf ihren Platz, prallen ab, rollen aus und zeigen d1, d2 oben.
+## dice_hit bei jedem Aufprall, dice_landed am Ende (nach THROW_SECONDS).
+func throw_dice(d1: int, d2: int) -> void:
+	if _dice_mode != "await":
+		await_dice()
+	_throw_from.clear()
+	for k in _die_nodes().size():
+		_throw_from.append(_dice.transform * _die_nodes()[k].transform)
+	_throw_vals = [clampi(d1, 1, 6), clampi(d2, 1, 6)]
+	_last_dice = _throw_vals.duplicate()
+	_throw_hits = [0, 0]
+	_dice_t = 0.0
+	_dice_mode = "throw"
 
 
-func _place_dice(d1: int, d2: int, tumbling: bool) -> void:
+func dice_mode() -> String:
+	return _dice_mode
+
+
+## Bildpunkt unter den schwebenden Würfeln (für den Hinweis „A: Würfeln“).
+func dice_call_pos() -> Vector2:
+	if _dice_center_px == Vector2.INF:
+		return Vector2.INF
+	return _dice_center_px + Vector2(0, HOVER_PX * _view_size.y / 720.0 * 0.95)
+
+
+func _die_nodes() -> Array[Node]:
+	if _dice == null:
+		return [] as Array[Node]
+	return _dice.get_children()
+
+
+func _place_dice(d1: int, d2: int) -> void:
 	if _dice == null:
 		return
 	if _dice_anchor == Vector3.INF:
@@ -574,15 +645,114 @@ func _place_dice(d1: int, d2: int, tumbling: bool) -> void:
 		return
 	var vals := [d1, d2]
 	for k in 2:
-		var die := _instance("die_%d" % clampi(vals[k], 1, 6), _make_die.bind(clampi(vals[k], 1, 6)))
-		die.position = _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
-		die.rotation.y = deg_to_rad(12.0 - k * 27.0)
-		if tumbling:
-			die.position.y += absf(sin(_rolling * 14.0 + k)) * 0.35 * _dice_scale
-			# Nur kippeln und drehen, damit die Augen oben sichtbar bleiben.
-			die.rotation = Vector3(randf_range(-0.45, 0.45), randf() * TAU, randf_range(-0.45, 0.45))
-		die.scale = Vector3.ONE * _dice_scale
+		var die := MeshInstance3D.new()
+		die.name = "Die%d" % k
+		die.mesh = _shared("die", _die_mesh)
+		die.transform = _rest_xf(k, clampi(vals[k], 1, 6))
 		_dice.add_child(die)
+
+
+## Ruhelage eines Würfels (im Würfel-Layer): Augenzahl value oben, leicht gedreht.
+func _rest_xf(k: int, value: int) -> Transform3D:
+	var b := Basis(Vector3.UP, deg_to_rad(12.0 - k * 27.0)) * face_up(value)
+	var pos := _dice_anchor + (Vector3(k * 0.85, 0, -k * 0.35) + Vector3.UP * DIE_SIZE * 0.5) * _dice_scale
+	return Transform3D(b.scaled(Vector3.ONE * _dice_scale), pos)
+
+
+## Drehung, die die Seite mit value Augen nach oben bringt.
+static func face_up(value: int) -> Basis:
+	var n: Vector3 = DIE_FACES.get(value, Vector3.UP)
+	if n == Vector3.DOWN:
+		return Basis(Vector3.RIGHT, PI)
+	if n == Vector3.UP:
+		return Basis.IDENTITY
+	return Basis(Quaternion(n, Vector3.UP))
+
+
+## Welche Augenzahl zeigt nach oben (für Tests)?
+static func face_on_top(b: Basis) -> int:
+	var best := 1
+	var best_y := -2.0
+	for v in DIE_FACES:
+		var y: float = (b * DIE_FACES[v]).normalized().y
+		if y > best_y:
+			best_y = y
+			best = v
+	return best
+
+
+## Schwebelage eines Würfels (Welt): vor der Kamera über der Bildmitte, langsam drehend, ab und zu ein Wackler.
+func _hover_xf(k: int, t: float) -> Transform3D:
+	var ground := unproject_to_plane(_dice_center_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, 0.0)
+	var dist := _cam_pos.distance_to(ground) * 0.55
+	var c := _cam_pos + (ground - _cam_pos).normalized() * dist
+	var s := HOVER_PX / 720.0 * 2.0 * dist * tan(deg_to_rad(CAMERA_FOV) * 0.5) / DIE_SIZE
+	var right := (_cam_target - _cam_pos).cross(Vector3.UP).normalized()
+	var up := right.cross(_cam_target - _cam_pos).normalized()
+	c += right * (k - 0.5) * 1.5 * DIE_SIZE * s
+	c += up * sin(t * 2.2 + k * 1.3) * 0.08 * DIE_SIZE * s
+	var wiggle := exp(-fposmod(t + k * 0.15, 2.4) * 5.0) * sin(t * 32.0) * 0.3
+	var rot := Basis.from_euler(Vector3(0.55 + 0.12 * sin(t * 1.7 + k), t * 0.9 + k * 1.9, 0.35 + 0.1 * sin(t * 2.3 + k * 2.0) + wiggle))
+	return Transform3D(rot.scaled(Vector3.ONE * s), c)
+
+
+func _update_dice(delta: float) -> void:
+	if _dice_mode == "rest" or _dice == null:
+		return
+	_dice_t += delta
+	var can_place := _dice_center_px != Vector2.INF and _cam_ready and _view_size != Vector2.ZERO
+	var nodes := _die_nodes()
+	if _dice_mode == "await":
+		if can_place:
+			for k in nodes.size():
+				nodes[k].transform = _dice.transform.affine_inverse() * _hover_xf(k, _dice_t)
+		return
+	# Wurf: je Würfel eine vorberechnete Bahn (Fall, zwei Abpraller, Ausrollen), Augenzahl landet oben.
+	for k in nodes.size():
+		var tk := clampf((_dice_t - 0.07 * k) / (THROW_SECONDS - 0.07), 0.0, 1.0)
+		while _throw_hits[k] < DICE_HITS.size() and tk >= DICE_HITS[_throw_hits[k]][0]:
+			dice_hit.emit(float(DICE_HITS[_throw_hits[k]][1]))
+			_throw_hits[k] += 1
+		if can_place and k < _throw_from.size():
+			var to := _dice.transform * _rest_xf(k, _throw_vals[k])
+			nodes[k].transform = _dice.transform.affine_inverse() * throw_xf(_throw_from[k], to, tk)
+	if _dice_t >= THROW_SECONDS:
+		set_dice(_throw_vals[0], _throw_vals[1])
+		dice_landed.emit()
+
+
+## Lage eines geworfenen Würfels zum Anteil t (0 = Start, 1 = Ruhelage to); Bahn in Welt-Koordinaten.
+static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3D:
+	var h1: float = DICE_HITS[0][0]
+	var h2: float = DICE_HITS[1][0]
+	var h3: float = DICE_HITS[2][0]
+	var edge := to.basis.get_scale().x * DIE_SIZE
+	var e := 1.0 - pow(1.0 - t, 2.4)
+	var p := from.origin.lerp(to.origin, e)
+	var ground := to.origin.y
+	if t < h1:
+		var s := t / h1
+		p.y = lerpf(from.origin.y, ground, s * s) + 4.0 * s * (1.0 - s) * 0.4 * edge
+	elif t < h2:
+		var s := (t - h1) / (h2 - h1)
+		p.y = ground + 4.0 * s * (1.0 - s) * 0.55 * edge
+	elif t < h3:
+		var s := (t - h2) / (h3 - h2)
+		p.y = ground + 4.0 * s * (1.0 - s) * 0.18 * edge
+	else:
+		p.y = ground
+	# Drehung: vom Schwebewinkel über zwei Überschläge zur Endlage, zum Ende hin immer langsamer.
+	var w := pow(1.0 - t, 1.6)
+	var q_to := to.basis.get_rotation_quaternion()
+	var q_from := from.basis.get_rotation_quaternion()
+	var dir := Vector3(to.origin.x - from.origin.x, 0, to.origin.z - from.origin.z)
+	var axis := Vector3.UP.cross(dir).normalized() if dir.length() > 0.001 else Vector3.RIGHT
+	var spin := Quaternion((q_to.inverse() * axis).normalized(), TAU * 2.0 * w)
+	var q := q_to * spin * Quaternion.IDENTITY.slerp(q_to.inverse() * q_from, w)
+	# Gekippt steht eine Ecke tiefer als die Seitenmitte: anheben, solange er noch nicht flach liegt.
+	p.y += 0.36 * edge * minf(1.0, w * 3.0)
+	var sc := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, smoothstep(0.0, h1, t))
+	return Transform3D(Basis(q).scaled(Vector3.ONE * sc), p)
 
 
 # --- Aufbau ---------------------------------------------------------------------
@@ -593,12 +763,7 @@ func _process(delta: float) -> void:
 	if _mat_cache.has("smoke"):
 		_mat_cache["smoke"].set_shader_parameter("clock", _ambient)
 	_update_camera(delta)
-	if _rolling >= 0.0:
-		_rolling += delta
-		_roll_flip -= delta
-		if _roll_flip <= 0.0:
-			_roll_flip = 0.07
-			_place_dice(randi_range(1, 6), randi_range(1, 6), true)
+	_update_dice(delta)
 	if _selected_node != null and is_instance_valid(_selected_node):
 		var s := 1.0 + 0.1 * sin(_time * 5.0)
 		_selected_node.scale = Vector3(s, s, s)
@@ -919,26 +1084,34 @@ func _build_hex(i: int) -> void:
 		_add_props(node, terrain, i, int(h.number) > 0)
 
 
-## Requisiten je Landschaft (designkonzept.md, Abschnitt 3): [Modell, Lage im Feld, Drehung in Grad].
-## Leitmerkmal hinten mittig, Nebenrequisiten hinten seitlich; vorne bleiben Chip und Rohstoffsymbol frei.
-## Lage in Feldkoordinaten (Kantenlänge 1, -Y = hinten, weg von der Kamera), alles bei r ≤ 0,75.
+## Requisiten je Landschaft (designkonzept.md, Abschnitt 3): [Modell, Lage im Feld, Drehung in Grad, Größe].
+## Leitmerkmal hinten mittig, Nebenrequisiten hinten und seitlich; vorne bleiben Chip und Rohstoffsymbol frei.
+## Lage in Feldkoordinaten (Kantenlänge 1, -Y = hinten, weg von der Kamera), alles auf dem Sockel (r ≤ 0,64)
+## und mindestens 0,5 von der Chip-Terrasse entfernt.
 const PROP_LAYOUT := {
-	"forest": [["prop_tanne_gross", Vector2(0.02, -0.56), 0], ["prop_tanne_gross", Vector2(-0.42, -0.36), 25],
-		["prop_tanne_klein", Vector2(0.36, -0.44), -15], ["prop_tanne_klein", Vector2(-0.62, 0.06), 40],
-		["prop_laubbaum", Vector2(-0.40, 0.40), 10], ["prop_holzstapel", Vector2(0.60, 0.04), -25]],
-	"pasture": [["prop_schaf", Vector2(-0.30, -0.44), 20], ["prop_schaf", Vector2(0.38, -0.36), -35],
-		["prop_schaf", Vector2(-0.56, 0.14), 60], ["prop_zaun_trog", Vector2(0.02, -0.62), 0]],
-	"fields": [["prop_windmuehle", Vector2(0.0, -0.56), 15], ["prop_garbe", Vector2(-0.46, -0.30), 0],
-		["prop_garbe", Vector2(-0.58, 0.12), 30], ["prop_vogelscheuche", Vector2(0.46, -0.30), -20]],
-	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10], ["prop_ziegelstapel", Vector2(-0.50, -0.20), 25]],
-	"mountains": [["prop_mine", Vector2(0.0, -0.54), 0], ["prop_erzkristalle", Vector2(-0.50, -0.22), 20],
-		["prop_erzkristalle", Vector2(0.52, -0.18), -40]],
-	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0], ["prop_kaktusgruppe", Vector2(-0.50, -0.16), 15],
-		["prop_oase", Vector2(0.50, -0.18), -10]],
+	"forest": [["prop_tanne_gross", Vector2(0.0, -0.58), 0, 1.2], ["prop_tanne_gross", Vector2(-0.36, -0.44), 25, 1.1],
+		["prop_tanne_gross", Vector2(0.36, -0.46), -10, 1.05], ["prop_tanne_klein", Vector2(-0.18, -0.32), 40, 1.1],
+		["prop_tanne_klein", Vector2(0.2, -0.3), -15, 1.0], ["prop_tanne_gross", Vector2(-0.58, -0.12), 70, 0.95],
+		["prop_laubbaum", Vector2(0.58, -0.14), 10, 1.1], ["prop_laubbaum", Vector2(-0.58, 0.2), -30, 1.0],
+		["prop_tanne_klein", Vector2(-0.46, 0.4), 5, 0.95], ["prop_holzstapel", Vector2(0.58, 0.22), -25, 1.0]],
+	"pasture": [["prop_zaun_trog", Vector2(0.0, -0.6), 0, 1.0], ["prop_schaf", Vector2(-0.3, -0.44), 20, 1.1],
+		["prop_schaf", Vector2(0.36, -0.38), -35, 1.1], ["prop_schaf", Vector2(-0.58, 0.1), 60, 1.05],
+		["prop_schaf", Vector2(0.58, 0.14), -70, 1.05], ["prop_schaf", Vector2(0.1, -0.32), 160, 0.95]],
+	"fields": [["prop_windmuehle", Vector2(0.0, -0.56), 15, 1.1], ["prop_garbe", Vector2(-0.44, -0.34), 0, 1.15],
+		["prop_garbe", Vector2(-0.6, 0.1), 30, 1.1], ["prop_garbe", Vector2(0.6, 0.14), -40, 1.1],
+		["prop_garbe", Vector2(-0.22, -0.34), 70, 1.0], ["prop_vogelscheuche", Vector2(0.42, -0.36), -20, 1.1]],
+	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10, 1.15], ["prop_ziegelstapel", Vector2(-0.5, -0.22), 25, 1.15],
+		["prop_ziegelstapel", Vector2(0.52, -0.2), -30, 1.1], ["prop_ziegelstapel", Vector2(-0.56, 0.22), 60, 1.0]],
+	"mountains": [["prop_mine", Vector2(0.55, 0.2), -35, 1.1], ["prop_erzkristalle", Vector2(-0.52, 0.28), 20, 1.3],
+		["prop_erzkristalle", Vector2(0.6, -0.1), -40, 1.2], ["prop_erzkristalle", Vector2(0.0, -0.62), 70, 1.15]],
+	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0, 1.15], ["prop_kaktusgruppe", Vector2(-0.48, -0.28), 15, 1.2],
+		["prop_kaktusgruppe", Vector2(0.58, 0.12), -30, 1.1], ["prop_kaktusgruppe", Vector2(-0.58, 0.16), 50, 1.0],
+		["prop_oase", Vector2(0.46, -0.3), -10, 1.1]],
 }
 ## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
-## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach.
-const PROP_SCALE := 1.4
+## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach,
+## dazu größer und zahlreicher, damit man die Landschaft auf einen Blick erkennt.
+const PROP_SCALE := 1.7
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
 
@@ -978,7 +1151,7 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		var at: Vector2 = entry[1]
 		p.position = _v3(at, TILE_H + relief(terrain, at.x, at.y, terrace))
 		p.rotation.y = deg_to_rad(yaw)
-		p.scale = Vector3.ONE * PROP_SCALE
+		p.scale = Vector3.ONE * PROP_SCALE * (float(entry[3]) if entry.size() > 3 else 1.0)
 		if model == "prop_windmuehle":
 			_add_sails(p)
 		tile.add_child(p)
@@ -1172,40 +1345,71 @@ func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 
 
 ## Geländehöhe über der flachen Randzone an Stelle (x, z) eines Felds (Eckradius 1, +z zur Kamera).
-## Randzone (r > RIM_R) immer 0; die Chip-Terrasse vorne ist flach auf TERRACE_H; die Masse liegt hinten.
+## Randzone (r > RIM_R) immer 0, dann eine steile Sockelflanke bis FLANK_R; die Chip-Terrasse vorne liegt flach
+## auf dem Sockel (TERRACE_H); die Landschaftsform sitzt hinten und seitlich:
+## Gebirge Gipfel mit Grat, Hügel runde Lehmkuppen mit Abbruchkanten, Wald eine Kuppel, Weide sanfte Wellen,
+## Acker Terrassen nach hinten, Wüste Dünen.
 static func relief(terrain: String, x: float, z: float, terrace := true) -> float:
-	var r := Vector2(x, z).length()
-	var inner := 1.0 - smoothstep(RIM_R - 0.2, RIM_R, r)
-	var h := 0.0
+	var r := hex_r(x, z)
+	if r >= RIM_R:
+		return 0.0
 	var top: float = RELIEF_MAX.get(terrain, 0.0)
+	var rise := maxf(top - PLINTH_H, 0.0)
+	# Hügel: fast senkrechte Lehmkante rundum; sonst eine steile, aber begehbare Flanke.
+	var plinth := clampf((RIM_R - r) / (RIM_R - FLANK_R), 0.0, 1.0)
+	var inner := smoothstep(FLANK_R - 0.01, FLANK_R - 0.2, r)  # Formen klingen vor der Flanke aus
+	var f := 0.0
 	match terrain:
 		"forest":
-			h = top * _bump(x, z + 0.2, 0.62)
+			f = _bump(x, z + 0.12, 0.74)
 		"pasture":
-			h = top * maxf(_bump(x + 0.24, z + 0.12, 0.36), _bump(x - 0.22, z + 0.3, 0.34))
+			var wave := 0.5 + 0.5 * sin(x * 6.2 + 0.8) * sin(z * 5.4 - 0.4)
+			f = 0.55 * _bump(x, z + 0.15, 0.78) + 0.45 * wave * _bump(x, z, 0.8)
 		"fields":
-			h = top * smoothstep(0.35, -0.6, z)
+			# Drei Ackerterrassen, nach hinten ansteigend, mit kleinen Stufen.
+			var s := clampf((0.3 - z) / 0.9, 0.0, 1.0)
+			f = minf(floorf(s * 3.0) / 2.0, 1.0) * _bump(x * 0.7, z * 0.5, 0.75)
 		"hills":
-			var d := 0.3 * _bump(x, z + 0.22, 0.66)
-			h = floorf((d + 0.015) / 0.1) * 0.1
+			var k := maxf(_bump(x + 0.3, z + 0.32, 0.42), _bump(x - 0.3, z + 0.28, 0.44))
+			k = maxf(k, 0.85 * _bump(x + 0.02, z + 0.58, 0.36))
+			# In Stufen: jede Kuppe bekommt Abbruchkanten aus Lehm.
+			f = floorf(k * 3.0 + 0.4) / 3.0
 		"mountains":
-			var a := clampf(1.0 - Vector2(x + 0.17, z + 0.3).length() / 0.48, 0.0, 1.0)
-			var b := clampf(1.0 - Vector2(x - 0.22, z + 0.2).length() / 0.42, 0.0, 1.0)
-			h = maxf(top * a, top * 0.78 * b) + 0.025 * sin(x * 23.0) * sin(z * 19.0) * maxf(a, b)
+			var pa := _peak(x + 0.26, z + 0.36, 0.5)
+			var pb := 0.8 * _peak(x - 0.32, z + 0.28, 0.46)
+			var pc := 0.5 * _peak(x + 0.56, z + 0.02, 0.3)
+			# Grat zwischen den beiden Hauptgipfeln.
+			var ridge := 0.55 * clampf(1.0 - absf(z + 0.34 + 0.13 * (x - 0.03)) / 0.16, 0.0, 1.0) * clampf(1.0 - absf(x) / 0.36, 0.0, 1.0)
+			f = maxf(maxf(pa, pb), maxf(pc, ridge))
+			f += 0.025 * sin(x * 23.0) * sin(z * 19.0) * f
 		"desert":
-			h = top * (0.5 + 0.5 * sin((x * 0.8 - z * 0.6) * 9.5)) * smoothstep(0.75, 0.2, r)
-	h = maxf(h, 0.0) * inner
+			# Sicheldünen: scharfe Kämme, sanfte Luvseite.
+			var w := fposmod((x * 0.8 - z * 0.6) * 2.6 + 0.3, 1.0)
+			var dune := smoothstep(0.0, 0.8, w) * (1.0 - smoothstep(0.8, 0.95, w))
+			f = dune * _bump(x, z + 0.1, 0.8)
+	var h := plinth * PLINTH_H + rise * clampf(f, 0.0, 1.0) * inner
 	if terrace:
 		# Flacher Kern reicht eine Rasterweite des Hügel-Meshes über den Chip hinaus, damit kein schräges
 		# Dreieck in den Chip ragt.
-		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + 0.1, Vector2(x, z).distance_to(TERRACE_C))
+		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + 0.12, Vector2(x, z).distance_to(TERRACE_C))
 		h = lerpf(h, TERRACE_H, t)
-	return h
+	return maxf(h, 0.0)
+
+
+## Sechseckabstand von der Feldmitte (Ecken bei Winkel 60k-30°): 1 auf dem Rand des Sechsecks mit Eckradius 1.
+static func hex_r(x: float, z: float) -> float:
+	return maxf(absf(x), maxf(absf(0.5 * x + 0.8660254 * z), absf(-0.5 * x + 0.8660254 * z))) / 0.8660254
 
 
 static func _bump(x: float, z: float, rad: float) -> float:
 	var b := clampf(1.0 - (x * x + z * z) / (rad * rad), 0.0, 1.0)
 	return b * b * (3.0 - 2.0 * b)
+
+
+## Spitzer Gipfel (Kegel mit leicht gewölbten Hängen), 1 in der Mitte, 0 ab rad.
+static func _peak(x: float, z: float, rad: float) -> float:
+	var a := clampf(1.0 - sqrt(x * x + z * z) / rad, 0.0, 1.0)
+	return a * (1.6 - 0.6 * a)
 
 
 ## Höchste Geländehöhe einer Landschaft (für Tests und Reihenfolge).
@@ -1343,8 +1547,10 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	m.shader = TERRAIN_SHADER
 	m.set_shader_parameter("terrain", TERRAIN_IDS.get(terrain, 0))
 	m.set_shader_parameter("base_color", col)
-	# Seitenwand in abgedunkelter Feldfarbe (× 0,6), steile Flanken ebenso.
-	m.set_shader_parameter("side_color", col * 0.6)
+	# Seitenwand und steile Flanken: Erde, Lehmabbruch, Fels oder Sandstein (Hügel ragen sichtbar heraus).
+	m.set_shader_parameter("side_color", FLANK_COLORS.get(terrain, col * 0.6))
+	if terrain == "mountains":
+		m.set_shader_parameter("snow_h", TILE_H + 0.78 * relief_max(terrain))
 	_mat_cache[key] = m
 	return m
 
@@ -1620,6 +1826,7 @@ func fit_camera() -> void:
 	# Würfel: unten rechts im freien Bereich auf dem Wasser vor der Insel, gleich groß wirkend auf jeder
 	# Brettgröße.
 	var dice_px := Vector2(rect.end.x - 100.0, rect.end.y - 30.0)
+	_dice_center_px = rect.get_center()
 	_dice_px = dice_px
 	_view_size = size
 	_dice_anchor = unproject_to_plane(dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
@@ -1636,9 +1843,7 @@ func fit_camera() -> void:
 		_dice_px.x -= right - rect.end.x
 		_dice_anchor = unproject_to_plane(_dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
 	if _game != null:
-		if dice_rolling():
-			_place_dice(randi_range(1, 6), randi_range(1, 6), true)  # weiterkullern, nur neu platziert
-		else:
+		if _dice_mode == "rest":
 			set_dice(_last_dice[0], _last_dice[1])
 
 
@@ -1662,6 +1867,8 @@ func board_points() -> PackedVector3Array:
 		for k in 6:
 			var a := deg_to_rad(60.0 * k - 30.0)
 			pts.append(_v3(h.pos + Vector2(cos(a), sin(a)), TILE_H))
+		# Hohe Gipfel hinten mit ins Bild nehmen.
+		pts.append(_v3(h.pos + Vector2(0, -0.35), TILE_H + relief_max(h.terrain)))
 	for hb in _board.harbors:
 		var e = _board.edges[hb.edge]
 		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
@@ -1788,6 +1995,56 @@ func _make_building(p: int, city: bool) -> Node3D:
 	return node
 
 
+## Toon-Material in einer Farbe mit Comic-Kontur (gecacht, damit gleiche Symbole zusammengefasst werden).
+func _toon_flat(col: Color, outline := 0.005) -> ShaderMaterial:
+	var key := "tf%s_%.3f" % [col.to_html(), outline]
+	if not _mat_cache.has(key):
+		var t := ShaderMaterial.new()
+		t.shader = TOON_SHADER
+		t.set_shader_parameter("albedo", col)
+		var o := ShaderMaterial.new()
+		o.shader = OUTLINE_SHADER
+		o.set_shader_parameter("width", outline)
+		t.next_pass = o
+		_mat_cache[key] = t
+	return _mat_cache[key]
+
+
+## Segel-Symbol des Seefahrerbunds: Mast, helles Segel mit Streifen in Volksfarbe, Wimpel (Ursprung am Mastfuß).
+func _make_sail_symbol(col: Color) -> Node3D:
+	var root := Node3D.new()
+	var wood := _toon_flat(Color("#5a3a1e"))
+	var mast := MeshInstance3D.new()
+	mast.mesh = _shared("sym_mast", _cyl_mesh.bind(0.012, 0.28, 6))
+	mast.material_override = wood
+	mast.position.y = 0.14
+	root.add_child(mast)
+	var yard := MeshInstance3D.new()
+	yard.mesh = _shared("sym_yard", _box_mesh.bind(Vector3(0.2, 0.018, 0.018)))
+	yard.material_override = wood
+	yard.position.y = 0.23
+	root.add_child(yard)
+	var sail := MeshInstance3D.new()
+	sail.mesh = _shared("sym_sail", _box_mesh.bind(Vector3(0.17, 0.14, 0.02)))
+	sail.material_override = _toon_flat(Color("#f6efe2"))
+	sail.position = Vector3(0, 0.155, 0.02)
+	root.add_child(sail)
+	var stripe := MeshInstance3D.new()
+	stripe.mesh = _shared("sym_stripe", _box_mesh.bind(Vector3(0.172, 0.04, 0.024)))
+	stripe.material_override = _toon_flat(col, 0.0)
+	stripe.position = Vector3(0, 0.155, 0.02)
+	root.add_child(stripe)
+	var flag := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.09, 0.05, 0.012)
+	flag.mesh = _shared("sym_flag", func(): return pm)
+	flag.material_override = _toon_flat(col)
+	flag.position = Vector3(0.045, 0.3, 0)
+	flag.rotation_degrees.z = -90
+	root.add_child(flag)
+	return root
+
+
 ## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).
 func _ground_shadow(r: float) -> MeshInstance3D:
 	if not _mat_cache.has("ground_shadow"):
@@ -1844,10 +2101,13 @@ func _roof(root: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	root.add_child(m)
 
 
-## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe.
+## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe und Comic-Look (Toon-Licht, Kontur).
+## Seefahrerbund: kleiner Mast mit Segel in Volksfarbe statt eines Würfels.
 func _make_symbol(symbol: String, col: Color) -> Node3D:
 	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
-	var mat := _matte(Color("#2a211b") if lum > 0.6 else Color("#f6efe2"))
+	var mat := _toon_flat(Color("#2a211b") if lum > 0.6 else Color("#f6efe2"))
+	if symbol == "square":
+		return _make_sail_symbol(col)
 	var m := MeshInstance3D.new()
 	m.material_override = mat
 	match symbol:
@@ -1872,10 +2132,6 @@ func _make_symbol(symbol: String, col: Color) -> Node3D:
 			o.radial_segments = 4
 			o.rings = 2
 			m.mesh = o
-		"square":
-			var b := BoxMesh.new()
-			b.size = Vector3(0.12, 0.12, 0.12)
-			m.mesh = b
 		_:
 			return null
 	return m
@@ -1918,16 +2174,14 @@ func _make_storm() -> Node3D:
 	return root
 
 
-func _make_die(value: int) -> Node3D:
-	var size := 0.5
-	var root := Node3D.new()
-	var body := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(size, size, size)
-	body.mesh = b
-	body.position.y = size * 0.5
-	body.material_override = _matte(Color("#f7f3ea"), 0.5)
-	root.add_child(body)
+## Würfel mit Augen auf allen sechs Seiten (Gegenseiten 7), Mitte im Ursprung, Kante DIE_SIZE.
+## Ein Mesh mit drei Flächen (Körper, schwarze Augen, rote Eins), von beiden Würfeln geteilt.
+func _die_mesh() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * DIE_SIZE
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+	mesh.surface_set_material(0, _matte(Color("#f7f3ea"), 0.5))
 	var layouts := {
 		1: [Vector2(0, 0)],
 		2: [Vector2(-1, -1), Vector2(1, 1)],
@@ -1936,19 +2190,25 @@ func _make_die(value: int) -> Node3D:
 		5: [Vector2(-1, -1), Vector2(1, -1), Vector2(0, 0), Vector2(-1, 1), Vector2(1, 1)],
 		6: [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 1), Vector2(1, 1)],
 	}
-	var pip_mat := _matte(Color("#b3261e") if value == 1 else Color("#1e1a17"))
-	for p in layouts[value]:
-		var pip := MeshInstance3D.new()
-		var c := CylinderMesh.new()
-		c.top_radius = 0.045 if value != 1 else 0.07
-		c.bottom_radius = c.top_radius
-		c.height = 0.01
-		c.radial_segments = 12
-		pip.mesh = c
-		pip.position = Vector3(p.x * size * 0.27, size + 0.003, p.y * size * 0.27)
-		pip.material_override = pip_mat
-		root.add_child(pip)
-	return root
+	for red in [false, true]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v in DIE_FACES:
+			if (v == 1) != red:
+				continue
+			var n: Vector3 = DIE_FACES[v]
+			var u := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+			var w := n.cross(u)
+			var rad := DIE_SIZE * (0.14 if v == 1 else 0.09)
+			for p in layouts[v]:
+				var c: Vector3 = n * (DIE_SIZE * 0.5 + 0.003) + (u * p.x + w * p.y) * DIE_SIZE * 0.27
+				for i in 12:
+					var a0 := TAU * i / 12.0
+					var a1 := TAU * (i + 1) / 12.0
+					_tri(st, c, c + (u * cos(a0) + w * sin(a0)) * rad, c + (u * cos(a1) + w * sin(a1)) * rad, n)
+		st.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _matte(Color("#b3261e") if red else Color("#1e1a17")))
+	return mesh
 
 
 func _build_selected() -> void:
