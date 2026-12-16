@@ -155,6 +155,20 @@ func _run() -> void:
 	g.players[0].res = keep
 	gs._advance()
 	await _frames(20)
+	# Kartenbilder: Menü „Welche Karte?“ und Einblendung beim Ausspielen.
+	g.players[0].dev_cards = [{"type": "guard", "turn": 0}, {"type": "road_building", "turn": 0},
+		{"type": "discovery", "turn": 0}, {"type": "monopoly", "turn": 0}, {"type": "victory_point", "turn": 0}]
+	gs._advance()
+	await _frames(10)
+	gs._play_dev_flow(0)
+	await _frames(20)
+	await _shot("karten_menue")
+	_press(&"back")
+	await _frames(10)
+	gs.fx.showcase(0, "card", "Wächter", "Der Wächter vertreibt den Sturm.", "guard")
+	await _frames(40)
+	await _shot("karte_ausgespielt")
+	await _frames(200)
 	# Pausemenü.
 	_press(&"start")
 	await _frames(30)

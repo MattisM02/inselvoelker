@@ -76,7 +76,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -1956,7 +1956,8 @@ func test_hud_kit() -> void:
 		check(SymbolIcon.texture(name) != null, "Symbol %s vorhanden" % name)
 	for id in P4:
 		check(Medallion.avatar(id) != null or Crest.texture(id) != null, "%s: Porträt oder Wappen als Platzhalter" % id)
-		eq(Medallion.avatar_path(id), "res://assets/ui/avatar_%s.png" % id, "%s: Porträt austauschbar über eine Datei" % id)
+		eq(Medallion.avatar_path(id), "res://assets/portraits/%s.webp" % id, "%s: Porträt austauschbar über eine Datei" % id)
+		check(Medallion.avatar(id) != null, "%s: Low-Poly-Porträt vorhanden" % id)
 	for st in ["normal", "hover", "focus", "pressed", "disabled"]:
 		check(UiThemeScript.button_box(st) is StyleBoxFlat, "Knopfzustand %s" % st)
 	check(UiThemeScript.button_box("focus").border_color == UiThemeScript.GOLD, "Fokus mit Goldrand")
@@ -3358,6 +3359,27 @@ func test_qa2_readability() -> void:
 	check(title_file.has_char("A".unicode_at(0)), "Titelschrift hat Buchstaben")
 	check(UiThemeScript.font_bold().has_char("1".unicode_at(0)), "Rückfall hat die 1")
 	check(font.get_string_size("1").x < font.get_string_size("I").x * 1.5 and font.get_string_size("1").x > 0.0, "1 wird gezeichnet")
+
+
+## Low-Poly-Kartenbilder und Porträts: alle vorhanden, mit Mipmaps (klein ohne Flimmern), Karten nutzen sie.
+func test_card_images() -> void:
+	var GC = load("res://scripts/ui/game_card.gd")
+	for r in Res.COUNT:
+		var t: Texture2D = GC.res_texture(r)
+		check(t != null, "Rohstoffkarte %s" % Res.KEYS[r])
+		check(GC.coin_texture(r) != null, "Münze %s" % Res.KEYS[r])
+		if t != null:
+			check(t.get_image().has_mipmaps(), "Rohstoffkarte %s mit Mipmaps" % Res.KEYS[r])
+	for d in ["guard", "road_building", "discovery", "monopoly", "victory_point"]:
+		check(GC.texture("dev_" + d) != null, "Entwicklungskarte %s" % d)
+		check(Res.DEV_NAMES.has(d), "Kartenart %s gibt es im Spiel" % d)
+	check(GC.texture("back") != null, "Rückseite")
+	for id in P4:
+		var a: Texture2D = load("res://scripts/ui/medallion.gd").avatar(id)
+		check(a != null and a.get_image().has_mipmaps(), "Porträt %s mit Mipmaps" % id)
+	var c = GC.dev_card("guard", 2, false, Vector2(40, 56))
+	check(c.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "Karten zeichnen mit Mipmaps")
+	c.free()
 
 
 ## Rohstoffe offen: Leiste je Spieler neben der Tafel, feste Größe, Aufleuchten nur bei Änderung.

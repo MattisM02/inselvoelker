@@ -6,7 +6,6 @@ extends RefCounted
 ## game_screen ruft clear(), wenn die Startaufstellung beginnt.
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
-const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 
 const TIE := Color("#c0392b")
 const BOARD_LEFT := 350.0
@@ -176,11 +175,9 @@ func _show_order(order: Array) -> void:
 		rank.add_theme_font_override("font", UiTheme.font_title())
 		rank.add_theme_font_size_override("font_size", 30)
 		row.add_child(rank)
-		var sym = VolkSymbol.new()
 		var pl = fx.game.players[p]
-		sym.shape = str(pl.people.get("symbol", "circle"))
-		sym.color = fx._color(p)
-		sym.custom_minimum_size = Vector2(34, 34)
+		# Porträt im Medaillon statt nur des Volkssymbols.
+		var sym = load("res://scripts/ui/medallion.gd").make(str(pl.people_id), fx._color(p), 34.0)
 		sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(sym)
 		var name_l := Label.new()

@@ -24,6 +24,7 @@ const ButtonGlyph := preload("res://scripts/ui/button_glyph.gd")
 const ControllerType := preload("res://scripts/ui/controller_type.gd")
 const Pointer := preload("res://scripts/ui/pointer.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
+const Medallion := preload("res://scripts/ui/medallion.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 const PlayerNames := preload("res://scripts/core/player_names.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
@@ -824,10 +825,8 @@ func _build_card(i: int) -> Dictionary:
 	c.arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_l)
 	# Wappen des Volks (assets/ui/wappen_<volk>.png); ohne Bild die große Form als Ersatz.
-	c.crest = TextureRect.new()
-	c.crest.custom_minimum_size = Vector2(120, 120)
-	c.crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	c.crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# Porträt des Volks im Medaillon (Low-Poly-Porträts; ohne Porträt zeigt das Medaillon das Wappen).
+	c.crest = Medallion.make("", UITheme.BRASS, 120.0)
 	c.crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_row.add_child(c.crest)
@@ -1045,10 +1044,12 @@ func _refresh_card(i: int) -> void:
 	c.symbol.color = col
 	c.mini.shape = c.symbol.shape
 	c.mini.color = col
-	var crest := Crest.texture(str(_people_ids[idx]))
-	c.crest.texture = crest
-	c.crest.visible = crest != null
-	c.symbol.visible = crest == null
+	var pid := str(_people_ids[idx])
+	var has_face: bool = Medallion.avatar(pid) != null or Crest.texture(pid) != null
+	c.crest.people_id = pid
+	c.crest.color = col
+	c.crest.visible = has_face
+	c.symbol.visible = not has_face
 	UITheme.set_fit_text(c.name, _people_name(idx))
 	c.name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
 	# Pfeile nur ausblenden (unsichtbar, Platz bleibt): Wappen und Karte stehen fest.

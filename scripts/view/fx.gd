@@ -374,6 +374,7 @@ func _make_flyer() -> Dictionary:
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.position = Vector2(3, 7)
 	icon.size = Vector2(CARD_SIZE.x - 6, CARD_SIZE.x - 6)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.add_child(icon)
 	_root.add_child(node)
 	return {"node": node, "bg": bg, "sb": sb, "icon": icon, "active": false}
@@ -417,6 +418,14 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.icon.visible = r >= 0
 	if r >= 0:
 		f.icon.texture = Res.icon(r)
+	# Mit Kartenbildern: Münze = Symbol im Ring der Rohstoffkarte, verdeckt = Kartenrückseite.
+	var img: Texture2D = GameCard.coin_texture(r) if coin else GameCard.texture("back")
+	if img != null:
+		f.bg.visible = false
+		f.icon.visible = true
+		f.icon.texture = img
+		f.icon.position = (CARD_SIZE - Vector2(d, d)) * 0.5 if coin else Vector2.ZERO
+		f.icon.size = Vector2(d, d) if coin else CARD_SIZE
 	f.node.position = from - CARD_SIZE * 0.5
 	f.node.scale = Vector2.ONE * 0.3
 	f.node.visible = false

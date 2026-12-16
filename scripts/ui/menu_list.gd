@@ -91,6 +91,12 @@ func _render() -> void:
 		var people := str(it.get("people", ""))
 		if people != "":
 			h.add_child(Medallion.make(people, it.get("color", UITheme.BRASS), 34))
+		elif str(it.get("dev", "")) != "":
+			# Entwicklungskarte als kleines Kartenbild (so hoch wie ein Medaillon: Zeilenhöhe bleibt).
+			var dc = GameCard.dev_card(str(it.dev), 0, false, Vector2(24, 33))
+			dc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			dc.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.45)
+			h.add_child(dc)
 		elif str(it.get("icon", "")) != "":
 			h.add_child(SymbolIcon.make(str(it.icon), 30, not enabled))
 		var l := Label.new()
