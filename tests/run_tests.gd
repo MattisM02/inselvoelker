@@ -2214,9 +2214,10 @@ func test_palette_contrast() -> void:
 		for j in range(i + 1, land.size()):
 			min_de = minf(min_de, _lab(BoardView.TERRAIN_COLORS[land[i]]).distance_to(_lab(BoardView.TERRAIN_COLORS[land[j]])))
 	check(min_de >= 25.0, "Landschaften paarweise mindestens ΔE 25 auseinander (ist %.1f)" % min_de)
-	check(lum.values().max() - lum.values().min() >= 45.0, "Helligkeitsspanne der Landschaften mindestens 45 L*")
-	check(lum["forest"] < lum["hills"] and lum["hills"] < lum["mountains"] and lum["mountains"] < lum["fields"]
-		and lum["mountains"] < lum["pasture"] and lum["pasture"] < lum["desert"], "Stufen: Wald dunkel … Wüste hell")
+	# Seit der Wüste im Brett-Sand ist die Weide das hellste Feld (Spanne 44,7 statt vorher ~50).
+	check(lum.values().max() - lum.values().min() >= 44.0, "Helligkeitsspanne der Landschaften mindestens 44 L*")
+	check(lum["forest"] < lum["hills"] and lum["hills"] < lum["mountains"] and lum["mountains"] < lum["desert"]
+		and lum["desert"] < lum["fields"] and lum["desert"] < lum["pasture"], "Stufen: Wald dunkel … Wüste (Brett-Sand) … Acker/Weide hell")
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
 	var min_p := 999.0
 	for p in data.peoples.values():
@@ -2224,8 +2225,13 @@ func test_palette_contrast() -> void:
 			min_p = minf(min_p, _lab(Color(p.color)).distance_to(_lab(BoardView.TERRAIN_COLORS[t])))
 	check(min_p >= 24.0, "Volksfarben mindestens ΔE 24 zu jeder Landschaft (ist %.1f)" % min_p)
 	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
-	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 60.0, "Strand hebt sich klar vom Meer ab")
-	check(_lab(BoardView.BEACH_COLOR).distance_to(_lab(BoardView.TERRAIN_COLORS.desert)) >= 10.0, "Wüste vom Strand unterscheidbar")
+	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 30.0, "Sandrand hebt sich klar vom Meer ab")
+	# Mattis (16.12.): keine weißen Zwischenräume, Fugen/Rand und Wüste im selben dunkleren Sandton.
+	eq(BoardView.BEACH_COLOR, BoardView.BOARD_SAND, "Fugen und Rand im Brett-Sand")
+	eq(BoardView.TERRAIN_COLORS.desert, BoardView.BOARD_SAND, "Wüste im Brett-Sand")
+	check(_lab(BoardView.BOARD_SAND).x <= 65.0, "Brett-Sand dunkler als das frühere Cremeweiß")
+	check(_lab(BoardView.FOAM_COLOR).x <= 80.0, "Schaumlinie gedämpft, kein weißes Band")
+	check(_lab(Color("#f2ead6")).x - _lab(BoardView.BOARD_SAND).x >= 25.0, "Figurensockel heben sich vom Sand ab")
 
 
 ## Figurenfarben: gegen das warme Licht ausgeglichen, sodass Volksfarbe mal Lichtfarbe wieder den Farbton aus

@@ -9,3 +9,6 @@ data/bot_weights.json.tmp
 build/
 tools/ml/runs/
 __pycache__/
+
+# Entwurfsbilder gehören nach ../entwuerfe, nicht ins Repo
+entwuerfe/

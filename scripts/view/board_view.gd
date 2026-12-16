@@ -39,7 +39,7 @@ const DOME_H := 0.11  # Grundwölbung jedes Felds; läuft von hier bis RIM_R wei
 const DOME_FADE := 0.5  # Breite des weichen Auslaufs zum Rand
 const FLANK_COLORS := {
 	"forest": Color("#4f3a28"), "pasture": Color("#5f4c36"), "fields": Color("#6d5536"),
-	"hills": Color("#6e3f2a"), "mountains": Color("#5b5d60"), "desert": Color("#9c8360"),
+	"hills": Color("#6e3f2a"), "mountains": Color("#5b5d60"), "desert": Color("#6f5a3e"),
 }  # Erdfarbe steiler Hänge (im Shader; bei den sanften Feldern kaum sichtbar)
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
@@ -49,11 +49,16 @@ const TERRACE_H := DOME_H  # Chip liegt flach auf der Grundwölbung
 const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² = 726 Dreiecke, für Grate und Gipfel)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
-## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
-const BEACH_COLOR := Color("#ede5cf")  # heller Strand: klare Grenze zwischen Insel und Meer
+## Brett im Wasser: Sandrand (Brett-Sand) um die Felder, flach abfallend unter die Wasserlinie; Flachwasser,
+## Sandgrund und Brandung zeichnet der Meer-Shader.
+## Brett-Sand: Fugen zwischen den Feldern, Inselrand und Wüste in einem dunkleren, warmen Sandton (keine
+## weißen Zwischenräume); helle Figurensockel und Zahlenchips heben sich davon ab.
+const BOARD_SAND := Color("#a78c66")
+const BEACH_COLOR := BOARD_SAND  # Strand: Sand gegen das dunkle Meer
+const FOAM_COLOR := Color("#a8c0b0")  # gedämpfter Schaum (Brandung im Meer-Shader): kein weißes Band
 const BEACH_W := 0.06  # flacher Strand rund um die Felder
 const BEACH_SLOPE_W := 0.45  # schräger Strand bis unter Wasser (Wasserlinie vor den Häfen)
-const BEACH_FOOT_H := SEA_H - 0.16  # Wasserlinie bei Eckradius ~1,25  # Fuß des Strands unter der Wasserlinie
+const BEACH_FOOT_H := SEA_H - 0.16  # Fuß des Strands unter der Wasserlinie (Wasserlinie bei Eckradius ~1,25)
 ## Würfel treiben auf dem Wasser vor der Insel; Kantenlänge im Bild (Pixel bei 720 Zeilen, 1080p: 96).
 const DICE_Y := SEA_H
 const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel so ~64 px
@@ -99,7 +104,7 @@ const TERRAIN_COLORS := {
 	"pasture": Color("#9fbe6a"),  # helles Wiesengrün
 	"fields": Color("#cfa044"),  # warmes Weizengold
 	"mountains": Color("#737c87"),  # kühles Schiefergrau
-	"desert": Color("#dcc490"),  # heller, warmer Sand
+	"desert": BOARD_SAND,  # Brett-Sand; als Feld erkennbar an Dünen, Relief und Flanke
 	"sea": Color("#163f4a"),  # tiefes Blaugrün
 }
 
@@ -1151,14 +1156,16 @@ func _build_sea() -> void:
 	var wet := BEACH_COLOR.darkened(0.3)
 	wet.s = minf(1.0, wet.s * 1.5)
 	m.set_shader_parameter("sand", wet)
+	m.set_shader_parameter("foam_color", FOAM_COLOR)
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static.add_child(sea)
 
 
-## Unter der Insel ein Strand für das ganze Brett (ein Draw Call): oben flach, dann flach abfallend unter
-## die Wasserlinie. Flachwasser, Sandgrund und Brandung zeichnet der Meer-Shader (sea.gdshader).
+## Unter der Insel ein Strand für das ganze Brett (ein Draw Call): oben flach (auch in den Fugen zwischen den
+## Feldern), dann flach abfallend unter die Wasserlinie. Flachwasser, Sandgrund und Brandung zeichnet der
+## Meer-Shader (sea.gdshader).
 func _build_base() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Beach"

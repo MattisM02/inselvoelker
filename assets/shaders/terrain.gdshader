@@ -82,7 +82,9 @@ void fragment() {
 		c = mix(c * 0.55, c, smoothstep(0.03, 0.12, e));
 	} else if (terrain == 5) {  // Wüste: Dünenwellen
 		float dunes = sin((p.x * 0.8 - p.y * 0.6) * 9.0 + n * 5.0) * 0.5 + 0.5;
-		c *= 0.9 + 0.14 * dunes + 0.06 * n;
+		// Kräftige Dünenwellen mit hellen Kämmen: gleicher Sand wie Fugen und Rand, trotzdem als Feld erkennbar.
+		c *= 0.8 + 0.3 * dunes + 0.08 * n;
+		c = mix(c, c * 1.25, smoothstep(0.82, 0.97, dunes) * 0.6);
 		rough = 1.0;
 	} else {  // Meer: bewegte Wellen mit hellen Kämmen
 		vec2 q = p * 2.2 + vec2(TIME * 0.06, TIME * 0.04);
