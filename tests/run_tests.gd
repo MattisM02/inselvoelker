@@ -57,7 +57,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_setup_snake_order", "test_setup_rules",
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
-		"test_seven_discard_storm_steal", "test_seven_single_victim_and_no_cards",
+		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -656,6 +656,75 @@ func test_seven_discard_storm_steal() -> void:
 	eq(Res.total(g.players[SF].res), sf_before + 1, "Dieb +1")
 	eq(g.phase, Game.Phase.MAIN, "danach MAIN")
 	check(conserved(g), "Erhaltung")
+
+
+## Bei einer 7 (und beim Wächter) muss der Sturm auf ein ANDERES Landfeld; vorher geht nichts anderes.
+func test_storm_must_move() -> void:
+	var g = fresh(21)
+	g.active = HL
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "7 würfeln")
+	eq(g.phase, Game.Phase.MOVE_STORM, "ohne Abwurf gleich Sturm versetzen")
+	var old: int = g.storm_hex
+	var targets: Array = g.valid_storm_hexes()
+	check(not targets.has(old), "aktuelles Sturmfeld ist kein Ziel")
+	eq(targets.size(), g.board.land_hexes().size() - 1, "alle anderen Landfelder sind Ziele")
+	# Überspringen oder etwas anderes tun geht nicht.
+	give(g, HL, arr(5, 5, 5, 5, 5))
+	no(g.end_turn(), "Zug beenden statt Sturm versetzen")
+	no(g.buy_dev(), "Karte kaufen statt Sturm versetzen")
+	no(g.bank_trade(0, 1), "handeln statt Sturm versetzen")
+	no(g.use_ability(), "Fähigkeit statt Sturm versetzen")
+	no(g.move_storm(old), "gleiches Feld")
+	eq(g.storm_hex, old, "Sturm bleibt, bis gültig versetzt")
+	eq(g.phase, Game.Phase.MOVE_STORM, "weiter Sturm versetzen")
+	ok(g.move_storm(targets[0]), "anderes Feld")
+	check(g.storm_hex != old, "Sturm hat sich bewegt")
+	# Zweite 7: das neue Feld ist jetzt gesperrt, das alte wieder frei.
+	while g.phase == Game.Phase.STEAL:
+		ok(g.steal(g.steal_candidates[0]), "ziehen")
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "nochmal 7")
+	while g.phase == Game.Phase.DISCARD:
+		var p: int = g.discarding_player()
+		var take := Res.empty()
+		var need: int = g.discard_needed[p]
+		for r in Res.COUNT:
+			var k: int = mini(need, g.players[p].res[r])
+			take[r] = k
+			need -= k
+		ok(g.discard(p, take), "abwerfen")
+	eq(g.phase, Game.Phase.MOVE_STORM, "wieder Sturm versetzen")
+	var now: int = g.storm_hex
+	no(g.move_storm(now), "auch beim zweiten Mal nicht dasselbe Feld")
+	check(g.valid_storm_hexes().has(old), "früheres Feld ist wieder erlaubt")
+	# Wächter: gleiche Regel.
+	var g2 = fresh(22)
+	g2.active = BV
+	g2.phase = Game.Phase.MAIN
+	g2.players[BV].dev_cards.append({"type": "guard", "turn": -1})
+	ok(g2.play_dev("guard"), "Wächter ausspielen")
+	eq(g2.phase, Game.Phase.MOVE_STORM, "Wächter: Sturm versetzen")
+	no(g2.end_turn(), "Wächter: nicht überspringen")
+	no(g2.move_storm(g2.storm_hex), "Wächter: nicht dasselbe Feld")
+	# Bot und KI-Maske wählen nie das aktuelle Feld.
+	var g3 = fresh(23)
+	var codec = Codec.new(g3)
+	var bot = Bot.new(5)
+	var moves := 0
+	for i in 30:
+		g3.active = i % g3.players.size()
+		g3.phase = Game.Phase.MOVE_STORM
+		g3.return_phase = Game.Phase.MAIN
+		var m: PackedByteArray = codec.mask(g3.active)
+		check(m[codec.off_storm + g3.storm_hex] == 0, "KI-Maske sperrt das Sturmfeld")
+		var before: int = g3.storm_hex
+		if ok(bot.step(g3), "Bot versetzt den Sturm"):
+			moves += 1
+		check(g3.storm_hex != before, "Bot setzt den Sturm nie auf dasselbe Feld")
+		while g3.phase == Game.Phase.STEAL:
+			bot.step(g3)
+	eq(moves, 30, "Bot hat jedes Mal versetzt")
 
 
 func test_seven_single_victim_and_no_cards() -> void:

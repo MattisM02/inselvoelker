@@ -121,6 +121,9 @@ var _time := 0.0
 var _fit := {}
 var _zoom := 1.0
 var _focus := Vector3.INF
+## Maus-Kamera: Verschiebung auf dem Brett (Welt, xz) und Drehung um die Insel (Bogenmaß).
+var _pan := Vector3.ZERO
+var _yaw := 0.0
 var _cam_pos := Vector3.ZERO
 var _cam_target := Vector3.ZERO
 var _cam_ready := false
@@ -192,6 +195,8 @@ func build(game) -> void:
 	_fit = {}
 	_cam_ready = false
 	_focus = Vector3.INF
+	_pan = Vector3.ZERO
+	_yaw = 0.0
 	_dice_px = Vector2.INF
 	# Große Inseln starten näher dran (Figuren bleiben gut erkennbar); die Kamera folgt der Auswahl,
 	# LB/RB zoomt bis zur ganzen Insel heraus.
@@ -437,11 +442,16 @@ const ZOOM_STEP := 0.15
 const CAMERA_FOLLOW := 12.0  # ~250 ms bis fast am Ziel, weich auslaufend
 ## In der Gesamtansicht folgt die Kamera der Auswahl nur leicht (6 % des Abstands zur Mitte).
 const FOLLOW_OVERVIEW := 0.06
+## Maus: höchste Drehung um die Insel (±30°).
+const YAW_MAX := PI / 6.0
+## Maus: Drehung je Pixel Rechtsziehen (30° nach etwa 90 px).
+const YAW_PER_PX := 0.006
 
 
 ## Näher heran (d < 0) oder weiter weg (d > 0), in Grenzen: ganz weg = die ganze Insel.
 func zoom_by(d: float) -> void:
 	_zoom = clampf(_zoom + d, ZOOM_MIN, 1.0)
+	_clamp_pan()
 
 
 func zoom() -> float:
@@ -468,18 +478,97 @@ func overview() -> Dictionary:
 func camera_goal() -> Dictionary:
 	if _fit.is_empty():
 		return {}
-	var t := (1.0 - _zoom) / (1.0 - ZOOM_MIN)
+	var t := _zoom_t()
 	var center: Vector3 = _fit.target
 	var goal := center
+	var r := _pan_radius()
 	if _focus != Vector3.INF:
 		var f := Vector3(_focus.x, 0, _focus.z)
-		var r := float(_board.radius) * 1.8 if _board != null else 4.0
 		var off := f - center
 		if off.length() > r:
 			off = off.normalized() * r
 		goal = center + off * lerpf(FOLLOW_OVERVIEW, 1.0, t)
-	var dir: Vector3 = _fit.position - _fit.target
+	if _pan != Vector3.ZERO:
+		# Maus-Verschiebung: je näher herangezoomt, desto weiter; in der Gesamtansicht gar nicht (Insel bleibt im Bild).
+		var lim := maxf(r * t, (goal - center).length())
+		var off2 := goal + _pan - center
+		off2.y = 0.0
+		if off2.length() > lim:
+			off2 = off2.normalized() * lim
+		goal = center + off2
+	var dir: Vector3 = (_fit.position - _fit.target).rotated(Vector3.UP, _yaw)
 	return {"position": goal + dir * _zoom, "target": goal}
+
+
+## 0 = Gesamtansicht, 1 = ganz nah.
+func _zoom_t() -> float:
+	return (1.0 - _zoom) / (1.0 - ZOOM_MIN)
+
+
+## Wie weit sich das Kameraziel von der Inselmitte entfernen darf (ganz herangezoomt).
+func _pan_radius() -> float:
+	return float(_board.radius) * 1.8 if _board != null else 4.0
+
+
+func _clamp_pan() -> void:
+	var lim := _pan_radius() * _zoom_t()
+	if _pan.length() > lim:
+		_pan = _pan.normalized() * lim
+
+
+## Punkt auf der Brettebene (y = 0) unter dem Bildpunkt px; INF ohne Kamera oder bei Blick über den Horizont.
+func ground_at(px: Vector2) -> Vector3:
+	if _camera == null or not _camera.is_inside_tree():
+		return Vector3.INF
+	var from := _camera.project_ray_origin(px)
+	var dir := _camera.project_ray_normal(px)
+	if dir.y > -0.01:
+		return Vector3.INF
+	return from + dir * (-from.y / dir.y)
+
+
+## Maus: Brett mit dem Zeiger ziehen (der Punkt unter from_px wandert nach to_px), in den Zoom-Grenzen.
+func pan_screen(from_px: Vector2, to_px: Vector2) -> void:
+	var a := ground_at(from_px)
+	var b := ground_at(to_px)
+	if a == Vector3.INF or b == Vector3.INF:
+		return
+	_pan += Vector3(a.x - b.x, 0.0, a.z - b.z)
+	_clamp_pan()
+
+
+## Maus: um die Insel drehen (Bogenmaß), höchstens ±YAW_MAX.
+func rotate_by(a: float) -> void:
+	_yaw = clampf(_yaw + a, -YAW_MAX, YAW_MAX)
+
+
+## Maus: zoomen (d wie zoom_by) zum Punkt unter px hin; der Punkt bleibt etwa unter dem Zeiger.
+func zoom_at(px: Vector2, d: float) -> void:
+	var old := _zoom
+	var before := camera_goal()
+	zoom_by(d)
+	if _zoom == old or before.is_empty():
+		return
+	var p := ground_at(px)
+	if p != Vector3.INF:
+		var tgt: Vector3 = before.target
+		_pan += Vector3(p.x - tgt.x, 0.0, p.z - tgt.z) * (1.0 - _zoom / old)
+	_clamp_pan()
+
+
+## Gesamtansicht (Pos1, Doppelklick mittlere Maustaste): Verschiebung, Drehung und Zoom zurück.
+func reset_view() -> void:
+	_pan = Vector3.ZERO
+	_yaw = 0.0
+	_zoom = default_zoom(_board.radius if _board != null else 2)
+
+
+func pan() -> Vector3:
+	return _pan
+
+
+func yaw() -> float:
+	return _yaw
 
 
 func _update_camera(delta: float) -> void:
