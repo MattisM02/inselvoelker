@@ -1,8 +1,7 @@
 extends RefCounted
 ## Bühne für Computerzüge und die Tafel „Seit deinem Zug“ (Teil von fx.gd, im Effekt-Layer; ruht unter
 ## Abdeckbildern):
-##   show_action: kleines Banner „Name: baut eine Siedlung“ mit Wappen und Symbol oben über dem Brett und ein
-##     pulsierender Ring in Volksfarbe am betroffenen Platz (Bauplatz, Feld oder Spieler in der Leiste).
+##   show_action: pulsierender Ring (Text steht im Protokoll oben rechts) in Volksfarbe am betroffenen Platz (Bauplatz, Feld oder Spieler in der Leiste).
 ##   show_summary: Tafel mit einer Bildzeile je Spieler (Bauteile, Handel, Karten, Diebstahl, Siegpunkte,
 ##     Titel), schließt mit A.
 ## Takt und Mindestdauer bestimmt game_screen (balance.json, bot_pace).
@@ -118,26 +117,14 @@ func _board_center_x() -> float:
 
 # --- Computerzug ------------------------------------------------------------------------
 
-## Banner „Name: Text“ mit Symbolen für secs Sekunden; target {kind: vertex/edge/hex/player, id} bekommt einen
-## Ring in Volksfarbe (mindestens RING_SECONDS).
-func show_action(p: int, items: Array, target: Dictionary, secs: float) -> void:
+## target {kind: vertex/edge/hex/player, id} bekommt einen Ring in Volksfarbe (mindestens RING_SECONDS).
+## Kein Banner mehr (Mattis 16.12.: zu groß, das Protokoll oben rechts reicht).
+func show_action(p: int, _items: Array, target: Dictionary, secs: float) -> void:
 	hide_action()
 	if fx.game == null or p < 0:
 		return
 	_count("action")
 	var col: Color = fx._color(p)
-	var panel := _panel(col, 4)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	panel.add_child(row)
-	row.add_child(RollStage._crest(fx.game, p, 40.0))
-	row.add_child(_text(_name(p) + ":", 22, col.lightened(0.35), true))
-	_fill_row(row, items, 22)
-	fx._root.add_child(panel)
-	_banner = panel
-	_banner_left = maxf(secs, 0.3)
-	panel.modulate.a = 0.0
-	_place_banner()
 	if not target.is_empty():
 		if _ring == null or not is_instance_valid(_ring):
 			_ring = Ring.new()

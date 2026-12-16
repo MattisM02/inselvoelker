@@ -5,6 +5,8 @@ extends Node
 signal finished
 ## Pausemenü: „Zurück zum Hauptmenü“ bestätigt.
 signal quit_to_menu
+## Optionen im Pausemenü geändert (schon gespeichert).
+signal settings_changed(values: Dictionary)
 
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -132,6 +134,9 @@ var _bot_fails := 0
 var forced_roll := 0
 ## Speicherplatz dieser Partie (1..4); 0 = nicht speichern (Tutorial, Tests, Speichern abgeschaltet).
 var save_slot := 0
+## Optionen für das Pausemenü (setzt main.gd); leerer Pfad = nicht speichern.
+var settings: Dictionary = {}
+var settings_path := ""
 ## Vorstellungs-Tafel vor dem Startwurf (einmal je Partie); null = nicht offen.
 var intro = null
 ## Statistik fürs Spielende: rolls[Summe] = Anzahl, gained[Spieler] = erhaltene Rohstoffe (Ertrag).
@@ -1885,6 +1890,9 @@ func open_pause(device: int) -> void:
 		var dev := _pause_device
 		close_pause()
 		toggle_history(dev))
+	pause_menu.settings = settings
+	pause_menu.settings_path = settings_path
+	pause_menu.options_changed.connect(apply_settings)
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
 		pause_menu.show_saved("Gespeichert auf Platz %d." % save_slot if err == "" else "✗ " + err))
@@ -1892,6 +1900,19 @@ func open_pause(device: int) -> void:
 		save_now()
 		close_pause()
 		quit_to_menu.emit())
+
+
+## Optionen aus dem Pausemenü sofort anwenden (Lautstärke wendet die Optionsliste selbst an).
+## Brettgröße ist nur eine Vorgabe für neue Partien; die Testpartie behält ihr eigenes Tempo.
+func apply_settings(values: Dictionary) -> void:
+	settings = values
+	options["open_res"] = bool(values.get("open_res", true))
+	options["hold_to_show"] = bool(values.get("hold_to_show", false))
+	if not options.get("test", false):
+		options["speed"] = str(values.get("bot_speed", "normal"))
+	hud.open_res = options.open_res
+	_refresh()
+	settings_changed.emit(values)
 
 
 func close_pause() -> void:
@@ -1934,6 +1955,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"history":
 		toggle_history(device)
 		return
+	# Esc: zurück, wo „zurück“ etwas tut, sonst Pause (wie Tab).
+	if device == InputRouter.KEYBOARD and cmd == &"back" and InputRouter.last_key == KEY_ESCAPE \
+			and not _back_has_effect(device):
+		cmd = &"start"
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
 		return
@@ -2022,6 +2047,22 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			# Nur der aktive Spieler würfelt.
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				_throw()
+
+
+## true, wenn B für dieses Gerät gerade etwas bewirkt (Tafel schließen, Auswahl abbrechen, Zug zurücknehmen).
+func _back_has_effect(device: int) -> bool:
+	match mode:
+		"offer":
+			return _device_owns(mode_player, device)
+		"board":
+			return _device_owns(mode_player, device) and _board_back.is_valid()
+		"widget":
+			if not _device_owns(mode_player, device) or not _widget:
+				return false
+			return game.can_undo() if _widget == _main_bar else true
+		"debug":
+			return device == _debug_device
+	return false
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.

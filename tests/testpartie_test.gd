@@ -311,6 +311,23 @@ func test_debug_win_and_hotseat() -> void:
 	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
 	press(&"accept")
 	check(not gs.hud.is_history_open(), "A schließt den Verlauf")
+	# Esc: Pause, wo „zurück“ nichts tut; in der Pause wieder zurück ins Spiel.
+	InputRouter.last_key = KEY_ESCAPE
+	if not gs._back_has_effect(KB):
+		press(&"back")
+		check(gs.is_paused(), "Esc öffnet die Pause")
+		press(&"back")
+		check(not gs.is_paused(), "Esc in der Pause: weiter")
+		InputRouter.last_key = KEY_BACKSPACE
+		press(&"back")
+		check(not gs.is_paused(), "Rücktaste öffnet keine Pause")
+	InputRouter.last_key = KEY_NONE
+	# Optionen aus dem Pausemenü wirken sofort.
+	var open_was: bool = gs.hud.open_res
+	var hold_was := bool(gs.options.get("hold_to_show", false))
+	gs.apply_settings({"open_res": not open_was, "hold_to_show": hold_was, "bot_speed": "normal"})
+	eq(gs.hud.open_res, not open_was, "Pause-Optionen: Rohstoffe offen sofort umgestellt")
+	gs.apply_settings({"open_res": open_was, "hold_to_show": hold_was, "bot_speed": "normal"})
 	gs.open_debug(KB)
 	press(&"down")
 	press(&"down")
@@ -497,7 +514,7 @@ func test_bot_stage() -> void:
 	gs._bot_events = [["built", {"player": 1, "kind": "settlement", "vertex": v}]]
 	check(gs._stage_bot_action(), "Bühne läuft")
 	eq(gs.mode, "bot_show", "Bühne: wartet die Mindestzeit")
-	check(gs.fx.bot_stage.banner_text().contains("baut eine Siedlung"), "Bühne: Banner")
+	eq(gs.fx.bot_stage.banner_text(), "", "Bühne: kein Banner, das Protokoll oben rechts reicht")
 	check(gs.fx.bot_stage.ring_visible(), "Bühne: Ring am Platz")
 	check(gs._bot_show_left >= 1.0, "Bühne: Mindestdauer aus balance.json")
 	check(gs.hud._prompt.text.contains(gs._name(1)), "Bühne: Hinweiszeile nennt den Handelnden (%s)" % gs.hud._prompt.text)
@@ -511,18 +528,8 @@ func test_bot_stage() -> void:
 	press(&"accept")
 	gs._bot_events = [["bank_trade", {"player": 1, "give": 0, "rate": 4, "get": 2}]]
 	gs._stage_bot_action()
-	var bt: String = gs.fx.bot_stage.banner_text()
-	check(bt.contains("Straße") and bt.contains("tauscht"), "Bühne: Straße und Bankhandel in einem Banner (%s)" % bt)
 	check(gs._bot_show_left < t_road + 0.01, "Bühne: gebündelte Aktion kürzer")
 	press(&"accept")
-	gs._bot_events = [["built", {"player": 1, "kind": "settlement", "vertex": v}]]
-	gs._stage_bot_action()
-	check(not gs.fx.bot_stage.banner_text().contains("tauscht"), "Bühne: wichtige Aktion wieder eigenes Banner")
-	press(&"accept")
-	# Nach der Haltezeit blendet das Banner aus (bleibt nicht bis zur nächsten Aktion stehen).
-	for i in 40:
-		gs.fx.bot_stage.update(0.1)
-	eq(gs.fx.bot_stage.banner_text(), "", "Bühne: Banner verschwindet nach der Haltezeit")
 	# Seit deinem Zug: Bauten und Diebstahl der anderen, Tafel vor dem eigenen Wurf, schließt mit A.
 	gs._since_reset(0)
 	g.event.emit("built", {"player": 1, "kind": "settlement", "vertex": v})

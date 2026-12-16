@@ -1,5 +1,6 @@
 extends Control
-## Pausemenü über dem Spiel: Weiter, Regeln kurz, Speichern (wenn möglich), Zurück zum Hauptmenü (mit Bestätigung).
+## Pausemenü über dem Spiel: Weiter, Regeln kurz, Verlauf, Optionen, Speichern (wenn möglich), Zurück zum Hauptmenü
+## (mit Bestätigung).
 ## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
 
 signal resumed
@@ -7,15 +8,21 @@ signal quit_confirmed
 signal save_requested
 ## „Verlauf“ gewählt: der Spielbildschirm schließt die Pause und zeigt den Verlauf der Ereignisse.
 signal history_requested
+## Optionen geschlossen (schon gespeichert): neue Werte zum Anwenden im Spiel.
+signal options_changed(values: Dictionary)
 
 const MenuList = preload("res://scripts/ui/menu_list.gd")
+const OptionsList = preload("res://scripts/ui/options_list.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 
-## "main", "rules" oder "confirm"
+## "main", "rules", "options" oder "confirm"
 var page := "main"
+## Aktuelle Optionen (wie im Hauptmenü) und Speicherort; leerer Pfad = nicht speichern (Tests).
+var settings: Dictionary = {}
+var settings_path := ""
 ## Wer pausiert hat (Anzeige im Titel), z. B. "Handelsliga".
 var owner_name := ""
 ## Controller-Typ des Geräts, das pausiert hat (Beschriftung der Hinweise).
@@ -69,6 +76,7 @@ func show_main(select := "") -> void:
 		{"id": "resume", "text": "Weiter", "keys": "+ oder B: ebenfalls weiter"},
 		{"id": "rules", "text": "Regeln kurz", "keys": "A: öffnen"},
 		{"id": "history", "text": "Verlauf", "keys": "A: öffnen"},
+		{"id": "options", "text": "Optionen", "keys": "A: öffnen"},
 	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
 	])
@@ -86,6 +94,8 @@ func _on_main_choice(id) -> void:
 			show_rules()
 		"history":
 			history_requested.emit()
+		"options":
+			show_options()
 		"save":
 			save_requested.emit()
 		"quit":
@@ -116,6 +126,20 @@ func show_rules() -> void:
 	_set_widget(panel)
 
 
+## Dieselbe Optionsliste wie im Hauptmenü (ohne „Spiel beenden“); B oder „Zurück“ speichert und kehrt zurück.
+func show_options() -> void:
+	page = "options"
+	var o = OptionsList.new()
+	o.kind = kind
+	o.save_path = settings_path
+	o.setup(settings if not settings.is_empty() else o.values)
+	o.closed.connect(func(values: Dictionary):
+		settings = values
+		options_changed.emit(values)
+		show_main("options"))
+	_set_widget(o)
+
+
 func show_confirm() -> void:
 	page = "confirm"
 	var m = _menu(quit_question, [
@@ -132,6 +156,8 @@ func show_confirm() -> void:
 
 func handle(cmd: StringName) -> void:
 	if cmd == &"start":
+		if page == "options" and is_instance_valid(_widget):
+			_widget.handle(&"back")  # Optionen erst speichern und anwenden
 		resumed.emit()
 		return
 	if page == "rules":
