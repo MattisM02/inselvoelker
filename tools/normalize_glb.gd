@@ -17,7 +17,7 @@ const MAX_TEX := 512
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2:
-		push_error("Aufruf: -- <eingabe.glb> <ausgabe.glb> [drehung_grad]")
+		push_error("Aufruf: -- <eingabe.glb> <ausgabe.glb> [drehung_grad] [breite]")
 		quit(1)
 		return
 	var yaw := deg_to_rad(float(args[2])) if args.size() > 2 else 0.0
@@ -35,10 +35,19 @@ func _init() -> void:
 	model.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3.ZERO)
 
 	var box := _bounds(model, model.transform)
+	# Ohne Meshes (oder nur flache/leere) gibt es keine Größe: sonst Division durch null.
+	# Straßen ("LxB") brauchen Ausdehnung in X und Z, sonst die maßgebliche Seite.
+	var stretch := "x" in size_arg
+	var base := maxf(box.size.x, box.size.z) if args.size() > 3 else box.size.x
+	if base <= 0.0 or (stretch and (box.size.x <= 0.0 or box.size.z <= 0.0)):
+		push_error("%s enthält keine Meshes mit Ausdehnung – nichts zu normalisieren." % args[0])
+		model.free()
+		quit(1)
+		return
 	# Felder über die Breite in X, Requisiten über die größere Grundfläche.
-	var s := width / (maxf(box.size.x, box.size.z) if args.size() > 3 else box.size.x)
+	var s := width / base
 	var sv := Vector3.ONE * s
-	if "x" in size_arg:
+	if stretch:
 		var lb := size_arg.split("x")
 		var sx := float(lb[0]) / box.size.x
 		var sz := float(lb[1]) / box.size.z
@@ -57,20 +66,32 @@ func _init() -> void:
 	var err := out.write_to_filesystem(out_state, args[1])
 	var b := _bounds(root, Transform3D.IDENTITY)
 	print("%s: Faktor %s, Maße %s, Texturen verkleinert %d, Fehler %d" % [args[1], sv, b.size, shrunk, err])
+	root.free()  # sonst meldet Godot beim Beenden Speicherlecks
 	quit(err)
 
 
 ## Verkleinert alle Albedo-Texturen über MAX_TEX auf MAX_TEX (Seitenverhältnis bleibt). Gibt die Anzahl zurück.
 func _shrink_textures(n: Node) -> int:
-	var done := {}
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
+	var done := {}  # Originaltextur -> verkleinerte, damit geteilte Texturen überall ersetzt werden
+	var meshes := n.find_children("*", "MeshInstance3D", true, false)
+	if n is MeshInstance3D:
+		meshes.push_front(n)
+	for mi in meshes:
 		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
 		for i in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(i)
 			if not (mat is BaseMaterial3D):
 				continue
-			var tex := (mat as BaseMaterial3D).albedo_texture
-			if tex == null or done.has(tex) or maxi(tex.get_width(), tex.get_height()) <= MAX_TEX:
+			var bm := mat as BaseMaterial3D
+			var tex := bm.albedo_texture
+			if tex == null:
+				continue
+			if done.has(tex):
+				bm.albedo_texture = done[tex]
+				continue
+			if maxi(tex.get_width(), tex.get_height()) <= MAX_TEX:
 				continue
 			var img := tex.get_image()
 			if img.is_compressed():
@@ -78,7 +99,7 @@ func _shrink_textures(n: Node) -> int:
 			var k := float(MAX_TEX) / maxi(img.get_width(), img.get_height())
 			img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
 			var small := ImageTexture.create_from_image(img)
-			(mat as BaseMaterial3D).albedo_texture = small
+			bm.albedo_texture = small
 			done[tex] = small
 	return done.size()
 

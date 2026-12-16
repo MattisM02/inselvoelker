@@ -1537,11 +1537,12 @@ func test_theme_fonts_and_panels() -> void:
 		check(not src.contains("◀") and not src.contains("▶"), "%s: keine winzigen ◀ ▶" % path)
 	for f in ["OFL-Alegreya.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
 		check(FileAccess.file_exists("res://assets/fonts/" + f), "Lizenz %s liegt bei" % f)
-	# Holzpaneel: abgerundete (durchsichtige) Ecke, deckende Mitte, gleiche Textur aus dem Zwischenspeicher.
+	# Holzpaneel: runde (durchsichtige) Ecke, Tintenkontur am Rand, deckende Mitte, Textur aus dem Zwischenspeicher.
 	var wp: StyleBoxTexture = UiThemeScript.wood_panel(UiThemeScript.GOLD)
 	var img: Image = wp.texture.get_image()
 	eq(img.get_width(), UiThemeScript.WOOD_TEX, "Holztextur-Größe")
 	check(img.get_pixel(0, 0).a < 0.05, "Ecke abgerundet")
+	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, 1).is_equal_approx(Color(UiThemeScript.INK, 1.0)), "Comic-Kontur in Tinte")
 	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
 	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")
@@ -1549,6 +1550,30 @@ func test_theme_fonts_and_panels() -> void:
 	# der Zwischenspeicher von wood_panel() wird dabei nicht verändert.
 	var hw: StyleBoxTexture = Hud.wood()
 	eq([hw.content_margin_left, hw.content_margin_top], [12.0, 8.0], "HUD-Holz: knappe Innenränder")
-	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true), "HUD-Holz ist eine Kopie")
-	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
-	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2, true).texture, "HUD-Holz teilt die Textur")
+	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2), "HUD-Holz ist eine Kopie")
+	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
+	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).texture, "HUD-Holz teilt die Textur")
+	# Rohstoff-Kacheln: überall dieselbe Gestaltung, Auswahl eindeutig (Goldrand nur bei der gewählten).
+	for r in Res.COUNT:
+		var plain: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r])
+		var sel: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], true)
+		check(sel.border_color == UiThemeScript.GOLD and plain.border_color != UiThemeScript.GOLD, "%s: nur die gewählte Kachel hat Goldrand" % Res.NAMES[r])
+		check(plain.border_color.get_luminance() < 0.25, "%s: Normalkontur dunkel (Gold hebt sich ab)" % Res.NAMES[r])
+		check(sel.border_width_left > plain.border_width_left, "%s: Auswahl mit dickerem Rand" % Res.NAMES[r])
+		var tc: Color = UiThemeScript.res_text_color(Res.COLORS[r])
+		for bg in [plain.bg_color, sel.bg_color]:
+			check(UiThemeScript.contrast(tc, bg) >= 4.5, "%s: Text lesbar (Kontrast %.1f)" % [Res.NAMES[r], UiThemeScript.contrast(tc, bg)])
+		# Zurückgenommene Kachel (keine Karte / nicht wählbar): deckend, Text weiterhin lesbar.
+		var mt: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], false, 4, true)
+		eq(mt.bg_color.a, 1.0, "%s: zurückgenommene Kachel deckend" % Res.NAMES[r])
+		var mc := UiThemeScript.contrast(UiThemeScript.res_text_color(Res.COLORS[r], true), mt.bg_color)
+		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
+	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(src.contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
+		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
+	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
+	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
+	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
+	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
+	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
