@@ -117,7 +117,7 @@ func sync(game) -> void:
 		_storm_node.position = world_pos("hex", game.storm_hex)
 		if _storm_node.get_node_or_null("Cloud") == null:
 			# Erzeugte Sturmfigur steht auf eigenem Fuß: hinten aufs Feld, damit die Zahl lesbar bleibt.
-			_storm_node.position += Vector3(0, TILE_H, -0.36)
+			_storm_node.position += Vector3(0, 0, -0.36)
 		_pieces.add_child(_storm_node)
 	if _selected >= 0:
 		_build_selected()
@@ -447,9 +447,9 @@ func _add_sails(mill: Node3D) -> void:
 	cm.bottom_radius = 0.022
 	cm.height = 0.03
 	cm.radial_segments = 10
+	cm.material = wood  # Mesh-Material, nicht material_override: sonst überdeckt es den Toon-Look
 	cap.mesh = cm
 	cap.rotation_degrees.x = 90
-	cap.material_override = wood
 	hub.add_child(cap)
 	for k in 4:
 		var arm := Node3D.new()
@@ -458,16 +458,16 @@ func _add_sails(mill: Node3D) -> void:
 		var spar := MeshInstance3D.new()
 		var sb := BoxMesh.new()
 		sb.size = Vector3(0.014, 0.2, 0.01)
+		sb.material = wood
 		spar.mesh = sb
 		spar.position = Vector3(0, 0.1, 0.012)
-		spar.material_override = wood
 		arm.add_child(spar)
 		var sail := MeshInstance3D.new()
 		var sm := BoxMesh.new()
 		sm.size = Vector3(0.055, 0.15, 0.006)
+		sm.material = cloth
 		sail.mesh = sm
 		sail.position = Vector3(0.034, 0.115, 0.01)
-		sail.material_override = cloth
 		arm.add_child(sail)
 	mill.add_child(hub)
 	_toonify(hub)

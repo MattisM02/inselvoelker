@@ -184,7 +184,7 @@ Musik über Higgsfield (ElevenLabs Music, ca. 17 Credits je Stück, instrumental
 | 5 | „Sturm zieht auf“ | 8 s Einwurf bei der 7 | frei | 0:08 | Tiefes Grollen, Becken-Crescendo, 2 Paukenschläge. Kein Loop. |
 | 6 | „Sieg“ | Siegbildschirm | 96 BPM | 0:20 Fanfare + 1:00 Loop | Motiv als Fanfare mit Blech und Glocken, danach ruhiger, festlicher Loop mit Laute und Streichern. |
 
-Soundeffekte (CC0, z. B. Kenney, freesound mit CC0-Filter, Sonniss-GDC-Pakete; Lizenz in `assets/sfx/LICENSES.md`). Charakter: Holz, Pergament, Stoff, Stein, kleine Glocke; kurz, trocken, natürlich. Jeder Effekt ≤ 1,2 s (außer Sieg), 3 Tonhöhen-Varianten per Zufall ±4 %.
+Soundeffekte (CC0, z. B. Kenney, freesound mit CC0-Filter; Lizenz in `assets/sfx/LICENSES.md`). Charakter: Holz, Pergament, Stoff, Stein, kleine Glocke; kurz, trocken, natürlich. Jeder Effekt ≤ 1,2 s (außer Sieg), 3 Tonhöhen-Varianten per Zufall ±4 %.
 
 | Datei | Charakter |
 | --- | --- |
