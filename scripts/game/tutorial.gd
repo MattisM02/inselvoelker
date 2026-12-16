@@ -168,7 +168,7 @@ func _goto(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"intro":
-			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
+			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
 			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("roll"))
 		"roll":
 			_say("Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A. Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")

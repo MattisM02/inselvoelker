@@ -26,7 +26,7 @@ func _ready() -> void:
 	var seats: Array = []
 	for i in 4:
 		seats.append({"device": 100 + i, "people": ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"][i]})
-	_gs.start(seats, {"board": "standard"}, 7)
+	_gs.start(seats, {"board": "standard", "start_roll": false}, 7)
 	_run.call_deferred()
 
 

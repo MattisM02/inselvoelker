@@ -160,6 +160,7 @@ func test_full_game() -> void:
 
 	var me := Bot.new(99)
 	var saw_bot_mode := false
+	var saw_start_wait := false
 	var saw_human_main := false
 	var debug_res_done := false
 	var debug_roll_done := false
@@ -173,7 +174,11 @@ func test_full_game() -> void:
 		frame += 1
 		await get_tree().process_frame
 		var g = gs.game
+		if (gs.mode == "rolling" or gs.mode == "throwing") and gs.is_bot(gs.mode_player):
+			saw_bot_mode = true  # Bots würfeln sichtbar (auch beim Startwurf)
 		match gs.mode:
+			"start_wait":
+				saw_start_wait = true
 			"bot":
 				saw_bot_mode = true
 				check(gs.revealed_for == 0 or gs.revealed_for == -1, "Bots decken keine fremden Karten auf")
@@ -233,6 +238,7 @@ func test_full_game() -> void:
 	Engine.time_scale = 1.0
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Testpartie läuft bis zum Sieg (%d Frames)" % frame)
 	check(saw_bot_mode, "Bots haben sichtbar gespielt")
+	check(not gs.game.turn_order.is_empty() and gs.game.start_round >= 1, "Startwurf hat die Reihenfolge bestimmt")
 	eq(bot_turns.size(), 2, "beide Bots waren am Zug")
 	check(saw_human_main, "Mensch war am Zug")
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
@@ -270,6 +276,28 @@ func test_debug_win_and_hotseat() -> void:
 	_main.start_test_game(KB, {"mode": "hotseat", "opponents": 2})
 	gs = _main.get("_game")
 	eq(gs.single_human(), -1, "Hot-Seat: kein Einzelmensch")
+	# Startwurf: reihum würfeln, ohne Abdeckbild (nichts Geheimes), dann steht die Reihenfolge fest.
+	eq(gs.game.phase, Game.Phase.START_ROLL, "Hot-Seat: erst der Startwurf")
+	eq(gs.mode, "rolling", "Startwurf ohne Abdeckbild")
+	await frames(2)  # Hauptmenü erst abbauen lassen, sonst reagiert es noch auf A
+	var rolled_by: Array = []
+	gs.game.event.connect(func(k, d):
+		if k == "start_rolled":
+			rolled_by.append(int(d.player)))
+	var n := 0
+	while gs.game.phase == Game.Phase.START_ROLL and n < 3000:
+		n += 1
+		if gs.mode == "rolling" or gs.mode == "start_wait":
+			press(&"accept")
+		await get_tree().process_frame
+	check(rolled_by.size() >= 3 and rolled_by.slice(0, 3) == [0, 1, 2], "Startwurf: alle würfeln reihum")
+	eq(gs.game.phase, Game.Phase.SETUP_SETTLEMENT, "Startwurf entschieden")
+	for k in 600:
+		if gs.mode != "start_wait":
+			break
+		press(&"accept")
+		await get_tree().process_frame
+	eq(gs.game.active, int(gs.game.turn_order[0]), "Bester Wurf setzt zuerst")
 	eq(gs.mode, "cover", "Hot-Seat zeigt Abdeckbild")
 	var start_p: int = gs.mode_player
 	press(&"accept")
@@ -293,6 +321,8 @@ func test_storm_ui() -> void:
 	var gs = _main.get("_game")
 	var g = gs.game
 	var me := Bot.new(4)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
 	while g.is_setup():
 		me.step(g)
 	g.pending_dice = []

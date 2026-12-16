@@ -184,7 +184,7 @@ func test_board() -> void:
 		{"device": router.KEYBOARD, "people": "handelsliga"},
 		{"device": 0, "people": "bergvolk"},
 		{"device": 1, "people": "waldlaeufer"},
-	], {}, 7)
+	], {"start_roll": false}, 7)
 	# Wer beginnt, ist zufällig: die Tastatur bekommt den Platz des Startspielers.
 	var first: int = gs.mode_player
 	var kb_seat := 0
@@ -241,7 +241,7 @@ func test_counts() -> void:
 		{"device": router.KEYBOARD, "people": "handelsliga"},
 		{"device": 0, "people": "bergvolk"},
 		{"device": 1, "people": "waldlaeufer"},
-	], {}, 11)
+	], {"start_roll": false}, 11)
 	var g = gs.game
 	g.setup_step = g.setup_order.size()
 	g.active = 0
@@ -291,7 +291,7 @@ func test_camera() -> void:
 		{"device": router.KEYBOARD, "people": "handelsliga"},
 		{"device": 0, "people": "bergvolk"},
 		{"device": 1, "people": "waldlaeufer"},
-	], {}, 5)
+	], {"start_roll": false}, 5)
 	var g = gs.game
 	g.setup_step = g.setup_order.size()
 	g.active = 0

@@ -8,6 +8,7 @@ extends Node
 
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
+const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
 
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
 signal yield_done
@@ -74,6 +75,8 @@ var _bank_px := Vector2.ZERO
 var started := {}
 ## Ertrags-Sequenz (yield_fx.gd); game_screen setzt vor dem Würfeln yield_seq.scale.
 var yield_seq
+## Startwurf um die Reihenfolge (start_roll_fx.gd): Summen an den Spielern, Gleichstand, Reihenfolge.
+var start_seq
 var _last_flyer
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
 ## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
@@ -103,6 +106,7 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	for i in FLYER_POOL:
 		_flyers.append(_make_flyer())
 	yield_seq = YieldFx.new(self)
+	start_seq = StartRollFx.new(self)
 	if game != null:
 		game.event.connect(_on_event)
 		for p in game.players:
@@ -170,6 +174,8 @@ func active_count() -> int:
 
 func _on_event(kind: String, d: Dictionary) -> void:
 	match kind:
+		"start_rolled", "start_tie", "start_order":
+			start_seq.on_event(kind, d)
 		"rolled":
 			_last_sum = int(d.sum)
 			if _last_sum == 7:
@@ -874,6 +880,7 @@ func _process(delta: float) -> void:
 	if hide:
 		return
 	yield_seq.update(delta)
+	start_seq.update(delta)
 	_update_flyers(delta)
 	_update_counters(delta)
 	_update_drops(delta)

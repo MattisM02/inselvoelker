@@ -297,6 +297,19 @@ func _on_ev(kind: String, d: Dictionary) -> void:
 			_later(450, "ertrag" if int(d.sum) != 7 else "sturm")
 		"produced":
 			_yield_shots(d.gains)
+		"start_rolled":
+			_later(500, "startwurf_1_summe")
+			if int(d.round) > 1:
+				_later(500, "startwurf_3_nachwurf")
+		"start_tie":
+			_later(300, "startwurf_2_gleichstand")
+		"start_order":
+			_later(600, "startwurf_4_reihenfolge")
+			var gs = _main.get("_game") if _main else null
+			var secs := 3.0
+			if gs != null:
+				secs = float(gs._dice_cfg().get("start_roll", {}).get("order", 3.0)) * gs._start_scale()
+			_later(int(secs * 1000) + 700, "startwurf_5_aufstellung")
 		"built":
 			_later(120, "bauen_" + str(d.kind))
 		"trade_done", "bank_trade":

@@ -404,13 +404,15 @@ func hide_toast() -> void:
 
 
 ## Zeigt die gewürfelte Summe groß über den Würfeln; eine 7 (Sturm) bekommt einen roten Rahmen.
-func show_roll(sum: int, anchor := Callable(), seconds := 1.0) -> void:
+## storm: eine 7 rot hervorheben (aus beim Startwurf, dort ist die 7 nur eine Zahl).
+func show_roll(sum: int, anchor := Callable(), seconds := 1.0, storm := true) -> void:
 	_roll_anchor = anchor
 	_place_roll_sum()
 	_roll_sum.text = str(sum)
 	var red := Color("#b3261e")
-	_roll_sum.add_theme_stylebox_override("normal", wood(red if sum == 7 else UITheme.GOLD, 5 if sum == 7 else 3, 0.97, Color(0, 0, 0, 0), 10, 2))
-	_roll_sum.add_theme_color_override("font_color", Color("#ffd9d4") if sum == 7 else UITheme.PARCHMENT)
+	var seven := sum == 7 and storm
+	_roll_sum.add_theme_stylebox_override("normal", wood(red if seven else UITheme.GOLD, 5 if seven else 3, 0.97, Color(0, 0, 0, 0), 10, 2))
+	_roll_sum.add_theme_color_override("font_color", Color("#ffd9d4") if seven else UITheme.PARCHMENT)
 	_roll_sum.visible = true
 	_roll_timer = seconds
 
