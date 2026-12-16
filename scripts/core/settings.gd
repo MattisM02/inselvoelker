@@ -19,6 +19,7 @@ const DEFAULTS := {
 	"music": 7,
 	"sfx": 8,
 	"hold_to_show": false,
+	"open_res": true,
 	"board": "standard",
 	"bot_speed": "normal",
 }
@@ -37,6 +38,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 			s[key] = clampi(int(v), 0, VOLUME_MAX)
 	if typeof(raw.get("hold_to_show")) == TYPE_BOOL:
 		s.hold_to_show = raw.hold_to_show
+	if typeof(raw.get("open_res")) == TYPE_BOOL:
+		s.open_res = raw.open_res
 	if typeof(raw.get("board")) == TYPE_STRING and board_index(raw.board) >= 0:
 		s.board = raw.board
 	if typeof(raw.get("bot_speed")) == TYPE_STRING and speed_index(raw.bot_speed) >= 0:

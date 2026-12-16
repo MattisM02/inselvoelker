@@ -13,6 +13,9 @@ const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
+const ResStrip = preload("res://scripts/ui/res_strip.gd")
+const ResCoin = preload("res://scripts/ui/res_coin.gd")
+const DiceColumn = preload("res://scripts/ui/dice_column.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
@@ -31,12 +34,14 @@ const MEDALLION_POS := Vector2(6, 3)
 const MEDALLION_PX := 58.0
 const CARD_POS := Vector2(20, 52)
 const CARD_PX := Vector2(30, 38)
+## Breite links: Spielerspalte (10 + 236 + 8 am Zug), offene Rohstoffe (4 + Spalte) und Würfelspalte (+ Abstand).
+const LEFT_UI := 10.0 + 236.0 + 8.0 + 4.0 + 47.0 + 4.0 + 111.0 + 8.0
 ## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
 ## Spielerspalte (10+236+8 am Zug +6), oben das Hinweisband, unten Hand und Aktionsleiste (BAR_TOP).
 ## Dialoge erscheinen unten rechts an Stelle der Aktionsleiste (dort liegt meist Meer).
-const BOARD_MARGINS: Array = [262.0, 56.0, 12.0, 130.0]
+const BOARD_MARGINS: Array = [LEFT_UI, 56.0, 12.0, 130.0]
 ## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit), links der Erklärtext.
-const BOARD_MARGINS_TUTORIAL: Array = [262.0, 56.0, 380.0, 130.0]
+const BOARD_MARGINS_TUTORIAL: Array = [LEFT_UI, 56.0, 380.0, 130.0]
 ## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
 ## in der Partie links unter der Spielerspalte, im Tutorial rechts (links steht dort der Erklärtext).
 const DICE_REST := Vector2(130.0, 150.0)
@@ -47,6 +52,7 @@ const BAR_TOP := -126.0
 const BAR_BOTTOM := -34.0
 const HAND_W := 414.0
 const RES_CARD := Vector2(44, 60)
+const RES_COIN := 38.0
 const DEV_CARD := Vector2(36, 50)
 
 ## Tutorial: Hinweis als Tafel links unter den Spielern (lange Erklärtexte) statt als Band oben.
@@ -55,6 +61,14 @@ var prompt_in_column := false
 var dialogs_right := false
 
 var _players_row: Control
+## Offene Rohstoffe je Spieler (ResStrip) rechts neben der Tafel; leer, wenn die Option aus ist.
+var _res_strips: Array = []
+## Option „Rohstoffe offen“ (Standard an); aus = klassisch verdeckt, nur die Kartenzahl auf der Tafel.
+var open_res := true
+## Dezente Würfelzahl-Spalte (was der Spieler am Zug bei welcher Zahl bekommt), rechts der Leisten.
+var _dice_col: Control
+var _dice_col_sig: Array = []
+var _roll_key: Array = []
 ## Angebot: Farben der Spuren, Kartengröße, Knöpfe (für die Maus) und der Knopf unter der Maus.
 const OFFER_CARD := Vector2(52, 72)
 const OFFER_LANE_W := 340.0
@@ -91,6 +105,14 @@ var _history_scroll: ScrollContainer
 var _hand_panel: PanelContainer
 var _hand_res: HBoxContainer
 var _hand_dev: HBoxContainer
+## Entwicklungskarten gerade verdeckt (Option „nur beim Halten“), Rohstoffe bleiben offen.
+var _hand_dev_hidden := false
+## Spieler, dessen Münzen gerade unten links liegen (andere Hand = neu aufbauen ohne Zählanimation).
+var _hand_player := -1
+## „Wer bin ich?“: Platz des Menschen, für den gerade gespielt wird (Du-Schild an der Tafel, Medaillon an der
+## Hand); -1 = keiner.
+var you := -1
+var _hand_owner: Control
 var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
@@ -216,8 +238,16 @@ func _ready() -> void:
 	_hand_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(10, 8)))
 	add_studs(_hand_panel)
 	var hand_box := HBoxContainer.new()
-	hand_box.add_theme_constant_override("separation", 12)
+	hand_box.add_theme_constant_override("separation", 8)
 	hand_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	# Wem die Hand gehört: Medaillon mit Name (feste Breite, Name gekürzt).
+	_hand_owner = VBoxContainer.new()
+	_hand_owner.name = "Besitzer"
+	_hand_owner.custom_minimum_size = Vector2(56, 0)
+	_hand_owner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hand_owner.add_theme_constant_override("separation", 0)
+	_hand_owner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand_box.add_child(_hand_owner)
 	_hand_res = HBoxContainer.new()
 	_hand_res.add_theme_constant_override("separation", 4)
 	_hand_res.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -422,6 +452,8 @@ func update_players(game) -> void:
 			_players_row.add_child(Control.new())
 	_player_count = n
 	_active = int(game.active)
+	_update_res_strips(game)
+	_update_dice_column(game)
 	for p in game.players:
 		var sig := _tile_sig(game, p)
 		if sig == _tile_sigs[p.index]:
@@ -436,11 +468,59 @@ func update_players(game) -> void:
 	_place_column_prompt()
 
 
+## Offene Rohstoffe: je Spieler eine feste Leiste rechts neben der Tafel (wandert mit der Tafel am Zug ein Stück
+## nach rechts); Zahlen ändern sich in der Leiste, die Leiste selbst wird nie neu gebaut.
+func _update_res_strips(game) -> void:
+	var n: int = game.players.size() if open_res else 0
+	while _res_strips.size() > n:
+		var old: Control = _res_strips.pop_back()
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	while _res_strips.size() < n:
+		var strip = ResStrip.new()
+		strip.name = "Rohstoffe%d" % _res_strips.size()
+		_players_row.add_sibling(strip)
+		_res_strips.append(strip)
+	for i in n:
+		var strip: Control = _res_strips[i]
+		strip.position = _players_row.position + _tile_pos(i) + Vector2(TILE.x + 4.0, (TILE.y - strip.size.y) * 0.5)
+		strip.set_counts(game.players[i].res)
+
+
+func _update_dice_column(game) -> void:
+	if _dice_col == null:
+		_dice_col = DiceColumn.new()
+		_dice_col.name = "Wuerfelspalte"
+		_players_row.add_sibling(_dice_col)
+	var x := TILE.x + ACTIVE_SHIFT + 8.0 + (ResStrip.SIZE.x + 4.0 if open_res else 0.0)
+	_dice_col.position = _players_row.position + Vector2(x, 0)
+	var p := int(game.active)
+	var sig := [p, game.buildings.hash(), game.storm_hex]
+	if sig != _dice_col_sig:
+		_dice_col_sig = sig
+		_dice_col.set_player(game, p)
+	# Neu gewürfelt (nicht 7): Zahl kurz hervorheben.
+	var key := [game.turn_number, game.last_roll]
+	var sum := int(game.last_roll[0]) + int(game.last_roll[1])
+	if key != _roll_key:
+		if not _roll_key.is_empty() and sum >= 2 and sum != 7:
+			_dice_col.highlight(sum)
+		_roll_key = key
+
+
+## Für Effekte: Bildpunkt der offenen Münze von Rohstoff r bei Spieler i (sonst der Kartenrücken).
+func res_anchor(i: int, r: int) -> Vector2:
+	if i >= 0 and i < _res_strips.size():
+		var strip: Control = _res_strips[i]
+		return strip.get_global_transform_with_canvas() * strip.coin_center(r)
+	return player_anchor(i)
+
+
 ## Alles, was eine Spielertafel zeigt; gleiche Signatur = Tafel bleibt stehen.
 func _tile_sig(game, p) -> Array:
 	return [p.people_id, p.color(), p.display_name(), p.index == game.active, p.card_count(), game.public_vp(p.index),
 		p.dev_cards.size(), p.played_guards, game.longest_road_holder == p.index, game.largest_army_holder == p.index,
-		game.ability_cooldown(p.index), int(p.ability_charge)]
+		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you]
 
 
 func _tile_pos(i: int) -> Vector2:
@@ -509,6 +589,20 @@ func _player_tile(game, p) -> Control:
 		else:
 			marks.add_child(_plaque_text("sanduhr", "1 Zug" if left == 1 else "%d Züge" % left, UITheme.BRASS))
 	tile.add_child(marks)
+	if p.index == you:
+		# „Du“-Schild unten rechts: das ist dein Platz.
+		var du := PanelContainer.new()
+		du.name = "Du"
+		du.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 10))
+		var dl := Label.new()
+		dl.text = "Du"
+		dl.add_theme_font_override("font", UITheme.font_bold())
+		dl.add_theme_font_size_override("font_size", 14)
+		dl.add_theme_color_override("font_color", UITheme.GOLD)
+		du.add_child(dl)
+		du.position = Vector2(TILE.x - 40, TILE.y - 28)
+		tile.add_child(du)
 	return tile
 
 
@@ -547,22 +641,29 @@ func _plaque(sym: String, num: String, px: float, big := false, border: Color = 
 
 # --- Hand ------------------------------------------------------------------------
 
-func show_hand(game, p: int) -> void:
+## show_dev = false: Entwicklungskarten verdeckt (Option „nur beim Halten“), Rohstoffe bleiben sichtbar.
+func show_hand(game, p: int, show_dev := true) -> void:
+	_hand_dev_hidden = not show_dev
+	_set_hand_owner(game, p)
 	if p < 0:
 		_hand_panel.visible = false
 		return
 	_hand_panel.visible = true
 	var pl = game.players[p]
-	for c in _hand_res.get_children():
-		_hand_res.remove_child(c)
-		c.queue_free()
 	for c in _hand_dev.get_children():
 		_hand_dev.remove_child(c)
 		c.queue_free()
-	for r in Res.COUNT:
-		var card = GameCard.res_card(r, int(pl.res[r]), RES_CARD)
-		card.tooltip_text = Res.NAMES[r]
-		_hand_res.add_child(card)
+	# Rohstoffe als Münzen: fünf feste Münzen, nur die Zahl ändert sich (zählt sichtbar, Lichtring).
+	if _hand_res.get_child_count() != Res.COUNT or _hand_player != p:
+		for c in _hand_res.get_children():
+			_hand_res.remove_child(c)
+			c.free()
+		for r in Res.COUNT:
+			_hand_res.add_child(ResCoin.make(r, int(pl.res[r]), RES_COIN))
+		_hand_player = p
+	else:
+		for r in Res.COUNT:
+			_hand_res.get_child(r).set_count(int(pl.res[r]))
 	# Entwicklungskarten je Art eine Karte mit Bild, Anzahl als Plakette; neue (erst nächsten Zug) blass.
 	var counts := {}
 	var fresh := {}
@@ -572,6 +673,10 @@ func show_hand(game, p: int) -> void:
 		if int(c.turn) >= game.turn_number and t != "victory_point":
 			fresh[t] = fresh.get(t, 0) + 1
 	_hand_dev.add_theme_constant_override("separation", 3 if counts.size() <= 3 else -8)
+	if not show_dev and not counts.is_empty():
+		# Verdeckt: nur Kartenrücken mit der Anzahl, Arten bleiben geheim.
+		_hand_dev.add_child(GameCard.back(UITheme.BRASS, pl.dev_cards.size(), DEV_CARD))
+		return
 	for t in Res.DEV_TYPES:
 		if not counts.has(t):
 			continue
@@ -580,8 +685,36 @@ func show_hand(game, p: int) -> void:
 		_hand_dev.add_child(card)
 
 
+func _set_hand_owner(game, p: int) -> void:
+	if _hand_owner.get_meta("p", -2) == p:
+		return
+	_hand_owner.set_meta("p", p)
+	for c in _hand_owner.get_children():
+		_hand_owner.remove_child(c)
+		c.free()
+	var pl = game.players[p]
+	var med = Medallion.make(pl.people_id, pl.color(), 40.0)
+	med.custom_minimum_size = Vector2(40, 40)
+	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hand_owner.add_child(med)
+	var l := Label.new()
+	l.text = pl.display_name()
+	l.custom_minimum_size = Vector2(56, 0)
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", pl.color().lightened(0.45))
+	_hand_owner.add_child(l)
+
+
 func hide_hand() -> void:
 	_hand_panel.visible = false
+
+
+## Sind private Karten (Entwicklungskarten; bei verdeckten Rohstoffen die ganze Hand) gerade zu sehen?
+func private_cards_shown() -> bool:
+	return _hand_panel != null and _hand_panel.visible and not _hand_dev_hidden
 
 
 # --- Texte -----------------------------------------------------------------------

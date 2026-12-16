@@ -11,11 +11,12 @@ const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 
-const ROWS: Array = ["music", "sfx", "hold_to_show", "board", "bot_speed", "back"]
+const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "back"]
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
-	"hold_to_show": "Karten nur beim Halten zeigen",
+	"open_res": "Rohstoffe offen",
+	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
 	"board": "Brettgröße (Vorgabe)",
 	"bot_speed": "Tempo der Computer",
 	"back": "Zurück",
@@ -26,7 +27,8 @@ const LABELS := {
 const HINTS := {
 	"music": ["", "Links/Rechts: leiser / lauter"],
 	"sfx": ["", "Links/Rechts: leiser / lauter"],
-	"hold_to_show": ["Eigene Karten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
+	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
+	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
 	"bot_speed": ["Wartezeit je Computer-Aktion: 1,5 s / 0,9 s / 0,25 s.", "Links/Rechts: langsamer / schneller"],
 	"back": ["", "A: speichern und zurück"],
@@ -135,8 +137,8 @@ func _change(step: int) -> void:
 			var key := current_row()
 			values[key] = clampi(int(values[key]) + step, 0, Settings.VOLUME_MAX)
 			Settings.apply_audio(values)
-		"hold_to_show":
-			values.hold_to_show = not values.hold_to_show
+		"hold_to_show", "open_res":
+			values[current_row()] = not values.get(current_row(), false)
 		"board":
 			var i := posmod(Settings.board_index(values.board) + step, Settings.BOARD_SIZES.size())
 			values.board = Settings.BOARD_SIZES[i][0]
@@ -162,8 +164,8 @@ func value_text(key: String) -> String:
 		"music", "sfx":
 			var v := int(values[key])
 			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
-		"hold_to_show":
-			return "⯇ %s ⯈" % ("an" if values.hold_to_show else "aus")
+		"hold_to_show", "open_res":
+			return "⯇ %s ⯈" % ("an" if values.get(key, false) else "aus")
 		"board":
 			return "⯇ %s ⯈" % Settings.board_name(values.board)
 		"bot_speed":
