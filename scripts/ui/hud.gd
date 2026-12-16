@@ -76,13 +76,32 @@ const OFFER_SLIDE := 28.0
 var _offer_buttons := {}
 var _offer_hovered := &""
 var _tile_sigs: Array = []
+## Laufende Partie (für player_name), gesetzt von prewarm/update_players.
+var _game = null
 var _player_count := 0
 var _active := -1
 var _prompt_band: CenterContainer
 var _prompt_panel: PanelContainer
 var _prompt: Label
+## Spalten der Siegpunkt-Aufschlüsselung am Spielende.
+const VP_COLUMNS: Array[String] = ["Siedlungen", "Städte", "Handelsweg", "Wache", "SP-Karten", "Summe"]
+const LOG_LINES := 5
+const LOG_ROW_H := 26.0
+const LOG_SIZE := Vector2(360, LOG_LINES * LOG_ROW_H + 30)
+## So lange bleibt eine Protokollzeile mindestens sichtbar, bevor eine neue sie verdrängt.
+const LOG_MIN_SECONDS := 3.0
+const HISTORY_MAX := 120
+const HISTORY_SHOWN := 30
+const HISTORY_SIZE := Vector2(720, 460)
 var _log: VBoxContainer
+## Protokoll oben rechts: sichtbare Zeilen [{text, player, turn, shown_at}], wartende Zeilen (Mindestzeit) und der
+## ganze Verlauf (für die aufklappbare Liste, gruppiert nach Zug).
 var _log_lines: Array = []
+var _log_pending: Array = []
+var history: Array = []
+var _log_panel: PanelContainer
+var _history: CanvasLayer = null
+var _history_scroll: ScrollContainer
 var _hand_panel: PanelContainer
 var _hand_res: HBoxContainer
 var _hand_dev: HBoxContainer
@@ -168,16 +187,32 @@ func _ready() -> void:
 	_prompt_panel.add_child(_prompt)
 	_prompt_band.add_child(_prompt_panel)
 
-	# Protokoll: drei kurze Zeilen oben rechts, ältere blasser.
+	# Protokoll: fünf Zeilen auf einem Band oben rechts, je Zeile das Wappen des Volks; feste Größe (Zeilen werden
+	# gekürzt, der volle Text steht im Verlauf). Neue Zeilen warten, bis die älteste LOG_MIN_SECONDS sichtbar war.
+	_log_panel = PanelContainer.new()
+	_log_panel.anchor_left = 1.0
+	_log_panel.anchor_right = 1.0
+	_log_panel.offset_left = -LOG_SIZE.x - 14
+	_log_panel.offset_right = -14
+	_log_panel.offset_top = 50
+	_log_panel.offset_bottom = 50 + LOG_SIZE.y
+	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_log_panel.add_theme_stylebox_override("panel", UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, 10))
+	add_child(_log_panel)
+	var log_box := VBoxContainer.new()
+	log_box.add_theme_constant_override("separation", 0)
+	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_log_panel.add_child(log_box)
 	_log = VBoxContainer.new()
-	_log.anchor_left = 1.0
-	_log.anchor_right = 1.0
-	_log.offset_left = -300
-	_log.offset_right = -14
-	_log.offset_top = 50
 	_log.add_theme_constant_override("separation", 0)
 	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_log)
+	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_box.add_child(_log)
+	var more := UITheme.label("Verlauf: V · Klick · Pausemenü", "small", UITheme.PARCHMENT_DIM)
+	more.add_theme_font_size_override("font_size", 13)
+	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_box.add_child(more)
 
 	_action_area = VBoxContainer.new()
 	_action_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -350,6 +385,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _log_pending.is_empty():
+		_pump_log()
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
@@ -370,7 +407,16 @@ func _process(delta: float) -> void:
 
 ## Beim Partiestart (Ladezeit): Wappen freistellen (Platzhalter der Porträts) und Holztafeln der Effekte in
 ## den Volksfarben einmal erzeugen; ohne Vorwärmen ruckelt sonst der erste Zug jedes Volks.
+## Name von Spieler i zum Anzeigen: „Anna“; Computer heißen nach Volk („Computer – Bergvolk“); ohne
+## Spielernamen (Tutorial) der Volksname. Voller Text mit Volk: game.players[i].display_name().
+func player_name(i: int) -> String:
+	if _game == null or i < 0 or i >= _game.players.size():
+		return ""
+	return _game.players[i].short_name()
+
+
 func prewarm(game) -> void:
+	_game = game
 	# Holzbilder braucht das Spiel nicht mehr (Banner und Tafeln sind StyleBoxFlat aus dem UI-Kit).
 	for p in game.players:
 		Crest.texture(p.people_id)
@@ -382,6 +428,7 @@ func prewarm(game) -> void:
 ## Baut nur die Tafeln neu, deren Anzeige sich geändert hat (Signatur je Spieler): Das Spiel ruft dies
 ## nach jeder Eingabe auf, ein voller Neuaufbau kostete jedes Mal rund 4 ms plus Layout im nächsten Bild.
 func update_players(game) -> void:
+	_game = game
 	var n: int = game.players.size()
 	if n != _players_row.get_child_count() or n != _tile_sigs.size():
 		for c in _players_row.get_children():
@@ -494,7 +541,9 @@ func _player_tile(game, p) -> Control:
 	tile.add_child(card)
 
 	var name_l := Label.new()
-	name_l.text = p.display_name()
+	# Spielername (Computer: „Computer“); das Volk zeigt das Medaillon, der Name steht klein darunter.
+	name_l.text = "Computer" if p.is_computer() else p.short_name()
+	name_l.tooltip_text = p.display_name()
 	name_l.position = Vector2(72, 2)
 	name_l.size = Vector2(TILE.x - 78, 22)
 	name_l.clip_text = true
@@ -522,15 +571,29 @@ func _player_tile(game, p) -> Control:
 	var cd: int = game.ability_cooldown(p.index)
 	if cd > 0:
 		var left: int = cd - int(p.ability_charge)
+		# Volksfähigkeit: „bereit“ in Grün oder die restlichen Züge mit Sanduhr (lesbar statt nur Zahl).
 		if left <= 0:
-			marks.add_child(_plaque("haken", "", 16, false, UITheme.OK))
+			marks.add_child(_plaque_text("haken", "bereit", UITheme.OK))
 		else:
-			marks.add_child(_plaque("sanduhr", str(left), 16))
+			marks.add_child(_plaque_text("sanduhr", "1 Zug" if left == 1 else "%d Züge" % left, UITheme.BRASS))
 	tile.add_child(marks)
 	return tile
 
 
 ## Plakette: Symbol + Zahl auf dunklem Holz mit Messingrand. big: Siegpunkte (größer, Goldrand).
+## Kleine Plakette mit Symbol und kurzem Text (z. B. Abklingzeit der Fähigkeit); Rahmen in border.
+func _plaque_text(sym: String, text: String, border: Color) -> Control:
+	var pc := _plaque(sym, "", 16, false, border)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", UITheme.font_bold())
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", border.lerp(UITheme.PARCHMENT, 0.4))
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pc.get_child(0).add_child(l)
+	return pc
+
+
 func _plaque(sym: String, num: String, px: float, big := false, border: Color = UITheme.BRASS) -> Control:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -632,16 +695,50 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	KeyHints.fill(_hint_row, kind, base, 26.0, UITheme.FS_SMALL + 1, true)
 
 
-func add_log(text: String) -> void:
-	_log_lines.append(text)
-	while _log_lines.size() > 3:
-		_log_lines.pop_front()
-	_render_log()
+## Neue Protokollzeile. player: wessen Wappen davor steht (-1 = keins); turn: Zugnummer für den Verlauf.
+## Kommt sie, solange die älteste sichtbare Zeile noch keine LOG_MIN_SECONDS stand, wartet sie kurz.
+## kind: Ereignisart („turn“ wird im Verlauf zur Überschrift des Zugs).
+func add_log(text: String, player := -1, turn := -1, kind := "") -> void:
+	var e := {"text": text, "player": player, "turn": turn, "kind": kind, "people": "", "color": UITheme.PARCHMENT}
+	if _game != null and player >= 0 and player < _game.players.size():
+		e.people = _game.players[player].people_id
+		e.color = _game.players[player].color()
+	history.append(e)
+	while history.size() > HISTORY_MAX:
+		history.pop_front()
+	_log_pending.append(e)
+	_pump_log()
+	if is_history_open():
+		_fill_history()
 
 
 func clear_log() -> void:
 	_log_lines.clear()
+	_log_pending.clear()
 	_render_log()
+
+
+## Sichtbare Zeilen (Text), neueste zuletzt – für Tests.
+func log_texts() -> Array:
+	return _log_lines.map(func(e): return e.text)
+
+
+func _pump_log() -> void:
+	var now := Time.get_ticks_msec()
+	var changed := false
+	while not _log_pending.is_empty():
+		# Mindestzeit; staut es sich (schnelle Computerzüge), wird sie kürzer, damit das Band nicht hinterherhinkt.
+		var wait := LOG_MIN_SECONDS if _log_pending.size() <= 2 else LOG_MIN_SECONDS / _log_pending.size()
+		if _log_lines.size() >= LOG_LINES and now - int(_log_lines[0].shown_at) < int(wait * 1000.0):
+			break
+		if _log_lines.size() >= LOG_LINES:
+			_log_lines.pop_front()
+		var e: Dictionary = _log_pending.pop_front()
+		e.shown_at = now
+		_log_lines.append(e)
+		changed = true
+	if changed:
+		_render_log()
 
 
 func _render_log() -> void:
@@ -649,17 +746,132 @@ func _render_log() -> void:
 		_log.remove_child(c)
 		c.queue_free()
 	for i in _log_lines.size():
-		var l := Label.new()
-		l.text = _log_lines[i]
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var row := _log_row(_log_lines[i], 16, true)
+		row.modulate.a = 0.6 + 0.4 * float(i + 1) / _log_lines.size()
+		_log.add_child(row)
+
+
+## Eine Zeile: Wappen (oder Leerraum) und Text. clip: auf eine Zeile kürzen (Band), sonst umbrechen (Verlauf).
+func _log_row(e: Dictionary, font: int, clip: bool) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.custom_minimum_size.y = LOG_ROW_H if clip else 0.0
+	var crest := TextureRect.new()
+	crest.custom_minimum_size = Vector2(20, 20)
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if str(e.people) != "":
+		crest.texture = Crest.texture(str(e.people))
+	row.add_child(crest)
+	var l := Label.new()
+	l.text = str(e.text)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if clip:
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	else:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", 14)
-		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
-		l.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
-		l.add_theme_constant_override("outline_size", 5)
-		l.modulate.a = 0.55 + 0.45 * float(i + 1) / _log_lines.size()
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_log.add_child(l)
+	l.add_theme_font_size_override("font_size", font)
+	l.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(l)
+	return row
+
+
+## Bildschirmfläche des Protokolls (Maus: Klick öffnet den Verlauf).
+func log_rect() -> Rect2:
+	return _log_panel.get_global_rect() if _log_panel != null else Rect2()
+
+
+# --- Verlauf -----------------------------------------------------------------------
+
+func is_history_open() -> bool:
+	return _history != null and is_instance_valid(_history)
+
+
+## Verlauf der letzten Ereignisse (HISTORY_SHOWN), gruppiert nach Zug; scrollt ans Ende.
+func open_history(kind := "generic") -> void:
+	close_history()
+	# Eigene Ebene über Würfel- und Karteneinblendungen (fx: 5), unter dem Pausemenü (10).
+	_history = CanvasLayer.new()
+	_history.layer = 8
+	add_child(_history)
+	var top := Control.new()
+	top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.theme = UITheme.make_theme()
+	_history.add_child(top)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(center)
+	var panel := PanelContainer.new()
+	UITheme.menu_panel(panel)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	box.add_child(UITheme.title_label("Verlauf", 30))
+	_history_scroll = ScrollContainer.new()
+	_history_scroll.custom_minimum_size = HISTORY_SIZE
+	_history_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(_history_scroll)
+	var keys := KeyHints.make(kind, "Hoch/Runter: blättern · B: schließen", 26.0, 18)
+	box.add_child(keys)
+	_fill_history()
+
+
+func _fill_history() -> void:
+	if _history_scroll == null:
+		return
+	for c in _history_scroll.get_children():
+		_history_scroll.remove_child(c)
+		c.queue_free()
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 2)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_history_scroll.add_child(list)
+	var shown: Array = history.slice(maxi(0, history.size() - HISTORY_SHOWN))
+	var last_turn := -2
+	for e in shown:
+		# Überschrift je Zug: die Zugzeile selbst („Zug 5: Anna – …“), sonst „Zug 5“ bzw. „Aufbau“.
+		var is_turn: bool = str(e.get("kind", "")) == "turn"
+		if is_turn or int(e.turn) != last_turn:
+			last_turn = int(e.turn)
+			var head := UITheme.label(str(e.text) if is_turn else ("Aufbau" if last_turn <= 0 else "Zug %d" % last_turn), "body", UITheme.GOLD)
+			head.add_theme_font_override("font", UITheme.font_bold())
+			list.add_child(head)
+			if is_turn:
+				continue
+		list.add_child(_log_row(e, 18, false))
+	_scroll_history_end.call_deferred()
+
+
+func _scroll_history_end() -> void:
+	if _history_scroll != null and is_instance_valid(_history_scroll):
+		_history_scroll.scroll_vertical = int(_history_scroll.get_v_scroll_bar().max_value)
+
+
+func scroll_history(step: int) -> void:
+	if is_history_open():
+		_history_scroll.scroll_vertical += step * 60
+
+
+func close_history() -> void:
+	if is_history_open():
+		_history.queue_free()
+	_history = null
+	_history_scroll = null
 
 
 ## Tutorial: Hinweis als Tafel links unter der Spielerspalte (lange Erklärtexte).
@@ -1017,31 +1229,115 @@ func offer_hover(pos: Vector2) -> StringName:
 	return hit
 
 
-## Siegerehrung: Rangliste mit Medaillon und Siegpunkt-Plakette.
-func show_victory(game, winner: int, hint: String) -> void:
+## Siegerehrung: je Spieler die Punkte nach Quelle (Siedlungen, Städte, Längster Handelsweg, Stärkste Wache,
+## Siegpunktkarten) und eine kleine Statistik (gewürfelte Zahlen, wer am meisten Rohstoffe bekam).
+## stats = {rolls: Array[13] (Anzahl je Summe), gained: Array (Rohstoffe je Spieler)} – darf fehlen.
+func show_victory(game, winner: int, hint: String, stats: Dictionary = {}) -> void:
 	var w = game.players[winner]
 	show_overlay("%s gewinnt!" % w.display_name(), hint, "", w.color(), w.people_id, false)
 	var order: Array = []
 	for p in game.players:
 		order.append(p)
 	order.sort_custom(func(a, b): return game.total_vp(a.index) > game.total_vp(b.index))
+	var grid := GridContainer.new()
+	grid.columns = VP_COLUMNS.size() + 1
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_child(Control.new())
+	for c in VP_COLUMNS:
+		var h := UITheme.label(c, "small", UITheme.PARCHMENT_DIM)
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		h.custom_minimum_size.x = 74
+		grid.add_child(h)
 	for p in order:
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 10)
-		row.add_child(Medallion.make(p.people_id, p.color(), 40))
+		var who := HBoxContainer.new()
+		who.add_theme_constant_override("separation", 8)
+		who.add_child(Medallion.make(p.people_id, p.color(), 36))
 		var n := UITheme.label(p.display_name(), "body", UITheme.GOLD if p.index == winner else UITheme.PARCHMENT)
-		n.custom_minimum_size = Vector2(190, 0)
-		row.add_child(n)
-		row.add_child(_plaque("stern", str(game.total_vp(p.index)), 22, true))
-		var vp_cards: int = p.dev_count("victory_point")
-		if vp_cards > 0:
-			row.add_child(GameCard.dev_card("victory_point", vp_cards, false, Vector2(26, 36)))
-		else:
-			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(26, 36)
-			row.add_child(gap)
-		_overlay_extra.add_child(row)
+		n.custom_minimum_size = Vector2(230, 0)
+		n.clip_text = true
+		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		who.add_child(n)
+		grid.add_child(who)
+		var b: Dictionary = vp_breakdown(game, p.index)
+		for k in ["settlements", "cities", "road", "army", "cards", "total"]:
+			var v := int(b[k])
+			var l := UITheme.label(str(v) if v > 0 or k == "total" else "–", "body",
+				UITheme.GOLD if k == "total" else (UITheme.PARCHMENT if v > 0 else UITheme.PARCHMENT_DIM))
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			if k == "total":
+				l.add_theme_font_override("font", UITheme.font_bold())
+			grid.add_child(l)
+	_overlay_extra.add_child(grid)
+	if stats.is_empty():
+		return
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("separation", 24)
+	var rolls: Array = stats.get("rolls", [])
+	if rolls.size() >= 13:
+		var chart := RollChart.new()
+		chart.counts = rolls
+		chart.custom_minimum_size = Vector2(330, 92)
+		line.add_child(chart)
+	var gained: Array = stats.get("gained", [])
+	var best := -1
+	for i in gained.size():
+		if best < 0 or int(gained[i]) > int(gained[best]):
+			best = i
+	if best >= 0 and best < game.players.size() and int(gained[best]) > 0:
+		var most := VBoxContainer.new()
+		most.add_child(UITheme.label("Meiste Rohstoffe", "small", UITheme.PARCHMENT_DIM))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.add_child(Medallion.make(game.players[best].people_id, game.players[best].color(), 30))
+		row.add_child(UITheme.label("%s: %d" % [game.players[best].short_name(), int(gained[best])], "body", UITheme.PARCHMENT))
+		most.add_child(row)
+		line.add_child(most)
+	_overlay_extra.add_child(line)
+
+
+## Siegpunkte von Spieler p nach Quelle: {settlements, cities, road, army, cards, total}.
+static func vp_breakdown(game, p: int) -> Dictionary:
+	var settlements := 0
+	var cities := 0
+	for v in game.buildings:
+		if int(game.buildings[v].player) == p:
+			if game.buildings[v].city:
+				cities += 1
+			else:
+				settlements += 1
+	var bonus := int(game.cfg.get("bonus_points", 2))
+	var out := {
+		"settlements": settlements, "cities": cities * 2,
+		"road": bonus if game.longest_road_holder == p else 0,
+		"army": bonus if game.largest_army_holder == p else 0,
+		"cards": game.players[p].dev_count("victory_point"),
+	}
+	out.total = out.settlements + out.cities + out.road + out.army + out.cards
+	return out
+
+
+## Säulen der gewürfelten Summen 2–12 (Spielende).
+class RollChart extends Control:
+	var counts: Array = []
+
+	func _draw() -> void:
+		var top := 0
+		for k in range(2, 13):
+			top = maxi(top, int(counts[k]))
+		var font := UITheme.font_bold()
+		var w := size.x / 11.0
+		var base := size.y - 18.0
+		draw_string(font, Vector2(0, 12), "Gewürfelt", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.PARCHMENT_DIM)
+		for k in range(2, 13):
+			var x := (k - 2) * w
+			var hgt := (base - 18.0) * float(counts[k]) / float(maxi(top, 1))
+			var col := UITheme.WARN if k == 7 else UITheme.GOLD
+			draw_rect(Rect2(x + 4, base - hgt, w - 8, hgt), Color(col, 0.85))
+			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, 13, UITheme.PARCHMENT)
 
 
 ## Medaillon mit Namen darunter (Angebot); name: Beschriftung (z. B. „Du“).

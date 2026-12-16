@@ -82,6 +82,9 @@ func _run() -> void:
 		if g.turn_number >= 12 and g.active == 0 and g.phase == Game.Phase.MAIN and gs.mode == "widget" and gs._widget_bar:
 			break
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"board", "rolling", "cover":
 				if gs.mode == "board" and gs._board_sel < 0:
 					me.step(g)

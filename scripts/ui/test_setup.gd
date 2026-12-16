@@ -11,12 +11,16 @@ signal closed
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
+const NameEntry = preload("res://scripts/ui/name_entry.gd")
 const BOT_DEVICE := -10
 const BALANCE_PATH := "res://data/balance.json"
 
-const ROWS: Array = ["mode", "opponents", "people", "people2", "speed", "board", "start"]
+const ROWS: Array = ["mode", "opponents", "name", "people", "name2", "people2", "speed", "board", "start"]
 const LABELS := {
 	"mode": "Modus",
+	"name": "Dein Name",
+	"name2": "Name Spieler 2",
 	"opponents": "Gegner",
 	"people": "Dein Volk",
 	"people2": "Volk Spieler 2",
@@ -28,11 +32,13 @@ const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Con
 const SPEEDS: Array = [["normal", "Normal"], ["fast", "Schnell"]]
 
 ## {mode, opponents, people ("" = Zufall), people2 (zweiter Mensch bei „duo“), speed, board}
-var values := {"mode": "bots", "opponents": 2, "people": "", "people2": "", "speed": "normal", "board": "standard"}
+var values := {"mode": "bots", "opponents": 2, "name": "", "people": "", "name2": "", "people2": "", "speed": "normal", "board": "standard"}
 var people_ids: Array = []
 var people_names: Dictionary = {}
 var _index := 0
 var _list: VBoxContainer
+## Offene Namenstafel (für „name“ oder „name2“), sonst null.
+var _editor = null
 
 
 func _init() -> void:
@@ -60,11 +66,43 @@ func setup(current: Dictionary) -> void:
 	_render()
 
 
-## Sichtbare Zeilen: „Volk Spieler 2“ nur im Modus „Zu zweit“.
+## Sichtbare Zeilen: Name und Volk von Spieler 2 nur im Modus „Zu zweit“; „Ein Controller für alle“ ohne Namen
+## (alle Plätze heißen „Spieler 1..4“).
 func rows() -> Array:
-	if str(values.mode) == "duo":
-		return ROWS
-	return ROWS.filter(func(r): return r != "people2")
+	match str(values.mode):
+		"duo":
+			return ROWS
+		"hotseat":
+			return ROWS.filter(func(r): return r not in ["name", "name2", "people2"])
+	return ROWS.filter(func(r): return r not in ["name2", "people2"])
+
+
+## Angezeigter Name für die Zeile key („name“/„name2“): gewählt oder Vorschlag.
+func name_for(key: String) -> String:
+	var n := str(values.get(key, ""))
+	return n if n != "" else PlayerNames.default_name(1 if key == "name2" else 0)
+
+
+func is_naming() -> bool:
+	return _editor != null
+
+
+func _open_name(key: String) -> void:
+	_editor = NameEntry.new()
+	var idx := 1 if key == "name2" else 0
+	_editor.setup("Name für Spieler %d" % (idx + 1), str(values.get(key, "")), PlayerNames.default_name(idx))
+	_editor.done.connect(func(n: String):
+		values[key] = "" if n == PlayerNames.default_name(idx) else n
+		_close_name())
+	_editor.cancelled.connect(_close_name)
+	add_child(_editor)
+
+
+func _close_name() -> void:
+	if _editor != null and is_instance_valid(_editor):
+		_editor.queue_free()
+	_editor = null
+	_render()
 
 
 func current_row() -> String:
@@ -72,6 +110,9 @@ func current_row() -> String:
 
 
 func handle(cmd: StringName) -> void:
+	if _editor != null:
+		_editor.handle(cmd)
+		return
 	match cmd:
 		&"up":
 			_index = wrapi(_index - 1, 0, rows().size())
@@ -85,6 +126,9 @@ func handle(cmd: StringName) -> void:
 			if current_row() == "start":
 				start_requested.emit(values.duplicate())
 				return
+			if current_row() in ["name", "name2"]:
+				_open_name(current_row())
+				return
 			_change(1)
 		&"back":
 			closed.emit()
@@ -97,6 +141,8 @@ func handle(cmd: StringName) -> void:
 ## Maus: markiert die Zeile unter dem Zeiger. Klick auf die linke Hälfte des Werts (⯇) verringert,
 ## sonst wie A. Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
+	if _editor != null:
+		return _editor.hover(pos)
 	var i := Pointer.index_at(_list, pos)
 	if i < 0 or i >= rows().size():
 		return &""
@@ -115,6 +161,8 @@ func _change(step: int) -> void:
 			# Allein: 2 oder 3 Gegner; zu zweit: 1 oder 2 Computer (immer 3–4 Plätze).
 			var lo := 1 if values.mode == "duo" else 2
 			values.opponents = lo + 1 if int(values.opponents) == lo else lo
+		"name", "name2":
+			pass
 		"people", "people2":
 			var key := current_row()
 			var opts: Array = [""] + people_ids
@@ -152,6 +200,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % _name_of(MODES, values.mode)
 		"opponents":
 			return ("⯇ %d Computer ⯈" if values.mode == "duo" else "⯇ %d ⯈") % int(values.opponents)
+		"name", "name2":
+			return "%s  ✎" % name_for(key)
 		"people":
 			return "⯇ %s ⯈" % ("Zufall" if values.people == "" else people_names.get(values.people, values.people))
 		"people2":
@@ -175,7 +225,9 @@ func _render() -> void:
 		var line := HBoxContainer.new()
 		row.add_child(line)
 		var name_l := Label.new()
-		name_l.text = "Volk Spieler 1" if key == "people" and str(values.mode) == "duo" else LABELS[key]
+		name_l.text = LABELS[key]
+		if str(values.mode) == "duo" and key in ["people", "name"]:
+			name_l.text = "Volk Spieler 1" if key == "people" else "Name Spieler 1"
 		name_l.add_theme_font_size_override("font_size", 22)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var val_l := Label.new()
@@ -228,7 +280,11 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 	var seats: Array = []
 	for i in mini(n, pool.size()):
 		var bot := i >= humans and not hotseat
-		seats.append({"device": BOT_DEVICE if bot else device, "people": pool[i], "bot": bot})
+		var name := ""
+		if not bot and not hotseat and i < 2:
+			name = str(v.get("name" if i == 0 else "name2", ""))
+		seats.append({"device": BOT_DEVICE if bot else device, "people": pool[i], "bot": bot,
+			"name": "" if bot else (name if name != "" else PlayerNames.default_name(i))})
 	var options := {
 		# Zu zweit ist eine echte Partie: ohne Testhilfen, zurück geht es trotzdem ins Hauptmenü.
 		"test": mode != "duo",

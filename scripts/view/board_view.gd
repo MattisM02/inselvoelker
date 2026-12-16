@@ -6,7 +6,7 @@ extends Node3D
 ## Figuren je Volk (road/settlement/city_<volk>.glb) bekommen über _toonify() weiches Licht und die Volksfarbe.
 ## Liegt eine Datei res://assets/models/<name>.glb vor, wird sie statt des Primitivs instanziert.
 ## Namen: tile_forest, tile_hills, tile_pasture, tile_fields, tile_mountains, tile_desert,
-## tile_coast (Meer neben Land, sonst tile_sea), tile_sea, number_chip, harbor, storm, die,
+## tile_coast (Meer neben Land, sonst tile_sea), tile_sea, number_chip, storm, die (Häfen: Holzsteg im Code),
 ## road / settlement / city, jeweils zuerst als <name>_<volk-id> (z. B. settlement_bergvolk, wird
 ## unverändert benutzt), sonst <name> (wird in Spielerfarbe eingefärbt), sonst Primitiv.
 ## Feld-Deko: deco_<landschaft> (z. B. deco_forest) steht je Landfeld dreimal im hinteren Innenbereich,
@@ -114,6 +114,7 @@ var _camera: Camera3D
 var _static: Node3D
 var _pieces: Node3D
 var _markers: Node3D
+var _highlight: Node3D = null
 var _dice: Node3D
 var _selected_node: Node3D = null
 var _storm_node: Node3D = null
@@ -400,6 +401,43 @@ func dice_screen_rect() -> Rect2:
 		out = box if first else out.merge(box)
 		first = false
 	return out
+
+
+## Hebt Gebäude (Knoten-IDs) hervor: leuchtender Ring am Boden und schwebende Raute darüber, in color.
+## Leere Liste entfernt die Hervorhebung (Spielende: Gebäude des Siegers).
+func set_highlight(ids: Array, color: Color) -> void:
+	if _highlight != null and is_instance_valid(_highlight):
+		_highlight.queue_free()
+	_highlight = null
+	if ids.is_empty() or _markers == null:
+		return
+	_highlight = Node3D.new()
+	_markers.get_parent().add_child(_highlight)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.2
+	ring.outer_radius = 0.27
+	var gem := PrismMesh.new()
+	gem.size = Vector3(0.14, 0.18, 0.14)
+	var mat := _glass(color.lerp(Color.WHITE, 0.2), 0.9, 1.2)
+	for id in ids:
+		var p := world_pos("vertex", int(id))
+		var r := MeshInstance3D.new()
+		r.mesh = ring
+		r.position = p + Vector3(0, 0.04, 0)
+		r.material_override = mat
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_highlight.add_child(r)
+		var g := MeshInstance3D.new()
+		g.mesh = gem
+		g.position = p + Vector3(0, 0.62, 0)
+		g.rotation.z = PI
+		g.material_override = mat
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_highlight.add_child(g)
+
+
+func highlight_count() -> int:
+	return _highlight.get_child_count() / 2 if _highlight != null and is_instance_valid(_highlight) else 0
 
 
 ## Zahl der Figuren-Knoten (Straßen, Gebäude, Sturm) – für Tests.
@@ -1333,8 +1371,8 @@ const PROP_LAYOUT := {
 	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10, 1.15], ["prop_ziegelstapel", Vector2(-0.5, -0.22), 25, 1.15],
 		["prop_ziegelstapel", Vector2(0.52, -0.2), -30, 1.1], ["prop_ziegelstapel", Vector2(-0.56, 0.22), 60, 1.0]],
 	# Gebirge: Felsmassive mit Graten, Felsbändern, Schneerinnen und Schneekappe (im Code gebaut, ROCK_PEAK und
-	# ROCK_PEAK_B), Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, Erzkristalle dezent am Rand.
-	"mountains": [["prop_erzkristalle", Vector2(0.58, 0.16), -40, 0.8], ["prop_erzkristalle", Vector2(-0.56, 0.3), 20, 0.75],
+	# ROCK_PEAK_B), Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, einfache graue Steinbrocken am Rand (Erz = Stein, keine Kristalle).
+	"mountains": [[ROCK_BOULDER, Vector2(0.58, 0.16), -40, 0.9], [ROCK_BOULDER, Vector2(-0.56, 0.3), 20, 0.85],
 		[ROCK_PEAK, Vector2(-0.2, -0.42), 0, 1.0], [ROCK_PEAK_B, Vector2(0.3, -0.36), 70, 0.85],
 		[ROCK_PEAK, Vector2(-0.58, -0.04), 140, 0.55],
 		[ROCK_BOULDER, Vector2(-0.4, -0.16), 0, 1.0], [ROCK_BOULDER, Vector2(0.14, -0.18), 50, 0.8],
@@ -1362,7 +1400,10 @@ const EASTER_EGG_REPLACES := "prop_holzstapel"
 
 
 func _has_props(terrain: String) -> bool:
-	return PROP_LAYOUT.has(terrain) and ResourceLoader.exists(MODEL_DIR + PROP_LAYOUT[terrain][0][0] + ".glb")
+	if not PROP_LAYOUT.has(terrain):
+		return false
+	var first: String = PROP_LAYOUT[terrain][0][0]
+	return CODE_PROPS.has(first) or ResourceLoader.exists(MODEL_DIR + first + ".glb")
 
 
 ## Wind je Requisit (Bäume, Ähren, Kakteen wiegen sich), Schafe hüpfen; alles im Shader.
@@ -1995,8 +2036,6 @@ const CHIP_R := 0.28
 ## Leuchtturm und Fischerboote (Modelle aus PR #19 sind wie die Requisiten in alten Einheiten normalisiert).
 const COAST_SCALE := 1.4
 ## Häfen stehen so weit vor der Feldkante im Wasser (Sockel + Strand liegen dazwischen).
-const HARBOR_OUT := 0.3
-const HARBOR_WATER_H := 0.06  # Dicke der Wasserscheibe im Hafenmodell (Modellmaß), wird entfernt
 const LIGHTHOUSE_H := 0.75
 
 
@@ -2078,7 +2117,16 @@ func _make_chip() -> Node3D:
 
 
 ## Hafenschild: Bildhöhe der Schrift bei fixed_size (Anteil der Bildhöhe je Schriftpunkt × 2·tan(FOV/2)).
-const HARBOR_SIGN_PX := 0.00042
+const HARBOR_SIGN_PX := 0.0005
+## Holzsteg (im Code gebaut, ein gemeinsames Mesh für alle Häfen): Deckhöhe über dem Meer, Länge bis zum Kopf.
+const PIER_DECK := 0.13
+const PIER_LEN := 0.74  # Laufsteg vom Ufer bis zum Querkopf
+const PIER_HEAD := 0.22  # Tiefe des Querkopfs
+const PIER_W := 0.3
+const PIER_HEAD_W := 0.56
+const PIER_WOOD := [Color("#7e5330"), Color("#704826"), Color("#8a5d36"), Color("#674222")]
+const PIER_BEAM := Color("#5e3d22")
+const PIER_POST := Color("#4a2f18")
 
 
 func _build_harbor(i: int) -> void:
@@ -2089,43 +2137,61 @@ func _build_harbor(i: int) -> void:
 	var mid := (a + b) * 0.5
 	var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
 	var out := (sea_c - mid).normalized()
-	var root := _instance("harbor", _make_harbor)
-	_strip_harbor_water(root)
+	# Mittelalterlicher Holzsteg: vom Ufer weit ins Wasser, Querkopf mit Pollern, Fass und Seilrolle; kein Boot.
+	var root := Node3D.new()
 	root.name = "Harbor%d" % i
-	# Der Anleger steht vor Sockel und Strand im Wasser; Stege führen vom Land hinüber.
-	root.position = _v3(mid + out * HARBOR_OUT, SEA_H)
+	root.position = _v3(mid, SEA_H)
 	root.rotation.y = atan2(-out.y, out.x)  # lokales +X zeigt aufs Meer
 	_static.add_child(root)
-	# Stege von den beiden Hafenecken zum Anleger.
-	var pier_base := mid + out * (HARBOR_OUT + 0.3)
-	for v in [a, b]:
-		var p0: Vector2 = v + (mid - v) * 0.25
-		var d := pier_base - p0
-		var plank := MeshInstance3D.new()
-		plank.mesh = _shared("unit_box", _box_mesh.bind(Vector3.ONE))
-		plank.scale = Vector3(d.length(), 0.03, 0.06)
-		plank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		plank.material_override = _matte(Color("#8b5e34"))
-		plank.position = _v3((p0 + pier_base) * 0.5, SEA_H + 0.07)
-		plank.rotation.y = atan2(-d.y, d.x)
-		_static.add_child(plank)
+	var pier := MeshInstance3D.new()
+	pier.name = "Pier"
+	pier.mesh = _shared("pier", _pier_mesh)
+	pier.material_override = _vertex_color_mat()
+	root.add_child(pier)
+	var head_x := PIER_LEN + PIER_HEAD * 0.5
 	var res: int = int(hb.resource)
+	# Wimpel in Rohstofffarbe am äußeren Poller (weiß = beliebiger Rohstoff).
+	var pole := MeshInstance3D.new()
+	pole.mesh = _shared("pier_pole", _cyl_mesh.bind(0.012, 0.36, 6))
+	pole.position = Vector3(PIER_LEN + PIER_HEAD - 0.03, PIER_DECK + 0.32, -PIER_HEAD_W * 0.5 + 0.03)
+	pole.material_override = _matte(PIER_POST)
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pole)
+	var flag := MeshInstance3D.new()
+	flag.mesh = _shared("pier_flag", _box_mesh.bind(Vector3(0.18, 0.11, 0.015)))
+	flag.position = pole.position + Vector3(0.0, 0.12, -0.09)
+	flag.rotation.y = PI * 0.5
+	flag.material_override = _matte(Color("#f4f1e8") if res < 0 else Res.COLORS[res])
+	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flag)
+	# Holzschild über dem Schildpfosten am Kopf: Holztafel, darauf „2:1“ + Rohstoff bzw. „3:1 ?“.
+	# Immer zur Kamera, an allen Häfen gleich groß im Bild (fixed_size).
+	var sign_pos := Vector3(head_x, PIER_DECK + 0.42, 0.0)
+	var board := Sprite3D.new()
+	board.texture = _sign_board_tex(res >= 0)
+	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	board.fixed_size = true
+	board.pixel_size = HARBOR_SIGN_PX
+	board.no_depth_test = true
+	board.render_priority = 1
+	# Alles am Schild im transparenten Durchgang, damit render_priority die Reihenfolge Tafel < Schrift < Symbol festlegt.
+	board.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	board.position = sign_pos
+	root.add_child(board)
 	var lbl := Label3D.new()
 	lbl.text = "%d:1 ?" % int(hb.rate) if res < 0 else "%d:1" % int(hb.rate)
-	# Kleines Schild am Steg (Tinte auf Pergament-Umriss), wird von Feldern davor verdeckt.
-	# Holztafel-Schild: immer zur Kamera, an allen Häfen gleich groß im Bild (fixed_size, ~28 px bei 1080p).
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.fixed_size = true
 	lbl.font = UiTheme.font_bold()
 	lbl.font_size = 40
 	lbl.pixel_size = HARBOR_SIGN_PX
 	lbl.no_depth_test = true
-	lbl.render_priority = 1
-	lbl.outline_size = 16
-	lbl.outline_modulate = Color("#f1e4c6")
-	lbl.modulate = Color("#1b120b")
-	lbl.position = _v3(mid + out * (HARBOR_OUT + 0.62), SEA_H + 0.48)
-	_static.add_child(lbl)
+	lbl.render_priority = 2
+	lbl.outline_size = 10
+	lbl.outline_modulate = Color("#24170f")
+	lbl.modulate = Color("#f6ead0")
+	lbl.position = sign_pos
+	root.add_child(lbl)
 	if res >= 0:
 		# Rohstoff als Symbol rechts neben „2:1“.
 		lbl.offset = Vector2(-26, 0)
@@ -2136,87 +2202,158 @@ func _build_harbor(i: int) -> void:
 		ic.pixel_size = HARBOR_SIGN_PX * 44.0 / float(ic.texture.get_width())
 		ic.offset = Vector2(float(ic.texture.get_width()) * 0.62, 0)
 		ic.no_depth_test = true
-		ic.render_priority = 2
-		ic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		ic.position = lbl.position
-		_static.add_child(ic)
-	# Fähnchen in Rohstofffarbe (weiß = beliebiger Rohstoff).
-	var flag_pos := _v3(mid + out * (HARBOR_OUT + 0.62), SEA_H)
-	var pole := MeshInstance3D.new()
-	pole.mesh = _shared("pole", _cyl_mesh.bind(0.015, 0.4, 6))
-	pole.position = flag_pos + Vector3(0, 0.2, 0)
-	pole.material_override = _matte(Color("#4a2f18"))
-	_static.add_child(pole)
-	var flag := MeshInstance3D.new()
-	flag.mesh = _shared("flag", _box_mesh.bind(Vector3(0.2, 0.13, 0.02)))
-	flag.position = flag_pos + Vector3(0.1, 0.33, 0)
-	flag.material_override = _matte(Color("#f4f1e8") if res < 0 else Res.COLORS[res])
-	_static.add_child(flag)
+		ic.render_priority = 3
+		ic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		ic.position = sign_pos
+		root.add_child(ic)
 
 
-## Das erzeugte Hafenmodell bringt eine hellblaue Wasserscheibe unter dem Steg mit (unterste Schicht,
-## ca. 0,04 hoch). Sie passt nicht zum Meer-Shader: entfernen, der Steg steht dann im echten Wasser.
-## Das bereinigte Mesh wird einmal gebaut und von allen Häfen geteilt.
-func _strip_harbor_water(root: Node3D) -> void:
-	for n in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D
-		var src := mi.mesh
-		if src == null or src.get_surface_count() == 0:
-			continue
-		var key := "harbor_dry_%d" % src.get_instance_id()
-		if not _meshes.has(key):
-			_meshes[key] = _without_bottom_layer(src, HARBOR_WATER_H)
-		var mats: Array = []
-		for i in src.get_surface_count():
-			mats.append(mi.get_surface_override_material(i) if mi.get_surface_override_material(i) != null else src.surface_get_material(i))
-		mi.mesh = _meshes[key]
-		for i in mats.size():
-			mi.set_surface_override_material(i, mats[i])
+## Holztafel fürs Hafenschild (einmal je Variante erzeugt): dunkler Rahmen, Maserung, runde Ecken.
+## roundel: heller Pergament-Kreis unter dem Rohstoffsymbol, damit auch Holz und Erz auf Holz lesbar sind.
+func _sign_board_tex(roundel: bool) -> Texture2D:
+	var key := "sign_board_tex_%d" % int(roundel)
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var w := 150
+	var h := 62
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var r := 10.0
+	for y in h:
+		for x in w:
+			var cx := clampf(float(x), r, w - 1 - r)
+			var cy := clampf(float(y), r, h - 1 - r)
+			var d := Vector2(x - cx, y - cy).length()
+			if d > r:
+				continue
+			var edge := minf(minf(x, w - 1 - x), minf(y, h - 1 - y))
+			var col := Color("#7a5230")
+			# Maserung: leicht wellige Längsstreifen.
+			var g := sin(y * 0.9 + sin(x * 0.05) * 2.0) * 0.5 + 0.5
+			col = col.darkened(0.12 * g)
+			if edge < 4 or d > r - 4.0:
+				col = Color("#2e1d10")
+			if roundel:
+				# Symbol sitzt 27 px rechts der Mitte (siehe Sprite-Versatz), 44 px breit.
+				var rd := Vector2(x - (w * 0.5 + 27.0), y - h * 0.5).length()
+				if rd <= 24.0:
+					col = Color("#2e1d10") if rd > 21.5 else Color("#f1e4c6")
+			img.set_pixel(x, y, col)
+	var tex := ImageTexture.create_from_image(img)
+	_mat_cache[key] = tex
+	return tex
 
 
-## Kopie von src ohne die Dreiecke, die ganz in der untersten Schicht (Höhe h über dem tiefsten Punkt) liegen.
-static func _without_bottom_layer(src: Mesh, h: float) -> ArrayMesh:
-	var out := ArrayMesh.new()
-	var miny := src.get_aabb().position.y
-	for s in src.get_surface_count():
-		var a := src.surface_get_arrays(s)
-		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		if idx.is_empty():
-			idx = PackedInt32Array(range(v.size()))
-		var keep := PackedInt32Array()
-		for t in idx.size() / 3:
-			var low := true
-			for k in 3:
-				if v[idx[t * 3 + k]].y > miny + h:
-					low = false
-					break
-			if not low:
-				keep.append(idx[t * 3])
-				keep.append(idx[t * 3 + 1])
-				keep.append(idx[t * 3 + 2])
-		a[Mesh.ARRAY_INDEX] = keep
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		out.surface_set_material(s, src.surface_get_material(s))
-	return out
+func _vertex_color_mat() -> StandardMaterial3D:
+	var key := "vertex_color_wood"
+	if not _mat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.9
+		m.metallic_specular = 0.2
+		_mat_cache[key] = m
+	return _mat_cache[key]
 
 
-func _make_harbor() -> Node3D:
-	var root := Node3D.new()
-	var deck := MeshInstance3D.new()
-	deck.mesh = _shared("deck", _box_mesh.bind(Vector3(0.42, 0.05, 0.26)))
-	deck.position = Vector3(0.48, 0.08, 0)
-	deck.material_override = _matte(Color("#a0703f"))
-	root.add_child(deck)
-	for px in [0.3, 0.66]:
-		for pz in [-0.11, 0.11]:
-			var post := MeshInstance3D.new()
-			post.mesh = _shared("post", _cyl_mesh.bind(0.025, 0.2, 6))
-			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			post.position = Vector3(px, 0.05, pz)
-			post.material_override = _matte(Color("#5a3a1e"))
-			root.add_child(post)
-	return root
+## Steg als ein Mesh mit Vertexfarben: grobe Querplanken, zwei Längsbalken, dicke Pfähle bis ins Wasser,
+## Querkopf mit hohen Pollern, Fass, Seilrolle und Schildpfosten. Lokales +X zeigt aufs Meer, y = 0 ist die
+## Meeresoberfläche.
+static func _pier_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var top := PIER_DECK
+	var plank_t := 0.035
+	var x0 := -0.14  # beginnt am Ufer unter dem Strand
+	# Laufsteg: Querplanken mit Fugen, leicht unregelmäßig.
+	var step := 0.094
+	var x := x0
+	var k := 0
+	while x + 0.08 <= PIER_LEN:
+		var len_j := rng.randf_range(-0.025, 0.025)
+		var dy := rng.randf_range(-0.006, 0.004)
+		_st_box(st, Vector3(x + 0.041, top - plank_t * 0.5 + dy, rng.randf_range(-0.01, 0.01)),
+			Vector3(0.082, plank_t, PIER_W + len_j), PIER_WOOD[k % 4], rng.randf_range(-0.03, 0.03))
+		x += step
+		k += 1
+	# Querkopf: Planken längs zum Ufer (andere Richtung), breiter.
+	var hx := PIER_LEN
+	var n_head := 3
+	for i in n_head:
+		var px := hx + (i + 0.5) * PIER_HEAD / n_head
+		_st_box(st, Vector3(px, top - plank_t * 0.5 + rng.randf_range(-0.005, 0.004), 0.0),
+			Vector3(PIER_HEAD / n_head - 0.01, plank_t, PIER_HEAD_W + rng.randf_range(-0.02, 0.02)), PIER_WOOD[(i + 1) % 4], 0.0)
+	# Längsbalken unter den Planken und zwei Querbalken unter dem Kopf.
+	var by := top - plank_t - 0.022
+	for z in [-0.11, 0.11]:
+		_st_box(st, Vector3((x0 + hx + PIER_HEAD) * 0.5, by, z), Vector3(hx + PIER_HEAD - x0, 0.044, 0.044), PIER_BEAM, 0.0)
+	for px in [hx + 0.03, hx + PIER_HEAD - 0.03]:
+		_st_box(st, Vector3(px, by, 0.0), Vector3(0.044, 0.044, PIER_HEAD_W - 0.04), PIER_BEAM, 0.0)
+	# Dicke Pfähle bis tief ins Wasser; am Kopf außen hohe Poller mit dunkler Kappe.
+	var bottom := -0.4
+	for px in [0.16, 0.46]:
+		for z in [-0.165, 0.165]:
+			_st_cyl(st, Vector3(px, bottom, z), 0.034, top + 0.03 - bottom, 7, PIER_POST)
+	for px in [hx + 0.03, hx + PIER_HEAD - 0.03]:
+		for z in [-PIER_HEAD_W * 0.5 + 0.03, PIER_HEAD_W * 0.5 - 0.03]:
+			var tall := top + (0.16 if px > hx + 0.1 else 0.1)
+			_st_cyl(st, Vector3(px, bottom, z), 0.038, tall - bottom, 7, PIER_POST)
+			_st_cyl(st, Vector3(px, tall, z), 0.043, 0.025, 7, Color("#2a1a0d"))
+	# Schildpfosten in der Mitte des Kopfs (das Schild selbst ist ein Billboard darüber).
+	_st_cyl(st, Vector3(hx + PIER_HEAD * 0.5, top, 0.0), 0.022, 0.36, 6, PIER_POST)
+	# Fass mit zwei dunklen Reifen.
+	var fz := PIER_HEAD_W * 0.5 - 0.12
+	var fx := hx + PIER_HEAD * 0.5
+	_st_cyl(st, Vector3(fx, top, fz), 0.055, 0.13, 9, Color("#8b5a2b"))
+	for fy in [0.025, 0.095]:
+		_st_cyl(st, Vector3(fx, top + fy, fz), 0.058, 0.014, 9, Color("#3a2a1c"))
+	# Seilrolle: flacher Ring aus Tau auf der anderen Seite.
+	var rz := -PIER_HEAD_W * 0.5 + 0.13
+	_st_cyl(st, Vector3(fx - 0.01, top, rz), 0.05, 0.03, 10, Color("#c9b48a"))
+	_st_cyl(st, Vector3(fx - 0.01, top + 0.03, rz), 0.022, 0.004, 8, Color("#6d5a3a"))
+	st.generate_normals()
+	return st.commit()
+
+
+## Quader mit Farbe in einen SurfaceTool (flach schattiert), gedreht um y.
+static func _st_box(st: SurfaceTool, c: Vector3, size: Vector3, col: Color, rot_y: float) -> void:
+	var h := size * 0.5
+	var basis := Basis(Vector3.UP, rot_y)
+	var p: Array[Vector3] = []
+	for i in 8:
+		var v := Vector3(h.x * (1 if i & 1 else -1), h.y * (1 if i & 2 else -1), h.z * (1 if i & 4 else -1))
+		p.append(c + basis * v)
+	var faces := [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
+	st.set_color(Color(col, 1.0))
+	st.set_smooth_group(-1)
+	for f in faces:
+		st.add_vertex(p[f[0]])
+		st.add_vertex(p[f[1]])
+		st.add_vertex(p[f[2]])
+		st.add_vertex(p[f[0]])
+		st.add_vertex(p[f[2]])
+		st.add_vertex(p[f[3]])
+
+
+## Zylinder (seg Seiten, mit Deckel) mit Farbe in einen SurfaceTool; base = Mitte der Unterseite.
+static func _st_cyl(st: SurfaceTool, base: Vector3, r: float, h: float, seg: int, col: Color) -> void:
+	st.set_color(Color(col, 1.0))
+	st.set_smooth_group(-1)
+	var top := base + Vector3(0, h, 0)
+	for i in seg:
+		var a0 := TAU * i / seg
+		var a1 := TAU * (i + 1) / seg
+		var d0 := Vector3(cos(a0), 0, sin(a0)) * r
+		var d1 := Vector3(cos(a1), 0, sin(a1)) * r
+		st.add_vertex(base + d0)
+		st.add_vertex(top + d1)
+		st.add_vertex(top + d0)
+		st.add_vertex(base + d0)
+		st.add_vertex(base + d1)
+		st.add_vertex(top + d1)
+		st.add_vertex(top)
+		st.add_vertex(top + d0)
+		st.add_vertex(top + d1)
 
 
 ## Größe des Bretts relativ zum Standardbrett (Radius 2 + Meerring = 3 Felder vom Mittelpunkt).
@@ -2337,7 +2474,7 @@ func board_points() -> PackedVector3Array:
 		var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
 		# Nur der Hafenplatz selbst: Schild und Boot dürfen knapp in den Rand ragen, damit die Felder
 		# groß im Bild stehen (Mattis: „Felder größer, nicht gequetscht“).
-		var p := mid + (sea_c - mid).normalized() * (HARBOR_OUT + 0.1)
+		var p := mid + (sea_c - mid).normalized() * (PIER_LEN * 0.8)
 		pts.append(_v3(p, SEA_H))
 	var lh: int = coast_spots(_board).lighthouse
 	if lh >= 0:

@@ -25,11 +25,16 @@ const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
+const PlayerState = preload("res://scripts/core/player_state.gd")
+const IntroBoard = preload("res://scripts/ui/intro_board.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
 ## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
 const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
+## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
+const FINALE_SECONDS := 2.5
 const HINT_START_WAIT := "A: weiter · +: Pause"
 const HINT_YIELD := "A: weiter · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
@@ -102,6 +107,15 @@ var _bot_fails := 0
 var forced_roll := 0
 ## Speicherplatz dieser Partie (1..4); 0 = nicht speichern (Tutorial, Tests, Speichern abgeschaltet).
 var save_slot := 0
+## Vorstellungs-Tafel vor dem Startwurf (einmal je Partie); null = nicht offen.
+var intro = null
+## Statistik fürs Spielende: rolls[Summe] = Anzahl, gained[Spieler] = erhaltene Rohstoffe (Ertrag).
+var stats := {"rolls": [], "gained": []}
+## Siegpause: Ende (Ticks ms); vorher zeigt das Spielende nur das Brett mit den Gebäuden des Siegers.
+var _finale_until := 0
+## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
+var _history_device := NO_DEVICE
+var _intro_done := false
 var _debug_device := NO_DEVICE
 
 
@@ -122,6 +136,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		ids.append(s.people)
 	var real_seed: int = seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi()
 	game.setup(cfg, ids, real_seed)
+	_apply_names()
 	# Vor der Startaufstellung würfeln alle um die Reihenfolge (abschaltbar, z. B. für Tests).
 	if bool(opts.get("start_roll", true)):
 		game.begin_start_roll()
@@ -147,6 +162,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 		finished.emit.call_deferred()
 		return str(r.get("err", "Plätze passen nicht."))
 	game = r.game
+	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
 	save_slot = slot
@@ -162,6 +178,11 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 
 ## Gemeinsamer Teil von start/start_loaded: Ansicht, HUD, Effekte, Eingaben, erster Schritt.
 func _begin() -> void:
+	stats = {"rolls": [], "gained": []}
+	for k in 13:
+		stats.rolls.append(0)
+	for p in game.players:
+		stats.gained.append(0)
 	if bot_delay < 0.0:
 		bot_delay = float(BOT_DELAY.get(str(options.get("speed", "normal")), BOT_DELAY.normal))
 
@@ -212,6 +233,28 @@ func _exit_tree() -> void:
 
 # --- Hilfen ---------------------------------------------------------------------
 
+## Spielernamen aus den Plätzen übernehmen: Menschen ihren Namen (sonst „Spieler N“), Computer „Computer“.
+## Ohne Namen in den Plätzen (Tutorial, ältere Tests) bleibt es beim Volksnamen, außer bei Computern.
+func _apply_names() -> void:
+	for i in mini(seats.size(), game.players.size()):
+		if is_bot(i):
+			game.players[i].player_name = PlayerState.BOT_NAME
+		elif seats[i].has("name"):
+			var n := PlayerNames.clean(str(seats[i].name))
+			game.players[i].player_name = n if n != "" else PlayerNames.default_name(i)
+
+
+## Gerät von Platz p in Worten: „Controller 1“, „Tastatur“, „Computer“.
+func device_text(p: int) -> String:
+	if is_bot(p):
+		return "Computer"
+	var dev := int(seats[p].device)
+	if dev == InputRouter.KEYBOARD:
+		return "Tastatur"
+	var pads: Array = InputRouter.connected_joypads()
+	var k := pads.find(dev)
+	return "Controller %d" % ((k if k >= 0 else dev) + 1)
+
 func _name(p: int) -> String:
 	return game.players[p].display_name() if p >= 0 else "niemand"
 
@@ -241,7 +284,7 @@ func save_now() -> String:
 		return "Speichern nicht möglich."
 	var plain: Array = []
 	for i in seats.size():
-		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": _name(i)})
+		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
 	var extra := {}
 	if bot != null:
 		extra = {"bot_seed": bot.rng.seed, "bot_state": bot.rng.state}
@@ -390,6 +433,11 @@ func _advance() -> void:
 		_show_offer()
 		return
 	var p := _required_player()
+	if game.phase == P.START_ROLL and not _intro_done:
+		if _needs_intro():
+			_show_intro()
+			return
+		_intro_done = true
 	if game.phase == P.START_ROLL:
 		# Startwurf: reihum mit dem echten Würfelablauf, ohne Abdeckbild (nichts Geheimes zu sehen).
 		hud.hide_overlay()
@@ -457,6 +505,62 @@ func _advance() -> void:
 	_refresh()
 
 
+## Vorstellung vor dem Startwurf: nur wenn Menschen mitspielen (abschaltbar mit options.intro = false).
+func _needs_intro() -> bool:
+	return bool(options.get("intro", true)) and _has_human()
+
+
+func _has_human() -> bool:
+	for i in seats.size():
+		if not is_bot(i):
+			return true
+	return false
+
+
+func _show_intro() -> void:
+	mode = "intro"
+	mode_player = -1
+	hud.hide_overlay()
+	var list: Array = []
+	for i in game.players.size():
+		var pl = game.players[i]
+		var shared := _shared_device(i)
+		var dt := device_text(i)
+		list.append({"name": "Computer" if pl.is_computer() else pl.short_name(), "people": pl.people_id,
+			"people_name": pl.people_name(), "color": pl.color(), "device": int(seats[i].device), "bot": is_bot(i),
+			"shared": shared, "device_text": ("teilen sich %s" % ("die Tastatur" if dt == "Tastatur" else dt)) if shared else dt})
+	if intro == null:
+		intro = IntroBoard.new()
+		_canvas.add_child(intro)
+	intro.setup(list)
+	hud.set_prompt("Wer spielt mit? Jeder bestätigt mit A.")
+	hud.set_hint("A: bestätigen · +: Pause")
+	_refresh()
+
+
+## Gerät des nächsten Menschen, der die Vorstellung noch bestätigen muss (Tests, Werkzeuge); sonst NO_DEVICE.
+func intro_device() -> int:
+	if intro == null or intro.next_open() < 0:
+		return NO_DEVICE
+	return int(intro.entries[intro.next_open()].device)
+
+
+func _intro_confirm(device: int) -> void:
+	if intro == null or intro.confirm_device(device) < 0:
+		return
+	Audio.play("ready", -4.0)
+	if intro.all_confirmed():
+		_intro_done = true
+		var board = intro
+		intro = null
+		mode = ""
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if is_instance_valid(board):
+				board.queue_free()
+			if is_inside_tree() and game != null:
+				_advance())
+
+
 ## Zugbeginn: die Würfel schweben groß in der Bildmitte, bis der aktive Spieler mit A würfelt (Tastatur:
 ## Leertaste/Enter) oder den Controller schüttelt; KI-Plätze würfeln nach kurzer Pause von selbst.
 func _start_roll(p: int) -> void:
@@ -476,7 +580,8 @@ func _start_roll(p: int) -> void:
 		fx.stage.show_who(p, is_ai(p), order_roll)
 	if is_ai(p):
 		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen; das Banner sagt „Computer würfelt“.
-		hud.set_prompt(("%s (Computer) würfelt um die Reihenfolge\u00a0…" if order_roll else "%s (Computer) würfelt\u00a0…") % _name(p))
+		var who := _name(p) if game.players[p].is_computer() else "%s (Computer)" % _name(p)
+		hud.set_prompt(("%s würfelt um die Reihenfolge\u00a0…" if order_roll else "%s würfelt\u00a0…") % who)
 		_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
 	else:
 		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
@@ -626,7 +731,7 @@ func _on_yield_done() -> void:
 		return
 	mode = ""
 	if _yield_log != "" and hud:
-		hud.add_log(_yield_log)
+		hud.add_log(_yield_log, -1, int(game.turn_number))
 	_yield_log = ""
 	_do(_yield_result)
 
@@ -830,44 +935,57 @@ func _main_menu() -> void:
 	var pl = game.players[p]
 	var items: Array = []
 	var road_cost: Array = game.cost_of(p, "road")
+	# block: Kurzgrund auf der Schaltfläche, wenn nicht Rohstoffe fehlen (sonst wirkt „alles bezahlt, aber
+	# gesperrt“ wie ein Fehler – Mattis: „Ich habe Rohstoffe, kann aber nicht bauen“).
 	var road_why := ""
+	var road_block := ""
 	if pl.roads_left <= 0:
 		road_why = "keine Straßen mehr übrig"
+		road_block = "alle gebaut"
 	elif not game.can_afford(p, road_cost):
 		road_why = CostChip.missing_text(pl.res, road_cost)
 	elif game.valid_road_spots(p).is_empty():
 		road_why = "kein freier Platz"
-	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "icon": "strasse", "cost": road_cost, "have": pl.res})
+		road_block = "kein Platz"
+	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "block": road_block, "icon": "strasse", "cost": road_cost, "have": pl.res})
 	var set_cost: Array = game.cost_of(p, "settlement")
 	var set_hint := ""
 	if pl.mod("inland_settlement_extra", null) != null:
 		set_hint = "abseits der Küste +1 Holz"
 	var set_why := ""
+	var set_block := ""
 	if game.affordable_settlement_spots(p).is_empty():
 		if pl.settlements_left <= 0:
-			set_why = "keine Siedlungen mehr übrig"
+			set_why = "keine Siedlungen mehr übrig – baue eine Stadt daraus"
+			set_block = "alle gebaut"
 		elif not game.can_afford(p, set_cost) or not game.valid_settlement_spots(p).is_empty():
 			# Gültige Plätze gibt es, aber keiner ist bezahlbar (z. B. Aufpreis abseits der Küste).
 			set_why = CostChip.missing_text(pl.res, set_cost)
 		else:
-			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
-	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
+			set_why = "kein freier Platz – erst eine Straße bauen (2 Felder Abstand, an eigener Straße)"
+			set_block = "kein Platz"
+	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "block": set_block, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
 	var city_cost: Array = game.cost_of(p, "city")
 	var city_why := ""
+	var city_block := ""
 	if pl.cities_left <= 0:
-		city_why = "keine Städte mehr übrig"
+		city_why = "alle %d Städte sind gebaut" % int(game.cfg.get("pieces", {}).get("city", 4))
+		city_block = "alle gebaut"
 	elif not game.can_afford(p, city_cost):
 		city_why = CostChip.missing_text(pl.res, city_cost)
 	elif game.valid_city_spots(p).is_empty():
 		city_why = "keine Siedlung zum Ausbauen"
-	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "icon": "stadt", "cost": city_cost, "have": pl.res})
+		city_block = "keine Siedlung"
+	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "block": city_block, "icon": "stadt", "cost": city_cost, "have": pl.res})
 	var dev_cost: Array = game.cost_of(p, "dev")
 	var dev_why := ""
+	var dev_block := ""
 	if game.dev_deck.is_empty():
 		dev_why = "der Stapel ist leer"
+		dev_block = "Stapel leer"
 	elif not game.can_afford(p, dev_cost):
 		dev_why = CostChip.missing_text(pl.res, dev_cost)
-	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why,
+	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why, "block": dev_block,
 		"hint": "noch %d im Stapel" % game.dev_deck.size(), "icon": "karte_kaufen", "cost": dev_cost, "have": pl.res})
 	var can_bank := false
 	for r in Res.COUNT:
@@ -897,9 +1015,19 @@ func _main_menu() -> void:
 	bar.kind = _kind_for(p)
 	bar.setup("", items, false)
 	bar.confirmed.connect(_on_main_choice)
+	bar.blocked.connect(_on_blocked)
 	_set_widget(bar, true)
 	_hint(HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
+
+
+## A/Klick auf eine gesperrte Aktion: Grund als Meldung, statt dass nichts passiert.
+func _on_blocked(id, reason: String) -> void:
+	var what := "Das"
+	if is_instance_valid(_widget) and _widget.has_method("current") and _widget.current().get("id") == id:
+		what = str(_widget.current().get("text", what))
+	hud.toast("✗ %s geht gerade nicht: %s" % [what, reason], 3.0)
+	Audio.play("trade_no", -10.0)
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
@@ -1134,19 +1262,51 @@ func _show_offer() -> void:
 # --- Spielende -----------------------------------------------------------------------
 
 func _show_game_over() -> void:
+	if mode == "gameover":
+		return  # schon angezeigt (Siegpause oder Siegtafel)
 	# Fertige Partie: Platz wird frei.
 	if save_slot > 0 and SaveSlots.enabled():
 		SaveSlots.delete(save_slot)
 		save_slot = 0
 	hud.hide_toast()
-	hud.set_prompt("Spielende")
 	hud.set_hint("")
 	mode = "gameover"
 	mode_player = -1
 	revealed_for = -1
 	_refresh()
-	hud.show_victory(game, game.winner, "")
+	# Siegpause: erst das Brett mit den Gebäuden des Siegers (Marker in Volksfarbe), dann die Siegtafel.
+	var w = game.players[game.winner]
+	hud.set_prompt("Sieg für %s!" % w.display_name())
+	hud.hide_overlay()
+	hud.close_history()
+	if fx != null:
+		fx.clear_showcase()
+		if fx.stage != null:
+			fx.stage.clear_pin()
+	var mine: Array = []
+	for v in game.buildings:
+		if int(game.buildings[v].player) == game.winner:
+			mine.append(v)
+	view.set_highlight(mine, w.color())
+	_finale_until = Time.get_ticks_msec() + int(FINALE_SECONDS * 1000.0)
+	_hint("A: Siegtafel")
+	get_tree().create_timer(FINALE_SECONDS).timeout.connect(_show_victory_board)
+
+
+## Siegtafel mit Punkte-Aufschlüsselung und Statistik; zurück erst mit A.
+func _show_victory_board() -> void:
+	if _finale_until == 0 or game == null:
+		return
+	_finale_until = 0
+	view.set_highlight([], Color.WHITE)
+	hud.set_prompt("Spielende")
+	hud.set_hint("")
+	hud.show_victory(game, game.winner, "", stats)
 	hud.overlay_keys(_kind_for(), "A: zurück zur Auswahl")
+
+
+func in_finale() -> bool:
+	return _finale_until > 0
 
 
 # --- Getrennte Controller ------------------------------------------------------------
@@ -1209,6 +1369,10 @@ func open_pause(device: int) -> void:
 			break
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
+	pause_menu.history_requested.connect(func():
+		var dev := _pause_device
+		close_pause()
+		toggle_history(dev))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
 		pause_menu.show_saved("Gespeichert auf Platz %d." % save_slot if err == "" else "✗ " + err))
@@ -1246,6 +1410,18 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
+	if hud != null and hud.is_history_open():
+		# Verlauf offen: Hoch/Runter blättert, B/A/+ schließt; das Spiel läuft darunter weiter.
+		if device == _history_device or cmd == &"history":
+			match cmd:
+				&"up", &"down":
+					hud.scroll_history(-1 if cmd == &"up" else 1)
+				&"back", &"accept", &"start", &"history":
+					close_history()
+		return
+	if cmd == &"history":
+		toggle_history(device)
+		return
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
 		return
@@ -1276,6 +1452,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		view.zoom_by(-BoardView.ZOOM_STEP if cmd == &"rb" else BoardView.ZOOM_STEP)
 		return
 	match mode:
+		"intro":
+			if cmd == &"accept":
+				_intro_confirm(device)
 		"yielding":
 			# Animation: jeder darf beschleunigen. Offene Tafel: nur der aktive Mensch bestätigt (Computer: jeder).
 			if cmd == &"accept" and _device_in_use(device):
@@ -1287,7 +1466,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_start_done()
 		"gameover":
 			if cmd == &"accept" and _device_in_use(device):
-				finished.emit()
+				# In der Siegpause zeigt A sofort die Siegtafel, erst danach geht es zurück.
+				if in_finale():
+					_show_victory_board()
+				else:
+					finished.emit()
 		"cover":
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				hud.hide_overlay()
@@ -1320,6 +1503,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Pos1: Gesamtansicht (Kamera zurück).
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and _mouse_camera():
 		view.reset_view()
+		get_viewport().set_input_as_handled()
+		return
+	# V: Verlauf auf/zu (Tastatur).
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and game != null and not is_paused():
+		toggle_history(InputRouter.KEYBOARD)
+		Audio.play("ui_confirm")
 		get_viewport().set_input_as_handled()
 		return
 	if not is_test() or is_paused() or game == null:
@@ -1400,6 +1589,10 @@ func _on_pointer(pos: Vector2) -> void:
 		if _pause_device == kb:
 			_claim(pause_menu.hover(pos))
 		return
+	# Klick aufs Protokoll öffnet den Verlauf, ein Klick bei offenem Verlauf schließt ihn.
+	if hud != null and (hud.is_history_open() or hud.log_rect().has_point(pos)):
+		InputRouter.claim_pointer(&"history")
+		return
 	match mode:
 		"lost":
 			# Wie A auf der Tastatur: übernimmt den getrennten Platz.
@@ -1460,6 +1653,9 @@ func _mouse_camera() -> bool:
 
 ## Mausrad: zoomt zur Mausposition hin.
 func _on_wheel(step: int, pos: Vector2) -> void:
+	if hud != null and hud.is_history_open():
+		hud.scroll_history(step)
+		return
 	if _mouse_camera():
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
@@ -1488,6 +1684,35 @@ func _on_released(device: int, cmd: StringName) -> void:
 
 
 # --- Protokoll ------------------------------------------------------------------------------
+
+## Wessen Wappen vor einer Protokollzeile steht.
+func _event_player(kind: String, d: Dictionary) -> int:
+	match kind:
+		"trade_offer", "trade_done":
+			return int(d.get("from", -1))
+		"trade_declined":
+			return int(d.get("to", -1))
+		"start_order":
+			return int(d.order[0]) if not d.order.is_empty() else -1
+	return int(d.get("player", -1))
+
+
+## Verlauf öffnen/schließen (Taste V, Klick aufs Protokoll, Pausemenü „Verlauf“). Bedient vom Gerät device.
+## Töne: Eingaben über den InputRouter klingen von selbst, nur die Taste V spielt ihren Ton selbst.
+func toggle_history(device: int) -> void:
+	if hud == null:
+		return
+	if hud.is_history_open():
+		close_history()
+		return
+	_history_device = device
+	hud.open_history(InputRouter.device_kind(device))
+
+
+func close_history() -> void:
+	if hud != null and hud.is_history_open():
+		hud.close_history()
+	_history_device = NO_DEVICE
 
 func _on_event(kind: String, d: Dictionary) -> void:
 	var text := ""
@@ -1581,5 +1806,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	if kind == "produced" and _rolling_now and fx != null and fx.yield_seq.busy:
 		_yield_log = text  # erst nach der Ertrags-Sequenz verraten
 		text = ""
+	match kind:
+		"rolled":
+			stats.rolls[clampi(int(d.sum), 0, 12)] += 1
+		"produced":
+			for i in mini(d.gains.size(), stats.gained.size()):
+				stats.gained[i] += Res.total(d.gains[i])
 	if text != "" and hud:
-		hud.add_log(text)
+		hud.add_log(text, _event_player(kind, d), int(game.turn_number) if not game.is_setup() else 0, kind)

@@ -6,6 +6,7 @@ extends Node
 ## Handelsangebote gehen über echte Tastendrücke.
 ## Aufruf: godot --headless --path . res://tests/testpartie_test.tscn
 
+const Hud = preload("res://scripts/ui/hud.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
@@ -22,12 +23,15 @@ var _main: Node
 
 func _ready() -> void:
 	var saves := TestSaves.isolate("testpartie_saves")
+	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
+	load("res://scripts/core/player_names.gd").path = ""
 	test_build_seats()
 	test_lobby_bots()
 	await test_full_game()
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
 	await test_trade_only_payable()
+	await test_build_after_trade()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -185,6 +189,9 @@ func test_full_game() -> void:
 		if (gs.mode == "rolling" or gs.mode == "throwing") and gs.is_bot(gs.mode_player):
 			saw_bot_mode = true  # Bots würfeln sichtbar (auch beim Startwurf)
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"start_wait":
 				saw_start_wait = true
 			"bot":
@@ -250,7 +257,9 @@ func test_full_game() -> void:
 	eq(bot_turns.size(), 2, "beide Bots waren am Zug")
 	check(saw_human_main, "Mensch war am Zug")
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
+	check(gs.in_finale() and gs.view.highlight_count() >= 2, "Siegpause hebt die Gebäude des Siegers hervor")
 	await frames(2)
+	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Testpartie zurück ins Hauptmenü")
 
@@ -263,6 +272,32 @@ func test_debug_win_and_hotseat() -> void:
 	var gs = _main.get("_game")
 	eq(gs.seats.size(), 4, "3 Gegner")
 	eq(gs.bot_delay, 0.25, "Tempo schnell")
+	# Protokoll und Verlauf: Zeilen mit Wappen, Verlauf per Befehl „history“ (V, Klick, Pausemenü) auf und zu.
+	await frames(2)
+	gs.game.event.emit("dev_played", {"player": 1, "type": "guard"})
+	gs.game.event.emit("ability", {"player": 2})
+	check(gs.hud.history.size() >= 2, "Verlauf sammelt Ereignisse")
+	eq(str(gs.hud.history[-2].people), gs.game.players[1].people_id, "Protokollzeile mit Wappen des Volks")
+	check(str(gs.hud.history[-2].text).contains("Wächter"), "ausgespielte Karte im Verlauf")
+	eq(gs.fx.showcase_title(), "Wächter", "ausgespielte Karte groß eingeblendet")
+	eq(gs.fx._show_queue.size(), 1, "Fähigkeit wartet, bis die Karte gezeigt wurde")
+	check(gs.hud.log_texts().size() <= Hud.LOG_LINES, "höchstens %d Zeilen sichtbar" % Hud.LOG_LINES)
+	for i in 8:
+		gs.hud.add_log("Zeile %d" % i, 0, 1)
+	eq(gs.hud.log_texts().size(), Hud.LOG_LINES, "Band voll")
+	check(not gs.hud.log_texts().has("Zeile 7"), "neue Zeile wartet die Mindestzeit ab")
+	press(&"history")
+	check(gs.hud.is_history_open(), "Verlauf öffnet")
+	press(&"down")
+	check(gs.hud.is_history_open(), "Blättern lässt den Verlauf offen")
+	press(&"back")
+	check(not gs.hud.is_history_open(), "B schließt den Verlauf")
+	gs.open_pause(KB)
+	gs.pause_menu._widget.select("history")
+	press(&"accept")
+	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
+	press(&"accept")
+	check(not gs.hud.is_history_open(), "A schließt den Verlauf")
 	gs.open_debug(KB)
 	press(&"down")
 	press(&"down")
@@ -270,6 +305,18 @@ func test_debug_win_and_hotseat() -> void:
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Testhilfe: Sieg auslösen")
 	eq(gs.game.winner, 0, "Sieger ist der Mensch")
 	eq(gs.mode, "gameover", "Spielende angezeigt")
+	# Siegpause: erst das Brett, A zeigt die Siegtafel mit Aufschlüsselung, erst das nächste A führt zurück.
+	check(gs.in_finale(), "Siegpause vor der Siegtafel")
+	var won := 0
+	for v in gs.game.buildings:
+		if int(gs.game.buildings[v].player) == gs.game.winner:
+			won += 1
+	eq(gs.view.highlight_count(), won, "Gebäude des Siegers hervorgehoben")
+	press(&"accept")
+	check(not gs.in_finale() and gs.mode == "gameover", "A in der Siegpause zeigt die Siegtafel")
+	check(gs.hud._overlay.visible and gs.hud._overlay_extra.get_child_count() >= 1, "Siegtafel mit Aufschlüsselung")
+	for i in gs.game.players.size():
+		eq(int(Hud.vp_breakdown(gs.game, i).total), gs.game.total_vp(i), "Aufschlüsselung ergibt die Summe (Spieler %d)" % i)
 
 	# Normale Partie: keine Testhilfen.
 	await _new_main()
@@ -286,6 +333,21 @@ func test_debug_win_and_hotseat() -> void:
 	eq(gs.single_human(), -1, "Hot-Seat: kein Einzelmensch")
 	# Startwurf: reihum würfeln, ohne Abdeckbild (nichts Geheimes), dann steht die Reihenfolge fest.
 	eq(gs.game.phase, Game.Phase.START_ROLL, "Hot-Seat: erst der Startwurf")
+	# Vor dem Startwurf stellen sich alle vor; im Hot-Seat bestätigt die Tastatur jeden Platz einzeln.
+	eq(gs.mode, "intro", "Hot-Seat: Vorstellung vor dem Startwurf")
+	eq(gs.intro.entries.size(), 3, "Vorstellung zeigt alle Plätze")
+	eq(str(gs.intro.entries[1].name), "Spieler 2", "Hot-Seat: Standardname")
+	check(bool(gs.intro.entries[0].shared), "Hot-Seat: Plätze teilen sich das Gerät")
+	eq(str(gs.intro.entries[0].device_text), "teilen sich die Tastatur", "Geteiltes Gerät deutlich genannt")
+	await frames(2)  # Hauptmenü erst abbauen lassen, sonst reagiert es noch auf A
+	press(&"accept")
+	press(&"accept")
+	eq(gs.mode, "intro", "Vorstellung: erst nach allen Bestätigungen weiter")
+	press(&"accept")
+	for k in 120:
+		if gs.mode == "rolling":
+			break
+		await get_tree().process_frame
 	eq(gs.mode, "rolling", "Startwurf ohne Abdeckbild")
 	await frames(2)  # Hauptmenü erst abbauen lassen, sonst reagiert es noch auf A
 	var rolled_by: Array = []
@@ -431,6 +493,123 @@ func test_trade_only_payable() -> void:
 	await frames(2)
 
 
+## Aktionsleiste: Zustand der Schaltfläche (enabled, reason, block).
+func _bar_item(gs, id) -> Dictionary:
+	var w = gs._widget
+	if w == null or w.get("_items") == null:
+		return {}
+	for it in w._items:
+		if it.id == id:
+			return it
+	return {}
+
+
+## Fehlerbericht Mattis: „Nach dem Handeln kann man nicht die Sachen bauen, die durch den Handel möglich
+## wurden“ / „Ich habe Rohstoffe, kann aber nicht bauen“. Nach Bank-, Spielerhandel, Erfindung und Monopol
+## wird die Aktionsleiste neu berechnet und das Bauen klappt per A; scheitert es an etwas anderem als
+## Rohstoffen (kein Platz, alle gebaut), steht das auf der Schaltfläche und A/Klick zeigt den Grund.
+func test_build_after_trade() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "waldlaeufer"}, {"device": KB, "people": "bergvolk"}], {})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	g.turn_number = 5
+	var p: int = g.active
+	var o: int = 1 - p
+	for i in 2:
+		for r in Res.COUNT:
+			g.bank[r] += g.players[i].res[r]
+			g.players[i].res[r] = 0
+	# Ein freier Siedlungsplatz an eigener Straße.
+	var spot := -1
+	for v in g.board.vertices.size():
+		if g._distance_ok(v) and not g._touches_own_road(o, v):
+			spot = v
+			break
+	g.roads[g.board.vertices[spot].edges[0]] = p
+	check(g.valid_settlement_spots(p).has(spot), "Testplatz gültig")
+	var give_res := 4  # Erz
+	var rate: int = g.trade_rate(p, give_res)
+	g.players[p].res = [1, 1, 1, 0, rate]
+	gs.revealed_for = p
+	gs._advance()
+	await frames(2)
+	var it := _bar_item(gs, "settlement")
+	eq(it.get("enabled"), false, "vor dem Handel: Siedlung gesperrt (Getreide fehlt)")
+	eq(str(it.get("block", "")), "", "fehlende Rohstoffe: kein Kurzgrund, die Kosten zeigen es")
+	# Bankhandel über die Oberfläche: Erz abgeben, Getreide bekommen.
+	gs._on_main_choice("bank")
+	gs._widget.confirmed.emit(give_res)
+	gs._widget.confirmed.emit(3)
+	await frames(2)
+	eq(g.players[p].res, [1, 1, 1, 1, 0], "Bankhandel ausgeführt")
+	it = _bar_item(gs, "settlement")
+	eq(it.get("enabled"), true, "nach dem Bankhandel: Siedlung baubar")
+	gs._widget.select("settlement")
+	press(&"accept")
+	eq(gs.mode, "board", "Siedlung: Platzwahl offen")
+	gs._board_sel = spot
+	press(&"accept")
+	await frames(2)
+	check(g.buildings.has(spot) and int(g.buildings[spot].player) == p, "Siedlung nach dem Bankhandel gebaut")
+	# Spielerhandel: 1 Erz gegen 1 Getreide, danach ist Karte kaufen möglich.
+	g.players[p].res = [0, 0, 1, 0, 1]
+	g.players[o].res = [0, 0, 0, 2, 0]
+	gs._advance()
+	await frames(2)
+	eq(_bar_item(gs, "dev").get("enabled"), false, "vor dem Spielerhandel: Karte kaufen gesperrt")
+	gs._trade_partner(p, [0, 0, 0, 0, 1], [0, 0, 0, 1, 0])
+	gs._widget.select(o)
+	press(&"accept")
+	for k in 8:
+		if g.phase == Game.Phase.MAIN and gs.mode == "widget" and _bar_item(gs, "dev").has("id"):
+			break
+		await frames(2)
+		press(&"accept")
+	await frames(2)
+	eq(g.phase, Game.Phase.MAIN, "Spielerhandel abgeschlossen")
+	eq(g.players[p].res, [0, 0, 1, 1, 0], "Spielerhandel ausgeführt")
+	g.players[p].res = [0, 0, 1, 1, 1]
+	gs._advance()
+	await frames(2)
+	eq(_bar_item(gs, "dev").get("enabled"), true, "nach dem Spielerhandel: Karte kaufen möglich")
+	# Erfindung und Monopol: danach ist die Stadt baubar.
+	var city_cost: Array = g.cost_of(p, "city")
+	g.players[p].res = [0, 0, 0, maxi(0, int(city_cost[3]) - 2), int(city_cost[4])]
+	g.players[o].res = [0, 0, 0, 2, 0]
+	g.players[p].dev_cards.append({"type": "monopoly", "turn": 0})
+	g.players[p].dev_played_this_turn = false
+	gs._do(g.play_dev("monopoly", {"res": 3}))
+	await frames(2)
+	if gs.mode == "cover":
+		press(&"accept")
+		await frames(2)
+	eq(g.players[p].res[3], int(city_cost[3]), "Monopol: Getreide erhalten")
+	var city_ok: bool = not g.valid_city_spots(p).is_empty() and g.players[p].cities_left > 0
+	check(city_ok, "Testlage: Stadt nach Regeln baubar")
+	eq(_bar_item(gs, "city").get("enabled"), city_ok, "nach dem Monopol: Stadt so baubar wie die Regeln es sagen (%s, mode %s, res %s)" % [str(_bar_item(gs, "city")), gs.mode, str(g.players[p].res)])
+	# Gesperrt trotz Rohstoffen: Kurzgrund auf der Schaltfläche, A zeigt den Grund.
+	g.players[p].cities_left = 0
+	g.players[p].res = city_cost.duplicate()
+	gs._advance()
+	await frames(2)
+	it = _bar_item(gs, "city")
+	eq(it.get("enabled"), false, "alle Städte gebaut: Stadt gesperrt")
+	eq(str(it.get("block", "")), "alle gebaut", "Kurzgrund „alle gebaut“ auf der Schaltfläche")
+	check(gs._widget._row.get_child(gs._widget._items.find(it)).find_child("Block", true, false) != null, "Band „alle gebaut“ ist sichtbar")
+	gs._widget.select("city")
+	press(&"accept")
+	check(gs.hud._toast.visible and gs.hud._toast.text.contains("alle"), "A auf gesperrte Stadt: Grund als Meldung (%s)" % gs.hud._toast.text)
+	eq(gs.mode, "widget", "Aktionsleiste bleibt")
+	_main.queue_free()
+	await frames(2)
+
+
 # --- Zu zweit an einem Controller (2 Menschen, 1 Gerät, Rest Computer) -----------------------
 
 func test_duo_build_and_lobby() -> void:
@@ -446,6 +625,8 @@ func test_duo_build_and_lobby() -> void:
 	var b1: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1}, rng)
 	eq(b1[0].size(), 3, "mindestens 3 Plätze")
 	var same: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1, "people": "bergvolk", "people2": "bergvolk"}, rng)
+	var named: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1, "name": "Anna"}, rng)
+	eq([str(named[0][0].name), str(named[0][1].name), str(named[0][2].name)], ["Anna", "Spieler 2", ""], "Testpartie: Namen in den Plätzen")
 	check(same[0][0].people != same[0][1].people, "zwei Menschen nie mit demselben Volk")
 	# Einstellungstafel: Zeile „Volk Spieler 2“ nur im Modus zu zweit, Gegner dort 1 oder 2.
 	var t = TestSetup.new()
@@ -465,8 +646,26 @@ func test_duo_build_and_lobby() -> void:
 	var started := []
 	lobby.start_requested.connect(func(s2, _o): started.append(s2))
 	lobby.handle_pressed(0, &"accept")
+	# Noch nicht bereit: ⯅ öffnet die Namenstafel (statt eines weiteren Menschen); Name tippen und übernehmen.
 	lobby.handle_pressed(0, &"up")
 	eq(lobby._seats.size(), 1, "erst bereit melden, dann weiterer Mensch")
+	check(lobby.is_naming(), "⯅ öffnet die Namenstafel")
+	eq(lobby.seat_name(0), "Spieler 1", "Vorschlag Spieler 1")
+	lobby.handle_pressed(1, &"accept")
+	eq(lobby._seats.size(), 1, "anderes Gerät wartet, solange die Tafel offen ist")
+	for k in "Anna":
+		lobby._editor.press(k)
+	lobby.handle_pressed(0, &"start")
+	check(not lobby.is_naming(), "Start übernimmt den Namen")
+	eq(lobby.seat_name(0), "Anna", "Name in der Lobby")
+	lobby.handle_pressed(0, &"up")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	check(not lobby.is_naming(), "B auf leerem Feld schließt ohne Änderung")
+	eq(lobby.seat_name(0), "Anna", "abgebrochen: Name bleibt")
 	lobby.handle_pressed(0, &"accept")
 	lobby.handle_pressed(0, &"up")
 	eq(lobby._seats.size(), 2, "zweiter Menschenplatz am selben Controller")
@@ -489,6 +688,7 @@ func test_duo_build_and_lobby() -> void:
 				eq(st.device, 0, "Mensch am Controller 0")
 		eq(humans, 2, "zwei Menschen")
 		eq(started[0].size(), 3, "drei Plätze")
+		eq([str(started[0][0].name), str(started[0][1].name), str(started[0][2].name)], ["Anna", "Spieler 2", ""], "Namen an die Partie (Computer ohne Namen)")
 	lobby.queue_free()
 
 
@@ -503,6 +703,17 @@ func test_duo_full_game() -> void:
 	eq(menu.page, "test", "Tafel zu zweit offen")
 	eq(menu._widget.values.mode, "duo", "Modus zu zweit vorgewählt")
 	menu._widget.values.opponents = 2
+	# Namen über die Tafel: Zeile „Name Spieler 1“ öffnet die Bildschirmtastatur.
+	var tw = menu._widget
+	tw._index = tw.rows().find("name")
+	press(&"accept")
+	check(tw.is_naming(), "Tafel zu zweit: Namenstafel offen")
+	for k in "Anna":
+		tw._editor.press(k)
+	press(&"start")
+	eq(tw.name_for("name"), "Anna", "Name Spieler 1 übernommen")
+	tw.values.name2 = "Ben"
+	tw._index = tw.rows().find("start")
 	press(&"accept")
 	if not check(await wait_screen("game"), "Partie zu zweit startet aus dem Hauptmenü"):
 		return
@@ -512,6 +723,17 @@ func test_duo_full_game() -> void:
 	eq(gs.seats.size(), 4, "2 Menschen + 2 Computer")
 	check(not gs.is_bot(0) and not gs.is_bot(1) and gs.is_bot(2) and gs.is_bot(3), "Plätze 1 und 2 Menschen")
 	check(not gs.is_test(), "keine Testhilfen zu zweit")
+	# Vorstellung vor dem Startwurf: Namen, Völker und der geteilte Controller.
+	eq(gs.mode, "intro", "zu zweit: Vorstellung vor dem Startwurf")
+	if gs.intro != null:
+		var e: Array = gs.intro.entries
+		eq([str(e[0].name), str(e[1].name), str(e[2].name)], ["Anna", "Ben", "Computer"], "Vorstellung: Namen")
+		check(bool(e[0].shared) and bool(e[1].shared) and not bool(e[2].shared), "Vorstellung: zwei teilen sich ein Gerät")
+		check(str(e[0].device_text).begins_with("teilen sich"), "Vorstellung: „teilen sich …“ (%s)" % e[0].device_text)
+	eq(gs.hud.player_name(0), "Anna", "hud.player_name: Mensch")
+	eq(gs.hud.player_name(2), "Computer – %s" % gs.game.players[2].people_name(), "hud.player_name: Computer nach Volk")
+	eq(gs.game.players[1].display_name(), "Ben – %s" % gs.game.players[1].people_name(), "voller Name mit Volk")
+	var cover_named := false
 	var me := Bot.new(77)
 	var covers := {}
 	var offer_covers := 0
@@ -531,6 +753,9 @@ func test_duo_full_game() -> void:
 		await get_tree().process_frame
 		var g = gs.game
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"bot":
 				if gs.revealed_for >= 0:
 					peeked = true
@@ -539,6 +764,8 @@ func test_duo_full_game() -> void:
 				if gs.revealed_for >= 0:
 					peeked = true
 				covers[gs.mode_player] = true
+				if gs.hud._overlay_title.text.begins_with(gs.game.players[gs.mode_player].display_name()) or gs.hud._overlay_title.text.contains(gs.game.players[gs.mode_player].display_name()):
+					cover_named = true
 				if g.phase == Game.Phase.TRADE_PENDING:
 					offer_covers += 1
 				if g.phase == Game.Phase.DISCARD:
@@ -586,6 +813,7 @@ func test_duo_full_game() -> void:
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Partie zu zweit läuft bis zum Sieg (%d Frames)" % frame)
 	check(covers.has(0) and covers.has(1), "Abdeckbild vor dem Zug beider Menschen")
 	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
+	check(cover_named, "Abdeckbild nennt Name und Volk („Anna – …“)")
 	check(offers_answered >= 1, "Angebot beantwortet")
 	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab")
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
@@ -593,5 +821,6 @@ func test_duo_full_game() -> void:
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
 	await frames(2)
+	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")

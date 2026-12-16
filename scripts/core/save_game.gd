@@ -22,8 +22,10 @@ const GAME_FIELDS: Array[String] = [
 ]
 const PLAYER_FIELDS: Array[String] = [
 	"index", "people_id", "res", "dev_cards", "played_guards", "roads_left", "settlements_left",
-	"cities_left", "ability_charge", "ability_used_this_turn", "dev_played_this_turn",
+	"cities_left", "ability_charge", "ability_used_this_turn", "dev_played_this_turn", "player_name",
 ]
+## Felder, die ältere Spielstände noch nicht kennen (fehlen = Standardwert, z. B. Name "").
+const OPTIONAL_PLAYER_FIELDS: Array[String] = ["player_name"]
 
 
 ## Zustand der Partie als Wörterbuch (nur Grundtypen).
@@ -71,7 +73,11 @@ static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
 		var p := PlayerState.new()
 		for f in PLAYER_FIELDS:
 			if not pd.has(f):
+				if f in OPTIONAL_PLAYER_FIELDS:
+					continue
 				return {"game": null, "err": "Spielerdaten unvollständig."}
+			if typeof(pd[f]) != typeof(p.get(f)) and not (pd[f] is Array and p.get(f) is Array):
+				return {"game": null, "err": "Spielerdaten fehlerhaft (%s)." % f}
 			p.set(f, _copy(pd[f]))
 		p.people = peoples.get(p.people_id, {"name": "Spieler %d" % (p.index + 1)})
 		g.players.append(p)
