@@ -262,6 +262,7 @@ func _show_options() -> void:
 	page = "options"
 	var o = OptionsList.new()
 	o.show_quit = true
+	o.kind = _kind
 	o.save_path = settings_path
 	o.setup(settings)
 	o.closed.connect(func(values: Dictionary):

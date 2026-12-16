@@ -21,15 +21,22 @@ const LABELS := {
 	"back": "Zurück",
 	"quit": "Spiel beenden",
 }
+## Je Zeile: Erklärung (darf leer sein) und Tastenhinweis in der Grundschreibweise (als Tastenbilder).
+## Hoch/Runter und Zurück stehen schon in der Fußzeile des Hauptmenüs.
 const HINTS := {
-	"music": "⯇ ⯈: leiser / lauter",
-	"sfx": "⯇ ⯈: leiser / lauter",
-	"open_res": "Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt. A oder ⯇ ⯈: an / aus",
-	"hold_to_show": "Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird. A oder ⯇ ⯈: an / aus",
-	"board": "Vorauswahl in der Lobby, dort weiter änderbar. ⯇ ⯈: wechseln",
-	"back": "A: speichern und zurück",
-	"quit": "A: Inselvölker beenden",
+	"music": ["", "Links/Rechts: leiser / lauter"],
+	"sfx": ["", "Links/Rechts: leiser / lauter"],
+	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
+	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
+	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
+	"back": ["", "A: speichern und zurück"],
+	"quit": ["", "A: Inselvölker beenden"],
 }
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
+
+## Controller-Typ für die Tastenbilder.
+var kind := "generic"
 
 var values: Dictionary = Settings.defaults()
 ## Pfad zum Speichern; leer = nicht speichern (Tests).
@@ -45,6 +52,7 @@ var show_quit := false:
 			rows.append("quit")
 var _list: VBoxContainer
 var _hint: Label
+var _keys: HBoxContainer
 
 
 func _init() -> void:
@@ -62,7 +70,13 @@ func _init() -> void:
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.add_theme_font_size_override("font_size", 18)
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_hint)
+	_keys = HBoxContainer.new()
+	_keys.name = "Tasten"
+	_keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	_keys.add_theme_constant_override("separation", 6)
+	box.add_child(_keys)
 
 
 func setup(current: Dictionary) -> void:
@@ -173,4 +187,7 @@ func _render() -> void:
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
-	_hint.text = HINTS[current_row()] + "\nHoch/Runter: wählen · B: speichern und zurück"
+	var h: Array = HINTS[current_row()]
+	_hint.text = ControllerType.hint_text(kind, h[0])
+	_hint.visible = h[0] != ""
+	KeyHints.fill(_keys, kind, h[1], 24.0, 18)

@@ -10,6 +10,7 @@ const MenuList = preload("res://scripts/ui/menu_list.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 
 ## "main", "rules" oder "confirm"
 var page := "main"
@@ -51,7 +52,8 @@ func _set_widget(w: Control) -> void:
 
 func _menu(title: String, items: Array, cancel := true):
 	var m = MenuList.new()
-	m.custom_minimum_size = Vector2(460, 0)
+	m.custom_minimum_size = Vector2(480, 0)
+	m.kind = kind
 	UITheme.menu_panel(m)
 	m.setup(title, items, cancel)
 	_set_widget(m)
@@ -62,10 +64,10 @@ func show_main(select := "") -> void:
 	page = "main"
 	var title := "Pause" + ((" – " + owner_name) if owner_name != "" else "")
 	var m = _menu(title, [
-		{"id": "resume", "text": "Weiter", "hint": ControllerType.hint_text(kind, "+ oder B: ebenfalls weiter")},
-		{"id": "rules", "text": "Regeln kurz"},
-	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text}] if can_save else []) + [
-		{"id": "quit", "text": "Zurück zum Hauptmenü"},
+		{"id": "resume", "text": "Weiter", "keys": "+ oder B: ebenfalls weiter"},
+		{"id": "rules", "text": "Regeln kurz", "keys": "A: öffnen"},
+	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + [
+		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
 	])
 	if select != "":
 		m.select(select)
@@ -105,11 +107,7 @@ func show_rules() -> void:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_theme_font_size_override("font_size", 19)
 	box.add_child(text)
-	var hint := Label.new()
-	hint.text = ControllerType.hint_text(kind, "A oder B: zurück")
-	hint.add_theme_font_size_override("font_size", 18)
-	hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
-	box.add_child(hint)
+	box.add_child(KeyHints.make(kind, "A oder B: zurück", 24.0, 18))
 	_set_widget(panel)
 
 

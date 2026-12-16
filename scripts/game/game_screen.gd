@@ -277,7 +277,7 @@ func _kind_for(p := -1) -> String:
 
 ## Hinweiszeile in der Beschriftung des Controllers, der gerade gefragt ist.
 func _hint(text: String) -> void:
-	hud.set_hint(ControllerType.hint_text(_kind_for(mode_player), text))
+	hud.set_hint_keys(_kind_for(mode_player), text)
 
 
 func is_test() -> bool:
@@ -481,7 +481,7 @@ func _start_roll(p: int) -> void:
 	else:
 		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
 		_hint(HINT_ROLL)
-		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos)
+		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos, InputRouter.device_kind(dev))
 	if is_ai(p):
 		var delay: float = bot_delay if is_bot(p) else float(_dice_cfg().get("ai_delay", 0.9))
 		# Mit Bühne (nicht in schnellen Tests): das Banner „Computer würfelt“ lange genug lesbar lassen.
@@ -735,7 +735,8 @@ func _cover(p: int) -> void:
 		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
 	elif game.phase == P.TRADE_PENDING:
 		title = "Angebot an %s" % _name(p)
-	hud.show_overlay(title, ControllerType.hint_text(_kind_for(p), "A drücken"), str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
+	hud.show_overlay(title, "", str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
+	hud.overlay_keys(_kind_for(p), "A: weiter")
 	hud.set_prompt(title)
 	hud.set_hint("")
 	_cover_then = func():
@@ -1144,7 +1145,8 @@ func _show_game_over() -> void:
 	mode_player = -1
 	revealed_for = -1
 	_refresh()
-	hud.show_victory(game, game.winner, ControllerType.hint_text(_kind_for(), "A: zurück zur Auswahl"))
+	hud.show_victory(game, game.winner, "")
+	hud.overlay_keys(_kind_for(), "A: zurück zur Auswahl")
 
 
 # --- Getrennte Controller ------------------------------------------------------------

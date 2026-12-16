@@ -655,7 +655,7 @@ func _start_storm(banner := true) -> void:
 	_storm_t = 0.0
 	_storm_dark.visible = true
 	_storm_cloud.visible = true
-	_storm_cloud.position = Vector2(-_storm_cloud.size.x, s.y * 0.18)
+	_storm_cloud.position = Vector2(s.x * 0.5 - _storm_cloud.size.x * 0.5, -_storm_cloud.size.y)
 	# Zickzack-Blitz von der Wolke nach unten.
 	var top := Vector2(s.x * 0.5, s.y * 0.18 + 110)
 	var pts := PackedVector2Array([top, top + Vector2(-34, 70), top + Vector2(8, 74), top + Vector2(-26, 150), top + Vector2(24, 140), top + Vector2(-10, 230)])
@@ -678,11 +678,12 @@ func _update_storm(delta: float) -> void:
 		return
 	# Abdunkeln: schnell rein, langsam raus.
 	_storm_dark.color.a = 0.42 * (minf(1.0, k / 0.2) if k < 0.6 else (1.0 - k) / 0.4)
-	# Wolke zieht von links in die Mitte und weiter.
-	var cx := lerpf(-_storm_cloud.size.x, s.x * 0.5 - _storm_cloud.size.x * 0.5, 1.0 - pow(1.0 - minf(1.0, k / 0.4), 3.0))
+	# Wolke zieht von oben über die Brettmitte (nicht über die Spielerspalte links) und weiter nach rechts.
+	var cy := lerpf(-_storm_cloud.size.y, s.y * 0.18, 1.0 - pow(1.0 - minf(1.0, k / 0.4), 3.0))
+	var cx := s.x * 0.5 - _storm_cloud.size.x * 0.5
 	if k > 0.75:
-		cx += (k - 0.75) / 0.25 * s.x * 0.35
-	_storm_cloud.position = Vector2(cx, s.y * 0.18)
+		cx += (k - 0.75) / 0.25 * s.x * 0.2
+	_storm_cloud.position = Vector2(cx, cy)
 	_storm_cloud.modulate.a = 1.0 if k < 0.8 else (1.0 - k) / 0.2
 	# Zwei kurze Blitze, wenn die Wolke angekommen ist.
 	var bolt := (k > 0.4 and k < 0.5) or (k > 0.56 and k < 0.62)
