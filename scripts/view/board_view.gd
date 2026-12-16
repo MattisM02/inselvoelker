@@ -382,6 +382,26 @@ func dice_screen_pos() -> Vector2:
 	return _dice_px
 
 
+## Bildschirmbereich beider Würfel (schwebend, fliegend oder liegend); leeres Rect, wenn nicht sichtbar.
+func dice_screen_rect() -> Rect2:
+	if _dice == null or not _dice.visible or _camera == null or not _camera.is_inside_tree():
+		return Rect2()
+	var out := Rect2()
+	var first := true
+	for n in _die_nodes():
+		var d := n as Node3D
+		if d == null or not d.visible:
+			continue
+		var c: Vector3 = d.global_position
+		var px := _camera.unproject_position(c)
+		var edge := _camera.unproject_position(c + _camera.global_basis.x * DIE_SIZE * d.global_basis.get_scale().x * 0.75)
+		var r := maxf(8.0, px.distance_to(edge))
+		var box := Rect2(px - Vector2(r, r), Vector2(r, r) * 2.0)
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
 ## Zahl der Figuren-Knoten (Straßen, Gebäude, Sturm) – für Tests.
 func piece_count() -> int:
 	return _piece_nodes.size()
