@@ -69,6 +69,9 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	add_child(_canvas)
 	hud = Hud.new()
 	hud.theme = UiTheme.make_theme()
+	# Tutorial: lange Erklärtexte links unter den Spielern, Menüs rechts (dort ist Platz).
+	hud.prompt_in_column = true
+	hud.dialogs_right = true
 	_canvas.add_child(hud)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)

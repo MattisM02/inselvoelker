@@ -65,9 +65,20 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stelle
 | Waldläufer | `#6C2A92` (tiefes Purpur) |
 | Seefahrerbund | `#13519F` (tiefes Königsblau) |
 
-Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in Lobby und HUD, auf dem Brett nicht (dort trägt die Volksfarbe, Stand 17.12.).
+Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in der Lobby. Im HUD trägt das Porträt-Medaillon (Avatar bzw. Volkswappen) diese Aufgabe, auf dem Brett die Volksfarbe.
 
 Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Acker). Die vier Farben unterscheiden sich auch in der Helligkeit (hell, mittel, dunkel), damit sie ohne Farbsehen trennbar bleiben. Gebäude und Straßen sind fast ganz in die Volksfarbe getaucht (`PIECE_TINT` 0,88 in `board_view.gd`; Fenster und Kanten bleiben als Helligkeit sichtbar) und stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
+
+### UI-Kit (Spiel-HUD, Dialoge, Menüs)
+
+Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an große Strategiespiele (verzierte Rahmen, runde Porträts, Plaketten mit Zahlen), umgesetzt in unserer Palette; nichts übernommen.
+
+- **Rahmen:** dunkles Holz mit Messingkante (`BRASS #b08d4a`), Messing-Beschläge an den Ecken, weicher brauner Schatten (`UITheme.frame_box`, `draw_corner_studs`).
+- **Plaketten:** Symbol + Zahl auf dunklem Holz, Messing- bzw. Goldrand (Siegpunkte) (`UITheme.plaque_box`).
+- **Knöpfe:** normal, Hover/Fokus (Goldrand mit Schein), gedrückt, gesperrt; Hauptknopf in Messing (`UITheme.button_box`, `primary_box`).
+- **Schrift-Hierarchie:** Überschrift Cinzel 30, Zwischenüberschrift Cinzel 22, Text 19, klein 16, Zahlen fett 22 (bei 720 Zeilen; `UITheme.FS_*`).
+- **Bilder statt Text:** Aktionen als Symbole (`assets/ui/symbol_*.png`, Ausschnitte aus `aktionen_bogen.png`, `tools/cut_icons.gd`), Kosten als Rohstoffsymbole, Karten als gezeichnete Karten (`scripts/ui/game_card.gd`), einfache Zeichen im Code (`scripts/ui/symbol_icon.gd`).
+- **Porträts:** rundes Medaillon (`scripts/ui/medallion.gd`). Austausch je Volk über `assets/ui/avatar_<volk-id>.png` (quadratisch, wird rund beschnitten); fehlt die Datei, steht das Volkswappen als Platzhalter darin.
 
 ## Materialien
 
@@ -75,7 +86,7 @@ Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Ac
 - **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Textflächen.
 - **Bemalte Oberflächen:** gedeckte, entsättigte Farben (Modelle Sättigung 0,72–0,8 im Shader, Bild 0,96 bei Kontrast 1,16), keine Neonfarben, keine reinen Primärfarben.
 - **Wasser:** einziges Material mit niedriger Rauheit (ca. 0,45), sanft bewegt.
-- **Licht:** früher Abend, Hauptlicht warm (`#ffd9ad`, 42° hoch) mit weichen Schatten, schwaches kühles Fülllicht, Umgebungslicht vom Himmel, ACES-Tonemapping. Kontrastreich (Mattis, 16.12.): Sonne 1,75 gegen Umgebungslicht 0,36, Weißpunkt 6, leichte Farbkorrektur statt Grauschleier; Figuren auf hellem Sockel mit deutlichem Bodenschatten. Glühen nur für Markierungen.
+- **Licht:** früher Abend, Hauptlicht warm (`#ffd9ad`, 42° hoch) mit weichen Schatten, schwaches kühles Fülllicht, Umgebungslicht vom Himmel, ACES-Tonemapping. Kontrastreich (Mattis, 16.12.): Sonne 1,75 gegen Umgebungslicht 0,36, Weißpunkt 6, leichte Farbkorrektur statt Grauschleier; Figuren auf hellem Sockel mit deutlichem Bodenschatten. Figurenfarben werden im linearen Raum gegen das warme Licht ausgeglichen (`PIECE_LIGHT`, 1 / 0,86 / 0,7) und die Modelltextur vor dem Einfärben entsättigt, damit die Volksfarbe aus balance.json im Bild ankommt (Purpur nicht magenta). Glühen nur für Markierungen.
 - **Messbarer Kontrast** (Test `test_palette_contrast`): Landschaften paarweise mindestens ΔE 25 (CIE-Lab) auseinander, Helligkeitsspanne mindestens 45 L* (Wald < Lehm < Gebirge < Acker/Weide < Wüste); Volksfarben mindestens ΔE 24 zu jeder Landschaft; Strand mindestens 60 L* heller als das Meer.
 - **Keine Konturen, kein Toon:** Figuren und Requisiten nutzen weiches Standardlicht (`toon.gdshader`, `prop_toon.gdshader`, Namen historisch). Chips haben einen Holzrand statt eines schwarzen Rings, Auswahlringe einen halbdurchsichtigen Schatten.
 

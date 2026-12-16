@@ -395,6 +395,189 @@ static func _lantern_texture() -> Texture2D:
 	return tex
 
 
+# --- UI-Kit: Rahmen, Plaketten, Knöpfe -------------------------------------------------
+# Gemeinsame Bausteine für HUD, Dialoge und Menüs (fertiges Spiel statt Prototyp): verzierte Rahmen aus
+# dunklem Holz mit Messingkante, runde Plaketten mit Zahlen, Knöpfe in fünf Zuständen. Alles als
+# StyleBoxFlat (kein Pixelmalen, kostet keine Ladezeit) und zwischengespeichert.
+
+## Messing für Rahmenkanten, Beschläge und Plaketten (Designkonzept: Eckbeschläge #b08d4a).
+const BRASS := Color("#b08d4a")
+const BRASS_LIGHT := Color("#d9b978")
+const BRASS_DARK := Color("#6e5427")
+
+## Schrift-Hierarchie (Pixel bei 720 Zeilen; 1080p skaliert das Fenster mit).
+const FS_HEADING := 30
+const FS_SUBHEAD := 22
+const FS_BODY := 19
+const FS_SMALL := 16
+## Zahlen auf Karten und Plaketten (fett).
+const FS_NUMBER := 22
+
+static var _boxes := {}
+
+
+## Verzierter Rahmen: dunkles Holz, doppelte Kante (außen Messing, innen dunkles Messing über den Schatten),
+## runde Ecken, weicher brauner Schlagschatten. accent färbt die Außenkante (z. B. Volksfarbe, Gold).
+static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := 10, margin := Vector2(14, 10)) -> StyleBoxFlat:
+	var key := "frame|%s|%s|%d|%d|%s" % [accent.to_html(), fill.to_html(), width, radius, margin]
+	if _boxes.has(key):
+		return _boxes[key]
+	var s := StyleBoxFlat.new()
+	s.bg_color = fill
+	s.border_color = accent
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = margin.x
+	s.content_margin_right = margin.x
+	s.content_margin_top = margin.y
+	s.content_margin_bottom = margin.y
+	s.shadow_color = Color(0.1, 0.05, 0.02, 0.55)
+	s.shadow_size = 8
+	s.shadow_offset = Vector2(0, 4)
+	s.anti_aliasing = true
+	_boxes[key] = s
+	return s
+
+
+## Plakette (z. B. Siegpunkte, Kartenzahl): kleines rundes Schild mit Messingrand.
+static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := 12) -> StyleBoxFlat:
+	var key := "plaque|%s|%s|%d" % [fill.to_html(), border.to_html(), radius]
+	if _boxes.has(key):
+		return _boxes[key]
+	var s := StyleBoxFlat.new()
+	s.bg_color = fill
+	s.border_color = border
+	s.set_border_width_all(2)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 6
+	s.content_margin_right = 7
+	s.content_margin_top = 1
+	s.content_margin_bottom = 1
+	s.shadow_color = Color(0, 0, 0, 0.35)
+	s.shadow_size = 3
+	s.shadow_offset = Vector2(0, 2)
+	s.anti_aliasing = true
+	_boxes[key] = s
+	return s
+
+
+## Knopf im Kit: state = "normal", "hover", "focus", "pressed" oder "disabled".
+## Normal Holz mit Messingkante, Fokus/Hover Goldkante und hellere Fläche, gedrückt dunkler und flacher,
+## gesperrt matt ohne Schatten.
+static func button_box(state := "normal", radius := 10) -> StyleBoxFlat:
+	var key := "btn|%s|%d" % [state, radius]
+	if _boxes.has(key):
+		return _boxes[key]
+	var s := StyleBoxFlat.new()
+	s.set_corner_radius_all(radius)
+	s.anti_aliasing = true
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	s.shadow_color = Color(0.1, 0.05, 0.02, 0.5)
+	s.shadow_size = 4
+	s.shadow_offset = Vector2(0, 3)
+	match state:
+		"hover", "focus":
+			s.bg_color = Color("#6b4a2c")
+			s.border_color = GOLD
+			s.set_border_width_all(3)
+			s.shadow_color = Color(GOLD, 0.35)
+			s.shadow_size = 8
+			s.shadow_offset = Vector2.ZERO
+		"pressed":
+			s.bg_color = WOOD_DARK
+			s.border_color = GOLD
+			s.set_border_width_all(3)
+			s.shadow_size = 1
+			s.shadow_offset = Vector2(0, 1)
+		"disabled":
+			s.bg_color = Color(WOOD_DARK, 0.92)
+			s.border_color = Color(BRASS_DARK, 0.7)
+			s.set_border_width_all(2)
+			s.shadow_size = 0
+		_:
+			s.bg_color = WOOD_LIGHT.lerp(WOOD, 0.35)
+			s.border_color = BRASS
+			s.set_border_width_all(2)
+	_boxes[key] = s
+	return s
+
+
+## Hervorgehobener Hauptknopf (z. B. „Zug beenden“): Messingfläche, Tintenschrift.
+static func primary_box(state := "normal", radius := 10) -> StyleBoxFlat:
+	var key := "prim|%s|%d" % [state, radius]
+	if _boxes.has(key):
+		return _boxes[key]
+	var s: StyleBoxFlat = button_box(state, radius).duplicate()
+	match state:
+		"hover", "focus":
+			s.bg_color = BRASS_LIGHT
+			s.border_color = PARCHMENT
+		"pressed":
+			s.bg_color = BRASS.darkened(0.15)
+		"disabled":
+			s.bg_color = Color(BRASS_DARK, 0.6)
+		_:
+			s.bg_color = BRASS
+			s.border_color = BRASS_LIGHT
+	_boxes[key] = s
+	return s
+
+
+## Pergamentband (Hinweise, Überschriften auf dem Brett): hell, Messingkante, Tintentext.
+static func ribbon_box() -> StyleBoxFlat:
+	if _boxes.has("ribbon"):
+		return _boxes["ribbon"]
+	var s := StyleBoxFlat.new()
+	s.bg_color = PARCHMENT
+	s.border_color = BRASS
+	s.set_border_width_all(2)
+	s.set_corner_radius_all(16)
+	s.content_margin_left = 22
+	s.content_margin_right = 22
+	s.content_margin_top = 3
+	s.content_margin_bottom = 4
+	s.shadow_color = Color(0.1, 0.05, 0.02, 0.45)
+	s.shadow_size = 6
+	s.shadow_offset = Vector2(0, 3)
+	s.anti_aliasing = true
+	_boxes["ribbon"] = s
+	return s
+
+
+## Messing-Beschläge an den vier Ecken eines Rahmens (Aufruf aus _draw eines Panels).
+static func draw_corner_studs(ci: CanvasItem, rect: Rect2, inset := 7.0, r := 3.2) -> void:
+	for p in [rect.position + Vector2(inset, inset), Vector2(rect.end.x - inset, rect.position.y + inset),
+			Vector2(rect.position.x + inset, rect.end.y - inset), rect.end - Vector2(inset, inset)]:
+		ci.draw_circle(p + Vector2(0, 1), r + 0.8, Color(0, 0, 0, 0.35))
+		ci.draw_circle(p, r, BRASS)
+		ci.draw_circle(p - Vector2(r, r) * 0.3, r * 0.4, BRASS_LIGHT)
+
+
+## Label im Kit: Größe, Farbe und Schrift nach Hierarchie (kind = "heading", "subhead", "body", "small", "number").
+static func label(text: String, kind := "body", color: Color = PARCHMENT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", color)
+	match kind:
+		"heading":
+			l.add_theme_font_override("font", font_title())
+			l.add_theme_font_size_override("font_size", FS_HEADING)
+		"subhead":
+			l.add_theme_font_override("font", font_title())
+			l.add_theme_font_size_override("font_size", FS_SUBHEAD)
+		"number":
+			l.add_theme_font_override("font", font_bold())
+			l.add_theme_font_size_override("font_size", FS_NUMBER)
+		"small":
+			l.add_theme_font_size_override("font_size", FS_SMALL)
+		_:
+			l.add_theme_font_size_override("font_size", FS_BODY)
+	return l
+
+
 ## „1 Karte“, „3 Karten“ – Kartenzahl mit passender Einzahl/Mehrzahl.
 static func cards(n: int) -> String:
 	return "%d Karte" % n if n == 1 else "%d Karten" % n

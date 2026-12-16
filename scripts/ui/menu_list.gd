@@ -1,11 +1,16 @@
 extends PanelContainer
 ## Auswahlliste, die nur über handle(cmd) bedient wird (kein Godot-Fokus, weil mehrere Controller).
-## Einträge: {id, text, enabled := true, hint := ""}
+## Einträge: {id, text, enabled := true, hint := "", icon := "" (Symbol), people := "" (Volks-ID: Medaillon),
+## color := Volksfarbe, cards := -1 (Kartenrücken mit Zahl), vp := -1 (Siegpunkt-Plakette)}
 
 signal confirmed(id)
 signal cancelled
 
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const Medallion = preload("res://scripts/ui/medallion.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
 
 var cancellable := true
 var _items: Array = []
@@ -21,16 +26,18 @@ func _init() -> void:
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 22)
+	_title.add_theme_font_override("font", UITheme.font_title())
+	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD - 2)
+	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_title)
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 2)
+	_list.add_theme_constant_override("separation", 4)
 	box.add_child(_list)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", 18)
-	_hint.modulate = Color(1, 0.92, 0.75)
+	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(_hint)
 
 
@@ -53,23 +60,43 @@ func _render() -> void:
 	for i in _items.size():
 		var it: Dictionary = _items[i]
 		var row := PanelContainer.new()
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(6)
-		sb.content_margin_left = 10
-		sb.content_margin_right = 10
+		var enabled: bool = it.get("enabled", true)
+		var sb: StyleBoxFlat = UITheme.button_box("focus" if i == _index else "normal").duplicate()
+		if i != _index:
+			sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.45)
+			sb.border_color = Color(UITheme.BRASS_DARK, 0.8)
+			sb.shadow_size = 0
 		sb.content_margin_top = 3
 		sb.content_margin_bottom = 3
-		sb.bg_color = Color(0.95, 0.75, 0.35, 0.95) if i == _index else Color(0, 0, 0, 0)
 		row.add_theme_stylebox_override("panel", sb)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var people := str(it.get("people", ""))
+		if people != "":
+			h.add_child(Medallion.make(people, it.get("color", UITheme.BRASS), 34))
+		elif str(it.get("icon", "")) != "":
+			h.add_child(SymbolIcon.make(str(it.icon), 30, not enabled))
 		var l := Label.new()
 		l.text = str(it.get("text", ""))
 		l.add_theme_font_size_override("font_size", 20)
-		var enabled: bool = it.get("enabled", true)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if i == _index:
-			l.add_theme_color_override("font_color", Color(0.15, 0.1, 0.05) if enabled else Color(0.35, 0.3, 0.25))
+			l.add_theme_color_override("font_color", UITheme.GOLD if enabled else UITheme.PARCHMENT_DIM)
 		elif not enabled:
 			l.add_theme_color_override("font_color", Color(0.6, 0.58, 0.55))
-		row.add_child(l)
+		h.add_child(l)
+		if int(it.get("vp", -1)) >= 0:
+			var vp := HBoxContainer.new()
+			vp.add_theme_constant_override("separation", 2)
+			vp.add_child(SymbolIcon.make("stern", 20))
+			vp.add_child(UITheme.label(str(it.vp), "number", UITheme.GOLD))
+			h.add_child(vp)
+		if int(it.get("cards", -1)) >= 0:
+			var cb = GameCard.back(it.get("color", UITheme.BRASS), int(it.cards), Vector2(24, 32))
+			cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(cb)
+		row.add_child(h)
 		_list.add_child(row)
 	var cur := current()
 	_hint.text = str(cur.get("hint", "")) if not cur.is_empty() else ""

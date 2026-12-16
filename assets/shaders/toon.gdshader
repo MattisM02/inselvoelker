@@ -13,7 +13,9 @@ uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb;
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
-	c = mix(vec3(g), c, saturation);
+	// Beim Einfärben die Grundtextur erst entsättigen: ihr Eigenfarbton (z. B. rosa Dächer) soll die
+	// Volksfarbe nicht verschieben, nur ihre Helligkeit bleibt als Schattierung.
+	c = mix(vec3(g), c, saturation * (1.0 - tint.a));
 	c = mix(c, tint.rgb * (0.62 + 0.55 * g), tint.a);
 	ALBEDO = c;
 	ROUGHNESS = 0.78;

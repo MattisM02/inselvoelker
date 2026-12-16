@@ -66,8 +66,8 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast",
+		"test_card_count_text", "test_hud_kit", "test_board_fits_free_area", "test_easter_egg_one_forest",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -1670,6 +1670,75 @@ func test_easter_egg_one_forest() -> void:
 	check(spots.size() > 3, "Bauwagen steht nicht immer auf demselben Feld (%d Felder)" % spots.size())
 
 
+## Spiel-HUD im UI-Kit: Spielerspalte mit Medaillon (statt Volksform) und Kartenrücken, Anker für Effekte
+## gleich nach dem Neuaufbau gültig, Aktionen mit Symbolen und Kosten, alle Symbole vorhanden.
+func test_hud_kit() -> void:
+	const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+	const Medallion = preload("res://scripts/ui/medallion.gd")
+	const GameCard = preload("res://scripts/ui/game_card.gd")
+	const ActionBar = preload("res://scripts/ui/action_bar.gd")
+	for name in SymbolIcon.ACTION.values() + SymbolIcon.DEV.values():
+		if name in ["sanduhr", "schild", "fund"]:
+			continue  # im Code gezeichnet
+		check(SymbolIcon.texture(name) != null, "Symbol %s vorhanden" % name)
+	for id in P4:
+		check(Medallion.avatar(id) != null or Crest.texture(id) != null, "%s: Porträt oder Wappen als Platzhalter" % id)
+		eq(Medallion.avatar_path(id), "res://assets/ui/avatar_%s.png" % id, "%s: Porträt austauschbar über eine Datei" % id)
+	for st in ["normal", "hover", "focus", "pressed", "disabled"]:
+		check(UiThemeScript.button_box(st) is StyleBoxFlat, "Knopfzustand %s" % st)
+	check(UiThemeScript.button_box("focus").border_color == UiThemeScript.GOLD, "Fokus mit Goldrand")
+	check(UiThemeScript.frame_box() == UiThemeScript.frame_box(), "Rahmen wird zwischengespeichert")
+
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	g.active = 2
+	g.players[1].res = [2, 1, 0, 0, 3]
+	hud.update_players(g)
+	var tiles: Array = hud._players_row.get_children()
+	eq(tiles.size(), 4, "eine Tafel je Spieler")
+	var has_med := false
+	var has_shape := false
+	for c in tiles[0].get_children():
+		has_med = has_med or c is Medallion
+		has_shape = has_shape or c.get_script() == load("res://scripts/ui/volk_symbol.gd")
+	check(has_med and not has_shape, "Spielertafel: Medaillon statt Volksform")
+	var card = null
+	for c in tiles[1].get_children():
+		if c is GameCard:
+			card = c
+	check(card != null and card.face == "back" and card.count == 6, "Kartenrücken mit Kartenzahl (6)")
+	var a1: Vector2 = hud.player_anchor(1)
+	var r1: Rect2 = hud.player_rect(1)
+	check(r1.has_point(a1), "Anker liegt in der Tafel")
+	check(hud.player_rect(2).position.x > r1.position.x, "Tafel am Zug rückt ein")
+	check(hud.player_rect(3).position.y > r1.end.y, "Tafeln untereinander")
+	eq(hud.player_anchor(9), Vector2.INF, "kein Anker ohne Spieler")
+	check(r1.end.x <= Hud.BOARD_MARGINS[0] + 0.5, "Spalte links vom Brett")
+
+	var bar = ActionBar.new()
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 1], "enabled": false},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	var chips: Array = bar._row.get_child(0).find_children("Cost", "", true, false)
+	check(chips.size() == 1, "Kostenreihe am Bauknopf")
+	var by_res := {}
+	if chips.size() == 1:
+		for c in chips[0].get_children():
+			by_res[c.res] = c
+	eq(by_res.size(), 2, "Kosten als Rohstoffsymbole (je Rohstoff eins)")
+	if by_res.size() == 2:
+		eq(by_res[3].need, 2, "Menge am Symbol")
+		eq(by_res[3].missing(), 0, "vorhandener Rohstoff nicht markiert")
+		eq(by_res[4].missing(), 2, "fehlender Rohstoff mit Fehlmenge")
+	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
+	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
+	bar.free()
+	hud.free()
+
+
 func test_board_fits_free_area() -> void:
 	var m: Array = Hud.BOARD_MARGINS
 	for preset in ["standard", "gross", "riesig"]:
@@ -1757,7 +1826,7 @@ func test_theme_fonts_and_panels() -> void:
 		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
 	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
 		var src := FileAccess.get_file_as_string(path)
-		check(src.contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
+		check(src.contains("GameCard.res_card("), "%s nutzt die gemeinsame Rohstoffkarte" % path)
 		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
 	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
 	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
@@ -1963,6 +2032,23 @@ func test_palette_contrast() -> void:
 	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
 	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 60.0, "Strand hebt sich klar vom Meer ab")
 	check(_lab(BoardView.BEACH_COLOR).distance_to(_lab(BoardView.TERRAIN_COLORS.desert)) >= 10.0, "Wüste vom Strand unterscheidbar")
+
+
+## Figurenfarben: gegen das warme Licht ausgeglichen, sodass Volksfarbe mal Lichtfarbe wieder den Farbton aus
+## balance.json ergibt (kein Kippen von Purpur ins Magenta); Grundtextur wird vor dem Einfärben entsättigt.
+func test_piece_color_balance() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	for id in data.peoples:
+		var c := Color(data.peoples[id].color)
+		var pc: Color = BoardView.piece_color(c)
+		var l := pc.srgb_to_linear()
+		check(maxf(l.r, maxf(l.g, l.b)) <= 1.0001, "%s: Figurenfarbe nicht übersteuert" % id)
+		var lit := Color(l.r * BoardView.PIECE_LIGHT.r, l.g * BoardView.PIECE_LIGHT.g, l.b * BoardView.PIECE_LIGHT.b).linear_to_srgb()
+		var dh := absf(fposmod(lit.h - c.h + 0.5, 1.0) - 0.5) * 360.0
+		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
+	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
+	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
+	check(src.contains("saturation * (1.0 - tint.a)"), "Toon-Shader entsättigt die Grundtextur vor dem Einfärben")
 
 
 func test_mountain_peaks_no_symbols() -> void:

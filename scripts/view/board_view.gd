@@ -77,6 +77,10 @@ signal dice_landed
 const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
 ## Wie stark Figuren in die Volksfarbe getaucht werden (0 = Modellfarben, 1 = nur Volksfarbe mit Schattierung).
 const PIECE_TINT := 0.88
+## Das warme Licht (Sonne #ffd9ad, Umgebung #f3dcc0) drückt Blau: Purpur kippte ins Magenta, Elfenbein ins Gelbe.
+## Figurenfarben werden darum im linearen Raum durch diese Lichtfarbe geteilt (Weißabgleich), damit die
+## Volksfarbe aus balance.json im Bild ankommt.
+const PIECE_LIGHT := Color(1.0, 0.86, 0.7)
 ## Bewegung: höchstens so viele hüpfende Schafe (CPU-bewegte Objekte, Budget 40 insgesamt).
 const MAX_SMOKE := 8
 
@@ -2239,7 +2243,17 @@ func _player(p: int):
 
 func _player_color(p: int) -> Color:
 	var pl = _player(p)
-	return pl.color() if pl != null else Color.WHITE
+	return piece_color(pl.color()) if pl != null else Color.WHITE
+
+
+## Volksfarbe für Figuren: im linearen Raum gegen das warme Licht ausgeglichen (PIECE_LIGHT), höchstens 1.
+static func piece_color(c: Color) -> Color:
+	var l := c.srgb_to_linear()
+	var v := Vector3(l.r / PIECE_LIGHT.r, l.g / PIECE_LIGHT.g, l.b / PIECE_LIGHT.b)
+	var m := maxf(v.x, maxf(v.y, v.z))
+	if m > 1.0:
+		v /= m
+	return Color(v.x, v.y, v.z, c.a).linear_to_srgb()
 
 
 ## Lädt <base>_<volk> (unverändert), sonst <base> (eingefärbt), sonst das Primitiv.

@@ -12,6 +12,8 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const ActionBar = preload("res://scripts/ui/action_bar.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -347,6 +349,7 @@ func _advance() -> void:
 		P.DISCARD:
 			var need: int = game.discard_needed[p]
 			var picker = _picker()
+			picker.title_icon = "sturm"
 			picker.setup_counts("Wirf %d Karten ab" % need, pl.res.duplicate(), need, false)
 			picker.confirmed.connect(func(counts): _do(game.discard(p, counts)))
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
@@ -356,7 +359,7 @@ func _advance() -> void:
 		P.STEAL:
 			var items: Array = []
 			for v in game.steal_candidates:
-				items.append({"id": v, "text": "%s (%s)" % [_name(v), UiTheme.cards(game.players[v].card_count())]})
+				items.append(_player_item(v))
 			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
 			m.confirmed.connect(func(v): _do(game.steal(v)))
 			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
@@ -567,7 +570,7 @@ func _cover(p: int) -> void:
 		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
 	elif game.phase == P.TRADE_PENDING:
 		title = "Angebot an %s" % _name(p)
-	hud.show_overlay(title, ControllerType.hint_text(_kind_for(p), "A drücken" if _shared_device(p) else "A drücken (nur der Controller von %s)" % _name(p)), str(pl.people.get("symbol", "")), pl.color())
+	hud.show_overlay(title, ControllerType.hint_text(_kind_for(p), "A drücken"), str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
 	hud.set_prompt(title)
 	hud.set_hint("")
 	_cover_then = func():
@@ -648,48 +651,48 @@ func _main_menu() -> void:
 	if pl.roads_left <= 0:
 		road_why = "keine Straßen mehr übrig"
 	elif not game.can_afford(p, road_cost):
-		road_why = "zu wenig Rohstoffe"
+		road_why = CostChip.missing_text(pl.res, road_cost)
 	elif game.valid_road_spots(p).is_empty():
 		road_why = "kein freier Platz"
-	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "hint": "Straße bauen – Kosten: " + _cost_text(road_cost)})
+	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "icon": "strasse", "cost": road_cost, "have": pl.res})
 	var set_cost: Array = game.cost_of(p, "settlement")
-	var set_hint := "Siedlung bauen – Kosten: " + _cost_text(set_cost)
+	var set_hint := ""
 	if pl.mod("inland_settlement_extra", null) != null:
-		set_hint += " (abseits der Küste +1 Holz)"
+		set_hint = "abseits der Küste +1 Holz"
 	var set_why := ""
 	if game.affordable_settlement_spots(p).is_empty():
 		if pl.settlements_left <= 0:
 			set_why = "keine Siedlungen mehr übrig"
 		elif not game.can_afford(p, set_cost) or not game.valid_settlement_spots(p).is_empty():
 			# Gültige Plätze gibt es, aber keiner ist bezahlbar (z. B. Aufpreis abseits der Küste).
-			set_why = "zu wenig Rohstoffe"
+			set_why = CostChip.missing_text(pl.res, set_cost)
 		else:
 			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
-	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint})
+	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
 	var city_cost: Array = game.cost_of(p, "city")
 	var city_why := ""
 	if pl.cities_left <= 0:
 		city_why = "keine Städte mehr übrig"
 	elif not game.can_afford(p, city_cost):
-		city_why = "zu wenig Rohstoffe"
+		city_why = CostChip.missing_text(pl.res, city_cost)
 	elif game.valid_city_spots(p).is_empty():
 		city_why = "keine Siedlung zum Ausbauen"
-	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "hint": "Stadt bauen – Kosten: " + _cost_text(city_cost)})
+	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "icon": "stadt", "cost": city_cost, "have": pl.res})
 	var dev_cost: Array = game.cost_of(p, "dev")
 	var dev_why := ""
 	if game.dev_deck.is_empty():
 		dev_why = "der Stapel ist leer"
 	elif not game.can_afford(p, dev_cost):
-		dev_why = "zu wenig Rohstoffe"
+		dev_why = CostChip.missing_text(pl.res, dev_cost)
 	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why,
-		"hint": "Entwicklungskarte – Kosten: %s · noch %d im Stapel" % [_cost_text(dev_cost), game.dev_deck.size()]})
+		"hint": "noch %d im Stapel" % game.dev_deck.size(), "icon": "karte_kaufen", "cost": dev_cost, "have": pl.res})
 	var can_bank := false
 	for r in Res.COUNT:
 		if pl.res[r] >= game.trade_rate(p, r):
 			can_bank = true
 	var can_trade: bool = pl.card_count() > 0
 	items.append({"id": "trade_menu", "text": "Handeln", "enabled": can_trade, "reason": "" if can_trade else "du hast keine Karten",
-		"hint": "Mit Bank, Hafen oder Mitspielern tauschen"})
+		"hint": "Bank, Hafen oder Mitspieler", "icon": "handel"})
 	var playable: Array = game.playable_dev_types(p)
 	var play_why := ""
 	if pl.dev_played_this_turn:
@@ -698,20 +701,28 @@ func _main_menu() -> void:
 		play_why = "neue Karten erst ab dem nächsten Zug; Siegpunkte zählen von selbst"
 	elif playable.is_empty():
 		play_why = "du hast keine Entwicklungskarte"
-	items.append({"id": "play", "text": "Karte spielen", "enabled": play_why == "", "reason": play_why, "hint": "Entwicklungskarte ausspielen"})
+	items.append({"id": "play", "text": "Karte spielen", "enabled": play_why == "", "reason": play_why, "icon": "karte_spielen"})
 	var ab: Dictionary = pl.ability()
 	if not ab.is_empty():
 		var reason: String = game.ability_block_reason(p)
+		var wait: int = game.ability_cooldown(p) - int(pl.ability_charge)
 		items.append({"id": "ability", "text": str(ab.get("name", "Fähigkeit")), "enabled": reason == "", "reason": reason,
-			"hint": str(ab.get("text", ""))})
-	items.append({"id": "end", "text": "Zug beenden", "hint": "Der Nächste ist dran."})
+			"hint": str(ab.get("text", "")), "people": pl.people_id, "badge": str(wait) if wait > 0 else ""})
+	items.append({"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true})
 	mode = "widget"
 	var bar = ActionBar.new()
-	bar.setup("Würfel %d" % (game.last_roll[0] + game.last_roll[1]), items, false)
+	bar.kind = _kind_for(p)
+	bar.setup("", items, false)
 	bar.confirmed.connect(_on_main_choice)
 	_set_widget(bar, true)
 	_hint(HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
+
+
+## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
+func _player_item(v: int) -> Dictionary:
+	var o = game.players[v]
+	return {"id": v, "text": o.display_name(), "people": o.people_id, "color": o.color(), "cards": o.card_count()}
 
 
 func _rates_text(p: int) -> String:
@@ -766,9 +777,9 @@ func _trade_menu(p: int) -> void:
 		if pl.res[r] >= game.trade_rate(p, r):
 			can_bank = true
 	var items: Array = [
-		{"id": "bank", "text": "Mit Bank / Hafen tauschen", "enabled": can_bank,
+		{"id": "bank", "text": "Bank / Hafen", "enabled": can_bank, "icon": "karte_kaufen",
 			"hint": "Deine Kurse: " + _rates_text(p) + ("" if can_bank else " – von keinem Rohstoff genug")},
-		{"id": "trade", "text": "Mit Spieler handeln"},
+		{"id": "trade", "text": "Mitspieler", "icon": "handel"},
 	]
 	var m = _menu("Handeln", items)
 	m.confirmed.connect(_on_main_choice)
@@ -784,6 +795,7 @@ func _bank_trade_flow(p: int) -> void:
 		enabled.append(pl.res[r] >= rate)
 		info.append("%d:1" % rate)
 	var give_pk = _picker()
+	give_pk.title_icon = "pfeil"
 	give_pk.setup_single("Was gibst du ab?", enabled, info)
 	hud.set_prompt("Bankhandel: Rohstoff zum Abgeben wählen.")
 	give_pk.confirmed.connect(func(give: int):
@@ -793,6 +805,7 @@ func _bank_trade_flow(p: int) -> void:
 			en2.append(r != give and game.bank[r] > 0)
 			info2.append("Bank %d" % game.bank[r])
 		var get_pk = _picker()
+		get_pk.title_icon = "pfeil_links"
 		get_pk.setup_single("%d %s gegen\u00a0…" % [game.trade_rate(p, give), Res.NAMES[give]], en2, info2)
 		hud.set_prompt("Bankhandel: Was möchtest du bekommen?")
 		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
@@ -802,11 +815,12 @@ func _player_trade_flow(p: int) -> void:
 	var items: Array = []
 	for o in game.players:
 		if o.index != p:
-			items.append({"id": o.index, "text": "%s (%s)" % [o.display_name(), UiTheme.cards(o.card_count())]})
+			items.append(_player_item(o.index))
 	var m = _menu("Mit wem handeln?", items)
 	hud.set_prompt("Handel: Partner wählen.")
 	m.confirmed.connect(func(to: int):
 		var give_pk = _picker()
+		give_pk.title_icon = "pfeil"
 		give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
 		hud.set_prompt("Handel mit %s: Was gibst du?" % _name(to))
 		give_pk.confirmed.connect(func(give: Array):
@@ -814,6 +828,7 @@ func _player_trade_flow(p: int) -> void:
 			for r in Res.COUNT:
 				cap.append(mini(9, game.players[to].card_count()))
 			var want_pk = _picker()
+			want_pk.title_icon = "pfeil_links"
 			want_pk.setup_counts("… und möchtest dafür", cap)
 			hud.set_prompt("Handel mit %s: Was möchtest du?" % _name(to))
 			want_pk.confirmed.connect(func(want: Array): _do(game.propose_trade(to, give, want)))))
@@ -822,7 +837,7 @@ func _player_trade_flow(p: int) -> void:
 func _play_dev_flow(p: int) -> void:
 	var items: Array = []
 	for t in game.playable_dev_types(p):
-		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t]})
+		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t]})
 	var m = _menu("Welche Karte?", items)
 	_mark_private(m)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
@@ -871,7 +886,9 @@ func _ability_flow(p: int) -> void:
 		"privateer":
 			var items: Array = []
 			for v in game.privateer_targets(p):
-				items.append({"id": v, "text": "%s (%d SP, %s)" % [_name(v), game.public_vp(v), UiTheme.cards(game.players[v].card_count())]})
+				var it := _player_item(v)
+				it["vp"] = game.public_vp(v)
+				items.append(it)
 			var m = _menu("Kaperfahrt: Von wem ziehen?", items)
 			m.confirmed.connect(func(v: int): _do(game.use_ability({"victim": v})))
 		_:
@@ -899,11 +916,8 @@ func _show_offer() -> void:
 	mode_player = int(t.to)
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
-	var text := "%s bietet: %s\nund möchte dafür: %s\n\n%s kann %s." % [
-		_name(t.from), Res.describe(t.give), Res.describe(t.want), _name(t.to), "bezahlen" if can_pay else "NICHT bezahlen"]
-	var pl = game.players[t.to]
-	hud.show_overlay("Angebot an %s" % _name(t.to), text + "\n\n" + ControllerType.hint_text(_kind_for(int(t.to)), "A: annehmen · B: ablehnen" + ("" if _shared_device(int(t.to)) else "  (Controller von %s)" % _name(t.to))),
-		str(pl.people.get("symbol", "")), pl.color())
+	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay,
+		ControllerType.hint_text(_kind_for(int(t.to)), "A: annehmen · B: ablehnen"))
 	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
 
 
@@ -917,11 +931,7 @@ func _show_game_over() -> void:
 	mode_player = -1
 	revealed_for = -1
 	_refresh()
-	var lines: Array[String] = []
-	for p in game.players:
-		lines.append("%s: %d Siegpunkte (davon %d verdeckt)" % [p.display_name(), game.total_vp(p.index), p.dev_count("victory_point")])
-	var w = game.players[game.winner]
-	hud.show_overlay("%s gewinnt!" % w.display_name(), "\n".join(lines) + "\n\n" + ControllerType.hint_text(_kind_for(), "A: zurück zur Auswahl"), str(w.people.get("symbol", "")), w.color())
+	hud.show_victory(game, game.winner, ControllerType.hint_text(_kind_for(), "A: zurück zur Auswahl"))
 
 
 # --- Getrennte Controller ------------------------------------------------------------
@@ -946,8 +956,8 @@ func _show_lost() -> void:
 	var pl = game.players[i]
 	hud.hide_hand()
 	hud.set_hint(HINT_LOST)
-	hud.show_overlay("Pause – Controller getrennt", "Der Controller von %s ist getrennt.\nA auf einem freien Controller drücken, um den Platz zu übernehmen." % pl.display_name(),
-		str(pl.people.get("symbol", "")), pl.color())
+	hud.show_overlay("Controller getrennt", "A auf einem freien Controller drücken, um den Platz zu übernehmen.",
+		str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
 
 
 func _device_in_use(device: int) -> bool:
