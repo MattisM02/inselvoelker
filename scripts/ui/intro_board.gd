@@ -17,6 +17,7 @@ var _hint: Label
 func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme = UITheme.make_theme()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.5)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -119,7 +120,7 @@ func _card(i: int) -> Control:
 	dev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(dev)
-	var state := UITheme.label("Computer" if bool(e.get("bot", false)) else ("Bereit ✓" if ok else "A drücken"), "body",
+	var state := UITheme.label("Bereit ✓" if ok else "A drücken", "body",
 		UITheme.OK if ok else UITheme.GOLD)
 	state.add_theme_font_size_override("font_size", 22)
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

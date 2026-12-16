@@ -143,19 +143,19 @@ func _render() -> void:
 func handle(cmd: StringName) -> void:
 	match cmd:
 		&"up", &"down":
-			var n := _rows.size()
-			var old_w: float = maxf(_rows[row].size() - 1, 1)
+			var rows := all_rows()
+			var old_w: float = maxf(rows[row].size() - 1, 1)
 			var frac := float(col) / old_w
-			row = posmod(row + (1 if cmd == &"down" else -1), n)
-			col = clampi(roundi(frac * maxf(_rows[row].size() - 1, 1)), 0, _rows[row].size() - 1)
+			row = posmod(row + (1 if cmd == &"down" else -1), rows.size())
+			col = clampi(roundi(frac * maxf(rows[row].size() - 1, 1)), 0, rows[row].size() - 1)
 		&"left", &"right":
-			col = posmod(col + (1 if cmd == &"right" else -1), _rows[row].size())
+			col = posmod(col + (1 if cmd == &"right" else -1), all_rows()[row].size())
 		&"accept":
 			press(str(all_rows()[row][col]), row == 0)
 			return
 		&"back":
 			if text == "":
-				Audio.play("ui_back", -6.0)
+				_sound("ui_back", -6.0)
 				cancelled.emit()
 				return
 			_backspace()
@@ -168,7 +168,7 @@ func handle(cmd: StringName) -> void:
 			return
 		_:
 			return
-	Audio.play("ui_move", -8.0)
+	_sound("ui_move", -8.0)
 	_render()
 
 
@@ -193,19 +193,19 @@ func press(k: String, is_quick := false) -> void:
 		_:
 			_type(k if shift else k.to_lower())
 			return
-	Audio.play("ui_move", -6.0)
+	_sound("ui_move", -6.0)
 	_render()
 
 
 func _type(s: String) -> void:
 	if text.length() >= PlayerNames.MAX_LEN or (s == " " and (text == "" or text.ends_with(" "))):
-		Audio.play("trade_no", -12.0)
+		_sound("trade_no", -12.0)
 		return
 	text += s
 	# Nach dem ersten Buchstaben klein weiter, nach Leerzeichen/Bindestrich wieder groß.
 	shift = s == " " or s == "-"
-	_note.text = ""
-	Audio.play("ui_move", -6.0, 1.1)
+	_set_note("")
+	_sound("ui_move", -6.0, 1.1)
 	_render()
 
 
@@ -214,7 +214,7 @@ func _backspace() -> void:
 		return
 	text = text.left(text.length() - 1)
 	shift = text == "" or text.ends_with(" ") or text.ends_with("-")
-	Audio.play("ui_back", -10.0)
+	_sound("ui_back", -10.0)
 	_render()
 
 
@@ -222,11 +222,11 @@ func _backspace() -> void:
 func finish() -> void:
 	var name := PlayerNames.clean(text) if text != "" else suggestion
 	if name == "":
-		_note.text = "Dieser Name ist für Computergegner reserviert."
-		Audio.play("trade_no", -8.0)
+		_set_note("Dieser Name ist für Computergegner reserviert.")
+		_sound("trade_no", -8.0)
 		return
 	PlayerNames.remember(name)
-	Audio.play("ready", -6.0)
+	_sound("ready", -6.0)
 	done.emit(name)
 
 
@@ -265,3 +265,15 @@ func _input(event: InputEvent) -> void:
 				return
 			_type(ch)
 	get_viewport().set_input_as_handled()
+
+
+## Ton über die Tonausgabe (Autoload Audio), falls vorhanden (im reinen Skriptlauf der Tests fehlt sie).
+func _sound(name: String, db := 0.0, pitch := 1.0) -> void:
+	var a := get_node_or_null("/root/Audio") if is_inside_tree() else null
+	if a != null:
+		a.play(name, db, pitch)
+
+
+func _set_note(t: String) -> void:
+	if _note != null:
+		_note.text = t

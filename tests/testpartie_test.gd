@@ -292,9 +292,11 @@ func test_debug_win_and_hotseat() -> void:
 	eq(str(gs.intro.entries[1].name), "Spieler 2", "Hot-Seat: Standardname")
 	check(bool(gs.intro.entries[0].shared), "Hot-Seat: Plätze teilen sich das Gerät")
 	eq(str(gs.intro.entries[0].device_text), "teilen sich die Tastatur", "Geteiltes Gerät deutlich genannt")
-	for k in 3:
-		press(&"accept")
-	eq(gs.game.phase, Game.Phase.START_ROLL, "Vorstellung: erst nach allen Bestätigungen weiter")
+	await frames(2)  # Hauptmenü erst abbauen lassen, sonst reagiert es noch auf A
+	press(&"accept")
+	press(&"accept")
+	eq(gs.mode, "intro", "Vorstellung: erst nach allen Bestätigungen weiter")
+	press(&"accept")
 	for k in 120:
 		if gs.mode == "rolling":
 			break
