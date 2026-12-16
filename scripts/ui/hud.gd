@@ -52,7 +52,7 @@ const BAR_TOP := -126.0
 const BAR_BOTTOM := -34.0
 const HAND_W := 414.0
 const RES_CARD := Vector2(44, 60)
-const RES_COIN := 46.0
+const RES_COIN := 38.0
 const DEV_CARD := Vector2(36, 50)
 
 ## Tutorial: Hinweis als Tafel links unter den Spielern (lange Erklärtexte) statt als Band oben.
@@ -109,6 +109,10 @@ var _hand_dev: HBoxContainer
 var _hand_dev_hidden := false
 ## Spieler, dessen Münzen gerade unten links liegen (andere Hand = neu aufbauen ohne Zählanimation).
 var _hand_player := -1
+## „Wer bin ich?“: Platz des Menschen, für den gerade gespielt wird (Du-Schild an der Tafel, Medaillon an der
+## Hand); -1 = keiner.
+var you := -1
+var _hand_owner: Control
 var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
@@ -234,8 +238,16 @@ func _ready() -> void:
 	_hand_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(10, 8)))
 	add_studs(_hand_panel)
 	var hand_box := HBoxContainer.new()
-	hand_box.add_theme_constant_override("separation", 12)
+	hand_box.add_theme_constant_override("separation", 8)
 	hand_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	# Wem die Hand gehört: Medaillon mit Name (feste Breite, Name gekürzt).
+	_hand_owner = VBoxContainer.new()
+	_hand_owner.name = "Besitzer"
+	_hand_owner.custom_minimum_size = Vector2(56, 0)
+	_hand_owner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hand_owner.add_theme_constant_override("separation", 0)
+	_hand_owner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand_box.add_child(_hand_owner)
 	_hand_res = HBoxContainer.new()
 	_hand_res.add_theme_constant_override("separation", 4)
 	_hand_res.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -508,7 +520,7 @@ func res_anchor(i: int, r: int) -> Vector2:
 func _tile_sig(game, p) -> Array:
 	return [p.people_id, p.color(), p.display_name(), p.index == game.active, p.card_count(), game.public_vp(p.index),
 		p.dev_cards.size(), p.played_guards, game.longest_road_holder == p.index, game.largest_army_holder == p.index,
-		game.ability_cooldown(p.index), int(p.ability_charge)]
+		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you]
 
 
 func _tile_pos(i: int) -> Vector2:
@@ -577,6 +589,20 @@ func _player_tile(game, p) -> Control:
 		else:
 			marks.add_child(_plaque_text("sanduhr", "1 Zug" if left == 1 else "%d Züge" % left, UITheme.BRASS))
 	tile.add_child(marks)
+	if p.index == you:
+		# „Du“-Schild unten rechts: das ist dein Platz.
+		var du := PanelContainer.new()
+		du.name = "Du"
+		du.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 10))
+		var dl := Label.new()
+		dl.text = "Du"
+		dl.add_theme_font_override("font", UITheme.font_bold())
+		dl.add_theme_font_size_override("font_size", 14)
+		dl.add_theme_color_override("font_color", UITheme.GOLD)
+		du.add_child(dl)
+		du.position = Vector2(TILE.x - 40, TILE.y - 28)
+		tile.add_child(du)
 	return tile
 
 
@@ -618,6 +644,7 @@ func _plaque(sym: String, num: String, px: float, big := false, border: Color = 
 ## show_dev = false: Entwicklungskarten verdeckt (Option „nur beim Halten“), Rohstoffe bleiben sichtbar.
 func show_hand(game, p: int, show_dev := true) -> void:
 	_hand_dev_hidden = not show_dev
+	_set_hand_owner(game, p)
 	if p < 0:
 		_hand_panel.visible = false
 		return
@@ -656,6 +683,29 @@ func show_hand(game, p: int, show_dev := true) -> void:
 		var card = GameCard.dev_card(t, counts[t], fresh.get(t, 0) >= counts[t], DEV_CARD)
 		card.tooltip_text = "%s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]]
 		_hand_dev.add_child(card)
+
+
+func _set_hand_owner(game, p: int) -> void:
+	if _hand_owner.get_meta("p", -2) == p:
+		return
+	_hand_owner.set_meta("p", p)
+	for c in _hand_owner.get_children():
+		_hand_owner.remove_child(c)
+		c.free()
+	var pl = game.players[p]
+	var med = Medallion.make(pl.people_id, pl.color(), 40.0)
+	med.custom_minimum_size = Vector2(40, 40)
+	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hand_owner.add_child(med)
+	var l := Label.new()
+	l.text = pl.display_name()
+	l.custom_minimum_size = Vector2(56, 0)
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", pl.color().lightened(0.45))
+	_hand_owner.add_child(l)
 
 
 func hide_hand() -> void:

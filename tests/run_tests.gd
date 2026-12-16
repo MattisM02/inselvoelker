@@ -3132,6 +3132,12 @@ func test_open_resources() -> void:
 	g.active = 1
 	hud.update_players(g)
 	check(hud._res_strips[1].position.x > pos.x, "Leiste wandert mit der Tafel am Zug")
+	hud.you = 2
+	hud.update_players(g)
+	check(hud._players_row.get_child(2).get_node_or_null("Du") != null, "Du-Schild am eigenen Platz")
+	check(hud._players_row.get_child(1).get_node_or_null("Du") == null, "kein Du-Schild bei anderen")
+	hud.show_hand(g, 2)
+	eq(hud._hand_owner.get_child_count(), 2, "Hand mit Medaillon und Name")
 	hud.free()
 	var hidden = Hud.new()
 	hidden.open_res = false

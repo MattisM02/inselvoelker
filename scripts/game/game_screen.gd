@@ -73,6 +73,8 @@ var _canvas: CanvasLayer
 
 ## Wessen Handkarten gerade aufgedeckt sind (-1 = niemand).
 var revealed_for := -1
+## Zuletzt aktiver Mensch (Du-Schild in der Spielerleiste).
+var _you := -1
 ## Wer gerade Eingaben machen darf und was er bedient.
 var mode := ""  # cover, board, widget, offer, gameover
 var mode_player := -1
@@ -344,6 +346,12 @@ func _result(r: Dictionary) -> bool:
 
 func _refresh() -> void:
 	view.sync(game)
+	# „Wer bin ich?“: der Mensch, dessen Karten gerade gelten; bei Computerzügen bleibt der letzte Mensch markiert.
+	if revealed_for >= 0 and not is_bot(revealed_for):
+		_you = revealed_for
+	elif _you < 0:
+		_you = single_human()
+	hud.you = _you
 	hud.update_players(game)
 	# Rohstoffe offen: die Option „nur beim Halten“ verdeckt nur noch die Entwicklungskarten.
 	var hidden := _cards_hidden()
