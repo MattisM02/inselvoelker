@@ -154,8 +154,16 @@ func _script_step() -> String:
 			_wait = 3
 		return ""
 	if s.begins_with("check:"):
+		# Unter Last steht das Menü evtl. erst ein paar Bilder später: warten statt abstürzen.
+		var layer = _main.get("_menu_layer")
+		if layer == null or layer.get_child_count() == 0:
+			_script_frames += 1
+			if _script_frames > RETURN_TIMEOUT:
+				return "Menü für %s nicht da." % s
+			return ""
+		_script_frames = 0
 		_lobby_script.pop_front()
-		var menu = _main.get("_menu_layer").get_child(0)
+		var menu = layer.get_child(0)
 		match s.trim_prefix("check:"):
 			"options_open":
 				if menu.page != "options":
