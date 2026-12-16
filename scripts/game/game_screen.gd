@@ -125,6 +125,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	view.build(game)
 	view.dice_hit.connect(_on_dice_hit)
 	view.dice_landed.connect(_on_dice_landed)
+	Audio.quiet_accept = _accept_throws_dice
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
@@ -149,6 +150,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 
 
 func _exit_tree() -> void:
+	if Audio.quiet_accept == _accept_throws_dice:
+		Audio.quiet_accept = Callable()
 	if InputRouter.pressed.is_connected(_on_pressed):
 		InputRouter.pressed.disconnect(_on_pressed)
 		InputRouter.released.disconnect(_on_released)
@@ -404,6 +407,12 @@ func _throw() -> void:
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_take_forced_roll())
 	view.throw_dice(dd[0], dd[1])
+	Audio.play_dice_shake()
+
+
+## Wirft A gerade die Würfel? Dann spielt Audio keinen Bestätigungston (kein Piepen beim Würfeln).
+func _accept_throws_dice() -> bool:
+	return (mode == "rolling" or mode == "throwing") and not is_paused()
 
 
 func _stop_shake() -> void:
@@ -413,7 +422,7 @@ func _stop_shake() -> void:
 
 
 func _on_dice_hit(strength: float) -> void:
-	Audio.play("dice", linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.92, 1.1))
+	Audio.play_dice_hit(strength)
 
 
 func _on_dice_landed() -> void:
