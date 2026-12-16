@@ -334,6 +334,8 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 	_target_ids = ids.duplicate()
 	_target_color = color
 	if kind == "":
+		# Ohne Platzwahl kein Fokus mehr: bei Zoom 1 kehrt die Kamera genau zur Gesamtansicht zurück.
+		_focus = Vector3.INF
 		return
 	var mat := _glass(color, 0.75, 0.0)
 	for id in ids:
@@ -593,27 +595,28 @@ func _process(delta: float) -> void:
 			c.rotation.y = _time * 0.2
 
 
-## Lebendiges Brett: Wind, Rauch und Wasser laufen im Shader; hier nur wenige Knoten (Schafe, Möwen,
+## Lebendiges Brett: Tempo über die Umgebungsuhr, Ausschlag mal _calm (bei Eingaben halb so stark).
+## Wind, Rauch und Wasser laufen im Shader; hier nur wenige Knoten (Schafe, Möwen,
 ## Schaumlinie; zusammen höchstens 40 CPU-bewegte Objekte).
 func _animate_life() -> void:
 	var t := _ambient
 	for b in _boats:
 		var bn: Node3D = b[0]
 		var ph: float = b[1]
-		bn.rotation.z = sin(t * 1.6 + ph) * 0.08
-		bn.rotation.x = sin(t * 1.1 + ph * 2.0) * 0.04
-		bn.position.y = SEA_H + sin(t * 1.3 + ph) * 0.015
+		bn.rotation.z = sin(t * 1.6 + ph) * 0.08 * _calm
+		bn.rotation.x = sin(t * 1.1 + ph * 2.0) * 0.04 * _calm
+		bn.position.y = SEA_H + sin(t * 1.3 + ph) * 0.015 * _calm
 	for g in _gulls:
 		var node: Node3D = g[0]
 		var a: float = t * g[3] + g[4]
-		node.position = Vector3(cos(a) * g[1], g[2] + sin(t * 0.7 + g[4]) * 0.15, sin(a) * g[1])
+		node.position = Vector3(cos(a) * g[1], g[2] + sin(t * 0.7 + g[4]) * 0.15 * _calm, sin(a) * g[1])
 		node.rotation.y = -a
-		var flap := sin(t * 7.0 + g[4]) * 0.45
+		var flap := sin(t * 7.0 + g[4]) * 0.45 * _calm
 		node.get_child(0).rotation.x = flap
 		node.get_child(1).rotation.x = -flap
 	if _foam != null:
 		# Schaumlinie am Sockel pulsiert um 0,03 E (Periode 3,5 s).
-		var k := 1.0 + 0.03 * sin(t * TAU / 3.5) / maxf(1.0, float(_board.radius + 1) * 1.73)
+		var k := 1.0 + 0.03 * sin(t * TAU / 3.5) * _calm / maxf(1.0, float(_board.radius + 1) * 1.73)
 		_foam.scale = Vector3(k, 1.0, k)
 
 

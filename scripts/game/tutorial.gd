@@ -164,7 +164,8 @@ func _goto(id: String) -> void:
 				_gain_text = Res.describe(gained)
 				_goto("yield"))
 		"yield":
-			_say("Gewürfelt: %d. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
+			# Die Erklärung aus dem Würfelschritt bleibt hier stehen (das Würfeln läuft nach 0,7 s von selbst).
+			_say("Jeder Zug beginnt von selbst mit dem Würfeln. Gewürfelt: %d – alle Felder mit dieser Zahl liefern Rohstoffe an die Gebäude an ihren Ecken. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
 			_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("build"))
 		"build":
 			var cost: Array = game.cost_of(ME, "road")

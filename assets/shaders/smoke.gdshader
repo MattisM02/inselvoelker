@@ -15,7 +15,7 @@ varying float age;
 void vertex() {
 	float phase = INSTANCE_CUSTOM.x;
 	age = fract(clock / period + phase);
-	vec3 off = vec3(sin(age * 5.0 + phase * 9.0) * 0.03 + age * 0.05, age * rise, 0.0);
+	vec3 off = vec3((sin(age * 5.0 + phase * 9.0) * 0.03 + age * 0.05) * calm, age * rise * mix(0.5, 1.0, calm), 0.0);
 	vec3 center = (MODEL_MATRIX * vec4(off, 1.0)).xyz;
 	float s = size * (0.55 + 0.6 * age);
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
