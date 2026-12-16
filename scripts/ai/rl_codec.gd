@@ -209,7 +209,8 @@ func _mask_main(p: int, m: PackedByteArray) -> void:
 			var pr := pair_of(i)
 			if pl.res[pr[0]] >= 1:
 				for k in SEATS - 1:
-					if k + 1 < g.players.size():
+					# Nur an Mitspieler, die den Wunsch (1 Karte von pr[1]) bezahlen können.
+					if k + 1 < g.players.size() and g.players[_seat(p, k + 1)].res[pr[1]] >= 1:
 						m[off_offer + i * (SEATS - 1) + k] = 1
 
 

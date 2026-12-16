@@ -981,11 +981,19 @@ func test_player_trade() -> void:
 	ok(g.respond_trade(true), "annehmen")
 	eq(g.players[0].res, arr(1, 0, 0, 0, 1), "Anbieter")
 	eq(g.players[1].res, arr(1, 0, 0, 0, 0), "Empfänger")
-	ok(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "Angebot an Habenichts")
-	check(not g.trade_target_can_pay(), "kann nicht zahlen")
+	# Angebote gehen nur an Mitspieler, die den Wunsch bezahlen können.
+	no(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "kein Angebot an Habenichts")
+	eq(g.phase, Game.Phase.MAIN, "bleibt in MAIN")
+	eq(g.trade_partners(arr(0, 0, 0, 0, 1)), [], "niemand kann Erz zahlen")
+	eq(g.trade_partners(arr(1)), [1], "nur Spieler 1 hat Holz")
+	# Wird der Empfänger nach dem Angebot zahlungsunfähig, scheitert die Annahme trotzdem sauber.
+	ok(g.propose_trade(1, arr(0, 0, 0, 0, 1), arr(1)), "Angebot an Spieler 1")
+	g.players[1].res[0] = 0
+	check(not g.trade_target_can_pay(), "kann nicht mehr zahlen")
 	no(g.respond_trade(true), "Annahme ohne Deckung")
 	eq(g.phase, Game.Phase.MAIN, "MAIN nach gescheiterter Annahme")
 	eq(g.players[0].res, arr(1, 0, 0, 0, 1), "unverändert")
+	g.players[1].res[0] = 1
 	no(g.respond_trade(true), "kein offenes Angebot")
 	check(conserved(g), "Erhaltung")
 
@@ -2350,8 +2358,28 @@ func test_rl_codec() -> void:
 	check(not empty_mask, "wer am Zug ist, hat immer mindestens eine Aktion")
 	check(size_ok, "Beobachtung hat immer dieselbe Länge")
 	check(finished >= 3, "Partien mit Codec-Sitzen werden fertig (%d/6)" % finished)
-	for k in ["settle", "road", "roll", "end", "storm", "bank", "offer", "city"]:
+	for k in ["settle", "road", "roll", "end", "storm", "bank", "offer"]:
 		check(kinds_seen.has(k), "Codec-Aktion %s kam vor" % k)
+	# Stadt gezielt (Zufallssitze kommen selten so weit): Rohstoffe geben, Aktion muss erlaubt sein und gelingen.
+	var gc = Game.new()
+	gc.setup(cfg, Sim.PEOPLES.duplicate(), 950)
+	var bc = Bot.new(1)
+	while gc.is_setup():
+		bc.step(gc)
+	gc.phase = Game.Phase.MAIN
+	var cc = Codec.new(gc)
+	var pc: int = gc.active
+	for r in Res.COUNT:
+		gc.bank[r] -= 5 - gc.players[pc].res[r]
+		gc.players[pc].res[r] = 5
+	var cm: PackedByteArray = cc.mask(pc)
+	var city_a := -1
+	for x in range(cc.off_city, cc.off_road):
+		if cm[x] == 1:
+			city_a = x
+			break
+	if check(city_a >= 0, "Codec-Aktion city ist mit Rohstoffen erlaubt"):
+		ok(cc.apply(pc, city_a), "Codec-Aktion city gelingt")
 	# Nicht am Zug: alles gesperrt, Aktion abgelehnt
 	var g2 = Game.new()
 	g2.setup(cfg, Sim.PEOPLES.duplicate(), 5, 0)

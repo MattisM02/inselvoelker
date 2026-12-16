@@ -664,10 +664,21 @@ func propose_trade(to: int, give: Array, want: Array) -> Dictionary:
 		return _fail("Beide Seiten müssen etwas geben.")
 	if not can_afford(active, give):
 		return _fail("So viel hast du nicht.")
+	if not can_afford(to, want):
+		return _fail("%s kann das nicht bezahlen." % players[to].display_name())
 	pending_trade = {"from": active, "to": to, "give": give.duplicate(), "want": want.duplicate()}
 	phase = Phase.TRADE_PENDING
 	_emit("trade_offer", {"from": active, "to": to, "give": give, "want": want})
 	return _ok()
+
+
+## Mitspieler des aktiven Spielers, die want bezahlen können (nur an sie geht ein Angebot).
+func trade_partners(want: Array) -> Array:
+	var out: Array = []
+	for o in players:
+		if o.index != active and can_afford(o.index, want):
+			out.append(o.index)
+	return out
 
 
 func trade_target_can_pay() -> bool:
