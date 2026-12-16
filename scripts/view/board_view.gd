@@ -295,7 +295,7 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color("#fff1dc")
-	sun.light_energy = 1.15
+	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 40.0
@@ -327,8 +327,9 @@ func _build_table() -> void:
 	tex.seamless = true
 	tex.noise = noise
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color("#7a4b2a"))
-	ramp.set_color(1, Color("#b07a4c"))
+	# Dunkler, ruhiger Tisch (Nussbaum), damit das Brett klar davor hervortritt.
+	ramp.set_color(0, Color("#4a2c18"))
+	ramp.set_color(1, Color("#7a5133"))
 	tex.color_ramp = ramp
 	tm.albedo_color = Color.WHITE
 	tm.albedo_texture = tex

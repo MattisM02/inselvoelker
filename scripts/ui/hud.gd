@@ -6,7 +6,6 @@ const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-const PANEL_BG := Color(0.13, 0.09, 0.06, 0.88)
 const ACCENT := Color(0.95, 0.75, 0.35)
 ## Ränder (links, oben, rechts, unten), die Spielerleiste, linke Spalte, Aktionsbereich und Handkarten
 ## belegen – das Brett wird in den Rest gesetzt (board_view.fit_margins). Bei Änderungen an den
@@ -33,24 +32,10 @@ var _overlay_title: Label
 var _overlay_text: Label
 
 
-static func panel_style(bg := PANEL_BG, border := Color(0, 0, 0, 0), width := 0) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	if width > 0:
-		sb.border_color = border
-		sb.set_border_width_all(width)
-	return sb
-
-
 ## Holzpaneel (ui_theme) mit den knappen HUD-Innenrändern, damit die Leisten so hoch bleiben wie bisher
 ## (BOARD_MARGINS). Kopie, weil wood_panel() Styleboxen zwischenspeichert und teilt.
-static func wood(border := ACCENT, width := 2, opacity := 0.94, nails := true, tint := Color(0, 0, 0, 0), margin_x := 12, margin_y := 8) -> StyleBoxTexture:
-	var sb: StyleBoxTexture = UITheme.wood_panel(border, opacity, width, nails, tint).duplicate()
+static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0, 0, 0, 0), margin_x := 12, margin_y := 8) -> StyleBoxTexture:
+	var sb: StyleBoxTexture = UITheme.wood_panel(border, opacity, width, tint).duplicate()
 	sb.content_margin_left = margin_x
 	sb.content_margin_right = margin_x
 	sb.content_margin_top = margin_y
@@ -81,7 +66,7 @@ func _ready() -> void:
 	prompt_panel.add_child(_prompt)
 	left.add_child(prompt_panel)
 	var log_panel := PanelContainer.new()
-	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.78, false))
+	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.78))
 	_log = Label.new()
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log.custom_minimum_size = Vector2(306, 0)
@@ -146,7 +131,7 @@ func _ready() -> void:
 	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast.add_theme_font_size_override("font_size", 22)
 	# Ereignis-Hinweis: Holz mit roter Lasur und warmem Rand, damit er sich vom Rest abhebt.
-	_toast.add_theme_stylebox_override("normal", wood(UITheme.WARN, 3, 0.97, true, Color(0.75, 0.12, 0.05, 0.35), 18, 8))
+	_toast.add_theme_stylebox_override("normal", wood(UITheme.WARN, 3, 0.97, Color(0.75, 0.12, 0.05, 0.35), 18, 8))
 	_toast.visible = false
 	add_child(_toast)
 
@@ -159,7 +144,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
 	_overlay_panel = PanelContainer.new()
-	_overlay_panel.add_theme_stylebox_override("panel", wood(UITheme.GOLD, 3, 0.97, true, Color(0, 0, 0, 0), 28, 20))
+	_overlay_panel.add_theme_stylebox_override("panel", wood(UITheme.GOLD, 3, 0.97, Color(0, 0, 0, 0), 28, 20))
 	center.add_child(_overlay_panel)
 	var ob := VBoxContainer.new()
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -204,7 +189,7 @@ func update_players(game) -> void:
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(w, 92)
 		# Am Zug: Rand in Volksfarbe und ein Hauch Volksfarbe im Holz (wie die Lobby-Karten).
-		panel.add_theme_stylebox_override("panel", wood(p.color() if is_active else UITheme.PANEL_BORDER, 4 if is_active else 2, 0.92, is_active, Color(p.color(), 0.14) if is_active else Color(0, 0, 0, 0)))
+		panel.add_theme_stylebox_override("panel", wood(p.color() if is_active else UITheme.PANEL_BORDER, 4 if is_active else 2, 0.92, Color(p.color(), 0.14) if is_active else Color(0, 0, 0, 0)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var sym = VolkSymbol.new()
@@ -264,16 +249,21 @@ func show_hand(game, p: int) -> void:
 	for c in _hand_res.get_children():
 		c.queue_free()
 	for r in Res.COUNT:
+		# Keine Karte dieser Sorte: Kachel deckend zurücknehmen (Text bleibt lesbar), Symbol blasser.
+		var empty: bool = pl.res[r] == 0
 		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", panel_style(Res.COLORS[r].darkened(0.3)))
+		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 5, empty))
 		cell.custom_minimum_size = Vector2(108, 0)
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 4)
-		row.add_child(_res_icon(r, 28))
+		var icon := _res_icon(r, 28)
+		if empty:
+			icon.modulate = Color(1, 1, 1, 0.5)
+		row.add_child(icon)
 		var l := Label.new()
 		l.text = "%s  %d" % [Res.NAMES[r], pl.res[r]]
-		l.add_theme_font_size_override("font_size", 20)
+		UITheme.res_text(l, 20, Res.COLORS[r], empty)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(l)
 		cell.add_child(row)
