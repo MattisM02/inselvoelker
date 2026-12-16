@@ -142,7 +142,7 @@ func _render() -> void:
 		var t := Res.total(_counts)
 		_need.text = ("%d / %d" % [t, _required]) if _required >= 0 else str(t)
 		_need.get_parent().visible = true
-		_need.add_theme_color_override("font_color", UITheme.OK if _valid() else UITheme.PARCHMENT)
+		_need.add_theme_color_override("font_color", UITheme.GOLD if _valid() else UITheme.PARCHMENT)  # neutral, ohne Grün
 		keys = "Hoch/Runter: ändern · A: bestätigen"
 	else:
 		_need.get_parent().visible = false
