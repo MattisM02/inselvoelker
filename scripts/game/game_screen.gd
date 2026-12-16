@@ -114,6 +114,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 
 	view = BoardView.new()
 	view.fit_margins = Hud.BOARD_MARGINS
+	view.dice_rest = Hud.DICE_REST
 	add_child(view)
 	view.build(game)
 	view.dice_hit.connect(_on_dice_hit)

@@ -15,9 +15,13 @@ const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
 ## Aktionsleiste und Tastenhinweis (siehe Positionen unten). Rechts ist frei.
 ## Auswahlfenster rechts (Handel, Abwerfen …) liegen in der Partie über dem Meer bzw. dem Inselrand, damit
 ## die Kamera nicht bei jedem Fenster springt.
-const BOARD_MARGINS: Array = [350.0, 110.0, 12.0, 116.0]
+const BOARD_MARGINS: Array = [350.0, 126.0, 12.0, 116.0]
 ## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit).
-const BOARD_MARGINS_TUTORIAL: Array = [350.0, 110.0, 380.0, 116.0]
+const BOARD_MARGINS_TUTORIAL: Array = [350.0, 126.0, 380.0, 116.0]
+## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
+## in der Partie links unter dem Protokoll, im Tutorial rechts (links steht dort der Erklärtext).
+const DICE_REST := Vector2(150.0, 138.0)
+const DICE_REST_TUTORIAL := Vector2(-170.0, 160.0)
 ## Unterer Rand, eine Zeile: links Handkarten (12..352), rechts daneben die Aktionsleiste (-108..-40),
 ## darunter der Tastenhinweis (-30..-4).
 const BAR_TOP := -108.0
@@ -261,6 +265,8 @@ func prewarm(game) -> void:
 		UITheme.wood_panel(p.color(), 0.97, 4)  # Effekt-Banner (Handelsweg, Wache)
 	UITheme.wood_panel(Color("#b3261e"), 0.97, 5, clear)  # Würfelsumme 7
 	UITheme.wood_panel(Color("#8fa3c9"), 0.97, 4)  # Sturm-Banner
+	UITheme.wood_panel(UITheme.PANEL_BORDER, 0.92, 2, clear)  # Banner, nicht am Zug
+	UITheme.wood_panel(ACCENT, 0.95, 2, clear)  # Aktionsleiste
 
 
 func update_players(game) -> void:
