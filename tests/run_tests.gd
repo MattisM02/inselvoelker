@@ -769,7 +769,15 @@ func test_seven_discard_storm_steal() -> void:
 	check(not g.steal_candidates.has(SF), "nicht von sich selbst")
 	no(g.steal(BV), "Bergvolk hat kein Gebäude dort")
 	var sf_before := Res.total(g.players[SF].res)
+	var wl_res: Array = g.players[WL].res.duplicate()
+	var stolen := []
+	g.event.connect(func(k, d): if k == "stolen": stolen.append(d))
 	ok(g.steal(WL), "von Waldläufer ziehen")
+	eq(stolen.size(), 1, "Ereignis gestohlen")
+	if stolen.size() == 1:
+		eq(stolen[0].cards.size(), 1, "Ereignis nennt die gezogene Karte (für offene Rohstoffe)")
+		var r := int(stolen[0].cards[0])
+		eq(g.players[WL].res[r], int(wl_res[r]) - 1, "genannte Karte fehlt dem Opfer")
 	eq(Res.total(g.players[WL].res), 4, "Opfer -1")
 	eq(Res.total(g.players[SF].res), sf_before + 1, "Dieb +1")
 	eq(g.phase, Game.Phase.MAIN, "danach MAIN")
@@ -1619,13 +1627,14 @@ const TEST_SETTINGS := "user://test_settings.cfg"
 func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "fehlende Datei -> Standard")
-	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "board": "riesig"}
+	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "open_res": false, "board": "riesig"}
 	eq(Settings.save_settings(s, TEST_SETTINGS), OK, "speichern")
 	eq(Settings.load_settings(TEST_SETTINGS), s, "laden = gespeichert")
 	var bad := Settings.sanitize({"music": 99, "sfx": -4, "hold_to_show": "ja", "board": "winzig"})
 	eq(bad.music, Settings.VOLUME_MAX, "Lautstärke nach oben begrenzt")
 	eq(bad.sfx, 0, "Lautstärke nach unten begrenzt")
 	eq(bad.hold_to_show, false, "falscher Typ -> Standard")
+	eq(bad.open_res, true, "Rohstoffe offen ist Standard")
 	eq(bad.board, "standard", "unbekannte Brettgröße -> Standard")
 	var f := FileAccess.open(TEST_SETTINGS, FileAccess.WRITE)
 	f.store_string("das ist [kein gültiges\nConfigFile")
@@ -1649,7 +1658,7 @@ func test_settings() -> void:
 func test_options_list() -> void:
 	var o = OptionsList.new()
 	o.save_path = ""
-	o.setup({"music": 5, "sfx": 5, "hold_to_show": false, "board": "standard"})
+	o.setup({"music": 5, "sfx": 5, "open_res": true, "hold_to_show": false, "board": "standard"})
 	var got := []
 	o.closed.connect(func(v): got.append(v))
 	eq(o.current_row(), "music", "startet bei Musik")
@@ -1661,7 +1670,13 @@ func test_options_list() -> void:
 	eq(o.values.music, 0, "nicht unter 0")
 	o.handle(&"down")
 	o.handle(&"down")
-	eq(o.current_row(), "hold_to_show", "dritte Zeile")
+	eq(o.current_row(), "open_res", "dritte Zeile: Rohstoffe offen")
+	eq(o.value_text("open_res"), "⯇ an ⯈", "Standard an")
+	o.handle(&"accept")
+	o.handle(&"accept")
+	eq(o.values.open_res, true, "A schaltet um und zurück")
+	o.handle(&"down")
+	eq(o.current_row(), "hold_to_show", "vierte Zeile")
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
 	o.handle(&"down")
@@ -1670,15 +1685,13 @@ func test_options_list() -> void:
 	o.handle(&"left")
 	o.handle(&"left")
 	eq(o.values.board, "riesig", "Brett rückwärts im Kreis")
-	o.handle(&"up")
-	o.handle(&"up")
-	o.handle(&"up")
-	o.handle(&"up")
+	for k in 5:
+		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
 	eq(got.size(), 1, "Zurück schließt")
 	if got.size() == 1:
-		eq(got[0], {"music": 0, "sfx": 5, "hold_to_show": true, "board": "riesig"}, "Werte beim Schließen")
+		eq(got[0], {"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig"}, "Werte beim Schließen")
 	o.handle(&"back")
 	eq(got.size(), 2, "B schließt ebenfalls")
 	o.free()
@@ -2888,6 +2901,43 @@ func test_bc_recorder() -> void:
 	check(builds > 20, "Bauen wird aufgezeichnet (%d)" % builds)
 	for k in r.skipped:
 		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")
+
+
+## Rohstoffe offen: Leiste je Spieler neben der Tafel, feste Größe, Aufleuchten nur bei Änderung.
+func test_open_resources() -> void:
+	var RS = load("res://scripts/ui/res_strip.gd")
+	var strip = RS.new()
+	strip.set_counts([2, 0, 1, 0, 3])
+	check(not strip.flashing(0), "erstes Setzen leuchtet nicht")
+	var sz: Vector2 = strip.size
+	strip.set_counts([2, 1, 1, 0, 3])
+	check(strip.flashing(1) and not strip.flashing(0), "nur der geänderte Rohstoff leuchtet")
+	strip.set_counts([12, 10, 11, 10, 13])
+	eq(strip.size, sz, "Leiste ändert ihre Größe nicht (auch bei zweistelligen Zahlen)")
+	strip.free()
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	g.players[2].res = [1, 0, 4, 0, 2]
+	hud.update_players(g)
+	eq(hud._res_strips.size(), 4, "eine Rohstoffleiste je Spieler")
+	eq(hud._res_strips[2].counts, [1, 0, 4, 0, 2], "Leiste zeigt die Rohstoffe")
+	var t: Rect2 = hud.player_rect(2)
+	var a: Vector2 = hud.res_anchor(2, 0)
+	check(a.x > t.end.x and a.y > t.position.y and a.y < t.end.y, "Leiste rechts neben der Tafel")
+	var pos: Vector2 = hud._res_strips[1].position
+	g.active = 1
+	hud.update_players(g)
+	check(hud._res_strips[1].position.x > pos.x, "Leiste wandert mit der Tafel am Zug")
+	hud.free()
+	var hidden = Hud.new()
+	hidden.open_res = false
+	root.add_child(hidden)
+	hidden.update_players(g)
+	eq(hidden._res_strips.size(), 0, "Option aus: klassisch verdeckt")
+	eq(hidden.res_anchor(0, 0), hidden.player_anchor(0), "Ziel dann der Kartenrücken")
+	hidden.free()
 
 
 func test_hint_text() -> void:

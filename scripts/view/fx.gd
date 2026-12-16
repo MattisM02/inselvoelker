@@ -200,8 +200,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			_fly_cards([int(d.get)], _bank_pos, _hand_or_banner(int(d.player)), int(d.player), 0.12)
 		"stolen":
 			var cards: Array = []
+			var open: bool = hud != null and bool(hud.get("open_res")) and not d.get("cards", []).is_empty()
 			for i in clampi(int(d.get("count", 1)), 1, 4):
-				cards.append(-1)  # verdeckt: öffentlich nur „1 Karte gestohlen“
+				# Rohstoffe offen: die gezogene Karte zeigen; sonst verdeckt (öffentlich nur „1 Karte gestohlen“).
+				cards.append(int(d.cards[i]) if open and i < d.cards.size() else -1)
 			_fly_cards(cards, _banner_of(int(d.victim)), _banner_of(int(d.player)), int(d.player))
 		"monopoly":
 			var r := int(d.resource)

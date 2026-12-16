@@ -70,12 +70,12 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 ## Handkarten und Controller
 
 - **Beitritt:** In der Lobby weist eine beliebige Taste (außer Zurück) dem Gerät einen Spielerplatz zu, auch der Tastatur. Die Art des Controllers (Joy-Con, Pro Controller, Xbox, PlayStation, Tastatur) wird automatisch erkannt, die Tastenbilder passen sich an. Danach wählt jeder sein Volk mit dem eigenen Gerät und meldet sich bereit. In der Lobby wird auch die Brettgröße gewählt.
-- **Sichtbarkeit:** Rohstoff- und Entwicklungskarten sieht nur der aktive Spieler. Für alle anderen wird nur die Anzahl angezeigt.
-- **Zugwechsel:** Karten sofort ausblenden. Dann ein Zwischenbildschirm „\[Volk\] ist am Zug – A drücken“, den nur der Controller dieses Spielers bestätigen kann. Erst danach seine Karten einblenden.
-- **Option:** Karten nur sichtbar, solange eine Taste gehalten wird.
+- **Sichtbarkeit (Mattis-Entscheidung 16.12.):** Rohstoffkarten aller Spieler liegen offen: rechts neben jeder Spielertafel eine Reihe der 5 Rohstoffe mit Anzahl (0 ausgegraut), die bei jeder Änderung kurz aufleuchtet. Entwicklungskarten sieht nur ihr Besitzer, für alle anderen nur die Anzahl. Option „Rohstoffe offen“ (Standard an); aus = klassisch verdeckt, nur die Kartenzahl.
+- **Zugwechsel:** Zwischenbildschirm „\[Volk\] ist am Zug – A drücken“, den nur der Controller dieses Spielers bestätigen kann. Er ist nur noch wegen der Entwicklungskarten nötig: diese werden sofort ausgeblendet und erst danach eingeblendet; die Rohstoffe bleiben offen.
+- **Option:** Entwicklungskarten nur sichtbar, solange eine Taste gehalten wird.
 - **Handelsangebot:** Der Empfänger sieht nur das Angebot und ob er es bezahlen kann. Er nimmt mit seinem eigenen Controller an oder lehnt ab.
 - **Abwerfen bei 7:** Betroffene Spieler nacheinander, jeweils mit Zwischenbildschirm.
-- **Diebstahl:** Öffentlich erscheint nur „1 Karte gestohlen“.
+- **Diebstahl:** Bei offenen Rohstoffen sehen alle, welche Karte gezogen wurde; sonst erscheint nur „1 Karte gestohlen“.
 - **Controller getrennt:** Das Spiel pausiert, bis ein Gerät den Platz übernimmt.
 
 ## Assets mit Higgsfield

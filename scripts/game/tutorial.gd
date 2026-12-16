@@ -223,11 +223,11 @@ func _goto(id: String) -> void:
 						_goto("steal"))))
 		"steal":
 			if game.phase != P.STEAL:
-				_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld – gab es nur einen, wurde schon automatisch gezogen. Öffentlich erscheint nur „1 Karte gestohlen“.")
+				_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld – gab es nur einen, wurde schon automatisch gezogen. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.")
 				_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("ability"))
 				_refresh()
 				return
-			_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Öffentlich erscheint nur „1 Karte gestohlen“.")
+			_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.")
 			var items: Array = []
 			for v in game.steal_candidates:
 				items.append({"id": v, "text": "Von %s ziehen (%s)" % [game.players[v].display_name(), UiTheme.cards(game.players[v].card_count())]})
@@ -521,7 +521,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"storm":
 			text = "Der Sturm zieht weiter."
 		"stolen":
-			text = "1 Karte gestohlen."
+			var cards: Array = d.get("cards", [])
+			text = ("1 %s gestohlen." % Res.NAMES[int(cards[0])]) if not cards.is_empty() else "1 Karte gestohlen."
 		"ability":
 			text = "%s nutzt %s." % [game.players[d.player].display_name(), game.players[d.player].ability().get("name", "")]
 	if text != "":

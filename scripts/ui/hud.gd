@@ -13,6 +13,7 @@ const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
+const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
@@ -53,6 +54,10 @@ var prompt_in_column := false
 var dialogs_right := false
 
 var _players_row: Control
+## Offene Rohstoffe je Spieler (ResStrip) rechts neben der Tafel; leer, wenn die Option aus ist.
+var _res_strips: Array = []
+## Option „Rohstoffe offen“ (Standard an); aus = klassisch verdeckt, nur die Kartenzahl auf der Tafel.
+var open_res := true
 ## Angebot: Farben der Spuren, Kartengröße, Knöpfe (für die Maus) und der Knopf unter der Maus.
 const OFFER_CARD := Vector2(52, 72)
 const OFFER_LANE_W := 340.0
@@ -348,6 +353,7 @@ func update_players(game) -> void:
 			_players_row.add_child(Control.new())
 	_player_count = n
 	_active = int(game.active)
+	_update_res_strips(game)
 	for p in game.players:
 		var sig := _tile_sig(game, p)
 		if sig == _tile_sigs[p.index]:
@@ -360,6 +366,33 @@ func update_players(game) -> void:
 		_players_row.remove_child(old)
 		old.queue_free()
 	_place_column_prompt()
+
+
+## Offene Rohstoffe: je Spieler eine feste Leiste rechts neben der Tafel (wandert mit der Tafel am Zug ein Stück
+## nach rechts); Zahlen ändern sich in der Leiste, die Leiste selbst wird nie neu gebaut.
+func _update_res_strips(game) -> void:
+	var n: int = game.players.size() if open_res else 0
+	while _res_strips.size() > n:
+		var old: Control = _res_strips.pop_back()
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	while _res_strips.size() < n:
+		var strip = ResStrip.new()
+		strip.name = "Rohstoffe%d" % _res_strips.size()
+		_players_row.add_sibling(strip)
+		_res_strips.append(strip)
+	for i in n:
+		var strip: Control = _res_strips[i]
+		strip.position = _players_row.position + _tile_pos(i) + Vector2(TILE.x + 6.0, (TILE.y - strip.size.y) * 0.5)
+		strip.set_counts(game.players[i].res)
+
+
+## Für Effekte: Bildpunkt der offenen Münze von Rohstoff r bei Spieler i (sonst der Kartenrücken).
+func res_anchor(i: int, r: int) -> Vector2:
+	if i >= 0 and i < _res_strips.size():
+		var strip: Control = _res_strips[i]
+		return strip.get_global_transform_with_canvas() * strip.coin_center(r)
+	return player_anchor(i)
 
 
 ## Alles, was eine Spielertafel zeigt; gleiche Signatur = Tafel bleibt stehen.
@@ -457,7 +490,8 @@ func _plaque(sym: String, num: String, px: float, big := false, border: Color = 
 
 # --- Hand ------------------------------------------------------------------------
 
-func show_hand(game, p: int) -> void:
+## show_dev = false: Entwicklungskarten verdeckt (Option „nur beim Halten“), Rohstoffe bleiben sichtbar.
+func show_hand(game, p: int, show_dev := true) -> void:
 	if p < 0:
 		_hand_panel.visible = false
 		return
@@ -482,6 +516,10 @@ func show_hand(game, p: int) -> void:
 		if int(c.turn) >= game.turn_number and t != "victory_point":
 			fresh[t] = fresh.get(t, 0) + 1
 	_hand_dev.add_theme_constant_override("separation", 3 if counts.size() <= 3 else -8)
+	if not show_dev and not counts.is_empty():
+		# Verdeckt: nur Kartenrücken mit der Anzahl, Arten bleiben geheim.
+		_hand_dev.add_child(GameCard.back(UITheme.BRASS, pl.dev_cards.size(), DEV_CARD))
+		return
 	for t in Res.DEV_TYPES:
 		if not counts.has(t):
 			continue

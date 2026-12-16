@@ -850,7 +850,7 @@ func _refresh() -> void:
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_board_label.text = _board_text()
-	_option_label.text = "Karten nur beim Halten zeigen: %s" % ("an" if _hold_to_show else "aus")
+	_option_label.text = "Entwicklungskarten nur beim Halten zeigen: %s" % ("an" if _hold_to_show else "aus")
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:

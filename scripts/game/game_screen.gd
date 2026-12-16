@@ -173,6 +173,7 @@ func _begin() -> void:
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
+	hud.open_res = bool(options.get("open_res", true))
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
 	fx = Fx.new()
@@ -298,9 +299,11 @@ func _result(r: Dictionary) -> bool:
 func _refresh() -> void:
 	view.sync(game)
 	hud.update_players(game)
-	var show: bool = revealed_for >= 0 and mode != "cover" and not _cards_hidden()
+	# Rohstoffe offen: die Option „nur beim Halten“ verdeckt nur noch die Entwicklungskarten.
+	var hidden := _cards_hidden()
+	var show: bool = revealed_for >= 0 and mode != "cover" and (hud.open_res or not hidden)
 	if show:
-		hud.show_hand(game, revealed_for)
+		hud.show_hand(game, revealed_for, not hidden)
 	else:
 		hud.hide_hand()
 	_apply_privacy()
@@ -314,7 +317,10 @@ func _cards_hidden() -> bool:
 
 
 ## Auswahlfenster mit eigenen Karten (Kartentypen, Bestände) gelten als privat.
-func _mark_private(w: Control) -> void:
+## Mit offenen Rohstoffen sind Rohstoff-Auswahlen öffentlich; privat bleibt nur, was Entwicklungskarten zeigt.
+func _mark_private(w: Control, dev := false) -> void:
+	if hud.open_res and not dev:
+		return
 	w.set_meta("private", true)
 	_apply_privacy()
 
@@ -1008,7 +1014,7 @@ func _play_dev_flow(p: int) -> void:
 	for t in game.playable_dev_types(p):
 		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t]})
 	var m = _menu("Welche Karte?", items)
-	_mark_private(m)
+	_mark_private(m, true)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
 	m.confirmed.connect(_on_dev_chosen)
 
@@ -1499,7 +1505,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s versetzt den Sturm auf %s%s." % [_name(d.player), Res.TERRAIN_NAMES[h.terrain], (" (%d)" % h.number) if h.number > 0 else ""]
 		"stolen":
 			var c: int = d.get("count", 1)
-			text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
+			if hud.open_res and not d.get("cards", []).is_empty():
+				var names := PackedStringArray()
+				for r in d.cards:
+					names.append("1 " + Res.NAMES[int(r)])
+				text = "%s zieht bei %s: %s gestohlen." % [_name(d.player), _name(d.victim), ", ".join(names)]
+			else:
+				text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
 		"dev_bought":
 			text = "%s kauft eine Entwicklungskarte." % _name(d.player)
 		"dev_played":
