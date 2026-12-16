@@ -1,0 +1,126 @@
+extends RefCounted
+## Erkennt die Art eines Eingabegeräts aus Name und GUID (SDL) und liefert die Anzeige dazu.
+## Reine Funktionen, damit Tests sie ohne angeschlossene Controller prüfen können.
+##
+## Typen: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, generic, keyboard.
+## Tasten werden im ganzen Spiel nach Lage gezeigt (Designkonzept v2, Abschnitt 6): Bestätigen ist
+## immer die untere Taste der Raute, Zurück die rechte. So wird kein Gerät falsch beschriftet.
+
+const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
+
+## USB-Herstellerkennungen (in der SDL-GUID an Stelle 8–11, Byte-Reihenfolge vertauscht).
+const VENDOR_NINTENDO := 0x057e
+const VENDOR_SONY := 0x054c
+const VENDOR_MICROSOFT := 0x045e
+## Nintendo-Produktkennungen.
+const PRODUCT_JOYCON_L := 0x2006
+const PRODUCT_JOYCON_R := 0x2007
+const PRODUCT_JOYCON_PAIR := 0x2008
+const PRODUCT_PRO := 0x2009
+
+const NAMES := {
+	"joycon_l": "Joy-Con (L)",
+	"joycon_r": "Joy-Con (R)",
+	"joycon_pair": "Joy-Con-Paar",
+	"pro": "Pro Controller",
+	"xbox": "Xbox-Controller",
+	"playstation": "PlayStation-Controller",
+	"generic": "Controller",
+	"keyboard": "Tastatur",
+}
+
+## Lage der Taste je Befehl in der Raute: 0 oben, 1 rechts, 2 unten, 3 links.
+const POSITION := {&"accept": 2, &"back": 1, &"x": 3, &"y": 0}
+
+## Tastatur: Beschriftung der Taste je Befehl (siehe InputRouter.KEYS).
+const KEY_LABELS := {
+	&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"start": "Tab",
+	&"lb": "Q", &"rb": "E", &"left": "⯇", &"right": "⯈", &"up": "⯅", &"down": "⯆",
+}
+
+
+## Typ aus Gerätename und GUID; device = KEYBOARD ergibt immer "keyboard".
+static func detect(device: int, joy_name: String, guid := "") -> String:
+	if device == KEYBOARD:
+		return "keyboard"
+	var n := joy_name.to_lower()
+	var ids := ids_from_guid(guid)
+	var vendor: int = ids.vendor
+	var product: int = ids.product
+	# Joy-Cons zuerst: „Joy-Con (L/R)“ enthält sowohl „(l“ als auch „r)“.
+	if n.contains("joy-con") or n.contains("joycon") or (vendor == VENDOR_NINTENDO and product in [PRODUCT_JOYCON_L, PRODUCT_JOYCON_R, PRODUCT_JOYCON_PAIR]):
+		if n.contains("l/r") or n.contains("combined") or n.contains("pair") or product == PRODUCT_JOYCON_PAIR:
+			return "joycon_pair"
+		if n.contains("(l)") or n.ends_with(" l") or n.contains("left") or product == PRODUCT_JOYCON_L:
+			return "joycon_l"
+		if n.contains("(r)") or n.ends_with(" r") or n.contains("right") or product == PRODUCT_JOYCON_R:
+			return "joycon_r"
+		return "joycon_pair"
+	if n.contains("pro controller") or (vendor == VENDOR_NINTENDO and product == PRODUCT_PRO):
+		return "pro"
+	if n.contains("nintendo") or n.contains("switch") or vendor == VENDOR_NINTENDO:
+		return "pro"
+	if n.contains("xbox") or n.contains("xinput") or n.contains("x-box") or vendor == VENDOR_MICROSOFT:
+		return "xbox"
+	for key in ["playstation", "dualsense", "dualshock", "ps3", "ps4", "ps5", "sony", "wireless controller"]:
+		if n.contains(key):
+			return "playstation"
+	if vendor == VENDOR_SONY:
+		return "playstation"
+	return "generic"
+
+
+## Hersteller- und Produktkennung aus einer SDL-GUID (32 Hex-Zeichen); 0, wenn nicht lesbar.
+static func ids_from_guid(guid: String) -> Dictionary:
+	var g := guid.strip_edges().to_lower()
+	if g.length() < 20 or not g.is_valid_hex_number():
+		return {"vendor": 0, "product": 0}
+	return {"vendor": _le16(g.substr(8, 4)), "product": _le16(g.substr(16, 4))}
+
+
+static func _le16(hex4: String) -> int:
+	return (hex4.substr(2, 2) + hex4.substr(0, 2)).hex_to_int()
+
+
+## Anzeigename des Typs („Joy-Con (L)“, „Tastatur“ …).
+static func display_name(kind: String) -> String:
+	return NAMES.get(kind, NAMES.generic)
+
+
+## Wird das Gerät quer gehalten (einzelner Joy-Con)?
+static func is_sideways(kind: String) -> bool:
+	return kind == "joycon_l" or kind == "joycon_r"
+
+
+## Beschriftung der Start-Taste.
+static func start_label(kind: String) -> String:
+	match kind:
+		"keyboard":
+			return "Tab"
+		"joycon_l":
+			return "−"
+		"joycon_r", "joycon_pair", "pro":
+			return "+"
+		"playstation":
+			return "Options"
+		"xbox":
+			return "Menü"
+	return "Start"
+
+
+## Kurzer Text für einen Befehl, z. B. in Fließtext („Enter“, „+“); Gamepads: Lage-Wort.
+static func short_label(kind: String, cmd: StringName) -> String:
+	if kind == "keyboard":
+		return KEY_LABELS.get(cmd, str(cmd))
+	if cmd == &"start":
+		return start_label(kind)
+	match cmd:
+		&"accept":
+			return "unten"
+		&"back":
+			return "rechts"
+		&"x":
+			return "links"
+		&"y":
+			return "oben"
+	return str(cmd)

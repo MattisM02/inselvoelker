@@ -4,6 +4,8 @@ extends PanelContainer
 ## B oder „Zurück“ schließt. Beim Schließen wird gespeichert (closed liefert die Werte).
 
 signal closed(settings: Dictionary)
+## Nur mit show_quit: „Spiel beenden“ gewählt (Optionen sind dann schon gespeichert).
+signal quit_requested(settings: Dictionary)
 
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -15,6 +17,7 @@ const LABELS := {
 	"hold_to_show": "Karten nur beim Halten zeigen",
 	"board": "Brettgröße (Vorgabe)",
 	"back": "Zurück",
+	"quit": "Spiel beenden",
 }
 const HINTS := {
 	"music": "⯇ ⯈: leiser / lauter",
@@ -22,12 +25,21 @@ const HINTS := {
 	"hold_to_show": "Eigene Karten nur sichtbar, solange Y gehalten wird. A oder ⯇ ⯈: an / aus",
 	"board": "Vorauswahl in der Lobby, dort weiter änderbar. ⯇ ⯈: wechseln",
 	"back": "A: speichern und zurück",
+	"quit": "A: Inselvölker beenden",
 }
 
 var values: Dictionary = Settings.defaults()
 ## Pfad zum Speichern; leer = nicht speichern (Tests).
 var save_path := Settings.PATH
 var _index := 0
+## Zeilen dieser Liste; mit show_quit kommt „Spiel beenden“ dazu (Hauptmenü).
+var rows: Array = ROWS.duplicate()
+var show_quit := false:
+	set(v):
+		show_quit = v
+		rows = ROWS.duplicate()
+		if v:
+			rows.append("quit")
 var _list: VBoxContainer
 var _hint: Label
 
@@ -57,15 +69,15 @@ func setup(current: Dictionary) -> void:
 
 
 func current_row() -> String:
-	return ROWS[_index]
+	return rows[_index]
 
 
 func handle(cmd: StringName) -> void:
 	match cmd:
 		&"up":
-			_index = wrapi(_index - 1, 0, ROWS.size())
+			_index = wrapi(_index - 1, 0, rows.size())
 		&"down":
-			_index = wrapi(_index + 1, 0, ROWS.size())
+			_index = wrapi(_index + 1, 0, rows.size())
 		&"left":
 			_change(-1)
 		&"right":
@@ -73,6 +85,10 @@ func handle(cmd: StringName) -> void:
 		&"accept":
 			if current_row() == "back":
 				_close()
+				return
+			if current_row() == "quit":
+				_save()
+				quit_requested.emit(values.duplicate())
 				return
 			_change(1)
 		&"back":
@@ -97,11 +113,15 @@ func _change(step: int) -> void:
 
 
 func _close() -> void:
+	_save()
+	closed.emit(values.duplicate())
+
+
+func _save() -> void:
 	if save_path != "":
 		var err := Settings.save_settings(values, save_path)
 		if err != OK:
 			push_warning("Optionen nicht gespeichert (%s)" % error_string(err))
-	closed.emit(values.duplicate())
 
 
 func value_text(key: String) -> String:
@@ -119,8 +139,8 @@ func value_text(key: String) -> String:
 func _render() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	for i in ROWS.size():
-		var key: String = ROWS[i]
+	for i in rows.size():
+		var key: String = rows[i]
 		var row := PanelContainer.new()
 		var sb := StyleBoxFlat.new()
 		sb.set_corner_radius_all(6)

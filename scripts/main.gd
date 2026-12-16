@@ -1,5 +1,6 @@
 extends Node
 ## Einstieg: Hauptmenü -> Beitritts- und Volksauswahl -> Partie -> zurück zur Auswahl.
+## Menü und Lobby teilen sich einen Hintergrund (menu_backdrop.gd), der beim Wechsel stehen bleibt.
 ## Aus dem Hauptmenü auch Tutorial und Optionen; aus der Partie über das Pausemenü zurück ins Hauptmenü.
 ## Jeder Bildschirm wird neu erzeugt, damit nie zwei gleichzeitig auf Controller reagieren.
 
@@ -9,9 +10,19 @@ const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
+
+## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
+const FADE_TIME := 0.2
 
 var _menu_layer: CanvasLayer
 var _lobby_layer: CanvasLayer
+## Hintergrund für Menü und Lobby (unscharfe Insel, Holzrahmen); bleibt zwischen beiden bestehen.
+var _backdrop_layer: CanvasLayer
+var _fade_layer: CanvasLayer
+var _fade: ColorRect
+var _fade_tween: Tween
 var _game
 var _tutorial
 ## Fester Spiel-Seed für Tests; -1 = zufällig (normales Spiel).
@@ -25,7 +36,20 @@ func _ready() -> void:
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
 	Settings.apply_audio(settings)
+	_fade_layer = CanvasLayer.new()
+	_fade_layer.layer = 100
+	add_child(_fade_layer)
+	_fade = ColorRect.new()
+	_fade.color = UiTheme.WOOD_DARK
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.modulate.a = 0.0
+	_fade_layer.add_child(_fade)
 	_show_menu()
+
+
+func _exit_tree() -> void:
+	Crest.clear_cache()
 
 
 ## Aktueller Bildschirm: "menu", "lobby", "game" oder "tutorial".
@@ -37,6 +61,40 @@ func screen() -> String:
 	if _lobby_layer != null:
 		return "lobby"
 	return "menu"
+
+
+## Hintergrund für Menü und Lobby anlegen (falls noch nicht da).
+func _ensure_backdrop() -> void:
+	if is_instance_valid(_backdrop_layer):
+		return
+	_backdrop_layer = CanvasLayer.new()
+	_backdrop_layer.layer = -1
+	add_child(_backdrop_layer)
+	_backdrop_layer.add_child(MenuBackdrop.new())
+
+
+func _free_backdrop() -> void:
+	if is_instance_valid(_backdrop_layer):
+		_backdrop_layer.queue_free()
+	_backdrop_layer = null
+
+
+## Hintergrund-Ansicht (für Tests); null im Spiel und Tutorial.
+func backdrop():
+	if is_instance_valid(_backdrop_layer) and _backdrop_layer.get_child_count() > 0:
+		return _backdrop_layer.get_child(0)
+	return null
+
+
+## Kurz aus dunklem Holz einblenden (neuer Bildschirm), ohne Eingaben zu blockieren.
+func _fade_in(from := 1.0) -> void:
+	if _fade == null:
+		return
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade.modulate.a = from
+	_fade_tween = create_tween()
+	_fade_tween.tween_property(_fade, "modulate:a", 0.0, FADE_TIME).set_ease(Tween.EASE_OUT)
 
 
 func _clear_screens() -> void:
@@ -55,6 +113,10 @@ func _clear_screens() -> void:
 
 func _show_menu() -> void:
 	_clear_screens()
+	_ensure_backdrop()
+	Audio.attach(null)
+	Audio.set_music("menu")
+	_fade_in(0.5)
 	_menu_layer = CanvasLayer.new()
 	add_child(_menu_layer)
 	var menu = MainMenu.new()
@@ -67,11 +129,15 @@ func _show_menu() -> void:
 	menu.tutorial_requested.connect(func():
 		settings = menu.settings
 		_start_tutorial.call_deferred())
-	menu.quit_requested.connect(func(): get_tree().quit())
+	menu.quit_requested.connect(func(): Audio.quit_game())
 
 
 func _show_lobby() -> void:
 	_clear_screens()
+	_ensure_backdrop()
+	Audio.attach(null)
+	Audio.set_music("menu")
+	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
 	var lobby = Lobby.new()
@@ -84,6 +150,8 @@ func _show_lobby() -> void:
 
 func _start_game(seats: Array, options: Dictionary) -> void:
 	_clear_screens()
+	_free_backdrop()
+	_fade_in()
 	_game = GameScreen.new()
 	add_child(_game)
 	_game.finished.connect(_show_lobby.call_deferred)
@@ -93,6 +161,8 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 
 func _start_tutorial() -> void:
 	_clear_screens()
+	_free_backdrop()
+	_fade_in()
 	_tutorial = Tutorial.new()
 	add_child(_tutorial)
 	_tutorial.finished.connect(_show_menu.call_deferred)

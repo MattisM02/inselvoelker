@@ -14,6 +14,8 @@ const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -59,6 +61,7 @@ func _initialize() -> void:
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
 		_current = t
@@ -1357,10 +1360,10 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
-	eq(a._music.bus, Settings.BUS_MUSIC, "Musik läuft auf dem Musik-Bus")
+	eq(str(AudioServer.get_bus_send(AudioServer.get_bus_index(a._music.bus))), Settings.BUS_MUSIC, "Musik läuft über den Musik-Bus (Optionen-Lautstärke)")
 	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
 	Settings.apply_audio({"music": 5, "sfx": 0})
 	check(AudioServer.is_bus_mute(si), "Option Effekte 0 schaltet die Effekte stumm")
@@ -1594,3 +1597,131 @@ func test_theme_fonts_and_panels() -> void:
 	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
 	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+
+
+# --- Controller und Beitritt ---------------------------------------------------
+
+func test_controller_type() -> void:
+	# Namen, wie SDL/Godot sie unter Windows liefern, und GUIDs mit Hersteller-/Produktkennung.
+	var cases := [
+		[0, "Nintendo Switch Joy-Con (L)", "", "joycon_l"],
+		[0, "Nintendo Switch Joy-Con (R)", "", "joycon_r"],
+		[0, "Joy-Con (L)", "", "joycon_l"],
+		[0, "Joy-Con (R)", "", "joycon_r"],
+		[0, "Nintendo Switch Joy-Con (L/R)", "", "joycon_pair"],
+		[0, "Nintendo Switch Joy-Con Combined", "", "joycon_pair"],
+		[0, "Nintendo Switch Pro Controller", "", "pro"],
+		[0, "Pro Controller", "", "pro"],
+		[0, "Xbox Series X Controller", "", "xbox"],
+		[0, "XInput Controller", "", "xbox"],
+		[0, "Xbox 360 Controller", "", "xbox"],
+		[0, "PS4 Controller", "", "playstation"],
+		[0, "PS5 Controller", "", "playstation"],
+		[0, "DualSense Wireless Controller", "", "playstation"],
+		[0, "Wireless Controller", "", "playstation"],
+		[0, "USB Gamepad", "", "generic"],
+		[0, "", "", "generic"],
+		[-1, "", "", "keyboard"],
+		# Nur GUID bekannt (Name leer oder allgemein): Nintendo 057e / Sony 054c / Microsoft 045e.
+		[0, "", "030000007e0500000620000000000000", "joycon_l"],
+		[0, "", "030000007e0500000720000000000000", "joycon_r"],
+		[0, "", "030000007e0500000920000000000000", "pro"],
+		[0, "Controller", "030000004c050000e60c000000000000", "playstation"],
+		[0, "Controller", "030000005e040000e002000000000000", "xbox"],
+		[0, "Controller", "zz", "generic"],
+	]
+	for c in cases:
+		eq(ControllerType.detect(c[0], c[1], c[2]), c[3], "erkannt: '%s' %s" % [c[1], c[2]])
+	var ids: Dictionary = ControllerType.ids_from_guid("030000007e0500000920000000000000")
+	eq(ids.vendor, 0x057e, "GUID: Hersteller Nintendo")
+	eq(ids.product, 0x2009, "GUID: Produkt Pro Controller")
+	for kind in ["joycon_l", "joycon_r", "joycon_pair", "pro", "xbox", "playstation", "generic", "keyboard"]:
+		check(ControllerType.display_name(kind) != "", "Anzeigename für %s" % kind)
+		check(ControllerType.start_label(kind) != "", "Start-Beschriftung für %s" % kind)
+	eq(ControllerType.start_label("joycon_l"), "−", "linker Joy-Con: Minus")
+	eq(ControllerType.start_label("joycon_r"), "+", "rechter Joy-Con: Plus")
+	check(ControllerType.is_sideways("joycon_l") and not ControllerType.is_sideways("pro"), "quer gehalten nur einzelne Joy-Cons")
+	eq(ControllerType.POSITION[&"accept"], 2, "Bestätigen = untere Taste")
+	eq(ControllerType.POSITION[&"back"], 1, "Zurück = rechte Taste")
+
+
+
+class FakeGame:
+	var winner := -1
+	var players := [0, 0, 0, 0]
+	var vps := [0, 0, 0, 0]
+	## Verdeckte Siegpunkte (Karten) zählen nicht für die Musik.
+	var hidden := [0, 0, 0, 0]
+
+	func public_vp(p: int) -> int:
+		return vps[p]
+
+	func total_vp(p: int) -> int:
+		return vps[p] + hidden[p]
+
+
+func test_music_moods() -> void:
+	eq(AudioScript.mood_for(null), "menu", "ohne Partie: Menümusik")
+	var g := FakeGame.new()
+	g.vps = [2, 4, 3, 1]
+	eq(AudioScript.mood_for(g), "game", "Führender bis 4 Punkte: Spiel")
+	g.hidden = [0, 4, 0, 0]
+	eq(AudioScript.mood_for(g), "game", "verdeckte Siegpunkte verraten nichts")
+	g.hidden = [0, 0, 0, 0]
+	g.vps = [5, 4, 3, 1]
+	eq(AudioScript.mood_for(g), "midgame", "Führender 5–7: Mittelspiel")
+	g.vps = [5, 8, 3, 1]
+	eq(AudioScript.mood_for(g), "endgame", "Führender ab 8: Endspiel")
+	g.winner = 1
+	eq(AudioScript.mood_for(g), "victory", "Sieger: Siegmusik")
+	for mood in ["menu", "game", "midgame", "endgame", "victory"]:
+		check(AudioScript.MUSIC.has(mood), "Musikanlass %s hat Dateinamen" % mood)
+		var path := AudioScript.music_path(mood)
+		check(path == "" or ResourceLoader.exists(path), "Musik für %s: vorhandene Datei oder still" % mood)
+	var a = AudioScript.new()
+	a.set_music("menu")
+	eq(a.music_mood, "menu", "Anlass gesetzt")
+	a.set_music("game")
+	eq(a.music_mood, "game", "Wechsel zum Spiel")
+	check(not a._music.playing and not a._music_old.playing, "headless: keine Musikwiedergabe")
+	a.play_storm_sting()
+	check(not a._sting.playing, "headless: kein Einwurf")
+	# Sturm-Absenkung auf eigenem Bus, unabhängig von der Überblendung der Abspieler.
+	var pieces := AudioServer.get_bus_index(AudioScript.PIECES_BUS)
+	check(pieces >= 0, "Bus Musikstuecke vorhanden")
+	eq(str(AudioServer.get_bus_send(pieces)), Settings.BUS_MUSIC, "Musikstuecke sendet in Musik")
+	eq(a._music.bus, AudioScript.PIECES_BUS, "Stücke laufen über Musikstuecke")
+	eq(a._music_old.bus, AudioScript.PIECES_BUS, "auch der ausklingende Abspieler")
+	eq(a._sting.bus, Settings.BUS_MUSIC, "Einwurf direkt auf Musik (wird nicht mit abgesenkt)")
+	a._duck(AudioScript.STING_DUCK_DB)
+	eq(a.duck_db, AudioScript.STING_DUCK_DB, "Absenkung gesetzt")
+	eq(AudioServer.get_bus_volume_db(pieces), AudioScript.STING_DUCK_DB, "Absenkung auf dem Bus")
+	a.set_music("endgame")
+	a.set_music("victory")
+	eq(AudioServer.get_bus_volume_db(pieces), AudioScript.STING_DUCK_DB, "Überblendung hebt die Absenkung nicht auf")
+	a._unduck()
+	eq(AudioServer.get_bus_volume_db(pieces), 0.0, "nach dem Einwurf wieder volle Lautstärke")
+	a.stop_music()
+	eq(a.music_mood, "", "Musik gestoppt")
+	a.free()
+
+
+func test_crest_cut_out() -> void:
+	# Heller Hintergrund, darin ein dunkler Ring (Wappenkontur), innen wieder hell (Wappenfläche).
+	var n := Crest.SIZE
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var bg := Color("#fbf3e2")
+	img.fill(bg)
+	var c := Vector2(n, n) * 0.5
+	for y in n:
+		for x in n:
+			var d := Vector2(x, y).distance_to(c)
+			if d < n * 0.3 and d > n * 0.25:
+				img.set_pixel(x, y, Color("#3a2416"))
+	var out := Crest.cut_out(img)
+	eq(out.get_format(), Image.FORMAT_RGBA8, "Ergebnis mit Alphakanal")
+	check(out.get_pixel(2, 2).a == 0.0, "Hintergrund außen durchsichtig")
+	check(out.get_pixel(n / 2, n / 2).a == 1.0, "helle Fläche innerhalb der Kontur bleibt")
+	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
+	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
+	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
