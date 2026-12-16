@@ -893,11 +893,11 @@ func _refresh_footer() -> void:
 	else:
 		pairs = [[&"y", "Kartenoption"]]
 	if can_human:
-		pairs.append([&"up", "Mensch dazu (gleicher Controller)"])
+		pairs.append([&"up", "+ Mensch"])
 	if shared:
-		pairs.append([&"down", "Mensch weg"])
+		pairs.append([&"down", "− Mensch"])
 	if can_bot:
-		pairs.append([&"x", "Computer dazu"])
+		pairs.append([&"x", "+ Computer"])
 	if has_bot:
 		pairs.append([&"rb", "Bot-Volk"])
 		pairs.append([&"lb", "Bot entfernen"])

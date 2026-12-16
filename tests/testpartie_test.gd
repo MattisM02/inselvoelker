@@ -9,6 +9,7 @@ extends Node
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const KB := -1
 const FRAME_CAP := 60000
@@ -143,7 +144,8 @@ func test_full_game() -> void:
 	await _new_main()
 	if not check(await wait_screen("menu"), "Hauptmenü erreicht"):
 		return
-	# Hauptmenü: Testpartie ist der letzte Eintrag (hoch = von Spielen aus umbrechen).
+	# Hauptmenü: Testpartie ist der vorletzte Eintrag (hoch = von Spielen aus umbrechen).
+	press(&"up")
 	press(&"up")
 	press(&"accept")
 	var menu = _main.get("_menu_layer").get_child(0)
@@ -436,6 +438,11 @@ func test_duo_full_game() -> void:
 	var peeked := false
 	var did_offer := false
 	var did_seven := false
+	var seven_active := -1
+	var discarded := {}
+	gs.game.event.connect(func(kind, d):
+		if kind == "discarded":
+			discarded[int(d.player)] = true)
 	var frame := 0
 	while gs.game.phase != Game.Phase.GAME_OVER and frame < FRAME_CAP:
 		frame += 1
@@ -465,6 +472,7 @@ func test_duo_full_game() -> void:
 			"rolling":
 				if not did_seven and g.active in [0, 1] and g.turn_number > 4:
 					did_seven = true
+					seven_active = int(g.active)
 					g.debug_give(0, 2)
 					g.debug_give(1, 2)
 					gs.forced_roll = 7
@@ -497,7 +505,9 @@ func test_duo_full_game() -> void:
 	check(covers.has(0) and covers.has(1), "Abdeckbild vor dem Zug beider Menschen")
 	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
 	check(offers_answered >= 1, "Angebot beantwortet")
-	check(did_seven and discard_covers.has(0) and discard_covers.has(1), "Abwurf bei 7 für beide Menschen nacheinander mit Abdeckbild")
+	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab")
+	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
+	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
 	await frames(2)
