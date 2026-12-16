@@ -10,6 +10,8 @@ const Sim = preload("res://tests/sim.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
 const Codec = preload("res://scripts/ai/rl_codec.gd")
+const SaveGame = preload("res://scripts/core/save_game.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const BcRecorder = preload("res://tests/bc_recorder.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
@@ -65,7 +67,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -2875,3 +2877,142 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+# --- Spielstände ---------------------------------------------------------------------
+
+## Speichern -> Laden ergibt in jeder Phase denselben Zustand; die geladene Partie spielt identisch weiter.
+func test_save_roundtrip() -> void:
+	for gi in 3:
+		var g = Game.new()
+		g.setup(cfg, P4.duplicate(), 700 + gi)
+		g.begin_start_roll()
+		var bot_a = Bot.new(gi)
+		var phases := {}
+		var mismatches := 0
+		var steps := 0
+		while g.phase != Game.Phase.GAME_OVER and steps < 6000:
+			steps += 1
+			phases[g.phase] = true
+			if steps % 7 == 0:
+				var d: Dictionary = SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g)))
+				var r: Dictionary = SaveGame.from_dict(d, cfg)
+				if r.game == null:
+					check(false, "Laden fehlgeschlagen: " + r.err)
+					break
+				if SaveGame.state_hash(r.game) != SaveGame.state_hash(g):
+					mismatches += 1
+				# Ab hier mit der geladenen Partie weiter (gleicher Zufall); die alte läuft zum Vergleich mit.
+				var bot_b = Bot.new(0)
+				bot_b.rng.state = bot_a.rng.state
+				bot_b.rng.seed = bot_a.rng.seed
+				bot_b.rng.state = bot_a.rng.state
+				bot_b.traded_this_turn = bot_a.traded_this_turn
+				bot_b.actions_this_turn = bot_a.actions_this_turn
+				bot_b._turn_seen = bot_a._turn_seen
+				var ra: Dictionary = _save_drive(bot_a, g)
+				var rb: Dictionary = _save_drive(bot_b, r.game)
+				if ra.ok != rb.ok or SaveGame.state_hash(g) != SaveGame.state_hash(r.game):
+					mismatches += 1
+				g = r.game
+				bot_a = bot_b
+				continue
+			_save_drive(bot_a, g)
+		eq(mismatches, 0, "Partie %d: Zustand nach Laden identisch" % gi)
+		eq(g.phase, Game.Phase.GAME_OVER, "Partie %d: geladene Partie läuft bis zum Sieg" % gi)
+		for ph in [Game.Phase.START_ROLL, Game.Phase.SETUP_SETTLEMENT, Game.Phase.SETUP_ROAD, Game.Phase.ROLL, Game.Phase.MAIN]:
+			check(phases.has(ph), "Partie %d: Phase %d gesehen" % [gi, ph])
+		check(conserved(g), "Partie %d: Erhaltung" % gi)
+	# Gezielt: offene 7 (Abwurf), Sturm, Ziehen, Angebot, Gratis-Straßen, diese Runde gekaufte Karte.
+	var g2 = fresh(31)
+	give(g2, HL, arr(4, 4, 4, 4, 4))
+	give(g2, BV, arr(5, 5, 0, 0, 0))
+	g2.phase = Game.Phase.ROLL
+	g2.roll(7)
+	eq(g2.phase, Game.Phase.DISCARD, "Abwurf offen")
+	_roundtrip(g2, "Abwurf")
+	var g3 = fresh(32)
+	give(g3, HL, arr(1, 0, 1, 1, 1))
+	g3.phase = Game.Phase.MAIN
+	g3.buy_dev()
+	_roundtrip(g3, "gekaufte Karte")
+	var r3: Dictionary = SaveGame.from_dict(SaveGame.to_dict(g3), cfg)
+	eq(r3.game.players[HL].dev_cards, g3.players[HL].dev_cards, "Entwicklungskarte mit Kaufzug")
+	eq(r3.game.playable_dev_types(HL), g3.playable_dev_types(HL), "diese Runde gekauft: nicht spielbar")
+	g3.players[BV].res = arr(0, 0, 0, 0, 1)
+	g3.bank[4] -= 1
+	g3.propose_trade(BV, arr(1), arr(0, 0, 0, 0, 1))
+	_roundtrip(g3, "offenes Angebot")
+	# Kaputte Daten: kein Absturz, Fehlermeldung.
+	var bad: Dictionary = SaveGame.to_dict(g3)
+	bad.erase("phase")
+	check(SaveGame.from_dict(bad, cfg).game == null, "unvollständiger Stand wird abgelehnt")
+	var bad2: Dictionary = SaveGame.to_dict(g3)
+	bad2.version = 99
+	check(SaveGame.from_dict(bad2, cfg).game == null, "fremde Version wird abgelehnt")
+	var bad3: Dictionary = SaveGame.to_dict(g3)
+	bad3.board.terrains = ["forest"]
+	check(SaveGame.from_dict(bad3, cfg).game == null, "kaputtes Brett wird abgelehnt")
+	eq(SaveGame.decode("{ kaputt"), {}, "kaputter Text -> leer")
+
+
+## Bot-Zug, im Startwurf würfelt der Aktive um die Reihenfolge.
+func _save_drive(b, g) -> Dictionary:
+	if g.phase == Game.Phase.START_ROLL:
+		return g.roll_for_order()
+	return b.step(g)
+
+
+func _roundtrip(g, what: String) -> void:
+	var r: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+	if check(r.game != null, "%s: ladbar" % what):
+		eq(SaveGame.state_hash(r.game), SaveGame.state_hash(g), "%s: identisch" % what)
+		eq(r.game.phase, g.phase, "%s: Phase" % what)
+		eq(r.game.board.harbors.size(), g.board.harbors.size(), "%s: Häfen" % what)
+		eq(r.game.valid_settlement_spots(g.active).size(), g.valid_settlement_spots(g.active).size(), "%s: Bauplätze" % what)
+		for i in g.board.vertices.size():
+			if r.game.board.vertices[i].harbor != g.board.vertices[i].harbor or r.game.board.vertices[i].neighbors != g.board.vertices[i].neighbors:
+				check(false, "%s: Ecke %d gleich" % [what, i])
+				break
+
+
+## Plätze: atomar schreiben, Backup, nächster freier Platz, beschädigte Datei, Löschen.
+func test_save_slots() -> void:
+	var old: String = SaveSlots.dir
+	SaveSlots.dir = "user://test_saves"
+	for s in range(1, SaveSlots.SLOTS + 1):
+		SaveSlots.delete(s)
+	eq(SaveSlots.next_free(), 1, "leer: Platz 1 frei")
+	check(not SaveSlots.any(), "keine Stände")
+	var g = fresh(40)
+	var seats: Array = []
+	for i in 4:
+		seats.append({"device": i, "people": P4[i], "bot": i > 1})
+	var data := {"meta": SaveSlots.make_meta(g, seats), "state": SaveGame.to_dict(g), "seats": seats, "options": {"board": "standard"}}
+	eq(SaveSlots.write(1, data), "", "Platz 1 geschrieben")
+	eq(SaveSlots.write(1, data), "", "Platz 1 überschrieben")
+	check(FileAccess.file_exists(SaveSlots.path(1) + ".bak"), "Backup der letzten Version")
+	check(not FileAccess.file_exists(SaveSlots.path(1) + ".tmp"), "keine Zwischendatei übrig")
+	var info: Dictionary = SaveSlots.read(1)
+	eq(info.status, "ok", "lesbar")
+	eq(info.meta.players.size(), 4, "Karten-Daten: 4 Völker")
+	eq(SaveGame.state_hash(SaveGame.from_dict(info.data.state, cfg).game), SaveGame.state_hash(g), "Platz 1 identisch")
+	eq(SaveSlots.next_free(), 2, "nächster freier Platz 2")
+	for s in [2, 3, 4]:
+		SaveSlots.write(s, data)
+	eq(SaveSlots.next_free(), 0, "alle belegt")
+	var f := FileAccess.open(SaveSlots.path(3), FileAccess.WRITE)
+	f.store_string("{kaputt")
+	f.close()
+	eq(SaveSlots.read(3).status, "broken", "kaputte Datei -> beschädigt")
+	f = FileAccess.open(SaveSlots.path(2), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"format": SaveSlots.FORMAT, "version": 0, "payload": ""}))
+	f.close()
+	eq(SaveSlots.read(2).status, "broken", "alte Version -> beschädigt")
+	check(SaveSlots.latest() in [1, 4], "Fortsetzen nimmt einen lesbaren Stand")
+	SaveSlots.delete(3)
+	eq(SaveSlots.read(3).status, "empty", "gelöscht")
+	eq(SaveSlots.next_free(), 3, "gelöschter Platz wieder frei")
+	for s in range(1, SaveSlots.SLOTS + 1):
+		SaveSlots.delete(s)
+	SaveSlots.dir = old

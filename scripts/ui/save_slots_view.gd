@@ -1,0 +1,256 @@
+extends PanelContainer
+## Spielstände als vier Karten (Hauptmenü „Spiel laden“ bzw. Auswahl „Welcher Platz wird überschrieben?“).
+## Je Karte: Wappen der Völker mit offenen Siegpunkten, Zugnummer, Datum/Uhrzeit, Brett-Miniatur.
+## Bedienung nur über handle(cmd): ⯇ ⯈ wählt, A lädt bzw. überschreibt (mit Rückfrage), X löscht (mit Rückfrage),
+## B schließt bzw. bricht die Rückfrage ab.
+
+signal chosen(slot: int)
+signal closed
+
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
+const HexBoard = preload("res://scripts/core/hex_board.gd")
+
+## "load" oder "overwrite"
+var mode := "load"
+var infos: Array = []
+var index := 0
+## "" | "delete" | "overwrite": offene Rückfrage zur gewählten Karte.
+var confirm := ""
+var _row: HBoxContainer
+var _title: Label
+var _hint: Label
+var _cards: Array = []
+
+
+func _init() -> void:
+	UITheme.menu_panel(self)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	add_child(box)
+	_title = UITheme.title_label("Spiel laden", 30)
+	box.add_child(_title)
+	_row = HBoxContainer.new()
+	_row.add_theme_constant_override("separation", 14)
+	box.add_child(_row)
+	_hint = Label.new()
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_font_size_override("font_size", 20)
+	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	box.add_child(_hint)
+
+
+## Karten neu einlesen. select = Platz, der markiert sein soll (0 = erster sinnvoller).
+func setup(view_mode := "load", select := 0) -> void:
+	mode = view_mode
+	infos = SaveSlots.read_all()
+	confirm = ""
+	index = 0
+	if select > 0:
+		index = select - 1
+	else:
+		for i in infos.size():
+			if infos[i].status == "ok":
+				index = i
+				break
+	_title.text = "Spiel laden" if mode == "load" else "Alle Plätze belegt – welcher wird überschrieben?"
+	_render()
+
+
+func current_slot() -> int:
+	return index + 1
+
+
+func handle(cmd: StringName) -> void:
+	if infos.is_empty():
+		return
+	var info: Dictionary = infos[index]
+	if confirm != "":
+		match cmd:
+			&"accept":
+				var what := confirm
+				confirm = ""
+				if what == "delete":
+					SaveSlots.delete(current_slot())
+					Audio.play("leave", -6.0)
+					setup(mode, current_slot())
+					return
+				chosen.emit(current_slot())
+				return
+			&"back":
+				confirm = ""
+		_render()
+		return
+	match cmd:
+		&"left", &"up":
+			index = wrapi(index - 1, 0, infos.size())
+			Audio.play("ui_move", -6.0)
+		&"right", &"down":
+			index = wrapi(index + 1, 0, infos.size())
+			Audio.play("ui_move", -6.0)
+		&"accept", &"start":
+			if mode == "load":
+				if info.status == "ok":
+					chosen.emit(current_slot())
+					return
+				Audio.play("trade_no", -10.0)
+			else:
+				confirm = "overwrite"
+		&"x":
+			if info.status != "empty":
+				confirm = "delete"
+		&"back":
+			closed.emit()
+			return
+		_:
+			return
+	_render()
+
+
+## Maus: Karte unter dem Zeiger markieren; ein Klick wirkt wie A.
+func hover(pos: Vector2) -> StringName:
+	for i in _cards.size():
+		if Pointer.over(_cards[i], pos):
+			if i != index and confirm == "":
+				index = i
+				_render()
+			return &"accept"
+	return &""
+
+
+func _render() -> void:
+	for c in _row.get_children():
+		c.queue_free()
+	_cards.clear()
+	for i in infos.size():
+		var card := _card(infos[i], i == index)
+		_row.add_child(card)
+		_cards.append(card)
+	var info: Dictionary = infos[index] if not infos.is_empty() else {}
+	match confirm:
+		"delete":
+			_hint.text = "Platz %d wirklich löschen?  A: löschen · B: nein" % current_slot()
+		"overwrite":
+			_hint.text = "Platz %d überschreiben? Die Partie dort geht verloren.  A: ja · B: nein" % current_slot()
+		_:
+			var parts: Array[String] = []
+			if mode == "load":
+				parts.append("A: laden" if info.get("status") == "ok" else "")
+			else:
+				parts.append("A: diesen Platz überschreiben")
+			if info.get("status", "empty") != "empty":
+				parts.append("X: löschen")
+			parts.append("B: zurück")
+			_hint.text = "  ·  ".join(parts.filter(func(s): return s != ""))
+
+
+func _card(info: Dictionary, selected: bool) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(250, 330)
+	card.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD if selected else UITheme.BRASS_DARK,
+		UITheme.WOOD_LIGHT if selected else UITheme.WOOD, 4 if selected else 2))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+	var head := Label.new()
+	head.text = "Platz %d" % int(info.slot)
+	head.add_theme_font_override("font", UITheme.font_bold())
+	head.add_theme_font_size_override("font_size", 22)
+	head.add_theme_color_override("font_color", UITheme.GOLD if selected else UITheme.PARCHMENT)
+	box.add_child(head)
+	match str(info.status):
+		"empty":
+			box.add_child(_center_label("Frei", UITheme.PARCHMENT_DIM))
+			return card
+		"broken":
+			box.add_child(_center_label("⚠ Beschädigt", UITheme.WARN))
+			var why := UITheme.label(str(info.get("err", "")), "small", UITheme.PARCHMENT_DIM)
+			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(why)
+			return card
+	var meta: Dictionary = info.meta
+	var crests := GridContainer.new()
+	crests.columns = 4
+	crests.add_theme_constant_override("h_separation", 6)
+	for p in meta.get("players", []):
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		var tr := TextureRect.new()
+		tr.texture = Crest.texture(str(p.get("people", "")))
+		tr.custom_minimum_size = Vector2(48, 48)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		cell.add_child(tr)
+		var vp := Label.new()
+		vp.text = ("%d SP" % int(p.get("vp", 0))) + (" · PC" if bool(p.get("bot", false)) else "")
+		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vp.add_theme_font_size_override("font_size", 15)
+		vp.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		cell.add_child(vp)
+		crests.add_child(cell)
+	box.add_child(crests)
+	var preview := BoardPreview.new()
+	preview.tiles = meta.get("tiles", [])
+	preview.custom_minimum_size = Vector2(0, 130)
+	box.add_child(preview)
+	var turn := Label.new()
+	turn.text = "Zug %d" % int(meta.get("turn", 0))
+	turn.add_theme_font_size_override("font_size", 19)
+	turn.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	box.add_child(turn)
+	var when := Label.new()
+	when.text = date_text(int(info.saved_at))
+	when.add_theme_font_size_override("font_size", 16)
+	when.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	box.add_child(when)
+	return card
+
+
+func _center_label(text: String, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+## "16.12.2026, 14:05" in Ortszeit.
+static func date_text(unix: int) -> String:
+	if unix <= 0:
+		return ""
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var d := Time.get_datetime_dict_from_unix_time(unix + bias)
+	return "%02d.%02d.%d, %02d:%02d" % [d.day, d.month, d.year, d.hour, d.minute]
+
+
+## Kleine Brett-Vorschau: Landfelder in Feldfarben.
+class BoardPreview extends Control:
+	var tiles: Array = []
+
+	func _draw() -> void:
+		if tiles.is_empty():
+			return
+		var pts: Array = []
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for t in tiles:
+			var c: Vector2 = HexBoard.hex_center(Vector2i(int(t[0]), int(t[1])))
+			pts.append(c)
+			lo = lo.min(c)
+			hi = hi.max(c)
+		var span := (hi - lo) + Vector2(2.0, 2.0)
+		var s := minf(size.x / span.x, size.y / span.y)
+		var off := size * 0.5 - (lo + hi) * 0.5 * s
+		for k in tiles.size():
+			var col: Color = BoardView.TERRAIN_COLORS.get(str(tiles[k][2]), Color.GRAY)
+			var poly := PackedVector2Array()
+			for i in 6:
+				poly.append(off + HexBoard.corner(pts[k], i) * s * 0.96)
+			draw_colored_polygon(poly, col)

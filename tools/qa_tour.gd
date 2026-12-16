@@ -173,7 +173,7 @@ func _run() -> void:
 	await _shot("menue")
 	# Testpartie-Seite: vom ersten Eintrag so oft hinunter, bis „Testpartie“ gewählt ist (robust gegen neue Einträge).
 	var MainMenu = load("res://scripts/ui/main_menu.gd")
-	for it in MainMenu.ITEMS:
+	for it in MainMenu.items():  # sichtbare Einträge (ohne Spielstände kein Fortsetzen/Laden)
 		if it.id == "test":
 			break
 		press(&"down")

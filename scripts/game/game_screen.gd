@@ -22,6 +22,8 @@ const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const SaveGame = preload("res://scripts/core/save_game.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
@@ -95,6 +97,8 @@ var _bot_token := 0
 var _bot_fails := 0
 ## Testpartie: erzwungene Augenzahl für den nächsten Wurf (0 = Zufall).
 var forced_roll := 0
+## Speicherplatz dieser Partie (1..4); 0 = nicht speichern (Tutorial, Tests, Speichern abgeschaltet).
+var save_slot := 0
 var _debug_device := NO_DEVICE
 
 
@@ -122,8 +126,41 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		if is_bot(i):
 			bot = Bot.new(real_seed * 31 + 7, Bot.load_weights())
 			break
+	_begin()
+	# Neue Partie belegt ihren Platz sofort (main.gd hat ihn vorher gewählt).
+	if can_save():
+		save_now()
+
+
+## Partie aus einem Spielstand fortsetzen. data = {state, options, extra} (SaveSlots.read().data),
+## seat_list mit neu zugeordneten Geräten. Liefert "" oder eine Fehlermeldung (dann finished).
+func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
+	seats = seat_list
+	options = data.get("options", {}).duplicate()
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", str(options.get("board", "")))
+	var r: Dictionary = SaveGame.from_dict(data.get("state", {}), cfg) if not cfg.is_empty() else {"game": null, "err": "Konfiguration fehlerhaft."}
+	if r.game == null or r.game.players.size() != seats.size():
+		push_warning("Spielstand nicht ladbar: %s" % r.get("err", "Plätze passen nicht"))
+		finished.emit.call_deferred()
+		return str(r.get("err", "Plätze passen nicht."))
+	game = r.game
+	game.event.connect(_on_event)
+	Audio.attach(game)
+	save_slot = slot
+	var extra: Dictionary = data.get("extra", {})
+	for i in seats.size():
+		if is_bot(i):
+			bot = Bot.new(int(extra.get("bot_seed", 7)), Bot.load_weights())
+			bot.rng.state = int(extra.get("bot_state", bot.rng.state))
+			break
+	_begin()
+	return ""
+
+
+## Gemeinsamer Teil von start/start_loaded: Ansicht, HUD, Effekte, Eingaben, erster Schritt.
+func _begin() -> void:
 	if bot_delay < 0.0:
-		bot_delay = float(BOT_DELAY.get(str(opts.get("speed", "normal")), BOT_DELAY.normal))
+		bot_delay = float(BOT_DELAY.get(str(options.get("speed", "normal")), BOT_DELAY.normal))
 
 	view = BoardView.new()
 	view.fit_margins = Hud.BOARD_MARGINS
@@ -187,6 +224,25 @@ func _shared_device(p: int) -> bool:
 		if i != p and not is_bot(i) and int(seats[i].device) == int(seats[p].device):
 			return true
 	return false
+
+
+## Kann diese Partie gespeichert werden?
+func can_save() -> bool:
+	return save_slot > 0 and SaveSlots.enabled() and game != null and game.phase != P.GAME_OVER
+
+
+## Speichert die Partie auf ihrem Platz. Liefert "" oder eine Fehlermeldung.
+func save_now() -> String:
+	if not can_save():
+		return "Speichern nicht möglich."
+	var plain: Array = []
+	for i in seats.size():
+		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": _name(i)})
+	var extra := {}
+	if bot != null:
+		extra = {"bot_seed": bot.rng.seed, "bot_state": bot.rng.state}
+	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
+		"seats": plain, "options": options, "extra": extra})
 
 
 ## Spielt an Platz p der Computer?
@@ -1037,6 +1093,10 @@ func _show_offer() -> void:
 # --- Spielende -----------------------------------------------------------------------
 
 func _show_game_over() -> void:
+	# Fertige Partie: Platz wird frei.
+	if save_slot > 0 and SaveSlots.enabled():
+		SaveSlots.delete(save_slot)
+		save_slot = 0
 	hud.hide_toast()
 	hud.set_prompt("Spielende")
 	hud.set_hint("")
@@ -1096,6 +1156,9 @@ func open_pause(device: int) -> void:
 	add_child(_pause_layer)
 	pause_menu = PauseMenu.new()
 	pause_menu.cfg = game.cfg
+	pause_menu.can_save = can_save()
+	if can_save():
+		pause_menu.quit_question = "Zum Hauptmenü? Die Partie wird gespeichert (Platz %d)." % save_slot
 	pause_menu.kind = InputRouter.device_kind(device)
 	pause_menu.show_main()  # Hinweise in der Beschriftung dieses Controllers
 	for i in seats.size():
@@ -1104,7 +1167,11 @@ func open_pause(device: int) -> void:
 			break
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
+	pause_menu.save_requested.connect(func():
+		var err := save_now()
+		pause_menu.show_saved("Gespeichert auf Platz %d." % save_slot if err == "" else "✗ " + err))
 	pause_menu.quit_confirmed.connect(func():
+		save_now()
 		close_pause()
 		quit_to_menu.emit())
 
@@ -1379,6 +1446,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s beginnt mit dem Aufbau." % _name(d.player)
 		"turn":
 			text = "Zug %d: %s" % [d.turn, _name(d.player)]
+			# Am Ende jedes Zugs (= Beginn des nächsten) automatisch speichern, nach dem Zugwechsel.
+			save_now.call_deferred()
 		"rolled":
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:

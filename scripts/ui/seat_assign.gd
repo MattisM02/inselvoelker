@@ -1,0 +1,218 @@
+extends Control
+## Geladene Partie: „Wer spielt welches Volk?“. Die Völker stehen fest; Geräte werden neu zugeordnet.
+## Ein Gerät drückt A: es bekommt das erste freie Menschen-Volk (noch nicht bestätigt), ⯇ ⯈ wechselt zu einem
+## anderen freien Volk, A bestätigt. Ein bestätigtes Gerät nimmt mit ⯅ ein weiteres Volk (zu zweit an einem
+## Controller), B gibt das zuletzt genommene Volk wieder frei. Computer-Plätze bleiben Computer.
+## Sind alle Menschen-Völker bestätigt, startet die Partie (done). B ohne eigenes Volk: zurück (cancelled).
+
+signal done(seats: Array)
+signal cancelled
+
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const BOT_DEVICE := -10
+
+## Gespeicherte Plätze: [{people, bot, name}] in Sitzreihenfolge.
+var seats: Array = []
+## Platz -> {device, locked}
+var claims := {}
+var _row: HBoxContainer
+var _hint: Label
+var _finished := false
+
+
+func _init() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = UITheme.make_theme()
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel := PanelContainer.new()
+	UITheme.menu_panel(panel)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	box.add_child(UITheme.title_label("Wer spielt welches Volk?", 34))
+	_row = HBoxContainer.new()
+	_row.add_theme_constant_override("separation", 14)
+	_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(_row)
+	_hint = Label.new()
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.custom_minimum_size = Vector2(900, 0)
+	_hint.add_theme_font_size_override("font_size", 20)
+	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	box.add_child(_hint)
+
+
+func _ready() -> void:
+	InputRouter.pressed.connect(handle_pressed)
+
+
+func _exit_tree() -> void:
+	if InputRouter.pressed.is_connected(handle_pressed):
+		InputRouter.pressed.disconnect(handle_pressed)
+
+
+func setup(saved_seats: Array) -> void:
+	seats = saved_seats
+	claims.clear()
+	_finished = false
+	_render()
+
+
+func humans() -> Array:
+	var out: Array = []
+	for i in seats.size():
+		if not bool(seats[i].get("bot", false)):
+			out.append(i)
+	return out
+
+
+func _free_humans() -> Array:
+	return humans().filter(func(i): return not claims.has(i))
+
+
+func _mine(device: int) -> Array:
+	var out: Array = []
+	for i in humans():
+		if claims.has(i) and int(claims[i].device) == device:
+			out.append(i)
+	return out
+
+
+func handle_pressed(device: int, cmd: StringName) -> void:
+	if not is_visible_in_tree() or _finished:
+		return
+	var mine := _mine(device)
+	var pending := -1
+	for i in mine:
+		if not claims[i].locked:
+			pending = i
+	match cmd:
+		&"accept", &"start":
+			if pending >= 0:
+				claims[pending].locked = true
+				Audio.play("ready", -3.0)
+			elif mine.is_empty():
+				_take(device)
+		&"up":
+			if pending < 0 and not mine.is_empty():
+				_take(device)
+		&"left", &"right":
+			if pending >= 0:
+				var free := _free_humans()
+				free.append(pending)
+				free.sort()
+				var k := free.find(pending)
+				var nxt: int = free[posmod(k + (1 if cmd == &"right" else -1), free.size())]
+				if nxt != pending:
+					claims[nxt] = claims[pending]
+					claims.erase(pending)
+					Audio.play("ui_move", -6.0)
+		&"back":
+			if mine.is_empty():
+				if claims.is_empty():
+					cancelled.emit()
+					return
+			else:
+				var last: int = pending if pending >= 0 else int(mine[-1])
+				if claims[last].locked:
+					claims[last].locked = false
+				else:
+					claims.erase(last)
+				Audio.play("ui_back", -6.0)
+		_:
+			return
+	_render()
+	if all_assigned():
+		_finished = true
+		done.emit(result())
+
+
+func _take(device: int) -> void:
+	var free := _free_humans()
+	if free.is_empty():
+		Audio.play("trade_no", -10.0)
+		return
+	claims[int(free[0])] = {"device": device, "locked": false}
+	Audio.play("join", -2.0)
+
+
+func all_assigned() -> bool:
+	for i in humans():
+		if not claims.has(i) or not claims[i].locked:
+			return false
+	return not humans().is_empty()
+
+
+## Plätze im Format von GameScreen.start: Geräte der Menschen, Computer mit BOT_DEVICE.
+func result() -> Array:
+	var out: Array = []
+	for i in seats.size():
+		var s: Dictionary = seats[i].duplicate()
+		s.device = int(claims[i].device) if claims.has(i) else BOT_DEVICE
+		out.append(s)
+	return out
+
+
+func _render() -> void:
+	for c in _row.get_children():
+		c.queue_free()
+	for i in seats.size():
+		_row.add_child(_card(i))
+	if humans().is_empty():
+		_hint.text = "Nur Computer – geht gleich los."
+		return
+	var free := _free_humans().size()
+	var parts: Array[String] = []
+	if free > 0:
+		parts.append("Controller (oder Tastatur): A drücken, ⯇ ⯈ Volk wählen, A bestätigen")
+		parts.append("⯅: weiteres Volk am selben Controller")
+	parts.append("B: zurück")
+	_hint.text = "  ·  ".join(parts)
+
+
+func _card(i: int) -> Control:
+	var s: Dictionary = seats[i]
+	var bot := bool(s.get("bot", false))
+	var claim: Dictionary = claims.get(i, {})
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(210, 260)
+	var accent: Color = UITheme.GOLD if not claim.is_empty() and claim.locked else (UITheme.BRASS_LIGHT if not claim.is_empty() else UITheme.BRASS_DARK)
+	card.add_theme_stylebox_override("panel", UITheme.frame_box(accent, UITheme.WOOD_LIGHT if not claim.is_empty() else UITheme.WOOD, 4 if not claim.is_empty() else 2))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+	var tr := TextureRect.new()
+	tr.texture = Crest.texture(str(s.get("people", "")))
+	tr.custom_minimum_size = Vector2(110, 110)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	box.add_child(tr)
+	var name_l := Label.new()
+	name_l.text = str(s.get("name", s.get("people", "")))
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.add_theme_font_override("font", UITheme.font_bold())
+	name_l.add_theme_font_size_override("font_size", 22)
+	name_l.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	box.add_child(name_l)
+	var who := Label.new()
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	who.add_theme_font_size_override("font_size", 18)
+	if bot:
+		who.text = "Computer"
+		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	elif claim.is_empty():
+		who.text = "frei – A drücken"
+		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	else:
+		var dev := ControllerType.display_name(InputRouter.device_kind(int(claim.device)))
+		who.text = ("%s ✓" if claim.locked else "%s – A bestätigen") % dev
+		who.add_theme_color_override("font_color", UITheme.OK if claim.locked else UITheme.GOLD)
+	box.add_child(who)
+	return card

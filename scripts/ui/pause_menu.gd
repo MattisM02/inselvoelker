@@ -1,9 +1,10 @@
 extends Control
-## Pausemenü über dem Spiel: Weiter, Regeln kurz, Zurück zum Hauptmenü (mit Bestätigung).
+## Pausemenü über dem Spiel: Weiter, Regeln kurz, Speichern (wenn möglich), Zurück zum Hauptmenü (mit Bestätigung).
 ## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
 
 signal resumed
 signal quit_confirmed
+signal save_requested
 
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -20,6 +21,10 @@ var kind := "generic"
 var cfg: Dictionary = {}
 ## Text der Sicherheitsfrage beim Verlassen.
 var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
+## Speichern anbieten (Partie hat einen Speicherplatz).
+var can_save := false
+## Rückmeldung nach dem Speichern (steht als Hinweis unter „Speichern“).
+var _saved_text := ""
 var _center: CenterContainer
 var _widget: Control
 
@@ -59,6 +64,7 @@ func show_main(select := "") -> void:
 	var m = _menu(title, [
 		{"id": "resume", "text": "Weiter", "hint": ControllerType.hint_text(kind, "+ oder B: ebenfalls weiter")},
 		{"id": "rules", "text": "Regeln kurz"},
+	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text}] if can_save else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü"},
 	])
 	if select != "":
@@ -73,8 +79,16 @@ func _on_main_choice(id) -> void:
 			resumed.emit()
 		"rules":
 			show_rules()
+		"save":
+			save_requested.emit()
 		"quit":
 			show_confirm()
+
+
+## Nach dem Speichern: Hauptseite mit Rückmeldung, Auswahl bleibt auf „Speichern“.
+func show_saved(text: String) -> void:
+	_saved_text = text
+	show_main("save")
 
 
 func show_rules() -> void:

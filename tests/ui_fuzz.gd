@@ -1,7 +1,8 @@
 extends Node
 ## Bedienungstest: startet die echte Hauptszene und drückt zufällige Tasten über InputRouter,
 ## so wie Spieler an der Tastatur (im Debug-Build darf die Tastatur alle Plätze belegen).
-## Ablauf: Hauptmenü, Optionen, Tutorial (komplett), Lobby, Partie mit Pausemenü- und Halten-Test.
+## Ablauf: Hauptmenü, Optionen, Tutorial (komplett), Lobby, Partie mit Pausemenü- und Halten-Test; ab Zug 2
+## einmal Pause -> Hauptmenü (speichert) -> Fortsetzen -> Geräte zuordnen -> gleicher Zustand -> weiterspielen.
 ## Aufruf: godot --path . res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --shots=<ordner> --players=4
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
 ##   [--lose-at=<schritt>] Controller-Verlust in der Partie simulieren (Pause, dann Übernahme mit A)
@@ -10,6 +11,9 @@ extends Node
 ## Ohne --headless entstehen Screenshots im angegebenen Ordner.
 
 const Game = preload("res://scripts/core/game.gd")
+const SaveGame = preload("res://scripts/core/save_game.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const SAVE_DIR := "user://fuzz_saves"
 ## Frames, die nach dem Sieg bis zur wieder bedienbaren Auswahl vergehen dürfen.
 const RETURN_TIMEOUT := 300
 ## Erwarteter Brettradius je Lobby-Auswahl (Normal, Groß, Sehr groß).
@@ -63,6 +67,9 @@ var _tutorial_steps := {}
 var _tutorial_paused := false
 ## Pausemenü-Test in der Partie: 0 = offen, >0 = Schritt, -1 = bestanden.
 var _pause_test := 0
+## Laden-Test: 0 = offen, 1 = läuft, -1 = bestanden.
+var _load_test := 0
+var _expected_hash := ""
 
 
 func _ready() -> void:
@@ -102,6 +109,11 @@ func _ready() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = game_seed
 	_main.settings_path = ""  # echte Optionen des Nutzers weder lesen noch überschreiben
+	# Spielstände in eigenem Ordner (leer zu Beginn), damit das Hauptmenü wie gewohnt beginnt.
+	SaveSlots.dir = SAVE_DIR
+	for sl in range(1, SaveSlots.SLOTS + 1):
+		SaveSlots.delete(sl)
+	_main.saves_dir = SAVE_DIR
 	add_child(_main)
 	# Hauptmenü -> Optionen durchblättern -> Tutorial komplett -> leere Lobby: B zurück ins Menü -> Spielen.
 	_lobby_script.append_array([
@@ -171,6 +183,26 @@ func _script_step() -> String:
 			"options_closed":
 				if menu.page != "main" or not menu.settings.has("music"):
 					return "Optionen schließen nicht zurück ins Hauptmenü (Seite %s)." % menu.page
+		return ""
+	if s == "remember_save":
+		_lobby_script.pop_front()
+		var slot := SaveSlots.latest()
+		var info: Dictionary = SaveSlots.read(slot)
+		if info.status != "ok":
+			return "Nach Pause -> Hauptmenü kein lesbarer Spielstand (Platz %d: %s)." % [slot, info.status]
+		var cfg: Dictionary = Game.load_config("res://data/balance.json", str(info.data.options.get("board", "")))
+		_expected_hash = SaveGame.state_hash(SaveGame.from_dict(info.data.state, cfg).game)
+		return ""
+	if s == "check_loaded":
+		_lobby_script.pop_front()
+		var lg = _main.get("_game")
+		if lg == null:
+			return "Fortsetzen startet keine Partie."
+		if SaveGame.state_hash(lg.game) != _expected_hash:
+			return "Geladener Zustand weicht vom Spielstand ab."
+		_load_test = -1
+		_board_checked = true
+		print("UI_FUZZ Speichern/Fortsetzen bestanden (Zug %d)." % lg.game.turn_number)
 		return ""
 	if s == "tutorial":
 		return _tutorial_step()
@@ -292,7 +324,7 @@ func _step_body() -> void:
 		_finish(_quit_msg)
 		return
 	if gs == null:
-		if _step > _script_end + 200:
+		if _step > _script_end + 200 and _load_test != 1:
 			_finish("FEHLER: Partie startete nicht.")
 		return
 	var game = gs.game
@@ -341,8 +373,17 @@ func _step_body() -> void:
 		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ -> Ja muss im Hauptmenü landen.
 		if gs.mode != "lost" and gs.mode != "gameover" and not gs.is_paused():
 			_quit_msg = _ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()])
-			_lobby_script.append_array([&"start", &"down", &"down", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
+			_lobby_script.append_array([&"start", &"down", &"down", &"down", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
 			return
+	if _load_test == 0 and _pause_test == -1 and game.turn_number >= 2 and gs.mode == "widget" and game.phase == Game.Phase.MAIN:
+		# Speichern und Fortsetzen: Pause -> Hauptmenü (speichert) -> Fortsetzen -> jedes Volk der Tastatur zuordnen.
+		_load_test = 1
+		_lobby_script.append_array([&"start", &"down", &"down", &"down", &"accept", &"down", &"accept", "wait:menu",
+			"remember_save", "shot:menu_saved", &"accept", "wait:lobby", "shot:assign", &"accept", &"accept"])
+		for k in _players - 1:
+			_lobby_script.append_array([&"up", &"accept"])
+		_lobby_script.append_array(["wait:game", "check_loaded"])
+		return
 	if _pause_step(gs):
 		return
 	if _hold_step(gs):
@@ -456,6 +497,8 @@ const PAUSE_SEQ: Array = [
 	[&"down", "main", ""],
 	[&"accept", "rules", "pause_rules"],
 	[&"back", "main", ""],
+	[&"down", "main", ""],
+	[&"accept", "main", "pause_saved"],
 	[&"down", "main", ""],
 	[&"accept", "confirm", "pause_confirm"],
 	[&"accept", "main", ""],
