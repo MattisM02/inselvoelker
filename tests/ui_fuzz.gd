@@ -13,7 +13,6 @@ extends Node
 const Game = preload("res://scripts/core/game.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
-const SAVE_DIR := "user://fuzz_saves"
 ## Frames, die nach dem Sieg bis zur wieder bedienbaren Auswahl vergehen dürfen.
 const RETURN_TIMEOUT := 300
 ## Erwarteter Brettradius je Lobby-Auswahl (Normal, Groß, Sehr groß).
@@ -69,6 +68,7 @@ var _tutorial_paused := false
 var _pause_test := 0
 ## Laden-Test: 0 = offen, 1 = läuft, -1 = bestanden.
 var _load_test := 0
+var _save_dir := ""
 var _expected_hash := ""
 
 
@@ -110,10 +110,12 @@ func _ready() -> void:
 	_main.game_seed = game_seed
 	_main.settings_path = ""  # echte Optionen des Nutzers weder lesen noch überschreiben
 	# Spielstände in eigenem Ordner (leer zu Beginn), damit das Hauptmenü wie gewohnt beginnt.
-	SaveSlots.dir = SAVE_DIR
+	# Eigener Ordner je Lauf (Seed + Prozess), damit parallele Läufe sich nicht stören; am Ende entfernt.
+	_save_dir = "user://fuzz_saves_%d_%d" % [input_seed, OS.get_process_id()]
+	SaveSlots.dir = _save_dir
 	for sl in range(1, SaveSlots.SLOTS + 1):
 		SaveSlots.delete(sl)
-	_main.saves_dir = SAVE_DIR
+	_main.saves_dir = _save_dir
 	add_child(_main)
 	# Hauptmenü -> Optionen durchblättern -> Tutorial komplett -> leere Lobby: B zurück ins Menü -> Spielen.
 	_lobby_script.append_array([
@@ -646,5 +648,15 @@ func _finish(msg: String) -> void:
 	print("UI_FUZZ Töne: ", played, " · Würfe per A: %d, davon mit Bestätigungston: %d" % [_dice_presses, _dice_beeps])
 	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms (Partiestart/Laden %d ms)" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms, _slowest_load_ms])
 	print("UI_FUZZ ", msg)
+	_remove_save_dir()
 	set_process(false)
 	get_tree().quit(0 if msg.begins_with("OK") else 1)
+
+
+## Löscht die Spielstände dieses Laufs samt Ordner.
+func _remove_save_dir() -> void:
+	if _save_dir == "":
+		return
+	for sl in range(1, SaveSlots.SLOTS + 1):
+		SaveSlots.delete(sl)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_dir))
