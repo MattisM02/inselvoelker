@@ -1,7 +1,7 @@
 extends SceneTree
 ## Stufe 3: Sucht Volkswerte (balance.json → peoples) für ein ausgeglichenes Spiel. Schreibt NIE in
 ## balance.json, sondern einen Vorschlag nach user://balance_opt/proposal.json (Entscheidung: Mattis).
-##   godot --headless --path . --script res://tests/optimize_balance.gd -- [--hours=9] [--games=1000]
+##   godot --headless --path . --script res://tests/optimize_balance.gd -- [--hours=9] [--games=1000] [--focus=handelsliga] [--rounds=1]
 ##       [--lambda=6] [--confirm=2000] [--seed=1] [--fresh] [--dir=user://balance_opt] [--plain-bots]
 ##
 ## Grenzen (docs/ml_konzept.md): jeder Wert höchstens ±1 vom heutigen Stand; neue kleine Stärken oder
@@ -59,6 +59,10 @@ var confirm := 2000
 var base_seed := 1
 var fresh := false
 var plain_bots := false
+var focus := ""  # Volk, auf dessen Werte sich die Suche konzentriert
+var max_rounds := 0  # 0 = nur Zeitlimit; sonst nach so vielen Runden dieses Aufrufs aufhören
+var check_games := 0  # > 0: nur den besten Stand (oder mit --check-base die heutigen Werte) nachmessen
+var check_base := false
 var dir := "user://balance_opt"
 
 var base_cfg := {}
@@ -86,6 +90,14 @@ func _initialize() -> void:
 			fresh = true
 		elif a == "--plain-bots":
 			plain_bots = true
+		elif a.begins_with("--focus="):
+			focus = a.trim_prefix("--focus=")
+		elif a.begins_with("--rounds="):
+			max_rounds = maxi(0, int(a.get_slice("=", 1)))
+		elif a.begins_with("--check="):
+			check_games = maxi(50, int(a.get_slice("=", 1)))
+		elif a == "--check-base":
+			check_base = true
 		else:
 			printerr("Unbekanntes Argument: " + a)
 			quit(2)
@@ -101,9 +113,15 @@ func _initialize() -> void:
 	_load_state()
 	_log("Start: Runde %d, %d Partien je Kandidat, λ=%d, Bestätigung %d, Bots: %s, bis %.1f h" % [
 		state.round, games, lam, confirm, "Standard" if plain_bots else "trainiert", hours])
-	while _elapsed_h() < hours:
+	if check_games > 0:
+		_check()
+		quit(0)
+		return
+	var done := 0
+	while _elapsed_h() < hours and (max_rounds == 0 or done < max_rounds):
 		_round()
-	_log("Fertig: Zeitlimit erreicht. Vorschlag in %s/proposal.json" % dir)
+		done += 1
+	_log("Fertig (%d Runden in diesem Aufruf). Vorschlag in %s/proposal.json" % [done, dir])
 	quit(0)
 
 
@@ -158,13 +176,21 @@ static func change_size(base: Array, vec: Array) -> int:
 
 
 ## Nachbar: 1 oder 2 Werte um ±1 verschoben (innerhalb der Grenzen).
-static func neighbor(base: Array, vec: Array, rng: RandomNumberGenerator) -> Array:
+## Nachbar: ein oder zwei Werte um ±1 verschoben. Mit focus_id (Volks-ID) kommen 70 % der Schritte aus
+## den Werten dieses Volks, der Rest aus allen.
+static func neighbor(base: Array, vec: Array, rng: RandomNumberGenerator, focus_id := "") -> Array:
 	var out: Array = vec.duplicate()
 	var k := 1 if rng.randf() < 0.6 else 2
 	var tries := 0
+	var own: Array = []
+	for j in PARAMS.size():
+		if PARAMS[j][0] == focus_id:
+			own.append(j)
 	while k > 0 and tries < 100:
 		tries += 1
 		var i := rng.randi_range(0, PARAMS.size() - 1)
+		if not own.is_empty() and rng.randf() < 0.7:
+			i = own[rng.randi_range(0, own.size() - 1)]
 		var b := bounds(base, i)
 		var v: int = out[i] + (1 if rng.randf() < 0.5 else -1)
 		if v < b[0] or v > b[1]:
@@ -210,6 +236,31 @@ func evaluate(vec: Array, seed_value: int, n: int) -> Dictionary:
 	return score(r, vec, base_vec, float(state.base_lead))
 
 
+## Nachmessung auf frischen Seeds, die die Suche nie benutzt: Siegquoten mit 95-%-Intervall.
+func _check() -> void:
+	var vec: Array = base_vec if check_base else state.best
+	var r := Sim.run_games(check_games, 77_000_000 + base_seed, false, "", weights, apply_vector(base_cfg, vec))
+	var s := score(r, vec, base_vec, float(state.base_lead))
+	var fin := maxf(1.0, float(r.finished))
+	var parts: Array = []
+	for i in Sim.PEOPLES.size():
+		var k := float(r.wins[Sim.PEOPLES[i]])
+		var ci := _wilson(k, fin)
+		parts.append("%s %.1f %% (%.1f–%.1f)" % [Sim.PEOPLES[i], 100.0 * k / fin, 100.0 * ci[0], 100.0 * ci[1]])
+	_log("Nachmessung %s, %d Partien (beendet %d): %s; Sitz-Abw. %.1f pp, Ø %.1f Züge, Ziel %.2f  [%s]" % [
+		"heutige Werte" if check_base else "Vorschlag", check_games, r.finished, ", ".join(parts),
+		s.get("seat_pp", 0.0), s.get("turns", 0.0), s.total, _describe(vec)])
+
+
+static func _wilson(k: float, n: float) -> Array:
+	var z := 1.96
+	var p := k / n
+	var d := 1.0 + z * z / n
+	var c := (p + z * z / (2.0 * n)) / d
+	var h := z * sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / d
+	return [c - h, c + h]
+
+
 # --- Suche -------------------------------------------------------------------------
 
 func _round() -> void:
@@ -223,9 +274,9 @@ func _round() -> void:
 	var best_s := {"total": INF}
 	var seen := {str(parent): true}
 	for k in lam:
-		var c := neighbor(base_vec, parent, rng)
+		var c := neighbor(base_vec, parent, rng, focus)
 		if seen.has(str(c)):
-			c = neighbor(base_vec, parent, rng)
+			c = neighbor(base_vec, parent, rng, focus)
 		seen[str(c)] = true
 		var s := evaluate(c, set_seed, games)
 		if s.total < best_s.total:
