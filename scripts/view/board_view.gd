@@ -23,16 +23,25 @@ const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
 const TILE_SCALE := 0.96  # Fuge 0,04 E zwischen den Feldern
 ## Geländeprofil je Landschaft (designkonzept_v2, Abschnitt 2): höchste Erhebung über der flachen Randzone.
-## Reihenfolge Wüste < Acker < Weide < Wald < Hügel < Gebirge.
+## Reihenfolge Wüste < Acker < Weide < Wald < Hügel < Gebirge. Jedes Feld ist ein kleiner Hügel: ein Sockel
+## (PLINTH_H) mit sichtbarer Erd-/Felsflanke, darauf die landschaftstypische Form.
 const RELIEF_MAX := {
-	"desert": 0.06, "fields": 0.08, "pasture": 0.14, "forest": 0.16, "hills": 0.3, "mountains": 0.6,
+	"desert": 0.32, "fields": 0.36, "pasture": 0.42, "forest": 0.5, "hills": 0.66, "mountains": 1.3,
 }
-const RIM_R := 0.82  # ab hier (1 = Ecke) ist jedes Feld flach: Platz für Straßen und Gebäude
+## Abstände im Feld als Sechseckabstand (hex_r: 1 = Kante bzw. Ecke, Höhenlinien parallel zu den Kanten,
+## passend zu den Gitterreihen des Hügel-Meshes: TILE_SCALE * k / HILL_SUBDIV).
+const RIM_R := 0.875  # ab hier ist jedes Feld flach: Platz für Straßen und Gebäude
+const FLANK_R := 0.785  # Sockelflanke von hier bis RIM_R: eine Gitterreihe, steil (Erd- bzw. Felsfarbe im Shader)
+const PLINTH_H := 0.18
+const FLANK_COLORS := {
+	"forest": Color("#5e4027"), "pasture": Color("#6f5434"), "fields": Color("#7d5a30"),
+	"hills": Color("#8c3d1a"), "mountains": Color("#6b6763"), "desert": Color("#b58a52"),
+}  # Höhe des Sockels: jedes Feld ragt mindestens so weit aus dem Brett
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
 const TERRACE_FLAT := TERRACE_R + 0.15
-const TERRACE_H := 0.04
-const HILL_SUBDIV := 7  # Unterteilung je Sechstel des Höhenfelds (6 × 7² = 294 Dreiecke)
+const TERRACE_H := PLINTH_H  # Chip liegt auf dem Sockel
+const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² = 726 Dreiecke, für Grate und Gipfel)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
 ## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
@@ -896,26 +905,34 @@ func _build_hex(i: int) -> void:
 		_add_props(node, terrain, i, int(h.number) > 0)
 
 
-## Requisiten je Landschaft (designkonzept.md, Abschnitt 3): [Modell, Lage im Feld, Drehung in Grad].
-## Leitmerkmal hinten mittig, Nebenrequisiten hinten seitlich; vorne bleiben Chip und Rohstoffsymbol frei.
-## Lage in Feldkoordinaten (Kantenlänge 1, -Y = hinten, weg von der Kamera), alles bei r ≤ 0,75.
+## Requisiten je Landschaft (designkonzept.md, Abschnitt 3): [Modell, Lage im Feld, Drehung in Grad, Größe].
+## Leitmerkmal hinten mittig, Nebenrequisiten hinten und seitlich; vorne bleiben Chip und Rohstoffsymbol frei.
+## Lage in Feldkoordinaten (Kantenlänge 1, -Y = hinten, weg von der Kamera), alles auf dem Sockel (r ≤ 0,64)
+## und mindestens 0,5 von der Chip-Terrasse entfernt.
 const PROP_LAYOUT := {
-	"forest": [["prop_tanne_gross", Vector2(0.02, -0.56), 0], ["prop_tanne_gross", Vector2(-0.42, -0.36), 25],
-		["prop_tanne_klein", Vector2(0.36, -0.44), -15], ["prop_tanne_klein", Vector2(-0.62, 0.06), 40],
-		["prop_laubbaum", Vector2(-0.40, 0.40), 10], ["prop_holzstapel", Vector2(0.60, 0.04), -25]],
-	"pasture": [["prop_schaf", Vector2(-0.30, -0.44), 20], ["prop_schaf", Vector2(0.38, -0.36), -35],
-		["prop_schaf", Vector2(-0.56, 0.14), 60], ["prop_zaun_trog", Vector2(0.02, -0.62), 0]],
-	"fields": [["prop_windmuehle", Vector2(0.0, -0.56), 15], ["prop_garbe", Vector2(-0.46, -0.30), 0],
-		["prop_garbe", Vector2(-0.58, 0.12), 30], ["prop_vogelscheuche", Vector2(0.46, -0.30), -20]],
-	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10], ["prop_ziegelstapel", Vector2(-0.50, -0.20), 25]],
-	"mountains": [["prop_mine", Vector2(0.0, -0.54), 0], ["prop_erzkristalle", Vector2(-0.50, -0.22), 20],
-		["prop_erzkristalle", Vector2(0.52, -0.18), -40]],
-	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0], ["prop_kaktusgruppe", Vector2(-0.50, -0.16), 15],
-		["prop_oase", Vector2(0.50, -0.18), -10]],
+	"forest": [["prop_tanne_gross", Vector2(0.0, -0.58), 0, 1.2], ["prop_tanne_gross", Vector2(-0.36, -0.44), 25, 1.1],
+		["prop_tanne_gross", Vector2(0.36, -0.46), -10, 1.05], ["prop_tanne_klein", Vector2(-0.18, -0.32), 40, 1.1],
+		["prop_tanne_klein", Vector2(0.2, -0.3), -15, 1.0], ["prop_tanne_gross", Vector2(-0.58, -0.12), 70, 0.95],
+		["prop_laubbaum", Vector2(0.58, -0.14), 10, 1.1], ["prop_laubbaum", Vector2(-0.58, 0.2), -30, 1.0],
+		["prop_tanne_klein", Vector2(-0.46, 0.4), 5, 0.95], ["prop_holzstapel", Vector2(0.58, 0.22), -25, 1.0]],
+	"pasture": [["prop_zaun_trog", Vector2(0.0, -0.6), 0, 1.0], ["prop_schaf", Vector2(-0.3, -0.44), 20, 1.1],
+		["prop_schaf", Vector2(0.36, -0.38), -35, 1.1], ["prop_schaf", Vector2(-0.58, 0.1), 60, 1.05],
+		["prop_schaf", Vector2(0.58, 0.14), -70, 1.05], ["prop_schaf", Vector2(0.1, -0.32), 160, 0.95]],
+	"fields": [["prop_windmuehle", Vector2(0.0, -0.56), 15, 1.1], ["prop_garbe", Vector2(-0.44, -0.34), 0, 1.15],
+		["prop_garbe", Vector2(-0.6, 0.1), 30, 1.1], ["prop_garbe", Vector2(0.6, 0.14), -40, 1.1],
+		["prop_garbe", Vector2(-0.22, -0.34), 70, 1.0], ["prop_vogelscheuche", Vector2(0.42, -0.36), -20, 1.1]],
+	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10, 1.15], ["prop_ziegelstapel", Vector2(-0.5, -0.22), 25, 1.15],
+		["prop_ziegelstapel", Vector2(0.52, -0.2), -30, 1.1], ["prop_ziegelstapel", Vector2(-0.56, 0.22), 60, 1.0]],
+	"mountains": [["prop_mine", Vector2(0.55, 0.2), -35, 1.1], ["prop_erzkristalle", Vector2(-0.52, 0.28), 20, 1.3],
+		["prop_erzkristalle", Vector2(0.6, -0.1), -40, 1.2], ["prop_erzkristalle", Vector2(0.0, -0.62), 70, 1.15]],
+	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0, 1.15], ["prop_kaktusgruppe", Vector2(-0.48, -0.28), 15, 1.2],
+		["prop_kaktusgruppe", Vector2(0.58, 0.12), -30, 1.1], ["prop_kaktusgruppe", Vector2(-0.58, 0.16), 50, 1.0],
+		["prop_oase", Vector2(0.46, -0.3), -10, 1.1]],
 }
 ## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
-## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach.
-const PROP_SCALE := 1.4
+## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach,
+## dazu größer und zahlreicher, damit man die Landschaft auf einen Blick erkennt.
+const PROP_SCALE := 1.7
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
 
@@ -955,7 +972,7 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		var at: Vector2 = entry[1]
 		p.position = _v3(at, TILE_H + relief(terrain, at.x, at.y, terrace))
 		p.rotation.y = deg_to_rad(yaw)
-		p.scale = Vector3.ONE * PROP_SCALE
+		p.scale = Vector3.ONE * PROP_SCALE * (float(entry[3]) if entry.size() > 3 else 1.0)
 		if model == "prop_windmuehle":
 			_add_sails(p)
 		tile.add_child(p)
@@ -1149,40 +1166,71 @@ func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 
 
 ## Geländehöhe über der flachen Randzone an Stelle (x, z) eines Felds (Eckradius 1, +z zur Kamera).
-## Randzone (r > RIM_R) immer 0; die Chip-Terrasse vorne ist flach auf TERRACE_H; die Masse liegt hinten.
+## Randzone (r > RIM_R) immer 0, dann eine steile Sockelflanke bis FLANK_R; die Chip-Terrasse vorne liegt flach
+## auf dem Sockel (TERRACE_H); die Landschaftsform sitzt hinten und seitlich:
+## Gebirge Gipfel mit Grat, Hügel runde Lehmkuppen mit Abbruchkanten, Wald eine Kuppel, Weide sanfte Wellen,
+## Acker Terrassen nach hinten, Wüste Dünen.
 static func relief(terrain: String, x: float, z: float, terrace := true) -> float:
-	var r := Vector2(x, z).length()
-	var inner := 1.0 - smoothstep(RIM_R - 0.2, RIM_R, r)
-	var h := 0.0
+	var r := hex_r(x, z)
+	if r >= RIM_R:
+		return 0.0
 	var top: float = RELIEF_MAX.get(terrain, 0.0)
+	var rise := maxf(top - PLINTH_H, 0.0)
+	# Hügel: fast senkrechte Lehmkante rundum; sonst eine steile, aber begehbare Flanke.
+	var plinth := clampf((RIM_R - r) / (RIM_R - FLANK_R), 0.0, 1.0)
+	var inner := smoothstep(FLANK_R - 0.01, FLANK_R - 0.2, r)  # Formen klingen vor der Flanke aus
+	var f := 0.0
 	match terrain:
 		"forest":
-			h = top * _bump(x, z + 0.2, 0.62)
+			f = _bump(x, z + 0.12, 0.74)
 		"pasture":
-			h = top * maxf(_bump(x + 0.24, z + 0.12, 0.36), _bump(x - 0.22, z + 0.3, 0.34))
+			var wave := 0.5 + 0.5 * sin(x * 6.2 + 0.8) * sin(z * 5.4 - 0.4)
+			f = 0.55 * _bump(x, z + 0.15, 0.78) + 0.45 * wave * _bump(x, z, 0.8)
 		"fields":
-			h = top * smoothstep(0.35, -0.6, z)
+			# Drei Ackerterrassen, nach hinten ansteigend, mit kleinen Stufen.
+			var s := clampf((0.3 - z) / 0.9, 0.0, 1.0)
+			f = minf(floorf(s * 3.0) / 2.0, 1.0) * _bump(x * 0.7, z * 0.5, 0.75)
 		"hills":
-			var d := 0.3 * _bump(x, z + 0.22, 0.66)
-			h = floorf((d + 0.015) / 0.1) * 0.1
+			var k := maxf(_bump(x + 0.3, z + 0.32, 0.42), _bump(x - 0.3, z + 0.28, 0.44))
+			k = maxf(k, 0.85 * _bump(x + 0.02, z + 0.58, 0.36))
+			# In Stufen: jede Kuppe bekommt Abbruchkanten aus Lehm.
+			f = floorf(k * 3.0 + 0.4) / 3.0
 		"mountains":
-			var a := clampf(1.0 - Vector2(x + 0.17, z + 0.3).length() / 0.48, 0.0, 1.0)
-			var b := clampf(1.0 - Vector2(x - 0.22, z + 0.2).length() / 0.42, 0.0, 1.0)
-			h = maxf(top * a, top * 0.78 * b) + 0.025 * sin(x * 23.0) * sin(z * 19.0) * maxf(a, b)
+			var pa := _peak(x + 0.26, z + 0.36, 0.5)
+			var pb := 0.8 * _peak(x - 0.32, z + 0.28, 0.46)
+			var pc := 0.5 * _peak(x + 0.56, z + 0.02, 0.3)
+			# Grat zwischen den beiden Hauptgipfeln.
+			var ridge := 0.55 * clampf(1.0 - absf(z + 0.34 + 0.13 * (x - 0.03)) / 0.16, 0.0, 1.0) * clampf(1.0 - absf(x) / 0.36, 0.0, 1.0)
+			f = maxf(maxf(pa, pb), maxf(pc, ridge))
+			f += 0.025 * sin(x * 23.0) * sin(z * 19.0) * f
 		"desert":
-			h = top * (0.5 + 0.5 * sin((x * 0.8 - z * 0.6) * 9.5)) * smoothstep(0.75, 0.2, r)
-	h = maxf(h, 0.0) * inner
+			# Sicheldünen: scharfe Kämme, sanfte Luvseite.
+			var w := fposmod((x * 0.8 - z * 0.6) * 2.6 + 0.3, 1.0)
+			var dune := smoothstep(0.0, 0.8, w) * (1.0 - smoothstep(0.8, 0.95, w))
+			f = dune * _bump(x, z + 0.1, 0.8)
+	var h := plinth * PLINTH_H + rise * clampf(f, 0.0, 1.0) * inner
 	if terrace:
 		# Flacher Kern reicht eine Rasterweite des Hügel-Meshes über den Chip hinaus, damit kein schräges
 		# Dreieck in den Chip ragt.
-		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + 0.1, Vector2(x, z).distance_to(TERRACE_C))
+		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + 0.12, Vector2(x, z).distance_to(TERRACE_C))
 		h = lerpf(h, TERRACE_H, t)
-	return h
+	return maxf(h, 0.0)
+
+
+## Sechseckabstand von der Feldmitte (Ecken bei Winkel 60k-30°): 1 auf dem Rand des Sechsecks mit Eckradius 1.
+static func hex_r(x: float, z: float) -> float:
+	return maxf(absf(x), maxf(absf(0.5 * x + 0.8660254 * z), absf(-0.5 * x + 0.8660254 * z))) / 0.8660254
 
 
 static func _bump(x: float, z: float, rad: float) -> float:
 	var b := clampf(1.0 - (x * x + z * z) / (rad * rad), 0.0, 1.0)
 	return b * b * (3.0 - 2.0 * b)
+
+
+## Spitzer Gipfel (Kegel mit leicht gewölbten Hängen), 1 in der Mitte, 0 ab rad.
+static func _peak(x: float, z: float, rad: float) -> float:
+	var a := clampf(1.0 - sqrt(x * x + z * z) / rad, 0.0, 1.0)
+	return a * (1.6 - 0.6 * a)
 
 
 ## Höchste Geländehöhe einer Landschaft (für Tests und Reihenfolge).
@@ -1320,8 +1368,10 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	m.shader = TERRAIN_SHADER
 	m.set_shader_parameter("terrain", TERRAIN_IDS.get(terrain, 0))
 	m.set_shader_parameter("base_color", col)
-	# Seitenwand in abgedunkelter Feldfarbe (× 0,6), steile Flanken ebenso.
-	m.set_shader_parameter("side_color", col * 0.6)
+	# Seitenwand und steile Flanken: Erde, Lehmabbruch, Fels oder Sandstein (Hügel ragen sichtbar heraus).
+	m.set_shader_parameter("side_color", FLANK_COLORS.get(terrain, col * 0.6))
+	if terrain == "mountains":
+		m.set_shader_parameter("snow_h", TILE_H + 0.78 * relief_max(terrain))
 	_mat_cache[key] = m
 	return m
 
@@ -1639,6 +1689,8 @@ func board_points() -> PackedVector3Array:
 		for k in 6:
 			var a := deg_to_rad(60.0 * k - 30.0)
 			pts.append(_v3(h.pos + Vector2(cos(a), sin(a)), TILE_H))
+		# Hohe Gipfel hinten mit ins Bild nehmen.
+		pts.append(_v3(h.pos + Vector2(0, -0.35), TILE_H + relief_max(h.terrain)))
 	for hb in _board.harbors:
 		var e = _board.edges[hb.edge]
 		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
