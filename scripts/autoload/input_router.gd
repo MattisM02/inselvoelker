@@ -29,6 +29,8 @@ signal camera_home
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const KEYBOARD := -1
+## Taste des zuletzt gemeldeten Tastatur-Befehls (Esc und Rücktaste melden beide „back“; das Spiel unterscheidet).
+var last_key := KEY_NONE
 
 const REPEAT_DELAY := 0.4
 const REPEAT_INTERVAL := 0.13
@@ -235,6 +237,7 @@ func _input(event: InputEvent) -> void:
 				return
 			if not event.echo or cmd in DIRECTIONS:
 				_held.get_or_add(KEYBOARD, {})[code] = cmd
+				last_key = code
 				pressed.emit(KEYBOARD, cmd)
 		else:
 			_unhold(KEYBOARD, code)

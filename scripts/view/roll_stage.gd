@@ -1,6 +1,6 @@
 extends RefCounted
 ## Bühne für den Würfelwurf (Teil von fx.gd, im Effekt-Layer; ruht und verschwindet unter Abdeckbildern):
-##   WER:    Banner „Name würfelt“ mit Wappen in Volksfarbe, Rahmen in Volksfarbe um die Würfel
+##   WER:    Banner „Name würfelt“ mit Wappen in Volksfarbe
 ##   ZAHL:   „X + Y = Z“ groß über dem Brett, dann als Plakette „Gewürfelt: Z“ unter die Aufforderung (bis Zugende)
 ##   FOLGEN: Hinweis am blockierten Sturmfeld, Tafel „Ertrag dieser Runde“ bzw. Sturm-Tafel, bis bestätigt
 ## Die Abfolge steuert yield_fx.gd; game_screen ruft show_who/hide_who.
@@ -26,7 +26,6 @@ var started := {}  # Zähler für Tests
 
 var _who: Control
 var _who_player := -1
-var _frame: DiceFrame
 var _sum_panel: Control
 var _sum_t := -1.0  # Zeit seit show_sum; < 0 = keine Summe unterwegs
 var _sum_hold := 1.5
@@ -107,7 +106,7 @@ func _panel(border: Color, width := 4) -> PanelContainer:
 
 # --- WER --------------------------------------------------------------------------------
 
-## Banner „Name würfelt“ (Computer: „Name – Computer würfelt“) und Rahmen um die Würfel in Volksfarbe.
+## Banner „Name würfelt“ (Computer: „Name – Computer würfelt“).
 func show_who(p: int, ai: bool, order_roll := false) -> void:
 	hide_who()
 	if fx.game == null or p < 0:
@@ -131,12 +130,6 @@ func show_who(p: int, ai: bool, order_roll := false) -> void:
 	_who = panel
 	panel.scale = Vector2.ONE * 0.8
 	_place_top(panel, PIN_Y + 4.0)
-	if _frame == null or not is_instance_valid(_frame):
-		_frame = DiceFrame.new()
-		_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_root().add_child(_frame)
-	_frame.color = col
-	_frame.visible = true
 
 
 func hide_who() -> void:
@@ -146,8 +139,6 @@ func hide_who() -> void:
 
 
 func hide_frame() -> void:
-	if is_instance_valid(_frame):
-		_frame.visible = false
 	_who_player = -1
 
 
@@ -430,16 +421,6 @@ func update(delta: float) -> bool:
 	if is_instance_valid(_who):
 		_who.scale = _who.scale.lerp(Vector2.ONE * float(_who.get_meta("fit", 1.0)), 0.2)
 		_place_top(_who, PIN_Y + 4.0)
-	if is_instance_valid(_frame) and _frame.visible:
-		var r: Rect2 = fx.view.dice_screen_rect() if fx.view != null and fx.view.has_method("dice_screen_rect") else Rect2()
-		if r.size == Vector2.ZERO and fx.view != null:
-			# Liegende Würfel: Bereich um den Ruheplatz.
-			var c: Vector2 = fx.view.dice_screen_pos()
-			if c != Vector2.INF:
-				var k := _vp().y / 720.0
-				r = Rect2(c - Vector2(90, 55) * k, Vector2(180, 110) * k)
-		_frame.target = r
-		_frame.queue_redraw()
 	if _sum_t >= 0.0 and is_instance_valid(_sum_panel):
 		_sum_t += delta
 		if _sum_t < _sum_hold:
@@ -485,23 +466,6 @@ func clear_sequence() -> void:
 	clear_notes()
 	if _sum_t >= 0.0:
 		_finish_sum()
-
-
-## Rahmen in Volksfarbe um die Würfel.
-class DiceFrame extends Control:
-	var color := Color.WHITE
-	var target := Rect2()
-
-	func _draw() -> void:
-		if target.size == Vector2.ZERO:
-			return
-		var r := target.grow(10.0)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(color, 0.12)
-		sb.border_color = color
-		sb.set_border_width_all(4)
-		sb.set_corner_radius_all(14)
-		draw_style_box(sb, r)
 
 
 ## Kleiner Würfel (fünf Augen) für die Plakette.

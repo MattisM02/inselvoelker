@@ -226,6 +226,9 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
 	_game.start(seats, options, game_seed)
 
@@ -269,6 +272,9 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	var opts: Dictionary = data.get("options", {})
 	_game.finished.connect((_show_menu if opts.get("test", false) or opts.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	var loaded := data.duplicate()
 	loaded["options"] = _with_speed(opts)
 	_game.start_loaded(seats, loaded, slot)

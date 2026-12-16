@@ -15,7 +15,7 @@
    - Das Spiel erkennt die Controllerart (Joy-Con links/rechts/Paar, Pro Controller, Xbox, PlayStation, Tastatur) und zeigt sie auf dem Platz an. Tastenbilder zeigen die **Lage** der Taste: unten = Bestätigen, rechts = Zurück.
    - **Anleitung** spielt eine geführte erste Runde. Danach (oder gleich im ersten Bild) führt **Lektion 2: Erste Partie** durch eine kurze Partie gegen einen Computer: Aufbauphase selbst setzen, Entwicklungskarte kaufen, mit dem Computer handeln, Computerzug zusehen, Abwurf bei 7, Titel und Siegbedingung – mit Bildtafeln statt langer Texte.
    - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße, **Tempo der Computer** (Langsam / Normal / Schnell: dehnt oder kürzt Pausen und Einblendungen der Computerzüge, Werte in `data/balance.json` unter `bot_pace`; gilt für Partien und geladene Spielstände), **Spiel beenden**. Wird beim Verlassen gespeichert.
-4. Im Spiel öffnet **+** das Pausemenü: Weiter, Regeln kurz, Zurück zum Hauptmenü.
+4. Im Spiel öffnet **+** (Tastatur: **Tab** oder **Esc**) das Pausemenü: Weiter, Regeln kurz, Verlauf, Optionen, Speichern, Zurück zum Hauptmenü. Esc geht zuerst zurück, wo das etwas bewirkt (Auswahl abbrechen, Zug zurücknehmen), sonst öffnet es die Pause.
 
 Die Exe ist eine einzelne Datei. Du kannst sie auf den Desktop kopieren oder eine Verknüpfung anlegen.
 Windows fragt beim ersten Start eventuell nach („Der Computer wurde durch Windows geschützt“):
@@ -50,7 +50,7 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 | X | X |
 | Y oder Z | Y |
 | Q / E | SL / SR |
-| Tab | + (Start, Pause) |
+| Tab (im Spiel auch Esc) | + (Start, Pause) |
 | H | LT: Schnelltaste „Handeln“ |
 | N | RT: Schnelltaste zu „Zug beenden“ |
 | V | Verlauf der Ereignisse auf/zu |
