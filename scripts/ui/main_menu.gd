@@ -1,5 +1,6 @@
 extends Control
-## Titel und Hauptmenü (Designkonzept v2): Schriftzug, drei Knöpfe Spielen · Anleitung · Optionen.
+## Titel und Hauptmenü (Designkonzept v2): Schriftzug, Knöpfe Spielen · Anleitung · Optionen · Testpartie.
+## Testpartie: ein Gerät allein gegen Computergegner oder reihum für alle Plätze (test_setup.gd).
 ## Beenden steht unter Optionen. Fokus startet auf „Spielen“: Spielen ist ein einziger Tastendruck.
 ## Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät zu einem Platz).
 ## Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
@@ -7,6 +8,8 @@ extends Control
 signal play_requested
 signal tutorial_requested
 signal quit_requested
+## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
+signal test_requested(device: int, values: Dictionary)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -15,11 +18,13 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const TestSetup = preload("res://scripts/ui/test_setup.gd")
 
 const ITEMS: Array = [
 	{"id": "play", "text": "Spielen"},
 	{"id": "tutorial", "text": "Anleitung"},
 	{"id": "options", "text": "Optionen"},
+	{"id": "test", "text": "Testpartie"},
 ]
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
@@ -28,7 +33,9 @@ const PAGE_SHIFT := 40.0
 var settings: Dictionary = Settings.defaults()
 ## Pfad für die Optionen; leer = nicht speichern (Tests).
 var settings_path := Settings.PATH
-## "main", "options" oder "quit" (Sicherheitsfrage).
+## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
+static var test_values: Dictionary = {}
+## "main", "options", "test" oder "quit" (Sicherheitsfrage).
 var page := "main"
 var _index := 0
 var _buttons: Array = []
@@ -40,6 +47,7 @@ var _hints: HBoxContainer
 ## Geräteart des zuletzt benutzten Geräts: bestimmt die Tastenbilder.
 var _kind := "keyboard"
 var _page_tween: Tween
+var _last_device := InputRouter.KEYBOARD
 
 
 func _ready() -> void:
@@ -159,6 +167,20 @@ func _on_main_choice(id: String) -> void:
 			tutorial_requested.emit()
 		"options":
 			_show_options()
+		"test":
+			_show_test()
+
+
+func _show_test() -> void:
+	page = "test"
+	var t = TestSetup.new()
+	t.setup(test_values)
+	t.closed.connect(func(): _show_main("test"))
+	t.start_requested.connect(func(values: Dictionary):
+		test_values = values
+		test_requested.emit(_last_device, values))
+	_set_widget(t)
+	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
 
 
 func _show_options() -> void:
@@ -213,6 +235,7 @@ func _set_hints(pairs: Array) -> void:
 func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(_widget):
 		return
+	_last_device = device
 	var kind := InputRouter.device_kind(device)
 	if kind != _kind:
 		_kind = kind

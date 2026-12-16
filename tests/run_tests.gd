@@ -7,7 +7,7 @@ const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
-const Bot = preload("res://tests/bot.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
 const Codec = preload("res://scripts/ai/rl_codec.gd")
 const BcRecorder = preload("res://tests/bc_recorder.gd")
@@ -58,7 +58,7 @@ func _initialize() -> void:
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_seven_single_victim_and_no_cards",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
-		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade",
+		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
@@ -872,6 +872,20 @@ func test_bank_trade() -> void:
 	give(g2, 0, arr(0, 0, 0, 3, 0))
 	no(g2.bank_trade(3, 4), "Bank hat kein Erz")
 	check(conserved(g) and conserved(g2), "Erhaltung")
+
+
+## Testhilfen der Testpartie: Rohstoffe nur aus der Bank, Sieg beendet die Partie.
+func test_debug_helpers() -> void:
+	var g = fresh(15)
+	give(g, 1, arr(0, 0, 0, 0, 18))
+	ok(g.debug_give(0, 3), "+3 von jedem Rohstoff")
+	eq(g.players[0].res, arr(3, 3, 3, 3, 1), "Bank gibt nur, was sie hat")
+	check(conserved(g), "Erhaltung bei der Testhilfe")
+	ok(g.debug_win(2), "Sieg auslösen")
+	eq(g.phase, Game.Phase.GAME_OVER, "Partie vorbei")
+	eq(g.winner, 2, "gewählter Sieger")
+	no(g.debug_win(1), "nach Spielende kein zweiter Sieg")
+	no(g.debug_give(0, 1), "nach Spielende keine Rohstoffe")
 
 
 func test_player_trade() -> void:

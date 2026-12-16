@@ -15,7 +15,7 @@ extends SceneTree
 
 const Game = preload("res://scripts/core/game.gd")
 const Codec = preload("res://scripts/ai/rl_codec.gd")
-const Bot = preload("res://tests/bot.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
 
 const TURN_CAP := 300
 const STEP_CAP := 40000

@@ -8,7 +8,7 @@ Die Stufen laufen nacheinander. Jede Stufe bekommt einen eigenen Pull Request.
 
 ## Stufe 1: Evolution der Bot-Gewichte
 
-- Der Heuristik-Bot (`tests/bot.gd`) bewertet Bauplätze, Häfen, Straßen, Sturmziele, Handel,
+- Der Heuristik-Bot (`scripts/ai/bot.gd`) bewertet Bauplätze, Häfen, Straßen, Sturmziele, Handel,
   Entwicklungskarten und die Volksfähigkeit mit Gewichten. Jedes Volk hat einen eigenen
   Gewichtsvektor (`WEIGHT_SPEC`: Standard, Untergrenze, Obergrenze).
 - Die trainierten Werte stehen in `data/bot_weights.json`. Fehlt die Datei, spielt der Bot wie vorher.

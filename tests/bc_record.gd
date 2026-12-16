@@ -7,7 +7,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/bc_record.gd -- --games=500 --seed=1 --out=user://bc
 
 const Game = preload("res://scripts/core/game.gd")
-const Bot = preload("res://tests/bot.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
 const Recorder = preload("res://tests/bc_recorder.gd")
 
 

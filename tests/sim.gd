@@ -6,7 +6,7 @@ extends SceneTree
 
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
-const Bot = preload("res://tests/bot.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const TURN_CAP := 1000
