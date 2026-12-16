@@ -87,7 +87,14 @@ var _prompt: Label
 const VP_COLUMNS: Array[String] = ["Siedlungen", "Städte", "Handelsweg", "Wache", "SP-Karten", "Summe"]
 const LOG_LINES := 5
 const LOG_ROW_H := 26.0
-const LOG_SIZE := Vector2(360, LOG_LINES * LOG_ROW_H + 30)
+## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
+const LOG_SIZE := Vector2(310, LOG_LINES * LOG_ROW_H + 30)
+const LOG_FONT := 15
+## Protokoll oben rechts (Abstand zum rechten und oberen Rand).
+const LOG_RIGHT := 14.0
+const LOG_TOP := 50.0
+## Sperrflächen im freien Bereich (board_view.fit_blocks): das Protokoll samt etwas Luft; x < 0 = vom rechten Rand.
+const BOARD_BLOCKS: Array = [Rect2(-LOG_SIZE.x - LOG_RIGHT - 6.0, LOG_TOP, LOG_SIZE.x + LOG_RIGHT + 6.0, LOG_SIZE.y + 6.0)]
 ## So lange bleibt eine Protokollzeile mindestens sichtbar, bevor eine neue sie verdrängt.
 const LOG_MIN_SECONDS := 3.0
 const HISTORY_MAX := 120
@@ -196,10 +203,10 @@ func _ready() -> void:
 	_log_panel = PanelContainer.new()
 	_log_panel.anchor_left = 1.0
 	_log_panel.anchor_right = 1.0
-	_log_panel.offset_left = -LOG_SIZE.x - 14
-	_log_panel.offset_right = -14
-	_log_panel.offset_top = 50
-	_log_panel.offset_bottom = 50 + LOG_SIZE.y
+	_log_panel.offset_left = -LOG_SIZE.x - LOG_RIGHT
+	_log_panel.offset_right = -LOG_RIGHT
+	_log_panel.offset_top = LOG_TOP
+	_log_panel.offset_bottom = LOG_TOP + LOG_SIZE.y
 	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_log_panel.add_theme_stylebox_override("panel", UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, 10))
 	add_child(_log_panel)
@@ -799,7 +806,7 @@ func _render_log() -> void:
 		_log.remove_child(c)
 		c.queue_free()
 	for i in _log_lines.size():
-		var row := _log_row(_log_lines[i], 16, true)
+		var row := _log_row(_log_lines[i], LOG_FONT, true)
 		row.modulate.a = 0.6 + 0.4 * float(i + 1) / _log_lines.size()
 		_log.add_child(row)
 

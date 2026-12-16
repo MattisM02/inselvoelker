@@ -2080,13 +2080,38 @@ func test_board_fits_free_area() -> void:
 			check(not g.board.hexes[hx].land, "%s: Küstenplatz im Wasser" % preset)
 			for hb in g.board.harbors:
 				check(int(hb.sea_hex) != hx, "%s: Küstenplatz nicht auf einem Hafen" % preset)
+		var shape: Dictionary = bv.fit_shape()
+		eq(shape.signs.size(), g.board.harbors.size(), "%s: ein Schild je Hafen" % preset)
+		check(shape.points.size() < pts.size(), "%s: Fit rechnet nur mit dem Umriss" % preset)
 		# 1280x720 (auch 1920x1080: gleicher sichtbarer Bereich) und ein breiteres Bild (aspect expand).
 		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
 			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
-			var fit: Dictionary = BoardView.fit_view(pts, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free)
-			var b: Rect2 = BoardView.projected_bounds(pts, fit.position, fit.target, BoardView.CAMERA_FOV, view)
+			var blocks: Array = BoardView.block_rects(Hud.BOARD_BLOCKS, view)
+			eq(blocks.size(), 1, "%s %s: Protokoll als Sperrfläche" % [preset, view])
+			var log_rect := Rect2(view.x - Hud.LOG_RIGHT - Hud.LOG_SIZE.x, Hud.LOG_TOP, Hud.LOG_SIZE.x, Hud.LOG_SIZE.y)
+			check((blocks[0] as Rect2).encloses(log_rect), "%s %s: Sperrfläche deckt das Protokoll" % [preset, view])
+			var sign_px := BoardView.sign_pixels(BoardView.CAMERA_FOV, view)
+			var t0 := Time.get_ticks_msec()
+			var fit: Dictionary = BoardView.fit_view_free(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, blocks)
+			check(Time.get_ticks_msec() - t0 < 250, "%s %s: Fit schnell genug für Fenstergrößen-Wechsel" % [preset, view])
+			# Ganzes Brett samt Hafenschildern im freien Bereich, nichts unter dem Protokoll.
+			var b: Rect2 = BoardView.projected_bounds(shape.points, fit.position, fit.target, BoardView.CAMERA_FOV, view, shape.signs, sign_px)
 			check(free.grow(0.5).encloses(b), "%s %s: Brett %s im freien Bereich %s" % [preset, view, b, free])
-			check(b.size.x >= free.size.x * 0.95 or b.size.y >= free.size.y * 0.95, "%s %s: Brett füllt den Bereich" % [preset, view])
+			var all: Rect2 = BoardView.projected_bounds(pts, fit.position, fit.target, BoardView.CAMERA_FOV, view)
+			check(free.grow(0.5).encloses(all), "%s %s: alle Brettpunkte im freien Bereich" % [preset, view])
+			check(not BoardView.shape_hits(shape, fit, BoardView.CAMERA_FOV, view, blocks), "%s %s: kein Feld, Schild oder Gipfel unter dem Protokoll" % [preset, view])
+			# Groß genug: mindestens 85 % der Größe ohne Protokoll; ohne Sperrfläche füllt es den Bereich.
+			var open: Dictionary = BoardView.fit_view_free(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, [])
+			var ob: Rect2 = BoardView.projected_bounds(shape.points, open.position, open.target, BoardView.CAMERA_FOV, view, shape.signs, sign_px)
+			check(ob.size.x >= free.size.x * 0.97 or ob.size.y >= free.size.y * 0.97, "%s %s: Brett füllt den Bereich" % [preset, view])
+			var ratio: float = (open.position as Vector3).distance_to(open.target) / (fit.position as Vector3).distance_to(fit.target)
+			check(ratio >= 0.85, "%s %s: Brett neben dem Protokoll noch groß (%.2f)" % [preset, view, ratio])
+			# Gesamtansicht bleibt beim Wählen eines Feldes stehen (kein Schieben unter die Leisten).
+			bv._fit = fit
+			bv._focus = bv.world_pos("hex", g.board.hexes.size() - 1)
+			var goal: Dictionary = bv.camera_goal()
+			check((goal.target as Vector3).distance_to(fit.target) < 0.001, "%s %s: Gesamtansicht folgt der Auswahl nicht" % [preset, view])
+			bv._focus = Vector3.INF
 			# Würfelplatz: Umkehrung der Projektion trifft den Bildpunkt.
 			var px := Vector2(free.end.x - 140.0, free.end.y + 60.0)
 			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
