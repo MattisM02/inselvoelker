@@ -1,25 +1,102 @@
 extends RefCounted
 ## Einfacher Heuristik-Bot, nur für Tests und die Balancing-Simulation (keine spielbaren Gegner).
 ## step(g) führt genau eine Aktion für den Spieler aus, der gerade handeln muss.
+## Alle Bewertungsgewichte stehen in einem Vektor je Volk (DEFAULT_WEIGHTS = bisheriges Verhalten).
+## Trainierte Werte liegen in data/bot_weights.json (tests/evolve.gd), fehlende Schlüssel = Standard.
 
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
 
 const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
 const MAX_ACTIONS_PER_TURN := 40
-## Bergvolk ohne Gebäude am Gebirge: Zuschlag für Gebirgsplätze (gemessen: +2,6 Prozentpunkte Siegquote).
-const MOUNTAIN_BONUS := 2.0
-## Siedlungen bringen neben dem Punkt neue Felder und Platz: leichter Vorzug gegenüber Städten.
-const SETTLEMENT_BIAS := 1.1
+const WEIGHTS_PATH := "res://data/bot_weights.json"
+
+## Gewichte und ihre Grenzen [Standard, min, max]. Der Standard entspricht dem handgeschriebenen Bot.
+const WEIGHT_SPEC := {
+	# Bauplatz: Pips je Rohstoff, neuer Rohstoff, Gebirgszuschlag (Bergvolk), Hafen, Zufall
+	"res_wood": [1.0, 0.0, 3.0], "res_brick": [1.0, 0.0, 3.0], "res_wool": [1.0, 0.0, 3.0],
+	"res_grain": [1.0, 0.0, 3.0], "res_ore": [1.0, 0.0, 3.0],
+	"new_resource": [1.0, 0.0, 5.0],
+	"mountain_bonus": [2.0, 0.0, 8.0],
+	"harbor": [1.0, 0.0, 5.0],
+	"harbor_generic": [0.16, 0.0, 1.0],
+	"harbor_specific_base": [0.5, 0.0, 3.0],
+	"harbor_specific_prod": [0.15, 0.0, 1.0],
+	"vertex_noise": [0.5, 0.0, 2.0],
+	# Straßen: Blick auf den übernächsten Bauplatz, Hafen per Straße (Seefahrerbund), Zufall
+	"road_lookahead": [0.7, 0.0, 1.5],
+	"road_harbor": [2.0, 0.0, 8.0],
+	"road_noise": [1.0, 0.0, 3.0],
+	# Sturm: eigene Felder meiden, Gegner treffen, Führende stärker
+	"storm_self": [3.0, 0.0, 10.0],
+	"storm_opponent": [1.0, 0.0, 5.0],
+	"storm_vp": [0.2, 0.0, 1.0],
+	# Siedlung vs. Stadt (> 1 = Siedlung bevorzugt)
+	"settlement_bias": [1.1, 0.3, 3.0],
+	# Handel: Annahme nur bis zu dieser Punktzahl des Anbieters, sonst Zufall; eigene Angebote
+	"accept_vp_limit": [8.0, 3.0, 11.0],
+	"accept_random": [0.2, 0.0, 1.0],
+	"player_trade": [1.0, 0.0, 1.0],
+	# Bauen, obwohl auf eine Siedlung gespart wird
+	"road_while_saving": [0.3, 0.0, 1.0],
+	"dev_while_saving": [0.0, 0.0, 1.0],
+	# Entwicklungskarten und Fähigkeit
+	"guard_random": [0.5, 0.0, 1.0],
+	"monopoly_min": [3.0, 1.0, 8.0],
+	"ability_use": [1.0, 0.0, 1.0],
+}
+const RES_WEIGHT_KEYS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"]
 
 var rng := RandomNumberGenerator.new()
+## Gewichte je Volk: people_id -> {Schlüssel: Wert}. Fehlt ein Volk, gelten die Standardwerte.
+var weights := {}
 var actions_this_turn := 0
 var traded_this_turn := false
 var _turn_seen := -1
 
 
-func _init(seed_value := 0) -> void:
+func _init(seed_value := 0, weights_by_people := {}) -> void:
 	rng.seed = seed_value
+	weights = weights_by_people
+
+
+static func default_weights() -> Dictionary:
+	var out := {}
+	for k in WEIGHT_SPEC:
+		out[k] = float(WEIGHT_SPEC[k][0])
+	return out
+
+
+## Bringt einen Gewichtsvektor in die Grenzen von WEIGHT_SPEC; fehlende Schlüssel = Standard.
+static func clamp_weights(w: Dictionary) -> Dictionary:
+	var out := default_weights()
+	for k in out:
+		if w.has(k):
+			out[k] = clampf(float(w[k]), float(WEIGHT_SPEC[k][1]), float(WEIGHT_SPEC[k][2]))
+	return out
+
+
+## Gewichte je Volk aus JSON laden ({"people_id": {Schlüssel: Wert}}). Fehlt die Datei: {} (= Standard).
+static func load_weights(path := WEIGHTS_PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		push_error("Bot-Gewichte unlesbar: " + path)
+		return {}
+	var out := {}
+	for id in data:
+		if data[id] is Dictionary:
+			out[id] = clamp_weights(data[id])
+	return out
+
+
+## Gewicht key für den Spieler p (nach seinem Volk).
+func _w(g, p: int, key: String) -> float:
+	var pw = weights.get(g.players[p].people_id)
+	if pw != null and pw.has(key):
+		return float(pw[key])
+	return float(WEIGHT_SPEC[key][0])
 
 
 ## Welcher Spieler muss gerade entscheiden.
@@ -72,9 +149,9 @@ func step(g) -> Dictionary:
 
 # --- Bewertung -----------------------------------------------------------------
 
-## Wert eines Bauplatzes: Produktion in Pips, +1 je neuem Rohstoff, dazu der Nutzen eines Hafens.
-## Bewusst ohne Vorlieben je Volk: Messungen zeigten, dass Rohstoffgewichte je Volk und ein
-## Küstenbonus für den Seefahrerbund jedes Volk schwächer machen (Küstenplätze haben weniger Felder).
+## Wert eines Bauplatzes: Produktion in Pips (gewichtet je Rohstoff), Zuschlag je neuem Rohstoff,
+## dazu der Nutzen eines Hafens. Im Standard sind alle Rohstoffe gleich viel wert; Vorlieben je Volk
+## findet tests/evolve.gd.
 func _vertex_score(g, v: int, p: int) -> float:
 	var s := 0.0
 	var seen := {}
@@ -85,17 +162,17 @@ func _vertex_score(g, v: int, p: int) -> float:
 		var pip: float = PIPS.get(int(h.number), 0)
 		if hi == g.storm_hex and int(g.players[p].mod("storm_yield_per_building", 0)) == 0:
 			pip = floorf(pip / 2.0)
-		s += pip
 		var r: int = Res.TERRAIN_RES[h.terrain]
+		s += pip * _w(g, p, RES_WEIGHT_KEYS[r])
 		if not seen.has(r):
-			s += 1.0
+			s += _w(g, p, "new_resource")
 			seen[r] = true
 		if h.terrain == "mountains" and _needs_mountain(g, p):
-			s += MOUNTAIN_BONUS
+			s += _w(g, p, "mountain_bonus")
 	var hb: int = g.board.vertices[v].harbor
 	if hb >= 0:
-		s += _harbor_value(g, p, hb)
-	return s + rng.randf() * 0.5
+		s += _harbor_value(g, p, hb) * _w(g, p, "harbor")
+	return s + rng.randf() * _w(g, p, "vertex_noise")
 
 
 ## Bergvolk: Der Tiefe Stollen geht nur mit einem eigenen Gebäude am Gebirge.
@@ -113,12 +190,12 @@ func _harbor_value(g, p: int, hb: int) -> float:
 		var sum := 0.0
 		for r in Res.COUNT:
 			sum += maxf(0.0, float(g.trade_rate(p, r) - int(harbor.rate)))
-		return sum * 0.16
+		return sum * _w(g, p, "harbor_generic")
 	var r := int(harbor.resource)
 	var gain := float(g.trade_rate(p, r) - int(harbor.rate))
 	if gain <= 0.0:
 		return 0.0
-	return gain * (0.5 + 0.15 * float(_production(g, p)[r]))
+	return gain * (_w(g, p, "harbor_specific_base") + _w(g, p, "harbor_specific_prod") * float(_production(g, p)[r]))
 
 
 ## Erwartete Produktion je Rohstoff in Pips (Städte doppelt).
@@ -159,14 +236,14 @@ func _best_road(g, p: int) -> int:
 				s = maxf(s, _vertex_score(g, v, p))
 			for n in g.board.vertices[v].neighbors:
 				if g._distance_ok(n):
-					s = maxf(s, _vertex_score(g, n, p) * 0.7)
+					s = maxf(s, _vertex_score(g, n, p) * _w(g, p, "road_lookahead"))
 		if g.players[p].mod("harbor_via_road", false):
 			# Dem Seefahrerbund reicht eine Straße an der Hafenecke.
 			for v in [e.a, e.b]:
 				var hb: int = g.board.vertices[v].harbor
 				if hb >= 0:
-					s += 2.0 * _harbor_value(g, p, hb)
-		s += rng.randf()
+					s += _w(g, p, "road_harbor") * _harbor_value(g, p, hb)
+		s += rng.randf() * _w(g, p, "road_noise")
 		if s > best_s:
 			best_s = s
 			best = ei
@@ -189,9 +266,9 @@ func _storm_target(g) -> int:
 			var lost := maxf(0.0, base - float(g.players[b.player].mod("storm_yield_per_building", 0)))
 			var w: float = lost * float(PIPS.get(int(h.number), 0))
 			if b.player == me:
-				s -= w * 3.0
+				s -= w * _w(g, me, "storm_self")
 			else:
-				s += w * (1.0 + g.public_vp(b.player) * 0.2)
+				s += w * _w(g, me, "storm_opponent") * (1.0 + g.public_vp(b.player) * _w(g, me, "storm_vp"))
 		s += rng.randf() * 0.1
 		if s > best_s:
 			best_s = s
@@ -252,7 +329,7 @@ func _prefers_settlements(g, p: int) -> bool:
 	if pl.cities_left <= 0 or g.valid_city_spots(p).is_empty():
 		return true
 	var city: Array = g.cost_of(p, "city")
-	var sw := SETTLEMENT_BIAS
+	var sw := _w(g, p, "settlement_bias")
 	var s_score := sw / (1.0 + Res.total(_missing(pl.res, settle)))
 	var c_score := 1.0 / (1.0 + Res.total(_missing(pl.res, city)))
 	return s_score >= c_score
@@ -269,14 +346,14 @@ func _accept_trade(g) -> bool:
 	var t: Dictionary = g.pending_trade
 	if not g.trade_target_can_pay():
 		return false
-	if g.total_vp(t.from) >= 8:
-		return false
 	var me: int = t.to
+	if g.total_vp(t.from) >= _w(g, me, "accept_vp_limit"):
+		return false
 	var need := _missing(g.players[me].res, _target_cost(g, me))
 	for r in Res.COUNT:
 		if t.give[r] > 0 and need[r] > 0:
 			return true
-	return rng.randf() < 0.2
+	return rng.randf() < _w(g, me, "accept_random")
 
 
 # --- Hauptphase ----------------------------------------------------------------
@@ -292,8 +369,9 @@ func _main_action(g) -> Dictionary:
 		if not r.is_empty():
 			return r
 
-	# Volksfähigkeit
-	if g.ability_block_reason(p) == "":
+	# Volksfähigkeit (Zufall nur, wenn ability_use < 1: so bleibt der Standard-Bot unverändert)
+	var use_ability := _w(g, p, "ability_use")
+	if g.ability_block_reason(p) == "" and (use_ability >= 1.0 or rng.randf() < use_ability):
 		var r2 := _try_ability(g, p)
 		if r2.ok:
 			return r2
@@ -312,10 +390,12 @@ func _main_action(g) -> Dictionary:
 		return g.build_settlement(_best_vertex(g, p, aff))
 	var target := _target_cost(g, p)
 	var want_settlement: bool = pl.settlements_left > 0 and not g.valid_settlement_spots(p).is_empty()
-	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")) and not want_settlement:
-		return g.buy_dev()
+	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
+		var dev_saving := _w(g, p, "dev_while_saving")
+		if not want_settlement or (dev_saving > 0.0 and rng.randf() < dev_saving):
+			return g.buy_dev()
 	if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
-		if not want_settlement or rng.randf() < 0.3:
+		if not want_settlement or rng.randf() < _w(g, p, "road_while_saving"):
 			return g.build_road(_best_road(g, p))
 
 	# Handel Richtung Ziel
@@ -332,7 +412,8 @@ func _main_action(g) -> Dictionary:
 				if r != want and spare >= g.trade_rate(p, r):
 					return g.bank_trade(r, want)
 			# Ein einfaches 1:1-Angebot an den nächsten Spieler, einmal pro Zug.
-			if not traded_this_turn:
+			var offer := _w(g, p, "player_trade")
+			if not traded_this_turn and (offer >= 1.0 or rng.randf() < offer):
 				traded_this_turn = true
 				for r in Res.COUNT:
 					if r != want and pl.res[r] - target[r] >= 1:
@@ -352,7 +433,7 @@ func _try_dev(g, p: int, playable: Array) -> Dictionary:
 		for v in h.vertices:
 			if v >= 0 and g.buildings.has(v) and g.buildings[v].player == p:
 				hurt = true
-		if hurt or rng.randf() < 0.5:
+		if hurt or rng.randf() < _w(g, p, "guard_random"):
 			return g.play_dev("guard")
 	if playable.has("monopoly"):
 		var best := 0
@@ -365,7 +446,7 @@ func _try_dev(g, p: int, playable: Array) -> Dictionary:
 			if n > best_n:
 				best_n = n
 				best = r
-		if best_n >= 3:
+		if best_n >= _w(g, p, "monopoly_min"):
 			return g.play_dev("monopoly", {"res": best})
 	if playable.has("discovery"):
 		var need := _missing(g.players[p].res, _target_cost(g, p))

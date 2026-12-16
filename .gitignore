@@ -1,6 +1,9 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+tools/ml/.venv/
+data/bot_weights.json.bak
+data/bot_weights.json.tmp
 
 # Exporte (tools/export_windows.ps1)
 build/
