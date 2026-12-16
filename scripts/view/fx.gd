@@ -975,6 +975,7 @@ func _process(delta: float) -> void:
 	_update_turn(delta)
 	var hide := covered()
 	_root.visible = not hide
+	storm_mark.set_shown(not hide)
 	for p in _dust:
 		if is_instance_valid(p):
 			p.speed_scale = 0.0 if hide else 1.0

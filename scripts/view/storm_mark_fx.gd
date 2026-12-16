@@ -54,9 +54,12 @@ func show_move(from_hex: int, to_hex: int) -> void:
 	_canvas.queue_redraw()
 
 
+## Unter Abdeckbildern ausblenden wie alle Effekte (fx ruft das jedes Bild, auch wenn es sonst ruht).
+func set_shown(on: bool) -> void:
+	_layer.visible = on
+
+
 func update(delta: float) -> void:
-	# Unter Abdeckbildern ruht die Markierung wie alle Effekte (fx blendet seine Wurzel aus).
-	_layer.visible = fx._root.visible
 	if _t < 0.0:
 		return
 	_t += delta
