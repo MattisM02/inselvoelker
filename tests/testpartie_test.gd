@@ -23,6 +23,7 @@ func _ready() -> void:
 	test_lobby_bots()
 	await test_full_game()
 	await test_debug_win_and_hotseat()
+	await test_storm_ui()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -281,3 +282,64 @@ func test_debug_win_and_hotseat() -> void:
 	eq(gs.mode, "board", "dasselbe Gerät bedient auch den nächsten Platz")
 	_main.queue_free()
 	await frames(2)
+
+
+# --- Sturm versetzen (Regel: bei einer 7 auf ein ANDERES Feld, ohne Überspringen) -------------
+
+func test_storm_ui() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": KB, "people": "bergvolk"}, {"device": KB, "people": "waldlaeufer"}], {})
+	await frames(2)  # Hauptmenü erst abbauen lassen, sonst reagiert es noch auf A
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.pending_dice = []
+	ok_roll(g)
+	gs._advance()
+	if gs.mode == "cover":
+		press(&"accept")
+	await frames(3)
+	if not eq(gs.mode, "board", "Sturm versetzen auf dem Brett"):
+		return
+	var storm: int = g.storm_hex
+	check(not gs._board_ids.has(storm), "aktuelles Sturmfeld ist nicht wählbar")
+	check(not gs.view._target_ids.has(storm), "aktuelles Sturmfeld ist nicht markiert")
+	check(gs._board_sel != storm, "Startauswahl ist nicht das Sturmfeld")
+	# Mit Stick/Kreuz kreuz und quer: nie das Sturmfeld.
+	var seen_storm := false
+	for cmd in [&"up", &"left", &"down", &"right", &"up", &"up", &"right", &"down", &"left", &"left", &"down", &"down", &"right", &"up"]:
+		press(cmd)
+		if gs._board_sel == storm:
+			seen_storm = true
+	check(not seen_storm, "Auswahl springt nie auf das Sturmfeld")
+	# Maus direkt auf dem Sturmfeld: kein Ziel.
+	await frames(2)
+	check(gs.view.target_at(gs.view.screen_pos("hex", storm)) != storm, "Maus kann das Sturmfeld nicht wählen")
+	# Zurück und Rechtsklick brechen nicht ab.
+	press(&"back")
+	eq(g.phase, Game.Phase.MOVE_STORM, "Zurück überspringt das Versetzen nicht")
+	eq(gs.mode, "board", "weiter auf dem Brett")
+	# Bestätigen: Sturm steht woanders.
+	press(&"accept")
+	check(g.storm_hex != storm, "Sturm wurde auf ein anderes Feld versetzt")
+	check(g.phase != Game.Phase.MOVE_STORM, "Versetzen abgeschlossen")
+	# Tutorial: dieselben Ziele ohne Sturmfeld.
+	await _new_main()
+	_main._start_tutorial()
+	await frames(3)
+	var tut = _main.get("_tutorial")
+	if check(tut != null and tut.game != null, "Tutorial gestartet"):
+		check(not tut._storm_targets().has(tut.game.storm_hex), "Tutorial: Sturmfeld ist kein Ziel")
+	_main.queue_free()
+	await frames(2)
+
+
+## Würfelt eine 7 für den aktiven Spieler (ohne Würfelflug) und wirft ggf. per Bot ab.
+func ok_roll(g) -> void:
+	g.phase = Game.Phase.ROLL
+	g.roll(7)
+	var me := Bot.new(8)
+	while g.phase == Game.Phase.DISCARD:
+		me.step(g)
