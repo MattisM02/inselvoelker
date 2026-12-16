@@ -38,7 +38,7 @@ Quelle im Code: `scripts/ui/ui_theme.gd`.
 | Hügel | `#9c5b3e` (Terrakotta-Braun) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
 | Weide | `#8ea56c` (Salbeigrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog |
 | Acker | `#c6a45c` (Ocker/Stroh) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
-| Gebirge | `#7f858c` (Schiefergrau) | Steinplatten | Leitmerkmal Mineneingang mit Lore; Erzkristalle |
+| Gebirge | `#7f858c` (Schiefergrau) | Steinplatten | Leitmerkmal drei sanfte Felsgipfel mit weicher, leicht bläulicher Schneekappe (im Code, `ROCK_PEAK`); zwei kleine Erzkristalle am Rand. Kein Stollen. |
 | Wüste | `#cbb78f` (Sandbeige) | Dünenwellen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
 | Meer | `#1f4f58` (tiefes Blaugrün), Flachwasser `#3a6d6b`, Strand `#cdbb93` | bewegte Wellen, gedämpfte Kämme | keins |
 
@@ -65,7 +65,7 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stelle
 | Waldläufer | `#86449A` (Purpur) |
 | Seefahrerbund | `#1C5E9E` (Königsblau) |
 
-Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat).
+Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in Lobby und HUD, auf dem Brett nicht (dort trägt die Volksfarbe, Stand 17.12.).
 
 Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Acker). Die vier Farben unterscheiden sich auch in der Helligkeit (hell, mittel, dunkel), damit sie ohne Farbsehen trennbar bleiben. Gebäude und Straßen sind fast ganz in die Volksfarbe getaucht (`PIECE_TINT` 0,88 in `board_view.gd`; Fenster und Kanten bleiben als Helligkeit sichtbar) und stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
 
