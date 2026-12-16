@@ -16,7 +16,11 @@ func _ready() -> void:
 		push_error("menu_shots: --out=<ordner> und ein Fenster nötig")
 		get_tree().quit(1)
 		return
-	DirAccess.make_dir_recursive_absolute(_out)
+	var err := DirAccess.make_dir_recursive_absolute(_out)
+	if err != OK:
+		push_error("menu_shots: Ordner %s nicht anlegbar (%s)" % [_out, error_string(err)])
+		get_tree().quit(1)
+		return
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.settings_path = ""
 	add_child(_main)
@@ -30,7 +34,8 @@ func _process(_delta: float) -> void:
 	_frame += 1
 	match _frame:
 		40:
-			_shot("menue")
+			if not _shot("menue"):
+				return
 			InputRouter.pressed.emit(1, &"accept")
 		70:
 			# Lobby: Joy-Con tritt bei und ist bereit, Xbox wählt noch, PlayStation tritt gerade bei.
@@ -40,12 +45,19 @@ func _process(_delta: float) -> void:
 			InputRouter.pressed.emit(1, &"right")
 			InputRouter.any_button.emit(2)
 		100:
-			_shot("beitritt")
-			get_tree().quit()
+			if _shot("beitritt"):
+				get_tree().quit()
 
 
-func _shot(name: String) -> void:
+## Speichert einen Screenshot; bei Fehler Abbruch mit Status 1. Liefert, ob es geklappt hat.
+func _shot(name: String) -> bool:
 	var img := get_viewport().get_texture().get_image()
 	var path := _out.path_join("%s_%dx%d.png" % [name, img.get_width(), img.get_height()])
-	img.save_png(path)
+	var err := img.save_png(path)
+	if err != OK:
+		push_error("menu_shots: %s nicht gespeichert (%s)" % [path, error_string(err)])
+		set_process(false)
+		get_tree().quit(1)
+		return false
 	print("menu_shots: ", path)
+	return true

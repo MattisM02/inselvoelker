@@ -1632,9 +1632,14 @@ class FakeGame:
 	var winner := -1
 	var players := [0, 0, 0, 0]
 	var vps := [0, 0, 0, 0]
+	## Verdeckte Siegpunkte (Karten) zählen nicht für die Musik.
+	var hidden := [0, 0, 0, 0]
+
+	func public_vp(p: int) -> int:
+		return vps[p]
 
 	func total_vp(p: int) -> int:
-		return vps[p]
+		return vps[p] + hidden[p]
 
 
 func test_music_moods() -> void:
@@ -1642,6 +1647,9 @@ func test_music_moods() -> void:
 	var g := FakeGame.new()
 	g.vps = [2, 4, 3, 1]
 	eq(AudioScript.mood_for(g), "game", "Führender bis 4 Punkte: Spiel")
+	g.hidden = [0, 4, 0, 0]
+	eq(AudioScript.mood_for(g), "game", "verdeckte Siegpunkte verraten nichts")
+	g.hidden = [0, 0, 0, 0]
 	g.vps = [5, 4, 3, 1]
 	eq(AudioScript.mood_for(g), "midgame", "Führender 5–7: Mittelspiel")
 	g.vps = [5, 8, 3, 1]

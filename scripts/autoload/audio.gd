@@ -239,7 +239,8 @@ func set_music(mood: String) -> void:
 
 
 ## Musikanlass passend zum Spielstand: Sieg, Endspiel (Führender ab ENDGAME_VP), Mittelspiel
-## (ab MIDGAME_VP) oder Spiel.
+## (ab MIDGAME_VP) oder Spiel. Zählt nur öffentliche Siegpunkte, damit die Musik verdeckte
+## Siegpunktkarten nicht verrät.
 static func mood_for(game) -> String:
 	if game == null:
 		return "menu"
@@ -247,7 +248,7 @@ static func mood_for(game) -> String:
 		return "victory"
 	var lead := 0
 	for p in game.players.size():
-		lead = maxi(lead, int(game.total_vp(p)))
+		lead = maxi(lead, int(game.public_vp(p)))
 	if lead >= ENDGAME_VP:
 		return "endgame"
 	if lead >= MIDGAME_VP:
