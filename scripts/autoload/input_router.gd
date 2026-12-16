@@ -95,6 +95,17 @@ func device_name(device: int) -> String:
 
 ## Art des Geräts: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, generic, keyboard.
 ## Wird beim Verbinden ermittelt (Name und GUID), nicht erst beim ersten Tastendruck.
+## Befehl eines Gamepad-Knopfs je Geräteart. Godot zählt die Knöpfe nach Lage (A = unten, B = rechts);
+## Nintendo-Controller tauschen nach Switch-Konvention: rechts (A) bestätigt, unten (B) geht zurück.
+static func button_command(kind: String, button: int) -> StringName:
+	if ControllerType.is_nintendo(kind):
+		if button == JOY_BUTTON_A:
+			return &"back"
+		if button == JOY_BUTTON_B:
+			return &"accept"
+	return JOY_BUTTONS.get(button, &"")
+
+
 func device_kind(device: int) -> String:
 	if device == KEYBOARD:
 		return "keyboard"
@@ -137,12 +148,13 @@ func _input(event: InputEvent) -> void:
 			if event.pressed:
 				any_button.emit(d)
 		elif JOY_BUTTONS.has(b):
+			var cmd := button_command(device_kind(d), b)
 			if event.pressed:
-				_held.get_or_add(d, {})[b] = JOY_BUTTONS[b]
-				pressed.emit(d, JOY_BUTTONS[b])
+				_held.get_or_add(d, {})[b] = cmd
+				pressed.emit(d, cmd)
 			else:
 				_unhold(d, b)
-				released.emit(d, JOY_BUTTONS[b])
+				released.emit(d, cmd)
 		else:
 			if event.pressed:
 				any_button.emit(d)

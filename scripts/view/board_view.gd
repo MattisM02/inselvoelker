@@ -110,6 +110,7 @@ var _markers: Node3D
 var _dice: Node3D
 var _selected_node: Node3D = null
 var _storm_node: Node3D = null
+var _marker_meshes := {}
 
 var _target_kind := ""
 var _target_ids: Array = []
@@ -383,28 +384,40 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 		_focus = Vector3.INF
 		return
 	var mat := _glass(color, 0.75, 0.0)
+	var mesh := marker_mesh(kind)  # ein gemeinsames Mesh für alle Plätze (sonst bis 30 ms je Platzwahl)
 	for id in ids:
 		var m := MeshInstance3D.new()
 		var p := world_pos(kind, int(id))
+		m.mesh = mesh
+		match kind:
+			"vertex":
+				m.position = p + Vector3(0, 0.08, 0)
+			"edge":
+				m.position = p + Vector3(0, 0.02, 0)
+				m.rotation.y = _edge_yaw(int(id))
+			"hex":
+				m.position = _hex_ring_pos(int(id))
+		m.material_override = mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_markers.add_child(m)
+
+
+## Mesh der Platzmarkierung je Art (vertex, edge, hex), einmal erzeugt und geteilt.
+func marker_mesh(kind: String) -> Mesh:
+	if not _marker_meshes.has(kind):
 		match kind:
 			"vertex":
 				var s := SphereMesh.new()
 				s.radius = 0.1
 				s.height = 0.2
-				m.mesh = s
-				m.position = p + Vector3(0, 0.08, 0)
+				_marker_meshes[kind] = s
 			"edge":
 				var b := BoxMesh.new()
 				b.size = Vector3(0.5, 0.04, 0.12)
-				m.mesh = b
-				m.position = p + Vector3(0, 0.02, 0)
-				m.rotation.y = _edge_yaw(int(id))
-			"hex":
-				m.mesh = _hex_ring_mesh(0.82, 0.07, 0.03)
-				m.position = _hex_ring_pos(int(id))
-		m.material_override = mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_markers.add_child(m)
+				_marker_meshes[kind] = b
+			_:
+				_marker_meshes[kind] = _hex_ring_mesh(0.82, 0.07, 0.03)
+	return _marker_meshes[kind]
 
 
 ## Hebt das gewählte Ziel deutlich hervor (pulsierend, leuchtend); -1 = keine Auswahl.
@@ -437,7 +450,7 @@ func zoom() -> float:
 
 ## Anfangszoom je Inselgröße: Standard ganz, größere Inseln näher.
 static func default_zoom(radius: int) -> float:
-	return clampf(1.0 - 0.15 * float(radius - 2), ZOOM_MIN, 1.0)
+	return 1.0 if radius >= 0 else ZOOM_MIN
 
 
 ## Punkt, dem die Kamera beim Heranzoomen folgt (z. B. ein Bauplatz); INF = Inselmitte.
@@ -1983,6 +1996,9 @@ const CAMERA_DIR := Vector3(0, 16.0, 8.5)  # 62° Neigung (designkonzept_v2)
 ## Ränder (links, oben, rechts, unten) in Pixeln des sichtbaren Bereichs, die die Oberfläche belegt.
 ## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
 var fit_margins: Array = []
+## Ruheplatz der Würfel im Bild, außerhalb der Insel (vom HUD vorgegeben, siehe Hud.DICE_REST):
+## x >= 0 vom linken Rand, x < 0 vom rechten Rand, y vom unteren Rand. INF = unten rechts im freien Bereich.
+var dice_rest := Vector2.INF
 ## Luft zwischen Brett und freiem Bereich, Anteil der Bildhöhe.
 const FIT_PAD := 0.0
 
@@ -2011,6 +2027,8 @@ func fit_camera() -> void:
 	# Würfel: unten rechts im freien Bereich auf dem Wasser vor der Insel, gleich groß wirkend auf jeder
 	# Brettgröße.
 	var dice_px := Vector2(rect.end.x - 100.0, rect.end.y - 30.0)
+	if dice_rest != Vector2.INF:
+		dice_px = Vector2(dice_rest.x if dice_rest.x >= 0.0 else size.x + dice_rest.x, size.y - dice_rest.y)
 	_dice_center_px = rect.get_center()
 	_dice_px = dice_px
 	_view_size = size
@@ -2024,8 +2042,9 @@ func fit_camera() -> void:
 		var c := _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
 		for corner in [Vector3(0.45, 0.5, 0.45), Vector3(0.45, 0.5, -0.45), Vector3(0.45, 0, 0.45)]:
 			right = maxf(right, project(c + corner * _dice_scale, fit.position, fit.target, CAMERA_FOV, size).x)
-	if right > rect.end.x:
-		_dice_px.x -= right - rect.end.x
+	var right_edge := rect.end.x if dice_rest == Vector2.INF else size.x - 12.0
+	if right > right_edge:
+		_dice_px.x -= right - right_edge
 		_dice_anchor = unproject_to_plane(_dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
 	if _game != null:
 		if _dice_mode == "rest":

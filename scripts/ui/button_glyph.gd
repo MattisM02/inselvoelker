@@ -37,7 +37,7 @@ func _init() -> void:
 
 
 func _uses_cap() -> bool:
-	return kind == "keyboard" or cmd == &"start" or not ControllerType.POSITION.has(cmd)
+	return kind == "keyboard" or cmd == &"start" or ControllerType.position(kind, cmd) < 0
 
 
 func _label() -> String:
@@ -82,7 +82,7 @@ func _draw() -> void:
 	var c := s * 0.5
 	var d := glyph_size * 0.31
 	var rad := glyph_size * 0.17
-	var want: int = ControllerType.POSITION.get(cmd, 2)
+	var want: int = ControllerType.position(kind, cmd)
 	var offsets := [Vector2(0, -d), Vector2(d, 0), Vector2(0, d), Vector2(-d, 0)]
 	for i in 4:
 		var p: Vector2 = c + offsets[i]
