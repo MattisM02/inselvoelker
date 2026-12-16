@@ -65,9 +65,20 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stelle
 | Waldläufer | `#6C2A92` (tiefes Purpur) |
 | Seefahrerbund | `#13519F` (tiefes Königsblau) |
 
-Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in Lobby und HUD, auf dem Brett nicht (dort trägt die Volksfarbe, Stand 17.12.).
+Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in der Lobby. Im HUD trägt das Porträt-Medaillon (Avatar bzw. Volkswappen) diese Aufgabe, auf dem Brett die Volksfarbe.
 
 Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Acker). Die vier Farben unterscheiden sich auch in der Helligkeit (hell, mittel, dunkel), damit sie ohne Farbsehen trennbar bleiben. Gebäude und Straßen sind fast ganz in die Volksfarbe getaucht (`PIECE_TINT` 0,88 in `board_view.gd`; Fenster und Kanten bleiben als Helligkeit sichtbar) und stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
+
+### UI-Kit (Spiel-HUD, Dialoge, Menüs)
+
+Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an große Strategiespiele (verzierte Rahmen, runde Porträts, Plaketten mit Zahlen), umgesetzt in unserer Palette; nichts übernommen.
+
+- **Rahmen:** dunkles Holz mit Messingkante (`BRASS #b08d4a`), Messing-Beschläge an den Ecken, weicher brauner Schatten (`UITheme.frame_box`, `draw_corner_studs`).
+- **Plaketten:** Symbol + Zahl auf dunklem Holz, Messing- bzw. Goldrand (Siegpunkte) (`UITheme.plaque_box`).
+- **Knöpfe:** normal, Hover/Fokus (Goldrand mit Schein), gedrückt, gesperrt; Hauptknopf in Messing (`UITheme.button_box`, `primary_box`).
+- **Schrift-Hierarchie:** Überschrift Cinzel 30, Zwischenüberschrift Cinzel 22, Text 19, klein 16, Zahlen fett 22 (bei 720 Zeilen; `UITheme.FS_*`).
+- **Bilder statt Text:** Aktionen als Symbole (`assets/ui/symbol_*.png`, Ausschnitte aus `aktionen_bogen.png`, `tools/cut_icons.gd`), Kosten als Rohstoffsymbole, Karten als gezeichnete Karten (`scripts/ui/game_card.gd`), einfache Zeichen im Code (`scripts/ui/symbol_icon.gd`).
+- **Porträts:** rundes Medaillon (`scripts/ui/medallion.gd`). Austausch je Volk über `assets/ui/avatar_<volk-id>.png` (quadratisch, wird rund beschnitten); fehlt die Datei, steht das Volkswappen als Platzhalter darin.
 
 ## Materialien
 

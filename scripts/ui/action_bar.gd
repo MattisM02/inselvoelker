@@ -1,16 +1,30 @@
 extends PanelContainer
-## Schmale Aktionsleiste am unteren Bildrand: alle Aktionen des Zugs nebeneinander, bedient nur über
-## handle(cmd) mit links/rechts + A (kein Godot-Fokus, weil mehrere Controller).
-## Einträge: {id, text, enabled := true, hint := "", reason := ""}. Über der Leiste steht zum gewählten
-## Eintrag der Hinweis (z. B. Kosten) oder bei gesperrten Einträgen der Grund.
+## Aktionsleiste am unteren Bildrand: große Symbol-Schaltflächen (Bauen, Karte, Handel, Fähigkeit, Zug beenden),
+## Kosten als kleine Rohstoffsymbole statt Text. Bedient nur über handle(cmd) mit links/rechts + A (kein
+## Godot-Fokus, weil mehrere Controller); die gewählte Schaltfläche trägt das Tastenbild für „Bestätigen“.
+## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen],
+## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false}.
+## Über den Schaltflächen steht zur gewählten der Name, bei gesperrten kurz der Grund.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const Res = preload("res://scripts/core/res.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
 
 signal confirmed(id)
 signal cancelled
 
+## Schaltflächen (Pixel bei 720 Zeilen): normal und Hauptknopf (Zug beenden).
+const TILE := Vector2(88, 60)
+const TILE_PRIMARY := Vector2(136, 60)
+const ICON_PX := 38.0
+const COST_PX := 15.0
+
 var cancellable := false
+## Controller-Typ des Bedienenden: Tastenbild auf der gewählten Schaltfläche.
+var kind := "generic"
 var _items: Array = []
 var _index := 0
 var _title: Label
@@ -21,19 +35,21 @@ var _hint: Label
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 3)
 	add_child(box)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", 10)
 	box.add_child(top)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 18)
+	_title.add_theme_font_override("font", UITheme.font_title())
+	_title.add_theme_font_size_override("font_size", 15)
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	top.add_child(_title)
 	_hint = Label.new()
-	_hint.add_theme_font_size_override("font_size", 18)
+	_hint.add_theme_font_size_override("font_size", 16)
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hint.clip_text = true
 	top.add_child(_hint)
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", 6)
@@ -43,7 +59,6 @@ func _init() -> void:
 
 func setup(title: String, items: Array, cancel := false) -> void:
 	_title.text = title
-	_title.visible = title != ""
 	_items = items
 	cancellable = cancel
 	_index = 0
@@ -54,17 +69,15 @@ func setup(title: String, items: Array, cancel := false) -> void:
 	_render()
 
 
-## Nur Auswahl umfärben und Hinweis setzen, ohne die Kacheln neu zu bauen: so bleiben sie angeordnet und
-## ein Klick im selben Frame trifft noch (Maus). Ohne passende Kacheln: vollständig neu aufbauen.
+## Nur Auswahl umfärben und Hinweis setzen, ohne die Schaltflächen neu zu bauen: so bleiben sie angeordnet
+## und ein Klick im selben Frame trifft noch (Maus). Ohne passende Schaltflächen: vollständig neu aufbauen.
 func _restyle() -> void:
 	if _row.get_child_count() != _items.size():
 		_render()
 		return
 	for i in _items.size():
-		var enabled: bool = _items[i].get("enabled", true)
 		var cell: PanelContainer = _row.get_child(i)
-		cell.add_theme_stylebox_override("panel", tile_style(enabled, i == _index))
-		(cell.get_child(0) as Label).add_theme_color_override("font_color", text_color(enabled, i == _index))
+		_style_cell(cell, _items[i], i == _index)
 	_update_hint()
 
 
@@ -73,55 +86,128 @@ func _render() -> void:
 		_row.remove_child(c)
 		c.queue_free()
 	for i in _items.size():
-		var it: Dictionary = _items[i]
-		var enabled: bool = it.get("enabled", true)
-		var selected := i == _index
-		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", tile_style(enabled, selected))
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_row.add_child(_make_cell(_items[i], i == _index))
+	_update_hint()
+
+
+func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
+	var enabled: bool = it.get("enabled", true)
+	var primary: bool = it.get("primary", false)
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = TILE_PRIMARY if primary else TILE
+	cell.tooltip_text = str(it.get("text", ""))
+	var stack := Control.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(stack)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(v)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 6)
+	v.add_child(top)
+	var people: String = str(it.get("people", ""))
+	var crest: Texture2D = Crest.texture(people) if people != "" else null
+	if crest != null:
+		var tr := TextureRect.new()
+		tr.texture = crest
+		tr.custom_minimum_size = Vector2(ICON_PX, ICON_PX)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(tr)
+	else:
+		top.add_child(SymbolIcon.make(str(it.get("icon", "")), ICON_PX))
+	if primary:
 		var l := Label.new()
 		l.text = str(it.get("text", ""))
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", 17)
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		l.clip_text = true
-		l.add_theme_color_override("font_color", text_color(enabled, selected))
-		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-		cell.add_child(l)
-		_row.add_child(cell)
-	_update_hint()
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		l.custom_minimum_size = Vector2(70, 0)
+		l.add_theme_font_override("font", UITheme.font_bold())
+		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_constant_override("line_spacing", -4)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		top.add_child(l)
+	var cost: Array = it.get("cost", [])
+	if not cost.is_empty():
+		var cr := HBoxContainer.new()
+		cr.alignment = BoxContainer.ALIGNMENT_CENTER
+		cr.add_theme_constant_override("separation", -2)
+		for r in Res.COUNT:
+			for n in int(cost[r]):
+				cr.add_child(SymbolIcon.make("res:%d" % r, COST_PX, not enabled))
+		v.add_child(cr)
+	# Abklingzeit o. Ä. als Plakette oben rechts.
+	var badge := str(it.get("badge", ""))
+	if badge != "":
+		var b := Label.new()
+		b.name = "Badge"
+		b.text = badge
+		b.add_theme_font_override("font", UITheme.font_bold())
+		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_color_override("font_color", UITheme.INK)
+		b.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.PARCHMENT, UITheme.BRASS, 9))
+		b.position = Vector2(cell.custom_minimum_size.x - 32, -8)
+		stack.add_child(b)
+	var g = ButtonGlyph.make(kind, &"accept", 20.0)
+	g.name = "Glyph"
+	g.size = g.custom_minimum_size
+	g.position = Vector2(-10, cell.custom_minimum_size.y - 28)
+	stack.add_child(g)
+	_style_cell(cell, it, selected)
+	return cell
+
+
+func _style_cell(cell: PanelContainer, it: Dictionary, selected: bool) -> void:
+	var enabled: bool = it.get("enabled", true)
+	cell.add_theme_stylebox_override("panel", tile_style(enabled, selected, it.get("primary", false)))
+	cell.modulate = Color(1, 1, 1, 1) if enabled else Color(0.78, 0.74, 0.7, 1)
+	var stack: Control = cell.get_child(0)
+	var g := stack.get_node_or_null("Glyph")
+	if g != null:
+		g.visible = selected and enabled
+	var v: Control = stack.get_child(0)
+	for l in v.get_child(0).get_children():
+		if l is Label:
+			l.add_theme_color_override("font_color", UITheme.INK if it.get("primary", false) and enabled else UITheme.PARCHMENT)
 
 
 func _update_hint() -> void:
 	var cur := current()
 	var hint := ""
 	if not cur.is_empty():
-		hint = str(cur.get("hint", ""))
+		hint = str(cur.get("text", ""))
+		var extra := str(cur.get("hint", ""))
 		if not cur.get("enabled", true) and str(cur.get("reason", "")) != "":
-			hint = "Nicht möglich: " + str(cur.reason) + ("" if hint == "" else " · " + hint)
+			extra = str(cur.reason)
+		if extra != "":
+			hint += "  ·  " + extra
 	_hint.text = hint
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT if cur.get("enabled", true) else UITheme.WARN)
 
 
-## Kachel einer Aktion: gewählt Gold mit Tintenkontur, gesperrt matt, sonst Holz hell.
-static func tile_style(enabled: bool, selected: bool) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.set_corner_radius_all(8)
-	s.content_margin_left = 3
-	s.content_margin_right = 3
-	s.content_margin_top = 6
-	s.content_margin_bottom = 6
-	s.border_color = UITheme.INK
-	s.set_border_width_all(UITheme.OUTLINE)
-	if selected:
-		s.bg_color = UITheme.GOLD if enabled else UITheme.PARCHMENT_DIM
-	else:
-		s.bg_color = UITheme.WOOD_LIGHT if enabled else UITheme.WOOD_DARK
-	s.anti_aliasing = true
-	return s
+## Schaltfläche einer Aktion (UI-Kit): gewählt Goldrand mit Schein, gesperrt matt, sonst Holz mit Messing.
+## Hauptknopf (Zug beenden) in Messing.
+static func tile_style(enabled: bool, selected: bool, primary := false) -> StyleBoxFlat:
+	var state := "normal"
+	if not enabled:
+		state = "focus" if selected else "disabled"
+	elif selected:
+		state = "focus"
+	if primary and enabled:
+		return UITheme.primary_box(state)
+	if not enabled and selected:
+		var s: StyleBoxFlat = UITheme.button_box("disabled").duplicate()
+		s.border_color = UITheme.PARCHMENT_DIM
+		s.set_border_width_all(3)
+		return s
+	return UITheme.button_box(state)
 
 
-## Schriftfarbe einer Aktion: Tinte auf Gold/Pergament, sonst Pergament (gesperrt matt).
+## Schriftfarbe einer Aktion: Tinte auf Messing, sonst Pergament (gesperrt matt).
 static func text_color(enabled: bool, selected: bool) -> Color:
 	if selected:
 		return UITheme.INK
@@ -174,4 +260,4 @@ func _move(d: int) -> void:
 	if _items.is_empty():
 		return
 	_index = wrapi(_index + d, 0, _items.size())
-	_render()
+	_restyle()
