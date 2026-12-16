@@ -355,7 +355,8 @@ func _main_menu() -> void:
 	if game.affordable_settlement_spots(p).is_empty():
 		if pl.settlements_left <= 0:
 			set_why = "keine Siedlungen mehr übrig"
-		elif not game.can_afford(p, set_cost):
+		elif not game.can_afford(p, set_cost) or not game.valid_settlement_spots(p).is_empty():
+			# Gültige Plätze gibt es, aber keiner ist bezahlbar (z. B. Aufpreis abseits der Küste).
 			set_why = "zu wenig Rohstoffe"
 		else:
 			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
@@ -774,7 +775,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
 			if hud:
-				hud.show_roll(int(d.sum), view.dice_screen_pos() if view else Vector2.INF)
+				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable())
 		"produced":
 			var parts: Array[String] = []
 			for i in d.gains.size():

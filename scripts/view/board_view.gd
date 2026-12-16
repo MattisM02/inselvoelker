@@ -30,6 +30,7 @@ const RELIEF_MAX := {
 const RIM_R := 0.82  # ab hier (1 = Ecke) ist jedes Feld flach: Platz für Straßen und Gebäude
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
+const TERRACE_FLAT := TERRACE_R + 0.15
 const TERRACE_H := 0.04
 const HILL_SUBDIV := 7  # Unterteilung je Sechstel des Höhenfelds (6 × 7² = 294 Dreiecke)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
@@ -109,6 +110,8 @@ var _smoke_count := 0
 var _calm := 1.0
 ## Würfel rollen gerade (Sekunden seit Beginn, -1 = ruhig).
 var _rolling := -1.0
+## Umgebungsuhr: läuft mit _calm (halb so schnell bei Eingaben, steht bei 0) – ohne Phasensprung.
+var _ambient := 0.0
 var _roll_flip := 0.0
 var _mat_cache := {}
 ## Würfelplatz (fit_camera setzt ihn ins freie Bild); INF = Standardplatz neben dem Brett.
@@ -229,6 +232,10 @@ func sync(game) -> void:
 ## Figuren neu zusammenfassen: Straßen gleicher Völker, Siedlungen, Städte je ein MultiMesh.
 func _rebatch_pieces() -> void:
 	_clear(_pieces_batch)
+	# Bereits zusammengefasste Teile wieder sichtbar machen, sonst fielen sie beim Neuaufbau heraus.
+	for mi in _pieces.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("batched"):
+			mi.visible = true
 	_batch(_pieces, _pieces_batch)
 
 
@@ -264,6 +271,7 @@ func _batch(root: Node3D, target: Node3D) -> void:
 		for k in list.size():
 			mm.set_instance_transform(k, _relative_transform(list[k], root))
 			list[k].visible = false
+			list[k].set_meta("batched", true)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Batch"
 		mmi.multimesh = mm
@@ -346,7 +354,7 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 				m.rotation.y = _edge_yaw(int(id))
 			"hex":
 				m.mesh = _hex_ring_mesh(0.82, 0.07, 0.03)
-				m.position = p + Vector3(0, 0.02, 0)
+				m.position = _hex_ring_pos(int(id))
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_markers.add_child(m)
@@ -431,6 +439,18 @@ func _update_camera(delta: float) -> void:
 		var a := unproject_to_plane(_dice_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, DICE_Y)
 		var k := _cam_pos.distance_to(_cam_target) / maxf(0.001, (_fit.position as Vector3).distance_to(_fit.target))
 		_dice.transform = Transform3D(Basis.from_scale(Vector3.ONE * k), a - _dice_anchor * k)
+
+
+## Mittelpunkt für Feldringe: Feldmitte, so hoch, dass der Ring über dem Relief im Randbereich liegt.
+func _hex_ring_pos(id: int) -> Vector3:
+	var h = _board.hexes[id]
+	if not h.land:
+		return _v3(h.pos, SEA_H + 0.02)
+	var top := 0.0
+	for k in 12:
+		var a := TAU * k / 12.0
+		top = maxf(top, relief(h.terrain, cos(a) * 0.7, sin(a) * 0.7, int(h.number) > 0))
+	return _v3(h.pos, TILE_H + top + 0.02)
 
 
 func world_pos(kind: String, id: int) -> Vector3:
@@ -544,6 +564,9 @@ func _place_dice(d1: int, d2: int, tumbling: bool) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_ambient += delta * _calm
+	if _mat_cache.has("smoke"):
+		_mat_cache["smoke"].set_shader_parameter("clock", _ambient)
 	_update_camera(delta)
 	if _rolling >= 0.0:
 		_rolling += delta
@@ -562,7 +585,7 @@ func _process(delta: float) -> void:
 	_animate_life()
 	for sail in _sails:
 		if is_instance_valid(sail):
-			sail.rotation.z = -_time * TAU / SAIL_PERIOD
+			sail.rotation.z = -_ambient * TAU / SAIL_PERIOD
 	if _storm_node != null and is_instance_valid(_storm_node):
 		var c := _storm_node.get_node_or_null("Cloud")
 		if c != null:
@@ -573,25 +596,24 @@ func _process(delta: float) -> void:
 ## Lebendiges Brett: Wind, Rauch und Wasser laufen im Shader; hier nur wenige Knoten (Schafe, Möwen,
 ## Schaumlinie; zusammen höchstens 40 CPU-bewegte Objekte).
 func _animate_life() -> void:
-	if _calm <= 0.0:
-		return
+	var t := _ambient
 	for b in _boats:
 		var bn: Node3D = b[0]
 		var ph: float = b[1]
-		bn.rotation.z = sin(_time * 1.6 + ph) * 0.08 * _calm
-		bn.rotation.x = sin(_time * 1.1 + ph * 2.0) * 0.04 * _calm
-		bn.position.y = SEA_H + sin(_time * 1.3 + ph) * 0.015 * _calm
+		bn.rotation.z = sin(t * 1.6 + ph) * 0.08
+		bn.rotation.x = sin(t * 1.1 + ph * 2.0) * 0.04
+		bn.position.y = SEA_H + sin(t * 1.3 + ph) * 0.015
 	for g in _gulls:
 		var node: Node3D = g[0]
-		var a: float = _time * g[3] + g[4]
-		node.position = Vector3(cos(a) * g[1], g[2] + sin(_time * 0.7 + g[4]) * 0.15, sin(a) * g[1])
+		var a: float = t * g[3] + g[4]
+		node.position = Vector3(cos(a) * g[1], g[2] + sin(t * 0.7 + g[4]) * 0.15, sin(a) * g[1])
 		node.rotation.y = -a
-		var flap := sin(_time * 7.0 + g[4]) * 0.45
+		var flap := sin(t * 7.0 + g[4]) * 0.45
 		node.get_child(0).rotation.x = flap
 		node.get_child(1).rotation.x = -flap
 	if _foam != null:
 		# Schaumlinie am Sockel pulsiert um 0,03 E (Periode 3,5 s).
-		var k := 1.0 + 0.03 * sin(_time * TAU / 3.5) * _calm / maxf(1.0, float(_board.radius + 1) * 1.73)
+		var k := 1.0 + 0.03 * sin(t * TAU / 3.5) / maxf(1.0, float(_board.radius + 1) * 1.73)
 		_foam.scale = Vector3(k, 1.0, k)
 
 
@@ -1141,14 +1163,16 @@ static func relief(terrain: String, x: float, z: float, terrace := true) -> floa
 			var d := 0.3 * _bump(x, z + 0.22, 0.66)
 			h = floorf((d + 0.015) / 0.1) * 0.1
 		"mountains":
-			var a := clampf(1.0 - Vector2(x + 0.17, z + 0.22).length() / 0.48, 0.0, 1.0)
-			var b := clampf(1.0 - Vector2(x - 0.22, z + 0.12).length() / 0.42, 0.0, 1.0)
+			var a := clampf(1.0 - Vector2(x + 0.17, z + 0.3).length() / 0.48, 0.0, 1.0)
+			var b := clampf(1.0 - Vector2(x - 0.22, z + 0.2).length() / 0.42, 0.0, 1.0)
 			h = maxf(top * a, top * 0.78 * b) + 0.025 * sin(x * 23.0) * sin(z * 19.0) * maxf(a, b)
 		"desert":
 			h = top * (0.5 + 0.5 * sin((x * 0.8 - z * 0.6) * 9.5)) * smoothstep(0.75, 0.2, r)
 	h = maxf(h, 0.0) * inner
 	if terrace:
-		var t := 1.0 - smoothstep(TERRACE_R, TERRACE_R + 0.08, Vector2(x, z).distance_to(TERRACE_C))
+		# Flacher Kern reicht eine Rasterweite des Hügel-Meshes über den Chip hinaus, damit kein schräges
+		# Dreieck in den Chip ragt.
+		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + 0.1, Vector2(x, z).distance_to(TERRACE_C))
 		h = lerpf(h, TERRACE_H, t)
 	return h
 
@@ -1576,8 +1600,20 @@ func fit_camera() -> void:
 	# Würfelkante im Bild DICE_PX hoch (bezogen auf 720 Zeilen): Größe aus Abstand und Sichtfeld.
 	var dist: float = (fit.position as Vector3).distance_to(_dice_anchor)
 	_dice_scale = DICE_PX / 720.0 * 2.0 * dist * tan(deg_to_rad(CAMERA_FOV) * 0.5) / 0.5
+	# Beide Würfel ganz ins Bild: über den rechten Rand ragende Teile nach links verschieben.
+	var right := 0.0
+	for k in 2:
+		var c := _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
+		for corner in [Vector3(0.45, 0.5, 0.45), Vector3(0.45, 0.5, -0.45), Vector3(0.45, 0, 0.45)]:
+			right = maxf(right, project(c + corner * _dice_scale, fit.position, fit.target, CAMERA_FOV, size).x)
+	if right > rect.end.x:
+		_dice_px.x -= right - rect.end.x
+		_dice_anchor = unproject_to_plane(_dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
 	if _game != null:
-		set_dice(_last_dice[0], _last_dice[1])
+		if dice_rolling():
+			_place_dice(randi_range(1, 6), randi_range(1, 6), true)  # weiterkullern, nur neu platziert
+		else:
+			set_dice(_last_dice[0], _last_dice[1])
 
 
 ## Punkt auf der waagrechten Ebene y = plane_y, der im Bild bei px (Pixel) liegt (Umkehrung von project).
@@ -1925,8 +1961,10 @@ func _build_selected() -> void:
 			_ghostify(ghost, col)
 			node.add_child(ghost)
 		"hex":
-			_add_mesh(node, _hex_ring_mesh(0.97, 0.24, 0.05), dark, 0.0)
-			_add_mesh(node, _hex_ring_mesh(0.93, 0.16, 0.07), glow, 0.0)
+			# Ringe um die Feldmitte (der Pfeil steht über dem Chip), über dem Relief am Rand.
+			var off := _hex_ring_pos(_selected) - node.position
+			_add_mesh(node, _hex_ring_mesh(0.97, 0.24, 0.05), dark, off.y).position += Vector3(off.x, 0, off.z)
+			_add_mesh(node, _hex_ring_mesh(0.93, 0.16, 0.07), glow, off.y).position += Vector3(off.x, 0, off.z)
 	# Schwebender Pfeil mit dunklem Rand über jeder Auswahl.
 	var arrow := _add_mesh(node, _cone(0.17, 0.36, 8), glow, 1.05 if _target_kind == "vertex" else 0.8)
 	arrow.rotation_degrees.x = 180

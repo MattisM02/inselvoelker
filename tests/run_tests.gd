@@ -1640,7 +1640,9 @@ func test_board_sync_incremental() -> void:
 	bv.sync(g)
 	eq(bv.piece_count(), 2, "entfernte Straße verschwindet")
 	# Modelle: einmal geladen, dieselbe Vorlage für jedes Brett; fehlende Modelle ergeben null.
-	check(BoardView.model_scene("settlement_bergvolk") == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
+	var first = BoardView.model_scene("settlement_bergvolk")
+	check(first != null, "Modell lädt")
+	check(first == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
 	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
 	bv.free()
 
@@ -1662,4 +1664,14 @@ func test_board_hills() -> void:
 					eq(hgt, 0.0, "%s: Randzone flach bei %s" % [t, p])
 		check(peak <= BoardView.relief_max(t) + 0.03, "%s: nicht höher als im Profil" % t)
 		eq(BoardView.relief(t, BoardView.TERRACE_C.x, BoardView.TERRACE_C.y), BoardView.TERRACE_H, "%s: Chip-Terrasse flach" % t)
-	check(BoardView.relief("mountains", -0.17, -0.22) > 0.5, "Gebirge: hoher Gipfel hinten")
+	check(BoardView.relief("mountains", -0.17, -0.3) > 0.5, "Gebirge: hoher Gipfel hinten")
+	# Am Mesh geprüft: kein Hügel-Dreieck ragt in den Chip (alle Ecken nahe der Terrasse liegen flach).
+	var bv = BoardView.new()
+	for t in order:
+		var mesh: ArrayMesh = bv._hill_mesh(t, true)
+		var bad := 0
+		for v in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if Vector2(v.x, v.z).distance_to(BoardView.TERRACE_C) <= BoardView.TERRACE_R + 0.14 and absf(v.y - (BoardView.TILE_H + 0.002 + BoardView.TERRACE_H)) > 0.001:
+				bad += 1
+		eq(bad, 0, "%s: Hügel-Mesh rund um den Chip flach" % t)
+	bv.free()

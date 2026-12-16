@@ -9,11 +9,12 @@ uniform float rise = 0.25;
 uniform float period = 4.0;
 uniform float size = 0.09;
 uniform float calm = 1.0;
+uniform float clock = 0.0;  // Umgebungsuhr der Brettansicht (läuft mit calm langsamer bzw. steht bei 0)
 varying float age;
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.x;
-	age = fract(TIME * mix(0.25, 1.0, calm) / period + phase);
+	age = fract(clock / period + phase);
 	vec3 off = vec3(sin(age * 5.0 + phase * 9.0) * 0.03 + age * 0.05, age * rise, 0.0);
 	vec3 center = (MODEL_MATRIX * vec4(off, 1.0)).xyz;
 	float s = size * (0.55 + 0.6 * age);

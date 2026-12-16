@@ -38,6 +38,8 @@ var _toast_timer := 0.0
 ## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
 var _roll_sum: Label
 var _roll_timer := 0.0
+## Liefert die Würfelposition im Bild; die Summe folgt ihr, solange sie sichtbar ist.
+var _roll_anchor := Callable()
 var _overlay: ColorRect
 var _overlay_panel: PanelContainer
 var _overlay_symbol
@@ -103,6 +105,7 @@ func _ready() -> void:
 	_hand_panel.offset_right = 12 + HAND_W
 	_hand_panel.offset_top = BAR_TOP
 	_hand_panel.offset_bottom = BAR_BOTTOM
+	_hand_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.94, Color(0, 0, 0, 0), 8, 5))
 	var hand_box := VBoxContainer.new()
 	hand_box.add_theme_constant_override("separation", 3)
@@ -114,7 +117,8 @@ func _ready() -> void:
 	hand_box.add_child(_hand_res)
 	_hand_dev = Label.new()
 	_hand_dev.add_theme_font_size_override("font_size", 15)
-	_hand_dev.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# Vollständige Liste: bricht um, das Feld wächst nach oben (auch mit Controller ganz lesbar).
+	_hand_dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hand_dev.custom_minimum_size = Vector2(HAND_W - 20, 0)
 	hand_box.add_child(_hand_dev)
 	_hand_panel.add_child(hand_box)
@@ -218,6 +222,7 @@ func _process(delta: float) -> void:
 			_toast.visible = false
 	if _roll_timer > 0.0:
 		_roll_timer -= delta
+		_place_roll_sum()
 		if _roll_timer <= 0.0:
 			_roll_sum.visible = false
 
@@ -359,16 +364,24 @@ func hide_toast() -> void:
 
 
 ## Zeigt die gewürfelte Summe groß über den Würfeln; eine 7 (Sturm) bekommt einen roten Rahmen.
-func show_roll(sum: int, dice_at := Vector2.INF, seconds := 1.0) -> void:
-	if dice_at == Vector2.INF:
-		dice_at = get_viewport_rect().size - Vector2(140, 170)
-	_roll_sum.position = dice_at - Vector2(_roll_sum.size.x * 0.5, _roll_sum.size.y + 56)
+func show_roll(sum: int, anchor := Callable(), seconds := 1.0) -> void:
+	_roll_anchor = anchor
+	_place_roll_sum()
 	_roll_sum.text = str(sum)
 	var red := Color("#b3261e")
 	_roll_sum.add_theme_stylebox_override("normal", wood(red if sum == 7 else UITheme.GOLD, 5 if sum == 7 else 3, 0.97, Color(0, 0, 0, 0), 10, 2))
 	_roll_sum.add_theme_color_override("font_color", Color("#ffd9d4") if sum == 7 else UITheme.PARCHMENT)
 	_roll_sum.visible = true
 	_roll_timer = seconds
+
+
+func _place_roll_sum() -> void:
+	var at: Vector2 = _roll_anchor.call() if _roll_anchor.is_valid() else Vector2.INF
+	if at == Vector2.INF:
+		at = get_viewport_rect().size - Vector2(140, 170)
+	var pos := at - Vector2(_roll_sum.size.x * 0.5, _roll_sum.size.y + 56)
+	var vp := get_viewport_rect().size
+	_roll_sum.position = pos.clamp(Vector2.ZERO, (vp - _roll_sum.size).max(Vector2.ZERO))
 
 
 func toast(text: String, seconds := 2.5) -> void:

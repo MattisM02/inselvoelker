@@ -399,7 +399,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
 			if hud:
-				hud.show_roll(int(d.sum), view.dice_screen_pos() if view else Vector2.INF)
+				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable())
 		"built":
 			text = "%s baut %s." % [game.players[d.player].display_name(), {"road": "eine Straße", "settlement": "eine Siedlung", "city": "eine Stadt"}[d.kind]]
 		"bank_trade":
