@@ -26,7 +26,6 @@ func _ready() -> void:
 	var seats: Array = []
 	for i in 4:
 		seats.append({"device": 100 + i, "people": ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"][i]})
-	_gs.roll_seconds = 1000.0  # Würfeln steuert das Werkzeug selbst.
 	_gs.start(seats, {"board": "standard"}, 7)
 	_run.call_deferred()
 

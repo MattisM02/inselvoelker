@@ -100,6 +100,36 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		view.piece_added.connect(_on_piece_added)
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
+	_prewarm()
+
+
+## Beim Partiestart (zählt als Ladezeit) einmal Staub-Shader und Zähler-Schrift vorbereiten,
+## damit der erste Effekt in der Partie keinen Ruckler hat.
+func _prewarm() -> void:
+	if view != null and view.is_inside_tree():
+		_puff(Vector3(0, -30, 0), "")
+	var warm := Label.new()
+	warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	warm.text = "+0123456789 SP Sturm! Eine 7 Abwerfen: Längster Handelsweg Stärkste Wache"
+	warm.add_theme_font_override("font", UiTheme.font_title())
+	warm.add_theme_font_size_override("font_size", 26)
+	warm.add_theme_constant_override("outline_size", 6)
+	warm.modulate.a = 0.01
+	_root.add_child(warm)
+	for f in _flyers.slice(0, 1):
+		f.node.visible = true
+		f.node.modulate.a = 0.01
+	if is_inside_tree():
+		get_tree().create_timer(0.3).timeout.connect(func():
+			warm.queue_free()
+			for f in _flyers:
+				if not f.active:
+					f.node.visible = false
+				f.node.modulate.a = 1.0)
+	else:
+		warm.queue_free()
+		_flyers[0].node.visible = false
+		_flyers[0].node.modulate.a = 1.0
 
 
 func reduced() -> bool:
