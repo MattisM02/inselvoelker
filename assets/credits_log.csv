@@ -70,4 +70,53 @@ konzept_harbor,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Hafen,Sturm
 konzept_bauwagen,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Easter Egg Bauwagen,Deko
 storm,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Sturm/Wuerfel/Hafen/Chips
 harbor,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Sturm/Wuerfel/Hafen/Chips
-deco_bauwagen,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: Easter Egg gestartet,Deko
+deco_bauwagen,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: Easter Egg fertig,Deko
+konzept_zielbild_a,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Stilanker Brett im Wasser,Bilder
+konzept_zielbild_b,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Stilanker Brett im Wasser,Bilder
+konzept_tanne_gross,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite A,Feld-Requisiten neu
+konzept_schaf,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite A,Feld-Requisiten neu
+konzept_windmuehle,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite A,Feld-Requisiten neu
+konzept_brennofen,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite A,Feld-Requisiten neu
+konzept_mine,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite A,Feld-Requisiten neu
+konzept_felsbogen,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite A,Feld-Requisiten neu
+prop_tanne_gross,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_schaf,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_windmuehle,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_brennofen,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_mine,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_felsbogen,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+konzept_tanne_klein,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_laubbaum,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_holzstapel,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_zaun_trog,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_garbe,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_vogelscheuche,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_ziegelstapel,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_erzkristalle,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_kaktusgruppe,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_oase,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Feld-Requisite B,Feld-Requisiten neu
+konzept_fischerboot,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Deko,Deko um die Insel
+konzept_leuchtturm,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: Vorlage Deko,Deko um die Insel
+prop_tanne_klein,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_laubbaum,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_holzstapel,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_zaun_trog,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_garbe,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_vogelscheuche,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_ziegelstapel,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_erzkristalle,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_kaktusgruppe,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+prop_oase,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Feld-Requisiten neu
+deco_fischerboot,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Deko um die Insel
+deco_leuchtturm,tripo_h3_1_image_to_3d,9,2026-12-16,1,Freikarte Nacht: fertig,Deko um die Insel
+musik_1_aufbruch,elevenlabs_music_v2_5,15.2,2026-12-16,1,Freikarte Nacht: fertig,Musik
+musik_2_erste_siedler,elevenlabs_music_v2_5,19.6,2026-12-16,1,Freikarte Nacht: fertig,Musik
+musik_3_bluehende_insel,elevenlabs_music_v2_5,21.8,2026-12-16,1,Freikarte Nacht: fertig,Musik
+musik_4_um_die_krone,elevenlabs_music_v2_5,17.4,2026-12-16,1,Freikarte Nacht: fertig,Musik
+musik_5_sturm,elevenlabs_music_v2_5,1.2,2026-12-16,1,Freikarte Nacht: fertig,Musik
+musik_6_sieg,elevenlabs_music_v2_5,11.6,2026-12-16,1,Freikarte Nacht: fertig,Musik
+ui_titeltafel,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: fertig,Bilder
+ui_wappen,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: fertig,Bilder
+ui_holz,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: fertig,Bilder
+ui_pergament,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: fertig,Bilder
+ui_aktionen,gpt_image_2_6,1,2026-12-16,1,Freikarte Nacht: fertig,Bilder

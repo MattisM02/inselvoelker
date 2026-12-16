@@ -57,7 +57,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_board_fits_free_area",
+		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels",
 	]
 	for t in tests:
@@ -1493,6 +1493,23 @@ func test_card_count_text() -> void:
 
 ## Brett vollständig sichtbar: Bei jeder Brettgröße und Bildbreite passen alle Feldecken in den Bereich,
 ## den die Oberfläche frei lässt (Aktionsmenü rechts, linke Spalte, Spielerleiste, Handkarten).
+## Osterei (designkonzept.md, Abschnitt 8): jedes Brett hat genau ein Bauwagen-Feld, und das ist ein Wald;
+## über viele Bretter landet er nicht immer auf demselben Feld.
+func test_easter_egg_one_forest() -> void:
+	var spots := {}
+	for seed_v in 200:
+		var g = Game.new()
+		g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], seed_v)
+		var bv = BoardView.new()
+		bv._board = g.board
+		var i: int = bv._easter_egg_hex()
+		check(i >= 0 and g.board.hexes[i].terrain == "forest", "Seed %d: Bauwagen auf Wald (Feld %d)" % [seed_v, i])
+		eq(bv._easter_egg_hex(), i, "Seed %d: Bauwagen-Feld bleibt gleich" % seed_v)
+		spots[i] = true
+		bv.free()
+	check(spots.size() > 3, "Bauwagen steht nicht immer auf demselben Feld (%d Felder)" % spots.size())
+
+
 func test_board_fits_free_area() -> void:
 	var m: Array = Hud.BOARD_MARGINS
 	for preset in ["standard", "gross", "riesig"]:
