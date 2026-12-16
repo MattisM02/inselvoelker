@@ -124,3 +124,42 @@ static func short_label(kind: String, cmd: StringName) -> String:
 		&"y":
 			return "oben"
 	return str(cmd)
+
+
+static var _hint_re: RegEx
+
+
+## Beschriftung einer Taste in Hinweistexten je Controller-Typ (Befehl wie in InputRouter;
+## &"zoom" = beide Schultertasten). Nintendo-Controller: Bestätigen liegt unten und heißt dort B.
+static func button_text(kind: String, cmd: StringName) -> String:
+	if cmd == &"start":
+		return KEY_LABELS[&"start"] if kind == "keyboard" else start_label(kind)
+	var table: Dictionary
+	match kind:
+		"keyboard":
+			table = {&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"zoom": "Q/E", &"move": "Pfeiltasten"}
+		"pro", "joycon_pair":
+			table = {&"accept": "B", &"back": "A", &"x": "Y", &"y": "X", &"zoom": "L/R", &"move": "Stick/Kreuz"}
+		"joycon_l", "joycon_r":
+			table = {&"accept": "Unten", &"back": "Rechts", &"x": "Links", &"y": "Oben", &"zoom": "SL/SR", &"move": "Stick"}
+		"playstation":
+			table = {&"accept": "Kreuz", &"back": "Kreis", &"x": "Quadrat", &"y": "Dreieck", &"zoom": "L1/R1", &"move": "Stick/Steuerkreuz"}
+		_:
+			table = {&"accept": "A", &"back": "B", &"x": "X", &"y": "Y", &"zoom": "LB/RB", &"move": "Stick/Kreuz"}
+	return table.get(cmd, str(cmd))
+
+
+## Übersetzt einen Hinweistext in der Grundschreibweise (A = bestätigen, B = zurück, X, Y, + = Start,
+## LB/RB = Zoom, Stick/Kreuz = bewegen) in die Beschriftung des Controllers, z. B. für die Tastatur
+## „A: setzen · +: Pause“ -> „Enter: setzen · Tab: Pause“.
+static func hint_text(kind: String, text: String) -> String:
+	if _hint_re == null:
+		_hint_re = RegEx.create_from_string("(?<![\\wÄÖÜäöüß+])(?<!z\\. )(Stick/Kreuz|LB/RB|A|B|X|Y|\\+)(?=[\\s:,·)]|\\.(?:\\s|$)|$)")
+	var re := _hint_re
+	var map := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom", "Stick/Kreuz": &"move"}
+	var out := ""
+	var at := 0
+	for m in re.search_all(text):
+		out += text.substr(at, m.get_start() - at) + button_text(kind, map[m.get_string(1)])
+		at = m.get_end()
+	return out + text.substr(at)

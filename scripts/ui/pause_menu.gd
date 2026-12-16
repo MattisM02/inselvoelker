@@ -8,11 +8,14 @@ signal quit_confirmed
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 ## "main", "rules" oder "confirm"
 var page := "main"
 ## Wer pausiert hat (Anzeige im Titel), z. B. "Handelsliga".
 var owner_name := ""
+## Controller-Typ des Geräts, das pausiert hat (Beschriftung der Hinweise).
+var kind := "generic"
 ## Spielkonfiguration für die Baukosten in der Regelübersicht (leer = Standardtext).
 var cfg: Dictionary = {}
 ## Text der Sicherheitsfrage beim Verlassen.
@@ -54,7 +57,7 @@ func show_main(select := "") -> void:
 	page = "main"
 	var title := "Pause" + ((" – " + owner_name) if owner_name != "" else "")
 	var m = _menu(title, [
-		{"id": "resume", "text": "Weiter", "hint": "+ oder B: ebenfalls weiter"},
+		{"id": "resume", "text": "Weiter", "hint": ControllerType.hint_text(kind, "+ oder B: ebenfalls weiter")},
 		{"id": "rules", "text": "Regeln kurz"},
 		{"id": "quit", "text": "Zurück zum Hauptmenü"},
 	])
@@ -89,7 +92,7 @@ func show_rules() -> void:
 	text.add_theme_font_size_override("font_size", 19)
 	box.add_child(text)
 	var hint := Label.new()
-	hint.text = "A oder B: zurück"
+	hint.text = ControllerType.hint_text(kind, "A oder B: zurück")
 	hint.add_theme_font_size_override("font_size", 18)
 	hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(hint)

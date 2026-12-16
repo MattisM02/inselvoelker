@@ -18,6 +18,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
@@ -30,7 +31,7 @@ const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
-const HINT_ROLL := "A: Würfeln (Tastatur: Leertaste/Enter/Klick) · LB/RB: Zoom · +: Pause"
+const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
 ## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
 const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
@@ -166,6 +167,20 @@ func single_human() -> int:
 				return -1
 			found = i
 	return found
+
+
+## Controller-Typ, dessen Beschriftung Hinweise für Platz p zeigen (Bots/kein Platz: der einzige Mensch).
+func _kind_for(p := -1) -> String:
+	if p < 0 or is_bot(p) or p >= seats.size():
+		p = single_human() if single_human() >= 0 else mode_player
+	if p < 0 or p >= seats.size():
+		return "generic"
+	return InputRouter.device_kind(int(seats[p].device))
+
+
+## Hinweiszeile in der Beschriftung des Controllers, der gerade gefragt ist.
+func _hint(text: String) -> void:
+	hud.set_hint(ControllerType.hint_text(_kind_for(mode_player), text))
 
 
 func is_test() -> bool:
@@ -325,10 +340,16 @@ func _start_roll(p: int) -> void:
 	_shake_avg = Vector3.INF
 	if _shake_dev != NO_DEVICE:
 		Input.set_joy_motion_sensors_enabled(dev, true)
-	hud.set_prompt("%s ist am Zug – würfle!" % _name(p))
-	hud.set_hint(HINT_ROLL)
 	view.await_dice()
-	hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE), view.dice_call_pos)
+	if is_ai(p):
+		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen.
+		hud.set_prompt("%s (Computer) würfelt\u00a0…" % _name(p))
+		_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
+		hud.show_dice_call("%s würfelt\u00a0…" % _name(p), view.dice_call_pos)
+	else:
+		hud.set_prompt("%s ist am Zug – würfle!" % _name(p))
+		_hint(HINT_ROLL)
+		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos)
 	if is_ai(p):
 		var delay: float = bot_delay if is_bot(p) else float(_dice_cfg().get("ai_delay", 0.9))
 		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(func():
@@ -405,8 +426,8 @@ func _bot_act(p: int) -> void:
 			what = "prüft das Angebot"
 		P.MOVE_STORM:
 			what = "versetzt den Sturm"
-	hud.set_prompt("%s (Computer) %s …" % [_name(p), what])
-	hud.set_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
+	hud.set_prompt("%s (Computer) %s\u00a0…" % [_name(p), what])
+	_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
 	_refresh()
 	_schedule_bot()
 
@@ -466,7 +487,7 @@ func _cover(p: int) -> void:
 	var title := "%s ist am Zug" % _name(p)
 	if game.phase == P.DISCARD:
 		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
-	hud.show_overlay(title, "A drücken (nur der Controller von %s)" % _name(p), str(pl.people.get("symbol", "")), pl.color())
+	hud.show_overlay(title, ControllerType.hint_text(_kind_for(p), "A drücken (nur der Controller von %s)" % _name(p)), str(pl.people.get("symbol", "")), pl.color())
 	hud.set_prompt(title)
 	hud.set_hint("")
 	_cover_then = func():
@@ -491,7 +512,7 @@ func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on
 	_board_pick = on_pick
 	_board_back = on_back
 	hud.set_prompt(prompt)
-	hud.set_hint(HINT_BOARD + (" · B: zurück" if on_back.is_valid() else ""))
+	_hint(HINT_BOARD + (" · B: zurück" if on_back.is_valid() else ""))
 	view.set_targets(kind, ids, game.players[mode_player].color())
 	view.set_calm(0.5)
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
@@ -519,13 +540,14 @@ func _menu(title: String, items: Array, cancel := true):
 	m.setup(title, items, cancel)
 	m.cancelled.connect(_advance)
 	_set_widget(m)
-	hud.set_hint(HINT_MENU if cancel else "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	_hint(HINT_MENU if cancel else "Hoch/Runter: wählen · A: bestätigen · +: Pause")
 	return m
 
 
 func _picker():
 	mode = "widget"
 	var pk = ResPicker.new()
+	pk.kind = _kind_for(mode_player)
 	pk.cancelled.connect(_advance)
 	_set_widget(pk)
 	hud.set_hint("")
@@ -608,7 +630,7 @@ func _main_menu() -> void:
 	bar.setup("Würfel %d" % (game.last_roll[0] + game.last_roll[1]), items, false)
 	bar.confirmed.connect(_on_main_choice)
 	_set_widget(bar, true)
-	hud.set_hint(HINT_BAR)
+	_hint(HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
 
 
@@ -691,7 +713,7 @@ func _bank_trade_flow(p: int) -> void:
 			en2.append(r != give and game.bank[r] > 0)
 			info2.append("Bank %d" % game.bank[r])
 		var get_pk = _picker()
-		get_pk.setup_single("%d %s gegen …" % [game.trade_rate(p, give), Res.NAMES[give]], en2, info2)
+		get_pk.setup_single("%d %s gegen\u00a0…" % [game.trade_rate(p, give), Res.NAMES[give]], en2, info2)
 		hud.set_prompt("Bankhandel: Was möchtest du bekommen?")
 		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
 
@@ -705,7 +727,7 @@ func _player_trade_flow(p: int) -> void:
 	hud.set_prompt("Handel: Partner wählen.")
 	m.confirmed.connect(func(to: int):
 		var give_pk = _picker()
-		give_pk.setup_counts("Du gibst …", game.players[p].res.duplicate())
+		give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
 		hud.set_prompt("Handel mit %s: Was gibst du?" % _name(to))
 		give_pk.confirmed.connect(func(give: Array):
 			var cap: Array = []
@@ -784,7 +806,7 @@ func _on_market_give(give: int) -> void:
 		en2.append(r != give and game.bank[r] >= n)
 		info2.append("Bank %d" % game.bank[r])
 	var get_pk = _picker()
-	get_pk.setup_single("Markttag: %d %s gegen …" % [n, Res.NAMES[give]], en2, info2)
+	get_pk.setup_single("Markttag: %d %s gegen\u00a0…" % [n, Res.NAMES[give]], en2, info2)
 	get_pk.confirmed.connect(func(get_res: int): _do(game.use_ability({"give": give, "get": get_res})))
 
 
@@ -800,7 +822,7 @@ func _show_offer() -> void:
 	var text := "%s bietet: %s\nund möchte dafür: %s\n\n%s kann %s." % [
 		_name(t.from), Res.describe(t.give), Res.describe(t.want), _name(t.to), "bezahlen" if can_pay else "NICHT bezahlen"]
 	var pl = game.players[t.to]
-	hud.show_overlay("Angebot an %s" % _name(t.to), text + "\n\nA: annehmen · B: ablehnen  (Controller von %s)" % _name(t.to),
+	hud.show_overlay("Angebot an %s" % _name(t.to), text + "\n\n" + ControllerType.hint_text(_kind_for(int(t.to)), "A: annehmen · B: ablehnen  (Controller von %s)" % _name(t.to)),
 		str(pl.people.get("symbol", "")), pl.color())
 	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
 
@@ -819,7 +841,7 @@ func _show_game_over() -> void:
 	for p in game.players:
 		lines.append("%s: %d Siegpunkte (davon %d verdeckt)" % [p.display_name(), game.total_vp(p.index), p.dev_count("victory_point")])
 	var w = game.players[game.winner]
-	hud.show_overlay("%s gewinnt!" % w.display_name(), "\n".join(lines) + "\n\nA: zurück zur Auswahl", str(w.people.get("symbol", "")), w.color())
+	hud.show_overlay("%s gewinnt!" % w.display_name(), "\n".join(lines) + "\n\n" + ControllerType.hint_text(_kind_for(), "A: zurück zur Auswahl"), str(w.people.get("symbol", "")), w.color())
 
 
 # --- Getrennte Controller ------------------------------------------------------------
@@ -871,6 +893,8 @@ func open_pause(device: int) -> void:
 	add_child(_pause_layer)
 	pause_menu = PauseMenu.new()
 	pause_menu.cfg = game.cfg
+	pause_menu.kind = InputRouter.device_kind(device)
+	pause_menu.show_main()  # Hinweise in der Beschriftung dieses Controllers
 	for i in seats.size():
 		if int(seats[i].device) == device:
 			pause_menu.owner_name = _name(i)
@@ -1006,7 +1030,7 @@ func open_debug(device: int) -> void:
 	m.confirmed.connect(_on_debug_choice)
 	m.cancelled.connect(close_debug)
 	_set_widget(m)
-	hud.set_hint("Hoch/Runter: wählen · A: bestätigen · B: schließen")
+	_hint("Hoch/Runter: wählen · A: bestätigen · B: schließen")
 
 
 func _on_debug_choice(id) -> void:

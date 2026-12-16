@@ -1,11 +1,11 @@
 shader_type spatial;
-// Meer rund um die Insel (designkonzept_v2, Abschnitt 2): flache Comic-Farbstufen, wenige kleine weiße
+// Meer rund um die Insel (designkonzept_v2, Abschnitt 2, gedeckte Palette aus docs/stil.md): zwei Farbtöne, wenige kleine weiße
 // Wellenkämme, die nach Südost wandern, sanfte Vertex-Wellen. Keine Spiegelung, keine Transparenz.
 render_mode specular_disabled;
 
-uniform vec3 deep : source_color = vec3(0.122, 0.373, 0.62);
-uniform vec3 mid : source_color = vec3(0.184, 0.471, 0.722);
-uniform vec3 crest : source_color = vec3(0.957, 0.984, 1.0);
+uniform vec3 deep : source_color = vec3(0.09, 0.26, 0.3);  // tiefes Blaugrün
+uniform vec3 mid : source_color = vec3(0.14, 0.34, 0.37);
+uniform vec3 crest : source_color = vec3(0.7, 0.78, 0.76);
 uniform float amplitude = 0.015;
 uniform float wave_period = 4.0;
 varying vec3 world_pos;

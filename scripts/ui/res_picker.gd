@@ -6,12 +6,15 @@ extends PanelContainer
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 signal confirmed(value)
 signal cancelled
 
 var mode := "single"
 var cancellable := true
+## Controller-Typ des Bedienenden: Tasten in der Statuszeile in seiner Beschriftung.
+var kind := "generic"
 var _enabled: Array = [true, true, true, true, true]
 var _info: Array = ["", "", "", "", ""]
 var _max: Array = [0, 0, 0, 0, 0]
@@ -119,6 +122,7 @@ func _render() -> void:
 		_status.text = "Links/Rechts wählen · A bestätigen"
 	if cancellable:
 		_status.text += " · B zurück"
+	_status.text = ControllerType.hint_text(kind, _status.text)
 
 
 ## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Klick auf die obere
