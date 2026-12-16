@@ -36,11 +36,13 @@ func _initialize() -> void:
 	quit(0 if result.errors.is_empty() else 1)
 
 
-## Spielt n Partien. Liefert {games, wins: {people: n}, seat_wins, avg_turns, max_turns, errors: Array[String]}.
+## Spielt n Partien. Liefert {games, wins: {people: n}, seat_wins, avg_turns, max_turns, errors: Array[String],
+## lead_changes (Ø Führungswechsel je Partie), ability_uses: {people: Ø Einsätze je Partie}}.
 ## weights: Bot-Gewichte je Volk; null = aus data/bot_weights.json (fehlt sie: Standard-Bot).
-static func run_games(n: int, seed_value := 1, verbose := false, board_preset := "", weights = null) -> Dictionary:
+## config: fertige Konfiguration (z. B. mit geänderten Volkswerten); null = data/balance.json.
+static func run_games(n: int, seed_value := 1, verbose := false, board_preset := "", weights = null, config = null) -> Dictionary:
 	var bot_weights: Dictionary = Bot.load_weights() if weights == null else weights
-	var cfg := Game.load_config("res://data/balance.json", board_preset)
+	var cfg: Dictionary = config if config is Dictionary else Game.load_config("res://data/balance.json", board_preset)
 	var per := int(cfg.get("bank_per_resource", 19))
 	var wins := {}
 	for id in PEOPLES:
@@ -51,6 +53,10 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 	var max_turns := 0
 	var finished := 0
 	var turn_list: Array = []
+	var lead_changes := 0
+	var ability_uses := {}
+	for id in PEOPLES:
+		ability_uses[id] = 0
 	var seat_rng := RandomNumberGenerator.new()
 	seat_rng.seed = seed_value * 7919 + 13
 	for gi in n:
@@ -63,6 +69,8 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 		var g = Game.new()
 		g.setup(cfg, peoples, seed_value * 100003 + gi)
 		var bot = Bot.new(seed_value * 31 + gi, bot_weights)
+		var stats := {"leader": -1, "changes": 0, "uses": {}}
+		g.event.connect(func(kind: String, data: Dictionary): _track(g, kind, data, stats))
 		var steps := 0
 		var err := ""
 		while g.phase != Game.Phase.GAME_OVER:
@@ -87,6 +95,9 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 			errors.append("Partie %d (seed %d): %s" % [gi, seed_value * 100003 + gi, err])
 			continue
 		finished += 1
+		lead_changes += int(stats.changes)
+		for id in stats.uses:
+			ability_uses[id] += int(stats.uses[id])
 		wins[g.players[g.winner].people_id] += 1
 		seat_wins[(g.winner - g.start_player + 4) % 4] += 1
 		total_turns += g.turn_number
@@ -101,6 +112,8 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 		"median_turns": median, "p90_turns": p90,
 		"games": n, "finished": finished, "wins": wins, "seat_wins": seat_wins,
 		"avg_turns": float(total_turns) / maxf(1.0, float(finished)), "max_turns": max_turns, "errors": errors,
+		"lead_changes": float(lead_changes) / maxf(1.0, float(finished)),
+		"ability_uses": _per_game(ability_uses, finished),
 	}
 
 
@@ -128,3 +141,34 @@ static func format_result(r: Dictionary) -> String:
 	for e in r.errors:
 		lines.append("  FEHLER: " + e)
 	return "\n".join(lines)
+
+
+## Führungswechsel (alleiniger Spitzenreiter nach sichtbaren Punkten wechselt, gezählt zu Zugbeginn)
+## und Fähigkeitseinsätze je Volk.
+static func _track(g, kind: String, data: Dictionary, stats: Dictionary) -> void:
+	if kind == "ability":
+		var id: String = g.players[int(data.player)].people_id
+		stats.uses[id] = int(stats.uses.get(id, 0)) + 1
+	elif kind == "turn":
+		var best := -1
+		var best_vp := -1
+		var tie := false
+		for p in g.players:
+			var vp: int = g.public_vp(p.index)
+			if vp > best_vp:
+				best_vp = vp
+				best = p.index
+				tie = false
+			elif vp == best_vp:
+				tie = true
+		if not tie and best != int(stats.leader):
+			if int(stats.leader) >= 0:
+				stats.changes = int(stats.changes) + 1
+			stats.leader = best
+
+
+static func _per_game(counts: Dictionary, finished: int) -> Dictionary:
+	var out := {}
+	for id in counts:
+		out[id] = float(counts[id]) / maxf(1.0, float(finished))
+	return out
