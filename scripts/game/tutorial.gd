@@ -209,7 +209,7 @@ func _goto(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"intro":
-			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
+			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt." % [me.display_name(), str(me.people.get("color_name", "")), int(game.cfg.get("win_points", 10))])
 			_menu([{"id": "next", "text": "Los geht's"}, {"id": "l2", "text": "Lektion 2: Erste Partie (mit Computer)"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)

@@ -2570,6 +2570,11 @@ func test_palette_contrast() -> void:
 	eq(BoardView.BEACH_COLOR, BoardView.BOARD_SAND, "Fugen und Rand im Brett-Sand")
 	check(_lab(BoardView.TERRAIN_COLORS.desert).x > _lab(BoardView.BOARD_SAND).x, "Wüste heller als Fugen und Rand")
 	check(_lab(Color("#f2ead6")).x - _lab(BoardView.BOARD_SAND).x >= 15.0, "Figurensockel heben sich vom Sand ab")
+	# Farbnamen in Texten kommen aus balance.json (color_name), nie fest im Text.
+	for id in data.peoples:
+		check(str(data.peoples[id].get("color_name", "")) != "", "%s: Farbname in balance.json" % id)
+	var tut := FileAccess.get_file_as_string("res://scripts/game/tutorial.gd")
+	check(tut.contains("color_name") and not tut.contains("(Farbe Orange)"), "Tutorial nennt die Volksfarbe aus balance.json")
 
 
 ## Fester Stil Low-Poly (Mattis, 16.12.): facettierte Flächen, wenige Büsche, kein Tilt-Shift, warmes tiefes
