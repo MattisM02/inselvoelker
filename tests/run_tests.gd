@@ -66,7 +66,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -1858,6 +1858,39 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
+func test_mountain_peaks_no_symbols() -> void:
+	# Gebirge: Felsgipfel statt Stollen; die Gipfel tragen eine Schneekappe (oberes Drittel fast weiß).
+	var models: Array = BoardView.PROP_LAYOUT["mountains"].map(func(e): return e[0])
+	check(models.count(BoardView.ROCK_PEAK) >= 2, "Gebirge: mindestens zwei Felsgipfel")
+	check(not models.has("prop_mine"), "Gebirge: kein Stollen mehr")
+	var mesh: ArrayMesh = BoardView._rock_peak_mesh()
+	var arr := mesh.surface_get_arrays(0)
+	var top := 0.0
+	for v in arr[Mesh.ARRAY_VERTEX]:
+		top = maxf(top, v.y)
+	var snow := 0
+	var rock := 0
+	for k in arr[Mesh.ARRAY_VERTEX].size():
+		var c: Color = arr[Mesh.ARRAY_COLOR][k].linear_to_srgb()
+		if arr[Mesh.ARRAY_VERTEX][k].y > top * 0.8:
+			snow += 1 if c.get_luminance() > 0.85 else 0
+		elif arr[Mesh.ARRAY_VERTEX][k].y < top * 0.3:
+			rock += 1 if c.get_luminance() < 0.5 else 0
+	check(snow > 0 and rock > 0, "Gipfel: Schneekappe oben, grauer Fels unten")
+	# Kein Volkssymbol mehr über Gebäuden: das Gebäude besteht nur aus Modell, Sockel und Schatten.
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 5)
+	var bv = BoardView.new()
+	bv._game = g
+	for p in 4:
+		for city in [false, true]:
+			var b: Node3D = bv._make_building(p, city)
+			var names: Array = b.get_children().map(func(c): return String(c.name))
+			check(names.has("PieceBase") and names.has("GroundShadow") and names.size() == 3, "Volk %d %s: kein Symbol über dem Gebäude (%s)" % [p, "Stadt" if city else "Siedlung", names])
+			b.free()
+	bv.free()
 
 
 func test_board_hills() -> void:

@@ -1110,8 +1110,10 @@ const PROP_LAYOUT := {
 		["prop_garbe", Vector2(-0.22, -0.34), 70, 1.0], ["prop_vogelscheuche", Vector2(0.42, -0.36), -20, 1.1]],
 	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10, 1.15], ["prop_ziegelstapel", Vector2(-0.5, -0.22), 25, 1.15],
 		["prop_ziegelstapel", Vector2(0.52, -0.2), -30, 1.1], ["prop_ziegelstapel", Vector2(-0.56, 0.22), 60, 1.0]],
-	"mountains": [["prop_mine", Vector2(0.55, 0.2), -35, 1.1], ["prop_erzkristalle", Vector2(-0.52, 0.28), 20, 1.3],
-		["prop_erzkristalle", Vector2(0.6, -0.1), -40, 1.2], ["prop_erzkristalle", Vector2(0.0, -0.62), 70, 1.15]],
+	# Gebirge: drei sanfte Felsgipfel mit Schneekappe (im Code gebaut, ROCK_PEAK), Erzkristalle dezent am Rand.
+	"mountains": [["prop_erzkristalle", Vector2(0.58, 0.16), -40, 0.8], ["prop_erzkristalle", Vector2(-0.56, 0.3), 20, 0.75],
+		[ROCK_PEAK, Vector2(-0.2, -0.42), 0, 1.0], [ROCK_PEAK, Vector2(0.3, -0.38), 70, 0.8],
+		[ROCK_PEAK, Vector2(-0.56, -0.04), 140, 0.55]],
 	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0, 1.15], ["prop_kaktusgruppe", Vector2(-0.48, -0.28), 15, 1.2],
 		["prop_kaktusgruppe", Vector2(0.58, 0.12), -30, 1.1], ["prop_kaktusgruppe", Vector2(-0.58, 0.16), 50, 1.0],
 		["prop_oase", Vector2(0.46, -0.3), -10, 1.1]],
@@ -1119,6 +1121,8 @@ const PROP_LAYOUT := {
 ## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
 ## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach,
 ## dazu größer und zahlreicher, damit man die Landschaft auf einen Blick erkennt.
+## Felsgipfel des Gebirges: kein Modell, sondern ein im Code gebautes Mesh (_rock_peak_mesh).
+const ROCK_PEAK := "rock_peak"
 const PROP_SCALE := 1.35  # luftig: Felder wirken größer, Bauplätze bleiben frei
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
@@ -1134,7 +1138,7 @@ const PROP_WIND := {"prop_tanne_gross": 0.05, "prop_tanne_klein": 0.06, "prop_la
 
 ## Nur hohe Requisiten werfen Schatten (Leitmerkmale und Bäume).
 const PROP_SHADOW := {"prop_tanne_gross": true, "prop_laubbaum": true, "prop_windmuehle": true, "prop_brennofen": true,
-	"prop_mine": true, "prop_felsbogen": true, "deco_bauwagen": true}
+	ROCK_PEAK: true, "prop_felsbogen": true, "deco_bauwagen": true}
 
 
 func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
@@ -1146,10 +1150,11 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if model == EASTER_EGG_REPLACES and i == _easter_egg_hex():
 			model = EASTER_EGG
 			yaw += 25.0  # steht schräg auf seiner Lichtung
-		var p := _load_model(model)
+		var p := _rock_peak() if model == ROCK_PEAK else _load_model(model)
 		if p == null:
 			continue
-		_toon_prop(p, float(PROP_WIND.get(model, 0.0)), 0.04 if model == "prop_schaf" else 0.0)
+		if model != ROCK_PEAK:
+			_toon_prop(p, float(PROP_WIND.get(model, 0.0)), 0.04 if model == "prop_schaf" else 0.0)
 		if not PROP_SHADOW.has(model):
 			# Kleine Requisiten ohne Schattenwurf: spart einen Draw Call je Sorte im Schattendurchlauf.
 			for mi in p.find_children("*", "GeometryInstance3D", true, false):
@@ -1288,6 +1293,62 @@ func _make_tile(terrain: String, terrace := true) -> Node3D:
 	if terrain == "hills":
 		_add_smoke(root, _v3(spots[0], TILE_H + relief(terrain, spots[0].x, spots[0].y, terrace) + 0.25))
 	return root
+
+
+## Sanfter Felsgipfel: grauer Fels mit unregelmäßigen Flanken, runder Kuppe und Schneekappe (Farben als
+## Vertexfarben, ein Material für alle Gipfel).
+func _rock_peak() -> Node3D:
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.name = "Peak"
+	mi.mesh = _shared("rock_peak", _rock_peak_mesh)
+	mi.material_override = _toon_mat(null, 0.0)
+	root.add_child(mi)
+	return root
+
+
+## Felsgipfel in Modelleinheiten (wie die Requisiten, mal PROP_SCALE): 0,42 hoch, Fuß 0,3 Radius.
+static func _rock_peak_mesh() -> ArrayMesh:
+	const SEG := 9
+	const H := 0.42
+	const R := 0.3
+	# Ringe von unten nach oben: (Höhe, Radius) als Anteil; oben flach gewölbt statt spitz.
+	var rings: Array[Vector2] = [Vector2(0.0, 1.0), Vector2(0.3, 0.78), Vector2(0.58, 0.5), Vector2(0.82, 0.24), Vector2(0.95, 0.08)]
+	var rock := [Color("#5f6368"), Color("#55595e"), Color("#696d72")]
+	var snow := Color("#e4ebf2")  # weich, leicht bläulich
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array = []
+	for ri in rings.size():
+		var ring: Array = []
+		for k in SEG:
+			var a := TAU * k / SEG + 0.35 * ri
+			# Feste Unregelmäßigkeit (kein Zufall): Grate und Mulden.
+			var jit: float = 1.0 + 0.16 * sin(k * 2.3 + ri * 1.7) * (1.0 - rings[ri].x * 0.5)
+			var rad: float = R * rings[ri].y * jit
+			ring.append(Vector3(cos(a) * rad, H * rings[ri].x, sin(a) * rad))
+		pts.append(ring)
+	var apex := Vector3(0.02, H, -0.01)
+	var col := func(v: Vector3, k: int) -> Color:
+		# Vertexfarben sind linear: Palettenwerte (sRGB) umrechnen.
+		return (snow if v.y > H * 0.62 else rock[k % 3]).srgb_to_linear()
+	for ri in rings.size() - 1:
+		for k in SEG:
+			var a: Vector3 = pts[ri][k]
+			var b: Vector3 = pts[ri][(k + 1) % SEG]
+			var c: Vector3 = pts[ri + 1][k]
+			var d: Vector3 = pts[ri + 1][(k + 1) % SEG]
+			for v in [a, b, c, b, d, c]:
+				st.set_color(col.call(v, k))
+				st.add_vertex(v)
+	for k in SEG:
+		var a: Vector3 = pts[rings.size() - 1][k]
+		var b: Vector3 = pts[rings.size() - 1][(k + 1) % SEG]
+		for v in [a, b, apex]:
+			st.set_color(snow.srgb_to_linear())
+			st.add_vertex(v)
+	st.generate_normals()  # flach je Fläche: Felsfacetten bleiben sichtbar
+	return st.commit()
 
 
 ## Requisiten als Primitive, falls deco_<landschaft>.glb fehlt.
@@ -1992,15 +2053,8 @@ func _make_building(p: int, city: bool) -> Node3D:
 	var col := _player_color(p)
 	var node := _piece("city" if city else "settlement", p, func():
 		return _make_city_mesh(col) if city else _make_settlement_mesh(col))
-	var pl = _player(p)
-	var symbol: String = str(pl.people.get("symbol", "")) if pl != null else ""
-	var sym := _make_symbol(symbol, col)
-	if sym != null:
-		sym.position = Vector3(-0.08, 0.58, 0) if city else Vector3(0, 0.35, 0)
-		var top := _model_top(node)
-		if node.has_meta("toon") and top > 0.0:
-			sym.position = Vector3(0, top + 0.06, 0)
-		node.add_child(sym)
+	# Kein Volkssymbol mehr auf dem Brett: jedes Volk hat eine eigene Farbe; Formen und Wappen als Hilfe ohne
+	# Farbsehen stehen in Lobby und HUD.
 	# Heller Sockel mit weichem Schatten darunter: die Figur hebt sich auf jeder Landschaft vom Brett ab.
 	node.add_child(_piece_base(0.21 if city else 0.15))
 	node.add_child(_ground_shadow(0.25 if city else 0.18))
@@ -2018,41 +2072,6 @@ func _toon_flat(col: Color) -> ShaderMaterial:
 		t.set_shader_parameter("albedo", col)
 		_mat_cache[key] = t
 	return _mat_cache[key]
-
-
-## Segel-Symbol des Seefahrerbunds: Mast, helles Segel mit Streifen in Volksfarbe, Wimpel (Ursprung am Mastfuß).
-func _make_sail_symbol(col: Color) -> Node3D:
-	var root := Node3D.new()
-	var wood := _toon_flat(Color("#5a3a1e"))
-	var mast := MeshInstance3D.new()
-	mast.mesh = _shared("sym_mast", _cyl_mesh.bind(0.012, 0.28, 6))
-	mast.material_override = wood
-	mast.position.y = 0.14
-	root.add_child(mast)
-	var yard := MeshInstance3D.new()
-	yard.mesh = _shared("sym_yard", _box_mesh.bind(Vector3(0.2, 0.018, 0.018)))
-	yard.material_override = wood
-	yard.position.y = 0.23
-	root.add_child(yard)
-	var sail := MeshInstance3D.new()
-	sail.mesh = _shared("sym_sail", _box_mesh.bind(Vector3(0.17, 0.14, 0.02)))
-	sail.material_override = _toon_flat(Color("#f6efe2"))
-	sail.position = Vector3(0, 0.155, 0.02)
-	root.add_child(sail)
-	var stripe := MeshInstance3D.new()
-	stripe.mesh = _shared("sym_stripe", _box_mesh.bind(Vector3(0.172, 0.04, 0.024)))
-	stripe.material_override = _toon_flat(col)
-	stripe.position = Vector3(0, 0.155, 0.02)
-	root.add_child(stripe)
-	var flag := MeshInstance3D.new()
-	var pm := PrismMesh.new()
-	pm.size = Vector3(0.09, 0.05, 0.012)
-	flag.mesh = _shared("sym_flag", func(): return pm)
-	flag.material_override = _toon_flat(col)
-	flag.position = Vector3(0.045, 0.3, 0)
-	flag.rotation_degrees.z = -90
-	root.add_child(flag)
-	return root
 
 
 ## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).
@@ -2119,42 +2138,6 @@ func _roof(root: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	m.position = pos
 	m.material_override = mat
 	root.add_child(m)
-
-
-## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe, weich beleuchtet.
-## Seefahrerbund: kleiner Mast mit Segel in Volksfarbe statt eines Würfels.
-func _make_symbol(symbol: String, col: Color) -> Node3D:
-	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
-	var mat := _toon_flat(Color("#2a211b") if lum > 0.6 else Color("#f6efe2"))
-	if symbol == "square":
-		return _make_sail_symbol(col)
-	var m := MeshInstance3D.new()
-	m.material_override = mat
-	match symbol:
-		"circle":
-			var s := SphereMesh.new()
-			s.radius = 0.065
-			s.height = 0.13
-			s.radial_segments = 12
-			s.rings = 6
-			m.mesh = s
-		"triangle":
-			var c := CylinderMesh.new()
-			c.top_radius = 0.0
-			c.bottom_radius = 0.08
-			c.height = 0.15
-			c.radial_segments = 3
-			m.mesh = c
-		"diamond":
-			var o := SphereMesh.new()  # 4 Segmente, 2 Ringe = Oktaeder
-			o.radius = 0.08
-			o.height = 0.2
-			o.radial_segments = 4
-			o.rings = 2
-			m.mesh = o
-		_:
-			return null
-	return m
 
 
 func _make_storm() -> Node3D:
@@ -2388,20 +2371,6 @@ func _toonify(n: Node3D, tint := Color(1, 1, 1, 0)) -> void:
 				t.set_shader_parameter("tint", tint)
 				_mat_cache[key] = t
 			m.set_surface_override_material(i, _mat_cache[key])
-
-
-## Höchster Punkt aller Meshes im lokalen Raum von n (ohne n.scale), 0 ohne Meshes.
-func _model_top(n: Node3D) -> float:
-	var top := 0.0
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		var xf: Transform3D = Transform3D.IDENTITY
-		var p: Node = m
-		while p != n and p != null:
-			xf = (p as Node3D).transform * xf if p is Node3D else xf
-			p = p.get_parent()
-		top = maxf(top, (xf * m.get_aabb()).end.y)
-	return top
 
 
 func _tint(n: Node, col: Color) -> void:
