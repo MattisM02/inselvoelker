@@ -3641,6 +3641,17 @@ func test_balance_optimizer() -> void:
 		for i in nb.size():
 			var b: Array = Opt.bounds(base, i)
 			check(nb[i] >= b[0] and nb[i] <= b[1], "Nachbar in den Grenzen")
+	# Mit Schwerpunkt auf ein Volk betreffen die meisten Schritte dessen Werte
+	var own := 0
+	var steps := 0
+	for k in 200:
+		var nf: Array = Opt.neighbor(base, base, rng, "handelsliga")
+		for i in nf.size():
+			if nf[i] != base[i]:
+				steps += 1
+				if Opt.PARAMS[i][0] == "handelsliga":
+					own += 1
+	check(own > steps / 2, "Schwerpunkt Handelsliga: %d von %d Schritten" % [own, steps])
 	# Ein geänderter Wert landet an der richtigen Stelle, balance.json bleibt unberührt
 	var v2: Array = base.duplicate()
 	var iw := -1
