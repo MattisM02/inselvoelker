@@ -117,7 +117,7 @@ func _render() -> void:
 	if mode == "counts":
 		var t := Res.total(_counts)
 		var need := ("%d von %d" % [t, _required]) if _required >= 0 else ("%d gewählt" % t)
-		_status.text = "%s · Hoch/Runter ändern · A bestätigen · Klick: Kachel oben +, unten −, daneben bestätigen" % need
+		_status.text = "%s · Hoch/Runter ändern · A bestätigen · Klick auf Rohstoff +1, Rechtsklick −1, daneben bestätigen" % need
 	else:
 		_status.text = "Links/Rechts wählen · A bestätigen"
 	if cancellable:
@@ -125,8 +125,8 @@ func _render() -> void:
 	_status.text = ControllerType.hint_text(kind, _status.text)
 
 
-## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Klick auf die obere
-## Kachelhälfte erhöht, auf die untere verringert, ein Klick auf die Tafel daneben bestätigt.
+## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Linksklick auf den
+## Rohstoff erhöht um 1, Rechtsklick verringert um 1 (hover_alt), ein Klick auf die Tafel daneben bestätigt.
 ## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
 	var i := Pointer.index_at(_row, pos)
@@ -138,12 +138,17 @@ func hover(pos: Vector2) -> StringName:
 		_index = i
 		_render()
 	if mode == "counts":
-		var cell: Control = _row.get_child(i)
-		var mid := cell.get_global_transform_with_canvas() * Vector2(0, cell.size.y * 0.5)
-		return &"up" if pos.y < mid.y else &"down"
+		return &"up"
 	if not _enabled[i]:
 		return &""
 	return &"accept"
+
+
+## Rechtsklick an pos: über einem Rohstoff im Mengenmodus „verringern“ statt „Zurück“ (&"" = Zurück).
+func hover_alt(pos: Vector2) -> StringName:
+	if mode == "counts" and Pointer.index_at(_row, pos) >= 0:
+		return &"down"
+	return &""
 
 
 func handle(cmd: StringName) -> void:

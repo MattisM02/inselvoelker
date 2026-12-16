@@ -441,12 +441,20 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer()
 		return
 	if is_instance_valid(_widget) and _widget.has_method("hover"):
-		_claim(_widget.hover(pos))
+		_claim_widget(_widget, pos)
 
 
 func _claim(cmd: StringName) -> void:
 	if cmd != &"":
 		InputRouter.claim_pointer(cmd)
+
+
+## Maus über einem Widget: Linksklick-Befehl aus hover(), Rechtsklick-Befehl aus hover_alt() (falls vorhanden).
+func _claim_widget(w: Control, pos: Vector2) -> void:
+	var cmd: StringName = w.hover(pos)
+	var alt: StringName = w.hover_alt(pos) if w.has_method("hover_alt") else &""
+	if cmd != &"" or alt != &"":
+		InputRouter.claim_pointer(cmd, alt)
 
 
 func _on_event(kind: String, d: Dictionary) -> void:

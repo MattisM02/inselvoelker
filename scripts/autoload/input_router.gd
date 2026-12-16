@@ -15,7 +15,7 @@ signal device_connection(device: int, connected: bool)
 signal any_button(device: int)
 ## Maus (gehört zum Tastatur-Gerät KEYBOARD): Zeiger bewegt oder geklickt, Position im Viewport.
 ## Wer unter dem Zeiger etwas Wählbares hat, markiert es und ruft claim_pointer() auf. Nur dann wird ein
-## Linksklick zum Befehl (Standard „accept“). Rechtsklick ist immer „back“.
+## Linksklick zum Befehl (Standard „accept“). Rechtsklick ist „back“, außer das Ziel nennt einen eigenen Befehl.
 signal pointer_moved(pos: Vector2)
 ## Mausrad (Tastatur-Gerät): +1 = heranzoomen, -1 = wegzoomen.
 signal wheel(step: int)
@@ -75,6 +75,8 @@ var _held := {}
 var _kinds := {}
 ## Befehl, den der laufende Linksklick auslöst (claim_pointer); leer = Klick ins Leere.
 var _pointer_cmd: StringName = &""
+## Befehl für einen Rechtsklick an dieser Stelle (claim_pointer); leer = „back“.
+var _pointer_alt: StringName = &""
 ## Mausknopf -> ausgelöster Befehl, damit das Loslassen den passenden Befehl freigibt.
 var _mouse_held := {}
 
@@ -197,13 +199,15 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 	if b != MOUSE_BUTTON_LEFT and b != MOUSE_BUTTON_RIGHT:
 		return
 	if event.pressed:
-		var cmd: StringName = &"back"
-		if b == MOUSE_BUTTON_LEFT:
-			# Erst die Markierung unter den Zeiger holen, dann gilt der Klick dem markierten Eintrag.
-			_pointer_cmd = &""
-			pointer_moved.emit(event.position)
-			cmd = _pointer_cmd
-			_pointer_cmd = &""
+		# Erst die Markierung unter den Zeiger holen, dann gilt der Klick dem markierten Eintrag.
+		_pointer_cmd = &""
+		_pointer_alt = &""
+		pointer_moved.emit(event.position)
+		var cmd: StringName = _pointer_cmd
+		if b == MOUSE_BUTTON_RIGHT:
+			cmd = _pointer_alt if _pointer_alt != &"" else &"back"
+		_pointer_cmd = &""
+		_pointer_alt = &""
 		if cmd != &"":
 			_mouse_held[b] = cmd
 			_held.get_or_add(KEYBOARD, {})[-1 - b] = cmd
@@ -217,9 +221,11 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 
 
 ## Unter dem Mauszeiger liegt etwas Wählbares (während pointer_moved aufrufen): ein Linksklick löst
-## dann cmd aus. Ohne Aufruf bleibt ein Linksklick ohne Wirkung.
-func claim_pointer(cmd: StringName = &"accept") -> void:
+## dann cmd aus. Ohne Aufruf bleibt ein Linksklick ohne Wirkung. alt ersetzt dort „back“ beim Rechtsklick
+## (z. B. Menge verringern); leer = Rechtsklick bleibt „Zurück“.
+func claim_pointer(cmd: StringName = &"accept", alt: StringName = &"") -> void:
 	_pointer_cmd = cmd
+	_pointer_alt = alt
 
 
 func _axis_dir(cur: StringName, v: float, neg: StringName, pos: StringName) -> StringName:
