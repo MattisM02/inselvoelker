@@ -382,7 +382,9 @@ func piece_count() -> int:
 
 
 ## kind: "vertex", "edge", "hex" oder "" (leeren). Zeigt dezente Marker auf allen möglichen Zielen.
-func set_targets(kind: String, ids: Array, color: Color) -> void:
+## dim: Plätze, die gültig sind, aber gerade nicht bezahlbar (blass markiert, z. B. Seefahrerbund abseits der
+## Küste ohne das Extra-Holz); sie bleiben wählbar, damit der Spieler erfährt, was fehlt.
+func set_targets(kind: String, ids: Array, color: Color, dim: Array = []) -> void:
 	_clear(_markers)
 	_selected_node = null
 	_selected = -1
@@ -394,6 +396,7 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 		_focus = Vector3.INF
 		return
 	var mat := _glass(color, 0.75, 0.0)
+	var dim_mat := _glass(Color(0.55, 0.55, 0.55), 0.35, 0.0)
 	var mesh := marker_mesh(kind)  # ein gemeinsames Mesh für alle Plätze (sonst bis 30 ms je Platzwahl)
 	for id in ids:
 		var m := MeshInstance3D.new()
@@ -407,7 +410,7 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 				m.rotation.y = _edge_yaw(int(id))
 			"hex":
 				m.position = _hex_ring_pos(int(id))
-		m.material_override = mat
+		m.material_override = dim_mat if dim.has(id) else mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_markers.add_child(m)
 

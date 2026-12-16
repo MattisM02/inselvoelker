@@ -67,7 +67,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -2159,6 +2159,38 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
+## Cursorstart beim Siedlungsbau: das Ende der eigenen Straßenkette (weitester Platz über eigene Straßen),
+## nicht ein Platz mitten in der Kette; Kettenende ist gültig (Abstandsregel), Platz neben der Siedlung nicht.
+func test_settlement_start_spot() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk"], 5)
+	g.setup_step = g.setup_order.size()
+	g.phase = Game.Phase.MAIN
+	g.active = 0
+	for v0 in [0, 12, 30]:
+		g.buildings.clear()
+		g.roads.clear()
+		g.buildings[v0] = {"player": 0, "city": false}
+		var path := [v0]
+		var cur: int = v0
+		for k in 4:
+			for ei in g.board.vertices[cur].edges:
+				var e = g.board.edges[ei]
+				var nx: int = e.b if e.a == cur else e.a
+				if not path.has(nx) and not g.roads.has(ei):
+					g.roads[ei] = 0
+					cur = nx
+					path.append(nx)
+					break
+		var ids: Array = g.valid_settlement_spots(0)
+		if not g._distance_ok(path[-1]):
+			continue
+		check(ids.has(path[-1]), "Kette ab %d: Ende gültig" % v0)
+		check(not ids.has(path[1]), "Kette ab %d: Platz neben der Siedlung ungültig" % v0)
+		eq(g.settlement_start_spot(0, ids), path[-1], "Kette ab %d: Cursor beginnt am Kettenende" % v0)
+	eq(g.settlement_start_spot(1, g.valid_settlement_spots(0)), -1, "ohne eigene Straße kein Startplatz")
 
 
 ## CIE-L*a*b* einer sRGB-Farbe (D65), für messbare Kontraste der Palette.
