@@ -825,10 +825,12 @@ func _on_overlay_shown(overlay: Control, panel: Control, color: Color) -> void:
 		color = UiTheme.GOLD
 	if _turn_band == null or not is_instance_valid(_turn_band):
 		_turn_band = ColorRect.new()
+		_turn_band.name = "Volksband"  # hud blendet es bei Angebot und Sieg aus
 		_turn_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		overlay.add_child(_turn_band)
 		overlay.move_child(_turn_band, 0)
 	_turn_band.color = Color(color, 0.42)
+	_turn_band.visible = true
 	_turn_panel = panel
 	_turn_t = 0.0
 	_update_turn(0.0)

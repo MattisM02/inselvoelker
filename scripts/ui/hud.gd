@@ -668,7 +668,8 @@ func set_action(widget: Control, bar := false) -> bool:
 
 ## Vollbild-Abdeckung, z. B. "Handelsliga ist am Zug – A drücken". people_id: Porträt-Medaillon des Volks
 ## (sonst die Volksform). Weitere Inhalte (Angebot, Rangliste) kommen über show_offer/show_victory.
-func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "") -> void:
+## band = false (Angebot, Sieg): ohne das Zugwechsel-Band der Effekte, ein altes Band wird ausgeblendet.
+func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
 	_overlay.visible = true
 	_overlay_title.text = title
 	_overlay_text.text = text
@@ -684,7 +685,13 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	elif symbol_shape != "":
 		_overlay_symbol.shape = symbol_shape
 		_overlay_symbol.color = symbol_color
-	overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
+	if band:
+		overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
+	else:
+		var old := _overlay.get_node_or_null("Volksband")
+		if old != null:
+			old.visible = false
+		_overlay_panel.scale = Vector2.ONE
 
 
 ## Handelsangebot an einen Menschen: Die Anordnung zeigt, was wohin geht (ohne Farbcode, ohne +/−).
@@ -693,7 +700,7 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 ## Reihen einmal in ihre Richtung. Darunter deine Karten „jetzt → danach“; fehlt etwas, ist die Karte
 ## ausgegraut mit Warnzeichen. Unten große Knöpfe Annehmen / Ablehnen (Maus über offer_hover()).
 func show_offer(from_pl, to_pl, give: Array, want: Array, can_pay: bool, kind := "generic") -> void:
-	show_overlay("Handelsangebot", "", "", to_pl.color(), to_pl.people_id)
+	show_overlay("Handelsangebot", "", "", to_pl.color(), to_pl.people_id, false)
 	_overlay_medallion.visible = false
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -858,7 +865,7 @@ func offer_hover(pos: Vector2) -> StringName:
 ## Siegerehrung: Rangliste mit Medaillon und Siegpunkt-Plakette.
 func show_victory(game, winner: int, hint: String) -> void:
 	var w = game.players[winner]
-	show_overlay("%s gewinnt!" % w.display_name(), hint, "", w.color(), w.people_id)
+	show_overlay("%s gewinnt!" % w.display_name(), hint, "", w.color(), w.people_id, false)
 	var order: Array = []
 	for p in game.players:
 		order.append(p)
