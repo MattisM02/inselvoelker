@@ -101,6 +101,8 @@ var _view_size := Vector2(1280, 720)
 var _pieces_batch: Node3D = null
 ## Möwen [node, radius, höhe, tempo, phase] (die einzigen CPU-bewegten Teile neben Schaum und Würfeln).
 var _gulls: Array = []
+## Fischerboote [node, phase]: schaukeln sanft (_animate_life).
+var _boats: Array = []
 var _foam: Node3D = null
 var _smoke_count := 0
 ## Wind-/Wellenstärke für alles Lebendige (1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“).
@@ -158,6 +160,7 @@ func build(game) -> void:
 	_build_sea()
 	_build_base()
 	_build_gulls()
+	_build_coast()
 	for i in _board.hexes.size():
 		_build_hex(i)
 	for i in _board.harbors.size():
@@ -270,7 +273,7 @@ func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
 	var n: Node = mi.get_parent()
 	while n != null and n != root:
 		var nm := String(n.name)
-		if not (n as Node3D).visible or nm.begins_with("Gull") or nm == "Smoke" or n == _storm_node:
+		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or n == _storm_node:
 			return false
 		n = n.get_parent()
 	return true
@@ -563,6 +566,12 @@ func _process(delta: float) -> void:
 func _animate_life() -> void:
 	if _calm <= 0.0:
 		return
+	for b in _boats:
+		var bn: Node3D = b[0]
+		var ph: float = b[1]
+		bn.rotation.z = sin(_time * 1.6 + ph) * 0.08 * _calm
+		bn.rotation.x = sin(_time * 1.1 + ph * 2.0) * 0.04 * _calm
+		bn.position.y = SEA_H + sin(_time * 1.3 + ph) * 0.015 * _calm
 	for g in _gulls:
 		var node: Node3D = g[0]
 		var a: float = _time * g[3] + g[4]
@@ -668,6 +677,115 @@ func _build_gulls() -> void:
 		_static.add_child(g)
 		var r := 5.0 * _scale() + 0.6 * k
 		_gulls.append([g, r, 3.0 - 0.3 * k, TAU / (25.0 + 3.0 * k), k * 2.1])
+
+
+## Plätze im Wasser direkt an der Insel (Meerfelder ohne Hafen): Leuchtturm ganz hinten (verdeckt nichts),
+## Fischerboote gleichmäßig hinten und an den Seiten verteilt (vorne liegen HUD und Würfel). Hängt nur vom Brett ab.
+static func coast_spots(board) -> Dictionary:
+	var used := {}
+	for hb in board.harbors:
+		used[int(hb.sea_hex)] = true
+	var cands: Array = []
+	for i in board.hexes.size():
+		var h = board.hexes[i]
+		if h.land or used.has(i):
+			continue
+		for n in board.neighbors_of_hex(i):
+			if board.hexes[n].land:
+				cands.append(i)
+				break
+	if cands.is_empty():
+		return {"lighthouse": -1, "boats": []}
+	cands.sort_custom(func(a, b): return board.hexes[a].pos.y < board.hexes[b].pos.y)
+	var lh: int = cands.pop_front()
+	var free: Array = cands.filter(func(i): return board.hexes[i].pos.y < 0.5)
+	free.sort_custom(func(a, b): return board.hexes[a].pos.angle() < board.hexes[b].pos.angle())
+	var n_boats := mini(2 if int(board.radius) <= 2 else 3, free.size())
+	var boats: Array = []
+	for k in n_boats:
+		boats.append(free[int((k + 0.5) * free.size() / float(n_boats))])
+	return {"lighthouse": lh, "boats": boats}
+
+
+## Leuchtturm und Fischerboote (Modelle deco_leuchtturm/deco_fischerboot, sonst einfache Ersatzformen).
+func _build_coast() -> void:
+	_boats = []
+	var spots := coast_spots(_board)
+	if int(spots.lighthouse) >= 0:
+		var lh := _load_model("deco_leuchtturm")
+		if lh == null:
+			lh = _make_lighthouse()
+		else:
+			_toonify(lh)
+			lh.scale = Vector3.ONE * COAST_SCALE
+		lh.name = "Leuchtturm"
+		lh.position = _v3(_board.hexes[spots.lighthouse].pos, SEA_H)
+		_static.add_child(lh)
+	for k in spots.boats.size():
+		var p: Vector2 = _board.hexes[spots.boats[k]].pos
+		var boat := _load_model("deco_fischerboot")
+		if boat == null:
+			boat = _make_boat()
+		else:
+			_toonify(boat)
+			boat.scale = Vector3.ONE * COAST_SCALE
+		var holder := Node3D.new()
+		holder.name = "Boat%d" % k
+		holder.position = _v3(p, SEA_H)
+		# Längs zur Küste ausgerichtet.
+		holder.rotation.y = -p.angle() + PI * 0.5
+		holder.add_child(boat)
+		_static.add_child(holder)
+		_boats.append([holder, k * 2.3])
+
+
+func _make_lighthouse() -> Node3D:
+	var root := Node3D.new()
+	var rock := MeshInstance3D.new()
+	rock.mesh = _shared("lh_rock", _cyl_mesh.bind(0.22, 0.12, 7))
+	rock.material_override = _matte(Color("#8d8a84"))
+	rock.position.y = 0.04
+	root.add_child(rock)
+	for k in 3:
+		var ring := MeshInstance3D.new()
+		ring.mesh = _shared("lh_ring", _cyl_mesh.bind(0.09, 0.16, 10))
+		ring.material_override = _matte(Color("#f4f1e8") if k % 2 == 0 else Color("#c8312a"))
+		ring.position.y = 0.18 + 0.16 * k
+		ring.scale = Vector3.ONE * (1.0 - 0.1 * k)
+		root.add_child(ring)
+	var lamp := MeshInstance3D.new()
+	lamp.mesh = _shared("lh_lamp", _cyl_mesh.bind(0.07, 0.1, 10))
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("#ffd27a")
+	glow.emission_enabled = true
+	glow.emission = Color("#ffd27a")
+	lamp.material_override = glow
+	lamp.position.y = 0.63
+	root.add_child(lamp)
+	_toon_prop(root, 0.0)
+	return root
+
+
+func _make_boat() -> Node3D:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * 1.4
+	var hull := MeshInstance3D.new()
+	hull.mesh = _shared("boat_hull", _box_mesh.bind(Vector3(0.34, 0.07, 0.13)))
+	hull.material_override = _matte(Color("#8b5e34"))
+	hull.position.y = 0.03
+	root.add_child(hull)
+	var mast := MeshInstance3D.new()
+	mast.mesh = _shared("boat_mast", _cyl_mesh.bind(0.012, 0.3, 6))
+	mast.material_override = _matte(Color("#4a2f18"))
+	mast.position.y = 0.2
+	root.add_child(mast)
+	var sail := MeshInstance3D.new()
+	sail.mesh = _shared("boat_sail", _box_mesh.bind(Vector3(0.14, 0.18, 0.01)))
+	sail.material_override = _matte(Color("#f4f1e8"))
+	sail.position = Vector3(0.07, 0.2, 0)
+	root.add_child(sail)
+	_toon_prop(root, 0.0)
+	return root
 
 
 ## Meer (60 × 60 E je Standardbrett): eigener Shader mit Farbstufen, Wellenkämmen und sanften Vertex-Wellen.
@@ -1066,6 +1184,9 @@ func _cone(r: float, h: float, seg: int) -> CylinderMesh:
 
 ## Zahlenchip (Ø 0,52 E, Dicke 0,04): liegt flach auf der Terrasse vor dem Hügel, wird nie verdeckt.
 const CHIP_R := 0.28
+## Leuchtturm und Fischerboote (Modelle aus PR #19 sind wie die Requisiten in alten Einheiten normalisiert).
+const COAST_SCALE := 1.4
+const LIGHTHOUSE_H := 0.75
 
 
 func _build_chip(i: int) -> void:
@@ -1338,6 +1459,10 @@ func board_points() -> PackedVector3Array:
 		var p := mid + (sea_c - mid).normalized() * 0.75
 		pts.append(_v3(p, SEA_H))
 		pts.append(_v3(p, SEA_H + 0.6))
+	var lh: int = coast_spots(_board).lighthouse
+	if lh >= 0:
+		pts.append(_v3(_board.hexes[lh].pos, SEA_H))
+		pts.append(_v3(_board.hexes[lh].pos, SEA_H + LIGHTHOUSE_H))
 	return pts
 
 
