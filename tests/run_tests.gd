@@ -74,9 +74,13 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text", "test_open_resources",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text", "test_open_resources", "test_dice_column_and_coins",
 		"test_mouse_scene",
 	]
+	# RUN_TESTS_ONLY=test_a,test_b: nur diese Tests (z. B. um ein Leck einzugrenzen).
+	var only := OS.get_environment("RUN_TESTS_ONLY")
+	if only != "":
+		tests.assign(tests.filter(func(t): return t in only.split(",")))
 	for t in tests:
 		_current = t
 		var before := failed
@@ -3048,6 +3052,48 @@ func test_bc_recorder() -> void:
 	check(builds > 20, "Bauen wird aufgezeichnet (%d)" % builds)
 	for k in r.skipped:
 		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")
+
+
+## Würfelspalte: Ertrag je Zahl (Siedlung 1, Stadt 2, Sturmfeld 0), Münzen zählen sichtbar und behalten ihre Größe.
+func test_dice_column_and_coins() -> void:
+	var DC = load("res://scripts/ui/dice_column.gd")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hi := -1
+	for i in g.board.hexes.size():
+		var h = g.board.hexes[i]
+		if h.land and int(h.number) > 0 and Res.TERRAIN_RES.has(h.terrain):
+			hi = i
+			break
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	g.buildings[h.vertices[0]] = {"player": 1, "city": false}
+	g.buildings[h.vertices[3]] = {"player": 1, "city": true}
+	g.storm_hex = -1
+	var y: Dictionary = DC.compute(g, 1)
+	check(not y.has(7), "keine 7 in der Spalte")
+	eq(DC.NUMBERS[0], 12, "absteigend: oben 12")
+	eq(int(y[int(h.number)][r]), 3, "Siedlung 1 + Stadt 2")
+	eq(int(DC.compute(g, 0)[int(h.number)][r]), 0, "fremde Gebäude zählen nicht")
+	g.storm_hex = hi
+	eq(int(DC.compute(g, 1)[int(h.number)][r]), int(g.players[1].mod("storm_yield_per_building", 0)) * 2, "Sturmfeld bringt nichts (außer Volksregel)")
+	eq(DC.pips(6), 5, "Häufigkeit 6: fünf Punkte")
+	eq(DC.pips(2), 1, "Häufigkeit 2: ein Punkt")
+	var col = DC.new()
+	col.set_player(g, 1)
+	var sz: Vector2 = col.size
+	col.highlight(int(h.number))
+	eq(col.highlighted(), int(h.number), "gewürfelte Zahl leuchtet")
+	eq(col.size, sz, "Spalte behält ihre Größe")
+	col.free()
+	var Coin = load("res://scripts/ui/res_coin.gd")
+	var c = Coin.make(2, 3, 46.0)
+	var csz: Vector2 = c.size
+	check(not c.flashing(), "erste Zahl ohne Klimpern")
+	c.set_count(12)
+	check(c.flashing(), "Änderung: Münze leuchtet auf")
+	eq(c.size, csz, "Münze behält ihre Größe (auch zweistellig)")
+	c.free()
 
 
 ## Rohstoffe offen: Leiste je Spieler neben der Tafel, feste Größe, Aufleuchten nur bei Änderung.

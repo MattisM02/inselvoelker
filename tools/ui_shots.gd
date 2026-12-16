@@ -106,11 +106,11 @@ func _run() -> void:
 	# Ertrag: „+N“-Schilder an der Spielerspalte (yield_fx aus #41), von Hand angestoßen.
 	var ys = gs.fx.yield_seq
 	ys.scale = 1.0
-	ys.start(6)
+	ys.start({"sum": 6, "dice": [2, 4], "player": 0})
 	ys.set_gains([[0, 1, 0, 2, 0], [1, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 1, 0, 1]])
 	for i in 600:
 		await get_tree().process_frame
-		if ys._signs.size() >= 3 and ys._phase != "sum":
+		if (ys._signs.size() >= 3 and ys._phase != "sum") or ys._phase == "table":
 			break
 	await _frames(40)
 	await _shot("ertrag")

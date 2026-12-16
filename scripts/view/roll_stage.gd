@@ -345,6 +345,9 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 		var kit_path := "res://scripts/ui/key_hints.gd"
 		if ResourceLoader.exists(kit_path):
 			foot.add_child(load(kit_path).make(confirm_kind, "A: weiter"))
+			# Das Label wird hier nicht gebraucht: sofort freigeben, sonst bleibt es verwaist (Leck beim Beenden).
+			_table_hint.free()
+			_table_hint = null
 		else:
 			foot.add_child(ButtonGlyph.make(confirm_kind, &"accept", 28.0))
 			_table_hint.text = "weiter"
