@@ -9,6 +9,7 @@ extends Node
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const KB := -1
 const FRAME_CAP := 60000
