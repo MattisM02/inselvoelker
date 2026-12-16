@@ -39,7 +39,7 @@ const DOME_H := 0.11  # Grundwölbung jedes Felds; läuft von hier bis RIM_R wei
 const DOME_FADE := 0.5  # Breite des weichen Auslaufs zum Rand
 const FLANK_COLORS := {
 	"forest": Color("#4f3a28"), "pasture": Color("#5f4c36"), "fields": Color("#6d5536"),
-	"hills": Color("#6e3f2a"), "mountains": Color("#5b5d60"), "desert": Color("#9c8360"),
+	"hills": Color("#6e3f2a"), "mountains": Color("#5b5d60"), "desert": Color("#6f5a3e"),
 }  # Erdfarbe steiler Hänge (im Shader; bei den sanften Feldern kaum sichtbar)
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
@@ -49,11 +49,14 @@ const TERRACE_H := DOME_H  # Chip liegt flach auf der Grundwölbung
 const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² = 726 Dreiecke, für Grate und Gipfel)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
-## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
+## Brett im Wasser: Holzsockel, darauf ein Sandrand (Brett-Sand), außen flaches Wasser.
 const SOCKET_COLOR := Color("#4e3624")
-const BEACH_COLOR := Color("#ede5cf")  # heller Strand: klare Grenze zwischen Insel und Meer
+## Brett-Sand: Fugen zwischen den Feldern, Inselrand und Wüste in einem dunkleren, warmen Sandton (keine
+## weißen Zwischenräume); helle Figurensockel und Zahlenchips heben sich davon ab.
+const BOARD_SAND := Color("#a78c66")
+const BEACH_COLOR := BOARD_SAND  # Strandrand: Sand gegen das dunkle Meer, Schaumlinie davor
 const SHALLOW_COLOR := Color("#2f6664")
-const FOAM_COLOR := Color("#e4ebe6")
+const FOAM_COLOR := Color("#a8c0b0")  # gedämpfter Schaum: Wasserlinie ohne weißes Band
 const BEACH_W := 0.28
 const SOCKET_W := 0.38
 const SHALLOW_W := 0.95
@@ -102,7 +105,7 @@ const TERRAIN_COLORS := {
 	"pasture": Color("#9fbe6a"),  # helles Wiesengrün
 	"fields": Color("#cfa044"),  # warmes Weizengold
 	"mountains": Color("#737c87"),  # kühles Schiefergrau
-	"desert": Color("#dcc490"),  # heller, warmer Sand
+	"desert": BOARD_SAND,  # Brett-Sand; als Feld erkennbar an Dünen, Relief und Flanke
 	"sea": Color("#163f4a"),  # tiefes Blaugrün
 }
 
@@ -1146,7 +1149,7 @@ func _build_sea() -> void:
 
 
 ## Unter der Insel, je eine Fläche für das ganze Brett (wenige Draw Calls): flaches Wasser, Schaumlinie,
-## dunkler Holzsockel und Strandrand aus hellem Karton.
+## dunkler Holzsockel und Sandrand (Brett-Sand, auch in den Fugen zwischen den Feldern).
 func _build_base() -> void:
 	var layers := [
 		["Shallow", SOCKET_W + SHALLOW_W, SEA_H - 0.2, SEA_H + 0.02, SHALLOW_COLOR],
