@@ -568,6 +568,17 @@ func _cover(p: int) -> void:
 		_advance()
 
 
+## Siedlung auf v bauen; reicht das Geld für diesen Platz nicht (Aufpreis abseits der Küste), Hinweis und
+## weiter wählen statt eines stillen Fehlschlags.
+func _pick_settlement(p: int, v: int) -> void:
+	var cost: Array = game.cost_of(p, "settlement", v)
+	if not game.can_afford(p, cost):
+		var extra := " (abseits der Küste +1 Holz)" if game.players[p].mod("inland_settlement_extra", null) != null and not game.board.vertices[v].coastal else ""
+		hud.toast("Hier zu teuer%s: %s" % [extra, CostChip.missing_text(game.players[p].res, cost)])
+		return
+	_do(game.build_settlement(v))
+
+
 func _do(r: Dictionary) -> void:
 	_result(r)
 	if r.ok and game.phase == P.MAIN and game.active != revealed_for:
@@ -577,7 +588,8 @@ func _do(r: Dictionary) -> void:
 
 # --- Brettauswahl ------------------------------------------------------------------
 
-func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable()) -> void:
+## start: Platz, auf dem der Cursor beginnt (sonst der Platz nahe der Bildmitte); dim: blass markierte Plätze.
+func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), start := -1, dim: Array = []) -> void:
 	mode = "board"
 	_set_widget(null)
 	_board_kind = kind
@@ -586,9 +598,11 @@ func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on
 	_board_back = on_back
 	hud.set_prompt(prompt)
 	_hint(HINT_BOARD + (" · B: zurück" if on_back.is_valid() else ""))
-	view.set_targets(kind, ids, game.players[mode_player].color())
+	view.set_targets(kind, ids, game.players[mode_player].color(), dim)
 	view.set_calm(0.5)
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
+	if ids.has(start):
+		_board_sel = start
 	view.set_selected(_board_sel)
 	if ids.is_empty():
 		hud.toast("Kein gültiger Platz.")
@@ -729,8 +743,13 @@ func _on_main_choice(id) -> void:
 			var spots: Array = game.valid_road_spots(p)
 			_pick_board("edge", spots, "Wo soll die Straße hin?", func(e): _do(game.build_road(e)), _advance)
 		"settlement":
-			_pick_board("vertex", game.affordable_settlement_spots(p), "Wo soll die Siedlung hin?",
-				func(v): _do(game.build_settlement(v)), _advance)
+			# Alle gültigen Plätze zeigen; nicht bezahlbare (Aufpreis abseits der Küste) blass, mit Hinweis beim
+			# Wählen. Der Cursor beginnt am Ende der Straßenkette (nicht mitten in der Kette).
+			var spots: Array = game.valid_settlement_spots(p)
+			var aff: Array = game.affordable_settlement_spots(p)
+			var dim: Array = spots.filter(func(v): return not aff.has(v))
+			_pick_board("vertex", spots, "Wo soll die Siedlung hin?", func(v): _pick_settlement(p, v), _advance,
+				game.settlement_start_spot(p, aff), dim)
 		"city":
 			_pick_board("vertex", game.valid_city_spots(p), "Welche Siedlung wird zur Stadt?",
 				func(v): _do(game.build_city(v)), _advance)

@@ -280,6 +280,33 @@ func valid_road_spots(p: int) -> Array:
 	return out
 
 
+## Wo der Cursor beim Siedlungsbau starten soll: der Platz aus ids, der über eigene Straßen am weitesten
+## von den eigenen Gebäuden entfernt liegt – das Ende der zuletzt verlängerten Straßenkette, nicht ein Platz
+## mitten in der Kette. -1, wenn keiner der Plätze an einer eigenen Straße liegt.
+func settlement_start_spot(p: int, ids: Array) -> int:
+	var dist := {}
+	var queue: Array = []
+	for v in buildings:
+		if buildings[v].player == p:
+			dist[v] = 0
+			queue.append(v)
+	while not queue.is_empty():
+		var v: int = queue.pop_front()
+		for ei in board.vertices[v].edges:
+			if roads.get(ei, -1) != p:
+				continue
+			var e = board.edges[ei]
+			var n: int = e.b if e.a == v else e.a
+			if not dist.has(n):
+				dist[n] = dist[v] + 1
+				queue.append(n)
+	var best := -1
+	for v in ids:
+		if dist.has(int(v)) and (best < 0 or dist[int(v)] > dist[best]):
+			best = int(v)
+	return best
+
+
 ## Siedlungsplätze, die der Spieler gerade bezahlen kann (Kosten hängen beim Seefahrerbund vom Platz ab).
 func affordable_settlement_spots(p: int) -> Array:
 	var out: Array = []

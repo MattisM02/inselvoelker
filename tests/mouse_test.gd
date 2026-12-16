@@ -22,6 +22,7 @@ func _ready() -> void:
 		await test_lobby()
 		await test_main_menu()
 		await test_board()
+		await test_settlement_chain()
 		await test_counts()
 		await test_offer()
 		await test_camera()
@@ -229,6 +230,132 @@ func test_board() -> void:
 	await frames(3)
 	click(Vector2(5, 5))
 	eq(gs.mode, "throwing", "Klick irgendwo würfelt")
+	remove_child(gs)
+	gs.free()
+
+
+## Kette von n eigenen Straßen ab v0 (ohne Umkehr, ohne fremde Gebäude); sd wählt die Richtung. [] = nicht möglich.
+func _chain(g, v0: int, n: int, sd: int) -> Array:
+	var path := [v0]
+	var cur := v0
+	for k in n:
+		var opts: Array = []
+		for ei in g.board.vertices[cur].edges:
+			var e = g.board.edges[ei]
+			var nx: int = e.b if e.a == cur else e.a
+			if path.has(nx) or g.roads.has(ei) or g.buildings.has(nx):
+				continue
+			opts.append([ei, nx])
+		if opts.is_empty():
+			return []
+		var pick = opts[(sd + k) % opts.size()]
+		g.roads[pick[0]] = g.active
+		cur = pick[1]
+		path.append(cur)
+	return path
+
+
+## Fehlerbericht Mattis: Siedlung vier Straßen entfernt ließ sich nicht ans Ende der Straße setzen, der
+## Cursor schlug einen Platz mitten in der Kette vor. Für alle 4 Völker, mehrere Kettenlängen und Richtungen
+## (auch ab Küstenecken): Das Kettenende ist gültig, der Cursor beginnt dort (Controller), der Mauszeiger
+## darüber markiert es (auch leicht daneben), und Klick bzw. A baut dort.
+func test_settlement_chain() -> void:
+	var cases := 0
+	for people in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+		var gs = GameScreen.new()
+		add_child(gs)
+		gs.start([{"device": router.KEYBOARD, "people": people}, {"device": 0, "people": "bergvolk" if people != "bergvolk" else "handelsliga"}], {}, 3)
+		await frames(5)
+		var g = gs.game
+		g.setup_step = g.setup_order.size()
+		var coast := -1
+		var inland := -1
+		for v in g.board.vertices.size():
+			if g.board.vertices[v].coastal and coast < 0:
+				coast = v
+			elif not g.board.vertices[v].coastal and inland < 0 and v > 20:
+				inland = v
+		for start_v in [coast, inland]:
+			for n in [2, 3, 4, 5]:
+				for sd in [0, 1]:
+					g.buildings.clear()
+					g.roads.clear()
+					g.active = 0
+					g.phase = P.MAIN
+					g.buildings[start_v] = {"player": 0, "city": false}
+					var path := _chain(g, start_v, n, sd)
+					if path.is_empty() or not g._distance_ok(path[-1]):
+						continue
+					var end: int = path[-1]
+					for i in g.players[0].res.size():
+						g.players[0].res[i] = 9
+					g.players[0].settlements_left = 5
+					cases += 1
+					var tag := "%s ab %s-Ecke, %d Straßen, Richtung %d" % [people, "Küsten" if start_v == coast else "Binnen", n, sd]
+					gs.view.sync(g)
+					gs.mode_player = 0
+					gs._on_main_choice("settlement")
+					await frames(2)
+					if not eq(gs.mode, "board", tag + ": Platzwahl offen"):
+						continue
+					check(gs._board_ids.has(end), tag + ": Kettenende ist ein gültiger Platz")
+					eq(gs._board_sel, end, tag + ": Cursor beginnt am Kettenende")
+					# Maus: erst woanders hin, dann leicht neben das Kettenende zeigen.
+					var other: int = path[2] if n >= 3 and gs._board_ids.has(path[2]) else gs._board_sel
+					move(gs.view.screen_pos("vertex", other))
+					var pos: Vector2 = gs.view.screen_pos("vertex", end) + Vector2(6, -4)
+					move(pos)
+					eq(gs._board_sel, end, tag + ": Mauszeiger markiert das Kettenende")
+					if sd == 0:
+						click(pos)
+					else:
+						router.pressed.emit(router.KEYBOARD, &"accept")
+						router.released.emit(router.KEYBOARD, &"accept")
+					check(g.buildings.has(end) and g.buildings[end].player == 0, tag + ": Siedlung steht am Kettenende")
+					await frames(2)
+		remove_child(gs)
+		gs.free()
+	check(cases >= 24, "genug Kettenfälle geprüft (%d)" % cases)
+	# Seefahrerbund abseits der Küste ohne das Extra-Holz: Platz blass, Wählen erklärt den Aufpreis statt still
+	# zu fehlen; an der Küste wird gebaut.
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([{"device": router.KEYBOARD, "people": "seefahrerbund"}, {"device": 0, "people": "bergvolk"}], {}, 3)
+	await frames(5)
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	var found := false
+	for v0 in g.board.vertices.size():
+		for sd in [0, 1, 2]:
+			g.buildings.clear()
+			g.roads.clear()
+			g.active = 0
+			g.phase = P.MAIN
+			g.buildings[v0] = {"player": 0, "city": false}
+			var path := _chain(g, v0, 4, sd)
+			if path.is_empty() or not g._distance_ok(path[-1]) or g.board.vertices[path[-1]].coastal:
+				continue
+			var end: int = path[-1]
+			var base: Array = g.cost_of(0, "settlement")
+			for i in base.size():
+				g.players[0].res[i] = base[i]
+			if g.affordable_settlement_spots(0).is_empty():
+				continue
+			found = true
+			gs.view.sync(g)
+			gs.mode_player = 0
+			gs._on_main_choice("settlement")
+			await frames(2)
+			check(gs._board_ids.has(end), "Seefahrer: Binnen-Kettenende wird gezeigt (blass)")
+			var pos: Vector2 = gs.view.screen_pos("vertex", end)
+			move(pos)
+			click(pos)
+			check(not g.buildings.has(end), "Seefahrer: ohne Extra-Holz kein Bau abseits der Küste")
+			eq(gs.mode, "board", "Seefahrer: Platzwahl bleibt offen, Hinweis statt Abbruch")
+			break
+		if found:
+			break
+	check(found, "Seefahrer-Fall gefunden")
 	remove_child(gs)
 	gs.free()
 
