@@ -14,6 +14,7 @@ const MenuList = preload("res://scripts/ui/menu_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const BoardNav = preload("res://scripts/game/board_nav.gd")
 
 const P := Game.Phase
 const PEOPLES: Array = ["waldlaeufer", "handelsliga", "bergvolk"]
@@ -34,6 +35,7 @@ var _widget: Control
 var _board_kind := ""
 var _board_ids: Array = []
 var _board_sel := -1
+var _nav = BoardNav.new()
 var _board_pick: Callable
 var _pause_layer: CanvasLayer
 var pause_menu: Control
@@ -371,7 +373,7 @@ func _pick(kind: String, ids: Array, on_pick: Callable) -> void:
 	view.set_targets(kind, ids, game.players[ME].color())
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
-	hud.set_hint(ControllerType.hint_text(kind, "Stick/Kreuz: Platz wählen · A: setzen · +: Pause"))
+	hud.set_hint(ControllerType.hint_text(kind, "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause"))
 
 
 func _refresh() -> void:
@@ -430,9 +432,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_throw_now()
 		return
 	if _board_kind != "":
-		var dirs := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
-		if dirs.has(cmd):
-			_board_sel = view.step_selection(_board_kind, _board_ids, _board_sel, dirs[cmd])
+		if BoardNav.is_dir(cmd):
+			_board_sel = _nav.step(view, _board_kind, _board_ids, _board_sel, device, InputRouter.nav_vector(device, cmd))
+			view.set_selected(_board_sel)
+		elif cmd == &"x":
+			_board_sel = view.cycle_selection(_board_kind, _board_ids, _board_sel)
 			view.set_selected(_board_sel)
 		elif cmd == &"accept" and _board_sel >= 0:
 			_board_pick.call(_board_sel)

@@ -14,6 +14,7 @@ const MenuList = preload("res://scripts/ui/menu_list.gd")
 const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
+const BoardNav = preload("res://scripts/game/board_nav.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -30,12 +31,12 @@ const BOT_DEVICE := -10
 ## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
 const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
 const HINT_START_WAIT := "A: weiter · +: Pause"
-const HINT_YIELD := "A: schneller · +: Pause"
+const HINT_YIELD := "A: weiter · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
 const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
-const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · LB/RB: Zoom · +: Pause"
+const HINT_BOARD := "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
 const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
@@ -80,6 +81,8 @@ var _board_pick: Callable
 var _board_back: Callable
 ## Geräte, die Y gerade halten (pro Gerät, damit ein Loslassen nie verloren geht).
 var _y_devices := {}
+## Cursor-Navigation auf dem Brett (Stick 360°, Diagonalen).
+var _nav = BoardNav.new()
 ## Ob der aktuelle Hinweis private Kartendetails zeigt.
 var _private_toast := false
 ## Sitzplätze, deren Controller getrennt wurde.
@@ -467,17 +470,23 @@ func _start_roll(p: int) -> void:
 		Input.set_joy_motion_sensors_enabled(dev, true)
 	view.await_dice()
 	var order_roll: bool = game.phase == P.START_ROLL
+	# Bühne: wer würfelt (Banner mit Wappen, Würfel in Volksfarbe gerahmt); die alte Plakette des letzten Wurfs weicht.
+	if fx != null and fx.stage != null:
+		fx.stage.clear_pin()
+		fx.stage.show_who(p, is_ai(p), order_roll)
 	if is_ai(p):
-		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen.
+		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen; das Banner sagt „Computer würfelt“.
 		hud.set_prompt(("%s (Computer) würfelt um die Reihenfolge\u00a0…" if order_roll else "%s (Computer) würfelt\u00a0…") % _name(p))
 		_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
-		hud.show_dice_call("%s würfelt\u00a0…" % _name(p), view.dice_call_pos)
 	else:
 		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
 		_hint(HINT_ROLL)
 		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos)
 	if is_ai(p):
 		var delay: float = bot_delay if is_bot(p) else float(_dice_cfg().get("ai_delay", 0.9))
+		# Mit Bühne (nicht in schnellen Tests): das Banner „Computer würfelt“ lange genug lesbar lassen.
+		if delay > 0.0:
+			delay = maxf(delay, float(_dice_cfg().get("yield", {}).get("who", 1.2)) * _yield_scale(p))
 		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(func():
 			if token == _roll_token:
 				_throw())
@@ -534,22 +543,44 @@ func _land() -> void:
 	_landed_pending = false
 	mode = ""
 	if game.phase == P.START_ROLL:
+		if fx.stage != null:
+			fx.stage.hide_who()
+			fx.stage.hide_frame()
 		_land_start_roll()
 		return
-	fx.yield_seq.scale = _yield_scale(game.active)
+	var p: int = game.active
+	fx.yield_seq.scale = _yield_scale(p)
+	# Tafel bestätigt der aktive Mensch (Tastenbild seines Geräts); Computer bestätigen von selbst.
+	fx.yield_seq.confirm_kind = "" if is_ai(p) else InputRouter.device_kind(int(seats[p].device))
+	fx.yield_seq.auto_confirm = _yield_auto(p)
 	_rolling_now = true
 	var r: Dictionary = game.roll()
 	_rolling_now = false
 	if fx.yield_seq.busy:
-		hud.set_prompt("%s hat eine %d gewürfelt." % [_name(game.active), int(game.last_roll[0]) + int(game.last_roll[1])])
-		# Ertrag in Ruhe zeigen (Felder leuchten, Symbole fliegen, „+N“ bei den Spielern); A beschleunigt.
+		hud.set_prompt("%s hat eine %d gewürfelt." % [_name(p), int(game.last_roll[0]) + int(game.last_roll[1])])
+		# Zahl, Felder nacheinander, Ertrags- bzw. Sturm-Tafel; erst nach der Bestätigung geht der Zug weiter.
 		mode = "yielding"
+		mode_player = p
 		_yield_result = r
 		_hint(HINT_YIELD)
 		if not fx.yield_done.is_connected(_on_yield_done):
 			fx.yield_done.connect(_on_yield_done)
 		return
+	if fx.stage != null:
+		fx.stage.clear_sequence()
 	_do(r)
+
+
+## Sekunden, nach denen die Ertrags-Tafel eines Computers von selbst weitergeht (< 0 = Mensch bestätigt).
+## Tempo „schnell“ kürzt nur das, nie die Bestätigung bei Menschen.
+func _yield_auto(p: int) -> float:
+	if not is_ai(p):
+		return -1.0
+	var y: Dictionary = _dice_cfg().get("yield", {})
+	var secs := float(y.get("bot_confirm", 3.0))
+	if str(options.get("speed", "normal")) == "fast":
+		secs *= float(y.get("fast_scale", 0.35))
+	return secs
 
 
 ## Startwurf gelandet: Summe beim Spieler stehen lassen, nach der letzten Entscheidung die Reihenfolge zeigen.
@@ -752,10 +783,13 @@ func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on
 		hud.toast("Kein gültiger Platz.")
 
 
-func _board_input(cmd: StringName) -> void:
-	var dirs := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
-	if dirs.has(cmd):
-		_board_sel = view.step_selection(_board_kind, _board_ids, _board_sel, dirs[cmd])
+func _board_input(cmd: StringName, device := InputRouter.KEYBOARD) -> void:
+	if BoardNav.is_dir(cmd):
+		_board_sel = _nav.step(view, _board_kind, _board_ids, _board_sel, device, InputRouter.nav_vector(device, cmd))
+		view.set_selected(_board_sel)
+	elif cmd == &"x":
+		# Weiterschalten durch alle Plätze in fester Reihenfolge: jeder Platz ist garantiert erreichbar.
+		_board_sel = view.cycle_selection(_board_kind, _board_ids, _board_sel)
 		view.set_selected(_board_sel)
 	elif cmd == &"accept" and _board_sel >= 0:
 		_board_pick.call(_board_sel)
@@ -1217,7 +1251,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _debug_device and is_instance_valid(_widget):
 			_widget.handle(cmd)
 		return
-	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait"]:
+	# Testhilfen per X (auf dem Brett schaltet X durch die Plätze; dort bleibt F8).
+	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait", "board"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -1240,7 +1275,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	match mode:
 		"yielding":
+			# Animation: jeder darf beschleunigen. Offene Tafel: nur der aktive Mensch bestätigt (Computer: jeder).
 			if cmd == &"accept" and _device_in_use(device):
+				if fx.yield_seq.table_open() and not is_ai(mode_player) and not _device_owns(mode_player, device):
+					return
 				fx.yield_seq.skip()
 		"start_wait":
 			if cmd == &"accept" and _device_in_use(device):
@@ -1265,7 +1303,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					_do(game.respond_trade(false))
 		"board":
 			if _device_owns(mode_player, device):
-				_board_input(cmd)
+				_board_input(cmd, device)
 		"widget":
 			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
 				_widget.handle(cmd)
@@ -1377,6 +1415,10 @@ func _on_pointer(pos: Vector2) -> void:
 			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
+		"yielding":
+			# Würfel-Sequenz: Klick beschleunigt bzw. bestätigt die Tafel (wie A).
+			if _device_owns(mode_player, kb) or (is_ai(mode_player) and _device_in_use(kb)):
+				InputRouter.claim_pointer()
 		"board":
 			if not _device_owns(mode_player, kb):
 				return
@@ -1452,19 +1494,17 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s beginnt mit dem Aufbau." % _name(d.player)
 		"turn":
 			text = "Zug %d: %s" % [d.turn, _name(d.player)]
+			if fx != null and fx.stage != null:
+				fx.stage.clear_pin()
 			# Am Ende jedes Zugs (= Beginn des nächsten) automatisch speichern, nach dem Zugwechsel.
 			save_now.call_deferred()
 		"rolled":
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
-			if hud:
-				# Die Summe bleibt stehen, solange die Ertrags-Sequenz läuft.
-				var secs := 1.0
-				if fx != null and fx.yield_seq.scale > 0.0 and int(d.sum) != 7:
-					var dd: Dictionary = fx.yield_seq.durations()
-					secs = maxf(1.0, float(dd.sum) + float(dd.glow) + float(dd.fly))
-				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), secs)
+			# Mit Würfel-Sequenz zeigt die Bühne die Summe groß; ohne (schnelle Tests) kurz an den Würfeln.
+			if hud and (fx == null or fx.yield_seq.scale <= 0.0):
+				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), 1.0)
 		"start_rolled":
 			text = "Startwurf %s: %d" % [_name(d.player), d.sum]
 			if view:
