@@ -72,6 +72,9 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	_canvas.add_child(hud)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.wheel.connect(_on_wheel)
+	InputRouter.pointer_drag.connect(_on_drag)
+	InputRouter.camera_home.connect(_on_camera_home)
 	_goto("intro")
 
 
@@ -79,6 +82,9 @@ func _exit_tree() -> void:
 	if InputRouter.pressed.is_connected(_on_pressed):
 		InputRouter.pressed.disconnect(_on_pressed)
 		InputRouter.pointer_moved.disconnect(_on_pointer)
+		InputRouter.wheel.disconnect(_on_wheel)
+		InputRouter.pointer_drag.disconnect(_on_drag)
+		InputRouter.camera_home.disconnect(_on_camera_home)
 
 
 # --- Aufbau ----------------------------------------------------------------------
@@ -456,6 +462,33 @@ func _claim_widget(w: Control, pos: Vector2) -> void:
 	var alt: StringName = w.hover_alt(pos) if w.has_method("hover_alt") else &""
 	if cmd != &"" or alt != &"":
 		InputRouter.claim_pointer(cmd, alt)
+
+
+## Kamera per Maus wie im Spiel: Rad zoomt zum Zeiger, Ziehen verschiebt bzw. dreht, Pos1/Doppelklick
+## mittlere Taste = Gesamtansicht.
+func _on_wheel(step: int, pos: Vector2) -> void:
+	if view != null and not is_paused():
+		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
+
+
+func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
+	if view == null or is_paused():
+		return
+	if button == MOUSE_BUTTON_RIGHT:
+		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
+	else:
+		view.pan_screen(pos - rel, pos)
+
+
+func _on_camera_home() -> void:
+	if view != null and not is_paused():
+		view.reset_view()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and view != null and not is_paused():
+		view.reset_view()
+		get_viewport().set_input_as_handled()
 
 
 func _on_event(kind: String, d: Dictionary) -> void:

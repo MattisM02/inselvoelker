@@ -23,6 +23,7 @@ func _ready() -> void:
 		await test_main_menu()
 		await test_board()
 		await test_counts()
+		await test_camera()
 	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -62,6 +63,15 @@ func click(pos: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	router._input(ev)
 
 
+func button(pos: Vector2, b: MouseButton, down: bool, double := false) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = b
+	ev.position = pos
+	ev.pressed = down
+	ev.double_click = double
+	router._input(ev)
+
+
 func center(c: Control) -> Vector2:
 	return c.get_global_transform_with_canvas() * (c.size * 0.5)
 
@@ -86,7 +96,7 @@ func test_router() -> void:
 	click(Vector2(10, 10), MOUSE_BUTTON_RIGHT)
 	eq(got, [[router.KEYBOARD, &"back"]], "Rechtsklick = Zurück")
 	var wheel := []
-	var on_w := func(s): wheel.append(s)
+	var on_w := func(st, _p): wheel.append(st)
 	router.wheel.connect(on_w)
 	click(Vector2.ZERO, MOUSE_BUTTON_WHEEL_UP)
 	click(Vector2.ZERO, MOUSE_BUTTON_WHEEL_DOWN)
@@ -268,5 +278,94 @@ func test_counts() -> void:
 	await frames(3)
 	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
 	check(gs._widget != pk, "Rechtsklick neben die Rohstoffe: zurück")
+	remove_child(gs)
+	gs.free()
+
+
+## Kamera per Maus: Rad zoomt zum Zeiger, Linksziehen auf freier Fläche (ab 8 px) und mittlere Taste
+## verschieben, Rechtsziehen dreht begrenzt ohne „Zurück“, Doppelklick Mitte und Pos1 = Gesamtansicht.
+func test_camera() -> void:
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([
+		{"device": router.KEYBOARD, "people": "handelsliga"},
+		{"device": 0, "people": "bergvolk"},
+		{"device": 1, "people": "waldlaeufer"},
+	], {}, 5)
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = 0
+	g.turn_number = 1
+	g.phase = P.MAIN
+	gs.revealed_for = 0
+	gs._advance()
+	await frames(10)
+	var view = gs.view
+	var w = gs._widget
+	eq(gs.mode, "widget", "Aktionsleiste offen")
+	var size: Vector2 = view.get_viewport().get_visible_rect().size
+	var mid := size * 0.5
+	# In der Gesamtansicht bleibt die Insel ganz im Bild: Ziehen verschiebt nicht.
+	button(mid, MOUSE_BUTTON_LEFT, true)
+	move(mid + Vector2(60, 0))
+	button(mid + Vector2(60, 0), MOUSE_BUTTON_LEFT, false)
+	eq(view.pan(), Vector3.ZERO, "Gesamtansicht: kein Verschieben")
+	# Rad zum Zeiger: näher heran und zur Zeigerseite hin.
+	var right_px := mid + Vector2(size.x * 0.2, 0)
+	var before: Vector3 = view.camera_goal().target
+	for k in 3:
+		click(right_px, MOUSE_BUTTON_WHEEL_UP)
+	check(view.zoom() < 1.0, "Rad heran")
+	var after: Vector3 = view.camera_goal().target
+	var screen_right: Vector3 = view.ground_at(right_px) - view.ground_at(mid)
+	check((after - before).dot(screen_right) > 0.0, "Zoom zur Mausposition hin")
+	await frames(20)
+	# Linksziehen auf freier Fläche verschiebt, kleiner Ruck (< 8 px) nicht; kein Klick ausgelöst.
+	var accepted := []
+	var on_p := func(d, c): accepted.append(c)
+	router.pressed.connect(on_p)
+	var p0: Vector3 = view.pan()
+	button(mid, MOUSE_BUTTON_LEFT, true)
+	move(mid + Vector2(4, 0))
+	button(mid + Vector2(4, 0), MOUSE_BUTTON_LEFT, false)
+	eq(view.pan(), p0, "unter 8 px: kein Ziehen")
+	button(mid, MOUSE_BUTTON_LEFT, true)
+	move(mid + Vector2(-40, 0))
+	move(mid + Vector2(-80, 0))
+	button(mid + Vector2(-80, 0), MOUSE_BUTTON_LEFT, false)
+	var p1: Vector3 = view.pan()
+	check(p1 != p0, "Linksziehen verschiebt das Brett")
+	check((p1 - p0).dot(screen_right) > 0.0, "Brett folgt dem Zeiger (Ziehen nach links zeigt mehr von rechts)")
+	button(mid, MOUSE_BUTTON_MIDDLE, true)
+	move(mid + Vector2(0, 30))
+	button(mid + Vector2(0, 30), MOUSE_BUTTON_MIDDLE, false)
+	check(view.pan() != p1, "mittlere Taste verschiebt")
+	# Grenzen: weit ziehen bleibt innerhalb der Insel.
+	button(mid, MOUSE_BUTTON_MIDDLE, true)
+	for k in 40:
+		move(mid + Vector2(-60 * (k + 1), 0))
+	button(mid, MOUSE_BUTTON_MIDDLE, false)
+	check(view.pan().length() <= float(g.board.radius) * 1.8 + 0.01, "Verschieben begrenzt")
+	# Rechtsziehen dreht höchstens ±30° und ist kein „Zurück“.
+	button(mid, MOUSE_BUTTON_RIGHT, true)
+	for k in 30:
+		move(mid + Vector2(20 * (k + 1), 0))
+	button(mid + Vector2(600, 0), MOUSE_BUTTON_RIGHT, false)
+	check(absf(view.yaw()) > 0.1, "Rechtsziehen dreht")
+	check(absf(view.yaw()) <= PI / 6.0 + 0.001, "Drehung höchstens 30°")
+	check(not accepted.has(&"back"), "Rechtsziehen löst kein Zurück aus")
+	check(not accepted.has(&"accept"), "Ziehen löst keinen Klick aus")
+	eq(gs._widget, w, "Aktionsleiste bleibt offen")
+	router.pressed.disconnect(on_p)
+	# Gesamtansicht: Doppelklick mittlere Taste, ebenso Pos1.
+	button(mid, MOUSE_BUTTON_MIDDLE, true, true)
+	button(mid, MOUSE_BUTTON_MIDDLE, false)
+	check(view.pan() == Vector3.ZERO and view.yaw() == 0.0 and view.zoom() == 1.0, "Doppelklick Mitte: Gesamtansicht")
+	click(mid, MOUSE_BUTTON_WHEEL_UP)
+	var home := InputEventKey.new()
+	home.keycode = KEY_HOME
+	home.pressed = true
+	gs._unhandled_input(home)
+	eq(view.zoom(), 1.0, "Pos1: Gesamtansicht")
 	remove_child(gs)
 	gs.free()
