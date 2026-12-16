@@ -3047,6 +3047,26 @@ func test_hint_text() -> void:
 	eq(ControllerType.hint_text("pro", "z. B. +3 von jedem Rohstoff"), "z. B. +3 von jedem Rohstoff", "Fließtext bleibt")
 	eq(ControllerType.hint_text("keyboard", "Die Würfel schweben – drücke A. Dann z. B. bauen."), "Die Würfel schweben – drücke Enter. Dann z. B. bauen.", "Satzende und z. B.")
 	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder B: weiter · Y / F8: Testhilfen", "Pro: + und X")
+	# Tastenbilder statt Text: Zerlegung der Grundschreibweise in Tasten und Wörter.
+	var pairs: Array = ControllerType.hint_pairs(t)
+	eq(pairs.size(), 5, "fünf Hinweise")
+	eq(pairs[0].keys, [&"move"], "Stick/Kreuz -> Steuerkreuz-Bild")
+	eq(pairs[1].keys, [&"accept"], "A -> Bestätigen")
+	eq(pairs[1].text, "setzen", "Wort ohne Taste")
+	eq(pairs[3].keys, [&"zoom"], "LB/RB -> Zoom")
+	eq(pairs[4].keys, [&"start"], "+ -> Start")
+	eq(ControllerType.hint_pairs("+ oder B: weiter · X / F8: Testhilfen")[1].keys, [&"x", &"F8"], "mehrere Tasten")
+	var plain: Array = ControllerType.hint_pairs("Der Computer spielt … · +: Pause")
+	check(plain[0].keys.is_empty() and plain[0].text == "Der Computer spielt …", "Text ohne Taste bleibt Text")
+	var KH = load("res://scripts/ui/key_hints.gd")
+	var row: HBoxContainer = KH.make("keyboard", "Hoch/Runter: wählen · A: bestätigen")
+	var glyphs := 0
+	for c in row.get_children():
+		if c.get_script() == load("res://scripts/ui/button_glyph.gd"):
+			glyphs += 1
+			check(c.custom_minimum_size.x > 0.0, "Tastenbild hat eine Größe")
+	eq(glyphs, 2, "zwei Tastenbilder in der Zeile")
+	row.free()
 
 
 ## Mausbedienung mit echten Autoloads (Lobby-Beitritt, Menüklick, Bauplatzwahl) in eigenem Prozess.

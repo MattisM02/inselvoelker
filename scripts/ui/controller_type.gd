@@ -177,3 +177,33 @@ static func hint_text(kind: String, text: String) -> String:
 		out += text.substr(at, m.get_start() - at) + button_text(kind, map[m.get_string(1)])
 		at = m.get_end()
 	return out + text.substr(at)
+
+
+## Tasten der Grundschreibweise (Hinweistexte) -> Befehl für ButtonGlyph.
+const HINT_KEYS := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom",
+	"Stick/Kreuz": &"move", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8"}
+
+
+## Zerlegt einen Hinweis in der Grundschreibweise („A: setzen · LB/RB: Zoom · +: Pause“) in
+## [{keys = [Befehl, …], text = "setzen"}, …] für eine Zeile aus Tastenbildern. Teile ohne
+## erkannte Tasten (z. B. „Der Computer spielt …“) kommen mit leerem keys als reiner Text.
+static func hint_pairs(text: String) -> Array:
+	var out: Array = []
+	for part in text.split(" · ", false):
+		var colon := part.find(": ")
+		var keys: Array = []
+		if colon > 0:
+			var ok := true
+			for tok in part.substr(0, colon).replace(" oder ", " / ").split(" / ", false):
+				var t := tok.strip_edges()
+				if HINT_KEYS.has(t):
+					keys.append(HINT_KEYS[t])
+				else:
+					ok = false
+			if not ok:
+				keys = []
+		if keys.is_empty():
+			out.append({"keys": [], "text": part})
+		else:
+			out.append({"keys": keys, "text": part.substr(colon + 2)})
+	return out

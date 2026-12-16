@@ -170,7 +170,8 @@ func _run() -> void:
 	gs._clear_interaction()
 	var p0 = g.players[0]
 	var p1 = g.players[1]
-	gs.hud.show_overlay("%s ist am Zug" % p1.display_name(), "A drücken", "", p1.color(), p1.people_id)
+	gs.hud.show_overlay("%s ist am Zug" % p1.display_name(), "", "", p1.color(), p1.people_id)
+	gs.hud.overlay_keys(gs._kind_for(), "A: weiter")
 	await _frames(30)
 	await _shot("zugwechsel")
 	# Angebot an p1: bezahlbar (Annehmen frei), Maus über Ablehnen; dann nicht bezahlbar.
@@ -190,7 +191,8 @@ func _run() -> void:
 	await _frames(90)
 	await _shot("angebot_knapp")
 	p1.res = keep1
-	gs.hud.show_victory(g, 0, "A: zurück zur Auswahl")
+	gs.hud.show_victory(g, 0, "")
+	gs.hud.overlay_keys(gs._kind_for(), "A: zurück zur Auswahl")
 	await _frames(30)
 	await _shot("sieg")
 	get_tree().quit()
