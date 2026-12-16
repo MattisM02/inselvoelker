@@ -8,13 +8,8 @@ uniform vec3 base_color : source_color = vec3(0.18, 0.42, 0.2);
 uniform vec3 side_color : source_color = vec3(0.36, 0.24, 0.15);
 // Gebirge: ab dieser Höhe (Feldkoordinaten) Schneekuppe; sehr hoch = aus.
 uniform float snow_h = 99.0;
-// Stil-Prototyp (Tiny-Glade-Stimmung, 0 = heute): weiche, ausgefranste Feldränder in rim_color, ruhigere
-// Muster und Kontaktschatten unter den Requisiten (wie eingebackene Umgebungsverdeckung, ohne SSAO).
-uniform float organic = 0.0;
-// Low-Poly (Stil lowpoly): facettierte Schattierung und ruhige Flächen; ao_on: Kontaktschatten ohne weiche Ränder.
-uniform float facet = 0.0;
-uniform float ao_on = 0.0;
-uniform vec3 rim_color : source_color = vec3(0.8, 0.72, 0.58);
+// Low-Poly: facettierte Schattierung, ruhige Flächen mit klaren Kanten und Kontaktschatten unter den
+// Requisiten (wie eingebackene Umgebungsverdeckung, ohne SSAO).
 // Requisiten des Felds in Feldkoordinaten: (x, z, Radius); gleiche Lage in jedem Feld dieser Landschaft.
 uniform vec3 ao_spots[16];
 uniform int ao_count = 0;
@@ -80,7 +75,6 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	vec3 c = base_color;
 	float n = fbm(p * 3.0);
-	float rough = 0.9;
 	if (terrain == 0) {  // Wald: dunkles Gras mit Moosflecken
 		c *= 0.8 + 0.4 * n;
 		c = mix(c, base_color * 0.55, smoothstep(0.55, 0.7, fbm(p * 1.4 + 7.0)) * 0.6);
@@ -103,13 +97,11 @@ void fragment() {
 		// Kräftige Dünenwellen mit hellen Kämmen: gleicher Sand wie Fugen und Rand, trotzdem als Feld erkennbar.
 		c *= 0.8 + 0.3 * dunes + 0.08 * n;
 		c = mix(c, c * 1.25, smoothstep(0.82, 0.97, dunes) * 0.6);
-		rough = 1.0;
 	} else {  // Meer: bewegte Wellen mit hellen Kämmen
 		vec2 q = p * 2.2 + vec2(TIME * 0.06, TIME * 0.04);
 		float w = fbm(q + fbm(q * 1.7 - TIME * 0.05));
 		c *= 0.8 + 0.35 * w;
 		c = mix(c, vec3(0.75, 0.88, 0.95), smoothstep(0.66, 0.74, w) * 0.5);
-		rough = 0.45;
 	}
 	// Seitenflächen und steile Flanken: Erde, Lehm oder Fels (je Landschaft), dunkleres Wasser beim Meer.
 	// Harte Stufe statt Verlauf: Comic-Look, die Flanke hebt sich klar vom Belag ab.
@@ -123,17 +115,13 @@ void fragment() {
 	// Gebirge: Schneekuppe oben (auch auf steilen Hängen, mit ausgefranstem Rand).
 	float snow = step(snow_h + 0.08 * (n - 0.5), local_y);
 	c = mix(c, vec3(0.96, 0.97, 1.0) * (0.92 + 0.08 * world_normal.y), snow);
-	if (organic > 0.0 || facet > 0.0 || ao_on > 0.0) {
+	{
 		vec2 q = world_pos.xz - tile_c;
 		// Sechseckabstand (Ecken oben/unten, Kanten links/rechts): 1 = Kante der Platte.
 		float hd = max(abs(q.x), max(abs(q.x * 0.5 + q.y * 0.866), abs(q.x * 0.5 - q.y * 0.866))) / 0.8314;
 		// Ruhigere, malerische Fläche: Muster halb zurück zur Grundfarbe, große weiche Farbwolken.
 		vec3 calm = base_color * (0.92 + 0.16 * fbm(p * 0.9 + 3.0));
-		c = mix(c, mix(calm, c, 0.45), max(organic, facet) * (1.0 - side) * (1.0 - snow));
-		// Weicher, ausgefranster Rand: der Belag läuft unregelmäßig in Sand/Erde aus statt an der Sechseckkante.
-		float fray = (fbm(p * 5.0 + 11.0) - 0.5) * 0.14 + (vnoise(p * 23.0) - 0.5) * 0.04;
-		float rim = smoothstep(0.76, 0.94, hd + fray) * (1.0 - side);
-		c = mix(c, rim_color * (0.9 + 0.15 * n), rim * organic);
+		c = mix(c, mix(calm, c, 0.45), (1.0 - side) * (1.0 - snow));
 		// Umgebungsverdeckung: Kontaktschatten unter Requisiten, leicht dunklere Fugen.
 		float ao = 0.0;
 		for (int i = 0; i < 16; i++) {
@@ -144,13 +132,10 @@ void fragment() {
 			ao = max(ao, (1.0 - smoothstep(0.35, 1.0, d)) * 0.42);
 		}
 		ao = max(ao, smoothstep(0.93, 1.02, hd) * 0.18);
-		c *= 1.0 - ao * max(organic, ao_on);
-		rough = mix(rough, 1.0, max(organic, facet));
+		c *= 1.0 - ao;
 	}
 	ALBEDO = c;
-	ROUGHNESS = rough;
-	SPECULAR = mix(0.25, 0.12, max(organic, facet));
-	if (facet > 0.5) {
-		NORMAL = flat_normal(VERTEX);
-	}
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.12;
+	NORMAL = flat_normal(VERTEX);
 }

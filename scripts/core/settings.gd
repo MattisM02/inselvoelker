@@ -13,8 +13,6 @@ const BUS_SFX := "Effekte"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 ## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
-## Brett-Stile (Prototyp, Reihenfolge für F7).
-const STYLES: Array = ["heute", "tinyglade", "lowpoly"]
 const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"]]
 
 const DEFAULTS := {
@@ -24,10 +22,6 @@ const DEFAULTS := {
 	"open_res": true,
 	"board": "standard",
 	"bot_speed": "normal",
-	# Prototyp Brett-Stil (STYLES): heute, tinyglade (weiches Licht, Pastell, Gras, Tilt-Shift) oder lowpoly
-	# (facettierte Low-Poly-Formen mit Licht und Stimmung von tinyglade).
-	# Umschalten: hier, per Startparameter -- --stil=<name> oder im Spiel mit F7 (schaltet durch).
-	"stil": "heute",
 }
 
 
@@ -50,8 +44,6 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.board = raw.board
 	if typeof(raw.get("bot_speed")) == TYPE_STRING and speed_index(raw.bot_speed) >= 0:
 		s.bot_speed = raw.bot_speed
-	if typeof(raw.get("stil")) == TYPE_STRING and STYLES.has(raw.stil):
-		s.stil = raw.stil
 	return s
 
 
@@ -73,20 +65,6 @@ static func save_settings(s: Dictionary, path := PATH) -> int:
 	for key in clean:
 		cf.set_value(SECTION, key, clean[key])
 	return cf.save(path)
-
-
-## Brett-Stil (Prototyp); der Startparameter -- --stil=<name> geht der Einstellung vor.
-static func style(s: Dictionary) -> String:
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--stil=") and STYLES.has(a.get_slice("=", 1)):
-			return a.get_slice("=", 1)
-	var v := str(s.get("stil", "heute"))
-	return v if STYLES.has(v) else "heute"
-
-
-## Nächster Stil in der Reihe (F7).
-static func next_style(cur: String) -> String:
-	return STYLES[(STYLES.find(cur) + 1) % STYLES.size()]
 
 
 static func board_index(preset: String) -> int:

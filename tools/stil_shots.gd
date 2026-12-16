@@ -1,9 +1,9 @@
 extends Node
-## Vergleichsbilder Brett-Stil heute / Prototyp (Tiny-Glade-Stimmung) und Leistung, ohne HUD.
+## Stilbilder des Bretts und Leistung, ohne HUD.
 ## Bilder: <tag>_gesamt, _nah, _hafen, _figuren; Leistung in der Gesamtansicht (fps, längster Frame, GPU).
 ## Aufruf (mit Fenster, ohne Ton):
 ##   godot --audio-driver Dummy --resolution 1920x1080 --path . res://tools/stil_shots.tscn -- --out=<ordner>
-##         --tag=tg_proto_heute --stil=heute|tinyglade|lowpoly [--board=standard]
+##         --tag=lowpoly_final [--board=standard]
 
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Game = preload("res://scripts/core/game.gd")

@@ -10,10 +10,8 @@ uniform float saturation : hint_range(0.5, 2.0) = 0.72;
 uniform float wind = 0.0;  // Auslenkung je Höheneinheit (0 = starr)
 uniform float wind_period = 3.2;  // Sekunden
 uniform float calm = 1.0;  // 0,5 während einer Eingabeaufforderung, 0 bei „Bewegung reduzieren“
-uniform float soft = 0.0;  // Stil-Prototyp: matter, pastellig, sanftes Gegenlicht (0 = heute)
-uniform float facet = 0.0;  // Low-Poly: facettierte Bäume, Felsen, Büsche (eine Normale je Fläche)
 
-// Low-Poly: eine Normale je Fläche aus den Bildschirmableitungen (zur Kamera gedreht).
+// Low-Poly (facettierte Bäume, Felsen, Büsche): eine Normale je Fläche aus den Bildschirmableitungen (zur Kamera gedreht).
 vec3 flat_normal(vec3 v) {
 	vec3 n = normalize(cross(dFdx(v), dFdy(v)));
 	return n.z < 0.0 ? -n : n;
@@ -40,12 +38,11 @@ void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb * COLOR.rgb;
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(vec3(g), c, saturation);
-	ALBEDO = mix(c, c * 0.92 + vec3(0.05, 0.045, 0.04), soft);
-	ROUGHNESS = mix(0.85, 0.97, soft);
-	SPECULAR = mix(0.2, 0.08, soft);
-	RIM = 0.25 * soft;
+	// Matt und pastellig wie bemaltes Holz (dunkle Töne leicht angehoben), sanftes Gegenlicht am Rand.
+	ALBEDO = c * 0.92 + vec3(0.05, 0.045, 0.04);
+	ROUGHNESS = 0.97;
+	SPECULAR = 0.08;
+	RIM = 0.25;
 	RIM_TINT = 0.6;
-	if (facet > 0.5) {
-		NORMAL = flat_normal(VERTEX);
-	}
+	NORMAL = flat_normal(VERTEX);
 }

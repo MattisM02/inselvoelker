@@ -26,7 +26,6 @@ uniform float calm = 1.0;  // 0 = „Bewegung reduzieren“
 // Stil-Prototyp: ruhigeres, klareres Wasser (kleinere Wellennormalen, weniger Schaum); 1 = heute.
 uniform float wave_strength = 1.0;
 uniform float foam_amount = 1.0;
-uniform float facet = 0.0;  // Low-Poly: facettierte Wellen (Normale je Fläche des Wellengitters)
 uniform float gloss_rough = 0.16;  // Rauheit des Wassers: höher = weicherer Glanz, weniger Glitzern
 
 varying vec3 world_pos;
@@ -154,11 +153,9 @@ void fragment() {
 
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	if (facet > 0.5) {
-		vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-		NORMAL = fn.z < 0.0 ? -fn : fn;
-	}
+	// Low-Poly: facettierte Wellen (eine Normale je Fläche des Wellengitters).
+	vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = fn.z < 0.0 ? -fn : fn;
 	ROUGHNESS = mix(gloss_rough, 0.75, foam);
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
