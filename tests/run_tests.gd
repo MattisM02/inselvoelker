@@ -67,7 +67,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -1928,6 +1928,41 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
+## CIE-L*a*b* einer sRGB-Farbe (D65), für messbare Kontraste der Palette.
+func _lab(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	var x := (0.4124 * l.r + 0.3576 * l.g + 0.1805 * l.b) / 0.95047
+	var y := 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+	var z := (0.0193 * l.r + 0.1192 * l.g + 0.9505 * l.b) / 1.08883
+	var f := func(t: float) -> float: return pow(t, 1.0 / 3.0) if t > 0.008856 else 7.787 * t + 16.0 / 116.0
+	return Vector3(116.0 * f.call(y) - 16.0, 500.0 * (f.call(x) - f.call(y)), 200.0 * (f.call(y) - f.call(z)))
+
+
+## Kontrast der Palette: Landschaften klar trennbar, Volksfarben heben sich vom Brett ab, Strand trennt Insel
+## und Meer (Werte als CIE-L*a*b*, ΔE = Abstand).
+func test_palette_contrast() -> void:
+	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
+	var min_de := 999.0
+	var lum := {}
+	for i in land.size():
+		lum[land[i]] = _lab(BoardView.TERRAIN_COLORS[land[i]]).x
+		for j in range(i + 1, land.size()):
+			min_de = minf(min_de, _lab(BoardView.TERRAIN_COLORS[land[i]]).distance_to(_lab(BoardView.TERRAIN_COLORS[land[j]])))
+	check(min_de >= 25.0, "Landschaften paarweise mindestens ΔE 25 auseinander (ist %.1f)" % min_de)
+	check(lum.values().max() - lum.values().min() >= 45.0, "Helligkeitsspanne der Landschaften mindestens 45 L*")
+	check(lum["forest"] < lum["hills"] and lum["hills"] < lum["mountains"] and lum["mountains"] < lum["fields"]
+		and lum["mountains"] < lum["pasture"] and lum["pasture"] < lum["desert"], "Stufen: Wald dunkel … Wüste hell")
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var min_p := 999.0
+	for p in data.peoples.values():
+		for t in land:
+			min_p = minf(min_p, _lab(Color(p.color)).distance_to(_lab(BoardView.TERRAIN_COLORS[t])))
+	check(min_p >= 24.0, "Volksfarben mindestens ΔE 24 zu jeder Landschaft (ist %.1f)" % min_p)
+	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
+	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 60.0, "Strand hebt sich klar vom Meer ab")
+	check(_lab(BoardView.BEACH_COLOR).distance_to(_lab(BoardView.TERRAIN_COLORS.desert)) >= 10.0, "Wüste vom Strand unterscheidbar")
 
 
 func test_mountain_peaks_no_symbols() -> void:
