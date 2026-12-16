@@ -3,7 +3,7 @@ extends Node3D
 ## Nur Darstellung, keine Spiellogik. 2D-Brettkoordinaten (x, y) werden zu 3D (x, Höhe, y).
 ##
 ## Platzhalter austauschen: Jede Figur und jedes Feld wird über _instance(name, ...) erzeugt.
-## Figuren je Volk (road/settlement/city_<volk>.glb) bekommen den Comic-Look aus _toonify().
+## Figuren je Volk (road/settlement/city_<volk>.glb) bekommen über _toonify() weiches Licht und die Volksfarbe.
 ## Liegt eine Datei res://assets/models/<name>.glb vor, wird sie statt des Primitivs instanziert.
 ## Namen: tile_forest, tile_hills, tile_pasture, tile_fields, tile_mountains, tile_desert,
 ## tile_coast (Meer neben Land, sonst tile_sea), tile_sea, number_chip, harbor, storm, die,
@@ -37,8 +37,8 @@ const RIM_R := 0.875  # ab hier ist jedes Feld flach: Platz für Straßen und Ge
 const FLANK_R := 0.785  # Sockelflanke von hier bis RIM_R: eine Gitterreihe, steil (Erd- bzw. Felsfarbe im Shader)
 const PLINTH_H := 0.18
 const FLANK_COLORS := {
-	"forest": Color("#5e4027"), "pasture": Color("#6f5434"), "fields": Color("#7d5a30"),
-	"hills": Color("#8c3d1a"), "mountains": Color("#6b6763"), "desert": Color("#b58a52"),
+	"forest": Color("#4f3a28"), "pasture": Color("#5f4c36"), "fields": Color("#6d5536"),
+	"hills": Color("#6e3f2a"), "mountains": Color("#5b5d60"), "desert": Color("#9c8360"),
 }  # Höhe des Sockels: jedes Feld ragt mindestens so weit aus dem Brett
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
@@ -48,10 +48,10 @@ const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² =
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
 ## Brett im Wasser: Holzsockel, darauf ein Strandrand aus hellem Karton, außen flaches Wasser.
-const SOCKET_COLOR := Color("#5b3a22")
-const BEACH_COLOR := Color("#f0dfae")
-const SHALLOW_COLOR := Color("#5fc3d6")
-const FOAM_COLOR := Color("#f4fbff")
+const SOCKET_COLOR := Color("#4e3624")
+const BEACH_COLOR := Color("#cdbb93")
+const SHALLOW_COLOR := Color("#3a6d6b")
+const FOAM_COLOR := Color("#e4ebe6")
 const BEACH_W := 0.28
 const SOCKET_W := 0.38
 const SHALLOW_W := 0.95
@@ -73,14 +73,14 @@ signal dice_hit(strength: float)
 ## Beide Würfel liegen still (nach throw_dice).
 signal dice_landed
 const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
+## Wie stark Figuren in die Volksfarbe getaucht werden (0 = Modellfarben, 1 = nur Volksfarbe mit Schattierung).
+const PIECE_TINT := 0.88
 ## Bewegung: höchstens so viele hüpfende Schafe (CPU-bewegte Objekte, Budget 40 insgesamt).
 const MAX_SMOKE := 8
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
 const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
-const OUTLINE_SHADER := preload("res://assets/shaders/outline.gdshader")
 const PROP_TOON_SHADER := preload("res://assets/shaders/prop_toon.gdshader")
-const PROP_OUTLINE_SHADER := preload("res://assets/shaders/prop_outline.gdshader")
 const SMOKE_SHADER := preload("res://assets/shaders/smoke.gdshader")
 const SEA_SHADER := preload("res://assets/shaders/sea.gdshader")
 const TERRAIN_IDS := {
@@ -89,13 +89,14 @@ const TERRAIN_IDS := {
 const ICON_SIZE := 0.13  # Kantenlänge des Rohstoffsymbols oben auf dem Chip
 
 const TERRAIN_COLORS := {
-	"forest": Color("#2e6b34"),
-	"hills": Color("#c4602f"),
-	"pasture": Color("#93c95a"),
-	"fields": Color("#e3b93e"),
-	"mountains": Color("#8a8f96"),
-	"desert": Color("#dcc58e"),
-	"sea": Color("#2f78b8"),
+	# Gedeckte, natürliche Töne (docs/stil.md): kein Neon, das Spiel wirkt ernster.
+	"forest": Color("#3b5a34"),  # tiefes Olivgrün
+	"hills": Color("#9c5b3e"),  # Terrakotta-Braun
+	"pasture": Color("#8ea56c"),  # Salbeigrün
+	"fields": Color("#c6a45c"),  # Ocker/Stroh
+	"mountains": Color("#7f858c"),  # kühles Schiefergrau
+	"desert": Color("#cbb78f"),  # Sandbeige
+	"sea": Color("#1f4f58"),  # tiefes Blaugrün
 }
 
 var _game = null
@@ -795,8 +796,6 @@ func set_calm(v: float) -> void:
 			m.set_shader_parameter("calm", v)
 		if m is ShaderMaterial and m.shader == PROP_TOON_SHADER:
 			m.set_shader_parameter("calm", v)
-			if m.next_pass is ShaderMaterial:
-				m.next_pass.set_shader_parameter("calm", v)
 
 
 func _layer(n: String) -> Node3D:
@@ -816,25 +815,31 @@ func _clear(n: Node) -> void:
 
 func _build_environment() -> void:
 	var env := Environment.new()
-	# Comic-Himmel: kräftiges Blau oben, helles Türkis am Horizont; das Meer reicht bis dorthin.
+	# Himmel gedeckt: graublau oben, warmer heller Dunst am Horizont; das Meer reicht bis dorthin.
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#3f8fd6")
-	sky_mat.sky_horizon_color = Color("#bfe6f2")
-	sky_mat.ground_horizon_color = Color("#7fc0d8")
-	sky_mat.ground_bottom_color = Color("#2f78b8")
+	sky_mat.sky_top_color = Color("#56789a")
+	sky_mat.sky_horizon_color = Color("#d6cdb8")
+	sky_mat.ground_horizon_color = Color("#5e8a88")
+	sky_mat.ground_bottom_color = Color("#1f4f58")
 	sky_mat.sun_angle_max = 1.0
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#ffe2c0")
-	env.ambient_light_energy = 0.4
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	# Natürlicheres Licht (docs/stil.md): Umgebungslicht vom Himmel, warmes, leicht abendliches Sonnenlicht,
+	# ACES-Tonemapping, Farben entsättigt; bleibt hell genug und lesbar.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.7
+	env.ambient_light_color = Color("#f3dcc0")
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.1
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.86
+	env.adjustment_contrast = 1.06
 	env.glow_enabled = true
-	env.glow_intensity = 0.4
-	env.glow_hdr_threshold = 1.2
+	env.glow_intensity = 0.25
+	env.glow_hdr_threshold = 1.4
 	var we := WorldEnvironment.new()
 	we.name = "Environment"
 	we.environment = env
@@ -842,19 +847,20 @@ func _build_environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color("#fff1dc")
-	sun.light_energy = 1.15
+	sun.light_color = Color("#ffd9ad")  # warm, leicht abendlich
+	sun.light_energy = 1.45
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
+	sun.shadow_blur = 2.5  # weiche Schattenkanten
+	sun.light_angular_distance = 1.5
 	sun.directional_shadow_max_distance = 40.0
-	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.rotation_degrees = Vector3(-42, -35, 0)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_static.add_child(sun)
 
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
-	fill.light_color = Color("#c9dcff")
-	fill.light_energy = 0.25
+	fill.light_color = Color("#a9bccf")
+	fill.light_energy = 0.2
 	fill.rotation_degrees = Vector3(-35, 150, 0)
 	_static.add_child(fill)
 
@@ -1088,7 +1094,7 @@ const PROP_LAYOUT := {
 ## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
 ## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach,
 ## dazu größer und zahlreicher, damit man die Landschaft auf einen Blick erkennt.
-const PROP_SCALE := 1.7
+const PROP_SCALE := 1.35  # luftig: Felder wirken größer, Bauplätze bleiben frei
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
 
@@ -1137,7 +1143,7 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 			_add_smoke(tile, p.position + Vector3(0, 0.3 if model == EASTER_EGG else 0.42, 0))
 
 
-## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel, Comic-Kontur,
+## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel,
 ## dreht sich in _process() einmal in SAIL_PERIOD Sekunden (designkonzept.md, Abschnitt 3).
 const SAIL_PERIOD := 6.0
 var _sails: Array[Node3D] = []
@@ -1293,7 +1299,7 @@ func _primitive_props(root: Node3D, terrain: String, spots: Array, terrace: bool
 				_deco(root, c, Color("#5d8a3a"), p, y + 0.1)
 
 
-## Comic-Look für Requisiten (3 Lichtstufen, Kontur 0,010) mit Wind im Shader (wind 0 = starr).
+## Requisiten mit weichem, natürlichem Licht (ohne Kontur) und Wind im Shader (wind 0 = starr).
 func _toon_prop(n: Node3D, wind: float, hop := 0.0) -> void:
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -1301,7 +1307,7 @@ func _toon_prop(n: Node3D, wind: float, hop := 0.0) -> void:
 			m.set_surface_override_material(i, _toon_mat(m.get_active_material(i), wind, hop))
 
 
-## Comic-Material mit Kontur, Wind und Hüpfen (je Ausgangsmaterial und Einstellung einmal gebaut).
+## Requisiten-Material mit Wind und Hüpfen (je Ausgangsmaterial und Einstellung einmal gebaut).
 func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 	var key := "prop_%d_%.3f_%.3f" % [src.get_instance_id() if src != null else 0, wind, hop]
 	if not _mat_cache.has(key):
@@ -1312,11 +1318,6 @@ func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 		if src is BaseMaterial3D:
 			t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 			t.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
-		var o := ShaderMaterial.new()
-		o.shader = PROP_OUTLINE_SHADER
-		o.set_shader_parameter("wind", wind)
-		o.set_shader_parameter("hop", hop)
-		t.next_pass = o
 		_mat_cache[key] = t
 	return _mat_cache[key]
 
@@ -1635,7 +1636,7 @@ func _make_chip() -> Node3D:
 	rim.mesh = _shared("chip_rim", _cyl_mesh.bind(CHIP_R + 0.018, 0.036, 28))
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rim.position.y = 0.018
-	rim.material_override = _matte(Color("#2b1d12"))
+	rim.material_override = _matte(Color("#9a7650"))  # Holzrand statt schwarzer Kontur
 	root.add_child(rim)
 	var m := MeshInstance3D.new()
 	m.mesh = _shared("chip", _cyl_mesh.bind(CHIP_R, 0.04, 28))
@@ -1776,7 +1777,7 @@ const CAMERA_DIR := Vector3(0, 16.0, 8.5)  # 62° Neigung (designkonzept_v2)
 ## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
 var fit_margins: Array = []
 ## Luft zwischen Brett und freiem Bereich, Anteil der Bildhöhe.
-const FIT_PAD := 0.02
+const FIT_PAD := 0.0
 
 
 func fit_pad() -> float:
@@ -1850,13 +1851,13 @@ func board_points() -> PackedVector3Array:
 		var e = _board.edges[hb.edge]
 		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
 		var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
-		var p := mid + (sea_c - mid).normalized() * (HARBOR_OUT + 0.75)
+		# Nur der Hafenplatz selbst: Schild und Boot dürfen knapp in den Rand ragen, damit die Felder
+		# groß im Bild stehen (Mattis: „Felder größer, nicht gequetscht“).
+		var p := mid + (sea_c - mid).normalized() * (HARBOR_OUT + 0.1)
 		pts.append(_v3(p, SEA_H))
-		pts.append(_v3(p, SEA_H + 0.6))
 	var lh: int = coast_spots(_board).lighthouse
 	if lh >= 0:
 		pts.append(_v3(_board.hexes[lh].pos, SEA_H))
-		pts.append(_v3(_board.hexes[lh].pos, SEA_H + LIGHTHOUSE_H))
 	return pts
 
 
@@ -1928,7 +1929,9 @@ func _piece(base: String, p: int, fallback: Callable) -> Node3D:
 	if pl != null and pl.people_id != "":
 		var own := _load_model(base + "_" + pl.people_id)
 		if own != null:
-			_toonify(own)
+			# Eine kräftige Volksfarbe für Dach und Wände, Fenster und Kanten bleiben als Helligkeit sichtbar.
+			var c := _player_color(p)
+			_toonify(own, Color(c.r, c.g, c.b, PIECE_TINT))
 			return own
 	var generic := _load_model(base)
 	if generic != null:
@@ -1966,23 +1969,21 @@ func _make_building(p: int, city: bool) -> Node3D:
 		if node.has_meta("toon") and top > 0.0:
 			sym.position = Vector3(0, top + 0.06, 0)
 		node.add_child(sym)
-	# Dunkler Kreis darunter (35 %), damit die Figur „gesetzt“ wirkt.
-	node.add_child(_ground_shadow(0.2 if city else 0.13))
+	# Heller Sockel mit weichem Schatten darunter: die Figur hebt sich auf jeder Landschaft vom Brett ab.
+	node.add_child(_piece_base(0.21 if city else 0.15))
+	node.add_child(_ground_shadow(0.25 if city else 0.18))
 	node.scale = Vector3.ONE * PIECE_SCALE
 	return node
 
 
-## Toon-Material in einer Farbe mit Comic-Kontur (gecacht, damit gleiche Symbole zusammengefasst werden).
-func _toon_flat(col: Color, outline := 0.005) -> ShaderMaterial:
-	var key := "tf%s_%.3f" % [col.to_html(), outline]
+## Material in einer Farbe, weich beleuchtet, ohne Kontur (gecacht, damit gleiche Symbole zusammengefasst
+## werden).
+func _toon_flat(col: Color) -> ShaderMaterial:
+	var key := "tf%s" % col.to_html()
 	if not _mat_cache.has(key):
 		var t := ShaderMaterial.new()
 		t.shader = TOON_SHADER
 		t.set_shader_parameter("albedo", col)
-		var o := ShaderMaterial.new()
-		o.shader = OUTLINE_SHADER
-		o.set_shader_parameter("width", outline)
-		t.next_pass = o
 		_mat_cache[key] = t
 	return _mat_cache[key]
 
@@ -2008,7 +2009,7 @@ func _make_sail_symbol(col: Color) -> Node3D:
 	root.add_child(sail)
 	var stripe := MeshInstance3D.new()
 	stripe.mesh = _shared("sym_stripe", _box_mesh.bind(Vector3(0.172, 0.04, 0.024)))
-	stripe.material_override = _toon_flat(col, 0.0)
+	stripe.material_override = _toon_flat(col)
 	stripe.position = Vector3(0, 0.155, 0.02)
 	root.add_child(stripe)
 	var flag := MeshInstance3D.new()
@@ -2023,6 +2024,16 @@ func _make_sail_symbol(col: Color) -> Node3D:
 
 
 ## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).
+## Flacher heller Steinsockel unter Gebäuden (Kontrast zum Brett, statt Kontur).
+func _piece_base(r: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "PieceBase"
+	mi.mesh = _shared("base_%.2f" % r, _cyl_mesh.bind(r, 0.035, 20))
+	mi.position.y = 0.0175
+	mi.material_override = _matte(Color("#e6dcc4"))
+	return mi
+
+
 func _ground_shadow(r: float) -> MeshInstance3D:
 	if not _mat_cache.has("ground_shadow"):
 		var m := StandardMaterial3D.new()
@@ -2078,7 +2089,7 @@ func _roof(root: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	root.add_child(m)
 
 
-## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe und Comic-Look (Toon-Licht, Kontur).
+## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe, weich beleuchtet.
 ## Seefahrerbund: kleiner Mast mit Segel in Volksfarbe statt eines Würfels.
 func _make_symbol(symbol: String, col: Color) -> Node3D:
 	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
@@ -2228,11 +2239,9 @@ func _build_selected() -> void:
 			var off := _hex_ring_pos(_selected) - node.position
 			_add_mesh(node, _hex_ring_mesh(0.97, 0.24, 0.05), dark, off.y).position += Vector3(off.x, 0, off.z)
 			_add_mesh(node, _hex_ring_mesh(0.93, 0.16, 0.07), glow, off.y).position += Vector3(off.x, 0, off.z)
-	# Schwebender Pfeil mit dunklem Rand über jeder Auswahl.
+	# Schwebender Pfeil über jeder Auswahl.
 	var arrow := _add_mesh(node, _cone(0.17, 0.36, 8), glow, 1.05 if _target_kind == "vertex" else 0.8)
 	arrow.rotation_degrees.x = 180
-	var hull := _add_mesh(arrow, arrow.mesh, _outline_mat(true), 0.0)
-	hull.scale = Vector3.ONE * 1.18
 	for m in node.find_children("*", "MeshInstance3D", true, false):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_markers.add_child(node)
@@ -2260,13 +2269,15 @@ func _bright(col: Color) -> StandardMaterial3D:
 
 
 ## Dunkler Rand; hull = invertierte Hülle (nur Rückseiten) als Umriss.
-func _outline_mat(hull := false) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.1, 0.07, 0.05)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if hull:
-		m.cull_mode = BaseMaterial3D.CULL_FRONT
-	return m
+## Weicher, halbdurchsichtiger Schatten unter Auswahlringen (statt schwarzer Kontur).
+func _outline_mat() -> StandardMaterial3D:
+	if not _mat_cache.has("marker_shadow"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.1, 0.07, 0.05, 0.3)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_cache["marker_shadow"] = m
+	return _mat_cache["marker_shadow"]
 
 
 func _ghostify(n: Node3D, col: Color) -> void:
@@ -2321,29 +2332,28 @@ static func preload_models() -> int:
 func _instance(n: String, fallback: Callable) -> Node3D:
 	var node := _load_model(n)
 	if node != null:
-		_toonify(node)  # erzeugte Modelle (Sturm, Hafen, …) im Comic-Look wie die Figuren
+		_toonify(node)  # erzeugte Modelle (Sturm, Hafen, …) im selben Licht wie die Figuren
 	elif fallback.is_valid():
 		node = fallback.call()
 	return node
 
 
-## Comic-Look für Figuren-Modelle: Toon-Licht in Stufen plus dunkle Kontur (docs/stil.md).
-func _toonify(n: Node3D) -> void:
+## Einheitliches Material für Modelle: weiches, natürliches Licht ohne Kontur (docs/stil.md).
+## tint (Alpha = Stärke) färbt das ganze Modell in eine Farbe – Figuren in die Volksfarbe.
+func _toonify(n: Node3D, tint := Color(1, 1, 1, 0)) -> void:
 	n.set_meta("toon", true)
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for i in m.mesh.get_surface_count():
 			var src := m.get_active_material(i)
-			var key := "toon_%d" % (src.get_instance_id() if src != null else 0)
+			var key := "toon_%d_%s" % [src.get_instance_id() if src != null else 0, tint.to_html()]
 			if not _mat_cache.has(key):
 				var t := ShaderMaterial.new()
 				t.shader = TOON_SHADER
 				if src is BaseMaterial3D:
 					t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 					t.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
-				var o := ShaderMaterial.new()
-				o.shader = OUTLINE_SHADER
-				t.next_pass = o
+				t.set_shader_parameter("tint", tint)
 				_mat_cache[key] = t
 			m.set_surface_override_material(i, _mat_cache[key])
 

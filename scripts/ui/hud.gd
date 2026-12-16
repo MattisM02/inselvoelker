@@ -9,7 +9,7 @@ const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-const ACCENT := Color(0.95, 0.75, 0.35)
+const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
 ## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
 ## Spalte mit Hinweis und Protokoll (12+330+8), oben die Spielerleiste (10+92+8), unten Handkarten,
 ## Aktionsleiste und Tastenhinweis (siehe Positionen unten). Rechts ist frei.

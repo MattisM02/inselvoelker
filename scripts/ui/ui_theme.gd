@@ -12,10 +12,10 @@ const PANEL_BG := Color(0.13, 0.085, 0.055, 0.88)
 const PANEL_BORDER := Color("#8a6a3f")
 const PARCHMENT := Color("#f1e4c6")
 const PARCHMENT_DIM := Color("#cdb991")
-const GOLD := Color("#e9c46a")
+const GOLD := Color("#cfae62")
 const INK := Color("#1b120b")
-const WARN := Color("#ff9f6b")
-const OK := Color("#9fd98b")
+const WARN := Color("#d98c63")
+const OK := Color("#97b980")
 ## Warmes Laternenlicht (docs/stil.md: Umgebungslicht).
 const LANTERN := Color("#ffe2c0")
 
