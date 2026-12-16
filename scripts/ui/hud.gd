@@ -59,6 +59,7 @@ const OFFER_LANE_W := 340.0
 const OFFER_SLIDE := 28.0
 var _offer_buttons := {}
 var _offer_hovered := &""
+var _tile_sigs: Array = []
 var _player_count := 0
 var _active := -1
 var _prompt_band: CenterContainer
@@ -325,28 +326,47 @@ func _process(delta: float) -> void:
 ## Beim Partiestart (Ladezeit): Wappen freistellen (Platzhalter der Porträts) und Holztafeln der Effekte in
 ## den Volksfarben einmal erzeugen; ohne Vorwärmen ruckelt sonst der erste Zug jedes Volks.
 func prewarm(game) -> void:
-	var clear := Color(0, 0, 0, 0)
+	# Holzbilder braucht das Spiel nicht mehr (Banner und Tafeln sind StyleBoxFlat aus dem UI-Kit).
 	for p in game.players:
 		Crest.texture(p.people_id)
 		Medallion.avatar(p.people_id)
-		UITheme.wood_panel(p.color(), 0.97, 4)  # Effekt-Banner (Handelsweg, Wache)
-	UITheme.wood_panel(Color("#8fa3c9"), 0.97, 4)  # Sturm-Banner
-	UITheme.wood_panel(ACCENT, 0.95, 2, clear)
 	for name in SymbolIcon.ACTION.values() + SymbolIcon.DEV.values():
 		SymbolIcon.texture(name)
 
 
+## Baut nur die Tafeln neu, deren Anzeige sich geändert hat (Signatur je Spieler): Das Spiel ruft dies
+## nach jeder Eingabe auf, ein voller Neuaufbau kostete jedes Mal rund 4 ms plus Layout im nächsten Bild.
 func update_players(game) -> void:
-	for c in _players_row.get_children():
-		_players_row.remove_child(c)
-		c.queue_free()
-	_player_count = game.players.size()
+	var n: int = game.players.size()
+	if n != _players_row.get_child_count() or n != _tile_sigs.size():
+		for c in _players_row.get_children():
+			_players_row.remove_child(c)
+			c.queue_free()
+		_tile_sigs.clear()
+		_tile_sigs.resize(n)
+		for i in n:
+			_players_row.add_child(Control.new())
+	_player_count = n
 	_active = int(game.active)
 	for p in game.players:
+		var sig := _tile_sig(game, p)
+		if sig == _tile_sigs[p.index]:
+			continue
+		_tile_sigs[p.index] = sig
+		var old: Node = _players_row.get_child(p.index)
 		var tile := _player_tile(game, p)
 		tile.position = _tile_pos(p.index)
-		_players_row.add_child(tile)
+		old.add_sibling(tile)
+		_players_row.remove_child(old)
+		old.queue_free()
 	_place_column_prompt()
+
+
+## Alles, was eine Spielertafel zeigt; gleiche Signatur = Tafel bleibt stehen.
+func _tile_sig(game, p) -> Array:
+	return [p.people_id, p.color(), p.display_name(), p.index == game.active, p.card_count(), game.public_vp(p.index),
+		p.dev_cards.size(), p.played_guards, game.longest_road_holder == p.index, game.largest_army_holder == p.index,
+		game.ability_cooldown(p.index), int(p.ability_charge)]
 
 
 func _tile_pos(i: int) -> Vector2:

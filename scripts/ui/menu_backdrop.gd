@@ -87,6 +87,14 @@ func set_blur(amount: float) -> void:
 		(_image.material as ShaderMaterial).set_shader_parameter("blur", amount)
 
 
+## Während einer Partie geparkt: kein Rendern im SubViewport, kein Kreisen. Zurück im Menü sofort wieder da,
+## ohne das Brett neu zu bauen (das kostete beim Wechsel Sieg -> Auswahl rund 50 ms).
+func set_active(on: bool) -> void:
+	visible = on
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+
+
 func board_view() -> Node3D:
 	return _view
 

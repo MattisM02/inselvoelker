@@ -70,6 +70,7 @@ func screen() -> String:
 ## Hintergrund für Menü und Lobby anlegen (falls noch nicht da).
 func _ensure_backdrop() -> void:
 	if is_instance_valid(_backdrop_layer):
+		_set_backdrop_active(true)
 		return
 	_backdrop_layer = CanvasLayer.new()
 	_backdrop_layer.layer = -1
@@ -77,15 +78,24 @@ func _ensure_backdrop() -> void:
 	_backdrop_layer.add_child(MenuBackdrop.new())
 
 
+## Im Spiel und Tutorial: Hintergrund parken statt freigeben (kein Rendern, kein Verarbeiten), damit die
+## Rückkehr ins Menü das Brett nicht neu bauen muss.
 func _free_backdrop() -> void:
-	if is_instance_valid(_backdrop_layer):
-		_backdrop_layer.queue_free()
-	_backdrop_layer = null
+	_set_backdrop_active(false)
 
 
-## Hintergrund-Ansicht (für Tests); null im Spiel und Tutorial.
+func _set_backdrop_active(on: bool) -> void:
+	if not is_instance_valid(_backdrop_layer):
+		return
+	_backdrop_layer.visible = on
+	_backdrop_layer.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	if _backdrop_layer.get_child_count() > 0:
+		_backdrop_layer.get_child(0).set_active(on)
+
+
+## Hintergrund-Ansicht (für Tests); null im Spiel und Tutorial (dort geparkt).
 func backdrop():
-	if is_instance_valid(_backdrop_layer) and _backdrop_layer.get_child_count() > 0:
+	if is_instance_valid(_backdrop_layer) and _backdrop_layer.visible and _backdrop_layer.get_child_count() > 0:
 		return _backdrop_layer.get_child(0)
 	return null
 
