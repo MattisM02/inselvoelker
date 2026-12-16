@@ -124,7 +124,7 @@ def main() -> None:
     ap.add_argument("--p-bot", type=float, default=0.3, help="Anteil Heuristik-Bots unter den Gegnern")
     ap.add_argument("--keep", type=int, default=12, help="So viele ältere Netze bleiben in der Liga")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--threads", type=int, default=1)
     args = ap.parse_args()
 
     torch.set_num_threads(args.threads)
