@@ -740,7 +740,8 @@ func _check_vp() -> void:
 		if p.index >= _vp.size():
 			_vp.append(now)
 			continue
-		if now > int(_vp[p.index]):
+		# Im Aufbau bringt jede Startsiedlung einen Punkt: dort kein Jubel, sonst jubelt es reihum.
+		if now > int(_vp[p.index]) and not game.is_setup():
 			_cheer(p.index, now - int(_vp[p.index]))
 		_vp[p.index] = now
 

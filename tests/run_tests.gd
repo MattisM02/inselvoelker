@@ -68,7 +68,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 	]
 	for t in tests:
 		_current = t
@@ -2048,7 +2048,7 @@ func test_fx() -> void:
 
 	# Bauen: die neue Figur fällt einzeln (nicht im MultiMesh) und wird danach wieder zusammengefasst.
 	var spots: Array = g.valid_settlement_spots(0)
-	g.buildings[spots[0]] = {"player": 0}
+	g.buildings[spots[0]] = {"player": 0, "city": false}
 	bv.sync(g)
 	eq(int(fx.started.get("drop", 0)), 1, "Bauen: Fall-Effekt gestartet")
 	var node: Node3D = bv._piece_nodes["b%d_0_false" % spots[0]]
@@ -2103,6 +2103,9 @@ func test_fx() -> void:
 	eq(fx.active_count(), 0, "Sturm: nach 0,8 s vorbei")
 
 	# Siegpunkt: Jubel am Banner.
+	fx._check_vp()
+	eq(int(fx.started.get("cheer", 0)), 0, "Aufbau: kein Jubel")
+	g.phase = Game.Phase.MAIN
 	g.buildings[spots[0]] = {"player": 0, "city": true}
 	fx._check_vp()
 	eq(int(fx.started.get("cheer", 0)), 1, "Siegpunkt: Jubel")
@@ -2121,7 +2124,7 @@ func test_fx() -> void:
 	for v in g.valid_settlement_spots(1):
 		v2 = v
 		break
-	g.buildings[v2] = {"player": 1}
+	g.buildings[v2] = {"player": 1, "city": false}
 	bv.sync(g)
 	eq(fx._drops.size(), 0, "Ruhig: Figur fällt nicht")
 	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": int(g.board.hexes[hi].number)})
@@ -2253,3 +2256,15 @@ func test_bc_recorder() -> void:
 	check(builds > 20, "Bauen wird aufgezeichnet (%d)" % builds)
 	for k in r.skipped:
 		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")
+
+
+func test_hint_text() -> void:
+	var t := "Stick/Kreuz: Platz wählen · A: setzen · B: zurück · LB/RB: Zoom · +: Pause"
+	eq(ControllerType.hint_text("xbox", t), "Stick/Kreuz: Platz wählen · A: setzen · B: zurück · LB/RB: Zoom · Menü: Pause", "Xbox")
+	eq(ControllerType.hint_text("keyboard", t), "Pfeiltasten: Platz wählen · Enter: setzen · Esc: zurück · Q/E: Zoom · Tab: Pause", "Tastatur")
+	eq(ControllerType.hint_text("pro", t), "Stick/Kreuz: Platz wählen · B: setzen · A: zurück · L/R: Zoom · +: Pause", "Pro Controller: Bestätigen unten = B")
+	eq(ControllerType.hint_text("playstation", "A: annehmen · B: ablehnen"), "Kreuz: annehmen · Kreis: ablehnen", "PlayStation")
+	eq(ControllerType.hint_text("joycon_r", "A drücken (nur der Controller von Waldläufer)"), "Unten drücken (nur der Controller von Waldläufer)", "Joy-Con quer: Lage")
+	eq(ControllerType.hint_text("pro", "z. B. +3 von jedem Rohstoff"), "z. B. +3 von jedem Rohstoff", "Fließtext bleibt")
+	eq(ControllerType.hint_text("keyboard", "Die Würfel schweben – drücke A. Dann z. B. bauen."), "Die Würfel schweben – drücke Enter. Dann z. B. bauen.", "Satzende und z. B.")
+	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder A: weiter · Y / F8: Testhilfen", "Pro: + und X")
