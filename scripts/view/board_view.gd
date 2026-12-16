@@ -110,6 +110,7 @@ var _markers: Node3D
 var _dice: Node3D
 var _selected_node: Node3D = null
 var _storm_node: Node3D = null
+var _marker_meshes := {}
 
 var _target_kind := ""
 var _target_ids: Array = []
@@ -383,28 +384,40 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 		_focus = Vector3.INF
 		return
 	var mat := _glass(color, 0.75, 0.0)
+	var mesh := marker_mesh(kind)  # ein gemeinsames Mesh für alle Plätze (sonst bis 30 ms je Platzwahl)
 	for id in ids:
 		var m := MeshInstance3D.new()
 		var p := world_pos(kind, int(id))
+		m.mesh = mesh
+		match kind:
+			"vertex":
+				m.position = p + Vector3(0, 0.08, 0)
+			"edge":
+				m.position = p + Vector3(0, 0.02, 0)
+				m.rotation.y = _edge_yaw(int(id))
+			"hex":
+				m.position = _hex_ring_pos(int(id))
+		m.material_override = mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_markers.add_child(m)
+
+
+## Mesh der Platzmarkierung je Art (vertex, edge, hex), einmal erzeugt und geteilt.
+func marker_mesh(kind: String) -> Mesh:
+	if not _marker_meshes.has(kind):
 		match kind:
 			"vertex":
 				var s := SphereMesh.new()
 				s.radius = 0.1
 				s.height = 0.2
-				m.mesh = s
-				m.position = p + Vector3(0, 0.08, 0)
+				_marker_meshes[kind] = s
 			"edge":
 				var b := BoxMesh.new()
 				b.size = Vector3(0.5, 0.04, 0.12)
-				m.mesh = b
-				m.position = p + Vector3(0, 0.02, 0)
-				m.rotation.y = _edge_yaw(int(id))
-			"hex":
-				m.mesh = _hex_ring_mesh(0.82, 0.07, 0.03)
-				m.position = _hex_ring_pos(int(id))
-		m.material_override = mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_markers.add_child(m)
+				_marker_meshes[kind] = b
+			_:
+				_marker_meshes[kind] = _hex_ring_mesh(0.82, 0.07, 0.03)
+	return _marker_meshes[kind]
 
 
 ## Hebt das gewählte Ziel deutlich hervor (pulsierend, leuchtend); -1 = keine Auswahl.
@@ -437,7 +450,7 @@ func zoom() -> float:
 
 ## Anfangszoom je Inselgröße: Standard ganz, größere Inseln näher.
 static func default_zoom(radius: int) -> float:
-	return clampf(1.0 - 0.15 * float(radius - 2), ZOOM_MIN, 1.0)
+	return 1.0 if radius >= 0 else ZOOM_MIN
 
 
 ## Punkt, dem die Kamera beim Heranzoomen folgt (z. B. ein Bauplatz); INF = Inselmitte.
@@ -1110,10 +1123,17 @@ const PROP_LAYOUT := {
 		["prop_garbe", Vector2(-0.22, -0.34), 70, 1.0], ["prop_vogelscheuche", Vector2(0.42, -0.36), -20, 1.1]],
 	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10, 1.15], ["prop_ziegelstapel", Vector2(-0.5, -0.22), 25, 1.15],
 		["prop_ziegelstapel", Vector2(0.52, -0.2), -30, 1.1], ["prop_ziegelstapel", Vector2(-0.56, 0.22), 60, 1.0]],
-	# Gebirge: drei sanfte Felsgipfel mit Schneekappe (im Code gebaut, ROCK_PEAK), Erzkristalle dezent am Rand.
+	# Gebirge: Felsmassive mit Graten, Felsbändern, Schneerinnen und Schneekappe (im Code gebaut, ROCK_PEAK und
+	# ROCK_PEAK_B), Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, Erzkristalle dezent am Rand.
 	"mountains": [["prop_erzkristalle", Vector2(0.58, 0.16), -40, 0.8], ["prop_erzkristalle", Vector2(-0.56, 0.3), 20, 0.75],
-		[ROCK_PEAK, Vector2(-0.2, -0.42), 0, 1.0], [ROCK_PEAK, Vector2(0.3, -0.38), 70, 0.8],
-		[ROCK_PEAK, Vector2(-0.56, -0.04), 140, 0.55]],
+		[ROCK_PEAK, Vector2(-0.2, -0.42), 0, 1.0], [ROCK_PEAK_B, Vector2(0.3, -0.36), 70, 0.85],
+		[ROCK_PEAK, Vector2(-0.58, -0.04), 140, 0.55],
+		[ROCK_BOULDER, Vector2(-0.4, -0.16), 0, 1.0], [ROCK_BOULDER, Vector2(0.14, -0.18), 50, 0.8],
+		[ROCK_BOULDER, Vector2(0.56, -0.08), 110, 0.9], [ROCK_BOULDER, Vector2(-0.64, 0.2), 200, 0.7],
+		[ROCK_BOULDER, Vector2(0.3, 0.02), 300, 0.6],
+		[ROCK_PINE, Vector2(-0.48, -0.24), 0, 1.5], [ROCK_PINE, Vector2(0.58, -0.22), 40, 1.35],
+		[ROCK_PINE, Vector2(0.66, 0.04), 90, 1.25], [ROCK_PINE, Vector2(-0.7, 0.1), 130, 1.3],
+		[ROCK_PINE, Vector2(0.06, -0.24), 200, 1.2]],
 	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0, 1.15], ["prop_kaktusgruppe", Vector2(-0.48, -0.28), 15, 1.2],
 		["prop_kaktusgruppe", Vector2(0.58, 0.12), -30, 1.1], ["prop_kaktusgruppe", Vector2(-0.58, 0.16), 50, 1.0],
 		["prop_oase", Vector2(0.46, -0.3), -10, 1.1]],
@@ -1121,8 +1141,12 @@ const PROP_LAYOUT := {
 ## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
 ## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach,
 ## dazu größer und zahlreicher, damit man die Landschaft auf einen Blick erkennt.
-## Felsgipfel des Gebirges: kein Modell, sondern ein im Code gebautes Mesh (_rock_peak_mesh).
-const ROCK_PEAK := "rock_peak"
+## Gebirgs-Requisiten ohne Modell: im Code gebaute, geteilte Meshes (_code_prop).
+const ROCK_PEAK := "rock_peak"  # Felsmassiv, Variante A
+const ROCK_PEAK_B := "rock_peak_b"  # Felsmassiv, Variante B (andere Grate)
+const ROCK_BOULDER := "rock_boulder"  # Geröllbrocken
+const ROCK_PINE := "rock_pine"  # dunkler Nadelbaum
+const CODE_PROPS := [ROCK_PEAK, ROCK_PEAK_B, ROCK_BOULDER, ROCK_PINE]
 const PROP_SCALE := 1.35  # luftig: Felder wirken größer, Bauplätze bleiben frei
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
@@ -1138,7 +1162,7 @@ const PROP_WIND := {"prop_tanne_gross": 0.05, "prop_tanne_klein": 0.06, "prop_la
 
 ## Nur hohe Requisiten werfen Schatten (Leitmerkmale und Bäume).
 const PROP_SHADOW := {"prop_tanne_gross": true, "prop_laubbaum": true, "prop_windmuehle": true, "prop_brennofen": true,
-	ROCK_PEAK: true, "prop_felsbogen": true, "deco_bauwagen": true}
+	ROCK_PEAK: true, ROCK_PEAK_B: true, "prop_felsbogen": true, "deco_bauwagen": true}
 
 
 func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
@@ -1150,10 +1174,10 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if model == EASTER_EGG_REPLACES and i == _easter_egg_hex():
 			model = EASTER_EGG
 			yaw += 25.0  # steht schräg auf seiner Lichtung
-		var p := _rock_peak() if model == ROCK_PEAK else _load_model(model)
+		var p := _code_prop(model) if CODE_PROPS.has(model) else _load_model(model)
 		if p == null:
 			continue
-		if model != ROCK_PEAK:
+		if not CODE_PROPS.has(model):
 			_toon_prop(p, float(PROP_WIND.get(model, 0.0)), 0.04 if model == "prop_schaf" else 0.0)
 		if not PROP_SHADOW.has(model):
 			# Kleine Requisiten ohne Schattenwurf: spart einen Draw Call je Sorte im Schattendurchlauf.
@@ -1295,60 +1319,163 @@ func _make_tile(terrain: String, terrace := true) -> Node3D:
 	return root
 
 
-## Sanfter Felsgipfel: grauer Fels mit unregelmäßigen Flanken, runder Kuppe und Schneekappe (Farben als
-## Vertexfarben, ein Material für alle Gipfel).
-func _rock_peak() -> Node3D:
+## Gebirgs-Requisit aus dem Code (Felsmassiv, Geröll, Nadelbaum): ein geteiltes Mesh mit Vertexfarben, ein
+## Material für alle, damit gleiche Teile zu einem MultiMesh zusammengefasst werden.
+func _code_prop(model: String) -> Node3D:
 	var root := Node3D.new()
 	var mi := MeshInstance3D.new()
-	mi.name = "Peak"
-	mi.mesh = _shared("rock_peak", _rock_peak_mesh)
+	mi.name = model.capitalize().replace(" ", "")
+	match model:
+		ROCK_PEAK:
+			mi.mesh = _shared("rock_peak_a", _rock_peak_mesh.bind(0.0))
+		ROCK_PEAK_B:
+			mi.mesh = _shared("rock_peak_b", _rock_peak_mesh.bind(2.7))
+		ROCK_BOULDER:
+			mi.mesh = _shared("rock_boulder", _boulder_mesh)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ROCK_PINE:
+			mi.mesh = _shared("rock_pine", _pine_mesh)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.material_override = _toon_mat(null, 0.0)
 	root.add_child(mi)
 	return root
 
 
-## Felsgipfel in Modelleinheiten (wie die Requisiten, mal PROP_SCALE): 0,42 hoch, Fuß 0,3 Radius.
-static func _rock_peak_mesh() -> ArrayMesh:
-	const SEG := 9
-	const H := 0.42
-	const R := 0.3
-	# Ringe von unten nach oben: (Höhe, Radius) als Anteil; oben flach gewölbt statt spitz.
-	var rings: Array[Vector2] = [Vector2(0.0, 1.0), Vector2(0.3, 0.78), Vector2(0.58, 0.5), Vector2(0.82, 0.24), Vector2(0.95, 0.08)]
-	var rock := [Color("#5f6368"), Color("#55595e"), Color("#696d72")]
-	var snow := Color("#e4ebf2")  # weich, leicht bläulich
+## Höhe eines Felsmassivs (Modelleinheiten) bei Winkel a und Abstand t (0 Mitte, 1 Fuß); seed wählt die Grate.
+## Grate (Sporne) und Rinnen aus überlagerten Sinuswellen, ein Nebengipfel, feine Rauheit. g = Gratstärke 0..1.
+static func peak_height(a: float, t: float, seed: float) -> Vector2:
+	const H := 0.46
+	var g := absf(sin(a * 2.5 + seed * 1.3 + t * 1.1)) * 0.7 + absf(sin(a * 4.0 - seed + t * 2.0)) * 0.3
+	var prof := pow(1.0 - t, 1.35)
+	var h := H * prof * (0.7 + 0.3 * g)
+	# Nebengipfel seitlich, etwas niedriger.
+	var side := Vector2(cos(seed + 1.9), sin(seed + 1.9)) * 0.45
+	var p := Vector2(cos(a), sin(a)) * t
+	h = maxf(h, H * 0.78 * clampf(1.0 - p.distance_to(side) / 0.42, 0.0, 1.0) * prof * 1.6 * (0.8 + 0.2 * g))
+	# Rauheit: kleine Stufen und Kanten, am Fuß ausklingend.
+	h += H * 0.05 * sin(a * 9.0 + t * 13.0 + seed * 3.0) * t * (1.0 - t) * 4.0
+	return Vector2(maxf(h, 0.0) - 0.015, g)
+
+
+## Felsmassiv: Polargitter mit unregelmäßigem Rand, flach schattierte Facetten. Farben je Dreieck:
+## Schutt am Fuß, Felsbänder in drei Tönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand.
+static func _rock_peak_mesh(seed: float) -> ArrayMesh:
+	const SEG := 22
+	const R := 0.32
+	const H := 0.46
+	var ts: Array[float] = [1.0, 0.88, 0.76, 0.64, 0.53, 0.42, 0.32, 0.23, 0.14, 0.06]
+	var pos: Array = []
+	var grt: Array = []
+	for t in ts:
+		var ring: Array[Vector3] = []
+		var gr: Array[float] = []
+		for k in SEG:
+			var a := TAU * k / SEG + 0.13 * sin(k * 1.7 + seed)
+			var hg := peak_height(a, t, seed)
+			var r := R * t * (1.0 + 0.14 * sin(a * 5.0 + seed * 2.0) + 0.06 * sin(a * 11.0 + seed))
+			ring.append(Vector3(cos(a) * r, hg.x, sin(a) * r))
+			gr.append(hg.y)
+		pos.append(ring)
+		grt.append(gr)
+	var top := Vector3(0.01, peak_height(0.0, 0.0, seed).x, -0.01)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pts: Array = []
-	for ri in rings.size():
-		var ring: Array = []
+	for ri in ts.size() - 1:
 		for k in SEG:
-			var a := TAU * k / SEG + 0.35 * ri
-			# Feste Unregelmäßigkeit (kein Zufall): Grate und Mulden.
-			var jit: float = 1.0 + 0.16 * sin(k * 2.3 + ri * 1.7) * (1.0 - rings[ri].x * 0.5)
-			var rad: float = R * rings[ri].y * jit
-			ring.append(Vector3(cos(a) * rad, H * rings[ri].x, sin(a) * rad))
-		pts.append(ring)
-	var apex := Vector3(0.02, H, -0.01)
-	var col := func(v: Vector3, k: int) -> Color:
-		# Vertexfarben sind linear: Palettenwerte (sRGB) umrechnen.
-		return (snow if v.y > H * 0.62 else rock[k % 3]).srgb_to_linear()
-	for ri in rings.size() - 1:
-		for k in SEG:
-			var a: Vector3 = pts[ri][k]
-			var b: Vector3 = pts[ri][(k + 1) % SEG]
-			var c: Vector3 = pts[ri + 1][k]
-			var d: Vector3 = pts[ri + 1][(k + 1) % SEG]
-			for v in [a, b, c, b, d, c]:
-				st.set_color(col.call(v, k))
-				st.add_vertex(v)
+			var k1 := (k + 1) % SEG
+			var a: Vector3 = pos[ri][k]
+			var b: Vector3 = pos[ri][k1]
+			var c: Vector3 = pos[ri + 1][k]
+			var d: Vector3 = pos[ri + 1][k1]
+			var g1: float = (grt[ri][k] + grt[ri][k1] + grt[ri + 1][k]) / 3.0
+			var g2: float = (grt[ri][k1] + grt[ri + 1][k1] + grt[ri + 1][k]) / 3.0
+			_peak_tri(st, a, b, c, g1, TAU * k / SEG, seed)
+			_peak_tri(st, b, d, c, g2, TAU * k / SEG, seed)
 	for k in SEG:
-		var a: Vector3 = pts[rings.size() - 1][k]
-		var b: Vector3 = pts[rings.size() - 1][(k + 1) % SEG]
-		for v in [a, b, apex]:
-			st.set_color(snow.srgb_to_linear())
-			st.add_vertex(v)
-	st.generate_normals()  # flach je Fläche: Felsfacetten bleiben sichtbar
+		_peak_tri(st, pos[ts.size() - 1][k], pos[ts.size() - 1][(k + 1) % SEG], top, 1.0, TAU * k / SEG, seed)
+	st.generate_normals()
 	return st.commit()
+
+
+static func _peak_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, g: float, ang: float, seed: float) -> void:
+	const H := 0.46
+	if (b - a).cross(c - a).y > 0.0:
+		var t := b
+		b = c
+		c = t
+	var y := (a.y + b.y + c.y) / 3.0 / H
+	var snowline := 0.52 + 0.09 * sin(ang * 6.0 + seed) + 0.05 * sin(ang * 13.0 - seed)
+	var col: Color
+	if y > snowline or (y > 0.3 and g < 0.25):
+		col = Color("#e3eaf1") if y > snowline else Color("#d5dde5")  # Kappe bzw. Schneerest in der Rinne
+	elif y < 0.1:
+		col = Color("#5b5c5d")  # Schutt am Fuß
+	else:
+		var band := sin(y * 34.0 + seed * 2.0 + 0.6 * sin(ang * 3.0))
+		col = Color("#6b6e73") if band > 0.35 else (Color("#45494e") if band < -0.45 else Color("#575b60"))
+		col = col.darkened(0.12 * (1.0 - g))  # Rinnen dunkler, Grate heller
+	col = col.srgb_to_linear()  # Vertexfarben sind linear
+	for v in [a, b, c]:
+		st.set_color(col)
+		st.add_vertex(v)
+
+
+## Geröllbrocken: kantige, flache Kugel (7 × 4), zwei Grautöne.
+static func _boulder_mesh() -> ArrayMesh:
+	const SEG := 7
+	const RINGS := 4
+	var pts: Array = []
+	for ri in RINGS + 1:
+		var row: Array[Vector3] = []
+		var lat := PI * (float(ri) / RINGS - 0.5)
+		for k in SEG:
+			var a := TAU * k / SEG
+			var j := 1.0 + 0.22 * sin(k * 2.9 + ri * 1.3)
+			row.append(Vector3(cos(lat) * cos(a) * 0.07 * j, (sin(lat) * 0.5 + 0.35) * 0.08, cos(lat) * sin(a) * 0.07 * j))
+		pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ri in RINGS:
+		for k in SEG:
+			var k1 := (k + 1) % SEG
+			var col := (Color("#6a6d71") if (k + ri) % 2 == 0 else Color("#5a5d62")).srgb_to_linear()
+			for tri in [[pts[ri][k], pts[ri + 1][k], pts[ri][k1]], [pts[ri][k1], pts[ri + 1][k], pts[ri + 1][k1]]]:
+				var a: Vector3 = tri[0]
+				var b: Vector3 = tri[1]
+				var c: Vector3 = tri[2]
+				if (b - a).cross(c - a).dot((a + b + c) / 3.0 - Vector3(0, 0.028, 0)) > 0.0:
+					var t := b
+					b = c
+					c = t
+				for v in [a, b, c]:
+					st.set_color(col)
+					st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## Dunkler Nadelbaum: drei gestufte Kegel über einem kurzen Stamm.
+static func _pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_cone_into(st, 0.0, 0.05, 0.012, Color("#4a3526"))
+	_cone_into(st, 0.04, 0.12, 0.075, Color("#2c4430"))
+	_cone_into(st, 0.1, 0.11, 0.058, Color("#30493a"))
+	_cone_into(st, 0.16, 0.1, 0.04, Color("#355040"))
+	st.generate_normals()
+	return st.commit()
+
+
+static func _cone_into(st: SurfaceTool, y0: float, h: float, r: float, col: Color) -> void:
+	const SEG := 7
+	var c := col.srgb_to_linear()
+	var tip := Vector3(0, y0 + h, 0)
+	for k in SEG:
+		var a := Vector3(cos(TAU * k / SEG) * r, y0, sin(TAU * k / SEG) * r)
+		var b := Vector3(cos(TAU * (k + 1) / SEG) * r, y0, sin(TAU * (k + 1) / SEG) * r)
+		for v in [a, b, tip]:
+			st.set_color(c)
+			st.add_vertex(v)
 
 
 ## Requisiten als Primitive, falls deco_<landschaft>.glb fehlt.
@@ -1869,6 +1996,9 @@ const CAMERA_DIR := Vector3(0, 16.0, 8.5)  # 62° Neigung (designkonzept_v2)
 ## Ränder (links, oben, rechts, unten) in Pixeln des sichtbaren Bereichs, die die Oberfläche belegt.
 ## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
 var fit_margins: Array = []
+## Ruheplatz der Würfel im Bild, außerhalb der Insel (vom HUD vorgegeben, siehe Hud.DICE_REST):
+## x >= 0 vom linken Rand, x < 0 vom rechten Rand, y vom unteren Rand. INF = unten rechts im freien Bereich.
+var dice_rest := Vector2.INF
 ## Luft zwischen Brett und freiem Bereich, Anteil der Bildhöhe.
 const FIT_PAD := 0.0
 
@@ -1897,6 +2027,8 @@ func fit_camera() -> void:
 	# Würfel: unten rechts im freien Bereich auf dem Wasser vor der Insel, gleich groß wirkend auf jeder
 	# Brettgröße.
 	var dice_px := Vector2(rect.end.x - 100.0, rect.end.y - 30.0)
+	if dice_rest != Vector2.INF:
+		dice_px = Vector2(dice_rest.x if dice_rest.x >= 0.0 else size.x + dice_rest.x, size.y - dice_rest.y)
 	_dice_center_px = rect.get_center()
 	_dice_px = dice_px
 	_view_size = size
@@ -1910,8 +2042,9 @@ func fit_camera() -> void:
 		var c := _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
 		for corner in [Vector3(0.45, 0.5, 0.45), Vector3(0.45, 0.5, -0.45), Vector3(0.45, 0, 0.45)]:
 			right = maxf(right, project(c + corner * _dice_scale, fit.position, fit.target, CAMERA_FOV, size).x)
-	if right > rect.end.x:
-		_dice_px.x -= right - rect.end.x
+	var right_edge := rect.end.x if dice_rest == Vector2.INF else size.x - 12.0
+	if right > right_edge:
+		_dice_px.x -= right - right_edge
 		_dice_anchor = unproject_to_plane(_dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
 	if _game != null:
 		if _dice_mode == "rest":

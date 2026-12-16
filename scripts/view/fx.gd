@@ -68,6 +68,9 @@ var _vp: Array = []
 var _bank_px := Vector2.ZERO
 ## Für Tests: wie viele Effekte seit dem Start ausgelöst wurden, je Art.
 var started := {}
+## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
+## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
+var covered_fn: Callable
 
 
 func attach(game_ref, view_ref, hud_ref) -> void:
@@ -838,8 +841,20 @@ func _update_turn(delta: float) -> void:
 
 # --- Takt ---------------------------------------------------------------------------
 
+func covered() -> bool:
+	return covered_fn.is_valid() and bool(covered_fn.call())
+
+
 func _process(delta: float) -> void:
 	if _root == null:
+		return
+	_update_turn(delta)
+	var hide := covered()
+	_root.visible = not hide
+	for p in _dust:
+		if is_instance_valid(p):
+			p.speed_scale = 0.0 if hide else 1.0
+	if hide:
 		return
 	_update_flyers(delta)
 	_update_counters(delta)
@@ -847,4 +862,3 @@ func _process(delta: float) -> void:
 	_update_storm(delta)
 	_update_banner(delta)
 	_update_cheers(delta)
-	_update_turn(delta)

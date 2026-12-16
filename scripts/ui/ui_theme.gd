@@ -277,25 +277,54 @@ static func _outline(col: Color, d: float) -> Color:
 
 static func _wood_image(border: Color, opacity: float, bw: int, tint: Color) -> Image:
 	var n := WOOD_TEX
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	_wood_base()
+	var d_arr: PackedFloat32Array = _wood_cache.d
+	var g_arr: PackedFloat32Array = _wood_cache.g
+	var bytes := PackedByteArray()
+	bytes.resize(n * n * 4)
+	var tint_rgb := Color(tint.r, tint.g, tint.b)
+	var edge := Color(border, 1.0)
+	for i in n * n:
+		var d: float = d_arr[i]
+		if d <= -0.5:
+			continue  # bleibt durchsichtig (Bytes sind 0)
+		var col: Color
+		if d < OUTLINE + bw:
+			col = edge
+		else:
+			# Flaches Holz, nur ein Hauch Maserung (lange waagrechte Fasern).
+			col = WOOD.lerp(WOOD_DARK, 0.35 + 0.12 * g_arr[i]).lerp(tint_rgb, tint.a)
+			col.a = opacity
+		col = _outline(col, d)
+		var k := i * 4
+		bytes[k] = col.r8
+		bytes[k + 1] = col.g8
+		bytes[k + 2] = col.b8
+		bytes[k + 3] = col.a8
+	return Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes)
+
+
+## Randabstand und Maserung je Pixel, einmal berechnet und von allen Holztafeln geteilt.
+static var _wood_cache := {}
+
+
+static func _wood_base() -> void:
+	if not _wood_cache.is_empty():
+		return
+	var n := WOOD_TEX
 	var noise := FastNoiseLite.new()
 	noise.seed = 11
 	noise.frequency = 0.05
+	var d_arr := PackedFloat32Array()
+	var g_arr := PackedFloat32Array()
+	d_arr.resize(n * n)
+	g_arr.resize(n * n)
 	for y in n:
 		for x in n:
-			var d := _inside_dist(x + 0.5, y + 0.5, n, CORNER)
-			if d <= -0.5:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
-				continue
-			# Flaches Holz, nur ein Hauch Maserung (lange waagrechte Fasern).
-			var g := noise.get_noise_2d(x * 0.18, y * 2.4)
-			var col := WOOD.lerp(WOOD_DARK, 0.35 + 0.12 * g)
-			col = col.lerp(Color(tint.r, tint.g, tint.b), tint.a)
-			col.a = opacity
-			if d < OUTLINE + bw:
-				col = Color(border, 1.0)
-			img.set_pixel(x, y, _outline(col, d))
-	return img
+			var i := y * n + x
+			d_arr[i] = _inside_dist(x + 0.5, y + 0.5, n, CORNER)
+			g_arr[i] = noise.get_noise_2d(x * 0.18, y * 2.4) if d_arr[i] > -0.5 else 0.0
+	_wood_cache = {"d": d_arr, "g": g_arr}
 
 
 static func _parchment_image() -> Image:

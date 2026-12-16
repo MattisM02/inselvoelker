@@ -60,6 +60,7 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	view = BoardView.new()
 	# Im Tutorial stehen links lange Erklärungen und rechts immer ein Menü.
 	view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
+	view.dice_rest = Hud.DICE_REST_TUTORIAL
 	add_child(view)
 	view.build(game)
 	view.dice_hit.connect(func(strength: float): Audio.play("dice", linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.92, 1.1)))

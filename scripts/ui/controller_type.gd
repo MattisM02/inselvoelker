@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Typen: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, generic, keyboard.
 ## Tasten werden im ganzen Spiel nach Lage gezeigt (Designkonzept v2, Abschnitt 6): Bestätigen ist
-## immer die untere Taste der Raute, Zurück die rechte. So wird kein Gerät falsch beschriftet.
+## die untere Taste der Raute, Zurück die rechte. Nintendo-Controller folgen der Switch-Konvention:
+## Bestätigen = A (rechts), Zurück = B (unten); beim quer gehaltenen Joy-Con ebenso rechts/unten.
 
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 
@@ -29,8 +30,10 @@ const NAMES := {
 	"keyboard": "Tastatur",
 }
 
-## Lage der Taste je Befehl in der Raute: 0 oben, 1 rechts, 2 unten, 3 links.
+## Lage der Taste je Befehl in der Raute: 0 oben, 1 rechts, 2 unten, 3 links (Grundbelegung).
 const POSITION := {&"accept": 2, &"back": 1, &"x": 3, &"y": 0}
+## Nintendo: Bestätigen rechts (A), Zurück unten (B).
+const POSITION_NINTENDO := {&"accept": 1, &"back": 2, &"x": 3, &"y": 0}
 
 ## Tastatur: Beschriftung der Taste je Befehl (siehe InputRouter.KEYS).
 const KEY_LABELS := {
@@ -87,6 +90,17 @@ static func display_name(kind: String) -> String:
 	return NAMES.get(kind, NAMES.generic)
 
 
+## Nintendo-Controller (Joy-Con, Pro Controller): Bestätigen und Zurück nach Switch-Konvention getauscht.
+static func is_nintendo(kind: String) -> bool:
+	return kind in ["joycon_l", "joycon_r", "joycon_pair", "pro"]
+
+
+## Lage der Taste für einen Befehl je Controller-Typ (0 oben, 1 rechts, 2 unten, 3 links; -1 = keine Raute).
+static func position(kind: String, cmd: StringName) -> int:
+	var table: Dictionary = POSITION_NINTENDO if is_nintendo(kind) else POSITION
+	return table.get(cmd, -1)
+
+
 ## Wird das Gerät quer gehalten (einzelner Joy-Con)?
 static func is_sideways(kind: String) -> bool:
 	return kind == "joycon_l" or kind == "joycon_r"
@@ -114,15 +128,15 @@ static func short_label(kind: String, cmd: StringName) -> String:
 		return KEY_LABELS.get(cmd, str(cmd))
 	if cmd == &"start":
 		return start_label(kind)
-	match cmd:
-		&"accept":
-			return "unten"
-		&"back":
-			return "rechts"
-		&"x":
-			return "links"
-		&"y":
+	match position(kind, cmd):
+		0:
 			return "oben"
+		1:
+			return "rechts"
+		2:
+			return "unten"
+		3:
+			return "links"
 	return str(cmd)
 
 
@@ -130,7 +144,7 @@ static var _hint_re: RegEx
 
 
 ## Beschriftung einer Taste in Hinweistexten je Controller-Typ (Befehl wie in InputRouter;
-## &"zoom" = beide Schultertasten). Nintendo-Controller: Bestätigen liegt unten und heißt dort B.
+## &"zoom" = beide Schultertasten). Nintendo-Controller: Bestätigen ist A (rechts), Zurück B (unten).
 static func button_text(kind: String, cmd: StringName) -> String:
 	if cmd == &"start":
 		return KEY_LABELS[&"start"] if kind == "keyboard" else start_label(kind)
@@ -139,9 +153,9 @@ static func button_text(kind: String, cmd: StringName) -> String:
 		"keyboard":
 			table = {&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"zoom": "Q/E", &"move": "Pfeiltasten"}
 		"pro", "joycon_pair":
-			table = {&"accept": "B", &"back": "A", &"x": "Y", &"y": "X", &"zoom": "L/R", &"move": "Stick/Kreuz"}
+			table = {&"accept": "A", &"back": "B", &"x": "Y", &"y": "X", &"zoom": "L/R", &"move": "Stick/Kreuz"}
 		"joycon_l", "joycon_r":
-			table = {&"accept": "Unten", &"back": "Rechts", &"x": "Links", &"y": "Oben", &"zoom": "SL/SR", &"move": "Stick"}
+			table = {&"accept": "Rechts", &"back": "Unten", &"x": "Links", &"y": "Oben", &"zoom": "SL/SR", &"move": "Stick"}
 		"playstation":
 			table = {&"accept": "Kreuz", &"back": "Kreis", &"x": "Quadrat", &"y": "Dreieck", &"zoom": "L1/R1", &"move": "Stick/Steuerkreuz"}
 		_:

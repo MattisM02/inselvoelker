@@ -30,6 +30,9 @@ var _pending: Array = []  # [due_ms, name]
 
 
 func _ready() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	if OS.has_environment("QA_PIPES"):
+		get_tree().node_added.connect(_on_node_added)
 	for a in OS.get_cmdline_user_args():
 		var v := a.get_slice("=", 1)
 		if a.begins_with("--out="):
@@ -67,10 +70,15 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	var now := Time.get_ticks_usec()
+	var pipes := _pipelines()
 	if _last_us > 0 and not _shooting:
 		var ms := (now - _last_us) / 1000.0
 		if ms > 34.0:
-			_worst.append([ms, _context()])
+			_worst.append([ms, _context() + " rcpu=%.0f gpu=%.0f pipe=%s" % [RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), _pipe_delta(pipes)]])
+	if OS.has_environment("QA_PIPES") and _last_pipes.size() == pipes.size() and pipes != _last_pipes:
+		print("QA_PIPES %s %s ev=%s new=%s" % [_pipe_delta(pipes), _context(), ",".join(_ev_log), ",".join(_added.slice(-6))])
+	_added.clear()
+	_last_pipes = pipes
 	_last_us = now
 	var t := Time.get_ticks_msec()
 	for i in range(_pending.size() - 1, -1, -1):
@@ -78,6 +86,31 @@ func _process(_d: float) -> void:
 			var name: String = _pending[i][1]
 			_pending.remove_at(i)
 			_shot(name)
+
+
+var _last_pipes: Array = []
+var _added: Array = []
+
+
+func _on_node_added(n: Node) -> void:
+	if n is GeometryInstance3D:
+		_added.append("%s:%s<%s" % [n.get_class(), n.name, n.get_parent().name if n.get_parent() else ""])
+
+
+## Zähler der Pipeline-Kompilierungen (Canvas, Mesh, Surface, Draw, Specialization), aufsummiert.
+func _pipelines() -> Array:
+	return [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH,
+		Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW,
+		Performance.PIPELINE_COMPILATIONS_SPECIALIZATION].map(func(m): return int(Performance.get_monitor(m)))
+
+
+func _pipe_delta(now: Array) -> String:
+	if _last_pipes.size() != now.size():
+		return "-"
+	var parts := []
+	for i in now.size():
+		parts.append(str(now[i] - _last_pipes[i]))
+	return "/".join(parts)
 
 
 func _context() -> String:
@@ -220,7 +253,13 @@ func _finish(msg: String) -> void:
 	get_tree().quit(0 if msg.begins_with("OK") else 1)
 
 
+var _ev_log: Array = []
+
+
 func _on_ev(kind: String, d: Dictionary) -> void:
+	_ev_log.append(kind)
+	if _ev_log.size() > 3:
+		_ev_log.pop_front()
 	match kind:
 		"rolled":
 			_later(120, "wurf")
