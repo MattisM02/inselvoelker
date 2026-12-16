@@ -144,6 +144,10 @@ def main() -> None:
     ap.add_argument("--keep", type=int, default=12, help="So viele ältere Netze bleiben in der Liga")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--lr", type=float, default=None,
+                    help="Lernrate setzen (sonst die gespeicherte); nach dem Vortraining kleiner wählen, z. B. 1e-4")
+    ap.add_argument("--ent-coef", type=float, default=None,
+                    help="Entropie-Gewicht setzen (sonst das gespeicherte); nach dem Vortraining z. B. 0.001")
     args = ap.parse_args()
 
     if args.seed * 1_000_000 + args.envs * 100_000 > HELD_OUT_SEED:
@@ -166,6 +170,11 @@ def main() -> None:
     model_path = run_dir / "model.zip"
     if model_path.exists():
         model = MaskablePPO.load(model_path, env=venv, device="cpu")
+        if args.lr is not None:
+            model.learning_rate = args.lr
+            model._setup_lr_schedule()
+        if args.ent_coef is not None:
+            model.ent_coef = args.ent_coef
         print(f"Fortgesetzt bei {model.num_timesteps} Schritten", flush=True)
     else:
         model = new_model(venv, args.seed)
