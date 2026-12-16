@@ -9,6 +9,7 @@ extends Node
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
+const BotStage = preload("res://scripts/view/bot_stage.gd")
 const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
 const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 
@@ -105,6 +106,8 @@ var storm_mark
 var can_see: Callable
 ## Würfel-Bühne (roll_stage.gd): Banner „wer würfelt“, Summe, Plakette „Gewürfelt“, Tafeln.
 var stage
+## Bühne der Computerzüge und Tafel „Seit deinem Zug“ (bot_stage.gd).
+var bot_stage
 var _last_flyer
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
 ## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
@@ -134,6 +137,7 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	for i in FLYER_POOL:
 		_flyers.append(_make_flyer())
 	stage = RollStage.new(self)
+	bot_stage = BotStage.new(self)
 	yield_seq = YieldFx.new(self)
 	start_seq = StartRollFx.new(self)
 	storm_mark = StormMarkFx.new(self)
@@ -980,6 +984,7 @@ func _process(delta: float) -> void:
 	var k: float = yield_seq.speed if yield_seq.busy and not yield_seq.table_open() else 1.0
 	var auto: bool = stage.update(delta * k)
 	yield_seq.update(delta, auto)
+	bot_stage.update(delta)
 	start_seq.update(delta)
 	_update_flyers(delta)
 	_update_counters(delta)

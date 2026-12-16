@@ -30,6 +30,7 @@ func _ready() -> void:
 	await test_full_game()
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
+	await test_bot_stage()
 	await test_trade_only_payable()
 	await test_build_after_trade()
 	test_duo_build_and_lobby()
@@ -436,6 +437,77 @@ func test_storm_ui() -> void:
 	await frames(2)
 
 
+# --- Computerzüge mit Bühne, Tafel „Seit deinem Zug“ ------------------------------------------
+
+func test_bot_stage() -> void:
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "normal"})
+	if not check(await wait_screen("game"), "Bühne: Testpartie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	check(gs._pace_scale() > 0.0, "Bühne: normales Tempo hat Bühnenzeiten")
+	var me := Bot.new(5)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	var v: int = g.buildings.keys()[0]
+	# Aktionsarten → Banner, Platz und Takt.
+	var info: Dictionary = gs.bot_stage_info([["built", {"player": 1, "kind": "settlement", "vertex": v}]])
+	check("baut eine Siedlung" in info.items, "Bühne: „baut eine Siedlung“")
+	eq(info.target, {"kind": "vertex", "id": v}, "Bühne: Ring am Bauplatz")
+	eq(info.pace, "build", "Bühne: Takt Bauen")
+	eq(gs.bot_stage_info([["built", {"player": 1, "kind": "road", "edge": 3}]]).pace, "road", "Bühne: Takt Straße")
+	eq(gs.bot_stage_info([["bank_trade", {"player": 1, "give": 0, "rate": 4, "get": 2}]]).pace, "trade", "Bühne: Takt Bankhandel")
+	eq(gs.bot_stage_info([["dev_bought", {"player": 2}]]).pace, "dev", "Bühne: Karte kaufen")
+	var st: Dictionary = gs.bot_stage_info([["storm", {"player": 2, "hex": 4}], ["stolen", {"player": 2, "victim": 0, "count": 1}]])
+	eq(st.pace, "steal", "Bühne: Sturm + Stehlen zeigt den Diebstahl")
+	eq(st.target, {"kind": "player", "id": 0}, "Bühne: Ring beim Bestohlenen")
+	eq(gs.bot_stage_info([["dev_played", {"player": 1, "type": 0}]]).pace, "dev", "Bühne: Karte ausspielen")
+	eq(gs.bot_stage_info([["turn", {"player": 0, "turn": 5}]]).actor, 2, "Bühne: Zugende vor dem Menschen beim Vorgänger")
+	check(bool(gs.bot_stage_info([["turn", {"player": 2, "turn": 5}]]).get("band", false)), "Bühne: Zugwechsel zum Computer mit Farbband")
+	eq(gs.bot_stage_info([["trade_offer", {"from": 1, "to": 2, "give": [1, 0, 0, 0, 0], "want": [0, 1, 0, 0, 0]}]]), {}, "Bühne: Angebot zwischen Computern unsichtbar")
+	eq(gs.bot_stage_info([["trade_declined", {"from": 1, "to": 2}]]), {}, "Bühne: Ablehnung zwischen Computern unsichtbar")
+	eq(gs.bot_stage_info([["trade_done", {"from": 1, "to": 2, "give": [1, 0, 0, 0, 0], "want": [0, 1, 0, 0, 0]}]]).pace, "trade_bot", "Bühne: Handel zwischen Computern kurz")
+	g.event.emit("turn", {"player": 2, "turn": 6})
+	check(gs.fx.bot_stage.band_text().contains("ist am Zug"), "Zugwechsel zum Computer: Farbband")
+	eq(gs.bot_stage_info([]), {}, "Bühne: ohne Ereignis keine Bühne")
+	# Ablauf: Banner und Ring stehen, A geht sofort weiter.
+	g.phase = Game.Phase.MAIN
+	g.active = 1
+	gs._bot_events = [["built", {"player": 1, "kind": "settlement", "vertex": v}]]
+	check(gs._stage_bot_action(), "Bühne läuft")
+	eq(gs.mode, "bot_show", "Bühne: wartet die Mindestzeit")
+	check(gs.fx.bot_stage.banner_text().contains("baut eine Siedlung"), "Bühne: Banner")
+	check(gs.fx.bot_stage.ring_visible(), "Bühne: Ring am Platz")
+	check(gs._bot_show_left >= 1.0, "Bühne: Mindestdauer aus balance.json")
+	press(&"accept")
+	check(gs.mode != "bot_show", "A: weiter")
+	# Seit deinem Zug: Bauten und Diebstahl der anderen, Tafel vor dem eigenen Wurf, schließt mit A.
+	gs._since_reset(0)
+	g.event.emit("built", {"player": 1, "kind": "settlement", "vertex": v})
+	g.event.emit("built", {"player": 1, "kind": "road", "edge": 2})
+	g.event.emit("stolen", {"player": 2, "victim": 0, "count": 1})
+	var rows: Array = gs.since_rows(0)
+	eq(rows.size(), 2, "Seit deinem Zug: zwei Spieler")
+	eq(int(rows[0].player), 1, "Seit deinem Zug: Spieler 1 zuerst")
+	g.phase = Game.Phase.ROLL
+	g.active = 0
+	gs.revealed_for = 0
+	gs._advance()
+	eq(gs.mode, "summary", "Tafel vor dem eigenen Wurf")
+	check(gs.fx.bot_stage.summary_text().contains("Seit deinem Zug"), "Tafel: Überschrift")
+	check(gs.fx.bot_stage.summary_text().contains("von dir"), "Tafel: Diebstahl bei dir")
+	press(&"accept")
+	eq(gs.mode, "rolling", "A schließt die Tafel, dann wird gewürfelt")
+	check(not gs.fx.bot_stage.summary_open(), "Tafel weg")
+	eq(gs.since_rows(0), [], "danach neu gezählt")
+	_main.queue_free()
+	await frames(2)
+
+
 ## Würfelt eine 7 für den aktiven Spieler (ohne Würfelflug) und wirft ggf. per Bot ab.
 func ok_roll(g) -> void:
 	g.phase = Game.Phase.ROLL
@@ -815,7 +887,7 @@ func test_duo_full_game() -> void:
 	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
 	check(cover_named, "Abdeckbild nennt Name und Volk („Anna – …“)")
 	check(offers_answered >= 1, "Angebot beantwortet")
-	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab")
+	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab (sieben %s aktiv %d abgeworfen %s)" % [did_seven, seven_active, discarded.keys()])
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
 	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
