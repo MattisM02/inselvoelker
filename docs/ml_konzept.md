@@ -106,7 +106,7 @@ auf Seeds nach, die die Suche nie benutzt. Ergebnis: `user://balance_opt/proposa
 
 ### Ergebnis (16.12.2026)
 
-Vorschlag (zwei Änderungen): Abklingzeit der Handelsliga-Fähigkeit 3 → 4 Züge, Bankkurs des
+Übernommen am 16.12.2026 (Entscheidung Mattis): Abklingzeit der Handelsliga-Fähigkeit 3 → 4 Züge, Bankkurs des
 Bergvolks 5:1 → 6:1. Nachmessung auf 3500 frischen Partien mit trainierten Bots, Stand main nach
 fairerem Brettgenerator (#59) und neuem Bot (#63):
 

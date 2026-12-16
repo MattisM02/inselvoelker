@@ -1026,7 +1026,7 @@ func test_trade_rates() -> void:
 	var g = fresh(14)
 	for r in Res.COUNT:
 		eq(g.trade_rate(HL, r), 3, "Handelsliga Bank")
-		eq(g.trade_rate(BV, r), 5, "Bergvolk Bank")
+		eq(g.trade_rate(BV, r), 6, "Bergvolk Bank")
 		eq(g.trade_rate(WL, r), 4, "Waldläufer Bank")
 		eq(g.trade_rate(SF, r), 4, "Seefahrer Bank")
 	var generic := -1
@@ -1076,9 +1076,10 @@ func test_bank_trade() -> void:
 	eq(g.players[HL].res, arr(0, 0, 1, 0, 0), "Handelsliga hat Wolle")
 	g.active = BV
 	give(g, BV, arr(4, 0, 0, 0, 0))
-	no(g.bank_trade(0, 1), "Bergvolk braucht 5")
 	give(g, BV, arr(1, 0, 0, 0, 0))
-	ok(g.bank_trade(0, 1), "Bergvolk 5:1")
+	no(g.bank_trade(0, 1), "Bergvolk braucht 6")
+	give(g, BV, arr(1, 0, 0, 0, 0))
+	ok(g.bank_trade(0, 1), "Bergvolk 6:1")
 	# Bank leer
 	var g2 = fresh(15)
 	give(g2, 1, arr(0, 0, 0, 0, 19))
@@ -1500,14 +1501,17 @@ func test_ability_cooldown() -> void:
 	eq(g.players[1].ability_charge, 0, "andere zählen nicht mit")
 	no(g.use_ability({"give": 0, "get": 1}), "vor dem Würfeln und nicht geladen")
 	g.roll(8)
-	check(g.ability_block_reason(0).begins_with("Noch 2"), "Noch 2 Züge: " + g.ability_block_reason(0))
+	check(g.ability_block_reason(0).begins_with("Noch 3"), "Noch 3 Züge: " + g.ability_block_reason(0))
 	_cycle_to(g, 0)
 	eq(g.players[0].ability_charge, 2, "zweiter eigener Zug")
 	eq(g.players[1].ability_charge, 1, "Spieler 1 hatte einen Zug")
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 3, "dritter eigener Zug: voll (Abklingzeit 3)")
+	eq(g.players[0].ability_charge, 3, "dritter eigener Zug")
+	check(not g.ability_ready(0), "Abklingzeit 4: noch nicht bereit")
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 4, "vierter eigener Zug: voll (Abklingzeit 4)")
 	check(g.ability_ready(0), "bereit")
-	eq(g.players[1].ability_charge, 2, "Bergvolk (4) noch nicht voll")
+	eq(g.players[1].ability_charge, 3, "Bergvolk (4) noch nicht voll")
 	# Nur in MAIN
 	g.phase = Game.Phase.ROLL
 	check(g.ability_block_reason(0) != "", "nicht vor dem Würfeln")
@@ -1521,15 +1525,15 @@ func test_ability_cooldown() -> void:
 	eq(g.players[0].ability_charge, 1, "lädt wieder")
 	no(g.use_ability({"give": 0, "get": 4}), "noch nicht wieder")
 	# Volle Ladung bleibt bis zur Nutzung, wächst aber nicht darüber
-	g.players[0].ability_charge = 3
+	g.players[0].ability_charge = 4
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 3, "Ladung gedeckelt")
+	eq(g.players[0].ability_charge, 4, "Ladung gedeckelt")
 	check(conserved(g), "Erhaltung")
 
 
 func test_ability_market_day() -> void:
 	var g = fresh(31)
-	g.players[HL].ability_charge = 3
+	g.players[HL].ability_charge = 4
 	check(g.ability_block_reason(HL).begins_with("Keine Rohstoffe"), "ohne Karten")
 	give(g, HL, arr(0, 1, 0, 0, 0))
 	no(g.use_ability({"give": 1, "get": 1}), "gleicher Rohstoff")

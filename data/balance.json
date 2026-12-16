@@ -38,7 +38,7 @@
       "passive": "Bankhandel 3:1 statt 4:1",
       "weakness": "Wirft bei einer 7 schon ab 7 Karten ab",
       "modifiers": { "bank_rate": 3, "discard_more_than": 6 },
-      "ability": { "id": "market_day", "name": "Markttag", "cooldown": 3, "amount": 1, "text": "1 Rohstoff 1:1 mit der Bank tauschen" }
+      "ability": { "id": "market_day", "name": "Markttag", "cooldown": 4, "amount": 1, "text": "1 Rohstoff 1:1 mit der Bank tauschen" }
     },
     "bergvolk": {
       "name": "Bergvolk",
@@ -46,8 +46,8 @@
       "symbol": "triangle",
       "playstyle": "Früh auf Städte gehen",
       "passive": "Städte kosten 2 Erz statt 3",
-      "weakness": "Bankhandel 5:1 statt 4:1",
-      "modifiers": { "bank_rate": 5, "costs": { "city": { "ore": 2, "grain": 2 } } },
+      "weakness": "Bankhandel 6:1 statt 4:1",
+      "modifiers": { "bank_rate": 6, "costs": { "city": { "ore": 2, "grain": 2 } } },
       "ability": { "id": "deep_shaft", "name": "Tiefer Stollen", "cooldown": 4, "amount": 1, "text": "1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt" }
     },
     "waldlaeufer": {
