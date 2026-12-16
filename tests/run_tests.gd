@@ -74,7 +74,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene",
@@ -2545,8 +2545,8 @@ func _lab(c: Color) -> Vector3:
 	return Vector3(116.0 * f.call(y) - 16.0, 500.0 * (f.call(x) - f.call(y)), 200.0 * (f.call(y) - f.call(z)))
 
 
-## Kontrast der Palette: Landschaften klar trennbar, Volksfarben heben sich vom Brett ab, Strand trennt Insel
-## und Meer (Werte als CIE-L*a*b*, ΔE = Abstand).
+## Kontrast der Palette (Low-Poly, Pastell; Mattis, 16.12.): Landschaften klar trennbar, Volksfarben heben sich
+## vom Brett ab, Strand trennt Insel und Meer (Werte als CIE-L*a*b*, ΔE = Abstand).
 func test_palette_contrast() -> void:
 	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
 	var min_de := 999.0
@@ -2555,25 +2555,48 @@ func test_palette_contrast() -> void:
 		lum[land[i]] = _lab(BoardView.TERRAIN_COLORS[land[i]]).x
 		for j in range(i + 1, land.size()):
 			min_de = minf(min_de, _lab(BoardView.TERRAIN_COLORS[land[i]]).distance_to(_lab(BoardView.TERRAIN_COLORS[land[j]])))
-	check(min_de >= 25.0, "Landschaften paarweise mindestens ΔE 25 auseinander (ist %.1f)" % min_de)
-	# Seit der Wüste im Brett-Sand ist die Weide das hellste Feld (Spanne 44,7 statt vorher ~50).
-	check(lum.values().max() - lum.values().min() >= 44.0, "Helligkeitsspanne der Landschaften mindestens 44 L*")
-	check(lum["forest"] < lum["hills"] and lum["hills"] < lum["mountains"] and lum["mountains"] < lum["desert"]
-		and lum["desert"] < lum["fields"] and lum["desert"] < lum["pasture"], "Stufen: Wald dunkel … Wüste (Brett-Sand) … Acker/Weide hell")
+	check(min_de >= 20.0, "Landschaften paarweise mindestens ΔE 20 auseinander (ist %.1f)" % min_de)
+	check(lum.values().max() - lum.values().min() >= 35.0, "Helligkeitsspanne der Landschaften mindestens 35 L*")
+	check(lum["forest"] < lum["hills"] and lum["hills"] < lum["mountains"] and lum["mountains"] < lum["pasture"]
+		and lum["pasture"] < lum["fields"] and lum["fields"] < lum["desert"], "Stufen: Wald dunkel … Gebirge mittel … Weide/Acker/Wüste hell")
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
 	var min_p := 999.0
 	for p in data.peoples.values():
 		for t in land:
 			min_p = minf(min_p, _lab(Color(p.color)).distance_to(_lab(BoardView.TERRAIN_COLORS[t])))
-	check(min_p >= 24.0, "Volksfarben mindestens ΔE 24 zu jeder Landschaft (ist %.1f)" % min_p)
+	check(min_p >= 20.0, "Volksfarben mindestens ΔE 20 zu jeder Landschaft (ist %.1f)" % min_p)
 	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
-	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 30.0, "Sandrand hebt sich klar vom Meer ab")
-	# Mattis (16.12.): keine weißen Zwischenräume, Fugen/Rand und Wüste im selben dunkleren Sandton.
+	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 15.0, "Sandrand hebt sich vom Meer ab")
 	eq(BoardView.BEACH_COLOR, BoardView.BOARD_SAND, "Fugen und Rand im Brett-Sand")
-	eq(BoardView.TERRAIN_COLORS.desert, BoardView.BOARD_SAND, "Wüste im Brett-Sand")
-	check(_lab(BoardView.BOARD_SAND).x <= 65.0, "Brett-Sand dunkler als das frühere Cremeweiß")
-	check(_lab(BoardView.FOAM_COLOR).x <= 80.0, "Schaumlinie gedämpft, kein weißes Band")
-	check(_lab(Color("#f2ead6")).x - _lab(BoardView.BOARD_SAND).x >= 25.0, "Figurensockel heben sich vom Sand ab")
+	check(_lab(BoardView.TERRAIN_COLORS.desert).x > _lab(BoardView.BOARD_SAND).x, "Wüste heller als Fugen und Rand")
+	check(_lab(Color("#f2ead6")).x - _lab(BoardView.BOARD_SAND).x >= 15.0, "Figurensockel heben sich vom Sand ab")
+
+
+## Fester Stil Low-Poly (Mattis, 16.12.): facettierte Flächen, wenige Büsche, kein Tilt-Shift, warmes tiefes
+## Licht mit Dunst und sanftem Bloom; alte Einstellung „stil“ aus dem Prototyp wird beim Laden verworfen.
+func test_stil_lowpoly() -> void:
+	var old := Settings.sanitize({"stil": "tinyglade", "music": 3, "board": "riesig"})
+	check(not old.has("stil"), "alte Einstellung stil wird verworfen")
+	eq([old.music, old.board], [3, "riesig"], "übrige Einstellungen bleiben")
+	for f in ["toon", "prop_toon", "terrain", "sea"]:
+		var src := FileAccess.get_file_as_string("res://assets/shaders/%s.gdshader" % f)
+		check(src.contains("cross(dFdx(") and not src.contains("uniform float facet"), "%s: immer facettiert" % f)
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var bush := 0
+	for f in bv.find_children("Bush*", "MultiMeshInstance3D", true, false):
+		bush += (f as MultiMeshInstance3D).multimesh.instance_count
+	check(bush > 0 and bush < 120, "wenige Büsche auf Weide und Wald (%d)" % bush)
+	check(bv.camera().attributes == null, "keine Tiefenunschärfe")
+	var we: WorldEnvironment = bv.find_child("Environment", true, false)
+	check(we.environment.fog_enabled and we.environment.glow_blend_mode == Environment.GLOW_BLEND_MODE_SOFTLIGHT, "sanfter Dunst und Bloom")
+	var sun: DirectionalLight3D = bv.find_child("Sun", true, false)
+	check(sun.rotation_degrees.x > -35.0 and sun.light_color.r > sun.light_color.b, "warme, tief stehende Sonne")
+	var tm: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))
+	check(int(tm.get_shader_parameter("ao_count")) > 0, "Kontaktschatten unter Requisiten")
+	bv.free()
 
 
 ## Figurenfarben: gegen das warme Licht ausgeglichen, sodass Volksfarbe mal Lichtfarbe wieder den Farbton aus

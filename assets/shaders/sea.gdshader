@@ -23,6 +23,10 @@ uniform vec3 absorb = vec3(3.0, 1.15, 0.85);  // Absorption je Kanal (Rot zuerst
 uniform float amplitude = 0.012;
 uniform float wave_period = 5.0;
 uniform float calm = 1.0;  // 0 = „Bewegung reduzieren“
+// Stil-Prototyp: ruhigeres, klareres Wasser (kleinere Wellennormalen, weniger Schaum); 1 = heute.
+uniform float wave_strength = 1.0;
+uniform float foam_amount = 1.0;
+uniform float gloss_rough = 0.16;  // Rauheit des Wassers: höher = weicherer Glanz, weniger Glitzern
 
 varying vec3 world_pos;
 
@@ -130,6 +134,7 @@ void fragment() {
 	float h0 = surf(p, t);
 	vec2 grad = vec2(surf(p + vec2(e, 0.0), t) - h0, surf(p + vec2(0.0, e), t) - h0) / e;
 	float strength = mix(0.02, 0.045, smoothstep(0.0, 1.5, dw));
+	strength *= wave_strength;
 	vec3 n = normalize(vec3(-grad.x * strength, 1.0, -grad.y * strength));
 
 	// Brandung: Saum direkt am Strand, läuft unregelmäßig auf und zieht zurück; Schaumreste dahinter.
@@ -144,12 +149,14 @@ void fragment() {
 	float rest = rest_zone * smoothstep(0.62, 0.8, lace) * (1.0 - swash) * 0.55;
 	// Feine Schaumkronen nur draußen auf hohen Wellen, selten und weich.
 	float crest = smoothstep(0.85, 1.1, h0) * smoothstep(0.7, 0.9, 0.5 + gnoise(ROT * p * 11.0 - vec2(t * 0.25)) * 0.7) * smoothstep(1.2, 3.0, dw) * 0.5;
-	float foam = clamp(max(max(front, contact * 0.85), max(rest, crest)), 0.0, 1.0);
+	float foam = clamp(max(max(front, contact * 0.85), max(rest, crest)), 0.0, 1.0) * foam_amount;
 
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ROUGHNESS = mix(0.16, 0.75, foam);
+	// Low-Poly: facettierte Wellen (eine Normale je Fläche des Wellengitters).
+	vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = fn.z < 0.0 ? -fn : fn;
+	ROUGHNESS = mix(gloss_rough, 0.75, foam);
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
 }

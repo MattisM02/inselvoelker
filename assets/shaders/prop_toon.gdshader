@@ -10,6 +10,12 @@ uniform float saturation : hint_range(0.5, 2.0) = 0.72;
 uniform float wind = 0.0;  // Auslenkung je Höheneinheit (0 = starr)
 uniform float wind_period = 3.2;  // Sekunden
 uniform float calm = 1.0;  // 0,5 während einer Eingabeaufforderung, 0 bei „Bewegung reduzieren“
+
+// Low-Poly (facettierte Bäume, Felsen, Büsche): eine Normale je Fläche aus den Bildschirmableitungen (zur Kamera gedreht).
+vec3 flat_normal(vec3 v) {
+	vec3 n = normalize(cross(dFdx(v), dFdy(v)));
+	return n.z < 0.0 ? -n : n;
+}
 uniform float hop = 0.0;  // Schafe: Hüpfer alle 6,5 s (0,3 s hoch), dabei je Hüpfer 20° weitergedreht
 
 void vertex() {
@@ -31,7 +37,12 @@ void vertex() {
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb * COLOR.rgb;
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
-	ALBEDO = mix(vec3(g), c, saturation);
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.2;
+	c = mix(vec3(g), c, saturation);
+	// Matt und pastellig wie bemaltes Holz (dunkle Töne leicht angehoben), sanftes Gegenlicht am Rand.
+	ALBEDO = c * 0.92 + vec3(0.05, 0.045, 0.04);
+	ROUGHNESS = 0.97;
+	SPECULAR = 0.08;
+	RIM = 0.25;
+	RIM_TINT = 0.6;
+	NORMAL = flat_normal(VERTEX);
 }

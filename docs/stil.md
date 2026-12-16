@@ -1,13 +1,14 @@
 # Stilrichtlinie Inselvölker
 
-Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gemütlich**, wie ein handgemachtes Brettspiel: eine Insel aus Feldern im offenen Meer, kein Tisch. Ausführliche Vorgaben (Kamera, Brett, Bewegung, Ton, Prüfliste) stehen im Designkonzept `docs/designkonzept.md`; bei Widerspruch gilt das Konzept.
+Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gemütlich**, wie ein handgemachtes Brettspiel: eine Insel aus Feldern im offenen Meer, kein Tisch. Ausführliche Vorgaben (Kamera, Brett, Bewegung, Ton, Prüfliste) stehen im Designkonzept `docs/designkonzept.md`; bei Widerspruch gilt das Konzept, außer beim Look: Stil (Low Poly), Licht, Farben, Wasser und Schattierung stehen hier; die älteren Angaben im Konzept (Comic mit Kontur, Wasser und Licht in Abschnitt 1 und 2) sind dadurch überholt.
 
 ## Grundsätze
 
+- **Low Poly + warmes Licht + Pastell (Mattis, 16.12., gewählt aus dem Prototyp lowpoly).** Grundform Low-Poly: sichtbare Facetten (eine Normale je Fläche) an Gelände, Figuren, Bäumen, Bergen, Felsen und Wasser, klare einfache Geometrie, Figuren wie bemaltes Holz. Dazu Licht und Stimmung einer tief stehenden Sonne: warm, weiche Schatten, Pastell-Palette leicht entsättigt, ein Hauch Dunst. Wenig Kleinkram: nur wenige facettierte Büsche, keine ausgefransten Ränder, keine Tiefenunschärfe.
 - **Warm statt kühl.** Licht wie später Nachmittag bis früher Abend, warm; Schatten sind weich und braun, nicht schwarz oder blau.
 - **Gedeckt und ernst statt grell (Mattis, 17.12.).** Natürliche, geerdete Töne, entsättigt; kein Neon, keine reinen Primärfarben. Akzentfarben sparsam.
 - **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung, Pergament. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
-- **Etwas realistischer, ohne Konturen (Mattis, 17.12.).** Keine schwarzen Umrandungen mehr (weder an Figuren, Requisiten, Symbolen noch Chips). Weiches, natürliches Licht mit echten Schatten statt harter Toon-Stufen. Die Formen bleiben einfach und leicht übertrieben (dicke Dächer, große Türen), freundlich und lesbar, nicht fotorealistisch. Ersetzt den Comic-Look vom 16.12.
+- **Ohne Konturen (Mattis, 17.12.).** Keine schwarzen Umrandungen (weder an Figuren, Requisiten, Symbolen noch Chips). Weiches Licht mit echten Schatten statt harter Toon-Stufen. Die Formen bleiben einfach und leicht übertrieben (dicke Dächer, große Türen), freundlich und lesbar, nicht fotorealistisch.
 - **Lesbar vor schön.** Jede Landschaft und jeder Rohstoff ist an Form *und* Farbe erkennbar, auch ohne Farbsehen.
 
 ## Farbpalette
@@ -34,17 +35,17 @@ Quelle im Code: `scripts/ui/ui_theme.gd`.
 
 | Landschaft | Grundfarbe | Oberfläche (Shader) | Requisit am Rand |
 | --- | --- | --- | --- |
-| Wald | `#2b4a2a` (tiefes Tannengrün, dunkelste Stufe) | dunkles Gras, Moosflecken | Leitmerkmal Tannen; Tanne groß/klein, Laubbaum, Holzstapel mit Stumpf und Axt |
-| Hügel | `#86432c` (Terrakotta-Rotbraun, mittel) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
-| Weide | `#9fbe6a` (helles Wiesengrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog |
-| Acker | `#cfa044` (warmes Weizengold) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
-| Gebirge | `#737c87` (kühles Schiefergrau, mittel) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei einfache graue Steinbrocken (keine Kristalle). Kein Stollen. |
-| Wüste | `#a78c66` (Brett-Sand, dunkler warmer Sand), Flanke `#6f5a3e` | kräftige Dünenwellen mit hellen Kämmen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
-| Meer | `#163f4a` (tiefes Petrol) draußen; Flachwasser ohne feste Farbe: klares Wasser über Sandgrund, Verlauf nach Tiefe (Beer-Lambert: Sand → Türkis → Grünblau → Petrol), keine Kante; Strand in Brett-Sand, fällt flach unter die Wasserlinie | Wellennormalen in drei Skalen, Himmelsspiegelung, Sonnenglitzern; gedämpfter Schaumsaum am Strand läuft auf und zieht zurück; nur feine, seltene Schaumkronen draußen | keins |
+| Wald | `#5b7446` (Moosgrün, dunkelste Stufe) | dunkles Gras, Moosflecken | Leitmerkmal Tannen; Tanne groß/klein, Laubbaum, Holzstapel mit Stumpf und Axt |
+| Hügel | `#b0705a` (gedämpftes Ziegelrot, mittel) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
+| Weide | `#a8c27e` (helles Wiesengrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog; wenige facettierte Büsche |
+| Acker | `#dbbd72` (weiches Weizengold) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
+| Gebirge | `#9b9a95` (weiches Steingrau, mittel) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei einfache graue Steinbrocken (keine Kristalle). Kein Stollen. |
+| Wüste | `#dcc7a1` (Sandbeige, hellste Stufe), Flanke `#6f5a3e` | kräftige Dünenwellen mit hellen Kämmen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
+| Meer | klares, ruhiges Türkis (`#62bab5` flach, `#2e7d88` tief); Flachwasser ohne feste Farbe: klares Wasser über Sandgrund, Verlauf nach Tiefe (Beer-Lambert, wenig Absorption), keine Kante; Strand in Brett-Sand, fällt flach unter die Wasserlinie | sanfte, facettierte Wellen (Normale je Fläche des Wellengitters), Himmelsspiegelung, weicher Glanz; wenig heller Schaum am Strand | keins |
 
-**Brett-Sand** `#a78c66` (`BOARD_SAND`): Fugen zwischen den Feldern, Inselrand (Strand) und Wüste in einem dunkleren, warmen Sandton, keine weißen Zwischenräume (Mattis, 16.12.). Hell bleiben nur Figurensockel (`#f2ead6`) und Zahlenchips, damit sie sich abheben.
+**Brett-Sand** `#cdb994` (`BOARD_SAND`): Fugen zwischen den Feldern und Inselrand (Strand) in einem warmen Sandbeige, keine weißen Zwischenräume (Mattis, 16.12.). Die Wüste ist etwas heller. Hell bleiben nur Figurensockel (`#f2ead6`) und Zahlenchips, damit sie sich abheben.
 
-Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `assets/shaders/terrain.gdshader`.
+Quelle im Code: `TERRAIN_COLORS` und `BUSH_COLORS` in `scripts/view/board_view.gd`, Muster, Facetten und Kontaktschatten in `assets/shaders/terrain.gdshader`.
 
 ### Rohstoffe
 
@@ -92,11 +93,11 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 
 - **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.
 - **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Textflächen.
-- **Bemalte Oberflächen:** gedeckte, entsättigte Farben (Modelle Sättigung 0,72–0,8 im Shader, Bild 0,96 bei Kontrast 1,16), keine Neonfarben, keine reinen Primärfarben.
-- **Wasser:** einziges Material mit niedriger Rauheit (ca. 0,16, Schaum 0,75), sanft bewegt; empfängt keine Schatten (`assets/shaders/sea.gdshader`).
-- **Licht:** früher Abend, Hauptlicht warm (`#ffd9ad`, 42° hoch) mit weichen Schatten, schwaches kühles Fülllicht, Umgebungslicht vom Himmel, ACES-Tonemapping. Kontrastreich (Mattis, 16.12.): Sonne 1,75 gegen Umgebungslicht 0,36, Weißpunkt 6, leichte Farbkorrektur statt Grauschleier; Figuren auf hellem Sockel mit deutlichem Bodenschatten. Figurenfarben werden im linearen Raum gegen das warme Licht ausgeglichen (`PIECE_LIGHT`, 1 / 0,86 / 0,7) und die Modelltextur vor dem Einfärben entsättigt, damit die Volksfarbe aus balance.json im Bild ankommt (Purpur nicht magenta). Glühen nur für Markierungen.
-- **Messbarer Kontrast** (Test `test_palette_contrast`): Landschaften paarweise mindestens ΔE 25 (CIE-Lab) auseinander, Helligkeitsspanne mindestens 44 L* (Wald < Lehm < Gebirge < Wüste < Acker/Weide); Volksfarben mindestens ΔE 24 zu jeder Landschaft; Sandrand mindestens 30 L* heller als das Meer; Fugen, Rand und Wüste im Brett-Sand (höchstens 65 L*); Schaumlinie höchstens 80 L*; Figurensockel mindestens 25 L* heller als der Sand.
-- **Keine Konturen, kein Toon:** Figuren und Requisiten nutzen weiches Standardlicht (`toon.gdshader`, `prop_toon.gdshader`, Namen historisch). Chips haben einen Holzrand statt eines schwarzen Rings, Auswahlringe einen halbdurchsichtigen Schatten.
+- **Bemalte Oberflächen:** Pastell, leicht entsättigt (Modelle Sättigung 0,72–0,8 im Shader, dunkle Töne leicht angehoben, matt; Bild 0,9 bei Kontrast 1,06), keine Neonfarben, keine reinen Primärfarben.
+- **Wasser:** einziges Material mit Glanz (Rauheit 0,32, Schaum 0,75), facettierte sanfte Wellen; empfängt keine Schatten (`assets/shaders/sea.gdshader`).
+- **Licht:** tief stehende Sonne am Nachmittag, warm (`#ffd3a3`, 30° hoch, Stärke 2,15) mit langen, sehr weichen Schatten (nie schwarz, Deckkraft 0,9), kühles Fülllicht von der Gegenseite, helles Umgebungslicht vom pastelligen Himmel (0,45), Filmic-Tonemapping, sanftes Bloom (Softlight) und ein Hauch warmer Dunst. Umgebungsverdeckung zeichnet der Gelände-Shader (Kontaktschatten unter Requisiten, dunklere Fugen), weil der Mobile-Renderer kein SSAO hat. Figuren auf hellem Sockel mit deutlichem Bodenschatten. Figurenfarben werden im linearen Raum gegen das warme Licht ausgeglichen (`PIECE_LIGHT`, 1 / 0,86 / 0,7) und die Modelltextur vor dem Einfärben entsättigt, damit die Volksfarbe aus balance.json im Bild ankommt (Purpur nicht magenta). Glühen nur für Markierungen.
+- **Messbarer Kontrast** (Test `test_palette_contrast`): Landschaften paarweise mindestens ΔE 20 (CIE-Lab) auseinander, Helligkeitsspanne mindestens 35 L* (Wald < Lehm < Gebirge < Weide < Acker < Wüste); Volksfarben mindestens ΔE 20 zu jeder Landschaft; Sandrand mindestens 15 L* heller als das Meer; Fugen und Rand im Brett-Sand, Wüste heller; Figurensockel mindestens 15 L* heller als der Sand.
+- **Keine Konturen, kein Toon:** Figuren und Requisiten nutzen weiches Standardlicht mit Facetten und sanftem Gegenlicht am Rand (`toon.gdshader`, `prop_toon.gdshader`, Namen historisch). Chips haben einen Holzrand statt eines schwarzen Rings, Auswahlringe einen halbdurchsichtigen Schatten.
 
 ## Formen
 

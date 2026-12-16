@@ -10,6 +10,12 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, hint_default_
 uniform float saturation : hint_range(0.5, 2.0) = 0.8;
 uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 
+// Low-Poly (bemaltes Holz mit sichtbaren Flächen): eine Normale je Fläche aus den Bildschirmableitungen (zur Kamera gedreht).
+vec3 flat_normal(vec3 v) {
+	vec3 n = normalize(cross(dFdx(v), dFdy(v)));
+	return n.z < 0.0 ? -n : n;
+}
+
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb;
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
@@ -17,7 +23,11 @@ void fragment() {
 	// Volksfarbe nicht verschieben, nur ihre Helligkeit bleibt als Schattierung.
 	c = mix(vec3(g), c, saturation * (1.0 - tint.a));
 	c = mix(c, tint.rgb * (0.62 + 0.55 * g), tint.a);
-	ALBEDO = c;
-	ROUGHNESS = 0.78;
-	SPECULAR = 0.25;
+	// Matt und pastellig wie bemaltes Holz (dunkle Töne leicht angehoben), sanftes Gegenlicht am Rand.
+	ALBEDO = c * 0.92 + vec3(0.05, 0.045, 0.04);
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.1;
+	RIM = 0.25;
+	RIM_TINT = 0.6;
+	NORMAL = flat_normal(VERTEX);
 }

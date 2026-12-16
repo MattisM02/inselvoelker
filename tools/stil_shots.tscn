@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/stil_shots.gd" id="1_stil"]
+
+[node name="StilShots" type="Node"]
+script = ExtResource("1_stil")

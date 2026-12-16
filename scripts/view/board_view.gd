@@ -51,11 +51,11 @@ const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² =
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
 ## Brett im Wasser: Sandrand (Brett-Sand) um die Felder, flach abfallend unter die Wasserlinie; Flachwasser,
 ## Sandgrund und Brandung zeichnet der Meer-Shader.
-## Brett-Sand: Fugen zwischen den Feldern, Inselrand und Wüste in einem dunkleren, warmen Sandton (keine
-## weißen Zwischenräume); helle Figurensockel und Zahlenchips heben sich davon ab.
-const BOARD_SAND := Color("#a78c66")
-const BEACH_COLOR := BOARD_SAND  # Strand: Sand gegen das dunkle Meer
-const FOAM_COLOR := Color("#a8c0b0")  # gedämpfter Schaum (Brandung im Meer-Shader): kein weißes Band
+## Brett-Sand: Fugen zwischen den Feldern und Inselrand in einem warmen Sandbeige (keine weißen
+## Zwischenräume); helle Figurensockel und Zahlenchips heben sich davon ab.
+const BOARD_SAND := Color("#cdb994")
+const BEACH_COLOR := BOARD_SAND  # Strand: Sand gegen das türkise Meer
+const FOAM_COLOR := Color("#f1efe4")  # heller, sparsamer Schaum (Brandung im Meer-Shader, foam_amount 0,5)
 const BEACH_W := 0.06  # flacher Strand rund um die Felder
 const BEACH_SLOPE_W := 0.45  # schräger Strand bis unter Wasser (Wasserlinie vor den Häfen)
 const BEACH_FOOT_H := SEA_H - 0.16  # Fuß des Strands unter der Wasserlinie (Wasserlinie bei Eckradius ~1,25)
@@ -96,17 +96,20 @@ const TERRAIN_IDS := {
 }
 const ICON_SIZE := 0.15  # Kantenlänge des Rohstoffsymbols oben auf dem Chip
 
+## Low-Poly-Brett mit warmem, tiefem Licht und Pastell-Palette (docs/stil.md; Mattis, 16.12.): Moosgrün,
+## Sandbeige, weiches Steingrau, gedämpftes Ziegelrot; leicht entsättigt, klare Helligkeitsstufen (Wald dunkel,
+## Lehm und Gebirge mittel, Weide/Acker/Wüste hell).
 const TERRAIN_COLORS := {
-	# Gedeckte, natürliche Töne (docs/stil.md), aber mit klaren Helligkeitsstufen, damit sich Felder trennen:
-	# Wald dunkel, Lehm mittel, Gebirge mittel-kühl, Weide und Acker hell, Wüste am hellsten.
-	"forest": Color("#2b4a2a"),  # tiefes Tannengrün (dunkelste Stufe)
-	"hills": Color("#86432c"),  # Terrakotta-Rotbraun (mittlere Stufe)
-	"pasture": Color("#9fbe6a"),  # helles Wiesengrün
-	"fields": Color("#cfa044"),  # warmes Weizengold
-	"mountains": Color("#737c87"),  # kühles Schiefergrau
-	"desert": BOARD_SAND,  # Brett-Sand; als Feld erkennbar an Dünen, Relief und Flanke
-	"sea": Color("#163f4a"),  # tiefes Blaugrün
+	"forest": Color("#5b7446"),  # Moosgrün (dunkelste Stufe)
+	"hills": Color("#b0705a"),  # gedämpftes Ziegelrot
+	"pasture": Color("#a8c27e"),  # helles Wiesengrün
+	"fields": Color("#dbbd72"),  # weiches Weizengold
+	"mountains": Color("#9b9a95"),  # weiches Steingrau
+	"desert": Color("#dcc7a1"),  # Sandbeige (heller als der Strand)
+	"sea": Color("#4f9aa0"),
 }
+## Wenige facettierte Büsche auf Weide und Wald (Low-Poly, kein dichtes Gras).
+const BUSH_COLORS := {"pasture": Color("#a3c274"), "forest": Color("#6f8d4c")}
 
 var _game = null
 var _board = null
@@ -230,11 +233,17 @@ func build(game) -> void:
 		_build_hex(i)
 	for i in _board.harbors.size():
 		_build_harbor(i)
+	_build_flora()
 	# Gleiche Meshes mit gleichem Material: ein Draw Call statt vieler (Budget 120).
 	_batch(_static, _static)
 	_build_smoke()
 	_build_camera()
 	sync(game)
+
+
+## Farbe einer Landschaft.
+func terrain_color(terrain: String) -> Color:
+	return TERRAIN_COLORS.get(terrain, Color.MAGENTA)
 
 
 ## Gleicht Straßen, Gebäude und Sturm mit dem Spielstand ab: nur Geändertes wird gebaut bzw. entfernt.
@@ -1069,36 +1078,46 @@ func _clear(n: Node) -> void:
 		c.queue_free()
 
 
+## Weiches, warmes Licht einer tief stehenden Sonne mit langen, weichen Schatten; pastelliger Himmel,
+## helles Umgebungslicht (weiche Kontraste), Filmic-Tonemapping, leicht entsättigt, sanftes Bloom und ein Hauch
+## warmer Dunst. SSAO/SDFGI gibt es im Mobile-Renderer nicht: die Umgebungsverdeckung zeichnet der
+## Gelände-Shader (Kontaktschatten unter Requisiten, dunklere Fugen), wie eingebacken und ohne Mehrkosten.
 func _build_environment() -> void:
 	var env := Environment.new()
-	# Himmel gedeckt: graublau oben, warmer heller Dunst am Horizont; das Meer reicht bis dorthin.
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#56789a")
-	sky_mat.sky_horizon_color = Color("#d6cdb8")
-	sky_mat.ground_horizon_color = Color("#5e8a88")
-	sky_mat.ground_bottom_color = Color("#163f4a")
-	sky_mat.sun_angle_max = 1.0
+	sky_mat.sky_top_color = Color("#8db3cf")
+	sky_mat.sky_horizon_color = Color("#f2e0c6")
+	sky_mat.ground_horizon_color = Color("#a8cbc3")
+	sky_mat.ground_bottom_color = Color("#3d8088")
+	sky_mat.sun_angle_max = 8.0
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	# Natürlicheres Licht (docs/stil.md): Umgebungslicht vom Himmel, warmes, leicht abendliches Sonnenlicht,
-	# ACES-Tonemapping, Farben entsättigt; bleibt hell genug und lesbar.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	# Mehr Hell-Dunkel: Sonne stärker, Umgebungslicht schwächer; Weißpunkt höher, damit Lichter nicht
-	# ausbleichen; leichte Farbkorrektur statt Grauschleier (Sättigung knapp unter 1, Kontrast hoch).
-	env.ambient_light_sky_contribution = 0.6
-	env.ambient_light_color = Color("#f3dcc0")
-	env.ambient_light_energy = 0.36
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.04
-	env.tonemap_white = 6.0
+	env.ambient_light_sky_contribution = 0.7
+	env.ambient_light_color = Color("#f6e4cc")
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 5.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.96
-	env.adjustment_contrast = 1.16
+	env.adjustment_saturation = 0.9
+	env.adjustment_contrast = 1.06
 	env.glow_enabled = true
-	env.glow_intensity = 0.25
-	env.glow_hdr_threshold = 1.4
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 0.85
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.fog_enabled = true
+	env.fog_light_color = Color("#efdcc4")
+	env.fog_density = 0.0018
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.1
+	# Echte SSAO nur im Forward+-Renderer (Vergleich: --rendering-method forward_plus); Mobile ignoriert es.
+	env.ssao_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssao_radius = 0.5
+	env.ssao_intensity = 1.2
 	var we := WorldEnvironment.new()
 	we.name = "Environment"
 	we.environment = env
@@ -1106,22 +1125,112 @@ func _build_environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color("#ffd9ad")  # warm, leicht abendlich
-	sun.light_energy = 1.75
+	sun.light_color = Color("#ffd3a3")  # warmes Nachmittagslicht
+	sun.light_energy = 2.15
 	sun.shadow_enabled = true
-	sun.shadow_blur = 2.5  # weiche Schattenkanten
-	sun.light_angular_distance = 1.5
+	sun.shadow_blur = 4.0  # sehr weiche Schattenkanten
+	sun.light_angular_distance = 3.0
+	sun.shadow_opacity = 0.9  # Schatten nie schwarz, Umgebungslicht hellt auf
 	sun.directional_shadow_max_distance = 40.0
-	sun.rotation_degrees = Vector3(-42, -35, 0)
+	sun.rotation_degrees = Vector3(-30, -55, 0)  # tiefer Sonnenstand, lange Schatten
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_static.add_child(sun)
 
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
-	fill.light_color = Color("#a9bccf")
-	fill.light_energy = 0.14
-	fill.rotation_degrees = Vector3(-35, 150, 0)
+	fill.light_color = Color("#bccbdb")  # kühles Himmelslicht von der Gegenseite
+	fill.light_energy = 0.25
+	fill.rotation_degrees = Vector3(-40, 130, 0)
 	_static.add_child(fill)
+
+
+## Wenige facettierte Büsche auf Weide und Wald (Low-Poly, kein dichtes Gras; ohne Schatten, wiegen im Wind).
+## Feste Saat je Feld, frei von Chip-Terrasse, Randzone (Straßen, Gebäude) und Requisiten.
+func _build_flora() -> void:
+	var bushes: Array = []
+	var rng := RandomNumberGenerator.new()
+	for i in _board.hexes.size():
+		var h = _board.hexes[i]
+		if not h.land or not BUSH_COLORS.has(h.terrain):
+			continue
+		var terrain: String = h.terrain
+		var terrace := int(h.number) > 0
+		rng.seed = 9173 + i * 31
+		var avoid: Array = []
+		for e in PROP_LAYOUT.get(terrain, []):
+			avoid.append(e[1])
+		var base: Color = BUSH_COLORS[terrain]
+		for k in (7 if terrain == "pasture" else 4):
+			var p := Vector2.ZERO
+			var ok := false
+			for _t in 10:
+				p = Vector2(rng.randf_range(-0.78, 0.78), rng.randf_range(-0.78, 0.78))
+				if hex_r(p.x, p.y) > 0.78 or (terrace and p.distance_to(TERRACE_C) < TERRACE_FLAT):
+					continue
+				ok = avoid.all(func(a): return p.distance_to(a) > 0.11)
+				if ok:
+					break
+			if not ok:
+				continue
+			var y := TILE_H + relief(terrain, p.x, p.y, terrace)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.5))
+			var shade := rng.randi() % 3
+			bushes.append([Transform3D(b, _v3(h.pos + p, y - 0.005)), base.lightened(0.08 * (shade - 1)) if shade != 1 else base])
+	# Je Farbe ein MultiMesh mit eigenem Material (Farbe als albedo; ein Draw Call je Farbe).
+	var groups := {}
+	for item in bushes:
+		var key := "bush_" + (item[1] as Color).to_html()
+		if not groups.has(key):
+			groups[key] = [[], _flora_mat(item[1])]
+		groups[key][0].append(item[0])
+	for key in groups:
+		var list: Array = groups[key][0]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _shared("bush", _bush_mesh)
+		mm.instance_count = list.size()
+		for k in list.size():
+			mm.set_instance_transform(k, list[k])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = key.capitalize().replace(" ", "")
+		mmi.multimesh = mm
+		mmi.material_override = groups[key][1]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_static.add_child(mmi)
+
+
+## Material für Büsche: Requisiten-Shader mit Wind, Farbe als albedo (im Cache, damit set_calm wirkt).
+func _flora_mat(col: Color) -> ShaderMaterial:
+	var key := "flora_" + col.to_html()
+	if not _mat_cache.has(key):
+		var t := ShaderMaterial.new()
+		t.shader = PROP_TOON_SHADER
+		t.set_shader_parameter("wind", 0.35)
+		t.set_shader_parameter("saturation", 0.9)
+		t.set_shader_parameter("albedo", col)
+		_mat_cache[key] = t
+	return _mat_cache[key]
+
+
+## Low-Poly-Büschel: zwei flache, facettierte Kegel (5 Seiten) nebeneinander, unten dunkler.
+static func _bush_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blob in [[Vector3(-0.015, 0, 0.005), 0.042, 0.06], [Vector3(0.025, 0, -0.01), 0.032, 0.045]]:
+		var c: Vector3 = blob[0]
+		var r: float = blob[1]
+		var h: float = blob[2]
+		var top := c + Vector3(0, h, 0)
+		for k in 5:
+			var a0 := k * TAU / 5.0 + 0.3
+			var a1 := a0 + TAU / 5.0
+			var p0 := c + Vector3(cos(a0) * r, 0.006, sin(a0) * r)
+			var p1 := c + Vector3(cos(a1) * r, 0.006, sin(a1) * r)
+			for v in [p1, p0, top]:
+				st.set_color(Color(0.7, 0.7, 0.68) if v != top else Color(1.08, 1.08, 1.04))
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 
 ## Drei Möwen kreisen über dem Wasser rund um die Insel.
@@ -1273,9 +1382,17 @@ func _build_sea() -> void:
 	m.set_shader_parameter("land_count", centers.size())
 	m.set_shader_parameter("shore_apothem", _shore_radius() * 0.866)
 	# Sandgrund im Flachwasser: heller, feiner Sand des Strands (unter Wasser türkis gefiltert, nicht braun).
-	var wet := BEACH_COLOR.lightened(0.18)
-	m.set_shader_parameter("sand", wet)
+	m.set_shader_parameter("sand", BOARD_SAND.lightened(0.12))
 	m.set_shader_parameter("foam_color", FOAM_COLOR)
+	# Klares, ruhiges Wasser: hell-türkis, wenig Absorption (Grund lange sichtbar), weiche Wellen, wenig Schaum.
+	m.set_shader_parameter("deep", Color("#2e7d88"))
+	m.set_shader_parameter("body", Color("#62bab5"))
+	m.set_shader_parameter("absorb", Vector3(1.5, 0.55, 0.42))
+	m.set_shader_parameter("wave_strength", 0.45)
+	m.set_shader_parameter("foam_amount", 0.5)
+	m.set_shader_parameter("gloss_rough", 0.32)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
+	# Low-Poly: facettierte, sanfte Wellen (höhere Vertex-Wellen auf dem groben Gitter, eine Normale je Fläche).
+	m.set_shader_parameter("amplitude", 0.07)
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1289,7 +1406,7 @@ func _build_base() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Beach"
 	mi.mesh = _land_skirt_mesh(1.0 + BEACH_W, 1.0 + BEACH_W + BEACH_SLOPE_W, TILE_H - 0.02, BEACH_FOOT_H)
-	mi.material_override = _matte(BEACH_COLOR, 0.95)
+	mi.material_override = _matte(BOARD_SAND, 0.95)
 	_static.add_child(mi)
 
 
@@ -1530,7 +1647,7 @@ func _touches_land(i: int) -> bool:
 
 func _make_tile(terrain: String, terrace := true) -> Node3D:
 	var root := Node3D.new()
-	var col: Color = TERRAIN_COLORS.get(terrain, Color.MAGENTA)
+	var col: Color = terrain_color(terrain)
 	var top := SEA_H if terrain == "sea" else TILE_H
 	var m := MeshInstance3D.new()
 	if not _meshes.has("prism_%.2f" % top):
@@ -2009,6 +2126,19 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	m.set_shader_parameter("side_color", FLANK_COLORS.get(terrain, col * 0.6))
 	if terrain == "mountains":
 		m.set_shader_parameter("snow_h", TILE_H + 0.78 * relief_max(terrain))
+	# Kontaktschatten unter den Requisiten (gleiche Lage in jedem Feld dieser Landschaft).
+	var spots := PackedVector3Array()
+	if _has_props(terrain):
+		for e in PROP_LAYOUT[terrain]:
+			var at: Vector2 = e[1]
+			var size: float = float(e[3]) if e.size() > 3 else 1.0
+			spots.append(Vector3(at.x, at.y, (0.2 if PROP_SHADOW.has(e[0]) else 0.13) * size))
+	else:
+		for at in PROP_SPOTS:
+			spots.append(Vector3(at.x, at.y, 0.18))
+	spots.resize(mini(spots.size(), 16))
+	m.set_shader_parameter("ao_spots", spots)
+	m.set_shader_parameter("ao_count", spots.size())
 	_mat_cache[key] = m
 	return m
 
