@@ -85,7 +85,7 @@ Quelle: `data/balance.json`. Jedes Volk hat zusätzlich eine Form (Kreis, Dreiec
 
 Budget je Bereich: `docs/credit_plan.md`. Jede Generierung mit Bereich in `assets/credits_log.csv`.
 
-- Vorgehen nach SPEC.md, Abschnitt „Assets mit Higgsfield“ und „Freigabe per Storyboard“.
+- Vorgehen nach SPEC.md, Abschnitt „Assets mit Higgsfield“ und „Freigabe per Storyboard“. Die Freigabe ist ohne Ausnahme Pflicht. Einmalig und abgelaufen: In der Nacht 16./17.12. (bis 8:30) hatte Mattis ausdrücklich ohne Storyboard freigegeben; die Generierungen dieser Nacht stehen mit „Freikarte Nacht“ in `assets/credits_log.csv`.
 - **3D (Standard ab 16.12.): Bild zu 3D.** Erst ein 2D-Konzeptbild (GPT Image 2.6, 1k, 1 Credit), nach Mattis’ OK daraus 3D mit Tripo H3.1 Image-to-3D, `face_limit` 1.500, PBR aus. Gilt für Figuren, neue Feld-Requisiten und Deko (siehe `docs/credit_plan.md`). Ein Einzelobjekt je Auftrag; mehrere Aufträge dürfen parallel laufen.
 - Die ersten sechs Feld-Requisiten (deco_*) entstanden noch mit Tripo Text-to-3D. Ganze Feldplatten nie erzeugen lassen (Tripo macht daraus Ringe oder stellt sie hochkant), die Platte kommt aus dem Code.
 - **Bewährter Bild-Prompt (Requisiten und Objekte):** wie der Figuren-Prompt, aber „Simple cartoon-style prop …, few details, …, no text, no logo, no base plate“ und danach „Prop: …“.
