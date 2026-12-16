@@ -191,8 +191,10 @@ func _tutorial_step() -> String:
 			return "Pause im Tutorial schließt nicht."
 		return ""
 	var sounds_before := _ui_sounds(&"accept")
+	# Wirft A die Würfel, gibt es den Würfelklang statt des Bestätigungstons (_press prüft das).
+	var throws: bool = Audio.quiet_accept.is_valid() and Audio.quiet_accept.call()
 	_press(&"accept")
-	if _ui_sounds(&"accept") != sounds_before + 1:
+	if not throws and _ui_sounds(&"accept") != sounds_before + 1:
 		return "Kein Menüton im Tutorial."
 	return ""
 
@@ -203,8 +205,15 @@ func _ui_sounds(cmd: StringName) -> int:
 
 
 func _press(cmd: StringName) -> void:
+	# Kein Piepen beim Würfeln: wirft A die Würfel, darf kein Bestätigungston kommen.
+	var throws: bool = cmd == &"accept" and Audio.quiet_accept.is_valid() and Audio.quiet_accept.call()
+	var confirms := _ui_sounds(&"accept")
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
 	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
+	if throws:
+		_dice_presses += 1
+		if _ui_sounds(&"accept") != confirms:
+			_dice_beeps += 1
 
 
 func _process(_delta: float) -> void:
@@ -540,14 +549,21 @@ func _shot(label: String) -> void:
 		_finish("FEHLER: Screenshot %s nicht gespeichert (%s)" % [path, error_string(err)])
 
 
+## A-Drücke, die Würfel warfen, und wie oft dabei trotzdem der Bestätigungston kam (muss 0 sein).
+var _dice_presses := 0
+var _dice_beeps := 0
+
+
 func _finish(msg: String) -> void:
 	# Ton: Während einer gespielten Partie müssen Spiel- und Menütöne ausgelöst worden sein.
 	var played: Dictionary = Audio.played
 	if msg.begins_with("OK") and _max_turn >= 2:
-		for s in ["dice", "build_settlement", "build_road", "ui_confirm"]:
+		for s in ["dice_shake", "dice", "dice_roll", "dice_settle", "build_settlement", "build_road", "ui_confirm"]:
 			if int(played.get(s, 0)) == 0:
 				msg = "FEHLER: Ton %s nie ausgelöst (gespielt: %s)" % [s, str(played)]
 				break
+	if msg.begins_with("OK") and _dice_beeps > 0:
+		msg = "FEHLER: Bestätigungston beim Würfeln (%d von %d Würfen per A)" % [_dice_beeps, _dice_presses]
 	# Headless (Dummy-Treiber) darf der echte Abspielweg nichts starten: solche Wiedergaben enden
 	# nie und hinterlassen beim Beenden „ObjectDB instances were leaked“. Hier hängt Audio im Baum.
 	if msg.begins_with("OK") and Audio.is_headless():
@@ -555,7 +571,7 @@ func _finish(msg: String) -> void:
 			if c is AudioStreamPlayer and c.is_inside_tree() and c.playing:
 				msg = "FEHLER: Headless läuft ein Abspieler (%s), Audio.play muss should_play beachten." % c.name
 				break
-	print("UI_FUZZ Töne: ", played)
+	print("UI_FUZZ Töne: ", played, " · Würfe per A: %d, davon mit Bestätigungston: %d" % [_dice_presses, _dice_beeps])
 	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms (Partiestart/Laden %d ms)" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms, _slowest_load_ms])
 	print("UI_FUZZ ", msg)
 	set_process(false)

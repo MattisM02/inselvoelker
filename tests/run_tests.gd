@@ -1436,6 +1436,26 @@ func test_audio_sounds() -> void:
 	root.add_child(a)
 	a.play("dice")
 	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	# Würfelklang: Aufpralle der Wurfanimation (Stärke 1 / 0,55 / 0,3) klingen nacheinander nach Aufprall,
+	# Rollen und Ausrollen; kein synthetischer Piepton, alles Kenney-Würfelaufnahmen (CC0).
+	eq(AudioScript.dice_sound(1.0), "dice", "erster Aufprall")
+	eq(AudioScript.dice_sound(0.55), "dice_roll", "zweiter Aufprall: Rollen")
+	eq(AudioScript.dice_sound(0.3), "dice_settle", "dritter Aufprall: Ausrollen")
+	for n in ["dice", "dice_shake", "dice_roll", "dice_settle"]:
+		check(AudioScript.NAMES.has(n), "%s ist ein bekannter Ton" % n)
+		check(lic.contains("`%s.ogg` | Kenney casino-audio" % n), "%s aus Kenney casino-audio (Würfelaufnahme)" % n)
+	a.play_dice_shake()
+	a.play_dice_hit(0.3)
+	a.play_dice_hit(0.3)  # zweiter Würfel im selben Moment: kein doppelter Klang
+	check(int(a.played.get("dice_shake", 0)) == 1 and int(a.played.get("dice_settle", 0)) == 1, "Schütteln und Ausrollen zählen, je Aufprall einmal")
+	# Kein Bestätigungston, solange A die Würfel wirft; sonst schon.
+	a.quiet_accept = func() -> bool: return true
+	a._on_input(0, &"accept")
+	eq(int(a.played.get("ui_confirm", 0)), 0, "kein Piepen beim Würfeln")
+	a.quiet_accept = func() -> bool: return false
+	a._on_input(0, &"accept")
+	eq(int(a.played.get("ui_confirm", 0)), 1, "Bestätigungston sonst wie gewohnt")
+	a.quiet_accept = Callable()
 	# Headless (Dummy-Treiber) darf nichts abspielen: Wiedergaben enden dort nie und blieben beim
 	# Beenden als Speicherrest im Log („ObjectDB instances were leaked“).
 	check(AudioScript.is_headless(), "Tests laufen headless")
