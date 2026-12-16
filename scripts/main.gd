@@ -13,6 +13,7 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const TestSetup = preload("res://scripts/ui/test_setup.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -133,6 +134,9 @@ func _show_menu() -> void:
 		settings = menu.settings
 		_start_tutorial.call_deferred())
 	menu.quit_requested.connect(func(): Audio.quit_game())
+	menu.test_requested.connect(func(device: int, values: Dictionary):
+		settings = menu.settings
+		start_test_game.call_deferred(device, values))
 
 
 func _show_lobby() -> void:
@@ -149,6 +153,18 @@ func _show_lobby() -> void:
 	_lobby_layer.add_child(lobby)
 	lobby.start_requested.connect(_start_game)
 	lobby.back_requested.connect(_show_menu.call_deferred)
+	lobby.test_requested.connect(func(device: int, people: String):
+		var v: Dictionary = MainMenu.test_values.duplicate()
+		v.mode = "bots"
+		v.people = people
+		v.board = lobby.get_options().board
+		start_test_game.call_deferred(device, v))
+
+
+## Testpartie: ein Gerät gegen Computer (oder reihum für alle); nach dem Ende zurück ins Hauptmenü.
+func start_test_game(device: int, values: Dictionary) -> void:
+	var built: Array = TestSetup.build(device, values)
+	_start_game(built[0], built[1])
 
 
 func _start_game(seats: Array, options: Dictionary) -> void:
@@ -157,7 +173,7 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	_fade_in()
 	_game = GameScreen.new()
 	add_child(_game)
-	_game.finished.connect(_show_lobby.call_deferred)
+	_game.finished.connect((_show_menu if options.get("test", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
 	_game.start(seats, options, game_seed)
 

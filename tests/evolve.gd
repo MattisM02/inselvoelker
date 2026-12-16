@@ -15,7 +15,7 @@ extends SceneTree
 ## Fortschritt in user://evolve/evolve.log, beste Gewichte in data/bot_weights.json.
 
 const Sim = preload("res://tests/sim.gd")
-const Bot = preload("res://tests/bot.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
 
 const DEFAULT_DIR := "user://evolve"
 const DEFAULT_OUT := "res://data/bot_weights.json"

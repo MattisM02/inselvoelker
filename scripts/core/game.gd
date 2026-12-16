@@ -136,6 +136,32 @@ func is_setup() -> bool:
 	return phase == Phase.SETUP_SETTLEMENT or phase == Phase.SETUP_ROAD
 
 
+# --- Debug (nur Testpartie) ----------------------------------------------------
+
+## Gibt Spieler p bis zu n Karten jedes Rohstoffs aus der Bank (die Bank bleibt stimmig).
+func debug_give(p: int, n: int) -> Dictionary:
+	if phase == Phase.GAME_OVER or p < 0 or p >= players.size():
+		return _fail("Jetzt nicht möglich.")
+	var gained := Res.empty()
+	for r in Res.COUNT:
+		var k: int = mini(n, int(bank[r]))
+		bank[r] -= k
+		players[p].res[r] += k
+		gained[r] = k
+	_emit("debug_give", {"player": p, "gained": gained})
+	return _ok()
+
+
+## Beendet die Partie sofort mit Spieler p als Sieger.
+func debug_win(p: int) -> Dictionary:
+	if phase == Phase.GAME_OVER or p < 0 or p >= players.size():
+		return _fail("Jetzt nicht möglich.")
+	winner = p
+	phase = Phase.GAME_OVER
+	_emit("win", {"player": p, "vp": total_vp(p)})
+	return _ok()
+
+
 ## Baukosten eines Spielers, Volksabweichungen eingerechnet. vertex nur für Siedlungen.
 func cost_of(p: int, kind: String, vertex := -1) -> Array:
 	var base: Dictionary = cfg.get("costs", {}).get(kind, {})
