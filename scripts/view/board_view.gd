@@ -1958,6 +1958,56 @@ func _make_building(p: int, city: bool) -> Node3D:
 	return node
 
 
+## Toon-Material in einer Farbe mit Comic-Kontur (gecacht, damit gleiche Symbole zusammengefasst werden).
+func _toon_flat(col: Color, outline := 0.005) -> ShaderMaterial:
+	var key := "tf%s_%.3f" % [col.to_html(), outline]
+	if not _mat_cache.has(key):
+		var t := ShaderMaterial.new()
+		t.shader = TOON_SHADER
+		t.set_shader_parameter("albedo", col)
+		var o := ShaderMaterial.new()
+		o.shader = OUTLINE_SHADER
+		o.set_shader_parameter("width", outline)
+		t.next_pass = o
+		_mat_cache[key] = t
+	return _mat_cache[key]
+
+
+## Segel-Symbol des Seefahrerbunds: Mast, helles Segel mit Streifen in Volksfarbe, Wimpel (Ursprung am Mastfuß).
+func _make_sail_symbol(col: Color) -> Node3D:
+	var root := Node3D.new()
+	var wood := _toon_flat(Color("#5a3a1e"))
+	var mast := MeshInstance3D.new()
+	mast.mesh = _shared("sym_mast", _cyl_mesh.bind(0.012, 0.28, 6))
+	mast.material_override = wood
+	mast.position.y = 0.14
+	root.add_child(mast)
+	var yard := MeshInstance3D.new()
+	yard.mesh = _shared("sym_yard", _box_mesh.bind(Vector3(0.2, 0.018, 0.018)))
+	yard.material_override = wood
+	yard.position.y = 0.23
+	root.add_child(yard)
+	var sail := MeshInstance3D.new()
+	sail.mesh = _shared("sym_sail", _box_mesh.bind(Vector3(0.17, 0.14, 0.02)))
+	sail.material_override = _toon_flat(Color("#f6efe2"))
+	sail.position = Vector3(0, 0.155, 0.02)
+	root.add_child(sail)
+	var stripe := MeshInstance3D.new()
+	stripe.mesh = _shared("sym_stripe", _box_mesh.bind(Vector3(0.172, 0.04, 0.024)))
+	stripe.material_override = _toon_flat(col, 0.0)
+	stripe.position = Vector3(0, 0.155, 0.02)
+	root.add_child(stripe)
+	var flag := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.09, 0.05, 0.012)
+	flag.mesh = _shared("sym_flag", func(): return pm)
+	flag.material_override = _toon_flat(col)
+	flag.position = Vector3(0.045, 0.3, 0)
+	flag.rotation_degrees.z = -90
+	root.add_child(flag)
+	return root
+
+
 ## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).
 func _ground_shadow(r: float) -> MeshInstance3D:
 	if not _mat_cache.has("ground_shadow"):
@@ -2014,10 +2064,13 @@ func _roof(root: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	root.add_child(m)
 
 
-## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe.
+## Volkssymbol als kleine Spitze auf dem Gebäude, in Kontrastfarbe und Comic-Look (Toon-Licht, Kontur).
+## Seefahrerbund: kleiner Mast mit Segel in Volksfarbe statt eines Würfels.
 func _make_symbol(symbol: String, col: Color) -> Node3D:
 	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
-	var mat := _matte(Color("#2a211b") if lum > 0.6 else Color("#f6efe2"))
+	var mat := _toon_flat(Color("#2a211b") if lum > 0.6 else Color("#f6efe2"))
+	if symbol == "square":
+		return _make_sail_symbol(col)
 	var m := MeshInstance3D.new()
 	m.material_override = mat
 	match symbol:
@@ -2042,10 +2095,6 @@ func _make_symbol(symbol: String, col: Color) -> Node3D:
 			o.radial_segments = 4
 			o.rings = 2
 			m.mesh = o
-		"square":
-			var b := BoxMesh.new()
-			b.size = Vector3(0.12, 0.12, 0.12)
-			m.mesh = b
 		_:
 			return null
 	return m
