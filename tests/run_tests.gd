@@ -1865,7 +1865,7 @@ func test_mountain_peaks_no_symbols() -> void:
 	var models: Array = BoardView.PROP_LAYOUT["mountains"].map(func(e): return e[0])
 	check(models.count(BoardView.ROCK_PEAK) >= 2, "Gebirge: mindestens zwei Felsgipfel")
 	check(not models.has("prop_mine"), "Gebirge: kein Stollen mehr")
-	var mesh: ArrayMesh = BoardView._rock_peak_mesh()
+	var mesh: ArrayMesh = BoardView._rock_peak_mesh(0.0)
 	var arr := mesh.surface_get_arrays(0)
 	var top := 0.0
 	for v in arr[Mesh.ARRAY_VERTEX]:
@@ -1879,6 +1879,15 @@ func test_mountain_peaks_no_symbols() -> void:
 		elif arr[Mesh.ARRAY_VERTEX][k].y < top * 0.3:
 			rock += 1 if c.get_luminance() < 0.5 else 0
 	check(snow > 0 and rock > 0, "Gipfel: Schneekappe oben, grauer Fels unten")
+	# Detailliert: viele Facetten, mehrere Felstöne (Bänder), Geröll und Nadelbäume am Fuß.
+	check(arr[Mesh.ARRAY_VERTEX].size() / 3 >= 300, "Gipfel: mindestens 300 Facetten")
+	var tones := {}
+	for c in arr[Mesh.ARRAY_COLOR]:
+		tones[(c as Color).to_html(false)] = true
+	check(tones.size() >= 5, "Gipfel: Felsbänder, Schutt und Schnee in mindestens 5 Tönen")
+	var other: PackedVector3Array = BoardView._rock_peak_mesh(2.7).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	check(other != arr[Mesh.ARRAY_VERTEX] and models.has(BoardView.ROCK_PEAK_B), "Zwei Gipfelvarianten mit anderen Graten")
+	check(models.count(BoardView.ROCK_BOULDER) >= 3 and models.count(BoardView.ROCK_PINE) >= 3, "Geröll und Nadelbäume am Fuß")
 	# Kein Volkssymbol mehr über Gebäuden: das Gebäude besteht nur aus Modell, Sockel und Schatten.
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 5)

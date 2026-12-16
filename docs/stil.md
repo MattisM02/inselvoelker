@@ -38,7 +38,7 @@ Quelle im Code: `scripts/ui/ui_theme.gd`.
 | Hügel | `#9c5b3e` (Terrakotta-Braun) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
 | Weide | `#8ea56c` (Salbeigrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog |
 | Acker | `#c6a45c` (Ocker/Stroh) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
-| Gebirge | `#7f858c` (Schiefergrau) | Steinplatten | Leitmerkmal drei sanfte Felsgipfel mit weicher, leicht bläulicher Schneekappe (im Code, `ROCK_PEAK`); zwei kleine Erzkristalle am Rand. Kein Stollen. |
+| Gebirge | `#7f858c` (Schiefergrau) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei kleine Erzkristalle. Kein Stollen. |
 | Wüste | `#cbb78f` (Sandbeige) | Dünenwellen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
 | Meer | `#1f4f58` (tiefes Blaugrün), Flachwasser `#3a6d6b`, Strand `#cdbb93` | bewegte Wellen, gedämpfte Kämme | keins |
 
