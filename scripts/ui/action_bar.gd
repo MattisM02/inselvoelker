@@ -196,7 +196,7 @@ func _update_hint() -> void:
 		if extra != "":
 			hint += "  ·  " + extra
 	_hint.text = hint
-	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT if cur.get("enabled", true) else UITheme.WARN)
+	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT if cur.get("enabled", true) else UITheme.PARCHMENT_DIM)  # gesperrt: gedämpft, ohne Rot
 
 
 ## Schaltfläche einer Aktion (UI-Kit): gewählt Goldrand mit Schein, gesperrt matt, sonst Holz mit Messing.

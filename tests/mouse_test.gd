@@ -149,13 +149,15 @@ func test_main_menu() -> void:
 	var tut := [0]
 	menu.tutorial_requested.connect(func(): tut[0] += 1)
 	await frames(5)
-	var b: Control = menu._buttons[1]
+	# Nach Kennung statt Platz: mit Spielständen stehen „Fortsetzen“/„Spiel laden“ zusätzlich im Menü.
+	var ids: Array = menu._items.map(func(it): return it.id)
+	var b: Control = menu._buttons[ids.find("tutorial")]
 	move(center(b))
-	eq(menu._index, 1, "Zeiger über „Anleitung“ setzt den Fokus")
+	eq(menu._index, ids.find("tutorial"), "Zeiger über „Anleitung“ setzt den Fokus")
 	check(b.focused, "Knopf zeigt den Fokus")
 	click(center(b))
 	eq(tut[0], 1, "Klick auf „Anleitung“")
-	click(center(menu._buttons[2]))
+	click(center(menu._buttons[ids.find("options")]))
 	eq(menu.page, "options", "Klick auf „Optionen“ öffnet die Optionen")
 	await frames(5)
 	var o = menu._widget
