@@ -15,6 +15,7 @@ const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const Fx = preload("res://scripts/view/fx.gd")
 const NO_DEVICE := -2
 
 const P := Game.Phase
@@ -35,6 +36,8 @@ var roll_seconds := ROLL_SECONDS
 var _roll_token := 0
 var view
 var hud
+## Kurze Effekte (Bauen, Ertrag, Sturm, Handel, Jubel, Zugwechsel).
+var fx
 var _canvas: CanvasLayer
 
 ## Wessen Handkarten gerade aufgedeckt sind (-1 = niemand).
@@ -87,6 +90,9 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	hud = Hud.new()
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
+	fx = Fx.new()
+	add_child(fx)
+	fx.attach(game, view, hud)
 
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)

@@ -1,0 +1,819 @@
+extends Node
+## Spielgefühl: kurze Comic-Effekte als Rückmeldung auf das, was im Spiel passiert.
+## Hört nur auf die Ereignisse der Spiellogik und auf zwei schmale Signale von Brett und Anzeige
+## (BoardView.piece_added, Hud.overlay_shown). Jeder Effekt dauert unter 0,8 s, nimmt keine Eingaben
+## an und hält das Spiel nicht auf. Bei „Bewegung reduzieren“ (BoardView.motion_reduced) bewegt sich
+## nichts mehr: keine Flüge, kein Fallen, kein Blitz – nur kurze, ruhige Hinweise.
+## Leistung: alle 2D-Teile kommen aus festen Pools, der Staub aus wenigen wiederverwendeten Emittern.
+
+const Res = preload("res://scripts/core/res.gd")
+const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+
+## Längste erlaubte Effektdauer (Sekunden); Tests prüfen alle Zeiten dagegen.
+const MAX_SECONDS := 0.8
+## Bauen: Fallhöhe (Welt-Einheiten), Fall-, Stauch- und Nachfederzeit.
+const DROP_HEIGHT := 1.1
+const DROP_FALL := 0.24
+const DROP_SQUASH := 0.09
+const DROP_SETTLE := 0.2
+## Ertrag und Handel: Flugzeit einer Karte und größter Versatz zwischen den Karten.
+const FLY_SECONDS := 0.46
+const FLY_STAGGER := 0.2
+## Sturm bei der 7.
+const STORM_SECONDS := 0.76
+## Banner (Längster Handelsweg, Stärkste Wache, Sturm): rein, halten, raus.
+const BANNER_IN := 0.14
+const BANNER_HOLD := 0.5
+const BANNER_OUT := 0.12
+## Jubel am Spielerbanner.
+const CHEER_SECONDS := 0.7
+## Zugwechsel: Farbband und Aufploppen der Abdeckung.
+const TURN_SECONDS := 0.34
+## Pools: so viele Karten fliegen höchstens gleichzeitig, so viele Staubwolken gleichzeitig.
+const FLYER_POOL := 32
+const DUST_POOL := 3
+const STAR_COUNT := 8
+const CARD_SIZE := Vector2(30, 40)
+
+var game
+var view
+var hud
+## Ebene über der Anzeige, unter dem Pausemenü (Ebene 10).
+var layer: CanvasLayer
+var _root: Control
+
+var _flyers: Array = []  # Pool: {node, bg, icon, active, t, delay, dur, from, to_fn, on_done}
+var _counters := {}  # Ziel-Schlüssel -> {label, n, t}
+var _dust: Array = []  # CPUParticles3D
+var _dust_next := 0
+var _drops: Array = []  # {node, base_y, base_scale, t}
+var _cheers: Array = []  # {player, t, center}
+var _cheer_canvas: Control
+var _banner: PanelContainer
+var _banner_title: Label
+var _banner_text: Label
+var _banner_t := -1.0
+## Höhe der Bannermitte (Anteil der Bildhöhe): oben für Erfolge, unten beim Sturm (Wolke und Blitz oben).
+var _banner_y := 0.3
+var _storm_t := -1.0
+var _storm_cloud: Control
+var _storm_bolt: Line2D
+var _storm_flash: ColorRect
+var _storm_dark: ColorRect
+var _turn_band: ColorRect
+var _turn_panel: Control
+var _turn_t := -1.0
+var _last_sum := 0
+var _vp: Array = []
+var _bank_px := Vector2.ZERO
+## Für Tests: wie viele Effekte seit dem Start ausgelöst wurden, je Art.
+var started := {}
+
+
+func attach(game_ref, view_ref, hud_ref) -> void:
+	game = game_ref
+	view = view_ref
+	hud = hud_ref
+	layer = CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	_root = Control.new()
+	_root.name = "Fx"
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.theme = UiTheme.make_theme()
+	layer.add_child(_root)
+	_build_storm()
+	_build_banner()
+	_cheer_canvas = Control.new()
+	_cheer_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cheer_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cheer_canvas.draw.connect(_draw_cheers)
+	_root.add_child(_cheer_canvas)
+	for i in FLYER_POOL:
+		_flyers.append(_make_flyer())
+	if game != null:
+		game.event.connect(_on_event)
+		for p in game.players:
+			_vp.append(game.public_vp(p.index))
+	if view != null and view.has_signal("piece_added"):
+		view.piece_added.connect(_on_piece_added)
+	if hud != null and hud.has_signal("overlay_shown"):
+		hud.overlay_shown.connect(_on_overlay_shown)
+
+
+func reduced() -> bool:
+	return view != null and view.has_method("motion_reduced") and view.motion_reduced()
+
+
+func _count(kind: String) -> void:
+	started[kind] = int(started.get(kind, 0)) + 1
+
+
+## Gerade laufende Effekte (für Tests und die Leistungsmessung).
+func active_count() -> int:
+	var n := _drops.size() + _cheers.size()
+	for f in _flyers:
+		if f.active:
+			n += 1
+	if _storm_t >= 0.0:
+		n += 1
+	if _banner_t >= 0.0:
+		n += 1
+	if _turn_t >= 0.0:
+		n += 1
+	return n
+
+
+# --- Ereignisse -------------------------------------------------------------------
+
+func _on_event(kind: String, d: Dictionary) -> void:
+	match kind:
+		"rolled":
+			_last_sum = int(d.sum)
+			if _last_sum == 7:
+				_start_storm()
+		"produced":
+			_production(d.gains)
+		"discard_needed":
+			var names: Array = d.players.map(func(i): return _name(i))
+			_set_banner_text("Abwerfen: " + ", ".join(names))
+		"trade_done":
+			_fly_cards(_res_list(d.give), _banner_of(int(d.from)), _banner_of(int(d.to)), int(d.to))
+			_fly_cards(_res_list(d.want), _banner_of(int(d.to)), _banner_of(int(d.from)), int(d.from), 0.08)
+		"bank_trade":
+			var give: Array = []
+			for i in mini(int(d.rate), 4):
+				give.append(int(d.give))
+			_fly_cards(give, _banner_of(int(d.player)), _bank_pos, -1)
+			_fly_cards([int(d.get)], _bank_pos, _hand_or_banner(int(d.player)), int(d.player), 0.12)
+		"stolen":
+			var cards: Array = []
+			for i in clampi(int(d.get("count", 1)), 1, 4):
+				cards.append(-1)  # verdeckt: öffentlich nur „1 Karte gestohlen“
+			_fly_cards(cards, _banner_of(int(d.victim)), _banner_of(int(d.player)), int(d.player))
+		"monopoly":
+			var r := int(d.resource)
+			for p in game.players:
+				if p.index != int(d.player):
+					_fly_cards([r, r], _banner_of(p.index), _hand_or_banner(int(d.player)), int(d.player))
+		"longest_road":
+			if int(d.player) >= 0:
+				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)))
+		"largest_army":
+			_show_banner("Stärkste Wache!", "%s · %d Wächter" % [_name(int(d.player)), int(d.count)], _color(int(d.player)))
+	if kind in ["built", "longest_road", "largest_army", "win", "dev_played"]:
+		_check_vp.call_deferred()
+
+
+func _name(p: int) -> String:
+	if game == null or p < 0 or p >= game.players.size():
+		return ""
+	return str(game.players[p].display_name())
+
+
+func _color(p: int) -> Color:
+	if game == null or p < 0 or p >= game.players.size():
+		return UiTheme.GOLD
+	return game.players[p].color()
+
+
+func _res_list(counts: Array) -> Array:
+	var out: Array = []
+	for r in counts.size():
+		for i in int(counts[r]):
+			out.append(r)
+	return out
+
+
+# --- Ziele in der Anzeige ---------------------------------------------------------
+
+func _rect_center(r: Rect2) -> Vector2:
+	return r.position + r.size * 0.5
+
+
+func _banner_of(p: int) -> Callable:
+	return func() -> Vector2:
+		if hud != null and hud.has_method("player_rect"):
+			var r: Rect2 = hud.player_rect(p)
+			if r.size != Vector2.ZERO:
+				return _rect_center(r)
+		return Vector2(80 + 260 * p, 56)
+
+
+func _hand_or_banner(p: int) -> Callable:
+	var banner := _banner_of(p)
+	return func() -> Vector2:
+		if hud != null and hud.has_method("hand_rect") and game != null and p == int(game.active):
+			var r: Rect2 = hud.hand_rect()
+			if r.size != Vector2.ZERO:
+				return _rect_center(r)
+		return banner.call()
+
+
+func _bank_pos() -> Vector2:
+	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
+	return Vector2(s.x - 70, s.y * 0.42)
+
+
+# --- Fliegende Karten (Ertrag, Handel) ---------------------------------------------
+
+func _make_flyer() -> Dictionary:
+	var node := Control.new()
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.size = CARD_SIZE
+	node.pivot_offset = CARD_SIZE * 0.5
+	node.visible = false
+	var bg := Panel.new()
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.size = CARD_SIZE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UiTheme.PARCHMENT
+	sb.border_color = UiTheme.INK
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(5)
+	bg.add_theme_stylebox_override("panel", sb)
+	node.add_child(bg)
+	var icon := TextureRect.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.position = Vector2(3, 7)
+	icon.size = Vector2(CARD_SIZE.x - 6, CARD_SIZE.x - 6)
+	node.add_child(icon)
+	_root.add_child(node)
+	return {"node": node, "bg": bg, "sb": sb, "icon": icon, "active": false}
+
+
+func _free_flyer():
+	for f in _flyers:
+		if not f.active:
+			return f
+	return null
+
+
+## Startet eine Karte: r = Rohstoff (-1 = verdeckt), card = mit Kartenrahmen (Handel) oder nur Symbol (Ertrag).
+func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, counter_key: String) -> bool:
+	var f = _free_flyer()
+	if f == null:
+		return false
+	f.active = true
+	f.t = 0.0
+	f.delay = delay
+	f.dur = FLY_SECONDS
+	f.from = from
+	f.to_fn = to_fn
+	f.key = counter_key
+	# Handel: Karte mit Rahmen. Ertrag: rundes Comic-Plättchen mit Symbol.
+	f.bg.visible = true
+	f.sb.bg_color = UiTheme.PARCHMENT if r >= 0 else UiTheme.WOOD_LIGHT
+	f.sb.set_corner_radius_all(5 if card or r < 0 else int(CARD_SIZE.y))
+	f.bg.size = CARD_SIZE if card or r < 0 else Vector2(CARD_SIZE.y, CARD_SIZE.y)
+	f.bg.position = Vector2.ZERO if card or r < 0 else Vector2((CARD_SIZE.x - CARD_SIZE.y) * 0.5, 0)
+	f.icon.position = Vector2(3, 7) if card else Vector2(-1, 4)
+	f.icon.size = Vector2(CARD_SIZE.x - 6, CARD_SIZE.x - 6) if card else Vector2(CARD_SIZE.x + 2, CARD_SIZE.x + 2)
+	f.icon.visible = r >= 0
+	if r >= 0:
+		f.icon.texture = Res.icon(r)
+	f.node.position = from - CARD_SIZE * 0.5
+	f.node.scale = Vector2.ONE * 0.3
+	f.node.visible = false
+	return true
+
+
+func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, extra_delay := 0.0) -> void:
+	if list.is_empty():
+		return
+	_count("trade")
+	var from: Vector2 = from_fn.call()
+	var key := "p%d" % receiver
+	if reduced():
+		_bump_counter(key, to_fn.call(), list.size())
+		return
+	var step := minf(0.06, FLY_STAGGER / maxf(1.0, list.size() - 1))
+	for i in list.size():
+		_launch(int(list[i]), from + Vector2(6 * i, 0), to_fn, extra_delay + step * i, true, key)
+
+
+func _production(gains: Array) -> void:
+	if game == null or view == null:
+		return
+	var jobs: Array = []  # [r, screen_from, player]
+	for hi in game.board.hexes.size():
+		var h = game.board.hexes[hi]
+		if not h.land or int(h.number) != _last_sum or not Res.TERRAIN_RES.has(h.terrain):
+			continue
+		var r: int = Res.TERRAIN_RES[h.terrain]
+		for v in h.vertices:
+			if v < 0 or not game.buildings.has(v):
+				continue
+			var b = game.buildings[v]
+			var pi := int(b.player)
+			if pi >= gains.size() or int(gains[pi][r]) <= 0:
+				continue
+			var n := 2 if bool(b.get("city", false)) else 1
+			var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.5)
+			for k in n:
+				jobs.append([r, from, pi])
+	if jobs.is_empty():
+		return
+	_count("production")
+	var step := minf(0.05, FLY_STAGGER / maxf(1.0, jobs.size() - 1))
+	for i in jobs.size():
+		var job: Array = jobs[i]
+		var to_fn := _hand_or_banner(int(job[2]))
+		var key := "p%d" % int(job[2])
+		if reduced():
+			_bump_counter(key, to_fn.call(), 1)
+			continue
+		_launch(int(job[0]), job[1], to_fn, step * i, false, key)
+
+
+## Zähler „+n“ am Ziel: zählt bei jeder ankommenden Karte hoch.
+func _bump_counter(key: String, at: Vector2, n := 1) -> void:
+	var c = _counters.get(key)
+	if c == null:
+		var l := Label.new()
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_override("font", UiTheme.font_title())
+		l.add_theme_font_size_override("font_size", 26)
+		l.add_theme_color_override("font_color", UiTheme.GOLD)
+		l.add_theme_color_override("font_outline_color", UiTheme.INK)
+		l.add_theme_constant_override("outline_size", 6)
+		_root.add_child(l)
+		c = {"label": l, "n": 0, "t": -1.0}
+		_counters[key] = c
+	if c.t < 0.0:
+		c.n = 0
+	c.n += n
+	c.t = 0.0
+	c.at = at
+	c.label.text = "+%d" % c.n
+	c.label.visible = true
+	c.label.pivot_offset = c.label.get_combined_minimum_size() * 0.5
+	c.label.scale = Vector2.ONE * 1.35
+
+
+func _update_flyers(delta: float) -> void:
+	for f in _flyers:
+		if not f.active:
+			continue
+		f.t += delta
+		var t: float = f.t - f.delay
+		if t < 0.0:
+			continue
+		f.node.visible = true
+		var to: Vector2 = f.to_fn.call()
+		var k := clampf(t / f.dur, 0.0, 1.0)
+		# Erst aufsteigen, dann im Bogen zum Ziel (quadratische Kurve, beschleunigt zum Ende).
+		var e := k * k * (3.0 - 2.0 * k)
+		var ctrl: Vector2 = f.from + Vector2((to.x - f.from.x) * 0.2, -110.0)
+		var a: Vector2 = f.from.lerp(ctrl, e)
+		var b: Vector2 = ctrl.lerp(to, e)
+		f.node.position = a.lerp(b, e) - CARD_SIZE * 0.5
+		var pop := minf(1.0, k / 0.2)
+		f.node.scale = Vector2.ONE * lerpf(0.3, 1.25, pop) * lerpf(1.0, 0.62, maxf(0.0, (k - 0.6) / 0.4))
+		f.node.rotation = sin(k * PI) * 0.25 * (1.0 if int(f.from.x) % 2 == 0 else -1.0)
+		if k >= 1.0:
+			f.active = false
+			f.node.visible = false
+			_bump_counter(f.key, to)
+
+
+func _update_counters(delta: float) -> void:
+	for key in _counters:
+		var c = _counters[key]
+		if c.t < 0.0:
+			continue
+		c.t += delta
+		var k: float = c.t / 0.55
+		if k >= 1.0:
+			c.t = -1.0
+			c.label.visible = false
+			continue
+		c.label.scale = Vector2.ONE * lerpf(1.35, 1.0, minf(1.0, k * 4.0))
+		c.label.position = c.at + Vector2(-c.label.size.x * 0.5, 18.0 - 18.0 * k)
+		c.label.modulate.a = 1.0 if k < 0.7 else (1.0 - k) / 0.3
+
+
+# --- Bauen: Fallen mit Stauchen und Strecken, Staubwolke ----------------------------
+
+func _on_piece_added(node: Node3D, kind: String) -> void:
+	if kind == "storm":
+		_count("storm_piece")
+	else:
+		_count("drop")
+	if reduced() or not is_instance_valid(node):
+		return
+	node.set_meta("fx_moving", true)
+	_drops.append({"node": node, "base_y": node.position.y, "base_scale": node.scale, "t": 0.0, "kind": kind, "dusted": false})
+	_apply_drop(_drops[-1])
+
+
+func _apply_drop(d: Dictionary) -> void:
+	var n: Node3D = d.node
+	var t: float = d.t
+	var s: Vector3 = d.base_scale
+	if t < DROP_FALL:
+		# Fallen (beschleunigt), dabei in die Länge gezogen.
+		var k := t / DROP_FALL
+		n.position.y = d.base_y + DROP_HEIGHT * (1.0 - k * k)
+		var st := lerpf(1.0, 1.22, k)
+		n.scale = Vector3(s.x / sqrt(st), s.y * st, s.z / sqrt(st))
+	elif t < DROP_FALL + DROP_SQUASH:
+		# Aufprall: breit gedrückt.
+		var k := (t - DROP_FALL) / DROP_SQUASH
+		n.position.y = d.base_y
+		var sq := lerpf(1.22, 0.68, sin(k * PI * 0.5))
+		n.scale = Vector3(s.x / sqrt(sq), s.y * sq, s.z / sqrt(sq))
+		if not d.dusted:
+			d.dusted = true
+			if n.is_inside_tree():
+				_puff(n.global_position, d.kind)
+	else:
+		# Nachfedern zur Ruhe (gedämpfte Schwingung).
+		var k := clampf((t - DROP_FALL - DROP_SQUASH) / DROP_SETTLE, 0.0, 1.0)
+		var sq := 1.0 - 0.32 * cos(k * PI * 2.5) * (1.0 - k) * (1.0 - k)
+		n.position.y = d.base_y
+		n.scale = Vector3(s.x / sqrt(sq), s.y * sq, s.z / sqrt(sq))
+
+
+func _update_drops(delta: float) -> void:
+	var done := false
+	for i in range(_drops.size() - 1, -1, -1):
+		var d: Dictionary = _drops[i]
+		if not is_instance_valid(d.node):
+			_drops.remove_at(i)
+			continue
+		d.t += delta
+		if d.t >= DROP_FALL + DROP_SQUASH + DROP_SETTLE:
+			d.node.position.y = d.base_y
+			d.node.scale = d.base_scale
+			d.node.remove_meta("fx_moving")
+			_drops.remove_at(i)
+			done = true
+		else:
+			_apply_drop(d)
+	if done and view != null and view.has_method("rebatch"):
+		view.rebatch()
+
+
+func _make_dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.amount = 10
+	p.lifetime = 0.45
+	p.explosiveness = 1.0
+	p.local_coords = false
+	p.direction = Vector3(0, 0.25, 0)
+	p.spread = 90.0
+	p.flatness = 0.7
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.1
+	p.gravity = Vector3(0, -0.6, 0)
+	p.damping_min = 2.0
+	p.damping_max = 3.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.5))
+	curve.add_point(Vector2(0.3, 1.0))
+	curve.add_point(Vector2(1, 0.2))
+	p.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(UiTheme.PARCHMENT, 0.95))
+	ramp.set_color(1, Color(UiTheme.PARCHMENT_DIM, 0.0))
+	p.color_ramp = ramp
+	var q := QuadMesh.new()
+	q.size = Vector2(0.14, 0.14)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _puff_texture()
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## Runde, weich auslaufende Wolkenflocke mit dunklem Comic-Rand (einmal erzeugt).
+static func _puff_texture() -> Texture2D:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+			var c := Color(1, 1, 1, 0)
+			if d < 0.78:
+				c = Color(1, 1, 1, 1)
+			elif d < 0.95:
+				c = Color(0.45, 0.4, 0.35, 1)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+func _puff(at: Vector3, kind: String) -> void:
+	if view == null or not view.is_inside_tree():
+		return
+	if _dust.is_empty():
+		for i in DUST_POOL:
+			var p := _make_dust()
+			view.add_child(p)
+			_dust.append(p)
+	var p: CPUParticles3D = _dust[_dust_next]
+	_dust_next = (_dust_next + 1) % _dust.size()
+	p.global_position = at + Vector3(0, 0.04, 0)
+	p.amount = 14 if kind == "storm" else 10
+	p.restart()
+	p.emitting = true
+
+
+# --- Sturm bei der 7 ----------------------------------------------------------------
+
+func _build_storm() -> void:
+	_storm_dark = ColorRect.new()
+	_storm_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_storm_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_storm_dark.color = Color(0.03, 0.04, 0.09, 0.0)
+	_storm_dark.visible = false
+	_root.add_child(_storm_dark)
+	_storm_cloud = Control.new()
+	_storm_cloud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_storm_cloud.size = Vector2(360, 150)
+	_storm_cloud.visible = false
+	_storm_cloud.draw.connect(_draw_cloud)
+	_root.add_child(_storm_cloud)
+	_storm_bolt = Line2D.new()
+	_storm_bolt.width = 9.0
+	_storm_bolt.default_color = UiTheme.GOLD
+	_storm_bolt.joint_mode = Line2D.LINE_JOINT_SHARP
+	_storm_bolt.visible = false
+	var edge := Line2D.new()
+	edge.name = "Edge"
+	edge.width = 16.0
+	edge.default_color = UiTheme.INK
+	edge.joint_mode = Line2D.LINE_JOINT_SHARP
+	edge.show_behind_parent = true
+	_storm_bolt.add_child(edge)
+	_root.add_child(_storm_bolt)
+	_storm_flash = ColorRect.new()
+	_storm_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_storm_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_storm_flash.color = Color(1, 0.97, 0.85, 0.0)
+	_storm_flash.visible = false
+	_root.add_child(_storm_flash)
+
+
+func _draw_cloud() -> void:
+	# Comic-Gewitterwolke: überlappende Kreise, erst dunkler Rand, dann Füllung, oben ein heller Rand.
+	var blobs := [[Vector2(70, 95), 52.0], [Vector2(140, 70), 66.0], [Vector2(220, 64), 60.0], [Vector2(290, 92), 50.0], [Vector2(180, 108), 52.0]]
+	for b in blobs:
+		_storm_cloud.draw_circle(b[0], b[1] + 6.0, UiTheme.INK)
+	for b in blobs:
+		_storm_cloud.draw_circle(b[0], b[1], Color("#4a4f63"))
+	for b in blobs:
+		_storm_cloud.draw_circle(b[0] + Vector2(-8, -12), b[1] * 0.55, Color("#6a7088"))
+
+
+func _start_storm() -> void:
+	_count("storm")
+	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
+	_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.8)
+	if reduced():
+		return
+	_storm_t = 0.0
+	_storm_dark.visible = true
+	_storm_cloud.visible = true
+	_storm_cloud.position = Vector2(-_storm_cloud.size.x, s.y * 0.18)
+	# Zickzack-Blitz von der Wolke nach unten.
+	var top := Vector2(s.x * 0.5, s.y * 0.18 + 110)
+	var pts := PackedVector2Array([top, top + Vector2(-34, 70), top + Vector2(8, 74), top + Vector2(-26, 150), top + Vector2(24, 140), top + Vector2(-10, 230)])
+	_storm_bolt.points = pts
+	(_storm_bolt.get_node("Edge") as Line2D).points = pts
+
+
+func _update_storm(delta: float) -> void:
+	if _storm_t < 0.0:
+		return
+	_storm_t += delta
+	var k := _storm_t / STORM_SECONDS
+	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
+	if k >= 1.0:
+		_storm_t = -1.0
+		_storm_dark.visible = false
+		_storm_cloud.visible = false
+		_storm_bolt.visible = false
+		_storm_flash.visible = false
+		return
+	# Abdunkeln: schnell rein, langsam raus.
+	_storm_dark.color.a = 0.42 * (minf(1.0, k / 0.2) if k < 0.6 else (1.0 - k) / 0.4)
+	# Wolke zieht von links in die Mitte und weiter.
+	var cx := lerpf(-_storm_cloud.size.x, s.x * 0.5 - _storm_cloud.size.x * 0.5, 1.0 - pow(1.0 - minf(1.0, k / 0.4), 3.0))
+	if k > 0.75:
+		cx += (k - 0.75) / 0.25 * s.x * 0.35
+	_storm_cloud.position = Vector2(cx, s.y * 0.18)
+	_storm_cloud.modulate.a = 1.0 if k < 0.8 else (1.0 - k) / 0.2
+	# Zwei kurze Blitze, wenn die Wolke angekommen ist.
+	var bolt := (k > 0.4 and k < 0.5) or (k > 0.56 and k < 0.62)
+	_storm_bolt.visible = bolt
+	_storm_flash.visible = bolt
+	_storm_flash.color.a = 0.28 if k < 0.5 else 0.16
+
+
+# --- Banner -------------------------------------------------------------------------
+
+func _build_banner() -> void:
+	_banner = PanelContainer.new()
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.add_theme_stylebox_override("panel", UiTheme.wood_panel(UiTheme.GOLD, 0.97, 3))
+	_banner.visible = false
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	box.custom_minimum_size = Vector2(420, 0)
+	_banner.add_child(box)
+	_banner_title = Label.new()
+	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_title.add_theme_font_override("font", UiTheme.font_title())
+	_banner_title.add_theme_font_size_override("font_size", 34)
+	_banner_title.add_theme_color_override("font_outline_color", UiTheme.INK)
+	_banner_title.add_theme_constant_override("outline_size", 7)
+	box.add_child(_banner_title)
+	_banner_text = Label.new()
+	_banner_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_text.add_theme_font_size_override("font_size", 20)
+	_banner_text.add_theme_color_override("font_color", UiTheme.PARCHMENT)
+	box.add_child(_banner_text)
+	_root.add_child(_banner)
+
+
+func _show_banner(title: String, text: String, color: Color, y := 0.3) -> void:
+	_count("banner")
+	_banner_y = y
+	_banner_title.text = title
+	_banner_title.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
+	_banner.add_theme_stylebox_override("panel", UiTheme.wood_panel(color, 0.97, 4))
+	_set_banner_text(text)
+	_banner_t = 0.0
+	_banner.visible = true
+	_update_banner(0.0)
+
+
+func _set_banner_text(text: String) -> void:
+	_banner_text.text = text
+	_banner_text.visible = text != ""
+
+
+func _update_banner(delta: float) -> void:
+	if _banner_t < 0.0:
+		return
+	_banner_t += delta
+	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
+	_banner.reset_size()
+	var sz := _banner.size
+	_banner.pivot_offset = sz * 0.5
+	_banner.position = Vector2((s.x - sz.x) * 0.5, s.y * _banner_y - sz.y * 0.5)
+	var t := _banner_t
+	if t >= BANNER_IN + BANNER_HOLD + BANNER_OUT:
+		_banner_t = -1.0
+		_banner.visible = false
+		return
+	if reduced():
+		_banner.scale = Vector2.ONE
+		_banner.modulate.a = 1.0 if t < BANNER_IN + BANNER_HOLD else 1.0 - (t - BANNER_IN - BANNER_HOLD) / BANNER_OUT
+		return
+	if t < BANNER_IN:
+		var k := t / BANNER_IN
+		_banner.scale = Vector2.ONE * ((0.4 + 0.875 * k) if k < 0.8 else lerpf(1.0, 1.1, (1.0 - k) / 0.2))
+		_banner.rotation = (1.0 - k) * -0.12
+		_banner.modulate.a = minf(1.0, k * 2.0)
+	elif t < BANNER_IN + BANNER_HOLD:
+		_banner.scale = Vector2.ONE
+		_banner.rotation = 0.0
+		_banner.modulate.a = 1.0
+	else:
+		var k := (t - BANNER_IN - BANNER_HOLD) / BANNER_OUT
+		_banner.scale = Vector2(1.0 + 0.1 * k, 1.0 - 0.6 * k)
+		_banner.modulate.a = 1.0 - k
+
+
+# --- Siegpunkt-Jubel am Spielerbanner -------------------------------------------------
+
+func _check_vp() -> void:
+	if game == null:
+		return
+	for p in game.players:
+		var now: int = game.public_vp(p.index)
+		if p.index >= _vp.size():
+			_vp.append(now)
+			continue
+		if now > int(_vp[p.index]):
+			_cheer(p.index, now - int(_vp[p.index]))
+		_vp[p.index] = now
+
+
+func _cheer(p: int, gained: int) -> void:
+	_count("cheer")
+	var center: Vector2 = _banner_of(p).call()
+	_bump_counter("vp%d" % p, center + Vector2(0, 30), 0)
+	var c = _counters["vp%d" % p]
+	c.n = gained
+	c.label.text = "+%d SP" % gained
+	if reduced():
+		return
+	_cheers.append({"player": p, "t": 0.0, "center": center})
+	_cheer_canvas.queue_redraw()
+
+
+func _update_cheers(delta: float) -> void:
+	if _cheers.is_empty():
+		return
+	for i in range(_cheers.size() - 1, -1, -1):
+		_cheers[i].t += delta
+		if _cheers[i].t >= CHEER_SECONDS:
+			_cheers.remove_at(i)
+	_cheer_canvas.queue_redraw()
+
+
+func _draw_cheers() -> void:
+	for c in _cheers:
+		var k: float = c.t / CHEER_SECONDS
+		var col := _color(int(c.player)).lerp(UiTheme.GOLD, 0.5)
+		col.a = 1.0 if k < 0.6 else (1.0 - k) / 0.4
+		# Ring, der sich ausbreitet, und Sterne, die herausspringen.
+		_cheer_canvas.draw_arc(c.center, 30.0 + 90.0 * k, 0, TAU, 40, Color(col, col.a * 0.7), 4.0 * (1.0 - k) + 1.0)
+		for s in STAR_COUNT:
+			var ang := TAU * s / STAR_COUNT + 0.3
+			var dist := 20.0 + 110.0 * (1.0 - pow(1.0 - k, 2.0))
+			var pos: Vector2 = c.center + Vector2(cos(ang) * 1.6, sin(ang)) * dist * 0.75
+			_draw_star(pos, 9.0 * (1.0 - 0.5 * k), k * 4.0 + s, col)
+
+
+func _draw_star(at: Vector2, r: float, rot: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var rr := r if i % 2 == 0 else r * 0.45
+		var a := rot + TAU * i / 10.0
+		pts.append(at + Vector2(cos(a), sin(a)) * rr)
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	_cheer_canvas.draw_colored_polygon(pts, col)
+	_cheer_canvas.draw_polyline(outline, Color(UiTheme.INK, col.a), 1.5)
+
+
+# --- Zugwechsel: „<Volk> ist am Zug“ ---------------------------------------------------
+
+func _on_overlay_shown(overlay: Control, panel: Control, color: Color) -> void:
+	_count("turn")
+	if color == Color.WHITE:
+		color = UiTheme.GOLD
+	if _turn_band == null or not is_instance_valid(_turn_band):
+		_turn_band = ColorRect.new()
+		_turn_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.add_child(_turn_band)
+		overlay.move_child(_turn_band, 0)
+	_turn_band.color = Color(color, 0.42)
+	_turn_panel = panel
+	_turn_t = 0.0
+	_update_turn(0.0)
+
+
+func _update_turn(delta: float) -> void:
+	if _turn_t < 0.0 or _turn_band == null:
+		return
+	_turn_t += delta
+	var parent := _turn_band.get_parent() as Control
+	if parent == null:
+		_turn_t = -1.0
+		return
+	var s := parent.size
+	var k := 1.0 if reduced() else minf(1.0, _turn_t / TURN_SECONDS)
+	var e := 1.0 - pow(1.0 - k, 3.0)
+	# Farbband in Volksfarbe fährt von links quer durchs Bild, hinter das Schild.
+	var h := 190.0
+	_turn_band.size = Vector2(s.x * e, h)
+	_turn_band.position = Vector2(0, s.y * 0.5 - h * 0.5)
+	if is_instance_valid(_turn_panel):
+		_turn_panel.pivot_offset = _turn_panel.size * 0.5
+		# Schild ploppt mit kurzem Überschwingen auf.
+		var pop := 1.0 if k >= 1.0 else (lerpf(0.6, 1.08, k / 0.7) if k < 0.7 else lerpf(1.08, 1.0, (k - 0.7) / 0.3))
+		_turn_panel.scale = Vector2.ONE * pop
+	if k >= 1.0:
+		_turn_t = -1.0
+
+
+# --- Takt ---------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if _root == null:
+		return
+	_update_flyers(delta)
+	_update_counters(delta)
+	_update_drops(delta)
+	_update_storm(delta)
+	_update_banner(delta)
+	_update_cheers(delta)
+	_update_turn(delta)

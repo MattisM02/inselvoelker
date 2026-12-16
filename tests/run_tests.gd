@@ -18,6 +18,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const Fx = preload("res://scripts/view/fx.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -63,7 +64,7 @@ func _initialize() -> void:
 		"test_audio_sounds", "test_bot_weights", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx",
 	]
 	for t in tests:
 		_current = t
@@ -1913,3 +1914,124 @@ func test_crest_cut_out() -> void:
 	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
 	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
 	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
+
+
+# --- Spielgefühl: Effekte ----------------------------------------------------------
+
+func _fx_run(fx, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds:
+		fx._process(1.0 / 60.0)
+		t += 1.0 / 60.0
+
+
+func test_fx() -> void:
+	# Jede Effektdauer bleibt unter der Grenze.
+	check(Fx.DROP_FALL + Fx.DROP_SQUASH + Fx.DROP_SETTLE < Fx.MAX_SECONDS, "Bauen kürzer als 0,8 s")
+	check(Fx.FLY_SECONDS + Fx.FLY_STAGGER + 0.12 < Fx.MAX_SECONDS, "Kartenflug kürzer als 0,8 s")
+	check(Fx.STORM_SECONDS < Fx.MAX_SECONDS, "Sturm kürzer als 0,8 s")
+	check(Fx.BANNER_IN + Fx.BANNER_HOLD + Fx.BANNER_OUT < Fx.MAX_SECONDS, "Banner kürzer als 0,8 s")
+	check(Fx.CHEER_SECONDS < Fx.MAX_SECONDS and Fx.TURN_SECONDS < Fx.MAX_SECONDS, "Jubel und Zugwechsel kürzer als 0,8 s")
+
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var bv = BoardView.new()
+	root.add_child(bv)
+	bv.build(g)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()  # Im Testlauf (vor dem ersten Frame) läuft _ready nicht von selbst.
+	var fx = Fx.new()
+	root.add_child(fx)
+	fx.attach(g, bv, hud)
+
+	# Bauen: die neue Figur fällt einzeln (nicht im MultiMesh) und wird danach wieder zusammengefasst.
+	var spots: Array = g.valid_settlement_spots(0)
+	g.buildings[spots[0]] = {"player": 0}
+	bv.sync(g)
+	eq(int(fx.started.get("drop", 0)), 1, "Bauen: Fall-Effekt gestartet")
+	var node: Node3D = bv._piece_nodes["b%d_0_false" % spots[0]]
+	check(node.has_meta("fx_moving"), "Bauen: Figur fällt einzeln")
+	check(node.position.y > bv.world_pos("vertex", spots[0]).y + 0.5, "Bauen: Figur startet oben")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	check(not node.has_meta("fx_moving"), "Bauen: Figur steht danach")
+	check(node.scale.is_equal_approx(Vector3.ONE * BoardView.PIECE_SCALE), "Bauen: Größe wieder normal")
+	check(is_equal_approx(node.position.y, bv.world_pos("vertex", spots[0]).y), "Bauen: Figur steht auf dem Brett")
+	eq(fx.active_count(), 0, "Bauen: Effekt vorbei")
+	var dust := 0
+	for c in bv.get_children():
+		if c is CPUParticles3D:
+			dust += 1
+	check(dust <= Fx.DUST_POOL, "Bauen: Staubwolken nur aus dem Pool")
+
+	# Ertrag: Symbole fliegen von den Feldern zum Spieler, danach ist alles wieder frei.
+	var hi := -1
+	for i in g.board.hexes.size():
+		var h = g.board.hexes[i]
+		if h.land and int(h.number) > 0 and h.vertices.has(spots[0]):
+			hi = i
+			break
+	check(hi >= 0, "Ertrag: Feld an der Siedlung gefunden")
+	var r: int = Res.TERRAIN_RES[g.board.hexes[hi].terrain]
+	var gains: Array = []
+	for p in g.players:
+		gains.append(Res.empty())
+	gains[0][r] = 1
+	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": int(g.board.hexes[hi].number)})
+	g.event.emit("produced", {"gains": gains})
+	eq(int(fx.started.get("production", 0)), 1, "Ertrag: Flug gestartet")
+	check(fx.active_count() >= 1, "Ertrag: Symbol unterwegs")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
+
+	# Handel: nie mehr Karten als der Pool hat.
+	g.event.emit("trade_done", {"from": 0, "to": 1, "give": [9, 9, 9, 9, 9], "want": [9, 9, 9, 9, 9]})
+	var flying := 0
+	for f in fx._flyers:
+		flying += 1 if f.active else 0
+	eq(flying, Fx.FLYER_POOL, "Handel: Pool begrenzt die Karten")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	eq(fx.active_count(), 0, "Handel: nach 0,8 s fertig")
+
+	# Sturm bei der 7 mit Abwurf-Hinweis.
+	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
+	g.event.emit("discard_needed", {"players": [1]})
+	eq(int(fx.started.get("storm", 0)), 1, "Sturm: Effekt gestartet")
+	check(fx._banner.visible and fx._banner_text.text.contains(g.players[1].display_name()), "Sturm: Abwurf-Hinweis nennt den Spieler")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	eq(fx.active_count(), 0, "Sturm: nach 0,8 s vorbei")
+
+	# Siegpunkt: Jubel am Banner.
+	g.buildings[spots[0]] = {"player": 0, "city": true}
+	fx._check_vp()
+	eq(int(fx.started.get("cheer", 0)), 1, "Siegpunkt: Jubel")
+	_fx_run(fx, Fx.MAX_SECONDS)
+
+	# Zugwechsel: Farbband in Volksfarbe hinter dem Schild.
+	hud.show_overlay("X ist am Zug", "A drücken", "circle", Color.RED)
+	eq(int(fx.started.get("turn", 0)), 1, "Zugwechsel: Einblendung")
+	check(fx._turn_band != null and fx._turn_band.color.r > 0.9, "Zugwechsel: Band in Volksfarbe")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	eq(fx.active_count(), 0, "Zugwechsel: nach 0,8 s fertig")
+
+	# Bewegung reduzieren: nichts fällt oder fliegt.
+	bv.set_calm(0.0)
+	var v2 := -1
+	for v in g.valid_settlement_spots(1):
+		v2 = v
+		break
+	g.buildings[v2] = {"player": 1}
+	bv.sync(g)
+	eq(fx._drops.size(), 0, "Ruhig: Figur fällt nicht")
+	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": int(g.board.hexes[hi].number)})
+	g.event.emit("produced", {"gains": gains})
+	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
+	var moving := 0
+	for f in fx._flyers:
+		moving += 1 if f.active else 0
+	eq(moving, 0, "Ruhig: keine fliegenden Karten")
+	check(fx._storm_t < 0.0, "Ruhig: kein Blitz")
+	fx.free()
+	hud.free()
+	bv.free()
