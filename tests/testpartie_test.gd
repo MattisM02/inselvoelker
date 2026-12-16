@@ -6,6 +6,7 @@ extends Node
 ## Handelsangebote gehen über echte Tastendrücke.
 ## Aufruf: godot --headless --path . res://tests/testpartie_test.tscn
 
+const SaveGame = preload("res://scripts/core/save_game.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -32,6 +33,7 @@ func _ready() -> void:
 	await test_storm_ui()
 	await test_trade_only_payable()
 	await test_build_after_trade()
+	await test_undo_ui()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -606,6 +608,91 @@ func test_build_after_trade() -> void:
 	press(&"accept")
 	check(gs.hud._toast.visible and gs.hud._toast.text.contains("alle"), "A auf gesperrte Stadt: Grund als Meldung (%s)" % gs.hud._toast.text)
 	eq(gs.mode, "widget", "Aktionsleiste bleibt")
+	_main.queue_free()
+	await frames(2)
+
+
+## Rückgängig über die Oberfläche: B (= Rechtsklick) und Knopf „Zurück“ nehmen Bauen und Bankhandel zurück,
+## Brett und Zustand sind danach exakt wie vorher; der Knopf steht immer am selben Platz.
+func test_undo_ui() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "waldlaeufer"}, {"device": KB, "people": "bergvolk"}], {})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	check(g.undo_enabled, "Spielbildschirm schaltet Rückgängig ein")
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	g.turn_number = 5
+	var p: int = g.active
+	# Eine eigene Siedlung, damit Straßen Platz haben (die Aufbauphase wartet noch auf den Startwurf).
+	for v in g.board.vertices.size():
+		if g._distance_ok(v):
+			g.buildings[v] = {"player": p, "city": false}
+			break
+	g.players[p].res = [4, 4, 1, 1, 0]
+	gs.revealed_for = p
+	gs._advance()
+	await frames(2)
+	var undo_it := _bar_item(gs, "undo")
+	eq(undo_it.get("enabled"), false, "am Zuganfang: Zurück gesperrt")
+	var idx: int = gs._widget._items.find(undo_it)
+	var rect0: Rect2 = gs._widget._row.get_child(idx).get_global_rect()
+	var pieces0: int = gs.view.piece_count()
+	var h0: String = SaveGame.state_hash(g)
+	press(&"back")
+	await frames(1)
+	eq(SaveGame.state_hash(g), h0, "B ohne Aktion ändert nichts")
+	# Straße über die Leiste bauen, dann mit B zurücknehmen.
+	gs._widget.select("road")
+	press(&"accept")
+	eq(gs.mode, "board", "Straße: Platzwahl offen")
+	gs._board_sel = int(g.valid_road_spots(p)[0])
+	press(&"accept")
+	await frames(2)
+	eq(gs.view.piece_count(), pieces0 + 1, "Straße steht")
+	undo_it = _bar_item(gs, "undo")
+	eq(undo_it.get("enabled"), true, "nach dem Bauen: Zurück aktiv")
+	eq(gs._widget._items.find(undo_it), idx, "Zurück am selben Platz")
+	eq(gs._widget._row.get_child(idx).get_global_rect(), rect0, "Knopf bewegt sich nicht")
+	press(&"back")
+	await frames(2)
+	eq(SaveGame.state_hash(g), h0, "B: Zustand exakt wie vor der Straße")
+	eq(gs.view.piece_count(), pieces0, "Straße vom Brett verschwunden")
+	eq(gs.mode, "widget", "zurück in der Aktionsleiste")
+	check(gs.hud.history[-1].text.contains("nimmt die Straße zurück"), "Protokoll: Straße zurückgenommen")
+	# Bankhandel über die Oberfläche, Rücknahme per Knopf „Zurück“.
+	var rate: int = g.trade_rate(p, 0)
+	gs._on_main_choice("bank")
+	gs._widget.confirmed.emit(0)
+	gs._widget.confirmed.emit(4)
+	await frames(2)
+	eq(g.players[p].res[4], 1, "Bankhandel ausgeführt")
+	gs._widget.select("undo")
+	press(&"accept")
+	await frames(2)
+	eq(SaveGame.state_hash(g), h0, "Knopf Zurück: Bankhandel zurückgenommen")
+	eq(g.players[p].res[0], 4, "Holz wieder da (%d:1)" % rate)
+	# Karte kaufen deckt etwas auf: danach nichts mehr zurück.
+	g.players[p].res = [4, 4, 1, 1, 1]
+	gs._advance()
+	await frames(2)
+	gs._on_main_choice("road")
+	gs._board_sel = int(g.valid_road_spots(p)[0])
+	press(&"accept")
+	await frames(2)
+	gs._on_main_choice("dev")
+	await frames(2)
+	if gs.mode == "cover":
+		press(&"accept")
+		await frames(2)
+	eq(_bar_item(gs, "undo").get("enabled"), false, "nach dem Kartenziehen: Zurück gesperrt")
+	var h1: String = SaveGame.state_hash(g)
+	press(&"back")
+	await frames(1)
+	eq(SaveGame.state_hash(g), h1, "B nach Kartenziehen ändert nichts")
 	_main.queue_free()
 	await frames(2)
 
