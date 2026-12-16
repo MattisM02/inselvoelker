@@ -186,7 +186,7 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		cell.add_child(tr)
 		var vp := Label.new()
-		vp.text = ("%d SP" % int(p.get("vp", 0))) + (" ·PC" if bool(p.get("bot", false)) else "")
+		vp.text = ("%d SP" % int(p.get("vp", 0))) + (" · PC" if bool(p.get("bot", false)) else "")
 		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vp.add_theme_font_size_override("font_size", 15)
 		vp.add_theme_color_override("font_color", UITheme.PARCHMENT)
