@@ -1,6 +1,6 @@
 extends Node
-## Screenshots der Spiel-UI für Vorher/Nachher-Vergleiche: Hauptmenü, Lobby, Spiel (Aktionsleiste),
-## Handel (Rohstoffwahl) und Abwerfen bei einer 7.
+## Screenshots der Spiel-UI für Vorher/Nachher-Vergleiche: Hauptmenü, Optionen, Testpartie-Seite, Lobby,
+## Spiel (Aktionsleiste), Pause, Handel (Rohstoffwahl), Abwerfen bei einer 7, Zugwechsel, Angebot, Sieg.
 ## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/ui_shots.tscn --audio-driver Dummy --
 ##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720]
 
@@ -45,6 +45,22 @@ func _run() -> void:
 	add_child(_main)
 	await _frames(45)
 	await _shot("hauptmenue")
+	# Optionen (dritter Eintrag), dann Testpartie-Seite (vierter), zurück auf „Spielen“.
+	_press(&"down")
+	_press(&"down")
+	_press(&"accept")
+	await _frames(30)
+	await _shot("optionen")
+	_press(&"back")
+	await _frames(20)
+	_press(&"down")
+	_press(&"accept")
+	await _frames(30)
+	await _shot("testpartie")
+	_press(&"back")
+	await _frames(20)
+	_press(&"down")
+	await _frames(10)
 	# Lobby: Joy-Con bereit, Xbox wählt, PlayStation tritt bei.
 	InputRouter.pressed.emit(1, &"accept")
 	await _frames(30)
@@ -112,6 +128,12 @@ func _run() -> void:
 	g.players[0].res = keep
 	gs._advance()
 	await _frames(20)
+	# Pausemenü.
+	_press(&"start")
+	await _frames(30)
+	await _shot("pause")
+	_press(&"start")
+	await _frames(20)
 	# Handel mit Spieler: Partner wählen, dann Rohstoffe geben.
 	gs._on_main_choice("trade")
 	await _frames(5)
@@ -150,9 +172,21 @@ func _run() -> void:
 	gs.hud.show_overlay("%s ist am Zug" % p1.display_name(), "A drücken", "", p1.color(), p1.people_id)
 	await _frames(30)
 	await _shot("zugwechsel")
-	gs.hud.show_offer(p0, p1, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "A: annehmen · B: ablehnen")
+	# Angebot an p1: bezahlbar (Annehmen frei), Maus über Ablehnen; dann nicht bezahlbar.
+	var keep1: Array = p1.res.duplicate()
+	p1.res = [0, 1, 2, 3, 1]
+	gs.hud.show_offer(p0, p1, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "keyboard")
 	await _frames(30)
 	await _shot("angebot")
+	var back_btn: Control = gs.hud._offer_buttons[&"back"]
+	gs.hud.offer_hover(back_btn.get_global_rect().get_center())
+	await _frames(10)
+	await _shot("angebot_maus")
+	p1.res = [0, 1, 2, 1, 0]
+	gs.hud.show_offer(p0, p1, [0, 0, 0, 0, 2], [0, 0, 1, 2, 1], false, "xbox")
+	await _frames(30)
+	await _shot("angebot_knapp")
+	p1.res = keep1
 	gs.hud.show_victory(g, 0, "A: zurück zur Auswahl")
 	await _frames(30)
 	await _shot("sieg")

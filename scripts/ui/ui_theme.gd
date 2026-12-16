@@ -556,6 +556,49 @@ static func draw_corner_studs(ci: CanvasItem, rect: Rect2, inset := 7.0, r := 3.
 		ci.draw_circle(p - Vector2(r, r) * 0.3, r * 0.4, BRASS_LIGHT)
 
 
+## Menü-Tafel im Kit (Hauptmenü, Optionen, Pause, Testpartie): Rahmen mit Goldkante und Messing-Beschlägen.
+## Setzt den Rahmen auf panel und hängt die Beschläge an sein Zeichnen.
+static func menu_panel(panel: Control, accent: Color = GOLD, margin := Vector2(26, 18)) -> void:
+	panel.add_theme_stylebox_override("panel", frame_box(accent, WOOD, 3, 12, margin))
+	studs(panel)
+
+
+## Messing-Beschläge an den Ecken von panel (einmal je Panel).
+static func studs(panel: Control) -> void:
+	if panel.has_meta("studs"):
+		return
+	panel.set_meta("studs", true)
+	panel.draw.connect(func(): draw_corner_studs(panel, Rect2(Vector2.ZERO, panel.size)))
+
+
+## Zeile einer Liste (Optionen, Testpartie): gewählt wie ein fokussierter Knopf, sonst dezent.
+static func row_box(selected: bool) -> StyleBoxFlat:
+	var key := "row|%s" % selected
+	if _boxes.has(key):
+		return _boxes[key]
+	var s: StyleBoxFlat
+	if selected:
+		s = button_box("focus").duplicate()
+	else:
+		s = StyleBoxFlat.new()
+		s.bg_color = Color(WOOD_LIGHT, 0.35)
+		s.border_color = Color(BRASS_DARK, 0.6)
+		s.set_border_width_all(1)
+		s.set_corner_radius_all(10)
+		s.anti_aliasing = true
+	s.content_margin_left = 12
+	s.content_margin_right = 12
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4
+	_boxes[key] = s
+	return s
+
+
+## Textfarbe in einer Listenzeile (gewählt Gold, sonst Pergament).
+static func row_text_color(selected: bool) -> Color:
+	return GOLD if selected else PARCHMENT
+
+
 ## Label im Kit: Größe, Farbe und Schrift nach Hierarchie (kind = "heading", "subhead", "body", "small", "number").
 static func label(text: String, kind := "body", color: Color = PARCHMENT) -> Label:
 	var l := Label.new()

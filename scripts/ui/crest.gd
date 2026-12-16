@@ -28,9 +28,22 @@ static func texture(people_id: String) -> Texture2D:
 		if src is Texture2D:
 			var img: Image = src.get_image()
 			if img != null and not img.is_empty():
-				tex = ImageTexture.create_from_image(cut_out(img))
+				tex = ImageTexture.create_from_image(centered(cut_out(img)))
 	_cache[people_id] = tex
 	return tex
+
+
+## Freigestelltes Wappen mittig auf ein quadratisches Bild setzen: ungleich breite durchsichtige Ränder
+## (Freistellung, Bildseitenverhältnis) verschieben das Wappen sonst in Karte, Medaillon und Knopf.
+static func centered(img: Image, pad := 0.04) -> Image:
+	var used := img.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		return img
+	var side := int(ceil(maxi(used.size.x, used.size.y) * (1.0 + 2.0 * pad)))
+	var out := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0, 0, 0, 0))
+	out.blit_rect(img, used, Vector2i((side - used.size.x) / 2, (side - used.size.y) / 2))
+	return out
 
 
 ## Stellt den randverbundenen Hintergrund frei (Alpha 0), mit weicher Kante.

@@ -23,6 +23,7 @@ func _ready() -> void:
 		await test_main_menu()
 		await test_board()
 		await test_counts()
+		await test_offer()
 		await test_camera()
 	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
@@ -278,6 +279,58 @@ func test_counts() -> void:
 	await frames(3)
 	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
 	check(gs._widget != pk, "Rechtsklick neben die Rohstoffe: zurück")
+	remove_child(gs)
+	gs.free()
+
+
+## Handelsangebot an den Maus-Spieler: Klick neben die Knöpfe tauscht nicht, Klick auf Ablehnen lehnt ab,
+## Klick auf Annehmen nimmt an, Rechtsklick irgendwo lehnt ab.
+func test_offer() -> void:
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([
+		{"device": router.KEYBOARD, "people": "handelsliga"},
+		{"device": 0, "people": "bergvolk"},
+		{"device": 1, "people": "waldlaeufer"},
+	], {}, 11)
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = 1
+	g.turn_number = 2
+	g.phase = P.MAIN
+	g.players[0].res = [0, 0, 0, 3, 0]
+	g.players[1].res = [2, 2, 0, 0, 0]
+	var offer := func() -> void:
+		g.phase = P.MAIN
+		g.propose_trade(0, [1, 0, 0, 0, 0], [0, 0, 0, 1, 0])
+		gs._show_offer()
+	offer.call()
+	await frames(5)
+	if not eq(gs.mode, "offer", "Angebot offen"):
+		remove_child(gs)
+		gs.free()
+		return
+	move(Vector2(5, 5))
+	click(Vector2(5, 5))
+	eq(g.phase, P.TRADE_PENDING, "Klick neben die Knöpfe tauscht nicht")
+	var back: Vector2 = center(gs.hud._offer_buttons[&"back"])
+	move(back)
+	click(back)
+	await frames(3)
+	check(g.phase == P.MAIN and g.players[0].res[3] == 3, "Klick auf Ablehnen lehnt ab")
+	offer.call()
+	await frames(5)
+	var acc: Vector2 = center(gs.hud._offer_buttons[&"accept"])
+	move(acc)
+	click(acc)
+	await frames(3)
+	check(g.players[0].res[0] == 1 and g.players[0].res[3] == 2, "Klick auf Annehmen tauscht")
+	offer.call()
+	await frames(5)
+	move(Vector2(5, 5))
+	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
+	await frames(3)
+	check(g.phase == P.MAIN and g.players[0].res[3] == 2, "Rechtsklick lehnt ab")
 	remove_child(gs)
 	gs.free()
 

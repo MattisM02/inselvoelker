@@ -629,10 +629,8 @@ func _build_ui() -> void:
 
 	# Unten: Brett und Option links, Start-Balken rechts, darunter Hinweise.
 	var info := PanelContainer.new()
-	var info_style := UITheme.wood_panel(UITheme.PANEL_BORDER, 0.94, 2)
-	info_style.content_margin_top = 6
-	info_style.content_margin_bottom = 6
-	info.add_theme_stylebox_override("panel", info_style)
+	info.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 12, Vector2(16, 6)))
+	UITheme.studs(info)
 	root.add_child(info)
 	var info_box := VBoxContainer.new()
 	info_box.add_theme_constant_override("separation", 4)
@@ -665,7 +663,7 @@ func _build_ui() -> void:
 	_bar.custom_minimum_size = Vector2(0, 14)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = UITheme.WOOD_DARK
-	bg.border_color = UITheme.INK
+	bg.border_color = UITheme.BRASS
 	bg.set_border_width_all(2)
 	bg.set_corner_radius_all(7)
 	var fg := StyleBoxFlat.new()
@@ -929,7 +927,7 @@ func _board_text() -> String:
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.wood_panel(Color(UITheme.PANEL_BORDER, 0.55), 0.72, 2))
+		c.panel.add_theme_stylebox_override("panel", UITheme.frame_box(Color(UITheme.BRASS_DARK, 0.7), Color(UITheme.WOOD, 0.72), 2, 12, Vector2(16, 12)))
 		c.title.modulate = Color(1, 1, 1, 0.6)
 		c.device.text = "frei"
 		c.kind = ""
@@ -948,9 +946,10 @@ func _refresh_card(i: int) -> void:
 	var is_bot: bool = seat.get("bot", false)
 	var kind := "bot" if is_bot else InputRouter.device_kind(seat.device)
 
-	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert.
-	var style := UITheme.wood_panel(col if locked else Color(col, 0.75), 0.95, 5 if locked else 3, Color(col, 0.18) if locked else Color(col, 0.06))
+	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert (UI-Kit, Messing-Beschläge).
+	var style := UITheme.frame_box(col if locked else Color(col, 0.75), UITheme.WOOD.lerp(col, 0.18 if locked else 0.06), 5 if locked else 3, 12, Vector2(16, 12))
 	c.panel.add_theme_stylebox_override("panel", style)
+	UITheme.studs(c.panel)
 	c.title.modulate = Color.WHITE
 	c.device.text = "Computer" if is_bot else ControllerType.display_name(kind)
 	c.kind = kind
