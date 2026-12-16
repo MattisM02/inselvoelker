@@ -43,6 +43,7 @@ func _ready() -> void:
 	await test_undo_ui()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
+	await test_duo_cover_summary()
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
 	await test_tutorial_lesson2()
@@ -921,6 +922,8 @@ func test_duo_full_game() -> void:
 	var did_seven := false
 	var seven_active := -1
 	var discarded := {}
+	var du_checks := 0
+	var du_wrong := 0
 	gs.game.event.connect(func(kind, d):
 		if kind == "discarded":
 			discarded[int(d.player)] = true)
@@ -972,6 +975,10 @@ func test_duo_full_game() -> void:
 				offers_answered += 1
 				press(&"accept" if g.trade_target_can_pay() else &"back")
 			"widget":
+				if g.phase == Game.Phase.MAIN and g.active in [0, 1]:
+					du_checks += 1
+					if not _du_follows(gs, int(g.active)):
+						du_wrong += 1
 				if g.phase == Game.Phase.MAIN and g.active in [0, 1] and not did_offer:
 					var other := 1 - int(g.active)
 					var give := Res.empty()
@@ -998,11 +1005,79 @@ func test_duo_full_game() -> void:
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
 	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
+	check(du_checks > 0 and du_wrong == 0, "„Du“-Schild und Hand-Medaillon beim Menschen am Zug (%d von %d falsch)" % [du_wrong, du_checks])
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
 	await frames(2)
 	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")
+
+
+## Zu zweit an einem Gerät: „Seit deinem Zug“ steht im Abdeckbild, eine Bestätigung bis zum Wurf.
+func test_duo_cover_summary() -> void:
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "duo", "opponents": 2, "speed": "normal"})
+	if not check(await wait_screen("game"), "Zu zweit (Tafel im Abdeckbild): Partie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	check(gs._shared_device(0) and gs._shared_device(1), "Zu zweit: ein Gerät für beide Menschen")
+	check(gs._pace_scale() > 0.0, "Zu zweit: normales Tempo")
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	var v: int = g.buildings.keys()[0]
+	# Spieler 2 (Index 1) ist gleich dran; seit seinem Zug haben andere gebaut und ihn bestohlen.
+	gs._since_reset(1)
+	g.event.emit("built", {"player": 2, "kind": "settlement", "vertex": v})
+	g.event.emit("built", {"player": 0, "kind": "road", "edge": 2})
+	g.event.emit("stolen", {"player": 3, "victim": 1, "count": 2})
+	g.phase = Game.Phase.ROLL
+	g.active = 1
+	gs.revealed_for = 0
+	gs._advance()
+	eq(gs.mode, "cover", "Abdeckbild vor dem Wurf")
+	var txt: String = gs.hud.overlay_extra_text()
+	check(txt.contains("Seit deinem Zug"), "Abdeckbild zeigt „Seit deinem Zug“ (%s)" % txt)
+	check(txt.contains("−2 von dir"), "Abdeckbild: Diebstahl bei dir")
+	check(txt.contains(gs.hud.player_name(0)), "Abdeckbild: anderer Mensch mit Namen")
+	check(not gs.fx.bot_stage.summary_open(), "keine zweite Tafel neben dem Abdeckbild")
+	eq(gs.hud.you, 1, "„Du“ schon beim Abdeckbild am Menschen, der dran ist")
+	gs._advance()
+	check(gs.hud.overlay_extra_text().contains("−2 von dir"), "Abdeckbild neu aufgebaut (z. B. nach Pause): Tafel bleibt")
+	check(not gs.hud._hand_panel.visible, "Karten bleiben unter dem Abdeckbild verdeckt")
+	press(&"accept")
+	eq(gs.mode, "rolling", "eine Bestätigung: danach gleich würfeln")
+	eq(gs.revealed_for, 1, "Karten des richtigen Spielers aufgedeckt")
+	check(_du_follows(gs, 1), "„Du“-Schild und Hand-Medaillon bei Spieler 2")
+	eq(gs.since_rows(1), [], "Merkliste neu begonnen")
+	# Nichts passiert: Abdeckbild ohne Tafel.
+	g.active = 0
+	gs.revealed_for = -1
+	gs._since_reset(0)
+	gs._advance()
+	eq(gs.mode, "cover", "Abdeckbild für Spieler 1")
+	eq(gs.hud.overlay_extra_text(), "", "ohne Ereignisse keine Tafel im Abdeckbild")
+	press(&"accept")
+	eq(gs.mode, "rolling", "Spieler 1: gleich würfeln")
+	check(_du_follows(gs, 0), "„Du“-Schild und Hand-Medaillon zurück bei Spieler 1")
+	_main.queue_free()
+	await frames(2)
+
+
+## „Du“-Schild nur an der Tafel von p, Hand-Medaillon zeigt p.
+func _du_follows(gs, p: int) -> bool:
+	if int(gs.hud.you) != p or int(gs.hud._hand_owner.get_meta("p", -2)) != p:
+		return false
+	var row = gs.hud._players_row
+	for i in row.get_child_count():
+		var has: bool = row.get_child(i).find_child("Du", true, false) != null
+		if has != (i == p):
+			return false
+	return true
 
 
 # --- Schnelltasten, Tempo der Computer, Lektion 2 -------------------------------------------
