@@ -32,7 +32,7 @@ const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Con
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
 const ROW_H := 38.0
 const ROW_FONT := 19
-const SPEEDS: Array = [["normal", "Normal"], ["fast", "Schnell"]]
+const SPEEDS: Array = Settings.BOT_SPEEDS
 
 ## {mode, opponents, people ("" = Zufall), people2 (zweiter Mensch bei „duo“), speed, board}
 var values := {"mode": "bots", "opponents": 2, "name": "", "people": "", "name2": "", "people2": "", "speed": "normal", "board": "standard"}

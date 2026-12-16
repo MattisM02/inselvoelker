@@ -147,6 +147,10 @@ func _build_ui() -> void:
 
 
 func _set_widget(w: Control) -> void:
+	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
+	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
+	if _title_box != null:
+		_title_box.visible = page != "options"
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_box)

@@ -12,6 +12,8 @@ const BUS_MUSIC := "Musik"
 const BUS_SFX := "Effekte"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
+## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
+const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"]]
 
 const DEFAULTS := {
 	"music": 7,
@@ -19,6 +21,7 @@ const DEFAULTS := {
 	"hold_to_show": false,
 	"open_res": true,
 	"board": "standard",
+	"bot_speed": "normal",
 }
 
 
@@ -39,6 +42,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.open_res = raw.open_res
 	if typeof(raw.get("board")) == TYPE_STRING and board_index(raw.board) >= 0:
 		s.board = raw.board
+	if typeof(raw.get("bot_speed")) == TYPE_STRING and speed_index(raw.bot_speed) >= 0:
+		s.bot_speed = raw.bot_speed
 	return s
 
 
@@ -67,6 +72,18 @@ static func board_index(preset: String) -> int:
 		if BOARD_SIZES[i][0] == preset:
 			return i
 	return -1
+
+
+static func speed_index(speed: String) -> int:
+	for i in BOT_SPEEDS.size():
+		if BOT_SPEEDS[i][0] == speed:
+			return i
+	return -1
+
+
+static func speed_name(speed: String) -> String:
+	var i := speed_index(speed)
+	return BOT_SPEEDS[i][1] if i >= 0 else speed
 
 
 static func board_name(preset: String) -> String:

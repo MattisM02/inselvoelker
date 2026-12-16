@@ -7,14 +7,14 @@
 3. Im Hauptmenü mit Hoch/Runter wählen und bestätigen (untere Taste der Tastenraute, Tastatur: Enter).
    - **Spielen** führt in die Lobby: Jeder Spieler drückt auf seinem Controller **irgendeine Taste** und hat sofort einen Platz mit einem freien Volk. Mit ⯇ ⯈ ein anderes Volk wählen, Bestätigen = bereit. Zurück löst „bereit“, nochmal Zurück verlässt den Platz. Sind alle bereit (mindestens 3), startet die Partie nach 1,5 Sekunden von selbst; **+**/Start startet sofort.
    - **Computergegner** in der Lobby: **X** füllt den nächsten freien Platz mit einem Computer (zufälliges freies Volk, gleich bereit), **RB** wechselt sein Volk, **LB** entfernt ihn. Ein Mensch plus Computer reicht für eine Partie. **F9** startet aus der Lobby sofort eine Testpartie.
-   - **Testpartie** (letzter Eintrag im Hauptmenü): allein mit einem Controller spielen. Modus „Gegen Computer“ (du spielst Platz 1, 2 oder 3 Computer den Rest) oder „Ein Controller für alle“ (du bedienst reihum jeden Platz). Volk, Tempo der Computer (Normal/Schnell) und Brettgröße wählbar. In der Partie öffnet **X** (Tastatur **F8**) die Testhilfen: +3 von jedem Rohstoff, nächsten Wurf festlegen, Sieg auslösen. Nur in der Testpartie.
+   - **Testpartie** (letzter Eintrag im Hauptmenü): allein mit einem Controller spielen. Modus „Gegen Computer“ (du spielst Platz 1, 2 oder 3 Computer den Rest) oder „Ein Controller für alle“ (du bedienst reihum jeden Platz). Volk, Tempo der Computer (Langsam/Normal/Schnell) und Brettgröße wählbar. In der Partie öffnet **X** (Tastatur **F8**) die Testhilfen: +3 von jedem Rohstoff, nächsten Wurf festlegen, Sieg auslösen. Nur in der Testpartie.
    - **Spielstände**: 4 Plätze (`user://saves/slot_1..4.json`). Jede neue Partie belegt den nächsten freien Platz (sind alle belegt, wählt man, welcher überschrieben wird) und speichert am Ende jedes Zugs sowie beim Verlassen über das Pausemenü; dort gibt es auch **Speichern**. Im Hauptmenü setzt **Fortsetzen** die zuletzt gespeicherte Partie fort, **Spiel laden** zeigt alle 4 Plätze (Wappen, offene Siegpunkte, Zug, Datum, Brett-Miniatur; **X** löscht mit Rückfrage). Beim Laden ordnet die Tafel „Wer spielt welches Volk?“ die Geräte neu zu (A, ⯇ ⯈, A; ⯅ = weiteres Volk am selben Controller). Fertige Partien geben ihren Platz frei. Test: `godot --headless --path . res://tests/save_test.tscn`.
    - **Spielernamen**: Jeder Mensch hat einen Namen (Vorschlag „Spieler 1..4“). Eingabe über eine Bildschirmtastatur (Steuerkreuz + A, B löscht, Start übernimmt; Maus und echte Tastatur gehen auch) mit den zuletzt benutzten Namen als Schnellauswahl (`user://spielernamen.json`): in der Lobby mit **⯅** (solange der Platz noch nicht bereit ist), in der Testpartie- und Zu-zweit-Tafel über die Namenszeilen, beim Laden mit **Y**. Computer heißen „Computer – <Volk>“. Vor dem Startwurf stellt die Tafel „Wer spielt mit?“ alle vor (Name, Volk, Wappen, Farbe, Gerät; „teilen sich Controller 1“), jeder Mensch bestätigt mit A. Namen stehen in Spielerleiste, Abdeckbild, Würfel-, Handels- und Siegtexten und auf den Spielstand-Karten.
    - **Zurück (Rückgängig)**: Im eigenen Zug nimmt **B** (Maus: Rechtsklick, oder der Knopf „Zurück“ in der Aktionsleiste) die letzte Straße, Siedlung, Stadt oder den letzten Bank-/Hafentausch zurück, auch mehrere Schritte. Das geht nur, solange danach nichts aufgedeckt wurde: Würfeln, Karte kaufen oder ausspielen, Diebstahl, Spielerhandel, Volksfähigkeit oder ein Titelwechsel (Längster Handelsweg) beenden die Rücknahme. Nach dem Laden eines Spielstands beginnt sie neu.
    - **Protokoll und Verlauf**: oben rechts fünf Zeilen mit Wappen, jede bleibt mindestens 3 Sekunden stehen. Der **Verlauf** (die letzten 30 Ereignisse, nach Zügen gruppiert) öffnet sich im Pausemenü, per Klick aufs Protokoll oder mit **V**. Ausgespielte Entwicklungskarten und genutzte Volksfähigkeiten erscheinen groß in der Bildmitte; die Abklingzeit steht als „3 Züge“ / „bereit“ an der Spielerkarte. Am Spielende bleibt das Brett kurz stehen (Gebäude des Siegers leuchten), dann folgt die Siegtafel mit Punkten je Quelle, gewürfelten Zahlen und „Meiste Rohstoffe“; zurück erst mit A.
    - Das Spiel erkennt die Controllerart (Joy-Con links/rechts/Paar, Pro Controller, Xbox, PlayStation, Tastatur) und zeigt sie auf dem Platz an. Tastenbilder zeigen die **Lage** der Taste: unten = Bestätigen, rechts = Zurück.
-   - **Anleitung** spielt eine geführte erste Runde.
-   - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße, **Spiel beenden**. Wird beim Verlassen gespeichert.
+   - **Anleitung** spielt eine geführte erste Runde. Danach (oder gleich im ersten Bild) führt **Lektion 2: Erste Partie** durch eine kurze Partie gegen einen Computer: Aufbauphase selbst setzen, Entwicklungskarte kaufen, mit dem Computer handeln, Computerzug zusehen, Abwurf bei 7, Titel und Siegbedingung – mit Bildtafeln statt langer Texte.
+   - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße, **Tempo der Computer** (Langsam / Normal / Schnell: dehnt oder kürzt Pausen und Einblendungen der Computerzüge, Werte in `data/balance.json` unter `bot_pace`; gilt für Partien und geladene Spielstände), **Spiel beenden**. Wird beim Verlassen gespeichert.
 4. Im Spiel öffnet **+** das Pausemenü: Weiter, Regeln kurz, Zurück zum Hauptmenü.
 
 Die Exe ist eine einzelne Datei. Du kannst sie auf den Desktop kopieren oder eine Verknüpfung anlegen.
@@ -38,6 +38,8 @@ Windows fragt beim ersten Start eventuell nach („Der Computer wurde durch Wind
 Wenn ein Joy-Con nicht reagiert: in den Bluetooth-Einstellungen entfernen und neu koppeln.
 Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde, wenn eine Taste anders belegt ist als hier beschrieben.
 
+**Schnelltasten in deinem Zug:** **LT** (PlayStation L2, Nintendo ZL, Tastatur H) öffnet sofort „Handeln“ (B führt zurück). **RT** (R2, ZR, Tastatur N) springt auf „Zug beenden“ – bestätigt wird mit A, damit kein Zug aus Versehen endet. Ein quer gehaltener Joy-Con hat keine Trigger.
+
 ## Tastatur (Notlösung, ein Spieler)
 
 | Taste | wirkt wie |
@@ -49,6 +51,8 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 | Y oder Z | Y |
 | Q / E | SL / SR |
 | Tab | + (Start, Pause) |
+| H | LT: Schnelltaste „Handeln“ |
+| N | RT: Schnelltaste zu „Zug beenden“ |
 | V | Verlauf der Ereignisse auf/zu |
 
 Die Tastatur belegt nur **einen** Spielerplatz. Für eine Partie mit 3–4 Spielern braucht es also Controller.

@@ -31,8 +31,6 @@ const IntroBoard = preload("res://scripts/ui/intro_board.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
-## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
-const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
 ## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
 const FINALE_SECONDS := 2.5
 const HINT_START_WAIT := "A: weiter · +: Pause"
@@ -43,8 +41,12 @@ const HINT_DEBUG := "X / F8: Testhilfen"
 const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
-const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
-const HINT_BAR_UNDO := "Links/Rechts: Aktion wählen · A: ausführen · B: zurück · LB/RB: Zoom · +: Pause"
+## Aktionsleiste im eigenen Zug; LT/RT sind Schnelltasten zu „Handeln“ und „Zug beenden“.
+const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause"
+const HINT_BAR_UNDO := "Links/Rechts: wählen · A: ausführen · B: zurück · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause"
+## Quer gehaltener Joy-Con: keine Trigger, also ohne Schnelltasten.
+const HINT_BAR_SIDEWAYS := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
+const HINT_BAR_SIDEWAYS_UNDO := "Links/Rechts: Aktion wählen · A: ausführen · B: zurück · LB/RB: Zoom · +: Pause"
 ## Rückgängig: was zurückgenommen wird (Knopf-Hinweis).
 const UNDO_NAMES := {"road": "Straße", "settlement": "Siedlung", "city": "Stadt", "bank_trade": "Tausch"}
 const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
@@ -200,7 +202,8 @@ func _begin() -> void:
 	for p in game.players:
 		stats.gained.append(0)
 	if bot_delay < 0.0:
-		bot_delay = float(BOT_DELAY.get(str(options.get("speed", "normal")), BOT_DELAY.normal))
+		# Pause zwischen zwei Bot-Aktionen: bot_pace.delay mal Tempo-Faktor (Optionen „Tempo der Computer“).
+		bot_delay = float(_pace().get("delay", 0.9)) * speed_scale()
 
 	view = BoardView.new()
 	view.fit_margins = Hud.BOARD_MARGINS
@@ -875,16 +878,22 @@ func _pace() -> Dictionary:
 	return game.cfg.get("bot_pace", {}) if game != null else {}
 
 
-## Faktor für die Bühnenzeiten: Tempo „schnell“ kürzt, „langsam“ dehnt, ohne Bot-Pause (Tests) keine Bühne.
-func _pace_scale() -> float:
-	if bot_delay <= 0.0:
-		return 0.0
+## Tempo der Computer (options.speed) als Faktor aus bot_pace: „schnell“ kürzt, „langsam“ dehnt.
+## Einzige Stelle für das Tempo: wirkt auf die Pause zwischen Aktionen und auf die Bühnenzeiten.
+func speed_scale() -> float:
 	match str(options.get("speed", "normal")):
 		"fast":
 			return float(_pace().get("fast_scale", 0.5))
 		"slow":
 			return float(_pace().get("slow_scale", 1.4))
 	return 1.0
+
+
+## Faktor für die Bühnenzeiten; ohne Bot-Pause (Tests) keine Bühne.
+func _pace_scale() -> float:
+	if bot_delay <= 0.0:
+		return 0.0
+	return speed_scale()
 
 
 ## Bühne für den gerade ausgeführten Bot-Schritt: Banner, Ring am Platz, Kamera folgt; true = läuft.
@@ -1343,8 +1352,29 @@ func _main_menu() -> void:
 	bar.blocked.connect(_on_blocked)
 	_set_widget(bar, true)
 	_main_bar = bar
-	_hint(HINT_BAR_UNDO if undo_kind != "" else HINT_BAR)
+	if ControllerType.is_sideways(_kind_for(p)):
+		_hint(HINT_BAR_SIDEWAYS_UNDO if undo_kind != "" else HINT_BAR_SIDEWAYS)
+	else:
+		_hint(HINT_BAR_UNDO if undo_kind != "" else HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
+
+
+## Schnelltasten auf der Aktionsleiste: LT/H öffnet „Handeln“ sofort (B führt zurück), RT/N springt nur
+## auf „Zug beenden“ – bestätigt wird mit A, damit kein Zug versehentlich endet.
+func _bar_shortcut(cmd: StringName) -> void:
+	var id := "trade_menu" if cmd == &"lt" else "end"
+	_widget.select(id)
+	if id == "trade_menu":
+		var it: Dictionary = _widget.current()
+		if it.get("id") != id:
+			return
+		if it.get("enabled", true):
+			Audio.play("ui_confirm")
+			_on_main_choice(id)
+		else:
+			_on_blocked(id, str(it.get("reason", "")))
+	else:
+		Audio.play("ui_move")
 
 
 ## A/Klick auf eine gesperrte Aktion: Grund als Meldung, statt dass nichts passiert.
@@ -1825,12 +1855,15 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			if _device_owns(mode_player, device):
 				_board_input(cmd, device)
 		"widget":
-			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
-				# B (oder Rechtsklick) in der Aktionsleiste des eigenen Zugs: letzte Aktion zurücknehmen.
-				if cmd == &"back" and _widget == _main_bar and game.can_undo():
-					_undo()
-				else:
-					_widget.handle(cmd)
+			if not _device_owns(mode_player, device) or not _widget:
+				return
+			# B (oder Rechtsklick) in der Aktionsleiste des eigenen Zugs: letzte Aktion zurücknehmen.
+			if cmd == &"back" and _widget == _main_bar and game.can_undo():
+				_undo()
+			elif (cmd == &"lt" or cmd == &"rt") and _widget == _main_bar:
+				_bar_shortcut(cmd)
+			elif _widget.has_method("handle"):
+				_widget.handle(cmd)
 		"rolling":
 			# Nur der aktive Spieler würfelt.
 			if cmd == &"accept" and _device_owns(mode_player, device):

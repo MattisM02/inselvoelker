@@ -37,6 +37,9 @@ func _ready() -> void:
 	await test_undo_ui()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
+	await test_bar_shortcuts()
+	await test_bot_speed_option()
+	await test_tutorial_lesson2()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
 	get_tree().quit(0 if failed == 0 else 1)
@@ -274,7 +277,7 @@ func test_debug_win_and_hotseat() -> void:
 		return
 	var gs = _main.get("_game")
 	eq(gs.seats.size(), 4, "3 Gegner")
-	eq(gs.bot_delay, 0.25, "Tempo schnell")
+	check(is_equal_approx(gs.bot_delay, float(gs._pace().delay) * float(gs._pace().fast_scale)), "Tempo schnell: Pause aus bot_pace")
 	# Protokoll und Verlauf: Zeilen mit Wappen, Verlauf per Befehl „history“ (V, Klick, Pausemenü) auf und zu.
 	await frames(2)
 	gs.game.event.emit("dev_played", {"player": 1, "type": "guard"})
@@ -983,3 +986,101 @@ func test_duo_full_game() -> void:
 	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")
+
+
+# --- Schnelltasten, Tempo der Computer, Lektion 2 -------------------------------------------
+
+## LT/H öffnet „Handeln“ direkt, RT/N springt auf „Zug beenden“ (ohne zu beenden).
+func test_bar_shortcuts() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": KB, "people": "bergvolk", "bot": true}], {"intro": false})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	var p: int = 0 if not gs.is_bot(0) else 1
+	g.active = p
+	g.phase = Game.Phase.MAIN
+	if g.players[p].card_count() == 0:
+		g._take_from_bank(p, Res.WOOL, 1)
+	gs.mode_player = p
+	gs._main_menu()
+	await frames(1)
+	if not check(gs._widget_bar, "Aktionsleiste offen"):
+		_main.queue_free()
+		await frames(2)
+		return
+	press(&"rt")
+	eq(gs._widget.current().get("id"), "end", "RT/N springt auf „Zug beenden“")
+	eq(g.active, p, "RT beendet den Zug nicht")
+	eq(g.phase, Game.Phase.MAIN, "noch in der Hauptphase")
+	press(&"lt")
+	check(not gs._widget_bar and gs._widget != null, "LT/H öffnet das Handelsmenü")
+	press(&"back")
+	await frames(1)
+	check(gs._widget_bar, "B führt zurück zur Aktionsleiste (mode %s, widget %s)" % [gs.mode, str(gs._widget)])
+	_main.queue_free()
+	await frames(2)
+
+
+## Option „Tempo der Computer“: landet als options.speed in normalen Partien; langsam = 1,5 s je Aktion.
+func test_bot_speed_option() -> void:
+	var Settings = load("res://scripts/core/settings.gd")
+	eq(Settings.sanitize({"bot_speed": "slow"}).bot_speed, "slow", "langsam gültig")
+	eq(Settings.sanitize({"bot_speed": "turbo"}).bot_speed, "normal", "Unsinn wird normal")
+	await _new_main()
+	_main.settings["bot_speed"] = "slow"
+	eq(_main._with_speed({}).get("speed"), "slow", "normale Partie übernimmt das Tempo")
+	eq(_main._with_speed({"test": true, "speed": "fast"}).get("speed"), "fast", "Testpartie behält ihr Tempo")
+	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": KB, "people": "bergvolk", "bot": true}], {})
+	await frames(3)
+	var gs = _main.get("_game")
+	if check(gs != null, "Partie gestartet"):
+		eq(gs.options.get("speed"), "slow", "Partie läuft langsam")
+		var pace: Dictionary = gs._pace()
+		check(is_equal_approx(gs.speed_scale(), float(pace.slow_scale)), "langsam = slow_scale aus bot_pace")
+		check(is_equal_approx(gs.bot_delay, float(pace.delay) * float(pace.slow_scale)), "Pause je Aktion = delay × slow_scale (nur einmal)")
+		check(gs.bot_delay > float(pace.delay), "langsam wartet länger als normal")
+	_main.queue_free()
+	await frames(2)
+
+
+## Lektion 2 „Erste Partie“: vom Intro bis zum Ende nur mit A/Brett-Wahl/Abwurf-Wahl durchspielbar.
+func test_tutorial_lesson2() -> void:
+	await _new_main()
+	_main._start_tutorial(2)
+	await frames(3)
+	var tut = _main.get("_tutorial")
+	if not check(tut != null and tut.lesson == 2 and tut.game != null, "Lektion 2 gestartet"):
+		return
+	tut.bot_delay = 0.0
+	eq(tut.game.players.size(), 2, "1 Mensch + 1 Computer")
+	var seen := {}
+	for i in 6000:
+		if not is_instance_valid(tut) or tut.step == "l2_done":
+			break
+		seen[tut.step] = true
+		var w = tut._widget
+		if w != null and w.get("mode") == "counts":
+			# Abwurf: Menge erhöhen; geht es hier nicht weiter, nächster Rohstoff.
+			var before: int = Res.total(w._counts)
+			press(&"up")
+			if Res.total(w._counts) == before:
+				press(&"right")
+			press(&"accept")
+		elif w != null or tut._board_kind != "" or tut._rolling.is_valid():
+			press(&"accept")
+		await frames(2)
+	if is_instance_valid(tut):
+		for s in tut.steps_seen:
+			seen[s] = true
+		eq(tut.step, "l2_done", "Lektion 2 bis zum Ende")
+		for s in tut.STEPS2:
+			check(seen.has(s), "Schritt %s gesehen" % s)
+		check(tut.game.players[0].dev_cards.size() >= 1, "Entwicklungskarte gekauft")
+		check(tut.game.buildings.size() >= 4, "Aufbau: je 2 Siedlungen gesetzt")
+	_main.queue_free()
+	await frames(2)
+

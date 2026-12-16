@@ -3,7 +3,8 @@ extends Node
 ## geräte-bezogene Befehle. Godots eingebauter GUI-Fokus ist zwischen allen
 ## Geräten geteilt, deshalb wird die gesamte UI über diese Signale gesteuert.
 ##
-## Befehle: up, down, left, right, accept, back, x, y, lb, rb, start
+## Befehle: up, down, left, right, accept, back, x, y, lb, rb, lt, rt, start
+## lt/rt = Trigger (Tastatur H/N): Schnelltasten „Handeln“ und „Zug beenden“.
 ## Ein einzelner quer gehaltener Joy-Con reicht: Stick/Steuerkreuz,
 ## A/B/X/Y, SL/SR (lb/rb) und +/- (start).
 
@@ -69,7 +70,16 @@ const KEYS := {
 	KEY_Q: &"lb",
 	KEY_E: &"rb",
 	KEY_TAB: &"start",
+	KEY_H: &"lt",
+	KEY_N: &"rt",
 }
+
+## Trigger (Achsen) als Knöpfe: ab TRIGGER_PRESS gedrückt, unter TRIGGER_RELEASE losgelassen.
+const JOY_TRIGGERS := {JOY_AXIS_TRIGGER_LEFT: &"lt", JOY_AXIS_TRIGGER_RIGHT: &"rt"}
+const TRIGGER_PRESS := 0.6
+const TRIGGER_RELEASE := 0.3
+## Schlüssel in _held für Trigger (getrennt von Knopfnummern).
+const TRIGGER_KEY_BASE := 1000
 
 # device -> {"dpad": {dir: true}, "sx": StringName, "sy": StringName, "active": {dir: Restzeit}}
 var _joy := {}
@@ -203,6 +213,10 @@ func _input(event: InputEvent) -> void:
 		elif event.axis == JOY_AXIS_LEFT_Y:
 			st.stick.y = event.axis_value
 			st.sy = _axis_dir(st.sy, event.axis_value, &"up", &"down")
+		elif JOY_TRIGGERS.has(event.axis):
+			_trigger(d, event.axis, event.axis_value)
+			get_viewport().set_input_as_handled()
+			return
 		else:
 			return
 		_update_dirs(d)
@@ -357,6 +371,19 @@ func _process(delta: float) -> void:
 			if active[dir] <= 0.0:
 				active[dir] += REPEAT_INTERVAL
 				pressed.emit(d, dir)
+
+
+## Trigger mit Hysterese: ein Druck je Durchziehen, Loslassen erst deutlich unterhalb.
+func _trigger(device: int, axis: int, value: float) -> void:
+	var key := TRIGGER_KEY_BASE + axis
+	var held: bool = _held.get(device, {}).has(key)
+	var cmd: StringName = JOY_TRIGGERS[axis]
+	if not held and value >= TRIGGER_PRESS:
+		_held.get_or_add(device, {})[key] = cmd
+		pressed.emit(device, cmd)
+	elif held and value <= TRIGGER_RELEASE:
+		_unhold(device, key)
+		released.emit(device, cmd)
 
 
 func _unhold(device: int, key: int) -> void:
