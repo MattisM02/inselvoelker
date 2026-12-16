@@ -70,7 +70,9 @@ func _initialize() -> void:
 			return
 	_start_ms = Time.get_ticks_msec()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(state_path.get_base_dir()))
-	_load_state()
+	if not _load_state():
+		quit(1)
+		return
 	_log("Start: Runde %d, Volk %d, %d Partien je Kandidat, λ=%d, Bestätigung %d, bis %.1f h" % [
 		state.round, state.people_idx, games, lam, confirm, hours])
 	while true:
@@ -158,7 +160,8 @@ static func mutate(w: Dictionary, sigma: float, rng: RandomNumberGenerator) -> D
 	return Bot.clamp_weights(out)
 
 
-## Schreibt die besten Gewichte als JSON. Rückgabe: true bei Erfolg.
+## Schreibt die besten Gewichte als JSON. Rückgabe: true bei Erfolg. Die bisherige Datei bleibt
+## erhalten, bis die neue vollständig geschrieben und geprüft ist.
 static func save_weights(best: Dictionary, path: String) -> bool:
 	var out := {}
 	for id in Sim.PEOPLES:
@@ -166,15 +169,46 @@ static func save_weights(best: Dictionary, path: String) -> bool:
 		for k in Bot.WEIGHT_SPEC:
 			w[k] = snappedf(float(best[id][k]), 0.0001)
 		out[id] = w
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
+	var text := JSON.stringify(out, "  ", false) + "\n"
+	if not _write_checked(path + ".tmp", text):
 		push_error("Kann %s nicht schreiben" % path)
 		return false
-	var text := JSON.stringify(out, "  ", false) + "\n"
+	return _replace(path + ".tmp", path, true)
+
+
+## Schreibt Text und liest ihn nach close() zurück: true nur, wenn alles angekommen ist.
+static func _write_checked(path: String, text: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
 	f.store_string(text)
 	f.close()
-	# Erst nach close() ist alles geschrieben: Datei zurücklesen und prüfen.
 	return FileAccess.get_file_as_string(path) == text
+
+
+## Ersetzt target durch die geprüfte Datei src. Mit keep_backup wird die alte Fassung zuerst zu
+## target.bak, sodass nie ein Moment ohne gültige Kopie entsteht.
+static func _replace(src: String, target: String, keep_backup: bool) -> bool:
+	var src_abs := ProjectSettings.globalize_path(src)
+	var target_abs := ProjectSettings.globalize_path(target)
+	var bak_abs := ProjectSettings.globalize_path(target + ".bak")
+	if not FileAccess.file_exists(src):
+		return false
+	var moved := false
+	if FileAccess.file_exists(target):
+		if keep_backup:
+			if FileAccess.file_exists(target + ".bak") and DirAccess.remove_absolute(bak_abs) != OK:
+				return false
+			if DirAccess.rename_absolute(target_abs, bak_abs) != OK:
+				return false
+			moved = true
+		elif DirAccess.remove_absolute(target_abs) != OK:
+			return false
+	if DirAccess.rename_absolute(src_abs, target_abs) == OK:
+		return true
+	if moved:
+		DirAccess.rename_absolute(bak_abs, target_abs)  # alte Fassung zurück an ihren Platz
+	return false
 
 
 ## Liest einen Zustand; null, wenn die Datei fehlt oder unbrauchbar ist.
@@ -187,7 +221,8 @@ static func _read_state(path: String):
 	return null
 
 
-func _load_state() -> void:
+## Lädt den Zustand; false, wenn ein gefundener Stand nicht gesichert werden konnte.
+func _load_state() -> bool:
 	# Reihenfolge: Zustand, sonst die unterbrochene neue Fassung (.tmp), sonst die vorige (.bak).
 	for path in ([] if fresh else [state_path, state_path + ".tmp", state_path + ".bak"]):
 		var data = _read_state(path)
@@ -199,12 +234,14 @@ func _load_state() -> void:
 		_log("Zustand geladen aus %s" % path)
 		if path == state_path + ".tmp":
 			# Einzige gültige Kopie nicht neu schreiben, sondern an ihren Platz verschieben.
-			var target := ProjectSettings.globalize_path(state_path)
-			if FileAccess.file_exists(state_path):
-				DirAccess.remove_absolute(target)
-			DirAccess.rename_absolute(ProjectSettings.globalize_path(path), target)
-		elif path != state_path:
-			_save_state()  # Wiederhergestellten Stand sofort zum Hauptstand machen.
+			# state.json ist hier unbrauchbar und darf weg; .bak bleibt unberührt. Scheitert das, wird
+			# abgebrochen, statt beim nächsten Speichern die einzige gültige Kopie zu überschreiben.
+			if not _replace(path, state_path, false):
+				_log("Konnte %s nicht zu %s machen; Abbruch" % [path, state_path])
+				return false
+		elif path != state_path and not _save_state():  # Wiederhergestellten Stand zum Hauptstand machen.
+			_log("Konnte den wiederhergestellten Stand nicht speichern; Abbruch")
+			return false
 		# Übernommene Gewichte erneut ausgeben, falls der Lauf vor dem Schreiben endete.
 		if state.get("history", []).any(func(h): return h.get("accepted", false)):
 			_export_pending = true
@@ -212,38 +249,27 @@ func _load_state() -> void:
 				_export_pending = false
 			else:
 				_log("  Konnte %s nicht schreiben (nächster Versuch nach dem nächsten Speichern)" % out_path)
-		return
+		return true
 	var start := Bot.load_weights(out_path)
 	state = {"round": 0, "people_idx": 0, "best": {}, "sigma": {}, "fitness": {}, "history": []}
 	for id in Sim.PEOPLES:
 		state.best[id] = start.get(id, Bot.default_weights())
 		state.sigma[id] = SIGMA_START
 		state.fitness[id] = -1.0
+	return true
 
 
 ## Speichert den Zustand; true, wenn er vollständig an seinem Platz liegt.
 func _save_state() -> bool:
 	var tmp := state_path + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		push_error("Kann Zustand nicht speichern")
-		return false
-	f.store_string(JSON.stringify(state))
-	f.close()
-	if _read_state(tmp) == null:
-		push_error("Zustand unvollständig geschrieben")
+	# Zurückgelesener Inhalt muss dem geschriebenen entsprechen, nicht nur parsebar sein.
+	if not _write_checked(tmp, JSON.stringify(state)):
+		push_error("Zustand konnte nicht vollständig gespeichert werden")
 		return false
 	# Austausch ohne Lücke: alte Fassung erst zur Sicherung (.bak) umbenennen, dann die neue an ihren
-	# Platz. Endet der Prozess dazwischen, findet _load_state() .tmp oder .bak.
-	var target := ProjectSettings.globalize_path(state_path)
-	var bak := ProjectSettings.globalize_path(state_path + ".bak")
-	if _read_state(state_path) != null:  # nur einen gültigen Stand zur Sicherung machen
-		if FileAccess.file_exists(state_path + ".bak"):
-			DirAccess.remove_absolute(bak)
-		DirAccess.rename_absolute(target, bak)
-	elif FileAccess.file_exists(state_path):
-		DirAccess.remove_absolute(target)  # unbrauchbarer Stand, sonst scheitert das Umbenennen
-	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), target) != OK:
+	# Platz. Endet der Prozess dazwischen, findet _load_state() .tmp oder .bak. Nur ein gültiger Stand
+	# wird zur Sicherung; ein unbrauchbarer wird ersetzt, ohne die vorige Sicherung zu verlieren.
+	if not _replace(tmp, state_path, _read_state(state_path) != null):
 		push_error("Zustand konnte nicht ersetzt werden")
 		return false
 	return true

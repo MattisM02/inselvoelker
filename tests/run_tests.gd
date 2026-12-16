@@ -1529,6 +1529,25 @@ func test_bot_weights() -> void:
 		var loaded: Dictionary = Bot.load_weights()
 		for id in Sim.PEOPLES:
 			check(loaded.has(id), "bot_weights.json enthält %s" % id)
+	# Sicheres Ersetzen: alte Fassung bleibt erhalten, wenn das Ersetzen scheitert.
+	var dir := "user://test_evolve_replace"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var target := dir + "/w.json"
+	for p in [target, target + ".bak", target + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var defaults := {}
+	for id in Sim.PEOPLES:
+		defaults[id] = Bot.default_weights()
+	check(Evolve.save_weights(defaults, target), "Gewichte gespeichert")
+	var first := FileAccess.get_file_as_string(target)
+	check(not Evolve._replace(dir + "/fehlt.tmp", target, true), "Ersetzen ohne Quelle scheitert")
+	eq(FileAccess.get_file_as_string(target), first, "alte Fassung bleibt bei fehlgeschlagenem Ersetzen")
+	defaults.bergvolk.harbor = 1.5
+	check(Evolve.save_weights(defaults, target), "zweites Speichern")
+	eq(FileAccess.get_file_as_string(target + ".bak"), first, "vorige Fassung liegt als .bak bereit")
+	check(not FileAccess.file_exists(target + ".tmp"), "keine .tmp-Reste")
+	eq(Bot.load_weights(target).bergvolk.harbor, 1.5, "neue Fassung wird geladen")
 
 
 ## Kartenzahl in Menüs („Von wem ziehst du?“): Einzahl bei genau einer Karte (Fehlersuche: „1 Karten“).
