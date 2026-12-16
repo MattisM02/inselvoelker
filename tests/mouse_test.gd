@@ -26,6 +26,7 @@ func _ready() -> void:
 		await test_counts()
 		await test_offer()
 		await test_camera()
+		await test_cursor_in_view()
 	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -464,6 +465,69 @@ func test_offer() -> void:
 
 ## Kamera per Maus: Rad zoomt zum Zeiger, Linksziehen auf freier Fläche (ab 8 px) und mittlere Taste
 ## verschieben, Rechtsziehen dreht begrenzt ohne „Zurück“, Doppelklick Mitte und Pos1 = Gesamtansicht.
+## Großes Brett: Der Cursor bleibt bei jedem Zoom im Bild (Kamera folgt), auch nach einer Maus-Verschiebung;
+## Weiterschalten (X) und Richtungen bedienen sich im echten Spielbildschirm.
+func test_cursor_in_view() -> void:
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([
+		{"device": router.KEYBOARD, "people": "handelsliga"},
+		{"device": 0, "people": "bergvolk"},
+	], {"start_roll": false, "board": "riesig"}, 9)
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = 0
+	g.turn_number = 1
+	g.phase = P.MAIN
+	for i in g.players[0].res.size():
+		g.players[0].res[i] = 9
+	g.buildings[g.board.vertices.size() / 2] = {"player": 0, "city": false}
+	gs.revealed_for = 0
+	gs._advance()
+	await frames(5)
+	gs._on_main_choice("road")
+	await frames(2)
+	if not eq(gs.mode, "board", "Straßenwahl offen"):
+		remove_child(gs)
+		gs.free()
+		return
+	# Alle Kanten als Ziele (wie viele gültige Plätze auf dem großen Brett).
+	var ids: Array = []
+	for i in g.board.edges.size():
+		ids.append(i)
+	gs._board_ids = ids
+	gs.view.set_targets("edge", ids, Color.WHITE)
+	var rect: Rect2 = gs.view.get_viewport().get_visible_rect()
+	var out := 0
+	var checked := 0
+	for z in [1.0, 0.7, 0.45]:
+		gs.view.zoom_by(z - gs.view.zoom())
+		for k in ids.size() / 4:
+			router.pressed.emit(router.KEYBOARD, &"x")
+			router.released.emit(router.KEYBOARD, &"x")
+			if k % 3 != 0:
+				continue
+			gs.view.set("_pan", Vector3(5, 0, 5))  # Maus hat verschoben – die Auswahl holt die Kamera zurück
+			gs.view.set_selected(gs._board_sel)
+			gs.view.set("_cam_ready", false)
+			await frames(2)
+			checked += 1
+			var p: Vector2 = gs.view.screen_pos("edge", gs._board_sel)
+			if not rect.grow(-8).has_point(p):
+				out += 1
+				if out < 4:
+					print("  außerhalb: Kante %d bei %s (Zoom %.2f)" % [gs._board_sel, str(p), z])
+	check(checked > 50, "genug Cursorlagen geprüft (%d)" % checked)
+	eq(out, 0, "Cursor nie außerhalb des Bilds (großes Brett, Zoom 1/0,7/0,45)")
+	# Richtungen und Weiterschalten wirken im Spielbildschirm.
+	var before: int = gs._board_sel
+	router.pressed.emit(router.KEYBOARD, &"x")
+	router.released.emit(router.KEYBOARD, &"x")
+	check(gs._board_sel != before, "X schaltet weiter")
+	remove_child(gs)
+	gs.free()
+
+
 func test_camera() -> void:
 	var gs = GameScreen.new()
 	add_child(gs)

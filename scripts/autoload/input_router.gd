@@ -140,8 +140,31 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 func _state(device: int) -> Dictionary:
 	if not _joy.has(device):
-		_joy[device] = {"dpad": {}, "sx": &"", "sy": &"", "active": {}}
+		_joy[device] = {"dpad": {}, "sx": &"", "sy": &"", "active": {}, "stick": Vector2.ZERO}
 	return _joy[device]
+
+
+## Richtung für die Cursor-Navigation (Bildschirm: x rechts, y unten). Stick ausgelenkt: seine Richtung frei
+## in 360°. Sonst die Summe der gehaltenen Richtungen (Steuerkreuz, Tastatur) plus cmd – zwei Tasten
+## zusammen ergeben eine Diagonale.
+func nav_vector(device: int, cmd: StringName = &"") -> Vector2:
+	var v := Vector2.ZERO
+	var dirs := {}
+	if cmd in DIRECTIONS:
+		dirs[cmd] = true
+	if device == KEYBOARD:
+		for c in _held.get(KEYBOARD, {}).values():
+			if c in DIRECTIONS:
+				dirs[c] = true
+	elif _joy.has(device):
+		var st: Dictionary = _joy[device]
+		if (st.stick as Vector2).length() >= AXIS_PRESS:
+			return (st.stick as Vector2).normalized()
+		for c in st.active:
+			dirs[c] = true
+	for c in dirs:
+		v += {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}[c]
+	return v.normalized() if v.length() > 0.01 else Vector2.ZERO
 
 
 func _input(event: InputEvent) -> void:
@@ -175,8 +198,10 @@ func _input(event: InputEvent) -> void:
 		var d: int = event.device
 		var st := _state(d)
 		if event.axis == JOY_AXIS_LEFT_X:
+			st.stick.x = event.axis_value
 			st.sx = _axis_dir(st.sx, event.axis_value, &"left", &"right")
 		elif event.axis == JOY_AXIS_LEFT_Y:
+			st.stick.y = event.axis_value
 			st.sy = _axis_dir(st.sy, event.axis_value, &"up", &"down")
 		else:
 			return

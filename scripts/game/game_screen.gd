@@ -14,6 +14,7 @@ const MenuList = preload("res://scripts/ui/menu_list.gd")
 const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
+const BoardNav = preload("res://scripts/game/board_nav.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -35,7 +36,7 @@ const HINT_BOT := "Der Computer spielt … · +: Pause"
 const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
-const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · LB/RB: Zoom · +: Pause"
+const HINT_BOARD := "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
 const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
@@ -80,6 +81,8 @@ var _board_pick: Callable
 var _board_back: Callable
 ## Geräte, die Y gerade halten (pro Gerät, damit ein Loslassen nie verloren geht).
 var _y_devices := {}
+## Cursor-Navigation auf dem Brett (Stick 360°, Diagonalen).
+var _nav = BoardNav.new()
 ## Ob der aktuelle Hinweis private Kartendetails zeigt.
 var _private_toast := false
 ## Sitzplätze, deren Controller getrennt wurde.
@@ -746,10 +749,13 @@ func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on
 		hud.toast("Kein gültiger Platz.")
 
 
-func _board_input(cmd: StringName) -> void:
-	var dirs := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
-	if dirs.has(cmd):
-		_board_sel = view.step_selection(_board_kind, _board_ids, _board_sel, dirs[cmd])
+func _board_input(cmd: StringName, device := InputRouter.KEYBOARD) -> void:
+	if BoardNav.is_dir(cmd):
+		_board_sel = _nav.step(view, _board_kind, _board_ids, _board_sel, device, InputRouter.nav_vector(device, cmd))
+		view.set_selected(_board_sel)
+	elif cmd == &"x":
+		# Weiterschalten durch alle Plätze in fester Reihenfolge: jeder Platz ist garantiert erreichbar.
+		_board_sel = view.cycle_selection(_board_kind, _board_ids, _board_sel)
 		view.set_selected(_board_sel)
 	elif cmd == &"accept" and _board_sel >= 0:
 		_board_pick.call(_board_sel)
@@ -1211,7 +1217,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _debug_device and is_instance_valid(_widget):
 			_widget.handle(cmd)
 		return
-	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait"]:
+	# Testhilfen per X (auf dem Brett schaltet X durch die Plätze; dort bleibt F8).
+	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait", "board"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -1259,7 +1266,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					_do(game.respond_trade(false))
 		"board":
 			if _device_owns(mode_player, device):
-				_board_input(cmd)
+				_board_input(cmd, device)
 		"widget":
 			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
 				_widget.handle(cmd)

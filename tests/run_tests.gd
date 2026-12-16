@@ -20,6 +20,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
@@ -69,7 +70,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -2197,6 +2198,109 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
+## Anzahl Paare (a, b) aus ids, bei denen b von a aus mit den Richtungen dirs nicht erreichbar ist.
+func _nav_unreachable(bv, kind: String, ids: Array, dirs: Array) -> int:
+	var adj := {}
+	for a in ids:
+		var s := {}
+		for d in dirs:
+			s[bv.step_selection(kind, ids, int(a), d)] = true
+		adj[int(a)] = s.keys()
+	var bad := 0
+	for a in ids:
+		var seen := {int(a): true}
+		var q := [int(a)]
+		while not q.is_empty():
+			var c: int = q.pop_front()
+			for n in adj[c]:
+				if not seen.has(n):
+					seen[n] = true
+					q.append(n)
+		bad += ids.size() - seen.size()
+	return bad
+
+
+## Fehlerbericht Mattis: Auf dem großen Brett waren mit vier Richtungen manche Plätze unerreichbar. Beweis:
+## Für alle Brettgrößen und mehrere Seeds ist von jedem gültigen Ziel aus jedes andere erreichbar – nur mit
+## dem Steuerkreuz (4 Richtungen) und mit Stick-Richtungen in 8 und 16 Winkeln; Ecken (alle Siedlungsplätze
+## und dünne Teilmengen wie mitten in der Partie), Kanten, Felder. Das Weiterschalten (X) deckt alle ab.
+func test_board_nav_reachable() -> void:
+	var dir_sets := {}
+	for n in [4, 8, 16]:
+		var ds: Array = []
+		for k in n:
+			ds.append(Vector2.from_angle(TAU * k / n))
+		dir_sets[n] = ds
+	var cases := 0
+	for preset in ["standard", "gross", "riesig"]:
+		for seed in [1, 7, 23]:
+			var g = Game.new()
+			g.setup(Game.load_config("res://data/balance.json", preset), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], seed)
+			var bv = BoardView.new()
+			bv.build(g)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed
+			var edges: Array = []
+			for i in g.board.edges.size():
+				edges.append(i)
+			var verts: Array = g.valid_settlement_spots(0)
+			var sets := {
+				"Ecken": ["vertex", verts], "Kanten": ["edge", edges], "Felder": ["hex", g.valid_storm_hexes()],
+				"Ecken 10 %": ["vertex", verts.filter(func(_v): return rng.randf() < 0.1)],
+				"Kanten 10 %": ["edge", edges.filter(func(_v): return rng.randf() < 0.1)],
+				"Ecken 30 %": ["vertex", verts.filter(func(_v): return rng.randf() < 0.3)],
+			}
+			for name in sets:
+				var kind: String = sets[name][0]
+				var ids: Array = sets[name][1]
+				if ids.size() < 2:
+					continue
+				cases += 1
+				for n in [4, 8, 16]:
+					var bad := _nav_unreachable(bv, kind, ids, dir_sets[n])
+					check(bad == 0, "%s Seed %d, %s, %d Richtungen: %d unerreichbare Paare" % [preset, seed, name, n, bad])
+				# Weiterschalten: einmal reihum trifft jedes Ziel genau einmal und kehrt zum Anfang zurück.
+				var seen := {}
+				var c: int = bv.cycle_selection(kind, ids, -1)
+				var first := c
+				for i in ids.size():
+					seen[c] = true
+					c = bv.cycle_selection(kind, ids, c)
+				check(seen.size() == ids.size() and c == first, "%s Seed %d, %s: Weiterschalten erreicht alle" % [preset, seed, name])
+			bv.free()
+	check(cases >= 45, "genug Navigationsfälle (%d)" % cases)
+
+
+## Eingabe: Stick frei in 360°, zwei Tasten zusammen ergeben einen Diagonalsprung (sofort, ohne Doppelsprung).
+func test_board_nav_input() -> void:
+	var ir = load("res://scripts/autoload/input_router.gd").new()
+	ir._state(2).stick = Vector2(0.6, -0.6)
+	check(ir.nav_vector(2, &"right").is_equal_approx(Vector2(1, -1).normalized()), "Stick schräg: Richtung des Sticks")
+	ir._state(2).stick = Vector2(0.95, 0.31)
+	check(absf(ir.nav_vector(2, &"right").angle() - Vector2(0.95, 0.31).angle()) < 0.001, "Stick in beliebigem Winkel (18°)")
+	ir._state(2).stick = Vector2.ZERO
+	ir._state(2).active = {&"up": 0.4, &"left": 0.4}
+	check(ir.nav_vector(2, &"up").is_equal_approx(Vector2(-1, -1).normalized()), "Steuerkreuz hoch+links: Diagonale")
+	ir._held[ir.KEYBOARD] = {KEY_DOWN: &"down", KEY_RIGHT: &"right"}
+	check(ir.nav_vector(ir.KEYBOARD, &"right").is_equal_approx(Vector2(1, 1).normalized()), "Tastatur runter+rechts: Diagonale")
+	ir.free()
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "gross"), ["handelsliga", "bergvolk"], 3)
+	var bv = BoardView.new()
+	bv.build(g)
+	var ids: Array = g.valid_settlement_spots(0)
+	var start: int = ids[ids.size() / 2]
+	var nav = BoardNav.new()
+	var a: int = nav.step(bv, "vertex", ids, start, 0, Vector2.RIGHT, 1000)
+	eq(a, bv.step_selection("vertex", ids, start, Vector2.RIGHT), "erster Druck springt sofort")
+	var b: int = nav.step(bv, "vertex", ids, a, 0, Vector2(1, -1).normalized(), 1060)
+	eq(b, bv.step_selection("vertex", ids, start, Vector2(1, -1).normalized()), "zweite Taste kurz danach: ein Diagonalsprung vom Ausgangsplatz")
+	eq(nav.step(bv, "vertex", ids, b, 0, Vector2(1, -1).normalized(), 1100), b, "gleiche Richtung gleich nochmal: kein Doppelsprung")
+	var c: int = nav.step(bv, "vertex", ids, b, 0, Vector2(1, -1).normalized(), 1400)
+	eq(c, bv.step_selection("vertex", ids, b, Vector2(1, -1).normalized()), "später: normaler nächster Sprung")
+	bv.free()
 
 
 ## Cursorstart beim Siedlungsbau: das Ende der eigenen Straßenkette (weitester Platz über eigene Straßen),
