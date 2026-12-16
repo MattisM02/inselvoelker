@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ms4582x6jt4f"
+uid="uid://cj1n3jifr1fjm"
 path="res://.godot/imported/prop_schaf_tripo_material_dcb61370-0e61-452a-aef1-6c3b7fa1b19d_albedo.png-b92b5cb1432238447eacee4e5a418486.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "ca5eccf5c1588e7494ed441f99b1ae31"
 }
 
 [deps]
@@ -27,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqyr07tgiurcu"
+uid="uid://b0fgmjhn5ee08"
 path="res://.godot/imported/prop_mine_tripo_material_646c9a96-b3a5-4886-bb79-9a2a4be92f3b_albedo.png-d4d26b6f646bd607e59fe389686d2f7a.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "682d4205c07a74f380f841f4406daf6a"
 }
 
 [deps]
@@ -27,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://uocd3i7axfw5"
+uid="uid://e3s85hxw6wef"
 path="res://.godot/imported/prop_oase_tripo_material_c7cbbf1e-a84d-47a4-b48b-ef3e6a2d7571_albedo.png-aface91e738d3cfe5f8fccd2a0a06134.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "f0e47c48841bf39378c773afdda3a487"
 }
 
 [deps]
@@ -27,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhxiododthi4s"
+uid="uid://wd6rdi04iaf5"
 path="res://.godot/imported/harbor_tripo_material_16958332-c4ee-4f05-8644-afa24e2f5f86_albedo.png-c217d0419e766903f9ef4d595a31bae7.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "95ad6a1b747eb6a8121e4b9bae91521d"
 }
 
 [deps]
@@ -27,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
