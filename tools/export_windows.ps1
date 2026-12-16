@@ -66,19 +66,34 @@ if ($missing) {
     else { throw "Exportvorlagen fehlen in $TemplateDir ($($missing -join ', ')). Mit -InstallTemplates erneut starten." }
 }
 
+# Godot schreibt Warnungen (z. B. Leck-Hinweise beim Beenden) nach stderr. In PowerShell 5.1 würde das mit
+# ErrorActionPreference = Stop als Fehler abbrechen: hier zählt nur der Exit-Code, stderr wird mitgelesen.
+function Invoke-Godot {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $lines = & $Godot @args 2>&1 | ForEach-Object { "$_" }
+    } finally {
+        $ErrorActionPreference = $old
+    }
+    return ,$lines
+}
+
 Push-Location $Repo
 try {
     # Importieren (legt .godot/ an, falls neu ausgecheckt).
-    & $Godot --headless --path . --import | Out-Null
+    Invoke-Godot --headless --path . --import | Out-Null
     if (-not $SkipTests) {
         Write-Host "Logiktests ..."
-        & $Godot --headless --path . --script res://tests/run_tests.gd | Select-String "Ergebnis|FAIL" | ForEach-Object { $_.Line }
-        if ($LASTEXITCODE -ne 0) { throw "run_tests.gd fehlgeschlagen – kein Export." }
+        $out = Invoke-Godot --headless --path . --script res://tests/run_tests.gd
+        $code = $LASTEXITCODE
+        $out | Select-String "Ergebnis|FAIL" | ForEach-Object { $_.Line }
+        if ($code -ne 0) { throw "run_tests.gd fehlgeschlagen – kein Export." }
     }
     New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
     if (Test-Path $Out) { Remove-Item $Out -Force }
     Write-Host "Exportiere nach $Out ..."
-    & $Godot --headless --path . --export-release "Windows Desktop" $Out | Out-Null
+    Invoke-Godot --headless --path . --export-release "Windows Desktop" $Out | Out-Null
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Out)) { throw "Export fehlgeschlagen (Exit-Code $LASTEXITCODE)." }
     $mb = [math]::Round((Get-Item $Out).Length / 1MB, 1)
     Write-Host "Fertig: $Out ($mb MB)"
