@@ -16,6 +16,8 @@ const GameCard = preload("res://scripts/ui/game_card.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 
 const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
 ## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
@@ -75,6 +77,8 @@ var _hand_dev: HBoxContainer
 var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
+var _hint_row: HBoxContainer
+var _hint_sig := ""
 var _toast: Label
 var _toast_timer := 0.0
 ## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
@@ -91,6 +95,8 @@ var _overlay_symbol
 var _overlay_medallion
 var _overlay_title: Label
 var _overlay_text: Label
+var _overlay_keys: HBoxContainer
+var _dice_call_full := ""
 var _overlay_extra: VBoxContainer
 
 
@@ -218,6 +224,21 @@ func _ready() -> void:
 	_hint.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
 	_hint.add_theme_constant_override("outline_size", 6)
 	add_child(_hint)
+	# Dieselben Hinweise als Zeile aus Tastenbildern (set_hint_keys); dann ist die Textzeile leer.
+	_hint_row = HBoxContainer.new()
+	_hint_row.name = "Tastenhinweise"
+	_hint_row.anchor_top = 1.0
+	_hint_row.anchor_bottom = 1.0
+	_hint_row.anchor_left = 1.0
+	_hint_row.anchor_right = 1.0
+	_hint_row.offset_top = -34
+	_hint_row.offset_bottom = -4
+	_hint_row.offset_right = -14
+	_hint_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hint_row.alignment = BoxContainer.ALIGNMENT_END
+	_hint_row.add_theme_constant_override("separation", 6)
+	_hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint_row)
 
 	_toast = Label.new()
 	_toast.anchor_left = 0.5
@@ -304,6 +325,12 @@ func _ready() -> void:
 	_overlay_text.add_theme_font_size_override("font_size", 20)
 	_overlay_text.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	ob.add_child(_overlay_text)
+	_overlay_keys = HBoxContainer.new()
+	_overlay_keys.name = "Tasten"
+	_overlay_keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	_overlay_keys.add_theme_constant_override("separation", 8)
+	_overlay_keys.visible = false
+	ob.add_child(_overlay_keys)
 
 
 func _process(delta: float) -> void:
@@ -517,6 +544,23 @@ func set_prompt(text: String) -> void:
 
 func set_hint(text: String) -> void:
 	_hint.text = text
+	_hint.visible = true
+	_fill_hint_row("", "")
+
+
+## Hinweiszeile als Tastenbilder: base in der Grundschreibweise („A: setzen · +: Pause“), kind = Controller.
+## _hint.text behält die ausgeschriebene Fassung (für Tests und Vorlesen), sichtbar ist die Bildzeile.
+func set_hint_keys(kind: String, base: String) -> void:
+	_hint.text = ControllerType.hint_text(kind, base)
+	_hint.visible = false
+	_fill_hint_row(kind + "|" + base, base, kind)
+
+
+func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
+	if sig == _hint_sig:
+		return
+	_hint_sig = sig
+	KeyHints.fill(_hint_row, kind, base, 26.0, UITheme.FS_SMALL + 1, true)
 
 
 func add_log(text: String) -> void:
@@ -590,8 +634,30 @@ func show_roll(sum: int, anchor := Callable(), seconds := 1.0, storm := true) ->
 
 
 ## Hinweis zum Würfeln groß unter den schwebenden Würfeln; anchor liefert den Bildpunkt (BoardView.dice_call_pos).
-func show_dice_call(text: String, anchor := Callable()) -> void:
-	_dice_call.text = text
+## kind gesetzt (Controller-Typ): Die Taste vor dem Doppelpunkt („Enter: Würfeln“) erscheint als Tastenbild.
+func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
+	_dice_call_full = text
+	var glyph := _dice_call.get_node_or_null("Glyph")
+	if glyph != null:
+		_dice_call.remove_child(glyph)
+		glyph.queue_free()
+	var colon := text.find(": ")
+	if kind != "" and colon > 0:
+		_dice_call.text = text.substr(colon + 2)
+		# Links ausgerichtet: zentriert würde das Label den ungleichen Rand (Platz fürs Tastenbild) ignorieren.
+		_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var g := ButtonGlyph.make(kind, &"accept", 34.0)
+		g.name = "Glyph"
+		_dice_call.add_child(g)
+		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+		var box := _dice_call.get_theme_stylebox("normal").duplicate() as StyleBox
+		var gw: float = g.custom_minimum_size.x
+		box.content_margin_left = 18 + gw + 10
+		_dice_call.add_theme_stylebox_override("normal", box)
+	else:
+		_dice_call.text = text
+		_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
 	_dice_call.size = Vector2.ZERO
 	_dice_call_anchor = anchor
 	_dice_call.visible = true
@@ -603,7 +669,7 @@ func hide_dice_call() -> void:
 
 
 func dice_call_text() -> String:
-	return _dice_call.text if _dice_call.visible else ""
+	return _dice_call_full if _dice_call.visible else ""
 
 
 func _place_dice_call() -> void:
@@ -613,6 +679,9 @@ func _place_dice_call() -> void:
 		at = vp * 0.5 + Vector2(0, 90)
 	var sz := _dice_call.get_combined_minimum_size()
 	_dice_call.size = sz
+	var g := _dice_call.get_node_or_null("Glyph") as Control
+	if g != null:
+		g.position = Vector2(18, (sz.y - g.custom_minimum_size.y) * 0.5)
 	_dice_call.position = (at - Vector2(sz.x * 0.5, 0)).clamp(Vector2.ZERO, (vp - sz).max(Vector2.ZERO))
 
 
@@ -690,6 +759,7 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	_overlay_title.text = title
 	_overlay_text.text = text
 	_overlay_text.visible = text != ""
+	_overlay_keys.visible = false
 	for c in _overlay_extra.get_children():
 		_overlay_extra.remove_child(c)
 		c.queue_free()
@@ -920,6 +990,22 @@ func _who(p, name := "") -> Control:
 
 func hide_overlay() -> void:
 	_overlay.visible = false
+
+
+## Tastenhinweis der Überblendung als Tastenbild statt Text (base in Grundschreibweise, z. B. „A: weiter“).
+func overlay_keys(kind: String, base: String) -> void:
+	_overlay_text.text = ControllerType.hint_text(kind, base)
+	_overlay_text.visible = false
+	for c in _overlay_keys.get_children():
+		_overlay_keys.remove_child(c)
+		c.queue_free()
+	key_row(_overlay_keys, kind, base, 30.0, UITheme.FS_BODY)
+	_overlay_keys.visible = true
+
+
+## Füllt row mit Tastenbildern und Texten zu base (Grundschreibweise).
+static func key_row(row: HBoxContainer, kind: String, base: String, glyph := 26.0, font := 18) -> void:
+	KeyHints.fill(row, kind, base, glyph, font)
 
 
 func overlay_visible() -> bool:

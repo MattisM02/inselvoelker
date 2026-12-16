@@ -1,13 +1,11 @@
 extends Control
 ## Baukosten eines Rohstoffs als kleines Bild: Rohstoffsymbol, rechts unten die Menge.
-## Fehlt etwas, wird das Symbol blass, bekommt einen roten Ring und die Fehlmenge („−1“) steht rot daneben.
+## Fehlt etwas, ist die Münze nur ausgegraut und abgedunkelt (kein Rot, kein Minus); die Menge bleibt neutral.
 ## Gilt für Controller und Maus gleich (reine Anzeige im Aktionsknopf).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
-
-const MISSING := Color("#d8432f")
 
 var res := 0
 var need := 1
@@ -34,7 +32,7 @@ static func make(r: int, need_n: int, have_n: int, px := 20.0) -> Control:
 	c.res = r
 	c.need = need_n
 	c.have = have_n
-	c.custom_minimum_size = Vector2(px + (5.0 if need_n > 1 or c.missing() > 0 else 0.0), px)
+	c.custom_minimum_size = Vector2(px + (5.0 if need_n > 1 else 0.0), px)
 	c.tooltip_text = ""
 	return c
 
@@ -50,21 +48,16 @@ func _draw() -> void:
 	# Münze in Rohstofffarbe (wie die Handkarten), damit das Symbol auf dunklem Holz lesbar bleibt.
 	var coin: Color = Res.COLORS[res]
 	if short:
-		coin = coin.lerp(Color(0.45, 0.42, 0.4), 0.7)
+		# Entsättigt und abgedunkelt: fehlt, ohne Rot-Grün-Gegensatz.
+		var grey := coin.get_luminance()
+		coin = Color(grey, grey, grey).darkened(0.45)
 	draw_circle(r.get_center(), px * 0.5, coin)
 	draw_arc(r.get_center(), px * 0.5 - 0.75, 0.0, TAU, 24, UITheme.INK, 1.5, true)
-	SymbolIcon.draw_symbol(self, "res:%d" % res, r.grow(-px * 0.14), Color(1, 1, 1, 0.5) if short else Color.WHITE)
-	if short:
-		draw_arc(r.get_center(), px * 0.5 - 1.25, 0.0, TAU, 24, MISSING, 2.5, true)
+	SymbolIcon.draw_symbol(self, "res:%d" % res, r.grow(-px * 0.14), Color(1, 1, 1, 0.45) if short else Color.WHITE)
 	var font := UITheme.font_bold()
 	var fs := int(px * 0.72)
-	var text := ""
-	var col := UITheme.PARCHMENT
-	if short:
-		text = "−%d" % missing()
-		col = MISSING
-	elif need > 1:
-		text = str(need)
+	var text := str(need) if need > 1 else ""
+	var col := UITheme.PARCHMENT.darkened(0.35) if short else UITheme.PARCHMENT
 	if text != "":
 		var pos := Vector2(px * 0.55, px + 2.0)
 		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)

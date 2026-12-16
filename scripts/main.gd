@@ -14,6 +14,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
 
@@ -44,6 +45,8 @@ func _ready() -> void:
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
 	SaveSlots.dir = saves_dir
+	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
+	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	Settings.apply_audio(settings)
 	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
 	BoardView.preload_models()

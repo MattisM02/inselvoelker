@@ -382,6 +382,26 @@ func dice_screen_pos() -> Vector2:
 	return _dice_px
 
 
+## Bildschirmbereich beider Würfel (schwebend, fliegend oder liegend); leeres Rect, wenn nicht sichtbar.
+func dice_screen_rect() -> Rect2:
+	if _dice == null or not _dice.visible or _camera == null or not _camera.is_inside_tree():
+		return Rect2()
+	var out := Rect2()
+	var first := true
+	for n in _die_nodes():
+		var d := n as Node3D
+		if d == null or not d.visible:
+			continue
+		var c: Vector3 = d.global_position
+		var px := _camera.unproject_position(c)
+		var edge := _camera.unproject_position(c + _camera.global_basis.x * DIE_SIZE * d.global_basis.get_scale().x * 0.75)
+		var r := maxf(8.0, px.distance_to(edge))
+		var box := Rect2(px - Vector2(r, r), Vector2(r, r) * 2.0)
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
 ## Zahl der Figuren-Knoten (Straßen, Gebäude, Sturm) – für Tests.
 func piece_count() -> int:
 	return _piece_nodes.size()
@@ -446,6 +466,8 @@ func set_selected(id: int, follow := true) -> void:
 	_build_selected()
 	if follow and id >= 0 and _target_kind != "":
 		_focus = world_pos(_target_kind, id)
+		# Cursor nie außerhalb des Bilds: eine Maus-Verschiebung gilt nicht mehr, die Kamera folgt der Auswahl.
+		_pan = Vector3.ZERO
 
 
 # --- Kamera: Zoom und Folgen -------------------------------------------------------
@@ -664,7 +686,29 @@ func target_at(px: Vector2) -> int:
 	return best
 
 
-## Wählt aus ids das Ziel, das von current aus am besten in Bildschirmrichtung dir liegt.
+## Lage eines Ziels für die Cursor-Navigation: Brettposition in Blickrichtung der Kamera gedreht (x nach rechts,
+## y nach unten wie auf dem Bildschirm), aber unabhängig von Zoom und Verschiebung. So bleiben die
+## Richtungssprünge stabil, während die Kamera dem Cursor folgt.
+func nav_pos(kind: String, id: int) -> Vector2:
+	var w := _hex_ring_pos(id) if kind == "hex" else world_pos(kind, id)
+	var fwd := Vector2(0, -1)
+	if not _fit.is_empty():
+		var d: Vector3 = (_fit.target - _fit.position).rotated(Vector3.UP, _yaw)
+		if Vector2(d.x, d.z).length() > 0.001:
+			fwd = Vector2(d.x, d.z).normalized()
+	var right := Vector2(-fwd.y, fwd.x)
+	var p := Vector2(w.x, w.z)
+	return Vector2(p.dot(right), -p.dot(fwd))
+
+
+## Cursor-Sprung: halber Öffnungswinkel des Suchkegels und Gewicht der Winkelabweichung.
+const NAV_CONE := deg_to_rad(80.0)
+const NAV_ANGLE_WEIGHT := 1.6
+
+
+## Wählt aus ids das Ziel, das von current aus am besten in Richtung dir liegt (beliebiger Winkel: Stick in
+## 360°, Steuerkreuz auch diagonal). Kegel um dir, Abstand mit Winkelabweichung gewichtet. Ohne gültige
+## Auswahl: das Ziel nahe der Bildmitte.
 func step_selection(kind: String, ids: Array, current: int, dir: Vector2) -> int:
 	if ids.is_empty():
 		return current
@@ -686,25 +730,49 @@ func step_selection(kind: String, ids: Array, current: int, dir: Vector2) -> int
 		return best
 	if dir.length() < 0.01:
 		return current
-	var from := screen_pos(kind, current)
-	var max_angle := deg_to_rad(70.0)
+	var from := nav_pos(kind, current)
 	var best_id := current
 	var best_score := INF
 	for id in ids:
 		if int(id) == current:
 			continue
-		var v := screen_pos(kind, int(id)) - from
+		var v := nav_pos(kind, int(id)) - from
 		var dist := v.length()
-		if dist < 1.0:
+		if dist < 0.001:
 			continue
 		var ang := absf(v.angle_to(dir))
-		if ang > max_angle:
+		if ang > NAV_CONE:
 			continue
-		var score := dist * (1.0 + 2.0 * ang)
+		var score := dist * (1.0 + NAV_ANGLE_WEIGHT * ang * ang)
 		if score < best_score:
 			best_score = score
 			best_id = int(id)
 	return best_id
+
+
+## Weiterschalten (X) durch alle Ziele in fester Reihenfolge: zeilenweise von oben links nach unten rechts
+## (wie gelesen), am Ende wieder von vorn. So ist jedes Ziel garantiert erreichbar.
+func cycle_selection(kind: String, ids: Array, current: int, step := 1) -> int:
+	if ids.is_empty():
+		return current
+	var order := nav_order(kind, ids)
+	var i := order.find(current)
+	if i < 0:
+		return order[0] if step > 0 else order[-1]
+	return order[posmod(i + step, order.size())]
+
+
+## Reihenfolge fürs Weiterschalten: nach Zeilen (Höhe auf 0,25 Feld gerundet), darin von links nach rechts.
+func nav_order(kind: String, ids: Array) -> Array:
+	var keyed: Array = []
+	for id in ids:
+		var p := nav_pos(kind, int(id))
+		keyed.append([roundi(p.y / 0.25), p.x, int(id)])
+	keyed.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var out: Array = []
+	for k in keyed:
+		out.append(k[2])
+	return out
 
 
 ## Zeigt zwei Würfel, die vor der Insel auf dem Wasser liegen; (0, 0) blendet sie aus.

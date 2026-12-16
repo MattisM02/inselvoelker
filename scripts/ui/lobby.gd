@@ -169,6 +169,7 @@ func open_name_entry(seat: int) -> void:
 			_seats[_editor_seat].name = "" if n == PlayerNames.default_name(_editor_seat) else n
 		close_name_entry())
 	_editor.cancelled.connect(close_name_entry)
+	_editor.kind = InputRouter.device_kind(_editor_device)
 	add_child(_editor)
 	Audio.play("ui_confirm", -6.0)
 

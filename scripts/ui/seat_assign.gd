@@ -98,6 +98,7 @@ func _open_name(seat: int, device: int) -> void:
 		seats[_editor_seat].name = n
 		_close_name())
 	_editor.cancelled.connect(_close_name)
+	_editor.kind = InputRouter.device_kind(_editor_device)
 	add_child(_editor)
 
 

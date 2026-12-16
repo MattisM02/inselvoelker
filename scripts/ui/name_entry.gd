@@ -12,6 +12,8 @@ signal cancelled
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const HINTS := "A: Taste · B: löschen · Y: Leerzeichen · +: fertig"
 
 const KEY_ROWS: Array = [
 	["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
@@ -31,6 +33,8 @@ var shift := true
 var row := 1
 var col := 0
 var _title := ""
+## Controller-Typ für die Tastenbilder der Hinweiszeile (InputRouter.device_kind); "" = allgemein.
+var kind := ""
 var _text_l: Label
 var _rows_box: VBoxContainer
 var _rows: Array = []  # je Zeile: Array der Knöpfe (PanelContainer)
@@ -62,6 +66,7 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := PanelContainer.new()
+	panel.theme = UITheme.make_theme()
 	UITheme.menu_panel(panel)
 	center.add_child(panel)
 	var box := VBoxContainer.new()
@@ -83,6 +88,9 @@ func _ready() -> void:
 	_note = UITheme.label("", "small", UITheme.PARCHMENT_DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_note)
+	var hints := KeyHints.make(kind if kind != "" else "generic", HINTS, 26.0, 18)
+	hints.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(hints)
 	_build_rows()
 	_render()
 

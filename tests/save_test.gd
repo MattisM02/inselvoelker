@@ -10,7 +10,8 @@ const Game = preload("res://scripts/core/game.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const KB := -1
-const DIR := "user://test_saves_ui"
+## Eigener Ordner je Prozess: parallele Läufe stören sich nicht.
+var DIR := "user://test_saves_ui_%d" % OS.get_process_id()
 const FRAME_CAP := 60000
 
 var passed := 0
@@ -20,10 +21,13 @@ var _main: Node
 
 func _ready() -> void:
 	_clear()
+	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
+	load("res://scripts/core/player_names.gd").path = ""
 	await test_save_continue_to_win()
 	await test_overwrite_and_broken()
 	await test_duo_after_load()
 	_clear()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	print("SAVE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 

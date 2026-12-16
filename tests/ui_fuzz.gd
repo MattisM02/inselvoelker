@@ -73,6 +73,7 @@ var _expected_hash := ""
 
 
 func _ready() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var input_seed := 1
 	var game_seed := -1
 	for a in OS.get_cmdline_user_args():
@@ -292,8 +293,11 @@ func _step_body() -> void:
 		else:
 			_slowest_ms = maxi(_slowest_ms, now - _last_ms)
 		if _slow_log > 0 and now - _last_ms >= _slow_log:
-			print("UI_FUZZ langsam: %d ms (Schritt %d%s, Ansicht %s, Eingabe %s davor %.1f ms)" % [now - _last_ms, _step,
-				", Laden" if _load_steps > 0 else "", _last_view, _last_action, _last_input_us / 1000.0])
+			# Render-CPU des Viewports (ms): klein = die Zeit steckt in Skripten, nicht im Zeichnen.
+			var vp := get_viewport().get_viewport_rid()
+			print("UI_FUZZ langsam: %d ms (Schritt %d%s, Ansicht %s, Eingabe %s davor %.1f ms, Render-CPU %.1f ms)" % [now - _last_ms, _step,
+				", Laden" if _load_steps > 0 else "", _last_view, _last_action, _last_input_us / 1000.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(vp)])
 	_input_started_us = Time.get_ticks_usec()
 	_last_action = ""
 	_load_steps = maxi(_load_steps - 1, 0)

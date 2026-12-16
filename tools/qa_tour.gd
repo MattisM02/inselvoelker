@@ -281,17 +281,17 @@ func _yield_shots(gains: Array) -> void:
 	if _yield_shot.has(kind):
 		return
 	_yield_shot[kind] = true
-	var dd: Dictionary = gs.fx.yield_seq.durations()
-	var t1: float = dd.sum
-	var t2: float = t1 + dd.glow
-	var t3: float = t2 + dd.fly
+	var seq = gs.fx.yield_seq
+	var dd: Dictionary = seq.durations()
+	var t1: float = dd.sum + dd.to_pin
+	var t_table: float = t1 + dd.per_hex * seq._order.size() + dd.settle
 	if any:
-		_later(int(t1 * 600), "ertrag_1_summe")
-		_later(int((t1 + dd.glow * 0.6) * 1000), "ertrag_2_felder")
-		_later(int((t2 + dd.fly * 0.5) * 1000), "ertrag_3_flug")
-		_later(int((t3 + dd.show * 0.35) * 1000), "ertrag_4_anzeige")
+		_later(int(dd.sum * 600), "ertrag_1_summe")
+		_later(int((t1 + dd.per_hex * 0.3) * 1000), "ertrag_2_felder")
+		_later(int((t1 + dd.per_hex * 0.6) * 1000), "ertrag_3_flug")
+		_later(int((t_table + 0.5) * 1000), "ertrag_4_tafel")
 	else:
-		_later(int((t2 + 0.4) * 1000), "ertrag_5_kein_ertrag")
+		_later(int((t_table + 0.5) * 1000), "ertrag_5_kein_ertrag")
 
 
 func _on_ev(kind: String, d: Dictionary) -> void:
@@ -302,6 +302,10 @@ func _on_ev(kind: String, d: Dictionary) -> void:
 		"rolled":
 			_later(120, "wurf")
 			_later(450, "ertrag" if int(d.sum) != 7 else "sturm")
+			var gs7 = _main.get("_game") if _main else null
+			if int(d.sum) == 7 and gs7 != null and gs7.fx != null and gs7.fx.yield_seq.scale > 0.0:
+				var d7: Dictionary = gs7.fx.yield_seq.durations()
+				_later(int((d7.sum + d7.to_pin + 0.8) * 1000), "sturm_tafel")
 		"produced":
 			_yield_shots(d.gains)
 		"start_rolled":

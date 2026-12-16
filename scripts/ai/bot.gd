@@ -228,15 +228,12 @@ func _best_road(g, p: int) -> int:
 	var spots: Array = g.valid_road_spots(p)
 	var best: int = spots[0] if not spots.is_empty() else -1
 	var best_s := -1.0
+	var reachable := {}
+	for v in g.valid_settlement_spots(p):
+		reachable[v] = true
 	for ei in spots:
 		var e = g.board.edges[ei]
-		var s := 0.0
-		for v in [e.a, e.b]:
-			if g._distance_ok(v):
-				s = maxf(s, _vertex_score(g, v, p))
-			for n in g.board.vertices[v].neighbors:
-				if g._distance_ok(n):
-					s = maxf(s, _vertex_score(g, n, p) * _w(g, p, "road_lookahead"))
+		var s := _road_target_score(g, p, ei, reachable)
 		if g.players[p].mod("harbor_via_road", false):
 			# Dem Seefahrerbund reicht eine Straße an der Hafenecke.
 			for v in [e.a, e.b]:
@@ -248,6 +245,34 @@ func _best_road(g, p: int) -> int:
 			best_s = s
 			best = ei
 	return best
+
+
+## Wohin führt die Straße? Breitensuche ab ihren Enden über freie Kanten (nicht durch fremde Gebäude)
+## bis zu drei Kanten weit; zählt nur Bauplätze, die heute noch nicht erreichbar sind, abgezinst je Schritt.
+func _road_target_score(g, p: int, ei: int, reachable: Dictionary) -> float:
+	var e = g.board.edges[ei]
+	var look := _w(g, p, "road_lookahead")
+	var s := 0.0
+	var dist := {e.a: 0, e.b: 0}
+	var queue: Array = [e.a, e.b]
+	while not queue.is_empty():
+		var v: int = queue.pop_front()
+		var d: int = dist[v]
+		if not reachable.has(v) and g._distance_ok(v):
+			s = maxf(s, _vertex_score(g, v, p) * pow(look, d))
+		if d >= 3:
+			continue
+		var b = g.buildings.get(v)
+		if b != null and b.player != p:
+			continue
+		for ej in g.board.vertices[v].edges:
+			if ej == ei or (g.roads.has(ej) and g.roads[ej] != p):
+				continue
+			var n: int = g.board.other_end(ej, v)
+			if not dist.has(n):
+				dist[n] = d + 1
+				queue.append(n)
+	return s
 
 
 func _storm_target(g) -> int:
@@ -295,6 +320,13 @@ func _target_cost(g, p: int) -> Array:
 	var settle := _cheapest_settlement_cost(g, p)
 	if _prefers_settlements(g, p) and not settle.is_empty():
 		return settle
+	# Kein Siedlungsplatz erreichbar: auf eine Straße sparen, wenn sie näher liegt als eine Stadt
+	# (sonst sammelt der Bot nie Holz und Lehm und bleibt bei wenigen Siedlungen stehen).
+	if settle.is_empty() and pl.settlements_left > 0 and pl.roads_left > 0 and not g.valid_road_spots(p).is_empty():
+		var road: Array = g.cost_of(p, "road")
+		if pl.cities_left <= 0 or g.valid_city_spots(p).is_empty() \
+				or Res.total(_missing(pl.res, road)) < Res.total(_missing(pl.res, g.cost_of(p, "city"))):
+			return road
 	if pl.cities_left > 0 and not g.valid_city_spots(p).is_empty():
 		return g.cost_of(p, "city")
 	if not settle.is_empty():
@@ -333,6 +365,18 @@ func _prefers_settlements(g, p: int) -> bool:
 	var s_score := sw / (1.0 + Res.total(_missing(pl.res, settle)))
 	var c_score := 1.0 / (1.0 + Res.total(_missing(pl.res, city)))
 	return s_score >= c_score
+
+
+## Spart der Spieler auf eine Stadt und würde eine Entwicklungskarte sie verzögern?
+func _saving_for_city(g, p: int) -> bool:
+	var pl = g.players[p]
+	if pl.cities_left <= 0 or g.valid_city_spots(p).is_empty() or _prefers_settlements(g, p):
+		return false
+	var after: Array = pl.res.duplicate()
+	var dev: Array = g.cost_of(p, "dev")
+	for r in Res.COUNT:
+		after[r] -= dev[r]
+	return Res.total(_missing(after, g.cost_of(p, "city"))) > Res.total(_missing(pl.res, g.cost_of(p, "city")))
 
 
 func _missing(have: Array, need: Array) -> Array:
@@ -392,7 +436,8 @@ func _main_action(g) -> Dictionary:
 	var want_settlement: bool = pl.settlements_left > 0 and not g.valid_settlement_spots(p).is_empty()
 	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
 		var dev_saving := _w(g, p, "dev_while_saving")
-		if not want_settlement or (dev_saving > 0.0 and rng.randf() < dev_saving):
+		# Keine Entwicklungskarte, wenn sie eine angesparte Stadt verzögert (gleiche Rohstoffe).
+		if not _saving_for_city(g, p) and (not want_settlement or (dev_saving > 0.0 and rng.randf() < dev_saving)):
 			return g.buy_dev()
 	if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
 		if not want_settlement or rng.randf() < _w(g, p, "road_while_saving"):
@@ -427,6 +472,12 @@ func _main_action(g) -> Dictionary:
 							break
 						var to: int = partners[rng.randi_range(0, partners.size() - 1)]
 						return g.propose_trade(to, give, get_arr)
+	# Vor dem Zugende: Wer bei einer 7 abwerfen müsste, gibt die Karten lieber aus.
+	if Res.total(pl.res) > g.discard_limit(p):
+		if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
+			return g.build_road(_best_road(g, p))
+		if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
+			return g.buy_dev()
 	return g.end_turn()
 
 
