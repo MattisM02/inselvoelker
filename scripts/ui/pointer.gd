@@ -9,17 +9,20 @@ static func over(c: Control, pos: Vector2) -> bool:
 	return (c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)).has_point(pos)
 
 
-## Index des Kind-Controls unter pos, -1 = keins. Gerade neu aufgebaute Zeilen sind erst im nächsten Frame
-## angeordnet: bis dahin gelten die alten (zum Löschen vorgemerkten) Zeilen an derselben Stelle.
+## Index des Kind-Controls unter pos, -1 = keins. Neu aufgebaute Zeilen sind erst im nächsten Frame
+## angeordnet: bis dahin gilt die älteste noch vorhandene (angezeigte) Generation, auch nach mehreren
+## Neuaufbauten im selben Frame. Alle Generationen haben gleich viele Zeilen.
 static func index_at(container: Control, pos: Vector2) -> int:
 	if container == null or not container.is_visible_in_tree():
 		return -1
-	var live: Array = []
-	var old: Array = []
+	var all: Array = []
+	var live := 0
 	for c in container.get_children():
 		if c is Control:
-			(old if c.is_queued_for_deletion() else live).append(c)
-	var rows := old if not old.is_empty() and old.size() == live.size() else live
+			all.append(c)
+			if not c.is_queued_for_deletion():
+				live += 1
+	var rows := all.slice(0, live) if live > 0 and all.size() % live == 0 else all.slice(all.size() - live)
 	for i in rows.size():
 		if over(rows[i], pos):
 			return i

@@ -114,7 +114,7 @@ func _render() -> void:
 	if mode == "counts":
 		var t := Res.total(_counts)
 		var need := ("%d von %d" % [t, _required]) if _required >= 0 else ("%d gewählt" % t)
-		_status.text = "%s · Hoch/Runter ändern · A bestätigen · Klick: Kachel oben +, unten −" % need
+		_status.text = "%s · Hoch/Runter ändern · A bestätigen · Klick: Kachel oben +, unten −, daneben bestätigen" % need
 	else:
 		_status.text = "Links/Rechts wählen · A bestätigen"
 	if cancellable:
