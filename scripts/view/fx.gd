@@ -684,7 +684,9 @@ func _update_storm(delta: float) -> void:
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner.add_theme_stylebox_override("panel", UiTheme.wood_panel(UiTheme.GOLD, 0.97, 3))
+	# UI-Kit-Rahmen (StyleBoxFlat): kein Holzbild erzeugen, das kostete beim Partiestart 25-50 ms je Farbe.
+	_banner.add_theme_stylebox_override("panel", UiTheme.frame_box(UiTheme.GOLD, UiTheme.WOOD, 3, 12, Vector2(16, 12)))
+	UiTheme.studs(_banner)
 	_banner.visible = false
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -711,7 +713,7 @@ func _show_banner(title: String, text: String, color: Color, y := 0.3) -> void:
 	_banner_y = y
 	_banner_title.text = title
 	_banner_title.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
-	_banner.add_theme_stylebox_override("panel", UiTheme.wood_panel(color, 0.97, 4))
+	_banner.add_theme_stylebox_override("panel", UiTheme.frame_box(color, UiTheme.WOOD, 4, 12, Vector2(16, 12)))
 	_set_banner_text(text)
 	_banner_t = 0.0
 	_banner.visible = true
@@ -829,10 +831,12 @@ func _on_overlay_shown(overlay: Control, panel: Control, color: Color) -> void:
 		color = UiTheme.GOLD
 	if _turn_band == null or not is_instance_valid(_turn_band):
 		_turn_band = ColorRect.new()
+		_turn_band.name = "Volksband"  # hud blendet es bei Angebot und Sieg aus
 		_turn_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		overlay.add_child(_turn_band)
 		overlay.move_child(_turn_band, 0)
 	_turn_band.color = Color(color, 0.42)
+	_turn_band.visible = true
 	_turn_panel = panel
 	_turn_t = 0.0
 	_update_turn(0.0)

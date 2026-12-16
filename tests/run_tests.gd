@@ -1819,6 +1819,16 @@ func test_hud_kit() -> void:
 		if c is GameCard:
 			card = c
 	check(card != null and card.face == "back" and card.count == 6, "Kartenrücken mit Kartenzahl (6)")
+	# Neuaufbau nur bei Änderung: gleiche Anzeige -> dieselben Tafeln, andere Kartenzahl -> nur diese Tafel neu.
+	hud.update_players(g)
+	var same: Array = hud._players_row.get_children()
+	check(same[0] == tiles[0] and same[3] == tiles[3], "unveränderte Tafeln bleiben stehen")
+	g.players[3].res = [1, 0, 0, 0, 0]
+	hud.update_players(g)
+	var after: Array = hud._players_row.get_children()
+	check(after[3] != tiles[3] and after[0] == tiles[0], "nur die geänderte Tafel wird neu gebaut")
+	eq(after.size(), 4, "weiterhin eine Tafel je Spieler")
+	tiles = after
 	var a1: Vector2 = hud.player_anchor(1)
 	var r1: Rect2 = hud.player_rect(1)
 	check(r1.has_point(a1), "Anker liegt in der Tafel")
@@ -1884,6 +1894,7 @@ func test_offer_view() -> void:
 	eq(get_lane.find_child("Reihe", true, false).get_child(-1).name, "Pfeil", "Bekommen: Pfeil zeigt nach rechts zu dir (hinter den Karten)")
 	eq(give_lane.find_child("Reihe", true, false).get_child(0).name, "Pfeil", "Geben: Pfeil zeigt nach links zum Anbieter (vor den Karten)")
 	check(get_lane.get_meta("home").x == 0.0 and give_lane.get_meta("home").x > 0.0, "Bekommen liegt links, Geben rechts")
+	check(not hud._overlay.has_node("Volksband") or not hud._overlay.get_node("Volksband").visible, "Angebot ohne Zugwechsel-Band")
 	var src := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
 	check(not src.contains("OFFER_GET") and not src.contains("OFFER_GIVE"), "Angebot ohne Rot-Grün-Farbcode")
 	eq(hud.offer_hover(Vector2(-50, -50)), &"", "Maus neben den Knöpfen: kein Befehl")

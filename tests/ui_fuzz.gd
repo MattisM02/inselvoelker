@@ -47,6 +47,12 @@ var _lose_at := 0
 ## Leistung: längster Abstand zwischen zwei Schritten (ms), ab Schritt 30. Die zwei Schritte nach dem
 ## Start einer Partie (Brett aufbauen, erstes Bild) zählen getrennt als Ladezeit.
 var _slowest_ms := 0
+## --slow-log=N: jeden Schritt über N ms mit Ansicht, letzter Eingabe und Dauer der Eingabe ausgeben.
+var _slow_log := 0
+var _last_action := ""
+var _last_view := ""
+var _last_input_us := 0
+var _input_started_us := 0
 var _slowest_load_ms := 0
 var _last_ms := 0
 var _last_game: Object = null
@@ -73,6 +79,8 @@ func _ready() -> void:
 			_shots = a.get_slice("=", 1)
 		elif a.begins_with("--lose-at="):
 			_lose_at = int(a.get_slice("=", 1))
+		elif a.begins_with("--slow-log="):
+			_slow_log = int(a.get_slice("=", 1))
 		elif a == "--rich":
 			_rich = true
 		elif a.begins_with("--players="):
@@ -125,6 +133,7 @@ func _ready() -> void:
 ## Liefert eine Fehlermeldung oder "".
 func _script_step() -> String:
 	var item = _lobby_script[0]
+	_last_view = "Ablauf %d übrig" % _lobby_script.size()
 	if item is StringName:
 		_lobby_script.pop_front()
 		_press(item)
@@ -145,8 +154,16 @@ func _script_step() -> String:
 			_wait = 3
 		return ""
 	if s.begins_with("check:"):
+		# Unter Last steht das Menü evtl. erst ein paar Bilder später: warten statt abstürzen.
+		var layer = _main.get("_menu_layer")
+		if layer == null or layer.get_child_count() == 0:
+			_script_frames += 1
+			if _script_frames > RETURN_TIMEOUT:
+				return "Menü für %s nicht da." % s
+			return ""
+		_script_frames = 0
 		_lobby_script.pop_front()
-		var menu = _main.get("_menu_layer").get_child(0)
+		var menu = layer.get_child(0)
 		match s.trim_prefix("check:"):
 			"options_open":
 				if menu.page != "options":
@@ -205,6 +222,7 @@ func _ui_sounds(cmd: StringName) -> int:
 
 
 func _press(cmd: StringName) -> void:
+	_last_action = str(cmd)
 	# Kein Piepen beim Würfeln: wirft A die Würfel, darf kein Bestätigungston kommen.
 	var throws: bool = cmd == &"accept" and Audio.quiet_accept.is_valid() and Audio.quiet_accept.call()
 	var confirms := _ui_sounds(&"accept")
@@ -217,6 +235,11 @@ func _press(cmd: StringName) -> void:
 
 
 func _process(_delta: float) -> void:
+	_step_body()
+	_last_input_us = Time.get_ticks_usec() - _input_started_us
+
+
+func _step_body() -> void:
 	# Würfelflug (Spiel oder Tutorial): im Zeitraffer abwarten, zählt nicht als Schritt – sonst fräße jeder
 	# Wurf (1,25 s) rund 200 Schritte und die Partie käme nicht weit. Eingaben ruhen währenddessen.
 	var flying := _dice_flying()
@@ -234,6 +257,11 @@ func _process(_delta: float) -> void:
 			_slowest_load_ms = maxi(_slowest_load_ms, now - _last_ms)
 		else:
 			_slowest_ms = maxi(_slowest_ms, now - _last_ms)
+		if _slow_log > 0 and now - _last_ms >= _slow_log:
+			print("UI_FUZZ langsam: %d ms (Schritt %d%s, Ansicht %s, Eingabe %s davor %.1f ms)" % [now - _last_ms, _step,
+				", Laden" if _load_steps > 0 else "", _last_view, _last_action, _last_input_us / 1000.0])
+	_input_started_us = Time.get_ticks_usec()
+	_last_action = ""
 	_load_steps = maxi(_load_steps - 1, 0)
 	_last_ms = now
 	if flying:
@@ -282,6 +310,7 @@ func _process(_delta: float) -> void:
 	_seen_phases[game.phase] = true
 	_max_turn = maxi(_max_turn, game.turn_number)
 	var view_key := "%s_%s" % [gs.mode, Game.Phase.keys()[game.phase]]
+	_last_view = view_key
 	if _wait > 0:
 		_wait -= 1
 		if _wait == 0:

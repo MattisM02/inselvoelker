@@ -1008,6 +1008,7 @@ func _show_offer() -> void:
 	var t: Dictionary = game.pending_trade
 	mode = "offer"
 	mode_player = int(t.to)
+	_set_widget(null)  # nie eine zweite Leiste (z. B. Abwurf) neben dem Angebot
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
 	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)))

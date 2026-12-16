@@ -383,7 +383,7 @@ func _show_none() -> void:
 	_count("none")
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", UiTheme.wood_panel(UiTheme.PANEL_BORDER, 0.94, 3))
+	panel.add_theme_stylebox_override("panel", UiTheme.frame_box(UiTheme.BRASS, UiTheme.WOOD, 3, 12, Vector2(16, 12)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	panel.add_child(row)

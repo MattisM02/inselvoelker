@@ -166,7 +166,8 @@ func _run() -> void:
 	_press(&"up")
 	await _frames(20)
 	await _shot("abwurf")
-	# Überblendungen: Zugwechsel, Handelsangebot, Sieg (nur Anzeige).
+	# Überblendungen: Zugwechsel, Handelsangebot, Sieg (nur Anzeige). Abwurf-Leiste vorher schließen.
+	gs._clear_interaction()
 	var p0 = g.players[0]
 	var p1 = g.players[1]
 	gs.hud.show_overlay("%s ist am Zug" % p1.display_name(), "A drücken", "", p1.color(), p1.people_id)
