@@ -1,6 +1,7 @@
 extends Control
 ## Spielkarte als Bild statt Text: Rückseite (Kartenzahl eines Spielers), Rohstoffkarte (Symbol + Zahl) oder
-## Entwicklungskarte (Bild + Anzahl). Alles im Code gezeichnet (keine Bilddateien, kein Pixelmalen).
+## Entwicklungskarte (Bild + Anzahl). Bilder: Low-Poly-Karten aus assets/cards/ (tools/make_cards.py); Zahlen,
+## Auswahl und „neu“ zeichnet der Code darüber. Fehlt ein Bild, zeichnet der Code die Karte wie früher selbst.
 ## face = "back" | "res" | "dev".
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -22,6 +23,26 @@ var selected := false
 var caption := ""
 ## Neu gekaufte Entwicklungskarte (erst nächsten Zug spielbar): kleiner Stern-Hinweis.
 var fresh := false
+
+const CARD_DIR := "res://assets/cards/"
+static var _tex := {}
+
+
+## Kartenbild (res_wood, dev_guard, back …) oder null.
+static func texture(key: String) -> Texture2D:
+	if not _tex.has(key):
+		var path := CARD_DIR + key + ".webp"
+		_tex[key] = load(path) if ResourceLoader.exists(path) else null
+	return _tex[key]
+
+
+static func res_texture(r: int) -> Texture2D:
+	return texture("res_" + Res.KEYS[r])
+
+
+## Münzbild: Symbol im Ring der Rohstoffkarte (coin_wood …).
+static func coin_texture(r: int) -> Texture2D:
+	return texture("coin_" + Res.KEYS[r])
 
 
 static func back(col: Color, n: int, px := Vector2(30, 40)) -> Control:
@@ -55,6 +76,8 @@ static func dev_card(t: String, n: int, is_new := false, px := Vector2(40, 56)) 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Bilder sind 240x332 mit Mipmaps: klein (40x56) ohne Flimmern.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func refresh() -> void:
@@ -103,6 +126,15 @@ func _box(fill: Color, border: Color, rad: int, bw := 2) -> StyleBoxFlat:
 
 ## Rückseite: Holz mit Rahmen in Volksfarbe, Rautenmuster, in der Mitte die Kartenzahl auf Pergament.
 func _draw_back(rect: Rect2, rad: int) -> void:
+	var tex := texture("back")
+	if tex != null:
+		draw_texture_rect(tex, rect, false)
+		# Rahmen in Volksfarbe: wessen Karten das sind (Spielertafel).
+		if color != UITheme.BRASS:
+			draw_style_box(_box(Color(0, 0, 0, 0), Color(color, 0.95), rad, maxi(2, int(rect.size.x / 14.0))), rect)
+		if count >= 0:
+			_draw_number(rect.get_center(), count, minf(rect.size.x * 0.62, 22.0), true)
+		return
 	draw_style_box(_box(UITheme.WOOD.lerp(color, 0.28), UITheme.BRASS, rad), rect)
 	var inner := rect.grow(-3.5)
 	draw_style_box(_box(Color(0, 0, 0, 0), Color(color, 0.95), maxi(rad - 2, 2), 2), inner)
@@ -123,6 +155,15 @@ func _draw_back(rect: Rect2, rad: int) -> void:
 
 ## Rohstoffkarte: Pergament, oben Band in Rohstofffarbe mit Symbol, unten groß die Anzahl.
 func _draw_res(rect: Rect2, rad: int) -> void:
+	var tex := res_texture(res)
+	if tex != null:
+		draw_texture_rect(tex, rect, false, Color(0.42, 0.42, 0.42, 0.8) if dim else Color.WHITE)
+		if caption == "-":
+			return
+		# Zahl (oder „4:1“) unten auf einer Plakette, unter dem Ring.
+		_draw_tag(Vector2(rect.get_center().x, rect.end.y - rect.size.y * 0.13), str(count) if caption == "" else caption,
+			rect.size.y * 0.24, dim)
+		return
 	var col: Color = Res.COLORS[res]
 	var a := 0.55 if dim else 1.0
 	draw_style_box(_box(Color(UITheme.PARCHMENT.lerp(col, 0.12), a) if not dim else Color("#4a3726"), UITheme.BRASS if not dim else UITheme.BRASS_DARK, rad), rect)
@@ -144,6 +185,14 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 
 ## Entwicklungskarte: Pergamentfläche mit Messingrahmen, mittig das Bild, Anzahl als Plakette oben rechts.
 func _draw_dev(rect: Rect2, rad: int) -> void:
+	var tex := texture("dev_" + dev_type)
+	if tex != null:
+		draw_texture_rect(tex, rect, false, Color(1, 1, 1, 0.55) if fresh else Color.WHITE)
+		if fresh:
+			draw_circle(Vector2(rect.position.x + 6, rect.position.y + 6), 5, UITheme.WARN)
+		if count > 1:
+			_draw_number(Vector2(rect.end.x - 4, rect.position.y + 5), count, 13.0, false)
+		return
 	draw_style_box(_box(UITheme.WOOD_LIGHT, UITheme.BRASS, rad), rect)
 	var face_r := rect.grow(-3)
 	draw_style_box(_box(UITheme.PARCHMENT.darkened(0.04), Color(0, 0, 0, 0), maxi(rad - 2, 2), 0), face_r)
@@ -167,3 +216,15 @@ func _draw_number(c: Vector2, n: int, px: float, big: bool) -> void:
 	draw_circle(c, rr + 1.2, UITheme.BRASS)
 	draw_circle(c, rr - 0.5, UITheme.PARCHMENT)
 	draw_string(f, c + Vector2(-tw * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.INK)
+
+
+## Text auf heller Plakette mit Messingrand (Anzahl oder Kurs wie „4:1“ auf Rohstoffkarten).
+func _draw_tag(c: Vector2, txt: String, px: float, faded := false) -> void:
+	var f := UITheme.font_bold()
+	var fs := maxi(9, int(px))
+	var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var r := Rect2(c - Vector2(ts.x * 0.5 + fs * 0.35, fs * 0.55), Vector2(ts.x + fs * 0.7, fs * 1.1))
+	var b := _box(UITheme.PARCHMENT if not faded else UITheme.PARCHMENT_DIM, UITheme.BRASS if not faded else UITheme.BRASS_DARK,
+		int(r.size.y * 0.5), 1)
+	draw_style_box(b, r)
+	draw_string(f, Vector2(r.position.x + fs * 0.35, c.y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.INK)

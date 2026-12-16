@@ -5,7 +5,6 @@ extends Control
 ## Die Tafel zeigt nur an: Wer bestätigt, entscheidet der Spielbildschirm (confirm_device).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
-const Crest = preload("res://scripts/ui/crest.gd")
 
 ## Je Platz: {name, people, people_name, color, device, device_text, bot, shared, accept_key}
 ## accept_key: Beschriftung der Bestätigen-Taste dieses Geräts („Enter“, „A“, „Kreuz“ …), fehlt sie: „A“.
@@ -101,12 +100,10 @@ func _card(i: int) -> Control:
 	name_l.add_theme_font_size_override("font_size", 28)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(name_l)
-	var tr := TextureRect.new()
-	tr.texture = Crest.texture(str(e.people))
-	tr.custom_minimum_size = Vector2(120, 120)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	box.add_child(tr)
+	# Porträt des Volks im Medaillon (Rand in Volksfarbe).
+	var med = load("res://scripts/ui/medallion.gd").make(str(e.people), col, 120.0)
+	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(med)
 	var volk := UITheme.label(str(e.people_name), "body", col.lerp(UITheme.PARCHMENT, 0.3))
 	volk.add_theme_font_size_override("font_size", 22)
 	volk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

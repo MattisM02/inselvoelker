@@ -6,6 +6,9 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
+## Ab diesem Radius zeigt die Münze das Kartenbild (Symbol im Ring), darunter das gezeichnete Symbol.
+const COIN_IMAGE_MIN_RADIUS := 11.0
 
 const FLASH_TIME := 0.9
 const COUNT_TIME := 0.45
@@ -83,6 +86,21 @@ func _draw() -> void:
 
 ## Münze mit Rohstoff-Logo um center. empty: ausgegraut; flash 0..1: Lichtring beim Ändern.
 static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, empty: bool, flash := 0.0) -> void:
+	# Große Münzen (Hand, Flüge): Symbol im Ring der Low-Poly-Rohstoffkarte. Kleine (offene Leiste, 15 px) bleiben
+	# beim klaren Symbol, dort wäre das Bild nur Matsch.
+	var tex: Texture2D = GameCard.coin_texture(r) if radius >= COIN_IMAGE_MIN_RADIUS else null
+	if tex != null:
+		if flash > 0.0:
+			ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
+		if ci.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		ci.draw_circle(center + Vector2(0, radius * 0.06), radius, Color(0, 0, 0, 0.35))
+		ci.draw_texture_rect(tex, Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false,
+			Color(0.4, 0.4, 0.4, 0.85) if empty else Color.WHITE)
+		ci.draw_arc(center, radius - 0.5, 0.0, TAU, 40, UITheme.INK, 1.5, true)
+		if flash > 0.0:
+			ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
+		return
 	var col: Color = Res.COLORS[r]
 	if empty:
 		var g := col.get_luminance()

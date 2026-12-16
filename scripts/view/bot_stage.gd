@@ -373,6 +373,11 @@ class CardBack extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		var tex: Texture2D = load("res://scripts/ui/game_card.gd").texture("back")
+		if tex != null:
+			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
+			return
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = UiTheme.WOOD_LIGHT
 		sb.border_color = UiTheme.PARCHMENT

@@ -1,13 +1,13 @@
 extends Control
 ## Rundes Porträt-Medaillon eines Volks (Spielerleiste, Zugwechsel, Sieg): Messingring, Ring in Volksfarbe,
-## darin das Porträt. Austauschbar über eine Datei je Volk: res://assets/ui/avatar_<volk-id>.png (quadratisch,
-## wird rund beschnitten). Fehlt sie, steht das Volkswappen (assets/ui/wappen_<volk-id>.png) als Platzhalter
+## darin das Porträt: res://assets/portraits/<volk-id>.webp (Low-Poly-Porträts, tools/make_portraits.py; quadratisch,
+## wird rund beschnitten). Fehlt es, steht das Volkswappen (assets/ui/wappen_<volk-id>.png) als Platzhalter
 ## im Medaillon, ohne Wappen der Anfangsbuchstabe.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 
-const AVATAR_DIR := "res://assets/ui/"
+const AVATAR_DIR := "res://assets/portraits/"
 const SEGMENTS := 40
 
 static var _avatars := {}
@@ -46,7 +46,7 @@ static func make(id: String, col: Color, px := 56.0) -> Control:
 
 
 static func avatar_path(id: String) -> String:
-	return AVATAR_DIR + "avatar_%s.png" % id
+	return AVATAR_DIR + "%s.webp" % id
 
 
 ## Porträt des Volks oder null (dann Wappen als Platzhalter).
@@ -62,6 +62,8 @@ static func avatar(id: String) -> Texture2D:
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Porträts sind 256 px mit Mipmaps: auch klein (40 px) ohne Flimmern.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _draw() -> void:
@@ -90,6 +92,9 @@ func _draw() -> void:
 			pts.append(c + d * inner)
 			uvs.append(Vector2(0.5, 0.5) + d * 0.5)
 		draw_colored_polygon(pts, mod, uvs, av)
+		# Dunkle Fuge zwischen Porträt und Volksring: helle Porträtgründe (Handelsliga, Elfenbein) heben sich sonst
+		# kaum vom hellen Ring ab.
+		draw_arc(c, inner, 0.0, TAU, SEGMENTS, UITheme.INK, maxf(1.5, side / 36.0), true)
 		return
 	var crest := Crest.texture(people_id) if people_id != "" else null
 	if crest != null:

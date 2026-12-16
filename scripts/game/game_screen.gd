@@ -1687,7 +1687,7 @@ func _trade_partner(p: int, give: Array, want: Array) -> void:
 func _play_dev_flow(p: int) -> void:
 	var items: Array = []
 	for t in game.playable_dev_types(p):
-		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t]})
+		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t], "dev": t})
 	var m = _menu("Welche Karte?", items)
 	_mark_private(m, true)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
