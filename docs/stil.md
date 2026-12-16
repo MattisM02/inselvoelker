@@ -38,7 +38,7 @@ Quelle im Code: `scripts/ui/ui_theme.gd`.
 | Hügel | `#86432c` (Terrakotta-Rotbraun, mittel) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
 | Weide | `#9fbe6a` (helles Wiesengrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog |
 | Acker | `#cfa044` (warmes Weizengold) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
-| Gebirge | `#737c87` (kühles Schiefergrau, mittel) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei kleine Erzkristalle. Kein Stollen. |
+| Gebirge | `#737c87` (kühles Schiefergrau, mittel) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei einfache graue Steinbrocken (keine Kristalle). Kein Stollen. |
 | Wüste | `#a78c66` (Brett-Sand, dunkler warmer Sand), Flanke `#6f5a3e` | kräftige Dünenwellen mit hellen Kämmen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
 | Meer | `#163f4a` (tiefes Petrol) draußen; Flachwasser ohne feste Farbe: klares Wasser über Sandgrund, Verlauf nach Tiefe (Beer-Lambert: Sand → Türkis → Grünblau → Petrol), keine Kante; Strand in Brett-Sand, fällt flach unter die Wasserlinie | Wellennormalen in drei Skalen, Himmelsspiegelung, Sonnenglitzern; gedämpfter Schaumsaum am Strand läuft auf und zieht zurück; nur feine, seltene Schaumkronen draußen | keins |
 
@@ -54,7 +54,7 @@ Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `ass
 | Lehm | `#a35a3a` | Ziegelstapel (`res_brick.svg`) |
 | Wolle | `#a9c083` | Wollknäuel (`res_wool.svg`) |
 | Getreide | `#d8b96c` | Ähre (`res_grain.svg`) |
-| Erz | `#7f868e` | Gesteinsbrocken mit Kristallen (`res_ore.svg`) |
+| Erz | `#7f868e` | einfacher grauer Stein: großer runder Brocken mit kleinem daneben, Risse, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = weiße Wolke, Erz = runde graue Steine. |
 
 Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
 
@@ -96,7 +96,7 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 
 - **Felder:** spitz oben (Ecken bei -30°, 30°, 90° …), Platte aus dem Code, Kantenlänge 1. Die Mitte bleibt frei für den Zahlenchip.
 - **Requisiten:** ein Leitmerkmal je Landschaft, das aus TV-Entfernung allein reicht, plus Nebenrequisiten. Stehen im hinteren und seitlichen Innenbereich (r ≤ 0,75), nie auf der Randzone und nie auf dem Chip. Ursprung unten mittig, ≤ 1.500 Flächen, Texturen ≤ 512 px, ein Material je Modell. Gleiche Requisiten als `MultiMeshInstance3D`. Im selben Stil wie die Figuren. Requisiten bleiben luftig (`PROP_SCALE` 1,35), damit die Felder groß wirken und Bauplätze frei bleiben.
-- **Objekte:** Sturmwolke 0,70 E breit, Hafensteg 0,60 E mit Boot, Bauwagen (Osterei) 0,34 E lang. Maße und Regeln: Designkonzept Abschnitt 5 und 8.
+- **Objekte:** Sturmwolke 0,70 E breit, Hafen = Holzsteg im Code (kein Boot): Laufsteg 0,88 E vom Ufer ins Meer, Querkopf 0,56 E breit mit hohen Pollern, Fass, Seilrolle und Wimpel in Rohstofffarbe; Holztafel-Schild mit „2:1“ + Symbol auf Pergament-Kreis bzw. „3:1 ?“, immer gleich groß im Bild, Bauwagen (Osterei) 0,34 E lang. Maße und Regeln: Designkonzept Abschnitt 5 und 8.
 - **Figuren:** Gebäude wie in den Konzeptbildern aus Storyboard 2b, aber vereinfacht. Das ganze Modell in Volksfarbe, je Volk ein gut sichtbares Merkmal: Handelsliga Fachwerk mit braunem Dach und Marktstand, Bergvolk Stein mit Mineneingang und Burgturm, Waldläufer Blockhaus (Stadt mit schmalerer zweiter Etage und Jagdsitz), Seefahrerbund Fischerhaus mit Anker und Leuchtturm.
 - **Symbole und Icons:** auf dem Brett ohne Umriss (3D-Symbole über den Gebäuden). In der Oberfläche (2D) dürfen Icons eine feine dunkle Linie behalten, damit sie auf Holz lesbar bleiben.
 
