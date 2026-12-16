@@ -421,7 +421,11 @@ func _main_action(g) -> Dictionary:
 						give[r] = 1
 						var get_arr := Res.empty()
 						get_arr[want] = 1
-						var to: int = (p + 1 + rng.randi_range(0, g.players.size() - 2)) % g.players.size()
+						# Nur an Mitspieler, die den Wunsch bezahlen können; kann es keiner, kein Angebot.
+						var partners: Array = g.trade_partners(get_arr)
+						if partners.is_empty():
+							break
+						var to: int = partners[rng.randi_range(0, partners.size() - 1)]
 						return g.propose_trade(to, give, get_arr)
 	return g.end_turn()
 

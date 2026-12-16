@@ -25,6 +25,7 @@ func _ready() -> void:
 	await test_full_game()
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
+	await test_trade_only_payable()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -347,6 +348,54 @@ func ok_roll(g) -> void:
 	var me := Bot.new(8)
 	while g.phase == Game.Phase.DISCARD:
 		me.step(g)
+
+
+# --- Spielerhandel nur an zahlungsfähige Mitspieler ------------------------------------------
+
+func test_trade_only_payable() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": KB, "people": "bergvolk"}, {"device": KB, "people": "waldlaeufer"}], {})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	var p: int = g.active
+	var a: int = (p + 1) % 3
+	var b: int = (p + 2) % 3
+	for i in 3:
+		for r in Res.COUNT:
+			g.bank[r] += g.players[i].res[r]
+			g.players[i].res[r] = 0
+	g.players[p].res[0] = 2
+	g.bank[0] -= 2
+	g.players[a].res[4] = 1  # nur a hat Erz
+	g.bank[4] -= 1
+	var want := Res.empty()
+	want[4] = 1
+	var give := Res.empty()
+	give[0] = 1
+	gs._trade_partner(p, give, want)
+	var m = gs._widget
+	if check(m != null and m.get("_items") != null, "Partnerwahl offen"):
+		var en := {}
+		for it in m._items:
+			en[it.id] = it.get("enabled", true)
+		eq(en.get(a), true, "zahlungsfähiger Partner wählbar")
+		eq(en.get(b), false, "zahlungsunfähiger Partner ausgegraut")
+		m.select(b)
+		press(&"accept")
+		eq(g.phase, Game.Phase.MAIN, "ausgegrauter Partner nimmt kein Angebot an")
+	# Niemand kann zahlen: kein Abschicken, zurück zur Wunschauswahl.
+	g.players[a].res[4] = 0
+	g.bank[4] += 1
+	gs._trade_partner(p, give, want)
+	check(gs._widget != null and gs._widget.get("_items") == null, "zurück zur Wunschauswahl statt Partnerwahl")
+	eq(g.phase, Game.Phase.MAIN, "kein Angebot verschickt")
+	_main.queue_free()
+	await frames(2)
 
 
 # --- Zu zweit an einem Controller (2 Menschen, 1 Gerät, Rest Computer) -----------------------

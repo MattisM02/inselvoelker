@@ -820,27 +820,49 @@ func _bank_trade_flow(p: int) -> void:
 		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
 
 
+## Spielerhandel: erst Geben, dann Wollen, dann Partner. Wählbar sind nur Mitspieler, die den Wunsch
+## bezahlen können (Spielregel, siehe Game.trade_partners); kann es keiner, zurück zur Wunschauswahl.
 func _player_trade_flow(p: int) -> void:
+	var give_pk = _picker()
+	give_pk.title_icon = "pfeil"
+	give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
+	_mark_private(give_pk)
+	hud.set_prompt("Handel: Was gibst du?")
+	give_pk.confirmed.connect(func(give: Array): _trade_want(p, give))
+
+
+func _trade_want(p: int, give: Array) -> void:
+	var most := 0
+	for o in game.players:
+		if o.index != p:
+			most = maxi(most, o.card_count())
+	var cap: Array = []
+	for r in Res.COUNT:
+		cap.append(mini(9, most))
+	var want_pk = _picker()
+	want_pk.title_icon = "pfeil_links"
+	want_pk.setup_counts("… und möchtest dafür", cap)
+	hud.set_prompt("Handel: Was möchtest du?")
+	want_pk.confirmed.connect(func(want: Array): _trade_partner(p, give, want))
+
+
+func _trade_partner(p: int, give: Array, want: Array) -> void:
+	var partners: Array = game.trade_partners(want)
+	if partners.is_empty():
+		hud.toast("✗ Niemand kann das bezahlen.")
+		_trade_want(p, give)
+		return
 	var items: Array = []
 	for o in game.players:
 		if o.index != p:
-			items.append(_player_item(o.index))
-	var m = _menu("Mit wem handeln?", items)
+			var can: bool = partners.has(o.index)
+			var it := _player_item(o.index)
+			it.enabled = can
+			it.hint = "" if can else "✗ kann nicht zahlen"
+			items.append(it)
+	var m = _menu("An wen?", items)
 	hud.set_prompt("Handel: Partner wählen.")
-	m.confirmed.connect(func(to: int):
-		var give_pk = _picker()
-		give_pk.title_icon = "pfeil"
-		give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
-		hud.set_prompt("Handel mit %s: Was gibst du?" % _name(to))
-		give_pk.confirmed.connect(func(give: Array):
-			var cap: Array = []
-			for r in Res.COUNT:
-				cap.append(mini(9, game.players[to].card_count()))
-			var want_pk = _picker()
-			want_pk.title_icon = "pfeil_links"
-			want_pk.setup_counts("… und möchtest dafür", cap)
-			hud.set_prompt("Handel mit %s: Was möchtest du?" % _name(to))
-			want_pk.confirmed.connect(func(want: Array): _do(game.propose_trade(to, give, want)))))
+	m.confirmed.connect(func(to: int): _do(game.propose_trade(to, give, want)))
 
 
 func _play_dev_flow(p: int) -> void:
