@@ -2,13 +2,14 @@
 
 Dec 15, 2026 @Mattis
 
-Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt ist. Alles andere entscheidest du selbst, etwa Architektur, Code-Struktur, Kamera, UI-Layout, Inselgröße und Zusammensetzung des Kartenstapels.
+Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt ist. Alles andere entscheidest du selbst, etwa Architektur, Code-Struktur, UI-Details und Zusammensetzung des Kartenstapels.
 
 ## Rahmen
 
 - Godot 4, GDScript.
 - 3D im Brettspiel-Look: Spielbrett auf einem Tisch, Figuren wie aus Holz, Low-Poly. Bis die Regeln vollständig laufen, nur Platzhaltergrafik.
 - 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller.
+- Darstellung: Kamera mit 62° Neigung. Die Insel liegt im Wasser. Die Aktionen des Zugs stehen in einer Aktionsleiste am unteren Bildrand.
 - Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.
 - Nicht in Version 1: Online-Modus, KI-Gegner.
 
@@ -16,7 +17,11 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 
 Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen.
 
-**Spielfeld:** zufällig erzeugte Insel aus Sechseckfeldern, umgeben von Meer. Jedes Landfeld trägt eine Zahl von 2 bis 12 außer 7. Häfen an der Küste tauschen 3:1 (beliebiger Rohstoff) oder 2:1 (ein bestimmter Rohstoff).
+**Spielfeld:** zufällig erzeugte Insel aus Sechseckfeldern, umgeben von Meer. Jedes Landfeld außer der Wüste trägt eine Zahl von 2 bis 12 außer 7. Häfen an der Küste tauschen 3:1 (beliebiger Rohstoff) oder 2:1 (ein bestimmter Rohstoff).
+
+**Brettgröße:** Standard sind 19 Landfelder: 1 Wüste, je 4 Wald, Weideland und Ackerland, je 3 Hügel und Gebirge. Dazu 9 Häfen: 4 allgemeine (3:1) und 5 Rohstoffhäfen (2:1, je Rohstoff einer). Größere Bretter werden in der Lobby gewählt und behalten dieselben Verhältnisse, auch für Wüsten und Häfen. Die Werte stehen in `data/balance.json`.
+
+**Osterei:** In genau einem Waldfeld je Partie steht ein Bauwagen.
 
 **Landschaften:** Wald → Holz · Hügel → Lehm · Weideland → Wolle · Ackerland → Getreide · Gebirge → Erz · Wüste → nichts, Startfeld des Sturms.
 
@@ -24,7 +29,7 @@ Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen.
 
 **Zug:**
 
-1. Mit 2 Würfeln würfeln. Felder mit dieser Zahl produzieren: 1 Karte pro angrenzender Siedlung, 2 pro Stadt.
+1. Mit 2 Würfeln würfeln. Zielzustand (in Arbeit): Zu Zugbeginn wackeln die großen Würfel, der aktive Spieler würfelt mit A oder durch Schütteln des Controllers, danach landen die Würfel auf dem Brett. Felder mit dieser Zahl produzieren: 1 Karte pro angrenzender Siedlung, 2 pro Stadt.
 2. Handeln und bauen in beliebiger Reihenfolge. Gehandelt wird nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen.
 3. Höchstens 1 Entwicklungskarte ausspielen.
 4. Volksfähigkeit einsetzen, falls aufgeladen.
@@ -49,14 +54,14 @@ Neue Siedlungen liegen am eigenen Straßennetz und halten mindestens zwei Kanten
 
 ## Völker
 
-Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Codeänderung anpassbar sein.
+Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Codeänderung anpassbar sein. Maßgeblich ist `data/balance.json`; die Tabelle zeigt den aktuellen Stand (Variante B).
 
 | Volk | Spielweise | Passiv | Aktiv (Abklingzeit) | Schwäche |
 | --- | --- | --- | --- | --- |
 | Handelsliga | Tauschen statt selbst produzieren | Bankhandel 3:1 statt 4:1 | Markttag (3 Züge): 1 Rohstoff 1:1 mit der Bank tauschen | Muss bei einer 7 schon ab 7 Karten abwerfen statt ab 8 |
 | Bergvolk | Früh auf Städte gehen | Städte kosten 2 Erz statt 3 | Tiefer Stollen (4 Züge): 1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt | Bankhandel 5:1 statt 4:1 |
-| Waldläufer | Breit ausdehnen, Sturm aushalten | Ein Feld mit Sturm liefert ihnen trotzdem 1 Karte pro Gebäude | Pfadfinder (3 Züge): 1 Straße kostenlos bauen | Städte kosten 4 Erz statt 3 |
-| Seefahrerbund | Küste und Häfen nutzen, Führende bremsen | Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt | Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen | Siedlungen abseits der Küste kosten 1 Holz extra |
+| Waldläufer | Breit ausdehnen, Sturm aushalten | Ein Feld mit Sturm liefert ihnen trotzdem 1 Karte pro Gebäude | Pfadfinder (5 Züge): 1 Straße kostenlos bauen | Städte kosten 5 Erz statt 3 |
+| Seefahrerbund | Küste und Häfen nutzen, Führende bremsen | Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab | Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen | Siedlungen abseits der Küste kosten 1 Holz extra |
 
 - Aktive Fähigkeiten nur im eigenen Zug nach dem Würfeln, höchstens einmal pro Zug. Die Abklingzeit zählt eigene Züge und startet leer.
 - Jedes Volk hat eine Farbe und ein Symbol, damit es auch ohne Farbsehen erkennbar ist.
@@ -64,7 +69,7 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 
 ## Handkarten und Controller
 
-- **Beitritt:** „A drücken“ weist dem Controller einen Spielerplatz zu. Danach wählt jeder sein Volk mit dem eigenen Controller.
+- **Beitritt:** In der Lobby weist eine beliebige Taste (außer Zurück) dem Gerät einen Spielerplatz zu, auch der Tastatur. Die Art des Controllers (Joy-Con, Pro Controller, Xbox, PlayStation, Tastatur) wird automatisch erkannt, die Tastenbilder passen sich an. Danach wählt jeder sein Volk mit dem eigenen Gerät und meldet sich bereit. In der Lobby wird auch die Brettgröße gewählt.
 - **Sichtbarkeit:** Rohstoff- und Entwicklungskarten sieht nur der aktive Spieler. Für alle anderen wird nur die Anzahl angezeigt.
 - **Zugwechsel:** Karten sofort ausblenden. Dann ein Zwischenbildschirm „\[Volk\] ist am Zug – A drücken“, den nur der Controller dieses Spielers bestätigen kann. Erst danach seine Karten einblenden.
 - **Option:** Karten nur sichtbar, solange eine Taste gehalten wird.
