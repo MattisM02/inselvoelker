@@ -1,6 +1,7 @@
 extends Control
 ## Titel und Hauptmenü (Designkonzept v2): Schriftzug, Knöpfe Spielen · Anleitung · Optionen · Testpartie.
-## Testpartie: ein Gerät allein gegen Computergegner oder reihum für alle Plätze (test_setup.gd).
+## Testpartie: ein Gerät allein gegen Computergegner, zu zweit an einem Gerät oder reihum für alle Plätze
+## (test_setup.gd); „Zu zweit an einem Controller“ öffnet dieselbe Tafel im Modus „duo“.
 ## Beenden steht unter Optionen. Fokus startet auf „Spielen“: Spielen ist ein einziger Tastendruck.
 ## Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät zu einem Platz).
 ## Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
@@ -26,6 +27,7 @@ const ITEMS: Array = [
 	{"id": "tutorial", "text": "Anleitung"},
 	{"id": "options", "text": "Optionen"},
 	{"id": "test", "text": "Testpartie"},
+	{"id": "duo", "text": "Zu zweit an einem Controller"},
 ]
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
@@ -92,7 +94,7 @@ func _build_ui() -> void:
 	var ribbon := CenterContainer.new()
 	_title_box.add_child(ribbon)
 	var band := PanelContainer.new()
-	band.add_theme_stylebox_override("panel", UITheme.parchment_panel())
+	band.add_theme_stylebox_override("panel", UITheme.ribbon_box())
 	ribbon.add_child(band)
 	var sub := Label.new()
 	sub.text = "Ein Inselspiel für 3–4 Völker"
@@ -173,13 +175,20 @@ func _on_main_choice(id: String) -> void:
 			_show_options()
 		"test":
 			_show_test()
+		"duo":
+			_show_test("duo")
 
 
-func _show_test() -> void:
+## Testpartie-Tafel; mode „duo“ = Schnellstart zu zweit an einem Controller (Völker und Computer wählbar).
+func _show_test(mode := "") -> void:
 	page = "test"
 	var t = TestSetup.new()
-	t.setup(test_values)
-	t.closed.connect(func(): _show_main("test"))
+	var start: Dictionary = test_values.duplicate()
+	if mode != "":
+		start.mode = mode
+		start.opponents = clampi(int(start.get("opponents", 2)), 1, 2)
+	t.setup(start)
+	t.closed.connect(func(): _show_main("duo" if mode == "duo" else "test"))
 	t.start_requested.connect(func(values: Dictionary):
 		test_values = values
 		test_requested.emit(_last_device, values))
@@ -207,7 +216,7 @@ func _show_quit() -> void:
 	page = "quit"
 	var m = MenuList.new()
 	m.custom_minimum_size = Vector2(420, 0)
-	m.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
+	UITheme.menu_panel(m)
 	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":

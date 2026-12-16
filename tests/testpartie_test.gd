@@ -9,6 +9,7 @@ extends Node
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const KB := -1
 const FRAME_CAP := 60000
@@ -24,6 +25,8 @@ func _ready() -> void:
 	await test_full_game()
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
+	test_duo_build_and_lobby()
+	await test_duo_full_game()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -141,7 +144,8 @@ func test_full_game() -> void:
 	await _new_main()
 	if not check(await wait_screen("menu"), "Hauptmenü erreicht"):
 		return
-	# Hauptmenü: Testpartie ist der letzte Eintrag (hoch = von Spielen aus umbrechen).
+	# Hauptmenü: Testpartie ist der vorletzte Eintrag (hoch = von Spielen aus umbrechen).
+	press(&"up")
 	press(&"up")
 	press(&"accept")
 	var menu = _main.get("_menu_layer").get_child(0)
@@ -373,3 +377,169 @@ func ok_roll(g) -> void:
 	var me := Bot.new(8)
 	while g.phase == Game.Phase.DISCARD:
 		me.step(g)
+
+
+# --- Zu zweit an einem Controller (2 Menschen, 1 Gerät, Rest Computer) -----------------------
+
+func test_duo_build_and_lobby() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var b: Array = TestSetup.build(3, {"mode": "duo", "opponents": 2, "people": "bergvolk", "people2": "seefahrerbund"}, rng)
+	var seats: Array = b[0]
+	eq(seats.size(), 4, "zu zweit + 2 Computer = 4 Plätze")
+	eq([seats[0].people, seats[1].people], ["bergvolk", "seefahrerbund"], "beide gewählten Völker")
+	check(seats[0].device == 3 and seats[1].device == 3 and not seats[0].bot and not seats[1].bot, "beide Menschen am selben Gerät")
+	check(seats[2].bot and seats[3].bot, "Rest sind Computer")
+	check(not b[1].test and b[1].menu_return, "echte Partie ohne Testhilfen, zurück ins Hauptmenü")
+	var b1: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1}, rng)
+	eq(b1[0].size(), 3, "mindestens 3 Plätze")
+	var same: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1, "people": "bergvolk", "people2": "bergvolk"}, rng)
+	check(same[0][0].people != same[0][1].people, "zwei Menschen nie mit demselben Volk")
+	# Einstellungstafel: Zeile „Volk Spieler 2“ nur im Modus zu zweit, Gegner dort 1 oder 2.
+	var t = TestSetup.new()
+	t.setup({"mode": "duo", "opponents": 3})
+	check(t.rows().has("people2"), "Volk Spieler 2 wählbar")
+	t.setup({"mode": "bots"})
+	check(not t.rows().has("people2"), "allein: keine zweite Volkszeile")
+	t._index = 0
+	t.handle(&"right")
+	eq(t.values.mode, "duo", "Modus zu zweit")
+	check(int(t.values.opponents) in [1, 2], "zu zweit: 1 oder 2 Computer")
+	t.free()
+
+	# Lobby: ein Gerät legt mit Hoch einen weiteren Menschenplatz an, Runter nimmt ihn wieder weg.
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	var started := []
+	lobby.start_requested.connect(func(s2, _o): started.append(s2))
+	lobby.handle_pressed(0, &"accept")
+	lobby.handle_pressed(0, &"up")
+	eq(lobby._seats.size(), 1, "erst bereit melden, dann weiterer Mensch")
+	lobby.handle_pressed(0, &"accept")
+	lobby.handle_pressed(0, &"up")
+	eq(lobby._seats.size(), 2, "zweiter Menschenplatz am selben Controller")
+	eq(lobby._seats[1].device, 0, "gleiches Gerät")
+	var idx_before: int = lobby._seats[1].idx
+	lobby.handle_pressed(0, &"right")
+	check(lobby._seats[1].idx != idx_before and lobby._seats[0].locked, "Links/Rechts wählt das Volk des neuen Platzes")
+	lobby.handle_pressed(0, &"down")
+	eq(lobby._seats.size(), 1, "Runter entfernt den zweiten Menschen")
+	lobby.handle_pressed(0, &"up")
+	lobby.handle_pressed(0, &"accept")
+	check(lobby._seats[1].locked, "A meldet den zweiten Platz bereit")
+	lobby.handle_pressed(0, &"x")
+	lobby.handle_pressed(0, &"start")
+	if check(started.size() == 1, "Lobby startet mit 2 Menschen + 1 Computer"):
+		var humans := 0
+		for st in started[0]:
+			if not st.bot:
+				humans += 1
+				eq(st.device, 0, "Mensch am Controller 0")
+		eq(humans, 2, "zwei Menschen")
+		eq(started[0].size(), 3, "drei Plätze")
+	lobby.queue_free()
+
+
+func test_duo_full_game() -> void:
+	await _new_main()
+	if not check(await wait_screen("menu"), "Hauptmenü erreicht (zu zweit)"):
+		return
+	# „Zu zweit an einem Controller“ ist der letzte Eintrag.
+	press(&"up")
+	press(&"accept")
+	var menu = _main.get("_menu_layer").get_child(0)
+	eq(menu.page, "test", "Tafel zu zweit offen")
+	eq(menu._widget.values.mode, "duo", "Modus zu zweit vorgewählt")
+	menu._widget.values.opponents = 2
+	press(&"accept")
+	if not check(await wait_screen("game"), "Partie zu zweit startet aus dem Hauptmenü"):
+		return
+	var gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	Engine.time_scale = 4.0
+	eq(gs.seats.size(), 4, "2 Menschen + 2 Computer")
+	check(not gs.is_bot(0) and not gs.is_bot(1) and gs.is_bot(2) and gs.is_bot(3), "Plätze 1 und 2 Menschen")
+	check(not gs.is_test(), "keine Testhilfen zu zweit")
+	var me := Bot.new(77)
+	var covers := {}
+	var offer_covers := 0
+	var offers_answered := 0
+	var discard_covers := {}
+	var peeked := false
+	var did_offer := false
+	var did_seven := false
+	var seven_active := -1
+	var discarded := {}
+	gs.game.event.connect(func(kind, d):
+		if kind == "discarded":
+			discarded[int(d.player)] = true)
+	var frame := 0
+	while gs.game.phase != Game.Phase.GAME_OVER and frame < FRAME_CAP:
+		frame += 1
+		await get_tree().process_frame
+		var g = gs.game
+		match gs.mode:
+			"bot":
+				if gs.revealed_for >= 0:
+					peeked = true
+			"cover":
+				check(gs.mode_player in [0, 1], "Abdeckbild nur für Menschen")
+				if gs.revealed_for >= 0:
+					peeked = true
+				covers[gs.mode_player] = true
+				if g.phase == Game.Phase.TRADE_PENDING:
+					offer_covers += 1
+				if g.phase == Game.Phase.DISCARD:
+					discard_covers[gs.mode_player] = true
+				press(&"accept")
+				check(gs.revealed_for == gs.mode_player or gs.mode != "cover", "A deckt die Karten des richtigen Spielers auf")
+			"board":
+				if gs._board_sel >= 0:
+					press(&"accept")
+				else:
+					me.step(g)
+					gs._advance()
+			"rolling":
+				if not did_seven and g.active in [0, 1] and g.turn_number > 4:
+					did_seven = true
+					seven_active = int(g.active)
+					g.debug_give(0, 2)
+					g.debug_give(1, 2)
+					gs.forced_roll = 7
+				press(&"accept")
+			"offer":
+				var to := int(g.pending_trade.to)
+				if gs._shared_device(to):
+					eq(gs.revealed_for, to, "Empfänger sieht beim Angebot seine eigenen Karten")
+				offers_answered += 1
+				press(&"accept" if g.trade_target_can_pay() else &"back")
+			"widget":
+				if g.phase == Game.Phase.MAIN and g.active in [0, 1] and not did_offer:
+					var other := 1 - int(g.active)
+					var give := Res.empty()
+					var want := Res.empty()
+					for r in Res.COUNT:
+						if g.players[g.active].res[r] > 0 and give.max() == 0:
+							give[r] = 1
+					for r in Res.COUNT:
+						if g.players[other].res[r] > 0 and give[r] == 0 and want.max() == 0:
+							want[r] = 1
+					if give.max() > 0 and want.max() > 0:
+						did_offer = true
+						gs._do(g.propose_trade(other, give, want))
+						continue
+				me.step(g)
+				gs._advance()
+	Engine.time_scale = 1.0
+	eq(gs.game.phase, Game.Phase.GAME_OVER, "Partie zu zweit läuft bis zum Sieg (%d Frames)" % frame)
+	check(covers.has(0) and covers.has(1), "Abdeckbild vor dem Zug beider Menschen")
+	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
+	check(offers_answered >= 1, "Angebot beantwortet")
+	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab")
+	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
+	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")
+	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
+	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
+	await frames(2)
+	press(&"accept")
+	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")

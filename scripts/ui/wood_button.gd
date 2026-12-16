@@ -27,8 +27,9 @@ var _focus: StyleBox
 func _init() -> void:
 	custom_minimum_size = Vector2(300, 56)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_normal = UITheme.wood_panel(UITheme.PANEL_BORDER, 0.97, 2)
-	_focus = UITheme.wood_panel(UITheme.GOLD, 0.97, 4, Color(UITheme.GOLD, 0.10))
+	# UI-Kit: Holz mit Messingkante, Fokus mit Goldrand und warmem Schein (ui_theme.button_box).
+	_normal = UITheme.button_box("normal", 12)
+	_focus = UITheme.button_box("focus", 12)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -80,6 +81,7 @@ func _kill() -> void:
 
 
 func _draw() -> void:
+	UITheme.draw_corner_studs(self, Rect2(Vector2.ZERO, size), 8.0, 2.6)
 	if not focused:
 		return
 	# Zeiger: kleine goldene Raute links vor dem Knopf.

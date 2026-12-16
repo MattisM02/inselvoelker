@@ -2,7 +2,7 @@
 
 Alle Dateien stammen von Kenney (https://kenney.nl), Lizenz **CC0 1.0 Universal** (gemeinfrei,
 https://creativecommons.org/publicdomain/zero/1.0/). Eine Namensnennung ist nicht nötig, wir nennen
-die Quelle trotzdem. Die Lizenz steht in der License.txt jedes Pakets und wurde am 15.12.2026 geprüft, für die Menütöne erneut am 16.12.2026.
+die Quelle trotzdem. Die Lizenz steht in der License.txt jedes Pakets und wurde am 15.12.2026 geprüft, für die Menütöne und Würfeltöne erneut am 16.12.2026.
 
 Pakete:
 - casino-audio: https://kenney.nl/assets/casino-audio
@@ -14,7 +14,10 @@ Pakete:
 
 | Datei | Paket | Originaldatei (Ordner Audio/) |
 |---|---|---|
-| `dice.ogg` | Kenney casino-audio | `dice-throw-1.ogg` |
+| `dice.ogg` | Kenney casino-audio | `dice-throw-2.ogg` (erster Aufprall beider Würfel auf Holz, ab 16.12.2026) |
+| `dice_shake.ogg` | Kenney casino-audio | `dice-grab-1.ogg` (Klappern in der Hand beim Wurf) |
+| `dice_roll.ogg` | Kenney casino-audio | `die-throw-4.ogg` (zweiter Aufprall, Rollen) |
+| `dice_settle.ogg` | Kenney casino-audio | `die-throw-1.ogg` (dritter Aufprall, Ausrollen) |
 | `build_road.ogg` | Kenney impact-sounds | `impactWood_light_000.ogg` |
 | `build_settlement.ogg` | Kenney impact-sounds | `impactWood_medium_000.ogg` |
 | `build_city.ogg` | Kenney impact-sounds | `impactWood_heavy_000.ogg` |

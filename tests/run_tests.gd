@@ -66,8 +66,8 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols",
+		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -1516,6 +1516,26 @@ func test_audio_sounds() -> void:
 	root.add_child(a)
 	a.play("dice")
 	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	# Würfelklang: Aufpralle der Wurfanimation (Stärke 1 / 0,55 / 0,3) klingen nacheinander nach Aufprall,
+	# Rollen und Ausrollen; kein synthetischer Piepton, alles Kenney-Würfelaufnahmen (CC0).
+	eq(AudioScript.dice_sound(1.0), "dice", "erster Aufprall")
+	eq(AudioScript.dice_sound(0.55), "dice_roll", "zweiter Aufprall: Rollen")
+	eq(AudioScript.dice_sound(0.3), "dice_settle", "dritter Aufprall: Ausrollen")
+	for n in ["dice", "dice_shake", "dice_roll", "dice_settle"]:
+		check(AudioScript.NAMES.has(n), "%s ist ein bekannter Ton" % n)
+		check(lic.contains("`%s.ogg` | Kenney casino-audio" % n), "%s aus Kenney casino-audio (Würfelaufnahme)" % n)
+	a.play_dice_shake()
+	a.play_dice_hit(0.3)
+	a.play_dice_hit(0.3)  # zweiter Würfel im selben Moment: kein doppelter Klang
+	check(int(a.played.get("dice_shake", 0)) == 1 and int(a.played.get("dice_settle", 0)) == 1, "Schütteln und Ausrollen zählen, je Aufprall einmal")
+	# Kein Bestätigungston, solange A die Würfel wirft; sonst schon.
+	a.quiet_accept = func() -> bool: return true
+	a._on_input(0, &"accept")
+	eq(int(a.played.get("ui_confirm", 0)), 0, "kein Piepen beim Würfeln")
+	a.quiet_accept = func() -> bool: return false
+	a._on_input(0, &"accept")
+	eq(int(a.played.get("ui_confirm", 0)), 1, "Bestätigungston sonst wie gewohnt")
+	a.quiet_accept = Callable()
 	# Headless (Dummy-Treiber) darf nichts abspielen: Wiedergaben enden dort nie und blieben beim
 	# Beenden als Speicherrest im Log („ObjectDB instances were leaked“).
 	check(AudioScript.is_headless(), "Tests laufen headless")
@@ -1750,6 +1770,118 @@ func test_easter_egg_one_forest() -> void:
 	check(spots.size() > 3, "Bauwagen steht nicht immer auf demselben Feld (%d Felder)" % spots.size())
 
 
+## Spiel-HUD im UI-Kit: Spielerspalte mit Medaillon (statt Volksform) und Kartenrücken, Anker für Effekte
+## gleich nach dem Neuaufbau gültig, Aktionen mit Symbolen und Kosten, alle Symbole vorhanden.
+func test_hud_kit() -> void:
+	const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+	const Medallion = preload("res://scripts/ui/medallion.gd")
+	const GameCard = preload("res://scripts/ui/game_card.gd")
+	const ActionBar = preload("res://scripts/ui/action_bar.gd")
+	for name in SymbolIcon.ACTION.values() + SymbolIcon.DEV.values():
+		if name in ["sanduhr", "schild", "fund"]:
+			continue  # im Code gezeichnet
+		check(SymbolIcon.texture(name) != null, "Symbol %s vorhanden" % name)
+	for id in P4:
+		check(Medallion.avatar(id) != null or Crest.texture(id) != null, "%s: Porträt oder Wappen als Platzhalter" % id)
+		eq(Medallion.avatar_path(id), "res://assets/ui/avatar_%s.png" % id, "%s: Porträt austauschbar über eine Datei" % id)
+	for st in ["normal", "hover", "focus", "pressed", "disabled"]:
+		check(UiThemeScript.button_box(st) is StyleBoxFlat, "Knopfzustand %s" % st)
+	check(UiThemeScript.button_box("focus").border_color == UiThemeScript.GOLD, "Fokus mit Goldrand")
+	check(UiThemeScript.frame_box() == UiThemeScript.frame_box(), "Rahmen wird zwischengespeichert")
+
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	g.active = 2
+	g.players[1].res = [2, 1, 0, 0, 3]
+	hud.update_players(g)
+	var tiles: Array = hud._players_row.get_children()
+	eq(tiles.size(), 4, "eine Tafel je Spieler")
+	var has_med := false
+	var has_shape := false
+	for c in tiles[0].get_children():
+		has_med = has_med or c is Medallion
+		has_shape = has_shape or c.get_script() == load("res://scripts/ui/volk_symbol.gd")
+	check(has_med and not has_shape, "Spielertafel: Medaillon statt Volksform")
+	var card = null
+	for c in tiles[1].get_children():
+		if c is GameCard:
+			card = c
+	check(card != null and card.face == "back" and card.count == 6, "Kartenrücken mit Kartenzahl (6)")
+	var a1: Vector2 = hud.player_anchor(1)
+	var r1: Rect2 = hud.player_rect(1)
+	check(r1.has_point(a1), "Anker liegt in der Tafel")
+	check(hud.player_rect(2).position.x > r1.position.x, "Tafel am Zug rückt ein")
+	check(hud.player_rect(3).position.y > r1.end.y, "Tafeln untereinander")
+	eq(hud.player_anchor(9), Vector2.INF, "kein Anker ohne Spieler")
+	check(r1.end.x <= Hud.BOARD_MARGINS[0] + 0.5, "Spalte links vom Brett")
+
+	var bar = ActionBar.new()
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 1], "enabled": false},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	var chips: Array = bar._row.get_child(0).find_children("Cost", "", true, false)
+	check(chips.size() == 1, "Kostenreihe am Bauknopf")
+	var by_res := {}
+	if chips.size() == 1:
+		for c in chips[0].get_children():
+			by_res[c.res] = c
+	eq(by_res.size(), 2, "Kosten als Rohstoffsymbole (je Rohstoff eins)")
+	if by_res.size() == 2:
+		eq(by_res[3].need, 2, "Menge am Symbol")
+		eq(by_res[3].missing(), 0, "vorhandener Rohstoff nicht markiert")
+		eq(by_res[4].missing(), 2, "fehlender Rohstoff mit Fehlmenge")
+	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
+	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
+	bar.free()
+	hud.free()
+
+
+## Handelsangebot: Bekommen/Geben als Spuren, Hand vorher -> nachher, Annehmen gesperrt, wenn nicht bezahlbar.
+func test_offer_view() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._overlay == null:
+		hud._ready()
+	var to = g.players[1]
+	to.res = [0, 1, 2, 3, 1]
+	hud.show_offer(g.players[0], to, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "keyboard")
+	check(hud.overlay_visible(), "Angebot als Überblendung")
+	var extra: Control = hud._overlay_extra
+	check(extra.find_child("Bekommen", true, false) != null and extra.find_child("Geben", true, false) != null, "Spuren Bekommen und Geben")
+	var hand: Control = extra.find_child("Hand", true, false)
+	check(hand != null, "Hand vorher -> nachher")
+	if hand != null:
+		eq(hand.find_child("Res0", true, false).find_child("Nachher", true, false).text, "0 → 1", "Holz kommt dazu")
+		eq(hand.find_child("Res3", true, false).find_child("Nachher", true, false).text, "3 → 1", "Getreide geht weg")
+		eq(hand.find_child("Res2", true, false).find_child("Nachher", true, false).text, "2", "Wolle bleibt")
+	check(hud._offer_buttons[&"accept"].get_meta("enabled") == true, "bezahlbar: Annehmen frei")
+	check(extra.find_child("NichtBezahlbar", true, false) == null, "bezahlbar: kein Warnhinweis")
+	to.res = [0, 1, 2, 1, 0]
+	hud.show_offer(g.players[0], to, [0, 0, 0, 0, 2], [0, 0, 1, 2, 1], false, "xbox")
+	check(hud._offer_buttons[&"accept"].get_meta("enabled") == false, "nicht bezahlbar: Annehmen gesperrt")
+	check(extra.find_child("NichtBezahlbar", true, false) != null, "nicht bezahlbar: roter Hinweis")
+	var hand2: Control = extra.find_child("Hand", true, false)
+	if hand2 != null:
+		var grain: Control = hand2.find_child("Res3", true, false)
+		eq(grain.find_child("Nachher", true, false).text, "1 → –", "fehlender Rohstoff: jetzt → –")
+		check(grain.find_child("Fehlt", true, false) != null, "fehlender Rohstoff mit Warnzeichen")
+	# Anordnung statt Farbe: Bekommen-Karten links (beim Anbieter), Geben-Karten rechts (bei dir).
+	var get_lane: Control = extra.find_child("Bekommen", true, false)
+	var give_lane: Control = extra.find_child("Geben", true, false)
+	eq(get_lane.find_child("Reihe", true, false).get_child(-1).name, "Pfeil", "Bekommen: Pfeil zeigt nach rechts zu dir (hinter den Karten)")
+	eq(give_lane.find_child("Reihe", true, false).get_child(0).name, "Pfeil", "Geben: Pfeil zeigt nach links zum Anbieter (vor den Karten)")
+	check(get_lane.get_meta("home").x == 0.0 and give_lane.get_meta("home").x > 0.0, "Bekommen liegt links, Geben rechts")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	check(not src.contains("OFFER_GET") and not src.contains("OFFER_GIVE"), "Angebot ohne Rot-Grün-Farbcode")
+	eq(hud.offer_hover(Vector2(-50, -50)), &"", "Maus neben den Knöpfen: kein Befehl")
+	hud.free()
+
+
 func test_board_fits_free_area() -> void:
 	var m: Array = Hud.BOARD_MARGINS
 	for preset in ["standard", "gross", "riesig"]:
@@ -1837,7 +1969,7 @@ func test_theme_fonts_and_panels() -> void:
 		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
 	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
 		var src := FileAccess.get_file_as_string(path)
-		check(src.contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
+		check(src.contains("GameCard.res_card("), "%s nutzt die gemeinsame Rohstoffkarte" % path)
 		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
 	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
 	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
@@ -2008,6 +2140,58 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
+## CIE-L*a*b* einer sRGB-Farbe (D65), für messbare Kontraste der Palette.
+func _lab(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	var x := (0.4124 * l.r + 0.3576 * l.g + 0.1805 * l.b) / 0.95047
+	var y := 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+	var z := (0.0193 * l.r + 0.1192 * l.g + 0.9505 * l.b) / 1.08883
+	var f := func(t: float) -> float: return pow(t, 1.0 / 3.0) if t > 0.008856 else 7.787 * t + 16.0 / 116.0
+	return Vector3(116.0 * f.call(y) - 16.0, 500.0 * (f.call(x) - f.call(y)), 200.0 * (f.call(y) - f.call(z)))
+
+
+## Kontrast der Palette: Landschaften klar trennbar, Volksfarben heben sich vom Brett ab, Strand trennt Insel
+## und Meer (Werte als CIE-L*a*b*, ΔE = Abstand).
+func test_palette_contrast() -> void:
+	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
+	var min_de := 999.0
+	var lum := {}
+	for i in land.size():
+		lum[land[i]] = _lab(BoardView.TERRAIN_COLORS[land[i]]).x
+		for j in range(i + 1, land.size()):
+			min_de = minf(min_de, _lab(BoardView.TERRAIN_COLORS[land[i]]).distance_to(_lab(BoardView.TERRAIN_COLORS[land[j]])))
+	check(min_de >= 25.0, "Landschaften paarweise mindestens ΔE 25 auseinander (ist %.1f)" % min_de)
+	check(lum.values().max() - lum.values().min() >= 45.0, "Helligkeitsspanne der Landschaften mindestens 45 L*")
+	check(lum["forest"] < lum["hills"] and lum["hills"] < lum["mountains"] and lum["mountains"] < lum["fields"]
+		and lum["mountains"] < lum["pasture"] and lum["pasture"] < lum["desert"], "Stufen: Wald dunkel … Wüste hell")
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	var min_p := 999.0
+	for p in data.peoples.values():
+		for t in land:
+			min_p = minf(min_p, _lab(Color(p.color)).distance_to(_lab(BoardView.TERRAIN_COLORS[t])))
+	check(min_p >= 24.0, "Volksfarben mindestens ΔE 24 zu jeder Landschaft (ist %.1f)" % min_p)
+	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
+	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 60.0, "Strand hebt sich klar vom Meer ab")
+	check(_lab(BoardView.BEACH_COLOR).distance_to(_lab(BoardView.TERRAIN_COLORS.desert)) >= 10.0, "Wüste vom Strand unterscheidbar")
+
+
+## Figurenfarben: gegen das warme Licht ausgeglichen, sodass Volksfarbe mal Lichtfarbe wieder den Farbton aus
+## balance.json ergibt (kein Kippen von Purpur ins Magenta); Grundtextur wird vor dem Einfärben entsättigt.
+func test_piece_color_balance() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	for id in data.peoples:
+		var c := Color(data.peoples[id].color)
+		var pc: Color = BoardView.piece_color(c)
+		var l := pc.srgb_to_linear()
+		check(maxf(l.r, maxf(l.g, l.b)) <= 1.0001, "%s: Figurenfarbe nicht übersteuert" % id)
+		var lit := Color(l.r * BoardView.PIECE_LIGHT.r, l.g * BoardView.PIECE_LIGHT.g, l.b * BoardView.PIECE_LIGHT.b).linear_to_srgb()
+		var dh := absf(fposmod(lit.h - c.h + 0.5, 1.0) - 0.5) * 360.0
+		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
+	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
+	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
+	check(src.contains("saturation * (1.0 - tint.a)"), "Toon-Shader entsättigt die Grundtextur vor dem Einfärben")
 
 
 func test_mountain_peaks_no_symbols() -> void:
@@ -2227,6 +2411,21 @@ func test_crest_cut_out() -> void:
 	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
 	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
 	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
+	# Zentrieren: ein Fleck links oben landet mittig auf einem quadratischen Bild.
+	var off := Image.create(40, 20, false, Image.FORMAT_RGBA8)
+	off.fill(Color(0, 0, 0, 0))
+	off.fill_rect(Rect2i(2, 3, 8, 6), Color.RED)
+	var cen := Crest.centered(off, 0.0)
+	eq(cen.get_size(), Vector2i(8, 8), "zentriertes Wappen ist quadratisch")
+	var u := cen.get_used_rect()
+	eq(u.position.x + u.end.x, 8, "zentriertes Wappen waagerecht mittig")
+	eq(u.position.y + u.end.y, 8, "zentriertes Wappen senkrecht mittig")
+	for id in P4:
+		var t: Texture2D = Crest.texture(id)
+		if t != null:
+			var ui := t.get_image().get_used_rect()
+			var sz := t.get_image().get_size()
+			check(absi(ui.position.x - (sz.x - ui.end.x)) <= 1 and absi(ui.position.y - (sz.y - ui.end.y)) <= 1, "%s: Wappen mittig im Bild" % id)
 
 
 # --- Spielgefühl: Effekte ----------------------------------------------------------

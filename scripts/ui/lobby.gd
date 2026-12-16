@@ -134,6 +134,49 @@ func human_count() -> int:
 	return n
 
 
+# --- Mehrere Menschen an einem Gerät -------------------------------------------
+
+## Weiteren menschlichen Platz für dasselbe Gerät anlegen (zu zweit an einem Controller). Nur wenn alle
+## Plätze dieses Geräts schon bereit sind, damit Links/Rechts eindeutig den neuen Platz betrifft.
+func add_shared_human(device: int) -> bool:
+	for s in _seats:
+		if s.device == device and not s.locked:
+			_show_hint("Erst bereit melden (A), dann weiterer Mensch.")
+			Audio.play("trade_no", -10.0)
+			return false
+	if _seats.size() >= MAX_SEATS:
+		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+		Audio.play("trade_no", -10.0)
+		return false
+	_join(device)
+	return true
+
+
+## Zuletzt hinzugefügten weiteren Menschenplatz dieses Geräts entfernen (der erste bleibt).
+func remove_shared_human(device: int) -> bool:
+	var mine: Array = []
+	for i in _seats.size():
+		if _seats[i].device == device and not _seats[i].get("bot", false):
+			mine.append(i)
+	if mine.size() < 2:
+		return false
+	_cancel_countdown()
+	_leave(mine[-1])
+	return true
+
+
+## Hat ein Gerät mehr als einen Platz?
+func _shares_device() -> bool:
+	var seen := {}
+	for s in _seats:
+		if s.get("bot", false):
+			continue
+		if seen.has(s.device):
+			return true
+		seen[s.device] = true
+	return false
+
+
 # --- Computergegner ------------------------------------------------------------
 
 ## Nächsten freien Platz mit einem Bot füllen: zufälliges Volk, das noch niemand hat; gleich bereit.
@@ -283,6 +326,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			Audio.play("ui_move", -6.0)
 		&"x":
 			add_bot()
+		&"up":
+			add_shared_human(device)
+		&"down":
+			remove_shared_human(device)
 		&"lb":
 			remove_bot()
 		&"rb":
@@ -336,9 +383,9 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			mine.append(i)
 	if mine.is_empty():
 		return -1
-	if device != KEYBOARD or not OS.is_debug_build():
+	if mine.size() == 1 and (device != KEYBOARD or not OS.is_debug_build()):
 		return mine[0]
-	# Debug: Tastatur darf mehrere Plätze belegen.
+	# Mehrere Plätze an einem Gerät (zu zweit an einem Controller; Debug: Tastatur auch per A).
 	var first_unlocked := -1
 	for i in mine:
 		if not _seats[i].locked:
@@ -346,7 +393,9 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			break
 	match cmd:
 		&"accept":
-			return first_unlocked  # -1 => neuen Platz belegen
+			if first_unlocked < 0 and not (device == KEYBOARD and OS.is_debug_build()):
+				return mine[0]
+			return first_unlocked  # -1 => neuen Platz belegen (nur Debug-Tastatur)
 		&"back":
 			return mine[-1]
 		&"left", &"right":
@@ -580,10 +629,8 @@ func _build_ui() -> void:
 
 	# Unten: Brett und Option links, Start-Balken rechts, darunter Hinweise.
 	var info := PanelContainer.new()
-	var info_style := UITheme.wood_panel(UITheme.PANEL_BORDER, 0.94, 2)
-	info_style.content_margin_top = 6
-	info_style.content_margin_bottom = 6
-	info.add_theme_stylebox_override("panel", info_style)
+	info.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 12, Vector2(16, 6)))
+	UITheme.studs(info)
 	root.add_child(info)
 	var info_box := VBoxContainer.new()
 	info_box.add_theme_constant_override("separation", 4)
@@ -616,7 +663,7 @@ func _build_ui() -> void:
 	_bar.custom_minimum_size = Vector2(0, 14)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = UITheme.WOOD_DARK
-	bg.border_color = UITheme.INK
+	bg.border_color = UITheme.BRASS
 	bg.set_border_width_all(2)
 	bg.set_corner_radius_all(7)
 	var fg := StyleBoxFlat.new()
@@ -828,7 +875,9 @@ func _refresh_footer() -> void:
 	var kind := _footer_kind()
 	var can_bot := human_count() > 0 and _seats.size() < MAX_SEATS
 	var has_bot := human_count() < _seats.size()
-	var key := "%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot]
+	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
+	var shared := _shares_device()
+	var key := "%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -841,8 +890,12 @@ func _refresh_footer() -> void:
 		pairs = [[&"back", "Hauptmenü"]]
 	else:
 		pairs = [[&"y", "Kartenoption"]]
+	if can_human:
+		pairs.append([&"up", "+ Mensch"])
+	if shared:
+		pairs.append([&"down", "− Mensch"])
 	if can_bot:
-		pairs.append([&"x", "Computer dazu"])
+		pairs.append([&"x", "+ Computer"])
 	if has_bot:
 		pairs.append([&"rb", "Bot-Volk"])
 		pairs.append([&"lb", "Bot entfernen"])
@@ -874,7 +927,7 @@ func _board_text() -> String:
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.wood_panel(Color(UITheme.PANEL_BORDER, 0.55), 0.72, 2))
+		c.panel.add_theme_stylebox_override("panel", UITheme.frame_box(Color(UITheme.BRASS_DARK, 0.7), Color(UITheme.WOOD, 0.72), 2, 12, Vector2(16, 12)))
 		c.title.modulate = Color(1, 1, 1, 0.6)
 		c.device.text = "frei"
 		c.kind = ""
@@ -893,9 +946,10 @@ func _refresh_card(i: int) -> void:
 	var is_bot: bool = seat.get("bot", false)
 	var kind := "bot" if is_bot else InputRouter.device_kind(seat.device)
 
-	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert.
-	var style := UITheme.wood_panel(col if locked else Color(col, 0.75), 0.95, 5 if locked else 3, Color(col, 0.18) if locked else Color(col, 0.06))
+	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert (UI-Kit, Messing-Beschläge).
+	var style := UITheme.frame_box(col if locked else Color(col, 0.75), UITheme.WOOD.lerp(col, 0.18 if locked else 0.06), 5 if locked else 3, 12, Vector2(16, 12))
 	c.panel.add_theme_stylebox_override("panel", style)
+	UITheme.studs(c.panel)
 	c.title.modulate = Color.WHITE
 	c.device.text = "Computer" if is_bot else ControllerType.display_name(kind)
 	c.kind = kind
