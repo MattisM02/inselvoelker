@@ -4,13 +4,16 @@ extends Node
 ## Aufruf: godot --headless --path . res://tests/join_test.tscn
 
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
+const TestSaves = preload("res://tests/test_saves.gd")
 
 var passed := 0
 var failed := 0
 
 
 func _ready() -> void:
+	var saves := TestSaves.isolate("join_test_saves")
 	test_lobby_join_flow()
+	TestSaves.clear(saves)
 	print("JOIN_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
