@@ -7,10 +7,19 @@ const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 const ACCENT := Color(0.95, 0.75, 0.35)
-## Ränder (links, oben, rechts, unten), die Spielerleiste, linke Spalte, Aktionsbereich und Handkarten
-## belegen – das Brett wird in den Rest gesetzt (board_view.fit_margins). Bei Änderungen an den
-## Positionen unten mitziehen: links 12+330+8, oben 10+92+8, rechts 372+8, unten 150+8.
-const BOARD_MARGINS: Array = [350.0, 110.0, 380.0, 158.0]
+## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
+## Spalte mit Hinweis und Protokoll (12+330+8), oben die Spielerleiste (10+92+8), unten Handkarten,
+## Aktionsleiste und Tastenhinweis (siehe Positionen unten). Rechts ist frei.
+## Auswahlfenster rechts (Handel, Abwerfen …) liegen in der Partie über dem Meer bzw. dem Inselrand, damit
+## die Kamera nicht bei jedem Fenster springt.
+const BOARD_MARGINS: Array = [350.0, 110.0, 12.0, 116.0]
+## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit).
+const BOARD_MARGINS_TUTORIAL: Array = [350.0, 110.0, 380.0, 116.0]
+## Unterer Rand, eine Zeile: links Handkarten (12..352), rechts daneben die Aktionsleiste (-108..-40),
+## darunter der Tastenhinweis (-30..-4).
+const BAR_TOP := -108.0
+const BAR_BOTTOM := -40.0
+const HAND_W := 340.0
 
 var _players_row: HBoxContainer
 var _player_cards: Array = []
@@ -22,9 +31,15 @@ var _hand_title: Label
 var _hand_res: HBoxContainer
 var _hand_dev: Label
 var _action_area: VBoxContainer
+var _bar_area: MarginContainer
 var _hint: Label
 var _toast: Label
 var _toast_timer := 0.0
+## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
+var _roll_sum: Label
+var _roll_timer := 0.0
+## Liefert die Würfelposition im Bild; die Summe folgt ihr, solange sie sichtbar ist.
+var _roll_anchor := Callable()
 var _overlay: ColorRect
 var _overlay_panel: PanelContainer
 var _overlay_symbol
@@ -66,12 +81,11 @@ func _ready() -> void:
 	prompt_panel.add_child(_prompt)
 	left.add_child(prompt_panel)
 	var log_panel := PanelContainer.new()
-	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.78))
+	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.72))
 	_log = Label.new()
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log.custom_minimum_size = Vector2(306, 0)
-	_log.add_theme_font_size_override("font_size", 18)
-	_log.modulate = Color(1, 1, 1, 0.92)
+	_log.add_theme_font_size_override("font_size", 17)
 	log_panel.add_child(_log)
 	left.add_child(log_panel)
 
@@ -83,35 +97,54 @@ func _ready() -> void:
 	_action_area.offset_top = 112
 	add_child(_action_area)
 
+	# Handkarten links unten neben der Aktionsleiste: fünf Rohstoffe mit Anzahl, darunter Entwicklungskarten.
 	_hand_panel = PanelContainer.new()
 	_hand_panel.anchor_top = 1.0
 	_hand_panel.anchor_bottom = 1.0
 	_hand_panel.offset_left = 12
-	_hand_panel.offset_top = -150
-	_hand_panel.offset_bottom = -40
-	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2))
+	_hand_panel.offset_right = 12 + HAND_W
+	_hand_panel.offset_top = BAR_TOP
+	_hand_panel.offset_bottom = BAR_BOTTOM
+	_hand_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.94, Color(0, 0, 0, 0), 8, 5))
 	var hand_box := VBoxContainer.new()
-	hand_box.add_theme_constant_override("separation", 4)
+	hand_box.add_theme_constant_override("separation", 3)
 	_hand_title = Label.new()
-	_hand_title.add_theme_font_size_override("font_size", 18)
+	_hand_title.visible = false  # wer am Zug ist, zeigt die Spielerleiste oben
 	hand_box.add_child(_hand_title)
 	_hand_res = HBoxContainer.new()
-	_hand_res.add_theme_constant_override("separation", 6)
+	_hand_res.add_theme_constant_override("separation", 4)
 	hand_box.add_child(_hand_res)
 	_hand_dev = Label.new()
-	_hand_dev.add_theme_font_size_override("font_size", 18)
+	_hand_dev.add_theme_font_size_override("font_size", 15)
+	# Vollständige Liste: bricht um, das Feld wächst nach oben (auch mit Controller ganz lesbar).
+	_hand_dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hand_dev.custom_minimum_size = Vector2(HAND_W - 20, 0)
 	hand_box.add_child(_hand_dev)
 	_hand_panel.add_child(hand_box)
 	add_child(_hand_panel)
+
+	# Aktionsleiste (ActionBar) über die ganze Breite unten.
+	_bar_area = MarginContainer.new()
+	_bar_area.anchor_top = 1.0
+	_bar_area.anchor_bottom = 1.0
+	_bar_area.anchor_right = 1.0
+	_bar_area.offset_left = 20 + HAND_W
+	_bar_area.offset_right = -12
+	_bar_area.offset_top = BAR_TOP
+	_bar_area.offset_bottom = BAR_BOTTOM
+	_bar_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bar_area)
 
 	_hint = Label.new()
 	_hint.anchor_top = 1.0
 	_hint.anchor_bottom = 1.0
 	_hint.anchor_right = 1.0
 	_hint.offset_left = 12
-	_hint.offset_top = -34
+	_hint.offset_top = -30
 	_hint.offset_right = -12
-	_hint.offset_bottom = -6
+	_hint.offset_bottom = -4
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.add_theme_font_size_override("font_size", 18)
 	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -125,8 +158,8 @@ func _ready() -> void:
 	_toast.anchor_bottom = 1.0
 	_toast.offset_left = -330
 	_toast.offset_right = 330
-	_toast.offset_top = -210
-	_toast.offset_bottom = -160
+	_toast.offset_top = BAR_TOP - 62
+	_toast.offset_bottom = BAR_TOP - 12
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast.add_theme_font_size_override("font_size", 22)
@@ -134,6 +167,17 @@ func _ready() -> void:
 	_toast.add_theme_stylebox_override("normal", wood(UITheme.WARN, 3, 0.97, Color(0.75, 0.12, 0.05, 0.35), 18, 8))
 	_toast.visible = false
 	add_child(_toast)
+
+	_roll_sum = Label.new()
+	_roll_sum.name = "RollSum"
+	# Steht über den Würfeln (show_roll); 48 px bei 720 = 72 px bei 1080.
+	_roll_sum.size = Vector2(110, 76)
+	_roll_sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roll_sum.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_roll_sum.add_theme_font_override("font", UITheme.font_bold())
+	_roll_sum.add_theme_font_size_override("font_size", 48)
+	_roll_sum.visible = false
+	add_child(_roll_sum)
 
 	_overlay = ColorRect.new()
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -176,6 +220,11 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast.visible = false
+	if _roll_timer > 0.0:
+		_roll_timer -= delta
+		_place_roll_sum()
+		if _roll_timer <= 0.0:
+			_roll_sum.visible = false
 
 
 # --- Spielerleiste -------------------------------------------------------------
@@ -245,25 +294,26 @@ func show_hand(game, p: int) -> void:
 		return
 	_hand_panel.visible = true
 	var pl = game.players[p]
-	_hand_title.text = "Deine Karten – %s" % pl.display_name()
+	_hand_title.text = "Karten %s:" % pl.display_name()
 	for c in _hand_res.get_children():
 		c.queue_free()
 	for r in Res.COUNT:
 		# Keine Karte dieser Sorte: Kachel deckend zurücknehmen (Text bleibt lesbar), Symbol blasser.
 		var empty: bool = pl.res[r] == 0
 		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 5, empty))
-		cell.custom_minimum_size = Vector2(108, 0)
+		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 3, empty))
+		cell.custom_minimum_size = Vector2(62, 0)
+		cell.tooltip_text = Res.NAMES[r]
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 4)
-		var icon := _res_icon(r, 28)
+		var icon := _res_icon(r, 26)
 		if empty:
 			icon.modulate = Color(1, 1, 1, 0.5)
 		row.add_child(icon)
 		var l := Label.new()
-		l.text = "%s  %d" % [Res.NAMES[r], pl.res[r]]
-		UITheme.res_text(l, 20, Res.COLORS[r], empty)
+		l.text = str(pl.res[r])
+		UITheme.res_text(l, 22, Res.COLORS[r], empty)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(l)
 		cell.add_child(row)
@@ -278,7 +328,8 @@ func show_hand(game, p: int) -> void:
 	for k in counts:
 		var t: String = k.trim_suffix("*")
 		parts.append("%dx %s%s" % [counts[k], Res.DEV_NAMES[t], " (neu)" if k.ends_with("*") else ""])
-	_hand_dev.text = "Entwicklungskarten: " + (", ".join(parts) if not parts.is_empty() else "keine")
+	_hand_dev.text = "Entwicklung: " + (", ".join(parts) if not parts.is_empty() else "keine")
+	_hand_dev.tooltip_text = _hand_dev.text
 
 
 func hide_hand() -> void:
@@ -297,7 +348,7 @@ func set_hint(text: String) -> void:
 
 func add_log(text: String) -> void:
 	_log_lines.append(text)
-	while _log_lines.size() > 7:
+	while _log_lines.size() > 5:
 		_log_lines.pop_front()
 	_log.text = "\n".join(_log_lines)
 
@@ -312,6 +363,27 @@ func hide_toast() -> void:
 	_toast_timer = 0.0
 
 
+## Zeigt die gewürfelte Summe groß über den Würfeln; eine 7 (Sturm) bekommt einen roten Rahmen.
+func show_roll(sum: int, anchor := Callable(), seconds := 1.0) -> void:
+	_roll_anchor = anchor
+	_place_roll_sum()
+	_roll_sum.text = str(sum)
+	var red := Color("#b3261e")
+	_roll_sum.add_theme_stylebox_override("normal", wood(red if sum == 7 else UITheme.GOLD, 5 if sum == 7 else 3, 0.97, Color(0, 0, 0, 0), 10, 2))
+	_roll_sum.add_theme_color_override("font_color", Color("#ffd9d4") if sum == 7 else UITheme.PARCHMENT)
+	_roll_sum.visible = true
+	_roll_timer = seconds
+
+
+func _place_roll_sum() -> void:
+	var at: Vector2 = _roll_anchor.call() if _roll_anchor.is_valid() else Vector2.INF
+	if at == Vector2.INF:
+		at = get_viewport_rect().size - Vector2(140, 170)
+	var pos := at - Vector2(_roll_sum.size.x * 0.5, _roll_sum.size.y + 56)
+	var vp := get_viewport_rect().size
+	_roll_sum.position = pos.clamp(Vector2.ZERO, (vp - _roll_sum.size).max(Vector2.ZERO))
+
+
 func toast(text: String, seconds := 2.5) -> void:
 	_toast.text = text
 	_toast.visible = true
@@ -320,14 +392,19 @@ func toast(text: String, seconds := 2.5) -> void:
 
 # --- Aktionsbereich ------------------------------------------------------------
 
-func set_action(widget: Control) -> void:
-	for c in _action_area.get_children():
-		_action_area.remove_child(c)
-		c.queue_free()
-	if widget:
-		if widget is PanelContainer:
-			widget.add_theme_stylebox_override("panel", wood(ACCENT, 2))
-		_action_area.add_child(widget)
+## Zeigt ein Auswahlfenster rechts (Handel, Abwerfen …) oder – bar = true – eine Aktionsleiste unten.
+## null räumt beide Plätze. Gibt zurück, ob rechts ein Fenster offen ist.
+func set_action(widget: Control, bar := false) -> bool:
+	for area in [_action_area, _bar_area]:
+		for c in area.get_children():
+			area.remove_child(c)
+			c.queue_free()
+	if widget == null:
+		return false
+	if widget is PanelContainer:
+		widget.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.95, Color(0, 0, 0, 0), 10, 6) if bar else wood(ACCENT, 2))
+	(_bar_area if bar else _action_area).add_child(widget)
+	return not bar
 
 
 # --- Überblendungen ---------------------------------------------------------------

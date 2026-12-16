@@ -60,7 +60,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
@@ -1521,7 +1521,17 @@ func test_board_fits_free_area() -> void:
 		var bv = BoardView.new()
 		bv._board = g.board
 		var pts: PackedVector3Array = bv.board_points()
-		eq(pts.size(), g.board.hexes.size() * 6, "%s: sechs Ecken je Feld" % preset)
+		var land := 0
+		for h in g.board.hexes:
+			land += 1 if h.land else 0
+		var lh := 2 if int(BoardView.coast_spots(g.board).lighthouse) >= 0 else 0
+		eq(pts.size(), land * 6 + g.board.harbors.size() * 2 + lh, "%s: sechs Ecken je Landfeld, Anleger samt Schild je Hafen, Leuchtturm" % preset)
+		var cs: Dictionary = BoardView.coast_spots(g.board)
+		check(int(cs.lighthouse) >= 0 and cs.boats.size() >= 2, "%s: Leuchtturm und mindestens zwei Fischerboote" % preset)
+		for hx in cs.boats + [cs.lighthouse]:
+			check(not g.board.hexes[hx].land, "%s: Küstenplatz im Wasser" % preset)
+			for hb in g.board.harbors:
+				check(int(hb.sea_hex) != hx, "%s: Küstenplatz nicht auf einem Hafen" % preset)
 		# 1280x720 (auch 1920x1080: gleicher sichtbarer Bereich) und ein breiteres Bild (aspect expand).
 		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
 			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
@@ -1597,6 +1607,117 @@ func test_theme_fonts_and_panels() -> void:
 	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
 	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+
+
+## Leistung: sync() baut nur Geändertes neu, Modelle werden einmal geladen und geteilt.
+## Regression: zwei Siedlungen eines Spielers, dann eine Straße (Figuren werden neu zusammengefasst) –
+## beide Siedlungen bleiben sichtbar (jedes ausgeblendete Teil steckt in einem MultiMesh).
+func test_board_batch_keeps_pieces() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var spots: Array = g.valid_settlement_spots(0)
+	g.buildings[spots[0]] = {"player": 0}
+	bv.sync(g)
+	for v in g.valid_settlement_spots(0):
+		if v != spots[0]:
+			g.buildings[v] = {"player": 0}
+			break
+	bv.sync(g)
+	var ei: int = g.board.edges.size() - 1
+	g.roads[ei] = 0
+	bv.sync(g)
+	var batch: Node3D = bv.get_node("PiecesBatch")
+	for step in 2:
+		# Jedes ausgeblendete Figurenteil (Siedlungen, Straßen) steckt genau einmal in einem MultiMesh.
+		var hidden := 0
+		var settlement_parts := 0
+		for key in bv._piece_nodes:
+			for m in bv._piece_nodes[key].find_children("*", "MeshInstance3D", true, false):
+				if not m.visible:
+					hidden += 1
+					if String(key).begins_with("b"):
+						settlement_parts += 1
+		var batched := 0
+		for mmi in batch.get_children():
+			batched += (mmi as MultiMeshInstance3D).multimesh.instance_count
+		check(settlement_parts > 0, "Schritt %d: Siedlungen sind zusammengefasst" % step)
+		eq(batched, hidden, "Schritt %d: alle ausgeblendeten Teile werden als MultiMesh gezeichnet" % step)
+		# Noch eine Straße: erneutes Zusammenfassen darf nichts verlieren.
+		g.roads[ei - 1] = 0
+		bv.sync(g)
+	bv.free()
+
+
+func test_board_sync_incremental() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var storm := 1 if g.storm_hex >= 0 else 0
+	eq(bv.piece_count(), storm, "Startbrett: nur der Sturm")
+	var vi: int = g.valid_settlement_spots(0)[0]
+	g.buildings[vi] = {"player": 0}
+	var ei: int = g.board.edges.size() - 1
+	g.roads[ei] = 1
+	bv.sync(g)
+	eq(bv.piece_count(), storm + 2, "Siedlung und Straße gebaut")
+	var pieces: Node3D = bv.get_node("Pieces")
+	var before: Array = pieces.get_children()
+	bv.sync(g)
+	eq(pieces.get_children(), before, "unveränderter Stand: dieselben Knoten, nichts neu gebaut")
+	g.buildings[vi] = {"player": 0, "city": true}
+	bv.sync(g)
+	eq(bv.piece_count(), storm + 2, "Stadt ersetzt die Siedlung")
+	var kept := 0
+	for n in before:
+		if n in pieces.get_children():
+			kept += 1
+	eq(kept, storm + 1, "Straße (und Sturm) bleiben als Knoten erhalten")
+	var other := 0 if g.storm_hex != 0 else 1
+	g.storm_hex = other
+	bv.sync(g)
+	eq(bv.piece_count(), 3, "Sturm versetzt: genau ein Sturm")
+	g.roads.erase(ei)
+	bv.sync(g)
+	eq(bv.piece_count(), 2, "entfernte Straße verschwindet")
+	# Modelle: einmal geladen, dieselbe Vorlage für jedes Brett; fehlende Modelle ergeben null.
+	var first = BoardView.model_scene("settlement_bergvolk")
+	check(first != null, "Modell lädt")
+	check(first == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
+	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
+	bv.free()
+
+
+## Geländeprofil je Landschaft (designkonzept_v2): Höhenreihenfolge, flache Randzone, Chip-Terrasse.
+func test_board_hills() -> void:
+	# Höhenreihenfolge und flache Randzone.
+	var order := ["desert", "fields", "pasture", "forest", "hills", "mountains"]
+	for k in order.size() - 1:
+		check(BoardView.relief_max(order[k]) < BoardView.relief_max(order[k + 1]), "%s niedriger als %s" % [order[k], order[k + 1]])
+	for t in order:
+		var peak := 0.0
+		for x in range(-8, 9):
+			for z in range(-8, 9):
+				var p := Vector2(x, z) / 10.0
+				var hgt: float = BoardView.relief(t, p.x, p.y)
+				peak = maxf(peak, hgt)
+				if p.length() > BoardView.RIM_R:
+					eq(hgt, 0.0, "%s: Randzone flach bei %s" % [t, p])
+		check(peak <= BoardView.relief_max(t) + 0.03, "%s: nicht höher als im Profil" % t)
+		eq(BoardView.relief(t, BoardView.TERRACE_C.x, BoardView.TERRACE_C.y), BoardView.TERRACE_H, "%s: Chip-Terrasse flach" % t)
+	check(BoardView.relief("mountains", -0.17, -0.3) > 0.5, "Gebirge: hoher Gipfel hinten")
+	# Am Mesh geprüft: kein Hügel-Dreieck ragt in den Chip (alle Ecken nahe der Terrasse liegen flach).
+	var bv = BoardView.new()
+	for t in order:
+		var mesh: ArrayMesh = bv._hill_mesh(t, true)
+		var bad := 0
+		for v in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if Vector2(v.x, v.z).distance_to(BoardView.TERRACE_C) <= BoardView.TERRACE_R + 0.14 and absf(v.y - (BoardView.TILE_H + 0.002 + BoardView.TERRACE_H)) > 0.001:
+				bad += 1
+		eq(bad, 0, "%s: Hügel-Mesh rund um den Chip flach" % t)
+	bv.free()
 
 
 # --- Controller und Beitritt ---------------------------------------------------

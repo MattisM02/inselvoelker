@@ -39,9 +39,13 @@ var _script_end := 0
 var _quit_msg := ""
 ## Controller-Verlust: ab diesem Schritt (in der Partie) trennt sich das Gerät; 0 = aus.
 var _lose_at := 0
-## Leistung: längster Abstand zwischen zwei Schritten (ms), ab Schritt 30 (Laden ausgenommen).
+## Leistung: längster Abstand zwischen zwei Schritten (ms), ab Schritt 30. Die zwei Schritte nach dem
+## Start einer Partie (Brett aufbauen, erstes Bild) zählen getrennt als Ladezeit.
 var _slowest_ms := 0
+var _slowest_load_ms := 0
 var _last_ms := 0
+var _last_game: Object = null
+var _load_steps := 0
 ## 0 = offen, >0 = Frame der Trennung, -1 = wieder übernommen.
 var _lost_frame := 0
 var _tutorial_steps := {}
@@ -198,8 +202,17 @@ func _press(cmd: StringName) -> void:
 func _process(_delta: float) -> void:
 	_step += 1
 	var now := Time.get_ticks_msec()
+	var cur = _main.get("_game") if _main else null
+	if cur != _last_game:
+		_last_game = cur
+		if cur != null:
+			_load_steps = 3
 	if _last_ms > 0 and _step > 30:
-		_slowest_ms = maxi(_slowest_ms, now - _last_ms)
+		if _load_steps > 0:
+			_slowest_load_ms = maxi(_slowest_load_ms, now - _last_ms)
+		else:
+			_slowest_ms = maxi(_slowest_ms, now - _last_ms)
+	_load_steps = maxi(_load_steps - 1, 0)
 	_last_ms = now
 	if not _lobby_script.is_empty():
 		if _wait > 0:
@@ -287,18 +300,26 @@ func _process(_delta: float) -> void:
 ## Brett vollständig sichtbar: alle Feldecken (echte Kamera) liegen im Bereich, den die Oberfläche frei
 ## lässt (Spielerleiste, linke Spalte, Aktionsmenü, Handkarten), und das Brett füllt ihn gut aus.
 func _board_visible_error(gs) -> String:
-	var cam: Camera3D = gs.view.camera()
 	var size: Vector2 = gs.get_viewport().get_visible_rect().size
 	var m: Array = gs.view.fit_margins
 	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
 	var pts: PackedVector3Array = gs.view.board_points()
-	var b := Rect2(cam.unproject_position(pts[0]), Vector2.ZERO)
-	for p in pts:
-		b = b.expand(cam.unproject_position(p))
+	# Gesamtansicht (ganz herausgezoomt); große Inseln starten näher dran und folgen der Auswahl.
+	var ov: Dictionary = gs.view.overview()
+	var b: Rect2 = gs.view.projected_bounds(pts, ov.position, ov.target, gs.view.camera().fov, size)
+	if gs.view.zoom() >= 1.0:
+		# Bei voller Ansicht muss die echte Kamera genau dort stehen.
+		var cam: Camera3D = gs.view.camera()
+		var real := Rect2(cam.unproject_position(pts[0]), Vector2.ZERO)
+		for p in pts:
+			real = real.expand(cam.unproject_position(p))
+		if real.position.distance_to(b.position) > 2.0 or real.end.distance_to(b.end) > 2.0:
+			return "Kamera steht nicht in der Gesamtansicht: %s statt %s." % [real, b]
 	print("UI_FUZZ Brettausschnitt: Brett %s im freien Bereich %s (Bild %s)" % [b, free, size])
 	if not free.grow(1.0).encloses(b):
 		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [b, free]
-	if b.size.x < free.size.x * 0.95 and b.size.y < free.size.y * 0.95:
+	var inner := free.grow(-gs.view.fit_pad() * size.y)
+	if b.size.x < inner.size.x * 0.95 and b.size.y < inner.size.y * 0.95:
 		return "Brett nutzt den freien Bereich nicht aus: Brett %s, frei %s." % [b, free]
 	return ""
 
@@ -497,7 +518,7 @@ func _finish(msg: String) -> void:
 				msg = "FEHLER: Headless läuft ein Abspieler (%s), Audio.play muss should_play beachten." % c.name
 				break
 	print("UI_FUZZ Töne: ", played)
-	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms])
+	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms (Partiestart/Laden %d ms)" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms, _slowest_load_ms])
 	print("UI_FUZZ ", msg)
 	set_process(false)
 	get_tree().quit(0 if msg.begins_with("OK") else 1)
