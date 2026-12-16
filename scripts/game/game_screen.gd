@@ -137,6 +137,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	InputRouter.device_connection.connect(_on_device_connection)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
+	InputRouter.pointer_drag.connect(_on_drag)
+	InputRouter.camera_home.connect(_on_camera_home)
 	_advance()
 
 
@@ -147,6 +149,8 @@ func _exit_tree() -> void:
 		InputRouter.device_connection.disconnect(_on_device_connection)
 		InputRouter.pointer_moved.disconnect(_on_pointer)
 		InputRouter.wheel.disconnect(_on_wheel)
+		InputRouter.pointer_drag.disconnect(_on_drag)
+		InputRouter.camera_home.disconnect(_on_camera_home)
 
 
 # --- Hilfen ---------------------------------------------------------------------
@@ -1011,6 +1015,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
 func _unhandled_input(event: InputEvent) -> void:
+	# Pos1: Gesamtansicht (Kamera zurück).
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and _mouse_camera():
+		view.reset_view()
+		get_viewport().set_input_as_handled()
+		return
 	if not is_test() or is_paused() or game == null:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
@@ -1131,10 +1140,31 @@ func _claim_widget(w: Control, pos: Vector2) -> void:
 		InputRouter.claim_pointer(cmd, alt)
 
 
-## Mausrad: wie LB/RB, nur für den Spieler am Zug mit Tastatur.
-func _on_wheel(step: int) -> void:
-	if not is_paused() and mode != "cover" and mode != "offer" and _device_owns(mode_player, InputRouter.KEYBOARD):
-		view.zoom_by(-BoardView.ZOOM_STEP * step)
+## Kamera per Maus (Tastatur/Maus-Spieler, auch beim Zuschauen): nicht in der Pause und nicht, solange
+## ein getrennter Controller die Partie anhält.
+func _mouse_camera() -> bool:
+	return view != null and not is_paused() and mode != "lost"
+
+
+## Mausrad: zoomt zur Mausposition hin.
+func _on_wheel(step: int, pos: Vector2) -> void:
+	if _mouse_camera():
+		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
+
+
+## Ziehen: links (freie Fläche) oder mittlere Taste verschiebt das Brett, rechts dreht leicht um die Insel.
+func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
+	if not _mouse_camera():
+		return
+	if button == MOUSE_BUTTON_RIGHT:
+		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
+	else:
+		view.pan_screen(pos - rel, pos)
+
+
+func _on_camera_home() -> void:
+	if _mouse_camera():
+		view.reset_view()
 
 
 func _on_released(device: int, cmd: StringName) -> void:

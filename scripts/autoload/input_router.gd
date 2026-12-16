@@ -18,7 +18,12 @@ signal any_button(device: int)
 ## Linksklick zum Befehl (Standard „accept“). Rechtsklick ist „back“, außer das Ziel nennt einen eigenen Befehl.
 signal pointer_moved(pos: Vector2)
 ## Mausrad (Tastatur-Gerät): +1 = heranzoomen, -1 = wegzoomen.
-signal wheel(step: int)
+signal wheel(step: int, pos: Vector2)
+## Maus gezogen (Kamera): Linksziehen auf freier Fläche und Rechtsziehen erst ab DRAG_PX, mittlere Taste
+## sofort. rel = Bewegung seit dem letzten Ereignis, pos = Zeiger jetzt.
+signal pointer_drag(button: int, rel: Vector2, pos: Vector2)
+## Gesamtansicht gewünscht: Doppelklick mit der mittleren Maustaste.
+signal camera_home
 
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
@@ -79,6 +84,10 @@ var _pointer_cmd: StringName = &""
 var _pointer_alt: StringName = &""
 ## Mausknopf -> ausgelöster Befehl, damit das Loslassen den passenden Befehl freigibt.
 var _mouse_held := {}
+## Ab so vielen Pixeln wird aus einem Klick ein Ziehen (Klicks zum Auswählen bleiben Klicks).
+const DRAG_PX := 8.0
+## Mausknopf -> {start, last, active, cmd}: laufendes (mögliches) Ziehen; cmd = Rechtsklick-Befehl beim Loslassen.
+var _drag := {}
 
 
 func _ready() -> void:
@@ -194,18 +203,31 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		_pointer_cmd = &""
+		_pointer_alt = &""
 		pointer_moved.emit(event.position)
+		_drag_motion(event.position)
 	elif event is InputEventMouseButton:
 		_mouse_button(event)
 
 
 ## Maus gehört zum Tastatur-Gerät: Linksklick bestätigt, was unter dem Zeiger liegt (claim_pointer),
-## Rechtsklick ist „Zurück“, das Mausrad zoomt.
+## Rechtsklick ist „Zurück“ (beim Loslassen, wenn nicht gezogen), das Mausrad zoomt. Ziehen bewegt die Kamera:
+## links auf freier Fläche, mit der mittleren Taste, rechts (drehen).
 func _mouse_button(event: InputEventMouseButton) -> void:
 	var b := event.button_index
 	if b == MOUSE_BUTTON_WHEEL_UP or b == MOUSE_BUTTON_WHEEL_DOWN:
 		if event.pressed:
-			wheel.emit(1 if b == MOUSE_BUTTON_WHEEL_UP else -1)
+			wheel.emit(1 if b == MOUSE_BUTTON_WHEEL_UP else -1, event.position)
+		get_viewport().set_input_as_handled()
+		return
+	if b == MOUSE_BUTTON_MIDDLE:
+		if event.pressed and event.double_click:
+			_drag.erase(b)
+			camera_home.emit()
+		elif event.pressed:
+			_drag[b] = {"start": event.position, "last": event.position, "active": true, "cmd": &""}
+		else:
+			_drag.erase(b)
 		get_viewport().set_input_as_handled()
 		return
 	if b != MOUSE_BUTTON_LEFT and b != MOUSE_BUTTON_RIGHT:
@@ -216,20 +238,45 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 		_pointer_alt = &""
 		pointer_moved.emit(event.position)
 		var cmd: StringName = _pointer_cmd
-		if b == MOUSE_BUTTON_RIGHT:
-			cmd = _pointer_alt if _pointer_alt != &"" else &"back"
+		var alt: StringName = _pointer_alt if _pointer_alt != &"" else &"back"
 		_pointer_cmd = &""
 		_pointer_alt = &""
-		if cmd != &"":
+		if b == MOUSE_BUTTON_RIGHT:
+			# Erst beim Loslassen: Rechtsziehen dreht die Kamera, ohne „Zurück“ auszulösen.
+			_drag[b] = {"start": event.position, "last": event.position, "active": false, "cmd": alt}
+		elif cmd != &"":
 			_mouse_held[b] = cmd
 			_held.get_or_add(KEYBOARD, {})[-1 - b] = cmd
 			pressed.emit(KEYBOARD, cmd)
-	elif _mouse_held.has(b):
-		var cmd: StringName = _mouse_held[b]
-		_mouse_held.erase(b)
-		_unhold(KEYBOARD, -1 - b)
-		released.emit(KEYBOARD, cmd)
+		else:
+			# Linksklick ins Leere: vielleicht ein Ziehen des Bretts.
+			_drag[b] = {"start": event.position, "last": event.position, "active": false, "cmd": &""}
+	else:
+		var d: Dictionary = _drag.get(b, {})
+		_drag.erase(b)
+		if b == MOUSE_BUTTON_RIGHT and not d.is_empty() and not d.active:
+			pressed.emit(KEYBOARD, d.cmd)
+			released.emit(KEYBOARD, d.cmd)
+		elif _mouse_held.has(b):
+			var cmd: StringName = _mouse_held[b]
+			_mouse_held.erase(b)
+			_unhold(KEYBOARD, -1 - b)
+			released.emit(KEYBOARD, cmd)
 	get_viewport().set_input_as_handled()
+
+
+## Zeiger bewegt: laufendes Ziehen weitermelden; ein mögliches Ziehen beginnt ab DRAG_PX Abstand.
+func _drag_motion(pos: Vector2) -> void:
+	for b in _drag.keys():
+		var d: Dictionary = _drag[b]
+		if not d.active:
+			if pos.distance_to(d.start) < DRAG_PX:
+				continue
+			d.active = true
+		var rel: Vector2 = pos - d.last
+		d.last = pos
+		if rel != Vector2.ZERO:
+			pointer_drag.emit(b, rel, pos)
 
 
 ## Unter dem Mauszeiger liegt etwas Wählbares (während pointer_moved aufrufen): ein Linksklick löst
@@ -300,6 +347,7 @@ func _release_all(device: int) -> void:
 		_joy.erase(device)
 	if device == KEYBOARD:
 		_mouse_held.clear()
+		_drag.clear()
 	if _held.has(device):
 		for c in _held[device].values():
 			if not cmds.has(c):
