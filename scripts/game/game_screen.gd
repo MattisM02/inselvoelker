@@ -15,7 +15,14 @@ const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
 const NO_DEVICE := -2
+## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
+const BOT_DEVICE := -10
+## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
+const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
+const HINT_BOT := "Der Computer spielt … · +: Pause"
+const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · LB/RB: Zoom · +: Pause"
@@ -59,6 +66,16 @@ var _lost_seats: Array = []
 var pause_menu: Control
 var _pause_device := NO_DEVICE
 var _pause_layer: CanvasLayer
+## Heuristik-Bot für alle Computerplätze (null, wenn alle Plätze Menschen sind).
+var bot
+## Pause zwischen Bot-Aktionen; < 0 = aus options.speed. Tests setzen 0.
+var bot_delay := -1.0
+## Zählt geplante Bot-Aktionen, damit ein alter Timer nichts mehr auslöst.
+var _bot_token := 0
+var _bot_fails := 0
+## Testpartie: erzwungene Augenzahl für den nächsten Wurf (0 = Zufall).
+var forced_roll := 0
+var _debug_device := NO_DEVICE
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -76,7 +93,14 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	var ids: Array = []
 	for s in seats:
 		ids.append(s.people)
-	game.setup(cfg, ids, seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi())
+	var real_seed: int = seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi()
+	game.setup(cfg, ids, real_seed)
+	for i in seats.size():
+		if is_bot(i):
+			bot = Bot.new(real_seed * 31 + 7, Bot.load_weights())
+			break
+	if bot_delay < 0.0:
+		bot_delay = float(BOT_DELAY.get(str(opts.get("speed", "normal")), BOT_DELAY.normal))
 
 	view = BoardView.new()
 	view.fit_margins = Hud.BOARD_MARGINS
@@ -108,7 +132,28 @@ func _name(p: int) -> String:
 
 
 func _device_owns(p: int, device: int) -> bool:
-	return p >= 0 and p < seats.size() and int(seats[p].device) == device
+	return p >= 0 and p < seats.size() and not is_bot(p) and int(seats[p].device) == device
+
+
+## Spielt an Platz p der Computer?
+func is_bot(p: int) -> bool:
+	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
+
+
+## Einziger menschlicher Platz (Testpartie oder Lobby mit Bots), sonst -1. Dann braucht es keine
+## Abdeckbilder: Die eigenen Karten bleiben sichtbar, auch während die Computer ziehen.
+func single_human() -> int:
+	var found := -1
+	for i in seats.size():
+		if not is_bot(i):
+			if found >= 0:
+				return -1
+			found = i
+	return found
+
+
+func is_test() -> bool:
+	return bool(options.get("test", false))
 
 
 func _required_player() -> int:
@@ -187,13 +232,22 @@ func _advance() -> void:
 		_show_game_over()
 		return
 	if game.phase == P.TRADE_PENDING:
+		if is_bot(int(game.pending_trade.to)):
+			_bot_act(int(game.pending_trade.to))
+			return
 		revealed_for = -1
 		_show_offer()
 		return
 	var p := _required_player()
-	if revealed_for != p:
-		_cover(p)
+	if is_bot(p):
+		_bot_act(p)
 		return
+	if revealed_for != p:
+		if single_human() == p:
+			revealed_for = p
+		else:
+			_cover(p)
+			return
 	hud.hide_overlay()
 	mode_player = p
 	var pl = game.players[p]
@@ -249,7 +303,70 @@ func _finish_roll(token: int) -> void:
 	if token != _roll_token or mode != "rolling" or game == null or game.phase != P.ROLL or is_paused():
 		return
 	_roll_token += 1
-	_do(game.roll())
+	_do(game.roll(_take_forced_roll()))
+
+
+func _take_forced_roll() -> int:
+	var f := forced_roll
+	forced_roll = 0
+	return f
+
+
+# --- Computergegner ---------------------------------------------------------------
+
+## Ein Computerplatz ist dran: anzeigen, wer handelt, und nach kurzer Pause eine Aktion ausführen.
+func _bot_act(p: int) -> void:
+	mode = "bot"
+	mode_player = p
+	revealed_for = single_human()
+	hud.hide_overlay()
+	var what := "ist am Zug"
+	match game.phase:
+		P.ROLL:
+			what = "würfelt"
+			view.roll_dice()
+		P.DISCARD:
+			what = "wirft Karten ab"
+		P.TRADE_PENDING:
+			what = "prüft das Angebot"
+		P.MOVE_STORM:
+			what = "versetzt den Sturm"
+	hud.set_prompt("%s (Computer) %s …" % [_name(p), what])
+	hud.set_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
+	_refresh()
+	_schedule_bot()
+
+
+func _schedule_bot() -> void:
+	_bot_token += 1
+	var token := _bot_token
+	if bot_delay <= 0.0:
+		_bot_step.call_deferred(token)
+	else:
+		get_tree().create_timer(bot_delay).timeout.connect(func(): _bot_step(token))
+
+
+func _bot_step(token: int) -> void:
+	if token != _bot_token or mode != "bot" or game == null or bot == null or is_paused():
+		return
+	_bot_token += 1
+	var r: Dictionary
+	if game.phase == P.ROLL:
+		r = game.roll(_take_forced_roll())
+	else:
+		r = bot.step(game)
+	if r.ok:
+		_bot_fails = 0
+	else:
+		_bot_fails += 1
+		# Sicherung gegen Hänger: Findet der Bot lange nichts Gültiges, beendet er seinen Zug.
+		if _bot_fails > 60 and game.phase == P.MAIN:
+			_bot_fails = 0
+			game.end_turn()
+		elif _bot_fails > 60:
+			push_error("Bot hängt in Phase %d: %s" % [game.phase, r.err])
+			return
+	_advance()
 
 
 ## Abdeckbild: Karten verstecken, bis der richtige Controller A drückt.
@@ -691,6 +808,8 @@ func close_pause() -> void:
 	# Fiel das Ende der Würfelanimation in die Pause, jetzt würfeln.
 	if mode == "rolling":
 		_finish_roll(_roll_token)
+	elif mode == "bot":
+		_schedule_bot()
 
 
 # --- Eingaben --------------------------------------------------------------------------
@@ -704,6 +823,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
+		return
+	if mode == "debug":
+		if device == _debug_device and is_instance_valid(_widget):
+			_widget.handle(cmd)
+		return
+	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer"]:
+		open_debug(device)
 		return
 	if mode == "lost":
 		if cmd == &"accept" and (not _device_in_use(device) or device == InputRouter.KEYBOARD):
@@ -751,6 +877,78 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"rolling":
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				_finish_roll(_roll_token)
+
+
+## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_test() or is_paused() or game == null:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+		if mode not in ["lost", "gameover", "cover", "offer", "debug"]:
+			open_debug(InputRouter.KEYBOARD)
+			get_viewport().set_input_as_handled()
+
+
+# --- Testhilfen (nur Testpartie) ---------------------------------------------------------
+
+## Für wen die Testhilfen gelten: den einzigen Menschen, sonst den, der gerade gefragt ist.
+func _debug_target() -> int:
+	var h := single_human()
+	return h if h >= 0 else _required_player()
+
+
+func open_debug(device: int) -> void:
+	if not is_test() or game == null or game.phase == P.GAME_OVER:
+		return
+	# Laufende Würfel und geplante Bot-Aktionen ruhen, bis das Menü zu ist.
+	_roll_token += 1
+	_bot_token += 1
+	mode = "debug"
+	_debug_device = device
+	var who := _debug_target()
+	var m = MenuList.new()
+	m.setup("Testhilfen", [
+		{"id": "res", "text": "+3 von jedem Rohstoff für %s" % _name(who)},
+		{"id": "roll", "text": "Nächster Wurf: %s" % (str(forced_roll) if forced_roll > 0 else "Zufall")},
+		{"id": "win", "text": "Sieg für %s auslösen" % _name(who)},
+		{"id": "close", "text": "Schließen"},
+	])
+	m.confirmed.connect(_on_debug_choice)
+	m.cancelled.connect(close_debug)
+	_set_widget(m)
+	hud.set_hint("Hoch/Runter: wählen · A: bestätigen · B: schließen")
+
+
+func _on_debug_choice(id) -> void:
+	match str(id):
+		"res":
+			game.debug_give(_debug_target(), 3)
+			close_debug()
+		"roll":
+			var items: Array = [{"id": 0, "text": "Zufall"}]
+			for n in range(2, 13):
+				items.append({"id": n, "text": str(n)})
+			var m = MenuList.new()
+			m.setup("Nächster Wurf", items)
+			m.confirmed.connect(func(n):
+				forced_roll = int(n)
+				hud.toast("Nächster Wurf: %s" % (str(forced_roll) if forced_roll > 0 else "Zufall"))
+				close_debug())
+			m.cancelled.connect(close_debug)
+			_set_widget(m)
+		"win":
+			game.debug_win(_debug_target())
+			close_debug()
+		_:
+			close_debug()
+
+
+func close_debug() -> void:
+	if mode != "debug":
+		return
+	mode = ""
+	_debug_device = NO_DEVICE
+	_advance()
 
 
 func _on_released(device: int, cmd: StringName) -> void:
@@ -821,5 +1019,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s hat jetzt die Stärkste Wache (%d)." % [_name(d.player), d.count]
 		"win":
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
+		"debug_give":
+			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
 	if text != "" and hud:
 		hud.add_log(text)
