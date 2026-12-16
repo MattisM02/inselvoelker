@@ -14,6 +14,7 @@ const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -59,6 +60,7 @@ func _initialize() -> void:
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area",
 		"test_theme_fonts_and_panels",
+		"test_controller_type",
 	]
 	for t in tests:
 		_current = t
@@ -1357,7 +1359,7 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
 	eq(a._music.bus, Settings.BUS_MUSIC, "Musik läuft auf dem Musik-Bus")
@@ -1577,3 +1579,50 @@ func test_theme_fonts_and_panels() -> void:
 	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
 	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
 	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+
+
+# --- Controller und Beitritt ---------------------------------------------------
+
+func test_controller_type() -> void:
+	# Namen, wie SDL/Godot sie unter Windows liefern, und GUIDs mit Hersteller-/Produktkennung.
+	var cases := [
+		[0, "Nintendo Switch Joy-Con (L)", "", "joycon_l"],
+		[0, "Nintendo Switch Joy-Con (R)", "", "joycon_r"],
+		[0, "Joy-Con (L)", "", "joycon_l"],
+		[0, "Joy-Con (R)", "", "joycon_r"],
+		[0, "Nintendo Switch Joy-Con (L/R)", "", "joycon_pair"],
+		[0, "Nintendo Switch Joy-Con Combined", "", "joycon_pair"],
+		[0, "Nintendo Switch Pro Controller", "", "pro"],
+		[0, "Pro Controller", "", "pro"],
+		[0, "Xbox Series X Controller", "", "xbox"],
+		[0, "XInput Controller", "", "xbox"],
+		[0, "Xbox 360 Controller", "", "xbox"],
+		[0, "PS4 Controller", "", "playstation"],
+		[0, "PS5 Controller", "", "playstation"],
+		[0, "DualSense Wireless Controller", "", "playstation"],
+		[0, "Wireless Controller", "", "playstation"],
+		[0, "USB Gamepad", "", "generic"],
+		[0, "", "", "generic"],
+		[-1, "", "", "keyboard"],
+		# Nur GUID bekannt (Name leer oder allgemein): Nintendo 057e / Sony 054c / Microsoft 045e.
+		[0, "", "030000007e0500000620000000000000", "joycon_l"],
+		[0, "", "030000007e0500000720000000000000", "joycon_r"],
+		[0, "", "030000007e0500000920000000000000", "pro"],
+		[0, "Controller", "030000004c050000e60c000000000000", "playstation"],
+		[0, "Controller", "030000005e040000e002000000000000", "xbox"],
+		[0, "Controller", "zz", "generic"],
+	]
+	for c in cases:
+		eq(ControllerType.detect(c[0], c[1], c[2]), c[3], "erkannt: '%s' %s" % [c[1], c[2]])
+	var ids: Dictionary = ControllerType.ids_from_guid("030000007e0500000920000000000000")
+	eq(ids.vendor, 0x057e, "GUID: Hersteller Nintendo")
+	eq(ids.product, 0x2009, "GUID: Produkt Pro Controller")
+	for kind in ["joycon_l", "joycon_r", "joycon_pair", "pro", "xbox", "playstation", "generic", "keyboard"]:
+		check(ControllerType.display_name(kind) != "", "Anzeigename für %s" % kind)
+		check(ControllerType.start_label(kind) != "", "Start-Beschriftung für %s" % kind)
+	eq(ControllerType.start_label("joycon_l"), "−", "linker Joy-Con: Minus")
+	eq(ControllerType.start_label("joycon_r"), "+", "rechter Joy-Con: Plus")
+	check(ControllerType.is_sideways("joycon_l") and not ControllerType.is_sideways("pro"), "quer gehalten nur einzelne Joy-Cons")
+	eq(ControllerType.POSITION[&"accept"], 2, "Bestätigen = untere Taste")
+	eq(ControllerType.POSITION[&"back"], 1, "Zurück = rechte Taste")
+

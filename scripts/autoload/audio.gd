@@ -14,8 +14,24 @@ const NAMES: Array[String] = [
 	"dice", "build_road", "build_settlement", "build_city",
 	"card_gain", "card_draw", "card_discard", "trade_ok", "trade_no",
 	"storm", "steal", "ability", "bonus", "win",
-	"ui_move", "ui_confirm", "ui_back", "join",
+	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
 ]
+## Musikstücke je Anlass. Die Dateien erzeugt der Grafik-Worker (assets/music/, siehe LIESMICH.md dort);
+## fehlt eine, bleibt es still. Je Anlass zählt die erste vorhandene Datei.
+const MUSIC_DIR := "res://assets/music/"
+const MUSIC := {
+	"menu": ["menu", "aufbruch"],
+	"game": ["game", "erste_siedler", "bluehende_insel"],
+	"endgame": ["endgame", "um_die_krone"],
+	"victory": ["victory", "sieg"],
+}
+## Überblendung zwischen zwei Stücken (Sekunden).
+const CROSSFADE := 2.0
+## Ab so vielen Siegpunkten beim Führenden spielt die Endspiel-Musik.
+const ENDGAME_VP := 8
+const SILENT_DB := -60.0
+## Tonhöhen der Beitrittstöne je Platz (Motivtöne 1–4, D-Dur: d e fis a).
+const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 ## Menütöne je Eingabebefehl (InputRouter).
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
@@ -26,6 +42,14 @@ var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
 var _music: AudioStreamPlayer
+## Zweiter Abspieler für die Überblendung; _music ist immer der aktuelle.
+var _music_old: AudioStreamPlayer
+var _music_tween: Tween
+## Aktueller Musikanlass ("menu", "game", "endgame", "victory" oder "").
+var music_mood := ""
+## Spielt Menütöne automatisch zu jeder Eingabe (UI_SOUNDS). Bildschirme mit eigenen Tönen
+## (Lobby) schalten das ab und spielen selbst.
+var auto_ui := true
 var _game = null
 ## Wie oft jeder Effekt ausgelöst wurde (für Tests, z. B. ui_fuzz).
 var played := {}
@@ -91,10 +115,13 @@ func _setup() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.bus = MUSIC_BUS
 	add_child(_music)
+	_music_old = AudioStreamPlayer.new()
+	_music_old.bus = MUSIC_BUS
+	add_child(_music_old)
 
 
 ## Spielt einen Effekt aus NAMES. Unbekannte Namen werden ignoriert.
-func play(sound: String, volume_db := 0.0) -> void:
+func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	_setup()
 	var stream = _streams.get(sound)
 	if stream == null:
@@ -104,6 +131,7 @@ func play(sound: String, volume_db := 0.0) -> void:
 	_next = (_next + 1) % _pool.size()
 	p.stream = stream
 	p.volume_db = volume_db
+	p.pitch_scale = pitch
 	# Headless (Tests, Dummy-Audiotreiber) wird nichts ausgegeben: Wiedergaben dort enden nie und
 	# blieben beim Beenden als Speicherrest übrig („ObjectDB instances were leaked“).
 	if should_play(p.is_inside_tree()):
@@ -117,6 +145,7 @@ func attach(game) -> void:
 	_game = game
 	if game != null:
 		game.event.connect(_on_game_event)
+		set_music("game")
 
 
 ## Musik abspielen (Endlosschleife, wenn die Datei loop gesetzt hat). Leerer Pfad = Musik stoppen.
@@ -131,18 +160,78 @@ func play_music(path: String) -> void:
 
 func stop_music() -> void:
 	_music.stop()
+	_music_old.stop()
+	music_mood = ""
+
+
+## Datei für einen Musikanlass ("" = keine vorhanden).
+static func music_path(mood: String) -> String:
+	for n in MUSIC.get(mood, []):
+		for ext in [".ogg", ".mp3", ".wav"]:
+			var path: String = MUSIC_DIR + n + ext
+			if ResourceLoader.exists(path):
+				return path
+	return ""
+
+
+## Wechselt die Musik zum Anlass mit Überblendung. Gleicher Anlass: nichts tun. Fehlt die Datei,
+## klingt das bisherige Stück aus (Platzhalter: Stille).
+func set_music(mood: String) -> void:
+	_setup()
+	if mood == music_mood:
+		return
+	music_mood = mood
+	var path := music_path(mood)
+	var stream: AudioStream = load(path) if path != "" else null
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	# Aktuelles Stück wird zum ausklingenden, der freie Abspieler übernimmt das neue.
+	var old := _music
+	_music = _music_old
+	_music_old = old
+	_music.stop()
+	_music.stream = stream
+	_music.volume_db = SILENT_DB if _music_old.playing else 0.0
+	if stream != null and should_play(_music.is_inside_tree()):
+		_music.play()
+	if not is_inside_tree():
+		_music_old.stop()
+		_music.volume_db = 0.0
+		return
+	_music_tween = create_tween().set_parallel(true)
+	if _music_old.playing:
+		_music_tween.tween_property(_music_old, "volume_db", SILENT_DB, CROSSFADE)
+		_music_tween.tween_property(_music, "volume_db", 0.0, CROSSFADE * 0.6).set_ease(Tween.EASE_OUT)
+	_music_tween.chain().tween_callback(_music_old.stop)
+
+
+## Musikanlass passend zum Spielstand: Sieg, Endspiel (Führender ab ENDGAME_VP) oder Spiel.
+static func mood_for(game) -> String:
+	if game == null:
+		return "menu"
+	if int(game.winner) >= 0:
+		return "victory"
+	for p in game.players.size():
+		if int(game.total_vp(p)) >= ENDGAME_VP:
+			return "endgame"
+	return "game"
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
 	if s != "":
 		play(s)
+	if _game != null and is_instance_valid(_game) and (kind == "win" or kind == "built" or kind == "longest_road" or kind == "largest_army" or kind == "dev_played"):
+		set_music(mood_for(_game))
 
 
 func _on_input(_device: int, cmd: StringName) -> void:
+	if not auto_ui:
+		return
 	var s: String = UI_SOUNDS.get(cmd, "")
 	if s != "":
-		play(s, -6.0)
+		# Fokus-Tick leicht variiert, damit schnelles Blättern nicht mechanisch klingt.
+		play(s, -6.0, randf_range(0.97, 1.03) if s == "ui_move" else 1.0)
 
 
 ## Läuft das Spiel ohne Fenster und Tonausgabe (headless)?

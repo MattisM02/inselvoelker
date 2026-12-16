@@ -1,36 +1,52 @@
 extends Control
-## Hauptmenü: Spielen, Tutorial, Optionen, Beenden. Jeder Controller darf bedienen
-## (vor dem Beitritt gehört noch kein Gerät zu einem Platz). Bedienung über InputRouter.
+## Titel und Hauptmenü (Designkonzept v2): Schriftzug, drei Knöpfe Spielen · Anleitung · Optionen.
+## Beenden steht unter Optionen. Fokus startet auf „Spielen“: Spielen ist ein einziger Tastendruck.
+## Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät zu einem Platz).
+## Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
 
 signal play_requested
 signal tutorial_requested
 signal quit_requested
 
+const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 const ITEMS: Array = [
-	{"id": "play", "text": "Spielen", "hint": "3–4 Spieler, jeder mit eigenem Controller"},
-	{"id": "tutorial", "text": "Tutorial", "hint": "Eine geführte erste Runde für einen Spieler"},
-	{"id": "options", "text": "Optionen", "hint": "Lautstärke, Kartenanzeige, Brettgröße"},
-	{"id": "quit", "text": "Beenden", "hint": ""},
+	{"id": "play", "text": "Spielen"},
+	{"id": "tutorial", "text": "Anleitung"},
+	{"id": "options", "text": "Optionen"},
 ]
+## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
+const PAGE_TIME := 0.22
+const PAGE_SHIFT := 40.0
 
 var settings: Dictionary = Settings.defaults()
 ## Pfad für die Optionen; leer = nicht speichern (Tests).
 var settings_path := Settings.PATH
 ## "main", "options" oder "quit" (Sicherheitsfrage).
 var page := "main"
+var _index := 0
+var _buttons: Array = []
+var _title_box: VBoxContainer
 var _center: CenterContainer
+var _main_box: VBoxContainer
 var _widget: Control
-var _controls: Label
+var _hints: HBoxContainer
+## Geräteart des zuletzt benutzten Geräts: bestimmt die Tastenbilder.
+var _kind := "keyboard"
+var _page_tween: Tween
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UITheme.make_theme()
+	var pads := InputRouter.connected_joypads()
+	if not pads.is_empty():
+		_kind = InputRouter.device_kind(int(pads[0]))
 	_build_ui()
 	_show_main()
 	InputRouter.pressed.connect(handle_pressed)
@@ -41,27 +57,26 @@ func _exit_tree() -> void:
 		InputRouter.pressed.disconnect(handle_pressed)
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		queue_redraw()
-
-
-func _draw() -> void:
-	UITheme.draw_table(self, size)
-
-
 func _build_ui() -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 64)
+	margin.add_theme_constant_override("margin_right", 64)
+	margin.add_theme_constant_override("margin_top", 40)
+	margin.add_theme_constant_override("margin_bottom", 36)
+	add_child(margin)
 	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 10)
-	add_child(root)
-	var top := Control.new()
-	top.custom_minimum_size = Vector2(0, 40)
-	root.add_child(top)
-	root.add_child(UITheme.title_label("Inselvölker", 80))
-	# Untertitel auf einem Pergamentband
+	root.add_theme_constant_override("separation", 6)
+	margin.add_child(root)
+
+	_title_box = VBoxContainer.new()
+	_title_box.add_theme_constant_override("separation", 2)
+	root.add_child(_title_box)
+	var title := UITheme.title_label("Inselvölker", 72)
+	title.add_theme_constant_override("outline_size", 14)
+	_title_box.add_child(title)
 	var ribbon := CenterContainer.new()
-	root.add_child(ribbon)
+	_title_box.add_child(ribbon)
 	var band := PanelContainer.new()
 	band.add_theme_stylebox_override("panel", UITheme.parchment_panel())
 	ribbon.add_child(band)
@@ -69,44 +84,72 @@ func _build_ui() -> void:
 	sub.text = "Ein Inselspiel für 3–4 Völker"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", UITheme.font_bold())
-	sub.add_theme_font_size_override("font_size", 24)
+	sub.add_theme_font_size_override("font_size", 22)
 	sub.add_theme_color_override("font_color", UITheme.INK)
 	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	band.add_child(sub)
+
 	_center = CenterContainer.new()
 	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_center)
-	_controls = Label.new()
-	_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_controls.add_theme_font_size_override("font_size", UITheme.FONT_SIZE_SMALL)
-	_controls.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
-	root.add_child(_controls)
-	var bottom := Control.new()
-	bottom.custom_minimum_size = Vector2(0, 16)
-	root.add_child(bottom)
+
+	_main_box = VBoxContainer.new()
+	_main_box.add_theme_constant_override("separation", 14)
+	for it in ITEMS:
+		var b = WoodButton.new()
+		b.setup(it.id, it.text)
+		_main_box.add_child(b)
+		_buttons.append(b)
+
+	var hint_row := CenterContainer.new()
+	root.add_child(hint_row)
+	_hints = HBoxContainer.new()
+	_hints.add_theme_constant_override("separation", 10)
+	hint_row.add_child(_hints)
 
 
 func _set_widget(w: Control) -> void:
-	if is_instance_valid(_widget):
-		_widget.queue_free()
+	if is_instance_valid(_widget) and _widget != w:
+		if _widget == _main_box:
+			_center.remove_child(_main_box)
+		else:
+			_widget.queue_free()
 	_widget = w
-	_center.add_child(w)
+	if w.get_parent() == null:
+		_center.add_child(w)
+	_animate_in(w)
+
+
+## Neue Tafel: 40 px von unten einschieben und einblenden (220 ms). Eingaben gehen sofort.
+func _animate_in(w: Control) -> void:
+	if _page_tween != null and _page_tween.is_valid():
+		_page_tween.kill()
+	if not is_inside_tree():
+		return
+	w.modulate.a = 0.0
+	# CenterContainer setzt die Position erst beim nächsten Sortieren: Versatz über eine Hülle wäre
+	# aufwendiger, daher genügt hier Einblenden plus kurzes Hochfedern der Skala.
+	w.pivot_offset = w.size * 0.5
+	w.scale = Vector2.ONE * 0.97
+	_page_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_page_tween.tween_property(w, "modulate:a", 1.0, PAGE_TIME)
+	_page_tween.tween_property(w, "scale", Vector2.ONE, PAGE_TIME)
 
 
 func _show_main(select := "") -> void:
 	page = "main"
-	var m = MenuList.new()
-	m.custom_minimum_size = Vector2(420, 0)
-	m.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
-	m.setup("", ITEMS, false)
-	if select != "":
-		m.select(select)
-	m.confirmed.connect(_on_main_choice)
-	_set_widget(m)
-	_controls.text = "Hoch/Runter: wählen · A: bestätigen"
+	_index = 0
+	for i in ITEMS.size():
+		if ITEMS[i].id == select:
+			_index = i
+	for i in _buttons.size():
+		_buttons[i].focused = i == _index
+	_set_widget(_main_box)
+	_title_box.modulate.a = 1.0
+	_set_hints([[&"accept", "Auswählen"]])
 
 
-func _on_main_choice(id) -> void:
+func _on_main_choice(id: String) -> void:
 	match id:
 		"play":
 			play_requested.emit()
@@ -114,20 +157,22 @@ func _on_main_choice(id) -> void:
 			tutorial_requested.emit()
 		"options":
 			_show_options()
-		"quit":
-			_show_quit()
 
 
 func _show_options() -> void:
 	page = "options"
 	var o = OptionsList.new()
+	o.show_quit = true
 	o.save_path = settings_path
 	o.setup(settings)
 	o.closed.connect(func(values: Dictionary):
 		settings = values
 		_show_main("options"))
+	o.quit_requested.connect(func(values: Dictionary):
+		settings = values
+		_show_quit())
 	_set_widget(o)
-	_controls.text = "Hoch/Runter: wählen · ⯇ ⯈: ändern · B: speichern und zurück"
+	_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
 
 
 func _show_quit() -> void:
@@ -140,13 +185,44 @@ func _show_quit() -> void:
 		if id == "yes":
 			quit_requested.emit()
 		else:
-			_show_main("quit"))
-	m.cancelled.connect(func(): _show_main("quit"))
+			_show_options())
+	m.cancelled.connect(_show_options)
 	_set_widget(m)
-	_controls.text = "Hoch/Runter: wählen · A: bestätigen · B: zurück"
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
-func handle_pressed(_device: int, cmd: StringName) -> void:
+## Fußzeile mit Tastenbildern des zuletzt benutzten Geräts: [[cmd, Text], ...].
+func _set_hints(pairs: Array) -> void:
+	_hints.set_meta("pairs", pairs)
+	for c in _hints.get_children():
+		c.queue_free()
+	for pair in pairs:
+		_hints.add_child(ButtonGlyph.make(_kind, pair[0], 28.0))
+		var l := Label.new()
+		l.text = pair[1]
+		l.add_theme_font_size_override("font_size", 22)
+		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		_hints.add_child(l)
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(18, 0)
+		_hints.add_child(gap)
+
+
+func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(_widget):
 		return
-	_widget.handle(cmd)
+	var kind := InputRouter.device_kind(device)
+	if kind != _kind:
+		_kind = kind
+		_set_hints(_hints.get_meta("pairs", []))
+	if page != "main":
+		_widget.handle(cmd)
+		return
+	match cmd:
+		&"up", &"down":
+			_index = wrapi(_index + (1 if cmd == &"down" else -1), 0, _buttons.size())
+			for i in _buttons.size():
+				_buttons[i].focused = i == _index
+		&"accept", &"start":
+			_buttons[_index].press()
+			_on_main_choice(_buttons[_index].id)
