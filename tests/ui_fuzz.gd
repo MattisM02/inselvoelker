@@ -6,6 +6,7 @@ extends Node
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
 ##   [--lose-at=<schritt>] Controller-Verlust in der Partie simulieren (Pause, dann Übernahme mit A)
 ##   [--board-size=<0|1|2>] Brettgröße in der Lobby wählen: Normal, Groß, Sehr groß (Standard 0)
+##   [--mouse=<0..1>] Anteil der Schritte, in denen zusätzlich die Maus über die Oberfläche fährt (Standard 0)
 ## Ohne --headless entstehen Screenshots im angegebenen Ordner.
 
 const Game = preload("res://scripts/core/game.gd")
@@ -16,6 +17,10 @@ const BOARD_RADII: Array[int] = [2, 3, 4]
 
 var _main: Node
 var _rng := RandomNumberGenerator.new()
+## Eigener Zufall für Mausbewegungen, damit die Tastenfolge je Seed gleich bleibt.
+var _mouse_rng := RandomNumberGenerator.new()
+## Anteil der Schritte mit Mausbewegung (--mouse=0.25); 0 = aus, damit Standardläufe reproduzierbar bleiben.
+var _mouse := 0.0
 var _steps := 3000
 var _shots := ""
 var _players := 4
@@ -74,7 +79,10 @@ func _ready() -> void:
 			_players = int(a.get_slice("=", 1))
 		elif a.begins_with("--board-size="):
 			_board_size = int(a.get_slice("=", 1))
+		elif a.begins_with("--mouse="):
+			_mouse = clampf(float(a.get_slice("=", 1)), 0.0, 1.0)
 	_rng.seed = input_seed
+	_mouse_rng.seed = input_seed + 1
 	if game_seed < 0:
 		game_seed = absi(input_seed)
 	print("UI_FUZZ Seeds: Eingaben %d, Spiel %d" % [input_seed, game_seed])
@@ -301,7 +309,20 @@ func _process(_delta: float) -> void:
 		return
 	if _hold_step(gs):
 		return
+	_mouse_hover(gs)
 	_press(_choose(gs))
+
+
+## Maus über die Oberfläche bewegen (nur Hover, eigener Zufall, mit --mouse): markiert Einträge und
+## Bauplätze unter dem Zeiger. Die Tastenfolge bleibt gleich, die Auswahl nicht. Prüft, dass das auf
+## keinem Bildschirm abstürzt.
+func _mouse_hover(gs) -> void:
+	if _mouse <= 0.0 or _mouse_rng.randf() >= _mouse:
+		return
+	var ev := InputEventMouseMotion.new()
+	var size: Vector2 = gs.get_viewport().get_visible_rect().size
+	ev.position = Vector2(_mouse_rng.randf() * size.x, _mouse_rng.randf() * size.y)
+	InputRouter._input(ev)
 
 
 ## Brett vollständig sichtbar: alle Feldecken (echte Kamera) liegen im Bereich, den die Oberfläche frei

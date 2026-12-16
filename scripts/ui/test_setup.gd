@@ -9,6 +9,7 @@ signal closed
 
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 const BOT_DEVICE := -10
 const BALANCE_PATH := "res://data/balance.json"
 
@@ -96,6 +97,18 @@ func handle(cmd: StringName) -> void:
 		_:
 			return
 	_render()
+
+
+## Maus: markiert die Zeile unter dem Zeiger. Klick auf die linke Hälfte des Werts (⯇) verringert,
+## sonst wie A. Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	var i := Pointer.index_at(_list, pos)
+	if i < 0 or i >= ROWS.size():
+		return &""
+	if i != _index:
+		_index = i
+		_render()
+	return Pointer.value_row_cmd(_list.get_child(i), pos)
 
 
 func _change(step: int) -> void:

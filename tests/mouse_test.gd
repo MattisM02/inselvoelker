@@ -1,0 +1,221 @@
+extends Node
+## Mausbedienung mit echten Autoloads: simulierte InputEventMouseButton/-Motion über InputRouter.
+## Die Maus gehört zum Tastatur-Gerät: Lobby-Beitritt per Klick, Menüklick, Bauplatzwahl auf dem Brett.
+## Aufruf: godot --headless --path . res://tests/mouse_test.tscn
+
+const LobbyScript = preload("res://scripts/ui/lobby.gd")
+const MainMenu = preload("res://scripts/ui/main_menu.gd")
+const GameScreen = preload("res://scripts/game/game_screen.gd")
+const Game = preload("res://scripts/core/game.gd")
+const Settings = preload("res://scripts/core/settings.gd")
+const P := Game.Phase
+
+var passed := 0
+var failed := 0
+var router: Node
+
+
+func _ready() -> void:
+	router = get_tree().root.get_node_or_null("InputRouter")
+	if check(router != null, "InputRouter vorhanden"):
+		await test_router()
+		await test_lobby()
+		await test_main_menu()
+		await test_board()
+	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func check(cond: bool, msg: String) -> bool:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("  - FEHLER: ", msg)
+	return cond
+
+
+func eq(a, b, msg: String) -> bool:
+	return check(a == b, "%s (erwartet %s, ist %s)" % [msg, str(b), str(a)])
+
+
+func frames(n := 3) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func move(pos: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	router._input(ev)
+
+
+func click(pos: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.position = pos
+	ev.pressed = true
+	router._input(ev)
+	ev = ev.duplicate()
+	ev.pressed = false
+	router._input(ev)
+
+
+func center(c: Control) -> Vector2:
+	return c.get_global_transform_with_canvas() * (c.size * 0.5)
+
+
+## Klick ohne Ziel bleibt wirkungslos, Klick mit Ziel wird zum Befehl der Tastatur, Rechtsklick ist Zurück.
+func test_router() -> void:
+	var got := []
+	var rel := []
+	var on_p := func(d, c): got.append([d, c])
+	var on_r := func(d, c): rel.append([d, c])
+	router.pressed.connect(on_p)
+	router.released.connect(on_r)
+	click(Vector2(10, 10))
+	eq(got.size(), 0, "Klick ins Leere löst nichts aus")
+	var claim := func(_pos): router.claim_pointer(&"left")
+	router.pointer_moved.connect(claim)
+	click(Vector2(10, 10))
+	eq(got, [[router.KEYBOARD, &"left"]], "Klick auf Ziel: Befehl des Ziels für die Tastatur")
+	eq(rel, [[router.KEYBOARD, &"left"]], "Loslassen gibt den Befehl frei")
+	router.pointer_moved.disconnect(claim)
+	got.clear()
+	click(Vector2(10, 10), MOUSE_BUTTON_RIGHT)
+	eq(got, [[router.KEYBOARD, &"back"]], "Rechtsklick = Zurück")
+	var wheel := []
+	var on_w := func(s): wheel.append(s)
+	router.wheel.connect(on_w)
+	click(Vector2.ZERO, MOUSE_BUTTON_WHEEL_UP)
+	click(Vector2.ZERO, MOUSE_BUTTON_WHEEL_DOWN)
+	eq(wheel, [1, -1], "Mausrad: heran, weg")
+	router.wheel.disconnect(on_w)
+	router.pressed.disconnect(on_p)
+	router.released.disconnect(on_r)
+	await frames(1)
+
+
+func test_lobby() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	await frames()
+	router.pressed.emit(0, &"accept")
+	eq(lobby._seats.size(), 1, "Controller beigetreten")
+	# Mausklick irgendwo: die Tastatur tritt bei.
+	click(Vector2(5, 5))
+	eq(lobby._seats.size(), 2, "Linksklick tritt bei")
+	eq(lobby._seats[1].device, router.KEYBOARD, "Platz gehört der Tastatur")
+	await frames()
+	var c: Dictionary = lobby._cards[1]
+	var idx: int = lobby._seats[1].idx
+	click(center(c.arrow_r))
+	check(lobby._seats[1].idx != idx, "Klick auf ⯈ wechselt das Volk")
+	var idx2: int = lobby._seats[1].idx
+	click(center(c.arrow_l))
+	check(lobby._seats[1].idx != idx2, "Klick auf ⯇ wechselt zurück")
+	check(not lobby._seats[0].locked and not lobby._seats[1].locked, "noch niemand bereit")
+	# Klick auf eine fremde Karte tut nichts, Klick auf die eigene meldet bereit.
+	click(center(lobby._cards[0].panel))
+	check(not lobby._seats[1].locked, "Klick auf fremde Karte: nicht bereit")
+	check(not lobby._seats[0].locked, "fremder Platz bleibt unberührt")
+	click(center(c.panel))
+	check(lobby._seats[1].locked, "Klick auf eigene Karte: bereit")
+	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
+	check(not lobby._seats[1].locked, "Rechtsklick löst Bereit")
+	eq(lobby._seats.size(), 2, "Platz bleibt")
+	remove_child(lobby)
+	lobby.free()
+	await frames(1)
+
+
+func test_main_menu() -> void:
+	var menu = MainMenu.new()
+	menu.settings_path = ""
+	add_child(menu)
+	var tut := [0]
+	menu.tutorial_requested.connect(func(): tut[0] += 1)
+	await frames(5)
+	var b: Control = menu._buttons[1]
+	move(center(b))
+	eq(menu._index, 1, "Zeiger über „Anleitung“ setzt den Fokus")
+	check(b.focused, "Knopf zeigt den Fokus")
+	click(center(b))
+	eq(tut[0], 1, "Klick auf „Anleitung“")
+	click(center(menu._buttons[2]))
+	eq(menu.page, "options", "Klick auf „Optionen“ öffnet die Optionen")
+	await frames(5)
+	var o = menu._widget
+	var row: Control = o._list.get_child(1)
+	move(center(row))
+	eq(o.current_row(), "sfx", "Zeiger wählt die Zeile")
+	var before := int(o.values.sfx)
+	var val: Control = row.get_child(0).get_child(1)
+	click(val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.9, val.size.y * 0.5))
+	var louder := mini(before + 1, Settings.VOLUME_MAX)
+	eq(int(o.values.sfx), louder, "Klick rechts auf den Wert: lauter")
+	await frames(2)
+	row = o._list.get_child(1)
+	val = row.get_child(0).get_child(1)
+	click(val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.1, val.size.y * 0.5))
+	eq(int(o.values.sfx), louder - 1, "Klick links auf den Wert: leiser")
+	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
+	eq(menu.page, "main", "Rechtsklick: zurück ins Hauptmenü")
+	remove_child(menu)
+	menu.free()
+	await frames(1)
+
+
+func test_board() -> void:
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([
+		{"device": router.KEYBOARD, "people": "handelsliga"},
+		{"device": 0, "people": "bergvolk"},
+		{"device": 1, "people": "waldlaeufer"},
+	], {}, 7)
+	# Wer beginnt, ist zufällig: die Tastatur bekommt den Platz des Startspielers.
+	var first: int = gs.mode_player
+	var kb_seat := 0
+	gs.seats[kb_seat].device = gs.seats[first].device
+	gs.seats[first].device = router.KEYBOARD
+	await frames(10)
+	eq(gs.mode, "cover", "Zugbeginn: Abdeckbild")
+	click(Vector2(5, 5))
+	eq(gs.mode, "board", "Klick bestätigt das Abdeckbild")
+	await frames(10)
+	var ids: Array = gs.game.valid_settlement_spots(first)
+	var target: int = ids[ids.size() / 2]
+	if target == gs._board_sel:
+		target = ids[0]
+	var pos: Vector2 = gs.view.screen_pos("vertex", target)
+	move(pos)
+	eq(gs._board_sel, target, "Zeiger über dem Bauplatz markiert ihn")
+	click(pos)
+	check(gs.game.buildings.has(target), "Klick setzt die Siedlung auf den markierten Platz")
+	eq(gs.game.phase, P.SETUP_ROAD, "weiter zur Straße")
+	await frames(3)
+	var roads: Array = gs.game.valid_road_spots(first)
+	pos = gs.view.screen_pos("edge", roads[0])
+	click(pos)
+	check(gs.game.roads.has(roads[0]), "Klick setzt die Straße")
+	# Jetzt ist ein Controller-Spieler dran: die Maus darf nichts auslösen.
+	await frames(3)
+	check(gs.mode_player != first, "der Nächste ist dran")
+	click(Vector2(5, 5))
+	eq(gs.mode, "cover", "fremdes Abdeckbild: Mausklick wirkt nicht")
+	# Würfeln: Aufbau überspringen, die Tastatur ist am Zug; ein Klick irgendwo würfelt.
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = first
+	g.phase = P.ROLL
+	gs.revealed_for = -1
+	gs._advance()
+	await frames(3)
+	click(Vector2(5, 5))
+	eq(gs.mode, "rolling", "Klick bestätigt den Zugbeginn, die Würfel schweben")
+	await frames(3)
+	click(Vector2(5, 5))
+	eq(gs.mode, "throwing", "Klick irgendwo würfelt")
+	remove_child(gs)
+	gs.free()

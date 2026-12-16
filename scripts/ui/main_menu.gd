@@ -18,6 +18,7 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 
 const ITEMS: Array = [
@@ -59,12 +60,15 @@ func _ready() -> void:
 	_build_ui()
 	_show_main()
 	InputRouter.pressed.connect(handle_pressed)
+	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
 
 
 func _exit_tree() -> void:
 	if InputRouter.pressed.is_connected(handle_pressed):
 		InputRouter.pressed.disconnect(handle_pressed)
+	if InputRouter.pointer_moved.is_connected(handle_pointer):
+		InputRouter.pointer_moved.disconnect(handle_pointer)
 
 
 func _build_ui() -> void:
@@ -230,6 +234,29 @@ func _set_hints(pairs: Array) -> void:
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(18, 0)
 		_hints.add_child(gap)
+
+
+## Maus: Knopf bzw. Zeile unter dem Zeiger markieren; ein Klick bestätigt sie.
+func handle_pointer(pos: Vector2) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(_widget):
+		return
+	if page != "main":
+		if _widget.has_method("hover"):
+			_claim(_widget.hover(pos))
+		return
+	for i in _buttons.size():
+		if Pointer.over(_buttons[i], pos):
+			if i != _index:
+				_index = i
+				for j in _buttons.size():
+					_buttons[j].focused = j == _index
+			InputRouter.claim_pointer()
+			return
+
+
+func _claim(cmd: StringName) -> void:
+	if cmd != &"":
+		InputRouter.claim_pointer(cmd)
 
 
 func handle_pressed(device: int, cmd: StringName) -> void:

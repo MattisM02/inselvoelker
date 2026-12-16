@@ -71,12 +71,14 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
 	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.pointer_moved.connect(_on_pointer)
 	_goto("intro")
 
 
 func _exit_tree() -> void:
 	if InputRouter.pressed.is_connected(_on_pressed):
 		InputRouter.pressed.disconnect(_on_pressed)
+		InputRouter.pointer_moved.disconnect(_on_pointer)
 
 
 # --- Aufbau ----------------------------------------------------------------------
@@ -419,6 +421,33 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if is_instance_valid(_widget) and _widget.has_method("handle"):
 		_widget.handle(cmd)
+
+
+## Maus: wie im Spiel markieren und per Klick bestätigen (im Tutorial darf jedes Gerät bedienen).
+func _on_pointer(pos: Vector2) -> void:
+	if game == null:
+		return
+	if is_paused():
+		_claim(pause_menu.hover(pos))
+		return
+	if _rolling.is_valid():
+		InputRouter.claim_pointer()
+		return
+	if _board_kind != "":
+		var id: int = view.target_at(pos)
+		if id >= 0:
+			if id != _board_sel:
+				_board_sel = id
+				view.set_selected(id, false)
+			InputRouter.claim_pointer()
+		return
+	if is_instance_valid(_widget) and _widget.has_method("hover"):
+		_claim(_widget.hover(pos))
+
+
+func _claim(cmd: StringName) -> void:
+	if cmd != &"":
+		InputRouter.claim_pointer(cmd)
 
 
 func _on_event(kind: String, d: Dictionary) -> void:

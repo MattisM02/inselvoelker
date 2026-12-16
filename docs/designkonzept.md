@@ -38,12 +38,14 @@ Stand `main`: `CAMERA_DIR (0, 14.6, 10.7)` = 53,8° Neigung, FOV 38°. Die Entw�
 
 | Landschaft | Max. Geländehöhe über Rand | Max. Requisitenhöhe über Rand | Profil |
 | --- | --- | --- | --- |
-| Wüste | 0,06 | 0,30 | fast eben, 3 flache Dünenwellen |
-| Acker | 0,08 | 0,45 (Mühle) | eben, leicht nach hinten ansteigend, Furchen |
-| Weide | 0,14 | 0,22 | 2 weiche Kuppen |
-| Wald | 0,16 | 0,55 (Tannen) | eine breite Kuppe, Bäume darauf |
-| Hügel | 0,30 | 0,40 | 3 Terrassenstufen à 0,10, Lehmgrube |
-| Gebirge | 0,60 | 0,65 | zackiger Doppelgipfel, steile Flanken |
+| Acker | ca. 0,13 | 0,45 (Mühle) | fast eben, leicht nach hinten ansteigend, flache Furchen |
+| Wüste | ca. 0,14 | 0,30 | flache, weiche Dünenwellen |
+| Weide | ca. 0,17 | 0,22 | sanft gewellt |
+| Wald | ca. 0,23 | 0,55 (Tannen) | eine breite Kuppe, Bäume darauf |
+| Hügel | ca. 0,28 | 0,40 | weiche Lehmkuppen |
+| Gebirge | ca. 0,53 | 0,65 | zwei runde Kuppen mit Sattel, Schneekappe |
+
+Stand Mattis 17.12.: keine Klippen, Sockelflanken oder Stufen. Jedes Feld wölbt sich sanft (Grundwölbung 0,11 E, `DOME_H`) und läuft weich zur flachen Randzone aus; Werte und Formen in `relief()` in `scripts/view/board_view.gd`, weich schattiert.
 
 ### Wasser (ein Shader, eine Fläche, 60 × 60 E)
 - 3 flache Farbstufen: tief `#1f5f9e`, mittel `#2f78b8`, flach (bis 0,6 E um den Sockel) `#5fc3d6`. Schaumlinie `#f4fbff`, 0,05 E breit, direkt am Sockel, pulsiert 0,03 E mit Periode 3,5 s.

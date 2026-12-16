@@ -5,6 +5,7 @@ extends PanelContainer
 ## Eintrag der Hinweis (z. B. Kosten) oder bei gesperrten Einträgen der Grund.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 
 signal confirmed(id)
 signal cancelled
@@ -53,6 +54,20 @@ func setup(title: String, items: Array, cancel := false) -> void:
 	_render()
 
 
+## Nur Auswahl umfärben und Hinweis setzen, ohne die Kacheln neu zu bauen: so bleiben sie angeordnet und
+## ein Klick im selben Frame trifft noch (Maus). Ohne passende Kacheln: vollständig neu aufbauen.
+func _restyle() -> void:
+	if _row.get_child_count() != _items.size():
+		_render()
+		return
+	for i in _items.size():
+		var enabled: bool = _items[i].get("enabled", true)
+		var cell: PanelContainer = _row.get_child(i)
+		cell.add_theme_stylebox_override("panel", tile_style(enabled, i == _index))
+		(cell.get_child(0) as Label).add_theme_color_override("font_color", text_color(enabled, i == _index))
+	_update_hint()
+
+
 func _render() -> void:
 	for c in _row.get_children():
 		_row.remove_child(c)
@@ -74,6 +89,10 @@ func _render() -> void:
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 		cell.add_child(l)
 		_row.add_child(cell)
+	_update_hint()
+
+
+func _update_hint() -> void:
 	var cur := current()
 	var hint := ""
 	if not cur.is_empty():
@@ -135,6 +154,20 @@ func handle(cmd: StringName) -> void:
 		&"back":
 			if cancellable:
 				cancelled.emit()
+
+
+## Maus: markiert die Aktion unter dem Zeiger; ein Klick führt sie aus, wenn sie möglich ist.
+## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	var i := Pointer.index_at(_row, pos)
+	if i < 0 or i >= _items.size():
+		return &""
+	if i != _index:
+		_index = i
+		_restyle()
+	if not _items[i].get("enabled", true):
+		return &""
+	return &"accept"
 
 
 func _move(d: int) -> void:

@@ -26,24 +26,26 @@ const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
 const TILE_SCALE := 0.96  # Fuge 0,04 E zwischen den Feldern
 ## Geländeprofil je Landschaft (designkonzept_v2, Abschnitt 2): höchste Erhebung über der flachen Randzone.
-## Reihenfolge Wüste < Acker < Weide < Wald < Hügel < Gebirge. Jedes Feld ist ein kleiner Hügel: ein Sockel
-## (PLINTH_H) mit sichtbarer Erd-/Felsflanke, darauf die landschaftstypische Form.
+## Reihenfolge Acker < Wüste < Weide < Wald < Hügel < Gebirge. Jedes Feld wölbt sich sanft wie ein flacher
+## Hügel (Mattis: „keine Klippen, sanfte hügelartige Wölbung“): eine runde Grundwölbung (DOME_H), die weich zum
+## Rand ausläuft, darauf dezent die landschaftstypische Form. Keine Flanken, Kanten oder Stufen.
 const RELIEF_MAX := {
-	"desert": 0.32, "fields": 0.36, "pasture": 0.42, "forest": 0.5, "hills": 0.66, "mountains": 1.3,
+	"fields": 0.18, "desert": 0.22, "pasture": 0.3, "forest": 0.4, "hills": 0.5, "mountains": 0.9,
 }
 ## Abstände im Feld als Sechseckabstand (hex_r: 1 = Kante bzw. Ecke, Höhenlinien parallel zu den Kanten,
 ## passend zu den Gitterreihen des Hügel-Meshes: TILE_SCALE * k / HILL_SUBDIV).
 const RIM_R := 0.875  # ab hier ist jedes Feld flach: Platz für Straßen und Gebäude
-const FLANK_R := 0.785  # Sockelflanke von hier bis RIM_R: eine Gitterreihe, steil (Erd- bzw. Felsfarbe im Shader)
-const PLINTH_H := 0.18
+const DOME_H := 0.11  # Grundwölbung jedes Felds; läuft von hier bis RIM_R weich aus
+const DOME_FADE := 0.5  # Breite des weichen Auslaufs zum Rand
 const FLANK_COLORS := {
 	"forest": Color("#4f3a28"), "pasture": Color("#5f4c36"), "fields": Color("#6d5536"),
 	"hills": Color("#6e3f2a"), "mountains": Color("#5b5d60"), "desert": Color("#9c8360"),
-}  # Höhe des Sockels: jedes Feld ragt mindestens so weit aus dem Brett
+}  # Erdfarbe steiler Hänge (im Shader; bei den sanften Feldern kaum sichtbar)
 const TERRACE_C := Vector2(0, 0.22)  # Chip-Terrasse: Mitte 0,22 E vor der Feldmitte (zur Kamera)
 const TERRACE_R := 0.3
 const TERRACE_FLAT := TERRACE_R + 0.15
-const TERRACE_H := PLINTH_H  # Chip liegt auf dem Sockel
+const TERRACE_BLEND := 0.4  # weicher Anstieg von der Terrasse zur Landschaftsform
+const TERRACE_H := DOME_H  # Chip liegt flach auf der Grundwölbung
 const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² = 726 Dreiecke, für Grate und Gipfel)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
@@ -419,10 +421,11 @@ func marker_mesh(kind: String) -> Mesh:
 
 
 ## Hebt das gewählte Ziel deutlich hervor (pulsierend, leuchtend); -1 = keine Auswahl.
-func set_selected(id: int) -> void:
+## follow = false (Maus): die Kamera bleibt stehen, damit das Ziel nicht unter dem Zeiger wegrutscht.
+func set_selected(id: int, follow := true) -> void:
 	_selected = id
 	_build_selected()
-	if id >= 0 and _target_kind != "":
+	if follow and id >= 0 and _target_kind != "":
 		_focus = world_pos(_target_kind, id)
 
 
@@ -534,6 +537,28 @@ func screen_pos(kind: String, id: int) -> Vector2:
 	if _camera == null or not _camera.is_inside_tree():
 		return Vector2.ZERO
 	return _camera.unproject_position(world_pos(kind, id))
+
+
+## Ziel unter dem Bildpunkt px (Mauszeiger): das nächste Ziel in Reichweite auf dem Brett, sonst -1.
+## Der Zeigerstrahl wird je Ziel auf dessen Höhe geschnitten (Reichweite in Feldmaß, Ecke = 1).
+func target_at(px: Vector2) -> int:
+	if _camera == null or not _camera.is_inside_tree() or _target_kind == "":
+		return -1
+	var from := _camera.project_ray_origin(px)
+	var dir := _camera.project_ray_normal(px)
+	if dir.y > -0.01:
+		return -1
+	var reach := 0.85 if _target_kind == "hex" else 0.4
+	var best := -1
+	var best_d := reach
+	for id in _target_ids:
+		var w := _hex_ring_pos(int(id)) if _target_kind == "hex" else world_pos(_target_kind, int(id))
+		var hit := from + dir * ((w.y - from.y) / dir.y)
+		var d := Vector2(hit.x - w.x, hit.z - w.z).length()
+		if d < best_d:
+			best_d = d
+			best = int(id)
+	return best
 
 
 ## Wählt aus ids das Ziel, das von current aus am besten in Bildschirmrichtung dir liegt.
@@ -1336,19 +1361,18 @@ func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 
 
 ## Geländehöhe über der flachen Randzone an Stelle (x, z) eines Felds (Eckradius 1, +z zur Kamera).
-## Randzone (r > RIM_R) immer 0, dann eine steile Sockelflanke bis FLANK_R; die Chip-Terrasse vorne liegt flach
-## auf dem Sockel (TERRACE_H); die Landschaftsform sitzt hinten und seitlich:
-## Gebirge Gipfel mit Grat, Hügel runde Lehmkuppen mit Abbruchkanten, Wald eine Kuppel, Weide sanfte Wellen,
-## Acker Terrassen nach hinten, Wüste Dünen.
+## Randzone (r > RIM_R) immer 0, dann eine runde Grundwölbung (DOME_H), die weich zum Rand ausläuft; die
+## Chip-Terrasse vorne liegt flach darauf (TERRACE_H). Die Landschaftsform sitzt dezent hinten und seitlich:
+## Gebirge runde Kuppen, Hügel weiche Lehmkuppen, Wald eine Kuppel, Weide sanfte Wellen, Acker fast flach mit
+## leichten Furchen, Wüste weiche Dünenwellen.
 static func relief(terrain: String, x: float, z: float, terrace := true) -> float:
 	var r := hex_r(x, z)
 	if r >= RIM_R:
 		return 0.0
 	var top: float = RELIEF_MAX.get(terrain, 0.0)
-	var rise := maxf(top - PLINTH_H, 0.0)
-	# Hügel: fast senkrechte Lehmkante rundum; sonst eine steile, aber begehbare Flanke.
-	var plinth := clampf((RIM_R - r) / (RIM_R - FLANK_R), 0.0, 1.0)
-	var inner := smoothstep(FLANK_R - 0.01, FLANK_R - 0.2, r)  # Formen klingen vor der Flanke aus
+	var rise := maxf(top - DOME_H, 0.0)
+	var dome := smoothstep(RIM_R, RIM_R - DOME_FADE, r)
+	var inner := smoothstep(RIM_R - 0.02, RIM_R - 0.55, r)  # Formen klingen weich zum Rand aus
 	var f := 0.0
 	match terrain:
 		"forest":
@@ -1357,33 +1381,27 @@ static func relief(terrain: String, x: float, z: float, terrace := true) -> floa
 			var wave := 0.5 + 0.5 * sin(x * 6.2 + 0.8) * sin(z * 5.4 - 0.4)
 			f = 0.55 * _bump(x, z + 0.15, 0.78) + 0.45 * wave * _bump(x, z, 0.8)
 		"fields":
-			# Drei Ackerterrassen, nach hinten ansteigend, mit kleinen Stufen.
-			var s := clampf((0.3 - z) / 0.9, 0.0, 1.0)
-			f = minf(floorf(s * 3.0) / 2.0, 1.0) * _bump(x * 0.7, z * 0.5, 0.75)
+			# Fast flach, nach hinten leicht ansteigend, mit flachen Furchenwellen.
+			f = _bump(x * 0.7, (z + 0.2) * 0.6, 0.8) * (0.85 + 0.15 * sin(z * 18.0))
 		"hills":
-			var k := maxf(_bump(x + 0.3, z + 0.32, 0.42), _bump(x - 0.3, z + 0.28, 0.44))
-			k = maxf(k, 0.85 * _bump(x + 0.02, z + 0.58, 0.36))
-			# In Stufen: jede Kuppe bekommt Abbruchkanten aus Lehm.
-			f = floorf(k * 3.0 + 0.4) / 3.0
+			var k := maxf(_bump(x + 0.3, z + 0.32, 0.45), _bump(x - 0.3, z + 0.28, 0.45))
+			f = maxf(k, 0.85 * _bump(x + 0.02, z + 0.58, 0.38))
 		"mountains":
-			var pa := _peak(x + 0.26, z + 0.36, 0.5)
-			var pb := 0.8 * _peak(x - 0.32, z + 0.28, 0.46)
-			var pc := 0.5 * _peak(x + 0.56, z + 0.02, 0.3)
-			# Grat zwischen den beiden Hauptgipfeln.
-			var ridge := 0.55 * clampf(1.0 - absf(z + 0.34 + 0.13 * (x - 0.03)) / 0.16, 0.0, 1.0) * clampf(1.0 - absf(x) / 0.36, 0.0, 1.0)
-			f = maxf(maxf(pa, pb), maxf(pc, ridge))
-			f += 0.025 * sin(x * 23.0) * sin(z * 19.0) * f
+			# Zwei runde Hauptkuppen und eine kleine, keine Zacken.
+			var pa := _bump(x + 0.22, z + 0.42, 0.6)
+			var pb := 0.8 * _bump(x - 0.28, z + 0.36, 0.55)
+			var pc := 0.5 * _bump(x + 0.56, z + 0.02, 0.4)
+			f = 1.0 - (1.0 - pa) * (1.0 - pb) * (1.0 - pc)  # weiche Vereinigung: Sattel statt Knick
 		"desert":
-			# Sicheldünen: scharfe Kämme, sanfte Luvseite.
-			var w := fposmod((x * 0.8 - z * 0.6) * 2.6 + 0.3, 1.0)
-			var dune := smoothstep(0.0, 0.8, w) * (1.0 - smoothstep(0.8, 0.95, w))
-			f = dune * _bump(x, z + 0.1, 0.8)
-	var h := plinth * PLINTH_H + rise * clampf(f, 0.0, 1.0) * inner
+			var w := 0.5 + 0.5 * sin((x * 0.8 - z * 0.6) * 9.0 + 0.6)
+			f = (0.35 + 0.65 * w) * _bump(x, z + 0.1, 0.8)
+	var h := dome * DOME_H + rise * clampf(f, 0.0, 1.0) * inner
 	if terrace:
 		# Flacher Kern reicht eine Rasterweite des Hügel-Meshes über den Chip hinaus, damit kein schräges
-		# Dreieck in den Chip ragt.
-		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + 0.12, Vector2(x, z).distance_to(TERRACE_C))
-		h = lerpf(h, TERRACE_H, t)
+		# Dreieck in den Chip ragt; danach steigt das Gelände weich (über TERRACE_BLEND) zur Landschaftsform an.
+		var t := 1.0 - smoothstep(TERRACE_FLAT, TERRACE_FLAT + TERRACE_BLEND, Vector2(x, z).distance_to(TERRACE_C))
+		# Zur Randzone hin sinkt auch die Terrasse weich auf 0 (der Chip selbst liegt weiter innen).
+		h = TERRACE_H if t >= 1.0 else lerpf(h, TERRACE_H * smoothstep(RIM_R, RIM_R - 0.16, r), t)
 	return maxf(h, 0.0)
 
 
@@ -1397,19 +1415,13 @@ static func _bump(x: float, z: float, rad: float) -> float:
 	return b * b * (3.0 - 2.0 * b)
 
 
-## Spitzer Gipfel (Kegel mit leicht gewölbten Hängen), 1 in der Mitte, 0 ab rad.
-static func _peak(x: float, z: float, rad: float) -> float:
-	var a := clampf(1.0 - sqrt(x * x + z * z) / rad, 0.0, 1.0)
-	return a * (1.6 - 0.6 * a)
-
-
 ## Höchste Geländehöhe einer Landschaft (für Tests und Reihenfolge).
 static func relief_max(terrain: String) -> float:
 	return float(RELIEF_MAX.get(terrain, 0.0))
 
 
-## Gewölbte Feldoberseite als Höhenfeld: jedes Sechstel in HILL_SUBDIV² Dreiecke, flach schattiert
-## (Comic), je Landschaft einmal gebaut und geteilt.
+## Gewölbte Feldoberseite als Höhenfeld: jedes Sechstel in HILL_SUBDIV² Dreiecke, weich schattiert
+## (Normalen aus dem Gefälle des Reliefs), je Landschaft einmal gebaut und geteilt.
 func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
 	var key := "hill_%s_%s" % [terrain, terrace]
 	if _mat_cache.has(key):
@@ -1422,25 +1434,45 @@ func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
 		var a1 := deg_to_rad(60.0 * (sec + 1) - 30.0)
 		var c0 := Vector2(cos(a0), sin(a0)) * TILE_SCALE
 		var c1 := Vector2(cos(a1), sin(a1)) * TILE_SCALE
-		# Punkt (i, j) im Dreieck Mitte–c0–c1: i Schritte Richtung c0, j Richtung c1 (i + j <= n).
-		var pt := func(i: int, j: int) -> Vector3:
-			var p: Vector2 = c0 * (float(i) / n) + c1 * (float(j) / n)
-			return Vector3(p.x, TILE_H + 0.002 + relief(terrain, p.x, p.y, terrace), p.y)
+		# Punkt (i, j) im Dreieck Mitte–c0–c1: i Schritte Richtung c0, j Richtung c1 (i + j <= n); Lage und
+		# Normale je Gitterpunkt nur einmal berechnet (Index i * (n + 1) + j).
+		var pos: Array[Vector3] = []
+		var nrm: Array[Vector3] = []
+		pos.resize((n + 1) * (n + 1))
+		nrm.resize((n + 1) * (n + 1))
+		for i in n + 1:
+			for j in n + 1 - i:
+				var p: Vector2 = c0 * (float(i) / n) + c1 * (float(j) / n)
+				pos[i * (n + 1) + j] = Vector3(p.x, TILE_H + 0.002 + relief(terrain, p.x, p.y, terrace), p.y)
+				nrm[i * (n + 1) + j] = relief_normal(terrain, p.x, p.y, terrace)
+		var m := n + 1
 		for i in n:
 			for j in n - i:
-				_hill_tri(st, pt.call(i, j), pt.call(i + 1, j), pt.call(i, j + 1))
+				_hill_tri(st, pos, nrm, i * m + j, (i + 1) * m + j, i * m + j + 1)
 				if i + j + 2 <= n:
-					_hill_tri(st, pt.call(i + 1, j), pt.call(i + 1, j + 1), pt.call(i, j + 1))
+					_hill_tri(st, pos, nrm, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1)
 	var mesh := st.commit()
 	_mat_cache[key] = mesh
 	return mesh
 
 
-func _hill_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	var nrm := (b - a).cross(c - a).normalized()
-	if nrm.y < 0.0:
-		nrm = -nrm
-	_tri(st, a, b, c, nrm)
+func _hill_tri(st: SurfaceTool, pos: Array[Vector3], nrm: Array[Vector3], a: int, b: int, c: int) -> void:
+	# Nach oben zeigend (Godot: Vorderseite im Uhrzeigersinn), jede Ecke mit ihrer eigenen Normalen.
+	if (pos[b] - pos[a]).cross(pos[c] - pos[a]).y > 0.0:
+		var t := b
+		b = c
+		c = t
+	for k in [a, b, c]:
+		st.set_normal(nrm[k])
+		st.add_vertex(pos[k])
+
+
+## Flächennormale des Reliefs an (x, z) aus dem Gefälle (zentrale Differenzen).
+static func relief_normal(terrain: String, x: float, z: float, terrace := true) -> Vector3:
+	const E := 0.02
+	var dx := relief(terrain, x + E, z, terrace) - relief(terrain, x - E, z, terrace)
+	var dz := relief(terrain, x, z + E, terrace) - relief(terrain, x, z - E, terrace)
+	return Vector3(-dx, 2.0 * E, -dz).normalized()
 
 
 ## Schafe auf der Weide: hüpfen einzeln ab und zu und drehen sich dabei (_process).

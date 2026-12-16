@@ -70,6 +70,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
+		"test_mouse_scene",
 	]
 	for t in tests:
 		_current = t
@@ -1862,7 +1863,7 @@ func test_dice_input() -> void:
 
 func test_board_hills() -> void:
 	# Höhenreihenfolge und flache Randzone.
-	var order := ["desert", "fields", "pasture", "forest", "hills", "mountains"]
+	var order := ["fields", "desert", "pasture", "forest", "hills", "mountains"]
 	for k in order.size() - 1:
 		check(BoardView.relief_max(order[k]) < BoardView.relief_max(order[k + 1]), "%s niedriger als %s" % [order[k], order[k + 1]])
 	for t in order:
@@ -1876,7 +1877,17 @@ func test_board_hills() -> void:
 					eq(hgt, 0.0, "%s: Randzone flach bei %s" % [t, p])
 		check(peak <= BoardView.relief_max(t) + 0.03, "%s: nicht höher als im Profil" % t)
 		eq(BoardView.relief(t, BoardView.TERRACE_C.x, BoardView.TERRACE_C.y), BoardView.TERRACE_H, "%s: Chip-Terrasse flach" % t)
-	check(BoardView.relief("mountains", -0.17, -0.3) > 0.5, "Gebirge: hoher Gipfel hinten")
+	check(BoardView.relief("mountains", 0.0, -0.5) > 0.45, "Gebirge: hohe Kuppe hinten")
+	# Sanft: nirgends eine Klippe (Steigung höchstens 1,6, Gebirgskuppen 3) und weicher Auslauf zum Rand.
+	for t in order:
+		var steep := 0.0
+		for x in range(-17, 18):
+			for z in range(-17, 18):
+				var n := BoardView.relief_normal(t, x / 20.0, z / 20.0)
+				steep = maxf(steep, Vector2(n.x, n.z).length() / maxf(n.y, 0.001))
+		check(steep < (3.0 if t == "mountains" else 1.6), "%s: keine Klippe (größte Steigung %.2f)" % [t, steep])
+		check(BoardView.relief(t, 0.0, BoardView.RIM_R - 0.03) < 0.01, "%s: läuft zum Rand weich aus" % t)
+	check(BoardView.relief("mountains", 0.0, -0.5) < 0.65 and BoardView.relief_max("fields") <= 0.2, "Relief flach: Gebirge unter 0,65, Acker fast flach")
 	# Am Mesh geprüft: kein Hügel-Dreieck ragt in den Chip (alle Ecken nahe der Terrasse liegen flach).
 	var bv = BoardView.new()
 	for t in order:
@@ -2294,3 +2305,16 @@ func test_hint_text() -> void:
 	eq(ControllerType.hint_text("pro", "z. B. +3 von jedem Rohstoff"), "z. B. +3 von jedem Rohstoff", "Fließtext bleibt")
 	eq(ControllerType.hint_text("keyboard", "Die Würfel schweben – drücke A. Dann z. B. bauen."), "Die Würfel schweben – drücke Enter. Dann z. B. bauen.", "Satzende und z. B.")
 	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder B: weiter · Y / F8: Testhilfen", "Pro: + und X")
+
+
+## Mausbedienung mit echten Autoloads (Lobby-Beitritt, Menüklick, Bauplatzwahl) in eigenem Prozess.
+func test_mouse_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/mouse_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("MOUSE_TEST Ergebnis"), "Maus-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "mouse_test: " + line.strip_edges())
+	eq(code, 0, "mouse_test.tscn Exit-Code")
