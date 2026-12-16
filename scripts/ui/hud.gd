@@ -1118,6 +1118,19 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 		_overlay_panel.scale = Vector2.ONE
 
 
+## Zusätzlicher Inhalt unter dem Titel des Abdeckbilds (z. B. die Tafel „Seit deinem Zug“).
+func overlay_add(c: Control) -> void:
+	_overlay_extra.add_child(c)
+
+
+## Text des zusätzlichen Inhalts im Abdeckbild (für Tests).
+func overlay_extra_text() -> String:
+	var parts: Array[String] = []
+	for l in _overlay_extra.find_children("*", "Label", true, false):
+		parts.append((l as Label).text)
+	return " | ".join(parts)
+
+
 ## Handelsangebot an einen Menschen: Die Anordnung zeigt, was wohin geht (ohne Farbcode, ohne +/−).
 ## Links der Anbieter, rechts du. Oben liegen die Karten, die du bekommst, auf seiner Seite und zeigen mit dem
 ## Pfeil zu dir; unten die Karten, die du gibst, auf deiner Seite mit Pfeil zu ihm. Beim Öffnen gleiten beide

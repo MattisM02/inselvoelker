@@ -396,6 +396,8 @@ func _refresh() -> void:
 	# „Wer bin ich?“: der Mensch, dessen Karten gerade gelten; bei Computerzügen bleibt der letzte Mensch markiert.
 	if revealed_for >= 0 and not is_bot(revealed_for):
 		_you = revealed_for
+	elif mode == "cover" and mode_player >= 0 and not is_bot(mode_player):
+		_you = mode_player  # zu zweit an einem Gerät: schon beim Abdeckbild der Mensch, der gleich dran ist
 	elif _you < 0:
 		_you = single_human()
 	hud.you = _you
@@ -1102,12 +1104,8 @@ func since_rows(h: int) -> Array:
 
 ## Vor dem eigenen Wurf: Tafel zeigen, wenn seit dem letzten eigenen Zug etwas passiert ist; true = offen.
 func _show_since(p: int) -> bool:
-	if not _since.has(p):
-		_since_reset(p)
-		return false
-	var rows := since_rows(p)
-	_since_reset(p)
-	if rows.is_empty() or _pace_scale() <= 0.0 or fx == null or fx.bot_stage == null:
+	var rows := _since_take(p)
+	if rows.is_empty():
 		return false
 	mode = "summary"
 	mode_player = p
@@ -1115,6 +1113,18 @@ func _show_since(p: int) -> bool:
 	hud.set_prompt("%s: Das ist seit deinem letzten Zug passiert." % _short(p))
 	_hint("A: weiter · +: Pause")
 	return true
+
+
+## Zeilen für die Tafel holen und die Merkliste von p neu beginnen; leer = keine Tafel zeigen.
+func _since_take(p: int) -> Array:
+	if not _since.has(p):
+		_since_reset(p)
+		return []
+	var rows := since_rows(p)
+	_since_reset(p)
+	if _pace_scale() <= 0.0 or fx == null or fx.bot_stage == null:
+		return []
+	return rows
 
 
 func _since_done() -> void:
@@ -1166,6 +1176,11 @@ func _cover(p: int) -> void:
 	elif game.phase == P.TRADE_PENDING:
 		title = "Angebot an %s" % _name(p)
 	hud.show_overlay(title, "", str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
+	# Vor dem Wurf steht „Seit deinem Zug“ gleich im Abdeckbild: eine Bestätigung statt zwei (nur Öffentliches).
+	if game.phase == P.ROLL and int(game.active) == p:
+		var rows := _since_take(p)
+		if not rows.is_empty():
+			hud.overlay_add(fx.bot_stage.summary_body(p, rows, 24))
 	hud.overlay_keys(_kind_for(p), "A: weiter")
 	hud.set_prompt(title)
 	hud.set_hint("")
