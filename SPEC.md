@@ -80,7 +80,7 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 
 ## Assets mit Higgsfield
 
-Du darfst Assets über die Higgsfield-CLI erzeugen, mit höchstens **1.200 Credits** für die gesamte Grafikphase. Kosten pro Versuch laut Higgsfield-Kostenabfrage, Stand Dezember 2026:
+Du darfst Assets über die Higgsfield-CLI erzeugen, mit höchstens **1.000 Credits pro Monat** (Higgsfield PLUS). Kosten pro Versuch laut Higgsfield-Kostenabfrage, Stand Dezember 2026:
 
 | Asset | Menge | Modell und Kosten pro Versuch |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ Du darfst Assets über die Higgsfield-CLI erzeugen, mit höchstens **1.200 Credi
 
 - **Stil:** Low-Poly, Figuren wie bemaltes Holz, eine gemeinsame Farbpalette, jedes Volk in seiner Farbe. 3D als GLB mit höchstens 5.000 Flächen.
 - **Kosten:** Vor jeder Generierung die Kosten abfragen. Jede Generierung mit Asset, Modell und Credits in `assets/credits_log.csv` eintragen.
-- **Grenzen:** Höchstens 4 Versuche pro Asset, danach mich fragen. Bei 960 Credits (80 %) anhalten und mich fragen.
+- **Grenzen:** Höchstens 4 Versuche pro Asset, danach mich fragen. Bei 800 Credits (80 %) mir Bescheid geben, aber nicht anhalten. Aufteilung je Bereich: docs/credit_plan.md; liegt ein Bereich über Plan, mir melden.
 - **Nur ein Agent** erzeugt Assets, auch wenn mehrere parallel arbeiten.
 - **Ohne meine Zustimmung nicht:** Videos, Upscaling, teurere Modelle als oben.
 - **Soundeffekte** nicht aus Higgsfield, sondern aus einer freien CC0-Bibliothek.
