@@ -78,6 +78,12 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 - **Rahmen:** dunkles Holz mit Messingkante (`BRASS #b08d4a`), Messing-Beschläge an den Ecken, weicher brauner Schatten (`UITheme.frame_box`, `draw_corner_studs`).
 - **Plaketten:** Symbol + Zahl auf dunklem Holz, Messing- bzw. Goldrand (Siegpunkte) (`UITheme.plaque_box`).
 - **Knöpfe:** normal, Hover/Fokus (Goldrand mit Schein), gedrückt, gesperrt; Hauptknopf in Messing (`UITheme.button_box`, `primary_box`).
+- **Feste Knöpfe (feste Regel von Mattis):** „Knöpfe sollen sich nicht bewegen, schon gar nicht durchs Hovern.“ Alle Knöpfe, Leisten, Listen, Dialoge und Karten haben feste Größe und Lage.
+  - Hover, Fokus und Druck ändern nur Farbe, Rand, Schein oder Helligkeit innerhalb der Fläche – nie Skalierung, Rahmenbreite mit Layout-Folgen oder Abstände. Kurzes Aufleuchten (`modulate`) statt Aufspringen.
+  - Wechselnder Text steht in festen Zeilen: Beschriftungen mit `UITheme.fit_text` / `set_fit_text` (Schrift wird kleiner, sonst „…“); Hinweise in festen Platzhaltern (`UITheme.fixed_slot`) mit Höhe für den längsten möglichen Text (`UITheme.reserve_lines`); Zahlen-Plaketten mit fester Breite.
+  - Listenzeilen haben feste Höhe (`UITheme.ROW_H`, `ROW_H_ICON`); Zeilen, die je nach Einstellung erscheinen, bekommen einen Platzhalter, damit die Tafel gleich groß bleibt. Etwas ausblenden, ohne dass Nachbarn rutschen: `modulate.a = 0` statt `visible = false`.
+  - Basisknopf des UI-Kits ist `scripts/ui/wood_button.gd`: er erzwingt das (keine Skalierung, Text eingepasst).
+  - Geprüft durch `tests/layout_test.tscn` (läuft in `run_tests`): Lage und Größe aller Bedienflächen vor/nach Hover, Fokuswechsel und Textänderung auf allen Bildschirmen – 0 px Abweichung.
 - **Schrift-Hierarchie:** Überschrift Cinzel 30, Zwischenüberschrift Cinzel 22, Text 19, klein 16, Zahlen fett 22 (bei 720 Zeilen; `UITheme.FS_*`).
 - **Bilder statt Text:** Aktionen als Symbole (`assets/ui/symbol_*.png`, Ausschnitte aus `aktionen_bogen.png`, `tools/cut_icons.gd`), Kosten als Rohstoffsymbole, Karten als gezeichnete Karten (`scripts/ui/game_card.gd`), einfache Zeichen im Code (`scripts/ui/symbol_icon.gd`).
 - **Porträts:** rundes Medaillon (`scripts/ui/medallion.gd`). Austausch je Volk über `assets/ui/avatar_<volk-id>.png` (quadratisch, wird rund beschnitten); fehlt die Datei, steht das Volkswappen als Platzhalter darin.
