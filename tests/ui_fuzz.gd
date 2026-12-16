@@ -428,12 +428,23 @@ func _board_visible_error(gs) -> String:
 			real = real.expand(cam.unproject_position(p))
 		if real.position.distance_to(b.position) > 2.0 or real.end.distance_to(b.end) > 2.0:
 			return "Kamera steht nicht in der Gesamtansicht: %s statt %s." % [real, b]
-	print("UI_FUZZ Brettausschnitt: Brett %s im freien Bereich %s (Bild %s)" % [b, free, size])
-	if not free.grow(1.0).encloses(b):
-		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [b, free]
+	# Samt Hafenschildern (feste Größe im Bild) und nichts unter dem Protokoll (fit_blocks).
+	var fov: float = gs.view.camera().fov
+	var shape: Dictionary = gs.view.fit_shape()
+	var sign_px: Vector2 = gs.view.sign_pixels(fov, size)
+	var bs: Rect2 = gs.view.projected_bounds(shape.points, ov.position, ov.target, fov, size, shape.signs, sign_px)
+	print("UI_FUZZ Brettausschnitt: Brett %s (mit Schildern %s) im freien Bereich %s (Bild %s)" % [b, bs, free, size])
+	if not free.grow(1.0).encloses(b) or not free.grow(1.0).encloses(bs):
+		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [bs, free]
+	var blocks: Array = gs.view.block_rects(gs.view.fit_blocks, size)
+	if gs.view.shape_hits(shape, ov, fov, size, blocks):
+		return "Brett liegt unter dem Protokoll: Brett %s, Sperrflächen %s." % [bs, blocks]
+	# Groß genug: mindestens 85 % der Größe, die es ohne Protokoll hätte (die füllt den Bereich).
 	var inner := free.grow(-gs.view.fit_pad() * size.y)
-	if b.size.x < inner.size.x * 0.95 and b.size.y < inner.size.y * 0.95:
-		return "Brett nutzt den freien Bereich nicht aus: Brett %s, frei %s." % [b, free]
+	var open: Dictionary = gs.view.fit_view_free(shape, gs.view.CAMERA_DIR, fov, size, inner, [])
+	var ratio: float = (open.position as Vector3).distance_to(open.target) / (ov.position as Vector3).distance_to(ov.target)
+	if ratio < 0.85:
+		return "Brett nutzt den freien Bereich nicht aus: Brett %s, frei %s (%.2f)." % [bs, free, ratio]
 	return ""
 
 

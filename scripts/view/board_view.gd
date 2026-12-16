@@ -514,8 +514,9 @@ const ZOOM_MIN := 0.45
 const ZOOM_STEP := 0.15
 ## Wie schnell die Kamera ihrem Ziel folgt (je Sekunde, exponentiell).
 const CAMERA_FOLLOW := 12.0  # ~250 ms bis fast am Ziel, weich auslaufend
-## In der Gesamtansicht folgt die Kamera der Auswahl nur leicht (6 % des Abstands zur Mitte).
-const FOLLOW_OVERVIEW := 0.06
+## In der Gesamtansicht steht die Kamera still (0): schon 6 % Folgen schoben große Inseln bis 16 px unter
+## Protokoll oder Leisten. Herangezoomt folgt sie der Auswahl (siehe camera_goal).
+const FOLLOW_OVERVIEW := 0.0
 ## Maus: höchste Drehung um die Insel (±30°).
 const YAW_MAX := PI / 6.0
 ## Maus: Drehung je Pixel Rechtsziehen (30° nach etwa 90 px).
@@ -2118,6 +2119,8 @@ func _make_chip() -> Node3D:
 
 ## Hafenschild: Bildhöhe der Schrift bei fixed_size (Anteil der Bildhöhe je Schriftpunkt × 2·tan(FOV/2)).
 const HARBOR_SIGN_PX := 0.0005
+## Holztafel des Hafenschilds (Pixel der Textur); im Bild SIGN_TEX · HARBOR_SIGN_PX / (2·tan(FOV/2)) · Bildhöhe.
+const SIGN_TEX := Vector2(150, 62)
 ## Holzsteg (im Code gebaut, ein gemeinsames Mesh für alle Häfen): Deckhöhe über dem Meer, Länge bis zum Kopf.
 const PIER_DECK := 0.13
 const PIER_LEN := 0.74  # Laufsteg vom Ufer bis zum Querkopf
@@ -2214,8 +2217,8 @@ func _sign_board_tex(roundel: bool) -> Texture2D:
 	var key := "sign_board_tex_%d" % int(roundel)
 	if _mat_cache.has(key):
 		return _mat_cache[key]
-	var w := 150
-	var h := 62
+	var w := int(SIGN_TEX.x)
+	var h := int(SIGN_TEX.y)
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var r := 10.0
 	for y in h:
@@ -2391,6 +2394,9 @@ const CAMERA_DIR := Vector3(0, 16.0, 8.5)  # 62° Neigung (designkonzept_v2)
 ## Ränder (links, oben, rechts, unten) in Pixeln des sichtbaren Bereichs, die die Oberfläche belegt.
 ## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
 var fit_margins: Array = []
+## Weitere Flächen der Oberfläche im freien Bereich (Rect2 in Pixeln, z. B. das Protokoll oben rechts);
+## x < 0 zählt vom rechten Rand. Kein Feld und kein Hafenschild liegt darunter (fit_view_free).
+var fit_blocks: Array = []
 ## Ruheplatz der Würfel im Bild, außerhalb der Insel (vom HUD vorgegeben, siehe Hud.DICE_REST):
 ## x >= 0 vom linken Rand, x < 0 vom rechten Rand, y vom unteren Rand. INF = unten rechts im freien Bereich.
 var dice_rest := Vector2.INF
@@ -2414,7 +2420,7 @@ func fit_camera() -> void:
 		return
 	# Etwas Luft zum Rand (FIT_PAD der Bildhöhe).
 	rect = rect.grow(-FIT_PAD * size.y)
-	var fit := fit_view(board_points(), CAMERA_DIR, CAMERA_FOV, size, rect)
+	var fit := fit_view_free(fit_shape(), CAMERA_DIR, CAMERA_FOV, size, rect, block_rects(fit_blocks, size))
 	_fit = fit
 	# Die Kamera gleitet in _process hin; vor dem ersten Bild sitzt sie sofort richtig.
 	if not _cam_ready:
@@ -2493,17 +2499,22 @@ static func project(p: Vector3, pos: Vector3, target: Vector3, fov_deg: float, v
 	return Vector2((nx + 1.0) * 0.5 * view.x, (1.0 - ny) * 0.5 * view.y)
 
 
-## Pixel-Rechteck, das die projizierten Punkte einnehmen.
-static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2) -> Rect2:
+## Pixel-Rechteck, das die projizierten Punkte einnehmen; signs: Mittelpunkte von Schildern, die im Bild
+## sign_px groß sind (fixed_size), zählen mit ihrer ganzen Fläche.
+static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2,
+		signs := PackedVector3Array(), sign_px := Vector2.ZERO) -> Rect2:
 	var r := Rect2(project(points[0], pos, target, fov_deg, view), Vector2.ZERO)
 	for p in points:
 		r = r.expand(project(p, pos, target, fov_deg, view))
+	for s in signs:
+		r = r.merge(Rect2(project(s, pos, target, fov_deg, view) - sign_px * 0.5, sign_px))
 	return r
 
 
-## Kamera (Blickrichtung dir bleibt) so verschieben und annähern, dass die Punkte das Rechteck rect
-## möglichst ausfüllen, ohne herauszuragen. Liefert {position, target}.
-static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2) -> Dictionary:
+## Kamera (Blickrichtung dir bleibt) so verschieben und annähern, dass die Punkte (und Schilder, siehe
+## projected_bounds) das Rechteck rect möglichst ausfüllen, ohne herauszuragen. Liefert {position, target}.
+static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2,
+		signs := PackedVector3Array(), sign_px := Vector2.ZERO) -> Dictionary:
 	var d := dir.normalized()
 	var target := Vector3.ZERO
 	for p in points:
@@ -2511,26 +2522,153 @@ static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, v
 	target /= maxf(1.0, float(points.size()))
 	var dist := dir.length()
 	var sin_elev := maxf(d.y, 0.1)
+	# Schilder haben eine feste Größe im Bild: das Brett selbst muss in den Rest passen.
 	for i in 60:
-		var b := projected_bounds(points, target + d * dist, target, fov_deg, view)
-		dist *= maxf(b.size.x / rect.size.x, b.size.y / rect.size.y)
-		b = projected_bounds(points, target + d * dist, target, fov_deg, view)
+		var bp := projected_bounds(points, target + d * dist, target, fov_deg, view)
+		var b := projected_bounds(points, target + d * dist, target, fov_deg, view, signs, sign_px)
+		var extra := b.size - bp.size
+		var k := maxf(bp.size.x / maxf(1.0, rect.size.x - extra.x), bp.size.y / maxf(1.0, rect.size.y - extra.y))
+		dist *= maxf(k, 0.05)
+		b = projected_bounds(points, target + d * dist, target, fov_deg, view, signs, sign_px)
 		var off := rect.get_center() - b.get_center()
 		var world_per_px := 2.0 * dist * tan(deg_to_rad(fov_deg) * 0.5) / view.y
 		target.x -= off.x * world_per_px
 		target.z -= off.y * world_per_px / sin_elev
+		if absf(k - 1.0) < 0.0005 and off.length() < 0.05:
+			break
 	# Nie über den Rand hinaus: in kleinen Schritten zurückweichen und neu mitteln, bis alles drin ist.
-	for i in 40:
-		var b := projected_bounds(points, target + d * dist, target, fov_deg, view)
+	for i in 80:
+		var b := projected_bounds(points, target + d * dist, target, fov_deg, view, signs, sign_px)
 		if rect.encloses(b):
 			break
 		dist *= 1.005
-		b = projected_bounds(points, target + d * dist, target, fov_deg, view)
+		b = projected_bounds(points, target + d * dist, target, fov_deg, view, signs, sign_px)
 		var off := rect.get_center() - b.get_center()
 		var world_per_px := 2.0 * dist * tan(deg_to_rad(fov_deg) * 0.5) / view.y
 		target.x -= off.x * world_per_px
 		target.z -= off.y * world_per_px / sin_elev
 	return {"position": target + d * dist, "target": target}
+
+
+## Sperrflächen in Bildpixeln (x < 0 zählt vom rechten Rand, siehe fit_blocks).
+static func block_rects(blocks: Array, view: Vector2) -> Array:
+	var out := []
+	for b in blocks:
+		var r: Rect2 = b
+		if r.position.x < 0.0:
+			r.position.x += view.x
+		out.append(r)
+	return out
+
+
+## Schildgröße im Bild (Pixel) für Höhe view.y: fixed_size hält sie unabhängig vom Abstand.
+static func sign_pixels(fov_deg: float, view: Vector2) -> Vector2:
+	return SIGN_TEX * HARBOR_SIGN_PX / (2.0 * tan(deg_to_rad(fov_deg) * 0.5)) * view.y
+
+
+## Was in den freien Bereich muss: points (Umriss der Landecken, Gipfel, Anleger, Leuchtturm), hexes (je
+## Landfeld die sechs Ecken, für die Sperrflächen) und signs (Mittelpunkte der Hafenschilder).
+func fit_shape() -> Dictionary:
+	var corners := PackedVector2Array()
+	var hexes: Array = []
+	for h in _board.hexes:
+		if not h.land:
+			continue
+		var poly := PackedVector3Array()
+		for k in 6:
+			var a := deg_to_rad(60.0 * k - 30.0)
+			var c: Vector2 = h.pos + Vector2(cos(a), sin(a))
+			poly.append(_v3(c, TILE_H))
+			corners.append(c)
+		hexes.append(poly)
+	# Ecken im Innern der (gleich hohen) Landfläche ragen nie über den Umriss hinaus: nur die Hülle zählt.
+	var pts := PackedVector3Array()
+	for c in Geometry2D.convex_hull(corners):
+		pts.append(_v3(c, TILE_H))
+	for p in board_points():
+		if not is_equal_approx(p.y, TILE_H):
+			pts.append(p)
+	var signs := PackedVector3Array()
+	for hb in _board.harbors:
+		var e = _board.edges[hb.edge]
+		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
+		var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
+		var out := (sea_c - mid).normalized()
+		signs.append(_v3(mid + out * (PIER_LEN + PIER_HEAD * 0.5), SEA_H + PIER_DECK + 0.42))
+	return {"points": pts, "hexes": hexes, "signs": signs}
+
+
+## Liegt etwas vom Brett (Feld, Gipfel, Anleger, Schild) bei Kamera fit unter einer der Flächen blocks?
+static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view: Vector2, blocks: Array) -> bool:
+	if blocks.is_empty():
+		return false
+	var sign_px := sign_pixels(fov_deg, view)
+	for b in blocks:
+		var r: Rect2 = b
+		var quad := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		for p in shape.points:
+			if r.has_point(project(p, fit.position, fit.target, fov_deg, view)):
+				return true
+		for s in shape.signs:
+			if r.intersects(Rect2(project(s, fit.position, fit.target, fov_deg, view) - sign_px * 0.5, sign_px)):
+				return true
+		for poly in shape.hexes:
+			var p2 := PackedVector2Array()
+			for c in poly:
+				p2.append(project(c, fit.position, fit.target, fov_deg, view))
+			if not Geometry2D.intersect_polygons(p2, quad).is_empty():
+				return true
+	return false
+
+
+## Wie fit_view in rect, aber ohne dass etwas vom Brett unter den Flächen blocks liegt (z. B. das Protokoll
+## oben rechts). Das Brett wird so groß wie möglich: erst mittig, sonst von den Flächen weg an den Rand von
+## rect gerückt (seine Meer-Ecken dürfen neben eine Fläche ragen); die Größe sucht eine Bisektion.
+static func fit_view_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array) -> Dictionary:
+	var sign_px := sign_pixels(fov_deg, view)
+	var full := fit_view(shape.points, dir, fov_deg, view, rect, shape.signs, sign_px)
+	var inside := []
+	for b in blocks:
+		var c: Rect2 = (b as Rect2).intersection(rect)
+		if c.has_area():
+			inside.append(c)
+	if inside.is_empty() or not shape_hits(shape, full, fov_deg, view, inside):
+		return full
+	var size0 := projected_bounds(shape.points, full.position, full.target, fov_deg, view, shape.signs, sign_px).size
+	# Weg von den Flächen: Richtung von ihrer Mitte zur Mitte des freien Bereichs.
+	var away := Vector2.ZERO
+	for c in inside:
+		away += rect.get_center() - (c as Rect2).get_center()
+	var sx := signf(away.x)
+	var sy := signf(away.y)
+	var best := {}
+	var lo := 0.3
+	var hi := 1.0
+	for step in 8:
+		var s := (lo + hi) * 0.5
+		var fit := _place_free(shape, dir, fov_deg, view, rect, inside, size0 * s, sx, sy, sign_px)
+		if fit.is_empty():
+			hi = s
+		else:
+			best = fit
+			lo = s
+	if best.is_empty():
+		best = fit_view(shape.points, dir, fov_deg, view, Rect2(rect.position, rect.size * 0.3), shape.signs, sign_px)
+	return best
+
+
+## Kamera für ein Brett der Größe size (Pixel) in rect: mittig, nach unten/oben (sy), zur Seite (sx) oder in die
+## Ecke gerückt; die erste Lage, in der nichts unter blocks liegt, sonst {}.
+static func _place_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array,
+		size: Vector2, sx: float, sy: float, sign_px: Vector2) -> Dictionary:
+	var slack := rect.size - size
+	var c := rect.position + slack * 0.5
+	var moved := rect.position + Vector2(slack.x * (0.5 + 0.5 * sx), slack.y * (0.5 + 0.5 * sy))
+	for pos in [c, Vector2(c.x, moved.y), Vector2(moved.x, c.y), moved]:
+		var fit := fit_view(shape.points, dir, fov_deg, view, Rect2(pos, size), shape.signs, sign_px)
+		if not shape_hits(shape, fit, fov_deg, view, blocks):
+			return fit
+	return {}
 
 
 # --- Figuren --------------------------------------------------------------------

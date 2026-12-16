@@ -290,10 +290,28 @@ func show_summary(viewer: int, rows: Array, kind: String) -> void:
 	hide_turn()
 	_count("summary")
 	var panel := _panel(UiTheme.GOLD, 5)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	var col := summary_body(viewer, rows)
 	panel.add_child(col)
-	var title := _text("Seit deinem Zug", 30, UiTheme.GOLD.lightened(0.25), true)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(foot)
+	var kit := "res://scripts/ui/key_hints.gd"
+	if ResourceLoader.exists(kit):
+		foot.add_child(load(kit).make(kind, "A: weiter"))
+	else:
+		foot.add_child(_text("A: weiter", 18, UiTheme.PARCHMENT))
+	fx._root.add_child(panel)
+	_summary = panel
+	update(0.0)
+
+
+## Inhalt der Tafel (Überschrift + eine Bildzeile je Spieler), auch für das Abdeckbild zu zweit an einem Gerät.
+func summary_body(viewer: int, rows: Array, title_px := 30) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.name = "SeitDeinemZug"
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 8)
+	var title := _text("Seit deinem Zug", title_px, UiTheme.GOLD.lightened(0.25), true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	for r in rows:
@@ -320,17 +338,7 @@ func show_summary(viewer: int, rows: Array, kind: String) -> void:
 			cell.add_child(_text(txt, 17, UiTheme.PARCHMENT.darkened(0.08)))
 		line.add_child(cell)
 		col.add_child(line)
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(foot)
-	var kit := "res://scripts/ui/key_hints.gd"
-	if ResourceLoader.exists(kit):
-		foot.add_child(load(kit).make(kind, "A: weiter"))
-	else:
-		foot.add_child(_text("A: weiter", 18, UiTheme.PARCHMENT))
-	fx._root.add_child(panel)
-	_summary = panel
-	update(0.0)
+	return col
 
 
 func summary_open() -> bool:
