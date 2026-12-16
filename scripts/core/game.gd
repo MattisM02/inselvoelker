@@ -627,6 +627,7 @@ func steal(victim: int) -> Dictionary:
 ## Zieht dem Opfer bis zu count zufällige Karten (Sturm: immer 1).
 func _steal_from(victim: int, count := 1) -> void:
 	var got := 0
+	var cards: Array = []
 	for i in count:
 		var r := _random_card(victim)
 		if r < 0:
@@ -634,7 +635,9 @@ func _steal_from(victim: int, count := 1) -> void:
 		players[victim].res[r] -= 1
 		players[active].res[r] += 1
 		got += 1
-	_emit("stolen", {"player": active, "victim": victim, "count": got})
+		cards.append(r)
+	# cards: welche Rohstoffe gezogen wurden (bei offenen Rohstoffen öffentlich, sonst nur die Zahl zeigen).
+	_emit("stolen", {"player": active, "victim": victim, "count": got, "cards": cards})
 
 
 func _random_card(p: int) -> int:

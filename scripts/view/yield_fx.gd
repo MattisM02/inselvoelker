@@ -347,7 +347,7 @@ func _launch_flights(hi: int, per: float, instant: bool) -> void:
 		if not fx._launch(r, from, at_house, step * i, false, ""):
 			_add_gain(p, r)
 			continue
-		var to_player := anchor_fn(p)
+		var to_player := anchor_fn(p, r)
 		fx._last_flyer.arrive = func():
 			# Am Gebäude angekommen: weiter zum Spieler.
 			if not busy:
@@ -358,10 +358,13 @@ func _launch_flights(hi: int, per: float, instant: bool) -> void:
 				_add_gain(p, r)
 
 
-## Bildschirmpunkt von Spieler p in der Leiste (hud.player_anchor, sonst Mitte des Banners).
-func anchor_fn(p: int) -> Callable:
+## Bildschirmpunkt von Spieler p in der Leiste: mit Rohstoff res die offene Münze (hud.res_anchor), sonst
+## hud.player_anchor, sonst Mitte des Banners.
+func anchor_fn(p: int, res := -1) -> Callable:
 	return func() -> Vector2:
 		var hud = fx.hud
+		if res >= 0 and hud != null and hud.has_method("res_anchor"):
+			return hud.res_anchor(p, res)
 		if hud != null and hud.has_method("player_anchor"):
 			return hud.player_anchor(p)
 		if hud != null and hud.has_method("player_rect"):

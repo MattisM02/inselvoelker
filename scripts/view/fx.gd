@@ -218,8 +218,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			_fly_cards([int(d.get)], _bank_pos, _hand_or_banner(int(d.player)), int(d.player), 0.12)
 		"stolen":
 			var cards: Array = []
+			var open: bool = hud != null and bool(hud.get("open_res")) and not d.get("cards", []).is_empty()
 			for i in clampi(int(d.get("count", 1)), 1, 4):
-				cards.append(-1)  # verdeckt: öffentlich nur „1 Karte gestohlen“
+				# Rohstoffe offen: die gezogene Karte zeigen; sonst verdeckt (öffentlich nur „1 Karte gestohlen“).
+				cards.append(int(d.cards[i]) if open and i < d.cards.size() else -1)
 			_fly_cards(cards, _banner_of(int(d.victim)), _banner_of(int(d.player)), int(d.player))
 		"monopoly":
 			var r := int(d.resource)
@@ -344,14 +346,19 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.from = from
 	f.to_fn = to_fn
 	f.key = counter_key
-	# Handel: Karte mit Rahmen. Ertrag: rundes Comic-Plättchen mit Symbol.
+	# Rohstoffe fliegen als Münze in Rohstofffarbe mit Logo (wie in Hand und offener Leiste);
+	# verdeckte Karten (r < 0) bleiben ein Kartenrücken. card ist nur noch für Verdecktes von Bedeutung.
 	f.bg.visible = true
-	f.sb.bg_color = UiTheme.PARCHMENT if r >= 0 else UiTheme.WOOD_LIGHT
-	f.sb.set_corner_radius_all(5 if card or r < 0 else int(CARD_SIZE.y))
-	f.bg.size = CARD_SIZE if card or r < 0 else Vector2(CARD_SIZE.y, CARD_SIZE.y)
-	f.bg.position = Vector2.ZERO if card or r < 0 else Vector2((CARD_SIZE.x - CARD_SIZE.y) * 0.5, 0)
-	f.icon.position = Vector2(3, 7) if card else Vector2(-1, 4)
-	f.icon.size = Vector2(CARD_SIZE.x - 6, CARD_SIZE.x - 6) if card else Vector2(CARD_SIZE.x + 2, CARD_SIZE.x + 2)
+	var coin := r >= 0
+	var d := CARD_SIZE.x + 6.0
+	f.sb.bg_color = Res.COLORS[r] if coin else UiTheme.WOOD_LIGHT
+	f.sb.border_color = Res.COLORS[r].darkened(0.45) if coin else UiTheme.INK
+	f.sb.set_border_width_all(3 if coin else 2)
+	f.sb.set_corner_radius_all(int(d) if coin else 5)
+	f.bg.size = Vector2(d, d) if coin else CARD_SIZE
+	f.bg.position = (CARD_SIZE - Vector2(d, d)) * 0.5 if coin else Vector2.ZERO
+	f.icon.position = (CARD_SIZE - Vector2(d, d) * 0.7) * 0.5 if coin else Vector2(3, 7)
+	f.icon.size = Vector2(d, d) * 0.7 if coin else Vector2(CARD_SIZE.x - 6, CARD_SIZE.x - 6)
 	f.icon.visible = r >= 0
 	if r >= 0:
 		f.icon.texture = Res.icon(r)
