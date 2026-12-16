@@ -95,7 +95,7 @@ Du darfst Assets über die Higgsfield-CLI erzeugen, mit höchstens **1.000 Credi
 - **Grenzen:** Höchstens 4 Versuche pro Asset, danach mich fragen. Bei 800 Credits (80 %) mir Bescheid geben, aber nicht anhalten. Aufteilung je Bereich: docs/credit_plan.md; liegt ein Bereich über Plan, mir melden.
 - **Nur ein Agent** erzeugt Assets, auch wenn mehrere parallel arbeiten.
 - **Ohne meine Zustimmung nicht:** Videos, Upscaling, teurere Modelle als oben.
-- **Soundeffekte** nicht aus Higgsfield, sondern aus einer freien CC0-Bibliothek.
+- **Soundeffekte** aus einer freien CC0-Bibliothek oder (Mattis 17.12.2026) mit Higgsfield Mirelo SFX, wie jede Generierung nur nach Storyboard und OK.
 
 ### Freigabe per Storyboard (Pflicht für jeden Agenten, ohne Ausnahme)
 

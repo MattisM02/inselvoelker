@@ -165,3 +165,47 @@ portraet_v2_B_handelsliga,gpt_image_2_6,1.25,2026-12-16,1,fertig: entwuerfe/hf_p
 portraet_v2_B_bergvolk,gpt_image_2_6,1.25,2026-12-16,1,fertig: entwuerfe/hf_portraets_v2.png (Storyboard vereinfacht + einfarbiger Grund; Stufe B; high 1k),Stilbilder
 portraet_v2_B_waldlaeufer,gpt_image_2_6,1.25,2026-12-16,1,fertig: entwuerfe/hf_portraets_v2.png (Storyboard vereinfacht + einfarbiger Grund; Stufe B; high 1k),Stilbilder
 portraet_v2_B_seefahrer,gpt_image_2_6,1.25,2026-12-16,1,fertig: entwuerfe/hf_portraets_v2.png (Storyboard vereinfacht + einfarbiger Grund; Stufe B; high 1k),Stilbilder
+sfx_ui_move_v1,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ui_move_v2,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/ui_move.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ui_confirm_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/ui_confirm.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ui_confirm_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ui_back_v1,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ui_back_v2,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/ui_back.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ready_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ready_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/ready.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_join_v1,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_join_v2,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/join.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_leave_v1,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_leave_v2,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/leave.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_trade_no_v1,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_trade_no_v2,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/trade_no.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_not_allowed_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/not_allowed.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_not_allowed_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_your_turn_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_your_turn_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/your_turn.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_end_turn_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/end_turn.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_end_turn_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_wood_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/res_wood.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_wood_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_brick_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/res_brick.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_brick_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_wool_v1,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_wool_v2,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/res_wool.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_grain_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/res_grain.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_grain_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_ore_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/res_ore.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_res_ore_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_dev_bought_v1,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/dev_bought.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_dev_bought_v2,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_storm_v1,mirelo_text_to_audio,0.75,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_storm_v2,mirelo_text_to_audio,0.75,2026-12-17,1,fertig: assets/sfx/storm.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_notify_v1,mirelo_text_to_audio,0.25,2026-12-17,1,fertig: assets/sfx/notify.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_notify_v2,mirelo_text_to_audio,0.25,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_pause_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_pause_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/pause.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_vp_v1,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/vp.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_vp_v2,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_harbor_trade_v1,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/harbor_trade.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_harbor_trade_v2,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ability_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_ability_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/ability.ogg (Storyboard Töne; OK von Mattis),Soundeffekte

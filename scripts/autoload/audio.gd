@@ -15,7 +15,12 @@ const NAMES: Array[String] = [
 	"card_gain", "card_draw", "card_discard", "trade_ok", "trade_no",
 	"storm", "steal", "ability", "bonus", "win",
 	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
+	# Higgsfield Mirelo SFX (17.12.2026): eigene Töne für mehr Ereignisse.
+	"not_allowed", "your_turn", "end_turn", "dev_bought", "notify", "pause", "vp", "harbor_trade",
+	"res_wood", "res_brick", "res_wool", "res_grain", "res_ore",
 ]
+## Ertragston je Rohstoff (Reihenfolge wie Res.KEYS).
+const RES_SOUNDS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"]
 ## Musikstücke je Anlass (Designkonzept v2, Abschnitt 7). Die Dateien erzeugt der Grafik-Worker
 ## (assets/music/, siehe LIESMICH.md dort). Je Anlass zählt die erste vorhandene Datei; fehlt alles,
 ## bleibt es still. „midgame“ fällt ohne eigene Datei auf das Spielstück zurück.
@@ -44,7 +49,7 @@ const SILENT_DB := -60.0
 const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 ## Menütöne je Eingabebefehl (InputRouter).
 ## Lautstärke einzelner Spielereignis-Töne (dB, sonst 0).
-const EVENT_DB := {"card_gain": -5.0}
+const EVENT_DB := {"card_gain": -5.0, "res_wood": -6.0, "res_brick": -6.0, "res_wool": -8.0, "res_grain": -6.0, "res_ore": -6.0, "vp": -4.0}
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
 	&"accept": "ui_confirm", &"start": "ui_confirm", &"back": "ui_back",
@@ -86,16 +91,25 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 		"built":
 			return {"road": "build_road", "settlement": "build_settlement", "city": "build_city"}.get(data.get("kind", ""), "")
 		"produced":
+			# Ertrag: Klang des Rohstoffs, von dem insgesamt am meisten ausgeschüttet wurde.
+			var total := [0, 0, 0, 0, 0]
 			for g in data.get("gains", []):
-				for n in g:
-					if int(n) > 0:
-						return "card_gain"
-			return ""
-		"dev_bought", "dev_played":
+				for r in mini(g.size(), total.size()):
+					total[r] += int(g[r])
+			var best := -1
+			for r in total.size():
+				if total[r] > 0 and (best < 0 or total[r] > total[best]):
+					best = r
+			return RES_SOUNDS[best] if best >= 0 else ""
+		"dev_bought":
+			return "dev_bought"
+		"dev_played":
 			return "card_draw"
 		"discarded":
 			return "card_discard"
-		"trade_done", "bank_trade":
+		"bank_trade":
+			return "harbor_trade" if int(data.get("rate", 4)) < 4 else "trade_ok"
+		"trade_done":
 			return "trade_ok"
 		"trade_declined":
 			return "trade_no"
@@ -106,7 +120,7 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 		"ability":
 			return "ability"
 		"longest_road", "largest_army":
-			return "bonus"
+			return "vp"
 		"win":
 			return "win"
 	return ""

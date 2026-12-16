@@ -1542,7 +1542,7 @@ func _on_blocked(id, reason: String) -> void:
 	if is_instance_valid(_widget) and _widget.has_method("current") and _widget.current().get("id") == id:
 		what = str(_widget.current().get("text", what))
 	hud.toast("✗ %s geht gerade nicht: %s" % [what, reason], 3.0)
-	Audio.play("trade_no", -10.0)
+	Audio.play("not_allowed", -8.0)
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
@@ -1870,6 +1870,7 @@ func open_pause(device: int) -> void:
 	if is_paused():
 		return
 	_pause_device = device
+	Audio.play("pause", -8.0)
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
@@ -1916,6 +1917,8 @@ func apply_settings(values: Dictionary) -> void:
 
 
 func close_pause() -> void:
+	if is_paused():
+		Audio.play("pause", -10.0, 0.9)
 	_pause_device = NO_DEVICE
 	if is_instance_valid(_pause_layer):
 		_pause_layer.queue_free()
@@ -2304,6 +2307,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			# Zugwechsel zu einem Computer: kurzes Farbband (Menschen bekommen ihr Abdeckbild bzw. die Würfel).
 			if is_bot(int(d.player)) and _pace_scale() > 0.0 and fx != null and fx.bot_stage != null:
 				fx.bot_stage.show_turn(int(d.player), float(_pace().get("turn", 0.8)) * _pace_scale())
+			# Zugwechsel hörbar: Glocke, wenn ein Mensch dran ist, sonst leises Sanduhr-Klacken.
+			if is_bot(int(d.player)):
+				Audio.play("end_turn", -10.0)
+			else:
+				Audio.play("your_turn", -6.0)
 			if fx != null and fx.stage != null:
 				fx.stage.clear_pin()
 			# Am Ende jedes Zugs (= Beginn des nächsten) automatisch speichern, nach dem Zugwechsel.

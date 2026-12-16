@@ -1033,6 +1033,11 @@ func _place_roll_sum() -> void:
 
 
 func toast(text: String, seconds := 2.5) -> void:
+	# Hinweis hörbar (Fehlermeldungen „✗ …“ haben ihren eigenen Ton, siehe game_screen._on_blocked).
+	if not text.begins_with("✗") and (not _toast.visible or _toast.text != text):
+		var audio := get_node_or_null("/root/Audio")  # fehlt in Skript-Tests ohne Autoloads
+		if audio != null:
+			audio.play("notify", -12.0)
 	_toast.text = text
 	_toast.visible = true
 	_toast_timer = seconds
