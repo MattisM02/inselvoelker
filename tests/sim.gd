@@ -50,6 +50,7 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 	var total_turns := 0
 	var max_turns := 0
 	var finished := 0
+	var turn_list: Array = []
 	var seat_rng := RandomNumberGenerator.new()
 	seat_rng.seed = seed_value * 7919 + 13
 	for gi in n:
@@ -89,10 +90,15 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 		wins[g.players[g.winner].people_id] += 1
 		seat_wins[(g.winner - g.start_player + 4) % 4] += 1
 		total_turns += g.turn_number
+		turn_list.append(g.turn_number)
 		max_turns = maxi(max_turns, g.turn_number)
 		if verbose and (gi + 1) % 50 == 0:
 			print("  %d/%d Partien" % [gi + 1, n])
+	turn_list.sort()
+	var median: int = turn_list[turn_list.size() / 2] if not turn_list.is_empty() else 0
+	var p90: int = turn_list[mini(turn_list.size() - 1, int(turn_list.size() * 0.9))] if not turn_list.is_empty() else 0
 	return {
+		"median_turns": median, "p90_turns": p90,
 		"games": n, "finished": finished, "wins": wins, "seat_wins": seat_wins,
 		"avg_turns": float(total_turns) / maxf(1.0, float(finished)), "max_turns": max_turns, "errors": errors,
 	}
@@ -114,7 +120,8 @@ static func check_invariants(g, per: int) -> String:
 
 static func format_result(r: Dictionary) -> String:
 	var lines: Array[String] = []
-	lines.append("Partien: %d, beendet: %d, Ø Züge: %.1f, max Züge: %d" % [r.games, r.finished, r.avg_turns, r.max_turns])
+	lines.append("Partien: %d, beendet: %d, Ø Züge: %.1f, Median %d, 90-Perzentil %d, max Züge: %d" % [
+		r.games, r.finished, r.avg_turns, r.median_turns, r.p90_turns, r.max_turns])
 	for id in PEOPLES:
 		lines.append("  %-14s %4d Siege  %5.1f %%" % [id, r.wins[id], 100.0 * r.wins[id] / maxf(1.0, float(r.finished))])
 	lines.append("  Siege nach Sitz (0 = Startspieler): %s" % str(r.seat_wins))

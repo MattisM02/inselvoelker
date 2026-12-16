@@ -1510,6 +1510,11 @@ func test_smoke_sim() -> void:
 	eq(r.errors, [], "Simulationsfehler")
 	eq(r.finished, 20, "alle Partien beendet")
 	print("      ", Sim.format_result(r).replace("\n", "\n      "))
+	# Partielänge (Ziel 50–80 Züge): Der Bot spart nicht mehr an der Stadt vorbei, sucht mit Straßen neue
+	# Bauplätze und gibt Karten vor einer drohenden 7 aus. Vorher Median 71 / 90-Perzentil 88 (1000 Partien).
+	var len_r := Sim.run_games(60, 31337)
+	check(len_r.median_turns <= 72 and len_r.p90_turns <= 90,
+		"Bot-Partien kurz genug (Median %d ≤ 72, 90-Perzentil %d ≤ 90)" % [len_r.median_turns, len_r.p90_turns])
 	var big := Sim.run_games(5, 777, false, "gross")
 	eq(big.errors, [], "Simulationsfehler auf dem großen Brett")
 	eq(big.finished, 5, "alle Partien auf dem großen Brett beendet")
