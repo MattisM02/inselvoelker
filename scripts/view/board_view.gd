@@ -21,9 +21,12 @@ const MODEL_DIR := "res://assets/models/"
 const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
 const TILE_SCALE := 0.975  # schmale Fuge zwischen den Feldern
-const BASE_R := 7.0  # Umkreis der Grundplatte beim Standardbrett (Radius 2)
-const TABLE_Y := -0.32  # Tischoberkante
-const PIECE_SCALE := 1.6  # Gebäudegröße relativ zu den Primitiv-Maßen
+## Würfel treiben auf dem Wasser vor der Insel.
+const DICE_Y := SEA_H
+## Strand unter jedem Landfeld: etwas breiter als die Platte, reicht unter die Wasseroberfläche.
+const BEACH_SCALE := 1.12
+const BEACH_COLOR := Color("#ecd49a")
+const PIECE_SCALE := 1.85  # Gebäudegröße relativ zu den Primitiv-Maßen
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
 const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
@@ -58,6 +61,19 @@ var _target_ids: Array = []
 var _target_color := Color.WHITE
 var _selected := -1
 var _time := 0.0
+## Kamera: Gesamtansicht (fit_camera), Zoom 1 = ganze Insel, kleiner = näher; folgt dann dem Fokus.
+var _fit := {}
+var _zoom := 1.0
+var _focus := Vector3.INF
+var _cam_pos := Vector3.ZERO
+var _cam_target := Vector3.ZERO
+var _cam_ready := false
+## Würfelplatz im Bild (Pixel) und Bildgröße: die Würfel bleiben dort, auch wenn die Kamera zoomt.
+var _dice_px := Vector2.INF
+var _view_size := Vector2(1280, 720)
+## Würfel rollen gerade (Sekunden seit Beginn, -1 = ruhig).
+var _rolling := -1.0
+var _roll_flip := 0.0
 var _mat_cache := {}
 ## Würfelplatz (fit_camera setzt ihn ins freie Bild); INF = Standardplatz neben dem Brett.
 var _dice_anchor := Vector3.INF
@@ -76,7 +92,7 @@ func camera() -> Camera3D:
 	return _camera
 
 
-## Baut alles Statische neu auf: Umgebung, Licht, Tisch, Insel, Chips, Häfen, Kamera.
+## Baut alles Statische neu auf: Himmel, Licht, Meer, Insel mit Strand, Chips, Häfen, Kamera.
 func build(game) -> void:
 	_game = game
 	_board = game.board
@@ -93,8 +109,15 @@ func build(game) -> void:
 	_selected = -1
 	_dice_anchor = Vector3.INF
 	_piece_nodes = {}
+	_fit = {}
+	_cam_ready = false
+	_focus = Vector3.INF
+	_dice_px = Vector2.INF
+	# Große Inseln starten näher dran (Figuren bleiben gut erkennbar); die Kamera folgt der Auswahl,
+	# LB/RB zoomt bis zur ganzen Insel heraus.
+	_zoom = default_zoom(_board.radius if _board != null else 2)
 	_build_environment()
-	_build_table()
+	_build_sea()
 	for i in _board.hexes.size():
 		_build_hex(i)
 	for i in _board.harbors.size():
@@ -193,6 +216,79 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 func set_selected(id: int) -> void:
 	_selected = id
 	_build_selected()
+	if id >= 0 and _target_kind != "":
+		_focus = world_pos(_target_kind, id)
+
+
+# --- Kamera: Zoom und Folgen -------------------------------------------------------
+
+const ZOOM_MIN := 0.45
+const ZOOM_STEP := 0.15
+## Wie schnell die Kamera ihrem Ziel folgt (je Sekunde, exponentiell).
+const CAMERA_FOLLOW := 5.0
+
+
+## Näher heran (d < 0) oder weiter weg (d > 0), in Grenzen: ganz weg = die ganze Insel.
+func zoom_by(d: float) -> void:
+	_zoom = clampf(_zoom + d, ZOOM_MIN, 1.0)
+
+
+func zoom() -> float:
+	return _zoom
+
+
+## Anfangszoom je Inselgröße: Standard ganz, größere Inseln näher.
+static func default_zoom(radius: int) -> float:
+	return clampf(1.0 - 0.15 * float(radius - 2), ZOOM_MIN, 1.0)
+
+
+## Punkt, dem die Kamera beim Heranzoomen folgt (z. B. ein Bauplatz); INF = Inselmitte.
+func set_focus(p: Vector3) -> void:
+	_focus = p
+
+
+## Gesamtansicht: {position, target} der Kamera, in der die ganze Insel im freien Bereich liegt.
+func overview() -> Dictionary:
+	return _fit
+
+
+## Wohin die Kamera gerade strebt: bei Zoom 1 die Gesamtansicht, beim Heranzoomen näher und zum Fokus hin
+## verschoben (nie über den Inselrand hinaus).
+func camera_goal() -> Dictionary:
+	if _fit.is_empty():
+		return {}
+	var t := (1.0 - _zoom) / (1.0 - ZOOM_MIN)
+	var center: Vector3 = _fit.target
+	var goal := center
+	if _focus != Vector3.INF:
+		var f := Vector3(_focus.x, 0, _focus.z)
+		var r := float(_board.radius) * 1.8 if _board != null else 4.0
+		var off := f - center
+		if off.length() > r:
+			off = off.normalized() * r
+		goal = center + off * t
+	var dir: Vector3 = _fit.position - _fit.target
+	return {"position": goal + dir * _zoom, "target": goal}
+
+
+func _update_camera(delta: float) -> void:
+	var goal := camera_goal()
+	if goal.is_empty() or _camera == null:
+		return
+	if not _cam_ready:
+		_cam_pos = goal.position
+		_cam_target = goal.target
+		_cam_ready = true
+	else:
+		var k := 1.0 - exp(-delta * CAMERA_FOLLOW)
+		_cam_pos = _cam_pos.lerp(goal.position, k)
+		_cam_target = _cam_target.lerp(goal.target, k)
+	_aim_camera(_cam_pos, _cam_target)
+	# Würfel mitführen: Ebene unter dem Würfelplatz im Bild, Größe nach Kameraabstand.
+	if _dice != null and _dice_px != Vector2.INF and _dice_anchor != Vector3.INF:
+		var a := unproject_to_plane(_dice_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, DICE_Y)
+		var k := _cam_pos.distance_to(_cam_target) / maxf(0.001, (_fit.position as Vector3).distance_to(_fit.target))
+		_dice.transform = Transform3D(Basis.from_scale(Vector3.ONE * k), a - _dice_anchor * k)
 
 
 func world_pos(kind: String, id: int) -> Vector3:
@@ -258,13 +354,29 @@ func step_selection(kind: String, ids: Array, current: int, dir: Vector2) -> int
 	return best_id
 
 
-## Zeigt zwei Würfel am Tischrand; (0, 0) blendet sie aus.
+## Zeigt zwei Würfel, die vor der Insel auf dem Wasser treiben; (0, 0) blendet sie aus.
 func set_dice(d1: int, d2: int) -> void:
 	_last_dice = [d1, d2]
+	_rolling = -1.0
+	_place_dice(d1, d2, false)
+
+
+## Würfel kullern übers Wasser (Augen wechseln, Würfel drehen und hüpfen), bis set_dice das Ergebnis zeigt.
+func roll_dice() -> void:
+	_rolling = 0.0
+	_roll_flip = 0.0
+	_place_dice(randi_range(1, 6), randi_range(1, 6), true)
+
+
+func dice_rolling() -> bool:
+	return _rolling >= 0.0
+
+
+func _place_dice(d1: int, d2: int, tumbling: bool) -> void:
 	if _dice == null:
 		return
 	if _dice_anchor == Vector3.INF:
-		_dice_anchor = Vector3(6.0 * _scale(), TABLE_Y, 4.7 * _scale())
+		_dice_anchor = Vector3(4.0 * _scale(), DICE_Y, 3.2 * _scale())
 	_clear(_dice)
 	if d1 <= 0 and d2 <= 0:
 		return
@@ -273,6 +385,10 @@ func set_dice(d1: int, d2: int) -> void:
 		var die := _instance("die_%d" % clampi(vals[k], 1, 6), _make_die.bind(clampi(vals[k], 1, 6)))
 		die.position = _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
 		die.rotation.y = deg_to_rad(12.0 - k * 27.0)
+		if tumbling:
+			die.position.y += absf(sin(_rolling * 14.0 + k)) * 0.35 * _dice_scale
+			# Nur kippeln und drehen, damit die Augen oben sichtbar bleiben.
+			die.rotation = Vector3(randf_range(-0.45, 0.45), randf() * TAU, randf_range(-0.45, 0.45))
 		die.scale = Vector3.ONE * _dice_scale
 		_dice.add_child(die)
 
@@ -281,6 +397,13 @@ func set_dice(d1: int, d2: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_camera(delta)
+	if _rolling >= 0.0:
+		_rolling += delta
+		_roll_flip -= delta
+		if _roll_flip <= 0.0:
+			_roll_flip = 0.07
+			_place_dice(randi_range(1, 6), randi_range(1, 6), true)
 	if _selected_node != null and is_instance_valid(_selected_node):
 		var s := 1.0 + 0.1 * sin(_time * 5.0)
 		_selected_node.scale = Vector3(s, s, s)
@@ -313,8 +436,22 @@ func _clear(n: Node) -> void:
 
 func _build_environment() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#2a1f18")
+	# Comic-Himmel: kräftiges Blau oben, helles Türkis am Horizont; das Meer reicht bis dorthin.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#3f8fd6")
+	sky_mat.sky_horizon_color = Color("#bfe6f2")
+	sky_mat.ground_horizon_color = Color("#7fc0d8")
+	sky_mat.ground_bottom_color = Color("#2f78b8")
+	sky_mat.sun_angle_max = 1.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	# Leichter Dunst macht den Horizont weich (nicht den Himmel).
+	env.fog_enabled = true
+	env.fog_light_color = Color("#bfe6f2")
+	env.fog_density = 0.006
+	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#ffe2c0")
 	env.ambient_light_energy = 0.38
@@ -346,63 +483,45 @@ func _build_environment() -> void:
 	_static.add_child(fill)
 
 
-func _build_table() -> void:
-	var table := MeshInstance3D.new()
-	table.name = "Table"
-	var tb := BoxMesh.new()
-	tb.size = Vector3(60, 1, 40)
-	table.mesh = tb
-	table.position = Vector3(0, TABLE_Y - 0.5, 2)
-	var tm := _matte(Color("#8a5a35"))
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.02
-	noise.fractal_octaves = 3
-	var tex := NoiseTexture2D.new()
-	tex.width = 512
-	tex.height = 512
-	tex.seamless = true
-	tex.noise = noise
-	var ramp := Gradient.new()
-	# Dunkler, ruhiger Tisch (Nussbaum), damit das Brett klar davor hervortritt.
-	ramp.set_color(0, Color("#4a2c18"))
-	ramp.set_color(1, Color("#7a5133"))
-	tex.color_ramp = ramp
-	tm.albedo_color = Color.WHITE
-	tm.albedo_texture = tex
-	tm.uv1_scale = Vector3(2.0, 24.0, 1.0)
-	table.material_override = tm
-	_static.add_child(table)
-
-	# Grundplatte: Holzrahmen und dunkles Tiefsee-Brett unter der Insel.
-	var frame := MeshInstance3D.new()
-	frame.name = "BoardFrame"
-	frame.mesh = _hex_prism_mesh(BASE_R * _scale() + 0.35, TABLE_Y, -0.02)
-	frame.rotation.y = deg_to_rad(30)
-	frame.material_override = _matte(Color("#5b3a22"))
-	_static.add_child(frame)
-	var base := MeshInstance3D.new()
-	base.name = "BoardBase"
-	base.mesh = _hex_prism_mesh(BASE_R * _scale(), -0.02, 0.0)
-	base.rotation.y = deg_to_rad(30)
-	base.material_override = _matte(Color("#1d4a72"))
-	_static.add_child(base)
+## Meer bis zum Horizont, im selben Wellen-Material wie früher die Meerfelder (die entfallen).
+func _build_sea() -> void:
+	var sea := MeshInstance3D.new()
+	sea.name = "Sea"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(600, 600)
+	sea.mesh = pm
+	sea.position = Vector3(0, SEA_H - 0.01, 0)
+	sea.material_override = _terrain_mat("sea", TERRAIN_COLORS["sea"])
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_static.add_child(sea)
 
 
 func _build_hex(i: int) -> void:
 	var h = _board.hexes[i]
+	# Meerfelder zeichnet das durchgehende Meer (_build_sea); Häfen stehen trotzdem auf ihnen.
+	if not h.land:
+		return
 	var terrain: String = h.terrain
-	var node: Node3D
-	if h.land:
-		node = _instance("tile_" + terrain, _make_tile.bind(terrain))
-	else:
-		node = _instance("tile_coast", Callable()) if _touches_land(i) else null
-		if node == null:
-			node = _instance("tile_sea", _make_tile.bind("sea"))
+	var node := _instance("tile_" + terrain, _make_tile.bind(terrain))
 	node.name = "Hex%d" % i
 	node.position = _v3(h.pos, 0.0)
 	_static.add_child(node)
+	# Sandstrand unter der Platte: so ragt die Insel aus dem Wasser.
+	var beach := MeshInstance3D.new()
+	beach.name = "Beach%d" % i
+	beach.mesh = _beach_mesh()
+	beach.material_override = _matte(BEACH_COLOR, 0.95)
+	beach.position = node.position
+	_static.add_child(beach)
 	if h.land and int(h.number) > 0:
 		_build_chip(i)
+
+
+## Strandsockel eines Landfelds (einmal je Brett gebaut und geteilt).
+func _beach_mesh() -> Mesh:
+	if not _mat_cache.has("beach_mesh"):
+		_mat_cache["beach_mesh"] = _hex_prism_mesh(BEACH_SCALE, SEA_H - 0.25, TILE_H - 0.06)
+	return _mat_cache["beach_mesh"]
 
 
 func _touches_land(i: int) -> bool:
@@ -535,18 +654,25 @@ func _cone(r: float, h: float, seg: int) -> CylinderMesh:
 	return c  # um die Mitte zentriert
 
 
+## Zahlenchip: Radius und Neigung zur Kamera (Grad).
+const CHIP_R := 0.3
+const CHIP_TILT := 35.0
+
+
 func _build_chip(i: int) -> void:
 	var h = _board.hexes[i]
 	var num := int(h.number)
 	var hot := num == 6 or num == 8
 	var chip := _instance("number_chip", _make_chip)
-	chip.position = _v3(h.pos, TILE_H)
+	# Schräg aufgestellt, zur Kamera geneigt: so bleibt die Zahl auch aus dem flachen Blick lesbar.
+	chip.position = _v3(h.pos, TILE_H + CHIP_R * sin(deg_to_rad(CHIP_TILT)) + 0.02)
+	chip.rotation_degrees.x = CHIP_TILT
 	chip.name = "Chip%d" % i
 	_static.add_child(chip)
 	var lbl := Label3D.new()
 	lbl.text = str(num)
 	lbl.font_size = 72
-	lbl.pixel_size = 0.0042
+	lbl.pixel_size = 0.004
 	lbl.outline_size = 0
 	lbl.modulate = Color("#b3261e") if hot else Color("#2b2118")
 	lbl.rotation_degrees.x = -90
@@ -556,11 +682,11 @@ func _build_chip(i: int) -> void:
 	var pips := Label3D.new()
 	pips.text = "•".repeat(6 - absi(7 - num))
 	pips.font_size = 64
-	pips.pixel_size = 0.0042
+	pips.pixel_size = 0.004
 	pips.outline_size = 0
 	pips.modulate = lbl.modulate
 	pips.rotation_degrees.x = -90
-	pips.position = Vector3(0, 0.052, 0.16)
+	pips.position = Vector3(0, 0.052, 0.15)
 	chip.add_child(pips)
 
 
@@ -568,8 +694,8 @@ func _make_chip() -> Node3D:
 	var root := Node3D.new()
 	var m := MeshInstance3D.new()
 	var c := CylinderMesh.new()
-	c.top_radius = 0.33
-	c.bottom_radius = 0.33
+	c.top_radius = CHIP_R
+	c.bottom_radius = CHIP_R
 	c.height = 0.05
 	c.radial_segments = 24
 	m.mesh = c
@@ -608,15 +734,14 @@ func _build_harbor(i: int) -> void:
 	var res: int = int(hb.resource)
 	var lbl := Label3D.new()
 	lbl.text = "%d:1" % int(hb.rate) if res < 0 else "%d:1 %s" % [int(hb.rate), Res.NAMES[res]]
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 44
-	lbl.pixel_size = 0.0055
-	lbl.outline_size = 14
-	lbl.outline_modulate = Color(0.08, 0.06, 0.05, 0.9)
-	lbl.modulate = Color.WHITE
-	lbl.position = _v3(mid + out * 0.72, SEA_H + 0.66)
-	lbl.no_depth_test = true
-	lbl.render_priority = 2
+	# Kleines Schild am Steg (Tinte auf Pergament-Umriss), wird von Feldern davor verdeckt.
+	lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	lbl.font_size = 40
+	lbl.pixel_size = 0.0026
+	lbl.outline_size = 16
+	lbl.outline_modulate = Color("#f1e4c6")
+	lbl.modulate = Color("#1b120b")
+	lbl.position = _v3(mid + out * 0.62, SEA_H + 0.48)
 	_static.add_child(lbl)
 	# Fähnchen in Rohstofffarbe (weiß = beliebiger Rohstoff).
 	var flag_pos := _v3(mid + out * 0.62, SEA_H)
@@ -691,9 +816,9 @@ func _aim_camera(pos: Vector3, target: Vector3) -> void:
 	_camera.transform = Transform3D(Basis.looking_at(target - pos, Vector3.UP), pos)
 
 
-const CAMERA_FOV := 38.0
+const CAMERA_FOV := 40.0
 ## Blickrichtung (Kamera relativ zum Zielpunkt); nur die Richtung zählt, der Abstand wird angepasst.
-const CAMERA_DIR := Vector3(0, 14.6, 10.7)
+const CAMERA_DIR := Vector3(0, 4.9, 10.0)
 
 ## Ränder (links, oben, rechts, unten) in Pixeln des sichtbaren Bereichs, die die Oberfläche belegt.
 ## Leer = ganzes Bild. Die Kamera rückt das Brett (alle Felder samt Meer und Häfen) in den Rest.
@@ -710,12 +835,17 @@ func fit_camera() -> void:
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		return
 	var fit := fit_view(board_points(), CAMERA_DIR, CAMERA_FOV, size, rect)
-	_aim_camera(fit.position, fit.target)
-	# Würfel: unter dem Brett rechts neben den Handkarten (dort liegt keine Oberfläche), gleich groß
-	# wirkend auf jeder Brettgröße.
-	var dice_px := Vector2(rect.end.x - 140.0, rect.end.y + 60.0)
-	_dice_anchor = unproject_to_plane(dice_px, fit.position, fit.target, CAMERA_FOV, size, TABLE_Y)
-	_dice_scale = fit.position.distance_to(fit.target) / CAMERA_DIR.length()
+	_fit = fit
+	# Die Kamera gleitet in _process hin; vor dem ersten Bild sitzt sie sofort richtig.
+	if not _cam_ready:
+		_update_camera(0.0)
+	# Würfel: unten rechts im freien Bereich auf dem Wasser vor der Insel, gleich groß wirkend auf jeder
+	# Brettgröße.
+	var dice_px := Vector2(rect.end.x - 100.0, rect.end.y - 30.0)
+	_dice_px = dice_px
+	_view_size = size
+	_dice_anchor = unproject_to_plane(dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
+	_dice_scale = 0.45 * fit.position.distance_to(fit.target) / CAMERA_DIR.length()
 	if _game != null:
 		set_dice(_last_dice[0], _last_dice[1])
 
@@ -731,14 +861,22 @@ static func unproject_to_plane(px: Vector2, pos: Vector3, target: Vector3, fov_d
 	return pos + dir * ((plane_y - pos.y) / dir.y)
 
 
-## Eckpunkte aller Felder (Land und Meer) in 3D; Häfen liegen auf Meerfeldern.
+## Punkte, die ins Bild müssen: Ecken aller Landfelder und die Anleger der Häfen (samt Schild).
 func board_points() -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	for h in _board.hexes:
-		var y := TILE_H if h.land else SEA_H
+		if not h.land:
+			continue
 		for k in 6:
 			var a := deg_to_rad(60.0 * k - 30.0)
-			pts.append(_v3(h.pos + Vector2(cos(a), sin(a)), y))
+			pts.append(_v3(h.pos + Vector2(cos(a), sin(a)), TILE_H))
+	for hb in _board.harbors:
+		var e = _board.edges[hb.edge]
+		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
+		var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
+		var p := mid + (sea_c - mid).normalized() * 0.75
+		pts.append(_v3(p, SEA_H))
+		pts.append(_v3(p, SEA_H + 0.6))
 	return pts
 
 

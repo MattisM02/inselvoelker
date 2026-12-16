@@ -7,10 +7,19 @@ const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 const ACCENT := Color(0.95, 0.75, 0.35)
-## Ränder (links, oben, rechts, unten), die Spielerleiste, linke Spalte, Aktionsbereich und Handkarten
-## belegen – das Brett wird in den Rest gesetzt (board_view.fit_margins). Bei Änderungen an den
-## Positionen unten mitziehen: links 12+330+8, oben 10+92+8, rechts 372+8, unten 150+8.
-const BOARD_MARGINS: Array = [350.0, 110.0, 380.0, 158.0]
+## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
+## Spalte mit Hinweis und Protokoll (12+330+8), oben die Spielerleiste (10+92+8), unten Handkarten,
+## Aktionsleiste und Tastenhinweis (siehe Positionen unten). Rechts ist frei.
+## Auswahlfenster rechts (Handel, Abwerfen …) liegen in der Partie über dem Meer bzw. dem Inselrand, damit
+## die Kamera nicht bei jedem Fenster springt.
+const BOARD_MARGINS: Array = [350.0, 110.0, 12.0, 180.0]
+## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit).
+const BOARD_MARGINS_TUTORIAL: Array = [350.0, 110.0, 380.0, 180.0]
+## Unterer Rand: Tastenhinweis (-30..-4), Aktionsleiste (-108..-40), Handkarten (-170..-112).
+const BAR_TOP := -108.0
+const BAR_BOTTOM := -40.0
+const HAND_TOP := -170.0
+const HAND_BOTTOM := -112.0
 
 var _players_row: HBoxContainer
 var _player_cards: Array = []
@@ -22,6 +31,7 @@ var _hand_title: Label
 var _hand_res: HBoxContainer
 var _hand_dev: Label
 var _action_area: VBoxContainer
+var _bar_area: MarginContainer
 var _hint: Label
 var _toast: Label
 var _toast_timer := 0.0
@@ -66,12 +76,11 @@ func _ready() -> void:
 	prompt_panel.add_child(_prompt)
 	left.add_child(prompt_panel)
 	var log_panel := PanelContainer.new()
-	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.78))
+	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.72))
 	_log = Label.new()
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log.custom_minimum_size = Vector2(306, 0)
-	_log.add_theme_font_size_override("font_size", 18)
-	_log.modulate = Color(1, 1, 1, 0.92)
+	_log.add_theme_font_size_override("font_size", 17)
 	log_panel.add_child(_log)
 	left.add_child(log_panel)
 
@@ -83,35 +92,56 @@ func _ready() -> void:
 	_action_area.offset_top = 112
 	add_child(_action_area)
 
+	# Handkarten als eine schmale Zeile über der Aktionsleiste: Titel, fünf Rohstoffe, Entwicklungskarten.
 	_hand_panel = PanelContainer.new()
 	_hand_panel.anchor_top = 1.0
 	_hand_panel.anchor_bottom = 1.0
+	_hand_panel.anchor_right = 1.0
 	_hand_panel.offset_left = 12
-	_hand_panel.offset_top = -150
-	_hand_panel.offset_bottom = -40
-	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2))
-	var hand_box := VBoxContainer.new()
-	hand_box.add_theme_constant_override("separation", 4)
+	_hand_panel.offset_right = -12
+	_hand_panel.offset_top = HAND_TOP
+	_hand_panel.offset_bottom = HAND_BOTTOM
+	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.94, Color(0, 0, 0, 0), 10, 4))
+	var hand_box := HBoxContainer.new()
+	hand_box.add_theme_constant_override("separation", 10)
 	_hand_title = Label.new()
 	_hand_title.add_theme_font_size_override("font_size", 18)
+	_hand_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hand_box.add_child(_hand_title)
 	_hand_res = HBoxContainer.new()
 	_hand_res.add_theme_constant_override("separation", 6)
 	hand_box.add_child(_hand_res)
 	_hand_dev = Label.new()
-	_hand_dev.add_theme_font_size_override("font_size", 18)
+	_hand_dev.add_theme_font_size_override("font_size", 17)
+	_hand_dev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hand_dev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hand_dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hand_dev.max_lines_visible = 2
 	hand_box.add_child(_hand_dev)
 	_hand_panel.add_child(hand_box)
 	add_child(_hand_panel)
+
+	# Aktionsleiste (ActionBar) über die ganze Breite unten.
+	_bar_area = MarginContainer.new()
+	_bar_area.anchor_top = 1.0
+	_bar_area.anchor_bottom = 1.0
+	_bar_area.anchor_right = 1.0
+	_bar_area.offset_left = 12
+	_bar_area.offset_right = -12
+	_bar_area.offset_top = BAR_TOP
+	_bar_area.offset_bottom = BAR_BOTTOM
+	_bar_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bar_area)
 
 	_hint = Label.new()
 	_hint.anchor_top = 1.0
 	_hint.anchor_bottom = 1.0
 	_hint.anchor_right = 1.0
 	_hint.offset_left = 12
-	_hint.offset_top = -34
+	_hint.offset_top = -30
 	_hint.offset_right = -12
-	_hint.offset_bottom = -6
+	_hint.offset_bottom = -4
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.add_theme_font_size_override("font_size", 18)
 	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -125,8 +155,8 @@ func _ready() -> void:
 	_toast.anchor_bottom = 1.0
 	_toast.offset_left = -330
 	_toast.offset_right = 330
-	_toast.offset_top = -210
-	_toast.offset_bottom = -160
+	_toast.offset_top = HAND_TOP - 62
+	_toast.offset_bottom = HAND_TOP - 12
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast.add_theme_font_size_override("font_size", 22)
@@ -245,7 +275,7 @@ func show_hand(game, p: int) -> void:
 		return
 	_hand_panel.visible = true
 	var pl = game.players[p]
-	_hand_title.text = "Deine Karten – %s" % pl.display_name()
+	_hand_title.text = "Karten %s:" % pl.display_name()
 	for c in _hand_res.get_children():
 		c.queue_free()
 	for r in Res.COUNT:
@@ -278,7 +308,7 @@ func show_hand(game, p: int) -> void:
 	for k in counts:
 		var t: String = k.trim_suffix("*")
 		parts.append("%dx %s%s" % [counts[k], Res.DEV_NAMES[t], " (neu)" if k.ends_with("*") else ""])
-	_hand_dev.text = "Entwicklungskarten: " + (", ".join(parts) if not parts.is_empty() else "keine")
+	_hand_dev.text = "Entwicklung: " + (", ".join(parts) if not parts.is_empty() else "keine")
 
 
 func hide_hand() -> void:
@@ -297,7 +327,7 @@ func set_hint(text: String) -> void:
 
 func add_log(text: String) -> void:
 	_log_lines.append(text)
-	while _log_lines.size() > 7:
+	while _log_lines.size() > 5:
 		_log_lines.pop_front()
 	_log.text = "\n".join(_log_lines)
 
@@ -320,14 +350,19 @@ func toast(text: String, seconds := 2.5) -> void:
 
 # --- Aktionsbereich ------------------------------------------------------------
 
-func set_action(widget: Control) -> void:
-	for c in _action_area.get_children():
-		_action_area.remove_child(c)
-		c.queue_free()
-	if widget:
-		if widget is PanelContainer:
-			widget.add_theme_stylebox_override("panel", wood(ACCENT, 2))
-		_action_area.add_child(widget)
+## Zeigt ein Auswahlfenster rechts (Handel, Abwerfen …) oder – bar = true – eine Aktionsleiste unten.
+## null räumt beide Plätze. Gibt zurück, ob rechts ein Fenster offen ist.
+func set_action(widget: Control, bar := false) -> bool:
+	for area in [_action_area, _bar_area]:
+		for c in area.get_children():
+			area.remove_child(c)
+			c.queue_free()
+	if widget == null:
+		return false
+	if widget is PanelContainer:
+		widget.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.95, Color(0, 0, 0, 0), 10, 6) if bar else wood(ACCENT, 2))
+	(_bar_area if bar else _action_area).add_child(widget)
+	return not bar
 
 
 # --- Überblendungen ---------------------------------------------------------------

@@ -11,20 +11,28 @@ const Res = preload("res://scripts/core/res.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
+const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const NO_DEVICE := -2
 
 const P := Game.Phase
-const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · +: Pause"
+const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
+const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
+const HINT_ROLL := "Es wird gewürfelt … (A: sofort)"
+## Dauer der Würfelanimation zu Zugbeginn (Sekunden); Tests können sie verkürzen.
+const ROLL_SECONDS := 0.9
 ## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
 const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
 var game
 var seats: Array = []  # [{device, people}]
 var options := {}
+var roll_seconds := ROLL_SECONDS
+## Zählt Würfelwürfe, damit ein alter Timer nach einem Zugwechsel nichts mehr auslöst.
+var _roll_token := 0
 var view
 var hud
 var _canvas: CanvasLayer
@@ -151,9 +159,9 @@ func _apply_privacy() -> void:
 		_private_toast = false
 
 
-func _set_widget(w: Control) -> void:
+func _set_widget(w: Control, bar := false) -> void:
 	_widget = w
-	hud.set_action(w)
+	hud.set_action(w, bar)
 
 
 func _clear_interaction() -> void:
@@ -196,9 +204,7 @@ func _advance() -> void:
 			_pick_board("edge", game.valid_road_spots(p), "%s: Setze eine Straße an die neue Siedlung." % _name(p),
 				func(e): _do(game.place_setup_road(e)))
 		P.ROLL:
-			var m = _menu("%s ist am Zug." % _name(p), [{"id": "roll", "text": "Würfeln"}], false)
-			m.confirmed.connect(func(_id): _do(game.roll()))
-			hud.set_prompt("%s: Würfeln." % _name(p))
+			_start_roll(p)
 		P.DISCARD:
 			var need: int = game.discard_needed[p]
 			var picker = _picker()
@@ -223,6 +229,24 @@ func _advance() -> void:
 		P.MAIN:
 			_main_menu()
 	_refresh()
+
+
+## Zugbeginn: Würfel kullern kurz übers Wasser, dann wird von selbst gewürfelt (A würfelt sofort).
+func _start_roll(p: int) -> void:
+	mode = "rolling"
+	_roll_token += 1
+	var token := _roll_token
+	hud.set_prompt("%s würfelt …" % _name(p))
+	hud.set_hint(HINT_ROLL)
+	view.roll_dice()
+	get_tree().create_timer(roll_seconds).timeout.connect(func(): _finish_roll(token))
+
+
+func _finish_roll(token: int) -> void:
+	if token != _roll_token or mode != "rolling" or game == null or game.phase != P.ROLL or is_paused():
+		return
+	_roll_token += 1
+	_do(game.roll())
 
 
 ## Abdeckbild: Karten verstecken, bis der richtige Controller A drückt.
@@ -305,46 +329,81 @@ func _cost_text(c: Array) -> String:
 	return Res.describe(c)
 
 
+## Aktionsleiste des Zugs: alle Aktionen nebeneinander; gesperrte grau mit Grund.
 func _main_menu() -> void:
 	var p: int = game.active
 	var pl = game.players[p]
 	var items: Array = []
 	var road_cost: Array = game.cost_of(p, "road")
-	var road_ok: bool = pl.roads_left > 0 and game.can_afford(p, road_cost) and not game.valid_road_spots(p).is_empty()
-	items.append({"id": "road", "text": "Straße bauen", "enabled": road_ok, "hint": "Kosten: " + _cost_text(road_cost)})
+	var road_why := ""
+	if pl.roads_left <= 0:
+		road_why = "keine Straßen mehr übrig"
+	elif not game.can_afford(p, road_cost):
+		road_why = "zu wenig Rohstoffe"
+	elif game.valid_road_spots(p).is_empty():
+		road_why = "kein freier Platz"
+	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "hint": "Straße bauen – Kosten: " + _cost_text(road_cost)})
 	var set_cost: Array = game.cost_of(p, "settlement")
-	var set_hint := "Kosten: " + _cost_text(set_cost)
+	var set_hint := "Siedlung bauen – Kosten: " + _cost_text(set_cost)
 	if pl.mod("inland_settlement_extra", null) != null:
 		set_hint += " (abseits der Küste +1 Holz)"
-	items.append({"id": "settlement", "text": "Siedlung bauen", "enabled": not game.affordable_settlement_spots(p).is_empty(), "hint": set_hint})
+	var set_why := ""
+	if game.affordable_settlement_spots(p).is_empty():
+		if pl.settlements_left <= 0:
+			set_why = "keine Siedlungen mehr übrig"
+		elif not game.can_afford(p, set_cost):
+			set_why = "zu wenig Rohstoffe"
+		else:
+			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
+	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint})
 	var city_cost: Array = game.cost_of(p, "city")
-	var city_ok: bool = pl.cities_left > 0 and game.can_afford(p, city_cost) and not game.valid_city_spots(p).is_empty()
-	items.append({"id": "city", "text": "Stadt bauen", "enabled": city_ok, "hint": "Kosten: " + _cost_text(city_cost)})
+	var city_why := ""
+	if pl.cities_left <= 0:
+		city_why = "keine Städte mehr übrig"
+	elif not game.can_afford(p, city_cost):
+		city_why = "zu wenig Rohstoffe"
+	elif game.valid_city_spots(p).is_empty():
+		city_why = "keine Siedlung zum Ausbauen"
+	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "hint": "Stadt bauen – Kosten: " + _cost_text(city_cost)})
 	var dev_cost: Array = game.cost_of(p, "dev")
-	items.append({"id": "dev", "text": "Entwicklungskarte kaufen", "enabled": game.can_afford(p, dev_cost) and not game.dev_deck.is_empty(),
-		"hint": "Kosten: %s · noch %d im Stapel" % [_cost_text(dev_cost), game.dev_deck.size()]})
+	var dev_why := ""
+	if game.dev_deck.is_empty():
+		dev_why = "der Stapel ist leer"
+	elif not game.can_afford(p, dev_cost):
+		dev_why = "zu wenig Rohstoffe"
+	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why,
+		"hint": "Entwicklungskarte – Kosten: %s · noch %d im Stapel" % [_cost_text(dev_cost), game.dev_deck.size()]})
 	var can_bank := false
 	for r in Res.COUNT:
 		if pl.res[r] >= game.trade_rate(p, r):
 			can_bank = true
-	items.append({"id": "bank", "text": "Mit Bank / Hafen tauschen", "enabled": can_bank, "hint": "Deine Kurse: " + _rates_text(p)})
-	items.append({"id": "trade", "text": "Mit Spieler handeln", "enabled": pl.card_count() > 0})
+	items.append({"id": "bank", "text": "Bank / Hafen", "enabled": can_bank, "reason": "" if can_bank else "von keinem Rohstoff genug für deinen Kurs",
+		"hint": "Kurse: " + _rates_text(p)})
+	var can_trade: bool = pl.card_count() > 0
+	items.append({"id": "trade", "text": "Handeln", "enabled": can_trade, "reason": "" if can_trade else "du hast keine Karten",
+		"hint": "Mit einem Mitspieler tauschen"})
 	var playable: Array = game.playable_dev_types(p)
-	var play_hint := ""
+	var play_why := ""
 	if pl.dev_played_this_turn:
-		play_hint = "Diesen Zug schon eine Karte ausgespielt."
+		play_why = "diesen Zug schon eine Karte ausgespielt"
 	elif playable.is_empty() and not pl.dev_cards.is_empty():
-		play_hint = "Neue Karten erst ab dem nächsten Zug; Siegpunkte zählen von selbst."
-	items.append({"id": "play", "text": "Entwicklungskarte ausspielen", "enabled": not playable.is_empty(), "hint": play_hint})
+		play_why = "neue Karten erst ab dem nächsten Zug; Siegpunkte zählen von selbst"
+	elif playable.is_empty():
+		play_why = "du hast keine Entwicklungskarte"
+	items.append({"id": "play", "text": "Karte spielen", "enabled": play_why == "", "reason": play_why, "hint": "Entwicklungskarte ausspielen"})
 	var ab: Dictionary = pl.ability()
 	if not ab.is_empty():
 		var reason: String = game.ability_block_reason(p)
-		items.append({"id": "ability", "text": "Fähigkeit: %s" % ab.get("name", ""), "enabled": reason == "",
-			"hint": str(ab.get("text", "")) + ("" if reason == "" else " – " + reason)})
-	items.append({"id": "end", "text": "Zug beenden"})
-	var m = _menu("%s – Würfel: %d" % [_name(p), game.last_roll[0] + game.last_roll[1]], items, false)
-	m.confirmed.connect(_on_main_choice)
-	hud.set_prompt("%s: Handeln, bauen, Karten spielen – dann Zug beenden." % _name(p))
+		items.append({"id": "ability", "text": str(ab.get("name", "Fähigkeit")), "enabled": reason == "", "reason": reason,
+			"hint": str(ab.get("text", ""))})
+	items.append({"id": "end", "text": "Zug beenden", "hint": "Der Nächste ist dran."})
+	mode = "widget"
+	var bar = ActionBar.new()
+	bar.setup("Würfel %d" % (game.last_roll[0] + game.last_roll[1]), items, false)
+	bar.confirmed.connect(_on_main_choice)
+	_set_widget(bar, true)
+	hud.set_hint(HINT_BAR)
+	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
 
 
 func _rates_text(p: int) -> String:
@@ -607,6 +666,9 @@ func close_pause() -> void:
 	# Während der Pause gedrücktes/losgelassenes Y gilt sofort (Option „Karten nur beim Halten“).
 	if game != null and hud != null and mode != "lost":
 		_refresh()
+	# Fiel das Ende der Würfelanimation in die Pause, jetzt würfeln.
+	if mode == "rolling":
+		_finish_roll(_roll_token)
 
 
 # --- Eingaben --------------------------------------------------------------------------
@@ -635,6 +697,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"y" and revealed_for >= 0 and _device_owns(revealed_for, device):
 		_refresh()
 		return
+	# Zoom: wer gerade am Zug ist, zoomt die Insel heran (die Kamera folgt der Auswahl) oder wieder weg.
+	if (cmd == &"lb" or cmd == &"rb") and mode != "cover" and mode != "offer" and _device_owns(mode_player, device):
+		view.zoom_by(-BoardView.ZOOM_STEP if cmd == &"rb" else BoardView.ZOOM_STEP)
+		return
 	match mode:
 		"gameover":
 			if cmd == &"accept" and _device_in_use(device):
@@ -660,6 +726,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"widget":
 			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
 				_widget.handle(cmd)
+		"rolling":
+			if cmd == &"accept" and _device_owns(mode_player, device):
+				_finish_roll(_roll_token)
 
 
 func _on_released(device: int, cmd: StringName) -> void:

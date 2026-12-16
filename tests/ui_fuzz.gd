@@ -287,14 +287,21 @@ func _process(_delta: float) -> void:
 ## Brett vollständig sichtbar: alle Feldecken (echte Kamera) liegen im Bereich, den die Oberfläche frei
 ## lässt (Spielerleiste, linke Spalte, Aktionsmenü, Handkarten), und das Brett füllt ihn gut aus.
 func _board_visible_error(gs) -> String:
-	var cam: Camera3D = gs.view.camera()
 	var size: Vector2 = gs.get_viewport().get_visible_rect().size
 	var m: Array = gs.view.fit_margins
 	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
 	var pts: PackedVector3Array = gs.view.board_points()
-	var b := Rect2(cam.unproject_position(pts[0]), Vector2.ZERO)
-	for p in pts:
-		b = b.expand(cam.unproject_position(p))
+	# Gesamtansicht (ganz herausgezoomt); große Inseln starten näher dran und folgen der Auswahl.
+	var ov: Dictionary = gs.view.overview()
+	var b: Rect2 = gs.view.projected_bounds(pts, ov.position, ov.target, gs.view.camera().fov, size)
+	if gs.view.zoom() >= 1.0:
+		# Bei voller Ansicht muss die echte Kamera genau dort stehen.
+		var cam: Camera3D = gs.view.camera()
+		var real := Rect2(cam.unproject_position(pts[0]), Vector2.ZERO)
+		for p in pts:
+			real = real.expand(cam.unproject_position(p))
+		if real.position.distance_to(b.position) > 2.0 or real.end.distance_to(b.end) > 2.0:
+			return "Kamera steht nicht in der Gesamtansicht: %s statt %s." % [real, b]
 	print("UI_FUZZ Brettausschnitt: Brett %s im freien Bereich %s (Bild %s)" % [b, free, size])
 	if not free.grow(1.0).encloses(b):
 		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [b, free]

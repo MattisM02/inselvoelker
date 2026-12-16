@@ -1501,7 +1501,10 @@ func test_board_fits_free_area() -> void:
 		var bv = BoardView.new()
 		bv._board = g.board
 		var pts: PackedVector3Array = bv.board_points()
-		eq(pts.size(), g.board.hexes.size() * 6, "%s: sechs Ecken je Feld" % preset)
+		var land := 0
+		for h in g.board.hexes:
+			land += 1 if h.land else 0
+		eq(pts.size(), land * 6 + g.board.harbors.size() * 2, "%s: sechs Ecken je Landfeld, Anleger samt Schild je Hafen" % preset)
 		# 1280x720 (auch 1920x1080: gleicher sichtbarer Bereich) und ein breiteres Bild (aspect expand).
 		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
 			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
