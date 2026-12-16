@@ -1082,22 +1082,56 @@ func since_rows(h: int) -> Array:
 				items.append([Stage.icon_tex(key) if Stage != null else null, int(acts[key])])
 		if int(acts.get("stole_you", 0)) > 0:
 			items.append(Stage.CardBack.new() if Stage != null else "Karte")
-			items.append("−%d von dir" % int(acts.stole_you))
+			items.append("−%d" % int(acts.stole_you))
 		var dv: int = game.public_vp(q) - int(rec.vp.get(q, game.public_vp(q)))
 		if dv != 0:
 			items.append(Stage.icon_tex("vp") if Stage != null else "SP")
 			items.append("%+d" % dv)
+		var titles: Array = []
 		for t in rec.titles:
 			if int(t[0]) == q:
-				items.append(str(t[1]))
+				titles.append(str(t[1]))
 		items = items.filter(func(x): return x != null)
-		if not items.is_empty():
-			rows.append({"player": q, "items": items})
+		if not items.is_empty() or not titles.is_empty():
+			rows.append({"player": q, "items": items, "text": since_text(acts, dv, titles)})
 	# Titel, die du verloren hast, stehen bei dem, der sie jetzt hat; eigene Siegpunkte (z. B. durch Titelverlust).
 	var dme: int = game.public_vp(h) - int(rec.vp.get(h, game.public_vp(h)))
 	if dme != 0:
-		rows.append({"player": h, "items": [Stage.icon_tex("vp") if Stage != null else "SP", "%+d" % dme]})
+		rows.append({"player": h, "items": [Stage.icon_tex("vp") if Stage != null else "SP", "%+d" % dme],
+			"text": since_text({}, dme, [])})
 	return rows
+
+
+## Kurze Textzeile zu einer Zeile der Tafel „Seit deinem Zug“ (für Neulinge, die die Symbole noch nicht lesen),
+## z. B. „baut Stadt, 2 Straßen · handelt · +1 SP“.
+static func since_text(acts: Dictionary, dv: int, titles: Array) -> String:
+	var parts: Array[String] = []
+	var built: Array[String] = []
+	for b in [["settlement", "Siedlung", "Siedlungen"], ["city", "Stadt", "Städte"], ["road", "Straße", "Straßen"]]:
+		var n := int(acts.get(b[0], 0))
+		if n == 1:
+			built.append(b[1])
+		elif n > 1:
+			built.append("%d %s" % [n, b[2]])
+	if not built.is_empty():
+		parts.append("baut " + ", ".join(built))
+	var nt := int(acts.get("trade", 0))
+	if nt > 0:
+		parts.append("handelt" if nt == 1 else "handelt %d×" % nt)
+	var db := int(acts.get("dev_bought", 0))
+	if db > 0:
+		parts.append("kauft Entwicklungskarte" if db == 1 else "kauft %d Entwicklungskarten" % db)
+	var dp := int(acts.get("dev_played", 0))
+	if dp > 0:
+		parts.append("spielt Entwicklungskarte" if dp == 1 else "spielt %d Entwicklungskarten" % dp)
+	var st := int(acts.get("stole_you", 0))
+	if st > 0:
+		parts.append("stiehlt dir eine Karte" if st == 1 else "stiehlt dir %d Karten" % st)
+	for t in titles:
+		parts.append("holt " + str(t))
+	if dv != 0:
+		parts.append("%+d SP" % dv)
+	return " · ".join(parts)
 
 
 ## Vor dem eigenen Wurf: Tafel zeigen, wenn seit dem letzten eigenen Zug etwas passiert ist; true = offen.

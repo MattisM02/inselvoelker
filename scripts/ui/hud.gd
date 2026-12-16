@@ -15,7 +15,6 @@ const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
-const DiceColumn = preload("res://scripts/ui/dice_column.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
@@ -34,8 +33,8 @@ const MEDALLION_POS := Vector2(6, 3)
 const MEDALLION_PX := 58.0
 const CARD_POS := Vector2(20, 52)
 const CARD_PX := Vector2(30, 38)
-## Breite links: Spielerspalte (10 + 236 + 8 am Zug), offene Rohstoffe (4 + Spalte) und Würfelspalte (+ Abstand).
-const LEFT_UI := 10.0 + 236.0 + 8.0 + 4.0 + 47.0 + 4.0 + 111.0 + 8.0
+## Breite links: Spielerspalte (10 + 236 + 8 am Zug) und offene Rohstoffe (4 + Spalte + Abstand).
+const LEFT_UI := 10.0 + 236.0 + 8.0 + 4.0 + 47.0 + 8.0
 ## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
 ## Spielerspalte (10+236+8 am Zug +6), oben das Hinweisband, unten Hand und Aktionsleiste (BAR_TOP).
 ## Dialoge erscheinen unten rechts an Stelle der Aktionsleiste (dort liegt meist Meer).
@@ -65,10 +64,6 @@ var _players_row: Control
 var _res_strips: Array = []
 ## Option „Rohstoffe offen“ (Standard an); aus = klassisch verdeckt, nur die Kartenzahl auf der Tafel.
 var open_res := true
-## Dezente Würfelzahl-Spalte (was der Spieler am Zug bei welcher Zahl bekommt), rechts der Leisten.
-var _dice_col: Control
-var _dice_col_sig: Array = []
-var _roll_key: Array = []
 ## Angebot: Farben der Spuren, Kartengröße, Knöpfe (für die Maus) und der Knopf unter der Maus.
 const OFFER_CARD := Vector2(52, 72)
 const OFFER_LANE_W := 340.0
@@ -427,6 +422,22 @@ func player_name(i: int) -> String:
 	return _game.players[i].short_name()
 
 
+## Name auf der Spielertafel: Menschen mit ihrem Namen, Computer mit Volk (sonst sähe man dreimal „Computer“).
+## „Computer – Bergvolk“ wie im Protokoll, wenn es passt, sonst „Bergvolk (PC)“, notfalls etwas kleiner.
+## Rückgabe {text, px}.
+static func tile_name(p, width: float, px: int) -> Dictionary:
+	if not p.is_computer():
+		return {"text": p.short_name(), "px": px}
+	var font: Font = UITheme.font_title()
+	var tries: Array = [[p.display_name(), px], ["%s (PC)" % p.people_name(), px]]
+	for d in [1, 2]:
+		tries.append(["%s (PC)" % p.people_name(), px - d])
+	for t in tries:
+		if font == null or font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, t[1]).x <= width:
+			return {"text": t[0], "px": t[1]}
+	return {"text": p.people_name(), "px": px}
+
+
 func prewarm(game) -> void:
 	_game = game
 	# Holzbilder braucht das Spiel nicht mehr (Banner und Tafeln sind StyleBoxFlat aus dem UI-Kit).
@@ -453,7 +464,6 @@ func update_players(game) -> void:
 	_player_count = n
 	_active = int(game.active)
 	_update_res_strips(game)
-	_update_dice_column(game)
 	for p in game.players:
 		var sig := _tile_sig(game, p)
 		if sig == _tile_sigs[p.index]:
@@ -485,27 +495,6 @@ func _update_res_strips(game) -> void:
 		var strip: Control = _res_strips[i]
 		strip.position = _players_row.position + _tile_pos(i) + Vector2(TILE.x + 4.0, (TILE.y - strip.size.y) * 0.5)
 		strip.set_counts(game.players[i].res)
-
-
-func _update_dice_column(game) -> void:
-	if _dice_col == null:
-		_dice_col = DiceColumn.new()
-		_dice_col.name = "Wuerfelspalte"
-		_players_row.add_sibling(_dice_col)
-	var x := TILE.x + ACTIVE_SHIFT + 8.0 + (ResStrip.SIZE.x + 4.0 if open_res else 0.0)
-	_dice_col.position = _players_row.position + Vector2(x, 0)
-	var p := int(game.active)
-	var sig := [p, game.buildings.hash(), game.storm_hex]
-	if sig != _dice_col_sig:
-		_dice_col_sig = sig
-		_dice_col.set_player(game, p)
-	# Neu gewürfelt (nicht 7): Zahl kurz hervorheben.
-	var key := [game.turn_number, game.last_roll]
-	var sum := int(game.last_roll[0]) + int(game.last_roll[1])
-	if key != _roll_key:
-		if not _roll_key.is_empty() and sum >= 2 and sum != 7:
-			_dice_col.highlight(sum)
-		_roll_key = key
 
 
 ## Für Effekte: Bildpunkt der offenen Münze von Rohstoff r bei Spieler i (sonst der Kartenrücken).
@@ -553,22 +542,25 @@ func _player_tile(game, p) -> Control:
 	tile.add_child(card)
 
 	var name_l := Label.new()
-	# Spielername (Computer: „Computer“); das Volk zeigt das Medaillon, der Name steht klein darunter.
-	name_l.text = "Computer" if p.is_computer() else p.short_name()
+	# Spielername; Computer heißen wie im Protokoll „Computer – Bergvolk“, passt das nicht, kurz „Bergvolk (PC)“.
+	var tn := tile_name(p, TILE.x - 78, 15)
+	name_l.text = tn.text
 	name_l.tooltip_text = p.display_name()
 	name_l.position = Vector2(72, 2)
 	name_l.size = Vector2(TILE.x - 78, 22)
 	name_l.clip_text = true
 	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_l.add_theme_font_override("font", UITheme.font_title())
-	name_l.add_theme_font_size_override("font_size", 15)
+	name_l.add_theme_font_size_override("font_size", int(tn.px))
 	name_l.add_theme_color_override("font_color", UITheme.GOLD if is_active else UITheme.PARCHMENT)
 	tile.add_child(name_l)
 
 	var row := HBoxContainer.new()
 	row.position = Vector2(72, 27)
 	row.add_theme_constant_override("separation", 5)
-	row.add_child(_plaque("stern", str(game.public_vp(p.index)), 22, true))
+	var vp_plaque := _plaque("stern", str(game.public_vp(p.index)), 22, true)
+	vp_plaque.name = "VpPlaque"
+	row.add_child(vp_plaque)
 	row.add_child(_plaque("karten", str(p.dev_cards.size()), 16))
 	row.add_child(_plaque("schild", str(p.played_guards), 16))
 	tile.add_child(row)
@@ -1449,6 +1441,19 @@ func player_anchor(i: int) -> Vector2:
 	if r.size == Vector2.ZERO:
 		return Vector2.INF
 	return r.position + CARD_POS + CARD_PX * 0.5
+
+
+## Für Effekte: Bildschirmrechteck der Siegpunkt-Plakette auf der Tafel von Spieler i („+1 SP“ steigt dort auf,
+## nicht zwischen zwei Tafeln). Vor dem ersten Layout aus den Tafelmaßen geschätzt.
+func vp_rect(i: int) -> Rect2:
+	var r := player_rect(i)
+	if r.size == Vector2.ZERO:
+		return Rect2()
+	if i < _players_row.get_child_count():
+		var pl := _players_row.get_child(i).find_child("VpPlaque", true, false) as Control
+		if pl != null and pl.size != Vector2.ZERO:
+			return Rect2(r.position + (pl.get_global_position() - _players_row.get_child(i).get_global_position()), pl.size)
+	return Rect2(r.position + Vector2(72, 27), Vector2(52, 30))
 
 
 ## Für Effekte: Bildschirmrechteck der eigenen Hand (leer, wenn sie verborgen ist).

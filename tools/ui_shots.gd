@@ -119,6 +119,30 @@ func _run() -> void:
 	await _shot("ertrag")
 	ys.finish()
 	await _frames(10)
+	# QA2 S4: Würfelsumme mit Einsen („1 + 1 = 2“, nicht mehr „I + I“).
+	ys.start({"sum": 2, "dice": [1, 1], "player": 0})
+	ys.set_gains([[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]])
+	await _frames(45)
+	await _shot("summe_eins")
+	ys.finish()
+	await _frames(10)
+	# QA2 S2: „Seit deinem Zug“ mit Textzeile unter den Symbolen.
+	gs._since_reset(0)
+	var rec: Dictionary = gs._since[0]
+	rec.acts = {1: {"city": 1, "road": 2}, 2: {"trade": 1, "stole_you": 1}, 3: {"settlement": 1, "dev_bought": 1}}
+	rec.vp[1] = int(rec.vp[1]) - 1
+	rec.vp[3] = int(rec.vp[3]) - 1
+	gs.fx.bot_stage.show_summary(0, gs.since_rows(0), gs._kind_for(0))
+	await _frames(20)
+	await _shot("seit_deinem_zug")
+	gs.fx.bot_stage.hide_summary()
+	gs._since_reset(0)
+	await _frames(10)
+	# QA2 S5: „+1 SP“ auf der Tafel des Spielers (hier Spieler 2), mitten im Aufsteigen.
+	gs.fx._cheer(1, 1)
+	await _frames(25)
+	await _shot("punkt")
+	await _frames(150)
 	# Kosten: Siedlung bezahlbar, Stadt und Karte nicht (fehlende Rohstoffe rot markiert), Stadt gewählt.
 	var keep: Array = g.players[0].res.duplicate()
 	g.players[0].res = [1, 1, 0, 1, 1]

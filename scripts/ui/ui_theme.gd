@@ -24,8 +24,10 @@ const FONT_SIZE_SMALL := 18
 const FONT_SIZE_TITLE := 46
 
 ## Schriften (SIL OFL, Lizenzen in assets/fonts/): Alegreya für Text, Cinzel Decorative für Titel.
+## Die Titelschrift ist Cinzel Decorative ohne Ziffern (tools/make_title_font.py): Deren 1 sieht aus wie ein I
+## („I + I = 2“); Ziffern kommen deshalb aus dem ersten Rückfall font_bold().
 const FONT_BODY_PATH := "res://assets/fonts/Alegreya-Variable.ttf"
-const FONT_TITLE_PATH := "res://assets/fonts/CinzelDecorative-Bold.ttf"
+const FONT_TITLE_PATH := "res://assets/fonts/InselTitel-Bold.ttf"
 ## Symbole, die Alegreya nicht hat (z. B. die Stick-Pfeile ⯇ ⯈), kommen aus Noto Sans Symbols 2.
 const FONT_SYMBOLS_PATH := "res://assets/fonts/NotoSansSymbols2-Regular.ttf"
 ## Stick-Pfeile für Texte („⯇ Normal ⯈“). Nicht ◀ ▶: Die hat Alegreya selbst, aber winzig.
@@ -73,6 +75,9 @@ static func _font(kind: String) -> Font:
 	if kind == "title":
 		fv.base_font = load(FONT_TITLE_PATH)
 		fv.fallbacks = [font_bold(), load(FONT_SYMBOLS_PATH), ThemeDB.fallback_font]
+		# Die Ziffern kommen aus dem Rückfall; dessen eigene Merkmale gelten dort nicht, darum hier Versalziffern.
+		var tst := TextServerManager.get_primary_interface()
+		fv.opentype_features = {tst.name_to_tag("lnum"): 1}
 	else:
 		fv.base_font = load(FONT_BODY_PATH)
 		var ts := TextServerManager.get_primary_interface()
