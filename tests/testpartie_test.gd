@@ -182,6 +182,9 @@ func test_full_game() -> void:
 		if (gs.mode == "rolling" or gs.mode == "throwing") and gs.is_bot(gs.mode_player):
 			saw_bot_mode = true  # Bots würfeln sichtbar (auch beim Startwurf)
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"start_wait":
 				saw_start_wait = true
 			"bot":
@@ -283,6 +286,19 @@ func test_debug_win_and_hotseat() -> void:
 	eq(gs.single_human(), -1, "Hot-Seat: kein Einzelmensch")
 	# Startwurf: reihum würfeln, ohne Abdeckbild (nichts Geheimes), dann steht die Reihenfolge fest.
 	eq(gs.game.phase, Game.Phase.START_ROLL, "Hot-Seat: erst der Startwurf")
+	# Vor dem Startwurf stellen sich alle vor; im Hot-Seat bestätigt die Tastatur jeden Platz einzeln.
+	eq(gs.mode, "intro", "Hot-Seat: Vorstellung vor dem Startwurf")
+	eq(gs.intro.entries.size(), 3, "Vorstellung zeigt alle Plätze")
+	eq(str(gs.intro.entries[1].name), "Spieler 2", "Hot-Seat: Standardname")
+	check(bool(gs.intro.entries[0].shared), "Hot-Seat: Plätze teilen sich das Gerät")
+	eq(str(gs.intro.entries[0].device_text), "teilen sich die Tastatur", "Geteiltes Gerät deutlich genannt")
+	for k in 3:
+		press(&"accept")
+	eq(gs.game.phase, Game.Phase.START_ROLL, "Vorstellung: erst nach allen Bestätigungen weiter")
+	for k in 120:
+		if gs.mode == "rolling":
+			break
+		await get_tree().process_frame
 	eq(gs.mode, "rolling", "Startwurf ohne Abdeckbild")
 	await frames(2)  # Hauptmenü erst abbauen lassen, sonst reagiert es noch auf A
 	var rolled_by: Array = []
@@ -443,6 +459,8 @@ func test_duo_build_and_lobby() -> void:
 	var b1: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1}, rng)
 	eq(b1[0].size(), 3, "mindestens 3 Plätze")
 	var same: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1, "people": "bergvolk", "people2": "bergvolk"}, rng)
+	var named: Array = TestSetup.build(3, {"mode": "duo", "opponents": 1, "name": "Anna"}, rng)
+	eq([str(named[0][0].name), str(named[0][1].name), str(named[0][2].name)], ["Anna", "Spieler 2", ""], "Testpartie: Namen in den Plätzen")
 	check(same[0][0].people != same[0][1].people, "zwei Menschen nie mit demselben Volk")
 	# Einstellungstafel: Zeile „Volk Spieler 2“ nur im Modus zu zweit, Gegner dort 1 oder 2.
 	var t = TestSetup.new()
@@ -462,8 +480,26 @@ func test_duo_build_and_lobby() -> void:
 	var started := []
 	lobby.start_requested.connect(func(s2, _o): started.append(s2))
 	lobby.handle_pressed(0, &"accept")
+	# Noch nicht bereit: ⯅ öffnet die Namenstafel (statt eines weiteren Menschen); Name tippen und übernehmen.
 	lobby.handle_pressed(0, &"up")
 	eq(lobby._seats.size(), 1, "erst bereit melden, dann weiterer Mensch")
+	check(lobby.is_naming(), "⯅ öffnet die Namenstafel")
+	eq(lobby.seat_name(0), "Spieler 1", "Vorschlag Spieler 1")
+	lobby.handle_pressed(1, &"accept")
+	eq(lobby._seats.size(), 1, "anderes Gerät wartet, solange die Tafel offen ist")
+	for k in "Anna":
+		lobby._editor.press(k)
+	lobby.handle_pressed(0, &"start")
+	check(not lobby.is_naming(), "Start übernimmt den Namen")
+	eq(lobby.seat_name(0), "Anna", "Name in der Lobby")
+	lobby.handle_pressed(0, &"up")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	lobby.handle_pressed(0, &"back")
+	check(not lobby.is_naming(), "B auf leerem Feld schließt ohne Änderung")
+	eq(lobby.seat_name(0), "Anna", "abgebrochen: Name bleibt")
 	lobby.handle_pressed(0, &"accept")
 	lobby.handle_pressed(0, &"up")
 	eq(lobby._seats.size(), 2, "zweiter Menschenplatz am selben Controller")
@@ -486,6 +522,7 @@ func test_duo_build_and_lobby() -> void:
 				eq(st.device, 0, "Mensch am Controller 0")
 		eq(humans, 2, "zwei Menschen")
 		eq(started[0].size(), 3, "drei Plätze")
+		eq([str(started[0][0].name), str(started[0][1].name), str(started[0][2].name)], ["Anna", "Spieler 2", ""], "Namen an die Partie (Computer ohne Namen)")
 	lobby.queue_free()
 
 
@@ -500,6 +537,17 @@ func test_duo_full_game() -> void:
 	eq(menu.page, "test", "Tafel zu zweit offen")
 	eq(menu._widget.values.mode, "duo", "Modus zu zweit vorgewählt")
 	menu._widget.values.opponents = 2
+	# Namen über die Tafel: Zeile „Name Spieler 1“ öffnet die Bildschirmtastatur.
+	var tw = menu._widget
+	tw._index = tw.rows().find("name")
+	press(&"accept")
+	check(tw.is_naming(), "Tafel zu zweit: Namenstafel offen")
+	for k in "Anna":
+		tw._editor.press(k)
+	press(&"start")
+	eq(tw.name_for("name"), "Anna", "Name Spieler 1 übernommen")
+	tw.values.name2 = "Ben"
+	tw._index = tw.rows().find("start")
 	press(&"accept")
 	if not check(await wait_screen("game"), "Partie zu zweit startet aus dem Hauptmenü"):
 		return
@@ -509,6 +557,17 @@ func test_duo_full_game() -> void:
 	eq(gs.seats.size(), 4, "2 Menschen + 2 Computer")
 	check(not gs.is_bot(0) and not gs.is_bot(1) and gs.is_bot(2) and gs.is_bot(3), "Plätze 1 und 2 Menschen")
 	check(not gs.is_test(), "keine Testhilfen zu zweit")
+	# Vorstellung vor dem Startwurf: Namen, Völker und der geteilte Controller.
+	eq(gs.mode, "intro", "zu zweit: Vorstellung vor dem Startwurf")
+	if gs.intro != null:
+		var e: Array = gs.intro.entries
+		eq([str(e[0].name), str(e[1].name), str(e[2].name)], ["Anna", "Ben", "Computer"], "Vorstellung: Namen")
+		check(bool(e[0].shared) and bool(e[1].shared) and not bool(e[2].shared), "Vorstellung: zwei teilen sich ein Gerät")
+		check(str(e[0].device_text).begins_with("teilen sich"), "Vorstellung: „teilen sich …“ (%s)" % e[0].device_text)
+	eq(gs.hud.player_name(0), "Anna", "hud.player_name: Mensch")
+	eq(gs.hud.player_name(2), "Computer – %s" % gs.game.players[2].people_name(), "hud.player_name: Computer nach Volk")
+	eq(gs.game.players[1].display_name(), "Ben – %s" % gs.game.players[1].people_name(), "voller Name mit Volk")
+	var cover_named := false
 	var me := Bot.new(77)
 	var covers := {}
 	var offer_covers := 0
@@ -528,6 +587,9 @@ func test_duo_full_game() -> void:
 		await get_tree().process_frame
 		var g = gs.game
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"bot":
 				if gs.revealed_for >= 0:
 					peeked = true
@@ -536,6 +598,8 @@ func test_duo_full_game() -> void:
 				if gs.revealed_for >= 0:
 					peeked = true
 				covers[gs.mode_player] = true
+				if gs.hud._overlay_title.text.begins_with(gs.game.players[gs.mode_player].display_name()) or gs.hud._overlay_title.text.contains(gs.game.players[gs.mode_player].display_name()):
+					cover_named = true
 				if g.phase == Game.Phase.TRADE_PENDING:
 					offer_covers += 1
 				if g.phase == Game.Phase.DISCARD:
@@ -583,6 +647,7 @@ func test_duo_full_game() -> void:
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Partie zu zweit läuft bis zum Sieg (%d Frames)" % frame)
 	check(covers.has(0) and covers.has(1), "Abdeckbild vor dem Zug beider Menschen")
 	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
+	check(cover_named, "Abdeckbild nennt Name und Volk („Anna – …“)")
 	check(offers_answered >= 1, "Angebot beantwortet")
 	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab")
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.

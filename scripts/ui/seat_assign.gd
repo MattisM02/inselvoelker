@@ -4,6 +4,7 @@ extends Control
 ## anderen freien Volk, A bestätigt. Ein bestätigtes Gerät nimmt mit ⯅ ein weiteres Volk (zu zweit an einem
 ## Controller), B gibt das zuletzt genommene Volk wieder frei. Computer-Plätze bleiben Computer.
 ## Sind alle Menschen-Völker bestätigt, startet die Partie (done). B ohne eigenes Volk: zurück (cancelled).
+## Y ändert den Namen des eigenen (zuletzt genommenen) Volks über die Bildschirmtastatur.
 
 signal done(seats: Array)
 signal cancelled
@@ -11,15 +12,22 @@ signal cancelled
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
+const NameEntry = preload("res://scripts/ui/name_entry.gd")
+const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const BOT_DEVICE := -10
 
-## Gespeicherte Plätze: [{people, bot, name}] in Sitzreihenfolge.
+## Gespeicherte Plätze: [{people, bot, name}] in Sitzreihenfolge (name = Spielername, bei Computern leer).
 var seats: Array = []
 ## Platz -> {device, locked}
 var claims := {}
 var _row: HBoxContainer
 var _hint: Label
 var _finished := false
+var _people_names := {}
+var _editor = null
+var _editor_seat := -1
+var _editor_device := 0
 
 
 func _init() -> void:
@@ -50,11 +58,54 @@ func _init() -> void:
 
 func _ready() -> void:
 	InputRouter.pressed.connect(handle_pressed)
+	InputRouter.pointer_moved.connect(_on_pointer)
+	var peoples := TestSetup.load_peoples()
+	for id in peoples:
+		_people_names[id] = str(peoples[id].get("name", id))
 
 
 func _exit_tree() -> void:
 	if InputRouter.pressed.is_connected(handle_pressed):
 		InputRouter.pressed.disconnect(handle_pressed)
+		InputRouter.pointer_moved.disconnect(_on_pointer)
+
+
+func _on_pointer(pos: Vector2) -> void:
+	if _editor != null and _editor_device == InputRouter.KEYBOARD:
+		var cmd: StringName = _editor.hover(pos)
+		if cmd != &"":
+			InputRouter.claim_pointer(cmd)
+
+
+## Spielername von Platz i (Computer: „Computer“).
+func seat_name(i: int) -> String:
+	if bool(seats[i].get("bot", false)):
+		return "Computer"
+	var n := str(seats[i].get("name", ""))
+	return n if n != "" else PlayerNames.default_name(i)
+
+
+func is_naming() -> bool:
+	return _editor != null
+
+
+func _open_name(seat: int, device: int) -> void:
+	_editor = NameEntry.new()
+	_editor_seat = seat
+	_editor_device = device
+	_editor.setup("Name für %s" % _people_names.get(str(seats[seat].get("people", "")), ""), seat_name(seat), PlayerNames.default_name(seat))
+	_editor.done.connect(func(n: String):
+		seats[_editor_seat].name = n
+		_close_name())
+	_editor.cancelled.connect(_close_name)
+	add_child(_editor)
+
+
+func _close_name() -> void:
+	if _editor != null and is_instance_valid(_editor):
+		_editor.queue_free()
+	_editor = null
+	_render()
 
 
 func setup(saved_seats: Array) -> void:
@@ -87,6 +138,10 @@ func _mine(device: int) -> Array:
 func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or _finished:
 		return
+	if _editor != null:
+		if device == _editor_device:
+			_editor.handle(cmd)
+		return
 	var mine := _mine(device)
 	var pending := -1
 	for i in mine:
@@ -102,6 +157,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"up":
 			if pending < 0 and not mine.is_empty():
 				_take(device)
+		&"y":
+			if not mine.is_empty():
+				_open_name(pending if pending >= 0 else int(mine[-1]), device)
+				return
 		&"left", &"right":
 			if pending >= 0:
 				var free := _free_humans()
@@ -155,6 +214,7 @@ func result() -> Array:
 	for i in seats.size():
 		var s: Dictionary = seats[i].duplicate()
 		s.device = int(claims[i].device) if claims.has(i) else BOT_DEVICE
+		s.name = "" if bool(s.get("bot", false)) else seat_name(i)
 		out.append(s)
 	return out
 
@@ -172,6 +232,8 @@ func _render() -> void:
 	if free > 0:
 		parts.append("Controller (oder Tastatur): A drücken, ⯇ ⯈ Volk wählen, A bestätigen")
 		parts.append("⯅: weiteres Volk am selben Controller")
+	if not claims.is_empty():
+		parts.append("Y: Name ändern")
 	parts.append("B: zurück")
 	_hint.text = "  ·  ".join(parts)
 
@@ -194,12 +256,18 @@ func _card(i: int) -> Control:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	box.add_child(tr)
 	var name_l := Label.new()
-	name_l.text = str(s.get("name", s.get("people", "")))
+	name_l.text = seat_name(i)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.add_theme_font_override("font", UITheme.font_bold())
 	name_l.add_theme_font_size_override("font_size", 22)
 	name_l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(name_l)
+	var volk := Label.new()
+	volk.text = str(_people_names.get(str(s.get("people", "")), s.get("people", "")))
+	volk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	volk.add_theme_font_size_override("font_size", 18)
+	volk.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	box.add_child(volk)
 	var who := Label.new()
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

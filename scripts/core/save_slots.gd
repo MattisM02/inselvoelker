@@ -131,7 +131,7 @@ static func delete(slot: int) -> void:
 static func make_meta(g, seats: Array) -> Dictionary:
 	var pl: Array = []
 	for p in g.players:
-		pl.append({"people": p.people_id, "name": p.display_name(), "vp": g.public_vp(p.index),
+		pl.append({"people": p.people_id, "name": p.display_name(), "player": p.short_name() if not p.is_computer() else "Computer", "vp": g.public_vp(p.index),
 			"bot": bool(seats[p.index].get("bot", false)) if p.index < seats.size() else false})
 	var tiles: Array = []
 	for h in g.board.hexes:

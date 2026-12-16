@@ -3,7 +3,12 @@ extends RefCounted
 
 const Res = preload("res://scripts/core/res.gd")
 
+## Name für Computergegner (player_name); angezeigt als „Computer – <Volk>“.
+const BOT_NAME := "Computer"
+
 var index := 0
+## Spielername („Anna“, BOT_NAME für Computer); "" = nur der Volksname (Tutorial, Tests).
+var player_name := ""
 var people_id := ""
 var people: Dictionary = {}
 var res: Array = Res.empty()
@@ -18,8 +23,27 @@ var ability_used_this_turn := false
 var dev_played_this_turn := false
 
 
-func display_name() -> String:
+## Name des Volks („Seefahrerbund“).
+func people_name() -> String:
 	return str(people.get("name", "Spieler %d" % (index + 1)))
+
+
+## Voller Name für Texte: „Anna – Seefahrerbund“, „Computer – Bergvolk“ oder nur der Volksname.
+func display_name() -> String:
+	if player_name == "":
+		return people_name()
+	return "%s – %s" % [player_name, people_name()]
+
+
+## Kurzer Name: „Anna“; Computer heißen nach Volk („Computer – Bergvolk“), ohne Namen der Volksname.
+func short_name() -> String:
+	if player_name == "" or player_name == BOT_NAME:
+		return display_name()
+	return player_name
+
+
+func is_computer() -> bool:
+	return player_name == BOT_NAME
 
 
 func color() -> Color:

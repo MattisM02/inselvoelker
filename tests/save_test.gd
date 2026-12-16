@@ -89,6 +89,9 @@ func _play(gs, cond: Callable, me) -> int:
 		await get_tree().process_frame
 		var g = gs.game
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"cover":
 				press(&"accept")
 			"board":

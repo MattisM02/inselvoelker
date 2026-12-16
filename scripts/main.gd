@@ -228,7 +228,17 @@ func show_assign(slot: int) -> void:
 	add_child(_lobby_layer)
 	var assign = SeatAssign.new()
 	_lobby_layer.add_child(assign)
-	assign.setup(info.data.seats)
+	# Spielernamen aus dem Zustand (ältere Spielstände ohne Namen: Vorschlag „Spieler N“).
+	var players: Array = info.data.get("state", {}).get("players", [])
+	var saved: Array = []
+	for i in info.data.seats.size():
+		var s: Dictionary = info.data.seats[i].duplicate()
+		var pn := ""
+		if i < players.size() and players[i] is Dictionary:
+			pn = str(players[i].get("player_name", ""))
+		s.name = "" if bool(s.get("bot", false)) or pn == "Computer" else pn
+		saved.append(s)
+	assign.setup(saved)
 	assign.cancelled.connect(_show_menu.call_deferred)
 	assign.done.connect(func(seats: Array): _start_loaded.call_deferred(seats, info.data, slot))
 	if assign.all_assigned() or assign.humans().is_empty():

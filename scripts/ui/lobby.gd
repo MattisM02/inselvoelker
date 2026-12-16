@@ -25,6 +25,8 @@ const ControllerType := preload("res://scripts/ui/controller_type.gd")
 const Pointer := preload("res://scripts/ui/pointer.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
+const PlayerNames := preload("res://scripts/core/player_names.gd")
+const NameEntry := preload("res://scripts/ui/name_entry.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
 const MAX_SEATS := 4
@@ -56,6 +58,10 @@ var countdown := -1.0
 ## Start/+ startet weiterhin sofort.
 var auto_cancelled := false
 var _started := false
+## Offene Namenstafel (NameEntry) und wem sie gehört; null = keine.
+var _editor = null
+var _editor_seat := -1
+var _editor_device := 0
 
 var _cards: Array = []
 var _board_label: Label
@@ -95,6 +101,7 @@ func _exit_tree() -> void:
 
 ## Leert alle Plätze und Optionen (z. B. nach einer beendeten Partie).
 func reset() -> void:
+	close_name_entry()
 	_seats.clear()
 	_started = false
 	countdown = -1.0
@@ -108,7 +115,8 @@ func reset() -> void:
 func get_seats() -> Array:
 	var out: Array = []
 	for s in _seats:
-		out.append({"device": s.device, "people": _people_ids[s.idx], "bot": bool(s.get("bot", false))})
+		out.append({"device": s.device, "people": _people_ids[s.idx], "bot": bool(s.get("bot", false)),
+			"name": "" if s.get("bot", false) else seat_name(out.size())})
 	return out
 
 
@@ -132,6 +140,49 @@ func human_count() -> int:
 		if not s.get("bot", false):
 			n += 1
 	return n
+
+
+# --- Namen -----------------------------------------------------------------------
+
+## Name von Platz i: selbst gewählt oder „Spieler i+1“; Computer heißen „Computer“.
+func seat_name(i: int) -> String:
+	if i < 0 or i >= _seats.size():
+		return ""
+	if _seats[i].get("bot", false):
+		return "Computer"
+	var n := str(_seats[i].get("name", ""))
+	return n if n != "" else PlayerNames.default_name(i)
+
+
+## Namenstafel für Platz seat öffnen (nur solange er noch nicht bereit ist).
+func open_name_entry(seat: int) -> void:
+	if seat < 0 or seat >= _seats.size() or _seats[seat].get("bot", false):
+		return
+	close_name_entry()
+	_editor = NameEntry.new()
+	_editor_seat = seat
+	_editor_device = int(_seats[seat].device)
+	_editor.setup("Name für %s – %s" % [seat_name(seat), _people_name(_seats[seat].idx)],
+		str(_seats[seat].get("name", "")), PlayerNames.default_name(seat))
+	_editor.done.connect(func(n: String):
+		if _editor_seat >= 0 and _editor_seat < _seats.size():
+			_seats[_editor_seat].name = "" if n == PlayerNames.default_name(_editor_seat) else n
+		close_name_entry())
+	_editor.cancelled.connect(close_name_entry)
+	add_child(_editor)
+	Audio.play("ui_confirm", -6.0)
+
+
+func close_name_entry() -> void:
+	if _editor != null and is_instance_valid(_editor):
+		_editor.queue_free()
+	_editor = null
+	_editor_seat = -1
+	_refresh()
+
+
+func is_naming() -> bool:
+	return _editor != null
 
 
 # --- Mehrere Menschen an einem Gerät -------------------------------------------
@@ -286,6 +337,11 @@ func _apply_defaults() -> void:
 func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
 		return
+	if _editor != null:
+		# Namenstafel offen: nur ihr Gerät tippt, die anderen warten kurz.
+		if device == _editor_device:
+			_editor.handle(cmd)
+		return
 	var seat := _seat_for(device, cmd)
 	if seat < 0:
 		if cmd in JOIN_CMDS:
@@ -327,6 +383,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"x":
 			add_bot()
 		&"up":
+			# Noch nicht bereit: ⯅ ändert den Namen; bereit: weiterer Mensch am selben Gerät.
+			if not _seats[seat].locked and not _seats[seat].get("bot", false):
+				open_name_entry(seat)
+				return
 			add_shared_human(device)
 		&"down":
 			remove_shared_human(device)
@@ -345,6 +405,12 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 ## Volk, ein Klick auf die eigene Karte meldet bereit; bereit wechselt der Gastgeber per Klick die Brettgröße.
 func handle_pointer(pos: Vector2) -> void:
 	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
+		return
+	if _editor != null:
+		if _editor_device == KEYBOARD:
+			var cmd: StringName = _editor.hover(pos)
+			if cmd != &"":
+				InputRouter.claim_pointer(cmd)
 		return
 	var seat := _seat_for(KEYBOARD, &"left")
 	if seat < 0:
@@ -366,7 +432,7 @@ func handle_pointer(pos: Vector2) -> void:
 
 ## Taste ohne Befehl (Stickdruck, Home …): ein freies Gerät tritt bei.
 func _on_any_button(device: int) -> void:
-	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
+	if not is_visible_in_tree() or _people_ids.is_empty() or _started or _editor != null:
 		return
 	for s in _seats:
 		if s.device == device:
@@ -398,7 +464,7 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			return first_unlocked  # -1 => neuen Platz belegen (nur Debug-Tastatur)
 		&"back":
 			return mine[-1]
-		&"left", &"right":
+		&"left", &"right", &"up":
 			return first_unlocked if first_unlocked >= 0 else mine[0]
 	return mine[0]
 
@@ -701,6 +767,10 @@ func _build_card(i: int) -> Dictionary:
 	c.title = _label("Spieler %d" % (i + 1), 24, UITheme.GOLD)
 	c.title.add_theme_font_override("font", UITheme.font_bold())
 	c.title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Spielername wechselt: feste Breite, zu lange Namen werden gekürzt (nichts verschiebt sich).
+	c.title.clip_text = true
+	c.title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	c.title.custom_minimum_size.x = 60
 	head.add_child(c.title)
 	c.badge = _label("Bereit ✓", 20, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	c.badge.add_theme_stylebox_override("normal", _badge_style(UITheme.OK))
@@ -929,6 +999,7 @@ func _refresh_card(i: int) -> void:
 	if i >= _seats.size():
 		c.panel.add_theme_stylebox_override("panel", UITheme.frame_box(Color(UITheme.BRASS_DARK, 0.7), Color(UITheme.WOOD, 0.72), 2, 12, Vector2(16, 12)))
 		c.title.modulate = Color(1, 1, 1, 0.6)
+		c.title.text = "Spieler %d" % (i + 1)
 		c.device.text = "frei"
 		c.kind = ""
 		c.device_icon.queue_redraw()
@@ -951,6 +1022,7 @@ func _refresh_card(i: int) -> void:
 	c.panel.add_theme_stylebox_override("panel", style)
 	UITheme.studs(c.panel)
 	c.title.modulate = Color.WHITE
+	c.title.text = seat_name(i)
 	c.device.text = "Computer" if is_bot else ControllerType.display_name(kind)
 	c.kind = kind
 	c.device_icon.queue_redraw()
@@ -1002,6 +1074,11 @@ func _refresh_card(i: int) -> void:
 			c.keys.add_child(gap)
 			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))
 			c.keys.add_child(_label("Verlassen", 20, UITheme.PARCHMENT_DIM))
+			var gap2 := Control.new()
+			gap2.custom_minimum_size = Vector2(10, 0)
+			c.keys.add_child(gap2)
+			c.keys.add_child(ButtonGlyph.make(kind, &"up", 30.0))
+			c.keys.add_child(_label("Name", 20, UITheme.PARCHMENT_DIM))
 
 
 ## Kleines neutrales Gerätebild je Art: Tastatur, Joy-Con quer, Paar oder Gamepad.

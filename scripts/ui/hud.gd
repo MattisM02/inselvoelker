@@ -60,6 +60,8 @@ const OFFER_SLIDE := 28.0
 var _offer_buttons := {}
 var _offer_hovered := &""
 var _tile_sigs: Array = []
+## Laufende Partie (für player_name), gesetzt von prewarm/update_players.
+var _game = null
 var _player_count := 0
 var _active := -1
 var _prompt_band: CenterContainer
@@ -325,7 +327,16 @@ func _process(delta: float) -> void:
 
 ## Beim Partiestart (Ladezeit): Wappen freistellen (Platzhalter der Porträts) und Holztafeln der Effekte in
 ## den Volksfarben einmal erzeugen; ohne Vorwärmen ruckelt sonst der erste Zug jedes Volks.
+## Name von Spieler i zum Anzeigen: „Anna“; Computer heißen nach Volk („Computer – Bergvolk“); ohne
+## Spielernamen (Tutorial) der Volksname. Voller Text mit Volk: game.players[i].display_name().
+func player_name(i: int) -> String:
+	if _game == null or i < 0 or i >= _game.players.size():
+		return ""
+	return _game.players[i].short_name()
+
+
 func prewarm(game) -> void:
+	_game = game
 	# Holzbilder braucht das Spiel nicht mehr (Banner und Tafeln sind StyleBoxFlat aus dem UI-Kit).
 	for p in game.players:
 		Crest.texture(p.people_id)
@@ -337,6 +348,7 @@ func prewarm(game) -> void:
 ## Baut nur die Tafeln neu, deren Anzeige sich geändert hat (Signatur je Spieler): Das Spiel ruft dies
 ## nach jeder Eingabe auf, ein voller Neuaufbau kostete jedes Mal rund 4 ms plus Layout im nächsten Bild.
 func update_players(game) -> void:
+	_game = game
 	var n: int = game.players.size()
 	if n != _players_row.get_child_count() or n != _tile_sigs.size():
 		for c in _players_row.get_children():
@@ -399,7 +411,9 @@ func _player_tile(game, p) -> Control:
 	tile.add_child(card)
 
 	var name_l := Label.new()
-	name_l.text = p.display_name()
+	# Spielername (Computer: „Computer“); das Volk zeigt das Medaillon, der Name steht klein darunter.
+	name_l.text = "Computer" if p.is_computer() else p.short_name()
+	name_l.tooltip_text = p.display_name()
 	name_l.position = Vector2(72, 2)
 	name_l.size = Vector2(TILE.x - 78, 22)
 	name_l.clip_text = true

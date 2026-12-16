@@ -212,6 +212,9 @@ func _run() -> void:
 		if gs.mode != "" and not _shooting:
 			await _shot(key)
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"cover":
 				press(&"accept")
 			"board":

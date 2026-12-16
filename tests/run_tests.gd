@@ -67,7 +67,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -2923,6 +2923,10 @@ func test_save_roundtrip() -> void:
 		var g = Game.new()
 		g.setup(cfg, P4.duplicate(), 700 + gi)
 		g.begin_start_roll()
+		# Namen gehören zum Spielstand (Menschen, Computer).
+		g.players[0].player_name = "Anna"
+		g.players[1].player_name = "Ben Ö"
+		g.players[2].player_name = "Computer"
 		var bot_a = Bot.new(gi)
 		var phases := {}
 		var mismatches := 0
@@ -2955,6 +2959,8 @@ func test_save_roundtrip() -> void:
 				continue
 			_save_drive(bot_a, g)
 		eq(mismatches, 0, "Partie %d: Zustand nach Laden identisch" % gi)
+		eq([g.players[0].player_name, g.players[1].player_name, g.players[2].player_name, g.players[3].player_name],
+			["Anna", "Ben Ö", "Computer", ""], "Partie %d: Namen nach vielen Ladevorgängen erhalten" % gi)
 		eq(g.phase, Game.Phase.GAME_OVER, "Partie %d: geladene Partie läuft bis zum Sieg" % gi)
 		for ph in [Game.Phase.START_ROLL, Game.Phase.SETUP_SETTLEMENT, Game.Phase.SETUP_ROAD, Game.Phase.ROLL, Game.Phase.MAIN]:
 			check(phases.has(ph), "Partie %d: Phase %d gesehen" % [gi, ph])
@@ -2990,6 +2996,102 @@ func test_save_roundtrip() -> void:
 	bad3.board.terrains = ["forest"]
 	check(SaveGame.from_dict(bad3, cfg).game == null, "kaputtes Brett wird abgelehnt")
 	eq(SaveGame.decode("{ kaputt"), {}, "kaputter Text -> leer")
+	# Ältere Spielstände ohne Namen laden (Name leer, der Spielbildschirm setzt dann „Spieler N“).
+	var old: Dictionary = SaveGame.to_dict(g3)
+	for pd in old.players:
+		pd.erase("player_name")
+	var ro: Dictionary = SaveGame.from_dict(old, cfg)
+	if check(ro.game != null, "Spielstand ohne Namen ladbar"):
+		eq(ro.game.players[0].player_name, "", "ohne Namen: leer")
+		eq(ro.game.players[0].display_name(), ro.game.players[0].people_name(), "ohne Namen: Volksname")
+	var badn: Dictionary = SaveGame.to_dict(g3)
+	badn.players[0].player_name = 5
+	check(SaveGame.from_dict(badn, cfg).game == null, "Name mit falschem Typ wird abgelehnt")
+
+
+## Bildschirmtastatur: Steuerkreuz + A tippt, Großschreibung am Wortanfang, B löscht, Schnellauswahl, Fertig.
+func test_name_entry() -> void:
+	var PN = preload("res://scripts/core/player_names.gd")
+	var old_path: String = PN.path
+	PN.path = ""
+	var e = preload("res://scripts/ui/name_entry.gd").new()
+	e.setup("Name für Spieler 1", "", "Spieler 1")
+	root.add_child(e)
+	var got := []
+	e.done.connect(func(n): got.append(n))
+	var cancelled := [0]
+	e.cancelled.connect(func(): cancelled[0] += 1)
+	eq(e.text, "", "leer: Vorschlag angezeigt")
+	# Zeile 2 (A S D …): A, dann rechts zum S.
+	e.row = 2
+	e.col = 0
+	e.handle(&"accept")
+	e.handle(&"right")
+	e.handle(&"accept")
+	eq(e.text, "As", "erster Buchstabe groß, dann klein")
+	e.handle(&"y")
+	e.press("B")
+	eq(e.text, "As B", "Leerzeichen, danach wieder groß")
+	e.handle(&"back")
+	eq(e.text, "As ", "B löscht ein Zeichen")
+	for i in 20:
+		e.press("X")
+	eq(e.text.length(), PN.MAX_LEN, "höchstens %d Zeichen" % PN.MAX_LEN)
+	e.handle(&"start")
+	eq(got.size(), 1, "Start übernimmt")
+	eq(str(got[0]), PN.clean(e.text), "Name bereinigt übergeben")
+	# Schnellauswahl (Zeile 0): Vorschlag übernehmen.
+	e.text = ""
+	e.row = 0
+	e.col = 0
+	e.handle(&"accept")
+	eq(str(got[-1]), "Spieler 1", "Schnellauswahl: Vorschlag")
+	# Reserviert: „Computer“ wird abgelehnt.
+	e.text = "Computer"
+	e.finish()
+	eq(got.size(), 2, "Computer als Name abgelehnt")
+	e.text = ""
+	e.handle(&"back")
+	eq(cancelled[0], 1, "B auf leerem Feld bricht ab")
+	e.free()
+	PN.path = old_path
+
+
+## Spielernamen: Bereinigung, Anzeige, Schnellauswahl.
+func test_player_names() -> void:
+	var PN = preload("res://scripts/core/player_names.gd")
+	eq(PN.default_name(2), "Spieler 3", "Vorschlag")
+	eq(PN.clean("  Anna   Lena  "), "Anna Lena", "Leerzeichen bereinigt")
+	eq(PN.clean("Maximilianusius"), "Maximilianus", "höchstens 12 Zeichen")
+	eq(PN.clean("computer"), "", "Computer ist reserviert")
+	check(PN.is_default("Spieler 4") and not PN.is_default("Spielerin"), "Standardnamen erkannt")
+	var g = fresh(5)
+	var pl = g.players[0]
+	eq(pl.display_name(), pl.people_name(), "ohne Namen: Volksname")
+	pl.player_name = "Anna"
+	eq(pl.display_name(), "Anna – %s" % pl.people_name(), "Name – Volk")
+	eq(pl.short_name(), "Anna", "kurz: Name")
+	pl.player_name = "Computer"
+	eq(pl.short_name(), "Computer – %s" % pl.people_name(), "Computer heißen nach Volk")
+	check(pl.is_computer(), "Computer erkannt")
+	var old_path: String = PN.path
+	PN.path = "user://test_spielernamen.json"
+	if FileAccess.file_exists(PN.path):
+		DirAccess.remove_absolute(PN.path)
+	PN.remember("Anna")
+	PN.remember("Spieler 2")
+	PN.remember("Ben")
+	PN.remember("Anna")
+	eq(PN.recent(), ["Anna", "Ben"], "Schnellauswahl: neueste zuerst, ohne Standardnamen, ohne Doppelte")
+	for i in 10:
+		PN.remember("N%d" % i)
+	eq(PN.recent().size(), PN.MAX_RECENT, "Schnellauswahl begrenzt")
+	var f := FileAccess.open(PN.path, FileAccess.WRITE)
+	f.store_string("{ kaputt")
+	f.close()
+	eq(PN.recent(), [], "kaputte Datei: leere Schnellauswahl")
+	DirAccess.remove_absolute(PN.path)
+	PN.path = old_path
 
 
 ## Bot-Zug, im Startwurf würfelt der Aktive um die Reihenfolge.

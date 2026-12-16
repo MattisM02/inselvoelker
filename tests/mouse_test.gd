@@ -143,6 +143,10 @@ func test_lobby() -> void:
 
 
 func test_main_menu() -> void:
+	# Ohne Spielstände (echte des Nutzers nicht lesen): kein „Fortsetzen“/„Spiel laden“.
+	var SaveSlots = load("res://scripts/core/save_slots.gd")
+	var old_dir: String = SaveSlots.dir
+	SaveSlots.dir = ""
 	var menu = MainMenu.new()
 	menu.settings_path = ""
 	add_child(menu)
@@ -176,6 +180,7 @@ func test_main_menu() -> void:
 	eq(menu.page, "main", "Rechtsklick: zurück ins Hauptmenü")
 	remove_child(menu)
 	menu.free()
+	SaveSlots.dir = old_dir
 	await frames(1)
 
 
