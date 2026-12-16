@@ -1,6 +1,6 @@
 extends Node
-## Screenshots der Spiel-UI für Vorher/Nachher-Vergleiche: Hauptmenü, Lobby, Spiel (Aktionsleiste),
-## Handel (Rohstoffwahl) und Abwerfen bei einer 7.
+## Screenshots der Spiel-UI für Vorher/Nachher-Vergleiche: Hauptmenü, Optionen, Testpartie-Seite, Lobby,
+## Spiel (Aktionsleiste), Pause, Handel (Rohstoffwahl), Abwerfen bei einer 7, Zugwechsel, Angebot, Sieg.
 ## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/ui_shots.tscn --audio-driver Dummy --
 ##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720]
 
@@ -45,6 +45,22 @@ func _run() -> void:
 	add_child(_main)
 	await _frames(45)
 	await _shot("hauptmenue")
+	# Optionen (dritter Eintrag), dann Testpartie-Seite (vierter), zurück auf „Spielen“.
+	_press(&"down")
+	_press(&"down")
+	_press(&"accept")
+	await _frames(30)
+	await _shot("optionen")
+	_press(&"back")
+	await _frames(20)
+	_press(&"down")
+	_press(&"accept")
+	await _frames(30)
+	await _shot("testpartie")
+	_press(&"back")
+	await _frames(20)
+	_press(&"down")
+	await _frames(10)
 	# Lobby: Joy-Con bereit, Xbox wählt, PlayStation tritt bei.
 	InputRouter.pressed.emit(1, &"accept")
 	await _frames(30)
@@ -111,6 +127,12 @@ func _run() -> void:
 	await _shot("kosten")
 	g.players[0].res = keep
 	gs._advance()
+	await _frames(20)
+	# Pausemenü.
+	_press(&"start")
+	await _frames(30)
+	await _shot("pause")
+	_press(&"start")
 	await _frames(20)
 	# Handel mit Spieler: Partner wählen, dann Rohstoffe geben.
 	gs._on_main_choice("trade")

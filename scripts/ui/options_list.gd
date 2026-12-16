@@ -47,7 +47,7 @@ var _hint: Label
 
 func _init() -> void:
 	custom_minimum_size = Vector2(620, 0)
-	add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
+	UITheme.menu_panel(self)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
@@ -156,14 +156,7 @@ func _render() -> void:
 	for i in rows.size():
 		var key: String = rows[i]
 		var row := PanelContainer.new()
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(6)
-		sb.content_margin_left = 12
-		sb.content_margin_right = 12
-		sb.content_margin_top = 4
-		sb.content_margin_bottom = 4
-		sb.bg_color = Color(0.95, 0.75, 0.35, 0.95) if i == _index else Color(0, 0, 0, 0.18)
-		row.add_theme_stylebox_override("panel", sb)
+		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
 		row.add_child(line)
 		var name_l := Label.new()
@@ -173,9 +166,8 @@ func _render() -> void:
 		var val_l := Label.new()
 		val_l.text = value_text(key)
 		val_l.add_theme_font_size_override("font_size", 22)
-		if i == _index:
-			name_l.add_theme_color_override("font_color", UITheme.INK)
-			val_l.add_theme_color_override("font_color", UITheme.INK)
+		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
+		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
