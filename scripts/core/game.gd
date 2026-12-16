@@ -27,6 +27,8 @@ var setup_step := 0
 var last_setup_settlement := -1
 var storm_hex := -1
 var last_roll: Array = [0, 0]
+## Vorab gezogene Augen des nächsten Wurfs (draw_dice), [] = noch nicht gezogen.
+var pending_dice: Array = []
 var discard_queue: Array = []
 var discard_needed := {}
 var return_phase: int = Phase.MAIN
@@ -318,14 +320,27 @@ func _begin_turn() -> void:
 
 # --- Würfeln, Produktion, Sturm ---------------------------------------------
 
+## Zieht die Augen des nächsten Wurfs vorab aus dem Spiel-Zufall, damit die Anzeige die Würfel mit
+## dieser Augenzahl landen lassen kann; roll() übernimmt sie. Mehrfacher Aufruf liefert dieselben Augen.
+## forced (2–12) legt die Summe fest (Tutorial).
+func draw_dice(forced := 0) -> Array:
+	if pending_dice.is_empty():
+		var d1 := rng.randi_range(1, 6)
+		var d2 := rng.randi_range(1, 6)
+		if forced >= 2 and forced <= 12:
+			d1 = clampi(forced - 1, 1, 6)
+			d2 = forced - d1
+		pending_dice = [d1, d2]
+	return pending_dice.duplicate()
+
+
 func roll(forced := 0) -> Dictionary:
 	if phase != Phase.ROLL:
 		return _fail("Jetzt wird nicht gewürfelt.")
-	var d1 := rng.randi_range(1, 6)
-	var d2 := rng.randi_range(1, 6)
-	if forced >= 2 and forced <= 12:
-		d1 = clampi(forced - 1, 1, 6)
-		d2 = forced - d1
+	var dd := draw_dice(forced)
+	pending_dice = []
+	var d1: int = dd[0]
+	var d2: int = dd[1]
 	last_roll = [d1, d2]
 	var sum := d1 + d2
 	_emit("rolled", {"player": active, "dice": [d1, d2], "sum": sum})
