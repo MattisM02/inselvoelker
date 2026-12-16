@@ -16,6 +16,10 @@ const STORM_RED := Color("#b3261e")
 const BOARD_LEFT := 350.0
 ## Oberkante der Plakette „Gewürfelt“: unter der Aufforderungszeile der HUD (endet bei ca. 44 px).
 const PIN_Y := 52.0
+## Würfelanzeige nach dem Wurf: Würfelgröße, Abstand zum rechten Rand und Oberkante (Ecke über dem Meer).
+const PIN_DIE := 30.0
+const PIN_MARGIN := 14.0
+const PIN_TOP := 10.0
 
 var fx  # fx.gd
 var started := {}  # Zähler für Tests
@@ -30,6 +34,7 @@ var _sum_fly := 0.5
 var _pin: Control
 var _pin_label: Label
 var _pin_value := 0
+var _pin_dice: Array = [0, 0]
 var _notes: Array = []  # [{panel, hex}]
 var _table: Control
 var _table_hint: Label
@@ -182,6 +187,7 @@ func show_sum(d1: int, d2: int, sum: int, p: int, hold: float, fly: float) -> vo
 	_sum_hold = hold
 	_sum_fly = fly
 	_pin_value = sum
+	_pin_dice = [d1, d2]
 	panel.scale = Vector2.ONE * 0.6
 	_center(panel)
 	if hold + fly <= 0.0:
@@ -207,24 +213,43 @@ func _finish_sum() -> void:
 	show_pin(_pin_value)
 
 
-## Plakette „Gewürfelt: Z“ unter der Aufforderungszeile; bleibt bis clear_pin (Zugende).
-func show_pin(sum: int) -> void:
+## Kleine Würfelanzeige oben rechts in der Ecke (über dem Meer, nie über dem Brett): zwei Würfel mit den Augen
+## und die Summe klein daneben; bleibt bis clear_pin (Zugende). Ohne Augenzahlen (0) nur die Summe.
+func show_pin(sum: int, d1 := -1, d2 := -1) -> void:
 	clear_pin()
 	_count("pin")
-	var panel := _panel(STORM_RED if sum == 7 else UiTheme.GOLD, 3)
+	if d1 < 0:
+		d1 = int(_pin_dice[0])
+		d2 = int(_pin_dice[1])
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	panel.add_child(row)
-	var die := DieIcon.new()
-	die.custom_minimum_size = Vector2(24, 24)
-	die.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(die)
-	_pin_label = _title_label("Gewürfelt: %d" % sum, 24, UiTheme.PARCHMENT)
+	row.add_theme_constant_override("separation", 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for v in [d1, d2]:
+		if int(v) < 1:
+			continue
+		var die := DieIcon.new()
+		die.value = int(v)
+		die.custom_minimum_size = Vector2(PIN_DIE, PIN_DIE)
+		die.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(die)
+	_pin_label = _title_label("%d" % sum, 22, STORM_RED.lightened(0.45) if sum == 7 else UiTheme.PARCHMENT)
+	_pin_label.add_theme_color_override("font_outline_color", UiTheme.INK)
+	_pin_label.add_theme_constant_override("outline_size", 6)
+	_pin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_pin_label)
-	_root().add_child(panel)
-	_pin = panel
-	_place_top(panel, PIN_Y)
-	panel.scale = Vector2.ONE * 1.4
+	_root().add_child(row)
+	_pin = row
+	_place_pin()
+
+
+func _pin_pos(sz: Vector2) -> Vector2:
+	return Vector2(_vp().x - PIN_MARGIN - sz.x, PIN_TOP)
+
+
+func _place_pin() -> void:
+	var sz := _pin.get_combined_minimum_size()
+	_pin.size = sz
+	_pin.position = _pin_pos(sz)
 
 
 func pin_text() -> String:
@@ -411,14 +436,14 @@ func update(delta: float) -> bool:
 			var e := k * k * (3.0 - 2.0 * k)
 			var sz := _sum_panel.size
 			var from := Vector2(_board_center_x() - sz.x * 0.5, _vp().y * 0.42 - sz.y * 0.5)
-			var to := Vector2(_board_center_x() - sz.x * 0.5, PIN_Y - sz.y * 0.3)
+			# Ziel: die kleine Würfelanzeige oben rechts.
+			var to := _pin_pos(Vector2(PIN_DIE * 3.0, PIN_DIE)) - sz * 0.5 * (1.0 - 0.2) + Vector2(PIN_DIE * 1.5, PIN_DIE * 0.5)
 			_sum_panel.position = from.lerp(to, e)
-			_sum_panel.scale = Vector2.ONE * lerpf(1.0, 0.35, e)
+			_sum_panel.scale = Vector2.ONE * lerpf(1.0, 0.2, e)
 			if k >= 1.0:
 				_finish_sum()
 	if is_instance_valid(_pin):
-		_pin.scale = _pin.scale.lerp(Vector2.ONE, 0.18)
-		_place_top(_pin, PIN_Y)
+		_place_pin()
 	for n in _notes:
 		if is_instance_valid(n.panel):
 			var at: Vector2 = fx.view.screen_pos("hex", int(n.hex))
@@ -466,11 +491,26 @@ class DiceFrame extends Control:
 
 ## Kleiner Würfel (fünf Augen) für die Plakette.
 class DieIcon extends Control:
+	const PIPS := {1: [Vector2(0.5, 0.5)], 2: [Vector2(0.28, 0.28), Vector2(0.72, 0.72)],
+		3: [Vector2(0.27, 0.27), Vector2(0.5, 0.5), Vector2(0.73, 0.73)],
+		4: [Vector2(0.28, 0.28), Vector2(0.72, 0.28), Vector2(0.28, 0.72), Vector2(0.72, 0.72)],
+		5: [Vector2(0.27, 0.27), Vector2(0.73, 0.27), Vector2(0.5, 0.5), Vector2(0.27, 0.73), Vector2(0.73, 0.73)],
+		6: [Vector2(0.28, 0.24), Vector2(0.72, 0.24), Vector2(0.28, 0.5), Vector2(0.72, 0.5), Vector2(0.28, 0.76), Vector2(0.72, 0.76)]}
+	var value := 5
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 	func _draw() -> void:
 		var s := size
-		var r := Rect2(Vector2(2, 2), s - Vector2(4, 4))
-		draw_rect(r, Color.WHITE)
-		draw_rect(r, UiTheme.INK, false, 2.0)
-		var pip := s.x * 0.09
-		for f in [Vector2(0.3, 0.3), Vector2(0.7, 0.3), Vector2(0.5, 0.5), Vector2(0.3, 0.7), Vector2(0.7, 0.7)]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#f6f1e4")
+		sb.border_color = UiTheme.INK
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(int(s.x * 0.18))
+		sb.shadow_color = Color(0, 0, 0, 0.35)
+		sb.shadow_size = 3
+		draw_style_box(sb, Rect2(Vector2(1, 1), s - Vector2(2, 2)))
+		var pip := s.x * 0.085
+		for f in PIPS.get(clampi(value, 1, 6), []):
 			draw_circle(s * f, pip, UiTheme.INK)

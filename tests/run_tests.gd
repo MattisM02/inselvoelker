@@ -2769,7 +2769,7 @@ func test_fx() -> void:
 	eq(seq._marks.size(), 0, "Sequenz: erst die Summe, noch kein Leuchten")
 	eq(stg.pin_text(), "", "Bühne: Plakette erst nach der Summe")
 	_fx_run(fx, float(d.sum) * 0.5 + float(d.to_pin) + 0.1)
-	eq(stg.pin_text(), "Gewürfelt: %d" % num, "Bühne: Plakette „Gewürfelt: Z“")
+	eq(stg.pin_text(), "%d" % num, "Bühne: kleine Würfelanzeige mit Summe")
 	check(seq._marks.size() >= 1, "Sequenz: erstes Feld leuchtet")
 	eq(int(seq.started.get("fly", 0)), 1, "Sequenz: Symbol fliegt vom Feld los")
 	_fx_run(fx, Fx.FLY_SECONDS * 2.0 + 0.3)
@@ -2783,7 +2783,7 @@ func test_fx() -> void:
 	seq.skip()
 	check(not seq.busy and done[0] == 1, "A bestätigt die Tafel")
 	check(not stg.table_open(), "Tafel weg")
-	eq(stg.pin_text(), "Gewürfelt: %d" % num, "Plakette bleibt bis Zugende")
+	eq(stg.pin_text(), "%d" % num, "Plakette bleibt bis Zugende")
 	check(seq._marks.is_empty() and seq._signs.is_empty(), "Sequenz: aufgeräumt")
 	check(not bv.has_node("YieldGlow%d" % hi) or bv.get_node("YieldGlow%d" % hi).is_queued_for_deletion(), "Sequenz: Leuchten entfernt")
 
