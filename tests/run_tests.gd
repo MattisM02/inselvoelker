@@ -60,7 +60,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_hills",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
@@ -1610,6 +1610,46 @@ func test_theme_fonts_and_panels() -> void:
 
 
 ## Leistung: sync() baut nur Geändertes neu, Modelle werden einmal geladen und geteilt.
+## Regression: zwei Siedlungen eines Spielers, dann eine Straße (Figuren werden neu zusammengefasst) –
+## beide Siedlungen bleiben sichtbar (jedes ausgeblendete Teil steckt in einem MultiMesh).
+func test_board_batch_keeps_pieces() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var spots: Array = g.valid_settlement_spots(0)
+	g.buildings[spots[0]] = {"player": 0}
+	bv.sync(g)
+	for v in g.valid_settlement_spots(0):
+		if v != spots[0]:
+			g.buildings[v] = {"player": 0}
+			break
+	bv.sync(g)
+	var ei: int = g.board.edges.size() - 1
+	g.roads[ei] = 0
+	bv.sync(g)
+	var batch: Node3D = bv.get_node("PiecesBatch")
+	for step in 2:
+		# Jedes ausgeblendete Figurenteil (Siedlungen, Straßen) steckt genau einmal in einem MultiMesh.
+		var hidden := 0
+		var settlement_parts := 0
+		for key in bv._piece_nodes:
+			for m in bv._piece_nodes[key].find_children("*", "MeshInstance3D", true, false):
+				if not m.visible:
+					hidden += 1
+					if String(key).begins_with("b"):
+						settlement_parts += 1
+		var batched := 0
+		for mmi in batch.get_children():
+			batched += (mmi as MultiMeshInstance3D).multimesh.instance_count
+		check(settlement_parts > 0, "Schritt %d: Siedlungen sind zusammengefasst" % step)
+		eq(batched, hidden, "Schritt %d: alle ausgeblendeten Teile werden als MultiMesh gezeichnet" % step)
+		# Noch eine Straße: erneutes Zusammenfassen darf nichts verlieren.
+		g.roads[ei - 1] = 0
+		bv.sync(g)
+	bv.free()
+
+
 func test_board_sync_incremental() -> void:
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
