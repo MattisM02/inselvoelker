@@ -22,14 +22,6 @@ const LABELS := {
 	"board": "Brettgröße",
 	"start": "Testpartie starten",
 }
-const HINTS := {
-	"mode": "Gegen Computer: du spielst Platz 1, Bots den Rest. Ein Controller für alle: du bedienst jeden Platz.",
-	"opponents": "⯇ ⯈: 2 oder 3 Gegner",
-	"people": "⯇ ⯈: Volk für Platz 1; die übrigen werden zufällig verteilt",
-	"speed": "⯇ ⯈: Pause zwischen den Zügen der Computer",
-	"board": "⯇ ⯈: Brettgröße",
-	"start": "A: los geht's · in der Partie: X oder F8 öffnet die Testhilfen",
-}
 const MODES: Array = [["bots", "Gegen Computer"], ["hotseat", "Ein Controller für alle"]]
 const SPEEDS: Array = [["normal", "Normal"], ["fast", "Schnell"]]
 
@@ -39,7 +31,6 @@ var people_ids: Array = []
 var people_names: Dictionary = {}
 var _index := 0
 var _list: VBoxContainer
-var _hint: Label
 
 
 func _init() -> void:
@@ -52,11 +43,6 @@ func _init() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
 	box.add_child(_list)
-	_hint = Label.new()
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", 18)
-	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
-	box.add_child(_hint)
 	var peoples := load_peoples()
 	people_ids = peoples.keys()
 	for id in peoples:
@@ -185,7 +171,6 @@ func _render() -> void:
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
-	_hint.text = HINTS[current_row()]
 
 
 # --- Plätze zusammenstellen ------------------------------------------------------
