@@ -55,7 +55,7 @@ func _initialize() -> void:
 	OS.add_logger(_errlog)
 	cfg = Game.load_config()
 	var tests: Array[String] = [
-		"test_board_topology", "test_board_numbers_and_config_errors", "test_setup_snake_order", "test_setup_rules",
+		"test_board_topology", "test_board_numbers_and_config_errors", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
@@ -444,6 +444,86 @@ func test_board_numbers_and_config_errors() -> void:
 
 
 # --- Aufbau --------------------------------------------------------------------
+
+func test_start_roll() -> void:
+	# Eindeutige Würfe: Reihenfolge nach Summe, Schlange 1-2-3-4-4-3-2-1, Startspieler beginnt das Spiel.
+	var g = Game.new()
+	g.setup(cfg, P4, 5)
+	g.begin_start_roll()
+	eq(g.phase, Game.Phase.START_ROLL, "Startwurf: Phase")
+	eq(g.active, 0, "Startwurf: Sitz 0 würfelt zuerst")
+	var sums := {0: 5, 1: 11, 2: 3, 3: 8}
+	for k in 4:
+		eq(g.active, k, "Startwurf: reihum, Spieler %d" % k)
+		check(g.roll_for_order(sums[k]).ok, "Startwurf %d ok" % k)
+	eq(g.phase, Game.Phase.SETUP_SETTLEMENT, "Startwurf: danach Aufstellung")
+	eq(g.turn_order, [1, 3, 0, 2], "Reihenfolge nach Augen")
+	eq(g.setup_order, [1, 3, 0, 2, 2, 0, 3, 1], "Startaufstellung als Schlange")
+	eq(g.active, 1, "Höchster Wurf setzt zuerst")
+	check(not g.roll().ok and not g.roll_for_order().ok, "kein Wurf während der Aufstellung")
+	# Aufstellung durchspielen: zweite Siedlung bringt Ertrag, danach beginnt der Erste.
+	for step in 8:
+		eq(g.active, g.setup_order[step], "Aufstellung Schritt %d" % step)
+		g.place_setup_settlement(g.valid_settlement_spots(g.active)[0])
+		g.place_setup_road(g.valid_road_spots(g.active)[0])
+	eq(g.phase, Game.Phase.ROLL, "Aufstellung fertig")
+	eq(g.active, 1, "Wer zuerst setzt, beginnt")
+	var seen: Array = []
+	for k in 4:
+		seen.append(g.active)
+		g.phase = Game.Phase.MAIN
+		g.end_turn()
+	eq(seen, [1, 3, 0, 2], "Züge folgen der ausgewürfelten Reihenfolge")
+	eq(g.active, 1, "Runde schließt wieder beim Ersten")
+
+	# Gleichstand oben: nur die beiden würfeln erneut, die anderen behalten ihren Rang.
+	var t = Game.new()
+	t.setup(cfg, P4, 7)
+	var log: Array = []
+	t.event.connect(func(k, d): log.append(k))
+	t.begin_start_roll()
+	for v in [9, 4, 9, 6]:
+		t.roll_for_order(v)
+	eq(t.phase, Game.Phase.START_ROLL, "Gleichstand: weiter würfeln")
+	check(log.has("start_tie"), "Gleichstand gemeldet")
+	eq(t.start_pending, [0, 2], "nur die Gleichstehenden würfeln")
+	eq(t.active, 0, "Gleichstand: erster der beiden")
+	t.roll_for_order(3)
+	eq(t.active, 2, "Gleichstand: dann der zweite")
+	t.roll_for_order(10)
+	eq(t.turn_order, [2, 0, 3, 1], "Gleichstand aufgelöst, übrige Ränge bleiben")
+	eq(t.phase, Game.Phase.SETUP_SETTLEMENT, "Gleichstand: danach Aufstellung")
+	check(log.has("start_order"), "Reihenfolge gemeldet")
+
+	# Gleichstand weiter unten und doppelter Gleichstand: so lange, bis alles eindeutig ist.
+	var u = Game.new()
+	u.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 3)
+	u.begin_start_roll()
+	for v in [6, 6, 12]:
+		u.roll_for_order(v)
+	eq(u.start_pending, [0, 1], "Gleichstand um Platz 2")
+	u.roll_for_order(7)
+	u.roll_for_order(7)
+	eq(u.start_pending, [0, 1], "erneuter Gleichstand: noch einmal")
+	eq(u.start_round, 3, "dritte Runde")
+	u.roll_for_order(2)
+	u.roll_for_order(5)
+	eq(u.turn_order, [2, 1, 0], "3 Spieler: Reihenfolge")
+	eq(u.setup_order, [2, 1, 0, 0, 1, 2], "3 Spieler: Schlange")
+
+	# Zufällige Würfe enden immer mit einer vollständigen Reihenfolge.
+	for sd in 40:
+		var r = Game.new()
+		r.setup(cfg, P4, 100 + sd)
+		r.begin_start_roll()
+		var n := 0
+		while r.phase == Game.Phase.START_ROLL and n < 200:
+			r.roll_for_order()
+			n += 1
+		var sorted_order: Array = r.turn_order.duplicate()
+		sorted_order.sort()
+		check(r.phase == Game.Phase.SETUP_SETTLEMENT and sorted_order == [0, 1, 2, 3], "Zufall %d: vollständige Reihenfolge" % sd)
+
 
 func test_setup_snake_order() -> void:
 	var g = Game.new()
@@ -2492,6 +2572,23 @@ func test_fx() -> void:
 	_fx_run(fx, 1.4)
 	check(not seq.busy and done[0] == 3, "Kein Ertrag: kurz, dann fertig")
 	g.storm_hex = -1
+
+	# Startwurf: Summe am Spieler, Gleichstand rot, Tafel mit der Reihenfolge, danach aufgeräumt.
+	var st = fx.start_seq
+	g.event.emit("start_rolled", {"player": 0, "dice": [3, 4], "sum": 7, "round": 1})
+	g.event.emit("start_rolled", {"player": 1, "dice": [5, 2], "sum": 7, "round": 1})
+	eq(st.sign_text(0), "7", "Startwurf: Summe am Spieler")
+	check(not seq.busy and int(fx.started.get("storm", 0)) == 0, "Startwurf-7: kein Sturm, kein Ertrag")
+	g.event.emit("start_tie", {"groups": [[0, 1]]})
+	eq(int(st.started.get("tie", 0)), 1, "Startwurf: Gleichstand angezeigt")
+	check(st._signs[0].sb.border_color == st.TIE, "Startwurf: Gleichstehende rot")
+	g.event.emit("start_rolled", {"player": 0, "dice": [6, 6], "sum": 12, "round": 2})
+	eq(st.sign_text(0), "12", "Startwurf: Nachwurf ersetzt die Summe")
+	g.event.emit("start_order", {"order": [0, 1, 2, 3]})
+	check(st.has_order(), "Startwurf: Reihenfolge-Tafel")
+	_fx_run(fx, 0.2)
+	st.clear()
+	check(not st.has_order() and st.sign_text(0) == "", "Startwurf: aufgeräumt")
 
 	# Die 7 startet keine Ertrags-Sequenz.
 	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})

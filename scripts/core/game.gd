@@ -9,7 +9,7 @@ const PlayerState = preload("res://scripts/core/player_state.gd")
 ## Öffentliche Ereignisse für Anzeige und Protokoll. Enthalten nie verdeckte Informationen.
 signal event(kind: String, data: Dictionary)
 
-enum Phase { SETUP_SETTLEMENT, SETUP_ROAD, ROLL, DISCARD, MOVE_STORM, STEAL, MAIN, ROAD_BUILDING, TRADE_PENDING, GAME_OVER }
+enum Phase { SETUP_SETTLEMENT, SETUP_ROAD, ROLL, DISCARD, MOVE_STORM, STEAL, MAIN, ROAD_BUILDING, TRADE_PENDING, GAME_OVER, START_ROLL }
 
 var cfg: Dictionary = {}
 var rng := RandomNumberGenerator.new()
@@ -23,6 +23,14 @@ var active := 0
 var start_player := 0
 var turn_number := 0
 var setup_order: Array = []
+## Zugreihenfolge der Partie (Spielerindizes); ohne Startwurf die Sitzreihenfolge ab start_player.
+var turn_order: Array = []
+## Startwurf: Ränge als Gruppen (vorne = höher gewürfelt); Gruppen mit mehr als einem Spieler würfeln neu.
+var start_groups: Array = []
+## Wer in der laufenden Startwurf-Runde noch würfeln muss, und die Würfe dieser Runde (Spieler → Summe).
+var start_pending: Array = []
+var start_rolls: Dictionary = {}
+var start_round := 0
 var setup_step := 0
 var last_setup_settlement := -1
 var storm_hex := -1
@@ -95,8 +103,7 @@ func setup(config: Dictionary, people_ids: Array, seed_value: int, start := -1) 
 	setup_order.clear()
 	for k in players.size():
 		setup_order.append((start_player + k) % players.size())
-	for k in range(players.size() - 1, -1, -1):
-		setup_order.append(setup_order[k])
+	_set_order(setup_order.slice(0, players.size()))
 	setup_step = 0
 	active = setup_order[0]
 	phase = Phase.SETUP_SETTLEMENT
@@ -293,6 +300,94 @@ func affordable_settlement_spots(p: int) -> Array:
 
 # --- Aufbau ------------------------------------------------------------------
 
+## Reihenfolge festlegen: Zug- und Startaufstellungsreihenfolge (Schlange 1, 2, 3, 3, 2, 1).
+func _set_order(order: Array) -> void:
+	turn_order = order.duplicate()
+	start_player = int(order[0])
+	setup_order = order.duplicate()
+	for k in range(order.size() - 1, -1, -1):
+		setup_order.append(order[k])
+	setup_step = 0
+	active = setup_order[0]
+
+
+# --- Startwurf ------------------------------------------------------------------
+
+## Vor der Startaufstellung: Jeder würfelt reihum (Sitzreihenfolge); die höchste Summe setzt zuerst und beginnt.
+func begin_start_roll() -> void:
+	if phase != Phase.SETUP_SETTLEMENT or setup_step != 0:
+		return
+	var all: Array = []
+	for i in players.size():
+		all.append(i)
+	start_groups = [all]
+	start_round = 0
+	_next_start_round()
+	phase = Phase.START_ROLL
+
+
+func _next_start_round() -> void:
+	start_round += 1
+	start_rolls.clear()
+	start_pending.clear()
+	for g in start_groups:
+		if g.size() > 1:
+			for p in g:
+				start_pending.append(p)
+	start_pending.sort()
+	active = int(start_pending[0])
+
+
+## Wurf um die Reihenfolge für den aktiven Spieler (Augen aus draw_dice, wie beim normalen Wurf).
+func roll_for_order(forced := 0) -> Dictionary:
+	if phase != Phase.START_ROLL:
+		return _fail("Jetzt wird nicht um die Reihenfolge gewürfelt.")
+	var dd := draw_dice(forced)
+	pending_dice = []
+	var sum: int = int(dd[0]) + int(dd[1])
+	last_roll = [dd[0], dd[1]]
+	var p := active
+	start_rolls[p] = sum
+	start_pending.erase(p)
+	_emit("start_rolled", {"player": p, "dice": [dd[0], dd[1]], "sum": sum, "round": start_round})
+	if not start_pending.is_empty():
+		active = int(start_pending[0])
+		return _ok()
+	# Runde vorbei: offene Gruppen nach den neuen Summen aufteilen (absteigend, Gleichstand bleibt zusammen).
+	var groups: Array = []
+	var ties: Array = []
+	for g in start_groups:
+		if g.size() <= 1:
+			groups.append(g)
+			continue
+		var sums: Array = []
+		for q in g:
+			if not sums.has(start_rolls[q]):
+				sums.append(start_rolls[q])
+		sums.sort()
+		sums.reverse()
+		for sv in sums:
+			var part: Array = []
+			for q in g:
+				if start_rolls[q] == sv:
+					part.append(q)
+			groups.append(part)
+			if part.size() > 1:
+				ties.append(part)
+	start_groups = groups
+	if not ties.is_empty():
+		_emit("start_tie", {"groups": ties})
+		_next_start_round()
+		return _ok()
+	var order: Array = []
+	for g in start_groups:
+		order.append(g[0])
+	_set_order(order)
+	phase = Phase.SETUP_SETTLEMENT
+	_emit("start_order", {"order": order})
+	return _ok()
+
+
 func place_setup_settlement(v: int) -> Dictionary:
 	if phase != Phase.SETUP_SETTLEMENT:
 		return _fail("Jetzt wird keine Siedlung gesetzt.")
@@ -330,6 +425,13 @@ func place_setup_road(ei: int) -> Dictionary:
 		active = setup_order[setup_step]
 		phase = Phase.SETUP_SETTLEMENT
 	return _ok()
+
+
+func _next_in_turn(p: int) -> int:
+	var k := turn_order.find(p)
+	if k < 0:
+		return (p + 1) % players.size()
+	return int(turn_order[(k + 1) % turn_order.size()])
 
 
 func _begin_turn() -> void:
@@ -909,7 +1011,7 @@ func end_turn() -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)
-	active = (active + 1) % players.size()
+	active = _next_in_turn(active)
 	turn_number += 1
 	_begin_turn()
 	return _ok()

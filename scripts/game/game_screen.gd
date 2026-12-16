@@ -27,6 +27,7 @@ const NO_DEVICE := -2
 const BOT_DEVICE := -10
 ## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
 const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
+const HINT_START_WAIT := "A: weiter · +: Pause"
 const HINT_YIELD := "A: schneller · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
 const HINT_DEBUG := "X / F8: Testhilfen"
@@ -43,6 +44,9 @@ var game
 var seats: Array = []  # [{device, people}]
 var options := {}
 var _yield_result := {}
+var _start_result := {}
+var _start_left := 0.0
+var _start_ties := 0
 var _yield_log := ""
 var _rolling_now := false
 ## Zählt Würfelwürfe, damit ein alter KI-Timer nach einem Zugwechsel nichts mehr auslöst.
@@ -111,6 +115,9 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		ids.append(s.people)
 	var real_seed: int = seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi()
 	game.setup(cfg, ids, real_seed)
+	# Vor der Startaufstellung würfeln alle um die Reihenfolge (abschaltbar, z. B. für Tests).
+	if bool(opts.get("start_roll", true)):
+		game.begin_start_roll()
 	for i in seats.size():
 		if is_bot(i):
 			bot = Bot.new(real_seed * 31 + 7, Bot.load_weights())
@@ -318,6 +325,15 @@ func _advance() -> void:
 		_show_offer()
 		return
 	var p := _required_player()
+	if game.phase == P.START_ROLL:
+		# Startwurf: reihum mit dem echten Würfelablauf, ohne Abdeckbild (nichts Geheimes zu sehen).
+		hud.hide_overlay()
+		if revealed_for < 0:
+			revealed_for = single_human()
+		mode_player = p
+		_start_roll(p)
+		_refresh()
+		return
 	if is_bot(p) and game.phase != P.ROLL:
 		_bot_act(p)
 		return
@@ -388,13 +404,14 @@ func _start_roll(p: int) -> void:
 	if _shake_dev != NO_DEVICE:
 		Input.set_joy_motion_sensors_enabled(dev, true)
 	view.await_dice()
+	var order_roll: bool = game.phase == P.START_ROLL
 	if is_ai(p):
 		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen.
-		hud.set_prompt("%s (Computer) würfelt\u00a0…" % _name(p))
+		hud.set_prompt(("%s (Computer) würfelt um die Reihenfolge\u00a0…" if order_roll else "%s (Computer) würfelt\u00a0…") % _name(p))
 		_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
 		hud.show_dice_call("%s würfelt\u00a0…" % _name(p), view.dice_call_pos)
 	else:
-		hud.set_prompt("%s ist am Zug – würfle!" % _name(p))
+		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
 		_hint(HINT_ROLL)
 		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos)
 	if is_ai(p):
@@ -415,7 +432,7 @@ func _dice_cfg() -> Dictionary:
 
 ## Wurf: Augen kommen aus der Spiellogik (draw_dice), die Würfel fliegen; game.roll() erst bei der Landung.
 func _throw() -> void:
-	if mode != "rolling" or game == null or game.phase != P.ROLL or is_paused():
+	if mode != "rolling" or game == null or (game.phase != P.ROLL and game.phase != P.START_ROLL) or is_paused():
 		return
 	_roll_token += 1
 	mode = "throwing"
@@ -454,6 +471,9 @@ func _on_dice_landed() -> void:
 func _land() -> void:
 	_landed_pending = false
 	mode = ""
+	if game.phase == P.START_ROLL:
+		_land_start_roll()
+		return
 	fx.yield_seq.scale = _yield_scale(game.active)
 	_rolling_now = true
 	var r: Dictionary = game.roll()
@@ -468,6 +488,44 @@ func _land() -> void:
 			fx.yield_done.connect(_on_yield_done)
 		return
 	_do(r)
+
+
+## Startwurf gelandet: Summe beim Spieler stehen lassen, nach der letzten Entscheidung die Reihenfolge zeigen.
+func _land_start_roll() -> void:
+	var r: Dictionary = game.roll_for_order()
+	var cfg: Dictionary = _dice_cfg().get("start_roll", {})
+	var secs := float(cfg.get("show", 1.0))
+	if game.phase != P.START_ROLL:
+		secs = float(cfg.get("order", 3.0))
+	elif fx.start_seq != null and fx.start_seq.started.get("tie", 0) > _start_ties:
+		_start_ties = int(fx.start_seq.started.tie)
+		secs = float(cfg.get("tie", 2.0))
+	_start_wait(r, secs * _start_scale())
+
+
+func _start_scale() -> float:
+	if bot_delay <= 0.0:
+		return 0.0
+	if str(options.get("speed", "normal")) == "fast":
+		return float(_dice_cfg().get("start_roll", {}).get("fast_scale", 0.35))
+	return 1.0
+
+
+func _start_wait(r: Dictionary, secs: float) -> void:
+	_start_result = r
+	if secs <= 0.0:
+		_start_done()
+		return
+	mode = "start_wait"
+	_start_left = secs
+	_hint(HINT_START_WAIT)
+
+
+func _start_done() -> void:
+	mode = ""
+	if game.phase != P.START_ROLL and fx.start_seq != null:
+		fx.start_seq.clear()
+	_do(_start_result)
 
 
 func _on_yield_done() -> void:
@@ -553,6 +611,11 @@ func _bot_step(token: int) -> void:
 ## Schütteln erkennen: Ruck = Abweichung der Beschleunigung von ihrem geglätteten Wert, in g
 ## (Schwelle dice.shake_g in balance.json).
 func _process(delta: float) -> void:
+	if mode == "start_wait" and not is_paused() and not _fx_covered():
+		_start_left -= delta
+		if _start_left <= 0.0:
+			_start_done()
+		return
 	if mode != "rolling" or _shake_dev == NO_DEVICE or is_paused():
 		return
 	var acc := Input.get_joy_accelerometer(_shake_dev)
@@ -1061,7 +1124,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _debug_device and is_instance_valid(_widget):
 			_widget.handle(cmd)
 		return
-	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding"]:
+	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -1086,6 +1149,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"yielding":
 			if cmd == &"accept" and _device_in_use(device):
 				fx.yield_seq.skip()
+		"start_wait":
+			if cmd == &"accept" and _device_in_use(device):
+				_start_done()
 		"gameover":
 			if cmd == &"accept" and _device_in_use(device):
 				finished.emit()
@@ -1304,6 +1370,24 @@ func _on_event(kind: String, d: Dictionary) -> void:
 					var dd: Dictionary = fx.yield_seq.durations()
 					secs = maxf(1.0, float(dd.sum) + float(dd.glow) + float(dd.fly))
 				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), secs)
+		"start_rolled":
+			text = "Startwurf %s: %d" % [_name(d.player), d.sum]
+			if view:
+				view.set_dice(d.dice[0], d.dice[1])
+			if hud:
+				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), 1.2, false)
+		"start_tie":
+			var names: Array[String] = []
+			for g in d.groups:
+				for q in g:
+					names.append(_name(int(q)))
+			text = "Gleichstand: %s nochmal." % " und ".join(names)
+			if hud:
+				hud.set_prompt("Gleichstand! %s würfeln noch einmal." % " und ".join(names))
+		"start_order":
+			text = "%s beginnt." % _name(int(d.order[0]))
+			if hud:
+				hud.set_prompt("Reihenfolge steht fest – %s setzt zuerst und beginnt." % _name(int(d.order[0])))
 		"produced":
 			var parts: Array[String] = []
 			for i in d.gains.size():
