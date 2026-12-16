@@ -109,7 +109,7 @@ void fragment() {
 	float dw = max(d, 0.0);
 
 	// Tiefe: flacher Schelf an der Küste, dann Abfall der Insel unter Wasser.
-	float depth = dw * 0.5 + smoothstep(0.3, 1.8, dw) * 1.0 + smoothstep(1.5, 5.0, dw) * 1.5;
+	float depth = 0.07 + dw * 0.5 + smoothstep(0.3, 1.8, dw) * 1.0 + smoothstep(1.5, 5.0, dw) * 1.5;
 
 	// Sandgrund mit Rippeln und dezenten Kaustiken (verblassen mit der Tiefe).
 	float ripple = gnoise(ROT * p * vec2(7.0, 2.2) + 3.0) * 0.6 + gnoise(p * 2.3) * 0.4;

@@ -1152,9 +1152,8 @@ func _build_sea() -> void:
 	m.set_shader_parameter("land", centers)
 	m.set_shader_parameter("land_count", centers.size())
 	m.set_shader_parameter("shore_apothem", _shore_radius() * 0.866)
-	# Sandgrund im Flachwasser: Strandsand, nass etwas dunkler und satter.
-	var wet := BEACH_COLOR.darkened(0.3)
-	wet.s = minf(1.0, wet.s * 1.5)
+	# Sandgrund im Flachwasser: heller, feiner Sand des Strands (unter Wasser türkis gefiltert, nicht braun).
+	var wet := BEACH_COLOR.lightened(0.18)
 	m.set_shader_parameter("sand", wet)
 	m.set_shader_parameter("foam_color", FOAM_COLOR)
 	sea.material_override = m
