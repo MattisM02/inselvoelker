@@ -100,6 +100,18 @@ static func draw_symbol(ci: CanvasItem, name: String, rect: Rect2, mod := Color.
 				c + Vector2(13 * d, 0) * u, c + Vector2(2 * d, 10) * u, c + Vector2(2 * d, 4) * u, c + Vector2(-11 * d, 4) * u])
 			ci.draw_colored_polygon(_grow(pts, c, 1.12), ink)
 			ci.draw_colored_polygon(pts, Color(UITheme.GOLD, mod.a))
+		"zurueck":
+			# Rückgängig: Bogen nach links mit Pfeilspitze.
+			var arc := PackedVector2Array()
+			for i in 13:
+				var ang := lerpf(-PI * 0.95, PI * 0.35, i / 12.0)
+				arc.append(c + Vector2(2, 2) * u + Vector2(cos(ang), sin(ang)) * 9.0 * u)
+			ci.draw_polyline(arc, ink, 7.0 * u, true)
+			ci.draw_polyline(arc, Color(UITheme.GOLD, mod.a), 4.0 * u, true)
+			var tip := arc[0]
+			var head := PackedVector2Array([tip + Vector2(-6, -1) * u, tip + Vector2(6, -1) * u, tip + Vector2(0, 8) * u])
+			ci.draw_colored_polygon(_grow(head, tip + Vector2(0, 2) * u, 1.3), ink)
+			ci.draw_colored_polygon(head, Color(UITheme.GOLD, mod.a))
 		"haken", "haken_hell":
 			# _hell: neutral in Pergament (ohne Rot-Grün-Gegensatz, z. B. im Handelsangebot).
 			var hc: Color = UITheme.PARCHMENT if name == "haken_hell" else UITheme.OK

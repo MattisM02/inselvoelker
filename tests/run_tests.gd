@@ -68,7 +68,7 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
@@ -1084,6 +1084,84 @@ func test_bank_trade() -> void:
 	give(g2, 0, arr(0, 0, 0, 3, 0))
 	no(g2.bank_trade(3, 4), "Bank hat kein Erz")
 	check(conserved(g) and conserved(g2), "Erhaltung")
+
+
+## Rückgängig: Bauen und Bankhandel lassen sich im eigenen Zug Schritt für Schritt zurücknehmen; der Zustand
+## (Spielstand-Hash inkl. Zufallsgenerator) ist danach exakt wie vorher.
+func test_undo() -> void:
+	var g = fresh(23)
+	g.undo_enabled = true
+	var path := find_path(g, 4)
+	g.buildings[path.vertices[0]] = {"player": 0, "city": false}
+	g.players[0].settlements_left -= 1
+	give(g, 0, arr(8, 5, 3, 5, 4))
+	var events: Array = []
+	g.event.connect(func(k, d): events.append([k, d]))
+	check(not g.can_undo(), "am Anfang nichts zurückzunehmen")
+	no(g.undo(), "undo ohne Aktion")
+	var hashes: Array = [SaveGame.state_hash(g)]
+	ok(g.build_road(path.edges[0]), "Straße")
+	eq(g.undo_kind(), "road", "Straße zurücknehmbar")
+	hashes.append(SaveGame.state_hash(g))
+	ok(g.build_road(path.edges[1]), "zweite Straße")
+	hashes.append(SaveGame.state_hash(g))
+	ok(g.build_settlement(path.vertices[2]), "Siedlung")
+	eq(g.undo_kind(), "settlement", "Siedlung zurücknehmbar")
+	hashes.append(SaveGame.state_hash(g))
+	ok(g.build_city(path.vertices[2]), "Stadt")
+	hashes.append(SaveGame.state_hash(g))
+	ok(g.bank_trade(0, 4), "Bankhandel")
+	eq(g.undo_kind(), "bank_trade", "Bankhandel zurücknehmbar")
+	eq(g.undo_stack.size(), 5, "fünf Schritte")
+	for i in 5:
+		ok(g.undo(), "Schritt %d zurück" % (5 - i))
+		eq(SaveGame.state_hash(g), hashes[4 - i], "Zustand exakt wie vor Schritt %d" % (5 - i))
+	check(not g.can_undo(), "Stapel leer")
+	check(conserved(g), "Erhaltung nach Rückgängig")
+	eq(events[-1][0], "undo", "Ereignis undo")
+	eq(events[-1][1].kind, "road", "zuletzt die erste Straße")
+	# Wieder bauen nach Rückgängig geht normal.
+	ok(g.build_road(path.edges[0]), "erneut bauen")
+	check(g.can_undo(), "erneut zurücknehmbar")
+	# Ohne undo_enabled (Simulation, Bots): keine Schnappschüsse.
+	var g2 = fresh(23)
+	give(g2, 0, arr(1, 1, 0, 0, 0))
+	g2.buildings[path.vertices[0]] = {"player": 0, "city": false}
+	ok(g2.build_road(path.edges[0]), "Straße ohne Rückgängig")
+	check(not g2.can_undo() and g2.undo_stack.is_empty(), "ohne undo_enabled kein Stapel")
+
+
+## Rückgängig endet, sobald etwas aufgedeckt wird: Karte ziehen, Würfeln/Zugwechsel, Spielerhandel, Titelwechsel;
+## fremde Züge lassen sich nicht zurücknehmen.
+func test_undo_blocked() -> void:
+	var g = fresh(23)
+	g.undo_enabled = true
+	var path := find_path(g, 6)
+	g.buildings[path.vertices[0]] = {"player": 0, "city": false}
+	give(g, 0, arr(8, 8, 4, 4, 4))
+	ok(g.build_road(path.edges[0]), "Straße")
+	ok(g.buy_dev(), "Karte kaufen")
+	check(not g.can_undo(), "nach dem Kartenziehen nichts mehr zurück")
+	ok(g.build_road(path.edges[1]), "Straße nach Karte")
+	check(g.can_undo(), "neue Aktion wieder zurücknehmbar")
+	give(g, 1, arr(0, 0, 1, 0, 0))
+	ok(g.propose_trade(1, arr(1, 0, 0, 0, 0), arr(0, 0, 1, 0, 0)), "Angebot")
+	check(not g.can_undo(), "Spielerhandel sperrt Rückgängig")
+	ok(g.respond_trade(false), "abgelehnt")
+	# Titel: die 5. Straße bringt den Längsten Handelsweg -> nicht zurücknehmbar.
+	ok(g.build_road(path.edges[2]), "3. Straße")
+	ok(g.build_road(path.edges[3]), "4. Straße")
+	check(g.can_undo(), "4. Straße zurücknehmbar")
+	ok(g.build_road(path.edges[4]), "5. Straße")
+	eq(g.longest_road_holder, 0, "Titel vergeben")
+	check(not g.can_undo(), "Titelvergabe sperrt Rückgängig")
+	ok(g.build_road(path.edges[5]), "6. Straße")
+	check(g.can_undo(), "danach wieder")
+	g.undo_stack[-1].player = 1
+	check(not g.can_undo(), "fremde Aktion nicht zurücknehmbar")
+	g.undo_stack[-1].player = 0
+	ok(g.end_turn(), "Zug beenden")
+	check(g.undo_stack.is_empty(), "Zugwechsel leert den Stapel")
 
 
 ## Testhilfen der Testpartie: Rohstoffe nur aus der Bank, Sieg beendet die Partie.

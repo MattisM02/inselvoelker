@@ -50,6 +50,29 @@ var longest_road_holder := -1
 var largest_army_holder := -1
 var winner := -1
 
+## Felder des Spielzustands (alles außer cfg, rng, board, players) – für Spielstand und Rückgängig.
+const STATE_FIELDS: Array[String] = [
+	"bank", "dev_deck", "phase", "active", "start_player", "turn_number", "setup_order", "turn_order",
+	"start_groups", "start_pending", "start_rolls", "start_round", "setup_step", "last_setup_settlement",
+	"storm_hex", "last_roll", "pending_dice", "discard_queue", "discard_needed", "return_phase",
+	"steal_candidates", "free_roads", "free_roads_source", "pending_trade", "buildings", "roads",
+	"longest_road_holder", "largest_army_holder", "winner",
+]
+const PLAYER_STATE_FIELDS: Array[String] = [
+	"index", "people_id", "res", "dev_cards", "played_guards", "roads_left", "settlements_left",
+	"cities_left", "ability_charge", "ability_used_this_turn", "dev_played_this_turn", "player_name",
+]
+## Rückgängig: nur diese Aktionen lassen sich zurücknehmen (Bauen, Bank-/Hafenhandel). Jedes andere Ereignis
+## (Würfeln, Karte ziehen, Diebstahl, Spielerhandel, Titelvergabe, Zugwechsel …) deckt etwas auf und leert den Stapel.
+const UNDO_EVENTS: Array[String] = ["built", "bank_trade", "undo"]
+const UNDO_MAX := 30
+## Schnappschüsse vor jeder rücknehmbaren Aktion im laufenden Zug: [{state, kind, player}], neueste zuletzt.
+var undo_stack: Array = []
+## Nur der Spielbildschirm schaltet Rückgängig ein (Simulationen und Bots sparen sich die Schnappschüsse).
+var undo_enabled := false
+## Zählt Ereignisse, die Rückgängig sperren; ändert er sich während einer Aktion, wird sie nicht rücknehmbar.
+var _undo_epoch := 0
+
 
 ## Lädt balance.json und löst das Brett-Preset auf: board_preset, sonst "--board=<name>" auf der
 ## Kommandozeile, sonst board.preset. Eine unpassende Brettkonfiguration ist ein Ladefehler ({}).
@@ -128,7 +151,75 @@ func _fail(msg: String) -> Dictionary:
 
 
 func _emit(kind: String, data := {}) -> void:
+	if not kind in UNDO_EVENTS:
+		_undo_epoch += 1
+		undo_stack.clear()
 	event.emit(kind, data)
+
+
+# --- Rückgängig -----------------------------------------------------------------
+
+## Vollständiger Zustand (tiefe Kopie) für Rückgängig: Spielfelder, Spieler, Zufallsgenerator.
+func snapshot() -> Dictionary:
+	var d := {"rng_state": rng.state, "players": []}
+	for f in STATE_FIELDS:
+		d[f] = _deep(get(f))
+	for p in players:
+		var pd := {}
+		for f in PLAYER_STATE_FIELDS:
+			pd[f] = _deep(p.get(f))
+		d.players.append(pd)
+	return d
+
+
+func restore(d: Dictionary) -> void:
+	for f in STATE_FIELDS:
+		set(f, _deep(d[f]))
+	for i in players.size():
+		for f in PLAYER_STATE_FIELDS:
+			players[i].set(f, _deep(d.players[i][f]))
+	rng.state = int(d.rng_state)
+
+
+static func _deep(v):
+	return v.duplicate(true) if v is Array or v is Dictionary else v
+
+
+func _undo_begin() -> Dictionary:
+	if not undo_enabled or phase != Phase.MAIN:
+		return {}
+	return {"state": snapshot(), "epoch": _undo_epoch}
+
+
+## Nach einer gelungenen Aktion: rücknehmbar, wenn dabei nichts aufgedeckt wurde und der Zug weiterläuft.
+func _undo_push(begin: Dictionary, kind: String) -> void:
+	if begin.is_empty() or begin.epoch != _undo_epoch or phase != Phase.MAIN:
+		return
+	undo_stack.append({"state": begin.state, "kind": kind, "player": active})
+	while undo_stack.size() > UNDO_MAX:
+		undo_stack.pop_front()
+
+
+## Kann der Spieler am Zug die letzte Aktion zurücknehmen?
+func can_undo() -> bool:
+	return phase == Phase.MAIN and not undo_stack.is_empty() and int(undo_stack[-1].player) == active
+
+
+## Art der letzten rücknehmbaren Aktion ("road", "settlement", "city", "bank_trade") oder "".
+func undo_kind() -> String:
+	return str(undo_stack[-1].kind) if can_undo() else ""
+
+
+## Nimmt die letzte Bau- oder Bankhandelsaktion des laufenden Zugs zurück (Zustand exakt wie vorher).
+func undo() -> Dictionary:
+	if not can_undo():
+		return _fail("Nichts zum Zurücknehmen.")
+	var u: Dictionary = undo_stack.pop_back()
+	var rest := undo_stack
+	restore(u.state)
+	undo_stack = rest
+	_emit("undo", {"player": active, "kind": u.kind})
+	return _ok()
 
 
 func player(i: int):
@@ -662,6 +753,14 @@ func _require_main() -> String:
 
 
 func build_road(ei: int) -> Dictionary:
+	var u := _undo_begin()
+	var r := _build_road(ei)
+	if r.ok:
+		_undo_push(u, "road")
+	return r
+
+
+func _build_road(ei: int) -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)
@@ -686,6 +785,14 @@ func _place_road(ei: int) -> void:
 
 
 func build_settlement(v: int) -> Dictionary:
+	var u := _undo_begin()
+	var r := _build_settlement(v)
+	if r.ok:
+		_undo_push(u, "settlement")
+	return r
+
+
+func _build_settlement(v: int) -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)
@@ -706,6 +813,14 @@ func build_settlement(v: int) -> Dictionary:
 
 
 func build_city(v: int) -> Dictionary:
+	var u := _undo_begin()
+	var r := _build_city(v)
+	if r.ok:
+		_undo_push(u, "city")
+	return r
+
+
+func _build_city(v: int) -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)
@@ -767,6 +882,14 @@ func trade_rate(p: int, r: int) -> int:
 
 
 func bank_trade(give: int, get_res: int) -> Dictionary:
+	var u := _undo_begin()
+	var r := _bank_trade(give, get_res)
+	if r.ok:
+		_undo_push(u, "bank_trade")
+	return r
+
+
+func _bank_trade(give: int, get_res: int) -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)

@@ -44,6 +44,9 @@ const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
+const HINT_BAR_UNDO := "Links/Rechts: Aktion wählen · A: ausführen · B: zurück · LB/RB: Zoom · +: Pause"
+## Rückgängig: was zurückgenommen wird (Knopf-Hinweis).
+const UNDO_NAMES := {"road": "Straße", "settlement": "Siedlung", "city": "Stadt", "bank_trade": "Tausch"}
 const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
 ## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
 const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
@@ -117,6 +120,8 @@ var stats := {"rolls": [], "gained": []}
 var _finale_until := 0
 ## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
 var _history_device := NO_DEVICE
+## Aktionsleiste des eigenen Zugs (B nimmt dort die letzte Aktion zurück).
+var _main_bar = null
 var _intro_done := false
 var _debug_device := NO_DEVICE
 
@@ -180,6 +185,8 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 
 ## Gemeinsamer Teil von start/start_loaded: Ansicht, HUD, Effekte, Eingaben, erster Schritt.
 func _begin() -> void:
+	# Rückgängig (B / Rechtsklick / Knopf „Zurück“) für Bauen und Bankhandel im eigenen Zug.
+	game.undo_enabled = true
 	stats = {"rolls": [], "gained": []}
 	for k in 13:
 		stats.rolls.append(0)
@@ -898,6 +905,14 @@ func _pick_settlement(p: int, v: int) -> void:
 	_do(game.build_settlement(v))
 
 
+## Nimmt die letzte Bau- oder Bankhandelsaktion zurück (nur im eigenen Zug, solange nichts aufgedeckt wurde).
+func _undo() -> void:
+	if not game.can_undo():
+		hud.toast("Nichts zum Zurücknehmen.")
+		return
+	_do(game.undo())
+
+
 func _do(r: Dictionary) -> void:
 	_result(r)
 	if r.ok and game.phase == P.MAIN and game.active != revealed_for:
@@ -1047,6 +1062,11 @@ func _main_menu() -> void:
 		var wait: int = game.ability_cooldown(p) - int(pl.ability_charge)
 		items.append({"id": "ability", "text": str(ab.get("name", "Fähigkeit")), "enabled": reason == "", "reason": reason,
 			"hint": str(ab.get("text", "")), "people": pl.people_id, "badge": str(wait) if wait > 0 else ""})
+	# Immer da (fester Platz, Knöpfe bewegen sich nie); nur aktiv, solange es etwas zurückzunehmen gibt.
+	var undo_kind: String = game.undo_kind()
+	items.append({"id": "undo", "text": "Zurück", "icon": "zurueck", "compact": true, "enabled": undo_kind != "",
+		"reason": "" if undo_kind != "" else "nichts zum Zurücknehmen (geht nur bis zum letzten Würfeln, Kartenziehen oder Handel)",
+		"hint": ("%s zurücknehmen" % UNDO_NAMES.get(undo_kind, "letzte Aktion")) if undo_kind != "" else "letzte Bauaktion zurücknehmen"})
 	items.append({"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true})
 	mode = "widget"
 	var bar = ActionBar.new()
@@ -1055,7 +1075,8 @@ func _main_menu() -> void:
 	bar.confirmed.connect(_on_main_choice)
 	bar.blocked.connect(_on_blocked)
 	_set_widget(bar, true)
-	_hint(HINT_BAR)
+	_main_bar = bar
+	_hint(HINT_BAR_UNDO if undo_kind != "" else HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
 
 
@@ -1084,6 +1105,8 @@ func _rates_text(p: int) -> String:
 func _on_main_choice(id) -> void:
 	var p: int = game.active
 	match id:
+		"undo":
+			_undo()
 		"road":
 			var spots: Array = game.valid_road_spots(p)
 			_pick_board("edge", spots, "Wo soll die Straße hin?", func(e): _do(game.build_road(e)), _advance)
@@ -1529,7 +1552,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_board_input(cmd, device)
 		"widget":
 			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
-				_widget.handle(cmd)
+				# B (oder Rechtsklick) in der Aktionsleiste des eigenen Zugs: letzte Aktion zurücknehmen.
+				if cmd == &"back" and _widget == _main_bar and game.can_undo():
+					_undo()
+				else:
+					_widget.handle(cmd)
 		"rolling":
 			# Nur der aktive Spieler würfelt.
 			if cmd == &"accept" and _device_owns(mode_player, device):
@@ -1796,6 +1823,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
 			text = "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[d.resource]
+		"undo":
+			text = "%s nimmt %s zurück." % [_name(d.player), {"road": "die Straße", "settlement": "die Siedlung", "city": "die Stadt", "bank_trade": "den Tausch mit der Bank"}.get(str(d.kind), "die letzte Aktion")]
 		"built":
 			var what: String = {"road": "eine Straße", "settlement": "eine Siedlung", "city": "eine Stadt"}[d.kind]
 			text = "%s baut %s." % [_name(d.player), what]

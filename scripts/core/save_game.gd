@@ -12,18 +12,10 @@ const Res = preload("res://scripts/core/res.gd")
 ## Version des Zustandsformats. Ältere oder neuere Stände gelten als nicht ladbar (Platz „beschädigt“).
 const VERSION := 1
 
-## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players).
-const GAME_FIELDS: Array[String] = [
-	"bank", "dev_deck", "phase", "active", "start_player", "turn_number", "setup_order", "turn_order",
-	"start_groups", "start_pending", "start_rolls", "start_round", "setup_step", "last_setup_settlement",
-	"storm_hex", "last_roll", "pending_dice", "discard_queue", "discard_needed", "return_phase",
-	"steal_candidates", "free_roads", "free_roads_source", "pending_trade", "buildings", "roads",
-	"longest_road_holder", "largest_army_holder", "winner",
-]
-const PLAYER_FIELDS: Array[String] = [
-	"index", "people_id", "res", "dev_cards", "played_guards", "roads_left", "settlements_left",
-	"cities_left", "ability_charge", "ability_used_this_turn", "dev_played_this_turn", "player_name",
-]
+## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players); dieselben Listen
+## nutzt Rückgängig (game.gd).
+const GAME_FIELDS: Array[String] = Game.STATE_FIELDS
+const PLAYER_FIELDS: Array[String] = Game.PLAYER_STATE_FIELDS
 ## Felder, die ältere Spielstände noch nicht kennen (fehlen = Standardwert, z. B. Name "").
 const OPTIONAL_PLAYER_FIELDS: Array[String] = ["player_name"]
 
