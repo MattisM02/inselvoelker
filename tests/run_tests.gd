@@ -2268,6 +2268,21 @@ func test_crest_cut_out() -> void:
 	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
 	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
 	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
+	# Zentrieren: ein Fleck links oben landet mittig auf einem quadratischen Bild.
+	var off := Image.create(40, 20, false, Image.FORMAT_RGBA8)
+	off.fill(Color(0, 0, 0, 0))
+	off.fill_rect(Rect2i(2, 3, 8, 6), Color.RED)
+	var cen := Crest.centered(off, 0.0)
+	eq(cen.get_size(), Vector2i(8, 8), "zentriertes Wappen ist quadratisch")
+	var u := cen.get_used_rect()
+	eq(u.position.x + u.end.x, 8, "zentriertes Wappen waagerecht mittig")
+	eq(u.position.y + u.end.y, 8, "zentriertes Wappen senkrecht mittig")
+	for id in P4:
+		var t: Texture2D = Crest.texture(id)
+		if t != null:
+			var ui := t.get_image().get_used_rect()
+			var sz := t.get_image().get_size()
+			check(absi(ui.position.x - (sz.x - ui.end.x)) <= 1 and absi(ui.position.y - (sz.y - ui.end.y)) <= 1, "%s: Wappen mittig im Bild" % id)
 
 
 # --- Spielgefühl: Effekte ----------------------------------------------------------

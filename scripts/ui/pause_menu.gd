@@ -47,7 +47,7 @@ func _set_widget(w: Control) -> void:
 func _menu(title: String, items: Array, cancel := true):
 	var m = MenuList.new()
 	m.custom_minimum_size = Vector2(460, 0)
-	m.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
+	UITheme.menu_panel(m)
 	m.setup(title, items, cancel)
 	_set_widget(m)
 	return m
@@ -81,7 +81,7 @@ func show_rules() -> void:
 	page = "rules"
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(900, 0)
-	panel.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
+	UITheme.menu_panel(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := UITheme.title_label("Regeln kurz", 30)
