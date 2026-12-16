@@ -5,6 +5,8 @@ extends Control
 signal resumed
 signal quit_confirmed
 signal save_requested
+## „Verlauf“ gewählt: der Spielbildschirm schließt die Pause und zeigt den Verlauf der Ereignisse.
+signal history_requested
 
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -66,6 +68,7 @@ func show_main(select := "") -> void:
 	var m = _menu(title, [
 		{"id": "resume", "text": "Weiter", "keys": "+ oder B: ebenfalls weiter"},
 		{"id": "rules", "text": "Regeln kurz", "keys": "A: öffnen"},
+		{"id": "history", "text": "Verlauf", "keys": "A: öffnen"},
 	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
 	])
@@ -81,6 +84,8 @@ func _on_main_choice(id) -> void:
 			resumed.emit()
 		"rules":
 			show_rules()
+		"history":
+			history_requested.emit()
 		"save":
 			save_requested.emit()
 		"quit":

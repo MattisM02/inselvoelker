@@ -33,6 +33,8 @@ const NO_DEVICE := -2
 const BOT_DEVICE := -10
 ## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
 const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
+## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
+const FINALE_SECONDS := 2.5
 const HINT_START_WAIT := "A: weiter · +: Pause"
 const HINT_YIELD := "A: weiter · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
@@ -107,6 +109,12 @@ var forced_roll := 0
 var save_slot := 0
 ## Vorstellungs-Tafel vor dem Startwurf (einmal je Partie); null = nicht offen.
 var intro = null
+## Statistik fürs Spielende: rolls[Summe] = Anzahl, gained[Spieler] = erhaltene Rohstoffe (Ertrag).
+var stats := {"rolls": [], "gained": []}
+## Siegpause: Ende (Ticks ms); vorher zeigt das Spielende nur das Brett mit den Gebäuden des Siegers.
+var _finale_until := 0
+## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
+var _history_device := NO_DEVICE
 var _intro_done := false
 var _debug_device := NO_DEVICE
 
@@ -170,6 +178,11 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 
 ## Gemeinsamer Teil von start/start_loaded: Ansicht, HUD, Effekte, Eingaben, erster Schritt.
 func _begin() -> void:
+	stats = {"rolls": [], "gained": []}
+	for k in 13:
+		stats.rolls.append(0)
+	for p in game.players:
+		stats.gained.append(0)
 	if bot_delay < 0.0:
 		bot_delay = float(BOT_DELAY.get(str(options.get("speed", "normal")), BOT_DELAY.normal))
 
@@ -712,7 +725,7 @@ func _on_yield_done() -> void:
 		return
 	mode = ""
 	if _yield_log != "" and hud:
-		hud.add_log(_yield_log)
+		hud.add_log(_yield_log, -1, int(game.turn_number))
 	_yield_log = ""
 	_do(_yield_result)
 
@@ -1243,19 +1256,51 @@ func _show_offer() -> void:
 # --- Spielende -----------------------------------------------------------------------
 
 func _show_game_over() -> void:
+	if mode == "gameover":
+		return  # schon angezeigt (Siegpause oder Siegtafel)
 	# Fertige Partie: Platz wird frei.
 	if save_slot > 0 and SaveSlots.enabled():
 		SaveSlots.delete(save_slot)
 		save_slot = 0
 	hud.hide_toast()
-	hud.set_prompt("Spielende")
 	hud.set_hint("")
 	mode = "gameover"
 	mode_player = -1
 	revealed_for = -1
 	_refresh()
-	hud.show_victory(game, game.winner, "")
+	# Siegpause: erst das Brett mit den Gebäuden des Siegers (Marker in Volksfarbe), dann die Siegtafel.
+	var w = game.players[game.winner]
+	hud.set_prompt("Sieg für %s!" % w.display_name())
+	hud.hide_overlay()
+	hud.close_history()
+	if fx != null:
+		fx.clear_showcase()
+		if fx.stage != null:
+			fx.stage.clear_pin()
+	var mine: Array = []
+	for v in game.buildings:
+		if int(game.buildings[v].player) == game.winner:
+			mine.append(v)
+	view.set_highlight(mine, w.color())
+	_finale_until = Time.get_ticks_msec() + int(FINALE_SECONDS * 1000.0)
+	_hint("A: Siegtafel")
+	get_tree().create_timer(FINALE_SECONDS).timeout.connect(_show_victory_board)
+
+
+## Siegtafel mit Punkte-Aufschlüsselung und Statistik; zurück erst mit A.
+func _show_victory_board() -> void:
+	if _finale_until == 0 or game == null:
+		return
+	_finale_until = 0
+	view.set_highlight([], Color.WHITE)
+	hud.set_prompt("Spielende")
+	hud.set_hint("")
+	hud.show_victory(game, game.winner, "", stats)
 	hud.overlay_keys(_kind_for(), "A: zurück zur Auswahl")
+
+
+func in_finale() -> bool:
+	return _finale_until > 0
 
 
 # --- Getrennte Controller ------------------------------------------------------------
@@ -1318,6 +1363,10 @@ func open_pause(device: int) -> void:
 			break
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
+	pause_menu.history_requested.connect(func():
+		var dev := _pause_device
+		close_pause()
+		toggle_history(dev))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
 		pause_menu.show_saved("Gespeichert auf Platz %d." % save_slot if err == "" else "✗ " + err))
@@ -1354,6 +1403,18 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if is_paused():
 		if device == _pause_device:
 			pause_menu.handle(cmd)
+		return
+	if hud != null and hud.is_history_open():
+		# Verlauf offen: Hoch/Runter blättert, B/A/+ schließt; das Spiel läuft darunter weiter.
+		if device == _history_device or cmd == &"history":
+			match cmd:
+				&"up", &"down":
+					hud.scroll_history(-1 if cmd == &"up" else 1)
+				&"back", &"accept", &"start", &"history":
+					close_history()
+		return
+	if cmd == &"history":
+		toggle_history(device)
 		return
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
@@ -1399,7 +1460,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_start_done()
 		"gameover":
 			if cmd == &"accept" and _device_in_use(device):
-				finished.emit()
+				# In der Siegpause zeigt A sofort die Siegtafel, erst danach geht es zurück.
+				if in_finale():
+					_show_victory_board()
+				else:
+					finished.emit()
 		"cover":
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				hud.hide_overlay()
@@ -1432,6 +1497,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Pos1: Gesamtansicht (Kamera zurück).
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and _mouse_camera():
 		view.reset_view()
+		get_viewport().set_input_as_handled()
+		return
+	# V: Verlauf auf/zu (Tastatur).
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and game != null and not is_paused():
+		toggle_history(InputRouter.KEYBOARD)
+		Audio.play("ui_confirm")
 		get_viewport().set_input_as_handled()
 		return
 	if not is_test() or is_paused() or game == null:
@@ -1512,6 +1583,10 @@ func _on_pointer(pos: Vector2) -> void:
 		if _pause_device == kb:
 			_claim(pause_menu.hover(pos))
 		return
+	# Klick aufs Protokoll öffnet den Verlauf, ein Klick bei offenem Verlauf schließt ihn.
+	if hud != null and (hud.is_history_open() or hud.log_rect().has_point(pos)):
+		InputRouter.claim_pointer(&"history")
+		return
 	match mode:
 		"lost":
 			# Wie A auf der Tastatur: übernimmt den getrennten Platz.
@@ -1572,6 +1647,9 @@ func _mouse_camera() -> bool:
 
 ## Mausrad: zoomt zur Mausposition hin.
 func _on_wheel(step: int, pos: Vector2) -> void:
+	if hud != null and hud.is_history_open():
+		hud.scroll_history(step)
+		return
 	if _mouse_camera():
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
@@ -1600,6 +1678,35 @@ func _on_released(device: int, cmd: StringName) -> void:
 
 
 # --- Protokoll ------------------------------------------------------------------------------
+
+## Wessen Wappen vor einer Protokollzeile steht.
+func _event_player(kind: String, d: Dictionary) -> int:
+	match kind:
+		"trade_offer", "trade_done":
+			return int(d.get("from", -1))
+		"trade_declined":
+			return int(d.get("to", -1))
+		"start_order":
+			return int(d.order[0]) if not d.order.is_empty() else -1
+	return int(d.get("player", -1))
+
+
+## Verlauf öffnen/schließen (Taste V, Klick aufs Protokoll, Pausemenü „Verlauf“). Bedient vom Gerät device.
+## Töne: Eingaben über den InputRouter klingen von selbst, nur die Taste V spielt ihren Ton selbst.
+func toggle_history(device: int) -> void:
+	if hud == null:
+		return
+	if hud.is_history_open():
+		close_history()
+		return
+	_history_device = device
+	hud.open_history(InputRouter.device_kind(device))
+
+
+func close_history() -> void:
+	if hud != null and hud.is_history_open():
+		hud.close_history()
+	_history_device = NO_DEVICE
 
 func _on_event(kind: String, d: Dictionary) -> void:
 	var text := ""
@@ -1687,5 +1794,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	if kind == "produced" and _rolling_now and fx != null and fx.yield_seq.busy:
 		_yield_log = text  # erst nach der Ertrags-Sequenz verraten
 		text = ""
+	match kind:
+		"rolled":
+			stats.rolls[clampi(int(d.sum), 0, 12)] += 1
+		"produced":
+			for i in mini(d.gains.size(), stats.gained.size()):
+				stats.gained[i] += Res.total(d.gains[i])
 	if text != "" and hud:
-		hud.add_log(text)
+		hud.add_log(text, _event_player(kind, d), int(game.turn_number) if not game.is_setup() else 0, kind)

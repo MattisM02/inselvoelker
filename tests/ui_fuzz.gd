@@ -379,12 +379,12 @@ func _step_body() -> void:
 		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ -> Ja muss im Hauptmenü landen.
 		if gs.mode != "lost" and gs.mode != "gameover" and not gs.is_paused():
 			_quit_msg = _ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()])
-			_lobby_script.append_array([&"start", &"down", &"down", &"down", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
+			_lobby_script.append_array([&"start", &"down", &"down", &"down", &"down", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
 			return
 	if _load_test == 0 and _pause_test == -1 and game.turn_number >= 2 and gs.mode == "widget" and game.phase == Game.Phase.MAIN:
 		# Speichern und Fortsetzen: Pause -> Hauptmenü (speichert) -> Fortsetzen -> jedes Volk der Tastatur zuordnen.
 		_load_test = 1
-		_lobby_script.append_array([&"start", &"down", &"down", &"down", &"accept", &"down", &"accept", "wait:menu",
+		_lobby_script.append_array([&"start", &"down", &"down", &"down", &"down", &"accept", &"down", &"accept", "wait:menu",
 			"remember_save", "shot:menu_saved", &"accept", "wait:lobby", "shot:assign", &"accept", &"accept"])
 		for k in _players - 1:
 			_lobby_script.append_array([&"up", &"accept"])
@@ -503,6 +503,12 @@ const PAUSE_SEQ: Array = [
 	[&"down", "main", ""],
 	[&"accept", "rules", "pause_rules"],
 	[&"back", "main", ""],
+	[&"down", "main", ""],
+	[&"accept", "closed", "verlauf"],
+	[&"back", "closed", ""],
+	[&"start", "main", ""],
+	[&"down", "main", ""],
+	[&"down", "main", ""],
 	[&"down", "main", ""],
 	[&"accept", "main", "pause_saved"],
 	[&"down", "main", ""],

@@ -1708,6 +1708,12 @@ func test_pause_menu() -> void:
 	eq(pm.page, "rules", "Regeln")
 	pm.handle(&"back")
 	eq(pm.page, "main", "Regeln -> zurück")
+	var hist := [0]
+	pm.history_requested.connect(func(): hist[0] += 1)
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(hist[0], 1, "Verlauf gewählt")
+	pm.show_main("history")
 	pm.handle(&"down")
 	pm.handle(&"accept")
 	eq(pm.page, "confirm", "Sicherheitsfrage")

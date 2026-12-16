@@ -14,6 +14,12 @@ const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
 signal yield_done
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
+## Einblendung ausgespielter Entwicklungskarten und genutzter Volksfähigkeiten: ein-, halten, ausblenden (s).
+const SHOW_IN := 0.18
+const SHOW_HOLD := 1.6
+const SHOW_OUT := 0.25
 
 ## Längste erlaubte Effektdauer (Sekunden); Tests prüfen alle Zeiten dagegen.
 const MAX_SECONDS := 0.8
@@ -59,6 +65,10 @@ var _banner: PanelContainer
 var _banner_title: Label
 var _banner_text: Label
 var _banner_t := -1.0
+## Karten-/Fähigkeits-Einblendung (Tafel in der Bildmitte) und ihre Zeit; -1 = aus. Wartende kommen danach.
+var _show: PanelContainer
+var _show_t := -1.0
+var _show_queue: Array = []
 ## Höhe der Bannermitte (Anteil der Bildhöhe): oben für Erfolge, unten beim Sturm (Wolke und Blitz oben).
 var _banner_y := 0.3
 var _storm_t := -1.0
@@ -221,6 +231,15 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)))
 		"largest_army":
 			_show_banner("Stärkste Wache!", "%s · %d Wächter" % [_name(int(d.player)), int(d.count)], _color(int(d.player)))
+		"dev_played":
+			var t := str(d.type)
+			showcase(int(d.player), "card", Res.DEV_NAMES.get(t, t), Res.DEV_TEXTS.get(t, ""), t)
+		"ability":
+			var ab: Dictionary = game.players[int(d.player)].ability()
+			showcase(int(d.player), "ability", str(ab.get("name", "Volksfähigkeit")), str(ab.get("text", "")))
+		"dev_bought":
+			# Verdeckte Karte fliegt von der Bank zum Käufer (was es ist, bleibt geheim).
+			_fly_cards([-1], _bank_pos, _banner_of(int(d.player)), int(d.player))
 	if kind in ["built", "longest_road", "largest_army", "win", "dev_played"]:
 		_check_vp.call_deferred()
 
@@ -904,4 +923,112 @@ func _process(delta: float) -> void:
 	_update_drops(delta)
 	_update_storm(delta)
 	_update_banner(delta)
+	_update_show(delta)
 	_update_cheers(delta)
+
+
+# --- Karten und Fähigkeiten ------------------------------------------------------------
+
+## Große Einblendung: kind "card" (Entwicklungskarte dev_type) oder "ability" (Wappen des Volks), mit Name, kurzer
+## Wirkung und wer sie nutzt. Läuft schon eine, wartet die neue (nichts geht unter).
+func showcase(p: int, kind: String, title: String, text: String, dev_type := "") -> void:
+	_show_queue.append({"p": p, "kind": kind, "title": title, "text": text, "dev": dev_type})
+	if _show_t < 0.0:
+		_next_show()
+
+
+## Bricht Einblendungen ab (Spielende).
+func clear_showcase() -> void:
+	_show_queue.clear()
+	_next_show()
+
+
+## Läuft gerade eine Einblendung (für Tests)?
+func showcase_title() -> String:
+	if _show_t < 0.0 or _show == null:
+		return ""
+	return str(_show.get_meta("title", ""))
+
+
+func _next_show() -> void:
+	if _show != null and is_instance_valid(_show):
+		_show.queue_free()
+	_show = null
+	_show_t = -1.0
+	if _show_queue.is_empty() or _root == null:
+		return
+	var e: Dictionary = _show_queue.pop_front()
+	_count("showcase")
+	var col := _color(int(e.p))
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UiTheme.frame_box(col, UiTheme.WOOD, 4, 14, Vector2(22, 16)))
+	panel.set_meta("title", e.title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	if e.kind == "card":
+		var card = GameCard.dev_card(str(e.dev), 0, false, Vector2(110, 154))
+		card.dim = false
+		row.add_child(card)
+	else:
+		var tr := TextureRect.new()
+		tr.texture = Crest.texture(game.players[int(e.p)].people_id) if game != null else null
+		tr.custom_minimum_size = Vector2(140, 140)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(tr)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.custom_minimum_size.x = 360
+	row.add_child(box)
+	var who := Label.new()
+	who.text = "%s %s" % [_name(int(e.p)), "spielt aus" if e.kind == "card" else "nutzt die Volksfähigkeit"]
+	who.add_theme_font_size_override("font_size", 18)
+	who.add_theme_color_override("font_color", UiTheme.PARCHMENT_DIM)
+	box.add_child(who)
+	var title := Label.new()
+	title.text = str(e.title)
+	title.add_theme_font_override("font", UiTheme.font_title())
+	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_color_override("font_color", col.lerp(Color.WHITE, 0.35))
+	box.add_child(title)
+	var text := Label.new()
+	text.text = str(e.text)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 360
+	text.add_theme_font_size_override("font_size", 20)
+	text.add_theme_color_override("font_color", UiTheme.PARCHMENT)
+	box.add_child(text)
+	_root.add_child(panel)
+	_show = panel
+	_show_t = 0.0
+	_update_show(0.0)
+
+
+func _update_show(delta: float) -> void:
+	if _show_t < 0.0 or _show == null:
+		return
+	_show_t += delta
+	var t := _show_t
+	if t >= SHOW_IN + SHOW_HOLD + SHOW_OUT:
+		_next_show()
+		return
+	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
+	_show.reset_size()
+	var sz := _show.size
+	_show.pivot_offset = sz * 0.5
+	_show.position = Vector2((s.x - sz.x) * 0.5, s.y * 0.55 - sz.y * 0.5)
+	if t < SHOW_IN:
+		var k := t / SHOW_IN
+		_show.modulate.a = k
+		_show.scale = Vector2.ONE * (1.0 if reduced() else lerpf(0.7, 1.0, k))
+	elif t < SHOW_IN + SHOW_HOLD:
+		_show.modulate.a = 1.0
+		_show.scale = Vector2.ONE
+	else:
+		_show.modulate.a = 1.0 - (t - SHOW_IN - SHOW_HOLD) / SHOW_OUT
