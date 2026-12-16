@@ -4,10 +4,11 @@
 
 1. Den Ordner `build\windows` öffnen.
 2. Doppelklick auf **`Inselvoelker.exe`**.
-3. Im Hauptmenü mit Hoch/Runter wählen und mit A bestätigen.
-   - **Spielen** führt in die Lobby: Jeder Spieler drückt auf seinem Controller **A**, wählt mit ◀ ▶ sein Volk und bestätigt mit A. Sind alle bereit, startet **+** die Partie.
-   - **Tutorial** spielt eine geführte erste Runde.
-   - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße. Wird beim Verlassen gespeichert.
+3. Im Hauptmenü mit Hoch/Runter wählen und bestätigen (untere Taste der Tastenraute, Tastatur: Enter).
+   - **Spielen** führt in die Lobby: Jeder Spieler drückt auf seinem Controller **irgendeine Taste** und hat sofort einen Platz mit einem freien Volk. Mit ⯇ ⯈ ein anderes Volk wählen, Bestätigen = bereit. Zurück löst „bereit“, nochmal Zurück verlässt den Platz. Sind alle bereit (mindestens 3), startet die Partie nach 1,5 Sekunden von selbst; **+**/Start startet sofort.
+   - Das Spiel erkennt die Controllerart (Joy-Con links/rechts/Paar, Pro Controller, Xbox, PlayStation, Tastatur) und zeigt sie auf dem Platz an. Tastenbilder zeigen die **Lage** der Taste: unten = Bestätigen, rechts = Zurück.
+   - **Anleitung** spielt eine geführte erste Runde.
+   - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße, **Spiel beenden**. Wird beim Verlassen gespeichert.
 4. Im Spiel öffnet **+** das Pausemenü: Weiter, Regeln kurz, Zurück zum Hauptmenü.
 
 Die Exe ist eine einzelne Datei. Du kannst sie auf den Desktop kopieren oder eine Verknüpfung anlegen.

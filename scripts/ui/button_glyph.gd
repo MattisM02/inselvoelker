@@ -1,0 +1,94 @@
+extends Control
+## Tastenbild nach Lage (Designkonzept v2): eine Raute aus vier Tasten, die gemeinte ist gefüllt.
+## Bestätigen = unten, Zurück = rechts, X = links, Y = oben. So stimmt das Bild für jedes Gamepad
+## (auch quer gehaltene Joy-Cons). Start zeigt die Beschriftung des Geräts (+, −, Menü, Options),
+## Tastatur eine Tastenkappe mit Beschriftung. Keine Herstellerlogos.
+
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+
+var kind := "generic":
+	set(v):
+		kind = v
+		_refit()
+var cmd: StringName = &"accept":
+	set(v):
+		cmd = v
+		_refit()
+## Kantenlänge des Symbols (Pixel).
+var glyph_size := 30.0:
+	set(v):
+		glyph_size = v
+		_refit()
+var fill := UITheme.GOLD
+
+
+static func make(device_kind: String, command: StringName, px := 30.0) -> Control:
+	var g = load("res://scripts/ui/button_glyph.gd").new()
+	g.kind = device_kind
+	g.cmd = command
+	g.glyph_size = px
+	return g
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+func _uses_cap() -> bool:
+	return kind == "keyboard" or cmd == &"start" or not ControllerType.POSITION.has(cmd)
+
+
+func _label() -> String:
+	if kind == "keyboard":
+		return ControllerType.KEY_LABELS.get(cmd, str(cmd))
+	if cmd == &"start":
+		return ControllerType.start_label(kind)
+	return str(cmd).to_upper()
+
+
+func _refit() -> void:
+	var w := glyph_size
+	if _uses_cap():
+		var f := UITheme.font_bold()
+		var fs := int(glyph_size * 0.55)
+		w = maxf(glyph_size, f.get_string_size(_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + glyph_size * 0.55)
+	custom_minimum_size = Vector2(w, glyph_size)
+	queue_redraw()
+
+
+func _draw() -> void:
+	var s := Vector2(custom_minimum_size.x, glyph_size)
+	var ink := UITheme.INK
+	if _uses_cap():
+		var r := Rect2(Vector2(1, 1), s - Vector2(2, 2))
+		var box := StyleBoxFlat.new()
+		box.bg_color = UITheme.PARCHMENT
+		box.border_color = ink
+		box.set_border_width_all(2)
+		box.border_width_bottom = 4
+		box.set_corner_radius_all(int(glyph_size * 0.22))
+		box.anti_aliasing = true
+		draw_style_box(box, r)
+		var f := UITheme.font_bold()
+		var fs := int(glyph_size * 0.55)
+		var txt := _label()
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		# Großbuchstabenhöhe ca. 0,68 der Schriftgröße; Mitte der Kappe liegt wegen der dicken Unterkante etwas höher.
+		var base := r.position.y + (r.size.y - 2.0) * 0.5 + fs * 0.34
+		draw_string(f, Vector2(r.position.x + (r.size.x - tw) * 0.5, base), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		return
+	var c := s * 0.5
+	var d := glyph_size * 0.31
+	var rad := glyph_size * 0.17
+	var want: int = ControllerType.POSITION.get(cmd, 2)
+	var offsets := [Vector2(0, -d), Vector2(d, 0), Vector2(0, d), Vector2(-d, 0)]
+	for i in 4:
+		var p: Vector2 = c + offsets[i]
+		if i == want:
+			draw_circle(p, rad + 2.0, ink)
+			draw_circle(p, rad, fill)
+		else:
+			draw_circle(p, rad * 0.78 + 1.5, Color(ink, 0.85))
+			draw_circle(p, rad * 0.78, Color(UITheme.PARCHMENT_DIM, 0.55))
