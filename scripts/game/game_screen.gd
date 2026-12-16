@@ -25,6 +25,7 @@ const NO_DEVICE := -2
 const BOT_DEVICE := -10
 ## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
 const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
+const HINT_YIELD := "A: schneller · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
 const HINT_DEBUG := "X / F8: Testhilfen"
 
@@ -39,6 +40,9 @@ const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 var game
 var seats: Array = []  # [{device, people}]
 var options := {}
+var _yield_result := {}
+var _yield_log := ""
+var _rolling_now := false
 ## Zählt Würfelwürfe, damit ein alter KI-Timer nach einem Zugwechsel nichts mehr auslöst.
 var _roll_token := 0
 ## Schütteln zum Würfeln: Gerät mit Bewegungssensor des aktiven Spielers (NO_DEVICE = keins) und
@@ -421,7 +425,44 @@ func _on_dice_landed() -> void:
 func _land() -> void:
 	_landed_pending = false
 	mode = ""
-	_do(game.roll())
+	fx.yield_seq.scale = _yield_scale(game.active)
+	_rolling_now = true
+	var r: Dictionary = game.roll()
+	_rolling_now = false
+	if fx.yield_seq.busy:
+		hud.set_prompt("%s hat eine %d gewürfelt." % [_name(game.active), int(game.last_roll[0]) + int(game.last_roll[1])])
+		# Ertrag in Ruhe zeigen (Felder leuchten, Symbole fliegen, „+N“ bei den Spielern); A beschleunigt.
+		mode = "yielding"
+		_yield_result = r
+		_hint(HINT_YIELD)
+		if not fx.yield_done.is_connected(_on_yield_done):
+			fx.yield_done.connect(_on_yield_done)
+		return
+	_do(r)
+
+
+func _on_yield_done() -> void:
+	if mode != "yielding":
+		return
+	mode = ""
+	if _yield_log != "" and hud:
+		hud.add_log(_yield_log)
+	_yield_log = ""
+	_do(_yield_result)
+
+
+## Zeitfaktor der Ertrags-Sequenz: Menschen sehen sie ganz, Computer und Tempo „schnell“ kürzer,
+## ohne Bot-Pause (Tests) gar nicht.
+func _yield_scale(p: int) -> float:
+	if bot_delay <= 0.0:
+		return 0.0
+	var y: Dictionary = _dice_cfg().get("yield", {})
+	var k := 1.0
+	if is_ai(p):
+		k = float(y.get("bot_scale", 0.6))
+	if str(options.get("speed", "normal")) == "fast":
+		k = minf(k, float(y.get("fast_scale", 0.35)))
+	return k
 
 
 func _take_forced_roll() -> int:
@@ -961,7 +1002,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _debug_device and is_instance_valid(_widget):
 			_widget.handle(cmd)
 		return
-	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing"]:
+	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -983,6 +1024,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		view.zoom_by(-BoardView.ZOOM_STEP if cmd == &"rb" else BoardView.ZOOM_STEP)
 		return
 	match mode:
+		"yielding":
+			if cmd == &"accept" and _device_in_use(device):
+				fx.yield_seq.skip()
 		"gameover":
 			if cmd == &"accept" and _device_in_use(device):
 				finished.emit()
@@ -1189,7 +1233,12 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
 			if hud:
-				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable())
+				# Die Summe bleibt stehen, solange die Ertrags-Sequenz läuft.
+				var secs := 1.0
+				if fx != null and fx.yield_seq.scale > 0.0 and int(d.sum) != 7:
+					var dd: Dictionary = fx.yield_seq.durations()
+					secs = maxf(1.0, float(dd.sum) + float(dd.glow) + float(dd.fly))
+				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), secs)
 		"produced":
 			var parts: Array[String] = []
 			for i in d.gains.size():
@@ -1237,5 +1286,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
 		"debug_give":
 			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
+	if kind == "produced" and _rolling_now and fx != null and fx.yield_seq.busy:
+		_yield_log = text  # erst nach der Ertrags-Sequenz verraten
+		text = ""
 	if text != "" and hud:
 		hud.add_log(text)

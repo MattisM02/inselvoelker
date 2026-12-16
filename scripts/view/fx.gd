@@ -7,6 +7,10 @@ extends Node
 ## Leistung: alle 2D-Teile kommen aus festen Pools, der Staub aus wenigen wiederverwendeten Emittern.
 
 const Res = preload("res://scripts/core/res.gd")
+const YieldFx = preload("res://scripts/view/yield_fx.gd")
+
+## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
+signal yield_done
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 ## Längste erlaubte Effektdauer (Sekunden); Tests prüfen alle Zeiten dagegen.
@@ -68,6 +72,9 @@ var _vp: Array = []
 var _bank_px := Vector2.ZERO
 ## Für Tests: wie viele Effekte seit dem Start ausgelöst wurden, je Art.
 var started := {}
+## Ertrags-Sequenz (yield_fx.gd); game_screen setzt vor dem Würfeln yield_seq.scale.
+var yield_seq
+var _last_flyer
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
 ## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
 var covered_fn: Callable
@@ -95,6 +102,7 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	_root.add_child(_cheer_canvas)
 	for i in FLYER_POOL:
 		_flyers.append(_make_flyer())
+	yield_seq = YieldFx.new(self)
 	if game != null:
 		game.event.connect(_on_event)
 		for p in game.players:
@@ -166,8 +174,12 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			_last_sum = int(d.sum)
 			if _last_sum == 7:
 				_start_storm()
+			yield_seq.start(_last_sum)
 		"produced":
-			_production(d.gains)
+			if yield_seq.busy:
+				yield_seq.set_gains(d.gains)
+			else:
+				_production(d.gains)
 		"discard_needed":
 			var names: Array = d.players.map(func(i): return _name(i))
 			_set_banner_text("Abwerfen: " + ", ".join(names))
@@ -294,6 +306,8 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.t = 0.0
 	f.delay = delay
 	f.dur = FLY_SECONDS
+	f.arrive = Callable()
+	_last_flyer = f
 	f.from = from
 	f.to_fn = to_fn
 	f.key = counter_key
@@ -410,7 +424,10 @@ func _update_flyers(delta: float) -> void:
 		if k >= 1.0:
 			f.active = false
 			f.node.visible = false
-			_bump_counter(f.key, to)
+			if f.key != "":
+				_bump_counter(f.key, to)
+			if f.arrive.is_valid():
+				f.arrive.call()
 
 
 func _update_counters(delta: float) -> void:
@@ -856,6 +873,7 @@ func _process(delta: float) -> void:
 			p.speed_scale = 0.0 if hide else 1.0
 	if hide:
 		return
+	yield_seq.update(delta)
 	_update_flyers(delta)
 	_update_counters(delta)
 	_update_drops(delta)

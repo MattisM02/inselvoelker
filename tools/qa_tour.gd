@@ -49,6 +49,8 @@ func _ready() -> void:
 			_speed = float(v)
 		elif a == "--no-shots":
 			_no_shots = true
+		elif a == "--tempo=normal":
+			_tempo_normal = true
 		elif a.begins_with("--size="):
 			_size = Vector2i(int(v.get_slice("x", 0)), int(v.get_slice("x", 1)))
 	if _out == "" or DisplayServer.get_name() == "headless":
@@ -178,7 +180,8 @@ func _run() -> void:
 	for i in _board:
 		press(&"right")
 	press(&"up")
-	press(&"right")  # Tempo: Schnell
+	if not _tempo_normal:
+		press(&"right")  # Tempo: Schnell
 	press(&"up")
 	press(&"up")
 	for i in _opponents - 2:
@@ -254,6 +257,34 @@ func _finish(msg: String) -> void:
 
 
 var _ev_log: Array = []
+var _yield_shot := {}
+var _tempo_normal := false
+
+
+## Bildfolge der Ertrags-Sequenz (einmal mit Ertrag, einmal ohne), nur bei vollem Tempo (Mensch würfelt).
+func _yield_shots(gains: Array) -> void:
+	var gs = _main.get("_game") if _main else null
+	if gs == null or gs.fx == null or not gs.fx.yield_seq.busy or gs.fx.yield_seq.scale < 1.0:
+		return
+	var any := false
+	for g in gains:
+		for n in g:
+			any = any or int(n) > 0
+	var kind := "mit" if any else "ohne"
+	if _yield_shot.has(kind):
+		return
+	_yield_shot[kind] = true
+	var dd: Dictionary = gs.fx.yield_seq.durations()
+	var t1: float = dd.sum
+	var t2: float = t1 + dd.glow
+	var t3: float = t2 + dd.fly
+	if any:
+		_later(int(t1 * 600), "ertrag_1_summe")
+		_later(int((t1 + dd.glow * 0.6) * 1000), "ertrag_2_felder")
+		_later(int((t2 + dd.fly * 0.5) * 1000), "ertrag_3_flug")
+		_later(int((t3 + dd.show * 0.35) * 1000), "ertrag_4_anzeige")
+	else:
+		_later(int((t2 + 0.4) * 1000), "ertrag_5_kein_ertrag")
 
 
 func _on_ev(kind: String, d: Dictionary) -> void:
@@ -264,6 +295,8 @@ func _on_ev(kind: String, d: Dictionary) -> void:
 		"rolled":
 			_later(120, "wurf")
 			_later(450, "ertrag" if int(d.sum) != 7 else "sturm")
+		"produced":
+			_yield_shots(d.gains)
 		"built":
 			_later(120, "bauen_" + str(d.kind))
 		"trade_done", "bank_trade":
