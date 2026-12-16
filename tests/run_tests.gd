@@ -67,7 +67,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
 		"test_mouse_scene",
@@ -1963,6 +1963,23 @@ func test_palette_contrast() -> void:
 	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
 	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 60.0, "Strand hebt sich klar vom Meer ab")
 	check(_lab(BoardView.BEACH_COLOR).distance_to(_lab(BoardView.TERRAIN_COLORS.desert)) >= 10.0, "Wüste vom Strand unterscheidbar")
+
+
+## Figurenfarben: gegen das warme Licht ausgeglichen, sodass Volksfarbe mal Lichtfarbe wieder den Farbton aus
+## balance.json ergibt (kein Kippen von Purpur ins Magenta); Grundtextur wird vor dem Einfärben entsättigt.
+func test_piece_color_balance() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	for id in data.peoples:
+		var c := Color(data.peoples[id].color)
+		var pc: Color = BoardView.piece_color(c)
+		var l := pc.srgb_to_linear()
+		check(maxf(l.r, maxf(l.g, l.b)) <= 1.0001, "%s: Figurenfarbe nicht übersteuert" % id)
+		var lit := Color(l.r * BoardView.PIECE_LIGHT.r, l.g * BoardView.PIECE_LIGHT.g, l.b * BoardView.PIECE_LIGHT.b).linear_to_srgb()
+		var dh := absf(fposmod(lit.h - c.h + 0.5, 1.0) - 0.5) * 360.0
+		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
+	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
+	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
+	check(src.contains("saturation * (1.0 - tint.a)"), "Toon-Shader entsättigt die Grundtextur vor dem Einfärben")
 
 
 func test_mountain_peaks_no_symbols() -> void:
