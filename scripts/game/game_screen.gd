@@ -210,6 +210,7 @@ func _begin() -> void:
 
 	view = BoardView.new()
 	view.fit_margins = Hud.BOARD_MARGINS
+	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
 	add_child(view)
 	view.build(game)
