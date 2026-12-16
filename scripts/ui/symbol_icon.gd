@@ -100,13 +100,23 @@ static func draw_symbol(ci: CanvasItem, name: String, rect: Rect2, mod := Color.
 				c + Vector2(13 * d, 0) * u, c + Vector2(2 * d, 10) * u, c + Vector2(2 * d, 4) * u, c + Vector2(-11 * d, 4) * u])
 			ci.draw_colored_polygon(_grow(pts, c, 1.12), ink)
 			ci.draw_colored_polygon(pts, Color(UITheme.GOLD, mod.a))
-		"haken":
+		"haken", "haken_hell":
+			# _hell: neutral in Pergament (ohne Rot-Grün-Gegensatz, z. B. im Handelsangebot).
+			var hc: Color = UITheme.PARCHMENT if name == "haken_hell" else UITheme.OK
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-10, 0) * u, c + Vector2(-3, 8) * u, c + Vector2(11, -9) * u]), ink, 7.0 * u, true)
-			ci.draw_polyline(PackedVector2Array([c + Vector2(-10, 0) * u, c + Vector2(-3, 8) * u, c + Vector2(11, -9) * u]), Color(UITheme.OK, mod.a), 4.0 * u, true)
-		"kreuz":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-10, 0) * u, c + Vector2(-3, 8) * u, c + Vector2(11, -9) * u]), Color(hc, mod.a), 4.0 * u, true)
+		"kreuz", "kreuz_hell":
+			var kc: Color = UITheme.PARCHMENT if name == "kreuz_hell" else UITheme.WARN
 			for a in [[Vector2(-9, -9), Vector2(9, 9)], [Vector2(9, -9), Vector2(-9, 9)]]:
 				ci.draw_line(c + a[0] * u, c + a[1] * u, ink, 7.0 * u, true)
-				ci.draw_line(c + a[0] * u, c + a[1] * u, Color(UITheme.WARN, mod.a), 4.0 * u, true)
+				ci.draw_line(c + a[0] * u, c + a[1] * u, Color(kc, mod.a), 4.0 * u, true)
+		"achtung":
+			# Neutrales Warnzeichen: Messing-Dreieck mit Ausrufezeichen.
+			var tri := PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(12, 10) * u, c + Vector2(-12, 10) * u])
+			ci.draw_colored_polygon(_grow(tri, c, 1.18), ink)
+			ci.draw_colored_polygon(tri, Color(UITheme.GOLD, mod.a))
+			ci.draw_line(c + Vector2(0, -5) * u, c + Vector2(0, 3) * u, ink, 3.0 * u, true)
+			ci.draw_circle(c + Vector2(0, 6.5) * u, 1.8 * u, ink)
 		"sturm":
 			for b in [[Vector2(-6, 0), 7.0], [Vector2(2, -4), 8.5], [Vector2(9, 1), 6.0], [Vector2(0, 3), 7.0]]:
 				ci.draw_circle(c + b[0] * u, (b[1] + 1.2) * u, ink)
