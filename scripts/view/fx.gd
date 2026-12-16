@@ -873,15 +873,41 @@ func _check_vp() -> void:
 func _cheer(p: int, gained: int) -> void:
 	_count("cheer")
 	var center: Vector2 = _banner_of(p).call()
-	_bump_counter("vp%d" % p, center + Vector2(0, 30), 0)
+	_bump_counter("vp%d" % p, center, 0)
 	var c = _counters["vp%d" % p]
 	c.n = gained
 	c.label.text = "+%d SP" % gained
+	# Dunkles Schild dahinter: über den Plaketten der Tafel sonst schwer zu lesen.
+	if not c.label.has_theme_stylebox_override("normal"):
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(UiTheme.INK, 0.88)
+		sb.border_color = UiTheme.GOLD
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		sb.content_margin_left = 8
+		sb.content_margin_right = 8
+		c.label.add_theme_stylebox_override("normal", sb)
+	c.label.reset_size()
+	# Auf der eigenen Tafel verankert: rechts neben der Siegpunkt-Plakette, steigt von unten auf ihre Höhe
+	# (vorher unter der Tafelmitte, dort überdeckte es den Namen der nächsten Tafel: „CO+1SPER“).
+	var at := cheer_anchor(p, c.label.get_combined_minimum_size())
+	if at != Vector2.INF:
+		c.at = at
 	c.dur = BANNER_IN + BANNER_HOLD_LONG + BANNER_OUT  # wichtiger Moment: lange lesbar
 	if reduced():
 		return
 	_cheers.append({"player": p, "t": 0.0, "center": center})
 	_cheer_canvas.queue_redraw()
+
+
+## Bezugspunkt für den „+n SP“-Zähler von Spieler p (Mitte oben, wie _update_counters ihn setzt; Endlage).
+func cheer_anchor(p: int, label_size: Vector2) -> Vector2:
+	if hud == null or not hud.has_method("vp_rect"):
+		return Vector2.INF
+	var r: Rect2 = hud.vp_rect(p)
+	if r.size == Vector2.ZERO:
+		return Vector2.INF
+	return Vector2(r.end.x + 6.0 + label_size.x * 0.5, r.get_center().y - label_size.y * 0.5)
 
 
 func _update_cheers(delta: float) -> void:

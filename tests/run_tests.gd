@@ -76,7 +76,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_dice_column_and_coins",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -3081,9 +3081,23 @@ func test_fx() -> void:
 	fx._check_vp()
 	eq(int(fx.started.get("cheer", 0)), 0, "Aufbau: kein Jubel")
 	g.phase = Game.Phase.MAIN
+	hud.update_players(g)
 	g.buildings[spots[0]] = {"player": 0, "city": true}
 	fx._check_vp()
 	eq(int(fx.started.get("cheer", 0)), 1, "Siegpunkt: Jubel")
+	# „+n SP“ steigt auf der eigenen Tafel neben der Siegpunkt-Plakette auf, nie über einer anderen Tafel (QA2 S5).
+	var sp: Label = fx._counters["vp0"].label
+	eq(sp.text, "+1 SP", "Siegpunkt: Zähler „+1 SP“")
+	var own: Rect2 = hud.player_rect(0)
+	check(own.size != Vector2.ZERO, "Siegpunkt: Tafel 0 hat ein Rechteck")
+	for step in 8:
+		_fx_run(fx, 0.15)
+		if not sp.visible:
+			break
+		var lr := Rect2(sp.position, sp.size)
+		check(own.encloses(lr), "Siegpunkt: Zähler bleibt auf der eigenen Tafel (%s in %s)" % [lr, own])
+		for q in range(1, g.players.size()):
+			check(not hud.player_rect(q).intersects(lr), "Siegpunkt: Zähler überdeckt Tafel %d nicht" % q)
 	_fx_run(fx, Fx.MAX_SECONDS)
 
 	# Zugwechsel: Farbband in Volksfarbe hinter dem Schild.
@@ -3253,38 +3267,8 @@ func test_bc_recorder() -> void:
 		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")
 
 
-## Würfelspalte: Ertrag je Zahl (Siedlung 1, Stadt 2, Sturmfeld 0), Münzen zählen sichtbar und behalten ihre Größe.
-func test_dice_column_and_coins() -> void:
-	var DC = load("res://scripts/ui/dice_column.gd")
-	var g = Game.new()
-	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
-	var hi := -1
-	for i in g.board.hexes.size():
-		var h = g.board.hexes[i]
-		if h.land and int(h.number) > 0 and Res.TERRAIN_RES.has(h.terrain):
-			hi = i
-			break
-	var h = g.board.hexes[hi]
-	var r: int = Res.TERRAIN_RES[h.terrain]
-	g.buildings[h.vertices[0]] = {"player": 1, "city": false}
-	g.buildings[h.vertices[3]] = {"player": 1, "city": true}
-	g.storm_hex = -1
-	var y: Dictionary = DC.compute(g, 1)
-	check(not y.has(7), "keine 7 in der Spalte")
-	eq(DC.NUMBERS[0], 12, "absteigend: oben 12")
-	eq(int(y[int(h.number)][r]), 3, "Siedlung 1 + Stadt 2")
-	eq(int(DC.compute(g, 0)[int(h.number)][r]), 0, "fremde Gebäude zählen nicht")
-	g.storm_hex = hi
-	eq(int(DC.compute(g, 1)[int(h.number)][r]), int(g.players[1].mod("storm_yield_per_building", 0)) * 2, "Sturmfeld bringt nichts (außer Volksregel)")
-	eq(DC.pips(6), 5, "Häufigkeit 6: fünf Punkte")
-	eq(DC.pips(2), 1, "Häufigkeit 2: ein Punkt")
-	var col = DC.new()
-	col.set_player(g, 1)
-	var sz: Vector2 = col.size
-	col.highlight(int(h.number))
-	eq(col.highlighted(), int(h.number), "gewürfelte Zahl leuchtet")
-	eq(col.size, sz, "Spalte behält ihre Größe")
-	col.free()
+## Münzen zählen sichtbar und behalten ihre Größe.
+func test_coins() -> void:
 	var Coin = load("res://scripts/ui/res_coin.gd")
 	var c = Coin.make(2, 3, 46.0)
 	var csz: Vector2 = c.size
@@ -3293,6 +3277,39 @@ func test_dice_column_and_coins() -> void:
 	check(c.flashing(), "Änderung: Münze leuchtet auf")
 	eq(c.size, csz, "Münze behält ihre Größe (auch zweistellig)")
 	c.free()
+
+
+## QA2 S2–S4: Textzeile „Seit deinem Zug“, Computer mit Volksnamen in der Leiste, klare Ziffern in der Titelschrift.
+func test_qa2_readability() -> void:
+	var GS = load("res://scripts/game/game_screen.gd")
+	eq(GS.since_text({"city": 1}, 1, []), "baut Stadt · +1 SP", "Seit deinem Zug: Stadt und Punkt als Text")
+	eq(GS.since_text({"settlement": 2, "road": 3, "trade": 1}, 0, []), "baut 2 Siedlungen, 3 Straßen · handelt", "Mehrzahl")
+	eq(GS.since_text({"stole_you": 2, "dev_bought": 1}, 0, ["Stärkste Wache"]),
+		"kauft Entwicklungskarte · stiehlt dir 2 Karten · holt Stärkste Wache", "Karten, Diebstahl und Titel")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	for p in g.players:
+		p.player_name = "Computer"
+	g.players[0].player_name = "Anna"
+	var names: Array[String] = []
+	for p in g.players:
+		names.append(str(Hud.tile_name(p, Hud.TILE.x - 78, 15).text))
+	eq(names[0], "Anna", "Mensch: eigener Name")
+	for i in range(1, 4):
+		check(names[i].contains(g.players[i].people_name()), "Computer zeigt sein Volk: " + names[i])
+		check(names[i] != "Computer", "nicht nur „Computer“")
+	var font: Font = UiThemeScript.font_title()
+	for p in g.players:
+		var tn: Dictionary = Hud.tile_name(p, Hud.TILE.x - 78, 15)
+		check(font.get_string_size(tn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tn.px).x <= Hud.TILE.x - 78, "Name passt auf die Tafel: " + tn.text)
+		check(int(tn.px) >= 13, "Name nicht kleiner als 13 px: " + tn.text)
+	# Titelschrift ohne Ziffern: Die 1 kommt aus der Rückfallschrift (Alegreya Bold), nicht als „I“ aus Cinzel.
+	var title_file: Font = load(UiThemeScript.FONT_TITLE_PATH)
+	for d in "0123456789":
+		check(not title_file.has_char(d.unicode_at(0)), "Titelschrift ohne Ziffer " + d)
+	check(title_file.has_char("A".unicode_at(0)), "Titelschrift hat Buchstaben")
+	check(UiThemeScript.font_bold().has_char("1".unicode_at(0)), "Rückfall hat die 1")
+	check(font.get_string_size("1").x < font.get_string_size("I").x * 1.5 and font.get_string_size("1").x > 0.0, "1 wird gezeichnet")
 
 
 ## Rohstoffe offen: Leiste je Spieler neben der Tafel, feste Größe, Aufleuchten nur bei Änderung.
@@ -3328,6 +3345,7 @@ func test_open_resources() -> void:
 	hud.update_players(g)
 	check(hud._players_row.get_child(2).get_node_or_null("Du") != null, "Du-Schild am eigenen Platz")
 	check(hud._players_row.get_child(1).get_node_or_null("Du") == null, "kein Du-Schild bei anderen")
+	check(hud.find_child("Wuerfelspalte", true, false) == null, "keine Würfelzahl-Spalte (gestrichen, Mattis 16.12.)")
 	hud.show_hand(g, 2)
 	eq(hud._hand_owner.get_child_count(), 2, "Hand mit Medaillon und Name")
 	hud.free()

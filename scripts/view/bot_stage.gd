@@ -326,7 +326,17 @@ func summary_body(viewer: int, rows: Array, title_px := 30) -> VBoxContainer:
 		var nl := _text(nm if p != viewer else "Du", 22, fx._color(p).lightened(0.35), true)
 		nl.custom_minimum_size = Vector2(150, 0)
 		line.add_child(nl)
-		_fill_row(line, r.items, 20)
+		# Symbole oben, darunter eine kurze Textzeile („baut Stadt · +1 SP“) für alle, die die Symbole noch nicht lesen.
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		var icons := HBoxContainer.new()
+		icons.add_theme_constant_override("separation", 10)
+		_fill_row(icons, r.items, 20)
+		cell.add_child(icons)
+		var txt := str(r.get("text", ""))
+		if txt != "":
+			cell.add_child(_text(txt, 17, UiTheme.PARCHMENT.darkened(0.08)))
+		line.add_child(cell)
 		col.add_child(line)
 	return col
 
