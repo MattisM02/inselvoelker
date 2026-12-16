@@ -14,6 +14,7 @@ const OptionsList = preload("res://scripts/ui/options_list.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
 
 const ITEMS: Array = [
 	{"id": "play", "text": "Spielen"},
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_build_ui()
 	_show_main()
 	InputRouter.pressed.connect(handle_pressed)
+	Crest.warm_up(self)
 
 
 func _exit_tree() -> void:

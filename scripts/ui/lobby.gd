@@ -17,6 +17,7 @@ const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
 const ButtonGlyph := preload("res://scripts/ui/button_glyph.gd")
 const ControllerType := preload("res://scripts/ui/controller_type.gd")
+const Crest := preload("res://scripts/ui/crest.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
@@ -569,6 +570,14 @@ func _build_card(i: int) -> Dictionary:
 	c.arrow_l.add_theme_font_override("font", UITheme.font_body())
 	c.arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_l)
+	# Wappen des Volks (assets/ui/wappen_<volk>.png); ohne Bild die große Form als Ersatz.
+	c.crest = TextureRect.new()
+	c.crest.custom_minimum_size = Vector2(150, 150)
+	c.crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	c.crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	c.crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_child(c.crest)
 	c.symbol = VolkSymbol.new()
 	c.symbol.custom_minimum_size = Vector2(92, 92)
 	c.symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -578,11 +587,18 @@ func _build_card(i: int) -> Dictionary:
 	c.arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_r)
 
+	# Name mit kleiner Form davor (Hilfe ohne Farbsehen).
+	var name_line := HBoxContainer.new()
+	name_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_line.add_theme_constant_override("separation", 8)
+	c.info.add_child(name_line)
+	c.mini = VolkSymbol.new()
+	c.mini.custom_minimum_size = Vector2(24, 24)
+	c.mini.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_line.add_child(c.mini)
 	c.name = _label("", 30, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.name.add_theme_font_override("font", UITheme.font_bold())
-	c.name.clip_text = true
-	c.name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	c.info.add_child(c.name)
+	name_line.add_child(c.name)
 
 	c.playstyle = _label("", 22, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	c.playstyle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -638,14 +654,14 @@ func _pop(seat: int, from: float) -> void:
 	t.tween_property(p, "scale", Vector2.ONE, 0.12)
 
 
-## Volkswechsel: Name kurz von der Seite einschieben.
+## Volkswechsel: Wappen kurz aufspringen lassen.
 func _bump(seat: int) -> void:
 	if seat < 0 or seat >= _cards.size() or not is_inside_tree():
 		return
-	var s: Control = _cards[seat].symbol
-	s.pivot_offset = s.size * 0.5
-	s.scale = Vector2.ONE * 0.8
-	create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(s, "scale", Vector2.ONE, 0.1)
+	for s: Control in [_cards[seat].symbol, _cards[seat].crest]:
+		s.pivot_offset = s.size * 0.5
+		s.scale = Vector2.ONE * 0.8
+		create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(s, "scale", Vector2.ONE, 0.1)
 
 
 func _refresh() -> void:
@@ -745,6 +761,12 @@ func _refresh_card(i: int) -> void:
 
 	c.symbol.shape = str(p.get("symbol", "circle"))
 	c.symbol.color = col
+	c.mini.shape = c.symbol.shape
+	c.mini.color = col
+	var crest := Crest.texture(str(_people_ids[idx]))
+	c.crest.texture = crest
+	c.crest.visible = crest != null
+	c.symbol.visible = crest == null
 	c.name.text = _people_name(idx)
 	c.name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
 	c.arrow_l.visible = not locked

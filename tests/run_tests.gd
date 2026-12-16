@@ -15,6 +15,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -60,7 +61,7 @@ func _initialize() -> void:
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area",
 		"test_theme_fonts_and_panels",
-		"test_controller_type", "test_music_moods",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
 		_current = t
@@ -1671,3 +1672,24 @@ func test_music_moods() -> void:
 	a.stop_music()
 	eq(a.music_mood, "", "Musik gestoppt")
 	a.free()
+
+
+func test_crest_cut_out() -> void:
+	# Heller Hintergrund, darin ein dunkler Ring (Wappenkontur), innen wieder hell (Wappenfläche).
+	var n := Crest.SIZE
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var bg := Color("#fbf3e2")
+	img.fill(bg)
+	var c := Vector2(n, n) * 0.5
+	for y in n:
+		for x in n:
+			var d := Vector2(x, y).distance_to(c)
+			if d < n * 0.3 and d > n * 0.25:
+				img.set_pixel(x, y, Color("#3a2416"))
+	var out := Crest.cut_out(img)
+	eq(out.get_format(), Image.FORMAT_RGBA8, "Ergebnis mit Alphakanal")
+	check(out.get_pixel(2, 2).a == 0.0, "Hintergrund außen durchsichtig")
+	check(out.get_pixel(n / 2, n / 2).a == 1.0, "helle Fläche innerhalb der Kontur bleibt")
+	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
+	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
+	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
