@@ -5,6 +5,8 @@ extends PanelContainer
 signal confirmed(id)
 signal cancelled
 
+const Pointer = preload("res://scripts/ui/pointer.gd")
+
 var cancellable := true
 var _items: Array = []
 var _index := 0
@@ -100,6 +102,20 @@ func handle(cmd: StringName) -> void:
 		&"back":
 			if cancellable:
 				cancelled.emit()
+
+
+## Maus: markiert die Zeile unter dem Zeiger; ein Klick bestätigt sie, wenn sie wählbar ist.
+## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	var i := Pointer.index_at(_list, pos)
+	if i < 0 or i >= _items.size():
+		return &""
+	if i != _index:
+		_index = i
+		_render()
+	if not _items[i].get("enabled", true):
+		return &""
+	return &"accept"
 
 
 func _move(d: int) -> void:

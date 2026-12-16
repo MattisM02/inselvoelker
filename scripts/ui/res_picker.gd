@@ -5,6 +5,7 @@ extends PanelContainer
 
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 
 signal confirmed(value)
 signal cancelled
@@ -113,11 +114,32 @@ func _render() -> void:
 	if mode == "counts":
 		var t := Res.total(_counts)
 		var need := ("%d von %d" % [t, _required]) if _required >= 0 else ("%d gewählt" % t)
-		_status.text = "%s · Hoch/Runter ändern · A bestätigen" % need
+		_status.text = "%s · Hoch/Runter ändern · A bestätigen · Klick: Kachel oben +, unten −" % need
 	else:
 		_status.text = "Links/Rechts wählen · A bestätigen"
 	if cancellable:
 		_status.text += " · B zurück"
+
+
+## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Klick auf die obere
+## Kachelhälfte erhöht, auf die untere verringert, ein Klick auf die Tafel daneben bestätigt.
+## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	var i := Pointer.index_at(_row, pos)
+	if i < 0 or i >= Res.COUNT:
+		if mode == "counts" and Pointer.over(self, pos) and _valid():
+			return &"accept"
+		return &""
+	if i != _index:
+		_index = i
+		_render()
+	if mode == "counts":
+		var cell: Control = _row.get_child(i)
+		var mid := cell.get_global_transform_with_canvas() * Vector2(0, cell.size.y * 0.5)
+		return &"up" if pos.y < mid.y else &"down"
+	if not _enabled[i]:
+		return &""
+	return &"accept"
 
 
 func handle(cmd: StringName) -> void:

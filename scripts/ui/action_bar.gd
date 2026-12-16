@@ -5,6 +5,7 @@ extends PanelContainer
 ## Eintrag der Hinweis (z. B. Kosten) oder bei gesperrten Einträgen der Grund.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 
 signal confirmed(id)
 signal cancelled
@@ -135,6 +136,20 @@ func handle(cmd: StringName) -> void:
 		&"back":
 			if cancellable:
 				cancelled.emit()
+
+
+## Maus: markiert die Aktion unter dem Zeiger; ein Klick führt sie aus, wenn sie möglich ist.
+## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	var i := Pointer.index_at(_row, pos)
+	if i < 0 or i >= _items.size():
+		return &""
+	if i != _index:
+		_index = i
+		_render()
+	if not _items[i].get("enabled", true):
+		return &""
+	return &"accept"
 
 
 func _move(d: int) -> void:

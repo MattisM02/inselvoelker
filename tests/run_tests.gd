@@ -64,6 +64,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
+		"test_mouse_scene",
 	]
 	for t in tests:
 		_current = t
@@ -1913,3 +1914,16 @@ func test_crest_cut_out() -> void:
 	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
 	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
 	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
+
+
+## Mausbedienung mit echten Autoloads (Lobby-Beitritt, Menüklick, Bauplatzwahl) in eigenem Prozess.
+func test_mouse_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/mouse_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("MOUSE_TEST Ergebnis"), "Maus-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "mouse_test: " + line.strip_edges())
+	eq(code, 0, "mouse_test.tscn Exit-Code")

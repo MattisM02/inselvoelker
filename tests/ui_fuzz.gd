@@ -16,6 +16,8 @@ const BOARD_RADII: Array[int] = [2, 3, 4]
 
 var _main: Node
 var _rng := RandomNumberGenerator.new()
+## Eigener Zufall für Mausbewegungen, damit die Tastenfolge je Seed gleich bleibt.
+var _mouse_rng := RandomNumberGenerator.new()
 var _steps := 3000
 var _shots := ""
 var _players := 4
@@ -75,6 +77,7 @@ func _ready() -> void:
 		elif a.begins_with("--board-size="):
 			_board_size = int(a.get_slice("=", 1))
 	_rng.seed = input_seed
+	_mouse_rng.seed = input_seed + 1
 	if game_seed < 0:
 		game_seed = absi(input_seed)
 	print("UI_FUZZ Seeds: Eingaben %d, Spiel %d" % [input_seed, game_seed])
@@ -294,7 +297,19 @@ func _process(_delta: float) -> void:
 		return
 	if _hold_step(gs):
 		return
+	_mouse_hover(gs)
 	_press(_choose(gs))
+
+
+## Maus über die Oberfläche bewegen (nur Hover, eigener Zufall): markiert Einträge und Bauplätze unter
+## dem Zeiger, ohne die Tastenfolge zu verändern. Prüft, dass das auf keinem Bildschirm abstürzt.
+func _mouse_hover(gs) -> void:
+	if _mouse_rng.randf() > 0.25:
+		return
+	var ev := InputEventMouseMotion.new()
+	var size: Vector2 = gs.get_viewport().get_visible_rect().size
+	ev.position = Vector2(_mouse_rng.randf() * size.x, _mouse_rng.randf() * size.y)
+	InputRouter._input(ev)
 
 
 ## Brett vollständig sichtbar: alle Feldecken (echte Kamera) liegen im Bereich, den die Oberfläche frei

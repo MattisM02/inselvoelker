@@ -363,10 +363,11 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 
 
 ## Hebt das gewählte Ziel deutlich hervor (pulsierend, leuchtend); -1 = keine Auswahl.
-func set_selected(id: int) -> void:
+## follow = false (Maus): die Kamera bleibt stehen, damit das Ziel nicht unter dem Zeiger wegrutscht.
+func set_selected(id: int, follow := true) -> void:
 	_selected = id
 	_build_selected()
-	if id >= 0 and _target_kind != "":
+	if follow and id >= 0 and _target_kind != "":
 		_focus = world_pos(_target_kind, id)
 
 
@@ -478,6 +479,28 @@ func screen_pos(kind: String, id: int) -> Vector2:
 	if _camera == null or not _camera.is_inside_tree():
 		return Vector2.ZERO
 	return _camera.unproject_position(world_pos(kind, id))
+
+
+## Ziel unter dem Bildpunkt px (Mauszeiger): das nächste Ziel in Reichweite auf dem Brett, sonst -1.
+## Der Zeigerstrahl wird je Ziel auf dessen Höhe geschnitten (Reichweite in Feldmaß, Ecke = 1).
+func target_at(px: Vector2) -> int:
+	if _camera == null or not _camera.is_inside_tree() or _target_kind == "":
+		return -1
+	var from := _camera.project_ray_origin(px)
+	var dir := _camera.project_ray_normal(px)
+	if dir.y > -0.01:
+		return -1
+	var reach := 0.85 if _target_kind == "hex" else 0.4
+	var best := -1
+	var best_d := reach
+	for id in _target_ids:
+		var w := _hex_ring_pos(int(id)) if _target_kind == "hex" else world_pos(_target_kind, int(id))
+		var hit := from + dir * ((w.y - from.y) / dir.y)
+		var d := Vector2(hit.x - w.x, hit.z - w.z).length()
+		if d < best_d:
+			best_d = d
+			best = int(id)
+	return best
 
 
 ## Wählt aus ids das Ziel, das von current aus am besten in Bildschirmrichtung dir liegt.

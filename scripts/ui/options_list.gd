@@ -9,6 +9,7 @@ signal quit_requested(settings: Dictionary)
 
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const ROWS: Array = ["music", "sfx", "hold_to_show", "board", "back"]
 const LABELS := {
@@ -97,6 +98,27 @@ func handle(cmd: StringName) -> void:
 		_:
 			return
 	_render()
+
+
+## Maus: markiert die Zeile unter dem Zeiger. Klick auf die linke Hälfte des Werts (⯇) verringert,
+## sonst wie A (erhöhen, umschalten, Zurück/Beenden).
+## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	var i := Pointer.index_at(_list, pos)
+	if i < 0 or i >= rows.size():
+		return &""
+	if i != _index:
+		_index = i
+		_render()
+	var cmd: StringName = &"accept"
+	var row: Control = _list.get_child(i) if i < _list.get_child_count() else null
+	if row != null and row.get_child_count() > 0 and row.get_child(0).get_child_count() > 1:
+		var val: Control = row.get_child(0).get_child(1)
+		if value_text(rows[i]) != "" and Pointer.over(val, pos):
+			var mid := val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.5, 0)
+			if pos.x < mid.x:
+				cmd = &"left"
+	return cmd
 
 
 func _change(step: int) -> void:

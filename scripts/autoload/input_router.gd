@@ -13,6 +13,12 @@ signal device_connection(device: int, connected: bool)
 ## Ein Knopfdruck, der zum Beitreten genügt: Tasten ohne Befehl (Stickdruck, Paddles, Home …) und das
 ## Steuerkreuz (nicht der Stick, damit leichtes Wackeln niemanden beitreten lässt).
 signal any_button(device: int)
+## Maus (gehört zum Tastatur-Gerät KEYBOARD): Zeiger bewegt oder geklickt, Position im Viewport.
+## Wer unter dem Zeiger etwas Wählbares hat, markiert es und ruft claim_pointer() auf. Nur dann wird ein
+## Linksklick zum Befehl (Standard „accept“). Rechtsklick ist immer „back“.
+signal pointer_moved(pos: Vector2)
+## Mausrad (Tastatur-Gerät): +1 = heranzoomen, -1 = wegzoomen.
+signal wheel(step: int)
 
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
@@ -67,6 +73,10 @@ var _joy := {}
 var _held := {}
 # device -> erkannte Geräteart (device_kind)
 var _kinds := {}
+## Befehl, den der laufende Linksklick auslöst (claim_pointer); leer = Klick ins Leere.
+var _pointer_cmd: StringName = &""
+## Mausknopf -> ausgelöster Befehl, damit das Loslassen den passenden Befehl freigibt.
+var _mouse_held := {}
 
 
 func _ready() -> void:
@@ -168,6 +178,48 @@ func _input(event: InputEvent) -> void:
 			_unhold(KEYBOARD, code)
 			released.emit(KEYBOARD, cmd)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion:
+		_pointer_cmd = &""
+		pointer_moved.emit(event.position)
+	elif event is InputEventMouseButton:
+		_mouse_button(event)
+
+
+## Maus gehört zum Tastatur-Gerät: Linksklick bestätigt, was unter dem Zeiger liegt (claim_pointer),
+## Rechtsklick ist „Zurück“, das Mausrad zoomt.
+func _mouse_button(event: InputEventMouseButton) -> void:
+	var b := event.button_index
+	if b == MOUSE_BUTTON_WHEEL_UP or b == MOUSE_BUTTON_WHEEL_DOWN:
+		if event.pressed:
+			wheel.emit(1 if b == MOUSE_BUTTON_WHEEL_UP else -1)
+		get_viewport().set_input_as_handled()
+		return
+	if b != MOUSE_BUTTON_LEFT and b != MOUSE_BUTTON_RIGHT:
+		return
+	if event.pressed:
+		var cmd: StringName = &"back"
+		if b == MOUSE_BUTTON_LEFT:
+			# Erst die Markierung unter den Zeiger holen, dann gilt der Klick dem markierten Eintrag.
+			_pointer_cmd = &""
+			pointer_moved.emit(event.position)
+			cmd = _pointer_cmd
+			_pointer_cmd = &""
+		if cmd != &"":
+			_mouse_held[b] = cmd
+			_held.get_or_add(KEYBOARD, {})[-1 - b] = cmd
+			pressed.emit(KEYBOARD, cmd)
+	elif _mouse_held.has(b):
+		var cmd: StringName = _mouse_held[b]
+		_mouse_held.erase(b)
+		_unhold(KEYBOARD, -1 - b)
+		released.emit(KEYBOARD, cmd)
+	get_viewport().set_input_as_handled()
+
+
+## Unter dem Mauszeiger liegt etwas Wählbares (während pointer_moved aufrufen): ein Linksklick löst
+## dann cmd aus. Ohne Aufruf bleibt ein Linksklick ohne Wirkung.
+func claim_pointer(cmd: StringName = &"accept") -> void:
+	_pointer_cmd = cmd
 
 
 func _axis_dir(cur: StringName, v: float, neg: StringName, pos: StringName) -> StringName:
@@ -228,6 +280,8 @@ func _release_all(device: int) -> void:
 	if _joy.has(device):
 		cmds.append_array(_joy[device].active.keys())
 		_joy.erase(device)
+	if device == KEYBOARD:
+		_mouse_held.clear()
 	if _held.has(device):
 		for c in _held[device].values():
 			if not cmds.has(c):
