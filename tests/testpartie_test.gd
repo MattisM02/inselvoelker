@@ -26,6 +26,12 @@ func _ready() -> void:
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
 	load("res://scripts/core/player_names.gd").path = ""
+	if "--only-duo" in OS.get_cmdline_user_args():
+		await test_duo_full_game()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		get_tree().quit(0 if failed == 0 else 1)
+		return
 	test_build_seats()
 	test_lobby_bots()
 	await test_full_game()
@@ -944,8 +950,10 @@ func test_duo_full_game() -> void:
 				if not did_seven and g.active in [0, 1] and g.turn_number > 4:
 					did_seven = true
 					seven_active = int(g.active)
-					g.debug_give(0, 2)
-					g.debug_give(1, 2)
+					# Beide Menschen sicher über ihre Abwurfgrenze (Völker haben eigene Grenzen, z. B. erst ab 11).
+					for h in [0, 1]:
+						while g.players[h].card_count() <= g.discard_limit(h):
+							g.debug_give(h, 1)
 					gs.forced_roll = 7
 				press(&"accept")
 			"offer":
