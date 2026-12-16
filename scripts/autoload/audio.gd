@@ -146,6 +146,12 @@ func quit_game(code := 0) -> void:
 ## Speicherrest übrig („resources still in use at exit“).
 func _exit_tree() -> void:
 	_release_players()
+	# Vorgeladene, nie abgeholte Stücke abholen, sonst bleibt das Hintergrund-Laden als Rest übrig.
+	for path in _prefetched:
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			ResourceLoader.load_threaded_get(path)
+	_prefetched.clear()
+	_stream_cache.clear()
 
 
 func _release_players() -> void:
@@ -223,6 +229,7 @@ func attach(game) -> void:
 	if game != null:
 		game.event.connect(_on_game_event)
 		set_music("game")
+		prefetch_music()
 
 
 ## Musik abspielen (Endlosschleife, wenn die Datei loop gesetzt hat). Leerer Pfad = Musik stoppen.
@@ -230,7 +237,7 @@ func play_music(path: String) -> void:
 	if path == "" or not ResourceLoader.exists(path):
 		_music.stop()
 		return
-	_music.stream = load(path)
+	_music.stream = _stream_at(path)
 	if should_play(_music.is_inside_tree()):
 		_music.play()
 
@@ -246,6 +253,37 @@ func stop_music() -> void:
 ## Datei für einen Musikanlass ("" = keine vorhanden).
 static func music_path(mood: String) -> String:
 	return _first_file(MUSIC.get(mood, []))
+
+
+## Geladene Musikstücke und Einwürfe (Pfad -> Stream): ein Stimmungswechsel mitten in der Partie
+## (z. B. Längster Handelsweg -> Mittelspiel) lädt nicht mehr synchron von der Platte (~10 ms Ruckler).
+var _stream_cache := {}
+var _prefetched: Array = []
+
+
+## Stößt das Laden aller Stimmungsstücke und des Sturm-Einwurfs im Hintergrund an (bei Partiestart).
+func prefetch_music() -> void:
+	var paths: Array = [_first_file(STORM_STING)]
+	for mood in MUSIC:
+		paths.append(music_path(mood))
+	for path in paths:
+		if path != "" and not _stream_cache.has(path) and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			if ResourceLoader.load_threaded_request(path) == OK:
+				_prefetched.append(path)
+
+
+## Stream zu path: aus dem Cache, aus dem Hintergrund-Laden (wartet bei Bedarf) oder direkt geladen.
+func _stream_at(path: String) -> AudioStream:
+	if path == "":
+		return null
+	if not _stream_cache.has(path):
+		var st = null
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			st = ResourceLoader.load_threaded_get(path)
+		else:
+			st = load(path)
+		_stream_cache[path] = st
+	return _stream_cache[path]
 
 
 static func _first_file(names: Array) -> String:
@@ -268,7 +306,7 @@ func set_music(mood: String) -> void:
 	# Fällt der neue Anlass auf dasselbe Stück zurück (z. B. midgame ohne eigene Datei): weiterlaufen lassen.
 	if path != "" and _music.stream != null and _music.stream.resource_path == path and _music.playing:
 		return
-	var stream: AudioStream = load(path) if path != "" else null
+	var stream: AudioStream = _stream_at(path)
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
 	# Aktuelles Stück wird zum ausklingenden, der freie Abspieler übernimmt das neue.
@@ -315,7 +353,7 @@ func play_storm_sting() -> void:
 	var path := _first_file(STORM_STING)
 	if path == "" or not should_play(_sting.is_inside_tree()):
 		return
-	_sting.stream = load(path)
+	_sting.stream = _stream_at(path)
 	_sting.play()
 	_duck(STING_DUCK_DB)
 
