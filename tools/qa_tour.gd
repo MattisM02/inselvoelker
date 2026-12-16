@@ -171,8 +171,12 @@ func _run() -> void:
 		return
 	await frames(20)
 	await _shot("menue")
-	# Testpartie-Seite: letzter Eintrag im Hauptmenü.
-	press(&"up")
+	# Testpartie-Seite: vom ersten Eintrag so oft hinunter, bis „Testpartie“ gewählt ist (robust gegen neue Einträge).
+	var MainMenu = load("res://scripts/ui/main_menu.gd")
+	for it in MainMenu.ITEMS:
+		if it.id == "test":
+			break
+		press(&"down")
 	press(&"accept")
 	await frames(10)
 	# Fokus steht auf „Testpartie starten“: hoch zur Brettgröße, ggf. Gegnerzahl, Tempo schnell.

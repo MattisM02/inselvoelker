@@ -49,17 +49,16 @@ const TERRACE_H := DOME_H  # Chip liegt flach auf der Grundwölbung
 const HILL_SUBDIV := 11  # Unterteilung je Sechstel des Höhenfelds (6 × 11² = 726 Dreiecke, für Grate und Gipfel)
 ## Requisiten im hinteren und seitlichen Innenbereich, nie auf Terrasse oder Randzone.
 const PROP_SPOTS: Array[Vector2] = [Vector2(-0.42, -0.3), Vector2(0.42, -0.3), Vector2(0.0, -0.55)]
-## Brett im Wasser: Holzsockel, darauf ein Sandrand (Brett-Sand), außen flaches Wasser.
-const SOCKET_COLOR := Color("#4e3624")
+## Brett im Wasser: Sandrand (Brett-Sand) um die Felder, flach abfallend unter die Wasserlinie; Flachwasser,
+## Sandgrund und Brandung zeichnet der Meer-Shader.
 ## Brett-Sand: Fugen zwischen den Feldern, Inselrand und Wüste in einem dunkleren, warmen Sandton (keine
 ## weißen Zwischenräume); helle Figurensockel und Zahlenchips heben sich davon ab.
 const BOARD_SAND := Color("#a78c66")
-const BEACH_COLOR := BOARD_SAND  # Strandrand: Sand gegen das dunkle Meer, Schaumlinie davor
-const SHALLOW_COLOR := Color("#2f6664")
-const FOAM_COLOR := Color("#a8c0b0")  # gedämpfter Schaum: Wasserlinie ohne weißes Band
-const BEACH_W := 0.28
-const SOCKET_W := 0.38
-const SHALLOW_W := 0.95
+const BEACH_COLOR := BOARD_SAND  # Strand: Sand gegen das dunkle Meer
+const FOAM_COLOR := Color("#a8c0b0")  # gedämpfter Schaum (Brandung im Meer-Shader): kein weißes Band
+const BEACH_W := 0.06  # flacher Strand rund um die Felder
+const BEACH_SLOPE_W := 0.45  # schräger Strand bis unter Wasser (Wasserlinie vor den Häfen)
+const BEACH_FOOT_H := SEA_H - 0.16  # Fuß des Strands unter der Wasserlinie (Wasserlinie bei Eckradius ~1,25)
 ## Würfel treiben auf dem Wasser vor der Insel; Kantenlänge im Bild (Pixel bei 720 Zeilen, 1080p: 96).
 const DICE_Y := SEA_H
 const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel so ~64 px
@@ -145,7 +144,7 @@ var _pieces_batch: Node3D = null
 var _gulls: Array = []
 ## Fischerboote [node, phase]: schaukeln sanft (_animate_life).
 var _boats: Array = []
-var _foam: Node3D = null
+var _sea_mat: ShaderMaterial = null
 var _smoke_count := 0
 ## Wind-/Wellenstärke für alles Lebendige (1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“).
 var _calm := 1.0
@@ -169,6 +168,10 @@ var _last_dice := [0, 0]
 var _piece_nodes := {}
 ## Geladene Modelle (Pfad -> PackedScene oder null), geteilt von allen Brettern; siehe preload_models().
 static var _scenes := {}
+## Reine Geometrie (Feld-Prisma, Hügelrelief, _shared-Meshes), von allen Brettern geteilt: Menü-Hintergrund
+## und jede neue Partie bauen sie nicht noch einmal. Materialien bleiben je Brett (_mat_cache), weil sie
+## je Brett verändert werden (Ruhe, Rauch-Uhr, Leuchten).
+static var _meshes := {}
 
 
 # --- Öffentliche Schnittstelle --------------------------------------------------
@@ -198,7 +201,7 @@ func build(game) -> void:
 	_dice_anchor = Vector3.INF
 	_piece_nodes = {}
 	_gulls = []
-	_foam = null
+	_sea_mat = null
 	_smoke_count = 0
 	_fit = {}
 	_cam_ready = false
@@ -918,10 +921,9 @@ func _animate_life() -> void:
 		var flap := sin(t * 7.0 + g[4]) * 0.45 * _calm
 		node.get_child(0).rotation.x = flap
 		node.get_child(1).rotation.x = -flap
-	if _foam != null:
-		# Schaumlinie am Sockel pulsiert um 0,03 E (Periode 3,5 s).
-		var k := 1.0 + 0.03 * sin(t * TAU / 3.5) * _calm / maxf(1.0, float(_board.radius + 1) * 1.73)
-		_foam.scale = Vector3(k, 1.0, k)
+	if _sea_mat != null:
+		# Brandung und Wellen ruhen bei „Bewegung reduzieren“.
+		_sea_mat.set_shader_parameter("calm", _calm)
 
 
 ## Stärke aller Umgebungsbewegung: 1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“
@@ -1146,30 +1148,66 @@ func _build_sea() -> void:
 	sea.position = Vector3(0, SEA_H - 0.01, 0)
 	var m := ShaderMaterial.new()
 	m.shader = SEA_SHADER
+	# Küste für den Shader: Mitten der Landfelder (Abstandsfeld) und Lage der Wasserlinie am Strand.
+	var centers := PackedVector2Array()
+	for h in _board.hexes:
+		if h.land and centers.size() < 128:
+			centers.append(h.pos)
+	m.set_shader_parameter("land", centers)
+	m.set_shader_parameter("land_count", centers.size())
+	m.set_shader_parameter("shore_apothem", _shore_radius() * 0.866)
+	# Sandgrund im Flachwasser: heller, feiner Sand des Strands (unter Wasser türkis gefiltert, nicht braun).
+	var wet := BEACH_COLOR.lightened(0.18)
+	m.set_shader_parameter("sand", wet)
+	m.set_shader_parameter("foam_color", FOAM_COLOR)
 	sea.material_override = m
+	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static.add_child(sea)
 
 
-## Unter der Insel, je eine Fläche für das ganze Brett (wenige Draw Calls): flaches Wasser, Schaumlinie,
-## dunkler Holzsockel und Sandrand (Brett-Sand, auch in den Fugen zwischen den Feldern).
+## Unter der Insel ein Strand für das ganze Brett (ein Draw Call): oben flach (auch in den Fugen zwischen den
+## Feldern), dann flach abfallend unter die Wasserlinie. Flachwasser, Sandgrund und Brandung zeichnet der
+## Meer-Shader (sea.gdshader).
 func _build_base() -> void:
-	var layers := [
-		["Shallow", SOCKET_W + SHALLOW_W, SEA_H - 0.2, SEA_H + 0.02, SHALLOW_COLOR],
-		["Foam", SOCKET_W + 0.07, SEA_H - 0.2, SEA_H + 0.03, FOAM_COLOR],
-		["Socket", SOCKET_W, SEA_H - 0.3, SEA_H + 0.06, SOCKET_COLOR],
-		["Beach", BEACH_W, SEA_H - 0.3, TILE_H - 0.02, BEACH_COLOR],
-	]
-	for l in layers:
-		var mi := MeshInstance3D.new()
-		mi.name = l[0]
-		mi.mesh = _land_union_mesh(1.0 + l[1], l[2], l[3])
-		mi.material_override = _matte(l[4], 0.95)
-		if l[0] == "Shallow" or l[0] == "Foam":
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_static.add_child(mi)
-		if l[0] == "Foam":
-			_foam = mi
+	var mi := MeshInstance3D.new()
+	mi.name = "Beach"
+	mi.mesh = _land_skirt_mesh(1.0 + BEACH_W, 1.0 + BEACH_W + BEACH_SLOPE_W, TILE_H - 0.02, BEACH_FOOT_H)
+	mi.material_override = _matte(BEACH_COLOR, 0.95)
+	_static.add_child(mi)
+
+
+## Radius (Feldmitte -> Ecke) der Wasserlinie auf dem schrägen Strand.
+static func _shore_radius() -> float:
+	var y_top := TILE_H - 0.02
+	var k := (y_top - (SEA_H - 0.01)) / (y_top - BEACH_FOOT_H)
+	return 1.0 + BEACH_W + BEACH_SLOPE_W * k
+
+
+## Wie _land_union_mesh, aber mit schrägen Seiten (Kegelstumpf je Feld): r_top auf y1, r_bot auf y0.
+func _land_skirt_mesh(r_top: float, r_bot: float, y1: float, y0: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var slope := Vector2(y1 - y0, r_bot - r_top).normalized()
+	for h in _board.hexes:
+		if not h.land:
+			continue
+		var o := Vector3(h.pos.x, 0, h.pos.y)
+		for i in 6:
+			var a0 := deg_to_rad(60.0 * i - 30.0)
+			var a1 := deg_to_rad(60.0 * (i + 1) - 30.0)
+			var d0 := Vector3(cos(a0), 0, sin(a0))
+			var d1 := Vector3(cos(a1), 0, sin(a1))
+			_tri(st, o + Vector3(0, y1, 0), o + d0 * r_top + Vector3(0, y1, 0), o + d1 * r_top + Vector3(0, y1, 0), Vector3.UP)
+			var e := Vector3(cos(deg_to_rad(60.0 * i)), 0, sin(deg_to_rad(60.0 * i)))
+			var n := (e * slope.x + Vector3.UP * slope.y).normalized()
+			var pt := o + d0 * r_top + Vector3(0, y1, 0)
+			var qt := o + d1 * r_top + Vector3(0, y1, 0)
+			var pb := o + d0 * r_bot + Vector3(0, y0, 0)
+			var qb := o + d1 * r_bot + Vector3(0, y0, 0)
+			_tri(st, pb, pt, qt, n)
+			_tri(st, pb, qt, qb, n)
+	return st.commit()
 
 
 ## Alle Landfelder als Sechseck-Prismen (Eckradius r) in einem Mesh; die Vereinigung ergibt den Inselumriss.
@@ -1376,9 +1414,9 @@ func _make_tile(terrain: String, terrace := true) -> Node3D:
 	var col: Color = TERRAIN_COLORS.get(terrain, Color.MAGENTA)
 	var top := SEA_H if terrain == "sea" else TILE_H
 	var m := MeshInstance3D.new()
-	if not _mat_cache.has("prism_%.2f" % top):
-		_mat_cache["prism_%.2f" % top] = _hex_prism_mesh(TILE_SCALE, 0.0, top)
-	m.mesh = _mat_cache["prism_%.2f" % top]
+	if not _meshes.has("prism_%.2f" % top):
+		_meshes["prism_%.2f" % top] = _hex_prism_mesh(TILE_SCALE, 0.0, top)
+	m.mesh = _meshes["prism_%.2f" % top]
 	m.material_override = _terrain_mat(terrain, col)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(m)
@@ -1702,8 +1740,8 @@ static func relief_max(terrain: String) -> float:
 ## (Normalen aus dem Gefälle des Reliefs), je Landschaft einmal gebaut und geteilt.
 func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
 	var key := "hill_%s_%s" % [terrain, terrace]
-	if _mat_cache.has(key):
-		return _mat_cache[key]
+	if _meshes.has(key):
+		return _meshes[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := HILL_SUBDIV
@@ -1730,7 +1768,7 @@ func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
 				if i + j + 2 <= n:
 					_hill_tri(st, pos, nrm, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1)
 	var mesh := st.commit()
-	_mat_cache[key] = mesh
+	_meshes[key] = mesh
 	return mesh
 
 
@@ -1890,6 +1928,7 @@ const CHIP_R := 0.28
 const COAST_SCALE := 1.4
 ## Häfen stehen so weit vor der Feldkante im Wasser (Sockel + Strand liegen dazwischen).
 const HARBOR_OUT := 0.3
+const HARBOR_WATER_H := 0.06  # Dicke der Wasserscheibe im Hafenmodell (Modellmaß), wird entfernt
 const LIGHTHOUSE_H := 0.75
 
 
@@ -1983,6 +2022,7 @@ func _build_harbor(i: int) -> void:
 	var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
 	var out := (sea_c - mid).normalized()
 	var root := _instance("harbor", _make_harbor)
+	_strip_harbor_water(root)
 	root.name = "Harbor%d" % i
 	# Der Anleger steht vor Sockel und Strand im Wasser; Stege führen vom Land hinüber.
 	root.position = _v3(mid + out * HARBOR_OUT, SEA_H)
@@ -2044,6 +2084,53 @@ func _build_harbor(i: int) -> void:
 	flag.position = flag_pos + Vector3(0.1, 0.33, 0)
 	flag.material_override = _matte(Color("#f4f1e8") if res < 0 else Res.COLORS[res])
 	_static.add_child(flag)
+
+
+## Das erzeugte Hafenmodell bringt eine hellblaue Wasserscheibe unter dem Steg mit (unterste Schicht,
+## ca. 0,04 hoch). Sie passt nicht zum Meer-Shader: entfernen, der Steg steht dann im echten Wasser.
+## Das bereinigte Mesh wird einmal gebaut und von allen Häfen geteilt.
+func _strip_harbor_water(root: Node3D) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var src := mi.mesh
+		if src == null or src.get_surface_count() == 0:
+			continue
+		var key := "harbor_dry_%d" % src.get_instance_id()
+		if not _meshes.has(key):
+			_meshes[key] = _without_bottom_layer(src, HARBOR_WATER_H)
+		var mats: Array = []
+		for i in src.get_surface_count():
+			mats.append(mi.get_surface_override_material(i) if mi.get_surface_override_material(i) != null else src.surface_get_material(i))
+		mi.mesh = _meshes[key]
+		for i in mats.size():
+			mi.set_surface_override_material(i, mats[i])
+
+
+## Kopie von src ohne die Dreiecke, die ganz in der untersten Schicht (Höhe h über dem tiefsten Punkt) liegen.
+static func _without_bottom_layer(src: Mesh, h: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var miny := src.get_aabb().position.y
+	for s in src.get_surface_count():
+		var a := src.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		if idx.is_empty():
+			idx = PackedInt32Array(range(v.size()))
+		var keep := PackedInt32Array()
+		for t in idx.size() / 3:
+			var low := true
+			for k in 3:
+				if v[idx[t * 3 + k]].y > miny + h:
+					low = false
+					break
+			if not low:
+				keep.append(idx[t * 3])
+				keep.append(idx[t * 3 + 1])
+				keep.append(idx[t * 3 + 2])
+		a[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
 
 
 func _make_harbor() -> Node3D:
@@ -2626,9 +2713,9 @@ func _tint(n: Node, col: Color) -> void:
 
 ## Geteiltes Mesh je Schlüssel (gleiche Meshes lassen sich zusammenfassen, siehe _batch).
 func _shared(key: String, make: Callable) -> Mesh:
-	if not _mat_cache.has("mesh_" + key):
-		_mat_cache["mesh_" + key] = make.call()
-	return _mat_cache["mesh_" + key]
+	if not _meshes.has(key):
+		_meshes[key] = make.call()
+	return _meshes[key]
 
 
 static func _box_mesh(size: Vector3) -> BoxMesh:
