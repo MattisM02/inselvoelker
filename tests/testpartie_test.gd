@@ -939,12 +939,17 @@ func test_duo_full_game() -> void:
 	var did_offer := false
 	var did_seven := false
 	var seven_active := -1
+	var bot_kind_checked := false
+	var bot_answered := -1
+	var extra_covers := 0
 	var discarded := {}
 	var du_checks := 0
 	var du_wrong := 0
 	gs.game.event.connect(func(kind, d):
 		if kind == "discarded":
-			discarded[int(d.player)] = true)
+			discarded[int(d.player)] = true
+		if kind in ["trade_done", "trade_declined"] and not gs.is_bot(int(d.from)) and gs.is_bot(int(d.to)):
+			bot_answered = int(d.from))
 	var frame := 0
 	while gs.game.phase != Game.Phase.GAME_OVER and frame < FRAME_CAP:
 		frame += 1
@@ -957,11 +962,17 @@ func test_duo_full_game() -> void:
 			"bot":
 				if gs.revealed_for >= 0:
 					peeked = true
+				if not bot_kind_checked and gs.is_bot(gs.mode_player):
+					bot_kind_checked = true
+					eq(gs._kind_for(gs.mode_player), InputRouter.device_kind(int(gs.seats[0].device)), "zu zweit: Tastenbilder beim Computerzug vom Gerät der Menschen")
 			"cover":
 				check(gs.mode_player in [0, 1], "Abdeckbild nur für Menschen")
 				if gs.revealed_for >= 0:
 					peeked = true
 				covers[gs.mode_player] = true
+				if bot_answered >= 0 and gs.mode_player == bot_answered and g.active == bot_answered and g.phase == Game.Phase.MAIN:
+					extra_covers += 1
+				bot_answered = -1
 				if gs.hud._overlay_title.text.begins_with(gs.game.players[gs.mode_player].display_name()) or gs.hud._overlay_title.text.contains(gs.game.players[gs.mode_player].display_name()):
 					cover_named = true
 				if g.phase == Game.Phase.TRADE_PENDING:
@@ -993,6 +1004,7 @@ func test_duo_full_game() -> void:
 				offers_answered += 1
 				press(&"accept" if g.trade_target_can_pay() else &"back")
 			"widget":
+				bot_answered = -1
 				if g.phase == Game.Phase.MAIN and g.active in [0, 1]:
 					du_checks += 1
 					if not _du_follows(gs, int(g.active)):
@@ -1019,6 +1031,7 @@ func test_duo_full_game() -> void:
 	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
 	check(cover_named, "Abdeckbild nennt Name und Volk („Anna – …“)")
 	check(offers_answered >= 1, "Angebot beantwortet")
+	eq(extra_covers, 0, "zu zweit: kein Abdeckbild, wenn ein Computer das Angebot des Menschen am Zug beantwortet")
 	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab (sieben %s aktiv %d abgeworfen %s)" % [did_seven, seven_active, discarded.keys()])
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
 	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")

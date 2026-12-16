@@ -178,6 +178,11 @@ func _place_banner() -> void:
 		var lr: Rect2 = fx.hud.log_rect()
 		if lr.size.x > 0.0 and Rect2(pos, sz).intersects(lr):
 			pos.y = lr.end.y + 8.0
+	# Großes Titel-Banner (Längster Handelsweg, Stärkste Wache …) nicht verdecken: dann darunter.
+	if fx._banner_t >= 0.0 and is_instance_valid(fx._banner) and fx._banner.visible:
+		var br := Rect2(fx._banner.position, fx._banner.size * fx._banner.scale)
+		if Rect2(pos, sz).intersects(br):
+			pos.y = br.end.y + 8.0
 	_banner.position = pos
 
 

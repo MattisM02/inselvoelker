@@ -164,7 +164,19 @@ func _place_top(c: Control, y: float) -> void:
 	var sz := c.get_combined_minimum_size()
 	c.size = sz
 	c.pivot_offset = sz * 0.5
-	c.position = Vector2(_board_center_x() - sz.x * 0.5, y)
+	var pos := Vector2(_board_center_x() - sz.x * 0.5, y)
+	# Nicht über das Protokoll oben rechts legen (kleine Fenster, große Bretter): dann nach links rücken,
+	# reicht das nicht (Spielerleiste), knapp darunter.
+	if fx.hud != null and fx.hud.has_method("log_rect"):
+		var lr: Rect2 = fx.hud.log_rect()
+		var fit := 1.0
+		if lr.size.x > 0.0 and Rect2(pos, sz).intersects(lr):
+			# Zwischen Spielerleiste und Protokoll mittig, notfalls etwas kleiner (Mitte bleibt, pivot_offset).
+			var avail := lr.position.x - 8.0 - BOARD_LEFT
+			fit = clampf(avail / sz.x, 0.6, 1.0)
+			pos.x = BOARD_LEFT + avail * 0.5 - sz.x * 0.5
+		c.set_meta("fit", fit)
+	c.position = pos
 
 
 # --- ZAHL -------------------------------------------------------------------------------
@@ -416,7 +428,7 @@ func hide_table() -> void:
 ## Läuft im Takt von fx; gibt true zurück, wenn die Tafel gerade von selbst bestätigt werden soll.
 func update(delta: float) -> bool:
 	if is_instance_valid(_who):
-		_who.scale = _who.scale.lerp(Vector2.ONE, 0.2)
+		_who.scale = _who.scale.lerp(Vector2.ONE * float(_who.get_meta("fit", 1.0)), 0.2)
 		_place_top(_who, PIN_Y + 4.0)
 	if is_instance_valid(_frame) and _frame.visible:
 		var r: Rect2 = fx.view.dice_screen_rect() if fx.view != null and fx.view.has_method("dice_screen_rect") else Rect2()

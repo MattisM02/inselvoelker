@@ -371,9 +371,20 @@ func single_human() -> int:
 func _kind_for(p := -1) -> String:
 	if p < 0 or is_bot(p) or p >= seats.size():
 		p = single_human() if single_human() >= 0 else mode_player
+	# Mehrere Menschen und gerade ein Computer dran: Tastenbilder des zuletzt aktiven Menschen
+	# (nicht „generic“ vom Computerplatz, sonst zeigt die Tastatur ein Steuerkreuz und „Start“).
+	if p >= 0 and p < seats.size() and is_bot(p):
+		p = _you if _you >= 0 and _you < seats.size() and not is_bot(_you) else _first_human()
 	if p < 0 or p >= seats.size():
 		return "generic"
 	return InputRouter.device_kind(int(seats[p].device))
+
+
+func _first_human() -> int:
+	for i in seats.size():
+		if not is_bot(i):
+			return i
+	return -1
 
 
 ## Hinweiszeile in der Beschriftung des Controllers, der gerade gefragt ist.
@@ -845,7 +856,13 @@ func _take_forced_roll() -> int:
 func _bot_act(p: int) -> void:
 	mode = "bot"
 	mode_player = p
-	revealed_for = single_human()
+	# Antwortet der Computer auf das Angebot eines Menschen, bleibt dessen Hand offen: Er ist weiter am Zug,
+	# sonst käme zu zweit an einem Gerät nach jeder Antwort ein unnötiges Abdeckbild.
+	var asker := int(game.pending_trade.from) if game.phase == P.TRADE_PENDING else -1
+	if asker >= 0 and not is_bot(asker) and asker == game.active and revealed_for == asker:
+		pass
+	else:
+		revealed_for = single_human()
 	hud.hide_overlay()
 	var what := "ist am Zug"
 	match game.phase:
