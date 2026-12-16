@@ -16,18 +16,24 @@ const NAMES: Array[String] = [
 	"storm", "steal", "ability", "bonus", "win",
 	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
 ]
-## Musikstücke je Anlass. Die Dateien erzeugt der Grafik-Worker (assets/music/, siehe LIESMICH.md dort);
-## fehlt eine, bleibt es still. Je Anlass zählt die erste vorhandene Datei.
+## Musikstücke je Anlass (Designkonzept v2, Abschnitt 7). Die Dateien erzeugt der Grafik-Worker
+## (assets/music/, siehe LIESMICH.md dort). Je Anlass zählt die erste vorhandene Datei; fehlt alles,
+## bleibt es still. „midgame“ fällt ohne eigene Datei auf das Spielstück zurück.
 const MUSIC_DIR := "res://assets/music/"
 const MUSIC := {
-	"menu": ["menu", "aufbruch"],
-	"game": ["game", "erste_siedler", "bluehende_insel"],
-	"endgame": ["endgame", "um_die_krone"],
-	"victory": ["victory", "sieg"],
+	"menu": ["1_aufbruch", "aufbruch", "menu"],
+	"game": ["2_erste_siedler", "erste_siedler", "game"],
+	"midgame": ["3_bluehende_insel", "bluehende_insel", "2_erste_siedler", "erste_siedler", "game"],
+	"endgame": ["4_um_die_krone", "um_die_krone", "endgame"],
+	"victory": ["6_sieg", "sieg", "victory"],
 }
+## Kurzer Einwurf bei einer 7 („Sturm zieht auf“, kein Loop); die laufende Musik wird solange leiser.
+const STORM_STING := ["5_sturm", "sturm"]
+const STING_DUCK_DB := -12.0
 ## Überblendung zwischen zwei Stücken (Sekunden).
 const CROSSFADE := 2.0
-## Ab so vielen Siegpunkten beim Führenden spielt die Endspiel-Musik.
+## Ab so vielen Siegpunkten beim Führenden: Mittelspiel- bzw. Endspiel-Musik.
+const MIDGAME_VP := 5
 const ENDGAME_VP := 8
 const SILENT_DB := -60.0
 ## Tonhöhen der Beitrittstöne je Platz (Motivtöne 1–4, D-Dur: d e fis a).
@@ -45,6 +51,9 @@ var _music: AudioStreamPlayer
 ## Zweiter Abspieler für die Überblendung; _music ist immer der aktuelle.
 var _music_old: AudioStreamPlayer
 var _music_tween: Tween
+## Einwurf (Sturm) auf dem Musik-Bus.
+var _sting: AudioStreamPlayer
+var _sting_tween: Tween
 ## Aktueller Musikanlass ("menu", "game", "endgame", "victory" oder "").
 var music_mood := ""
 ## Spielt Menütöne automatisch zu jeder Eingabe (UI_SOUNDS). Bildschirme mit eigenen Tönen
@@ -97,6 +106,18 @@ func _ready() -> void:
 		router.pressed.connect(_on_input)
 
 
+## Beim Beenden: laufende Musik und Überblendungen lösen, sonst bleiben die Ogg-Wiedergaben als
+## Speicherrest übrig („resources still in use at exit“).
+func _exit_tree() -> void:
+	for t in [_music_tween, _sting_tween]:
+		if t != null and t.is_valid():
+			t.kill()
+	for p in [_music, _music_old, _sting]:
+		if p != null:
+			p.stop()
+			p.stream = null
+
+
 ## Busse, Effekte und Abspieler einmalig anlegen (auch bei Aufruf vor _ready, z. B. in Tests).
 func _setup() -> void:
 	if _music != null:
@@ -118,6 +139,10 @@ func _setup() -> void:
 	_music_old = AudioStreamPlayer.new()
 	_music_old.bus = MUSIC_BUS
 	add_child(_music_old)
+	_sting = AudioStreamPlayer.new()
+	_sting.bus = MUSIC_BUS
+	add_child(_sting)
+	_sting.finished.connect(_unduck)
 
 
 ## Spielt einen Effekt aus NAMES. Unbekannte Namen werden ignoriert.
@@ -161,12 +186,17 @@ func play_music(path: String) -> void:
 func stop_music() -> void:
 	_music.stop()
 	_music_old.stop()
+	_sting.stop()
 	music_mood = ""
 
 
 ## Datei für einen Musikanlass ("" = keine vorhanden).
 static func music_path(mood: String) -> String:
-	for n in MUSIC.get(mood, []):
+	return _first_file(MUSIC.get(mood, []))
+
+
+static func _first_file(names: Array) -> String:
+	for n in names:
 		for ext in [".ogg", ".mp3", ".wav"]:
 			var path: String = MUSIC_DIR + n + ext
 			if ResourceLoader.exists(path):
@@ -182,6 +212,9 @@ func set_music(mood: String) -> void:
 		return
 	music_mood = mood
 	var path := music_path(mood)
+	# Fällt der neue Anlass auf dasselbe Stück zurück (z. B. midgame ohne eigene Datei): weiterlaufen lassen.
+	if path != "" and _music.stream != null and _music.stream.resource_path == path and _music.playing:
+		return
 	var stream: AudioStream = load(path) if path != "" else null
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
@@ -205,23 +238,54 @@ func set_music(mood: String) -> void:
 	_music_tween.chain().tween_callback(_music_old.stop)
 
 
-## Musikanlass passend zum Spielstand: Sieg, Endspiel (Führender ab ENDGAME_VP) oder Spiel.
+## Musikanlass passend zum Spielstand: Sieg, Endspiel (Führender ab ENDGAME_VP), Mittelspiel
+## (ab MIDGAME_VP) oder Spiel.
 static func mood_for(game) -> String:
 	if game == null:
 		return "menu"
 	if int(game.winner) >= 0:
 		return "victory"
+	var lead := 0
 	for p in game.players.size():
-		if int(game.total_vp(p)) >= ENDGAME_VP:
-			return "endgame"
+		lead = maxi(lead, int(game.total_vp(p)))
+	if lead >= ENDGAME_VP:
+		return "endgame"
+	if lead >= MIDGAME_VP:
+		return "midgame"
 	return "game"
+
+
+## Sturm-Einwurf bei einer 7: laufende Musik leiser, Einwurf spielen, danach zurück.
+func play_storm_sting() -> void:
+	_setup()
+	var path := _first_file(STORM_STING)
+	if path == "" or not should_play(_sting.is_inside_tree()):
+		return
+	_sting.stream = load(path)
+	_sting.play()
+	_duck(STING_DUCK_DB)
+
+
+func _duck(db: float) -> void:
+	if _sting_tween != null and _sting_tween.is_valid():
+		_sting_tween.kill()
+	_sting_tween = create_tween()
+	_sting_tween.tween_property(_music, "volume_db", db, 0.3)
+
+
+func _unduck() -> void:
+	if not is_inside_tree():
+		return
+	_duck(0.0)
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
 	if s != "":
 		play(s)
-	if _game != null and is_instance_valid(_game) and (kind == "win" or kind == "built" or kind == "longest_road" or kind == "largest_army" or kind == "dev_played"):
+	if kind == "rolled" and int(data.get("sum", 0)) == 7:
+		play_storm_sting()
+	if _game != null and is_instance_valid(_game):
 		set_music(mood_for(_game))
 
 

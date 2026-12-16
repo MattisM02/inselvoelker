@@ -60,7 +60,7 @@ func _initialize() -> void:
 		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area",
 		"test_theme_fonts_and_panels",
-		"test_controller_type",
+		"test_controller_type", "test_music_moods",
 	]
 	for t in tests:
 		_current = t
@@ -1359,7 +1359,7 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
 	eq(a._music.bus, Settings.BUS_MUSIC, "Musik läuft auf dem Musik-Bus")
@@ -1626,3 +1626,40 @@ func test_controller_type() -> void:
 	eq(ControllerType.POSITION[&"accept"], 2, "Bestätigen = untere Taste")
 	eq(ControllerType.POSITION[&"back"], 1, "Zurück = rechte Taste")
 
+
+
+class FakeGame:
+	var winner := -1
+	var players := [0, 0, 0, 0]
+	var vps := [0, 0, 0, 0]
+
+	func total_vp(p: int) -> int:
+		return vps[p]
+
+
+func test_music_moods() -> void:
+	eq(AudioScript.mood_for(null), "menu", "ohne Partie: Menümusik")
+	var g := FakeGame.new()
+	g.vps = [2, 4, 3, 1]
+	eq(AudioScript.mood_for(g), "game", "Führender bis 4 Punkte: Spiel")
+	g.vps = [5, 4, 3, 1]
+	eq(AudioScript.mood_for(g), "midgame", "Führender 5–7: Mittelspiel")
+	g.vps = [5, 8, 3, 1]
+	eq(AudioScript.mood_for(g), "endgame", "Führender ab 8: Endspiel")
+	g.winner = 1
+	eq(AudioScript.mood_for(g), "victory", "Sieger: Siegmusik")
+	for mood in ["menu", "game", "midgame", "endgame", "victory"]:
+		check(AudioScript.MUSIC.has(mood), "Musikanlass %s hat Dateinamen" % mood)
+		var path := AudioScript.music_path(mood)
+		check(path == "" or ResourceLoader.exists(path), "Musik für %s: vorhandene Datei oder still" % mood)
+	var a = AudioScript.new()
+	a.set_music("menu")
+	eq(a.music_mood, "menu", "Anlass gesetzt")
+	a.set_music("game")
+	eq(a.music_mood, "game", "Wechsel zum Spiel")
+	check(not a._music.playing and not a._music_old.playing, "headless: keine Musikwiedergabe")
+	a.play_storm_sting()
+	check(not a._sting.playing, "headless: kein Einwurf")
+	a.stop_music()
+	eq(a.music_mood, "", "Musik gestoppt")
+	a.free()
