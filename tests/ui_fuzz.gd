@@ -200,7 +200,12 @@ func _press(cmd: StringName) -> void:
 
 
 func _process(_delta: float) -> void:
-	_step += 1
+	# Würfelflug (Spiel oder Tutorial): im Zeitraffer abwarten, zählt nicht als Schritt – sonst fräße jeder
+	# Wurf (1,25 s) rund 200 Schritte und die Partie käme nicht weit. Eingaben ruhen währenddessen.
+	var flying := _dice_flying()
+	Engine.time_scale = 4.0 if flying else 1.0
+	if not flying:
+		_step += 1
 	var now := Time.get_ticks_msec()
 	var cur = _main.get("_game") if _main else null
 	if cur != _last_game:
@@ -214,6 +219,8 @@ func _process(_delta: float) -> void:
 			_slowest_ms = maxi(_slowest_ms, now - _last_ms)
 	_load_steps = maxi(_load_steps - 1, 0)
 	_last_ms = now
+	if flying:
+		return
 	if not _lobby_script.is_empty():
 		if _wait > 0:
 			_wait -= 1
@@ -456,6 +463,16 @@ func _hold_step(gs) -> bool:
 			_hold_test = -1
 			print("UI_FUZZ Halten-Test bestanden (Schritt %d)." % _step)
 	return true
+
+
+func _dice_flying() -> bool:
+	if _main == null:
+		return false
+	var gs = _main.get("_game")
+	if gs != null and is_instance_valid(gs) and gs.get("mode") == "throwing":
+		return true
+	var tut = _main.get("_tutorial")
+	return tut != null and is_instance_valid(tut) and bool(tut.get("_throwing"))
 
 
 func _choose(gs) -> StringName:

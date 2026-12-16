@@ -1,5 +1,6 @@
 {
   "win_points": 10,
+  "dice": {"shake_g": 1.2, "ai_delay": 0.9},
   "bank_per_resource": 19,
   "board": {
     "preset": "standard",

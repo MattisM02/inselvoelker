@@ -9,12 +9,15 @@ const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
+const Codec = preload("res://scripts/ai/rl_codec.gd")
+const BcRecorder = preload("res://tests/bc_recorder.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
@@ -60,9 +63,10 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
+		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
@@ -1322,7 +1326,7 @@ func test_audio_sounds() -> void:
 		check(lic.contains("`%s.ogg`" % n), "%s.ogg in LICENSES.md" % n)
 	check(lic.contains("CC0"), "Lizenz CC0 genannt")
 	var cases := {
-		"rolled": [{}, "dice"],
+		"rolled": [{}, ""],
 		"built": [{"kind": "city"}, "build_city"],
 		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "card_gain"],
 		"dev_bought": [{}, "card_draw"],
@@ -1606,7 +1610,7 @@ func test_board_fits_free_area() -> void:
 		for h in g.board.hexes:
 			land += 1 if h.land else 0
 		var lh := 2 if int(BoardView.coast_spots(g.board).lighthouse) >= 0 else 0
-		eq(pts.size(), land * 6 + g.board.harbors.size() * 2 + lh, "%s: sechs Ecken je Landfeld, Anleger samt Schild je Hafen, Leuchtturm" % preset)
+		eq(pts.size(), land * 7 + g.board.harbors.size() * 2 + lh, "%s: sechs Ecken und Gipfelpunkt je Landfeld, Anleger samt Schild je Hafen, Leuchtturm" % preset)
 		var cs: Dictionary = BoardView.coast_spots(g.board)
 		check(int(cs.lighthouse) >= 0 and cs.boats.size() >= 2, "%s: Leuchtturm und mindestens zwei Fischerboote" % preset)
 		for hx in cs.boats + [cs.lighthouse]:
@@ -1772,6 +1776,88 @@ func test_board_sync_incremental() -> void:
 
 
 ## Geländeprofil je Landschaft (designkonzept_v2): Höhenreihenfolge, flache Randzone, Chip-Terrasse.
+## Interaktiver Wurf: die Augen kommen vorab aus der Spiel-RNG (draw_dice), roll() übernimmt genau diese;
+## gleiche Zufallsfolge wie vorher (zwei Würfe aus derselben RNG).
+func test_dice_draw() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var a = Game.new()
+	a.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 9)
+	var b = Game.new()
+	b.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 9)
+	for g in [a, b]:
+		g.phase = Game.Phase.ROLL
+	var dd: Array = a.draw_dice()
+	eq(a.draw_dice(), dd, "zweimal ziehen: dieselben Augen")
+	check(dd[0] >= 1 and dd[0] <= 6 and dd[1] >= 1 and dd[1] <= 6, "Augen 1–6")
+	check(a.roll().ok, "würfeln")
+	eq(a.last_roll, dd, "roll übernimmt die gezogenen Augen")
+	eq(a.pending_dice, [], "danach nichts mehr vorgemerkt")
+	b.roll()
+	eq(b.last_roll, dd, "ohne draw_dice dieselbe Zufallsfolge")
+	var c = Game.new()
+	c.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 9)
+	c.phase = Game.Phase.ROLL
+	var seven: Array = c.draw_dice(7)
+	eq(seven[0] + seven[1], 7, "festgelegte Summe (Tutorial)")
+	c.roll(7)
+	eq(c.last_roll, seven, "roll(7) zeigt die vorab gezogenen Augen")
+	var cfg_dice: Dictionary = cfg.get("dice", {})
+	check(float(cfg_dice.get("shake_g", 0)) > 0.5, "Schüttel-Schwelle in balance.json")
+	check(float(cfg_dice.get("ai_delay", -1)) >= 0.0, "KI-Pause in balance.json")
+
+
+## Wurf im Brett: Würfel schweben, fliegen in THROW_SECONDS, prallen dreimal je Würfel auf und liegen mit den
+## gewürfelten Augen oben.
+func test_dice_throw() -> void:
+	for v in range(1, 7):
+		eq(BoardView.face_on_top(BoardView.face_up(v)), v, "Seite %d oben" % v)
+		eq(BoardView.face_on_top(Basis(Vector3.UP, 1.1) * BoardView.face_up(v)), v, "Seite %d oben, gedreht" % v)
+	var from := Transform3D(Basis.from_euler(Vector3(0.5, 1.0, 0.3)).scaled(Vector3.ONE * 3.0), Vector3(1, 4, 2))
+	var to := Transform3D(BoardView.face_up(5).scaled(Vector3.ONE * 0.8), Vector3(5, 0.3, 6))
+	var t0: Transform3D = BoardView.throw_xf(from, to, 0.0)
+	var t1: Transform3D = BoardView.throw_xf(from, to, 1.0)
+	check(t0.origin.distance_to(from.origin) < 0.4, "Wurf beginnt am Schwebeplatz")
+	check(t1.origin.distance_to(to.origin) < 0.001, "Wurf endet auf dem Ruheplatz")
+	eq(BoardView.face_on_top(t1.basis), 5, "Endlage zeigt die Augenzahl")
+	check(BoardView.face_on_top(t0.basis) == BoardView.face_on_top(from.basis), "Start in Schwebelage")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var hits := [0]
+	var landed := [0]
+	bv.dice_hit.connect(func(_s): hits[0] += 1)
+	bv.dice_landed.connect(func(): landed[0] += 1)
+	bv.await_dice()
+	eq(bv.dice_mode(), "await", "Würfel schweben")
+	eq(bv.get_node("Dice").get_child_count(), 2, "zwei Würfel")
+	bv.throw_dice(6, 2)
+	eq(bv.dice_mode(), "throw", "Würfel fliegen")
+	var t := 0.0
+	while t < BoardView.THROW_SECONDS + 0.2:
+		bv._update_dice(0.05)
+		t += 0.05
+	eq(bv.dice_mode(), "rest", "Würfel liegen")
+	eq(landed[0], 1, "einmal gelandet")
+	eq(hits[0], 2 * BoardView.DICE_HITS.size(), "Aufprallklänge je Würfel")
+	var dice: Array = bv.get_node("Dice").get_children()
+	eq(BoardView.face_on_top(dice[0].transform.basis), 6, "erster Würfel zeigt 6")
+	eq(BoardView.face_on_top(dice[1].transform.basis), 2, "zweiter Würfel zeigt 2")
+	bv.free()
+
+
+## Würfeln per Schütteln (Ruck über der Schwelle in g) und Hinweistexte je Gerät.
+func test_dice_input() -> void:
+	var g := Vector3(0, -9.81, 0)
+	check(not DiceInput.is_shake(g, g, 9.81, 1.2), "Ruhe ist kein Schütteln")
+	check(not DiceInput.is_shake(g + Vector3(5, 0, 0), g, 9.81, 1.2), "leichtes Kippen ist kein Schütteln")
+	check(DiceInput.is_shake(g + Vector3(14, 6, 0), g, 9.81, 1.2), "kräftiger Ruck würfelt")
+	check(not DiceInput.can_shake(-1), "Tastatur kann nicht schütteln")
+	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
+	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
+	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
 func test_board_hills() -> void:
 	# Höhenreihenfolge und flache Randzone.
 	var order := ["desert", "fields", "pasture", "forest", "hills", "mountains"]
@@ -1927,3 +2013,121 @@ func test_crest_cut_out() -> void:
 	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
 	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
 	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
+
+
+# --- RL-Codec (Stufe 2) ---------------------------------------------------------
+
+func test_rl_codec() -> void:
+	for i in Codec.PAIRS:
+		var pr: Array = Codec.pair_of(i)
+		check(pr[0] != pr[1], "Paar %d hat zwei Rohstoffe" % i)
+		eq(Codec.pair_index(pr[0], pr[1]), i, "Paar %d hin und zurück" % i)
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var per := int(cfg.get("bank_per_resource", 19))
+	var all_ok := true
+	var empty_mask := false
+	var size_ok := true
+	var finished := 0
+	var kinds_seen := {}
+	for gi in 6:
+		var g = Game.new()
+		g.setup(cfg, Sim.PEOPLES.duplicate(), 900 + gi)
+		var c = Codec.new(g)
+		var bot = Bot.new(gi)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 40 + gi
+		var steps := 0
+		while g.phase != Game.Phase.GAME_OVER and g.turn_number <= 250 and steps < 30000:
+			steps += 1
+			var p: int = c.actor()
+			if p % 2 == 1:
+				bot.step(g)
+			else:
+				var m: PackedByteArray = c.mask(p)
+				var legal: Array = []
+				for a in m.size():
+					if m[a] == 1:
+						legal.append(a)
+				if legal.is_empty():
+					empty_mask = true
+					break
+				if c.observe(p).size() != c.obs_size:
+					size_ok = false
+				# Bevorzugt bauen/handeln statt beenden, damit die Partie vorankommt.
+				var a: int = legal[rng.randi_range(0, legal.size() - 1)]
+				if legal.size() > 1 and a == Codec.A_END and rng.randf() < 0.7:
+					a = legal[rng.randi_range(0, legal.size() - 1)]
+				var builds: Array = legal.filter(func(x): return x >= c.off_settle and x < c.off_road)
+				if not builds.is_empty() and rng.randf() < 0.8:
+					a = builds[rng.randi_range(0, builds.size() - 1)]
+				kinds_seen[_codec_kind(c, a)] = true
+				var r: Dictionary = c.apply(p, a)
+				if not r.ok:
+					all_ok = false
+					print("  Codec-Aktion %d (%s) in Phase %d abgelehnt: %s" % [a, _codec_kind(c, a), g.phase, r.err])
+					break
+			var err: String = Sim.check_invariants(g, per)
+			if err != "":
+				all_ok = false
+				print("  " + err)
+				break
+		if g.phase == Game.Phase.GAME_OVER:
+			finished += 1
+	check(all_ok, "jede erlaubte Codec-Aktion gelingt, Regeln bleiben gültig")
+	check(not empty_mask, "wer am Zug ist, hat immer mindestens eine Aktion")
+	check(size_ok, "Beobachtung hat immer dieselbe Länge")
+	check(finished >= 3, "Partien mit Codec-Sitzen werden fertig (%d/6)" % finished)
+	for k in ["settle", "road", "roll", "end", "storm", "bank", "offer", "city"]:
+		check(kinds_seen.has(k), "Codec-Aktion %s kam vor" % k)
+	# Nicht am Zug: alles gesperrt, Aktion abgelehnt
+	var g2 = Game.new()
+	g2.setup(cfg, Sim.PEOPLES.duplicate(), 5, 0)
+	var c2 = Codec.new(g2)
+	var m2: PackedByteArray = c2.mask(1)
+	eq(Array(m2).max(), 0, "Maske leer für Spieler, der nicht dran ist")
+	check(not c2.apply(1, c2.off_settle).ok, "Aktion außer der Reihe abgelehnt")
+
+
+func _codec_kind(c, a: int) -> String:
+	if a == Codec.A_ROLL: return "roll"
+	if a == Codec.A_END: return "end"
+	if a < Codec.FIXED: return "fixed"
+	if a < c.off_monopoly: return "discovery"
+	if a < c.off_bank: return "monopoly"
+	if a < c.off_market: return "bank"
+	if a < c.off_target: return "market"
+	if a < c.off_discard: return "target"
+	if a < c.off_offer: return "discard"
+	if a < c.off_settle: return "offer"
+	if a < c.off_city: return "settle"
+	if a < c.off_road: return "city"
+	if a < c.off_storm: return "road"
+	return "storm"
+
+
+## Aufzeichnung für das Vortraining: jede Bot-Entscheidung wird zu einer gültigen Codec-Aktion,
+## übersprungen werden nur Abwürfe (dort wirft der Bot mehrere Karten auf einmal ab).
+func test_bc_recorder() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var r: Dictionary = BcRecorder.new().record(cfg, Bot.load_weights(), 2, 7)
+	var n: int = r.act.size()
+	check(n > 200, "genug Entscheidungen aufgezeichnet (%d)" % n)
+	eq(r.obs.size(), n * int(r.obs_size), "eine Beobachtung je Entscheidung")
+	eq(r.mask.size(), n * int(r.n_actions), "eine Maske je Entscheidung")
+	eq(r.who.size(), n, "Partie und Sitz je Entscheidung")
+	eq(r.results.size(), 2, "Ergebnis je Partie")
+	var valid := true
+	var builds := 0
+	var g := Game.new()
+	g.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 1)
+	var c = Codec.new(g)
+	for i in n:
+		var a: int = r.act[i]
+		if r.mask[i * int(r.n_actions) + a] == 0:
+			valid = false
+		if a >= c.off_settle and a < c.off_storm:
+			builds += 1
+	check(valid, "jede Aktion ist laut Maske erlaubt")
+	check(builds > 20, "Bauen wird aufgezeichnet (%d)" % builds)
+	for k in r.skipped:
+		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")

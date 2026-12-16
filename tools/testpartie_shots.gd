@@ -44,7 +44,6 @@ func _ready() -> void:
 	await _frames(30)
 	var gs = _main.get("_game")
 	gs.bot_delay = 0.05
-	gs.roll_seconds = 0.05
 	var me := Bot.new(3)
 	# Ein paar Runden spielen, dann während eines Bot-Zugs nach dem Würfeln anhalten.
 	for i in 6000:

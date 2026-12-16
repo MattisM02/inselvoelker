@@ -150,7 +150,8 @@ func test_full_game() -> void:
 		return
 	var gs = _main.get("_game")
 	gs.bot_delay = 0.0
-	gs.roll_seconds = 0.01
+	# Würfelflug im Zeitraffer (wie ui_fuzz).
+	Engine.time_scale = 4.0
 	eq(gs.seats.size(), 3, "Standard: 2 Gegner")
 	eq(gs.single_human(), 0, "Platz 1 ist der Mensch")
 	check(gs.is_bot(1) and gs.is_bot(2), "Plätze 2 und 3 sind Bots")
@@ -215,7 +216,7 @@ func test_full_game() -> void:
 								rolled.append(d.sum)
 						g.event.connect(cb)
 						var turn: int = g.turn_number
-						for k in 400:
+						for k in 1500:
 							if g.turn_number != turn and not rolled.is_empty():
 								break
 							await get_tree().process_frame
@@ -228,6 +229,7 @@ func test_full_game() -> void:
 				# Übrige Entscheidungen des Menschen trifft ein eigener Bot über die Spiellogik.
 				me.step(g)
 				gs._advance()
+	Engine.time_scale = 1.0
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Testpartie läuft bis zum Sieg (%d Frames)" % frame)
 	check(saw_bot_mode, "Bots haben sichtbar gespielt")
 	eq(bot_turns.size(), 2, "beide Bots waren am Zug")

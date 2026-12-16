@@ -16,6 +16,7 @@ const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
+const DiceInput = preload("res://scripts/game/dice_input.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
@@ -28,18 +29,21 @@ const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
-const HINT_ROLL := "Es wird gewürfelt … (A: sofort)"
-## Dauer der Würfelanimation zu Zugbeginn (Sekunden); Tests können sie verkürzen.
-const ROLL_SECONDS := 0.7
+const HINT_ROLL := "A: Würfeln (Tastatur: Leertaste/Enter) · LB/RB: Zoom · +: Pause"
 ## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
 const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
 var game
 var seats: Array = []  # [{device, people}]
 var options := {}
-var roll_seconds := ROLL_SECONDS
-## Zählt Würfelwürfe, damit ein alter Timer nach einem Zugwechsel nichts mehr auslöst.
+## Zählt Würfelwürfe, damit ein alter KI-Timer nach einem Zugwechsel nichts mehr auslöst.
 var _roll_token := 0
+## Schütteln zum Würfeln: Gerät mit Bewegungssensor des aktiven Spielers (NO_DEVICE = keins) und
+## geglättete Beschleunigung (Schwerkraftanteil), gegen die ein Ruck gemessen wird.
+var _shake_dev := NO_DEVICE
+var _shake_avg := Vector3.INF
+## Würfel sind gelandet, während das Pausemenü offen war: Ergebnis beim Schließen übernehmen.
+var _landed_pending := false
 var view
 var hud
 var _canvas: CanvasLayer
@@ -106,6 +110,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	view.fit_margins = Hud.BOARD_MARGINS
 	add_child(view)
 	view.build(game)
+	view.dice_hit.connect(_on_dice_hit)
+	view.dice_landed.connect(_on_dice_landed)
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
@@ -214,6 +220,8 @@ func _set_widget(w: Control, bar := false) -> void:
 
 func _clear_interaction() -> void:
 	_set_widget(null)
+	hud.hide_dice_call()
+	_stop_shake()
 	view.set_targets("", [], Color.WHITE)
 	_board_kind = ""
 	_board_ids = []
@@ -239,8 +247,16 @@ func _advance() -> void:
 		_show_offer()
 		return
 	var p := _required_player()
-	if is_bot(p):
+	if is_bot(p) and game.phase != P.ROLL:
 		_bot_act(p)
+		return
+	if is_bot(p):
+		# Computer würfeln wie alle anderen (schwebende Würfel, Wurf von selbst nach ai_delay).
+		revealed_for = single_human()
+		hud.hide_overlay()
+		mode_player = p
+		_start_roll(p)
+		_refresh()
 		return
 	if revealed_for != p:
 		if single_human() == p:
@@ -288,22 +304,73 @@ func _advance() -> void:
 	_refresh()
 
 
-## Zugbeginn: Würfel kullern kurz übers Wasser, dann wird von selbst gewürfelt (A würfelt sofort).
+## Zugbeginn: die Würfel schweben groß in der Bildmitte, bis der aktive Spieler mit A würfelt (Tastatur:
+## Leertaste/Enter) oder den Controller schüttelt; KI-Plätze würfeln nach kurzer Pause von selbst.
 func _start_roll(p: int) -> void:
 	mode = "rolling"
 	_roll_token += 1
 	var token := _roll_token
-	hud.set_prompt("%s würfelt …" % _name(p))
+	var dev := int(seats[p].device)
+	_shake_dev = dev if DiceInput.can_shake(dev) else NO_DEVICE
+	_shake_avg = Vector3.INF
+	if _shake_dev != NO_DEVICE:
+		Input.set_joy_motion_sensors_enabled(dev, true)
+	hud.set_prompt("%s ist am Zug – würfle!" % _name(p))
 	hud.set_hint(HINT_ROLL)
-	view.roll_dice()
-	get_tree().create_timer(roll_seconds).timeout.connect(func(): _finish_roll(token))
+	view.await_dice()
+	hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE), view.dice_call_pos)
+	if is_ai(p):
+		var delay: float = bot_delay if is_bot(p) else float(_dice_cfg().get("ai_delay", 0.9))
+		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(func():
+			if token == _roll_token:
+				_throw())
 
 
-func _finish_roll(token: int) -> void:
-	if token != _roll_token or mode != "rolling" or game == null or game.phase != P.ROLL or is_paused():
+## KI-Platz (würfelt von selbst)? Computerplätze und Sitzplätze ohne Controller mit "ai": true.
+func is_ai(p: int) -> bool:
+	return is_bot(p) or (p >= 0 and p < seats.size() and bool(seats[p].get("ai", false)))
+
+
+func _dice_cfg() -> Dictionary:
+	return game.cfg.get("dice", {}) if game != null else {}
+
+
+## Wurf: Augen kommen aus der Spiellogik (draw_dice), die Würfel fliegen; game.roll() erst bei der Landung.
+func _throw() -> void:
+	if mode != "rolling" or game == null or game.phase != P.ROLL or is_paused():
 		return
 	_roll_token += 1
-	_do(game.roll(_take_forced_roll()))
+	mode = "throwing"
+	_stop_shake()
+	hud.hide_dice_call()
+	hud.set_hint("")
+	var dd: Array = game.draw_dice(_take_forced_roll())
+	view.throw_dice(dd[0], dd[1])
+
+
+func _stop_shake() -> void:
+	if _shake_dev != NO_DEVICE:
+		Input.set_joy_motion_sensors_enabled(_shake_dev, false)
+	_shake_dev = NO_DEVICE
+
+
+func _on_dice_hit(strength: float) -> void:
+	Audio.play("dice", linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.92, 1.1))
+
+
+func _on_dice_landed() -> void:
+	if mode != "throwing":
+		return
+	if is_paused():
+		_landed_pending = true
+		return
+	_land()
+
+
+func _land() -> void:
+	_landed_pending = false
+	mode = ""
+	_do(game.roll())
 
 
 func _take_forced_roll() -> int:
@@ -322,9 +389,6 @@ func _bot_act(p: int) -> void:
 	hud.hide_overlay()
 	var what := "ist am Zug"
 	match game.phase:
-		P.ROLL:
-			what = "würfelt"
-			view.roll_dice()
 		P.DISCARD:
 			what = "wirft Karten ab"
 		P.TRADE_PENDING:
@@ -350,11 +414,7 @@ func _bot_step(token: int) -> void:
 	if token != _bot_token or mode != "bot" or game == null or bot == null or is_paused():
 		return
 	_bot_token += 1
-	var r: Dictionary
-	if game.phase == P.ROLL:
-		r = game.roll(_take_forced_roll())
-	else:
-		r = bot.step(game)
+	var r: Dictionary = bot.step(game)
 	if r.ok:
 		_bot_fails = 0
 	else:
@@ -367,6 +427,22 @@ func _bot_step(token: int) -> void:
 			push_error("Bot hängt in Phase %d: %s" % [game.phase, r.err])
 			return
 	_advance()
+
+
+## Schütteln erkennen: Ruck = Abweichung der Beschleunigung von ihrem geglätteten Wert, in g
+## (Schwelle dice.shake_g in balance.json).
+func _process(delta: float) -> void:
+	if mode != "rolling" or _shake_dev == NO_DEVICE or is_paused():
+		return
+	var acc := Input.get_joy_accelerometer(_shake_dev)
+	if _shake_avg == Vector3.INF:
+		_shake_avg = acc
+		return
+	_shake_avg = _shake_avg.lerp(acc, 1.0 - exp(-delta * 3.0))
+	var g := Input.get_joy_gravity(_shake_dev).length()
+	if DiceInput.is_shake(acc, _shake_avg, g if g > 0.1 else 9.81, float(_dice_cfg().get("shake_g", 1.2))):
+		_throw()
+
 
 
 ## Abdeckbild: Karten verstecken, bis der richtige Controller A drückt.
@@ -805,11 +881,14 @@ func close_pause() -> void:
 	# Während der Pause gedrücktes/losgelassenes Y gilt sofort (Option „Karten nur beim Halten“).
 	if game != null and hud != null and mode != "lost":
 		_refresh()
-	# Fiel das Ende der Würfelanimation in die Pause, jetzt würfeln.
-	if mode == "rolling":
-		_finish_roll(_roll_token)
+	# Landeten die Würfel während der Pause, jetzt das Ergebnis übernehmen.
+	if _landed_pending and mode == "throwing":
+		_land()
 	elif mode == "bot":
 		_schedule_bot()
+	elif mode == "rolling" and is_ai(mode_player):
+		# Der automatische Wurf fiel in die Pause: jetzt werfen.
+		_throw()
 
 
 # --- Eingaben --------------------------------------------------------------------------
@@ -828,7 +907,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _debug_device and is_instance_valid(_widget):
 			_widget.handle(cmd)
 		return
-	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer"]:
+	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -875,8 +954,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
 				_widget.handle(cmd)
 		"rolling":
+			# Nur der aktive Spieler würfelt.
 			if cmd == &"accept" and _device_owns(mode_player, device):
-				_finish_roll(_roll_token)
+				_throw()
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
@@ -884,7 +964,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_test() or is_paused() or game == null:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
-		if mode not in ["lost", "gameover", "cover", "offer", "debug"]:
+		if mode not in ["lost", "gameover", "cover", "offer", "debug", "throwing"]:
 			open_debug(InputRouter.KEYBOARD)
 			get_viewport().set_input_as_handled()
 
