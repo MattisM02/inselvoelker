@@ -637,7 +637,7 @@ func _steal_from(victim: int, count := 1) -> void:
 		players[active].res[r] += 1
 		got += 1
 		cards.append(r)
-	# cards ist geheim: nur Dieb und Opfer dürfen es sehen (Anzeige entscheidet, öffentlich nur die Anzahl).
+	# cards: welche Rohstoffe gezogen wurden. Öffentlich nur bei „Rohstoffe offen“, sonst nur für Dieb/Opfer (Anzeige entscheidet).
 	_emit("stolen", {"player": active, "victim": victim, "count": got, "cards": cards})
 
 

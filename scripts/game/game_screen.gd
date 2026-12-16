@@ -73,6 +73,8 @@ var _canvas: CanvasLayer
 
 ## Wessen Handkarten gerade aufgedeckt sind (-1 = niemand).
 var revealed_for := -1
+## Zuletzt aktiver Mensch (Du-Schild in der Spielerleiste).
+var _you := -1
 ## Wer gerade Eingaben machen darf und was er bedient.
 var mode := ""  # cover, board, widget, offer, gameover
 var mode_player := -1
@@ -197,6 +199,7 @@ func _begin() -> void:
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
+	hud.open_res = bool(options.get("open_res", true))
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
 	fx = Fx.new()
@@ -300,15 +303,15 @@ func can_see_cards(p: int) -> bool:
 	return single_human() == p or p == int(game.active)
 
 
-## Hinweis zum Diebstahl für Dieb oder Opfer (Mensch). Offen mit Rohstoff nur, wenn der Bildschirm ihm
-## gehört (can_see_cards); sonst nur die Anzahl, wie im Protokoll. Zwischen Computern: kein Hinweis.
+## Hinweis zum Diebstahl für Dieb oder Opfer (Mensch). Mit Rohstoff bei „Rohstoffe offen“ oder wenn der
+## Bildschirm ihm gehört (can_see_cards); sonst nur die Anzahl, wie im Protokoll. Zwischen Computern: kein Hinweis.
 func stolen_toast(thief: int, victim: int, count: int, cards: Array) -> String:
 	if is_bot(thief) and is_bot(victim):
 		return ""
 	var what := "%d %s" % [count, "Karte" if count == 1 else "Karten"]
 	if count <= 0:
 		what = "nichts"
-	if can_see_cards(thief) or can_see_cards(victim):
+	if hud.open_res or can_see_cards(thief) or can_see_cards(victim):
 		var counts := Res.empty()
 		for r in cards:
 			counts[int(r)] += 1
@@ -373,10 +376,18 @@ func _result(r: Dictionary) -> bool:
 
 func _refresh() -> void:
 	view.sync(game)
+	# „Wer bin ich?“: der Mensch, dessen Karten gerade gelten; bei Computerzügen bleibt der letzte Mensch markiert.
+	if revealed_for >= 0 and not is_bot(revealed_for):
+		_you = revealed_for
+	elif _you < 0:
+		_you = single_human()
+	hud.you = _you
 	hud.update_players(game)
-	var show: bool = revealed_for >= 0 and mode != "cover" and not _cards_hidden()
+	# Rohstoffe offen: die Option „nur beim Halten“ verdeckt nur noch die Entwicklungskarten.
+	var hidden := _cards_hidden()
+	var show: bool = revealed_for >= 0 and mode != "cover" and (hud.open_res or not hidden)
 	if show:
-		hud.show_hand(game, revealed_for)
+		hud.show_hand(game, revealed_for, not hidden)
 	else:
 		hud.hide_hand()
 	_apply_privacy()
@@ -390,7 +401,10 @@ func _cards_hidden() -> bool:
 
 
 ## Auswahlfenster mit eigenen Karten (Kartentypen, Bestände) gelten als privat.
-func _mark_private(w: Control) -> void:
+## Mit offenen Rohstoffen sind Rohstoff-Auswahlen öffentlich; privat bleibt nur, was Entwicklungskarten zeigt.
+func _mark_private(w: Control, dev := false) -> void:
+	if hud.open_res and not dev:
+		return
 	w.set_meta("private", true)
 	_apply_privacy()
 
@@ -1201,7 +1215,7 @@ func _play_dev_flow(p: int) -> void:
 	for t in game.playable_dev_types(p):
 		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t]})
 	var m = _menu("Welche Karte?", items)
-	_mark_private(m)
+	_mark_private(m, true)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
 	m.confirmed.connect(_on_dev_chosen)
 
@@ -1796,7 +1810,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s versetzt den Sturm auf %s%s." % [_name(d.player), Res.TERRAIN_NAMES[h.terrain], (" (%d)" % h.number) if h.number > 0 else ""]
 		"stolen":
 			var c: int = d.get("count", 1)
-			text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
+			if hud.open_res and not d.get("cards", []).is_empty():
+				var names := PackedStringArray()
+				for r in d.cards:
+					names.append("1 " + Res.NAMES[int(r)])
+				text = "%s zieht bei %s: %s gestohlen." % [_name(d.player), _name(d.victim), ", ".join(names)]
+			else:
+				text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
 			if hud:
 				var st := stolen_toast(int(d.player), int(d.victim), c, d.get("cards", []))
 				if st != "":

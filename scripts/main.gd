@@ -192,6 +192,9 @@ func start_test_game(device: int, values: Dictionary) -> void:
 
 ## Neue Partie: nächster freier Speicherplatz; sind alle 4 belegt, erst wählen, welcher überschrieben wird.
 func _start_game(seats: Array, options: Dictionary) -> void:
+	# Option „Rohstoffe offen“ gilt für jede neue Partie (Lobby, Testpartie, Zu zweit).
+	if not options.has("open_res"):
+		options["open_res"] = bool(settings.get("open_res", true))
 	if not SaveSlots.enabled():
 		_launch(seats, options, 0)
 		return

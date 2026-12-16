@@ -549,14 +549,14 @@ func _hold_step(gs) -> bool:
 	if _hold_test == -1:
 		return false
 	var p: int = gs.revealed_for
-	var hand_visible: bool = gs.hud.get("_hand_panel").visible
+	var hand_visible: bool = gs.hud.private_cards_shown()
 	match _hold_test:
 		0:
 			if gs.mode != "widget" or p < 0 or gs.mode_player != p or gs.game.phase != Game.Phase.MAIN:
 				return false
 			gs.options["hold_to_show"] = true
 			gs._refresh()
-			if gs.hud.get("_hand_panel").visible:
+			if gs.hud.private_cards_shown():
 				_finish("FEHLER: Halten-Test: Karten sichtbar, obwohl Y nicht gehalten wird.")
 				return true
 			InputRouter.pressed.emit(int(gs.seats[p].device), &"y")

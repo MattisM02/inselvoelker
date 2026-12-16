@@ -10,9 +10,10 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 ## Füllt row (vorher geleert) mit Tastenbildern und Texten zu base.
 static func fill(row: HBoxContainer, kind: String, base: String, glyph := 26.0, font := 18, outline := false) -> void:
+	# Sofort freigeben: Zeilen außerhalb des Baums (z. B. in Tests) bekämen sonst kein queue_free mehr.
 	for c in row.get_children():
 		row.remove_child(c)
-		c.queue_free()
+		c.free()
 	var pairs: Array = ControllerType.hint_pairs(base)
 	for i in pairs.size():
 		var pair: Dictionary = pairs[i]

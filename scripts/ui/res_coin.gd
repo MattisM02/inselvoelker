@@ -1,0 +1,100 @@
+extends Control
+## Rohstoff als Münze: runde Münze in Rohstofffarbe mit Logo, Anzahl auf einer kleinen Plakette unten rechts.
+## 0 = ausgegraut und abgedunkelt. Ändert sich die Anzahl, klimpert die Münze optisch (kurzer Lichtring,
+## die Zahl zählt hoch/runter) – Größe und Lage bleiben fest. draw_coin() nutzt auch die offene Leiste.
+
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const Res = preload("res://scripts/core/res.gd")
+
+const FLASH_TIME := 0.9
+const COUNT_TIME := 0.45
+
+var res := 0
+var count := 0
+var px := 48.0
+## Angezeigte Zahl (zählt beim Ändern sichtbar zur echten Anzahl).
+var _shown := 0.0
+var _from := 0
+var _t := 0.0
+var _flash := 0.0
+var _known := false
+
+
+static func make(r: int, n: int, size_px := 48.0) -> Control:
+	var c = load("res://scripts/ui/res_coin.gd").new()
+	c.res = r
+	c.px = size_px
+	c.custom_minimum_size = Vector2(size_px + size_px * 0.25, size_px + size_px * 0.12)
+	c.size = c.custom_minimum_size
+	c.tooltip_text = Res.NAMES[r]
+	c.set_count(n)
+	return c
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	set_process(false)
+
+
+func set_count(n: int) -> void:
+	if _known and n != count:
+		_from = int(round(_shown))
+		_t = 0.0
+		_flash = FLASH_TIME
+		set_process(true)
+	else:
+		_shown = n
+	count = n
+	_known = true
+	queue_redraw()
+
+
+func flashing() -> bool:
+	return _flash > 0.0
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_flash = maxf(0.0, _flash - delta)
+	var k := clampf(_t / COUNT_TIME, 0.0, 1.0)
+	_shown = lerpf(_from, count, k)
+	queue_redraw()
+	if _flash <= 0.0 and k >= 1.0:
+		_shown = count
+		set_process(false)
+
+
+func _draw() -> void:
+	var c := Vector2(px * 0.5, px * 0.5)
+	draw_coin(self, c, px * 0.5, res, count <= 0, _flash / FLASH_TIME)
+	# Anzahl auf Plakette unten rechts (bleibt immer sichtbar, auch bei 0).
+	var text := str(int(round(_shown)))
+	var font := UITheme.font_bold()
+	var fs := int(px * 0.42)
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var ph := fs + 4.0
+	var pw := maxf(ph, tw + 10.0)
+	var rect := Rect2(Vector2(size.x - pw, size.y - ph), Vector2(pw, ph))
+	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if count > 0 else UITheme.BRASS_DARK, int(ph * 0.5)), rect)
+	var col: Color = UITheme.PARCHMENT_DIM.darkened(0.3) if count <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, _flash / FLASH_TIME)
+	draw_string(font, Vector2(rect.position.x + (pw - tw) * 0.5, rect.end.y - ph * 0.24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## Münze mit Rohstoff-Logo um center. empty: ausgegraut; flash 0..1: Lichtring beim Ändern.
+static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, empty: bool, flash := 0.0) -> void:
+	var col: Color = Res.COLORS[r]
+	if empty:
+		var g := col.get_luminance()
+		col = Color(g, g, g).darkened(0.5)
+	if flash > 0.0:
+		ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
+	# Rand wie geprägt: dunkler Außenring, Fläche, heller Innenring oben links.
+	ci.draw_circle(center, radius, col.darkened(0.35))
+	ci.draw_circle(center, radius * 0.86, col)
+	ci.draw_arc(center, radius * 0.86, PI * 0.9, PI * 1.6, 16, col.lightened(0.35), maxf(1.0, radius * 0.08), true)
+	ci.draw_arc(center, radius - 0.75, 0.0, TAU, 32, UITheme.INK, 1.5, true)
+	if flash > 0.0:
+		ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
+	var icon := Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0).grow(-radius * 0.3)
+	SymbolIcon.draw_symbol(ci, "res:%d" % r, icon, Color(1, 1, 1, 0.4) if empty else Color.WHITE)
