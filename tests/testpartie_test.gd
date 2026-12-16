@@ -8,6 +8,7 @@ extends Node
 
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
+const TestSaves = preload("res://tests/test_saves.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
@@ -20,6 +21,7 @@ var _main: Node
 
 
 func _ready() -> void:
+	var saves := TestSaves.isolate("testpartie_saves")
 	test_build_seats()
 	test_lobby_bots()
 	await test_full_game()
@@ -29,6 +31,7 @@ func _ready() -> void:
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	TestSaves.clear(saves)
 	get_tree().quit(0 if failed == 0 else 1)
 
 
