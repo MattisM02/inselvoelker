@@ -2407,6 +2407,21 @@ class FakeGame:
 
 func test_music_moods() -> void:
 	eq(AudioScript.mood_for(null), "menu", "ohne Partie: Menümusik")
+	# Stimmungswechsel mitten in der Partie laden nicht neu: einmal vorgeladen, danach aus dem Cache.
+	var au = AudioScript.new()
+	var mid := AudioScript.music_path("midgame")
+	if mid != "":
+		var s1 = au._stream_at(mid)
+		check(s1 != null and au._stream_at(mid) == s1, "Musikstück kommt beim zweiten Mal aus dem Cache")
+	au.free()
+	# Brett-Geometrie (Hügel, Prismen) teilen sich alle Bretter.
+	var BV = load("res://scripts/view/board_view.gd")
+	var v1 = BV.new()
+	var h1 = v1._hill_mesh("forest", true)
+	var v2 = BV.new()
+	check(v2._hill_mesh("forest", true) == h1, "zweites Brett nutzt dasselbe Hügel-Mesh")
+	v1.free()
+	v2.free()
 	var g := FakeGame.new()
 	g.vps = [2, 4, 3, 1]
 	eq(AudioScript.mood_for(g), "game", "Führender bis 4 Punkte: Spiel")

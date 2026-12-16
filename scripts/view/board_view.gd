@@ -169,6 +169,10 @@ var _last_dice := [0, 0]
 var _piece_nodes := {}
 ## Geladene Modelle (Pfad -> PackedScene oder null), geteilt von allen Brettern; siehe preload_models().
 static var _scenes := {}
+## Reine Geometrie (Feld-Prisma, Hügelrelief, _shared-Meshes), von allen Brettern geteilt: Menü-Hintergrund
+## und jede neue Partie bauen sie nicht noch einmal. Materialien bleiben je Brett (_mat_cache), weil sie
+## je Brett verändert werden (Ruhe, Rauch-Uhr, Leuchten).
+static var _meshes := {}
 
 
 # --- Öffentliche Schnittstelle --------------------------------------------------
@@ -1376,9 +1380,9 @@ func _make_tile(terrain: String, terrace := true) -> Node3D:
 	var col: Color = TERRAIN_COLORS.get(terrain, Color.MAGENTA)
 	var top := SEA_H if terrain == "sea" else TILE_H
 	var m := MeshInstance3D.new()
-	if not _mat_cache.has("prism_%.2f" % top):
-		_mat_cache["prism_%.2f" % top] = _hex_prism_mesh(TILE_SCALE, 0.0, top)
-	m.mesh = _mat_cache["prism_%.2f" % top]
+	if not _meshes.has("prism_%.2f" % top):
+		_meshes["prism_%.2f" % top] = _hex_prism_mesh(TILE_SCALE, 0.0, top)
+	m.mesh = _meshes["prism_%.2f" % top]
 	m.material_override = _terrain_mat(terrain, col)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(m)
@@ -1702,8 +1706,8 @@ static func relief_max(terrain: String) -> float:
 ## (Normalen aus dem Gefälle des Reliefs), je Landschaft einmal gebaut und geteilt.
 func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
 	var key := "hill_%s_%s" % [terrain, terrace]
-	if _mat_cache.has(key):
-		return _mat_cache[key]
+	if _meshes.has(key):
+		return _meshes[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := HILL_SUBDIV
@@ -1730,7 +1734,7 @@ func _hill_mesh(terrain: String, terrace: bool) -> ArrayMesh:
 				if i + j + 2 <= n:
 					_hill_tri(st, pos, nrm, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1)
 	var mesh := st.commit()
-	_mat_cache[key] = mesh
+	_meshes[key] = mesh
 	return mesh
 
 
@@ -2626,9 +2630,9 @@ func _tint(n: Node, col: Color) -> void:
 
 ## Geteiltes Mesh je Schlüssel (gleiche Meshes lassen sich zusammenfassen, siehe _batch).
 func _shared(key: String, make: Callable) -> Mesh:
-	if not _mat_cache.has("mesh_" + key):
-		_mat_cache["mesh_" + key] = make.call()
-	return _mat_cache["mesh_" + key]
+	if not _meshes.has(key):
+		_meshes[key] = make.call()
+	return _meshes[key]
 
 
 static func _box_mesh(size: Vector3) -> BoxMesh:
