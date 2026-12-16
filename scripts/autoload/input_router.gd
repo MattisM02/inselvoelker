@@ -10,7 +10,8 @@ extends Node
 signal pressed(device: int, cmd: StringName)
 signal released(device: int, cmd: StringName)
 signal device_connection(device: int, connected: bool)
-## Eine Controllertaste ohne Befehl (Stickdruck, Paddles, Home …): genügt zum Beitreten.
+## Ein Knopfdruck, der zum Beitreten genügt: Tasten ohne Befehl (Stickdruck, Paddles, Home …) und das
+## Steuerkreuz (nicht der Stick, damit leichtes Wackeln niemanden beitreten lässt).
 signal any_button(device: int)
 
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
@@ -122,6 +123,9 @@ func _input(event: InputEvent) -> void:
 			else:
 				st.dpad.erase(JOY_DPAD[b])
 			_update_dirs(d)
+			# Steuerkreuz ist ein echter Knopf (anders als der Stick): zählt auch als „beliebige Taste“.
+			if event.pressed:
+				any_button.emit(d)
 		elif JOY_BUTTONS.has(b):
 			if event.pressed:
 				_held.get_or_add(d, {})[b] = JOY_BUTTONS[b]

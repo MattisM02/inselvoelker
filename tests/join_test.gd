@@ -88,6 +88,20 @@ func test_lobby_join_flow() -> void:
 	router.pressed.emit(6, &"accept")
 	eq(lobby._seats.size(), 4, "neues Gerät tritt bei")
 	check(lobby.all_ready(), "wieder alle bereit")
+	# Automatischer Start: Balken läuft, Zurück eines freien Geräts bricht ab und es bleibt abgebrochen.
+	lobby._process(0.5)
+	check(lobby.countdown > 0.0, "alle bereit: Start-Balken läuft")
+	router.pressed.emit(8, &"back")
+	check(lobby.auto_cancelled, "Zurück bricht den automatischen Start ab")
+	lobby._process(lobby.COUNTDOWN + 0.5)
+	lobby._process(lobby.COUNTDOWN + 0.5)
+	eq(started.size(), 0, "abgebrochen bleibt abgebrochen, obwohl alle bereit sind")
+	# Neues Bereit (lösen und wieder bestätigen) gibt den automatischen Start wieder frei.
+	router.pressed.emit(1, &"back")
+	router.pressed.emit(1, &"accept")
+	check(not lobby.auto_cancelled, "neues Bereit hebt den Abbruch auf")
+	router.pressed.emit(8, &"back")
+	check(lobby.auto_cancelled, "erneut abgebrochen")
 	router.pressed.emit(0, &"start")
 	eq(started.size(), 1, "Start/+ startet sofort")
 	if started.size() == 1:
@@ -104,6 +118,26 @@ func test_lobby_join_flow() -> void:
 	lobby.reset()
 	router.pressed.emit(0, &"back")
 	eq(back.size(), 1, "leere Lobby: Zurück -> Hauptmenü")
+	check(not lobby.auto_cancelled, "reset hebt den Abbruch auf")
+	# Physisches Steuerkreuz tritt bei, der Stick nicht (leichtes Wackeln soll niemanden anmelden).
+	var stick := InputEventJoypadMotion.new()
+	stick.device = 10
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = 1.0
+	router._input(stick)
+	eq(lobby._seats.size(), 0, "Stick tritt nicht bei")
+	stick.axis_value = 0.0
+	router._input(stick)
+	var dpad := InputEventJoypadButton.new()
+	dpad.device = 9
+	dpad.button_index = JOY_BUTTON_DPAD_LEFT
+	dpad.pressed = true
+	router._input(dpad)
+	eq(lobby._seats.size(), 1, "Steuerkreuz tritt bei")
+	if lobby._seats.size() == 1:
+		eq(lobby._seats[0].device, 9, "Platz gehört dem Gerät mit Steuerkreuz")
+	dpad.pressed = false
+	router._input(dpad)
 	remove_child(lobby)
 	lobby.free()
 	check(audio.auto_ui, "auto_ui nach der Lobby wieder an")

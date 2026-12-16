@@ -129,7 +129,7 @@ func _show_menu() -> void:
 	menu.tutorial_requested.connect(func():
 		settings = menu.settings
 		_start_tutorial.call_deferred())
-	menu.quit_requested.connect(func(): get_tree().quit())
+	menu.quit_requested.connect(func(): Audio.quit_game())
 
 
 func _show_lobby() -> void:

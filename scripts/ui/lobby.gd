@@ -44,6 +44,9 @@ var _board_idx := 0
 var _board_info: Array = []
 ## Restzeit bis zum Start (< 0 = Balken läuft nicht).
 var countdown := -1.0
+## Automatischer Start mit Zurück abgebrochen: bleibt aus, bis jemand neu „bereit“ meldet (oder reset).
+## Start/+ startet weiterhin sofort.
+var auto_cancelled := false
 var _started := false
 
 var _cards: Array = []
@@ -84,6 +87,7 @@ func reset() -> void:
 	_seats.clear()
 	_started = false
 	countdown = -1.0
+	auto_cancelled = false
 	_apply_defaults()
 	_show_hint("")
 	_refresh()
@@ -273,6 +277,7 @@ func _lock(seat: int) -> void:
 		Audio.play("trade_no", -10.0)
 		return
 	_seats[seat].locked = true
+	auto_cancelled = false
 	Audio.play("ready", -3.0)
 	_pop(seat, 1.06)
 	# Andere, die dasselbe Volk ansehen, weiterschieben.
@@ -348,6 +353,8 @@ func _try_start() -> bool:
 
 
 func _cancel_countdown() -> void:
+	if countdown >= 0.0 or all_ready():
+		auto_cancelled = true
 	countdown = -1.0
 
 
@@ -386,7 +393,7 @@ func _process(delta: float) -> void:
 		_cards[i].join_box.modulate.a = a
 	if _started or _bar == null:
 		return
-	if all_ready():
+	if all_ready() and not auto_cancelled:
 		if countdown < 0.0:
 			countdown = COUNTDOWN
 		countdown -= delta
@@ -675,7 +682,10 @@ func _refresh() -> void:
 	for s in _seats:
 		if s.locked:
 			ready_n += 1
-	if all_ready():
+	if all_ready() and auto_cancelled:
+		_bar_label.text = "Alle bereit – Start drücken"
+		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
+	elif all_ready():
 		_bar_label.text = "Los geht's!"
 		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
 	elif _seats.size() < MIN_SEATS:
