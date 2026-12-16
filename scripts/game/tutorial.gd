@@ -13,6 +13,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const P := Game.Phase
 const PEOPLES: Array = ["waldlaeufer", "handelsliga", "bergvolk"]
@@ -26,6 +27,8 @@ var game
 var view
 var hud
 var step := ""
+## Controller-Typ des zuletzt benutzten Geräts: Hinweise in seiner Beschriftung (jeder darf bedienen).
+var kind := "generic"
 var _canvas: CanvasLayer
 var _widget: Control
 var _board_kind := ""
@@ -159,7 +162,7 @@ func _goto(id: String) -> void:
 			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
 			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("roll"))
 		"roll":
-			_say("Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A (Tastatur: Leertaste oder Enter). Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
+			_say("Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A. Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
 			_auto_roll(_good_number(), func():
 				var before: Array = me.res.duplicate()
 				game.roll(_good_number())
@@ -175,7 +178,7 @@ func _goto(id: String) -> void:
 		"build":
 			var cost: Array = game.cost_of(ME, "road")
 			_top_up(ME, cost)
-			_say("Bauen: Eine Straße kostet %s – die Karten dafür hast du jetzt. Wähle mit dem Stick eine leuchtende Kante und drücke A. Straßen führen zu neuen Siedlungsplätzen." % Res.describe(cost))
+			_say("Bauen: Eine Straße kostet %s – die Karten dafür hast du jetzt. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A. Straßen führen zu neuen Siedlungsplätzen." % Res.describe(cost))
 			_pick("edge", game.valid_road_spots(ME), func(e):
 				if _ok(game.build_road(e)):
 					_goto("trade"))
@@ -195,11 +198,11 @@ func _goto(id: String) -> void:
 					game._take_from_bank(o.index, Res.WOOD, 1)
 			_trim_hands()
 			game.phase = P.ROLL
-			_say("Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Im nächsten Zug fällt eine 7: würfle mit A.")
+			_say("Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Im nächsten Zug fällt eine 7 – würfle wie eben.")
 			_menu([{"id": "seven", "text": "Weiter – nächster Zug"}], func(_id): _auto_roll(7, func():
 				game.roll(7)
 				_trim_after_seven()
-				_say("Versetze den Sturm auf ein Feld deiner Mitspieler (Stick, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.")
+				_say("Versetze den Sturm auf ein Feld deiner Mitspieler (Stick/Kreuz, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.")
 				_pick("hex", _storm_targets(), func(h):
 					if _ok(game.move_storm(h)):
 						_goto("steal"))))
@@ -226,7 +229,7 @@ func _goto(id: String) -> void:
 			_menu([{"id": "ability", "text": "Fähigkeit: %s" % ab.get("name", "")}], func(_id):
 				if _ok(game.use_ability()):
 					if game.phase == P.ROAD_BUILDING:
-						_say("Pfadfinder: Setze deine Gratis-Straße (Stick, dann A).")
+						_say("Pfadfinder: Setze deine Gratis-Straße (Stick/Kreuz, dann A).")
 						_pick("edge", game.valid_road_spots(ME), func(e):
 							if _ok(game.build_free_road(e)):
 								_goto("end"))
@@ -244,7 +247,7 @@ func _goto(id: String) -> void:
 
 
 ## Zugbeginn wie im Spiel: die Würfel schweben in der Mitte, A wirft sie (jeder Controller darf), die
-## Augen stehen fest (forced = Summe); nach der Landung würfelt then und macht weiter.
+## Augen stehen fest (forced = Summe); nach der Landung würfelt die Spiellogik und es geht weiter.
 func _auto_roll(forced: int, then: Callable) -> void:
 	_clear()
 	_rolling = then
@@ -252,8 +255,8 @@ func _auto_roll(forced: int, then: Callable) -> void:
 	_throwing = false
 	_landed = false
 	view.await_dice()
-	hud.show_dice_call("A: Würfeln", view.dice_call_pos)
-	hud.set_hint("A: Würfeln (Tastatur: Leertaste/Enter)")
+	hud.show_dice_call("Leertaste / Enter: Würfeln" if kind == "keyboard" else ControllerType.hint_text(kind, "A: Würfeln"), view.dice_call_pos)
+	hud.set_hint(ControllerType.hint_text(kind, "A: Würfeln · +: Pause"))
 
 
 func _throw_now() -> void:
@@ -316,7 +319,7 @@ func _ok(r: Dictionary) -> bool:
 
 
 func _say(text: String) -> void:
-	hud.set_prompt("%s\n\n%s" % [progress_text(), text])
+	hud.set_prompt("%s\n\n%s" % [progress_text(), ControllerType.hint_text(kind, text)])
 
 
 func _clear() -> void:
@@ -335,7 +338,7 @@ func _menu(items: Array, on_pick: Callable) -> void:
 	m.confirmed.connect(on_pick)
 	_widget = m
 	hud.set_action(m)
-	hud.set_hint("Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	hud.set_hint(ControllerType.hint_text(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause"))
 
 
 func _pick(kind: String, ids: Array, on_pick: Callable) -> void:
@@ -347,7 +350,7 @@ func _pick(kind: String, ids: Array, on_pick: Callable) -> void:
 	view.set_targets(kind, ids, game.players[ME].color())
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
-	hud.set_hint("Stick/Kreuz: Platz wählen · A: setzen · +: Pause")
+	hud.set_hint(ControllerType.hint_text(kind, "Stick/Kreuz: Platz wählen · A: setzen · +: Pause"))
 
 
 func _refresh() -> void:
@@ -391,9 +394,10 @@ func close_pause() -> void:
 
 # --- Eingaben ---------------------------------------------------------------------
 
-func _on_pressed(_device: int, cmd: StringName) -> void:
+func _on_pressed(device: int, cmd: StringName) -> void:
 	if game == null:
 		return
+	kind = InputRouter.device_kind(device)
 	if is_paused():
 		pause_menu.handle(cmd)
 		return

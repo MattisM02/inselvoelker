@@ -2,14 +2,16 @@ extends RefCounted
 ## Würfeln per Eingabe: Schütteln erkennen (Joy-Con-Bewegungssensor) und Hinweistexte je Gerät.
 ## Ohne Autoloads, damit Tests es direkt laden können.
 
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KEYBOARD := -1  # wie InputRouter.KEYBOARD
 
 
 ## Text unter den schwebenden Würfeln (je nach Gerät, mit Schütteln nur bei Bewegungssensor).
-static func roll_call(device: int, shake: bool) -> String:
+## kind: Controller-Typ (ControllerType), bestimmt die Beschriftung der Bestätigen-Taste.
+static func roll_call(device: int, shake: bool, kind := "generic") -> String:
 	if device == KEYBOARD:
 		return "Leertaste / Enter: Würfeln"
-	return "A: Würfeln" + (" · oder schütteln" if shake else "")
+	return ControllerType.hint_text(kind, "A: Würfeln") + (" · oder schütteln" if shake else "")
 
 
 ## Kann dieses Gerät per Schütteln würfeln (Controller mit Bewegungssensor, z. B. Joy-Con)?
