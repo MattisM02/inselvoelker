@@ -22,6 +22,7 @@ func _ready() -> void:
 		await test_lobby()
 		await test_main_menu()
 		await test_board()
+		await test_counts()
 	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -217,5 +218,55 @@ func test_board() -> void:
 	await frames(3)
 	click(Vector2(5, 5))
 	eq(gs.mode, "throwing", "Klick irgendwo würfelt")
+	remove_child(gs)
+	gs.free()
+
+
+## Mengenwahl (Spielerhandel): Linksklick auf einen Rohstoff +1, Rechtsklick −1, in den Grenzen wie per
+## Controller; Rechtsklick auf einen Rohstoff schließt den Dialog nicht, daneben bleibt er „Zurück“.
+func test_counts() -> void:
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([
+		{"device": router.KEYBOARD, "people": "handelsliga"},
+		{"device": 0, "people": "bergvolk"},
+		{"device": 1, "people": "waldlaeufer"},
+	], {}, 11)
+	var g = gs.game
+	g.setup_step = g.setup_order.size()
+	g.active = 0
+	g.turn_number = 1
+	g.phase = P.MAIN
+	g.players[0].res = [2, 1, 0, 0, 0]
+	g.players[1].res = [1, 1, 1, 1, 1]
+	gs.revealed_for = 0
+	gs.mode_player = 0
+	gs._player_trade_flow(0)
+	router.pressed.emit(router.KEYBOARD, &"accept")
+	await frames(5)
+	var pk = gs._widget
+	if not check(pk != null and pk.mode == "counts", "Mengenwahl offen"):
+		gs.free()
+		return
+	var tile := func(i: int) -> Vector2: return center(pk._row.get_child(i))
+	var holz: Vector2 = tile.call(0)
+	var erz: Vector2 = tile.call(4)
+	for k in 3:
+		click(holz)
+	eq(pk._counts[0], 2, "Linksklick +1, höchstens der eigene Bestand")
+	click(holz, MOUSE_BUTTON_RIGHT)
+	eq(pk._counts[0], 1, "Rechtsklick −1")
+	click(holz, MOUSE_BUTTON_RIGHT)
+	click(holz, MOUSE_BUTTON_RIGHT)
+	eq(pk._counts[0], 0, "nicht unter 0")
+	check(gs._widget == pk and gs.mode == "widget", "Rechtsklick auf Rohstoff schließt nicht")
+	click(erz)
+	eq(pk._counts[4], 0, "ohne Bestand kein +1")
+	await frames(3)
+	click(tile.call(1))
+	eq(pk._counts[1], 1, "anderer Rohstoff +1")
+	await frames(3)
+	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
+	check(gs._widget != pk, "Rechtsklick neben die Rohstoffe: zurück")
 	remove_child(gs)
 	gs.free()

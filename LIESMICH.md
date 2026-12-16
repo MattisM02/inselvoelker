@@ -48,7 +48,7 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 
 Die Tastatur belegt nur **einen** Spielerplatz. Für eine Partie mit 3–4 Spielern braucht es also Controller.
 
-**Maus:** gehört zur Tastatur. Linksklick in der Lobby tritt bei. Zeiger über einem Menüeintrag, einer Aktion oder einem Bauplatz markiert ihn, Linksklick bestätigt, Rechtsklick ist Zurück, das Mausrad zoomt. Auf Abdeckbild und schwebenden Würfeln genügt ein Klick irgendwo. Nur wer mit der Tastatur spielt, kann mit der Maus handeln.
+**Maus:** gehört zur Tastatur. Linksklick in der Lobby tritt bei. Zeiger über einem Menüeintrag, einer Aktion oder einem Bauplatz markiert ihn, Linksklick bestätigt, Rechtsklick ist Zurück, das Mausrad zoomt. Auf Abdeckbild und schwebenden Würfeln genügt ein Klick irgendwo. Bei Mengen (Handel, Abwerfen, Fund) erhöht ein Linksklick auf den Rohstoff um 1, ein Rechtsklick verringert um 1; ein Klick daneben bestätigt. Nur wer mit der Tastatur spielt, kann mit der Maus handeln.
 
 ## Neu bauen (für die KI-Agenten)
 

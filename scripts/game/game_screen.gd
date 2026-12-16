@@ -1112,15 +1112,23 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer()
 		"widget":
 			if _device_owns(mode_player, kb) and _widget and _widget.has_method("hover"):
-				_claim(_widget.hover(pos))
+				_claim_widget(_widget, pos)
 		"debug":
 			if _debug_device == kb and is_instance_valid(_widget) and _widget.has_method("hover"):
-				_claim(_widget.hover(pos))
+				_claim_widget(_widget, pos)
 
 
 func _claim(cmd: StringName) -> void:
 	if cmd != &"":
 		InputRouter.claim_pointer(cmd)
+
+
+## Maus über einem Widget: Linksklick-Befehl aus hover(), Rechtsklick-Befehl aus hover_alt() (falls vorhanden).
+func _claim_widget(w: Control, pos: Vector2) -> void:
+	var cmd: StringName = w.hover(pos)
+	var alt: StringName = w.hover_alt(pos) if w.has_method("hover_alt") else &""
+	if cmd != &"" or alt != &"":
+		InputRouter.claim_pointer(cmd, alt)
 
 
 ## Mausrad: wie LB/RB, nur für den Spieler am Zug mit Tastatur.
