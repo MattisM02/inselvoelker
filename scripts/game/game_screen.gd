@@ -172,6 +172,16 @@ func _device_owns(p: int, device: int) -> bool:
 	return p >= 0 and p < seats.size() and not is_bot(p) and int(seats[p].device) == device
 
 
+## Teilt sich Platz p sein Gerät mit einem anderen Menschen (zu zweit an einem Controller)?
+func _shared_device(p: int) -> bool:
+	if p < 0 or p >= seats.size() or is_bot(p):
+		return false
+	for i in seats.size():
+		if i != p and not is_bot(i) and int(seats[i].device) == int(seats[p].device):
+			return true
+	return false
+
+
 ## Spielt an Platz p der Computer?
 func is_bot(p: int) -> bool:
 	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
@@ -294,10 +304,17 @@ func _advance() -> void:
 		_show_game_over()
 		return
 	if game.phase == P.TRADE_PENDING:
-		if is_bot(int(game.pending_trade.to)):
-			_bot_act(int(game.pending_trade.to))
+		var to := int(game.pending_trade.to)
+		if is_bot(to):
+			_bot_act(to)
 			return
-		revealed_for = -1
+		if _shared_device(to):
+			# Zu zweit an einem Gerät: erst Abdeckbild, dann sieht der Empfänger seine Karten und das Angebot.
+			if revealed_for != to:
+				_cover(to)
+				return
+		else:
+			revealed_for = -1
 		_show_offer()
 		return
 	var p := _required_player()
@@ -560,6 +577,8 @@ func _cover(p: int) -> void:
 	var title := "%s ist am Zug" % _name(p)
 	if game.phase == P.DISCARD:
 		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
+	elif game.phase == P.TRADE_PENDING:
+		title = "Angebot an %s" % _name(p)
 	hud.show_overlay(title, ControllerType.hint_text(_kind_for(p), "A drücken"), str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
 	hud.set_prompt(title)
 	hud.set_hint("")
