@@ -8,6 +8,7 @@ const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const TestSaves = preload("res://tests/test_saves.gd")
 const P := Game.Phase
 
 var passed := 0
@@ -16,6 +17,7 @@ var router: Node
 
 
 func _ready() -> void:
+	var saves := TestSaves.isolate("mouse_test_saves")
 	router = get_tree().root.get_node_or_null("InputRouter")
 	if check(router != null, "InputRouter vorhanden"):
 		await test_router()
@@ -27,6 +29,7 @@ func _ready() -> void:
 		await test_offer()
 		await test_camera()
 		await test_cursor_in_view()
+	TestSaves.clear(saves)
 	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -150,13 +153,16 @@ func test_main_menu() -> void:
 	var tut := [0]
 	menu.tutorial_requested.connect(func(): tut[0] += 1)
 	await frames(5)
-	var b: Control = menu._buttons[1]
+	# Einträge per Kennung (MainMenu.items()), nicht per Position: „Fortsetzen“/„Spiel laden“ kommen nur mit Spielständen.
+	var ids: Array = MainMenu.items().map(func(it): return it.id)
+	var i_tut := ids.find("tutorial")
+	var b: Control = menu._buttons[i_tut]
 	move(center(b))
-	eq(menu._index, 1, "Zeiger über „Anleitung“ setzt den Fokus")
+	eq(menu._index, i_tut, "Zeiger über „Anleitung“ setzt den Fokus")
 	check(b.focused, "Knopf zeigt den Fokus")
 	click(center(b))
 	eq(tut[0], 1, "Klick auf „Anleitung“")
-	click(center(menu._buttons[2]))
+	click(center(menu._buttons[ids.find("options")]))
 	eq(menu.page, "options", "Klick auf „Optionen“ öffnet die Optionen")
 	await frames(5)
 	var o = menu._widget

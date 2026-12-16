@@ -26,6 +26,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Fx = preload("res://scripts/view/fx.gd")
+const TestSaves = preload("res://tests/test_saves.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -56,6 +57,7 @@ class ErrorCounter extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(_errlog)
+	var saves := TestSaves.isolate("run_tests_saves")
 	cfg = Game.load_config()
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
@@ -89,6 +91,7 @@ func _initialize() -> void:
 	print("")
 	for f in _fails:
 		print("  - ", f)
+	TestSaves.clear(saves)
 	print("Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	quit(0 if failed == 0 else 1)
 
@@ -3119,9 +3122,7 @@ func _roundtrip(g, what: String) -> void:
 ## Plätze: atomar schreiben, Backup, nächster freier Platz, beschädigte Datei, Löschen.
 func test_save_slots() -> void:
 	var old: String = SaveSlots.dir
-	SaveSlots.dir = "user://test_saves"
-	for s in range(1, SaveSlots.SLOTS + 1):
-		SaveSlots.delete(s)
+	TestSaves.isolate("test_saves_slots")
 	eq(SaveSlots.next_free(), 1, "leer: Platz 1 frei")
 	check(not SaveSlots.any(), "keine Stände")
 	var g = fresh(40)
@@ -3153,6 +3154,5 @@ func test_save_slots() -> void:
 	SaveSlots.delete(3)
 	eq(SaveSlots.read(3).status, "empty", "gelöscht")
 	eq(SaveSlots.next_free(), 3, "gelöschter Platz wieder frei")
-	for s in range(1, SaveSlots.SLOTS + 1):
-		SaveSlots.delete(s)
+	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
