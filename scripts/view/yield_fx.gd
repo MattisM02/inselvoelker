@@ -1,38 +1,49 @@
 extends RefCounted
-## Ertrags-Sequenz nach dem Würfeln (Teil von fx.gd, läuft in dessen Takt und ruht unter Abdeckbildern):
-##   1. Summe steht groß da (sum)
-##   2. getroffene Felder leuchten und heben sich, der Zahlenchip glüht; das Sturmfeld bleibt sichtbar
-##      dunkel (glow)
-##   3. je Gebäude fliegt ein Rohstoffsymbol (Stadt: zwei) aus dem Feld zum richtigen Spieler links (fly)
-##   4. bei jedem Spieler steht „+N Symbol“ je Rohstoff und bleibt kurz stehen (show)
-## Ohne Ertrag erscheint nach dem Leuchten kurz „Kein Ertrag“. Dauer aus balance.json, dice.yield.
+## Würfel-Sequenz nach der Landung (Teil von fx.gd, läuft in dessen Takt und ruht unter Abdeckbildern).
+## Zeichnet über die Bühne (roll_stage.gd) und das Brett:
+##   1. ZAHL: „X + Y = Z“ groß über dem Brett, dann wandert die Zahl als Plakette „Gewürfelt: Z“ nach oben (sum, to_pin)
+##   2. FOLGEN: die getroffenen Felder leuchten nacheinander auf (per_hex je Feld); je Feld fliegt ein Rohstoff
+##      erst zum begünstigten Gebäude und dann zum Spieler links, dort steht „+N Symbol“. Das Sturmfeld bleibt
+##      dunkel mit dem Hinweis „kein Ertrag – Sturm“.
+##   3. Tafel „Ertrag dieser Runde“ (bei 7: Sturm-Tafel mit allen, die abwerfen müssen). Sie bleibt stehen, bis
+##      der aktive Spieler bestätigt (confirm); Computer bestätigen nach auto_confirm Sekunden von selbst.
+## A während der Animation: erst schneller, dann direkt zur Tafel. Dauer aus balance.json, dice.yield.
 
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
-const DEFAULTS := {"sum": 0.8, "glow": 0.8, "fly": 1.0, "show": 2.0}
-const FADE := 0.3
+const DEFAULTS := {"sum": 1.5, "to_pin": 0.5, "per_hex": 1.3, "settle": 0.5}
 const LIFT := 0.14
 const GLOW := Color("#ffd75e")
 const DIM := Color("#2a2f3a")
+## Helligkeit eines Felds, nachdem es dran war (bleibt bis zur Tafel sichtbar, damit man alle Treffer sieht).
+const AFTER := 0.35
 
 var fx  # fx.gd
 var busy := false
-## Zeitfaktor der laufenden Sequenz (1 = Richtwerte, kleiner = schneller); 0 = sofort fertig.
+## Zeitfaktor der Animationen (1 = Richtwerte, kleiner = schneller); 0 = keine Sequenz.
 var scale := 1.0
 var speed := 1.0  # A beschleunigt
 var t := 0.0
 var started := {}  # Zähler für Tests: phase -> Anzahl
+## Bestätigung der Tafel: Gerätetyp des aktiven Menschen (Tastenbild) und Sekunden bis zur automatischen
+## Bestätigung (< 0 = nur von Hand). game_screen setzt beides vor dem Wurf.
+var confirm_kind := "keyboard"
+var auto_confirm := -1.0
 
 var _sum := 0
+var _dice: Array = [0, 0]
+var _player := 0
 var _gains: Array = []
+var _discards := {}  # bei 7: Spieler -> abzuwerfende Karten
 var _hits: Array = []  # Feldindizes mit Ertrag
+var _order: Array = []  # Abfolge der Felder (Treffer, zuletzt das Sturmfeld)
 var _blocked := -1  # Sturmfeld mit gewürfelter Zahl
-var _marks: Array = []  # {node, mat, base_y, color}
+var _marks: Array = []  # {node, mat, ring_mat, base_y, hit, color, t0}
 var _chips: Array = []  # {label, scale, modulate}
 var _signs := {}  # Spieler -> {panel, box, counts}
-var _none: Control
-var _launched := false
+var _next_hex := 0
+var _t_hexes := 0.0
 var _phase := ""
 var _d := {}
 
@@ -51,30 +62,42 @@ func durations() -> Dictionary:
 	return out
 
 
-## Start beim Ereignis „rolled“ (die Spiellogik hat gewürfelt; „produced“ folgt sofort danach).
-func start(sum: int) -> void:
+func stage():
+	return fx.stage
+
+
+## Start beim Ereignis „rolled“ (die Spiellogik hat gewürfelt; „produced“/„discard_needed“ folgen sofort).
+func start(d: Dictionary) -> void:
 	finish()
-	if sum == 7 or fx.game == null or fx.view == null or scale <= 0.0:
+	if fx.game == null or fx.view == null or scale <= 0.0:
 		return
-	_sum = sum
+	_sum = int(d.sum)
+	_dice = d.get("dice", [0, 0])
+	_player = int(d.get("player", 0))
 	_gains = []
+	_discards = {}
 	_hits = []
 	_blocked = -1
-	for hi in fx.game.board.hexes.size():
-		var h = fx.game.board.hexes[hi]
-		if not h.land or int(h.number) != sum or not Res.TERRAIN_RES.has(h.terrain):
-			continue
-		if hi == int(fx.game.storm_hex):
-			_blocked = hi
-		else:
-			_hits.append(hi)
+	if _sum != 7:
+		for hi in fx.game.board.hexes.size():
+			var h = fx.game.board.hexes[hi]
+			if not h.land or int(h.number) != _sum or not Res.TERRAIN_RES.has(h.terrain):
+				continue
+			if hi == int(fx.game.storm_hex):
+				_blocked = hi
+			else:
+				_hits.append(hi)
+	_order = _hits.duplicate()
+	if _blocked >= 0:
+		_order.append(_blocked)
 	_d = durations()
 	busy = true
 	speed = 1.0
 	t = 0.0
-	_launched = false
+	_next_hex = 0
 	_phase = "sum"
 	_count("sequence")
+	stage().show_sum(int(_dice[0]), int(_dice[1]), _sum, _player, float(_d.sum), float(_d.to_pin))
 
 
 ## Ergebnis aus dem Ereignis „produced“: gains[Spieler][Rohstoff].
@@ -82,45 +105,71 @@ func set_gains(gains: Array) -> void:
 	_gains = gains
 
 
-## A gedrückt: erst schneller, beim zweiten Mal sofort fertig.
+## Ereignis „discard_needed“ bei einer 7: wer wie viele Karten abwerfen muss.
+func set_discards(players: Array) -> void:
+	for p in players:
+		_discards[int(p)] = fx.game.players[int(p)].card_count() / 2
+
+
+## A gedrückt: Tafel offen → bestätigen; sonst erst schneller, beim zweiten Mal direkt zur Tafel.
 func skip() -> void:
 	if not busy:
 		return
-	if speed < 2.0:
+	if _phase == "table":
+		confirm()
+	elif speed < 2.0:
 		speed = 4.0
 	else:
+		_to_table()
+
+
+## Tafel bestätigt: Sequenz zu Ende, das Spiel geht weiter.
+func confirm() -> void:
+	if busy and _phase == "table":
 		finish()
 
 
-func update(delta: float) -> void:
+func table_open() -> bool:
+	return busy and _phase == "table"
+
+
+func phase() -> String:
+	return _phase
+
+
+## auto: die Bühne meldet, dass die Tafel von selbst bestätigt werden soll (Computer).
+func update(delta: float, auto := false) -> void:
 	if not busy:
 		return
 	t += delta * speed
-	var t_glow: float = _d.sum
-	var t_fly: float = t_glow + _d.glow
-	var t_show: float = t_fly + _d.fly
-	var t_end: float = t_show + _d.show
-	if not _any_gain():
-		t_end = t_fly + minf(_d.show, 1.2)
-	if t >= t_glow and _phase == "sum":
-		_phase = "glow"
-		_start_glow()
-	if t >= t_fly and _phase == "glow":
-		_phase = "fly"
-		if _any_gain():
-			_launch_flights(maxf(0.0, _d.fly - fx.FLY_SECONDS) / speed)
-		else:
-			_show_none()
-	_update_glow(t - t_glow, _d.glow, t_show - t_glow)
-	if _phase == "fly" and t >= t_show:
-		_phase = "show"
-		_settle_signs()
-	_update_signs(t_end - t)
-	if t >= t_end:
-		finish()
+	match _phase:
+		"sum":
+			if t >= float(_d.sum) + float(_d.to_pin):
+				if _sum == 7 or _order.is_empty():
+					_to_table()
+				else:
+					_phase = "hexes"
+					_t_hexes = t
+					_count("glow")
+		"hexes":
+			var per: float = maxf(0.05, float(_d.per_hex))
+			while _next_hex < _order.size() and t >= _t_hexes + per * _next_hex:
+				_start_hex(_order[_next_hex], per)
+				_next_hex += 1
+			if t >= _t_hexes + per * _order.size() + float(_d.settle):
+				_to_table()
+		"table":
+			if auto:
+				confirm()
+	_update_glow(per_hex_now())
+	_update_signs()
 
 
-## Beendet die Sequenz sofort und räumt alles weg (Schilder, Leuchten); meldet fx.yield_done.
+func per_hex_now() -> float:
+	return maxf(0.05, float(_d.get("per_hex", 1.0)))
+
+
+## Beendet die Sequenz sofort und räumt alles weg (Plakette bleibt bis Zugende); meldet fx.yield_done.
 func finish() -> void:
 	var was := busy
 	busy = false
@@ -140,9 +189,8 @@ func finish() -> void:
 		if is_instance_valid(_signs[p].panel):
 			_signs[p].panel.queue_free()
 	_signs.clear()
-	if is_instance_valid(_none):
-		_none.queue_free()
-	_none = null
+	if fx.stage != null:
+		fx.stage.clear_sequence()
 	if was:
 		fx.yield_done.emit()
 
@@ -159,18 +207,47 @@ func _any_gain() -> bool:
 	return false
 
 
-# --- 2. Felder leuchten ---------------------------------------------------------------
+# --- Tafel ------------------------------------------------------------------------------
 
-func _start_glow() -> void:
-	_count("glow")
-	var view = fx.view
-	for hi in _hits:
-		_add_mark(view, hi, GLOW, true)
-	if _blocked >= 0:
-		_add_mark(view, _blocked, DIM, false)
+func _to_table() -> void:
+	if _phase == "table":
+		return
+	# Was noch nicht angekommen ist, sofort eintragen (A hat übersprungen oder Flüge fehlten).
+	while _next_hex < _order.size():
+		_start_hex(_order[_next_hex], per_hex_now(), true)
+		_next_hex += 1
+	_settle_signs()
+	_phase = "table"
+	if _sum == 7:
+		stage().show_storm_table(_discards, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
+		if not fx.reduced():
+			fx._start_storm(false)
+		_count("storm")
+		return
+	var note := ""
+	if not _any_gain():
+		note = "Kein Ertrag – der Sturm blockiert das Feld." if _blocked >= 0 and _hits.is_empty() else "Kein Ertrag – an den Feldern mit der %d steht kein Gebäude." % _sum
+		if _hits.is_empty() and _blocked < 0:
+			note = "Kein Ertrag – kein Feld trägt die %d." % _sum
+		_count("none")
+	elif _blocked >= 0:
+		note = "Das Feld unter dem Sturm bringt nichts."
+	stage().show_yield_table(_gains, note, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
 
 
-func _add_mark(view, hi: int, col: Color, hit: bool) -> void:
+# --- Felder nacheinander ------------------------------------------------------------------
+
+func _start_hex(hi: int, per: float, instant := false) -> void:
+	var hit := hi != _blocked
+	_add_mark(fx.view, hi, GLOW if hit else DIM, hit, 0.0 if instant else t)
+	if not hit:
+		if not instant:
+			stage().hex_note(hi, "kein Ertrag – Sturm")
+		return
+	_launch_flights(hi, per, instant)
+
+
+func _add_mark(view, hi: int, col: Color, hit: bool, t0: float) -> void:
 	var root := Node3D.new()
 	root.name = "YieldGlow%d" % hi
 	var pos: Vector3 = view._hex_ring_pos(hi)
@@ -198,75 +275,87 @@ func _add_mark(view, hi: int, col: Color, hit: bool) -> void:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
 	view.add_child(root)
-	_marks.append({"node": root, "mat": mat, "ring_mat": ring_mat, "base_y": pos.y, "hit": hit, "color": col})
+	var m := {"node": root, "mat": mat, "ring_mat": ring_mat, "base_y": pos.y, "hit": hit, "color": col, "t0": t0, "chips": []}
+	_marks.append(m)
 	if hit:
 		var chip: Node = view._static.get_node_or_null("Chip%d" % hi) if view._static != null else null
 		if chip != null:
 			for l in chip.find_children("*", "Label3D", false, false):
-				_chips.append({"label": l, "scale": l.scale, "modulate": l.modulate,
-					"no_depth": l.no_depth_test, "prio": l.render_priority})
+				var c := {"label": l, "scale": l.scale, "modulate": l.modulate,
+					"no_depth": l.no_depth_test, "prio": l.render_priority}
+				_chips.append(c)
+				m.chips.append(c)
 				# Zahl über dem Leuchten zeichnen, damit sie lesbar bleibt.
 				l.no_depth_test = true
 				l.render_priority = 20
 
 
-## Leuchten: in der Leuchtphase aufpulsen und anheben, während des Flugs ausblenden.
-func _update_glow(local: float, glow: float, until: float) -> void:
-	if local < 0.0:
-		return
-	var rise := clampf(local / maxf(0.05, glow * 0.4), 0.0, 1.0)
-	var e := 1.0 - pow(1.0 - rise, 3.0)
-	var fade := 1.0 - clampf((local - glow) / maxf(0.05, until - glow), 0.0, 1.0)
-	var pulse := 0.5 + 0.5 * sin(local * TAU * 2.2)
+## Leuchten je Feld: aufpulsen und anheben, solange es dran ist, danach gedämpft stehen bleiben.
+func _update_glow(per: float) -> void:
 	for m in _marks:
 		if not is_instance_valid(m.node):
 			continue
+		var local: float = t - float(m.t0)
+		var rise := clampf(local / maxf(0.05, per * 0.3), 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - rise, 3.0)
+		var fall := clampf((local - per) / maxf(0.05, per * 0.4), 0.0, 1.0)
+		var level := lerpf(1.0, AFTER, fall) if m.hit else 1.0
+		var pulse := (0.5 + 0.5 * sin(local * TAU * 2.2)) * (1.0 - fall)
 		var a: float = (0.28 + 0.2 * pulse) if m.hit else 0.55
-		m.mat.albedo_color = Color(m.color, a * e * fade)
+		m.mat.albedo_color = Color(m.color, a * e * level)
 		var rc: Color = m.ring_mat.albedo_color
-		m.ring_mat.albedo_color = Color(rc.r, rc.g, rc.b, (0.75 + 0.25 * pulse if m.hit else 0.85) * e * fade)
+		m.ring_mat.albedo_color = Color(rc.r, rc.g, rc.b, (0.75 + 0.25 * pulse if m.hit else 0.85) * e * maxf(level, 0.5))
 		if m.hit:
-			m.node.position.y = m.base_y + LIFT * e * (0.6 + 0.4 * fade)
-	for c in _chips:
-		if not is_instance_valid(c.label):
-			continue
-		var k := e * fade
-		c.label.scale = c.scale * (1.0 + 0.35 * k * (0.7 + 0.3 * pulse))
-		c.label.modulate = c.modulate.lerp(Color("#7a3d00"), k * 0.6)
+			m.node.position.y = m.base_y + LIFT * e * (1.0 - fall)
+		for c in m.chips:
+			if not is_instance_valid(c.label):
+				continue
+			var k := e * (1.0 - fall)
+			c.label.scale = c.scale * (1.0 + 0.35 * k * (0.7 + 0.3 * pulse))
+			c.label.modulate = c.modulate.lerp(Color("#7a3d00"), k * 0.6)
 
 
-# --- 3. Flug zu den Spielern -------------------------------------------------------------
+# --- Flug: Feld → Gebäude → Spieler -----------------------------------------------------
 
-func _launch_flights(spread: float) -> void:
+func _launch_flights(hi: int, per: float, instant: bool) -> void:
 	var game = fx.game
 	var view = fx.view
-	var jobs: Array = []  # [r, from, player]
-	for hi in _hits:
-		var h = game.board.hexes[hi]
-		var r: int = Res.TERRAIN_RES[h.terrain]
-		for v in h.vertices:
-			if v < 0 or not game.buildings.has(v):
-				continue
-			var b = game.buildings[v]
-			var pi := int(b.player)
-			if pi >= _gains.size() or int(_gains[pi][r]) <= 0:
-				continue
-			var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.5)
-			for k in (2 if bool(b.get("city", false)) else 1):
-				jobs.append([r, from, pi])
+	var h = game.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var jobs: Array = []  # [vertex, player]
+	for v in h.vertices:
+		if v < 0 or not game.buildings.has(v):
+			continue
+		var b = game.buildings[v]
+		var pi := int(b.player)
+		if pi >= _gains.size() or int(_gains[pi][r]) <= 0:
+			continue
+		for k in (2 if bool(b.get("city", false)) else 1):
+			jobs.append([int(v), pi])
+	if jobs.is_empty():
+		return
 	_count("fly")
-	var step := spread / maxf(1.0, jobs.size() - 1)
+	var step := minf(0.12, per * 0.15) / speed
 	for i in jobs.size():
-		var job: Array = jobs[i]
-		var p := int(job[2])
-		var r := int(job[0])
-		if fx.reduced():
+		var v := int(jobs[i][0])
+		var p := int(jobs[i][1])
+		if instant or fx.reduced():
 			_add_gain(p, r)
 			continue
-		if not fx._launch(r, job[1], anchor_fn(p), step * i, false, ""):
+		var from: Vector2 = view.screen_pos("hex", hi)
+		var at_house := func() -> Vector2: return view.screen_pos("vertex", v)
+		if not fx._launch(r, from, at_house, step * i, false, ""):
 			_add_gain(p, r)
 			continue
-		fx._last_flyer.arrive = func(): _add_gain(p, r)
+		var to_player := anchor_fn(p)
+		fx._last_flyer.arrive = func():
+			# Am Gebäude angekommen: weiter zum Spieler.
+			if not busy:
+				return
+			if fx._launch(r, at_house.call(), to_player, 0.0, false, ""):
+				fx._last_flyer.arrive = func(): if busy: _add_gain(p, r)
+			else:
+				_add_gain(p, r)
 
 
 ## Bildschirmpunkt von Spieler p in der Leiste (hud.player_anchor, sonst Mitte des Banners).
@@ -282,7 +371,7 @@ func anchor_fn(p: int) -> Callable:
 		return Vector2(40, 140 + 90 * p)
 
 
-# --- 4. „+N Symbol“ bei den Spielern ------------------------------------------------------
+# --- „+N Symbol“ bei den Spielern ------------------------------------------------------
 
 func _add_gain(p: int, r: int, n := 1) -> void:
 	var s = _sign(p)
@@ -291,7 +380,7 @@ func _add_gain(p: int, r: int, n := 1) -> void:
 	s.panel.scale = Vector2.ONE * 1.25
 
 
-## Nach dem Flug: genau die Mengen aus der Spiellogik zeigen (falls Flüge fehlten oder die Bank knapp war).
+## Vor der Tafel: genau die Mengen aus der Spiellogik zeigen (falls Flüge fehlten oder die Bank knapp war).
 func _settle_signs() -> void:
 	for p in _gains.size():
 		var total := 0
@@ -359,9 +448,8 @@ func _fill_sign(s: Dictionary) -> void:
 	s.panel.reset_size()
 
 
-## Schilder rechts neben dem Anker; zum Schluss ausblenden.
-func _update_signs(left: float) -> void:
-	var a := clampf(left / FADE, 0.0, 1.0)
+## Schilder rechts neben dem Anker des Spielers.
+func _update_signs() -> void:
 	for p in _signs:
 		var s: Dictionary = _signs[p]
 		var panel: PanelContainer = s.panel
@@ -372,43 +460,3 @@ func _update_signs(left: float) -> void:
 		panel.pivot_offset = Vector2(0, sz.y * 0.5)
 		panel.position = at + Vector2(30, -sz.y * 0.5)
 		panel.scale = panel.scale.lerp(Vector2.ONE, 0.25)
-		panel.modulate.a = a
-	if is_instance_valid(_none):
-		_none.modulate.a = a
-
-
-# --- Kein Ertrag ------------------------------------------------------------------------
-
-func _show_none() -> void:
-	_count("none")
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", UiTheme.frame_box(UiTheme.BRASS, UiTheme.WOOD, 3, 12, Vector2(16, 12)))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	panel.add_child(row)
-	var icon := NoYieldIcon.new()
-	icon.custom_minimum_size = Vector2(34, 34)
-	row.add_child(icon)
-	var l := Label.new()
-	l.text = "Kein Ertrag" if _blocked < 0 or not _hits.is_empty() else "Kein Ertrag – der Sturm blockiert das Feld"
-	l.add_theme_font_override("font", UiTheme.font_title())
-	l.add_theme_font_size_override("font_size", 26)
-	row.add_child(l)
-	fx._root.add_child(panel)
-	var vp: Vector2 = fx._root.get_viewport_rect().size if fx._root.is_inside_tree() else Vector2(1280, 720)
-	var sz := panel.get_combined_minimum_size()
-	panel.position = Vector2((vp.x - sz.x) * 0.5, vp.y * 0.16)
-	_none = panel
-
-
-## Symbol „kein Ertrag“: Karte, rot durchgestrichen.
-class NoYieldIcon extends Control:
-	func _draw() -> void:
-		var s := size
-		var card := Rect2(s.x * 0.22, s.y * 0.08, s.x * 0.56, s.y * 0.84)
-		draw_rect(card, UiTheme.PARCHMENT)
-		draw_rect(card, UiTheme.INK, false, 2.0)
-		var c := s * 0.5
-		draw_arc(c, s.x * 0.46, 0.0, TAU, 24, Color("#c0392b"), 3.0)
-		draw_line(c + Vector2(-1, 1) * s.x * 0.32, c + Vector2(1, -1) * s.x * 0.32, Color("#c0392b"), 3.0)

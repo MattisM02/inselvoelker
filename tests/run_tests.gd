@@ -2626,61 +2626,94 @@ func test_fx() -> void:
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
 
-	# Ertrags-Sequenz: Summe, Felder leuchten, Flug zum richtigen Spieler, „+N“, dann fertig.
+	# Würfel-Bühne: „X + Y = Z“, Plakette, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
 	var done := [0]
 	fx.yield_done.connect(func(): done[0] += 1)
 	var seq = fx.yield_seq
+	var stg = fx.stage
 	var d: Dictionary = seq.durations()
 	var gains2: Array = []
 	for p in g.players:
 		gains2.append(Res.empty())
 	gains2[0][r] = 1
+	seq.confirm_kind = "keyboard"
+	seq.auto_confirm = -1.0
+	stg.show_who(1, true)
+	check(stg.who_text().contains("Computer würfelt"), "Bühne: Banner „Computer würfelt“")
 	g.event.emit("rolled", {"player": 1, "dice": [1, 1], "sum": num})
 	g.event.emit("produced", {"gains": gains2})
 	check(seq.busy, "Sequenz läuft")
+	eq(stg.who_text(), "", "Bühne: Banner weicht der Summe")
+	eq(stg.sum_text(), "1 + 1 = %d" % num, "Bühne: Summe groß als X + Y = Z")
 	check(seq._hits.has(hi), "Sequenz: getroffenes Feld erkannt")
 	_fx_run(fx, float(d.sum) * 0.5)
 	eq(seq._marks.size(), 0, "Sequenz: erst die Summe, noch kein Leuchten")
-	_fx_run(fx, float(d.sum) * 0.5 + 0.1)
-	check(seq._marks.size() >= 1, "Sequenz: Felder leuchten")
-	eq(int(seq.started.get("fly", 0)), 0, "Sequenz: Flug erst nach dem Leuchten")
-	_fx_run(fx, float(d.glow))
-	eq(int(seq.started.get("fly", 0)), 1, "Sequenz: Symbole fliegen")
-	_fx_run(fx, float(d.fly))
-	check(seq._signs.has(0) and not seq._signs.has(1), "Sequenz: Schild nur beim Empfänger (nicht beim Würfelnden)")
+	eq(stg.pin_text(), "", "Bühne: Plakette erst nach der Summe")
+	_fx_run(fx, float(d.sum) * 0.5 + float(d.to_pin) + 0.1)
+	eq(stg.pin_text(), "Gewürfelt: %d" % num, "Bühne: Plakette „Gewürfelt: Z“")
+	check(seq._marks.size() >= 1, "Sequenz: erstes Feld leuchtet")
+	eq(int(seq.started.get("fly", 0)), 1, "Sequenz: Symbol fliegt vom Feld los")
+	_fx_run(fx, Fx.FLY_SECONDS * 2.0 + 0.3)
+	check(seq._signs.has(0) and not seq._signs.has(1), "Sequenz: Schild nur beim Empfänger (über das Gebäude)")
 	eq(int(seq._signs[0].counts[r]), 1, "Sequenz: „+1“ des richtigen Rohstoffs")
-	check(seq.busy and done[0] == 0, "Sequenz: Anzeige bleibt noch stehen")
-	_fx_run(fx, float(d.show) + 0.1)
-	check(not seq.busy and done[0] == 1, "Sequenz: danach fertig gemeldet")
+	_fx_run(fx, float(d.per_hex) * 4.0 + float(d.settle))
+	check(seq.table_open() and stg.table_open(), "Tafel „Ertrag dieser Runde“ offen")
+	check(stg.table_text().contains("Ertrag dieser Runde"), "Tafel: Überschrift")
+	_fx_run(fx, 6.0)
+	check(seq.busy and done[0] == 0, "Tafel bleibt beim Menschen stehen, bis bestätigt")
+	seq.skip()
+	check(not seq.busy and done[0] == 1, "A bestätigt die Tafel")
+	check(not stg.table_open(), "Tafel weg")
+	eq(stg.pin_text(), "Gewürfelt: %d" % num, "Plakette bleibt bis Zugende")
 	check(seq._marks.is_empty() and seq._signs.is_empty(), "Sequenz: aufgeräumt")
 	check(not bv.has_node("YieldGlow%d" % hi) or bv.get_node("YieldGlow%d" % hi).is_queued_for_deletion(), "Sequenz: Leuchten entfernt")
 
-	# A beschleunigt, zweimal A beendet sofort.
+	# A beschleunigt, zweimal A springt zur Tafel (nie darüber hinweg); Computer bestätigt von selbst.
+	seq.auto_confirm = 3.0
 	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": num})
 	g.event.emit("produced", {"gains": gains2})
 	seq.skip()
 	check(seq.speed > 1.0, "A: schneller")
 	seq.skip()
-	check(not seq.busy and done[0] == 2, "A zweimal: sofort fertig")
+	check(seq.table_open() and done[0] == 1, "A zweimal: direkt zur Tafel")
+	eq(int(seq._signs[0].counts[r]), 1, "Übersprungen: Ertrag trotzdem vollständig")
+	_fx_run(fx, 2.0)
+	check(seq.busy, "Computer: Tafel steht noch")
+	_fx_run(fx, 1.3)
+	check(not seq.busy and done[0] == 2, "Computer: nach ~3 s von selbst weiter")
+	seq.auto_confirm = -1.0
 
-	# Kein Ertrag: Hinweis statt Flug; Sturmfeld bleibt dunkel ausgenommen.
+	# Sturmfeld: nach den Treffern dunkel mit Hinweis; kein Ertrag steht in der Tafel.
 	g.storm_hex = hi
 	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": num})
 	g.event.emit("produced", {"gains": [Res.empty(), Res.empty(), Res.empty(), Res.empty()]})
 	check(seq._blocked == hi and not seq._hits.has(hi), "Sturmfeld ausgenommen")
-	_fx_run(fx, float(d.sum) + float(d.glow) + 0.1)
-	eq(int(seq.started.get("none", 0)), 1, "Kein Ertrag: Hinweis")
-	_fx_run(fx, 1.4)
-	check(not seq.busy and done[0] == 3, "Kein Ertrag: kurz, dann fertig")
+	_fx_run(fx, float(d.sum) + float(d.to_pin) + float(d.per_hex) * 4.0 + float(d.settle))
+	check(int(stg.started.get("note", 0)) >= 1, "Sturmfeld: „kein Ertrag – Sturm“")
+	eq(int(seq.started.get("none", 0)), 1, "Kein Ertrag: in der Tafel")
+	check(stg.table_text().contains("Kein Ertrag"), "Tafel: „Kein Ertrag“")
+	seq.skip()
+	check(not seq.busy and done[0] == 3, "Kein Ertrag: nach Bestätigung fertig")
 	g.storm_hex = -1
+
+	# 7: Summe, dann Sturm-Tafel mit allen, die abwerfen müssen.
+	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
+	g.event.emit("discard_needed", {"players": [2]})
+	check(seq.busy, "7: Sequenz läuft")
+	_fx_run(fx, float(d.sum) + float(d.to_pin) + 0.1)
+	check(seq.table_open() and stg.table_text().contains("Sturm! Eine 7"), "7: Sturm-Tafel")
+	check(stg.table_text().contains(fx._name(2)), "7: Betroffene stehen in der Tafel")
+	seq.skip()
+	check(not seq.busy and done[0] == 4, "7: nach Bestätigung weiter")
 
 	# Startwurf: Summe am Spieler, Gleichstand rot, Tafel mit der Reihenfolge, danach aufgeräumt.
 	var st = fx.start_seq
+	var storms_before := int(fx.started.get("storm", 0))
 	g.event.emit("start_rolled", {"player": 0, "dice": [3, 4], "sum": 7, "round": 1})
 	g.event.emit("start_rolled", {"player": 1, "dice": [5, 2], "sum": 7, "round": 1})
 	eq(st.sign_text(0), "7", "Startwurf: Summe am Spieler")
-	check(not seq.busy and int(fx.started.get("storm", 0)) == 0, "Startwurf-7: kein Sturm, kein Ertrag")
+	check(not seq.busy and int(fx.started.get("storm", 0)) == storms_before, "Startwurf-7: kein Sturm, kein Ertrag")
 	g.event.emit("start_tie", {"groups": [[0, 1]]})
 	eq(int(st.started.get("tie", 0)), 1, "Startwurf: Gleichstand angezeigt")
 	check(st._signs[0].sb.border_color == st.TIE, "Startwurf: Gleichstehende rot")
@@ -2692,9 +2725,11 @@ func test_fx() -> void:
 	st.clear()
 	check(not st.has_order() and st.sign_text(0) == "", "Startwurf: aufgeräumt")
 
-	# Die 7 startet keine Ertrags-Sequenz.
+	# Ohne Sequenz (Faktor 0) zieht der Sturm bei der 7 sofort auf, mit eigenem Banner.
+	seq.scale = 0.0
+	var storms0 := int(fx.started.get("storm", 0))
 	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
-	check(not seq.busy, "7: keine Ertrags-Sequenz")
+	check(not seq.busy, "7 ohne Sequenz: keine Tafel")
 	_fx_run(fx, Fx.MAX_SECONDS)
 
 	# Handel: nie mehr Karten als der Pool hat.
@@ -2709,7 +2744,7 @@ func test_fx() -> void:
 	# Sturm bei der 7 mit Abwurf-Hinweis.
 	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
 	g.event.emit("discard_needed", {"players": [1]})
-	eq(int(fx.started.get("storm", 0)), 2, "Sturm: Effekt gestartet")
+	eq(int(fx.started.get("storm", 0)), storms0 + 2, "Sturm: Effekt gestartet")
 	check(fx._banner.visible and fx._banner_text.text.contains(g.players[1].display_name()), "Sturm: Abwurf-Hinweis nennt den Spieler")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Sturm: nach 0,8 s vorbei")

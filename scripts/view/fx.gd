@@ -8,6 +8,7 @@ extends Node
 
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
+const RollStage = preload("res://scripts/view/roll_stage.gd")
 const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
 
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
@@ -77,6 +78,8 @@ var started := {}
 var yield_seq
 ## Startwurf um die Reihenfolge (start_roll_fx.gd): Summen an den Spielern, Gleichstand, Reihenfolge.
 var start_seq
+## Würfel-Bühne (roll_stage.gd): Banner „wer würfelt“, Summe, Plakette „Gewürfelt“, Tafeln.
+var stage
 var _last_flyer
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
 ## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
@@ -105,6 +108,7 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	_root.add_child(_cheer_canvas)
 	for i in FLYER_POOL:
 		_flyers.append(_make_flyer())
+	stage = RollStage.new(self)
 	yield_seq = YieldFx.new(self)
 	start_seq = StartRollFx.new(self)
 	if game != null:
@@ -178,15 +182,19 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			start_seq.on_event(kind, d)
 		"rolled":
 			_last_sum = int(d.sum)
-			if _last_sum == 7:
+			yield_seq.start(d)
+			# Ohne Sequenz sofort; mit Sequenz zieht der Sturm erst zur Sturm-Tafel auf.
+			if _last_sum == 7 and not yield_seq.busy:
 				_start_storm()
-			yield_seq.start(_last_sum)
 		"produced":
 			if yield_seq.busy:
 				yield_seq.set_gains(d.gains)
 			else:
 				_production(d.gains)
 		"discard_needed":
+			if yield_seq.busy:
+				yield_seq.set_discards(d.players)
+				return
 			var names: Array = d.players.map(func(i): return _name(i))
 			_set_banner_text("Abwerfen: " + ", ".join(names))
 		"trade_done":
@@ -634,10 +642,12 @@ func _draw_cloud() -> void:
 		_storm_cloud.draw_circle(b[0] + Vector2(-8, -12), b[1] * 0.55, Color("#6a7088"))
 
 
-func _start_storm() -> void:
+## banner: eigenes Banner „Sturm! Eine 7“ (ohne Würfel-Sequenz); mit Sequenz zeigt die Sturm-Tafel den Text.
+func _start_storm(banner := true) -> void:
 	_count("storm")
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
-	_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.8)
+	if banner:
+		_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.8)
 	if reduced():
 		return
 	_storm_t = 0.0
@@ -883,7 +893,10 @@ func _process(delta: float) -> void:
 			p.speed_scale = 0.0 if hide else 1.0
 	if hide:
 		return
-	yield_seq.update(delta)
+	# Während der Animation läuft die Bühne im Tempo der Sequenz (A beschleunigt), die Tafel in Echtzeit.
+	var k: float = yield_seq.speed if yield_seq.busy and not yield_seq.table_open() else 1.0
+	var auto: bool = stage.update(delta * k)
+	yield_seq.update(delta, auto)
 	start_seq.update(delta)
 	_update_flyers(delta)
 	_update_counters(delta)
