@@ -95,6 +95,32 @@ Python spricht mit ihm über JSON-Zeilen.
   - Größe der Änderung (mittel)
   - Jede Fähigkeit wird regelmäßig genutzt (niedrig)
 
+### Umsetzung
+
+`tests/optimize_balance.gd` sucht per (1+λ)-Verfahren über 22 Volkswerte, je ±1 vom heutigen Stand
+(Bankkurs, Abwurfgrenze, Stadtkosten, Abklingzeit und Stärke der Fähigkeit). Ein Kandidat wird nur
+übernommen, wenn er auch auf frischen Partien besser ist. Der Lauf ist fortsetzbar (`--rounds=1` für
+Abschnitte), `--focus=<volk>` legt den Schwerpunkt auf ein Volk, `--check=<n>` misst den besten Stand
+auf Seeds nach, die die Suche nie benutzt. Ergebnis: `user://balance_opt/proposal.json`.
+`balance.json` ändert der Optimierer nie; übernommen wird nur nach Mattis' Entscheidung.
+
+### Ergebnis (16.12.2026)
+
+Übernommen am 16.12.2026 (Entscheidung Mattis): Abklingzeit der Handelsliga-Fähigkeit 3 → 4 Züge, Bankkurs des
+Bergvolks 5:1 → 6:1. Nachmessung auf 3500 frischen Partien mit trainierten Bots, Stand main nach
+fairerem Brettgenerator (#59) und neuem Bot (#63):
+
+| Volk | heute | nur Handelsliga | Vorschlag |
+|---|---|---|---|
+| Handelsliga | 28,8 % | 25,8 % | 27,5 % |
+| Bergvolk | 28,7 % | 28,8 % | 25,6 % |
+| Waldläufer | 20,9 % | 21,7 % | 22,7 % |
+| Seefahrerbund | 21,7 % | 23,8 % | 24,3 % |
+
+Mit dem Vorschlag liegen alle Völker in 22–28 %, Ø 67 Züge, Sitzvorteil 0,6 pp. Gegenprobe mit
+einfachen (untrainierten) Bots: 24,5 / 24,9 / 21,3 / 29,2 %, dort wirkt der Seefahrerbund stärker.
+Maßstab bleiben die trainierten Bots. Der Waldläufer ist in beiden Messungen das schwächste Volk.
+
 ## Absicherung
 
 - Ausgewertet wird auf zurückgehaltenen Seeds, die im Training nie vorkamen.

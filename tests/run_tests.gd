@@ -14,6 +14,7 @@ const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const BcRecorder = preload("res://tests/bc_recorder.gd")
+const Opt = preload("res://tests/optimize_balance.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -71,7 +72,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -1025,7 +1026,7 @@ func test_trade_rates() -> void:
 	var g = fresh(14)
 	for r in Res.COUNT:
 		eq(g.trade_rate(HL, r), 3, "Handelsliga Bank")
-		eq(g.trade_rate(BV, r), 5, "Bergvolk Bank")
+		eq(g.trade_rate(BV, r), 6, "Bergvolk Bank")
 		eq(g.trade_rate(WL, r), 4, "Waldläufer Bank")
 		eq(g.trade_rate(SF, r), 4, "Seefahrer Bank")
 	var generic := -1
@@ -1075,9 +1076,10 @@ func test_bank_trade() -> void:
 	eq(g.players[HL].res, arr(0, 0, 1, 0, 0), "Handelsliga hat Wolle")
 	g.active = BV
 	give(g, BV, arr(4, 0, 0, 0, 0))
-	no(g.bank_trade(0, 1), "Bergvolk braucht 5")
 	give(g, BV, arr(1, 0, 0, 0, 0))
-	ok(g.bank_trade(0, 1), "Bergvolk 5:1")
+	no(g.bank_trade(0, 1), "Bergvolk braucht 6")
+	give(g, BV, arr(1, 0, 0, 0, 0))
+	ok(g.bank_trade(0, 1), "Bergvolk 6:1")
 	# Bank leer
 	var g2 = fresh(15)
 	give(g2, 1, arr(0, 0, 0, 0, 19))
@@ -1499,14 +1501,17 @@ func test_ability_cooldown() -> void:
 	eq(g.players[1].ability_charge, 0, "andere zählen nicht mit")
 	no(g.use_ability({"give": 0, "get": 1}), "vor dem Würfeln und nicht geladen")
 	g.roll(8)
-	check(g.ability_block_reason(0).begins_with("Noch 2"), "Noch 2 Züge: " + g.ability_block_reason(0))
+	check(g.ability_block_reason(0).begins_with("Noch 3"), "Noch 3 Züge: " + g.ability_block_reason(0))
 	_cycle_to(g, 0)
 	eq(g.players[0].ability_charge, 2, "zweiter eigener Zug")
 	eq(g.players[1].ability_charge, 1, "Spieler 1 hatte einen Zug")
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 3, "dritter eigener Zug: voll (Abklingzeit 3)")
+	eq(g.players[0].ability_charge, 3, "dritter eigener Zug")
+	check(not g.ability_ready(0), "Abklingzeit 4: noch nicht bereit")
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 4, "vierter eigener Zug: voll (Abklingzeit 4)")
 	check(g.ability_ready(0), "bereit")
-	eq(g.players[1].ability_charge, 2, "Bergvolk (4) noch nicht voll")
+	eq(g.players[1].ability_charge, 3, "Bergvolk (4) noch nicht voll")
 	# Nur in MAIN
 	g.phase = Game.Phase.ROLL
 	check(g.ability_block_reason(0) != "", "nicht vor dem Würfeln")
@@ -1520,15 +1525,15 @@ func test_ability_cooldown() -> void:
 	eq(g.players[0].ability_charge, 1, "lädt wieder")
 	no(g.use_ability({"give": 0, "get": 4}), "noch nicht wieder")
 	# Volle Ladung bleibt bis zur Nutzung, wächst aber nicht darüber
-	g.players[0].ability_charge = 3
+	g.players[0].ability_charge = 4
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 3, "Ladung gedeckelt")
+	eq(g.players[0].ability_charge, 4, "Ladung gedeckelt")
 	check(conserved(g), "Erhaltung")
 
 
 func test_ability_market_day() -> void:
 	var g = fresh(31)
-	g.players[HL].ability_charge = 3
+	g.players[HL].ability_charge = 4
 	check(g.ability_block_reason(HL).begins_with("Keine Rohstoffe"), "ohne Karten")
 	give(g, HL, arr(0, 1, 0, 0, 0))
 	no(g.use_ability({"give": 1, "get": 1}), "gleicher Rohstoff")
@@ -3640,3 +3645,62 @@ func test_save_slots() -> void:
 	eq(SaveSlots.next_free(), 3, "gelöschter Platz wieder frei")
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+# --- Werte-Optimierer (Stufe 3) -------------------------------------------------
+
+func test_balance_optimizer() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var base: Array = Opt.read_vector(cfg)
+	eq(base.size(), Opt.PARAMS.size(), "ein Wert je Parameter")
+	# Unveränderter Vektor = unveränderte Konfiguration
+	eq(Opt.apply_vector(cfg, base).peoples, cfg.peoples, "Ausgangswerte ändern nichts")
+	for i in Opt.PARAMS.size():
+		var b: Array = Opt.bounds(base, i)
+		check(b[0] <= base[i] and base[i] <= b[1], "Ausgangswert %s in der Spanne" % Opt.PARAMS[i][1])
+		check(b[1] - b[0] <= 2, "Spanne höchstens ±1 (%s)" % Opt.PARAMS[i][1])
+		check(b[0] >= 1 or Opt.PARAMS[i][1].ends_with("wood"), "keine Fähigkeit oder Stärke wird abgeschafft (%s)" % Opt.PARAMS[i][1])
+	# Nachbarn bleiben in den Grenzen und ändern 1–2 Werte
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for k in 50:
+		var nb: Array = Opt.neighbor(base, base, rng)
+		var d: int = Opt.change_size(base, nb)
+		check(d >= 1 and d <= 2, "Nachbar ändert 1–2 Einheiten")
+		for i in nb.size():
+			var b: Array = Opt.bounds(base, i)
+			check(nb[i] >= b[0] and nb[i] <= b[1], "Nachbar in den Grenzen")
+	# Mit Schwerpunkt auf ein Volk betreffen die meisten Schritte dessen Werte
+	var own := 0
+	var steps := 0
+	for k in 200:
+		var nf: Array = Opt.neighbor(base, base, rng, "handelsliga")
+		for i in nf.size():
+			if nf[i] != base[i]:
+				steps += 1
+				if Opt.PARAMS[i][0] == "handelsliga":
+					own += 1
+	check(own > steps / 2, "Schwerpunkt Handelsliga: %d von %d Schritten" % [own, steps])
+	# Ein geänderter Wert landet an der richtigen Stelle, balance.json bleibt unberührt
+	var v2: Array = base.duplicate()
+	var iw := -1
+	for i in Opt.PARAMS.size():
+		if Opt.PARAMS[i][0] == "waldlaeufer" and Opt.PARAMS[i][1] == "modifiers.bank_rate":
+			iw = i
+	v2[iw] = 3
+	var c2: Dictionary = Opt.apply_vector(cfg, v2)
+	eq(int(c2.peoples.waldlaeufer.modifiers.bank_rate), 3, "neue kleine Stärke gesetzt")
+	check(not cfg.peoples.waldlaeufer.modifiers.has("bank_rate"), "Original-Konfiguration unverändert")
+	var g = Game.new()
+	g.setup(c2, Sim.PEOPLES.duplicate(), 1)
+	eq(g.trade_rate(2, 0), 3, "Spiel nutzt den geänderten Wert")
+	# Kennzahlen der Simulation und Zielfunktion
+	var r: Dictionary = Sim.run_games(20, 5, false, "", {}, cfg)
+	check(r.has("lead_changes") and r.lead_changes > 0.0, "Führungswechsel gezählt")
+	for id in Sim.PEOPLES:
+		check(r.ability_uses.has(id), "Fähigkeitseinsätze für %s gezählt" % id)
+	var s: Dictionary = Opt.score(r, base, base, r.lead_changes)
+	check(is_finite(s.total) and s.total >= 0.0, "Zielwert berechnet")
+	eq(s.change, 0, "keine Änderung = 0 Änderungskosten")
+	var s2: Dictionary = Opt.score(r, v2, base, r.lead_changes)
+	check(s2.total > s.total, "Änderungen kosten im Zielwert")
