@@ -14,6 +14,8 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -32,11 +34,16 @@ var game_seed := -1
 ## Speicherort der Optionen; leer = nicht laden/speichern (Tests).
 var settings_path := Settings.PATH
 var settings: Dictionary = Settings.defaults()
+## Ordner der Spielstände; "auto" = user://saves, außer ohne Optionsdatei (Tests): dann aus.
+var saves_dir := "auto"
 
 
 func _ready() -> void:
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
+	if saves_dir == "auto":
+		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
+	SaveSlots.dir = saves_dir
 	Settings.apply_audio(settings)
 	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
 	BoardView.preload_models()
@@ -147,6 +154,9 @@ func _show_menu() -> void:
 	menu.test_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
 		start_test_game.call_deferred(device, values))
+	menu.load_requested.connect(func(slot: int):
+		settings = menu.settings
+		show_assign.call_deferred(slot))
 
 
 func _show_lobby() -> void:
@@ -177,7 +187,23 @@ func start_test_game(device: int, values: Dictionary) -> void:
 	_start_game(built[0], built[1])
 
 
+## Neue Partie: nächster freier Speicherplatz; sind alle 4 belegt, erst wählen, welcher überschrieben wird.
 func _start_game(seats: Array, options: Dictionary) -> void:
+	if not SaveSlots.enabled():
+		_launch(seats, options, 0)
+		return
+	var slot := SaveSlots.next_free()
+	if slot > 0:
+		_launch(seats, options, slot)
+		return
+	_show_menu()
+	var menu = _menu_layer.get_child(0)
+	menu.show_overwrite(func(chosen: int):
+		SaveSlots.delete(chosen)
+		_launch.call_deferred(seats, options, chosen))
+
+
+func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
@@ -185,7 +211,40 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.save_slot = slot
 	_game.start(seats, options, game_seed)
+
+
+## Spielstand laden: erst „Wer spielt welches Volk?“, dann die Partie fortsetzen.
+func show_assign(slot: int) -> void:
+	var info: Dictionary = SaveSlots.read(slot)
+	if info.status != "ok":
+		_show_menu()
+		return
+	_clear_screens()
+	_ensure_backdrop()
+	_fade_in(0.35)
+	_lobby_layer = CanvasLayer.new()
+	add_child(_lobby_layer)
+	var assign = SeatAssign.new()
+	_lobby_layer.add_child(assign)
+	assign.setup(info.data.seats)
+	assign.cancelled.connect(_show_menu.call_deferred)
+	assign.done.connect(func(seats: Array): _start_loaded.call_deferred(seats, info.data, slot))
+	if assign.all_assigned() or assign.humans().is_empty():
+		_start_loaded.call_deferred(assign.result(), info.data, slot)
+
+
+func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = GameScreen.new()
+	add_child(_game)
+	var opts: Dictionary = data.get("options", {})
+	_game.finished.connect((_show_menu if opts.get("test", false) or opts.get("menu_return", false) else _show_lobby).call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.start_loaded(seats, data, slot)
 
 
 func _start_tutorial() -> void:

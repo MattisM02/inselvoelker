@@ -11,6 +11,8 @@ signal tutorial_requested
 signal quit_requested
 ## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
 signal test_requested(device: int, values: Dictionary)
+## Spielstand laden (Platz 1..4): „Fortsetzen“ (jüngster Stand) oder Auswahl unter „Spiel laden“.
+signal load_requested(slot: int)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -21,9 +23,14 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
 
+## Alle Einträge; „Fortsetzen“ und „Spiel laden“ erscheinen nur, wenn es Spielstände gibt (items()).
 const ITEMS: Array = [
+	{"id": "continue", "text": "Fortsetzen"},
 	{"id": "play", "text": "Spielen"},
+	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
 	{"id": "options", "text": "Optionen"},
 	{"id": "test", "text": "Testpartie"},
@@ -38,7 +45,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "options", "test" oder "quit" (Sicherheitsfrage).
+## "main", "options", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
 var page := "main"
 var _index := 0
 var _buttons: Array = []
@@ -51,6 +58,20 @@ var _hints: HBoxContainer
 var _kind := "keyboard"
 var _page_tween: Tween
 var _last_device := InputRouter.KEYBOARD
+## Sichtbare Einträge (beim Bauen aus ITEMS gefiltert).
+var _items: Array = []
+
+
+## Einträge, die gerade angezeigt werden: ohne Spielstände kein „Fortsetzen“/„Spiel laden“.
+static func items() -> Array:
+	var has_saves := SaveSlots.any()
+	var can_continue := has_saves and SaveSlots.latest() > 0
+	return ITEMS.filter(func(it):
+		if it.id == "continue":
+			return can_continue
+		if it.id == "load":
+			return has_saves
+		return true)
 
 
 func _ready() -> void:
@@ -111,7 +132,8 @@ func _build_ui() -> void:
 
 	_main_box = VBoxContainer.new()
 	_main_box.add_theme_constant_override("separation", 14)
-	for it in ITEMS:
+	_items = items()
+	for it in _items:
 		var b = WoodButton.new()
 		b.setup(it.id, it.text)
 		_main_box.add_child(b)
@@ -155,8 +177,8 @@ func _animate_in(w: Control) -> void:
 func _show_main(select := "") -> void:
 	page = "main"
 	_index = 0
-	for i in ITEMS.size():
-		if ITEMS[i].id == select:
+	for i in _items.size():
+		if _items[i].id == select:
 			_index = i
 	for i in _buttons.size():
 		_buttons[i].focused = i == _index
@@ -177,6 +199,46 @@ func _on_main_choice(id: String) -> void:
 			_show_test()
 		"duo":
 			_show_test("duo")
+		"continue":
+			load_requested.emit(SaveSlots.latest())
+		"load":
+			_show_load()
+
+
+## „Spiel laden“: vier Karten; A lädt, X löscht (mit Rückfrage).
+func _show_load() -> void:
+	page = "load"
+	var v = SaveSlotsView.new()
+	v.setup("load")
+	v.chosen.connect(func(slot: int): load_requested.emit(slot))
+	v.closed.connect(func(): _rebuild_main("load"))
+	_set_widget(v)
+	_set_hints([[&"left", "Platz"], [&"accept", "Laden"], [&"x", "Löschen"], [&"back", "Zurück"]])
+
+
+## Neue Partie, aber alle 4 Plätze belegt: Platz zum Überschreiben wählen (mit Rückfrage).
+func show_overwrite(on_chosen: Callable) -> void:
+	page = "overwrite"
+	var v = SaveSlotsView.new()
+	v.setup("overwrite")
+	v.chosen.connect(func(slot: int): on_chosen.call(slot))
+	v.closed.connect(func(): _rebuild_main())
+	_set_widget(v)
+	_set_hints([[&"left", "Platz"], [&"accept", "Überschreiben"], [&"x", "Löschen"], [&"back", "Abbrechen"]])
+
+
+## Knöpfe neu aufbauen (Spielstände können gelöscht worden sein), dann Hauptseite.
+func _rebuild_main(select := "") -> void:
+	for b in _buttons:
+		b.queue_free()
+	_buttons.clear()
+	_items = items()
+	for it in _items:
+		var b = WoodButton.new()
+		b.setup(it.id, it.text)
+		_main_box.add_child(b)
+		_buttons.append(b)
+	_show_main(select)
 
 
 ## Testpartie-Tafel; mode „duo“ = Schnellstart zu zweit an einem Controller (Völker und Computer wählbar).

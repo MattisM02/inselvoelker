@@ -1,0 +1,240 @@
+extends Node
+## Spielstände mit der echten Hauptszene (headless): neue Partie belegt Platz 1, automatisches Speichern
+## je Zug, Speichern im Pausemenü, Hauptmenü → Fortsetzen → „Wer spielt welches Volk?“ → identischer Zustand,
+## weiterspielen bis zum Sieg (Platz wird frei); alle 4 Plätze belegt → Überschreiben mit Rückfrage;
+## beschädigte Datei, Löschen mit Rückfrage; zu zweit an einem Controller nach dem Laden.
+## Aufruf: godot --headless --path . res://tests/save_test.tscn
+
+const Bot = preload("res://scripts/ai/bot.gd")
+const Game = preload("res://scripts/core/game.gd")
+const SaveGame = preload("res://scripts/core/save_game.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const KB := -1
+const DIR := "user://test_saves_ui"
+const FRAME_CAP := 60000
+
+var passed := 0
+var failed := 0
+var _main: Node
+
+
+func _ready() -> void:
+	_clear()
+	await test_save_continue_to_win()
+	await test_overwrite_and_broken()
+	await test_duo_after_load()
+	_clear()
+	print("SAVE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func check(cond: bool, msg: String) -> bool:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("  - FEHLER: ", msg)
+	return cond
+
+
+func eq(a, b, msg: String) -> bool:
+	return check(a == b, "%s (erwartet %s, ist %s)" % [msg, str(b), str(a)])
+
+
+func press(cmd: StringName, device := KB) -> void:
+	InputRouter.pressed.emit(device, cmd)
+	InputRouter.released.emit(device, cmd)
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func wait_screen(name: String) -> bool:
+	for i in 300:
+		if _main.screen() == name:
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _clear() -> void:
+	SaveSlots.dir = DIR
+	for s in range(1, SaveSlots.SLOTS + 1):
+		SaveSlots.delete(s)
+
+
+func _new_main() -> void:
+	if is_instance_valid(_main):
+		_main.queue_free()
+		await frames(2)
+	_main = load("res://scenes/main.tscn").instantiate()
+	_main.game_seed = 4242
+	_main.settings_path = ""
+	_main.saves_dir = DIR
+	add_child(_main)
+	await frames(2)
+
+
+func _menu():
+	return _main.get("_menu_layer").get_child(0)
+
+
+## Spielt mit Tastendrücken/eigenem Bot, bis cond() wahr ist oder die Partie endet.
+func _play(gs, cond: Callable, me) -> int:
+	var frame := 0
+	while frame < FRAME_CAP and gs.game.phase != Game.Phase.GAME_OVER and not cond.call():
+		frame += 1
+		await get_tree().process_frame
+		var g = gs.game
+		match gs.mode:
+			"cover":
+				press(&"accept")
+			"board":
+				if gs._board_sel >= 0:
+					press(&"accept")
+				else:
+					me.step(g)
+					gs._advance()
+			"rolling":
+				press(&"accept")
+			"offer":
+				press(&"back")
+			"widget":
+				me.step(g)
+				gs._advance()
+	return frame
+
+
+func test_save_continue_to_win() -> void:
+	await _new_main()
+	check(not _menu().items().any(func(it): return it.id == "continue"), "ohne Spielstand kein Fortsetzen")
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+	if not check(await wait_screen("game"), "Partie gestartet"):
+		return
+	var gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	Engine.time_scale = 4.0
+	eq(gs.save_slot, 1, "neue Partie belegt Platz 1")
+	eq(SaveSlots.read(1).status, "ok", "Platz 1 sofort gespeichert")
+	var me := Bot.new(5)
+	await _play(gs, func(): return gs.game.turn_number >= 4, me)
+	await frames(2)
+	var info: Dictionary = SaveSlots.read(1)
+	check(int(info.meta.get("turn", 0)) >= 3, "automatisch gespeichert nach Zügen (Zug %d)" % int(info.meta.get("turn", 0)))
+	eq(info.meta.players.size(), 3, "Karte: 3 Völker")
+	# Pausemenü: Speichern, dann zum Hauptmenü (speichert ebenfalls).
+	gs.open_pause(KB)
+	var pm = gs.pause_menu
+	check(pm.can_save, "Pausemenü bietet Speichern")
+	pm._widget.select("save")
+	press(&"accept")
+	check(str(pm._saved_text).begins_with("Gespeichert"), "Speichern meldet Erfolg")
+	var hash_before := SaveGame.state_hash(gs.game)
+	pm._widget.select("quit")
+	press(&"accept")
+	pm._widget.select("yes")
+	press(&"accept")
+	if not check(await wait_screen("menu"), "zurück im Hauptmenü"):
+		return
+	await frames(2)
+	var menu = _menu()
+	eq(menu._items[0].id, "continue", "Fortsetzen steht oben")
+	check(menu._items.any(func(it): return it.id == "load"), "Spiel laden vorhanden")
+	press(&"accept")  # Fortsetzen
+	if not check(await wait_screen("lobby"), "Zuordnungs-Tafel"):
+		return
+	await frames(2)
+	press(&"accept")  # Tastatur nimmt das Menschen-Volk
+	press(&"accept")  # bestätigt
+	if not check(await wait_screen("game"), "geladene Partie läuft"):
+		return
+	gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	eq(SaveGame.state_hash(gs.game), hash_before, "geladener Zustand identisch")
+	eq(gs.save_slot, 1, "geladene Partie speichert weiter auf Platz 1")
+	eq(gs.seats[0].device if not gs.is_bot(0) else gs.seats[gs.single_human()].device, KB, "Mensch an der Tastatur")
+	var frame: int = await _play(gs, func(): return false, me)
+	Engine.time_scale = 1.0
+	eq(gs.game.phase, Game.Phase.GAME_OVER, "geladene Partie läuft bis zum Sieg (%d Frames)" % frame)
+	await frames(2)
+	eq(SaveSlots.read(1).status, "empty", "fertige Partie gibt den Platz frei")
+	press(&"accept")
+	await wait_screen("menu")
+
+
+func test_overwrite_and_broken() -> void:
+	_clear()
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+	await wait_screen("game")
+	await frames(2)
+	var src := SaveSlots.path(1)
+	var text := FileAccess.get_file_as_string(src)
+	for s in [2, 3, 4]:
+		var f := FileAccess.open(SaveSlots.path(s), FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+	var f3 := FileAccess.open(SaveSlots.path(3), FileAccess.WRITE)
+	f3.store_string("{ kaputt")
+	f3.close()
+	eq(SaveSlots.next_free(), 0, "alle 4 Plätze belegt")
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+	await frames(3)
+	var menu = _menu()
+	eq(menu.page, "overwrite", "Auswahl: welcher Platz wird überschrieben")
+	var v = menu._widget
+	eq(v.infos[2].status, "broken", "kaputte Datei als beschädigt gezeigt")
+	v.index = 1
+	press(&"accept")
+	eq(v.confirm, "overwrite", "Rückfrage vor dem Überschreiben")
+	press(&"back")
+	eq(v.confirm, "", "B bricht die Rückfrage ab")
+	press(&"accept")
+	press(&"accept")
+	if not check(await wait_screen("game"), "neue Partie auf überschriebenem Platz"):
+		return
+	eq(_main.get("_game").save_slot, 2, "Platz 2 überschrieben")
+	# Spiel laden: beschädigten Platz löschen (mit Rückfrage).
+	_main._show_menu()
+	await frames(3)
+	menu = _menu()
+	menu._show_load()
+	v = menu._widget
+	v.index = 2
+	press(&"accept")
+	eq(menu.page, "load", "beschädigter Platz lädt nicht")
+	press(&"x")
+	eq(v.confirm, "delete", "Rückfrage vor dem Löschen")
+	press(&"accept")
+	eq(SaveSlots.read(3).status, "empty", "beschädigter Platz gelöscht")
+	press(&"back")
+	eq(menu.page, "main", "zurück ins Hauptmenü")
+
+
+func test_duo_after_load() -> void:
+	_clear()
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "duo", "opponents": 1, "speed": "fast"})
+	await wait_screen("game")
+	await frames(2)
+	_main._show_menu()
+	await frames(3)
+	_main.show_assign(1)
+	await frames(2)
+	var a = _main.get("_lobby_layer").get_child(0)
+	eq(a.humans().size(), 2, "zwei Menschen-Völker")
+	press(&"accept")
+	press(&"right")
+	press(&"accept")
+	check(not a.all_assigned(), "noch ein Volk offen")
+	press(&"up")  # zweites Volk am selben Controller
+	press(&"accept")
+	if not check(await wait_screen("game"), "Partie zu zweit geladen"):
+		return
+	var gs = _main.get("_game")
+	check(gs._shared_device(0) and gs._shared_device(1), "beide Menschen am selben Gerät")
+	check(gs.is_bot(2), "Computer bleibt Computer")
+	_main.queue_free()
+	await frames(2)
