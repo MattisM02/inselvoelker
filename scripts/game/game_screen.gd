@@ -128,6 +128,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
 	InputRouter.device_connection.connect(_on_device_connection)
+	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.wheel.connect(_on_wheel)
 	_advance()
 
 
@@ -136,6 +138,8 @@ func _exit_tree() -> void:
 		InputRouter.pressed.disconnect(_on_pressed)
 		InputRouter.released.disconnect(_on_released)
 		InputRouter.device_connection.disconnect(_on_device_connection)
+		InputRouter.pointer_moved.disconnect(_on_pointer)
+		InputRouter.wheel.disconnect(_on_wheel)
 
 
 # --- Hilfen ---------------------------------------------------------------------
@@ -1059,6 +1063,54 @@ func close_debug() -> void:
 	mode = ""
 	_debug_device = NO_DEVICE
 	_advance()
+
+
+## Maus (gehört zur Tastatur): markiert, was unter dem Zeiger liegt, und meldet es als klickbar. Nur der
+## Spieler, dem die Tastatur gehört, kann so handeln: in seinem Zug, auf seinem Abdeckbild oder Angebot.
+func _on_pointer(pos: Vector2) -> void:
+	var kb := InputRouter.KEYBOARD
+	if is_paused():
+		if _pause_device == kb:
+			_claim(pause_menu.hover(pos))
+		return
+	match mode:
+		"lost":
+			# Wie A auf der Tastatur: übernimmt den getrennten Platz.
+			InputRouter.claim_pointer()
+		"gameover":
+			if _device_in_use(kb):
+				InputRouter.claim_pointer()
+		"cover", "offer", "rolling":
+			# Bestätigen, Angebot annehmen (Rechtsklick lehnt ab) oder würfeln: ein Klick irgendwo genügt.
+			if _device_owns(mode_player, kb):
+				InputRouter.claim_pointer()
+		"board":
+			if not _device_owns(mode_player, kb):
+				return
+			var id: int = view.target_at(pos)
+			if id < 0:
+				return
+			if id != _board_sel:
+				_board_sel = id
+				view.set_selected(id, false)
+			InputRouter.claim_pointer()
+		"widget":
+			if _device_owns(mode_player, kb) and _widget and _widget.has_method("hover"):
+				_claim(_widget.hover(pos))
+		"debug":
+			if _debug_device == kb and is_instance_valid(_widget) and _widget.has_method("hover"):
+				_claim(_widget.hover(pos))
+
+
+func _claim(cmd: StringName) -> void:
+	if cmd != &"":
+		InputRouter.claim_pointer(cmd)
+
+
+## Mausrad: wie LB/RB, nur für den Spieler am Zug mit Tastatur.
+func _on_wheel(step: int) -> void:
+	if not is_paused() and mode != "cover" and mode != "offer" and _device_owns(mode_player, InputRouter.KEYBOARD):
+		view.zoom_by(-BoardView.ZOOM_STEP * step)
 
 
 func _on_released(device: int, cmd: StringName) -> void:

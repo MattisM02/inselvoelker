@@ -69,6 +69,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
+		"test_mouse_scene",
 	]
 	for t in tests:
 		_current = t
@@ -2278,3 +2279,16 @@ func test_hint_text() -> void:
 	eq(ControllerType.hint_text("pro", "z. B. +3 von jedem Rohstoff"), "z. B. +3 von jedem Rohstoff", "Fließtext bleibt")
 	eq(ControllerType.hint_text("keyboard", "Die Würfel schweben – drücke A. Dann z. B. bauen."), "Die Würfel schweben – drücke Enter. Dann z. B. bauen.", "Satzende und z. B.")
 	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder A: weiter · Y / F8: Testhilfen", "Pro: + und X")
+
+
+## Mausbedienung mit echten Autoloads (Lobby-Beitritt, Menüklick, Bauplatzwahl) in eigenem Prozess.
+func test_mouse_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/mouse_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("MOUSE_TEST Ergebnis"), "Maus-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "mouse_test: " + line.strip_edges())
+	eq(code, 0, "mouse_test.tscn Exit-Code")

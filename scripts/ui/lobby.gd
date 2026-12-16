@@ -22,6 +22,7 @@ const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
 const ButtonGlyph := preload("res://scripts/ui/button_glyph.gd")
 const ControllerType := preload("res://scripts/ui/controller_type.gd")
+const Pointer := preload("res://scripts/ui/pointer.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 
@@ -74,6 +75,7 @@ func _ready() -> void:
 	_build_ui()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.any_button.connect(_on_any_button)
+	InputRouter.pointer_moved.connect(handle_pointer)
 	InputRouter.device_connection.connect(_on_device_connection)
 	Audio.auto_ui = false
 	_refresh()
@@ -85,6 +87,8 @@ func _exit_tree() -> void:
 		InputRouter.pressed.disconnect(handle_pressed)
 	if InputRouter.any_button.is_connected(_on_any_button):
 		InputRouter.any_button.disconnect(_on_any_button)
+	if InputRouter.pointer_moved.is_connected(handle_pointer):
+		InputRouter.pointer_moved.disconnect(handle_pointer)
 	if InputRouter.device_connection.is_connected(_on_device_connection):
 		InputRouter.device_connection.disconnect(_on_device_connection)
 
@@ -288,6 +292,29 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		_:
 			return
 	_refresh()
+
+
+## Maus (gehört zur Tastatur): ohne Platz tritt ein Klick bei. Mit Platz wechselt ein Klick auf ⯇/⯈ das
+## Volk, ein Klick auf die eigene Karte meldet bereit; bereit wechselt der Gastgeber per Klick die Brettgröße.
+func handle_pointer(pos: Vector2) -> void:
+	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
+		return
+	var seat := _seat_for(KEYBOARD, &"left")
+	if seat < 0:
+		InputRouter.claim_pointer()
+		return
+	if seat >= _cards.size():
+		return
+	var c: Dictionary = _cards[seat]
+	if not _seats[seat].locked:
+		if Pointer.over(c.arrow_l, pos):
+			InputRouter.claim_pointer(&"left")
+		elif Pointer.over(c.arrow_r, pos):
+			InputRouter.claim_pointer(&"right")
+		elif Pointer.over(c.panel, pos):
+			InputRouter.claim_pointer()
+	elif _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
+		InputRouter.claim_pointer(&"right")
 
 
 ## Taste ohne Befehl (Stickdruck, Home …): ein freies Gerät tritt bei.

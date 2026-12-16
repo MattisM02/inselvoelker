@@ -125,6 +125,16 @@ func handle(cmd: StringName) -> void:
 		_widget.handle(cmd)
 
 
+## Maus: Regelseite schließt jeder Klick, sonst gilt der Klick der Zeile unter dem Zeiger.
+## Liefert den Befehl, den ein Linksklick auslöst (&"" = keiner).
+func hover(pos: Vector2) -> StringName:
+	if page == "rules":
+		return &"accept"
+	if is_instance_valid(_widget) and _widget.has_method("hover"):
+		return _widget.hover(pos)
+	return &""
+
+
 ## Kurzfassung der Regeln; Baukosten aus der Konfiguration, wenn vorhanden.
 static func rules_text(config: Dictionary = {}) -> String:
 	var costs: Dictionary = config.get("costs", {})
