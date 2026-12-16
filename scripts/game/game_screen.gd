@@ -32,7 +32,8 @@ const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
 ## Pause zwischen zwei Bot-Aktionen (Sekunden) je Tempo, damit man zusehen kann.
-const BOT_DELAY := {"normal": 0.9, "fast": 0.25}
+## Wartezeit je Bot-Aktion nach options.speed (Optionen „Tempo der Computer“ bzw. Testpartie).
+const BOT_DELAY := {"slow": 1.5, "normal": 0.9, "fast": 0.25}
 ## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
 const FINALE_SECONDS := 2.5
 const HINT_START_WAIT := "A: weiter · +: Pause"
@@ -43,7 +44,9 @@ const HINT_DEBUG := "X / F8: Testhilfen"
 const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause"
 const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
-const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
+const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause"
+## Quer gehaltener Joy-Con: keine Trigger, also ohne Schnelltasten.
+const HINT_BAR_SIDEWAYS := "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause"
 const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
 ## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
 const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
@@ -1011,8 +1014,26 @@ func _main_menu() -> void:
 	bar.confirmed.connect(_on_main_choice)
 	bar.blocked.connect(_on_blocked)
 	_set_widget(bar, true)
-	_hint(HINT_BAR)
+	_hint(HINT_BAR_SIDEWAYS if ControllerType.is_sideways(_kind_for(p)) else HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
+
+
+## Schnelltasten auf der Aktionsleiste: LT/H öffnet „Handeln“ sofort (B führt zurück), RT/N springt nur
+## auf „Zug beenden“ – bestätigt wird mit A, damit kein Zug versehentlich endet.
+func _bar_shortcut(cmd: StringName) -> void:
+	var id := "trade_menu" if cmd == &"lt" else "end"
+	_widget.select(id)
+	if id == "trade_menu":
+		var it: Dictionary = _widget.current()
+		if it.get("id") != id:
+			return
+		if it.get("enabled", true):
+			Audio.play("ui_confirm")
+			_on_main_choice(id)
+		else:
+			_on_blocked(id, str(it.get("reason", "")))
+	else:
+		Audio.play("ui_move")
 
 
 ## A/Klick auf eine gesperrte Aktion: Grund als Meldung, statt dass nichts passiert.
@@ -1484,7 +1505,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			if _device_owns(mode_player, device):
 				_board_input(cmd, device)
 		"widget":
-			if _device_owns(mode_player, device) and _widget and _widget.has_method("handle"):
+			if not _device_owns(mode_player, device) or not _widget:
+				return
+			if (cmd == &"lt" or cmd == &"rt") and _widget_bar:
+				_bar_shortcut(cmd)
+			elif _widget.has_method("handle"):
 				_widget.handle(cmd)
 		"rolling":
 			# Nur der aktive Spieler würfelt.

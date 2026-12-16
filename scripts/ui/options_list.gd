@@ -1,5 +1,5 @@
 extends PanelContainer
-## Optionen: Lautstärke Musik/Effekte, Karten nur beim Halten zeigen, Brettgröße-Vorgabe.
+## Optionen: Lautstärke Musik/Effekte, Karten nur beim Halten zeigen, Brettgröße-Vorgabe, Tempo der Computer.
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A schaltet um,
 ## B oder „Zurück“ schließt. Beim Schließen wird gespeichert (closed liefert die Werte).
 
@@ -11,12 +11,13 @@ const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 
-const ROWS: Array = ["music", "sfx", "hold_to_show", "board", "back"]
+const ROWS: Array = ["music", "sfx", "hold_to_show", "board", "bot_speed", "back"]
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
 	"hold_to_show": "Karten nur beim Halten zeigen",
 	"board": "Brettgröße (Vorgabe)",
+	"bot_speed": "Tempo der Computer",
 	"back": "Zurück",
 	"quit": "Spiel beenden",
 }
@@ -27,6 +28,7 @@ const HINTS := {
 	"sfx": ["", "Links/Rechts: leiser / lauter"],
 	"hold_to_show": ["Eigene Karten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
+	"bot_speed": ["Wartezeit je Computer-Aktion: 1,5 s / 0,9 s / 0,25 s.", "Links/Rechts: langsamer / schneller"],
 	"back": ["", "A: speichern und zurück"],
 	"quit": ["", "A: Inselvölker beenden"],
 }
@@ -138,6 +140,9 @@ func _change(step: int) -> void:
 		"board":
 			var i := posmod(Settings.board_index(values.board) + step, Settings.BOARD_SIZES.size())
 			values.board = Settings.BOARD_SIZES[i][0]
+		"bot_speed":
+			var k := posmod(Settings.speed_index(values.bot_speed) + step, Settings.BOT_SPEEDS.size())
+			values.bot_speed = Settings.BOT_SPEEDS[k][0]
 
 
 func _close() -> void:
@@ -161,6 +166,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % ("an" if values.hold_to_show else "aus")
 		"board":
 			return "⯇ %s ⯈" % Settings.board_name(values.board)
+		"bot_speed":
+			return "⯇ %s ⯈" % Settings.speed_name(values.bot_speed)
 	return ""
 
 

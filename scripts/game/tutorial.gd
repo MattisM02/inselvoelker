@@ -3,8 +3,12 @@ extends Node
 ## auf einem echten Brett mit echter Spiellogik. Schritte: Würfeln, Ertrag, Bauen, Handeln,
 ## Sturm, Volksfähigkeit, Zug beenden. Jeder Controller darf bedienen.
 ## Die Mitspieler sind nur Kulisse (Gebäude aus dem Aufbau), sie spielen nicht.
+## Lektion 2 „Erste Partie“ (lesson = 2): eine kurze echte Partie gegen 1 Computer mit Bildtafeln –
+## Aufbauphase, Computerzug, Entwicklungskarte, Spielerhandel, Abwurf bei 7, Titel, Siegbedingung.
 
 signal finished
+## Am Ende von Lektion 1 (oder im Intro) gewählt: Lektion 2 starten (main.gd baut das Tutorial neu auf).
+signal lesson_requested(lesson: int)
 
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -15,6 +19,9 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
+const ResPicker = preload("res://scripts/ui/res_picker.gd")
+const PictureRow = preload("res://scripts/ui/picture_row.gd")
 
 const P := Game.Phase
 const PEOPLES: Array = ["waldlaeufer", "handelsliga", "bergvolk"]
@@ -22,6 +29,12 @@ const ME := 0
 const DEFAULT_SEED := 20261215
 ## Reihenfolge der Schritte (für Fortschrittsanzeige und Tests).
 const STEPS: Array[String] = ["intro", "roll", "yield", "build", "trade", "storm", "steal", "ability", "end", "done"]
+## Lektion 2: Waldläufer gegen einen Computer (Bergvolk).
+const PEOPLES2: Array = ["waldlaeufer", "bergvolk"]
+const BOT := 1
+const STEPS2: Array[String] = ["l2_intro", "l2_setup", "l2_dev", "l2_trade", "l2_bot", "l2_seven", "l2_titles", "l2_win", "l2_done"]
+## Wartezeit je Computer-Aktion in Lektion 2 (Sekunden; 0 = sofort, z. B. in Tests).
+var bot_delay := 0.8
 const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
 
 var game
@@ -46,9 +59,17 @@ var _rolling: Callable
 var _roll_forced := 0
 var _throwing := false
 var _landed := false
+## 1 = Grundlagen, 2 = Erste Partie.
+var lesson := 1
+var _bot
+## Erhöht sich bei jedem Schritt: verspätete Computer-Aktionen eines alten Schritts verfallen.
+var _bot_token := 0
+## Besuchte Schritte in Reihenfolge (Tests).
+var steps_seen: Array[String] = []
 
 
-func start(seed_value := DEFAULT_SEED) -> void:
+func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
+	lesson = lesson_no
 	var cfg: Dictionary = Game.load_config("res://data/balance.json", "standard")
 	if cfg.is_empty():
 		push_error("Tutorial nicht gestartet: Konfiguration fehlerhaft")
@@ -57,8 +78,12 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	game = Game.new()
 	game.event.connect(_on_event)
 	Audio.attach(game)
-	game.setup(cfg, PEOPLES, seed_value, ME)
-	_auto_setup()
+	game.setup(cfg, PEOPLES2 if lesson == 2 else PEOPLES, seed_value, ME)
+	if lesson == 2:
+		# Der Computer bietet dem Lernenden keinen Handel an (das Tutorial führt selbst einen vor).
+		_bot = Bot.new(seed_value, {"bergvolk": {"player_trade": 0.0, "accept_random": 0.0}})
+	else:
+		_auto_setup()
 	view = BoardView.new()
 	# Im Tutorial stehen links lange Erklärungen und rechts immer ein Menü.
 	view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
@@ -81,7 +106,7 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
-	_goto("intro")
+	_goto("l2_intro" if lesson == 2 else "intro")
 
 
 func _exit_tree() -> void:
@@ -166,18 +191,30 @@ func _good_number() -> int:
 # --- Schritte -------------------------------------------------------------------
 
 func progress_text() -> String:
+	if lesson == 2:
+		return "Erste Partie %d/%d" % [STEPS2.find(step) + 1, STEPS2.size()]
 	var i := STEPS.find(step)
 	return "Tutorial %d/%d" % [i + 1, STEPS.size()]
 
 
 func _goto(id: String) -> void:
 	step = id
+	steps_seen.append(id)
+	_bot_token += 1
 	_clear()
+	if id.begins_with("l2_"):
+		_goto2(id)
+		_refresh()
+		return
 	var me = game.players[ME]
 	match id:
 		"intro":
 			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
-			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("roll"))
+			_menu([{"id": "next", "text": "Los geht's"}, {"id": "l2", "text": "Lektion 2: Erste Partie (mit Computer)"}], func(id):
+				if id == "l2":
+					lesson_requested.emit(2)
+				else:
+					_goto("roll"))
 		"roll":
 			_say("Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A. Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
 			_auto_roll(_good_number(), func():
@@ -259,8 +296,262 @@ func _goto(id: String) -> void:
 				_goto("done"))
 		"done":
 			_say("Geschafft! Du kennst jetzt eine ganze Runde. Im Spiel öffnet + das Pausemenü, dort stehen unter „Regeln kurz“ alle Regeln. Viel Spaß auf der Insel!")
-			_menu([{"id": "menu", "text": "Zum Hauptmenü"}], func(_id): finished.emit())
+			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Weiter: Lektion 2 – Erste Partie"}], func(id):
+				if id == "l2":
+					lesson_requested.emit(2)
+				else:
+					finished.emit())
 	_refresh()
+
+
+# --- Lektion 2: Erste Partie --------------------------------------------------------
+
+func _name(i: int) -> String:
+	var n: String = hud.player_name(i) if hud != null else ""
+	return n if n != "" else game.players[i].display_name()
+
+
+func _goto2(id: String) -> void:
+	var me = game.players[ME]
+	match id:
+		"l2_intro":
+			_say("Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt." % [_name(ME), _name(BOT), _win_points()])
+			_pictures([{"icon": "siedlung", "big": "1", "text": "Siedlung"}, {"icon": "stadt", "big": "2", "text": "Stadt"},
+				{"icon": "stern", "big": "%d" % _win_points(), "text": "Punkte = Sieg"}],
+				[{"id": "next", "text": "Los geht's"}], func(_id): _goto("l2_setup"))
+		"l2_setup":
+			_setup_turn()
+		"l2_dev":
+			_my_roll(func():
+				var cost: Array = game.cost_of(ME, "dev")
+				_top_up(ME, cost)
+				_say("Entwicklungskarten kosten %s. Sie bringen Wächter (gegen den Sturm), Fortschritt oder geheime Siegpunkte. Gekaufte Karten spielst du frühestens im nächsten Zug aus." % Res.describe(cost))
+				_pictures([{"icon": "schild", "text": "Wächter"}, {"icon": "strasse", "text": "2 Straßen"},
+					{"icon": "fund", "text": "Fund"}, {"icon": "handel", "text": "Monopol"}, {"icon": "stern", "big": "1", "text": "Siegpunkt"}],
+					[{"id": "dev", "text": "Karte kaufen", "icon": "karte_kaufen"}], func(_id):
+						var r: Dictionary = game.buy_dev()
+						if _ok(r):
+							var t: String = me.dev_cards[-1].type
+							hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 4.0)
+							_goto("l2_trade")))
+		"l2_trade":
+			var give := Res.empty()
+			give[Res.WOOL] = 1
+			var want := Res.empty()
+			want[Res.ORE] = 1
+			_top_up(ME, give)
+			_top_up(BOT, want)
+			_say("Handel mit Mitspielern: Du bietest Karten an und nennst, was du dafür willst. Der andere nimmt an oder lehnt ab – hier der Computer.")
+			_pictures([{"icon": "res:%d" % Res.WOOL, "big": "1", "text": "gibst du"}, {"icon": "pfeil", "text": ""},
+				{"icon": "res:%d" % Res.ORE, "big": "1", "text": "bekommst du"}],
+				[{"id": "offer", "text": "1 Wolle gegen 1 Erz anbieten", "icon": "handel"}], func(_id):
+					if _ok(game.propose_trade(BOT, give, want)):
+						_clear()
+						_say("%s überlegt …" % _name(BOT))
+						_later(func():
+							_ok(game.respond_trade(true))
+							hud.toast("%s nimmt an: 1 Wolle gegen 1 Erz." % _name(BOT), 3.0)
+							_refresh()
+							_say("Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.")
+							_menu([{"id": "end", "text": "Zug beenden", "icon": "sanduhr"}], func(_id2):
+								_trim_hands()
+								_ok(game.end_turn())
+								_goto("l2_bot"))))
+		"l2_bot":
+			_say("%s ist am Zug: Der Computer würfelt, baut und handelt selbst. Was er tut, steht im Protokoll." % _name(BOT))
+			hud.set_hint_keys(kind, "Der Computer spielt … · +: Pause")
+			_bot_turn(func(): _goto("l2_seven"))
+		"l2_seven":
+			_trim_hands()
+			var extra := Res.empty()
+			extra[Res.WOOD] = me.res[Res.WOOD] + 3
+			extra[Res.BRICK] = me.res[Res.BRICK] + 3
+			extra[Res.GRAIN] = me.res[Res.GRAIN] + 3
+			_top_up(ME, extra)
+			_say("Bei einer 7: Wer mehr als %d Karten hat, wirft die Hälfte ab. Du hast jetzt %s – würfle." % [game.discard_limit(ME), UiTheme.cards(me.card_count())])
+			_auto_roll(7, func():
+				game.roll(7)
+				_refresh()
+				_seven_flow())
+		"l2_titles":
+			_say("Titel: Die längste Straße (mindestens %d am Stück) und die größte Rittermacht (mindestens %d Wächter ausgespielt) bringen je %d Punkte – bis jemand mehr hat." % [
+				int(game.cfg.get("longest_road_min", 5)), int(game.cfg.get("largest_army_min", 3)), int(game.cfg.get("bonus_points", 2))])
+			_pictures([{"icon": "strasse", "big": "%d+" % int(game.cfg.get("longest_road_min", 5)), "text": "Längste Straße"},
+				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"},
+				{"icon": "schild", "big": "%d+" % int(game.cfg.get("largest_army_min", 3)), "text": "Rittermacht"},
+				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"}],
+				[{"id": "next", "text": "Weiter"}], func(_id): _goto("l2_win"))
+		"l2_win":
+			_say("Siegbedingung: Sobald du in deinem Zug %d Punkte hast, gewinnst du sofort. Siegpunktkarten zählen von selbst. Du hast jetzt %d." % [_win_points(), game.total_vp(ME)])
+			_pictures([{"icon": "siedlung", "big": "1", "text": "Siedlung"}, {"icon": "stadt", "big": "2", "text": "Stadt"},
+				{"icon": "stern", "big": "1", "text": "Punktkarte"}, {"icon": "schild", "big": "2", "text": "Titel"},
+				{"icon": "haken", "big": "%d" % _win_points(), "text": "Sieg"}],
+				[{"id": "end", "text": "Zug beenden", "icon": "sanduhr"}], func(_id):
+					_trim_hands()
+					_ok(game.end_turn())
+					_goto("l2_done"))
+		"l2_done":
+			_say("Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!")
+			_menu([{"id": "menu", "text": "Zum Hauptmenü"}], func(_id): finished.emit())
+
+
+func _win_points() -> int:
+	return int(game.cfg.get("win_points", 10))
+
+
+## Aufbauphase: der Lernende setzt Siedlung und Straße selbst, der Computer seine dazwischen (Reihenfolge
+## hin und zurück: du, Computer, Computer, du).
+func _setup_turn() -> void:
+	_refresh()
+	if not game.is_setup():
+		_goto("l2_dev")
+		return
+	if game.active != ME:
+		_say("Aufbau: Jetzt setzt %s Siedlung und Straße. Die Reihenfolge läuft hin und zurück – der Letzte setzt zweimal hintereinander." % _name(BOT))
+		_bot_step(_setup_turn)
+		return
+	var mine := 0
+	for v in game.buildings:
+		if game.buildings[v].player == ME:
+			mine += 1
+	if game.phase == P.SETUP_SETTLEMENT:
+		if mine == 0:
+			_say("Aufbau: Setze deine erste Siedlung auf eine Ecke. Gut sind Ecken an Feldern mit 6 oder 8 und an verschiedenen Rohstoffen. Siedlungen brauchen 2 Kanten Abstand.")
+		else:
+			_say("Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.")
+		_pick("vertex", game.valid_settlement_spots(ME), func(v):
+			if _ok(game.place_setup_settlement(v)):
+				_setup_turn())
+	else:
+		_say("Und eine Straße an diese Siedlung.")
+		_pick("edge", game.valid_road_spots(ME), func(e):
+			if _ok(game.place_setup_road(e)):
+				_setup_turn())
+
+
+## Eigener Wurf mit einer Zahl, die sicher etwas bringt; danach then.
+func _my_roll(then: Callable) -> void:
+	if game.active != ME:
+		_bot_turn(func(): _my_roll(then))
+		return
+	_say("Dein Zug: Würfle.")
+	_auto_roll(_good_number(), func():
+		game.roll(_good_number())
+		_refresh()
+		then.call())
+
+
+## Abwurf, Sturm und Ziehen nach der 7.
+func _seven_flow() -> void:
+	_refresh()
+	match game.phase:
+		P.DISCARD:
+			var p: int = game.discarding_player()
+			if p != ME:
+				_bot_step(_seven_flow)
+				return
+			var need: int = game.discard_needed[ME]
+			var picker = ResPicker.new()
+			picker.kind = kind
+			picker.setup_counts("Wirf %d Karten ab" % need, game.players[ME].res.duplicate(), need, false)
+			picker.confirmed.connect(func(counts):
+				if _ok(game.discard(ME, counts)):
+					_seven_flow())
+			_widget = picker
+			hud.set_action(picker)
+			_say("Du hast %s – wirf %d ab. Links/Rechts wählt den Rohstoff, Hoch/Runter die Menge, A bestätigt." % [UiTheme.cards(game.players[ME].card_count()), need])
+			hud.set_hint_keys(kind, "Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause")
+		P.MOVE_STORM:
+			_say("Jetzt versetzt du den Sturm: Sein Feld liefert nichts. Am besten auf ein Feld des Computers.")
+			_pick("hex", _storm_targets(), func(h):
+				if _ok(game.move_storm(h)):
+					_seven_flow())
+		P.STEAL:
+			_ok(game.steal(BOT))
+			_seven_flow()
+		_:
+			_goto("l2_titles")
+
+
+## Spielt den Computerzug, bis du wieder würfeln musst; danach then.
+func _bot_turn(then: Callable) -> void:
+	_refresh()
+	if game.phase == P.GAME_OVER:
+		_goto("l2_done")
+		return
+	if game.active == ME and game.phase == P.ROLL:
+		then.call()
+		return
+	if Bot.actor(game) == ME:
+		# Sicherheitsnetz: Muss der Lernende während des Computerzugs abwerfen, erledigt das die Kulisse.
+		_trim_after_seven()
+		if Bot.actor(game) == ME and game.phase == P.TRADE_PENDING:
+			game.respond_trade(false)
+	_bot_step(func(): _bot_turn(then))
+
+
+## Eine Computer-Aktion nach kurzer Pause (verfällt, wenn der Schritt inzwischen gewechselt hat).
+func _bot_step(then: Callable) -> void:
+	var token := _bot_token
+	_later(func():
+		if token != _bot_token or game == null:
+			return
+		if Bot.actor(game) != ME:
+			_bot.step(game)
+		then.call())
+
+
+## Ruft f nach bot_delay auf. Der Timer hängt am Tutorial: Verlässt man es vorher, verfällt der Aufruf.
+## Während der Pause wird gewartet.
+func _later(f: Callable) -> void:
+	if bot_delay <= 0.0:
+		f.call_deferred()
+		return
+	var t := Timer.new()
+	t.one_shot = true
+	t.wait_time = bot_delay
+	add_child(t)
+	t.timeout.connect(func():
+		t.queue_free()
+		if is_paused():
+			_later(f)
+		else:
+			f.call())
+	t.start()
+
+
+## Menü mit Bildtafel darüber (Bilder statt Erklärtext).
+func _pictures(tiles: Array, items: Array, on_pick: Callable) -> void:
+	var panel := PictureMenu.new()
+	var m := _make_menu(items, on_pick)
+	# Rechts sind nur gut 360 px Platz (Hud, dialogs_right): Menü samt Rahmen passt hinein.
+	m.custom_minimum_size.x = PICTURE_MENU_W
+	panel.setup(PictureRow.make(tiles), m)
+	_widget = panel
+	hud.set_action(panel)
+	hud.set_hint_keys(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+
+
+const PICTURE_MENU_W := 300.0
+
+
+## Bildtafel + Menü als ein Widget: Eingaben und Maus gehen an das Menü.
+class PictureMenu extends PanelContainer:
+	var menu: Control
+
+	func setup(pictures: Control, m: Control) -> void:
+		menu = m
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 10)
+		add_child(box)
+		box.add_child(pictures)
+		box.add_child(m)
+
+	func handle(cmd: StringName) -> void:
+		menu.handle(cmd)
+
+	func hover(pos: Vector2) -> StringName:
+		return menu.hover(pos)
 
 
 ## Zugbeginn wie im Spiel: die Würfel schweben in der Mitte, A wirft sie (jeder Controller darf), die
@@ -356,12 +647,17 @@ func _clear() -> void:
 
 
 func _menu(items: Array, on_pick: Callable) -> void:
-	var m = MenuList.new()
-	m.setup("", items, false)
-	m.confirmed.connect(on_pick)
+	var m := _make_menu(items, on_pick)
 	_widget = m
 	hud.set_action(m)
 	hud.set_hint_keys(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+
+
+func _make_menu(items: Array, on_pick: Callable) -> Control:
+	var m = MenuList.new()
+	m.setup("", items, false)
+	m.confirmed.connect(on_pick)
+	return m
 
 
 func _pick(kind: String, ids: Array, on_pick: Callable) -> void:

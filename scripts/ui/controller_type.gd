@@ -38,7 +38,7 @@ const POSITION_NINTENDO := {&"accept": 1, &"back": 2, &"x": 3, &"y": 0}
 ## Tastatur: Beschriftung der Taste je Befehl (siehe InputRouter.KEYS).
 const KEY_LABELS := {
 	&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"start": "Tab",
-	&"lb": "Q", &"rb": "E", &"left": "⯇", &"right": "⯈", &"up": "⯅", &"down": "⯆",
+	&"lb": "Q", &"rb": "E", &"lt": "H", &"rt": "N", &"left": "⯇", &"right": "⯈", &"up": "⯅", &"down": "⯆",
 }
 
 
@@ -151,15 +151,20 @@ static func button_text(kind: String, cmd: StringName) -> String:
 	var table: Dictionary
 	match kind:
 		"keyboard":
-			table = {&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"zoom": "Q/E", &"move": "Pfeiltasten"}
+			table = {&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"zoom": "Q/E", &"move": "Pfeiltasten",
+				&"lt": "H", &"rt": "N"}
 		"pro", "joycon_pair":
-			table = {&"accept": "A", &"back": "B", &"x": "Y", &"y": "X", &"zoom": "L/R", &"move": "Stick/Kreuz"}
+			table = {&"accept": "A", &"back": "B", &"x": "Y", &"y": "X", &"zoom": "L/R", &"move": "Stick/Kreuz",
+				&"lt": "ZL", &"rt": "ZR"}
 		"joycon_l", "joycon_r":
-			table = {&"accept": "Rechts", &"back": "Unten", &"x": "Links", &"y": "Oben", &"zoom": "SL/SR", &"move": "Stick"}
+			table = {&"accept": "Rechts", &"back": "Unten", &"x": "Links", &"y": "Oben", &"zoom": "SL/SR", &"move": "Stick",
+				&"lt": "–", &"rt": "–"}
 		"playstation":
-			table = {&"accept": "Kreuz", &"back": "Kreis", &"x": "Quadrat", &"y": "Dreieck", &"zoom": "L1/R1", &"move": "Stick/Steuerkreuz"}
+			table = {&"accept": "Kreuz", &"back": "Kreis", &"x": "Quadrat", &"y": "Dreieck", &"zoom": "L1/R1", &"move": "Stick/Steuerkreuz",
+				&"lt": "L2", &"rt": "R2"}
 		_:
-			table = {&"accept": "A", &"back": "B", &"x": "X", &"y": "Y", &"zoom": "LB/RB", &"move": "Stick/Kreuz"}
+			table = {&"accept": "A", &"back": "B", &"x": "X", &"y": "Y", &"zoom": "LB/RB", &"move": "Stick/Kreuz",
+				&"lt": "LT", &"rt": "RT"}
 	return table.get(cmd, str(cmd))
 
 
@@ -168,9 +173,10 @@ static func button_text(kind: String, cmd: StringName) -> String:
 ## „A: setzen · +: Pause“ -> „Enter: setzen · Tab: Pause“.
 static func hint_text(kind: String, text: String) -> String:
 	if _hint_re == null:
-		_hint_re = RegEx.create_from_string("(?<![\\wÄÖÜäöüß+])(?<!z\\. )(Stick/Kreuz|LB/RB|A|B|X|Y|\\+)(?=[\\s:,·)]|\\.(?:\\s|$)|$)")
+		_hint_re = RegEx.create_from_string("(?<![\\wÄÖÜäöüß+])(?<!z\\. )(Stick/Kreuz|LB/RB|LT|RT|A|B|X|Y|\\+)(?=[\\s:,·)]|\\.(?:\\s|$)|$)")
 	var re := _hint_re
-	var map := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom", "Stick/Kreuz": &"move"}
+	var map := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom", "Stick/Kreuz": &"move",
+		"LT": &"lt", "RT": &"rt"}
 	var out := ""
 	var at := 0
 	for m in re.search_all(text):
@@ -181,7 +187,7 @@ static func hint_text(kind: String, text: String) -> String:
 
 ## Tasten der Grundschreibweise (Hinweistexte) -> Befehl für ButtonGlyph.
 const HINT_KEYS := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom",
-	"Stick/Kreuz": &"move", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8"}
+	"Stick/Kreuz": &"move", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8", "LT": &"lt", "RT": &"rt"}
 
 
 ## Zerlegt einen Hinweis in der Grundschreibweise („A: setzen · LB/RB: Zoom · +: Pause“) in

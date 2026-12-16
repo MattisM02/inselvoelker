@@ -51,7 +51,7 @@ func _label() -> String:
 		return ControllerType.KEY_LABELS.get(cmd, ControllerType.button_text(kind, cmd))
 	if cmd == &"start":
 		return ControllerType.start_label(kind)
-	if cmd == &"zoom":
+	if cmd == &"zoom" or cmd == &"lt" or cmd == &"rt":
 		return ControllerType.button_text(kind, cmd)
 	return str(cmd).to_upper()
 

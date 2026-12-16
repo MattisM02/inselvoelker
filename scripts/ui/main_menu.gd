@@ -50,6 +50,7 @@ var page := "main"
 var _index := 0
 var _buttons: Array = []
 var _title_box: VBoxContainer
+var _ribbon: Control
 var _center: CenterContainer
 var _main_box: VBoxContainer
 var _widget: Control
@@ -113,6 +114,7 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("outline_size", 14)
 	_title_box.add_child(title)
 	var ribbon := CenterContainer.new()
+	_ribbon = ribbon
 	_title_box.add_child(ribbon)
 	var band := PanelContainer.new()
 	band.add_theme_stylebox_override("panel", UITheme.ribbon_box())
@@ -147,6 +149,10 @@ func _build_ui() -> void:
 
 
 func _set_widget(w: Control) -> void:
+	# Die Optionen sind die höchste Tafel: dort entfällt das Untertitel-Band, damit die Fußzeile auch
+	# bei 1280×720 im Bild bleibt.
+	if _ribbon != null:
+		_ribbon.visible = page != "options"
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_box)

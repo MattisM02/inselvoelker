@@ -206,7 +206,16 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 		_launch.call_deferred(seats, options, chosen))
 
 
+## Normale Partien spielen im Tempo aus den Optionen; die Testpartie bringt ihr eigenes mit.
+func _with_speed(options: Dictionary) -> Dictionary:
+	var out := options.duplicate()
+	if not out.get("test", false):
+		out["speed"] = str(settings.get("bot_speed", "normal"))
+	return out
+
+
 func _launch(seats: Array, options: Dictionary, slot: int) -> void:
+	options = _with_speed(options)
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
@@ -257,14 +266,17 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	var opts: Dictionary = data.get("options", {})
 	_game.finished.connect((_show_menu if opts.get("test", false) or opts.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
-	_game.start_loaded(seats, data, slot)
+	var loaded := data.duplicate()
+	loaded["options"] = _with_speed(opts)
+	_game.start_loaded(seats, loaded, slot)
 
 
-func _start_tutorial() -> void:
+func _start_tutorial(lesson := 1) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
 	_tutorial = Tutorial.new()
 	add_child(_tutorial)
 	_tutorial.finished.connect(_show_menu.call_deferred)
-	_tutorial.start()
+	_tutorial.lesson_requested.connect(func(n: int): _start_tutorial.call_deferred(n))
+	_tutorial.start(Tutorial.DEFAULT_SEED, lesson)

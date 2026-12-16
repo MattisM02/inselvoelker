@@ -1633,7 +1633,7 @@ const TEST_SETTINGS := "user://test_settings.cfg"
 func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "fehlende Datei -> Standard")
-	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "board": "riesig"}
+	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "board": "riesig", "bot_speed": "fast"}
 	eq(Settings.save_settings(s, TEST_SETTINGS), OK, "speichern")
 	eq(Settings.load_settings(TEST_SETTINGS), s, "laden = gespeichert")
 	var bad := Settings.sanitize({"music": 99, "sfx": -4, "hold_to_show": "ja", "board": "winzig"})
@@ -1684,15 +1684,18 @@ func test_options_list() -> void:
 	o.handle(&"left")
 	o.handle(&"left")
 	eq(o.values.board, "riesig", "Brett rückwärts im Kreis")
-	o.handle(&"up")
-	o.handle(&"up")
-	o.handle(&"up")
-	o.handle(&"up")
+	o.handle(&"down")
+	eq(o.current_row(), "bot_speed", "Zeile Tempo der Computer")
+	o.handle(&"left")
+	eq(o.values.bot_speed, "slow", "Tempo: links = langsamer")
+	eq(o.value_text("bot_speed"), "⯇ Langsam ⯈", "Tempo als Wort")
+	for k in 5:
+		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
 	eq(got.size(), 1, "Zurück schließt")
 	if got.size() == 1:
-		eq(got[0], {"music": 0, "sfx": 5, "hold_to_show": true, "board": "riesig"}, "Werte beim Schließen")
+		eq(got[0], {"music": 0, "sfx": 5, "hold_to_show": true, "board": "riesig", "bot_speed": "slow"}, "Werte beim Schließen")
 	o.handle(&"back")
 	eq(got.size(), 2, "B schließt ebenfalls")
 	o.free()
@@ -3067,6 +3070,14 @@ func test_hint_text() -> void:
 	eq(pairs[3].keys, [&"zoom"], "LB/RB -> Zoom")
 	eq(pairs[4].keys, [&"start"], "+ -> Start")
 	eq(ControllerType.hint_pairs("+ oder B: weiter · X / F8: Testhilfen")[1].keys, [&"x", &"F8"], "mehrere Tasten")
+	# Schnelltasten LT/RT (Tastatur H/N): Tastenbild je Gerät.
+	eq(ControllerType.hint_pairs("LT: Handeln · RT: zu „Zug beenden“")[0].keys, [&"lt"], "LT als Taste erkannt")
+	eq(ControllerType.hint_pairs("LT: Handeln · RT: zu „Zug beenden“")[1].keys, [&"rt"], "RT als Taste erkannt")
+	eq(ControllerType.button_text("keyboard", &"lt"), "H", "Tastatur: H = Handeln")
+	eq(ControllerType.button_text("keyboard", &"rt"), "N", "Tastatur: N = Zug beenden")
+	eq(ControllerType.button_text("playstation", &"rt"), "R2", "PlayStation: R2")
+	eq(ControllerType.button_text("pro", &"lt"), "ZL", "Nintendo: ZL")
+	eq(ControllerType.hint_text("xbox", "LT: Handeln"), "LT: Handeln", "Xbox: LT")
 	var plain: Array = ControllerType.hint_pairs("Der Computer spielt … · +: Pause")
 	check(plain[0].keys.is_empty() and plain[0].text == "Der Computer spielt …", "Text ohne Taste bleibt Text")
 	var KH = load("res://scripts/ui/key_hints.gd")
