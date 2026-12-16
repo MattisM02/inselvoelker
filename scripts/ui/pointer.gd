@@ -32,9 +32,15 @@ static func index_at(container: Control, pos: Vector2) -> int:
 ## Zeile „Name … ⯇ Wert ⯈“ (Optionen, Testpartie): Klick auf die linke Hälfte des Werts heißt „links“
 ## (verringern), sonst „accept“ (wie A: erhöhen, umschalten, auslösen).
 static func value_row_cmd(row: Control, pos: Vector2) -> StringName:
-	if row == null or row.get_child_count() == 0 or row.get_child(0).get_child_count() < 2:
+	if row == null or row.get_child_count() == 0:
 		return &"accept"
-	var val: Control = row.get_child(0).get_child(1)
+	# Zeile > Inhalt (HBox), ggf. in einem festen Platzhalter (UITheme.fixed_slot) > [Name, Wert].
+	var line: Node = row.get_child(0)
+	if not (line is HBoxContainer) and line.get_child_count() > 0:
+		line = line.get_child(0)
+	if line.get_child_count() < 2:
+		return &"accept"
+	var val: Control = line.get_child(1)
 	if not (val is Label) or val.text == "" or not over(val, pos):
 		return &"accept"
 	var mid := val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.5, 0)

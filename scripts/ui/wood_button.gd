@@ -1,15 +1,16 @@
 extends PanelContainer
-## Holzknopf für Menüs (Designkonzept v2, Abschnitt 6 „Knopf“). Kein Godot-Fokus: der Besitzer setzt
-## focused und ruft press() auf. Fokus: Goldrand, Skala 1,06 in 90 ms, Zeiger links.
-## Druck: Skala 0,96 und 2 px tiefer in 60 ms, federt in 120 ms zurück.
+## Holzknopf für Menüs (Designkonzept v2, Abschnitt 6 „Knopf“) – Basisknopf des UI-Kits. Kein Godot-Fokus:
+## der Besitzer setzt focused und ruft press() auf.
+## Feste Knöpfe (Regel von Mattis, docs/stil.md): Lage und Größe ändern sich nie – weder durch Fokus/Hover
+## noch durch Druck oder Text. Fokus: Goldrand mit Schein und Zeiger links (gezeichnet, ohne Layout);
+## Druck: kurz dunkler, Schrift 2 px tiefer (nur innerhalb der Fläche). Text wird verkleinert/gekürzt.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-const FOCUS_SCALE := 1.06
-const FOCUS_TIME := 0.09
-const PRESS_SCALE := 0.96
 const PRESS_TIME := 0.06
 const RELEASE_TIME := 0.12
+const PRESS_SHADE := Color(0.82, 0.78, 0.74)
+const FONT_SIZE := 26
 
 var id := ""
 var focused := false:
@@ -34,15 +35,14 @@ func _init() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.add_theme_font_override("font", UITheme.font_bold())
-	_label.add_theme_font_size_override("font_size", 26)
 	add_child(_label)
-	resized.connect(func(): pivot_offset = size * 0.5)
+	UITheme.fit_text(_label, FONT_SIZE, 18)
 	_apply_focus(false)
 
 
 func setup(item_id: String, text: String) -> void:
 	id = item_id
-	_label.text = text
+	UITheme.set_fit_text(_label, text)
 
 
 func text() -> String:
@@ -52,13 +52,6 @@ func text() -> String:
 func _apply_focus(animate: bool) -> void:
 	add_theme_stylebox_override("panel", _focus if focused else _normal)
 	_label.add_theme_color_override("font_color", UITheme.GOLD.lerp(UITheme.PARCHMENT, 0.35) if focused else UITheme.PARCHMENT)
-	var target := Vector2.ONE * (FOCUS_SCALE if focused else 1.0)
-	_kill()
-	if animate and is_inside_tree():
-		_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_tween.tween_property(self, "scale", target, FOCUS_TIME)
-	else:
-		scale = target
 	queue_redraw()
 
 
@@ -67,11 +60,11 @@ func press() -> void:
 	_kill()
 	if not is_inside_tree():
 		return
-	var base := Vector2.ONE * (FOCUS_SCALE if focused else 1.0)
+	modulate = Color.WHITE
 	_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "scale", Vector2.ONE * PRESS_SCALE, PRESS_TIME)
+	_tween.tween_property(self, "modulate", PRESS_SHADE, PRESS_TIME)
 	_tween.parallel().tween_property(_label, "position:y", _label.position.y + 2.0, PRESS_TIME)
-	_tween.tween_property(self, "scale", base, RELEASE_TIME).set_trans(Tween.TRANS_BACK)
+	_tween.tween_property(self, "modulate", Color.WHITE, RELEASE_TIME)
 	_tween.parallel().tween_property(_label, "position:y", _label.position.y, RELEASE_TIME)
 
 

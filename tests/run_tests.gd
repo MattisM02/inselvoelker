@@ -75,12 +75,13 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text", "test_open_resources", "test_dice_column_and_coins",
-		"test_mouse_scene",
+		"test_mouse_scene", "test_layout_scene",
 	]
-	# RUN_TESTS_ONLY=test_a,test_b: nur diese Tests (z. B. um ein Leck einzugrenzen).
-	var only := OS.get_environment("RUN_TESTS_ONLY")
-	if only != "":
-		tests.assign(tests.filter(func(t): return t in only.split(",")))
+	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			var only := arg.trim_prefix("--only=").split(",")
+			tests.assign(tests.filter(func(t): return t in only))
 	for t in tests:
 		_current = t
 		var before := failed
@@ -3186,6 +3187,20 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+## Feste Knöpfe (Regel von Mattis): tests/layout_test.tscn prüft alle Bildschirme auf 0 px Verschiebung bei
+## Hover, Fokuswechsel und Textänderung.
+func test_layout_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/layout_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("LAYOUT_TEST Ergebnis"), "Layout-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "layout_test: " + line.strip_edges())
+	eq(code, 0, "layout_test.tscn Exit-Code")
 
 
 # --- Spielstände ---------------------------------------------------------------------

@@ -505,6 +505,93 @@ static func button_box(state := "normal", radius := 10) -> StyleBoxFlat:
 	return s
 
 
+## Feste Knöpfe (Regel, docs/stil.md): Text darf einen Knopf nie größer machen oder verschieben. Das Label
+## meldet keine Mindestbreite mehr (clip), die Schrift wird bis min_size verkleinert, bis der Text passt,
+## sonst mit „…“ gekürzt. Nach jeder Textänderung fit_text_now() aufrufen (oder set_fit_text benutzen).
+static func fit_text(l: Label, max_size: int, min_size := -1) -> void:
+	l.set_meta("fit_max", max_size)
+	l.set_meta("fit_min", min_size if min_size > 0 else maxi(10, int(round(max_size * 0.7))))
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	# Höhe der vollen Schriftgröße reservieren: kleinere Schrift ändert die Zeilenhöhe nicht.
+	var font := l.get_theme_font("font")
+	if font != null:
+		l.custom_minimum_size.y = maxf(l.custom_minimum_size.y, ceilf(font.get_height(max_size)))
+	if not l.resized.is_connected(fit_text_now.bind(l)):
+		l.resized.connect(fit_text_now.bind(l))
+	fit_text_now(l)
+
+
+static func fit_text_now(l: Label) -> void:
+	if not l.has_meta("fit_max"):
+		return
+	var hi: int = l.get_meta("fit_max")
+	var lo: int = l.get_meta("fit_min")
+	var font := l.get_theme_font("font")
+	var w := l.size.x
+	var fs := hi
+	if font != null and w > 1.0:
+		while fs > lo and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+			fs -= 1
+	l.add_theme_font_size_override("font_size", fs)
+
+
+## Wechselnder Hinweistext in fester Höhe: reserviert so viele Zeilen, wie der längste der möglichen Texte
+## bei Breite width braucht (höchstens max_lines; längere werden mit „…“ gekürzt). So wächst die Tafel nicht,
+## wenn die Auswahl wechselt, und nichts darunter oder daneben verrutscht.
+static func reserve_lines(l: Label, texts: Array, width: float, max_lines := 3) -> void:
+	if not l.is_inside_tree():
+		# Schrift aus dem Thema erst im Baum bekannt: dann nachrechnen (sonst falsche Zeilenhöhe).
+		var again := reserve_lines.bind(l, texts, width, max_lines)
+		if not l.tree_entered.is_connected(again):
+			l.tree_entered.connect(again, CONNECT_ONE_SHOT)
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var lines := 0
+	if font != null:
+		for t in texts:
+			var s := str(t)
+			if s == "":
+				continue
+			var h := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, width, fs).y
+			lines = maxi(lines, ceili(h / font.get_height(fs) - 0.01))
+	lines = mini(lines, max_lines)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.max_lines_visible = maxi(lines, 1)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var line_h := (font.get_height(fs) if font != null else float(fs) * 1.3) + float(l.get_theme_constant("line_spacing"))
+	var target: Control = l
+	if l.get_parent() is Control and not (l.get_parent() is Container):
+		target = l.get_parent()  # fester Platzhalter (fixed_slot)
+	target.custom_minimum_size.y = ceilf(line_h * lines) + 2.0
+	target.visible = lines > 0
+
+
+## Fester Platzhalter: ein schlichtes Control (gibt die Mindestgröße seines Inhalts nicht weiter) mit fester
+## Höhe; child füllt ihn. Für Zeilen mit wechselndem Inhalt (Hinweise, Tastenzeilen), die nichts verschieben dürfen.
+static func fixed_slot(child: Control, height: float) -> Control:
+	var slot := Control.new()
+	slot.name = "Fest_" + str(child.name)
+	slot.custom_minimum_size.y = height
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	child.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot.add_child(child)
+	return slot
+
+
+## Feste Zeilenhöhe für Listenzeilen (Menüs, Optionen, Testpartie): Symbole aus Ersatzschriften oder
+## Medaillons ändern die Höhe einer Zeile nicht.
+const ROW_H := 42.0
+const ROW_H_ICON := 50.0
+
+
+## Text setzen und sofort einpassen.
+static func set_fit_text(l: Label, text: String) -> void:
+	l.text = text
+	fit_text_now(l)
+
+
 ## Hervorgehobener Hauptknopf (z. B. „Zug beenden“): Messingfläche, Tintenschrift.
 static func primary_box(state := "normal", radius := 10) -> StyleBoxFlat:
 	var key := "prim|%s|%d" % [state, radius]

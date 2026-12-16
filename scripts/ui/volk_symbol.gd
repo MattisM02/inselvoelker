@@ -17,6 +17,13 @@ var outline: Color = Color("#1b120b"):
 		outline = value
 		queue_redraw()
 
+## Gezeichnete Größe relativ zur Fläche (1 = ganz): so kann ein Symbol kleiner wirken, ohne dass sich seine
+## Fläche und damit die Lage der Nachbarn ändert (feste Knöpfe/Leisten).
+var fill := 1.0:
+	set(value):
+		fill = value
+		queue_redraw()
+
 
 func _init() -> void:
 	custom_minimum_size = Vector2(28, 28)
@@ -29,7 +36,7 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
-	var s := minf(size.x, size.y)
+	var s := minf(size.x, size.y) * fill
 	if s <= 2.0:
 		return
 	var w := maxf(2.0, s * 0.09)

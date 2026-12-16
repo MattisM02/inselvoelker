@@ -71,12 +71,12 @@ func _init() -> void:
 	_hint.add_theme_font_size_override("font_size", 18)
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_hint)
+	box.add_child(UITheme.fixed_slot(_hint, 0))
 	_keys = HBoxContainer.new()
 	_keys.name = "Tasten"
 	_keys.alignment = BoxContainer.ALIGNMENT_CENTER
 	_keys.add_theme_constant_override("separation", 6)
-	box.add_child(_keys)
+	box.add_child(UITheme.fixed_slot(_keys, 30))
 
 
 func setup(current: Dictionary) -> void:
@@ -174,20 +174,24 @@ func _render() -> void:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
-		row.add_child(line)
+		# Inhalt in festem Platzhalter: Schriftzeichen aus Ersatzschriften (⯇ ✎) ändern die Zeilenhöhe nicht.
+		row.add_child(UITheme.fixed_slot(line, UITheme.ROW_H - 8.0))
 		var name_l := Label.new()
 		name_l.text = LABELS[key]
-		name_l.add_theme_font_size_override("font_size", 22)
+		name_l.add_theme_font_size_override("font_size", 21)
+		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var val_l := Label.new()
 		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", 22)
+		val_l.add_theme_font_size_override("font_size", 21)
+		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
 	var h: Array = HINTS[current_row()]
+	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), custom_minimum_size.x - 60.0)
 	_hint.text = ControllerType.hint_text(kind, h[0])
-	_hint.visible = h[0] != ""
+
 	KeyHints.fill(_keys, kind, h[1], 24.0, 18)

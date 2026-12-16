@@ -66,35 +66,39 @@ if ($missing) {
     else { throw "Exportvorlagen fehlen in $TemplateDir ($($missing -join ', ')). Mit -InstallTemplates erneut starten." }
 }
 
-# Godot schreibt Warnungen (z. B. Leck-Hinweise beim Beenden) nach stderr. In PowerShell 5.1 würde das mit
-# ErrorActionPreference = Stop als Fehler abbrechen: hier zählt nur der Exit-Code, stderr wird mitgelesen.
+# Godot schreibt Warnungen (z. B. Lecks beim Beenden) nach stderr. Unter $ErrorActionPreference = "Stop"
+# würde PowerShell das als Fehler werten und abbrechen. Maßgeblich ist nur der Exit-Code: Godot daher mit
+# "Continue" starten, stderr als Text mitnehmen und danach $LASTEXITCODE prüfen.
 function Invoke-Godot {
+    param([string[]]$GodotArgs)
     $old = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $lines = & $Godot @args 2>&1 | ForEach-Object { "$_" }
-    } finally {
-        $ErrorActionPreference = $old
-    }
-    return ,$lines
+        $lines = & $Godot @GodotArgs 2>&1 | ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $old }
+    return [pscustomobject]@{ Code = $code; Lines = @($lines) }
 }
 
 Push-Location $Repo
 try {
     # Importieren (legt .godot/ an, falls neu ausgecheckt).
-    Invoke-Godot --headless --path . --import | Out-Null
+    $r = Invoke-Godot @("--headless", "--path", ".", "--import")
+    if ($r.Code -ne 0) { Write-Warning "Import endete mit Exit-Code $($r.Code) – Export wird trotzdem versucht." }
     if (-not $SkipTests) {
         Write-Host "Logiktests ..."
-        $out = Invoke-Godot --headless --path . --script res://tests/run_tests.gd
-        $code = $LASTEXITCODE
-        $out | Select-String "Ergebnis|FAIL" | ForEach-Object { $_.Line }
-        if ($code -ne 0) { throw "run_tests.gd fehlgeschlagen – kein Export." }
+        $r = Invoke-Godot @("--headless", "--path", ".", "--script", "res://tests/run_tests.gd")
+        $r.Lines | Where-Object { $_ -match "Ergebnis|FAIL|^  - " } | ForEach-Object { Write-Host $_ }
+        if ($r.Code -ne 0) { throw "run_tests.gd fehlgeschlagen (Exit-Code $($r.Code)) – kein Export." }
     }
     New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
     if (Test-Path $Out) { Remove-Item $Out -Force }
     Write-Host "Exportiere nach $Out ..."
-    Invoke-Godot --headless --path . --export-release "Windows Desktop" $Out | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Out)) { throw "Export fehlgeschlagen (Exit-Code $LASTEXITCODE)." }
+    $r = Invoke-Godot @("--headless", "--path", ".", "--export-release", "Windows Desktop", $Out)
+    if ($r.Code -ne 0 -or -not (Test-Path $Out)) {
+        $r.Lines | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
+        throw "Export fehlgeschlagen (Exit-Code $($r.Code))."
+    }
     $mb = [math]::Round((Get-Item $Out).Length / 1MB, 1)
     Write-Host "Fertig: $Out ($mb MB)"
 } finally { Pop-Location }

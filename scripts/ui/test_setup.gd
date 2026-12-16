@@ -29,6 +29,9 @@ const LABELS := {
 	"start": "Testpartie starten",
 }
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
+## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
+const ROW_H := 38.0
+const ROW_FONT := 19
 const SPEEDS: Array = [["normal", "Normal"], ["fast", "Schnell"]]
 
 ## {mode, opponents, people ("" = Zufall), people2 (zweiter Mensch bei „duo“), speed, board}
@@ -215,6 +218,7 @@ func value_text(key: String) -> String:
 
 func _render() -> void:
 	for c in _list.get_children():
+		_list.remove_child(c)
 		c.queue_free()
 	var shown := rows()
 	_index = clampi(_index, 0, shown.size() - 1)
@@ -223,21 +227,31 @@ func _render() -> void:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
-		row.add_child(line)
+		# Inhalt in festem Platzhalter: Schriftzeichen aus Ersatzschriften (⯇ ✎) ändern die Zeilenhöhe nicht.
+		row.add_child(UITheme.fixed_slot(line, ROW_H - 8.0))
 		var name_l := Label.new()
 		name_l.text = LABELS[key]
 		if str(values.mode) == "duo" and key in ["people", "name"]:
 			name_l.text = "Volk Spieler 1" if key == "people" else "Name Spieler 1"
-		name_l.add_theme_font_size_override("font_size", 22)
+		name_l.add_theme_font_size_override("font_size", ROW_FONT)
+		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var val_l := Label.new()
 		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", 22)
+		val_l.add_theme_font_size_override("font_size", ROW_FONT)
+		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
+	# Feste Tafel: Platz für die meisten Zeilen (Modus „zu zweit“), damit der Moduswechsel nichts verschiebt.
+	var most := ROWS.size()
+	if shown.size() < most:
+		var pad := Control.new()
+		var sep := float(_list.get_theme_constant("separation"))
+		pad.custom_minimum_size.y = (most - shown.size()) * (ROW_H + sep) - sep  # der Platzhalter bringt eine Lücke selbst mit
+		_list.add_child(pad)
 
 
 # --- Plätze zusammenstellen ------------------------------------------------------
