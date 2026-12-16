@@ -54,6 +54,9 @@ func _ready() -> void:
 		if g.turn_number >= 14 and gs.mode == "bot" and g.phase == Game.Phase.MAIN:
 			break
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"board", "rolling":
 				_press(&"accept")
 			"offer":

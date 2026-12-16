@@ -21,6 +21,8 @@ var _main: Node
 
 func _ready() -> void:
 	_clear()
+	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
+	load("res://scripts/core/player_names.gd").path = ""
 	await test_save_continue_to_win()
 	await test_overwrite_and_broken()
 	await test_duo_after_load()
@@ -91,6 +93,9 @@ func _play(gs, cond: Callable, me) -> int:
 		await get_tree().process_frame
 		var g = gs.game
 		match gs.mode:
+			"intro":
+				InputRouter.pressed.emit(gs.intro_device(), &"accept")
+				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"cover":
 				press(&"accept")
 			"board":

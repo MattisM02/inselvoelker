@@ -14,6 +14,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
 
@@ -44,6 +45,8 @@ func _ready() -> void:
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
 	SaveSlots.dir = saves_dir
+	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
+	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	Settings.apply_audio(settings)
 	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
 	BoardView.preload_models()
@@ -228,7 +231,17 @@ func show_assign(slot: int) -> void:
 	add_child(_lobby_layer)
 	var assign = SeatAssign.new()
 	_lobby_layer.add_child(assign)
-	assign.setup(info.data.seats)
+	# Spielernamen aus dem Zustand (ältere Spielstände ohne Namen: Vorschlag „Spieler N“).
+	var players: Array = info.data.get("state", {}).get("players", [])
+	var saved: Array = []
+	for i in info.data.seats.size():
+		var s: Dictionary = info.data.seats[i].duplicate()
+		var pn := ""
+		if i < players.size() and players[i] is Dictionary:
+			pn = str(players[i].get("player_name", ""))
+		s.name = "" if bool(s.get("bot", false)) or pn == "Computer" else pn
+		saved.append(s)
+	assign.setup(saved)
 	assign.cancelled.connect(_show_menu.call_deferred)
 	assign.done.connect(func(seats: Array): _start_loaded.call_deferred(seats, info.data, slot))
 	if assign.all_assigned() or assign.humans().is_empty():

@@ -25,6 +25,9 @@ const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
+const PlayerState = preload("res://scripts/core/player_state.gd")
+const IntroBoard = preload("res://scripts/ui/intro_board.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
@@ -102,6 +105,9 @@ var _bot_fails := 0
 var forced_roll := 0
 ## Speicherplatz dieser Partie (1..4); 0 = nicht speichern (Tutorial, Tests, Speichern abgeschaltet).
 var save_slot := 0
+## Vorstellungs-Tafel vor dem Startwurf (einmal je Partie); null = nicht offen.
+var intro = null
+var _intro_done := false
 var _debug_device := NO_DEVICE
 
 
@@ -122,6 +128,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		ids.append(s.people)
 	var real_seed: int = seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system()) ^ randi()
 	game.setup(cfg, ids, real_seed)
+	_apply_names()
 	# Vor der Startaufstellung würfeln alle um die Reihenfolge (abschaltbar, z. B. für Tests).
 	if bool(opts.get("start_roll", true)):
 		game.begin_start_roll()
@@ -147,6 +154,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 		finished.emit.call_deferred()
 		return str(r.get("err", "Plätze passen nicht."))
 	game = r.game
+	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
 	save_slot = slot
@@ -211,6 +219,28 @@ func _exit_tree() -> void:
 
 # --- Hilfen ---------------------------------------------------------------------
 
+## Spielernamen aus den Plätzen übernehmen: Menschen ihren Namen (sonst „Spieler N“), Computer „Computer“.
+## Ohne Namen in den Plätzen (Tutorial, ältere Tests) bleibt es beim Volksnamen, außer bei Computern.
+func _apply_names() -> void:
+	for i in mini(seats.size(), game.players.size()):
+		if is_bot(i):
+			game.players[i].player_name = PlayerState.BOT_NAME
+		elif seats[i].has("name"):
+			var n := PlayerNames.clean(str(seats[i].name))
+			game.players[i].player_name = n if n != "" else PlayerNames.default_name(i)
+
+
+## Gerät von Platz p in Worten: „Controller 1“, „Tastatur“, „Computer“.
+func device_text(p: int) -> String:
+	if is_bot(p):
+		return "Computer"
+	var dev := int(seats[p].device)
+	if dev == InputRouter.KEYBOARD:
+		return "Tastatur"
+	var pads: Array = InputRouter.connected_joypads()
+	var k := pads.find(dev)
+	return "Controller %d" % ((k if k >= 0 else dev) + 1)
+
 func _name(p: int) -> String:
 	return game.players[p].display_name() if p >= 0 else "niemand"
 
@@ -240,7 +270,7 @@ func save_now() -> String:
 		return "Speichern nicht möglich."
 	var plain: Array = []
 	for i in seats.size():
-		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": _name(i)})
+		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
 	var extra := {}
 	if bot != null:
 		extra = {"bot_seed": bot.rng.seed, "bot_state": bot.rng.state}
@@ -384,6 +414,11 @@ func _advance() -> void:
 		_show_offer()
 		return
 	var p := _required_player()
+	if game.phase == P.START_ROLL and not _intro_done:
+		if _needs_intro():
+			_show_intro()
+			return
+		_intro_done = true
 	if game.phase == P.START_ROLL:
 		# Startwurf: reihum mit dem echten Würfelablauf, ohne Abdeckbild (nichts Geheimes zu sehen).
 		hud.hide_overlay()
@@ -451,6 +486,62 @@ func _advance() -> void:
 	_refresh()
 
 
+## Vorstellung vor dem Startwurf: nur wenn Menschen mitspielen (abschaltbar mit options.intro = false).
+func _needs_intro() -> bool:
+	return bool(options.get("intro", true)) and _has_human()
+
+
+func _has_human() -> bool:
+	for i in seats.size():
+		if not is_bot(i):
+			return true
+	return false
+
+
+func _show_intro() -> void:
+	mode = "intro"
+	mode_player = -1
+	hud.hide_overlay()
+	var list: Array = []
+	for i in game.players.size():
+		var pl = game.players[i]
+		var shared := _shared_device(i)
+		var dt := device_text(i)
+		list.append({"name": "Computer" if pl.is_computer() else pl.short_name(), "people": pl.people_id,
+			"people_name": pl.people_name(), "color": pl.color(), "device": int(seats[i].device), "bot": is_bot(i),
+			"shared": shared, "device_text": ("teilen sich %s" % ("die Tastatur" if dt == "Tastatur" else dt)) if shared else dt})
+	if intro == null:
+		intro = IntroBoard.new()
+		_canvas.add_child(intro)
+	intro.setup(list)
+	hud.set_prompt("Wer spielt mit? Jeder bestätigt mit A.")
+	hud.set_hint("A: bestätigen · +: Pause")
+	_refresh()
+
+
+## Gerät des nächsten Menschen, der die Vorstellung noch bestätigen muss (Tests, Werkzeuge); sonst NO_DEVICE.
+func intro_device() -> int:
+	if intro == null or intro.next_open() < 0:
+		return NO_DEVICE
+	return int(intro.entries[intro.next_open()].device)
+
+
+func _intro_confirm(device: int) -> void:
+	if intro == null or intro.confirm_device(device) < 0:
+		return
+	Audio.play("ready", -4.0)
+	if intro.all_confirmed():
+		_intro_done = true
+		var board = intro
+		intro = null
+		mode = ""
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if is_instance_valid(board):
+				board.queue_free()
+			if is_inside_tree() and game != null:
+				_advance())
+
+
 ## Zugbeginn: die Würfel schweben groß in der Bildmitte, bis der aktive Spieler mit A würfelt (Tastatur:
 ## Leertaste/Enter) oder den Controller schüttelt; KI-Plätze würfeln nach kurzer Pause von selbst.
 func _start_roll(p: int) -> void:
@@ -470,7 +561,8 @@ func _start_roll(p: int) -> void:
 		fx.stage.show_who(p, is_ai(p), order_roll)
 	if is_ai(p):
 		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen; das Banner sagt „Computer würfelt“.
-		hud.set_prompt(("%s (Computer) würfelt um die Reihenfolge\u00a0…" if order_roll else "%s (Computer) würfelt\u00a0…") % _name(p))
+		var who := _name(p) if game.players[p].is_computer() else "%s (Computer)" % _name(p)
+		hud.set_prompt(("%s würfelt um die Reihenfolge\u00a0…" if order_roll else "%s würfelt\u00a0…") % who)
 		_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
 	else:
 		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
@@ -1270,6 +1362,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		view.zoom_by(-BoardView.ZOOM_STEP if cmd == &"rb" else BoardView.ZOOM_STEP)
 		return
 	match mode:
+		"intro":
+			if cmd == &"accept":
+				_intro_confirm(device)
 		"yielding":
 			# Animation: jeder darf beschleunigen. Offene Tafel: nur der aktive Mensch bestätigt (Computer: jeder).
 			if cmd == &"accept" and _device_in_use(device):
