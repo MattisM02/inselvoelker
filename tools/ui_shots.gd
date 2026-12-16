@@ -87,6 +87,19 @@ func _run() -> void:
 	gs._advance()
 	await _frames(150)
 	await _shot("spiel")
+	# Ertrag: „+N“-Schilder an der Spielerspalte (yield_fx aus #41), von Hand angestoßen.
+	var ys = gs.fx.yield_seq
+	ys.scale = 1.0
+	ys.start(6)
+	ys.set_gains([[0, 1, 0, 2, 0], [1, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 1, 0, 1]])
+	for i in 600:
+		await get_tree().process_frame
+		if ys._signs.size() >= 3 and ys._phase != "sum":
+			break
+	await _frames(40)
+	await _shot("ertrag")
+	ys.finish()
+	await _frames(10)
 	# Kosten: Siedlung bezahlbar, Stadt und Karte nicht (fehlende Rohstoffe rot markiert), Stadt gewählt.
 	var keep: Array = g.players[0].res.duplicate()
 	g.players[0].res = [1, 1, 0, 1, 1]

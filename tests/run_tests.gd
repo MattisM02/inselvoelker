@@ -1733,6 +1733,7 @@ func test_hud_kit() -> void:
 		eq(by_res[3].need, 2, "Menge am Symbol")
 		eq(by_res[3].missing(), 0, "vorhandener Rohstoff nicht markiert")
 		eq(by_res[4].missing(), 2, "fehlender Rohstoff mit Fehlmenge")
+	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
 	bar.free()
 	hud.free()

@@ -21,7 +21,8 @@ signal cancelled
 const TILE := Vector2(92, 68)
 const TILE_PRIMARY := Vector2(136, 68)
 const ICON_PX := 32.0
-const COST_PX := 20.0
+const COST_PX := 22.0
+const COST_PX_SMALL := 18.0
 
 var cancellable := false
 ## Controller-Typ des Bedienenden: Tastenbild auf der gewählten Schaltfläche.
@@ -136,14 +137,18 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	if not cost.is_empty():
 		var cr := HBoxContainer.new()
 		cr.alignment = BoxContainer.ALIGNMENT_CENTER
-		cr.add_theme_constant_override("separation", 1)
+		cr.add_theme_constant_override("separation", 0)
 		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cr.name = "Cost"
 		# Je Rohstoff ein Symbol mit Menge; fehlende rot markiert mit Fehlmenge (have = Bestand des Spielers).
 		var have: Array = it.get("have", [])
+		var kinds := 0
+		for r in Res.COUNT:
+			kinds += 1 if int(cost[r]) > 0 else 0
+		var px := COST_PX if kinds <= 3 else COST_PX_SMALL  # vier Rohstoffe (Siedlung) passen so in den Knopf
 		for r in Res.COUNT:
 			if int(cost[r]) > 0:
-				cr.add_child(CostChip.make(r, int(cost[r]), int(have[r]) if r < have.size() else -1, COST_PX))
+				cr.add_child(CostChip.make(r, int(cost[r]), int(have[r]) if r < have.size() else -1, px))
 		v.add_child(cr)
 	# Abklingzeit o. Ä. als Plakette oben rechts.
 	var badge := str(it.get("badge", ""))
@@ -160,7 +165,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	var g = ButtonGlyph.make(kind, &"accept", 20.0)
 	g.name = "Glyph"
 	g.size = g.custom_minimum_size
-	g.position = Vector2(-10, cell.custom_minimum_size.y - 28)
+	g.position = Vector2(-10, -10)  # oben links, damit die Kostenreihe frei bleibt
 	stack.add_child(g)
 	_style_cell(cell, it, selected)
 	return cell

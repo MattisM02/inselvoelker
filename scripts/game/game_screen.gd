@@ -13,6 +13,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -631,7 +632,7 @@ func _main_menu() -> void:
 	if pl.roads_left <= 0:
 		road_why = "keine Straßen mehr übrig"
 	elif not game.can_afford(p, road_cost):
-		road_why = "zu wenig Rohstoffe"
+		road_why = CostChip.missing_text(pl.res, road_cost)
 	elif game.valid_road_spots(p).is_empty():
 		road_why = "kein freier Platz"
 	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "icon": "strasse", "cost": road_cost, "have": pl.res})
@@ -645,7 +646,7 @@ func _main_menu() -> void:
 			set_why = "keine Siedlungen mehr übrig"
 		elif not game.can_afford(p, set_cost) or not game.valid_settlement_spots(p).is_empty():
 			# Gültige Plätze gibt es, aber keiner ist bezahlbar (z. B. Aufpreis abseits der Küste).
-			set_why = "zu wenig Rohstoffe"
+			set_why = CostChip.missing_text(pl.res, set_cost)
 		else:
 			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
 	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
@@ -654,7 +655,7 @@ func _main_menu() -> void:
 	if pl.cities_left <= 0:
 		city_why = "keine Städte mehr übrig"
 	elif not game.can_afford(p, city_cost):
-		city_why = "zu wenig Rohstoffe"
+		city_why = CostChip.missing_text(pl.res, city_cost)
 	elif game.valid_city_spots(p).is_empty():
 		city_why = "keine Siedlung zum Ausbauen"
 	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "icon": "stadt", "cost": city_cost, "have": pl.res})
@@ -663,7 +664,7 @@ func _main_menu() -> void:
 	if game.dev_deck.is_empty():
 		dev_why = "der Stapel ist leer"
 	elif not game.can_afford(p, dev_cost):
-		dev_why = "zu wenig Rohstoffe"
+		dev_why = CostChip.missing_text(pl.res, dev_cost)
 	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why,
 		"hint": "noch %d im Stapel" % game.dev_deck.size(), "icon": "karte_kaufen", "cost": dev_cost, "have": pl.res})
 	var can_bank := false
