@@ -1730,7 +1730,7 @@ const TEST_SETTINGS := "user://test_settings.cfg"
 func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "fehlende Datei -> Standard")
-	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "open_res": false, "board": "riesig", "bot_speed": "fast", "stil_tinyglade": false}
+	var s := {"music": 3, "sfx": 0, "hold_to_show": true, "open_res": false, "board": "riesig", "bot_speed": "fast", "stil": "heute"}
 	eq(Settings.save_settings(s, TEST_SETTINGS), OK, "speichern")
 	eq(Settings.load_settings(TEST_SETTINGS), s, "laden = gespeichert")
 	var bad := Settings.sanitize({"music": 99, "sfx": -4, "hold_to_show": "ja", "board": "winzig"})
@@ -1799,7 +1799,7 @@ func test_options_list() -> void:
 	o.handle(&"accept")
 	eq(got.size(), 1, "Zurück schließt")
 	if got.size() == 1:
-		eq(got[0], {"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig", "bot_speed": "slow", "stil_tinyglade": false}, "Werte beim Schließen")
+		eq(got[0], {"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig", "bot_speed": "slow", "stil": "heute"}, "Werte beim Schließen")
 	o.handle(&"back")
 	eq(got.size(), 2, "B schließt ebenfalls")
 	o.free()
@@ -2579,9 +2579,11 @@ func test_palette_contrast() -> void:
 ## Stil-Prototyp „Tiny-Glade-Stimmung“: Schalter in den Einstellungen (Standard aus), Brett baut in beiden
 ## Stilen und schaltet hin und zurück; Prototyp-Palette bleibt unterscheidbar (Wald am dunkelsten).
 func test_stil_tinyglade() -> void:
-	eq(Settings.defaults().stil_tinyglade, false, "Prototyp standardmäßig aus")
-	eq(Settings.sanitize({"stil_tinyglade": true}).stil_tinyglade, true, "Schalter an bleibt an")
-	eq(Settings.sanitize({"stil_tinyglade": "ja"}).stil_tinyglade, false, "kaputter Wert -> aus")
+	eq(Settings.defaults().stil, "heute", "Prototyp standardmäßig aus")
+	eq(Settings.sanitize({"stil": "lowpoly"}).stil, "lowpoly", "Stil lowpoly bleibt")
+	eq(Settings.sanitize({"stil": "bunt"}).stil, "heute", "unbekannter Stil -> heute")
+	eq(Settings.sanitize({"stil": true}).stil, "heute", "kaputter Wert -> heute")
+	eq([Settings.next_style("heute"), Settings.next_style("tinyglade"), Settings.next_style("lowpoly")], ["tinyglade", "lowpoly", "heute"], "F7 schaltet durch")
 	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
 	var min_de := 999.0
 	for i in land.size():
@@ -2621,7 +2623,20 @@ func test_stil_tinyglade() -> void:
 	var tm: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))
 	eq(tm.get_shader_parameter("organic"), 1.0, "Prototyp: weiche Feldränder")
 	check(int(tm.get_shader_parameter("ao_count")) > 0, "Prototyp: Kontaktschatten unter Requisiten")
-	bv.set_style(false)
+	# Low-Poly: Licht und Stimmung bleiben, dazu Facetten; wenige Büschel, keine Blumen, kein Tilt-Shift, klare Ränder.
+	bv.set_style("lowpoly")
+	var bush := 0
+	for f in bv.find_children("TgTuft*", "MultiMeshInstance3D", true, false):
+		bush += (f as MultiMeshInstance3D).multimesh.instance_count
+	check(bush > 0 and bush < n / 5, "lowpoly: nur wenige Büschel (%d statt %d)" % [bush, n])
+	check(bv.find_children("TgFlower*", "MultiMeshInstance3D", true, false).is_empty(), "lowpoly: keine Blumen")
+	check(bv.camera().attributes == null, "lowpoly: kein Tilt-Shift")
+	var lm: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))
+	eq([lm.get_shader_parameter("organic"), lm.get_shader_parameter("facet"), lm.get_shader_parameter("ao_on")], [0.0, 1.0, 1.0], "lowpoly: klare Ränder, Facetten, Kontaktschatten")
+	eq(bv.terrain_color("pasture"), BoardView.TG_TERRAIN.pasture, "lowpoly: Pastell-Palette")
+	var we2: WorldEnvironment = bv.find_child("Environment", true, false)
+	eq(we2.environment.fog_enabled, true, "lowpoly: sanfter Dunst")
+	bv.set_style("heute")
 	check(bv.find_children("TgTuft*", "MultiMeshInstance3D", true, false).is_empty(), "heute: kein Gras")
 	check(bv.camera().attributes == null, "heute: keine Tiefenunschärfe")
 	var tm2: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))

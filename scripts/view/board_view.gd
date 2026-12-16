@@ -111,9 +111,17 @@ const TERRAIN_COLORS := {
 ## Stil-Prototyp „Tiny-Glade-Stimmung“ (nur Stimmungsreferenz, nichts übernommen): weiches, warmes, tiefes
 ## Sonnenlicht, pastellig-natürliche Palette, weiche Feldränder, Gras und Blumen auf Weide und Wald, klares
 ## ruhiges Wasser, leichte Tilt-Shift-Unschärfe, sanftes Bloom, weichere Figuren. Schalter: Einstellung
-## stil_tinyglade (scripts/core/settings.gd), Startparameter -- --stil=tinyglade, im Spiel F7 (set_style).
-var tinyglade := false
-var _built_tinyglade := false
+## stil (scripts/core/settings.gd), Startparameter -- --stil=<name>, im Spiel F7 (set_style).
+## Stile: "heute", "tinyglade" und "lowpoly" (Low-Poly-Grundform: facettierte Flächen, klare Kanten, wenige
+## facettierte Büschel, facettierte Wellen, kein Tilt-Shift; Licht, Palette und Dunst wie tinyglade).
+var style := "heute"
+var _built_style := "heute"
+## Licht und Stimmung des Prototyps an (tinyglade und lowpoly); setzen schaltet auf "tinyglade" bzw. "heute".
+var tinyglade: bool:
+	get:
+		return style != "heute"
+	set(v):
+		style = "tinyglade" if v else "heute"
 ## Palette des Prototyps: Moosgrün, Sandbeige, weiches Steingrau, gedämpftes Ziegelrot; leicht entsättigt,
 ## Helligkeitsstufen wie heute (Wald dunkel, Lehm und Gebirge mittel, Weide/Acker/Wüste hell).
 const TG_TERRAIN := {
@@ -213,9 +221,9 @@ func build(game) -> void:
 	_game = game
 	_board = game.board
 	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
-	if tinyglade != _built_tinyglade:
+	if style != _built_style:
 		_mat_cache = {}  # Materialien tragen Stil-Parameter
-		_built_tinyglade = tinyglade
+		_built_style = style
 	_sails.clear()
 	for c in get_children():
 		remove_child(c)
@@ -285,8 +293,8 @@ static func dof_range(points: PackedVector3Array, cam_pos: Vector3, fwd: Vector3
 
 
 ## Stil umschalten (Prototyp): baut das Brett mit gleichem Spielstand neu, Zielmarker und Auswahl bleiben.
-func set_style(on: bool) -> void:
-	tinyglade = on
+func set_style(name: String) -> void:
+	style = name
 	if _game == null:
 		return
 	var kind := _target_kind
@@ -298,6 +306,17 @@ func set_style(on: bool) -> void:
 		set_targets(kind, ids, col)
 	if sel >= 0:
 		set_selected(sel, false)
+
+
+## Farbe einer Landschaft im aktuellen Stil.
+## Nur tinyglade: weiche Ränder, dichtes Gras und Blumen, Tilt-Shift.
+func _tg_only() -> bool:
+	return style == "tinyglade"
+
+
+## Low-Poly: facettierte Schattierung (eine Normale je Fläche) für Gelände, Figuren, Requisiten und Wasser.
+func _facet() -> float:
+	return 1.0 if style == "lowpoly" else 0.0
 
 
 ## Farbe einer Landschaft im aktuellen Stil.
@@ -1291,8 +1310,9 @@ func _build_flora() -> void:
 		var avoid: Array = []
 		for e in PROP_LAYOUT.get(terrain, []):
 			avoid.append(e[1])
-		var n := 110 if terrain == "pasture" else 70
-		var flowers := 30 if terrain == "pasture" else 8
+		# Low-Poly: nur wenige facettierte Büschel, keine Blumen.
+		var n := (110 if terrain == "pasture" else 70) if _tg_only() else (7 if terrain == "pasture" else 4)
+		var flowers := (30 if terrain == "pasture" else 8) if _tg_only() else 0
 		var base: Color = TG_GRASS[terrain]
 		for k in n:
 			var p := Vector2.ZERO
@@ -1307,7 +1327,7 @@ func _build_flora() -> void:
 			if not ok:
 				continue
 			var y := TILE_H + relief(terrain, p.x, p.y, terrace)
-			var s := rng.randf_range(0.9, 1.6)
+			var s := rng.randf_range(0.9, 1.6) if _tg_only() else rng.randf_range(1.0, 1.5)
 			var at := _v3(h.pos + p, y - 0.005)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
 			var shade := rng.randi() % 3
@@ -1321,7 +1341,8 @@ func _build_flora() -> void:
 		var flower := TG_FLOWERS.has(col)
 		var key := ("tg_flower_" if flower else "tg_tuft_") + col.to_html()
 		if not groups.has(key):
-			groups[key] = [_shared("tg_flower" if flower else "tg_tuft", _flower_mesh if flower else _tuft_mesh), [], _flora_mat(col)]
+			var tuft: Mesh = _shared("tg_tuft", _tuft_mesh) if _tg_only() else _shared("lp_bush", _bush_mesh)
+			groups[key] = [_shared("tg_flower", _flower_mesh) if flower else tuft, [], _flora_mat(col)]
 		groups[key][1].append(item[0])
 	for key in groups:
 		var list: Array = groups[key][1]
@@ -1347,6 +1368,7 @@ func _flora_mat(col: Color) -> ShaderMaterial:
 		t.shader = PROP_TOON_SHADER
 		t.set_shader_parameter("wind", 0.35)
 		t.set_shader_parameter("soft", 1.0)
+		t.set_shader_parameter("facet", _facet())
 		t.set_shader_parameter("saturation", 0.9)
 		t.set_shader_parameter("albedo", col)
 		_mat_cache[key] = t
@@ -1369,6 +1391,27 @@ static func _tuft_mesh() -> ArrayMesh:
 				st.set_normal(Vector3.UP)
 				st.set_color(Color(0.62, 0.62, 0.6) if k < 2 else Color(1.1, 1.1, 1.06))
 				st.add_vertex(tri[k])
+	return st.commit()
+
+
+## Low-Poly-Büschel: zwei flache, facettierte Kegel (5 Seiten) nebeneinander, unten dunkler.
+static func _bush_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blob in [[Vector3(-0.015, 0, 0.005), 0.042, 0.06], [Vector3(0.025, 0, -0.01), 0.032, 0.045]]:
+		var c: Vector3 = blob[0]
+		var r: float = blob[1]
+		var h: float = blob[2]
+		var top := c + Vector3(0, h, 0)
+		for k in 5:
+			var a0 := k * TAU / 5.0 + 0.3
+			var a1 := a0 + TAU / 5.0
+			var p0 := c + Vector3(cos(a0) * r, 0.006, sin(a0) * r)
+			var p1 := c + Vector3(cos(a1) * r, 0.006, sin(a1) * r)
+			for v in [p1, p0, top]:
+				st.set_color(Color(0.7, 0.7, 0.68) if v != top else Color(1.08, 1.08, 1.04))
+				st.add_vertex(v)
+	st.generate_normals()
 	return st.commit()
 
 
@@ -1555,6 +1598,10 @@ func _build_sea() -> void:
 		m.set_shader_parameter("gloss_rough", 0.32)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
 		m.set_shader_parameter("foam_color", Color("#f1efe4"))
 		m.set_shader_parameter("sand", TG_SAND.lightened(0.12))
+		if style == "lowpoly":
+			# Facettierte, sanfte Wellen: höhere Vertex-Wellen auf dem groben Gitter, eine Normale je Fläche.
+			m.set_shader_parameter("amplitude", 0.07)
+			m.set_shader_parameter("facet", 1.0)
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2067,6 +2114,7 @@ func _toon_mat(src: Material, wind: float, hop := 0.0) -> ShaderMaterial:
 		t.shader = PROP_TOON_SHADER
 		t.set_shader_parameter("wind", wind)
 		t.set_shader_parameter("soft", 1.0 if tinyglade else 0.0)
+		t.set_shader_parameter("facet", _facet())
 		t.set_shader_parameter("hop", hop)
 		if src is BaseMaterial3D:
 			t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
@@ -2290,7 +2338,9 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	if terrain == "mountains":
 		m.set_shader_parameter("snow_h", TILE_H + 0.78 * relief_max(terrain))
 	if tinyglade:
-		m.set_shader_parameter("organic", 1.0)
+		m.set_shader_parameter("organic", 1.0 if _tg_only() else 0.0)
+		m.set_shader_parameter("facet", _facet())
+		m.set_shader_parameter("ao_on", 1.0)
 		m.set_shader_parameter("rim_color", TG_SAND.lerp(col, 0.3))
 		# Kontaktschatten unter den Requisiten (gleiche Lage in jedem Feld dieser Landschaft).
 		var spots := PackedVector3Array()
@@ -2681,7 +2731,7 @@ func _build_camera() -> void:
 	_camera.fov = CAMERA_FOV
 	# Der Blickwinkel bleibt gleich, der Abstand wächst mit dem Brett, damit es immer ganz zu sehen ist.
 	_aim_camera(CAMERA_DIR * _scale(), Vector3(0, 0, 0.7 * _scale()))
-	if tinyglade:
+	if _tg_only():
 		# Leichte Tilt-Shift-Unschärfe: Brettmitte scharf, vorn und hinten weich (Abstände folgen der Kamera).
 		var attr := CameraAttributesPractical.new()
 		attr.dof_blur_far_enabled = true
@@ -3451,6 +3501,7 @@ func _toonify(n: Node3D, tint := Color(1, 1, 1, 0)) -> void:
 				var t := ShaderMaterial.new()
 				t.shader = TOON_SHADER
 				t.set_shader_parameter("soft", 1.0 if tinyglade else 0.0)
+				t.set_shader_parameter("facet", _facet())
 				if src is BaseMaterial3D:
 					t.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 					t.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)

@@ -11,6 +11,13 @@ uniform float wind = 0.0;  // Auslenkung je Höheneinheit (0 = starr)
 uniform float wind_period = 3.2;  // Sekunden
 uniform float calm = 1.0;  // 0,5 während einer Eingabeaufforderung, 0 bei „Bewegung reduzieren“
 uniform float soft = 0.0;  // Stil-Prototyp: matter, pastellig, sanftes Gegenlicht (0 = heute)
+uniform float facet = 0.0;  // Low-Poly: facettierte Bäume, Felsen, Büsche (eine Normale je Fläche)
+
+// Low-Poly: eine Normale je Fläche aus den Bildschirmableitungen (zur Kamera gedreht).
+vec3 flat_normal(vec3 v) {
+	vec3 n = normalize(cross(dFdx(v), dFdy(v)));
+	return n.z < 0.0 ? -n : n;
+}
 uniform float hop = 0.0;  // Schafe: Hüpfer alle 6,5 s (0,3 s hoch), dabei je Hüpfer 20° weitergedreht
 
 void vertex() {
@@ -38,4 +45,7 @@ void fragment() {
 	SPECULAR = mix(0.2, 0.08, soft);
 	RIM = 0.25 * soft;
 	RIM_TINT = 0.6;
+	if (facet > 0.5) {
+		NORMAL = flat_normal(VERTEX);
+	}
 }

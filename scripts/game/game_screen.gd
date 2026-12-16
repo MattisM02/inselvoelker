@@ -218,7 +218,7 @@ func _begin() -> void:
 		bot_delay = float(_pace().get("delay", 0.9)) * speed_scale()
 
 	view = BoardView.new()
-	view.tinyglade = Settings.tinyglade(Settings.load_settings())
+	view.style = Settings.style(Settings.load_settings())
 	view.fit_margins = Hud.BOARD_MARGINS
 	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
@@ -2029,9 +2029,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 ## Brett-Stil umschalten und merken; das Brett wird mit gleichem Spielstand neu aufgebaut.
 func toggle_style() -> void:
 	var s := Settings.load_settings()
-	s.stil_tinyglade = not view.tinyglade
+	s.stil = Settings.next_style(view.style)
 	Settings.save_settings(s)
-	view.set_style(s.stil_tinyglade)
+	view.set_style(s.stil)
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
@@ -2041,7 +2041,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		view.reset_view()
 		get_viewport().set_input_as_handled()
 		return
-	# F7: Brett-Stil umschalten (Prototyp heute / Tiny-Glade-Stimmung), zum direkten Vergleich.
+	# F7: Brett-Stil durchschalten (Prototyp heute / tinyglade / lowpoly), zum direkten Vergleich.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7 and game != null and view != null:
 		toggle_style()
 		get_viewport().set_input_as_handled()

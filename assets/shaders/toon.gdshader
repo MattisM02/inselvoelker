@@ -11,6 +11,14 @@ uniform float saturation : hint_range(0.5, 2.0) = 0.8;
 uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 // Stil-Prototyp (0 = heute): weicheres, mattes Material wie bemaltes, geschliffenes Holz mit sanftem Saum.
 uniform float soft = 0.0;
+// Low-Poly: bemaltes Holz mit sichtbaren Flächen (eine Normale je Fläche).
+uniform float facet = 0.0;
+
+// Low-Poly: eine Normale je Fläche aus den Bildschirmableitungen (zur Kamera gedreht).
+vec3 flat_normal(vec3 v) {
+	vec3 n = normalize(cross(dFdx(v), dFdy(v)));
+	return n.z < 0.0 ? -n : n;
+}
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb;
@@ -26,4 +34,7 @@ void fragment() {
 	SPECULAR = mix(0.25, 0.1, soft);
 	RIM = 0.25 * soft;
 	RIM_TINT = 0.6;
+	if (facet > 0.5) {
+		NORMAL = flat_normal(VERTEX);
+	}
 }
