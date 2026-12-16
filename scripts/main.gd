@@ -11,6 +11,7 @@ const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -45,6 +46,10 @@ func _ready() -> void:
 	_fade.modulate.a = 0.0
 	_fade_layer.add_child(_fade)
 	_show_menu()
+
+
+func _exit_tree() -> void:
+	Crest.clear_cache()
 
 
 ## Aktueller Bildschirm: "menu", "lobby", "game" oder "tutorial".

@@ -100,7 +100,15 @@ static func warm_up(node: Node) -> void:
 	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("peoples")) != TYPE_DICTIONARY:
 		return
 	for id in data["peoples"].keys():
-		if not node.is_inside_tree():
+		if not is_instance_valid(node) or not node.is_inside_tree():
 			return
-		await node.get_tree().process_frame
+		var tree := node.get_tree()
+		await tree.process_frame
+		if not is_instance_valid(node):
+			return
 		texture(str(id))
+
+
+## Zwischenspeicher leeren (beim Beenden, sonst bleiben die Texturen als Speicherrest übrig).
+static func clear_cache() -> void:
+	_cache.clear()
