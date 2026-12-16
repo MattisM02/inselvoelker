@@ -6,6 +6,7 @@ extends Node
 ## Handelsangebote gehen über echte Tastendrücke.
 ## Aufruf: godot --headless --path . res://tests/testpartie_test.tscn
 
+const SaveGame = preload("res://scripts/core/save_game.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -30,8 +31,10 @@ func _ready() -> void:
 	await test_full_game()
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
+	await test_bot_stage()
 	await test_trade_only_payable()
 	await test_build_after_trade()
+	await test_undo_ui()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	await test_bar_shortcuts()
@@ -274,7 +277,7 @@ func test_debug_win_and_hotseat() -> void:
 		return
 	var gs = _main.get("_game")
 	eq(gs.seats.size(), 4, "3 Gegner")
-	eq(gs.bot_delay, 0.25, "Tempo schnell")
+	check(is_equal_approx(gs.bot_delay, float(gs._pace().delay) * float(gs._pace().fast_scale)), "Tempo schnell: Pause aus bot_pace")
 	# Protokoll und Verlauf: Zeilen mit Wappen, Verlauf per Befehl „history“ (V, Klick, Pausemenü) auf und zu.
 	await frames(2)
 	gs.game.event.emit("dev_played", {"player": 1, "type": "guard"})
@@ -435,6 +438,77 @@ func test_storm_ui() -> void:
 	var tut = _main.get("_tutorial")
 	if check(tut != null and tut.game != null, "Tutorial gestartet"):
 		check(not tut._storm_targets().has(tut.game.storm_hex), "Tutorial: Sturmfeld ist kein Ziel")
+	_main.queue_free()
+	await frames(2)
+
+
+# --- Computerzüge mit Bühne, Tafel „Seit deinem Zug“ ------------------------------------------
+
+func test_bot_stage() -> void:
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "normal"})
+	if not check(await wait_screen("game"), "Bühne: Testpartie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	check(gs._pace_scale() > 0.0, "Bühne: normales Tempo hat Bühnenzeiten")
+	var me := Bot.new(5)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	var v: int = g.buildings.keys()[0]
+	# Aktionsarten → Banner, Platz und Takt.
+	var info: Dictionary = gs.bot_stage_info([["built", {"player": 1, "kind": "settlement", "vertex": v}]])
+	check("baut eine Siedlung" in info.items, "Bühne: „baut eine Siedlung“")
+	eq(info.target, {"kind": "vertex", "id": v}, "Bühne: Ring am Bauplatz")
+	eq(info.pace, "build", "Bühne: Takt Bauen")
+	eq(gs.bot_stage_info([["built", {"player": 1, "kind": "road", "edge": 3}]]).pace, "road", "Bühne: Takt Straße")
+	eq(gs.bot_stage_info([["bank_trade", {"player": 1, "give": 0, "rate": 4, "get": 2}]]).pace, "trade", "Bühne: Takt Bankhandel")
+	eq(gs.bot_stage_info([["dev_bought", {"player": 2}]]).pace, "dev", "Bühne: Karte kaufen")
+	var st: Dictionary = gs.bot_stage_info([["storm", {"player": 2, "hex": 4}], ["stolen", {"player": 2, "victim": 0, "count": 1}]])
+	eq(st.pace, "steal", "Bühne: Sturm + Stehlen zeigt den Diebstahl")
+	eq(st.target, {"kind": "player", "id": 0}, "Bühne: Ring beim Bestohlenen")
+	eq(gs.bot_stage_info([["dev_played", {"player": 1, "type": 0}]]).pace, "dev", "Bühne: Karte ausspielen")
+	eq(gs.bot_stage_info([["turn", {"player": 0, "turn": 5}]]).actor, 2, "Bühne: Zugende vor dem Menschen beim Vorgänger")
+	check(bool(gs.bot_stage_info([["turn", {"player": 2, "turn": 5}]]).get("band", false)), "Bühne: Zugwechsel zum Computer mit Farbband")
+	eq(gs.bot_stage_info([["trade_offer", {"from": 1, "to": 2, "give": [1, 0, 0, 0, 0], "want": [0, 1, 0, 0, 0]}]]), {}, "Bühne: Angebot zwischen Computern unsichtbar")
+	eq(gs.bot_stage_info([["trade_declined", {"from": 1, "to": 2}]]), {}, "Bühne: Ablehnung zwischen Computern unsichtbar")
+	eq(gs.bot_stage_info([["trade_done", {"from": 1, "to": 2, "give": [1, 0, 0, 0, 0], "want": [0, 1, 0, 0, 0]}]]).pace, "trade_bot", "Bühne: Handel zwischen Computern kurz")
+	g.event.emit("turn", {"player": 2, "turn": 6})
+	check(gs.fx.bot_stage.band_text().contains("ist am Zug"), "Zugwechsel zum Computer: Farbband")
+	eq(gs.bot_stage_info([]), {}, "Bühne: ohne Ereignis keine Bühne")
+	# Ablauf: Banner und Ring stehen, A geht sofort weiter.
+	g.phase = Game.Phase.MAIN
+	g.active = 1
+	gs._bot_events = [["built", {"player": 1, "kind": "settlement", "vertex": v}]]
+	check(gs._stage_bot_action(), "Bühne läuft")
+	eq(gs.mode, "bot_show", "Bühne: wartet die Mindestzeit")
+	check(gs.fx.bot_stage.banner_text().contains("baut eine Siedlung"), "Bühne: Banner")
+	check(gs.fx.bot_stage.ring_visible(), "Bühne: Ring am Platz")
+	check(gs._bot_show_left >= 1.0, "Bühne: Mindestdauer aus balance.json")
+	press(&"accept")
+	check(gs.mode != "bot_show", "A: weiter")
+	# Seit deinem Zug: Bauten und Diebstahl der anderen, Tafel vor dem eigenen Wurf, schließt mit A.
+	gs._since_reset(0)
+	g.event.emit("built", {"player": 1, "kind": "settlement", "vertex": v})
+	g.event.emit("built", {"player": 1, "kind": "road", "edge": 2})
+	g.event.emit("stolen", {"player": 2, "victim": 0, "count": 1})
+	var rows: Array = gs.since_rows(0)
+	eq(rows.size(), 2, "Seit deinem Zug: zwei Spieler")
+	eq(int(rows[0].player), 1, "Seit deinem Zug: Spieler 1 zuerst")
+	g.phase = Game.Phase.ROLL
+	g.active = 0
+	gs.revealed_for = 0
+	gs._advance()
+	eq(gs.mode, "summary", "Tafel vor dem eigenen Wurf")
+	check(gs.fx.bot_stage.summary_text().contains("Seit deinem Zug"), "Tafel: Überschrift")
+	check(gs.fx.bot_stage.summary_text().contains("von dir"), "Tafel: Diebstahl bei dir")
+	press(&"accept")
+	eq(gs.mode, "rolling", "A schließt die Tafel, dann wird gewürfelt")
+	check(not gs.fx.bot_stage.summary_open(), "Tafel weg")
+	eq(gs.since_rows(0), [], "danach neu gezählt")
 	_main.queue_free()
 	await frames(2)
 
@@ -609,6 +683,91 @@ func test_build_after_trade() -> void:
 	press(&"accept")
 	check(gs.hud._toast.visible and gs.hud._toast.text.contains("alle"), "A auf gesperrte Stadt: Grund als Meldung (%s)" % gs.hud._toast.text)
 	eq(gs.mode, "widget", "Aktionsleiste bleibt")
+	_main.queue_free()
+	await frames(2)
+
+
+## Rückgängig über die Oberfläche: B (= Rechtsklick) und Knopf „Zurück“ nehmen Bauen und Bankhandel zurück,
+## Brett und Zustand sind danach exakt wie vorher; der Knopf steht immer am selben Platz.
+func test_undo_ui() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "waldlaeufer"}, {"device": KB, "people": "bergvolk"}], {})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	check(g.undo_enabled, "Spielbildschirm schaltet Rückgängig ein")
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	g.turn_number = 5
+	var p: int = g.active
+	# Eine eigene Siedlung, damit Straßen Platz haben (die Aufbauphase wartet noch auf den Startwurf).
+	for v in g.board.vertices.size():
+		if g._distance_ok(v):
+			g.buildings[v] = {"player": p, "city": false}
+			break
+	g.players[p].res = [4, 4, 1, 1, 0]
+	gs.revealed_for = p
+	gs._advance()
+	await frames(2)
+	var undo_it := _bar_item(gs, "undo")
+	eq(undo_it.get("enabled"), false, "am Zuganfang: Zurück gesperrt")
+	var idx: int = gs._widget._items.find(undo_it)
+	var rect0: Rect2 = gs._widget._row.get_child(idx).get_global_rect()
+	var pieces0: int = gs.view.piece_count()
+	var h0: String = SaveGame.state_hash(g)
+	press(&"back")
+	await frames(1)
+	eq(SaveGame.state_hash(g), h0, "B ohne Aktion ändert nichts")
+	# Straße über die Leiste bauen, dann mit B zurücknehmen.
+	gs._widget.select("road")
+	press(&"accept")
+	eq(gs.mode, "board", "Straße: Platzwahl offen")
+	gs._board_sel = int(g.valid_road_spots(p)[0])
+	press(&"accept")
+	await frames(2)
+	eq(gs.view.piece_count(), pieces0 + 1, "Straße steht")
+	undo_it = _bar_item(gs, "undo")
+	eq(undo_it.get("enabled"), true, "nach dem Bauen: Zurück aktiv")
+	eq(gs._widget._items.find(undo_it), idx, "Zurück am selben Platz")
+	eq(gs._widget._row.get_child(idx).get_global_rect(), rect0, "Knopf bewegt sich nicht")
+	press(&"back")
+	await frames(2)
+	eq(SaveGame.state_hash(g), h0, "B: Zustand exakt wie vor der Straße")
+	eq(gs.view.piece_count(), pieces0, "Straße vom Brett verschwunden")
+	eq(gs.mode, "widget", "zurück in der Aktionsleiste")
+	check(gs.hud.history[-1].text.contains("nimmt die Straße zurück"), "Protokoll: Straße zurückgenommen")
+	# Bankhandel über die Oberfläche, Rücknahme per Knopf „Zurück“.
+	var rate: int = g.trade_rate(p, 0)
+	gs._on_main_choice("bank")
+	gs._widget.confirmed.emit(0)
+	gs._widget.confirmed.emit(4)
+	await frames(2)
+	eq(g.players[p].res[4], 1, "Bankhandel ausgeführt")
+	gs._widget.select("undo")
+	press(&"accept")
+	await frames(2)
+	eq(SaveGame.state_hash(g), h0, "Knopf Zurück: Bankhandel zurückgenommen")
+	eq(g.players[p].res[0], 4, "Holz wieder da (%d:1)" % rate)
+	# Karte kaufen deckt etwas auf: danach nichts mehr zurück.
+	g.players[p].res = [4, 4, 1, 1, 1]
+	gs._advance()
+	await frames(2)
+	gs._on_main_choice("road")
+	gs._board_sel = int(g.valid_road_spots(p)[0])
+	press(&"accept")
+	await frames(2)
+	gs._on_main_choice("dev")
+	await frames(2)
+	if gs.mode == "cover":
+		press(&"accept")
+		await frames(2)
+	eq(_bar_item(gs, "undo").get("enabled"), false, "nach dem Kartenziehen: Zurück gesperrt")
+	var h1: String = SaveGame.state_hash(g)
+	press(&"back")
+	await frames(1)
+	eq(SaveGame.state_hash(g), h1, "B nach Kartenziehen ändert nichts")
 	_main.queue_free()
 	await frames(2)
 
@@ -818,7 +977,7 @@ func test_duo_full_game() -> void:
 	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
 	check(cover_named, "Abdeckbild nennt Name und Volk („Anna – …“)")
 	check(offers_answered >= 1, "Angebot beantwortet")
-	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab")
+	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab (sieben %s aktiv %d abgeworfen %s)" % [did_seven, seven_active, discarded.keys()])
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
 	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
@@ -880,7 +1039,10 @@ func test_bot_speed_option() -> void:
 	var gs = _main.get("_game")
 	if check(gs != null, "Partie gestartet"):
 		eq(gs.options.get("speed"), "slow", "Partie läuft langsam")
-		check(is_equal_approx(gs.BOT_DELAY.slow, 1.5), "langsam = 1,5 s je Aktion")
+		var pace: Dictionary = gs._pace()
+		check(is_equal_approx(gs.speed_scale(), float(pace.slow_scale)), "langsam = slow_scale aus bot_pace")
+		check(is_equal_approx(gs.bot_delay, float(pace.delay) * float(pace.slow_scale)), "Pause je Aktion = delay × slow_scale (nur einmal)")
+		check(gs.bot_delay > float(pace.delay), "langsam wartet länger als normal")
 	_main.queue_free()
 	await frames(2)
 

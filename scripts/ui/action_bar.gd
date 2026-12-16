@@ -21,8 +21,10 @@ signal cancelled
 signal blocked(id, reason: String)
 
 ## Schaltflächen (Pixel bei 720 Zeilen): normal und Hauptknopf (Zug beenden).
-const TILE := Vector2(92, 68)
-const TILE_PRIMARY := Vector2(136, 68)
+## Schmale Kachel nur mit Symbol (z. B. „Zurück“), damit die Leiste mit allen Aktionen ins Bild passt.
+const TILE := Vector2(85, 68)
+const TILE_PRIMARY := Vector2(124, 68)
+const TILE_COMPACT := Vector2(56, 68)
 const ICON_PX := 32.0
 const COST_PX := 22.0
 const COST_PX_SMALL := 18.0
@@ -57,7 +59,7 @@ func _init() -> void:
 	_hint.clip_text = true
 	top.add_child(_hint)
 	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 6)
+	_row.add_theme_constant_override("separation", 5)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_row)
 
@@ -99,7 +101,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	var enabled: bool = it.get("enabled", true)
 	var primary: bool = it.get("primary", false)
 	var cell := PanelContainer.new()
-	cell.custom_minimum_size = TILE_PRIMARY if primary else TILE
+	cell.custom_minimum_size = TILE_PRIMARY if primary else (TILE_COMPACT if it.get("compact", false) else TILE)
 	cell.tooltip_text = str(it.get("text", ""))
 	var stack := Control.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE

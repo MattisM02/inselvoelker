@@ -12,7 +12,7 @@ const BUS_MUSIC := "Musik"
 const BUS_SFX := "Effekte"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
-## Tempo der Computer: [Wert, Anzeigename]; die Wartezeit je Aktion steht in GameScreen.BOT_DELAY.
+## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
 const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"]]
 
 const DEFAULTS := {

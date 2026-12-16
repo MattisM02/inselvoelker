@@ -30,7 +30,7 @@ const HINTS := {
 	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
-	"bot_speed": ["Wartezeit je Computer-Aktion: 1,5 s / 0,9 s / 0,25 s.", "Links/Rechts: langsamer / schneller"],
+	"bot_speed": ["Langsam: mehr Zeit zum Zusehen. Schnell: etwa doppelt so flott.", "Links/Rechts: langsamer / schneller"],
 	"back": ["", "A: speichern und zurück"],
 	"quit": ["", "A: Inselvölker beenden"],
 }
