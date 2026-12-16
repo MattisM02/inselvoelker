@@ -897,8 +897,7 @@ func _show_offer() -> void:
 	mode_player = int(t.to)
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
-	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay,
-		ControllerType.hint_text(_kind_for(int(t.to)), "A: annehmen · B: ablehnen"))
+	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)))
 	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
 
 
@@ -1159,8 +1158,14 @@ func _on_pointer(pos: Vector2) -> void:
 		"gameover":
 			if _device_in_use(kb):
 				InputRouter.claim_pointer()
-		"cover", "offer", "rolling":
-			# Bestätigen, Angebot annehmen (Rechtsklick lehnt ab) oder würfeln: ein Klick irgendwo genügt.
+		"offer":
+			# Angebot: Linksklick auf Annehmen/Ablehnen; Rechtsklick lehnt überall ab. Kein „irgendwo annehmen“,
+			# damit ein Klick neben Ablehnen nicht versehentlich tauscht.
+			if _device_owns(mode_player, kb):
+				var hit: StringName = hud.offer_hover(pos)
+				InputRouter.claim_pointer(hit, &"back")
+		"cover", "rolling":
+			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
 		"board":
