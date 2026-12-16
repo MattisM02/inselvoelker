@@ -585,13 +585,15 @@ func _show_intro() -> void:
 		var dt := device_text(i)
 		list.append({"name": "Computer" if pl.is_computer() else pl.short_name(), "people": pl.people_id,
 			"people_name": pl.people_name(), "color": pl.color(), "device": int(seats[i].device), "bot": is_bot(i),
-			"shared": shared, "device_text": ("teilen sich %s" % ("die Tastatur" if dt == "Tastatur" else dt)) if shared else dt})
+			"shared": shared, "device_text": ("teilen sich %s" % ("die Tastatur" if dt == "Tastatur" else dt)) if shared else dt,
+			"accept_key": ControllerType.button_text(InputRouter.device_kind(int(seats[i].device)), &"accept")})
 	if intro == null:
 		intro = IntroBoard.new()
 		_canvas.add_child(intro)
 	intro.setup(list)
-	hud.set_prompt("Wer spielt mit? Jeder bestätigt mit A.")
-	hud.set_hint("A: bestätigen · +: Pause")
+	# Tastenbilder des gefragten Geräts (Tastatur: Enter), nicht fest „A“.
+	hud.set_prompt(ControllerType.hint_text(_kind_for(-1), "Wer spielt mit? Jeder bestätigt mit A."))
+	_hint("A: bestätigen · +: Pause")
 	_refresh()
 
 
@@ -829,7 +831,9 @@ func _bot_act(p: int) -> void:
 			what = "prüft das Angebot"
 		P.MOVE_STORM:
 			what = "versetzt den Sturm"
-	hud.set_prompt("%s (Computer) %s\u00a0…" % [_name(p), what])
+	# Computerplätze heißen schon „Computer – Volk“: dann kein zweites „(Computer)“.
+	var who := _name(p) if game.players[p].is_computer() else "%s (Computer)" % _name(p)
+	hud.set_prompt("%s %s\u00a0…" % [who, what])
 	_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
 	_refresh()
 	_schedule_bot()
@@ -952,7 +956,7 @@ func bot_stage_info(events: Array) -> Dictionary:
 	if by.has("stolen"):
 		var d: Dictionary = by.stolen
 		var c := int(d.get("count", 1))
-		return {"actor": int(d.player), "items": ["zieht bei", _short(int(d.victim)), "%d %s" % [c, "Karte" if c == 1 else "Karten"]],
+		return {"actor": int(d.player), "items": ["zieht %d %s bei" % [c, "Karte" if c == 1 else "Karten"], _short(int(d.victim))],
 			"target": {"kind": "player", "id": int(d.victim)}, "pace": "steal"}
 	if by.has("storm"):
 		var d: Dictionary = by.storm
@@ -1003,8 +1007,8 @@ func bot_stage_info(events: Array) -> Dictionary:
 		if is_bot(nxt):
 			# Zugwechsel zu einem Computer: Farbband mit Medaillon und Name (zeigt _on_event), kurz halten.
 			return {"actor": nxt, "items": [], "target": {}, "pace": "turn", "band": true}
-		# Zugende vor einem Menschen: wer fertig ist (der Zug davor).
-		var prev: int = (nxt - 1 + game.players.size()) % game.players.size()
+		# Zugende vor einem Menschen: wer fertig ist (der Zug davor, in Zugreihenfolge – nicht Sitzreihenfolge).
+		var prev: int = game.prev_in_turn(nxt)
 		return {"actor": prev, "items": ["beendet den Zug"], "target": {}, "pace": "end"}
 	return {}
 
@@ -1982,7 +1986,11 @@ func _on_pointer(pos: Vector2) -> void:
 			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
-		"bot_show":
+		"bot_show", "start_wait":
+			if _device_in_use(kb):
+				InputRouter.claim_pointer()
+		"intro":
+			# Vorstellung: ein Klick bestätigt den Platz der Tastatur (wie A); ohne ihn käme ein Mausspieler nicht weiter.
 			if _device_in_use(kb):
 				InputRouter.claim_pointer()
 		"summary":
@@ -2162,9 +2170,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				var names := PackedStringArray()
 				for r in d.cards:
 					names.append("1 " + Res.NAMES[int(r)])
-				text = "%s zieht bei %s: %s gestohlen." % [_name(d.player), _name(d.victim), ", ".join(names)]
+				text = "%s zieht %s von %s." % [_name(d.player), ", ".join(names), _name(d.victim)]
 			else:
-				text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
+				text = "%s zieht %d %s von %s." % [_name(d.player), c, "Karte" if c == 1 else "Karten", _name(d.victim)]
 			if hud:
 				var st := stolen_toast(int(d.player), int(d.victim), c, d.get("cards", []))
 				if st != "":

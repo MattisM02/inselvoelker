@@ -477,7 +477,12 @@ func test_bot_stage() -> void:
 	eq(st.pace, "steal", "Bühne: Sturm + Stehlen zeigt den Diebstahl")
 	eq(st.target, {"kind": "player", "id": 0}, "Bühne: Ring beim Bestohlenen")
 	eq(gs.bot_stage_info([["dev_played", {"player": 1, "type": 0}]]).pace, "dev", "Bühne: Karte ausspielen")
-	eq(gs.bot_stage_info([["turn", {"player": 0, "turn": 5}]]).actor, 2, "Bühne: Zugende vor dem Menschen beim Vorgänger")
+	eq(gs.bot_stage_info([["turn", {"player": 0, "turn": 5}]]).actor, g.prev_in_turn(0), "Bühne: Zugende vor dem Menschen beim Vorgänger")
+	# Vorgänger in Zugreihenfolge (nach dem Startwurf), nicht in Sitzreihenfolge.
+	var order_saved: Array = g.turn_order.duplicate()
+	g.turn_order = [0, 2, 1]
+	eq(gs.bot_stage_info([["turn", {"player": 0, "turn": 5}]]).actor, 1, "Bühne: „beendet den Zug“ nennt den Vorgänger in Zugreihenfolge")
+	g.turn_order = order_saved
 	check(bool(gs.bot_stage_info([["turn", {"player": 2, "turn": 5}]]).get("band", false)), "Bühne: Zugwechsel zum Computer mit Farbband")
 	eq(gs.bot_stage_info([["trade_offer", {"from": 1, "to": 2, "give": [1, 0, 0, 0, 0], "want": [0, 1, 0, 0, 0]}]]), {}, "Bühne: Angebot zwischen Computern unsichtbar")
 	eq(gs.bot_stage_info([["trade_declined", {"from": 1, "to": 2}]]), {}, "Bühne: Ablehnung zwischen Computern unsichtbar")
@@ -496,6 +501,10 @@ func test_bot_stage() -> void:
 	check(gs._bot_show_left >= 1.0, "Bühne: Mindestdauer aus balance.json")
 	press(&"accept")
 	check(gs.mode != "bot_show", "A: weiter")
+	# Nach der Haltezeit blendet das Banner aus (bleibt nicht bis zur nächsten Aktion stehen).
+	for i in 40:
+		gs.fx.bot_stage.update(0.1)
+	eq(gs.fx.bot_stage.banner_text(), "", "Bühne: Banner verschwindet nach der Haltezeit")
 	# Seit deinem Zug: Bauten und Diebstahl der anderen, Tafel vor dem eigenen Wurf, schließt mit A.
 	gs._since_reset(0)
 	g.event.emit("built", {"player": 1, "kind": "settlement", "vertex": v})

@@ -281,7 +281,7 @@ func clear_notes() -> void:
 	_notes.clear()
 
 
-## Tafel „Ertrag dieser Runde“: je Spieler eine Zeile (Wappen, Name, Rohstoffe oder „–“).
+## Tafel „Ertrag dieser Runde“: je Spieler eine Zeile (Wappen, Name, Rohstoffe oder „nichts“).
 ## note: Zusatzzeile (z. B. warum es nichts gab). hint: Bestätigung („A: weiter“ als Tastenbild).
 func show_yield_table(gains: Array, note: String, confirm_kind: String, auto_secs: float) -> void:
 	var rows: Array = []
@@ -332,7 +332,7 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 			tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			line.add_child(tl)
 		elif row.items.is_empty():
-			var dash := _title_label("–", 24, UiTheme.PARCHMENT_DIM)
+			var dash := _title_label("nichts", 22, UiTheme.PARCHMENT_DIM)
 			dash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			line.add_child(dash)
 		else:

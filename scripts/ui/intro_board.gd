@@ -7,7 +7,8 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 
-## Je Platz: {name, people, people_name, color, device, device_text, bot, shared}
+## Je Platz: {name, people, people_name, color, device, device_text, bot, shared, accept_key}
+## accept_key: Beschriftung der Bestätigen-Taste dieses Geräts („Enter“, „A“, „Kreuz“ …), fehlt sie: „A“.
 var entries: Array = []
 var confirmed: Array = []
 var _row: HBoxContainer
@@ -82,7 +83,7 @@ func _render() -> void:
 		_hint.text = "Alle bereit – los geht's mit dem Startwurf!"
 	else:
 		var e: Dictionary = entries[open]
-		_hint.text = "%s (%s): A drücken zum Bestätigen" % [e.name, e.device_text]
+		_hint.text = "%s (%s): %s drücken zum Bestätigen" % [e.name, e.device_text, str(e.get("accept_key", "A"))]
 
 
 func _card(i: int) -> Control:
@@ -120,7 +121,7 @@ func _card(i: int) -> Control:
 	dev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(dev)
-	var state := UITheme.label("Bereit ✓" if ok else "A drücken", "body",
+	var state := UITheme.label("Bereit ✓" if ok else "%s drücken" % str(e.get("accept_key", "A")), "body",
 		UITheme.OK if ok else UITheme.GOLD)
 	state.add_theme_font_size_override("font_size", 22)
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

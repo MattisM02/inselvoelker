@@ -3,15 +3,16 @@ extends Node
 ## echte Tastendrücke bzw. die Spiellogik steuert, plus Computergegner) und macht Screenshots von
 ## Menü, Optionen, Testpartie-Seite, jeder Phase und den Effekten. Misst dabei die Frame-Zeiten.
 ## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/qa_tour.tscn --
-##   --out=<ordner> [--board=0|1|2] [--kind=keyboard|joycon_r|xbox|playstation] [--opponents=2|3]
+##   --out=<ordner> [--board=standard|gross|riesig] [--kind=keyboard|joycon_r|xbox|playstation] [--opponents=2|3]
 ##   [--seed=<n>] [--speed=<time_scale>]
 
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const KB := -1
+const Settings = preload("res://scripts/core/settings.gd")
 
 var _out := ""
-var _board := 0
+var _board := 0  # Index in Settings.BOARD_SIZES (--board=<Preset> wie im Spiel selbst)
 var _kind := "keyboard"
 var _opponents := 2
 var _seed := 4242
@@ -38,7 +39,8 @@ func _ready() -> void:
 		if a.begins_with("--out="):
 			_out = v
 		elif a.begins_with("--board="):
-			_board = int(v)
+			# Derselbe Schalter gilt auch für Game.load_config (Menü-Hintergrund): deshalb der Preset-Name.
+			_board = maxi(0, Settings.board_index(v))
 		elif a.begins_with("--kind="):
 			_kind = v
 		elif a.begins_with("--opponents="):
@@ -186,13 +188,14 @@ func _run() -> void:
 	press(&"up")
 	if not _tempo_normal:
 		press(&"right")  # Tempo: Schnell
-	press(&"up")
-	press(&"up")
+	# Tempo → Volk → Name → Gegner (Zeilen der Partie mit Computern, siehe TestSetup.rows).
+	for i in 3:
+		press(&"up")
 	for i in _opponents - 2:
 		press(&"right")
 	await frames(10)
 	await _shot("testpartie_seite")
-	for i in 4:
+	for i in 5:
 		press(&"down")
 	press(&"accept")
 	if not await wait_screen("game"):
@@ -223,8 +226,13 @@ func _run() -> void:
 				else:
 					me.step(g)
 					gs._advance()
-			"rolling":
+			"rolling", "start_wait", "summary":
 				press(&"accept")
+			"yielding":
+				# Ertrags-/Sturm-Tafel wartet auf die Bestätigung des Würfelnden.
+				if gs.fx.yield_seq.table_open() and not gs.is_ai(gs.mode_player):
+					await frames(int(30 * _speed))
+					press(&"accept")
 			"offer":
 				press(&"back")
 			"widget":
