@@ -1046,6 +1046,8 @@ func test_duo_cover_summary() -> void:
 	check(txt.contains(gs.hud.player_name(0)), "Abdeckbild: anderer Mensch mit Namen")
 	check(not gs.fx.bot_stage.summary_open(), "keine zweite Tafel neben dem Abdeckbild")
 	eq(gs.hud.you, 1, "„Du“ schon beim Abdeckbild am Menschen, der dran ist")
+	gs._advance()
+	check(gs.hud.overlay_extra_text().contains("−2 von dir"), "Abdeckbild neu aufgebaut (z. B. nach Pause): Tafel bleibt")
 	check(not gs.hud._hand_panel.visible, "Karten bleiben unter dem Abdeckbild verdeckt")
 	press(&"accept")
 	eq(gs.mode, "rolling", "eine Bestätigung: danach gleich würfeln")

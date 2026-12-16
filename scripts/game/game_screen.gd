@@ -91,6 +91,9 @@ var _you := -1
 var mode := ""  # cover, board, widget, offer, gameover
 var mode_player := -1
 var _cover_then: Callable
+## Tafel „Seit deinem Zug“ im offenen Abdeckbild (bleibt erhalten, wenn das Abdeckbild neu aufgebaut wird).
+var _cover_since: Array = []
+var _cover_since_for := -1
 var _widget: Control
 var _widget_bar := false
 var _board_kind := ""
@@ -1179,6 +1182,10 @@ func _cover(p: int) -> void:
 	# Vor dem Wurf steht „Seit deinem Zug“ gleich im Abdeckbild: eine Bestätigung statt zwei (nur Öffentliches).
 	if game.phase == P.ROLL and int(game.active) == p:
 		var rows := _since_take(p)
+		if rows.is_empty() and _cover_since_for == p:
+			rows = _cover_since
+		_cover_since = rows
+		_cover_since_for = p
 		if not rows.is_empty():
 			hud.overlay_add(fx.bot_stage.summary_body(p, rows, 24))
 	hud.overlay_keys(_kind_for(p), "A: weiter")
@@ -1186,6 +1193,7 @@ func _cover(p: int) -> void:
 	hud.set_hint("")
 	_cover_then = func():
 		revealed_for = p
+		_cover_since_for = -1
 		_advance()
 
 
