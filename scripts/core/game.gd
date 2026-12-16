@@ -597,8 +597,9 @@ func move_storm(hi: int) -> Dictionary:
 		return _fail("Der Sturm wird gerade nicht versetzt.")
 	if not valid_storm_hexes().has(hi):
 		return _fail("Der Sturm muss auf ein anderes Landfeld.")
+	var old := storm_hex
 	storm_hex = hi
-	_emit("storm", {"player": active, "hex": hi})
+	_emit("storm", {"player": active, "hex": hi, "from": old})
 	steal_candidates.clear()
 	for v in board.hexes[hi].vertices:
 		if v >= 0 and buildings.has(v):
@@ -636,7 +637,7 @@ func _steal_from(victim: int, count := 1) -> void:
 		players[active].res[r] += 1
 		got += 1
 		cards.append(r)
-	# cards: welche Rohstoffe gezogen wurden (bei offenen Rohstoffen öffentlich, sonst nur die Zahl zeigen).
+	# cards: welche Rohstoffe gezogen wurden. Öffentlich nur bei „Rohstoffe offen“, sonst nur für Dieb/Opfer (Anzeige entscheidet).
 	_emit("stolen", {"player": active, "victim": victim, "count": got, "cards": cards})
 
 

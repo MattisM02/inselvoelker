@@ -10,6 +10,7 @@ const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
 const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
+const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
 signal yield_done
@@ -21,8 +22,11 @@ const SHOW_IN := 0.18
 const SHOW_HOLD := 1.6
 const SHOW_OUT := 0.25
 
-## Längste erlaubte Effektdauer (Sekunden); Tests prüfen alle Zeiten dagegen.
+## Längste erlaubte Effektdauer (Sekunden); Tests prüfen alle Zeiten dagegen. Ausnahme: wichtige Momente
+## (Titelwechsel, Siegpunkte) halten BANNER_HOLD_LONG und bleiben unter MAX_IMPORTANT_SECONDS; die
+## Sturm-Markierung (storm_mark_fx.gd) bleibt 1,5 s stehen. Keiner davon hält das Spiel auf.
 const MAX_SECONDS := 0.8
+const MAX_IMPORTANT_SECONDS := 2.2
 ## Bauen: Fallhöhe (Welt-Einheiten), Fall-, Stauch- und Nachfederzeit.
 const DROP_HEIGHT := 1.1
 const DROP_FALL := 0.24
@@ -36,6 +40,11 @@ const STORM_SECONDS := 0.76
 ## Banner (Längster Handelsweg, Stärkste Wache, Sturm): rein, halten, raus.
 const BANNER_IN := 0.14
 const BANNER_HOLD := 0.5
+## Wichtige Momente (Längster Handelsweg, Stärkste Wache, „+n SP“): so lange stehen sie still lesbar.
+const BANNER_HOLD_LONG := 1.8
+## Kleiner Sturm bei der 7: Wolke oben über dem Brett (Anteil der Grundgröße 360x150) und Abdunkeln.
+const STORM_CLOUD_SCALE := 0.55
+const STORM_DARK := 0.22
 const BANNER_OUT := 0.12
 ## Jubel am Spielerbanner.
 const CHEER_SECONDS := 0.7
@@ -65,11 +74,12 @@ var _banner: PanelContainer
 var _banner_title: Label
 var _banner_text: Label
 var _banner_t := -1.0
+var _banner_hold := BANNER_HOLD
 ## Karten-/Fähigkeits-Einblendung (Tafel in der Bildmitte) und ihre Zeit; -1 = aus. Wartende kommen danach.
 var _show: PanelContainer
 var _show_t := -1.0
 var _show_queue: Array = []
-## Höhe der Bannermitte (Anteil der Bildhöhe): oben für Erfolge, unten beim Sturm (Wolke und Blitz oben).
+## Höhe der Bannermitte (Anteil der Bildhöhe): oben für Erfolge, beim Sturm knapp unter der kleinen Wolke.
 var _banner_y := 0.3
 var _storm_t := -1.0
 var _storm_cloud: Control
@@ -88,6 +98,11 @@ var started := {}
 var yield_seq
 ## Startwurf um die Reihenfolge (start_roll_fx.gd): Summen an den Spielern, Gleichstand, Reihenfolge.
 var start_seq
+## Sturm versetzt (storm_mark_fx.gd): altes/neues Feld markiert, Pfeil, kleine Wolke über dem Zielfeld.
+var storm_mark
+## Darf der Bildschirm die Karten von Spieler p offen zeigen? (game_screen: einziger Mensch oder aktiver
+## Mensch). Ohne Angabe bleibt ein Diebstahl verdeckt („1 Karte gestohlen“).
+var can_see: Callable
 ## Würfel-Bühne (roll_stage.gd): Banner „wer würfelt“, Summe, Plakette „Gewürfelt“, Tafeln.
 var stage
 var _last_flyer
@@ -121,6 +136,7 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	stage = RollStage.new(self)
 	yield_seq = YieldFx.new(self)
 	start_seq = StartRollFx.new(self)
+	storm_mark = StormMarkFx.new(self)
 	if game != null:
 		game.event.connect(_on_event)
 		for p in game.players:
@@ -181,6 +197,8 @@ func active_count() -> int:
 		n += 1
 	if _turn_t >= 0.0:
 		n += 1
+	if storm_mark != null and storm_mark.active():
+		n += 1
 	return n
 
 
@@ -217,12 +235,20 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			_fly_cards(give, _banner_of(int(d.player)), _bank_pos, -1)
 			_fly_cards([int(d.get)], _bank_pos, _hand_or_banner(int(d.player)), int(d.player), 0.12)
 		"stolen":
+			# Offen bei „Rohstoffe offen“ (alle sehen es) oder wenn der Bildschirm Dieb oder Opfer gehört;
+			# sonst verdeckt, öffentlich nur „1 Karte gestohlen“.
+			var thief := int(d.player)
+			var victim := int(d.victim)
+			var open := stolen_open(thief, victim)
+			var got: Array = d.get("cards", [])
 			var cards: Array = []
-			var open: bool = hud != null and bool(hud.get("open_res")) and not d.get("cards", []).is_empty()
 			for i in clampi(int(d.get("count", 1)), 1, 4):
-				# Rohstoffe offen: die gezogene Karte zeigen; sonst verdeckt (öffentlich nur „1 Karte gestohlen“).
-				cards.append(int(d.cards[i]) if open and i < d.cards.size() else -1)
-			_fly_cards(cards, _banner_of(int(d.victim)), _banner_of(int(d.player)), int(d.player))
+				cards.append(int(got[i]) if open and i < got.size() else -1)
+			var from := _hand_of(victim) if open and _sees(victim) else _banner_of(victim)
+			var to := _hand_of(thief) if open and _sees(thief) else _banner_of(thief)
+			_fly_cards(cards, from, to, thief)
+		"storm":
+			storm_mark.show_move(int(d.get("from", -1)), int(d.hex))
 		"monopoly":
 			var r := int(d.resource)
 			for p in game.players:
@@ -230,9 +256,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 					_fly_cards([r, r], _banner_of(p.index), _hand_or_banner(int(d.player)), int(d.player))
 		"longest_road":
 			if int(d.player) >= 0:
-				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)))
+				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG)
 		"largest_army":
-			_show_banner("Stärkste Wache!", "%s · %d Wächter" % [_name(int(d.player)), int(d.count)], _color(int(d.player)))
+			_show_banner("Stärkste Wache!", "%s · %d Wächter" % [_name(int(d.player)), int(d.count)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG)
 		"dev_played":
 			var t := str(d.type)
 			showcase(int(d.player), "card", Res.DEV_NAMES.get(t, t), Res.DEV_TEXTS.get(t, ""), t)
@@ -291,6 +317,30 @@ func _hand_or_banner(p: int) -> Callable:
 		return banner.call()
 
 
+func _sees(p: int) -> bool:
+	return can_see.is_valid() and bool(can_see.call(p))
+
+
+## Diebstahl offen zeigen? Bei „Rohstoffe offen“ immer, sonst nur wenn der Bildschirm Dieb oder Opfer gehört.
+func open_res() -> bool:
+	return hud != null and bool(hud.get("open_res"))
+
+
+func stolen_open(thief: int, victim: int) -> bool:
+	return open_res() or _sees(thief) or _sees(victim)
+
+
+## Mitte der Hand unten (wenn sie gerade zu sehen ist), sonst das Spielerbanner.
+func _hand_of(p: int) -> Callable:
+	var banner := _banner_of(p)
+	return func() -> Vector2:
+		if hud != null and hud.has_method("hand_rect"):
+			var r: Rect2 = hud.hand_rect()
+			if r.size != Vector2.ZERO:
+				return _rect_center(r)
+		return banner.call()
+
+
 func _bank_pos() -> Vector2:
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
 	return Vector2(s.x - 70, s.y * 0.42)
@@ -343,6 +393,7 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.dur = FLY_SECONDS
 	f.arrive = Callable()
 	_last_flyer = f
+	f.r = r
 	f.from = from
 	f.to_fn = to_fn
 	f.key = counter_key
@@ -428,7 +479,7 @@ func _bump_counter(key: String, at: Vector2, n := 1) -> void:
 		l.add_theme_color_override("font_outline_color", UiTheme.INK)
 		l.add_theme_constant_override("outline_size", 6)
 		_root.add_child(l)
-		c = {"label": l, "n": 0, "t": -1.0}
+		c = {"label": l, "n": 0, "t": -1.0, "dur": 0.55}
 		_counters[key] = c
 	if c.t < 0.0:
 		c.n = 0
@@ -476,12 +527,12 @@ func _update_counters(delta: float) -> void:
 		if c.t < 0.0:
 			continue
 		c.t += delta
-		var k: float = c.t / 0.55
+		var k: float = c.t / float(c.get("dur", 0.55))
 		if k >= 1.0:
 			c.t = -1.0
 			c.label.visible = false
 			continue
-		c.label.scale = Vector2.ONE * lerpf(1.35, 1.0, minf(1.0, k * 4.0))
+		c.label.scale = Vector2.ONE * lerpf(1.35, 1.0, minf(1.0, c.t / 0.14))
 		c.label.position = c.at + Vector2(-c.label.size.x * 0.5, 18.0 - 18.0 * k)
 		c.label.modulate.a = 1.0 if k < 0.7 else (1.0 - k) / 0.3
 
@@ -633,17 +684,18 @@ func _build_storm() -> void:
 	_storm_cloud = Control.new()
 	_storm_cloud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_storm_cloud.size = Vector2(360, 150)
+	_storm_cloud.scale = Vector2.ONE * STORM_CLOUD_SCALE
 	_storm_cloud.visible = false
 	_storm_cloud.draw.connect(_draw_cloud)
 	_root.add_child(_storm_cloud)
 	_storm_bolt = Line2D.new()
-	_storm_bolt.width = 9.0
+	_storm_bolt.width = 6.0
 	_storm_bolt.default_color = UiTheme.GOLD
 	_storm_bolt.joint_mode = Line2D.LINE_JOINT_SHARP
 	_storm_bolt.visible = false
 	var edge := Line2D.new()
 	edge.name = "Edge"
-	edge.width = 16.0
+	edge.width = 11.0
 	edge.default_color = UiTheme.INK
 	edge.joint_mode = Line2D.LINE_JOINT_SHARP
 	edge.show_behind_parent = true
@@ -673,16 +725,17 @@ func _start_storm(banner := true) -> void:
 	_count("storm")
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
 	if banner:
-		_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.8)
+		_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.24)
 	if reduced():
 		return
 	_storm_t = 0.0
 	_storm_dark.visible = true
 	_storm_cloud.visible = true
-	_storm_cloud.position = Vector2(s.x * 0.5 - _storm_cloud.size.x * 0.5, -_storm_cloud.size.y)
-	# Zickzack-Blitz von der Wolke nach unten.
-	var top := Vector2(s.x * 0.5, s.y * 0.18 + 110)
-	var pts := PackedVector2Array([top, top + Vector2(-34, 70), top + Vector2(8, 74), top + Vector2(-26, 150), top + Vector2(24, 140), top + Vector2(-10, 230)])
+	var cs := _storm_cloud.size * STORM_CLOUD_SCALE
+	_storm_cloud.position = Vector2(s.x * 0.5 - cs.x * 0.5, -cs.y)
+	# Kurzer Zickzack-Blitz unter der (kleinen) Wolke; das Brett bleibt frei.
+	var top := Vector2(s.x * 0.5, s.y * 0.04 + cs.y * 0.8)
+	var pts := PackedVector2Array([top, top + Vector2(-19, 38), top + Vector2(4, 41), top + Vector2(-14, 82), top + Vector2(13, 77), top + Vector2(-5, 126)])
 	_storm_bolt.points = pts
 	(_storm_bolt.get_node("Edge") as Line2D).points = pts
 
@@ -701,10 +754,11 @@ func _update_storm(delta: float) -> void:
 		_storm_flash.visible = false
 		return
 	# Abdunkeln: schnell rein, langsam raus.
-	_storm_dark.color.a = 0.42 * (minf(1.0, k / 0.2) if k < 0.6 else (1.0 - k) / 0.4)
-	# Wolke zieht von oben über die Brettmitte (nicht über die Spielerspalte links) und weiter nach rechts.
-	var cy := lerpf(-_storm_cloud.size.y, s.y * 0.18, 1.0 - pow(1.0 - minf(1.0, k / 0.4), 3.0))
-	var cx := s.x * 0.5 - _storm_cloud.size.x * 0.5
+	_storm_dark.color.a = STORM_DARK * (minf(1.0, k / 0.2) if k < 0.6 else (1.0 - k) / 0.4)
+	# Kleine Wolke zieht oben am Rand herein (deckt das Brett nicht ab) und weiter nach rechts.
+	var cs := _storm_cloud.size * STORM_CLOUD_SCALE
+	var cy := lerpf(-cs.y, s.y * 0.04, 1.0 - pow(1.0 - minf(1.0, k / 0.4), 3.0))
+	var cx := s.x * 0.5 - cs.x * 0.5
 	if k > 0.75:
 		cx += (k - 0.75) / 0.25 * s.x * 0.2
 	_storm_cloud.position = Vector2(cx, cy)
@@ -745,9 +799,10 @@ func _build_banner() -> void:
 	_root.add_child(_banner)
 
 
-func _show_banner(title: String, text: String, color: Color, y := 0.3) -> void:
+func _show_banner(title: String, text: String, color: Color, y := 0.3, hold := BANNER_HOLD) -> void:
 	_count("banner")
 	_banner_y = y
+	_banner_hold = hold
 	_banner_title.text = title
 	_banner_title.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
 	_banner.add_theme_stylebox_override("panel", UiTheme.frame_box(color, UiTheme.WOOD, 4, 12, Vector2(16, 12)))
@@ -772,25 +827,25 @@ func _update_banner(delta: float) -> void:
 	_banner.pivot_offset = sz * 0.5
 	_banner.position = Vector2((s.x - sz.x) * 0.5, s.y * _banner_y - sz.y * 0.5)
 	var t := _banner_t
-	if t >= BANNER_IN + BANNER_HOLD + BANNER_OUT:
+	if t >= BANNER_IN + _banner_hold + BANNER_OUT:
 		_banner_t = -1.0
 		_banner.visible = false
 		return
 	if reduced():
 		_banner.scale = Vector2.ONE
-		_banner.modulate.a = 1.0 if t < BANNER_IN + BANNER_HOLD else 1.0 - (t - BANNER_IN - BANNER_HOLD) / BANNER_OUT
+		_banner.modulate.a = 1.0 if t < BANNER_IN + _banner_hold else 1.0 - (t - BANNER_IN - _banner_hold) / BANNER_OUT
 		return
 	if t < BANNER_IN:
 		var k := t / BANNER_IN
 		_banner.scale = Vector2.ONE * ((0.4 + 0.875 * k) if k < 0.8 else lerpf(1.0, 1.1, (1.0 - k) / 0.2))
 		_banner.rotation = (1.0 - k) * -0.12
 		_banner.modulate.a = minf(1.0, k * 2.0)
-	elif t < BANNER_IN + BANNER_HOLD:
+	elif t < BANNER_IN + _banner_hold:
 		_banner.scale = Vector2.ONE
 		_banner.rotation = 0.0
 		_banner.modulate.a = 1.0
 	else:
-		var k := (t - BANNER_IN - BANNER_HOLD) / BANNER_OUT
+		var k := (t - BANNER_IN - _banner_hold) / BANNER_OUT
 		_banner.scale = Vector2(1.0 + 0.1 * k, 1.0 - 0.6 * k)
 		_banner.modulate.a = 1.0 - k
 
@@ -818,6 +873,7 @@ func _cheer(p: int, gained: int) -> void:
 	var c = _counters["vp%d" % p]
 	c.n = gained
 	c.label.text = "+%d SP" % gained
+	c.dur = BANNER_IN + BANNER_HOLD_LONG + BANNER_OUT  # wichtiger Moment: lange lesbar
 	if reduced():
 		return
 	_cheers.append({"player": p, "t": 0.0, "center": center})
@@ -929,6 +985,7 @@ func _process(delta: float) -> void:
 	_update_counters(delta)
 	_update_drops(delta)
 	_update_storm(delta)
+	storm_mark.update(delta)
 	_update_banner(delta)
 	_update_show(delta)
 	_update_cheers(delta)
