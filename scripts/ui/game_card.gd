@@ -1,0 +1,169 @@
+extends Control
+## Spielkarte als Bild statt Text: Rückseite (Kartenzahl eines Spielers), Rohstoffkarte (Symbol + Zahl) oder
+## Entwicklungskarte (Bild + Anzahl). Alles im Code gezeichnet (keine Bilddateien, kein Pixelmalen).
+## face = "back" | "res" | "dev".
+
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Res = preload("res://scripts/core/res.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+
+var face := "back"
+## Volksfarbe (Rückseite) bzw. wird aus dem Rohstoff genommen.
+var color := UITheme.BRASS
+var res := 0
+var dev_type := ""
+## Zahl auf der Karte (Rückseite: Kartenzahl, Rohstoff: Anzahl, Entwicklung: Anzahl ab 2).
+var count := 0
+## Keine Karte dieser Art / gesperrt: blass.
+var dim := false
+## Gewählt (Dialoge): Goldrand, leicht angehoben.
+var selected := false
+## Text statt der Zahl auf Rohstoffkarten (z. B. "4:1"); leer = Zahl. "-" = gar nichts (nur Symbol).
+var caption := ""
+## Neu gekaufte Entwicklungskarte (erst nächsten Zug spielbar): kleiner Stern-Hinweis.
+var fresh := false
+
+
+static func back(col: Color, n: int, px := Vector2(30, 40)) -> Control:
+	var c = load("res://scripts/ui/game_card.gd").new()
+	c.face = "back"
+	c.color = col
+	c.count = n
+	c.custom_minimum_size = px
+	return c
+
+
+static func res_card(r: int, n: int, px := Vector2(48, 66)) -> Control:
+	var c = load("res://scripts/ui/game_card.gd").new()
+	c.face = "res"
+	c.res = r
+	c.count = n
+	c.dim = n == 0
+	c.custom_minimum_size = px
+	return c
+
+
+static func dev_card(t: String, n: int, is_new := false, px := Vector2(40, 56)) -> Control:
+	var c = load("res://scripts/ui/game_card.gd").new()
+	c.face = "dev"
+	c.dev_type = t
+	c.count = n
+	c.fresh = is_new
+	c.custom_minimum_size = px
+	return c
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func refresh() -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	var rect := Rect2(Vector2.ZERO, size)
+	if selected:
+		rect.position.y -= 4
+	var rad := int(clampf(size.x * 0.14, 3, 8))
+	var shadow := StyleBoxFlat.new()
+	shadow.bg_color = Color(0, 0, 0, 0.35)
+	shadow.set_corner_radius_all(rad)
+	draw_style_box(shadow, Rect2(rect.position + Vector2(1, 2), rect.size))
+	match face:
+		"res":
+			_draw_res(rect, rad)
+		"dev":
+			_draw_dev(rect, rad)
+		_:
+			_draw_back(rect, rad)
+	if selected:
+		var sel := StyleBoxFlat.new()
+		sel.draw_center = false
+		sel.border_color = UITheme.GOLD
+		sel.set_border_width_all(3)
+		sel.set_corner_radius_all(rad + 2)
+		sel.expand_margin_left = 2
+		sel.expand_margin_right = 2
+		sel.expand_margin_top = 2
+		sel.expand_margin_bottom = 2
+		sel.anti_aliasing = true
+		draw_style_box(sel, rect)
+
+
+func _box(fill: Color, border: Color, rad: int, bw := 2) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = fill
+	b.border_color = border
+	b.set_border_width_all(bw)
+	b.set_corner_radius_all(rad)
+	b.anti_aliasing = true
+	return b
+
+
+## Rückseite: Holz mit Rahmen in Volksfarbe, Rautenmuster, in der Mitte die Kartenzahl auf Pergament.
+func _draw_back(rect: Rect2, rad: int) -> void:
+	draw_style_box(_box(UITheme.WOOD.lerp(color, 0.28), UITheme.BRASS, rad), rect)
+	var inner := rect.grow(-3.5)
+	draw_style_box(_box(Color(0, 0, 0, 0), Color(color, 0.95), maxi(rad - 2, 2), 2), inner)
+	# Rautenmuster (Insel-Motiv): kleine Rauten im Raster.
+	var step := maxf(6.0, rect.size.x / 4.0)
+	var y := inner.position.y + step * 0.5
+	var row := 0
+	while y < inner.end.y - 2:
+		var x := inner.position.x + step * (0.5 if row % 2 == 0 else 1.0)
+		while x < inner.end.x - 2:
+			var d := step * 0.22
+			draw_colored_polygon(PackedVector2Array([Vector2(x, y - d), Vector2(x + d, y), Vector2(x, y + d), Vector2(x - d, y)]), Color(color.lightened(0.2), 0.35))
+			x += step
+		y += step * 0.7
+		row += 1
+	_draw_number(rect.get_center(), count, minf(rect.size.x * 0.62, 22.0), true)
+
+
+## Rohstoffkarte: Pergament, oben Band in Rohstofffarbe mit Symbol, unten groß die Anzahl.
+func _draw_res(rect: Rect2, rad: int) -> void:
+	var col: Color = Res.COLORS[res]
+	var a := 0.55 if dim else 1.0
+	draw_style_box(_box(Color(UITheme.PARCHMENT.lerp(col, 0.12), a) if not dim else Color("#4a3726"), UITheme.BRASS if not dim else UITheme.BRASS_DARK, rad), rect)
+	var band := Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, rect.size.y * 0.58))
+	var bb := _box(col.darkened(0.15) if not dim else col.darkened(0.6), Color(0, 0, 0, 0), maxi(rad - 2, 2), 0)
+	draw_style_box(bb, band)
+	var ic := minf(band.size.x, band.size.y) * 0.86
+	draw_texture_rect(Res.icon(res), Rect2(band.get_center() - Vector2(ic, ic) * 0.5, Vector2(ic, ic)), false, Color(1, 1, 1, a))
+	if caption == "-":
+		return
+	var txt := str(count) if caption == "" else caption
+	var fs := int(rect.size.y * (0.32 if txt.length() <= 2 else 0.24))
+	var f := UITheme.font_bold()
+	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var base := band.end.y + (rect.end.y - band.end.y) * 0.5 + fs * 0.36
+	draw_string(f, Vector2(rect.get_center().x - tw * 0.5, base), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		UITheme.INK if not dim else UITheme.PARCHMENT_DIM)
+
+
+## Entwicklungskarte: Pergamentfläche mit Messingrahmen, mittig das Bild, Anzahl als Plakette oben rechts.
+func _draw_dev(rect: Rect2, rad: int) -> void:
+	draw_style_box(_box(UITheme.WOOD_LIGHT, UITheme.BRASS, rad), rect)
+	var face_r := rect.grow(-3)
+	draw_style_box(_box(UITheme.PARCHMENT.darkened(0.04), Color(0, 0, 0, 0), maxi(rad - 2, 2), 0), face_r)
+	var s := minf(face_r.size.x, face_r.size.y) * 0.9
+	SymbolIcon.draw_symbol(self, SymbolIcon.DEV.get(dev_type, ""), Rect2(face_r.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)),
+		Color(1, 1, 1, 0.5) if fresh else Color.WHITE)
+	if fresh:
+		draw_circle(Vector2(rect.position.x + 6, rect.position.y + 6), 5, UITheme.WARN)
+	if count > 1:
+		_draw_number(Vector2(rect.end.x - 4, rect.position.y + 5), count, 13.0, false)
+
+
+## Zahl auf rundem Pergamentschild (big: mittig groß auf der Rückseite) oder als kleine Plakette.
+func _draw_number(c: Vector2, n: int, px: float, big: bool) -> void:
+	var f := UITheme.font_bold()
+	var fs := int(px * (0.8 if big else 0.85))
+	var txt := str(n)
+	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var rr := maxf(px * 0.5, tw * 0.5 + 3.0)
+	draw_circle(c + Vector2(0, 1), rr + 1.5, Color(0, 0, 0, 0.35))
+	draw_circle(c, rr + 1.2, UITheme.BRASS)
+	draw_circle(c, rr - 0.5, UITheme.PARCHMENT)
+	draw_string(f, c + Vector2(-tw * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.INK)

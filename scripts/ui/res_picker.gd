@@ -7,6 +7,11 @@ const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+
+## Rohstoffkarte im Dialog (Pixel bei 720 Zeilen).
+const CARD := Vector2(52, 70)
 
 signal confirmed(value)
 signal cancelled
@@ -24,23 +29,50 @@ var _index := 0
 var _title: Label
 var _row: HBoxContainer
 var _status: Label
+var _need: Label
+var _icon
+## Symbol vor der Überschrift (z. B. "sturm" beim Abwerfen, "pfeil" beim Geben); leer = keins.
+var title_icon := "":
+	set(v):
+		title_icon = v
+		if _icon != null:
+			_icon.symbol = v
+			_icon.visible = v != ""
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(340, 0)
+	custom_minimum_size = Vector2(380, 0)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	box.add_child(head)
+	_icon = SymbolIcon.make("", 30)
+	_icon.visible = false
+	head.add_child(_icon)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 22)
-	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(_title)
+	_title.add_theme_font_override("font", UITheme.font_title())
+	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD - 2)
+	_title.add_theme_color_override("font_color", UITheme.GOLD)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_title)
+	# Gewählte Menge (z. B. „3 / 7“) als Plakette rechts neben der Überschrift.
+	var need_box := PanelContainer.new()
+	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 12))
+	_need = Label.new()
+	_need.add_theme_font_override("font", UITheme.font_bold())
+	_need.add_theme_font_size_override("font_size", 20)
+	need_box.add_child(_need)
+	head.add_child(need_box)
 	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 4)
+	_row.add_theme_constant_override("separation", 8)
+	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_row)
 	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.add_theme_font_size_override("font_size", 18)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(_status)
 
 
@@ -82,47 +114,42 @@ func _render() -> void:
 	for c in _row.get_children():
 		c.queue_free()
 	for i in Res.COUNT:
-		# Nicht wählbar: Kachel deckend zurücknehmen statt durchsichtig, damit der Text lesbar bleibt.
-		var muted: bool = mode != "counts" and not _enabled[i]
+		# Rohstoff als Karte (UI-Kit): Symbol und Zahl, gewählt mit Goldrand und angehoben.
+		var muted: bool = (mode != "counts" and not _enabled[i]) or (mode == "counts" and int(_max[i]) <= 0 and _counts[i] == 0)
 		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[i], i == _index, 3, muted))
-		cell.custom_minimum_size = Vector2(64, 0)
+		cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		cell.tooltip_text = Res.NAMES[i]
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		var ic := TextureRect.new()
-		ic.texture = Res.icon(i)
-		ic.custom_minimum_size = Vector2(32, 32)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if muted:
-			ic.modulate = Color(1, 1, 1, 0.45)
-		v.add_child(ic)
-		var lbl := Label.new()
-		lbl.text = Res.NAMES[i]
-		UITheme.res_text(lbl, 16 if Res.NAMES[i].length() > 5 else 18, Res.COLORS[i], muted)
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(lbl)
+		v.add_theme_constant_override("separation", 2)
+		var card = GameCard.res_card(i, int(_counts[i]) if mode == "counts" else 0, CARD)
+		card.dim = muted
+		card.selected = i == _index
+		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if mode != "counts":
+			card.caption = "-"
+		v.add_child(card)
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if mode == "counts":
-			val.text = str(_counts[i])
-			UITheme.res_text(val, 26, Res.COLORS[i])
-		else:
-			val.text = str(_info[i])
-			UITheme.res_text(val, 18, Res.COLORS[i], muted)
+		val.add_theme_font_size_override("font_size", 15)
+		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted else UITheme.PARCHMENT)
+		val.text = ("/ %d" % int(_max[i])) if mode == "counts" else str(_info[i])
 		v.add_child(val)
 		cell.add_child(v)
 		_row.add_child(cell)
+	var keys := ""
 	if mode == "counts":
 		var t := Res.total(_counts)
-		var need := ("%d von %d" % [t, _required]) if _required >= 0 else ("%d gewählt" % t)
-		_status.text = "%s · Hoch/Runter ändern · A bestätigen · Klick auf Rohstoff +1, Rechtsklick −1, daneben bestätigen" % need
+		_need.text = ("%d / %d" % [t, _required]) if _required >= 0 else str(t)
+		_need.get_parent().visible = true
+		_need.add_theme_color_override("font_color", UITheme.OK if _valid() else UITheme.PARCHMENT)
+		keys = "Hoch/Runter: ändern · A: bestätigen"
 	else:
-		_status.text = "Links/Rechts wählen · A bestätigen"
+		_need.get_parent().visible = false
+		keys = "A: bestätigen"
 	if cancellable:
-		_status.text += " · B zurück"
-	_status.text = ControllerType.hint_text(kind, _status.text)
+		keys += " · B: zurück"
+	_status.text = ControllerType.hint_text(kind, keys)
 
 
 ## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Linksklick auf den

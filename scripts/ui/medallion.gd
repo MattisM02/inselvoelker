@@ -1,0 +1,103 @@
+extends Control
+## Rundes Porträt-Medaillon eines Volks (Spielerleiste, Zugwechsel, Sieg): Messingring, Ring in Volksfarbe,
+## darin das Porträt. Austauschbar über eine Datei je Volk: res://assets/ui/avatar_<volk-id>.png (quadratisch,
+## wird rund beschnitten). Fehlt sie, steht das Volkswappen (assets/ui/wappen_<volk-id>.png) als Platzhalter
+## im Medaillon, ohne Wappen der Anfangsbuchstabe.
+
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
+
+const AVATAR_DIR := "res://assets/ui/"
+const SEGMENTS := 40
+
+static var _avatars := {}
+
+var people_id := "":
+	set(v):
+		people_id = v
+		queue_redraw()
+var color := Color.WHITE:
+	set(v):
+		color = v
+		queue_redraw()
+## Fallback-Buchstabe, wenn weder Avatar noch Wappen vorhanden sind.
+var letter := "":
+	set(v):
+		letter = v
+		queue_redraw()
+## Am Zug: goldener Schein um das Medaillon.
+var glow := false:
+	set(v):
+		glow = v
+		queue_redraw()
+## Ausgegraut (z. B. Controller getrennt).
+var dim := false:
+	set(v):
+		dim = v
+		queue_redraw()
+
+
+static func make(id: String, col: Color, px := 56.0) -> Control:
+	var m = load("res://scripts/ui/medallion.gd").new()
+	m.people_id = id
+	m.color = col
+	m.custom_minimum_size = Vector2(px, px)
+	return m
+
+
+static func avatar_path(id: String) -> String:
+	return AVATAR_DIR + "avatar_%s.png" % id
+
+
+## Porträt des Volks oder null (dann Wappen als Platzhalter).
+static func avatar(id: String) -> Texture2D:
+	if _avatars.has(id):
+		return _avatars[id]
+	var t: Texture2D = null
+	if id != "" and ResourceLoader.exists(avatar_path(id)):
+		t = load(avatar_path(id))
+	_avatars[id] = t
+	return t
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _draw() -> void:
+	var side := minf(size.x, size.y)
+	var c := size * 0.5
+	var r := side * 0.5
+	if glow:
+		draw_circle(c, r + 1.0, Color(UITheme.GOLD, 0.35))
+	draw_circle(c + Vector2(0, 2), r - 0.5, Color(0, 0, 0, 0.4))  # Schatten
+	draw_circle(c, r - 1.5, UITheme.GOLD if glow else UITheme.BRASS)  # Messing außen
+	draw_circle(c, r - 3.5, UITheme.BRASS_DARK)
+	draw_circle(c, r - 4.5, color)  # Ring in Volksfarbe
+	var inner := r - 8.0
+	var bg := UITheme.WOOD.lerp(color, 0.22)
+	draw_circle(c, inner, bg)
+	# Leichter Lichtschein oben links im Medaillon.
+	draw_circle(c - Vector2(inner, inner) * 0.25, inner * 0.7, Color(1, 0.9, 0.7, 0.07))
+	var mod := Color(0.55, 0.55, 0.55) if dim else Color.WHITE
+	var av := avatar(people_id)
+	if av != null:
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for i in SEGMENTS:
+			var a := TAU * i / SEGMENTS
+			var d := Vector2(cos(a), sin(a))
+			pts.append(c + d * inner)
+			uvs.append(Vector2(0.5, 0.5) + d * 0.5)
+		draw_colored_polygon(pts, mod, uvs, av)
+		return
+	var crest := Crest.texture(people_id) if people_id != "" else null
+	if crest != null:
+		var s := inner * 1.5
+		draw_texture_rect(crest, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, mod)
+		return
+	if letter != "":
+		var f := UITheme.font_title()
+		var fs := int(inner * 1.1)
+		var tw := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, c + Vector2(-tw * 0.5, fs * 0.36), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT * mod)
