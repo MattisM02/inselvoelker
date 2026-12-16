@@ -72,7 +72,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
+		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_dice_column_and_coins",
@@ -2092,14 +2092,19 @@ func test_board_fits_free_area() -> void:
 			check((blocks[0] as Rect2).encloses(log_rect), "%s %s: Sperrfläche deckt das Protokoll" % [preset, view])
 			var sign_px := BoardView.sign_pixels(BoardView.CAMERA_FOV, view)
 			var t0 := Time.get_ticks_msec()
-			var fit: Dictionary = BoardView.fit_view_free(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, blocks)
-			check(Time.get_ticks_msec() - t0 < 250, "%s %s: Fit schnell genug für Fenstergrößen-Wechsel" % [preset, view])
+			var spread: Dictionary = BoardView.fit_spread(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, blocks)
+			var fit: Dictionary = spread.fit
+			var moved: Dictionary = shape.duplicate()
+			moved.signs = PackedVector3Array()
+			for i in shape.signs.size():
+				moved.signs.append(shape.signs[i] + spread.offsets[i])
+			check(Time.get_ticks_msec() - t0 < 400, "%s %s: Fit schnell genug für Fenstergrößen-Wechsel" % [preset, view])
 			# Ganzes Brett samt Hafenschildern im freien Bereich, nichts unter dem Protokoll.
-			var b: Rect2 = BoardView.projected_bounds(shape.points, fit.position, fit.target, BoardView.CAMERA_FOV, view, shape.signs, sign_px)
+			var b: Rect2 = BoardView.projected_bounds(shape.points, fit.position, fit.target, BoardView.CAMERA_FOV, view, moved.signs, sign_px)
 			check(free.grow(0.5).encloses(b), "%s %s: Brett %s im freien Bereich %s" % [preset, view, b, free])
 			var all: Rect2 = BoardView.projected_bounds(pts, fit.position, fit.target, BoardView.CAMERA_FOV, view)
 			check(free.grow(0.5).encloses(all), "%s %s: alle Brettpunkte im freien Bereich" % [preset, view])
-			check(not BoardView.shape_hits(shape, fit, BoardView.CAMERA_FOV, view, blocks), "%s %s: kein Feld, Schild oder Gipfel unter dem Protokoll" % [preset, view])
+			check(not BoardView.shape_hits(moved, fit, BoardView.CAMERA_FOV, view, blocks), "%s %s: kein Feld, Schild oder Gipfel unter dem Protokoll" % [preset, view])
 			# Groß genug: mindestens 85 % der Größe ohne Protokoll; ohne Sperrfläche füllt es den Bereich.
 			var open: Dictionary = BoardView.fit_view_free(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, [])
 			var ob: Rect2 = BoardView.projected_bounds(shape.points, open.position, open.target, BoardView.CAMERA_FOV, view, shape.signs, sign_px)
@@ -2117,6 +2122,46 @@ func test_board_fits_free_area() -> void:
 			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
 			check(BoardView.project(w, fit.position, fit.target, BoardView.CAMERA_FOV, view).distance_to(px) < 0.5, "%s %s: Würfelplatz" % [preset, view])
 		bv.free()
+
+
+## Hafenschilder (feste Bildgröße) überdecken sich in der Gesamtansicht nie, auch auf der sehr großen Insel:
+## gedrängte Schilder rücken auseinander, sonst bleiben sie über ihrem Steg.
+func test_harbor_signs_apart() -> void:
+	var m: Array = Hud.BOARD_MARGINS
+	var dir := BoardView.CAMERA_DIR
+	var fov := BoardView.CAMERA_FOV
+	# Zwei Schilder am selben Platz weichen auseinander.
+	var two := BoardView.spread_signs(PackedVector3Array([Vector3.ZERO, Vector3(0.01, 0, 0)]), dir.normalized() * 20.0, dir)
+	var gap: float = absf((0.01 + two[1].x) - two[0].x)
+	check(two[0].x < 0.0 and two[1].x > 0.0 and gap >= BoardView.SIGN_TEX.x * BoardView.HARBOR_SIGN_PX * 20.0, "gleicher Platz: Schilder rücken seitlich auseinander (%.3f)" % gap)
+	for preset in ["standard", "gross", "riesig"]:
+		for sd in [5, 11, 23]:
+			var g = Game.new()
+			g.setup(Game.load_config("res://data/balance.json", preset), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], sd)
+			var bv = BoardView.new()
+			bv._board = g.board
+			var shape: Dictionary = bv.fit_shape()
+			for view in [Vector2(1280, 720), Vector2(1600, 720)]:
+				var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
+				var res: Dictionary = BoardView.fit_spread(shape, dir, fov, view, free, BoardView.block_rects(Hud.BOARD_BLOCKS, view))
+				var fit: Dictionary = res.fit
+				var sp := BoardView.sign_pixels(fov, view)
+				var rects: Array = []
+				var far := 0.0
+				for i in shape.signs.size():
+					var c := BoardView.project(shape.signs[i] + res.offsets[i], fit.position, fit.target, fov, view)
+					rects.append(Rect2(c - sp * 0.5, sp))
+					far = maxf(far, res.offsets[i].length())
+				var hits := 0
+				for i in rects.size():
+					for j in range(i + 1, rects.size()):
+						if (rects[i] as Rect2).grow(-0.5).intersects(rects[j]):
+							hits += 1
+				eq(hits, 0, "%s Seed %d %s: keine Hafenschilder übereinander" % [preset, sd, view])
+				check(far < 1.0, "%s Seed %d %s: Schild höchstens eine Feldbreite vom Steg (%.2f)" % [preset, sd, view, far])
+				if preset != "riesig":
+					check(far < 0.001, "%s Seed %d %s: Schilder bleiben über dem Steg" % [preset, sd, view])
+			bv.free()
 
 
 ## Mittelalterliche Oberfläche: Schriften, Ziffern, Pfeile und Holzflächen.
