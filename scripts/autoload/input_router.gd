@@ -10,6 +10,11 @@ extends Node
 signal pressed(device: int, cmd: StringName)
 signal released(device: int, cmd: StringName)
 signal device_connection(device: int, connected: bool)
+## Ein Knopfdruck, der zum Beitreten genügt: Tasten ohne Befehl (Stickdruck, Paddles, Home …) und das
+## Steuerkreuz (nicht der Stick, damit leichtes Wackeln niemanden beitreten lässt).
+signal any_button(device: int)
+
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const KEYBOARD := -1
 
@@ -60,6 +65,8 @@ var _joy := {}
 # device -> {Taste/Knopf: Befehl}: gehaltene Befehlstasten (Tastatur auch Richtungen),
 # damit bei Geräte- oder Fokusverlust die Freigaben nachgereicht werden.
 var _held := {}
+# device -> erkannte Geräteart (device_kind)
+var _kinds := {}
 
 
 func _ready() -> void:
@@ -76,12 +83,25 @@ func device_name(device: int) -> String:
 	return n
 
 
+## Art des Geräts: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, generic, keyboard.
+## Wird beim Verbinden ermittelt (Name und GUID), nicht erst beim ersten Tastendruck.
+func device_kind(device: int) -> String:
+	if device == KEYBOARD:
+		return "keyboard"
+	if not _kinds.has(device):
+		_kinds[device] = ControllerType.detect(device, Input.get_joy_name(device), Input.get_joy_guid(device))
+	return _kinds[device]
+
+
 func connected_joypads() -> Array:
 	return Array(Input.get_connected_joypads())
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
-	if not connected:
+	_kinds.erase(device)
+	if connected:
+		device_kind(device)
+	else:
 		_release_all(device)
 	device_connection.emit(device, connected)
 
@@ -103,6 +123,9 @@ func _input(event: InputEvent) -> void:
 			else:
 				st.dpad.erase(JOY_DPAD[b])
 			_update_dirs(d)
+			# Steuerkreuz ist ein echter Knopf (anders als der Stick): zählt auch als „beliebige Taste“.
+			if event.pressed:
+				any_button.emit(d)
 		elif JOY_BUTTONS.has(b):
 			if event.pressed:
 				_held.get_or_add(d, {})[b] = JOY_BUTTONS[b]
@@ -111,6 +134,8 @@ func _input(event: InputEvent) -> void:
 				_unhold(d, b)
 				released.emit(d, JOY_BUTTONS[b])
 		else:
+			if event.pressed:
+				any_button.emit(d)
 			return
 		get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadMotion:

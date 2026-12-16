@@ -1,0 +1,59 @@
+# Inselvölker – Kurzanleitung
+
+## Starten
+
+1. Den Ordner `build\windows` öffnen.
+2. Doppelklick auf **`Inselvoelker.exe`**.
+3. Im Hauptmenü mit Hoch/Runter wählen und bestätigen (untere Taste der Tastenraute, Tastatur: Enter).
+   - **Spielen** führt in die Lobby: Jeder Spieler drückt auf seinem Controller **irgendeine Taste** und hat sofort einen Platz mit einem freien Volk. Mit ⯇ ⯈ ein anderes Volk wählen, Bestätigen = bereit. Zurück löst „bereit“, nochmal Zurück verlässt den Platz. Sind alle bereit (mindestens 3), startet die Partie nach 1,5 Sekunden von selbst; **+**/Start startet sofort.
+   - Das Spiel erkennt die Controllerart (Joy-Con links/rechts/Paar, Pro Controller, Xbox, PlayStation, Tastatur) und zeigt sie auf dem Platz an. Tastenbilder zeigen die **Lage** der Taste: unten = Bestätigen, rechts = Zurück.
+   - **Anleitung** spielt eine geführte erste Runde.
+   - **Optionen**: Lautstärke, „Karten nur beim Halten zeigen“, Brettgröße, **Spiel beenden**. Wird beim Verlassen gespeichert.
+4. Im Spiel öffnet **+** das Pausemenü: Weiter, Regeln kurz, Zurück zum Hauptmenü.
+
+Die Exe ist eine einzelne Datei. Du kannst sie auf den Desktop kopieren oder eine Verknüpfung anlegen.
+Windows fragt beim ersten Start eventuell nach („Der Computer wurde durch Windows geschützt“):
+**Weitere Informationen → Trotzdem ausführen**. Das kommt, weil die Datei nicht signiert ist.
+
+## Joy-Cons verbinden (Bluetooth)
+
+1. Windows-Einstellungen → **Bluetooth und Geräte** → **Gerät hinzufügen** → **Bluetooth**.
+2. Am Joy-Con die kleine runde **Sync-Taste** (an der Schiene, zwischen SL und SR) gedrückt halten,
+   bis die grünen Lämpchen hin und her laufen.
+3. In der Liste „Joy-Con (L)“ bzw. „Joy-Con (R)“ anklicken. Für jeden Joy-Con wiederholen.
+4. Joy-Con **quer** halten (Schiene zeigt zu dir hoch, SL/SR oben). Ein Joy-Con reicht pro Spieler:
+   - Stick: bewegen und wählen
+   - A/B/X/Y: die vier Knöpfe unter dem Daumen
+   - SL/SR: Schultertasten
+   - + bzw. −: Start und Pause
+5. Erst die Joy-Cons verbinden, dann das Spiel starten. Trennt sich ein Joy-Con mitten in der Partie,
+   pausiert das Spiel. Ein beliebiger freier Controller übernimmt den Platz mit A.
+
+Wenn ein Joy-Con nicht reagiert: in den Bluetooth-Einstellungen entfernen und neu koppeln.
+Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde, wenn eine Taste anders belegt ist als hier beschrieben.
+
+## Tastatur (Notlösung, ein Spieler)
+
+| Taste | wirkt wie |
+| --- | --- |
+| Pfeiltasten oder W A S D | Stick / Steuerkreuz |
+| Enter oder Leertaste | A |
+| Esc oder Rücktaste | B |
+| X | X |
+| Y oder Z | Y |
+| Q / E | SL / SR |
+| Tab | + (Start, Pause) |
+
+Die Tastatur belegt nur **einen** Spielerplatz. Für eine Partie mit 3–4 Spielern braucht es also Controller.
+
+## Neu bauen (für die KI-Agenten)
+
+Nach einem Merge im Repo-Ordner ausführen:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\export_windows.ps1
+```
+
+Das Skript führt die Logiktests aus und legt dann `build\windows\Inselvoelker.exe` neu an.
+Fehlen die Godot-Exportvorlagen, startet `-InstallTemplates` den Download vom offiziellen Godot-Release
+mit Prüfung der SHA-512-Prüfsumme.

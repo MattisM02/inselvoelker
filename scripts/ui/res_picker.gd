@@ -4,6 +4,7 @@ extends PanelContainer
 ## Modus "counts": Mengen je Rohstoff (links/rechts wählen, hoch/runter ändern, A bestätigen).
 
 const Res = preload("res://scripts/core/res.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 signal confirmed(value)
 signal cancelled
@@ -77,36 +78,35 @@ func _render() -> void:
 	for c in _row.get_children():
 		c.queue_free()
 	for i in Res.COUNT:
+		# Nicht wählbar: Kachel deckend zurücknehmen statt durchsichtig, damit der Text lesbar bleibt.
+		var muted: bool = mode != "counts" and not _enabled[i]
 		var cell := PanelContainer.new()
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(6)
-		sb.content_margin_left = 4
-		sb.content_margin_right = 4
-		sb.content_margin_top = 4
-		sb.content_margin_bottom = 4
-		sb.bg_color = Res.COLORS[i].darkened(0.35)
-		if i == _index:
-			sb.border_color = Color(1, 0.85, 0.4)
-			sb.set_border_width_all(3)
-		cell.add_theme_stylebox_override("panel", sb)
+		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[i], i == _index, 3, muted))
 		cell.custom_minimum_size = Vector2(64, 0)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		var ic := TextureRect.new()
+		ic.texture = Res.icon(i)
+		ic.custom_minimum_size = Vector2(32, 32)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if muted:
+			ic.modulate = Color(1, 1, 1, 0.45)
+		v.add_child(ic)
 		var lbl := Label.new()
 		lbl.text = Res.NAMES[i]
-		lbl.add_theme_font_size_override("font_size", 16 if Res.NAMES[i].length() > 5 else 18)
+		UITheme.res_text(lbl, 16 if Res.NAMES[i].length() > 5 else 18, Res.COLORS[i], muted)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(lbl)
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if mode == "counts":
 			val.text = str(_counts[i])
-			val.add_theme_font_size_override("font_size", 26)
+			UITheme.res_text(val, 26, Res.COLORS[i])
 		else:
 			val.text = str(_info[i])
-			val.add_theme_font_size_override("font_size", 18)
-			if not _enabled[i]:
-				cell.modulate = Color(1, 1, 1, 0.4)
+			UITheme.res_text(val, 18, Res.COLORS[i], muted)
 		v.add_child(val)
 		cell.add_child(v)
 		_row.add_child(cell)

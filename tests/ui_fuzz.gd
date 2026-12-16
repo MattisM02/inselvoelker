@@ -4,6 +4,7 @@ extends Node
 ## Ablauf: Hauptmenü, Optionen, Tutorial (komplett), Lobby, Partie mit Pausemenü- und Halten-Test.
 ## Aufruf: godot --path . res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --shots=<ordner> --players=4
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
+##   [--lose-at=<schritt>] Controller-Verlust in der Partie simulieren (Pause, dann Übernahme mit A)
 ##   [--board-size=<0|1|2>] Brettgröße in der Lobby wählen: Normal, Groß, Sehr groß (Standard 0)
 ## Ohne --headless entstehen Screenshots im angegebenen Ordner.
 
@@ -36,6 +37,17 @@ var _hold_test := 0
 var _script_frames := 0
 var _script_end := 0
 var _quit_msg := ""
+## Controller-Verlust: ab diesem Schritt (in der Partie) trennt sich das Gerät; 0 = aus.
+var _lose_at := 0
+## Leistung: längster Abstand zwischen zwei Schritten (ms), ab Schritt 30. Die zwei Schritte nach dem
+## Start einer Partie (Brett aufbauen, erstes Bild) zählen getrennt als Ladezeit.
+var _slowest_ms := 0
+var _slowest_load_ms := 0
+var _last_ms := 0
+var _last_game: Object = null
+var _load_steps := 0
+## 0 = offen, >0 = Frame der Trennung, -1 = wieder übernommen.
+var _lost_frame := 0
 var _tutorial_steps := {}
 var _tutorial_paused := false
 ## Pausemenü-Test in der Partie: 0 = offen, >0 = Schritt, -1 = bestanden.
@@ -54,6 +66,8 @@ func _ready() -> void:
 			game_seed = int(a.get_slice("=", 1))
 		elif a.begins_with("--shots="):
 			_shots = a.get_slice("=", 1)
+		elif a.begins_with("--lose-at="):
+			_lose_at = int(a.get_slice("=", 1))
 		elif a == "--rich":
 			_rich = true
 		elif a.begins_with("--players="):
@@ -88,7 +102,7 @@ func _ready() -> void:
 		for k in i:
 			_lobby_script.append(&"right")
 		_lobby_script.append(&"accept")
-	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ◀ ▶. Ohne --board-size einmal hin und zurück.
+	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ⯇ ⯈. Ohne --board-size einmal hin und zurück.
 	if _board_size > 0:
 		for k in _board_size:
 			_lobby_script.append(&"right")
@@ -187,6 +201,19 @@ func _press(cmd: StringName) -> void:
 
 func _process(_delta: float) -> void:
 	_step += 1
+	var now := Time.get_ticks_msec()
+	var cur = _main.get("_game") if _main else null
+	if cur != _last_game:
+		_last_game = cur
+		if cur != null:
+			_load_steps = 3
+	if _last_ms > 0 and _step > 30:
+		if _load_steps > 0:
+			_slowest_load_ms = maxi(_slowest_load_ms, now - _last_ms)
+		else:
+			_slowest_ms = maxi(_slowest_ms, now - _last_ms)
+	_load_steps = maxi(_load_steps - 1, 0)
+	_last_ms = now
 	if not _lobby_script.is_empty():
 		if _wait > 0:
 			_wait -= 1
@@ -224,6 +251,10 @@ func _process(_delta: float) -> void:
 			_finish("FEHLER: Brettgröße aus der Lobby nicht übernommen (Radius %d statt %d)." % [game.board.radius, want])
 			return
 		print("UI_FUZZ Brett aus der Lobby: Radius %d, %d Häfen" % [game.board.radius, game.board.harbors.size()])
+		var vis_err := _board_visible_error(gs)
+		if vis_err != "":
+			_finish("FEHLER: " + vis_err)
+			return
 	_seen_phases[game.phase] = true
 	_max_turn = maxi(_max_turn, game.turn_number)
 	var view_key := "%s_%s" % [gs.mode, Game.Phase.keys()[game.phase]]
@@ -250,6 +281,9 @@ func _process(_delta: float) -> void:
 			if game.bank[r] > 0:
 				game.bank[r] -= 1
 				game.current().res[r] += 1
+	# Vor der Schlussprüfung: eine laufende Übernahme erst abschließen und verbuchen.
+	if _lose_step(gs):
+		return
 	if _step >= _steps:
 		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ -> Ja muss im Hauptmenü landen.
 		if gs.mode != "lost" and gs.mode != "gameover" and not gs.is_paused():
@@ -261,6 +295,33 @@ func _process(_delta: float) -> void:
 	if _hold_step(gs):
 		return
 	_press(_choose(gs))
+
+
+## Brett vollständig sichtbar: alle Feldecken (echte Kamera) liegen im Bereich, den die Oberfläche frei
+## lässt (Spielerleiste, linke Spalte, Aktionsmenü, Handkarten), und das Brett füllt ihn gut aus.
+func _board_visible_error(gs) -> String:
+	var size: Vector2 = gs.get_viewport().get_visible_rect().size
+	var m: Array = gs.view.fit_margins
+	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
+	var pts: PackedVector3Array = gs.view.board_points()
+	# Gesamtansicht (ganz herausgezoomt); große Inseln starten näher dran und folgen der Auswahl.
+	var ov: Dictionary = gs.view.overview()
+	var b: Rect2 = gs.view.projected_bounds(pts, ov.position, ov.target, gs.view.camera().fov, size)
+	if gs.view.zoom() >= 1.0:
+		# Bei voller Ansicht muss die echte Kamera genau dort stehen.
+		var cam: Camera3D = gs.view.camera()
+		var real := Rect2(cam.unproject_position(pts[0]), Vector2.ZERO)
+		for p in pts:
+			real = real.expand(cam.unproject_position(p))
+		if real.position.distance_to(b.position) > 2.0 or real.end.distance_to(b.end) > 2.0:
+			return "Kamera steht nicht in der Gesamtansicht: %s statt %s." % [real, b]
+	print("UI_FUZZ Brettausschnitt: Brett %s im freien Bereich %s (Bild %s)" % [b, free, size])
+	if not free.grow(1.0).encloses(b):
+		return "Brett ragt aus dem freien Bereich: Brett %s, frei %s." % [b, free]
+	var inner := free.grow(-gs.view.fit_pad() * size.y)
+	if b.size.x < inner.size.x * 0.95 and b.size.y < inner.size.y * 0.95:
+		return "Brett nutzt den freien Bereich nicht aus: Brett %s, frei %s." % [b, free]
+	return ""
 
 
 ## Neue Auswahl ist da und nimmt Eingaben an.
@@ -286,7 +347,41 @@ func _ok_or_hold_error(msg: String) -> String:
 		return "FEHLER: Test \"Karten nur beim Halten\" lief nicht vollständig (Stand %d)." % _hold_test
 	if _pause_test != -1:
 		return "FEHLER: Pausemenü-Test lief nicht vollständig (Stand %d)." % _pause_test
+	if _lose_at > 0 and _lost_frame > 0:
+		return "FEHLER: Controller-Verlust nicht abgeschlossen."
 	return msg
+
+
+## Controller-Verlust: Gerät trennen, Pause-Anzeige prüfen, mit A übernehmen (Tastatur: Platz für Platz).
+func _lose_step(gs) -> bool:
+	if _lose_at <= 0 or _lost_frame == -1 or _step < _lose_at:
+		return false
+	if _lost_frame == 0:
+		# Nicht mitten in Pausemenü- oder Halten-Test und nicht mehr in der Schlussphase trennen.
+		if gs.mode == "gameover" or gs.is_paused() or _pause_test > 0 or _hold_test > 0 or _step >= _steps:
+			return false
+		InputRouter.device_connection.emit(InputRouter.KEYBOARD, false)
+		if gs.mode != "lost":
+			_finish("FEHLER: Controller-Verlust zeigt keine Pause (Modus %s)." % gs.mode)
+			return true
+		if gs.hud._hint.text != gs.HINT_LOST:
+			_finish("FEHLER: Falscher Tastenhinweis bei Controller-Verlust: %s" % gs.hud._hint.text)
+			return true
+		_lost_frame = _step
+		_shot("controller_lost")
+		return true
+	if gs.mode != "lost":
+		if gs.hud._hint.text == gs.HINT_LOST:
+			_finish("FEHLER: Tastenhinweis „Platz übernehmen“ bleibt nach der Übernahme stehen.")
+			return true
+		_lost_frame = -1
+		print("UI_FUZZ Controller-Verlust bestanden (Schritt %d)." % _step)
+		return false
+	if _step - _lost_frame > 20:
+		_finish("FEHLER: Nach Controller-Verlust nicht wieder übernommen (%d Plätze offen)." % gs._lost_seats.size())
+		return true
+	_press(&"accept")
+	return true
 
 
 ## Pausemenü in der Partie: +, Regeln, zurück, „Hauptmenü“ -> Nein, + schließt. Je Frame ein Schritt.
@@ -415,7 +510,15 @@ func _finish(msg: String) -> void:
 			if int(played.get(s, 0)) == 0:
 				msg = "FEHLER: Ton %s nie ausgelöst (gespielt: %s)" % [s, str(played)]
 				break
+	# Headless (Dummy-Treiber) darf der echte Abspielweg nichts starten: solche Wiedergaben enden
+	# nie und hinterlassen beim Beenden „ObjectDB instances were leaked“. Hier hängt Audio im Baum.
+	if msg.begins_with("OK") and Audio.is_headless():
+		for c in Audio.get_children():
+			if c is AudioStreamPlayer and c.is_inside_tree() and c.playing:
+				msg = "FEHLER: Headless läuft ein Abspieler (%s), Audio.play muss should_play beachten." % c.name
+				break
 	print("UI_FUZZ Töne: ", played)
+	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms (Partiestart/Laden %d ms)" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms, _slowest_load_ms])
 	print("UI_FUZZ ", msg)
 	set_process(false)
 	get_tree().quit(0 if msg.begins_with("OK") else 1)

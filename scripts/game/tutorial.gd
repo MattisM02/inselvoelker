@@ -35,6 +35,9 @@ var _board_pick: Callable
 var _pause_layer: CanvasLayer
 var pause_menu: Control
 var _gain_text := ""
+## Läuft die Würfelanimation: was nach dem Wurf geschieht (sonst ungültig).
+var _rolling: Callable
+var roll_seconds := 0.7
 
 
 func start(seed_value := DEFAULT_SEED) -> void:
@@ -49,6 +52,8 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	game.setup(cfg, PEOPLES, seed_value, ME)
 	_auto_setup()
 	view = BoardView.new()
+	# Im Tutorial stehen links lange Erklärungen und rechts immer ein Menü.
+	view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
 	add_child(view)
 	view.build(game)
 	_canvas = CanvasLayer.new()
@@ -149,8 +154,8 @@ func _goto(id: String) -> void:
 			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe Orange). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt." % [me.display_name(), int(game.cfg.get("win_points", 10))])
 			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("roll"))
 		"roll":
-			_say("Jeder Zug beginnt mit dem Würfeln. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
-			_menu([{"id": "roll", "text": "Würfeln"}], func(_id):
+			_say("Jeder Zug beginnt von selbst mit dem Würfeln. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
+			_auto_roll(func():
 				var before: Array = me.res.duplicate()
 				game.roll(_good_number())
 				var gained := Res.empty()
@@ -159,7 +164,8 @@ func _goto(id: String) -> void:
 				_gain_text = Res.describe(gained)
 				_goto("yield"))
 		"yield":
-			_say("Gewürfelt: %d. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
+			# Die Erklärung aus dem Würfelschritt bleibt hier stehen (das Würfeln läuft nach 0,7 s von selbst).
+			_say("Jeder Zug beginnt von selbst mit dem Würfeln. Gewürfelt: %d – alle Felder mit dieser Zahl liefern Rohstoffe an die Gebäude an ihren Ecken. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
 			_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("build"))
 		"build":
 			var cost: Array = game.cost_of(ME, "road")
@@ -185,13 +191,13 @@ func _goto(id: String) -> void:
 			_trim_hands()
 			game.phase = P.ROLL
 			_say("Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Wir würfeln jetzt eine 7.")
-			_menu([{"id": "seven", "text": "Eine 7 würfeln"}], func(_id):
+			_menu([{"id": "seven", "text": "Weiter – nächster Zug"}], func(_id): _auto_roll(func():
 				game.roll(7)
 				_trim_after_seven()
 				_say("Versetze den Sturm auf ein Feld deiner Mitspieler (Stick, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.")
 				_pick("hex", _storm_targets(), func(h):
 					if _ok(game.move_storm(h)):
-						_goto("steal")))
+						_goto("steal"))))
 		"steal":
 			if game.phase != P.STEAL:
 				_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld – gab es nur einen, wurde schon automatisch gezogen. Öffentlich erscheint nur „1 Karte gestohlen“.")
@@ -201,7 +207,7 @@ func _goto(id: String) -> void:
 			_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Öffentlich erscheint nur „1 Karte gestohlen“.")
 			var items: Array = []
 			for v in game.steal_candidates:
-				items.append({"id": v, "text": "Von %s ziehen (%d Karten)" % [game.players[v].display_name(), game.players[v].card_count()]})
+				items.append({"id": v, "text": "Von %s ziehen (%s)" % [game.players[v].display_name(), UiTheme.cards(game.players[v].card_count())]})
 			_menu(items, func(v):
 				if _ok(game.steal(v)):
 					_goto("ability"))
@@ -230,6 +236,27 @@ func _goto(id: String) -> void:
 			_say("Geschafft! Du kennst jetzt eine ganze Runde. Im Spiel öffnet + das Pausemenü, dort stehen unter „Regeln kurz“ alle Regeln. Viel Spaß auf der Insel!")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}], func(_id): finished.emit())
 	_refresh()
+
+
+## Zugbeginn wie im Spiel: Würfel kullern kurz, dann wird gewürfelt (then würfelt und macht weiter).
+## A würfelt sofort.
+func _auto_roll(then: Callable) -> void:
+	_clear()
+	_rolling = then
+	view.roll_dice()
+	hud.set_hint("Es wird gewürfelt … (A: sofort)")
+	var token := step
+	get_tree().create_timer(roll_seconds).timeout.connect(func():
+		if step == token and not is_paused():
+			_roll_now())
+
+
+func _roll_now() -> void:
+	if not _rolling.is_valid():
+		return
+	var then := _rolling
+	_rolling = Callable()
+	then.call()
 
 
 ## Sturmziele: Felder mit fremden Gebäuden bevorzugt (damit es etwas zu ziehen gibt).
@@ -331,6 +358,9 @@ func close_pause() -> void:
 		_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	# Fiel das Ende der Würfelanimation in die Pause, jetzt würfeln.
+	if _rolling.is_valid():
+		_roll_now()
 
 
 # --- Eingaben ---------------------------------------------------------------------
@@ -343,6 +373,10 @@ func _on_pressed(_device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"start":
 		open_pause()
+		return
+	if _rolling.is_valid():
+		if cmd == &"accept":
+			_roll_now()
 		return
 	if _board_kind != "":
 		var dirs := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
@@ -365,6 +399,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "Würfel: %d + %d = %d" % [d.dice[0], d.dice[1], d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
+			if hud:
+				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable())
 		"built":
 			text = "%s baut %s." % [game.players[d.player].display_name(), {"road": "eine Straße", "settlement": "eine Siedlung", "city": "eine Stadt"}[d.kind]]
 		"bank_trade":

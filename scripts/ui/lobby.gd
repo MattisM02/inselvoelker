@@ -1,13 +1,23 @@
 extends Control
-## Lobby: Spieler treten per Controller bei und wählen ihr Volk.
+## Lobby (Designkonzept v2, „Controller-Beitritt“): Beitritt, Volk und Bereit auf einem Bildschirm.
 ## Wird komplett per InputRouter-Signalen pro Gerät gesteuert (kein GUI-Fokus).
+##
+## Ablauf je Spieler: beliebige Taste (außer Zurück) → Platz belegt, ein freies Volk ist schon gewählt
+## → ⯇ ⯈ Volk ändern → Bestätigen = Bereit. Zurück löst Bereit, nochmal Zurück verlässt den Platz.
+## Sind alle Beigetretenen bereit (mindestens MIN_SEATS), füllt sich der Balken „Los geht's“ in
+## COUNTDOWN Sekunden; Start/+ startet sofort, Zurück bricht ab. Vier Spieler: je 2 Tastendrücke.
+## Die Geräteart (Joy-Con, Pro Controller, Xbox, PlayStation, Tastatur …) erkennt InputRouter beim
+## Verbinden; Tastenbilder zeigen die Lage der Taste (button_glyph.gd).
 
 signal start_requested(seats: Array, options: Dictionary)
-## B ohne eigenen Platz: zurück zum Hauptmenü.
+## B ohne eigenen Platz (und niemand beigetreten): zurück zum Hauptmenü.
 signal back_requested
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
+const ButtonGlyph := preload("res://scripts/ui/button_glyph.gd")
+const ControllerType := preload("res://scripts/ui/controller_type.gd")
+const Crest := preload("res://scripts/ui/crest.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
@@ -15,6 +25,10 @@ const MAX_SEATS := 4
 const MIN_SEATS := 3
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 const HINT_SECONDS := 3.0
+## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
+const COUNTDOWN := 1.5
+## Befehle, mit denen ein freies Gerät beitritt (alles außer Zurück und Richtungen).
+const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"start"]
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 
@@ -28,14 +42,22 @@ var defaults: Dictionary = {}
 var _board_idx := 0
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
 var _board_info: Array = []
+## Restzeit bis zum Start (< 0 = Balken läuft nicht).
+var countdown := -1.0
+## Automatischer Start mit Zurück abgebrochen: bleibt aus, bis jemand neu „bereit“ meldet (oder reset).
+## Start/+ startet weiterhin sofort.
+var auto_cancelled := false
+var _started := false
 
 var _cards: Array = []
-var _option_label: Label
 var _board_label: Label
-var _ready_label: Label
+var _option_label: Label
 var _hint_label: Label
-var _controls_label: Label
+var _bar: ProgressBar
+var _bar_label: Label
+var _footer: HBoxContainer
 var _hint_time := 0.0
+var _pulse := 0.0
 
 
 func _ready() -> void:
@@ -44,13 +66,28 @@ func _ready() -> void:
 	_load_peoples()
 	_build_ui()
 	InputRouter.pressed.connect(handle_pressed)
+	InputRouter.any_button.connect(_on_any_button)
 	InputRouter.device_connection.connect(_on_device_connection)
+	Audio.auto_ui = false
 	_refresh()
+
+
+func _exit_tree() -> void:
+	Audio.auto_ui = true
+	if InputRouter.pressed.is_connected(handle_pressed):
+		InputRouter.pressed.disconnect(handle_pressed)
+	if InputRouter.any_button.is_connected(_on_any_button):
+		InputRouter.any_button.disconnect(_on_any_button)
+	if InputRouter.device_connection.is_connected(_on_device_connection):
+		InputRouter.device_connection.disconnect(_on_device_connection)
 
 
 ## Leert alle Plätze und Optionen (z. B. nach einer beendeten Partie).
 func reset() -> void:
 	_seats.clear()
+	_started = false
+	countdown = -1.0
+	auto_cancelled = false
 	_apply_defaults()
 	_show_hint("")
 	_refresh()
@@ -66,6 +103,16 @@ func get_seats() -> Array:
 
 func get_options() -> Dictionary:
 	return {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0]}
+
+
+## Sind alle Beigetretenen bereit und genug Spieler da?
+func all_ready() -> bool:
+	if _seats.size() < MIN_SEATS:
+		return false
+	for s in _seats:
+		if not s.locked:
+			return false
+	return true
 
 
 # --- Daten -------------------------------------------------------------------
@@ -105,37 +152,60 @@ func _apply_defaults() -> void:
 
 ## Verarbeitet einen Befehl eines Geräts (verbunden mit InputRouter.pressed).
 func handle_pressed(device: int, cmd: StringName) -> void:
-	if not is_visible_in_tree() or _people_ids.is_empty():
+	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
 		return
 	var seat := _seat_for(device, cmd)
-	match cmd:
-		&"accept":
-			if seat < 0:
-				_join(device)
-			elif not _seats[seat].locked:
-				_lock(seat)
-		&"back":
-			if seat < 0 and _seats.is_empty():
+	if seat < 0:
+		if cmd in JOIN_CMDS:
+			_join(device)
+		elif cmd == &"back":
+			if _seats.is_empty():
+				Audio.play("ui_back", -6.0)
 				back_requested.emit()
 				return
-			if seat >= 0:
-				if _seats[seat].locked:
-					_seats[seat].locked = false
-				else:
-					_seats.remove_at(seat)
+			_cancel_countdown()
+		else:
+			return
+		_refresh()
+		return
+	match cmd:
+		&"accept":
+			if not _seats[seat].locked:
+				_lock(seat)
+		&"back":
+			_cancel_countdown()
+			if _seats[seat].locked:
+				_seats[seat].locked = false
+				Audio.play("ui_back", -6.0)
+			else:
+				_leave(seat)
 		&"left", &"right":
-			if seat >= 0 and not _seats[seat].locked:
-				_cycle(seat, -1 if cmd == &"left" else 1)
+			var step := -1 if cmd == &"left" else 1
+			if not _seats[seat].locked:
+				_cycle(seat, step)
+				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
+				_bump(seat)
 			elif _is_host(device):
-				_cycle_board(-1 if cmd == &"left" else 1)
+				_cycle_board(step)
+				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
 		&"y":
-			if seat >= 0:
-				_hold_to_show = not _hold_to_show
+			_hold_to_show = not _hold_to_show
+			Audio.play("ui_move", -6.0)
 		&"start":
-			if seat >= 0:
-				_try_start()
+			_try_start()
 		_:
 			return
+	_refresh()
+
+
+## Taste ohne Befehl (Stickdruck, Home …): ein freies Gerät tritt bei.
+func _on_any_button(device: int) -> void:
+	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
+		return
+	for s in _seats:
+		if s.device == device:
+			return
+	_join(device)
 	_refresh()
 
 
@@ -161,14 +231,16 @@ func _seat_for(device: int, cmd: StringName) -> int:
 		&"back":
 			return mine[-1]
 		&"left", &"right":
-			return first_unlocked
+			return first_unlocked if first_unlocked >= 0 else mine[0]
 	return mine[0]
 
 
 func _join(device: int) -> void:
 	if _seats.size() >= MAX_SEATS:
 		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+		Audio.play("trade_no", -10.0)
 		return
+	_cancel_countdown()
 	# Bevorzugt ein Volk, das noch niemand gewählt oder angesehen hat.
 	var idx := -1
 	for i in _people_ids.size():
@@ -186,15 +258,28 @@ func _join(device: int) -> void:
 				idx = i
 				break
 	_seats.append({"device": device, "idx": max(idx, 0), "locked": false})
-	Audio.play("join")
+	var n := _seats.size() - 1
+	Audio.play("join", -2.0, Audio.JOIN_PITCH[n % Audio.JOIN_PITCH.size()])
+	if device != KEYBOARD:
+		Input.start_joy_vibration(device, 0.3, 0.5, 0.08)
+	_pop(n, 0.9)
+
+
+func _leave(seat: int) -> void:
+	_seats.remove_at(seat)
+	Audio.play("leave", -4.0)
 
 
 func _lock(seat: int) -> void:
 	var idx: int = _seats[seat].idx
 	if _locked_by_other(idx, seat):
 		_show_hint("%s ist schon vergeben." % _people_name(idx))
+		Audio.play("trade_no", -10.0)
 		return
 	_seats[seat].locked = true
+	auto_cancelled = false
+	Audio.play("ready", -3.0)
+	_pop(seat, 1.06)
 	# Andere, die dasselbe Volk ansehen, weiterschieben.
 	for i in _seats.size():
 		if i != seat and not _seats[i].locked and _seats[i].idx == idx:
@@ -211,7 +296,7 @@ func _cycle(seat: int, step: int) -> void:
 	_seats[seat].idx = idx
 
 
-## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald sein Volk bestätigt ist.
+## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald er bereit ist.
 func _is_host(device: int) -> bool:
 	return not _seats.is_empty() and _seats[0].device == device and _seats[0].locked
 
@@ -246,23 +331,36 @@ func _locked_by_other(idx: int, seat: int) -> bool:
 	return false
 
 
-func _try_start() -> void:
+## Start sofort (Start/+ oder Balken voll). Liefert, ob gestartet wurde.
+func _try_start() -> bool:
 	if _seats.size() < MIN_SEATS:
-		_show_hint("Mindestens %d Spieler nötig (%d/%d beigetreten)." % [MIN_SEATS, _seats.size(), MIN_SEATS])
-		return
-	for s in _seats:
-		if not s.locked:
-			_show_hint("Noch nicht alle haben ihr Volk mit A bestätigt.")
-			return
+		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste drücken." % MIN_SEATS)
+		Audio.play("trade_no", -10.0)
+		return false
+	if not all_ready():
+		_show_hint("Noch nicht alle sind bereit.")
+		Audio.play("trade_no", -10.0)
+		return false
 	if not _board_valid(_board_idx):
 		_show_hint("Keine gültige Brettgröße in balance.json.")
-		return
+		return false
 	_show_hint("")
+	_started = true
+	countdown = -1.0
+	Audio.play("start", -2.0)
 	start_requested.emit(get_seats(), get_options())
+	return true
+
+
+func _cancel_countdown() -> void:
+	if countdown >= 0.0 or all_ready():
+		auto_cancelled = true
+	countdown = -1.0
 
 
 func _on_device_connection(device: int, connected: bool) -> void:
 	if connected or device == KEYBOARD:
+		_refresh()
 		return
 	var removed := false
 	for i in range(_seats.size() - 1, -1, -1):
@@ -270,7 +368,9 @@ func _on_device_connection(device: int, connected: bool) -> void:
 			_seats.remove_at(i)
 			removed = true
 	if removed:
+		_cancel_countdown()
 		_show_hint("Controller getrennt – Platz wurde frei.")
+		Audio.play("leave", -4.0)
 		_refresh()
 
 
@@ -279,7 +379,6 @@ func _show_hint(text: String) -> void:
 		return
 	_hint_label.text = text
 	_hint_label.visible = text != ""
-	_controls_label.visible = text == ""
 	_hint_time = HINT_SECONDS if text != "" else 0.0
 
 
@@ -288,6 +387,22 @@ func _process(delta: float) -> void:
 		_hint_time -= delta
 		if _hint_time <= 0.0:
 			_show_hint("")
+	_pulse = fmod(_pulse + delta, 1.6)
+	var a := 0.55 + 0.45 * (0.5 + 0.5 * cos(_pulse / 1.6 * TAU))
+	for i in range(_seats.size(), _cards.size()):
+		_cards[i].join_box.modulate.a = a
+	if _started or _bar == null:
+		return
+	if all_ready() and not auto_cancelled:
+		if countdown < 0.0:
+			countdown = COUNTDOWN
+		countdown -= delta
+		_bar.value = clampf(1.0 - countdown / COUNTDOWN, 0.0, 1.0)
+		if countdown <= 0.0:
+			_try_start()
+	else:
+		countdown = -1.0
+		_bar.value = 0.0
 
 
 # --- Darstellung -------------------------------------------------------------
@@ -304,15 +419,6 @@ func _people_color(idx: int) -> Color:
 	return Color.from_string(str(_people(idx).get("color", "#ffffff")), Color.WHITE)
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		queue_redraw()
-
-
-func _draw() -> void:
-	UITheme.draw_table(self, size)
-
-
 func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -325,21 +431,17 @@ func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, alig
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 28)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 52)
+	margin.add_theme_constant_override("margin_right", 52)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 30)
 	add_child(margin)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 10)
 	margin.add_child(root)
 
-	var title := _label("Inselvölker", UITheme.FONT_SIZE_TITLE, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	title.add_theme_color_override("font_outline_color", UITheme.INK)
-	title.add_theme_constant_override("outline_size", 10)
-	root.add_child(title)
-
+	root.add_child(UITheme.title_label("Wer spielt mit?", 36))
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -350,129 +452,188 @@ func _build_ui() -> void:
 		row.add_child(card.panel)
 		_cards.append(card)
 
+	# Unten: Brett und Option links, Start-Balken rechts, darunter Hinweise.
 	var info := PanelContainer.new()
-	var info_style := UITheme.panel_style(Color(0.1, 0.065, 0.04, 0.8), UITheme.PANEL_BORDER, 2, 10)
+	var info_style := UITheme.wood_panel(UITheme.PANEL_BORDER, 0.94, 2)
 	info_style.content_margin_top = 6
 	info_style.content_margin_bottom = 6
 	info.add_theme_stylebox_override("panel", info_style)
 	root.add_child(info)
 	var info_box := VBoxContainer.new()
-	info_box.add_theme_constant_override("separation", 2)
+	info_box.add_theme_constant_override("separation", 4)
 	info.add_child(info_box)
 
-	_board_label = _label("", UITheme.FONT_SIZE, UITheme.PARCHMENT)
-	info_box.add_child(_board_label)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 18)
+	info_box.add_child(line)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(left)
+	_board_label = _label("", 20, UITheme.PARCHMENT)
+	left.add_child(_board_label)
+	_option_label = _label("", 20, UITheme.PARCHMENT_DIM)
+	left.add_child(_option_label)
 
-	var top_line := HBoxContainer.new()
-	info_box.add_child(top_line)
-	_option_label = _label("", UITheme.FONT_SIZE, UITheme.PARCHMENT)
-	_option_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_line.add_child(_option_label)
-	_ready_label = _label("", UITheme.FONT_SIZE, UITheme.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	top_line.add_child(_ready_label)
+	var start_box := VBoxContainer.new()
+	start_box.custom_minimum_size = Vector2(330, 0)
+	start_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(start_box)
+	_bar_label = _label("", 22, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_bar_label.add_theme_font_override("font", UITheme.font_bold())
+	start_box.add_child(_bar_label)
+	_bar = ProgressBar.new()
+	_bar.min_value = 0.0
+	_bar.max_value = 1.0
+	_bar.step = 0.0
+	_bar.show_percentage = false
+	_bar.custom_minimum_size = Vector2(0, 14)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = UITheme.WOOD_DARK
+	bg.border_color = UITheme.INK
+	bg.set_border_width_all(2)
+	bg.set_corner_radius_all(7)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = UITheme.GOLD
+	fg.set_corner_radius_all(7)
+	_bar.add_theme_stylebox_override("background", bg)
+	_bar.add_theme_stylebox_override("fill", fg)
+	start_box.add_child(_bar)
 
-	_hint_label = _label("", UITheme.FONT_SIZE, UITheme.WARN, HORIZONTAL_ALIGNMENT_CENTER)
+	_hint_label = _label("", 20, UITheme.WARN, HORIZONTAL_ALIGNMENT_CENTER)
 	_hint_label.visible = false
 	info_box.add_child(_hint_label)
 
-	_controls_label = _label("A: Beitreten / Bestätigen    B: Verlassen (leer: Hauptmenü)    ◀ ▶: Volk (Platz 1 danach: Brett)    Y: Option    +: Start", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	info_box.add_child(_controls_label)
-	if OS.is_debug_build():
-		var kb := _label("Tastatur: Enter/Leertaste = A    Esc = B    Pfeile/WASD    Y/Z = Y    Tab = +    (Test: mehrere Plätze möglich)", UITheme.FONT_SIZE_SMALL, Color(UITheme.PARCHMENT_DIM, 0.75), HORIZONTAL_ALIGNMENT_CENTER)
-		info_box.add_child(kb)
+	var foot := CenterContainer.new()
+	info_box.add_child(foot)
+	_footer = HBoxContainer.new()
+	_footer.add_theme_constant_override("separation", 8)
+	foot.add_child(_footer)
 
 
 func _build_card(i: int) -> Dictionary:
 	var c := {}
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_stretch_ratio = 1.0
 	panel.custom_minimum_size.x = 200
+	panel.resized.connect(func(): panel.pivot_offset = panel.size * 0.5)
 	c.panel = panel
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
 
 	var head := HBoxContainer.new()
 	box.add_child(head)
-	c.title = _label("Spieler %d" % (i + 1), 22, UITheme.GOLD)
+	c.title = _label("Spieler %d" % (i + 1), 24, UITheme.GOLD)
+	c.title.add_theme_font_override("font", UITheme.font_bold())
 	c.title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(c.title)
-	c.badge = _label("", UITheme.FONT_SIZE_SMALL, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	c.badge = _label("Bereit ✓", 20, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	c.badge.add_theme_stylebox_override("normal", _badge_style(UITheme.OK))
 	c.badge.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	head.add_child(c.badge)
 
-	c.device = _label("", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM)
+	var dev_row := HBoxContainer.new()
+	dev_row.add_theme_constant_override("separation", 8)
+	box.add_child(dev_row)
+	c.device_icon = Control.new()
+	c.device_icon.custom_minimum_size = Vector2(34, 22)
+	c.device_icon.draw.connect(_draw_device.bind(c))
+	c.device_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dev_row.add_child(c.device_icon)
+	c.device = _label("", 20, UITheme.PARCHMENT_DIM)
 	c.device.clip_text = true
 	c.device.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(c.device)
+	c.device.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dev_row.add_child(c.device)
+	c.kind = ""
 	box.add_child(HSeparator.new())
 
-	# Leerer Platz
-	c.empty = VBoxContainer.new()
+	# Leerer Platz: pulsierender Aufruf
+	c.empty = CenterContainer.new()
 	c.empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c.empty.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(c.empty)
-	var join_a := _label("A", 40, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	join_a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	join_a.custom_minimum_size = Vector2(64, 64)
-	var circle := StyleBoxFlat.new()
-	circle.bg_color = UITheme.GOLD
-	circle.set_corner_radius_all(32)
-	circle.anti_aliasing = true
-	join_a.add_theme_stylebox_override("normal", circle)
-	join_a.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	join_a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	c.empty.add_child(join_a)
-	var join_text := _label("drücken zum\nBeitreten", 24, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	c.empty.add_child(join_text)
+	c.join_box = VBoxContainer.new()
+	c.join_box.add_theme_constant_override("separation", 10)
+	c.empty.add_child(c.join_box)
+	var plus := _label("+", 56, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	plus.add_theme_font_override("font", UITheme.font_title())
+	c.join_box.add_child(plus)
+	c.join_box.add_child(_label("Beliebige Taste\ndrücken", 24, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER))
 
 	# Belegter Platz
 	c.info = VBoxContainer.new()
 	c.info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c.info.add_theme_constant_override("separation", 6)
+	c.info.add_theme_constant_override("separation", 8)
 	box.add_child(c.info)
 
+	# Wappen groß in der Mitte, links/rechts die Wahlpfeile.
 	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 6)
+	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_row.add_theme_constant_override("separation", 14)
 	c.info.add_child(name_row)
-	c.arrow_l = _label("◀", 22, UITheme.GOLD)
+	c.arrow_l = _label(UITheme.ARROW_L, 34, UITheme.GOLD)
+	c.arrow_l.add_theme_font_override("font", UITheme.font_body())
 	c.arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_l)
+	# Wappen des Volks (assets/ui/wappen_<volk>.png); ohne Bild die große Form als Ersatz.
+	c.crest = TextureRect.new()
+	c.crest.custom_minimum_size = Vector2(150, 150)
+	c.crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	c.crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	c.crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_child(c.crest)
 	c.symbol = VolkSymbol.new()
-	c.symbol.custom_minimum_size = Vector2(40, 40)
+	c.symbol.custom_minimum_size = Vector2(92, 92)
 	c.symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(c.symbol)
-	c.name = _label("", 24, UITheme.PARCHMENT)
-	c.name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	c.name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.name.clip_text = true
-	c.name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_row.add_child(c.name)
-	c.arrow_r = _label("▶", 22, UITheme.GOLD)
+	c.arrow_r = _label(UITheme.ARROW_R, 34, UITheme.GOLD)
+	c.arrow_r.add_theme_font_override("font", UITheme.font_body())
 	c.arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_r)
 
-	c.playstyle = _label("", UITheme.FONT_SIZE_SMALL, UITheme.GOLD)
+	# Name mit kleiner Form davor (Hilfe ohne Farbsehen).
+	var name_line := HBoxContainer.new()
+	name_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_line.add_theme_constant_override("separation", 8)
+	c.info.add_child(name_line)
+	c.mini = VolkSymbol.new()
+	c.mini.custom_minimum_size = Vector2(24, 24)
+	c.mini.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_line.add_child(c.mini)
+	c.name = _label("", 30, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	c.name.add_theme_font_override("font", UITheme.font_bold())
+	name_line.add_child(c.name)
+
+	c.playstyle = _label("", 22, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	c.playstyle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.info.add_child(c.playstyle)
 
-	c.details = RichTextLabel.new()
-	c.details.bbcode_enabled = true
-	c.details.fit_content = true
-	c.details.scroll_active = false
-	c.details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	c.details.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c.details.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.details.add_theme_font_size_override("normal_font_size", UITheme.FONT_SIZE_SMALL)
-	c.details.add_theme_constant_override("line_separation", 0)
-	c.info.add_child(c.details)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.info.add_child(fill)
 
-	c.status = _label("", UITheme.FONT_SIZE_SMALL, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	c.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(c.status)
+	# Völker-Leiste: alle Völker als kleine Formen, vergebene ausgegraut, eigenes größer.
+	c.strip = HBoxContainer.new()
+	c.strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.strip.add_theme_constant_override("separation", 12)
+	c.info.add_child(c.strip)
+	c.strip_syms = []
+	for k in _people_ids.size():
+		var s := VolkSymbol.new()
+		s.custom_minimum_size = Vector2(22, 22)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		c.strip.add_child(s)
+		c.strip_syms.append(s)
+
+	# Tastenzeile des Platzes: [Bestätigen] Bereit  [Zurück] Verlassen
+	c.keys = HBoxContainer.new()
+	c.keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.keys.add_theme_constant_override("separation", 6)
+	box.add_child(c.keys)
+	c.keys_state = ""
 	return c
 
 
@@ -480,11 +641,34 @@ func _badge_style(col: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
 	s.set_corner_radius_all(8)
+	s.border_color = UITheme.INK
+	s.set_border_width_all(2)
 	s.content_margin_left = 8
 	s.content_margin_right = 8
-	s.content_margin_top = 1
-	s.content_margin_bottom = 1
+	s.content_margin_top = 0
+	s.content_margin_bottom = 0
 	return s
+
+
+## Kurzes Aufspringen einer Tafel (Beitritt, Bereit).
+func _pop(seat: int, from: float) -> void:
+	if seat < 0 or seat >= _cards.size() or not is_inside_tree():
+		return
+	var p: Control = _cards[seat].panel
+	p.pivot_offset = p.size * 0.5
+	p.scale = Vector2.ONE * from
+	var t := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(p, "scale", Vector2.ONE, 0.12)
+
+
+## Volkswechsel: Wappen kurz aufspringen lassen.
+func _bump(seat: int) -> void:
+	if seat < 0 or seat >= _cards.size() or not is_inside_tree():
+		return
+	for s: Control in [_cards[seat].symbol, _cards[seat].crest]:
+		s.pivot_offset = s.size * 0.5
+		s.scale = Vector2.ONE * 0.8
+		create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(s, "scale", Vector2.ONE, 0.1)
 
 
 func _refresh() -> void:
@@ -492,37 +676,80 @@ func _refresh() -> void:
 		return
 	for i in MAX_SEATS:
 		_refresh_card(i)
-	_option_label.text = "Y: Karten nur sichtbar, solange Y gehalten wird: %s" % ("an" if _hold_to_show else "aus")
 	_board_label.text = _board_text()
-	var all_locked := _seats.size() >= MIN_SEATS
+	_option_label.text = "Karten nur beim Halten zeigen: %s" % ("an" if _hold_to_show else "aus")
+	var ready_n := 0
 	for s in _seats:
-		if not s.locked:
-			all_locked = false
-	_ready_label.text = "Alle bereit – + drücken zum Starten!" if all_locked else "%d/%d Spieler" % [_seats.size(), MAX_SEATS]
-	_ready_label.add_theme_color_override("font_color", UITheme.OK if all_locked else UITheme.PARCHMENT_DIM)
+		if s.locked:
+			ready_n += 1
+	if all_ready() and auto_cancelled:
+		_bar_label.text = "Alle bereit – Start drücken"
+		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
+	elif all_ready():
+		_bar_label.text = "Los geht's!"
+		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
+	elif _seats.size() < MIN_SEATS:
+		_bar_label.text = "Noch %d Spieler nötig" % (MIN_SEATS - _seats.size())
+		_bar_label.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	else:
+		_bar_label.text = "%d von %d bereit" % [ready_n, _seats.size()]
+		_bar_label.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_refresh_footer()
 
 
-## Zeile der Brettgröße, z. B. "Brett: ◀ Normal ▶   19 Felder · 9 Häfen   (Platz 1: ◀ ▶)".
+## Fußzeile mit Tastenbildern; Geräteart des ersten Platzes (sonst Tastatur/erstes Gamepad).
+func _refresh_footer() -> void:
+	var kind := _footer_kind()
+	var key := "%s|%s|%s" % [kind, all_ready(), _seats.is_empty()]
+	if _footer.get_meta("key", "") == key:
+		return
+	_footer.set_meta("key", key)
+	for ch in _footer.get_children():
+		ch.queue_free()
+	var pairs: Array = []
+	if all_ready():
+		pairs = [[&"start", "Sofort starten"], [&"back", "Abbrechen"]]
+	elif _seats.is_empty():
+		pairs = [[&"back", "Hauptmenü"]]
+	else:
+		pairs = [[&"y", "Kartenoption"]]
+	for pair in pairs:
+		_footer.add_child(ButtonGlyph.make(kind, pair[0], 30.0))
+		_footer.add_child(_label(pair[1], 20, UITheme.PARCHMENT_DIM))
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(14, 0)
+		_footer.add_child(gap)
+
+
+func _footer_kind() -> String:
+	if not _seats.is_empty():
+		return InputRouter.device_kind(_seats[0].device)
+	var pads := InputRouter.connected_joypads()
+	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
+
+
+## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen".
 func _board_text() -> String:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Platz 1: ◀ ▶ ändern" if not _seats.is_empty() and _seats[0].locked else "Platz 1 wählt nach dem Bestätigen mit ◀ ▶"
-	return "Brett: ◀ %s ▶   %s   (%s)" % [BOARD_SIZES[_board_idx][1], detail, who]
+	var who := "Spieler 1: %s %s ändern" % [UITheme.ARROW_L, UITheme.ARROW_R] if not _seats.is_empty() and _seats[0].locked else "Spieler 1 wählt, sobald bereit"
+	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.panel_style(Color(0.1, 0.065, 0.04, 0.55), Color(UITheme.PANEL_BORDER, 0.45), 2, 12))
-		c.title.modulate = Color(1, 1, 1, 0.55)
+		c.panel.add_theme_stylebox_override("panel", UITheme.wood_panel(Color(UITheme.PANEL_BORDER, 0.55), 0.72, 2))
+		c.title.modulate = Color(1, 1, 1, 0.6)
 		c.device.text = "frei"
+		c.kind = ""
+		c.device_icon.queue_redraw()
 		c.badge.visible = false
 		c.empty.visible = true
 		c.info.visible = false
-		c.status.text = ""
-		c.status.visible = false
+		c.keys.visible = false
 		return
 	var seat: Dictionary = _seats[i]
 	var idx: int = seat.idx
@@ -530,41 +757,103 @@ func _refresh_card(i: int) -> void:
 	var col := _people_color(idx)
 	var locked: bool = seat.locked
 	var taken := not locked and _locked_by_other(idx, i)
+	var kind := InputRouter.device_kind(seat.device)
 
-	var bg := UITheme.PANEL_BG
-	if locked:
-		bg = UITheme.PANEL_BG.lerp(Color(col, UITheme.PANEL_BG.a), 0.18)
-	c.panel.add_theme_stylebox_override("panel", UITheme.panel_style(bg, col if locked else Color(col, 0.7), 5 if locked else 2, 12))
+	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert.
+	var style := UITheme.wood_panel(col if locked else Color(col, 0.75), 0.95, 5 if locked else 3, Color(col, 0.18) if locked else Color(col, 0.06))
+	c.panel.add_theme_stylebox_override("panel", style)
 	c.title.modulate = Color.WHITE
-	c.device.text = InputRouter.device_name(seat.device)
+	c.device.text = ControllerType.display_name(kind)
+	c.kind = kind
+	c.device_icon.queue_redraw()
 	c.empty.visible = false
 	c.info.visible = true
 
 	c.symbol.shape = str(p.get("symbol", "circle"))
 	c.symbol.color = col
+	c.mini.shape = c.symbol.shape
+	c.mini.color = col
+	var crest := Crest.texture(str(_people_ids[idx]))
+	c.crest.texture = crest
+	c.crest.visible = crest != null
+	c.symbol.visible = crest == null
 	c.name.text = _people_name(idx)
-	c.name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.25))
+	c.name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
 	c.arrow_l.visible = not locked
 	c.arrow_r.visible = not locked
 	c.playstyle.text = str(p.get("playstyle", ""))
+	for k in c.strip_syms.size():
+		var s = c.strip_syms[k]
+		var pk: Dictionary = _people(k)
+		s.shape = str(pk.get("symbol", "circle"))
+		var other := _locked_by_other(k, i)
+		var pc := _people_color(k)
+		s.color = Color(pc.lerp(UITheme.WOOD_DARK, 0.65), 0.6) if other else pc
+		s.custom_minimum_size = Vector2(28, 28) if k == idx else Vector2(20, 20)
 
-	var ab: Dictionary = p.get("ability", {})
-	var gold := UITheme.GOLD.to_html(false)
-	var t := ""
-	t += "[color=#%s]Passiv:[/color] %s\n" % [gold, str(p.get("passive", ""))]
-	t += "[color=#%s]Fähigkeit:[/color] %s (alle %d Züge): %s\n" % [gold, str(ab.get("name", "")), int(ab.get("cooldown", 0)), str(ab.get("text", ""))]
-	t += "[color=#%s]Schwäche:[/color] %s" % [UITheme.WARN.to_html(false), str(p.get("weakness", ""))]
-	c.details.text = t
-
-	c.status.visible = true
 	c.badge.visible = locked
-	c.badge.text = "Bereit"
-	if locked:
-		c.status.text = "B: Auswahl ändern"
-		c.status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
-	elif taken:
-		c.status.text = "Schon vergeben – ◀ ▶ wählen"
-		c.status.add_theme_color_override("font_color", UITheme.WARN)
-	else:
-		c.status.text = "◀ ▶ wählen · A bestätigen"
-		c.status.add_theme_color_override("font_color", UITheme.PARCHMENT)
+
+	var state := "%s|%s|%s" % [kind, "locked" if locked else ("taken" if taken else "open"), i]
+	c.keys.visible = true
+	if c.keys_state != state:
+		c.keys_state = state
+		for ch in c.keys.get_children():
+			ch.queue_free()
+		if locked:
+			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))
+			c.keys.add_child(_label("Ändern", 20, UITheme.PARCHMENT_DIM))
+		elif taken:
+			c.keys.add_child(_label("Schon vergeben – %s %s wählen" % [UITheme.ARROW_L, UITheme.ARROW_R], 20, UITheme.WARN))
+		else:
+			c.keys.add_child(ButtonGlyph.make(kind, &"accept", 30.0))
+			c.keys.add_child(_label("Bereit", 20, UITheme.PARCHMENT))
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(10, 0)
+			c.keys.add_child(gap)
+			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))
+			c.keys.add_child(_label("Verlassen", 20, UITheme.PARCHMENT_DIM))
+
+
+## Kleines neutrales Gerätebild je Art: Tastatur, Joy-Con quer, Paar oder Gamepad.
+func _draw_device(c: Dictionary) -> void:
+	var ci: Control = c.device_icon
+	var kind: String = c.kind
+	if kind == "":
+		return
+	var s := ci.size
+	var ink := UITheme.INK
+	var body := UITheme.PARCHMENT_DIM
+	match kind:
+		"keyboard":
+			var r := Rect2(1, 4, s.x - 2, s.y - 8)
+			ci.draw_rect(r, body)
+			ci.draw_rect(r, ink, false, 2.0)
+			for row in 2:
+				for k in 4:
+					ci.draw_rect(Rect2(4 + k * 7, 7 + row * 5, 5, 3), ink)
+		"joycon_l", "joycon_r":
+			var r := Rect2(2, 5, s.x - 4, s.y - 10)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color("#3fa7d6") if kind == "joycon_l" else Color("#e0533e")
+			sb.border_color = ink
+			sb.set_border_width_all(2)
+			sb.set_corner_radius_all(6)
+			ci.draw_style_box(sb, r)
+			ci.draw_circle(Vector2(r.position.x + 8, r.get_center().y), 3.0, ink)
+			ci.draw_circle(Vector2(r.end.x - 8, r.get_center().y), 2.0, ink)
+		"joycon_pair":
+			for k in 2:
+				var r := Rect2(2 + k * (s.x * 0.5 - 1), 1, s.x * 0.5 - 3, s.y - 2)
+				var sb := StyleBoxFlat.new()
+				sb.bg_color = Color("#3fa7d6") if k == 0 else Color("#e0533e")
+				sb.border_color = ink
+				sb.set_border_width_all(2)
+				sb.set_corner_radius_all(5)
+				ci.draw_style_box(sb, r)
+		_:
+			var pts := PackedVector2Array([Vector2(4, 6), Vector2(s.x - 4, 6), Vector2(s.x - 1, s.y - 3), Vector2(s.x * 0.65, s.y - 6), Vector2(s.x * 0.35, s.y - 6), Vector2(1, s.y - 3)])
+			ci.draw_colored_polygon(pts, body)
+			pts.append(pts[0])
+			ci.draw_polyline(pts, ink, 2.0, true)
+			ci.draw_circle(Vector2(9, 11), 2.2, ink)
+			ci.draw_circle(Vector2(s.x - 9, 11), 2.2, ink)

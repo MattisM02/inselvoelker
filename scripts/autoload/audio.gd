@@ -14,8 +14,34 @@ const NAMES: Array[String] = [
 	"dice", "build_road", "build_settlement", "build_city",
 	"card_gain", "card_draw", "card_discard", "trade_ok", "trade_no",
 	"storm", "steal", "ability", "bonus", "win",
-	"ui_move", "ui_confirm", "ui_back", "join",
+	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
 ]
+## Musikstücke je Anlass (Designkonzept v2, Abschnitt 7). Die Dateien erzeugt der Grafik-Worker
+## (assets/music/, siehe LIESMICH.md dort). Je Anlass zählt die erste vorhandene Datei; fehlt alles,
+## bleibt es still. „midgame“ fällt ohne eigene Datei auf das Spielstück zurück.
+const MUSIC_DIR := "res://assets/music/"
+const MUSIC := {
+	"menu": ["1_aufbruch", "aufbruch", "menu"],
+	"game": ["2_erste_siedler", "erste_siedler", "game"],
+	"midgame": ["3_bluehende_insel", "bluehende_insel", "2_erste_siedler", "erste_siedler", "game"],
+	"endgame": ["4_um_die_krone", "um_die_krone", "endgame"],
+	"victory": ["6_sieg", "sieg", "victory"],
+}
+## Kurzer Einwurf bei einer 7 („Sturm zieht auf“, kein Loop); die laufende Musik wird solange leiser.
+const STORM_STING := ["5_sturm", "sturm"]
+const STING_DUCK_DB := -12.0
+## Eigener Bus nur für die Musikstücke (sendet in „Musik“): Die Sturm-Absenkung wirkt hier, die
+## Überblendung auf den Abspielern. So stören sich beide nicht, und der Einwurf selbst (direkt auf
+## „Musik“) bleibt laut. Die Musiklautstärke der Optionen gilt über „Musik“ für alles.
+const PIECES_BUS := "Musikstuecke"
+## Überblendung zwischen zwei Stücken (Sekunden).
+const CROSSFADE := 2.0
+## Ab so vielen Siegpunkten beim Führenden: Mittelspiel- bzw. Endspiel-Musik.
+const MIDGAME_VP := 5
+const ENDGAME_VP := 8
+const SILENT_DB := -60.0
+## Tonhöhen der Beitrittstöne je Platz (Motivtöne 1–4, D-Dur: d e fis a).
+const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 ## Menütöne je Eingabebefehl (InputRouter).
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
@@ -26,6 +52,20 @@ var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
 var _music: AudioStreamPlayer
+## Zweiter Abspieler für die Überblendung; _music ist immer der aktuelle.
+var _music_old: AudioStreamPlayer
+var _music_tween: Tween
+## Einwurf (Sturm) auf dem Musik-Bus.
+var _sting: AudioStreamPlayer
+var _sting_tween: Tween
+## Aktuelle Absenkung der Musikstücke (dB, 0 = keine).
+var duck_db := 0.0
+var _quitting := false
+## Aktueller Musikanlass ("menu", "game", "endgame", "victory" oder "").
+var music_mood := ""
+## Spielt Menütöne automatisch zu jeder Eingabe (UI_SOUNDS). Bildschirme mit eigenen Tönen
+## (Lobby) schalten das ab und spielen selbst.
+var auto_ui := true
 var _game = null
 ## Wie oft jeder Effekt ausgelöst wurde (für Tests, z. B. ui_fuzz).
 var played := {}
@@ -68,9 +108,47 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup()
+	# Fenster schließen läuft über quit_game(), damit laufende Musik vorher sauber endet.
+	get_tree().auto_accept_quit = false
 	var router := get_node_or_null("/root/InputRouter")
 	if router != null and not router.pressed.is_connected(_on_input):
 		router.pressed.connect(_on_input)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+
+## Spiel beenden: Musik anhalten und dem Audio-Server zwei Frames geben, die Wiedergaben freizugeben;
+## sonst bleiben laufende Ogg-Wiedergaben (z. B. mitten in einer Überblendung) als Speicherrest übrig.
+func quit_game(code := 0) -> void:
+	if _quitting:
+		return
+	_quitting = true
+	_release_players()
+	var tree := get_tree()
+	if tree == null:
+		return
+	await tree.process_frame
+	await tree.process_frame
+	tree.quit(code)
+
+
+## Beim Beenden: laufende Musik und Überblendungen lösen, sonst bleiben die Ogg-Wiedergaben als
+## Speicherrest übrig („resources still in use at exit“).
+func _exit_tree() -> void:
+	_release_players()
+
+
+func _release_players() -> void:
+	for t in [_music_tween, _sting_tween]:
+		if t != null and t.is_valid():
+			t.kill()
+	for p in [_music, _music_old, _sting]:
+		if p != null:
+			p.stop()
+			p.stream = null
 
 
 ## Busse, Effekte und Abspieler einmalig anlegen (auch bei Aufruf vor _ready, z. B. in Tests).
@@ -88,13 +166,32 @@ func _setup() -> void:
 		p.bus = SFX_BUS
 		add_child(p)
 		_pool.append(p)
+	_ensure_pieces_bus()
 	_music = AudioStreamPlayer.new()
-	_music.bus = MUSIC_BUS
+	_music.bus = PIECES_BUS
 	add_child(_music)
+	_music_old = AudioStreamPlayer.new()
+	_music_old.bus = PIECES_BUS
+	add_child(_music_old)
+	_sting = AudioStreamPlayer.new()
+	_sting.bus = MUSIC_BUS
+	add_child(_sting)
+	_sting.finished.connect(_unduck)
+
+
+## Bus „Musikstuecke“ anlegen, falls das Bus-Layout ihn nicht hat; sendet in „Musik“.
+static func _ensure_pieces_bus() -> int:
+	var idx := AudioServer.get_bus_index(PIECES_BUS)
+	if idx < 0:
+		AudioServer.add_bus()
+		idx = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(idx, PIECES_BUS)
+	AudioServer.set_bus_send(idx, MUSIC_BUS)
+	return idx
 
 
 ## Spielt einen Effekt aus NAMES. Unbekannte Namen werden ignoriert.
-func play(sound: String, volume_db := 0.0) -> void:
+func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	_setup()
 	var stream = _streams.get(sound)
 	if stream == null:
@@ -104,7 +201,10 @@ func play(sound: String, volume_db := 0.0) -> void:
 	_next = (_next + 1) % _pool.size()
 	p.stream = stream
 	p.volume_db = volume_db
-	if p.is_inside_tree():
+	p.pitch_scale = pitch
+	# Headless (Tests, Dummy-Audiotreiber) wird nichts ausgegeben: Wiedergaben dort enden nie und
+	# blieben beim Beenden als Speicherrest übrig („ObjectDB instances were leaked“).
+	if should_play(p.is_inside_tree()):
 		p.play()
 
 
@@ -115,6 +215,7 @@ func attach(game) -> void:
 	_game = game
 	if game != null:
 		game.event.connect(_on_game_event)
+		set_music("game")
 
 
 ## Musik abspielen (Endlosschleife, wenn die Datei loop gesetzt hat). Leerer Pfad = Musik stoppen.
@@ -123,20 +224,138 @@ func play_music(path: String) -> void:
 		_music.stop()
 		return
 	_music.stream = load(path)
-	_music.play()
+	if should_play(_music.is_inside_tree()):
+		_music.play()
 
 
 func stop_music() -> void:
 	_music.stop()
+	_music_old.stop()
+	_sting.stop()
+	_set_duck_db(0.0)
+	music_mood = ""
+
+
+## Datei für einen Musikanlass ("" = keine vorhanden).
+static func music_path(mood: String) -> String:
+	return _first_file(MUSIC.get(mood, []))
+
+
+static func _first_file(names: Array) -> String:
+	for n in names:
+		for ext in [".ogg", ".mp3", ".wav"]:
+			var path: String = MUSIC_DIR + n + ext
+			if ResourceLoader.exists(path):
+				return path
+	return ""
+
+
+## Wechselt die Musik zum Anlass mit Überblendung. Gleicher Anlass: nichts tun. Fehlt die Datei,
+## klingt das bisherige Stück aus (Platzhalter: Stille).
+func set_music(mood: String) -> void:
+	_setup()
+	if mood == music_mood:
+		return
+	music_mood = mood
+	var path := music_path(mood)
+	# Fällt der neue Anlass auf dasselbe Stück zurück (z. B. midgame ohne eigene Datei): weiterlaufen lassen.
+	if path != "" and _music.stream != null and _music.stream.resource_path == path and _music.playing:
+		return
+	var stream: AudioStream = load(path) if path != "" else null
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	# Aktuelles Stück wird zum ausklingenden, der freie Abspieler übernimmt das neue.
+	var old := _music
+	_music = _music_old
+	_music_old = old
+	_music.stop()
+	_music.stream = stream
+	_music.volume_db = SILENT_DB if _music_old.playing else 0.0
+	if stream != null and should_play(_music.is_inside_tree()):
+		_music.play()
+	if not is_inside_tree():
+		_music_old.stop()
+		_music.volume_db = 0.0
+		return
+	_music_tween = create_tween().set_parallel(true)
+	if _music_old.playing:
+		_music_tween.tween_property(_music_old, "volume_db", SILENT_DB, CROSSFADE)
+		_music_tween.tween_property(_music, "volume_db", 0.0, CROSSFADE * 0.6).set_ease(Tween.EASE_OUT)
+	_music_tween.chain().tween_callback(_music_old.stop)
+
+
+## Musikanlass passend zum Spielstand: Sieg, Endspiel (Führender ab ENDGAME_VP), Mittelspiel
+## (ab MIDGAME_VP) oder Spiel. Zählt nur öffentliche Siegpunkte, damit die Musik verdeckte
+## Siegpunktkarten nicht verrät.
+static func mood_for(game) -> String:
+	if game == null:
+		return "menu"
+	if int(game.winner) >= 0:
+		return "victory"
+	var lead := 0
+	for p in game.players.size():
+		lead = maxi(lead, int(game.public_vp(p)))
+	if lead >= ENDGAME_VP:
+		return "endgame"
+	if lead >= MIDGAME_VP:
+		return "midgame"
+	return "game"
+
+
+## Sturm-Einwurf bei einer 7: laufende Musik leiser, Einwurf spielen, danach zurück.
+func play_storm_sting() -> void:
+	_setup()
+	var path := _first_file(STORM_STING)
+	if path == "" or not should_play(_sting.is_inside_tree()):
+		return
+	_sting.stream = load(path)
+	_sting.play()
+	_duck(STING_DUCK_DB)
+
+
+func _duck(db: float) -> void:
+	if _sting_tween != null and _sting_tween.is_valid():
+		_sting_tween.kill()
+	if not is_inside_tree():
+		_set_duck_db(db)
+		return
+	_sting_tween = create_tween()
+	_sting_tween.tween_method(_set_duck_db, duck_db, db, 0.3)
+
+
+func _set_duck_db(db: float) -> void:
+	duck_db = db
+	AudioServer.set_bus_volume_db(_ensure_pieces_bus(), db)
+
+
+func _unduck() -> void:
+	_duck(0.0)
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
 	if s != "":
 		play(s)
+	if kind == "rolled" and int(data.get("sum", 0)) == 7:
+		play_storm_sting()
+	if _game != null and is_instance_valid(_game):
+		set_music(mood_for(_game))
 
 
 func _on_input(_device: int, cmd: StringName) -> void:
+	if not auto_ui:
+		return
 	var s: String = UI_SOUNDS.get(cmd, "")
 	if s != "":
-		play(s, -6.0)
+		# Fokus-Tick leicht variiert, damit schnelles Blättern nicht mechanisch klingt.
+		play(s, -6.0, randf_range(0.97, 1.03) if s == "ui_move" else 1.0)
+
+
+## Läuft das Spiel ohne Fenster und Tonausgabe (headless)?
+static func is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+## Darf ein Abspieler jetzt wirklich abspielen? Nur im Baum und nicht headless.
+static func should_play(in_tree: bool) -> bool:
+	return in_tree and not is_headless()

@@ -10,9 +10,14 @@ const Sim = preload("res://tests/sim.gd")
 const Bot = preload("res://tests/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
+const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -56,6 +61,9 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
 		_current = t
@@ -1338,12 +1346,26 @@ func test_audio_sounds() -> void:
 	root.add_child(a)
 	a.play("dice")
 	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	# Headless (Dummy-Treiber) darf nichts abspielen: Wiedergaben enden dort nie und blieben beim
+	# Beenden als Speicherrest im Log („ObjectDB instances were leaked“).
+	check(AudioScript.is_headless(), "Tests laufen headless")
+	# Die Abspieler hängen hier nicht im Baum (root ist in _initialize noch nicht aktiv), darum
+	# die Entscheidung selbst prüfen: auch im Baum spielt headless nichts.
+	check(not AudioScript.should_play(true), "headless: auch im Baum kein Abspielen")
+	check(not AudioScript.should_play(false), "außerhalb des Baums kein Abspielen")
+	var any_playing := false
+	for c in a.get_children():
+		if c is AudioStreamPlayer and c.playing:
+			any_playing = true
+	check(not any_playing, "headless: kein Abspieler läuft nach play")
+	a.play_music(AudioScript.SFX_DIR + "dice.ogg")
+	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
-	eq(a._music.bus, Settings.BUS_MUSIC, "Musik läuft auf dem Musik-Bus")
+	eq(str(AudioServer.get_bus_send(AudioServer.get_bus_index(a._music.bus))), Settings.BUS_MUSIC, "Musik läuft über den Musik-Bus (Optionen-Lautstärke)")
 	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
 	Settings.apply_audio({"music": 5, "sfx": 0})
 	check(AudioServer.is_bus_mute(si), "Option Effekte 0 schaltet die Effekte stumm")
@@ -1507,3 +1529,368 @@ func test_bot_weights() -> void:
 		var loaded: Dictionary = Bot.load_weights()
 		for id in Sim.PEOPLES:
 			check(loaded.has(id), "bot_weights.json enthält %s" % id)
+
+
+## Kartenzahl in Menüs („Von wem ziehst du?“): Einzahl bei genau einer Karte (Fehlersuche: „1 Karten“).
+func test_card_count_text() -> void:
+	eq(UiThemeScript.cards(1), "1 Karte", "1 Karte")
+	eq(UiThemeScript.cards(0), "0 Karten", "0 Karten")
+	eq(UiThemeScript.cards(3), "3 Karten", "3 Karten")
+	# Keine fest verdrahtete Mehrzahl hinter einer Kartenzahl in den Auswahlmenüs mehr.
+	for path in ["res://scripts/game/game_screen.gd", "res://scripts/game/tutorial.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(not src.contains("%d Karten)"), "%s: Kartenzahl über UiTheme.cards" % path)
+
+
+## Brett vollständig sichtbar: Bei jeder Brettgröße und Bildbreite passen alle Feldecken in den Bereich,
+## den die Oberfläche frei lässt (Aktionsmenü rechts, linke Spalte, Spielerleiste, Handkarten).
+## Osterei (designkonzept.md, Abschnitt 8): jedes Brett hat genau ein Bauwagen-Feld, und das ist ein Wald;
+## über viele Bretter landet er nicht immer auf demselben Feld.
+func test_easter_egg_one_forest() -> void:
+	var spots := {}
+	for seed_v in 200:
+		var g = Game.new()
+		g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], seed_v)
+		var bv = BoardView.new()
+		bv._board = g.board
+		var i: int = bv._easter_egg_hex()
+		check(i >= 0 and g.board.hexes[i].terrain == "forest", "Seed %d: Bauwagen auf Wald (Feld %d)" % [seed_v, i])
+		eq(bv._easter_egg_hex(), i, "Seed %d: Bauwagen-Feld bleibt gleich" % seed_v)
+		spots[i] = true
+		bv.free()
+	check(spots.size() > 3, "Bauwagen steht nicht immer auf demselben Feld (%d Felder)" % spots.size())
+
+
+func test_board_fits_free_area() -> void:
+	var m: Array = Hud.BOARD_MARGINS
+	for preset in ["standard", "gross", "riesig"]:
+		var g = Game.new()
+		g.setup(Game.load_config("res://data/balance.json", preset), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+		var bv = BoardView.new()
+		bv._board = g.board
+		var pts: PackedVector3Array = bv.board_points()
+		var land := 0
+		for h in g.board.hexes:
+			land += 1 if h.land else 0
+		var lh := 2 if int(BoardView.coast_spots(g.board).lighthouse) >= 0 else 0
+		eq(pts.size(), land * 6 + g.board.harbors.size() * 2 + lh, "%s: sechs Ecken je Landfeld, Anleger samt Schild je Hafen, Leuchtturm" % preset)
+		var cs: Dictionary = BoardView.coast_spots(g.board)
+		check(int(cs.lighthouse) >= 0 and cs.boats.size() >= 2, "%s: Leuchtturm und mindestens zwei Fischerboote" % preset)
+		for hx in cs.boats + [cs.lighthouse]:
+			check(not g.board.hexes[hx].land, "%s: Küstenplatz im Wasser" % preset)
+			for hb in g.board.harbors:
+				check(int(hb.sea_hex) != hx, "%s: Küstenplatz nicht auf einem Hafen" % preset)
+		# 1280x720 (auch 1920x1080: gleicher sichtbarer Bereich) und ein breiteres Bild (aspect expand).
+		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
+			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
+			var fit: Dictionary = BoardView.fit_view(pts, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free)
+			var b: Rect2 = BoardView.projected_bounds(pts, fit.position, fit.target, BoardView.CAMERA_FOV, view)
+			check(free.grow(0.5).encloses(b), "%s %s: Brett %s im freien Bereich %s" % [preset, view, b, free])
+			check(b.size.x >= free.size.x * 0.95 or b.size.y >= free.size.y * 0.95, "%s %s: Brett füllt den Bereich" % [preset, view])
+			# Würfelplatz: Umkehrung der Projektion trifft den Bildpunkt.
+			var px := Vector2(free.end.x - 140.0, free.end.y + 60.0)
+			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
+			check(BoardView.project(w, fit.position, fit.target, BoardView.CAMERA_FOV, view).distance_to(px) < 0.5, "%s %s: Würfelplatz" % [preset, view])
+		bv.free()
+
+
+## Mittelalterliche Oberfläche: Schriften, Ziffern, Pfeile und Holzflächen.
+func test_theme_fonts_and_panels() -> void:
+	var body: FontVariation = UiThemeScript.font_body()
+	var title: Font = UiThemeScript.font_title()
+	check(body.base_font != null and title != null, "Schriften laden")
+	var ts := TextServerManager.get_primary_interface()
+	eq(int(body.opentype_features.get(ts.name_to_tag("lnum"), 0)), 1, "Versalziffern (0/1 nicht wie o/ı)")
+	var h := body.get_height(UiThemeScript.FONT_SIZE)
+	check(h >= 24.0 and h <= 30.0, "Zeilenhöhe wie bisher (%.1f px bei %d px)" % [h, UiThemeScript.FONT_SIZE])
+	check(title.has_char("ö".unicode_at(0)), "Titelschrift hat ö")
+	# Stick-Pfeile: Alegreya hat ◀ ▶ nur winzig, darum ⯇ ⯈ aus der Symbolschrift.
+	var alegreya: FontFile = load(UiThemeScript.FONT_BODY_PATH)
+	var symbols: FontFile = load(UiThemeScript.FONT_SYMBOLS_PATH)
+	for ch in [UiThemeScript.ARROW_L, UiThemeScript.ARROW_R]:
+		check(not alegreya.has_char(ch.unicode_at(0)) and symbols.has_char(ch.unicode_at(0)), "Pfeil %s kommt aus der Symbolschrift" % ch)
+	check(body.fallbacks.has(symbols), "Symbolschrift ist Rückfall der Textschrift")
+	for path in ["res://scripts/ui/lobby.gd", "res://scripts/ui/options_list.gd", "res://scripts/ui/main_menu.gd", "res://scripts/ui/hud.gd", "res://scripts/game/game_screen.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(not src.contains("◀") and not src.contains("▶"), "%s: keine winzigen ◀ ▶" % path)
+	for f in ["OFL-Alegreya.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
+		check(FileAccess.file_exists("res://assets/fonts/" + f), "Lizenz %s liegt bei" % f)
+	# Holzpaneel: runde (durchsichtige) Ecke, Tintenkontur am Rand, deckende Mitte, Textur aus dem Zwischenspeicher.
+	var wp: StyleBoxTexture = UiThemeScript.wood_panel(UiThemeScript.GOLD)
+	var img: Image = wp.texture.get_image()
+	eq(img.get_width(), UiThemeScript.WOOD_TEX, "Holztextur-Größe")
+	check(img.get_pixel(0, 0).a < 0.05, "Ecke abgerundet")
+	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, 1).is_equal_approx(Color(UiThemeScript.INK, 1.0)), "Comic-Kontur in Tinte")
+	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
+	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
+	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")
+	# HUD-Holz: eigene Kopie mit knappen Innenrändern (Leistenhöhen und BOARD_MARGINS bleiben gleich),
+	# der Zwischenspeicher von wood_panel() wird dabei nicht verändert.
+	var hw: StyleBoxTexture = Hud.wood()
+	eq([hw.content_margin_left, hw.content_margin_top], [12.0, 8.0], "HUD-Holz: knappe Innenränder")
+	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2), "HUD-Holz ist eine Kopie")
+	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
+	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).texture, "HUD-Holz teilt die Textur")
+	# Rohstoff-Kacheln: überall dieselbe Gestaltung, Auswahl eindeutig (Goldrand nur bei der gewählten).
+	for r in Res.COUNT:
+		var plain: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r])
+		var sel: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], true)
+		check(sel.border_color == UiThemeScript.GOLD and plain.border_color != UiThemeScript.GOLD, "%s: nur die gewählte Kachel hat Goldrand" % Res.NAMES[r])
+		check(plain.border_color.get_luminance() < 0.25, "%s: Normalkontur dunkel (Gold hebt sich ab)" % Res.NAMES[r])
+		check(sel.border_width_left > plain.border_width_left, "%s: Auswahl mit dickerem Rand" % Res.NAMES[r])
+		var tc: Color = UiThemeScript.res_text_color(Res.COLORS[r])
+		for bg in [plain.bg_color, sel.bg_color]:
+			check(UiThemeScript.contrast(tc, bg) >= 4.5, "%s: Text lesbar (Kontrast %.1f)" % [Res.NAMES[r], UiThemeScript.contrast(tc, bg)])
+		# Zurückgenommene Kachel (keine Karte / nicht wählbar): deckend, Text weiterhin lesbar.
+		var mt: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r], false, 4, true)
+		eq(mt.bg_color.a, 1.0, "%s: zurückgenommene Kachel deckend" % Res.NAMES[r])
+		var mc := UiThemeScript.contrast(UiThemeScript.res_text_color(Res.COLORS[r], true), mt.bg_color)
+		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
+	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(src.contains("UITheme.res_tile("), "%s nutzt die gemeinsame Rohstoff-Kachel" % path)
+		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
+	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
+	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
+	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
+	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
+	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+
+
+## Leistung: sync() baut nur Geändertes neu, Modelle werden einmal geladen und geteilt.
+## Regression: zwei Siedlungen eines Spielers, dann eine Straße (Figuren werden neu zusammengefasst) –
+## beide Siedlungen bleiben sichtbar (jedes ausgeblendete Teil steckt in einem MultiMesh).
+func test_board_batch_keeps_pieces() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var spots: Array = g.valid_settlement_spots(0)
+	g.buildings[spots[0]] = {"player": 0}
+	bv.sync(g)
+	for v in g.valid_settlement_spots(0):
+		if v != spots[0]:
+			g.buildings[v] = {"player": 0}
+			break
+	bv.sync(g)
+	var ei: int = g.board.edges.size() - 1
+	g.roads[ei] = 0
+	bv.sync(g)
+	var batch: Node3D = bv.get_node("PiecesBatch")
+	for step in 2:
+		# Jedes ausgeblendete Figurenteil (Siedlungen, Straßen) steckt genau einmal in einem MultiMesh.
+		var hidden := 0
+		var settlement_parts := 0
+		for key in bv._piece_nodes:
+			for m in bv._piece_nodes[key].find_children("*", "MeshInstance3D", true, false):
+				if not m.visible:
+					hidden += 1
+					if String(key).begins_with("b"):
+						settlement_parts += 1
+		var batched := 0
+		for mmi in batch.get_children():
+			batched += (mmi as MultiMeshInstance3D).multimesh.instance_count
+		check(settlement_parts > 0, "Schritt %d: Siedlungen sind zusammengefasst" % step)
+		eq(batched, hidden, "Schritt %d: alle ausgeblendeten Teile werden als MultiMesh gezeichnet" % step)
+		# Noch eine Straße: erneutes Zusammenfassen darf nichts verlieren.
+		g.roads[ei - 1] = 0
+		bv.sync(g)
+	bv.free()
+
+
+func test_board_sync_incremental() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var storm := 1 if g.storm_hex >= 0 else 0
+	eq(bv.piece_count(), storm, "Startbrett: nur der Sturm")
+	var vi: int = g.valid_settlement_spots(0)[0]
+	g.buildings[vi] = {"player": 0}
+	var ei: int = g.board.edges.size() - 1
+	g.roads[ei] = 1
+	bv.sync(g)
+	eq(bv.piece_count(), storm + 2, "Siedlung und Straße gebaut")
+	var pieces: Node3D = bv.get_node("Pieces")
+	var before: Array = pieces.get_children()
+	bv.sync(g)
+	eq(pieces.get_children(), before, "unveränderter Stand: dieselben Knoten, nichts neu gebaut")
+	g.buildings[vi] = {"player": 0, "city": true}
+	bv.sync(g)
+	eq(bv.piece_count(), storm + 2, "Stadt ersetzt die Siedlung")
+	var kept := 0
+	for n in before:
+		if n in pieces.get_children():
+			kept += 1
+	eq(kept, storm + 1, "Straße (und Sturm) bleiben als Knoten erhalten")
+	var other := 0 if g.storm_hex != 0 else 1
+	g.storm_hex = other
+	bv.sync(g)
+	eq(bv.piece_count(), 3, "Sturm versetzt: genau ein Sturm")
+	g.roads.erase(ei)
+	bv.sync(g)
+	eq(bv.piece_count(), 2, "entfernte Straße verschwindet")
+	# Modelle: einmal geladen, dieselbe Vorlage für jedes Brett; fehlende Modelle ergeben null.
+	var first = BoardView.model_scene("settlement_bergvolk")
+	check(first != null, "Modell lädt")
+	check(first == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
+	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
+	bv.free()
+
+
+## Geländeprofil je Landschaft (designkonzept_v2): Höhenreihenfolge, flache Randzone, Chip-Terrasse.
+func test_board_hills() -> void:
+	# Höhenreihenfolge und flache Randzone.
+	var order := ["desert", "fields", "pasture", "forest", "hills", "mountains"]
+	for k in order.size() - 1:
+		check(BoardView.relief_max(order[k]) < BoardView.relief_max(order[k + 1]), "%s niedriger als %s" % [order[k], order[k + 1]])
+	for t in order:
+		var peak := 0.0
+		for x in range(-8, 9):
+			for z in range(-8, 9):
+				var p := Vector2(x, z) / 10.0
+				var hgt: float = BoardView.relief(t, p.x, p.y)
+				peak = maxf(peak, hgt)
+				if p.length() > BoardView.RIM_R:
+					eq(hgt, 0.0, "%s: Randzone flach bei %s" % [t, p])
+		check(peak <= BoardView.relief_max(t) + 0.03, "%s: nicht höher als im Profil" % t)
+		eq(BoardView.relief(t, BoardView.TERRACE_C.x, BoardView.TERRACE_C.y), BoardView.TERRACE_H, "%s: Chip-Terrasse flach" % t)
+	check(BoardView.relief("mountains", -0.17, -0.3) > 0.5, "Gebirge: hoher Gipfel hinten")
+	# Am Mesh geprüft: kein Hügel-Dreieck ragt in den Chip (alle Ecken nahe der Terrasse liegen flach).
+	var bv = BoardView.new()
+	for t in order:
+		var mesh: ArrayMesh = bv._hill_mesh(t, true)
+		var bad := 0
+		for v in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if Vector2(v.x, v.z).distance_to(BoardView.TERRACE_C) <= BoardView.TERRACE_R + 0.14 and absf(v.y - (BoardView.TILE_H + 0.002 + BoardView.TERRACE_H)) > 0.001:
+				bad += 1
+		eq(bad, 0, "%s: Hügel-Mesh rund um den Chip flach" % t)
+	bv.free()
+
+
+# --- Controller und Beitritt ---------------------------------------------------
+
+func test_controller_type() -> void:
+	# Namen, wie SDL/Godot sie unter Windows liefern, und GUIDs mit Hersteller-/Produktkennung.
+	var cases := [
+		[0, "Nintendo Switch Joy-Con (L)", "", "joycon_l"],
+		[0, "Nintendo Switch Joy-Con (R)", "", "joycon_r"],
+		[0, "Joy-Con (L)", "", "joycon_l"],
+		[0, "Joy-Con (R)", "", "joycon_r"],
+		[0, "Nintendo Switch Joy-Con (L/R)", "", "joycon_pair"],
+		[0, "Nintendo Switch Joy-Con Combined", "", "joycon_pair"],
+		[0, "Nintendo Switch Pro Controller", "", "pro"],
+		[0, "Pro Controller", "", "pro"],
+		[0, "Xbox Series X Controller", "", "xbox"],
+		[0, "XInput Controller", "", "xbox"],
+		[0, "Xbox 360 Controller", "", "xbox"],
+		[0, "PS4 Controller", "", "playstation"],
+		[0, "PS5 Controller", "", "playstation"],
+		[0, "DualSense Wireless Controller", "", "playstation"],
+		[0, "Wireless Controller", "", "playstation"],
+		[0, "USB Gamepad", "", "generic"],
+		[0, "", "", "generic"],
+		[-1, "", "", "keyboard"],
+		# Nur GUID bekannt (Name leer oder allgemein): Nintendo 057e / Sony 054c / Microsoft 045e.
+		[0, "", "030000007e0500000620000000000000", "joycon_l"],
+		[0, "", "030000007e0500000720000000000000", "joycon_r"],
+		[0, "", "030000007e0500000920000000000000", "pro"],
+		[0, "Controller", "030000004c050000e60c000000000000", "playstation"],
+		[0, "Controller", "030000005e040000e002000000000000", "xbox"],
+		[0, "Controller", "zz", "generic"],
+	]
+	for c in cases:
+		eq(ControllerType.detect(c[0], c[1], c[2]), c[3], "erkannt: '%s' %s" % [c[1], c[2]])
+	var ids: Dictionary = ControllerType.ids_from_guid("030000007e0500000920000000000000")
+	eq(ids.vendor, 0x057e, "GUID: Hersteller Nintendo")
+	eq(ids.product, 0x2009, "GUID: Produkt Pro Controller")
+	for kind in ["joycon_l", "joycon_r", "joycon_pair", "pro", "xbox", "playstation", "generic", "keyboard"]:
+		check(ControllerType.display_name(kind) != "", "Anzeigename für %s" % kind)
+		check(ControllerType.start_label(kind) != "", "Start-Beschriftung für %s" % kind)
+	eq(ControllerType.start_label("joycon_l"), "−", "linker Joy-Con: Minus")
+	eq(ControllerType.start_label("joycon_r"), "+", "rechter Joy-Con: Plus")
+	check(ControllerType.is_sideways("joycon_l") and not ControllerType.is_sideways("pro"), "quer gehalten nur einzelne Joy-Cons")
+	eq(ControllerType.POSITION[&"accept"], 2, "Bestätigen = untere Taste")
+	eq(ControllerType.POSITION[&"back"], 1, "Zurück = rechte Taste")
+
+
+
+class FakeGame:
+	var winner := -1
+	var players := [0, 0, 0, 0]
+	var vps := [0, 0, 0, 0]
+	## Verdeckte Siegpunkte (Karten) zählen nicht für die Musik.
+	var hidden := [0, 0, 0, 0]
+
+	func public_vp(p: int) -> int:
+		return vps[p]
+
+	func total_vp(p: int) -> int:
+		return vps[p] + hidden[p]
+
+
+func test_music_moods() -> void:
+	eq(AudioScript.mood_for(null), "menu", "ohne Partie: Menümusik")
+	var g := FakeGame.new()
+	g.vps = [2, 4, 3, 1]
+	eq(AudioScript.mood_for(g), "game", "Führender bis 4 Punkte: Spiel")
+	g.hidden = [0, 4, 0, 0]
+	eq(AudioScript.mood_for(g), "game", "verdeckte Siegpunkte verraten nichts")
+	g.hidden = [0, 0, 0, 0]
+	g.vps = [5, 4, 3, 1]
+	eq(AudioScript.mood_for(g), "midgame", "Führender 5–7: Mittelspiel")
+	g.vps = [5, 8, 3, 1]
+	eq(AudioScript.mood_for(g), "endgame", "Führender ab 8: Endspiel")
+	g.winner = 1
+	eq(AudioScript.mood_for(g), "victory", "Sieger: Siegmusik")
+	for mood in ["menu", "game", "midgame", "endgame", "victory"]:
+		check(AudioScript.MUSIC.has(mood), "Musikanlass %s hat Dateinamen" % mood)
+		var path := AudioScript.music_path(mood)
+		check(path == "" or ResourceLoader.exists(path), "Musik für %s: vorhandene Datei oder still" % mood)
+	var a = AudioScript.new()
+	a.set_music("menu")
+	eq(a.music_mood, "menu", "Anlass gesetzt")
+	a.set_music("game")
+	eq(a.music_mood, "game", "Wechsel zum Spiel")
+	check(not a._music.playing and not a._music_old.playing, "headless: keine Musikwiedergabe")
+	a.play_storm_sting()
+	check(not a._sting.playing, "headless: kein Einwurf")
+	# Sturm-Absenkung auf eigenem Bus, unabhängig von der Überblendung der Abspieler.
+	var pieces := AudioServer.get_bus_index(AudioScript.PIECES_BUS)
+	check(pieces >= 0, "Bus Musikstuecke vorhanden")
+	eq(str(AudioServer.get_bus_send(pieces)), Settings.BUS_MUSIC, "Musikstuecke sendet in Musik")
+	eq(a._music.bus, AudioScript.PIECES_BUS, "Stücke laufen über Musikstuecke")
+	eq(a._music_old.bus, AudioScript.PIECES_BUS, "auch der ausklingende Abspieler")
+	eq(a._sting.bus, Settings.BUS_MUSIC, "Einwurf direkt auf Musik (wird nicht mit abgesenkt)")
+	a._duck(AudioScript.STING_DUCK_DB)
+	eq(a.duck_db, AudioScript.STING_DUCK_DB, "Absenkung gesetzt")
+	eq(AudioServer.get_bus_volume_db(pieces), AudioScript.STING_DUCK_DB, "Absenkung auf dem Bus")
+	a.set_music("endgame")
+	a.set_music("victory")
+	eq(AudioServer.get_bus_volume_db(pieces), AudioScript.STING_DUCK_DB, "Überblendung hebt die Absenkung nicht auf")
+	a._unduck()
+	eq(AudioServer.get_bus_volume_db(pieces), 0.0, "nach dem Einwurf wieder volle Lautstärke")
+	a.stop_music()
+	eq(a.music_mood, "", "Musik gestoppt")
+	a.free()
+
+
+func test_crest_cut_out() -> void:
+	# Heller Hintergrund, darin ein dunkler Ring (Wappenkontur), innen wieder hell (Wappenfläche).
+	var n := Crest.SIZE
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var bg := Color("#fbf3e2")
+	img.fill(bg)
+	var c := Vector2(n, n) * 0.5
+	for y in n:
+		for x in n:
+			var d := Vector2(x, y).distance_to(c)
+			if d < n * 0.3 and d > n * 0.25:
+				img.set_pixel(x, y, Color("#3a2416"))
+	var out := Crest.cut_out(img)
+	eq(out.get_format(), Image.FORMAT_RGBA8, "Ergebnis mit Alphakanal")
+	check(out.get_pixel(2, 2).a == 0.0, "Hintergrund außen durchsichtig")
+	check(out.get_pixel(n / 2, n / 2).a == 1.0, "helle Fläche innerhalb der Kontur bleibt")
+	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
+	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
+	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
