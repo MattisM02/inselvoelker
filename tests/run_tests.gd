@@ -15,6 +15,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
@@ -63,6 +64,7 @@ func _initialize() -> void:
 		"test_audio_sounds", "test_bot_weights", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
+		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
 	]
 	for t in tests:
@@ -1308,7 +1310,7 @@ func test_audio_sounds() -> void:
 		check(lic.contains("`%s.ogg`" % n), "%s.ogg in LICENSES.md" % n)
 	check(lic.contains("CC0"), "Lizenz CC0 genannt")
 	var cases := {
-		"rolled": [{}, "dice"],
+		"rolled": [{}, ""],
 		"built": [{"kind": "city"}, "build_city"],
 		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "card_gain"],
 		"dev_bought": [{}, "card_draw"],
@@ -1758,6 +1760,88 @@ func test_board_sync_incremental() -> void:
 
 
 ## Geländeprofil je Landschaft (designkonzept_v2): Höhenreihenfolge, flache Randzone, Chip-Terrasse.
+## Interaktiver Wurf: die Augen kommen vorab aus der Spiel-RNG (draw_dice), roll() übernimmt genau diese;
+## gleiche Zufallsfolge wie vorher (zwei Würfe aus derselben RNG).
+func test_dice_draw() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var a = Game.new()
+	a.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 9)
+	var b = Game.new()
+	b.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 9)
+	for g in [a, b]:
+		g.phase = Game.Phase.ROLL
+	var dd: Array = a.draw_dice()
+	eq(a.draw_dice(), dd, "zweimal ziehen: dieselben Augen")
+	check(dd[0] >= 1 and dd[0] <= 6 and dd[1] >= 1 and dd[1] <= 6, "Augen 1–6")
+	check(a.roll().ok, "würfeln")
+	eq(a.last_roll, dd, "roll übernimmt die gezogenen Augen")
+	eq(a.pending_dice, [], "danach nichts mehr vorgemerkt")
+	b.roll()
+	eq(b.last_roll, dd, "ohne draw_dice dieselbe Zufallsfolge")
+	var c = Game.new()
+	c.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 9)
+	c.phase = Game.Phase.ROLL
+	var seven: Array = c.draw_dice(7)
+	eq(seven[0] + seven[1], 7, "festgelegte Summe (Tutorial)")
+	c.roll(7)
+	eq(c.last_roll, seven, "roll(7) zeigt die vorab gezogenen Augen")
+	var cfg_dice: Dictionary = cfg.get("dice", {})
+	check(float(cfg_dice.get("shake_g", 0)) > 0.5, "Schüttel-Schwelle in balance.json")
+	check(float(cfg_dice.get("ai_delay", -1)) >= 0.0, "KI-Pause in balance.json")
+
+
+## Wurf im Brett: Würfel schweben, fliegen in THROW_SECONDS, prallen dreimal je Würfel auf und liegen mit den
+## gewürfelten Augen oben.
+func test_dice_throw() -> void:
+	for v in range(1, 7):
+		eq(BoardView.face_on_top(BoardView.face_up(v)), v, "Seite %d oben" % v)
+		eq(BoardView.face_on_top(Basis(Vector3.UP, 1.1) * BoardView.face_up(v)), v, "Seite %d oben, gedreht" % v)
+	var from := Transform3D(Basis.from_euler(Vector3(0.5, 1.0, 0.3)).scaled(Vector3.ONE * 3.0), Vector3(1, 4, 2))
+	var to := Transform3D(BoardView.face_up(5).scaled(Vector3.ONE * 0.8), Vector3(5, 0.3, 6))
+	var t0: Transform3D = BoardView.throw_xf(from, to, 0.0)
+	var t1: Transform3D = BoardView.throw_xf(from, to, 1.0)
+	check(t0.origin.distance_to(from.origin) < 0.4, "Wurf beginnt am Schwebeplatz")
+	check(t1.origin.distance_to(to.origin) < 0.001, "Wurf endet auf dem Ruheplatz")
+	eq(BoardView.face_on_top(t1.basis), 5, "Endlage zeigt die Augenzahl")
+	check(BoardView.face_on_top(t0.basis) == BoardView.face_on_top(from.basis), "Start in Schwebelage")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv = BoardView.new()
+	bv.build(g)
+	var hits := [0]
+	var landed := [0]
+	bv.dice_hit.connect(func(_s): hits[0] += 1)
+	bv.dice_landed.connect(func(): landed[0] += 1)
+	bv.await_dice()
+	eq(bv.dice_mode(), "await", "Würfel schweben")
+	eq(bv.get_node("Dice").get_child_count(), 2, "zwei Würfel")
+	bv.throw_dice(6, 2)
+	eq(bv.dice_mode(), "throw", "Würfel fliegen")
+	var t := 0.0
+	while t < BoardView.THROW_SECONDS + 0.2:
+		bv._update_dice(0.05)
+		t += 0.05
+	eq(bv.dice_mode(), "rest", "Würfel liegen")
+	eq(landed[0], 1, "einmal gelandet")
+	eq(hits[0], 2 * BoardView.DICE_HITS.size(), "Aufprallklänge je Würfel")
+	var dice: Array = bv.get_node("Dice").get_children()
+	eq(BoardView.face_on_top(dice[0].transform.basis), 6, "erster Würfel zeigt 6")
+	eq(BoardView.face_on_top(dice[1].transform.basis), 2, "zweiter Würfel zeigt 2")
+	bv.free()
+
+
+## Würfeln per Schütteln (Ruck über der Schwelle in g) und Hinweistexte je Gerät.
+func test_dice_input() -> void:
+	var g := Vector3(0, -9.81, 0)
+	check(not DiceInput.is_shake(g, g, 9.81, 1.2), "Ruhe ist kein Schütteln")
+	check(not DiceInput.is_shake(g + Vector3(5, 0, 0), g, 9.81, 1.2), "leichtes Kippen ist kein Schütteln")
+	check(DiceInput.is_shake(g + Vector3(14, 6, 0), g, 9.81, 1.2), "kräftiger Ruck würfelt")
+	check(not DiceInput.can_shake(-1), "Tastatur kann nicht schütteln")
+	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
+	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
+	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+
+
 func test_board_hills() -> void:
 	# Höhenreihenfolge und flache Randzone.
 	var order := ["desert", "fields", "pasture", "forest", "hills", "mountains"]

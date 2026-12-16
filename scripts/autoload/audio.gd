@@ -75,7 +75,7 @@ var played := {}
 static func sound_for(kind: String, data: Dictionary) -> String:
 	match kind:
 		"rolled":
-			return "dice"
+			return ""  # Würfelklang spielt beim Aufprall der Würfel (BoardView.dice_hit), nicht beim Ergebnis
 		"built":
 			return {"road": "build_road", "settlement": "build_settlement", "city": "build_city"}.get(data.get("kind", ""), "")
 		"produced":

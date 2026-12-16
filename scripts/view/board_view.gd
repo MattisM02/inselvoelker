@@ -46,6 +46,20 @@ const SHALLOW_W := 0.95
 ## Würfel treiben auf dem Wasser vor der Insel; Kantenlänge im Bild (Pixel bei 720 Zeilen, 1080p: 96).
 const DICE_Y := SEA_H
 const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel so ~64 px
+## Interaktiver Wurf: Würfel schweben groß in der Bildmitte (Kante HOVER_PX bei 720 Zeilen), bis der
+## aktive Spieler würfelt; dann fliegen, prallen und rollen sie in THROW_SECONDS auf ihren Platz.
+const HOVER_PX := 95.0
+const THROW_SECONDS := 1.25
+const DIE_SIZE := 0.5
+## Augenseite -> Flächennormale (Gegenseiten ergeben 7).
+const DIE_FACES := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
+## Aufprall-Zeitpunkte (Anteil der Wurfzeit) und Stärke des Klangs.
+const DICE_HITS := [[0.42, 1.0], [0.64, 0.55], [0.79, 0.3]]
+
+## Ein Würfel prallt auf (Stärke 1 = erster Aufprall); für den Würfelklang.
+signal dice_hit(strength: float)
+## Beide Würfel liegen still (nach throw_dice).
+signal dice_landed
 const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
 ## Bewegung: höchstens so viele hüpfende Schafe (CPU-bewegte Objekte, Budget 40 insgesamt).
 const MAX_SMOKE := 8
@@ -108,11 +122,16 @@ var _foam: Node3D = null
 var _smoke_count := 0
 ## Wind-/Wellenstärke für alles Lebendige (1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“).
 var _calm := 1.0
-## Würfel rollen gerade (Sekunden seit Beginn, -1 = ruhig).
-var _rolling := -1.0
+## Würfel: "rest" (liegen auf ihrem Platz), "await" (schweben in der Bildmitte), "throw" (im Flug).
+var _dice_mode := "rest"
+var _dice_t := 0.0
+var _throw_vals := [1, 1]
+var _throw_from: Array[Transform3D] = []
+var _throw_hits := [0, 0]
+## Bildmitte des freien Bereichs (Schwebeplatz der Würfel), INF bis fit_camera.
+var _dice_center_px := Vector2.INF
 ## Umgebungsuhr: läuft mit _calm (halb so schnell bei Eingaben, steht bei 0) – ohne Phasensprung.
 var _ambient := 0.0
-var _roll_flip := 0.0
 var _mat_cache := {}
 ## Würfelplatz (fit_camera setzt ihn ins freie Bild); INF = Standardplatz neben dem Brett.
 var _dice_anchor := Vector3.INF
@@ -523,25 +542,54 @@ func step_selection(kind: String, ids: Array, current: int, dir: Vector2) -> int
 	return best_id
 
 
-## Zeigt zwei Würfel, die vor der Insel auf dem Wasser treiben; (0, 0) blendet sie aus.
+## Zeigt zwei Würfel, die vor der Insel auf dem Wasser liegen; (0, 0) blendet sie aus.
 func set_dice(d1: int, d2: int) -> void:
 	_last_dice = [d1, d2]
-	_rolling = -1.0
-	_place_dice(d1, d2, false)
+	_dice_mode = "rest"
+	_place_dice(d1, d2)
 
 
-## Würfel kullern übers Wasser (Augen wechseln, Würfel drehen und hüpfen), bis set_dice das Ergebnis zeigt.
-func roll_dice() -> void:
-	_rolling = 0.0
-	_roll_flip = 0.0
-	_place_dice(randi_range(1, 6), randi_range(1, 6), true)
+## Zugbeginn: die Würfel schweben groß in der Bildmitte und wackeln einladend, bis throw_dice kommt.
+func await_dice() -> void:
+	_dice_mode = "await"
+	_dice_t = 0.0
+	_place_dice(5, 3)
+	_update_dice(0.0)
 
 
-func dice_rolling() -> bool:
-	return _rolling >= 0.0
+## Wurf: die Würfel fliegen vom Schwebeplatz auf ihren Platz, prallen ab, rollen aus und zeigen d1, d2 oben.
+## dice_hit bei jedem Aufprall, dice_landed am Ende (nach THROW_SECONDS).
+func throw_dice(d1: int, d2: int) -> void:
+	if _dice_mode != "await":
+		await_dice()
+	_throw_from.clear()
+	for k in _die_nodes().size():
+		_throw_from.append(_dice.transform * _die_nodes()[k].transform)
+	_throw_vals = [clampi(d1, 1, 6), clampi(d2, 1, 6)]
+	_last_dice = _throw_vals.duplicate()
+	_throw_hits = [0, 0]
+	_dice_t = 0.0
+	_dice_mode = "throw"
 
 
-func _place_dice(d1: int, d2: int, tumbling: bool) -> void:
+func dice_mode() -> String:
+	return _dice_mode
+
+
+## Bildpunkt unter den schwebenden Würfeln (für den Hinweis „A: Würfeln“).
+func dice_call_pos() -> Vector2:
+	if _dice_center_px == Vector2.INF:
+		return Vector2.INF
+	return _dice_center_px + Vector2(0, HOVER_PX * _view_size.y / 720.0 * 0.95)
+
+
+func _die_nodes() -> Array[Node]:
+	if _dice == null:
+		return [] as Array[Node]
+	return _dice.get_children()
+
+
+func _place_dice(d1: int, d2: int) -> void:
 	if _dice == null:
 		return
 	if _dice_anchor == Vector3.INF:
@@ -551,15 +599,114 @@ func _place_dice(d1: int, d2: int, tumbling: bool) -> void:
 		return
 	var vals := [d1, d2]
 	for k in 2:
-		var die := _instance("die_%d" % clampi(vals[k], 1, 6), _make_die.bind(clampi(vals[k], 1, 6)))
-		die.position = _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
-		die.rotation.y = deg_to_rad(12.0 - k * 27.0)
-		if tumbling:
-			die.position.y += absf(sin(_rolling * 14.0 + k)) * 0.35 * _dice_scale
-			# Nur kippeln und drehen, damit die Augen oben sichtbar bleiben.
-			die.rotation = Vector3(randf_range(-0.45, 0.45), randf() * TAU, randf_range(-0.45, 0.45))
-		die.scale = Vector3.ONE * _dice_scale
+		var die := MeshInstance3D.new()
+		die.name = "Die%d" % k
+		die.mesh = _shared("die", _die_mesh)
+		die.transform = _rest_xf(k, clampi(vals[k], 1, 6))
 		_dice.add_child(die)
+
+
+## Ruhelage eines Würfels (im Würfel-Layer): Augenzahl value oben, leicht gedreht.
+func _rest_xf(k: int, value: int) -> Transform3D:
+	var b := Basis(Vector3.UP, deg_to_rad(12.0 - k * 27.0)) * face_up(value)
+	var pos := _dice_anchor + (Vector3(k * 0.85, 0, -k * 0.35) + Vector3.UP * DIE_SIZE * 0.5) * _dice_scale
+	return Transform3D(b.scaled(Vector3.ONE * _dice_scale), pos)
+
+
+## Drehung, die die Seite mit value Augen nach oben bringt.
+static func face_up(value: int) -> Basis:
+	var n: Vector3 = DIE_FACES.get(value, Vector3.UP)
+	if n == Vector3.DOWN:
+		return Basis(Vector3.RIGHT, PI)
+	if n == Vector3.UP:
+		return Basis.IDENTITY
+	return Basis(Quaternion(n, Vector3.UP))
+
+
+## Welche Augenzahl zeigt nach oben (für Tests)?
+static func face_on_top(b: Basis) -> int:
+	var best := 1
+	var best_y := -2.0
+	for v in DIE_FACES:
+		var y: float = (b * DIE_FACES[v]).normalized().y
+		if y > best_y:
+			best_y = y
+			best = v
+	return best
+
+
+## Schwebelage eines Würfels (Welt): vor der Kamera über der Bildmitte, langsam drehend, ab und zu ein Wackler.
+func _hover_xf(k: int, t: float) -> Transform3D:
+	var ground := unproject_to_plane(_dice_center_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, 0.0)
+	var dist := _cam_pos.distance_to(ground) * 0.55
+	var c := _cam_pos + (ground - _cam_pos).normalized() * dist
+	var s := HOVER_PX / 720.0 * 2.0 * dist * tan(deg_to_rad(CAMERA_FOV) * 0.5) / DIE_SIZE
+	var right := (_cam_target - _cam_pos).cross(Vector3.UP).normalized()
+	var up := right.cross(_cam_target - _cam_pos).normalized()
+	c += right * (k - 0.5) * 1.5 * DIE_SIZE * s
+	c += up * sin(t * 2.2 + k * 1.3) * 0.08 * DIE_SIZE * s
+	var wiggle := exp(-fposmod(t + k * 0.15, 2.4) * 5.0) * sin(t * 32.0) * 0.3
+	var rot := Basis.from_euler(Vector3(0.55 + 0.12 * sin(t * 1.7 + k), t * 0.9 + k * 1.9, 0.35 + 0.1 * sin(t * 2.3 + k * 2.0) + wiggle))
+	return Transform3D(rot.scaled(Vector3.ONE * s), c)
+
+
+func _update_dice(delta: float) -> void:
+	if _dice_mode == "rest" or _dice == null:
+		return
+	_dice_t += delta
+	var can_place := _dice_center_px != Vector2.INF and _cam_ready and _view_size != Vector2.ZERO
+	var nodes := _die_nodes()
+	if _dice_mode == "await":
+		if can_place:
+			for k in nodes.size():
+				nodes[k].transform = _dice.transform.affine_inverse() * _hover_xf(k, _dice_t)
+		return
+	# Wurf: je Würfel eine vorberechnete Bahn (Fall, zwei Abpraller, Ausrollen), Augenzahl landet oben.
+	for k in nodes.size():
+		var tk := clampf((_dice_t - 0.07 * k) / (THROW_SECONDS - 0.07), 0.0, 1.0)
+		while _throw_hits[k] < DICE_HITS.size() and tk >= DICE_HITS[_throw_hits[k]][0]:
+			dice_hit.emit(float(DICE_HITS[_throw_hits[k]][1]))
+			_throw_hits[k] += 1
+		if can_place and k < _throw_from.size():
+			var to := _dice.transform * _rest_xf(k, _throw_vals[k])
+			nodes[k].transform = _dice.transform.affine_inverse() * throw_xf(_throw_from[k], to, tk)
+	if _dice_t >= THROW_SECONDS:
+		set_dice(_throw_vals[0], _throw_vals[1])
+		dice_landed.emit()
+
+
+## Lage eines geworfenen Würfels zum Anteil t (0 = Start, 1 = Ruhelage to); Bahn in Welt-Koordinaten.
+static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3D:
+	var h1: float = DICE_HITS[0][0]
+	var h2: float = DICE_HITS[1][0]
+	var h3: float = DICE_HITS[2][0]
+	var edge := to.basis.get_scale().x * DIE_SIZE
+	var e := 1.0 - pow(1.0 - t, 2.4)
+	var p := from.origin.lerp(to.origin, e)
+	var ground := to.origin.y
+	if t < h1:
+		var s := t / h1
+		p.y = lerpf(from.origin.y, ground, s * s) + 4.0 * s * (1.0 - s) * 0.4 * edge
+	elif t < h2:
+		var s := (t - h1) / (h2 - h1)
+		p.y = ground + 4.0 * s * (1.0 - s) * 0.55 * edge
+	elif t < h3:
+		var s := (t - h2) / (h3 - h2)
+		p.y = ground + 4.0 * s * (1.0 - s) * 0.18 * edge
+	else:
+		p.y = ground
+	# Drehung: vom Schwebewinkel über zwei Überschläge zur Endlage, zum Ende hin immer langsamer.
+	var w := pow(1.0 - t, 1.6)
+	var q_to := to.basis.get_rotation_quaternion()
+	var q_from := from.basis.get_rotation_quaternion()
+	var dir := Vector3(to.origin.x - from.origin.x, 0, to.origin.z - from.origin.z)
+	var axis := Vector3.UP.cross(dir).normalized() if dir.length() > 0.001 else Vector3.RIGHT
+	var spin := Quaternion((q_to.inverse() * axis).normalized(), TAU * 2.0 * w)
+	var q := q_to * spin * Quaternion.IDENTITY.slerp(q_to.inverse() * q_from, w)
+	# Gekippt steht eine Ecke tiefer als die Seitenmitte: anheben, solange er noch nicht flach liegt.
+	p.y += 0.36 * edge * minf(1.0, w * 3.0)
+	var sc := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, smoothstep(0.0, h1, t))
+	return Transform3D(Basis(q).scaled(Vector3.ONE * sc), p)
 
 
 # --- Aufbau ---------------------------------------------------------------------
@@ -570,12 +717,7 @@ func _process(delta: float) -> void:
 	if _mat_cache.has("smoke"):
 		_mat_cache["smoke"].set_shader_parameter("clock", _ambient)
 	_update_camera(delta)
-	if _rolling >= 0.0:
-		_rolling += delta
-		_roll_flip -= delta
-		if _roll_flip <= 0.0:
-			_roll_flip = 0.07
-			_place_dice(randi_range(1, 6), randi_range(1, 6), true)
+	_update_dice(delta)
 	if _selected_node != null and is_instance_valid(_selected_node):
 		var s := 1.0 + 0.1 * sin(_time * 5.0)
 		_selected_node.scale = Vector3(s, s, s)
@@ -1597,6 +1739,7 @@ func fit_camera() -> void:
 	# Würfel: unten rechts im freien Bereich auf dem Wasser vor der Insel, gleich groß wirkend auf jeder
 	# Brettgröße.
 	var dice_px := Vector2(rect.end.x - 100.0, rect.end.y - 30.0)
+	_dice_center_px = rect.get_center()
 	_dice_px = dice_px
 	_view_size = size
 	_dice_anchor = unproject_to_plane(dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
@@ -1613,9 +1756,7 @@ func fit_camera() -> void:
 		_dice_px.x -= right - rect.end.x
 		_dice_anchor = unproject_to_plane(_dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
 	if _game != null:
-		if dice_rolling():
-			_place_dice(randi_range(1, 6), randi_range(1, 6), true)  # weiterkullern, nur neu platziert
-		else:
+		if _dice_mode == "rest":
 			set_dice(_last_dice[0], _last_dice[1])
 
 
@@ -1895,16 +2036,14 @@ func _make_storm() -> Node3D:
 	return root
 
 
-func _make_die(value: int) -> Node3D:
-	var size := 0.5
-	var root := Node3D.new()
-	var body := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(size, size, size)
-	body.mesh = b
-	body.position.y = size * 0.5
-	body.material_override = _matte(Color("#f7f3ea"), 0.5)
-	root.add_child(body)
+## Würfel mit Augen auf allen sechs Seiten (Gegenseiten 7), Mitte im Ursprung, Kante DIE_SIZE.
+## Ein Mesh mit drei Flächen (Körper, schwarze Augen, rote Eins), von beiden Würfeln geteilt.
+func _die_mesh() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * DIE_SIZE
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+	mesh.surface_set_material(0, _matte(Color("#f7f3ea"), 0.5))
 	var layouts := {
 		1: [Vector2(0, 0)],
 		2: [Vector2(-1, -1), Vector2(1, 1)],
@@ -1913,19 +2052,25 @@ func _make_die(value: int) -> Node3D:
 		5: [Vector2(-1, -1), Vector2(1, -1), Vector2(0, 0), Vector2(-1, 1), Vector2(1, 1)],
 		6: [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 1), Vector2(1, 1)],
 	}
-	var pip_mat := _matte(Color("#b3261e") if value == 1 else Color("#1e1a17"))
-	for p in layouts[value]:
-		var pip := MeshInstance3D.new()
-		var c := CylinderMesh.new()
-		c.top_radius = 0.045 if value != 1 else 0.07
-		c.bottom_radius = c.top_radius
-		c.height = 0.01
-		c.radial_segments = 12
-		pip.mesh = c
-		pip.position = Vector3(p.x * size * 0.27, size + 0.003, p.y * size * 0.27)
-		pip.material_override = pip_mat
-		root.add_child(pip)
-	return root
+	for red in [false, true]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v in DIE_FACES:
+			if (v == 1) != red:
+				continue
+			var n: Vector3 = DIE_FACES[v]
+			var u := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+			var w := n.cross(u)
+			var rad := DIE_SIZE * (0.14 if v == 1 else 0.09)
+			for p in layouts[v]:
+				var c: Vector3 = n * (DIE_SIZE * 0.5 + 0.003) + (u * p.x + w * p.y) * DIE_SIZE * 0.27
+				for i in 12:
+					var a0 := TAU * i / 12.0
+					var a1 := TAU * (i + 1) / 12.0
+					_tri(st, c, c + (u * cos(a0) + w * sin(a0)) * rad, c + (u * cos(a1) + w * sin(a1)) * rad, n)
+		st.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _matte(Color("#b3261e") if red else Color("#1e1a17")))
+	return mesh
 
 
 func _build_selected() -> void:
