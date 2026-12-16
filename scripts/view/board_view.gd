@@ -76,6 +76,7 @@ func build(game) -> void:
 	_game = game
 	_board = game.board
 	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
+	_sails.clear()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -257,6 +258,9 @@ func _process(delta: float) -> void:
 			var mat = m.material_override
 			if mat is StandardMaterial3D:
 				mat.emission_energy_multiplier = e
+	for sail in _sails:
+		if is_instance_valid(sail):
+			sail.rotation.z = -_time * TAU / SAIL_PERIOD
 	if _storm_node != null and is_instance_valid(_storm_node):
 		var c := _storm_node.get_node_or_null("Cloud")
 		if c != null:
@@ -420,7 +424,54 @@ func _add_props(tile: Node3D, terrain: String, i: int) -> void:
 		p.position = _v3(entry[1], TILE_H)
 		p.rotation.y = deg_to_rad(yaw)
 		p.scale = Vector3.ONE * PROP_SCALE
+		if model == "prop_windmuehle":
+			_add_sails(p)
 		tile.add_child(p)
+
+
+## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel, Comic-Kontur,
+## dreht sich in _process() einmal in SAIL_PERIOD Sekunden (designkonzept.md, Abschnitt 3).
+const SAIL_PERIOD := 6.0
+var _sails: Array[Node3D] = []
+
+
+func _add_sails(mill: Node3D) -> void:
+	var hub := Node3D.new()
+	hub.name = "Sails"
+	hub.position = Vector3(0.0, 0.27, 0.112)  # Nabe vorne am Turm (Modell normalisiert, Vorderseite +Z)
+	var wood := _matte(Color("#8b5e34"))
+	var cloth := _matte(Color("#f1e4c6"))
+	var cap := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.022
+	cm.bottom_radius = 0.022
+	cm.height = 0.03
+	cm.radial_segments = 10
+	cap.mesh = cm
+	cap.rotation_degrees.x = 90
+	cap.material_override = wood
+	hub.add_child(cap)
+	for k in 4:
+		var arm := Node3D.new()
+		arm.rotation.z = k * PI / 2
+		hub.add_child(arm)
+		var spar := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.014, 0.2, 0.01)
+		spar.mesh = sb
+		spar.position = Vector3(0, 0.1, 0.012)
+		spar.material_override = wood
+		arm.add_child(spar)
+		var sail := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.055, 0.15, 0.006)
+		sail.mesh = sm
+		sail.position = Vector3(0.034, 0.115, 0.01)
+		sail.material_override = cloth
+		arm.add_child(sail)
+	mill.add_child(hub)
+	_toonify(hub)
+	_sails.append(hub)
 
 
 ## Wald-Feld mit dem Bauwagen: hängt nur vom Brett ab (Landschaften und Zahlen),
