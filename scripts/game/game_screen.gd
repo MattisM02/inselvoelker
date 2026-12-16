@@ -125,6 +125,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	view.build(game)
 	view.dice_hit.connect(_on_dice_hit)
 	view.dice_landed.connect(_on_dice_landed)
+	Audio.quiet_accept = _accept_throws_dice
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
@@ -149,6 +150,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 
 
 func _exit_tree() -> void:
+	if Audio.quiet_accept == _accept_throws_dice:
+		Audio.quiet_accept = Callable()
 	if InputRouter.pressed.is_connected(_on_pressed):
 		InputRouter.pressed.disconnect(_on_pressed)
 		InputRouter.released.disconnect(_on_released)
@@ -167,6 +170,16 @@ func _name(p: int) -> String:
 
 func _device_owns(p: int, device: int) -> bool:
 	return p >= 0 and p < seats.size() and not is_bot(p) and int(seats[p].device) == device
+
+
+## Teilt sich Platz p sein Gerät mit einem anderen Menschen (zu zweit an einem Controller)?
+func _shared_device(p: int) -> bool:
+	if p < 0 or p >= seats.size() or is_bot(p):
+		return false
+	for i in seats.size():
+		if i != p and not is_bot(i) and int(seats[i].device) == int(seats[p].device):
+			return true
+	return false
 
 
 ## Spielt an Platz p der Computer?
@@ -291,10 +304,17 @@ func _advance() -> void:
 		_show_game_over()
 		return
 	if game.phase == P.TRADE_PENDING:
-		if is_bot(int(game.pending_trade.to)):
-			_bot_act(int(game.pending_trade.to))
+		var to := int(game.pending_trade.to)
+		if is_bot(to):
+			_bot_act(to)
 			return
-		revealed_for = -1
+		if _shared_device(to):
+			# Zu zweit an einem Gerät: erst Abdeckbild, dann sieht der Empfänger seine Karten und das Angebot.
+			if revealed_for != to:
+				_cover(to)
+				return
+		else:
+			revealed_for = -1
 		_show_offer()
 		return
 	var p := _required_player()
@@ -404,6 +424,12 @@ func _throw() -> void:
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_take_forced_roll())
 	view.throw_dice(dd[0], dd[1])
+	Audio.play_dice_shake()
+
+
+## Wirft A gerade die Würfel? Dann spielt Audio keinen Bestätigungston (kein Piepen beim Würfeln).
+func _accept_throws_dice() -> bool:
+	return (mode == "rolling" or mode == "throwing") and not is_paused()
 
 
 func _stop_shake() -> void:
@@ -413,7 +439,7 @@ func _stop_shake() -> void:
 
 
 func _on_dice_hit(strength: float) -> void:
-	Audio.play("dice", linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.92, 1.1))
+	Audio.play_dice_hit(strength)
 
 
 func _on_dice_landed() -> void:
@@ -551,6 +577,8 @@ func _cover(p: int) -> void:
 	var title := "%s ist am Zug" % _name(p)
 	if game.phase == P.DISCARD:
 		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
+	elif game.phase == P.TRADE_PENDING:
+		title = "Angebot an %s" % _name(p)
 	hud.show_overlay(title, ControllerType.hint_text(_kind_for(p), "A drücken"), str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
 	hud.set_prompt(title)
 	hud.set_hint("")
@@ -792,27 +820,49 @@ func _bank_trade_flow(p: int) -> void:
 		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
 
 
+## Spielerhandel: erst Geben, dann Wollen, dann Partner. Wählbar sind nur Mitspieler, die den Wunsch
+## bezahlen können (Spielregel, siehe Game.trade_partners); kann es keiner, zurück zur Wunschauswahl.
 func _player_trade_flow(p: int) -> void:
+	var give_pk = _picker()
+	give_pk.title_icon = "pfeil"
+	give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
+	_mark_private(give_pk)
+	hud.set_prompt("Handel: Was gibst du?")
+	give_pk.confirmed.connect(func(give: Array): _trade_want(p, give))
+
+
+func _trade_want(p: int, give: Array) -> void:
+	var most := 0
+	for o in game.players:
+		if o.index != p:
+			most = maxi(most, o.card_count())
+	var cap: Array = []
+	for r in Res.COUNT:
+		cap.append(mini(9, most))
+	var want_pk = _picker()
+	want_pk.title_icon = "pfeil_links"
+	want_pk.setup_counts("… und möchtest dafür", cap)
+	hud.set_prompt("Handel: Was möchtest du?")
+	want_pk.confirmed.connect(func(want: Array): _trade_partner(p, give, want))
+
+
+func _trade_partner(p: int, give: Array, want: Array) -> void:
+	var partners: Array = game.trade_partners(want)
+	if partners.is_empty():
+		hud.toast("✗ Niemand kann das bezahlen.")
+		_trade_want(p, give)
+		return
 	var items: Array = []
 	for o in game.players:
 		if o.index != p:
-			items.append(_player_item(o.index))
-	var m = _menu("Mit wem handeln?", items)
+			var can: bool = partners.has(o.index)
+			var it := _player_item(o.index)
+			it.enabled = can
+			it.hint = "" if can else "✗ kann nicht zahlen"
+			items.append(it)
+	var m = _menu("An wen?", items)
 	hud.set_prompt("Handel: Partner wählen.")
-	m.confirmed.connect(func(to: int):
-		var give_pk = _picker()
-		give_pk.title_icon = "pfeil"
-		give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
-		hud.set_prompt("Handel mit %s: Was gibst du?" % _name(to))
-		give_pk.confirmed.connect(func(give: Array):
-			var cap: Array = []
-			for r in Res.COUNT:
-				cap.append(mini(9, game.players[to].card_count()))
-			var want_pk = _picker()
-			want_pk.title_icon = "pfeil_links"
-			want_pk.setup_counts("… und möchtest dafür", cap)
-			hud.set_prompt("Handel mit %s: Was möchtest du?" % _name(to))
-			want_pk.confirmed.connect(func(want: Array): _do(game.propose_trade(to, give, want)))))
+	m.confirmed.connect(func(to: int): _do(game.propose_trade(to, give, want)))
 
 
 func _play_dev_flow(p: int) -> void:
@@ -897,8 +947,7 @@ func _show_offer() -> void:
 	mode_player = int(t.to)
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
-	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay,
-		ControllerType.hint_text(_kind_for(int(t.to)), "A: annehmen · B: ablehnen"))
+	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)))
 	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
 
 
@@ -1159,8 +1208,14 @@ func _on_pointer(pos: Vector2) -> void:
 		"gameover":
 			if _device_in_use(kb):
 				InputRouter.claim_pointer()
-		"cover", "offer", "rolling":
-			# Bestätigen, Angebot annehmen (Rechtsklick lehnt ab) oder würfeln: ein Klick irgendwo genügt.
+		"offer":
+			# Angebot: Linksklick auf Annehmen/Ablehnen; Rechtsklick lehnt überall ab. Kein „irgendwo annehmen“,
+			# damit ein Klick neben Ablehnen nicht versehentlich tauscht.
+			if _device_owns(mode_player, kb):
+				var hit: StringName = hud.offer_hover(pos)
+				InputRouter.claim_pointer(hit, &"back")
+		"cover", "rolling":
+			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
 		"board":

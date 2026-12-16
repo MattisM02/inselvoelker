@@ -172,9 +172,23 @@ func _run() -> void:
 	gs.hud.show_overlay("%s ist am Zug" % p1.display_name(), "A drücken", "", p1.color(), p1.people_id)
 	await _frames(30)
 	await _shot("zugwechsel")
-	gs.hud.show_offer(p0, p1, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "A: annehmen · B: ablehnen")
-	await _frames(30)
+	# Angebot an p1: bezahlbar (Annehmen frei), Maus über Ablehnen; dann nicht bezahlbar.
+	var keep1: Array = p1.res.duplicate()
+	p1.res = [0, 1, 2, 3, 1]
+	gs.hud.show_offer(p0, p1, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "keyboard")
+	await _frames(36)
+	await _shot("angebot_gleiten")
+	await _frames(80)
 	await _shot("angebot")
+	var back_btn: Control = gs.hud._offer_buttons[&"back"]
+	gs.hud.offer_hover(back_btn.get_global_rect().get_center())
+	await _frames(10)
+	await _shot("angebot_maus")
+	p1.res = [0, 1, 2, 1, 0]
+	gs.hud.show_offer(p0, p1, [0, 0, 0, 0, 2], [0, 0, 1, 2, 1], false, "xbox")
+	await _frames(90)
+	await _shot("angebot_knapp")
+	p1.res = keep1
 	gs.hud.show_victory(g, 0, "A: zurück zur Auswahl")
 	await _frames(30)
 	await _shot("sieg")

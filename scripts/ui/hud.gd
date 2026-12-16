@@ -15,6 +15,7 @@ const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
 ## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
@@ -52,6 +53,12 @@ var prompt_in_column := false
 var dialogs_right := false
 
 var _players_row: Control
+## Angebot: Farben der Spuren, Kartengröße, Knöpfe (für die Maus) und der Knopf unter der Maus.
+const OFFER_CARD := Vector2(52, 72)
+const OFFER_LANE_W := 340.0
+const OFFER_SLIDE := 28.0
+var _offer_buttons := {}
+var _offer_hovered := &""
 var _player_count := 0
 var _active := -1
 var _prompt_band: CenterContainer
@@ -660,29 +667,172 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
 
 
-## Handelsangebot als Bild: Anbieter gibt (Pfeil zum Empfänger), Empfänger gibt (Pfeil zurück), daneben
-## Haken oder Kreuz, ob der Empfänger bezahlen kann.
-func show_offer(from_pl, to_pl, give: Array, want: Array, can_pay: bool, hint: String) -> void:
-	show_overlay("Angebot", hint, "", to_pl.color(), to_pl.people_id)
+## Handelsangebot an einen Menschen: Die Anordnung zeigt, was wohin geht (ohne Farbcode, ohne +/−).
+## Links der Anbieter, rechts du. Oben liegen die Karten, die du bekommst, auf seiner Seite und zeigen mit dem
+## Pfeil zu dir; unten die Karten, die du gibst, auf deiner Seite mit Pfeil zu ihm. Beim Öffnen gleiten beide
+## Reihen einmal in ihre Richtung. Darunter deine Karten „jetzt → danach“; fehlt etwas, ist die Karte
+## ausgegraut mit Warnzeichen. Unten große Knöpfe Annehmen / Ablehnen (Maus über offer_hover()).
+func show_offer(from_pl, to_pl, give: Array, want: Array, can_pay: bool, kind := "generic") -> void:
+	show_overlay("Handelsangebot", "", "", to_pl.color(), to_pl.people_id)
 	_overlay_medallion.visible = false
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 14)
+	top.add_child(_who(from_pl, from_pl.display_name()))
+	var lanes := VBoxContainer.new()
+	lanes.add_theme_constant_override("separation", 10)
+	lanes.custom_minimum_size = Vector2(OFFER_LANE_W, 0)
+	lanes.add_child(_offer_lane(give, true))
+	lanes.add_child(_offer_lane(want, false))
+	top.add_child(lanes)
+	top.add_child(_who(to_pl, "Du"))
+	_overlay_extra.add_child(top)
+	_overlay_extra.add_child(_offer_hand(to_pl.res, give, want))
+	if not can_pay:
+		var warn := HBoxContainer.new()
+		warn.name = "NichtBezahlbar"
+		warn.alignment = BoxContainer.ALIGNMENT_CENTER
+		warn.add_theme_constant_override("separation", 6)
+		warn.add_child(SymbolIcon.make("achtung", 24))
+		warn.add_child(UITheme.label("Nicht genug Rohstoffe", "small", UITheme.PARCHMENT))
+		_overlay_extra.add_child(warn)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 28)
+	_offer_buttons = {
+		&"accept": _offer_button("haken_hell", "Annehmen", &"accept", can_pay, kind),
+		&"back": _offer_button("kreuz_hell", "Ablehnen", &"back", true, kind),
+	}
+	buttons.add_child(_offer_buttons[&"accept"])
+	buttons.add_child(_offer_buttons[&"back"])
+	_overlay_extra.add_child(buttons)
+	_offer_hovered = &""
+
+
+## Eine Reihe des Angebots in neutralem Rahmen. incoming (du bekommst): Karten links beim Anbieter, Pfeil
+## nach rechts zu dir. Sonst (du gibst): Karten rechts bei dir, Pfeil nach links zum Anbieter.
+## Die Reihe gleitet beim Öffnen einmal ein Stück in Pfeilrichtung und zurück.
+func _offer_lane(amounts: Array, incoming: bool) -> Control:
+	var pc := PanelContainer.new()
+	pc.name = "Bekommen" if incoming else "Geben"
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, 14))
+	var clip := Control.new()
+	clip.custom_minimum_size = Vector2(OFFER_LANE_W - 24, OFFER_CARD.y + 4)
+	pc.add_child(clip)
+	var h := HBoxContainer.new()
+	h.name = "Reihe"
+	h.add_theme_constant_override("separation", 6)
+	clip.add_child(h)
+	var cards: Array = []
+	for r in Res.COUNT:
+		if int(amounts[r]) > 0:
+			cards.append(GameCard.res_card(r, int(amounts[r]), OFFER_CARD))
+	if cards.is_empty():
+		cards.append(SymbolIcon.make("kreuz_hell", 30))
+	var arrow := SymbolIcon.make("pfeil" if incoming else "pfeil_links", 40)
+	arrow.name = "Pfeil"
+	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if incoming:
+		for c in cards:
+			h.add_child(c)
+		h.add_child(arrow)
+	else:
+		h.add_child(arrow)
+		for c in cards:
+			h.add_child(c)
+	h.size = h.get_combined_minimum_size()
+	var rest := clip.custom_minimum_size.x - h.size.x
+	var home := Vector2(0.0 if incoming else maxf(rest, 0.0), 2)
+	h.position = home
+	pc.set_meta("home", home)
+	pc.tooltip_text = "Du bekommst" if incoming else "Du gibst"
+	# Einmal kurz in Pfeilrichtung gleiten (zum Empfänger) und zurück.
+	var dir := 1.0 if incoming else -1.0
+	var shift := clampf(rest, 0.0, OFFER_SLIDE) * dir
+	if shift != 0.0:
+		h.ready.connect(func():
+			var t := h.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			t.tween_interval(0.25)
+			t.tween_property(h, "position:x", home.x + shift, 0.45)
+			t.tween_property(h, "position:x", home.x, 0.4), CONNECT_ONE_SHOT)
+	return pc
+
+
+## Deine Karten „jetzt → danach“ je Rohstoff, neutral; fehlt etwas: Karte ausgegraut mit Warnzeichen.
+func _offer_hand(have: Array, give: Array, want: Array) -> Control:
 	var row := HBoxContainer.new()
+	row.name = "Hand"
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
-	row.add_child(_who(from_pl))
-	var mid := VBoxContainer.new()
-	mid.add_theme_constant_override("separation", 8)
-	mid.add_child(_flow(give, "pfeil"))
-	mid.add_child(_flow(want, "pfeil_links"))
-	row.add_child(mid)
-	row.add_child(_who(to_pl))
-	_overlay_extra.add_child(row)
-	var pay := HBoxContainer.new()
-	pay.alignment = BoxContainer.ALIGNMENT_CENTER
-	pay.add_theme_constant_override("separation", 8)
-	pay.add_child(SymbolIcon.make("haken" if can_pay else "kreuz", 28))
-	var pl := UITheme.label("%s kann bezahlen" % to_pl.display_name() if can_pay else "%s kann nicht bezahlen" % to_pl.display_name(), "body", UITheme.OK if can_pay else UITheme.WARN)
-	pay.add_child(pl)
-	_overlay_extra.add_child(pay)
+	row.add_theme_constant_override("separation", 12)
+	for r in Res.COUNT:
+		var before := int(have[r])
+		var after := before + int(give[r]) - int(want[r])
+		var v := VBoxContainer.new()
+		v.name = "Res%d" % r
+		v.add_theme_constant_override("separation", 2)
+		var stack := Control.new()
+		stack.custom_minimum_size = Vector2(40, 54)
+		stack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var card = GameCard.res_card(r, before, Vector2(40, 54))
+		card.dim = after < 0 or (before == 0 and after == 0)
+		stack.add_child(card)
+		if after < 0:
+			var w := SymbolIcon.make("achtung", 20)
+			w.name = "Fehlt"
+			w.position = Vector2(26, -8)
+			w.size = Vector2(20, 20)
+			stack.add_child(w)
+		v.add_child(stack)
+		var t := str(before)
+		if after != before:
+			t = "%d → %s" % [before, str(after) if after >= 0 else "–"]
+		var l := UITheme.label(t, "small", UITheme.PARCHMENT if after != before else UITheme.PARCHMENT_DIM)
+		l.name = "Nachher"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.custom_minimum_size = Vector2(56, 0)
+		v.add_child(l)
+		row.add_child(v)
+	return row
+
+
+## Großer Symbolknopf mit Tastenbild; gesperrt (nicht bezahlbar) matt mit rotem Kreuz.
+func _offer_button(sym: String, text: String, cmd: StringName, enabled: bool, kind: String) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.name = str(cmd)
+	pc.custom_minimum_size = Vector2(170, 64)
+	pc.set_meta("enabled", enabled)
+	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", 12))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	pc.add_child(h)
+	h.add_child(ButtonGlyph.make(kind, cmd, 30.0))
+	var icon := SymbolIcon.make(sym, 34, not enabled)
+	h.add_child(icon)
+	var l := UITheme.label(text, "body", UITheme.PARCHMENT if enabled else UITheme.PARCHMENT_DIM)
+	h.add_child(l)
+	if not enabled:
+		pc.tooltip_text = "Nicht genug Rohstoffe"
+		pc.modulate = Color(1, 1, 1, 0.75)
+	return pc
+
+
+## Maus über dem Angebot: &"accept"/&"back" über dem jeweiligen Knopf (Annehmen nur, wenn bezahlbar),
+## sonst &"". Hebt den Knopf unter der Maus hervor.
+func offer_hover(pos: Vector2) -> StringName:
+	var hit := &""
+	for cmd in _offer_buttons:
+		var b: Control = _offer_buttons[cmd]
+		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos) and b.get_meta("enabled", true):
+			hit = cmd
+	if hit != _offer_hovered:
+		_offer_hovered = hit
+		for cmd in _offer_buttons:
+			var b: Control = _offer_buttons[cmd]
+			if is_instance_valid(b):
+				var on: bool = b.get_meta("enabled", true)
+				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), 12))
+	return hit
 
 
 ## Siegerehrung: Rangliste mit Medaillon und Siegpunkt-Plakette.
@@ -712,36 +862,17 @@ func show_victory(game, winner: int, hint: String) -> void:
 		_overlay_extra.add_child(row)
 
 
-## Medaillon mit Namen darunter (Angebot).
-func _who(p) -> Control:
+## Medaillon mit Namen darunter (Angebot); name: Beschriftung (z. B. „Du“).
+func _who(p, name := "") -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	var m = Medallion.make(p.people_id, p.color(), 72)
 	m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(m)
-	var l := UITheme.label(p.display_name(), "small")
+	var l := UITheme.label(name if name != "" else p.display_name(), "small")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
 	return v
-
-
-## Rohstoffkarten einer Seite des Angebots mit Richtungspfeil.
-func _flow(amounts: Array, arrow: String) -> Control:
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 4)
-	if arrow == "pfeil_links":
-		h.add_child(SymbolIcon.make(arrow, 30))
-	var any := false
-	for r in Res.COUNT:
-		if int(amounts[r]) > 0:
-			any = true
-			h.add_child(GameCard.res_card(r, int(amounts[r]), Vector2(38, 52)))
-	if not any:
-		h.add_child(SymbolIcon.make("kreuz", 24))
-	if arrow == "pfeil":
-		h.add_child(SymbolIcon.make(arrow, 30))
-	return h
 
 
 func hide_overlay() -> void:

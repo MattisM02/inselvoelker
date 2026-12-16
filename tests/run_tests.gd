@@ -66,7 +66,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_board_fits_free_area", "test_easter_egg_one_forest",
+		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
@@ -981,11 +981,19 @@ func test_player_trade() -> void:
 	ok(g.respond_trade(true), "annehmen")
 	eq(g.players[0].res, arr(1, 0, 0, 0, 1), "Anbieter")
 	eq(g.players[1].res, arr(1, 0, 0, 0, 0), "Empfänger")
-	ok(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "Angebot an Habenichts")
-	check(not g.trade_target_can_pay(), "kann nicht zahlen")
+	# Angebote gehen nur an Mitspieler, die den Wunsch bezahlen können.
+	no(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "kein Angebot an Habenichts")
+	eq(g.phase, Game.Phase.MAIN, "bleibt in MAIN")
+	eq(g.trade_partners(arr(0, 0, 0, 0, 1)), [], "niemand kann Erz zahlen")
+	eq(g.trade_partners(arr(1)), [1], "nur Spieler 1 hat Holz")
+	# Wird der Empfänger nach dem Angebot zahlungsunfähig, scheitert die Annahme trotzdem sauber.
+	ok(g.propose_trade(1, arr(0, 0, 0, 0, 1), arr(1)), "Angebot an Spieler 1")
+	g.players[1].res[0] = 0
+	check(not g.trade_target_can_pay(), "kann nicht mehr zahlen")
 	no(g.respond_trade(true), "Annahme ohne Deckung")
 	eq(g.phase, Game.Phase.MAIN, "MAIN nach gescheiterter Annahme")
 	eq(g.players[0].res, arr(1, 0, 0, 0, 1), "unverändert")
+	g.players[1].res[0] = 1
 	no(g.respond_trade(true), "kein offenes Angebot")
 	check(conserved(g), "Erhaltung")
 
@@ -1436,6 +1444,26 @@ func test_audio_sounds() -> void:
 	root.add_child(a)
 	a.play("dice")
 	eq(int(a.played.get("dice", 0)), 1, "play zählt")
+	# Würfelklang: Aufpralle der Wurfanimation (Stärke 1 / 0,55 / 0,3) klingen nacheinander nach Aufprall,
+	# Rollen und Ausrollen; kein synthetischer Piepton, alles Kenney-Würfelaufnahmen (CC0).
+	eq(AudioScript.dice_sound(1.0), "dice", "erster Aufprall")
+	eq(AudioScript.dice_sound(0.55), "dice_roll", "zweiter Aufprall: Rollen")
+	eq(AudioScript.dice_sound(0.3), "dice_settle", "dritter Aufprall: Ausrollen")
+	for n in ["dice", "dice_shake", "dice_roll", "dice_settle"]:
+		check(AudioScript.NAMES.has(n), "%s ist ein bekannter Ton" % n)
+		check(lic.contains("`%s.ogg` | Kenney casino-audio" % n), "%s aus Kenney casino-audio (Würfelaufnahme)" % n)
+	a.play_dice_shake()
+	a.play_dice_hit(0.3)
+	a.play_dice_hit(0.3)  # zweiter Würfel im selben Moment: kein doppelter Klang
+	check(int(a.played.get("dice_shake", 0)) == 1 and int(a.played.get("dice_settle", 0)) == 1, "Schütteln und Ausrollen zählen, je Aufprall einmal")
+	# Kein Bestätigungston, solange A die Würfel wirft; sonst schon.
+	a.quiet_accept = func() -> bool: return true
+	a._on_input(0, &"accept")
+	eq(int(a.played.get("ui_confirm", 0)), 0, "kein Piepen beim Würfeln")
+	a.quiet_accept = func() -> bool: return false
+	a._on_input(0, &"accept")
+	eq(int(a.played.get("ui_confirm", 0)), 1, "Bestätigungston sonst wie gewohnt")
+	a.quiet_accept = Callable()
 	# Headless (Dummy-Treiber) darf nichts abspielen: Wiedergaben enden dort nie und blieben beim
 	# Beenden als Speicherrest im Log („ObjectDB instances were leaked“).
 	check(AudioScript.is_headless(), "Tests laufen headless")
@@ -1736,6 +1764,49 @@ func test_hud_kit() -> void:
 	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
 	bar.free()
+	hud.free()
+
+
+## Handelsangebot: Bekommen/Geben als Spuren, Hand vorher -> nachher, Annehmen gesperrt, wenn nicht bezahlbar.
+func test_offer_view() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._overlay == null:
+		hud._ready()
+	var to = g.players[1]
+	to.res = [0, 1, 2, 3, 1]
+	hud.show_offer(g.players[0], to, [1, 1, 0, 0, 0], [0, 0, 0, 2, 0], true, "keyboard")
+	check(hud.overlay_visible(), "Angebot als Überblendung")
+	var extra: Control = hud._overlay_extra
+	check(extra.find_child("Bekommen", true, false) != null and extra.find_child("Geben", true, false) != null, "Spuren Bekommen und Geben")
+	var hand: Control = extra.find_child("Hand", true, false)
+	check(hand != null, "Hand vorher -> nachher")
+	if hand != null:
+		eq(hand.find_child("Res0", true, false).find_child("Nachher", true, false).text, "0 → 1", "Holz kommt dazu")
+		eq(hand.find_child("Res3", true, false).find_child("Nachher", true, false).text, "3 → 1", "Getreide geht weg")
+		eq(hand.find_child("Res2", true, false).find_child("Nachher", true, false).text, "2", "Wolle bleibt")
+	check(hud._offer_buttons[&"accept"].get_meta("enabled") == true, "bezahlbar: Annehmen frei")
+	check(extra.find_child("NichtBezahlbar", true, false) == null, "bezahlbar: kein Warnhinweis")
+	to.res = [0, 1, 2, 1, 0]
+	hud.show_offer(g.players[0], to, [0, 0, 0, 0, 2], [0, 0, 1, 2, 1], false, "xbox")
+	check(hud._offer_buttons[&"accept"].get_meta("enabled") == false, "nicht bezahlbar: Annehmen gesperrt")
+	check(extra.find_child("NichtBezahlbar", true, false) != null, "nicht bezahlbar: roter Hinweis")
+	var hand2: Control = extra.find_child("Hand", true, false)
+	if hand2 != null:
+		var grain: Control = hand2.find_child("Res3", true, false)
+		eq(grain.find_child("Nachher", true, false).text, "1 → –", "fehlender Rohstoff: jetzt → –")
+		check(grain.find_child("Fehlt", true, false) != null, "fehlender Rohstoff mit Warnzeichen")
+	# Anordnung statt Farbe: Bekommen-Karten links (beim Anbieter), Geben-Karten rechts (bei dir).
+	var get_lane: Control = extra.find_child("Bekommen", true, false)
+	var give_lane: Control = extra.find_child("Geben", true, false)
+	eq(get_lane.find_child("Reihe", true, false).get_child(-1).name, "Pfeil", "Bekommen: Pfeil zeigt nach rechts zu dir (hinter den Karten)")
+	eq(give_lane.find_child("Reihe", true, false).get_child(0).name, "Pfeil", "Geben: Pfeil zeigt nach links zum Anbieter (vor den Karten)")
+	check(get_lane.get_meta("home").x == 0.0 and give_lane.get_meta("home").x > 0.0, "Bekommen liegt links, Geben rechts")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	check(not src.contains("OFFER_GET") and not src.contains("OFFER_GIVE"), "Angebot ohne Rot-Grün-Farbcode")
+	eq(hud.offer_hover(Vector2(-50, -50)), &"", "Maus neben den Knöpfen: kein Befehl")
 	hud.free()
 
 
@@ -2550,8 +2621,28 @@ func test_rl_codec() -> void:
 	check(not empty_mask, "wer am Zug ist, hat immer mindestens eine Aktion")
 	check(size_ok, "Beobachtung hat immer dieselbe Länge")
 	check(finished >= 3, "Partien mit Codec-Sitzen werden fertig (%d/6)" % finished)
-	for k in ["settle", "road", "roll", "end", "storm", "bank", "offer", "city"]:
+	for k in ["settle", "road", "roll", "end", "storm", "bank", "offer"]:
 		check(kinds_seen.has(k), "Codec-Aktion %s kam vor" % k)
+	# Stadt gezielt (Zufallssitze kommen selten so weit): Rohstoffe geben, Aktion muss erlaubt sein und gelingen.
+	var gc = Game.new()
+	gc.setup(cfg, Sim.PEOPLES.duplicate(), 950)
+	var bc = Bot.new(1)
+	while gc.is_setup():
+		bc.step(gc)
+	gc.phase = Game.Phase.MAIN
+	var cc = Codec.new(gc)
+	var pc: int = gc.active
+	for r in Res.COUNT:
+		gc.bank[r] -= 5 - gc.players[pc].res[r]
+		gc.players[pc].res[r] = 5
+	var cm: PackedByteArray = cc.mask(pc)
+	var city_a := -1
+	for x in range(cc.off_city, cc.off_road):
+		if cm[x] == 1:
+			city_a = x
+			break
+	if check(city_a >= 0, "Codec-Aktion city ist mit Rohstoffen erlaubt"):
+		ok(cc.apply(pc, city_a), "Codec-Aktion city gelingt")
 	# Nicht am Zug: alles gesperrt, Aktion abgelehnt
 	var g2 = Game.new()
 	g2.setup(cfg, Sim.PEOPLES.duplicate(), 5, 0)
