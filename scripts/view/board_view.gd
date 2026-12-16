@@ -903,6 +903,10 @@ func _has_props(terrain: String) -> bool:
 const PROP_WIND := {"prop_tanne_gross": 0.05, "prop_tanne_klein": 0.06, "prop_laubbaum": 0.05, "prop_garbe": 0.06,
 	"prop_vogelscheuche": 0.03, "prop_kaktusgruppe": 0.02, "prop_oase": 0.04}
 
+## Nur hohe Requisiten werfen Schatten (Leitmerkmale und Bäume).
+const PROP_SHADOW := {"prop_tanne_gross": true, "prop_laubbaum": true, "prop_windmuehle": true, "prop_brennofen": true,
+	"prop_mine": true, "prop_felsbogen": true, "deco_bauwagen": true}
+
 
 func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 	if not _has_props(terrain):
@@ -917,6 +921,10 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if p == null:
 			continue
 		_toon_prop(p, float(PROP_WIND.get(model, 0.0)), 0.04 if model == "prop_schaf" else 0.0)
+		if not PROP_SHADOW.has(model):
+			# Kleine Requisiten ohne Schattenwurf: spart einen Draw Call je Sorte im Schattendurchlauf.
+			for mi in p.find_children("*", "GeometryInstance3D", true, false):
+				(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.name = model.capitalize().replace(" ", "")
 		# Auf das Hügelrelief gestellt (Höhe je Landschaft und Lage im Feld).
 		var at: Vector2 = entry[1]
