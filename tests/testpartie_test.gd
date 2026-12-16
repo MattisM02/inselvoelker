@@ -30,6 +30,7 @@ func _ready() -> void:
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
 	await test_trade_only_payable()
+	await test_build_after_trade()
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -447,6 +448,123 @@ func test_trade_only_payable() -> void:
 	gs._trade_partner(p, give, want)
 	check(gs._widget != null and gs._widget.get("_items") == null, "zurück zur Wunschauswahl statt Partnerwahl")
 	eq(g.phase, Game.Phase.MAIN, "kein Angebot verschickt")
+	_main.queue_free()
+	await frames(2)
+
+
+## Aktionsleiste: Zustand der Schaltfläche (enabled, reason, block).
+func _bar_item(gs, id) -> Dictionary:
+	var w = gs._widget
+	if w == null or w.get("_items") == null:
+		return {}
+	for it in w._items:
+		if it.id == id:
+			return it
+	return {}
+
+
+## Fehlerbericht Mattis: „Nach dem Handeln kann man nicht die Sachen bauen, die durch den Handel möglich
+## wurden“ / „Ich habe Rohstoffe, kann aber nicht bauen“. Nach Bank-, Spielerhandel, Erfindung und Monopol
+## wird die Aktionsleiste neu berechnet und das Bauen klappt per A; scheitert es an etwas anderem als
+## Rohstoffen (kein Platz, alle gebaut), steht das auf der Schaltfläche und A/Klick zeigt den Grund.
+func test_build_after_trade() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "waldlaeufer"}, {"device": KB, "people": "bergvolk"}], {})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	g.turn_number = 5
+	var p: int = g.active
+	var o: int = 1 - p
+	for i in 2:
+		for r in Res.COUNT:
+			g.bank[r] += g.players[i].res[r]
+			g.players[i].res[r] = 0
+	# Ein freier Siedlungsplatz an eigener Straße.
+	var spot := -1
+	for v in g.board.vertices.size():
+		if g._distance_ok(v) and not g._touches_own_road(o, v):
+			spot = v
+			break
+	g.roads[g.board.vertices[spot].edges[0]] = p
+	check(g.valid_settlement_spots(p).has(spot), "Testplatz gültig")
+	var give_res := 4  # Erz
+	var rate: int = g.trade_rate(p, give_res)
+	g.players[p].res = [1, 1, 1, 0, rate]
+	gs.revealed_for = p
+	gs._advance()
+	await frames(2)
+	var it := _bar_item(gs, "settlement")
+	eq(it.get("enabled"), false, "vor dem Handel: Siedlung gesperrt (Getreide fehlt)")
+	eq(str(it.get("block", "")), "", "fehlende Rohstoffe: kein Kurzgrund, die Kosten zeigen es")
+	# Bankhandel über die Oberfläche: Erz abgeben, Getreide bekommen.
+	gs._on_main_choice("bank")
+	gs._widget.confirmed.emit(give_res)
+	gs._widget.confirmed.emit(3)
+	await frames(2)
+	eq(g.players[p].res, [1, 1, 1, 1, 0], "Bankhandel ausgeführt")
+	it = _bar_item(gs, "settlement")
+	eq(it.get("enabled"), true, "nach dem Bankhandel: Siedlung baubar")
+	gs._widget.select("settlement")
+	press(&"accept")
+	eq(gs.mode, "board", "Siedlung: Platzwahl offen")
+	gs._board_sel = spot
+	press(&"accept")
+	await frames(2)
+	check(g.buildings.has(spot) and int(g.buildings[spot].player) == p, "Siedlung nach dem Bankhandel gebaut")
+	# Spielerhandel: 1 Erz gegen 1 Getreide, danach ist Karte kaufen möglich.
+	g.players[p].res = [0, 0, 1, 0, 1]
+	g.players[o].res = [0, 0, 0, 2, 0]
+	gs._advance()
+	await frames(2)
+	eq(_bar_item(gs, "dev").get("enabled"), false, "vor dem Spielerhandel: Karte kaufen gesperrt")
+	gs._trade_partner(p, [0, 0, 0, 0, 1], [0, 0, 0, 1, 0])
+	gs._widget.select(o)
+	press(&"accept")
+	for k in 8:
+		if g.phase == Game.Phase.MAIN and gs.mode == "widget" and _bar_item(gs, "dev").has("id"):
+			break
+		await frames(2)
+		press(&"accept")
+	await frames(2)
+	eq(g.phase, Game.Phase.MAIN, "Spielerhandel abgeschlossen")
+	eq(g.players[p].res, [0, 0, 1, 1, 0], "Spielerhandel ausgeführt")
+	g.players[p].res = [0, 0, 1, 1, 1]
+	gs._advance()
+	await frames(2)
+	eq(_bar_item(gs, "dev").get("enabled"), true, "nach dem Spielerhandel: Karte kaufen möglich")
+	# Erfindung und Monopol: danach ist die Stadt baubar.
+	var city_cost: Array = g.cost_of(p, "city")
+	g.players[p].res = [0, 0, 0, maxi(0, int(city_cost[3]) - 2), int(city_cost[4])]
+	g.players[o].res = [0, 0, 0, 2, 0]
+	g.players[p].dev_cards.append({"type": "monopoly", "turn": 0})
+	g.players[p].dev_played_this_turn = false
+	gs._do(g.play_dev("monopoly", {"res": 3}))
+	await frames(2)
+	if gs.mode == "cover":
+		press(&"accept")
+		await frames(2)
+	eq(g.players[p].res[3], int(city_cost[3]), "Monopol: Getreide erhalten")
+	var city_ok: bool = not g.valid_city_spots(p).is_empty() and g.players[p].cities_left > 0
+	check(city_ok, "Testlage: Stadt nach Regeln baubar")
+	eq(_bar_item(gs, "city").get("enabled"), city_ok, "nach dem Monopol: Stadt so baubar wie die Regeln es sagen (%s, mode %s, res %s)" % [str(_bar_item(gs, "city")), gs.mode, str(g.players[p].res)])
+	# Gesperrt trotz Rohstoffen: Kurzgrund auf der Schaltfläche, A zeigt den Grund.
+	g.players[p].cities_left = 0
+	g.players[p].res = city_cost.duplicate()
+	gs._advance()
+	await frames(2)
+	it = _bar_item(gs, "city")
+	eq(it.get("enabled"), false, "alle Städte gebaut: Stadt gesperrt")
+	eq(str(it.get("block", "")), "alle gebaut", "Kurzgrund „alle gebaut“ auf der Schaltfläche")
+	check(gs._widget._row.get_child(gs._widget._items.find(it)).find_child("Block", true, false) != null, "Band „alle gebaut“ ist sichtbar")
+	gs._widget.select("city")
+	press(&"accept")
+	check(gs.hud._toast.visible and gs.hud._toast.text.contains("alle"), "A auf gesperrte Stadt: Grund als Meldung (%s)" % gs.hud._toast.text)
+	eq(gs.mode, "widget", "Aktionsleiste bleibt")
 	_main.queue_free()
 	await frames(2)
 
