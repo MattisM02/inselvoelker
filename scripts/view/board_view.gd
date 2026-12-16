@@ -1067,7 +1067,9 @@ func _load_model(n: String) -> Node3D:
 
 func _instance(n: String, fallback: Callable) -> Node3D:
 	var node := _load_model(n)
-	if node == null and fallback.is_valid():
+	if node != null:
+		_toonify(node)  # erzeugte Modelle (Sturm, Hafen, …) im Comic-Look wie die Figuren
+	elif fallback.is_valid():
 		node = fallback.call()
 	return node
 
