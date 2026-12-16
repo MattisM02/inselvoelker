@@ -1,5 +1,8 @@
 extends Control
-## Anzeige über dem Brett: Spielerleiste, Hinweis, Protokoll, eigene Hand, Aktionsbereich und Überblendungen.
+## Anzeige über dem Brett im Stil eines fertigen Spiels: links die Spielerspalte (Porträt-Medaillon, darunter
+## der Kartenrücken mit der Kartenzahl, Siegpunkt-Plakette und Symbole), oben ein Hinweisband, unten links die
+## eigene Hand als Karten, daneben die Aktionsleiste; Dialoge (Handel, Abwerfen …) erscheinen unten rechts
+## an Stelle der Aktionsleiste. Bilder und Symbole statt Erklärtext (UI-Kit: ui_theme.gd).
 ## Zeigt nur, was game_screen.gd freigibt; verdeckte Karten anderer Spieler erscheinen nur als Anzahl.
 
 ## Für Effekte (scripts/view/fx.gd): die Abdeckung „… ist am Zug“ wurde gezeigt.
@@ -8,35 +11,64 @@ signal overlay_shown(overlay: Control, panel: Control, color: Color)
 const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Medallion = preload("res://scripts/ui/medallion.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const Crest = preload("res://scripts/ui/crest.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
+## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
+## nach rechts.
+const COLUMN_POS := Vector2(10, 10)
+const TILE := Vector2(236, 94)
+const TILE_GAP := 6.0
+const ACTIVE_SHIFT := 8.0
+## Medaillon und darunter der Kartenrücken (relativ zur Tafel).
+const MEDALLION_POS := Vector2(6, 3)
+const MEDALLION_PX := 58.0
+const CARD_POS := Vector2(20, 52)
+const CARD_PX := Vector2(30, 38)
 ## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
-## Spalte mit Hinweis und Protokoll (12+330+8), oben die Spielerleiste (10+92+8), unten Handkarten,
-## Aktionsleiste und Tastenhinweis (siehe Positionen unten). Rechts ist frei.
-## Auswahlfenster rechts (Handel, Abwerfen …) liegen in der Partie über dem Meer bzw. dem Inselrand, damit
-## die Kamera nicht bei jedem Fenster springt.
-const BOARD_MARGINS: Array = [350.0, 126.0, 12.0, 116.0]
-## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit).
-const BOARD_MARGINS_TUTORIAL: Array = [350.0, 126.0, 380.0, 116.0]
+## Spielerspalte (10+236+8 am Zug +6), oben das Hinweisband, unten Hand und Aktionsleiste (BAR_TOP).
+## Dialoge erscheinen unten rechts an Stelle der Aktionsleiste (dort liegt meist Meer).
+const BOARD_MARGINS: Array = [262.0, 56.0, 12.0, 130.0]
+## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit), links der Erklärtext.
+const BOARD_MARGINS_TUTORIAL: Array = [262.0, 56.0, 380.0, 130.0]
 ## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
-## in der Partie links unter dem Protokoll, im Tutorial rechts (links steht dort der Erklärtext).
-const DICE_REST := Vector2(150.0, 138.0)
+## in der Partie links unter der Spielerspalte, im Tutorial rechts (links steht dort der Erklärtext).
+const DICE_REST := Vector2(130.0, 150.0)
 const DICE_REST_TUTORIAL := Vector2(-170.0, 160.0)
-## Unterer Rand, eine Zeile: links Handkarten (12..352), rechts daneben die Aktionsleiste (-108..-40),
+## Unterer Rand: links die Hand (12..12+HAND_W), rechts daneben die Aktionsleiste (BAR_TOP..BAR_BOTTOM),
 ## darunter der Tastenhinweis (-30..-4).
-const BAR_TOP := -108.0
-const BAR_BOTTOM := -40.0
-const HAND_W := 340.0
+const BAR_TOP := -126.0
+const BAR_BOTTOM := -34.0
+const HAND_W := 414.0
+const RES_CARD := Vector2(44, 60)
+const DEV_CARD := Vector2(36, 50)
 
-var _players_row: HBoxContainer
-var _player_cards: Array = []
+## Tutorial: Hinweis als Tafel links unter den Spielern (lange Erklärtexte) statt als Band oben.
+var prompt_in_column := false
+## Tutorial: Dialoge rechts oben (dort ist im Tutorial Platz) statt unten mittig.
+var dialogs_right := false
+
+var _players_row: Control
+## Angebot: Farben der Spuren, Kartengröße, Knöpfe (für die Maus) und der Knopf unter der Maus.
+const OFFER_GET := Color("#6cc24a")
+const OFFER_GIVE := Color("#e0533e")
+const OFFER_CARD := Vector2(52, 72)
+var _offer_buttons := {}
+var _offer_hovered := &""
+var _player_count := 0
+var _active := -1
+var _prompt_band: CenterContainer
+var _prompt_panel: PanelContainer
 var _prompt: Label
-var _log: Label
+var _log: VBoxContainer
 var _log_lines: Array = []
 var _hand_panel: PanelContainer
-var _hand_title: Label
 var _hand_res: HBoxContainer
-var _hand_dev: Label
+var _hand_dev: HBoxContainer
 var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
@@ -53,12 +85,14 @@ var _roll_anchor := Callable()
 var _overlay: ColorRect
 var _overlay_panel: PanelContainer
 var _overlay_symbol
+var _overlay_medallion
 var _overlay_title: Label
 var _overlay_text: Label
+var _overlay_extra: VBoxContainer
 
 
-## Holzpaneel (ui_theme) mit den knappen HUD-Innenrändern, damit die Leisten so hoch bleiben wie bisher
-## (BOARD_MARGINS). Kopie, weil wood_panel() Styleboxen zwischenspeichert und teilt.
+## Holzpaneel (ui_theme) mit knappen Innenrändern. Kopie, weil wood_panel() Styleboxen zwischenspeichert
+## und teilt. (Für Effekt-Banner in fx.gd; das HUD selbst nutzt die Kit-Rahmen aus ui_theme.)
 static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0, 0, 0, 0), margin_x := 12, margin_y := 8) -> StyleBoxTexture:
 	var sb: StyleBoxTexture = UITheme.wood_panel(border, opacity, width, tint).duplicate()
 	sb.content_margin_left = margin_x
@@ -68,47 +102,67 @@ static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0,
 	return sb
 
 
+## Rahmen des Kits mit eigenen Innenrändern (Kopie: frame_box wird geteilt).
+static func frame(accent: Color = UITheme.BRASS, margin := Vector2(10, 6), width := 3) -> StyleBoxFlat:
+	return UITheme.frame_box(accent, UITheme.WOOD, width, 10, margin)
+
+
+## Messing-Beschläge an den Ecken eines Panels.
+static func add_studs(panel: Control) -> void:
+	panel.draw.connect(func(): UITheme.draw_corner_studs(panel, Rect2(Vector2.ZERO, panel.size)))
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_players_row = HBoxContainer.new()
-	_players_row.position = Vector2(12, 10)
-	_players_row.add_theme_constant_override("separation", 8)
+	_players_row = Control.new()
+	_players_row.name = "Players"
+	_players_row.position = COLUMN_POS
+	_players_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_players_row)
 
-	var left := VBoxContainer.new()
-	left.position = Vector2(12, 112)
-	left.custom_minimum_size = Vector2(330, 0)
-	left.add_theme_constant_override("separation", 8)
-	add_child(left)
-	var prompt_panel := PanelContainer.new()
-	prompt_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2))
+	# Hinweisband oben über dem Brett (was jetzt zu tun ist).
+	_prompt_band = CenterContainer.new()
+	_prompt_band.anchor_right = 1.0
+	_prompt_band.offset_left = BOARD_MARGINS[0]
+	_prompt_band.offset_right = -12
+	_prompt_band.offset_top = 8
+	_prompt_band.offset_bottom = 44
+	_prompt_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_prompt_band)
+	_prompt_panel = PanelContainer.new()
+	_prompt_panel.add_theme_stylebox_override("panel", UITheme.ribbon_box())
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt = Label.new()
-	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prompt.custom_minimum_size = Vector2(306, 0)
-	_prompt.add_theme_font_size_override("font_size", 21)
-	prompt_panel.add_child(_prompt)
-	left.add_child(prompt_panel)
-	var log_panel := PanelContainer.new()
-	log_panel.add_theme_stylebox_override("panel", wood(UITheme.PANEL_BORDER, 2, 0.72))
-	_log = Label.new()
-	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_log.custom_minimum_size = Vector2(306, 0)
-	_log.add_theme_font_size_override("font_size", 17)
-	log_panel.add_child(_log)
-	left.add_child(log_panel)
+	_prompt.add_theme_font_override("font", UITheme.font_bold())
+	_prompt.add_theme_font_size_override("font_size", 18)
+	_prompt.add_theme_color_override("font_color", UITheme.INK)
+	_prompt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_panel.add_child(_prompt)
+	_prompt_band.add_child(_prompt_panel)
+
+	# Protokoll: drei kurze Zeilen oben rechts, ältere blasser.
+	_log = VBoxContainer.new()
+	_log.anchor_left = 1.0
+	_log.anchor_right = 1.0
+	_log.offset_left = -300
+	_log.offset_right = -14
+	_log.offset_top = 50
+	_log.add_theme_constant_override("separation", 0)
+	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_log)
 
 	_action_area = VBoxContainer.new()
-	_action_area.anchor_left = 1.0
-	_action_area.anchor_right = 1.0
-	_action_area.offset_left = -372
-	_action_area.offset_right = -12
-	_action_area.offset_top = 112
+	_action_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_action_area.alignment = BoxContainer.ALIGNMENT_END
 	add_child(_action_area)
+	_place_action_area()
 
-	# Handkarten links unten neben der Aktionsleiste: fünf Rohstoffe mit Anzahl, darunter Entwicklungskarten.
+	# Eigene Hand links unten: fünf Rohstoffkarten mit Zahl, daneben die Entwicklungskarten als Bilder.
 	_hand_panel = PanelContainer.new()
+	_hand_panel.name = "Hand"
 	_hand_panel.anchor_top = 1.0
 	_hand_panel.anchor_bottom = 1.0
 	_hand_panel.offset_left = 12
@@ -116,33 +170,33 @@ func _ready() -> void:
 	_hand_panel.offset_top = BAR_TOP
 	_hand_panel.offset_bottom = BAR_BOTTOM
 	_hand_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hand_panel.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.94, Color(0, 0, 0, 0), 8, 5))
-	var hand_box := VBoxContainer.new()
-	hand_box.add_theme_constant_override("separation", 3)
-	_hand_title = Label.new()
-	_hand_title.visible = false  # wer am Zug ist, zeigt die Spielerleiste oben
-	hand_box.add_child(_hand_title)
+	_hand_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(10, 8)))
+	add_studs(_hand_panel)
+	var hand_box := HBoxContainer.new()
+	hand_box.add_theme_constant_override("separation", 12)
+	hand_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_hand_res = HBoxContainer.new()
 	_hand_res.add_theme_constant_override("separation", 4)
+	_hand_res.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hand_box.add_child(_hand_res)
-	_hand_dev = Label.new()
-	_hand_dev.add_theme_font_size_override("font_size", 15)
-	# Vollständige Liste: bricht um, das Feld wächst nach oben (auch mit Controller ganz lesbar).
-	_hand_dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hand_dev.custom_minimum_size = Vector2(HAND_W - 20, 0)
+	_hand_dev = HBoxContainer.new()
+	_hand_dev.add_theme_constant_override("separation", 3)
+	_hand_dev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hand_box.add_child(_hand_dev)
 	_hand_panel.add_child(hand_box)
 	add_child(_hand_panel)
 
-	# Aktionsleiste (ActionBar) über die ganze Breite unten.
+	# Aktionsleiste (ActionBar) rechts neben der Hand.
 	_bar_area = MarginContainer.new()
 	_bar_area.anchor_top = 1.0
 	_bar_area.anchor_bottom = 1.0
 	_bar_area.anchor_right = 1.0
-	_bar_area.offset_left = 20 + HAND_W
+	_bar_area.offset_left = 22 + HAND_W
 	_bar_area.offset_right = -12
 	_bar_area.offset_top = BAR_TOP
 	_bar_area.offset_bottom = BAR_BOTTOM
+	_bar_area.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_bar_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bar_area)
 
@@ -156,8 +210,9 @@ func _ready() -> void:
 	_hint.offset_bottom = -4
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint.add_theme_font_size_override("font_size", 18)
-	_hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
+	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_hint.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
 	_hint.add_theme_constant_override("outline_size", 6)
 	add_child(_hint)
 
@@ -172,9 +227,9 @@ func _ready() -> void:
 	_toast.offset_bottom = BAR_TOP - 12
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast.add_theme_font_size_override("font_size", 22)
-	# Ereignis-Hinweis: Holz mit roter Lasur und warmem Rand, damit er sich vom Rest abhebt.
-	_toast.add_theme_stylebox_override("normal", wood(UITheme.WARN, 3, 0.97, Color(0.75, 0.12, 0.05, 0.35), 18, 8))
+	_toast.add_theme_font_size_override("font_size", 21)
+	# Ereignis-Hinweis: Holz mit warmem Warnrand, damit er sich vom Rest abhebt.
+	_toast.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.WARN, UITheme.WOOD.lerp(Color("#7a2a1a"), 0.35), 3, 12, Vector2(18, 8)))
 	_toast.visible = false
 	add_child(_toast)
 
@@ -194,29 +249,35 @@ func _ready() -> void:
 	_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dice_call.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_dice_call.add_theme_font_override("font", UITheme.font_bold())
-	_dice_call.add_theme_font_size_override("font_size", 30)
+	_dice_call.add_theme_font_size_override("font_size", 28)
 	_dice_call.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	_dice_call.add_theme_stylebox_override("normal", wood(UITheme.GOLD, 3, 0.97, Color(0, 0, 0, 0), 18, 6))
+	_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
 	_dice_call.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dice_call.visible = false
 	add_child(_dice_call)
 
 	_overlay = ColorRect.new()
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.color = Color(0.05, 0.04, 0.03, 0.82)
+	_overlay.color = Color(0.05, 0.035, 0.02, 0.8)
 	_overlay.visible = false
 	add_child(_overlay)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
 	_overlay_panel = PanelContainer.new()
-	_overlay_panel.add_theme_stylebox_override("panel", wood(UITheme.GOLD, 3, 0.97, Color(0, 0, 0, 0), 28, 20))
+	_overlay_panel.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 14, Vector2(30, 20)))
+	add_studs(_overlay_panel)
 	center.add_child(_overlay_panel)
 	var ob := VBoxContainer.new()
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
-	ob.add_theme_constant_override("separation", 12)
-	ob.custom_minimum_size = Vector2(560, 0)
+	ob.add_theme_constant_override("separation", 10)
+	ob.custom_minimum_size = Vector2(520, 0)
 	_overlay_panel.add_child(ob)
+	_overlay_medallion = Medallion.new()
+	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
+	_overlay_medallion.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_overlay_medallion.glow = true
+	ob.add_child(_overlay_medallion)
 	_overlay_symbol = VolkSymbol.new()
 	_overlay_symbol.custom_minimum_size = Vector2(64, 64)
 	_overlay_symbol.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -224,16 +285,21 @@ func _ready() -> void:
 	_overlay_title = Label.new()
 	_overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_overlay_title.add_theme_font_size_override("font_size", 34)
+	_overlay_title.add_theme_font_size_override("font_size", 32)
 	_overlay_title.add_theme_font_override("font", UITheme.font_title())
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_color_override("font_outline_color", UITheme.INK)
 	_overlay_title.add_theme_constant_override("outline_size", 6)
 	ob.add_child(_overlay_title)
+	_overlay_extra = VBoxContainer.new()
+	_overlay_extra.add_theme_constant_override("separation", 8)
+	_overlay_extra.alignment = BoxContainer.ALIGNMENT_CENTER
+	ob.add_child(_overlay_extra)
 	_overlay_text = Label.new()
 	_overlay_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_overlay_text.add_theme_font_size_override("font_size", 22)
+	_overlay_text.add_theme_font_size_override("font_size", 20)
+	_overlay_text.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	ob.add_child(_overlay_text)
 
 
@@ -254,79 +320,122 @@ func _process(delta: float) -> void:
 			_roll_sum.visible = false
 
 
-# --- Spielerleiste -------------------------------------------------------------
+# --- Spielerspalte ---------------------------------------------------------------
 
-## Beim Partiestart (Ladezeit): Holztafeln in den Volksfarben einmal erzeugen. Jede neue Farbe wird
-## Pixel für Pixel gemalt (25–50 ms); ohne Vorwärmen ruckelt sonst der erste Zug jedes Volks.
+## Beim Partiestart (Ladezeit): Wappen freistellen (Platzhalter der Porträts) und Holztafeln der Effekte in
+## den Volksfarben einmal erzeugen; ohne Vorwärmen ruckelt sonst der erste Zug jedes Volks.
 func prewarm(game) -> void:
 	var clear := Color(0, 0, 0, 0)
 	for p in game.players:
-		UITheme.wood_panel(p.color(), 0.92, 4, Color(p.color(), 0.14))  # Banner am Zug
+		Crest.texture(p.people_id)
+		Medallion.avatar(p.people_id)
 		UITheme.wood_panel(p.color(), 0.97, 4)  # Effekt-Banner (Handelsweg, Wache)
-	UITheme.wood_panel(Color("#b3261e"), 0.97, 5, clear)  # Würfelsumme 7
 	UITheme.wood_panel(Color("#8fa3c9"), 0.97, 4)  # Sturm-Banner
-	UITheme.wood_panel(UITheme.PANEL_BORDER, 0.92, 2, clear)  # Banner, nicht am Zug
-	UITheme.wood_panel(ACCENT, 0.95, 2, clear)  # Aktionsleiste
+	UITheme.wood_panel(ACCENT, 0.95, 2, clear)
+	for name in SymbolIcon.ACTION.values() + SymbolIcon.DEV.values():
+		SymbolIcon.texture(name)
 
 
 func update_players(game) -> void:
 	for c in _players_row.get_children():
+		_players_row.remove_child(c)
 		c.queue_free()
-	var w := clampf((get_viewport_rect().size.x - 24 - 8 * (game.players.size() - 1)) / game.players.size(), 220, 320)
+	_player_count = game.players.size()
+	_active = int(game.active)
 	for p in game.players:
-		var is_active: bool = p.index == game.active
-		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(w, 92)
-		# Am Zug: Rand in Volksfarbe und ein Hauch Volksfarbe im Holz (wie die Lobby-Karten).
-		panel.add_theme_stylebox_override("panel", wood(p.color() if is_active else UITheme.PANEL_BORDER, 4 if is_active else 2, 0.92, Color(p.color(), 0.14) if is_active else Color(0, 0, 0, 0)))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var sym = VolkSymbol.new()
-		sym.shape = str(p.people.get("symbol", "circle"))
-		sym.color = p.color()
-		sym.custom_minimum_size = Vector2(36, 36)
-		sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(sym)
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 0)
-		var name_l := Label.new()
-		name_l.text = "%s   %d SP" % [p.display_name(), game.public_vp(p.index)]
-		name_l.add_theme_font_size_override("font_size", 20)
-		col.add_child(name_l)
-		var line2 := Label.new()
-		line2.text = "Karten %d · Entw. %d · Wächter %d" % [p.card_count(), p.dev_cards.size(), p.played_guards]
-		line2.add_theme_font_size_override("font_size", 16)
-		col.add_child(line2)
-		var extras: Array[String] = []
-		if game.longest_road_holder == p.index:
-			extras.append("Handelsweg")
-		if game.largest_army_holder == p.index:
-			extras.append("Wache")
-		var cd: int = game.ability_cooldown(p.index)
-		if cd > 0:
-			var left: int = cd - int(p.ability_charge)
-			extras.append("%s: %s" % [p.ability().get("name", ""), "bereit" if left <= 0 else "in %d" % left])
-		var line3 := Label.new()
-		line3.text = " · ".join(extras)
-		line3.add_theme_font_size_override("font_size", 16)
-		line3.modulate = Color(1, 0.88, 0.6)
-		col.add_child(line3)
-		row.add_child(col)
-		panel.add_child(row)
-		_players_row.add_child(panel)
+		var tile := _player_tile(game, p)
+		tile.position = _tile_pos(p.index)
+		_players_row.add_child(tile)
+	_place_column_prompt()
+
+
+func _tile_pos(i: int) -> Vector2:
+	return Vector2(ACTIVE_SHIFT if i == _active else 0.0, i * (TILE.y + TILE_GAP))
+
+
+## Tafel eines Spielers: links Medaillon, darunter der Kartenrücken mit der Zahl der Handkarten; rechts der
+## Volksname, Siegpunkt-Plakette, Entwicklungskarten und Wächter, darunter Marker (Handelsweg, Wache) und die
+## Abklingzeit der Volksfähigkeit.
+func _player_tile(game, p) -> Control:
+	var is_active: bool = p.index == game.active
+	var col: Color = p.color()
+	var tile := Panel.new()
+	tile.size = TILE
+	tile.custom_minimum_size = TILE
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, 10, Vector2(6, 4))
+	tile.add_theme_stylebox_override("panel", sb)
+	if is_active:
+		add_studs(tile)
+
+	var med = Medallion.make(p.people_id, col, MEDALLION_PX)
+	med.position = MEDALLION_POS
+	med.size = Vector2(MEDALLION_PX, MEDALLION_PX)
+	med.glow = is_active
+	tile.add_child(med)
+	var card = GameCard.back(col, p.card_count(), CARD_PX)
+	card.position = CARD_POS
+	card.size = CARD_PX
+	tile.add_child(card)
+
+	var name_l := Label.new()
+	name_l.text = p.display_name()
+	name_l.position = Vector2(72, 2)
+	name_l.size = Vector2(TILE.x - 78, 22)
+	name_l.clip_text = true
+	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_l.add_theme_font_override("font", UITheme.font_title())
+	name_l.add_theme_font_size_override("font_size", 15)
+	name_l.add_theme_color_override("font_color", UITheme.GOLD if is_active else UITheme.PARCHMENT)
+	tile.add_child(name_l)
+
+	var row := HBoxContainer.new()
+	row.position = Vector2(72, 27)
+	row.add_theme_constant_override("separation", 5)
+	row.add_child(_plaque("stern", str(game.public_vp(p.index)), 22, true))
+	row.add_child(_plaque("karten", str(p.dev_cards.size()), 16))
+	row.add_child(_plaque("schild", str(p.played_guards), 16))
+	tile.add_child(row)
+
+	var marks := HBoxContainer.new()
+	marks.position = Vector2(72, 60)
+	marks.add_theme_constant_override("separation", 5)
+	if game.longest_road_holder == p.index:
+		marks.add_child(_plaque("strasse", "2", 16, false, UITheme.GOLD))
+	if game.largest_army_holder == p.index:
+		marks.add_child(_plaque("schild", "2", 16, false, UITheme.GOLD))
+	var cd: int = game.ability_cooldown(p.index)
+	if cd > 0:
+		var left: int = cd - int(p.ability_charge)
+		if left <= 0:
+			marks.add_child(_plaque("haken", "", 16, false, UITheme.OK))
+		else:
+			marks.add_child(_plaque("sanduhr", str(left), 16))
+	tile.add_child(marks)
+	return tile
+
+
+## Plakette: Symbol + Zahl auf dunklem Holz mit Messingrand. big: Siegpunkte (größer, Goldrand).
+func _plaque(sym: String, num: String, px: float, big := false, border: Color = UITheme.BRASS) -> Control:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, 12))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	h.add_child(SymbolIcon.make(sym, px))
+	if num != "":
+		var l := Label.new()
+		l.text = num
+		l.add_theme_font_override("font", UITheme.font_bold())
+		l.add_theme_font_size_override("font_size", 20 if big else 16)
+		l.add_theme_color_override("font_color", UITheme.GOLD if big else UITheme.PARCHMENT)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+	pc.add_child(h)
+	return pc
 
 
 # --- Hand ------------------------------------------------------------------------
-
-static func _res_icon(r: int, px: int) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = Res.icon(r)
-	t.custom_minimum_size = Vector2(px, px)
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
-
 
 func show_hand(game, p: int) -> void:
 	if p < 0:
@@ -334,42 +443,31 @@ func show_hand(game, p: int) -> void:
 		return
 	_hand_panel.visible = true
 	var pl = game.players[p]
-	_hand_title.text = "Karten %s:" % pl.display_name()
 	for c in _hand_res.get_children():
+		_hand_res.remove_child(c)
+		c.queue_free()
+	for c in _hand_dev.get_children():
+		_hand_dev.remove_child(c)
 		c.queue_free()
 	for r in Res.COUNT:
-		# Keine Karte dieser Sorte: Kachel deckend zurücknehmen (Text bleibt lesbar), Symbol blasser.
-		var empty: bool = pl.res[r] == 0
-		var cell := PanelContainer.new()
-		cell.add_theme_stylebox_override("panel", UITheme.res_tile(Res.COLORS[r], false, 3, empty))
-		cell.custom_minimum_size = Vector2(62, 0)
-		cell.tooltip_text = Res.NAMES[r]
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 4)
-		var icon := _res_icon(r, 26)
-		if empty:
-			icon.modulate = Color(1, 1, 1, 0.5)
-		row.add_child(icon)
-		var l := Label.new()
-		l.text = str(pl.res[r])
-		UITheme.res_text(l, 22, Res.COLORS[r], empty)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		row.add_child(l)
-		cell.add_child(row)
-		_hand_res.add_child(cell)
+		var card = GameCard.res_card(r, int(pl.res[r]), RES_CARD)
+		card.tooltip_text = Res.NAMES[r]
+		_hand_res.add_child(card)
+	# Entwicklungskarten je Art eine Karte mit Bild, Anzahl als Plakette; neue (erst nächsten Zug) blass.
 	var counts := {}
+	var fresh := {}
 	for c in pl.dev_cards:
-		var key: String = c.type
-		if int(c.turn) >= game.turn_number and c.type != "victory_point":
-			key += "*"
-		counts[key] = counts.get(key, 0) + 1
-	var parts: Array[String] = []
-	for k in counts:
-		var t: String = k.trim_suffix("*")
-		parts.append("%dx %s%s" % [counts[k], Res.DEV_NAMES[t], " (neu)" if k.ends_with("*") else ""])
-	_hand_dev.text = "Entwicklung: " + (", ".join(parts) if not parts.is_empty() else "keine")
-	_hand_dev.tooltip_text = _hand_dev.text
+		var t: String = c.type
+		counts[t] = counts.get(t, 0) + 1
+		if int(c.turn) >= game.turn_number and t != "victory_point":
+			fresh[t] = fresh.get(t, 0) + 1
+	_hand_dev.add_theme_constant_override("separation", 3 if counts.size() <= 3 else -8)
+	for t in Res.DEV_TYPES:
+		if not counts.has(t):
+			continue
+		var card = GameCard.dev_card(t, counts[t], fresh.get(t, 0) >= counts[t], DEV_CARD)
+		card.tooltip_text = "%s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]]
+		_hand_dev.add_child(card)
 
 
 func hide_hand() -> void:
@@ -380,6 +478,7 @@ func hide_hand() -> void:
 
 func set_prompt(text: String) -> void:
 	_prompt.text = text
+	_prompt_panel.visible = text != ""
 
 
 func set_hint(text: String) -> void:
@@ -388,14 +487,53 @@ func set_hint(text: String) -> void:
 
 func add_log(text: String) -> void:
 	_log_lines.append(text)
-	while _log_lines.size() > 5:
+	while _log_lines.size() > 3:
 		_log_lines.pop_front()
-	_log.text = "\n".join(_log_lines)
+	_render_log()
 
 
 func clear_log() -> void:
 	_log_lines.clear()
-	_log.text = ""
+	_render_log()
+
+
+func _render_log() -> void:
+	for c in _log.get_children():
+		_log.remove_child(c)
+		c.queue_free()
+	for i in _log_lines.size():
+		var l := Label.new()
+		l.text = _log_lines[i]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		l.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
+		l.add_theme_constant_override("outline_size", 5)
+		l.modulate.a = 0.55 + 0.45 * float(i + 1) / _log_lines.size()
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_log.add_child(l)
+
+
+## Tutorial: Hinweis als Tafel links unter der Spielerspalte (lange Erklärtexte).
+func _place_column_prompt() -> void:
+	if not prompt_in_column:
+		return
+	if _prompt_band != null:
+		remove_child(_prompt_band)
+		_prompt_band.remove_child(_prompt_panel)
+		_prompt_band.queue_free()
+		_prompt_band = null
+		add_child(_prompt_panel)
+		move_child(_prompt_panel, 1)
+		_prompt_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(12, 8)))
+		_prompt.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		_prompt.add_theme_font_override("font", UITheme.font_body())
+		_prompt.add_theme_font_size_override("font_size", 18)
+		_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_prompt.custom_minimum_size = Vector2(TILE.x - 24, 0)
+	_prompt_panel.position = COLUMN_POS + Vector2(0, maxi(_player_count, 1) * (TILE.y + TILE_GAP) + 4)
 
 
 func hide_toast() -> void:
@@ -409,7 +547,7 @@ func show_roll(sum: int, anchor := Callable(), seconds := 1.0) -> void:
 	_place_roll_sum()
 	_roll_sum.text = str(sum)
 	var red := Color("#b3261e")
-	_roll_sum.add_theme_stylebox_override("normal", wood(red if sum == 7 else UITheme.GOLD, 5 if sum == 7 else 3, 0.97, Color(0, 0, 0, 0), 10, 2))
+	_roll_sum.add_theme_stylebox_override("normal", UITheme.frame_box(red if sum == 7 else UITheme.GOLD, UITheme.WOOD, 5 if sum == 7 else 3, 12, Vector2(10, 2)))
 	_roll_sum.add_theme_color_override("font_color", Color("#ffd9d4") if sum == 7 else UITheme.PARCHMENT)
 	_roll_sum.visible = true
 	_roll_timer = seconds
@@ -459,9 +597,36 @@ func toast(text: String, seconds := 2.5) -> void:
 
 # --- Aktionsbereich ------------------------------------------------------------
 
-## Zeigt ein Auswahlfenster rechts (Handel, Abwerfen …) oder – bar = true – eine Aktionsleiste unten.
-## null räumt beide Plätze. Gibt zurück, ob rechts ein Fenster offen ist.
+## Dialoge unten rechts an Stelle der Aktionsleiste (Partie) bzw. rechts oben (Tutorial).
+func _place_action_area() -> void:
+	if dialogs_right:
+		_action_area.anchor_left = 1.0
+		_action_area.anchor_right = 1.0
+		_action_area.anchor_top = 0.0
+		_action_area.anchor_bottom = 0.0
+		_action_area.offset_left = -372
+		_action_area.offset_right = -12
+		_action_area.offset_top = 56
+		_action_area.offset_bottom = 56
+		_action_area.grow_vertical = Control.GROW_DIRECTION_END
+		_action_area.alignment = BoxContainer.ALIGNMENT_BEGIN
+	else:
+		_action_area.anchor_left = 0.0
+		_action_area.anchor_right = 1.0
+		_action_area.anchor_top = 1.0
+		_action_area.anchor_bottom = 1.0
+		_action_area.offset_left = 22 + HAND_W
+		_action_area.offset_right = -12
+		_action_area.offset_top = BAR_BOTTOM
+		_action_area.offset_bottom = BAR_BOTTOM
+		_action_area.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_action_area.alignment = BoxContainer.ALIGNMENT_END
+
+
+## Zeigt ein Auswahlfenster (Handel, Abwerfen …) oder – bar = true – eine Aktionsleiste unten.
+## null räumt beide Plätze. Gibt zurück, ob ein Fenster (keine Leiste) offen ist.
 func set_action(widget: Control, bar := false) -> bool:
+	_place_action_area()
 	for area in [_action_area, _bar_area]:
 		for c in area.get_children():
 			area.remove_child(c)
@@ -469,23 +634,223 @@ func set_action(widget: Control, bar := false) -> bool:
 	if widget == null:
 		return false
 	if widget is PanelContainer:
-		widget.add_theme_stylebox_override("panel", wood(ACCENT, 2, 0.95, Color(0, 0, 0, 0), 10, 6) if bar else wood(ACCENT, 2))
+		widget.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(10, 6) if bar else Vector2(16, 12)))
+		if not bar:
+			add_studs(widget)
+	if not bar:
+		# Unten rechts: dort liegt meist Meer, die Inselmitte bleibt frei.
+		widget.size_flags_horizontal = Control.SIZE_SHRINK_END if not dialogs_right else Control.SIZE_FILL
 	(_bar_area if bar else _action_area).add_child(widget)
 	return not bar
 
 
 # --- Überblendungen ---------------------------------------------------------------
 
-## Vollbild-Abdeckung, z. B. "Handelsliga ist am Zug – A drücken".
-func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE) -> void:
+## Vollbild-Abdeckung, z. B. "Handelsliga ist am Zug – A drücken". people_id: Porträt-Medaillon des Volks
+## (sonst die Volksform). Weitere Inhalte (Angebot, Rangliste) kommen über show_offer/show_victory.
+func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "") -> void:
 	_overlay.visible = true
 	_overlay_title.text = title
 	_overlay_text.text = text
-	_overlay_symbol.visible = symbol_shape != ""
-	if symbol_shape != "":
+	_overlay_text.visible = text != ""
+	for c in _overlay_extra.get_children():
+		_overlay_extra.remove_child(c)
+		c.queue_free()
+	_overlay_medallion.visible = people_id != ""
+	_overlay_symbol.visible = people_id == "" and symbol_shape != ""
+	if people_id != "":
+		_overlay_medallion.people_id = people_id
+		_overlay_medallion.color = symbol_color
+	elif symbol_shape != "":
 		_overlay_symbol.shape = symbol_shape
 		_overlay_symbol.color = symbol_color
 	overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
+
+
+## Handelsangebot an einen Menschen als Gegenüberstellung (kaum Text): links der Anbieter, rechts du;
+## dazwischen „Du bekommst“ (grün, Pfeil zu dir) und „Du gibst“ (rot, Pfeil weg). Darunter deine Karten
+## vorher -> nachher je Rohstoff (fehlt etwas: rot mit Kreuz), unten große Knöpfe Annehmen / Ablehnen mit
+## Tastenbild des Controllers; die Maus trifft die Knöpfe über offer_hover().
+func show_offer(from_pl, to_pl, give: Array, want: Array, can_pay: bool, kind := "generic") -> void:
+	show_overlay("Handelsangebot", "", "", to_pl.color(), to_pl.people_id)
+	_overlay_medallion.visible = false
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 18)
+	top.add_child(_who(from_pl, from_pl.display_name()))
+	var lanes := VBoxContainer.new()
+	lanes.add_theme_constant_override("separation", 8)
+	lanes.add_child(_offer_lane(give, true))
+	lanes.add_child(_offer_lane(want, false))
+	top.add_child(lanes)
+	top.add_child(_who(to_pl, "Du"))
+	_overlay_extra.add_child(top)
+	_overlay_extra.add_child(_offer_hand(to_pl.res, give, want))
+	if not can_pay:
+		var warn := HBoxContainer.new()
+		warn.name = "NichtBezahlbar"
+		warn.alignment = BoxContainer.ALIGNMENT_CENTER
+		warn.add_theme_constant_override("separation", 6)
+		warn.add_child(SymbolIcon.make("kreuz", 22))
+		warn.add_child(UITheme.label("Nicht genug Rohstoffe", "small", OFFER_GIVE))
+		_overlay_extra.add_child(warn)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 28)
+	_offer_buttons = {
+		&"accept": _offer_button("haken", "Annehmen", &"accept", can_pay, kind),
+		&"back": _offer_button("kreuz", "Ablehnen", &"back", true, kind),
+	}
+	buttons.add_child(_offer_buttons[&"accept"])
+	buttons.add_child(_offer_buttons[&"back"])
+	_overlay_extra.add_child(buttons)
+	_offer_hovered = &""
+
+
+## Eine Spur des Angebots: Plakette mit Pfeil (zu dir bzw. weg von dir) und großen Rohstoffkarten.
+func _offer_lane(amounts: Array, incoming: bool) -> Control:
+	var col: Color = OFFER_GET if incoming else OFFER_GIVE
+	var pc := PanelContainer.new()
+	pc.name = "Bekommen" if incoming else "Geben"
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK.lerp(col, 0.18), col, 14))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 6)
+	pc.add_child(h)
+	var tag := UITheme.label("+" if incoming else "−", "heading", col)
+	tag.custom_minimum_size = Vector2(26, 0)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.add_child(tag)
+	var any := false
+	for r in Res.COUNT:
+		if int(amounts[r]) > 0:
+			any = true
+			h.add_child(GameCard.res_card(r, int(amounts[r]), OFFER_CARD))
+	if not any:
+		h.add_child(SymbolIcon.make("kreuz", 30))
+	var arrow := SymbolIcon.make("pfeil", 34)
+	arrow.modulate = col.lerp(Color.WHITE, 0.2)
+	h.add_child(arrow)
+	if not incoming:
+		h.move_child(arrow, 0)
+		arrow.symbol = "pfeil_links"
+	pc.tooltip_text = "Du bekommst" if incoming else "Du gibst"
+	return pc
+
+
+## Deine Karten vorher -> nachher je Rohstoff: grün mehr, rot weniger, fehlt etwas rot mit Kreuz.
+func _offer_hand(have: Array, give: Array, want: Array) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Hand"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(SymbolIcon.make("karten", 30))
+	for r in Res.COUNT:
+		var before := int(have[r])
+		var after := before + int(give[r]) - int(want[r])
+		var v := VBoxContainer.new()
+		v.name = "Res%d" % r
+		v.add_theme_constant_override("separation", 2)
+		var card = GameCard.res_card(r, before, Vector2(40, 54))
+		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		card.dim = before == 0 and after <= 0
+		v.add_child(card)
+		var t := ""
+		var col := UITheme.PARCHMENT_DIM
+		if after != before:
+			t = "%d → %d" % [before, after]
+			col = OFFER_GET if after > before else OFFER_GIVE
+		else:
+			t = str(before)
+		if after < 0:
+			t = "%d → ✕" % before
+		var l := UITheme.label(t, "small", col)
+		l.name = "Nachher"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.custom_minimum_size = Vector2(56, 0)
+		v.add_child(l)
+		row.add_child(v)
+	return row
+
+
+## Großer Symbolknopf mit Tastenbild; gesperrt (nicht bezahlbar) matt mit rotem Kreuz.
+func _offer_button(sym: String, text: String, cmd: StringName, enabled: bool, kind: String) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.name = str(cmd)
+	pc.custom_minimum_size = Vector2(170, 64)
+	pc.set_meta("enabled", enabled)
+	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", 12))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	pc.add_child(h)
+	h.add_child(ButtonGlyph.make(kind, cmd, 30.0))
+	var icon := SymbolIcon.make(sym, 34, not enabled)
+	h.add_child(icon)
+	var l := UITheme.label(text, "body", UITheme.PARCHMENT if enabled else UITheme.PARCHMENT_DIM)
+	h.add_child(l)
+	if not enabled:
+		pc.tooltip_text = "Nicht genug Rohstoffe"
+		pc.modulate = Color(1, 1, 1, 0.75)
+	return pc
+
+
+## Maus über dem Angebot: &"accept"/&"back" über dem jeweiligen Knopf (Annehmen nur, wenn bezahlbar),
+## sonst &"". Hebt den Knopf unter der Maus hervor.
+func offer_hover(pos: Vector2) -> StringName:
+	var hit := &""
+	for cmd in _offer_buttons:
+		var b: Control = _offer_buttons[cmd]
+		if is_instance_valid(b) and b.is_visible_in_tree() and b.get_global_rect().has_point(pos) and b.get_meta("enabled", true):
+			hit = cmd
+	if hit != _offer_hovered:
+		_offer_hovered = hit
+		for cmd in _offer_buttons:
+			var b: Control = _offer_buttons[cmd]
+			if is_instance_valid(b):
+				var on: bool = b.get_meta("enabled", true)
+				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), 12))
+	return hit
+
+
+## Siegerehrung: Rangliste mit Medaillon und Siegpunkt-Plakette.
+func show_victory(game, winner: int, hint: String) -> void:
+	var w = game.players[winner]
+	show_overlay("%s gewinnt!" % w.display_name(), hint, "", w.color(), w.people_id)
+	var order: Array = []
+	for p in game.players:
+		order.append(p)
+	order.sort_custom(func(a, b): return game.total_vp(a.index) > game.total_vp(b.index))
+	for p in order:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(Medallion.make(p.people_id, p.color(), 40))
+		var n := UITheme.label(p.display_name(), "body", UITheme.GOLD if p.index == winner else UITheme.PARCHMENT)
+		n.custom_minimum_size = Vector2(190, 0)
+		row.add_child(n)
+		row.add_child(_plaque("stern", str(game.total_vp(p.index)), 22, true))
+		var vp_cards: int = p.dev_count("victory_point")
+		if vp_cards > 0:
+			row.add_child(GameCard.dev_card("victory_point", vp_cards, false, Vector2(26, 36)))
+		else:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(26, 36)
+			row.add_child(gap)
+		_overlay_extra.add_child(row)
+
+
+## Medaillon mit Namen darunter (Angebot); name: Beschriftung (z. B. „Du“).
+func _who(p, name := "") -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var m = Medallion.make(p.people_id, p.color(), 72)
+	m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(m)
+	var l := UITheme.label(name if name != "" else p.display_name(), "small")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	return v
 
 
 func hide_overlay() -> void:
@@ -496,22 +861,21 @@ func overlay_visible() -> bool:
 	return _overlay.visible
 
 
-## Für Effekte: Bildschirmrechteck des Banners von Spieler i (leer, solange es nicht angeordnet ist).
+## Für Effekte: Bildschirmrechteck der Tafel von Spieler i (leer, solange es keine gibt).
+## Aus dem Layout berechnet: gilt auch direkt nach dem Neuaufbau.
 func player_rect(i: int) -> Rect2:
-	if _players_row == null:
+	if _players_row == null or i < 0 or i >= _player_count:
 		return Rect2()
-	# Aus der Leiste berechnet: frisch neu aufgebaute Banner sind im selben Frame noch nicht angeordnet.
-	var k := 0
-	for c in _players_row.get_children():
-		if c.is_queued_for_deletion():
-			continue
-		if k == i:
-			var w: float = (c as Control).custom_minimum_size.x
-			var sep := _players_row.get_theme_constant("separation")
-			var h: float = (c as Control).custom_minimum_size.y
-			return Rect2(_players_row.global_position + Vector2(i * (w + sep), 0), Vector2(w, h))
-		k += 1
-	return Rect2()
+	return Rect2(_players_row.get_global_transform_with_canvas() * _tile_pos(i), TILE)
+
+
+## Für Effekte: Bildpunkt des Kartenrückens (Kartenzahl) von Spieler i unter dem Medaillon.
+## Aus dem Layout berechnet (nach Spielerindex), gilt auch direkt nach dem Neuaufbau.
+func player_anchor(i: int) -> Vector2:
+	var r := player_rect(i)
+	if r.size == Vector2.ZERO:
+		return Vector2.INF
+	return r.position + CARD_POS + CARD_PX * 0.5
 
 
 ## Für Effekte: Bildschirmrechteck der eigenen Hand (leer, wenn sie verborgen ist).

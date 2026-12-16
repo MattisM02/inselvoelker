@@ -11,7 +11,7 @@ const SFX_BUS: String = Settings.BUS_SFX
 const MUSIC_BUS: String = Settings.BUS_MUSIC
 const POOL_SIZE := 8
 const NAMES: Array[String] = [
-	"dice", "build_road", "build_settlement", "build_city",
+	"dice", "dice_shake", "dice_roll", "dice_settle", "build_road", "build_settlement", "build_city",
 	"card_gain", "card_draw", "card_discard", "trade_ok", "trade_no",
 	"storm", "steal", "ability", "bonus", "win",
 	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
@@ -43,6 +43,8 @@ const SILENT_DB := -60.0
 ## Tonhöhen der Beitrittstöne je Platz (Motivtöne 1–4, D-Dur: d e fis a).
 const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 ## Menütöne je Eingabebefehl (InputRouter).
+## Lautstärke einzelner Spielereignis-Töne (dB, sonst 0).
+const EVENT_DB := {"card_gain": -5.0}
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
 	&"accept": "ui_confirm", &"start": "ui_confirm", &"back": "ui_back",
@@ -66,6 +68,11 @@ var music_mood := ""
 ## Spielt Menütöne automatisch zu jeder Eingabe (UI_SOUNDS). Bildschirme mit eigenen Tönen
 ## (Lobby) schalten das ab und spielen selbst.
 var auto_ui := true
+## Liefert true, solange A die Würfel wirft (Spiel oder Tutorial): dann kein Bestätigungston, der Wurf
+## hat seinen eigenen Klang (dice_shake, dann je Aufprall dice/dice_roll/dice_settle).
+var quiet_accept := Callable()
+var _last_dice_sound := ""
+var _last_dice_ms := -1000
 var _game = null
 ## Wie oft jeder Effekt ausgelöst wurde (für Tests, z. B. ui_fuzz).
 var played := {}
@@ -335,15 +342,42 @@ func _unduck() -> void:
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
 	if s != "":
-		play(s)
+		# Ertrag nach dem Wurf: Kartenrascheln gedämpft, damit es neben dem Würfelklang nicht hervorsticht.
+		play(s, EVENT_DB.get(s, 0.0))
 	if kind == "rolled" and int(data.get("sum", 0)) == 7:
 		play_storm_sting()
 	if _game != null and is_instance_valid(_game):
 		set_music(mood_for(_game))
 
 
+## Würfelklang je Aufprall der Wurfanimation (BoardView.dice_hit, Stärke 1 → 0,3): erst beide Würfel
+## auf Holz, dann Rollen, dann Ausrollen; je Aufprall leiser.
+static func dice_sound(strength: float) -> String:
+	if strength > 0.8:
+		return "dice"
+	return "dice_roll" if strength > 0.4 else "dice_settle"
+
+
+func play_dice_hit(strength: float) -> void:
+	# Beide Würfel melden ihren Aufprall im selben Moment: ein Klang je Aufprall (die Aufnahme enthält beide).
+	var s := dice_sound(strength)
+	var now := Time.get_ticks_msec()
+	if s == _last_dice_sound and now - _last_dice_ms < 60:
+		return
+	_last_dice_sound = s
+	_last_dice_ms = now
+	play(dice_sound(strength), linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.95, 1.05))
+
+
+## Klappern in der Hand beim Auslösen des Wurfs (vor dem ersten Aufprall).
+func play_dice_shake() -> void:
+	play("dice_shake", -5.0, randf_range(0.96, 1.04))
+
+
 func _on_input(_device: int, cmd: StringName) -> void:
 	if not auto_ui:
+		return
+	if cmd == &"accept" and quiet_accept.is_valid() and quiet_accept.call():
 		return
 	var s: String = UI_SOUNDS.get(cmd, "")
 	if s != "":

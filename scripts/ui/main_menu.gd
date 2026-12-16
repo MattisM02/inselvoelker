@@ -92,7 +92,7 @@ func _build_ui() -> void:
 	var ribbon := CenterContainer.new()
 	_title_box.add_child(ribbon)
 	var band := PanelContainer.new()
-	band.add_theme_stylebox_override("panel", UITheme.parchment_panel())
+	band.add_theme_stylebox_override("panel", UITheme.ribbon_box())
 	ribbon.add_child(band)
 	var sub := Label.new()
 	sub.text = "Ein Inselspiel für 3–4 Völker"
@@ -207,7 +207,7 @@ func _show_quit() -> void:
 	page = "quit"
 	var m = MenuList.new()
 	m.custom_minimum_size = Vector2(420, 0)
-	m.add_theme_stylebox_override("panel", UITheme.wood_panel(UITheme.GOLD))
+	UITheme.menu_panel(m)
 	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":

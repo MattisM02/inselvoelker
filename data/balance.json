@@ -1,6 +1,6 @@
 {
   "win_points": 10,
-  "dice": {"shake_g": 1.2, "ai_delay": 0.9},
+  "dice": {"shake_g": 1.2, "ai_delay": 0.9, "yield": {"sum": 0.8, "glow": 0.8, "fly": 1.0, "show": 2.0, "bot_scale": 0.6, "fast_scale": 0.35}},
   "bank_per_resource": 19,
   "board": {
     "preset": "standard",
@@ -30,7 +30,7 @@
   "peoples": {
     "handelsliga": {
       "name": "Handelsliga",
-      "color": "#EDE6D3",
+      "color": "#F6F1E3",
       "symbol": "circle",
       "playstyle": "Tauschen statt selbst produzieren",
       "passive": "Bankhandel 3:1 statt 4:1",
@@ -40,7 +40,7 @@
     },
     "bergvolk": {
       "name": "Bergvolk",
-      "color": "#7E1D34",
+      "color": "#76132F",
       "symbol": "triangle",
       "playstyle": "Früh auf Städte gehen",
       "passive": "Städte kosten 2 Erz statt 3",
@@ -50,7 +50,7 @@
     },
     "waldlaeufer": {
       "name": "Waldläufer",
-      "color": "#86449A",
+      "color": "#6C2A92",
       "symbol": "diamond",
       "playstyle": "Breit ausdehnen, Sturm aushalten",
       "passive": "Ein Feld mit Sturm liefert trotzdem 1 Karte pro Gebäude",
@@ -60,7 +60,7 @@
     },
     "seefahrerbund": {
       "name": "Seefahrerbund",
-      "color": "#1C5E9E",
+      "color": "#13519F",
       "symbol": "square",
       "playstyle": "Küste und Häfen nutzen, Führende bremsen",
       "passive": "Hafen zählt schon mit eigener Straße daran. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab",

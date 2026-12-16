@@ -63,12 +63,16 @@ func start(seed_value := DEFAULT_SEED) -> void:
 	view.dice_rest = Hud.DICE_REST_TUTORIAL
 	add_child(view)
 	view.build(game)
-	view.dice_hit.connect(func(strength: float): Audio.play("dice", linear_to_db(clampf(strength, 0.05, 1.0)), randf_range(0.92, 1.1)))
+	view.dice_hit.connect(Audio.play_dice_hit)
+	Audio.quiet_accept = _accept_throws_dice
 	view.dice_landed.connect(_on_dice_landed)
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = Hud.new()
 	hud.theme = UiTheme.make_theme()
+	# Tutorial: lange Erklärtexte links unter den Spielern, Menüs rechts (dort ist Platz).
+	hud.prompt_in_column = true
+	hud.dialogs_right = true
 	_canvas.add_child(hud)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
@@ -79,6 +83,8 @@ func start(seed_value := DEFAULT_SEED) -> void:
 
 
 func _exit_tree() -> void:
+	if Audio.quiet_accept == _accept_throws_dice:
+		Audio.quiet_accept = Callable()
 	if InputRouter.pressed.is_connected(_on_pressed):
 		InputRouter.pressed.disconnect(_on_pressed)
 		InputRouter.pointer_moved.disconnect(_on_pointer)
@@ -276,6 +282,12 @@ func _throw_now() -> void:
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_roll_forced)
 	view.throw_dice(dd[0], dd[1])
+	Audio.play_dice_shake()
+
+
+## Wirft A gerade die Würfel? Dann kein Bestätigungston (siehe Audio.quiet_accept).
+func _accept_throws_dice() -> bool:
+	return _rolling.is_valid() and not is_paused()
 
 
 func _on_dice_landed() -> void:
