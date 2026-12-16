@@ -106,20 +106,20 @@ auf Seeds nach, die die Suche nie benutzt. Ergebnis: `user://balance_opt/proposa
 
 ### Ergebnis (16.12.2026)
 
-Vorschlag: Abklingzeit der Handelsliga-Fähigkeit 3 → 4 Züge (einzige Änderung).
-Nachmessung auf 3500 frischen Partien mit trainierten Bots, Stand main nach fairerem Brettgenerator
-(#59) und neuem Bot (#63):
+Vorschlag (zwei Änderungen): Abklingzeit der Handelsliga-Fähigkeit 3 → 4 Züge, Bankkurs des
+Bergvolks 5:1 → 6:1. Nachmessung auf 3500 frischen Partien mit trainierten Bots, Stand main nach
+fairerem Brettgenerator (#59) und neuem Bot (#63):
 
-| Volk | heute | Vorschlag |
-|---|---|---|
-| Handelsliga | 28,8 % | 25,8 % |
-| Bergvolk | 28,7 % | 28,8 % |
-| Waldläufer | 20,9 % | 21,7 % |
-| Seefahrerbund | 21,7 % | 23,8 % |
+| Volk | heute | nur Handelsliga | Vorschlag |
+|---|---|---|---|
+| Handelsliga | 28,8 % | 25,8 % | 27,5 % |
+| Bergvolk | 28,7 % | 28,8 % | 25,6 % |
+| Waldläufer | 20,9 % | 21,7 % | 22,7 % |
+| Seefahrerbund | 21,7 % | 23,8 % | 24,3 % |
 
-Ø 66 Züge, Sitzvorteil unter 1,2 pp. Vor #59/#63 ergab derselbe Vorschlag 25,6 / 26,3 / 22,9 /
-25,2 % (gegen 29,1 / 25,4 / 20,8 / 24,7 % heute), Gegenprobe mit einfachen Bots 22,3 / 25,5 / 25,5 /
-26,7 %. Offen: das Bergvolk ist auf dem neuen Stand zu stark, der Waldläufer zu schwach.
+Mit dem Vorschlag liegen alle Völker in 22–28 %, Ø 67 Züge, Sitzvorteil 0,6 pp. Gegenprobe mit
+einfachen (untrainierten) Bots: 24,5 / 24,9 / 21,3 / 29,2 %, dort wirkt der Seefahrerbund stärker.
+Maßstab bleiben die trainierten Bots. Der Waldläufer ist in beiden Messungen das schwächste Volk.
 
 ## Absicherung
 
