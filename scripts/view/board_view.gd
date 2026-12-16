@@ -132,6 +132,8 @@ func camera() -> Camera3D:
 func build(game) -> void:
 	_game = game
 	_board = game.board
+	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
+	_sails.clear()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -209,6 +211,10 @@ func sync(game) -> void:
 			"storm":
 				node = _instance("storm", _make_storm)
 				node.position = world_pos("hex", d[1])
+				if node.get_node_or_null("Cloud") == null:
+					# Erzeugte Sturmfigur steht auf eigenem Fuß: hinten aufs Feld, damit die Zahl lesbar bleibt.
+					var hx = _board.hexes[d[1]]
+					node.position = _v3(hx.pos + Vector2(0, -0.36), TILE_H + relief(hx.terrain, 0.0, -0.36))
 				_storm_node = node
 		_pieces.add_child(node)
 		_piece_nodes[key] = node
@@ -273,7 +279,7 @@ func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
 	var n: Node = mi.get_parent()
 	while n != null and n != root:
 		var nm := String(n.name)
-		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or n == _storm_node:
+		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node:
 			return false
 		n = n.get_parent()
 	return true
@@ -554,6 +560,9 @@ func _process(delta: float) -> void:
 			if mat is StandardMaterial3D:
 				mat.emission_energy_multiplier = e
 	_animate_life()
+	for sail in _sails:
+		if is_instance_valid(sail):
+			sail.rotation.z = -_time * TAU / SAIL_PERIOD
 	if _storm_node != null and is_instance_valid(_storm_node):
 		var c := _storm_node.get_node_or_null("Cloud")
 		if c != null:
@@ -858,6 +867,132 @@ func _build_hex(i: int) -> void:
 	_static.add_child(node)
 	if int(h.number) > 0:
 		_build_chip(i)
+	if h.land:
+		_add_props(node, terrain, i, int(h.number) > 0)
+
+
+## Requisiten je Landschaft (designkonzept.md, Abschnitt 3): [Modell, Lage im Feld, Drehung in Grad].
+## Leitmerkmal hinten mittig, Nebenrequisiten hinten seitlich; vorne bleiben Chip und Rohstoffsymbol frei.
+## Lage in Feldkoordinaten (Kantenlänge 1, -Y = hinten, weg von der Kamera), alles bei r ≤ 0,75.
+const PROP_LAYOUT := {
+	"forest": [["prop_tanne_gross", Vector2(0.02, -0.56), 0], ["prop_tanne_gross", Vector2(-0.42, -0.36), 25],
+		["prop_tanne_klein", Vector2(0.36, -0.44), -15], ["prop_tanne_klein", Vector2(-0.62, 0.06), 40],
+		["prop_laubbaum", Vector2(-0.40, 0.40), 10], ["prop_holzstapel", Vector2(0.60, 0.04), -25]],
+	"pasture": [["prop_schaf", Vector2(-0.30, -0.44), 20], ["prop_schaf", Vector2(0.38, -0.36), -35],
+		["prop_schaf", Vector2(-0.56, 0.14), 60], ["prop_zaun_trog", Vector2(0.02, -0.62), 0]],
+	"fields": [["prop_windmuehle", Vector2(0.0, -0.56), 15], ["prop_garbe", Vector2(-0.46, -0.30), 0],
+		["prop_garbe", Vector2(-0.58, 0.12), 30], ["prop_vogelscheuche", Vector2(0.46, -0.30), -20]],
+	"hills": [["prop_brennofen", Vector2(0.0, -0.56), 10], ["prop_ziegelstapel", Vector2(-0.50, -0.20), 25]],
+	"mountains": [["prop_mine", Vector2(0.0, -0.54), 0], ["prop_erzkristalle", Vector2(-0.50, -0.22), 20],
+		["prop_erzkristalle", Vector2(0.52, -0.18), -40]],
+	"desert": [["prop_felsbogen", Vector2(0.0, -0.58), 0], ["prop_kaktusgruppe", Vector2(-0.50, -0.16), 15],
+		["prop_oase", Vector2(0.50, -0.18), -10]],
+}
+## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
+## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach.
+const PROP_SCALE := 1.4
+const EASTER_EGG := "deco_bauwagen"
+const EASTER_EGG_REPLACES := "prop_holzstapel"
+
+
+func _has_props(terrain: String) -> bool:
+	return PROP_LAYOUT.has(terrain) and ResourceLoader.exists(MODEL_DIR + PROP_LAYOUT[terrain][0][0] + ".glb")
+
+
+## Wind je Requisit (Bäume, Ähren, Kakteen wiegen sich), Schafe hüpfen; alles im Shader.
+const PROP_WIND := {"prop_tanne_gross": 0.05, "prop_tanne_klein": 0.06, "prop_laubbaum": 0.05, "prop_garbe": 0.06,
+	"prop_vogelscheuche": 0.03, "prop_kaktusgruppe": 0.02, "prop_oase": 0.04}
+
+
+func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
+	if not _has_props(terrain):
+		return
+	for entry in PROP_LAYOUT[terrain]:
+		var model: String = entry[0]
+		var yaw: float = entry[2]
+		if model == EASTER_EGG_REPLACES and i == _easter_egg_hex():
+			model = EASTER_EGG
+			yaw += 25.0  # steht schräg auf seiner Lichtung
+		var p := _load_model(model)
+		if p == null:
+			continue
+		_toon_prop(p, float(PROP_WIND.get(model, 0.0)), 0.04 if model == "prop_schaf" else 0.0)
+		p.name = model.capitalize().replace(" ", "")
+		# Auf das Hügelrelief gestellt (Höhe je Landschaft und Lage im Feld).
+		var at: Vector2 = entry[1]
+		p.position = _v3(at, TILE_H + relief(terrain, at.x, at.y, terrace))
+		p.rotation.y = deg_to_rad(yaw)
+		p.scale = Vector3.ONE * PROP_SCALE
+		if model == "prop_windmuehle":
+			_add_sails(p)
+		tile.add_child(p)
+		# Rauch aus Brennofen und Bauwagen-Ofenrohr.
+		if model == "prop_brennofen" or model == EASTER_EGG:
+			_add_smoke(tile, p.position + Vector3(0, 0.3 if model == EASTER_EGG else 0.42, 0))
+
+
+## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel, Comic-Kontur,
+## dreht sich in _process() einmal in SAIL_PERIOD Sekunden (designkonzept.md, Abschnitt 3).
+const SAIL_PERIOD := 6.0
+var _sails: Array[Node3D] = []
+
+
+func _add_sails(mill: Node3D) -> void:
+	var hub := Node3D.new()
+	hub.name = "Sails"
+	hub.position = Vector3(0.0, 0.27, 0.112)  # Nabe vorne am Turm (Modell normalisiert, Vorderseite +Z)
+	var wood := _matte(Color("#8b5e34"))
+	var cloth := _matte(Color("#f1e4c6"))
+	var cap := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.022
+	cm.bottom_radius = 0.022
+	cm.height = 0.03
+	cm.radial_segments = 10
+	cm.material = wood  # Mesh-Material, nicht material_override: sonst überdeckt es den Toon-Look
+	cap.mesh = cm
+	cap.rotation_degrees.x = 90
+	hub.add_child(cap)
+	for k in 4:
+		var arm := Node3D.new()
+		arm.rotation.z = k * PI / 2
+		hub.add_child(arm)
+		var spar := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.014, 0.2, 0.01)
+		sb.material = wood
+		spar.mesh = sb
+		spar.position = Vector3(0, 0.1, 0.012)
+		arm.add_child(spar)
+		var sail := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.055, 0.15, 0.006)
+		sm.material = cloth
+		sail.mesh = sm
+		sail.position = Vector3(0.034, 0.115, 0.01)
+		arm.add_child(sail)
+	mill.add_child(hub)
+	_toonify(hub)
+	_sails.append(hub)
+
+
+## Wald-Feld mit dem Bauwagen: hängt nur vom Brett ab (Landschaften und Zahlen),
+## also je Partie gleich und bei jedem neuen Brett woanders. -1 ohne Wald.
+var _egg_hex := -2
+
+
+func _easter_egg_hex() -> int:
+	if _egg_hex != -2:
+		return _egg_hex
+	var forests: Array[int] = []
+	var key := ""
+	for k in _board.hexes.size():
+		var hx = _board.hexes[k]
+		key += "%s%d," % [hx.terrain, int(hx.number)]
+		if hx.terrain == "forest":
+			forests.append(k)
+	_egg_hex = forests[absi(key.hash()) % forests.size()] if not forests.is_empty() else -1
+	return _egg_hex
 
 
 func _touches_land(i: int) -> bool:
@@ -887,6 +1022,8 @@ func _make_tile(terrain: String, terrace := true) -> Node3D:
 	hill.material_override = m.material_override
 	# Wirft Schatten (Relief), bekommt ihn aber vor allem von Requisiten und Figuren.
 	root.add_child(hill)
+	if _has_props(terrain):
+		return root  # Requisiten setzt _add_props() nach dem Platzieren des Felds
 	var deco := _load_model("deco_" + terrain)
 	var spots: Array = PROP_SPOTS.duplicate()
 	if terrain == "desert":
@@ -1186,6 +1323,8 @@ func _cone(r: float, h: float, seg: int) -> CylinderMesh:
 const CHIP_R := 0.28
 ## Leuchtturm und Fischerboote (Modelle aus PR #19 sind wie die Requisiten in alten Einheiten normalisiert).
 const COAST_SCALE := 1.4
+## Häfen stehen so weit vor der Feldkante im Wasser (Sockel + Strand liegen dazwischen).
+const HARBOR_OUT := 0.3
 const LIGHTHOUSE_H := 0.75
 
 
@@ -1280,11 +1419,12 @@ func _build_harbor(i: int) -> void:
 	var out := (sea_c - mid).normalized()
 	var root := _instance("harbor", _make_harbor)
 	root.name = "Harbor%d" % i
-	root.position = _v3(mid, SEA_H)
+	# Der Anleger steht vor Sockel und Strand im Wasser; Stege führen vom Land hinüber.
+	root.position = _v3(mid + out * HARBOR_OUT, SEA_H)
 	root.rotation.y = atan2(-out.y, out.x)  # lokales +X zeigt aufs Meer
 	_static.add_child(root)
 	# Stege von den beiden Hafenecken zum Anleger.
-	var pier_base := mid + out * 0.3
+	var pier_base := mid + out * (HARBOR_OUT + 0.3)
 	for v in [a, b]:
 		var p0: Vector2 = v + (mid - v) * 0.25
 		var d := pier_base - p0
@@ -1311,7 +1451,7 @@ func _build_harbor(i: int) -> void:
 	lbl.outline_size = 16
 	lbl.outline_modulate = Color("#f1e4c6")
 	lbl.modulate = Color("#1b120b")
-	lbl.position = _v3(mid + out * 0.62, SEA_H + 0.48)
+	lbl.position = _v3(mid + out * (HARBOR_OUT + 0.62), SEA_H + 0.48)
 	_static.add_child(lbl)
 	if res >= 0:
 		# Rohstoff als Symbol rechts neben „2:1“.
@@ -1328,7 +1468,7 @@ func _build_harbor(i: int) -> void:
 		ic.position = lbl.position
 		_static.add_child(ic)
 	# Fähnchen in Rohstofffarbe (weiß = beliebiger Rohstoff).
-	var flag_pos := _v3(mid + out * 0.62, SEA_H)
+	var flag_pos := _v3(mid + out * (HARBOR_OUT + 0.62), SEA_H)
 	var pole := MeshInstance3D.new()
 	pole.mesh = _shared("pole", _cyl_mesh.bind(0.015, 0.4, 6))
 	pole.position = flag_pos + Vector3(0, 0.2, 0)
@@ -1456,7 +1596,7 @@ func board_points() -> PackedVector3Array:
 		var e = _board.edges[hb.edge]
 		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
 		var sea_c: Vector2 = _board.hexes[hb.sea_hex].pos if hb.sea_hex >= 0 else mid * 1.2
-		var p := mid + (sea_c - mid).normalized() * 0.75
+		var p := mid + (sea_c - mid).normalized() * (HARBOR_OUT + 0.75)
 		pts.append(_v3(p, SEA_H))
 		pts.append(_v3(p, SEA_H + 0.6))
 	var lh: int = coast_spots(_board).lighthouse
@@ -1871,7 +2011,9 @@ static func preload_models() -> int:
 
 func _instance(n: String, fallback: Callable) -> Node3D:
 	var node := _load_model(n)
-	if node == null and fallback.is_valid():
+	if node != null:
+		_toonify(node)  # erzeugte Modelle (Sturm, Hafen, …) im Comic-Look wie die Figuren
+	elif fallback.is_valid():
 		node = fallback.call()
 	return node
 
