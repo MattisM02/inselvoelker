@@ -416,6 +416,26 @@ func test_counts() -> void:
 	click(tile.call(1))
 	eq(pk._counts[1], 1, "anderer Rohstoff +1")
 	await frames(3)
+	# Tastenhinweise: Klick auf „ändern“ tut nichts, Klick auf „zurück“ bricht ab (bestätigt nicht).
+	var hint_px := func(t: String) -> Vector2:
+		for l in pk._status_keys.get_children():
+			if l is Label and l.text.strip_edges() == t:
+				return center(l)
+		return Vector2(-1, -1)
+	var change_px: Vector2 = hint_px.call("ändern")
+	var back_px: Vector2 = hint_px.call("zurück")
+	check(change_px.x >= 0 and back_px.x >= 0, "Hinweise „ändern“ und „zurück“ sichtbar")
+	click(change_px)
+	check(gs._widget == pk and g.pending_trade.is_empty(), "Klick auf „ändern“: nichts passiert")
+	var res_before: Array = g.players[0].res.duplicate()
+	click(back_px)
+	await frames(2)
+	check(gs._widget != pk, "Klick auf „zurück“ schließt die Mengenwahl")
+	eq(g.players[0].res, res_before, "Klick auf „zurück“ gibt nichts weg")
+	gs._player_trade_flow(0)
+	router.pressed.emit(router.KEYBOARD, &"accept")
+	await frames(5)
+	pk = gs._widget
 	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
 	check(gs._widget != pk, "Rechtsklick neben die Rohstoffe: zurück")
 	remove_child(gs)

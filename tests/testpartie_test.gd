@@ -933,6 +933,7 @@ func test_duo_full_game() -> void:
 	var me := Bot.new(77)
 	var covers := {}
 	var offer_covers := 0
+	var offers_open := 0
 	var offers_answered := 0
 	var discard_covers := {}
 	var peeked := false
@@ -1001,6 +1002,9 @@ func test_duo_full_game() -> void:
 				var to := int(g.pending_trade.to)
 				if gs._shared_device(to):
 					eq(gs.revealed_for, to, "Empfänger sieht beim Angebot seine eigenen Karten")
+					if gs.hud.open_res:
+						offers_open += 1
+						check(gs.hud._hand_dev_hidden or g.players[to].dev_cards.is_empty(), "Angebot ohne Abdeckbild: Entwicklungskarten des Empfängers verdeckt")
 				offers_answered += 1
 				press(&"accept" if g.trade_target_can_pay() else &"back")
 			"widget":
@@ -1028,13 +1032,14 @@ func test_duo_full_game() -> void:
 	Engine.time_scale = 1.0
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Partie zu zweit läuft bis zum Sieg (%d Frames)" % frame)
 	check(covers.has(0) and covers.has(1), "Abdeckbild vor dem Zug beider Menschen")
-	check(did_offer and offer_covers >= 1, "Angebot an den anderen Menschen mit Abdeckbild")
+	# Rohstoffe offen (Vorgabe): Am Angebot ist nichts geheim, der andere Mensch antwortet ohne Abdeckbild.
+	check(did_offer and offer_covers == 0 and offers_open >= 1, "Angebot an den anderen Menschen ohne Abdeckbild (Rohstoffe offen; %d Abdeckbilder)" % offer_covers)
 	check(cover_named, "Abdeckbild nennt Name und Volk („Anna – …“)")
 	check(offers_answered >= 1, "Angebot beantwortet")
 	eq(extra_covers, 0, "zu zweit: kein Abdeckbild, wenn ein Computer das Angebot des Menschen am Zug beantwortet")
 	check(did_seven and discarded.has(0) and discarded.has(1), "Abwurf bei 7: beide Menschen werfen nacheinander ab (sieben %s aktiv %d abgeworfen %s)" % [did_seven, seven_active, discarded.keys()])
 	# Wer gewürfelt hat, sieht seine Karten schon; der andere Mensch bekommt vor dem Abwurf ein Abdeckbild.
-	check(seven_active >= 0 and discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen hinter Abdeckbild")
+	check(seven_active >= 0 and not discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen ohne Abdeckbild (Rohstoffe offen)")
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
 	check(du_checks > 0 and du_wrong == 0, "„Du“-Schild und Hand-Medaillon beim Menschen am Zug (%d von %d falsch)" % [du_wrong, du_checks])
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])

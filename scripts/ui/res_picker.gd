@@ -174,6 +174,13 @@ func _render() -> void:
 func hover(pos: Vector2) -> StringName:
 	var i := Pointer.index_at(_row, pos)
 	if i < 0 or i >= Res.COUNT:
+		# Klick auf einen Tastenhinweis wirkt wie dieser: „zurück“ bricht ab, „ändern“ tut nichts
+		# (vorher bestätigte jeder Klick neben den Rohstoffen, auch der auf „zurück“).
+		var hint := _hint_at(pos)
+		if hint == "zurück":
+			return &"back" if cancellable else &""
+		if hint == "ändern":
+			return &""
 		if mode == "counts" and Pointer.over(self, pos) and _valid():
 			return &"accept"
 		return &""
@@ -185,6 +192,18 @@ func hover(pos: Vector2) -> StringName:
 	if not _enabled[i]:
 		return &""
 	return &"accept"
+
+
+## Text des Tastenhinweises unter pos („bestätigen“, „zurück“ …), "" = keiner.
+func _hint_at(pos: Vector2) -> String:
+	var kids := _status_keys.get_children()
+	for k in kids.size():
+		if not (kids[k] is Control and Pointer.over(kids[k], pos)):
+			continue
+		for j in range(k, kids.size()):
+			if kids[j] is Label and kids[j].text.strip_edges() not in ["", "/"]:
+				return kids[j].text.strip_edges()
+	return ""
 
 
 ## Rechtsklick an pos: über einem Rohstoff im Mengenmodus „verringern“ statt „Zurück“ (&"" = Zurück).
