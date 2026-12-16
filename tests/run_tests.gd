@@ -1795,7 +1795,17 @@ func test_offer_view() -> void:
 	check(extra.find_child("NichtBezahlbar", true, false) != null, "nicht bezahlbar: roter Hinweis")
 	var hand2: Control = extra.find_child("Hand", true, false)
 	if hand2 != null:
-		eq(hand2.find_child("Res3", true, false).find_child("Nachher", true, false).text, "1 → ✕", "fehlender Rohstoff mit Kreuz")
+		var grain: Control = hand2.find_child("Res3", true, false)
+		eq(grain.find_child("Nachher", true, false).text, "1 → –", "fehlender Rohstoff: jetzt → –")
+		check(grain.find_child("Fehlt", true, false) != null, "fehlender Rohstoff mit Warnzeichen")
+	# Anordnung statt Farbe: Bekommen-Karten links (beim Anbieter), Geben-Karten rechts (bei dir).
+	var get_lane: Control = extra.find_child("Bekommen", true, false)
+	var give_lane: Control = extra.find_child("Geben", true, false)
+	eq(get_lane.find_child("Reihe", true, false).get_child(-1).name, "Pfeil", "Bekommen: Pfeil zeigt nach rechts zu dir (hinter den Karten)")
+	eq(give_lane.find_child("Reihe", true, false).get_child(0).name, "Pfeil", "Geben: Pfeil zeigt nach links zum Anbieter (vor den Karten)")
+	check(get_lane.get_meta("home").x == 0.0 and give_lane.get_meta("home").x > 0.0, "Bekommen liegt links, Geben rechts")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	check(not src.contains("OFFER_GET") and not src.contains("OFFER_GIVE"), "Angebot ohne Rot-Grün-Farbcode")
 	eq(hud.offer_hover(Vector2(-50, -50)), &"", "Maus neben den Knöpfen: kein Befehl")
 	hud.free()
 
