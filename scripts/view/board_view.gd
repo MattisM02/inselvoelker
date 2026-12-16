@@ -14,6 +14,9 @@ extends Node3D
 ## Konventionen für GLBs: 1 Einheit = Kantenlänge eines Felds, Ursprung in der Mitte der Unterseite,
 ## Straßen liegen entlang +X, Felder sind spitz oben (Ecken bei -30°, 30°, 90° ...), Oberseite auf TILE_H.
 
+## Für Effekte (scripts/view/fx.gd): eine Figur kam neu aufs Brett (kind: road, building, storm).
+signal piece_added(node: Node3D, kind: String)
+
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
@@ -250,11 +253,22 @@ func sync(game) -> void:
 		_pieces.add_child(node)
 		_piece_nodes[key] = node
 		changed = true
+		piece_added.emit(node, d[0])
 	if changed:
 		_rebatch_pieces()
 	# Die Auswahl zeigt je nach Gebäude am Platz Siedlung oder Stadt als Vorschau.
 	if changed and _selected >= 0:
 		_build_selected()
+
+
+## Für Effekte: Figuren neu zusammenfassen, sobald eine fertig animiert ist.
+func rebatch() -> void:
+	_rebatch_pieces()
+
+
+## Für Effekte: „Bewegung reduzieren“ ist an (set_calm(0)).
+func motion_reduced() -> bool:
+	return _calm <= 0.0
 
 
 ## Figuren neu zusammenfassen: Straßen gleicher Völker, Siedlungen, Städte je ein MultiMesh.
@@ -310,12 +324,12 @@ func _batch(root: Node3D, target: Node3D) -> void:
 
 
 func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
-	if not mi.visible:
+	if not mi.visible or mi.has_meta("fx_moving"):
 		return false
 	var n: Node = mi.get_parent()
 	while n != null and n != root:
 		var nm := String(n.name)
-		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node:
+		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node or n.has_meta("fx_moving"):
 			return false
 		n = n.get_parent()
 	return true

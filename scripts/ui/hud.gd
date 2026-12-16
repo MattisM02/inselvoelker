@@ -2,6 +2,9 @@ extends Control
 ## Anzeige über dem Brett: Spielerleiste, Hinweis, Protokoll, eigene Hand, Aktionsbereich und Überblendungen.
 ## Zeigt nur, was game_screen.gd freigibt; verdeckte Karten anderer Spieler erscheinen nur als Anzahl.
 
+## Für Effekte (scripts/view/fx.gd): die Abdeckung „… ist am Zug“ wurde gezeigt.
+signal overlay_shown(overlay: Control, panel: Control, color: Color)
+
 const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -465,6 +468,7 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	if symbol_shape != "":
 		_overlay_symbol.shape = symbol_shape
 		_overlay_symbol.color = symbol_color
+	overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
 
 
 func hide_overlay() -> void:
@@ -473,3 +477,26 @@ func hide_overlay() -> void:
 
 func overlay_visible() -> bool:
 	return _overlay.visible
+
+
+## Für Effekte: Bildschirmrechteck des Banners von Spieler i (leer, solange es nicht angeordnet ist).
+func player_rect(i: int) -> Rect2:
+	if _players_row == null:
+		return Rect2()
+	# Aus der Leiste berechnet: frisch neu aufgebaute Banner sind im selben Frame noch nicht angeordnet.
+	var k := 0
+	for c in _players_row.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if k == i:
+			var w: float = (c as Control).custom_minimum_size.x
+			var sep := _players_row.get_theme_constant("separation")
+			var h: float = (c as Control).custom_minimum_size.y
+			return Rect2(_players_row.global_position + Vector2(i * (w + sep), 0), Vector2(w, h))
+		k += 1
+	return Rect2()
+
+
+## Für Effekte: Bildschirmrechteck der eigenen Hand (leer, wenn sie verborgen ist).
+func hand_rect() -> Rect2:
+	return _hand_panel.get_global_rect() if _hand_panel != null and _hand_panel.visible else Rect2()
