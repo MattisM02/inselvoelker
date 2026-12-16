@@ -552,6 +552,14 @@ func _next_in_turn(p: int) -> int:
 	return int(turn_order[(k + 1) % turn_order.size()])
 
 
+## Wer vor p am Zug war (Zugreihenfolge nach dem Startwurf, nicht die Sitzreihenfolge).
+func prev_in_turn(p: int) -> int:
+	var k := turn_order.find(p)
+	if k < 0:
+		return (p - 1 + players.size()) % players.size()
+	return int(turn_order[(k - 1 + turn_order.size()) % turn_order.size()])
+
+
 func _begin_turn() -> void:
 	var p = players[active]
 	p.ability_used_this_turn = false

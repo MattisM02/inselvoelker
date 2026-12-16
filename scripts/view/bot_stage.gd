@@ -172,7 +172,13 @@ func ring_visible() -> bool:
 func _place_banner() -> void:
 	var sz := _banner.get_combined_minimum_size()
 	_banner.size = sz
-	_banner.position = Vector2(_board_center_x() - sz.x * 0.5, BANNER_Y)
+	var pos := Vector2(_board_center_x() - sz.x * 0.5, BANNER_Y)
+	# Nicht über das Protokoll oben rechts legen: dann knapp darunter (sonst verdeckt es die neuesten Zeilen).
+	if fx.hud != null and fx.hud.has_method("log_rect"):
+		var lr: Rect2 = fx.hud.log_rect()
+		if lr.size.x > 0.0 and Rect2(pos, sz).intersects(lr):
+			pos.y = lr.end.y + 8.0
+	_banner.position = pos
 
 
 func _ring_pos(target: Dictionary) -> Vector2:
@@ -190,12 +196,13 @@ func _ring_pos(target: Dictionary) -> Vector2:
 func update(delta: float) -> void:
 	if is_instance_valid(_banner):
 		_banner_left -= delta
-		_banner.modulate.a = minf(1.0, _banner.modulate.a + delta * 6.0)
+		# Einblenden nur während der Haltezeit, sonst hebt es das Ausblenden auf (Banner bliebe stehen).
 		if _banner_left <= 0.0:
 			_banner.modulate.a -= delta * 6.0
 			if _banner.modulate.a <= 0.0:
 				hide_action()
 		else:
+			_banner.modulate.a = minf(1.0, _banner.modulate.a + delta * 6.0)
 			_place_banner()
 	if _ring != null and is_instance_valid(_ring) and _ring.visible:
 		_ring.t += delta

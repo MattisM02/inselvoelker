@@ -698,7 +698,7 @@ func _set_hand_owner(game, p: int) -> void:
 	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_hand_owner.add_child(med)
 	var l := Label.new()
-	l.text = pl.display_name()
+	l.text = pl.short_name()  # „Anna“ statt „Anna – Bergvolk“ (Wappen zeigt das Volk)
 	l.custom_minimum_size = Vector2(56, 0)
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -722,6 +722,9 @@ func private_cards_shown() -> bool:
 func set_prompt(text: String) -> void:
 	_prompt.text = text
 	_prompt_panel.visible = text != ""
+	if prompt_in_column and _prompt_band == null:
+		# Tafel in der Spalte: auf die umbrochene Größe zurück (ein Control schrumpft nicht von selbst).
+		_prompt_panel.reset_size()
 
 
 func set_hint(text: String) -> void:
@@ -938,10 +941,11 @@ func _place_column_prompt() -> void:
 		_prompt_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(12, 8)))
 		_prompt.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		_prompt.add_theme_font_override("font", UITheme.font_body())
-		_prompt.add_theme_font_size_override("font_size", 18)
+		_prompt.add_theme_font_size_override("font_size", 16)  # lange Erklärtexte (bis ~270 Zeichen) enden über der Hand
 		_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_prompt.custom_minimum_size = Vector2(TILE.x - 24, 0)
+	_prompt_panel.reset_size()
 	_prompt_panel.position = COLUMN_POS + Vector2(0, maxi(_player_count, 1) * (TILE.y + TILE_GAP) + 4)
 
 
@@ -1046,6 +1050,8 @@ func _place_action_area() -> void:
 		_action_area.offset_bottom = 56
 		_action_area.grow_vertical = Control.GROW_DIRECTION_END
 		_action_area.alignment = BoxContainer.ALIGNMENT_BEGIN
+		# Breitere Tafeln (z. B. Abwerfen mit fünf Münzen) wachsen nach links, nicht aus dem Bild.
+		_action_area.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	else:
 		_action_area.anchor_left = 0.0
 		_action_area.anchor_right = 1.0
@@ -1057,6 +1063,7 @@ func _place_action_area() -> void:
 		_action_area.offset_bottom = BAR_BOTTOM
 		_action_area.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_action_area.alignment = BoxContainer.ALIGNMENT_END
+		_action_area.grow_horizontal = Control.GROW_DIRECTION_END
 
 
 ## Zeigt ein Auswahlfenster (Handel, Abwerfen …) oder – bar = true – eine Aktionsleiste unten.

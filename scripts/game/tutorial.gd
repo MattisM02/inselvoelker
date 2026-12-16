@@ -374,11 +374,11 @@ func _goto2(id: String) -> void:
 				_refresh()
 				_seven_flow())
 		"l2_titles":
-			_say("Titel: Die längste Straße (mindestens %d am Stück) und die größte Rittermacht (mindestens %d Wächter ausgespielt) bringen je %d Punkte – bis jemand mehr hat." % [
+			_say("Titel: Der Längste Handelsweg (mindestens %d Straßen am Stück) und die Stärkste Wache (mindestens %d Wächter ausgespielt) bringen je %d Punkte – bis jemand mehr hat." % [
 				int(game.cfg.get("longest_road_min", 5)), int(game.cfg.get("largest_army_min", 3)), int(game.cfg.get("bonus_points", 2))])
-			_pictures([{"icon": "strasse", "big": "%d+" % int(game.cfg.get("longest_road_min", 5)), "text": "Längste Straße"},
+			_pictures([{"icon": "strasse", "big": "%d+" % int(game.cfg.get("longest_road_min", 5)), "text": "Handelsweg"},
 				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"},
-				{"icon": "schild", "big": "%d+" % int(game.cfg.get("largest_army_min", 3)), "text": "Rittermacht"},
+				{"icon": "schild", "big": "%d+" % int(game.cfg.get("largest_army_min", 3)), "text": "Wache"},
 				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"}],
 				[{"id": "next", "text": "Weiter"}], func(_id): _goto("l2_win"))
 		"l2_win":
@@ -633,7 +633,7 @@ func _ok(r: Dictionary) -> bool:
 
 
 func _say(text: String) -> void:
-	hud.set_prompt("%s\n\n%s" % [progress_text(), ControllerType.hint_text(kind, text)])
+	hud.set_prompt("%s\n%s" % [progress_text(), ControllerType.hint_text(kind, text)])
 
 
 func _clear() -> void:
@@ -660,14 +660,15 @@ func _make_menu(items: Array, on_pick: Callable) -> Control:
 	return m
 
 
-func _pick(kind: String, ids: Array, on_pick: Callable) -> void:
+## target: Art der Ziele auf dem Brett („vertex“, „edge“, „hex“); kind bleibt der Gerätetyp für die Tastenbilder.
+func _pick(target: String, ids: Array, on_pick: Callable) -> void:
 	_widget = null
 	hud.set_action(null)
-	_board_kind = kind
+	_board_kind = target
 	_board_ids = ids
 	_board_pick = on_pick
-	view.set_targets(kind, ids, game.players[ME].color())
-	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
+	view.set_targets(target, ids, game.players[ME].color())
+	_board_sel = view.step_selection(target, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
 	hud.set_hint_keys(kind, "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause")
 

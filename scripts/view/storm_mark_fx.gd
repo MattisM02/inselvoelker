@@ -17,6 +17,9 @@ const CLOUD_SCALE := 0.0065
 var fx  # fx.gd
 var started := {}  # Zähler für Tests: art -> Anzahl
 var _canvas: Control
+## Eigene Ebene unter der Anzeige (HUD = Ebene 1, Effekte = 5): Umrandung, Pfeil und Wolke gehören zum Brett
+## und dürfen Meldungen, Protokoll und Tafeln nicht überdecken.
+var _layer: CanvasLayer
 var _t := -1.0
 var _from := -1
 var _to := -1
@@ -29,7 +32,11 @@ func _init(fx_ref) -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.draw.connect(_draw)
-	fx._root.add_child(_canvas)
+	_layer = CanvasLayer.new()
+	_layer.name = "StormMarkLayer"
+	_layer.layer = 0
+	_layer.add_child(_canvas)
+	fx.add_child(_layer)
 
 
 func active() -> bool:
@@ -45,6 +52,11 @@ func show_move(from_hex: int, to_hex: int) -> void:
 	_to = to_hex
 	_t = 0.0
 	_canvas.queue_redraw()
+
+
+## Unter Abdeckbildern ausblenden wie alle Effekte (fx ruft das jedes Bild, auch wenn es sonst ruht).
+func set_shown(on: bool) -> void:
+	_layer.visible = on
 
 
 func update(delta: float) -> void:
