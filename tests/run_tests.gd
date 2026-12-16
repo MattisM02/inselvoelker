@@ -10,6 +10,7 @@ const Sim = preload("res://tests/sim.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
 const Codec = preload("res://scripts/ai/rl_codec.gd")
+const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const BcRecorder = preload("res://tests/bc_recorder.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
@@ -1930,8 +1931,18 @@ func test_controller_type() -> void:
 	eq(ControllerType.start_label("joycon_l"), "−", "linker Joy-Con: Minus")
 	eq(ControllerType.start_label("joycon_r"), "+", "rechter Joy-Con: Plus")
 	check(ControllerType.is_sideways("joycon_l") and not ControllerType.is_sideways("pro"), "quer gehalten nur einzelne Joy-Cons")
-	eq(ControllerType.POSITION[&"accept"], 2, "Bestätigen = untere Taste")
-	eq(ControllerType.POSITION[&"back"], 1, "Zurück = rechte Taste")
+	eq(ControllerType.position("xbox", &"accept"), 2, "Xbox: Bestätigen = untere Taste")
+	eq(ControllerType.position("xbox", &"back"), 1, "Xbox: Zurück = rechte Taste")
+	for kind in ["pro", "joycon_pair", "joycon_l", "joycon_r"]:
+		eq(ControllerType.position(kind, &"accept"), 1, "%s: Bestätigen = rechte Taste (A)" % kind)
+		eq(ControllerType.position(kind, &"back"), 2, "%s: Zurück = untere Taste (B)" % kind)
+	eq(ControllerType.short_label("pro", &"accept"), "rechts", "Lage-Wort Nintendo")
+	eq(InputRouterScript.button_command("pro", JOY_BUTTON_B), &"accept", "Pro: rechte Taste bestätigt")
+	eq(InputRouterScript.button_command("pro", JOY_BUTTON_A), &"back", "Pro: untere Taste zurück")
+	eq(InputRouterScript.button_command("joycon_r", JOY_BUTTON_B), &"accept", "Joy-Con quer: rechts bestätigt")
+	eq(InputRouterScript.button_command("xbox", JOY_BUTTON_A), &"accept", "Xbox: untere Taste bestätigt")
+	eq(InputRouterScript.button_command("playstation", JOY_BUTTON_B), &"back", "PlayStation: Kreis zurück")
+	eq(InputRouterScript.button_command("pro", JOY_BUTTON_X), &"x", "Pro: X unverändert")
 
 
 
@@ -2064,6 +2075,21 @@ func test_fx() -> void:
 		if c is CPUParticles3D:
 			dust += 1
 	check(dust <= Fx.DUST_POOL, "Bauen: Staubwolken nur aus dem Pool")
+
+	# Abdeckbild offen: Effekte ruhen und sind ausgeblendet, danach laufen sie weiter.
+	var spot2: int = g.valid_settlement_spots(1)[0]
+	var cover := [true]
+	fx.covered_fn = func(): return cover[0]
+	g.buildings[spot2] = {"player": 1, "city": false}
+	bv.sync(g)
+	_fx_run(fx, Fx.MAX_SECONDS)
+	check(fx.active_count() > 0, "Abdeckbild: Effekt ruht")
+	check(not fx._root.visible, "Abdeckbild: Effekte ausgeblendet")
+	cover[0] = false
+	_fx_run(fx, Fx.MAX_SECONDS)
+	eq(fx.active_count(), 0, "Abdeckbild zu: Effekt läuft zu Ende")
+	check(fx._root.visible, "Abdeckbild zu: Effekte wieder sichtbar")
+	fx.covered_fn = Callable()
 
 	# Ertrag: Symbole fliegen von den Feldern zum Spieler, danach ist alles wieder frei.
 	var hi := -1
@@ -2262,9 +2288,9 @@ func test_hint_text() -> void:
 	var t := "Stick/Kreuz: Platz wählen · A: setzen · B: zurück · LB/RB: Zoom · +: Pause"
 	eq(ControllerType.hint_text("xbox", t), "Stick/Kreuz: Platz wählen · A: setzen · B: zurück · LB/RB: Zoom · Menü: Pause", "Xbox")
 	eq(ControllerType.hint_text("keyboard", t), "Pfeiltasten: Platz wählen · Enter: setzen · Esc: zurück · Q/E: Zoom · Tab: Pause", "Tastatur")
-	eq(ControllerType.hint_text("pro", t), "Stick/Kreuz: Platz wählen · B: setzen · A: zurück · L/R: Zoom · +: Pause", "Pro Controller: Bestätigen unten = B")
+	eq(ControllerType.hint_text("pro", t), "Stick/Kreuz: Platz wählen · A: setzen · B: zurück · L/R: Zoom · +: Pause", "Pro Controller: Bestätigen = A")
 	eq(ControllerType.hint_text("playstation", "A: annehmen · B: ablehnen"), "Kreuz: annehmen · Kreis: ablehnen", "PlayStation")
-	eq(ControllerType.hint_text("joycon_r", "A drücken (nur der Controller von Waldläufer)"), "Unten drücken (nur der Controller von Waldläufer)", "Joy-Con quer: Lage")
+	eq(ControllerType.hint_text("joycon_r", "A drücken (nur der Controller von Waldläufer)"), "Rechts drücken (nur der Controller von Waldläufer)", "Joy-Con quer: Lage")
 	eq(ControllerType.hint_text("pro", "z. B. +3 von jedem Rohstoff"), "z. B. +3 von jedem Rohstoff", "Fließtext bleibt")
 	eq(ControllerType.hint_text("keyboard", "Die Würfel schweben – drücke A. Dann z. B. bauen."), "Die Würfel schweben – drücke Enter. Dann z. B. bauen.", "Satzende und z. B.")
-	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder A: weiter · Y / F8: Testhilfen", "Pro: + und X")
+	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder B: weiter · Y / F8: Testhilfen", "Pro: + und X")

@@ -16,6 +16,7 @@ const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Fx = preload("res://scripts/view/fx.gd")
+const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
@@ -59,6 +60,7 @@ var mode := ""  # cover, board, widget, offer, gameover
 var mode_player := -1
 var _cover_then: Callable
 var _widget: Control
+var _widget_bar := false
 var _board_kind := ""
 var _board_ids: Array = []
 var _board_sel := -1
@@ -124,6 +126,10 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	fx = Fx.new()
 	add_child(fx)
 	fx.attach(game, view, hud)
+	fx.covered_fn = _fx_covered
+	# Figuren, Markierungen und Sturm einmal verdeckt zeichnen: keine Shader-Ruckler beim ersten Auftauchen.
+	Warmup.start(view, game)
+	hud.prewarm(game)
 
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
@@ -231,8 +237,17 @@ func _apply_privacy() -> void:
 		_private_toast = false
 
 
+## Effekte ruhen, solange ein Abdeckbild offen ist: Zugwechsel/Angebot, Pause oder ein Dialog
+## (Menü, Rohstoffwahl). Beim Spielende laufen Jubel und Banner weiter.
+func _fx_covered() -> bool:
+	if mode == "gameover":
+		return false
+	return hud.overlay_visible() or is_paused() or (is_instance_valid(_widget) and not _widget_bar)
+
+
 func _set_widget(w: Control, bar := false) -> void:
 	_widget = w
+	_widget_bar = bar
 	# Während der Platzwahl auf dem Brett läuft die Umgebung (Wind, Schafe, Möwen) halb so stark.
 	if view:
 		view.set_calm(1.0)

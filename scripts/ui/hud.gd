@@ -252,6 +252,17 @@ func _process(delta: float) -> void:
 
 # --- Spielerleiste -------------------------------------------------------------
 
+## Beim Partiestart (Ladezeit): Holztafeln in den Volksfarben einmal erzeugen. Jede neue Farbe wird
+## Pixel für Pixel gemalt (25–50 ms); ohne Vorwärmen ruckelt sonst der erste Zug jedes Volks.
+func prewarm(game) -> void:
+	var clear := Color(0, 0, 0, 0)
+	for p in game.players:
+		UITheme.wood_panel(p.color(), 0.92, 4, Color(p.color(), 0.14))  # Banner am Zug
+		UITheme.wood_panel(p.color(), 0.97, 4)  # Effekt-Banner (Handelsweg, Wache)
+	UITheme.wood_panel(Color("#b3261e"), 0.97, 5, clear)  # Würfelsumme 7
+	UITheme.wood_panel(Color("#8fa3c9"), 0.97, 4)  # Sturm-Banner
+
+
 func update_players(game) -> void:
 	for c in _players_row.get_children():
 		c.queue_free()

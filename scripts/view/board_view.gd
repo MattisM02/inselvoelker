@@ -107,6 +107,7 @@ var _markers: Node3D
 var _dice: Node3D
 var _selected_node: Node3D = null
 var _storm_node: Node3D = null
+var _marker_meshes := {}
 
 var _target_kind := ""
 var _target_ids: Array = []
@@ -380,28 +381,40 @@ func set_targets(kind: String, ids: Array, color: Color) -> void:
 		_focus = Vector3.INF
 		return
 	var mat := _glass(color, 0.75, 0.0)
+	var mesh := marker_mesh(kind)  # ein gemeinsames Mesh für alle Plätze (sonst bis 30 ms je Platzwahl)
 	for id in ids:
 		var m := MeshInstance3D.new()
 		var p := world_pos(kind, int(id))
+		m.mesh = mesh
+		match kind:
+			"vertex":
+				m.position = p + Vector3(0, 0.08, 0)
+			"edge":
+				m.position = p + Vector3(0, 0.02, 0)
+				m.rotation.y = _edge_yaw(int(id))
+			"hex":
+				m.position = _hex_ring_pos(int(id))
+		m.material_override = mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_markers.add_child(m)
+
+
+## Mesh der Platzmarkierung je Art (vertex, edge, hex), einmal erzeugt und geteilt.
+func marker_mesh(kind: String) -> Mesh:
+	if not _marker_meshes.has(kind):
 		match kind:
 			"vertex":
 				var s := SphereMesh.new()
 				s.radius = 0.1
 				s.height = 0.2
-				m.mesh = s
-				m.position = p + Vector3(0, 0.08, 0)
+				_marker_meshes[kind] = s
 			"edge":
 				var b := BoxMesh.new()
 				b.size = Vector3(0.5, 0.04, 0.12)
-				m.mesh = b
-				m.position = p + Vector3(0, 0.02, 0)
-				m.rotation.y = _edge_yaw(int(id))
-			"hex":
-				m.mesh = _hex_ring_mesh(0.82, 0.07, 0.03)
-				m.position = _hex_ring_pos(int(id))
-		m.material_override = mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_markers.add_child(m)
+				_marker_meshes[kind] = b
+			_:
+				_marker_meshes[kind] = _hex_ring_mesh(0.82, 0.07, 0.03)
+	return _marker_meshes[kind]
 
 
 ## Hebt das gewählte Ziel deutlich hervor (pulsierend, leuchtend); -1 = keine Auswahl.
