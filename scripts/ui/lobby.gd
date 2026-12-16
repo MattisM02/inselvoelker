@@ -134,6 +134,49 @@ func human_count() -> int:
 	return n
 
 
+# --- Mehrere Menschen an einem Gerät -------------------------------------------
+
+## Weiteren menschlichen Platz für dasselbe Gerät anlegen (zu zweit an einem Controller). Nur wenn alle
+## Plätze dieses Geräts schon bereit sind, damit Links/Rechts eindeutig den neuen Platz betrifft.
+func add_shared_human(device: int) -> bool:
+	for s in _seats:
+		if s.device == device and not s.locked:
+			_show_hint("Erst bereit melden (A), dann weiterer Mensch.")
+			Audio.play("trade_no", -10.0)
+			return false
+	if _seats.size() >= MAX_SEATS:
+		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+		Audio.play("trade_no", -10.0)
+		return false
+	_join(device)
+	return true
+
+
+## Zuletzt hinzugefügten weiteren Menschenplatz dieses Geräts entfernen (der erste bleibt).
+func remove_shared_human(device: int) -> bool:
+	var mine: Array = []
+	for i in _seats.size():
+		if _seats[i].device == device and not _seats[i].get("bot", false):
+			mine.append(i)
+	if mine.size() < 2:
+		return false
+	_cancel_countdown()
+	_leave(mine[-1])
+	return true
+
+
+## Hat ein Gerät mehr als einen Platz?
+func _shares_device() -> bool:
+	var seen := {}
+	for s in _seats:
+		if s.get("bot", false):
+			continue
+		if seen.has(s.device):
+			return true
+		seen[s.device] = true
+	return false
+
+
 # --- Computergegner ------------------------------------------------------------
 
 ## Nächsten freien Platz mit einem Bot füllen: zufälliges Volk, das noch niemand hat; gleich bereit.
@@ -283,6 +326,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			Audio.play("ui_move", -6.0)
 		&"x":
 			add_bot()
+		&"up":
+			add_shared_human(device)
+		&"down":
+			remove_shared_human(device)
 		&"lb":
 			remove_bot()
 		&"rb":
@@ -336,9 +383,9 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			mine.append(i)
 	if mine.is_empty():
 		return -1
-	if device != KEYBOARD or not OS.is_debug_build():
+	if mine.size() == 1 and (device != KEYBOARD or not OS.is_debug_build()):
 		return mine[0]
-	# Debug: Tastatur darf mehrere Plätze belegen.
+	# Mehrere Plätze an einem Gerät (zu zweit an einem Controller; Debug: Tastatur auch per A).
 	var first_unlocked := -1
 	for i in mine:
 		if not _seats[i].locked:
@@ -346,7 +393,9 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			break
 	match cmd:
 		&"accept":
-			return first_unlocked  # -1 => neuen Platz belegen
+			if first_unlocked < 0 and not (device == KEYBOARD and OS.is_debug_build()):
+				return mine[0]
+			return first_unlocked  # -1 => neuen Platz belegen (nur Debug-Tastatur)
 		&"back":
 			return mine[-1]
 		&"left", &"right":
@@ -828,7 +877,9 @@ func _refresh_footer() -> void:
 	var kind := _footer_kind()
 	var can_bot := human_count() > 0 and _seats.size() < MAX_SEATS
 	var has_bot := human_count() < _seats.size()
-	var key := "%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot]
+	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
+	var shared := _shares_device()
+	var key := "%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -841,6 +892,10 @@ func _refresh_footer() -> void:
 		pairs = [[&"back", "Hauptmenü"]]
 	else:
 		pairs = [[&"y", "Kartenoption"]]
+	if can_human:
+		pairs.append([&"up", "Mensch dazu (gleicher Controller)"])
+	if shared:
+		pairs.append([&"down", "Mensch weg"])
 	if can_bot:
 		pairs.append([&"x", "Computer dazu"])
 	if has_bot:

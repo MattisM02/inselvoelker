@@ -173,7 +173,7 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	_fade_in()
 	_game = GameScreen.new()
 	add_child(_game)
-	_game.finished.connect((_show_menu if options.get("test", false) else _show_lobby).call_deferred)
+	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
 	_game.start(seats, options, game_seed)
 

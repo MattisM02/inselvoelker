@@ -1,5 +1,6 @@
 extends PanelContainer
-## Testpartie (Hauptmenü): Ein Gerät spielt allein gegen Computergegner oder bedient reihum alle Plätze.
+## Testpartie (Hauptmenü): Ein Gerät spielt allein gegen Computergegner, zu zweit (zwei Menschen am selben
+## Gerät) gegen Computergegner oder bedient reihum alle Plätze.
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A startet, B schließt.
 ## build() setzt daraus Plätze und Optionen im Format von Lobby.start_requested zusammen
 ## (auch für den F9-Schnellstart aus der Lobby).
@@ -13,20 +14,21 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const BOT_DEVICE := -10
 const BALANCE_PATH := "res://data/balance.json"
 
-const ROWS: Array = ["mode", "opponents", "people", "speed", "board", "start"]
+const ROWS: Array = ["mode", "opponents", "people", "people2", "speed", "board", "start"]
 const LABELS := {
 	"mode": "Modus",
 	"opponents": "Gegner",
 	"people": "Dein Volk",
+	"people2": "Volk Spieler 2",
 	"speed": "Tempo der Computer",
 	"board": "Brettgröße",
 	"start": "Testpartie starten",
 }
-const MODES: Array = [["bots", "Gegen Computer"], ["hotseat", "Ein Controller für alle"]]
+const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 const SPEEDS: Array = [["normal", "Normal"], ["fast", "Schnell"]]
 
-## {mode, opponents, people ("" = Zufall), speed, board}
-var values := {"mode": "bots", "opponents": 2, "people": "", "speed": "normal", "board": "standard"}
+## {mode, opponents, people ("" = Zufall), people2 (zweiter Mensch bei „duo“), speed, board}
+var values := {"mode": "bots", "opponents": 2, "people": "", "people2": "", "speed": "normal", "board": "standard"}
 var people_ids: Array = []
 var people_names: Dictionary = {}
 var _index := 0
@@ -54,20 +56,27 @@ func setup(current: Dictionary) -> void:
 	for k in current:
 		if values.has(k):
 			values[k] = current[k]
-	_index = ROWS.find("start")
+	_index = rows().find("start")
 	_render()
 
 
+## Sichtbare Zeilen: „Volk Spieler 2“ nur im Modus „Zu zweit“.
+func rows() -> Array:
+	if str(values.mode) == "duo":
+		return ROWS
+	return ROWS.filter(func(r): return r != "people2")
+
+
 func current_row() -> String:
-	return ROWS[_index]
+	return rows()[clampi(_index, 0, rows().size() - 1)]
 
 
 func handle(cmd: StringName) -> void:
 	match cmd:
 		&"up":
-			_index = wrapi(_index - 1, 0, ROWS.size())
+			_index = wrapi(_index - 1, 0, rows().size())
 		&"down":
-			_index = wrapi(_index + 1, 0, ROWS.size())
+			_index = wrapi(_index + 1, 0, rows().size())
 		&"left":
 			_change(-1)
 		&"right":
@@ -89,7 +98,7 @@ func handle(cmd: StringName) -> void:
 ## sonst wie A. Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
 	var i := Pointer.index_at(_list, pos)
-	if i < 0 or i >= ROWS.size():
+	if i < 0 or i >= rows().size():
 		return &""
 	if i != _index:
 		_index = i
@@ -101,11 +110,21 @@ func _change(step: int) -> void:
 	match current_row():
 		"mode":
 			values.mode = _next(MODES, values.mode, step)
+			values.opponents = clampi(int(values.opponents), 1, 2) if values.mode == "duo" else clampi(int(values.opponents), 2, 3)
 		"opponents":
-			values.opponents = 3 if int(values.opponents) == 2 else 2
-		"people":
+			# Allein: 2 oder 3 Gegner; zu zweit: 1 oder 2 Computer (immer 3–4 Plätze).
+			var lo := 1 if values.mode == "duo" else 2
+			values.opponents = lo + 1 if int(values.opponents) == lo else lo
+		"people", "people2":
+			var key := current_row()
 			var opts: Array = [""] + people_ids
-			values.people = opts[posmod(opts.find(values.people) + step, opts.size())]
+			var other := str(values.people2 if key == "people" else values.people)
+			var v := str(values[key])
+			for k in opts.size():
+				v = opts[posmod(opts.find(v) + step, opts.size())]
+				if v == "" or v != other or str(values.mode) != "duo":
+					break
+			values[key] = v
 		"speed":
 			values.speed = _next(SPEEDS, values.speed, step)
 		"board":
@@ -132,9 +151,11 @@ func value_text(key: String) -> String:
 		"mode":
 			return "⯇ %s ⯈" % _name_of(MODES, values.mode)
 		"opponents":
-			return "⯇ %d ⯈" % int(values.opponents)
+			return ("⯇ %d Computer ⯈" if values.mode == "duo" else "⯇ %d ⯈") % int(values.opponents)
 		"people":
 			return "⯇ %s ⯈" % ("Zufall" if values.people == "" else people_names.get(values.people, values.people))
+		"people2":
+			return "⯇ %s ⯈" % ("Zufall" if values.people2 == "" else people_names.get(values.people2, values.people2))
 		"speed":
 			return "⯇ %s ⯈" % _name_of(SPEEDS, values.speed)
 		"board":
@@ -145,8 +166,10 @@ func value_text(key: String) -> String:
 func _render() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	for i in ROWS.size():
-		var key: String = ROWS[i]
+	var shown := rows()
+	_index = clampi(_index, 0, shown.size() - 1)
+	for i in shown.size():
+		var key: String = shown[i]
 		var row := PanelContainer.new()
 		var sb := StyleBoxFlat.new()
 		sb.set_corner_radius_all(6)
@@ -159,7 +182,7 @@ func _render() -> void:
 		var line := HBoxContainer.new()
 		row.add_child(line)
 		var name_l := Label.new()
-		name_l.text = LABELS[key]
+		name_l.text = "Volk Spieler 1" if key == "people" and str(values.mode) == "duo" else LABELS[key]
 		name_l.add_theme_font_size_override("font_size", 22)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var val_l := Label.new()
@@ -185,30 +208,39 @@ static func load_peoples() -> Dictionary:
 
 
 ## Plätze und Optionen für eine Testpartie: [seats, options].
-## device spielt Platz 1 (bei „hotseat“ alle Plätze); jedes Volk höchstens einmal, Rest zufällig.
+## device spielt Platz 1 (bei „duo“ Platz 1 und 2, bei „hotseat“ alle Plätze); „opponents“ zählt die
+## übrigen Plätze. Jedes Volk höchstens einmal, Rest zufällig. Mindestens 3 Plätze.
 static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null) -> Array:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 	var ids: Array = load_peoples().keys()
-	var n: int = clampi(int(v.get("opponents", 2)), 1, maxi(1, ids.size() - 1)) + 1
+	var mode := str(v.get("mode", "bots"))
+	var humans := 2 if mode == "duo" else 1
+	var n: int = clampi(int(v.get("opponents", 2)) + humans, 3, maxi(3, ids.size()))
 	var own := str(v.get("people", ""))
+	var own2 := str(v.get("people2", "")) if mode == "duo" else ""
 	var pool: Array = ids.duplicate()
 	for i in range(pool.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var t = pool[i]
 		pool[i] = pool[j]
 		pool[j] = t
+	if own2 != "" and own2 != own and pool.has(own2):
+		pool.erase(own2)
+		pool.insert(0, own2)
 	if own != "" and pool.has(own):
 		pool.erase(own)
 		pool.push_front(own)
-	var hotseat: bool = str(v.get("mode", "bots")) == "hotseat"
+	var hotseat: bool = mode == "hotseat"
 	var seats: Array = []
 	for i in mini(n, pool.size()):
-		var bot := i > 0 and not hotseat
+		var bot := i >= humans and not hotseat
 		seats.append({"device": BOT_DEVICE if bot else device, "people": pool[i], "bot": bot})
 	var options := {
-		"test": true,
+		# Zu zweit ist eine echte Partie: ohne Testhilfen, zurück geht es trotzdem ins Hauptmenü.
+		"test": mode != "duo",
+		"menu_return": true,
 		"hold_to_show": false,
 		"board": str(v.get("board", "standard")),
 		"speed": str(v.get("speed", "normal")),
