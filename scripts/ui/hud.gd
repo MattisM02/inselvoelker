@@ -31,16 +31,16 @@ const CARD_PX := Vector2(30, 38)
 ## Ränder (links, oben, rechts, unten), in die die Insel gesetzt wird (board_view.fit_margins): links die
 ## Spielerspalte (10+236+8 am Zug +6), oben das Hinweisband, unten Hand und Aktionsleiste (BAR_TOP).
 ## Dialoge erscheinen unten rechts an Stelle der Aktionsleiste (dort liegt meist Meer).
-const BOARD_MARGINS: Array = [262.0, 56.0, 12.0, 122.0]
+const BOARD_MARGINS: Array = [262.0, 56.0, 12.0, 130.0]
 ## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit), links der Erklärtext.
-const BOARD_MARGINS_TUTORIAL: Array = [262.0, 56.0, 380.0, 122.0]
+const BOARD_MARGINS_TUTORIAL: Array = [262.0, 56.0, 380.0, 130.0]
 ## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
 ## in der Partie links unter der Spielerspalte, im Tutorial rechts (links steht dort der Erklärtext).
 const DICE_REST := Vector2(130.0, 150.0)
 const DICE_REST_TUTORIAL := Vector2(-170.0, 160.0)
 ## Unterer Rand: links die Hand (12..12+HAND_W), rechts daneben die Aktionsleiste (BAR_TOP..BAR_BOTTOM),
 ## darunter der Tastenhinweis (-30..-4).
-const BAR_TOP := -118.0
+const BAR_TOP := -126.0
 const BAR_BOTTOM := -34.0
 const HAND_W := 414.0
 const RES_CARD := Vector2(44, 60)

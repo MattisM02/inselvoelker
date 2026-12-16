@@ -2,7 +2,7 @@ extends PanelContainer
 ## Aktionsleiste am unteren Bildrand: große Symbol-Schaltflächen (Bauen, Karte, Handel, Fähigkeit, Zug beenden),
 ## Kosten als kleine Rohstoffsymbole statt Text. Bedient nur über handle(cmd) mit links/rechts + A (kein
 ## Godot-Fokus, weil mehrere Controller); die gewählte Schaltfläche trägt das Tastenbild für „Bestätigen“.
-## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen],
+## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen], have := [5 Mengen, Bestand; fehlende werden markiert],
 ## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false}.
 ## Über den Schaltflächen steht zur gewählten der Name, bei gesperrten kurz der Grund.
 
@@ -10,6 +10,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const Res = preload("res://scripts/core/res.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 
@@ -17,10 +18,10 @@ signal confirmed(id)
 signal cancelled
 
 ## Schaltflächen (Pixel bei 720 Zeilen): normal und Hauptknopf (Zug beenden).
-const TILE := Vector2(88, 60)
-const TILE_PRIMARY := Vector2(136, 60)
-const ICON_PX := 38.0
-const COST_PX := 15.0
+const TILE := Vector2(92, 68)
+const TILE_PRIMARY := Vector2(136, 68)
+const ICON_PX := 32.0
+const COST_PX := 20.0
 
 var cancellable := false
 ## Controller-Typ des Bedienenden: Tastenbild auf der gewählten Schaltfläche.
@@ -135,10 +136,14 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	if not cost.is_empty():
 		var cr := HBoxContainer.new()
 		cr.alignment = BoxContainer.ALIGNMENT_CENTER
-		cr.add_theme_constant_override("separation", -2)
+		cr.add_theme_constant_override("separation", 1)
+		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cr.name = "Cost"
+		# Je Rohstoff ein Symbol mit Menge; fehlende rot markiert mit Fehlmenge (have = Bestand des Spielers).
+		var have: Array = it.get("have", [])
 		for r in Res.COUNT:
-			for n in int(cost[r]):
-				cr.add_child(SymbolIcon.make("res:%d" % r, COST_PX, not enabled))
+			if int(cost[r]) > 0:
+				cr.add_child(CostChip.make(r, int(cost[r]), int(have[r]) if r < have.size() else -1, COST_PX))
 		v.add_child(cr)
 	# Abklingzeit o. Ä. als Plakette oben rechts.
 	var badge := str(it.get("badge", ""))

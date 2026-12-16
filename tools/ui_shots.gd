@@ -87,6 +87,18 @@ func _run() -> void:
 	gs._advance()
 	await _frames(150)
 	await _shot("spiel")
+	# Kosten: Siedlung bezahlbar, Stadt und Karte nicht (fehlende Rohstoffe rot markiert), Stadt gewählt.
+	var keep: Array = g.players[0].res.duplicate()
+	g.players[0].res = [1, 1, 0, 1, 1]
+	gs._advance()
+	await _frames(10)
+	_press(&"right")
+	_press(&"right")
+	await _frames(30)
+	await _shot("kosten")
+	g.players[0].res = keep
+	gs._advance()
+	await _frames(20)
 	# Handel mit Spieler: Partner wählen, dann Rohstoffe geben.
 	gs._on_main_choice("trade")
 	await _frames(5)

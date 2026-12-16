@@ -1720,13 +1720,19 @@ func test_hud_kit() -> void:
 	check(r1.end.x <= Hud.BOARD_MARGINS[0] + 0.5, "Spalte links vom Brett")
 
 	var bar = ActionBar.new()
-	bar.setup("", [{"id": "road", "text": "Straße", "icon": "strasse", "cost": [1, 1, 0, 0, 0]},
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 1], "enabled": false},
 		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
-	var cost_icons := 0
-	for n in bar._row.get_child(0).find_children("*", "Control", true, false):
-		if n.get_script() == SymbolIcon and str(n.symbol).begins_with("res:"):
-			cost_icons += 1
-	eq(cost_icons, 2, "Kosten als Rohstoffsymbole")
+	var chips: Array = bar._row.get_child(0).find_children("Cost", "", true, false)
+	check(chips.size() == 1, "Kostenreihe am Bauknopf")
+	var by_res := {}
+	if chips.size() == 1:
+		for c in chips[0].get_children():
+			by_res[c.res] = c
+	eq(by_res.size(), 2, "Kosten als Rohstoffsymbole (je Rohstoff eins)")
+	if by_res.size() == 2:
+		eq(by_res[3].need, 2, "Menge am Symbol")
+		eq(by_res[3].missing(), 0, "vorhandener Rohstoff nicht markiert")
+		eq(by_res[4].missing(), 2, "fehlender Rohstoff mit Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
 	bar.free()
 	hud.free()

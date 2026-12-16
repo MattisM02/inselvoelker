@@ -634,7 +634,7 @@ func _main_menu() -> void:
 		road_why = "zu wenig Rohstoffe"
 	elif game.valid_road_spots(p).is_empty():
 		road_why = "kein freier Platz"
-	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "icon": "strasse", "cost": road_cost})
+	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "icon": "strasse", "cost": road_cost, "have": pl.res})
 	var set_cost: Array = game.cost_of(p, "settlement")
 	var set_hint := ""
 	if pl.mod("inland_settlement_extra", null) != null:
@@ -648,7 +648,7 @@ func _main_menu() -> void:
 			set_why = "zu wenig Rohstoffe"
 		else:
 			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
-	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint, "icon": "siedlung", "cost": set_cost})
+	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
 	var city_cost: Array = game.cost_of(p, "city")
 	var city_why := ""
 	if pl.cities_left <= 0:
@@ -657,7 +657,7 @@ func _main_menu() -> void:
 		city_why = "zu wenig Rohstoffe"
 	elif game.valid_city_spots(p).is_empty():
 		city_why = "keine Siedlung zum Ausbauen"
-	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "icon": "stadt", "cost": city_cost})
+	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "icon": "stadt", "cost": city_cost, "have": pl.res})
 	var dev_cost: Array = game.cost_of(p, "dev")
 	var dev_why := ""
 	if game.dev_deck.is_empty():
@@ -665,7 +665,7 @@ func _main_menu() -> void:
 	elif not game.can_afford(p, dev_cost):
 		dev_why = "zu wenig Rohstoffe"
 	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why,
-		"hint": "noch %d im Stapel" % game.dev_deck.size(), "icon": "karte_kaufen", "cost": dev_cost})
+		"hint": "noch %d im Stapel" % game.dev_deck.size(), "icon": "karte_kaufen", "cost": dev_cost, "have": pl.res})
 	var can_bank := false
 	for r in Res.COUNT:
 		if pl.res[r] >= game.trade_rate(p, r):
