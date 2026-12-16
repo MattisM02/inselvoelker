@@ -167,6 +167,7 @@ func test_save_continue_to_win() -> void:
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "geladene Partie läuft bis zum Sieg (%d Frames)" % frame)
 	await frames(2)
 	eq(SaveSlots.read(1).status, "empty", "fertige Partie gibt den Platz frei")
+	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	await wait_screen("menu")
 

@@ -6,6 +6,7 @@ extends Node
 ## Handelsangebote gehen über echte Tastendrücke.
 ## Aufruf: godot --headless --path . res://tests/testpartie_test.tscn
 
+const Hud = preload("res://scripts/ui/hud.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
@@ -256,7 +257,9 @@ func test_full_game() -> void:
 	eq(bot_turns.size(), 2, "beide Bots waren am Zug")
 	check(saw_human_main, "Mensch war am Zug")
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
+	check(gs.in_finale() and gs.view.highlight_count() >= 2, "Siegpause hebt die Gebäude des Siegers hervor")
 	await frames(2)
+	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Testpartie zurück ins Hauptmenü")
 
@@ -269,6 +272,32 @@ func test_debug_win_and_hotseat() -> void:
 	var gs = _main.get("_game")
 	eq(gs.seats.size(), 4, "3 Gegner")
 	eq(gs.bot_delay, 0.25, "Tempo schnell")
+	# Protokoll und Verlauf: Zeilen mit Wappen, Verlauf per Befehl „history“ (V, Klick, Pausemenü) auf und zu.
+	await frames(2)
+	gs.game.event.emit("dev_played", {"player": 1, "type": "guard"})
+	gs.game.event.emit("ability", {"player": 2})
+	check(gs.hud.history.size() >= 2, "Verlauf sammelt Ereignisse")
+	eq(str(gs.hud.history[-2].people), gs.game.players[1].people_id, "Protokollzeile mit Wappen des Volks")
+	check(str(gs.hud.history[-2].text).contains("Wächter"), "ausgespielte Karte im Verlauf")
+	eq(gs.fx.showcase_title(), "Wächter", "ausgespielte Karte groß eingeblendet")
+	eq(gs.fx._show_queue.size(), 1, "Fähigkeit wartet, bis die Karte gezeigt wurde")
+	check(gs.hud.log_texts().size() <= Hud.LOG_LINES, "höchstens %d Zeilen sichtbar" % Hud.LOG_LINES)
+	for i in 8:
+		gs.hud.add_log("Zeile %d" % i, 0, 1)
+	eq(gs.hud.log_texts().size(), Hud.LOG_LINES, "Band voll")
+	check(not gs.hud.log_texts().has("Zeile 7"), "neue Zeile wartet die Mindestzeit ab")
+	press(&"history")
+	check(gs.hud.is_history_open(), "Verlauf öffnet")
+	press(&"down")
+	check(gs.hud.is_history_open(), "Blättern lässt den Verlauf offen")
+	press(&"back")
+	check(not gs.hud.is_history_open(), "B schließt den Verlauf")
+	gs.open_pause(KB)
+	gs.pause_menu._widget.select("history")
+	press(&"accept")
+	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
+	press(&"accept")
+	check(not gs.hud.is_history_open(), "A schließt den Verlauf")
 	gs.open_debug(KB)
 	press(&"down")
 	press(&"down")
@@ -276,6 +305,18 @@ func test_debug_win_and_hotseat() -> void:
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "Testhilfe: Sieg auslösen")
 	eq(gs.game.winner, 0, "Sieger ist der Mensch")
 	eq(gs.mode, "gameover", "Spielende angezeigt")
+	# Siegpause: erst das Brett, A zeigt die Siegtafel mit Aufschlüsselung, erst das nächste A führt zurück.
+	check(gs.in_finale(), "Siegpause vor der Siegtafel")
+	var won := 0
+	for v in gs.game.buildings:
+		if int(gs.game.buildings[v].player) == gs.game.winner:
+			won += 1
+	eq(gs.view.highlight_count(), won, "Gebäude des Siegers hervorgehoben")
+	press(&"accept")
+	check(not gs.in_finale() and gs.mode == "gameover", "A in der Siegpause zeigt die Siegtafel")
+	check(gs.hud._overlay.visible and gs.hud._overlay_extra.get_child_count() >= 1, "Siegtafel mit Aufschlüsselung")
+	for i in gs.game.players.size():
+		eq(int(Hud.vp_breakdown(gs.game, i).total), gs.game.total_vp(i), "Aufschlüsselung ergibt die Summe (Spieler %d)" % i)
 
 	# Normale Partie: keine Testhilfen.
 	await _new_main()
@@ -780,5 +821,6 @@ func test_duo_full_game() -> void:
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
 	await frames(2)
+	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")

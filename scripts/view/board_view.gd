@@ -114,6 +114,7 @@ var _camera: Camera3D
 var _static: Node3D
 var _pieces: Node3D
 var _markers: Node3D
+var _highlight: Node3D = null
 var _dice: Node3D
 var _selected_node: Node3D = null
 var _storm_node: Node3D = null
@@ -400,6 +401,43 @@ func dice_screen_rect() -> Rect2:
 		out = box if first else out.merge(box)
 		first = false
 	return out
+
+
+## Hebt Gebäude (Knoten-IDs) hervor: leuchtender Ring am Boden und schwebende Raute darüber, in color.
+## Leere Liste entfernt die Hervorhebung (Spielende: Gebäude des Siegers).
+func set_highlight(ids: Array, color: Color) -> void:
+	if _highlight != null and is_instance_valid(_highlight):
+		_highlight.queue_free()
+	_highlight = null
+	if ids.is_empty() or _markers == null:
+		return
+	_highlight = Node3D.new()
+	_markers.get_parent().add_child(_highlight)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.2
+	ring.outer_radius = 0.27
+	var gem := PrismMesh.new()
+	gem.size = Vector3(0.14, 0.18, 0.14)
+	var mat := _glass(color.lerp(Color.WHITE, 0.2), 0.9, 1.2)
+	for id in ids:
+		var p := world_pos("vertex", int(id))
+		var r := MeshInstance3D.new()
+		r.mesh = ring
+		r.position = p + Vector3(0, 0.04, 0)
+		r.material_override = mat
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_highlight.add_child(r)
+		var g := MeshInstance3D.new()
+		g.mesh = gem
+		g.position = p + Vector3(0, 0.62, 0)
+		g.rotation.z = PI
+		g.material_override = mat
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_highlight.add_child(g)
+
+
+func highlight_count() -> int:
+	return _highlight.get_child_count() / 2 if _highlight != null and is_instance_valid(_highlight) else 0
 
 
 ## Zahl der Figuren-Knoten (Straßen, Gebäude, Sturm) – für Tests.
