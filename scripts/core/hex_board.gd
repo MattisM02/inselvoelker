@@ -28,6 +28,17 @@ var radius := 0
 const NUMBER_ORDER: Array[int] = [5, 9, 4, 10, 3, 11, 6, 8]
 ## Ab so vielen Zahlenchips kommen 2 und 12 je einmal dazu.
 const EDGE_NUMBERS_FROM := 10
+## Fairness: Jeder Rohstoff braucht mindestens diesen Anteil der durchschnittlichen Pips aller Rohstoffe
+## (Vorgabe; überschreibbar mit board.min_resource_pip_share in balance.json).
+const MIN_RESOURCE_PIP_SHARE := 0.6
+## Versuche für eine faire Zahlenverteilung je 19 Landfelder (skaliert mit der Brettgröße).
+const FAIR_ATTEMPTS_PER_19 := 400
+var _min_pip_share := MIN_RESOURCE_PIP_SHARE
+
+
+## Wahrscheinlichkeitspunkte einer Zahl (Anzahl der Würfelkombinationen von 2W6): 2/12 → 1 … 6/8 → 5.
+static func pips(n: int) -> int:
+	return 0 if n < 2 or n > 12 or n == 7 else 6 - absi(7 - n)
 
 
 ## Wählt aus dem Abschnitt "board" der balance.json das Preset aus ("preset" oder preset_name) und
@@ -197,6 +208,7 @@ func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 		push_error(err)
 		return err
 	radius = int(cfg.radius)
+	_min_pip_share = float(board_cfg.get("min_resource_pip_share", MIN_RESOURCE_PIP_SHARE))
 
 	var land_coords: Array[Vector2i] = []
 	var sea_coords: Array[Vector2i] = []
@@ -236,8 +248,50 @@ func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 	return err
 
 
+## Pips je Rohstoff (Summe über alle Felder dieses Rohstoffs; Sturm-Startfeld zählt mit).
+func resource_pips() -> Dictionary:
+	var out := {}
+	for t in Res.TERRAIN_RES:
+		out[Res.TERRAIN_RES[t]] = 0
+	for h in hexes:
+		if h.land and Res.TERRAIN_RES.has(h.terrain):
+			out[Res.TERRAIN_RES[h.terrain]] += pips(int(h.number))
+	return out
+
+
+## Fairness-Wert der aktuellen Zahlen: kleinster Anteil eines Rohstoffs an den durchschnittlichen Pips
+## (vorhandene Rohstoffe); 0, wenn ein Rohstoff nur auf 2/3/11/12 liegt (nie mehr als 2 Pips je Feld).
+func fairness() -> float:
+	var sums := {}
+	var best_pips := {}
+	for h in hexes:
+		if h.land and Res.TERRAIN_RES.has(h.terrain):
+			var r: int = Res.TERRAIN_RES[h.terrain]
+			sums[r] = int(sums.get(r, 0)) + pips(int(h.number))
+			best_pips[r] = maxi(int(best_pips.get(r, 0)), pips(int(h.number)))
+	if sums.is_empty():
+		return 1.0
+	for r in best_pips:
+		if best_pips[r] <= 2:
+			return 0.0
+	var mean := 0.0
+	for r in sums:
+		mean += sums[r]
+	mean /= sums.size()
+	var low := INF
+	for r in sums:
+		low = minf(low, sums[r] / mean)
+	return low
+
+
+func is_fair() -> bool:
+	return fairness() >= _min_pip_share
+
+
 ## Zahlen auf alle produzierenden Landfelder; 6 und 8 nie nebeneinander.
 ## Erst die heißen Zahlen (6, 8) auf Felder ohne heißen Nachbarn, danach der Rest zufällig.
+## Neu gewürfelt (gleicher Zufallsstrom, also Seed-deterministisch), bis jeder Rohstoff genug Pips hat
+## und keiner nur auf 2/3/11/12 liegt; klappt das nie, bleibt die fairste gefundene Verteilung.
 func _assign_numbers(rng: RandomNumberGenerator) -> void:
 	var producing: Array[int] = []
 	for i in hexes.size():
@@ -250,7 +304,10 @@ func _assign_numbers(rng: RandomNumberGenerator) -> void:
 			hot.append(n)
 		else:
 			cold.append(n)
-	for attempt in 500:
+	var attempts := maxi(FAIR_ATTEMPTS_PER_19, FAIR_ATTEMPTS_PER_19 * producing.size() / 18)
+	var best: Array = []
+	var best_score := -1.0
+	for attempt in attempts:
 		for i in producing:
 			hexes[i].number = 0
 		var order := producing.duplicate()
@@ -268,8 +325,17 @@ func _assign_numbers(rng: RandomNumberGenerator) -> void:
 		shuffle(cold, rng)
 		for k in rest.size():
 			hexes[rest[k]].number = cold[k]
+		var score := fairness()
+		if score >= _min_pip_share:
+			return
+		if score > best_score:
+			best_score = score
+			best = producing.map(func(i): return hexes[i].number)
+	if best.is_empty():
+		push_error("Brett: 6 und 8 lassen sich nicht getrennt verteilen")
 		return
-	push_error("Brett: 6 und 8 lassen sich nicht getrennt verteilen")
+	for k in producing.size():
+		hexes[producing[k]].number = best[k]
 
 
 func _has_hot_neighbor(i: int) -> bool:

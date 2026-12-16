@@ -55,7 +55,7 @@ func _initialize() -> void:
 	OS.add_logger(_errlog)
 	cfg = Game.load_config()
 	var tests: Array[String] = [
-		"test_board_topology", "test_board_numbers_and_config_errors", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
+		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
@@ -346,6 +346,42 @@ func _harbor_problems(b, bcfg: Dictionary, n: int) -> Array:
 		if gap < ideal * 0.6 or gap > ideal * 1.4:
 			problems.append("hafenabstand %.0f° (ideal %.0f°)" % [gap, ideal])
 	return problems
+
+
+## Kein Rohstoff fällt praktisch nie an: Je Brettgröße 2000 Seeds, jeder Rohstoff hat mindestens
+## min_resource_pip_share der durchschnittlichen Pips, keiner liegt nur auf 2/3/11/12, 6 und 8 getrennt.
+func test_board_resource_fairness() -> void:
+	var cfg := Game.load_config()
+	var share := float(_raw_board().get("min_resource_pip_share", 0.0))
+	check(share >= 0.5, "Mindestanteil in balance.json gesetzt (%.2f)" % share)
+	eq(HexBoard.pips(2), 1, "2 hat 1 Pip")
+	eq(HexBoard.pips(8), 5, "8 hat 5 Pips")
+	eq(HexBoard.pips(7), 0, "7 hat keine Pips")
+	for preset in ["standard", "gross", "riesig"]:
+		var bcfg := HexBoard.resolve_config(_raw_board(), preset)
+		var unfair := 0
+		var worst := INF
+		var t0 := Time.get_ticks_msec()
+		for s in 2000:
+			var b = HexBoard.new()
+			var rng := RandomNumberGenerator.new()
+			rng.seed = s
+			b.generate(bcfg, cfg.trade, rng)
+			var f: float = b.fairness()
+			worst = minf(worst, f)
+			if f < share or not b._hot_numbers_apart():
+				unfair += 1
+		eq(unfair, 0, "%s: alle 2000 Seeds fair (knappster Anteil %.2f, %d ms)" % [preset, worst, Time.get_ticks_msec() - t0])
+	# Seed-deterministisch: gleicher Seed, gleiche Zahlen.
+	var a = HexBoard.new()
+	var b2 = HexBoard.new()
+	var r1 := RandomNumberGenerator.new()
+	var r2 := RandomNumberGenerator.new()
+	r1.seed = 77
+	r2.seed = 77
+	a.generate(HexBoard.resolve_config(_raw_board(), "standard"), cfg.trade, r1)
+	b2.generate(HexBoard.resolve_config(_raw_board(), "standard"), cfg.trade, r2)
+	eq(a.hexes.map(func(h): return h.number), b2.hexes.map(func(h): return h.number), "gleicher Seed, gleiches Brett")
 
 
 func test_board_numbers_and_config_errors() -> void:

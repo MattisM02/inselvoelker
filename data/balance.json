@@ -6,6 +6,7 @@
     "preset": "standard",
     "terrain_ratio": { "forest": 4, "pasture": 4, "fields": 4, "hills": 3, "mountains": 3 },
     "fields_per_desert": 19,
+    "min_resource_pip_share": 0.6,
     "harbor_ratio": { "coast_edges": 30, "generic": 4, "per_resource": 1 },
     "presets": {
       "standard": { "radius": 2 },
