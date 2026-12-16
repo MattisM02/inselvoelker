@@ -2092,7 +2092,10 @@ func test_board_fits_free_area() -> void:
 		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
 			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
 			var blocks: Array = BoardView.block_rects(Hud.BOARD_BLOCKS, view)
-			eq(blocks.size(), 1, "%s %s: Protokoll als Sperrfläche" % [preset, view])
+			eq(blocks.size(), 2, "%s %s: Protokoll und Aktionsleiste als Sperrflächen" % [preset, view])
+			# Aktionsleiste samt Titelzeile unten rechts (QA3 S1: Hafenschilder lagen darunter).
+			var bar_rect := Rect2(22.0 + Hud.HAND_W, view.y + Hud.BAR_TOP - 22.0, view.x - 34.0 - 22.0 - Hud.HAND_W, -Hud.BAR_TOP + 22.0 + Hud.BAR_BOTTOM)
+			check((blocks[1] as Rect2).encloses(bar_rect), "%s %s: Sperrfläche deckt die Aktionsleiste %s" % [preset, view, bar_rect])
 			var log_rect := Rect2(view.x - Hud.LOG_RIGHT - Hud.LOG_SIZE.x, Hud.LOG_TOP, Hud.LOG_SIZE.x, Hud.LOG_SIZE.y)
 			check((blocks[0] as Rect2).encloses(log_rect), "%s %s: Sperrfläche deckt das Protokoll" % [preset, view])
 			var sign_px := BoardView.sign_pixels(BoardView.CAMERA_FOV, view)
@@ -2109,7 +2112,7 @@ func test_board_fits_free_area() -> void:
 			check(free.grow(0.5).encloses(b), "%s %s: Brett %s im freien Bereich %s" % [preset, view, b, free])
 			var all: Rect2 = BoardView.projected_bounds(pts, fit.position, fit.target, BoardView.CAMERA_FOV, view)
 			check(free.grow(0.5).encloses(all), "%s %s: alle Brettpunkte im freien Bereich" % [preset, view])
-			check(not BoardView.shape_hits(moved, fit, BoardView.CAMERA_FOV, view, blocks), "%s %s: kein Feld, Schild oder Gipfel unter dem Protokoll" % [preset, view])
+			check(not BoardView.shape_hits(moved, fit, BoardView.CAMERA_FOV, view, blocks), "%s %s: kein Feld, Schild oder Gipfel unter Protokoll oder Aktionsleiste" % [preset, view])
 			# Groß genug: mindestens 85 % der Größe ohne Protokoll; ohne Sperrfläche füllt es den Bereich.
 			var open: Dictionary = BoardView.fit_view_free(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, [])
 			var ob: Rect2 = BoardView.projected_bounds(shape.points, open.position, open.target, BoardView.CAMERA_FOV, view, shape.signs, sign_px)

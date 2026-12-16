@@ -92,6 +92,9 @@ var _canvas: CanvasLayer
 var revealed_for := -1
 ## Zuletzt aktiver Mensch (Du-Schild in der Spielerleiste).
 var _you := -1
+## Zu zweit an einem Gerät mit offenen Rohstoffen: dieser Mensch sieht gerade nur Öffentliches (Angebot,
+## Abwerfen) ohne Abdeckbild; seine Entwicklungskarten bleiben verdeckt, vor seinem Zug kommt das Abdeckbild.
+var _res_only_for := -1
 ## Wer gerade Eingaben machen darf und was er bedient.
 var mode := ""  # cover, board, widget, offer, gameover
 var mode_player := -1
@@ -380,6 +383,13 @@ func _kind_for(p := -1) -> String:
 	return InputRouter.device_kind(int(seats[p].device))
 
 
+## Zu zweit an einem Gerät mitten im eigenen Zug: Mit offenen Rohstoffen und ohne Entwicklungskarten gibt es
+## nichts, was der andere Mensch nicht sehen dürfte. Zugbeginn (Würfeln) behält das Abdeckbild als Übergabe.
+func _nothing_secret(p: int) -> bool:
+	return hud.open_res and _shared_device(p) and int(game.active) == p and game.phase == P.MAIN \
+		and game.players[p].dev_cards.is_empty()
+
+
 func _first_human() -> int:
 	for i in seats.size():
 		if not is_bot(i):
@@ -426,7 +436,7 @@ func _refresh() -> void:
 	var hidden := _cards_hidden()
 	var show: bool = revealed_for >= 0 and mode != "cover" and (hud.open_res or not hidden)
 	if show:
-		hud.show_hand(game, revealed_for, not hidden)
+		hud.show_hand(game, revealed_for, not hidden and revealed_for != _res_only_for)
 	else:
 		hud.hide_hand()
 	_apply_privacy()
@@ -501,10 +511,15 @@ func _advance() -> void:
 			_bot_act(to)
 			return
 		if _shared_device(to):
-			# Zu zweit an einem Gerät: erst Abdeckbild, dann sieht der Empfänger seine Karten und das Angebot.
+			# Zu zweit an einem Gerät: Mit offenen Rohstoffen ist am Angebot nichts geheim – der Empfänger
+			# antwortet ohne Abdeckbild (Entwicklungskarten bleiben verdeckt). Sonst erst das Abdeckbild.
 			if revealed_for != to:
-				_cover(to)
-				return
+				if hud.open_res:
+					revealed_for = to
+					_res_only_for = to
+				else:
+					_cover(to)
+					return
 		else:
 			revealed_for = -1
 		_show_offer()
@@ -535,9 +550,19 @@ func _advance() -> void:
 		_start_roll(p)
 		_refresh()
 		return
-	if revealed_for != p:
+	# Abwerfen zu zweit an einem Gerät mit offenen Rohstoffen: nichts Geheimes, also ohne Abdeckbild.
+	var res_only_ok: bool = hud.open_res and game.phase == P.DISCARD and _shared_device(p)
+	if revealed_for != p or (_res_only_for == p and not res_only_ok):
 		if single_human() == p:
 			revealed_for = p
+			_res_only_for = -1
+		elif res_only_ok:
+			revealed_for = p
+			_res_only_for = p
+		elif _nothing_secret(p):
+			# Mitten im eigenen Zug zurück (z. B. nach einem Angebot) und keine Entwicklungskarten: nichts zu verdecken.
+			revealed_for = p
+			_res_only_for = -1
 		else:
 			_cover(p)
 			return
@@ -966,6 +991,9 @@ func _stage_bot_action() -> bool:
 		_small_count += 1
 	else:
 		_small_count = 0
+	# Untergrenze für jedes Tempo: mit dem Abstand danach (gap) folgen Bot-Aktionen nie schneller als ~1 s,
+	# und das Protokoll hält dadurch jede Zeile lange genug.
+	secs = maxf(secs, float(_pace().get("min_show", 0.9)))
 	# Spielstand, Brett, Protokoll und Hinweis zeigen jetzt genau den Stand, den das Banner beschreibt.
 	_refresh()
 	hud.set_prompt(_stage_prompt(info))
@@ -1291,6 +1319,7 @@ func _cover(p: int) -> void:
 	hud.set_hint("")
 	_cover_then = func():
 		revealed_for = p
+		_res_only_for = -1
 		_cover_since_for = -1
 		_advance()
 

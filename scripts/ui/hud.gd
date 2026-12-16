@@ -89,7 +89,11 @@ const LOG_FONT := 15
 const LOG_RIGHT := 14.0
 const LOG_TOP := 50.0
 ## Sperrflächen im freien Bereich (board_view.fit_blocks): das Protokoll samt etwas Luft; x < 0 = vom rechten Rand.
-const BOARD_BLOCKS: Array = [Rect2(-LOG_SIZE.x - LOG_RIGHT - 6.0, LOG_TOP, LOG_SIZE.x + LOG_RIGHT + 6.0, LOG_SIZE.y + 6.0)]
+## Dazu die Aktionsleiste unten rechts samt Titelzeile („Karte kaufen · noch 25 im Stapel“), die höher ist
+## als der untere Rand: y < 0 = vom unteren Rand (sonst lägen auf großen Brettern bei 720p Hafenschilder darunter).
+const BAR_BLOCK_H := 150.0
+const BOARD_BLOCKS: Array = [Rect2(-LOG_SIZE.x - LOG_RIGHT - 6.0, LOG_TOP, LOG_SIZE.x + LOG_RIGHT + 6.0, LOG_SIZE.y + 6.0),
+	Rect2(22.0 + HAND_W - 6.0, -BAR_BLOCK_H, 10000.0, BAR_BLOCK_H)]
 ## So lange bleibt eine Protokollzeile mindestens sichtbar, bevor eine neue sie verdrängt.
 const LOG_MIN_SECONDS := 3.0
 const HISTORY_MAX := 120

@@ -2565,13 +2565,15 @@ static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, v
 	return {"position": target + d * dist, "target": target}
 
 
-## Sperrflächen in Bildpixeln (x < 0 zählt vom rechten Rand, siehe fit_blocks).
+## Sperrflächen in Bildpixeln (x < 0 zählt vom rechten Rand, y < 0 vom unteren, siehe fit_blocks).
 static func block_rects(blocks: Array, view: Vector2) -> Array:
 	var out := []
 	for b in blocks:
 		var r: Rect2 = b
 		if r.position.x < 0.0:
 			r.position.x += view.x
+		if r.position.y < 0.0:
+			r.position.y += view.y
 		out.append(r)
 	return out
 
