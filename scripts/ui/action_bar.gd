@@ -3,7 +3,8 @@ extends PanelContainer
 ## Kosten als kleine Rohstoffsymbole statt Text. Bedient nur über handle(cmd) mit links/rechts + A (kein
 ## Godot-Fokus, weil mehrere Controller); die gewählte Schaltfläche trägt das Tastenbild für „Bestätigen“.
 ## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen], have := [5 Mengen, Bestand; fehlende werden markiert],
-## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false}.
+## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false,
+## block := "" (Kurzgrund auf der Schaltfläche, wenn sie nicht an Rohstoffen scheitert, z. B. „kein Platz“)}.
 ## Über den Schaltflächen steht zur gewählten der Name, bei gesperrten kurz der Grund.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -16,6 +17,8 @@ const Crest = preload("res://scripts/ui/crest.gd")
 
 signal confirmed(id)
 signal cancelled
+## A/Klick auf eine gesperrte Aktion: Grund zeigen statt stumm zu bleiben.
+signal blocked(id, reason: String)
 
 ## Schaltflächen (Pixel bei 720 Zeilen): normal und Hauptknopf (Zug beenden).
 const TILE := Vector2(92, 68)
@@ -150,6 +153,25 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 			if int(cost[r]) > 0:
 				cr.add_child(CostChip.make(r, int(cost[r]), int(have[r]) if r < have.size() else -1, px))
 		v.add_child(cr)
+	# Gesperrt, obwohl die Rohstoffe reichen: Kurzgrund als Band über der Kostenreihe (liegt über dem Knopf,
+	# verändert seine Größe nicht).
+	var block := str(it.get("block", ""))
+	if block != "" and not enabled:
+		var bl := Label.new()
+		bl.name = "Block"
+		bl.text = block
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bl.add_theme_font_override("font", UITheme.font_bold())
+		bl.add_theme_font_size_override("font_size", 13)
+		bl.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		bl.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, 5))
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bl.clip_text = true
+		var w := cell.custom_minimum_size.x - 8.0
+		bl.size = Vector2(w, 20)
+		bl.position = Vector2(-2, cell.custom_minimum_size.y - 34)
+		stack.add_child(bl)
 	# Abklingzeit o. Ä. als Plakette oben rechts.
 	var badge := str(it.get("badge", ""))
 	if badge != "":
@@ -247,6 +269,8 @@ func handle(cmd: StringName) -> void:
 			var cur := current()
 			if not cur.is_empty() and cur.get("enabled", true):
 				confirmed.emit(cur.get("id"))
+			elif not cur.is_empty() and str(cur.get("reason", "")) != "":
+				blocked.emit(cur.get("id"), str(cur.get("reason", "")))
 		&"back":
 			if cancellable:
 				cancelled.emit()
@@ -262,7 +286,8 @@ func hover(pos: Vector2) -> StringName:
 		_index = i
 		_restyle()
 	if not _items[i].get("enabled", true):
-		return &""
+		# Klick auf gesperrte Aktion: Grund zeigen (handle(accept) meldet blocked).
+		return &"accept" if str(_items[i].get("reason", "")) != "" else &""
 	return &"accept"
 
 

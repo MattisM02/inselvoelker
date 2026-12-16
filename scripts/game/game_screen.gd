@@ -823,44 +823,57 @@ func _main_menu() -> void:
 	var pl = game.players[p]
 	var items: Array = []
 	var road_cost: Array = game.cost_of(p, "road")
+	# block: Kurzgrund auf der Schaltfläche, wenn nicht Rohstoffe fehlen (sonst wirkt „alles bezahlt, aber
+	# gesperrt“ wie ein Fehler – Mattis: „Ich habe Rohstoffe, kann aber nicht bauen“).
 	var road_why := ""
+	var road_block := ""
 	if pl.roads_left <= 0:
 		road_why = "keine Straßen mehr übrig"
+		road_block = "alle gebaut"
 	elif not game.can_afford(p, road_cost):
 		road_why = CostChip.missing_text(pl.res, road_cost)
 	elif game.valid_road_spots(p).is_empty():
 		road_why = "kein freier Platz"
-	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "icon": "strasse", "cost": road_cost, "have": pl.res})
+		road_block = "kein Platz"
+	items.append({"id": "road", "text": "Straße", "enabled": road_why == "", "reason": road_why, "block": road_block, "icon": "strasse", "cost": road_cost, "have": pl.res})
 	var set_cost: Array = game.cost_of(p, "settlement")
 	var set_hint := ""
 	if pl.mod("inland_settlement_extra", null) != null:
 		set_hint = "abseits der Küste +1 Holz"
 	var set_why := ""
+	var set_block := ""
 	if game.affordable_settlement_spots(p).is_empty():
 		if pl.settlements_left <= 0:
-			set_why = "keine Siedlungen mehr übrig"
+			set_why = "keine Siedlungen mehr übrig – baue eine Stadt daraus"
+			set_block = "alle gebaut"
 		elif not game.can_afford(p, set_cost) or not game.valid_settlement_spots(p).is_empty():
 			# Gültige Plätze gibt es, aber keiner ist bezahlbar (z. B. Aufpreis abseits der Küste).
 			set_why = CostChip.missing_text(pl.res, set_cost)
 		else:
-			set_why = "kein passender Platz (2 Felder Abstand, an eigener Straße)"
-	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
+			set_why = "kein freier Platz – erst eine Straße bauen (2 Felder Abstand, an eigener Straße)"
+			set_block = "kein Platz"
+	items.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "block": set_block, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
 	var city_cost: Array = game.cost_of(p, "city")
 	var city_why := ""
+	var city_block := ""
 	if pl.cities_left <= 0:
-		city_why = "keine Städte mehr übrig"
+		city_why = "alle %d Städte sind gebaut" % int(game.cfg.get("pieces", {}).get("city", 4))
+		city_block = "alle gebaut"
 	elif not game.can_afford(p, city_cost):
 		city_why = CostChip.missing_text(pl.res, city_cost)
 	elif game.valid_city_spots(p).is_empty():
 		city_why = "keine Siedlung zum Ausbauen"
-	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "icon": "stadt", "cost": city_cost, "have": pl.res})
+		city_block = "keine Siedlung"
+	items.append({"id": "city", "text": "Stadt", "enabled": city_why == "", "reason": city_why, "block": city_block, "icon": "stadt", "cost": city_cost, "have": pl.res})
 	var dev_cost: Array = game.cost_of(p, "dev")
 	var dev_why := ""
+	var dev_block := ""
 	if game.dev_deck.is_empty():
 		dev_why = "der Stapel ist leer"
+		dev_block = "Stapel leer"
 	elif not game.can_afford(p, dev_cost):
 		dev_why = CostChip.missing_text(pl.res, dev_cost)
-	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why,
+	items.append({"id": "dev", "text": "Karte kaufen", "enabled": dev_why == "", "reason": dev_why, "block": dev_block,
 		"hint": "noch %d im Stapel" % game.dev_deck.size(), "icon": "karte_kaufen", "cost": dev_cost, "have": pl.res})
 	var can_bank := false
 	for r in Res.COUNT:
@@ -890,9 +903,19 @@ func _main_menu() -> void:
 	bar.kind = _kind_for(p)
 	bar.setup("", items, false)
 	bar.confirmed.connect(_on_main_choice)
+	bar.blocked.connect(_on_blocked)
 	_set_widget(bar, true)
 	_hint(HINT_BAR)
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
+
+
+## A/Klick auf eine gesperrte Aktion: Grund als Meldung, statt dass nichts passiert.
+func _on_blocked(id, reason: String) -> void:
+	var what := "Das"
+	if is_instance_valid(_widget) and _widget.has_method("current") and _widget.current().get("id") == id:
+		what = str(_widget.current().get("text", what))
+	hud.toast("✗ %s geht gerade nicht: %s" % [what, reason], 3.0)
+	Audio.play("trade_no", -10.0)
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
