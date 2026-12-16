@@ -471,7 +471,7 @@ func test_bot_stage() -> void:
 	eq(info.target, {"kind": "vertex", "id": v}, "Bühne: Ring am Bauplatz")
 	eq(info.pace, "build", "Bühne: Takt Bauen")
 	eq(gs.bot_stage_info([["built", {"player": 1, "kind": "road", "edge": 3}]]).pace, "road", "Bühne: Takt Straße")
-	eq(gs.bot_stage_info([["bank_trade", {"player": 1, "give": 0, "rate": 4, "get": 2}]]).pace, "trade", "Bühne: Takt Bankhandel")
+	eq(gs.bot_stage_info([["bank_trade", {"player": 1, "give": 0, "rate": 4, "get": 2}]]).pace, "bank", "Bühne: Takt Bankhandel (klein)")
 	eq(gs.bot_stage_info([["dev_bought", {"player": 2}]]).pace, "dev", "Bühne: Karte kaufen")
 	var st: Dictionary = gs.bot_stage_info([["storm", {"player": 2, "hex": 4}], ["stolen", {"player": 2, "victim": 0, "count": 1}]])
 	eq(st.pace, "steal", "Bühne: Sturm + Stehlen zeigt den Diebstahl")
@@ -499,8 +499,25 @@ func test_bot_stage() -> void:
 	check(gs.fx.bot_stage.banner_text().contains("baut eine Siedlung"), "Bühne: Banner")
 	check(gs.fx.bot_stage.ring_visible(), "Bühne: Ring am Platz")
 	check(gs._bot_show_left >= 1.0, "Bühne: Mindestdauer aus balance.json")
+	check(gs.hud._prompt.text.contains(gs._name(1)), "Bühne: Hinweiszeile nennt den Handelnden (%s)" % gs.hud._prompt.text)
 	press(&"accept")
 	check(gs.mode != "bot_show", "A: weiter")
+	# Kleine Aktionen desselben Computers bündeln: ein wachsendes Banner, kürzere Zusatzzeit.
+	g.active = 1
+	gs._bot_events = [["built", {"player": 1, "kind": "road", "edge": 2}]]
+	gs._stage_bot_action()
+	var t_road: float = gs._bot_show_left
+	press(&"accept")
+	gs._bot_events = [["bank_trade", {"player": 1, "give": 0, "rate": 4, "get": 2}]]
+	gs._stage_bot_action()
+	var bt: String = gs.fx.bot_stage.banner_text()
+	check(bt.contains("Straße") and bt.contains("tauscht"), "Bühne: Straße und Bankhandel in einem Banner (%s)" % bt)
+	check(gs._bot_show_left < t_road + 0.01, "Bühne: gebündelte Aktion kürzer")
+	press(&"accept")
+	gs._bot_events = [["built", {"player": 1, "kind": "settlement", "vertex": v}]]
+	gs._stage_bot_action()
+	check(not gs.fx.bot_stage.banner_text().contains("tauscht"), "Bühne: wichtige Aktion wieder eigenes Banner")
+	press(&"accept")
 	# Nach der Haltezeit blendet das Banner aus (bleibt nicht bis zur nächsten Aktion stehen).
 	for i in 40:
 		gs.fx.bot_stage.update(0.1)

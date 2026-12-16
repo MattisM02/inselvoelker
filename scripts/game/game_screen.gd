@@ -64,6 +64,11 @@ var _bot_events: Array = []
 var _bot_stepping := false
 var _bot_show_left := 0.0
 var _bot_quick := false
+## Bündel kleiner Bot-Aktionen (Straße, Bankhandel): Banner wächst statt neu zu starten.
+var _small_actor := -1
+var _small_items: Array = []
+var _small_count := 0
+const SMALL_PACES := ["road", "bank", "decline"]
 ## „Seit deinem Zug“ je menschlichem Platz: {vp: {Spieler: Siegpunkte}, acts: {Spieler: {Art: Anzahl}}, titles: []}.
 var _since := {}
 var _start_ties := 0
@@ -907,19 +912,47 @@ func _stage_bot_action() -> bool:
 		return false
 	var info := bot_stage_info(_bot_events)
 	if info.is_empty():
+		_small_count = 0
 		return false
+	var actor := int(info.actor)
 	var secs := float(_pace().get(str(info.pace), 1.2)) * k
+	var items: Array = info.items
+	# Kleine Aktionen desselben Computers bündeln: ein Banner, das wächst, mit kürzerer Zusatzzeit.
+	if str(info.pace) in SMALL_PACES:
+		if _small_count > 0 and _small_actor == actor and _small_count < 3:
+			var more: Array = info.items.duplicate()
+			if not more.is_empty() and more[0] is String:
+				more[0] = "· " + str(more[0])
+			items = _small_items + more
+			secs *= float(_pace().get("bundle_scale", 0.6))
+		_small_actor = actor
+		_small_items = items
+		_small_count += 1
+	else:
+		_small_count = 0
+	# Spielstand, Brett, Protokoll und Hinweis zeigen jetzt genau den Stand, den das Banner beschreibt.
+	_refresh()
+	hud.set_prompt(_stage_prompt(info))
 	# Zugwechsel zu einem Computer: das Farbband zeigt schon _on_event („turn“), hier nur die Haltezeit.
 	if not bool(info.get("band", false)):
-		fx.bot_stage.show_action(int(info.actor), info.items, info.target, secs)
+		fx.bot_stage.show_action(actor, items, info.target, secs)
 	var tg: Dictionary = info.target
 	if not tg.is_empty() and str(tg.kind) != "player" and view != null:
 		view.set_focus(view.world_pos(str(tg.kind), int(tg.id)))
 	mode = "bot_show"
-	mode_player = int(info.actor)
+	mode_player = actor
 	_bot_show_left = secs
 	_hint("A: weiter · +: Pause")
 	return true
+
+
+## Hinweiszeile passend zum Banner: wer handelt gerade (nicht mehr der Stand vor dem Schritt).
+func _stage_prompt(info: Dictionary) -> String:
+	var a := int(info.actor)
+	var who := _name(a) if game.players[a].is_computer() else "%s (Computer)" % _name(a)
+	if str(info.pace) == "end":
+		return "%s beendet den Zug." % who
+	return "%s ist am Zug\u00a0…" % who
 
 
 func _bot_show_done() -> void:
@@ -989,7 +1022,7 @@ func bot_stage_info(events: Array) -> Dictionary:
 	if by.has("bank_trade"):
 		var d: Dictionary = by.bank_trade
 		return {"actor": int(d.player), "items": ["tauscht", [Res.icon(int(d.give)), int(d.rate)], "gegen", Res.icon(int(d.get))],
-			"target": {}, "pace": "trade"}
+			"target": {}, "pace": "bank"}
 	if by.has("dev_bought"):
 		var d: Dictionary = by.dev_bought
 		return {"actor": int(d.player), "items": ["kauft eine Entwicklungskarte", icon.call("dev_bought")],
