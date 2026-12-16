@@ -662,6 +662,9 @@ func _start_roll(p: int) -> void:
 		# Mit Bühne (nicht in schnellen Tests): das Banner „Computer würfelt“ lange genug lesbar lassen.
 		if delay > 0.0:
 			delay = maxf(delay, float(_dice_cfg().get("yield", {}).get("who", 1.2)) * _yield_scale(p))
+			# Computer im Spiel: kurzes Banner „würfelt“, dann gleich werfen (kein langes Schweben).
+			if _bot_quick_roll(p):
+				delay = float(_bot_throw_cfg().get("wait", 0.35)) * speed_scale()
 		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(func():
 			if token == _roll_token:
 				_throw())
@@ -670,6 +673,15 @@ func _start_roll(p: int) -> void:
 ## KI-Platz (würfelt von selbst)? Computerplätze und Sitzplätze ohne Controller mit "ai": true.
 func is_ai(p: int) -> bool:
 	return is_bot(p) or (p >= 0 and p < seats.size() and bool(seats[p].get("ai", false)))
+
+
+## Kurzer Computerwurf (balance.json dice.bot_throw): nur Computerplätze im normalen Spiel, nicht beim Startwurf.
+func _bot_quick_roll(p: int) -> bool:
+	return is_bot(p) and bot_delay > 0.0 and game != null and game.phase == P.ROLL and not _bot_throw_cfg().is_empty()
+
+
+func _bot_throw_cfg() -> Dictionary:
+	return _dice_cfg().get("bot_throw", {})
 
 
 func _dice_cfg() -> Dictionary:
@@ -686,7 +698,8 @@ func _throw() -> void:
 	hud.hide_dice_call()
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_take_forced_roll())
-	view.throw_dice(dd[0], dd[1])
+	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar); Menschen-Wurf unverändert.
+	view.throw_dice(dd[0], dd[1], float(_bot_throw_cfg().get("speed", 1.0)) if _bot_quick_roll(game.active) else 1.0)
 	Audio.play_dice_shake()
 
 
