@@ -22,7 +22,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inselenv import InselEnv, PolicyCache  # noqa: E402
+from inselenv import HELD_OUT_SEED, InselEnv, PolicyCache  # noqa: E402
 
 RUNS = Path(__file__).resolve().parent / "runs"
 
@@ -40,11 +40,14 @@ class League:
     def snapshots(self) -> list[str]:
         return sorted(str(p) for p in self.dir.glob("step_*.zip"))
 
-    def add(self, model, timesteps: int) -> None:
+    def add(self, model, timesteps: int, in_use: set[str] = frozenset()) -> None:
+        """Speichert einen Schnappschuss und entfernt die ältesten. Netze, die eine laufende Partie
+        noch als Gegner braucht (in_use), bleiben bis zum nächsten Aufräumen liegen."""
         model.save(self.dir / f"step_{timesteps:09d}.zip")
         snaps = self.snapshots()
         for old in snaps[: max(0, len(snaps) - self.keep)]:
-            Path(old).unlink(missing_ok=True)
+            if old not in in_use:
+                Path(old).unlink(missing_ok=True)
 
     def sample(self) -> list[str]:
         snaps = self.snapshots()
@@ -77,6 +80,10 @@ class LeagueCallback(BaseCallback):
         self.next_snapshot = (self.num_timesteps // self.args.snapshot_every + 1) * self.args.snapshot_every
         self._set_shaping()
 
+    def _on_rollout_start(self) -> None:
+        # Hilfsbelohnungen vor jeder Sammelrunde (2048 Schritte) nachführen, unabhängig von Schnappschüssen.
+        self._set_shaping()
+
     def _set_shaping(self) -> None:
         horizon = max(1, int(self.total * self.args.shaping_fraction))
         scale = max(0.0, 1.0 - self.num_timesteps / horizon)
@@ -94,7 +101,8 @@ class LeagueCallback(BaseCallback):
             self.next_snapshot += self.args.snapshot_every
             scale = self._set_shaping()
             self.model.save(self.run_dir / "model.zip")
-            self.league.add(self.model, self.num_timesteps)
+            in_use = {path for opp in self.training_env.get_attr("opponents") for path in opp.values()}
+            self.league.add(self.model, self.num_timesteps, in_use)
             (self.run_dir / "state.json").write_text(json.dumps({"timesteps": self.num_timesteps}))
             elapsed = (time.time() - self.start_time) / 3600
             wr = np.mean(self.recent) if self.recent else float("nan")
@@ -127,6 +135,8 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=1)
     args = ap.parse_args()
 
+    if args.seed * 1_000_000 + args.envs * 100_000 > HELD_OUT_SEED:
+        ap.error(f"--seed zu groß: Trainings-Seeds müssen unter {HELD_OUT_SEED} (Messbereich) bleiben")
     torch.set_num_threads(args.threads)
     run_dir = RUNS / args.run
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -135,7 +145,9 @@ def main() -> None:
 
     def make(i: int):
         def _f():
-            env = InselEnv(opponent_fn=league.sample, seed=args.seed * 1_000_000 + i * 100_000, cache=cache)
+            start = args.seed * 1_000_000 + i * 100_000
+            env = InselEnv(opponent_fn=league.sample, seed=start, cache=cache,
+                           seed_limit=HELD_OUT_SEED)
             return env
         return _f
 

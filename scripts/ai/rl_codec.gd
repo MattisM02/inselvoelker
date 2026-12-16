@@ -331,6 +331,8 @@ func observe(p: int) -> PackedFloat32Array:
 		for t in TERRAINS:
 			o.append(1.0 if h.terrain == t else 0.0)
 		o.append(float(PIPS.get(int(h.number), 0)) / 5.0)
+		# Genaue Zahl: 4 und 10 haben gleich viele Punkte, würfeln aber nicht zusammen.
+		o.append(float(int(h.number)) / 12.0)
 		o.append(1.0 if hi == g.storm_hex else 0.0)
 	# Ecken: Gebäude (relativer Besitzer × Siedlung/Stadt), Hafen, Küste
 	for v in n_vert:

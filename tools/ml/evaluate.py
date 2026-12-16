@@ -19,9 +19,8 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inselenv import InselEnv, PolicyCache  # noqa: E402
+from inselenv import HELD_OUT_SEED, InselEnv, PolicyCache  # noqa: E402
 
-HELD_OUT_SEED = 900_000_000
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

@@ -31,6 +31,8 @@ R_INVALID = -0.01
 R_DISCARD = -0.02
 # Nach so vielen ungültigen Aktionen in Folge wird die Partie abgebrochen (sollte mit Maske nie passieren).
 MAX_INVALID = 50
+# Partien ab diesem Seed sind für die Messung reserviert (evaluate.py); das Training bleibt darunter.
+HELD_OUT_SEED = 900_000_000
 
 
 def _free_port() -> int:
@@ -87,9 +89,15 @@ class GodotConnection:
             self.proc.kill()
 
 
-def decode(state: dict, obs_size: int, n_actions: int):
+def decode(state: dict, obs_size: int, n_actions: int, seat: int | None = None):
+    """Beobachtung und Maske. Nach Partieende die letzte Beobachtung aus Sicht von seat
+    (wichtig bei Abbruch: PPO schätzt den Restwert aus diesem Zustand)."""
     if state.get("done"):
-        return np.zeros(obs_size, np.float32), np.zeros(n_actions, bool)
+        mask = np.zeros(n_actions, bool)
+        finals = state.get("final_obs")
+        if seat is not None and finals:
+            return np.frombuffer(base64.b64decode(finals[seat]), dtype=np.float32).copy(), mask
+        return np.zeros(obs_size, np.float32), mask
     obs = np.frombuffer(base64.b64decode(state["obs"]), dtype=np.float32).copy()
     mask = np.frombuffer(base64.b64decode(state["mask"]), dtype=np.uint8).astype(bool)
     return obs, mask
@@ -130,8 +138,10 @@ class InselEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, opponent_fn=None, seed: int = 0, board: str = "standard", cache: PolicyCache | None = None):
+    def __init__(self, opponent_fn=None, seed: int = 0, board: str = "standard", cache: PolicyCache | None = None,
+                 seed_limit: int | None = None):
         super().__init__()
+        self.seed_limit = seed_limit
         self.conn = GodotConnection(board)
         spec = self.conn.call({"cmd": "spec"})
         self.obs_size = int(spec["obs_size"])
@@ -166,7 +176,16 @@ class InselEnv(gym.Env):
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         super().reset(seed=seed)
         options = options or {}
-        game_seed = options.get("game_seed", self.next_seed)
+        if seed is not None:
+            # Gleicher Seed = gleiche Partie, gleiche Sitzwahl.
+            self.rng = random.Random(seed)
+            self.next_seed = seed
+        if "game_seed" in options:
+            game_seed = int(options["game_seed"])
+        else:
+            game_seed = self.next_seed
+            if self.seed_limit is not None and game_seed >= self.seed_limit:
+                raise RuntimeError(f"Trainings-Seed {game_seed} erreicht den Messbereich ab {self.seed_limit}")
         self.next_seed = game_seed + 1
         self.learner = options.get("learner", self.rng.randrange(self.seats))
         opp = list(options.get("opponents") or self.opponent_fn())
@@ -219,7 +238,7 @@ class InselEnv(gym.Env):
         truncated = bool(s["truncated"]) or self.invalid_streak >= MAX_INVALID
         if terminated:
             reward += placement_reward(s["vp"], self.learner, s["winner"])
-        obs, self.mask = decode(s, self.obs_size, self.n_actions)
+        obs, self.mask = decode(s, self.obs_size, self.n_actions, self.learner)
         if truncated and not s["done"]:
             self.mask = np.zeros(self.n_actions, bool)
         return obs, reward, terminated, truncated, self._info()

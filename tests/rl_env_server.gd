@@ -196,4 +196,11 @@ func state(invalid: bool) -> Dictionary:
 	if not done:
 		out.obs = Marshalls.raw_to_base64(codec.observe(p).to_byte_array())
 		out.mask = Marshalls.raw_to_base64(codec.mask(p))
+	else:
+		# Letzter Zustand aus Sicht jedes Sitzes: Bei einem Abbruch (truncated) schätzt PPO den Wert
+		# daraus, statt aus einem künstlichen Nullzustand.
+		var finals: Array = []
+		for i in game.players.size():
+			finals.append(Marshalls.raw_to_base64(codec.observe(i).to_byte_array()))
+		out.final_obs = finals
 	return out
