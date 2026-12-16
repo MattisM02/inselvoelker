@@ -203,6 +203,7 @@ func _begin() -> void:
 	add_child(fx)
 	fx.attach(game, view, hud)
 	fx.covered_fn = _fx_covered
+	fx.can_see = can_see_cards
 	# Figuren, Markierungen und Sturm einmal verdeckt zeichnen: keine Shader-Ruckler beim ersten Auftauchen.
 	Warmup.start(view, game)
 	hud.prewarm(game)
@@ -289,6 +290,35 @@ func save_now() -> String:
 		extra = {"bot_seed": bot.rng.seed, "bot_state": bot.rng.state}
 	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
 		"seats": plain, "options": options, "extra": extra})
+
+
+## Darf der Bildschirm die Karten von Spieler p offen zeigen? Ja für den einzigen Menschen (die Karten
+## bleiben dann ohnehin sichtbar) und für den Menschen am Zug (seine Hand ist offen). Sonst nur Anzahlen.
+func can_see_cards(p: int) -> bool:
+	if game == null or p < 0 or is_bot(p):
+		return false
+	return single_human() == p or p == int(game.active)
+
+
+## Hinweis zum Diebstahl für Dieb oder Opfer (Mensch). Offen mit Rohstoff nur, wenn der Bildschirm ihm
+## gehört (can_see_cards); sonst nur die Anzahl, wie im Protokoll. Zwischen Computern: kein Hinweis.
+func stolen_toast(thief: int, victim: int, count: int, cards: Array) -> String:
+	if is_bot(thief) and is_bot(victim):
+		return ""
+	var what := "%d %s" % [count, "Karte" if count == 1 else "Karten"]
+	if count <= 0:
+		what = "nichts"
+	if can_see_cards(thief) or can_see_cards(victim):
+		var counts := Res.empty()
+		for r in cards:
+			counts[int(r)] += 1
+		if not cards.is_empty():
+			what = Res.describe(counts)
+	if can_see_cards(thief):
+		return "Du ziehst bei %s: %s" % [hud.player_name(victim), what]
+	if can_see_cards(victim):
+		return "%s hat dir %s gestohlen" % [hud.player_name(thief), what]
+	return "%s hat %s %s gestohlen" % [hud.player_name(thief), hud.player_name(victim), what]
 
 
 ## Spielt an Platz p der Computer?
@@ -1767,6 +1797,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"stolen":
 			var c: int = d.get("count", 1)
 			text = "%s zieht bei %s: %d %s gestohlen." % [_name(d.player), _name(d.victim), c, "Karte" if c == 1 else "Karten"]
+			if hud:
+				var st := stolen_toast(int(d.player), int(d.victim), c, d.get("cards", []))
+				if st != "":
+					hud.toast(st, 3.0)
 		"dev_bought":
 			text = "%s kauft eine Entwicklungskarte." % _name(d.player)
 		"dev_played":

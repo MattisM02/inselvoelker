@@ -26,6 +26,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Fx = preload("res://scripts/view/fx.gd")
+const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
@@ -74,7 +75,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_hint_text",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text",
 		"test_mouse_scene", "test_layout_scene",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -771,15 +772,26 @@ func test_seven_discard_storm_steal() -> void:
 	g.buildings[tv[0]] = {"player": HL, "city": false}
 	g.buildings[tv[2]] = {"player": WL, "city": false}
 	g.buildings[tv[4]] = {"player": SF, "city": false}  # eigenes Gebäude: kein Ziel
+	var evs: Array = []
+	g.event.connect(func(k, d): evs.append([k, d]))
+	var storm_from: int = g.storm_hex
 	ok(g.move_storm(target), "Sturm versetzen")
 	eq(g.storm_hex, target, "Sturm steht")
+	var st_ev: Array = evs.filter(func(e): return e[0] == "storm")
+	check(st_ev.size() == 1 and int(st_ev[0][1].from) == storm_from and int(st_ev[0][1].hex) == target, "Sturm-Ereignis nennt altes und neues Feld")
 	eq(g.phase, Game.Phase.STEAL, "Ziel wählen")
 	eq(g.steal_candidates.size(), 2, "zwei Kandidaten")
 	check(not g.steal_candidates.has(SF), "nicht von sich selbst")
 	no(g.steal(BV), "Bergvolk hat kein Gebäude dort")
 	var sf_before := Res.total(g.players[SF].res)
+	var wl_res: Array = g.players[WL].res.duplicate()
 	ok(g.steal(WL), "von Waldläufer ziehen")
 	eq(Res.total(g.players[WL].res), 4, "Opfer -1")
+	var sl_ev: Array = evs.filter(func(e): return e[0] == "stolen")
+	check(sl_ev.size() == 1 and sl_ev[0][1].cards.size() == 1, "Diebstahl-Ereignis nennt die Karte (für Dieb/Opfer)")
+	if sl_ev.size() == 1 and sl_ev[0][1].cards.size() == 1:
+		var sr := int(sl_ev[0][1].cards[0])
+		eq(int(g.players[WL].res[sr]), int(wl_res[sr]) - 1, "genannte Karte fehlt dem Opfer")
 	eq(Res.total(g.players[SF].res), sf_before + 1, "Dieb +1")
 	eq(g.phase, Game.Phase.MAIN, "danach MAIN")
 	check(conserved(g), "Erhaltung")
@@ -2670,12 +2682,43 @@ func _fx_run(fx, seconds: float) -> void:
 		t += 1.0 / 60.0
 
 
+## Diebstahl-Hinweis: offen (mit Rohstoff) nur für den Bildschirm von Dieb oder Opfer; sonst nur die Anzahl.
+func test_stolen_toast() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var gs = load("res://scripts/game/game_screen.gd").new()
+	gs.game = g
+	gs.hud = Hud.new()
+	gs.hud._game = g
+	var bot := {"device": -1, "people": "x", "bot": true}
+	# Ein Mensch (Platz 0) gegen Computer.
+	gs.seats = [{"device": 0, "people": "a"}, bot, bot, bot]
+	g.active = 1
+	var n1: String = gs.hud.player_name(1)
+	eq(gs.stolen_toast(1, 0, 1, [Res.WOOL]), "%s hat dir 1 %s gestohlen" % [n1, Res.NAMES[Res.WOOL]], "Opfer Mensch: Rohstoff mit Namen")
+	g.active = 0
+	eq(gs.stolen_toast(0, 2, 1, [Res.ORE]), "Du ziehst bei %s: 1 %s" % [gs.hud.player_name(2), Res.NAMES[Res.ORE]], "Dieb Mensch: erhaltene Karte")
+	eq(gs.stolen_toast(2, 3, 1, [Res.ORE]), "", "Zwischen Computern: kein Hinweis")
+	# Zwei Menschen an einem Bildschirm: das Opfer ist nicht am Zug -> nur die Anzahl.
+	gs.seats = [{"device": 0, "people": "a"}, {"device": 1, "people": "b"}, bot, bot]
+	g.active = 2
+	var t: String = gs.stolen_toast(2, 1, 1, [Res.WOOL])
+	check(t.contains("1 Karte") and not t.contains(Res.NAMES[Res.WOOL]), "Mehrere Menschen: Opfer sieht nur die Anzahl")
+	g.active = 0
+	check(gs.stolen_toast(0, 1, 1, [Res.WOOL]).contains(Res.NAMES[Res.WOOL]), "Mehrere Menschen: Dieb am Zug sieht seine Karte")
+	gs.hud.free()
+	gs.free()
+
+
 func test_fx() -> void:
 	# Jede Effektdauer bleibt unter der Grenze.
 	check(Fx.DROP_FALL + Fx.DROP_SQUASH + Fx.DROP_SETTLE < Fx.MAX_SECONDS, "Bauen kürzer als 0,8 s")
 	check(Fx.FLY_SECONDS + Fx.FLY_STAGGER + 0.12 < Fx.MAX_SECONDS, "Kartenflug kürzer als 0,8 s")
 	check(Fx.STORM_SECONDS < Fx.MAX_SECONDS, "Sturm kürzer als 0,8 s")
 	check(Fx.BANNER_IN + Fx.BANNER_HOLD + Fx.BANNER_OUT < Fx.MAX_SECONDS, "Banner kürzer als 0,8 s")
+	check(is_equal_approx(Fx.BANNER_HOLD_LONG, 1.8), "Wichtige Banner halten 1,8 s")
+	check(Fx.BANNER_IN + Fx.BANNER_HOLD_LONG + Fx.BANNER_OUT < Fx.MAX_IMPORTANT_SECONDS, "Wichtige Banner kürzer als 2,2 s")
+	check(is_equal_approx(StormMarkFx.SECONDS, 1.5) and StormMarkFx.SECONDS < Fx.MAX_IMPORTANT_SECONDS, "Sturm-Markierung 1,5 s")
 	check(Fx.CHEER_SECONDS < Fx.MAX_SECONDS and Fx.TURN_SECONDS < Fx.MAX_SECONDS, "Jubel und Zugwechsel kürzer als 0,8 s")
 
 	var g = Game.new()
@@ -2871,6 +2914,40 @@ func test_fx() -> void:
 	check(fx._banner.visible and fx._banner_text.text.contains(g.players[1].display_name()), "Sturm: Abwurf-Hinweis nennt den Spieler")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Sturm: nach 0,8 s vorbei")
+	check(fx._storm_cloud.scale.x < 0.7, "Sturm bei der 7: kleine Wolke")
+	check(fx._banner_y < 0.5, "Sturm-Banner oben, nicht mittig unten")
+
+	# Sturm versetzt: altes und neues Feld markiert, Pfeil, Wolke über dem Zielfeld; 1,5 s, dann weg.
+	var land: Array = g.board.land_hexes()
+	g.event.emit("storm", {"player": 0, "hex": int(land[1]), "from": int(land[0])})
+	eq(int(fx.storm_mark.started.get("move", 0)), 1, "Sturm versetzt: Markierung gestartet")
+	check(fx.storm_mark._from == int(land[0]) and fx.storm_mark._to == int(land[1]), "Sturm versetzt: alt und neu")
+	eq(fx.storm_mark._outline(int(land[1])).size(), 6, "Sturm versetzt: Feldumriss mit 6 Ecken")
+	_fx_run(fx, 1.3)
+	check(fx.storm_mark.active(), "Sturm versetzt: nach 1,3 s noch markiert")
+	_fx_run(fx, 0.3)
+	check(not fx.storm_mark.active() and fx.active_count() == 0, "Sturm versetzt: nach 1,5 s vorbei")
+
+	# Diebstahl: verdeckt, außer der Bildschirm gehört Dieb oder Opfer.
+	var see := [-1]
+	fx.can_see = func(p): return p == see[0]
+	check(not fx.stolen_open(1, 2), "Diebstahl zwischen anderen: verdeckt")
+	g.event.emit("stolen", {"player": 1, "victim": 2, "count": 1, "cards": [3]})
+	eq(int(fx._last_flyer.r), -1, "Diebstahl verdeckt: Karte ohne Rohstoff")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	see[0] = 2
+	check(fx.stolen_open(1, 2), "Opfer ist der Mensch: offen")
+	g.event.emit("stolen", {"player": 1, "victim": 2, "count": 1, "cards": [3]})
+	eq(int(fx._last_flyer.r), 3, "Diebstahl offen: Karte zeigt den Rohstoff")
+	_fx_run(fx, Fx.MAX_SECONDS)
+	fx.can_see = Callable()
+
+	# Titelwechsel: Banner bleibt 1,8 s lesbar.
+	g.event.emit("longest_road", {"player": 1, "length": 5})
+	_fx_run(fx, Fx.BANNER_IN + 1.7)
+	check(fx._banner.visible and fx._banner.modulate.a > 0.99, "Titelwechsel: nach 1,8 s noch voll sichtbar")
+	_fx_run(fx, 0.4)
+	check(not fx._banner.visible, "Titelwechsel: danach weg")
 
 	# Siegpunkt: Jubel am Banner.
 	fx._check_vp()
