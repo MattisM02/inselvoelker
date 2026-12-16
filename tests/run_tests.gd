@@ -2604,6 +2604,20 @@ func test_stil_tinyglade() -> void:
 	check(bv.camera().attributes is CameraAttributesPractical and bv.camera().attributes.dof_blur_far_enabled, "Prototyp: Tilt-Shift-Unschärfe")
 	var we: WorldEnvironment = bv.find_child("Environment", true, false)
 	check(we.environment.glow_enabled and we.environment.glow_blend_mode == Environment.GLOW_BLEND_MODE_SOFTLIGHT, "Prototyp: sanftes Bloom")
+	# Tilt-Shift nie auf dem Brett: Figurenplätze (auch 1 E hoch) und Zahlenchips liegen im scharfen Bereich,
+	# aus der Gesamtansicht wie ganz nah (Kamera knapp über einem Randfeld).
+	for cam in [[Vector3(0, 16, 8.5), Vector3.ZERO], [Vector3(2.5, 3.2, 3.6), Vector3(2.5, 0.2, 2.0)]]:
+		var fwd: Vector3 = (cam[1] - cam[0]).normalized()
+		var r: Vector2 = BoardView.dof_range(bv._dof_points, cam[0], fwd)
+		var ok := true
+		for v in g.board.vertices.size():
+			for h in [0.0, 1.0]:
+				var z: float = (bv.world_pos("vertex", v) + Vector3.UP * h - cam[0]).dot(fwd)
+				ok = ok and z >= r.x - 0.001 and z <= r.y + 0.001
+		for i in g.board.hexes.size():
+			var z2: float = (bv.world_pos("hex", i) - cam[0]).dot(fwd)
+			ok = ok and (not g.board.hexes[i].land or (z2 >= r.x and z2 <= r.y))
+		check(ok, "Prototyp: Figuren und Chips nie im unscharfen Bereich (Kamera %s)" % cam[0])
 	var tm: ShaderMaterial = bv._terrain_mat("pasture", bv.terrain_color("pasture"))
 	eq(tm.get_shader_parameter("organic"), 1.0, "Prototyp: weiche Feldränder")
 	check(int(tm.get_shader_parameter("ao_count")) > 0, "Prototyp: Kontaktschatten unter Requisiten")

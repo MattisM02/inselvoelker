@@ -263,6 +263,27 @@ func build(game) -> void:
 	sync(game)
 
 
+## Höhe über dem Brett, bis zu der Figuren, Sturmwolke und Schilder reichen (für die Tilt-Shift-Grenzen).
+const DOF_LIFT := 1.5
+## Brettpunkte für die Tilt-Shift-Grenzen (nur im Prototyp gefüllt).
+var _dof_points := PackedVector3Array()
+
+
+## Tiefenbereich (nah, fern) entlang der Blickrichtung, in dem die Insel samt allem darauf liegt: jeder Punkt
+## am Boden und DOF_LIFT darüber. Davor und dahinter darf die Tilt-Shift-Unschärfe einsetzen.
+static func dof_range(points: PackedVector3Array, cam_pos: Vector3, fwd: Vector3) -> Vector2:
+	if points.is_empty():
+		return Vector2(0.0, 1e4)
+	var near := INF
+	var far := -INF
+	for p in points:
+		for q in [p, p + Vector3.UP * DOF_LIFT]:
+			var z: float = (q - cam_pos).dot(fwd)
+			near = minf(near, z)
+			far = maxf(far, z)
+	return Vector2(near, far)
+
+
 ## Stil umschalten (Prototyp): baut das Brett mit gleichem Spielstand neu, Zielmarker und Auswahl bleiben.
 func set_style(on: bool) -> void:
 	tinyglade = on
@@ -720,11 +741,14 @@ func _update_camera(delta: float) -> void:
 	_aim_camera(_cam_pos, _cam_target)
 	var attr := _camera.attributes as CameraAttributesPractical
 	if attr != null:
+		# Unschärfe nur außerhalb der Insel (Wasser, Horizont, Rand): Spielfiguren, Sturm und Zahlenchips
+		# liegen immer im scharfen Bereich, auch ganz nah herangezoomt.
+		var r := dof_range(_dof_points, _cam_pos, -_camera.transform.basis.z)
 		var d := _cam_pos.distance_to(_cam_target)
-		attr.dof_blur_far_distance = d * 1.15
+		attr.dof_blur_near_distance = maxf(r.x, 0.05)
+		attr.dof_blur_near_transition = maxf(minf(r.x * 0.5, d * 0.3), 0.01)
+		attr.dof_blur_far_distance = r.y
 		attr.dof_blur_far_transition = d * 0.5
-		attr.dof_blur_near_distance = d * 0.8
-		attr.dof_blur_near_transition = d * 0.35
 	# Würfel mitführen: Ebene unter dem Würfelplatz im Bild, Größe nach Kameraabstand.
 	if _dice != null and _dice_px != Vector2.INF and _dice_anchor != Vector3.INF:
 		var a := unproject_to_plane(_dice_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, DICE_Y)
@@ -2664,6 +2688,7 @@ func _build_camera() -> void:
 		attr.dof_blur_near_enabled = true
 		attr.dof_blur_amount = 0.035
 		_camera.attributes = attr
+		_dof_points = board_points()
 	_static.add_child(_camera)
 	_camera.current = true
 	fit_camera()
