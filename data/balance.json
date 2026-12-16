@@ -1,6 +1,6 @@
 {
   "win_points": 10,
-  "dice": {"shake_g": 1.2, "ai_delay": 0.9},
+  "dice": {"shake_g": 1.2, "ai_delay": 0.9, "yield": {"sum": 0.8, "glow": 0.8, "fly": 1.0, "show": 2.0, "bot_scale": 0.6, "fast_scale": 0.35}},
   "bank_per_resource": 19,
   "board": {
     "preset": "standard",

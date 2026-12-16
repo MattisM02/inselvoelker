@@ -2157,12 +2157,70 @@ func test_fx() -> void:
 	for p in g.players:
 		gains.append(Res.empty())
 	gains[0][r] = 1
-	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": int(g.board.hexes[hi].number)})
+	var num := int(g.board.hexes[hi].number)
+	# Ohne Sequenz (Faktor 0, z. B. Tests ohne Bot-Pause): Symbole fliegen sofort.
+	fx.yield_seq.scale = 0.0
+	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": num})
 	g.event.emit("produced", {"gains": gains})
+	check(not fx.yield_seq.busy, "Ertrag sofort: keine Sequenz")
 	eq(int(fx.started.get("production", 0)), 1, "Ertrag: Flug gestartet")
 	check(fx.active_count() >= 1, "Ertrag: Symbol unterwegs")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
+
+	# Ertrags-Sequenz: Summe, Felder leuchten, Flug zum richtigen Spieler, „+N“, dann fertig.
+	fx.yield_seq.scale = 1.0
+	var done := [0]
+	fx.yield_done.connect(func(): done[0] += 1)
+	var seq = fx.yield_seq
+	var d: Dictionary = seq.durations()
+	var gains2: Array = []
+	for p in g.players:
+		gains2.append(Res.empty())
+	gains2[0][r] = 1
+	g.event.emit("rolled", {"player": 1, "dice": [1, 1], "sum": num})
+	g.event.emit("produced", {"gains": gains2})
+	check(seq.busy, "Sequenz läuft")
+	check(seq._hits.has(hi), "Sequenz: getroffenes Feld erkannt")
+	_fx_run(fx, float(d.sum) * 0.5)
+	eq(seq._marks.size(), 0, "Sequenz: erst die Summe, noch kein Leuchten")
+	_fx_run(fx, float(d.sum) * 0.5 + 0.1)
+	check(seq._marks.size() >= 1, "Sequenz: Felder leuchten")
+	eq(int(seq.started.get("fly", 0)), 0, "Sequenz: Flug erst nach dem Leuchten")
+	_fx_run(fx, float(d.glow))
+	eq(int(seq.started.get("fly", 0)), 1, "Sequenz: Symbole fliegen")
+	_fx_run(fx, float(d.fly))
+	check(seq._signs.has(0) and not seq._signs.has(1), "Sequenz: Schild nur beim Empfänger (nicht beim Würfelnden)")
+	eq(int(seq._signs[0].counts[r]), 1, "Sequenz: „+1“ des richtigen Rohstoffs")
+	check(seq.busy and done[0] == 0, "Sequenz: Anzeige bleibt noch stehen")
+	_fx_run(fx, float(d.show) + 0.1)
+	check(not seq.busy and done[0] == 1, "Sequenz: danach fertig gemeldet")
+	check(seq._marks.is_empty() and seq._signs.is_empty(), "Sequenz: aufgeräumt")
+	check(not bv.has_node("YieldGlow%d" % hi) or bv.get_node("YieldGlow%d" % hi).is_queued_for_deletion(), "Sequenz: Leuchten entfernt")
+
+	# A beschleunigt, zweimal A beendet sofort.
+	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": num})
+	g.event.emit("produced", {"gains": gains2})
+	seq.skip()
+	check(seq.speed > 1.0, "A: schneller")
+	seq.skip()
+	check(not seq.busy and done[0] == 2, "A zweimal: sofort fertig")
+
+	# Kein Ertrag: Hinweis statt Flug; Sturmfeld bleibt dunkel ausgenommen.
+	g.storm_hex = hi
+	g.event.emit("rolled", {"player": 0, "dice": [1, 1], "sum": num})
+	g.event.emit("produced", {"gains": [Res.empty(), Res.empty(), Res.empty(), Res.empty()]})
+	check(seq._blocked == hi and not seq._hits.has(hi), "Sturmfeld ausgenommen")
+	_fx_run(fx, float(d.sum) + float(d.glow) + 0.1)
+	eq(int(seq.started.get("none", 0)), 1, "Kein Ertrag: Hinweis")
+	_fx_run(fx, 1.4)
+	check(not seq.busy and done[0] == 3, "Kein Ertrag: kurz, dann fertig")
+	g.storm_hex = -1
+
+	# Die 7 startet keine Ertrags-Sequenz.
+	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
+	check(not seq.busy, "7: keine Ertrags-Sequenz")
+	_fx_run(fx, Fx.MAX_SECONDS)
 
 	# Handel: nie mehr Karten als der Pool hat.
 	g.event.emit("trade_done", {"from": 0, "to": 1, "give": [9, 9, 9, 9, 9], "want": [9, 9, 9, 9, 9]})
@@ -2176,7 +2234,7 @@ func test_fx() -> void:
 	# Sturm bei der 7 mit Abwurf-Hinweis.
 	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
 	g.event.emit("discard_needed", {"players": [1]})
-	eq(int(fx.started.get("storm", 0)), 1, "Sturm: Effekt gestartet")
+	eq(int(fx.started.get("storm", 0)), 2, "Sturm: Effekt gestartet")
 	check(fx._banner.visible and fx._banner_text.text.contains(g.players[1].display_name()), "Sturm: Abwurf-Hinweis nennt den Spieler")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Sturm: nach 0,8 s vorbei")
