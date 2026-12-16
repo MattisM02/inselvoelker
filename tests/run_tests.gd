@@ -9,6 +9,8 @@ const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
 const Bot = preload("res://tests/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
+const Codec = preload("res://scripts/ai/rl_codec.gd")
+const BcRecorder = preload("res://tests/bc_recorder.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -61,7 +63,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -1997,3 +1999,121 @@ func test_crest_cut_out() -> void:
 	check(out.get_pixel(int(c.x + n * 0.275), int(c.y)).a == 1.0, "Kontur bleibt")
 	eq(Crest.path_for("bergvolk"), "res://assets/ui/wappen_bergvolk.png", "Pfad je Volk")
 	check(Crest.texture("gibt_es_nicht") == null, "fehlendes Wappen: null (Form als Ersatz)")
+
+
+# --- RL-Codec (Stufe 2) ---------------------------------------------------------
+
+func test_rl_codec() -> void:
+	for i in Codec.PAIRS:
+		var pr: Array = Codec.pair_of(i)
+		check(pr[0] != pr[1], "Paar %d hat zwei Rohstoffe" % i)
+		eq(Codec.pair_index(pr[0], pr[1]), i, "Paar %d hin und zurück" % i)
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var per := int(cfg.get("bank_per_resource", 19))
+	var all_ok := true
+	var empty_mask := false
+	var size_ok := true
+	var finished := 0
+	var kinds_seen := {}
+	for gi in 6:
+		var g = Game.new()
+		g.setup(cfg, Sim.PEOPLES.duplicate(), 900 + gi)
+		var c = Codec.new(g)
+		var bot = Bot.new(gi)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 40 + gi
+		var steps := 0
+		while g.phase != Game.Phase.GAME_OVER and g.turn_number <= 250 and steps < 30000:
+			steps += 1
+			var p: int = c.actor()
+			if p % 2 == 1:
+				bot.step(g)
+			else:
+				var m: PackedByteArray = c.mask(p)
+				var legal: Array = []
+				for a in m.size():
+					if m[a] == 1:
+						legal.append(a)
+				if legal.is_empty():
+					empty_mask = true
+					break
+				if c.observe(p).size() != c.obs_size:
+					size_ok = false
+				# Bevorzugt bauen/handeln statt beenden, damit die Partie vorankommt.
+				var a: int = legal[rng.randi_range(0, legal.size() - 1)]
+				if legal.size() > 1 and a == Codec.A_END and rng.randf() < 0.7:
+					a = legal[rng.randi_range(0, legal.size() - 1)]
+				var builds: Array = legal.filter(func(x): return x >= c.off_settle and x < c.off_road)
+				if not builds.is_empty() and rng.randf() < 0.8:
+					a = builds[rng.randi_range(0, builds.size() - 1)]
+				kinds_seen[_codec_kind(c, a)] = true
+				var r: Dictionary = c.apply(p, a)
+				if not r.ok:
+					all_ok = false
+					print("  Codec-Aktion %d (%s) in Phase %d abgelehnt: %s" % [a, _codec_kind(c, a), g.phase, r.err])
+					break
+			var err: String = Sim.check_invariants(g, per)
+			if err != "":
+				all_ok = false
+				print("  " + err)
+				break
+		if g.phase == Game.Phase.GAME_OVER:
+			finished += 1
+	check(all_ok, "jede erlaubte Codec-Aktion gelingt, Regeln bleiben gültig")
+	check(not empty_mask, "wer am Zug ist, hat immer mindestens eine Aktion")
+	check(size_ok, "Beobachtung hat immer dieselbe Länge")
+	check(finished >= 3, "Partien mit Codec-Sitzen werden fertig (%d/6)" % finished)
+	for k in ["settle", "road", "roll", "end", "storm", "bank", "offer", "city"]:
+		check(kinds_seen.has(k), "Codec-Aktion %s kam vor" % k)
+	# Nicht am Zug: alles gesperrt, Aktion abgelehnt
+	var g2 = Game.new()
+	g2.setup(cfg, Sim.PEOPLES.duplicate(), 5, 0)
+	var c2 = Codec.new(g2)
+	var m2: PackedByteArray = c2.mask(1)
+	eq(Array(m2).max(), 0, "Maske leer für Spieler, der nicht dran ist")
+	check(not c2.apply(1, c2.off_settle).ok, "Aktion außer der Reihe abgelehnt")
+
+
+func _codec_kind(c, a: int) -> String:
+	if a == Codec.A_ROLL: return "roll"
+	if a == Codec.A_END: return "end"
+	if a < Codec.FIXED: return "fixed"
+	if a < c.off_monopoly: return "discovery"
+	if a < c.off_bank: return "monopoly"
+	if a < c.off_market: return "bank"
+	if a < c.off_target: return "market"
+	if a < c.off_discard: return "target"
+	if a < c.off_offer: return "discard"
+	if a < c.off_settle: return "offer"
+	if a < c.off_city: return "settle"
+	if a < c.off_road: return "city"
+	if a < c.off_storm: return "road"
+	return "storm"
+
+
+## Aufzeichnung für das Vortraining: jede Bot-Entscheidung wird zu einer gültigen Codec-Aktion,
+## übersprungen werden nur Abwürfe (dort wirft der Bot mehrere Karten auf einmal ab).
+func test_bc_recorder() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var r: Dictionary = BcRecorder.new().record(cfg, Bot.load_weights(), 2, 7)
+	var n: int = r.act.size()
+	check(n > 200, "genug Entscheidungen aufgezeichnet (%d)" % n)
+	eq(r.obs.size(), n * int(r.obs_size), "eine Beobachtung je Entscheidung")
+	eq(r.mask.size(), n * int(r.n_actions), "eine Maske je Entscheidung")
+	eq(r.who.size(), n, "Partie und Sitz je Entscheidung")
+	eq(r.results.size(), 2, "Ergebnis je Partie")
+	var valid := true
+	var builds := 0
+	var g := Game.new()
+	g.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 1)
+	var c = Codec.new(g)
+	for i in n:
+		var a: int = r.act[i]
+		if r.mask[i * int(r.n_actions) + a] == 0:
+			valid = false
+		if a >= c.off_settle and a < c.off_storm:
+			builds += 1
+	check(valid, "jede Aktion ist laut Maske erlaubt")
+	check(builds > 20, "Bauen wird aufgezeichnet (%d)" % builds)
+	for k in r.skipped:
+		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")

@@ -44,6 +44,44 @@ Die Stufen laufen nacheinander. Jede Stufe bekommt einen eigenen Pull Request.
 - Die trainierten Bots könnten später Computergegner werden. Sie werden jetzt nicht eingebaut, aber so
   gebaut, dass das möglich bleibt.
 
+### Umsetzung
+
+Statt Godot RL Agents gibt es eine schlanke eigene Anbindung. Godot läuft headless als TCP-Server,
+Python spricht mit ihm über JSON-Zeilen.
+
+- `scripts/ai/rl_codec.gd`: übersetzt das Spiel für das Netz.
+  - Feste Aktionsliste mit 335 Einträgen, z. B. würfeln, bauen je Ecke/Kante, Handel je Rohstoffpaar,
+    Angebote, Abwurf, Sturm, Fähigkeit.
+  - Eine Maske nur gültiger Aktionen.
+  - Beobachtung aus 1390 Zahlen: alles Öffentliche plus die eigene Hand, relativ zum eigenen Sitz.
+    Der Codec ist unabhängig vom Training und könnte später einen Computergegner im Spiel steuern.
+- `tests/rl_env_server.gd`: die Umgebung.
+  - Befehle `spec`, `reset`, `step`, `quit`.
+  - Heuristik-Sitze spielen intern mit den Gewichten aus Stufe 1.
+  - Nach 300 Zügen wird eine Partie abgebrochen.
+- `tools/ml/inselenv.py`: Gymnasium-Umgebung mit Aktionsmaske, Belohnungen wie oben und Liga-Gegnern.
+  Ein Gegner ist ein Heuristik-Bot oder ein älteres Netz.
+- `tools/ml/train.py`: MaskablePPO (`sb3_contrib`).
+  - Netz 256×256, 2048 Schritte je Update. Bei einem Abbruch nach 300 Zügen bekommt PPO den echten letzten Zustand für die Restwert-Schätzung.
+  - Liga mit 30 % Heuristik-Bots und bis zu 12 älteren Netzen, alle 50 000 Schritte ein Schnappschuss.
+  - Die Hilfsbelohnungen sinken über 70 % des Trainings auf 0, nachgeführt vor jeder Sammelrunde.
+  - Trainings-Seeds bleiben unter 900 000 000; ab dort sind die Partien für die Messung reserviert.
+  - Fortsetzbar aus `tools/ml/runs/<lauf>/model.zip`.
+- `tools/ml/evaluate.py`: misst auf zurückgehaltenen Seeds mit Wilson-Intervallen.
+  - Gegen drei Heuristik-Bots.
+  - Im Selbstspiel, wobei jedes Volk vom Netz gespielt wird.
+- Vortraining durch Nachahmung, weil reines PPO das Bauen nicht entdeckt hat. Nach 1,85 Mio.
+  Schritten gewann es 0 % gegen drei Heuristik-Bots und endete bei Ø 2,75 Siegpunkten.
+  - `tests/bc_record.gd` (Logik in `tests/bc_recorder.gd`) zeichnet Partien des Heuristik-Bots als
+    Codec-Aktionen auf: Beobachtung, Maske und Aktion je Entscheidung. Nur Abwürfe werden
+    übersprungen, weil der Bot dort mehrere Karten auf einmal abwirft.
+  - `tools/ml/pretrain.py` trainiert damit ein frisches Netz. Die Strategie lernt per
+    Kreuzentropie, der Wert-Kopf lernt die abgezinste Platzierungsbelohnung.
+  - Danach lernt `train.py` mit PPO und den freigegebenen Belohnungen weiter. Die Belohnungen
+    ändern sich dadurch nicht.
+- Einrichtung: Python 3.12, venv in `tools/ml/.venv`, nur CPU (`tools/ml/requirements.txt`). Das
+  Training läuft speicherschonend mit 1 Umgebung und 1 Rechen-Thread.
+
 ## Stufe 3: Werte-Optimierer für die Völker
 
 - Ein Optimierer (z. B. CMA-ES) sucht Werte für `data/balance.json` → `peoples`.
