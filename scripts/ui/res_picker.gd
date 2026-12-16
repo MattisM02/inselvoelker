@@ -7,6 +7,7 @@ const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 
@@ -29,6 +30,8 @@ var _index := 0
 var _title: Label
 var _row: HBoxContainer
 var _status: Label
+var _status_keys: HBoxContainer
+var _status_sig := ""
 var _need: Label
 var _icon
 ## Symbol vor der Überschrift (z. B. "sturm" beim Abwerfen, "pfeil" beim Geben); leer = keins.
@@ -74,6 +77,12 @@ func _init() -> void:
 	_status.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 	_status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(_status)
+	_status.visible = false  # Text bleibt für Tests/Vorlesen; sichtbar sind die Tastenbilder
+	_status_keys = HBoxContainer.new()
+	_status_keys.name = "Tasten"
+	_status_keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	_status_keys.add_theme_constant_override("separation", 6)
+	box.add_child(_status_keys)
 
 
 ## enabled/info: je 5 Einträge. info ist ein kurzer Text unter dem Rohstoff (z. B. "4:1").
@@ -150,6 +159,9 @@ func _render() -> void:
 	if cancellable:
 		keys += " · B: zurück"
 	_status.text = ControllerType.hint_text(kind, keys)
+	if _status_sig != kind + keys:
+		_status_sig = kind + keys
+		KeyHints.fill(_status_keys, kind, keys, 22.0, UITheme.FS_SMALL)
 
 
 ## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Linksklick auf den

@@ -36,15 +36,23 @@ func _init() -> void:
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
+## Richtungen (bewegen, hoch/runter, links/rechts): kleines Steuerkreuz statt Wörtern, für jedes Gerät.
+const DPAD := {&"move": [0, 1, 2, 3], &"updown": [0, 2], &"leftright": [1, 3]}
+
+
 func _uses_cap() -> bool:
+	if DPAD.has(cmd):
+		return false
 	return kind == "keyboard" or cmd == &"start" or ControllerType.position(kind, cmd) < 0
 
 
 func _label() -> String:
 	if kind == "keyboard":
-		return ControllerType.KEY_LABELS.get(cmd, str(cmd))
+		return ControllerType.KEY_LABELS.get(cmd, ControllerType.button_text(kind, cmd))
 	if cmd == &"start":
 		return ControllerType.start_label(kind)
+	if cmd == &"zoom":
+		return ControllerType.button_text(kind, cmd)
 	return str(cmd).to_upper()
 
 
@@ -79,6 +87,9 @@ func _draw() -> void:
 		var base := r.position.y + (r.size.y - 2.0) * 0.5 + fs * 0.34
 		draw_string(f, Vector2(r.position.x + (r.size.x - tw) * 0.5, base), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 		return
+	if DPAD.has(cmd):
+		_draw_dpad(s, ink)
+		return
 	var c := s * 0.5
 	var d := glyph_size * 0.31
 	var rad := glyph_size * 0.17
@@ -92,3 +103,23 @@ func _draw() -> void:
 		else:
 			draw_circle(p, rad * 0.78 + 1.5, Color(ink, 0.85))
 			draw_circle(p, rad * 0.78, Color(UITheme.PARCHMENT_DIM, 0.55))
+
+
+## Steuerkreuz: vier Arme, die gemeinten gefüllt (gold), die anderen blass.
+func _draw_dpad(s: Vector2, ink: Color) -> void:
+	var c := s * 0.5
+	var arm := glyph_size * 0.3
+	var th := glyph_size * 0.3
+	var dirs := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
+	draw_rect(Rect2(c - Vector2(th, th) * 0.5 - Vector2(2, 2), Vector2(th, th) + Vector2(4, 4)), ink)
+	for i in 4:
+		var d: Vector2 = dirs[i]
+		var center: Vector2 = c + d * (th * 0.5 + arm * 0.5)
+		var sz := Vector2(arm, th) if d.y == 0 else Vector2(th, arm)
+		draw_rect(Rect2(center - sz * 0.5 - Vector2(2, 2), sz + Vector2(4, 4)), ink)
+	draw_rect(Rect2(c - Vector2(th, th) * 0.5, Vector2(th, th)), Color(UITheme.PARCHMENT_DIM, 0.9))
+	for i in 4:
+		var d: Vector2 = dirs[i]
+		var center: Vector2 = c + d * (th * 0.5 + arm * 0.5)
+		var sz := Vector2(arm, th) if d.y == 0 else Vector2(th, arm)
+		draw_rect(Rect2(center - sz * 0.5, sz), fill if (DPAD[cmd] as Array).has(i) else Color(UITheme.PARCHMENT_DIM, 0.55))

@@ -270,8 +270,8 @@ func _auto_roll(forced: int, then: Callable) -> void:
 	_throwing = false
 	_landed = false
 	view.await_dice()
-	hud.show_dice_call("Leertaste / Enter: Würfeln" if kind == "keyboard" else ControllerType.hint_text(kind, "A: Würfeln"), view.dice_call_pos)
-	hud.set_hint(ControllerType.hint_text(kind, "A: Würfeln · +: Pause"))
+	hud.show_dice_call("Leertaste / Enter: Würfeln" if kind == "keyboard" else ControllerType.hint_text(kind, "A: Würfeln"), view.dice_call_pos, kind)
+	hud.set_hint_keys(kind, "A: Würfeln · +: Pause")
 
 
 func _throw_now() -> void:
@@ -359,7 +359,7 @@ func _menu(items: Array, on_pick: Callable) -> void:
 	m.confirmed.connect(on_pick)
 	_widget = m
 	hud.set_action(m)
-	hud.set_hint(ControllerType.hint_text(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause"))
+	hud.set_hint_keys(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause")
 
 
 func _pick(kind: String, ids: Array, on_pick: Callable) -> void:
@@ -371,7 +371,7 @@ func _pick(kind: String, ids: Array, on_pick: Callable) -> void:
 	view.set_targets(kind, ids, game.players[ME].color())
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
-	hud.set_hint(ControllerType.hint_text(kind, "Stick/Kreuz: Platz wählen · A: setzen · +: Pause"))
+	hud.set_hint_keys(kind, "Stick/Kreuz: Platz wählen · A: setzen · +: Pause")
 
 
 func _refresh() -> void:

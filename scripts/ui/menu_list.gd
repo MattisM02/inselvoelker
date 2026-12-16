@@ -1,7 +1,9 @@
 extends PanelContainer
 ## Auswahlliste, die nur über handle(cmd) bedient wird (kein Godot-Fokus, weil mehrere Controller).
-## Einträge: {id, text, enabled := true, hint := "", icon := "" (Symbol), people := "" (Volks-ID: Medaillon),
+## Einträge: {id, text, enabled := true, hint := "", keys := "" (Tastenhinweis in Grundschreibweise, als
+## Tastenbilder nach kind), icon := "" (Symbol), people := "" (Volks-ID: Medaillon),
 ## color := Volksfarbe, cards := -1 (Kartenrücken mit Zahl), vp := -1 (Siegpunkt-Plakette)}
+## Aussehen wie die Optionen im Hauptmenü: Titel mittig in Titelschrift, Zeilen in 22 pt.
 
 signal confirmed(id)
 signal cancelled
@@ -11,6 +13,11 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
+
+## Controller-Typ für Tastenbilder in „keys“.
+var kind := "generic"
+var _keys: HBoxContainer
 
 var cancellable := true
 var _items: Array = []
@@ -21,24 +28,32 @@ var _hint: Label
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(340, 0)
+	custom_minimum_size = Vector2(380, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 8)
 	add_child(box)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD - 2)
+	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD + 2)
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_title)
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 4)
+	_list.add_theme_constant_override("separation", 6)
 	box.add_child(_list)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(_hint)
+	_keys = HBoxContainer.new()
+	_keys.name = "Tasten"
+	_keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	_keys.add_theme_constant_override("separation", 6)
+	_keys.visible = false
+	box.add_child(_keys)
 
 
 func setup(title: String, items: Array, cancel := true) -> void:
@@ -66,8 +81,10 @@ func _render() -> void:
 			sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.45)
 			sb.border_color = Color(UITheme.BRASS_DARK, 0.8)
 			sb.shadow_size = 0
-		sb.content_margin_top = 3
-		sb.content_margin_bottom = 3
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
 		row.add_theme_stylebox_override("panel", sb)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
@@ -78,7 +95,7 @@ func _render() -> void:
 			h.add_child(SymbolIcon.make(str(it.icon), 30, not enabled))
 		var l := Label.new()
 		l.text = str(it.get("text", ""))
-		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_font_size_override("font_size", 22)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if i == _index:
@@ -101,6 +118,10 @@ func _render() -> void:
 	var cur := current()
 	_hint.text = str(cur.get("hint", "")) if not cur.is_empty() else ""
 	_hint.visible = _hint.text != ""
+	var keys := str(cur.get("keys", "")) if not cur.is_empty() else ""
+	if keys != "":
+		KeyHints.fill(_keys, kind, keys, 24.0, UITheme.FS_SMALL + 1)
+	_keys.visible = keys != ""
 
 
 ## Markiert den Eintrag mit dieser id (falls vorhanden).
