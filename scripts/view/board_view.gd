@@ -156,6 +156,8 @@ var _calm := 1.0
 ## Würfel: "rest" (liegen auf ihrem Platz), "await" (schweben in der Bildmitte), "throw" (im Flug).
 var _dice_mode := "rest"
 var _dice_t := 0.0
+## Tempo des laufenden Wurfs (1 = normal; Computer werfen schneller).
+var _throw_speed := 1.0
 var _throw_vals := [1, 1]
 var _throw_from: Array[Transform3D] = []
 var _throw_hits := [0, 0]
@@ -837,7 +839,8 @@ func await_dice() -> void:
 
 ## Wurf: die Würfel fliegen vom Schwebeplatz auf ihren Platz, prallen ab, rollen aus und zeigen d1, d2 oben.
 ## dice_hit bei jedem Aufprall, dice_landed am Ende (nach THROW_SECONDS).
-func throw_dice(d1: int, d2: int) -> void:
+func throw_dice(d1: int, d2: int, speed := 1.0) -> void:
+	_throw_speed = maxf(speed, 0.1)
 	if _dice_mode != "await":
 		await_dice()
 	_throw_from.clear()
@@ -931,7 +934,7 @@ func _hover_xf(k: int, t: float) -> Transform3D:
 func _update_dice(delta: float) -> void:
 	if _dice_mode == "rest" or _dice == null:
 		return
-	_dice_t += delta
+	_dice_t += delta * (_throw_speed if _dice_mode == "throw" else 1.0)
 	var can_place := _dice_center_px != Vector2.INF and _cam_ready and _view_size != Vector2.ZERO
 	var nodes := _die_nodes()
 	if _dice_mode == "await":
