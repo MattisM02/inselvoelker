@@ -70,6 +70,15 @@ Python spricht mit ihm über JSON-Zeilen.
 - `tools/ml/evaluate.py`: misst auf zurückgehaltenen Seeds mit Wilson-Intervallen.
   - Gegen drei Heuristik-Bots.
   - Im Selbstspiel, wobei jedes Volk vom Netz gespielt wird.
+- Vortraining durch Nachahmung, weil reines PPO das Bauen nicht entdeckt hat. Nach 1,85 Mio.
+  Schritten gewann es 0 % gegen drei Heuristik-Bots und endete bei Ø 2,75 Siegpunkten.
+  - `tests/bc_record.gd` (Logik in `tests/bc_recorder.gd`) zeichnet Partien des Heuristik-Bots als
+    Codec-Aktionen auf: Beobachtung, Maske und Aktion je Entscheidung. Nur Abwürfe werden
+    übersprungen, weil der Bot dort mehrere Karten auf einmal abwirft.
+  - `tools/ml/pretrain.py` trainiert damit ein frisches Netz. Die Strategie lernt per
+    Kreuzentropie, der Wert-Kopf lernt die abgezinste Platzierungsbelohnung.
+  - Danach lernt `train.py` mit PPO und den freigegebenen Belohnungen weiter. Die Belohnungen
+    ändern sich dadurch nicht.
 - Einrichtung: Python 3.12, venv in `tools/ml/.venv`, nur CPU (`tools/ml/requirements.txt`). Das
   Training läuft speicherschonend mit 1 Umgebung und 1 Rechen-Thread.
 

@@ -33,7 +33,8 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, c - h), min(1.0, c + h)
 
 
-def play(env: InselEnv, cache: PolicyCache, model: str, games: int, seed0: int, opponents: list[str]) -> dict:
+def play(env: InselEnv, cache: PolicyCache, model: str, games: int, seed0: int, opponents: list[str],
+         deterministic: bool = False) -> dict:
     wins = Counter()
     seats = Counter()
     winner_people = Counter()
@@ -43,7 +44,7 @@ def play(env: InselEnv, cache: PolicyCache, model: str, games: int, seed0: int, 
         people = info["people"]
         done = False
         while not done:
-            a = cache.act(model, obs, env.action_masks(), deterministic=False)
+            a = cache.act(model, obs, env.action_masks(), deterministic=deterministic)
             obs, _, term, trunc, info = env.step(a)
             done = term or trunc
         seats[people] += 1
@@ -62,6 +63,7 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--games", type=int, default=400)
     ap.add_argument("--mode", choices=["beide", "gegen-bots", "selbstspiel"], default="beide")
+    ap.add_argument("--deterministic", action="store_true", help="immer die wahrscheinlichste Aktion statt Stichprobe")
     args = ap.parse_args()
     torch.set_num_threads(2)
     cache = PolicyCache()
@@ -70,7 +72,7 @@ def main() -> None:
     lines = []
     try:
         if args.mode in ("beide", "gegen-bots"):
-            r = play(env, cache, args.model, args.games, HELD_OUT_SEED, ["bot", "bot", "bot"])
+            r = play(env, cache, args.model, args.games, HELD_OUT_SEED, ["bot", "bot", "bot"], args.deterministic)
             k = sum(r["wins"].values())
             lo, hi = wilson(k, args.games)
             lines.append(f"Gegen 3 Heuristik-Bots: {100 * k / args.games:.1f} % Siege "
@@ -82,7 +84,7 @@ def main() -> None:
                                  {p: [r["wins"][p], r["seats"][p]] for p in env.peoples}, "avg_turns": r["avg_turns"]}
         if args.mode in ("beide", "selbstspiel"):
             m = args.model
-            r = play(env, cache, m, args.games, HELD_OUT_SEED + 500_000, [m, m, m])
+            r = play(env, cache, m, args.games, HELD_OUT_SEED + 500_000, [m, m, m], args.deterministic)
             finished = sum(r["winner_people"].values())
             lines.append(f"Selbstspiel (Netz auf allen Sitzen), {args.games} Partien, beendet {finished}, "
                          f"Ø {r['avg_turns']:.1f} Züge:")

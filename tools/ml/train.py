@@ -25,6 +25,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from inselenv import HELD_OUT_SEED, InselEnv, PolicyCache  # noqa: E402
 
 RUNS = Path(__file__).resolve().parent / "runs"
+GAMMA = 0.997
+
+
+def new_model(env, seed: int) -> MaskablePPO:
+    """Frisches Netz mit den Einstellungen des Trainings (auch für das Vortraining, pretrain.py)."""
+    return MaskablePPO(
+        "MlpPolicy", env, device="cpu", seed=seed, verbose=0,
+        n_steps=2048, batch_size=256, n_epochs=5, learning_rate=3e-4,
+        gamma=GAMMA, gae_lambda=0.95, ent_coef=0.01, clip_range=0.2,
+        policy_kwargs={"net_arch": {"pi": [256, 256], "vf": [256, 256]}},
+    )
 
 
 class League:
@@ -157,12 +168,7 @@ def main() -> None:
         model = MaskablePPO.load(model_path, env=venv, device="cpu")
         print(f"Fortgesetzt bei {model.num_timesteps} Schritten", flush=True)
     else:
-        model = MaskablePPO(
-            "MlpPolicy", venv, device="cpu", seed=args.seed, verbose=0,
-            n_steps=2048, batch_size=256, n_epochs=5, learning_rate=3e-4,
-            gamma=0.997, gae_lambda=0.95, ent_coef=0.01, clip_range=0.2,
-            policy_kwargs={"net_arch": {"pi": [256, 256], "vf": [256, 256]}},
-        )
+        model = new_model(venv, args.seed)
     remaining = args.steps - model.num_timesteps
     if remaining <= 0:
         print("Schrittziel schon erreicht", flush=True)

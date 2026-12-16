@@ -10,6 +10,7 @@ const Sim = preload("res://tests/sim.gd")
 const Bot = preload("res://tests/bot.gd")
 const Evolve = preload("res://tests/evolve.gd")
 const Codec = preload("res://scripts/ai/rl_codec.gd")
+const BcRecorder = preload("res://tests/bc_recorder.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -61,7 +62,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_bc_recorder", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
@@ -2004,3 +2005,31 @@ func _codec_kind(c, a: int) -> String:
 	if a < c.off_road: return "city"
 	if a < c.off_storm: return "road"
 	return "storm"
+
+
+## Aufzeichnung für das Vortraining: jede Bot-Entscheidung wird zu einer gültigen Codec-Aktion,
+## übersprungen werden nur Abwürfe (dort wirft der Bot mehrere Karten auf einmal ab).
+func test_bc_recorder() -> void:
+	var cfg := Game.load_config("res://data/balance.json", "standard")
+	var r: Dictionary = BcRecorder.new().record(cfg, Bot.load_weights(), 2, 7)
+	var n: int = r.act.size()
+	check(n > 200, "genug Entscheidungen aufgezeichnet (%d)" % n)
+	eq(r.obs.size(), n * int(r.obs_size), "eine Beobachtung je Entscheidung")
+	eq(r.mask.size(), n * int(r.n_actions), "eine Maske je Entscheidung")
+	eq(r.who.size(), n, "Partie und Sitz je Entscheidung")
+	eq(r.results.size(), 2, "Ergebnis je Partie")
+	var valid := true
+	var builds := 0
+	var g := Game.new()
+	g.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 1)
+	var c = Codec.new(g)
+	for i in n:
+		var a: int = r.act[i]
+		if r.mask[i * int(r.n_actions) + a] == 0:
+			valid = false
+		if a >= c.off_settle and a < c.off_storm:
+			builds += 1
+	check(valid, "jede Aktion ist laut Maske erlaubt")
+	check(builds > 20, "Bauen wird aufgezeichnet (%d)" % builds)
+	for k in r.skipped:
+		eq(k, str(Game.Phase.DISCARD), "übersprungen werden nur Abwürfe")
