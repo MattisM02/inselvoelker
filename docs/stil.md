@@ -4,9 +4,10 @@ Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gem�
 
 ## Grundsätze
 
-- **Warm statt kühl.** Licht wie später Nachmittag, warm; Schatten sind braun, nicht schwarz oder blau.
+- **Warm statt kühl.** Licht wie später Nachmittag bis früher Abend, warm; Schatten sind weich und braun, nicht schwarz oder blau.
+- **Gedeckt und ernst statt grell (Mattis, 17.12.).** Natürliche, geerdete Töne, entsättigt; kein Neon, keine reinen Primärfarben. Akzentfarben sparsam.
 - **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung, Pergament. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
-- **Comicartig, simpel (Mattis, 16.12.).** Toon-Look: klare dunkle Konturen, kräftige flache Farben in 2–3 Lichtstufen, leicht übertriebene Proportionen (dicke Dächer, große Türen), wenig Details. Matt, bemaltes Holz statt rohes Holz. Der blockige Kurs vom 16.12. ist aufgehoben.
+- **Etwas realistischer, ohne Konturen (Mattis, 17.12.).** Keine schwarzen Umrandungen mehr (weder an Figuren, Requisiten, Symbolen noch Chips). Weiches, natürliches Licht mit echten Schatten statt harter Toon-Stufen. Die Formen bleiben einfach und leicht übertrieben (dicke Dächer, große Türen), freundlich und lesbar, nicht fotorealistisch. Ersetzt den Comic-Look vom 16.12.
 - **Lesbar vor schön.** Jede Landschaft und jeder Rohstoff ist an Form *und* Farbe erkennbar, auch ohne Farbsehen.
 
 ## Farbpalette
@@ -18,11 +19,13 @@ Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gem�
 | Holz dunkel | `#24170f` | Panel-Hintergrund, Schatten |
 | Holz | `#3b2718` | Panels, Buttons |
 | Holz hell | `#5a3d26` | Hervorhebung, Rahmen innen |
-| Brettrahmen | `#5b3a22` | Rahmen um die Insel |
+| Brettrahmen | `#4e3624` | Rahmen um die Insel |
 | Panelrand | `#8a6a3f` | Ränder |
 | Pergament | `#f1e4c6` | Text auf Holz, Zahlenchips |
 | Pergament matt | `#cdb991` | Nebentext |
-| Gold | `#e9c46a` | Auswahl, Fokus, wichtige Hinweise |
+| Gold | `#cfae62` | Auswahl, Fokus, wichtige Hinweise (sparsam) |
+| Warnung | `#d98c63` | Fehler, fehlende Rohstoffe |
+| Bestätigung | `#97b980` | möglich, erledigt |
 | Tinte | `#1b120b` | Umrisse, Text auf Pergament |
 
 Quelle im Code: `scripts/ui/ui_theme.gd`.
@@ -31,13 +34,13 @@ Quelle im Code: `scripts/ui/ui_theme.gd`.
 
 | Landschaft | Grundfarbe | Oberfläche (Shader) | Requisit am Rand |
 | --- | --- | --- | --- |
-| Wald | `#2e6b34` | dunkles Gras, Moosflecken | Leitmerkmal Tannen; Tanne groß/klein, Laubbaum, Holzstapel mit Stumpf und Axt |
-| Hügel | `#c4602f` | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
-| Weide | `#93c95a` | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog |
-| Acker | `#e3b93e` | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
-| Gebirge | `#8a8f96` | Steinplatten | Leitmerkmal Mineneingang mit Lore; Erzkristalle |
-| Wüste | `#dcc58e` | Dünenwellen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
-| Meer | `#2f78b8` | bewegte Wellen, helle Kämme | keins |
+| Wald | `#3b5a34` (tiefes Olivgrün) | dunkles Gras, Moosflecken | Leitmerkmal Tannen; Tanne groß/klein, Laubbaum, Holzstapel mit Stumpf und Axt |
+| Hügel | `#9c5b3e` (Terrakotta-Braun) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
+| Weide | `#8ea56c` (Salbeigrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog |
+| Acker | `#c6a45c` (Ocker/Stroh) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
+| Gebirge | `#7f858c` (Schiefergrau) | Steinplatten | Leitmerkmal Mineneingang mit Lore; Erzkristalle |
+| Wüste | `#cbb78f` (Sandbeige) | Dünenwellen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
+| Meer | `#1f4f58` (tiefes Blaugrün), Flachwasser `#3a6d6b`, Strand `#cdbb93` | bewegte Wellen, gedämpfte Kämme | keins |
 
 Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `assets/shaders/terrain.gdshader`.
 
@@ -45,11 +48,11 @@ Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `ass
 
 | Rohstoff | Farbe | Symbol (`assets/icons/`) |
 | --- | --- | --- |
-| Holz | `#2f7d32` | gestapelte Stämme (`res_wood.svg`) |
-| Lehm | `#c0612b` | Ziegelstapel (`res_brick.svg`) |
-| Wolle | `#9ccc65` | Wollknäuel (`res_wool.svg`) |
-| Getreide | `#e8c547` | Ähre (`res_grain.svg`) |
-| Erz | `#7d8590` | Gesteinsbrocken mit Kristallen (`res_ore.svg`) |
+| Holz | `#3f6b37` | gestapelte Stämme (`res_wood.svg`) |
+| Lehm | `#a35a3a` | Ziegelstapel (`res_brick.svg`) |
+| Wolle | `#a9c083` | Wollknäuel (`res_wool.svg`) |
+| Getreide | `#d8b96c` | Ähre (`res_grain.svg`) |
+| Erz | `#7f868e` | Gesteinsbrocken mit Kristallen (`res_ore.svg`) |
 
 Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
 
@@ -57,29 +60,31 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stelle
 
 | Volk | Farbe |
 | --- | --- |
-| Handelsliga | `#ECE6D6` (Elfenbein) |
-| Bergvolk | `#C4372E` (Rot) |
-| Waldläufer | `#E8862A` (Orange) |
-| Seefahrerbund | `#2F68C8` (Blau) |
+| Handelsliga | `#EDE6D3` (Elfenbein) |
+| Bergvolk | `#7E1D34` (Weinrot) |
+| Waldläufer | `#86449A` (Purpur) |
+| Seefahrerbund | `#1C5E9E` (Königsblau) |
 
-Quelle: `data/balance.json`. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat).
+Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat).
+
+Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Acker). Die vier Farben unterscheiden sich auch in der Helligkeit (hell, mittel, dunkel), damit sie ohne Farbsehen trennbar bleiben. Gebäude und Straßen sind fast ganz in die Volksfarbe getaucht (`PIECE_TINT` 0,88 in `board_view.gd`; Fenster und Kanten bleiben als Helligkeit sichtbar) und stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
 
 ## Materialien
 
 - **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.
 - **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Textflächen.
-- **Bemalte Oberflächen:** satte, leicht entsättigte Farben, keine Neonfarben, keine reinen Primärfarben.
+- **Bemalte Oberflächen:** gedeckte, entsättigte Farben (Modelle Sättigung 0,72–0,8 im Shader, Bild 0,86), keine Neonfarben, keine reinen Primärfarben.
 - **Wasser:** einziges Material mit niedriger Rauheit (ca. 0,45), sanft bewegt.
-- **Licht:** später Nachmittag, Hauptlicht warm (`#fff1dc`), schwaches kühles Fülllicht, Umgebungslicht warm (`#ffe2c0`). Glühen nur für Markierungen.
-- **Kontur und Toon:** eine Konturfarbe `#2b1d12` (`outline.gdshader`), Breite Figuren 0,014, Requisiten 0,010, Chips 0,008. Toon-Stufen Figuren und Requisiten 3, Gelände 2; `shadow_floor` 0,50.
+- **Licht:** früher Abend, Hauptlicht warm (`#ffd9ad`, 42° hoch) mit weichen Schatten, schwaches kühles Fülllicht, Umgebungslicht vom Himmel, ACES-Tonemapping. Glühen nur für Markierungen.
+- **Keine Konturen, kein Toon:** Figuren und Requisiten nutzen weiches Standardlicht (`toon.gdshader`, `prop_toon.gdshader`, Namen historisch). Chips haben einen Holzrand statt eines schwarzen Rings, Auswahlringe einen halbdurchsichtigen Schatten.
 
 ## Formen
 
 - **Felder:** spitz oben (Ecken bei -30°, 30°, 90° …), Platte aus dem Code, Kantenlänge 1. Die Mitte bleibt frei für den Zahlenchip.
-- **Requisiten:** ein Leitmerkmal je Landschaft, das aus TV-Entfernung allein reicht, plus Nebenrequisiten. Stehen im hinteren und seitlichen Innenbereich (r ≤ 0,75), nie auf der Randzone und nie auf dem Chip. Ursprung unten mittig, ≤ 1.500 Flächen, Texturen ≤ 512 px, ein Material je Modell. Gleiche Requisiten als `MultiMeshInstance3D`. Im selben Comic-Stil wie die Figuren.
+- **Requisiten:** ein Leitmerkmal je Landschaft, das aus TV-Entfernung allein reicht, plus Nebenrequisiten. Stehen im hinteren und seitlichen Innenbereich (r ≤ 0,75), nie auf der Randzone und nie auf dem Chip. Ursprung unten mittig, ≤ 1.500 Flächen, Texturen ≤ 512 px, ein Material je Modell. Gleiche Requisiten als `MultiMeshInstance3D`. Im selben Stil wie die Figuren. Requisiten bleiben luftig (`PROP_SCALE` 1,35), damit die Felder groß wirken und Bauplätze frei bleiben.
 - **Objekte:** Sturmwolke 0,70 E breit, Hafensteg 0,60 E mit Boot, Bauwagen (Osterei) 0,34 E lang. Maße und Regeln: Designkonzept Abschnitt 5 und 8.
-- **Figuren:** Gebäude wie in den Konzeptbildern aus Storyboard 2b, aber comicartig vereinfacht. Große Flächen in Volksfarbe, je Volk ein gut sichtbares Merkmal: Handelsliga Fachwerk mit braunem Dach und Marktstand, Bergvolk Stein mit Mineneingang und Burgturm, Waldläufer Blockhaus (Stadt mit schmalerer zweiter Etage und Jagdsitz), Seefahrerbund Fischerhaus mit Anker und Leuchtturm.
-- **Symbole und Icons:** dicke dunkle Umrisslinie (`#2b1d12`, ca. 3 px bei 64 px), flache Füllungen, 1–2 Lichtakzente, kein Verlauf.
+- **Figuren:** Gebäude wie in den Konzeptbildern aus Storyboard 2b, aber vereinfacht. Das ganze Modell in Volksfarbe, je Volk ein gut sichtbares Merkmal: Handelsliga Fachwerk mit braunem Dach und Marktstand, Bergvolk Stein mit Mineneingang und Burgturm, Waldläufer Blockhaus (Stadt mit schmalerer zweiter Etage und Jagdsitz), Seefahrerbund Fischerhaus mit Anker und Leuchtturm.
+- **Symbole und Icons:** auf dem Brett ohne Umriss (3D-Symbole über den Gebäuden). In der Oberfläche (2D) dürfen Icons eine feine dunkle Linie behalten, damit sie auf Holz lesbar bleiben.
 
 ## Erzeugte Assets (Higgsfield)
 

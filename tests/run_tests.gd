@@ -1611,8 +1611,8 @@ func test_board_fits_free_area() -> void:
 		var land := 0
 		for h in g.board.hexes:
 			land += 1 if h.land else 0
-		var lh := 2 if int(BoardView.coast_spots(g.board).lighthouse) >= 0 else 0
-		eq(pts.size(), land * 7 + g.board.harbors.size() * 2 + lh, "%s: sechs Ecken und Gipfelpunkt je Landfeld, Anleger samt Schild je Hafen, Leuchtturm" % preset)
+		var lh := 1 if int(BoardView.coast_spots(g.board).lighthouse) >= 0 else 0
+		eq(pts.size(), land * 7 + g.board.harbors.size() + lh, "%s: sechs Ecken und Gipfelpunkt je Landfeld, Anleger je Hafen, Leuchtturm" % preset)
 		var cs: Dictionary = BoardView.coast_spots(g.board)
 		check(int(cs.lighthouse) >= 0 and cs.boats.size() >= 2, "%s: Leuchtturm und mindestens zwei Fischerboote" % preset)
 		for hx in cs.boats + [cs.lighthouse]:
