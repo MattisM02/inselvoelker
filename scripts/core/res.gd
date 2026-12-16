@@ -12,7 +12,7 @@ const COUNT := 5
 const KEYS: Array[String] = ["wood", "brick", "wool", "grain", "ore"]
 const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Erz"]
 const COLORS: Array[Color] = [
-	Color("#3f6b37"), Color("#a35a3a"), Color("#93ab6e"), Color("#c9a85c"), Color("#7f868e"),
+	Color("#3f6b37"), Color("#a35a3a"), Color("#a9c083"), Color("#d8b96c"), Color("#7f868e"),
 ]
 
 const TERRAIN_RES := {"forest": WOOD, "hills": BRICK, "pasture": WOOL, "fields": GRAIN, "mountains": ORE}

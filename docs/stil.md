@@ -50,8 +50,8 @@ Quelle im Code: `TERRAIN_COLORS` in `scripts/view/board_view.gd`, Muster in `ass
 | --- | --- | --- |
 | Holz | `#3f6b37` | gestapelte Stämme (`res_wood.svg`) |
 | Lehm | `#a35a3a` | Ziegelstapel (`res_brick.svg`) |
-| Wolle | `#93ab6e` | Wollknäuel (`res_wool.svg`) |
-| Getreide | `#c9a85c` | Ähre (`res_grain.svg`) |
+| Wolle | `#a9c083` | Wollknäuel (`res_wool.svg`) |
+| Getreide | `#d8b96c` | Ähre (`res_grain.svg`) |
 | Erz | `#7f868e` | Gesteinsbrocken mit Kristallen (`res_ore.svg`) |
 
 Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
