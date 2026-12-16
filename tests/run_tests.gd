@@ -7,6 +7,8 @@ const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const Sim = preload("res://tests/sim.gd")
+const Bot = preload("res://tests/bot.gd")
+const Evolve = preload("res://tests/evolve.gd")
 const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -58,7 +60,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_board_fits_free_area", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out",
@@ -1481,6 +1483,71 @@ func test_pause_menu() -> void:
 	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
 	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
 	pm.free()
+
+
+# --- Bot-Gewichte ----------------------------------------------------------------
+
+func test_bot_weights() -> void:
+	var d: Dictionary = Bot.default_weights()
+	eq(d.size(), Bot.WEIGHT_SPEC.size(), "alle Gewichte haben einen Standard")
+	for k in Bot.WEIGHT_SPEC:
+		var spec: Array = Bot.WEIGHT_SPEC[k]
+		check(float(spec[1]) <= float(spec[0]) and float(spec[0]) <= float(spec[2]), "Standard %s in den Grenzen" % k)
+	var c: Dictionary = Bot.clamp_weights({"settlement_bias": 99.0, "harbor": -5.0, "unbekannt": 1.0})
+	eq(c.settlement_bias, float(Bot.WEIGHT_SPEC.settlement_bias[2]), "nach oben begrenzt")
+	eq(c.harbor, float(Bot.WEIGHT_SPEC.harbor[1]), "nach unten begrenzt")
+	check(not c.has("unbekannt"), "unbekannte Schlüssel fallen weg")
+	eq(c.res_ore, 1.0, "fehlende Schlüssel = Standard")
+	eq(Bot.load_weights("res://data/gibt_es_nicht.json"), {}, "fehlende Datei = Standard-Bot")
+	# Standardgewichte spielen exakt wie ohne Gewichte (gleiche Partien, gleiche Sieger).
+	var none: Dictionary = Sim.run_games(10, 77, false, "", {})
+	var all_default := {}
+	for id in Sim.PEOPLES:
+		all_default[id] = Bot.default_weights()
+	var same: Dictionary = Sim.run_games(10, 77, false, "", all_default)
+	eq(same.wins, none.wins, "Standardgewichte = bisheriges Verhalten")
+	eq(same.avg_turns, none.avg_turns, "gleiche Zuglängen")
+	# Mutation bleibt in den Grenzen und verändert etwas.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var m: Dictionary = Evolve.mutate(d, 0.3, rng)
+	var changed := false
+	for k in Bot.WEIGHT_SPEC:
+		var spec: Array = Bot.WEIGHT_SPEC[k]
+		check(m[k] >= float(spec[1]) and m[k] <= float(spec[2]), "Mutation %s in den Grenzen" % k)
+		if m[k] != d[k]:
+			changed = true
+	check(changed, "Mutation ändert Gewichte")
+	# Andere Gewichte wirken sich auf das Spiel aus.
+	var odd := all_default.duplicate(true)
+	odd.bergvolk.settlement_bias = 3.0
+	odd.bergvolk.res_ore = 0.0
+	var diff: Dictionary = Sim.run_games(10, 77, false, "", odd)
+	check(diff.avg_turns != none.avg_turns or diff.wins != none.wins, "Gewichte verändern das Spiel")
+	# Die eingecheckte Datei (falls vorhanden) passt zu WEIGHT_SPEC.
+	if FileAccess.file_exists(Bot.WEIGHTS_PATH):
+		var loaded: Dictionary = Bot.load_weights()
+		for id in Sim.PEOPLES:
+			check(loaded.has(id), "bot_weights.json enthält %s" % id)
+	# Sicheres Ersetzen: alte Fassung bleibt erhalten, wenn das Ersetzen scheitert.
+	var dir := "user://test_evolve_replace"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var target := dir + "/w.json"
+	for p in [target, target + ".bak", target + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var defaults := {}
+	for id in Sim.PEOPLES:
+		defaults[id] = Bot.default_weights()
+	check(Evolve.save_weights(defaults, target), "Gewichte gespeichert")
+	var first := FileAccess.get_file_as_string(target)
+	check(not Evolve._replace(dir + "/fehlt.tmp", target, true), "Ersetzen ohne Quelle scheitert")
+	eq(FileAccess.get_file_as_string(target), first, "alte Fassung bleibt bei fehlgeschlagenem Ersetzen")
+	defaults.bergvolk.harbor = 1.5
+	check(Evolve.save_weights(defaults, target), "zweites Speichern")
+	eq(FileAccess.get_file_as_string(target + ".bak"), first, "vorige Fassung liegt als .bak bereit")
+	check(not FileAccess.file_exists(target + ".tmp"), "keine .tmp-Reste")
+	eq(Bot.load_weights(target).bergvolk.harbor, 1.5, "neue Fassung wird geladen")
 
 
 ## Kartenzahl in Menüs („Von wem ziehst du?“): Einzahl bei genau einer Karte (Fehlersuche: „1 Karten“).

@@ -37,7 +37,9 @@ func _initialize() -> void:
 
 
 ## Spielt n Partien. Liefert {games, wins: {people: n}, seat_wins, avg_turns, max_turns, errors: Array[String]}.
-static func run_games(n: int, seed_value := 1, verbose := false, board_preset := "") -> Dictionary:
+## weights: Bot-Gewichte je Volk; null = aus data/bot_weights.json (fehlt sie: Standard-Bot).
+static func run_games(n: int, seed_value := 1, verbose := false, board_preset := "", weights = null) -> Dictionary:
+	var bot_weights: Dictionary = Bot.load_weights() if weights == null else weights
 	var cfg := Game.load_config("res://data/balance.json", board_preset)
 	var per := int(cfg.get("bank_per_resource", 19))
 	var wins := {}
@@ -59,7 +61,7 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 			peoples[j] = t
 		var g = Game.new()
 		g.setup(cfg, peoples, seed_value * 100003 + gi)
-		var bot = Bot.new(seed_value * 31 + gi)
+		var bot = Bot.new(seed_value * 31 + gi, bot_weights)
 		var steps := 0
 		var err := ""
 		while g.phase != Game.Phase.GAME_OVER:
