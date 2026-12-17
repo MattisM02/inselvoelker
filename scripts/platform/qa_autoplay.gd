@@ -119,11 +119,22 @@ func _run() -> void:
 	var w = g.players[g.winner]
 	print("RELEASE_AUTOPLAY OK: Sieg %s (%s) in Runde %d, Punkte %s" % [w.display_name(), "Mensch" if g.winner == 0 else "Computer",
 		g.turn_number, range(g.players.size()).map(func(p): return g.total_vp(p))])
-	# Nach dem Sieg zurück: A führt in die Lobby.
-	await _frames(60)
+	# Nach dem Sieg wie ein Spieler: Siegpause (Brett, „A: Siegtafel“) -> A zeigt die Siegtafel -> A führt zurück.
+	if not gs.in_finale():
+		return _fail("keine Siegpause nach dem Sieg")
 	_press(&"accept")
-	await _frames(60)
-	print("RELEASE_AUTOPLAY Bildschirm nach dem Sieg: ", _main.screen())
+	await _frames(10)
+	if gs.in_finale() or gs.mode != "gameover":
+		return _fail("A in der Siegpause zeigt keine Siegtafel")
+	_press(&"accept")
+	for i in 120:
+		if _main.screen() in ["lobby", "menu"]:
+			break
+		await _frames(1)
+	# Schnelles Spiel kommt aus dem Hauptmenü und kehrt dorthin zurück (menu_return), sonst die Lobby.
+	if _main.screen() not in ["lobby", "menu"]:
+		return _fail("A auf der Siegtafel führt nicht zurück (Bildschirm %s)" % _main.screen())
+	print("RELEASE_AUTOPLAY Siegpause -> Siegtafel -> %s mit je einem A" % _main.screen())
 	get_tree().quit(0)
 
 
