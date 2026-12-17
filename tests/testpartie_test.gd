@@ -808,6 +808,9 @@ func test_trade_panel() -> void:
 		eq([gs._widget.give(), gs._widget.want()], [[1, 0, 0, 0, 0], [0, 0, 0, 2, 1]], "das letzte Angebot bleibt stehen")
 		press(&"accept")
 		eq(asked.size(), 2, "dasselbe Angebot geht nicht noch einmal raus")
+		# Hört ein Computer in diesem Zug nicht mehr zu, zeigt er auch keinen Gegenvorschlag mehr.
+		gs._note_answer("trade_declined", {"from": 0, "to": 2, "reason": Bot.REASON_NO_MORE})
+		check(gs._trade.state.answers[2].counter.is_empty(), "„handelt nicht mehr“: kein Gegenvorschlag")
 		# Gegenvorschlag: vorgegeben, damit der Test nicht an den Werten der Computer hängt.
 		gs._widget._answers[1].counter = {"give": [1, 1, 0, 0, 0], "want": [0, 0, 0, 0, 1]}
 		gs._widget.target = 1
