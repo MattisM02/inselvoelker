@@ -385,6 +385,9 @@ func test_full_game() -> void:
 	check(gs.hud.vp_pulses >= 8, "Siegpunkt-Plakette leuchtet bei Punktgewinn auf (%d×)" % gs.hud.vp_pulses)
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
 	check(gs.in_finale() and gs.view.highlight_count() >= 2, "Siegpause hebt die Gebäude des Siegers hervor")
+	await frames(3)
+	check(gs._party != null and not gs.view.cam_override.is_empty(), "Siegfeier: Kamera fliegt zum Sieger")
+	check(gs.hud.modulate.a == 0.0 and not gs.view._dice.visible, "Siegfeier: Spieloberfläche und Würfel weg")
 	await frames(2)
 	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
@@ -469,6 +472,11 @@ func test_debug_win_and_hotseat() -> void:
 			won += 1
 	eq(gs.view.highlight_count(), won, "Gebäude des Siegers hervorgehoben")
 	press(&"accept")
+	var sums: Array = gs._victory._rows.map(func(r): return int(r.labels[-1].text))
+	eq(sums.max(), 0, "Siegtafel zählt die Punkte von 0 hoch")
+	gs._victory.show_points(99.0)
+	for r in gs._victory._rows:
+		eq(int(r.labels[-1].text), int(r.values[-1]), "nach dem Hochzählen steht die Summe")
 	check(not gs.in_finale() and gs.mode == "gameover", "A in der Siegpause zeigt die Siegtafel")
 	check(gs.hud._overlay.visible and gs.hud._overlay_extra.get_child_count() >= 1, "Siegtafel mit Aufschlüsselung")
 	for i in gs.game.players.size():
