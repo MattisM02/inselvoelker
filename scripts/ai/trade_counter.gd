@@ -1,6 +1,6 @@
 extends RefCounted
 ## Gegenvorschlag eines Computers auf ein abgelehntes Angebot: das ähnlichste Angebot, das er annehmen würde.
-## Was er annimmt, entscheidet weiter allein Bot._fair_trade – hier wird nur gesucht, nicht bewertet.
+## Was er annimmt, entscheidet weiter allein Bot.trade_verdict – hier wird nur gesucht, nicht bewertet.
 
 const Res = preload("res://scripts/core/res.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
@@ -18,7 +18,7 @@ static func find(g, bot, me: int, from: int, give: Array, want: Array) -> Dictio
 	var judge = _judge(bot, me)
 	var need: Array = judge._missing(g.players[me].res, judge._target_cost(g, me))
 	for c in candidates(g.players[from].res, need, give, want).slice(0, MAX_TRIES):
-		if judge._fair_trade(g, me, {"from": from, "to": me, "give": c.give, "want": c.want}):
+		if judge.trade_verdict(g, me, {"from": from, "to": me, "give": c.give, "want": c.want}).yes:
 			return {"give": c.give, "want": c.want}
 	return {}
 

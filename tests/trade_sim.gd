@@ -70,7 +70,7 @@ func _measure(g, judge, s: Dictionary) -> void:
 	give[gi] = 1
 	want[w] = 1
 	var can: Array = [1, 2, 3].filter(func(q): return g.can_afford(q, want))
-	var yes: Array = can.filter(func(q): return judge._fair_trade(g, q, {"from": 0, "to": q, "give": give, "want": want}))
+	var yes: Array = can.filter(func(q): return judge.trade_verdict(g, q, {"from": 0, "to": q, "give": give, "want": want}).yes)
 	s.wishes += 1
 	# Alte Wahl je Angebot: Geben (hin, +1, A), Wollen (hin, +1, A), Partner (hin, A); „Handel öffnen“ zählt beidseits nicht.
 	var pick: int = can[judge.rng.randi() % can.size()]
