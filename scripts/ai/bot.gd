@@ -6,6 +6,7 @@ extends RefCounted
 
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
+const Planner = preload("res://scripts/ai/planner.gd")
 
 const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
 const MAX_ACTIONS_PER_TURN := 40
@@ -51,9 +52,9 @@ const RES_WEIGHT_KEYS: Array[String] = ["res_wood", "res_brick", "res_wool", "re
 const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
 const DEFAULT_LEVEL := "medium"
 ## Fehlerquote je Stufe: so oft wählt der Computer zufällig statt bestmöglich (Bauplatz, Straße,
-## Sturm, Opfer) oder lässt eine Bauchance aus. Schwer spielt ohne Absicht-Fehler mit den
-## trainierten Gewichten (data/bot_weights.json); Leicht nutzt die einfachen Standardgewichte.
-const MISTAKES := {"easy": 0.3, "medium": 0.06, "hard": 0.0}
+## Sturm, Opfer) oder lässt eine Bauchance aus. Schwer macht kaum Fehler, spielt mit den
+## trainierten Gewichten (data/bot_weights.json) und nach Plan (planner.gd); Leicht nutzt die einfachen Standardgewichte.
+const MISTAKES := {"easy": 0.3, "medium": 0.06, "hard": 0.03}
 ## Leicht: mehr Zufall bei der Platzwahl.
 const EASY_NOISE := {"vertex_noise": 4.0, "road_noise": 3.0}
 
@@ -82,6 +83,8 @@ var refusals := {}
 var _asked := {}
 var _rejected := {}
 var _turn_seen := -1
+## Zielbewertung der Stufe Schwer.
+var plan := Planner.new()
 
 
 func _init(seed_value := 0, weights_by_people := {}) -> void:
@@ -143,6 +146,11 @@ func set_levels_from_seats(seats: Array) -> void:
 			levels[i] = lv if is_level(lv) else DEFAULT_LEVEL
 
 
+## Spielt p nach Plan (scripts/ai/planner.gd)?
+func _plans(p: int) -> bool:
+	return levels.get(p, "") == "hard"
+
+
 ## Macht Spieler p diesmal absichtlich einen Fehler? (Ohne Stufe nie; kein Zufallszug, damit sich
 ## Partien ohne Stufen nicht ändern.)
 func _mistake(p: int) -> bool:
@@ -193,6 +201,8 @@ func step(g) -> Dictionary:
 			var best: int = g.steal_candidates[0]
 			if _mistake(g.active):
 				return g.steal(g.steal_candidates[rng.randi_range(0, g.steal_candidates.size() - 1)])
+			if _plans(g.active):
+				return g.steal(_best_victim(g, g.active, g.steal_candidates))
 			for c in g.steal_candidates:
 				if g.public_vp(c) > g.public_vp(best):
 					best = c
@@ -214,7 +224,7 @@ func step(g) -> Dictionary:
 			# Absicht-Fehler: Zug früh beenden, obwohl vielleicht noch etwas ginge.
 			if _mistake(g.active):
 				return g.end_turn()
-			return _main_action(g)
+			return _plan_action(g) if _plans(g.active) else _main_action(g)
 	return {"ok": false, "err": "Bot: nichts zu tun"}
 
 
@@ -288,12 +298,30 @@ func _best_vertex(g, p: int, spots: Array) -> int:
 		return spots[rng.randi_range(0, spots.size() - 1)]
 	var best := -1
 	var best_s := -1.0
+	# Schwer: Rohstoffe, die noch ganz fehlen, zählen extra (auch bei der zweiten Startsiedlung).
+	var fresh: Array = _production(g, p) if _plans(p) else []
 	for v in spots:
 		var s := _vertex_score(g, v, p)
+		if not fresh.is_empty():
+			s += _fresh_bonus(g, v, fresh)
 		if s > best_s:
 			best_s = s
 			best = v
 	return best
+
+
+## Zuschlag für Rohstoffe, die der Spieler (prod = Produktion) noch nicht erzeugt.
+func _fresh_bonus(g, v: int, prod: Array) -> float:
+	var s := 0.0
+	var seen := {}
+	for hi in g.board.vertices[v].hexes:
+		var h = g.board.hexes[hi]
+		if h.land and Res.TERRAIN_RES.has(h.terrain):
+			var r: int = Res.TERRAIN_RES[h.terrain]
+			if prod[r] == 0 and not seen.has(r):
+				seen[r] = true
+				s += plan.k.start_fresh
+	return s
 
 
 ## Kante, deren freies Ende zu einem guten künftigen Bauplatz führt.
@@ -301,6 +329,10 @@ func _best_road(g, p: int) -> int:
 	var spots: Array = g.valid_road_spots(p)
 	if spots.size() > 1 and _mistake(p):
 		return spots[rng.randi_range(0, spots.size() - 1)]
+	if _plans(p) and not g.is_setup():
+		for goal in plan.goals(g, p, self):
+			if goal.kind == "road":
+				return goal.spot
 	var best: int = spots[0] if not spots.is_empty() else -1
 	var best_s := -1.0
 	var reachable := {}
@@ -371,7 +403,8 @@ func _storm_target(g) -> int:
 			if b.player == me:
 				s -= w * _w(g, me, "storm_self")
 			else:
-				s += w * _w(g, me, "storm_opponent") * (1.0 + g.public_vp(b.player) * _w(g, me, "storm_vp"))
+				var threat: float = g.public_vp(b.player) * (plan.k.storm_vp if _plans(me) else _w(g, me, "storm_vp"))
+				s += w * _w(g, me, "storm_opponent") * (1.0 + threat)
 		s += rng.randf() * 0.1
 		if s > best_s:
 			best_s = s
@@ -382,6 +415,17 @@ func _storm_target(g) -> int:
 func _discard_choice(g, p: int, n: int) -> Array:
 	var hand: Array = g.players[p].res.duplicate()
 	var out := Res.empty()
+	if _plans(p):
+		# Was das Ziel nicht braucht, geht zuerst.
+		var target := _target_cost(g, p)
+		for k in n:
+			var pick := 0
+			for r in Res.COUNT:
+				if hand[r] > 0 and (hand[pick] == 0 or hand[r] - target[r] > hand[pick] - target[pick]):
+					pick = r
+			hand[pick] -= 1
+			out[pick] += 1
+		return out
 	for k in n:
 		var top := 0
 		for r in Res.COUNT:
@@ -394,6 +438,9 @@ func _discard_choice(g, p: int, n: int) -> Array:
 
 ## Was der Spieler als Nächstes bauen will (Kosten-Array) oder leer.
 func _target_cost(g, p: int) -> Array:
+	if _plans(p):
+		var gs: Array = plan.goals(g, p, self)
+		return gs[0].cost if not gs.is_empty() else Res.empty()
 	var pl = g.players[p]
 	var settle := _cheapest_settlement_cost(g, p)
 	if _prefers_settlements(g, p) and not settle.is_empty():
@@ -662,6 +709,134 @@ func _main_action(g) -> Dictionary:
 		if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
 			return g.buy_dev()
 	return g.end_turn()
+
+
+## Zug der Stufe Schwer: bestes Ziel bauen; Zweitbestes nur, wenn es das beste nicht verzögert; sonst
+## erst mit Mitspielern, dann mit der Bank darauf hinarbeiten.
+func _plan_action(g) -> Dictionary:
+	var p: int = g.active
+	var pl = g.players[p]
+	var r := _plan_dev(g, p)
+	if not r.is_empty():
+		return r
+	if g.ability_block_reason(p) == "":
+		r = _try_ability(g, p)
+		if r.ok:
+			return r
+	var gs: Array = plan.goals(g, p, self)
+	if gs.is_empty():
+		return g.end_turn()
+	# Fehlt nur noch ein Bau zum Sieg, zählt nichts anderes.
+	var left: int = int(g.cfg.get("win_points", 10)) - g.total_vp(p)
+	for goal in gs:
+		if g.can_afford(p, goal.cost) and ((left <= 1 and goal.kind in ["settlement", "city"]) or (left <= 2 and goal.get("title", false))):
+			return _do_goal(g, goal)
+	var best: Dictionary = gs[0]
+	var prod := _production(g, p)
+	var rates: Array = range(Res.COUNT).map(func(x): return g.trade_rate(p, x))
+	var full: bool = Res.total(pl.res) > g.discard_limit(p)
+	for goal in gs:
+		var pay: Array = g.cost_of(p, "road") if goal.kind == "road" else goal.cost
+		if not g.can_afford(p, pay):
+			continue
+		if goal == best or full:
+			return _do_goal(g, goal)
+		var rest: Array = range(Res.COUNT).map(func(x): return pl.res[x] - pay[x])
+		if Planner.eta(rest, best.cost, prod, rates, g.players.size()) <= best.eta + plan.k.slack:
+			return _do_goal(g, goal)
+	var target: Array = best.cost
+	var need := _missing(pl.res, target)
+	if Res.total(need) == 0:
+		return g.end_turn()
+	if offers_this_turn < MAX_OFFERS.hard:
+		offers_this_turn += 1
+		var t := _find_offer(g, p, target)
+		if not t.is_empty():
+			var w: int = t.want.find(1)
+			_asked = {"from": p, "to": t.to, "want": w, "had": pl.res[w], "turn": g.turn_number}
+			return g.propose_trade(t.to, t.give, t.want)
+	# Bank: was am seltensten kommt, zuerst; gegeben wird, wovon am meisten übrig ist.
+	var want := -1
+	for x in Res.COUNT:
+		if need[x] > 0 and g.bank[x] > 0 and (want < 0 or prod[x] < prod[want]):
+			want = x
+	var give := -1
+	for x in Res.COUNT:
+		if pl.res[x] - target[x] >= rates[x] and (give < 0 or pl.res[x] - target[x] - rates[x] > pl.res[give] - target[give] - rates[give]):
+			give = x
+	if want >= 0 and give >= 0:
+		return g.bank_trade(give, want)
+	return g.end_turn()
+
+
+func _do_goal(g, goal: Dictionary) -> Dictionary:
+	match goal.kind:
+		"settlement":
+			return g.build_settlement(goal.spot)
+		"city":
+			return g.build_city(goal.spot)
+		"road":
+			return g.build_road(goal.spot)
+	return g.buy_dev()
+
+
+## Opfer für Sturm und Kaperfahrt: wer vorne liegt, dazu die Aussicht auf eine brauchbare Karte.
+func _best_victim(g, p: int, from: Array) -> int:
+	var need := _missing(g.players[p].res, _target_cost(g, p))
+	var best: int = from[0]
+	var best_s := -1.0
+	for c in from:
+		var useful := 0
+		for r in Res.COUNT:
+			if need[r] > 0:
+				useful += g.players[c].res[r]
+		var s: float = g.public_vp(c) + plan.k.victim_card * useful / maxi(1, g.players[c].card_count())
+		if s > best_s:
+			best_s = s
+			best = c
+	return best
+
+
+## Entwicklungskarten der Stufe Schwer: Monopol und Fund, wenn sie das Ziel fertig machen oder viel bringen,
+## Wächter sofort (Sturm, Karte, Stärkste Wache), Wegebau für ein Straßenziel.
+func _plan_dev(g, p: int) -> Dictionary:
+	var playable: Array = g.playable_dev_types(p)
+	if playable.is_empty():
+		return {}
+	var gs: Array = plan.goals(g, p, self)
+	var target: Array = gs[0].cost if not gs.is_empty() else Res.empty()
+	var need := _missing(g.players[p].res, target)
+	var lack := Res.total(need)
+	if playable.has("monopoly"):
+		var best := 0
+		var best_s := 0.0
+		for r in Res.COUNT:
+			var n := 0
+			for o in g.players:
+				if o.index != p:
+					n += o.res[r]
+			var s := n + 1.0 * mini(n, need[r])
+			if s > best_s:
+				best_s = s
+				best = r
+		if best_s >= plan.k.monopoly:
+			return g.play_dev("monopoly", {"res": best})
+	if playable.has("discovery") and lack > 0 and lack <= 2:
+		var picks: Array = []
+		for r in Res.COUNT:
+			for i in need[r]:
+				picks.append(r)
+		if picks.size() < 2:
+			picks.append(Res.ORE)
+		var res: Dictionary = g.play_dev("discovery", {"res": picks})
+		if res.ok:
+			return res
+	if playable.has("guard"):
+		return g.play_dev("guard")
+	if playable.has("road_building") and g.players[p].roads_left > 0 and not g.valid_road_spots(p).is_empty() \
+			and gs.any(func(x): return x.kind == "road"):
+		return g.play_dev("road_building")
+	return {}
 
 
 func _try_dev(g, p: int, playable: Array) -> Dictionary:

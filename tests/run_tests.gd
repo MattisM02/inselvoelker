@@ -82,9 +82,9 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_bot_targeted_offers",
+		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_accessibility_options",
@@ -1828,9 +1828,13 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c != a._ambient and c != a._gull and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
+	eq(a._ambient.bus, Settings.BUS_AMBIENT, "Meer und Wind auf dem Umgebungs-Bus")
+	check(ResourceLoader.exists(AudioScript.AMBIENT_LOOP) and ResourceLoader.exists(AudioScript.AMBIENT_GULL), "Umgebungsgeräusche vorhanden")
+	eq(Settings.sanitize({"ambient": 99, "vibration": "ja"}).ambient, Settings.VOLUME_MAX, "Umgebung begrenzt")
+	eq(Settings.sanitize({"vibration": "ja"}).vibration, true, "Vibration: falscher Typ -> Standard an")
 	eq(str(AudioServer.get_bus_send(AudioServer.get_bus_index(a._music.bus))), Settings.BUS_MUSIC, "Musik läuft über den Musik-Bus (Optionen-Lautstärke)")
 	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
 	Settings.apply_audio({"music": 5, "sfx": 0})
@@ -1990,21 +1994,36 @@ func test_options_list() -> void:
 	eq(o.values.music, 0, "nicht unter 0")
 	o.handle(&"down")
 	o.handle(&"down")
-	eq(o.current_row(), "open_res", "dritte Zeile: Rohstoffe offen")
+	eq(o.current_row(), "ambient", "dritte Zeile: Umgebung")
+	eq(o.value_text("ambient"), "⯇ 6 / 10 ⯈", "Umgebung Standard 6")
+	o.handle(&"down")
+	eq(o.current_row(), "vibration", "vierte Zeile: Vibration")
+	eq(o.value_text("vibration"), "⯇ an ⯈", "Vibration Standard an")
+	o.handle(&"accept")
+	eq(o.values.vibration, false, "A schaltet Vibration aus")
+	o.handle(&"accept")
+	o.handle(&"down")
+	eq(o.current_row(), "open_res", "fünfte Zeile: Rohstoffe offen")
 	eq(o.value_text("open_res"), "⯇ an ⯈", "Standard an")
 	o.handle(&"accept")
 	o.handle(&"accept")
 	eq(o.values.open_res, true, "A schaltet um und zurück")
 	o.handle(&"down")
-	eq(o.current_row(), "hold_to_show", "vierte Zeile")
+	eq(o.current_row(), "hold_to_show", "sechste Zeile")
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
+	o.handle(&"down")
+	eq(o.current_row(), "yield_table", "siebte Zeile: Ertragstafel")
+	eq(o.value_text("yield_table"), "⯇ nur bei Sturm ⯈", "Ertragstafel: Standard nur bei Sturm")
+	o.handle(&"right")
+	eq(o.value_text("yield_table"), "⯇ nie ⯈", "Ertragstafel: weiter")
+	o.handle(&"left")
 	# Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht in den Optionen.
 	check(not ("board" in o.rows) and not ("bot_speed" in o.rows), "Optionen ohne Brettgröße und Tempo")
 	check(not ("quit" in o.rows) and not ("credits" in o.rows), "ohne Beenden; Mitwirkende nur in den Optionen des Hauptmenüs")
 	o.handle(&"down")
 	eq(o.current_row(), "keys", "nach den Karten: Tastenbelegung")
-	for k in 5:
+	for k in 8:
 		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
@@ -2099,8 +2118,8 @@ func test_pause_menu() -> void:
 	var changed := [{}]
 	pm.options_changed.connect(func(v: Dictionary): changed[0] = v)
 	var open_before := bool(pm._widget.values.open_res)
-	pm.handle(&"down")
-	pm.handle(&"down")
+	for k in 4:
+		pm.handle(&"down")
 	eq(pm._widget.current_row(), "open_res", "Optionen: Zeile Rohstoffe offen")
 	pm.handle(&"accept")
 	pm.handle(&"back")
@@ -2955,6 +2974,63 @@ func test_palette_contrast() -> void:
 	check(not tut.contains("(Farbe Orange)"), "Tutorial nennt keine fest verdrahtete Volksfarbe")
 
 
+## Farbe, wie sie bei voll ausgeprägter Farbsehschwäche erscheint (Machado u. a. 2009, linear gerechnet).
+func _cvd(c: Color, m: Array) -> Color:
+	var l := c.srgb_to_linear()
+	var v := Vector3(l.r, l.g, l.b)
+	return Color(clampf(m[0].dot(v), 0, 1), clampf(m[1].dot(v), 0, 1), clampf(m[2].dot(v), 0, 1)).linear_to_srgb()
+
+
+## Volksfarben bleiben auch bei Rot-, Grün- und Blauschwäche paarweise trennbar (früher Purpur/Königsblau: ΔE 8).
+func test_people_colors_cvd() -> void:
+	var kinds := {
+		"normal": [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		"Rotschwäche": [Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)],
+		"Grünschwäche": [Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.01182, 0.04294, 0.968881)],
+		"Blauschwäche": [Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.3039)],
+	}
+	var peoples: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json")).peoples
+	var ids := peoples.keys()
+	for k in kinds:
+		for i in ids.size():
+			for j in range(i + 1, ids.size()):
+				var de := _lab(_cvd(Color(peoples[ids[i]].color), kinds[k])).distance_to(_lab(_cvd(Color(peoples[ids[j]].color), kinds[k])))
+				check(de >= 20.0, "%s: %s und %s mindestens ΔE 20 (ist %.1f)" % [k, ids[i], ids[j], de])
+	check(Settings.defaults().piece_symbols, "Volkssymbole auf Figuren sind standardmäßig an")
+	# Wappenfeld der Waldläufer in Volksfarbe.
+	var img := (load("res://assets/ui/wappen_waldlaeufer.png") as Texture2D).get_image()
+	check(_lab(img.get_pixel(100, 80)).distance_to(_lab(Color(peoples.waldlaeufer.color))) < 8.0, "Wappen der Waldläufer in Volksfarbe")
+
+
+## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.
+func test_master_limiter() -> void:
+	var layout: AudioBusLayout = load("res://default_bus_layout.tres")
+	var fx = layout.get("bus/0/effect/0/effect")
+	check(fx is AudioEffectHardLimiter, "Master hat einen Begrenzer")
+	if fx is AudioEffectHardLimiter:
+		check(fx.ceiling_db <= -0.5 and fx.pre_gain_db == 0.0, "Grenze knapp unter 0 dB, keine Anhebung")
+	check(AudioServer.get_bus_effect_count(0) == 1 and AudioServer.is_bus_effect_enabled(0, 0), "Begrenzer aktiv")
+
+
+## „Spiel laden“: Tastenhinweise nur in der Fußzeile, passend zum Platz; auf der Tafel nur Rückfragen.
+func test_save_slots_hints() -> void:
+	var v = load("res://scripts/ui/save_slots_view.gd").new()
+	v.infos = [{"slot": 1, "status": "empty"}, {"slot": 2, "status": "broken", "err": ""}]
+	var cmds := func() -> Array: return v.key_hints().map(func(p): return p[0])
+	v._render()
+	eq(cmds.call(), [&"back"], "freier Platz: nur Zurück")
+	v.handle(&"right")
+	eq(cmds.call(), [&"x", &"back"], "beschädigter Platz: löschen, nicht laden")
+	eq(v._hint.text, "", "keine zweite Tastenzeile auf der Tafel")
+	v.handle(&"x")
+	eq(v._hint.text, "Platz 2 wirklich löschen?", "Rückfrage ohne Tastennamen")
+	eq(cmds.call(), [&"accept", &"back"], "Rückfrage: Löschen oder Abbrechen")
+	v.handle(&"back")
+	v.infos[1] = {"slot": 2, "status": "ok"}
+	eq(cmds.call(), [&"accept", &"x", &"back"], "Spielstand: laden, löschen, zurück")
+	v.free()
+
+
 ## Fester Stil Low-Poly (Mattis, 16.12.): facettierte Flächen, wenige Büsche, kein Tilt-Shift, warmes tiefes
 ## Licht mit Dunst und sanftem Bloom; alte Einstellung „stil“ aus dem Prototyp wird beim Laden verworfen.
 func test_stil_lowpoly() -> void:
@@ -3756,6 +3832,57 @@ func test_fx() -> void:
 	_fx_run(fx, 1.3)
 	check(not seq.busy and done[0] == 2, "Computer: nach ~3 s von selbst weiter")
 	seq.auto_confirm = -1.0
+
+	# Kurze Anzeige: fremder Wurf ohne Tafel; bekommt kein Mensch etwas, deutlich kürzer.
+	seq.table_mode = "storm"
+	seq.quiet_scale = 0.25
+	var tables: int = int(stg.started.get("table", 0))
+	var secs := {}
+	for who in [0, 3]:
+		seq.watchers = [who]
+		g.event.emit("rolled", {"player": 1, "dice": [1, 1], "sum": num})
+		g.event.emit("produced", {"gains": gains2})
+		eq(seq._quiet, who == 3, "Kurz: ruhig nur ohne Ertrag für Menschen (%d)" % who)
+		var run := 0.0
+		while seq.busy and run < 20.0:
+			_fx_run(fx, 0.05)
+			run += 0.05
+		secs[who] = run
+	check(secs[3] < 1.0 and secs[3] < secs[0] * 0.5, "Kurz: fremder Ertrag ohne eigene Karten unter 1 s (%.2f / %.2f)" % [secs[3], secs[0]])
+	eq(int(stg.started.get("table", 0)), tables, "Kurz: keine Tafel bei fremden Würfen")
+	eq(done[0], 4, "Kurz: meldet trotzdem das Ende")
+	# Eine 7: Tafel nur, wenn ein Mensch abwerfen muss.
+	seq._sum = 7
+	seq._discards = {1: 4}
+	check(not seq._wants_table(), "Kurz: fremde 7 ohne abwerfenden Menschen ohne Tafel")
+	seq._discards = {3: 4}
+	check(seq._wants_table(), "Kurz: Mensch wirft ab, Tafel kommt")
+	seq.table_mode = "never"
+	check(not seq._wants_table(), "Nie: keine Tafel")
+	seq.table_mode = "storm"
+	seq._discards = {}
+	seq.watchers = [1]
+	check(seq._wants_table(), "Kurz: eigene 7 mit Tafel")
+	# Der Sturm sperrt ein Feld mit dem Gebäude eines Menschen: Tafel erklärt, warum nichts kam.
+	seq._sum = num
+	seq._blocked = hi
+	var corner: int = g.board.hexes[hi].vertices[0]
+	var had = g.buildings.get(corner)
+	g.buildings[corner] = {"player": 1, "city": false}
+	seq._jobs = {}
+	check(seq._wants_table(), "Kurz: Sturm sperrt eigenes Feld, Tafel kommt")
+	seq._jobs = {hi: [[corner, 1, r]]}
+	check(not seq._wants_table(), "Kurz: Waldläufer erntet trotzdem, keine Tafel")
+	if had == null:
+		g.buildings.erase(corner)
+	else:
+		g.buildings[corner] = had
+	seq._jobs = {}
+	seq._blocked = -1
+	seq.table_mode = "always"
+	done[0] = 2
+	seq.quiet_scale = 1.0
+	seq.watchers = []
 
 	# Sturmfeld: nach den Treffern dunkel mit Hinweis; kein Ertrag steht in der Tafel.
 	g.storm_hex = hi
@@ -4801,6 +4928,20 @@ func test_bot_fair_trade() -> void:
 
 ## Computer fragen gezielt: nur wer den Wunsch übrig hat und das Angebotene braucht, nie den Führenden,
 ## nach einer Absage eine Runde lang nicht wieder.
+## Schwer zählt die Stärkste Wache als Ziel: fehlende Wächter, auch gegen einen Halter.
+func test_bot_planner_guard() -> void:
+	var Planner = preload("res://scripts/ai/planner.gd")
+	var g = fresh(24)
+	eq(Planner.guards_missing(g, 0), 3, "anfangs fehlen 3")
+	g.players[0].played_guards = 1
+	g.players[0].dev_cards.append({"type": "guard", "turn": 0})
+	eq(Planner.guards_missing(g, 0), 1, "gespielte und Handkarten zählen")
+	g.players[1].played_guards = 3
+	g.largest_army_holder = 1
+	eq(Planner.guards_missing(g, 0), 2, "Halter muss übertroffen werden")
+	eq(Planner.guards_missing(g, 1), 0, "Halter braucht keine")
+
+
 func test_bot_targeted_offers() -> void:
 	var offers := 0
 	for gi in 6:
@@ -4916,6 +5057,15 @@ func test_i18n() -> void:
 	eq(I18n.english("Y: Name ändern  ·  B: zurück"), "Y: change name  ·  B: back", "Trenner mit doppeltem Leerraum")
 	eq(I18n.english("Ertrag: Spieler 1 – Bergvolk: 1 Getreide, 2 Holz; Computer – Waldläufer: 1 Erz"),
 		"Yield: Player 1 – Highlanders: 1 Grain, 2 Wood; Computer – Rangers: 1 Ore", "Ertragszeile im Protokoll")
+	# Fertige Sätze, nicht nur Einträge: Vorzeichen bleibt, wie es ist, Verben passen zu Volksnamen in der Mehrzahl.
+	for pair in [["2 SP", "2 VP"], ["+2 SP", "+2 VP"], ["-1 SP", "-1 VP"], ["Bergvolk gewinnt!", "Highlanders win!"],
+			["Handelsliga gewinnt!", "Trade League wins!"], ["Anna – Bergvolk gewinnt!", "Anna – Highlanders wins!"],
+			["Computer – Waldläufer würfelt 6 + 5 = 11.", "Computer – Rangers rolls 6 + 5 = 11."],
+			["Waldläufer überlegt …", "Rangers are thinking …"], ["Seefahrerbund hat jetzt die Stärkste Wache (3).", "Seafarers now have the Strongest Guard (3)."],
+			["Handel: Handelsliga gibt 1 Holz, Bergvolk gibt 1 Erz.", "Trade: Trade League gives 1 Wood, Highlanders give 1 Ore."]]:
+		eq(I18n.english(pair[0]), pair[1], "fertiger Satz")
+	for de in table:
+		check(not "{" in str(table[de]) and not "|" in str(table[de]), "kein Platzhalter {…|…} im Text: %s" % de)
 	for t in CreditsView.all_texts():
 		check(I18n.english(t) != "", "Abspann übersetzt: %s" % t)
 	# Umschalten: ein Label zeigt sofort die andere Sprache.
