@@ -100,6 +100,14 @@ func _measure() -> void:
 	print("Kameraflug: ", await _frames_while(func(): return gs.mode == "flight"))
 	var until := Time.get_ticks_msec() + 2000
 	print("Partie:     ", await _frames_while(func(): return Time.get_ticks_msec() < until))
+	if gs.intro != null:
+		gs.intro.queue_free()
+		gs.intro = null
+	_populate(gs.game, 0)
+	gs.view.sync(gs.game)
+	await _wait(0.5)
+	gs._show_game_over()
+	print("Siegfeier:  ", await _frames_while(func(): return gs.in_finale()))
 
 
 func _frames_while(cond: Callable) -> String:
