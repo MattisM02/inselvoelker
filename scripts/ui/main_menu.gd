@@ -28,6 +28,7 @@ const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
+const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
 const NewGameSetup = preload("res://scripts/ui/new_game_setup.gd")
 
 ## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
@@ -52,7 +53,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "new", "options", "credits", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
+## "main", "new", "options", "credits", "achievements", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -171,7 +172,7 @@ func _set_widget(w: Control) -> void:
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
-		_title_box.visible = page not in ["options", "credits"]
+		_title_box.visible = page not in ["options", "credits", "achievements"]
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_box)
@@ -340,6 +341,9 @@ func _show_options(select := "") -> void:
 	o.credits_requested.connect(func(values: Dictionary):
 		settings = values
 		_show_credits())
+	o.achievements_requested.connect(func(values: Dictionary):
+		settings = values
+		_show_achievements())
 	_set_widget(o)
 	_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
 
@@ -351,6 +355,15 @@ func _show_credits() -> void:
 	c.closed.connect(func(): _show_options("credits"))
 	_set_widget(c)
 	_set_hints([[&"up", "Blättern"], [&"back", "Zurück"]])
+
+
+## „Erfolge & Statistik“ (aus den Optionen); A oder B führt zurück in die Optionen.
+func _show_achievements() -> void:
+	page = "achievements"
+	var v = AchievementsView.new()
+	v.closed.connect(func(): _show_options("achievements"))
+	_set_widget(v)
+	_set_hints([[&"left", "Seite wechseln"], [&"up", "Blättern"], [&"back", "Zurück"]])
 
 
 func _show_quit() -> void:
