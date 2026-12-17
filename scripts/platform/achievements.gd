@@ -5,6 +5,7 @@ extends RefCounted
 ## Erfolge zählen nur für Menschen; nach Testhilfen (Rohstoffe geben, Sofortsieg) zählt die Partie nicht mehr.
 
 const SteamLayer = preload("res://scripts/platform/steam.gd")
+const PlayerStats = preload("res://scripts/core/player_stats.gd")
 
 ## [Kennung, Name, Beschreibung]; Spielertexte auf Deutsch (übersetzt über TranslationServer).
 const LIST: Array = [
@@ -76,7 +77,7 @@ class Tracker:
 	var _options: Dictionary
 	## Nach Testhilfen zählt die Partie nicht mehr.
 	var tainted := false
-	## In dieser Partie neu freigeschaltet (für Tests und eine spätere Anzeige).
+	## In dieser Partie neu freigeschaltet (Siegtafel).
 	var unlocked_now: Array = []
 
 	func _init(g, is_human: Callable, options := {}) -> void:
@@ -144,8 +145,12 @@ class Tracker:
 		for i in game.players.size():
 			if _human(i):
 				any_human = true
+		var rounds := ceili(float(game.turn_number) / maxf(1.0, float(game.players.size())))
 		if any_human:
 			_give("FINISH_GAME")
+			if not tainted:
+				var mine: Array = game.players.filter(func(q): return _human(q.index)).map(func(q): return str(q.people_id))
+				PlayerStats.record(mine, str(game.players[p].people_id), rounds)
 		if not _human(p):
 			return
 		_give("FIRST_WIN")
@@ -156,6 +161,5 @@ class Tracker:
 			_give("ALL_PEOPLES")
 		if str(_options.get("board", "")) == "riesig":
 			_give("BIG_BOARD")
-		var rounds := ceili(float(game.turn_number) / maxf(1.0, float(game.players.size())))
 		if game.turn_number > 0 and rounds <= FAST_ROUNDS:
 			_give("FAST_WIN")

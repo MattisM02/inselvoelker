@@ -7,6 +7,8 @@ extends PanelContainer
 signal closed(settings: Dictionary)
 ## Nur mit show_credits: „Mitwirkende“ gewählt (Optionen sind dann schon gespeichert).
 signal credits_requested(settings: Dictionary)
+## Nur mit show_credits: „Erfolge & Statistik“ gewählt (ebenso gespeichert).
+signal achievements_requested(settings: Dictionary)
 
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -56,6 +58,7 @@ const LABELS := {
 	"fps_limit": "Bildratenlimit",
 	"ui_scale": "UI-Größe",
 	"back": "Zurück",
+	"achievements": "Erfolge & Statistik",
 	"credits": "Mitwirkende",
 }
 ## Je Zeile: Erklärung (darf leer sein) und Tastenhinweis in der Grundschreibweise (als Tastenbilder).
@@ -82,6 +85,7 @@ const HINTS := {
 	"fps_limit": ["Höchstens so viele Bilder pro Sekunde; spart Strom.", "Links/Rechts: wechseln"],
 	"ui_scale": ["Größe von Schrift, Knöpfen und Tafeln.", "Links/Rechts: kleiner / größer"],
 	"back": ["", "A: speichern und zurück"],
+	"achievements": ["Freigeschaltete Erfolge, dazu Partien, Siege und schnellster Sieg je Volk.", "A: öffnen"],
 	"credits": ["Wer an Inselvölker mitgewirkt hat.", "A: öffnen"],
 }
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
@@ -101,7 +105,7 @@ var _first := 0
 var _capturing: StringName = &""
 ## Aktuelle Seite: "main", "display" oder "keys".
 var page := "main"
-## Zeilen dieser Liste; mit show_credits kommt „Mitwirkende“ vor „Zurück“ dazu (Hauptmenü).
+## Zeilen dieser Liste; mit show_credits kommen „Erfolge & Statistik“ und „Mitwirkende“ vor „Zurück“ dazu (Hauptmenü).
 var rows: Array = ROWS.duplicate()
 var show_credits := false:
 	set(v):
@@ -154,6 +158,7 @@ func _set_rows() -> void:
 	else:
 		rows = ROWS.duplicate()
 		if show_credits:
+			rows.insert(rows.size() - 1, "achievements")
 			rows.insert(rows.size() - 1, "credits")
 
 
@@ -220,6 +225,10 @@ func handle(cmd: StringName) -> void:
 			if current_row() == "credits":
 				_save()
 				credits_requested.emit(values.duplicate())
+				return
+			if current_row() == "achievements":
+				_save()
+				achievements_requested.emit(values.duplicate())
 				return
 			_change(1)
 		&"back":
