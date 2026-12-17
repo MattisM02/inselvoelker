@@ -14,12 +14,17 @@ const Res = preload("res://scripts/core/res.gd")
 const TURN_CAP := 1000
 const STEP_CAP := 200000
 
+## Zum Ausprobieren: --plan=pip:0.2,wait:1 überschreibt Planner.DEFAULTS.
+static var plan_over := {}
+
 
 func _initialize() -> void:
 	var opt := {"games": "600", "players": "4", "levels": "medium", "board": "standard", "seed": "1"}
 	for a in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = a.trim_prefix("--").split("=")
 		opt[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	for e in str(opt.get("plan", "")).split(",", false):
+		plan_over[e.get_slice(":", 0)] = float(e.get_slice(":", 1))
 	var r := run(int(opt.games), int(opt.players), Array(str(opt.levels).split(",")), str(opt.board), int(opt.seed), opt.has("exploit"))
 	print(format(r, str(opt)))
 	quit(0 if r.errors.is_empty() else 1)
@@ -79,6 +84,7 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 		lv.append(levels[(i + gi) % levels.size()])
 		seats.append({"bot": true, "level": lv[i]})
 	bot.set_levels_from_seats(seats)
+	bot.plan.k.merge(plan_over, true)
 	var count := {}
 	var on_event := func(kind: String, d: Dictionary):
 		match kind:
