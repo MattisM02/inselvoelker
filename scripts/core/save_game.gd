@@ -9,15 +9,18 @@ const HexBoard = preload("res://scripts/core/hex_board.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const Res = preload("res://scripts/core/res.gd")
 
-## Version des Zustandsformats. Ältere oder neuere Stände gelten als nicht ladbar (Platz „beschädigt“).
-const VERSION := 1
+## Version des Zustandsformats. Ältere Stände wandelt upgrade() schrittweise um; neuere sind nicht ladbar.
+## Neues oder geändertes Feld in GAME_FIELDS/PLAYER_FIELDS? VERSION erhöhen, Schritt in _STEPS ergänzen und
+## einen Stand der neuen Version unter tests/spielstaende/ einfrieren (test_save_versions prüft alle).
+##   1: 0.9 (16.12.2026), anfangs ohne player_name · 2: player_name immer vorhanden
+const VERSION := 2
 
 ## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players); dieselben Listen
 ## nutzt Rückgängig (game.gd).
 const GAME_FIELDS: Array[String] = Game.STATE_FIELDS
 const PLAYER_FIELDS: Array[String] = Game.PLAYER_STATE_FIELDS
-## Felder, die ältere Spielstände noch nicht kennen (fehlen = Standardwert, z. B. Name "").
-const OPTIONAL_PLAYER_FIELDS: Array[String] = ["player_name"]
+## Umwandlung je Version: Schritt N macht aus Version N die Version N + 1 (ändert das Wörterbuch).
+static var _STEPS := {1: _from_1}
 
 
 ## Zustand der Partie als Wörterbuch (nur Grundtypen).
@@ -48,9 +51,32 @@ static func board_to_dict(b) -> Dictionary:
 	}
 
 
-## Baut eine Partie aus einem Zustand. cfg = balance.json (mit aufgelöstem Brett). Liefert {game, err}.
+## Zustand einer älteren Version in die aktuelle umwandeln (Kopie). {} bei unbekannter oder neuerer Version.
+static func upgrade(state: Dictionary) -> Dictionary:
+	var v := int(state.get("version", -1))
+	if v == VERSION:
+		return state
+	var d := state.duplicate(true)
+	while v != VERSION:
+		if not _STEPS.has(v):
+			return {}
+		_STEPS[v].call(d)
+		v += 1
+		d.version = v
+	return d
+
+
+static func _from_1(d: Dictionary) -> void:
+	for pd in d.get("players", []):
+		if pd is Dictionary and not pd.has("player_name"):
+			pd["player_name"] = ""
+
+
+## Baut eine Partie aus einem Zustand (auch aus älteren Versionen). cfg = balance.json (mit aufgelöstem
+## Brett). Liefert {game, err}.
 static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
-	if int(d.get("version", -1)) != VERSION:
+	d = upgrade(d)
+	if d.is_empty():
 		return {"game": null, "err": "Unbekannte Version des Spielstands."}
 	var g = Game.new()
 	g.cfg = cfg
@@ -65,8 +91,6 @@ static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
 		var p := PlayerState.new()
 		for f in PLAYER_FIELDS:
 			if not pd.has(f):
-				if f in OPTIONAL_PLAYER_FIELDS:
-					continue
 				return {"game": null, "err": "Spielerdaten unvollständig."}
 			if typeof(pd[f]) != typeof(p.get(f)) and not (pd[f] is Array and p.get(f) is Array):
 				return {"game": null, "err": "Spielerdaten fehlerhaft (%s)." % f}
