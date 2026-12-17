@@ -38,7 +38,7 @@ func _init() -> void:
 	box.add_child(_row)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", 20)
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(20))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(_hint)
 
@@ -158,7 +158,7 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	var head := Label.new()
 	head.text = "Platz %d" % int(info.slot)
 	head.add_theme_font_override("font", UITheme.font_bold())
-	head.add_theme_font_size_override("font_size", 22)
+	head.add_theme_font_size_override("font_size", UITheme.fs(22))
 	head.add_theme_color_override("font_color", UITheme.GOLD if selected else UITheme.PARCHMENT)
 	box.add_child(head)
 	match str(info.status):
@@ -196,13 +196,13 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		who.clip_text = true
 		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		who.custom_minimum_size.x = 52
-		who.add_theme_font_size_override("font_size", 14)
+		who.add_theme_font_size_override("font_size", UITheme.fs(14))
 		who.add_theme_color_override("font_color", UITheme.GOLD if not bot else UITheme.PARCHMENT_DIM)
 		cell.add_child(who)
 		var vp := Label.new()
 		vp.text = "%d SP" % int(p.get("vp", 0))
 		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vp.add_theme_font_size_override("font_size", 15)
+		vp.add_theme_font_size_override("font_size", UITheme.fs(15))
 		vp.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		cell.add_child(vp)
 		crests.add_child(cell)
@@ -213,12 +213,12 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	box.add_child(preview)
 	var turn := Label.new()
 	turn.text = "Zug %d" % int(meta.get("turn", 0))
-	turn.add_theme_font_size_override("font_size", 19)
+	turn.add_theme_font_size_override("font_size", UITheme.fs(19))
 	turn.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(turn)
 	var when := Label.new()
 	when.text = date_text(int(info.saved_at))
-	when.add_theme_font_size_override("font_size", 16)
+	when.add_theme_font_size_override("font_size", UITheme.fs(16))
 	when.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(when)
 	return card
@@ -230,7 +230,7 @@ func _center_label(text: String, col: Color) -> Label:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_font_size_override("font_size", UITheme.fs(24))
 	l.add_theme_color_override("font_color", col)
 	return l
 

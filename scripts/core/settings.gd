@@ -4,6 +4,9 @@ extends RefCounted
 ##          var s := Settings.load_settings()   # fehlende/kaputte Werte -> Standard
 ##          Settings.save_settings(s)
 
+const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
+const UIThemeScript = preload("res://scripts/ui/ui_theme.gd")
+
 const PATH := "user://settings.cfg"
 const SECTION := "optionen"
 ## Lautstärke in Stufen 0..VOLUME_MAX (0 = stumm).
@@ -23,6 +26,8 @@ const RESOLUTIONS: Array = ["1280x720", "1600x900", "1920x1080", "2560x1440", "3
 const FPS_LIMITS: Array = [30, 60, 120, 144, 0]
 ## Größe der Bedienoberfläche in Prozent.
 const UI_SCALES: Array = [90, 100, 110, 125]
+## Schriftgröße (Barrierefreiheit) in Prozent der normalen Größe.
+const TEXT_SIZES: Array = [100, 115, 130]
 ## Sprache: [Wert, Anzeigename]; "auto" = Systemsprache (Deutsch, sonst Englisch).
 const LANGUAGES: Array = [["auto", "Systemsprache"], ["de", "Deutsch"], ["en", "English"]]
 
@@ -39,11 +44,18 @@ const DEFAULTS := {
 	"fps_limit": 0,
 	"ui_scale": 100,
 	"language": "auto",
+	"text_size": 100,
+	## Kleine Volkssymbole auf Siedlungen, Städten und Straßen (Hilfe bei Farbsehschwäche).
+	"piece_symbols": false,
+	## Bewegung reduzieren: Umgebung steht still, Effekte ohne Wackeln (BoardView.set_calm(0)).
+	"reduce_motion": false,
+	## Geänderte Tastaturbelegung {Befehl: Keycode}; leer = Grundbelegung.
+	"keys": {},
 }
 
 
 static func defaults() -> Dictionary:
-	return DEFAULTS.duplicate()
+	return DEFAULTS.duplicate(true)
 
 
 ## Bringt beliebige Werte in einen gültigen Zustand (falsche Typen/Bereiche -> Standard bzw. begrenzt).
@@ -69,9 +81,20 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.language = raw.language
 	if typeof(raw.get("vsync")) == TYPE_BOOL:
 		s.vsync = raw.vsync
-	for key in ["fps_limit", "ui_scale"]:
+	for key in ["piece_symbols", "reduce_motion"]:
+		if typeof(raw.get(key)) == TYPE_BOOL:
+			s[key] = raw[key]
+	if typeof(raw.get("keys")) == TYPE_DICTIONARY:
+		var used := {}
+		for cmd in raw.keys:
+			var code = raw.keys[cmd]
+			if InputRouterScript.PRIMARY.has(StringName(str(cmd))) and (typeof(code) == TYPE_INT or typeof(code) == TYPE_FLOAT) \
+					and int(code) > 0 and not int(code) in InputRouterScript.FIXED_KEYS and not used.has(int(code)):
+				used[int(code)] = true
+				s.keys[str(cmd)] = int(code)
+	for key in ["fps_limit", "ui_scale", "text_size"]:
 		var v = raw.get(key)
-		var allowed: Array = FPS_LIMITS if key == "fps_limit" else UI_SCALES
+		var allowed: Array = FPS_LIMITS if key == "fps_limit" else (UI_SCALES if key == "ui_scale" else TEXT_SIZES)
 		if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) in allowed:
 			s[key] = int(v)
 	return s
@@ -164,6 +187,7 @@ static func cycle(list: Array, current, step: int):
 static func apply_display(s: Dictionary) -> void:
 	var c := sanitize(s)
 	Engine.max_fps = int(c.fps_limit)
+	UIThemeScript.text_scale = float(c.text_size) / 100.0
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = float(c.ui_scale) / 100.0

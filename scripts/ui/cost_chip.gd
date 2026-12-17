@@ -55,7 +55,7 @@ func _draw() -> void:
 	draw_arc(r.get_center(), px * 0.5 - 0.75, 0.0, TAU, 24, UITheme.INK, 1.5, true)
 	SymbolIcon.draw_symbol(self, "res:%d" % res, r.grow(-px * 0.14), Color(1, 1, 1, 0.45) if short else Color.WHITE)
 	var font := UITheme.font_bold()
-	var fs := int(px * 0.72)
+	var fs := maxi(UITheme.MIN_FONT, int(px * 0.72))  # Steam Deck: Ziffern ab 14 px
 	var text := str(need) if need > 1 else ""
 	var col := UITheme.PARCHMENT.darkened(0.35) if short else UITheme.PARCHMENT
 	if text != "":

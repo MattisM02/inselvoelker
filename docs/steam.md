@@ -77,6 +77,24 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
 - Geprüft am 17.12.2026: exe startet ohne Fehler im Log, Hauptmenü erscheint, Sprache folgt der
   Systemsprache (Englisch auf englischem Windows), Versionsnummer unten rechts.
 
+## Release-Prüfung und Steam Deck
+
+- **Komplette Partie im exportierten Spiel:** `builds\windows\Inselvoelker.exe --headless --audio-driver Dummy --
+  --qa-autoplay --seed=11` (Release-Vorlagen kennen kein `-s`, daher als versteckte Startoption im Spiel) spielt „Schnelles Spiel“ gegen 3 Computer (den Menschen steuert
+  ein Bot über Brett, Aktionsleiste und Fenster), speichert nach Runde 20, lädt über „Fortsetzen“ und spielt bis zum
+  Sieg. Alles in `user://qa_release`; echte Spielstände, Optionen und Erfolge bleiben unberührt.
+  Geprüft am 17.12.2026 mit der Release-exe: gespeichert in Runde 20, geladen mit identischem Stand, Sieg in
+  Runde 87, keine ERROR-Zeile im Log.
+- **Nur Controller:** `ui_fuzz.tscn -- --pad=xbox|playstation|joycon_r|steamdeck` bedient Hauptmenü, Optionen,
+  komplette Anleitung, Lobby (Computer mit X holen), Partie, Pause, Speichern und Laden nur mit Controller 0.
+- **Steam Deck:** eigener Controller-Typ `steamdeck` (Name „Steam Deck“, Valve 28de:1205 oder Steams virtueller
+  Controller auf SteamOS, `SteamDeck=1`): A/B/X/Y, L1/R1, L2/R2, Menü-Taste. Kleinste Schrift 14 px bei
+  1280 × 800 (`UITheme.MIN_FONT`). Bilder aller Bildschirme: `tools/ui_shots.gd` mit `--size=1280x800`,
+  Kontaktbogen mit `python tools/kontaktbogen.py <ordner>`.
+- **Barrierefreiheit (Optionen → Anzeige, Sprache, Barrierefreiheit):** Schriftgröße 100/115/130 %, Volkssymbole
+  auf Figuren (Kreis, Dreieck, Raute, Quadrat über Siedlungen, Städten, Straßen), Bewegung reduzieren. Kein
+  Bildschirmwackeln und keine Blitze im Spiel. Tastatur frei belegbar (Optionen → Tastenbelegung, mit Zurücksetzen).
+
 ## Checkliste: was für den Store noch fehlt
 
 Erledigt im Spiel: Englisch/Deutsch wählbar, Anzeige-Optionen, Abspann mit Lizenzen, Versionsnummer, Erfolge

@@ -76,6 +76,7 @@ const DICE_HITS := [[0.42, 1.0], [0.64, 0.55], [0.79, 0.3]]
 signal dice_hit(strength: float)
 ## Beide Würfel liegen still (nach throw_dice).
 signal dice_landed
+const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
 ## Wie stark Figuren in die Volksfarbe getaucht werden (0 = Modellfarben, 1 = nur Volksfarbe mit Schattierung).
 const PIECE_TINT := 0.88
@@ -113,6 +114,9 @@ const BUSH_COLORS := {"pasture": Color("#a3c274"), "forest": Color("#6f8d4c")}
 
 var _game = null
 var _board = null
+## Option „Volkssymbole auf Figuren“ (Farbsehschwäche): Symbol des Volks über Gebäuden und auf Straßen.
+var piece_symbols := false
+static var _symbol_tex := {}
 var _camera: Camera3D
 var _static: Node3D
 var _pieces: Node3D
@@ -2944,6 +2948,55 @@ func _piece(base: String, p: int, fallback: Callable) -> Node3D:
 	return fallback.call()
 
 
+## Volkssymbole an allen Figuren ein- oder ausblenden.
+## Ohne Option tragen Figuren kein Symbol (nur Modell, Sockel, Schatten); beim Einschalten kommen sie dazu.
+func set_piece_symbols(on: bool) -> void:
+	piece_symbols = on
+	for key in _piece_nodes:
+		var node: Node3D = _piece_nodes[key]
+		var old := node.get_node_or_null("VolkSymbol")
+		if old != null and not on:
+			node.remove_child(old)
+			old.queue_free()
+		elif old == null and on:
+			var parts := String(key).substr(1).split("_")
+			if String(key).begins_with("r"):
+				node.add_child(_road_symbol(int(parts[1])))
+			elif String(key).begins_with("b"):
+				node.add_child(_building_symbol(int(parts[1]), parts[2] == "true"))
+
+
+func _road_symbol(p: int) -> Sprite3D:
+	return _symbol_sprite(p, 0.22, 0.22)
+
+
+func _building_symbol(p: int, city: bool) -> Sprite3D:
+	return _symbol_sprite(p, 0.62 if city else 0.5, 0.3 if city else 0.26)
+
+
+## Symbol des Volks von Spieler p als Bild über einer Figur (Höhe in Figur-Einheiten).
+func _symbol_sprite(p: int, height: float, px: float) -> Sprite3D:
+	var pl = _player(p)
+	var shape := str(pl.people.get("symbol", "circle")) if pl != null else "circle"
+	var col: Color = pl.color() if pl != null else Color.WHITE
+	var key := shape + col.to_html()
+	if not _symbol_tex.has(key):
+		_symbol_tex[key] = ImageTexture.create_from_image(VolkSymbol.make_image(shape, col, 64))
+	var sp := Sprite3D.new()
+	sp.name = "VolkSymbol"
+	sp.texture = _symbol_tex[key]
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.shaded = false
+	sp.no_depth_test = true
+	sp.render_priority = 2
+	sp.pixel_size = px / 64.0
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sp.position.y = height
+	return sp
+
+
 func _make_road(ei: int, p: int) -> Node3D:
 	var node := _piece("road", p, func():
 		var r := Node3D.new()
@@ -2955,6 +3008,8 @@ func _make_road(ei: int, p: int) -> Node3D:
 		m.material_override = _matte(_player_color(p))
 		r.add_child(m)
 		return r)
+	if piece_symbols:
+		node.add_child(_road_symbol(p))
 	node.position = world_pos("edge", ei)
 	node.rotation.y = _edge_yaw(ei)
 	return node
@@ -2968,6 +3023,8 @@ func _make_building(p: int, city: bool) -> Node3D:
 	# Farbsehen stehen in Lobby und HUD.
 	# Heller Sockel mit weichem Schatten darunter: die Figur hebt sich auf jeder Landschaft vom Brett ab.
 	node.add_child(_piece_base(0.21 if city else 0.15))
+	if piece_symbols:
+		node.add_child(_building_symbol(p, city))
 	node.add_child(_ground_shadow(0.25 if city else 0.18))
 	node.scale = Vector3.ONE * PIECE_SCALE
 	return node

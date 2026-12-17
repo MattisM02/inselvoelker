@@ -190,7 +190,7 @@ func _ready() -> void:
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt = Label.new()
 	_prompt.add_theme_font_override("font", UITheme.font_bold())
-	_prompt.add_theme_font_size_override("font_size", 18)
+	_prompt.add_theme_font_size_override("font_size", UITheme.fs(18))
 	_prompt.add_theme_color_override("font_color", UITheme.INK)
 	_prompt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -219,7 +219,7 @@ func _ready() -> void:
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_box.add_child(_log)
 	var more := UITheme.label("Verlauf: V · Klick · Pausemenü", "small", UITheme.PARCHMENT_DIM)
-	more.add_theme_font_size_override("font_size", 13)
+	more.add_theme_font_size_override("font_size", UITheme.fs(13))
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_box.add_child(more)
@@ -320,7 +320,7 @@ func _ready() -> void:
 	_toast.offset_bottom = BAR_TOP - 12
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast.add_theme_font_size_override("font_size", 21)
+	_toast.add_theme_font_size_override("font_size", UITheme.fs(21))
 	# Ereignis-Hinweis: Holz mit warmem Warnrand, damit er sich vom Rest abhebt.
 	_toast.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.WARN, UITheme.WOOD.lerp(Color("#7a2a1a"), 0.35), 3, 12, Vector2(18, 8)))
 	_toast.visible = false
@@ -333,7 +333,7 @@ func _ready() -> void:
 	_roll_sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_roll_sum.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_roll_sum.add_theme_font_override("font", UITheme.font_bold())
-	_roll_sum.add_theme_font_size_override("font_size", 48)
+	_roll_sum.add_theme_font_size_override("font_size", UITheme.fs(48))
 	_roll_sum.visible = false
 	add_child(_roll_sum)
 
@@ -342,7 +342,7 @@ func _ready() -> void:
 	_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dice_call.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_dice_call.add_theme_font_override("font", UITheme.font_bold())
-	_dice_call.add_theme_font_size_override("font_size", 28)
+	_dice_call.add_theme_font_size_override("font_size", UITheme.fs(28))
 	_dice_call.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
 	_dice_call.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -378,7 +378,7 @@ func _ready() -> void:
 	_overlay_title = Label.new()
 	_overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_overlay_title.add_theme_font_size_override("font_size", 32)
+	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(32))
 	_overlay_title.add_theme_font_override("font", UITheme.font_title())
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_color_override("font_outline_color", UITheme.INK)
@@ -391,7 +391,7 @@ func _ready() -> void:
 	_overlay_text = Label.new()
 	_overlay_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_overlay_text.add_theme_font_size_override("font_size", 20)
+	_overlay_text.add_theme_font_size_override("font_size", UITheme.fs(20))
 	_overlay_text.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	ob.add_child(_overlay_text)
 	_overlay_keys = HBoxContainer.new()
@@ -623,7 +623,7 @@ func _player_tile(game, p) -> Control:
 		var dl := Label.new()
 		dl.text = "Du"
 		dl.add_theme_font_override("font", UITheme.font_bold())
-		dl.add_theme_font_size_override("font_size", 14)
+		dl.add_theme_font_size_override("font_size", UITheme.fs(14))
 		dl.add_theme_color_override("font_color", UITheme.GOLD)
 		du.add_child(dl)
 		du.position = Vector2(TILE.x - 40, TILE.y - 28)
@@ -638,7 +638,7 @@ func _plaque_text(sym: String, text: String, border: Color) -> Control:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", UITheme.font_bold())
-	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_font_size_override("font_size", UITheme.fs(14))
 	l.add_theme_color_override("font_color", border.lerp(UITheme.PARCHMENT, 0.4))
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pc.get_child(0).add_child(l)
@@ -728,7 +728,7 @@ func _set_hand_owner(game, p: int) -> void:
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_font_size_override("font_size", UITheme.fs(12))
 	l.add_theme_color_override("font_color", pl.color().lightened(0.45))
 	_hand_owner.add_child(l)
 
@@ -966,7 +966,7 @@ func _place_column_prompt() -> void:
 		_prompt_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(12, 8)))
 		_prompt.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		_prompt.add_theme_font_override("font", UITheme.font_body())
-		_prompt.add_theme_font_size_override("font_size", 16)  # lange Erklärtexte (bis ~270 Zeichen) enden über der Hand
+		_prompt.add_theme_font_size_override("font_size", UITheme.fs(16))  # lange Erklärtexte (bis ~270 Zeichen) enden über der Hand
 		_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_prompt.custom_minimum_size = Vector2(TILE.x - 24, 0)
@@ -1076,8 +1076,12 @@ func _place_action_area() -> void:
 		_action_area.anchor_bottom = 0.0
 		_action_area.offset_left = -372
 		_action_area.offset_right = -12
-		_action_area.offset_top = 56
-		_action_area.offset_bottom = 56
+		# Unter dem Verlauf (oben rechts) beginnen, sonst deckt das Fenster ihn halb zu.
+		var top := 56.0
+		if _log_panel != null and _log_panel.visible:
+			top = LOG_TOP + LOG_SIZE.y + 8.0
+		_action_area.offset_top = top
+		_action_area.offset_bottom = top
 		_action_area.grow_vertical = Control.GROW_DIRECTION_END
 		_action_area.alignment = BoxContainer.ALIGNMENT_BEGIN
 		# Breitere Tafeln (z. B. Abwerfen mit fünf Münzen) wachsen nach links, nicht aus dem Bild.
@@ -1431,13 +1435,13 @@ class RollChart extends Control:
 		var font := UITheme.font_bold()
 		var w := size.x / 11.0
 		var base := size.y - 18.0
-		draw_string(font, Vector2(0, 12), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, 12), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
 		for k in range(2, 13):
 			var x := (k - 2) * w
 			var hgt := (base - 18.0) * float(counts[k]) / float(maxi(top, 1))
 			var col := UITheme.WARN if k == 7 else UITheme.GOLD
 			draw_rect(Rect2(x + 4, base - hgt, w - 8, hgt), Color(col, 0.85))
-			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, 13, UITheme.PARCHMENT)
+			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, UITheme.fs(13), UITheme.PARCHMENT)
 
 
 ## Medaillon mit Namen darunter (Angebot); name: Beschriftung (z. B. „Du“).

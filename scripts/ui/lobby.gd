@@ -988,7 +988,7 @@ func _build_card(i: int) -> Dictionary:
 	# Zeilen), damit sie die Karte weder breiter macht noch Inhalte darüber verschiebt.
 	c.keys = HFlowContainer.new()
 	c.keys.alignment = FlowContainer.ALIGNMENT_CENTER
-	c.keys.add_theme_constant_override("h_separation", 6)
+	c.keys.add_theme_constant_override("h_separation", 14)
 	c.keys.add_theme_constant_override("v_separation", 2)
 	box.add_child(UITheme.fixed_slot(c.keys, 72))
 	c.keys_state = ""
@@ -1186,38 +1186,29 @@ func _refresh_card(i: int) -> void:
 			ch.queue_free()
 		if is_bot and not locked:
 			# Wird gerade eingestellt: Tasten des Geräts, das ihn geholt hat.
-			c.keys.add_child(ButtonGlyph.make(editor_kind, &"up", 30.0))
-			c.keys.add_child(_label("Stufe", 20, UITheme.PARCHMENT))
-			var g1 := Control.new()
-			g1.custom_minimum_size = Vector2(10, 0)
-			c.keys.add_child(g1)
-			c.keys.add_child(ButtonGlyph.make(editor_kind, &"accept", 30.0))
-			c.keys.add_child(_label("Fertig", 20, UITheme.PARCHMENT))
-			var g2 := Control.new()
-			g2.custom_minimum_size = Vector2(10, 0)
-			c.keys.add_child(g2)
-			c.keys.add_child(ButtonGlyph.make(editor_kind, &"back", 30.0))
-			c.keys.add_child(_label("Entfernen", 20, UITheme.PARCHMENT_DIM))
+			c.keys.add_child(_key_pair(editor_kind, &"up", "Stufe", UITheme.PARCHMENT))
+			c.keys.add_child(_key_pair(editor_kind, &"accept", "Fertig", UITheme.PARCHMENT))
+			c.keys.add_child(_key_pair(editor_kind, &"back", "Entfernen", UITheme.PARCHMENT_DIM))
 		elif is_bot:
 			c.keys.add_child(_label("Computergegner", 20, UITheme.GOLD))
 		elif locked:
-			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))
-			c.keys.add_child(_label("Ändern", 20, UITheme.PARCHMENT_DIM))
+			c.keys.add_child(_key_pair(kind, &"back", "Ändern", UITheme.PARCHMENT_DIM))
 		elif taken:
 			c.keys.add_child(_label("Schon vergeben – %s %s wählen" % [UITheme.ARROW_L, UITheme.ARROW_R], 20, UITheme.WARN))
 		else:
-			c.keys.add_child(ButtonGlyph.make(kind, &"accept", 30.0))
-			c.keys.add_child(_label("Bereit", 20, UITheme.PARCHMENT))
-			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(10, 0)
-			c.keys.add_child(gap)
-			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))
-			c.keys.add_child(_label("Verlassen", 20, UITheme.PARCHMENT_DIM))
-			var gap2 := Control.new()
-			gap2.custom_minimum_size = Vector2(10, 0)
-			c.keys.add_child(gap2)
-			c.keys.add_child(ButtonGlyph.make(kind, &"up", 30.0))
-			c.keys.add_child(_label("Name", 20, UITheme.PARCHMENT_DIM))
+			c.keys.add_child(_key_pair(kind, &"accept", "Bereit", UITheme.PARCHMENT))
+			c.keys.add_child(_key_pair(kind, &"back", "Verlassen", UITheme.PARCHMENT_DIM))
+			c.keys.add_child(_key_pair(kind, &"up", "Name", UITheme.PARCHMENT_DIM))
+
+
+## Tastenbild und Wort als untrennbares Paar: beim Umbruch wandern beide gemeinsam in die nächste Zeile.
+func _key_pair(kind: String, cmd: StringName, text: String, color: Color) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ButtonGlyph.make(kind, cmd, 30.0))
+	h.add_child(_label(text, 20, color))
+	return h
 
 
 ## Kleines neutrales Gerätebild je Art: Tastatur, Joy-Con quer, Paar oder Gamepad.

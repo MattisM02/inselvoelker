@@ -120,7 +120,7 @@ func show_rules() -> void:
 	var text := Label.new()
 	text.text = rules_text(cfg)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.add_theme_font_size_override("font_size", 19)
+	text.add_theme_font_size_override("font_size", UITheme.fs(19))
 	box.add_child(text)
 	box.add_child(KeyHints.make(kind, "A oder B: zurück", 24.0, 18))
 	_set_widget(panel)

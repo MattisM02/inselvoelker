@@ -20,6 +20,15 @@ const OK := Color("#97b980")
 const LANTERN := Color("#ffe2c0")
 
 const FONT_SIZE := 20
+## Kleinste Schriftgröße (bei 1280 × 720/800): auf dem 7-Zoll-Bildschirm des Steam Deck noch lesbar.
+const MIN_FONT := 14
+## Option „Schriftgröße“ (Barrierefreiheit): Faktor für alle Texte der Oberfläche; gilt ab dem nächsten Aufbau.
+static var text_scale := 1.0
+
+
+## Schriftgröße für die Oberfläche: Grundgröße mal Schriftgrößen-Faktor, nie unter MIN_FONT.
+static func fs(n: int) -> int:
+	return maxi(MIN_FONT, roundi(n * text_scale))
 const FONT_SIZE_SMALL := 18
 const FONT_SIZE_TITLE := 46
 
@@ -98,7 +107,7 @@ static func _font(kind: String) -> Font:
 static func make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font_body()
-	t.default_font_size = FONT_SIZE
+	t.default_font_size = fs(FONT_SIZE)
 
 	t.set_color("font_color", "Label", PARCHMENT)
 	t.set_color("font_outline_color", "Label", INK)
@@ -108,7 +117,7 @@ static func make_theme() -> Theme:
 	t.set_constant("shadow_offset_y", "Label", 1)
 
 	t.set_color("default_color", "RichTextLabel", PARCHMENT)
-	t.set_font_size("normal_font_size", "RichTextLabel", FONT_SIZE_SMALL)
+	t.set_font_size("normal_font_size", "RichTextLabel", fs(FONT_SIZE_SMALL))
 	t.set_font("normal_font", "RichTextLabel", font_body())
 	t.set_font("bold_font", "RichTextLabel", font_bold())
 	t.set_constant("line_separation", "RichTextLabel", 5)
@@ -699,17 +708,17 @@ static func label(text: String, kind := "body", color: Color = PARCHMENT) -> Lab
 	match kind:
 		"heading":
 			l.add_theme_font_override("font", font_title())
-			l.add_theme_font_size_override("font_size", FS_HEADING)
+			l.add_theme_font_size_override("font_size", fs(FS_HEADING))
 		"subhead":
 			l.add_theme_font_override("font", font_title())
-			l.add_theme_font_size_override("font_size", FS_SUBHEAD)
+			l.add_theme_font_size_override("font_size", fs(FS_SUBHEAD))
 		"number":
 			l.add_theme_font_override("font", font_bold())
-			l.add_theme_font_size_override("font_size", FS_NUMBER)
+			l.add_theme_font_size_override("font_size", fs(FS_NUMBER))
 		"small":
-			l.add_theme_font_size_override("font_size", FS_SMALL)
+			l.add_theme_font_size_override("font_size", fs(FS_SMALL))
 		_:
-			l.add_theme_font_size_override("font_size", FS_BODY)
+			l.add_theme_font_size_override("font_size", fs(FS_BODY))
 	return l
 
 

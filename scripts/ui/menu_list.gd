@@ -101,7 +101,7 @@ func _render() -> void:
 			h.add_child(SymbolIcon.make(str(it.icon), 30, not enabled))
 		var l := Label.new()
 		l.text = str(it.get("text", ""))
-		l.add_theme_font_size_override("font_size", 22)
+		l.add_theme_font_size_override("font_size", UITheme.fs(22))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if i == _index:

@@ -21,6 +21,7 @@ const QUICK_OPPONENTS := 3
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
+const QaAutoplay = preload("res://scripts/platform/qa_autoplay.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -44,6 +45,9 @@ var saves_dir := "auto"
 
 
 func _ready() -> void:
+	var qa := QaAutoplay.wanted()
+	if qa:
+		QaAutoplay.isolate(self)
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
 	if saves_dir == "auto":
@@ -56,8 +60,11 @@ func _ready() -> void:
 		SteamLayer.init()
 	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
+	if qa:
+		QaAutoplay.redirect_files()
 	Settings.apply_audio(settings)
 	Settings.apply_display(settings)
+	InputRouter.set_key_bindings(settings.keys)
 	# Sprache: Tests ohne Optionsdatei laufen immer auf Deutsch.
 	I18n.apply(settings.language if settings_path != "" else "de")
 	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
@@ -72,6 +79,8 @@ func _ready() -> void:
 	_fade.modulate.a = 0.0
 	_fade_layer.add_child(_fade)
 	_show_menu()
+	if qa:
+		add_child(QaAutoplay.new())
 
 
 func _exit_tree() -> void:

@@ -2,7 +2,7 @@ extends RefCounted
 ## Erkennt die Art eines Eingabegeräts aus Name und GUID (SDL) und liefert die Anzeige dazu.
 ## Reine Funktionen, damit Tests sie ohne angeschlossene Controller prüfen können.
 ##
-## Typen: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, generic, keyboard.
+## Typen: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, steamdeck, generic, keyboard.
 ## Tasten werden im ganzen Spiel nach Lage gezeigt (Designkonzept v2, Abschnitt 6): Bestätigen ist
 ## die untere Taste der Raute, Zurück die rechte. Nintendo-Controller folgen der Switch-Konvention:
 ## Bestätigen = A (rechts), Zurück = B (unten); beim quer gehaltenen Joy-Con ebenso rechts/unten.
@@ -13,6 +13,9 @@ const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 const VENDOR_NINTENDO := 0x057e
 const VENDOR_SONY := 0x054c
 const VENDOR_MICROSOFT := 0x045e
+const VENDOR_VALVE := 0x28de
+## Steam Deck (eingebauter Controller).
+const PRODUCT_STEAM_DECK := 0x1205
 ## Nintendo-Produktkennungen.
 const PRODUCT_JOYCON_L := 0x2006
 const PRODUCT_JOYCON_R := 0x2007
@@ -26,6 +29,7 @@ const NAMES := {
 	"pro": "Pro Controller",
 	"xbox": "Xbox-Controller",
 	"playstation": "PlayStation-Controller",
+	"steamdeck": "Steam Deck",
 	"generic": "Controller",
 	"keyboard": "Tastatur",
 }
@@ -40,6 +44,43 @@ const KEY_LABELS := {
 	&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"start": "Tab",
 	&"lb": "Q", &"rb": "E", &"lt": "H", &"rt": "N", &"left": "⯇", &"right": "⯈", &"up": "⯅", &"down": "⯆",
 }
+
+## Tastatur: Haupttaste je Befehl, wenn die Belegung geändert wurde (InputRouter.set_key_bindings); leer = Grundbelegung.
+static var key_overrides := {}
+
+
+## Beschriftung der Tastaturtaste für einen Befehl (geänderte Belegung berücksichtigt).
+static func key_label(cmd: StringName) -> String:
+	if key_overrides.has(cmd):
+		return keycode_label(int(key_overrides[cmd]))
+	return KEY_LABELS.get(cmd, str(cmd))
+
+
+## Kurzer Name einer Taste (physischer Keycode) in der Tastaturbelegung des Systems.
+static func keycode_label(code: int) -> String:
+	match code:
+		KEY_ENTER, KEY_KP_ENTER:
+			return "Enter"
+		KEY_ESCAPE:
+			return "Esc"
+		KEY_UP:
+			return "⯅"
+		KEY_DOWN:
+			return "⯆"
+		KEY_LEFT:
+			return "⯇"
+		KEY_RIGHT:
+			return "⯈"
+		KEY_SPACE:
+			return "Leertaste"
+		KEY_BACKSPACE:
+			return "⌫"
+	var shown := code
+	if DisplayServer.get_name() != "headless":
+		var local := DisplayServer.keyboard_get_label_from_physical(code)
+		if local != KEY_NONE:
+			shown = local
+	return OS.get_keycode_string(shown)
 
 
 ## Typ aus Gerätename und GUID; device = KEYBOARD ergibt immer "keyboard".
@@ -63,6 +104,11 @@ static func detect(device: int, joy_name: String, guid := "") -> String:
 		return "pro"
 	if n.contains("nintendo") or n.contains("switch") or vendor == VENDOR_NINTENDO:
 		return "pro"
+	# Steam Deck: eigener Name/Produkt, oder Steams virtueller Controller auf dem Deck (SteamOS setzt SteamDeck=1).
+	if n.contains("steam deck") or (vendor == VENDOR_VALVE and product == PRODUCT_STEAM_DECK):  # i18n: aus
+		return "steamdeck"
+	if (n.contains("steam") or vendor == VENDOR_VALVE) and on_steam_deck():
+		return "steamdeck"
 	if n.contains("xbox") or n.contains("xinput") or n.contains("x-box") or vendor == VENDOR_MICROSOFT:
 		return "xbox"
 	for key in ["playstation", "dualsense", "dualshock", "ps3", "ps4", "ps5", "sony", "wireless controller"]:
@@ -71,6 +117,15 @@ static func detect(device: int, joy_name: String, guid := "") -> String:
 	if vendor == VENDOR_SONY:
 		return "playstation"
 	return "generic"
+
+
+## Läuft das Spiel auf einem Steam Deck? (SteamOS setzt die Umgebungsvariable SteamDeck=1.)
+## force_steam_deck: Tests und Aufnahmen tun so, als ob.
+static var force_steam_deck := false
+
+
+static func on_steam_deck() -> bool:
+	return force_steam_deck or OS.get_environment("SteamDeck") == "1"
 
 
 ## Hersteller- und Produktkennung aus einer SDL-GUID (32 Hex-Zeichen); 0, wenn nicht lesbar.
@@ -117,7 +172,7 @@ static func start_label(kind: String) -> String:
 			return "+"
 		"playstation":
 			return "Options"
-		"xbox":
+		"xbox", "steamdeck":
 			return "Menü"
 	return "Start"
 
@@ -125,7 +180,7 @@ static func start_label(kind: String) -> String:
 ## Kurzer Text für einen Befehl, z. B. in Fließtext („Enter“, „+“); Gamepads: Lage-Wort.
 static func short_label(kind: String, cmd: StringName) -> String:
 	if kind == "keyboard":
-		return KEY_LABELS.get(cmd, str(cmd))
+		return key_label(cmd)
 	if cmd == &"start":
 		return start_label(kind)
 	match position(kind, cmd):
@@ -147,24 +202,28 @@ static var _hint_re: RegEx
 ## &"zoom" = beide Schultertasten). Nintendo-Controller: Bestätigen ist A (rechts), Zurück B (unten).
 static func button_text(kind: String, cmd: StringName) -> String:
 	if cmd == &"start":
-		return KEY_LABELS[&"start"] if kind == "keyboard" else start_label(kind)
+		return key_label(&"start") if kind == "keyboard" else start_label(kind)
 	var table: Dictionary
 	match kind:
 		"keyboard":
-			table = {&"accept": "Enter", &"back": "Esc", &"x": "X", &"y": "Y", &"zoom": "Q/E", &"move": "Pfeiltasten",
-				&"lt": "H", &"rt": "N"}
+			table = {&"zoom": key_label(&"lb") + "/" + key_label(&"rb"), &"move": "Pfeiltasten"}
+			for c in [&"accept", &"back", &"x", &"y", &"lt", &"rt", &"lb", &"rb"]:
+				table[c] = key_label(c)
 		"pro", "joycon_pair":
 			table = {&"accept": "A", &"back": "B", &"x": "Y", &"y": "X", &"zoom": "L/R", &"move": "Stick/Kreuz",
-				&"lt": "ZL", &"rt": "ZR"}
+				&"lt": "ZL", &"rt": "ZR", &"lb": "L", &"rb": "R"}
 		"joycon_l", "joycon_r":
 			table = {&"accept": "Rechts", &"back": "Unten", &"x": "Links", &"y": "Oben", &"zoom": "SL/SR", &"move": "Stick",
-				&"lt": "–", &"rt": "–"}
+				&"lt": "–", &"rt": "–", &"lb": "SL", &"rb": "SR"}
 		"playstation":
 			table = {&"accept": "Kreuz", &"back": "Kreis", &"x": "Quadrat", &"y": "Dreieck", &"zoom": "L1/R1", &"move": "Stick/Steuerkreuz",
-				&"lt": "L2", &"rt": "R2"}
+				&"lt": "L2", &"rt": "R2", &"lb": "L1", &"rb": "R1"}
+		"steamdeck":
+			table = {&"accept": "A", &"back": "B", &"x": "X", &"y": "Y", &"zoom": "L1/R1", &"move": "Stick/Kreuz",
+				&"lt": "L2", &"rt": "R2", &"lb": "L1", &"rb": "R1"}
 		_:
 			table = {&"accept": "A", &"back": "B", &"x": "X", &"y": "Y", &"zoom": "LB/RB", &"move": "Stick/Kreuz",
-				&"lt": "LT", &"rt": "RT"}
+				&"lt": "LT", &"rt": "RT", &"lb": "LB", &"rb": "RB"}
 	# Tastennamen wie „Rechts“ (Joy-Con) oder „Kreuz“ (PlayStation) in der eingestellten Sprache.
 	return String(TranslationServer.translate(table.get(cmd, str(cmd))))
 

@@ -37,21 +37,26 @@ func _init() -> void:
 
 
 ## Richtungen (bewegen, hoch/runter, links/rechts): kleines Steuerkreuz statt Wörtern, für jedes Gerät.
-const DPAD := {&"move": [0, 1, 2, 3], &"updown": [0, 2], &"leftright": [1, 3]}
+const DPAD := {&"move": [0, 1, 2, 3], &"updown": [0, 2], &"leftright": [1, 3],
+	&"up": [0], &"right": [1], &"down": [2], &"left": [3]}
+## Einzelne Richtungen: auf der Tastatur die Pfeiltaste (Kappe), auf Gamepads das Steuerkreuz.
+const SINGLE_DIRS: Array[StringName] = [&"up", &"right", &"down", &"left"]
 
 
 func _uses_cap() -> bool:
 	if DPAD.has(cmd):
-		return false
+		return kind == "keyboard" and cmd in SINGLE_DIRS
 	return kind == "keyboard" or cmd == &"start" or ControllerType.position(kind, cmd) < 0
 
 
 func _label() -> String:
 	if kind == "keyboard":
-		return ControllerType.KEY_LABELS.get(cmd, ControllerType.button_text(kind, cmd))
+		if cmd == &"zoom" or cmd == &"move":
+			return ControllerType.button_text(kind, cmd)
+		return ControllerType.key_label(cmd)
 	if cmd == &"start":
 		return ControllerType.start_label(kind)
-	if cmd == &"zoom" or cmd == &"lt" or cmd == &"rt":
+	if cmd in [&"zoom", &"lt", &"rt", &"lb", &"rb"]:
 		return ControllerType.button_text(kind, cmd)
 	return str(cmd).to_upper()
 

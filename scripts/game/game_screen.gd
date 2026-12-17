@@ -232,6 +232,7 @@ func _begin() -> void:
 	view.fit_margins = Hud.BOARD_MARGINS
 	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
+	view.piece_symbols = bool(settings.get("piece_symbols", false))
 	add_child(view)
 	view.build(game)
 	view.dice_hit.connect(_on_dice_hit)
@@ -494,7 +495,7 @@ func _set_widget(w: Control, bar := false) -> void:
 	_widget_bar = bar
 	# Während der Platzwahl auf dem Brett läuft die Umgebung (Wind, Schafe, Möwen) halb so stark.
 	if view:
-		view.set_calm(1.0)
+		_set_calm(1.0)
 	hud.set_action(w, bar)
 
 
@@ -1378,7 +1379,7 @@ func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on
 	hud.set_prompt(prompt)
 	_hint(HINT_BOARD + (" · B: zurück" if on_back.is_valid() else ""))
 	view.set_targets(kind, ids, game.players[mode_player].color(), dim)
-	view.set_calm(0.5)
+	_set_calm(0.5)
 	_board_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	if ids.has(start):
 		_board_sel = start
@@ -1913,6 +1914,11 @@ func open_pause(device: int) -> void:
 		quit_to_menu.emit())
 
 
+## Umgebungsbewegung setzen; Option „Bewegung reduzieren“ hält alles still (0).
+func _set_calm(v: float) -> void:
+	view.set_calm(0.0 if bool(settings.get("reduce_motion", false)) else v)
+
+
 ## Optionen aus dem Pausemenü sofort anwenden (Lautstärke wendet die Optionsliste selbst an).
 ## Brettgröße ist nur eine Vorgabe für neue Partien; die Testpartie behält ihr eigenes Tempo.
 func apply_settings(values: Dictionary) -> void:
@@ -1922,6 +1928,9 @@ func apply_settings(values: Dictionary) -> void:
 	if not options.get("test", false):
 		options["speed"] = str(values.get("bot_speed", "normal"))
 	hud.open_res = options.open_res
+	if view:
+		view.set_piece_symbols(bool(values.get("piece_symbols", false)))
+		_set_calm(1.0)
 	_refresh()
 	settings_changed.emit(values)
 

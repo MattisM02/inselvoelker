@@ -79,7 +79,7 @@ func _ready() -> void:
 	_text_l = Label.new()
 	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text_l.add_theme_font_override("font", UITheme.font_bold())
-	_text_l.add_theme_font_size_override("font_size", 38)
+	_text_l.add_theme_font_size_override("font_size", UITheme.fs(38))
 	_text_l.custom_minimum_size = Vector2(520, 54)
 	field.add_child(_text_l)
 	_rows_box = VBoxContainer.new()
