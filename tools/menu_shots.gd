@@ -54,11 +54,18 @@ func _process(_delta: float) -> void:
 		120:
 			if not _shot("lobby"):
 				return
-			_main._show_menu()
+			# Völker-Infos: Joy-Con öffnet die Tafel und blättert zum Seefahrerbund.
+			InputRouter.pressed.emit(0, &"y")
+			InputRouter.pressed.emit(0, &"left")
+			InputRouter.pressed.emit(0, &"left")
 		140:
+			if not _shot("lobby_voelker_infos"):
+				return
+			_main._show_menu()
+		160:
 			InputRouter.pressed.emit(1, &"up")
 			InputRouter.pressed.emit(1, &"accept")  # Optionen
-		165:
+		185:
 			if _shot("optionen"):
 				get_tree().quit()
 
