@@ -24,8 +24,8 @@ signal refused(reason: String)
 const ALL := -1
 const CARD := Vector2(50, 68)
 const COL_W := 62.0
-const LABEL_W := 116.0
-const PARTNER_W := 286.0
+const LABEL_W := 136.0
+const PARTNER_W := 268.0
 const ROW_H := 42.0
 const STRIP_H := 44.0
 const HINT := "Links/Rechts: wählen · Hoch: möchte ich · Runter: gebe ich"
@@ -186,7 +186,7 @@ func _partner_row(p: Dictionary) -> Control:
 		h.add_child(SymbolIcon.make("handel", 28))
 	else:
 		h.add_child(Medallion.make(str(p.people), p.color, 28.0))
-	h.add_child(_fixed_label(str(p.name), 104.0, HORIZONTAL_ALIGNMENT_LEFT, UITheme.PARCHMENT))
+	h.add_child(_fixed_label(str(p.name), 98.0, HORIZONTAL_ALIGNMENT_LEFT, UITheme.PARCHMENT))
 	var status := _fixed_label("", 100.0, HORIZONTAL_ALIGNMENT_RIGHT, UITheme.PARCHMENT_DIM)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(status)

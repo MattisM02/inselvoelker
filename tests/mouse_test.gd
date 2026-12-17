@@ -459,6 +459,8 @@ func test_counts() -> void:
 	eq(g.phase, P.TRADE_PENDING, "Klick auf „Anbieten“ bietet an")
 	eq(g.pending_trade.get("give"), [1, 0, 0, 0, 0], "Angebot: 1 Holz")
 	g.respond_trade(false)
+	gs.revealed_for = 0  # Nach dem Angebot ist Spieler 1 dran; sonst stellt _advance das zurück.
+	gs.mode_player = 0
 	gs._player_trade_flow(0)
 	await frames(5)
 	click(center(gs._widget._back_btn))
