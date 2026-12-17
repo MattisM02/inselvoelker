@@ -25,6 +25,7 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
+const CreditsView = preload("res://scripts/ui/credits_view.gd")
 
 ## Alle Einträge; „Fortsetzen“ und „Spiel laden“ erscheinen nur, wenn es Spielstände gibt (items()).
 const ITEMS: Array = [
@@ -33,6 +34,7 @@ const ITEMS: Array = [
 	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
 	{"id": "options", "text": "Optionen"},
+	{"id": "credits", "text": "Mitwirkende"},
 	{"id": "test", "text": "Testpartie"},
 	{"id": "duo", "text": "Zu zweit an einem Controller"},
 ]
@@ -141,6 +143,18 @@ func _build_ui() -> void:
 
 	var hint_row := CenterContainer.new()
 	root.add_child(hint_row)
+	# Versionsnummer klein unten rechts (außerhalb des Layouts: verschiebt nichts).
+	var ver := UITheme.label(CreditsView.version_text(), "body", UITheme.PARCHMENT_DIM)
+	ver.name = "Version"
+	ver.add_theme_font_size_override("font_size", 15)
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# Rechts unten innerhalb des Rahmens, neben der Eckniete.
+	ver.offset_right = -48
+	ver.offset_bottom = -22
+	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(ver)
 	_hints = HBoxContainer.new()
 	_hints.add_theme_constant_override("separation", 10)
 	hint_row.add_child(_hints)
@@ -150,7 +164,7 @@ func _set_widget(w: Control) -> void:
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
-		_title_box.visible = page != "options"
+		_title_box.visible = page not in ["options", "credits"]
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_box)
@@ -207,6 +221,8 @@ func _on_main_choice(id: String) -> void:
 			load_requested.emit(SaveSlots.latest())
 		"load":
 			_show_load()
+		"credits":
+			_show_credits()
 
 
 ## „Spiel laden“: vier Karten; A lädt, X löscht (mit Rückfrage).
@@ -277,6 +293,15 @@ func _show_options() -> void:
 		_show_quit())
 	_set_widget(o)
 	_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
+
+
+## Abspann „Mitwirkende“: läuft von selbst; A oder B führt zurück.
+func _show_credits() -> void:
+	page = "credits"
+	var c = CreditsView.new()
+	c.closed.connect(func(): _show_main("credits"))
+	_set_widget(c)
+	_set_hints([[&"up", "Blättern"], [&"back", "Zurück"]])
 
 
 func _show_quit() -> void:

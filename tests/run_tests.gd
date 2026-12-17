@@ -19,6 +19,7 @@ const AudioScript = preload("res://scripts/autoload/audio.gd")
 const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
+const CreditsView = preload("res://scripts/ui/credits_view.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
@@ -77,7 +78,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene",
+		"test_mouse_scene", "test_layout_scene", "test_credits",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -3874,3 +3875,19 @@ func test_balance_optimizer() -> void:
 	eq(s.change, 0, "keine Änderung = 0 Änderungskosten")
 	var s2: Dictionary = Opt.score(r, v2, base, r.lead_changes)
 	check(s2.total > s.total, "Änderungen kosten im Zielwert")
+
+
+func test_credits() -> void:
+	check(CreditsView.version_text().begins_with("Version "), "Versionsnummer lesbar")
+	check(not CreditsView.version_text().ends_with("0.0.0"), "Version in project.godot gesetzt")
+	var texts: Array = CreditsView.all_texts()
+	for needle in ["Kenney", "Godot", "SIL Open Font License", "Higgsfield"]:
+		check(texts.any(func(t): return needle in t), "Abspann nennt %s" % needle)
+	var c = CreditsView.new()
+	var n := [0]
+	c.closed.connect(func(): n[0] += 1)
+	c.handle(&"down")
+	eq(n[0], 0, "Runter blättert nur")
+	c.handle(&"back")
+	eq(n[0], 1, "B schließt den Abspann")
+	c.free()
