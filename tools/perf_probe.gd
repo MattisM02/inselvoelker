@@ -3,10 +3,12 @@ extends Node
 ## größten Brett mit 3 Computern, gespielt von einem Bot. VSync aus, Bildrate unbegrenzt.
 ## Aufruf: godot --path . --audio-driver Dummy res://tools/perf_probe.tscn -- [--board=riesig] [--turns=12]
 ##   [--vsync] (Bildrate wie im Spiel statt unbegrenzt) [--spikes] (jedes Bild über 25 ms mit Spielzustand)
+##   [--shot=pfad.png] (Bild des ruhigen Bretts) [--quality=low|medium|high] (Grafikstufe)
 ##   [--ui-cost] (Draw Calls der 2D-Oberfläche je Teilbaum)
 ##   [--census] (Geometrie und Oberfläche zählen, Draw Calls ohne Schatten/2D vergleichen) [--no-ui]
 
 const Bot = preload("res://scripts/ai/bot.gd")
+const Game = preload("res://scripts/core/game.gd")
 
 var _main: Node
 var _board := "riesig"
@@ -26,9 +28,15 @@ func _ready() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 11
 	_main.settings_path = ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--quality="):
+			preload("res://scripts/core/settings.gd").set_quality(_main.settings, a.get_slice("=", 1))
+	var want := DisplayServer.window_get_size()  # --resolution; die Fenstereinstellung der Optionen überschreibt sie
 	add_child(_main)
+	DisplayServer.window_set_size(want)
 	await _frames(60)
 	_uncap()
+	print("Bildgröße ", get_window().size)
 	await _measure("Menü", 3.0, Callable())
 	_main.start_test_game(InputRouter.KEYBOARD, {"mode": "bots", "opponents": 3, "speed": "fast", "board": _board})
 	await _frames(60)
@@ -45,7 +53,7 @@ func _ready() -> void:
 			c.visible = false
 	var drive := func():
 		var g = gs.game
-		if Engine.get_process_frames() % 600 == 0:
+		if "--log" in OS.get_cmdline_user_args() and Engine.get_process_frames() % 600 == 0:  # Ausgabe kostet selbst Zeit
 			print("  Modus %s, Phase %d, Zug %d, aktiv %d" % [gs.mode, g.phase, g.turn_number, g.active])
 		match gs.mode:
 			"intro":
@@ -53,6 +61,10 @@ func _ready() -> void:
 				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"board", "rolling", "cover", "summary":
 				_press(&"accept")
+			"yielding":
+				# Nur den Sturm-Hinweis bestätigen; die Ertragsanimation läuft zum Messen ganz durch.
+				if g.phase in [Game.Phase.DISCARD, Game.Phase.MOVE_STORM]:
+					_press(&"accept")
 			"offer":
 				_press(&"back")
 			"widget":
@@ -62,6 +74,10 @@ func _ready() -> void:
 	gs.bot_delay = 1000.0
 	await _frames(30)
 	await _measure("Brett ruhig (%s)" % _board, 4.0, Callable())
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(a.get_slice("=", 1))
 	if "--ui-cost" in OS.get_cmdline_user_args():
 		await _ui_cost(gs)
 	if "--census" in OS.get_cmdline_user_args():
