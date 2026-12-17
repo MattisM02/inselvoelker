@@ -80,10 +80,11 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_bot_targeted_offers", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
+		"test_bot_targeted_offers",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_accessibility_options",
@@ -4552,6 +4553,45 @@ func test_save_versions() -> void:
 		eq(have.board.keys(), want.board.keys(), "Brettfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+## Umzug aus dem alten Speicherort: kopiert einmal, überschreibt und belebt hier nichts wieder.
+func test_user_files() -> void:
+	var UserFiles = preload("res://scripts/platform/user_files.gd")
+	eq(OS.get_user_data_dir().get_file(), "Inselvoelker", "Speicherort ohne Umlaut")
+	check(UserFiles.old_dir().ends_with("odot/app_userdata/Inselvölker"), "alter Ordner: " + UserFiles.old_dir())
+	var base := "user://test_umzug_%d" % OS.get_process_id()
+	var a := base + "/alt"
+	var b := base + "/neu"
+	eq(UserFiles.take_over(a, b), 0, "kein alter Ordner: nichts zu tun")
+	DirAccess.make_dir_recursive_absolute(a + "/saves")
+	DirAccess.make_dir_recursive_absolute(b + "/saves")
+	_write_text(a + "/settings.cfg", "alt")
+	_write_text(a + "/saves/slot_1.json", "alt1")
+	_write_text(a + "/saves/slot_1.json.bak", "alt1bak")
+	_write_text(a + "/saves/slot_2.json", "alt2")
+	_write_text(b + "/saves/slot_2.json", "cloud")
+	var text := func(f: String) -> String: return FileAccess.get_file_as_string(f) if FileAccess.file_exists(f) else "-"
+	eq(UserFiles.take_over(a, b), 2, "Optionen und Platz 1 übernommen")
+	eq([text.call(b + "/settings.cfg"), text.call(b + "/saves/slot_1.json"), text.call(b + "/saves/slot_1.json.bak")],
+		["alt", "alt1", "alt1bak"], "Inhalt stimmt")
+	eq(text.call(b + "/saves/slot_2.json"), "cloud", "vorhandener Stand bleibt")
+	eq(text.call(a + "/saves/slot_1.json"), "alt1", "alte Datei bleibt liegen")
+	DirAccess.remove_absolute(b + "/saves/slot_1.json")
+	DirAccess.remove_absolute(b + "/saves/slot_1.json.bak")
+	eq(UserFiles.take_over(a, b), 0, "zweiter Start kopiert nichts")
+	eq(text.call(b + "/saves/slot_1.json"), "-", "hier gelöschter Stand kommt nicht zurück")
+	# Alte Fassung danach noch einmal benutzt (Vermerk älter als die alte Datei): neuer Stand kommt nach.
+	var marks := ConfigFile.new()
+	marks.load(b + "/umzug.cfg")
+	marks.set_value("kopiert", "saves/slot_1.json", 1000)
+	marks.save(b + "/umzug.cfg")
+	eq(UserFiles.take_over(a, b), 1, "später geänderte alte Datei wird nachgeholt")
+	eq(text.call(b + "/saves/slot_1.json"), "alt1", "nachgeholter Stand")
+	for f in ["/alt/settings.cfg", "/alt/saves/slot_1.json", "/alt/saves/slot_1.json.bak", "/alt/saves/slot_2.json", "/alt/saves", "/alt",
+			"/neu/settings.cfg", "/neu/saves/slot_1.json", "/neu/saves/slot_1.json.bak", "/neu/saves/slot_2.json", "/neu/saves", "/neu/umzug.cfg", "/neu", ""]:
+		DirAccess.remove_absolute(base + f)
+	check(not DirAccess.dir_exists_absolute(base), "Testordner aufgeräumt")
 
 
 func _write_text(file: String, text: String) -> void:
