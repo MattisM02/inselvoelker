@@ -232,6 +232,8 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 			bot.set_levels_from_seats(seats)
 			break
 	_saved_stats = extra.get("stats", {})
+	# Testhilfen vor dem Speichern: zählt auch nach dem Laden nicht für Erfolge und Statistik.
+	achievements.tainted = bool(extra.get("tainted", false))
 	_begin()
 	return ""
 
@@ -403,7 +405,7 @@ func save_now() -> String:
 		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
 		if is_bot(i):
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
-	var extra := {"stats": stats.duplicate(true)}
+	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted}
 	if bot != null:
 		extra.merge({"bot_seed": bot.rng.seed, "bot_state": bot.rng.state})
 	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
@@ -1941,6 +1943,10 @@ func _on_victory_choice(id: String) -> void:
 			finished.emit()
 		"menu":
 			quit_to_menu.emit()
+
+
+func victory_open() -> bool:
+	return is_instance_valid(_victory)
 
 
 func in_finale() -> bool:

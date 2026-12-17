@@ -87,6 +87,7 @@ func _run() -> void:
 	_press(&"back")
 	await _frames(20)
 	await _menu_page("credits", "mitwirkende", 90)
+	await _achievement_shots()
 	await _menu_page("test", "testpartie")
 	await _menu_page("duo", "zu_zweit")
 	# Anleitung: erste Seite der ersten Lektion.
@@ -275,12 +276,16 @@ func _run() -> void:
 	await _shot("angebot_knapp")
 	p1.res = keep1
 	var opts := {"humans": [0], "choices": ["rematch", "lobby", "menu"], "unlocked": ["FIRST_WIN", "FINISH_GAME", "FAST_WIN"]}
-	gs.hud.show_victory(g, 0, "", gs.stats, opts)
+	var full := _simulate(g)
+	g = full[0]
+	opts.humans = [g.winner]
+	gs.hud.show_victory(g, g.winner, "", full[1], opts)
 	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
 	await _frames(30)
 	await _shot("sieg")
 	opts.unlocked = []
-	gs.hud.show_victory(g, 1, "", gs.stats, opts)
+	opts.humans = [(g.winner + 1) % 4]
+	gs.hud.show_victory(g, g.winner, "", full[1], opts)
 	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
 	await _frames(30)
 	await _shot("niederlage")
@@ -298,6 +303,54 @@ func _run() -> void:
 	await _shot("laden_zuordnung")
 	_clear_dir(OS.get_user_data_dir().path_join("ui_shots_saves"))
 	get_tree().quit()
+
+
+## Erfolge & Statistik (beide Seiten) und die Meldung beim Freischalten, mit Beispieldaten (nichts gespeichert).
+func _achievement_shots() -> void:
+	var SL = load("res://scripts/platform/steam.gd")
+	var PS = load("res://scripts/core/player_stats.gd")
+	for id in ["FINISH_GAME", "FIRST_WIN", "TUTORIAL", "WIN_BERGVOLK", "FIRST_CITY", "TRADE_PLAYERS", "STORM"]:
+		SL.unlock(id)
+	_main.toast.queue.clear()
+	for r in [["bergvolk", true, 17], ["bergvolk", true, 14], ["bergvolk", false, 20], ["waldlaeufer", false, 19], ["handelsliga", true, 22]]:
+		PS.record([r[0]], r[0] if r[1] else "", r[2])
+	var menu = _main.get("_menu_layer").get_child(0)
+	menu._show_achievements()
+	await _frames(30)
+	await _shot("erfolge")
+	menu._widget.handle(&"right")
+	await _frames(30)
+	await _shot("statistik")
+	_press(&"back")
+	_press(&"back")
+	SL.unlock("ABILITY")
+	await _frames(40)
+	await _shot("erfolg_meldung")
+	SL.reset()
+	PS.reset()
+
+
+## Ganze Partie nur mit Bots (Völker wie in g) für die Siegtafel: [Spiel, Statistik].
+func _simulate(g) -> Array:
+	var s := Game.new()
+	s.setup(Game.load_config("res://data/balance.json"), g.players.map(func(p): return p.people_id), 5)
+	for i in 4:
+		s.players[i].player_name = "Spieler 1" if i == 0 else "Computer"
+	var st := {"rolls": range(13).map(func(_i): return 0), "gained": [0, 0, 0, 0], "vp": []}
+	s.event.connect(func(kind, d):
+		if kind == "rolled":
+			st.rolls[int(d.sum)] += 1
+		elif kind == "produced":
+			for i in 4:
+				st.gained[i] += Res.total(d.gains[i])
+		elif kind in ["turn", "win"]:
+			st.vp.append([s.turn_number] + range(4).map(func(i): return s.total_vp(i))))
+	var b := Bot.new(5, Bot.load_weights())
+	for i in 100000:
+		if s.phase == Game.Phase.GAME_OVER:
+			break
+		b.step(s)
+	return [s, st]
 
 
 func _clear_dir(path: String) -> void:

@@ -14,6 +14,7 @@ const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SteamLayer = preload("res://scripts/platform/steam.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
+const PlayerStats = preload("res://scripts/core/player_stats.gd")
 
 const DIR := "user://qa_release"
 const KEYBOARD := -1
@@ -46,6 +47,8 @@ static func isolate(main: Node) -> void:
 static func redirect_files() -> void:
 	SteamLayer.path = DIR + "/achievements.cfg"
 	SteamLayer.reset()
+	PlayerStats.path = DIR + "/statistik.cfg"
+	PlayerStats.reset()
 	PlayerNames.path = ""
 var _seed := 11
 var _save_at := 20
