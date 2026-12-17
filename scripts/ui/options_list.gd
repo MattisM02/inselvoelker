@@ -1,5 +1,6 @@
 extends PanelContainer
-## Optionen: Lautstärke Musik/Effekte, Karten nur beim Halten zeigen, Brettgröße-Vorgabe, Tempo der Computer.
+## Optionen: Lautstärke Musik/Effekte, Karten nur beim Halten zeigen, Brettgröße-Vorgabe, Tempo der Computer
+## und die Unterseite „Anzeige“ (Fenstermodus, Auflösung, VSync, Bildratenlimit, UI-Größe).
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A schaltet um,
 ## B oder „Zurück“ schließt. Beim Schließen wird gespeichert (closed liefert die Werte).
 
@@ -11,7 +12,9 @@ const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 
-const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "back"]
+const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "display", "back"]
+## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
+const DISPLAY_ROWS: Array = ["window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "back"]
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
@@ -19,6 +22,12 @@ const LABELS := {
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
 	"board": "Brettgröße (Vorgabe)",
 	"bot_speed": "Tempo der Computer",
+	"display": "Anzeige …",
+	"window_mode": "Fenstermodus",
+	"resolution": "Auflösung",
+	"vsync": "VSync",
+	"fps_limit": "Bildratenlimit",
+	"ui_scale": "UI-Größe",
 	"back": "Zurück",
 	"quit": "Spiel beenden",
 }
@@ -31,6 +40,12 @@ const HINTS := {
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
 	"bot_speed": ["Langsam: mehr Zeit zum Zusehen. Schnell: etwa doppelt so flott.", "Links/Rechts: langsamer / schneller"],
+	"display": ["Fenstermodus, Auflösung, VSync, Bildratenlimit und UI-Größe.", "A: öffnen"],
+	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.", "Links/Rechts: wechseln"],
+	"resolution": ["Fenstergröße im Fenstermodus; nie größer als der Bildschirm.", "Links/Rechts: wechseln"],
+	"vsync": ["Bildaufbau an den Bildschirm koppeln: kein Bildreißen.", "A oder Links/Rechts: an / aus"],
+	"fps_limit": ["Höchstens so viele Bilder pro Sekunde; spart Strom.", "Links/Rechts: wechseln"],
+	"ui_scale": ["Größe von Schrift, Knöpfen und Tafeln.", "Links/Rechts: kleiner / größer"],
 	"back": ["", "A: speichern und zurück"],
 	"quit": ["", "A: Inselvölker beenden"],
 }
@@ -44,15 +59,16 @@ var values: Dictionary = Settings.defaults()
 ## Pfad zum Speichern; leer = nicht speichern (Tests).
 var save_path := Settings.PATH
 var _index := 0
+## Aktuelle Seite: "main" oder "display".
+var page := "main"
 ## Zeilen dieser Liste; mit show_quit kommt „Spiel beenden“ dazu (Hauptmenü).
 var rows: Array = ROWS.duplicate()
 var show_quit := false:
 	set(v):
 		show_quit = v
-		rows = ROWS.duplicate()
-		if v:
-			rows.append("quit")
+		_set_rows()
 var _list: VBoxContainer
+var _title: Label
 var _hint: Label
 var _keys: HBoxContainer
 
@@ -63,8 +79,8 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
-	var title := UITheme.title_label("Optionen", 32)
-	box.add_child(title)
+	_title = UITheme.title_label("Optionen", 32)
+	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
 	box.add_child(_list)
@@ -83,8 +99,28 @@ func _init() -> void:
 
 func setup(current: Dictionary) -> void:
 	values = Settings.sanitize(current)
+	page = "main"
+	_set_rows()
 	_index = 0
 	_render()
+
+
+func _set_rows() -> void:
+	if page == "display":
+		rows = DISPLAY_ROWS.duplicate()
+	else:
+		rows = ROWS.duplicate()
+		if show_quit:
+			rows.append("quit")
+
+
+## Wechselt die Seite; zurück auf der Hauptseite steht die Auswahl auf „Anzeige …“.
+func _open_page(p: String) -> void:
+	page = p
+	_set_rows()
+	_index = 0 if p == "display" else rows.find("display")
+	if _title != null:
+		_title.text = "Anzeige" if p == "display" else "Optionen"
 
 
 func current_row() -> String:
@@ -102,7 +138,15 @@ func handle(cmd: StringName) -> void:
 		&"right":
 			_change(1)
 		&"accept":
+			if current_row() == "display":
+				_open_page("display")
+				_render()
+				return
 			if current_row() == "back":
+				if page == "display":
+					_open_page("main")
+					_render()
+					return
 				_close()
 				return
 			if current_row() == "quit":
@@ -111,6 +155,10 @@ func handle(cmd: StringName) -> void:
 				return
 			_change(1)
 		&"back":
+			if page == "display":
+				_open_page("main")
+				_render()
+				return
 			_close()
 			return
 		_:
@@ -145,6 +193,22 @@ func _change(step: int) -> void:
 		"bot_speed":
 			var k := posmod(Settings.speed_index(values.bot_speed) + step, Settings.BOT_SPEEDS.size())
 			values.bot_speed = Settings.BOT_SPEEDS[k][0]
+		"window_mode":
+			var w := posmod(Settings.window_mode_index(values.window_mode) + step, Settings.WINDOW_MODES.size())
+			values.window_mode = Settings.WINDOW_MODES[w][0]
+			Settings.apply_display(values)
+		"resolution":
+			values.resolution = Settings.cycle(Settings.RESOLUTIONS, values.resolution, step)
+			Settings.apply_display(values)
+		"vsync":
+			values.vsync = not values.get("vsync", true)
+			Settings.apply_display(values)
+		"fps_limit":
+			values.fps_limit = Settings.cycle(Settings.FPS_LIMITS, int(values.fps_limit), step)
+			Settings.apply_display(values)
+		"ui_scale":
+			values.ui_scale = Settings.cycle(Settings.UI_SCALES, int(values.ui_scale), step)
+			Settings.apply_display(values)
 
 
 func _close() -> void:
@@ -164,8 +228,16 @@ func value_text(key: String) -> String:
 		"music", "sfx":
 			var v := int(values[key])
 			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
-		"hold_to_show", "open_res":
+		"hold_to_show", "open_res", "vsync":
 			return "⯇ %s ⯈" % ("an" if values.get(key, false) else "aus")
+		"window_mode":
+			return "⯇ %s ⯈" % Settings.window_mode_name(values.window_mode)
+		"resolution":
+			return "⯇ %s ⯈" % String(values.resolution).replace("x", " × ")
+		"fps_limit":
+			return "⯇ %s ⯈" % ("unbegrenzt" if int(values.fps_limit) == 0 else "%d" % int(values.fps_limit))
+		"ui_scale":
+			return "⯇ %d %% ⯈" % int(values.ui_scale)
 		"board":
 			return "⯇ %s ⯈" % Settings.board_name(values.board)
 		"bot_speed":

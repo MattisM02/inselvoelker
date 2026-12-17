@@ -48,6 +48,7 @@ func _ready() -> void:
 	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	Settings.apply_audio(settings)
+	Settings.apply_display(settings)
 	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
 	BoardView.preload_models()
 	_fade_layer = CanvasLayer.new()
