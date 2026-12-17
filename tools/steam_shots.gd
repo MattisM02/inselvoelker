@@ -56,6 +56,17 @@ func _run() -> void:
 	await _shot("abspann")
 	await _frames(150)
 	await _shot("abspann_lauf")
+	# „Regeln kurz“ aus dem Pausemenü (mit dem Hinweis auf Remote Play Together).
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var pm = load("res://scripts/ui/pause_menu.gd").new()
+	pm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(pm)
+	pm.cfg = load("res://scripts/core/game.gd").load_config("res://data/balance.json", "")
+	pm.show_rules()
+	await _frames(30)
+	await _shot("regeln")
 	get_tree().quit()
 
 

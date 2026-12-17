@@ -12,6 +12,7 @@ signal lesson_requested(lesson: int)
 
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
+const SteamLayer = preload("res://scripts/platform/steam.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -295,6 +296,7 @@ func _goto(id: String) -> void:
 				game.end_turn()
 				_goto("done"))
 		"done":
+			SteamLayer.unlock("TUTORIAL")
 			_say("Geschafft! Du kennst jetzt eine ganze Runde. Im Spiel öffnet + das Pausemenü, dort stehen unter „Regeln kurz“ alle Regeln. Viel Spaß auf der Insel!")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Weiter: Lektion 2 – Erste Partie"}], func(id):
 				if id == "l2":
@@ -391,6 +393,7 @@ func _goto2(id: String) -> void:
 					_ok(game.end_turn())
 					_goto("l2_done"))
 		"l2_done":
+			SteamLayer.unlock("TUTORIAL_2")
 			_say("Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}], func(_id): finished.emit())
 

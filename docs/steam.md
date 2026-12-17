@@ -1,0 +1,131 @@
+# Steam: Vorbereitung, Erfolge, Checkliste
+
+Stand 17.12.2026. Das Spiel läuft ohne Steam vollständig; die Steam-Anbindung ist eine dünne Schicht
+(`scripts/platform/steam.gd`), die nur etwas tut, wenn GodotSteam eingebaut ist.
+
+## Steam-Schicht
+
+- `scripts/platform/steam.gd`: `init()` beim Start (main.gd), `tick()` jedes Bild, `unlock(id)` für Erfolge.
+  Ohne GodotSteam (Singleton `Steam` fehlt) gibt `init()` false zurück, und es passiert nichts außer einem
+  lokalen Vermerk in `user://achievements.cfg`. Mit Steam werden lokal schon freigeschaltete Erfolge beim
+  Start nachgereicht.
+- `scripts/platform/achievements.gd`: Liste der Erfolge und der Beobachter einer Partie (`Tracker`), der die
+  Spielereignisse auswertet. Erfolge zählen nur für menschliche Spieler; nach Testhilfen (Rohstoffe geben,
+  Sofortsieg) zählt die Partie nicht mehr.
+- Einbau von GodotSteam später: GodotSteam als GDExtension (Godot 4.8) nach `addons/godotsteam/` legen,
+  `steam_appid.txt` mit der App-ID neben die exe (nur zum Testen, nicht ausliefern), `APP_ID` in steam.gd setzen.
+  Sonst ist kein Code nötig.
+
+## Erfolge (Steamworks: Stats & Achievements)
+
+Die Kennung (API-Name) muss in Steamworks genau so angelegt werden. Namen und Beschreibungen auf Deutsch und
+Englisch eintragen; Symbole je 256 × 256 px, farbig und grau (gesperrt), im Low-Poly-Stil.
+
+| API-Name | Name (DE) | Name (EN) | Bedingung |
+| --- | --- | --- | --- |
+| FINISH_GAME | Erste Überfahrt | First Crossing | Eine Partie bis zum Ende spielen |
+| FIRST_WIN | Inselherrschaft | Island Rule | Eine Partie gewinnen |
+| TUTORIAL | Gelehrig | Quick Learner | Anleitung Teil 1 abschließen |
+| TUTORIAL_2 | Meisterschüler | Star Pupil | Anleitung Teil 2 abschließen |
+| WIN_HANDELSLIGA | Kaufmannsglück | Merchant's Luck | Mit der Handelsliga gewinnen |
+| WIN_BERGVOLK | Aus dem Berg | Out of the Mountain | Mit dem Bergvolk gewinnen |
+| WIN_WALDLAEUFER | Pfad durch den Wald | Path Through the Woods | Mit den Waldläufern gewinnen |
+| WIN_SEEFAHRERBUND | Herr der Küsten | Lord of the Coasts | Mit dem Seefahrerbund gewinnen |
+| ALL_PEOPLES | Kenner aller Völker | Friend of All Peoples | Mit allen vier Völkern gewonnen |
+| FIRST_CITY | Stadtrecht | Town Charter | Erste Stadt bauen |
+| ALL_CITIES | Städtebund | League of Cities | Alle 4 eigenen Städte in einer Partie bauen |
+| LONGEST_ROAD | Lange Handelsstraße | Long Trade Road | Längsten Handelsweg erringen |
+| ROAD_10 | Endlose Wege | Endless Roads | Handelsweg aus 10 Straßen am Stück |
+| LARGEST_ARMY | Starke Wache | Strong Guard | Stärkste Wache erringen |
+| TRADE_PLAYERS | Handschlag | Handshake | Handel mit einem Mitspieler abschließen |
+| HARBOR_2 | Hafenmeister | Harbor Master | Über einen Rohstoffhafen 2:1 tauschen |
+| ABILITY | Volksgeist | Spirit of the People | Volksfähigkeit einsetzen |
+| STORM | Sturmrufer | Storm Caller | Den Sturm versetzen |
+| MONOPOLY_BIG | Marktschreier | Market Crier | Mit einer Monopolkarte mind. 5 Rohstoffe einsammeln |
+| BIG_HARVEST | Reiche Ernte | Rich Harvest | Bei einem Wurf mind. 5 Rohstoffe erhalten |
+| BIG_BOARD | Weite See | Open Sea | Auf dem sehr großen Brett gewinnen |
+| FAST_WIN | Blitzsieg | Lightning Victory | In höchstens 15 Runden gewinnen |
+
+## Remote Play Together (Online mit Freunden)
+
+Entscheidung Mattis 17.12.: online nur über Steam Remote Play Together, kein eigener Netzcode.
+So funktioniert es: Der Gastgeber startet Inselvölker, öffnet das Steam-Overlay (Umschalt+Tab), wählt in der
+Freundesliste „Remote Play Together“ und lädt Freunde ein. Die Gäste brauchen das Spiel nicht. Ihre Controller
+erscheinen im Spiel als zusätzliche Controller und treten in der Lobby wie lokale Spieler mit einer beliebigen
+Taste bei. Tastatur und Maus eines Gasts kommen als Tastatur/Maus des Gastgebers an (darf der Gastgeber pro
+Gast erlauben); damit teilt sich der Gast den Tastatur-Platz mit dem Gastgeber, deshalb besser Controller nutzen.
+
+Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Community → Remote Play):
+- „Remote Play Together“ aktivieren (Kategorie „Remote Play Together“ erscheint dann im Store).
+- „Remote Play on TV“, „Remote Play on Phone“ und „Remote Play on Tablet“ aktivieren (das Spiel ist ganz per
+  Controller bedienbar und auf 1280 × 720 lesbar).
+- Store-Kategorien setzen: „Shared/Split Screen“, „Local Multi-Player“, „Remote Play Together“, „Full Controller
+  Support“.
+- Steam Input: „Steam Input standardmäßig aus“ für Xbox/PlayStation/Switch-Controller (Godot erkennt sie
+  selbst; sonst sähe jeder Gast-Controller wie ein Xbox-Controller aus). Für Gäste mit „generischen“ Controllern
+  bleibt Steam Input zuständig.
+- Prüfen vor Veröffentlichung: Partie mit 1 Gastgeber und 2 Gästen über Remote Play (je ein Controller), dazu ein
+  Gast mit Tastatur. Erwartung: jeder Gast-Controller bekommt in der Lobby einen eigenen Platz, Zwischenbildschirme
+  lassen sich nur mit dem eigenen Controller bestätigen.
+
+## Checkliste: was für den Store noch fehlt
+
+Erledigt im Spiel: Englisch/Deutsch wählbar, Anzeige-Optionen, Abspann mit Lizenzen, Versionsnummer, Erfolge
+vorbereitet, Windows-Export (`tools/export_windows.ps1`, Ausgabe nach `builds/windows/`).
+
+Noch offen (Mattis):
+- [ ] Steamworks-Partnerkonto anlegen, Steam Direct Gebühr 100 US-$ je App (wird nach 1.000 $ Umsatz erstattet).
+- [ ] Steuer- und Bankdaten im Steamworks-Partnerportal (Steuerformular W-8BEN für Deutschland, Identitätsprüfung).
+- [ ] App-ID erhalten, in `scripts/platform/steam.gd` (`APP_ID`) eintragen, GodotSteam einbauen.
+- [ ] Altersfreigabe: Fragebogen der IARC im Steamworks ausfüllen (kostenlos; erwartbar USK 0 / PEGI 3,
+      keine Gewalt, kein Glücksspiel um Geld; der Würfelzufall ist kein Glücksspiel).
+- [ ] Store-Seite: Kurzbeschreibung, lange Beschreibung (Entwurf unten), mind. 5 Screenshots (1920 × 1080),
+      Kapselbilder (Header 920 × 430, Small 462 × 174, Main 1232 × 706, Vertical 748 × 896, Library 600 × 900,
+      Library Hero 3840 × 1240, Logo), Trailer (empfohlen).
+- [ ] Erfolge mit Symbolen in Steamworks anlegen (Liste oben).
+- [ ] Depot hochladen (SteamPipe, `steamcmd` mit `builds/windows/`), Startoption `Inselvoelker.exe`.
+- [ ] Systemanforderungen eintragen (Vorschlag: Windows 10 64 Bit, 4 GB RAM, Grafik mit DirectX 12 oder Vulkan,
+      1 GB Speicher).
+- [ ] Datenschutz: Das Spiel sammelt keine Daten (für den Fragebogen „Content Survey“).
+- [ ] Preis festlegen (Vorschlag 9,99 €) und regionale Preise übernehmen.
+- [ ] „Demnächst verfügbar“-Seite mind. 2 Wochen vor Veröffentlichung live schalten (Pflicht).
+- [ ] Build-Prüfung und Store-Prüfung durch Valve (je ca. 3–5 Werktage).
+- [ ] Code-Signatur der exe (optional, verhindert SmartScreen-Warnung außerhalb von Steam).
+
+## Store-Texte (Entwurf)
+
+### Deutsch
+
+**Kurzbeschreibung:** Besiedelt eine Insel aus Sechseckfeldern, handelt um Holz, Lehm und Erz und führt euer
+Volk zum Sieg: ein gemütliches Brettspiel für 3–4 Spieler an einem Bildschirm, jeder mit eigenem Controller.
+
+**Beschreibung:**
+Inselvölker ist ein Aufbau- und Handelsspiel für gemütliche Abende auf dem Sofa. Jede Partie beginnt auf einer
+neuen, zufällig erzeugten Insel. Ihr baut Siedlungen, Straßen und Städte, würfelt um Erträge und handelt mit
+euren Mitspielern. Wer zuerst 10 Siegpunkte hat, gewinnt.
+
+- Vier Völker mit eigener Stärke, eigener Schwäche und einer aufladbaren Fähigkeit: Handelsliga, Bergvolk,
+  Waldläufer und Seefahrerbund.
+- Für 3–4 Spieler an einem Bildschirm, jeder mit eigenem Controller (auch ein einzelner Joy-Con reicht).
+  Online mit Freunden über Steam Remote Play Together.
+- Offene oder verdeckte Rohstoffe, Entwicklungskarten, Häfen, der Sturm und drei Brettgrößen.
+- Eine Anleitung in zwei Teilen erklärt alles Schritt für Schritt.
+- Warmes Low-Poly-Brett im Holzspielzeug-Look, ruhige Musik.
+
+### English
+
+**Short description:** Settle an island of hex tiles, trade wood, clay and ore, and lead your people to
+victory: a cozy board game for 3–4 players on one screen, each with their own controller.
+
+**Description:**
+Island Peoples (Inselvölker) is a building and trading game for cozy evenings on the couch. Every match starts on a
+new, randomly generated island. Build settlements, roads and cities, roll for resources and trade with your
+friends. The first to reach 10 victory points wins.
+
+- Four peoples, each with its own strength, weakness and a rechargeable ability: Trade League, Highlanders,
+  Rangers and Seafarers.
+- For 3–4 players on one screen, each with their own controller (a single Joy-Con is enough). Play online with
+  friends via Steam Remote Play Together.
+- Open or hidden resources, development cards, harbors, the storm and three board sizes.
+- A two-part tutorial explains everything step by step.
+- Warm low-poly board with a wooden toy look and calm music.

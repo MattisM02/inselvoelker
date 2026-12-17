@@ -179,6 +179,10 @@ func hover(pos: Vector2) -> StringName:
 
 
 ## Kurzfassung der Regeln; Baukosten aus der Konfiguration, wenn vorhanden.
+## Online mit Freunden über Steam Remote Play Together (kein eigener Netzcode).
+const ONLINE_HINT := "Online mit Freunden: im Steam-Overlay (Umschalt+Tab) einen Freund per „Remote Play Together“ einladen. Gäste spielen mit ihrem eigenen Controller und treten wie lokale Spieler bei."
+
+
 static func rules_text(config: Dictionary = {}) -> String:
 	var costs: Dictionary = config.get("costs", {})
 	var c := func(kind: String, fallback: String) -> String:
@@ -194,5 +198,6 @@ static func rules_text(config: Dictionary = {}) -> String:
 		"Handel: nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen (3:1, 2:1).",
 		"Die 7: niemand erhält etwas, wer zu viele Karten hat, wirft die Hälfte ab. Der Sturm zieht weiter und blockiert sein Feld; danach 1 Karte von einem Nachbarn ziehen.",
 		"Siegpunkte: Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 · Stärkste Wache 2.",
+		ONLINE_HINT,
 	]
 	return "\n".join(lines)

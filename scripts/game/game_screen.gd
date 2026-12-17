@@ -23,6 +23,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
+const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -125,6 +126,8 @@ var _pause_device := NO_DEVICE
 var _pause_layer: CanvasLayer
 ## Heuristik-Bot für alle Computerplätze (null, wenn alle Plätze Menschen sind).
 var bot
+## Erfolge dieser Partie (nur für Menschen).
+var achievements
 ## Pause zwischen Bot-Aktionen; < 0 = aus options.speed. Tests setzen 0.
 var bot_delay := -1.0
 ## Zählt geplante Bot-Aktionen, damit ein alter Timer nichts mehr auslöst.
@@ -163,6 +166,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	game = Game.new()
 	game.event.connect(_on_event)
 	Audio.attach(game)
+	achievements = Achievements.Tracker.new(game, func(i): return not is_bot(i), opts)
 	var ids: Array = []
 	for s in seats:
 		ids.append(s.people)
@@ -198,6 +202,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
+	achievements = Achievements.Tracker.new(game, func(i): return not is_bot(i), options)
 	save_slot = slot
 	var extra: Dictionary = data.get("extra", {})
 	for i in seats.size():
