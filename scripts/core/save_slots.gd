@@ -68,8 +68,9 @@ static func write(slot: int, data: Dictionary) -> String:
 	return ""
 
 
-## Liest einen Platz: {status: "empty" | "ok" | "broken", slot, saved_at, meta, data, err, recovered}.
-## data (nur bei ok) = {state, seats, options, extra}. Ist slot_N.json kaputt oder fehlt sie (Absturz beim
+## Liest einen Platz: {status: "empty" | "ok" | "broken" | "newer", slot, saved_at, meta, data, err, recovered}.
+## data (nur bei ok) = {state, seats, options, extra}, state immer in der aktuellen Version; "newer" = von
+## einer neueren Spielversion geschrieben. Ist slot_N.json kaputt oder fehlt sie (Absturz beim
 ## Speichern), gilt die Zwischendatei bzw. die Sicherung; recovered = true, wenn es die Sicherung war.
 static func read(slot: int) -> Dictionary:
 	var out := _result("empty")
@@ -82,7 +83,7 @@ static func read(slot: int) -> Dictionary:
 	else:
 		# Absturz zwischen den beiden Umbenennungen: Die Zwischendatei ist der neueste vollständige Stand.
 		var tmp := _read_file(p + ".tmp")
-		if tmp.status == "ok":
+		if tmp.status in ["ok", "newer"]:
 			out = tmp
 	if out.status in ["empty", "broken"] and FileAccess.file_exists(p + ".bak"):
 		var bak := _read_file(p + ".bak")
@@ -105,11 +106,14 @@ static func _read_file(file: String) -> Dictionary:
 	var doc = json.data if json.parse(FileAccess.get_file_as_string(file)) == OK else null
 	if not doc is Dictionary or doc.get("format") != FORMAT:
 		return _result("broken", "Datei unlesbar.")
-	if int(doc.get("version", -1)) != SaveGame.VERSION:
-		return _result("broken", "Alte oder unbekannte Version.")
+	if int(doc.get("version", -1)) > SaveGame.VERSION:
+		return _result("newer", "Bitte das Spiel aktualisieren.")
 	var payload := SaveGame.decode(str(doc.get("payload", "")))
 	if not payload.get("state") is Dictionary or not payload.get("seats") is Array:
 		return _result("broken", "Spielstand unvollständig.")
+	payload.state = SaveGame.upgrade(payload.state)
+	if payload.state.is_empty():
+		return _result("broken", "Unbekannte Version des Spielstands.")
 	var out := _result("ok")
 	out.saved_at = int(doc.get("saved_at", 0))
 	out.meta = doc.get("meta", {}) if doc.get("meta") is Dictionary else {}
