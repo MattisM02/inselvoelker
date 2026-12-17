@@ -1406,7 +1406,7 @@ func test_new_game_flow() -> void:
 		SL.unlock(id)
 	await frames(2)
 	eq(_main.toast.current, "STORM", "Meldung zum neuen Erfolg")
-	check(_main.toast._panel.visible and _main.toast.queue == ["ABILITY"], "der nächste Erfolg wartet, doppelte melden sich nicht")
+	check(_main.toast.ribbon.visible and _main.toast.queue == ["ABILITY"], "der nächste Erfolg wartet, doppelte melden sich nicht")
 	_main.toast.queue.clear()
 	SL.reset()
 	press(&"back")

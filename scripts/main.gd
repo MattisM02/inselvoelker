@@ -88,6 +88,7 @@ func _ready() -> void:
 	_fade_layer.add_child(_fade)
 	toast = AchievementToast.new()
 	toast.muted = func(): return is_instance_valid(_game) and _game.victory_open()
+	toast.reduced = func(): return bool(settings.get("reduce_motion", false))
 	add_child(toast)
 	SteamLayer.on_unlock = toast.push
 	_show_menu()
