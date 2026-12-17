@@ -49,6 +49,7 @@ func _ready() -> void:
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
 	await test_new_game_flow()
+	await test_people_info()
 	await test_tutorial_lesson2()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
@@ -1456,3 +1457,61 @@ func test_tutorial_lesson2() -> void:
 	_main.queue_free()
 	await frames(2)
 
+
+
+## Zusatz 9 (Mattis 18.12.): Völker-Infos in der Lobby – Y/I/F1 öffnet je Platz eine Tafel mit Spielweise,
+## Passiv, Aktiv mit Abklingzeit und Schwäche aus balance.json; ⯇ ⯈ blättert, A wählt, Zurück schließt.
+func test_people_info() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	await frames(2)
+	lobby.handle_pressed(0, &"accept")
+	lobby.handle_pressed(1, &"accept")
+	lobby.handle_pressed(1, &"accept")  # Gerät 1 bereit
+	var mine: int = lobby._seats[0].idx
+	lobby.handle_pressed(0, &"y")
+	check(lobby.detail_open(0), "Y öffnet die Völker-Tafel")
+	check(not lobby.detail_open(1), "nur für den eigenen Platz")
+	var c: Dictionary = lobby._cards[0]
+	var p: Dictionary = lobby._people(mine)
+	eq(c.d_name.text, lobby._people_name(mine), "Tafel zeigt zuerst das eigene Volk")
+	eq(c.d_texts.passive.text, str(p.passive), "Passiv aus balance.json")
+	eq(c.d_texts.weakness.text, str(p.weakness), "Schwäche aus balance.json")
+	check(c.d_texts.ability.text.contains(str(p.ability.name)) and c.d_texts.ability.text.contains("%d Züge" % int(p.ability.cooldown)), "Aktiv mit Abklingzeit aus balance.json")
+	eq(c.d_style.text, str(p.playstyle), "Spielweise")
+	# Anderes Gerät bleibt bedienbar.
+	lobby.handle_pressed(1, &"back")
+	check(not lobby._seats[1].locked, "anderes Gerät wird nicht blockiert")
+	var seen := {}
+	for k in lobby._people_ids.size():
+		seen[c.d_name.text] = true
+		lobby.handle_pressed(0, &"right")
+	eq(seen.size(), lobby._people_ids.size(), "⯇ ⯈ blättert durch alle Völker")
+	eq(lobby._seats[0].idx, mine, "Blättern ändert die Wahl nicht")
+	lobby.handle_pressed(0, &"back")
+	check(not lobby.detail_open(0) and lobby._seats.size() == 2, "Zurück schließt nur die Tafel")
+	# A wählt das gezeigte Volk, wenn es frei ist; vergebene nicht.
+	lobby.handle_pressed(1, &"accept")
+	var taken: int = lobby._seats[1].idx
+	lobby.handle_pressed(0, &"y")
+	while int(c.detail_idx) != taken:
+		lobby.handle_pressed(0, &"right")
+	lobby.handle_pressed(0, &"accept")
+	check(lobby.detail_open(0) and lobby._seats[0].idx != taken, "vergebenes Volk lässt sich nicht wählen")
+	lobby.handle_pressed(0, &"right")
+	var want: int = int(c.detail_idx)
+	lobby.handle_pressed(0, &"accept")
+	check(not lobby.detail_open(0), "A schließt die Tafel")
+	eq(lobby._seats[0].idx, want, "A wählt das gezeigte Volk")
+	# Tastatur: I und F1 öffnen ebenfalls.
+	lobby.reset()
+	lobby._started = false
+	_key(KEY_ENTER)
+	_key(KEY_I)
+	check(lobby.detail_open(0), "Taste I öffnet die Völker-Tafel")
+	_key(KEY_ESCAPE)
+	check(not lobby.detail_open(0) and lobby._seats.size() == 1, "Esc schließt sie, Platz bleibt")
+	_key(KEY_F1)
+	check(lobby.detail_open(0), "F1 öffnet die Völker-Tafel")
+	lobby.queue_free()
+	await frames(2)

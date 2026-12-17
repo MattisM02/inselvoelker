@@ -74,6 +74,8 @@ const KEYS := {
 	KEY_TAB: &"start",
 	KEY_H: &"lt",
 	KEY_N: &"rt",
+	# Völker-Infos in der Lobby (am Controller: Y).
+	KEY_I: &"info", KEY_F1: &"info",
 }
 
 ## Tastenbelegung (Optionen „Tastenbelegung“): je Befehl eine Haupttaste, die der Spieler ändern kann.
