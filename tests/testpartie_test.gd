@@ -1408,6 +1408,22 @@ func test_bot_speed_option() -> void:
 		check(is_equal_approx(gs.speed_scale(), float(pace.slow_scale)), "langsam = slow_scale aus bot_pace")
 		check(is_equal_approx(gs.bot_delay, float(pace.delay) * float(pace.slow_scale)), "Pause je Aktion = delay × slow_scale (nur einmal)")
 		check(gs.bot_delay > float(pace.delay), "langsam wartet länger als normal")
+		var scales: Array = []
+		for sp in Settings.BOT_SPEEDS:
+			gs.options["speed"] = sp[0]
+			scales.append([gs.speed_scale(), gs._yield_scale(1), gs._yield_auto(1)])
+		for i in range(1, scales.size()):
+			for k in 3:
+				check(scales[i][k] < scales[i - 1][k], "Tempo %s ist schneller als %s (%d)" % [Settings.BOT_SPEEDS[i][0], Settings.BOT_SPEEDS[i - 1][0], k])
+		# Ertragstafel: schließt von selbst (Tempo kürzt die Lesezeit nicht), „immer“ wartet auf A.
+		check(gs._yield_auto(0) >= 1.0, "nur bei Sturm: eigene Tafel schließt von selbst")
+		gs.settings["yield_table"] = "always"
+		check(gs._yield_auto(0) < 0.0, "immer: eigene Tafel wartet auf A")
+		gs.settings["yield_table"] = "storm"
+		# Was einen Menschen trifft, bleibt auch bei „Sehr schnell“ lesbar.
+		gs._bot_events = [["stolen", {"player": 1, "victim": 0, "count": 1}]]
+		gs._stage_bot_action()
+		check(gs._bot_show_left >= float(pace.human_min), "Diebstahl beim Menschen bleibt sichtbar")
 	_main.queue_free()
 	await frames(2)
 

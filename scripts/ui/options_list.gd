@@ -16,15 +16,20 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 ## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
-const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "keys", "display", "back"]
+const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "yield_table", "keys", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
 const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "ui_scale", "text_size",
 	"piece_symbols", "reduce_motion", "back"]
 ## Befehle der Unterseite „Tastenbelegung“ (Reihenfolge der Zeilen).
 const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &"up", &"down", &"left", &"right",
 	&"lb", &"rb", &"lt", &"rt"]
-## Höchstens so viele Zeilen sichtbar; längere Seiten blättern mit der Auswahl mit (mit Fußzeile in 16:9).
-const MAX_VISIBLE := 9
+## Höchstens so viele Zeilen sichtbar; längere Seiten blättern mit der Auswahl (und dem Mausrad) mit. Ist das Bild
+## niedriger (UI-Größe 125 %, große Schrift), sind es weniger: so viele, wie ganz hineinpassen (visible_rows).
+const MAX_VISIBLE := 10
+const MIN_VISIBLE := 4
+const ROW_GAP := 4
+## Platz über und unter der Tafel: Bildrand oben und unten plus Fußzeile mit Tastenhinweisen (Hauptmenü).
+const OUTER_SPACE := 128.0
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
@@ -32,6 +37,7 @@ const LABELS := {
 	"vibration": "Vibration",
 	"open_res": "Rohstoffe offen",
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
+	"yield_table": "Ertragstafel",
 	"language": "Sprache / Language",
 	"display": "Anzeige, Sprache, Barrierefreiheit …",
 	"keys": "Tastenbelegung …",
@@ -72,6 +78,7 @@ const HINTS := {
 	"vibration": ["Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.", "A oder Links/Rechts: an / aus"],
 	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
+	"yield_table": ["Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.", "A oder Links/Rechts: wechseln"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
 	"display": ["Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
 	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
@@ -105,6 +112,8 @@ var save_path := Settings.PATH
 var _index := 0
 ## Erste sichtbare Zeile (lange Seiten blättern).
 var _first := 0
+## Zahl der gerade sichtbaren Zeilen.
+var _shown := MAX_VISIBLE
 ## Befehl, für den gerade eine neue Taste abgefragt wird (&"" = keiner).
 var _capturing: StringName = &""
 ## Aktuelle Seite: "main", "display" oder "keys".
@@ -130,7 +139,8 @@ func _init() -> void:
 	_title = UITheme.title_label("Optionen", 32)
 	box.add_child(_title)
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 4)
+	_list.add_theme_constant_override("separation", ROW_GAP)
+	_list.draw.connect(_draw_more)
 	box.add_child(_list)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -143,6 +153,43 @@ func _init() -> void:
 	_keys.alignment = BoxContainer.ALIGNMENT_CENTER
 	_keys.add_theme_constant_override("separation", 6)
 	box.add_child(UITheme.fixed_slot(_keys, 30))
+
+
+func _enter_tree() -> void:
+	# Fenster- oder UI-Größe geändert: Zahl der sichtbaren Zeilen neu bestimmen.
+	get_viewport().size_changed.connect(_render)
+	var r := get_node_or_null("/root/InputRouter")
+	if r != null:
+		r.wheel.connect(_on_wheel)
+	_render.call_deferred()
+
+
+## Mausrad blättert zeilenweise (ohne Umlauf).
+func _on_wheel(dir: int, _pos: Vector2) -> void:
+	if _capturing != &"" or not is_visible_in_tree():
+		return
+	_index = clampi(_index - dir, 0, rows.size() - 1)
+	_render()
+
+
+## So viele Zeilen passen ganz ins Bild: Bildhöhe minus Rand, Fußzeile und alles in der Tafel außer der Liste.
+func visible_rows(view_h: float) -> int:
+	var box := _list.get_parent() as VBoxContainer
+	var rest := get_theme_stylebox("panel").get_minimum_size().y
+	for c in box.get_children():
+		if c != _list and c.visible:
+			rest += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
+	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (UITheme.ROW_H + ROW_GAP)), MIN_VISIBLE, MAX_VISIBLE)
+
+
+## Kleine Pfeile über und unter der Liste, wenn dort weitere Zeilen folgen (verschieben nichts).
+func _draw_more() -> void:
+	var x := _list.size.x * 0.5
+	if _first > 0:
+		_list.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, -2), Vector2(x + 8, -2), Vector2(x, -9)]), UITheme.GOLD)
+	if _first + _shown < rows.size():
+		var y := _list.size.y
+		_list.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, y + 2), Vector2(x + 8, y + 2), Vector2(x, y + 9)]), UITheme.GOLD)
 
 
 func setup(current: Dictionary) -> void:
@@ -271,6 +318,9 @@ func _change(step: int) -> void:
 			Settings.apply_audio(values)
 		"hold_to_show", "open_res", "vibration":
 			values[current_row()] = not values.get(current_row(), Settings.DEFAULTS[current_row()])
+		"yield_table":
+			var yi := posmod(Settings.yield_table_index(str(values.get("yield_table", "storm"))) + step, Settings.YIELD_TABLES.size())
+			values.yield_table = Settings.YIELD_TABLES[yi][0]
 		"language":
 			var li := posmod(Settings.language_index(values.language) + step, Settings.LANGUAGES.size())
 			values.language = Settings.LANGUAGES[li][0]
@@ -335,6 +385,10 @@ func _apply_keys() -> void:
 
 func _exit_tree() -> void:
 	_cancel_capture()
+	get_viewport().size_changed.disconnect(_render)
+	var r := get_node_or_null("/root/InputRouter")
+	if r != null:
+		r.wheel.disconnect(_on_wheel)
 
 
 func _close() -> void:
@@ -357,6 +411,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
 		"hold_to_show", "open_res", "vsync", "vibration":
 			return "⯇ %s ⯈" % ("an" if values.get(key, Settings.DEFAULTS[key]) else "aus")
+		"yield_table":
+			return "⯇ %s ⯈" % Settings.yield_table_name(str(values.get(key, "storm")))
 		"window_mode":
 			return "⯇ %s ⯈" % Settings.window_mode_name(values.window_mode)
 		"language":
@@ -385,10 +441,13 @@ func value_text(key: String) -> String:
 
 func _render() -> void:
 	for c in _list.get_children():
+		# Nicht sofort entfernen: Bis zum Ende des Bildes trifft die Maus noch die alten, angeordneten Zeilen (hover).
 		c.queue_free()
-	# Fenster aus höchstens MAX_VISIBLE Zeilen, das der Auswahl folgt.
-	_first = clampi(_first, maxi(0, _index - MAX_VISIBLE + 1), mini(_index, maxi(0, rows.size() - MAX_VISIBLE)))
-	for i in range(_first, mini(rows.size(), _first + MAX_VISIBLE)):
+	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), custom_minimum_size.x - 60.0)
+	# Fenster aus _shown Zeilen, das der Auswahl folgt.
+	_shown = visible_rows(get_viewport_rect().size.y) if is_inside_tree() else MAX_VISIBLE
+	_first = clampi(_first, maxi(0, _index - _shown + 1), mini(_index, maxi(0, rows.size() - _shown)))
+	for i in range(_first, mini(rows.size(), _first + _shown)):
 		var key: String = rows[i]
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
@@ -409,11 +468,13 @@ func _render() -> void:
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
+		# Lange Namen (Englisch, große Schrift) werden kleiner statt über den Rahmen zu ragen.
+		UITheme.fit_text(name_l, UITheme.fs(21))
 	var hk := current_row()
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"
 	var h: Array = HINTS[hk]
-	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), custom_minimum_size.x - 60.0)
 	_hint.text = ControllerType.hint_text(kind, h[0])
 
 	KeyHints.fill(_keys, kind, h[1], 24.0, 18)
+	_list.queue_redraw()
