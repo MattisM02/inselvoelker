@@ -103,7 +103,7 @@ func door(p: Vector3, w := 0.05, h := 0.075) -> void:
 
 ## Fahnenmast mit großer, leicht gewellter Fahne in Volksfarbe.
 func flag(p: Vector3, h: float, col: Color, w := 0.13, fh := 0.075) -> void:
-	box(p, Vector3(0.014, h, 0.014), WOOD_D)
+	box(p, Vector3(0.02, h, 0.02), WOOD_D)
 	var y := p.y + h - fh - 0.004
 	var seg := 3
 	for i in seg:
