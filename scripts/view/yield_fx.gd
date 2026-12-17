@@ -3,12 +3,15 @@ extends RefCounted
 ## Zeichnet über die Bühne (roll_stage.gd) und das Brett:
 ##   1. ZAHL: keine große Summen-Tafel; die Augen stehen sofort klein in der Würfelanzeige oben rechts,
 ##      dann eine kurze Pause (sum + to_pin), in der man die gelandeten Würfel auf dem Brett sieht
-##   2. FOLGEN: die getroffenen Felder leuchten nacheinander auf (per_hex je Feld); je Feld fliegt ein Rohstoff
-##      erst zum begünstigten Gebäude und dann zum Spieler links, dort steht „+N Symbol“. Das Sturmfeld bleibt
-##      dunkel mit dem Hinweis „kein Ertrag – Sturm“.
+##   2. FOLGEN: die getroffenen Felder leuchten nacheinander auf (per_hex je Feld); je Karte fliegt ein Rohstoff in
+##      einem Bogen vom Feld über das begünstigte Gebäude zur Münze des Spielers (eigene Hand unten oder offene
+##      Leiste); dort zählt die Zahl genau beim Ankommen hoch, daneben steht „+N Symbol“. Das Sturmfeld bleibt
+##      dunkel mit dem Hinweis „kein Ertrag – Sturm“ (Waldläufer ernten dort trotzdem ihr Passiv).
 ##   3. Tafel „Ertrag dieser Runde“ (bei 7: Sturm-Tafel mit allen, die abwerfen müssen). Sie bleibt stehen, bis
 ##      der aktive Spieler bestätigt (confirm); Computer bestätigen nach auto_confirm Sekunden von selbst.
 ## A während der Animation: erst schneller, dann direkt zur Tafel. Dauer aus balance.json, dice.yield.
+## Angezeigte Zahlen: pending() meldet, was noch nicht angekommen ist; die Anzeige zieht es vom Spielstand ab.
+## Es fliegen genau so viele Karten, wie die Spiellogik verteilt hat (fx.production_jobs).
 
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
@@ -42,7 +45,8 @@ var _order: Array = []  # Abfolge der Felder (Treffer, zuletzt das Sturmfeld)
 var _blocked := -1  # Sturmfeld mit gewürfelter Zahl
 var _marks: Array = []  # {node, mat, ring_mat, base_y, hit, color, t0}
 var _chips: Array = []  # {label, scale, modulate}
-var _signs := {}  # Spieler -> {panel, box, counts}
+var _signs := {}  # Spieler -> {panel, box, counts, slots, pop}
+var _jobs := {}  # Feld -> [[Ecke, Spieler, Rohstoff], ...] aus fx.production_jobs
 var _next_hex := 0
 var _t_hexes := 0.0
 var _phase := ""
@@ -76,6 +80,7 @@ func start(d: Dictionary) -> void:
 	_dice = d.get("dice", [0, 0])
 	_player = int(d.get("player", 0))
 	_gains = []
+	_jobs = {}
 	_discards = {}
 	_hits = []
 	_blocked = -1
@@ -104,6 +109,25 @@ func start(d: Dictionary) -> void:
 ## Ergebnis aus dem Ereignis „produced“: gains[Spieler][Rohstoff].
 func set_gains(gains: Array) -> void:
 	_gains = gains
+	_jobs = {}
+	for j in fx.production_jobs(_sum, gains):
+		if not _jobs.has(int(j[0])):
+			_jobs[int(j[0])] = []
+		_jobs[int(j[0])].append([int(j[1]), int(j[2]), int(j[3])])
+
+## Was noch nicht beim Spieler angekommen ist: [Spieler][Rohstoff]; leer, wenn nichts mehr fehlt (Tafel offen,
+## Sequenz vorbei oder abgebrochen). Ab der Tafel stimmt die Anzeige genau mit dem Spielstand überein.
+func pending() -> Array:
+	if not busy or _phase == "table" or _gains.is_empty():
+		return []
+	var out: Array = []
+	for p in _gains.size():
+		var row: Array = []
+		for r in Res.COUNT:
+			var got := int(_signs[p].counts[r]) if _signs.has(p) else 0
+			row.append(maxi(0, int(_gains[p][r]) - got))
+		out.append(row)
+	return out
 
 
 ## Ereignis „discard_needed“ bei einer 7: wer wie viele Karten abwerfen muss.
@@ -163,7 +187,7 @@ func update(delta: float, auto := false) -> void:
 			if auto:
 				confirm()
 	_update_glow(per_hex_now())
-	_update_signs()
+	_update_signs(delta)
 
 
 func per_hex_now() -> float:
@@ -192,6 +216,7 @@ func finish() -> void:
 	_signs.clear()
 	if fx.stage != null:
 		fx.stage.clear_sequence()
+	fx._sync_held()
 	if was:
 		fx.yield_done.emit()
 
@@ -219,6 +244,7 @@ func _to_table() -> void:
 		_next_hex += 1
 	_settle_signs()
 	_phase = "table"
+	fx._sync_held()  # ab jetzt zeigt die Anzeige genau den Spielstand (auch wenn A übersprungen hat)
 	if _sum == 7:
 		stage().show_storm_table(_discards, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
 		if not fx.reduced():
@@ -241,10 +267,8 @@ func _to_table() -> void:
 func _start_hex(hi: int, per: float, instant := false) -> void:
 	var hit := hi != _blocked
 	_add_mark(fx.view, hi, GLOW if hit else DIM, hit, 0.0 if instant else t)
-	if not hit:
-		if not instant:
-			stage().hex_note(hi, "kein Ertrag – Sturm")
-		return
+	if not hit and not instant:
+		stage().hex_note(hi, "Sturm – nur Waldläufer ernten" if _jobs.has(hi) else "kein Ertrag – Sturm")
 	_launch_flights(hi, per, instant)
 
 
@@ -318,45 +342,31 @@ func _update_glow(per: float) -> void:
 
 # --- Flug: Feld → Gebäude → Spieler -----------------------------------------------------
 
+## Je Karte ein Flug: Start zwischen Feldmitte und Gebäude (dort hebt das Symbol ab), dann ein durchgehender
+## Bogen zur Münze des Spielers. Die Staffelung ist gleichmäßig und läuft im Tempo der Sequenz (fx: seq).
 func _launch_flights(hi: int, per: float, instant: bool) -> void:
-	var game = fx.game
-	var view = fx.view
-	var h = game.board.hexes[hi]
-	var r: int = Res.TERRAIN_RES[h.terrain]
-	var jobs: Array = []  # [vertex, player]
-	for v in h.vertices:
-		if v < 0 or not game.buildings.has(v):
-			continue
-		var b = game.buildings[v]
-		var pi := int(b.player)
-		if pi >= _gains.size() or int(_gains[pi][r]) <= 0:
-			continue
-		for k in (2 if bool(b.get("city", false)) else 1):
-			jobs.append([int(v), pi])
+	var jobs: Array = _jobs.get(hi, [])
 	if jobs.is_empty():
 		return
 	_count("fly")
-	var step := minf(0.12, per * 0.15) / speed
+	var view = fx.view
+	var step := minf(0.12, per * 0.6 / maxf(1.0, jobs.size()))
 	for i in jobs.size():
 		var v := int(jobs[i][0])
 		var p := int(jobs[i][1])
+		var r := int(jobs[i][2])
 		if instant or fx.reduced():
 			_add_gain(p, r)
 			continue
-		var from: Vector2 = view.screen_pos("hex", hi)
-		var at_house := func() -> Vector2: return view.screen_pos("vertex", v)
-		if not fx._launch(r, from, at_house, step * i, false, ""):
+		var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.6)
+		if not fx._launch(r, from, fx._res_target(p, r), step * i, false, ""):
 			_add_gain(p, r)
 			continue
-		var to_player := anchor_fn(p, r)
-		fx._last_flyer.arrive = func():
-			# Am Gebäude angekommen: weiter zum Spieler.
-			if not busy:
-				return
-			if fx._launch(r, at_house.call(), to_player, 0.0, false, ""):
-				fx._last_flyer.arrive = func(): if busy: _add_gain(p, r)
-			else:
-				_add_gain(p, r)
+		var f = fx._last_flyer
+		f.seq = true
+		f.dur = fx.YIELD_FLY_SECONDS
+		# Nach der Tafel (A hat übersprungen) zählt ein Nachzügler nicht mehr: dort steht schon alles.
+		f.arrive = func(): if busy and _phase != "table": _add_gain(p, r)
 
 
 ## Bildschirmpunkt von Spieler p in der Leiste: mit Rohstoff res die offene Münze (hud.res_anchor), sonst
@@ -379,9 +389,11 @@ func anchor_fn(p: int, res := -1) -> Callable:
 
 func _add_gain(p: int, r: int, n := 1) -> void:
 	var s = _sign(p)
-	s.counts[r] = int(s.counts[r]) + n
+	# Nie mehr als die Spiellogik verteilt hat.
+	var cap := int(_gains[p][r]) if p < _gains.size() else n
+	s.counts[r] = mini(int(s.counts[r]) + n, cap) if cap > 0 else int(s.counts[r]) + n
 	_fill_sign(s)
-	s.panel.scale = Vector2.ONE * 1.25
+	s.pop = 0.0
 
 
 ## Vor der Tafel: genau die Mengen aus der Spiellogik zeigen (falls Flüge fehlten oder die Bank knapp war).
@@ -424,43 +436,68 @@ func _sign(p: int) -> Dictionary:
 	var counts: Array = []
 	counts.resize(Res.COUNT)
 	counts.fill(0)
-	_signs[p] = {"panel": panel, "box": box, "counts": counts, "player": p}
-	_count("sign")
-	return _signs[p]
-
-
-func _fill_sign(s: Dictionary) -> void:
-	for c in s.box.get_children():
-		c.queue_free()
+	# Feste Plätze je Rohstoff (Zahl + Symbol), nur sichtbar/unsichtbar: kein Neuaufbau, kein Flackern.
+	var slots: Array = []
 	for r in Res.COUNT:
-		var n := int(s.counts[r])
-		if n <= 0:
-			continue
 		var l := Label.new()
-		l.text = "+%d" % n
 		l.add_theme_font_override("font", UiTheme.font_title())
 		l.add_theme_font_size_override("font_size", 24)
 		l.add_theme_color_override("font_color", UiTheme.INK)
-		s.box.add_child(l)
+		l.visible = false
+		box.add_child(l)
 		var icon := TextureRect.new()
 		icon.texture = Res.icon(r)
 		icon.custom_minimum_size = Vector2(26, 26)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		s.box.add_child(icon)
+		icon.visible = false
+		box.add_child(icon)
+		slots.append([l, icon])
+	panel.visible = false
+	_signs[p] = {"panel": panel, "box": box, "counts": counts, "player": p, "slots": slots, "pop": 1.0}
+	_count("sign")
+	return _signs[p]
+
+
+func _fill_sign(s: Dictionary) -> void:
+	var any := false
+	for r in Res.COUNT:
+		var n := int(s.counts[r])
+		var l: Label = s.slots[r][0]
+		l.text = "+%d" % n
+		l.visible = n > 0
+		s.slots[r][1].visible = n > 0
+		any = any or n > 0
+	s.panel.visible = any
 	s.panel.reset_size()
 
 
-## Schilder rechts neben dem Anker des Spielers.
-func _update_signs() -> void:
+## Wo das Schild von Spieler p steht: rechts neben seiner offenen Rohstoffleiste (verdeckt keine Zahl),
+## ohne Leiste rechts neben seiner Tafel; Bezugspunkt ist die linke Mitte des Schilds.
+func sign_anchor(p: int) -> Vector2:
+	var hud = fx.hud
+	if hud != null and hud.has_method("strip_rect"):
+		var sr: Rect2 = hud.strip_rect(p)
+		if sr.size != Vector2.ZERO:
+			return Vector2(sr.end.x + 8.0, sr.get_center().y)
+	if hud != null and hud.has_method("player_rect"):
+		var pr: Rect2 = hud.player_rect(p)
+		if pr.size != Vector2.ZERO:
+			return Vector2(pr.end.x + 8.0, pr.get_center().y)
+	return anchor_fn(p).call() + Vector2(30, 0)
+
+## Schilder neben den Spielern; bei jedem Zuwachs ein kurzer, weicher Puls (zeitbasiert, gleich bei jeder Bildrate).
+func _update_signs(delta: float) -> void:
 	for p in _signs:
 		var s: Dictionary = _signs[p]
 		var panel: PanelContainer = s.panel
 		if not is_instance_valid(panel):
 			continue
-		var at: Vector2 = anchor_fn(p).call()
+		s.pop = float(s.pop) + delta
+		var at: Vector2 = sign_anchor(p)
 		var sz := panel.get_combined_minimum_size()
 		panel.pivot_offset = Vector2(0, sz.y * 0.5)
-		panel.position = at + Vector2(30, -sz.y * 0.5)
-		panel.scale = panel.scale.lerp(Vector2.ONE, 0.25)
+		panel.position = at + Vector2(0, -sz.y * 0.5)
+		var k := clampf(float(s.pop) / 0.28, 0.0, 1.0)
+		panel.scale = Vector2.ONE * (1.0 + 0.18 * sin(k * PI) * (1.0 - k * 0.4))

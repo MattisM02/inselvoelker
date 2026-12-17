@@ -118,6 +118,9 @@ var _hand_player := -1
 ## „Wer bin ich?“: Platz des Menschen, für den gerade gespielt wird (Du-Schild an der Tafel, Medaillon an der
 ## Hand); -1 = keiner.
 var you := -1
+## Effekte (fx.gd): Rohstoffe, die noch unterwegs sind, je Spieler [5 Zahlen]. Die Anzeige (offene Leiste, Hand,
+## Kartenzahl) zeigt Spielstand minus Unterwegs: eine Zahl zählt erst hoch, wenn ihr Symbol ankommt.
+var held_fn: Callable
 var _hand_owner: Control
 var _action_area: VBoxContainer
 var _bar_area: MarginContainer
@@ -492,9 +495,55 @@ func update_players(game) -> void:
 		_players_row.remove_child(old)
 		old.queue_free()
 		# Mehr Siegpunkte: die Stern-Plakette leuchtet kurz auf und federt (nur Skalierung, nichts verschiebt sich).
-		if before.size() > 5 and int(sig[5]) > int(before[5]):
+		if before.size() > 4 and int(sig[4]) > int(before[4]):
 			_pulse_vp(tile)
+	_update_card_counts()
 	_place_column_prompt()
+
+## Kartenzahl auf dem Kartenrücken jeder Tafel: ändert sich bei jeder ankommenden Karte, darum ohne Neuaufbau.
+func _update_card_counts() -> void:
+	if _game == null:
+		return
+	for i in mini(_players_row.get_child_count(), _game.players.size()):
+		var card := _players_row.get_child(i).get_node_or_null("CardBack")
+		if card == null:
+			continue
+		var n := shown_cards(i)
+		if int(card.count) != n:
+			card.count = n
+			card.queue_redraw()
+
+## Angezeigte Rohstoffe von Spieler i: Spielstand minus das, was noch zu ihm fliegt (nie unter 0).
+func shown_res(i: int) -> Array:
+	var out: Array = Res.empty()
+	if _game == null or i < 0 or i >= _game.players.size():
+		return out
+	var res: Array = _game.players[i].res
+	var held: Array = held_fn.call() if held_fn.is_valid() else []
+	for r in Res.COUNT:
+		var h := 0
+		if i < held.size() and r < held[i].size():
+			h = int(held[i][r])
+		out[r] = maxi(0, int(res[r]) - maxi(0, h))
+	return out
+
+## Angezeigte Kartenzahl von Spieler i (wie shown_res, Entwicklungskarten zählen nicht mit).
+func shown_cards(i: int) -> int:
+	if _game == null or i < 0 or i >= _game.players.size():
+		return 0
+	var p = _game.players[i]
+	return int(p.card_count()) - Res.total(p.res) + Res.total(shown_res(i))
+
+## Ein Symbol ist angekommen (oder ein Flug wurde abgebrochen): Leisten, Hand und Kartenzahl nachziehen.
+func refresh_held() -> void:
+	if _game == null or _players_row == null:
+		return
+	_update_res_strips(_game)
+	_update_card_counts()
+	if _hand_panel != null and _hand_panel.visible and _hand_player >= 0 and _hand_res.get_child_count() == Res.COUNT:
+		var shown := shown_res(_hand_player)
+		for r in Res.COUNT:
+			_hand_res.get_child(r).set_count(int(shown[r]))
 
 
 ## Siegpunkt-Plakette einer neuen Tafel kurz hervorheben (0,5 s): größer und heller, dann zurück.
@@ -527,7 +576,7 @@ func _update_res_strips(game) -> void:
 	for i in n:
 		var strip: Control = _res_strips[i]
 		strip.position = _players_row.position + _tile_pos(i) + Vector2(TILE.x + 4.0, (TILE.y - strip.size.y) * 0.5)
-		strip.set_counts(game.players[i].res)
+		strip.set_counts(shown_res(i))
 
 
 ## Für Effekte: Bildpunkt der offenen Münze von Rohstoff r bei Spieler i (sonst der Kartenrücken).
@@ -538,9 +587,27 @@ func res_anchor(i: int, r: int) -> Vector2:
 	return player_anchor(i)
 
 
-## Alles, was eine Spielertafel zeigt; gleiche Signatur = Tafel bleibt stehen.
+## Für Effekte: Bildpunkt der Münze von Rohstoff r in der eigenen Hand unten, wenn sie gerade Spieler i zeigt;
+## sonst Vector2.INF.
+func hand_coin_anchor(i: int, r: int) -> Vector2:
+	if _hand_panel == null or not _hand_panel.visible or _hand_player != i or r < 0 or r >= _hand_res.get_child_count():
+		return Vector2.INF
+	var c: Control = _hand_res.get_child(r)
+	if c.size == Vector2.ZERO:
+		return Vector2.INF
+	return c.get_global_transform_with_canvas() * (c.size * 0.5)
+
+## Für Effekte: Bildschirmrechteck der offenen Rohstoffleiste von Spieler i (leer, wenn es keine gibt).
+func strip_rect(i: int) -> Rect2:
+	if i < 0 or i >= _res_strips.size():
+		return Rect2()
+	var strip: Control = _res_strips[i]
+	return Rect2(strip.get_global_transform_with_canvas() * Vector2.ZERO, strip.size)
+
+## Alles, was eine Spielertafel zeigt; gleiche Signatur = Tafel bleibt stehen. Die Kartenzahl fehlt bewusst:
+## sie ändert sich bei jeder ankommenden Karte und wird in _update_card_counts ohne Neuaufbau gesetzt.
 func _tile_sig(game, p) -> Array:
-	return [p.people_id, p.color(), p.display_name(), p.index == game.active, p.card_count(), game.public_vp(p.index),
+	return [p.people_id, p.color(), p.display_name(), p.index == game.active, game.public_vp(p.index),
 		p.dev_cards.size(), p.played_guards, game.longest_road_holder == p.index, game.largest_army_holder == p.index,
 		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you]
 
@@ -569,7 +636,8 @@ func _player_tile(game, p) -> Control:
 	med.size = Vector2(MEDALLION_PX, MEDALLION_PX)
 	med.glow = is_active
 	tile.add_child(med)
-	var card = GameCard.back(col, p.card_count(), CARD_PX)
+	var card = GameCard.back(col, shown_cards(p.index), CARD_PX)
+	card.name = "CardBack"
 	card.position = CARD_POS
 	card.size = CARD_PX
 	tile.add_child(card)
@@ -675,6 +743,8 @@ func show_hand(game, p: int, show_dev := true) -> void:
 		return
 	_hand_panel.visible = true
 	var pl = game.players[p]
+	_game = game
+	var shown := shown_res(p)
 	for c in _hand_dev.get_children():
 		_hand_dev.remove_child(c)
 		c.queue_free()
@@ -684,11 +754,11 @@ func show_hand(game, p: int, show_dev := true) -> void:
 			_hand_res.remove_child(c)
 			c.free()
 		for r in Res.COUNT:
-			_hand_res.add_child(ResCoin.make(r, int(pl.res[r]), RES_COIN))
+			_hand_res.add_child(ResCoin.make(r, int(shown[r]), RES_COIN))
 		_hand_player = p
 	else:
 		for r in Res.COUNT:
-			_hand_res.get_child(r).set_count(int(pl.res[r]))
+			_hand_res.get_child(r).set_count(int(shown[r]))
 	# Entwicklungskarten je Art eine Karte mit Bild, Anzahl als Plakette; neue (erst nächsten Zug) blass.
 	var counts := {}
 	var fresh := {}

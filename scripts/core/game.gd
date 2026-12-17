@@ -683,7 +683,7 @@ func discard(p: int, amounts: Array) -> Dictionary:
 		return _fail("So viele Karten hast du nicht.")
 	_pay(p, amounts)
 	discard_queue.pop_front()
-	_emit("discarded", {"player": p, "count": Res.total(amounts)})
+	_emit("discarded", {"player": p, "count": Res.total(amounts), "amounts": amounts.duplicate()})
 	if discard_queue.is_empty():
 		phase = Phase.MOVE_STORM
 	return _ok()
@@ -1028,17 +1028,22 @@ func play_dev(type: String, args := {}) -> Dictionary:
 		"road_building":
 			_start_free_roads(2, "dev")
 		"discovery":
+			var gained := Res.empty()
 			for r in args.res:
-				_take_from_bank(active, int(r), 1)
+				gained[int(r)] += _take_from_bank(active, int(r), 1)
+			_emit("discovered", {"player": active, "gained": gained})
 		"monopoly":
 			var r := int(args.res)
 			var got := 0
+			var taken: Array = []
 			for o in players:
+				taken.append(0)
 				if o.index != active:
+					taken[o.index] = int(o.res[r])
 					got += o.res[r]
 					o.res[r] = 0
 			p.res[r] += got
-			_emit("monopoly", {"player": active, "resource": r, "count": got})
+			_emit("monopoly", {"player": active, "resource": r, "count": got, "taken": taken})
 	return _ok()
 
 
@@ -1143,6 +1148,8 @@ func use_ability(args := {}) -> Dictionary:
 	var p = players[active]
 	var id: String = p.ability().get("id", "")
 	var n := ability_amount(active)
+	var gained := Res.empty()
+	var paid := Res.empty()
 	match id:
 		"market_day":
 			var give := int(args.get("give", -1))
@@ -1156,9 +1163,10 @@ func use_ability(args := {}) -> Dictionary:
 			var c := Res.empty()
 			c[give] = n
 			_pay(active, c)
-			_take_from_bank(active, get_res, n)
+			paid = c
+			gained[get_res] += _take_from_bank(active, get_res, n)
 		"deep_shaft":
-			_take_from_bank(active, Res.ORE, n)
+			gained[Res.ORE] += _take_from_bank(active, Res.ORE, n)
 		"pathfinder":
 			_start_free_roads(n, "ability")
 		"privateer":
@@ -1170,7 +1178,7 @@ func use_ability(args := {}) -> Dictionary:
 			return _fail("Unbekannte Fähigkeit.")
 	p.ability_charge = 0
 	p.ability_used_this_turn = true
-	_emit("ability", {"player": active, "id": id})
+	_emit("ability", {"player": active, "id": id, "gained": gained, "paid": paid})
 	return _ok()
 
 
