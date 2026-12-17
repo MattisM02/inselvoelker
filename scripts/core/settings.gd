@@ -15,6 +15,15 @@ const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig
 ## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
 const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"]]
 
+## Anzeige: Fenstermodus [Wert, Anzeigename].
+const WINDOW_MODES: Array = [["window", "Fenster"], ["fullscreen", "Vollbild"], ["borderless", "Randloses Fenster"]]
+## Fenstergrößen im Fenstermodus (Breite x Höhe).
+const RESOLUTIONS: Array = ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
+## Bildratenlimit; 0 = unbegrenzt.
+const FPS_LIMITS: Array = [30, 60, 120, 144, 0]
+## Größe der Bedienoberfläche in Prozent.
+const UI_SCALES: Array = [90, 100, 110, 125]
+
 const DEFAULTS := {
 	"music": 7,
 	"sfx": 8,
@@ -22,6 +31,11 @@ const DEFAULTS := {
 	"open_res": true,
 	"board": "standard",
 	"bot_speed": "normal",
+	"window_mode": "window",
+	"resolution": "1280x720",
+	"vsync": true,
+	"fps_limit": 0,
+	"ui_scale": 100,
 }
 
 
@@ -44,6 +58,17 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.board = raw.board
 	if typeof(raw.get("bot_speed")) == TYPE_STRING and speed_index(raw.bot_speed) >= 0:
 		s.bot_speed = raw.bot_speed
+	if typeof(raw.get("window_mode")) == TYPE_STRING and window_mode_index(raw.window_mode) >= 0:
+		s.window_mode = raw.window_mode
+	if typeof(raw.get("resolution")) == TYPE_STRING and raw.resolution in RESOLUTIONS:
+		s.resolution = raw.resolution
+	if typeof(raw.get("vsync")) == TYPE_BOOL:
+		s.vsync = raw.vsync
+	for key in ["fps_limit", "ui_scale"]:
+		var v = raw.get(key)
+		var allowed: Array = FPS_LIMITS if key == "fps_limit" else UI_SCALES
+		if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) in allowed:
+			s[key] = int(v)
 	return s
 
 
@@ -89,6 +114,63 @@ static func speed_name(speed: String) -> String:
 static func board_name(preset: String) -> String:
 	var i := board_index(preset)
 	return BOARD_SIZES[i][1] if i >= 0 else preset
+
+
+static func window_mode_index(mode: String) -> int:
+	for i in WINDOW_MODES.size():
+		if WINDOW_MODES[i][0] == mode:
+			return i
+	return -1
+
+
+static func window_mode_name(mode: String) -> String:
+	var i := window_mode_index(mode)
+	return WINDOW_MODES[i][1] if i >= 0 else mode
+
+
+## "1920x1080" -> Vector2i(1920, 1080); Unsinn -> 1280 x 720.
+static func resolution_size(res: String) -> Vector2i:
+	var parts := res.split("x")
+	if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+		return Vector2i(int(parts[0]), int(parts[1]))
+	return Vector2i(1280, 720)
+
+
+## Nächster Wert einer Liste im Kreis (für Links/Rechts in den Optionen).
+static func cycle(list: Array, current, step: int):
+	var i := list.find(current)
+	return list[posmod((i if i >= 0 else 0) + step, list.size())]
+
+
+## Wendet Fenstermodus, Fenstergröße, VSync, Bildratenlimit und UI-Größe an.
+## Ohne Fenster (headless, Tests) wird nur die UI-Größe und das Bildratenlimit gesetzt.
+static func apply_display(s: Dictionary) -> void:
+	var c := sanitize(s)
+	Engine.max_fps = int(c.fps_limit)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		tree.root.content_scale_factor = float(c.ui_scale) / 100.0
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if c.vsync else DisplayServer.VSYNC_DISABLED)
+	match c.window_mode:
+		"fullscreen":
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		"borderless":
+			# Randloses Fenster in Bildschirmgröße (kein exklusiver Vollbildmodus, schneller Fensterwechsel).
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_:
+			if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			var screen := DisplayServer.window_get_current_screen()
+			var usable := DisplayServer.screen_get_usable_rect(screen)
+			var want := resolution_size(c.resolution)
+			# Nie größer als der Bildschirm.
+			want = Vector2i(mini(want.x, usable.size.x), mini(want.y, usable.size.y))
+			DisplayServer.window_set_size(want)
+			DisplayServer.window_set_position(usable.position + (usable.size - want) / 2)
 
 
 ## Lautstärkestufe -> Dezibel (0 = stumm).
