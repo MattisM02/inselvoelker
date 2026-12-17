@@ -858,7 +858,3 @@ Wer an Inselvölker mitgewirkt hat.,Who helped make Inselvölker.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.","A 7! Anyone with too many cards discards half."
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
-"Wer zu viele Karten hat, wirft die Hälfte ab. Danach wird der Sturm versetzt.","Anyone with too many cards discards half. Then the storm moves."
-"Niemand hat zu viele Karten – keiner wirft ab. Danach wird der Sturm versetzt.","Nobody has too many cards – no one discards. Then the storm moves."
-"%s, wirft %d ab","%s, discards %d"
-"%s, wirft erst ab %d ab","%s, only discards from %d cards"

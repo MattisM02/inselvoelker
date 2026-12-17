@@ -232,11 +232,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				yield_seq.set_gains(d.gains)
 			else:
 				_production(d.gains)
-		"seven":
-			if yield_seq.busy:
-				yield_seq.set_hands(d.hands)
 		"discard_needed":
 			if yield_seq.busy:
+				yield_seq.set_discards(d.players)
 				return
 			var names: Array = d.players.map(func(i): return _name(i))
 			_set_banner_text("Abwerfen: " + ", ".join(names))
