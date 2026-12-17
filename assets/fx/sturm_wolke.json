@@ -1,0 +1,11 @@
+{
+ "cols": 8,
+ "rows": 5,
+ "frames": 40,
+ "bolt": [
+  18,
+  20
+ ],
+ "foot": 0.36,
+ "source": "sturm_video.mp4"
+}

@@ -7,6 +7,7 @@ extends RefCounted
 ##      einem Bogen vom Feld über das begünstigte Gebäude zur Münze des Spielers (eigene Hand unten oder offene
 ##      Leiste); dort zählt die Zahl genau beim Ankommen hoch, daneben steht „+N Symbol“. Das Sturmfeld bleibt
 ##      dunkel mit dem Hinweis „kein Ertrag – Sturm“ (Waldläufer ernten dort trotzdem ihr Passiv).
+##   2b. bei 7: STURM – die Sturmwolke zieht als Bildfolge über dem Sturmfeld auf (fx.STORM_FLIP_SECONDS · scale)
 ##   3. Tafel „Ertrag dieser Runde“ (bei 7: Sturm-Tafel mit allen, die abwerfen müssen). Sie bleibt stehen, bis
 ##      der aktive Spieler bestätigt (confirm); Computer bestätigen nach auto_confirm Sekunden von selbst.
 ## A während der Animation: erst schneller, dann direkt zur Tafel. Dauer aus balance.json, dice.yield.
@@ -50,6 +51,8 @@ var _jobs := {}  # Feld -> [[Ecke, Spieler, Rohstoff], ...] aus fx.production_jo
 var _next_hex := 0
 var _t_hexes := 0.0
 var _phase := ""
+var _t_storm := 0.0
+var _storm_started := false
 var _d := {}
 
 
@@ -101,6 +104,7 @@ func start(d: Dictionary) -> void:
 	speed = 1.0
 	t = 0.0
 	_next_hex = 0
+	_storm_started = false
 	_phase = "sum"
 	_count("sequence")
 	stage().show_sum(int(_dice[0]), int(_dice[1]), _sum, _player, float(_d.sum), float(_d.to_pin))
@@ -170,7 +174,12 @@ func update(delta: float, auto := false) -> void:
 	match _phase:
 		"sum":
 			if t >= float(_d.sum) + float(_d.to_pin):
-				if _sum == 7 or _order.is_empty():
+				if _sum == 7 and fx.storm_cloud.available() and not fx.reduced():
+					_phase = "storm"
+					_t_storm = t
+					_storm_started = true
+					fx._start_storm(false, fx.STORM_FLIP_SECONDS * scale)
+				elif _sum == 7 or _order.is_empty():
 					_to_table()
 				else:
 					_phase = "hexes"
@@ -182,6 +191,9 @@ func update(delta: float, auto := false) -> void:
 				_start_hex(_order[_next_hex], per)
 				_next_hex += 1
 			if t >= _t_hexes + per * _order.size() + float(_d.settle):
+				_to_table()
+		"storm":
+			if t >= _t_storm + fx.STORM_FLIP_SECONDS * scale or not fx.storm_cloud.active():
 				_to_table()
 		"table":
 			if auto:
@@ -238,6 +250,8 @@ func _any_gain() -> bool:
 func _to_table() -> void:
 	if _phase == "table":
 		return
+	if _phase == "storm":
+		fx.storm_cloud.stop()  # A: direkt zur Sturm-Tafel
 	# Was noch nicht angekommen ist, sofort eintragen (A hat übersprungen oder Flüge fehlten).
 	while _next_hex < _order.size():
 		_start_hex(_order[_next_hex], per_hex_now(), true)
@@ -247,7 +261,7 @@ func _to_table() -> void:
 	fx._sync_held()  # ab jetzt zeigt die Anzeige genau den Spielstand (auch wenn A übersprungen hat)
 	if _sum == 7:
 		stage().show_storm_table(_discards, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
-		if not fx.reduced():
+		if not fx.reduced() and not _storm_started:
 			fx._start_storm(false)
 		_count("storm")
 		return

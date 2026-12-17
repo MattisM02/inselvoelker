@@ -42,7 +42,7 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `res_grain.ogg` | Ertrag Getreide |
 | `res_ore.ogg` | Ertrag Erz |
 | `dev_bought.ogg` | Pergament rollt auf |
-| `storm.ogg` | Windböe mit fernem Donner (ersetzt Kenney lowFrequency_explosion_000) |
+| `storm.ogg` | Windstoß, Regenschauer und Donnerschlag zur Sturmwolke (Higgsfield Mirelo SFX, 18.12.2026; ersetzt die frühere Windböe) |
 | `notify.ogg` | leiser Wassertropfen bei Hinweisen |
 | `pause.ogg` | Rauschen mit Papier, Pause auf/zu |
 | `vp.ogg` | Funkeln bei Längstem Handelsweg / Stärkster Wache |

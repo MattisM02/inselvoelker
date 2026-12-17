@@ -3710,13 +3710,33 @@ func test_fx() -> void:
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Handel: nach 0,8 s fertig")
 
-	# Sturm bei der 7 mit Abwurf-Hinweis.
+	# Sturm bei der 7 mit Abwurf-Hinweis (Bildfolge über dem Sturmfeld).
+	if int(g.storm_hex) < 0:
+		g.storm_hex = int(g.board.land_hexes()[0])
 	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
 	g.event.emit("discard_needed", {"players": [1]})
 	eq(int(fx.started.get("storm", 0)), storms0 + 2, "Sturm: Effekt gestartet")
 	check(fx._banner.visible and fx._banner_text.text.contains(g.players[1].display_name()), "Sturm: Abwurf-Hinweis nennt den Spieler")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Sturm: nach 0,8 s vorbei")
+	if fx.storm_cloud.available():
+		# Bildfolge über dem Sturmfeld: läuft STORM_FLIP_SECONDS (wichtiges Ereignis, unter 2,2 s), Blitz in der Mitte.
+		check(Fx.STORM_FLIP_SECONDS < Fx.MAX_IMPORTANT_SECONDS, "Sturm-Bildfolge unter 2,2 s")
+		check(fx.storm_cloud.active() and fx.storm_cloud.frame() == 0, "Sturm: Bildfolge startet beim ersten Bild")
+		var bolt_seen := false
+		var last_frame := 0
+		var t_run := 0.0
+		while t_run < Fx.STORM_FLIP_SECONDS - 0.05:
+			fx._process(1.0 / 60.0)
+			t_run += 1.0 / 60.0
+			bolt_seen = bolt_seen or (fx.storm_cloud.bolt_now() and fx._storm_flash.visible)
+			check(fx.storm_cloud.frame() >= last_frame, "Sturm: Bilder laufen vorwärts")
+			last_frame = maxi(last_frame, fx.storm_cloud.frame())
+		check(bolt_seen, "Sturm: Blitz hellt das Bild kurz auf")
+		check(last_frame >= fx.storm_cloud._frames - 2, "Sturm: Bildfolge bis zum Ende")
+		_fx_run(fx, 0.1)
+	else:
+		_fx_run(fx, Fx.MAX_SECONDS)
+	eq(fx.active_count(), 0, "Sturm: Effekt vorbei")
+	check(not fx._storm_flash.visible, "Sturm: Aufhellen vorbei")
 	check(fx._storm_cloud.scale.x < 0.7, "Sturm bei der 7: kleine Wolke")
 	check(fx._banner_y < 0.5, "Sturm-Banner oben, nicht mittig unten")
 
@@ -3730,6 +3750,21 @@ func test_fx() -> void:
 	check(fx.storm_mark.active(), "Sturm versetzt: nach 1,3 s noch markiert")
 	_fx_run(fx, 0.3)
 	check(not fx.storm_mark.active() and fx.active_count() == 0, "Sturm versetzt: nach 1,5 s vorbei")
+	if fx.storm_cloud.available():
+		eq(int(fx.storm_cloud.started.get("play", 0)), 2, "Sturm versetzt: Bildfolge über dem neuen Feld")
+		check(fx.storm_cloud._hex == int(land[1]), "Sturm versetzt: Bildfolge am Zielfeld")
+		# Würfel-Sequenz bei der 7: erst die Bildfolge über dem Sturmfeld, A beschleunigt, zweites A zur Sturm-Tafel.
+		seq.scale = 1.0
+		g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
+		_fx_run(fx, 0.9)
+		eq(seq.phase(), "storm", "7 mit Sequenz: Sturm-Bildfolge vor der Tafel")
+		check(fx.storm_cloud.active() and fx.storm_cloud._hex == int(g.storm_hex), "7 mit Sequenz: Wolke über dem Sturmfeld")
+		seq.skip()
+		check(seq.speed > 1.0 and seq.phase() == "storm", "7 mit Sequenz: A beschleunigt die Wolke")
+		seq.skip()
+		check(seq.table_open() and not fx.storm_cloud.active(), "7 mit Sequenz: zweites A springt zur Sturm-Tafel")
+		seq.finish()
+		seq.scale = 0.0
 
 	# Diebstahl: verdeckt, außer der Bildschirm gehört Dieb oder Opfer.
 	var see := [-1]
