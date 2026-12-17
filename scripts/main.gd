@@ -276,11 +276,23 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.rematch_requested.connect(_rematch.call_deferred)
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
 	_game.start(seats, options, game_seed)
+
+
+## Revanche von der Siegtafel: gleiche Plätze (Geräte, Namen, Völker, Computerstufen) und Optionen, neue Insel;
+## die Vorstellungstafel entfällt, weil sich alle schon kennen.
+func _rematch() -> void:
+	if _game == null:
+		return
+	var seats: Array = _game.seats.duplicate(true)
+	var options: Dictionary = _game.options.duplicate(true)
+	options["intro"] = false
+	_start_game(seats, options)
 
 
 ## Spielstand laden: erst „Wer spielt welches Volk?“, dann die Partie fortsetzen.
@@ -322,6 +334,7 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	var opts: Dictionary = data.get("options", {})
 	_game.finished.connect((_show_menu if opts.get("test", false) or opts.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.rematch_requested.connect(_rematch.call_deferred)
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
