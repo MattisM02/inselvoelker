@@ -52,6 +52,8 @@ func _ready() -> void:
 		QaAutoplay.isolate(self)
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
+	else:
+		settings.window_mode = "window"  # Tests und Werkzeuge ohne Optionsdatei bleiben im Fenster
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
 	SaveSlots.dir = saves_dir
