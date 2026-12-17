@@ -165,8 +165,8 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		"empty":
 			box.add_child(_center_label("Frei", UITheme.PARCHMENT_DIM))
 			return card
-		"broken":
-			box.add_child(_center_label("⚠ Beschädigt", UITheme.WARN))
+		"broken", "newer":
+			box.add_child(_center_label("⚠ Beschädigt" if info.status == "broken" else "Neuere Version", UITheme.WARN))
 			var why := UITheme.label(str(info.get("err", "")), "small", UITheme.PARCHMENT_DIM)
 			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
