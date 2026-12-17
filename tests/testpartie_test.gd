@@ -384,6 +384,12 @@ func test_full_game() -> void:
 	await frames(2)
 	press(&"accept")  # Siegpause überspringen
 	press(&"accept")
+	check(gs.hud._overlay.visible and _main.get("_game") == gs, "Siegtafel: sofortiges zweites A löst noch nichts aus")
+	check(gs.stats.vp.size() >= 5 and int(gs.stats.vp[-1][gs.game.winner + 1]) == gs.game.total_vp(gs.game.winner), "Punkteverlauf bis zum Sieg")
+	eq(gs._victory.buttons.map(func(b): return b.id), ["rematch", "menu"], "Testpartie: Revanche und Hauptmenü")
+	gs._victory_from = 0
+	press(&"right")
+	press(&"accept")
 	check(await wait_screen("menu"), "nach der Testpartie zurück ins Hauptmenü")
 
 
@@ -463,6 +469,24 @@ func test_debug_win_and_hotseat() -> void:
 	check(gs.hud._overlay.visible and gs.hud._overlay_extra.get_child_count() >= 1, "Siegtafel mit Aufschlüsselung")
 	for i in gs.game.players.size():
 		eq(int(Hud.vp_breakdown(gs.game, i).total), gs.game.total_vp(i), "Aufschlüsselung ergibt die Summe (Spieler %d)" % i)
+
+	# Revanche: gleiche Plätze und Optionen, neue Partie auf neuer Insel, ohne Vorstellungstafel.
+	var old_seats: Array = gs.seats.duplicate(true)
+	_main.game_seed = -1
+	var old_board: Array = gs.game.board.hexes.map(func(h): return [h.terrain, h.number])
+	gs._victory_from = 0
+	var t0 := Time.get_ticks_msec()
+	press(&"accept")
+	for i in 30:
+		if _main.get("_game") != gs and _main.get("_game") != null:
+			break
+		await get_tree().process_frame
+	var re = _main.get("_game")
+	print("REVANCHE: 1 Tastendruck, %d ms bis zur neuen Partie" % (Time.get_ticks_msec() - t0))
+	if check(re != null and re != gs, "Revanche startet eine neue Partie"):
+		eq(re.seats, old_seats, "Revanche: gleiche Plätze, Völker und Stufen")
+		check(re.game.winner < 0 and re.mode != "intro", "Revanche ohne Vorstellungstafel")
+		check(re.game.board.hexes.map(func(h): return [h.terrain, h.number]) != old_board, "Revanche: neue Insel")
 
 	# Normale Partie: keine Testhilfen.
 	await _new_main()
@@ -1183,6 +1207,8 @@ func test_duo_full_game() -> void:
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
 	await frames(2)
 	press(&"accept")  # Siegpause überspringen
+	gs._victory_from = 0
+	press(&"right")
 	press(&"accept")
 	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")
 
