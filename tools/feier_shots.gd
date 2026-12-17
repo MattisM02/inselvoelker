@@ -3,6 +3,7 @@ extends Node
 ## Aufruf (mit Fenster): godot --path . --audio-driver Dummy res://tools/feier_shots.tscn --
 ##   --out=<ordner> [--size=1920x1080] [--only=menu,flug,sieg,takt]   (takt = Bildzeiten messen)
 
+const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
 const KB := -1
 
 var _out := ""
@@ -65,6 +66,9 @@ func _run() -> void:
 		await _shot("flug_ende")
 		_main._show_menu()
 		await _wait(0.4)
+	if "sieg" in _only:
+		await _victory("sieg", 0)
+		await _victory("niederlage", 1)
 	if "takt" in _only:
 		await _measure()
 	print("feier_shots fertig: ", _out)
@@ -108,3 +112,50 @@ func _frames_while(cond: Callable) -> String:
 		last = now
 	ms.sort()
 	return "%d Bilder, Median %.1f ms, 99 %% unter %.1f ms, längstes %.1f ms" % [ms.size(), ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1]]
+
+
+## Partie mit bebautem Brett, in der Platz winner mit 10 Punkten gewinnt: Siegfeier und Siegtafel.
+func _victory(prefix: String, winner: int) -> void:
+	_main.fly_in = 0
+	_start()
+	var gs = _main._game
+	if gs.intro != null:
+		gs.intro.queue_free()
+		gs.intro = null
+	_populate(gs.game, winner)
+	gs.view.sync(gs.game)
+	await _wait(0.4)
+	gs._show_game_over()
+	gs._finale_until = 0  # Das Speichern der Bilder dauert: Die Siegtafel darf nicht von allein kommen.
+	var at := [0.2, 0.8, 1.4, 2.2, 3.2, 4.6]
+	for k in at.size():
+		while gs._party._t < at[k]:
+			await get_tree().process_frame
+		await _shot("%s_%d" % [prefix, k])
+	gs._finale_until = 1
+	gs._show_victory_board()
+	await _wait(0.9)
+	await _shot("%s_6" % prefix)
+	await _wait(1.6)
+	await _shot("%s_7_tafel" % prefix)
+
+
+## Gebäude und Straßen der Titelinsel, dazu Werte für Verlauf und Würfel.
+func _populate(g, winner: int) -> void:
+	var n: int = g.players.size()
+	for v in MenuBackdrop.BUILDINGS:
+		g.buildings[v] = {"player": (int(MenuBackdrop.BUILDINGS[v][0]) + winner) % n, "city": MenuBackdrop.BUILDINGS[v][1] == 1}
+	for e in MenuBackdrop.ROADS:
+		g.roads[e] = (int(MenuBackdrop.ROADS[e]) + winner) % n
+	g.longest_road_holder = winner
+	g.winner = winner
+	g.phase = g.Phase.GAME_OVER
+	var gs = _main._game
+	for k in range(2, 13):
+		gs.stats.rolls[k] = 6 - absi(7 - k)
+	gs.stats.vp = []
+	for r in 12:
+		var row: Array = [r * n + 1]
+		for i in n:
+			row.append(mini(2 + int(r * (0.75 if i == winner else 0.4 + 0.1 * i)), g.total_vp(i)))
+		gs.stats.vp.append(row)
