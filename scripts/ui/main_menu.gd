@@ -11,7 +11,7 @@ extends Control
 
 ## Neues Spiel: Gerät, das „Weiter“ gedrückt hat, und {controllers, players} aus der Tafel „Neues Spiel“.
 signal new_game_requested(device: int, plan: Dictionary)
-signal tutorial_requested
+signal tutorial_requested(device: int)
 signal quit_requested
 ## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
 signal test_requested(device: int, values: Dictionary)
@@ -60,7 +60,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "new", "options", "credits", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
+## "main", "welcome" (erster Start), "new", "options", "credits", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -111,7 +111,10 @@ func _ready() -> void:
 	if not pads.is_empty():
 		_kind = InputRouter.device_kind(int(pads[0]))
 	_build_ui()
-	_show_main()
+	if settings_path != "" and not settings.get("welcomed", true):
+		_show_welcome()
+	else:
+		_show_main()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
@@ -245,13 +248,40 @@ func _on_main_choice(id: String) -> void:
 		"quit":
 			_show_quit()
 		"tutorial":
-			tutorial_requested.emit()
+			tutorial_requested.emit(_last_device)
 		"options":
 			_show_options()
 		"test":
 			_show_test()
 		"load":
 			_show_load()
+
+
+## Einmalig beim ersten Start (ohne Optionsdatei): Anleitung oder gleich losspielen. Jede Antwort, auch
+## Zurück, wird sofort gemerkt.
+func _show_welcome() -> void:
+	page = "welcome"
+	var m = MenuList.new()
+	m.custom_minimum_size = Vector2(420, 0)
+	UITheme.menu_panel(m)
+	m.setup("Zum ersten Mal hier?", [
+		{"id": "tutorial", "text": "Anleitung", "hint": "Eine Runde zum Ausprobieren, Schritt für Schritt."},
+		{"id": "new", "text": "Losspielen", "hint": "Die Anleitung findest du später im Hauptmenü."}])
+	m.confirmed.connect(func(id):
+		_welcome_done()
+		_show_main(id)
+		_on_main_choice(id))
+	m.cancelled.connect(func():
+		_welcome_done()
+		_show_main())
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Hauptmenü"]])
+
+
+func _welcome_done() -> void:
+	settings["welcomed"] = true
+	if settings_path != "":
+		Settings.save_settings(settings, settings_path)
 
 
 ## „Spiel laden“: vier Karten; A lädt, X löscht (mit Rückfrage).

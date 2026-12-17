@@ -53,6 +53,8 @@ func _ready() -> void:
 	await test_intro_flight()
 	await test_people_info()
 	await test_tutorial_lesson2()
+	await test_first_start()
+	await test_tutorial_fit_and_keys()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
 	Audio.quit_game(0 if failed == 0 else 1)
@@ -1459,10 +1461,12 @@ func test_tutorial_lesson2() -> void:
 	tut.bot_delay = 0.0
 	eq(tut.game.players.size(), 2, "1 Mensch + 1 Computer")
 	var seen := {}
+	var bad := {}
 	for i in 6000:
 		if not is_instance_valid(tut) or tut.step == "l2_done":
 			break
 		seen[tut.step] = true
+		_tutorial_fit(tut, bad)
 		var w = tut._widget
 		if w != null and w.get("mode") == "counts":
 			# Abwurf: Menge erhöhen; geht es hier nicht weiter, nächster Rohstoff.
@@ -1478,6 +1482,7 @@ func test_tutorial_lesson2() -> void:
 		for s in tut.steps_seen:
 			seen[s] = true
 		eq(tut.step, "l2_done", "Lektion 2 bis zum Ende")
+		eq(bad.keys(), [], "Lektion 2: Menü und Text immer ganz im Bild, Text nie über der Hand")
 		for s in tut.STEPS2:
 			check(seen.has(s), "Schritt %s gesehen" % s)
 		check(tut.game.players[0].dev_cards.size() >= 1, "Entwicklungskarte gekauft")
@@ -1485,6 +1490,89 @@ func test_tutorial_lesson2() -> void:
 	_main.queue_free()
 	await frames(2)
 
+
+
+## Sammelt in bad, was in der Anleitung aus dem Bild ragt oder die Handkarten verdeckt.
+func _tutorial_fit(tut, bad: Dictionary) -> void:
+	var screen := Rect2(Vector2.ZERO, tut.hud.get_viewport_rect().size)
+	var w = tut._widget
+	if is_instance_valid(w) and w.is_visible_in_tree() and w.size.x > 0 and not screen.encloses(w.get_global_rect()):
+		bad["%s: Menü %s" % [tut.step, w.get_global_rect()]] = true
+	var panel: Control = tut.hud._prompt_panel
+	if panel.is_visible_in_tree():
+		var r := panel.get_global_rect()
+		if not screen.encloses(r) or r.intersects(tut.hud._hand_panel.get_global_rect()):
+			bad["%s: Text %s" % [tut.step, r]] = true
+
+
+## Erster Start (ohne Optionsdatei): einmalige Frage „Zum ersten Mal hier?“; jede Antwort gilt für immer.
+func test_first_start() -> void:
+	var Settings = load("res://scripts/core/settings.gd")
+	var MainMenu = load("res://scripts/ui/main_menu.gd")
+	var path := "user://test_erststart_%d.cfg" % OS.get_process_id()
+	for answer in ["tutorial", "new", "back"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+		var menu = MainMenu.new()
+		menu.settings = Settings.load_settings(path)
+		menu.settings_path = path
+		var asked: Array = []
+		menu.tutorial_requested.connect(func(d): asked.append(d))
+		add_child(menu)
+		await frames(2)
+		eq(menu.page, "welcome", "erster Start fragt (%s)" % answer)
+		eq(menu._widget.current().id, "tutorial", "Fokus auf Anleitung")
+		if answer == "new":
+			press(&"down")
+		press(&"back" if answer == "back" else &"accept")
+		eq(asked.size(), 1 if answer == "tutorial" else 0, "Anleitung startet nur auf Wunsch")
+		eq(menu.page, "new" if answer == "new" else "main", "Seite nach der Antwort (%s)" % answer)
+		menu.queue_free()
+		await frames(2)
+		check(Settings.load_settings(path).welcomed, "Antwort gespeichert (%s)" % answer)
+		menu = MainMenu.new()
+		menu.settings = Settings.load_settings(path)
+		menu.settings_path = path
+		add_child(menu)
+		await frames(2)
+		eq(menu.page, "main", "zweiter Start fragt nicht mehr")
+		menu.queue_free()
+		await frames(2)
+	# Optionsdatei aus einer älteren Version (ohne den Eintrag): kein erster Start.
+	var cf := ConfigFile.new()
+	cf.set_value(Settings.SECTION, "music", 3)
+	cf.save(path)
+	check(Settings.load_settings(path).welcomed, "ältere Optionsdatei: keine Frage")
+	DirAccess.remove_absolute(path)
+
+
+## Anleitung, Lektion 1: alles bleibt im Bild, und die Hinweise nennen immer die Tasten des benutzten Geräts.
+func test_tutorial_fit_and_keys() -> void:
+	await _new_main()
+	_main._start_tutorial()
+	await frames(3)
+	var tut = _main.get("_tutorial")
+	eq(tut.kind, "keyboard", "ohne Controller: Tasten der Tastatur von Anfang an")
+	var bad := {}
+	for i in 6000:
+		if not is_instance_valid(tut) or tut.step == "done":
+			break
+		_tutorial_fit(tut, bad)
+		if tut._widget != null or tut._board_kind != "" or tut._rolling.is_valid():
+			press(&"accept")
+		await frames(2)
+	if check(is_instance_valid(tut), "Lektion 1 läuft bis zum Schluss"):
+		await frames(2)
+		_tutorial_fit(tut, bad)
+		eq(tut.step, "done", "Lektion 1 bis zum Ende")
+		eq(bad.keys(), [], "Lektion 1: Menü und Text immer ganz im Bild, Text nie über der Hand")
+		check(tut._shown_text().contains("Esc") and not tut._shown_text().contains("+"), "Tastatur: Pause heißt Esc")
+		InputRouter._kinds[5] = "playstation"
+		press(&"x", 5)
+		check(tut._shown_text().contains("Options") and not tut._shown_text().contains("Esc"), "Gerätewechsel: sofort die Taste des neuen Geräts")
+		InputRouter._kinds.erase(5)
+	_main.queue_free()
+	await frames(2)
 
 
 ## Zusatz 9 (Mattis 18.12.): Völker-Infos in der Lobby – Y/I/F1 öffnet je Platz eine Tafel mit Spielweise,
