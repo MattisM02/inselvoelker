@@ -221,6 +221,8 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	when.add_theme_font_size_override("font_size", UITheme.fs(16))
 	when.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(when)
+	if info.get("recovered", false):
+		box.add_child(UITheme.label("Aus der Sicherung", "small", UITheme.WARN))
 	return card
 
 

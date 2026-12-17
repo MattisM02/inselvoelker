@@ -115,6 +115,10 @@ Häfen passen nicht.,Harbors do not fit.
 Speichern nicht möglich.,Saving not possible.
 Datei lässt sich nicht schreiben.,File cannot be written.
 Datei lässt sich nicht umbenennen.,File cannot be renamed.
+Datei unvollständig geschrieben. Ist der Datenträger voll?,File was not written completely. Is the disk full?
+⚠ Nicht gespeichert: %s,⚠ Not saved: %s
+✗ %s Erneut verlassen geht ohne Speichern.,✗ %s Leaving again quits without saving.
+Aus der Sicherung,From the backup
 Datei unlesbar.,File unreadable.
 Alte oder unbekannte Version.,Old or unknown version.
 Spielstand unvollständig.,Save game incomplete.
