@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cn8bqa8tysu1f"
-path="res://.godot/imported/city_seefahrerbund_tripo_material_0ac8f9ff-3f26-46e6-9570-11f8c4365164_albedo.png-3fa020ba1ee0594e157e6efd9d8858fb.ctex"
+uid="uid://d0heehfsln1ne"
+path="res://.godot/imported/road_seefahrerbund_tripo_material_c373c908-5442-4050-a952-8532ecdc7910_albedo.png-df1a9e3035607320c0bac53c3b573e0b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a71f5417242004121123ef0048928033"
+"md5": "18c13aa40c07317a494d19ebc9f6fead"
 }
 
 [deps]
 
-source_file="res://assets/models/city_seefahrerbund_tripo_material_0ac8f9ff-3f26-46e6-9570-11f8c4365164_albedo.png"
-dest_files=["res://.godot/imported/city_seefahrerbund_tripo_material_0ac8f9ff-3f26-46e6-9570-11f8c4365164_albedo.png-3fa020ba1ee0594e157e6efd9d8858fb.ctex"]
+source_file="res://assets/models/road_seefahrerbund_tripo_material_c373c908-5442-4050-a952-8532ecdc7910_albedo.png"
+dest_files=["res://.godot/imported/road_seefahrerbund_tripo_material_c373c908-5442-4050-a952-8532ecdc7910_albedo.png-df1a9e3035607320c0bac53c3b573e0b.ctex"]
 
 [params]
 
