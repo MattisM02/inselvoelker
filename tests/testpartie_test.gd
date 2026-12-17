@@ -9,6 +9,7 @@ extends Node
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
@@ -41,6 +42,7 @@ func _ready() -> void:
 	await test_storm_ui()
 	await test_bot_stage()
 	await test_trade_only_payable()
+	await test_trade_panel()
 	await test_build_after_trade()
 	await test_undo_ui()
 	test_duo_build_and_lobby()
@@ -706,23 +708,79 @@ func test_trade_only_payable() -> void:
 	want[4] = 1
 	var give := Res.empty()
 	give[0] = 1
-	gs._trade_partner(p, give, want)
-	var m = gs._widget
-	if check(m != null and m.get("_items") != null, "Partnerwahl offen"):
-		var en := {}
-		for it in m._items:
-			en[it.id] = it.get("enabled", true)
-		eq(en.get(a), true, "zahlungsfähiger Partner wählbar")
-		eq(en.get(b), false, "zahlungsunfähiger Partner ausgegraut")
-		m.select(b)
-		press(&"accept")
-		eq(g.phase, Game.Phase.MAIN, "ausgegrauter Partner nimmt kein Angebot an")
-	# Niemand kann zahlen: kein Abschicken, zurück zur Wunschauswahl.
+	gs.revealed_for = p
+	gs.mode_player = p
+	gs._trade = {"turn": int(g.turn_number), "player": p, "state": {"net": [-1, 0, 0, 0, 1]}, "res": gs._all_res()}
+	gs._player_trade_flow(p)
+	var w = gs._widget
+	eq([w.give(), w.want()], [give, want], "Handelsfenster zeigt das letzte Angebot")
+	eq(w.recipients(), [a], "An alle: nur wer zahlen kann, wird gefragt")
+	w.target = b
+	press(&"accept")
+	eq(g.phase, Game.Phase.MAIN, "zahlungsunfähiger Partner bekommt kein Angebot")
+	check(w._msg != "", "der Grund steht im Fenster")
+	# Niemand kann zahlen: kein Abschicken, das Fenster bleibt offen.
 	g.players[a].res[4] = 0
 	g.bank[4] += 1
-	gs._trade_partner(p, give, want)
-	check(gs._widget != null and gs._widget.get("_items") == null, "zurück zur Wunschauswahl statt Partnerwahl")
+	w.target = w.ALL
+	press(&"accept")
+	check(gs._widget == w, "Fenster bleibt offen")
 	eq(g.phase, Game.Phase.MAIN, "kein Angebot verschickt")
+	_main.queue_free()
+	await frames(2)
+
+
+## Handelsfenster gegen Computer: „An alle“ fragt reihum (wenig Siegpunkte zuerst), nach einer Absage steht das
+## Angebot noch da, der Gegenvorschlag gilt sofort mit X, und nach dem Tausch ist die Aktionsleiste zurück.
+func test_trade_panel() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": -10, "people": "bergvolk", "bot": true, "level": "medium"},
+		{"device": -10, "people": "waldlaeufer", "bot": true, "level": "medium"}], {"start_roll": false, "intro": false})
+	await frames(2)
+	var gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	gs._bot_token += 1
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.active = 0
+	g.turn_number = 5
+	g.phase = Game.Phase.MAIN
+	g.players[0].res = [2, 2, 2, 0, 0]
+	g.players[1].res = [0, 0, 0, 2, 1]
+	g.players[2].res = [0, 0, 0, 2, 1]
+	gs._clear_interaction()
+	gs.revealed_for = 0
+	gs._advance()
+	await frames(2)
+	var asked: Array = []
+	g.event.connect(func(kind, d):
+		if kind == "trade_offer":
+			asked.append(int(d.to)))
+	# Ein Angebot, das beide ablehnen: 1 gegen 3.
+	gs._trade = {"turn": 5, "player": 0, "state": {"net": [-1, 0, 0, 2, 1]}, "res": gs._all_res()}
+	gs._on_main_choice("trade")
+	press(&"accept")
+	for k in 60:
+		await frames(1)
+		if gs.mode == "widget" and g.phase == Game.Phase.MAIN:
+			break
+	eq(asked.size(), 2, "An alle: beide Computer gefragt")
+	check(gs._widget is TradePanel, "nach der Absage steht das Handelsfenster wieder da")
+	if gs._widget is TradePanel:
+		eq([gs._widget.give(), gs._widget.want()], [[1, 0, 0, 0, 0], [0, 0, 0, 2, 1]], "das letzte Angebot bleibt stehen")
+		press(&"accept")
+		eq(asked.size(), 2, "dasselbe Angebot geht nicht noch einmal raus")
+		# Gegenvorschlag: vorgegeben, damit der Test nicht an den Werten der Computer hängt.
+		gs._widget._answers[1].counter = {"give": [1, 1, 0, 0, 0], "want": [0, 0, 0, 0, 1]}
+		gs._widget.target = 1
+		press(&"x")
+		await frames(3)
+		eq(g.players[0].res, [1, 1, 2, 0, 1], "Gegenvorschlag mit X angenommen")
+		eq(g.players[1].res, [1, 1, 0, 2, 0], "der Computer hat getauscht")
+		check(gs._widget == gs._main_bar, "nach dem Tausch: Aktionsleiste")
+		check(gs._trade.state.is_empty(), "nach dem Tausch ist das Angebot leer")
 	_main.queue_free()
 	await frames(2)
 
@@ -797,9 +855,9 @@ func test_build_after_trade() -> void:
 	gs._advance()
 	await frames(2)
 	eq(_bar_item(gs, "dev").get("enabled"), false, "vor dem Spielerhandel: Karte kaufen gesperrt")
-	gs._trade_partner(p, [0, 0, 0, 0, 1], [0, 0, 0, 1, 0])
-	gs._widget.select(o)
-	press(&"accept")
+	gs._on_main_choice("trade")
+	for cmd in [&"left", &"left", &"down", &"left", &"up", &"accept"]:
+		press(cmd)
 	for k in 8:
 		if g.phase == Game.Phase.MAIN and gs.mode == "widget" and _bar_item(gs, "dev").has("id"):
 			break

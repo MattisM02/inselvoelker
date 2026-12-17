@@ -307,6 +307,8 @@ func _widget_click() -> void:
 			await _menu(w)
 		"res_picker.gd":
 			await _picker(w)
+		"trade_panel.gd":
+			await _trade(w)
 		_:
 			await _back()
 
@@ -380,6 +382,24 @@ func _picker(w) -> void:
 			await click(center(w._row.get_child(i)))
 			return
 	await _back()
+
+
+## Handelsfenster: je eine Karte geben und wünschen, anbieten; nach einer Absage Gegenvorschlag oder Zurück.
+func _trade(w) -> void:
+	_turn_actions += 1
+	await _shot("handelsfenster", 3)
+	if not w.counter().is_empty():
+		await click(center(w._counter_btn))
+		return
+	for r in 5:
+		if Res.total(w.give()) == 0 and int(w._hand[r]) > 0:
+			await click(center(w._give_cards[r]))
+			return
+	for r in 5:
+		if Res.total(w.want()) == 0 and int(w._cap[r]) > 0 and w.net[r] == 0:
+			await click(center(w._want_cards[r]))
+			return
+	await click(center(w._offer_btn if w.block_reason() == "" else w._back_btn))
 
 
 ## Rechtsklick auf eine freie Stelle = Zurück (auf einem Rohstoff hieße Rechtsklick „−1“).
