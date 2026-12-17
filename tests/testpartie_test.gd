@@ -6,6 +6,7 @@ extends Node
 ## Handelsangebote gehen über echte Tastendrücke.
 ## Aufruf: godot --headless --path . res://tests/testpartie_test.tscn
 
+const IntroFlight = preload("res://scripts/view/intro_flight.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
@@ -49,6 +50,7 @@ func _ready() -> void:
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
 	await test_new_game_flow()
+	await test_intro_flight()
 	await test_people_info()
 	await test_tutorial_lesson2()
 	await test_first_start()
@@ -1591,6 +1593,41 @@ func test_tutorial_fit_and_keys() -> void:
 
 ## Zusatz 9 (Mattis 18.12.): Völker-Infos in der Lobby – Y/I/F1 öffnet je Platz eine Tafel mit Spielweise,
 ## Passiv, Aktiv mit Abklingzeit und Schwäche aus balance.json; ⯇ ⯈ blättert, A wählt, Zurück schließt.
+## Kameraflug in die Partie: Oberfläche wartet, A überspringt, danach liegt jedes Teil an seinem Platz.
+func test_intro_flight() -> void:
+	await _new_main()
+	_main.fly_in = 1
+	for skip in [true, false]:
+		_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+		var gs = _main.get("_game")
+		eq(gs.mode, "flight", "Partie beginnt mit dem Kameraflug")
+		var flight = gs._flight
+		check(flight._parts.size() > 100, "Felder, Requisiten und Chips fliegen ein (%d)" % flight._parts.size())
+		await frames(3)
+		press(&"right")
+		eq(gs.mode, "flight", "nur A, Zurück oder Start überspringt")
+		check(not gs.view.cam_override.is_empty(), "Regiekamera während des Flugs")
+		if skip:
+			press(&"accept")
+		else:
+			flight._t = IntroFlight.length()
+			await frames(2)
+		check(gs.mode != "flight" and gs._flight == null, "Flug beendet, die Partie beginnt")
+		check(gs.view.cam_override.is_empty() and gs.view._dice.visible, "Spielkamera und Würfel zurück")
+		var moved := 0
+		for c in gs.view._static.get_children():
+			var n := String(c.name)
+			if (n.begins_with("Hex") or n.begins_with("Chip")) and c.position.y < -0.01:
+				moved += 1
+		eq(moved, 0, "kein Feld und kein Chip bleibt unter dem Meer")
+		await frames(2)
+	# „Bewegung reduzieren“: ohne Flug.
+	_main.settings = _main.settings.duplicate()
+	_main.settings["reduce_motion"] = true
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+	check(_main.get("_game").mode != "flight", "Bewegung reduzieren: Partie startet ohne Kameraflug")
+
+
 func test_people_info() -> void:
 	var lobby = LobbyScript.new()
 	add_child(lobby)

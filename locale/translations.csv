@@ -216,6 +216,7 @@ holt ,takes
 %s muss %d Karten abwerfen,%s must discard %d cards
 Angebot an %s,Offer to %s
 A: weiter,A: continue
+A: überspringen,A: skip
  (abseits der Küste +1 Holz), (away from the coast +1 Wood)
 Hier zu teuer%s: %s,Too expensive here%s: %s
  · B: zurück, · B: back
