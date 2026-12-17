@@ -175,9 +175,9 @@ func _show_menu() -> void:
 		_plan = plan.duplicate()
 		_plan["device"] = device
 		_show_lobby.call_deferred())
-	menu.tutorial_requested.connect(func():
+	menu.tutorial_requested.connect(func(device: int):
 		settings = menu.settings
-		_start_tutorial.call_deferred())
+		_start_tutorial.call_deferred(1, device))
 	menu.quit_requested.connect(func(): Audio.quit_game())
 	menu.test_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
@@ -328,14 +328,16 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	_game.start_loaded(seats, loaded, slot)
 
 
-func _start_tutorial(lesson := 1) -> void:
+## device: Gerät, das die Anleitung gestartet hat (dessen Tasten nennen die Hinweise von Anfang an).
+func _start_tutorial(lesson := 1, device := InputRouter.KEYBOARD) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
 	_tutorial = Tutorial.new()
+	_tutorial.device = device
 	add_child(_tutorial)
 	_tutorial.finished.connect(_show_menu.call_deferred)
-	_tutorial.lesson_requested.connect(func(n: int): _start_tutorial.call_deferred(n))
+	_tutorial.lesson_requested.connect(func(n: int): _start_tutorial.call_deferred(n, _tutorial.device))
 	_tutorial.start(Tutorial.DEFAULT_SEED, lesson)
 
 
