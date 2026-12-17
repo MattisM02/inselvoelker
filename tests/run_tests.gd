@@ -2012,12 +2012,18 @@ func test_options_list() -> void:
 	eq(o.current_row(), "hold_to_show", "sechste Zeile")
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
+	o.handle(&"down")
+	eq(o.current_row(), "yield_table", "siebte Zeile: Ertragstafel")
+	eq(o.value_text("yield_table"), "⯇ nur bei Sturm ⯈", "Ertragstafel: Standard nur bei Sturm")
+	o.handle(&"right")
+	eq(o.value_text("yield_table"), "⯇ nie ⯈", "Ertragstafel: weiter")
+	o.handle(&"left")
 	# Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht in den Optionen.
 	check(not ("board" in o.rows) and not ("bot_speed" in o.rows), "Optionen ohne Brettgröße und Tempo")
 	check(not ("quit" in o.rows) and not ("credits" in o.rows), "ohne Beenden; Mitwirkende nur in den Optionen des Hauptmenüs")
 	o.handle(&"down")
 	eq(o.current_row(), "keys", "nach den Karten: Tastenbelegung")
-	for k in 7:
+	for k in 8:
 		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
@@ -3826,6 +3832,57 @@ func test_fx() -> void:
 	_fx_run(fx, 1.3)
 	check(not seq.busy and done[0] == 2, "Computer: nach ~3 s von selbst weiter")
 	seq.auto_confirm = -1.0
+
+	# Kurze Anzeige: fremder Wurf ohne Tafel; bekommt kein Mensch etwas, deutlich kürzer.
+	seq.table_mode = "storm"
+	seq.quiet_scale = 0.25
+	var tables: int = int(stg.started.get("table", 0))
+	var secs := {}
+	for who in [0, 3]:
+		seq.watchers = [who]
+		g.event.emit("rolled", {"player": 1, "dice": [1, 1], "sum": num})
+		g.event.emit("produced", {"gains": gains2})
+		eq(seq._quiet, who == 3, "Kurz: ruhig nur ohne Ertrag für Menschen (%d)" % who)
+		var run := 0.0
+		while seq.busy and run < 20.0:
+			_fx_run(fx, 0.05)
+			run += 0.05
+		secs[who] = run
+	check(secs[3] < 1.0 and secs[3] < secs[0] * 0.5, "Kurz: fremder Ertrag ohne eigene Karten unter 1 s (%.2f / %.2f)" % [secs[3], secs[0]])
+	eq(int(stg.started.get("table", 0)), tables, "Kurz: keine Tafel bei fremden Würfen")
+	eq(done[0], 4, "Kurz: meldet trotzdem das Ende")
+	# Eine 7: Tafel nur, wenn ein Mensch abwerfen muss.
+	seq._sum = 7
+	seq._discards = {1: 4}
+	check(not seq._wants_table(), "Kurz: fremde 7 ohne abwerfenden Menschen ohne Tafel")
+	seq._discards = {3: 4}
+	check(seq._wants_table(), "Kurz: Mensch wirft ab, Tafel kommt")
+	seq.table_mode = "never"
+	check(not seq._wants_table(), "Nie: keine Tafel")
+	seq.table_mode = "storm"
+	seq._discards = {}
+	seq.watchers = [1]
+	check(seq._wants_table(), "Kurz: eigene 7 mit Tafel")
+	# Der Sturm sperrt ein Feld mit dem Gebäude eines Menschen: Tafel erklärt, warum nichts kam.
+	seq._sum = num
+	seq._blocked = hi
+	var corner: int = g.board.hexes[hi].vertices[0]
+	var had = g.buildings.get(corner)
+	g.buildings[corner] = {"player": 1, "city": false}
+	seq._jobs = {}
+	check(seq._wants_table(), "Kurz: Sturm sperrt eigenes Feld, Tafel kommt")
+	seq._jobs = {hi: [[corner, 1, r]]}
+	check(not seq._wants_table(), "Kurz: Waldläufer erntet trotzdem, keine Tafel")
+	if had == null:
+		g.buildings.erase(corner)
+	else:
+		g.buildings[corner] = had
+	seq._jobs = {}
+	seq._blocked = -1
+	seq.table_mode = "always"
+	done[0] = 2
+	seq.quiet_scale = 1.0
+	seq.watchers = []
 
 	# Sturmfeld: nach den Treffern dunkel mit Hinweis; kein Ertrag steht in der Tafel.
 	g.storm_hex = hi

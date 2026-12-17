@@ -16,7 +16,7 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 ## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
-const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "keys", "display", "back"]
+const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "yield_table", "keys", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
 const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "ui_scale", "text_size",
 	"piece_symbols", "reduce_motion", "back"]
@@ -37,6 +37,7 @@ const LABELS := {
 	"vibration": "Vibration",
 	"open_res": "Rohstoffe offen",
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
+	"yield_table": "Ertragstafel",
 	"language": "Sprache / Language",
 	"display": "Anzeige, Sprache, Barrierefreiheit …",
 	"keys": "Tastenbelegung …",
@@ -77,6 +78,7 @@ const HINTS := {
 	"vibration": ["Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.", "A oder Links/Rechts: an / aus"],
 	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
+	"yield_table": ["Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.", "A oder Links/Rechts: wechseln"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
 	"display": ["Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
 	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
@@ -316,6 +318,9 @@ func _change(step: int) -> void:
 			Settings.apply_audio(values)
 		"hold_to_show", "open_res", "vibration":
 			values[current_row()] = not values.get(current_row(), Settings.DEFAULTS[current_row()])
+		"yield_table":
+			var yi := posmod(Settings.yield_table_index(str(values.get("yield_table", "storm"))) + step, Settings.YIELD_TABLES.size())
+			values.yield_table = Settings.YIELD_TABLES[yi][0]
 		"language":
 			var li := posmod(Settings.language_index(values.language) + step, Settings.LANGUAGES.size())
 			values.language = Settings.LANGUAGES[li][0]
@@ -406,6 +411,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
 		"hold_to_show", "open_res", "vsync", "vibration":
 			return "⯇ %s ⯈" % ("an" if values.get(key, Settings.DEFAULTS[key]) else "aus")
+		"yield_table":
+			return "⯇ %s ⯈" % Settings.yield_table_name(str(values.get(key, "storm")))
 		"window_mode":
 			return "⯇ %s ⯈" % Settings.window_mode_name(values.window_mode)
 		"language":
