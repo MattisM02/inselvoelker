@@ -166,7 +166,7 @@ func _show_lobby() -> void:
 	_clear_screens()
 	_ensure_backdrop()
 	Audio.attach(null)
-	Audio.set_music("menu")
+	Audio.set_music("lobby")
 	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
