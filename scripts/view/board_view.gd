@@ -188,6 +188,10 @@ static var _scenes := {}
 static var _meshes := {}
 
 
+## Nur Kulisse (Menü-Hintergrund, vor build setzen): ohne Zahlenchips und Hafenschilder.
+var scenery := false
+
+
 # --- Öffentliche Schnittstelle --------------------------------------------------
 
 func camera() -> Camera3D:
@@ -1477,7 +1481,7 @@ func _build_hex(i: int) -> void:
 	node.name = "Hex%d" % i
 	node.position = _v3(h.pos, 0.0)
 	_static.add_child(node)
-	if int(h.number) > 0:
+	if int(h.number) > 0 and not scenery:
 		_build_chip(i)
 	if h.land:
 		_add_props(node, terrain, i, int(h.number) > 0)
@@ -2320,6 +2324,7 @@ func _build_harbor(i: int) -> void:
 	root.add_child(sign)
 	sign.set_meta("base", sign_pos)
 	_sign_nodes[i] = sign
+	sign.visible = not scenery
 	var board := Sprite3D.new()
 	board.texture = _sign_board_tex(res >= 0)
 	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
