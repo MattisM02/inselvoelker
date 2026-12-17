@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Baut Inselvölker für Windows: build/windows/Inselvoelker.exe (eine Datei, Daten eingebettet).
+  Baut Inselvölker für Windows: builds/windows/Inselvoelker.exe (eine Datei, Daten eingebettet).
 
 .DESCRIPTION
   Nach jedem Merge im Repo-Hauptordner ausführen:
@@ -22,7 +22,7 @@ $ErrorActionPreference = "Stop"
 $Version = "4.8-stable"           # GitHub-Release-Tag
 $TemplateDirName = "4.8.stable"   # Ordnername, den Godot erwartet
 $Repo = Split-Path -Parent $PSScriptRoot
-$Out = Join-Path $Repo "build\windows\Inselvoelker.exe"
+$Out = Join-Path $Repo "builds\windows\Inselvoelker.exe"
 $TemplateDir = Join-Path $env:APPDATA "Godot\export_templates\$TemplateDirName"
 $Needed = @("windows_release_x86_64.exe", "windows_debug_x86_64.exe")
 
