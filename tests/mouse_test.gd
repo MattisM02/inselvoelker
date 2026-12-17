@@ -155,7 +155,7 @@ func test_main_menu() -> void:
 	menu.settings_path = ""
 	add_child(menu)
 	var tut := [0]
-	menu.tutorial_requested.connect(func(): tut[0] += 1)
+	menu.tutorial_requested.connect(func(_device): tut[0] += 1)
 	await frames(5)
 	# Einträge per Kennung (MainMenu.items()), nicht per Position: „Fortsetzen“/„Spiel laden“ kommen nur mit Spielständen.
 	var ids: Array = MainMenu.items().map(func(it): return it.id)

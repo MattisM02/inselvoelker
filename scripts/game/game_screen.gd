@@ -42,6 +42,9 @@ const BOT_DEVICE := -10
 const FINALE_SECONDS := 2.5
 ## So lange nach dem Öffnen nimmt die Siegtafel noch kein A an (Millisekunden).
 const VICTORY_LOCK_MS := 400
+const IntroFlight = preload("res://scripts/view/intro_flight.gd")
+## Oberfläche nach dem Kameraflug einblenden (Sekunden).
+const HUD_FADE := 0.25
 const HINT_START_WAIT := "A: weiter · +: Pause"
 const HINT_YIELD := "A: weiter · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
@@ -105,7 +108,10 @@ var _you := -1
 ## Abwerfen) ohne Abdeckbild; seine Entwicklungskarten bleiben verdeckt, vor seinem Zug kommt das Abdeckbild.
 var _res_only_for := -1
 ## Wer gerade Eingaben machen darf und was er bedient.
-var mode := ""  # cover, board, widget, offer, gameover
+var mode := ""  # flight, cover, board, widget, offer, gameover
+## Kameraflug zum Partiestart (setzt main.gd); läuft er, ist _flight gesetzt.
+var fly_in := false
+var _flight = null
 var mode_player := -1
 var _cover_then: Callable
 ## Tafel „Seit deinem Zug“ im offenen Abdeckbild (bleibt erhalten, wenn das Abdeckbild neu aufgebaut wird).
@@ -287,7 +293,39 @@ func _begin() -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
-	_advance()
+	if fly_in and not bool(settings.get("reduce_motion", false)):
+		_start_flight()
+	else:
+		_advance()
+
+
+## Kamera fliegt zur Insel, Felder und Zahlen fallen an ihren Platz; A, Start oder Zurück überspringt.
+func _start_flight() -> void:
+	mode = "flight"
+	# Fast durchsichtig statt unsichtbar: Schrift und Bilder der Oberfläche werden schon jetzt geladen.
+	hud.modulate.a = 0.01
+	_flight = IntroFlight.new()
+	add_child(_flight)
+	_flight.done.connect(_advance)
+	_flight.start(view)
+	var row := HBoxContainer.new()
+	row.name = "flight_hint"
+	row.theme = hud.theme
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	row.offset_top = -52.0
+	row.offset_bottom = -22.0
+	Hud.key_row(row, _kind_for(), "A: überspringen", 26.0, UiTheme.FS_SMALL)
+	_canvas.add_child(row)
+
+
+func _end_flight() -> void:
+	var f = _flight
+	_flight = null
+	f.stop()
+	f.queue_free()
+	_canvas.get_node("flight_hint").queue_free()
+	create_tween().tween_property(hud, "modulate:a", 1.0, HUD_FADE)
 
 
 ## Auf dem Brett: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board).
@@ -566,6 +604,8 @@ func _clear_interaction() -> void:
 
 ## Leitet aus dem Spielzustand ab, wer was als Nächstes tun muss, und zeigt es an.
 func _advance() -> void:
+	if _flight != null:
+		_end_flight()
 	_clear_interaction()
 	if not _lost_seats.is_empty():
 		_show_lost()
@@ -647,12 +687,13 @@ func _advance() -> void:
 	match game.phase:
 		P.SETUP_SETTLEMENT:
 			var round_no := 1 if game.setup_step < game.players.size() else 2
-			_pick_board("vertex", game.valid_settlement_spots(p),
-				"%s: Setze deine %s Siedlung." % [_name(p), "erste" if round_no == 1 else "zweite"],
-				func(v): _do(game.place_setup_settlement(v)))
+			var what := "%s: Setze deine %s Siedlung." % [_name(p), "erste" if round_no == 1 else "zweite"]
+			_pick_board("vertex", game.valid_settlement_spots(p), what, func(v): _do(game.place_setup_settlement(v)))
+			hud.cue(what, p)
 		P.SETUP_ROAD:
-			_pick_board("edge", game.valid_road_spots(p), "%s: Setze eine Straße an die neue Siedlung." % _name(p),
-				func(e): _do(game.place_setup_road(e)))
+			var what := "%s: Setze eine Straße an die neue Siedlung." % _name(p)
+			_pick_board("edge", game.valid_road_spots(p), what, func(e): _do(game.place_setup_road(e)))
+			hud.cue(what, p)
 		P.ROLL:
 			if _show_since(p):
 				return
@@ -664,9 +705,11 @@ func _advance() -> void:
 			picker.setup_counts("Wirf %d Karten ab" % need, pl.res.duplicate(), need, false)
 			picker.confirmed.connect(func(counts): _do(game.discard(p, counts)))
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
+			hud.cue(hud._prompt.text, p)
 		P.MOVE_STORM:
-			_pick_board("hex", game.valid_storm_hexes(), "%s: Versetze den Sturm auf ein anderes Feld." % _name(p),
-				func(h): _do(game.move_storm(h)))
+			var what := "%s: Versetze den Sturm auf ein anderes Feld." % _name(p)
+			_pick_board("hex", game.valid_storm_hexes(), what, func(h): _do(game.move_storm(h)))
+			hud.cue(what, p)
 		P.STEAL:
 			var items: Array = []
 			for v in game.steal_candidates:
@@ -674,11 +717,13 @@ func _advance() -> void:
 			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
 			m.confirmed.connect(func(v): _do(game.steal(v)))
 			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
+			hud.cue(hud._prompt.text, p)
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
-			_pick_board("edge", game.valid_road_spots(p),
-				"%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads],
+			var what := "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads]
+			_pick_board("edge", game.valid_road_spots(p), what,
 				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
+			hud.cue(what, p)
 		P.MAIN:
 			# Nach einer Absage steht das Handelsfenster mit dem letzten Angebot wieder da.
 			if _trade_open and int(_trade.player) == p and int(_trade.turn) == int(game.turn_number):
@@ -2061,6 +2106,7 @@ func open_pause(device: int) -> void:
 ## Umgebungsbewegung setzen; Option „Bewegung reduzieren“ hält alles still (0).
 func _set_calm(v: float) -> void:
 	view.set_calm(0.0 if bool(settings.get("reduce_motion", false)) else v)
+	hud.motion_reduced = bool(settings.get("reduce_motion", false))
 
 
 ## Optionen aus dem Pausemenü sofort anwenden (Lautstärke wendet die Optionsliste selbst an).
@@ -2104,6 +2150,10 @@ func close_pause() -> void:
 func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"y":
 		_y_devices[device] = true
+	if mode == "flight":
+		if cmd in [&"accept", &"back", &"start"] and _device_in_use(device):
+			_advance()
+		return
 	if is_paused():
 		if device == _pause_device:
 			pause_menu.handle(cmd)

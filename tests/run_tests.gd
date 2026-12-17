@@ -80,8 +80,8 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
@@ -2024,6 +2024,9 @@ func test_options_list() -> void:
 	eq(o.values.language, "de", "Systemsprache -> Deutsch")
 	o.handle(&"down")
 	eq(o.current_row(), "window_mode", "zweite Zeile Fenstermodus")
+	eq(o.values.window_mode, "borderless", "erster Start: randlos in Bildschirmgröße")
+	o.handle(&"right")
+	eq(o.values.window_mode, "window", "randlos -> Fenster")
 	o.handle(&"right")
 	eq(o.values.window_mode, "fullscreen", "Fenster -> Vollbild")
 	o.handle(&"right")
@@ -2051,7 +2054,7 @@ func test_options_list() -> void:
 	Settings.apply_display(Settings.defaults())
 	eq(Engine.max_fps, 0, "Standard: kein Limit")
 	var bad_d := Settings.sanitize({"window_mode": "kino", "resolution": "12x3", "vsync": 1, "fps_limit": 77, "ui_scale": 300})
-	eq([bad_d.window_mode, bad_d.resolution, bad_d.vsync, bad_d.fps_limit, bad_d.ui_scale], ["window", "1280x720", true, 0, 100], "kaputte Anzeigewerte -> Standard")
+	eq([bad_d.window_mode, bad_d.resolution, bad_d.vsync, bad_d.fps_limit, bad_d.ui_scale], ["borderless", "1280x720", true, 0, 100], "kaputte Anzeigewerte -> Standard")
 	eq(Settings.resolution_size("1920x1080"), Vector2i(1920, 1080), "Auflösung zerlegen")
 	Settings.apply_audio(Settings.defaults())
 
@@ -2209,6 +2212,56 @@ func test_easter_egg_one_forest() -> void:
 
 ## Spiel-HUD im UI-Kit: Spielerspalte mit Medaillon (statt Volksform) und Kartenrücken, Anker für Effekte
 ## gleich nach dem Neuaufbau gültig, Aktionen mit Symbolen und Kosten, alle Symbole vorhanden.
+## HUD aufgeräumt (Mattis 18.12.): leere Kartenplätze gestrichelt, Leiste ohne Textzeile, keine feste
+## Aufforderungszeile, Ereignisse als Band (laufen ab und verschwinden).
+func test_hud_cleanup() -> void:
+	const ActionBar = preload("res://scripts/ui/action_bar.gd")
+	const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	g.players[0].dev_cards.clear()
+	hud.show_hand(g, 0)
+	var slots := 0
+	for c in hud._hand_dev.get_children():
+		slots += 1 if c.get_script() == preload("res://scripts/ui/card_slot.gd") else 0
+	eq(slots, Hud.DEV_SLOTS, "Hand ohne Karten: gestrichelte Plätze")
+	g.players[0].dev_cards.append({"type": "guard", "turn": 0})
+	hud.show_hand(g, 0)
+	eq(hud._hand_dev.get_child_count(), Hud.DEV_SLOTS, "eine Karte + ein Platz")
+	hud.set_prompt("Spieler: Bauen, handeln – dann Zug beenden.")
+	check(not hud._prompt_panel.visible, "keine feste Aufforderungszeile oben")
+	eq(hud._prompt.text, "Spieler: Bauen, handeln – dann Zug beenden.", "Text bleibt für Tests/Vorlesen")
+	hud.cue("Setze deine erste Siedlung.", 0)
+	eq(hud.cue_text(), "Setze deine erste Siedlung.", "Hinweis als Band")
+	hud.toast("Nichts zum Zurücknehmen.", 1.0)
+	check(hud._toast.visible and hud._toast.text == "Nichts zum Zurücknehmen.", "Meldung als Band sichtbar")
+	for i in 120:
+		hud._process(1.0 / 60.0)
+	check(not hud._toast.visible, "Meldung nach ihrer Zeit weg")
+	var bar = ActionBar.new()
+	bar.setup("Handeln", [{"id": "a", "text": "Bank", "icon": "bank", "hint": "4:1"}, {"id": "b", "text": "Zug beenden", "primary": true}])
+	check(not bar.get_child(0).get_node("HeadRow").visible, "Leiste: keine Textzeile über den Knöpfen")
+	eq(bar._row.alignment, BoxContainer.ALIGNMENT_CENTER, "Leiste: Knöpfe mittig")
+	check(bar._row.get_child(0).tooltip_text.contains("4:1"), "Leiste: Hinweis im Tooltip")
+	bar.free()
+	var r = EventRibbon.new()
+	root.add_child(r)
+	r.title = "Längster Handelsweg!"
+	r.text = "Anna · 6 Straßen"
+	r.play(0.5, 0.2, 0.2)
+	check(r.visible and r.size.x >= EventRibbon.MIN_W, "Band: sichtbar mit Mindestbreite")
+	var n := 0
+	while r.step(1.0 / 60.0):
+		n += 1
+	check(not r.visible and n <= 60, "Band: läuft nach rein+halten+raus ab (%d Bilder)" % n)
+	r.free()
+	hud.queue_free()
+
+
 func test_hud_kit() -> void:
 	const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 	const Medallion = preload("res://scripts/ui/medallion.gd")
@@ -3799,7 +3852,7 @@ func test_fx() -> void:
 	g.buildings[spots[0]] = {"player": 0, "city": true}
 	fx._check_vp()
 	eq(int(fx.started.get("cheer", 0)), 1, "Siegpunkt: Jubel")
-	# „+n SP“ steigt auf der eigenen Tafel neben der Siegpunkt-Plakette auf, nie über einer anderen Tafel (QA2 S5).
+	# „+n SP“ steigt rechts neben der eigenen Tafel auf (verdeckt keine Werte), nie über einer anderen Tafel.
 	var sp: Label = fx._counters["vp0"].label
 	eq(sp.text, "+1 SP", "Siegpunkt: Zähler „+1 SP“")
 	var own: Rect2 = hud.player_rect(0)
@@ -3809,15 +3862,16 @@ func test_fx() -> void:
 		if not sp.visible:
 			break
 		var lr := Rect2(sp.position, sp.size)
-		check(own.encloses(lr), "Siegpunkt: Zähler bleibt auf der eigenen Tafel (%s in %s)" % [lr, own])
+		check(lr.position.x >= own.end.x and not hud.strip_rect(0).intersects(lr), "Siegpunkt: Zähler rechts neben Tafel und Rohstoffreihe (%s, Tafel %s)" % [lr, own])
 		for q in range(1, g.players.size()):
 			check(not hud.player_rect(q).intersects(lr), "Siegpunkt: Zähler überdeckt Tafel %d nicht" % q)
 	_fx_run(fx, Fx.MAX_SECONDS)
 
-	# Zugwechsel: Farbband in Volksfarbe hinter dem Schild.
+	# Zugwechsel: kein Farbbalken, Schild in Volksfarbe eingefasst (Bericht UX Punkt 12).
 	hud.show_overlay("X ist am Zug", "A drücken", "circle", Color.RED)
 	eq(int(fx.started.get("turn", 0)), 1, "Zugwechsel: Einblendung")
-	check(fx._turn_band != null and fx._turn_band.color.r > 0.9, "Zugwechsel: Band in Volksfarbe")
+	check(not hud._overlay.has_node("Volksband"), "Zugwechsel: kein Farbbalken quer übers Bild")
+	check((hud._overlay_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color.r > 0.9, "Zugwechsel: Schild in Volksfarbe eingefasst")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Zugwechsel: nach 0,8 s fertig")
 
@@ -4501,6 +4555,45 @@ func test_save_versions() -> void:
 		eq(have.board.keys(), want.board.keys(), "Brettfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+## Umzug aus dem alten Speicherort: kopiert einmal, überschreibt und belebt hier nichts wieder.
+func test_user_files() -> void:
+	var UserFiles = preload("res://scripts/platform/user_files.gd")
+	eq(OS.get_user_data_dir().get_file(), "Inselvoelker", "Speicherort ohne Umlaut")
+	check(UserFiles.old_dir().ends_with("odot/app_userdata/Inselvölker"), "alter Ordner: " + UserFiles.old_dir())
+	var base := "user://test_umzug_%d" % OS.get_process_id()
+	var a := base + "/alt"
+	var b := base + "/neu"
+	eq(UserFiles.take_over(a, b), 0, "kein alter Ordner: nichts zu tun")
+	DirAccess.make_dir_recursive_absolute(a + "/saves")
+	DirAccess.make_dir_recursive_absolute(b + "/saves")
+	_write_text(a + "/settings.cfg", "alt")
+	_write_text(a + "/saves/slot_1.json", "alt1")
+	_write_text(a + "/saves/slot_1.json.bak", "alt1bak")
+	_write_text(a + "/saves/slot_2.json", "alt2")
+	_write_text(b + "/saves/slot_2.json", "cloud")
+	var text := func(f: String) -> String: return FileAccess.get_file_as_string(f) if FileAccess.file_exists(f) else "-"
+	eq(UserFiles.take_over(a, b), 2, "Optionen und Platz 1 übernommen")
+	eq([text.call(b + "/settings.cfg"), text.call(b + "/saves/slot_1.json"), text.call(b + "/saves/slot_1.json.bak")],
+		["alt", "alt1", "alt1bak"], "Inhalt stimmt")
+	eq(text.call(b + "/saves/slot_2.json"), "cloud", "vorhandener Stand bleibt")
+	eq(text.call(a + "/saves/slot_1.json"), "alt1", "alte Datei bleibt liegen")
+	DirAccess.remove_absolute(b + "/saves/slot_1.json")
+	DirAccess.remove_absolute(b + "/saves/slot_1.json.bak")
+	eq(UserFiles.take_over(a, b), 0, "zweiter Start kopiert nichts")
+	eq(text.call(b + "/saves/slot_1.json"), "-", "hier gelöschter Stand kommt nicht zurück")
+	# Alte Fassung danach noch einmal benutzt (Vermerk älter als die alte Datei): neuer Stand kommt nach.
+	var marks := ConfigFile.new()
+	marks.load(b + "/umzug.cfg")
+	marks.set_value("kopiert", "saves/slot_1.json", 1000)
+	marks.save(b + "/umzug.cfg")
+	eq(UserFiles.take_over(a, b), 1, "später geänderte alte Datei wird nachgeholt")
+	eq(text.call(b + "/saves/slot_1.json"), "alt1", "nachgeholter Stand")
+	for f in ["/alt/settings.cfg", "/alt/saves/slot_1.json", "/alt/saves/slot_1.json.bak", "/alt/saves/slot_2.json", "/alt/saves", "/alt",
+			"/neu/settings.cfg", "/neu/saves/slot_1.json", "/neu/saves/slot_1.json.bak", "/neu/saves/slot_2.json", "/neu/saves", "/neu/umzug.cfg", "/neu", ""]:
+		DirAccess.remove_absolute(base + f)
+	check(not DirAccess.dir_exists_absolute(base), "Testordner aufgeräumt")
 
 
 func _write_text(file: String, text: String) -> void:

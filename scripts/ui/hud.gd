@@ -20,6 +20,8 @@ const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const CardSlot = preload("res://scripts/ui/card_slot.gd")
+const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 const VictoryBoard = preload("res://scripts/ui/victory_board.gd")
 
 const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
@@ -54,6 +56,11 @@ const HAND_W := 414.0
 const RES_CARD := Vector2(44, 60)
 const RES_COIN := 38.0
 const DEV_CARD := Vector2(36, 50)
+## So viele Kartenplätze zeigt die Hand mindestens (leere als gestrichelte Umrisse, scripts/ui/card_slot.gd).
+const DEV_SLOTS := 2
+## Stofffarben der Meldungen: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun mit Messing sonst.
+const TOAST_ERROR := Color("#8a4630")
+const TOAST_INFO := Color("#7a5a32")
 
 ## Tutorial: Hinweis als Tafel links unter den Spielern (lange Erklärtexte) statt als Band oben.
 var prompt_in_column := false
@@ -79,11 +86,13 @@ var _active := -1
 var _prompt_band: CenterContainer
 var _prompt_panel: PanelContainer
 var _prompt: Label
-const LOG_LINES := 5
-const LOG_ROW_H := 26.0
+## Kleiner seit Mattis 18.12. (vorher 5 Zeilen à 26 px, 310 breit, Schrift 15); Schrift = Mindestgröße bei 720p.
+const LOG_LINES := 4
+const LOG_ROW_H := 21.0
+const LOG_CREST := 16.0
 ## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
-const LOG_SIZE := Vector2(310, LOG_LINES * LOG_ROW_H + 30)
-const LOG_FONT := 15
+const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 34)
+const LOG_FONT := 14
 ## Protokoll oben rechts (Abstand zum rechten und oberen Rand).
 const LOG_RIGHT := 14.0
 const LOG_TOP := 50.0
@@ -126,8 +135,11 @@ var _bar_area: MarginContainer
 var _hint: Label
 var _hint_row: HBoxContainer
 var _hint_sig := ""
-var _toast: Label
-var _toast_timer := 0.0
+var _toast  # EventRibbon (scripts/ui/event_ribbon.gd); .text und .visible wie früher beim Label
+var _cue  # EventRibbon: kurzer Hinweis oben statt der Aufforderungszeile
+var _cue_text := ""
+var _cue_at := -100000
+var motion_reduced := false
 ## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
 var _roll_sum: Label
 ## „A: Würfeln“ groß unter den schwebenden Würfeln (show_dice_call).
@@ -209,7 +221,10 @@ func _ready() -> void:
 	_log_panel.offset_top = LOG_TOP
 	_log_panel.offset_bottom = LOG_TOP + LOG_SIZE.y
 	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_log_panel.add_theme_stylebox_override("panel", UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, 10))
+	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, 10).duplicate() as StyleBoxFlat
+	log_style.content_margin_top = 4
+	log_style.content_margin_bottom = 2
+	_log_panel.add_theme_stylebox_override("panel", log_style)
 	add_child(_log_panel)
 	var log_box := VBoxContainer.new()
 	log_box.add_theme_constant_override("separation", 0)
@@ -221,7 +236,8 @@ func _ready() -> void:
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_box.add_child(_log)
 	var more := UITheme.label("Verlauf: V · Klick · Pausemenü", "small", UITheme.PARCHMENT_DIM)
-	more.add_theme_font_size_override("font_size", UITheme.fs(13))
+	more.add_theme_font_size_override("font_size", UITheme.fs(12))
+	more.add_theme_color_override("font_color", Color(UITheme.PARCHMENT_DIM, 0.8))
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_box.add_child(more)
@@ -311,22 +327,16 @@ func _ready() -> void:
 	_hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hint_row)
 
-	_toast = Label.new()
-	_toast.anchor_left = 0.5
-	_toast.anchor_right = 0.5
-	_toast.anchor_top = 1.0
-	_toast.anchor_bottom = 1.0
-	_toast.offset_left = -330
-	_toast.offset_right = 330
-	_toast.offset_top = BAR_TOP - 62
-	_toast.offset_bottom = BAR_TOP - 12
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast.add_theme_font_size_override("font_size", UITheme.fs(21))
-	# Ereignis-Hinweis: Holz mit warmem Warnrand, damit er sich vom Rest abhebt.
-	_toast.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.WARN, UITheme.WOOD.lerp(Color("#7a2a1a"), 0.35), 3, 12, Vector2(18, 8)))
-	_toast.visible = false
+	# Ereignis-Meldung über der Aktionsleiste: kleines Stoffband statt Textkasten (EventRibbon, Mattis 18.12.).
+	_toast = EventRibbon.new()
+	_toast.name = "ToastRibbon"
+	_toast.small = true
 	add_child(_toast)
+	# Kurzer Hinweis oben (ersetzt die frühere Aufforderungszeile): was jetzt zu tun ist, z. B. im Aufbau.
+	_cue = EventRibbon.new()
+	_cue.name = "CueRibbon"
+	_cue.small = true
+	add_child(_cue)
 
 	_roll_sum = Label.new()
 	_roll_sum.name = "RollSum"
@@ -407,10 +417,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _log_pending.is_empty():
 		_pump_log()
-	if _toast_timer > 0.0:
-		_toast_timer -= delta
-		if _toast_timer <= 0.0:
-			_toast.visible = false
+	if _toast.step(delta):
+		_place_toast()
+	if _cue.step(delta):
+		_place_cue()
 	if _dice_call.visible:
 		_place_dice_call()
 		# Sanftes Pulsieren (heller/dunkler, immer deckend): lädt zum Würfeln ein.
@@ -453,7 +463,9 @@ static func tile_name(p, width: float, px: int) -> Dictionary:
 
 func prewarm(game) -> void:
 	_game = game
-	# Holzbilder braucht das Spiel nicht mehr (Banner und Tafeln sind StyleBoxFlat aus dem UI-Kit).
+	# Holztafeln der Würfel-Bühne (roll_stage, start_roll_fx, bot_stage): je Form einmal rechnen, Farben sind dann billig.
+	for shape in [[0.96, 3], [0.96, 4], [0.96, 5], [0.94, 3]]:
+		UITheme.wood_panel(UITheme.GOLD, shape[0], shape[1])
 	for p in game.players:
 		Crest.texture(p.people_id)
 		Medallion.avatar(p.people_id)
@@ -770,13 +782,16 @@ func show_hand(game, p: int, show_dev := true) -> void:
 	if not show_dev and not counts.is_empty():
 		# Verdeckt: nur Kartenrücken mit der Anzahl, Arten bleiben geheim.
 		_hand_dev.add_child(GameCard.back(UITheme.BRASS, pl.dev_cards.size(), DEV_CARD))
-		return
-	for t in Res.DEV_TYPES:
-		if not counts.has(t):
-			continue
-		var card = GameCard.dev_card(t, counts[t], fresh.get(t, 0) >= counts[t], DEV_CARD)
-		card.tooltip_text = "%s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]]
-		_hand_dev.add_child(card)
+	else:
+		for t in Res.DEV_TYPES:
+			if not counts.has(t):
+				continue
+			var card = GameCard.dev_card(t, counts[t], fresh.get(t, 0) >= counts[t], DEV_CARD)
+			card.tooltip_text = "%s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]]
+			_hand_dev.add_child(card)
+	# Freie Kartenplätze als gestrichelte Umrisse (Mattis 18.12.): die Hand wirkt nicht leer.
+	while _hand_dev.get_child_count() < DEV_SLOTS:
+		_hand_dev.add_child(CardSlot.make(DEV_CARD))
 
 
 func _set_hand_owner(game, p: int) -> void:
@@ -815,7 +830,9 @@ func private_cards_shown() -> bool:
 
 func set_prompt(text: String) -> void:
 	_prompt.text = text
-	_prompt_panel.visible = text != ""
+	# Die feste Aufforderungszeile oben ist weg (Mattis 18.12.); der Text bleibt für Tests und Vorlesen.
+	# Wichtige Hinweise zeigt cue() kurz als Band. Nur das Tutorial behält seine Tafel in der Spalte.
+	_prompt_panel.visible = text != "" and prompt_in_column
 	if prompt_in_column and _prompt_band == null:
 		# Tafel in der Spalte: auf die umbrochene Größe zurück (ein Control schrumpft nicht von selbst).
 		_prompt_panel.reset_size()
@@ -901,11 +918,11 @@ func _render_log() -> void:
 ## Eine Zeile: Wappen (oder Leerraum) und Text. clip: auf eine Zeile kürzen (Band), sonst umbrechen (Verlauf).
 func _log_row(e: Dictionary, font: int, clip: bool) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 5 if clip else 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.custom_minimum_size.y = LOG_ROW_H if clip else 0.0
 	var crest := TextureRect.new()
-	crest.custom_minimum_size = Vector2(20, 20)
+	crest.custom_minimum_size = Vector2(LOG_CREST, LOG_CREST) if clip else Vector2(20, 20)
 	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1044,8 +1061,7 @@ func _place_column_prompt() -> void:
 
 
 func hide_toast() -> void:
-	_toast.visible = false
-	_toast_timer = 0.0
+	_toast.stop()
 
 
 ## Zeigt die gewürfelte Summe groß über den Würfeln; eine 7 (Sturm) bekommt einen roten Rahmen.
@@ -1126,12 +1142,63 @@ func _place_roll_sum() -> void:
 func toast(text: String, seconds := 2.5) -> void:
 	# Hinweis hörbar (Fehlermeldungen „✗ …“ haben ihren eigenen Ton, siehe game_screen._on_blocked).
 	if not text.begins_with("✗") and (not _toast.visible or _toast.text != text):
-		var audio := get_node_or_null("/root/Audio")  # fehlt in Skript-Tests ohne Autoloads
+		var audio := get_node_or_null("/root/Audio") if is_inside_tree() else null  # fehlt in Skript-Tests ohne Autoloads
 		if audio != null:
 			audio.play("notify", -12.0)
+	_toast.reduced = reduced_motion()
+	# Fehler („✗ …“) in gedämpftem Warnrot, sonst Gold.
+	_toast.accent = TOAST_ERROR if text.begins_with("✗") else TOAST_INFO
+	_toast.emblem_symbol = ""
 	_toast.text = text
-	_toast.visible = true
-	_toast_timer = seconds
+	_toast.play(maxf(seconds - 0.36, 0.3), 0.16, 0.2)
+	_place_toast()
+
+
+func _place_toast() -> void:
+	var vp := _vp_size()
+	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP - 34.0), vp)
+
+
+## Bildgröße (logisch); außerhalb des Baums (Skript-Tests) die Grundgröße 1280x720.
+func _vp_size() -> Vector2:
+	return get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+
+
+## Kurzer Hinweis oben über dem Brett, was jetzt zu tun ist (Aufbau, Sturm versetzen, Abwerfen …), im Stil
+## der Ereignis-Bänder; ersetzt die frühere feste Aufforderungszeile. player: Wappen und Farbe des Volks.
+## Derselbe Text kurz hintereinander erscheint nur einmal (Bildschirm wird oft neu aufgebaut).
+func cue(text: String, player := -1, seconds := 3.2) -> void:
+	var now := Time.get_ticks_msec()
+	if text == _cue_text and (_cue.playing() or now - _cue_at < 6000):
+		return
+	_cue_text = text
+	_cue_at = now
+	_cue.reduced = reduced_motion()
+	_cue.emblem = null
+	_cue.accent = UITheme.GOLD.darkened(0.2)
+	if _game != null and player >= 0 and player < _game.players.size():
+		_cue.accent = _game.players[player].color()
+		_cue.emblem = Crest.texture(_game.players[player].people_id)
+	_cue.text = text
+	_cue.play(seconds, 0.2, 0.3)
+	_place_cue()
+
+
+func cue_text() -> String:
+	return _cue.text if _cue.playing() else ""
+
+
+func _place_cue() -> void:
+	var vp := _vp_size()
+	# Zwischen Spielerspalte und Protokoll mittig, damit das Band das Protokoll nicht verdeckt.
+	var left := BOARD_MARGINS[0] as float
+	var right := vp.x - (LOG_SIZE.x + LOG_RIGHT + 8.0 if _log_panel != null and _log_panel.visible else 12.0)
+	_cue.place_center(Vector2((left + right) * 0.5, 30.0), vp)
+
+
+## Option „Bewegung reduzieren“ auch für die Bänder der HUD (setzt game_screen.apply_settings).
+func reduced_motion() -> bool:
+	return motion_reduced
 
 
 # --- Aktionsbereich ------------------------------------------------------------
@@ -1214,6 +1281,9 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	elif symbol_shape != "":
 		_overlay_symbol.shape = symbol_shape
 		_overlay_symbol.color = symbol_color
+	# Zugwechsel: Schild in Volksfarbe eingefasst (statt eines Farbbalkens quer übers Bild), sonst Gold.
+	var edge := symbol_color if band and symbol_color != Color.WHITE else UITheme.GOLD
+	_overlay_panel.add_theme_stylebox_override("panel", UITheme.frame_box(edge, UITheme.WOOD, 4 if band else 3, 14, Vector2(30, 20)))
 	if band:
 		overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
 	else:
