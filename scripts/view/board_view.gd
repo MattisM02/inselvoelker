@@ -147,6 +147,8 @@ var _yaw := 0.0
 var _cam_pos := Vector3.ZERO
 var _cam_target := Vector3.ZERO
 var _cam_ready := false
+## Regie (Kameraflug, Siegfeier): {position, target} statt der Spielkamera; leer = Spielkamera.
+var cam_override := {}
 ## Würfelplatz im Bild (Pixel) und Bildgröße: die Würfel bleiben dort, auch wenn die Kamera zoomt.
 var _dice_px := Vector2.INF
 var _view_size := Vector2(1280, 720)
@@ -187,6 +189,10 @@ static var _scenes := {}
 ## und jede neue Partie bauen sie nicht noch einmal. Materialien bleiben je Brett (_mat_cache), weil sie
 ## je Brett verändert werden (Ruhe, Rauch-Uhr, Leuchten).
 static var _meshes := {}
+
+
+## Nur Kulisse (Menü-Hintergrund, vor build setzen): ohne Zahlenchips und Hafenschilder.
+var scenery := false
 
 
 # --- Öffentliche Schnittstelle --------------------------------------------------
@@ -672,7 +678,11 @@ func _update_camera(delta: float) -> void:
 	var goal := camera_goal()
 	if goal.is_empty() or _camera == null:
 		return
-	if not _cam_ready:
+	if not cam_override.is_empty():
+		_cam_pos = cam_override.position
+		_cam_target = cam_override.target
+		_cam_ready = true
+	elif not _cam_ready:
 		_cam_pos = goal.position
 		_cam_target = goal.target
 		_cam_ready = true
@@ -1492,7 +1502,7 @@ func _build_hex(i: int) -> void:
 	node.name = "Hex%d" % i
 	node.position = _v3(h.pos, 0.0)
 	_static.add_child(node)
-	if int(h.number) > 0:
+	if int(h.number) > 0 and not scenery:
 		_build_chip(i)
 	if h.land:
 		_add_props(node, terrain, i, int(h.number) > 0)
@@ -2335,6 +2345,7 @@ func _build_harbor(i: int) -> void:
 	root.add_child(sign)
 	sign.set_meta("base", sign_pos)
 	_sign_nodes[i] = sign
+	sign.visible = not scenery
 	var board := Sprite3D.new()
 	board.texture = _sign_board_tex(res >= 0)
 	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
