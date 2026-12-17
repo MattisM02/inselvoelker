@@ -27,11 +27,16 @@ const RES_SOUNDS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_gra
 const MUSIC_DIR := "res://assets/music/"
 const MUSIC := {
 	"menu": ["1_aufbruch", "aufbruch", "menu"],
+	"lobby": ["7_hafenabend", "hafenabend", "1_aufbruch", "aufbruch", "menu"],
 	"game": ["2_erste_siedler", "erste_siedler", "game"],
 	"midgame": ["3_bluehende_insel", "bluehende_insel", "2_erste_siedler", "erste_siedler", "game"],
 	"endgame": ["4_um_die_krone", "um_die_krone", "endgame"],
 	"victory": ["6_sieg", "sieg", "victory"],
 }
+## Zweites Spielstück für Abwechslung im frühen Spiel: Nach ROTATE_LOOPS Durchläufen blendet
+## „game“ zum jeweils anderen Stück über (Stück 2 <-> Stück 8).
+const GAME_ALT := ["8_felder_im_wind", "felder_im_wind"]
+const ROTATE_LOOPS := 2
 ## Kurzer Einwurf bei einer 7 („Sturm zieht auf“, kein Loop); die laufende Musik wird solange leiser.
 const STORM_STING := ["5_sturm", "sturm"]
 const STING_DUCK_DB := -12.0
@@ -68,8 +73,12 @@ var _sting_tween: Tween
 ## Aktuelle Absenkung der Musikstücke (dB, 0 = keine).
 var duck_db := 0.0
 var _quitting := false
-## Aktueller Musikanlass ("menu", "game", "endgame", "victory" oder "").
+## Aktueller Musikanlass ("menu", "lobby", "game", "midgame", "endgame", "victory" oder "").
 var music_mood := ""
+## true: „game“ spielt gerade das zweite Spielstück (GAME_ALT).
+var game_alt := false
+## Wechselt im frühen Spiel nach ROTATE_LOOPS Durchläufen das Spielstück.
+var _rotate: Timer
 ## Spielt Menütöne automatisch zu jeder Eingabe (UI_SOUNDS). Bildschirme mit eigenen Tönen
 ## (Lobby) schalten das ab und spielen selbst.
 var auto_ui := true
@@ -173,6 +182,8 @@ func _release_players() -> void:
 	for t in [_music_tween, _sting_tween]:
 		if t != null and t.is_valid():
 			t.kill()
+	if _rotate != null:
+		_rotate.stop()
 	for p in [_music, _music_old, _sting]:
 		if p != null:
 			p.stop()
@@ -205,6 +216,10 @@ func _setup() -> void:
 	_sting.bus = MUSIC_BUS
 	add_child(_sting)
 	_sting.finished.connect(_unduck)
+	_rotate = Timer.new()
+	_rotate.one_shot = true
+	add_child(_rotate)
+	_rotate.timeout.connect(_rotate_game_piece)
 
 
 ## Bus „Musikstuecke“ anlegen, falls das Bus-Layout ihn nicht hat; sendet in „Musik“.
@@ -278,7 +293,7 @@ var _prefetched: Array = []
 
 ## Stößt das Laden aller Stimmungsstücke und des Sturm-Einwurfs im Hintergrund an (bei Partiestart).
 func prefetch_music() -> void:
-	var paths: Array = [_first_file(STORM_STING)]
+	var paths: Array = [_first_file(STORM_STING), _first_file(GAME_ALT)]
 	for mood in MUSIC:
 		paths.append(music_path(mood))
 	for path in paths:
@@ -301,6 +316,24 @@ func _stream_at(path: String) -> AudioStream:
 	return _stream_cache[path]
 
 
+## Datei für einen Anlass mit Wechselstück: „game“ nimmt bei game_alt das zweite Spielstück.
+func _mood_path(mood: String) -> String:
+	if mood == "game" and game_alt:
+		var alt := _first_file(GAME_ALT)
+		if alt != "":
+			return alt
+	return music_path(mood)
+
+
+## Nach ROTATE_LOOPS Durchläufen im frühen Spiel zum anderen Spielstück überblenden.
+func _rotate_game_piece() -> void:
+	if music_mood != "game":
+		return
+	game_alt = not game_alt
+	music_mood = ""
+	set_music("game")
+
+
 static func _first_file(names: Array) -> String:
 	for n in names:
 		for ext in [".ogg", ".mp3", ".wav"]:
@@ -317,11 +350,14 @@ func set_music(mood: String) -> void:
 	if mood == music_mood:
 		return
 	music_mood = mood
-	var path := music_path(mood)
+	_rotate.stop()
+	var path := _mood_path(mood)
 	# Fällt der neue Anlass auf dasselbe Stück zurück (z. B. midgame ohne eigene Datei): weiterlaufen lassen.
 	if path != "" and _music.stream != null and _music.stream.resource_path == path and _music.playing:
 		return
 	var stream: AudioStream = _stream_at(path)
+	if mood == "game" and stream != null and _first_file(GAME_ALT) != "" and _rotate.is_inside_tree():
+		_rotate.start(maxf(stream.get_length() * ROTATE_LOOPS, 1.0))
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
 	# Aktuelles Stück wird zum ausklingenden, der freie Abspieler übernimmt das neue.

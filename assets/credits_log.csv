@@ -209,3 +209,33 @@ sfx_harbor_trade_v1,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/har
 sfx_harbor_trade_v2,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
 sfx_ability_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Storyboard Töne; OK von Mattis),Soundeffekte
 sfx_ability_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/ability.ogg (Storyboard Töne; OK von Mattis),Soundeffekte
+sfx_build_road_v1,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/build_road.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_build_road_v2,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_build_settlement_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_build_settlement_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/build_settlement.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_build_city_v1,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_build_city_v2,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/build_city.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_card_gain_v1,mirelo_text_to_audio,0.375,2026-12-17,1,fertig: assets/sfx/card_gain.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_card_gain_v2,mirelo_text_to_audio,0.375,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_card_draw_v1,mirelo_text_to_audio,0.375,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_card_draw_v2,mirelo_text_to_audio,0.375,2026-12-17,1,fertig: assets/sfx/card_draw.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_card_discard_v1,mirelo_text_to_audio,0.375,2026-12-17,1,fertig: assets/sfx/card_discard.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_card_discard_v2,mirelo_text_to_audio,0.375,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_trade_ok_v1,mirelo_text_to_audio,0.375,2026-12-17,1,fertig: assets/sfx/trade_ok.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_trade_ok_v2,mirelo_text_to_audio,0.375,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_steal_v1,mirelo_text_to_audio,0.375,2026-12-17,1,fertig: assets/sfx/steal.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_steal_v2,mirelo_text_to_audio,0.375,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_bonus_v1,mirelo_text_to_audio,0.5,2026-12-17,1,fertig: assets/sfx/bonus.ogg (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_bonus_v2,mirelo_text_to_audio,0.5,2026-12-17,1,Variante verworfen (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_win_v1,mirelo_text_to_audio,1.0,2026-12-17,1,verworfen: fast stumm; Kenney-Jingle bleibt (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_win_v2,mirelo_text_to_audio,1.0,2026-12-17,1,verworfen: fast stumm; Kenney-Jingle bleibt (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_start_v1,mirelo_text_to_audio,0.75,2026-12-17,1,verworfen: fast stumm; Kenney-Jingle bleibt (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_start_v2,mirelo_text_to_audio,0.75,2026-12-17,1,verworfen: fast stumm; Kenney-Jingle bleibt (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_dice_throw_v1,mirelo_text_to_audio,0.5,2026-12-17,1,verworfen: nicht klar besser als Kenney-Würfel (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_dice_throw_v2,mirelo_text_to_audio,0.5,2026-12-17,1,verworfen: nicht klar besser als Kenney-Würfel (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_dice_shake_v1,mirelo_text_to_audio,0.375,2026-12-17,1,verworfen: nicht klar besser als Kenney-Würfel (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_dice_shake_v2,mirelo_text_to_audio,0.375,2026-12-17,1,verworfen: nicht klar besser als Kenney-Würfel (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_start_v3,mirelo_text_to_audio,0.625,2026-12-17,2,verworfen: fast stumm; Kenney-Jingle bleibt (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+sfx_start_v4,mirelo_text_to_audio,0.625,2026-12-17,2,verworfen: fast stumm; Kenney-Jingle bleibt (Nacht 17./18.12. ohne Storyboard laut Koordinator),Soundeffekte
+musik_7_hafenabend,elevenlabs_music_v2_5,15.99,2026-12-17,1,fertig: assets/music/7_hafenabend.ogg (Lobby; Nacht 17./18.12. ohne Storyboard laut Koordinator),Musik
+musik_8_felder_im_wind,elevenlabs_music_v2_5,19.62,2026-12-17,1,fertig: assets/music/8_felder_im_wind.ogg (zweites Spielstück; Nacht 17./18.12. ohne Storyboard laut Koordinator),Musik

@@ -2856,7 +2856,7 @@ func test_music_moods() -> void:
 	eq(AudioScript.mood_for(g), "endgame", "Führender ab 8: Endspiel")
 	g.winner = 1
 	eq(AudioScript.mood_for(g), "victory", "Sieger: Siegmusik")
-	for mood in ["menu", "game", "midgame", "endgame", "victory"]:
+	for mood in ["menu", "lobby", "game", "midgame", "endgame", "victory"]:
 		check(AudioScript.MUSIC.has(mood), "Musikanlass %s hat Dateinamen" % mood)
 		var path := AudioScript.music_path(mood)
 		check(path == "" or ResourceLoader.exists(path), "Musik für %s: vorhandene Datei oder still" % mood)
@@ -2868,6 +2868,19 @@ func test_music_moods() -> void:
 	check(not a._music.playing and not a._music_old.playing, "headless: keine Musikwiedergabe")
 	a.play_storm_sting()
 	check(not a._sting.playing, "headless: kein Einwurf")
+	# Lobby hat ein eigenes ruhiges Stück; im frühen Spiel wechseln sich zwei Spielstücke ab.
+	check(AudioScript.music_path("lobby") != AudioScript.music_path("menu"), "Lobby-Stück eigenes Stück")
+	var alt := AudioScript._first_file(AudioScript.GAME_ALT)
+	check(alt != "" and alt != AudioScript.music_path("game"), "zweites Spielstück vorhanden")
+	eq(a._mood_path("game"), AudioScript.music_path("game"), "erst Stück 2")
+	a._rotate_game_piece()
+	eq(a.music_mood, "game", "nach dem Wechsel weiter Spielmusik")
+	check(a.game_alt and a._mood_path("game") == alt, "dann das zweite Spielstück")
+	a._rotate_game_piece()
+	check(not a.game_alt, "und wieder zurück")
+	a.set_music("midgame")
+	a._rotate_game_piece()
+	eq(a.music_mood, "midgame", "Mittelspiel wird nicht gewechselt")
 	# Sturm-Absenkung auf eigenem Bus, unabhängig von der Überblendung der Abspieler.
 	var pieces := AudioServer.get_bus_index(AudioScript.PIECES_BUS)
 	check(pieces >= 0, "Bus Musikstuecke vorhanden")

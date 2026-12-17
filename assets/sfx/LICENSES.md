@@ -6,11 +6,7 @@ die Quelle trotzdem. Die Lizenz steht in der License.txt jedes Pakets und wurde 
 
 Pakete:
 - casino-audio: https://kenney.nl/assets/casino-audio
-- impact-sounds: https://kenney.nl/assets/impact-sounds
-- interface-sounds: https://kenney.nl/assets/interface-sounds
 - music-jingles: https://kenney.nl/assets/music-jingles
-- rpg-audio: https://kenney.nl/assets/rpg-audio
-- sci-fi-sounds: https://kenney.nl/assets/sci-fi-sounds
 
 | Datei | Paket | Originaldatei (Ordner Audio/) |
 |---|---|---|
@@ -18,16 +14,7 @@ Pakete:
 | `dice_shake.ogg` | Kenney casino-audio | `dice-grab-1.ogg` (Klappern in der Hand beim Wurf) |
 | `dice_roll.ogg` | Kenney casino-audio | `die-throw-4.ogg` (zweiter Aufprall, Rollen) |
 | `dice_settle.ogg` | Kenney casino-audio | `die-throw-1.ogg` (dritter Aufprall, Ausrollen) |
-| `build_road.ogg` | Kenney impact-sounds | `impactWood_light_000.ogg` |
-| `build_settlement.ogg` | Kenney impact-sounds | `impactWood_medium_000.ogg` |
-| `build_city.ogg` | Kenney impact-sounds | `impactWood_heavy_000.ogg` |
-| `card_gain.ogg` | Kenney casino-audio | `card-slide-1.ogg` |
-| `card_draw.ogg` | Kenney casino-audio | `card-place-1.ogg` |
-| `card_discard.ogg` | Kenney casino-audio | `card-shove-1.ogg` |
-| `trade_ok.ogg` | Kenney rpg-audio | `handleCoins.ogg` |
-| `steal.ogg` | Kenney rpg-audio | `handleSmallLeather.ogg` |
 | `start.ogg` | Kenney music-jingles | `Pizzicato jingles/jingles_PIZZI03.ogg` (Partie starten) |
-| `bonus.ogg` | Kenney music-jingles | `Hit jingles/jingles_HIT00.ogg` |
 | `win.ogg` | Kenney music-jingles | `Pizzicato jingles/jingles_PIZZI00.ogg` |
 
 ## Higgsfield (Mirelo SFX), ab 17.12.2026
@@ -61,3 +48,14 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `vp.ogg` | Funkeln bei Längstem Handelsweg / Stärkster Wache |
 | `harbor_trade.ogg` | Möwe und Münzen, Hafenhandel |
 | `ability.ogg` | magischer Schimmer (ersetzt Kenney glass_001) |
+| `build_road.ogg` | leises Holz-Antippen beim Straßenbau (ersetzt Kenney impactWood_light_000) |
+| `build_settlement.ogg` | kurzes warmes Holzklopfen beim Siedlungsbau (ersetzt Kenney impactWood_medium_000) |
+| `build_city.ogg` | tiefer Holzschlag beim Stadtbau (ersetzt Kenney impactWood_heavy_000) |
+| `card_gain.ogg` | Karte gleitet weich auf den Tisch (ersetzt Kenney card-slide-1) |
+| `card_draw.ogg` | Pergamentkarte vom Stapel ziehen (ersetzt Kenney card-place-1) |
+| `card_discard.ogg` | Karten auf den Ablagestapel (ersetzt Kenney card-shove-1) |
+| `trade_ok.ogg` | zwei weiche Münzklänge beim Handel (ersetzt Kenney handleCoins) |
+| `steal.ogg` | schneller Griff in den Lederbeutel (ersetzt Kenney handleSmallLeather) |
+| `bonus.ogg` | weicher Marimba-Ton mit Funkeln (ersetzt Kenney jingles_HIT00) |
+
+Die Töne der letzten 9 Zeilen sind in der Nacht 17./18.12.2026 entstanden (Freigabe ohne Storyboard für diese Nacht laut Koordinator), dazu wurden Stille und Vorlauf auf den besten Moment geschnitten und Höhen über 9 kHz sanft gedämpft. Die Kenney-Jingles `start.ogg` und `win.ogg` sowie die Würfeltöne bleiben: Mirelo lieferte für Melodien nur fast stumme Spuren, und die Würfel-Varianten waren nicht klar besser.
