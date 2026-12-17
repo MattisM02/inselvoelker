@@ -19,7 +19,7 @@ const GROUPS: Array = [
 
 ## Früherer Ordner auf diesem System.
 static func old_dir() -> String:
-	var godot := "godot" if OS.get_name() in ["Linux", "FreeBSD", "NetBSD", "OpenBSD", "BSD"] else "Godot"
+	var godot := "godot" if OS.get_name() in ["Linux", "FreeBSD", "NetBSD", "OpenBSD", "BSD"] else "Godot"  # i18n: aus
 	return OS.get_data_dir().path_join(godot).path_join("app_userdata").path_join(OLD_NAME)
 
 
