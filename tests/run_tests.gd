@@ -83,7 +83,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
 		"test_key_bindings", "test_accessibility_options",
 	]
@@ -2151,10 +2151,20 @@ func test_hud_kit() -> void:
 	hud.update_players(g)
 	var same: Array = hud._players_row.get_children()
 	check(same[0] == tiles[0] and same[3] == tiles[3], "unveränderte Tafeln bleiben stehen")
+	# Kartenzahl ändert sich ohne Neuaufbau (zählt bei jeder ankommenden Karte), nur die Zahl auf dem Rücken.
 	g.players[3].res = [1, 0, 0, 0, 0]
 	hud.update_players(g)
 	var after: Array = hud._players_row.get_children()
-	check(after[3] != tiles[3] and after[0] == tiles[0], "nur die geänderte Tafel wird neu gebaut")
+	check(after[3] == tiles[3] and after[0] == tiles[0], "andere Kartenzahl: Tafel bleibt stehen")
+	eq(int(after[3].get_node("CardBack").count), 1, "andere Kartenzahl: Zahl auf dem Kartenrücken neu")
+	# Andere Anzeige (Siegpunkte durch eine Siedlung): nur diese Tafel wird neu gebaut.
+	var free_spot: int = g.valid_settlement_spots(3)[0] if not g.valid_settlement_spots(3).is_empty() else g.board.vertices.size() - 1
+	g.buildings[free_spot] = {"player": 3, "city": false}
+	hud.update_players(g)
+	var after2: Array = hud._players_row.get_children()
+	check(after2[3] != tiles[3] and after2[0] == tiles[0], "nur die geänderte Tafel wird neu gebaut")
+	g.buildings.erase(free_spot)
+	hud.update_players(g)
 	eq(after.size(), 4, "weiterhin eine Tafel je Spieler")
 	tiles = after
 	var a1: Vector2 = hud.player_anchor(1)
@@ -3070,6 +3080,305 @@ func _fx_run(fx, seconds: float) -> void:
 		fx._process(1.0 / 60.0)
 		t += 1.0 / 60.0
 
+
+## Ertragsanzeige: Die Zahlen an Spielertafel, offener Leiste und Hand zählen genau beim Ankommen des Symbols hoch,
+## nie vorher und nie doppelt; nach jeder Animation (und bei Abbruch mittendrin) gilt Anzeige == Spielstand.
+func _yield_env(seed_value: int) -> Array:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, seed_value)
+	var bv = BoardView.new()
+	root.add_child(bv)
+	bv.build(g)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	hud.open_res = true
+	var fx = Fx.new()
+	root.add_child(fx)
+	fx.attach(g, bv, hud)
+	fx.yield_seq.confirm_kind = "keyboard"
+	fx.yield_seq.auto_confirm = -1.0
+	hud.update_players(g)
+	return [g, bv, hud, fx]
+
+func _yield_free(env: Array) -> void:
+	for n in [env[3], env[2], env[1]]:
+		n.get_parent().remove_child(n)
+		n.free()
+
+## Angezeigte Rohstoffe aller Spieler (offene Leiste).
+func _shown(hud, g) -> Array:
+	var out: Array = []
+	for i in g.players.size():
+		out.append((hud._res_strips[i].counts as Array).duplicate())
+	return out
+
+func _res_of(g) -> Array:
+	var out: Array = []
+	for p in g.players:
+		out.append((p.res as Array).duplicate())
+	return out
+
+## Ein Bild weiter mit Schrittweite dt; prüft, dass die Leiste genau Spielstand minus Unterwegs zeigt und nie vorauseilt.
+func _yield_frame(env: Array, dt: float, msg: String) -> bool:
+	var g = env[0]
+	var hud = env[2]
+	var fx = env[3]
+	fx._process(dt)
+	var held: Array = fx.held()
+	var shown := _shown(hud, g)
+	for i in g.players.size():
+		for r in Res.COUNT:
+			var real := int(g.players[i].res[r])
+			if int(shown[i][r]) > real or int(shown[i][r]) != maxi(0, real - int(held[i][r])):
+				return check(false, "%s: Spieler %d Rohstoff %d zeigt %d, Spielstand %d, unterwegs %d" % [msg, i, r, shown[i][r], real, held[i][r]])
+	return true
+
+## Würfelt sum über die Spiellogik (wie game.roll: „rolled“, dann Ertrag) und zieht die Anzeige nach (wie _refresh).
+func _yield_roll(env: Array, sum: int) -> void:
+	var g = env[0]
+	g.event.emit("rolled", {"player": int(g.active), "dice": [1, sum - 1], "sum": sum})
+	if sum != 7:
+		g._produce(sum)
+	env[2].update_players(g)
+
+func test_yield_display() -> void:
+	var env := _yield_env(11)
+	var g = env[0]
+	var hud = env[2]
+	var fx = env[3]
+	var seq = fx.yield_seq
+	# Ein Feld mit Zahl, daran Siedlung (Spieler 0) und Stadt (Spieler 1).
+	var hi := -1
+	for i in g.board.hexes.size():
+		var h = g.board.hexes[i]
+		if h.land and int(h.number) > 0 and Res.TERRAIN_RES.has(h.terrain):
+			hi = i
+			break
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var num := int(h.number)
+	var vs: Array = h.vertices.filter(func(v): return v >= 0)
+	g.buildings[vs[0]] = {"player": 0, "city": false}
+	g.buildings[vs[3]] = {"player": 1, "city": true}
+	g.storm_hex = -1
+	hud.update_players(g)
+	var before := _res_of(g)
+	_yield_roll(env, num)
+	check(seq.busy, "Ertrag: Sequenz läuft")
+	eq(int(g.players[1].res[r]) - int(before[1][r]), 2, "Stadt bringt 2")
+	eq(_shown(hud, g), before, "Direkt nach dem Wurf: noch keine Zahl hochgezählt")
+	var ok := true
+	var arrivals := 0
+	var last := _shown(hud, g)
+	while seq.busy and not seq.table_open() and ok:
+		ok = _yield_frame(env, 1.0 / 60.0, "Ertrag läuft")
+		var now := _shown(hud, g)
+		# Zählt genau beim Ankommen: Leiste = vorher + angekommene „+N“.
+		for p in 2:
+			var got := int(seq._signs[p].counts[r]) if seq._signs.has(p) else 0
+			if int(now[p][r]) != int(before[p][r]) + got:
+				ok = check(false, "Leiste zählt mit dem Schild: Spieler %d zeigt %d, Schild +%d" % [p, now[p][r], got])
+		if now != last:
+			arrivals += 1
+		last = now
+	check(ok, "Ertrag: Anzeige folgt Bild für Bild genau den ankommenden Symbolen")
+	eq(arrivals, 3, "Drei Symbole, drei Mal hochgezählt (1 Siedlung + Stadt 2)")
+	check(seq.table_open(), "Tafel offen")
+	eq(_shown(hud, g), _res_of(g), "Tafel offen: Anzeige == Spielstand")
+	seq.skip()
+	_yield_frame(env, 1.0 / 60.0, "nach der Tafel")
+	eq(_shown(hud, g), _res_of(g), "Nach der Tafel: Anzeige == Spielstand")
+
+	# Abbruch mittendrin (Laden, Partieende): sofort der Spielstand.
+	_yield_roll(env, num)
+	for k in 150:
+		_yield_frame(env, 1.0 / 60.0, "vor dem Abbruch")
+		if seq.phase() == "hexes" and not seq._signs.is_empty():
+			break
+	check(_shown(hud, g) != _res_of(g), "Mitten im Flug: noch nicht alles da")
+	fx.cancel_flights()
+	check(not seq.busy, "Abbruch beendet die Sequenz")
+	eq(_shown(hud, g), _res_of(g), "Abbruch: Anzeige == Spielstand")
+
+	# Zweimal A: sofort zur Tafel; Nachzügler zählen nicht doppelt.
+	_yield_roll(env, num)
+	for k in 200:
+		_yield_frame(env, 1.0 / 60.0, "vor A")
+		if seq.phase() == "hexes":
+			break
+	_yield_frame(env, 0.1, "kurz nach dem Abflug")
+	seq.skip()
+	seq.skip()
+	check(seq.table_open(), "A zweimal: Tafel")
+	_yield_frame(env, 1.0 / 60.0, "A zweimal")
+	eq(_shown(hud, g), _res_of(g), "A zweimal: Anzeige == Spielstand")
+	for k in 120:
+		_yield_frame(env, 1.0 / 60.0, "Nachzügler")
+	eq(int(seq._signs[1].counts[r]), 2, "Nachzügler: Schild bleibt bei +2 (nicht doppelt)")
+	eq(_shown(hud, g), _res_of(g), "Nachzügler: Anzeige bleibt == Spielstand")
+	seq.skip()
+
+	# Waldläufer unter dem Sturm: ihr Symbol fliegt auch (früher sprang die Zahl erst an der Tafel).
+	var wl := -1
+	for p in g.players:
+		if p.people_id == "waldlaeufer":
+			wl = p.index
+	g.buildings[vs[0]] = {"player": wl, "city": false}
+	g.buildings[vs[3]] = {"player": 1, "city": true}
+	g.storm_hex = hi
+	hud.update_players(g)
+	before = _res_of(g)
+	var flies := int(seq.started.get("fly", 0))
+	_yield_roll(env, num)
+	eq(int(g.players[wl].res[r]) - int(before[wl][r]), 1, "Waldläufer erntet unter dem Sturm")
+	var sign_before_table := 0
+	while seq.busy and not seq.table_open():
+		_yield_frame(env, 1.0 / 60.0, "Waldläufer")
+		if not seq.table_open() and seq._signs.has(wl):
+			sign_before_table = int(seq._signs[wl].counts[r])
+	eq(int(seq.started.get("fly", 0)), flies + 1, "Sturmfeld: Flug für den Waldläufer")
+	eq(sign_before_table, 1, "Waldläufer: +1 kommt vor der Tafel an")
+	check(not seq._signs.has(1), "Stadt unter dem Sturm: nichts")
+	seq.skip()
+	g.storm_hex = -1
+
+	# Knappe Bank, ein Empfänger: die Stadt bekommt nur 1 – es fliegt genau 1 Symbol, das Schild zeigt nie +2.
+	g.buildings.erase(vs[0])
+	g.bank[r] = 1
+	before = _res_of(g)
+	_yield_roll(env, num)
+	var max_sign := 0
+	while seq.busy and not seq.table_open():
+		_yield_frame(env, 1.0 / 60.0, "knappe Bank")
+		if seq._signs.has(1):
+			max_sign = maxi(max_sign, int(seq._signs[1].counts[r]))
+	eq(int(g.players[1].res[r]) - int(before[1][r]), 1, "Bank knapp: nur 1")
+	eq(max_sign, 1, "Bank knapp: Schild zeigt nie mehr als den echten Ertrag")
+	seq.skip()
+	g.bank[r] = 19
+
+	# Handel, Diebstahl, Monopol, Fund, zweite Siedlung: die Zahl des Empfängers wartet auf die Karte.
+	var cases: Array = [
+		func():
+			g.players[0].res[0] += 1
+			g.players[1].res[0] -= 1
+			g.players[1].res[2] += 2
+			g.players[0].res[2] -= 2
+			g.event.emit("trade_done", {"from": 1, "to": 0, "give": [1, 0, 0, 0, 0], "want": [0, 0, 2, 0, 0]}),
+		func():
+			g.players[2].res[3] -= 1
+			g.players[1].res[3] += 1
+			g.event.emit("stolen", {"player": 1, "victim": 2, "count": 1, "cards": [3]}),
+		func():
+			var taken := [0, int(g.players[1].res[4]), int(g.players[2].res[4]), int(g.players[3].res[4])]
+			var got := 0
+			for i in [1, 2, 3]:
+				got += int(g.players[i].res[4])
+				g.players[i].res[4] = 0
+			g.players[0].res[4] += got
+			g.event.emit("monopoly", {"player": 0, "resource": 4, "count": got, "taken": taken}),
+		func():
+			g.players[0].res[1] += 2
+			g.event.emit("discovered", {"player": 0, "gained": [0, 2, 0, 0, 0]}),
+		func():
+			var v: int = vs[1]
+			var gained := Res.empty()
+			for hx in g.board.vertices[v].hexes:
+				var hh = g.board.hexes[hx]
+				if hh.land and Res.TERRAIN_RES.has(hh.terrain):
+					gained[Res.TERRAIN_RES[hh.terrain]] += 1
+			for k in Res.COUNT:
+				g.players[3].res[k] += gained[k]
+			g.buildings[v] = {"player": 3, "city": false}
+			g.event.emit("built", {"player": 3, "kind": "settlement", "vertex": v, "gained": gained}),
+	]
+	var names := ["Handel", "Diebstahl", "Monopol", "Fund", "zweite Siedlung"]
+	for p in g.players:
+		p.res = [3, 3, 3, 3, 3]
+	hud.update_players(g)
+	for i in cases.size():
+		var shown_before := _shown(hud, g)
+		cases[i].call()
+		hud.update_players(g)
+		var held: Array = fx.held()
+		var any_held := false
+		for row in held:
+			any_held = any_held or Res.total(row) > 0
+		check(any_held, "%s: Karten unterwegs werden zurückgehalten" % names[i])
+		# Nichts zählt vor dem Ankommen hoch (Abgeben sinkt sofort).
+		var early := false
+		var shown_now := _shown(hud, g)
+		for p in g.players.size():
+			for k in Res.COUNT:
+				early = early or int(shown_now[p][k]) > int(shown_before[p][k])
+		check(not early, "%s: keine Zahl steigt vor der Ankunft" % names[i])
+		var t := 0.0
+		while t < 1.5:
+			_yield_frame(env, 1.0 / 60.0, names[i])
+			t += 1.0 / 60.0
+		eq(_shown(hud, g), _res_of(g), "%s: nach der Animation Anzeige == Spielstand" % names[i])
+	# Diebstahl ohne Karte: nichts fliegt.
+	var flying: int = fx.active_count()
+	g.event.emit("stolen", {"player": 1, "victim": 2, "count": 0, "cards": []})
+	eq(fx.active_count(), flying, "Diebstahl ohne Beute: keine Karte fliegt")
+	_yield_free(env)
+
+	# Lange Simulation: viele Würfe mit Städten und Siedlungen überall, alle Tempostufen, Bildraten von 30 bis 144,
+	# A zufällig, Abbruch zufällig. Nach jeder Animation Anzeige == Spielstand, unterwegs nie voraus.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var env2 := _yield_env(23)
+	var g2 = env2[0]
+	var hud2 = env2[2]
+	var fx2 = env2[3]
+	var seq2 = fx2.yield_seq
+	var spots: Array = []
+	for v in g2.board.vertices.size():
+		if v % 3 == 0:
+			spots.append(v)
+	for v in spots:
+		g2.buildings[v] = {"player": rng.randi_range(0, 3), "city": rng.randf() < 0.4}
+	hud2.update_players(g2)
+	var bad := 0
+	var rolls := 0
+	for scale in [1.0, 0.35, 0.15]:
+		for dt in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 144.0]:
+			for k in 8:
+				seq2.scale = scale
+				g2.storm_hex = g2.board.land_hexes()[rng.randi_range(0, g2.board.land_hexes().size() - 1)]
+				var sum: int = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12][rng.randi_range(0, 9)]
+				_yield_roll(env2, sum)
+				rolls += 1
+				var mode := rng.randi_range(0, 3)  # 0 ganz, 1 einmal A, 2 zweimal A, 3 Abbruch
+				var frames_run := 0
+				var at := rng.randi_range(10, 120)
+				while seq2.busy and frames_run < 4000:
+					if not _yield_frame(env2, dt, "Simulation %d" % rolls):
+						bad += 1
+						break
+					frames_run += 1
+					if frames_run == at:
+						if mode == 1:
+							seq2.skip()
+						elif mode == 2:
+							seq2.skip()
+							seq2.skip()
+						elif mode == 3:
+							fx2.cancel_flights()
+					if seq2.table_open():
+						if _shown(hud2, g2) != _res_of(g2):
+							bad += 1
+							print("SIM Tafel: Wurf %d Modus %d" % [rolls, mode])
+						seq2.skip()
+				for j in 60:
+					_yield_frame(env2, dt, "Simulation %d danach" % rolls)
+				if _shown(hud2, g2) != _res_of(g2) or fx2.active_count() > 0:
+					bad += 1
+					print("SIM danach: Wurf %d Modus %d aktiv %d busy %s %s/%s" % [rolls, mode, fx2.active_count(), seq2.busy, _shown(hud2, g2), _res_of(g2)])
+	eq(bad, 0, "Simulation (%d Würfe, 3 Tempostufen, 3 Bildraten): Anzeige stimmt immer" % rolls)
+	_yield_free(env2)
 
 ## Diebstahl-Hinweis: offen (mit Rohstoff) nur für den Bildschirm von Dieb oder Opfer; sonst nur die Anzahl.
 func test_stolen_toast() -> void:
