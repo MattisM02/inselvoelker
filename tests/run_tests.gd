@@ -3185,7 +3185,7 @@ func test_fx() -> void:
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
 
-	# Würfel-Bühne: „X + Y = Z“, Plakette, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
+	# Würfel-Bühne: keine Summen-Tafel, Plakette sofort, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
 	var done := [0]
 	fx.yield_done.connect(func(): done[0] += 1)
