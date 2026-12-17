@@ -92,6 +92,7 @@ const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
 const PROP_TOON_SHADER := preload("res://assets/shaders/prop_toon.gdshader")
 const SMOKE_SHADER := preload("res://assets/shaders/smoke.gdshader")
 const SEA_SHADER := preload("res://assets/shaders/sea.gdshader")
+const SeaLife = preload("res://scripts/view/sea_life.gd")
 const TERRAIN_IDS := {
 	"forest": 0, "hills": 1, "pasture": 2, "fields": 3, "mountains": 4, "desert": 5, "sea": 6,
 }
@@ -152,8 +153,8 @@ var _view_size := Vector2(1280, 720)
 ## Lebendiges Brett: wiegende Deko [node, phase], laufende Schafe [node, mitte, radius, tempo, phase],
 ## Zusammengefasste Figuren (MultiMeshes), nach jeder Änderung aus _pieces neu gebaut.
 var _pieces_batch: Node3D = null
-## Möwen [node, radius, höhe, tempo, phase] (die einzigen CPU-bewegten Teile neben Schaum und Würfeln).
-var _gulls: Array = []
+## Möwen, springende Fische und Segelboot (sea_life.gd).
+var _sea_life: SeaLife = null
 ## Fischerboote [node, phase]: schaukeln sanft (_animate_life).
 var _boats: Array = []
 var _sea_mat: ShaderMaterial = null
@@ -216,7 +217,7 @@ func build(game) -> void:
 	_piece_nodes = {}
 	_sign_nodes = {}
 	_sign_off = PackedVector3Array()
-	_gulls = []
+	_sea_life = null
 	_sea_mat = null
 	_smoke_count = 0
 	_fit = {}
@@ -231,7 +232,7 @@ func build(game) -> void:
 	_build_environment()
 	_build_sea()
 	_build_base()
-	_build_gulls()
+	_build_sea_life()
 	_build_coast()
 	for i in _board.hexes.size():
 		_build_hex(i)
@@ -371,7 +372,7 @@ func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
 	var n: Node = mi.get_parent()
 	while n != null and n != root:
 		var nm := String(n.name)
-		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node or n.has_meta("fx_moving"):
+		if not (n as Node3D).visible or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node or n.has_meta("fx_moving"):
 			return false
 		n = n.get_parent()
 	return true
@@ -1042,17 +1043,11 @@ func _animate_life() -> void:
 		bn.rotation.z = sin(t * 1.6 + ph) * 0.08 * _calm
 		bn.rotation.x = sin(t * 1.1 + ph * 2.0) * 0.04 * _calm
 		bn.position.y = SEA_H + sin(t * 1.3 + ph) * 0.015 * _calm
-	for g in _gulls:
-		var node: Node3D = g[0]
-		var a: float = t * g[3] + g[4]
-		node.position = Vector3(cos(a) * g[1], g[2] + sin(t * 0.7 + g[4]) * 0.15 * _calm, sin(a) * g[1])
-		node.rotation.y = -a
-		var flap := sin(t * 7.0 + g[4]) * 0.45 * _calm
-		node.get_child(0).rotation.x = flap
-		node.get_child(1).rotation.x = -flap
+	if _sea_life != null:
+		_sea_life.animate(t, _calm)
 	if _sea_mat != null:
-		# Brandung und Wellen ruhen bei „Bewegung reduzieren“.
-		_sea_mat.set_shader_parameter("calm", _calm)
+		# Wellen und Brandung laufen mit der Umgebungsuhr: ohne Sprung beim Tempowechsel, Stillstand bei „Bewegung reduzieren“.
+		_sea_mat.set_shader_parameter("clock", t)
 
 
 ## Stärke aller Umgebungsbewegung: 1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“
@@ -1237,23 +1232,15 @@ static func _bush_mesh() -> ArrayMesh:
 	return st.commit()
 
 
-## Drei Möwen kreisen über dem Wasser rund um die Insel.
-func _build_gulls() -> void:
-	var wing := BoxMesh.new()
-	wing.size = Vector3(0.05, 0.012, 0.2)
-	var mat := _matte(Color("#fbfbf7"))
-	for k in 3:
-		var g := Node3D.new()
-		g.name = "Gull%d" % k
-		for side in [-1.0, 1.0]:
-			var w := MeshInstance3D.new()
-			w.mesh = wing
-			w.material_override = mat
-			w.position = Vector3(0, 0, side * 0.1)
-			g.add_child(w)  # wirft einen Schatten aufs Wasser
-		_static.add_child(g)
-		var r := 5.0 * _scale() + 0.6 * k
-		_gulls.append([g, r, 3.0 - 0.3 * k, TAU / (25.0 + 3.0 * k), k * 2.1])
+## Möwen, Fische und Segelboot rund um die Insel; Abstände ab der äußersten Wasserlinie.
+func _build_sea_life() -> void:
+	var far := 0.0
+	for h in _board.hexes:
+		if h.land:
+			far = maxf(far, h.pos.length())
+	_sea_life = SeaLife.new()
+	_static.add_child(_sea_life)
+	_sea_life.setup(far + _shore_radius(), SEA_H, _sea_mat)
 
 
 ## Plätze im Wasser direkt an der Insel (Meerfelder ohne Hafen): Leuchtturm ganz hinten (verdeckt nichts),
@@ -1369,11 +1356,7 @@ func _make_boat() -> Node3D:
 func _build_sea() -> void:
 	var sea := MeshInstance3D.new()
 	sea.name = "Sea"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(60, 60) * maxf(1.0, _scale())
-	pm.subdivide_width = 90
-	pm.subdivide_depth = 90
-	sea.mesh = pm
+	sea.mesh = _sea_mesh(60.0 * maxf(1.0, _scale()))
 	sea.position = Vector3(0, SEA_H - 0.01, 0)
 	var m := ShaderMaterial.new()
 	m.shader = SEA_SHADER
@@ -1392,15 +1375,47 @@ func _build_sea() -> void:
 	m.set_shader_parameter("deep", Color("#2e7d88"))
 	m.set_shader_parameter("body", Color("#62bab5"))
 	m.set_shader_parameter("absorb", Vector3(1.5, 0.55, 0.42))
-	m.set_shader_parameter("wave_strength", 0.45)
-	m.set_shader_parameter("foam_amount", 0.5)
-	m.set_shader_parameter("gloss_rough", 0.32)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
+	m.set_shader_parameter("foam_amount", 0.7)
+	m.set_shader_parameter("gloss_rough", 0.4)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
 	# Low-Poly: facettierte, sanfte Wellen (höhere Vertex-Wellen auf dem groben Gitter, eine Normale je Fläche).
 	m.set_shader_parameter("amplitude", 0.07)
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static.add_child(sea)
+
+
+## Wellengitter: Dreiecke mit versetzten Reihen und unregelmäßig verschobenen Ecken. Auf einem geraden Gitter aus
+## Vierecken spiegeln ganze Vierecke gleich und man sieht große helle Rechtecke im Wasser.
+static func _sea_mesh(size: float) -> ArrayMesh:
+	const COLS := 84
+	const ROWS := 96
+	var step := Vector2(size / COLS, size / ROWS)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for y in ROWS + 1:
+		for x in COLS + 1:
+			var p := Vector2(x + (0.5 if y % 2 == 1 else 0.0) + rng.randf_range(-0.27, 0.27), y + rng.randf_range(-0.27, 0.27)) * step
+			verts.append(Vector3(p.x - size * 0.5, 0, p.y - size * 0.5))
+			if x == COLS or y == ROWS:
+				continue
+			var i := y * (COLS + 1) + x
+			var d := i + COLS + 1
+			if y % 2 == 1:
+				idx.append_array([i, i + 1, d + 1, i, d + 1, d])
+			else:
+				idx.append_array([i, i + 1, d, i + 1, d + 1, d])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	# Die Wellen heben die Ecken erst im Shader.
+	m.custom_aabb = AABB(Vector3(-size * 0.5, -0.5, -size * 0.5), Vector3(size, 1.0, size))
+	return m
 
 
 ## Unter der Insel ein Strand für das ganze Brett (ein Draw Call): oben flach (auch in den Fugen zwischen den
