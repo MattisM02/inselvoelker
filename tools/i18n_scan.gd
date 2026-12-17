@@ -11,7 +11,7 @@ const JSON_FILES := ["res://data/balance.json"]
 const JSON_TEXT_KEYS := ["name", "title", "text", "desc", "description", "short", "strength", "weakness", "ability_name", "ability_desc", "label", "hint", "symbol_name", "style", "color_name", "playstyle", "passive"]
 ## Kleingeschriebene Wörter und Hüllen, die als Spielertext angezeigt werden (sonst wie Kennungen übergangen).
 const EXTRA := ["an", "aus", "unbegrenzt", "nichts", "niemand", "erste", "zweite", "spielt", "nutzt", "gegen",
-	"bietet", "tauscht", "bereit", "frei", "weiter", "⯇ %s ⯈", "%d %s", "Stick/Kreuz",
+	"bietet", "tauscht", "handelt", "bereit", "frei", "weiter", "⯇ %s ⯈", "%d %s", "Stick/Kreuz",
 	"Stick/Steuerkreuz"]
 const DEV_CALLS := ["push_warning(", "push_error(", "print(", "printerr(", "prints(", "print_rich(", "assert(", "print_debug("]
 

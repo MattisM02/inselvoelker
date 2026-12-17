@@ -796,3 +796,15 @@ Anzeige und Sprache,Display and language
 %d %s,%d %s
 Stick/Kreuz,Stick/D-pad
 Stick/Steuerkreuz,Stick/D-pad
+Leicht,Easy
+Mittel,Medium
+Schwer,Hard
+kann das nicht bezahlen,cannot pay for this
+hilft niemandem kurz vor dem Sieg,doesn't help anyone close to winning
+nimmt es einfach mal,just takes it
+braucht nichts davon,doesn't need any of it
+will dafür nicht so viel hergeben,doesn't want to give that much for it
+braucht ,needs 
+lehnt ab: ,declines: 
+%s lehnt das Angebot ab (%s).,%s declines the offer (%s).
+handelt,trades
