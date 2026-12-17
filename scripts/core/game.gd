@@ -949,7 +949,8 @@ func trade_target_can_pay() -> bool:
 	return phase == Phase.TRADE_PENDING and can_afford(pending_trade.to, pending_trade.want)
 
 
-func respond_trade(accept: bool) -> Dictionary:
+## reason: kurze Begründung des Empfängers (Computer), steht im Ereignis fürs Protokoll.
+func respond_trade(accept: bool, reason := "") -> Dictionary:
 	if phase != Phase.TRADE_PENDING:
 		return _fail("Es gibt kein offenes Angebot.")
 	var t := pending_trade
@@ -962,9 +963,9 @@ func respond_trade(accept: bool) -> Dictionary:
 		for r in Res.COUNT:
 			players[t.from].res[r] += t.want[r] - t.give[r]
 			players[t.to].res[r] += t.give[r] - t.want[r]
-		_emit("trade_done", {"from": t.from, "to": t.to, "give": t.give, "want": t.want})
+		_emit("trade_done", {"from": t.from, "to": t.to, "give": t.give, "want": t.want, "reason": reason})
 	else:
-		_emit("trade_declined", {"from": t.from, "to": t.to})
+		_emit("trade_declined", {"from": t.from, "to": t.to, "reason": reason})
 	return _ok()
 
 

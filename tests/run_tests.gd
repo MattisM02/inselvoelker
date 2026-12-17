@@ -75,7 +75,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -3894,6 +3894,42 @@ func test_balance_optimizer() -> void:
 	eq(s.change, 0, "keine Änderung = 0 Änderungskosten")
 	var s2: Dictionary = Opt.score(r, v2, base, r.lead_changes)
 	check(s2.total > s.total, "Änderungen kosten im Zielwert")
+
+
+## Stufen der Computergegner: Schwer gewinnt klar öfter als Leicht (kleine Simulation), Stufen kommen
+## aus den Plätzen, unbekannte Stufen werden Mittel.
+func test_bot_levels() -> void:
+	var LevelSim = load("res://tests/level_sim.gd")
+	var r: Dictionary = LevelSim.run(30, 3)
+	eq(int(r.finished), 30, "alle Stufen-Partien enden mit Sieger")
+	check(int(r.wins.hard) > int(r.wins.easy) * 2, "Schwer gewinnt klar öfter als Leicht (%s)" % str(r.wins))
+	var bot = Bot.new(1)
+	bot.set_levels_from_seats([{"bot": false}, {"bot": true, "level": "hard"}, {"bot": true, "level": "quatsch"}, {"bot": true}])
+	eq(bot.levels, {1: "hard", 2: "medium", 3: "medium"}, "Stufen aus den Plätzen, sonst Mittel")
+	eq(Bot.level_name("easy"), "Leicht", "Anzeigename Leicht")
+
+
+## Fairer Handel: Computer nehmen gute Angebote an, lehnen schlechte ab und sagen warum.
+func test_bot_fair_trade() -> void:
+	var g = fresh(16)
+	var bot = Bot.new(5, Bot.load_weights())
+	bot.levels = {1: "medium", 2: "medium", 3: "medium"}
+	var reasons: Array = []
+	g.event.connect(func(kind, d):
+		if kind in ["trade_done", "trade_declined"]:
+			reasons.append(str(d.get("reason", ""))))
+	g.players[0].res = arr(1, 1, 1, 0, 1)
+	g.players[1].res = arr(0, 0, 0, 1, 0)
+	ok(g.propose_trade(1, arr(1, 1, 1, 0, 1), arr(0, 0, 0, 1, 0)), "großzügiges Angebot an den Computer")
+	ok(bot.step(g), "Computer antwortet")
+	eq(g.players[1].res, arr(1, 1, 1, 0, 1), "großzügiges Angebot angenommen")
+	check(reasons.size() == 1 and reasons[0].begins_with("braucht "), "Begründung beim Annehmen: %s" % str(reasons))
+	g.players[0].res = arr(1, 0, 0, 0, 0)
+	g.players[1].res = arr(0, 4, 0, 0, 0)
+	ok(g.propose_trade(1, arr(1), arr(0, 4, 0, 0, 0)), "1 gegen 4")
+	ok(bot.step(g), "Computer antwortet auf 1 gegen 4")
+	eq(g.players[1].res, arr(0, 4, 0, 0, 0), "1 gegen 4 abgelehnt")
+	check(reasons.size() == 2 and reasons[1] != "", "Begründung beim Ablehnen: %s" % str(reasons))
 
 
 func test_credits() -> void:
