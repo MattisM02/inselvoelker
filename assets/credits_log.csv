@@ -270,3 +270,8 @@ Erfolgssymbol FAST_WIN,nano_banana_3 1k,0.5,2026-12-17,1,Nacht 17./18.12. ohne S
 Erfolgssymbol APP_ICON,nano_banana_3 1k,0.5,2026-12-17,1,Nacht 17./18.12. ohne Storyboard laut Koordinator - verwendet,Bilder
 Erfolgssymbol ROAD_10 Variante Meilenstein,nano_banana_3 1k,0.5,2026-12-17,2,Nacht 17./18.12. ohne Storyboard laut Koordinator - verworfen,Bilder
 Erfolgssymbol ROAD_10 Variante Wegweiser,nano_banana_3 1k,0.5,2026-12-17,3,Nacht 17./18.12. ohne Storyboard laut Koordinator - verwendet,Bilder
+Sturmwolke Startbild (Low Poly vor Grün) Variante A,nano_banana_3 1k,0.5,2026-12-18,1,Storyboard sturmfx OK von Mattis - verworfen,Effekte
+Sturmwolke Startbild (Low Poly vor Grün) Variante B,nano_banana_3 1k,0.5,2026-12-18,1,Storyboard sturmfx OK von Mattis - verwendet als Startbild,Effekte
+Sturmwolke Video 4 s (Wolke Regen Blitz),kling_4_0_flash image-to-video 720p,6,2026-12-18,1,Storyboard sturmfx OK von Mattis - verwendet (assets/fx/sturm_wolke.png),Effekte
+Sturm-Ton Variante A,mirelo_text_to_audio 3 s,0.75,2026-12-18,1,Storyboard sturmfx OK von Mattis - verworfen,Soundeffekte
+Sturm-Ton Variante B,mirelo_text_to_audio 3 s,0.75,2026-12-18,1,Storyboard sturmfx OK von Mattis - verwendet (assets/sfx/storm.ogg),Soundeffekte

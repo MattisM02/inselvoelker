@@ -51,6 +51,9 @@ func show_move(from_hex: int, to_hex: int) -> void:
 	_from = from_hex if from_hex != to_hex else -1
 	_to = to_hex
 	_t = 0.0
+	# Bildfolge (Wolke zieht auf, Regen, Blitz, legt sich) über dem neuen Feld; dann ohne gezeichnete Wolke.
+	if not fx.reduced():
+		fx.storm_cloud.play(to_hex, SECONDS)
 	_canvas.queue_redraw()
 
 
@@ -121,7 +124,9 @@ func _draw() -> void:
 		closed.append(to_pts[0])
 		_canvas.draw_polyline(closed, Color(UiTheme.INK, a), w + 4.0)
 		_canvas.draw_polyline(closed, Color(STORM_COL, a), w)
-	# Kleine Wolke über dem Zielfeld (sinkt kurz herab).
+	# Kleine Wolke über dem Zielfeld (sinkt kurz herab), nur ohne Bildfolge.
+	if fx.storm_cloud.active():
+		return
 	var drop := 0.0 if calm else (1.0 - minf(1.0, _t / 0.25)) * -30.0
 	var cc := to_c + Vector2(0, -radius * 0.95 + drop)
 	var s := radius * CLOUD_SCALE

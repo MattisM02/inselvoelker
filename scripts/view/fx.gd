@@ -12,6 +12,7 @@ const RollStage = preload("res://scripts/view/roll_stage.gd")
 const BotStage = preload("res://scripts/view/bot_stage.gd")
 const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
 const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
+const StormCloudFx = preload("res://scripts/view/storm_cloud_fx.gd")
 
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
 signal yield_done
@@ -43,6 +44,8 @@ const ARC_MIN := 36.0
 const ARC_MAX := 110.0
 ## Sturm bei der 7.
 const STORM_SECONDS := 0.76
+## Sturm bei der 7 als Bildfolge über dem Sturmfeld (storm_cloud_fx.gd): Wolke, Regen, Blitz, legt sich.
+const STORM_FLIP_SECONDS := 1.6
 ## Banner (Längster Handelsweg, Stärkste Wache, Sturm): rein, halten, raus.
 const BANNER_IN := 0.14
 const BANNER_HOLD := 0.5
@@ -106,6 +109,8 @@ var yield_seq
 var start_seq
 ## Sturm versetzt (storm_mark_fx.gd): altes/neues Feld markiert, Pfeil, kleine Wolke über dem Zielfeld.
 var storm_mark
+## Sturmwolke als Bildfolge über dem Feld (storm_cloud_fx.gd), bei der 7 und beim Versetzen.
+var storm_cloud
 ## Darf der Bildschirm die Karten von Spieler p offen zeigen? (game_screen: einziger Mensch oder aktiver
 ## Mensch). Ohne Angabe bleibt ein Diebstahl verdeckt („1 Karte gestohlen“).
 var can_see: Callable
@@ -148,6 +153,7 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	yield_seq = YieldFx.new(self)
 	start_seq = StartRollFx.new(self)
 	storm_mark = StormMarkFx.new(self)
+	storm_cloud = StormCloudFx.new(self)  # nach storm_mark: ihre Ebene liegt darüber
 	if game != null:
 		game.event.connect(_on_event)
 		for p in game.players:
@@ -211,6 +217,8 @@ func active_count() -> int:
 	if _turn_t >= 0.0:
 		n += 1
 	if storm_mark != null and storm_mark.active():
+		n += 1
+	if storm_cloud != null and storm_cloud.active():
 		n += 1
 	return n
 
@@ -905,12 +913,21 @@ func _draw_cloud() -> void:
 
 
 ## banner: eigenes Banner „Sturm! Eine 7“ (ohne Würfel-Sequenz); mit Sequenz zeigt die Sturm-Tafel den Text.
-func _start_storm(banner := true) -> void:
+## seconds: Dauer der Bildfolge über dem Sturmfeld (Würfel-Sequenz: im Tempo der Sequenz).
+func _start_storm(banner := true, seconds := STORM_FLIP_SECONDS) -> void:
 	_count("storm")
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
 	if banner:
 		_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.24)
 	if reduced():
+		return
+	if storm_cloud.available() and game != null and int(game.storm_hex) >= 0:
+		# Bildfolge über dem Feld statt der gezeichneten Wolke oben.
+		storm_cloud.play(int(game.storm_hex), seconds)
+		# Windstoß, Regen und Donner zur Bildfolge (beim Versetzen spielt Audio den Ton über das Ereignis „storm“).
+		var audio := get_node_or_null("/root/Audio") if is_inside_tree() else null
+		if audio != null:
+			audio.play("storm")
 		return
 	_storm_t = 0.0
 	_storm_dark.visible = true
@@ -952,6 +969,16 @@ func _update_storm(delta: float) -> void:
 	_storm_bolt.visible = bolt
 	_storm_flash.visible = bolt
 	_storm_flash.color.a = 0.28 if k < 0.5 else 0.16
+
+
+## Blitz der Bildfolge: das ganze Bild hellt kurz warm auf.
+func _update_storm_flash() -> void:
+	if _storm_t >= 0.0:
+		return
+	var on: bool = storm_cloud.active() and storm_cloud.bolt_now()
+	_storm_flash.visible = on
+	if on:
+		_storm_flash.color.a = 0.16
 
 
 # --- Banner -------------------------------------------------------------------------
@@ -1182,6 +1209,7 @@ func _process(delta: float) -> void:
 	var hide := covered()
 	_root.visible = not hide
 	storm_mark.set_shown(not hide)
+	storm_cloud.set_shown(not hide)
 	for p in _dust:
 		if is_instance_valid(p):
 			p.speed_scale = 0.0 if hide else 1.0
@@ -1198,6 +1226,8 @@ func _process(delta: float) -> void:
 	_update_counters(delta)
 	_update_drops(delta)
 	_update_storm(delta)
+	storm_cloud.update(delta * k)
+	_update_storm_flash()
 	storm_mark.update(delta)
 	_update_banner(delta)
 	_update_show(delta)
