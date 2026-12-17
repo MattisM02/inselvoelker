@@ -31,7 +31,7 @@ const FADE_TIME := 0.2
 
 var _menu_layer: CanvasLayer
 var _lobby_layer: CanvasLayer
-## Hintergrund für Menü und Lobby (unscharfe Insel, Holzrahmen); bleibt zwischen beiden bestehen.
+## Hintergrund für Menü und Lobby (Insel, Holzrahmen); bleibt zwischen beiden bestehen.
 var _backdrop_layer: CanvasLayer
 var _fade_layer: CanvasLayer
 var _fade: ColorRect
@@ -47,6 +47,8 @@ var settings_path := Settings.PATH
 var settings: Dictionary = Settings.defaults()
 ## Ordner der Spielstände; "auto" = user://saves, außer ohne Optionsdatei (Tests): dann aus.
 var saves_dir := "auto"
+## Kameraflug in die Partie: 1 an, 0 aus, -1 = nur im echten Spiel (Tests ohne Optionsdatei: aus).
+var fly_in := -1
 ## Letzter Plan aus „Neues Spiel“ {controllers, players, device}: gilt auch für die Lobby nach einer Partie.
 var _plan: Dictionary = {}
 
@@ -63,6 +65,8 @@ func _ready() -> void:
 		settings.window_mode = "window"  # Tests und Werkzeuge ohne Optionsdatei bleiben im Fenster
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
+	if fly_in < 0:
+		fly_in = 1 if settings_path != "" else 0
 	SaveSlots.dir = saves_dir
 	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
 	if settings_path != "":
@@ -126,6 +130,7 @@ func _ensure_backdrop() -> void:
 	_backdrop_layer.layer = -1
 	add_child(_backdrop_layer)
 	_backdrop_layer.add_child(MenuBackdrop.new())
+	_backdrop_layer.get_child(0).still = bool(settings.get("reduce_motion", false))
 
 
 ## Im Spiel und Tutorial: Hintergrund parken statt freigeben (kein Rendern, kein Verarbeiten), damit die
@@ -141,6 +146,14 @@ func _set_backdrop_active(on: bool) -> void:
 	_backdrop_layer.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	if _backdrop_layer.get_child_count() > 0:
 		_backdrop_layer.get_child(0).set_active(on)
+
+
+## Insel scharf neben dem Menü (soft = false) oder unscharf hinter Tafeln und Lobby.
+func _soften_backdrop(soft: bool) -> void:
+	var b = backdrop()
+	if b != null:
+		b.still = bool(settings.get("reduce_motion", false))
+		b.set_soft(soft)
 
 
 ## Hintergrund-Ansicht (für Tests); null im Spiel und Tutorial (dort geparkt).
@@ -187,6 +200,10 @@ func _show_menu() -> void:
 	menu.settings = settings
 	menu.settings_path = settings_path
 	_menu_layer.add_child(menu)
+	_soften_backdrop(not menu.is_side())
+	menu.layout_changed.connect(func(side: bool):
+		settings = menu.settings
+		_soften_backdrop(not side))
 	menu.new_game_requested.connect(func(device: int, plan: Dictionary):
 		settings = menu.settings
 		_plan = plan.duplicate()
@@ -209,6 +226,7 @@ func _show_lobby() -> void:
 	_ensure_backdrop()
 	Audio.attach(null)
 	Audio.set_music("lobby")
+	_soften_backdrop(true)
 	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
@@ -296,6 +314,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
+	_game.fly_in = fly_in == 1
 	_game.start(seats, options, game_seed)
 
 
@@ -318,6 +337,7 @@ func show_assign(slot: int) -> void:
 		return
 	_clear_screens()
 	_ensure_backdrop()
+	_soften_backdrop(true)
 	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
@@ -353,6 +373,7 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.fly_in = fly_in == 1
 	var loaded := data.duplicate()
 	loaded["options"] = _with_speed(opts)
 	_game.start_loaded(seats, loaded, slot)
