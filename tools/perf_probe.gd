@@ -3,6 +3,7 @@ extends Node
 ## größten Brett mit 3 Computern, gespielt von einem Bot. VSync aus, Bildrate unbegrenzt.
 ## Aufruf: godot --path . --audio-driver Dummy res://tools/perf_probe.tscn -- [--board=riesig] [--turns=12]
 ##   [--vsync] (Bildrate wie im Spiel statt unbegrenzt) [--spikes] (jedes Bild über 25 ms mit Spielzustand)
+##   [--ui-cost] (Draw Calls der 2D-Oberfläche je Teilbaum)
 ##   [--census] (Geometrie und Oberfläche zählen, Draw Calls ohne Schatten/2D vergleichen) [--no-ui]
 
 const Bot = preload("res://scripts/ai/bot.gd")
@@ -61,6 +62,8 @@ func _ready() -> void:
 	gs.bot_delay = 1000.0
 	await _frames(30)
 	await _measure("Brett ruhig (%s)" % _board, 4.0, Callable())
+	if "--ui-cost" in OS.get_cmdline_user_args():
+		await _ui_cost(gs)
 	if "--census" in OS.get_cmdline_user_args():
 		_census(gs)
 		for l in gs.find_children("*", "DirectionalLight3D", true, false):
@@ -209,3 +212,37 @@ func _ui_census(root: Node) -> void:
 					custom += 1
 			if n > 5:
 				print("UI %s/%s (%s): %d sichtbar, Tafeln %d, Texte %d, Bilder %d, eigenes _draw %d" % [c.name, top.name, top.get_script().resource_path.get_file() if top.get_script() else top.get_class(), n, panels, labels, tex, custom])
+
+
+## Draw Calls der 2D-Oberfläche im letzten Bild.
+func _canvas_draws() -> int:
+	return RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(),
+		RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+
+
+## Blendet Teilbäume der Oberfläche einzeln aus und zeigt, wie viele Draw Calls dabei wegfallen (bis Ebene 5, ab 8).
+func _ui_cost(root: Node) -> void:
+	await _frames(3)
+	print("UI-KOSTEN gesamt: %d Draw Calls" % _canvas_draws())
+	for c in root.find_children("*", "CanvasLayer", true, false):
+		if c.visible:
+			for top in c.get_children():
+				await _ui_cost_of(top, 0)
+
+
+func _ui_cost_of(n: Node, depth: int) -> void:
+	if not (n is CanvasItem) or not n.is_visible_in_tree():
+		return
+	var before := _canvas_draws()
+	var mod: Color = n.modulate
+	n.modulate = Color(mod, 0.0)  # unsichtbar, ohne das Layout zu verschieben
+	await _frames(3)
+	var cost := before - _canvas_draws()
+	n.modulate = mod
+	await _frames(3)
+	if cost < 8:
+		return
+	print("  %s%d  %s (%s)" % ["    ".repeat(depth), cost, n.name, n.get_script().resource_path.get_file() if n.get_script() else n.get_class()])
+	if depth < 5:
+		for ch in n.get_children():
+			await _ui_cost_of(ch, depth + 1)
