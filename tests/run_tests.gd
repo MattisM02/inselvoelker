@@ -80,7 +80,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_bot_targeted_offers", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -4556,6 +4556,66 @@ func test_bot_fair_trade() -> void:
 	ok(bot.step(g), "Computer antwortet auf 1 gegen 4")
 	eq(g.players[1].res, arr(0, 4, 0, 0, 0), "1 gegen 4 abgelehnt")
 	check(reasons.size() == 2 and reasons[1] != "", "Begründung beim Ablehnen: %s" % str(reasons))
+	# Nie mehr Karten her als zurück (Mittel und Schwer), auch wenn alle übrig sind.
+	g.players[1].res = arr(0, 9, 0, 0, 0)
+	var need: Array = bot._missing(g.players[1].res, bot._target_cost(g, 1))
+	var want_r := 0
+	while need[want_r] == 0:
+		want_r += 1
+	var one := arr()
+	one[want_r] = 1
+	var offer := func(n: int) -> Dictionary:
+		return {"from": 0, "to": 1, "give": one, "want": arr(0, n, 0, 0, 0)}
+	for lv in ["medium", "hard"]:
+		bot.levels[1] = lv
+		check(bot.trade_verdict(g, 1, offer.call(1)).yes, "%s: 1:1 mit Gebrauchtem angenommen" % lv)
+		check(not bot.trade_verdict(g, 1, offer.call(2)).yes, "%s: 2 für 1 abgelehnt" % lv)
+	# Wer allein führt, bekommt 1:1 nichts mehr.
+	for v in g.board.vertices.size():
+		if g._distance_ok(v) and g.public_vp(0) < 6:
+			g.buildings[v] = {"player": 0, "city": true}
+	check(not bot.trade_verdict(g, 1, offer.call(1)).yes, "Führender: 1:1 abgelehnt")
+	g.buildings.clear()
+	# Nach zwei Absagen im Zug ist Schluss, im nächsten Zug wird wieder zugehört.
+	for k in 3:
+		g.players[0].res = arr(1, 1, 1, 1, 1)
+		g.players[1].res = arr(0, 4, 0, 0, 0)
+		ok(g.propose_trade(1, one, arr(0, 2 if k < 2 else 1, 0, 0, 0)), "Angebot %d" % k)
+		ok(bot.step(g), "Antwort %d" % k)
+	eq(reasons[-1], "handelt in diesem Zug nicht mehr", "nach zwei Absagen ist Schluss")
+	g.turn_number += 1
+	ok(g.propose_trade(1, one, arr(0, 1, 0, 0, 0)), "Angebot im nächsten Zug")
+	ok(bot.step(g), "Antwort im nächsten Zug")
+	check(reasons[-1].begins_with("braucht "), "im nächsten Zug wieder offen")
+
+
+## Computer fragen gezielt: nur wer den Wunsch übrig hat und das Angebotene braucht, nie den Führenden,
+## nach einer Absage eine Runde lang nicht wieder.
+func test_bot_targeted_offers() -> void:
+	var offers := 0
+	for gi in 6:
+		var g = Game.new()
+		g.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 900 + gi)
+		var bot = Bot.new(gi, Bot.load_weights())
+		bot.levels = {1: "medium", 2: "hard", 3: "easy"}
+		var human = Bot.new(gi + 50, Bot.load_weights())
+		var last := {}
+		while g.phase != Game.Phase.GAME_OVER and g.turn_number < 300:
+			if g.phase == Game.Phase.TRADE_PENDING and g.pending_trade.from != 0:
+				var t: Dictionary = g.pending_trade
+				offers += 1
+				check(not bot._leads(g, t.to), "keine Anfrage an den Führenden")
+				check(g.players[t.to].res[t.give.find(1)] < bot._target_cost(g, t.to)[t.give.find(1)], "Angebotenes wird gebraucht")
+				if t.to == 0:
+					check(g.turn_number - int(last.get(t.from, -100)) > 4, "nach der Absage eine Runde Ruhe")
+					last[t.from] = g.turn_number
+					g.respond_trade(false)
+					continue
+			if Bot.actor(g) == 0:
+				human.step(g)
+			else:
+				bot.step(g)
+	check(offers > 10, "Computer handeln noch (%d Anfragen)" % offers)
 
 
 ## Hauptmenü: „Testpartie“ nur beim Start aus dem Quellordner, nicht im exportierten Spiel.
