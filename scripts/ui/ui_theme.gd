@@ -291,33 +291,50 @@ static func _outline(col: Color, d: float) -> Color:
 	return col
 
 
+## Die Pixelschleife läuft nur einmal je Form (Deckkraft, Randbreite, Lasur); jede weitere Randfarbe wird
+## über eine Maske eingesetzt (unter 1 ms statt rund 16 ms, sonst Ruckler beim Banner jedes Volks).
 static func _wood_image(border: Color, opacity: float, bw: int, tint: Color) -> Image:
+	var shape := "shape|%.2f|%d|%s" % [opacity, bw, tint.to_html()]
+	if not _wood_shapes.has(shape):
+		_wood_shapes[shape] = _wood_shape(opacity, bw, tint)
+	var img: Image = _wood_shapes[shape][0].duplicate()
+	var edge := Image.create(WOOD_TEX, WOOD_TEX, false, Image.FORMAT_RGBA8)
+	edge.fill(Color(border, 1.0))
+	img.blit_rect_mask(edge, _wood_shapes[shape][1], Rect2i(0, 0, WOOD_TEX, WOOD_TEX), Vector2i.ZERO)
+	return img
+
+
+## Formen der Holztafel: Schlüssel -> [Bild ohne Randfarbe, Maske des Rands].
+static var _wood_shapes := {}
+
+
+static func _wood_shape(opacity: float, bw: int, tint: Color) -> Array:
 	var n := WOOD_TEX
 	_wood_base()
 	var d_arr: PackedFloat32Array = _wood_cache.d
 	var g_arr: PackedFloat32Array = _wood_cache.g
 	var bytes := PackedByteArray()
 	bytes.resize(n * n * 4)
+	var mask := PackedByteArray()
+	mask.resize(n * n * 4)
 	var tint_rgb := Color(tint.r, tint.g, tint.b)
-	var edge := Color(border, 1.0)
 	for i in n * n:
 		var d: float = d_arr[i]
 		if d <= -0.5:
 			continue  # bleibt durchsichtig (Bytes sind 0)
-		var col: Color
-		if d < OUTLINE + bw:
-			col = edge
-		else:
-			# Flaches Holz, nur ein Hauch Maserung (lange waagrechte Fasern).
-			col = WOOD.lerp(WOOD_DARK, 0.35 + 0.12 * g_arr[i]).lerp(tint_rgb, tint.a)
-			col.a = opacity
-		col = _outline(col, d)
 		var k := i * 4
+		if d >= OUTLINE and d < OUTLINE + bw:
+			mask[k + 3] = 255
+			continue
+		# Flaches Holz, nur ein Hauch Maserung (lange waagrechte Fasern).
+		var col := WOOD.lerp(WOOD_DARK, 0.35 + 0.12 * g_arr[i]).lerp(tint_rgb, tint.a)
+		col.a = opacity
+		col = _outline(col, d)
 		bytes[k] = col.r8
 		bytes[k + 1] = col.g8
 		bytes[k + 2] = col.b8
 		bytes[k + 3] = col.a8
-	return Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes)
+	return [Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes), Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, mask)]
 
 
 ## Randabstand und Maserung je Pixel, einmal berechnet und von allen Holztafeln geteilt.
