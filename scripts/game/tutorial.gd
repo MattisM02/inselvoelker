@@ -44,6 +44,11 @@ var hud
 var step := ""
 ## Controller-Typ des zuletzt benutzten Geräts: Hinweise in seiner Beschriftung (jeder darf bedienen).
 var kind := "generic"
+## Gerät, das die Anleitung gestartet hat bzw. zuletzt benutzt wurde.
+var device := InputRouter.KEYBOARD
+## Zuletzt gezeigter Text und Tastenhinweis in der Grundschreibweise (neu beschriftet, wenn das Gerät wechselt).
+var _said := ""
+var _hint_base := ""
 var _canvas: CanvasLayer
 var _widget: Control
 var _board_kind := ""
@@ -71,6 +76,7 @@ var steps_seen: Array[String] = []
 
 func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	lesson = lesson_no
+	kind = InputRouter.device_kind(device)
 	var cfg: Dictionary = Game.load_config("res://data/balance.json", "standard")
 	if cfg.is_empty():
 		push_error("Tutorial nicht gestartet: Konfiguration fehlerhaft")
@@ -216,14 +222,14 @@ func _goto(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"intro":
-			_say("Willkommen bei Inselvölker! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt." % [me.display_name(), str(me.people.get("color_name", "")), int(game.cfg.get("win_points", 10))])
-			_menu([{"id": "next", "text": "Los geht's"}, {"id": "l2", "text": "Lektion 2: Erste Partie (mit Computer)"}], func(id):
+			_say("Willkommen! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen stehen schon, jede zählt 1 Siegpunkt." % [me.display_name(), str(me.people.get("color_name", "")), int(game.cfg.get("win_points", 10))])
+			_menu([{"id": "next", "text": "Los geht's"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
 				else:
 					_goto("roll"))
 		"roll":
-			_say("Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A. Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
+			_say("Jeder Zug beginnt mit dem Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
 			_auto_roll(_good_number(), func():
 				var before: Array = me.res.duplicate()
 				game.roll(_good_number())
@@ -233,13 +239,12 @@ func _goto(id: String) -> void:
 				_gain_text = Res.describe(gained)
 				_goto("yield"))
 		"yield":
-			# Die Erklärung aus dem Würfelschritt bleibt hier stehen.
-			_say("Jeder Zug beginnt mit dem Würfeln. Gewürfelt: %d – alle Felder mit dieser Zahl liefern Rohstoffe an die Gebäude an ihren Ecken. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten." % [game.last_roll[0] + game.last_roll[1], _gain_text])
+			_say("Gewürfelt: %d. Du bekommst %s. Eine Siedlung bringt 1 Karte, eine Stadt 2. Deine Karten liegen unten links." % [game.last_roll[0] + game.last_roll[1], _gain_text])
 			_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("build"))
 		"build":
 			var cost: Array = game.cost_of(ME, "road")
 			_top_up(ME, cost)
-			_say("Bauen: Eine Straße kostet %s – die Karten dafür hast du jetzt. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A. Straßen führen zu neuen Siedlungsplätzen." % Res.describe(cost))
+			_say("Bauen: Eine Straße kostet %s. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A." % Res.describe(cost))
 			_pick("edge", game.valid_road_spots(ME), func(e):
 				if _ok(game.build_road(e)):
 					_goto("trade"))
@@ -248,7 +253,7 @@ func _goto(id: String) -> void:
 			var give := Res.empty()
 			give[Res.WOOL] = rate
 			_top_up(ME, give)
-			_say("Handeln: Fehlt dir ein Rohstoff, tausche mit der Bank %d:1 – Häfen sind günstiger. Mit Mitspielern handelst du über „Mit Spieler handeln“; sie nehmen mit ihrem eigenen Controller an." % rate)
+			_say("Handeln: Fehlt dir ein Rohstoff, tausche mit der Bank %d:1. Häfen sind günstiger, und Mitspieler handeln auch." % rate)
 			_menu([{"id": "bank", "text": "%d Wolle gegen 1 Getreide tauschen" % rate}], func(_id):
 				if _ok(game.bank_trade(Res.WOOL, Res.GRAIN)):
 					_goto("storm"))
@@ -259,21 +264,21 @@ func _goto(id: String) -> void:
 					game._take_from_bank(o.index, Res.WOOD, 1)
 			_trim_hands()
 			game.phase = P.ROLL
-			_say("Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Im nächsten Zug fällt eine 7 – würfle wie eben.")
+			_say("Im nächsten Zug fällt eine 7: Niemand erhält etwas. Wer zu viele Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm.")
 			_menu([{"id": "seven", "text": "Weiter – nächster Zug"}], func(_id): _auto_roll(7, func():
 				game.roll(7)
 				_trim_after_seven()
-				_say("Versetze den Sturm auf ein Feld deiner Mitspieler (Stick/Kreuz, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.")
+				_say("Versetze den Sturm auf ein Feld deiner Mitspieler: Es liefert dann nichts mehr.")
 				_pick("hex", _storm_targets(), func(h):
 					if _ok(game.move_storm(h)):
 						_goto("steal"))))
 		"steal":
 			if game.phase != P.STEAL:
-				_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld – gab es nur einen, wurde schon automatisch gezogen. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.")
+				_say("Dazu hast du 1 zufällige Karte von dem Spieler an diesem Feld gezogen. Rohstoffe liegen offen: Alle sehen, welche es war.")
 				_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("ability"))
 				_refresh()
 				return
-			_say("Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.")
+			_say("Jetzt ziehst du 1 zufällige Karte von einem Spieler an diesem Feld. Rohstoffe liegen offen: Alle sehen, welche es war.")
 			var items: Array = []
 			for v in game.steal_candidates:
 				items.append({"id": v, "text": "Von %s ziehen (%s)" % [game.players[v].display_name(), UiTheme.cards(game.players[v].card_count())]})
@@ -283,28 +288,28 @@ func _goto(id: String) -> void:
 		"ability":
 			var ab: Dictionary = me.ability()
 			me.ability_charge = game.ability_cooldown(ME)
-			_say("Volksfähigkeit: %s – %s. Sie lädt sich in deinen Zügen auf (alle %d Züge) und ist jetzt bereit." % [ab.get("name", ""), ab.get("text", ""), game.ability_cooldown(ME)])
+			_say("Deine Volksfähigkeit: %s – %s. Sie ist alle %d Züge bereit, auch jetzt." % [ab.get("name", ""), ab.get("text", ""), game.ability_cooldown(ME)])
 			if game.ability_block_reason(ME) != "":
 				_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("end"))
 				return
 			_menu([{"id": "ability", "text": "Fähigkeit: %s" % ab.get("name", "")}], func(_id):
 				if _ok(game.use_ability()):
 					if game.phase == P.ROAD_BUILDING:
-						_say("Pfadfinder: Setze deine Gratis-Straße (Stick/Kreuz, dann A).")
+						_say("Setze deine Gratis-Straße.")
 						_pick("edge", game.valid_road_spots(ME), func(e):
 							if _ok(game.build_free_road(e)):
 								_goto("end"))
 					else:
 						_goto("end"))
 		"end":
-			_say("Mehr geht in einem Zug: Siedlungen und Städte bauen, Entwicklungskarten kaufen und ausspielen. Zum Schluss beendest du deinen Zug. Spielen mehrere Menschen an einem Bildschirm, verdeckt ein Zwischenbildschirm kurz deine Entwicklungskarten – die Rohstoffe liegen für alle offen.")
+			_say("Du darfst auch Siedlungen, Städte und Entwicklungskarten bezahlen. Geheim sind nur Entwicklungskarten. Zum Schluss beendest du deinen Zug.")
 			_menu([{"id": "end", "text": "Zug beenden"}], func(_id):
 				game.end_turn()
 				_goto("done"))
 		"done":
 			SteamLayer.unlock("TUTORIAL")
-			_say("Geschafft! Du kennst jetzt eine ganze Runde. Im Spiel öffnet + das Pausemenü, dort stehen unter „Regeln kurz“ alle Regeln. Viel Spaß auf der Insel!")
-			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Weiter: Lektion 2 – Erste Partie"}], func(id):
+			_say("Geschafft! Du kennst jetzt eine ganze Runde. Alle Regeln stehen in der Pause unter „Regeln kurz“. Die Pause öffnest du mit +.")
+			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
 				else:
@@ -333,7 +338,7 @@ func _goto2(id: String) -> void:
 			_my_roll(func():
 				var cost: Array = game.cost_of(ME, "dev")
 				_top_up(ME, cost)
-				_say("Entwicklungskarten kosten %s. Sie bringen Wächter (gegen den Sturm), Fortschritt oder geheime Siegpunkte. Gekaufte Karten spielst du frühestens im nächsten Zug aus." % Res.describe(cost))
+				_say("Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug." % Res.describe(cost))
 				_pictures([{"icon": "schild", "text": "Wächter"}, {"icon": "strasse", "text": "2 Straßen"},
 					{"icon": "fund", "text": "Fund"}, {"icon": "handel", "text": "Monopol"}, {"icon": "stern", "big": "1", "text": "Siegpunkt"}],
 					[{"id": "dev", "text": "Karte kaufen", "icon": "karte_kaufen"}], func(_id):
@@ -349,7 +354,7 @@ func _goto2(id: String) -> void:
 			want[Res.ORE] = 1
 			_top_up(ME, give)
 			_top_up(BOT, want)
-			_say("Handel mit Mitspielern: Du bietest Karten an und nennst, was du dafür willst. Der andere nimmt an oder lehnt ab – hier der Computer.")
+			_say("Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.")
 			_pictures([{"icon": "res:%d" % Res.WOOL, "big": "1", "text": "gibst du"}, {"icon": "pfeil", "text": ""},
 				{"icon": "res:%d" % Res.ORE, "big": "1", "text": "bekommst du"}],
 				[{"id": "offer", "text": "1 Wolle gegen 1 Erz anbieten", "icon": "handel"}], func(_id):
@@ -366,8 +371,8 @@ func _goto2(id: String) -> void:
 								_ok(game.end_turn())
 								_goto("l2_bot"))))
 		"l2_bot":
-			_say("%s ist am Zug: Der Computer würfelt, baut und handelt selbst. Was er tut, steht im Protokoll." % _name(BOT))
-			hud.set_hint_keys(kind, "Der Computer spielt … · +: Pause")
+			_say("%s ist am Zug: Was er tut, steht oben rechts im Verlauf." % _name(BOT))
+			_keys("Der Computer spielt … · +: Pause")
 			_bot_turn(func(): _goto("l2_seven"))
 		"l2_seven":
 			_trim_hands()
@@ -382,7 +387,7 @@ func _goto2(id: String) -> void:
 				_refresh()
 				_seven_flow())
 		"l2_titles":
-			_say("Titel: Der Längste Handelsweg (mindestens %d Straßen am Stück) und die Stärkste Wache (mindestens %d Wächter ausgespielt) bringen je %d Punkte – bis jemand mehr hat." % [
+			_say("Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat." % [
 				int(game.cfg.get("longest_road_min", 5)), int(game.cfg.get("largest_army_min", 3)), int(game.cfg.get("bonus_points", 2))])
 			_pictures([{"icon": "strasse", "big": "%d+" % int(game.cfg.get("longest_road_min", 5)), "text": "Handelsweg"},
 				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"},
@@ -390,7 +395,7 @@ func _goto2(id: String) -> void:
 				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"}],
 				[{"id": "next", "text": "Weiter"}], func(_id): _goto("l2_win"))
 		"l2_win":
-			_say("Siegbedingung: Sobald du in deinem Zug %d Punkte hast, gewinnst du sofort. Siegpunktkarten zählen von selbst. Du hast jetzt %d." % [_win_points(), game.total_vp(ME)])
+			_say("Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d." % [_win_points(), game.total_vp(ME)])
 			_pictures([{"icon": "siedlung", "big": "1", "text": "Siedlung"}, {"icon": "stadt", "big": "2", "text": "Stadt"},
 				{"icon": "stern", "big": "1", "text": "Punktkarte"}, {"icon": "schild", "big": "2", "text": "Titel"},
 				{"icon": "haken", "big": "%d" % _win_points(), "text": "Sieg"}],
@@ -416,7 +421,7 @@ func _setup_turn() -> void:
 		_goto("l2_dev")
 		return
 	if game.active != ME:
-		_say("Aufbau: Jetzt setzt %s Siedlung und Straße. Die Reihenfolge läuft hin und zurück – der Letzte setzt zweimal hintereinander." % _name(BOT))
+		_say("Aufbau: Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts weiter." % _name(BOT))
 		_bot_step(_setup_turn)
 		return
 	var mine := 0
@@ -425,7 +430,7 @@ func _setup_turn() -> void:
 			mine += 1
 	if game.phase == P.SETUP_SETTLEMENT:
 		if mine == 0:
-			_say("Aufbau: Setze deine erste Siedlung auf eine Ecke. Gut sind Ecken an Feldern mit 6 oder 8 und an verschiedenen Rohstoffen. Siedlungen brauchen 2 Kanten Abstand.")
+			_say("Aufbau: Setze deine erste Siedlung. Gut sind Ecken an einer 6 oder 8 und an verschiedenen Rohstoffen.")
 		else:
 			_say("Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.")
 		_pick("vertex", game.valid_settlement_spots(ME), func(v):
@@ -469,7 +474,7 @@ func _seven_flow() -> void:
 			_widget = picker
 			hud.set_action(picker)
 			_say("Du hast %s – wirf %d ab. Links/Rechts wählt den Rohstoff, Hoch/Runter die Menge, A bestätigt." % [UiTheme.cards(game.players[ME].card_count()), need])
-			hud.set_hint_keys(kind, "Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause")
+			_keys("Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause")
 		P.MOVE_STORM:
 			_say("Jetzt versetzt du den Sturm: Sein Feld liefert nichts. Am besten auf ein Feld des Computers.")
 			_pick("hex", _storm_targets(), func(h):
@@ -533,15 +538,13 @@ func _later(f: Callable) -> void:
 func _pictures(tiles: Array, items: Array, on_pick: Callable) -> void:
 	var panel := PictureMenu.new()
 	var m := _make_menu(items, on_pick)
-	# Rechts sind nur gut 360 px Platz (Hud, dialogs_right): Menü samt Rahmen passt hinein.
-	m.custom_minimum_size.x = PICTURE_MENU_W
 	panel.setup(PictureRow.make(tiles), m)
 	_widget = panel
 	hud.set_action(panel)
-	hud.set_hint_keys(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	_keys("Hoch/Runter: wählen · A: bestätigen · +: Pause")
 
 
-const PICTURE_MENU_W := 300.0
+const MENU_W := 300.0
 
 
 ## Bildtafel + Menü als ein Widget: Eingaben und Maus gehen an das Menü.
@@ -572,8 +575,12 @@ func _auto_roll(forced: int, then: Callable) -> void:
 	_throwing = false
 	_landed = false
 	view.await_dice()
+	_show_dice_call()
+	_keys("A: Würfeln · +: Pause")
+
+
+func _show_dice_call() -> void:
 	hud.show_dice_call("Leertaste / Enter: Würfeln" if kind == "keyboard" else ControllerType.hint_text(kind, "A: Würfeln"), view.dice_call_pos, kind)
-	hud.set_hint_keys(kind, "A: Würfeln · +: Pause")
 
 
 func _throw_now() -> void:
@@ -581,6 +588,7 @@ func _throw_now() -> void:
 		return
 	_throwing = true
 	hud.hide_dice_call()
+	_hint_base = ""
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_roll_forced)
 	view.throw_dice(dd[0], dd[1])
@@ -642,7 +650,31 @@ func _ok(r: Dictionary) -> bool:
 
 
 func _say(text: String) -> void:
+	_said = text
 	hud.set_prompt("%s\n%s" % [progress_text(), ControllerType.hint_text(kind, text)])
+
+
+## Gerade sichtbarer Erklärtext (Tests).
+func _shown_text() -> String:
+	return hud._prompt.text
+
+
+func _keys(base: String) -> void:
+	_hint_base = base
+	hud.set_hint_keys(kind, base)
+
+
+## Merkt sich das benutzte Gerät; wechselt seine Art, nennen alle sichtbaren Hinweise sofort dessen Tasten.
+func _use_device(d: int) -> void:
+	device = d
+	var k := InputRouter.device_kind(d)
+	if k == kind:
+		return
+	kind = k
+	_say(_said)
+	_keys(_hint_base)
+	if _rolling.is_valid() and not _throwing:
+		_show_dice_call()
 
 
 func _clear() -> void:
@@ -659,11 +691,13 @@ func _menu(items: Array, on_pick: Callable) -> void:
 	var m := _make_menu(items, on_pick)
 	_widget = m
 	hud.set_action(m)
-	hud.set_hint_keys(kind, "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	_keys("Hoch/Runter: wählen · A: bestätigen · +: Pause")
 
 
 func _make_menu(items: Array, on_pick: Callable) -> Control:
 	var m = MenuList.new()
+	# Rechts sind nur 360 px Platz (Hud, dialogs_right): Menü samt Rahmen passt hinein.
+	m.custom_minimum_size.x = MENU_W
 	m.setup("", items, false)
 	m.confirmed.connect(on_pick)
 	return m
@@ -679,7 +713,7 @@ func _pick(target: String, ids: Array, on_pick: Callable) -> void:
 	view.set_targets(target, ids, game.players[ME].color())
 	_board_sel = view.step_selection(target, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
-	hud.set_hint_keys(kind, "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause")
+	_keys("Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause")
 
 
 func _refresh() -> void:
@@ -725,15 +759,15 @@ func close_pause() -> void:
 
 # --- Eingaben ---------------------------------------------------------------------
 
-func _on_pressed(device: int, cmd: StringName) -> void:
+func _on_pressed(dev: int, cmd: StringName) -> void:
 	if game == null:
 		return
-	kind = InputRouter.device_kind(device)
+	_use_device(dev)
 	if is_paused():
 		pause_menu.handle(cmd)
 		return
 	# Esc öffnet wie im Spiel immer die Pause (Mattis 18.12.).
-	if cmd == &"start" or InputRouter.is_escape(device, cmd):
+	if cmd == &"start" or InputRouter.is_escape(dev, cmd):
 		open_pause()
 		return
 	if _rolling.is_valid():
@@ -742,7 +776,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if _board_kind != "":
 		if BoardNav.is_dir(cmd):
-			_board_sel = _nav.step(view, _board_kind, _board_ids, _board_sel, device, InputRouter.nav_vector(device, cmd))
+			_board_sel = _nav.step(view, _board_kind, _board_ids, _board_sel, dev, InputRouter.nav_vector(dev, cmd))
 			view.set_selected(_board_sel)
 		elif cmd == &"x":
 			_board_sel = view.cycle_selection(_board_kind, _board_ids, _board_sel)
