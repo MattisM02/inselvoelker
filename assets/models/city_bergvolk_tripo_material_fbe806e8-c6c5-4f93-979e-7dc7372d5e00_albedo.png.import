@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dcgqmb41iil45"
-path="res://.godot/imported/city_bergvolk_tripo_material_6f1f77d6-33b6-406f-ae4b-dcac49064652_albedo.png-8655d85188c4f86e20933c219a154daf.ctex"
+uid="uid://bym2k6x0hq1ce"
+path="res://.godot/imported/city_bergvolk_tripo_material_fbe806e8-c6c5-4f93-979e-7dc7372d5e00_albedo.png-bdf181a18b1cf716fbee64bfa333ba9d.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "228594b3b9f859857801e7a315d1e895"
+"md5": "ad4473dc4a76e7f70c5749c9430d2574"
 }
 
 [deps]
 
-source_file="res://assets/models/city_bergvolk_tripo_material_6f1f77d6-33b6-406f-ae4b-dcac49064652_albedo.png"
-dest_files=["res://.godot/imported/city_bergvolk_tripo_material_6f1f77d6-33b6-406f-ae4b-dcac49064652_albedo.png-8655d85188c4f86e20933c219a154daf.ctex"]
+source_file="res://assets/models/city_bergvolk_tripo_material_fbe806e8-c6c5-4f93-979e-7dc7372d5e00_albedo.png"
+dest_files=["res://.godot/imported/city_bergvolk_tripo_material_fbe806e8-c6c5-4f93-979e-7dc7372d5e00_albedo.png-bdf181a18b1cf716fbee64bfa333ba9d.ctex"]
 
 [params]
 

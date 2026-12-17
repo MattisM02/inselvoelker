@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cyt2ccohoed6q"
-path="res://.godot/imported/settlement_waldlaeufer_tripo_material_7af1d858-3ac3-44c7-88e9-d2278e4a7cef_albedo.png-fa8bb9051e94d5366722a3fca141d916.ctex"
+uid="uid://ddspljjqv70k"
+path="res://.godot/imported/city_waldlaeufer_tripo_material_f2b23436-93dd-4494-adc8-9d741e33339b_albedo.png-f38d5b52c538747676dfca6024c70a0a.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "49f9713a781129be1a12eb9c34d615fc"
+"md5": "f7d9295c972e5c8834c75babe4b70357"
 }
 
 [deps]
 
-source_file="res://assets/models/settlement_waldlaeufer_tripo_material_7af1d858-3ac3-44c7-88e9-d2278e4a7cef_albedo.png"
-dest_files=["res://.godot/imported/settlement_waldlaeufer_tripo_material_7af1d858-3ac3-44c7-88e9-d2278e4a7cef_albedo.png-fa8bb9051e94d5366722a3fca141d916.ctex"]
+source_file="res://assets/models/city_waldlaeufer_tripo_material_f2b23436-93dd-4494-adc8-9d741e33339b_albedo.png"
+dest_files=["res://.godot/imported/city_waldlaeufer_tripo_material_f2b23436-93dd-4494-adc8-9d741e33339b_albedo.png-f38d5b52c538747676dfca6024c70a0a.ctex"]
 
 [params]
 

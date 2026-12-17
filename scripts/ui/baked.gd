@@ -1,0 +1,90 @@
+extends RefCounted
+## Gezeichnete Kleinteile der Oberfläche (Münzen, Medaillons, Zeichen) einmal in eine Textur rechnen:
+## jedes Polygon und jeder Kreis kostet sonst in jedem Bild einen eigenen Draw Call.
+## Nutzung in _draw():  var t := Baked.texture(self, "schlüssel", größe, func(ci): ci.draw_…)
+##                      if t != null: draw_texture_rect(t, …)  else: direkt zeichnen
+## Beim ersten Mal kommt null (direkt zeichnen); ist das Bild fertig, wird das Element neu gezeichnet.
+## Ohne Grafik (headless, Tests) bleibt es immer beim direkten Zeichnen.
+
+const PAD := 2.0  # durchsichtiger Rand, damit geglättete Kanten nicht abgeschnitten werden
+const SUPERSAMPLE := 2.0
+const MAX_ENTRIES := 256
+
+## Schlüssel -> Texture2D (fertig) oder Array von WeakRefs (wartende Elemente).
+static var _cache := {}
+
+
+## Bild von size (UI-Einheiten, zuzüglich PAD ringsum) oder null, solange es noch nicht fertig ist.
+static func texture(ci: CanvasItem, key: String, size: Vector2, draw: Callable) -> Texture2D:
+	if DisplayServer.get_name() == "headless" or not ci.is_inside_tree():
+		return null
+	# In Schritten von 0,25: sonst entstünde beim Ziehen am Fenster für jede Größe ein neues Bild.
+	var s := clampf(ceilf(ci.get_viewport().get_final_transform().get_scale().x * 4.0) / 4.0, 1.0, 4.0) * SUPERSAMPLE
+	var full := "%s|%.2f" % [key, s]
+	var have = _cache.get(full)
+	if have is Texture2D:
+		return have
+	if have is Array:
+		have.append(weakref(ci))
+		return null
+	if _cache.size() >= MAX_ENTRIES:
+		for k in _cache.keys():
+			if _cache[k] is Texture2D:
+				_cache.erase(k)
+	_cache[full] = [weakref(ci)]
+	_bake.call_deferred(full, size, s, draw)
+	return null
+
+
+## Zeichnet ein Bild aus texture() an die Stelle rect (ohne PAD gerechnet).
+static func blit(ci: CanvasItem, tex: Texture2D, rect: Rect2, mod := Color.WHITE) -> void:
+	ci.draw_texture_rect(tex, rect.grow(PAD), false, mod)
+
+
+static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var vp := SubViewport.new()
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.size = Vector2i(((size + Vector2(PAD, PAD) * 2.0) * s).ceil())
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var painter := Control.new()
+	painter.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	painter.size = size
+	painter.scale = Vector2(s, s)
+	painter.position = Vector2(PAD, PAD) * s
+	painter.draw.connect(func(): draw.call(painter))
+	vp.add_child(painter)
+	tree.root.add_child(vp)
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		_cache.erase(full)
+		return
+	img.convert(Image.FORMAT_RGBA8)
+	# Farben sind mit der Deckkraft verrechnet; zurückrechnen im Hintergrund (Pixelschleife).
+	WorkerThreadPool.add_task(func():
+		_unpremultiply(img)
+		_finish.call_deferred(full, img))
+
+
+static func _unpremultiply(img: Image) -> void:
+	var b := img.get_data()
+	for i in range(0, b.size(), 4):
+		var a := b[i + 3]
+		if a > 0 and a < 255:
+			b[i] = mini(255, b[i] * 255 / a)
+			b[i + 1] = mini(255, b[i + 1] * 255 / a)
+			b[i + 2] = mini(255, b[i + 2] * 255 / a)
+	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, b)
+
+
+static func _finish(full: String, img: Image) -> void:
+	var waiting = _cache.get(full)
+	_cache[full] = ImageTexture.create_from_image(img)
+	if waiting is Array:
+		for w in waiting:
+			var ci = w.get_ref()
+			if ci != null:
+				ci.queue_redraw()

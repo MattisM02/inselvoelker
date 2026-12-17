@@ -2042,6 +2042,16 @@ func test_options_list() -> void:
 	o.handle(&"right")
 	eq(o.values.resolution, "1600x900", "Auflösung weiter")
 	eq(o.value_text("resolution"), "⯇ 1600 × 900 ⯈", "Auflösung lesbar")
+	var win := (Engine.get_main_loop() as SceneTree).root
+	o.handle(&"down")
+	eq([o.value_text("quality"), o.value_text("msaa")], ["⯇ Hoch ⯈", "⯇ 4× ⯈"], "Standard: Hoch mit 4-facher Glättung")
+	o.handle(&"right")
+	eq([o.values.quality, o.values.msaa], ["low", 0], "Niedrig schaltet die Kantenglättung aus")
+	eq(win.msaa_3d, Viewport.MSAA_DISABLED, "Grafikstufe sofort angewandt")
+	eq([Settings.scale_3d(0.75, 800), Settings.scale_3d(0.75, 2160)], [1.0, 0.75], "3D-Auflösung sinkt nur über 1080p")
+	o.handle(&"down")
+	o.handle(&"right")
+	eq([o.values.quality, o.values.msaa, win.msaa_3d], ["low", 2, Viewport.MSAA_2X], "Kantenglättung einzeln wählbar")
 	o.handle(&"down")
 	o.handle(&"accept")
 	eq(o.values.vsync, false, "VSync aus")
@@ -2060,6 +2070,9 @@ func test_options_list() -> void:
 	o.free()
 	Settings.apply_display(Settings.defaults())
 	eq(Engine.max_fps, 0, "Standard: kein Limit")
+	eq([win.msaa_3d, win.scaling_3d_scale], [Viewport.MSAA_4X, 1.0], "Standard: 4-fache Glättung, volle 3D-Auflösung")
+	var bad_q := Settings.sanitize({"quality": "ultra", "msaa": 3})
+	eq([bad_q.quality, bad_q.msaa], ["high", 4], "kaputte Grafikwerte -> Standard")
 	var bad_d := Settings.sanitize({"window_mode": "kino", "resolution": "12x3", "vsync": 1, "fps_limit": 77, "ui_scale": 300})
 	eq([bad_d.window_mode, bad_d.resolution, bad_d.vsync, bad_d.fps_limit, bad_d.ui_scale], ["borderless", "1280x720", true, 0, 100], "kaputte Anzeigewerte -> Standard")
 	eq(Settings.resolution_size("1920x1080"), Vector2i(1920, 1080), "Auflösung zerlegen")
@@ -2648,6 +2661,43 @@ func test_board_sync_incremental() -> void:
 	check(first != null, "Modell lädt")
 	check(first == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
 	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
+	# Figuren (Vorschlag B): Maße und Flächen je Volk, blaue Schlüsselfarbe nur auf einem Teil des Modells.
+	for volk in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+		var size := {}
+		for kind in ["settlement", "city", "road"]:
+			var n: String = kind + "_" + volk
+			var node: Node3D = BoardView.model_scene(n).instantiate()
+			var mis := node.find_children("*", "MeshInstance3D", true, false)
+			eq(mis.size(), 1, n + ": ein Mesh")
+			var mi := mis[0] as MeshInstance3D
+			eq(mi.mesh.get_surface_count(), 1, n + ": ein Material")
+			check(mi.mesh.get_faces().size() / 3 <= (3000 if kind == "city" else 1500), n + ": Flächenlimit")
+			var xf := Transform3D.IDENTITY
+			var up: Node = mi
+			while up != null:
+				xf = (up as Node3D).transform * xf
+				up = up.get_parent()
+			var box: AABB = xf * mi.mesh.get_aabb()
+			size[kind] = box.size
+			check(absf(box.position.y) < 0.01, n + ": steht auf dem Boden")
+			var img := (mi.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture.get_image()
+			if img.is_compressed():
+				img.decompress()
+			check(maxi(img.get_width(), img.get_height()) <= 512, n + ": Textur höchstens 512")
+			var blue := 0
+			var total := 0
+			for y in range(0, img.get_height(), 8):
+				for x in range(0, img.get_width(), 8):
+					var c := img.get_pixel(x, y).srgb_to_linear()
+					total += 1
+					if c.b > 0.08 and (c.b - maxf(c.r, c.g)) / c.b > 0.5:
+						blue += 1
+			var share := float(blue) / total
+			check(share > 0.05 and share < 0.9, n + ": Volksfarbe nur auf einem Teil (%.2f)" % share)
+			node.free()
+		check(size["city"].y > size["settlement"].y * 1.5, volk + ": Stadt deutlich höher als Siedlung")
+		check(size["city"].x > size["settlement"].x * 1.5, volk + ": Stadt deutlich breiter als Siedlung")
+		check(absf(size["road"].x - 0.62) < 0.01, volk + ": Straße 0,62 lang, längs X")
 	bv.free()
 
 
@@ -2952,7 +3002,7 @@ func test_piece_color_balance() -> void:
 		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
 	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
 	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
-	check(src.contains("saturation * (1.0 - tint.a)"), "Toon-Shader entsättigt die Grundtextur vor dem Einfärben")
+	check(src.contains("mix(c, tint.rgb * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
 
 
 func test_mountain_peaks_no_symbols() -> void:

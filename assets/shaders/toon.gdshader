@@ -1,8 +1,8 @@
 shader_type spatial;
 // Figuren und erzeugte Modelle: natürliches, weiches Licht (Godots Standardbeleuchtung mit Schatten),
 // keine Kontur (docs/stil.md). Farbe aus Textur (albedo_tex) mal albedo, leicht entsättigt.
-// tint (Alpha = Stärke): färbt das ganze Modell einheitlich in die Volksfarbe; Helligkeitsunterschiede
-// der Textur (Fenster, Türen, Kanten) bleiben als Schattierung erhalten.
+// tint (Alpha = Stärke): färbt nur die Schlüsselfarbe Blau (#3F78FF: Dach, Fahne, Belag) in die Volksfarbe;
+// Helligkeitsunterschiede im Blau bleiben als Schattierung. Holz, Stein und Putz behalten ihre Farbe.
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 albedo : source_color = vec4(1.0);
@@ -18,13 +18,14 @@ vec3 flat_normal(vec3 v) {
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb;
+	float key = smoothstep(0.25, 0.5, (c.b - max(c.r, c.g)) / max(c.b, 0.001)) * smoothstep(0.02, 0.08, c.b) * tint.a;
+	float shade = c.b;
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
-	// Beim Einfärben die Grundtextur erst entsättigen: ihr Eigenfarbton (z. B. rosa Dächer) soll die
-	// Volksfarbe nicht verschieben, nur ihre Helligkeit bleibt als Schattierung.
-	c = mix(vec3(g), c, saturation * (1.0 - tint.a));
-	c = mix(c, tint.rgb * (0.62 + 0.55 * g), tint.a);
+	c = mix(vec3(g), c, saturation);
+	c = mix(c, tint.rgb * (0.4 + 0.6 * shade), key);
 	// Matt und pastellig wie bemaltes Holz (dunkle Töne leicht angehoben), sanftes Gegenlicht am Rand.
-	ALBEDO = c * 0.92 + vec3(0.05, 0.045, 0.04);
+	// Die Volksfarbe bleibt kräftiger, damit Spieler aus der Ferne unterscheidbar sind.
+	ALBEDO = mix(c * 0.92 + vec3(0.05, 0.045, 0.04), c * 0.97, key);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
 	RIM = 0.25;
