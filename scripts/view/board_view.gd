@@ -146,6 +146,8 @@ var _yaw := 0.0
 var _cam_pos := Vector3.ZERO
 var _cam_target := Vector3.ZERO
 var _cam_ready := false
+## Regie (Kameraflug, Siegfeier): {position, target} statt der Spielkamera; leer = Spielkamera.
+var cam_override := {}
 ## Würfelplatz im Bild (Pixel) und Bildgröße: die Würfel bleiben dort, auch wenn die Kamera zoomt.
 var _dice_px := Vector2.INF
 var _view_size := Vector2(1280, 720)
@@ -675,7 +677,11 @@ func _update_camera(delta: float) -> void:
 	var goal := camera_goal()
 	if goal.is_empty() or _camera == null:
 		return
-	if not _cam_ready:
+	if not cam_override.is_empty():
+		_cam_pos = cam_override.position
+		_cam_target = cam_override.target
+		_cam_ready = true
+	elif not _cam_ready:
 		_cam_pos = goal.position
 		_cam_target = goal.target
 		_cam_ready = true

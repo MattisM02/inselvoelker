@@ -42,6 +42,8 @@ var settings_path := Settings.PATH
 var settings: Dictionary = Settings.defaults()
 ## Ordner der Spielstände; "auto" = user://saves, außer ohne Optionsdatei (Tests): dann aus.
 var saves_dir := "auto"
+## Kameraflug in die Partie: 1 an, 0 aus, -1 = nur im echten Spiel (Tests ohne Optionsdatei: aus).
+var fly_in := -1
 ## Letzter Plan aus „Neues Spiel“ {controllers, players, device}: gilt auch für die Lobby nach einer Partie.
 var _plan: Dictionary = {}
 
@@ -54,6 +56,8 @@ func _ready() -> void:
 		settings = Settings.load_settings(settings_path)
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
+	if fly_in < 0:
+		fly_in = 1 if settings_path != "" else 0
 	SaveSlots.dir = saves_dir
 	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
 	if settings_path != "":
@@ -293,6 +297,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
+	_game.fly_in = fly_in == 1
 	_game.start(seats, options, game_seed)
 
 
@@ -351,6 +356,7 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.fly_in = fly_in == 1
 	var loaded := data.duplicate()
 	loaded["options"] = _with_speed(opts)
 	_game.start_loaded(seats, loaded, slot)

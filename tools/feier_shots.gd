@@ -1,13 +1,13 @@
 extends Node
 ## Bildfolgen der Inszenierungen: Hauptmenü mit Insel, Kameraflug in die Partie und Siegfeier.
 ## Aufruf (mit Fenster): godot --path . --audio-driver Dummy res://tools/feier_shots.tscn --
-##   --out=<ordner> [--size=1920x1080] [--only=menu,flug,sieg]
+##   --out=<ordner> [--size=1920x1080] [--only=menu,flug,sieg,takt]   (takt = Bildzeiten messen)
 
 const KB := -1
 
 var _out := ""
 var _size := Vector2i(1280, 720)
-var _only: Array = ["menu", "flug", "sieg"]
+var _only: Array = ["menu", "flug", "sieg", "takt"]
 var _main: Node
 
 
@@ -49,6 +49,24 @@ func _run() -> void:
 		await _shot("menu_4_optionen")
 		_main._show_menu()
 		await _wait(0.6)
+	if "flug" in _only:
+		_main.fly_in = 1
+		var t := Time.get_ticks_msec()
+		_start()
+		print("Aufbau: %d ms" % (Time.get_ticks_msec() - t))
+		var gs = _main._game
+		for k in 9:
+			while gs._flight != null and gs._flight._t < 0.1 + k * 0.23:
+				await get_tree().process_frame
+			await _shot("flug_%d" % k)
+		while gs.mode == "flight":
+			await get_tree().process_frame
+		await _wait(0.5)
+		await _shot("flug_ende")
+		_main._show_menu()
+		await _wait(0.4)
+	if "takt" in _only:
+		await _measure()
 	print("feier_shots fertig: ", _out)
 	get_tree().quit()
 
@@ -60,3 +78,33 @@ func _wait(s: float) -> void:
 func _shot(n: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_%dx%d.png" % [n, _size.x, _size.y]))
+
+
+## Testpartie: ein Mensch (Tastatur) gegen Computer.
+func _start() -> void:
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 3, "people": "waldlaeufer", "board": "standard", "name": "Mattis"})
+
+
+## Bildzeiten (ms) ohne Bildschirmtakt: Kameraflug gegen die ruhige Partie danach.
+func _measure() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_main.fly_in = 1
+	_start()
+	var gs = _main._game
+	for k in 3:
+		await get_tree().process_frame
+	print("Kameraflug: ", await _frames_while(func(): return gs.mode == "flight"))
+	var until := Time.get_ticks_msec() + 2000
+	print("Partie:     ", await _frames_while(func(): return Time.get_ticks_msec() < until))
+
+
+func _frames_while(cond: Callable) -> String:
+	var ms: Array = []
+	var last := Time.get_ticks_usec()
+	while cond.call():
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		ms.append((now - last) / 1000.0)
+		last = now
+	ms.sort()
+	return "%d Bilder, Median %.1f ms, 99 %% unter %.1f ms, längstes %.1f ms" % [ms.size(), ms[ms.size() / 2], ms[int(ms.size() * 0.99)], ms[-1]]
