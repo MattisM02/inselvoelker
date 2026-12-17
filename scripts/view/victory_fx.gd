@@ -313,7 +313,7 @@ class Wreath extends Control:
 		for side: float in [-1.0, 1.0]:
 			for i in LEAVES:
 				var g := clampf(grow * (LEAVES + 2) - i, 0.0, 1.0)
-				if g <= 0.0:
+				if g <= 0.05:
 					continue
 				# Von unten (90°) seitlich hinauf, oben bleibt der Kranz offen.
 				var a: float = PI * 0.5 - side * deg_to_rad(9.0 + i * 13.5)
