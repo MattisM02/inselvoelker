@@ -2350,7 +2350,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var parts: Array[String] = []
 			for i in d.gains.size():
 				if Res.total(d.gains[i]) > 0:
-					parts.append("%s %s" % [_name(i), Res.describe(d.gains[i])])
+					parts.append("%s: %s" % [_name(i), Res.describe(d.gains[i])])
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
 			text = "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[d.resource]

@@ -2,7 +2,7 @@ extends Node
 ## Screenshots der Spiel-UI für Vorher/Nachher-Vergleiche: Hauptmenü, Optionen, Testpartie-Seite, Lobby,
 ## Spiel (Aktionsleiste), Pause, Handel (Rohstoffwahl), Abwerfen bei einer 7, Zugwechsel, Angebot, Sieg.
 ## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/ui_shots.tscn --audio-driver Dummy --
-##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720]
+##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720] [--lang=en]
 
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -11,6 +11,7 @@ const Res = preload("res://scripts/core/res.gd")
 var _out := ""
 var _prefix := "ui"
 var _size := Vector2i.ZERO
+var _lang := ""
 var _main: Node
 
 
@@ -21,6 +22,8 @@ func _ready() -> void:
 			_out = v
 		elif a.begins_with("--prefix="):
 			_prefix = v
+		elif a.begins_with("--lang="):
+			_lang = v
 		elif a.begins_with("--size="):
 			_size = Vector2i(int(v.get_slice("x", 0)), int(v.get_slice("x", 1)))
 	if _out == "" or DisplayServer.get_name() == "headless":
@@ -43,6 +46,8 @@ func _run() -> void:
 	_main.game_seed = 7
 	_main.settings_path = ""
 	add_child(_main)
+	if _lang != "":
+		preload("res://scripts/core/i18n.gd").apply(_lang)
 	await _frames(45)
 	await _shot("hauptmenue")
 	# Optionen (dritter Eintrag), dann Testpartie-Seite (vierter), zurück auf „Spielen“.

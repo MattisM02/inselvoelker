@@ -165,17 +165,20 @@ static func button_text(kind: String, cmd: StringName) -> String:
 		_:
 			table = {&"accept": "A", &"back": "B", &"x": "X", &"y": "Y", &"zoom": "LB/RB", &"move": "Stick/Kreuz",
 				&"lt": "LT", &"rt": "RT"}
-	return table.get(cmd, str(cmd))
+	# Tastennamen wie „Rechts“ (Joy-Con) oder „Kreuz“ (PlayStation) in der eingestellten Sprache.
+	return String(TranslationServer.translate(table.get(cmd, str(cmd))))
 
 
 ## Übersetzt einen Hinweistext in der Grundschreibweise (A = bestätigen, B = zurück, X, Y, + = Start,
 ## LB/RB = Zoom, Stick/Kreuz = bewegen) in die Beschriftung des Controllers, z. B. für die Tastatur
 ## „A: setzen · +: Pause“ -> „Enter: setzen · Tab: Pause“.
 static func hint_text(kind: String, text: String) -> String:
+	# Erst übersetzen (die Tastennamen A/B/X/Y/+/LB/RB bleiben gleich), dann Tasten des Geräts einsetzen.
+	text = String(TranslationServer.translate(text))
 	if _hint_re == null:
-		_hint_re = RegEx.create_from_string("(?<![\\wÄÖÜäöüß+])(?<!z\\. )(Stick/Kreuz|LB/RB|LT|RT|A|B|X|Y|\\+)(?=[\\s:,·)]|\\.(?:\\s|$)|$)")
+		_hint_re = RegEx.create_from_string("(?<![\\wÄÖÜäöüß+])(?<!z\\. )(Stick/Kreuz|Stick/D-pad|LB/RB|LT|RT|A|B|X|Y|\\+)(?=[\\s:,·)]|\\.(?:\\s|$)|$)")
 	var re := _hint_re
-	var map := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom", "Stick/Kreuz": &"move",
+	var map := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom", "Stick/Kreuz": &"move", "Stick/D-pad": &"move",
 		"LT": &"lt", "RT": &"rt"}
 	var out := ""
 	var at := 0
@@ -187,7 +190,9 @@ static func hint_text(kind: String, text: String) -> String:
 
 ## Tasten der Grundschreibweise (Hinweistexte) -> Befehl für ButtonGlyph.
 const HINT_KEYS := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom",
-	"Stick/Kreuz": &"move", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8", "LT": &"lt", "RT": &"rt"}
+	"Stick/Kreuz": &"move", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8", "LT": &"lt", "RT": &"rt",
+	# Englische Hinweise (übersetzte Grundschreibweise).
+	"Stick/D-pad": &"move", "Up/Down": &"updown", "Left/Right": &"leftright"}
 
 
 ## Zerlegt einen Hinweis in der Grundschreibweise („A: setzen · LB/RB: Zoom · +: Pause“) in
@@ -195,12 +200,13 @@ const HINT_KEYS := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"s
 ## erkannte Tasten (z. B. „Der Computer spielt …“) kommen mit leerem keys als reiner Text.
 static func hint_pairs(text: String) -> Array:
 	var out: Array = []
+	text = String(TranslationServer.translate(text))
 	for part in text.split(" · ", false):
 		var colon := part.find(": ")
 		var keys: Array = []
 		if colon > 0:
 			var ok := true
-			for tok in part.substr(0, colon).replace(" oder ", " / ").split(" / ", false):
+			for tok in part.substr(0, colon).replace(" oder ", " / ").replace(" or ", " / ").split(" / ", false):
 				var t := tok.strip_edges()
 				if HINT_KEYS.has(t):
 					keys.append(HINT_KEYS[t])

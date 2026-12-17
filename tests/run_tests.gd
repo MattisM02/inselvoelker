@@ -20,6 +20,8 @@ const UiThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
+const I18nScan = preload("res://tools/i18n_scan.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
@@ -78,7 +80,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_i18n",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -1814,7 +1816,11 @@ func test_options_list() -> void:
 	eq(o.current_row(), "display", "über Zurück steht Anzeige")
 	o.handle(&"accept")
 	eq(o.page, "display", "A öffnet die Anzeige-Seite")
-	eq(o.current_row(), "window_mode", "erste Zeile Fenstermodus")
+	eq(o.current_row(), "language", "erste Zeile Sprache")
+	o.handle(&"right")
+	eq(o.values.language, "de", "Systemsprache -> Deutsch")
+	o.handle(&"down")
+	eq(o.current_row(), "window_mode", "zweite Zeile Fenstermodus")
 	o.handle(&"right")
 	eq(o.values.window_mode, "fullscreen", "Fenster -> Vollbild")
 	o.handle(&"right")
@@ -3940,3 +3946,48 @@ func test_credits() -> void:
 	c.handle(&"back")
 	eq(n[0], 1, "B schließt den Abspann")
 	c.free()
+
+
+## Übersetzung: jeder Spielertext im Code hat einen englischen Eintrag, Vorlagen passen zusammen,
+## zusammengesetzte Texte werden übersetzt, die Sprache lässt sich umschalten.
+func test_i18n() -> void:
+	var table: Dictionary = I18n.table()
+	var found: Dictionary = I18nScan.scan()
+	check(found.size() > 500, "Scanner findet die Spielertexte (%d)" % found.size())
+	var missing: Array = []
+	for s in found:
+		if str(table.get(s, "")) == "":
+			missing.append("%s (%s)" % [s, found[s]])
+	eq(missing.slice(0, 5), [], "jeder Spielertext hat einen englischen Eintrag (%d fehlen)" % missing.size())
+	# Platzhalter: gleiche Anzahl und Reihenfolge in beiden Sprachen.
+	var spec := RegEx.create_from_string("%[-+ 0]*\\d*(?:\\.\\d+)?([sdf])")
+	var bad: Array = []
+	for de in table:
+		var a: Array = spec.search_all(de).map(func(m): return m.get_string(1))
+		var b: Array = spec.search_all(table[de]).map(func(m): return m.get_string(1))
+		if a != b:
+			bad.append(de)
+	eq(bad.slice(0, 5), [], "Platzhalter stimmen überein")
+	eq(I18n.english("Zurück"), "Back", "einfacher Text")
+	eq(I18n.english("Zug 3: Bergvolk"), "Turn 3: Highlanders", "Vorlage mit übersetztem Volk")
+	eq(I18n.english("⯇ an ⯈"), "⯇ on ⯈", "Optionswert")
+	eq(I18n.english("Ertrag: nichts"), "Yield: nothing", "Bruchstück plus Wort")
+	eq(I18n.english("A: Würfeln · +: Pause"), "A: Roll · +: Pause", "Tastenzeile")
+	eq(I18n.english("Spieler 2"), "Player 2", "Standardname")
+	eq(I18n.english("Y: Name ändern  ·  B: zurück"), "Y: change name  ·  B: back", "Trenner mit doppeltem Leerraum")
+	eq(I18n.english("Ertrag: Spieler 1 – Bergvolk: 1 Getreide, 2 Holz; Computer – Waldläufer: 1 Erz"),
+		"Yield: Player 1 – Highlanders: 1 Grain, 2 Wood; Computer – Rangers: 1 Ore", "Ertragszeile im Protokoll")
+	for t in CreditsView.all_texts():
+		check(I18n.english(t) != "", "Abspann übersetzt: %s" % t)
+	# Umschalten: ein Label zeigt sofort die andere Sprache.
+
+	var l := Label.new()
+	l.text = "Optionen"
+	get_root().add_child(l)
+	I18n.apply("en")
+	eq(l.tr(l.text), "Options", "Englisch aktiv")
+	I18n.apply("de")
+	eq(l.tr(l.text), "Optionen", "Deutsch aktiv")
+	eq(I18n.resolve("auto") in ["de", "en"], true, "Systemsprache wird de oder en")
+	l.free()
+	TranslationServer.set_locale("de")

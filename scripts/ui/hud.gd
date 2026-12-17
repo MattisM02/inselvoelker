@@ -1409,7 +1409,7 @@ class RollChart extends Control:
 		var font := UITheme.font_bold()
 		var w := size.x / 11.0
 		var base := size.y - 18.0
-		draw_string(font, Vector2(0, 12), "Gewürfelt", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, 12), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.PARCHMENT_DIM)
 		for k in range(2, 13):
 			var x := (k - 2) * w
 			var hgt := (base - 18.0) * float(counts[k]) / float(maxi(top, 1))
