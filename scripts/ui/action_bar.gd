@@ -49,11 +49,11 @@ func _init() -> void:
 	box.add_child(top)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", 15)
+	_title.add_theme_font_size_override("font_size", UITheme.fs(15))
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	top.add_child(_title)
 	_hint = Label.new()
-	_hint.add_theme_font_size_override("font_size", 16)
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(16))
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint.clip_text = true
@@ -134,7 +134,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.custom_minimum_size = Vector2(70, 0)
 		l.add_theme_font_override("font", UITheme.font_bold())
-		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_font_size_override("font_size", UITheme.fs(16))
 		l.add_theme_constant_override("line_spacing", -4)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		top.add_child(l)
@@ -165,7 +165,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bl.add_theme_font_override("font", UITheme.font_bold())
-		bl.add_theme_font_size_override("font_size", 13)
+		bl.add_theme_font_size_override("font_size", UITheme.fs(13))
 		bl.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		bl.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, 5))
 		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,7 +181,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		b.name = "Badge"
 		b.text = badge
 		b.add_theme_font_override("font", UITheme.font_bold())
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", UITheme.fs(14))
 		b.add_theme_color_override("font_color", UITheme.INK)
 		b.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.PARCHMENT, UITheme.BRASS, 9))
 		b.position = Vector2(cell.custom_minimum_size.x - 32, -8)

@@ -7,6 +7,8 @@ extends RefCounted
 
 const ROOTS := ["res://scripts"]
 const JSON_FILES := ["res://data/balance.json"]
+## Dateien nur mit Entwicklerausgaben (keine Spielertexte), z. B. die Release-Prüfung --qa-autoplay.
+const SKIP_FILES := ["res://scripts/platform/qa_autoplay.gd"]
 ## JSON-Felder mit Spielertext (Namen und Beschreibungen).
 const JSON_TEXT_KEYS := ["name", "title", "text", "desc", "description", "short", "strength", "weakness", "ability_name", "ability_desc", "label", "hint", "symbol_name", "style", "color_name", "playstyle", "passive"]
 ## Kleingeschriebene Wörter und Hüllen, die als Spielertext angezeigt werden (sonst wie Kennungen übergangen).
@@ -21,7 +23,8 @@ static func scan() -> Dictionary:
 	var out := {}
 	for root in ROOTS:
 		for path in _files(root, ".gd"):
-			_scan_gd(path, out)
+			if path not in SKIP_FILES:
+				_scan_gd(path, out)
 	for path in JSON_FILES:
 		_scan_json(path, out)
 	for s in EXTRA:

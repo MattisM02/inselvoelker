@@ -62,12 +62,12 @@ func _init() -> void:
 	_scroll.add_child(list)
 	for sec in SECTIONS:
 		var head := UITheme.label(sec[0], "bold", UITheme.GOLD)
-		head.add_theme_font_size_override("font_size", 24)
+		head.add_theme_font_size_override("font_size", UITheme.fs(24))
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(head)
 		for line in sec[1]:
 			var l := UITheme.label(line, "body", UITheme.PARCHMENT)
-			l.add_theme_font_size_override("font_size", 19)
+			l.add_theme_font_size_override("font_size", UITheme.fs(19))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			list.add_child(l)
@@ -75,7 +75,7 @@ func _init() -> void:
 		gap.custom_minimum_size = Vector2(0, 14)
 		list.add_child(gap)
 	var ver := UITheme.label(version_text(), "body", UITheme.PARCHMENT_DIM)
-	ver.add_theme_font_size_override("font_size", 17)
+	ver.add_theme_font_size_override("font_size", UITheme.fs(17))
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	list.add_child(ver)
 

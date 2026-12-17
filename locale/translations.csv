@@ -171,14 +171,14 @@ A: bestätigen · +: Pause,A: confirm · +: Pause
 %s würfelt um die Reihenfolge …,%s rolls for turn order …
 %s würfelt …,%s rolls …
 "%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!",%s: Roll for turn order – the highest roll starts!
-%s ist am Zug – würfle!,It's %s's turn – roll!
+%s ist am Zug – würfle!,Turn: %s – roll!
 %s hat eine %d gewürfelt.,%s rolled a %d.
-ist am Zug,is on turn
+ist am Zug,is up
 wirft Karten ab,is discarding
 prüft das Angebot,is checking the offer
 versetzt den Sturm,is moving the storm
 %s beendet den Zug.,%s ends the turn.
-%s ist am Zug …,It's %s's turn …
+%s ist am Zug …,Turn: %s …
 eine Karte,a card
 Fähigkeit,Ability
 zieht %d %s bei,draws %d %s from
@@ -207,7 +207,7 @@ stiehlt dir %d Karten,steals %d cards from you
 holt ,takes 
 %+d SP,%+d VP
 %s: Das ist seit deinem letzten Zug passiert.,%s: This happened since your last turn.
-%s ist am Zug,It's %s's turn
+%s ist am Zug,Turn: %s
 %s muss %d Karten abwerfen,%s must discard %d cards
 Angebot an %s,Offer to %s
 A: weiter,A: continue
@@ -372,7 +372,7 @@ bekommst du,you get
 %s überlegt …,%s is thinking …
 %s nimmt an: 1 Wolle gegen 1 Erz.,%s accepts: 1 Wool for 1 Ore.
 Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.,Trade accepted. Now end your turn – then the computer plays.
-"%s ist am Zug: Der Computer würfelt, baut und handelt selbst. Was er tut, steht im Protokoll.","It's %s's turn: the computer rolls, builds and trades on its own. What it does is shown in the log."
+"%s ist am Zug: Der Computer würfelt, baut und handelt selbst. Was er tut, steht im Protokoll.","Turn: %s. The computer rolls, builds and trades on its own. What it does is shown in the log."
 "Bei einer 7: Wer mehr als %d Karten hat, wirft die Hälfte ab. Du hast jetzt %s – würfle.",On a 7: anyone with more than %d cards discards half. You now have %s – roll.
 Titel: Der Längste Handelsweg (mindestens %d Straßen am Stück) und die Stärkste Wache (mindestens %d Wächter ausgespielt) bringen je %d Punkte – bis jemand mehr hat.,Titles: the Longest Trade Route (at least %d roads in a row) and the Strongest Guard (at least %d guards played) give %d points each – until someone has more.
 Handelsweg,Trade Route
@@ -699,7 +699,7 @@ Pier,Pier
 Sign,Sign
 Camera,Camera
 Selected,Selected
- ist am Zug, is on turn
+ ist am Zug, is up
 Seit deinem Zug,Since your turn
 Computer – ,Computer – 
 Fx,Fx
@@ -815,3 +815,32 @@ Den Längsten Handelsweg erringen.,Win the Longest Trade Route.
 Einen Handelsweg aus 10 Straßen am Stück bauen.,Build a trade route of 10 roads in a row.
 Die Stärkste Wache erringen.,Win the Strongest Guard.
 Online mit Freunden: im Steam-Overlay (Umschalt+Tab) einen Freund per „Remote Play Together“ einladen. Gäste spielen mit ihrem eigenen Controller und treten wie lokale Spieler bei.,Online with friends: invite a friend via “Remote Play Together” in the Steam overlay (Shift+Tab). Guests play with their own controller and join like local players.
+Steam Deck,Steam Deck
+Leertaste,Space
+"Anzeige, Sprache, Barrierefreiheit …","Display, language, accessibility …"
+Tastenbelegung …,Key bindings …
+Schriftgröße,Text size
+Volkssymbole auf Figuren,People symbols on pieces
+Bewegung reduzieren,Reduce motion
+Grundbelegung wiederherstellen,Restore default keys
+Bestätigen,Confirm
+Zurück / Abbrechen,Back / cancel
+Taste X (z. B. + Computer),X key (e.g. + computer)
+Taste Y (z. B. Karten zeigen),Y key (e.g. show cards)
+Pause / Start,Pause / start
+Hoch,Up
+Runter,Down
+"Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, window, resolution, UI size, text size and colour-blindness aids."
+Tastatur frei belegen. Controller-Tasten bleiben fest.,Rebind the keyboard freely. Controller buttons stay fixed.
+Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.,Larger text in menus and in the game. Applies from the next screen.
+"Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.","Shows the people's symbol (circle, triangle, diamond, square) on settlements, cities and roads."
+"Wind, Wellen, Möwen und Schafe stehen still; Effekte ohne Wackeln und Pulsieren.","Wind, waves, gulls and sheep stand still; effects without wobbling or pulsing."
+Alle Tasten wieder wie beim ersten Start.,All keys back as on first start.
+A: zurücksetzen,A: reset
+"Esc bleibt immer „Zurück“. Ist die Taste schon vergeben, tauschen die beiden.","Esc always stays “Back”. If the key is already taken, the two swap."
+A: neue Taste wählen,A: choose new key
+Jetzt die neue Taste drücken. Esc bricht ab.,Press the new key now. Esc cancels.
+Tastenbelegung,Key bindings
+… Taste drücken,… press a key
+Schultertaste links (Zoom),Left shoulder (zoom)
+Schultertaste rechts (Zoom),Right shoulder (zoom)

@@ -150,7 +150,7 @@ func _build_ui() -> void:
 	sub.text = "Ein Inselspiel für 3–4 Völker"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", UITheme.font_bold())
-	sub.add_theme_font_size_override("font_size", 22)
+	sub.add_theme_font_size_override("font_size", UITheme.fs(22))
 	sub.add_theme_color_override("font_color", UITheme.INK)
 	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	band.add_child(sub)
@@ -175,7 +175,7 @@ func _build_ui() -> void:
 	# Versionsnummer klein unten rechts (außerhalb des Layouts: verschiebt nichts).
 	var ver := UITheme.label(CreditsView.version_text(), "body", UITheme.PARCHMENT_DIM)
 	ver.name = "Version"
-	ver.add_theme_font_size_override("font_size", 15)
+	ver.add_theme_font_size_override("font_size", UITheme.fs(15))
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -360,7 +360,7 @@ func _set_hints(pairs: Array) -> void:
 		_hints.add_child(ButtonGlyph.make(_kind, pair[0], 28.0))
 		var l := Label.new()
 		l.text = pair[1]
-		l.add_theme_font_size_override("font_size", 22)
+		l.add_theme_font_size_override("font_size", UITheme.fs(22))
 		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		_hints.add_child(l)
 		var gap := Control.new()

@@ -74,7 +74,7 @@ func _draw() -> void:
 	# Anzahl auf Plakette unten rechts (bleibt immer sichtbar, auch bei 0).
 	var text := str(int(round(_shown)))
 	var font := UITheme.font_bold()
-	var fs := int(px * 0.42)
+	var fs := maxi(UITheme.MIN_FONT, int(px * 0.42))
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var ph := fs + 4.0
 	var pw := maxf(ph, tw + 10.0)

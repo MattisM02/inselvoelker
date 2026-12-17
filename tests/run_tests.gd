@@ -26,10 +26,12 @@ const SteamLayer = preload("res://scripts/platform/steam.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const ButtonGlyphScript = preload("res://scripts/ui/button_glyph.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
@@ -83,6 +85,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
+		"test_key_bindings", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -1735,6 +1738,101 @@ func test_audio_sounds() -> void:
 var TEST_SETTINGS := "user://test_settings_%d.cfg" % OS.get_process_id()
 
 
+func test_key_bindings() -> void:
+	# Grundbelegung: Enter bestätigt, Esc geht zurück.
+	var km: Dictionary = InputRouterScript.keymap({})
+	eq(km[KEY_ENTER], &"accept", "Grundbelegung: Enter bestätigt")
+	# Bestätigen auf J: J bestätigt, Enter nicht mehr, Leertaste weiterhin (Nebentaste).
+	var b: Dictionary = InputRouterScript.rebind({}, &"accept", KEY_J)
+	eq(b, {"accept": KEY_J}, "nur die Abweichung wird gemerkt")
+	km = InputRouterScript.keymap(b)
+	check(km.get(KEY_J) == &"accept" and not km.has(KEY_ENTER) and km.get(KEY_SPACE) == &"accept", "J bestätigt, Enter frei, Leertaste bleibt")
+	# Bestätigen auf X (schon Haupttaste von x): beide tauschen.
+	b = InputRouterScript.rebind({}, &"accept", KEY_X)
+	km = InputRouterScript.keymap(b)
+	check(km.get(KEY_X) == &"accept" and km.get(KEY_ENTER) == &"x", "belegte Taste: Befehle tauschen")
+	# Zurück neu belegt: Esc bleibt trotzdem „Zurück“ (Pause, Abbrechen).
+	km = InputRouterScript.keymap(InputRouterScript.rebind({}, &"back", KEY_K))
+	check(km.get(KEY_K) == &"back" and km.get(KEY_ESCAPE) == &"back", "Esc bleibt Zurück")
+	# Zurück auf Grundbelegung: leere Abweichungen.
+	eq(InputRouterScript.rebind({"accept": KEY_J}, &"accept", KEY_ENTER), {}, "Grundtaste wieder gewählt: keine Abweichung")
+	# Speichern/Laden prüft: unbekannte Befehle, Esc und Doppelbelegungen fallen weg.
+	var s := Settings.sanitize({"keys": {"accept": KEY_J, "fly": KEY_K, "back": KEY_ESCAPE, "x": KEY_J}})
+	eq(s.keys, {"accept": KEY_J}, "Tastenbelegung geprüft")
+	# Anzeige: Hinweise und Tastenbilder zeigen die neue Taste.
+	var router = root.get_node("InputRouter")
+	router.set_key_bindings({"accept": KEY_J})
+	eq(ControllerType.button_text("keyboard", &"accept"), "J", "Hinweis zeigt die neue Taste")
+	eq(ControllerType.hint_text("keyboard", "A: weiter"), "J: weiter", "Hinweistext mit neuer Taste")
+	router.set_key_bindings({})
+	eq(ControllerType.button_text("keyboard", &"accept"), "Enter", "zurückgesetzt: Enter")
+	# Optionen: Seite Tastenbelegung, A wartet auf eine Taste, Zurücksetzen leert die Belegung.
+	var o = OptionsList.new()
+	o.save_path = ""
+	root.add_child(o)
+	o.setup(Settings.defaults())
+	while o.current_row() != "keys":
+		o.handle(&"down")
+	o.handle(&"accept")
+	eq(o.page, "keys", "A öffnet die Tastenbelegung")
+	eq(o.current_row(), "key_accept", "erste Zeile: Bestätigen")
+	o.handle(&"accept")
+	check(router.is_capturing(), "A: wartet auf die neue Taste")
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_J
+	ev.pressed = true
+	router._input(ev)
+	eq(o.values.keys, {"accept": KEY_J}, "gedrückte Taste wird Haupttaste")
+	check(not router.is_capturing(), "danach keine Abfrage mehr")
+	var rows_seen := 1
+	while o.current_row() != "key_reset" and rows_seen < 30:
+		o.handle(&"down")
+		rows_seen += 1
+	check(o._first > 0, "lange Seite blättert mit der Auswahl")
+	o.handle(&"accept")
+	eq(o.values.keys, {}, "Grundbelegung wiederhergestellt")
+	o.handle(&"back")
+	eq(o.page, "main", "B: zurück zur Hauptseite")
+	eq(o.current_row(), "keys", "Auswahl steht auf Tastenbelegung")
+	router.set_key_bindings({})
+	o.free()
+
+
+func test_accessibility_options() -> void:
+	# Schriftgröße: Faktor für alle Texte, nie unter der Mindestgröße (Steam Deck).
+	var keep: float = UiThemeScript.text_scale
+	UiThemeScript.text_scale = 1.0
+	eq(UiThemeScript.fs(12), UiThemeScript.MIN_FONT, "kleinste Schrift auf Mindestgröße angehoben")
+	eq(UiThemeScript.fs(20), 20, "normal unverändert")
+	Settings.apply_display(Settings.sanitize({"text_size": 130}))
+	eq(UiThemeScript.fs(20), 26, "Schriftgröße 130 %")
+	Settings.apply_display(Settings.defaults())
+	eq(UiThemeScript.text_scale, 1.0, "Grundeinstellung 100 %")
+	UiThemeScript.text_scale = keep
+	# Volkssymbole: aus = keine Symbole, an = über jedem Gebäude und auf jeder Straße.
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 5)
+	var img: Image = VolkSymbolScript.make_image("triangle", Color.RED, 64)
+	check(img.get_pixel(32, 36).r > 0.9 and img.get_pixel(1, 1).a == 0.0, "Symbolbild: Form gefüllt, Rand durchsichtig")
+	var bv = BoardView.new()
+	bv._game = g
+	bv._board = g.board
+	var b: Node3D = bv._make_building(0, false)
+	check(b.get_node_or_null("VolkSymbol") == null, "ohne Option kein Symbol")
+	b.free()
+	bv.piece_symbols = true
+	b = bv._make_building(1, true)
+	check(b.get_node_or_null("VolkSymbol") is Sprite3D, "mit Option: Symbol über der Stadt")
+	b.free()
+	var r: Node3D = bv._make_road(0, 2)
+	check(r.get_node_or_null("VolkSymbol") is Sprite3D, "mit Option: Symbol auf der Straße")
+	r.free()
+	bv.free()
+	var s := Settings.sanitize({"piece_symbols": true, "reduce_motion": true, "text_size": 115})
+	check(s.piece_symbols and s.reduce_motion and s.text_size == 115, "Barrierefreiheit wird gespeichert")
+	eq(Settings.sanitize({"text_size": 999}).text_size, 100, "ungültige Schriftgröße -> Standard")
+
+
 func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "fehlende Datei -> Standard")
@@ -2796,13 +2894,30 @@ func test_controller_type() -> void:
 		[0, "Controller", "030000004c050000e60c000000000000", "playstation"],
 		[0, "Controller", "030000005e040000e002000000000000", "xbox"],
 		[0, "Controller", "zz", "generic"],
+		# Steam Deck: eingebauter Controller (Valve 28de, Produkt 1205) oder Name.
+		[0, "Steam Deck", "", "steamdeck"],
+		[0, "Controller", "03000000de2800000512000000000000", "steamdeck"],
+		[0, "Steam Virtual Gamepad", "", "generic"],
 	]
 	for c in cases:
 		eq(ControllerType.detect(c[0], c[1], c[2]), c[3], "erkannt: '%s' %s" % [c[1], c[2]])
 	var ids: Dictionary = ControllerType.ids_from_guid("030000007e0500000920000000000000")
 	eq(ids.vendor, 0x057e, "GUID: Hersteller Nintendo")
 	eq(ids.product, 0x2009, "GUID: Produkt Pro Controller")
-	for kind in ["joycon_l", "joycon_r", "joycon_pair", "pro", "xbox", "playstation", "generic", "keyboard"]:
+	ControllerType.force_steam_deck = true
+	eq(ControllerType.detect(0, "Steam Virtual Gamepad", ""), "steamdeck", "Steams virtueller Controller auf dem Deck")
+	ControllerType.force_steam_deck = false
+	# Schultertasten je Gerät (Lobby: „+ Computer ändern“/„– Computer“).
+	for c in [["xbox", "RB"], ["playstation", "R1"], ["steamdeck", "R1"], ["pro", "R"], ["joycon_r", "SR"], ["keyboard", "E"]]:
+		eq(ControllerType.button_text(c[0], &"rb"), c[1], "Schultertaste rechts: %s" % c[0])
+	# Einzelne Richtungen: Gamepads zeigen das Steuerkreuz, die Tastatur die Pfeiltaste.
+	var g_up = ButtonGlyphScript.make("xbox", &"up")
+	check(not g_up._uses_cap(), "Xbox: ⯅ als Steuerkreuz, nicht „UP“")
+	g_up.free()
+	var k_up = ButtonGlyphScript.make("keyboard", &"up")
+	check(k_up._uses_cap() and k_up._label() == "⯅", "Tastatur: ⯅ als Pfeiltaste")
+	k_up.free()
+	for kind in ["joycon_l", "joycon_r", "joycon_pair", "pro", "xbox", "playstation", "steamdeck", "generic", "keyboard"]:
 		check(ControllerType.display_name(kind) != "", "Anzeigename für %s" % kind)
 		check(ControllerType.start_label(kind) != "", "Start-Beschriftung für %s" % kind)
 	eq(ControllerType.start_label("joycon_l"), "−", "linker Joy-Con: Minus")

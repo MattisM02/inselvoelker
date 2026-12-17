@@ -31,10 +31,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(_out)
-	if _size != Vector2i.ZERO:
-		get_window().mode = Window.MODE_WINDOWED
-		get_window().size = _size
-		get_window().content_scale_size = Vector2i.ZERO
+	_apply_size()
 	InputRouter._kinds[0] = "joycon_r"
 	InputRouter._kinds[1] = "xbox"
 	InputRouter._kinds[2] = "playstation"
@@ -45,37 +42,67 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
+	# Eigener Spielstand-Ordner, damit „Spiel laden“ und „Wer spielt welches Volk?“ etwas zeigen.
+	var saves := OS.get_user_data_dir().path_join("ui_shots_saves")
+	_clear_dir(saves)
+	_main.saves_dir = saves
 	add_child(_main)
+	# Die Anzeige-Optionen setzen beim Start die Fenstergröße aus den Optionen: danach die gewünschte erzwingen.
+	_apply_size()
 	if _lang != "":
 		preload("res://scripts/core/i18n.gd").apply(_lang)
 	await _frames(45)
 	await _shot("hauptmenue")
-	# Optionen (dritter Eintrag), dann Testpartie-Seite (vierter), zurück auf „Spielen“.
-	_press(&"down")
-	_press(&"down")
-	_press(&"accept")
-	await _frames(30)
-	await _shot("optionen")
-	_press(&"back")
-	await _frames(20)
-	_press(&"down")
-	_press(&"accept")
-	await _frames(30)
-	await _shot("testpartie")
-	_press(&"back")
-	await _frames(20)
-	_press(&"down")
+	# Seiten des Hauptmenüs direkt über ihre Kennung öffnen (die Reihenfolge der Einträge ändert sich mit
+	# Spielständen und Testpartie; früher landete „zweimal runter“ seit #103 in der Anleitung).
+	await _menu_page("options", "optionen")
+	# Unterseiten der Optionen: Tastenbelegung (gescrollt bis „Zurücksetzen“) und Anzeige/Barrierefreiheit.
+	var m0 = _main.get("_menu_layer").get_child(0)
+	m0._on_main_choice("options")
 	await _frames(10)
-	# Lobby: Joy-Con bereit, Xbox wählt, PlayStation tritt bei.
+	var ol = m0._widget
+	while ol.current_row() != "keys":
+		ol.handle(&"down")
+	ol.handle(&"accept")
+	await _frames(10)
+	await _shot("optionen_tasten")
+	for k in 12:
+		ol.handle(&"down")
+	await _frames(10)
+	await _shot("optionen_tasten_unten")
+	ol.handle(&"back")
+	while ol.current_row() != "display":
+		ol.handle(&"down")
+	ol.handle(&"accept")
+	for k in 7:
+		ol.handle(&"down")
+	await _frames(10)
+	await _shot("optionen_anzeige")
+	ol.setup(ol.values)
+	_press(&"back")
+	await _frames(20)
+	await _menu_page("credits", "mitwirkende", 90)
+	await _menu_page("test", "testpartie")
+	await _menu_page("duo", "zu_zweit")
+	# Anleitung: erste Seite der ersten Lektion.
+	_main._start_tutorial()
+	await _frames(90)
+	await _shot("anleitung")
+	_main._show_menu()
+	await _frames(30)
+	# Lobby: Xbox bereit, Joy-Con wählt noch, Xbox stellt einen Computer ein.
+	_main._show_lobby()
+	await _frames(30)
 	InputRouter.pressed.emit(1, &"accept")
-	await _frames(30)
-	InputRouter.pressed.emit(0, &"y")
-	InputRouter.pressed.emit(0, &"accept")
+	await _frames(5)
+	InputRouter.pressed.emit(1, &"accept")
+	InputRouter.any_button.emit(0)
+	await _frames(5)
 	InputRouter.pressed.emit(1, &"x")
-	InputRouter.pressed.emit(1, &"right")
-	InputRouter.any_button.emit(2)
-	await _frames(30)
+	await _frames(40)
 	await _shot("lobby")
+	_main._show_menu()
+	await _frames(20)
 	_main.start_test_game(InputRouter.KEYBOARD, {"mode": "bots", "opponents": 3, "speed": "fast"})
 	await _frames(30)
 	var gs = _main.get("_game")
@@ -111,6 +138,11 @@ func _run() -> void:
 	gs._advance()
 	await _frames(150)
 	await _shot("spiel")
+	# Barrierefreiheit: Volkssymbole auf Siedlungen, Städten und Straßen.
+	gs.view.set_piece_symbols(true)
+	await _frames(10)
+	await _shot("spiel_symbole")
+	gs.view.set_piece_symbols(false)
 	# Ertrag: „+N“-Schilder an der Spielerspalte (yield_fx aus #41), von Hand angestoßen.
 	var ys = gs.fx.yield_seq
 	ys.scale = 1.0
@@ -241,7 +273,49 @@ func _run() -> void:
 	gs.hud.overlay_keys(gs._kind_for(), "A: zurück zur Auswahl")
 	await _frames(30)
 	await _shot("sieg")
+	# Partie gespeichert verlassen: Hauptmenü mit „Fortsetzen“, „Spiel laden“, Zuordnung beim Laden.
+	print("ui_shots: speichern ", gs.save_now())
+	_main._show_menu()
+	await _frames(40)
+	await _shot("hauptmenue_mit_stand")
+	var menu = _main.get("_menu_layer").get_child(0)
+	menu._on_main_choice("load")
+	await _frames(30)
+	await _shot("laden")
+	_press(&"accept")
+	await _frames(40)
+	await _shot("laden_zuordnung")
+	_clear_dir(OS.get_user_data_dir().path_join("ui_shots_saves"))
 	get_tree().quit()
+
+
+func _clear_dir(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+
+
+## Fenster auf --size bringen (randlos, damit Windows es nicht auf die Bildschirmgröße begrenzt).
+func _apply_size() -> void:
+	if _size == Vector2i.ZERO:
+		return
+	var w := get_window()
+	w.mode = Window.MODE_WINDOWED
+	w.borderless = true
+	w.max_size = Vector2i.ZERO
+	w.size = _size
+	w.position = Vector2i.ZERO
+
+
+## Hauptmenü-Seite öffnen, aufnehmen, mit „Zurück“ verlassen.
+func _menu_page(id: String, shot_name: String, wait := 30) -> void:
+	var menu = _main.get("_menu_layer").get_child(0)
+	menu._on_main_choice(id)
+	await _frames(wait)
+	await _shot(shot_name)
+	_press(&"back")
+	await _frames(20)
 
 
 func _press(cmd: StringName) -> void:

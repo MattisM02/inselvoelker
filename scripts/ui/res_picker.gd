@@ -65,7 +65,7 @@ func _init() -> void:
 	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 12))
 	_need = Label.new()
 	_need.add_theme_font_override("font", UITheme.font_bold())
-	_need.add_theme_font_size_override("font_size", 20)
+	_need.add_theme_font_size_override("font_size", UITheme.fs(20))
 	# Feste Breite: die Plakette wächst nicht mit der Zahl (Knöpfe/Überschrift bleiben stehen).
 	need_box.custom_minimum_size = Vector2(88, 0)
 	_need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -144,7 +144,7 @@ func _render() -> void:
 		v.add_child(card)
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		val.add_theme_font_size_override("font_size", 15)
+		val.add_theme_font_size_override("font_size", UITheme.fs(15))
 		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted else UITheme.PARCHMENT)
 		val.text = ("/ %d" % int(_max[i])) if mode == "counts" else str(_info[i])
 		v.add_child(val)

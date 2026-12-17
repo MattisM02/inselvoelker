@@ -7,6 +7,8 @@ extends Node
 ##   [--game-seed=<n>] (Standard: gleich --seed, damit ein Lauf reproduzierbar ist)
 ##   [--lose-at=<schritt>] Controller-Verlust in der Partie simulieren (Pause, dann Übernahme mit A)
 ##   [--board-size=<0|1|2>] Brettgröße in der Lobby wählen: Normal, Groß, Sehr groß (Standard 0)
+##   [--pad=<xbox|playstation|joycon_r|steamdeck|pro>] alles mit einem Controller (Gerät 0) statt Tastatur und
+##     Maus: ein Mensch, die übrigen Plätze füllt er mit X als Computer (Steam Deck / nur Gamepad)
 ##   [--mouse=<0..1>] Anteil der Schritte, in denen zusätzlich die Maus über die Oberfläche fährt (Standard 0)
 ## Ohne --headless entstehen Screenshots im angegebenen Ordner.
 
@@ -27,6 +29,9 @@ var _mouse := 0.0
 var _steps := 3000
 var _shots := ""
 var _players := 4
+## Gerät für alle Eingaben: Tastatur oder (--pad) Controller 0.
+var _dev := -1
+var _pad := ""
 var _board_size := 0
 var _board_checked := false
 var _step := 0
@@ -95,8 +100,15 @@ func _ready() -> void:
 			_players = int(a.get_slice("=", 1))
 		elif a.begins_with("--board-size="):
 			_board_size = int(a.get_slice("=", 1))
+		elif a.begins_with("--pad="):
+			_pad = a.get_slice("=", 1)
 		elif a.begins_with("--mouse="):
 			_mouse = clampf(float(a.get_slice("=", 1)), 0.0, 1.0)
+	if _pad != "":
+		_dev = 0
+		InputRouter._kinds[0] = _pad
+		_mouse = 0.0
+		_players = 1
 	_rng.seed = input_seed
 	_mouse_rng.seed = input_seed + 1
 	if game_seed < 0:
@@ -133,6 +145,10 @@ func _ready() -> void:
 		for k in i:
 			_lobby_script.append(&"right")
 		_lobby_script.append(&"accept")
+	if _pad != "":
+		# Controller: drei Computer mit X holen, Stufe mit ⯅ ändern, mit A fertig.
+		for k in 3:
+			_lobby_script.append_array([&"x", &"up", &"accept"])
 	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ⯇ ⯈. Ohne --board-size einmal hin und zurück.
 	if _board_size > 0:
 		for k in _board_size:
@@ -261,8 +277,8 @@ func _press(cmd: StringName) -> void:
 	# Kein Piepen beim Würfeln: wirft A die Würfel, darf kein Bestätigungston kommen.
 	var throws: bool = cmd == &"accept" and Audio.quiet_accept.is_valid() and Audio.quiet_accept.call()
 	var confirms := _ui_sounds(&"accept")
-	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
-	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
+	InputRouter.pressed.emit(_dev, cmd)
+	InputRouter.released.emit(_dev, cmd)
 	if throws:
 		_dice_presses += 1
 		if _ui_sounds(&"accept") != confirms:
@@ -460,9 +476,9 @@ func _lobby_ready() -> bool:
 		return false
 	# Probeeingabe über InputRouter: A tritt bei, B verlässt den Platz wieder.
 	var before: int = lobby.get("_seats").size()
-	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
+	InputRouter.pressed.emit(_dev, &"accept")
 	var joined: bool = lobby.get("_seats").size() == before + 1
-	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"back")
+	InputRouter.pressed.emit(_dev, &"back")
 	return joined and lobby.get("_seats").size() == before
 
 
@@ -484,7 +500,7 @@ func _lose_step(gs) -> bool:
 		# Nicht mitten in Pausemenü- oder Halten-Test und nicht mehr in der Schlussphase trennen.
 		if gs.mode == "gameover" or gs.is_paused() or _pause_test > 0 or _hold_test > 0 or _step >= _steps:
 			return false
-		InputRouter.device_connection.emit(InputRouter.KEYBOARD, false)
+		InputRouter.device_connection.emit(_dev, false)
 		if gs.mode != "lost":
 			_finish("FEHLER: Controller-Verlust zeigt keine Pause (Modus %s)." % gs.mode)
 			return true

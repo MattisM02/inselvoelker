@@ -13,9 +13,15 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
-const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "display", "back"]
+const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "keys", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
-const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "back"]
+const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "text_size",
+	"piece_symbols", "reduce_motion", "back"]
+## Befehle der Unterseite „Tastenbelegung“ (Reihenfolge der Zeilen).
+const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &"up", &"down", &"left", &"right",
+	&"lb", &"rb", &"lt", &"rt"]
+## Höchstens so viele Zeilen sichtbar; längere Seiten blättern mit der Auswahl mit (passt in 1280 × 720).
+const MAX_VISIBLE := 10
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
@@ -24,7 +30,25 @@ const LABELS := {
 	"board": "Brettgröße (Vorgabe)",
 	"bot_speed": "Tempo der Computer",
 	"language": "Sprache / Language",
-	"display": "Anzeige und Sprache …",
+	"display": "Anzeige, Sprache, Barrierefreiheit …",
+	"keys": "Tastenbelegung …",
+	"text_size": "Schriftgröße",
+	"piece_symbols": "Volkssymbole auf Figuren",
+	"reduce_motion": "Bewegung reduzieren",
+	"key_reset": "Grundbelegung wiederherstellen",
+	"key_accept": "Bestätigen",
+	"key_back": "Zurück / Abbrechen",
+	"key_x": "Taste X (z. B. + Computer)",
+	"key_y": "Taste Y (z. B. Karten zeigen)",
+	"key_start": "Pause / Start",
+	"key_up": "Hoch",
+	"key_down": "Runter",
+	"key_left": "Links",
+	"key_right": "Rechts",
+	"key_lb": "Schultertaste links (Zoom)",
+	"key_rb": "Schultertaste rechts (Zoom)",
+	"key_lt": "Handeln",
+	"key_rt": "Zug beenden",
 	"window_mode": "Fenstermodus",
 	"resolution": "Auflösung",
 	"vsync": "VSync",
@@ -43,7 +67,14 @@ const HINTS := {
 	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
 	"bot_speed": ["Langsam: mehr Zeit zum Zusehen. Schnell: etwa doppelt so flott.", "Links/Rechts: langsamer / schneller"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
-	"display": ["Sprache / Language, Fenstermodus, Auflösung, VSync, Bildratenlimit und UI-Größe.", "A: öffnen"],
+	"display": ["Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
+	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
+	"text_size": ["Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.", "Links/Rechts: kleiner / größer"],
+	"piece_symbols": ["Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.", "A oder Links/Rechts: an / aus"],
+	"reduce_motion": ["Wind, Wellen, Möwen und Schafe stehen still; Effekte ohne Wackeln und Pulsieren.", "A oder Links/Rechts: an / aus"],
+	"key_reset": ["Alle Tasten wieder wie beim ersten Start.", "A: zurücksetzen"],
+	"key": ["Esc bleibt immer „Zurück“. Ist die Taste schon vergeben, tauschen die beiden.", "A: neue Taste wählen"],
+	"key_wait": ["Jetzt die neue Taste drücken. Esc bricht ab.", ""],
 	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.", "Links/Rechts: wechseln"],
 	"resolution": ["Fenstergröße im Fenstermodus; nie größer als der Bildschirm.", "Links/Rechts: wechseln"],
 	"vsync": ["Bildaufbau an den Bildschirm koppeln: kein Bildreißen.", "A oder Links/Rechts: an / aus"],
@@ -54,6 +85,7 @@ const HINTS := {
 }
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 
 ## Controller-Typ für die Tastenbilder.
 var kind := "generic"
@@ -62,7 +94,11 @@ var values: Dictionary = Settings.defaults()
 ## Pfad zum Speichern; leer = nicht speichern (Tests).
 var save_path := Settings.PATH
 var _index := 0
-## Aktuelle Seite: "main" oder "display".
+## Erste sichtbare Zeile (lange Seiten blättern).
+var _first := 0
+## Befehl, für den gerade eine neue Taste abgefragt wird (&"" = keiner).
+var _capturing: StringName = &""
+## Aktuelle Seite: "main", "display" oder "keys".
 var page := "main"
 ## Zeilen dieser Liste; mit show_quit kommt „Spiel beenden“ dazu (Hauptmenü).
 var rows: Array = ROWS.duplicate()
@@ -89,7 +125,7 @@ func _init() -> void:
 	box.add_child(_list)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", 18)
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(18))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(UITheme.fixed_slot(_hint, 0))
@@ -111,6 +147,9 @@ func setup(current: Dictionary) -> void:
 func _set_rows() -> void:
 	if page == "display":
 		rows = DISPLAY_ROWS.duplicate()
+	elif page == "keys":
+		rows = KEY_CMDS.map(func(c): return "key_" + String(c))
+		rows.append_array(["key_reset", "back"])
 	else:
 		rows = ROWS.duplicate()
 		if show_quit:
@@ -121,9 +160,21 @@ func _set_rows() -> void:
 func _open_page(p: String) -> void:
 	page = p
 	_set_rows()
-	_index = 0 if p == "display" else rows.find("display")
+	_index = 0 if p != "main" else maxi(0, rows.find(_from_page))
+	_first = 0
 	if _title != null:
-		_title.text = "Anzeige und Sprache" if p == "display" else "Optionen"
+		_title.text = {"display": "Anzeige und Sprache", "keys": "Tastenbelegung"}.get(p, "Optionen")
+
+
+## Von welcher Unterseite zurück: dort steht dann die Auswahl.
+var _from_page := "display"
+
+
+func _back_to_main() -> void:
+	_from_page = page
+	_cancel_capture()
+	_open_page("main")
+	_render()
 
 
 func current_row() -> String:
@@ -131,6 +182,11 @@ func current_row() -> String:
 
 
 func handle(cmd: StringName) -> void:
+	if _capturing != &"":
+		# Warten auf eine Taste: Controller-Zurück (oder ein anderer Befehl) bricht ab.
+		_cancel_capture()
+		_render()
+		return
 	match cmd:
 		&"up":
 			_index = wrapi(_index - 1, 0, rows.size())
@@ -141,14 +197,22 @@ func handle(cmd: StringName) -> void:
 		&"right":
 			_change(1)
 		&"accept":
-			if current_row() == "display":
-				_open_page("display")
+			if current_row() in ["display", "keys"]:
+				_open_page(current_row())
+				_render()
+				return
+			if current_row().begins_with("key_") and current_row() != "key_reset":
+				_start_capture(StringName(current_row().substr(4)))
+				_render()
+				return
+			if current_row() == "key_reset":
+				values.keys = {}
+				_apply_keys()
 				_render()
 				return
 			if current_row() == "back":
-				if page == "display":
-					_open_page("main")
-					_render()
+				if page != "main":
+					_back_to_main()
 					return
 				_close()
 				return
@@ -158,9 +222,8 @@ func handle(cmd: StringName) -> void:
 				return
 			_change(1)
 		&"back":
-			if page == "display":
-				_open_page("main")
-				_render()
+			if page != "main":
+				_back_to_main()
 				return
 			_close()
 			return
@@ -173,13 +236,17 @@ func handle(cmd: StringName) -> void:
 ## sonst wie A (erhöhen, umschalten, Zurück/Beenden).
 ## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
+	if _capturing != &"":
+		return &""
 	var i := Pointer.index_at(_list, pos)
+	if i >= 0:
+		i += _first
 	if i < 0 or i >= rows.size():
 		return &""
 	if i != _index:
 		_index = i
 		_render()
-	return Pointer.value_row_cmd(_list.get_child(i), pos)
+	return Pointer.value_row_cmd(_list.get_child(i - _first), pos)
 
 
 func _change(step: int) -> void:
@@ -216,9 +283,47 @@ func _change(step: int) -> void:
 		"ui_scale":
 			values.ui_scale = Settings.cycle(Settings.UI_SCALES, int(values.ui_scale), step)
 			Settings.apply_display(values)
+		"text_size":
+			values.text_size = Settings.cycle(Settings.TEXT_SIZES, int(values.text_size), step)
+			Settings.apply_display(values)
+		"piece_symbols", "reduce_motion":
+			values[current_row()] = not values.get(current_row(), false)
+
+
+## Neue Taste für cmd abfragen: der nächste Tastendruck wird die Haupttaste (Esc bricht ab).
+func _start_capture(cmd: StringName) -> void:
+	_capturing = cmd
+	_router().capture_next_key(func(code: int):
+		var c := _capturing
+		_capturing = &""
+		if c != &"" and code != KEY_NONE:
+			values.keys = InputRouterScript.rebind(values.keys, c, code)
+			_apply_keys()
+		if is_inside_tree():
+			_render())
+
+
+## Das Autoload InputRouter (im Baum); über den Pfad, damit das Skript auch ohne Autoload übersetzt.
+func _router() -> Node:
+	return Engine.get_main_loop().root.get_node("InputRouter")
+
+
+func _cancel_capture() -> void:
+	if _capturing != &"":
+		_capturing = &""
+		_router().cancel_capture()
+
+
+func _apply_keys() -> void:
+	_router().set_key_bindings(values.keys)
+
+
+func _exit_tree() -> void:
+	_cancel_capture()
 
 
 func _close() -> void:
+	_cancel_capture()
 	_save()
 	closed.emit(values.duplicate())
 
@@ -251,13 +356,24 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % Settings.board_name(values.board)
 		"bot_speed":
 			return "⯇ %s ⯈" % Settings.speed_name(values.bot_speed)
+		"text_size":
+			return "⯇ %d %% ⯈" % int(values.text_size)
+		"piece_symbols", "reduce_motion":
+			return "⯇ %s ⯈" % ("an" if values.get(key, false) else "aus")
+	if key.begins_with("key_") and key != "key_reset":
+		var cmd := StringName(key.substr(4))
+		if cmd == _capturing:
+			return "… Taste drücken"
+		return ControllerType.keycode_label(InputRouterScript.primary_key(values.keys, cmd))
 	return ""
 
 
 func _render() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	for i in rows.size():
+	# Fenster aus höchstens MAX_VISIBLE Zeilen, das der Auswahl folgt.
+	_first = clampi(_first, maxi(0, _index - MAX_VISIBLE + 1), mini(_index, maxi(0, rows.size() - MAX_VISIBLE)))
+	for i in range(_first, mini(rows.size(), _first + MAX_VISIBLE)):
 		var key: String = rows[i]
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
@@ -266,19 +382,22 @@ func _render() -> void:
 		row.add_child(UITheme.fixed_slot(line, UITheme.ROW_H - 8.0))
 		var name_l := Label.new()
 		name_l.text = LABELS[key]
-		name_l.add_theme_font_size_override("font_size", 21)
+		name_l.add_theme_font_size_override("font_size", UITheme.fs(21))
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var val_l := Label.new()
 		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", 21)
+		val_l.add_theme_font_size_override("font_size", UITheme.fs(21))
 		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
-	var h: Array = HINTS[current_row()]
+	var hk := current_row()
+	if hk.begins_with("key_") and hk != "key_reset":
+		hk = "key_wait" if _capturing != &"" else "key"
+	var h: Array = HINTS[hk]
 	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), custom_minimum_size.x - 60.0)
 	_hint.text = ControllerType.hint_text(kind, h[0])
 

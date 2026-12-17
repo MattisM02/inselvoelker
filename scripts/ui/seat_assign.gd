@@ -51,7 +51,7 @@ func _init() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(900, 0)
-	_hint.add_theme_font_size_override("font_size", 20)
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(20))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(_hint)
 
@@ -260,19 +260,19 @@ func _card(i: int) -> Control:
 	name_l.text = seat_name(i)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.add_theme_font_override("font", UITheme.font_bold())
-	name_l.add_theme_font_size_override("font_size", 22)
+	name_l.add_theme_font_size_override("font_size", UITheme.fs(22))
 	name_l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(name_l)
 	var volk := Label.new()
 	volk.text = str(_people_names.get(str(s.get("people", "")), s.get("people", "")))
 	volk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	volk.add_theme_font_size_override("font_size", 18)
+	volk.add_theme_font_size_override("font_size", UITheme.fs(18))
 	volk.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(volk)
 	var who := Label.new()
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	who.add_theme_font_size_override("font_size", 18)
+	who.add_theme_font_size_override("font_size", UITheme.fs(18))
 	if bot:
 		who.text = "Computer"
 		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)

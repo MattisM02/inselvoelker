@@ -76,6 +76,80 @@ const KEYS := {
 	KEY_N: &"rt",
 }
 
+## Tastenbelegung (Optionen „Tastenbelegung“): je Befehl eine Haupttaste, die der Spieler ändern kann.
+## Die Nebentasten (WASD, Leertaste, Rücktaste, Z, Ziffernblock-Enter) bleiben, solange keine Haupttaste
+## sie übernimmt. Esc bleibt immer „Zurück“ (Pause, Abbrechen), damit man sich nicht aussperren kann.
+const PRIMARY := {
+	&"up": KEY_UP, &"down": KEY_DOWN, &"left": KEY_LEFT, &"right": KEY_RIGHT,
+	&"accept": KEY_ENTER, &"back": KEY_ESCAPE, &"x": KEY_X, &"y": KEY_Y, &"start": KEY_TAB,
+	&"lb": KEY_Q, &"rb": KEY_E, &"lt": KEY_H, &"rt": KEY_N,
+}
+## Tasten, die nie neu belegt werden können.
+const FIXED_KEYS: Array = [KEY_ESCAPE]
+## Gültige Belegung: Taste -> Befehl (Grundbelegung KEYS plus geänderte Haupttasten).
+var keys: Dictionary = KEYS.duplicate()
+## Nächster Tastendruck geht an diesen Aufruf (Keycode) statt als Befehl ins Spiel; Esc bricht ab (KEY_NONE).
+var _capture := Callable()
+
+
+## Geänderte Haupttasten {Befehl (String): Keycode} anwenden (aus den Optionen; leer = Grundbelegung).
+func set_key_bindings(bind: Dictionary) -> void:
+	keys = keymap(bind)
+	var shown := {}
+	for cmd in PRIMARY:
+		shown[cmd] = primary_key(bind, cmd)
+	ControllerType.key_overrides = shown if not bind.is_empty() else {}
+
+
+## Belegung Taste -> Befehl für geänderte Haupttasten bind {Befehl (String): Keycode}.
+static func keymap(bind: Dictionary) -> Dictionary:
+	var out: Dictionary = KEYS.duplicate()
+	for cmd in PRIMARY:
+		var code := primary_key(bind, cmd)
+		if code != PRIMARY[cmd] and not PRIMARY[cmd] in FIXED_KEYS:
+			out.erase(PRIMARY[cmd])
+	for cmd in PRIMARY:
+		out[primary_key(bind, cmd)] = cmd
+	for k in FIXED_KEYS:
+		out[k] = KEYS[k]
+	return out
+
+
+## Haupttaste eines Befehls in der Belegung bind (sonst Grundbelegung).
+static func primary_key(bind: Dictionary, cmd: StringName) -> int:
+	return int(bind.get(String(cmd), PRIMARY[cmd]))
+
+
+## Belegt cmd neu mit code. Ist code schon Haupttaste eines anderen Befehls, tauschen beide.
+## Liefert die neue Belegung (nur Abweichungen von der Grundbelegung).
+static func rebind(bind: Dictionary, cmd: StringName, code: int) -> Dictionary:
+	var out := {}
+	for c in PRIMARY:
+		out[String(c)] = primary_key(bind, c)
+	var old: int = out[String(cmd)]
+	for c in PRIMARY:
+		if c != cmd and out[String(c)] == code:
+			out[String(c)] = old
+	out[String(cmd)] = code
+	for c in PRIMARY:
+		if out[String(c)] == PRIMARY[c]:
+			out.erase(String(c))
+	return out
+
+
+## Nächsten Tastendruck abfangen (Optionen: neue Taste wählen). on_key bekommt den Keycode, bei Esc KEY_NONE.
+func capture_next_key(on_key: Callable) -> void:
+	_capture = on_key
+
+
+func cancel_capture() -> void:
+	_capture = Callable()
+
+
+func is_capturing() -> bool:
+	return _capture.is_valid()
+
+
 ## Trigger (Achsen) als Knöpfe: ab TRIGGER_PRESS gedrückt, unter TRIGGER_RELEASE losgelassen.
 const JOY_TRIGGERS := {JOY_AXIS_TRIGGER_LEFT: &"lt", JOY_AXIS_TRIGGER_RIGHT: &"rt"}
 const TRIGGER_PRESS := 0.6
@@ -227,9 +301,16 @@ func _input(event: InputEvent) -> void:
 		var code: int = event.physical_keycode
 		if code == KEY_NONE:
 			code = event.keycode
-		if not KEYS.has(code):
+		if _capture.is_valid() and event.pressed and not event.echo:
+			var cb := _capture
+			_capture = Callable()
+			if is_inside_tree():
+				get_viewport().set_input_as_handled()
+			cb.call(KEY_NONE if code in FIXED_KEYS else code)
 			return
-		var cmd: StringName = KEYS[code]
+		if not keys.has(code):
+			return
+		var cmd: StringName = keys[code]
 		if event.pressed:
 			# Tastenkombinationen mit Strg/Alt/Meta nicht als Befehl werten,
 			# Freigaben aber immer weiterleiten.
