@@ -213,19 +213,21 @@ func _run() -> void:
 	await _shot("pause")
 	_press(&"start")
 	await _frames(20)
-	# Handel mit Spieler: Partner wählen, dann Rohstoffe geben.
+	# Handelsfenster: leer, mit Angebot, mit Gegenvorschlag.
 	gs._on_main_choice("trade")
-	await _frames(5)
-	_press(&"accept")
-	await _frames(5)
-	_press(&"right")
-	_press(&"accept")
-	_press(&"right")
-	_press(&"accept")
+	await _frames(20)
+	await _shot("handel_leer")
+	for cmd in [&"down", &"right", &"right", &"up"]:
+		_press(cmd)
 	await _frames(20)
 	await _shot("handel")
-	_press(&"back")
-	_press(&"back")
+	var tp = gs._widget
+	for o in [1, 2]:
+		tp._answers[o] = {"give": tp.give(), "want": tp.want(), "reason": "braucht nichts davon",
+			"counter": {"give": [1, 1, 0, 0, 0], "want": tp.want()} if o == 2 else {}}
+	tp._update()
+	await _frames(20)
+	await _shot("handel_gegenvorschlag")
 	_press(&"back")
 	await _frames(5)
 	# Abwerfen bei einer 7.
