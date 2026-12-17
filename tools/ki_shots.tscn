@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/ki_shots.gd" id="1_shots"]
+
+[node name="KiShots" type="Node"]
+script = ExtResource("1_shots")
