@@ -3249,7 +3249,10 @@ static func model_scene(n: String) -> PackedScene:
 static func preload_models() -> int:
 	var n := 0
 	for f in ResourceLoader.list_directory(MODEL_DIR):
-		if f.ends_with(".glb") and not _scenes.has(MODEL_DIR + f):
+		# Schon angefordert und noch nicht abgeholt: nicht noch einmal anfordern (jeder Auftrag muss
+		# einzeln abgeholt werden, sonst bleibt er beim Beenden als Speicherrest übrig).
+		if f.ends_with(".glb") and not _scenes.has(MODEL_DIR + f) \
+				and ResourceLoader.load_threaded_get_status(MODEL_DIR + f) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			if ResourceLoader.load_threaded_request(MODEL_DIR + f) == OK:
 				n += 1
 	return n

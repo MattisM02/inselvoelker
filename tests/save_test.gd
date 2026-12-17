@@ -29,7 +29,7 @@ func _ready() -> void:
 	_clear()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	print("SAVE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	get_tree().quit(0 if failed == 0 else 1)
+	Audio.quit_game(0 if failed == 0 else 1)
 
 
 func check(cond: bool, msg: String) -> bool:
