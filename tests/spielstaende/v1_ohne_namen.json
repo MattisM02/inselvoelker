@@ -1,0 +1,134 @@
+{
+	"format": "inselvoelker-save",
+	"meta": {
+		"active": 1,
+		"players": [
+			{
+				"bot": false,
+				"name": "Handelsliga",
+				"people": "handelsliga",
+				"vp": 5
+			},
+			{
+				"bot": true,
+				"name": "Bergvolk",
+				"people": "bergvolk",
+				"vp": 3
+			},
+			{
+				"bot": true,
+				"name": "Waldläufer",
+				"people": "waldlaeufer",
+				"vp": 2
+			},
+			{
+				"bot": true,
+				"name": "Seefahrerbund",
+				"people": "seefahrerbund",
+				"vp": 2
+			}
+		],
+		"radius": 2,
+		"tiles": [
+			[
+				-2,
+				0,
+				"fields"
+			],
+			[
+				-2,
+				1,
+				"forest"
+			],
+			[
+				-2,
+				2,
+				"hills"
+			],
+			[
+				-1,
+				-1,
+				"mountains"
+			],
+			[
+				-1,
+				0,
+				"fields"
+			],
+			[
+				-1,
+				1,
+				"pasture"
+			],
+			[
+				-1,
+				2,
+				"forest"
+			],
+			[
+				0,
+				-2,
+				"fields"
+			],
+			[
+				0,
+				-1,
+				"forest"
+			],
+			[
+				0,
+				0,
+				"mountains"
+			],
+			[
+				0,
+				1,
+				"hills"
+			],
+			[
+				0,
+				2,
+				"mountains"
+			],
+			[
+				1,
+				-2,
+				"fields"
+			],
+			[
+				1,
+				-1,
+				"pasture"
+			],
+			[
+				1,
+				0,
+				"hills"
+			],
+			[
+				1,
+				1,
+				"pasture"
+			],
+			[
+				2,
+				-2,
+				"pasture"
+			],
+			[
+				2,
+				-1,
+				"forest"
+			],
+			[
+				2,
+				0,
+				"desert"
+			]
+		],
+		"turn": 30
+	},
+	"payload": "{\n\"extra\": {\n\"bot_seed\": 5,\n\"bot_state\": 8919465598908903350\n},\n\"options\": {\n\"board\": \"standard\",\n\"hold_to_show\": false\n},\n\"seats\": [{\n\"bot\": false,\n\"people\": \"handelsliga\"\n}, {\n\"bot\": true,\n\"people\": \"bergvolk\"\n}, {\n\"bot\": true,\n\"people\": \"waldlaeufer\"\n}, {\n\"bot\": true,\n\"people\": \"seefahrerbund\"\n}],\n\"state\": {\n\"active\": 1,\n\"bank\": [16, 14, 12, 12, 18],\n&\"board\": {\n\"desert_hex\": 18,\n\"desert_hexes\": Array[int]([18]),\n\"harbors\": [{\n\"edge\": 13,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 22,\n\"vertices\": [12, 13]\n}, {\n\"edge\": 9,\n\"rate\": 2,\n\"resource\": 0,\n\"sea_hex\": 20,\n\"vertices\": [2, 9]\n}, {\n\"edge\": 18,\n\"rate\": 2,\n\"resource\": 1,\n\"sea_hex\": 23,\n\"vertices\": [5, 16]\n}, {\n\"edge\": 34,\n\"rate\": 2,\n\"resource\": 3,\n\"sea_hex\": 27,\n\"vertices\": [27, 28]\n}, {\n\"edge\": 52,\n\"rate\": 2,\n\"resource\": 2,\n\"sea_hex\": 31,\n\"vertices\": [38, 40]\n}, {\n\"edge\": 68,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 34,\n\"vertices\": [48, 50]\n}, {\n\"edge\": 69,\n\"rate\": 2,\n\"resource\": 4,\n\"sea_hex\": 36,\n\"vertices\": [52, 53]\n}, {\n\"edge\": 60,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 30,\n\"vertices\": [35, 46]\n}, {\n\"edge\": 28,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 26,\n\"vertices\": [23, 24]\n}],\n\"numbers\": [6, 4, 8, 12, 11, 9, 5, 9, 3, 10, 11, 3, 10, 6, 4, 8, 5, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],\n\"radius\": 2,\n\"terrains\": [\"fields\", \"forest\", \"hills\", \"mountains\", \"fields\", \"pasture\", \"forest\", \"fields\", \"forest\", \"mountains\", \"hills\", \"mountains\", \"fields\", \"pasture\", \"hills\", \"pasture\", \"pasture\", \"forest\", \"desert\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\"]\n},\n\"buildings\": {\n1: {\n\"city\": false,\n\"player\": 3\n},\n8: {\n\"city\": false,\n\"player\": 0\n},\n10: {\n\"city\": false,\n\"player\": 0\n},\n18: {\n\"city\": false,\n\"player\": 1\n},\n20: {\n\"city\": false,\n\"player\": 3\n},\n26: {\n\"city\": false,\n\"player\": 1\n},\n31: {\n\"city\": false,\n\"player\": 1\n},\n34: {\n\"city\": false,\n\"player\": 2\n},\n39: {\n\"city\": false,\n\"player\": 2\n},\n44: {\n\"city\": false,\n\"player\": 0\n}\n},\n\"dev_deck\": [\"guard\", \"guard\", \"discovery\", \"guard\", \"road_building\", \"monopoly\", \"guard\", \"victory_point\", \"guard\", \"monopoly\", \"road_building\", \"guard\", \"victory_point\", \"guard\", \"victory_point\", \"guard\", \"guard\", \"guard\", \"guard\"],\n\"discard_needed\": {},\n\"discard_queue\": [],\n\"free_roads\": 0,\n\"free_roads_source\": \"ability\",\n\"largest_army_holder\": -1,\n\"last_roll\": [2, 4],\n\"last_setup_settlement\": 44,\n\"longest_road_holder\": 0,\n\"pending_dice\": [],\n\"pending_trade\": {},\n\"phase\": 6,\n&\"players\": [{\n\"ability_charge\": 2,\n\"ability_used_this_turn\": false,\n\"cities_left\": 4,\n\"dev_cards\": [],\n\"dev_played_this_turn\": false,\n\"index\": 0,\n\"people_id\": \"handelsliga\",\n\"played_guards\": 0,\n\"res\": [1, 0, 1, 0, 0],\n\"roads_left\": 7,\n\"settlements_left\": 2\n}, {\n\"ability_charge\": 4,\n\"ability_used_this_turn\": false,\n\"cities_left\": 4,\n\"dev_cards\": [{\n\"turn\": 14,\n\"type\": \"victory_point\"\n}],\n\"dev_played_this_turn\": false,\n\"index\": 1,\n\"people_id\": \"bergvolk\",\n\"played_guards\": 1,\n\"res\": [1, 2, 2, 3, 0],\n\"roads_left\": 12,\n\"settlements_left\": 2\n}, {\n\"ability_charge\": 2,\n\"ability_used_this_turn\": false,\n\"cities_left\": 4,\n\"dev_cards\": [{\n\"turn\": 11,\n\"type\": \"victory_point\"\n}, {\n\"turn\": 23,\n\"type\": \"guard\"\n}],\n\"dev_played_this_turn\": true,\n\"index\": 2,\n\"people_id\": \"waldlaeufer\",\n\"played_guards\": 0,\n\"res\": [0, 3, 3, 2, 1],\n\"roads_left\": 12,\n\"settlements_left\": 3\n}, {\n\"ability_charge\": 3,\n\"ability_used_this_turn\": false,\n\"cities_left\": 4,\n\"dev_cards\": [{\n\"turn\": 24,\n\"type\": \"guard\"\n}],\n\"dev_played_this_turn\": false,\n\"index\": 3,\n\"people_id\": \"seefahrerbund\",\n\"played_guards\": 0,\n\"res\": [1, 0, 1, 2, 0],\n\"roads_left\": 10,\n\"settlements_left\": 3\n}],\n\"return_phase\": 6,\n\"rng_seed\": 77,\n\"rng_state\": 2269714413340643222,\n\"roads\": {\n0: 3,\n1: 3,\n5: 3,\n7: 0,\n10: 3,\n15: 0,\n31: 1,\n36: 2,\n37: 1,\n40: 3,\n41: 1,\n42: 2,\n45: 0,\n46: 0,\n47: 0,\n50: 2,\n59: 0,\n60: 0,\n61: 0\n},\n\"setup_order\": [0, 1, 2, 3, 3, 2, 1, 0],\n\"setup_step\": 8,\n\"start_groups\": [],\n\"start_pending\": [],\n\"start_player\": 0,\n\"start_rolls\": {},\n\"start_round\": 0,\n\"steal_candidates\": [0],\n\"storm_hex\": 2,\n\"turn_number\": 30,\n\"turn_order\": [0, 1, 2, 3],\n\"version\": 1,\n\"winner\": -1\n}\n}",
+	"saved_at": 1797514846,
+	"version": 1
+}

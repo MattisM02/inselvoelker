@@ -1,0 +1,138 @@
+{
+	"format": "inselvoelker-save",
+	"meta": {
+		"active": 0,
+		"players": [
+			{
+				"bot": false,
+				"name": "Anna – Handelsliga",
+				"people": "handelsliga",
+				"player": "Anna",
+				"vp": 5
+			},
+			{
+				"bot": true,
+				"name": "Computer – Bergvolk",
+				"people": "bergvolk",
+				"player": "Computer",
+				"vp": 4
+			},
+			{
+				"bot": true,
+				"name": "Computer – Waldläufer",
+				"people": "waldlaeufer",
+				"player": "Computer",
+				"vp": 3
+			},
+			{
+				"bot": true,
+				"name": "Computer – Seefahrerbund",
+				"people": "seefahrerbund",
+				"player": "Computer",
+				"vp": 3
+			}
+		],
+		"radius": 2,
+		"tiles": [
+			[
+				-2,
+				0,
+				"fields"
+			],
+			[
+				-2,
+				1,
+				"forest"
+			],
+			[
+				-2,
+				2,
+				"hills"
+			],
+			[
+				-1,
+				-1,
+				"mountains"
+			],
+			[
+				-1,
+				0,
+				"fields"
+			],
+			[
+				-1,
+				1,
+				"pasture"
+			],
+			[
+				-1,
+				2,
+				"forest"
+			],
+			[
+				0,
+				-2,
+				"fields"
+			],
+			[
+				0,
+				-1,
+				"forest"
+			],
+			[
+				0,
+				0,
+				"mountains"
+			],
+			[
+				0,
+				1,
+				"hills"
+			],
+			[
+				0,
+				2,
+				"mountains"
+			],
+			[
+				1,
+				-2,
+				"fields"
+			],
+			[
+				1,
+				-1,
+				"pasture"
+			],
+			[
+				1,
+				0,
+				"hills"
+			],
+			[
+				1,
+				1,
+				"pasture"
+			],
+			[
+				2,
+				-2,
+				"pasture"
+			],
+			[
+				2,
+				-1,
+				"forest"
+			],
+			[
+				2,
+				0,
+				"desert"
+			]
+		],
+		"turn": 30
+	},
+	"payload": "{\n\"extra\": {\n\"bot_seed\": 5,\n\"bot_state\": 1051161239245937004\n},\n\"options\": {\n\"board\": \"standard\",\n\"hold_to_show\": false\n},\n\"seats\": [{\n\"bot\": false,\n&\"name\": \"Anna\",\n\"people\": \"handelsliga\"\n}, {\n\"bot\": true,\n&\"name\": \"\",\n\"people\": \"bergvolk\"\n}, {\n\"bot\": true,\n&\"name\": \"\",\n\"people\": \"waldlaeufer\"\n}, {\n\"bot\": true,\n&\"name\": \"\",\n\"people\": \"seefahrerbund\"\n}],\n\"state\": {\n\"active\": 0,\n\"bank\": [16, 11, 18, 17, 16],\n&\"board\": {\n\"desert_hex\": 18,\n\"desert_hexes\": Array[int]([18]),\n\"harbors\": [{\n\"edge\": 14,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 21,\n\"vertices\": [8, 13]\n}, {\n\"edge\": 2,\n\"rate\": 2,\n\"resource\": 2,\n\"sea_hex\": 20,\n\"vertices\": [2, 3]\n}, {\n\"edge\": 19,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 25,\n\"vertices\": [16, 17]\n}, {\n\"edge\": 35,\n\"rate\": 2,\n\"resource\": 3,\n\"sea_hex\": 29,\n\"vertices\": [25, 28]\n}, {\n\"edge\": 64,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 31,\n\"vertices\": [38, 49]\n}, {\n\"edge\": 66,\n\"rate\": 3,\n\"resource\": -1,\n\"sea_hex\": 35,\n\"vertices\": [50, 51]\n}, {\n\"edge\": 70,\n\"rate\": 2,\n\"resource\": 1,\n\"sea_hex\": 32,\n\"vertices\": [45, 53]\n}, {\n\"edge\": 45,\n\"rate\": 2,\n\"resource\": 4,\n\"sea_hex\": 30,\n\"vertices\": [35, 36]\n}, {\n\"edge\": 29,\n\"rate\": 2,\n\"resource\": 0,\n\"sea_hex\": 24,\n\"vertices\": [11, 24]\n}],\n\"numbers\": [9, 6, 3, 4, 2, 3, 5, 8, 9, 10, 6, 12, 5, 10, 4, 11, 11, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],\n\"radius\": 2,\n\"terrains\": [\"fields\", \"forest\", \"hills\", \"mountains\", \"fields\", \"pasture\", \"forest\", \"fields\", \"forest\", \"mountains\", \"hills\", \"mountains\", \"fields\", \"pasture\", \"hills\", \"pasture\", \"pasture\", \"forest\", \"desert\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\", \"sea\"]\n},\n\"buildings\": {\n2: {\n\"city\": true,\n\"player\": 1\n},\n7: {\n\"city\": false,\n\"player\": 0\n},\n14: {\n\"city\": true,\n\"player\": 3\n},\n18: {\n\"city\": false,\n\"player\": 0\n},\n21: {\n\"city\": false,\n\"player\": 2\n},\n25: {\n\"city\": false,\n\"player\": 3\n},\n29: {\n\"city\": false,\n\"player\": 2\n},\n32: {\n\"city\": true,\n\"player\": 1\n},\n34: {\n\"city\": false,\n\"player\": 2\n},\n42: {\n\"city\": false,\n\"player\": 0\n}\n},\n\"dev_deck\": [\"monopoly\", \"guard\", \"guard\", \"discovery\", \"victory_point\", \"guard\", \"victory_point\", \"guard\", \"monopoly\", \"victory_point\", \"victory_point\", \"guard\", \"guard\", \"guard\", \"victory_point\", \"guard\", \"guard\", \"road_building\", \"guard\", \"guard\", \"discovery\", \"guard\", \"guard\", \"road_building\", \"guard\"],\n\"discard_needed\": {},\n\"discard_queue\": [],\n\"free_roads\": 0,\n\"free_roads_source\": \"ability\",\n\"largest_army_holder\": -1,\n\"last_roll\": [2, 2],\n\"last_setup_settlement\": 25,\n\"longest_road_holder\": 0,\n\"pending_dice\": [],\n\"pending_trade\": {},\n\"phase\": 6,\n&\"players\": [{\n\"ability_charge\": 4,\n\"ability_used_this_turn\": false,\n\"cities_left\": 4,\n\"dev_cards\": [],\n\"dev_played_this_turn\": false,\n\"index\": 0,\n\"people_id\": \"handelsliga\",\n\"played_guards\": 0,\n\"player_name\": \"Anna\",\n\"res\": [1, 2, 0, 0, 0],\n\"roads_left\": 8,\n\"settlements_left\": 2\n}, {\n\"ability_charge\": 3,\n\"ability_used_this_turn\": false,\n\"cities_left\": 2,\n\"dev_cards\": [],\n\"dev_played_this_turn\": false,\n\"index\": 1,\n\"people_id\": \"bergvolk\",\n\"played_guards\": 0,\n\"player_name\": \"Computer\",\n\"res\": [1, 3, 0, 0, 0],\n\"roads_left\": 9,\n\"settlements_left\": 5\n}, {\n\"ability_charge\": 2,\n\"ability_used_this_turn\": false,\n\"cities_left\": 4,\n\"dev_cards\": [],\n\"dev_played_this_turn\": false,\n\"index\": 2,\n\"people_id\": \"waldlaeufer\",\n\"played_guards\": 0,\n\"player_name\": \"Computer\",\n\"res\": [0, 3, 1, 1, 1],\n\"roads_left\": 10,\n\"settlements_left\": 2\n}, {\n\"ability_charge\": 0,\n\"ability_used_this_turn\": true,\n\"cities_left\": 3,\n\"dev_cards\": [],\n\"dev_played_this_turn\": false,\n\"index\": 3,\n\"people_id\": \"seefahrerbund\",\n\"played_guards\": 0,\n\"player_name\": \"Computer\",\n\"res\": [1, 0, 0, 1, 2],\n\"roads_left\": 11,\n\"settlements_left\": 4\n}],\n\"return_phase\": 6,\n\"rng_seed\": 77,\n\"rng_state\": 7035052555476913391,\n\"roads\": {\n7: 0,\n9: 1,\n11: 2,\n16: 3,\n17: 0,\n20: 3,\n21: 0,\n23: 0,\n25: 2,\n30: 2,\n37: 0,\n39: 1,\n41: 0,\n42: 1,\n43: 2,\n44: 1,\n50: 2,\n51: 3,\n52: 3,\n54: 0,\n57: 1,\n61: 1\n},\n\"setup_order\": [3, 0, 1, 2, 2, 1, 0, 3],\n\"setup_step\": 8,\n\"start_groups\": [],\n\"start_pending\": [],\n\"start_player\": 3,\n\"start_rolls\": {},\n\"start_round\": 0,\n\"steal_candidates\": [0, 1],\n\"storm_hex\": 1,\n\"turn_number\": 30,\n\"turn_order\": [3, 0, 1, 2],\n\"version\": 1,\n\"winner\": -1\n}\n}",
+	"saved_at": 1797514847,
+	"version": 1
+}
