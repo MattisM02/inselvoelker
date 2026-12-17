@@ -432,6 +432,19 @@ func dice_screen_rect() -> Rect2:
 	return out
 
 
+## Bildschirmbereiche der sichtbaren Hafenschilder (für Tafeln, die sie nicht verdecken sollen).
+func sign_screen_rects() -> Array:
+	var out: Array = []
+	if _camera == null or not _camera.is_inside_tree():
+		return out
+	var sz := sign_pixels(_camera.fov, get_viewport().get_visible_rect().size)
+	for i in _sign_nodes:
+		var s: Node3D = _sign_nodes[i]
+		if s.is_visible_in_tree() and not _camera.is_position_behind(s.global_position):
+			out.append(Rect2(_camera.unproject_position(s.global_position) - sz * 0.5, sz))
+	return out
+
+
 ## Hebt Gebäude (Knoten-IDs) hervor: leuchtender Ring am Boden und schwebende Raute darüber, in color.
 ## Leere Liste entfernt die Hervorhebung (Spielende: Gebäude des Siegers).
 func set_highlight(ids: Array, color: Color) -> void:
