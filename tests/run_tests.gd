@@ -84,7 +84,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_accessibility_options",
 	]

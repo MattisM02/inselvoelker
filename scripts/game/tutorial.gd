@@ -893,7 +893,7 @@ func _menu(items: Array, on_pick: Callable, on_back := Callable()) -> Control:
 	hud.set_action(m)
 	if on_back.is_valid():
 		m.cancelled.connect(on_back)
-	_keys("Hoch/Runter: wählen · A: bestätigen%s · +: Pause" % (" · B: zurück" if on_back.is_valid() else ""))
+	_keys("Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause" if on_back.is_valid() else "Hoch/Runter: wählen · A: bestätigen · +: Pause")
 	return m
 
 
@@ -916,7 +916,7 @@ func _pick(target: String, ids: Array, on_pick: Callable, on_back := Callable())
 	view.set_targets(target, ids, game.players[ME].color())
 	_board_sel = view.step_selection(target, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
-	_keys("Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen%s · +: Pause" % (" · B: zurück" if on_back.is_valid() else ""))
+	_keys("Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · B: zurück · +: Pause" if on_back.is_valid() else "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause")
 
 
 func _refresh() -> void:
