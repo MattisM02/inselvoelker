@@ -47,9 +47,24 @@ const WEIGHT_SPEC := {
 }
 const RES_WEIGHT_KEYS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"]
 
+## Schwierigkeitsstufen der Computergegner: [Wert, Anzeigename]. Mittel ist der Standard.
+const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
+const DEFAULT_LEVEL := "medium"
+## Fehlerquote je Stufe: so oft wählt der Computer zufällig statt bestmöglich (Bauplatz, Straße,
+## Sturm, Opfer) oder lässt eine Bauchance aus. Schwer spielt ohne Absicht-Fehler mit den
+## trainierten Gewichten (data/bot_weights.json); Leicht nutzt die einfachen Standardgewichte.
+const MISTAKES := {"easy": 0.3, "medium": 0.06, "hard": 0.0}
+## Leicht: mehr Zufall bei der Platzwahl.
+const EASY_NOISE := {"vertex_noise": 4.0, "road_noise": 3.0}
+
 var rng := RandomNumberGenerator.new()
 ## Gewichte je Volk: people_id -> {Schlüssel: Wert}. Fehlt ein Volk, gelten die Standardwerte.
 var weights := {}
+## Stufe je Spielerindex (LEVELS). Fehlt ein Spieler, spielt er wie bisher (trainierte Gewichte,
+## keine Absicht-Fehler): so bleiben Balancing-Simulation und Tests unverändert.
+var levels := {}
+## Begründung der letzten Handelsantwort (fürs Protokoll), sonst "".
+var last_reason := ""
 var actions_this_turn := 0
 var traded_this_turn := false
 var _turn_seen := -1
@@ -91,8 +106,40 @@ static func load_weights(path := WEIGHTS_PATH) -> Dictionary:
 	return out
 
 
-## Gewicht key für den Spieler p (nach seinem Volk).
+static func level_name(level: String) -> String:
+	for e in LEVELS:
+		if e[0] == level:
+			return e[1]
+	return level
+
+
+static func is_level(level: String) -> bool:
+	for e in LEVELS:
+		if e[0] == level:
+			return true
+	return false
+
+
+## Stufen aus den Plätzen übernehmen ({"bot": bool, "level": String}); Computer ohne Stufe: Mittel.
+func set_levels_from_seats(seats: Array) -> void:
+	levels = {}
+	for i in seats.size():
+		if bool(seats[i].get("bot", false)):
+			var lv := str(seats[i].get("level", DEFAULT_LEVEL))
+			levels[i] = lv if is_level(lv) else DEFAULT_LEVEL
+
+
+## Macht Spieler p diesmal absichtlich einen Fehler? (Ohne Stufe nie; kein Zufallszug, damit sich
+## Partien ohne Stufen nicht ändern.)
+func _mistake(p: int) -> bool:
+	var q := float(MISTAKES.get(levels.get(p, ""), 0.0))
+	return q > 0.0 and rng.randf() < q
+
+
+## Gewicht key für den Spieler p (nach seinem Volk; Leicht: Standardgewichte mit mehr Zufall).
 func _w(g, p: int, key: String) -> float:
+	if levels.get(p, "") == "easy":
+		return float(WEIGHT_SPEC[key][0]) * float(EASY_NOISE.get(key, 1.0))
 	var pw = weights.get(g.players[p].people_id)
 	if pw != null and pw.has(key):
 		return float(pw[key])
@@ -128,6 +175,8 @@ func step(g) -> Dictionary:
 			return g.move_storm(_storm_target(g))
 		Game.Phase.STEAL:
 			var best: int = g.steal_candidates[0]
+			if _mistake(g.active):
+				return g.steal(g.steal_candidates[rng.randi_range(0, g.steal_candidates.size() - 1)])
 			for c in g.steal_candidates:
 				if g.public_vp(c) > g.public_vp(best):
 					best = c
@@ -138,10 +187,15 @@ func step(g) -> Dictionary:
 				return g.finish_free_roads()
 			return g.build_free_road(_best_road(g, g.active))
 		Game.Phase.TRADE_PENDING:
-			return g.respond_trade(_accept_trade(g))
+			last_reason = ""
+			var yes := _accept_trade(g)
+			return g.respond_trade(yes, last_reason)
 		Game.Phase.MAIN:
 			actions_this_turn += 1
 			if actions_this_turn > MAX_ACTIONS_PER_TURN:
+				return g.end_turn()
+			# Absicht-Fehler: Zug früh beenden, obwohl vielleicht noch etwas ginge.
+			if _mistake(g.active):
 				return g.end_turn()
 			return _main_action(g)
 	return {"ok": false, "err": "Bot: nichts zu tun"}
@@ -213,6 +267,8 @@ func _production(g, p: int) -> Array:
 
 
 func _best_vertex(g, p: int, spots: Array) -> int:
+	if spots.size() > 1 and _mistake(p):
+		return spots[rng.randi_range(0, spots.size() - 1)]
 	var best := -1
 	var best_s := -1.0
 	for v in spots:
@@ -226,6 +282,8 @@ func _best_vertex(g, p: int, spots: Array) -> int:
 ## Kante, deren freies Ende zu einem guten künftigen Bauplatz führt.
 func _best_road(g, p: int) -> int:
 	var spots: Array = g.valid_road_spots(p)
+	if spots.size() > 1 and _mistake(p):
+		return spots[rng.randi_range(0, spots.size() - 1)]
 	var best: int = spots[0] if not spots.is_empty() else -1
 	var best_s := -1.0
 	var reachable := {}
@@ -277,7 +335,10 @@ func _road_target_score(g, p: int, ei: int, reachable: Dictionary) -> float:
 
 func _storm_target(g) -> int:
 	var me: int = g.active
-	var best: int = g.valid_storm_hexes()[0]
+	var hexes: Array = g.valid_storm_hexes()
+	if hexes.size() > 1 and _mistake(me):
+		return hexes[rng.randi_range(0, hexes.size() - 1)]
+	var best: int = hexes[0]
 	var best_s := -1000.0
 	for hi in g.valid_storm_hexes():
 		var h = g.board.hexes[hi]
@@ -389,8 +450,11 @@ func _missing(have: Array, need: Array) -> Array:
 func _accept_trade(g) -> bool:
 	var t: Dictionary = g.pending_trade
 	if not g.trade_target_can_pay():
+		last_reason = "kann das nicht bezahlen"
 		return false
 	var me: int = t.to
+	if not levels.is_empty():
+		return _fair_trade(g, me, t)
 	if g.total_vp(t.from) >= _w(g, me, "accept_vp_limit"):
 		return false
 	var need := _missing(g.players[me].res, _target_cost(g, me))
@@ -398,6 +462,48 @@ func _accept_trade(g) -> bool:
 		if t.give[r] > 0 and need[r] > 0:
 			return true
 	return rng.randf() < _w(g, me, "accept_random")
+
+
+## Faire Antwort im Spiel mit Stufen (auch auf Angebote von Menschen): Jede Karte zählt doppelt, wenn
+## der Computer sie für sein nächstes Ziel braucht, sonst einfach; Karten, die er übrig hat, gibt er
+## leichter her. Angenommen wird, wenn er mindestens so viel bekommt, wie er hergibt, und etwas
+## Gebrauchtes dabei ist. Wer kurz vor dem Sieg steht, bekommt nichts. last_reason sagt, warum.
+func _fair_trade(g, me: int, t: Dictionary) -> bool:
+	var vp_limit := int(g.cfg.get("win_points", 10)) - 2
+	if g.total_vp(t.from) >= vp_limit:
+		last_reason = "hilft niemandem kurz vor dem Sieg"
+		return false
+	var have: Array = g.players[me].res
+	var target := _target_cost(g, me)
+	var need := _missing(have, target)
+	var gain := 0.0
+	var wanted: Array = []
+	for r in Res.COUNT:
+		if t.give[r] <= 0:
+			continue
+		var useful := mini(int(t.give[r]), need[r])
+		gain += 2.0 * useful + 0.75 * (int(t.give[r]) - useful)
+		if useful > 0:
+			wanted.append(Res.NAMES[r])
+	var loss := 0.0
+	for r in Res.COUNT:
+		if t.want[r] <= 0:
+			continue
+		var spare := maxi(0, have[r] - int(target[r]))
+		var cheap := mini(int(t.want[r]), spare)
+		loss += 0.75 * cheap + 2.0 * (int(t.want[r]) - cheap)
+	if wanted.is_empty():
+		# Leicht nimmt manchmal trotzdem an.
+		if levels.get(me, "") == "easy" and loss <= gain and rng.randf() < 0.3:
+			last_reason = "nimmt es einfach mal"
+			return true
+		last_reason = "braucht nichts davon"
+		return false
+	if gain < loss:
+		last_reason = "will dafür nicht so viel hergeben"
+		return false
+	last_reason = "braucht " + ", ".join(wanted)
+	return true
 
 
 # --- Hauptphase ----------------------------------------------------------------

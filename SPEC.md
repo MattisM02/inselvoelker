@@ -11,7 +11,7 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 - 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller.
 - Darstellung: Kamera mit 62° Neigung. Die Insel liegt im Wasser. Die Aktionen des Zugs stehen in einer Aktionsleiste am unteren Bildrand.
 - Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.
-- Nicht in Version 1: Online-Modus, KI-Gegner.
+- Computergegner mit Schwierigkeitsstufen (Leicht, Mittel, Schwer) sind Teil von Version 1 (Mattis 17.12.2026). Online nur über Steam Remote Play Together, kein eigener Netzcode.
 
 ## Spielregeln
 
@@ -65,7 +65,7 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 
 - Aktive Fähigkeiten nur im eigenen Zug nach dem Würfeln, höchstens einmal pro Zug. Die Abklingzeit zählt eigene Züge und startet leer.
 - Jedes Volk hat eine Farbe und ein Symbol, damit es auch ohne Farbsehen erkennbar ist.
-- Balancing-Ziel: Jedes Volk gewinnt 22–28 % der 4er-Partien. Dafür eine Headless-Simulation mit Bots bauen, nur fürs Balancing, nicht als spielbare Gegner.
+- Balancing-Ziel: Jedes Volk gewinnt 22–28 % der 4er-Partien. Dafür eine Headless-Simulation mit Bots bauen. Dieselben Bots sind auch die spielbaren Computergegner.
 
 ## Handkarten und Controller
 

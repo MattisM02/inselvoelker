@@ -175,6 +175,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	for i in seats.size():
 		if is_bot(i):
 			bot = Bot.new(real_seed * 31 + 7, Bot.load_weights())
+			bot.set_levels_from_seats(seats)
 			break
 	_begin()
 	# Neue Partie belegt ihren Platz sofort (main.gd hat ihn vorher gewählt).
@@ -203,6 +204,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 		if is_bot(i):
 			bot = Bot.new(int(extra.get("bot_seed", 7)), Bot.load_weights())
 			bot.rng.state = int(extra.get("bot_state", bot.rng.state))
+			bot.set_levels_from_seats(seats)
 			break
 	_begin()
 	return ""
@@ -322,6 +324,8 @@ func save_now() -> String:
 	var plain: Array = []
 	for i in seats.size():
 		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
+		if is_bot(i):
+			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
 	var extra := {}
 	if bot != null:
 		extra = {"bot_seed": bot.rng.seed, "bot_state": bot.rng.state}
@@ -1103,7 +1107,8 @@ func bot_stage_info(events: Array) -> Dictionary:
 		var d: Dictionary = by.trade_declined
 		if is_bot(int(d.from)) and is_bot(int(d.to)):
 			return {}
-		return {"actor": int(d.to), "items": ["lehnt das Angebot ab"], "target": {}, "pace": "decline"}
+		var why := str(d.get("reason", ""))
+		return {"actor": int(d.to), "items": ["lehnt ab: " + why if why != "" else "lehnt das Angebot ab"], "target": {}, "pace": "decline"}
 	if by.has("turn"):
 		var nxt := int(by.turn.player)
 		if is_bot(nxt):
@@ -2388,8 +2393,12 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s macht %s ein Angebot." % [_name(d.from), _name(d.to)]
 		"trade_done":
 			text = "Handel: %s gibt %s, %s gibt %s." % [_name(d.from), Res.describe(d.give), _name(d.to), Res.describe(d.want)]
+			if str(d.get("reason", "")) != "":
+				text += " (%s %s)" % [_name(d.to), d.reason]
 		"trade_declined":
 			text = "%s lehnt das Angebot ab." % _name(d.to)
+			if str(d.get("reason", "")) != "":
+				text = "%s lehnt das Angebot ab (%s)." % [_name(d.to), d.reason]
 		"ability":
 			text = "%s nutzt %s." % [_name(d.player), game.players[d.player].ability().get("name", "")]
 		"longest_road":
