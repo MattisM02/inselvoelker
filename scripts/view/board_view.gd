@@ -2239,7 +2239,7 @@ func _build_chip(i: int) -> void:
 	lbl.visible = false
 	chip.add_child(lbl)
 	var digits := MeshInstance3D.new()
-	digits.name = "Number"
+	digits.name = "ChipNumber"
 	digits.mesh = _shared("chip_num_%d" % num, _number_mesh.bind(str(num), lbl.font, lbl.font_size, lbl.pixel_size))
 	digits.material_override = _ink_mat(ink)
 	digits.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

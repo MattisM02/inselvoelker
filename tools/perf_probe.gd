@@ -3,7 +3,7 @@ extends Node
 ## größten Brett mit 3 Computern, gespielt von einem Bot. VSync aus, Bildrate unbegrenzt.
 ## Aufruf: godot --path . --audio-driver Dummy res://tools/perf_probe.tscn -- [--board=riesig] [--turns=12]
 ##   [--vsync] (Bildrate wie im Spiel statt unbegrenzt) [--spikes] (jedes Bild über 25 ms mit Spielzustand)
-##   [--shot=pfad.png] (Bild des ruhigen Bretts)
+##   [--shot=pfad.png] (Bild des ruhigen Bretts) [--quality=low|medium|high] (Grafikstufe)
 ##   [--ui-cost] (Draw Calls der 2D-Oberfläche je Teilbaum)
 ##   [--census] (Geometrie und Oberfläche zählen, Draw Calls ohne Schatten/2D vergleichen) [--no-ui]
 
@@ -28,9 +28,15 @@ func _ready() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 11
 	_main.settings_path = ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--quality="):
+			preload("res://scripts/core/settings.gd").set_quality(_main.settings, a.get_slice("=", 1))
+	var want := DisplayServer.window_get_size()  # --resolution; die Fenstereinstellung der Optionen überschreibt sie
 	add_child(_main)
+	DisplayServer.window_set_size(want)
 	await _frames(60)
 	_uncap()
+	print("Bildgröße ", get_window().size)
 	await _measure("Menü", 3.0, Callable())
 	_main.start_test_game(InputRouter.KEYBOARD, {"mode": "bots", "opponents": 3, "speed": "fast", "board": _board})
 	await _frames(60)

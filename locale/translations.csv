@@ -571,6 +571,12 @@ Tempo der Computer,Computer speed
 Fenstermodus,Window mode
 Auflösung,Resolution
 Bildratenlimit,Frame rate limit
+Grafikqualität,Graphics quality
+Niedrig,Low
+Hoch,High
+Kantenglättung,Anti-aliasing
+"Schatten, 3D-Auflösung und Kantenglättung. Niedriger läuft flüssiger und spart Akku.","Shadows, 3D resolution and anti-aliasing. Lower runs smoother and saves battery."
+Glättet die Kanten von Figuren und Feldern. Kostet bei hoher Auflösung Leistung.,Smooths the edges of pieces and tiles. Costs performance at high resolutions.
 UI-Größe,UI size
 Spiel beenden,Quit game
 Links/Rechts: leiser / lauter,Left/Right: quieter / louder
@@ -795,8 +801,8 @@ Zurück / Abbrechen,Back / cancel
 Taste X (z. B. + Computer),X key (e.g. + computer)
 Taste Y (z. B. Karten zeigen),Y key (e.g. show cards)
 Pause / Start,Pause / start
-Hoch,Up
-Runter,Down
+Nach oben,Up
+Nach unten,Down
 "Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, window, resolution, UI size, text size and colour-blindness aids."
 Tastatur frei belegen. Controller-Tasten bleiben fest.,Rebind the keyboard freely. Controller buttons stay fixed.
 Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.,Larger text in menus and in the game. Applies from the next screen.

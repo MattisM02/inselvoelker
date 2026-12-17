@@ -24,6 +24,16 @@ const WINDOW_MODES: Array = [["window", "Fenster"], ["fullscreen", "Vollbild"], 
 const RESOLUTIONS: Array = ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
 ## Bildratenlimit; 0 = unbegrenzt.
 const FPS_LIMITS: Array = [30, 60, 120, 144, 0]
+## Grafikstufen: [Wert, Anzeigename, Kantenglättung, 3D-Auflösung, Schattenkarte, Schattenfilter].
+## Die Stufe setzt auch die Kantenglättung; diese bleibt danach einzeln wählbar.
+const QUALITIES: Array = [
+	["low", "Niedrig", 0, 0.75, 2048, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW],
+	["medium", "Mittel", 2, 1.0, 3072, RenderingServer.SHADOW_QUALITY_SOFT_LOW],
+	["high", "Hoch", 4, 1.0, 4096, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM],
+]
+## Kantenglättung (MSAA) der 3D-Ansicht; 0 = aus.
+const MSAA_LEVELS: Array = [0, 2, 4]
+const MSAA_MODES := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}
 ## Größe der Bedienoberfläche in Prozent.
 const UI_SCALES: Array = [90, 100, 110, 125]
 ## Schriftgröße (Barrierefreiheit) in Prozent der normalen Größe.
@@ -43,6 +53,8 @@ const DEFAULTS := {
 	"resolution": "1280x720",
 	"vsync": true,
 	"fps_limit": 0,
+	"quality": "high",
+	"msaa": 4,
 	"ui_scale": 100,
 	"language": "auto",
 	"text_size": 100,
@@ -78,6 +90,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.bot_speed = raw.bot_speed
 	if typeof(raw.get("window_mode")) == TYPE_STRING and window_mode_index(raw.window_mode) >= 0:
 		s.window_mode = raw.window_mode
+	if typeof(raw.get("quality")) == TYPE_STRING and quality_index(raw.quality) >= 0:
+		s.quality = raw.quality
 	if typeof(raw.get("resolution")) == TYPE_STRING and raw.resolution in RESOLUTIONS:
 		s.resolution = raw.resolution
 	if typeof(raw.get("language")) == TYPE_STRING and language_index(raw.language) >= 0:
@@ -95,9 +109,10 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 					and int(code) > 0 and not int(code) in InputRouterScript.FIXED_KEYS and not used.has(int(code)):
 				used[int(code)] = true
 				s.keys[str(cmd)] = int(code)
-	for key in ["fps_limit", "ui_scale", "text_size"]:
+	var lists := {"fps_limit": FPS_LIMITS, "msaa": MSAA_LEVELS, "ui_scale": UI_SCALES, "text_size": TEXT_SIZES}
+	for key in lists:
 		var v = raw.get(key)
-		var allowed: Array = FPS_LIMITS if key == "fps_limit" else (UI_SCALES if key == "ui_scale" else TEXT_SIZES)
+		var allowed: Array = lists[key]
 		if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) in allowed:
 			s[key] = int(v)
 	return s
@@ -106,7 +121,10 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 static func load_settings(path := PATH) -> Dictionary:
 	var cf := ConfigFile.new()
 	if cf.load(path) != OK:
-		return defaults()
+		var first := defaults()
+		if OS.get_environment("SteamDeck") == "1":  # setzt Steam auf dem Deck: dort Mittel als Vorgabe
+			set_quality(first, "medium")
+		return first
 	var raw := {}
 	for key in DEFAULTS:
 		if cf.has_section_key(SECTION, key):
@@ -162,6 +180,28 @@ static func language_name(lang: String) -> String:
 	return LANGUAGES[i][1] if i >= 0 else lang
 
 
+static func quality_index(quality: String) -> int:
+	for i in QUALITIES.size():
+		if QUALITIES[i][0] == quality:
+			return i
+	return -1
+
+
+static func quality_name(quality: String) -> String:
+	var i := quality_index(quality)
+	return QUALITIES[i][1] if i >= 0 else quality
+
+
+static func scale_3d(scale: float, height: int) -> float:
+	return scale if height > 1080 else 1.0
+
+
+## Grafikstufe wählen: setzt auch die passende Kantenglättung.
+static func set_quality(s: Dictionary, quality: String) -> void:
+	s.quality = quality
+	s.msaa = QUALITIES[quality_index(quality)][2]
+
+
 static func window_mode_index(mode: String) -> int:
 	for i in WINDOW_MODES.size():
 		if WINDOW_MODES[i][0] == mode:
@@ -188,7 +228,7 @@ static func cycle(list: Array, current, step: int):
 	return list[posmod((i if i >= 0 else 0) + step, list.size())]
 
 
-## Wendet Fenstermodus, Fenstergröße, VSync, Bildratenlimit und UI-Größe an.
+## Wendet Grafikstufe, Fenstermodus, Fenstergröße, VSync, Bildratenlimit und UI-Größe an.
 ## Ohne Fenster (headless, Tests) wird nur die UI-Größe und das Bildratenlimit gesetzt.
 static func apply_display(s: Dictionary) -> void:
 	var c := sanitize(s)
@@ -197,6 +237,12 @@ static func apply_display(s: Dictionary) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = float(c.ui_scale) / 100.0
+		var q: Array = QUALITIES[quality_index(c.quality)]
+		tree.root.msaa_3d = MSAA_MODES[c.msaa]
+		# Geringere 3D-Auflösung nur über 1080p: darunter wären die Zahlen auf den Feldern unlesbar.
+		tree.root.scaling_3d_scale = scale_3d(q[3], tree.root.size.y)
+		RenderingServer.directional_shadow_atlas_set_size(q[4], true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(q[5])
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if c.vsync else DisplayServer.VSYNC_DISABLED)
