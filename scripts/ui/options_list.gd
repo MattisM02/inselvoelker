@@ -18,7 +18,7 @@ const I18n = preload("res://scripts/core/i18n.gd")
 ## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
 const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "keys", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
-const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "text_size",
+const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "ui_scale", "text_size",
 	"piece_symbols", "reduce_motion", "back"]
 ## Befehle der Unterseite „Tastenbelegung“ (Reihenfolge der Zeilen).
 const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &"up", &"down", &"left", &"right",
@@ -42,8 +42,8 @@ const LABELS := {
 	"key_x": "Taste X (z. B. + Computer)",
 	"key_y": "Taste Y (z. B. Karten zeigen)",
 	"key_start": "Pause / Start",
-	"key_up": "Hoch",
-	"key_down": "Runter",
+	"key_up": "Nach oben",
+	"key_down": "Nach unten",
 	"key_left": "Links",
 	"key_right": "Rechts",
 	"key_lb": "Schultertaste links (Zoom)",
@@ -53,6 +53,8 @@ const LABELS := {
 	"window_mode": "Fenstermodus",
 	"resolution": "Auflösung",
 	"vsync": "VSync",
+	"quality": "Grafikqualität",
+	"msaa": "Kantenglättung",
 	"fps_limit": "Bildratenlimit",
 	"ui_scale": "UI-Größe",
 	"back": "Zurück",
@@ -78,6 +80,8 @@ const HINTS := {
 	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.", "Links/Rechts: wechseln"],
 	"resolution": ["Fenstergröße im Fenstermodus; nie größer als der Bildschirm.", "Links/Rechts: wechseln"],
 	"vsync": ["Bildaufbau an den Bildschirm koppeln: kein Bildreißen.", "A oder Links/Rechts: an / aus"],
+	"quality": ["Schatten, 3D-Auflösung und Kantenglättung. Niedriger läuft flüssiger und spart Akku.", "Links/Rechts: wechseln"],
+	"msaa": ["Glättet die Kanten von Figuren und Feldern. Kostet bei hoher Auflösung Leistung.", "Links/Rechts: wechseln"],
 	"fps_limit": ["Höchstens so viele Bilder pro Sekunde; spart Strom.", "Links/Rechts: wechseln"],
 	"ui_scale": ["Größe von Schrift, Knöpfen und Tafeln.", "Links/Rechts: kleiner / größer"],
 	"back": ["", "A: speichern und zurück"],
@@ -274,6 +278,13 @@ func _change(step: int) -> void:
 		"resolution":
 			values.resolution = Settings.cycle(Settings.RESOLUTIONS, values.resolution, step)
 			Settings.apply_display(values)
+		"quality":
+			var q := posmod(Settings.quality_index(values.quality) + step, Settings.QUALITIES.size())
+			Settings.set_quality(values, Settings.QUALITIES[q][0])
+			Settings.apply_display(values)
+		"msaa":
+			values.msaa = Settings.cycle(Settings.MSAA_LEVELS, int(values.msaa), step)
+			Settings.apply_display(values)
 		"vsync":
 			values.vsync = not values.get("vsync", true)
 			Settings.apply_display(values)
@@ -348,6 +359,10 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % Settings.language_name(values.language)
 		"resolution":
 			return "⯇ %s ⯈" % String(values.resolution).replace("x", " × ")
+		"quality":
+			return "⯇ %s ⯈" % Settings.quality_name(values.quality)
+		"msaa":
+			return "⯇ %s ⯈" % ("aus" if int(values.msaa) == 0 else "%d×" % int(values.msaa))
 		"fps_limit":
 			return "⯇ %s ⯈" % ("unbegrenzt" if int(values.fps_limit) == 0 else "%d" % int(values.fps_limit))
 		"ui_scale":

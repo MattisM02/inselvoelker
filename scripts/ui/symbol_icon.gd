@@ -6,6 +6,7 @@ extends Control
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Res = preload("res://scripts/core/res.gd")
+const Baked = preload("res://scripts/ui/baked.gd")
 
 ## Aktionen und Werte -> Bildsymbol (assets/ui/symbol_<wert>.png).
 const ACTION := {
@@ -43,7 +44,18 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	draw_symbol(self, symbol, Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.42) if dim else Color.WHITE)
+	var mod := Color(1, 1, 1, 0.42) if dim else Color.WHITE
+	var rect := Rect2(Vector2.ZERO, size)
+	if symbol != "" and size.x >= 1.0 and size.y >= 1.0 and texture(symbol) == null:
+		var tex: Texture2D = Baked.texture(self, "symbol|%s|%s|%s" % [symbol, size, dim], size, _paint.bind(symbol, rect, mod))
+		if tex != null:
+			Baked.blit(self, tex, rect)
+			return
+	draw_symbol(self, symbol, rect, mod)
+
+
+static func _paint(ci: CanvasItem, name: String, rect: Rect2, mod: Color) -> void:
+	draw_symbol(ci, name, rect, mod)
 
 
 ## Bildsymbol als Textur (zwischengespeichert) oder null, wenn es keins gibt (dann wird gezeichnet).
