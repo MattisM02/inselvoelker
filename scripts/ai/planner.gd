@@ -15,6 +15,7 @@ const DEFAULTS := {
 	"steal": 0.12,  # Wächter: Sturm weg und eine Karte
 	"deny": 0.5,  # Titel einem anderen abnehmen, je Siegpunkt
 	"dev_extra": 0.5,  # Fund, Monopol, Wegebau
+	"noise": 0.5,  # Schwankung der Bewertung, damit Schwer schlagbar und nicht berechenbar ist
 	"slack": 0.5,  # so viele Runden darf ein Nebenziel das beste verzögern
 	"start_fresh": 1.5,  # Bauplatz: je Rohstoff, der noch ganz fehlt (in Feldpunkten)
 	"storm_vp": 0.3,  # Sturm: wie stark Führende bevorzugt werden
@@ -43,13 +44,20 @@ func goals(g, p: int, bot) -> Array:
 	if pl.cities_left > 0:
 		for v in g.valid_city_spots(p):
 			out.append({"kind": "city", "spot": v, "cost": g.cost_of(p, "city"), "value": 1.0 + early * k.pip * _pips(g, v)})
-	_add_longest_road(g, p, out)
+	var title := longest_road(g, p)
+	if not title.is_empty():
+		out.append(title)
 	_add_dev(g, p, out)
 	for o in out:
 		o.eta = eta(pl.res, o.cost, prod, rates, g.players.size())
-		o.score = o.value / (k.wait + o.eta)
+		o.score = o.value / (k.wait + o.eta) * (1.0 + k.noise * _wobble(g, p, o))
 	out.sort_custom(func(a, b): return a.score > b.score)
 	return out
+
+
+## Fester „Zufall“ von -1 bis 1 je Zug und Ziel: im selben Zug bleibt die Bewertung gleich.
+static func _wobble(g, p: int, goal: Dictionary) -> float:
+	return (hash([g.turn_number, p, goal.kind, goal.spot]) % 2001) / 1000.0 - 1.0
 
 
 ## Geschätzte Runden, bis cost bezahlbar ist: Ertrag laut Feldzahlen, Übriges wird zum eigenen Kurs getauscht.
@@ -129,28 +137,30 @@ func _place_value(g, p: int, v: int, bot, prod: Array) -> float:
 	return s
 
 
-## Längster Handelsweg: Fehlen höchstens 3 Straßen, ist der Titel ein Ziel (auch das Zurückholen).
-func _add_longest_road(g, p: int, out: Array) -> void:
+## Längster Handelsweg als Ziel, wenn höchstens max_roads Straßen fehlen (auch das Zurückholen), sonst {}.
+func longest_road(g, p: int, max_roads := 3) -> Dictionary:
 	var pl = g.players[p]
 	if g.longest_road_holder == p or pl.roads_left <= 0:
-		return
+		return {}
+	var mine: int = g.road_length(p)
 	var need := int(g.cfg.get("longest_road_min", 5))
+	if need - mine > max_roads:
+		return {}
 	for o in g.players:
 		if o.index != p:
 			need = maxi(need, g.road_length(o.index) + 1)
-	var mine: int = g.road_length(p)
 	var n := need - mine
-	if n > mini(3, pl.roads_left):
-		return
+	if n > mini(max_roads, pl.roads_left):
+		return {}
 	var first := extending_road(g, p, mine)
 	if first < 0:
-		return
+		return {}
 	var cost := Res.empty()
 	for i in n:
 		cost = Res.add(cost, g.cost_of(p, "road"))
 	var bonus := float(g.cfg.get("bonus_points", 2))
 	var value: float = bonus * pow(0.85, n - 1) + (k.deny * bonus if g.longest_road_holder >= 0 else 0.0)
-	out.append({"kind": "road", "spot": first, "cost": cost, "value": value, "title": true})
+	return {"kind": "road", "spot": first, "cost": cost, "value": value, "title": n == 1}
 
 
 ## Kante, die den eigenen Handelsweg verlängert (bevorzugt mit freiem Ende zum Weiterbauen), oder -1.
