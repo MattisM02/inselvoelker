@@ -16,7 +16,7 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 ## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
-const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "keys", "display", "back"]
+const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "keys", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
 const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "ui_scale", "text_size",
 	"piece_symbols", "reduce_motion", "back"]
@@ -33,6 +33,8 @@ const OUTER_SPACE := 128.0
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
+	"ambient": "Umgebung",
+	"vibration": "Vibration",
 	"open_res": "Rohstoffe offen",
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
 	"language": "Sprache / Language",
@@ -71,6 +73,8 @@ const LABELS := {
 const HINTS := {
 	"music": ["", "Links/Rechts: leiser / lauter"],
 	"sfx": ["", "Links/Rechts: leiser / lauter"],
+	"ambient": ["Meer, Wind und Möwen, leise unter der Musik.", "Links/Rechts: leiser / lauter"],
+	"vibration": ["Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.", "A oder Links/Rechts: an / aus"],
 	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
@@ -306,12 +310,12 @@ func hover(pos: Vector2) -> StringName:
 
 func _change(step: int) -> void:
 	match current_row():
-		"music", "sfx":
+		"music", "sfx", "ambient":
 			var key := current_row()
-			values[key] = clampi(int(values[key]) + step, 0, Settings.VOLUME_MAX)
+			values[key] = clampi(int(values.get(key, Settings.DEFAULTS[key])) + step, 0, Settings.VOLUME_MAX)
 			Settings.apply_audio(values)
-		"hold_to_show", "open_res":
-			values[current_row()] = not values.get(current_row(), false)
+		"hold_to_show", "open_res", "vibration":
+			values[current_row()] = not values.get(current_row(), Settings.DEFAULTS[current_row()])
 		"language":
 			var li := posmod(Settings.language_index(values.language) + step, Settings.LANGUAGES.size())
 			values.language = Settings.LANGUAGES[li][0]
@@ -397,11 +401,11 @@ func _save() -> void:
 
 func value_text(key: String) -> String:
 	match key:
-		"music", "sfx":
-			var v := int(values[key])
+		"music", "sfx", "ambient":
+			var v := int(values.get(key, Settings.DEFAULTS[key]))
 			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
-		"hold_to_show", "open_res", "vsync":
-			return "⯇ %s ⯈" % ("an" if values.get(key, false) else "aus")
+		"hold_to_show", "open_res", "vsync", "vibration":
+			return "⯇ %s ⯈" % ("an" if values.get(key, Settings.DEFAULTS[key]) else "aus")
 		"window_mode":
 			return "⯇ %s ⯈" % Settings.window_mode_name(values.window_mode)
 		"language":

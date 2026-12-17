@@ -903,6 +903,10 @@ Gesamt,Total
 Seite wechseln,Switch page
 Erfolge & Statistik,Achievements & Statistics
 "Freigeschaltete Erfolge, dazu Partien, Siege und schnellster Sieg je Volk.","Unlocked achievements, plus games, wins and fastest win per people."
+Umgebung,Ambience
+Vibration,Vibration
+"Meer, Wind und Möwen, leise unter der Musik.","Sea, wind and gulls, softly beneath the music."
+"Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.","The controller rumbles briefly on your turn, on a 7 and on victory."
 "Willkommen! Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt. Deine zwei Siedlungen zählen je 1.",Welcome! You play the %s. The first to reach %d victory points wins. Your two settlements count 1 each.
 Jeder Zug beginnt mit Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe.,Every turn starts with a dice roll. Tiles with the rolled number give resources.
 "Gewürfelt: %d. Du bekommst %s. Siedlungen bringen 1 Karte, Städte 2.","Rolled: %d. You get %s. Settlements bring 1 card, cities 2."

@@ -13,6 +13,8 @@ const SECTION := "optionen"
 const VOLUME_MAX := 10
 const BUS_MUSIC := "Musik"
 const BUS_SFX := "Effekte"
+## Meer, Wind und Möwen (Audio-Autoload), leise unter der Musik.
+const BUS_AMBIENT := "Umgebung"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 ## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
@@ -44,6 +46,9 @@ const LANGUAGES: Array = [["auto", "Systemsprache"], ["de", "Deutsch"], ["en", "
 const DEFAULTS := {
 	"music": 7,
 	"sfx": 8,
+	"ambient": 6,
+	## Controller-Vibration bei eigenem Zug, einer 7 und beim Sieg (game_screen.gd).
+	"vibration": true,
 	"hold_to_show": false,
 	"open_res": true,
 	"board": "standard",
@@ -76,7 +81,7 @@ static func defaults() -> Dictionary:
 ## Bringt beliebige Werte in einen gültigen Zustand (falsche Typen/Bereiche -> Standard bzw. begrenzt).
 static func sanitize(raw: Dictionary) -> Dictionary:
 	var s := defaults()
-	for key in ["music", "sfx"]:
+	for key in ["music", "sfx", "ambient"]:
 		var v = raw.get(key)
 		if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
 			s[key] = clampi(int(v), 0, VOLUME_MAX)
@@ -98,7 +103,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.language = raw.language
 	if typeof(raw.get("vsync")) == TYPE_BOOL:
 		s.vsync = raw.vsync
-	for key in ["piece_symbols", "reduce_motion", "welcomed"]:
+	for key in ["piece_symbols", "reduce_motion", "welcomed", "vibration"]:
 		if typeof(raw.get(key)) == TYPE_BOOL:
 			s[key] = raw[key]
 	if typeof(raw.get("keys")) == TYPE_DICTIONARY:
@@ -273,10 +278,11 @@ static func volume_db(level: int) -> float:
 	return linear_to_db(float(clampi(level, 0, VOLUME_MAX)) / VOLUME_MAX)
 
 
-## Legt die Busse "Musik" und "Effekte" an, falls nötig, und setzt ihre Lautstärke.
+## Legt die Busse "Musik", "Effekte" und "Umgebung" an, falls nötig, und setzt ihre Lautstärke.
 ## Spätere Sounds spielen einfach auf diesen Bussen.
 static func apply_audio(s: Dictionary) -> void:
-	for pair in [[BUS_MUSIC, int(s.get("music", DEFAULTS.music))], [BUS_SFX, int(s.get("sfx", DEFAULTS.sfx))]]:
+	for pair in [[BUS_MUSIC, int(s.get("music", DEFAULTS.music))], [BUS_SFX, int(s.get("sfx", DEFAULTS.sfx))],
+			[BUS_AMBIENT, int(s.get("ambient", DEFAULTS.ambient))]]:
 		var idx := AudioServer.get_bus_index(pair[0])
 		if idx < 0:
 			AudioServer.add_bus()
