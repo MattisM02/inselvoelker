@@ -83,7 +83,6 @@ static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
 	var err := _restore_board(g.board, d.get("board", {}))
 	if err != "":
 		return {"game": null, "err": err}
-	var peoples: Dictionary = cfg.get("peoples", {})
 	g.players.clear()
 	for pd in d.get("players", []):
 		if not pd is Dictionary:
@@ -95,8 +94,9 @@ static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
 			if typeof(pd[f]) != typeof(p.get(f)) and not (pd[f] is Array and p.get(f) is Array):
 				return {"game": null, "err": "Spielerdaten fehlerhaft (%s)." % f}
 			p.set(f, _copy(pd[f]))
-		p.people = peoples.get(p.people_id, {"name": "Spieler %d" % (p.index + 1)})
 		g.players.append(p)
+	for p in g.players:
+		p.people = Game.people_for(cfg, p.people_id, g.players.size(), {"name": "Spieler %d" % (p.index + 1)})
 	if g.players.size() < 2:
 		return {"game": null, "err": "Zu wenige Spieler."}
 	for f in GAME_FIELDS:

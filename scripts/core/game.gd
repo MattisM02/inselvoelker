@@ -97,6 +97,38 @@ static func load_config(path := "res://data/balance.json", board_preset := "") -
 	return data
 
 
+## Volkswerte für eine Partie: der Eintrag aus "peoples", dazu jede passende Anpassung aus seiner
+## Liste "tuning" (in Reihenfolge, tief zusammengeführt). Eine Anpassung passt, wenn ihr "board"
+## (Brett-Preset) und ihre "players" (Spielerzahl) fehlen oder zur Partie passen.
+static func people_for(cfg: Dictionary, id: String, player_count: int, fallback := {}) -> Dictionary:
+	var base = cfg.get("peoples", {}).get(id)
+	if not base is Dictionary:
+		return fallback
+	var out: Dictionary = base.duplicate(true)
+	out.erase("tuning")
+	var board := str(cfg.get("board", {}).get("preset", "standard"))
+	for t in base.get("tuning", []):
+		if not t is Dictionary:
+			continue
+		if t.has("board") and str(t.board) != board:
+			continue
+		if t.has("players") and int(t.players) != player_count:
+			continue
+		for k in t:
+			if k != "board" and k != "players":
+				out[k] = _merged(out.get(k), t[k])
+	return out
+
+
+static func _merged(a, b):
+	if a is Dictionary and b is Dictionary:
+		var out: Dictionary = a.duplicate(true)
+		for k in b:
+			out[k] = _merged(out.get(k), b[k])
+		return out
+	return b.duplicate(true) if (b is Dictionary or b is Array) else b
+
+
 ## Startet eine neue Partie. people_ids in Sitzreihenfolge. start = -1 lost den Startspieler aus.
 func setup(config: Dictionary, people_ids: Array, seed_value: int, start := -1) -> void:
 	cfg = config
@@ -117,7 +149,7 @@ func setup(config: Dictionary, people_ids: Array, seed_value: int, start := -1) 
 		var p := PlayerState.new()
 		p.index = i
 		p.people_id = people_ids[i]
-		p.people = cfg.get("peoples", {}).get(people_ids[i], {"name": "Spieler %d" % (i + 1)})
+		p.people = people_for(cfg, people_ids[i], people_ids.size(), {"name": "Spieler %d" % (i + 1)})
 		p.roads_left = int(pieces.get("road", 15))
 		p.settlements_left = int(pieces.get("settlement", 5))
 		p.cities_left = int(pieces.get("city", 4))

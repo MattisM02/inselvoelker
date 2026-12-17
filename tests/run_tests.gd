@@ -79,7 +79,7 @@ func _initialize() -> void:
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
-		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
+		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
@@ -114,6 +114,26 @@ func _initialize() -> void:
 
 
 # --- Hilfen ------------------------------------------------------------------
+
+## Volkswerte je Brettgröße und Spielerzahl ("tuning" in balance.json).
+func test_people_tuning() -> void:
+	var c := {"board": {"preset": "gross"}, "peoples": {"x": {"modifiers": {"a": {"wood": 1}, "b": 2}, "ability": {"cooldown": 4, "name": "N"},
+		"tuning": [{"board": "gross", "ability": {"cooldown": 5}}, {"board": "gross", "players": 3, "ability": {"cooldown": 6}},
+			{"players": 3, "modifiers": {"a": null}}, {"board": "riesig", "modifiers": {"b": 9}}]}}}
+	var four := Game.people_for(c, "x", 4)
+	check(int(four.ability.cooldown) == 5 and str(four.ability.name) == "N", "Tuning: Brett passt, Rest bleibt")
+	check(int(four.modifiers.b) == 2 and four.modifiers.a is Dictionary and not four.has("tuning"), "Tuning: fremdes Brett zählt nicht")
+	var three := Game.people_for(c, "x", 3)
+	check(int(three.ability.cooldown) == 6 and three.modifiers.a == null, "Tuning: Brett und Spielerzahl, in Reihenfolge")
+	check(int(c.peoples.x.ability.cooldown) == 4, "Tuning: Grundwerte unverändert")
+	check(Game.people_for(c, "y", 4, {"name": "F"}).name == "F", "Tuning: unbekanntes Volk = Ersatz")
+	# Echte Werte: Seefahrer zahlt den Holzaufschlag nur zu viert auf dem normalen Brett.
+	var g := Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "riesig"), ["seefahrerbund", "bergvolk", "waldlaeufer"], 3)
+	check(g.players[0].mod("inland_settlement_extra", null) == null, "Tuning: Seefahrer ohne Aufschlag auf riesigem Brett")
+	g.setup(cfg, P4, 3)
+	check(g.players[3].mod("inland_settlement_extra", null) is Dictionary, "Tuning: Seefahrer mit Aufschlag zu viert normal")
+
 
 func check(cond: bool, msg: String) -> bool:
 	if cond:
