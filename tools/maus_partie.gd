@@ -215,7 +215,9 @@ func _step() -> void:
 		return
 	var anywhere := Vector2(_gs.get_viewport().get_visible_rect().size.x * 0.5, 200)
 	match _gs.mode:
-		"intro", "start_wait", "gameover":
+		"gameover":
+			await click(anywhere if _gs.in_finale() or not is_instance_valid(_gs._victory) else center(_gs._victory.buttons[-1]))
+		"intro", "start_wait":
 			await click(anywhere)
 		"cover", "rolling", "summary":
 			if _mine():

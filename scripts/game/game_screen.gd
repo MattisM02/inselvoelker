@@ -5,6 +5,8 @@ extends Node
 signal finished
 ## Pausemenü: „Zurück zum Hauptmenü“ bestätigt.
 signal quit_to_menu
+## Siegtafel: „Revanche“ (gleiche Runde, neue Insel).
+signal rematch_requested
 ## Optionen im Pausemenü geändert (schon gespeichert).
 signal settings_changed(values: Dictionary)
 
@@ -38,6 +40,8 @@ const NO_DEVICE := -2
 const BOT_DEVICE := -10
 ## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
 const FINALE_SECONDS := 2.5
+## So lange nach dem Öffnen nimmt die Siegtafel noch kein A an (Millisekunden).
+const VICTORY_LOCK_MS := 400
 const HINT_START_WAIT := "A: weiter · +: Pause"
 const HINT_YIELD := "A: weiter · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
@@ -139,13 +143,23 @@ var _bot_fails := 0
 var forced_roll := 0
 ## Speicherplatz dieser Partie (1..4); 0 = nicht speichern (Tutorial, Tests, Speichern abgeschaltet).
 var save_slot := 0
+## Letzter Fehler beim automatischen Speichern ("" = zuletzt geklappt).
+var _autosave_err := ""
+## Spieler wurde beim Verlassen schon gewarnt, dass nicht gespeichert werden konnte.
+var _quit_unsaved := false
 ## Optionen für das Pausemenü (setzt main.gd); leerer Pfad = nicht speichern.
 var settings: Dictionary = {}
 var settings_path := ""
 ## Vorstellungs-Tafel vor dem Startwurf (einmal je Partie); null = nicht offen.
 var intro = null
 ## Statistik fürs Spielende: rolls[Summe] = Anzahl, gained[Spieler] = erhaltene Rohstoffe (Ertrag).
-var stats := {"rolls": [], "gained": []}
+## vp = Punkteverlauf [[Zug, Punkte je Spieler …], …], ein Eintrag je Zugbeginn und einer am Ende.
+var stats := {"rolls": [], "gained": [], "vp": []}
+## Statistik aus dem Spielstand, die _begin übernimmt.
+var _saved_stats := {}
+## Offene Siegtafel (victory_board.gd) und ab wann A dort zählt (Ticks ms).
+var _victory = null
+var _victory_from := 0
 ## Siegpause: Ende (Ticks ms); vorher zeigt das Spielende nur das Brett mit den Gebäuden des Siegers.
 var _finale_until := 0
 ## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
@@ -192,7 +206,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	_begin()
 	# Neue Partie belegt ihren Platz sofort (main.gd hat ihn vorher gewählt).
 	if can_save():
-		save_now()
+		_autosave()
 
 
 ## Partie aus einem Spielstand fortsetzen. data = {state, options, extra} (SaveSlots.read().data),
@@ -219,6 +233,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 			bot.rng.state = int(extra.get("bot_state", bot.rng.state))
 			bot.set_levels_from_seats(seats)
 			break
+	_saved_stats = extra.get("stats", {})
 	_begin()
 	return ""
 
@@ -227,11 +242,15 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 func _begin() -> void:
 	# Rückgängig (B / Rechtsklick / Knopf „Zurück“) für Bauen und Bankhandel im eigenen Zug.
 	game.undo_enabled = true
-	stats = {"rolls": [], "gained": []}
+	stats = {"rolls": [], "gained": [], "vp": []}
 	for k in 13:
 		stats.rolls.append(0)
 	for p in game.players:
 		stats.gained.append(0)
+	# Geladene Partie: Statistik weiterzählen (ältere Spielstände haben keine).
+	for k in _saved_stats:
+		if k in stats and _saved_stats[k] is Array and (k == "vp" or _saved_stats[k].size() == stats[k].size()):
+			stats[k] = _saved_stats[k].duplicate(true)
 	if bot_delay < 0.0:
 		# Pause zwischen zwei Bot-Aktionen: bot_pace.delay mal Tempo-Faktor (Optionen „Tempo der Computer“).
 		bot_delay = float(_pace().get("delay", 0.9)) * speed_scale()
@@ -354,11 +373,23 @@ func save_now() -> String:
 		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
 		if is_bot(i):
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
-	var extra := {}
+	var extra := {"stats": stats.duplicate(true)}
 	if bot != null:
-		extra = {"bot_seed": bot.rng.seed, "bot_state": bot.rng.state}
+		extra.merge({"bot_seed": bot.rng.seed, "bot_state": bot.rng.state})
 	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
 		"seats": plain, "options": options, "extra": extra})
+
+
+## Automatisch speichern. Ein Fehler erscheint als Hinweis, aber nicht jeden Zug derselbe.
+func _autosave() -> void:
+	if not can_save():
+		return
+	var err := save_now()
+	if err != "" and err != _autosave_err:
+		hud.toast("⚠ Nicht gespeichert: %s" % err, 6.0)
+	_autosave_err = err
+	if err == "":
+		_quit_unsaved = false
 
 
 ## Darf der Bildschirm die Karten von Spieler p offen zeigen? Ja für den einzigen Menschen (die Karten
@@ -1908,7 +1939,7 @@ func _show_game_over() -> void:
 	get_tree().create_timer(FINALE_SECONDS).timeout.connect(_show_victory_board)
 
 
-## Siegtafel mit Punkte-Aufschlüsselung und Statistik; zurück erst mit A.
+## Siegtafel mit Punkten, Verlauf und Statistik; dort Revanche, Lobby oder Hauptmenü wählen.
 func _show_victory_board() -> void:
 	if _finale_until == 0 or game == null:
 		return
@@ -1916,8 +1947,28 @@ func _show_victory_board() -> void:
 	view.set_highlight([], Color.WHITE)
 	hud.set_prompt("Spielende")
 	hud.set_hint("")
-	hud.show_victory(game, game.winner, "", stats)
-	hud.overlay_keys(_kind_for(), "A: zurück zur Auswahl")
+	var humans := range(seats.size()).filter(func(i): return not is_bot(i))
+	# Testpartien und „Zu zweit“ kommen aus dem Hauptmenü: dort keine Lobby.
+	var from_menu := is_test() or bool(options.get("menu_return", false))
+	_victory = hud.show_victory(game, game.winner, "", stats, {
+		"humans": humans,
+		"choices": ["rematch", "menu"] if from_menu else ["rematch", "lobby", "menu"],
+		"unlocked": achievements.unlocked_now if achievements != null else [],
+	})
+	_victory.chosen.connect(_on_victory_choice)
+	# Wer in der Siegpause gerade A drückt, soll nicht aus Versehen die Revanche starten.
+	_victory_from = Time.get_ticks_msec() + VICTORY_LOCK_MS
+	hud.overlay_keys(_kind_for(), "Links/Rechts: wählen · A: bestätigen")
+
+
+func _on_victory_choice(id: String) -> void:
+	match id:
+		"rematch":
+			rematch_requested.emit()
+		"lobby":
+			finished.emit()
+		"menu":
+			quit_to_menu.emit()
 
 
 func in_finale() -> bool:
@@ -1997,7 +2048,12 @@ func open_pause(device: int) -> void:
 		var err := save_now()
 		pause_menu.show_saved("Gespeichert auf Platz %d." % save_slot if err == "" else "✗ " + err))
 	pause_menu.quit_confirmed.connect(func():
-		save_now()
+		# Schlägt das Speichern fehl, erst warnen; nochmals bestätigt verlässt die Partie trotzdem.
+		var err := save_now() if can_save() else ""
+		if err != "" and not _quit_unsaved:
+			_quit_unsaved = true
+			pause_menu.show_saved("✗ %s Erneut verlassen geht ohne Speichern." % err)
+			return
 		close_pause()
 		quit_to_menu.emit())
 
@@ -2118,12 +2174,14 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			if cmd == &"accept" and _device_in_use(device):
 				_start_done()
 		"gameover":
-			if cmd == &"accept" and _device_in_use(device):
-				# In der Siegpause zeigt A sofort die Siegtafel, erst danach geht es zurück.
-				if in_finale():
+			if not _device_in_use(device):
+				return
+			# In der Siegpause zeigt A sofort die Siegtafel, erst dort wird gewählt, wie es weitergeht.
+			if in_finale():
+				if cmd == &"accept":
 					_show_victory_board()
-				else:
-					finished.emit()
+			elif is_instance_valid(_victory) and (cmd != &"accept" or Time.get_ticks_msec() >= _victory_from):
+				_victory.handle(cmd)
 		"cover":
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				hud.hide_overlay()
@@ -2259,7 +2317,10 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer()
 		"gameover":
 			if _device_in_use(kb):
-				InputRouter.claim_pointer()
+				if in_finale():
+					InputRouter.claim_pointer()
+				elif is_instance_valid(_victory):
+					_claim(_victory.hover(pos))
 		"offer":
 			# Angebot: Linksklick auf Annehmen/Ablehnen; Rechtsklick lehnt überall ab. Kein „irgendwo annehmen“,
 			# damit ein Klick neben Ablehnen nicht versehentlich tauscht.
@@ -2384,6 +2445,15 @@ func close_history() -> void:
 		hud.close_history()
 	_history_device = NO_DEVICE
 
+
+## Punktestand für den Verlauf auf der Siegtafel merken (auch verdeckte Siegpunktkarten: gezeigt wird er erst am Ende).
+func _note_vp() -> void:
+	var row: Array = [int(game.turn_number)]
+	for i in game.players.size():
+		row.append(int(game.total_vp(i)))
+	stats.vp.append(row)
+
+
 func _on_event(kind: String, d: Dictionary) -> void:
 	if _bot_stepping:
 		_bot_events.append([kind, d])
@@ -2395,6 +2465,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"start":
 			text = "%s beginnt mit dem Aufbau." % _name(d.player)
 		"turn":
+			_note_vp()
 			text = "Zug %d: %s" % [d.turn, _name(d.player)]
 			# Zugwechsel zu einem Computer: kurzes Farbband (Menschen bekommen ihr Abdeckbild bzw. die Würfel).
 			if is_bot(int(d.player)) and _pace_scale() > 0.0 and fx != null and fx.bot_stage != null:
@@ -2407,7 +2478,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			if fx != null and fx.stage != null:
 				fx.stage.clear_pin()
 			# Am Ende jedes Zugs (= Beginn des nächsten) automatisch speichern, nach dem Zugwechsel.
-			save_now.call_deferred()
+			_autosave.call_deferred()
 		"rolled":
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:
@@ -2498,6 +2569,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"largest_army":
 			text = "%s hat jetzt die Stärkste Wache (%d)." % [_name(d.player), d.count]
 		"win":
+			_note_vp()
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
 		"debug_give":
 			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
