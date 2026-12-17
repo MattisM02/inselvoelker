@@ -64,7 +64,7 @@ const DEFAULTS := {
 	"language": "auto",
 	"text_size": 100,
 	## Kleine Volkssymbole auf Siedlungen, Städten und Straßen (Hilfe bei Farbsehschwäche).
-	"piece_symbols": false,
+	"piece_symbols": true,
 	## Bewegung reduzieren: Umgebung steht still, Effekte ohne Wackeln (BoardView.set_calm(0)).
 	"reduce_motion": false,
 	## Frage „Zum ersten Mal hier?“ beim ersten Start schon beantwortet (main_menu.gd).
