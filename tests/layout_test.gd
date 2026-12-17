@@ -130,12 +130,22 @@ func cycle(root: Node, cmds: Array, what: String) -> void:
 # --- Hauptmenü ----------------------------------------------------------------------
 
 func test_main_menu() -> void:
+	MainMenu.force_dev = true  # Testpartie-Tafel mitprüfen
 	var menu = MainMenu.new()
 	menu.settings_path = ""
 	add_child(menu)
 	await frames(8)
 	await hover_all(menu, menu._buttons, "Hauptmenü")
-	await cycle(menu, [&"down", &"down", &"down", &"up", &"up", &"up"], "Hauptmenü Fokus")
+	await cycle(menu, [&"down", &"down", &"down", &"right", &"left", &"right", &"up", &"up", &"up", &"down"], "Hauptmenü Fokus")
+	# Neues Spiel: Controller/Spieler ändern (Erklärungstext wechselt), nichts verrutscht.
+	menu._index = MainMenu.items().map(func(it): return it.id).find("new")
+	press(&"accept")
+	await frames(10)
+	if check(menu.page == "new", "Neues-Spiel-Tafel offen"):
+		await cycle(menu, [&"up", &"right", &"right", &"right", &"up", &"right", &"right", &"left", &"down", &"right", &"down"], "Neues Spiel")
+		await hover_all(menu, menu._widget._list.get_children(), "Neues Spiel")
+		press(&"back")
+		await frames(10)
 	# Optionen: Werte ändern (Text wechselt) und Zeilen wechseln.
 	var ids: Array = MainMenu.items().map(func(it): return it.id)
 	menu._index = ids.find("options")
@@ -169,6 +179,7 @@ func test_main_menu() -> void:
 		await frames(10)
 	remove_child(menu)
 	menu.free()
+	MainMenu.force_dev = false
 
 
 # --- Lobby -------------------------------------------------------------------------

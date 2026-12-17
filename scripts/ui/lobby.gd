@@ -14,6 +14,9 @@ extends Control
 ## letzten. Computer zählen zu MIN_SEATS, es muss aber mindestens ein Mensch dabei sein. Start/+ mit zu
 ## wenigen Plätzen füllt mit Computern (Mittel) auf: Ein Mensch allein kann so sofort spielen.
 ## F9 startet sofort eine Testpartie (test_requested).
+## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
+## gedrückt hat, ist gleich beigetreten. Mehrere Plätze an einem Gerät wählen nacheinander (erster offener Platz).
+## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Tempo der Computer (⯅ ⯆).
 
 signal start_requested(seats: Array, options: Dictionary)
 ## B ohne eigenen Platz (und niemand beigetreten): zurück zum Hauptmenü.
@@ -46,6 +49,7 @@ const COUNTDOWN := 1.5
 const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start"]
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
+const Settings := preload("res://scripts/core/settings.gd")
 
 var _peoples: Dictionary = {}
 var _people_ids: Array = []
@@ -53,9 +57,13 @@ var _people_ids: Array = []
 # Computer zusätzlich: "level" (Bot.LEVELS) und, solange er eingestellt wird, "edit_by" (Gerät).
 var _seats: Array = []
 var _hold_to_show := false
-## Vorgaben aus den Optionen: {"hold_to_show": bool, "board": Preset}. Vor dem Einfügen setzen.
+## Vorgaben: {"hold_to_show": bool, "board": Preset, "speed": Tempo}. Vor dem Einfügen setzen.
 var defaults: Dictionary = {}
 var _board_idx := 0
+## Tempo der Computer (Settings.BOT_SPEEDS).
+var speed := "normal"
+## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
+var _shares: Array = []
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
 var _board_info: Array = []
 ## Restzeit bis zum Start (< 0 = Balken läuft nicht).
@@ -129,7 +137,36 @@ func get_seats() -> Array:
 
 
 func get_options() -> Dictionary:
-	return {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0]}
+	return {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0], "speed": speed}
+
+
+## Plan aus „Neues Spiel“: players Menschen auf controllers Geräte verteilen (die ersten Geräte bekommen die
+## übrigen Plätze) und device gleich beitreten lassen.
+func apply_plan(controllers: int, players: int, device: int) -> void:
+	controllers = clampi(controllers, 1, MAX_SEATS)
+	players = clampi(players, controllers, MAX_SEATS)
+	_shares.clear()
+	for k in controllers:
+		_shares.append(players / controllers + (1 if k < players % controllers else 0))
+	if device != BOT_DEVICE and not _people_ids.is_empty():
+		_join(device)
+	_refresh()
+
+
+## Wie viele Plätze bekommt das nächste neue Gerät?
+func _next_share() -> int:
+	var devices := {}
+	for s in _seats:
+		if not s.get("bot", false):
+			devices[s.device] = true
+	var k := devices.size()
+	return int(_shares[k]) if k < _shares.size() else 1
+
+
+## Tempo der Computer wechseln (Langsam, Normal, Schnell; umlaufend).
+func cycle_speed(step: int) -> void:
+	var i := posmod(Settings.speed_index(speed) + step, Settings.BOT_SPEEDS.size())
+	speed = Settings.BOT_SPEEDS[i][0]
 
 
 ## Sind alle Beigetretenen bereit und genug Spieler da?
@@ -398,6 +435,9 @@ func _load_peoples() -> void:
 ## Option „Karten nur beim Halten“ und Brettgröße aus den Vorgaben (sonst aus / erste gültige Größe).
 func _apply_defaults() -> void:
 	_hold_to_show = bool(defaults.get("hold_to_show", false))
+	speed = str(defaults.get("speed", "normal"))
+	if Settings.speed_index(speed) < 0:
+		speed = "normal"
 	_board_idx = _first_valid_board()
 	var want := str(defaults.get("board", ""))
 	for i in BOARD_SIZES.size():
@@ -462,14 +502,17 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				add_bot(device)
 		&"up", &"down" when _seats[seat].get("bot", false):
 			cycle_level(seat, 1 if cmd == &"up" else -1)
-		&"up":
-			# Noch nicht bereit: ⯅ ändert den Namen; bereit: weiterer Mensch am selben Gerät.
-			if not _seats[seat].locked and not _seats[seat].get("bot", false):
-				open_name_entry(seat)
+		&"up" when not _seats[seat].locked:
+			# Noch nicht bereit: ⯅ ändert den Namen.
+			open_name_entry(seat)
+			return
+		&"up", &"down":
+			# Bereit: Platz 1 stellt das Tempo der Computer ein.
+			if _is_host(device):
+				cycle_speed(1 if cmd == &"up" else -1)
+				Audio.play("ui_move", -6.0)
+			else:
 				return
-			add_shared_human(device)
-		&"down":
-			remove_shared_human(device)
 		&"lb":
 			remove_bot()
 		&"rb":
@@ -557,11 +600,25 @@ func _seat_for(device: int, cmd: StringName) -> int:
 	return mine[0]
 
 
+## Gerät tritt bei: ein Platz, beim ersten Beitritt nach dem Plan aus „Neues Spiel“ auch mehrere.
 func _join(device: int) -> void:
-	if _seats.size() >= MAX_SEATS:
-		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
-		Audio.play("trade_no", -10.0)
-		return
+	var count := 1
+	var seated := false
+	for s in _seats:
+		if s.device == device:
+			seated = true
+	if not seated:
+		count = _next_share()
+	for k in count:
+		if _seats.size() >= MAX_SEATS:
+			if k == 0:
+				_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+				Audio.play("trade_no", -10.0)
+			return
+		_join_one(device)
+
+
+func _join_one(device: int) -> void:
 	_cancel_countdown()
 	# Bevorzugt ein Volk, das noch niemand gewählt oder angesehen hat.
 	var idx := -1
@@ -1058,7 +1115,7 @@ func _refresh() -> void:
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_board_label.text = _board_text()
-	_option_label.text = "Entwicklungskarten nur beim Halten zeigen: %s" % ("an" if _hold_to_show else "aus")
+	_option_label.text = "Tempo der Computer: %s  ·  Karten nur beim Halten zeigen: %s" % [Settings.speed_name(speed), "an" if _hold_to_show else "aus"]
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:
@@ -1102,10 +1159,6 @@ func _refresh_footer() -> void:
 		pairs = [[&"y", "Kartenoption"]]
 		if human_count() > 0 and _humans_ready() and _seats.size() < MIN_SEATS:
 			pairs.push_front([&"start", "Mit Computern starten"])
-	if can_human:
-		pairs.append([&"up", "+ Mensch"])
-	if shared:
-		pairs.append([&"down", "− Mensch"])
 	if can_bot:
 		pairs.append([&"x", "+ Computer"])
 	if has_bot:
@@ -1132,7 +1185,7 @@ func _board_text() -> String:
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Spieler 1: %s %s ändern" % [UITheme.ARROW_L, UITheme.ARROW_R] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
+	var who := "Spieler 1: %s %s Brett, %s %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U, UITheme.ARROW_D] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 

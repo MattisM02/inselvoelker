@@ -42,6 +42,8 @@ const FONT_SYMBOLS_PATH := "res://assets/fonts/NotoSansSymbols2-Regular.ttf"
 ## Stick-Pfeile für Texte („⯇ Normal ⯈“). Nicht ◀ ▶: Die hat Alegreya selbst, aber winzig.
 const ARROW_L := "⯇"
 const ARROW_R := "⯈"
+const ARROW_U := "⯅"
+const ARROW_D := "⯆"
 ## Gewichte der variablen Alegreya: etwas kräftiger als normal, damit sie auf dem Fernseher gut lesbar ist.
 const BODY_WEIGHT := 560
 const BOLD_WEIGHT := 760
