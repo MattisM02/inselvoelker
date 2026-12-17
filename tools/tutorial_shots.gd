@@ -1,0 +1,67 @@
+extends Node
+## Screenshots des Tutorials (mit Fenster): spielt Lektion 1 (und 2) mit Tastendrücken durch und nimmt bei
+## jedem neuen Schritt ein Bild auf – zum Prüfen, ob ein neuer Spieler ohne Erklärung zurechtkommt.
+## Aufruf: godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/tutorial_shots.tscn --
+##   --out=<ordner> [--lesson=1] [--lang=en]
+
+const Res = preload("res://scripts/core/res.gd")
+
+var _out := "user://tutorial_shots"
+var _lesson := 1
+var _lang := ""
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			_out = a.get_slice("=", 1)
+		elif a.begins_with("--lesson="):
+			_lesson = int(a.get_slice("=", 1))
+		elif a.begins_with("--lang="):
+			_lang = a.get_slice("=", 1)
+	DirAccess.make_dir_recursive_absolute(_out)
+	var main = load("res://scenes/main.tscn").instantiate()
+	main.settings_path = ""
+	add_child(main)
+	if _lang != "":
+		preload("res://scripts/core/i18n.gd").apply(_lang)
+	await _frames(20)
+	main._start_tutorial(_lesson)
+	await _frames(30)
+	var tut = main.get("_tutorial")
+	tut.bot_delay = 0.0
+	var shot := 0
+	var last := ""
+	for i in 8000:
+		if not is_instance_valid(tut):
+			break
+		if tut.step != last:
+			last = tut.step
+			await _frames(40)  # Einblendungen fertig
+			shot += 1
+			var path := "%s/tutorial%d_%02d_%s.png" % [_out, _lesson, shot, last]
+			get_viewport().get_texture().get_image().save_png(path)
+			print("TUT_SHOT ", path)
+			if last.ends_with("done"):
+				break
+		var w = tut._widget
+		if w != null and w.get("mode") == "counts":
+			var before: int = Res.total(w._counts)
+			_press(&"up")
+			if Res.total(w._counts) == before:
+				_press(&"right")
+			_press(&"accept")
+		elif w != null or tut._board_kind != "" or tut._rolling.is_valid():
+			_press(&"accept")
+		await _frames(3)
+	Audio.quit_game(0)
+
+
+func _press(a: StringName) -> void:
+	InputRouter.pressed.emit(InputRouter.KEYBOARD, a)
+	InputRouter.released.emit(InputRouter.KEYBOARD, a)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame

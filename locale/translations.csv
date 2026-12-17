@@ -356,7 +356,7 @@ Von %s ziehen (%s),Draw from %s (%s)
 Volksfähigkeit: %s – %s. Sie lädt sich in deinen Zügen auf (alle %d Züge) und ist jetzt bereit.,People's ability: %s – %s. It charges during your turns (every %d turns) and is ready now.
 Fähigkeit: %s,Ability: %s
 "Pfadfinder: Setze deine Gratis-Straße (Stick/Kreuz, dann A).","Pathfinder: place your free road (stick/D-pad, then A)."
-"Mehr geht in einem Zug: Siedlungen und Städte bauen, Entwicklungskarten kaufen und ausspielen. Zum Schluss beendest du deinen Zug – dann verdeckt ein Zwischenbildschirm deine Karten für den nächsten Spieler.","There's more you can do in a turn: build settlements and cities, buy and play development cards. Finally you end your turn – then an interstitial screen hides your cards for the next player."
+"Mehr geht in einem Zug: Siedlungen und Städte bauen, Entwicklungskarten kaufen und ausspielen. Zum Schluss beendest du deinen Zug. Spielen mehrere Menschen an einem Bildschirm, verdeckt ein Zwischenbildschirm kurz deine Entwicklungskarten – die Rohstoffe liegen für alle offen.","There's more you can do in a turn: build settlements and cities, buy and play development cards. Finally you end your turn. If several people share one screen, a short interstitial screen hides your development cards – resources are open for everyone."
 "Geschafft! Du kennst jetzt eine ganze Runde. Im Spiel öffnet + das Pausemenü, dort stehen unter „Regeln kurz“ alle Regeln. Viel Spaß auf der Insel!","Done! You now know a whole round. In a game, + opens the pause menu; “Rules in brief” lists all the rules there. Have fun on the island!"
 Zum Hauptmenü,To main menu
 Weiter: Lektion 2 – Erste Partie,Next: Lesson 2 – First game

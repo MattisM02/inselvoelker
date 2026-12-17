@@ -46,7 +46,7 @@ const ITEMS: Array = [
 const PAGE_TIME := 0.22
 const PAGE_SHIFT := 40.0
 ## Ab so vielen Einträgen (mit Spielständen) wird das Menü enger, damit es bei 1280×720 ganz ins Bild passt.
-const COMPACT_FROM := 8
+const COMPACT_FROM := 7  # ab 7 Einträgen reicht die Höhe bei 1280×720 sonst nicht (Fußzeile unten abgeschnitten)
 
 var settings: Dictionary = Settings.defaults()
 ## Pfad für die Optionen; leer = nicht speichern (Tests).
