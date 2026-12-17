@@ -68,6 +68,15 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
   Gast mit Tastatur. Erwartung: jeder Gast-Controller bekommt in der Lobby einen eigenen Platz, Zwischenbildschirme
   lassen sich nur mit dem eigenen Controller bestätigen.
 
+## Windows-Export
+
+- `powershell -ExecutionPolicy Bypass -File tools\export_windows.ps1` (lädt fehlende Exportvorlagen mit
+  `-InstallTemplates`, führt vorher die Logiktests aus, `-SkipTests` überspringt sie).
+- Ausgabe: `builds/windows/Inselvoelker.exe`, eine Datei mit eingebetteten Daten (ca. 136 MB), nicht im Repo
+  (`builds/` steht in `.gitignore`). Version 0.9.0.0 in den Dateieigenschaften.
+- Geprüft am 17.12.2026: exe startet ohne Fehler im Log, Hauptmenü erscheint, Sprache folgt der
+  Systemsprache (Englisch auf englischem Windows), Versionsnummer unten rechts.
+
 ## Checkliste: was für den Store noch fehlt
 
 Erledigt im Spiel: Englisch/Deutsch wählbar, Anzeige-Optionen, Abspann mit Lizenzen, Versionsnummer, Erfolge
@@ -91,6 +100,8 @@ Noch offen (Mattis):
 - [ ] „Demnächst verfügbar“-Seite mind. 2 Wochen vor Veröffentlichung live schalten (Pflicht).
 - [ ] Build-Prüfung und Store-Prüfung durch Valve (je ca. 3–5 Werktage).
 - [ ] Code-Signatur der exe (optional, verhindert SmartScreen-Warnung außerhalb von Steam).
+- [ ] Eigenes Programmsymbol für die exe (`icon.ico`, 256 × 256) und `application/icon` im Exportpreset;
+      zurzeit zeigt die exe das Standardsymbol.
 
 ## Store-Texte (Entwurf)
 
