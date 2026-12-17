@@ -1183,7 +1183,7 @@ func since_rows(h: int) -> Array:
 			if int(acts.get(key, 0)) > 0:
 				items.append([Stage.icon_tex(key) if Stage != null else null, int(acts[key])])
 		if int(acts.get("stole_you", 0)) > 0:
-			items.append(Stage.CardBack.new() if Stage != null else "Karte")
+			items.append(Stage.CardBack if Stage != null else "Karte")
 			items.append("−%d" % int(acts.stole_you))
 		var dv: int = game.public_vp(q) - int(rec.vp.get(q, game.public_vp(q)))
 		if dv != 0:

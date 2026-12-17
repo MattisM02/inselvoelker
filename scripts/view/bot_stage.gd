@@ -102,6 +102,10 @@ func _fill_row(row: HBoxContainer, items: Array, px: int) -> void:
 			row.add_child(_icon_rect(it[0], px * 1.35))
 			if int(it[1]) != 1:
 				row.add_child(_text("×%d" % int(it[1]), px, UiTheme.PARCHMENT))
+		elif it is GDScript:
+			# Eine Control-Klasse (z. B. CardBack): jede Tafel baut ihr eigenes Exemplar, denn dieselben
+			# Zeilen werden beim erneuten Abdeckbild wiederverwendet.
+			row.add_child(it.new())
 		elif it is Control:
 			row.add_child(it)
 
