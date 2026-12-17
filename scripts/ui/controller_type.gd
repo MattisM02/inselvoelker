@@ -49,8 +49,18 @@ const KEY_LABELS := {
 static var key_overrides := {}
 
 
+## Auf dem Brett (Spiel/Anleitung, ohne Pause) öffnet Esc die Pause und Zurück liegt auf der Rücktaste
+## (Mattis 18.12.2026): dann zeigen die Tastenbilder „Esc“ für Pause und „⌫“ für Zurück. Setzen
+## GameScreen und Tutorial; in Menüs, Tafeln und der Pause ist es aus (Esc = Zurück).
+static var on_board := false
+
+
 ## Beschriftung der Tastaturtaste für einen Befehl (geänderte Belegung berücksichtigt).
 static func key_label(cmd: StringName) -> String:
+	if on_board and cmd == &"start":
+		return "Esc"
+	if on_board and cmd == &"back" and int(key_overrides.get(cmd, KEY_ESCAPE)) == KEY_ESCAPE:
+		return keycode_label(KEY_BACKSPACE)
 	if key_overrides.has(cmd):
 		return keycode_label(int(key_overrides[cmd]))
 	return KEY_LABELS.get(cmd, str(cmd))

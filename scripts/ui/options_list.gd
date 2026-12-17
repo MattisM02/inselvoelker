@@ -1,19 +1,20 @@
 extends PanelContainer
-## Optionen: Lautstärke Musik/Effekte, Karten nur beim Halten zeigen, Brettgröße-Vorgabe, Tempo der Computer
+## Optionen: Lautstärke Musik/Effekte, Rohstoffe offen, Karten nur beim Halten zeigen, Tastenbelegung
 ## und die Unterseite „Anzeige“ (Fenstermodus, Auflösung, VSync, Bildratenlimit, UI-Größe).
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A schaltet um,
 ## B oder „Zurück“ schließt. Beim Schließen wird gespeichert (closed liefert die Werte).
 
 signal closed(settings: Dictionary)
-## Nur mit show_quit: „Spiel beenden“ gewählt (Optionen sind dann schon gespeichert).
-signal quit_requested(settings: Dictionary)
+## Nur mit show_credits: „Mitwirkende“ gewählt (Optionen sind dann schon gespeichert).
+signal credits_requested(settings: Dictionary)
 
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
-const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "keys", "display", "back"]
+## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
+const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "keys", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
 const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "text_size",
 	"piece_symbols", "reduce_motion", "back"]
@@ -27,8 +28,6 @@ const LABELS := {
 	"sfx": "Effekte",
 	"open_res": "Rohstoffe offen",
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
-	"board": "Brettgröße (Vorgabe)",
-	"bot_speed": "Tempo der Computer",
 	"language": "Sprache / Language",
 	"display": "Anzeige, Sprache, Barrierefreiheit …",
 	"keys": "Tastenbelegung …",
@@ -55,7 +54,7 @@ const LABELS := {
 	"fps_limit": "Bildratenlimit",
 	"ui_scale": "UI-Größe",
 	"back": "Zurück",
-	"quit": "Spiel beenden",
+	"credits": "Mitwirkende",
 }
 ## Je Zeile: Erklärung (darf leer sein) und Tastenhinweis in der Grundschreibweise (als Tastenbilder).
 ## Hoch/Runter und Zurück stehen schon in der Fußzeile des Hauptmenüs.
@@ -64,8 +63,6 @@ const HINTS := {
 	"sfx": ["", "Links/Rechts: leiser / lauter"],
 	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
-	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
-	"bot_speed": ["Langsam: mehr Zeit zum Zusehen. Schnell: etwa doppelt so flott.", "Links/Rechts: langsamer / schneller"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
 	"display": ["Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
 	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
@@ -81,7 +78,7 @@ const HINTS := {
 	"fps_limit": ["Höchstens so viele Bilder pro Sekunde; spart Strom.", "Links/Rechts: wechseln"],
 	"ui_scale": ["Größe von Schrift, Knöpfen und Tafeln.", "Links/Rechts: kleiner / größer"],
 	"back": ["", "A: speichern und zurück"],
-	"quit": ["", "A: Inselvölker beenden"],
+	"credits": ["Wer an Inselvölker mitgewirkt hat.", "A: öffnen"],
 }
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
@@ -100,11 +97,11 @@ var _first := 0
 var _capturing: StringName = &""
 ## Aktuelle Seite: "main", "display" oder "keys".
 var page := "main"
-## Zeilen dieser Liste; mit show_quit kommt „Spiel beenden“ dazu (Hauptmenü).
+## Zeilen dieser Liste; mit show_credits kommt „Mitwirkende“ vor „Zurück“ dazu (Hauptmenü).
 var rows: Array = ROWS.duplicate()
-var show_quit := false:
+var show_credits := false:
 	set(v):
-		show_quit = v
+		show_credits = v
 		_set_rows()
 var _list: VBoxContainer
 var _title: Label
@@ -152,8 +149,8 @@ func _set_rows() -> void:
 		rows.append_array(["key_reset", "back"])
 	else:
 		rows = ROWS.duplicate()
-		if show_quit:
-			rows.append("quit")
+		if show_credits:
+			rows.insert(rows.size() - 1, "credits")
 
 
 ## Wechselt die Seite; zurück auf der Hauptseite steht die Auswahl auf „Anzeige …“.
@@ -216,9 +213,9 @@ func handle(cmd: StringName) -> void:
 					return
 				_close()
 				return
-			if current_row() == "quit":
+			if current_row() == "credits":
 				_save()
-				quit_requested.emit(values.duplicate())
+				credits_requested.emit(values.duplicate())
 				return
 			_change(1)
 		&"back":
@@ -257,12 +254,6 @@ func _change(step: int) -> void:
 			Settings.apply_audio(values)
 		"hold_to_show", "open_res":
 			values[current_row()] = not values.get(current_row(), false)
-		"board":
-			var i := posmod(Settings.board_index(values.board) + step, Settings.BOARD_SIZES.size())
-			values.board = Settings.BOARD_SIZES[i][0]
-		"bot_speed":
-			var k := posmod(Settings.speed_index(values.bot_speed) + step, Settings.BOT_SPEEDS.size())
-			values.bot_speed = Settings.BOT_SPEEDS[k][0]
 		"language":
 			var li := posmod(Settings.language_index(values.language) + step, Settings.LANGUAGES.size())
 			values.language = Settings.LANGUAGES[li][0]
@@ -352,10 +343,6 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % ("unbegrenzt" if int(values.fps_limit) == 0 else "%d" % int(values.fps_limit))
 		"ui_scale":
 			return "⯇ %d %% ⯈" % int(values.ui_scale)
-		"board":
-			return "⯇ %s ⯈" % Settings.board_name(values.board)
-		"bot_speed":
-			return "⯇ %s ⯈" % Settings.speed_name(values.bot_speed)
 		"text_size":
 			return "⯇ %d %% ⯈" % int(values.text_size)
 		"piece_symbols", "reduce_motion":

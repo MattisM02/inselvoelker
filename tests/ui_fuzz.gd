@@ -130,14 +130,17 @@ func _ready() -> void:
 		SaveSlots.delete(sl)
 	_main.saves_dir = _save_dir
 	add_child(_main)
-	# Hauptmenü (Spielen, Schnelles Spiel, Anleitung, Optionen …) -> Optionen durchblättern -> Tutorial komplett -> leere Lobby: B zurück ins Menü -> Spielen.
+	# Hauptmenü (Neues Spiel, Anleitung, Optionen | Spiel beenden) -> Optionen durchblättern -> Tutorial komplett
+	# -> Neues Spiel -> Lobby (Gerät ist schon beigetreten): B verlässt den Platz, B zurück ins Menü -> Neues Spiel.
 	_lobby_script.append_array([
 		"wait:menu", "shot:menu",
-		&"down", &"down", &"down", &"accept", "check:options_open", "shot:options",
+		&"up", &"accept", "check:options_open", "shot:options",
 		&"right", &"left", &"down", &"down", &"accept", &"accept", &"down", &"right", &"left", &"back",
 		"check:options_closed",
 		&"up", &"accept", "wait:tutorial", "tutorial",
-		"wait:menu", &"accept", "wait:lobby", &"back", "wait:menu", &"accept", "wait:lobby",
+		"wait:menu", &"accept", &"accept", "wait:lobby", &"back", &"back", "wait:menu", &"accept", &"accept", "wait:lobby",
+		# Die Tastenfolge unten tritt selbst bei: den gleich belegten Platz wieder freigeben.
+		&"back",
 	])
 	# Lobby: beitreten, Volk wählen (nach rechts weiter, falls vergeben), bestätigen; dann Start.
 	for i in _players:
@@ -401,7 +404,7 @@ func _step_body() -> void:
 		# Speichern und Fortsetzen: Pause -> Hauptmenü (speichert) -> Fortsetzen -> jedes Volk der Tastatur zuordnen.
 		_load_test = 1
 		_lobby_script.append_array([&"start", &"up", &"accept", &"down", &"accept", "wait:menu",
-			"remember_save", "shot:menu_saved", &"accept", "wait:lobby", "shot:assign", &"accept", &"accept"])
+			"remember_save", "shot:menu_saved", &"down", &"accept", &"accept", "wait:lobby", "shot:assign", &"accept", &"accept"])
 		for k in _players - 1:
 			_lobby_script.append_array([&"up", &"accept"])
 		_lobby_script.append_array(["wait:game", "check_loaded"])

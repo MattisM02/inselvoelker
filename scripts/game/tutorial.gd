@@ -110,7 +110,13 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	_goto("l2_intro" if lesson == 2 else "intro")
 
 
+## Auf dem Brett: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board).
+func _enter_tree() -> void:
+	ControllerType.on_board = not is_paused()
+
+
 func _exit_tree() -> void:
+	ControllerType.on_board = false
 	if Audio.quiet_accept == _accept_throws_dice:
 		Audio.quiet_accept = Callable()
 	if InputRouter.pressed.is_connected(_on_pressed):
@@ -691,6 +697,7 @@ func is_paused() -> bool:
 func open_pause() -> void:
 	if is_paused():
 		return
+	ControllerType.on_board = false
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
@@ -706,6 +713,7 @@ func open_pause() -> void:
 
 
 func close_pause() -> void:
+	ControllerType.on_board = is_inside_tree()
 	if is_instance_valid(_pause_layer):
 		_pause_layer.queue_free()
 	_pause_layer = null
@@ -724,7 +732,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if is_paused():
 		pause_menu.handle(cmd)
 		return
-	if cmd == &"start":
+	# Esc öffnet wie im Spiel immer die Pause (Mattis 18.12.).
+	if cmd == &"start" or InputRouter.is_escape(device, cmd):
 		open_pause()
 		return
 	if _rolling.is_valid():

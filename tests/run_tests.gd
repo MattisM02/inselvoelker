@@ -1890,25 +1890,19 @@ func test_options_list() -> void:
 	eq(o.current_row(), "hold_to_show", "vierte Zeile")
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
+	# Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht in den Optionen.
+	check(not ("board" in o.rows) and not ("bot_speed" in o.rows), "Optionen ohne Brettgröße und Tempo")
+	check(not ("quit" in o.rows) and not ("credits" in o.rows), "ohne Beenden; Mitwirkende nur in den Optionen des Hauptmenüs")
 	o.handle(&"down")
-	o.handle(&"right")
-	eq(o.values.board, "gross", "Brett weiter")
-	o.handle(&"left")
-	o.handle(&"left")
-	eq(o.values.board, "riesig", "Brett rückwärts im Kreis")
-	o.handle(&"down")
-	eq(o.current_row(), "bot_speed", "Zeile Tempo der Computer")
-	o.handle(&"left")
-	eq(o.values.bot_speed, "slow", "Tempo: links = langsamer")
-	eq(o.value_text("bot_speed"), "⯇ Langsam ⯈", "Tempo als Wort")
-	for k in 6:
+	eq(o.current_row(), "keys", "nach den Karten: Tastenbelegung")
+	for k in 5:
 		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
 	eq(got.size(), 1, "Zurück schließt")
 	if got.size() == 1:
 		var want := Settings.defaults()
-		want.merge({"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig", "bot_speed": "slow"}, true)
+		want.merge({"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "standard"}, true)
 		eq(got[0], want, "Werte beim Schließen")
 	o.handle(&"back")
 	eq(got.size(), 2, "B schließt ebenfalls")
@@ -4054,12 +4048,15 @@ func test_bot_fair_trade() -> void:
 func test_menu_release() -> void:
 	var MM = load("res://scripts/ui/main_menu.gd")
 	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
-	check("test" in ids.call(), "Quellordner (Debug): Testpartie im Menü")
-	MM.force_release = true
+	# Mattis 18.12.: Testpartie nur mit --dev, auch nicht mehr automatisch beim Start aus dem Quellordner.
+	check(not ("test" in ids.call()), "ohne --dev: keine Testpartie (auch im Quellordner)")
+	MM.force_dev = true
+	check("test" in ids.call(), "mit --dev: Testpartie im Menü")
+	MM.force_dev = false
 	var rel: Array = ids.call()
-	MM.force_release = false
-	check(not ("test" in rel), "Exportiertes Spiel: keine Testpartie")
-	check("duo" in rel and "quick" in rel and "tutorial" in rel, "Exportiertes Spiel: Zu zweit, Schnelles Spiel, Anleitung bleiben")
+	for gone in ["continue", "quick", "duo", "credits", "play"]:
+		check(not (gone in rel), "Hauptmenü ohne „%s“" % gone)
+	eq(rel.filter(func(i): return i != "load"), ["new", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, (Spiel laden,) Anleitung, Optionen | Spiel beenden")
 
 
 func test_credits() -> void:

@@ -95,6 +95,12 @@ var _capture := Callable()
 
 
 ## Geänderte Haupttasten {Befehl (String): Keycode} anwenden (aus den Optionen; leer = Grundbelegung).
+## Kam dieses „Zurück“ von der Esc-Taste? Im Spiel öffnet Esc immer die Pause (Mattis 18.12.2026);
+## in Menüs und Tafeln bleibt Esc „Zurück“.
+func is_escape(device: int, cmd: StringName) -> bool:
+	return device == KEYBOARD and cmd == &"back" and last_key == KEY_ESCAPE
+
+
 func set_key_bindings(bind: Dictionary) -> void:
 	keys = keymap(bind)
 	var shown := {}

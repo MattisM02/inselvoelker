@@ -1,7 +1,7 @@
 extends Node
-## Screenshots von Hauptmenü und Beitrittsansicht (Lobby) mit nachgestellten Controllern
+## Screenshots von Hauptmenü, Tafel „Neues Spiel“, Lobby und Optionen mit nachgestellten Controllern
 ## verschiedener Art (Joy-Con, Xbox, PlayStation, Tastatur), zum Ansehen ohne echte Geräte.
-## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/menu_shots.tscn -- --out=<ordner>
+## Aufruf (mit Fenster): godot --path . --resolution 1280x720 res://tools/menu_shots.tscn -- --out=<ordner>
 
 var _out := ""
 var _main: Node
@@ -34,18 +34,32 @@ func _process(_delta: float) -> void:
 	_frame += 1
 	match _frame:
 		40:
-			if not _shot("menue"):
+			if not _shot("hauptmenue"):
 				return
-			InputRouter.pressed.emit(1, &"accept")
-		70:
-			# Lobby: Joy-Con tritt bei und ist bereit, Xbox wählt noch, PlayStation tritt gerade bei.
-			InputRouter.pressed.emit(0, &"y")
-			InputRouter.pressed.emit(0, &"accept")
-			InputRouter.pressed.emit(1, &"x")
+			InputRouter.pressed.emit(1, &"accept")  # Neues Spiel
+		55:
+			# Neues Spiel: 1 Controller, 2 Spieler (teilen sich den Xbox-Controller).
+			InputRouter.pressed.emit(1, &"up")
 			InputRouter.pressed.emit(1, &"right")
-			InputRouter.any_button.emit(2)
-		100:
-			if _shot("beitritt"):
+		75:
+			if not _shot("neues_spiel"):
+				return
+			InputRouter.pressed.emit(1, &"down")
+			InputRouter.pressed.emit(1, &"accept")  # Weiter -> Lobby (Xbox gleich mit 2 Plätzen)
+		95:
+			# Lobby: Xbox-Platz 1 bereit, Platz 2 wählt noch; Joy-Con tritt bei.
+			InputRouter.pressed.emit(1, &"accept")
+			InputRouter.pressed.emit(1, &"right")
+			InputRouter.any_button.emit(0)
+		120:
+			if not _shot("lobby"):
+				return
+			_main._show_menu()
+		140:
+			InputRouter.pressed.emit(1, &"up")
+			InputRouter.pressed.emit(1, &"accept")  # Optionen
+		165:
+			if _shot("optionen"):
 				get_tree().quit()
 
 

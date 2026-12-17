@@ -147,9 +147,12 @@ func test_save_continue_to_win() -> void:
 		return
 	await frames(2)
 	var menu = _menu()
-	eq(menu._items[0].id, "continue", "Fortsetzen steht oben")
-	check(menu._items.any(func(it): return it.id == "load"), "Spiel laden vorhanden")
-	press(&"accept")  # Fortsetzen
+	eq(menu._items.map(func(it): return it.id), ["new", "load", "tutorial", "options", "quit"], "mit Spielstand: Spiel laden unter Neues Spiel")
+	press(&"down")
+	press(&"accept")  # Spiel laden
+	eq(menu.page, "load", "Spiel laden offen")
+	eq(menu._widget.index + 1, SaveSlots.latest(), "Auswahl auf dem jüngsten Spielstand")
+	press(&"accept")  # laden
 	if not check(await wait_screen("lobby"), "Zuordnungs-Tafel"):
 		return
 	await frames(2)
