@@ -60,6 +60,12 @@ func _ready() -> void:
 			var path := "%s/tutorial%d_%02d_%s.png" % [_out, _lesson, shot, last]
 			get_viewport().get_texture().get_image().save_png(path)
 			print("TUT_SHOT %s | %d Wörter gesamt | %s" % [path, words, tut._shown_text()])
+			# Verdeckt die Hinweistafel ein Hafenschild?
+			if tut.coach.visible:
+				var r: Rect2 = tut.coach.panel.get_global_rect()
+				for s in tut.view.sign_screen_rects():
+					if r.intersects(s.grow(-4.0)):
+						print("TUT_SIGN_HIDDEN %s: Tafel %s über Schild %s" % [last, r, s])
 			if last.ends_with("done"):
 				break
 		var w = tut._widget
