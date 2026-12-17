@@ -865,3 +865,7 @@ Aktiv,Active
 Schwäche,Weakness
 %s (Abklingzeit %d Züge): %s,%s (cooldown %d turns): %s
 Wählen,Choose
+"Wer zu viele Karten hat, wirft die Hälfte ab. Danach wird der Sturm versetzt.","Anyone with too many cards discards half. Then the storm moves."
+"Niemand hat zu viele Karten – keiner wirft ab. Danach wird der Sturm versetzt.","Nobody has too many cards – no one discards. Then the storm moves."
+"%s, wirft %d ab","%s, discards %d"
+"%s, wirft erst ab %d ab","%s, only discards from %d cards"

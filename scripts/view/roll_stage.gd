@@ -268,15 +268,26 @@ func show_yield_table(gains: Array, note: String, confirm_kind: String, auto_sec
 
 
 ## Sturm-Tafel: wer mehr als 7 Karten hat und wie viele er abwerfen muss.
-func show_storm_table(discards: Dictionary, confirm_kind: String, auto_secs: float) -> void:
+## hands: je Spieler {player, cards, limit, discard} aus dem Ereignis „seven“ – jeder bekommt eine Zeile,
+## auch wer verschont bleibt (mit seiner Schwelle, z. B. Seefahrerbund erst ab 11 Karten).
+func show_storm_table(hands: Array, confirm_kind: String, auto_secs: float) -> void:
 	var rows: Array = []
-	for p in discards:
-		rows.append({"player": int(p), "text": "wirft %d Karten ab (hat %d)" % [int(discards[p]), fx.game.players[int(p)].card_count()]})
-	var note := "Wer mehr als 7 Karten hat, wirft die Hälfte ab. Danach wird der Sturm versetzt."
-	if rows.is_empty():
-		note = "Niemand hat mehr als 7 Karten – keiner wirft ab. Danach wird der Sturm versetzt."
+	var anyone := false
+	for h in hands:
+		rows.append({"player": int(h.player), "text": storm_row_text(h)})
+		anyone = anyone or int(h.discard) > 0
+	var note := "Wer zu viele Karten hat, wirft die Hälfte ab. Danach wird der Sturm versetzt."
+	if not anyone:
+		note = "Niemand hat zu viele Karten – keiner wirft ab. Danach wird der Sturm versetzt."
 	_show_table("Sturm! Eine 7", STORM_RED, rows, note, confirm_kind, auto_secs)
 	_count("storm_table")
+
+
+static func storm_row_text(h: Dictionary) -> String:
+	var cards := UiTheme.cards(int(h.cards))
+	if int(h.discard) > 0:
+		return "%s, wirft %d ab" % [cards, int(h.discard)]
+	return "%s, wirft erst ab %d ab" % [cards, int(h.limit) + 1]
 
 
 func _show_table(title: String, border: Color, rows: Array, note: String, confirm_kind: String, auto_secs: float) -> void:

@@ -39,7 +39,7 @@ var _sum := 0
 var _dice: Array = [0, 0]
 var _player := 0
 var _gains: Array = []
-var _discards := {}  # bei 7: Spieler -> abzuwerfende Karten
+var _hands: Array = []  # bei 7: je Spieler {player, cards, limit, discard} (Ereignis „seven“)
 var _hits: Array = []  # Feldindizes mit Ertrag
 var _order: Array = []  # Abfolge der Felder (Treffer, zuletzt das Sturmfeld)
 var _blocked := -1  # Sturmfeld mit gewürfelter Zahl
@@ -81,7 +81,7 @@ func start(d: Dictionary) -> void:
 	_player = int(d.get("player", 0))
 	_gains = []
 	_jobs = {}
-	_discards = {}
+	_hands = []
 	_hits = []
 	_blocked = -1
 	if _sum != 7:
@@ -131,9 +131,8 @@ func pending() -> Array:
 
 
 ## Ereignis „discard_needed“ bei einer 7: wer wie viele Karten abwerfen muss.
-func set_discards(players: Array) -> void:
-	for p in players:
-		_discards[int(p)] = fx.game.players[int(p)].card_count() / 2
+func set_hands(hands: Array) -> void:
+	_hands = hands.duplicate(true)
 
 
 ## A gedrückt: Tafel offen → bestätigen; sonst erst schneller, beim zweiten Mal direkt zur Tafel.
@@ -246,7 +245,7 @@ func _to_table() -> void:
 	_phase = "table"
 	fx._sync_held()  # ab jetzt zeigt die Anzeige genau den Spielstand (auch wenn A übersprungen hat)
 	if _sum == 7:
-		stage().show_storm_table(_discards, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
+		stage().show_storm_table(_hands, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
 		if not fx.reduced():
 			fx._start_storm(false)
 		_count("storm")
