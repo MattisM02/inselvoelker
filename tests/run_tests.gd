@@ -80,12 +80,12 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -4387,7 +4387,7 @@ func test_save_slots() -> void:
 	var f := FileAccess.open(SaveSlots.path(3), FileAccess.WRITE)
 	f.store_string("{kaputt")
 	f.close()
-	eq(SaveSlots.read(3).status, "broken", "kaputte Datei -> beschädigt")
+	eq(SaveSlots.read(3).status, "broken", "kaputte Datei ohne Sicherung -> beschädigt")
 	f = FileAccess.open(SaveSlots.path(2), FileAccess.WRITE)
 	f.store_string(JSON.stringify({"format": SaveSlots.FORMAT, "version": 0, "payload": ""}))
 	f.close()
@@ -4398,6 +4398,69 @@ func test_save_slots() -> void:
 	eq(SaveSlots.next_free(), 3, "gelöschter Platz wieder frei")
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+## Absturz beim Speichern: Kein Stand geht verloren, kein Platz gilt fälschlich als frei.
+func test_save_recovery() -> void:
+	var old: String = SaveSlots.dir
+	TestSaves.isolate("test_saves_recovery")
+	var g = fresh(41)
+	var seats: Array = []
+	for i in 4:
+		seats.append({"device": i, "people": P4[i], "bot": false})
+	var data := func(turn: int) -> Dictionary:
+		g.turn_number = turn
+		return {"meta": SaveSlots.make_meta(g, seats), "state": SaveGame.to_dict(g), "seats": seats, "options": {}}
+	var turn_of := func(info: Dictionary) -> int: return int(info.data.get("state", {}).get("turn_number", -1))
+	var p: String = SaveSlots.path(1)
+	SaveSlots.write(1, data.call(10))
+	SaveSlots.write(1, data.call(11))
+	var good := FileAccess.get_file_as_string(p)
+	eq(SaveSlots.read(1).recovered, false, "heile Datei: keine Sicherung nötig")
+	# Datei abgeschnitten -> Sicherung.
+	_write_text(p, good.left(good.length() / 2))
+	var info: Dictionary = SaveSlots.read(1)
+	eq([info.status, info.recovered, turn_of.call(info)], ["ok", true, 10], "abgeschnitten: Sicherung geladen")
+	eq(SaveSlots.latest(), 1, "Sicherung zählt als ladbarer Stand")
+	# Weiterspielen: Die kaputte Datei verdrängt die gute Sicherung nicht.
+	eq(SaveSlots.write(1, data.call(12)), "", "nach der Wiederherstellung speicherbar")
+	eq(turn_of.call(SaveSlots.read(1)), 12, "neuer Stand lesbar")
+	_write_text(p, "")
+	eq(turn_of.call(SaveSlots.read(1)), 10, "Sicherung blieb heil")
+	# Absturz zwischen den Umbenennungen: .json fehlt, .tmp (neu) und .bak (alt) sind da.
+	DirAccess.remove_absolute(p)
+	_write_text(p + ".tmp", good)
+	info = SaveSlots.read(1)
+	eq([info.status, info.recovered, turn_of.call(info)], ["ok", false, 11], "Zwischendatei ist der neueste Stand")
+	eq(SaveSlots.next_free(), 2, "Platz bleibt belegt")
+	check(SaveSlots.any(), "Spiel laden bleibt im Menü")
+	_write_text(p + ".tmp", good.left(50))
+	info = SaveSlots.read(1)
+	eq([info.status, info.recovered, turn_of.call(info)], ["ok", true, 10], "halbe Zwischendatei: Sicherung")
+	eq(SaveSlots.next_free(), 2, "Platz bleibt auch mit Sicherung allein belegt")
+	# Sicherung auch kaputt -> beschädigt, aber nicht frei.
+	_write_text(p + ".bak", "{kaputt")
+	eq(SaveSlots.read(1).status, "broken", "alles kaputt: beschädigt")
+	SaveSlots.delete(1)
+	eq(SaveSlots.read(1).status, "empty", "gelöscht: keine Sicherung taucht auf")
+	# Absturz beim allerersten Speichern: Platz ist wirklich frei.
+	_write_text(p + ".tmp", good.left(50))
+	eq(SaveSlots.next_free(), 1, "nur halbe Zwischendatei: frei")
+	DirAccess.remove_absolute(p + ".tmp")
+	# Schreibfehler (hier: Zwischendatei nicht anlegbar) wird gemeldet, der alte Stand bleibt.
+	SaveSlots.write(1, data.call(20))
+	DirAccess.make_dir_absolute(p + ".tmp")
+	check(SaveSlots.write(1, data.call(21)) != "", "Schreibfehler wird gemeldet")
+	eq(turn_of.call(SaveSlots.read(1)), 20, "alter Stand nach Schreibfehler erhalten")
+	DirAccess.remove_absolute(p + ".tmp")
+	TestSaves.clear(SaveSlots.dir)
+	SaveSlots.dir = old
+
+
+func _write_text(file: String, text: String) -> void:
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
 
 
 # --- Werte-Optimierer (Stufe 3) -------------------------------------------------
@@ -4569,6 +4632,26 @@ func test_i18n() -> void:
 	eq(I18n.resolve("auto") in ["de", "en"], true, "Systemsprache wird de oder en")
 	l.free()
 	TranslationServer.set_locale("de")
+
+
+## Siegtafel: eigene Überschrift bei Niederlage, fehlende Punkte bzw. Vorsprung.
+func test_victory_headline() -> void:
+	var VB = load("res://scripts/ui/victory_board.gd")
+	var g := Game.new()
+	g.setup(Game.load_config("res://data/balance.json", ""), ["bergvolk", "waldlaeufer", "seefahrerbund"], 3)
+	# Punkte allein über Siegpunktkarten: 9, 10 und 7.
+	for i in 3:
+		for k in [9, 10, 7][i]:
+			g.players[i].dev_cards.append({"type": "victory_point", "turn": 0})
+	var lost: Dictionary = VB.headline(g, 1, [0])
+	check(lost.lost and lost.title == "Niederlage" and str(lost.text).ends_with("Dir fehlte 1 Punkt."), "Niederlage, 1 Punkt fehlt: %s" % lost.text)
+	check(str(VB.headline(g, 1, [2]).text).ends_with("Dir fehlten 3 Punkte."), "3 Punkte fehlen")
+	check("Am nächsten dran: %s" % g.players[0].display_name() in str(VB.headline(g, 1, [0, 2]).text), "mehrere Menschen: der beste wird genannt")
+	var won: Dictionary = VB.headline(g, 1, [1])
+	check(not won.lost and str(won.text).begins_with("1 Punkt Vorsprung"), "Sieg mit Vorsprung: %s" % won.text)
+	eq(VB.headline(g, 1, []).text, "", "nur Computer: kein Untertitel")
+	for t in [lost.title, lost.text, won.text]:
+		check(I18n.english(t) not in ["", t], "übersetzt: %s" % t)
 
 
 ## Steam-Schicht ohne GodotSteam: nichts passiert nach außen; Erfolge werden aus Spielereignissen erkannt.
