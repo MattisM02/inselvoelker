@@ -291,7 +291,7 @@ func _goto(id: String) -> void:
 					else:
 						_goto("end"))
 		"end":
-			_say("Mehr geht in einem Zug: Siedlungen und Städte bauen, Entwicklungskarten kaufen und ausspielen. Zum Schluss beendest du deinen Zug – dann verdeckt ein Zwischenbildschirm deine Karten für den nächsten Spieler.")
+			_say("Mehr geht in einem Zug: Siedlungen und Städte bauen, Entwicklungskarten kaufen und ausspielen. Zum Schluss beendest du deinen Zug. Spielen mehrere Menschen an einem Bildschirm, verdeckt ein Zwischenbildschirm kurz deine Entwicklungskarten – die Rohstoffe liegen für alle offen.")
 			_menu([{"id": "end", "text": "Zug beenden"}], func(_id):
 				game.end_turn()
 				_goto("done"))

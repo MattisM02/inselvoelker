@@ -461,6 +461,10 @@ func prewarm(game) -> void:
 
 ## Baut nur die Tafeln neu, deren Anzeige sich geändert hat (Signatur je Spieler): Das Spiel ruft dies
 ## nach jeder Eingabe auf, ein voller Neuaufbau kostete jedes Mal rund 4 ms plus Layout im nächsten Bild.
+## Wie oft eine Siegpunkt-Plakette aufgeleuchtet hat (für Tests).
+var vp_pulses := 0
+
+
 func update_players(game) -> void:
 	_game = game
 	var n: int = game.players.size()
@@ -479,6 +483,7 @@ func update_players(game) -> void:
 		var sig := _tile_sig(game, p)
 		if sig == _tile_sigs[p.index]:
 			continue
+		var before: Array = _tile_sigs[p.index] if _tile_sigs[p.index] is Array else []
 		_tile_sigs[p.index] = sig
 		var old: Node = _players_row.get_child(p.index)
 		var tile := _player_tile(game, p)
@@ -486,7 +491,24 @@ func update_players(game) -> void:
 		old.add_sibling(tile)
 		_players_row.remove_child(old)
 		old.queue_free()
+		# Mehr Siegpunkte: die Stern-Plakette leuchtet kurz auf und federt (nur Skalierung, nichts verschiebt sich).
+		if before.size() > 5 and int(sig[5]) > int(before[5]):
+			_pulse_vp(tile)
 	_place_column_prompt()
+
+
+## Siegpunkt-Plakette einer neuen Tafel kurz hervorheben (0,5 s): größer und heller, dann zurück.
+func _pulse_vp(tile: Control) -> void:
+	var plaque := tile.find_child("VpPlaque", true, false) as Control
+	if plaque == null or not is_inside_tree():
+		return
+	var tw := plaque.create_tween()
+	tw.tween_callback(func(): plaque.pivot_offset = plaque.size * 0.5)
+	tw.tween_property(plaque, "scale", Vector2.ONE * 1.3, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(plaque, "modulate", Color(1.35, 1.25, 0.9), 0.12)
+	tw.tween_property(plaque, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(plaque, "modulate", Color.WHITE, 0.38)
+	vp_pulses += 1
 
 
 ## Offene Rohstoffe: je Spieler eine feste Leiste rechts neben der Tafel (wandert mit der Tafel am Zug ein Stück

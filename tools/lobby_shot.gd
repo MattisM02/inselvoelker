@@ -19,6 +19,13 @@ func _ready() -> void:
 	if _lang != "":
 		preload("res://scripts/core/i18n.gd").apply(_lang)
 	await _frames(20)
+	if "--menu" in OS.get_cmdline_user_args():
+		await _frames(40)
+		get_viewport().get_texture().get_image().save_png(_out)
+		var menu = main.get("_menu_layer").get_child(0)
+		print("MENU_SHOT ", _out, " Einträge ", menu.items().size(), " Knopf ", menu._buttons[0].size, " min ", menu._buttons[0].custom_minimum_size)
+		Audio.quit_game(0)
+		return
 	main._show_lobby()
 	await _frames(20)
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")

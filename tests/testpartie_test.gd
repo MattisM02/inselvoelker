@@ -301,6 +301,8 @@ func test_full_game() -> void:
 	check(not gs.game.turn_order.is_empty() and gs.game.start_round >= 1, "Startwurf hat die Reihenfolge bestimmt")
 	eq(bot_turns.size(), 2, "beide Bots waren am Zug")
 	check(saw_human_main, "Mensch war am Zug")
+	# Ab der zweiten Siedlung kommt jeder Siegpunkt mit kurzem Aufleuchten der Stern-Plakette.
+	check(gs.hud.vp_pulses >= 8, "Siegpunkt-Plakette leuchtet bei Punktgewinn auf (%d×)" % gs.hud.vp_pulses)
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
 	check(gs.in_finale() and gs.view.highlight_count() >= 2, "Siegpause hebt die Gebäude des Siegers hervor")
 	await frames(2)
