@@ -72,6 +72,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
+		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -875,6 +876,113 @@ func test_storm_must_move() -> void:
 		while g3.phase == Game.Phase.STEAL:
 			bot.step(g3)
 	eq(moves, 30, "Bot hat jedes Mal versetzt")
+
+
+## Regel aus SPEC.md, unabhängig vom Spielcode: höchstens so viele Karten behält man bei einer 7 ohne Abwurf.
+const SEVEN_KEEP := {"handelsliga": 6, "seefahrerbund": 10}
+
+
+## Lange Bot-Partien (alle Völker, alle Sitzplätze, mit Laden mitten im Abwurf): Bei jeder 7 hat
+## jeder Spieler danach genau so viele Karten, wie die Regel verlangt – egal wer würfelt.
+func test_seven_discard_long_sim() -> void:
+	var sevens := 0
+	var discards := 0
+	var spared_by_people := 0
+	var bad: Array = []
+	var loads := 0
+	for gi in 16:
+		var peoples: Array = P4.duplicate()
+		for k in gi % 4:
+			peoples.push_back(peoples.pop_front())
+		if gi >= 8:
+			peoples.reverse()
+		var g = Game.new()
+		g.setup(cfg, peoples, 900 + gi)
+		g.begin_start_roll()
+		var bot = Bot.new(gi)
+		var before: Array = []
+		var seen_event := [false]
+		var peoples_now: Array = peoples  # Lambdas sehen lokale Variablen nur als Kopie: nur verändern, nie neu zuweisen.
+		var listener := func(kind, d):
+			if kind == "seven":
+				seen_event[0] = true
+				for h in d.hands:
+					var keep: int = SEVEN_KEEP.get(peoples_now[int(h.player)], 7)
+					if int(h.limit) != keep or int(h.cards) != before[int(h.player)]:
+						bad.append("Partie %d: Ereignis seven falsch %s" % [gi, str(h)])
+		g.event.connect(listener)
+		var steps := 0
+		while g.phase != Game.Phase.GAME_OVER and steps < 8000:
+			steps += 1
+			if g.phase == Game.Phase.ROLL:
+				before.clear()
+				for pl in g.players:
+					before.append(pl.card_count())
+				seen_event[0] = false
+				var r: Dictionary = g.roll()
+				if not r.ok or int(g.last_roll[0]) + int(g.last_roll[1]) != 7:
+					continue
+				sevens += 1
+				if not seen_event[0]:
+					bad.append("Partie %d: 7 ohne Ereignis seven" % gi)
+				# Jede zweite 7 mitten im Abwurf speichern und laden.
+				if g.phase == Game.Phase.DISCARD and sevens % 2 == 0:
+					var lr: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+					if lr.game == null:
+						bad.append("Partie %d: Laden im Abwurf fehlgeschlagen" % gi)
+						break
+					g.event.disconnect(listener)
+					g = lr.game
+					g.event.connect(listener)
+					loads += 1
+				var guard := 0
+				while g.phase == Game.Phase.DISCARD and guard < 10:
+					guard += 1
+					bot.step(g)
+				if g.phase != Game.Phase.MOVE_STORM:
+					bad.append("Partie %d: nach dem Abwurf Phase %d statt Sturm" % [gi, g.phase])
+				for i in g.players.size():
+					var keep: int = SEVEN_KEEP.get(g.players[i].people_id, 7)
+					var n: int = before[i]
+					var want: int = n - (n / 2 if n > keep else 0)
+					if n > keep:
+						discards += 1
+					elif n > 7 or (n == 7 and keep == 7):
+						spared_by_people += 1
+					if g.players[i].card_count() != want:
+						bad.append("Partie %d Zug %d: %s hatte %d, hat %d statt %d" % [gi, g.turn_number, g.players[i].people_id, n, g.players[i].card_count(), want])
+				continue
+			_save_drive(bot, g)
+		check(conserved(g), "Partie %d: Erhaltung" % gi)
+	eq(bad.slice(0, 5), [], "jede 7: Kartenzahl aller Spieler nach Regel (%d Fehler)" % bad.size())
+	check(sevens > 100, "genug Siebenen geprüft (%d)" % sevens)
+	check(discards > 20, "genug Abwürfe geprüft (%d)" % discards)
+	check(loads > 10, "Laden im Abwurf geprüft (%d)" % loads)
+	print("    7er: %d, Abwürfe: %d, verschont (7 Karten / Volksschwelle): %d" % [sevens, discards, spared_by_people])
+
+
+## Protokoll bei der 7: je Spieler, wie viele Karten er abwirft oder ab wann er abwerfen müsste.
+func test_seven_log_lines() -> void:
+	var GS = load("res://scripts/game/game_screen.gd")
+	var g = fresh(7)
+	g.active = BV
+	give(g, HL, arr(7, 0, 0, 0, 0))
+	give(g, BV, arr(0, 7, 0, 0, 0))
+	give(g, WL, arr(2, 2, 2, 2, 1))
+	give(g, SF, arr(0, 0, 0, 0, 9))
+	var hands: Array = []
+	g.event.connect(func(kind, d):
+		if kind == "seven":
+			hands.append_array(d.hands))
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "7 würfeln")
+	eq(hands.size(), 4, "alle Spieler im Ereignis")
+	var lines: Array = hands.map(func(h): return GS.seven_line(str(g.players[int(h.player)].people_id), h))
+	eq(lines, ["handelsliga: 7 Karten, wirft 3 ab.", "bergvolk: 7 Karten, wirft erst ab 8 ab.",
+		"waldlaeufer: 9 Karten, wirft 4 ab.", "seefahrerbund: 9 Karten, wirft erst ab 11 ab."], "Protokollzeilen")
+	eq(I18n.english("Seefahrerbund: 9 Karten, wirft erst ab 11 ab."), "Seafarers: 9 cards, only discards from 11 cards.", "englisch: verschont")
+	eq(I18n.english("Bergvolk: 9 Karten, wirft 4 ab."), I18n.english("Bergvolk") + ": 9 cards, discards 4.", "englisch: wirft ab")
+	eq(GS.seven_line("X", {"player": 0, "cards": 1, "limit": 7, "discard": 0}), "X: 1 Karte, wirft erst ab 8 ab.", "Einzahl")
 
 
 func test_seven_single_victim_and_no_cards() -> void:
@@ -1890,25 +1998,19 @@ func test_options_list() -> void:
 	eq(o.current_row(), "hold_to_show", "vierte Zeile")
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
+	# Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht in den Optionen.
+	check(not ("board" in o.rows) and not ("bot_speed" in o.rows), "Optionen ohne Brettgröße und Tempo")
+	check(not ("quit" in o.rows) and not ("credits" in o.rows), "ohne Beenden; Mitwirkende nur in den Optionen des Hauptmenüs")
 	o.handle(&"down")
-	o.handle(&"right")
-	eq(o.values.board, "gross", "Brett weiter")
-	o.handle(&"left")
-	o.handle(&"left")
-	eq(o.values.board, "riesig", "Brett rückwärts im Kreis")
-	o.handle(&"down")
-	eq(o.current_row(), "bot_speed", "Zeile Tempo der Computer")
-	o.handle(&"left")
-	eq(o.values.bot_speed, "slow", "Tempo: links = langsamer")
-	eq(o.value_text("bot_speed"), "⯇ Langsam ⯈", "Tempo als Wort")
-	for k in 6:
+	eq(o.current_row(), "keys", "nach den Karten: Tastenbelegung")
+	for k in 5:
 		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
 	eq(got.size(), 1, "Zurück schließt")
 	if got.size() == 1:
 		var want := Settings.defaults()
-		want.merge({"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "riesig", "bot_speed": "slow"}, true)
+		want.merge({"music": 0, "sfx": 5, "open_res": true, "hold_to_show": true, "board": "standard"}, true)
 		eq(got[0], want, "Werte beim Schließen")
 	o.handle(&"back")
 	eq(got.size(), 2, "B schließt ebenfalls")
@@ -3494,7 +3596,7 @@ func test_fx() -> void:
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
 
-	# Würfel-Bühne: „X + Y = Z“, Plakette, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
+	# Würfel-Bühne: keine Summen-Tafel, Plakette sofort, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
 	var done := [0]
 	fx.yield_done.connect(func(): done[0] += 1)
@@ -3513,11 +3615,10 @@ func test_fx() -> void:
 	g.event.emit("produced", {"gains": gains2})
 	check(seq.busy, "Sequenz läuft")
 	eq(stg.who_text(), "", "Bühne: Banner weicht der Summe")
-	eq(stg.sum_text(), "1 + 1 = %d" % num, "Bühne: Summe groß als X + Y = Z")
+	eq(stg.pin_text(), "%d" % num, "Bühne: keine Summen-Tafel, Augen sofort klein in der Ecke")
 	check(seq._hits.has(hi), "Sequenz: getroffenes Feld erkannt")
 	_fx_run(fx, float(d.sum) * 0.5)
 	eq(seq._marks.size(), 0, "Sequenz: erst die Summe, noch kein Leuchten")
-	eq(stg.pin_text(), "", "Bühne: Plakette erst nach der Summe")
 	_fx_run(fx, float(d.sum) * 0.5 + float(d.to_pin) + 0.1)
 	eq(stg.pin_text(), "%d" % num, "Bühne: kleine Würfelanzeige mit Summe")
 	check(seq._marks.size() >= 1, "Sequenz: erstes Feld leuchtet")
@@ -4363,12 +4464,15 @@ func test_bot_fair_trade() -> void:
 func test_menu_release() -> void:
 	var MM = load("res://scripts/ui/main_menu.gd")
 	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
-	check("test" in ids.call(), "Quellordner (Debug): Testpartie im Menü")
-	MM.force_release = true
+	# Mattis 18.12.: Testpartie nur mit --dev, auch nicht mehr automatisch beim Start aus dem Quellordner.
+	check(not ("test" in ids.call()), "ohne --dev: keine Testpartie (auch im Quellordner)")
+	MM.force_dev = true
+	check("test" in ids.call(), "mit --dev: Testpartie im Menü")
+	MM.force_dev = false
 	var rel: Array = ids.call()
-	MM.force_release = false
-	check(not ("test" in rel), "Exportiertes Spiel: keine Testpartie")
-	check("duo" in rel and "quick" in rel and "tutorial" in rel, "Exportiertes Spiel: Zu zweit, Schnelles Spiel, Anleitung bleiben")
+	for gone in ["continue", "quick", "duo", "credits", "play"]:
+		check(not (gone in rel), "Hauptmenü ohne „%s“" % gone)
+	eq(rel.filter(func(i): return i != "load"), ["new", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, (Spiel laden,) Anleitung, Optionen | Spiel beenden")
 
 
 func test_credits() -> void:

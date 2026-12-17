@@ -1,21 +1,22 @@
 extends RefCounted
 ## Würfel-Sequenz nach der Landung (Teil von fx.gd, läuft in dessen Takt und ruht unter Abdeckbildern).
 ## Zeichnet über die Bühne (roll_stage.gd) und das Brett:
-##   1. ZAHL: „X + Y = Z“ groß über dem Brett, dann wandert die Zahl als Plakette „Gewürfelt: Z“ nach oben (sum, to_pin)
+##   1. ZAHL: keine große Summen-Tafel; die Augen stehen sofort klein in der Würfelanzeige oben rechts,
+##      dann eine kurze Pause (sum + to_pin), in der man die gelandeten Würfel auf dem Brett sieht
 ##   2. FOLGEN: die getroffenen Felder leuchten nacheinander auf (per_hex je Feld); je Karte fliegt ein Rohstoff in
 ##      einem Bogen vom Feld über das begünstigte Gebäude zur Münze des Spielers (eigene Hand unten oder offene
 ##      Leiste); dort zählt die Zahl genau beim Ankommen hoch, daneben steht „+N Symbol“. Das Sturmfeld bleibt
 ##      dunkel mit dem Hinweis „kein Ertrag – Sturm“ (Waldläufer ernten dort trotzdem ihr Passiv).
-## Angezeigte Zahlen: pending() meldet, was noch nicht angekommen ist; die Anzeige zieht es vom Spielstand ab.
-## Es fliegen genau so viele Karten, wie die Spiellogik verteilt hat (fx.production_jobs).
 ##   3. Tafel „Ertrag dieser Runde“ (bei 7: Sturm-Tafel mit allen, die abwerfen müssen). Sie bleibt stehen, bis
 ##      der aktive Spieler bestätigt (confirm); Computer bestätigen nach auto_confirm Sekunden von selbst.
 ## A während der Animation: erst schneller, dann direkt zur Tafel. Dauer aus balance.json, dice.yield.
+## Angezeigte Zahlen: pending() meldet, was noch nicht angekommen ist; die Anzeige zieht es vom Spielstand ab.
+## Es fliegen genau so viele Karten, wie die Spiellogik verteilt hat (fx.production_jobs).
 
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
-const DEFAULTS := {"sum": 1.5, "to_pin": 0.5, "per_hex": 1.3, "settle": 0.5}
+const DEFAULTS := {"sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5}
 const LIFT := 0.14
 const GLOW := Color("#ffd75e")
 const DIM := Color("#2a2f3a")

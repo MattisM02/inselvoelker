@@ -263,7 +263,13 @@ func _begin() -> void:
 	_advance()
 
 
+## Auf dem Brett: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board).
+func _enter_tree() -> void:
+	ControllerType.on_board = not is_paused()
+
+
 func _exit_tree() -> void:
+	ControllerType.on_board = false
 	if Audio.quiet_accept == _accept_throws_dice:
 		Audio.quiet_accept = Callable()
 	if InputRouter.pressed.is_connected(_on_pressed):
@@ -302,6 +308,14 @@ func device_text(p: int) -> String:
 
 func _name(p: int) -> String:
 	return game.players[p].display_name() if p >= 0 else "niemand"
+
+
+## Protokollzeile zu einem Spieler bei einer 7 (h aus dem Ereignis „seven“: player, cards, limit, discard).
+static func seven_line(who: String, h: Dictionary) -> String:
+	var cards := UiTheme.cards(int(h.cards))
+	if int(h.discard) > 0:
+		return "%s: %s, wirft %d ab." % [who, cards, int(h.discard)]
+	return "%s: %s, wirft erst ab %d ab." % [who, cards, int(h.limit) + 1]
 
 
 func _device_owns(p: int, device: int) -> bool:
@@ -1880,6 +1894,7 @@ func is_paused() -> bool:
 func open_pause(device: int) -> void:
 	if is_paused():
 		return
+	ControllerType.on_board = false
 	_pause_device = device
 	Audio.play("pause", -8.0)
 	_pause_layer = CanvasLayer.new()
@@ -1920,13 +1935,11 @@ func _set_calm(v: float) -> void:
 
 
 ## Optionen aus dem Pausemenü sofort anwenden (Lautstärke wendet die Optionsliste selbst an).
-## Brettgröße ist nur eine Vorgabe für neue Partien; die Testpartie behält ihr eigenes Tempo.
+## Brettgröße und Tempo der Computer werden in der Lobby gewählt und gelten für die ganze Partie.
 func apply_settings(values: Dictionary) -> void:
 	settings = values
 	options["open_res"] = bool(values.get("open_res", true))
 	options["hold_to_show"] = bool(values.get("hold_to_show", false))
-	if not options.get("test", false):
-		options["speed"] = str(values.get("bot_speed", "normal"))
 	hud.open_res = options.open_res
 	if view:
 		view.set_piece_symbols(bool(values.get("piece_symbols", false)))
@@ -1938,6 +1951,7 @@ func apply_settings(values: Dictionary) -> void:
 func close_pause() -> void:
 	if is_paused():
 		Audio.play("pause", -10.0, 0.9)
+	ControllerType.on_board = is_inside_tree()
 	_pause_device = NO_DEVICE
 	if is_instance_valid(_pause_layer):
 		_pause_layer.queue_free()
@@ -1977,9 +1991,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"history":
 		toggle_history(device)
 		return
-	# Esc: zurück, wo „zurück“ etwas tut, sonst Pause (wie Tab).
-	if device == InputRouter.KEYBOARD and cmd == &"back" and InputRouter.last_key == KEY_ESCAPE \
-			and not _back_has_effect(device):
+	# Esc öffnet im Spiel immer die Pause (wie Tab/+; Mattis 18.12.). Zurück auf der Tastatur: Rücktaste.
+	if InputRouter.is_escape(device, cmd) and mode != "lost" and mode != "gameover":
 		cmd = &"start"
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
@@ -2069,22 +2082,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			# Nur der aktive Spieler würfelt.
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				_throw()
-
-
-## true, wenn B für dieses Gerät gerade etwas bewirkt (Tafel schließen, Auswahl abbrechen, Zug zurücknehmen).
-func _back_has_effect(device: int) -> bool:
-	match mode:
-		"offer":
-			return _device_owns(mode_player, device)
-		"board":
-			return _device_owns(mode_player, device) and _board_back.is_valid()
-		"widget":
-			if not _device_owns(mode_player, device) or not _widget:
-				return false
-			return game.can_undo() if _widget == _main_bar else true
-		"debug":
-			return device == _debug_device
-	return false
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
@@ -2339,7 +2336,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
-			# Mit Würfel-Sequenz zeigt die Bühne die Summe groß; ohne (schnelle Tests) kurz an den Würfeln.
+			# Mit Würfel-Sequenz zeigt die Bühne die Augen klein oben rechts; ohne (schnelle Tests) kurz an den Würfeln.
 			if hud and (fx == null or fx.yield_seq.scale <= 0.0):
 				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), 1.0)
 		"start_rolled":
@@ -2375,8 +2372,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s baut %s." % [_name(d.player), what]
 			if d.has("gained") and Res.total(d.gained) > 0:
 				text += " Erhält %s." % Res.describe(d.gained)
-		"discard_needed":
-			text = "Eine 7! Abwerfen müssen: %s." % ", ".join(d.players.map(func(i): return _name(i)))
+		"seven":
+			# Bei jeder 7 im Protokoll: wer wie viele Karten abwirft und bei wem nichts passiert (und warum).
+			if hud:
+				var turn_no := int(game.turn_number)
+				hud.add_log("Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.", int(game.active), turn_no, kind)
+				for h in d.hands:
+					hud.add_log(seven_line(_name(int(h.player)), h), int(h.player), turn_no, kind)
 		"discarded":
 			text = "%s wirft %d Karten ab." % [_name(d.player), d.count]
 		"storm":

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Bühne für den Würfelwurf (Teil von fx.gd, im Effekt-Layer; ruht und verschwindet unter Abdeckbildern):
 ##   WER:    Banner „Name würfelt“ mit Wappen in Volksfarbe
-##   ZAHL:   „X + Y = Z“ groß über dem Brett, dann als Plakette „Gewürfelt: Z“ unter die Aufforderung (bis Zugende)
+##   ZAHL:   kleine Würfelanzeige mit Summe oben rechts (bis Zugende), keine große Summen-Tafel
 ##   FOLGEN: Hinweis am blockierten Sturmfeld, Tafel „Ertrag dieser Runde“ bzw. Sturm-Tafel, bis bestätigt
 ## Die Abfolge steuert yield_fx.gd; game_screen ruft show_who/hide_who.
 
@@ -26,10 +26,6 @@ var started := {}  # Zähler für Tests
 
 var _who: Control
 var _who_player := -1
-var _sum_panel: Control
-var _sum_t := -1.0  # Zeit seit show_sum; < 0 = keine Summe unterwegs
-var _sum_hold := 1.5
-var _sum_fly := 0.5
 var _pin: Control
 var _pin_label: Label
 var _pin_value := 0
@@ -172,33 +168,13 @@ func _place_top(c: Control, y: float) -> void:
 
 # --- ZAHL -------------------------------------------------------------------------------
 
-## „X + Y = Z“ groß über dem Brett; nach hold Sekunden fliegt die Zahl in fly Sekunden zur Plakette.
-func show_sum(d1: int, d2: int, sum: int, p: int, hold: float, fly: float) -> void:
+## Keine große Summen-Tafel mehr (Mattis 18.12.2026): die Augen stehen sofort klein in der Plakette.
+func show_sum(d1: int, d2: int, sum: int, _p: int, _hold: float, _fly: float) -> void:
 	hide_who()
-	clear_pin()
-	if is_instance_valid(_sum_panel):
-		_sum_panel.queue_free()
 	_count("sum")
-	var border: Color = STORM_RED if sum == 7 else fx._color(p)
-	var panel := _panel(border, 6)
-	var l := _title_label("%d + %d = %d" % [d1, d2, sum], 72, STORM_RED.lightened(0.5) if sum == 7 else UiTheme.PARCHMENT)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	panel.add_child(l)
-	_root().add_child(panel)
-	_sum_panel = panel
-	_sum_t = 0.0
-	_sum_hold = hold
-	_sum_fly = fly
 	_pin_value = sum
 	_pin_dice = [d1, d2]
-	panel.scale = Vector2.ONE * 0.6
-	_center(panel)
-	if hold + fly <= 0.0:
-		_finish_sum()
-
-
-func sum_text() -> String:
-	return (_sum_panel.get_child(0) as Label).text if is_instance_valid(_sum_panel) else ""
+	show_pin(sum)
 
 
 func _center(c: Control) -> void:
@@ -206,14 +182,6 @@ func _center(c: Control) -> void:
 	c.size = sz
 	c.pivot_offset = sz * 0.5
 	c.position = Vector2(_board_center_x() - sz.x * 0.5, _vp().y * 0.42 - sz.y * 0.5)
-
-
-func _finish_sum() -> void:
-	if is_instance_valid(_sum_panel):
-		_sum_panel.queue_free()
-	_sum_panel = null
-	_sum_t = -1.0
-	show_pin(_pin_value)
 
 
 ## Kleine Würfelanzeige oben rechts in der Ecke (über dem Meer, nie über dem Brett): zwei Würfel mit den Augen
@@ -421,23 +389,6 @@ func update(delta: float) -> bool:
 	if is_instance_valid(_who):
 		_who.scale = _who.scale.lerp(Vector2.ONE * float(_who.get_meta("fit", 1.0)), 0.2)
 		_place_top(_who, PIN_Y + 4.0)
-	if _sum_t >= 0.0 and is_instance_valid(_sum_panel):
-		_sum_t += delta
-		if _sum_t < _sum_hold:
-			_sum_panel.scale = _sum_panel.scale.lerp(Vector2.ONE, 0.25)
-			_center(_sum_panel)
-		else:
-			# Zur Plakette hinauf: kleiner werden und nach oben gleiten.
-			var k := clampf((_sum_t - _sum_hold) / maxf(0.05, _sum_fly), 0.0, 1.0)
-			var e := k * k * (3.0 - 2.0 * k)
-			var sz := _sum_panel.size
-			var from := Vector2(_board_center_x() - sz.x * 0.5, _vp().y * 0.42 - sz.y * 0.5)
-			# Ziel: die kleine Würfelanzeige oben rechts.
-			var to := _pin_pos(Vector2(PIN_DIE * 3.0, PIN_DIE)) - sz * 0.5 * (1.0 - 0.2) + Vector2(PIN_DIE * 1.5, PIN_DIE * 0.5)
-			_sum_panel.position = from.lerp(to, e)
-			_sum_panel.scale = Vector2.ONE * lerpf(1.0, 0.2, e)
-			if k >= 1.0:
-				_finish_sum()
 	if is_instance_valid(_pin):
 		_place_pin()
 	for n in _notes:
@@ -464,8 +415,6 @@ func clear_sequence() -> void:
 	hide_frame()
 	hide_table()
 	clear_notes()
-	if _sum_t >= 0.0:
-		_finish_sum()
 
 
 ## Kleiner Würfel (fünf Augen) für die Plakette.

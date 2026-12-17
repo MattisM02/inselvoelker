@@ -84,6 +84,8 @@ const PRIMARY := {
 	&"accept": KEY_ENTER, &"back": KEY_ESCAPE, &"x": KEY_X, &"y": KEY_Y, &"start": KEY_TAB,
 	&"lb": KEY_Q, &"rb": KEY_E, &"lt": KEY_H, &"rt": KEY_N,
 }
+## Reine Umschalttasten: zählen nicht als „beliebige Taste“.
+const MODIFIER_KEYS: Array = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK]
 ## Tasten, die nie neu belegt werden können.
 const FIXED_KEYS: Array = [KEY_ESCAPE]
 ## Gültige Belegung: Taste -> Befehl (Grundbelegung KEYS plus geänderte Haupttasten).
@@ -93,6 +95,12 @@ var _capture := Callable()
 
 
 ## Geänderte Haupttasten {Befehl (String): Keycode} anwenden (aus den Optionen; leer = Grundbelegung).
+## Kam dieses „Zurück“ von der Esc-Taste? Im Spiel öffnet Esc immer die Pause (Mattis 18.12.2026);
+## in Menüs und Tafeln bleibt Esc „Zurück“.
+func is_escape(device: int, cmd: StringName) -> bool:
+	return device == KEYBOARD and cmd == &"back" and last_key == KEY_ESCAPE
+
+
 func set_key_bindings(bind: Dictionary) -> void:
 	keys = keymap(bind)
 	var shown := {}
@@ -309,6 +317,11 @@ func _input(event: InputEvent) -> void:
 			cb.call(KEY_NONE if code in FIXED_KEYS else code)
 			return
 		if not keys.has(code):
+			# Taste ohne Befehl (Buchstabe, F-Taste …): zählt wie beim Controller als „beliebige Taste“
+			# (Lobby-Beitritt). Reine Umschalt-/Strg-/Alt-Tasten und Kombinationen (Alt+Tab) nicht.
+			if event.pressed and not event.echo and not (event.alt_pressed or event.ctrl_pressed or event.meta_pressed) \
+					and code not in MODIFIER_KEYS:
+				any_button.emit(KEYBOARD)
 			return
 		var cmd: StringName = keys[code]
 		if event.pressed:

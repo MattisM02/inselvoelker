@@ -1,20 +1,19 @@
 extends Control
-## Titel und Hauptmenü (Designkonzept v2): Schriftzug, Knöpfe Spielen · Schnelles Spiel · Anleitung ·
-## Optionen · Testpartie. Schnelles Spiel: sofort gegen 3 Computer (Mittel) auf dem Standardbrett.
-## Testpartie: ein Gerät allein gegen Computergegner, zu zweit an einem Gerät oder reihum für alle Plätze
-## (test_setup.gd); „Zu zweit an einem Controller“ öffnet dieselbe Tafel im Modus „duo“.
-## Beenden steht unter Optionen. Fokus startet auf „Spielen“: Spielen ist ein einziger Tastendruck.
-## Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät zu einem Platz).
-## Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
+## Titel und Hauptmenü (Mattis 18.12.2026): Schriftzug, darunter Neues Spiel · Spiel laden (nur mit
+## Spielständen) · Anleitung und in einer Zeile nebeneinander Optionen | Spiel beenden. Hoch/Runter wechselt
+## die Zeile, Links/Rechts in der unteren Zeile zwischen Optionen und Spiel beenden.
+## Neues Spiel öffnet zuerst die Tafel „Neues Spiel“ (Controller- und Spielerzahl, new_game_setup.gd), dann die
+## Lobby. Mitwirkende stehen in den Optionen. Testpartie nur mit Startargument --dev (test_setup.gd).
+## Fokus startet auf „Neues Spiel“. Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät
+## zu einem Platz). Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
 
-signal play_requested
-## Schnelles Spiel: Gerät, das gewählt hat.
-signal quick_requested(device: int)
+## Neues Spiel: Gerät, das „Weiter“ gedrückt hat, und {controllers, players} aus der Tafel „Neues Spiel“.
+signal new_game_requested(device: int, plan: Dictionary)
 signal tutorial_requested
 signal quit_requested
 ## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
 signal test_requested(device: int, values: Dictionary)
-## Spielstand laden (Platz 1..4): „Fortsetzen“ (jüngster Stand) oder Auswahl unter „Spiel laden“.
+## Spielstand laden (Platz 1..4): Auswahl unter „Spiel laden“.
 signal load_requested(slot: int)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
@@ -29,34 +28,36 @@ const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
+const NewGameSetup = preload("res://scripts/ui/new_game_setup.gd")
 
-## Alle Einträge; „Fortsetzen“ und „Spiel laden“ erscheinen nur, wenn es Spielstände gibt (items()).
+## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
+## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
 const ITEMS: Array = [
-	{"id": "continue", "text": "Fortsetzen"},
-	{"id": "play", "text": "Spielen"},
-	{"id": "quick", "text": "Schnelles Spiel"},
+	{"id": "new", "text": "Neues Spiel"},
 	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
-	{"id": "options", "text": "Optionen"},
-	{"id": "credits", "text": "Mitwirkende"},
 	{"id": "test", "text": "Testpartie"},
-	{"id": "duo", "text": "Zu zweit an einem Controller"},
+	{"id": "options", "text": "Optionen", "pair": true},
+	{"id": "quit", "text": "Spiel beenden", "pair": true},
 ]
+## Breite der Knopfspalte; die beiden Knöpfe der unteren Zeile teilen sie sich (mit Lücke für den Zeiger).
+const COLUMN_W := 420.0
+const PAIR_GAP := 28.0
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
 const PAGE_SHIFT := 40.0
-## Ab so vielen Einträgen (mit Spielständen) wird das Menü enger, damit es bei 1280×720 ganz ins Bild passt.
-const COMPACT_FROM := 7  # ab 7 Einträgen reicht die Höhe bei 1280×720 sonst nicht (Fußzeile unten abgeschnitten)
 
 var settings: Dictionary = Settings.defaults()
 ## Pfad für die Optionen; leer = nicht speichern (Tests).
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "options", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
+## "main", "new", "options", "credits", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
 var page := "main"
+## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
 var _buttons: Array = []
+var _rows: Array = []
 var _title_box: VBoxContainer
 var _center: CenterContainer
 var _main_box: VBoxContainer
@@ -70,27 +71,25 @@ var _last_device := InputRouter.KEYBOARD
 var _items: Array = []
 
 
-## Einträge, die gerade angezeigt werden: ohne Spielstände kein „Fortsetzen“/„Spiel laden“.
-## Testpartie nur zum Entwickeln: beim Start aus dem Quellordner (Debug-Build) oder mit --dev, nicht im
-## exportierten Spiel (Mattis 17.12.2026). force_release simuliert in Tests das exportierte Spiel.
+## Testpartie nur zum Entwickeln, mit dem Startargument --dev (Mattis 18.12.2026: nicht mehr automatisch im
+## Debug-Build, denn Mattis startet aus dem Quellordner). force_dev schaltet sie in Tests ein,
+## force_release aus.
+static var force_dev := false
 static var force_release := false
 
 
 static func dev_mode() -> bool:
 	if force_release:
 		return false
-	return OS.is_debug_build() or "--dev" in OS.get_cmdline_user_args()
+	return force_dev or "--dev" in OS.get_cmdline_user_args()
 
 
 static func items() -> Array:
 	var has_saves := SaveSlots.any()
-	var can_continue := has_saves and SaveSlots.latest() > 0
 	var dev := dev_mode()
 	return ITEMS.filter(func(it):
 		if it.id == "test":
 			return dev
-		if it.id == "continue":
-			return can_continue
 		if it.id == "load":
 			return has_saves
 		return true)
@@ -127,9 +126,8 @@ func _build_ui() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 64)
 	margin.add_theme_constant_override("margin_right", 64)
-	var compact := items().size() >= COMPACT_FROM
-	margin.add_theme_constant_override("margin_top", 18 if compact else 40)
-	margin.add_theme_constant_override("margin_bottom", 26 if compact else 36)
+	margin.add_theme_constant_override("margin_top", 40)
+	margin.add_theme_constant_override("margin_bottom", 36)
 	add_child(margin)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 6)
@@ -138,37 +136,17 @@ func _build_ui() -> void:
 	_title_box = VBoxContainer.new()
 	_title_box.add_theme_constant_override("separation", 2)
 	root.add_child(_title_box)
-	var title := UITheme.title_label("Inselvölker", 54 if compact else 72)
+	var title := UITheme.title_label("Inselvölker", 72)
 	title.add_theme_constant_override("outline_size", 14)
 	_title_box.add_child(title)
-	var ribbon := CenterContainer.new()
-	_title_box.add_child(ribbon)
-	var band := PanelContainer.new()
-	band.add_theme_stylebox_override("panel", UITheme.ribbon_box())
-	ribbon.add_child(band)
-	var sub := Label.new()
-	sub.text = "Ein Inselspiel für 3–4 Völker"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_override("font", UITheme.font_bold())
-	sub.add_theme_font_size_override("font_size", UITheme.fs(22))
-	sub.add_theme_color_override("font_color", UITheme.INK)
-	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	band.add_child(sub)
 
 	_center = CenterContainer.new()
 	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_center)
 
 	_main_box = VBoxContainer.new()
-	_main_box.add_theme_constant_override("separation", 5 if compact else 14)
-	_items = items()
-	for it in _items:
-		var b = WoodButton.new()
-		b.setup(it.id, it.text)
-		if compact:
-			b.custom_minimum_size.y = 42.0
-		_main_box.add_child(b)
-		_buttons.append(b)
+	_main_box.add_theme_constant_override("separation", 14)
+	_fill_buttons()
 
 	var hint_row := CenterContainer.new()
 	root.add_child(hint_row)
@@ -223,12 +201,11 @@ func _animate_in(w: Control) -> void:
 
 func _show_main(select := "") -> void:
 	page = "main"
-	_index = 0
+	var sel := 0
 	for i in _items.size():
 		if _items[i].id == select:
-			_index = i
-	for i in _buttons.size():
-		_buttons[i].focused = i == _index
+			sel = i
+	_focus(sel)
 	_set_widget(_main_box)
 	_title_box.modulate.a = 1.0
 	_set_hints([[&"accept", "Auswählen"]])
@@ -236,31 +213,26 @@ func _show_main(select := "") -> void:
 
 func _on_main_choice(id: String) -> void:
 	match id:
-		"play":
-			play_requested.emit()
-		"quick":
-			quick_requested.emit(_last_device)
+		"new":
+			_show_new()
+		"quit":
+			_show_quit()
 		"tutorial":
 			tutorial_requested.emit()
 		"options":
 			_show_options()
 		"test":
 			_show_test()
-		"duo":
-			_show_test("duo")
-		"continue":
-			load_requested.emit(SaveSlots.latest())
 		"load":
 			_show_load()
-		"credits":
-			_show_credits()
 
 
 ## „Spiel laden“: vier Karten; A lädt, X löscht (mit Rückfrage).
 func _show_load() -> void:
 	page = "load"
 	var v = SaveSlotsView.new()
-	v.setup("load")
+	# Auswahl auf dem jüngsten Spielstand (ersetzt das frühere „Fortsetzen“).
+	v.setup("load", SaveSlots.latest())
 	v.chosen.connect(func(slot: int): load_requested.emit(slot))
 	v.closed.connect(func(): _rebuild_main("load"))
 	_set_widget(v)
@@ -280,28 +252,71 @@ func show_overwrite(on_chosen: Callable) -> void:
 
 ## Knöpfe neu aufbauen (Spielstände können gelöscht worden sein), dann Hauptseite.
 func _rebuild_main(select := "") -> void:
-	for b in _buttons:
-		b.queue_free()
+	for c in _main_box.get_children():
+		_main_box.remove_child(c)
+		c.queue_free()
 	_buttons.clear()
-	_items = items()
-	for it in _items:
-		var b = WoodButton.new()
-		b.setup(it.id, it.text)
-		_main_box.add_child(b)
-		_buttons.append(b)
+	_rows.clear()
+	_fill_buttons()
 	_show_main(select)
 
 
-## Testpartie-Tafel; mode „duo“ = Schnellstart zu zweit an einem Controller (Völker und Computer wählbar).
-func _show_test(mode := "") -> void:
+## Knöpfe in _main_box anlegen: je Eintrag eine Zeile, Einträge mit "pair" zusammen in einer Zeile.
+func _fill_buttons() -> void:
+	_items = items()
+	var pair_row: HBoxContainer = null
+	for it in _items:
+		var b = WoodButton.new()
+		b.setup(it.id, it.text)
+		_buttons.append(b)
+		if it.get("pair", false):
+			if pair_row == null:
+				pair_row = HBoxContainer.new()
+				pair_row.name = "pair_row"
+				pair_row.add_theme_constant_override("separation", int(PAIR_GAP))
+				_main_box.add_child(pair_row)
+				_rows.append([])
+			b.custom_minimum_size.x = (COLUMN_W - PAIR_GAP) * 0.5
+			pair_row.add_child(b)
+			_rows[-1].append(_buttons.size() - 1)
+		else:
+			b.custom_minimum_size.x = COLUMN_W
+			_main_box.add_child(b)
+			_rows.append([_buttons.size() - 1])
+
+
+## Zeile und Spalte des markierten Knopfs.
+func _row_col() -> Vector2i:
+	for r in _rows.size():
+		var c: int = _rows[r].find(_index)
+		if c >= 0:
+			return Vector2i(r, c)
+	return Vector2i.ZERO
+
+
+func _focus(i: int) -> void:
+	_index = i
+	for j in _buttons.size():
+		_buttons[j].focused = j == _index
+
+
+## Neues Spiel: Controller- und Spielerzahl wählen, dann weiter in die Lobby.
+func _show_new() -> void:
+	page = "new"
+	var t = NewGameSetup.new()
+	t.setup(InputRouter.connected_joypads().size())
+	t.closed.connect(func(): _show_main("new"))
+	t.start_requested.connect(func(values: Dictionary): new_game_requested.emit(_last_device, values))
+	_set_widget(t)
+	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
+
+
+## Testpartie-Tafel (nur mit --dev).
+func _show_test() -> void:
 	page = "test"
 	var t = TestSetup.new()
-	var start: Dictionary = test_values.duplicate()
-	if mode != "":
-		start.mode = mode
-		start.opponents = clampi(int(start.get("opponents", 2)), 1, 2)
-	t.setup(start)
-	t.closed.connect(func(): _show_main("duo" if mode == "duo" else "test"))
+	t.setup(test_values.duplicate())
+	t.closed.connect(func(): _show_main("test"))
 	t.start_requested.connect(func(values: Dictionary):
 		test_values = values
 		test_requested.emit(_last_device, values))
@@ -309,28 +324,31 @@ func _show_test(mode := "") -> void:
 	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
 
 
-func _show_options() -> void:
+func _show_options(select := "") -> void:
 	page = "options"
 	var o = OptionsList.new()
-	o.show_quit = true
+	o.show_credits = true
 	o.kind = _kind
 	o.save_path = settings_path
 	o.setup(settings)
+	if select != "":
+		o._index = maxi(0, o.rows.find(select))
+		o._render()
 	o.closed.connect(func(values: Dictionary):
 		settings = values
 		_show_main("options"))
-	o.quit_requested.connect(func(values: Dictionary):
+	o.credits_requested.connect(func(values: Dictionary):
 		settings = values
-		_show_quit())
+		_show_credits())
 	_set_widget(o)
 	_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
 
 
-## Abspann „Mitwirkende“: läuft von selbst; A oder B führt zurück.
+## Abspann „Mitwirkende“ (aus den Optionen): läuft von selbst; A oder B führt zurück in die Optionen.
 func _show_credits() -> void:
 	page = "credits"
 	var c = CreditsView.new()
-	c.closed.connect(func(): _show_main("credits"))
+	c.closed.connect(func(): _show_options("credits"))
 	_set_widget(c)
 	_set_hints([[&"up", "Blättern"], [&"back", "Zurück"]])
 
@@ -345,8 +363,8 @@ func _show_quit() -> void:
 		if id == "yes":
 			quit_requested.emit()
 		else:
-			_show_options())
-	m.cancelled.connect(_show_options)
+			_show_main("quit"))
+	m.cancelled.connect(func(): _show_main("quit"))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
@@ -379,9 +397,7 @@ func handle_pointer(pos: Vector2) -> void:
 	for i in _buttons.size():
 		if Pointer.over(_buttons[i], pos):
 			if i != _index:
-				_index = i
-				for j in _buttons.size():
-					_buttons[j].focused = j == _index
+				_focus(i)
 			InputRouter.claim_pointer()
 			return
 
@@ -404,9 +420,16 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		return
 	match cmd:
 		&"up", &"down":
-			_index = wrapi(_index + (1 if cmd == &"down" else -1), 0, _buttons.size())
-			for i in _buttons.size():
-				_buttons[i].focused = i == _index
+			# Zeilenweise; in der Paarzeile bleibt die Spalte, darüber gibt es nur eine.
+			var rc := _row_col()
+			var r := wrapi(rc.x + (1 if cmd == &"down" else -1), 0, _rows.size())
+			var row: Array = _rows[r]
+			_focus(row[mini(rc.y, row.size() - 1)])
+		&"left", &"right":
+			var rc := _row_col()
+			var row: Array = _rows[rc.x]
+			if row.size() > 1:
+				_focus(row[wrapi(rc.y + (1 if cmd == &"right" else -1), 0, row.size())])
 		&"accept", &"start":
 			_buttons[_index].press()
 			_on_main_choice(_buttons[_index].id)

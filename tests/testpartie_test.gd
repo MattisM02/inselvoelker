@@ -24,6 +24,8 @@ var _main: Node
 
 func _ready() -> void:
 	var saves := TestSaves.isolate("testpartie_saves")
+	# Testpartie steht nur mit --dev im Hauptmenü.
+	load("res://scripts/ui/main_menu.gd").force_dev = true
 	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
 	load("res://scripts/core/player_names.gd").path = ""
 	if "--only-duo" in OS.get_cmdline_user_args():
@@ -46,7 +48,7 @@ func _ready() -> void:
 	await test_duo_cover_summary()
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
-	await test_quick_game()
+	await test_new_game_flow()
 	await test_tutorial_lesson2()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
@@ -189,7 +191,42 @@ func test_lobby_bots() -> void:
 	for s in lobby.get_seats():
 		eq(str(s.get("level", "")), "medium", "add_bot ohne Gerät: bereit mit Stufe Mittel")
 	_test_bots_keep_human_people(lobby)
+	_test_keyboard_join_any_key(lobby)
 	lobby.queue_free()
+
+
+## Mattis 18.12.: In der Lobby lässt jede Taste der Tastatur (außer Esc/Zurück) die Tastatur beitreten,
+## genau wie beim Controller – nicht nur Enter.
+func _test_keyboard_join_any_key(lobby) -> void:
+	for code in [KEY_K, KEY_F, KEY_1, KEY_RIGHT, KEY_W, KEY_SPACE, KEY_H, KEY_TAB, KEY_Q, KEY_X]:
+		lobby.reset()
+		lobby._started = false
+		_key(code)
+		eq(lobby._seats.size(), 1, "Taste %s lässt die Tastatur beitreten" % OS.get_keycode_string(code))
+		if lobby._seats.size() == 1:
+			eq(lobby._seats[0].device, KB, "Taste %s: Platz gehört der Tastatur" % OS.get_keycode_string(code))
+	lobby.reset()
+	lobby._started = false
+	_key(KEY_SHIFT)
+	eq(lobby._seats.size(), 0, "Umschalttaste allein tritt nicht bei")
+	_key(KEY_ESCAPE)
+	eq(lobby._seats.size(), 0, "Esc (Zurück) tritt nicht bei")
+	_key(KEY_BACKSPACE)
+	eq(lobby._seats.size(), 0, "Rücktaste (Zurück) tritt nicht bei")
+	_key(KEY_K)
+	_key(KEY_L)
+	eq(lobby._seats.size(), 1, "weitere Taste belegt keinen zweiten Platz")
+	lobby.reset()
+
+
+## Echten Tastendruck (und Loslassen) durch InputRouter schicken.
+func _key(code: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = down
+		InputRouter._input(e)
 
 
 ## Mattis 18.12.: Computer nehmen nie das Volk eines Menschen, auch nicht, solange dieser noch nicht bereit
@@ -383,16 +420,22 @@ func test_debug_win_and_hotseat() -> void:
 	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
 	press(&"accept")
 	check(not gs.hud.is_history_open(), "A schließt den Verlauf")
-	# Esc: Pause, wo „zurück“ nichts tut; in der Pause wieder zurück ins Spiel.
+	# Esc öffnet im Spiel immer die Pause (Mattis 18.12.) und schließt sie wieder; Zurück = Rücktaste.
+	var CT = load("res://scripts/ui/controller_type.gd")
+	check(CT.on_board, "auf dem Brett: Tastenbilder Esc = Pause")
+	eq(CT.key_label(&"start"), "Esc", "Tastenbild Pause auf dem Brett: Esc")
+	eq(CT.key_label(&"back"), "⌫", "Tastenbild Zurück auf dem Brett: Rücktaste")
 	InputRouter.last_key = KEY_ESCAPE
-	if not gs._back_has_effect(KB):
-		press(&"back")
-		check(gs.is_paused(), "Esc öffnet die Pause")
-		press(&"back")
-		check(not gs.is_paused(), "Esc in der Pause: weiter")
-		InputRouter.last_key = KEY_BACKSPACE
-		press(&"back")
-		check(not gs.is_paused(), "Rücktaste öffnet keine Pause")
+	press(&"back")
+	check(gs.is_paused(), "Esc öffnet die Pause")
+	check(not CT.on_board, "in der Pause: Esc = Zurück")
+	eq(CT.key_label(&"back"), "Esc", "Tastenbild Zurück in der Pause: Esc")
+	press(&"back")
+	check(not gs.is_paused(), "Esc in der Pause: weiter")
+	check(CT.on_board, "nach der Pause wieder auf dem Brett")
+	InputRouter.last_key = KEY_BACKSPACE
+	press(&"back")
+	check(not gs.is_paused(), "Rücktaste öffnet keine Pause")
 	InputRouter.last_key = KEY_NONE
 	# Optionen aus dem Pausemenü wirken sofort.
 	var open_was: bool = gs.hud.open_res
@@ -915,44 +958,48 @@ func test_duo_build_and_lobby() -> void:
 	check(int(t.values.opponents) in [1, 2], "zu zweit: 1 oder 2 Computer")
 	t.free()
 
-	# Lobby: ein Gerät legt mit Hoch einen weiteren Menschenplatz an, Runter nimmt ihn wieder weg.
+	# Lobby nach „Neues Spiel“ mit 1 Controller und 2 Spielern: zwei Plätze am selben Gerät, die nacheinander
+	# wählen (erster offener Platz).
 	var lobby = LobbyScript.new()
 	add_child(lobby)
 	var started := []
 	lobby.start_requested.connect(func(s2, _o): started.append(s2))
-	lobby.handle_pressed(0, &"accept")
-	# Noch nicht bereit: ⯅ öffnet die Namenstafel (statt eines weiteren Menschen); Name tippen und übernehmen.
+	lobby.apply_plan(1, 2, 0)
+	eq(lobby._seats.size(), 2, "Plan 1 Controller / 2 Spieler: zwei Plätze gleich belegt")
+	check(lobby._seats[0].device == 0 and lobby._seats[1].device == 0, "beide Plätze am Gerät, das „Weiter“ drückte")
+	# Noch nicht bereit: ⯅ öffnet die Namenstafel; Name tippen und übernehmen.
 	lobby.handle_pressed(0, &"up")
-	eq(lobby._seats.size(), 1, "erst bereit melden, dann weiterer Mensch")
 	check(lobby.is_naming(), "⯅ öffnet die Namenstafel")
 	eq(lobby.seat_name(0), "Spieler 1", "Vorschlag Spieler 1")
 	lobby.handle_pressed(1, &"accept")
-	eq(lobby._seats.size(), 1, "anderes Gerät wartet, solange die Tafel offen ist")
+	eq(lobby._seats.size(), 2, "anderes Gerät wartet, solange die Tafel offen ist")
 	for k in "Anna":
 		lobby._editor.press(k)
 	lobby.handle_pressed(0, &"start")
 	check(not lobby.is_naming(), "Start übernimmt den Namen")
 	eq(lobby.seat_name(0), "Anna", "Name in der Lobby")
 	lobby.handle_pressed(0, &"up")
-	lobby.handle_pressed(0, &"back")
-	lobby.handle_pressed(0, &"back")
-	lobby.handle_pressed(0, &"back")
-	lobby.handle_pressed(0, &"back")
-	lobby.handle_pressed(0, &"back")
+	for k in 5:
+		lobby.handle_pressed(0, &"back")
 	check(not lobby.is_naming(), "B auf leerem Feld schließt ohne Änderung")
 	eq(lobby.seat_name(0), "Anna", "abgebrochen: Name bleibt")
 	lobby.handle_pressed(0, &"accept")
-	lobby.handle_pressed(0, &"up")
-	eq(lobby._seats.size(), 2, "zweiter Menschenplatz am selben Controller")
-	eq(lobby._seats[1].device, 0, "gleiches Gerät")
+	check(lobby._seats[0].locked and not lobby._seats[1].locked, "A meldet den ersten Platz bereit")
 	var idx_before: int = lobby._seats[1].idx
 	lobby.handle_pressed(0, &"right")
-	check(lobby._seats[1].idx != idx_before and lobby._seats[0].locked, "Links/Rechts wählt das Volk des neuen Platzes")
-	lobby.handle_pressed(0, &"down")
-	eq(lobby._seats.size(), 1, "Runter entfernt den zweiten Menschen")
-	lobby.handle_pressed(0, &"up")
+	check(lobby._seats[1].idx != idx_before, "Links/Rechts wählt danach das Volk des zweiten Platzes")
 	lobby.handle_pressed(0, &"accept")
 	check(lobby._seats[1].locked, "A meldet den zweiten Platz bereit")
+	# Bereit: Platz 1 stellt mit ⯅ ⯆ das Tempo der Computer ein, mit ⯇ ⯈ die Brettgröße.
+	var sp: String = lobby.get_options().speed
+	lobby.handle_pressed(0, &"up")
+	check(lobby.get_options().speed != sp, "⯅ ändert das Tempo der Computer")
+	lobby.handle_pressed(0, &"down")
+	eq(lobby.get_options().speed, sp, "⯆ stellt es zurück")
+	var bd: String = lobby.get_options().board
+	lobby.handle_pressed(0, &"right")
+	check(lobby.get_options().board != bd, "⯈ ändert die Brettgröße")
+	lobby.handle_pressed(0, &"left")
 	lobby.handle_pressed(0, &"x")
 	lobby.handle_pressed(0, &"start")
 	if check(started.size() == 1, "Lobby startet mit 2 Menschen + 1 Computer"):
@@ -965,18 +1012,29 @@ func test_duo_build_and_lobby() -> void:
 		eq(started[0].size(), 3, "drei Plätze")
 		eq([str(started[0][0].name), str(started[0][1].name), str(started[0][2].name)], ["Anna", "Spieler 2", ""], "Namen an die Partie (Computer ohne Namen)")
 	lobby.queue_free()
+	# Plan mit 2 Controllern und 3 Spielern: das erste Gerät bekommt zwei Plätze, das zweite einen.
+	var l2 = LobbyScript.new()
+	add_child(l2)
+	l2.apply_plan(2, 3, 0)
+	l2.handle_pressed(1, &"accept")
+	var per := {}
+	for st in l2._seats:
+		per[st.device] = int(per.get(st.device, 0)) + 1
+	eq(per, {0: 2, 1: 1}, "3 Spieler auf 2 Controllern: 2 + 1")
+	l2.queue_free()
 
 
 func test_duo_full_game() -> void:
 	await _new_main()
 	if not check(await wait_screen("menu"), "Hauptmenü erreicht (zu zweit)"):
 		return
-	# „Zu zweit an einem Controller“ ist der letzte Eintrag.
+	# Zu zweit an einem Controller: in der Testpartie-Tafel (--dev) Modus „zu zweit“ wählen.
+	press(&"up")
 	press(&"up")
 	press(&"accept")
 	var menu = _main.get("_menu_layer").get_child(0)
-	eq(menu.page, "test", "Tafel zu zweit offen")
-	eq(menu._widget.values.mode, "duo", "Modus zu zweit vorgewählt")
+	eq(menu.page, "test", "Testpartie-Tafel offen")
+	menu._widget.values.mode = "duo"
 	menu._widget.values.opponents = 2
 	# Namen über die Tafel: Zeile „Name Spieler 1“ öffnet die Bildschirmtastatur.
 	var tw = menu._widget
@@ -1254,27 +1312,109 @@ func test_bot_speed_option() -> void:
 	await frames(2)
 
 
-## Hauptmenü „Schnelles Spiel“: sofort eine echte Partie gegen 3 Computer (Mittel) auf dem Standardbrett.
-func test_quick_game() -> void:
+## Hauptmenü (Mattis 18.12.): Neues Spiel → Tafel „Neues Spiel“ (Controller/Spieler) → Lobby mit gleich
+## beigetretenem Gerät, Tempo und Brett aus der Lobby; Optionen | Spiel beenden nebeneinander; Mitwirkende in
+## den Optionen; Esc = Zurück in den Tafeln; Anleitung startet immer von vorne.
+func test_new_game_flow() -> void:
 	await _new_main()
-	_main.settings["bot_speed"] = "fast"
-	var ids: Array = load("res://scripts/ui/main_menu.gd").items().map(func(it): return it.id)
-	check(ids.has("quick"), "Hauptmenü hat „Schnelles Spiel“")
-	check(ids.find("quick") == ids.find("play") + 1, "„Schnelles Spiel“ steht direkt unter „Spielen“")
-	_main.start_quick_game(KB)
-	await frames(3)
+	if not check(await wait_screen("menu"), "Hauptmenü erreicht (Neues Spiel)"):
+		return
+	var menu = _main.get("_menu_layer").get_child(0)
+	eq(menu._items.map(func(it): return it.id), ["new", "tutorial", "test", "options", "quit"], "Einträge ohne Spielstände (mit --dev)")
+	eq(menu._buttons[menu._index].id, "new", "Fokus auf Neues Spiel")
+	# Esc in einer Tafel = Zurück.
+	press(&"accept")
+	eq(menu.page, "new", "Neues Spiel öffnet die Tafel")
+	InputRouter.last_key = KEY_ESCAPE
+	press(&"back")
+	InputRouter.last_key = KEY_NONE
+	eq(menu.page, "main", "Esc schließt die Tafel")
+	eq(menu._buttons[menu._index].id, "new", "zurück auf Neues Spiel")
+	# Untere Zeile: Optionen | Spiel beenden, Links/Rechts wechselt.
+	press(&"up")
+	eq(menu._buttons[menu._index].id, "options", "Hoch von oben: untere Zeile (Optionen)")
+	press(&"right")
+	eq(menu._buttons[menu._index].id, "quit", "Rechts: Spiel beenden")
+	check(menu._buttons[3].get_parent() == menu._buttons[4].get_parent(), "Optionen und Spiel beenden in einer Zeile")
+	press(&"right")
+	eq(menu._buttons[menu._index].id, "options", "Rechts im Kreis: Optionen")
+	press(&"left")
+	press(&"up")
+	eq(menu._buttons[menu._index].id, "test", "Hoch aus der unteren Zeile: Testpartie")
+	press(&"down")
+	press(&"right")
+	press(&"accept")
+	eq(menu.page, "quit", "Spiel beenden fragt nach")
+	press(&"back")
+	eq(menu.page, "main", "Zurück: kein Beenden")
+	eq(menu._buttons[menu._index].id, "quit", "Fokus bleibt auf Spiel beenden")
+	press(&"left")
+	press(&"accept")
+	eq(menu.page, "options", "Optionen offen")
+	var o = menu._widget
+	check(o.rows.has("credits") and not o.rows.has("quit") and not o.rows.has("board") and not o.rows.has("bot_speed"), "Optionen: Mitwirkende, ohne Beenden/Brett/Tempo")
+	o._index = o.rows.find("credits")
+	press(&"accept")
+	eq(menu.page, "credits", "Mitwirkende aus den Optionen")
+	press(&"back")
+	eq(menu.page, "options", "Mitwirkende: zurück in die Optionen")
+	eq(menu._widget.current_row(), "credits", "Auswahl wieder auf Mitwirkende")
+	press(&"back")
+	eq(menu.page, "main", "Optionen: Zurück ins Hauptmenü")
+	# Neues Spiel: 1 Controller, 2 Spieler.
+	press(&"down")
+	eq(menu._buttons[menu._index].id, "new", "Runter aus der unteren Zeile im Kreis: Neues Spiel")
+	press(&"accept")
+	var t = menu._widget
+	eq(t.values, {"controllers": 1, "players": 1}, "Vorbelegung ohne Controller: 1 Gerät, 1 Spieler")
+	eq(t.current_row(), "start", "Fokus auf Weiter")
+	press(&"up")
+	press(&"right")
+	eq(t.values.players, 2, "Spieler 2")
+	press(&"up")
+	press(&"right")
+	press(&"right")
+	eq(t.values, {"controllers": 3, "players": 3}, "Controller wachsen, Spieler ziehen mit")
+	press(&"down")
+	press(&"left")
+	eq(t.values.players, 4, "Spieler nie unter der Controllerzahl (umlaufend 4)")
+	t.values = {"controllers": 1, "players": 2}
+	t._index = t.ROWS.find("start")
+	press(&"accept")
+	if not check(await wait_screen("lobby"), "Weiter öffnet die Lobby"):
+		return
+	var lobby = _main.get("_lobby_layer").get_child(0)
+	eq(lobby._seats.size(), 2, "Gerät ist gleich mit 2 Plätzen beigetreten")
+	check(lobby._seats.all(func(st): return st.device == KB), "beide Plätze an der Tastatur")
+	press(&"accept")
+	press(&"accept")
+	press(&"up")
+	eq(lobby.get_options().speed, "fast", "Platz 1: ⯅ = schneller")
+	press(&"start")
+	if not check(await wait_screen("game"), "Partie startet aus der Lobby"):
+		return
 	var gs = _main.get("_game")
-	if check(gs != null, "Schnelles Spiel gestartet"):
-		eq(gs.seats.size(), 4, "1 Mensch + 3 Computer")
-		var levels: Array = []
-		for i in gs.seats.size():
-			if gs.is_bot(i):
-				levels.append(str(gs.seats[i].get("level", "")))
-		eq(levels, ["medium", "medium", "medium"], "Computer auf Mittel")
-		eq(gs.bot.levels.size(), 3, "Bot kennt die Stufen")
-		eq(str(gs.options.get("board")), "standard", "Standardbrett")
-		check(not bool(gs.options.get("test", true)), "echte Partie ohne Testhilfen")
-		eq(gs.options.get("speed"), "fast", "Tempo aus den Optionen")
+	eq(gs.seats.size(), 3, "2 Menschen + 1 Computer aufgefüllt")
+	eq(gs.options.get("speed"), "fast", "Tempo aus der Lobby")
+	eq(str(_main.settings.bot_speed), "fast", "Tempo wird als Vorbelegung gemerkt")
+	# Anleitung startet immer von vorne: auch nach Lektion 2.
+	_main._start_tutorial(2)
+	await frames(3)
+	_main._show_menu()
+	await frames(2)
+	menu = _main.get("_menu_layer").get_child(0)
+	press(&"down")
+	press(&"accept")
+	if check(await wait_screen("tutorial"), "Anleitung aus dem Hauptmenü"):
+		var tut = _main.get("_tutorial")
+		eq(tut.lesson, 1, "Anleitung beginnt mit Lektion 1")
+		eq(tut.step, "intro", "Anleitung beginnt am Anfang")
+		InputRouter.last_key = KEY_ESCAPE
+		press(&"back")
+		InputRouter.last_key = KEY_NONE
+		check(tut.is_paused(), "Esc öffnet auch in der Anleitung die Pause")
+		press(&"back")
+		check(not tut.is_paused(), "Esc schließt sie wieder")
 	_main.queue_free()
 	await frames(2)
 
