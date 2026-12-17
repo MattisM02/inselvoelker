@@ -285,7 +285,7 @@ class VpChart extends Control:
 		for i in n:
 			var c: Color = game.players[i].color()
 			# Dunkle Volksfarben (Weinrot, Königsblau) auf dem dunklen Holz anheben.
-			colors.append(c.lerp(Color.WHITE, clampf(0.62 - c.get_luminance(), 0.0, 0.5)))
+			colors.append(Color.from_hsv(c.h, minf(c.s, 0.72), maxf(c.v, 0.88)))
 			ends.append([_y(int(vp[-1][i + 1])), i])
 		# Medaillons am Linienende von oben nach unten, ohne Überlappung.
 		ends.sort_custom(func(a, b): return a[0] < b[0])
