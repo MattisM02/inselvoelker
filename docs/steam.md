@@ -81,7 +81,7 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
 
 - **Komplette Partie im exportierten Spiel:** `builds\windows\Inselvoelker.exe --headless --audio-driver Dummy --
   --qa-autoplay --seed=11` (Release-Vorlagen kennen kein `-s`, daher als versteckte Startoption im Spiel) spielt „Schnelles Spiel“ gegen 3 Computer (den Menschen steuert
-  ein Bot über Brett, Aktionsleiste und Fenster), speichert nach Runde 20, lädt über „Fortsetzen“ und spielt bis zum
+  ein Bot über Brett, Aktionsleiste und Fenster), speichert nach Runde 20, lädt über „Spiel laden“ (jüngster Stand) und spielt bis zum
   Sieg. Alles in `user://qa_release`; echte Spielstände, Optionen und Erfolge bleiben unberührt.
   Geprüft am 17.12.2026 mit der Release-exe: gespeichert in Runde 20, geladen mit identischem Stand, Sieg in
   Runde 87, keine ERROR-Zeile im Log.
