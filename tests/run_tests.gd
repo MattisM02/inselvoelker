@@ -80,7 +80,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_bot_targeted_offers", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_bot_targeted_offers", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -4245,6 +4245,7 @@ func test_save_roundtrip() -> void:
 	eq(SaveGame.decode("{ kaputt"), {}, "kaputter Text -> leer")
 	# Ältere Spielstände ohne Namen laden (Name leer, der Spielbildschirm setzt dann „Spieler N“).
 	var old: Dictionary = SaveGame.to_dict(g3)
+	old.version = 1
 	for pd in old.players:
 		pd.erase("player_name")
 	var ro: Dictionary = SaveGame.from_dict(old, cfg)
@@ -4389,9 +4390,9 @@ func test_save_slots() -> void:
 	f.close()
 	eq(SaveSlots.read(3).status, "broken", "kaputte Datei ohne Sicherung -> beschädigt")
 	f = FileAccess.open(SaveSlots.path(2), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"format": SaveSlots.FORMAT, "version": 0, "payload": ""}))
+	f.store_string(JSON.stringify({"format": SaveSlots.FORMAT, "version": SaveGame.VERSION + 1, "payload": ""}))
 	f.close()
-	eq(SaveSlots.read(2).status, "broken", "alte Version -> beschädigt")
+	eq(SaveSlots.read(2).status, "newer", "neuere Spielversion -> eigene Meldung")
 	check(SaveSlots.latest() in [1, 4], "Fortsetzen nimmt einen lesbaren Stand")
 	SaveSlots.delete(3)
 	eq(SaveSlots.read(3).status, "empty", "gelöscht")
@@ -4453,6 +4454,51 @@ func test_save_recovery() -> void:
 	check(SaveSlots.write(1, data.call(21)) != "", "Schreibfehler wird gemeldet")
 	eq(turn_of.call(SaveSlots.read(1)), 20, "alter Stand nach Schreibfehler erhalten")
 	DirAccess.remove_absolute(p + ".tmp")
+	TestSaves.clear(SaveSlots.dir)
+	SaveSlots.dir = old
+
+
+## Eingefrorene Spielstände aller bisherigen Versionen: laden, Inhalt stimmt, Partie läuft bis zum Sieg.
+## v1_ohne_namen = erster Stand mit Speichern (#58), v1 = 0.9 (dc1b8de), v2 = aktuelles Format.
+func test_save_versions() -> void:
+	var old: String = SaveSlots.dir
+	TestSaves.isolate("test_saves_versions")
+	DirAccess.make_dir_recursive_absolute(SaveSlots.dir)
+	var frozen := {
+		"v1_ohne_namen": {"names": ["", "", "", ""], "res": [[1, 0, 1, 0, 0], [1, 2, 2, 3, 0], [0, 3, 3, 2, 1], [1, 0, 1, 2, 0]], "vp": [5, 4, 3, 2]},
+		"v1": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+	}
+	for name in frozen:
+		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))
+		var info: Dictionary = SaveSlots.read(1)
+		if not check(info.status == "ok", "%s: Platz lesbar (%s)" % [name, info.err]):
+			continue
+		eq(int(info.data.state.version), SaveGame.VERSION, "%s: auf aktuelle Version gebracht" % name)
+		eq(info.data.seats.size(), 4, "%s: Plätze" % name)
+		var r: Dictionary = SaveGame.from_dict(info.data.state, cfg)
+		if not check(r.game != null, "%s: Partie ladbar (%s)" % [name, r.err]):
+			continue
+		var g = r.game
+		eq(g.turn_number, 30, "%s: Zug" % name)
+		eq(g.players.map(func(p): return p.player_name), frozen[name].names, "%s: Namen" % name)
+		eq(g.players.map(func(p): return Array(p.res)), frozen[name].res, "%s: Rohstoffe" % name)
+		eq(range(4).map(func(p): return g.total_vp(p)), frozen[name].vp, "%s: Siegpunkte" % name)
+		var b = Bot.new(3)
+		for i in 6000:
+			if g.phase == Game.Phase.GAME_OVER:
+				break
+			b.step(g)
+		eq(g.phase, Game.Phase.GAME_OVER, "%s: bis zum Sieg spielbar" % name)
+	# Wächter: Ändern sich die gespeicherten Felder, muss VERSION steigen und ein neuer Stand eingefroren werden.
+	var newest = JSON.parse_string(FileAccess.get_file_as_string("res://tests/spielstaende/v%d.json" % SaveGame.VERSION))
+	if check(newest is Dictionary, "eingefrorener Stand für Version %d vorhanden" % SaveGame.VERSION):
+		var want: Dictionary = SaveGame.decode(newest.payload).state
+		# Einmal durch den Text: var_to_str sortiert die Schlüssel.
+		var have: Dictionary = SaveGame.decode(SaveGame.encode(SaveGame.to_dict(fresh(1))))
+		eq(have.keys(), want.keys(), "Spielfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
+		eq(have.players[0].keys(), want.players[0].keys(), "Spielerfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
+		eq(have.board.keys(), want.board.keys(), "Brettfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
 
