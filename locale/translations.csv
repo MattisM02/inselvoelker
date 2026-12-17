@@ -115,6 +115,10 @@ Häfen passen nicht.,Harbors do not fit.
 Speichern nicht möglich.,Saving not possible.
 Datei lässt sich nicht schreiben.,File cannot be written.
 Datei lässt sich nicht umbenennen.,File cannot be renamed.
+Datei unvollständig geschrieben. Ist der Datenträger voll?,File was not written completely. Is the disk full?
+⚠ Nicht gespeichert: %s,⚠ Not saved: %s
+✗ %s Erneut verlassen geht ohne Speichern.,✗ %s Leaving again quits without saving.
+Aus der Sicherung,From the backup
 Datei unlesbar.,File unreadable.
 Alte oder unbekannte Version.,Old or unknown version.
 Spielstand unvollständig.,Save game incomplete.
@@ -282,7 +286,6 @@ Warte auf die Antwort von %s.,Waiting for %s to answer.
 Sieg für %s!,Victory for %s!
 A: Siegtafel,A: Victory board
 Spielende,Game over
-A: zurück zur Auswahl,A: back to selection
 Controller getrennt,Controller disconnected
 "A auf einem freien Controller drücken, um den Platz zu übernehmen.",Press A on a free controller to take over the seat.
 Zum Hauptmenü? Die Partie wird gespeichert (Platz %d).,Back to the main menu? The game will be saved (slot %d).
@@ -851,3 +854,21 @@ Versetze den Sturm auf ein Feld deiner Mitspieler: Es liefert dann nichts mehr.,
 Setze deine Gratis-Straße.,Place your free road.
 "Du darfst auch Siedlungen, Städte und Entwicklungskarten bezahlen. Geheim sind nur Entwicklungskarten. Zum Schluss beendest du deinen Zug.","You may also pay for settlements, cities and development cards. Only development cards are secret. At the end you finish your turn."
 Geschafft! Du kennst jetzt eine ganze Runde. Alle Regeln stehen in der Pause unter „Regeln kurz“. Die Pause öffnest du mit +.,Well done! You now know a whole round. All the rules are in the pause menu under “Rules in brief”. Open the pause with +.
+Links/Rechts: wählen · A: bestätigen,Left/Right: choose · A: confirm
+Revanche,Rematch
+Lobby,Lobby
+1 Punkt Vorsprung vor %s,1 point ahead of %s
+%d Punkte Vorsprung vor %s,%d points ahead of %s
+%s gewinnt.,%s wins.
+%s gewinnt. Dir fehlte 1 Punkt.,%s wins. You were 1 point short.
+%s gewinnt. Dir fehlten %d Punkte.,%s wins. You were %d points short.
+"%s gewinnt. Am nächsten dran: %s, es fehlte 1 Punkt.","%s wins. Closest: %s, 1 point short."
+"%s gewinnt. Am nächsten dran: %s, es fehlten %d Punkte.","%s wins. Closest: %s, %d points short."
+Niederlage,Defeat
+Untertitel,Subtitle
+Knoepfe,Buttons
+Neuer Erfolg:,New achievement:
+Neue Erfolge:,New achievements:
+und %d weitere,and %d more
+Punkteverlauf,Points over time
+Runde %d,Round %d

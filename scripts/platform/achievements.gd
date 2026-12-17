@@ -38,6 +38,7 @@ const WIN_BY_PEOPLE := {
 	"seefahrerbund": "WIN_SEEFAHRERBUND",
 }
 const FAST_ROUNDS := 15
+const ICON_DIR := "res://assets/achievements/"
 
 
 static func ids() -> Array:
@@ -49,6 +50,12 @@ static func info(id: String) -> Array:
 		if a[0] == id:
 			return a
 	return []
+
+
+## Symbol eines Erfolgs (locked = noch gesperrt) oder null.
+static func icon(id: String, locked := false) -> Texture2D:
+	var p := ICON_DIR + id + ("_locked" if locked else "") + ".png"
+	return load(p) if ResourceLoader.exists(p) else null
 
 
 ## Alle Spielertexte der Erfolge (für die Übersetzungsprüfung).
