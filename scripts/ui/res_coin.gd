@@ -7,6 +7,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
+const Baked = preload("res://scripts/ui/baked.gd")
 ## Ab diesem Radius zeigt die Münze das Kartenbild (Symbol im Ring), darunter das gezeichnete Symbol.
 const COIN_IMAGE_MIN_RADIUS := 11.0
 
@@ -70,7 +71,13 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var c := Vector2(px * 0.5, px * 0.5)
-	draw_coin(self, c, px * 0.5, res, count <= 0, _flash / FLASH_TIME)
+	var tex: Texture2D = null
+	if _flash <= 0.0:
+		tex = Baked.texture(self, "münze|%d|%.1f|%s" % [res, px, count <= 0], c * 2.0, _paint.bind(px, res, count <= 0))
+	if tex != null:
+		Baked.blit(self, tex, Rect2(Vector2.ZERO, c * 2.0))
+	else:
+		draw_coin(self, c, px * 0.5, res, count <= 0, _flash / FLASH_TIME)
 	# Anzahl auf Plakette unten rechts (bleibt immer sichtbar, auch bei 0).
 	var text := str(int(round(_shown)))
 	var font := UITheme.font_bold()
@@ -82,6 +89,10 @@ func _draw() -> void:
 	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if count > 0 else UITheme.BRASS_DARK, int(ph * 0.5)), rect)
 	var col: Color = UITheme.PARCHMENT_DIM.darkened(0.3) if count <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, _flash / FLASH_TIME)
 	draw_string(font, Vector2(rect.position.x + (pw - tw) * 0.5, rect.end.y - ph * 0.24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+static func _paint(ci: CanvasItem, side: float, r: int, empty: bool) -> void:
+	draw_coin(ci, Vector2(side, side) * 0.5, side * 0.5, r, empty)
 
 
 ## Münze mit Rohstoff-Logo um center. empty: ausgegraut; flash 0..1: Lichtring beim Ändern.

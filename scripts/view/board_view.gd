@@ -240,6 +240,7 @@ func build(game) -> void:
 	_build_flora()
 	# Gleiche Meshes mit gleichem Material: ein Draw Call statt vieler (Budget 120).
 	_batch(_static, _static)
+	_build_sails()
 	_build_smoke()
 	_build_camera()
 	sync(game)
@@ -1021,9 +1022,7 @@ func _process(delta: float) -> void:
 			if mat is StandardMaterial3D:
 				mat.emission_energy_multiplier = e
 	_animate_life()
-	for sail in _sails:
-		if is_instance_valid(sail):
-			sail.rotation.z = -_ambient * TAU / SAIL_PERIOD
+	_turn_sails()
 	if _storm_node != null and is_instance_valid(_storm_node):
 		var c := _storm_node.get_node_or_null("Cloud")
 		if c != null:
@@ -1581,46 +1580,68 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 ## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel,
 ## dreht sich in _process() einmal in SAIL_PERIOD Sekunden (designkonzept.md, Abschnitt 3).
 const SAIL_PERIOD := 6.0
+## Naben aller Windmühlen; gezeichnet werden ihre Flügel zusammen als ein MultiMesh (_build_sails).
 var _sails: Array[Node3D] = []
+var _sail_mm: MultiMesh
+var _sail_base: Array[Transform3D] = []
 
 
 func _add_sails(mill: Node3D) -> void:
 	var hub := Node3D.new()
 	hub.name = "Sails"
 	hub.position = Vector3(0.0, 0.27, 0.112)  # Nabe vorne am Turm (Modell normalisiert, Vorderseite +Z)
-	var wood := _matte(Color("#8b5e34"))
-	var cloth := _matte(Color("#f1e4c6"))
-	var cap := MeshInstance3D.new()
+	mill.add_child(hub)
+	_sails.append(hub)
+
+
+## Flügel aller Windmühlen als ein MultiMesh: 2 Draw Calls (Holz, Segel) statt 9 je Mühle.
+func _build_sails() -> void:
+	_sail_mm = null
+	_sail_base.clear()
+	if _sails.is_empty():
+		return
+	_sail_mm = MultiMesh.new()
+	_sail_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_sail_mm.mesh = _shared("sails", _sails_mesh)
+	_sail_mm.instance_count = _sails.size()
+	for hub in _sails:
+		_sail_base.append(_relative_transform(hub, _static))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "SailsBatch"
+	mmi.multimesh = _sail_mm
+	_static.add_child(mmi)
+	_turn_sails()
+
+
+func _turn_sails() -> void:
+	if _sail_mm == null:
+		return
+	var turn := Transform3D(Basis(Vector3.BACK, -_ambient * TAU / SAIL_PERIOD), Vector3.ZERO)
+	for k in _sail_base.size():
+		_sail_mm.set_instance_transform(k, _sail_base[k] * turn)
+
+
+## Flügelkreuz um die Nabe: Fläche 0 Holz (Nabe, Holme), Fläche 1 Segeltuch.
+func _sails_mesh() -> ArrayMesh:
+	var wood := SurfaceTool.new()
+	var cloth := SurfaceTool.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.022
 	cm.bottom_radius = 0.022
 	cm.height = 0.03
 	cm.radial_segments = 10
-	cm.material = wood  # Mesh-Material, nicht material_override: sonst überdeckt es den Toon-Look
-	cap.mesh = cm
-	cap.rotation_degrees.x = 90
-	hub.add_child(cap)
+	wood.append_from(cm, 0, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO))
 	for k in 4:
-		var arm := Node3D.new()
-		arm.rotation.z = k * PI / 2
-		hub.add_child(arm)
-		var spar := MeshInstance3D.new()
-		var sb := BoxMesh.new()
-		sb.size = Vector3(0.014, 0.2, 0.01)
-		sb.material = wood
-		spar.mesh = sb
-		spar.position = Vector3(0, 0.1, 0.012)
-		arm.add_child(spar)
-		var sail := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.055, 0.15, 0.006)
-		sm.material = cloth
-		sail.mesh = sm
-		sail.position = Vector3(0.034, 0.115, 0.01)
-		arm.add_child(sail)
-	mill.add_child(hub)
-	_toonify(hub)
-	_sails.append(hub)
+		var arm := Transform3D(Basis(Vector3.BACK, k * PI / 2), Vector3.ZERO)
+		wood.append_from(_box_mesh(Vector3(0.014, 0.2, 0.01)), 0, arm * Transform3D(Basis(), Vector3(0, 0.1, 0.012)))
+		cloth.append_from(_box_mesh(Vector3(0.055, 0.15, 0.006)), 0, arm * Transform3D(Basis(), Vector3(0.034, 0.115, 0.01)))
+	var mesh := cloth.commit(wood.commit())
+	for k in 2:
+		var mat := ShaderMaterial.new()
+		mat.shader = TOON_SHADER
+		mat.set_shader_parameter("albedo", Color("#8b5e34") if k == 0 else Color("#f1e4c6"))
+		mesh.surface_set_material(k, mat)
+	return mesh
 
 
 ## Wald-Feld mit dem Bauwagen: hängt nur vom Brett ab (Landschaften und Zahlen),
@@ -2203,7 +2224,17 @@ func _build_chip(i: int) -> void:
 	lbl.position = Vector3(0, 0.045, 0.01)
 	lbl.double_sided = false
 	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Das Label zeigt sich nur im Ertragseffekt (yield_fx); sonst steht dort dieselbe Zahl als Mesh,
+	# das sich je Zahl zu einem Draw Call zusammenfassen lässt.
+	lbl.visible = false
 	chip.add_child(lbl)
+	var digits := MeshInstance3D.new()
+	digits.name = "Number"
+	digits.mesh = _shared("chip_num_%d" % num, _number_mesh.bind(str(num), lbl.font, lbl.font_size, lbl.pixel_size))
+	digits.material_override = _ink_mat(ink)
+	digits.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	digits.transform = lbl.transform
+	chip.add_child(digits)
 	# Wahrscheinlichkeitspunkte als kleine Scheiben (lassen sich zusammenfassen, anders als Text).
 	var n_pips := 6 - absi(7 - num)
 	for k in n_pips:
@@ -2222,6 +2253,27 @@ func _build_chip(i: int) -> void:
 		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ic.position = Vector3(0, 0.043, -0.165)
 		chip.add_child(ic)
+
+
+func _number_mesh(text: String, font: Font, font_size: int, pixel_size: float) -> Mesh:
+	var m := TextMesh.new()
+	m.text = text
+	m.font = font
+	m.font_size = font_size
+	m.pixel_size = pixel_size
+	m.depth = 0.0
+	return m
+
+
+## Ungeschattete Tinte wie beim Label3D.
+func _ink_mat(col: Color) -> StandardMaterial3D:
+	var key := "ink_%s" % col.to_html()
+	if not _mat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_cache[key] = m
+	return _mat_cache[key]
 
 
 func _icon_quad() -> Mesh:
@@ -2329,6 +2381,7 @@ func _build_harbor(i: int) -> void:
 	board.render_priority = 1
 	# Alles am Schild im transparenten Durchgang, damit render_priority die Reihenfolge Tafel < Schrift < Symbol festlegt.
 	board.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.add_child(board)
 	var lbl := Label3D.new()
 	lbl.text = "%d:1 ?" % int(hb.rate) if res < 0 else "%d:1" % int(hb.rate)
@@ -2342,6 +2395,7 @@ func _build_harbor(i: int) -> void:
 	lbl.outline_size = 10
 	lbl.outline_modulate = Color("#24170f")
 	lbl.modulate = Color("#f6ead0")
+	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.add_child(lbl)
 	if res >= 0:
 		# Rohstoff als Symbol rechts neben „2:1“.
@@ -2355,6 +2409,7 @@ func _build_harbor(i: int) -> void:
 		ic.no_depth_test = true
 		ic.render_priority = 3
 		ic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sign.add_child(ic)
 
 

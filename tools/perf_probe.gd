@@ -3,6 +3,7 @@ extends Node
 ## größten Brett mit 3 Computern, gespielt von einem Bot. VSync aus, Bildrate unbegrenzt.
 ## Aufruf: godot --path . --audio-driver Dummy res://tools/perf_probe.tscn -- [--board=riesig] [--turns=12]
 ##   [--vsync] (Bildrate wie im Spiel statt unbegrenzt) [--spikes] (jedes Bild über 25 ms mit Spielzustand)
+##   [--shot=pfad.png] (Bild des ruhigen Bretts)
 ##   [--ui-cost] (Draw Calls der 2D-Oberfläche je Teilbaum)
 ##   [--census] (Geometrie und Oberfläche zählen, Draw Calls ohne Schatten/2D vergleichen) [--no-ui]
 
@@ -62,6 +63,10 @@ func _ready() -> void:
 	gs.bot_delay = 1000.0
 	await _frames(30)
 	await _measure("Brett ruhig (%s)" % _board, 4.0, Callable())
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(a.get_slice("=", 1))
 	if "--ui-cost" in OS.get_cmdline_user_args():
 		await _ui_cost(gs)
 	if "--census" in OS.get_cmdline_user_args():

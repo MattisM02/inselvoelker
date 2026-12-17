@@ -7,6 +7,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
+const Baked = preload("res://scripts/ui/baked.gd")
 
 const COIN := 15.0
 const SLOT := 17.6
@@ -65,16 +66,44 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 10), Rect2(Vector2.ZERO, SIZE))
-	var font := UITheme.font_bold()
+	# Erst alle Münzen, dann alle Umrisse, dann alle Zahlen: Gleiches hintereinander ist je ein Draw Call.
+	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:
-		var n := int(counts[r])
-		var c := coin_center(r)
-		var empty := n <= 0
-		var f: float = clampf(float(_flash[r]) / FLASH_TIME, 0.0, 1.0)
-		ResCoin.draw_coin(self, c, COIN * 0.5, r, empty, f)
-		var fs := 14 + int(round(2.0 * f))
-		var text := str(n)
-		var pos := c + Vector2(COIN * 0.5 + 4.0, 5.0)
-		var tcol: Color = UITheme.PARCHMENT_DIM.darkened(0.35) if empty else UITheme.PARCHMENT.lerp(UITheme.LANTERN, f)
-		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
+		var empty := int(counts[r]) <= 0
+		if sheet != null and not flashing(r):
+			_draw_from_sheet(sheet, r, empty)
+		else:
+			ResCoin.draw_coin(self, coin_center(r), COIN * 0.5, r, empty, _glow(r))
+	var font := UITheme.font_bold()
+	for outline in [true, false]:
+		for r in Res.COUNT:
+			var f := _glow(r)
+			var fs := 14 + int(round(2.0 * f))
+			var pos := coin_center(r) + Vector2(COIN * 0.5 + 4.0, 5.0)
+			if outline:
+				draw_string_outline(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)
+			else:
+				var tcol: Color = UITheme.PARCHMENT_DIM.darkened(0.35) if int(counts[r]) <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, f)
+				draw_string(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
+
+
+func _glow(r: int) -> float:
+	return clampf(float(_flash[r]) / FLASH_TIME, 0.0, 1.0)
+
+
+## Alle Münzen der Leiste in einem Bild: Spalte 0 voll, Spalte 1 leer (ausgegraut), je Rohstoff eine Zeile.
+const COIN_CELL := COIN + 4.0
+
+
+static func _paint_sheet(ci: CanvasItem) -> void:
+	for r in Res.COUNT:
+		for k in 2:
+			ResCoin.draw_coin(ci, Vector2(k + 0.5, r + 0.5) * COIN_CELL, COIN * 0.5, r, k == 1)
+
+
+func _draw_from_sheet(sheet: Texture2D, r: int, empty: bool) -> void:
+	var cell := Vector2(COIN_CELL, COIN_CELL)
+	# Maßstab des Bilds: Pixel je UI-Einheit (das Bild hat ringsum Baked.PAD Rand).
+	var k := sheet.get_size() / (Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT) + Vector2(Baked.PAD, Baked.PAD) * 2.0)
+	var src := Rect2((Vector2(1 if empty else 0, r) * cell + Vector2(Baked.PAD, Baked.PAD)) * k, cell * k)
+	draw_texture_rect_region(sheet, Rect2(coin_center(r) - cell * 0.5, cell), src)
