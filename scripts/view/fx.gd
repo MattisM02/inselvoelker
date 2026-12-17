@@ -17,6 +17,7 @@ const StormCloudFx = preload("res://scripts/view/storm_cloud_fx.gd")
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
 signal yield_done
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 ## Einblendung ausgespielter Entwicklungskarten und genutzter Volksfähigkeiten: ein-, halten, ausblenden (s).
@@ -55,6 +56,8 @@ const BANNER_HOLD_LONG := 1.8
 const STORM_CLOUD_SCALE := 0.55
 const STORM_DARK := 0.22
 const BANNER_OUT := 0.12
+## Stofffarbe des Sturm-Bands: gedecktes Schieferblau.
+const STORM_CLOTH := Color("#5d7396")
 ## Jubel am Spielerbanner.
 const CHEER_SECONDS := 0.7
 ## Zugwechsel: Farbband und Aufploppen der Abdeckung.
@@ -79,13 +82,13 @@ var _dust_next := 0
 var _drops: Array = []  # {node, base_y, base_scale, t}
 var _cheers: Array = []  # {player, t, center}
 var _cheer_canvas: Control
-var _banner: PanelContainer
-var _banner_title: Label
-var _banner_text: Label
+var _banner: Control
+## Ereignis-Band (scripts/ui/event_ribbon.gd). _banner_text zeigt auf dasselbe Band (.text = Kurztext).
+var _banner_text
 var _banner_t := -1.0
 var _banner_hold := BANNER_HOLD
 ## Karten-/Fähigkeits-Einblendung (Tafel in der Bildmitte) und ihre Zeit; -1 = aus. Wartende kommen danach.
-var _show: PanelContainer
+var _show: Control
 var _show_t := -1.0
 var _show_queue: Array = []
 ## Höhe der Bannermitte (Anteil der Bildhöhe): oben für Erfolge, beim Sturm knapp unter der kleinen Wolke.
@@ -95,7 +98,7 @@ var _storm_cloud: Control
 var _storm_bolt: Line2D
 var _storm_flash: ColorRect
 var _storm_dark: ColorRect
-var _turn_band: ColorRect
+var _turn_band: ColorRect = null  # nicht mehr benutzt (kein Farbbalken beim Zugwechsel)
 var _turn_panel: Control
 var _turn_t := -1.0
 var _last_sum := 0
@@ -303,9 +306,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				delay += 0.1
 		"longest_road":
 			if int(d.player) >= 0:
-				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG)
+				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG, "road", int(d.player))
 		"largest_army":
-			_show_banner("Stärkste Wache!", "%s · %d Wächter" % [_name(int(d.player)), int(d.count)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG)
+			_show_banner("Stärkste Wache!", "%s · %d Wächter" % [_name(int(d.player)), int(d.count)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG, "guard", int(d.player))
 		"dev_played":
 			var t := str(d.type)
 			showcase(int(d.player), "card", Res.DEV_NAMES.get(t, t), Res.DEV_TEXTS.get(t, ""), t)
@@ -918,7 +921,7 @@ func _start_storm(banner := true, seconds := STORM_FLIP_SECONDS) -> void:
 	_count("storm")
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
 	if banner:
-		_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#8fa3c9"), 0.24)
+		_show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", STORM_CLOTH, 0.24, BANNER_HOLD, "sturm")
 	if reduced():
 		return
 	if storm_cloud.available() and game != null and int(game.storm_hex) >= 0:
@@ -984,81 +987,42 @@ func _update_storm_flash() -> void:
 # --- Banner -------------------------------------------------------------------------
 
 func _build_banner() -> void:
-	_banner = PanelContainer.new()
-	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# UI-Kit-Rahmen (StyleBoxFlat): kein Holzbild erzeugen, das kostete beim Partiestart 25-50 ms je Farbe.
-	_banner.add_theme_stylebox_override("panel", UiTheme.frame_box(UiTheme.GOLD, UiTheme.WOOD, 3, 12, Vector2(16, 12)))
-	UiTheme.studs(_banner)
-	_banner.visible = false
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 2)
-	box.custom_minimum_size = Vector2(420, 0)
-	_banner.add_child(box)
-	_banner_title = Label.new()
-	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_title.add_theme_font_override("font", UiTheme.font_title())
-	_banner_title.add_theme_font_size_override("font_size", 34)
-	_banner_title.add_theme_color_override("font_outline_color", UiTheme.INK)
-	_banner_title.add_theme_constant_override("outline_size", 7)
-	box.add_child(_banner_title)
-	_banner_text = Label.new()
-	_banner_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_text.add_theme_font_size_override("font_size", 20)
-	_banner_text.add_theme_color_override("font_color", UiTheme.PARCHMENT)
-	box.add_child(_banner_text)
+	_banner = EventRibbon.new()
+	_banner.name = "EventBanner"
+	_banner_text = _banner
 	_root.add_child(_banner)
 
 
-func _show_banner(title: String, text: String, color: Color, y := 0.3, hold := BANNER_HOLD) -> void:
+## Großes Ereignis-Band (Sturm, Längster Handelsweg, Stärkste Wache); symbol: Zeichen im Medaillon.
+func _show_banner(title: String, text: String, color: Color, y := 0.3, hold := BANNER_HOLD, symbol := "", player := -1) -> void:
 	_count("banner")
 	_banner_y = y
 	_banner_hold = hold
-	_banner_title.text = title
-	_banner_title.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
-	_banner.add_theme_stylebox_override("panel", UiTheme.frame_box(color, UiTheme.WOOD, 4, 12, Vector2(16, 12)))
+	_banner.reduced = reduced()
+	_banner.accent = color
+	_banner.emblem = Crest.texture(game.players[player].people_id) if game != null and player >= 0 and player < game.players.size() else null
+	_banner.emblem_symbol = symbol if _banner.emblem == null else ""
+	_banner.small = false
+	_banner.title = title
 	_set_banner_text(text)
 	_banner_t = 0.0
-	_banner.visible = true
+	_banner.play(hold, BANNER_IN, BANNER_OUT)
 	_update_banner(0.0)
 
 
 func _set_banner_text(text: String) -> void:
-	_banner_text.text = text
-	_banner_text.visible = text != ""
+	_banner.text = text
 
 
 func _update_banner(delta: float) -> void:
 	if _banner_t < 0.0:
 		return
 	_banner_t += delta
-	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
-	_banner.reset_size()
-	var sz := _banner.size
-	_banner.pivot_offset = sz * 0.5
-	_banner.position = Vector2((s.x - sz.x) * 0.5, s.y * _banner_y - sz.y * 0.5)
-	var t := _banner_t
-	if t >= BANNER_IN + _banner_hold + BANNER_OUT:
+	if delta > 0.0 and not _banner.step(delta):
 		_banner_t = -1.0
-		_banner.visible = false
 		return
-	if reduced():
-		_banner.scale = Vector2.ONE
-		_banner.modulate.a = 1.0 if t < BANNER_IN + _banner_hold else 1.0 - (t - BANNER_IN - _banner_hold) / BANNER_OUT
-		return
-	if t < BANNER_IN:
-		var k := t / BANNER_IN
-		_banner.scale = Vector2.ONE * ((0.4 + 0.875 * k) if k < 0.8 else lerpf(1.0, 1.1, (1.0 - k) / 0.2))
-		_banner.rotation = (1.0 - k) * -0.12
-		_banner.modulate.a = minf(1.0, k * 2.0)
-	elif t < BANNER_IN + _banner_hold:
-		_banner.scale = Vector2.ONE
-		_banner.rotation = 0.0
-		_banner.modulate.a = 1.0
-	else:
-		var k := (t - BANNER_IN - _banner_hold) / BANNER_OUT
-		_banner.scale = Vector2(1.0 + 0.1 * k, 1.0 - 0.6 * k)
-		_banner.modulate.a = 1.0 - k
+	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
+	_banner.place_center(Vector2(s.x * 0.5, s.y * _banner_y), s)
 
 
 # --- Siegpunkt-Jubel am Spielerbanner -------------------------------------------------
@@ -1114,7 +1078,13 @@ func cheer_anchor(p: int, label_size: Vector2) -> Vector2:
 	var r: Rect2 = hud.vp_rect(p)
 	if r.size == Vector2.ZERO:
 		return Vector2.INF
-	return Vector2(r.end.x + 6.0 + label_size.x * 0.5, r.get_center().y - label_size.y * 0.5)
+	# Rechts neben der Tafel samt Rohstoffreihe (Bericht UX Punkt 12: auf der Tafel verdeckte es die Werte).
+	var right: float = hud.player_rect(p).end.x
+	if hud.has_method("strip_rect"):
+		var sr: Rect2 = hud.strip_rect(p)
+		if sr.size != Vector2.ZERO:
+			right = maxf(right, sr.end.x)
+	return Vector2(right + 8.0 + label_size.x * 0.5, r.get_center().y - label_size.y * 0.5)
 
 
 func _update_cheers(delta: float) -> void:
@@ -1155,43 +1125,26 @@ func _draw_star(at: Vector2, r: float, rot: float, col: Color) -> void:
 
 # --- Zugwechsel: „<Volk> ist am Zug“ ---------------------------------------------------
 
-func _on_overlay_shown(overlay: Control, panel: Control, color: Color) -> void:
+## Zugwechsel: kein Farbbalken mehr quer übers Bild (Bericht UX Punkt 12); die HUD fasst das Schild in
+## Volksfarbe ein, hier ploppt es nur mit kurzem Überschwingen auf.
+func _on_overlay_shown(_overlay: Control, panel: Control, _color: Color) -> void:
 	_count("turn")
-	if color == Color.WHITE:
-		color = UiTheme.GOLD
-	if _turn_band == null or not is_instance_valid(_turn_band):
-		_turn_band = ColorRect.new()
-		_turn_band.name = "Volksband"  # hud blendet es bei Angebot und Sieg aus
-		_turn_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		overlay.add_child(_turn_band)
-		overlay.move_child(_turn_band, 0)
-	_turn_band.color = Color(color, 0.42)
-	_turn_band.visible = true
 	_turn_panel = panel
 	_turn_t = 0.0
 	_update_turn(0.0)
 
 
 func _update_turn(delta: float) -> void:
-	if _turn_t < 0.0 or _turn_band == null:
+	if _turn_t < 0.0:
 		return
 	_turn_t += delta
-	var parent := _turn_band.get_parent() as Control
-	if parent == null:
+	if not is_instance_valid(_turn_panel):
 		_turn_t = -1.0
 		return
-	var s := parent.size
 	var k := 1.0 if reduced() else minf(1.0, _turn_t / TURN_SECONDS)
-	var e := 1.0 - pow(1.0 - k, 3.0)
-	# Farbband in Volksfarbe fährt von links quer durchs Bild, hinter das Schild.
-	var h := 190.0
-	_turn_band.size = Vector2(s.x * e, h)
-	_turn_band.position = Vector2(0, s.y * 0.5 - h * 0.5)
-	if is_instance_valid(_turn_panel):
-		_turn_panel.pivot_offset = _turn_panel.size * 0.5
-		# Schild ploppt mit kurzem Überschwingen auf.
-		var pop := 1.0 if k >= 1.0 else (lerpf(0.6, 1.08, k / 0.7) if k < 0.7 else lerpf(1.08, 1.0, (k - 0.7) / 0.3))
-		_turn_panel.scale = Vector2.ONE * pop
+	_turn_panel.pivot_offset = _turn_panel.size * 0.5
+	var pop := 1.0 if k >= 1.0 else (lerpf(0.6, 1.08, k / 0.7) if k < 0.7 else lerpf(1.08, 1.0, (k - 0.7) / 0.3))
+	_turn_panel.scale = Vector2.ONE * pop
 	if k >= 1.0:
 		_turn_t = -1.0
 
@@ -1267,53 +1220,25 @@ func _next_show() -> void:
 	var e: Dictionary = _show_queue.pop_front()
 	_count("showcase")
 	var col := _color(int(e.p))
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", UiTheme.frame_box(col, UiTheme.WOOD, 4, 14, Vector2(22, 16)))
+	# Ereignis-Band statt Kasten: Volksfarbe, oben „Name spielt aus“, links die Karte bzw. das Wappen im Medaillon.
+	var panel := EventRibbon.new()
+	panel.name = "ShowcaseRibbon"
 	panel.set_meta("title", e.title)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(row)
+	panel.reduced = reduced()
+	panel.accent = col
 	if e.kind == "card":
-		var card = GameCard.dev_card(str(e.dev), 0, false, Vector2(110, 154))
+		var card = GameCard.dev_card(str(e.dev), 0, false, Vector2(96, 134))
 		card.dim = false
-		row.add_child(card)
-	else:
-		var tr := TextureRect.new()
-		tr.texture = Crest.texture(game.players[int(e.p)].people_id) if game != null else null
-		tr.custom_minimum_size = Vector2(140, 140)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(tr)
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 6)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.custom_minimum_size.x = 360
-	row.add_child(box)
-	var who := Label.new()
-	who.text = "%s %s" % [_name(int(e.p)), "spielt aus" if e.kind == "card" else "nutzt die Volksfähigkeit"]
-	who.add_theme_font_size_override("font_size", 18)
-	who.add_theme_color_override("font_color", UiTheme.PARCHMENT_DIM)
-	box.add_child(who)
-	var title := Label.new()
-	title.text = str(e.title)
-	title.add_theme_font_override("font", UiTheme.font_title())
-	title.add_theme_font_size_override("font_size", 38)
-	title.add_theme_color_override("font_color", col.lerp(Color.WHITE, 0.35))
-	box.add_child(title)
-	var text := Label.new()
-	text.text = str(e.text)
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size.x = 360
-	text.add_theme_font_size_override("font_size", 20)
-	text.add_theme_color_override("font_color", UiTheme.PARCHMENT)
-	box.add_child(text)
+		panel.picture = card
+	elif game != null:
+		panel.emblem = Crest.texture(game.players[int(e.p)].people_id)
+	panel.kicker = "%s %s" % [_name(int(e.p)), "spielt aus" if e.kind == "card" else "nutzt die Volksfähigkeit"]
+	panel.title = str(e.title)
+	panel.text = str(e.text)
 	_root.add_child(panel)
 	_show = panel
 	_show_t = 0.0
+	panel.play(SHOW_HOLD, SHOW_IN, SHOW_OUT)
 	_update_show(0.0)
 
 
@@ -1325,17 +1250,6 @@ func _update_show(delta: float) -> void:
 	if t >= SHOW_IN + SHOW_HOLD + SHOW_OUT:
 		_next_show()
 		return
+	_show.step(delta)
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
-	_show.reset_size()
-	var sz := _show.size
-	_show.pivot_offset = sz * 0.5
-	_show.position = Vector2((s.x - sz.x) * 0.5, s.y * 0.55 - sz.y * 0.5)
-	if t < SHOW_IN:
-		var k := t / SHOW_IN
-		_show.modulate.a = k
-		_show.scale = Vector2.ONE * (1.0 if reduced() else lerpf(0.7, 1.0, k))
-	elif t < SHOW_IN + SHOW_HOLD:
-		_show.modulate.a = 1.0
-		_show.scale = Vector2.ONE
-	else:
-		_show.modulate.a = 1.0 - (t - SHOW_IN - SHOW_HOLD) / SHOW_OUT
+	_show.place_center(Vector2(s.x * 0.5, s.y * 0.55), s)
