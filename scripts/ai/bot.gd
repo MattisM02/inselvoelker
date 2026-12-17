@@ -58,6 +58,8 @@ const MISTAKES := {"easy": 0.3, "medium": 0.06, "hard": 0.03}
 ## Leicht: mehr Zufall bei der Platzwahl.
 const EASY_NOISE := {"vertex_noise": 4.0, "road_noise": 3.0}
 
+## Grund, sobald ein Computer in diesem Zug nicht mehr zuhört (dann auch kein Gegenvorschlag).
+const REASON_NO_MORE := "handelt in diesem Zug nicht mehr"
 ## So oft sagt ein Computer demselben Anbieter im selben Zug ab, danach hört er nicht mehr zu.
 const MAX_REFUSALS := 2
 ## Eigene Handelsanfragen je Zug und Stufe.
@@ -520,7 +522,7 @@ func _accept_trade(g) -> bool:
 	if not levels.is_empty():
 		var who := "%d:%d" % [me, int(t.from)]
 		if int(refusals.get(who, 0)) >= MAX_REFUSALS:
-			last_reason = "handelt in diesem Zug nicht mehr"
+			last_reason = REASON_NO_MORE
 			return false
 		var v := trade_verdict(g, me, t)
 		last_reason = v.reason

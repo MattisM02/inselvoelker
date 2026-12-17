@@ -59,11 +59,12 @@ func _ready() -> void:
 			"intro":
 				InputRouter.pressed.emit(gs.intro_device(), &"accept")
 				InputRouter.released.emit(gs.intro_device(), &"accept")
-			"board", "rolling", "cover", "summary":
+			"board", "rolling", "cover", "summary", "start_wait", "bot_show":
 				_press(&"accept")
 			"yielding":
-				# Nur den Sturm-Hinweis bestätigen; die Ertragsanimation läuft zum Messen ganz durch.
-				if g.phase in [Game.Phase.DISCARD, Game.Phase.MOVE_STORM]:
+				# Sturm-Hinweis und die offene Ertragstafel (wartet auf den Menschen, sonst hängt die
+				# Messung in Zug 2) bestätigen; die Ertragsanimation selbst läuft zum Messen ganz durch.
+				if g.phase in [Game.Phase.DISCARD, Game.Phase.MOVE_STORM] or gs.fx.yield_seq.table_open():
 					_press(&"accept")
 			"offer":
 				_press(&"back")

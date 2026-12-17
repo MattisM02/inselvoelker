@@ -1813,7 +1813,8 @@ func _note_answer(kind: String, d: Dictionary) -> void:
 		_set_widget(null)
 		return
 	var a := {"give": _trade_offer.give, "want": _trade_offer.want, "reason": str(d.get("reason", "")), "counter": {}}
-	if is_bot(int(d.to)) and bot != null:
+	# Hört der Computer in diesem Zug nicht mehr zu, macht er auch keinen Gegenvorschlag.
+	if is_bot(int(d.to)) and bot != null and a.reason != Bot.REASON_NO_MORE:
 		a.counter = TradeCounter.find(game, bot, int(d.to), int(d.from), a.give, a.want)
 	var answers: Dictionary = _trade.state.get("answers", {})
 	answers[int(d.to)] = a
