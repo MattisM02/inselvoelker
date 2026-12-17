@@ -344,10 +344,7 @@ Erste Partie %d/%d,First game %d/%d
 Tutorial %d/%d,Tutorial %d/%d
 Los geht's,Let's go
 Weiter,Continue
-%d Wolle gegen 1 Getreide tauschen,Trade %d Wool for 1 Grain
-Weiter – nächster Zug,Continue – next turn
 Von %s ziehen (%s),Draw from %s (%s)
-Fähigkeit: %s,Ability: %s
 Zum Hauptmenü,To main menu
 "Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt.",First game: you play the %s against the computer (%s). The first to reach %d victory points wins.
 Punkte = Sieg,Points = Victory
@@ -370,7 +367,6 @@ Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis z
 Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.,Your second settlement: it immediately gives you 1 resource from each adjacent tile.
 Und eine Straße an diese Siedlung.,And a road next to this settlement.
 Dein Zug: Würfle.,Your turn: roll.
-"Du hast %s – wirf %d ab. Links/Rechts wählt den Rohstoff, Hoch/Runter die Menge, A bestätigt.","You have %s – discard %d. Left/Right chooses the resource, Up/Down the amount, A confirms."
 Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause,Left/Right: resource · Up/Down: amount · A: discard · +: Pause
 Jetzt versetzt du den Sturm: Sein Feld liefert nichts. Am besten auf ein Feld des Computers.,Now you move the storm: its tile yields nothing. Best put it on one of the computer's tiles.
 A: Würfeln · +: Pause,A: Roll · +: Pause
@@ -837,6 +833,30 @@ Aktiv,Active
 Schwäche,Weakness
 %s (Abklingzeit %d Züge): %s,%s (cooldown %d turns): %s
 Wählen,Choose
+"%s: Was möchtest du tauschen, und mit wem?","%s: What do you want to trade, and with whom?"
+hat das vorgeschlagen,suggested this
+Links/Rechts: wählen · Hoch: möchte ich · Runter: gebe ich,Left/Right: select · Up: I want · Down: I give
+Links/Rechts: wählen · Hoch/Runter: wem anbieten,Left/Right: select · Up/Down: who to ask
+Du möchtest,You want
+Du hast,You have
+An alle,Everyone
+Antwort,Answer
+Anbieten,Offer
+Allen anbieten,Offer to all
+prüft …,thinking …
+Gegenvorschlag,Counteroffer
+✗ lehnt ab,✗ declines
+%s schlägt vor: Du gibst,%s suggests: you give
+und bekommst,and get
+"Wähle, was du möchtest und was du dafür gibst.",Choose what you want and what you give for it.
+Was möchtest du dafür?,What do you want for it?
+Du musst auch etwas geben.,You have to give something too.
+✗ %s kann das nicht bezahlen.,✗ %s cannot pay for this.
+Schon abgelehnt – ändere dein Angebot.,Already declined – change your offer.
+Mehr %s hat niemand.,Nobody has more %s.
+Niemand hat %s.,Nobody has %s.
+Mehr %s hast du nicht.,You have no more %s.
+Du hast kein %s.,You have no %s.
 Lektion 2: Erste Partie,Lesson 2: First Game
 Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug.,Development cards cost %s. Only you can see them. You may play them on your next turn at the earliest.
 "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.",Trading with players: You offer cards and say what you want for them. The other player accepts or declines.
@@ -849,19 +869,7 @@ Zum ersten Mal hier?,First time here?
 "Eine Runde zum Ausprobieren, Schritt für Schritt.","One round to try things out, step by step."
 Losspielen,Start playing
 Die Anleitung findest du später im Hauptmenü.,You can find the tutorial in the main menu later.
-"Willkommen! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen stehen schon, jede zählt 1 Siegpunkt.","Welcome! You play the %s (color %s). Goal: be the first to reach %d victory points. Your two settlements are already in place, each worth 1 victory point."
-Jeder Zug beginnt mit dem Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.,Every turn starts with a dice roll. Tiles with the rolled number give resources to the buildings on their corners.
-"Gewürfelt: %d. Du bekommst %s. Eine Siedlung bringt 1 Karte, eine Stadt 2. Deine Karten liegen unten links.","Rolled: %d. You get %s. A settlement brings 1 card, a city 2. Your cards are at the bottom left."
-Bauen: Eine Straße kostet %s. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A.,Building: A road costs %s. Choose a glowing edge with Stick/D-pad and press A.
-"Handeln: Fehlt dir ein Rohstoff, tausche mit der Bank %d:1. Häfen sind günstiger, und Mitspieler handeln auch.","Trading: If you lack a resource, trade with the bank %d:1. Harbors are cheaper, and other players trade too."
-"Im nächsten Zug fällt eine 7: Niemand erhält etwas. Wer zu viele Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm.",Next turn a 7 is rolled: Nobody gets anything. Anyone with too many cards discards half. Then you move the storm.
-Versetze den Sturm auf ein Feld deiner Mitspieler: Es liefert dann nichts mehr.,Move the storm to one of the other players' tiles: It then produces nothing.
-"Dazu hast du 1 zufällige Karte von dem Spieler an diesem Feld gezogen. Rohstoffe liegen offen: Alle sehen, welche es war.",You also drew 1 random card from the player on that tile. Resources are open: Everyone sees which one it was.
-"Jetzt ziehst du 1 zufällige Karte von einem Spieler an diesem Feld. Rohstoffe liegen offen: Alle sehen, welche es war.",Now you draw 1 random card from a player on that tile. Resources are open: Everyone sees which one it was.
-"Deine Volksfähigkeit: %s – %s. Sie ist alle %d Züge bereit, auch jetzt.","Your people's ability: %s – %s. It is ready every %d turns, and it is ready now."
 Setze deine Gratis-Straße.,Place your free road.
-"Du darfst auch Siedlungen, Städte und Entwicklungskarten bezahlen. Geheim sind nur Entwicklungskarten. Zum Schluss beendest du deinen Zug.","You may also pay for settlements, cities and development cards. Only development cards are secret. At the end you finish your turn."
-Geschafft! Du kennst jetzt eine ganze Runde. Alle Regeln stehen in der Pause unter „Regeln kurz“. Die Pause öffnest du mit +.,Well done! You now know a whole round. All the rules are in the pause menu under “Rules in brief”. Open the pause with +.
 Links/Rechts: wählen · A: bestätigen,Left/Right: choose · A: confirm
 Revanche,Rematch
 Lobby,Lobby
@@ -895,3 +903,28 @@ Gesamt,Total
 Seite wechseln,Switch page
 Erfolge & Statistik,Achievements & Statistics
 "Freigeschaltete Erfolge, dazu Partien, Siege und schnellster Sieg je Volk.","Unlocked achievements, plus games, wins and fastest win per people."
+"Willkommen! Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt. Deine zwei Siedlungen zählen je 1.",Welcome! You play the %s. The first to reach %d victory points wins. Your two settlements count 1 each.
+Jeder Zug beginnt mit Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe.,Every turn starts with a dice roll. Tiles with the rolled number give resources.
+"Gewürfelt: %d. Du bekommst %s. Siedlungen bringen 1 Karte, Städte 2.","Rolled: %d. You get %s. Settlements bring 1 card, cities 2."
+Fertig? Dann beende deinen Zug.,Done? Then end your turn.
+Eine 7! Zieh den Sturm auf ein Feld der anderen: Es liefert dann nichts mehr.,A 7! Move the storm to a tile of the others: It then gives nothing.
+"Du bist wieder dran. Bei einer 7 bekommt niemand etwas, dafür kommt der Sturm.","It is your turn again. On a 7 nobody gets anything, but the storm comes."
+Außerdem hast du einem Spieler an diesem Feld 1 zufällige Karte abgenommen.,You also took 1 random card from a player at this tile.
+Von wem ziehst du 1 zufällige Karte?,From whom do you draw 1 random card?
+Geschafft! Du kennst jetzt einen ganzen Zug. Alle Regeln stehen in der Pause (+).,Well done! You now know a whole turn. All the rules are in the pause menu (+).
+Bauen: Eine Straße kostet %s.,Building: A road costs %s.
+Wähle eine leuchtende Kante für deine Straße.,Choose a glowing edge for your road.
+Am Ende der Straße ist Platz: Eine Siedlung bringt 1 Siegpunkt.,There is room at the end of the road: A settlement brings 1 victory point.
+Siedlungen brauchen 2 Kanten Abstand zum nächsten Gebäude.,Settlements must be 2 edges away from the next building.
+Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag.,A city replaces a settlement: 2 victory points and double yield.
+Dir fehlt ein Rohstoff? Tausche mit der Bank oder mit Mitspielern.,Missing a resource? Trade with the bank or with other players.
+kommt in Lektion 2,comes in lesson 2
+Die Bank nimmt %d gleiche Karten für 1. Häfen sind günstiger.,The bank takes %d cards of a kind for 1. Harbors are cheaper.
+"Wähle, was du übrig hast.",Choose what you can spare.
+"Und wähle, was du dafür bekommst.",And choose what you get for it.
+Links/Rechts: Rohstoff · A: bestätigen · B: zurück · +: Pause,Left/Right: resource · A: confirm · B: back · +: Pause
+Deine Volksfähigkeit %s: %s. Alle %d Züge bereit.,Your people's ability %s: %s. Ready every %d turns.
+kommt später dran,comes later
+Links/Rechts: wählen · A: bestätigen · +: Pause,Left/Right: choose · A: confirm · +: Pause
+Du hast %s – wähle %d zum Abwerfen.,You have %s – choose %d to discard.
+Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · B: zurück · +: Pause,Stick/D-pad: choose spot · X: next spot · A: place · B: back · +: Pause

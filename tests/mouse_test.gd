@@ -391,8 +391,7 @@ func test_counts() -> void:
 	g.players[1].res = [1, 1, 1, 1, 1]
 	gs.revealed_for = 0
 	gs.mode_player = 0
-	gs._player_trade_flow(0)
-	router.pressed.emit(router.KEYBOARD, &"accept")
+	gs._picker().setup_counts("Mengen", g.players[0].res.duplicate())
 	await frames(5)
 	var pk = gs._widget
 	if not check(pk != null and pk.mode == "counts", "Mengenwahl offen"):
@@ -432,12 +431,40 @@ func test_counts() -> void:
 	await frames(2)
 	check(gs._widget != pk, "Klick auf „zurück“ schließt die Mengenwahl")
 	eq(g.players[0].res, res_before, "Klick auf „zurück“ gibt nichts weg")
-	gs._player_trade_flow(0)
-	router.pressed.emit(router.KEYBOARD, &"accept")
+	gs._picker().setup_counts("Mengen", g.players[0].res.duplicate())
 	await frames(5)
 	pk = gs._widget
 	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
 	check(gs._widget != pk, "Rechtsklick neben die Rohstoffe: zurück")
+	# Handelsfenster: Karten oben = möchte ich, unten = gebe ich; Partner und Knöpfe per Klick.
+	gs._player_trade_flow(0)
+	await frames(5)
+	var w = gs._widget
+	click(center(w._give_cards[0]))
+	click(center(w._give_cards[0]))
+	click(center(w._give_cards[0]))
+	eq(w.net[0], -2, "Klick unten: gebe ich, höchstens der eigene Bestand")
+	click(center(w._give_cards[0]), MOUSE_BUTTON_RIGHT)
+	eq(w.net[0], -1, "Rechtsklick unten: eine weniger")
+	click(center(w._want_cards[3]))
+	eq(w.net[3], 1, "Klick oben: möchte ich")
+	click(center(w._want_cards[3]), MOUSE_BUTTON_RIGHT)
+	click(center(w._want_cards[3]), MOUSE_BUTTON_RIGHT)
+	eq(w.net[3], 0, "Rechtsklick oben: nicht unter 0")
+	click(center(w._want_cards[3]))
+	click(center(w._rows[1].box))
+	eq(w.target, 1, "Klick auf einen Mitspieler wählt ihn")
+	check(gs._widget == w and g.pending_trade.is_empty(), "noch nichts angeboten")
+	click(center(w._offer_btn))
+	eq(g.phase, P.TRADE_PENDING, "Klick auf „Anbieten“ bietet an")
+	eq(g.pending_trade.get("give"), [1, 0, 0, 0, 0], "Angebot: 1 Holz")
+	g.respond_trade(false)
+	gs.revealed_for = 0  # Nach dem Angebot ist Spieler 1 dran; sonst stellt _advance das zurück.
+	gs.mode_player = 0
+	gs._player_trade_flow(0)
+	await frames(5)
+	click(center(gs._widget._back_btn))
+	check(gs._widget == gs._main_bar, "Klick auf „Zurück“ schließt das Handelsfenster")
 	remove_child(gs)
 	gs.free()
 
