@@ -42,6 +42,8 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	# Testpartie-Seite gibt es nur mit --dev; für die Bilder immer einschalten.
+	load("res://scripts/ui/main_menu.gd").force_dev = true
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
@@ -86,10 +88,16 @@ func _run() -> void:
 	ol.setup(ol.values)
 	_press(&"back")
 	await _frames(20)
-	await _menu_page("credits", "mitwirkende", 90)
+	# Mitwirkende stehen in den Optionen; „Zurück“ führt dort hin, ein zweites ins Hauptmenü.
+	_main.get("_menu_layer").get_child(0)._show_credits()
+	await _frames(90)
+	await _shot("mitwirkende")
+	_press(&"back")
+	await _frames(10)
+	_press(&"back")
+	await _frames(20)
 	await _achievement_shots()
 	await _menu_page("test", "testpartie")
-	await _menu_page("duo", "zu_zweit")
 	# Anleitung: erste Seite der ersten Lektion.
 	_main._start_tutorial()
 	await _frames(90)

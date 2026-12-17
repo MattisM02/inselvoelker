@@ -254,9 +254,9 @@ func _fit_rain() -> void:
 	_rain.emission_rect_extents = Vector2(size.x * 0.55, 8.0)
 
 
-## Funkenstoß aus einem Gebäude.
-func _add_burst(at: Vector3, colors: Array, delay: float) -> void:
-	var b := CPUParticles3D.new()
+## Konfetti-Plättchen der Funkenstöße; warmup.gd zeichnet es beim Partiestart einmal vor, sonst
+## kompiliert sein Material (Vertex-Farbe) erst im ersten Stoß der Siegfeier.
+static func burst_mesh() -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.07, 0.012, 0.045)
 	var mat := StandardMaterial3D.new()
@@ -264,7 +264,13 @@ func _add_burst(at: Vector3, colors: Array, delay: float) -> void:
 	mat.vertex_color_is_srgb = true
 	mat.roughness = 0.9
 	mesh.material = mat
-	b.mesh = mesh
+	return mesh
+
+
+## Funkenstoß aus einem Gebäude.
+func _add_burst(at: Vector3, colors: Array, delay: float) -> void:
+	var b := CPUParticles3D.new()
+	b.mesh = burst_mesh()
 	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	b.amount = 44
 	b.lifetime = 2.2

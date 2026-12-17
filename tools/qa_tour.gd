@@ -173,31 +173,9 @@ func _run() -> void:
 		return
 	await frames(20)
 	await _shot("menue")
-	# Testpartie-Seite: vom ersten Eintrag so oft hinunter, bis „Testpartie“ gewählt ist (robust gegen neue Einträge).
-	var MainMenu = load("res://scripts/ui/main_menu.gd")
-	for it in MainMenu.items():  # sichtbare Einträge (ohne Spielstände kein Fortsetzen/Laden)
-		if it.id == "test":
-			break
-		press(&"down")
-	press(&"accept")
-	await frames(10)
-	# Fokus steht auf „Testpartie starten“: hoch zur Brettgröße, ggf. Gegnerzahl, Tempo schnell.
-	press(&"up")
-	for i in _board:
-		press(&"right")
-	press(&"up")
-	if not _tempo_normal:
-		press(&"right")  # Tempo: Schnell
-	# Tempo → Volk → Name → Gegner (Zeilen der Partie mit Computern, siehe TestSetup.rows).
-	for i in 3:
-		press(&"up")
-	for i in _opponents - 2:
-		press(&"right")
-	await frames(10)
-	await _shot("testpartie_seite")
-	for i in 5:
-		press(&"down")
-	press(&"accept")
+	# Testpartie direkt starten (die Menüseite gibt es nur mit --dev; Bild davon macht ui_shots).
+	_main.start_test_game(_dev, {"mode": "bots", "opponents": _opponents,
+		"speed": "normal" if _tempo_normal else "fast", "board": Settings.BOARD_SIZES[_board][0]})
 	if not await wait_screen("game"):
 		_finish("FEHLER: Testpartie startet nicht")
 		return
