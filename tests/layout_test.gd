@@ -276,6 +276,8 @@ func test_game() -> void:
 		gs._advance()
 		await frames(6)
 		if check(gs.mode == "offer", "Angebot offen (%s)" % gs.mode):
+			# Die Karten gleiten beim Öffnen einmal (1,1 s, siehe Hud._offer_side); erst danach messen.
+			await get_tree().create_timer(1.3).timeout
 			await hover_all(gs.hud, gs.hud._offer_buttons.values(), "Handelsangebot")
 		g.respond_trade(false)
 	g.active = 0
