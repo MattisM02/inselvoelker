@@ -8,9 +8,12 @@ extends Control
 ## COUNTDOWN Sekunden; Start/+ startet sofort, Zurück bricht ab. Vier Spieler: je 2 Tastendrücke.
 ## Die Geräteart (Joy-Con, Pro Controller, Xbox, PlayStation, Tastatur …) erkennt InputRouter beim
 ## Verbinden; Tastenbilder zeigen die Lage der Taste (button_glyph.gd).
-## Computergegner: X füllt den nächsten freien Platz mit einem Bot (zufälliges freies Volk, gleich
-## bereit), RB wechselt das Volk des letzten Bots, LB entfernt ihn. Bots zählen zu MIN_SEATS, es muss
-## aber mindestens ein Mensch dabei sein. F9 startet sofort eine Testpartie (test_requested).
+## Computergegner: X füllt den nächsten freien Platz mit einem Computer (zufälliges freies Volk, Stufe
+## Mittel). Das Gerät, das ihn geholt hat, stellt ihn gleich ein: ⯇ ⯈ Volk, ⯅ ⯆ Stufe (Leicht, Mittel,
+## Schwer), A fertig, B entfernt ihn. RB stellt den nächsten Computer noch einmal ein, LB entfernt den
+## letzten. Computer zählen zu MIN_SEATS, es muss aber mindestens ein Mensch dabei sein. Start/+ mit zu
+## wenigen Plätzen füllt mit Computern (Mittel) auf: Ein Mensch allein kann so sofort spielen.
+## F9 startet sofort eine Testpartie (test_requested).
 
 signal start_requested(seats: Array, options: Dictionary)
 ## B ohne eigenen Platz (und niemand beigetreten): zurück zum Hauptmenü.
@@ -35,6 +38,7 @@ const MIN_SEATS := 3
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 ## Gerätenummer eines Computerplatzes (wie GameScreen.BOT_DEVICE).
 const BOT_DEVICE := -10
+const Bot := preload("res://scripts/ai/bot.gd")
 const HINT_SECONDS := 3.0
 ## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
 const COUNTDOWN := 1.5
@@ -46,6 +50,7 @@ const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig
 var _peoples: Dictionary = {}
 var _people_ids: Array = []
 # Jeder Platz: {"device": int, "idx": int (Index in _people_ids), "locked": bool, "bot": bool}
+# Computer zusätzlich: "level" (Bot.LEVELS) und, solange er eingestellt wird, "edit_by" (Gerät).
 var _seats: Array = []
 var _hold_to_show := false
 ## Vorgaben aus den Optionen: {"hold_to_show": bool, "board": Preset}. Vor dem Einfügen setzen.
@@ -118,6 +123,8 @@ func get_seats() -> Array:
 	for s in _seats:
 		out.append({"device": s.device, "people": _people_ids[s.idx], "bot": bool(s.get("bot", false)),
 			"name": "" if s.get("bot", false) else seat_name(out.size())})
+		if s.get("bot", false):
+			out[-1]["level"] = str(s.get("level", Bot.DEFAULT_LEVEL))
 	return out
 
 
@@ -131,6 +138,13 @@ func all_ready() -> bool:
 		return false
 	for s in _seats:
 		if not s.locked:
+			return false
+	return true
+
+
+func _humans_ready() -> bool:
+	for s in _seats:
+		if not s.get("bot", false) and not s.locked:
 			return false
 	return true
 
@@ -232,8 +246,9 @@ func _shares_device() -> bool:
 
 # --- Computergegner ------------------------------------------------------------
 
-## Nächsten freien Platz mit einem Bot füllen: zufälliges Volk, das noch niemand hat; gleich bereit.
-func add_bot() -> bool:
+## Nächsten freien Platz mit einem Computer füllen: zufälliges Volk, das noch niemand hat, Stufe Mittel.
+## editor = Gerät, das ihn gleich einstellt (Platz noch nicht bereit); ohne editor gleich bereit.
+func add_bot(editor := BOT_DEVICE) -> bool:
 	if _seats.size() >= MAX_SEATS:
 		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
 		Audio.play("trade_no", -10.0)
@@ -248,7 +263,10 @@ func add_bot() -> bool:
 	_cancel_countdown()
 	auto_cancelled = false
 	var idx: int = free[randi() % free.size()]
-	_seats.append({"device": BOT_DEVICE, "idx": idx, "locked": true, "bot": true})
+	var seat := {"device": BOT_DEVICE, "idx": idx, "locked": editor == BOT_DEVICE, "bot": true, "level": Bot.DEFAULT_LEVEL}
+	if editor != BOT_DEVICE:
+		seat["edit_by"] = editor
+	_seats.append(seat)
 	_push_viewers(idx, _seats.size() - 1)
 	Audio.play("join", -4.0, 0.8)
 	_pop(_seats.size() - 1, 0.9)
@@ -264,6 +282,59 @@ func remove_bot() -> bool:
 			Audio.play("leave", -4.0)
 			return true
 	return false
+
+
+## Stufe des Computers auf Platz seat wechseln (Leicht → Mittel → Schwer → Leicht).
+func cycle_level(seat: int, step: int) -> void:
+	if seat < 0 or seat >= _seats.size() or not _seats[seat].get("bot", false):
+		return
+	var ids: Array = Bot.LEVELS.map(func(e): return e[0])
+	var i := ids.find(str(_seats[seat].get("level", Bot.DEFAULT_LEVEL)))
+	var n := posmod((i if i >= 0 else 1) + step, ids.size())
+	_seats[seat].level = ids[n]
+	Audio.play("ui_move", -6.0, 0.9 + 0.1 * n)
+	_bump(seat)
+
+
+## Computer, den device gerade einstellt (-1 = keiner).
+func editing_bot(device: int) -> int:
+	for i in _seats.size():
+		var s: Dictionary = _seats[i]
+		if s.get("bot", false) and not s.locked and int(s.get("edit_by", BOT_DEVICE)) == device:
+			return i
+	return -1
+
+
+## Einstellen beenden: Computer bereit melden (wenn sein Volk frei ist). Liefert, ob es geklappt hat.
+func _finish_bot(seat: int) -> bool:
+	if seat < 0:
+		return true
+	_lock(seat)
+	if not _seats[seat].locked:
+		return false
+	_seats[seat].erase("edit_by")
+	return true
+
+
+## RB: den nächsten Computer (nach dem gerade eingestellten) noch einmal einstellen.
+func edit_next_bot(device: int) -> void:
+	var cur := editing_bot(device)
+	if not _finish_bot(cur):
+		return
+	var bots: Array = []
+	for i in _seats.size():
+		if _seats[i].get("bot", false) and (i == cur or _seats[i].locked):
+			bots.append(i)
+	if bots.is_empty():
+		return
+	var nxt: int = bots[(bots.find(cur) + 1) % bots.size()] if cur >= 0 else bots[0]
+	if nxt == cur:
+		return
+	_cancel_countdown()
+	_seats[nxt].locked = false
+	_seats[nxt]["edit_by"] = device
+	Audio.play("ui_move", -6.0)
+	_bump(nxt)
 
 
 ## Volk des letzten Bots wechseln (nur auf freie Völker).
@@ -361,7 +432,9 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		return
 	match cmd:
 		&"accept":
-			if not _seats[seat].locked:
+			if _seats[seat].get("bot", false):
+				_finish_bot(seat)
+			elif not _seats[seat].locked:
 				_lock(seat)
 		&"back":
 			_cancel_countdown()
@@ -383,7 +456,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			_hold_to_show = not _hold_to_show
 			Audio.play("ui_move", -6.0)
 		&"x":
-			add_bot()
+			if _finish_bot(editing_bot(device)):
+				add_bot(device)
+		&"up", &"down" when _seats[seat].get("bot", false):
+			cycle_level(seat, 1 if cmd == &"up" else -1)
 		&"up":
 			# Noch nicht bereit: ⯅ ändert den Namen; bereit: weiterer Mensch am selben Gerät.
 			if not _seats[seat].locked and not _seats[seat].get("bot", false):
@@ -395,7 +471,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"lb":
 			remove_bot()
 		&"rb":
-			cycle_bot(1)
+			edit_next_bot(device)
 		&"start":
 			_try_start()
 		_:
@@ -426,6 +502,9 @@ func handle_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(&"left")
 		elif Pointer.over(c.arrow_r, pos):
 			InputRouter.claim_pointer(&"right")
+		elif _seats[seat].get("bot", false) and Pointer.over(c.device, pos):
+			# Klick auf „Stufe: …“: nächste Stufe (nach Schwer wieder Leicht).
+			InputRouter.claim_pointer(&"up")
 		elif Pointer.over(c.panel, pos):
 			InputRouter.claim_pointer()
 	elif _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
@@ -445,6 +524,11 @@ func _on_any_button(device: int) -> void:
 
 ## Welcher Platz gehört zu diesem Gerät für diesen Befehl? -1 = keiner.
 func _seat_for(device: int, cmd: StringName) -> int:
+	# Ein Computer wird gerade eingestellt: Richtungen, A und B gehören ihm.
+	if cmd in [&"accept", &"back", &"left", &"right", &"up", &"down"]:
+		var eb := editing_bot(device)
+		if eb >= 0:
+			return eb
 	var mine: Array = []
 	for i in _seats.size():
 		if _seats[i].device == device:
@@ -576,6 +660,14 @@ func _locked_by_other(idx: int, seat: int) -> bool:
 
 ## Start sofort (Start/+ oder Balken voll). Liefert, ob gestartet wurde.
 func _try_start() -> bool:
+	# Computer, die gerade eingestellt werden, gelten mit Start als fertig.
+	for i in _seats.size():
+		if _seats[i].get("bot", false) and not _seats[i].locked:
+			_finish_bot(i)
+	# Zu wenige Plätze, aber alle Menschen bereit: mit Computern (Mittel) auffüllen.
+	if _seats.size() < MIN_SEATS and human_count() > 0 and _humans_ready():
+		while _seats.size() < MIN_SEATS and add_bot():
+			pass
 	if _seats.size() < MIN_SEATS:
 		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % MIN_SEATS)
 		Audio.play("trade_no", -10.0)
@@ -606,6 +698,11 @@ func _on_device_connection(device: int, connected: bool) -> void:
 		_refresh()
 		return
 	var removed := false
+	var eb := editing_bot(device)
+	if eb >= 0:
+		_finish_bot(eb)
+		if not _seats[eb].locked:
+			_seats.remove_at(eb)
 	for i in range(_seats.size() - 1, -1, -1):
 		if _seats[i].device == device:
 			_seats.remove_at(i)
@@ -944,6 +1041,8 @@ func _refresh() -> void:
 		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
 	elif _seats.size() < MIN_SEATS:
 		_bar_label.text = "Noch %d Spieler nötig" % (MIN_SEATS - _seats.size())
+		if human_count() > 0 and _humans_ready():
+			_bar_label.text = "Start füllt mit Computern auf"
 		_bar_label.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	else:
 		_bar_label.text = "%d von %d bereit" % [ready_n, _seats.size()]
@@ -958,7 +1057,7 @@ func _refresh_footer() -> void:
 	var has_bot := human_count() < _seats.size()
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
-	var key := "%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared]
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < MIN_SEATS]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -971,6 +1070,8 @@ func _refresh_footer() -> void:
 		pairs = [[&"back", "Hauptmenü"]]
 	else:
 		pairs = [[&"y", "Kartenoption"]]
+		if human_count() > 0 and _humans_ready() and _seats.size() < MIN_SEATS:
+			pairs.push_front([&"start", "Mit Computern starten"])
 	if can_human:
 		pairs.append([&"up", "+ Mensch"])
 	if shared:
@@ -978,8 +1079,8 @@ func _refresh_footer() -> void:
 	if can_bot:
 		pairs.append([&"x", "+ Computer"])
 	if has_bot:
-		pairs.append([&"rb", "Bot-Volk"])
-		pairs.append([&"lb", "Bot entfernen"])
+		pairs.append([&"rb", "Computer ändern"])
+		pairs.append([&"lb", "− Computer"])
 	for pair in pairs:
 		_footer.add_child(ButtonGlyph.make(kind, pair[0], 30.0))
 		_footer.add_child(_label(pair[1], 20, UITheme.PARCHMENT_DIM))
@@ -1034,7 +1135,7 @@ func _refresh_card(i: int) -> void:
 	UITheme.studs(c.panel)
 	c.title.modulate = Color.WHITE
 	c.title.text = seat_name(i)
-	c.device.text = "Computer" if is_bot else ControllerType.display_name(kind)
+	c.device.text = ("Stufe: %s" % Bot.level_name(str(seat.get("level", Bot.DEFAULT_LEVEL)))) if is_bot else ControllerType.display_name(kind)
 	c.kind = kind
 	c.device_icon.queue_redraw()
 	c.empty.visible = false
@@ -1068,12 +1169,30 @@ func _refresh_card(i: int) -> void:
 	c.badge.modulate.a = 1.0 if locked else 0.0
 
 	var state := "%s|%s|%s|%s" % [kind, "locked" if locked else ("taken" if taken else "open"), i, _footer_kind()]
+	var editor_kind := _footer_kind()
+	if is_bot and not locked:
+		editor_kind = InputRouter.device_kind(int(seat.get("edit_by", KEYBOARD)))
+		state += "|" + editor_kind
 	c.keys.modulate.a = 1.0
 	if c.keys_state != state:
 		c.keys_state = state
 		for ch in c.keys.get_children():
 			ch.queue_free()
-		if is_bot:
+		if is_bot and not locked:
+			# Wird gerade eingestellt: Tasten des Geräts, das ihn geholt hat.
+			c.keys.add_child(ButtonGlyph.make(editor_kind, &"up", 30.0))
+			c.keys.add_child(_label("Stufe", 20, UITheme.PARCHMENT))
+			var g1 := Control.new()
+			g1.custom_minimum_size = Vector2(10, 0)
+			c.keys.add_child(g1)
+			c.keys.add_child(ButtonGlyph.make(editor_kind, &"accept", 30.0))
+			c.keys.add_child(_label("Fertig", 20, UITheme.PARCHMENT))
+			var g2 := Control.new()
+			g2.custom_minimum_size = Vector2(10, 0)
+			c.keys.add_child(g2)
+			c.keys.add_child(ButtonGlyph.make(editor_kind, &"back", 30.0))
+			c.keys.add_child(_label("Entfernen", 20, UITheme.PARCHMENT_DIM))
+		elif is_bot:
 			c.keys.add_child(_label("Computergegner", 20, UITheme.GOLD))
 		elif locked:
 			c.keys.add_child(ButtonGlyph.make(kind, &"back", 30.0))

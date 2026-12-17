@@ -46,6 +46,7 @@ func _ready() -> void:
 	await test_duo_cover_summary()
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
+	await test_quick_game()
 	await test_tutorial_lesson2()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
@@ -127,35 +128,66 @@ func test_lobby_bots() -> void:
 	InputRouter.pressed.emit(0, &"accept")
 	eq(lobby._seats.size(), 1, "ein Mensch beigetreten und bereit")
 	InputRouter.pressed.emit(0, &"x")
+	check(lobby.editing_bot(0) == 1, "X holt einen Computer, das Gerät stellt ihn ein")
+	check(not lobby.all_ready(), "Computer in Einstellung ist noch nicht bereit")
+	eq(str(lobby._seats[1].level), "medium", "neuer Computer: Stufe Mittel")
+	InputRouter.pressed.emit(0, &"up")
+	eq(str(lobby._seats[1].level), "hard", "⯅ stellt die Stufe höher")
+	InputRouter.pressed.emit(0, &"up")
+	eq(str(lobby._seats[1].level), "easy", "nach Schwer wieder Leicht")
+	InputRouter.pressed.emit(0, &"down")
+	eq(str(lobby._seats[1].level), "hard", "⯆ stellt die Stufe niedriger (umlaufend)")
+	var before1: int = lobby._seats[1].idx
+	InputRouter.pressed.emit(0, &"right")
+	check(lobby._seats[1].idx != before1 and lobby._seats[1].idx != lobby._seats[0].idx, "⯈ wechselt das Volk des Computers auf ein freies")
 	InputRouter.pressed.emit(0, &"x")
-	eq(lobby._seats.size(), 3, "X fügt Computergegner hinzu")
-	check(lobby.all_ready(), "1 Mensch + 2 Bots reichen für den Start")
+	eq(lobby._seats.size(), 3, "zweites X: erster Computer fertig, zweiter dazu")
+	check(lobby._seats[1].locked and lobby.editing_bot(0) == 2, "erster Computer bereit, zweiter in Einstellung")
+	InputRouter.pressed.emit(0, &"accept")
+	check(lobby.all_ready(), "1 Mensch + 2 Computer reichen für den Start")
 	var ids := {}
 	for s in lobby._seats:
 		ids[s.idx] = true
-	eq(ids.size(), 3, "Bots wählen freie Völker")
-	var before: int = lobby._seats[2].idx
+	eq(ids.size(), 3, "Computer wählen freie Völker")
 	InputRouter.pressed.emit(0, &"rb")
-	check(lobby._seats[2].idx != before and lobby._seats[2].idx != lobby._seats[0].idx and lobby._seats[2].idx != lobby._seats[1].idx,
-		"RB wechselt das Volk des letzten Bots auf ein freies")
-	InputRouter.pressed.emit(0, &"lb")
-	eq(lobby._seats.size(), 2, "LB entfernt den letzten Bot")
+	eq(lobby.editing_bot(0), 1, "RB stellt den ersten Computer noch einmal ein")
+	InputRouter.pressed.emit(0, &"rb")
+	eq(lobby.editing_bot(0), 2, "RB noch einmal: der nächste Computer")
+	InputRouter.pressed.emit(0, &"back")
+	eq(lobby._seats.size(), 2, "B entfernt den Computer, der gerade eingestellt wird")
 	check(not lobby.all_ready(), "zu wenige Plätze nach dem Entfernen")
-	InputRouter.pressed.emit(0, &"x")
 	InputRouter.pressed.emit(0, &"start")
-	eq(started.size(), 1, "Start mit Bots")
+	eq(started.size(), 1, "Start füllt mit Computern auf (ein Mensch kann allein starten)")
 	if started.size() == 1:
-		var bots := 0
+		var levels: Array = []
 		for s in started[0]:
 			if s.bot:
-				bots += 1
-		eq(bots, 2, "start_requested meldet die Bots")
+				levels.append(str(s.get("level", "")))
+		eq(levels, ["hard", "medium"], "start_requested meldet die Computer mit Stufe (aufgefüllt: Mittel)")
+	# Allein und bereit: Start füllt bis auf drei Plätze auf.
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"start")
+	eq(started.size(), 2, "ein Mensch allein startet mit Start")
+	if started.size() == 2:
+		eq(started[1].size(), 3, "allein: zwei Computer dazu")
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"x")
+	InputRouter.pressed.emit(0, &"lb")
+	eq(lobby._seats.size(), 1, "LB entfernt den letzten Computer")
 	# Nur Bots ohne Menschen: kein Start.
 	lobby.reset()
 	lobby.add_bot()
 	lobby.add_bot()
 	lobby.add_bot()
 	check(not lobby.all_ready(), "ohne Menschen startet keine Partie")
+	for s in lobby.get_seats():
+		eq(str(s.get("level", "")), "medium", "add_bot ohne Gerät: bereit mit Stufe Mittel")
 	lobby.queue_free()
 
 
@@ -1178,6 +1210,31 @@ func test_bot_speed_option() -> void:
 		check(is_equal_approx(gs.speed_scale(), float(pace.slow_scale)), "langsam = slow_scale aus bot_pace")
 		check(is_equal_approx(gs.bot_delay, float(pace.delay) * float(pace.slow_scale)), "Pause je Aktion = delay × slow_scale (nur einmal)")
 		check(gs.bot_delay > float(pace.delay), "langsam wartet länger als normal")
+	_main.queue_free()
+	await frames(2)
+
+
+## Hauptmenü „Schnelles Spiel“: sofort eine echte Partie gegen 3 Computer (Mittel) auf dem Standardbrett.
+func test_quick_game() -> void:
+	await _new_main()
+	_main.settings["bot_speed"] = "fast"
+	var ids: Array = load("res://scripts/ui/main_menu.gd").items().map(func(it): return it.id)
+	check(ids.has("quick"), "Hauptmenü hat „Schnelles Spiel“")
+	check(ids.find("quick") == ids.find("play") + 1, "„Schnelles Spiel“ steht direkt unter „Spielen“")
+	_main.start_quick_game(KB)
+	await frames(3)
+	var gs = _main.get("_game")
+	if check(gs != null, "Schnelles Spiel gestartet"):
+		eq(gs.seats.size(), 4, "1 Mensch + 3 Computer")
+		var levels: Array = []
+		for i in gs.seats.size():
+			if gs.is_bot(i):
+				levels.append(str(gs.seats[i].get("level", "")))
+		eq(levels, ["medium", "medium", "medium"], "Computer auf Mittel")
+		eq(gs.bot.levels.size(), 3, "Bot kennt die Stufen")
+		eq(str(gs.options.get("board")), "standard", "Standardbrett")
+		check(not bool(gs.options.get("test", true)), "echte Partie ohne Testhilfen")
+		eq(gs.options.get("speed"), "fast", "Tempo aus den Optionen")
 	_main.queue_free()
 	await frames(2)
 
