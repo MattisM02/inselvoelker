@@ -253,9 +253,10 @@ func add_bot(editor := BOT_DEVICE) -> bool:
 		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
 		Audio.play("trade_no", -10.0)
 		return false
+	# Nur Völker, die kein anderer Platz hat oder ansieht: eine menschliche Wahl bleibt unangetastet.
 	var free: Array = []
 	for i in _people_ids.size():
-		if not _locked_by_other(i, -1):
+		if not _used_by_other(i, -1):
 			free.append(i)
 	if free.is_empty():
 		_show_hint("Kein Volk mehr frei.")
@@ -574,7 +575,7 @@ func _join(device: int) -> void:
 			break
 	if idx < 0:
 		for i in _people_ids.size():
-			if not _locked_by_other(i, -1):
+			if not _blocked_for(i, -1):
 				idx = i
 				break
 	_seats.append({"device": device, "idx": max(idx, 0), "locked": false})
@@ -606,12 +607,15 @@ func _lock(seat: int) -> void:
 
 func _cycle(seat: int, step: int) -> void:
 	var n := _people_ids.size()
-	var idx: int = _seats[seat].idx
+	var start: int = _seats[seat].idx
+	var idx := start
 	for k in n:
 		idx = posmod(idx + step, n)
-		if not _locked_by_other(idx, seat):
-			break
-	_seats[seat].idx = idx
+		if not _blocked_for(idx, seat):
+			_seats[seat].idx = idx
+			return
+	# Nichts frei: bleibt, wo er ist.
+	_seats[seat].idx = start
 
 
 ## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald er bereit ist.
@@ -649,6 +653,25 @@ func _cycle_board(step: int) -> void:
 		if _board_valid(idx):
 			_board_idx = idx
 			return
+
+
+## Hat oder sieht ein anderer Platz dieses Volk an (egal ob bereit)?
+func _used_by_other(idx: int, seat: int) -> bool:
+	for j in _seats.size():
+		if j != seat and _seats[j].idx == idx:
+			return true
+	return false
+
+
+## Darf Platz seat dieses Volk nicht ansehen? Computer nehmen nur völlig freie Völker; Menschen überspringen
+## Völker, die ein anderer bereit gemeldet hat oder die ein Computer hält.
+func _blocked_for(idx: int, seat: int) -> bool:
+	if seat >= 0 and seat < _seats.size() and _seats[seat].get("bot", false):
+		return _used_by_other(idx, seat)
+	for j in _seats.size():
+		if j != seat and _seats[j].idx == idx and (_seats[j].locked or _seats[j].get("bot", false)):
+			return true
+	return false
 
 
 func _locked_by_other(idx: int, seat: int) -> bool:
