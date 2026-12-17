@@ -30,7 +30,7 @@ func _ready() -> void:
 		await test_duo_full_game()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		get_tree().quit(0 if failed == 0 else 1)
+		Audio.quit_game(0 if failed == 0 else 1)
 		return
 	test_build_seats()
 	test_lobby_bots()
@@ -49,7 +49,7 @@ func _ready() -> void:
 	await test_tutorial_lesson2()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
-	get_tree().quit(0 if failed == 0 else 1)
+	Audio.quit_game(0 if failed == 0 else 1)
 
 
 func check(cond: bool, msg: String) -> bool:

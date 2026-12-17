@@ -162,6 +162,7 @@ func quit_game(code := 0) -> void:
 		return
 	await tree.process_frame
 	await tree.process_frame
+	load("res://scripts/ui/static_caches.gd").clear()
 	tree.quit(code)
 
 

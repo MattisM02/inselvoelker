@@ -70,7 +70,9 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 		g.setup(cfg, peoples, seed_value * 100003 + gi)
 		var bot = Bot.new(seed_value * 31 + gi, bot_weights)
 		var stats := {"leader": -1, "changes": 0, "uses": {}}
-		g.event.connect(func(kind: String, data: Dictionary): _track(g, kind, data, stats))
+		# Die Funktion hält g fest: nach der Partie wieder lösen, sonst bleibt g als Zyklus im Speicher.
+		var on_event := func(kind: String, data: Dictionary): _track(g, kind, data, stats)
+		g.event.connect(on_event)
 		var steps := 0
 		var err := ""
 		while g.phase != Game.Phase.GAME_OVER:
@@ -89,6 +91,7 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 			err = check_invariants(g, per)
 			if err != "":
 				break
+		g.event.disconnect(on_event)
 		if err == "" and (g.winner < 0 or g.total_vp(g.winner) < int(cfg.get("win_points", 10))):
 			err = "Kein gültiger Sieger"
 		if err != "":

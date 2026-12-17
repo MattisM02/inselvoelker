@@ -94,6 +94,12 @@ func _exit_tree() -> void:
 		InputRouter.pointer_moved.disconnect(handle_pointer)
 
 
+func _notification(what: int) -> void:
+	# Die Knopfliste des Hauptmenüs hängt aus, solange eine andere Tafel offen ist: dann selbst freigeben.
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_main_box) and _main_box.get_parent() == null:
+		_main_box.free()
+
+
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
