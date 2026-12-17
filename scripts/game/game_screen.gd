@@ -141,6 +141,10 @@ var _bot_fails := 0
 var forced_roll := 0
 ## Speicherplatz dieser Partie (1..4); 0 = nicht speichern (Tutorial, Tests, Speichern abgeschaltet).
 var save_slot := 0
+## Letzter Fehler beim automatischen Speichern ("" = zuletzt geklappt).
+var _autosave_err := ""
+## Spieler wurde beim Verlassen schon gewarnt, dass nicht gespeichert werden konnte.
+var _quit_unsaved := false
 ## Optionen für das Pausemenü (setzt main.gd); leerer Pfad = nicht speichern.
 var settings: Dictionary = {}
 var settings_path := ""
@@ -194,7 +198,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	_begin()
 	# Neue Partie belegt ihren Platz sofort (main.gd hat ihn vorher gewählt).
 	if can_save():
-		save_now()
+		_autosave()
 
 
 ## Partie aus einem Spielstand fortsetzen. data = {state, options, extra} (SaveSlots.read().data),
@@ -366,6 +370,18 @@ func save_now() -> String:
 		extra.merge({"bot_seed": bot.rng.seed, "bot_state": bot.rng.state})
 	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
 		"seats": plain, "options": options, "extra": extra})
+
+
+## Automatisch speichern. Ein Fehler erscheint als Hinweis, aber nicht jeden Zug derselbe.
+func _autosave() -> void:
+	if not can_save():
+		return
+	var err := save_now()
+	if err != "" and err != _autosave_err:
+		hud.toast("⚠ Nicht gespeichert: %s" % err, 6.0)
+	_autosave_err = err
+	if err == "":
+		_quit_unsaved = false
 
 
 ## Darf der Bildschirm die Karten von Spieler p offen zeigen? Ja für den einzigen Menschen (die Karten
@@ -1959,7 +1975,12 @@ func open_pause(device: int) -> void:
 		var err := save_now()
 		pause_menu.show_saved("Gespeichert auf Platz %d." % save_slot if err == "" else "✗ " + err))
 	pause_menu.quit_confirmed.connect(func():
-		save_now()
+		# Schlägt das Speichern fehl, erst warnen; nochmals bestätigt verlässt die Partie trotzdem.
+		var err := save_now() if can_save() else ""
+		if err != "" and not _quit_unsaved:
+			_quit_unsaved = true
+			pause_menu.show_saved("✗ %s Erneut verlassen geht ohne Speichern." % err)
+			return
 		close_pause()
 		quit_to_menu.emit())
 
@@ -2381,7 +2402,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			if fx != null and fx.stage != null:
 				fx.stage.clear_pin()
 			# Am Ende jedes Zugs (= Beginn des nächsten) automatisch speichern, nach dem Zugwechsel.
-			save_now.call_deferred()
+			_autosave.call_deferred()
 		"rolled":
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:
