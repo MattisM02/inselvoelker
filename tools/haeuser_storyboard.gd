@@ -1,44 +1,30 @@
 extends Node
-## Storyboard-Aufnahmen (ohne Credits): Häuser und Straßen heute / Vorschlag A / Vorschlag B im echten Spielbild.
-## Ändert nichts am Spiel, tauscht die Figuren nur in dieser Szene aus. Tafel: tools/haeuser_tafel.py
+## Aufnahmen der Häuser und Straßen im echten Spielbild: ganzes Brett, Nahaufnahme je Volk, Draw Calls und Dreiecke.
 ## Aufruf (mit Fenster): godot --audio-driver Dummy --resolution 1920x1080 --path . res://tools/haeuser_storyboard.tscn -- --out=<ordner>
 
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Game = preload("res://scripts/core/game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Bau = preload("res://tools/haeuser_bau.gd")
-const SHADER_A := preload("res://tools/haeuser_a.gdshader")
 const SHADER_B := preload("res://tools/haeuser_b.gdshader")
 const PEOPLE := ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 
-const ORANGE := Color("#8a6240")
-const GREY := Color("#8f8b84")
 ## Masken je Modell (Vorschlag A), siehe haeuser_a.gdshader.
-const MASKS := {
-	"settlement_handelsliga": {"up_min": 0.3, "y_min": 0.0, "g_mid": 0.13},
-	"city_handelsliga": {"up_min": 0.3, "y_min": -0.15, "g_mid": 0.17},
-	"settlement_bergvolk": {"key": Vector3(1, 0, 0), "key_tol": 0.45, "key_y": -0.1, "up_min": 0.3, "y_min": 0.0, "g_mid": 0.3, "wood": GREY},
-	"city_bergvolk": {"key": Vector3(1, 0, 0), "key_tol": 0.4, "up_min": 0.6, "y_min": -0.1, "g_mid": 0.45, "wood": GREY},
-	"settlement_waldlaeufer": {"up_min": 0.3, "y_min": 0.0, "g_mid": 0.33},
-	"city_waldlaeufer": {"up_min": 0.3, "y_min": -0.2, "g_mid": 0.33},
-	"settlement_seefahrerbund": {"key": Vector3(0.05, 0.3, 0.65), "key_tol": 0.25, "up_min": 0.3, "y_min": 0.0, "g_mid": 0.16, "wood": GREY},
-	"city_seefahrerbund": {"key": Vector3(0.05, 0.3, 0.65), "key_tol": 0.25, "g_mid": 0.16, "wood": GREY},
-	"road_handelsliga": {"up_min": 0.6, "y_min": 0.0, "g_mid": 0.75},
-	"road_bergvolk": {"up_min": 0.6, "y_min": -0.02, "g_mid": 0.35, "wood": GREY},
-	"road_waldlaeufer": {"up_min": 0.6, "y_min": 0.0, "g_mid": 0.16},
-	"road_seefahrerbund": {"up_min": 0.6, "y_min": -0.15, "g_mid": 0.3},
-}
-
 var _out := ""
 var _gs
 var _bau := Bau.new()
 var _cache := {}
 
 
+var _variants: PackedStringArray = ["heute"]  # --nur=heute,b: zusätzlich die Rohformen
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.get_slice("=", 1)
+		if a.begins_with("--nur="):
+			_variants = a.get_slice("=", 1).split(",")
 	if _out == "" or DisplayServer.get_name() == "headless":
 		push_error("haeuser_storyboard: --out=<ordner> und ein Fenster nötig")
 		get_tree().quit(1)
@@ -105,7 +91,7 @@ func _populate() -> void:
 			g.end_turn()
 
 
-## Figur in Variante v ("heute", "a", "b").
+## Figur in Variante v ("heute" = Modelle im Spiel, "b" = Rohform aus haeuser_bau.gd).
 func _figure(kind: String, p: int, v: String) -> Node3D:
 	var volk: String = PEOPLE[p]
 	var col: Color = _gs.view._player_color(p)
@@ -125,21 +111,7 @@ func _figure(kind: String, p: int, v: String) -> Node3D:
 		n.add_child(mi)
 		return n
 	n = BoardView.model_scene("%s_%s" % [kind, volk]).instantiate()
-	if v == "heute":
-		_gs.view._toonify(n, Color(col.r, col.g, col.b, BoardView.PIECE_TINT))
-		return n
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
-		var key2 := "a" + kind + volk
-		if not _cache.has(key2):
-			var m2 := ShaderMaterial.new()
-			m2.shader = SHADER_A
-			m2.set_shader_parameter("albedo_tex", (mi.get_active_material(0) as BaseMaterial3D).albedo_texture)
-			m2.set_shader_parameter("people", col)
-			var cfg: Dictionary = MASKS["%s_%s" % [kind, volk]]
-			for k in cfg:
-				m2.set_shader_parameter(k, cfg[k])
-			_cache[key2] = m2
-		mi.set_surface_override_material(0, _cache[key2])
+	_gs.view._toonify(n, Color(col.r, col.g, col.b, BoardView.PIECE_TINT))
 	return n
 
 
@@ -185,10 +157,13 @@ func _run() -> void:
 		(n as CanvasLayer).visible = false
 	var view = _gs.view
 	await _wait(2.5)
-	for v in ["heute", "a", "b"]:
+	for v in _variants:
 		_swap(v)
 		await _wait(0.4)
 		await _shot("brett_" + v)
+		print("%s: %d Draw Calls, %d Dreiecke im Bild" % [v,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	# Nahaufnahme: eigene kleine Bühne im selben Licht.
 	for l in view.find_children("*", "Light3D", true, false):
 		print("Licht ", l.name, " unter ", l.get_parent().name, " ", l.light_energy)
@@ -210,7 +185,7 @@ func _run() -> void:
 	add_child(cam)
 	cam.look_at_from_position(Vector3(0, 4.6, 5.4), Vector3(0, 0.17, 0))
 	cam.current = true
-	for v in ["heute", "a", "b"]:
+	for v in _variants:
 		for p in 4:
 			var set_node := Node3D.new()
 			stage.add_child(set_node)

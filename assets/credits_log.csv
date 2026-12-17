@@ -275,27 +275,27 @@ Sturmwolke Startbild (Low Poly vor Grün) Variante B,nano_banana_3 1k,0.5,2026-1
 Sturmwolke Video 4 s (Wolke Regen Blitz),kling_4_0_flash image-to-video 720p,6,2026-12-18,1,Storyboard sturmfx OK von Mattis - verwendet (assets/fx/sturm_wolke.png),Effekte
 Sturm-Ton Variante A,mirelo_text_to_audio 3 s,0.75,2026-12-18,1,Storyboard sturmfx OK von Mattis - verworfen,Soundeffekte
 Sturm-Ton Variante B,mirelo_text_to_audio 3 s,0.75,2026-12-18,1,Storyboard sturmfx OK von Mattis - verwendet (assets/sfx/storm.ogg),Soundeffekte
-settlement_handelsliga Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_handelsliga.png,Figuren
-settlement_bergvolk Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_bergvolk.png,Figuren
-settlement_waldlaeufer Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_waldlaeufer.png,Figuren
-settlement_seefahrerbund Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_seefahrerbund.png,Figuren
-city_handelsliga Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_handelsliga.png,Figuren
-city_bergvolk Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_bergvolk.png,Figuren
-city_waldlaeufer Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_waldlaeufer.png,Figuren
-city_seefahrerbund Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_seefahrerbund.png,Figuren
-road_handelsliga Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_handelsliga.png,Figuren
-road_bergvolk Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_bergvolk.png,Figuren
-road_waldlaeufer Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_waldlaeufer.png,Figuren
-road_seefahrerbund Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_seefahrerbund.png,Figuren
-settlement_handelsliga 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_handelsliga.glb (face_limit 1500; ohne PBR),Figuren
-settlement_bergvolk 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_bergvolk.glb (face_limit 1500; ohne PBR),Figuren
-settlement_waldlaeufer 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_waldlaeufer.glb (face_limit 1500; ohne PBR),Figuren
-settlement_seefahrerbund 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_seefahrerbund.glb (face_limit 1500; ohne PBR),Figuren
-city_handelsliga 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_handelsliga.glb (face_limit 3000; ohne PBR),Figuren
-city_bergvolk 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_bergvolk.glb (face_limit 3000; ohne PBR),Figuren
-city_waldlaeufer 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_waldlaeufer.glb (face_limit 3000; ohne PBR),Figuren
-city_seefahrerbund 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_seefahrerbund.glb (face_limit 3000; ohne PBR),Figuren
-road_handelsliga 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_handelsliga.glb (face_limit 1000; ohne PBR),Figuren
-road_bergvolk 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_bergvolk.glb (face_limit 1000; ohne PBR),Figuren
-road_waldlaeufer 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_waldlaeufer.glb (face_limit 1000; ohne PBR),Figuren
-road_seefahrerbund 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-18,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_seefahrerbund.glb (face_limit 1000; ohne PBR),Figuren
+settlement_handelsliga Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_handelsliga.png,Figuren
+settlement_bergvolk Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_bergvolk.png,Figuren
+settlement_waldlaeufer Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_waldlaeufer.png,Figuren
+settlement_seefahrerbund Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/settlement_seefahrerbund.png,Figuren
+city_handelsliga Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_handelsliga.png,Figuren
+city_bergvolk Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_bergvolk.png,Figuren
+city_waldlaeufer Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_waldlaeufer.png,Figuren
+city_seefahrerbund Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/city_seefahrerbund.png,Figuren
+road_handelsliga Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_handelsliga.png,Figuren
+road_bergvolk Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_bergvolk.png,Figuren
+road_waldlaeufer Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_waldlaeufer.png,Figuren
+road_seefahrerbund Konzeptbild (Vorschlag B),gpt_image_2_6 1k medium,1,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - fertig: entwuerfe/haeuser_1812/konzept/road_seefahrerbund.png,Figuren
+settlement_handelsliga 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_handelsliga.glb (face_limit 1500; ohne PBR),Figuren
+settlement_bergvolk 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_bergvolk.glb (face_limit 1500; ohne PBR),Figuren
+settlement_waldlaeufer 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_waldlaeufer.glb (face_limit 1500; ohne PBR),Figuren
+settlement_seefahrerbund 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/settlement_seefahrerbund.glb (face_limit 1500; ohne PBR),Figuren
+city_handelsliga 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_handelsliga.glb (face_limit 3000; ohne PBR),Figuren
+city_bergvolk 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_bergvolk.glb (face_limit 3000; ohne PBR),Figuren
+city_waldlaeufer 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_waldlaeufer.glb (face_limit 3000; ohne PBR),Figuren
+city_seefahrerbund 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/city_seefahrerbund.glb (face_limit 3000; ohne PBR),Figuren
+road_handelsliga 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_handelsliga.glb (face_limit 1000; ohne PBR),Figuren
+road_bergvolk 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_bergvolk.glb (face_limit 1000; ohne PBR),Figuren
+road_waldlaeufer 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_waldlaeufer.glb (face_limit 1000; ohne PBR),Figuren
+road_seefahrerbund 3D-Modell (Vorschlag B),tripo_h3_1_image_to_3d,9,2026-12-17,1,Storyboard haeuser_1812 OK von Mattis - assets/models/road_seefahrerbund.glb (face_limit 1000; ohne PBR),Figuren
