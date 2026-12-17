@@ -1,7 +1,7 @@
 extends Node
 ## Aufnahme der Lobby (mit Fenster) zum Prüfen der Fußzeile.
 ## Aufruf: godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/lobby_shot.tscn -- --out=<datei.png>
-##   [--lang=en] [--bot] (zusätzlich einen Computer holen, Einstellung offen)
+##   [--menu] (Hauptmenü statt Lobby) [--release] (Menü wie im exportierten Spiel) [--lang=en] [--bot] (zusätzlich einen Computer holen, Einstellung offen)
 
 var _out := "user://lobby.png"
 var _lang := ""
@@ -13,6 +13,8 @@ func _ready() -> void:
 			_out = a.get_slice("=", 1)
 		elif a.begins_with("--lang="):
 			_lang = a.get_slice("=", 1)
+	if "--release" in OS.get_cmdline_user_args():
+		load("res://scripts/ui/main_menu.gd").force_release = true  # Menü wie im exportierten Spiel
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.settings_path = ""
 	add_child(main)

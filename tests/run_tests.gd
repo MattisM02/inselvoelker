@@ -82,7 +82,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_i18n", "test_achievements",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -3933,6 +3933,18 @@ func test_bot_fair_trade() -> void:
 	ok(bot.step(g), "Computer antwortet auf 1 gegen 4")
 	eq(g.players[1].res, arr(0, 4, 0, 0, 0), "1 gegen 4 abgelehnt")
 	check(reasons.size() == 2 and reasons[1] != "", "Begründung beim Ablehnen: %s" % str(reasons))
+
+
+## Hauptmenü: „Testpartie“ nur beim Start aus dem Quellordner, nicht im exportierten Spiel.
+func test_menu_release() -> void:
+	var MM = load("res://scripts/ui/main_menu.gd")
+	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
+	check("test" in ids.call(), "Quellordner (Debug): Testpartie im Menü")
+	MM.force_release = true
+	var rel: Array = ids.call()
+	MM.force_release = false
+	check(not ("test" in rel), "Exportiertes Spiel: keine Testpartie")
+	check("duo" in rel and "quick" in rel and "tutorial" in rel, "Exportiertes Spiel: Zu zweit, Schnelles Spiel, Anleitung bleiben")
 
 
 func test_credits() -> void:

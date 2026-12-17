@@ -71,10 +71,24 @@ var _items: Array = []
 
 
 ## Einträge, die gerade angezeigt werden: ohne Spielstände kein „Fortsetzen“/„Spiel laden“.
+## Testpartie nur zum Entwickeln: beim Start aus dem Quellordner (Debug-Build) oder mit --dev, nicht im
+## exportierten Spiel (Mattis 17.12.2026). force_release simuliert in Tests das exportierte Spiel.
+static var force_release := false
+
+
+static func dev_mode() -> bool:
+	if force_release:
+		return false
+	return OS.is_debug_build() or "--dev" in OS.get_cmdline_user_args()
+
+
 static func items() -> Array:
 	var has_saves := SaveSlots.any()
 	var can_continue := has_saves and SaveSlots.latest() > 0
+	var dev := dev_mode()
 	return ITEMS.filter(func(it):
+		if it.id == "test":
+			return dev
 		if it.id == "continue":
 			return can_continue
 		if it.id == "load":
