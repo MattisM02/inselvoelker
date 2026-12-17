@@ -2025,6 +2025,9 @@ func test_options_list() -> void:
 	eq(o.values.language, "de", "Systemsprache -> Deutsch")
 	o.handle(&"down")
 	eq(o.current_row(), "window_mode", "zweite Zeile Fenstermodus")
+	eq(o.values.window_mode, "borderless", "erster Start: randlos in Bildschirmgröße")
+	o.handle(&"right")
+	eq(o.values.window_mode, "window", "randlos -> Fenster")
 	o.handle(&"right")
 	eq(o.values.window_mode, "fullscreen", "Fenster -> Vollbild")
 	o.handle(&"right")
@@ -2052,7 +2055,7 @@ func test_options_list() -> void:
 	Settings.apply_display(Settings.defaults())
 	eq(Engine.max_fps, 0, "Standard: kein Limit")
 	var bad_d := Settings.sanitize({"window_mode": "kino", "resolution": "12x3", "vsync": 1, "fps_limit": 77, "ui_scale": 300})
-	eq([bad_d.window_mode, bad_d.resolution, bad_d.vsync, bad_d.fps_limit, bad_d.ui_scale], ["window", "1280x720", true, 0, 100], "kaputte Anzeigewerte -> Standard")
+	eq([bad_d.window_mode, bad_d.resolution, bad_d.vsync, bad_d.fps_limit, bad_d.ui_scale], ["borderless", "1280x720", true, 0, 100], "kaputte Anzeigewerte -> Standard")
 	eq(Settings.resolution_size("1920x1080"), Vector2i(1920, 1080), "Auflösung zerlegen")
 	Settings.apply_audio(Settings.defaults())
 

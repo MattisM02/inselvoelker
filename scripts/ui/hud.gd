@@ -463,7 +463,9 @@ static func tile_name(p, width: float, px: int) -> Dictionary:
 
 func prewarm(game) -> void:
 	_game = game
-	# Holzbilder braucht das Spiel nicht mehr (Banner und Tafeln sind StyleBoxFlat aus dem UI-Kit).
+	# Holztafeln der Würfel-Bühne (roll_stage, start_roll_fx, bot_stage): je Form einmal rechnen, Farben sind dann billig.
+	for shape in [[0.96, 3], [0.96, 4], [0.96, 5], [0.94, 3]]:
+		UITheme.wood_panel(UITheme.GOLD, shape[0], shape[1])
 	for p in game.players:
 		Crest.texture(p.people_id)
 		Medallion.avatar(p.people_id)
