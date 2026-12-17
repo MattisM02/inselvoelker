@@ -30,9 +30,13 @@ const HIDDEN_Y := -30.0
 const LAND_R := 0.8
 ## Längster Zeitschritt: Ladehänger im ersten Bild schlucken die Animation nicht.
 const MAX_STEP := 1.0 / 30.0
+## So viele Bilder steht der Flug am Anfang still: In ihnen zeichnet warmup.gd alle Figuren einmal und
+## die Shader werden übersetzt (ein Bild von rund 80 ms). Fiele das mitten in die Bewegung, ruckelte sie.
+const HOLD_FRAMES := 4
 
 var _view
 var _t := 0.0
+var _hold := HOLD_FRAMES
 var _running := false
 ## Bewegte Teile: [Knoten oder MultiMesh, Instanz (-1 = Knoten), Ruhelage, Startzeit, liegt schon].
 var _parts: Array = []
@@ -69,6 +73,9 @@ func start(view) -> void:
 
 func _process(delta: float) -> void:
 	if not _running:
+		return
+	if _hold > 0:
+		_hold -= 1
 		return
 	_t += minf(delta, MAX_STEP)
 	_place()

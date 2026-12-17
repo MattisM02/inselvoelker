@@ -23,8 +23,8 @@ const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "quality",
 ## Befehle der Unterseite „Tastenbelegung“ (Reihenfolge der Zeilen).
 const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &"up", &"down", &"left", &"right",
 	&"lb", &"rb", &"lt", &"rt"]
-## Höchstens so viele Zeilen sichtbar; längere Seiten blättern mit der Auswahl mit (passt in 1280 × 720).
-const MAX_VISIBLE := 10
+## Höchstens so viele Zeilen sichtbar; längere Seiten blättern mit der Auswahl mit (mit Fußzeile in 16:9).
+const MAX_VISIBLE := 9
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
