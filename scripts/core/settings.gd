@@ -27,7 +27,7 @@ const FPS_LIMITS: Array = [30, 60, 120, 144, 0]
 ## Grafikstufen: [Wert, Anzeigename, Kantenglättung, 3D-Auflösung, Schattenkarte, Schattenfilter].
 ## Die Stufe setzt auch die Kantenglättung; diese bleibt danach einzeln wählbar.
 const QUALITIES: Array = [
-	["low", "Niedrig", 0, 0.75, 2048, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW],
+	["low", "Niedrig", 0, 0.75, 2048, RenderingServer.SHADOW_QUALITY_SOFT_LOW],
 	["medium", "Mittel", 2, 1.0, 3072, RenderingServer.SHADOW_QUALITY_SOFT_LOW],
 	["high", "Hoch", 4, 1.0, 4096, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM],
 ]
