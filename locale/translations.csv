@@ -767,6 +767,8 @@ hilft niemandem kurz vor dem Sieg,doesn't help anyone close to winning
 nimmt es einfach mal,just takes it
 braucht nichts davon,doesn't need any of it
 will dafür nicht so viel hergeben,doesn't want to give that much for it
+handelt in diesem Zug nicht mehr,is done trading this turn
+gibt dem Führenden nichts ohne Aufpreis,won't trade evenly with the leader
 braucht ,needs 
 lehnt ab: ,declines: 
 %s lehnt das Angebot ab (%s).,%s declines the offer (%s).
@@ -898,3 +900,18 @@ Neue Erfolge:,New achievements:
 und %d weitere,and %d more
 Punkteverlauf,Points over time
 Runde %d,Round %d
+Erfolg freigeschaltet,Achievement unlocked
+Erfolge,Achievements
+Statistik,Statistics
+%d von %d Erfolgen freigeschaltet,%d of %d achievements unlocked
+Tabelle,Table
+Partien,Games
+Siege,Wins
+Siegquote,Win rate
+Schnellster Sieg,Fastest win
+Gesamt,Total
+1 Runde,1 round
+%d Runden,%d rounds
+Seite wechseln,Switch page
+Erfolge & Statistik,Achievements & Statistics
+"Freigeschaltete Erfolge, dazu Partien, Siege und schnellster Sieg je Volk.","Unlocked achievements, plus games, wins and fastest win per people."
