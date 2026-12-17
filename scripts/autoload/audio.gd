@@ -57,6 +57,7 @@ const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 const EVENT_DB := {"card_gain": -5.0, "res_wood": -6.0, "res_brick": -6.0, "res_wool": -8.0, "res_grain": -6.0, "res_ore": -6.0, "vp": -4.0}
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
+	&"want_more": "ui_move", &"want_less": "ui_move", &"give_more": "ui_move", &"give_less": "ui_move", &"pick": "ui_move",
 	&"accept": "ui_confirm", &"start": "ui_confirm", &"back": "ui_back",
 }
 

@@ -78,8 +78,8 @@ signal dice_hit(strength: float)
 signal dice_landed
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const PIECE_SCALE := 1.6  # Siedlung 0,43 E breit
-## Wie stark Figuren in die Volksfarbe getaucht werden (0 = Modellfarben, 1 = nur Volksfarbe mit Schattierung).
-const PIECE_TINT := 0.88
+## Wie stark die blauen Flächen der Figuren (Dach, Fahne, Belag) in die Volksfarbe getaucht werden.
+const PIECE_TINT := 1.0
 ## Das warme Licht (Sonne #ffd9ad, Umgebung #f3dcc0) drückt Blau: Purpur kippte ins Magenta, Elfenbein ins Gelbe.
 ## Figurenfarben werden darum im linearen Raum durch diese Lichtfarbe geteilt (Weißabgleich), damit die
 ## Volksfarbe aus balance.json im Bild ankommt.
@@ -3018,7 +3018,7 @@ func _piece(base: String, p: int, fallback: Callable) -> Node3D:
 	if pl != null and pl.people_id != "":
 		var own := _load_model(base + "_" + pl.people_id)
 		if own != null:
-			# Eine kräftige Volksfarbe für Dach und Wände, Fenster und Kanten bleiben als Helligkeit sichtbar.
+			# Nur Dach, Fahne und Belag (im Modell blau) tragen die Volksfarbe, der Rest bleibt Holz, Stein, Putz.
 			var c := _player_color(p)
 			_toonify(own, Color(c.r, c.g, c.b, PIECE_TINT))
 			return own
@@ -3406,7 +3406,7 @@ func _instance(n: String, fallback: Callable) -> Node3D:
 
 
 ## Einheitliches Material für Modelle: weiches, natürliches Licht ohne Kontur (docs/stil.md).
-## tint (Alpha = Stärke) färbt das ganze Modell in eine Farbe – Figuren in die Volksfarbe.
+## tint (Alpha = Stärke) färbt die blauen Flächen des Modells um – bei Figuren in die Volksfarbe.
 func _toonify(n: Node3D, tint := Color(1, 1, 1, 0)) -> void:
 	n.set_meta("toon", true)
 	for mi in n.find_children("*", "MeshInstance3D", true, false):

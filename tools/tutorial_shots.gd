@@ -45,16 +45,21 @@ func _ready() -> void:
 	tut.bot_delay = 0.0
 	var shot := 0
 	var last := ""
+	var shown := ""
+	var words := 0
 	for i in 8000:
 		if not is_instance_valid(tut):
 			break
-		if tut.step != last:
+		# Auch Zwischenschritte (Platz wählen, Handelsfenster …): Bild bei jedem neuen Hinweis.
+		if tut.step + tut._shown_text() != shown:
 			last = tut.step
+			shown = last + tut._shown_text()
+			words += tut._shown_text().split(" ", false).size()
 			await _frames(40)  # Einblendungen fertig
 			shot += 1
 			var path := "%s/tutorial%d_%02d_%s.png" % [_out, _lesson, shot, last]
 			get_viewport().get_texture().get_image().save_png(path)
-			print("TUT_SHOT ", path)
+			print("TUT_SHOT %s | %d Wörter gesamt | %s" % [path, words, tut._shown_text()])
 			if last.ends_with("done"):
 				break
 		var w = tut._widget

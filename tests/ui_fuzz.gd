@@ -238,7 +238,7 @@ func _tutorial_step() -> String:
 		return "Tutorial endet nicht (Schritt %s)." % str(_tutorial_steps.keys())
 	var tut = _main.get("_tutorial")
 	if tut == null:
-		for need in ["intro", "roll", "yield", "build", "trade", "storm", "steal", "ability", "end", "done"]:
+		for need in load("res://scripts/game/tutorial.gd").STEPS:
 			if not _tutorial_steps.has(need):
 				return "Tutorial-Schritt %s fehlte (gesehen: %s)." % [need, ", ".join(_tutorial_steps.keys())]
 		print("UI_FUZZ Tutorial durchgespielt: %s" % ", ".join(_tutorial_steps.keys()))
