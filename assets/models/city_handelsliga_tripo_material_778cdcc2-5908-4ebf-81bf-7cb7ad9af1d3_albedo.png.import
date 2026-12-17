@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://t1663r5514p3"
-path="res://.godot/imported/road_handelsliga_tripo_material_b2b19fce-0033-4369-a70c-d5cf064f9c9c_albedo.png-0f92c8a2f14f1ecd1919fb52079a7e31.ctex"
+uid="uid://dx0qehdfl4w3u"
+path="res://.godot/imported/city_handelsliga_tripo_material_778cdcc2-5908-4ebf-81bf-7cb7ad9af1d3_albedo.png-1c5ec9646bd9ccb6f074f39b49efc806.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "fe61cfc4eb6accc58eac4fcf0812a1d6"
+"md5": "3b52c8fe3320b0a28cf2ff8a1851696d"
 }
 
 [deps]
 
-source_file="res://assets/models/road_handelsliga_tripo_material_b2b19fce-0033-4369-a70c-d5cf064f9c9c_albedo.png"
-dest_files=["res://.godot/imported/road_handelsliga_tripo_material_b2b19fce-0033-4369-a70c-d5cf064f9c9c_albedo.png-0f92c8a2f14f1ecd1919fb52079a7e31.ctex"]
+source_file="res://assets/models/city_handelsliga_tripo_material_778cdcc2-5908-4ebf-81bf-7cb7ad9af1d3_albedo.png"
+dest_files=["res://.godot/imported/city_handelsliga_tripo_material_778cdcc2-5908-4ebf-81bf-7cb7ad9af1d3_albedo.png-1c5ec9646bd9ccb6f074f39b49efc806.ctex"]
 
 [params]
 

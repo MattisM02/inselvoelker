@@ -91,7 +91,7 @@ Lesbarkeit: In einem Graustufen-Screenshot müssen alle sechs Landschaften an Si
 
 Budget (Mobile-Renderer, Ziel 60 fps stabil auf Mittelklasse-PC bei 1080p, Messung mit 4 Spielern im Endspiel):
 - Gleiche Requisiten immer als `MultiMeshInstance3D` (ein MultiMesh je Requisitentyp). Höchstens 120 Draw Calls, 300.000 Dreiecke im Bild.
-- Requisit ≤ 1.500 Flächen (`face_limit`), Figur ≤ 1.500, Texturen ≤ 512 px, ein Material je Modell.
+- Requisit ≤ 1.500 Flächen (`face_limit`), Figur ≤ 1.500 (Stadt ≤ 3.000), Texturen ≤ 512 px, ein Material je Modell.
 - Keine Skelette, kein `AnimationPlayer` je Objekt, keine Partikelsysteme, keine transparenten Flächen außer Rauch-Quads, Schatten und Auswahl-Ring.
 - Höchstens 40 per CPU bewegte Objekte gleichzeitig. Option „Bewegung reduzieren“ schaltet alles außer Wasser ab.
 - Während einer Eingabeaufforderung (Bauplatz wählen, Sturm versetzen) Ambient-Bewegung auf 50 % Amplitude.
