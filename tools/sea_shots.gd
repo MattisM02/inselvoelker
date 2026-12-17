@@ -68,4 +68,32 @@ func _run() -> void:
 	view.zoom_by(-1.0)
 	await get_tree().create_timer(2.5).timeout
 	await _shot("kueste")
+	# Leben auf dem Meer aus der Nähe: Möwe, springende Fische, Segelboot.
+	var life = view._sea_life
+	if life != null:
+		await _close_up(view, 3.0, func(): return life.gull_pose(0, view._ambient)[0].origin, "moewe")
+		var jump: float = life.FISH_EVERY * 1.5 + life.FISH_GAP + life.FISH_TIME * 0.4
+		await _close_up(view, jump, func(): return life.fish_pose(1, jump).origin, "fische")
+		await _close_up(view, jump + 1.3, func(): return life.fish_pose(1, jump).origin, "ringe")
+		await _close_up(view, 20.0, func(): return life._boat.position, "segelboot")
 	get_tree().quit()
+
+
+## Umgebungsuhr auf t stellen und anhalten, eigene Kamera nah an die Stelle setzen.
+func _close_up(view, t: float, at: Callable, name: String) -> void:
+	view.set_calm(0.0)
+	view._ambient = t
+	view._sea_life.animate(t, 1.0)
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	add_child(cam)
+	var p: Vector3 = at.call()
+	cam.look_at_from_position(p + Vector3(0, 2.6, 1.6), p)
+	cam.make_current()
+	view.set_process(false)
+	if view._sea_mat != null:
+		view._sea_mat.set_shader_parameter("clock", t)
+	for i in 5:
+		await get_tree().process_frame
+	await _shot(name)
+	cam.queue_free()
