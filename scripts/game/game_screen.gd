@@ -2497,6 +2497,30 @@ func _note_vp() -> void:
 	stats.vp.append(row)
 
 
+## Controller-Vibration (Option „Vibration“): kurz beim eigenen Zug, spürbar bei einer 7 (alle
+## Menschen am Controller), lang beim Sieg (Sieger). Tastatur und Computer vibrieren nicht.
+func _rumble_for(kind: String, d: Dictionary) -> void:
+	if not bool(settings.get("vibration", true)):
+		return
+	match kind:
+		"turn":
+			_rumble(int(d.player), 0.25, 0.0, 0.12)
+		"rolled":
+			if int(d.sum) == 7:
+				for p in seats.size():
+					_rumble(p, 0.4, 0.6, 0.35)
+		"win":
+			_rumble(int(d.player), 0.5, 0.8, 0.7)
+
+
+func _rumble(p: int, weak: float, strong: float, duration: float) -> void:
+	if p < 0 or p >= seats.size() or is_bot(p):
+		return
+	var dev := int(seats[p].get("device", InputRouter.KEYBOARD))
+	if dev != InputRouter.KEYBOARD:
+		Input.start_joy_vibration(dev, weak, strong, duration)
+
+
 func _on_event(kind: String, d: Dictionary) -> void:
 	if _bot_stepping:
 		_bot_events.append([kind, d])
@@ -2616,6 +2640,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
 		"debug_give":
 			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
+	_rumble_for(kind, d)
 	if kind == "produced" and _rolling_now and fx != null and fx.yield_seq.busy:
 		_yield_log = text  # erst nach der Ertrags-Sequenz verraten
 		text = ""
