@@ -1581,17 +1581,24 @@ func test_tutorial_lesson2() -> void:
 
 
 
-## Sammelt in bad, was in der Anleitung aus dem Bild ragt oder die Handkarten verdeckt.
+## Sammelt in bad, was in der Anleitung aus dem Bild ragt oder etwas Wichtiges verdeckt.
 func _tutorial_fit(tut, bad: Dictionary) -> void:
+	if tut._throwing:
+		return
+	tut.coach.place_now()
 	var screen := Rect2(Vector2.ZERO, tut.hud.get_viewport_rect().size)
 	var w = tut._widget
-	if is_instance_valid(w) and w.is_visible_in_tree() and w.size.x > 0 and not screen.encloses(w.get_global_rect()):
+	var is_window: bool = is_instance_valid(w) and w != tut.coach and w.is_visible_in_tree() and w.size.x > 0
+	if is_window and not screen.encloses(w.get_global_rect()):
 		bad["%s: Menü %s" % [tut.step, w.get_global_rect()]] = true
-	var panel: Control = tut.hud._prompt_panel
-	if panel.is_visible_in_tree():
-		var r := panel.get_global_rect()
-		if not screen.encloses(r) or r.intersects(tut.hud._hand_panel.get_global_rect()):
-			bad["%s: Text %s" % [tut.step, r]] = true
+	if not tut.coach.visible:
+		return
+	var r: Rect2 = tut.coach.panel.get_global_rect()
+	if not screen.encloses(r):
+		bad["%s: Text %s nicht im Bild" % [tut.step, r]] = true
+	for c in [tut.hud._hand_panel, tut.hud._log_panel, w if is_window else null]:
+		if c != null and c.is_visible_in_tree() and r.intersects(c.get_global_rect()):
+			bad["%s: Text %s über %s" % [tut.step, r, c.get_global_rect()]] = true
 
 
 ## Erster Start (ohne Optionsdatei): einmalige Frage „Zum ersten Mal hier?“; jede Antwort gilt für immer.
@@ -1642,11 +1649,21 @@ func test_tutorial_fit_and_keys() -> void:
 	await frames(3)
 	var tut = _main.get("_tutorial")
 	eq(tut.kind, "keyboard", "ohne Controller: Tasten der Tastatur von Anfang an")
+	var ActionBar = load("res://scripts/ui/action_bar.gd")
 	var bad := {}
+	# Schritt -> Knopf der echten Aktionsleiste, der dort als einziger wählbar ist.
+	var buttons := {}
+	var tips := {}
 	for i in 6000:
 		if not is_instance_valid(tut) or tut.step == "done":
 			break
 		_tutorial_fit(tut, bad)
+		tips[tut._shown_text()] = true
+		if is_instance_of(tut._widget, ActionBar):
+			var on: Array = tut._widget._items.filter(func(it): return it.get("enabled", true)).map(func(it): return it.id)
+			buttons[tut.step] = on
+			check(tut._widget._items.size() == 9, "alle Knöpfe der Partie sind da (%s)" % tut.step)
+			check(tut._widget.cell_rect(on[0]).has_area() and tut.coach._ring, "passender Knopf leuchtet (%s)" % tut.step)
 		if tut._widget != null or tut._board_kind != "" or tut._rolling.is_valid():
 			press(&"accept")
 		await frames(2)
@@ -1654,6 +1671,12 @@ func test_tutorial_fit_and_keys() -> void:
 		await frames(2)
 		_tutorial_fit(tut, bad)
 		eq(tut.step, "done", "Lektion 1 bis zum Ende")
+		eq(tut.steps_seen, tut.STEPS, "jeder Schritt einmal, in Reihenfolge")
+		eq(buttons, {"build": ["road"], "settlement": ["settlement"], "city": ["city"], "trade": ["trade_menu"],
+			"ability": ["ability"], "end": ["end"]}, "Lektion 1 übt die echte Aktionsleiste")
+		eq(tut.game.total_vp(0), 4, "Siedlung und Stadt wirklich gebaut")
+		for s in tips:
+			check(s.length() <= 120, "kurzer Hinweis (%d Zeichen): %s" % [s.length(), s])
 		eq(bad.keys(), [], "Lektion 1: Menü und Text immer ganz im Bild, Text nie über der Hand")
 		check(tut._shown_text().contains("Esc") and not tut._shown_text().contains("+"), "Tastatur: Pause heißt Esc")
 		InputRouter._kinds[5] = "playstation"
