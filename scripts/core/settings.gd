@@ -49,6 +49,8 @@ const DEFAULTS := {
 	"piece_symbols": false,
 	## Bewegung reduzieren: Umgebung steht still, Effekte ohne Wackeln (BoardView.set_calm(0)).
 	"reduce_motion": false,
+	## Frage „Zum ersten Mal hier?“ beim ersten Start schon beantwortet (main_menu.gd).
+	"welcomed": false,
 	## Geänderte Tastaturbelegung {Befehl: Keycode}; leer = Grundbelegung.
 	"keys": {},
 }
@@ -81,7 +83,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.language = raw.language
 	if typeof(raw.get("vsync")) == TYPE_BOOL:
 		s.vsync = raw.vsync
-	for key in ["piece_symbols", "reduce_motion"]:
+	for key in ["piece_symbols", "reduce_motion", "welcomed"]:
 		if typeof(raw.get(key)) == TYPE_BOOL:
 			s[key] = raw[key]
 	if typeof(raw.get("keys")) == TYPE_DICTIONARY:
@@ -108,6 +110,9 @@ static func load_settings(path := PATH) -> Dictionary:
 	for key in DEFAULTS:
 		if cf.has_section_key(SECTION, key):
 			raw[key] = cf.get_value(SECTION, key)
+	# Optionsdatei aus einer älteren Version: kein erster Start mehr, die Frage entfällt.
+	if not raw.is_empty() and not raw.has("welcomed"):
+		raw["welcomed"] = true
 	return sanitize(raw)
 
 
