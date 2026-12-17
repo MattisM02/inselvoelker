@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djutwjjhk2oln"
-path="res://.godot/imported/settlement_handelsliga_tripo_material_82e2ea63-f25f-4f07-9f3e-34ac53fbde42_albedo.png-1464a3cc0becb355af1939c064e21abb.ctex"
+uid="uid://nf5r5jgq3el7"
+path="res://.godot/imported/settlement_seefahrerbund_tripo_material_45d5ce4a-e966-4cf0-a3fb-a4b2c3fa652d_albedo.png-a334f3f1e7be9cdc6ba70a850e8356fb.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4cdea074dbf6777aa674d50625fa7bf9"
+"md5": "25a190385947e5e4b81805acfbee2c33"
 }
 
 [deps]
 
-source_file="res://assets/models/settlement_handelsliga_tripo_material_82e2ea63-f25f-4f07-9f3e-34ac53fbde42_albedo.png"
-dest_files=["res://.godot/imported/settlement_handelsliga_tripo_material_82e2ea63-f25f-4f07-9f3e-34ac53fbde42_albedo.png-1464a3cc0becb355af1939c064e21abb.ctex"]
+source_file="res://assets/models/settlement_seefahrerbund_tripo_material_45d5ce4a-e966-4cf0-a3fb-a4b2c3fa652d_albedo.png"
+dest_files=["res://.godot/imported/settlement_seefahrerbund_tripo_material_45d5ce4a-e966-4cf0-a3fb-a4b2c3fa652d_albedo.png-a334f3f1e7be9cdc6ba70a850e8356fb.ctex"]
 
 [params]
 

@@ -75,7 +75,7 @@ func _initialize() -> void:
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
-		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
+		"test_player_trade", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
@@ -2655,6 +2655,43 @@ func test_board_sync_incremental() -> void:
 	check(first != null, "Modell lädt")
 	check(first == BoardView.model_scene("settlement_bergvolk"), "Modell wird geteilt")
 	check(BoardView.model_scene("gibt_es_nicht") == null, "fehlendes Modell: null")
+	# Figuren (Vorschlag B): Maße und Flächen je Volk, blaue Schlüsselfarbe nur auf einem Teil des Modells.
+	for volk in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+		var size := {}
+		for kind in ["settlement", "city", "road"]:
+			var n: String = kind + "_" + volk
+			var node: Node3D = BoardView.model_scene(n).instantiate()
+			var mis := node.find_children("*", "MeshInstance3D", true, false)
+			eq(mis.size(), 1, n + ": ein Mesh")
+			var mi := mis[0] as MeshInstance3D
+			eq(mi.mesh.get_surface_count(), 1, n + ": ein Material")
+			check(mi.mesh.get_faces().size() / 3 <= (3000 if kind == "city" else 1500), n + ": Flächenlimit")
+			var xf := Transform3D.IDENTITY
+			var up: Node = mi
+			while up != null:
+				xf = (up as Node3D).transform * xf
+				up = up.get_parent()
+			var box: AABB = xf * mi.mesh.get_aabb()
+			size[kind] = box.size
+			check(absf(box.position.y) < 0.01, n + ": steht auf dem Boden")
+			var img := (mi.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture.get_image()
+			if img.is_compressed():
+				img.decompress()
+			check(maxi(img.get_width(), img.get_height()) <= 512, n + ": Textur höchstens 512")
+			var blue := 0
+			var total := 0
+			for y in range(0, img.get_height(), 8):
+				for x in range(0, img.get_width(), 8):
+					var c := img.get_pixel(x, y).srgb_to_linear()
+					total += 1
+					if c.b > 0.08 and (c.b - maxf(c.r, c.g)) / c.b > 0.5:
+						blue += 1
+			var share := float(blue) / total
+			check(share > 0.05 and share < 0.9, n + ": Volksfarbe nur auf einem Teil (%.2f)" % share)
+			node.free()
+		check(size["city"].y > size["settlement"].y * 1.5, volk + ": Stadt deutlich höher als Siedlung")
+		check(size["city"].x > size["settlement"].x * 1.5, volk + ": Stadt deutlich breiter als Siedlung")
+		check(absf(size["road"].x - 0.62) < 0.01, volk + ": Straße 0,62 lang, längs X")
 	bv.free()
 
 
@@ -2959,7 +2996,7 @@ func test_piece_color_balance() -> void:
 		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
 	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
 	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
-	check(src.contains("saturation * (1.0 - tint.a)"), "Toon-Shader entsättigt die Grundtextur vor dem Einfärben")
+	check(src.contains("mix(c, tint.rgb * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
 
 
 func test_mountain_peaks_no_symbols() -> void:
@@ -4783,6 +4820,34 @@ func test_bot_targeted_offers() -> void:
 			else:
 				bot.step(g)
 	check(offers > 10, "Computer handeln noch (%d Anfragen)" % offers)
+
+
+## Gegenvorschlag: Der Computer würde ihn selbst annehmen, der Mensch kann ihn bezahlen, nie unter 1:1.
+func test_trade_counter() -> void:
+	var TC = load("res://scripts/ai/trade_counter.gd")
+	var found := 0
+	for s in 40:
+		var g = fresh(s)
+		var bot = Bot.new(5, Bot.load_weights())
+		bot.levels = {1: "easy", 2: "medium", 3: "hard"}
+		g.players[0].res = arr(2, 2, 2, 0, 2)
+		for q in [1, 2, 3]:
+			g.players[q].res = arr(s % 2, 0, s % 3, 2, 0)
+			var give := arr(0, 0, 1)
+			var want := arr(0, 0, 0, 1)
+			var rng_state: int = bot.rng.state
+			var c: Dictionary = TC.find(g, bot, q, 0, give, want)
+			eq(bot.rng.state, rng_state, "Suche ändert den Zufall der Partie nicht")
+			if c.is_empty():
+				continue
+			found += 1
+			check(g.can_afford(0, c.give) and g.can_afford(q, c.want), "Vorschlag bezahlbar: %s" % str(c))
+			check(Res.total(c.give) >= Res.total(c.want) and Res.total(c.give) <= Res.total(give) + TC.MAX_EXTRA, "Vorschlag im Rahmen: %s" % str(c))
+			check(c.give != give or c.want != want, "Vorschlag ist nicht das abgelehnte Angebot")
+	check(found > 0, "Computer machen Gegenvorschläge (%d von 120)" % found)
+	var g2 = fresh(3)
+	g2.players[1].res = arr(0, 0, 0, 0, 0)
+	eq(TC.find(g2, Bot.new(1), 1, 0, arr(1), arr(0, 0, 0, 1)), {}, "ohne die gewünschte Karte kein Vorschlag")
 
 
 ## Hauptmenü: „Testpartie“ nur beim Start aus dem Quellordner, nicht im exportierten Spiel.

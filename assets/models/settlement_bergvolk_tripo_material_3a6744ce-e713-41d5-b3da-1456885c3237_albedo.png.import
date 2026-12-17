@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b4ghqpfuy8st7"
-path="res://.godot/imported/city_waldlaeufer_tripo_material_2189fbe0-37f0-4cc2-999a-378bb1d23efd_albedo.png-a757306200739f5e128a9d2bedc99dfc.ctex"
+uid="uid://ubjybd3frp41"
+path="res://.godot/imported/settlement_bergvolk_tripo_material_3a6744ce-e713-41d5-b3da-1456885c3237_albedo.png-4cd5ee1a20975b9a1e60f68e39797dc7.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "3352753957c772197891fc5186e0d53e"
+"md5": "4ec2e8ab38433b5dc3dd052ea974286c"
 }
 
 [deps]
 
-source_file="res://assets/models/city_waldlaeufer_tripo_material_2189fbe0-37f0-4cc2-999a-378bb1d23efd_albedo.png"
-dest_files=["res://.godot/imported/city_waldlaeufer_tripo_material_2189fbe0-37f0-4cc2-999a-378bb1d23efd_albedo.png-a757306200739f5e128a9d2bedc99dfc.ctex"]
+source_file="res://assets/models/settlement_bergvolk_tripo_material_3a6744ce-e713-41d5-b3da-1456885c3237_albedo.png"
+dest_files=["res://.godot/imported/settlement_bergvolk_tripo_material_3a6744ce-e713-41d5-b3da-1456885c3237_albedo.png-4cd5ee1a20975b9a1e60f68e39797dc7.ctex"]
 
 [params]
 

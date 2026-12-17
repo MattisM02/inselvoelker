@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bxc7nmg8fldad"
-path="res://.godot/imported/city_handelsliga_tripo_material_28225ad1-4997-4e9d-a00b-eb4184e39ba7_albedo.png-d7d192282d28e8351af0634e353b6e59.ctex"
+uid="uid://bucv8it4t2w25"
+path="res://.godot/imported/road_bergvolk_tripo_material_7dcbf942-a164-4d83-82ed-c358fe21584b_albedo.png-72d287f0b3fedd9139102b5c746637c1.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "0a925b985326d941ca8b7308096b6dc9"
+"md5": "5f024c72be0481ce4d03820e4fa1416f"
 }
 
 [deps]
 
-source_file="res://assets/models/city_handelsliga_tripo_material_28225ad1-4997-4e9d-a00b-eb4184e39ba7_albedo.png"
-dest_files=["res://.godot/imported/city_handelsliga_tripo_material_28225ad1-4997-4e9d-a00b-eb4184e39ba7_albedo.png-d7d192282d28e8351af0634e353b6e59.ctex"]
+source_file="res://assets/models/road_bergvolk_tripo_material_7dcbf942-a164-4d83-82ed-c358fe21584b_albedo.png"
+dest_files=["res://.godot/imported/road_bergvolk_tripo_material_7dcbf942-a164-4d83-82ed-c358fe21584b_albedo.png-72d287f0b3fedd9139102b5c746637c1.ctex"]
 
 [params]
 

@@ -20,11 +20,13 @@ const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
+const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
@@ -177,6 +179,12 @@ var _history_device := NO_DEVICE
 var _main_bar = null
 var _intro_done := false
 var _debug_device := NO_DEVICE
+## Handelsfenster: Stand dieses Zugs {turn, player, res, state}; offen (kommt nach einer Absage wieder);
+## wer bei „An alle“ noch gefragt wird; das laufende Angebot {give, want}.
+var _trade := {}
+var _trade_open := false
+var _trade_queue: Array = []
+var _trade_offer := {}
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -612,10 +620,17 @@ func _advance() -> void:
 	if game.phase == P.GAME_OVER:
 		_show_game_over()
 		return
+	if game.phase == P.MAIN and not _trade_queue.is_empty():
+		# „An alle“: nach einer Absage gleich den Nächsten fragen (ohne Abdeckbild dazwischen).
+		_bot_quick = true
+		_offer_next()
+		return
 	if game.phase == P.TRADE_PENDING:
 		var to := int(game.pending_trade.to)
 		if is_bot(to):
 			_bot_act(to)
+			if _trade_open and revealed_for == int(game.active):
+				_player_trade_flow(int(game.active), to)
 			return
 		if _shared_device(to):
 			# Zu zweit an einem Gerät: Mit offenen Rohstoffen ist am Angebot nichts geheim – der Empfänger
@@ -717,7 +732,12 @@ func _advance() -> void:
 				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
 			hud.cue(what, p)
 		P.MAIN:
-			_main_menu()
+			# Nach einer Absage steht das Handelsfenster mit dem letzten Angebot wieder da.
+			if _trade_open and int(_trade.player) == p and int(_trade.turn) == int(game.turn_number):
+				_player_trade_flow(p)
+			else:
+				_trade_open = false
+				_main_menu()
 	_refresh()
 
 
@@ -1050,7 +1070,9 @@ func _bot_step(token: int) -> void:
 		elif _bot_fails > 60:
 			push_error("Bot hängt in Phase %d: %s" % [game.phase, r.err])
 			return
-	if r.ok and _stage_bot_action():
+	# Absage auf ein Angebot aus dem Handelsfenster: Grund und Gegenvorschlag stehen dort, kein Banner.
+	var in_panel: bool = _trade_open and not _bot_events.is_empty() and str(_bot_events[0][0]) == "trade_declined"
+	if r.ok and not in_panel and _stage_bot_action():
 		return
 	_advance()
 
@@ -1752,49 +1774,100 @@ func _bank_trade_flow(p: int) -> void:
 		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
 
 
-## Spielerhandel: erst Geben, dann Wollen, dann Partner. Wählbar sind nur Mitspieler, die den Wunsch
-## bezahlen können (Spielregel, siehe Game.trade_partners); kann es keiner, zurück zur Wunschauswahl.
-func _player_trade_flow(p: int) -> void:
-	var give_pk = _picker()
-	give_pk.title_icon = "pfeil"
-	give_pk.setup_counts("Du gibst\u00a0…", game.players[p].res.duplicate())
-	_mark_private(give_pk)
-	hud.set_prompt("Handel: Was gibst du?")
-	give_pk.confirmed.connect(func(give: Array): _trade_want(p, give))
-
-
-func _trade_want(p: int, give: Array) -> void:
-	var most := 0
+## Spielerhandel: ein Fenster für Geben, Nehmen und Partner. Das letzte Angebot des Zugs bleibt stehen.
+## waiting: Computer, der das Angebot gerade prüft (Fenster nur Anzeige).
+func _player_trade_flow(p: int, waiting := -1) -> void:
+	if int(_trade.get("turn", -1)) != int(game.turn_number) or int(_trade.get("player", -1)) != p:
+		_trade = {"turn": int(game.turn_number), "player": p, "state": {}, "res": _all_res()}
+	elif _trade.res != _all_res():
+		# Karten haben sich geändert (Bau, Bank, Handel): alte Antworten und Gegenvorschläge gelten nicht mehr.
+		_trade.res = _all_res()
+		_trade.state["answers"] = {}
+	_trade_open = true
+	var cap: Array = Res.empty()
+	var partners: Array = []
 	for o in game.players:
-		if o.index != p:
-			most = maxi(most, o.card_count())
-	var cap: Array = []
-	for r in Res.COUNT:
-		cap.append(mini(9, most))
-	var want_pk = _picker()
-	want_pk.title_icon = "pfeil_links"
-	want_pk.setup_counts("… und möchtest dafür", cap)
-	hud.set_prompt("Handel: Was möchtest du?")
-	want_pk.confirmed.connect(func(want: Array): _trade_partner(p, give, want))
+		if o.index == p:
+			continue
+		for r in Res.COUNT:
+			# Offene Rohstoffe: höchstens, was einer wirklich hat; verdeckt nur die Kartenzahl als Grenze.
+			cap[r] = maxi(cap[r], o.res[r] if hud.open_res else mini(9, o.card_count()))
+		var id: int = o.index
+		partners.append({"id": id, "name": o.people_name() if o.is_computer() else o.short_name(), "people": o.people_id,
+			"color": o.color(), "can_pay": func(want: Array) -> bool: return game.can_afford(id, want)})
+	var w = TradePanel.new()
+	w.kind = _kind_for(p)
+	w.setup(game.players[p].res.duplicate(), cap, partners, _trade.state, waiting)
+	_trade.state = w.state()
+	w.offered.connect(func(to: Array, give: Array, want: Array):
+		_trade.state = w.state()
+		_offer_to(to, give, want))
+	w.counter_taken.connect(func(to: int, give: Array, want: Array):
+		_trade.state = w.state()
+		_take_counter(to, give, want))
+	w.refused.connect(func(_why): Audio.play("not_allowed", -8.0))
+	w.cancelled.connect(func():
+		_trade.state = w.state()
+		_trade_open = false
+		_advance())
+	_set_widget(w)
+	_mark_private(w)
+	if waiting < 0:
+		mode = "widget"
+		hud.set_hint("")
+		hud.set_prompt("%s: Was möchtest du tauschen, und mit wem?" % _name(p))
 
 
-func _trade_partner(p: int, give: Array, want: Array) -> void:
-	var partners: Array = game.trade_partners(want)
-	if partners.is_empty():
-		hud.toast("✗ Niemand kann das bezahlen.")
-		_trade_want(p, give)
+func _all_res() -> Array:
+	return game.players.map(func(o): return o.res.duplicate())
+
+
+## Angebot nacheinander an die Spieler to; der Erste, der annimmt, tauscht. Wer weniger Siegpunkte hat, wird
+## zuerst gefragt (hilft dem Führenden nicht unnötig).
+func _offer_to(to: Array, give: Array, want: Array) -> void:
+	_trade_queue = to.duplicate()
+	_trade_queue.sort_custom(func(a, b):
+		var va: int = game.public_vp(a)
+		var vb: int = game.public_vp(b)
+		return va < vb or (va == vb and a < b))
+	_trade_offer = {"give": give, "want": want}
+	_bot_quick = false
+	_offer_next()
+
+
+func _offer_next() -> void:
+	while not _trade_queue.is_empty():
+		var r: Dictionary = game.propose_trade(_trade_queue.pop_front(), _trade_offer.give, _trade_offer.want)
+		if r.ok:
+			break
+	_advance()
+
+
+## Gegenvorschlag eines Computers annehmen: Er hat ihn selbst gemacht, also gilt er ohne neue Prüfung.
+func _take_counter(to: int, give: Array, want: Array) -> void:
+	_trade_queue = []
+	var r: Dictionary = game.propose_trade(to, give, want)
+	if r.ok:
+		r = game.respond_trade(true, "hat das vorgeschlagen")
+	_do(r)
+
+
+## Antwort auf ein Angebot aus dem Handelsfenster merken (aus _on_event).
+func _note_answer(kind: String, d: Dictionary) -> void:
+	if not _trade_open or int(d.from) != int(_trade.player):
 		return
-	var items: Array = []
-	for o in game.players:
-		if o.index != p:
-			var can: bool = partners.has(o.index)
-			var it := _player_item(o.index)
-			it.enabled = can
-			it.hint = "" if can else "✗ kann nicht zahlen"
-			items.append(it)
-	var m = _menu("An wen?", items)
-	hud.set_prompt("Handel: Partner wählen.")
-	m.confirmed.connect(func(to: int): _do(game.propose_trade(to, give, want)))
+	if kind == "trade_done":
+		_trade_queue = []
+		_trade_open = false
+		_trade.state = {}
+		_set_widget(null)
+		return
+	var a := {"give": _trade_offer.give, "want": _trade_offer.want, "reason": str(d.get("reason", "")), "counter": {}}
+	if is_bot(int(d.to)) and bot != null:
+		a.counter = TradeCounter.find(game, bot, int(d.to), int(d.from), a.give, a.want)
+	var answers: Dictionary = _trade.state.get("answers", {})
+	answers[int(d.to)] = a
+	_trade.state["answers"] = answers
 
 
 func _play_dev_flow(p: int) -> void:
@@ -2151,7 +2224,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_widget.handle(cmd)
 		return
 	# Testhilfen per X (auf dem Brett schaltet X durch die Plätze; dort bleibt F8).
-	if cmd == &"x" and is_test() and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait", "board"]:
+	var counter_open: bool = mode == "widget" and _widget is TradePanel and not _widget.counter().is_empty()
+	if cmd == &"x" and is_test() and not counter_open and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait", "board"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -2477,6 +2551,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	if _bot_stepping:
 		_bot_events.append([kind, d])
 	_note_since(kind, d)
+	if kind == "trade_done" or kind == "trade_declined":
+		_note_answer(kind, d)
 	var text := ""
 	match kind:
 		"start":
