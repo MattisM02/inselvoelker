@@ -719,6 +719,8 @@ func _show_hint(text: String) -> void:
 		return
 	_hint_label.text = text
 	_hint_label.visible = text != ""
+	# Der Hinweis steht kurz an Stelle der Tastenzeile (gleiche Höhe): nichts darüber verschiebt sich.
+	_footer.get_parent().visible = text == ""
 	_hint_time = HINT_SECONDS if text != "" else 0.0
 
 
@@ -773,12 +775,12 @@ func _build_ui() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 52)
 	margin.add_theme_constant_override("margin_right", 52)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 30)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 16)
 	add_child(margin)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
+	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
 	root.add_child(UITheme.title_label("Wer spielt mit?", 36))
@@ -841,9 +843,11 @@ func _build_ui() -> void:
 
 	_hint_label = _label("", 20, UITheme.WARN, HORIZONTAL_ALIGNMENT_CENTER)
 	_hint_label.visible = false
+	_hint_label.custom_minimum_size.y = 32
 	info_box.add_child(_hint_label)
 
 	var foot := CenterContainer.new()
+	foot.custom_minimum_size.y = 32
 	info_box.add_child(foot)
 	_footer = HBoxContainer.new()
 	_footer.add_theme_constant_override("separation", 8)
@@ -948,7 +952,7 @@ func _build_card(i: int) -> Dictionary:
 	c.name = _label("", 30, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.name.add_theme_font_override("font", UITheme.font_bold())
 	# Feste Breite: die Form davor bleibt stehen, lange Namen werden kleiner geschrieben.
-	c.name.custom_minimum_size.x = 140
+	c.name.custom_minimum_size.x = 180  # reicht auch für „Highlanders“, „Trade League“
 	UITheme.fit_text(c.name, 30, 18)
 	name_line.add_child(c.name)
 
@@ -959,7 +963,9 @@ func _build_card(i: int) -> Dictionary:
 	var styles: Array = []
 	for k in _people_ids.size():
 		styles.append(str(_people(k).get("playstyle", "")))
-	UITheme.reserve_lines(c.playstyle, styles, 200.0, 3)
+	# Breite wie die Karte bei 1280 px (≈ 250 px Text): meist zwei Zeilen statt drei, damit die
+	# Fußzeile der Lobby auch bei 1280×720 ganz im Bild bleibt.
+	UITheme.reserve_lines(c.playstyle, styles, 236.0, 3)
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -984,7 +990,7 @@ func _build_card(i: int) -> Dictionary:
 	c.keys.alignment = FlowContainer.ALIGNMENT_CENTER
 	c.keys.add_theme_constant_override("h_separation", 6)
 	c.keys.add_theme_constant_override("v_separation", 2)
-	box.add_child(UITheme.fixed_slot(c.keys, 96))
+	box.add_child(UITheme.fixed_slot(c.keys, 72))
 	c.keys_state = ""
 	return c
 

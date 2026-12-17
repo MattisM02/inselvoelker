@@ -196,6 +196,14 @@ func test_lobby() -> void:
 	await hover_all(lobby, cards, "Lobby")
 	await stable(lobby, "Lobby: bereit", func(): press(&"accept", 0))
 	await stable(lobby, "Lobby: nicht mehr bereit", func(): press(&"back", 0))
+	# Die Fußzeile (Tasten unten) liegt ganz im Bild, auch bei 1280×720 mit drei belegten Plätzen.
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var foot: Control = lobby._footer.get_parent()
+	check(foot.get_global_rect().end.y <= vp.y + TOL, "Lobby: Fußzeile im Bild (%.0f ≤ %.0f)" % [foot.get_global_rect().end.y, vp.y])
+	check(lobby.get_child(0).get_combined_minimum_size().y <= vp.y + TOL, "Lobby: Inhalt passt in %d px Höhe" % int(vp.y))
+	# Ein Hinweis („Controller getrennt“) ersetzt kurz die Tastenzeile und verschiebt nichts.
+	await stable(lobby, "Lobby: Hinweis erscheint", func(): lobby._show_hint("Controller getrennt – Platz wurde frei."))
+	await stable(lobby, "Lobby: Hinweis verschwindet", func(): lobby._show_hint(""))
 	remove_child(lobby)
 	lobby.free()
 	await frames(2)

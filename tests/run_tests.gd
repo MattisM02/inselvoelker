@@ -1731,7 +1731,8 @@ func test_audio_sounds() -> void:
 
 # --- Menüs und Optionen ------------------------------------------------------------
 
-const TEST_SETTINGS := "user://test_settings.cfg"
+## Je Prozess eigene Dateien: Tests mehrerer Worktrees laufen parallel im selben user://-Ordner.
+var TEST_SETTINGS := "user://test_settings_%d.cfg" % OS.get_process_id()
 
 
 func test_settings() -> void:
@@ -1956,7 +1957,7 @@ func test_bot_weights() -> void:
 		for id in Sim.PEOPLES:
 			check(loaded.has(id), "bot_weights.json enthält %s" % id)
 	# Sicheres Ersetzen: alte Fassung bleibt erhalten, wenn das Ersetzen scheitert.
-	var dir := "user://test_evolve_replace"
+	var dir := "user://test_evolve_replace_%d" % OS.get_process_id()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var target := dir + "/w.json"
 	for p in [target, target + ".bak", target + ".tmp"]:
@@ -3761,7 +3762,7 @@ func test_player_names() -> void:
 	eq(pl.short_name(), "Computer – %s" % pl.people_name(), "Computer heißen nach Volk")
 	check(pl.is_computer(), "Computer erkannt")
 	var old_path: String = PN.path
-	PN.path = "user://test_spielernamen.json"
+	PN.path = "user://test_spielernamen_%d.json" % OS.get_process_id()
 	if FileAccess.file_exists(PN.path):
 		DirAccess.remove_absolute(PN.path)
 	PN.remember("Anna")
