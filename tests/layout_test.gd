@@ -205,6 +205,10 @@ func test_lobby() -> void:
 			if c.has(k) and c[k] is Control:
 				cards.append(c[k])
 	await hover_all(lobby, cards, "Lobby")
+	# Völker-Infos: Tafel über der Karte, blättern durch alle Völker (auch das längste), schließen.
+	await stable(lobby, "Lobby: Völker-Infos auf", func(): press(&"y", 0))
+	await cycle(lobby, [&"right", &"right", &"right", &"right", &"left"], "Lobby Völker-Infos")
+	await stable(lobby, "Lobby: Völker-Infos zu", func(): press(&"back", 0))
 	await stable(lobby, "Lobby: bereit", func(): press(&"accept", 0))
 	await stable(lobby, "Lobby: nicht mehr bereit", func(): press(&"back", 0))
 	# Die Fußzeile (Tasten unten) liegt ganz im Bild, auch bei 1280×720 mit drei belegten Plätzen.

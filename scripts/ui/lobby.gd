@@ -17,6 +17,9 @@ extends Control
 ## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
 ## gedrückt hat, ist gleich beigetreten. Mehrere Plätze an einem Gerät wählen nacheinander (erster offener Platz).
 ## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Tempo der Computer (⯅ ⯆).
+## Völker-Infos (Mattis 18.12.): Y (Tastatur I/F1/Y, Maus: i-Symbol) legt über die eigene Karte eine Tafel mit
+## Porträt, Spielweise, Passiv, Aktiv mit Abklingzeit und Schwäche (aus balance.json); ⯇ ⯈ blättert durch alle
+## Völker, A wählt das gezeigte (wenn frei), Zurück schließt. Jeder Platz für sich, niemand wird blockiert.
 
 signal start_requested(seats: Array, options: Dictionary)
 ## B ohne eigenen Platz (und niemand beigetreten): zurück zum Hauptmenü.
@@ -456,6 +459,12 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		if device == _editor_device:
 			_editor.handle(cmd)
 		return
+	# Offene Völker-Tafel dieses Geräts bekommt alle Tasten.
+	for k in mini(_cards.size(), _seats.size()):
+		if _cards[k].detail.visible and int(_cards[k].detail_dev) == device:
+			_detail_input(k, cmd)
+			_refresh()
+			return
 	var seat := _seat_for(device, cmd)
 	if seat < 0:
 		# Tastatur: jede Taste außer Zurück tritt bei (auch Pfeile/WASD), wie ein Controllerknopf.
@@ -494,9 +503,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			elif _is_host(device):
 				_cycle_board(step)
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
-		&"y":
-			_hold_to_show = not _hold_to_show
-			Audio.play("ui_move", -6.0)
+		&"y", &"info":
+			if _seats[seat].get("bot", false):
+				return
+			open_detail(seat)
 		&"x":
 			if _finish_bot(editing_bot(device)):
 				add_bot(device)
@@ -536,12 +546,26 @@ func handle_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(cmd)
 		return
 	var seat := _seat_for(KEYBOARD, &"left")
+	for k in mini(_cards.size(), _seats.size()):
+		if _cards[k].detail.visible and int(_cards[k].detail_dev) == KEYBOARD:
+			seat = k
 	if seat < 0:
 		InputRouter.claim_pointer()
 		return
 	if seat >= _cards.size():
 		return
 	var c: Dictionary = _cards[seat]
+	if c.detail.visible:
+		if Pointer.over(c.d_arrow_l, pos):
+			InputRouter.claim_pointer(&"left")
+		elif Pointer.over(c.d_arrow_r, pos):
+			InputRouter.claim_pointer(&"right")
+		elif Pointer.over(c.panel, pos):
+			InputRouter.claim_pointer(&"back")
+		return
+	if Pointer.over(c.info_btn, pos):
+		InputRouter.claim_pointer(&"info")
+		return
 	if not _seats[seat].locked:
 		if Pointer.over(c.arrow_l, pos):
 			InputRouter.claim_pointer(&"left")
@@ -595,7 +619,7 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			return first_unlocked  # -1 => neuen Platz belegen (nur Debug-Tastatur)
 		&"back":
 			return mine[-1]
-		&"left", &"right", &"up":
+		&"left", &"right", &"up", &"y", &"info":
 			return first_unlocked if first_unlocked >= 0 else mine[0]
 	return mine[0]
 
@@ -1036,6 +1060,15 @@ func _build_card(i: int) -> Dictionary:
 	c.name.custom_minimum_size.x = 180  # reicht auch für „Highlanders“, „Trade League“
 	UITheme.fit_text(c.name, 30, 18)
 	name_line.add_child(c.name)
+	# i-Symbol: Völker-Infos (Klick oder Y); steht immer da, damit der Name nicht springt.
+	c.info_btn = _label("i", 20, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	c.info_btn.add_theme_font_override("font", UITheme.font_bold())
+	c.info_btn.add_theme_stylebox_override("normal", _badge_style(UITheme.GOLD))
+	c.info_btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	c.info_btn.custom_minimum_size = Vector2(26, 26)
+	c.info_btn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	c.info_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_line.add_child(c.info_btn)
 
 	c.playstyle = _label("", 22, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	c.playstyle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1067,6 +1100,7 @@ func _build_card(i: int) -> Dictionary:
 
 	# Tastenzeile des Platzes: [Bestätigen] Bereit  [Zurück] Verlassen – umbrechend in fester Höhe (zwei
 	# Zeilen), damit sie die Karte weder breiter macht noch Inhalte darüber verschiebt.
+	_build_detail(c, panel)
 	c.keys = HFlowContainer.new()
 	c.keys.alignment = FlowContainer.ALIGNMENT_CENTER
 	c.keys.add_theme_constant_override("h_separation", 14)
@@ -1115,7 +1149,7 @@ func _refresh() -> void:
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_board_label.text = _board_text()
-	_option_label.text = "Tempo der Computer: %s  ·  Karten nur beim Halten zeigen: %s" % [Settings.speed_name(speed), "an" if _hold_to_show else "aus"]
+	_option_label.text = "Tempo der Computer: %s" % Settings.speed_name(speed)
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:
@@ -1156,7 +1190,7 @@ func _refresh_footer() -> void:
 	elif _seats.is_empty():
 		pairs = [[&"back", "Hauptmenü"]]
 	else:
-		pairs = [[&"y", "Kartenoption"]]
+		pairs = [[&"y", "Völker-Infos"]]
 		if human_count() > 0 and _humans_ready() and _seats.size() < MIN_SEATS:
 			pairs.push_front([&"start", "Mit Computern starten"])
 	if can_bot:
@@ -1201,9 +1235,13 @@ func _refresh_card(i: int) -> void:
 		c.badge.modulate.a = 0.0
 		c.empty.visible = true
 		c.info.visible = false
+		close_detail(i)
 		c.keys.modulate.a = 0.0
 		return
 	var seat: Dictionary = _seats[i]
+	# Völker-Tafel gehört dem Gerät, das sie geöffnet hat: Platz frei oder anderes Gerät -> zu.
+	if c.detail.visible and (seat.get("bot", false) or int(seat.device) != int(c.detail_dev)):
+		close_detail(i)
 	var idx: int = seat.idx
 	var p := _people(idx)
 	var col := _people_color(idx)
@@ -1276,15 +1314,16 @@ func _refresh_card(i: int) -> void:
 			c.keys.add_child(_key_pair(kind, &"accept", "Bereit", UITheme.PARCHMENT))
 			c.keys.add_child(_key_pair(kind, &"back", "Verlassen", UITheme.PARCHMENT_DIM))
 			c.keys.add_child(_key_pair(kind, &"up", "Name", UITheme.PARCHMENT_DIM))
+			c.keys.add_child(_key_pair(kind, &"y", "Infos", UITheme.PARCHMENT_DIM))
 
 
 ## Tastenbild und Wort als untrennbares Paar: beim Umbruch wandern beide gemeinsam in die nächste Zeile.
-func _key_pair(kind: String, cmd: StringName, text: String, color: Color) -> HBoxContainer:
+func _key_pair(kind: String, cmd: StringName, text: String, color: Color, glyph := 30.0, font := 20) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(ButtonGlyph.make(kind, cmd, 30.0))
-	h.add_child(_label(text, 20, color))
+	h.add_child(ButtonGlyph.make(kind, cmd, glyph))
+	h.add_child(_label(text, font, color))
 	return h
 
 
@@ -1338,3 +1377,159 @@ func _draw_device(c: Dictionary) -> void:
 			ci.draw_polyline(pts, ink, 2.0, true)
 			ci.draw_circle(Vector2(9, 11), 2.2, ink)
 			ci.draw_circle(Vector2(s.x - 9, 11), 2.2, ink)
+
+
+# --- Völker-Infos ----------------------------------------------------------------
+
+## Tafel über der Karte (Mattis 18.12.): wird beim Bauen angelegt und nur ein-/ausgeblendet. Die Hülle hat
+## keine Mindestgröße und schneidet ab: die Karte ändert ihre Größe nie.
+func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
+	var holder := Control.new()
+	holder.name = "VolkInfo"
+	holder.clip_contents = true
+	holder.visible = false
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(holder)
+	c.detail = holder
+	c.detail_idx = 0
+	c.detail_dev = BOT_DEVICE
+	var bg := Panel.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UITheme.WOOD_DARK
+	sb.set_corner_radius_all(8)
+	bg.add_theme_stylebox_override("panel", sb)
+	holder.add_child(bg)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 6
+	v.offset_right = -6
+	v.offset_top = 4
+	v.offset_bottom = -4
+	v.add_theme_constant_override("separation", 2)
+	holder.add_child(v)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	c.d_arrow_l = _label(UITheme.ARROW_L, 28, UITheme.GOLD)
+	c.d_arrow_l.add_theme_font_override("font", UITheme.font_body())
+	c.d_arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top.add_child(c.d_arrow_l)
+	c.d_face = Medallion.make("", UITheme.BRASS, 60.0)
+	c.d_face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.d_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(c.d_face)
+	c.d_arrow_r = _label(UITheme.ARROW_R, 28, UITheme.GOLD)
+	c.d_arrow_r.add_theme_font_override("font", UITheme.font_body())
+	c.d_arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top.add_child(c.d_arrow_r)
+	var name_line := HBoxContainer.new()
+	name_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_line.add_theme_constant_override("separation", 6)
+	v.add_child(name_line)
+	c.d_sym = VolkSymbol.new()
+	c.d_sym.custom_minimum_size = Vector2(20, 20)
+	c.d_sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_line.add_child(c.d_sym)
+	c.d_name = _label("", 22, UITheme.PARCHMENT)
+	c.d_name.add_theme_font_override("font", UITheme.font_bold())
+	name_line.add_child(c.d_name)
+	c.d_style = _detail_text(v, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	c.d_texts = {}
+	for key in ["passive", "ability", "weakness"]:
+		var head := _label({"passive": "Passiv", "ability": "Aktiv", "weakness": "Schwäche"}[key], 16, UITheme.GOLD)
+		head.add_theme_font_override("font", UITheme.font_bold())
+		v.add_child(head)
+		c.d_texts[key] = _detail_text(v, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(fill)
+	c.d_keys = HFlowContainer.new()
+	c.d_keys.alignment = FlowContainer.ALIGNMENT_CENTER
+	c.d_keys.add_theme_constant_override("h_separation", 10)
+	v.add_child(c.d_keys)
+
+
+func _detail_text(parent: Control, color: Color, align: HorizontalAlignment) -> Label:
+	var l := _label("", 16, color, align)
+	l.add_theme_constant_override("line_spacing", -3)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
+
+
+## Ist die Völker-Tafel von Platz seat offen?
+func detail_open(seat: int) -> bool:
+	return seat >= 0 and seat < _cards.size() and _cards[seat].detail.visible
+
+
+## Völker-Tafel für Platz seat öffnen; zeigt zuerst das Volk des Platzes.
+func open_detail(seat: int) -> void:
+	if seat < 0 or seat >= _seats.size() or seat >= _cards.size() or _seats[seat].get("bot", false):
+		return
+	var c: Dictionary = _cards[seat]
+	c.detail_idx = int(_seats[seat].idx)
+	c.detail_dev = int(_seats[seat].device)
+	c.detail.visible = true
+	_fill_detail(seat)
+	Audio.play("ui_confirm", -8.0)
+
+
+func close_detail(seat: int) -> void:
+	if seat >= 0 and seat < _cards.size():
+		_cards[seat].detail.visible = false
+		_cards[seat].detail_dev = BOT_DEVICE
+
+
+## Tafel offen: ⯇ ⯈ blättert durch alle Völker, A wählt das gezeigte (wenn frei und noch nicht bereit),
+## Zurück/Y/I schließt.
+func _detail_input(seat: int, cmd: StringName) -> void:
+	var c: Dictionary = _cards[seat]
+	match cmd:
+		&"left", &"right":
+			c.detail_idx = posmod(int(c.detail_idx) + (1 if cmd == &"right" else -1), _people_ids.size())
+			_fill_detail(seat)
+			Audio.play("ui_move", -6.0)
+		&"accept":
+			var want := int(c.detail_idx)
+			if not _seats[seat].locked and want != int(_seats[seat].idx):
+				if _blocked_for(want, seat):
+					_show_hint("%s ist schon vergeben." % _people_name(want))
+					Audio.play("trade_no", -10.0)
+					return
+				_seats[seat].idx = want
+				_bump(seat)
+			close_detail(seat)
+			Audio.play("ui_confirm", -6.0)
+		&"back", &"y", &"info":
+			close_detail(seat)
+			Audio.play("ui_back", -6.0)
+
+
+## Inhalt der Völker-Tafel aus balance.json.
+func _fill_detail(seat: int) -> void:
+	var c: Dictionary = _cards[seat]
+	var idx := int(c.detail_idx)
+	var p := _people(idx)
+	var col := _people_color(idx)
+	var pid := str(_people_ids[idx])
+	c.d_face.people_id = pid
+	c.d_face.color = col
+	c.d_sym.shape = str(p.get("symbol", "circle"))
+	c.d_sym.color = col
+	c.d_name.text = _people_name(idx)
+	c.d_name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
+	c.d_style.text = str(p.get("playstyle", ""))
+	c.d_texts.passive.text = str(p.get("passive", ""))
+	var ab: Dictionary = p.get("ability", {})
+	c.d_texts.ability.text = "%s (Abklingzeit %d Züge): %s" % [str(ab.get("name", "")), int(ab.get("cooldown", 0)), str(ab.get("text", ""))]
+	c.d_texts.weakness.text = str(p.get("weakness", ""))
+	var kind := InputRouter.device_kind(int(c.detail_dev))
+	for ch in c.d_keys.get_children():
+		ch.queue_free()
+	c.d_keys.add_child(_key_pair(kind, &"left", "Blättern", UITheme.PARCHMENT_DIM, 24.0, 16))
+	if not _seats[seat].locked:
+		c.d_keys.add_child(_key_pair(kind, &"accept", "Wählen", UITheme.PARCHMENT, 24.0, 16))
+	c.d_keys.add_child(_key_pair(kind, &"back", "Schließen", UITheme.PARCHMENT_DIM, 24.0, 16))
