@@ -40,7 +40,8 @@ const DEFAULTS := {
 	"open_res": true,
 	"board": "standard",
 	"bot_speed": "normal",
-	"window_mode": "window",
+	## Erster Start bildschirmfüllend (randlos); gespeicherte Einstellungen bleiben.
+	"window_mode": "borderless",
 	"resolution": "1280x720",
 	"vsync": true,
 	"fps_limit": 0,
