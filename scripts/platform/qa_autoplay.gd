@@ -2,7 +2,7 @@ extends Node
 ## Release-Prüfung (nur mit der Startoption --qa-autoplay, sonst nie aktiv): spielt im exportierten Spiel eine
 ## komplette Partie „Schnelles Spiel“ gegen 3 Computer (Mittel). Den Menschen steuert ein Bot über dieselben
 ## Wege wie ein Spieler (Brett-Auswahl, Aktionsleiste, Fenster). Nach Runde --save-at (Standard 20) wird
-## gespeichert, ins Hauptmenü gewechselt, über „Fortsetzen“ geladen und bis zum Sieg weitergespielt.
+## gespeichert, ins Hauptmenü gewechselt, über „Spiel laden“ geladen und bis zum Sieg weitergespielt.
 ## Alles in user://qa_release (eigene Optionen, Spielstände, Erfolge): echte Daten bleiben unberührt.
 ## (Release-Vorlagen kennen kein -s, darum steckt die Prüfung im Spiel.)
 ##   builds\windows\Inselvoelker.exe --headless --audio-driver Dummy -- --qa-autoplay [--seed=N] [--save-at=20]
@@ -95,8 +95,11 @@ func _run() -> void:
 	if SaveSlots.latest() != slot:
 		return _fail("Hauptmenü kennt den Spielstand nicht (latest=%d)" % SaveSlots.latest())
 	var menu = _main.get("_menu_layer").get_child(0)
-	menu._on_main_choice("continue")
+	# „Spiel laden“: Auswahl steht auf dem jüngsten Spielstand; das erste A unten lädt ihn.
+	menu._on_main_choice("load")
 	await _frames(20)
+	if menu.page != "load":
+		return _fail("Spiel laden öffnet sich nicht (Seite %s)" % menu.page)
 	# „Wer spielt welches Volk?“: Tastatur übernimmt den Menschen.
 	for i in 40:
 		if _main.screen() == "game":
