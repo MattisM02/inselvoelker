@@ -328,7 +328,8 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 		nl.add_theme_font_size_override("font_size", 18)
 		nl.add_theme_color_override("font_color", UiTheme.PARCHMENT_DIM)
 		col.add_child(nl)
-	# Bestätigung: Tastenbild des aktiven Spielers (Kit KeyHints, sonst ButtonGlyph), Computer: von selbst.
+	# Bestätigung: Tastenbild des aktiven Spielers (Kit KeyHints, sonst ButtonGlyph), auch wenn die Tafel
+	# nach auto_secs von selbst schließt. Computer: nur die Restzeit.
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 8)

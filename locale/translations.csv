@@ -865,3 +865,10 @@ Aktiv,Active
 Schwäche,Weakness
 %s (Abklingzeit %d Züge): %s,%s (cooldown %d turns): %s
 Wählen,Choose
+Sehr schnell,Very fast
+nur bei Sturm,only with a storm
+Ertragstafel,Yield panel
+"Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.","Overview after rolling. Always: stays until you confirm. Only with a storm: closes by itself."
+A oder Links/Rechts: wechseln,A or Left/Right: change
+immer,always
+nie,never

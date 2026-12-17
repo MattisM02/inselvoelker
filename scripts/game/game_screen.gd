@@ -749,6 +749,11 @@ func _bot_throw_cfg() -> Dictionary:
 	return _dice_cfg().get("bot_throw", {})
 
 
+## Wurftempo der Computer; „schnell“ und „sehr schnell“ haben eigene Werte (Würfel bleiben erkennbar).
+func _bot_throw_speed() -> float:
+	var c := _bot_throw_cfg()
+	return float(c.get(str(options.get("speed", "normal")) + "_speed", c.get("speed", 1.0)))
+
 func _dice_cfg() -> Dictionary:
 	return game.cfg.get("dice", {}) if game != null else {}
 
@@ -764,7 +769,7 @@ func _throw() -> void:
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_take_forced_roll())
 	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar); Menschen-Wurf unverändert.
-	view.throw_dice(dd[0], dd[1], float(_bot_throw_cfg().get("speed", 1.0)) if _bot_quick_roll(game.active) else 1.0)
+	view.throw_dice(dd[0], dd[1], _bot_throw_speed() if _bot_quick_roll(game.active) else 1.0)
 	Audio.play_dice_shake()
 
 
@@ -806,6 +811,9 @@ func _land() -> void:
 	# Tafel bestätigt der aktive Mensch (Tastenbild seines Geräts); Computer bestätigen von selbst.
 	fx.yield_seq.confirm_kind = "" if is_ai(p) else InputRouter.device_kind(int(seats[p].device))
 	fx.yield_seq.auto_confirm = _yield_auto(p)
+	fx.yield_seq.table_mode = str(settings.get("yield_table", "storm"))
+	fx.yield_seq.quiet_scale = float(_dice_cfg().get("yield", {}).get("quiet_scale", 0.25)) * _yield_speed()
+	fx.yield_seq.watchers = range(seats.size()).filter(func(i): return not is_ai(i))
 	_rolling_now = true
 	var r: Dictionary = game.roll()
 	_rolling_now = false
@@ -824,16 +832,21 @@ func _land() -> void:
 	_do(r)
 
 
-## Sekunden, nach denen die Ertrags-Tafel eines Computers von selbst weitergeht (< 0 = Mensch bestätigt).
-## Tempo „schnell“ kürzt nur das, nie die Bestätigung bei Menschen.
+## Option „Ertragstafel: immer“: ausführliche Anzeige, die eigene Tafel wartet auf A.
+func _yield_detail() -> bool:
+	return str(settings.get("yield_table", "storm")) == "always"
+
+## Tempo-Faktor der Ertragsanzeige (balance.json, dice.yield.speed_scale).
+func _yield_speed() -> float:
+	return float(_dice_cfg().get("yield", {}).get("speed_scale", {}).get(str(options.get("speed", "normal")), 1.0))
+
+## Sekunden, nach denen die Ertrags-Tafel von selbst weitergeht (< 0 = Mensch bestätigt, nur „immer“).
+## Das Tempo der Computer kürzt die Lesezeit der eigenen Tafel nie.
 func _yield_auto(p: int) -> float:
-	if not is_ai(p):
-		return -1.0
 	var y: Dictionary = _dice_cfg().get("yield", {})
-	var secs := float(y.get("bot_confirm", 3.0))
-	if str(options.get("speed", "normal")) == "fast":
-		secs *= float(y.get("fast_scale", 0.35))
-	return secs
+	if not is_ai(p):
+		return -1.0 if _yield_detail() else float(y.get("own_confirm", 2.0)) * maxf(1.0, _yield_speed())
+	return float(y.get("bot_confirm", 1.6)) * _yield_speed()
 
 
 ## Startwurf gelandet: Summe beim Spieler stehen lassen, nach der letzten Entscheidung die Reihenfolge zeigen.
@@ -852,7 +865,7 @@ func _land_start_roll() -> void:
 func _start_scale() -> float:
 	if bot_delay <= 0.0:
 		return 0.0
-	if str(options.get("speed", "normal")) == "fast":
+	if str(options.get("speed", "normal")) in ["fast", "very_fast"]:
 		return float(_dice_cfg().get("start_roll", {}).get("fast_scale", 0.35))
 	return 1.0
 
@@ -884,18 +897,17 @@ func _on_yield_done() -> void:
 	_do(_yield_result)
 
 
-## Zeitfaktor der Ertrags-Sequenz: Menschen sehen sie ganz, Computer und Tempo „schnell“ kürzer,
-## ohne Bot-Pause (Tests) gar nicht.
+## Zeitfaktor der Ertrags-Sequenz nach Option „Ertragstafel“, Werfer und Tempo; ohne Bot-Pause (Tests) keine.
 func _yield_scale(p: int) -> float:
 	if bot_delay <= 0.0:
 		return 0.0
 	var y: Dictionary = _dice_cfg().get("yield", {})
 	var k := 1.0
-	if is_ai(p):
-		k = float(y.get("bot_scale", 0.6))
-	if str(options.get("speed", "normal")) == "fast":
-		k = minf(k, float(y.get("fast_scale", 0.35)))
-	return k
+	if _yield_detail():
+		k = float(y.get("bot_scale", 0.45)) if is_ai(p) else 1.0
+	else:
+		k = float(y.get("bot_short_scale", 0.35)) if is_ai(p) else float(y.get("own_short_scale", 0.4))
+	return k * _yield_speed()
 
 
 func _take_forced_roll() -> int:
@@ -981,6 +993,8 @@ func _pace() -> Dictionary:
 ## Einzige Stelle für das Tempo: wirkt auf die Pause zwischen Aktionen und auf die Bühnenzeiten.
 func speed_scale() -> float:
 	match str(options.get("speed", "normal")):
+		"very_fast":
+			return float(_pace().get("very_fast_scale", 0.25))
 		"fast":
 			return float(_pace().get("fast_scale", 0.5))
 		"slow":
@@ -1020,9 +1034,13 @@ func _stage_bot_action() -> bool:
 		_small_count += 1
 	else:
 		_small_count = 0
-	# Untergrenze für jedes Tempo: mit dem Abstand danach (gap) folgen Bot-Aktionen nie schneller als ~1 s,
-	# und das Protokoll hält dadurch jede Zeile lange genug.
-	secs = maxf(secs, float(_pace().get("min_show", 0.9)))
+	if _concerns_human(info):
+		# Was einen Menschen trifft (Diebstahl, Sturm auf seinem Feld, Handel mit ihm), bleibt immer lesbar.
+		secs = maxf(float(_pace().get("human_show", 1.6)) * minf(k, 1.4), float(_pace().get("human_min", 0.9)))
+	elif not str(info.pace) in ["turn", "end"]:
+		# Untergrenze, damit man jede Aktion sieht; Zugwechsel dürfen kürzer sein. Verpasstes zeigen Protokoll
+		# und die Tafel „Seit deinem Zug“.
+		secs = maxf(secs, float(_pace().get("min_show", 0.5)) * clampf(k * 1.4, 0.5, 1.0))
 	# Spielstand, Brett, Protokoll und Hinweis zeigen jetzt genau den Stand, den das Banner beschreibt.
 	_refresh()
 	hud.set_prompt(_stage_prompt(info))
@@ -1037,6 +1055,19 @@ func _stage_bot_action() -> bool:
 	_bot_show_left = secs
 	_hint("A: weiter · +: Pause")
 	return true
+
+
+## Trifft dieser Computer-Schritt einen Menschen: Ring auf seiner Tafel oder Sturm auf einem Feld mit seinem Gebäude?
+func _concerns_human(info: Dictionary) -> bool:
+	var tg: Dictionary = info.target
+	match str(tg.get("kind", "")):
+		"player":
+			return int(tg.id) != int(info.actor) and not is_ai(int(tg.id))
+		"hex":
+			for v in game.board.hexes[int(tg.id)].vertices:
+				if game.buildings.has(v) and not is_ai(int(game.buildings[v].player)):
+					return true
+	return false
 
 
 ## Hinweiszeile passend zum Banner: wer handelt gerade (nicht mehr der Stand vor dem Schritt).

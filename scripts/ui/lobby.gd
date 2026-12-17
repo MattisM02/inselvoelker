@@ -166,7 +166,7 @@ func _next_share() -> int:
 	return int(_shares[k]) if k < _shares.size() else 1
 
 
-## Tempo der Computer wechseln (Langsam, Normal, Schnell; umlaufend).
+## Tempo der Computer wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
 func cycle_speed(step: int) -> void:
 	var i := posmod(Settings.speed_index(speed) + step, Settings.BOT_SPEEDS.size())
 	speed = Settings.BOT_SPEEDS[i][0]

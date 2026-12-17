@@ -16,7 +16,9 @@ const BUS_SFX := "Effekte"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 ## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
-const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"]]
+const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"], ["very_fast", "Sehr schnell"]]
+## Ertragstafel: immer (ausführlich, wartet auf A), nur bei Sturm (kurz, schließt von selbst), nie.
+const YIELD_TABLES: Array = [["always", "immer"], ["storm", "nur bei Sturm"], ["never", "nie"]]
 
 ## Anzeige: Fenstermodus [Wert, Anzeigename].
 const WINDOW_MODES: Array = [["window", "Fenster"], ["fullscreen", "Vollbild"], ["borderless", "Randloses Fenster"]]
@@ -49,6 +51,8 @@ const DEFAULTS := {
 	"piece_symbols": false,
 	## Bewegung reduzieren: Umgebung steht still, Effekte ohne Wackeln (BoardView.set_calm(0)).
 	"reduce_motion": false,
+	## Tafel „Ertrag dieser Runde“ nach dem Würfeln (YIELD_TABLES).
+	"yield_table": "storm",
 	## Geänderte Tastaturbelegung {Befehl: Keycode}; leer = Grundbelegung.
 	"keys": {},
 }
@@ -73,6 +77,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.board = raw.board
 	if typeof(raw.get("bot_speed")) == TYPE_STRING and speed_index(raw.bot_speed) >= 0:
 		s.bot_speed = raw.bot_speed
+	if typeof(raw.get("yield_table")) == TYPE_STRING and yield_table_index(raw.yield_table) >= 0:
+		s.yield_table = raw.yield_table
 	if typeof(raw.get("window_mode")) == TYPE_STRING and window_mode_index(raw.window_mode) >= 0:
 		s.window_mode = raw.window_mode
 	if typeof(raw.get("resolution")) == TYPE_STRING and raw.resolution in RESOLUTIONS:
@@ -133,6 +139,16 @@ static func speed_index(speed: String) -> int:
 			return i
 	return -1
 
+
+static func yield_table_index(value: String) -> int:
+	for i in YIELD_TABLES.size():
+		if YIELD_TABLES[i][0] == value:
+			return i
+	return -1
+
+static func yield_table_name(value: String) -> String:
+	var i := yield_table_index(value)
+	return YIELD_TABLES[i][1] if i >= 0 else value
 
 static func speed_name(speed: String) -> String:
 	var i := speed_index(speed)
