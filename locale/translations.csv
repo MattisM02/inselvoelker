@@ -115,8 +115,13 @@ Häfen passen nicht.,Harbors do not fit.
 Speichern nicht möglich.,Saving not possible.
 Datei lässt sich nicht schreiben.,File cannot be written.
 Datei lässt sich nicht umbenennen.,File cannot be renamed.
+Datei unvollständig geschrieben. Ist der Datenträger voll?,File was not written completely. Is the disk full?
+⚠ Nicht gespeichert: %s,⚠ Not saved: %s
+✗ %s Erneut verlassen geht ohne Speichern.,✗ %s Leaving again quits without saving.
+Aus der Sicherung,From the backup
 Datei unlesbar.,File unreadable.
-Alte oder unbekannte Version.,Old or unknown version.
+Bitte das Spiel aktualisieren.,Please update the game.
+Neuere Version,Newer version
 Spielstand unvollständig.,Save game incomplete.
 Musik,Music
 Effekte,Effects
@@ -863,3 +868,21 @@ Aktiv,Active
 Schwäche,Weakness
 %s (Abklingzeit %d Züge): %s,%s (cooldown %d turns): %s
 Wählen,Choose
+Links/Rechts: wählen · A: bestätigen,Left/Right: choose · A: confirm
+Revanche,Rematch
+Lobby,Lobby
+1 Punkt Vorsprung vor %s,1 point ahead of %s
+%d Punkte Vorsprung vor %s,%d points ahead of %s
+%s gewinnt.,%s wins.
+%s gewinnt. Dir fehlte 1 Punkt.,%s wins. You were 1 point short.
+%s gewinnt. Dir fehlten %d Punkte.,%s wins. You were %d points short.
+"%s gewinnt. Am nächsten dran: %s, es fehlte 1 Punkt.","%s wins. Closest: %s, 1 point short."
+"%s gewinnt. Am nächsten dran: %s, es fehlten %d Punkte.","%s wins. Closest: %s, %d points short."
+Niederlage,Defeat
+Untertitel,Subtitle
+Knoepfe,Buttons
+Neuer Erfolg:,New achievement:
+Neue Erfolge:,New achievements:
+und %d weitere,and %d more
+Punkteverlauf,Points over time
+Runde %d,Round %d

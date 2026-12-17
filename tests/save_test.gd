@@ -139,6 +139,7 @@ func test_save_continue_to_win() -> void:
 	press(&"accept")
 	check(str(pm._saved_text).begins_with("Gespeichert"), "Speichern meldet Erfolg")
 	var hash_before := SaveGame.state_hash(gs.game)
+	var vp_before: Array = gs.stats.vp.duplicate(true)
 	pm._widget.select("quit")
 	press(&"accept")
 	pm._widget.select("yes")
@@ -163,6 +164,7 @@ func test_save_continue_to_win() -> void:
 	gs = _main.get("_game")
 	gs.bot_delay = 0.0
 	eq(SaveGame.state_hash(gs.game), hash_before, "geladener Zustand identisch")
+	check(vp_before.size() >= 3 and str(gs.stats.vp[0].map(func(v): return int(v))) == str(vp_before[0]) and gs.stats.vp.size() >= vp_before.size(), "Punkteverlauf überlebt Speichern und Laden")
 	eq(gs.save_slot, 1, "geladene Partie speichert weiter auf Platz 1")
 	eq(gs.seats[0].device if not gs.is_bot(0) else gs.seats[gs.single_human()].device, KB, "Mensch an der Tastatur")
 	var frame: int = await _play(gs, func(): return false, me)
@@ -171,8 +173,10 @@ func test_save_continue_to_win() -> void:
 	await frames(2)
 	eq(SaveSlots.read(1).status, "empty", "fertige Partie gibt den Platz frei")
 	press(&"accept")  # Siegpause überspringen
+	gs._victory_from = 0
+	press(&"left")  # letzter Knopf: Hauptmenü
 	press(&"accept")
-	await wait_screen("menu")
+	check(await wait_screen("menu"), "Siegtafel: Hauptmenü")
 
 
 func test_overwrite_and_broken() -> void:

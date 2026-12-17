@@ -129,6 +129,9 @@ func _run() -> void:
 	await _frames(10)
 	if gs.in_finale() or gs.mode != "gameover":
 		return _fail("A in der Siegpause zeigt keine Siegtafel")
+	# Vorauswahl ist „Revanche“; der letzte Knopf ist „Hauptmenü“. Kurz warten (Sperre gegen versehentliches A).
+	await get_tree().create_timer(0.6).timeout
+	_press(&"left")
 	_press(&"accept")
 	for i in 120:
 		if _main.screen() in ["lobby", "menu"]:
@@ -137,7 +140,7 @@ func _run() -> void:
 	# Schnelles Spiel kommt aus dem Hauptmenü und kehrt dorthin zurück (menu_return), sonst die Lobby.
 	if _main.screen() not in ["lobby", "menu"]:
 		return _fail("A auf der Siegtafel führt nicht zurück (Bildschirm %s)" % _main.screen())
-	print("RELEASE_AUTOPLAY Siegpause -> Siegtafel -> %s mit je einem A" % _main.screen())
+	print("RELEASE_AUTOPLAY Siegpause -> Siegtafel -> %s über den Knopf Hauptmenü" % _main.screen())
 	get_tree().quit(0)
 
 

@@ -274,10 +274,16 @@ func _run() -> void:
 	await _frames(90)
 	await _shot("angebot_knapp")
 	p1.res = keep1
-	gs.hud.show_victory(g, 0, "")
-	gs.hud.overlay_keys(gs._kind_for(), "A: zurück zur Auswahl")
+	var opts := {"humans": [0], "choices": ["rematch", "lobby", "menu"], "unlocked": ["FIRST_WIN", "FINISH_GAME", "FAST_WIN"]}
+	gs.hud.show_victory(g, 0, "", gs.stats, opts)
+	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
 	await _frames(30)
 	await _shot("sieg")
+	opts.unlocked = []
+	gs.hud.show_victory(g, 1, "", gs.stats, opts)
+	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
+	await _frames(30)
+	await _shot("niederlage")
 	# Partie gespeichert verlassen: Hauptmenü mit „Fortsetzen“, „Spiel laden“, Zuordnung beim Laden.
 	print("ui_shots: speichern ", gs.save_now())
 	_main._show_menu()
