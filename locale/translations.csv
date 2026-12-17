@@ -846,6 +846,30 @@ Ertragstafel,Yield panel
 A oder Links/Rechts: wechseln,A or Left/Right: change
 immer,always
 nie,never
+"%s: Was möchtest du tauschen, und mit wem?","%s: What do you want to trade, and with whom?"
+hat das vorgeschlagen,suggested this
+Links/Rechts: wählen · Hoch: möchte ich · Runter: gebe ich,Left/Right: select · Up: I want · Down: I give
+Links/Rechts: wählen · Hoch/Runter: wem anbieten,Left/Right: select · Up/Down: who to ask
+Du möchtest,You want
+Du hast,You have
+An alle,Everyone
+Antwort,Answer
+Anbieten,Offer
+Allen anbieten,Offer to all
+prüft …,thinking …
+Gegenvorschlag,Counteroffer
+✗ lehnt ab,✗ declines
+%s schlägt vor: Du gibst,%s suggests: you give
+und bekommst,and get
+"Wähle, was du möchtest und was du dafür gibst.",Choose what you want and what you give for it.
+Was möchtest du dafür?,What do you want for it?
+Du musst auch etwas geben.,You have to give something too.
+✗ %s kann das nicht bezahlen.,✗ %s cannot pay for this.
+Schon abgelehnt – ändere dein Angebot.,Already declined – change your offer.
+Mehr %s hat niemand.,Nobody has more %s.
+Niemand hat %s.,Nobody has %s.
+Mehr %s hast du nicht.,You have no more %s.
+Du hast kein %s.,You have no %s.
 Lektion 2: Erste Partie,Lesson 2: First Game
 Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug.,Development cards cost %s. Only you can see them. You may play them on your next turn at the earliest.
 "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.",Trading with players: You offer cards and say what you want for them. The other player accepts or declines.
