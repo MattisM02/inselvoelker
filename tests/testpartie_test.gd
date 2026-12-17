@@ -188,7 +188,45 @@ func test_lobby_bots() -> void:
 	check(not lobby.all_ready(), "ohne Menschen startet keine Partie")
 	for s in lobby.get_seats():
 		eq(str(s.get("level", "")), "medium", "add_bot ohne Gerät: bereit mit Stufe Mittel")
+	_test_bots_keep_human_people(lobby)
 	lobby.queue_free()
+
+
+## Mattis 18.12.: Computer nehmen nie das Volk eines Menschen, auch nicht, solange dieser noch nicht bereit
+## ist, beim Auffüllen per Start und nachdem der Mensch sein Volk gewechselt hat.
+func _test_bots_keep_human_people(lobby) -> void:
+	for want in lobby._people_ids.size():
+		lobby.reset()
+		lobby._started = false
+		InputRouter.pressed.emit(0, &"accept")  # beitreten, noch nicht bereit
+		lobby._seats[0].idx = want
+		lobby.add_bot()
+		lobby.add_bot()
+		lobby.add_bot()
+		var ids: Array = lobby.get_seats().map(func(s): return s.people)
+		eq(lobby._seats[0].idx, want, "Volk %d des Menschen bleibt beim Hinzufügen von Computern" % want)
+		check(ids.count(ids[0]) == 1, "kein Computer bekommt das Volk des Menschen (%s)" % str(ids))
+	# Mensch wechselt danach sein Volk: nie auf ein Computervolk, und Computer bleiben verschieden.
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"x")  # Computer holen und einstellen
+	InputRouter.pressed.emit(0, &"right")  # Computervolk wechseln
+	InputRouter.pressed.emit(0, &"accept")  # Computer fertig
+	for k in 6:
+		InputRouter.pressed.emit(0, &"right" if k % 2 == 0 else &"left")
+		var ids: Array = lobby.get_seats().map(func(s): return s.people)
+		check(ids[0] != ids[1], "Mensch wechselt nicht auf das Volk des Computers")
+	# Auffüllen per Start, Mensch noch nicht bereit: Start füllt nicht auf, Volk bleibt.
+	var mine: int = lobby._seats[0].idx
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"start")
+	var ids2: Array = lobby.get_seats().map(func(s): return s.people)
+	eq(lobby._seats[0].idx, mine, "Auffüllen ändert die Wahl des Menschen nicht")
+	var uniq := {}
+	for p in ids2:
+		uniq[p] = true
+	eq(uniq.size(), ids2.size(), "nach dem Auffüllen hat jedes Volk nur einen Platz: %s" % str(ids2))
 
 
 # --- Komplette Testpartie ----------------------------------------------------------------
