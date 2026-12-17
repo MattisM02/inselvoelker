@@ -85,7 +85,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -4569,6 +4569,26 @@ func test_i18n() -> void:
 	eq(I18n.resolve("auto") in ["de", "en"], true, "Systemsprache wird de oder en")
 	l.free()
 	TranslationServer.set_locale("de")
+
+
+## Siegtafel: eigene Überschrift bei Niederlage, fehlende Punkte bzw. Vorsprung.
+func test_victory_headline() -> void:
+	var VB = load("res://scripts/ui/victory_board.gd")
+	var g := Game.new()
+	g.setup(Game.load_config("res://data/balance.json", ""), ["bergvolk", "waldlaeufer", "seefahrerbund"], 3)
+	# Punkte allein über Siegpunktkarten: 9, 10 und 7.
+	for i in 3:
+		for k in [9, 10, 7][i]:
+			g.players[i].dev_cards.append({"type": "victory_point", "turn": 0})
+	var lost: Dictionary = VB.headline(g, 1, [0])
+	check(lost.lost and lost.title == "Niederlage" and str(lost.text).ends_with("Dir fehlte 1 Punkt."), "Niederlage, 1 Punkt fehlt: %s" % lost.text)
+	check(str(VB.headline(g, 1, [2]).text).ends_with("Dir fehlten 3 Punkte."), "3 Punkte fehlen")
+	check("Am nächsten dran: %s" % g.players[0].display_name() in str(VB.headline(g, 1, [0, 2]).text), "mehrere Menschen: der beste wird genannt")
+	var won: Dictionary = VB.headline(g, 1, [1])
+	check(not won.lost and str(won.text).begins_with("1 Punkt Vorsprung"), "Sieg mit Vorsprung: %s" % won.text)
+	eq(VB.headline(g, 1, []).text, "", "nur Computer: kein Untertitel")
+	for t in [lost.title, lost.text, won.text]:
+		check(I18n.english(t) not in ["", t], "übersetzt: %s" % t)
 
 
 ## Steam-Schicht ohne GodotSteam: nichts passiert nach außen; Erfolge werden aus Spielereignissen erkannt.

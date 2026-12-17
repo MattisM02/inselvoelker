@@ -384,7 +384,9 @@ func _step_body() -> void:
 			_returned = true
 			_return_deadline = _step + RETURN_TIMEOUT
 			print("UI_FUZZ Sieger %s nach %d Zügen, zurück zur Auswahl ..." % [game.players[game.winner].display_name(), game.turn_number])
-		_press(&"accept")
+		# Siegtafel: bis „Lobby“ nach rechts, dann A (Revanche wäre die Vorauswahl).
+		var vb = gs._victory
+		_press(&"right" if is_instance_valid(vb) and vb.focused_id() == "rematch" else &"accept")
 		return
 	if _rich and game.phase == Game.Phase.MAIN and game.current().card_count() < 12:
 		for r in 5:
