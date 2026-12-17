@@ -1,7 +1,8 @@
 extends RefCounted
 ## Würfel-Sequenz nach der Landung (Teil von fx.gd, läuft in dessen Takt und ruht unter Abdeckbildern).
 ## Zeichnet über die Bühne (roll_stage.gd) und das Brett:
-##   1. ZAHL: „X + Y = Z“ groß über dem Brett, dann wandert die Zahl als Plakette „Gewürfelt: Z“ nach oben (sum, to_pin)
+##   1. ZAHL: keine große Summen-Tafel; die Augen stehen sofort klein in der Würfelanzeige oben rechts,
+##      dann eine kurze Pause (sum + to_pin), in der man die gelandeten Würfel auf dem Brett sieht
 ##   2. FOLGEN: die getroffenen Felder leuchten nacheinander auf (per_hex je Feld); je Feld fliegt ein Rohstoff
 ##      erst zum begünstigten Gebäude und dann zum Spieler links, dort steht „+N Symbol“. Das Sturmfeld bleibt
 ##      dunkel mit dem Hinweis „kein Ertrag – Sturm“.
@@ -12,7 +13,7 @@ extends RefCounted
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
-const DEFAULTS := {"sum": 1.5, "to_pin": 0.5, "per_hex": 1.3, "settle": 0.5}
+const DEFAULTS := {"sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5}
 const LIFT := 0.14
 const GLOW := Color("#ffd75e")
 const DIM := Color("#2a2f3a")

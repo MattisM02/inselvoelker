@@ -3185,7 +3185,7 @@ func test_fx() -> void:
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
 
-	# Würfel-Bühne: „X + Y = Z“, Plakette, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
+	# Würfel-Bühne: keine Summen-Tafel, Plakette sofort, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
 	var done := [0]
 	fx.yield_done.connect(func(): done[0] += 1)
@@ -3204,11 +3204,10 @@ func test_fx() -> void:
 	g.event.emit("produced", {"gains": gains2})
 	check(seq.busy, "Sequenz läuft")
 	eq(stg.who_text(), "", "Bühne: Banner weicht der Summe")
-	eq(stg.sum_text(), "1 + 1 = %d" % num, "Bühne: Summe groß als X + Y = Z")
+	eq(stg.pin_text(), "%d" % num, "Bühne: keine Summen-Tafel, Augen sofort klein in der Ecke")
 	check(seq._hits.has(hi), "Sequenz: getroffenes Feld erkannt")
 	_fx_run(fx, float(d.sum) * 0.5)
 	eq(seq._marks.size(), 0, "Sequenz: erst die Summe, noch kein Leuchten")
-	eq(stg.pin_text(), "", "Bühne: Plakette erst nach der Summe")
 	_fx_run(fx, float(d.sum) * 0.5 + float(d.to_pin) + 0.1)
 	eq(stg.pin_text(), "%d" % num, "Bühne: kleine Würfelanzeige mit Summe")
 	check(seq._marks.size() >= 1, "Sequenz: erstes Feld leuchtet")
