@@ -5,8 +5,8 @@ shader_type spatial;
 //   geschluckt, darum Sand -> Türkis -> Grünblau -> tiefes Petrol, ohne Kante oder Ring
 // - im Flachen durchscheinender, nasser Sand mit dezenten Kaustiken
 // - Brandung: unregelmäßiger Schaumsaum am Strand, läuft auf und zieht als Schaumreste zurück
-// - Oberfläche: Wellennormalen in drei Skalen, Fresnel-Spiegelung des Himmels und Sonnenglitzern macht die
-//   Engine (niedrige Rauheit), feine Schaumkronen nur auf hohen Wellen draußen
+// - Oberfläche: facettierte Wellen auf einem unregelmäßigen Dreiecksgitter, Himmelsspiegelung macht die Engine;
+//   draußen kleine wandernde Wellenkämme, Wasserringe der Fische und Kielwasser des Segelboots (sea_life.gd)
 // Kosten: ein Durchlauf, keine Bildschirmauslesung; Schleife über die Landfelder (höchstens 128).
 
 // Keine Schatten auf dem Wasser: sonst zeichnen sich die Texel der Schattenkarte im Glanz ab.
@@ -22,9 +22,9 @@ uniform vec3 foam_color : source_color = vec3(0.93, 0.95, 0.93);
 uniform vec3 absorb = vec3(3.0, 1.15, 0.85);  // Absorption je Kanal (Rot zuerst)
 uniform float amplitude = 0.012;
 uniform float wave_period = 5.0;
-uniform float calm = 1.0;  // 0 = „Bewegung reduzieren“
-// Stil-Prototyp: ruhigeres, klareres Wasser (kleinere Wellennormalen, weniger Schaum); 1 = heute.
-uniform float wave_strength = 1.0;
+uniform float clock = 0.0;  // Umgebungsuhr in s (board_view.gd); steht bei „Bewegung reduzieren“
+uniform vec4 ripples[3];  // Wasserringe springender Fische: x, z, Alter 0..1, Stärke
+uniform vec4 wake = vec4(1000.0, 1000.0, 1.0, 0.0);  // Segelboot: x, z, Fahrtrichtung
 uniform float foam_amount = 1.0;
 uniform float gloss_rough = 0.16;  // Rauheit des Wassers: höher = weicherer Glanz, weniger Glitzern
 
@@ -88,27 +88,38 @@ float coast(vec2 p) {
 	return d;
 }
 
-// Höhe der Wasseroberfläche (für Normalen): drei Skalen, langsam, verschiedene Richtungen.
-float surf(vec2 p, float t) {
-	float h = 0.0;
-	h += sin(dot(p, vec2(0.83, 0.55)) * 2.1 + t * 0.9) * 0.5;
-	h += sin(dot(p, vec2(-0.42, 0.91)) * 2.9 + t * 1.15) * 0.35;
-	h += gnoise(p * 2.6 + vec2(t * 0.22, t * 0.13)) * 1.0;
-	h += gnoise(ROT * p * 6.1 - vec2(t * 0.31, -t * 0.17)) * 0.45;
-	h += gnoise(ROT * ROT * p * 13.0 + vec2(-t * 0.45, t * 0.37)) * 0.18;
-	return h;
+// Wellenkämme: kleine helle Sicheln, die mit dem Wind wandern, auftauchen und vergehen.
+float crests(vec2 p, float t) {
+	const vec2 dir = vec2(0.836, 0.549);
+	vec2 q = vec2(dot(p, dir) - t * 0.16, dot(p, vec2(-dir.y, dir.x))) / vec2(1.25, 1.7);
+	q.x += 0.5 * mod(floor(q.y), 2.0);
+	vec2 cell = floor(q);
+	float h = hash(cell);
+	float life = t * 0.16 + h * 7.0;
+	float turn = floor(life);
+	float h1 = hash(cell + turn * 3.7);
+	float h2 = hash(cell.yx + turn * 5.3 + 11.0);
+	vec2 l = (fract(q) - vec2(0.3 + 0.4 * h1, 0.35 + 0.3 * h2)) * vec2(1.25, 1.7);
+	float len = 0.1 + 0.14 * h2;
+	float along = l.y / len;
+	l.x += along * along * 0.045;
+	float width = 0.024 * (1.0 - along * along) * sin(3.14159 * fract(life));
+	return step(0.62, h1) * smoothstep(width, width * 0.5, abs(l.x)) * step(0.004, width);
 }
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float t = TIME * 6.2831 / wave_period;
-	VERTEX.y += amplitude * calm * (sin(world_pos.x * 1.3 + t) + sin(world_pos.z * 1.7 + t * 0.8)) * 0.5;
+	// Vier schräge Wellenzüge: entlang der Achsen ergäben sie rechteckige Glanzflächen.
+	float t = clock * 6.2831 / wave_period;
+	vec2 p = world_pos.xz;
+	VERTEX.y += amplitude * 0.36 * (sin(dot(p, vec2(1.22, 0.71)) + t) + sin(dot(p, vec2(-0.83, 1.49)) + t * 0.8)
+			+ 0.7 * sin(dot(p, vec2(1.93, -1.37)) + t * 1.3) + 0.6 * sin(dot(p, vec2(0.37, 0.52)) - t * 0.55));
 	world_pos.y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
 void fragment() {
 	vec2 p = world_pos.xz;
-	float t = TIME * calm;
+	float t = clock;
 	float d = coast(p);
 	float dw = max(d, 0.0);
 
@@ -129,14 +140,6 @@ void fragment() {
 	vec3 scatter = mix(body, deep, smoothstep(0.1, 1.6, depth));
 	vec3 col = ground * tr + scatter * (1.0 - tr);
 
-	// Wellennormalen aus der Höhe (endliche Differenzen), im Flachen ruhiger.
-	float e = 0.06;
-	float h0 = surf(p, t);
-	vec2 grad = vec2(surf(p + vec2(e, 0.0), t) - h0, surf(p + vec2(0.0, e), t) - h0) / e;
-	float strength = mix(0.02, 0.045, smoothstep(0.0, 1.5, dw));
-	strength *= wave_strength;
-	vec3 n = normalize(vec3(-grad.x * strength, 1.0, -grad.y * strength));
-
 	// Brandung: Saum direkt am Strand, läuft unregelmäßig auf und zieht zurück; Schaumreste dahinter.
 	float along = gnoise(p * 0.8) * 9.0;
 	float swash = 0.5 + 0.5 * sin(t * 1.1 + along);
@@ -147,9 +150,25 @@ void fragment() {
 	// Schaumreste hinter dem Saum, die beim Zurückziehen ausdünnen.
 	float rest_zone = smoothstep(edge + 0.3, edge + 0.04, d) * step(edge, d);
 	float rest = rest_zone * smoothstep(0.62, 0.8, lace) * (1.0 - swash) * 0.55;
-	// Feine Schaumkronen nur draußen auf hohen Wellen, selten und weich.
-	float crest = smoothstep(0.85, 1.1, h0) * smoothstep(0.7, 0.9, 0.5 + gnoise(ROT * p * 11.0 - vec2(t * 0.25)) * 0.7) * smoothstep(1.2, 3.0, dw) * 0.5;
-	float foam = clamp(max(max(front, contact * 0.85), max(rest, crest)), 0.0, 1.0) * foam_amount;
+	// Auflaufende Wellen vor dem Strand: zwei, drei unterbrochene Schaumlinien, die zur Küste wandern.
+	float roll = fract(d * 1.5 + t * 0.11 + gnoise(p * 0.9) * 0.8);
+	float line = smoothstep(0.0, 0.03, roll) * smoothstep(0.13, 0.05, roll);
+	float rollers = line * smoothstep(0.42, 0.62, lace) * smoothstep(0.12, 0.3, d) * smoothstep(1.35, 0.5, d) * 0.6;
+	float crest = crests(p, t) * smoothstep(1.1, 1.9, dw) * 0.6;
+	// Ringe springender Fische und Kielwasser des Segelboots.
+	float extra = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float rr = length(p - ripples[i].xy);
+		float w = abs(rr - 0.05 - ripples[i].z * 0.42);
+		extra = max(extra, smoothstep(0.024, 0.01, w) * ripples[i].w);
+	}
+	vec2 wp = p - wake.xy;
+	float behind = -dot(wp, wake.zw);
+	float aside = abs(dot(wp, vec2(-wake.w, wake.z)));
+	float arm = abs(aside - 0.07 - max(behind, 0.0) * 0.2);
+	extra = max(extra, smoothstep(0.03, 0.008, arm) * smoothstep(-0.2, 0.05, behind) * smoothstep(0.95, 0.1, behind)
+			* smoothstep(0.3, 0.55, 0.5 + gnoise(p * 7.0) * 0.7 + 0.25 * smoothstep(0.5, 0.0, behind)) * 0.55);
+	float foam = clamp(max(max(front, contact * 0.85), max(max(rest, rollers), max(crest, extra))), 0.0, 1.0) * foam_amount;
 
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
