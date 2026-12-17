@@ -1,7 +1,7 @@
 keys,en
 Computer,Computer
 Bot: nichts zu tun,Bot: nothing to do
-Spieler %d ist nicht am Zug.,Player %d is not on turn.
+Spieler %d ist nicht am Zug.,It is not player %d's turn.
 Ungültige Aktionsnummer %d.,Invalid action number %d.
 Zu viele Aktionen in diesem Zug.,Too many actions this turn.
 Aktion %d passt nicht zur Phase %d.,Action %d does not fit phase %d.
@@ -157,7 +157,7 @@ Du ziehst bei %s: %s,You draw from %s: %s
 %s: Setze deine %s Siedlung.,%s: Place your %s settlement.
 %s: Setze eine Straße an die neue Siedlung.,%s: Place a road next to the new settlement.
 Wirf %d Karten ab,Discard %d cards
-Eine 7! %s wirft %d Karten ab.,A 7! %s discards %d cards.
+Eine 7! %s wirft %d Karten ab.,A 7! %s {discards|discard} %d cards.
 %s: Versetze den Sturm auf ein anderes Feld.,%s: Move the storm to another tile.
 Von wem ziehst du 1 Karte?,Who do you draw 1 card from?
 "%s: Wähle, von wem du ziehst.",%s: Choose who to draw from.
@@ -168,8 +168,8 @@ die Tastatur,the keyboard
 Wer spielt mit? Jeder bestätigt mit A.,Who's playing? Everyone confirms with A.
 A: bestätigen · +: Pause,A: confirm · +: Pause
 %s (Computer),%s (Computer)
-%s würfelt um die Reihenfolge …,%s rolls for turn order …
-%s würfelt …,%s rolls …
+%s würfelt um die Reihenfolge …,%s {rolls|roll} for turn order …
+%s würfelt …,%s {rolls|roll} …
 "%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!",%s: Roll for turn order – the highest roll starts!
 %s ist am Zug – würfle!,Turn: %s – roll!
 %s hat eine %d gewürfelt.,%s rolled a %d.
@@ -177,7 +177,7 @@ ist am Zug,is up
 wirft Karten ab,is discarding
 prüft das Angebot,is checking the offer
 versetzt den Sturm,is moving the storm
-%s beendet den Zug.,%s ends the turn.
+%s beendet den Zug.,%s {ends|end} the turn.
 %s ist am Zug …,Turn: %s …
 eine Karte,a card
 Fähigkeit,Ability
@@ -296,18 +296,18 @@ Sieg für %s auslösen,Trigger victory for %s
 Schließen,Close
 Hoch/Runter: wählen · A: bestätigen · B: schließen,Up/Down: choose · A: confirm · B: close
 Nächster Wurf,Next roll
-%s beginnt mit dem Aufbau.,%s starts the setup.
+%s beginnt mit dem Aufbau.,%s {starts|start} the setup.
 Zug %d: %s,Turn %d: %s
-%s würfelt %d + %d = %d.,%s rolls %d + %d = %d.
+%s würfelt %d + %d = %d.,%s {rolls|roll} %d + %d = %d.
 Startwurf %s: %d,Starting roll %s: %d
 Gleichstand: %s nochmal.,Tie: %s again.
  und , and 
 Gleichstand! %s würfeln noch einmal.,Tie! %s roll again.
-%s beginnt.,%s starts.
-Reihenfolge steht fest – %s setzt zuerst und beginnt.,Turn order is set – %s places first and starts.
+%s beginnt.,%s {starts|start}.
+Reihenfolge steht fest – %s setzt zuerst und beginnt.,Turn order is set – %s {places|place} first and {starts|start}.
 Ertrag: ,Yield: 
 Die Bank hat zu wenig %s – niemand bekommt es.,The bank has too little %s – nobody gets any.
-%s nimmt %s zurück.,%s takes back %s.
+%s nimmt %s zurück.,%s {takes|take} back %s.
 die Straße,the road
 die Siedlung,the settlement
 die Stadt,the city
@@ -316,29 +316,29 @@ die letzte Aktion,the last action
 eine Straße,a road
 eine Siedlung,a settlement
 eine Stadt,a city
-%s baut %s.,%s builds %s.
+%s baut %s.,%s {builds|build} %s.
  Erhält %s., Receives %s.
 Eine 7! Abwerfen müssen: %s.,A 7! Must discard: %s.
-%s wirft %d Karten ab.,%s discards %d cards.
-%s versetzt den Sturm auf %s%s.,%s moves the storm to %s%s.
-%s zieht %s von %s.,%s draws %s from %s.
-%s zieht %d %s von %s.,%s draws %d %s from %s.
-%s kauft eine Entwicklungskarte.,%s buys a development card.
-%s spielt %s aus.,%s plays %s.
-%s erhält %d %s.,%s receives %d %s.
-%s tauscht %d %s gegen 1 %s.,%s trades %d %s for 1 %s.
-%s macht %s ein Angebot.,%s makes %s an offer.
-"Handel: %s gibt %s, %s gibt %s.","Trade: %s gives %s, %s gives %s."
-%s lehnt das Angebot ab.,%s declines the offer.
-%s nutzt %s.,%s uses %s.
-%s hat jetzt den Längsten Handelsweg (%d).,%s now has the Longest Trade Route (%d).
+%s wirft %d Karten ab.,%s {discards|discard} %d cards.
+%s versetzt den Sturm auf %s%s.,%s {moves|move} the storm to %s%s.
+%s zieht %s von %s.,%s {draws|draw} %s from %s.
+%s zieht %d %s von %s.,%s {draws|draw} %d %s from %s.
+%s kauft eine Entwicklungskarte.,%s {buys|buy} a development card.
+%s spielt %s aus.,%s {plays|play} %s.
+%s erhält %d %s.,%s {receives|receive} %d %s.
+%s tauscht %d %s gegen 1 %s.,%s {trades|trade} %d %s for 1 %s.
+%s macht %s ein Angebot.,%s {makes|make} %s an offer.
+"Handel: %s gibt %s, %s gibt %s.","Trade: %s {gives|give} %s, %s {gives|give} %s."
+%s lehnt das Angebot ab.,%s {declines|decline} the offer.
+%s nutzt %s.,%s {uses|use} %s.
+%s hat jetzt den Längsten Handelsweg (%d).,%s now {has|have} the Longest Trade Route (%d).
 Niemand hat mehr den Längsten Handelsweg.,Nobody holds the Longest Trade Route anymore.
-%s hat jetzt die Stärkste Wache (%d).,%s now has the Strongest Guard (%d).
-%s erreicht %d Siegpunkte!,%s reaches %d victory points!
-Testhilfe: %s erhält %s.,Test tool: %s receives %s.
+%s hat jetzt die Stärkste Wache (%d).,%s now {has|have} the Strongest Guard (%d).
+%s erreicht %d Siegpunkte!,%s {reaches|reach} %d victory points!
+Testhilfe: %s erhält %s.,Test tool: %s {receives|receive} %s.
 Erste Partie %d/%d,First game %d/%d
 Tutorial %d/%d,Tutorial %d/%d
-"Willkommen bei Inselvölker! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt.","Welcome to Island Peoples! You play the %s (color %s). Goal: be the first to reach %d victory points. Your two settlements with roads are already placed – 1 victory point each. In a real game, everyone first rolls for turn order: the highest roll places first and starts."
+"Willkommen bei Inselvölker! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt.","Welcome to Island Peoples! You play the %s (color %s). Goal: be the first to reach %d victory points. Your two settlements with roads are already placed – 1 victory point each. In a real game, everyone first rolls for turn order: the highest roll places first and {starts|start}."
 Los geht's,Let's go
 Lektion 2: Erste Partie (mit Computer),Lesson 2: First game (against the computer)
 "Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A. Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.",Every turn starts with a dice roll: the dice hover in the middle – press A. In a game you can also shake your controller if it has a motion sensor. All tiles showing the rolled number deliver resources to the buildings on their corners.
@@ -349,7 +349,7 @@ Bauen: Eine Straße kostet %s – die Karten dafür hast du jetzt. Wähle mit St
 %d Wolle gegen 1 Getreide tauschen,Trade %d Wool for 1 Grain
 "Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Im nächsten Zug fällt eine 7 – würfle wie eben.",The 7: nobody receives anything. Anyone with more than 7 cards discards half. Then you move the storm – its tile yields nothing. Next turn a 7 will come up – roll like before.
 Weiter – nächster Zug,Continue – next turn
-"Versetze den Sturm auf ein Feld deiner Mitspieler (Stick/Kreuz, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.","Move the storm to one of your opponents' tiles (stick/D-pad, then A). As Rangers, a tile with the storm still gives you 1 card per building."
+"Versetze den Sturm auf ein Feld deiner Mitspieler (Stick/Kreuz, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.","Move the storm to one of your opponents' tiles (stick/D-pad, then A). As the Rangers, you still get 1 card per building from a tile with the storm."
 "Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld – gab es nur einen, wurde schon automatisch gezogen. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.","Then you draw 1 random card from a player with a building on that tile – if there was only one, it was drawn automatically. Everyone sees which card it was – resources are open."
 "Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.",Then you draw 1 random card from a player with a building on that tile. Everyone sees which card it was – resources are open.
 Von %s ziehen (%s),Draw from %s (%s)
@@ -369,8 +369,8 @@ Monopol,Monopoly
 gibst du,you give
 bekommst du,you get
 1 Wolle gegen 1 Erz anbieten,Offer 1 Wool for 1 Ore
-%s überlegt …,%s is thinking …
-%s nimmt an: 1 Wolle gegen 1 Erz.,%s accepts: 1 Wool for 1 Ore.
+%s überlegt …,%s {is|are} thinking …
+%s nimmt an: 1 Wolle gegen 1 Erz.,%s {accepts|accept}: 1 Wool for 1 Ore.
 Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.,Trade accepted. Now end your turn – then the computer plays.
 "%s ist am Zug: Der Computer würfelt, baut und handelt selbst. Was er tut, steht im Protokoll.","Turn: %s. The computer rolls, builds and trades on its own. What it does is shown in the log."
 "Bei einer 7: Wer mehr als %d Karten hat, wirft die Hälfte ab. Du hast jetzt %s – würfle.",On a 7: anyone with more than %d cards discards half. You now have %s – roll.
@@ -383,7 +383,7 @@ Punktkarte,Point card
 Titel,Titles
 Sieg,Victory
 Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!,Done! You now know the whole game. In the lobby you play against up to three computers or friends. Have fun on the island!
-Aufbau: Jetzt setzt %s Siedlung und Straße. Die Reihenfolge läuft hin und zurück – der Letzte setzt zweimal hintereinander.,Setup: %s now places a settlement and a road. The order goes there and back – the last player places twice in a row.
+Aufbau: Jetzt setzt %s Siedlung und Straße. Die Reihenfolge läuft hin und zurück – der Letzte setzt zweimal hintereinander.,Setup: %s now {places|place} a settlement and a road. The order goes there and back – the last player places twice in a row.
 Aufbau: Setze deine erste Siedlung auf eine Ecke. Gut sind Ecken an Feldern mit 6 oder 8 und an verschiedenen Rohstoffen. Siedlungen brauchen 2 Kanten Abstand.,Setup: place your first settlement on a corner. Corners next to tiles with 6 or 8 and different resources are good. Settlements must be 2 edges apart.
 Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.,Your second settlement: it immediately gives you 1 resource from each adjacent tile.
 Und eine Straße an diese Siedlung.,And a road next to this settlement.
@@ -525,7 +525,7 @@ Du bekommst,You get
 Du gibst,You give
 Fehlt,Missing
 Nachher,After
-%s gewinnt!,%s wins!
+%s gewinnt!,%s {wins|win}!
 Meiste Rohstoffe,Most resources
 Gewürfelt,Rolled
 Wer spielt mit?,Who's playing?
@@ -642,10 +642,8 @@ A: bestätigen,A: confirm
 zurück,back
 ändern,change
 Alle Plätze belegt – welcher wird überschrieben?,All slots are taken – which one should be overwritten?
-Platz %d wirklich löschen?  A: löschen · B: nein,Really delete slot %d?  A: delete · B: no
-Platz %d überschreiben? Die Partie dort geht verloren.  A: ja · B: nein,Overwrite slot %d? The game stored there will be lost.  A: yes · B: no
-A: laden,A: load
-A: diesen Platz überschreiben,A: overwrite this slot
+Platz %d wirklich löschen?,Really delete slot %d?
+Platz %d überschreiben? Die Partie dort geht verloren.,Overwrite slot %d? The game stored there will be lost.
 X: löschen,X: delete
 B: zurück,B: back
 Platz %d,Slot %d
@@ -802,7 +800,7 @@ braucht nichts davon,doesn't need any of it
 will dafür nicht so viel hergeben,doesn't want to give that much for it
 braucht ,needs 
 lehnt ab: ,declines: 
-%s lehnt das Angebot ab (%s).,%s declines the offer (%s).
+%s lehnt das Angebot ab (%s).,%s {declines|decline} the offer (%s).
 handelt,trades
 Start füllt mit Computern auf,Start fills up with computers
 Mit Computern starten,Start with computers
@@ -831,7 +829,7 @@ Taste Y (z. B. Karten zeigen),Y key (e.g. show cards)
 Pause / Start,Pause / start
 Hoch,Up
 Runter,Down
-"Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, window, resolution, UI size, text size and colour-blindness aids."
+"Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, window, resolution, UI size, text size and color-blindness aids."
 Tastatur frei belegen. Controller-Tasten bleiben fest.,Rebind the keyboard freely. Controller buttons stay fixed.
 Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.,Larger text in menus and in the game. Applies from the next screen.
 "Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.","Shows the people's symbol (circle, triangle, diamond, square) on settlements, cities and roads."
@@ -853,7 +851,7 @@ Alle %d Spieler teilen sich einen Controller.,All %d players share one controlle
 %d Spieler teilen sich %d Controller.,%d players share %d controllers.
 Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer.,Every player has their own controller. The keyboard counts as one.
 Computergegner füllen auf %d Plätze auf.,Computer opponents fill up to %d seats.
-Wer an Inselvölker mitgewirkt hat.,Who helped make Inselvölker.
+Wer an Inselvölker mitgewirkt hat.,Who helped make Island Peoples.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."

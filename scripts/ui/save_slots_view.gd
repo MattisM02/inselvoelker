@@ -6,6 +6,8 @@ extends PanelContainer
 
 signal chosen(slot: int)
 signal closed
+## Passende Tastenhinweise für die Fußzeile des Menüs: [[Befehl, Text], ...].
+signal hints_changed(pairs: Array)
 
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -40,7 +42,8 @@ func _init() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override("font_size", UITheme.fs(20))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	box.add_child(_hint)
+	# Nur für Rückfragen; feste Zeile, damit die Karten stehen bleiben. Tasten stehen in der Fußzeile des Menüs.
+	box.add_child(UITheme.fixed_slot(_hint, UITheme.fs(20) * 1.5))
 
 
 ## Karten neu einlesen. select = Platz, der markiert sein soll (0 = erster sinnvoller).
@@ -129,22 +132,33 @@ func _render() -> void:
 		var card := _card(infos[i], i == index)
 		_row.add_child(card)
 		_cards.append(card)
-	var info: Dictionary = infos[index] if not infos.is_empty() else {}
 	match confirm:
 		"delete":
-			_hint.text = "Platz %d wirklich löschen?  A: löschen · B: nein" % current_slot()
+			_hint.text = "Platz %d wirklich löschen?" % current_slot()
 		"overwrite":
-			_hint.text = "Platz %d überschreiben? Die Partie dort geht verloren.  A: ja · B: nein" % current_slot()
+			_hint.text = "Platz %d überschreiben? Die Partie dort geht verloren." % current_slot()
 		_:
-			var parts: Array[String] = []
-			if mode == "load":
-				parts.append("A: laden" if info.get("status") == "ok" else "")
-			else:
-				parts.append("A: diesen Platz überschreiben")
-			if info.get("status", "empty") != "empty":
-				parts.append("X: löschen")
-			parts.append("B: zurück")
-			_hint.text = "  ·  ".join(parts.filter(func(s): return s != ""))
+			_hint.text = ""
+	hints_changed.emit(key_hints())
+
+
+## Tastenhinweise zum aktuellen Zustand: nur Tasten, die gerade etwas bewirken.
+func key_hints() -> Array:
+	match confirm:
+		"delete":
+			return [[&"accept", "Löschen"], [&"back", "Abbrechen"]]
+		"overwrite":
+			return [[&"accept", "Überschreiben"], [&"back", "Abbrechen"]]
+	var status: String = infos[index].status if not infos.is_empty() else "empty"
+	var out: Array = []
+	if mode != "load":
+		out.append([&"accept", "Überschreiben"])
+	elif status == "ok":
+		out.append([&"accept", "Laden"])
+	if status != "empty":
+		out.append([&"x", "Löschen"])
+	out.append([&"back", "Zurück" if mode == "load" else "Abbrechen"])
+	return out
 
 
 func _card(info: Dictionary, selected: bool) -> Control:

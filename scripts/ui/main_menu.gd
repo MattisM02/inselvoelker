@@ -236,7 +236,8 @@ func _show_load() -> void:
 	v.chosen.connect(func(slot: int): load_requested.emit(slot))
 	v.closed.connect(func(): _rebuild_main("load"))
 	_set_widget(v)
-	_set_hints([[&"accept", "Laden"], [&"x", "Löschen"], [&"back", "Zurück"]])
+	v.hints_changed.connect(_set_hints)
+	_set_hints(v.key_hints())
 
 
 ## Neue Partie, aber alle 4 Plätze belegt: Platz zum Überschreiben wählen (mit Rückfrage).
@@ -247,7 +248,8 @@ func show_overwrite(on_chosen: Callable) -> void:
 	v.chosen.connect(func(slot: int): on_chosen.call(slot))
 	v.closed.connect(func(): _rebuild_main())
 	_set_widget(v)
-	_set_hints([[&"accept", "Überschreiben"], [&"x", "Löschen"], [&"back", "Abbrechen"]])
+	v.hints_changed.connect(_set_hints)
+	_set_hints(v.key_hints())
 
 
 ## Knöpfe neu aufbauen (Spielstände können gelöscht worden sein), dann Hauptseite.

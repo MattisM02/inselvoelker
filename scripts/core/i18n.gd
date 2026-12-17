@@ -5,12 +5,16 @@ extends RefCounted
 ## „Turn 3: Mountain Folk“); eingesetzte Wörter werden dabei selbst übersetzt.
 ## Godot übersetzt Label-, Button- und RichTextLabel-Texte selbst (auto_translate); für selbst
 ## gezeichnete Texte gilt tr().
+## Englische Verben nach einem Namen stehen als {Einzahl|Mehrzahl}: "%s {wins|win}!" ergibt „Anna – Highlanders
+## wins!“, aber „Highlanders win!“ (Volksnamen aus PLURAL_NAMES).
 ## Nutzung: const I18n = preload("res://scripts/core/i18n.gd")
 ##          I18n.setup()              # einmal beim Start
 ##          I18n.apply("auto")        # "auto" (Systemsprache), "de" oder "en"
 
 const CSV_PATH := "res://locale/translations.csv"
 const SUPPORTED := ["de", "en"]
+## Englische Volksnamen in der Mehrzahl (die Trade League ist Einzahl).
+const PLURAL_NAMES: Array[String] = ["Highlanders", "Rangers", "Seafarers"]  # i18n: aus
 
 static var _translation: PatternTranslation = null
 
@@ -82,13 +86,28 @@ class PatternTranslation:
 			var en := row[col].c_unescape() if "\\n" in row[col] else row[col]
 			if en == "":
 				continue
-			exact[de] = en
+			exact[de] = _agree(en, [])
 			if "%" in de:
 				_add_pattern(de, en)
 			elif de != de.strip_edges() and de.strip_edges().length() >= 3:
 				fragments.append(de)
 		patterns.sort_custom(func(a, b): return a[3] > b[3])
 		fragments.sort_custom(func(a, b): return a.length() > b.length())
+
+	## {Einzahl|Mehrzahl} auflösen: Es gilt das letzte eingesetzte Wort davor (ohne eins: Einzahl).
+	static func _agree(en: String, args: Array) -> String:
+		if not "{" in en:
+			return en
+		var marker := RegEx.create_from_string("\\{([^|{}]*)\\|([^|{}]*)\\}")
+		var spec := RegEx.create_from_string("%[-+ 0]*\\d*(?:\\.\\d+)?[sdfxXc]")
+		var out := ""
+		var last := 0
+		for m in marker.search_all(en):
+			var n := spec.search_all(en.substr(0, m.get_start()).replace("%%", "")).size()
+			var plural: bool = n > 0 and n <= args.size() and str(args[n - 1]) in PLURAL_NAMES
+			out += en.substr(last, m.get_start() - last) + m.get_string(2 if plural else 1)
+			last = m.get_end()
+		return out + en.substr(last)
 
 	## Vorlage -> regulärer Ausdruck. Unterstützt %s, %d, %5.1f, %02d, %%.
 	func _add_pattern(de: String, en: String) -> void:
@@ -105,7 +124,8 @@ class PatternTranslation:
 			if s == "%":
 				rx += "%"
 			elif s.ends_with("d"):
-				rx += "(-?\\d+)"
+				# „%+d“ schreibt immer ein Vorzeichen: ohne Vorzeichen passt die Vorlage nicht („2 SP“ ist nicht „+2 SP“).
+				rx += "([+-]\\d+)" if "+" in s else "(-?\\d+)"
 				specs.append("d")
 			elif s.ends_with("f"):
 				rx += "(-?[\\d.]+)"
@@ -191,9 +211,9 @@ class PatternTranslation:
 			# Die englische Vorlage nutzt dieselben Platzhalter in derselben Reihenfolge.
 			var en: String = p[1]
 			if all:
-				return [en % args, true]
+				return [_agree(en, args) % args, true]
 			if partial[0] == "" and int(p[3]) >= 4:
-				partial = [en % args, false]
+				partial = [_agree(en, args) % args, false]
 		return partial
 
 	## Zusammengesetzte Texte: an Zeilen, bekannten Bruchstücken („Ertrag: “) oder üblichen Trennern

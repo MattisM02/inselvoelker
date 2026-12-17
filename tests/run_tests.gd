@@ -82,7 +82,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_save_slots_hints", "test_options_fit", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
@@ -2851,6 +2851,55 @@ func test_palette_contrast() -> void:
 	check(tut.contains("color_name") and not tut.contains("(Farbe Orange)"), "Tutorial nennt die Volksfarbe aus balance.json")
 
 
+## „Spiel laden“: Tastenhinweise nur in der Fußzeile, passend zum Platz; auf der Tafel nur Rückfragen.
+func test_save_slots_hints() -> void:
+	var v = load("res://scripts/ui/save_slots_view.gd").new()
+	v.infos = [{"slot": 1, "status": "empty"}, {"slot": 2, "status": "broken", "err": ""}]
+	var cmds := func() -> Array: return v.key_hints().map(func(p): return p[0])
+	v._render()
+	eq(cmds.call(), [&"back"], "freier Platz: nur Zurück")
+	v.handle(&"right")
+	eq(cmds.call(), [&"x", &"back"], "beschädigter Platz: löschen, nicht laden")
+	eq(v._hint.text, "", "keine zweite Tastenzeile auf der Tafel")
+	v.handle(&"x")
+	eq(v._hint.text, "Platz 2 wirklich löschen?", "Rückfrage ohne Tastennamen")
+	eq(cmds.call(), [&"accept", &"back"], "Rückfrage: Löschen oder Abbrechen")
+	v.handle(&"back")
+	v.infos[1] = {"slot": 2, "status": "ok"}
+	eq(cmds.call(), [&"accept", &"x", &"back"], "Spielstand: laden, löschen, zurück")
+	v.free()
+
+
+## Optionen passen mit Fußzeile ganz ins Bild, auch bei UI-Größe 125 % (576 Zeilen) und Schriftgröße 130 %.
+func test_options_fit() -> void:
+	const UITheme = preload("res://scripts/ui/ui_theme.gd")
+	var keep := UITheme.text_scale
+	for scale in [1.0, 1.3]:
+		UITheme.text_scale = scale
+		for h in [576, 720, 800]:
+			var vp := SubViewport.new()
+			vp.size = Vector2i(1280, h)
+			get_root().add_child(vp)
+			var o = OptionsList.new()
+			o.theme = UITheme.make_theme()
+			o.save_path = ""
+			o.show_credits = true
+			o.setup({})
+			vp.add_child(o)
+			for p in ["main", "display", "keys"]:
+				o._open_page(p)
+				for k in o.rows.size():
+					o._index = k
+					o._render()
+					var first: int = o._first
+					check(k >= first and k < first + o._list.get_child_count(), "%s: Zeile %d sichtbar" % [p, k])
+				var need: float = o.get_combined_minimum_size().y + OptionsList.OUTER_SPACE
+				check(need <= h, "%s bei %d Zeilen, Schrift %.1f: passt (%.0f)" % [p, h, scale, need])
+				check(o.get_combined_minimum_size().x <= 620.0, "%s: kein Text ragt über den Rahmen" % p)
+			vp.free()
+	UITheme.text_scale = keep
+
+
 ## Fester Stil Low-Poly (Mattis, 16.12.): facettierte Flächen, wenige Büsche, kein Tilt-Shift, warmes tiefes
 ## Licht mit Dunst und sanftem Bloom; alte Einstellung „stil“ aus dem Prototyp wird beim Laden verworfen.
 func test_stil_lowpoly() -> void:
@@ -4555,6 +4604,15 @@ func test_i18n() -> void:
 	eq(I18n.english("Y: Name ändern  ·  B: zurück"), "Y: change name  ·  B: back", "Trenner mit doppeltem Leerraum")
 	eq(I18n.english("Ertrag: Spieler 1 – Bergvolk: 1 Getreide, 2 Holz; Computer – Waldläufer: 1 Erz"),
 		"Yield: Player 1 – Highlanders: 1 Grain, 2 Wood; Computer – Rangers: 1 Ore", "Ertragszeile im Protokoll")
+	# Fertige Sätze, nicht nur Einträge: Vorzeichen bleibt, wie es ist, Verben passen zu Volksnamen in der Mehrzahl.
+	for pair in [["2 SP", "2 VP"], ["+2 SP", "+2 VP"], ["-1 SP", "-1 VP"], ["Bergvolk gewinnt!", "Highlanders win!"],
+			["Handelsliga gewinnt!", "Trade League wins!"], ["Anna – Bergvolk gewinnt!", "Anna – Highlanders wins!"],
+			["Computer – Waldläufer würfelt 6 + 5 = 11.", "Computer – Rangers rolls 6 + 5 = 11."],
+			["Waldläufer überlegt …", "Rangers are thinking …"], ["Seefahrerbund hat jetzt die Stärkste Wache (3).", "Seafarers now have the Strongest Guard (3)."],
+			["Handel: Handelsliga gibt 1 Holz, Bergvolk gibt 1 Erz.", "Trade: Trade League gives 1 Wood, Highlanders give 1 Ore."]]:
+		eq(I18n.english(pair[0]), pair[1], "fertiger Satz")
+	for de in table:
+		check(not "{" in str(table[de]) and not "|" in str(table[de]), "kein Platzhalter {…|…} im Text: %s" % de)
 	for t in CreditsView.all_texts():
 		check(I18n.english(t) != "", "Abspann übersetzt: %s" % t)
 	# Umschalten: ein Label zeigt sofort die andere Sprache.
