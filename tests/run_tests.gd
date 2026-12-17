@@ -1828,9 +1828,13 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c != a._ambient and c != a._gull and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
+	eq(a._ambient.bus, Settings.BUS_AMBIENT, "Meer und Wind auf dem Umgebungs-Bus")
+	check(ResourceLoader.exists(AudioScript.AMBIENT_LOOP) and ResourceLoader.exists(AudioScript.AMBIENT_GULL), "Umgebungsgeräusche vorhanden")
+	eq(Settings.sanitize({"ambient": 99, "vibration": "ja"}).ambient, Settings.VOLUME_MAX, "Umgebung begrenzt")
+	eq(Settings.sanitize({"vibration": "ja"}).vibration, true, "Vibration: falscher Typ -> Standard an")
 	eq(str(AudioServer.get_bus_send(AudioServer.get_bus_index(a._music.bus))), Settings.BUS_MUSIC, "Musik läuft über den Musik-Bus (Optionen-Lautstärke)")
 	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
 	Settings.apply_audio({"music": 5, "sfx": 0})
@@ -1990,13 +1994,22 @@ func test_options_list() -> void:
 	eq(o.values.music, 0, "nicht unter 0")
 	o.handle(&"down")
 	o.handle(&"down")
-	eq(o.current_row(), "open_res", "dritte Zeile: Rohstoffe offen")
+	eq(o.current_row(), "ambient", "dritte Zeile: Umgebung")
+	eq(o.value_text("ambient"), "⯇ 6 / 10 ⯈", "Umgebung Standard 6")
+	o.handle(&"down")
+	eq(o.current_row(), "vibration", "vierte Zeile: Vibration")
+	eq(o.value_text("vibration"), "⯇ an ⯈", "Vibration Standard an")
+	o.handle(&"accept")
+	eq(o.values.vibration, false, "A schaltet Vibration aus")
+	o.handle(&"accept")
+	o.handle(&"down")
+	eq(o.current_row(), "open_res", "fünfte Zeile: Rohstoffe offen")
 	eq(o.value_text("open_res"), "⯇ an ⯈", "Standard an")
 	o.handle(&"accept")
 	o.handle(&"accept")
 	eq(o.values.open_res, true, "A schaltet um und zurück")
 	o.handle(&"down")
-	eq(o.current_row(), "hold_to_show", "vierte Zeile")
+	eq(o.current_row(), "hold_to_show", "sechste Zeile")
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
 	# Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht in den Optionen.
@@ -2004,7 +2017,7 @@ func test_options_list() -> void:
 	check(not ("quit" in o.rows) and not ("credits" in o.rows), "ohne Beenden; Mitwirkende nur in den Optionen des Hauptmenüs")
 	o.handle(&"down")
 	eq(o.current_row(), "keys", "nach den Karten: Tastenbelegung")
-	for k in 5:
+	for k in 7:
 		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")
@@ -2099,8 +2112,8 @@ func test_pause_menu() -> void:
 	var changed := [{}]
 	pm.options_changed.connect(func(v: Dictionary): changed[0] = v)
 	var open_before := bool(pm._widget.values.open_res)
-	pm.handle(&"down")
-	pm.handle(&"down")
+	for k in 4:
+		pm.handle(&"down")
 	eq(pm._widget.current_row(), "open_res", "Optionen: Zeile Rohstoffe offen")
 	pm.handle(&"accept")
 	pm.handle(&"back")
