@@ -57,6 +57,13 @@ const MISTAKES := {"easy": 0.3, "medium": 0.06, "hard": 0.0}
 ## Leicht: mehr Zufall bei der Platzwahl.
 const EASY_NOISE := {"vertex_noise": 4.0, "road_noise": 3.0}
 
+## So oft sagt ein Computer demselben Anbieter im selben Zug ab, danach hört er nicht mehr zu.
+const MAX_REFUSALS := 2
+## Eigene Handelsanfragen je Zug und Stufe.
+const MAX_OFFERS := {"easy": 1, "medium": 1, "hard": 2}
+## Ab so vielen sichtbaren Punkten zahlt der alleinige Führende bei Mittel und Schwer drauf.
+const LEADER_VP := 5
+
 var rng := RandomNumberGenerator.new()
 ## Gewichte je Volk: people_id -> {Schlüssel: Wert}. Fehlt ein Volk, gelten die Standardwerte.
 var weights := {}
@@ -67,6 +74,13 @@ var levels := {}
 var last_reason := ""
 var actions_this_turn := 0
 var traded_this_turn := false
+## Spiel mit Stufen: eigene Anfragen in diesem Zug und Absagen je "Computer:Anbieter" (nach
+## MAX_REFUSALS ist für diesen Zug Schluss).
+var offers_this_turn := 0
+var refusals := {}
+## Eigene letzte Anfrage (zum Erkennen einer Absage) und Zug der letzten Absage je "Anbieter:Empfänger".
+var _asked := {}
+var _rejected := {}
 var _turn_seen := -1
 
 
@@ -161,6 +175,8 @@ func step(g) -> Dictionary:
 		_turn_seen = g.turn_number
 		actions_this_turn = 0
 		traded_this_turn = false
+		offers_this_turn = 0
+		refusals = {}
 	match g.phase:
 		Game.Phase.SETUP_SETTLEMENT:
 			return g.place_setup_settlement(_best_vertex(g, g.active, g.valid_settlement_spots(g.active)))
@@ -191,6 +207,7 @@ func step(g) -> Dictionary:
 			var yes := _accept_trade(g)
 			return g.respond_trade(yes, last_reason)
 		Game.Phase.MAIN:
+			_note_answer(g)
 			actions_this_turn += 1
 			if actions_this_turn > MAX_ACTIONS_PER_TURN:
 				return g.end_turn()
@@ -454,7 +471,15 @@ func _accept_trade(g) -> bool:
 		return false
 	var me: int = t.to
 	if not levels.is_empty():
-		return _fair_trade(g, me, t)
+		var who := "%d:%d" % [me, int(t.from)]
+		if int(refusals.get(who, 0)) >= MAX_REFUSALS:
+			last_reason = "handelt in diesem Zug nicht mehr"
+			return false
+		var v := trade_verdict(g, me, t)
+		last_reason = v.reason
+		if not v.yes:
+			refusals[who] = int(refusals.get(who, 0)) + 1
+		return v.yes
 	if g.total_vp(t.from) >= _w(g, me, "accept_vp_limit"):
 		return false
 	var need := _missing(g.players[me].res, _target_cost(g, me))
@@ -466,44 +491,88 @@ func _accept_trade(g) -> bool:
 
 ## Faire Antwort im Spiel mit Stufen (auch auf Angebote von Menschen): Jede Karte zählt doppelt, wenn
 ## der Computer sie für sein nächstes Ziel braucht, sonst einfach; Karten, die er übrig hat, gibt er
-## leichter her. Angenommen wird, wenn er mindestens so viel bekommt, wie er hergibt, und etwas
-## Gebrauchtes dabei ist. Wer kurz vor dem Sieg steht, bekommt nichts. last_reason sagt, warum.
-func _fair_trade(g, me: int, t: Dictionary) -> bool:
-	var vp_limit := int(g.cfg.get("win_points", 10)) - 2
-	if g.total_vp(t.from) >= vp_limit:
-		last_reason = "hilft niemandem kurz vor dem Sieg"
-		return false
+## leichter her. Angenommen wird nur, wenn er etwas Gebrauchtes bekommt und es sich lohnt. Mittel und
+## Schwer geben nie mehr Karten her, als sie bekommen; wer allein führt, muss sogar draufzahlen. Wer kurz
+## vor dem Sieg steht, bekommt nichts. Liefert {yes, reason}; reason steht im Protokoll.
+func trade_verdict(g, me: int, t: Dictionary) -> Dictionary:
+	if g.total_vp(t.from) >= int(g.cfg.get("win_points", 10)) - 2:
+		return {"yes": false, "reason": "hilft niemandem kurz vor dem Sieg"}
+	var easy: bool = levels.get(me, "") == "easy"
 	var have: Array = g.players[me].res
 	var target := _target_cost(g, me)
 	var need := _missing(have, target)
 	var gain := 0.0
+	var loss := 0.0
 	var wanted: Array = []
 	for r in Res.COUNT:
-		if t.give[r] <= 0:
-			continue
 		var useful := mini(int(t.give[r]), need[r])
 		gain += 2.0 * useful + 0.75 * (int(t.give[r]) - useful)
 		if useful > 0:
 			wanted.append(Res.NAMES[r])
-	var loss := 0.0
-	for r in Res.COUNT:
-		if t.want[r] <= 0:
-			continue
-		var spare := maxi(0, have[r] - int(target[r]))
-		var cheap := mini(int(t.want[r]), spare)
-		loss += 0.75 * cheap + 2.0 * (int(t.want[r]) - cheap)
+		var cheap := mini(int(t.want[r]), maxi(0, have[r] - int(target[r])))
+		loss += (0.75 if easy else 1.0) * cheap + 2.0 * (int(t.want[r]) - cheap)
 	if wanted.is_empty():
 		# Leicht nimmt manchmal trotzdem an.
-		if levels.get(me, "") == "easy" and loss <= gain and rng.randf() < 0.3:
-			last_reason = "nimmt es einfach mal"
-			return true
-		last_reason = "braucht nichts davon"
-		return false
-	if gain < loss:
-		last_reason = "will dafür nicht so viel hergeben"
-		return false
-	last_reason = "braucht " + ", ".join(wanted)
+		if easy and loss <= gain and rng.randf() < 0.3:
+			return {"yes": true, "reason": "nimmt es einfach mal"}
+		return {"yes": false, "reason": "braucht nichts davon"}
+	if not easy:
+		var extra := Res.total(t.give) - Res.total(t.want)
+		if extra < 1 and g.public_vp(t.from) >= LEADER_VP and _leads(g, t.from):
+			return {"yes": false, "reason": "gibt dem Führenden nichts ohne Aufpreis"}
+		if extra < 0 or gain <= loss:
+			return {"yes": false, "reason": "will dafür nicht so viel hergeben"}
+	elif gain < loss:
+		return {"yes": false, "reason": "will dafür nicht so viel hergeben"}
+	return {"yes": true, "reason": "braucht " + ", ".join(wanted)}
+
+
+## Hat p sichtbar mehr Siegpunkte als jeder andere?
+func _leads(g, p: int) -> bool:
+	for o in g.players:
+		if o.index != p and g.public_vp(o.index) >= g.public_vp(p):
+			return false
 	return true
+
+
+## Gezielte 1:1-Anfrage im Spiel mit Stufen: nur an Mitspieler, die den Wunsch übrig haben und das
+## Angebotene gerade brauchen, nie an den Führenden, und nach einer Absage eine Runde lang nicht
+## wieder. Bevorzugt, wer am weitesten hinten liegt. {} = niemand passt, kein Angebot.
+func _find_offer(g, p: int, target: Array) -> Dictionary:
+	var have: Array = g.players[p].res
+	var need := _missing(have, target)
+	var best := {}
+	var best_s := -1000.0
+	for o in g.players:
+		var to: int = o.index
+		if to == p or _leads(g, to) or g.turn_number - int(_rejected.get("%d:%d" % [p, to], -1000)) <= g.players.size():
+			continue
+		var theirs := _target_cost(g, to)
+		for want in Res.COUNT:
+			if need[want] <= 0 or o.res[want] <= theirs[want]:
+				continue
+			for r in Res.COUNT:
+				if r == want or have[r] <= target[r] or o.res[r] >= theirs[r]:
+					continue
+				var t := {"from": p, "to": to, "give": Res.empty(), "want": Res.empty()}
+				t.give[r] = 1
+				t.want[want] = 1
+				if not trade_verdict(g, to, t).yes:
+					continue
+				var s: float = have[r] - target[r] - 2.0 * g.public_vp(to)
+				if s > best_s:
+					best_s = s
+					best = t
+	return best
+
+
+## Merkt sich eine Absage auf die letzte eigene Anfrage (der Wunsch kam nicht an).
+func _note_answer(g) -> void:
+	if _asked.is_empty():
+		return
+	if g.active == int(_asked.from) and g.turn_number == int(_asked.turn) and g.players[g.active].res[_asked.want] <= int(_asked.had):
+		_rejected["%d:%d" % [_asked.from, _asked.to]] = g.turn_number
+	_asked = {}
 
 
 # --- Hauptphase ----------------------------------------------------------------
@@ -564,7 +633,15 @@ func _main_action(g) -> Dictionary:
 					return g.bank_trade(r, want)
 			# Ein einfaches 1:1-Angebot an den nächsten Spieler, einmal pro Zug.
 			var offer := _w(g, p, "player_trade")
-			if not traded_this_turn and (offer >= 1.0 or rng.randf() < offer):
+			if not levels.is_empty():
+				if offers_this_turn < MAX_OFFERS.get(levels.get(p, ""), 1):
+					offers_this_turn += 1
+					var t := _find_offer(g, p, target)
+					if not t.is_empty():
+						var w: int = t.want.find(1)
+						_asked = {"from": p, "to": t.to, "want": w, "had": pl.res[w], "turn": g.turn_number}
+						return g.propose_trade(t.to, t.give, t.want)
+			elif not traded_this_turn and (offer >= 1.0 or rng.randf() < offer):
 				traded_this_turn = true
 				for r in Res.COUNT:
 					if r != want and pl.res[r] - target[r] >= 1:
