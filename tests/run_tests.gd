@@ -983,6 +983,12 @@ func test_seven_log_lines() -> void:
 	eq(I18n.english("Seefahrerbund: 9 Karten, wirft erst ab 11 ab."), "Seafarers: 9 cards, only discards from 11 cards.", "englisch: verschont")
 	eq(I18n.english("Bergvolk: 9 Karten, wirft 4 ab."), I18n.english("Bergvolk") + ": 9 cards, discards 4.", "englisch: wirft ab")
 	eq(GS.seven_line("X", {"player": 0, "cards": 1, "limit": 7, "discard": 0}), "X: 1 Karte, wirft erst ab 8 ab.", "Einzahl")
+	# Sturm-Tafel: jede Zeile mit Kartenzahl und Abwurf bzw. Schwelle des Volks.
+	var RS = load("res://scripts/view/roll_stage.gd")
+	eq(hands.map(func(h): return RS.storm_row_text(h)), ["7 Karten, wirft 3 ab", "7 Karten, wirft erst ab 8 ab",
+		"9 Karten, wirft 4 ab", "9 Karten, wirft erst ab 11 ab"], "Zeilen der Sturm-Tafel")
+	eq(I18n.english("9 Karten, wirft erst ab 11 ab"), "9 cards, only discards from 11 cards", "englisch: Sturm-Tafel verschont")
+	eq(I18n.english("9 Karten, wirft 4 ab"), "9 cards, discards 4", "englisch: Sturm-Tafel wirft ab")
 
 
 func test_seven_single_victim_and_no_cards() -> void:
@@ -3363,13 +3369,17 @@ func test_fx() -> void:
 	check(not seq.busy and done[0] == 3, "Kein Ertrag: nach Bestätigung fertig")
 	g.storm_hex = -1
 
-	# 7: Summe, dann Sturm-Tafel mit allen, die abwerfen müssen.
+	# 7: Summe, dann Sturm-Tafel mit allen Spielern: wer wie viel abwirft, wer verschont bleibt und warum.
 	g.event.emit("rolled", {"player": 0, "dice": [3, 4], "sum": 7})
+	g.event.emit("seven", {"hands": [{"player": 2, "cards": 9, "limit": 7, "discard": 4},
+		{"player": 3, "cards": 9, "limit": 10, "discard": 0}]})
 	g.event.emit("discard_needed", {"players": [2]})
 	check(seq.busy, "7: Sequenz läuft")
 	_fx_run(fx, float(d.sum) + float(d.to_pin) + 0.1)
 	check(seq.table_open() and stg.table_text().contains("Sturm! Eine 7"), "7: Sturm-Tafel")
 	check(stg.table_text().contains(fx._name(2)), "7: Betroffene stehen in der Tafel")
+	check(stg.table_text().contains("9 Karten, wirft 4 ab"), "7: Abwurf mit Kartenzahl in der Tafel")
+	check(stg.table_text().contains(fx._name(3)) and stg.table_text().contains("wirft erst ab 11 ab"), "7: Verschonte mit Volksschwelle in der Tafel")
 	seq.skip()
 	check(not seq.busy and done[0] == 4, "7: nach Bestätigung weiter")
 
