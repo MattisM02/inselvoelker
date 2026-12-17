@@ -148,9 +148,6 @@ func set_active(on: bool) -> void:
 	visible = on
 	if _viewport != null:
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-		# Kantenglättung wie im Spiel, mindestens 2x: die Insel ist hier das Titelbild.
-		if on and is_inside_tree():
-			_viewport.msaa_3d = maxi(get_viewport().msaa_3d, Viewport.MSAA_2X) as Viewport.MSAA
 
 
 func board_view() -> Node3D:
@@ -195,6 +192,10 @@ func _build_board() -> void:
 
 
 func _process(delta: float) -> void:
+	# Kantenglättung und 3D-Auflösung wie im Spiel, auch gleich nach einer Änderung in den Optionen.
+	if _viewport != null:
+		_viewport.msaa_3d = get_viewport().msaa_3d
+		_viewport.scaling_3d_scale = get_viewport().scaling_3d_scale
 	if _soft != _soft_goal:
 		_soft = move_toward(_soft, _soft_goal, delta / FOCUS_TIME)
 		_apply_soft()

@@ -9,6 +9,7 @@ const Crest = preload("res://scripts/ui/crest.gd")
 
 const AVATAR_DIR := "res://assets/portraits/"
 const SEGMENTS := 40
+const Baked = preload("res://scripts/ui/baked.gd")
 
 static var _avatars := {}
 
@@ -67,20 +68,30 @@ func _init() -> void:
 
 
 func _draw() -> void:
+	var tex: Texture2D = Baked.texture(self, "medaillon|%s|%s|%s|%s|%s|%s" % [people_id, color.to_html(), letter, glow, dim, size],
+		size, _paint.bind(size, people_id, color, letter, glow, dim))
+	if tex != null:
+		Baked.blit(self, tex, Rect2(Vector2.ZERO, size))
+	else:
+		_paint(self, size, people_id, color, letter, glow, dim)
+
+
+## Alle Werte als Parameter: das Medaillon kann schon fort oder geändert sein, wenn das Bild gerechnet wird.
+static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Color, letter: String, glow: bool, dim: bool) -> void:
 	var side := minf(size.x, size.y)
 	var c := size * 0.5
 	var r := side * 0.5
 	if glow:
-		draw_circle(c, r + 1.0, Color(UITheme.GOLD, 0.35))
-	draw_circle(c + Vector2(0, 2), r - 0.5, Color(0, 0, 0, 0.4))  # Schatten
-	draw_circle(c, r - 1.5, UITheme.GOLD if glow else UITheme.BRASS)  # Messing außen
-	draw_circle(c, r - 3.5, UITheme.BRASS_DARK)
-	draw_circle(c, r - 4.5, color)  # Ring in Volksfarbe
+		ci.draw_circle(c, r + 1.0, Color(UITheme.GOLD, 0.35))
+	ci.draw_circle(c + Vector2(0, 2), r - 0.5, Color(0, 0, 0, 0.4))  # Schatten
+	ci.draw_circle(c, r - 1.5, UITheme.GOLD if glow else UITheme.BRASS)  # Messing außen
+	ci.draw_circle(c, r - 3.5, UITheme.BRASS_DARK)
+	ci.draw_circle(c, r - 4.5, color)  # Ring in Volksfarbe
 	var inner := r - 8.0
 	var bg := UITheme.WOOD.lerp(color, 0.22)
-	draw_circle(c, inner, bg)
+	ci.draw_circle(c, inner, bg)
 	# Leichter Lichtschein oben links im Medaillon.
-	draw_circle(c - Vector2(inner, inner) * 0.25, inner * 0.7, Color(1, 0.9, 0.7, 0.07))
+	ci.draw_circle(c - Vector2(inner, inner) * 0.25, inner * 0.7, Color(1, 0.9, 0.7, 0.07))
 	var mod := Color(0.55, 0.55, 0.55) if dim else Color.WHITE
 	var av := avatar(people_id)
 	if av != null:
@@ -91,18 +102,18 @@ func _draw() -> void:
 			var d := Vector2(cos(a), sin(a))
 			pts.append(c + d * inner)
 			uvs.append(Vector2(0.5, 0.5) + d * 0.5)
-		draw_colored_polygon(pts, mod, uvs, av)
+		ci.draw_colored_polygon(pts, mod, uvs, av)
 		# Dunkle Fuge zwischen Porträt und Volksring: helle Porträtgründe (Handelsliga, Elfenbein) heben sich sonst
 		# kaum vom hellen Ring ab.
-		draw_arc(c, inner, 0.0, TAU, SEGMENTS, UITheme.INK, maxf(1.5, side / 36.0), true)
+		ci.draw_arc(c, inner, 0.0, TAU, SEGMENTS, UITheme.INK, maxf(1.5, side / 36.0), true)
 		return
 	var crest := Crest.texture(people_id) if people_id != "" else null
 	if crest != null:
 		var s := inner * 1.5
-		draw_texture_rect(crest, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, mod)
+		ci.draw_texture_rect(crest, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, mod)
 		return
 	if letter != "":
 		var f := UITheme.font_title()
 		var fs := int(inner * 1.1)
 		var tw := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(f, c + Vector2(-tw * 0.5, fs * 0.36), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT * mod)
+		ci.draw_string(f, c + Vector2(-tw * 0.5, fs * 0.36), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT * mod)
