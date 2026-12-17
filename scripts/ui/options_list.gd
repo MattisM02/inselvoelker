@@ -406,7 +406,7 @@ func value_text(key: String) -> String:
 
 func _render() -> void:
 	for c in _list.get_children():
-		_list.remove_child(c)
+		# Nicht sofort entfernen: Bis zum Ende des Bildes trifft die Maus noch die alten, angeordneten Zeilen (hover).
 		c.queue_free()
 	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), custom_minimum_size.x - 60.0)
 	# Fenster aus _shown Zeilen, das der Auswahl folgt.
