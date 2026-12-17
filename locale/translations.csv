@@ -423,11 +423,8 @@ Die erste Stadt bauen.,Build your first city.
 Städtebund,League of Cities
 Alle vier eigenen Städte in einer Partie bauen.,Build all four of your cities in one game.
 Lange Handelsstraße,Long Trade Road
-Die längste Straße erringen.,Win the longest road.
 Endlose Wege,Endless Roads
-Eine zusammenhängende Straße aus 10 Stücken bauen.,Build a connected road of 10 pieces.
 Starke Wache,Strong Guard
-Die größte Wache aufstellen.,Raise the largest guard.
 Handschlag,Handshake
 Einen Handel mit einem Mitspieler abschließen.,Complete a trade with another player.
 Hafenmeister,Harbor Master
@@ -558,7 +555,6 @@ Kartenoption,Card option
 + Mensch,+ Human
 − Mensch,− Human
 + Computer,+ Computer
-Bot entfernen,Remove bot
 nicht verfügbar,not available
 %d Felder · %d Häfen,%d tiles · %d harbors
 Spieler 1: %s %s ändern,Player 1: %s change %s
@@ -786,7 +782,6 @@ Xbox-Controller,Xbox controller
 PlayStation-Controller,PlayStation controller
 3D-Modelle,3D models
 SP-Karten,VP cards
-Bot-Volk,Bot people
 Sprache / Language,Language / Sprache
 "Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.","System language: German if the system uses German, otherwise English."
  or , or 
@@ -816,3 +811,7 @@ Stufe: %s,Level: %s
 Stufe,Level
 Entfernen,Remove
 Schnelles Spiel,Quick game
+Den Längsten Handelsweg erringen.,Win the Longest Trade Route.
+Einen Handelsweg aus 10 Straßen am Stück bauen.,Build a trade route of 10 roads in a row.
+Die Stärkste Wache erringen.,Win the Strongest Guard.
+Online mit Freunden: im Steam-Overlay (Umschalt+Tab) einen Freund per „Remote Play Together“ einladen. Gäste spielen mit ihrem eigenen Controller und treten wie lokale Spieler bei.,Online with friends: invite a friend via “Remote Play Together” in the Steam overlay (Shift+Tab). Guests play with their own controller and join like local players.

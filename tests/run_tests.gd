@@ -22,6 +22,8 @@ const OptionsList = preload("res://scripts/ui/options_list.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const I18nScan = preload("res://tools/i18n_scan.gd")
+const SteamLayer = preload("res://scripts/platform/steam.gd")
+const Achievements = preload("res://scripts/platform/achievements.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
@@ -80,7 +82,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_i18n",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_i18n", "test_achievements",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -3958,7 +3960,7 @@ func test_i18n() -> void:
 	for s in found:
 		if str(table.get(s, "")) == "":
 			missing.append("%s (%s)" % [s, found[s]])
-	eq(missing.slice(0, 5), [], "jeder Spielertext hat einen englischen Eintrag (%d fehlen)" % missing.size())
+	eq(missing.slice(0, 5), [], "jeder Spielertext hat einen englischen Eintrag (%d fehlen; godot --headless -s res://tools/i18n_update.gd, dann die en-Spalte in locale/translations.csv füllen)" % missing.size())
 	# Platzhalter: gleiche Anzahl und Reihenfolge in beiden Sprachen.
 	var spec := RegEx.create_from_string("%[-+ 0]*\\d*(?:\\.\\d+)?([sdf])")
 	var bad: Array = []
@@ -3991,3 +3993,53 @@ func test_i18n() -> void:
 	eq(I18n.resolve("auto") in ["de", "en"], true, "Systemsprache wird de oder en")
 	l.free()
 	TranslationServer.set_locale("de")
+
+
+## Steam-Schicht ohne GodotSteam: nichts passiert nach außen; Erfolge werden aus Spielereignissen erkannt.
+func test_achievements() -> void:
+	SteamLayer.path = ""
+	SteamLayer.reset()
+	eq(SteamLayer.init(), Engine.has_singleton("Steam"), "ohne GodotSteam läuft das Spiel ohne Steam")
+	SteamLayer.tick()
+	var ids: Array = Achievements.ids()
+	check(ids.size() >= 20, "mindestens 20 Erfolge (%d)" % ids.size())
+	var uniq := {}
+	for id in ids:
+		uniq[id] = true
+	eq(uniq.size(), ids.size(), "Kennungen eindeutig")
+	var doc := FileAccess.get_file_as_string("res://docs/steam.md")
+	for id in ids:
+		check(("| %s |" % id) in doc, "docs/steam.md nennt %s" % id)
+	for t in Achievements.all_texts():
+		check(I18n.english(t) != "", "Erfolg übersetzt: %s" % t)
+	var g := Game.new()
+	g.setup(Game.load_config("res://data/balance.json", ""), ["bergvolk", "waldlaeufer", "seefahrerbund"], 3)
+	var tr = Achievements.Tracker.new(g, func(i): return i == 0, {"board": "riesig"})
+	g.event.emit("built", {"player": 1, "kind": "city", "vertex": 0})
+	check(not SteamLayer.is_unlocked("FIRST_CITY"), "Computer schaltet nichts frei")
+	g.event.emit("built", {"player": 0, "kind": "city", "vertex": 0})
+	check(SteamLayer.is_unlocked("FIRST_CITY"), "erste Stadt")
+	check(not SteamLayer.is_unlocked("ALL_CITIES"), "noch nicht alle Städte")
+	g.event.emit("produced", {"gains": [[2, 2, 1, 0, 0], [5, 0, 0, 0, 0], [0, 0, 0, 0, 0]]})
+	check(SteamLayer.is_unlocked("BIG_HARVEST"), "reiche Ernte")
+	g.event.emit("bank_trade", {"player": 0, "give": 0, "rate": 3, "get": 1})
+	check(not SteamLayer.is_unlocked("HARBOR_2"), "3:1 ist kein Rohstoffhafen")
+	g.event.emit("bank_trade", {"player": 0, "give": 0, "rate": 2, "get": 1})
+	check(SteamLayer.is_unlocked("HARBOR_2"), "2:1-Hafen")
+	g.event.emit("longest_road", {"player": 0, "length": 10})
+	check(SteamLayer.is_unlocked("LONGEST_ROAD") and SteamLayer.is_unlocked("ROAD_10"), "lange Straße")
+	g.turn_number = 30
+	g.event.emit("win", {"player": 0, "vp": 10})
+	for id in ["FINISH_GAME", "FIRST_WIN", "WIN_BERGVOLK", "BIG_BOARD", "FAST_WIN"]:
+		check(SteamLayer.is_unlocked(id), "Sieg schaltet %s frei" % id)
+	check(not SteamLayer.is_unlocked("ALL_PEOPLES"), "noch nicht alle Völker")
+	# Nach Testhilfen zählt nichts mehr.
+	SteamLayer.reset()
+	var g2 := Game.new()
+	g2.setup(Game.load_config("res://data/balance.json", ""), ["waldlaeufer", "bergvolk", "seefahrerbund"], 4)
+	var tr2 = Achievements.Tracker.new(g2, func(i): return i == 0)
+	g2.event.emit("debug_give", {"player": 0, "gained": [3, 3, 3, 3, 3]})
+	g2.event.emit("win", {"player": 0, "vp": 10})
+	eq(SteamLayer.unlocked(), [], "Testhilfen: keine Erfolge")
+	check(tr.unlocked_now.size() > 5 and tr2.tainted, "Beobachter merkt sich Freischaltungen und Testhilfen")
+	SteamLayer.reset()

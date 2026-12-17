@@ -7,6 +7,7 @@ extends Node
 const Lobby = preload("res://scripts/ui/lobby.gd")
 const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
+const SteamLayer = preload("res://scripts/platform/steam.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -48,6 +49,11 @@ func _ready() -> void:
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
 	SaveSlots.dir = saves_dir
+	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
+	if settings_path != "":
+		SteamLayer.path = SteamLayer.LOCAL_PATH
+		SteamLayer.reset()
+		SteamLayer.init()
 	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	Settings.apply_audio(settings)
@@ -313,3 +319,7 @@ func _start_tutorial(lesson := 1) -> void:
 	_tutorial.finished.connect(_show_menu.call_deferred)
 	_tutorial.lesson_requested.connect(func(n: int): _start_tutorial.call_deferred(n))
 	_tutorial.start(Tutorial.DEFAULT_SEED, lesson)
+
+
+func _process(_delta: float) -> void:
+	SteamLayer.tick()
