@@ -21,6 +21,7 @@ const QUICK_OPPONENTS := 3
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
+const UserFiles = preload("res://scripts/platform/user_files.gd")
 const QaAutoplay = preload("res://scripts/platform/qa_autoplay.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
@@ -50,6 +51,8 @@ func _ready() -> void:
 	var qa := QaAutoplay.wanted()
 	if qa:
 		QaAutoplay.isolate(self)
+	elif settings_path == Settings.PATH:
+		UserFiles.take_over()
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
 	if saves_dir == "auto":
