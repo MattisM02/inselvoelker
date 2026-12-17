@@ -23,6 +23,8 @@ static var _local: Dictionary = {}
 static var _loaded := false
 ## Freigeschaltet, aber noch nicht an Steam gemeldet (z. B. vor dem ersten Start mit Steam).
 static var _pending: Array = []
+## Wird bei jedem neuen Erfolg mit der Kennung aufgerufen (Meldung im Spiel, main.gd).
+static var on_unlock := Callable()
 
 
 ## Versucht Steam zu starten. Liefert true, wenn Steam läuft. Ohne GodotSteam: false, kein Fehler.
@@ -71,6 +73,8 @@ static func unlock(id: String) -> bool:
 	_save()
 	_pending.append(id)
 	_flush()
+	if on_unlock.is_valid():
+		on_unlock.call(id)
 	return true
 
 

@@ -5,16 +5,20 @@ extends Control
 ## Neues Spiel öffnet zuerst die Tafel „Neues Spiel“ (Controller- und Spielerzahl, new_game_setup.gd), dann die
 ## Lobby. Mitwirkende stehen in den Optionen. Testpartie nur mit Startargument --dev (test_setup.gd).
 ## Fokus startet auf „Neues Spiel“. Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät
-## zu einem Platz). Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
+## zu einem Platz). Hintergrund (Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
+## Hauptseite, „Neues Spiel“ und „Beenden?“ stehen links in einer festen Spalte, rechts daneben die Insel;
+## große Tafeln (SIDE_PAGES nicht) stehen mittig vor unscharfer Insel.
 
 ## Neues Spiel: Gerät, das „Weiter“ gedrückt hat, und {controllers, players} aus der Tafel „Neues Spiel“.
 signal new_game_requested(device: int, plan: Dictionary)
-signal tutorial_requested
+signal tutorial_requested(device: int)
 signal quit_requested
 ## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
 signal test_requested(device: int, values: Dictionary)
 ## Spielstand laden (Platz 1..4): Auswahl unter „Spiel laden“.
 signal load_requested(slot: int)
+## Andere Seite: side = Menü steht links neben der scharfen Insel, sonst große Tafel in der Mitte.
+signal layout_changed(side: bool)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -28,6 +32,7 @@ const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
+const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
 const NewGameSetup = preload("res://scripts/ui/new_game_setup.gd")
 
 ## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
@@ -45,6 +50,10 @@ const COLUMN_W := 420.0
 const PAIR_GAP := 28.0
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
+## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
+const SIDE_PAGES := ["main", "new", "quit"]
+const SIDE_LEFT := 48.0
+const SIDE_W := 624.0
 const PAGE_SHIFT := 40.0
 
 var settings: Dictionary = Settings.defaults()
@@ -52,7 +61,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "new", "options", "credits", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
+## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -60,6 +69,7 @@ var _buttons: Array = []
 var _rows: Array = []
 var _title_box: VBoxContainer
 var _center: CenterContainer
+var _margin: MarginContainer
 var _main_box: VBoxContainer
 var _widget: Control
 var _hints: HBoxContainer
@@ -102,7 +112,10 @@ func _ready() -> void:
 	if not pads.is_empty():
 		_kind = InputRouter.device_kind(int(pads[0]))
 	_build_ui()
-	_show_main()
+	if settings_path != "" and not settings.get("welcomed", true):
+		_show_welcome()
+	else:
+		_show_main()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
@@ -129,6 +142,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_top", 40)
 	margin.add_theme_constant_override("margin_bottom", 36)
 	add_child(margin)
+	_margin = margin
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 6)
 	margin.add_child(root)
@@ -171,7 +185,8 @@ func _set_widget(w: Control) -> void:
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
-		_title_box.visible = page not in ["options", "credits"]
+		_title_box.visible = page not in ["options", "credits", "achievements"]
+	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_box)
@@ -181,6 +196,22 @@ func _set_widget(w: Control) -> void:
 	if w.get_parent() == null:
 		_center.add_child(w)
 	_animate_in(w)
+
+
+## Steht die aktuelle Seite links neben der Insel?
+func is_side() -> bool:
+	return page in SIDE_PAGES
+
+
+## Linke Spalte oder ganze Breite, je nach Seite.
+func _place_column() -> void:
+	var side := is_side()
+	_margin.anchor_right = 0.0 if side else 1.0
+	_margin.offset_left = SIDE_LEFT if side else 0.0
+	_margin.offset_right = SIDE_LEFT + SIDE_W if side else 0.0
+	for m in ["margin_left", "margin_right"]:
+		_margin.add_theme_constant_override(m, 0 if side else 64)
+	layout_changed.emit(side)
 
 
 ## Neue Tafel: 40 px von unten einschieben und einblenden (220 ms). Eingaben gehen sofort.
@@ -218,13 +249,40 @@ func _on_main_choice(id: String) -> void:
 		"quit":
 			_show_quit()
 		"tutorial":
-			tutorial_requested.emit()
+			tutorial_requested.emit(_last_device)
 		"options":
 			_show_options()
 		"test":
 			_show_test()
 		"load":
 			_show_load()
+
+
+## Einmalig beim ersten Start (ohne Optionsdatei): Anleitung oder gleich losspielen. Jede Antwort, auch
+## Zurück, wird sofort gemerkt.
+func _show_welcome() -> void:
+	page = "welcome"
+	var m = MenuList.new()
+	m.custom_minimum_size = Vector2(420, 0)
+	UITheme.menu_panel(m)
+	m.setup("Zum ersten Mal hier?", [
+		{"id": "tutorial", "text": "Anleitung", "hint": "Eine Runde zum Ausprobieren, Schritt für Schritt."},
+		{"id": "new", "text": "Losspielen", "hint": "Die Anleitung findest du später im Hauptmenü."}])
+	m.confirmed.connect(func(id):
+		_welcome_done()
+		_show_main(id)
+		_on_main_choice(id))
+	m.cancelled.connect(func():
+		_welcome_done()
+		_show_main())
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Hauptmenü"]])
+
+
+func _welcome_done() -> void:
+	settings["welcomed"] = true
+	if settings_path != "":
+		Settings.save_settings(settings, settings_path)
 
 
 ## „Spiel laden“: vier Karten; A lädt, X löscht (mit Rückfrage).
@@ -340,6 +398,9 @@ func _show_options(select := "") -> void:
 	o.credits_requested.connect(func(values: Dictionary):
 		settings = values
 		_show_credits())
+	o.achievements_requested.connect(func(values: Dictionary):
+		settings = values
+		_show_achievements())
 	_set_widget(o)
 	_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
 
@@ -351,6 +412,15 @@ func _show_credits() -> void:
 	c.closed.connect(func(): _show_options("credits"))
 	_set_widget(c)
 	_set_hints([[&"up", "Blättern"], [&"back", "Zurück"]])
+
+
+## „Erfolge & Statistik“ (aus den Optionen); A oder B führt zurück in die Optionen.
+func _show_achievements() -> void:
+	page = "achievements"
+	var v = AchievementsView.new()
+	v.closed.connect(func(): _show_options("achievements"))
+	_set_widget(v)
+	_set_hints([[&"left", "Seite wechseln"], [&"up", "Blättern"], [&"back", "Zurück"]])
 
 
 func _show_quit() -> void:

@@ -21,17 +21,22 @@ const QUICK_OPPONENTS := 3
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
+const UserFiles = preload("res://scripts/platform/user_files.gd")
 const QaAutoplay = preload("res://scripts/platform/qa_autoplay.gd")
+const PlayerStats = preload("res://scripts/core/player_stats.gd")
+const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
 
 var _menu_layer: CanvasLayer
 var _lobby_layer: CanvasLayer
-## Hintergrund für Menü und Lobby (unscharfe Insel, Holzrahmen); bleibt zwischen beiden bestehen.
+## Hintergrund für Menü und Lobby (Insel, Holzrahmen); bleibt zwischen beiden bestehen.
 var _backdrop_layer: CanvasLayer
 var _fade_layer: CanvasLayer
 var _fade: ColorRect
+## Meldung „Erfolg freigeschaltet“ über allen Bildschirmen.
+var toast: CanvasLayer
 var _fade_tween: Tween
 var _game
 var _tutorial
@@ -42,6 +47,8 @@ var settings_path := Settings.PATH
 var settings: Dictionary = Settings.defaults()
 ## Ordner der Spielstände; "auto" = user://saves, außer ohne Optionsdatei (Tests): dann aus.
 var saves_dir := "auto"
+## Kameraflug in die Partie: 1 an, 0 aus, -1 = nur im echten Spiel (Tests ohne Optionsdatei: aus).
+var fly_in := -1
 ## Letzter Plan aus „Neues Spiel“ {controllers, players, device}: gilt auch für die Lobby nach einer Partie.
 var _plan: Dictionary = {}
 
@@ -50,16 +57,24 @@ func _ready() -> void:
 	var qa := QaAutoplay.wanted()
 	if qa:
 		QaAutoplay.isolate(self)
+	elif settings_path == Settings.PATH:
+		UserFiles.take_over()
 	if settings_path != "":
 		settings = Settings.load_settings(settings_path)
+	else:
+		settings.window_mode = "window"  # Tests und Werkzeuge ohne Optionsdatei bleiben im Fenster
 	if saves_dir == "auto":
 		saves_dir = SaveSlots.DEFAULT_DIR if settings_path != "" else ""
+	if fly_in < 0:
+		fly_in = 1 if settings_path != "" else 0
 	SaveSlots.dir = saves_dir
 	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
 	if settings_path != "":
 		SteamLayer.path = SteamLayer.LOCAL_PATH
 		SteamLayer.reset()
 		SteamLayer.init()
+		PlayerStats.path = PlayerStats.LOCAL_PATH
+		PlayerStats.reset()
 	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	if qa:
@@ -80,12 +95,18 @@ func _ready() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.modulate.a = 0.0
 	_fade_layer.add_child(_fade)
+	toast = AchievementToast.new()
+	toast.muted = func(): return is_instance_valid(_game) and _game.victory_open()
+	toast.reduced = func(): return bool(settings.get("reduce_motion", false))
+	add_child(toast)
+	SteamLayer.on_unlock = toast.push
 	_show_menu()
 	if qa:
 		add_child(QaAutoplay.new())
 
 
 func _exit_tree() -> void:
+	SteamLayer.on_unlock = Callable()
 	Crest.clear_cache()
 
 
@@ -109,6 +130,7 @@ func _ensure_backdrop() -> void:
 	_backdrop_layer.layer = -1
 	add_child(_backdrop_layer)
 	_backdrop_layer.add_child(MenuBackdrop.new())
+	_backdrop_layer.get_child(0).still = bool(settings.get("reduce_motion", false))
 
 
 ## Im Spiel und Tutorial: Hintergrund parken statt freigeben (kein Rendern, kein Verarbeiten), damit die
@@ -124,6 +146,14 @@ func _set_backdrop_active(on: bool) -> void:
 	_backdrop_layer.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	if _backdrop_layer.get_child_count() > 0:
 		_backdrop_layer.get_child(0).set_active(on)
+
+
+## Insel scharf neben dem Menü (soft = false) oder unscharf hinter Tafeln und Lobby.
+func _soften_backdrop(soft: bool) -> void:
+	var b = backdrop()
+	if b != null:
+		b.still = bool(settings.get("reduce_motion", false))
+		b.set_soft(soft)
 
 
 ## Hintergrund-Ansicht (für Tests); null im Spiel und Tutorial (dort geparkt).
@@ -170,14 +200,18 @@ func _show_menu() -> void:
 	menu.settings = settings
 	menu.settings_path = settings_path
 	_menu_layer.add_child(menu)
+	_soften_backdrop(not menu.is_side())
+	menu.layout_changed.connect(func(side: bool):
+		settings = menu.settings
+		_soften_backdrop(not side))
 	menu.new_game_requested.connect(func(device: int, plan: Dictionary):
 		settings = menu.settings
 		_plan = plan.duplicate()
 		_plan["device"] = device
 		_show_lobby.call_deferred())
-	menu.tutorial_requested.connect(func():
+	menu.tutorial_requested.connect(func(device: int):
 		settings = menu.settings
-		_start_tutorial.call_deferred())
+		_start_tutorial.call_deferred(1, device))
 	menu.quit_requested.connect(func(): Audio.quit_game())
 	menu.test_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
@@ -192,6 +226,7 @@ func _show_lobby() -> void:
 	_ensure_backdrop()
 	Audio.attach(null)
 	Audio.set_music("lobby")
+	_soften_backdrop(true)
 	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
@@ -279,6 +314,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
+	_game.fly_in = fly_in == 1
 	_game.start(seats, options, game_seed)
 
 
@@ -301,6 +337,7 @@ func show_assign(slot: int) -> void:
 		return
 	_clear_screens()
 	_ensure_backdrop()
+	_soften_backdrop(true)
 	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
@@ -336,19 +373,22 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.fly_in = fly_in == 1
 	var loaded := data.duplicate()
 	loaded["options"] = _with_speed(opts)
 	_game.start_loaded(seats, loaded, slot)
 
 
-func _start_tutorial(lesson := 1) -> void:
+## device: Gerät, das die Anleitung gestartet hat (dessen Tasten nennen die Hinweise von Anfang an).
+func _start_tutorial(lesson := 1, device := InputRouter.KEYBOARD) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
 	_tutorial = Tutorial.new()
+	_tutorial.device = device
 	add_child(_tutorial)
 	_tutorial.finished.connect(_show_menu.call_deferred)
-	_tutorial.lesson_requested.connect(func(n: int): _start_tutorial.call_deferred(n))
+	_tutorial.lesson_requested.connect(func(n: int): _start_tutorial.call_deferred(n, _tutorial.device))
 	_tutorial.start(Tutorial.DEFAULT_SEED, lesson)
 
 

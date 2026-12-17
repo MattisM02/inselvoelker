@@ -52,8 +52,8 @@ const RES_WEIGHT_KEYS: Array[String] = ["res_wood", "res_brick", "res_wool", "re
 const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
 const DEFAULT_LEVEL := "medium"
 ## Fehlerquote je Stufe: so oft wählt der Computer zufällig statt bestmöglich (Bauplatz, Straße,
-## Sturm, Opfer) oder lässt eine Bauchance aus. Schwer spielt ohne Absicht-Fehler mit den
-## trainierten Gewichten (data/bot_weights.json); Leicht nutzt die einfachen Standardgewichte.
+## Sturm, Opfer) oder lässt eine Bauchance aus. Schwer macht kaum Fehler, spielt mit den
+## trainierten Gewichten (data/bot_weights.json) und nach Plan (planner.gd); Leicht nutzt die einfachen Standardgewichte.
 const MISTAKES := {"easy": 0.3, "medium": 0.06, "hard": 0.03}
 ## Leicht: mehr Zufall bei der Platzwahl.
 const EASY_NOISE := {"vertex_noise": 4.0, "road_noise": 3.0}
@@ -329,11 +329,6 @@ func _best_road(g, p: int) -> int:
 	var spots: Array = g.valid_road_spots(p)
 	if spots.size() > 1 and _mistake(p):
 		return spots[rng.randi_range(0, spots.size() - 1)]
-	if levels.get(p, "") == "medium" and not g.is_setup() and g.longest_road_holder != p:
-		# Mittel: Fehlen höchstens zwei Straßen zum Längsten Handelsweg, zählt der Titel zuerst.
-		var title := plan.longest_road(g, p, 2)
-		if not title.is_empty():
-			return title.spot
 	if _plans(p) and not g.is_setup():
 		for goal in plan.goals(g, p, self):
 			if goal.kind == "road":
@@ -664,7 +659,7 @@ func _main_action(g) -> Dictionary:
 	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
 		var dev_saving := _w(g, p, "dev_while_saving")
 		# Keine Entwicklungskarte, wenn sie eine angesparte Stadt verzögert (gleiche Rohstoffe).
-		if not _saving_for_city(g, p) and (not want_settlement or _chases_guard(g, p) or (dev_saving > 0.0 and rng.randf() < dev_saving)):
+		if not _saving_for_city(g, p) and (not want_settlement or (dev_saving > 0.0 and rng.randf() < dev_saving)):
 			return g.buy_dev()
 	if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
 		if not want_settlement or rng.randf() < _w(g, p, "road_while_saving"):
@@ -844,11 +839,6 @@ func _plan_dev(g, p: int) -> Dictionary:
 	return {}
 
 
-## Mittel: Ist die Stärkste Wache nah, sind Entwicklungskarten auch dann ein Ziel, wenn eine Siedlung möglich wäre.
-func _chases_guard(g, p: int) -> bool:
-	return levels.get(p, "") == "medium" and Planner.guards_missing(g, p) in [1, 2]
-
-
 func _try_dev(g, p: int, playable: Array) -> Dictionary:
 	if playable.has("guard"):
 		var hurt := false
@@ -856,7 +846,7 @@ func _try_dev(g, p: int, playable: Array) -> Dictionary:
 		for v in h.vertices:
 			if v >= 0 and g.buildings.has(v) and g.buildings[v].player == p:
 				hurt = true
-		if hurt or (levels.get(p, "") == "medium" and g.largest_army_holder != p) or rng.randf() < _w(g, p, "guard_random"):
+		if hurt or rng.randf() < _w(g, p, "guard_random"):
 			return g.play_dev("guard")
 	if playable.has("monopoly"):
 		var best := 0
