@@ -1570,7 +1570,7 @@ func test_tutorial_fit_and_keys() -> void:
 			break
 		_tutorial_fit(tut, bad)
 		tips[tut._shown_text()] = true
-		if tut._widget is ActionBar:
+		if is_instance_of(tut._widget, ActionBar):
 			var on: Array = tut._widget._items.filter(func(it): return it.get("enabled", true)).map(func(it): return it.id)
 			buttons[tut.step] = on
 			check(tut._widget._items.size() == 9, "alle Knöpfe der Partie sind da (%s)" % tut.step)

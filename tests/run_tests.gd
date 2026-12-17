@@ -4167,19 +4167,6 @@ func test_hint_text() -> void:
 	eq(ControllerType.hint_text("keyboard", "A: Würfeln"), "Enter: Roll", "Taste wird auch auf Englisch ersetzt")
 	TranslationServer.set_locale(before)
 
-
-## Hinweistafel der Anleitung (coach.gd): neben der Stelle, ganz im Bild, nie über belegten Flächen.
-func test_coach_place() -> void:
-	var Coach = load("res://scripts/ui/coach.gd")
-	for screen in [Vector2(1280, 720), Vector2(1280, 800), Vector2(1720, 720), Vector2(1024, 576)]:
-		for sz in [Vector2(348, 90), Vector2(444, 190)]:
-			var hand := Rect2(12, screen.y - 126, 414, 92)
-			for at in [Rect2(500, screen.y - 120, 85, 68), Rect2(screen.x - 130, screen.y - 120, 120, 68), hand, Rect2(10, 10, 236, 94), Rect2()]:
-				var r := Rect2(Coach.choose_place(sz, at, [hand], [], screen), sz)
-				check(Rect2(Vector2.ZERO, screen).encloses(r), "Tafel im Bild (%s, %s)" % [screen, at])
-				check(not r.intersects(hand) and not (at.has_area() and r.intersects(at)), "Tafel verdeckt nichts (%s, %s)" % [screen, at])
-
-
 	# Tastenbilder statt Text: Zerlegung der Grundschreibweise in Tasten und Wörter.
 	var pairs: Array = ControllerType.hint_pairs(t)
 	eq(pairs.size(), 5, "fünf Hinweise")
@@ -4208,6 +4195,18 @@ func test_coach_place() -> void:
 			check(c.custom_minimum_size.x > 0.0, "Tastenbild hat eine Größe")
 	eq(glyphs, 2, "zwei Tastenbilder in der Zeile")
 	row.free()
+
+
+## Hinweistafel der Anleitung (coach.gd): neben der Stelle, ganz im Bild, nie über belegten Flächen.
+func test_coach_place() -> void:
+	var Coach = load("res://scripts/ui/coach.gd")
+	for screen in [Vector2(1280, 720), Vector2(1280, 800), Vector2(1720, 720), Vector2(1024, 576)]:
+		for sz in [Vector2(348, 90), Vector2(444, 190)]:
+			var hand := Rect2(12, screen.y - 126, 414, 92)
+			for at in [Rect2(500, screen.y - 120, 85, 68), Rect2(screen.x - 130, screen.y - 120, 120, 68), hand, Rect2(10, 10, 236, 94), Rect2()]:
+				var r := Rect2(Coach.choose_place(sz, at, [hand], [], screen), sz)
+				check(Rect2(Vector2.ZERO, screen).encloses(r), "Tafel im Bild (%s, %s)" % [screen, at])
+				check(not r.intersects(hand) and not (at.has_area() and r.intersects(at)), "Tafel verdeckt nichts (%s, %s)" % [screen, at])
 
 
 ## Mausbedienung mit echten Autoloads (Lobby-Beitritt, Menüklick, Bauplatzwahl) in eigenem Prozess.
