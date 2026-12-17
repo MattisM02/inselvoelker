@@ -32,6 +32,10 @@ window/stretch/aspect="expand"
 
 common/auto_focus_strategy=1
 
+[internationalization]
+
+locale/fallback="de"
+
 [input_devices]
 
 joypads/ignore_joypad_on_unfocused_application=true

@@ -6,6 +6,7 @@ extends Node
 
 const Lobby = preload("res://scripts/ui/lobby.gd")
 const MainMenu = preload("res://scripts/ui/main_menu.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -49,6 +50,8 @@ func _ready() -> void:
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	Settings.apply_audio(settings)
 	Settings.apply_display(settings)
+	# Sprache: Tests ohne Optionsdatei laufen immer auf Deutsch.
+	I18n.apply(settings.language if settings_path != "" else "de")
 	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
 	BoardView.preload_models()
 	_fade_layer = CanvasLayer.new()

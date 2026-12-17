@@ -4,6 +4,7 @@ extends Node
 ##   --out=<ordner> [--lang=de|en] [--size=1280x720]
 
 const MainMenu = preload("res://scripts/ui/main_menu.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 
 var _out := ""
 var _lang := ""
@@ -27,8 +28,6 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	get_window().mode = Window.MODE_WINDOWED
 	get_window().size = _size
-	if _lang != "":
-		TranslationServer.set_locale(_lang)
 	_run.call_deferred()
 
 
@@ -36,6 +35,8 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.settings_path = ""
 	add_child(_main)
+	if _lang != "":
+		I18n.apply(_lang)
 	await _frames(45)
 	var menu = _main._menu_layer.get_child(0)
 	await _shot("hauptmenue")

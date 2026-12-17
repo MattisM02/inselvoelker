@@ -81,7 +81,7 @@ func _draw() -> void:
 		draw_style_box(box, r)
 		var f := UITheme.font_bold()
 		var fs := int(glyph_size * 0.55)
-		var txt := _label()
+		var txt := tr(_label())
 		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		# Großbuchstabenhöhe ca. 0,68 der Schriftgröße; Mitte der Kappe liegt wegen der dicken Unterkante etwas höher.
 		var base := r.position.y + (r.size.y - 2.0) * 0.5 + fs * 0.34

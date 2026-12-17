@@ -11,10 +11,11 @@ signal quit_requested(settings: Dictionary)
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 
 const ROWS: Array = ["music", "sfx", "open_res", "hold_to_show", "board", "bot_speed", "display", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
-const DISPLAY_ROWS: Array = ["window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "back"]
+const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "vsync", "fps_limit", "ui_scale", "back"]
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
@@ -22,7 +23,8 @@ const LABELS := {
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
 	"board": "Brettgröße (Vorgabe)",
 	"bot_speed": "Tempo der Computer",
-	"display": "Anzeige …",
+	"language": "Sprache / Language",
+	"display": "Anzeige und Sprache …",
 	"window_mode": "Fenstermodus",
 	"resolution": "Auflösung",
 	"vsync": "VSync",
@@ -40,7 +42,8 @@ const HINTS := {
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"board": ["Vorauswahl in der Lobby, dort weiter änderbar.", "Links/Rechts: wechseln"],
 	"bot_speed": ["Langsam: mehr Zeit zum Zusehen. Schnell: etwa doppelt so flott.", "Links/Rechts: langsamer / schneller"],
-	"display": ["Fenstermodus, Auflösung, VSync, Bildratenlimit und UI-Größe.", "A: öffnen"],
+	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
+	"display": ["Sprache / Language, Fenstermodus, Auflösung, VSync, Bildratenlimit und UI-Größe.", "A: öffnen"],
 	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.", "Links/Rechts: wechseln"],
 	"resolution": ["Fenstergröße im Fenstermodus; nie größer als der Bildschirm.", "Links/Rechts: wechseln"],
 	"vsync": ["Bildaufbau an den Bildschirm koppeln: kein Bildreißen.", "A oder Links/Rechts: an / aus"],
@@ -120,7 +123,7 @@ func _open_page(p: String) -> void:
 	_set_rows()
 	_index = 0 if p == "display" else rows.find("display")
 	if _title != null:
-		_title.text = "Anzeige" if p == "display" else "Optionen"
+		_title.text = "Anzeige und Sprache" if p == "display" else "Optionen"
 
 
 func current_row() -> String:
@@ -193,6 +196,10 @@ func _change(step: int) -> void:
 		"bot_speed":
 			var k := posmod(Settings.speed_index(values.bot_speed) + step, Settings.BOT_SPEEDS.size())
 			values.bot_speed = Settings.BOT_SPEEDS[k][0]
+		"language":
+			var li := posmod(Settings.language_index(values.language) + step, Settings.LANGUAGES.size())
+			values.language = Settings.LANGUAGES[li][0]
+			I18n.apply(values.language)
 		"window_mode":
 			var w := posmod(Settings.window_mode_index(values.window_mode) + step, Settings.WINDOW_MODES.size())
 			values.window_mode = Settings.WINDOW_MODES[w][0]
@@ -232,6 +239,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % ("an" if values.get(key, false) else "aus")
 		"window_mode":
 			return "⯇ %s ⯈" % Settings.window_mode_name(values.window_mode)
+		"language":
+			return "⯇ %s ⯈" % Settings.language_name(values.language)
 		"resolution":
 			return "⯇ %s ⯈" % String(values.resolution).replace("x", " × ")
 		"fps_limit":

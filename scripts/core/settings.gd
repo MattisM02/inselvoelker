@@ -23,6 +23,8 @@ const RESOLUTIONS: Array = ["1280x720", "1600x900", "1920x1080", "2560x1440", "3
 const FPS_LIMITS: Array = [30, 60, 120, 144, 0]
 ## Größe der Bedienoberfläche in Prozent.
 const UI_SCALES: Array = [90, 100, 110, 125]
+## Sprache: [Wert, Anzeigename]; "auto" = Systemsprache (Deutsch, sonst Englisch).
+const LANGUAGES: Array = [["auto", "Systemsprache"], ["de", "Deutsch"], ["en", "English"]]
 
 const DEFAULTS := {
 	"music": 7,
@@ -36,6 +38,7 @@ const DEFAULTS := {
 	"vsync": true,
 	"fps_limit": 0,
 	"ui_scale": 100,
+	"language": "auto",
 }
 
 
@@ -62,6 +65,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.window_mode = raw.window_mode
 	if typeof(raw.get("resolution")) == TYPE_STRING and raw.resolution in RESOLUTIONS:
 		s.resolution = raw.resolution
+	if typeof(raw.get("language")) == TYPE_STRING and language_index(raw.language) >= 0:
+		s.language = raw.language
 	if typeof(raw.get("vsync")) == TYPE_BOOL:
 		s.vsync = raw.vsync
 	for key in ["fps_limit", "ui_scale"]:
@@ -114,6 +119,18 @@ static func speed_name(speed: String) -> String:
 static func board_name(preset: String) -> String:
 	var i := board_index(preset)
 	return BOARD_SIZES[i][1] if i >= 0 else preset
+
+
+static func language_index(lang: String) -> int:
+	for i in LANGUAGES.size():
+		if LANGUAGES[i][0] == lang:
+			return i
+	return -1
+
+
+static func language_name(lang: String) -> String:
+	var i := language_index(lang)
+	return LANGUAGES[i][1] if i >= 0 else lang
 
 
 static func window_mode_index(mode: String) -> int:

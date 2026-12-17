@@ -174,7 +174,7 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 	draw_texture_rect(Res.icon(res), Rect2(band.get_center() - Vector2(ic, ic) * 0.5, Vector2(ic, ic)), false, Color(1, 1, 1, a))
 	if caption == "-":
 		return
-	var txt := str(count) if caption == "" else caption
+	var txt := str(count) if caption == "" else tr(caption)
 	var fs := int(rect.size.y * (0.32 if txt.length() <= 2 else 0.24))
 	var f := UITheme.font_bold()
 	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -220,6 +220,7 @@ func _draw_number(c: Vector2, n: int, px: float, big: bool) -> void:
 
 ## Text auf heller Plakette mit Messingrand (Anzahl oder Kurs wie „4:1“ auf Rohstoffkarten).
 func _draw_tag(c: Vector2, txt: String, px: float, faded := false) -> void:
+	txt = tr(txt)
 	var f := UITheme.font_bold()
 	var fs := maxi(9, int(px))
 	var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
