@@ -927,10 +927,6 @@ func _start_storm(banner := true, seconds := STORM_FLIP_SECONDS) -> void:
 	if storm_cloud.available() and game != null and int(game.storm_hex) >= 0:
 		# Bildfolge über dem Feld statt der gezeichneten Wolke oben.
 		storm_cloud.play(int(game.storm_hex), seconds)
-		# Windstoß, Regen und Donner zur Bildfolge (beim Versetzen spielt Audio den Ton über das Ereignis „storm“).
-		var audio := get_node_or_null("/root/Audio") if is_inside_tree() else null
-		if audio != null:
-			audio.play("storm")
 		return
 	_storm_t = 0.0
 	_storm_dark.visible = true

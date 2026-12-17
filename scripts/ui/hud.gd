@@ -22,6 +22,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const CardSlot = preload("res://scripts/ui/card_slot.gd")
 const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
+const VictoryBoard = preload("res://scripts/ui/victory_board.gd")
 
 const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
 ## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
@@ -85,8 +86,6 @@ var _active := -1
 var _prompt_band: CenterContainer
 var _prompt_panel: PanelContainer
 var _prompt: Label
-## Spalten der Siegpunkt-Aufschlüsselung am Spielende.
-const VP_COLUMNS: Array[String] = ["Siedlungen", "Städte", "Handelsweg", "Wache", "SP-Karten", "Summe"]
 ## Kleiner seit Mattis 18.12. (vorher 5 Zeilen à 26 px, 310 breit, Schrift 15); Schrift = Mindestgröße bei 720p.
 const LOG_LINES := 4
 const LOG_ROW_H := 21.0
@@ -1264,6 +1263,8 @@ func set_action(widget: Control, bar := false) -> bool:
 func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
 	_overlay.visible = true
 	_overlay_title.text = title
+	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
+	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
 	_overlay_text.text = text
 	_overlay_text.visible = text != ""
 	_overlay_keys.visible = false
@@ -1471,74 +1472,20 @@ func offer_hover(pos: Vector2) -> StringName:
 	return hit
 
 
-## Siegerehrung: je Spieler die Punkte nach Quelle (Siedlungen, Städte, Längster Handelsweg, Stärkste Wache,
-## Siegpunktkarten) und eine kleine Statistik (gewürfelte Zahlen, wer am meisten Rohstoffe bekam).
-## stats = {rolls: Array[13] (Anzahl je Summe), gained: Array (Rohstoffe je Spieler)} – darf fehlen.
-func show_victory(game, winner: int, hint: String, stats: Dictionary = {}) -> void:
+## Siegtafel (victory_board.gd) im Abdeckbild; bei einer Niederlage gedämpfte Überschrift. stats und opts siehe dort.
+## Liefert die Tafel (Knöpfe über handle/hover).
+func show_victory(game, winner: int, hint: String, stats: Dictionary = {}, opts: Dictionary = {}) -> Control:
 	var w = game.players[winner]
-	show_overlay("%s gewinnt!" % w.display_name(), hint, "", w.color(), w.people_id, false)
-	var order: Array = []
-	for p in game.players:
-		order.append(p)
-	order.sort_custom(func(a, b): return game.total_vp(a.index) > game.total_vp(b.index))
-	var grid := GridContainer.new()
-	grid.columns = VP_COLUMNS.size() + 1
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 4)
-	grid.add_child(Control.new())
-	for c in VP_COLUMNS:
-		var h := UITheme.label(c, "small", UITheme.PARCHMENT_DIM)
-		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		h.custom_minimum_size.x = 74
-		grid.add_child(h)
-	for p in order:
-		var who := HBoxContainer.new()
-		who.add_theme_constant_override("separation", 8)
-		who.add_child(Medallion.make(p.people_id, p.color(), 36))
-		var n := UITheme.label(p.display_name(), "body", UITheme.GOLD if p.index == winner else UITheme.PARCHMENT)
-		n.custom_minimum_size = Vector2(230, 0)
-		n.clip_text = true
-		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		who.add_child(n)
-		grid.add_child(who)
-		var b: Dictionary = vp_breakdown(game, p.index)
-		for k in ["settlements", "cities", "road", "army", "cards", "total"]:
-			var v := int(b[k])
-			var l := UITheme.label(str(v) if v > 0 or k == "total" else "–", "body",
-				UITheme.GOLD if k == "total" else (UITheme.PARCHMENT if v > 0 else UITheme.PARCHMENT_DIM))
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			if k == "total":
-				l.add_theme_font_override("font", UITheme.font_bold())
-			grid.add_child(l)
-	_overlay_extra.add_child(grid)
-	if stats.is_empty():
-		return
-	var line := HBoxContainer.new()
-	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_theme_constant_override("separation", 24)
-	var rolls: Array = stats.get("rolls", [])
-	if rolls.size() >= 13:
-		var chart := RollChart.new()
-		chart.counts = rolls
-		chart.custom_minimum_size = Vector2(330, 92)
-		line.add_child(chart)
-	var gained: Array = stats.get("gained", [])
-	var best := -1
-	for i in gained.size():
-		if best < 0 or int(gained[i]) > int(gained[best]):
-			best = i
-	if best >= 0 and best < game.players.size() and int(gained[best]) > 0:
-		var most := VBoxContainer.new()
-		most.add_child(UITheme.label("Meiste Rohstoffe", "small", UITheme.PARCHMENT_DIM))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row.add_child(Medallion.make(game.players[best].people_id, game.players[best].color(), 30))
-		row.add_child(UITheme.label("%s: %d" % [game.players[best].short_name(), int(gained[best])], "body", UITheme.PARCHMENT))
-		most.add_child(row)
-		line.add_child(most)
-	_overlay_extra.add_child(line)
+	var head: Dictionary = VictoryBoard.headline(game, winner, opts.get("humans", []))
+	show_overlay(head.title, hint, "", w.color(), w.people_id, false)
+	# Kleiner als beim Zugwechsel: die Tafel soll auch bei 720 Zeilen ganz ins Bild passen.
+	_overlay_medallion.custom_minimum_size = Vector2(72, 72)
+	if head.lost:
+		_overlay_title.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	var board = VictoryBoard.new()
+	board.setup(game, winner, func(p): return vp_breakdown(game, p), stats, opts)
+	_overlay_extra.add_child(board)
+	return board
 
 
 ## Siegpunkte von Spieler p nach Quelle: {settlements, cities, road, army, cards, total}.
@@ -1560,26 +1507,6 @@ static func vp_breakdown(game, p: int) -> Dictionary:
 	}
 	out.total = out.settlements + out.cities + out.road + out.army + out.cards
 	return out
-
-
-## Säulen der gewürfelten Summen 2–12 (Spielende).
-class RollChart extends Control:
-	var counts: Array = []
-
-	func _draw() -> void:
-		var top := 0
-		for k in range(2, 13):
-			top = maxi(top, int(counts[k]))
-		var font := UITheme.font_bold()
-		var w := size.x / 11.0
-		var base := size.y - 18.0
-		draw_string(font, Vector2(0, 12), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
-		for k in range(2, 13):
-			var x := (k - 2) * w
-			var hgt := (base - 18.0) * float(counts[k]) / float(maxi(top, 1))
-			var col := UITheme.WARN if k == 7 else UITheme.GOLD
-			draw_rect(Rect2(x + 4, base - hgt, w - 8, hgt), Color(col, 0.85))
-			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, UITheme.fs(13), UITheme.PARCHMENT)
 
 
 ## Medaillon mit Namen darunter (Angebot); name: Beschriftung (z. B. „Du“).

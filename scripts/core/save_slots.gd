@@ -2,6 +2,7 @@ extends RefCounted
 ## Vier Speicherplätze unter user://saves/slot_1..4.json.
 ## Datei: JSON mit {format, version, saved_at, meta (für die Karten im Menü), state (SaveGame, var_to_str)}.
 ## Schreiben ist atomar: erst slot_N.json.tmp, die alte Datei wird zu slot_N.json.bak, dann umbenennen.
+## Ist slot_N.json kaputt oder fehlt sie, lädt read() den letzten vollständigen Stand aus .tmp bzw. .bak.
 
 const SaveGame = preload("res://scripts/core/save_game.gd")
 
@@ -22,6 +23,7 @@ static func path(slot: int) -> String:
 
 
 ## Schreibt einen Platz. data = {meta, state, seats, options}. Liefert "" oder eine Fehlermeldung.
+## Bei jedem Fehler bleibt der bisherige Stand erhalten.
 static func write(slot: int, data: Dictionary) -> String:
 	if not enabled() or slot < 1 or slot > SLOTS:
 		return "Speichern nicht möglich."
@@ -36,44 +38,83 @@ static func write(slot: int, data: Dictionary) -> String:
 	}
 	var p := path(slot)
 	var tmp := p + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	var bak := p + ".bak"
+	var text := JSON.stringify(doc, "\t")
+	var f := FileAccess.open(tmp, FileAccess.WRITE_READ)
 	if f == null:
 		return "Datei lässt sich nicht schreiben."
-	f.store_string(JSON.stringify(doc, "\t"))
+	# Zurücklesen: erkennt eine volle Platte, bevor der alte Stand angefasst wird. Über dieselbe geöffnete
+	# Datei, denn neu öffnen kostet durch den Virenscanner rund 7 ms.
+	var bytes := text.to_utf8_buffer()
+	f.store_buffer(bytes)
+	f.flush()
+	f.seek(0)
+	var complete := f.get_buffer(bytes.size()) == bytes
 	f.close()
+	if not complete:
+		DirAccess.remove_absolute(tmp)
+		return "Datei unvollständig geschrieben. Ist der Datenträger voll?"
 	if FileAccess.file_exists(p):
-		var bak := p + ".bak"
-		if FileAccess.file_exists(bak):
-			DirAccess.remove_absolute(bak)
-		DirAccess.rename_absolute(p, bak)
-	var err := DirAccess.rename_absolute(tmp, p)
-	if err != OK:
+		# Eine kaputte Datei darf die gute Sicherung nicht verdrängen.
+		if _read_file(p).status == "broken":
+			DirAccess.remove_absolute(p)
+		else:
+			if FileAccess.file_exists(bak):
+				DirAccess.remove_absolute(bak)
+			if DirAccess.rename_absolute(p, bak) != OK:
+				return "Datei lässt sich nicht umbenennen."
+	if DirAccess.rename_absolute(tmp, p) != OK:
 		return "Datei lässt sich nicht umbenennen."
 	return ""
 
 
-## Liest einen Platz: {status: "empty" | "ok" | "broken", slot, saved_at, meta, data, err}.
-## data (nur bei ok) = {state, seats, options, extra}.
+## Liest einen Platz: {status: "empty" | "ok" | "broken" | "newer", slot, saved_at, meta, data, err, recovered}.
+## data (nur bei ok) = {state, seats, options, extra}, state immer in der aktuellen Version; "newer" = von
+## einer neueren Spielversion geschrieben. Ist slot_N.json kaputt oder fehlt sie (Absturz beim
+## Speichern), gilt die Zwischendatei bzw. die Sicherung; recovered = true, wenn es die Sicherung war.
 static func read(slot: int) -> Dictionary:
-	var out := {"status": "empty", "slot": slot, "saved_at": 0, "meta": {}, "data": {}, "err": ""}
-	if not enabled() or not FileAccess.file_exists(path(slot)):
+	var out := _result("empty")
+	out.slot = slot
+	if not enabled():
 		return out
-	out.status = "broken"
-	var text := FileAccess.get_file_as_string(path(slot))
+	var p := path(slot)
+	if FileAccess.file_exists(p):
+		out = _read_file(p)
+	else:
+		# Absturz zwischen den beiden Umbenennungen: Die Zwischendatei ist der neueste vollständige Stand.
+		var tmp := _read_file(p + ".tmp")
+		if tmp.status in ["ok", "newer"]:
+			out = tmp
+	if out.status in ["empty", "broken"] and FileAccess.file_exists(p + ".bak"):
+		var bak := _read_file(p + ".bak")
+		if bak.status == "ok" or out.status == "empty":
+			out = bak
+			out.recovered = true
+	out.slot = slot
+	return out
+
+
+static func _result(status: String, err := "") -> Dictionary:
+	return {"status": status, "slot": 0, "saved_at": 0, "meta": {}, "data": {}, "err": err, "recovered": false}
+
+
+static func _read_file(file: String) -> Dictionary:
+	if not FileAccess.file_exists(file):
+		return _result("empty")
 	var json := JSON.new()
 	# parse() statt parse_string(): eine kaputte Datei ist kein Fehler im Log, nur ein beschädigter Platz.
-	var doc = json.data if json.parse(text) == OK else null
+	var doc = json.data if json.parse(FileAccess.get_file_as_string(file)) == OK else null
 	if not doc is Dictionary or doc.get("format") != FORMAT:
-		out.err = "Datei unlesbar."
-		return out
-	if int(doc.get("version", -1)) != SaveGame.VERSION:
-		out.err = "Alte oder unbekannte Version."
-		return out
+		return _result("broken", "Datei unlesbar.")
+	if int(doc.get("version", -1)) > SaveGame.VERSION:
+		return _result("newer", "Bitte das Spiel aktualisieren.")
 	var payload := SaveGame.decode(str(doc.get("payload", "")))
 	if not payload.get("state") is Dictionary or not payload.get("seats") is Array:
-		out.err = "Spielstand unvollständig."
-		return out
-	out.status = "ok"
+		return _result("broken", "Spielstand unvollständig.")
+	payload.state = SaveGame.upgrade(payload.state)
+	if payload.state.is_empty():
+		return _result("broken", "Unbekannte Version des Spielstands.")
+	var out := _result("ok")
 	out.saved_at = int(doc.get("saved_at", 0))
 	out.meta = doc.get("meta", {}) if doc.get("meta") is Dictionary else {}
 	out.data = payload
@@ -92,7 +133,7 @@ static func next_free() -> int:
 	if not enabled():
 		return 0
 	for s in range(1, SLOTS + 1):
-		if not FileAccess.file_exists(path(s)):
+		if read(s).status == "empty":
 			return s
 	return 0
 
@@ -112,16 +153,16 @@ static func any() -> bool:
 	if not enabled():
 		return false
 	for s in range(1, SLOTS + 1):
-		if FileAccess.file_exists(path(s)):
+		if read(s).status != "empty":
 			return true
 	return false
 
 
-## Platz löschen (mit Backup und Zwischendatei).
+## Platz löschen. Der Stand selbst zuletzt: Nach einem Absturz mittendrin taucht keine alte Sicherung auf.
 static func delete(slot: int) -> void:
 	if not enabled():
 		return
-	for suffix in ["", ".bak", ".tmp"]:
+	for suffix in [".tmp", ".bak", ""]:
 		var p: String = path(slot) + str(suffix)
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
