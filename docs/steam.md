@@ -92,7 +92,7 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
   1280 × 800 (`UITheme.MIN_FONT`). Bilder aller Bildschirme: `tools/ui_shots.gd` mit `--size=1280x800`,
   Kontaktbogen mit `python tools/kontaktbogen.py <ordner>`.
 - **Barrierefreiheit (Optionen → Anzeige, Sprache, Barrierefreiheit):** Schriftgröße 100/115/130 %, Volkssymbole
-  auf Figuren (Kreis, Dreieck, Raute, Quadrat über Siedlungen, Städten, Straßen), Bewegung reduzieren. Kein
+  auf Figuren (Standard an; Kreis, Dreieck, Raute, Quadrat über Siedlungen, Städten, Straßen), Bewegung reduzieren. Kein
   Bildschirmwackeln und keine Blitze im Spiel. Tastatur frei belegbar (Optionen → Tastenbelegung, mit Zurücksetzen).
 
 ## Checkliste: was für den Store noch fehlt
@@ -114,6 +114,13 @@ Noch offen (Mattis):
 - [ ] Depot hochladen (SteamPipe, `steamcmd` mit `builds/windows/`), Startoption `Inselvoelker.exe`.
 - [ ] Systemanforderungen eintragen (Vorschlag: Windows 10 64 Bit, 4 GB RAM, Grafik mit DirectX 12 oder Vulkan,
       1 GB Speicher).
+- [ ] KI-Angabe im „Content Survey“, Abschnitt „Generative Artificial Intelligence Content“ (Pflicht, weil Grafik,
+      Musik, Töne und Übersetzung mit KI entstanden sind): **Pre-Generated: ja**, **Live-Generated: nein** (das
+      Spiel erzeugt zur Laufzeit nichts mit KI; die Computergegner sind normale Spiellogik). Text zum Einfügen:
+      Abschnitt „KI-Angabe“ unten. Vor der Build-Prüfung ausfüllen: Manche Antworten lassen sich nach der Freigabe
+      nur noch über den Steam-Support ändern.
+- [ ] Store-Angaben zur Spielerzahl: zusätzlich zu den Mehrspieler-Kategorien „Single-player“ setzen (ein Mensch
+      gegen 2–3 Computer).
 - [ ] Datenschutz: Das Spiel sammelt keine Daten (für den Fragebogen „Content Survey“).
 - [ ] Preis festlegen (Vorschlag 9,99 €) und regionale Preise übernehmen.
 - [ ] „Demnächst verfügbar“-Seite mind. 2 Wochen vor Veröffentlichung live schalten (Pflicht).
@@ -122,12 +129,33 @@ Noch offen (Mattis):
 - [x] Eigenes Programmsymbol: `assets/icon/inselvoelker.ico` (16–256 px) als `application/icon` im Exportpreset,
       `icon.png` (512 px) als Projekt- und Fenstersymbol; erzeugt mit `tools/make_achievements.py`.
 
+## KI-Angabe (Entwurf für Steamworks)
+
+Geprüft am 17.12.2026 an Valves Seite
+[Content Survey](https://partner.steamgames.com/doc/gettingstarted/contentsurvey): Gefragt ist nach KI-Inhalten, die mit
+dem Spiel ausgeliefert werden und die Spieler wahrnehmen (Bilder, Ton, Texte, Übersetzung usw.). Effizienzgewinne durch
+KI-Werkzeuge in der Entwicklung stehen dort ausdrücklich nicht im Mittelpunkt; Programmcode wird nicht erwähnt. Wir
+nennen ihn trotzdem, wie im Abspann. Ob und wie die Antwort auf der Store-Seite erscheint, sagt die Seite nicht. Kurz vor
+dem Ausfüllen noch einmal nachlesen. Quelle im Spiel: Optionen → Mitwirkende (`scripts/ui/credits_view.gd`); ändert sich
+dort etwas, hier anpassen.
+
+**Pre-Generated (English, zum Einfügen):** The 3D models, card art, portraits, crests, music and some sound effects were
+created with generative AI tools during development (Tripo 3D, GPT Image, Nano Banana, ElevenLabs Music, Mirelo and
+Kling via Higgsfield) and selected, edited and integrated by the developer. Program code, in-game texts and the English
+translation were written with the help of an AI assistant (Claude). The game does not generate any content with AI while
+it is running.
+
+**Deutsch (zur Kontrolle):** 3D-Modelle, Kartenbilder, Porträts, Wappen, Musik und ein Teil der Töne entstanden während
+der Entwicklung mit generativen KI-Werkzeugen (Tripo 3D, GPT Image, Nano Banana, ElevenLabs Music, Mirelo und Kling über
+Higgsfield) und wurden vom Entwickler ausgewählt, bearbeitet und eingebaut. Programmcode, Spieltexte und die englische
+Übersetzung entstanden mit Hilfe eines KI-Assistenten (Claude). Während des Spiels erzeugt das Spiel nichts mit KI.
+
 ## Store-Texte (Entwurf)
 
 ### Deutsch
 
 **Kurzbeschreibung:** Besiedelt eine Insel aus Sechseckfeldern, handelt um Holz, Lehm und Erz und führt euer
-Volk zum Sieg: ein gemütliches Brettspiel für 3–4 Spieler an einem Bildschirm, jeder mit eigenem Controller.
+Volk zum Sieg: ein gemütliches Brettspiel, allein gegen Computergegner oder mit bis zu vier Spielern an einem Bildschirm.
 
 **Beschreibung:**
 Inselvölker ist ein Aufbau- und Handelsspiel für gemütliche Abende auf dem Sofa. Jede Partie beginnt auf einer
@@ -136,8 +164,10 @@ euren Mitspielern. Wer zuerst 10 Siegpunkte hat, gewinnt.
 
 - Vier Völker mit eigener Stärke, eigener Schwäche und einer aufladbaren Fähigkeit: Handelsliga, Bergvolk,
   Waldläufer und Seefahrerbund.
-- Für 3–4 Spieler an einem Bildschirm, jeder mit eigenem Controller (auch ein einzelner Joy-Con reicht).
-  Online mit Freunden über Steam Remote Play Together.
+- Allein spielen: gegen zwei oder drei Computergegner in den Stufen Leicht, Mittel und Schwer.
+- Zusammen spielen: bis zu vier Spieler an einem Bildschirm, Computer füllen freie Plätze auf. Jeder nimmt seinen
+  eigenen Controller (auch ein einzelner Joy-Con reicht), oder ihr teilt euch einen. Tastatur und Maus gehen auch.
+- Online mit Freunden über Steam Remote Play Together.
 - Offene oder verdeckte Rohstoffe, Entwicklungskarten, Häfen, der Sturm und drei Brettgrößen.
 - Eine Anleitung in zwei Teilen erklärt alles Schritt für Schritt.
 - Warmes Low-Poly-Brett im Holzspielzeug-Look, ruhige Musik.
@@ -145,17 +175,19 @@ euren Mitspielern. Wer zuerst 10 Siegpunkte hat, gewinnt.
 ### English
 
 **Short description:** Settle an island of hex tiles, trade wood, clay and ore, and lead your people to
-victory: a cozy board game for 3–4 players on one screen, each with their own controller.
+victory: a cozy board game to play solo against the computer or with up to four players on one screen.
 
 **Description:**
 Island Peoples (Inselvölker) is a building and trading game for cozy evenings on the couch. Every match starts on a
-new, randomly generated island. Build settlements, roads and cities, roll for resources and trade with your
-friends. The first to reach 10 victory points wins.
+new, randomly generated island. Build settlements, roads and cities, roll for resources and trade with the
+other players. The first to reach 10 victory points wins.
 
 - Four peoples, each with its own strength, weakness and a rechargeable ability: Trade League, Highlanders,
   Rangers and Seafarers.
-- For 3–4 players on one screen, each with their own controller (a single Joy-Con is enough). Play online with
-  friends via Steam Remote Play Together.
+- Play solo against two or three computer opponents on easy, medium or hard.
+- Play together: up to four players on one screen, with computer opponents filling the empty seats. Everyone uses
+  their own controller (a single Joy-Con is enough), or you share one. Keyboard and mouse work too.
+- Play online with friends via Steam Remote Play Together.
 - Open or hidden resources, development cards, harbors, the storm and three board sizes.
 - A two-part tutorial explains everything step by step.
 - Warm low-poly board with a wooden toy look and calm music.

@@ -82,7 +82,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_save_slots_hints", "test_options_fit", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_options_fit", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements",
@@ -2849,6 +2849,44 @@ func test_palette_contrast() -> void:
 		check(str(data.peoples[id].get("color_name", "")) != "", "%s: Farbname in balance.json" % id)
 	var tut := FileAccess.get_file_as_string("res://scripts/game/tutorial.gd")
 	check(tut.contains("color_name") and not tut.contains("(Farbe Orange)"), "Tutorial nennt die Volksfarbe aus balance.json")
+
+
+## Farbe, wie sie bei voll ausgeprägter Farbsehschwäche erscheint (Machado u. a. 2009, linear gerechnet).
+func _cvd(c: Color, m: Array) -> Color:
+	var l := c.srgb_to_linear()
+	var v := Vector3(l.r, l.g, l.b)
+	return Color(clampf(m[0].dot(v), 0, 1), clampf(m[1].dot(v), 0, 1), clampf(m[2].dot(v), 0, 1)).linear_to_srgb()
+
+
+## Volksfarben bleiben auch bei Rot-, Grün- und Blauschwäche paarweise trennbar (früher Purpur/Königsblau: ΔE 8).
+func test_people_colors_cvd() -> void:
+	var kinds := {
+		"normal": [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		"Rotschwäche": [Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)],
+		"Grünschwäche": [Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.01182, 0.04294, 0.968881)],
+		"Blauschwäche": [Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.3039)],
+	}
+	var peoples: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json")).peoples
+	var ids := peoples.keys()
+	for k in kinds:
+		for i in ids.size():
+			for j in range(i + 1, ids.size()):
+				var de := _lab(_cvd(Color(peoples[ids[i]].color), kinds[k])).distance_to(_lab(_cvd(Color(peoples[ids[j]].color), kinds[k])))
+				check(de >= 20.0, "%s: %s und %s mindestens ΔE 20 (ist %.1f)" % [k, ids[i], ids[j], de])
+	check(Settings.defaults().piece_symbols, "Volkssymbole auf Figuren sind standardmäßig an")
+	# Wappenfeld der Waldläufer in Volksfarbe.
+	var img := (load("res://assets/ui/wappen_waldlaeufer.png") as Texture2D).get_image()
+	check(_lab(img.get_pixel(100, 80)).distance_to(_lab(Color(peoples.waldlaeufer.color))) < 8.0, "Wappen der Waldläufer in Volksfarbe")
+
+
+## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.
+func test_master_limiter() -> void:
+	var layout: AudioBusLayout = load("res://default_bus_layout.tres")
+	var fx = layout.get("bus/0/effect/0/effect")
+	check(fx is AudioEffectHardLimiter, "Master hat einen Begrenzer")
+	if fx is AudioEffectHardLimiter:
+		check(fx.ceiling_db <= -0.5 and fx.pre_gain_db == 0.0, "Grenze knapp unter 0 dB, keine Anhebung")
+	check(AudioServer.get_bus_effect_count(0) == 1 and AudioServer.is_bus_effect_enabled(0, 0), "Begrenzer aktiv")
 
 
 ## „Spiel laden“: Tastenhinweise nur in der Fußzeile, passend zum Platz; auf der Tafel nur Rückfragen.

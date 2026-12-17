@@ -232,7 +232,7 @@ func _begin() -> void:
 	view.fit_margins = Hud.BOARD_MARGINS
 	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
-	view.piece_symbols = bool(settings.get("piece_symbols", false))
+	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
 	view.build(game)
 	view.dice_hit.connect(_on_dice_hit)
@@ -1942,7 +1942,7 @@ func apply_settings(values: Dictionary) -> void:
 	options["hold_to_show"] = bool(values.get("hold_to_show", false))
 	hud.open_res = options.open_res
 	if view:
-		view.set_piece_symbols(bool(values.get("piece_symbols", false)))
+		view.set_piece_symbols(bool(values.get("piece_symbols", true)))
 		_set_calm(1.0)
 	_refresh()
 	settings_changed.emit(values)
