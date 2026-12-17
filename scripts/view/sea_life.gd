@@ -35,8 +35,8 @@ func setup(shore: float, sea_y: float, sea_mat: ShaderMaterial) -> void:
 	set_meta("fx_moving", true)  # nie mit unbewegten Teilen zusammenfassen
 	var mat := ShaderMaterial.new()
 	mat.shader = CRITTER_SHADER
-	_gulls = _flock("Gulls", gull_mesh(), GULLS, mat)
-	_fish = _flock("Fish", fish_mesh(), FISH, mat)
+	_gulls = _flock("gulls", gull_mesh(), GULLS, mat)
+	_fish = _flock("fish", fish_mesh(), FISH, mat)
 	_boat = MeshInstance3D.new()
 	_boat.name = "BoatSail"
 	_boat.mesh = boat_mesh()
