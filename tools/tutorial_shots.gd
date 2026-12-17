@@ -2,13 +2,16 @@ extends Node
 ## Screenshots des Tutorials (mit Fenster): spielt Lektion 1 (und 2) mit Tastendrücken durch und nimmt bei
 ## jedem neuen Schritt ein Bild auf – zum Prüfen, ob ein neuer Spieler ohne Erklärung zurechtkommt.
 ## Aufruf: godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/tutorial_shots.tscn --
-##   --out=<ordner> [--lesson=1] [--lang=en]
+##   --out=<ordner> [--lesson=1] [--lang=en] [--text=130] [--ui=125]  (Schrift- und UI-Größe in Prozent)
+## Lektion 1 nimmt vorher auch die Frage beim ersten Start auf (erststart.png).
 
 const Res = preload("res://scripts/core/res.gd")
 
 var _out := "user://tutorial_shots"
 var _lesson := 1
 var _lang := ""
+var _text := 100
+var _ui := 100
 
 
 func _ready() -> void:
@@ -19,13 +22,23 @@ func _ready() -> void:
 			_lesson = int(a.get_slice("=", 1))
 		elif a.begins_with("--lang="):
 			_lang = a.get_slice("=", 1)
+		elif a.begins_with("--text="):
+			_text = int(a.get_slice("=", 1))
+		elif a.begins_with("--ui="):
+			_ui = int(a.get_slice("=", 1))
 	DirAccess.make_dir_recursive_absolute(_out)
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.settings_path = ""
 	add_child(main)
 	if _lang != "":
 		preload("res://scripts/core/i18n.gd").apply(_lang)
+	preload("res://scripts/ui/ui_theme.gd").text_scale = _text / 100.0
+	get_tree().root.content_scale_factor = _ui / 100.0
 	await _frames(20)
+	if _lesson == 1:
+		main.get("_menu_layer").get_child(0)._show_welcome()
+		await _frames(40)
+		get_viewport().get_texture().get_image().save_png(_out + "/erststart.png")
 	main._start_tutorial(_lesson)
 	await _frames(30)
 	var tut = main.get("_tutorial")
