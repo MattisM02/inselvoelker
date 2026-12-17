@@ -4949,6 +4949,24 @@ func test_achievements() -> void:
 	for id in ["FINISH_GAME", "FIRST_WIN", "WIN_BERGVOLK", "BIG_BOARD", "FAST_WIN"]:
 		check(SteamLayer.is_unlocked(id), "Sieg schaltet %s frei" % id)
 	check(not SteamLayer.is_unlocked("ALL_PEOPLES"), "noch nicht alle Völker")
+	# Statistik je Volk: nur Menschen, schnellster Sieg bleibt der kleinste, übersteht das Neuladen.
+	var PS = load("res://scripts/core/player_stats.gd")
+	eq(PS.of("bergvolk"), {"games": 1, "wins": 1, "fastest": 10}, "Statistik: Sieg in Runde 10")
+	eq(PS.of("waldlaeufer").games, 0, "Statistik: Computer zählen nicht")
+	PS.path = "user://statistik_test.cfg"
+	PS.reset()
+	DirAccess.remove_absolute(PS.path)
+	PS.record(["bergvolk", "waldlaeufer"], "waldlaeufer", 18)
+	PS.record(["waldlaeufer"], "waldlaeufer", 14)
+	PS.record(["waldlaeufer"], "bergvolk", 9)
+	PS.reset()
+	eq(PS.of("waldlaeufer"), {"games": 3, "wins": 2, "fastest": 14}, "Statistik nach Neuladen")
+	eq(PS.of("bergvolk"), {"games": 1, "wins": 0, "fastest": 0}, "Statistik: Niederlage ohne schnellsten Sieg")
+	DirAccess.remove_absolute(PS.path)
+	PS.path = ""
+	PS.reset()
+	for id in ids:
+		check(Achievements.icon(id) != null and Achievements.icon(id, true) != null, "Symbol für %s" % id)
 	# Nach Testhilfen zählt nichts mehr.
 	SteamLayer.reset()
 	var g2 := Game.new()
@@ -4957,5 +4975,6 @@ func test_achievements() -> void:
 	g2.event.emit("debug_give", {"player": 0, "gained": [3, 3, 3, 3, 3]})
 	g2.event.emit("win", {"player": 0, "vp": 10})
 	eq(SteamLayer.unlocked(), [], "Testhilfen: keine Erfolge")
+	eq(PS.of("waldlaeufer").games, 0, "Testhilfen: keine Statistik")
 	check(tr.unlocked_now.size() > 5 and tr2.tainted, "Beobachter merkt sich Freischaltungen und Testhilfen")
 	SteamLayer.reset()

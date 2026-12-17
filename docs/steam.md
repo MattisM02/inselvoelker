@@ -82,6 +82,7 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
 | --- | --- | --- | --- | --- |
 | WinAppDataRoaming | Inselvoelker/saves | slot_*.json | alle | nein |
 | WinAppDataRoaming | Inselvoelker | achievements.cfg | alle | nein |
+| WinAppDataRoaming | Inselvoelker | statistik.cfg | alle | nein |
 | WinAppDataRoaming | Inselvoelker | spielernamen.json | alle | nein |
 
 - Nur falls es einen eigenen Linux-Build gibt: Root-Override WinAppDataRoaming → LinuxXdgDataHome für Linux, gleicher
