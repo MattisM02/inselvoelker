@@ -287,7 +287,6 @@ Warte auf die Antwort von %s.,Waiting for %s to answer.
 Sieg für %s!,Victory for %s!
 A: Siegtafel,A: Victory board
 Spielende,Game over
-A: zurück zur Auswahl,A: back to selection
 Controller getrennt,Controller disconnected
 "A auf einem freien Controller drücken, um den Platz zu übernehmen.",Press A on a free controller to take over the seat.
 Zum Hauptmenü? Die Partie wird gespeichert (Platz %d).,Back to the main menu? The game will be saved (slot %d).
@@ -323,7 +322,6 @@ eine Siedlung,a settlement
 eine Stadt,a city
 %s baut %s.,%s {builds|build} %s.
  Erhält %s., Receives %s.
-Eine 7! Abwerfen müssen: %s.,A 7! Must discard: %s.
 %s wirft %d Karten ab.,%s {discards|discard} %d cards.
 %s versetzt den Sturm auf %s%s.,%s {moves|move} the storm to %s%s.
 %s zieht %s von %s.,%s {draws|draw} %s from %s.
@@ -343,53 +341,31 @@ Niemand hat mehr den Längsten Handelsweg.,Nobody holds the Longest Trade Route 
 Testhilfe: %s erhält %s.,Test tool: %s {receives|receive} %s.
 Erste Partie %d/%d,First game %d/%d
 Tutorial %d/%d,Tutorial %d/%d
-"Willkommen bei Inselvölker! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen mit Straßen stehen schon – je 1 Siegpunkt. Im echten Spiel wird vorher um die Reihenfolge gewürfelt: Wer am höchsten würfelt, setzt zuerst und beginnt.","Welcome to Island Peoples! You play the %s (color %s). Goal: be the first to reach %d victory points. Your two settlements with roads are already placed – 1 victory point each. In a real game, everyone first rolls for turn order: the highest roll places first and {starts|start}."
 Los geht's,Let's go
-Lektion 2: Erste Partie (mit Computer),Lesson 2: First game (against the computer)
-"Jeder Zug beginnt mit dem Würfeln: Die Würfel schweben in der Mitte – drücke A. Im Spiel kannst du auch deinen Controller schütteln, wenn er einen Bewegungssensor hat. Alle Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.",Every turn starts with a dice roll: the dice hover in the middle – press A. In a game you can also shake your controller if it has a motion sensor. All tiles showing the rolled number deliver resources to the buildings on their corners.
-"Jeder Zug beginnt mit dem Würfeln. Gewürfelt: %d – alle Felder mit dieser Zahl liefern Rohstoffe an die Gebäude an ihren Ecken. Ertrag für dich: %s. Deine Karten siehst du unten links – im echten Spiel nur du, wenn du am Zug bist. Siedlung = 1 Karte, Stadt = 2 Karten.","Every turn starts with a dice roll. Rolled: %d – all tiles with this number deliver resources to the buildings on their corners. Your yield: %s. Your cards are at the bottom left – in a real game only you see them while it's your turn. Settlement = 1 card, city = 2 cards."
 Weiter,Continue
-Bauen: Eine Straße kostet %s – die Karten dafür hast du jetzt. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A. Straßen führen zu neuen Siedlungsplätzen.,Building: a road costs %s – you now have the cards for it. Pick a glowing edge with the stick/D-pad and press A. Roads lead to new settlement spots.
-"Handeln: Fehlt dir ein Rohstoff, tausche mit der Bank %d:1 – Häfen sind günstiger. Mit Mitspielern handelst du über „Mit Spieler handeln“; sie nehmen mit ihrem eigenen Controller an.","Trading: if you lack a resource, trade with the bank %d:1 – harbors are cheaper. You trade with other players via “Trade with player”; they accept with their own controller."
 %d Wolle gegen 1 Getreide tauschen,Trade %d Wool for 1 Grain
-"Die 7: Niemand erhält etwas. Wer mehr als 7 Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm – sein Feld liefert nichts. Im nächsten Zug fällt eine 7 – würfle wie eben.",The 7: nobody receives anything. Anyone with more than 7 cards discards half. Then you move the storm – its tile yields nothing. Next turn a 7 will come up – roll like before.
 Weiter – nächster Zug,Continue – next turn
-"Versetze den Sturm auf ein Feld deiner Mitspieler (Stick/Kreuz, dann A). Als Waldläufer liefert dir ein Feld mit Sturm trotzdem 1 Karte pro Gebäude.","Move the storm to one of your opponents' tiles (stick/D-pad, then A). As the Rangers, you still get 1 card per building from a tile with the storm."
-"Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld – gab es nur einen, wurde schon automatisch gezogen. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.","Then you draw 1 random card from a player with a building on that tile – if there was only one, it was drawn automatically. Everyone sees which card it was – resources are open."
-"Danach ziehst du 1 zufällige Karte von einem Spieler mit Gebäude an diesem Feld. Alle sehen, welche Karte es war – die Rohstoffe liegen offen.",Then you draw 1 random card from a player with a building on that tile. Everyone sees which card it was – resources are open.
 Von %s ziehen (%s),Draw from %s (%s)
-Volksfähigkeit: %s – %s. Sie lädt sich in deinen Zügen auf (alle %d Züge) und ist jetzt bereit.,People's ability: %s – %s. It charges during your turns (every %d turns) and is ready now.
 Fähigkeit: %s,Ability: %s
-"Pfadfinder: Setze deine Gratis-Straße (Stick/Kreuz, dann A).","Pathfinder: place your free road (stick/D-pad, then A)."
-"Mehr geht in einem Zug: Siedlungen und Städte bauen, Entwicklungskarten kaufen und ausspielen. Zum Schluss beendest du deinen Zug. Spielen mehrere Menschen an einem Bildschirm, verdeckt ein Zwischenbildschirm kurz deine Entwicklungskarten – die Rohstoffe liegen für alle offen.","There's more you can do in a turn: build settlements and cities, buy and play development cards. Finally you end your turn. If several people share one screen, a short interstitial screen hides your development cards – resources are open for everyone."
-"Geschafft! Du kennst jetzt eine ganze Runde. Im Spiel öffnet + das Pausemenü, dort stehen unter „Regeln kurz“ alle Regeln. Viel Spaß auf der Insel!","Done! You now know a whole round. In a game, + opens the pause menu; “Rules in brief” lists all the rules there. Have fun on the island!"
 Zum Hauptmenü,To main menu
-Weiter: Lektion 2 – Erste Partie,Next: Lesson 2 – First game
 "Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt.",First game: you play the %s against the computer (%s). The first to reach %d victory points wins.
 Punkte = Sieg,Points = Victory
-"Entwicklungskarten kosten %s. Sie bringen Wächter (gegen den Sturm), Fortschritt oder geheime Siegpunkte. Gekaufte Karten spielst du frühestens im nächsten Zug aus.","Development cards cost %s. They bring guards (against the storm), progress or secret victory points. You can play cards you bought from your next turn on."
 2 Straßen,2 roads
 Monopol,Monopoly
-"Handel mit Mitspielern: Du bietest Karten an und nennst, was du dafür willst. Der andere nimmt an oder lehnt ab – hier der Computer.",Trading with other players: you offer cards and name what you want in return. The other player accepts or declines – here it's the computer.
 gibst du,you give
 bekommst du,you get
 1 Wolle gegen 1 Erz anbieten,Offer 1 Wool for 1 Ore
 %s überlegt …,%s {is|are} thinking …
 %s nimmt an: 1 Wolle gegen 1 Erz.,%s {accepts|accept}: 1 Wool for 1 Ore.
 Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.,Trade accepted. Now end your turn – then the computer plays.
-"%s ist am Zug: Der Computer würfelt, baut und handelt selbst. Was er tut, steht im Protokoll.","Turn: %s. The computer rolls, builds and trades on its own. What it does is shown in the log."
 "Bei einer 7: Wer mehr als %d Karten hat, wirft die Hälfte ab. Du hast jetzt %s – würfle.",On a 7: anyone with more than %d cards discards half. You now have %s – roll.
-Titel: Der Längste Handelsweg (mindestens %d Straßen am Stück) und die Stärkste Wache (mindestens %d Wächter ausgespielt) bringen je %d Punkte – bis jemand mehr hat.,Titles: the Longest Trade Route (at least %d roads in a row) and the Strongest Guard (at least %d guards played) give %d points each – until someone has more.
 Handelsweg,Trade Route
 Punkte,Points
 Wache,Guard
-"Siegbedingung: Sobald du in deinem Zug %d Punkte hast, gewinnst du sofort. Siegpunktkarten zählen von selbst. Du hast jetzt %d.","Victory condition: as soon as you have %d points on your turn, you win immediately. Victory point cards count automatically. You now have %d."
 Punktkarte,Point card
 Titel,Titles
 Sieg,Victory
 Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!,Done! You now know the whole game. In the lobby you play against up to three computers or friends. Have fun on the island!
-Aufbau: Jetzt setzt %s Siedlung und Straße. Die Reihenfolge läuft hin und zurück – der Letzte setzt zweimal hintereinander.,Setup: %s now {places|place} a settlement and a road. The order goes there and back – the last player places twice in a row.
-Aufbau: Setze deine erste Siedlung auf eine Ecke. Gut sind Ecken an Feldern mit 6 oder 8 und an verschiedenen Rohstoffen. Siedlungen brauchen 2 Kanten Abstand.,Setup: place your first settlement on a corner. Corners next to tiles with 6 or 8 and different resources are good. Settlements must be 2 edges apart.
 Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.,Your second settlement: it immediately gives you 1 resource from each adjacent tile.
 Und eine Straße an diese Siedlung.,And a road next to this settlement.
 Dein Zug: Würfle.,Your turn: roll.
@@ -548,7 +524,6 @@ Noch nicht alle sind bereit.,Not everyone is ready yet.
 Keine gültige Brettgröße in balance.json.,No valid board size in balance.json.
 Controller getrennt – Platz wurde frei.,Controller disconnected – seat is free again.
 Beliebige Taste\ndrücken,Press\nany button
-Entwicklungskarten nur beim Halten zeigen: %s,Show development cards only while holding: %s
 Alle bereit – Start drücken,All ready – press Start
 Los geht's!,Let's go!
 Noch %d Spieler nötig,Players still needed: %d
@@ -556,13 +531,9 @@ Noch %d Spieler nötig,Players still needed: %d
 Sofort starten,Start now
 Abbrechen,Cancel
 Hauptmenü,Main menu
-Kartenoption,Card option
-+ Mensch,+ Human
-− Mensch,− Human
 + Computer,+ Computer
 nicht verfügbar,not available
 %d Felder · %d Häfen,%d tiles · %d harbors
-Spieler 1: %s %s ändern,Player 1: %s change %s
 "Spieler 1 wählt, sobald bereit",Player 1 chooses once ready
 Brett: %s  ·  %s  ·  %s,Board: %s  ·  %s  ·  %s
 Computergegner,Computer opponents
@@ -571,15 +542,12 @@ Schon vergeben – %s %s wählen,Already taken – %s choose %s
 Bereit,Ready
 Verlassen,Leave
 Name,Name
-Fortsetzen,Continue
-Spielen,Play
 Spiel laden,Load game
 Anleitung,Tutorial
 Optionen,Options
 Testpartie,Test game
 Zu zweit an einem Controller,Two on one controller
 Inselvölker,Island Peoples
-Ein Inselspiel für 3–4 Völker,An island game for 3–4 peoples
 Version,Version
 Auswählen,Select
 Laden,Load
@@ -598,7 +566,6 @@ Spieler 1,Player 1
 Dieser Name ist für Computergegner reserviert.,This name is reserved for computer opponents.
 Rohstoffe offen,Open resources
 Entwicklungskarten nur beim Halten zeigen,Show development cards only while holding
-Brettgröße (Vorgabe),Board size (default)
 Tempo der Computer,Computer speed
 Fenstermodus,Window mode
 Auflösung,Resolution
@@ -609,10 +576,7 @@ Links/Rechts: leiser / lauter,Left/Right: quieter / louder
 Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.,Resource cards of all players are shown openly next to their panels. Off: classic hidden cards.
 A oder Links/Rechts: an / aus,A or Left/Right: on / off
 "Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.",Your development cards are only visible while Y is held.
-"Vorauswahl in der Lobby, dort weiter änderbar.","Preselection in the lobby, can still be changed there."
 Links/Rechts: wechseln,Left/Right: change
-Langsam: mehr Zeit zum Zusehen. Schnell: etwa doppelt so flott.,Slow: more time to watch. Fast: about twice as quick.
-Links/Rechts: langsamer / schneller,Left/Right: slower / faster
 A: öffnen,A: open
 "Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.","Window, fullscreen or borderless window at screen size."
 Fenstergröße im Fenstermodus; nie größer als der Bildschirm.,Window size in window mode; never larger than the screen.
@@ -621,7 +585,6 @@ Höchstens so viele Bilder pro Sekunde; spart Strom.,At most this many frames pe
 "Größe von Schrift, Knöpfen und Tafeln.","Size of text, buttons and panels."
 Links/Rechts: kleiner / größer,Left/Right: smaller / larger
 A: speichern und zurück,A: save and back
-A: Inselvölker beenden,A: quit Island Peoples
 Partie wirklich verlassen? Der Spielstand geht verloren.,Really leave the game? The progress will be lost.
 Pause,Pause
 + oder B: ebenfalls weiter,+ or B: also continue
@@ -789,8 +752,6 @@ SP-Karten,VP cards
 Sprache / Language,Language / Sprache
 "Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.","System language: German if the system uses German, otherwise English."
  or , or 
-Anzeige und Sprache …,Display and language …
-"Sprache / Language, Fenstermodus, Auflösung, VSync, Bildratenlimit und UI-Größe.","Language / Sprache, window mode, resolution, VSync, frame rate limit and UI size."
 Anzeige und Sprache,Display and language
 %d %s,%d %s
 Stick/Kreuz,Stick/D-pad
@@ -814,7 +775,6 @@ Computer ändern,Change computer
 Stufe: %s,Level: %s
 Stufe,Level
 Entfernen,Remove
-Schnelles Spiel,Quick game
 Den Längsten Handelsweg erringen.,Win the Longest Trade Route.
 Einen Handelsweg aus 10 Straßen am Stück bauen.,Build a trade route of 10 roads in a row.
 Die Stärkste Wache erringen.,Win the Strongest Guard.
@@ -868,6 +828,31 @@ Aktiv,Active
 Schwäche,Weakness
 %s (Abklingzeit %d Züge): %s,%s (cooldown %d turns): %s
 Wählen,Choose
+Lektion 2: Erste Partie,Lesson 2: First Game
+Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug.,Development cards cost %s. Only you can see them. You may play them on your next turn at the earliest.
+"Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.",Trading with players: You offer cards and say what you want for them. The other player accepts or declines.
+"%s ist am Zug: Was er tut, steht oben rechts im Verlauf.",%s {is|are} taking a turn: You can follow it in the log at the top right.
+Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat.,Titles: Longest Trade Route (%d or more connected roads) and Strongest Guard (%d or more guards played) are worth %d points each – until someone has more.
+"Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d.",Victory: Whoever has %d points on their own turn wins at once. Point cards count automatically. You now have %d.
+"Aufbau: Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts weiter.","Setup: Now %s {places|place}. The last player places twice, then it goes back in reverse order."
+Aufbau: Setze deine erste Siedlung. Gut sind Ecken an einer 6 oder 8 und an verschiedenen Rohstoffen.,Setup: Place your first settlement. Good spots are corners next to a 6 or 8 and next to different resources.
+Zum ersten Mal hier?,First time here?
+"Eine Runde zum Ausprobieren, Schritt für Schritt.","One round to try things out, step by step."
+Losspielen,Start playing
+Die Anleitung findest du später im Hauptmenü.,You can find the tutorial in the main menu later.
+"Willkommen! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen stehen schon, jede zählt 1 Siegpunkt.","Welcome! You play the %s (color %s). Goal: be the first to reach %d victory points. Your two settlements are already in place, each worth 1 victory point."
+Jeder Zug beginnt mit dem Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.,Every turn starts with a dice roll. Tiles with the rolled number give resources to the buildings on their corners.
+"Gewürfelt: %d. Du bekommst %s. Eine Siedlung bringt 1 Karte, eine Stadt 2. Deine Karten liegen unten links.","Rolled: %d. You get %s. A settlement brings 1 card, a city 2. Your cards are at the bottom left."
+Bauen: Eine Straße kostet %s. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A.,Building: A road costs %s. Choose a glowing edge with Stick/D-pad and press A.
+"Handeln: Fehlt dir ein Rohstoff, tausche mit der Bank %d:1. Häfen sind günstiger, und Mitspieler handeln auch.","Trading: If you lack a resource, trade with the bank %d:1. Harbors are cheaper, and other players trade too."
+"Im nächsten Zug fällt eine 7: Niemand erhält etwas. Wer zu viele Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm.",Next turn a 7 is rolled: Nobody gets anything. Anyone with too many cards discards half. Then you move the storm.
+Versetze den Sturm auf ein Feld deiner Mitspieler: Es liefert dann nichts mehr.,Move the storm to one of the other players' tiles: It then produces nothing.
+"Dazu hast du 1 zufällige Karte von dem Spieler an diesem Feld gezogen. Rohstoffe liegen offen: Alle sehen, welche es war.",You also drew 1 random card from the player on that tile. Resources are open: Everyone sees which one it was.
+"Jetzt ziehst du 1 zufällige Karte von einem Spieler an diesem Feld. Rohstoffe liegen offen: Alle sehen, welche es war.",Now you draw 1 random card from a player on that tile. Resources are open: Everyone sees which one it was.
+"Deine Volksfähigkeit: %s – %s. Sie ist alle %d Züge bereit, auch jetzt.","Your people's ability: %s – %s. It is ready every %d turns, and it is ready now."
+Setze deine Gratis-Straße.,Place your free road.
+"Du darfst auch Siedlungen, Städte und Entwicklungskarten bezahlen. Geheim sind nur Entwicklungskarten. Zum Schluss beendest du deinen Zug.","You may also pay for settlements, cities and development cards. Only development cards are secret. At the end you finish your turn."
+Geschafft! Du kennst jetzt eine ganze Runde. Alle Regeln stehen in der Pause unter „Regeln kurz“. Die Pause öffnest du mit +.,Well done! You now know a whole round. All the rules are in the pause menu under “Rules in brief”. Open the pause with +.
 Links/Rechts: wählen · A: bestätigen,Left/Right: choose · A: confirm
 Revanche,Rematch
 Lobby,Lobby
