@@ -31,7 +31,7 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
-	_main.saves_dir = OS.get_user_data_dir().path_join("seven_shots_saves_%d" % Time.get_ticks_usec())
+	_main.saves_dir = OS.get_user_data_dir().path_join("seven_shots_saves")
 	add_child(_main)
 	get_window().size = Vector2i(1920, 1080)
 	if _lang != "":
@@ -74,16 +74,7 @@ func _run() -> void:
 			g.players[p].res[k % Res.COUNT] += 1
 			g.bank[k % Res.COUNT] -= 1
 	g.phase = Game.Phase.ROLL
-	gs.fx.yield_seq.scale = 1.0  # Sequenz mit Sturm-Tafel zeigen
-	gs.fx.yield_seq.auto_confirm = -1.0  # Sturm-Tafel offen lassen
 	g.roll(7)
-	for i in 600:
-		await get_tree().process_frame
-		if gs.fx.yield_seq.table_open():
-			break
-	await _frames(40)
-	await _shot("sturm_tafel")
-	gs.fx.yield_seq.skip()
 	await _frames(90)
 	await _shot("protokoll")
 	gs.hud.open_history(gs._kind_for())
