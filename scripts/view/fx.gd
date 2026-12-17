@@ -36,6 +36,11 @@ const DROP_SETTLE := 0.2
 ## Ertrag und Handel: Flugzeit einer Karte und größter Versatz zwischen den Karten.
 const FLY_SECONDS := 0.46
 const FLY_STAGGER := 0.2
+## Ertrag nach dem Würfeln: ein Flug vom Feld über das Gebäude bis zur Münze des Spielers (ein Bogen, kein Halt).
+const YIELD_FLY_SECONDS := 0.72
+## Bogenhöhe eines Flugs (logische Bildpunkte, bei jeder Auflösung gleich): Anteil der Strecke, mit Grenzen.
+const ARC_MIN := 36.0
+const ARC_MAX := 110.0
 ## Sturm bei der 7.
 const STORM_SECONDS := 0.76
 ## Banner (Längster Handelsweg, Stärkste Wache, Sturm): rein, halten, raus.
@@ -109,6 +114,8 @@ var stage
 ## Bühne der Computerzüge und Tafel „Seit deinem Zug“ (bot_stage.gd).
 var bot_stage
 var _last_flyer
+## Zuletzt an die Anzeige gemeldete Mengen „unterwegs“ (held()); ändert sich etwas, zieht die Anzeige nach.
+var _held_last: Array = []
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
 ## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
 var covered_fn: Callable
@@ -149,6 +156,8 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		view.piece_added.connect(_on_piece_added)
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
+	if hud != null and "held_fn" in hud:
+		hud.held_fn = held
 	_prewarm()
 
 
@@ -230,14 +239,24 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var names: Array = d.players.map(func(i): return _name(i))
 			_set_banner_text("Abwerfen: " + ", ".join(names))
 		"trade_done":
-			_fly_cards(_res_list(d.give), _banner_of(int(d.from)), _banner_of(int(d.to)), int(d.to))
-			_fly_cards(_res_list(d.want), _banner_of(int(d.to)), _banner_of(int(d.from)), int(d.from), 0.08)
+			_fly_res(_res_list(d.give), _res_source(int(d.from)), int(d.to))
+			_fly_res(_res_list(d.want), _res_source(int(d.to)), int(d.from), 0.08)
 		"bank_trade":
 			var give: Array = []
 			for i in mini(int(d.rate), 4):
 				give.append(int(d.give))
-			_fly_cards(give, _banner_of(int(d.player)), _bank_pos, -1)
-			_fly_cards([int(d.get)], _bank_pos, _hand_or_banner(int(d.player)), int(d.player), 0.12)
+			_fly_cards(give, _res_source(int(d.player)), _bank_pos, -1)
+			_fly_res([int(d.get)], _bank_pos, int(d.player), 0.12)
+		"discovered":
+			_fly_res(_res_list(d.get("gained", [])), _bank_pos, int(d.player), 0.1)
+		"discarded":
+			# Abwurf bei der 7: die Karten wandern zur Bank (die Zahl sinkt sofort, wie beim Bezahlen).
+			var lost := _res_list(d.get("amounts", []))
+			_fly_cards(lost.slice(0, 6), _res_source(int(d.player)), _bank_pos, -1)
+		"built":
+			var gained: Array = d.get("gained", [])
+			if Res.total(gained) > 0 and d.has("vertex"):
+				_start_yield(int(d.player), int(d.vertex), gained)
 		"stolen":
 			# Offen bei „Rohstoffe offen“ (alle sehen es) oder wenn der Bildschirm Dieb oder Opfer gehört;
 			# sonst verdeckt, öffentlich nur „1 Karte gestohlen“.
@@ -245,19 +264,35 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var victim := int(d.victim)
 			var open := stolen_open(thief, victim)
 			var got: Array = d.get("cards", [])
-			var cards: Array = []
-			for i in clampi(int(d.get("count", 1)), 1, 4):
-				cards.append(int(got[i]) if open and i < got.size() else -1)
-			var from := _hand_of(victim) if open and _sees(victim) else _banner_of(victim)
-			var to := _hand_of(thief) if open and _sees(thief) else _banner_of(thief)
-			_fly_cards(cards, from, to, thief)
+			var n := mini(int(d.get("count", got.size())), 4)
+			if n <= 0:
+				return  # nichts zu holen: keine Karte fliegt
+			if open:
+				_fly_res(got.slice(0, n), _res_source(victim), thief)
+			else:
+				var cards: Array = []
+				for i in n:
+					cards.append(-1)
+				# Verdeckt fliegt ein Kartenrücken; gehalten wird trotzdem der echte Rohstoff (Hand des Diebs).
+				_fly_cards(cards, _banner_of(victim), _banner_of(thief), thief, 0.0, got.slice(0, n))
 		"storm":
 			storm_mark.show_move(int(d.get("from", -1)), int(d.hex))
 		"monopoly":
 			var r := int(d.resource)
+			var taken: Array = d.get("taken", [])
+			var delay := 0.0
 			for p in game.players:
-				if p.index != int(d.player):
-					_fly_cards([r, r], _banner_of(p.index), _hand_or_banner(int(d.player)), int(d.player))
+				if p.index == int(d.player):
+					continue
+				var n := int(taken[p.index]) if p.index < taken.size() else 0
+				if n <= 0:
+					continue
+				# Höchstens 3 Münzen je Spieler; die letzte trägt den Rest (die Zahl stimmt trotzdem genau).
+				var list: Array = []
+				for i in mini(n, 3):
+					list.append(r)
+				_fly_res(list, _res_source(p.index), int(d.player), delay, n)
+				delay += 0.1
 		"longest_road":
 			if int(d.player) >= 0:
 				_show_banner("Längster Handelsweg!", "%s · %d Straßen" % [_name(int(d.player)), int(d.length)], _color(int(d.player)), 0.3, BANNER_HOLD_LONG)
@@ -269,6 +304,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"ability":
 			var ab: Dictionary = game.players[int(d.player)].ability()
 			showcase(int(d.player), "ability", str(ab.get("name", "Volksfähigkeit")), str(ab.get("text", "")))
+			var paid := _res_list(d.get("paid", []))
+			if not paid.is_empty():
+				_fly_cards(paid.slice(0, 4), _res_source(int(d.player)), _bank_pos, -1)
+			_fly_res(_res_list(d.get("gained", [])), _bank_pos, int(d.player), 0.12)
 		"dev_bought":
 			# Verdeckte Karte fliegt von der Bank zum Käufer (was es ist, bleibt geheim).
 			_fly_cards([-1], _bank_pos, _banner_of(int(d.player)), int(d.player))
@@ -320,6 +359,67 @@ func _hand_or_banner(p: int) -> Callable:
 				return _rect_center(r)
 		return banner.call()
 
+
+## Ziel einer Rohstoffmünze r für Spieler p: die Münze in der eigenen Hand unten (wenn sie p zeigt), sonst die
+## Münze in seiner offenen Leiste, sonst seine Tafel. Wird jedes Bild neu gefragt (die Hand kann wechseln).
+func _res_target(p: int, r: int) -> Callable:
+	var banner := _banner_of(p)
+	return func() -> Vector2:
+		if hud != null and r >= 0:
+			if hud.has_method("hand_coin_anchor"):
+				var h: Vector2 = hud.hand_coin_anchor(p, r)
+				if h.is_finite():
+					return h
+			if open_res() and hud.has_method("res_anchor"):
+				var a: Vector2 = hud.res_anchor(p, r)
+				if a.is_finite():
+					return a
+		return banner.call()
+
+## Start einer Karte, die Spieler p abgibt: seine Hand unten (wenn sie ihn zeigt), sonst seine Tafel.
+func _res_source(p: int) -> Callable:
+	var banner := _banner_of(p)
+	return func() -> Vector2:
+		if hud != null and hud.has_method("hand_rect") and hud.get("_hand_player") == p:
+			var r: Rect2 = hud.hand_rect()
+			if r.size != Vector2.ZERO:
+				return _rect_center(r)
+		return banner.call()
+
+## Rohstoffe, die gerade zu Spielern unterwegs sind: [Spieler][Rohstoff]. Die Anzeige zieht sie vom Spielstand ab,
+## damit jede Zahl erst beim Ankommen ihres Symbols hochzählt. Fliegt nichts (mehr), stimmt die Anzeige genau.
+func held() -> Array:
+	var n: int = game.players.size() if game != null else 0
+	var out: Array = []
+	for i in n:
+		out.append(Res.empty())
+	for f in _flyers:
+		if f.active and int(f.get("hold_p", -1)) >= 0 and int(f.hold_p) < n and int(f.hold_r) >= 0:
+			out[f.hold_p][f.hold_r] += int(f.hold_n)
+	if yield_seq != null:
+		var pend: Array = yield_seq.pending()
+		for i in mini(n, pend.size()):
+			for r in Res.COUNT:
+				out[i][r] += int(pend[i][r])
+	return out
+
+## Hat sich geändert, was unterwegs ist (angekommen, abgebrochen)? Dann die Anzeige nachziehen.
+func _sync_held() -> void:
+	var h := held()
+	if h == _held_last:
+		return
+	_held_last = h
+	if hud != null and hud.has_method("refresh_held"):
+		hud.refresh_held()
+
+## Bricht alle Flüge ab (Laden, Partieende): die Anzeige zeigt sofort den Spielstand.
+func cancel_flights() -> void:
+	for f in _flyers:
+		f.active = false
+		f.node.visible = false
+	if yield_seq != null:
+		yield_seq.finish()
+	_sync_held()
 
 func _sees(p: int) -> bool:
 	return can_see.is_valid() and bool(can_see.call(p))
@@ -388,7 +488,9 @@ func _free_flyer():
 
 
 ## Startet eine Karte: r = Rohstoff (-1 = verdeckt), card = mit Kartenrahmen (Handel) oder nur Symbol (Ertrag).
-func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, counter_key: String) -> bool:
+## hold_p >= 0: die Karte ist für Spieler hold_p unterwegs (Rohstoff hold_r, sonst r; hold_n Stück) – seine Anzeige
+## zählt erst beim Ankommen hoch. Kein freier Platz im Pool: false, dann gilt die Karte als sofort angekommen.
+func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, counter_key: String, hold_p := -1, hold_r := -1, hold_n := 1) -> bool:
 	var f = _free_flyer()
 	if f == null:
 		return false
@@ -397,6 +499,11 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.delay = delay
 	f.dur = FLY_SECONDS
 	f.arrive = Callable()
+	f.seq = false
+	f.hold_p = hold_p
+	f.hold_r = hold_r if hold_r >= 0 else r
+	f.hold_n = hold_n
+	f.node.modulate.a = 0.0
 	_last_flyer = f
 	f.r = r
 	f.from = from
@@ -432,7 +539,9 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	return true
 
 
-func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, extra_delay := 0.0) -> void:
+## Karten von from_fn nach to_fn (Handel, Bank, verdeckter Diebstahl). real: die echten Rohstoffe der Karten (für
+## verdeckte Karten), damit die Anzeige des Empfängers sie bis zum Ankommen zurückhält.
+func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, extra_delay := 0.0, real: Array = []) -> void:
 	if list.is_empty():
 		return
 	_count("trade")
@@ -443,41 +552,95 @@ func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, 
 		return
 	var step := minf(0.06, FLY_STAGGER / maxf(1.0, list.size() - 1))
 	for i in list.size():
-		_launch(int(list[i]), from + Vector2(6 * i, 0), to_fn, extra_delay + step * i, true, key)
+		var hr := int(real[i]) if i < real.size() else int(list[i])
+		_launch(int(list[i]), from + Vector2(6 * i, 0), to_fn, extra_delay + step * i, true, key, receiver if hr >= 0 else -1, hr)
 
-
-func _production(gains: Array) -> void:
-	if game == null or view == null:
+## Offene Rohstoffmünzen zu Spieler receiver: jede fliegt zu ihrer Münze (Hand oder offene Leiste), die dort beim
+## Ankommen hochzählt und kurz aufleuchtet. total > Anzahl: die letzte Münze trägt den Rest (Handelsmonopol).
+func _fly_res(list: Array, from_fn: Callable, receiver: int, extra_delay := 0.0, total := -1) -> void:
+	if list.is_empty() or receiver < 0:
 		return
-	var jobs: Array = []  # [r, screen_from, player]
-	for hi in game.board.hexes.size():
+	_count("trade")
+	if reduced():
+		return  # ohne Bewegung: die Zahl springt sofort, die Münze leuchtet auf
+	var from: Vector2 = from_fn.call()
+	var step := minf(0.08, FLY_STAGGER / maxf(1.0, list.size() - 1))
+	var rest := total - list.size() if total > list.size() else 0
+	for i in list.size():
+		var r := int(list[i])
+		var n := 1 + (rest if i == list.size() - 1 else 0)
+		_launch(r, from + Vector2(6 * i, 0), _res_target(receiver, r), extra_delay + step * i, false, "", receiver, r, n)
+
+## Ertrag der zweiten Siedlung: je angrenzendem Feld fliegt sein Rohstoff vom Feld über die Siedlung zum Spieler.
+func _start_yield(p: int, v: int, gained: Array) -> void:
+	if game == null or view == null or reduced():
+		return
+	var left: Array = gained.duplicate()
+	var i := 0
+	for hi in game.board.vertices[v].hexes:
 		var h = game.board.hexes[hi]
-		if not h.land or int(h.number) != _last_sum or not Res.TERRAIN_RES.has(h.terrain):
+		if not h.land or not Res.TERRAIN_RES.has(h.terrain):
 			continue
 		var r: int = Res.TERRAIN_RES[h.terrain]
+		if int(left[r]) <= 0:
+			continue
+		left[r] = int(left[r]) - 1
+		var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.6)
+		if _launch(r, from, _res_target(p, r), 0.25 + 0.14 * i, false, "", p, r):
+			_last_flyer.dur = YIELD_FLY_SECONDS
+		i += 1
+	if i > 0:
+		_count("production")
+
+## Ertrag eines Wurfs als Liste [Feld, Ecke, Spieler, Rohstoff], je Karte ein Eintrag – genau so viele, wie die
+## Spiellogik verteilt hat (gains): Städte 2, Waldläufer am Sturmfeld ihr Passiv, bei knapper Bank nur der Rest.
+func production_jobs(sum: int, gains: Array) -> Array:
+	var out: Array = []
+	if game == null:
+		return out
+	var left: Array = []
+	for g in gains:
+		left.append((g as Array).duplicate())
+	for hi in game.board.hexes.size():
+		var h = game.board.hexes[hi]
+		if not h.land or int(h.number) != sum or not Res.TERRAIN_RES.has(h.terrain):
+			continue
+		var r: int = Res.TERRAIN_RES[h.terrain]
+		var storm: bool = hi == int(game.storm_hex)
 		for v in h.vertices:
 			if v < 0 or not game.buildings.has(v):
 				continue
 			var b = game.buildings[v]
 			var pi := int(b.player)
-			if pi >= gains.size() or int(gains[pi][r]) <= 0:
+			if pi < 0 or pi >= left.size():
 				continue
 			var n := 2 if bool(b.get("city", false)) else 1
-			var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.5)
+			if storm:
+				n = int(game.players[pi].mod("storm_yield_per_building", 0))
+			n = mini(n, int(left[pi][r]))
+			left[pi][r] = int(left[pi][r]) - n
 			for k in n:
-				jobs.append([r, from, pi])
+				out.append([hi, int(v), pi, r])
+	return out
+
+
+## Ertrag ohne Würfel-Sequenz (Faktor 0): alle Symbole fliegen gleich los, kurz gestaffelt.
+func _production(gains: Array) -> void:
+	if game == null or view == null:
+		return
+	var jobs := production_jobs(_last_sum, gains)
 	if jobs.is_empty():
 		return
 	_count("production")
+	if reduced():
+		return
 	var step := minf(0.05, FLY_STAGGER / maxf(1.0, jobs.size() - 1))
 	for i in jobs.size():
 		var job: Array = jobs[i]
-		var to_fn := _hand_or_banner(int(job[2]))
-		var key := "p%d" % int(job[2])
-		if reduced():
-			_bump_counter(key, to_fn.call(), 1)
-			continue
-		_launch(int(job[0]), job[1], to_fn, step * i, false, key)
+		var r := int(job[3])
+		var p := int(job[2])
+		var from: Vector2 = view.screen_pos("hex", int(job[0])).lerp(view.screen_pos("vertex", int(job[1])), 0.5)
+		_launch(r, from, _res_target(p, r), step * i, false, "", p, r)
 
 
 ## Zähler „+n“ am Ziel: zählt bei jeder ankommenden Karte hoch.
@@ -506,25 +669,33 @@ func _bump_counter(key: String, at: Vector2, n := 1) -> void:
 
 
 func _update_flyers(delta: float) -> void:
+	var seq_speed: float = yield_seq.speed if yield_seq != null and yield_seq.busy else 1.0
 	for f in _flyers:
 		if not f.active:
 			continue
-		f.t += delta
+		# Flüge der Würfel-Sequenz laufen in deren Tempo (A beschleunigt), alle anderen in Echtzeit.
+		f.t += delta * (seq_speed if bool(f.get("seq", false)) else 1.0)
 		var t: float = f.t - f.delay
 		if t < 0.0:
 			continue
 		f.node.visible = true
 		var to: Vector2 = f.to_fn.call()
+		if not to.is_finite():
+			to = f.from
 		var k := clampf(t / f.dur, 0.0, 1.0)
-		# Erst aufsteigen, dann im Bogen zum Ziel (quadratische Kurve, beschleunigt zum Ende).
+		# Im Bogen zum Ziel: weich an- und auslaufen (smoothstep), Bogenhöhe nach Strecke.
 		var e := k * k * (3.0 - 2.0 * k)
-		var ctrl: Vector2 = f.from + Vector2((to.x - f.from.x) * 0.2, -110.0)
+		var lift := clampf(f.from.distance_to(to) * 0.22, ARC_MIN, ARC_MAX)
+		var ctrl: Vector2 = f.from + Vector2((to.x - f.from.x) * 0.2, -lift)
 		var a: Vector2 = f.from.lerp(ctrl, e)
 		var b: Vector2 = ctrl.lerp(to, e)
 		f.node.position = a.lerp(b, e) - CARD_SIZE * 0.5
-		var pop := minf(1.0, k / 0.2)
-		f.node.scale = Vector2.ONE * lerpf(0.3, 1.25, pop) * lerpf(1.0, 0.62, maxf(0.0, (k - 0.6) / 0.4))
-		f.node.rotation = sin(k * PI) * 0.25 * (1.0 if int(f.from.x) % 2 == 0 else -1.0)
+		# Aufploppen mit weichem Auslauf, zum Ziel hin sanft kleiner (passt dann in die Münze).
+		var pop := 1.0 - pow(1.0 - minf(1.0, k / 0.22), 3.0)
+		var shrink := smoothstep(0.62, 1.0, k)
+		f.node.scale = Vector2.ONE * lerpf(0.35, 1.2, pop) * lerpf(1.0, 0.66, shrink)
+		f.node.modulate.a = minf(1.0, k / 0.08)
+		f.node.rotation = sin(k * PI) * 0.2 * (1.0 if int(f.from.x) % 2 == 0 else -1.0)
 		if k >= 1.0:
 			f.active = false
 			f.node.visible = false
@@ -1023,6 +1194,7 @@ func _process(delta: float) -> void:
 	bot_stage.update(delta)
 	start_seq.update(delta)
 	_update_flyers(delta)
+	_sync_held()
 	_update_counters(delta)
 	_update_drops(delta)
 	_update_storm(delta)
