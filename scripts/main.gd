@@ -42,6 +42,8 @@ var settings_path := Settings.PATH
 var settings: Dictionary = Settings.defaults()
 ## Ordner der Spielstände; "auto" = user://saves, außer ohne Optionsdatei (Tests): dann aus.
 var saves_dir := "auto"
+## Letzter Plan aus „Neues Spiel“ {controllers, players, device}: gilt auch für die Lobby nach einer Partie.
+var _plan: Dictionary = {}
 
 
 func _ready() -> void:
@@ -168,12 +170,11 @@ func _show_menu() -> void:
 	menu.settings = settings
 	menu.settings_path = settings_path
 	_menu_layer.add_child(menu)
-	menu.play_requested.connect(func():
+	menu.new_game_requested.connect(func(device: int, plan: Dictionary):
 		settings = menu.settings
+		_plan = plan.duplicate()
+		_plan["device"] = device
 		_show_lobby.call_deferred())
-	menu.quick_requested.connect(func(device: int):
-		settings = menu.settings
-		start_quick_game.call_deferred(device))
 	menu.tutorial_requested.connect(func():
 		settings = menu.settings
 		_start_tutorial.call_deferred())
@@ -196,9 +197,17 @@ func _show_lobby() -> void:
 	add_child(_lobby_layer)
 	var lobby = Lobby.new()
 	lobby.theme = UiTheme.make_theme()
-	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": settings.board}
+	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": settings.board, "speed": settings.bot_speed}
 	_lobby_layer.add_child(lobby)
-	lobby.start_requested.connect(_start_game)
+	if not _plan.is_empty():
+		lobby.apply_plan(int(_plan.get("controllers", 1)), int(_plan.get("players", 1)), int(_plan.get("device", InputRouter.KEYBOARD)))
+	lobby.start_requested.connect(func(seats: Array, options: Dictionary):
+		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
+		settings.board = str(options.get("board", settings.board))
+		settings.bot_speed = str(options.get("speed", settings.bot_speed))
+		if settings_path != "":
+			Settings.save_settings(settings, settings_path)
+		_start_game(seats, options))
 	lobby.back_requested.connect(_show_menu.call_deferred)
 	lobby.test_requested.connect(func(device: int, people: String):
 		var v: Dictionary = MainMenu.test_values.duplicate()
@@ -248,10 +257,10 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 		_launch.call_deferred(seats, options, chosen))
 
 
-## Normale Partien spielen im Tempo aus den Optionen; die Testpartie bringt ihr eigenes mit.
+## Tempo der Computer: aus der Lobby (bzw. dem Spielstand); fehlt es, die zuletzt gewählte Vorbelegung.
 func _with_speed(options: Dictionary) -> Dictionary:
 	var out := options.duplicate()
-	if not out.get("test", false):
+	if not out.has("speed"):
 		out["speed"] = str(settings.get("bot_speed", "normal"))
 	return out
 
