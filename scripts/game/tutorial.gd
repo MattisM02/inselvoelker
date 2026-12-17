@@ -1,7 +1,8 @@
 extends Node
 ## Kurzes interaktives Tutorial: eine geführte erste Runde für einen Spieler (Waldläufer)
-## auf einem echten Brett mit echter Spiellogik. Schritte: Würfeln, Ertrag, Bauen, Handeln,
-## Sturm, Volksfähigkeit, Zug beenden. Jeder Controller darf bedienen.
+## auf einem echten Brett mit echter Spiellogik und der echten Aktionsleiste: Würfeln, Ertrag, Straße,
+## Siedlung, Stadt, Handeln, Volksfähigkeit, Zug beenden, Sturm. Jeder Controller darf bedienen.
+## Der nächste Schritt steht auf einer kleinen Tafel neben der Stelle, um die es geht (coach.gd).
 ## Die Mitspieler sind nur Kulisse (Gebäude aus dem Aufbau), sie spielen nicht.
 ## Lektion 2 „Erste Partie“ (lesson = 2): eine kurze echte Partie gegen 1 Computer mit Bildtafeln –
 ## Aufbauphase, Computerzug, Entwicklungskarte, Spielerhandel, Abwurf bei 7, Titel, Siegbedingung.
@@ -23,13 +24,16 @@ const BoardNav = preload("res://scripts/game/board_nav.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const PictureRow = preload("res://scripts/ui/picture_row.gd")
+const ActionBar = preload("res://scripts/ui/action_bar.gd")
+const TurnActions = preload("res://scripts/game/turn_actions.gd")
+const Coach = preload("res://scripts/ui/coach.gd")
 
 const P := Game.Phase
 const PEOPLES: Array = ["waldlaeufer", "handelsliga", "bergvolk"]
 const ME := 0
 const DEFAULT_SEED := 20261215
 ## Reihenfolge der Schritte (für Fortschrittsanzeige und Tests).
-const STEPS: Array[String] = ["intro", "roll", "yield", "build", "trade", "storm", "steal", "ability", "end", "done"]
+const STEPS: Array[String] = ["intro", "roll", "yield", "build", "settlement", "city", "trade", "ability", "end", "storm", "steal", "done"]
 ## Lektion 2: Waldläufer gegen einen Computer (Bergvolk).
 const PEOPLES2: Array = ["waldlaeufer", "bergvolk"]
 const BOT := 1
@@ -41,6 +45,8 @@ const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
 var game
 var view
 var hud
+## Hinweistafel (scripts/ui/coach.gd).
+var coach
 var step := ""
 ## Controller-Typ des zuletzt benutzten Geräts: Hinweise in seiner Beschriftung (jeder darf bedienen).
 var kind := "generic"
@@ -56,9 +62,13 @@ var _board_ids: Array = []
 var _board_sel := -1
 var _nav = BoardNav.new()
 var _board_pick: Callable
+## Zurück beim Platzwählen: wieder zur Aktionsleiste (ungültig = geht nicht).
+var _board_back := Callable()
 var _pause_layer: CanvasLayer
 var pause_menu: Control
 var _gain_text := ""
+## Was der Knopf „Weiter“ der Hinweistafel auslöst.
+var _on_next := Callable()
 ## Warten die Würfel auf A oder fliegen sie: was nach dem Wurf geschieht (sonst ungültig).
 var _rolling: Callable
 ## Festgelegte Summe des anstehenden Wurfs (Tutorial-Drehbuch).
@@ -92,9 +102,13 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	else:
 		_auto_setup()
 	view = BoardView.new()
-	# Im Tutorial stehen links lange Erklärungen und rechts immer ein Menü.
-	view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
-	view.dice_rest = Hud.DICE_REST_TUTORIAL
+	if lesson == 2:
+		# Lektion 2 zeigt rechts Bildtafeln; Lektion 1 sieht aus wie die Partie.
+		view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
+	else:
+		view.fit_margins = Hud.BOARD_MARGINS_LESSON1
+		view.fit_blocks = Hud.BOARD_BLOCKS
+	view.dice_rest = Hud.DICE_REST
 	add_child(view)
 	view.build(game)
 	view.dice_hit.connect(Audio.play_dice_hit)
@@ -104,10 +118,15 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	add_child(_canvas)
 	hud = Hud.new()
 	hud.theme = UiTheme.make_theme()
-	# Tutorial: lange Erklärtexte links unter den Spielern, Menüs rechts (dort ist Platz).
-	hud.prompt_in_column = true
-	hud.dialogs_right = true
+	hud.dialogs_right = lesson == 2
 	_canvas.add_child(hud)
+	coach = Coach.new()
+	coach.theme = hud.theme
+	coach.set_kind(kind)
+	coach.confirmed.connect(func(_id):
+		if _on_next.is_valid():
+			_on_next.call())
+	_canvas.add_child(coach)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
@@ -222,14 +241,13 @@ func _goto(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"intro":
-			_say("Willkommen! Du spielst die %s (Farbe %s). Ziel: als Erster %d Siegpunkte. Deine zwei Siedlungen stehen schon, jede zählt 1 Siegpunkt." % [me.display_name(), str(me.people.get("color_name", "")), int(game.cfg.get("win_points", 10))])
+			_say("Willkommen! Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt. Deine zwei Siedlungen zählen je 1." % [me.display_name(), _win_points()], _at_player, true)
 			_menu([{"id": "next", "text": "Los geht's"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
 				else:
 					_goto("roll"))
 		"roll":
-			_say("Jeder Zug beginnt mit dem Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe an die Gebäude an ihren Ecken.")
 			_auto_roll(_good_number(), func():
 				var before: Array = me.res.duplicate()
 				game.roll(_good_number())
@@ -238,83 +256,247 @@ func _goto(id: String) -> void:
 					gained[r] = me.res[r] - before[r]
 				_gain_text = Res.describe(gained)
 				_goto("yield"))
+			_say("Jeder Zug beginnt mit Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe.")
 		"yield":
-			_say("Gewürfelt: %d. Du bekommst %s. Eine Siedlung bringt 1 Karte, eine Stadt 2. Deine Karten liegen unten links." % [game.last_roll[0] + game.last_roll[1], _gain_text])
-			_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("build"))
+			_tell("Gewürfelt: %d. Du bekommst %s. Siedlungen bringen 1 Karte, Städte 2." % [game.last_roll[0] + game.last_roll[1], _gain_text], _at_hand, func(): _goto("build"))
 		"build":
-			var cost: Array = game.cost_of(ME, "road")
-			_top_up(ME, cost)
-			_say("Bauen: Eine Straße kostet %s. Wähle mit Stick/Kreuz eine leuchtende Kante und drücke A." % Res.describe(cost))
-			_pick("edge", game.valid_road_spots(ME), func(e):
-				if _ok(game.build_road(e)):
-					_goto("trade"))
+			_top_up(ME, game.cost_of(ME, "road"))
+			_step_road()
+		"settlement":
+			if game.valid_settlement_spots(ME).is_empty():
+				_goto("city")
+				return
+			_top_up(ME, game.cost_of(ME, "settlement"))
+			_step_settlement()
+		"city":
+			_top_up(ME, game.cost_of(ME, "city"))
+			_step_city()
 		"trade":
-			var rate: int = game.trade_rate(ME, Res.WOOL)
 			var give := Res.empty()
-			give[Res.WOOL] = rate
+			give[Res.WOOL] = game.trade_rate(ME, Res.WOOL)
 			_top_up(ME, give)
-			_say("Handeln: Fehlt dir ein Rohstoff, tausche mit der Bank %d:1. Häfen sind günstiger, und Mitspieler handeln auch." % rate)
-			_menu([{"id": "bank", "text": "%d Wolle gegen 1 Getreide tauschen" % rate}], func(_id):
-				if _ok(game.bank_trade(Res.WOOL, Res.GRAIN)):
-					_goto("storm"))
+			_step_trade()
+		"ability":
+			me.ability_charge = game.ability_cooldown(ME)
+			if game.ability_block_reason(ME) != "":
+				_goto("end")
+				return
+			_step_ability()
+		"end":
+			_bar("end", "Fertig? Dann beende deinen Zug.", func():
+				_ok(game.end_turn())
+				# Die Mitspieler sind nur Kulisse: gleich ist der Lernende wieder dran.
+				game.active = ME
+				game.phase = P.ROLL
+				_goto("storm"))
 		"storm":
 			# Kulisse: Mitspieler halten ein paar Karten, niemand muss abwerfen.
 			for o in game.players:
 				if o.index != ME and o.card_count() == 0:
 					game._take_from_bank(o.index, Res.WOOD, 1)
 			_trim_hands()
-			game.phase = P.ROLL
-			_say("Im nächsten Zug fällt eine 7: Niemand erhält etwas. Wer zu viele Karten hat, wirft die Hälfte ab. Dann versetzt du den Sturm.")
-			_menu([{"id": "seven", "text": "Weiter – nächster Zug"}], func(_id): _auto_roll(7, func():
+			_auto_roll(7, func():
 				game.roll(7)
 				_trim_after_seven()
-				_say("Versetze den Sturm auf ein Feld deiner Mitspieler: Es liefert dann nichts mehr.")
 				_pick("hex", _storm_targets(), func(h):
 					if _ok(game.move_storm(h)):
-						_goto("steal"))))
+						_goto("steal"))
+				_say("Eine 7! Zieh den Sturm auf ein Feld der anderen: Es liefert dann nichts mehr.")
+				_refresh())
+			_say("Du bist wieder dran. Bei einer 7 bekommt niemand etwas, dafür kommt der Sturm.")
 		"steal":
 			if game.phase != P.STEAL:
-				_say("Dazu hast du 1 zufällige Karte von dem Spieler an diesem Feld gezogen. Rohstoffe liegen offen: Alle sehen, welche es war.")
-				_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("ability"))
+				_tell("Außerdem hast du einem Spieler an diesem Feld 1 zufällige Karte abgenommen.", _at_hand, func(): _goto("done"))
 				_refresh()
 				return
-			_say("Jetzt ziehst du 1 zufällige Karte von einem Spieler an diesem Feld. Rohstoffe liegen offen: Alle sehen, welche es war.")
 			var items: Array = []
 			for v in game.steal_candidates:
 				items.append({"id": v, "text": "Von %s ziehen (%s)" % [game.players[v].display_name(), UiTheme.cards(game.players[v].card_count())]})
 			_menu(items, func(v):
 				if _ok(game.steal(v)):
-					_goto("ability"))
-		"ability":
-			var ab: Dictionary = me.ability()
-			me.ability_charge = game.ability_cooldown(ME)
-			_say("Deine Volksfähigkeit: %s – %s. Sie ist alle %d Züge bereit, auch jetzt." % [ab.get("name", ""), ab.get("text", ""), game.ability_cooldown(ME)])
-			if game.ability_block_reason(ME) != "":
-				_menu([{"id": "next", "text": "Weiter"}], func(_id): _goto("end"))
-				return
-			_menu([{"id": "ability", "text": "Fähigkeit: %s" % ab.get("name", "")}], func(_id):
-				if _ok(game.use_ability()):
-					if game.phase == P.ROAD_BUILDING:
-						_say("Setze deine Gratis-Straße.")
-						_pick("edge", game.valid_road_spots(ME), func(e):
-							if _ok(game.build_free_road(e)):
-								_goto("end"))
-					else:
-						_goto("end"))
-		"end":
-			_say("Du darfst auch Siedlungen, Städte und Entwicklungskarten bezahlen. Geheim sind nur Entwicklungskarten. Zum Schluss beendest du deinen Zug.")
-			_menu([{"id": "end", "text": "Zug beenden"}], func(_id):
-				game.end_turn()
-				_goto("done"))
+					_goto("done"))
+			_say("Von wem ziehst du 1 zufällige Karte?")
 		"done":
 			SteamLayer.unlock("TUTORIAL")
-			_say("Geschafft! Du kennst jetzt eine ganze Runde. Alle Regeln stehen in der Pause unter „Regeln kurz“. Die Pause öffnest du mit +.")
+			_say("Geschafft! Du kennst jetzt einen ganzen Zug. Alle Regeln stehen in der Pause (+).")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
 				else:
 					finished.emit())
 	_refresh()
+
+
+# --- Schritte auf der Aktionsleiste ---------------------------------------------------
+
+func _step_road() -> void:
+	_bar("road", "Bauen: Eine Straße kostet %s." % Res.describe(game.cost_of(ME, "road")), func():
+		_pick("edge", _road_spots(), func(e):
+			if _ok(game.build_road(e)):
+				_goto("settlement"), _step_road)
+		_say("Wähle eine leuchtende Kante für deine Straße."))
+
+
+func _step_settlement() -> void:
+	_bar("settlement", "Am Ende der Straße ist Platz: Eine Siedlung bringt 1 Siegpunkt.", func():
+		_pick("vertex", game.valid_settlement_spots(ME), func(v):
+			if _ok(game.build_settlement(v)):
+				_goto("city"), _step_settlement)
+		_say("Siedlungen brauchen 2 Kanten Abstand zum nächsten Gebäude."))
+
+
+func _step_city() -> void:
+	_bar("city", "Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag.", func():
+		_pick("vertex", game.valid_city_spots(ME), func(v):
+			if _ok(game.build_city(v)):
+				_goto("trade"), _step_city)
+		_say("Welche Siedlung wird zur Stadt?"))
+
+
+## Handeln wie in der Partie: Leiste, dann Bank, dann abgeben und bekommen (Zurück führt zur Leiste).
+func _step_trade() -> void:
+	_bar("trade_menu", "Dir fehlt ein Rohstoff? Tausche mit der Bank oder mit Mitspielern.", func():
+		var m = _menu([{"id": "bank", "text": "Bank / Hafen", "icon": "karte_kaufen"},
+			{"id": "trade", "text": "Mitspieler", "icon": "handel", "enabled": false, "hint": "kommt in Lektion 2"}],
+			func(_id): _bank_give(), _step_trade)
+		m.cancellable = true
+		_say("Die Bank nimmt %d gleiche Karten für 1. Häfen sind günstiger." % game.trade_rate(ME, Res.WOOL)))
+
+
+func _bank_give() -> void:
+	var enabled: Array = []
+	var info: Array = []
+	for r in Res.COUNT:
+		var rate: int = game.trade_rate(ME, r)
+		enabled.append(game.players[ME].res[r] >= rate)
+		info.append("%d:1" % rate)
+	_picker("pfeil", "Was gibst du ab?", enabled, info, _bank_get)
+	_say("Wähle, was du übrig hast.")
+
+
+func _bank_get(give: int) -> void:
+	var enabled: Array = []
+	var info: Array = []
+	for r in Res.COUNT:
+		enabled.append(r != give and game.bank[r] > 0)
+		info.append("Bank %d" % game.bank[r])
+	_picker("pfeil_links", "%d %s gegen\u00a0…" % [game.trade_rate(ME, give), Res.NAMES[give]], enabled, info, func(r: int):
+		if _ok(game.bank_trade(give, r)):
+			_goto("ability"))
+	_say("Und wähle, was du dafür bekommst.")
+
+
+func _picker(icon: String, title: String, enabled: Array, info: Array, on_pick: Callable) -> void:
+	_clear()
+	var pk = ResPicker.new()
+	pk.kind = kind
+	pk.title_icon = icon
+	pk.setup_single(title, enabled, info)
+	pk.confirmed.connect(on_pick)
+	pk.cancelled.connect(_step_trade)
+	_widget = pk
+	hud.set_action(pk)
+	_keys("Links/Rechts: Rohstoff · A: bestätigen · B: zurück · +: Pause")
+
+
+func _step_ability() -> void:
+	var ab: Dictionary = game.players[ME].ability()
+	_bar("ability", "Deine Volksfähigkeit %s: %s. Alle %d Züge bereit." % [ab.get("name", ""), ab.get("text", ""), game.ability_cooldown(ME)], func():
+		if not _ok(game.use_ability()):
+			return
+		if game.phase != P.ROAD_BUILDING:
+			_goto("end")
+			return
+		_pick("edge", game.valid_road_spots(ME), func(e):
+			if _ok(game.build_free_road(e)):
+				_goto("end"))
+		_say("Setze deine Gratis-Straße."))
+
+
+## Kanten, an deren Ende danach eine Siedlung passt (der nächste Schritt baut sie); sonst alle.
+func _road_spots() -> Array:
+	var all: Array = game.valid_road_spots(ME)
+	var good := all.filter(func(e):
+		var edge = game.board.edges[e]
+		return game._distance_ok(edge.a) or game._distance_ok(edge.b))
+	return good if not good.is_empty() else all
+
+
+## Echte Aktionsleiste, auf der nur target wählbar ist; es leuchtet, die übrigen Knöpfe kommen später dran.
+func _bar(target: String, text: String, on_pick: Callable) -> void:
+	_clear()
+	var items: Array = TurnActions.items(game, ME)
+	for it in items:
+		if it.id != target:
+			it.enabled = false
+			it.block = ""
+			it.reason = "kommt später dran"
+	var bar = ActionBar.new()
+	bar.kind = kind
+	bar.setup("", items, false)
+	bar.confirmed.connect(func(_id): on_pick.call())
+	bar.blocked.connect(func(_id, reason): hud.toast(reason, 1.5))
+	_widget = bar
+	hud.set_action(bar, true)
+	_refresh()
+	_say(text, _at_bar.bind(target), true)
+	_keys("Links/Rechts: wählen · A: bestätigen · +: Pause")
+
+
+# --- Stellen für die Hinweistafel -------------------------------------------------------
+
+func _at_bar(id: String) -> Rect2:
+	return _widget.cell_rect(id) if _widget is ActionBar else Rect2()
+
+
+func _at_hand() -> Rect2:
+	return hud._hand_panel.get_global_rect()
+
+
+func _at_player() -> Rect2:
+	return hud.player_rect(ME)
+
+
+## Ohne eigene Angabe: der gewählte Platz auf dem Brett, das offene Fenster oder die Würfel.
+func _at_current() -> Rect2:
+	if _board_kind != "":
+		if _board_sel < 0:
+			return Rect2()
+		return _board_rect(_board_sel)
+	if is_instance_valid(_widget) and _widget != coach:
+		return _widget.get_global_rect()
+	if _rolling.is_valid():
+		return view.dice_screen_rect()
+	return Rect2()
+
+
+func _board_rect(id: int) -> Rect2:
+	var half := 46.0 if _board_kind == "hex" else 24.0
+	return Rect2(view.screen_pos(_board_kind, id) - Vector2(half, half), Vector2(half, half) * 2.0)
+
+
+## Was die Hinweistafel nicht verdecken soll: Spieler, Hand, Verlauf, Leiste, Fenster, Würfelhinweis, Ziele.
+func _busy_rects() -> Array:
+	var out: Array = [hud._hand_panel.get_global_rect()]
+	for i in game.players.size():
+		out.append(hud.player_rect(i).merge(hud.strip_rect(i)))
+	for c in [hud._log_panel, hud._dice_call, hud._hint_row, _widget if _widget != coach else null]:
+		if is_instance_valid(c) and c.is_visible_in_tree():
+			out.append(c.get_global_rect())
+	out.append(view.dice_screen_rect())
+	for id in _board_ids:
+		out.append(_board_rect(id))
+	return out
+
+
+## Insel (Landfelder): Die Hinweistafel liegt lieber daneben auf dem Wasser.
+func _island_rects() -> Array:
+	var out: Array = []
+	for i in game.board.hexes.size():
+		if game.board.hexes[i].land:
+			var c: Vector2 = view.screen_pos("hex", i)
+			out.append(Rect2(c - Vector2(46, 46), Vector2(92, 92)))
+	return out
 
 
 # --- Lektion 2: Erste Partie --------------------------------------------------------
@@ -473,7 +655,7 @@ func _seven_flow() -> void:
 					_seven_flow())
 			_widget = picker
 			hud.set_action(picker)
-			_say("Du hast %s – wirf %d ab. Links/Rechts wählt den Rohstoff, Hoch/Runter die Menge, A bestätigt." % [UiTheme.cards(game.players[ME].card_count()), need])
+			_say("Du hast %s – wähle %d zum Abwerfen." % [UiTheme.cards(game.players[ME].card_count()), need])
 			_keys("Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause")
 		P.MOVE_STORM:
 			_say("Jetzt versetzt du den Sturm: Sein Feld liefert nichts. Am besten auf ein Feld des Computers.")
@@ -649,14 +831,25 @@ func _ok(r: Dictionary) -> bool:
 	return r.ok
 
 
-func _say(text: String) -> void:
+## Hinweis neben at (-> Rect2; ohne Angabe die Stelle, die gerade bedient wird). ring: Stelle leuchtet.
+func _say(text: String, at := Callable(), ring := false, next_text := "") -> void:
 	_said = text
-	hud.set_prompt("%s\n%s" % [progress_text(), ControllerType.hint_text(kind, text)])
+	coach.reduced_motion = hud.motion_reduced
+	coach.show_tip(progress_text(), ControllerType.hint_text(kind, text), at if at.is_valid() else _at_current, _busy_rects, _island_rects, ring, next_text)
+
+
+## Hinweis mit eigenem Knopf „Weiter“.
+func _tell(text: String, at: Callable, then: Callable) -> void:
+	_clear()
+	_widget = coach
+	_on_next = then
+	_say(text, at, true, "Weiter")
+	_keys("A: weiter · +: Pause")
 
 
 ## Gerade sichtbarer Erklärtext (Tests).
 func _shown_text() -> String:
-	return hud._prompt.text
+	return coach.text()
 
 
 func _keys(base: String) -> void:
@@ -671,7 +864,11 @@ func _use_device(d: int) -> void:
 	if k == kind:
 		return
 	kind = k
-	_say(_said)
+	coach.set_kind(kind)
+	coach.set_text(ControllerType.hint_text(kind, _said))
+	if _widget is ActionBar:
+		_widget.kind = kind
+		_widget._render()
 	_keys(_hint_base)
 	if _rolling.is_valid() and not _throwing:
 		_show_dice_call()
@@ -679,6 +876,8 @@ func _use_device(d: int) -> void:
 
 func _clear() -> void:
 	_widget = null
+	_on_next = Callable()
+	_board_back = Callable()
 	hud.set_action(null)
 	hud.hide_dice_call()
 	view.set_targets("", [], Color.WHITE)
@@ -687,11 +886,15 @@ func _clear() -> void:
 	_board_sel = -1
 
 
-func _menu(items: Array, on_pick: Callable) -> void:
+func _menu(items: Array, on_pick: Callable, on_back := Callable()) -> Control:
+	_clear()
 	var m := _make_menu(items, on_pick)
 	_widget = m
 	hud.set_action(m)
-	_keys("Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	if on_back.is_valid():
+		m.cancelled.connect(on_back)
+	_keys("Hoch/Runter: wählen · A: bestätigen%s · +: Pause" % (" · B: zurück" if on_back.is_valid() else ""))
+	return m
 
 
 func _make_menu(items: Array, on_pick: Callable) -> Control:
@@ -704,16 +907,16 @@ func _make_menu(items: Array, on_pick: Callable) -> Control:
 
 
 ## target: Art der Ziele auf dem Brett („vertex“, „edge“, „hex“); kind bleibt der Gerätetyp für die Tastenbilder.
-func _pick(target: String, ids: Array, on_pick: Callable) -> void:
-	_widget = null
-	hud.set_action(null)
+func _pick(target: String, ids: Array, on_pick: Callable, on_back := Callable()) -> void:
+	_clear()
+	_board_back = on_back
 	_board_kind = target
 	_board_ids = ids
 	_board_pick = on_pick
 	view.set_targets(target, ids, game.players[ME].color())
 	_board_sel = view.step_selection(target, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_board_sel)
-	_keys("Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause")
+	_keys("Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen%s · +: Pause" % (" · B: zurück" if on_back.is_valid() else ""))
 
 
 func _refresh() -> void:
@@ -783,6 +986,8 @@ func _on_pressed(dev: int, cmd: StringName) -> void:
 			view.set_selected(_board_sel)
 		elif cmd == &"accept" and _board_sel >= 0:
 			_board_pick.call(_board_sel)
+		elif cmd == &"back" and _board_back.is_valid():
+			_board_back.call()
 		return
 	if is_instance_valid(_widget) and _widget.has_method("handle"):
 		_widget.handle(cmd)

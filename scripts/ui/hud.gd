@@ -44,10 +44,11 @@ const LEFT_UI := 10.0 + 236.0 + 8.0 + 4.0 + 47.0 + 8.0
 const BOARD_MARGINS: Array = [LEFT_UI, 56.0, 12.0, 130.0]
 ## Tutorial: rechts steht immer ein Menü (Aktionsbereich 372+8 breit), links der Erklärtext.
 const BOARD_MARGINS_TUTORIAL: Array = [LEFT_UI, 56.0, 380.0, 130.0]
+## Lektion 1: über der Aktionsleiste bleibt Platz für die Hinweistafel, kein Hafenschild liegt darunter.
+const BOARD_MARGINS_LESSON1: Array = [LEFT_UI, 40.0, 12.0, 240.0]
 ## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
 ## in der Partie links unter der Spielerspalte, im Tutorial rechts (links steht dort der Erklärtext).
 const DICE_REST := Vector2(130.0, 150.0)
-const DICE_REST_TUTORIAL := Vector2(-170.0, 160.0)
 ## Unterer Rand: links die Hand (12..12+HAND_W), rechts daneben die Aktionsleiste (BAR_TOP..BAR_BOTTOM),
 ## darunter der Tastenhinweis (-30..-4).
 const BAR_TOP := -126.0
@@ -62,9 +63,7 @@ const DEV_SLOTS := 2
 const TOAST_ERROR := Color("#8a4630")
 const TOAST_INFO := Color("#7a5a32")
 
-## Tutorial: Hinweis als Tafel links unter den Spielern (lange Erklärtexte) statt als Band oben.
-var prompt_in_column := false
-## Tutorial: Dialoge rechts oben (dort ist im Tutorial Platz) statt unten mittig.
+## Anleitung, Lektion 2: Dialoge rechts oben statt unten mittig.
 var dialogs_right := false
 
 var _players_row: Control
@@ -83,8 +82,6 @@ var _tile_sigs: Array = []
 var _game = null
 var _player_count := 0
 var _active := -1
-var _prompt_band: CenterContainer
-var _prompt_panel: PanelContainer
 var _prompt: Label
 ## Kleiner seit Mattis 18.12. (vorher 5 Zeilen à 26 px, 310 breit, Schrift 15); Schrift = Mindestgröße bei 720p.
 const LOG_LINES := 4
@@ -191,25 +188,9 @@ func _ready() -> void:
 	add_child(_players_row)
 
 	# Hinweisband oben über dem Brett (was jetzt zu tun ist).
-	_prompt_band = CenterContainer.new()
-	_prompt_band.anchor_right = 1.0
-	_prompt_band.offset_left = BOARD_MARGINS[0]
-	_prompt_band.offset_right = -12
-	_prompt_band.offset_top = 8
-	_prompt_band.offset_bottom = 44
-	_prompt_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_prompt_band)
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.add_theme_stylebox_override("panel", UITheme.ribbon_box())
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt = Label.new()
-	_prompt.add_theme_font_override("font", UITheme.font_bold())
-	_prompt.add_theme_font_size_override("font_size", UITheme.fs(18))
-	_prompt.add_theme_color_override("font_color", UITheme.INK)
-	_prompt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_panel.add_child(_prompt)
-	_prompt_band.add_child(_prompt_panel)
+	_prompt.visible = false
+	add_child(_prompt)
 
 	# Protokoll: fünf Zeilen auf einem Band oben rechts, je Zeile das Wappen des Volks; feste Größe (Zeilen werden
 	# gekürzt, der volle Text steht im Verlauf). Neue Zeilen warten, bis die älteste LOG_MIN_SECONDS sichtbar war.
@@ -507,7 +488,6 @@ func update_players(game) -> void:
 		if before.size() > 4 and int(sig[4]) > int(before[4]):
 			_pulse_vp(tile)
 	_update_card_counts()
-	_place_column_prompt()
 
 ## Kartenzahl auf dem Kartenrücken jeder Tafel: ändert sich bei jeder ankommenden Karte, darum ohne Neuaufbau.
 func _update_card_counts() -> void:
@@ -829,12 +809,7 @@ func private_cards_shown() -> bool:
 func set_prompt(text: String) -> void:
 	_prompt.text = text
 	# Die feste Aufforderungszeile oben ist weg (Mattis 18.12.); der Text bleibt für Tests und Vorlesen.
-	# Wichtige Hinweise zeigt cue() kurz als Band. Nur das Tutorial behält seine Tafel in der Spalte.
-	_prompt_panel.visible = text != "" and prompt_in_column
-	if prompt_in_column and _prompt_band == null:
-		# Tafel in der Spalte: auf die umbrochene Größe zurück (ein Control schrumpft nicht von selbst).
-		_prompt_panel.reset_size()
-
+	# Wichtige Hinweise zeigt cue() kurz als Band, die Anleitung hat eine eigene Tafel (coach.gd).
 
 func set_hint(text: String) -> void:
 	_hint.text = text
@@ -1036,28 +1011,6 @@ func close_history() -> void:
 	_history_scroll = null
 
 
-## Tutorial: Hinweis als Tafel links unter der Spielerspalte (lange Erklärtexte).
-func _place_column_prompt() -> void:
-	if not prompt_in_column:
-		return
-	if _prompt_band != null:
-		remove_child(_prompt_band)
-		_prompt_band.remove_child(_prompt_panel)
-		_prompt_band.queue_free()
-		_prompt_band = null
-		add_child(_prompt_panel)
-		move_child(_prompt_panel, 1)
-		_prompt_panel.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(12, 8)))
-		_prompt.add_theme_color_override("font_color", UITheme.PARCHMENT)
-		_prompt.add_theme_font_override("font", UITheme.font_body())
-		_prompt.add_theme_font_size_override("font_size", UITheme.fs(16))  # lange Erklärtexte (bis ~270 Zeichen) enden über der Hand
-		_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_prompt.custom_minimum_size = Vector2(TILE.x - 24, 0)
-	_prompt_panel.reset_size()
-	_prompt_panel.position = COLUMN_POS + Vector2(0, maxi(_player_count, 1) * (TILE.y + TILE_GAP) + 4)
-
-
 func hide_toast() -> void:
 	_toast.stop()
 
@@ -1079,6 +1032,7 @@ func show_roll(sum: int, anchor := Callable(), seconds := 1.0, storm := true) ->
 ## Hinweis zum Würfeln groß unter den schwebenden Würfeln; anchor liefert den Bildpunkt (BoardView.dice_call_pos).
 ## kind gesetzt (Controller-Typ): Die Taste vor dem Doppelpunkt („Enter: Würfeln“) erscheint als Tastenbild.
 func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
+	text = tr(text)  # vor dem Zerlegen: „Würfeln“ allein steht nicht in der Tabelle
 	_dice_call_full = text
 	var glyph := _dice_call.get_node_or_null("Glyph")
 	if glyph != null:
@@ -1252,6 +1206,9 @@ func set_action(widget: Control, bar := false) -> bool:
 		# Unten rechts: dort liegt meist Meer, die Inselmitte bleibt frei.
 		widget.size_flags_horizontal = Control.SIZE_SHRINK_END if not dialogs_right else Control.SIZE_FILL
 	(_bar_area if bar else _action_area).add_child(widget)
+	# Noch einmal mit Inhalt: Folgt im selben Bild ein gleich großes Fenster, meldet der Container keine neue
+	# Mindestgröße, und das Fenster läge unter dem Bildrand.
+	_place_action_area()
 	return not bar
 
 

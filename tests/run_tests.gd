@@ -2230,7 +2230,7 @@ func test_hud_cleanup() -> void:
 	hud.show_hand(g, 0)
 	eq(hud._hand_dev.get_child_count(), Hud.DEV_SLOTS, "eine Karte + ein Platz")
 	hud.set_prompt("Spieler: Bauen, handeln – dann Zug beenden.")
-	check(not hud._prompt_panel.visible, "keine feste Aufforderungszeile oben")
+	check(not hud._prompt.visible, "keine feste Aufforderungszeile oben")
 	eq(hud._prompt.text, "Spieler: Bauen, handeln – dann Zug beenden.", "Text bleibt für Tests/Vorlesen")
 	hud.cue("Setze deine erste Siedlung.", 0)
 	eq(hud.cue_text(), "Setze deine erste Siedlung.", "Hinweis als Band")
@@ -2898,7 +2898,7 @@ func test_palette_contrast() -> void:
 	for id in data.peoples:
 		check(str(data.peoples[id].get("color_name", "")) != "", "%s: Farbname in balance.json" % id)
 	var tut := FileAccess.get_file_as_string("res://scripts/game/tutorial.gd")
-	check(tut.contains("color_name") and not tut.contains("(Farbe Orange)"), "Tutorial nennt die Volksfarbe aus balance.json")
+	check(not tut.contains("(Farbe Orange)"), "Tutorial nennt keine fest verdrahtete Volksfarbe")
 
 
 ## Fester Stil Low-Poly (Mattis, 16.12.): facettierte Flächen, wenige Büsche, kein Tilt-Shift, warmes tiefes
@@ -4156,6 +4156,27 @@ func test_hint_text() -> void:
 	eq(ControllerType.hint_text("pro", "z. B. +3 von jedem Rohstoff"), "z. B. +3 von jedem Rohstoff", "Fließtext bleibt")
 	eq(ControllerType.hint_text("keyboard", "Die Würfel schweben – drücke A. Dann z. B. bauen."), "Die Würfel schweben – drücke Enter. Dann z. B. bauen.", "Satzende und z. B.")
 	eq(ControllerType.hint_text("pro", "+ oder B: weiter · X / F8: Testhilfen"), "+ oder B: weiter · Y / F8: Testhilfen", "Pro: + und X")
+	# Englisch: Der Artikel „A“ ist keine Taste, solange der deutsche Text keine nennt.
+	var before := TranslationServer.get_locale()
+	load("res://scripts/core/i18n.gd").apply("en")
+	eq(ControllerType.hint_text("keyboard", "Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag."),
+		"A city replaces a settlement: 2 victory points and double yield.", "englischer Artikel bleibt")
+	eq(ControllerType.hint_text("keyboard", "A: Würfeln"), "Enter: Roll", "Taste wird auch auf Englisch ersetzt")
+	TranslationServer.set_locale(before)
+
+
+## Hinweistafel der Anleitung (coach.gd): neben der Stelle, ganz im Bild, nie über belegten Flächen.
+func test_coach_place() -> void:
+	var Coach = load("res://scripts/ui/coach.gd")
+	for screen in [Vector2(1280, 720), Vector2(1280, 800), Vector2(1720, 720), Vector2(1024, 576)]:
+		for sz in [Vector2(348, 90), Vector2(444, 190)]:
+			var hand := Rect2(12, screen.y - 126, 414, 92)
+			for at in [Rect2(500, screen.y - 120, 85, 68), Rect2(screen.x - 130, screen.y - 120, 120, 68), hand, Rect2(10, 10, 236, 94), Rect2()]:
+				var r := Rect2(Coach.choose_place(sz, at, [hand], [], screen), sz)
+				check(Rect2(Vector2.ZERO, screen).encloses(r), "Tafel im Bild (%s, %s)" % [screen, at])
+				check(not r.intersects(hand) and not (at.has_area() and r.intersects(at)), "Tafel verdeckt nichts (%s, %s)" % [screen, at])
+
+
 	# Tastenbilder statt Text: Zerlegung der Grundschreibweise in Tasten und Wörter.
 	var pairs: Array = ControllerType.hint_pairs(t)
 	eq(pairs.size(), 5, "fünf Hinweise")

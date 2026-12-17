@@ -243,15 +243,22 @@ static func button_text(kind: String, cmd: StringName) -> String:
 ## „A: setzen · +: Pause“ -> „Enter: setzen · Tab: Pause“.
 static func hint_text(kind: String, text: String) -> String:
 	# Erst übersetzen (die Tastennamen A/B/X/Y/+/LB/RB bleiben gleich), dann Tasten des Geräts einsetzen.
+	var src := text
 	text = String(TranslationServer.translate(text))
 	if _hint_re == null:
 		_hint_re = RegEx.create_from_string("(?<![\\wÄÖÜäöüß+])(?<!z\\. )(Stick/Kreuz|Stick/D-pad|LB/RB|LT|RT|A|B|X|Y|\\+)(?=[\\s:,·)]|\\.(?:\\s|$)|$)")
 	var re := _hint_re
 	var map := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom", "Stick/Kreuz": &"move", "Stick/D-pad": &"move",
 		"LT": &"lt", "RT": &"rt"}
+	# Nur Tasten, die schon der deutsche Text nennt: sonst würde der englische Artikel „A“ zur Taste.
+	var named := {}
+	for m in re.search_all(src):
+		named[map[m.get_string(1)]] = true
 	var out := ""
 	var at := 0
 	for m in re.search_all(text):
+		if not named.has(map[m.get_string(1)]):
+			continue
 		out += text.substr(at, m.get_start() - at) + button_text(kind, map[m.get_string(1)])
 		at = m.get_end()
 	return out + text.substr(at)
