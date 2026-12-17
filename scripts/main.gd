@@ -15,6 +15,8 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const MenuBackdrop = preload("res://scripts/ui/menu_backdrop.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
+## Schnelles Spiel: so viele Computer (Mittel) neben dem einen Menschen.
+const QUICK_OPPONENTS := 3
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
@@ -154,6 +156,9 @@ func _show_menu() -> void:
 	menu.play_requested.connect(func():
 		settings = menu.settings
 		_show_lobby.call_deferred())
+	menu.quick_requested.connect(func(device: int):
+		settings = menu.settings
+		start_quick_game.call_deferred(device))
 	menu.tutorial_requested.connect(func():
 		settings = menu.settings
 		_start_tutorial.call_deferred())
@@ -186,6 +191,21 @@ func _show_lobby() -> void:
 		v.people = people
 		v.board = lobby.get_options().board
 		start_test_game.call_deferred(device, v))
+
+
+## Schnelles Spiel: echte Partie (wird gespeichert, keine Testhilfen) für ein Gerät gegen 3 Computer
+## der Stufe Mittel auf dem Standardbrett; Volk zufällig, Name wie zuletzt in der Testpartie.
+func start_quick_game(device: int) -> void:
+	var values := {"mode": "bots", "opponents": QUICK_OPPONENTS, "people": "", "board": "standard",
+		"name": str(MainMenu.test_values.get("name", ""))}
+	var built: Array = TestSetup.build(device, values)
+	for s in built[0]:
+		if s.bot:
+			s["level"] = "medium"
+	var options: Dictionary = built[1]
+	options.test = false
+	options.hold_to_show = bool(settings.get("hold_to_show", false))
+	_start_game(built[0], options)
 
 
 ## Testpartie: ein Gerät gegen Computer (oder reihum für alle); nach dem Ende zurück ins Hauptmenü.

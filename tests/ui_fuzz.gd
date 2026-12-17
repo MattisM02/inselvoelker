@@ -118,10 +118,10 @@ func _ready() -> void:
 		SaveSlots.delete(sl)
 	_main.saves_dir = _save_dir
 	add_child(_main)
-	# Hauptmenü -> Optionen durchblättern -> Tutorial komplett -> leere Lobby: B zurück ins Menü -> Spielen.
+	# Hauptmenü (Spielen, Schnelles Spiel, Anleitung, Optionen …) -> Optionen durchblättern -> Tutorial komplett -> leere Lobby: B zurück ins Menü -> Spielen.
 	_lobby_script.append_array([
 		"wait:menu", "shot:menu",
-		&"down", &"down", &"accept", "check:options_open", "shot:options",
+		&"down", &"down", &"down", &"accept", "check:options_open", "shot:options",
 		&"right", &"left", &"down", &"down", &"accept", &"accept", &"down", &"right", &"left", &"back",
 		"check:options_closed",
 		&"up", &"accept", "wait:tutorial", "tutorial",

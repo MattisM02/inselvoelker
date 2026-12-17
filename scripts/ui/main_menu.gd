@@ -1,5 +1,6 @@
 extends Control
-## Titel und Hauptmenü (Designkonzept v2): Schriftzug, Knöpfe Spielen · Anleitung · Optionen · Testpartie.
+## Titel und Hauptmenü (Designkonzept v2): Schriftzug, Knöpfe Spielen · Schnelles Spiel · Anleitung ·
+## Optionen · Testpartie. Schnelles Spiel: sofort gegen 3 Computer (Mittel) auf dem Standardbrett.
 ## Testpartie: ein Gerät allein gegen Computergegner, zu zweit an einem Gerät oder reihum für alle Plätze
 ## (test_setup.gd); „Zu zweit an einem Controller“ öffnet dieselbe Tafel im Modus „duo“.
 ## Beenden steht unter Optionen. Fokus startet auf „Spielen“: Spielen ist ein einziger Tastendruck.
@@ -7,6 +8,8 @@ extends Control
 ## Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
 
 signal play_requested
+## Schnelles Spiel: Gerät, das gewählt hat.
+signal quick_requested(device: int)
 signal tutorial_requested
 signal quit_requested
 ## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
@@ -31,6 +34,7 @@ const CreditsView = preload("res://scripts/ui/credits_view.gd")
 const ITEMS: Array = [
 	{"id": "continue", "text": "Fortsetzen"},
 	{"id": "play", "text": "Spielen"},
+	{"id": "quick", "text": "Schnelles Spiel"},
 	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
 	{"id": "options", "text": "Optionen"},
@@ -41,6 +45,8 @@ const ITEMS: Array = [
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
 const PAGE_SHIFT := 40.0
+## Ab so vielen Einträgen (mit Spielständen) wird das Menü enger, damit es bei 1280×720 ganz ins Bild passt.
+const COMPACT_FROM := 8
 
 var settings: Dictionary = Settings.defaults()
 ## Pfad für die Optionen; leer = nicht speichern (Tests).
@@ -107,8 +113,9 @@ func _build_ui() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 64)
 	margin.add_theme_constant_override("margin_right", 64)
-	margin.add_theme_constant_override("margin_top", 40)
-	margin.add_theme_constant_override("margin_bottom", 36)
+	var compact := items().size() >= COMPACT_FROM
+	margin.add_theme_constant_override("margin_top", 18 if compact else 40)
+	margin.add_theme_constant_override("margin_bottom", 26 if compact else 36)
 	add_child(margin)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 6)
@@ -117,7 +124,7 @@ func _build_ui() -> void:
 	_title_box = VBoxContainer.new()
 	_title_box.add_theme_constant_override("separation", 2)
 	root.add_child(_title_box)
-	var title := UITheme.title_label("Inselvölker", 72)
+	var title := UITheme.title_label("Inselvölker", 54 if compact else 72)
 	title.add_theme_constant_override("outline_size", 14)
 	_title_box.add_child(title)
 	var ribbon := CenterContainer.new()
@@ -139,11 +146,13 @@ func _build_ui() -> void:
 	root.add_child(_center)
 
 	_main_box = VBoxContainer.new()
-	_main_box.add_theme_constant_override("separation", 14)
+	_main_box.add_theme_constant_override("separation", 5 if compact else 14)
 	_items = items()
 	for it in _items:
 		var b = WoodButton.new()
 		b.setup(it.id, it.text)
+		if compact:
+			b.custom_minimum_size.y = 42.0
 		_main_box.add_child(b)
 		_buttons.append(b)
 
@@ -215,6 +224,8 @@ func _on_main_choice(id: String) -> void:
 	match id:
 		"play":
 			play_requested.emit()
+		"quick":
+			quick_requested.emit(_last_device)
 		"tutorial":
 			tutorial_requested.emit()
 		"options":
