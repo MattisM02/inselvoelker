@@ -19,6 +19,7 @@ var failed := 0
 func _ready() -> void:
 	var saves := TestSaves.isolate("layout_test_saves")
 	router = get_tree().root.get_node("InputRouter")
+	await test_options_fit()
 	await test_main_menu()
 	await test_lobby()
 	await test_game()
@@ -284,3 +285,36 @@ func test_game() -> void:
 	remove_child(gs)
 	gs.free()
 	await frames(2)
+
+
+## Alle Optionsseiten passen mit Fußzeile ins Bild, die gewählte Zeile ist immer ganz zu sehen und kein Text
+## ragt über den Rahmen. Nur im Szenenbaum aussagekräftig: Erst dort gelten Schrift und Bildhöhe.
+func test_options_fit() -> void:
+	const OptionsList = preload("res://scripts/ui/options_list.gd")
+	const UITheme = preload("res://scripts/ui/ui_theme.gd")
+	var keep := UITheme.text_scale
+	for scale in [1.0, 1.3]:
+		UITheme.text_scale = scale
+		for h in [576, 720, 800]:
+			var vp := SubViewport.new()
+			vp.size = Vector2i(1280, h)
+			add_child(vp)
+			var o = OptionsList.new()
+			o.theme = UITheme.make_theme()
+			o.save_path = ""
+			o.show_credits = true
+			o.setup({})
+			vp.add_child(o)
+			for p in ["main", "display", "keys"]:
+				o._open_page(p)
+				for k in o.rows.size():
+					o._index = k
+					o._render()
+					await frames(1)
+					check(k >= o._first and k < o._first + o._list.get_child_count(), "%s: Zeile %d sichtbar" % [p, k])
+					var need: Vector2 = o.get_combined_minimum_size()
+					check(need.y + OptionsList.OUTER_SPACE <= h, "%s bei %d Zeilen, Schrift %.1f: passt (%.0f)" % [p, h, scale, need.y + OptionsList.OUTER_SPACE])
+					check(need.x <= 620.0, "%s: kein Text ragt über den Rahmen (%.0f)" % [p, need.x])
+			vp.queue_free()
+			await frames(1)
+	UITheme.text_scale = keep

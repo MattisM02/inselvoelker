@@ -82,7 +82,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_options_fit", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
@@ -2960,40 +2960,6 @@ func test_save_slots_hints() -> void:
 	v.infos[1] = {"slot": 2, "status": "ok"}
 	eq(cmds.call(), [&"accept", &"x", &"back"], "Spielstand: laden, löschen, zurück")
 	v.free()
-
-
-## Optionen passen mit Fußzeile ganz ins Bild, auch bei UI-Größe 125 % (576 Zeilen) und Schriftgröße 130 %.
-func test_options_fit() -> void:
-	const UITheme = preload("res://scripts/ui/ui_theme.gd")
-	var keep := UITheme.text_scale
-	for scale in [1.0, 1.3]:
-		UITheme.text_scale = scale
-		for h in [576, 720, 800]:
-			var vp := SubViewport.new()
-			vp.size = Vector2i(1280, h)
-			get_root().add_child(vp)
-			var o = OptionsList.new()
-			o.theme = UITheme.make_theme()
-			o.save_path = ""
-			o.show_credits = true
-			o.setup({})
-			vp.add_child(o)
-			for p in ["main", "display", "keys"]:
-				o._open_page(p)
-				for k in o.rows.size():
-					o._index = k
-					o._render()
-					# Alte Zeilen bleiben bis zum Ende des Bildes (Mausziele); hier läuft kein Bild, also selbst aufräumen.
-					for c in o._list.get_children():
-						if c.is_queued_for_deletion():
-							c.free()
-					var first: int = o._first
-					check(k >= first and k < first + o._list.get_child_count(), "%s: Zeile %d sichtbar" % [p, k])
-				var need: float = o.get_combined_minimum_size().y + OptionsList.OUTER_SPACE
-				check(need <= h, "%s bei %d Zeilen, Schrift %.1f: passt (%.0f)" % [p, h, scale, need])
-				check(o.get_combined_minimum_size().x <= 620.0, "%s: kein Text ragt über den Rahmen" % p)
-			vp.free()
-	UITheme.text_scale = keep
 
 
 ## Fester Stil Low-Poly (Mattis, 16.12.): facettierte Flächen, wenige Büsche, kein Tilt-Shift, warmes tiefes
