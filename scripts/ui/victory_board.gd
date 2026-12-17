@@ -18,10 +18,16 @@ const BUTTONS := {"rematch": "Revanche", "lobby": "Lobby", "menu": "Hauptmenü"}
 const BUTTON_SIZE := Vector2(216, 50)
 ## Höchstens so viele neue Erfolge mit Namen, der Rest als Zahl.
 const MAX_UNLOCKED := 2
+## Punkte hochzählen: Wartezeit, dann Sekunden je Spalte.
+const COUNT_DELAY := 0.35
+const COUNT_COLUMN := 0.28
 
 ## Knöpfe in Anzeigereihenfolge; leer ohne choices.
 var buttons: Array = []
 var _index := 0
+## Zahlen der Punktetabelle, je Spieler {values: Array, labels: Array} in der Reihenfolge von KEYS.
+var _rows: Array = []
+var _counted := 0
 
 
 ## Überschrift und Untertitel: {title, text, lost}. humans = Plätze der Menschen; gewinnt ein Computer gegen
@@ -58,7 +64,7 @@ static func headline(game, winner: int, humans: Array) -> Dictionary:
 
 
 ## breakdown(p) liefert die Punkte je Quelle (Hud.vp_breakdown). stats = {rolls, gained, vp}, darf fehlen.
-## opts = {humans: Array, choices: Array, unlocked: Array (Kennungen neuer Erfolge)}.
+## opts = {humans: Array, choices: Array, unlocked: Array (Kennungen neuer Erfolge), count_up: bool}.
 func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dictionary) -> void:
 	add_theme_constant_override("separation", 8)
 	alignment = BoxContainer.ALIGNMENT_CENTER
@@ -69,6 +75,8 @@ func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dict
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(l)
 	add_child(_table(game, winner, breakdown))
+	if opts.get("count_up", false):
+		tree_entered.connect(_count_up, CONNECT_ONE_SHOT)
 	var charts := _charts(game, stats)
 	if charts != null:
 		add_child(charts)
@@ -148,6 +156,8 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		who.add_child(n)
 		grid.add_child(who)
 		var b: Dictionary = breakdown.call(p.index)
+		var row := {"values": [], "labels": []}
+		_rows.append(row)
 		for k in KEYS:
 			var v := int(b[k])
 			var total := k == "total"
@@ -157,8 +167,39 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			if total:
 				l.add_theme_font_override("font", UITheme.font_bold())
+			row.values.append(v)
+			row.labels.append(l)
 			grid.add_child(l)
 	return grid
+
+
+## Spalte für Spalte hochzählen, die Summe wächst mit. Nur Text in festen Spalten: nichts verschiebt sich,
+## und die Knöpfe lassen sich dabei schon bedienen.
+func _count_up() -> void:
+	show_points(0.0)
+	var columns := KEYS.size() - 1
+	var tw := create_tween()
+	tw.tween_interval(COUNT_DELAY)
+	tw.tween_method(show_points, 0.0, float(columns), columns * COUNT_COLUMN)
+
+
+## Stand des Hochzählens: at = Zahl der schon gezählten Spalten (mit Nachkommastelle in der laufenden).
+func show_points(at: float) -> void:
+	var columns := KEYS.size() - 1
+	for row in _rows:
+		var sum := 0
+		for i in columns:
+			var v: int = row.values[i]
+			var part := clampf(at - i, 0.0, 1.0)
+			var shown := ceili(v * part - 0.001)
+			sum += shown
+			row.labels[i].text = "" if part <= 0.0 else (str(shown) if v > 0 else "–")
+		row.labels[columns].text = str(row.values[columns] if at >= columns else sum)
+	if int(at) > _counted:
+		_counted = int(at)
+		var audio := get_node_or_null("/root/Audio") if is_inside_tree() else null  # fehlt in Skript-Tests ohne Autoloads
+		if audio != null:
+			audio.play("card_gain", -12.0, 0.9 + 0.08 * _counted)
 
 
 func _charts(game, stats: Dictionary) -> Control:
@@ -244,7 +285,7 @@ class VpChart extends Control:
 		for i in n:
 			var c: Color = game.players[i].color()
 			# Dunkle Volksfarben (Weinrot, Königsblau) auf dem dunklen Holz anheben.
-			colors.append(c.lerp(Color.WHITE, clampf(0.62 - c.get_luminance(), 0.0, 0.5)))
+			colors.append(Color.from_hsv(c.h, minf(c.s, 0.72), maxf(c.v, 0.88)))
 			ends.append([_y(int(vp[-1][i + 1])), i])
 		# Medaillons am Linienende von oben nach unten, ohne Überlappung.
 		ends.sort_custom(func(a, b): return a[0] < b[0])
