@@ -5,7 +5,7 @@ extends PanelContainer
 ## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen], have := [5 Mengen, Bestand; fehlende werden markiert],
 ## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false,
 ## block := "" (Kurzgrund auf der Schaltfläche, wenn sie nicht an Rohstoffen scheitert, z. B. „kein Platz“)}.
-## Über den Schaltflächen steht zur gewählten der Name, bei gesperrten kurz der Grund.
+## Name und Sperrgrund der gewählten stehen im Tooltip (die Textzeile über den Knöpfen ist ausgeblendet).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
@@ -43,9 +43,15 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(box)
+	# Titel und Hinweiszeile (z. B. „Handeln · Bank, Hafen oder Mitspieler“) stehen nicht mehr sichtbar über den
+	# Knöpfen (Mattis 18.12.): die Knöpfe sitzen mittig in der Leiste, die Bedeutung tragen Symbol, Kosten und
+	# Tooltip. Die Labels bleiben (unsichtbar) für Tests und Vorlesen.
 	var top := HBoxContainer.new()
+	top.name = "HeadRow"
 	top.add_theme_constant_override("separation", 10)
+	top.visible = false
 	box.add_child(top)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
@@ -102,7 +108,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	var primary: bool = it.get("primary", false)
 	var cell := PanelContainer.new()
 	cell.custom_minimum_size = TILE_PRIMARY if primary else (TILE_COMPACT if it.get("compact", false) else TILE)
-	cell.tooltip_text = str(it.get("text", ""))
+	cell.tooltip_text = _tooltip(it)
 	var stack := Control.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(stack)
@@ -221,6 +227,17 @@ func _update_hint() -> void:
 			hint += "  ·  " + extra
 	_hint.text = hint
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT if cur.get("enabled", true) else UITheme.PARCHMENT_DIM)  # gesperrt: gedämpft, ohne Rot
+
+
+## Tooltip einer Schaltfläche: Name, dazu Hinweis bzw. bei gesperrten der Grund (früher die Zeile über der Leiste).
+static func _tooltip(it: Dictionary) -> String:
+	var t := str(it.get("text", ""))
+	var extra := str(it.get("hint", ""))
+	if not it.get("enabled", true) and str(it.get("reason", "")) != "":
+		extra = str(it.reason)
+	# Teile einzeln übersetzen: die zusammengesetzte Zeile steht nicht in der Tabelle.
+	var tt := str(TranslationServer.translate(t))
+	return tt if extra == "" else "%s\n%s" % [tt, TranslationServer.translate(extra)]
 
 
 ## Schaltfläche einer Aktion (UI-Kit): gewählt Goldrand mit Schein, gesperrt matt, sonst Holz mit Messing.

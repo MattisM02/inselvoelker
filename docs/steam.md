@@ -68,6 +68,29 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
   Gast mit Tastatur. Erwartung: jeder Gast-Controller bekommt in der Lobby einen eigenen Platz, Zwischenbildschirme
   lassen sich nur mit dem eigenen Controller bestätigen.
 
+## Speicherort und Steam Cloud
+
+- Speicherort (ohne Umlaut, seit 18.12.2026, **nach Veröffentlichung nicht mehr ändern**):
+  Windows `%APPDATA%\Inselvoelker`, Linux `~/.local/share/Inselvoelker` (Godot: `user://`, festgelegt in
+  `project.godot` mit `custom_user_dir_name`).
+- Dateien aus dem früheren Ordner `%APPDATA%\Godot\app_userdata\Inselvölker` kopiert das Spiel beim Start
+  (`scripts/platform/user_files.gd`); die alten bleiben liegen.
+- Steamworks → Anwendung → Steam Cloud → Auto-Cloud, kein Code nötig. Kontingent-Vorschlag: 1 MB und 20 Dateien
+  je Nutzer (ein Spielstand hat höchstens rund 12 KB). Wurzelpfade:
+
+| Wurzel (Root) | Unterordner | Muster | Betriebssystem | Rekursiv |
+| --- | --- | --- | --- | --- |
+| WinAppDataRoaming | Inselvoelker/saves | slot_*.json | alle | nein |
+| WinAppDataRoaming | Inselvoelker | achievements.cfg | alle | nein |
+| WinAppDataRoaming | Inselvoelker | spielernamen.json | alle | nein |
+
+- Nur falls es einen eigenen Linux-Build gibt: Root-Override WinAppDataRoaming → LinuxXdgDataHome für Linux, gleicher
+  Unterordner. Das Steam Deck mit Proton nutzt die Windows-Pfade.
+- Nicht in die Cloud: `settings.cfg` (Auflösung und Grafik gehören zum Gerät), `umzug.cfg`, `*.bak`, `*.tmp`, `logs`,
+  Shader-Zwischenspeicher. Das Muster `slot_*.json` schließt `.bak` und `.tmp` aus.
+- Prüfen vor Veröffentlichung: auf PC A speichern, beenden, auf PC B starten, Spielstand laden. Die Namen der Wurzeln
+  im Steamworks-Formular gegenprüfen.
+
 ## Windows-Export
 
 - `powershell -ExecutionPolicy Bypass -File tools\export_windows.ps1` (lädt fehlende Exportvorlagen mit
@@ -111,6 +134,7 @@ Noch offen (Mattis):
       Library Hero 3840 × 1240, Logo), Trailer (empfohlen).
 - [ ] Erfolge in Steamworks anlegen (Liste oben). Symbole liegen bereit: `store/achievements/<API-Name>.png`
       (farbig) und `<API-Name>_locked.png` (grau), je 256 × 256, Übersicht `store/achievements/kontaktbogen.png`.
+- [ ] Steam Cloud einschalten und die Pfade oben eintragen (Abschnitt „Speicherort und Steam Cloud“).
 - [ ] Depot hochladen (SteamPipe, `steamcmd` mit `builds/windows/`), Startoption `Inselvoelker.exe`.
 - [ ] Systemanforderungen eintragen (Vorschlag: Windows 10 64 Bit, 4 GB RAM, Grafik mit DirectX 12 oder Vulkan,
       1 GB Speicher).

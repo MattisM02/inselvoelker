@@ -10,6 +10,7 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 
 const STORM_RED := Color("#b3261e")
 ## Linker Rand des Brettbereichs (rechts der Spielerleiste), falls die HUD nichts Genaueres liefert.
@@ -93,6 +94,31 @@ static func _crest(game, p: int, px: float) -> Control:
 	return sym
 
 
+## Ereignis-Band (scripts/ui/event_ribbon.gd) in Farbe col; läuft über update() (step).
+func _ribbon(col: Color, title: String, text: String) -> Control:
+	var r := EventRibbon.new()
+	r.reduced = fx.reduced()
+	r.accent = col
+	r.title = title
+	r.text = text
+	return r
+
+
+## Randlose Fläche unter Tafeln: dunkles Holz, große Rundung, weicher brauner Schatten (keine Kontur).
+static func _soft_box() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(UiTheme.WOOD_DARK, 0.9)
+	sb.set_corner_radius_all(22)
+	sb.shadow_color = Color(UiTheme.WOOD_DARK, 0.35)
+	sb.shadow_size = 18
+	sb.shadow_offset = Vector2(0, 6)
+	sb.content_margin_left = 28
+	sb.content_margin_right = 28
+	sb.content_margin_top = 34
+	sb.content_margin_bottom = 16
+	return sb
+
+
 func _panel(border: Color, width := 4) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -109,19 +135,11 @@ func show_who(p: int, ai: bool, order_roll := false) -> void:
 		return
 	_count("who")
 	_who_player = p
-	var col: Color = fx._color(p)
-	var panel := _panel(col, 5)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	panel.add_child(row)
-	row.add_child(_crest(fx.game, p, 64.0))
-	var col_box := VBoxContainer.new()
-	col_box.add_theme_constant_override("separation", -4)
-	col_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(col_box)
-	col_box.add_child(_title_label(fx._name(p), 34, col.lightened(0.35)))
-	var what := "würfelt um die Reihenfolge" if order_roll else "würfelt"
-	col_box.add_child(_title_label(("Computer " + what) if ai else what, 22, UiTheme.PARCHMENT))
+	# Ereignis-Band in Volksfarbe mit Wappen statt Kasten (Mattis 18.12.).
+	var panel := _ribbon(fx._color(p), fx._name(p), ("Computer " if ai else "") + ("würfelt um die Reihenfolge" if order_roll else "würfelt"))
+	if fx.game != null:
+		panel.emblem = Crest.texture(fx.game.players[p].people_id)
+	panel.play(1000000.0, 0.15, 0.2)
 	_root().add_child(panel)
 	_who = panel
 	panel.scale = Vector2.ONE * 0.8
@@ -281,14 +299,24 @@ func show_storm_table(discards: Dictionary, confirm_kind: String, auto_secs: flo
 
 func _show_table(title: String, border: Color, rows: Array, note: String, confirm_kind: String, auto_secs: float) -> void:
 	hide_table()
-	var panel := _panel(border, 5)
+	# Kein Kasten mehr: oben ein Ereignis-Band mit Titel, darunter eine randlose, weich auslaufende Holzfläche
+	# mit den Zeilen; das Band liegt über ihrer Oberkante.
+	var panel := VBoxContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_constant_override("separation", -22)
+	var head := _ribbon(border, title, "")
+	head.emblem_symbol = "sturm" if border == STORM_RED else "karten"
+	head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	head.z_index = 1
+	head.play(1000000.0, 0.15, 0.2)
+	panel.add_child(head)
+	var body := PanelContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_stylebox_override("panel", _soft_box())
+	panel.add_child(body)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
-	panel.add_child(col)
-	var t := _title_label(title, 34, border.lightened(0.25))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(t)
+	body.add_child(col)
 	for row in rows:
 		var p := int(row.player)
 		var line := HBoxContainer.new()
@@ -388,6 +416,7 @@ func hide_table() -> void:
 ## Läuft im Takt von fx; gibt true zurück, wenn die Tafel gerade von selbst bestätigt werden soll.
 func update(delta: float) -> bool:
 	if is_instance_valid(_who):
+		_who.step(delta)
 		_who.scale = _who.scale.lerp(Vector2.ONE * float(_who.get_meta("fit", 1.0)), 0.2)
 		_place_top(_who, PIN_Y + 4.0)
 	if is_instance_valid(_pin):
@@ -399,6 +428,7 @@ func update(delta: float) -> bool:
 			n.panel.size = sz
 			n.panel.position = at - Vector2(sz.x * 0.5, sz.y + 18.0)
 	if is_instance_valid(_table):
+		_table.get_child(0).step(delta)
 		_table.scale = _table.scale.lerp(Vector2.ONE, 0.2)
 		_center(_table)
 		if _table_auto >= 0.0:
