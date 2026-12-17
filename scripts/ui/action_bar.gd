@@ -274,6 +274,14 @@ func select(id) -> void:
 			return
 
 
+## Platz der Schaltfläche mit dieser id auf dem Bildschirm (leer = nicht da), z. B. für den Ring der Anleitung.
+func cell_rect(id) -> Rect2:
+	for i in mini(_items.size(), _row.get_child_count()):
+		if _items[i].get("id") == id:
+			return (_row.get_child(i) as Control).get_global_rect()
+	return Rect2()
+
+
 func current() -> Dictionary:
 	return _items[_index] if _index >= 0 and _index < _items.size() else {}
 
