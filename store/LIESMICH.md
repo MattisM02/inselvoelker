@@ -22,3 +22,10 @@ Erzeugt mit `python tools/make_store.py` (Pillow). Godot ignoriert den Ordner (`
   Brett-Screenshots (Hafen, Nahansicht) als Stilvorlage; je Format 2 Varianten, Kosten in `assets/credits_log.csv`.
 - **Screenshots:** `tools/stil_shots.tscn` (01), `tools/ui_shots.tscn` (02, 05–08), `tools/fx_shots.tscn` (03, 04),
   jeweils mit `--resolution 1920x1080`.
+
+## Erfolgssymbole (achievements/)
+
+22 Steam-Erfolge, je `<API-Name>.png` (farbig) und `<API-Name>_locked.png` (grau, gesperrt), 256 × 256 PNG.
+Gleicher Holzrahmen und gleiches Licht für alle; Motive in `achievements/quelle/` (Higgsfield, nano_banana_3).
+Übersicht: `achievements/kontaktbogen.png`. Neu bauen (auch App-Symbol `icon.png` und
+`assets/icon/inselvoelker.ico`): `python tools/make_achievements.py`.

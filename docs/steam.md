@@ -91,7 +91,8 @@ Noch offen (Mattis):
 - [ ] Store-Seite: Kurzbeschreibung, lange Beschreibung (Entwurf unten), mind. 5 Screenshots (1920 × 1080),
       Kapselbilder (Header 920 × 430, Small 462 × 174, Main 1232 × 706, Vertical 748 × 896, Library 600 × 900,
       Library Hero 3840 × 1240, Logo), Trailer (empfohlen).
-- [ ] Erfolge mit Symbolen in Steamworks anlegen (Liste oben).
+- [ ] Erfolge in Steamworks anlegen (Liste oben). Symbole liegen bereit: `store/achievements/<API-Name>.png`
+      (farbig) und `<API-Name>_locked.png` (grau), je 256 × 256, Übersicht `store/achievements/kontaktbogen.png`.
 - [ ] Depot hochladen (SteamPipe, `steamcmd` mit `builds/windows/`), Startoption `Inselvoelker.exe`.
 - [ ] Systemanforderungen eintragen (Vorschlag: Windows 10 64 Bit, 4 GB RAM, Grafik mit DirectX 12 oder Vulkan,
       1 GB Speicher).
@@ -100,8 +101,8 @@ Noch offen (Mattis):
 - [ ] „Demnächst verfügbar“-Seite mind. 2 Wochen vor Veröffentlichung live schalten (Pflicht).
 - [ ] Build-Prüfung und Store-Prüfung durch Valve (je ca. 3–5 Werktage).
 - [ ] Code-Signatur der exe (optional, verhindert SmartScreen-Warnung außerhalb von Steam).
-- [ ] Eigenes Programmsymbol für die exe (`icon.ico`, 256 × 256) und `application/icon` im Exportpreset;
-      zurzeit zeigt die exe das Standardsymbol.
+- [x] Eigenes Programmsymbol: `assets/icon/inselvoelker.ico` (16–256 px) als `application/icon` im Exportpreset,
+      `icon.png` (512 px) als Projekt- und Fenstersymbol; erzeugt mit `tools/make_achievements.py`.
 
 ## Store-Texte (Entwurf)
 
