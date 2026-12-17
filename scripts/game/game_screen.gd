@@ -297,12 +297,11 @@ func _start_flight() -> void:
 	# Fast durchsichtig statt unsichtbar: Schrift und Bilder der Oberfläche werden schon jetzt geladen.
 	hud.modulate.a = 0.01
 	_flight = IntroFlight.new()
-	_flight.name = "Flight"
 	add_child(_flight)
 	_flight.done.connect(_advance)
 	_flight.start(view)
 	var row := HBoxContainer.new()
-	row.name = "FlightHint"
+	row.name = "flight_hint"
 	row.theme = hud.theme
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -317,7 +316,7 @@ func _end_flight() -> void:
 	_flight = null
 	f.stop()
 	f.queue_free()
-	_canvas.get_node("FlightHint").queue_free()
+	_canvas.get_node("flight_hint").queue_free()
 	create_tween().tween_property(hud, "modulate:a", 1.0, HUD_FADE)
 
 

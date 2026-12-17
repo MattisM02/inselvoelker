@@ -44,14 +44,14 @@ func start(view) -> void:
 	_view = view
 	var rank := _tile_delays()
 	for c in view._static.get_children():
-		var n := String(c.name)
-		if n.begins_with("SmokeBatch"):
+		var n := String(c.name).to_lower()
+		if n.begins_with("smokebatch"):
 			_hide(c)
 		elif c is MultiMeshInstance3D:
 			_add_multimesh(c.multimesh, rank, TILE_AT, TILE_SPREAD, LAND_R, CHIP_DELAY)
-		elif n.begins_with("Hex"):
+		elif n.begins_with("hex"):
 			_add_part(c, -1, c.transform, TILE_AT + TILE_SPREAD * _rank_at(rank, c.position, INF))
-		elif n.begins_with("Chip"):
+		elif n.begins_with("chip"):
 			_add_part(c, -1, c.transform, TILE_AT + CHIP_DELAY + TILE_SPREAD * _rank_at(rank, c.position, INF))
 	for c in view._pieces_batch.get_children():
 		if c is MultiMeshInstance3D:
