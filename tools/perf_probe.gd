@@ -8,6 +8,7 @@ extends Node
 ##   [--census] (Geometrie und Oberfläche zählen, Draw Calls ohne Schatten/2D vergleichen) [--no-ui]
 
 const Bot = preload("res://scripts/ai/bot.gd")
+const Game = preload("res://scripts/core/game.gd")
 
 var _main: Node
 var _board := "riesig"
@@ -46,7 +47,7 @@ func _ready() -> void:
 			c.visible = false
 	var drive := func():
 		var g = gs.game
-		if Engine.get_process_frames() % 600 == 0:
+		if "--log" in OS.get_cmdline_user_args() and Engine.get_process_frames() % 600 == 0:  # Ausgabe kostet selbst Zeit
 			print("  Modus %s, Phase %d, Zug %d, aktiv %d" % [gs.mode, g.phase, g.turn_number, g.active])
 		match gs.mode:
 			"intro":
@@ -54,6 +55,10 @@ func _ready() -> void:
 				InputRouter.released.emit(gs.intro_device(), &"accept")
 			"board", "rolling", "cover", "summary":
 				_press(&"accept")
+			"yielding":
+				# Nur den Sturm-Hinweis bestätigen; die Ertragsanimation läuft zum Messen ganz durch.
+				if g.phase in [Game.Phase.DISCARD, Game.Phase.MOVE_STORM]:
+					_press(&"accept")
 			"offer":
 				_press(&"back")
 			"widget":
