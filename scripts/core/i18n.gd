@@ -235,10 +235,12 @@ class PatternTranslation:
 			if part.strip_edges() == "" or _is_neutral(part):
 				out.append(part)
 				continue
-			var r := _resolve(part)
+			# Leerraum am Rand (z. B. bei „  ·  “) bleibt erhalten, übersetzt wird der Kern.
+			var core := part.strip_edges()
+			var r := _resolve(core)
 			if r[0] != "":
 				any = true
-				out.append(r[0])
+				out.append(part.replace(core, r[0]))
 			else:
 				out.append(part)
 			if not r[1]:

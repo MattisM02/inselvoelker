@@ -3974,6 +3974,7 @@ func test_i18n() -> void:
 	eq(I18n.english("Ertrag: nichts"), "Yield: nothing", "Bruchstück plus Wort")
 	eq(I18n.english("A: Würfeln · +: Pause"), "A: Roll · +: Pause", "Tastenzeile")
 	eq(I18n.english("Spieler 2"), "Player 2", "Standardname")
+	eq(I18n.english("Y: Name ändern  ·  B: zurück"), "Y: change name  ·  B: back", "Trenner mit doppeltem Leerraum")
 	eq(I18n.english("Ertrag: Spieler 1 – Bergvolk: 1 Getreide, 2 Holz; Computer – Waldläufer: 1 Erz"),
 		"Yield: Player 1 – Highlanders: 1 Grain, 2 Wood; Computer – Rangers: 1 Ore", "Ertragszeile im Protokoll")
 	for t in CreditsView.all_texts():
