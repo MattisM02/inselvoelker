@@ -5,7 +5,9 @@ extends Control
 ## Neues Spiel öffnet zuerst die Tafel „Neues Spiel“ (Controller- und Spielerzahl, new_game_setup.gd), dann die
 ## Lobby. Mitwirkende stehen in den Optionen. Testpartie nur mit Startargument --dev (test_setup.gd).
 ## Fokus startet auf „Neues Spiel“. Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät
-## zu einem Platz). Hintergrund (unscharfe Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
+## zu einem Platz). Hintergrund (Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
+## Hauptseite, „Neues Spiel“ und „Beenden?“ stehen links in einer festen Spalte, rechts daneben die Insel;
+## große Tafeln (SIDE_PAGES nicht) stehen mittig vor unscharfer Insel.
 
 ## Neues Spiel: Gerät, das „Weiter“ gedrückt hat, und {controllers, players} aus der Tafel „Neues Spiel“.
 signal new_game_requested(device: int, plan: Dictionary)
@@ -15,6 +17,8 @@ signal quit_requested
 signal test_requested(device: int, values: Dictionary)
 ## Spielstand laden (Platz 1..4): Auswahl unter „Spiel laden“.
 signal load_requested(slot: int)
+## Andere Seite: side = Menü steht links neben der scharfen Insel, sonst große Tafel in der Mitte.
+signal layout_changed(side: bool)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -45,6 +49,10 @@ const COLUMN_W := 420.0
 const PAIR_GAP := 28.0
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
+## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
+const SIDE_PAGES := ["main", "new", "quit"]
+const SIDE_LEFT := 48.0
+const SIDE_W := 624.0
 const PAGE_SHIFT := 40.0
 
 var settings: Dictionary = Settings.defaults()
@@ -60,6 +68,7 @@ var _buttons: Array = []
 var _rows: Array = []
 var _title_box: VBoxContainer
 var _center: CenterContainer
+var _margin: MarginContainer
 var _main_box: VBoxContainer
 var _widget: Control
 var _hints: HBoxContainer
@@ -132,6 +141,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_top", 40)
 	margin.add_theme_constant_override("margin_bottom", 36)
 	add_child(margin)
+	_margin = margin
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 6)
 	margin.add_child(root)
@@ -175,6 +185,7 @@ func _set_widget(w: Control) -> void:
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
 		_title_box.visible = page not in ["options", "credits"]
+	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_box)
@@ -184,6 +195,22 @@ func _set_widget(w: Control) -> void:
 	if w.get_parent() == null:
 		_center.add_child(w)
 	_animate_in(w)
+
+
+## Steht die aktuelle Seite links neben der Insel?
+func is_side() -> bool:
+	return page in SIDE_PAGES
+
+
+## Linke Spalte oder ganze Breite, je nach Seite.
+func _place_column() -> void:
+	var side := is_side()
+	_margin.anchor_right = 0.0 if side else 1.0
+	_margin.offset_left = SIDE_LEFT if side else 0.0
+	_margin.offset_right = SIDE_LEFT + SIDE_W if side else 0.0
+	for m in ["margin_left", "margin_right"]:
+		_margin.add_theme_constant_override(m, 0 if side else 64)
+	layout_changed.emit(side)
 
 
 ## Neue Tafel: 40 px von unten einschieben und einblenden (220 ms). Eingaben gehen sofort.
