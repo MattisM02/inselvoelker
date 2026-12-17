@@ -92,6 +92,7 @@ const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
 const PROP_TOON_SHADER := preload("res://assets/shaders/prop_toon.gdshader")
 const SMOKE_SHADER := preload("res://assets/shaders/smoke.gdshader")
 const SEA_SHADER := preload("res://assets/shaders/sea.gdshader")
+const SeaLife = preload("res://scripts/view/sea_life.gd")
 const TERRAIN_IDS := {
 	"forest": 0, "hills": 1, "pasture": 2, "fields": 3, "mountains": 4, "desert": 5, "sea": 6,
 }
@@ -154,8 +155,8 @@ var _view_size := Vector2(1280, 720)
 ## Lebendiges Brett: wiegende Deko [node, phase], laufende Schafe [node, mitte, radius, tempo, phase],
 ## Zusammengefasste Figuren (MultiMeshes), nach jeder Änderung aus _pieces neu gebaut.
 var _pieces_batch: Node3D = null
-## Möwen [node, radius, höhe, tempo, phase] (die einzigen CPU-bewegten Teile neben Schaum und Würfeln).
-var _gulls: Array = []
+## Möwen, springende Fische und Segelboot (sea_life.gd).
+var _sea_life: SeaLife = null
 ## Fischerboote [node, phase]: schaukeln sanft (_animate_life).
 var _boats: Array = []
 var _sea_mat: ShaderMaterial = null
@@ -222,7 +223,7 @@ func build(game) -> void:
 	_piece_nodes = {}
 	_sign_nodes = {}
 	_sign_off = PackedVector3Array()
-	_gulls = []
+	_sea_life = null
 	_sea_mat = null
 	_smoke_count = 0
 	_fit = {}
@@ -237,7 +238,7 @@ func build(game) -> void:
 	_build_environment()
 	_build_sea()
 	_build_base()
-	_build_gulls()
+	_build_sea_life()
 	_build_coast()
 	for i in _board.hexes.size():
 		_build_hex(i)
@@ -246,6 +247,7 @@ func build(game) -> void:
 	_build_flora()
 	# Gleiche Meshes mit gleichem Material: ein Draw Call statt vieler (Budget 120).
 	_batch(_static, _static)
+	_build_sails()
 	_build_smoke()
 	_build_camera()
 	sync(game)
@@ -377,7 +379,7 @@ func _batchable(mi: MeshInstance3D, root: Node3D) -> bool:
 	var n: Node = mi.get_parent()
 	while n != null and n != root:
 		var nm := String(n.name)
-		if not (n as Node3D).visible or nm.begins_with("Gull") or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node or n.has_meta("fx_moving"):
+		if not (n as Node3D).visible or nm.begins_with("Boat") or nm == "Smoke" or nm == "Sails" or n == _storm_node or n.has_meta("fx_moving"):
 			return false
 		n = n.get_parent()
 	return true
@@ -1031,9 +1033,7 @@ func _process(delta: float) -> void:
 			if mat is StandardMaterial3D:
 				mat.emission_energy_multiplier = e
 	_animate_life()
-	for sail in _sails:
-		if is_instance_valid(sail):
-			sail.rotation.z = -_ambient * TAU / SAIL_PERIOD
+	_turn_sails()
 	if _storm_node != null and is_instance_valid(_storm_node):
 		var c := _storm_node.get_node_or_null("Cloud")
 		if c != null:
@@ -1052,17 +1052,11 @@ func _animate_life() -> void:
 		bn.rotation.z = sin(t * 1.6 + ph) * 0.08 * _calm
 		bn.rotation.x = sin(t * 1.1 + ph * 2.0) * 0.04 * _calm
 		bn.position.y = SEA_H + sin(t * 1.3 + ph) * 0.015 * _calm
-	for g in _gulls:
-		var node: Node3D = g[0]
-		var a: float = t * g[3] + g[4]
-		node.position = Vector3(cos(a) * g[1], g[2] + sin(t * 0.7 + g[4]) * 0.15 * _calm, sin(a) * g[1])
-		node.rotation.y = -a
-		var flap := sin(t * 7.0 + g[4]) * 0.45 * _calm
-		node.get_child(0).rotation.x = flap
-		node.get_child(1).rotation.x = -flap
+	if _sea_life != null:
+		_sea_life.animate(t, _calm)
 	if _sea_mat != null:
-		# Brandung und Wellen ruhen bei „Bewegung reduzieren“.
-		_sea_mat.set_shader_parameter("calm", _calm)
+		# Wellen und Brandung laufen mit der Umgebungsuhr: ohne Sprung beim Tempowechsel, Stillstand bei „Bewegung reduzieren“.
+		_sea_mat.set_shader_parameter("clock", t)
 
 
 ## Stärke aller Umgebungsbewegung: 1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“
@@ -1247,23 +1241,15 @@ static func _bush_mesh() -> ArrayMesh:
 	return st.commit()
 
 
-## Drei Möwen kreisen über dem Wasser rund um die Insel.
-func _build_gulls() -> void:
-	var wing := BoxMesh.new()
-	wing.size = Vector3(0.05, 0.012, 0.2)
-	var mat := _matte(Color("#fbfbf7"))
-	for k in 3:
-		var g := Node3D.new()
-		g.name = "Gull%d" % k
-		for side in [-1.0, 1.0]:
-			var w := MeshInstance3D.new()
-			w.mesh = wing
-			w.material_override = mat
-			w.position = Vector3(0, 0, side * 0.1)
-			g.add_child(w)  # wirft einen Schatten aufs Wasser
-		_static.add_child(g)
-		var r := 5.0 * _scale() + 0.6 * k
-		_gulls.append([g, r, 3.0 - 0.3 * k, TAU / (25.0 + 3.0 * k), k * 2.1])
+## Möwen, Fische und Segelboot rund um die Insel; Abstände ab der äußersten Wasserlinie.
+func _build_sea_life() -> void:
+	var far := 0.0
+	for h in _board.hexes:
+		if h.land:
+			far = maxf(far, h.pos.length())
+	_sea_life = SeaLife.new()
+	_static.add_child(_sea_life)
+	_sea_life.setup(far + _shore_radius(), SEA_H, _sea_mat)
 
 
 ## Plätze im Wasser direkt an der Insel (Meerfelder ohne Hafen): Leuchtturm ganz hinten (verdeckt nichts),
@@ -1379,11 +1365,7 @@ func _make_boat() -> Node3D:
 func _build_sea() -> void:
 	var sea := MeshInstance3D.new()
 	sea.name = "Sea"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(60, 60) * maxf(1.0, _scale())
-	pm.subdivide_width = 90
-	pm.subdivide_depth = 90
-	sea.mesh = pm
+	sea.mesh = _sea_mesh(60.0 * maxf(1.0, _scale()))
 	sea.position = Vector3(0, SEA_H - 0.01, 0)
 	var m := ShaderMaterial.new()
 	m.shader = SEA_SHADER
@@ -1402,15 +1384,47 @@ func _build_sea() -> void:
 	m.set_shader_parameter("deep", Color("#2e7d88"))
 	m.set_shader_parameter("body", Color("#62bab5"))
 	m.set_shader_parameter("absorb", Vector3(1.5, 0.55, 0.42))
-	m.set_shader_parameter("wave_strength", 0.45)
-	m.set_shader_parameter("foam_amount", 0.5)
-	m.set_shader_parameter("gloss_rough", 0.32)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
+	m.set_shader_parameter("foam_amount", 0.7)
+	m.set_shader_parameter("gloss_rough", 0.4)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
 	# Low-Poly: facettierte, sanfte Wellen (höhere Vertex-Wellen auf dem groben Gitter, eine Normale je Fläche).
 	m.set_shader_parameter("amplitude", 0.07)
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static.add_child(sea)
+
+
+## Wellengitter: Dreiecke mit versetzten Reihen und unregelmäßig verschobenen Ecken. Auf einem geraden Gitter aus
+## Vierecken spiegeln ganze Vierecke gleich und man sieht große helle Rechtecke im Wasser.
+static func _sea_mesh(size: float) -> ArrayMesh:
+	const COLS := 84
+	const ROWS := 96
+	var step := Vector2(size / COLS, size / ROWS)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for y in ROWS + 1:
+		for x in COLS + 1:
+			var p := Vector2(x + (0.5 if y % 2 == 1 else 0.0) + rng.randf_range(-0.27, 0.27), y + rng.randf_range(-0.27, 0.27)) * step
+			verts.append(Vector3(p.x - size * 0.5, 0, p.y - size * 0.5))
+			if x == COLS or y == ROWS:
+				continue
+			var i := y * (COLS + 1) + x
+			var d := i + COLS + 1
+			if y % 2 == 1:
+				idx.append_array([i, i + 1, d + 1, i, d + 1, d])
+			else:
+				idx.append_array([i, i + 1, d, i + 1, d + 1, d])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	# Die Wellen heben die Ecken erst im Shader.
+	m.custom_aabb = AABB(Vector3(-size * 0.5, -0.5, -size * 0.5), Vector3(size, 1.0, size))
+	return m
 
 
 ## Unter der Insel ein Strand für das ganze Brett (ein Draw Call): oben flach (auch in den Fugen zwischen den
@@ -1591,46 +1605,68 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 ## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel,
 ## dreht sich in _process() einmal in SAIL_PERIOD Sekunden (designkonzept.md, Abschnitt 3).
 const SAIL_PERIOD := 6.0
+## Naben aller Windmühlen; gezeichnet werden ihre Flügel zusammen als ein MultiMesh (_build_sails).
 var _sails: Array[Node3D] = []
+var _sail_mm: MultiMesh
+var _sail_base: Array[Transform3D] = []
 
 
 func _add_sails(mill: Node3D) -> void:
 	var hub := Node3D.new()
 	hub.name = "Sails"
 	hub.position = Vector3(0.0, 0.27, 0.112)  # Nabe vorne am Turm (Modell normalisiert, Vorderseite +Z)
-	var wood := _matte(Color("#8b5e34"))
-	var cloth := _matte(Color("#f1e4c6"))
-	var cap := MeshInstance3D.new()
+	mill.add_child(hub)
+	_sails.append(hub)
+
+
+## Flügel aller Windmühlen als ein MultiMesh: 2 Draw Calls (Holz, Segel) statt 9 je Mühle.
+func _build_sails() -> void:
+	_sail_mm = null
+	_sail_base.clear()
+	if _sails.is_empty():
+		return
+	_sail_mm = MultiMesh.new()
+	_sail_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_sail_mm.mesh = _shared("sails", _sails_mesh)
+	_sail_mm.instance_count = _sails.size()
+	for hub in _sails:
+		_sail_base.append(_relative_transform(hub, _static))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "SailsBatch"
+	mmi.multimesh = _sail_mm
+	_static.add_child(mmi)
+	_turn_sails()
+
+
+func _turn_sails() -> void:
+	if _sail_mm == null:
+		return
+	var turn := Transform3D(Basis(Vector3.BACK, -_ambient * TAU / SAIL_PERIOD), Vector3.ZERO)
+	for k in _sail_base.size():
+		_sail_mm.set_instance_transform(k, _sail_base[k] * turn)
+
+
+## Flügelkreuz um die Nabe: Fläche 0 Holz (Nabe, Holme), Fläche 1 Segeltuch.
+func _sails_mesh() -> ArrayMesh:
+	var wood := SurfaceTool.new()
+	var cloth := SurfaceTool.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.022
 	cm.bottom_radius = 0.022
 	cm.height = 0.03
 	cm.radial_segments = 10
-	cm.material = wood  # Mesh-Material, nicht material_override: sonst überdeckt es den Toon-Look
-	cap.mesh = cm
-	cap.rotation_degrees.x = 90
-	hub.add_child(cap)
+	wood.append_from(cm, 0, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO))
 	for k in 4:
-		var arm := Node3D.new()
-		arm.rotation.z = k * PI / 2
-		hub.add_child(arm)
-		var spar := MeshInstance3D.new()
-		var sb := BoxMesh.new()
-		sb.size = Vector3(0.014, 0.2, 0.01)
-		sb.material = wood
-		spar.mesh = sb
-		spar.position = Vector3(0, 0.1, 0.012)
-		arm.add_child(spar)
-		var sail := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.055, 0.15, 0.006)
-		sm.material = cloth
-		sail.mesh = sm
-		sail.position = Vector3(0.034, 0.115, 0.01)
-		arm.add_child(sail)
-	mill.add_child(hub)
-	_toonify(hub)
-	_sails.append(hub)
+		var arm := Transform3D(Basis(Vector3.BACK, k * PI / 2), Vector3.ZERO)
+		wood.append_from(_box_mesh(Vector3(0.014, 0.2, 0.01)), 0, arm * Transform3D(Basis(), Vector3(0, 0.1, 0.012)))
+		cloth.append_from(_box_mesh(Vector3(0.055, 0.15, 0.006)), 0, arm * Transform3D(Basis(), Vector3(0.034, 0.115, 0.01)))
+	var mesh := cloth.commit(wood.commit())
+	for k in 2:
+		var mat := ShaderMaterial.new()
+		mat.shader = TOON_SHADER
+		mat.set_shader_parameter("albedo", Color("#8b5e34") if k == 0 else Color("#f1e4c6"))
+		mesh.surface_set_material(k, mat)
+	return mesh
 
 
 ## Wald-Feld mit dem Bauwagen: hängt nur vom Brett ab (Landschaften und Zahlen),
@@ -2213,7 +2249,17 @@ func _build_chip(i: int) -> void:
 	lbl.position = Vector3(0, 0.045, 0.01)
 	lbl.double_sided = false
 	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Das Label zeigt sich nur im Ertragseffekt (yield_fx); sonst steht dort dieselbe Zahl als Mesh,
+	# das sich je Zahl zu einem Draw Call zusammenfassen lässt.
+	lbl.visible = false
 	chip.add_child(lbl)
+	var digits := MeshInstance3D.new()
+	digits.name = "ChipNumber"
+	digits.mesh = _shared("chip_num_%d" % num, _number_mesh.bind(str(num), lbl.font, lbl.font_size, lbl.pixel_size))
+	digits.material_override = _ink_mat(ink)
+	digits.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	digits.transform = lbl.transform
+	chip.add_child(digits)
 	# Wahrscheinlichkeitspunkte als kleine Scheiben (lassen sich zusammenfassen, anders als Text).
 	var n_pips := 6 - absi(7 - num)
 	for k in n_pips:
@@ -2232,6 +2278,27 @@ func _build_chip(i: int) -> void:
 		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ic.position = Vector3(0, 0.043, -0.165)
 		chip.add_child(ic)
+
+
+func _number_mesh(text: String, font: Font, font_size: int, pixel_size: float) -> Mesh:
+	var m := TextMesh.new()
+	m.text = text
+	m.font = font
+	m.font_size = font_size
+	m.pixel_size = pixel_size
+	m.depth = 0.0
+	return m
+
+
+## Ungeschattete Tinte wie beim Label3D.
+func _ink_mat(col: Color) -> StandardMaterial3D:
+	var key := "ink_%s" % col.to_html()
+	if not _mat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_cache[key] = m
+	return _mat_cache[key]
 
 
 func _icon_quad() -> Mesh:
@@ -2340,6 +2407,7 @@ func _build_harbor(i: int) -> void:
 	board.render_priority = 1
 	# Alles am Schild im transparenten Durchgang, damit render_priority die Reihenfolge Tafel < Schrift < Symbol festlegt.
 	board.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.add_child(board)
 	var lbl := Label3D.new()
 	lbl.text = "%d:1 ?" % int(hb.rate) if res < 0 else "%d:1" % int(hb.rate)
@@ -2353,6 +2421,7 @@ func _build_harbor(i: int) -> void:
 	lbl.outline_size = 10
 	lbl.outline_modulate = Color("#24170f")
 	lbl.modulate = Color("#f6ead0")
+	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.add_child(lbl)
 	if res >= 0:
 		# Rohstoff als Symbol rechts neben „2:1“.
@@ -2366,6 +2435,7 @@ func _build_harbor(i: int) -> void:
 		ic.no_depth_test = true
 		ic.render_priority = 3
 		ic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sign.add_child(ic)
 
 

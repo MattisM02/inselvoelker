@@ -38,7 +38,10 @@ const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
 ## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
-const FINALE_SECONDS := 2.5
+const FINALE_SECONDS := 5.5
+## Siegpause bei „Bewegung reduzieren“ (ohne Kamerafahrt und Konfetti).
+const FINALE_SECONDS_CALM := 2.5
+const VictoryFx = preload("res://scripts/view/victory_fx.gd")
 ## So lange nach dem Öffnen nimmt die Siegtafel noch kein A an (Millisekunden).
 const VICTORY_LOCK_MS := 400
 const IntroFlight = preload("res://scripts/view/intro_flight.gd")
@@ -166,6 +169,8 @@ var _victory = null
 var _victory_from := 0
 ## Siegpause: Ende (Ticks ms); vorher zeigt das Spielende nur das Brett mit den Gebäuden des Siegers.
 var _finale_until := 0
+## Siegfeier (victory_fx.gd): Kamerafahrt, Porträt, Konfetti; bleibt hinter der Siegtafel bestehen.
+var _party = null
 ## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
 var _history_device := NO_DEVICE
 ## Aktionsleiste des eigenen Zugs (B nimmt dort die letzte Aktion zurück).
@@ -232,6 +237,8 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 			bot.set_levels_from_seats(seats)
 			break
 	_saved_stats = extra.get("stats", {})
+	# Testhilfen vor dem Speichern: zählt auch nach dem Laden nicht für Erfolge und Statistik.
+	achievements.tainted = bool(extra.get("tainted", false))
 	_begin()
 	return ""
 
@@ -403,7 +410,7 @@ func save_now() -> String:
 		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
 		if is_bot(i):
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
-	var extra := {"stats": stats.duplicate(true)}
+	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted}
 	if bot != null:
 		extra.merge({"bot_seed": bot.rng.seed, "bot_state": bot.rng.state})
 	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
@@ -1825,9 +1832,35 @@ func _show_game_over() -> void:
 		if int(game.buildings[v].player) == game.winner:
 			mine.append(v)
 	view.set_highlight(mine, w.color())
-	_finale_until = Time.get_ticks_msec() + int(FINALE_SECONDS * 1000.0)
-	_hint("A: Siegtafel")
-	get_tree().create_timer(FINALE_SECONDS).timeout.connect(_show_victory_board)
+	_start_party()
+	var calm := bool(settings.get("reduce_motion", false))
+	var seconds := FINALE_SECONDS_CALM if calm else FINALE_SECONDS
+	_finale_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+	get_tree().create_timer(seconds).timeout.connect(_show_victory_board)
+
+
+## Siegfeier statt der Spieloberfläche: Kamera zu den Gebäuden des Siegers, Porträt mit Kranz, Konfetti.
+func _start_party() -> void:
+	_end_party()
+	var humans := range(seats.size()).filter(func(i): return not is_bot(i))
+	_party = VictoryFx.new()
+	_canvas.add_child(_party)
+	_canvas.move_child(_party, 0)  # unter dem HUD, damit die Siegtafel davor liegt
+	_party.start(view, game, game.winner, {
+		"lost": not humans.is_empty() and not game.winner in humans,
+		"reduced": bool(settings.get("reduce_motion", false)),
+		"kind": _kind_for(),
+		"theme": hud.theme,
+	})
+	hud.modulate.a = 0.0
+
+
+func _end_party() -> void:
+	if is_instance_valid(_party):
+		_canvas.remove_child(_party)
+		_party.queue_free()
+	_party = null
+	hud.modulate.a = 1.0
 
 
 ## Siegtafel mit Punkten, Verlauf und Statistik; dort Revanche, Lobby oder Hauptmenü wählen.
@@ -1835,6 +1868,9 @@ func _show_victory_board() -> void:
 	if _finale_until == 0 or game == null:
 		return
 	_finale_until = 0
+	if is_instance_valid(_party):
+		_party.end_title()
+	create_tween().tween_property(hud, "modulate:a", 1.0, HUD_FADE)
 	view.set_highlight([], Color.WHITE)
 	hud.set_prompt("Spielende")
 	hud.set_hint("")
@@ -1845,6 +1881,7 @@ func _show_victory_board() -> void:
 		"humans": humans,
 		"choices": ["rematch", "menu"] if from_menu else ["rematch", "lobby", "menu"],
 		"unlocked": achievements.unlocked_now if achievements != null else [],
+		"count_up": not bool(settings.get("reduce_motion", false)),
 	})
 	_victory.chosen.connect(_on_victory_choice)
 	# Wer in der Siegpause gerade A drückt, soll nicht aus Versehen die Revanche starten.
@@ -1860,6 +1897,10 @@ func _on_victory_choice(id: String) -> void:
 			finished.emit()
 		"menu":
 			quit_to_menu.emit()
+
+
+func victory_open() -> bool:
+	return is_instance_valid(_victory)
 
 
 func in_finale() -> bool:
@@ -1882,6 +1923,8 @@ func _on_device_connection(device: int, connected: bool) -> void:
 
 
 func _show_lost() -> void:
+	_end_party()
+	_finale_until = 0  # sonst öffnet sich die Siegtafel über dem Hinweis
 	hud.hide_toast()
 	mode = "lost"
 	var i: int = _lost_seats[0]

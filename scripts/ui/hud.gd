@@ -1211,6 +1211,8 @@ func set_action(widget: Control, bar := false) -> bool:
 	# Noch einmal mit Inhalt: Folgt im selben Bild ein gleich großes Fenster, meldet der Container keine neue
 	# Mindestgröße, und das Fenster läge unter dem Bildrand.
 	_place_action_area()
+	# Manche Fenster kennen ihre Höhe erst nach der Größenberechnung am Ende des Bilds.
+	_place_action_area.call_deferred()
 	return not bar
 
 

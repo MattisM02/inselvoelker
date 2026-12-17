@@ -221,6 +221,7 @@ func finish() -> void:
 			c.label.modulate = c.modulate
 			c.label.no_depth_test = c.no_depth
 			c.label.render_priority = c.prio
+			c.label.visible = false
 	_chips.clear()
 	for p in _signs:
 		if is_instance_valid(_signs[p].panel):
@@ -326,6 +327,7 @@ func _add_mark(view, hi: int, col: Color, hit: bool, t0: float) -> void:
 				m.chips.append(c)
 				# Zahl über dem Leuchten zeichnen, damit sie lesbar bleibt.
 				l.no_depth_test = true
+				l.visible = true  # sonst zeigt das zusammengefasste Zahl-Mesh die Zahl
 				l.render_priority = 20
 
 

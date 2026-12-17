@@ -23,6 +23,8 @@ const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
 const UserFiles = preload("res://scripts/platform/user_files.gd")
 const QaAutoplay = preload("res://scripts/platform/qa_autoplay.gd")
+const PlayerStats = preload("res://scripts/core/player_stats.gd")
+const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -33,6 +35,8 @@ var _lobby_layer: CanvasLayer
 var _backdrop_layer: CanvasLayer
 var _fade_layer: CanvasLayer
 var _fade: ColorRect
+## Meldung „Erfolg freigeschaltet“ über allen Bildschirmen.
+var toast: CanvasLayer
 var _fade_tween: Tween
 var _game
 var _tutorial
@@ -69,6 +73,8 @@ func _ready() -> void:
 		SteamLayer.path = SteamLayer.LOCAL_PATH
 		SteamLayer.reset()
 		SteamLayer.init()
+		PlayerStats.path = PlayerStats.LOCAL_PATH
+		PlayerStats.reset()
 	# Zuletzt benutzte Namen nur im echten Spiel merken (Tests ohne Einstellungsdatei: nichts schreiben).
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	if qa:
@@ -89,12 +95,18 @@ func _ready() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.modulate.a = 0.0
 	_fade_layer.add_child(_fade)
+	toast = AchievementToast.new()
+	toast.muted = func(): return is_instance_valid(_game) and _game.victory_open()
+	toast.reduced = func(): return bool(settings.get("reduce_motion", false))
+	add_child(toast)
+	SteamLayer.on_unlock = toast.push
 	_show_menu()
 	if qa:
 		add_child(QaAutoplay.new())
 
 
 func _exit_tree() -> void:
+	SteamLayer.on_unlock = Callable()
 	Crest.clear_cache()
 
 
