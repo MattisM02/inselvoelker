@@ -651,11 +651,17 @@ func discard_limit(p: int) -> int:
 func _start_seven() -> void:
 	discard_queue.clear()
 	discard_needed.clear()
+	var hands: Array = []
 	for pi in players.size():
 		var n: int = players[pi].card_count()
-		if n > discard_limit(pi):
+		var lim := discard_limit(pi)
+		var must := n / 2 if n > lim else 0
+		if must > 0:
 			discard_queue.append(pi)
-			discard_needed[pi] = n / 2
+			discard_needed[pi] = must
+		hands.append({"player": pi, "cards": n, "limit": lim, "discard": must})
+	# Für Protokoll und Tests: wer bei dieser 7 wie viele Karten hat, ab wann er abwirft und wie viele.
+	_emit("seven", {"hands": hands})
 	return_phase = Phase.MAIN
 	if discard_queue.is_empty():
 		phase = Phase.MOVE_STORM

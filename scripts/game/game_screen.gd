@@ -304,6 +304,14 @@ func _name(p: int) -> String:
 	return game.players[p].display_name() if p >= 0 else "niemand"
 
 
+## Protokollzeile zu einem Spieler bei einer 7 (h aus dem Ereignis „seven“: player, cards, limit, discard).
+static func seven_line(who: String, h: Dictionary) -> String:
+	var cards := UiTheme.cards(int(h.cards))
+	if int(h.discard) > 0:
+		return "%s: %s, wirft %d ab." % [who, cards, int(h.discard)]
+	return "%s: %s, wirft erst ab %d ab." % [who, cards, int(h.limit) + 1]
+
+
 func _device_owns(p: int, device: int) -> bool:
 	return p >= 0 and p < seats.size() and not is_bot(p) and int(seats[p].device) == device
 
@@ -2375,8 +2383,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s baut %s." % [_name(d.player), what]
 			if d.has("gained") and Res.total(d.gained) > 0:
 				text += " Erhält %s." % Res.describe(d.gained)
-		"discard_needed":
-			text = "Eine 7! Abwerfen müssen: %s." % ", ".join(d.players.map(func(i): return _name(i)))
+		"seven":
+			# Bei jeder 7 im Protokoll: wer wie viele Karten abwirft und bei wem nichts passiert (und warum).
+			if hud:
+				var turn_no := int(game.turn_number)
+				hud.add_log("Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.", int(game.active), turn_no, kind)
+				for h in d.hands:
+					hud.add_log(seven_line(_name(int(h.player)), h), int(h.player), turn_no, kind)
 		"discarded":
 			text = "%s wirft %d Karten ab." % [_name(d.player), d.count]
 		"storm":

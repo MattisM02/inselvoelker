@@ -72,6 +72,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
+		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -875,6 +876,113 @@ func test_storm_must_move() -> void:
 		while g3.phase == Game.Phase.STEAL:
 			bot.step(g3)
 	eq(moves, 30, "Bot hat jedes Mal versetzt")
+
+
+## Regel aus SPEC.md, unabhängig vom Spielcode: höchstens so viele Karten behält man bei einer 7 ohne Abwurf.
+const SEVEN_KEEP := {"handelsliga": 6, "seefahrerbund": 10}
+
+
+## Lange Bot-Partien (alle Völker, alle Sitzplätze, mit Laden mitten im Abwurf): Bei jeder 7 hat
+## jeder Spieler danach genau so viele Karten, wie die Regel verlangt – egal wer würfelt.
+func test_seven_discard_long_sim() -> void:
+	var sevens := 0
+	var discards := 0
+	var spared_by_people := 0
+	var bad: Array = []
+	var loads := 0
+	for gi in 16:
+		var peoples: Array = P4.duplicate()
+		for k in gi % 4:
+			peoples.push_back(peoples.pop_front())
+		if gi >= 8:
+			peoples.reverse()
+		var g = Game.new()
+		g.setup(cfg, peoples, 900 + gi)
+		g.begin_start_roll()
+		var bot = Bot.new(gi)
+		var before: Array = []
+		var seen_event := [false]
+		var peoples_now: Array = peoples  # Lambdas sehen lokale Variablen nur als Kopie: nur verändern, nie neu zuweisen.
+		var listener := func(kind, d):
+			if kind == "seven":
+				seen_event[0] = true
+				for h in d.hands:
+					var keep: int = SEVEN_KEEP.get(peoples_now[int(h.player)], 7)
+					if int(h.limit) != keep or int(h.cards) != before[int(h.player)]:
+						bad.append("Partie %d: Ereignis seven falsch %s" % [gi, str(h)])
+		g.event.connect(listener)
+		var steps := 0
+		while g.phase != Game.Phase.GAME_OVER and steps < 8000:
+			steps += 1
+			if g.phase == Game.Phase.ROLL:
+				before.clear()
+				for pl in g.players:
+					before.append(pl.card_count())
+				seen_event[0] = false
+				var r: Dictionary = g.roll()
+				if not r.ok or int(g.last_roll[0]) + int(g.last_roll[1]) != 7:
+					continue
+				sevens += 1
+				if not seen_event[0]:
+					bad.append("Partie %d: 7 ohne Ereignis seven" % gi)
+				# Jede zweite 7 mitten im Abwurf speichern und laden.
+				if g.phase == Game.Phase.DISCARD and sevens % 2 == 0:
+					var lr: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+					if lr.game == null:
+						bad.append("Partie %d: Laden im Abwurf fehlgeschlagen" % gi)
+						break
+					g.event.disconnect(listener)
+					g = lr.game
+					g.event.connect(listener)
+					loads += 1
+				var guard := 0
+				while g.phase == Game.Phase.DISCARD and guard < 10:
+					guard += 1
+					bot.step(g)
+				if g.phase != Game.Phase.MOVE_STORM:
+					bad.append("Partie %d: nach dem Abwurf Phase %d statt Sturm" % [gi, g.phase])
+				for i in g.players.size():
+					var keep: int = SEVEN_KEEP.get(g.players[i].people_id, 7)
+					var n: int = before[i]
+					var want: int = n - (n / 2 if n > keep else 0)
+					if n > keep:
+						discards += 1
+					elif n > 7 or (n == 7 and keep == 7):
+						spared_by_people += 1
+					if g.players[i].card_count() != want:
+						bad.append("Partie %d Zug %d: %s hatte %d, hat %d statt %d" % [gi, g.turn_number, g.players[i].people_id, n, g.players[i].card_count(), want])
+				continue
+			_save_drive(bot, g)
+		check(conserved(g), "Partie %d: Erhaltung" % gi)
+	eq(bad.slice(0, 5), [], "jede 7: Kartenzahl aller Spieler nach Regel (%d Fehler)" % bad.size())
+	check(sevens > 100, "genug Siebenen geprüft (%d)" % sevens)
+	check(discards > 20, "genug Abwürfe geprüft (%d)" % discards)
+	check(loads > 10, "Laden im Abwurf geprüft (%d)" % loads)
+	print("    7er: %d, Abwürfe: %d, verschont (7 Karten / Volksschwelle): %d" % [sevens, discards, spared_by_people])
+
+
+## Protokoll bei der 7: je Spieler, wie viele Karten er abwirft oder ab wann er abwerfen müsste.
+func test_seven_log_lines() -> void:
+	var GS = load("res://scripts/game/game_screen.gd")
+	var g = fresh(7)
+	g.active = BV
+	give(g, HL, arr(7, 0, 0, 0, 0))
+	give(g, BV, arr(0, 7, 0, 0, 0))
+	give(g, WL, arr(2, 2, 2, 2, 1))
+	give(g, SF, arr(0, 0, 0, 0, 9))
+	var hands: Array = []
+	g.event.connect(func(kind, d):
+		if kind == "seven":
+			hands.append_array(d.hands))
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "7 würfeln")
+	eq(hands.size(), 4, "alle Spieler im Ereignis")
+	var lines: Array = hands.map(func(h): return GS.seven_line(str(g.players[int(h.player)].people_id), h))
+	eq(lines, ["handelsliga: 7 Karten, wirft 3 ab.", "bergvolk: 7 Karten, wirft erst ab 8 ab.",
+		"waldlaeufer: 9 Karten, wirft 4 ab.", "seefahrerbund: 9 Karten, wirft erst ab 11 ab."], "Protokollzeilen")
+	eq(I18n.english("Seefahrerbund: 9 Karten, wirft erst ab 11 ab."), "Seafarers: 9 cards, only discards from 11 cards.", "englisch: verschont")
+	eq(I18n.english("Bergvolk: 9 Karten, wirft 4 ab."), I18n.english("Bergvolk") + ": 9 cards, discards 4.", "englisch: wirft ab")
+	eq(GS.seven_line("X", {"player": 0, "cards": 1, "limit": 7, "discard": 0}), "X: 1 Karte, wirft erst ab 8 ab.", "Einzahl")
 
 
 func test_seven_single_victim_and_no_cards() -> void:
