@@ -189,7 +189,42 @@ func test_lobby_bots() -> void:
 	for s in lobby.get_seats():
 		eq(str(s.get("level", "")), "medium", "add_bot ohne Gerät: bereit mit Stufe Mittel")
 	_test_bots_keep_human_people(lobby)
+	_test_keyboard_join_any_key(lobby)
 	lobby.queue_free()
+
+
+## Mattis 18.12.: In der Lobby lässt jede Taste der Tastatur (außer Esc/Zurück) die Tastatur beitreten,
+## genau wie beim Controller – nicht nur Enter.
+func _test_keyboard_join_any_key(lobby) -> void:
+	for code in [KEY_K, KEY_F, KEY_1, KEY_RIGHT, KEY_W, KEY_SPACE, KEY_H, KEY_TAB, KEY_Q, KEY_X]:
+		lobby.reset()
+		lobby._started = false
+		_key(code)
+		eq(lobby._seats.size(), 1, "Taste %s lässt die Tastatur beitreten" % OS.get_keycode_string(code))
+		if lobby._seats.size() == 1:
+			eq(lobby._seats[0].device, KB, "Taste %s: Platz gehört der Tastatur" % OS.get_keycode_string(code))
+	lobby.reset()
+	lobby._started = false
+	_key(KEY_SHIFT)
+	eq(lobby._seats.size(), 0, "Umschalttaste allein tritt nicht bei")
+	_key(KEY_ESCAPE)
+	eq(lobby._seats.size(), 0, "Esc (Zurück) tritt nicht bei")
+	_key(KEY_BACKSPACE)
+	eq(lobby._seats.size(), 0, "Rücktaste (Zurück) tritt nicht bei")
+	_key(KEY_K)
+	_key(KEY_L)
+	eq(lobby._seats.size(), 1, "weitere Taste belegt keinen zweiten Platz")
+	lobby.reset()
+
+
+## Echten Tastendruck (und Loslassen) durch InputRouter schicken.
+func _key(code: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = down
+		InputRouter._input(e)
 
 
 ## Mattis 18.12.: Computer nehmen nie das Volk eines Menschen, auch nicht, solange dieser noch nicht bereit

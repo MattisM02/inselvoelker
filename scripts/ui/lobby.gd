@@ -43,7 +43,7 @@ const HINT_SECONDS := 3.0
 ## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
 const COUNTDOWN := 1.5
 ## Befehle, mit denen ein freies Gerät beitritt (alles außer Zurück und Richtungen).
-const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"start"]
+const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start"]
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 
@@ -418,7 +418,8 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		return
 	var seat := _seat_for(device, cmd)
 	if seat < 0:
-		if cmd in JOIN_CMDS:
+		# Tastatur: jede Taste außer Zurück tritt bei (auch Pfeile/WASD), wie ein Controllerknopf.
+		if cmd in JOIN_CMDS or (device == KEYBOARD and cmd != &"back"):
 			_join(device)
 		elif cmd == &"back":
 			if human_count() == 0:
