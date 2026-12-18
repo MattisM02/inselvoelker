@@ -126,6 +126,7 @@ func test_proto() -> void:
 	var deep := "{\"t\":\"x\",\"d\":" + "[".repeat(40) + "]".repeat(40) + "}"
 	eq(NetProto.decode(deep.to_utf8_buffer(), 2048), {}, "zu tief verschachtelt")
 	eq(NetProto.check_client(msg), "", "gültige Aktion")
+	eq(NetProto.check_client({"t": "lobby", "cmd": "pick", "v": 3}), "", "gültiger Lobby-Befehl")
 	for bad in [
 		{"t": "act", "id": 1, "a": "debug_win", "args": [0]},
 		{"t": "act", "id": 1, "a": "restore", "args": [{}]},
@@ -147,6 +148,8 @@ func test_proto() -> void:
 		{"t": "join", "v": 1, "name": "x".repeat(40)},
 		{"t": "join", "name": "Anna"},
 		{"t": "lobby", "people": 3},
+		{"t": "lobby", "cmd": "start"},
+		{"t": "lobby", "cmd": "pick", "v": -1},
 		{"t": "init", "state": {}},
 		{"t": "ev"},
 	]:

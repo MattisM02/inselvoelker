@@ -15,6 +15,8 @@ const MAX_NAME := 24
 const RES_COUNT := 5
 
 ## Aktionen, die ein Gast wünschen darf: Name -> Prüfer der Argumente.
+## Was ein Gast in der Lobby darf: Volk wechseln, bereit melden/lösen, Volk direkt wählen.
+const LOBBY_CMDS: Array = ["left", "right", "accept", "back", "pick"]
 const ACTIONS: Array[String] = [
 	"place_setup_settlement", "place_setup_road", "roll", "discard", "move_storm", "steal",
 	"build_road", "build_settlement", "build_city", "buy_dev", "bank_trade", "propose_trade",
@@ -103,10 +105,10 @@ static func check_client(msg: Dictionary) -> String:
 				return "Kennung ungültig"
 			return ""
 		"lobby":
-			if not msg.get("people", "") is String or str(msg.get("people", "")).length() > 32:
+			if not msg.get("cmd") in LOBBY_CMDS:
+				return "Befehl ungültig"
+			if not _is_int(msg.get("v", 0), 0, 64):
 				return "Volk ungültig"
-			if not msg.get("ready", false) is bool:
-				return "Bereit ungültig"
 			return ""
 		"act":
 			if not _is_int(msg.get("id"), 0, 1 << 30):

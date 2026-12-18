@@ -27,6 +27,8 @@ const UserFiles = preload("res://scripts/platform/user_files.gd")
 const QaAutoplay = preload("res://scripts/platform/qa_autoplay.gd")
 const PlayerStats = preload("res://scripts/core/player_stats.gd")
 const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
+const OnlineSession = preload("res://scripts/net/online_session.gd")
+const OnlineBanner = preload("res://scripts/ui/online_banner.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -53,6 +55,8 @@ var saves_dir := "auto"
 var fly_in := -1
 ## Letzter Plan aus „Neues Spiel“ {controllers, players, device}: gilt auch für die Lobby nach einer Partie.
 var _plan: Dictionary = {}
+## Laufende Online-Sitzung (Host oder Gast); null = lokales Spiel.
+var _online: OnlineSession = null
 
 
 func _ready() -> void:
@@ -192,7 +196,9 @@ func _clear_screens() -> void:
 	_tutorial = null
 
 
-func _show_menu() -> void:
+func _show_menu(keep_online := false) -> void:
+	if not keep_online:
+		_close_online()
 	_clear_screens()
 	_ensure_backdrop()
 	Audio.attach(null)
@@ -227,6 +233,72 @@ func _show_menu() -> void:
 	menu.load_requested.connect(func(slot: int):
 		settings = menu.settings
 		show_assign.call_deferred(slot))
+	menu.online_host_requested.connect(func(device: int):
+		settings = menu.settings
+		_host_online.call_deferred(device))
+	menu.online_join_requested.connect(func(device: int, code: String):
+		settings = menu.settings
+		_join_online(device, code))
+
+
+# --- Online -----------------------------------------------------------------------
+
+func online():
+	return _online
+
+
+func _close_online() -> void:
+	if _online != null:
+		_online.close()
+		_online.queue_free()
+		_online = null
+
+
+func _new_online() -> OnlineSession:
+	_close_online()
+	_online = OnlineSession.new()
+	add_child(_online)
+	return _online
+
+
+## „Online hosten“: Lobby öffnen, Gäste kommen mit dem Einladungscode dazu.
+func _host_online(device: int) -> void:
+	var s := _new_online()
+	if s.start_host() != OK:
+		_close_online()
+		_show_menu()
+		return
+	_plan = {"mode": "online", "controllers": 1, "players": 1, "device": device}
+	_show_lobby()
+
+
+## „Online beitreten“: verbinden; die Meldungen stehen in der Code-Eingabe, bis die Lobby des Hosts da ist.
+func _join_online(device: int, code: String) -> void:
+	var menu = _menu_layer.get_child(0) if is_instance_valid(_menu_layer) else null
+	var s := _new_online()
+	var names: Array = PlayerNames.recent()
+	var err := s.join(code, str(names[0]) if not names.is_empty() else "")
+	if err != "":
+		_close_online()
+		if menu != null:
+			menu.join_note(err)
+		return
+	if menu != null:
+		menu.join_note("Verbinde …", false)
+	s.guest_ready.connect(func():
+		_plan = {"mode": "online", "device": device}
+		_show_lobby.call_deferred())
+	s.guest_closed.connect(func(why: String): _online_lost.call_deferred(code, why))
+
+
+## Gast: Verbindung gescheitert oder beendet – zurück zur Code-Eingabe mit dem Grund.
+func _online_lost(code: String, why: String) -> void:
+	if _online == null or _online.role != "guest":
+		return
+	_close_online()
+	if not is_instance_valid(_menu_layer):
+		_show_menu()
+	_menu_layer.get_child(0).show_join(code, why)
 
 
 func _show_lobby() -> void:
@@ -242,12 +314,29 @@ func _show_lobby() -> void:
 	lobby.theme = UiTheme.make_theme()
 	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": settings.board, "speed": settings.bot_speed}
 	var archipel := str(_plan.get("mode", "")) == "archipel"
+	var net := _online != null and _online.is_open()
+	if not net:
+		_close_online()
 	if archipel:
 		lobby.board_note = "Archipel (Test): Heimatinseln, Seewege, Monument"
 	_lobby_layer.add_child(lobby)
-	if not _plan.is_empty():
+	if net:
+		lobby.net_device = int(_plan.get("device", InputRouter.KEYBOARD))
+		_online.attach_lobby(lobby)
+		var banner := OnlineBanner.new()
+		banner.session = _online
+		_lobby_layer.add_child(banner)
+		# Die Tafel liegt an Stelle der Überschrift (unsichtbar, Platz bleibt): Die Karten stehen wie immer.
+		lobby.title_label.modulate.a = 0.0
+	if not _plan.is_empty() and not (net and _online.role == "guest"):
 		lobby.apply_plan(int(_plan.get("controllers", 1)), int(_plan.get("players", 1)), int(_plan.get("device", InputRouter.KEYBOARD)))
 	lobby.start_requested.connect(func(seats: Array, options: Dictionary):
+		if net:
+			# Schritt 3 (Spielablauf über das Netz) folgt; bis dahin bleibt die Lobby offen.
+			lobby._started = false
+			lobby.auto_cancelled = true
+			lobby._show_hint("Die Online-Partie folgt im nächsten Schritt.")
+			return
 		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
 		if archipel:
 			options["mode"] = "archipel"
@@ -257,7 +346,9 @@ func _show_lobby() -> void:
 		if settings_path != "":
 			Settings.save_settings(settings, settings_path)
 		_start_game(seats, options))
-	lobby.back_requested.connect(_show_menu.call_deferred)
+	lobby.back_requested.connect(func():
+		_close_online()
+		_show_menu.call_deferred())
 	lobby.test_requested.connect(func(device: int, people: String):
 		var v: Dictionary = MainMenu.test_values.duplicate()
 		v.mode = "bots"
@@ -303,7 +394,7 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	if slot > 0:
 		_launch(seats, options, slot)
 		return
-	_show_menu()
+	_show_menu(true)
 	var menu = _menu_layer.get_child(0)
 	menu.show_overwrite(func(chosen: int):
 		SaveSlots.delete(chosen)

@@ -19,6 +19,9 @@ signal test_requested(device: int, values: Dictionary)
 signal load_requested(slot: int)
 ## Andere Seite: side = Menü steht links neben der scharfen Insel, sonst große Tafel in der Mitte.
 signal layout_changed(side: bool)
+## Online: Lobby als Host öffnen / mit einem Einladungscode beitreten.
+signal online_host_requested(device: int)
+signal online_join_requested(device: int, code: String)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -34,11 +37,13 @@ const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
 const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
 const NewGameSetup = preload("res://scripts/ui/new_game_setup.gd")
+const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 
 ## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
 const ITEMS: Array = [
 	{"id": "new", "text": "Neues Spiel"},
+	{"id": "online", "text": "Online spielen"},
 	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
 	{"id": "test", "text": "Testpartie"},
@@ -51,7 +56,7 @@ const PAIR_GAP := 28.0
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
 const PAGE_TIME := 0.22
 ## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
-const SIDE_PAGES := ["main", "new", "quit"]
+const SIDE_PAGES := ["main", "new", "quit", "online"]
 const SIDE_LEFT := 48.0
 const SIDE_W := 624.0
 const PAGE_SHIFT := 40.0
@@ -86,6 +91,8 @@ var _items: Array = []
 ## force_release aus.
 static var force_dev := false
 static var force_release := false
+## „Online spielen“ im Hauptmenü zeigen.
+static var online_enabled := false
 
 
 static func dev_mode() -> bool:
@@ -102,6 +109,8 @@ static func items() -> Array:
 			return dev
 		if it.id == "load":
 			return has_saves
+		if it.id == "online":
+			return online_enabled or "--online" in OS.get_cmdline_user_args()
 		return true)
 
 
@@ -185,7 +194,7 @@ func _set_widget(w: Control) -> void:
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
-		_title_box.visible = page not in ["options", "credits", "achievements"]
+		_title_box.visible = page not in ["options", "credits", "achievements", "join"]
 	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
@@ -246,6 +255,8 @@ func _on_main_choice(id: String) -> void:
 	match id:
 		"new":
 			_show_new()
+		"online":
+			_show_online()
 		"quit":
 			_show_quit()
 		"tutorial":
@@ -369,6 +380,46 @@ func _show_new() -> void:
 	t.start_requested.connect(func(values: Dictionary): new_game_requested.emit(_last_device, values))
 	_set_widget(t)
 	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
+
+
+## Online spielen: hosten oder mit einem Einladungscode beitreten.
+func _show_online(select := "") -> void:
+	page = "online"
+	var m = MenuList.new()
+	m.custom_minimum_size = Vector2(420, 0)
+	UITheme.menu_panel(m)
+	m.setup("Online spielen", [{"id": "host", "text": "Online hosten"}, {"id": "join", "text": "Online beitreten"}, {"id": "back", "text": "Zurück"}])
+	if select != "":
+		m.select(select)
+	m.confirmed.connect(func(id):
+		if id == "host":
+			online_host_requested.emit(_last_device)
+		elif id == "join":
+			show_join()
+		else:
+			_show_main("online"))
+	m.cancelled.connect(func(): _show_main("online"))
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
+## Code-Eingabe für „Online beitreten“; note = Meldung (z. B. warum der letzte Versuch scheiterte).
+func show_join(code := "", note := "") -> void:
+	page = "join"
+	var e = CodeEntry.new()
+	e.text = code
+	e.closed.connect(func(): _show_online("join"))
+	e.done.connect(func(c: String): online_join_requested.emit(_last_device, c))
+	_set_widget(e)
+	if note != "":
+		e.set_note(note)
+	_set_hints([[&"accept", "Taste"], [&"x", "Löschen"], [&"y", "Einfügen"], [&"start", "Verbinden"], [&"back", "Zurück"]])
+
+
+## Meldung in der offenen Code-Eingabe (z. B. „Verbinde …“).
+func join_note(note: String, warn := true) -> void:
+	if page == "join" and is_instance_valid(_widget) and _widget.has_method("set_note"):
+		_widget.set_note(note, warn)
 
 
 ## Testpartie-Tafel (nur mit --dev).
