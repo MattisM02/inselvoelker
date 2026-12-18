@@ -69,6 +69,12 @@ func _run() -> void:
 		await get_tree().process_frame
 	await _frames(25)
 	await _shot("04_ertrag")
+	# Vor dem ersten eigenen Zug erscheint die Anleitung.
+	if screen.mode == "help":
+		await _frames(10)
+		await _shot("06b_anleitung")
+		_press(&"accept")
+		await _frames(5)
 	# Bauen: Bauliste, Feldwahl, Feld-Ansicht mit Bauplätzen, Werkstatt-Wahl.
 	if screen.mode == "main":
 		screen.hud._focus = 0

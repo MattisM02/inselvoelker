@@ -33,6 +33,9 @@ var cfg: Dictionary = {}
 var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
 ## Speichern anbieten (Partie hat einen Speicherplatz).
 var can_save := false
+## Testmodus Archipel: eigener Regeltext statt der Regeln des heutigen Spiels; dort gibt es keinen Verlauf.
+var rules_override := ""
+var show_history := true
 ## Rückmeldung nach dem Speichern (steht als Hinweis unter „Speichern“).
 var _saved_text := ""
 var _center: CenterContainer
@@ -75,7 +78,7 @@ func show_main(select := "") -> void:
 	var m = _menu(title, [
 		{"id": "resume", "text": "Weiter", "keys": "+ oder B: ebenfalls weiter"},
 		{"id": "rules", "text": "Regeln kurz", "keys": "A: öffnen"},
-		{"id": "history", "text": "Verlauf", "keys": "A: öffnen"},
+	] + ([{"id": "history", "text": "Verlauf", "keys": "A: öffnen"}] if show_history else []) + [
 		{"id": "options", "text": "Optionen", "keys": "A: öffnen"},
 	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
@@ -118,7 +121,7 @@ func show_rules() -> void:
 	var title := UITheme.title_label("Regeln kurz", 30)
 	box.add_child(title)
 	var text := Label.new()
-	text.text = rules_text(cfg)
+	text.text = rules_override if rules_override != "" else rules_text(cfg)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_theme_font_size_override("font_size", UITheme.fs(19))
 	box.add_child(text)

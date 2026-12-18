@@ -43,6 +43,7 @@ var _list_rows: Array = []
 var _list_items: Array = []
 var _list_index := 0
 var _list_note: Label
+var _help: PanelContainer
 
 
 ## Zeichnet das Symbol eines Guts: Rohstoffe als Symbol, Waren als Symbol auf einem Pergament-Plättchen.
@@ -344,6 +345,43 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	tw.tween_property(f, "position", panel_center(player) - Vector2(30, 18), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(f, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(f.queue_free)
+
+
+# ---------------------------------------------------------------- Anleitung
+
+## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze.
+func show_help(title: String, lines: Array, kind: String) -> void:
+	hide_help()
+	_help = PanelContainer.new()
+	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
+	_place(_help, 0.5, 0.5, Rect2(-372, -300, 790, 600))
+	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_help)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_help.add_child(box)
+	box.add_child(UITheme.title_label(title, 30))
+	for line in lines:
+		var l := UITheme.label(str(line), "body")
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(730, 0)
+		l.add_theme_font_size_override("font_size", 18)
+		box.add_child(l)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+	box.add_child(KeyHints.make(kind, "A: weiter", 24.0, 17))
+
+
+func hide_help() -> void:
+	if _help != null:
+		_help.queue_free()
+		_help = null
+
+
+func help_open() -> bool:
+	return _help != null
 
 
 # ---------------------------------------------------------------- Knopfleiste

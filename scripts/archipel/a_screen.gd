@@ -31,6 +31,15 @@ const BOT_BUILD := 0.9
 const FINALE_SECONDS := 4.5
 ## Namen der Monumente (stehen in data/archipel.json; hier für die Übersetzung aufgeführt).
 const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuchtturm"]
+const HELP_LINES: Array = [
+	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.",
+	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
+	"Bauen: höchstens 3 Bauaktionen je Zug. Werkstätten machen am Ende deines Zugs aus 2 Rohstoffen 1 Ware. Das Monument braucht Waren.",
+	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
+	"Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
+	"Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
+	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
+]
 const BUILT_NAMES := {
 	"road": "einen Weg", "village": "ein Dorf", "prod": "ein Ertragsgebäude", "workshop": "eine Werkstatt",
 	"upgrade": "einen Ausbau", "harbor": "einen Hafen", "ship": "ein Schiff", "cross": "ein Dorf in der Ferne",
@@ -71,6 +80,8 @@ var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
 var _bot_seed := 1
+var _help_seen := false
+var _help_back := Callable()
 var _party: Node
 var _list_pick := Callable()
 var _list_back := Callable()
@@ -367,6 +378,12 @@ func _bot_step() -> void:
 
 
 func show_main() -> void:
+	# Vor dem ersten eigenen Zug einmal die kurze Anleitung zeigen.
+	if not _help_seen and not instant() and not bool(options.get("test", false)):
+		_help_seen = true
+		view.set_dice(0, 0)
+		_open_help(show_main)
+		return
 	mode = "main"
 	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
@@ -383,6 +400,7 @@ func _main_actions() -> Array:
 	return [
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
 		{"id": "trade", "text": "Handeln", "info": tr("Rohstoffe tauschen, zurzeit %d:1.") % game.bank_rate(game.current)},
+		{"id": "help", "text": "Anleitung", "info": "Die Regeln in Kürze."},
 		{"id": "end", "text": "Zug beenden", "info": "Der nächste Spieler ist dran."},
 	]
 
@@ -393,6 +411,8 @@ func _do_action(id: String) -> void:
 			builder.open()
 		"trade":
 			_open_trade()
+		"help":
+			_open_help(show_main)
 		"end":
 			_restore_zoom()
 			Audio.play("end_turn")
@@ -550,6 +570,19 @@ func _process(delta: float) -> void:
 	_cam_p = _cam_p.lerp(_goal_p, k)
 	_cam_t = _cam_t.lerp(_goal_t, k)
 	view.cam_override = {"position": _cam_p, "target": _cam_t}
+
+
+# ---------------------------------------------------------------- Anleitung
+
+func _open_help(on_back: Callable) -> void:
+	mode = "help"
+	_help_seen = true
+	_help_back = on_back
+	hud.hide_list()
+	hud.set_actions([])
+	hud.set_info("")
+	hud.set_hints(_kind(), "")
+	hud.show_help("So geht Archipel", HELP_LINES, _kind())
 
 
 # ---------------------------------------------------------------- Handel
@@ -754,6 +787,11 @@ func open_pause(device: int) -> void:
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
+	pause_menu.show_history = false
+	var rules: Array = []
+	for line in HELP_LINES:
+		rules.append(tr(line))
+	pause_menu.rules_override = "\n\n".join(rules)
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
 	pause_menu.show_main()
@@ -793,7 +831,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list"].has(mode)):
+	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help"].has(mode)):
 		open_pause(device)
 		return
 	if cmd == &"lb":
@@ -816,6 +854,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_pick_input(cmd, device)
 		"slot":
 			_slot_input(cmd)
+		"help":
+			if cmd == &"accept" or cmd == &"back":
+				hud.hide_help()
+				_help_back.call()
 		"list":
 			match cmd:
 				&"up":
@@ -867,6 +909,8 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(cmd)
 		return
 	match mode:
+		"help":
+			InputRouter.claim_pointer()
 		"roll":
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
