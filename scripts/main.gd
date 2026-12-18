@@ -29,6 +29,7 @@ const PlayerStats = preload("res://scripts/core/player_stats.gd")
 const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
 const OnlineBanner = preload("res://scripts/ui/online_banner.gd")
+const Game = preload("res://scripts/core/game.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := 0.2
@@ -247,6 +248,47 @@ func online():
 	return _online
 
 
+## Gast: Der Host hat die Partie gestartet (oder der Gast ist nach einem Abbruch wieder da).
+func _launch_guest() -> void:
+	if _online == null or _online.role != "guest" or _online.client.game == null:
+		return
+	var c = _online.client
+	var seats: Array = []
+	var list: Array = c.info.get("seats", [])
+	for i in c.game.players.size():
+		var e: Dictionary = list[i] if i < list.size() and list[i] is Dictionary else {}
+		var mine: bool = i == int(c.seat)
+		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else Lobby.BOT_DEVICE,
+			"people": str(c.game.players[i].people_id), "bot": false, "net": not mine,
+			"cpu": bool(e.get("bot", false)), "name": str(c.game.players[i].player_name)})
+	var opts: Dictionary = {}
+	var given = c.info.get("options", {})
+	for k in ["board", "speed", "hold_to_show"]:
+		if given is Dictionary and given.has(k):
+			opts[k] = given[k]
+	opts["open_res"] = bool(c.open_res)
+	opts = _with_speed(opts)
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = GameScreen.new()
+	add_child(_game)
+	_game.finished.connect(_show_lobby.call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.save_slot = 0
+	_game.fly_in = fly_in == 1 and c.game.phase == Game.Phase.START_ROLL
+	_game.start_net(seats, opts, c)
+
+
+## Gast: Der Host hat die Partie beendet – zurück in die Lobby.
+func _guest_game_ended() -> void:
+	if _online != null and _online.role == "guest" and is_instance_valid(_game):
+		_show_lobby()
+
+
 func _close_online() -> void:
 	if _online != null:
 		_online.close()
@@ -288,6 +330,8 @@ func _join_online(device: int, code: String) -> void:
 	s.guest_ready.connect(func():
 		_plan = {"mode": "online", "device": device}
 		_show_lobby.call_deferred())
+	s.client.started.connect(_launch_guest.call_deferred)
+	s.client.ended.connect(func(_note: String): _guest_game_ended.call_deferred())
 	s.guest_closed.connect(func(why: String): _online_lost.call_deferred(code, why))
 
 
@@ -317,6 +361,9 @@ func _show_lobby() -> void:
 	var net := _online != null and _online.is_open()
 	if not net:
 		_close_online()
+	elif _online.role == "host":
+		# Zurück aus einer Partie: Die Gäste kommen mit in die Lobby.
+		_online.end_game()
 	if archipel:
 		lobby.board_note = "Archipel (Test): Heimatinseln, Seewege, Monument"
 	_lobby_layer.add_child(lobby)
@@ -331,12 +378,6 @@ func _show_lobby() -> void:
 	if not _plan.is_empty() and not (net and _online.role == "guest"):
 		lobby.apply_plan(int(_plan.get("controllers", 1)), int(_plan.get("players", 1)), int(_plan.get("device", InputRouter.KEYBOARD)))
 	lobby.start_requested.connect(func(seats: Array, options: Dictionary):
-		if net:
-			# Schritt 3 (Spielablauf über das Netz) folgt; bis dahin bleibt die Lobby offen.
-			lobby._started = false
-			lobby.auto_cancelled = true
-			lobby._show_hint("Die Online-Partie folgt im nächsten Schritt.")
-			return
 		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
 		if archipel:
 			options["mode"] = "archipel"
@@ -424,7 +465,18 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
 	_game.fly_in = fly_in == 1
+	var hosting := _online != null and _online.role == "host"
+	if hosting:
+		# Online: Plätze der Gäste spielt niemand an diesem Rechner (Gerät wie ein Computerplatz).
+		for s in seats:
+			if s.has("net"):
+				s["gid"] = int(s.net)
+				s["net"] = true
+				s["device"] = Lobby.BOT_DEVICE
+		_game.net_host = _online.host
 	_game.start(seats, options, game_seed)
+	if hosting and _game.game != null:
+		_online.begin_game(_game, seats, options)
 
 
 ## Testmodus Archipel: gespeicherte Partie fortsetzen; alle Menschen spielen am Gerät, das sie geladen hat.

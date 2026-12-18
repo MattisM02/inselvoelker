@@ -9,8 +9,8 @@ Steam Remote Play Together funktioniert weiterhin (docs/steam.md); das eigene On
 | Schritt | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Netzwerkschicht, Protokoll, Regelprüfung am Host, Tests | fertig |
-| 2 | Hauptmenü und Lobby („Online hosten“, „Online beitreten“) | fertig (Menüpunkt noch versteckt, bis Schritt 3 steht; zum Ansehen mit `-- --online` starten) |
-| 3 | Ganzer Spielablauf mit Animationen bei allen | offen |
+| 2 | Hauptmenü und Lobby („Online hosten“, „Online beitreten“) | fertig |
+| 3 | Ganzer Spielablauf mit Animationen bei allen | fertig (Menüpunkt noch versteckt, bis Schritt 4 steht; zum Ansehen mit `-- --online` starten) |
 | 4 | Wiederverbinden im Spiel, Computer als Vertretung, Feinschliff | offen |
 
 Nur der klassische Modus. **Archipel online ist der nächste Schritt danach** und noch nicht gebaut.
@@ -68,6 +68,26 @@ lokalen Spielern und Computern. Ein Gast sieht dieselbe Lobby als Spiegel; seine
 an den Host (`left`, `right`, `accept`, `back`, `pick`) und gelten nur für seinen eigenen Platz. Computer
 holen, Brett, Tempo und Start bleiben beim Host. Sind alle Plätze voll, macht ein Computer einem Gast Platz.
 Ein Rechner eines Gastes stellt einen Spieler; mehrere lokale Spieler sitzen beim Host.
+
+### Die Partie am Bildschirm (`scripts/game/game_screen.gd`)
+
+Host und Gast benutzen denselben Spielbildschirm wie das lokale Spiel. Ein Platz mit `"net": true` gehört
+einem Mitspieler an einem anderen Rechner: Für den Bildschirm verhält er sich wie ein Computerplatz (kein
+Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz.
+
+- **Host:** Wartet der Bildschirm auf einen Gast (Zustand `net`), lässt er dessen Wunsch durch
+  (`net_gate`), führt ihn über die Regelprüfung aus (`net_apply`) und zeigt ein Banner. Läuft gerade eine
+  Animation, wartet der Wunsch (höchstens 20 Sekunden). Würfeln löst am Host den normalen Wurf aus; die
+  Augen gehen sofort an alle, gewertet wird bei der Landung.
+- **Gast:** Sein Spiel ist ein Spiegel (`NetGame`). Eigene Eingaben gehen als Wunsch an den Host und der
+  Bildschirm wartet auf die Antwort. Schritte des Hosts liegen in einer Warteschlange und werden einer nach
+  dem anderen übernommen, sobald hier nichts mehr abläuft (`_net_pump`): So laufen Würfel, Ertrag und
+  Banner überall in derselben Reihenfolge.
+- **Abwerfen nach einer 7:** alle gleichzeitig. Wer am Host sitzt, wirft zuerst ab, dann die Computer;
+  Gäste können jederzeit abwerfen.
+- **Speichern:** nur der Host (wie gewohnt automatisch nach jedem Zug). Ein geladener Online-Spielstand
+  geht an einem Gerät weiter; Plätze der Gäste werden beim Laden Controllern zugeteilt.
+- **Nach dem Spiel:** „Zur Lobby“ beim Host holt alle Gäste zurück in die Lobby.
 
 ## Der Einladungscode
 
@@ -131,6 +151,9 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 `godot --headless --audio-driver Dummy --path . -s res://tests/net_test.gd`
 
 `godot --headless --audio-driver Dummy --path . res://tests/online_test.tscn` (Menü, Code-Eingabe, Lobby mit echtem Hauptprogramm)
+
+`godot --headless --audio-driver Dummy --path . res://tests/online_game_test.tscn` (zwei Instanzen des Spiels:
+Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie)
 
 Host und Gast laufen über echte, verschlüsselte Verbindungen auf 127.0.0.1:
 
