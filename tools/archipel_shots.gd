@@ -18,6 +18,9 @@ func _ready() -> void:
 		elif a.begins_with("--lang="):
 			_lang = a.trim_prefix("--lang=")
 	DirAccess.make_dir_recursive_absolute(_out)
+	# Ohne Bildbremse: die Computer spielen sonst nur einen Schritt je Bildschirm-Takt.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
 	_run.call_deferred()
 
 
@@ -110,6 +113,41 @@ func _run() -> void:
 	_press(&"lb")
 	await _frames(60)
 	await _shot("06_nah")
+	# Handel zeigen, dann die Computer zu Ende spielen lassen: Siegfeier und Siegtafel.
+	for i in 3000:
+		if screen.mode == "main" and not screen.is_bot(screen.game.current):
+			break
+		if not screen.is_bot(screen.game.current) and ["roll", "pick", "yield"].has(screen.mode):
+			_press(&"accept")
+		await get_tree().process_frame
+	if screen.mode == "main":
+		screen._do_action("trade")
+		await _frames(10)
+		await _shot("13_handel")
+		_press(&"back")
+	screen.bot_delay = 0.0
+	var guard := 0
+	while screen.game.phase != AGame.Phase.GAME_OVER and guard < 20000:
+		guard += 1
+		var top := 0
+		for pl in screen.game.players:
+			top = maxi(top, int(pl.monument))
+		screen.bot_delay = 0.02 if top >= 2 else 0.0
+		if not screen.is_bot(screen.game.current) and ["roll", "pick", "yield", "main"].has(screen.mode):
+			if screen.mode == "main":
+				screen._do_action("end")
+			else:
+				_press(&"accept")
+		elif screen.mode == "list":
+			_press(&"back")
+		await get_tree().process_frame
+	await _frames(20)
+	await _shot("14_monumente")
+	await _wait_mode(screen, "over", 600)
+	await _frames(120)
+	await _shot("15_siegfeier")
+	await _frames(240)
+	await _shot("16_siegtafel")
 	print("Fertig: ", _out)
 	get_tree().quit()
 
@@ -120,9 +158,11 @@ func _play_rounds(screen, rounds: int) -> void:
 	while screen.game.round_no < rounds and screen.game.phase != AGame.Phase.GAME_OVER and guard < 4000:
 		guard += 1
 		if not screen.is_bot(screen.game.current):
-			if screen.mode == "roll" or screen.mode == "main" or screen.mode == "yield":
-				_press(&"accept")
-			elif screen.mode == "pick":
+			if screen.mode == "main":
+				screen._do_action("end")
+			elif screen.mode == "list":
+				_press(&"back")
+			elif ["roll", "yield", "pick"].has(screen.mode):
 				_press(&"accept")
 		await get_tree().process_frame
 	screen.bot_delay = 1.0

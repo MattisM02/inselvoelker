@@ -14,6 +14,8 @@ const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
+const VictoryFx = preload("res://scripts/view/victory_fx.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -25,6 +27,8 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const YIELD_SECONDS := 1.7
 const BOT_STEP := 0.55
 const BOT_BUILD := 0.9
+## Sekunden Siegfeier vor der Siegtafel.
+const FINALE_SECONDS := 4.5
 ## Namen der Monumente (stehen in data/archipel.json; hier für die Übersetzung aufgeführt).
 const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuchtturm"]
 const BUILT_NAMES := {
@@ -66,6 +70,8 @@ var _over_buttons: Array = []
 var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
+var _bot_seed := 1
+var _party: Node
 var _list_pick := Callable()
 var _list_back := Callable()
 var _slot_hex := -1
@@ -96,8 +102,34 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		push_error("Archipel: " + err)
 		finished.emit.call_deferred()
 		return
-	bot = ABot.new(sd + 1)
+	_bot_seed = sd + 1
+	bot = ABot.new(_bot_seed)
 	_begin()
+
+
+## Setzt eine gespeicherte Partie fort (doc aus a_save.gd). Alle Menschen spielen an device.
+func start_loaded(doc: Dictionary, device: int) -> void:
+	seats = (doc.get("seats", []) as Array).duplicate(true)
+	options = (doc.get("options", {}) as Dictionary).duplicate(true)
+	for s in seats:
+		s["bot"] = bool(s.get("bot", false))
+		s["device"] = -10 if s.bot else device
+	game = AGame.new()
+	var err := game.from_dict(AGame.load_config(), doc.get("state", {}))
+	if err != "":
+		push_warning("Archipel: " + err)
+		finished.emit.call_deferred()
+		return
+	_bot_seed = int(doc.get("bot_seed", 1))
+	bot = ABot.new(_bot_seed + game.turn)
+	_begin()
+
+
+## Speichert die Partie; liefert "" oder eine Fehlermeldung.
+func save_now() -> String:
+	if game == null or game.phase == AGame.Phase.GAME_OVER:
+		return "Partie ist beendet"
+	return ASave.write(game.to_dict(), seats, options, _bot_seed)
 
 
 func _begin() -> void:
@@ -268,6 +300,9 @@ func _advance() -> void:
 func _start_roll() -> void:
 	mode = "roll"
 	hud.set_actions([])
+	# Zu Beginn jedes Zugs von selbst speichern.
+	if ASave.enabled() and not bool(options.get("test", false)):
+		save_now()
 	if not instant():
 		view.await_dice()
 	if is_bot(game.current):
@@ -347,6 +382,7 @@ func _main_actions() -> Array:
 	var can_build := game.builds_left > 0
 	return [
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
+		{"id": "trade", "text": "Handeln", "info": tr("Rohstoffe tauschen, zurzeit %d:1.") % game.bank_rate(game.current)},
 		{"id": "end", "text": "Zug beenden", "info": "Der nächste Spieler ist dran."},
 	]
 
@@ -355,6 +391,8 @@ func _do_action(id: String) -> void:
 	match id:
 		"build":
 			builder.open()
+		"trade":
+			_open_trade()
 		"end":
 			_restore_zoom()
 			Audio.play("end_turn")
@@ -514,6 +552,39 @@ func _process(delta: float) -> void:
 	view.cam_override = {"position": _cam_p, "target": _cam_t}
 
 
+# ---------------------------------------------------------------- Handel
+
+## Tausch mit dem Vorrat: erst wählen, was man abgibt, dann, was man bekommt. Der Kurs hängt vom Volk,
+## vom Dorf am Marktplatz und vom Händler (Pasch) ab.
+func _open_trade(index := 0) -> void:
+	var p := game.current
+	var rate := game.bank_rate(p)
+	var note := "Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger."
+	if game.merchant_left > 0:
+		note = tr("Der Händler ist da: noch %d günstige Tausche in diesem Zug.") % game.merchant_left
+	elif game.has_market_village(p):
+		note = "Dein Dorf am Marktplatz tauscht günstiger."
+	var list: Array = []
+	for r in AGame.RAW:
+		list.append({"id": str(r), "text": tr("%d %s abgeben") % [rate, tr(AGame.NAMES[r])], "right": tr("du hast %d") % game.players[p].stock[r],
+			"enabled": game.players[p].stock[r] >= rate, "note": note})
+	open_list(tr("Handeln  ·  %d:1") % rate, list, func(item: Dictionary): _open_trade_get(int(item.id)), show_main, index)
+
+
+func _open_trade_get(give: int) -> void:
+	var p := game.current
+	var list: Array = []
+	for r in AGame.RAW:
+		if r != give:
+			list.append({"id": str(r), "text": tr("1 %s nehmen") % tr(AGame.NAMES[r]), "right": tr("du hast %d") % game.players[p].stock[r],
+				"enabled": game.can_bank_trade(p, give, r), "note": tr("Du gibst %d %s.") % [game.bank_rate(p), tr(AGame.NAMES[give])]})
+	open_list("Was möchtest du haben?", list, func(item: Dictionary):
+		if game.bank_trade(p, give, int(item.id)):
+			Audio.play("harbor_trade")
+		_refresh()
+		_open_trade(give), func(): _open_trade(give))
+
+
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
 
 func _on_event(kind: String, d: Dictionary) -> void:
@@ -573,16 +644,51 @@ func _show_built(d: Dictionary) -> void:
 			Audio.play("vp")
 		_:
 			Audio.play("build_settlement")
-	if is_bot(p) and BUILT_NAMES.has(what):
+	if what == "monument":
+		hud.toast(tr("%s vollendet Stufe %d: %s!") % [player_name(p), int(d.get("stage", 1)), tr(game.monument_name(p))], 3.2)
+	elif is_bot(p) and BUILT_NAMES.has(what):
 		hud.toast(tr("%s baut %s.") % [player_name(p), tr(BUILT_NAMES[what])], 1.8)
 
 
 # ---------------------------------------------------------------- Spielende
 
 func _show_over() -> void:
+	if mode == "over":
+		return
 	mode = "over"
 	_token += 1
 	hud.set_actions([])
+	hud.set_hints(_kind(), "")
+	# Fertige Partie: der Spielstand wird nicht mehr gebraucht.
+	if ASave.enabled() and not bool(options.get("test", false)):
+		ASave.delete()
+	var w := game.winner
+	if w < 0 or instant():
+		_show_over_panel()
+		return
+	# Siegfeier wie im heutigen Spiel: Kamera zu den Dörfern des Siegers, Porträt mit Kranz, Konfetti.
+	vm.refresh(game)
+	var mine: Array = []
+	for v in vm.buildings:
+		if int(vm.buildings[v].player) == w:
+			mine.append(v)
+	view.set_highlight(mine, color_of(w))
+	var humans: Array = range(seats.size()).filter(func(i): return not is_bot(i))
+	var calm := bool(settings.get("reduce_motion", false))
+	_party = VictoryFx.new()
+	_canvas.add_child(_party)
+	_canvas.move_child(_party, 0)
+	_party.start(view, vm, w, {"lost": not humans.is_empty() and not w in humans, "reduced": calm, "kind": _kind(), "theme": hud.theme})
+	hud.modulate.a = 0.0
+	get_tree().create_timer(2.5 if calm else FINALE_SECONDS).timeout.connect(_show_over_panel)
+
+
+func _show_over_panel() -> void:
+	if not _over_buttons.is_empty() or not is_inside_tree():
+		return
+	if is_instance_valid(_party):
+		_party.end_title()
+	hud.modulate.a = 1.0
 	hud.set_hints(_kind(), "A: wählen")
 	var w := game.winner
 	_over_panel = PanelContainer.new()
@@ -599,7 +705,6 @@ func _show_over() -> void:
 	var text := UITheme.label(tr("Das Monument „%s“ ist vollendet.") % tr(game.monument_name(w)) if w >= 0 else "Niemand hat sein Monument vollendet.", "body")
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(text)
-	_over_buttons.clear()
 	for item in [["rematch", "Nochmal"], ["lobby", "Zur Lobby"], ["menu", "Hauptmenü"]]:
 		var b := WoodButton.new()
 		b.custom_minimum_size = Vector2(300, 50)
@@ -617,6 +722,9 @@ func _over_focus() -> void:
 
 
 func _over_choose() -> void:
+	if _over_buttons.is_empty():
+		_show_over_panel()
+		return
 	var id: String = _over_buttons[_over_index].id
 	_over_buttons[_over_index].press()
 	match id:
@@ -642,7 +750,9 @@ func open_pause(device: int) -> void:
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
 	pause_menu = PauseMenu.new()
-	pause_menu.can_save = false
+	pause_menu.can_save = ASave.enabled() and not bool(options.get("test", false))
+	if pause_menu.can_save:
+		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
@@ -653,6 +763,9 @@ func open_pause(device: int) -> void:
 		settings = v
 		extras.reduced = bool(v.get("reduce_motion", false))
 		settings_changed.emit(v))
+	pause_menu.save_requested.connect(func():
+		var err := save_now()
+		pause_menu.show_saved("Gespeichert. Fortsetzen über „Neues Spiel“." if err == "" else "✗ " + err))
 	pause_menu.quit_confirmed.connect(func():
 		close_pause()
 		quit_to_menu.emit())
@@ -732,9 +845,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"over":
 			match cmd:
 				&"up":
+					if _over_buttons.is_empty():
+						return
 					_over_index = wrapi(_over_index - 1, 0, _over_buttons.size())
 					_over_focus()
 				&"down":
+					if _over_buttons.is_empty():
+						return
 					_over_index = wrapi(_over_index + 1, 0, _over_buttons.size())
 					_over_focus()
 				&"accept":

@@ -1061,3 +1061,21 @@ Bauen,Build
 "Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.","Buildings, paths, harbours, ships and your monument. %d build actions left."
 Hoch/Runter: wählen · A: ausführen · B: zurück,Up/Down: choose · A: do it · B: back
 Links/Rechts: wählen · A: ausführen · B: zurück,Left/Right: choose · A: do it · B: back
+Speichern ist abgeschaltet,Saving is switched off
+Datei lässt sich nicht schreiben,The file cannot be written
+Partie ist beendet,The game is over
+"Rohstoffe tauschen, zurzeit %d:1.","Swap resources, currently %d:1."
+Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger.,A village at the marketplace in the middle of the main island trades at a better rate.
+Der Händler ist da: noch %d günstige Tausche in diesem Zug.,The merchant is here: %d cheap trades left this turn.
+Dein Dorf am Marktplatz tauscht günstiger.,Your village at the marketplace trades at a better rate.
+%d %s abgeben,Give %d %s
+du hast %d,you have %d
+Handeln  ·  %d:1,Trade  ·  %d:1
+1 %s nehmen,Take 1 %s
+Du gibst %d %s.,You give %d %s.
+Was möchtest du haben?,What would you like?
+%s vollendet Stufe %d: %s!,%s {completes|complete} stage %d: %s!
+Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert.,Really leave the game? The state from the start of the turn stays saved.
+Gespeichert. Fortsetzen über „Neues Spiel“.,Saved. Continue via “New game”.
+Archipel fortsetzen,Continue Archipelago
+Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.,Continues the saved Archipelago game. All players use this device.

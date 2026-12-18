@@ -10,12 +10,13 @@ signal start_requested(values: Dictionary)
 signal closed
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const MAX_PLAYERS := 4
 const ROWS: Array = ["mode", "controllers", "players", "start"]
 const MODES: Array = ["classic", "archipel"]
-const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)"}
+const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen"}
 const LABELS := {
 	"mode": "Modus",
 	"controllers": "Controller",
@@ -87,7 +88,7 @@ func handle(cmd: StringName) -> void:
 		&"accept", &"start":
 			if cmd == &"start" or current_row() == "start":
 				last_values = values.duplicate()
-				last_mode = mode
+				last_mode = "archipel" if mode == "archipel_load" else mode
 				var out := values.duplicate()
 				if mode != "classic":
 					out["mode"] = mode
@@ -117,7 +118,9 @@ func hover(pos: Vector2) -> StringName:
 func _change(step: int) -> void:
 	match current_row():
 		"mode":
-			mode = MODES[posmod(MODES.find(mode) + step, MODES.size())]
+			# Liegt eine gespeicherte Archipel-Partie vor, gibt es als dritte Wahl „Archipel fortsetzen“.
+			var modes: Array = MODES + (["archipel_load"] if ASave.exists() else [])
+			mode = modes[posmod(modes.find(mode) + step, modes.size())]
 		"controllers":
 			values.controllers = posmod(int(values.controllers) - 1 + step, MAX_PLAYERS) + 1
 			values.players = maxi(int(values.players), int(values.controllers))
@@ -141,6 +144,8 @@ func note_text() -> String:
 	var c := int(values.controllers)
 	var p := int(values.players)
 	var parts: Array = []
+	if mode == "archipel_load":
+		return "Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät."
 	if mode == "archipel" and current_row() == "mode":
 		return "Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde."
 	if p > c:
