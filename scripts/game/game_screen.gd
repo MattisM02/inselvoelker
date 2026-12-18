@@ -275,6 +275,8 @@ func _begin() -> void:
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
 	view.build(game)
+	# Rechter Stick verschiebt die Kamera (wie Ziehen mit der Maus), Klick auf den Stick: Gesamtansicht.
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if _mouse_camera() else Vector2.ZERO
 	view.dice_hit.connect(_on_dice_hit)
 	view.dice_landed.connect(_on_dice_landed)
 	Audio.quiet_accept = _accept_throws_dice

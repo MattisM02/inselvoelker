@@ -108,6 +108,7 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	view.dice_rest = Hud.DICE_REST
 	add_child(view)
 	view.build(game)
+	view.stick_vector = func() -> Vector2: return Vector2.ZERO if is_paused() else InputRouter.camera_vector_all()
 	view.dice_hit.connect(Audio.play_dice_hit)
 	Audio.quiet_accept = _accept_throws_dice
 	view.dice_landed.connect(_on_dice_landed)
