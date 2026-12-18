@@ -24,6 +24,8 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
+## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
+const TURN_ZOOM := 0.55
 const YIELD_SECONDS := 1.7
 const BOT_STEP := 0.55
 const BOT_BUILD := 0.9
@@ -156,6 +158,8 @@ func _begin() -> void:
 	add_child(view)
 	view.dice_rest = Vector2(get_viewport().get_visible_rect().size.x - 150.0, 150.0)
 	view.build(vm)
+	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
@@ -182,6 +186,8 @@ func _begin() -> void:
 	InputRouter.camera_home.connect(_on_camera_home)
 	Audio.attach(null)
 	Audio.set_music("game")
+	if game.phase != AGame.Phase.ROLL:
+		_turn_camera()
 	_advance()
 
 
@@ -308,8 +314,33 @@ func _advance() -> void:
 				show_main()
 
 
+## Mitte der Heimatinsel von Spieler p auf dem Brett.
+func home_center(p: int) -> Vector3:
+	var home := int(game.players[p].home)
+	if home < 0 or home >= game.board.islands.size():
+		return Vector3.INF
+	var sum := Vector2.ZERO
+	var n := 0
+	for hi in game.board.islands[home].hexes:
+		sum += game.board.hexes[hi].pos
+		n += 1
+	return Vector3(sum.x / n, 0.0, sum.y / n) if n > 0 else Vector3.INF
+
+
+## Zugbeginn: Die Kamera fährt von selbst zur Heimatinsel des Spielers, der dran ist (Mattis 18.12.).
+func _turn_camera() -> void:
+	if instant() or game.phase == AGame.Phase.GAME_OVER:
+		return
+	var c := home_center(game.current)
+	if c == Vector3.INF:
+		return
+	_zoom_before = -1.0
+	view.glide_to(c, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
+
+
 func _start_roll() -> void:
 	mode = "roll"
+	_turn_camera()
 	hud.set_actions([])
 	# Zu Beginn jedes Zugs von selbst speichern.
 	if ASave.enabled() and not bool(options.get("test", false)):
