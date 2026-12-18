@@ -67,6 +67,7 @@
       "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "text": "1 Straße kostenlos bauen" },
       "tuning": [
         { "board": "gross", "ability": { "cooldown": 4 } },
+        { "players": 3, "ability": { "cooldown": 6 } },
         { "board": "gross", "players": 3, "ability": { "cooldown": 5 } }
       ]
     },
@@ -83,7 +84,8 @@
       "tuning": [
         { "board": "gross", "modifiers": { "inland_settlement_extra": null } },
         { "board": "riesig", "modifiers": { "inland_settlement_extra": null } },
-        { "players": 3, "modifiers": { "inland_settlement_extra": null } }
+        { "players": 3, "modifiers": { "inland_settlement_extra": null } },
+        { "board": "riesig", "players": 3, "ability": { "cooldown": 3 } }
       ]
     }
   }
