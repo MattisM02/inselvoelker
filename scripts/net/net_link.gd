@@ -1,0 +1,365 @@
+extends RefCounted
+## Verbindung des Online-Spiels: ENet über DTLS (verschlüsseltes UDP), darüber die Sitzung aus net_crypto.gd.
+## Host: nimmt Gäste an, die den Einladungscode kennen. Gast: verbindet sich mit einem Host.
+## Schutz auf dieser Ebene: Größengrenze je Nachricht, Ratenlimit je Gast, Zeitlimit für die Anmeldung,
+## Sperre nach mehreren falschen Codes von derselben Adresse, strenge Prüfung jeder Gast-Nachricht.
+## poll() muss regelmäßig laufen (jedes Bild).
+
+const NetCrypto = preload("res://scripts/net/net_crypto.gd")
+const NetProto = preload("res://scripts/net/net_proto.gd")
+
+## Host: ein Gast hat sich mit dem richtigen Code ausgewiesen.
+signal peer_ready(id: int)
+signal peer_left(id: int, why: String)
+## Geprüfte Nachricht (Host: von Gast id; Gast: id = 0, vom Host).
+signal received(id: int, msg: Dictionary)
+## Gast: verschlüsselt verbunden / Verbindung beendet oder gescheitert.
+signal link_up
+signal link_down(why: String)
+
+const MAX_PEERS := 16
+## Gäste, die gleichzeitig noch in der Anmeldung stecken dürfen.
+const MAX_PENDING := 6
+const HELLO_TIMEOUT_MS := 8000
+const CONNECT_TIMEOUT_MS := 10000
+## Ratenlimit je Gast: so viele Nachrichten auf einmal, so viele je Sekunde dauerhaft.
+const RATE_BURST := 60.0
+const RATE_PER_SEC := 30.0
+## Falsche Codes je Adresse, bevor sie eine Weile gesperrt wird.
+const MAX_FAILS := 5
+const FAIL_BLOCK_MS := 60000
+const SEAL_OVERHEAD := 16 + 32 + 16
+## Antworten auf die Anmeldung (unverschlüsselt, ein Byte nach der Kennung).
+enum Hello { OK, VERSION, BAD_CODE, BUSY }
+
+const WHY_CLOSED := "Die Verbindung wurde getrennt."
+const WHY_UNREACHABLE := "Der Host ist nicht erreichbar."
+const WHY_VERSION := "Host und Gast haben verschiedene Spielversionen."
+const WHY_BAD_CODE := "Der Code passt nicht zu diesem Spiel (abgelaufen oder falsch)."
+const WHY_BUSY := "Der Host nimmt gerade keine Anmeldung an – gleich noch einmal versuchen."
+
+var is_host := false
+var _conn: ENetConnection
+var _master: PackedByteArray
+## Host: id -> {peer, state ("hello", "auth", "ready"), session, since, tokens, stamp, ip}
+var _peers := {}
+var _next_id := 1
+var _fails := {}
+## Gast
+var _server: ENetPacketPeer
+var _session
+var _nonce: PackedByteArray
+var _state := ""
+var _since := 0
+var _down_sent := false
+
+
+func is_open() -> bool:
+	return _conn != null
+
+
+## Host starten. Liefert OK oder einen Fehler (Port belegt).
+func start_host(port: int, secret: PackedByteArray, bind := "*") -> int:
+	close()
+	var crypto := Crypto.new()
+	var key := crypto.generate_rsa(2048)
+	var cert := crypto.generate_self_signed_certificate(key, "CN=inselvoelker,O=Inselvoelker,C=DE")
+	_conn = ENetConnection.new()
+	var err := _conn.create_host_bound(bind, port, MAX_PEERS, 1)
+	if err == OK:
+		err = _conn.dtls_server_setup(TLSOptions.server(key, cert))
+	if err != OK:
+		_conn = null
+		return err
+	is_host = true
+	_master = NetCrypto.master_key(secret)
+	return OK
+
+
+## Als Gast verbinden; das Ergebnis kommt als link_up oder link_down.
+func start_client(ip: String, port: int, secret: PackedByteArray) -> int:
+	close()
+	var crypto := Crypto.new()
+	# Das Zertifikat des Hosts ist selbst signiert und wird nicht geprüft (client_unsafe); Godot verlangt
+	# dafür trotzdem irgendeine Kette. Echtheit und Vertraulichkeit sichert die Sitzung aus dem Einladungscode.
+	var key := crypto.generate_rsa(2048)
+	var dummy := crypto.generate_self_signed_certificate(key, "CN=inselvoelker-gast,O=Inselvoelker,C=DE")
+	_conn = ENetConnection.new()
+	var err := _conn.create_host(1, 1)
+	if err == OK:
+		err = _conn.dtls_client_setup("inselvoelker", TLSOptions.client_unsafe(dummy))
+	if err != OK:
+		_conn = null
+		return err
+	is_host = false
+	_master = NetCrypto.master_key(secret)
+	_server = _conn.connect_to_host(ip, port, 1)
+	if _server == null:
+		_conn.destroy()
+		_conn = null
+		return ERR_CANT_CONNECT
+	_state = "connecting"
+	_since = Time.get_ticks_msec()
+	_down_sent = false
+	return OK
+
+
+func close() -> void:
+	if _conn != null:
+		for id in _peers:
+			_peers[id].peer.peer_disconnect_now()
+		if _server != null and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
+			_server.peer_disconnect_now()
+		_conn.flush()
+		_conn.destroy()
+	_conn = null
+	_peers.clear()
+	_server = null
+	_session = null
+	_state = ""
+
+
+func peer_ids() -> Array:
+	var out: Array = []
+	for id in _peers:
+		if _peers[id].state == "ready":
+			out.append(id)
+	return out
+
+
+func peer_address(id: int) -> String:
+	return str(_peers[id].ip) if _peers.has(id) else ""
+
+
+## Nachricht senden (Host: an Gast id; Gast: an den Host, id egal). false, wenn nicht verbunden.
+func send(id: int, msg: Dictionary) -> bool:
+	var data := NetProto.encode(msg)
+	if is_host:
+		if not _peers.has(id) or _peers[id].state != "ready" or data.size() > NetProto.MAX_HOST_BYTES:
+			return false
+		return _peers[id].peer.send(0, _peers[id].session.seal(data), ENetPacketPeer.FLAG_RELIABLE) == OK
+	if _state != "ready" or data.size() > NetProto.MAX_CLIENT_BYTES:
+		return false
+	return _server.send(0, _session.seal(data), ENetPacketPeer.FLAG_RELIABLE) == OK
+
+
+## Host: Gast mit Begründung trennen.
+func kick(id: int, why: String) -> void:
+	if not _peers.has(id):
+		return
+	var rec: Dictionary = _peers[id]
+	if rec.state == "ready":
+		send(id, {"t": "kick", "why": why})
+		rec.peer.peer_disconnect_later()
+	else:
+		rec.peer.peer_disconnect_now()
+	var announced := bool(rec.get("announced", false))
+	_peers.erase(id)
+	if announced:
+		peer_left.emit(id, why)
+
+
+func poll() -> void:
+	if _conn == null:
+		return
+	for i in 256:
+		var ev: Array = _conn.service(0)
+		if _conn == null or ev[0] == ENetConnection.EVENT_NONE or ev[0] == ENetConnection.EVENT_ERROR:
+			break
+		if is_host:
+			_host_event(ev)
+		else:
+			_client_event(ev)
+		if _conn == null:
+			return
+	var now := Time.get_ticks_msec()
+	if is_host:
+		for id in _peers.keys():
+			if _peers[id].state != "ready" and now - int(_peers[id].since) > HELLO_TIMEOUT_MS:
+				_peers[id].peer.peer_disconnect_now()
+				_peers.erase(id)
+	elif _state == "connecting" or _state == "hello":
+		if now - _since > CONNECT_TIMEOUT_MS:
+			_down(WHY_UNREACHABLE)
+
+
+# --- Host -------------------------------------------------------------------------
+
+func _id_of(peer: ENetPacketPeer) -> int:
+	for id in _peers:
+		if _peers[id].peer == peer:
+			return id
+	return -1
+
+
+func _blocked(ip: String) -> bool:
+	if not _fails.has(ip):
+		return false
+	var f: Array = _fails[ip]
+	if int(f[0]) >= MAX_FAILS and Time.get_ticks_msec() < int(f[1]):
+		return true
+	if Time.get_ticks_msec() >= int(f[1]):
+		_fails.erase(ip)
+	return false
+
+
+func _note_fail(ip: String) -> void:
+	var f: Array = _fails.get(ip, [0, 0])
+	_fails[ip] = [int(f[0]) + 1, Time.get_ticks_msec() + FAIL_BLOCK_MS]
+
+
+func _plain(code: int, extra := PackedByteArray()) -> PackedByteArray:
+	var out := NetProto.MAGIC.to_ascii_buffer()
+	out.append(code)
+	out.append_array(extra)
+	return out
+
+
+func _host_event(ev: Array) -> void:
+	var peer: ENetPacketPeer = ev[1]
+	match ev[0]:
+		ENetConnection.EVENT_CONNECT:
+			var ip := peer.get_remote_address()
+			var pending := 0
+			for id in _peers:
+				if _peers[id].state != "ready":
+					pending += 1
+			if _blocked(ip) or pending >= MAX_PENDING:
+				peer.send(0, _plain(Hello.BUSY), ENetPacketPeer.FLAG_RELIABLE)
+				peer.peer_disconnect_later()
+				return
+			peer.set_timeout(32, 4000, 12000)
+			_peers[_next_id] = {"peer": peer, "state": "hello", "session": null, "since": Time.get_ticks_msec(),
+				"tokens": RATE_BURST, "stamp": Time.get_ticks_msec(), "ip": ip}
+			_next_id += 1
+		ENetConnection.EVENT_DISCONNECT:
+			var id := _id_of(peer)
+			if id >= 0:
+				var announced := bool(_peers[id].get("announced", false))
+				_peers.erase(id)
+				if announced:
+					peer_left.emit(id, WHY_CLOSED)
+		ENetConnection.EVENT_RECEIVE:
+			var data := peer.get_packet()
+			var id := _id_of(peer)
+			if id < 0:
+				peer.peer_disconnect_now()
+				return
+			_host_packet(id, _peers[id], data)
+
+
+func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
+	# Ratenlimit (Eimer mit Marken): wer dauerhaft zu viel schickt, fliegt raus.
+	var now := Time.get_ticks_msec()
+	rec.tokens = minf(RATE_BURST, float(rec.tokens) + float(now - int(rec.stamp)) * RATE_PER_SEC / 1000.0) - 1.0
+	rec.stamp = now
+	if float(rec.tokens) < 0.0:
+		kick(id, "Zu viele Nachrichten.")
+		return
+	if data.size() > NetProto.MAX_CLIENT_BYTES + SEAL_OVERHEAD:
+		kick(id, "Nachricht zu groß.")
+		return
+	if rec.state == "hello":
+		# Anmeldung: Kennung, Version, Zufallswert des Gastes.
+		var magic := NetProto.MAGIC.to_ascii_buffer()
+		if data.size() != magic.size() + 1 + NetCrypto.NONCE_BYTES or data.slice(0, magic.size()) != magic:
+			kick(id, "")
+			return
+		if int(data[magic.size()]) != NetProto.VERSION:
+			rec.peer.send(0, _plain(Hello.VERSION), ENetPacketPeer.FLAG_RELIABLE)
+			rec.peer.peer_disconnect_later()
+			_peers.erase(id)
+			return
+		var nonce_host := NetCrypto.nonce()
+		rec.session = NetCrypto.Session.new(_master, data.slice(magic.size() + 1), nonce_host, true)
+		rec.state = "auth"
+		rec.peer.send(0, _plain(Hello.OK, nonce_host), ENetPacketPeer.FLAG_RELIABLE)
+		return
+	var opened: Dictionary = rec.session.open(data)
+	if not opened.ok:
+		# Falscher Code oder veränderte Nachricht: sofort trennen, Adresse merken.
+		if rec.state == "auth":
+			_note_fail(str(rec.ip))
+			rec.peer.send(0, _plain(Hello.BAD_CODE), ENetPacketPeer.FLAG_RELIABLE)
+			rec.peer.peer_disconnect_later()
+			_peers.erase(id)
+		else:
+			kick(id, "Ungültige Nachricht.")
+		return
+	var msg := NetProto.decode(opened.data, NetProto.MAX_CLIENT_BYTES)
+	var err := NetProto.check_client(msg) if not msg.is_empty() else "Unlesbare Nachricht"
+	if err == "" and rec.state == "auth" and str(msg.t) != "join":
+		err = "Anmeldung fehlt"
+	if err != "":
+		rec.state = "ready"  # der Code stimmte: die Begründung darf verschlüsselt zurück
+		kick(id, "Ungültige Nachricht (%s)." % err)
+		return
+	if rec.state == "auth":
+		rec.state = "ready"
+		rec["announced"] = true
+		peer_ready.emit(id)
+	if _peers.has(id):
+		received.emit(id, msg)
+
+
+# --- Gast -------------------------------------------------------------------------
+
+func _down(why: String) -> void:
+	var first := not _down_sent
+	_down_sent = true
+	close()
+	if first:
+		link_down.emit(why)
+
+
+func _client_event(ev: Array) -> void:
+	match ev[0]:
+		ENetConnection.EVENT_CONNECT:
+			_server.set_timeout(32, 4000, 12000)
+			_nonce = NetCrypto.nonce()
+			var hello := NetProto.MAGIC.to_ascii_buffer()
+			hello.append(NetProto.VERSION)
+			hello.append_array(_nonce)
+			_server.send(0, hello, ENetPacketPeer.FLAG_RELIABLE)
+			_state = "hello"
+		ENetConnection.EVENT_DISCONNECT:
+			_down(WHY_UNREACHABLE if _state == "connecting" else WHY_CLOSED)
+		ENetConnection.EVENT_RECEIVE:
+			var data := _server.get_packet()
+			if data.size() > NetProto.MAX_HOST_BYTES + SEAL_OVERHEAD:
+				_down(WHY_CLOSED)
+				return
+			var magic := NetProto.MAGIC.to_ascii_buffer()
+			if data.size() > magic.size() and data.slice(0, magic.size()) == magic and (_state == "hello" or data.size() == magic.size() + 1):
+				_client_hello(data.slice(magic.size()))
+				return
+			if _state != "ready":
+				_down(WHY_CLOSED)
+				return
+			var opened: Dictionary = _session.open(data)
+			var msg := NetProto.decode(opened.data, NetProto.MAX_HOST_BYTES) if opened.ok else {}
+			if msg.is_empty():
+				_down("Ungültige Nachricht vom Host.")
+				return
+			if str(msg.t) == "kick":
+				var why := str(msg.get("why", ""))
+				_down(why if why != "" else WHY_CLOSED)
+				return
+			received.emit(0, msg)
+
+
+func _client_hello(body: PackedByteArray) -> void:
+	match int(body[0]):
+		Hello.OK:
+			if _state != "hello" or body.size() != 1 + NetCrypto.NONCE_BYTES:
+				_down(WHY_CLOSED)
+				return
+			_session = NetCrypto.Session.new(_master, _nonce, body.slice(1), false)
+			_state = "ready"
+			link_up.emit()
+		Hello.VERSION:
+			_down(WHY_VERSION)
+		Hello.BAD_CODE:
+			_down(WHY_BAD_CODE)
+		_:
+			_down(WHY_BUSY)
