@@ -10,6 +10,9 @@ extends RefCounted
 ##   2b. bei 7: STURM – die Sturmwolke zieht als Bildfolge über dem Sturmfeld auf (fx.STORM_FLIP_SECONDS · scale)
 ##   3. Tafel „Ertrag dieser Runde“ (bei 7: Sturm-Tafel mit allen, die abwerfen müssen). Sie bleibt stehen, bis
 ##      der aktive Spieler bestätigt (confirm); Computer bestätigen nach auto_confirm Sekunden von selbst.
+## Option „Ertragstafel“ (table_mode): „always“ zeigt alles ausführlich mit Tafel; „storm“ (Standard) nur, wenn der Sturm
+## einen Menschen betrifft (eigene 7, Abwurf, gesperrtes Feld); „never“ nie. Kurz und ohne Ertrag für Menschen (watchers)
+## leuchten alle Felder gleichzeitig im Tempo quiet_scale.
 ## A während der Animation: erst schneller, dann direkt zur Tafel. Dauer aus balance.json, dice.yield.
 ## Angezeigte Zahlen: pending() meldet, was noch nicht angekommen ist; die Anzeige zieht es vom Spielstand ab.
 ## Es fliegen genau so viele Karten, wie die Spiellogik verteilt hat (fx.production_jobs).
@@ -35,6 +38,10 @@ var started := {}  # Zähler für Tests: phase -> Anzahl
 ## Bestätigung (< 0 = nur von Hand). game_screen setzt beides vor dem Wurf.
 var confirm_kind := "keyboard"
 var auto_confirm := -1.0
+## Anzeige je Wurf: game_screen setzt alles vor dem Wurf.
+var table_mode := "always"  # Settings.YIELD_TABLES
+var quiet_scale := 1.0  # Zeitfaktor, wenn kein Mensch etwas bekommt
+var watchers: Array = []  # Sitzplätze der Menschen
 
 var _sum := 0
 var _dice: Array = [0, 0]
@@ -54,19 +61,20 @@ var _phase := ""
 var _t_storm := 0.0
 var _storm_started := false
 var _d := {}
+var _quiet := false
 
 
 func _init(fx_ref) -> void:
 	fx = fx_ref
 
 
-func durations() -> Dictionary:
+func durations(k_scale := scale) -> Dictionary:
 	var cfg: Dictionary = {}
 	if fx.game != null and fx.game.cfg is Dictionary:
 		cfg = fx.game.cfg.get("dice", {}).get("yield", {})
 	var out := {}
 	for k in DEFAULTS:
-		out[k] = float(cfg.get(k, DEFAULTS[k])) * scale
+		out[k] = float(cfg.get(k, DEFAULTS[k])) * k_scale
 	return out
 
 
@@ -100,6 +108,7 @@ func start(d: Dictionary) -> void:
 	if _blocked >= 0:
 		_order.append(_blocked)
 	_d = durations()
+	_quiet = false
 	busy = true
 	speed = 1.0
 	t = 0.0
@@ -118,6 +127,33 @@ func set_gains(gains: Array) -> void:
 		if not _jobs.has(int(j[0])):
 			_jobs[int(j[0])] = []
 		_jobs[int(j[0])].append([int(j[1]), int(j[2]), int(j[3])])
+	_quiet = table_mode != "always" and not _watcher_gains()
+	if _quiet:
+		_d = durations(minf(scale, quiet_scale))
+
+func _watcher_gains() -> bool:
+	for p in watchers:
+		if int(p) < _gains.size() and Res.total(_gains[int(p)]) > 0:
+			return true
+	return false
+
+## Kommt nach der Animation die Tafel?
+func _wants_table() -> bool:
+	if table_mode != "storm":
+		return table_mode == "always"
+	if _sum == 7:
+		return watchers.has(_player) or watchers.any(func(p): return _discards.has(int(p)))
+	return _blocked >= 0 and _watcher_blocked()
+
+## Sperrt der Sturm ein Feld, an dem ein Mensch steht (und dort nichts erntet)?
+func _watcher_blocked() -> bool:
+	var fed: Array = _jobs.get(_blocked, []).map(func(j): return int(j[1]))
+	for v in fx.game.board.hexes[_blocked].vertices:
+		if fx.game.buildings.has(v):
+			var p := int(fx.game.buildings[v].player)
+			if watchers.has(p) and not fed.has(p):
+				return true
+	return false
 
 ## Was noch nicht beim Spieler angekommen ist: [Spieler][Rohstoff]; leer, wenn nichts mehr fehlt (Tafel offen,
 ## Sequenz vorbei oder abgebrochen). Ab der Tafel stimmt die Anzeige genau mit dem Spielstand überein.
@@ -187,10 +223,12 @@ func update(delta: float, auto := false) -> void:
 					_count("glow")
 		"hexes":
 			var per: float = maxf(0.05, float(_d.per_hex))
-			while _next_hex < _order.size() and t >= _t_hexes + per * _next_hex:
+			# Ohne Ertrag für Menschen leuchten alle Felder zugleich.
+			var step := 0.0 if _quiet else per
+			while _next_hex < _order.size() and t >= _t_hexes + step * _next_hex:
 				_start_hex(_order[_next_hex], per)
 				_next_hex += 1
-			if t >= _t_hexes + per * _order.size() + float(_d.settle):
+			if t >= _t_hexes + (per if _quiet else per * _order.size()) + float(_d.settle):
 				_to_table()
 		"storm":
 			if t >= _t_storm + fx.STORM_FLIP_SECONDS * scale or not fx.storm_cloud.active():
@@ -258,10 +296,13 @@ func _to_table() -> void:
 		_start_hex(_order[_next_hex], per_hex_now(), true)
 		_next_hex += 1
 	_settle_signs()
+	if not _wants_table():
+		finish()
+		return
 	_phase = "table"
 	fx._sync_held()  # ab jetzt zeigt die Anzeige genau den Spielstand (auch wenn A übersprungen hat)
 	if _sum == 7:
-		stage().show_storm_table(_discards, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
+		stage().show_storm_table(_discards, confirm_kind, auto_confirm)
 		if not fx.reduced() and not _storm_started:
 			fx._start_storm(false)
 		_count("storm")
@@ -274,7 +315,7 @@ func _to_table() -> void:
 		_count("none")
 	elif _blocked >= 0:
 		note = "Das Feld unter dem Sturm bringt nichts."
-	stage().show_yield_table(_gains, note, confirm_kind if auto_confirm < 0.0 else "", auto_confirm)
+	stage().show_yield_table(_gains, note, confirm_kind, auto_confirm)
 
 
 # --- Felder nacheinander ------------------------------------------------------------------
@@ -380,7 +421,8 @@ func _launch_flights(hi: int, per: float, instant: bool) -> void:
 			continue
 		var f = fx._last_flyer
 		f.seq = true
-		f.dur = fx.YIELD_FLY_SECONDS
+		# Bei kurzer Anzeige fliegt die Karte schneller, damit sie vor dem Ende ankommt.
+		f.dur = clampf(per + float(_d.settle) - step * i, 0.2, fx.YIELD_FLY_SECONDS)
 		# Nach der Tafel (A hat übersprungen) zählt ein Nachzügler nicht mehr: dort steht schon alles.
 		f.arrive = func(): if busy and _phase != "table": _add_gain(p, r)
 

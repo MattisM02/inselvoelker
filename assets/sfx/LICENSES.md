@@ -59,3 +59,12 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `bonus.ogg` | weicher Marimba-Ton mit Funkeln (ersetzt Kenney jingles_HIT00) |
 
 Die Töne der letzten 9 Zeilen sind in der Nacht 17./18.12.2026 entstanden (Freigabe ohne Storyboard für diese Nacht laut Koordinator), dazu wurden Stille und Vorlauf auf den besten Moment geschnitten und Höhen über 9 kHz sanft gedämpft. Die Kenney-Jingles `start.ogg` und `win.ogg` sowie die Würfeltöne bleiben: Mirelo lieferte für Melodien nur fast stumme Spuren, und die Würfel-Varianten waren nicht klar besser.
+
+## Umgebungsgeräusche (CC0, Freesound)
+
+| Datei | Quelle | Lizenz |
+|---|---|---|
+| `ambient_sea_wind.ogg` | Meer: Freesound 521602 von Archos; Wind: Freesound 181253 von mario1298. Je 60 s ausgeschnitten, Ende in den Anfang überblendet (nahtlose Schleife), gemischt, auf etwa −30 LUFS gesenkt | CC0 1.0 |
+| `ambient_gull.ogg` | Möwe: Freesound 166707 von Snapper4298, nur linker Kanal (die Kanäle löschen sich beim Mischen auf Mono aus), auf etwa −28 LUFS gesenkt | CC0 1.0 |
+
+Beide laufen leise unter der Musik auf dem Bus „Umgebung“ (Regler „Umgebung“ in den Optionen); die Möwe ertönt alle 18 bis 45 Sekunden mit leicht veränderter Tonhöhe.

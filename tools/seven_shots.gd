@@ -31,7 +31,9 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
+	# Eigener, leerer Speicherordner: sonst fragt der Start bei 4 belegten Plätzen, welcher weg soll.
 	_main.saves_dir = OS.get_user_data_dir().path_join("seven_shots_saves")
+	_clear_dir(_main.saves_dir)
 	add_child(_main)
 	get_window().size = Vector2i(1920, 1080)
 	if _lang != "":
@@ -51,7 +53,7 @@ func _run() -> void:
 			"intro":
 				InputRouter.pressed.emit(gs.intro_device(), &"accept")
 				InputRouter.released.emit(gs.intro_device(), &"accept")
-			"board", "rolling", "cover":
+			"board", "rolling", "cover", "yielding", "start_wait", "summary", "bot_show":
 				if gs.mode == "board" and gs._board_sel < 0:
 					me.step(g)
 					gs._advance()
@@ -80,7 +82,14 @@ func _run() -> void:
 	gs.hud.open_history(gs._kind_for())
 	await _frames(30)
 	await _shot("verlauf")
+	_clear_dir(_main.saves_dir)
 	get_tree().quit(0)
+
+
+func _clear_dir(path: String) -> void:
+	if DirAccess.dir_exists_absolute(path):
+		for f in DirAccess.get_files_at(path):
+			DirAccess.remove_absolute(path.path_join(f))
 
 
 func _press(cmd: StringName) -> void:

@@ -272,7 +272,7 @@ func _begin() -> void:
 	view.fit_margins = Hud.BOARD_MARGINS
 	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
-	view.piece_symbols = bool(settings.get("piece_symbols", false))
+	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
 	view.build(game)
 	view.dice_hit.connect(_on_dice_hit)
@@ -852,6 +852,11 @@ func _bot_throw_cfg() -> Dictionary:
 	return _dice_cfg().get("bot_throw", {})
 
 
+## Wurftempo der Computer; „schnell“ und „sehr schnell“ haben eigene Werte (Würfel bleiben erkennbar).
+func _bot_throw_speed() -> float:
+	var c := _bot_throw_cfg()
+	return float(c.get(str(options.get("speed", "normal")) + "_speed", c.get("speed", 1.0)))
+
 func _dice_cfg() -> Dictionary:
 	return game.cfg.get("dice", {}) if game != null else {}
 
@@ -867,7 +872,7 @@ func _throw() -> void:
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_take_forced_roll())
 	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar); Menschen-Wurf unverändert.
-	view.throw_dice(dd[0], dd[1], float(_bot_throw_cfg().get("speed", 1.0)) if _bot_quick_roll(game.active) else 1.0)
+	view.throw_dice(dd[0], dd[1], _bot_throw_speed() if _bot_quick_roll(game.active) else 1.0)
 	Audio.play_dice_shake()
 
 
@@ -909,6 +914,9 @@ func _land() -> void:
 	# Tafel bestätigt der aktive Mensch (Tastenbild seines Geräts); Computer bestätigen von selbst.
 	fx.yield_seq.confirm_kind = "" if is_ai(p) else InputRouter.device_kind(int(seats[p].device))
 	fx.yield_seq.auto_confirm = _yield_auto(p)
+	fx.yield_seq.table_mode = str(settings.get("yield_table", "storm"))
+	fx.yield_seq.quiet_scale = float(_dice_cfg().get("yield", {}).get("quiet_scale", 0.25)) * _yield_speed()
+	fx.yield_seq.watchers = range(seats.size()).filter(func(i): return not is_ai(i))
 	_rolling_now = true
 	var r: Dictionary = game.roll()
 	_rolling_now = false
@@ -927,16 +935,21 @@ func _land() -> void:
 	_do(r)
 
 
-## Sekunden, nach denen die Ertrags-Tafel eines Computers von selbst weitergeht (< 0 = Mensch bestätigt).
-## Tempo „schnell“ kürzt nur das, nie die Bestätigung bei Menschen.
+## Option „Ertragstafel: immer“: ausführliche Anzeige, die eigene Tafel wartet auf A.
+func _yield_detail() -> bool:
+	return str(settings.get("yield_table", "storm")) == "always"
+
+## Tempo-Faktor der Ertragsanzeige (balance.json, dice.yield.speed_scale).
+func _yield_speed() -> float:
+	return float(_dice_cfg().get("yield", {}).get("speed_scale", {}).get(str(options.get("speed", "normal")), 1.0))
+
+## Sekunden, nach denen die Ertrags-Tafel von selbst weitergeht (< 0 = Mensch bestätigt, nur „immer“).
+## Das Tempo der Computer kürzt die Lesezeit der eigenen Tafel nie.
 func _yield_auto(p: int) -> float:
-	if not is_ai(p):
-		return -1.0
 	var y: Dictionary = _dice_cfg().get("yield", {})
-	var secs := float(y.get("bot_confirm", 3.0))
-	if str(options.get("speed", "normal")) == "fast":
-		secs *= float(y.get("fast_scale", 0.35))
-	return secs
+	if not is_ai(p):
+		return -1.0 if _yield_detail() else float(y.get("own_confirm", 2.0)) * maxf(1.0, _yield_speed())
+	return float(y.get("bot_confirm", 1.6)) * _yield_speed()
 
 
 ## Startwurf gelandet: Summe beim Spieler stehen lassen, nach der letzten Entscheidung die Reihenfolge zeigen.
@@ -955,7 +968,7 @@ func _land_start_roll() -> void:
 func _start_scale() -> float:
 	if bot_delay <= 0.0:
 		return 0.0
-	if str(options.get("speed", "normal")) == "fast":
+	if str(options.get("speed", "normal")) in ["fast", "very_fast"]:
 		return float(_dice_cfg().get("start_roll", {}).get("fast_scale", 0.35))
 	return 1.0
 
@@ -987,18 +1000,17 @@ func _on_yield_done() -> void:
 	_do(_yield_result)
 
 
-## Zeitfaktor der Ertrags-Sequenz: Menschen sehen sie ganz, Computer und Tempo „schnell“ kürzer,
-## ohne Bot-Pause (Tests) gar nicht.
+## Zeitfaktor der Ertrags-Sequenz nach Option „Ertragstafel“, Werfer und Tempo; ohne Bot-Pause (Tests) keine.
 func _yield_scale(p: int) -> float:
 	if bot_delay <= 0.0:
 		return 0.0
 	var y: Dictionary = _dice_cfg().get("yield", {})
 	var k := 1.0
-	if is_ai(p):
-		k = float(y.get("bot_scale", 0.6))
-	if str(options.get("speed", "normal")) == "fast":
-		k = minf(k, float(y.get("fast_scale", 0.35)))
-	return k
+	if _yield_detail():
+		k = float(y.get("bot_scale", 0.45)) if is_ai(p) else 1.0
+	else:
+		k = float(y.get("bot_short_scale", 0.35)) if is_ai(p) else float(y.get("own_short_scale", 0.4))
+	return k * _yield_speed()
 
 
 func _take_forced_roll() -> int:
@@ -1086,6 +1098,8 @@ func _pace() -> Dictionary:
 ## Einzige Stelle für das Tempo: wirkt auf die Pause zwischen Aktionen und auf die Bühnenzeiten.
 func speed_scale() -> float:
 	match str(options.get("speed", "normal")):
+		"very_fast":
+			return float(_pace().get("very_fast_scale", 0.25))
 		"fast":
 			return float(_pace().get("fast_scale", 0.5))
 		"slow":
@@ -1125,9 +1139,13 @@ func _stage_bot_action() -> bool:
 		_small_count += 1
 	else:
 		_small_count = 0
-	# Untergrenze für jedes Tempo: mit dem Abstand danach (gap) folgen Bot-Aktionen nie schneller als ~1 s,
-	# und das Protokoll hält dadurch jede Zeile lange genug.
-	secs = maxf(secs, float(_pace().get("min_show", 0.9)))
+	if _concerns_human(info):
+		# Was einen Menschen trifft (Diebstahl, Sturm auf seinem Feld, Handel mit ihm), bleibt immer lesbar.
+		secs = maxf(float(_pace().get("human_show", 1.6)) * minf(k, 1.4), float(_pace().get("human_min", 0.9)))
+	elif not str(info.pace) in ["turn", "end"]:
+		# Untergrenze, damit man jede Aktion sieht; Zugwechsel dürfen kürzer sein. Verpasstes zeigen Protokoll
+		# und die Tafel „Seit deinem Zug“.
+		secs = maxf(secs, float(_pace().get("min_show", 0.5)) * clampf(k * 1.4, 0.5, 1.0))
 	# Spielstand, Brett, Protokoll und Hinweis zeigen jetzt genau den Stand, den das Banner beschreibt.
 	_refresh()
 	hud.set_prompt(_stage_prompt(info))
@@ -1142,6 +1160,19 @@ func _stage_bot_action() -> bool:
 	_bot_show_left = secs
 	_hint("A: weiter · +: Pause")
 	return true
+
+
+## Trifft dieser Computer-Schritt einen Menschen: Ring auf seiner Tafel oder Sturm auf einem Feld mit seinem Gebäude?
+func _concerns_human(info: Dictionary) -> bool:
+	var tg: Dictionary = info.target
+	match str(tg.get("kind", "")):
+		"player":
+			return int(tg.id) != int(info.actor) and not is_ai(int(tg.id))
+		"hex":
+			for v in game.board.hexes[int(tg.id)].vertices:
+				if game.buildings.has(v) and not is_ai(int(game.buildings[v].player)):
+					return true
+	return false
 
 
 ## Hinweiszeile passend zum Banner: wer handelt gerade (nicht mehr der Stand vor dem Schritt).
@@ -1782,7 +1813,8 @@ func _note_answer(kind: String, d: Dictionary) -> void:
 		_set_widget(null)
 		return
 	var a := {"give": _trade_offer.give, "want": _trade_offer.want, "reason": str(d.get("reason", "")), "counter": {}}
-	if is_bot(int(d.to)) and bot != null:
+	# Hört der Computer in diesem Zug nicht mehr zu, macht er auch keinen Gegenvorschlag.
+	if is_bot(int(d.to)) and bot != null and a.reason != Bot.REASON_NO_MORE:
 		a.counter = TradeCounter.find(game, bot, int(d.to), int(d.from), a.give, a.want)
 	var answers: Dictionary = _trade.state.get("answers", {})
 	answers[int(d.to)] = a
@@ -2079,7 +2111,7 @@ func apply_settings(values: Dictionary) -> void:
 	options["hold_to_show"] = bool(values.get("hold_to_show", false))
 	hud.open_res = options.open_res
 	if view:
-		view.set_piece_symbols(bool(values.get("piece_symbols", false)))
+		view.set_piece_symbols(bool(values.get("piece_symbols", true)))
 		_set_calm(1.0)
 	_refresh()
 	settings_changed.emit(values)
@@ -2466,6 +2498,30 @@ func _note_vp() -> void:
 	stats.vp.append(row)
 
 
+## Controller-Vibration (Option „Vibration“): kurz beim eigenen Zug, spürbar bei einer 7 (alle
+## Menschen am Controller), lang beim Sieg (Sieger). Tastatur und Computer vibrieren nicht.
+func _rumble_for(kind: String, d: Dictionary) -> void:
+	if not bool(settings.get("vibration", true)):
+		return
+	match kind:
+		"turn":
+			_rumble(int(d.player), 0.25, 0.0, 0.12)
+		"rolled":
+			if int(d.sum) == 7:
+				for p in seats.size():
+					_rumble(p, 0.4, 0.6, 0.35)
+		"win":
+			_rumble(int(d.player), 0.5, 0.8, 0.7)
+
+
+func _rumble(p: int, weak: float, strong: float, duration: float) -> void:
+	if p < 0 or p >= seats.size() or is_bot(p):
+		return
+	var dev := int(seats[p].get("device", InputRouter.KEYBOARD))
+	if dev != InputRouter.KEYBOARD:
+		Input.start_joy_vibration(dev, weak, strong, duration)
+
+
 func _on_event(kind: String, d: Dictionary) -> void:
 	if _bot_stepping:
 		_bot_events.append([kind, d])
@@ -2585,6 +2641,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
 		"debug_give":
 			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
+	_rumble_for(kind, d)
 	if kind == "produced" and _rolling_now and fx != null and fx.yield_seq.busy:
 		_yield_log = text  # erst nach der Ertrags-Sequenz verraten
 		text = ""

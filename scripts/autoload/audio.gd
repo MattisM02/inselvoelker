@@ -89,6 +89,14 @@ var quiet_accept := Callable()
 var _last_dice_sound := ""
 var _last_dice_ms := -1000
 var _game = null
+## Umgebung: nahtlose Schleife Meer + Wind und gelegentliche Möwen (Bus „Umgebung“, Regler in den Optionen).
+const AMBIENT_LOOP := SFX_DIR + "ambient_sea_wind.ogg"
+const AMBIENT_GULL := SFX_DIR + "ambient_gull.ogg"
+## Abstand zwischen zwei Möwenrufen in Sekunden.
+const GULL_GAP := Vector2(18.0, 45.0)
+var _ambient: AudioStreamPlayer
+var _gull: AudioStreamPlayer
+var _gull_timer: Timer
 ## Wie oft jeder Effekt ausgelöst wurde (für Tests, z. B. ui_fuzz).
 var played := {}
 
@@ -141,6 +149,7 @@ func _ready() -> void:
 	_setup()
 	# Fenster schließen läuft über quit_game(), damit laufende Musik vorher sauber endet.
 	get_tree().auto_accept_quit = false
+	start_ambient()
 	var router := get_node_or_null("/root/InputRouter")
 	if router != null and not router.pressed.is_connected(_on_input):
 		router.pressed.connect(_on_input)
@@ -185,7 +194,9 @@ func _release_players() -> void:
 			t.kill()
 	if _rotate != null:
 		_rotate.stop()
-	for p in [_music, _music_old, _sting]:
+	if _gull_timer != null:
+		_gull_timer.stop()
+	for p in [_music, _music_old, _sting, _ambient, _gull]:
 		if p != null:
 			p.stop()
 			p.stream = null
@@ -221,6 +232,41 @@ func _setup() -> void:
 	_rotate.one_shot = true
 	add_child(_rotate)
 	_rotate.timeout.connect(_rotate_game_piece)
+	_ambient = AudioStreamPlayer.new()
+	_ambient.bus = Settings.BUS_AMBIENT
+	add_child(_ambient)
+	_gull = AudioStreamPlayer.new()
+	_gull.bus = Settings.BUS_AMBIENT
+	add_child(_gull)
+	_gull_timer = Timer.new()
+	_gull_timer.one_shot = true
+	add_child(_gull_timer)
+	_gull_timer.timeout.connect(_play_gull)
+
+
+## Startet die Umgebungsschleife (läuft durchgehend in Menü und Partie) und den Möwen-Zeitgeber.
+func start_ambient() -> void:
+	_setup()
+	if _ambient.playing or not ResourceLoader.exists(AMBIENT_LOOP):
+		return
+	var loop = load(AMBIENT_LOOP)
+	if loop is AudioStreamOggVorbis:
+		loop.loop = true
+	_ambient.stream = loop
+	if ResourceLoader.exists(AMBIENT_GULL):
+		_gull.stream = load(AMBIENT_GULL)
+	if not should_play(_ambient.is_inside_tree()):
+		return
+	_ambient.play()
+	_gull_timer.start(randf_range(GULL_GAP.x * 0.5, GULL_GAP.y * 0.5))
+
+
+func _play_gull() -> void:
+	if _gull.stream != null and should_play(_gull.is_inside_tree()):
+		_gull.pitch_scale = randf_range(0.9, 1.12)
+		_gull.volume_db = randf_range(-9.0, -2.0)
+		_gull.play()
+	_gull_timer.start(randf_range(GULL_GAP.x, GULL_GAP.y))
 
 
 ## Bus „Musikstuecke“ anlegen, falls das Bus-Layout ihn nicht hat; sendet in „Musik“.

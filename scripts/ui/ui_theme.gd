@@ -564,8 +564,10 @@ static func fit_text_now(l: Label) -> void:
 	var font := l.get_theme_font("font")
 	var w := l.size.x
 	var fs := hi
+	# Gemessen wird der angezeigte Text: Labels übersetzen ihn selbst (z. B. Volksnamen), atr() tut dasselbe.
+	var shown := l.atr(l.text)
 	if font != null and w > 1.0:
-		while fs > lo and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		while fs > lo and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
 			fs -= 1
 	l.add_theme_font_size_override("font_size", fs)
 

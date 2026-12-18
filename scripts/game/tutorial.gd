@@ -4,8 +4,8 @@ extends Node
 ## Siedlung, Stadt, Handeln, Volksfähigkeit, Zug beenden, Sturm. Jeder Controller darf bedienen.
 ## Der nächste Schritt steht auf einer kleinen Tafel neben der Stelle, um die es geht (coach.gd).
 ## Die Mitspieler sind nur Kulisse (Gebäude aus dem Aufbau), sie spielen nicht.
-## Lektion 2 „Erste Partie“ (lesson = 2): eine kurze echte Partie gegen 1 Computer mit Bildtafeln –
-## Aufbauphase, Computerzug, Entwicklungskarte, Spielerhandel, Abwurf bei 7, Titel, Siegbedingung.
+## Lektion 2 „Erste Partie“ (lesson = 2): eine kurze echte Partie gegen 1 Computer, ebenfalls mit Aktionsleiste,
+## Handelsfenster und Hinweistafel: Aufbau, Entwicklungskarte, Spielerhandel, Computerzug, Abwurf bei 7, Titel, Sieg.
 
 signal finished
 ## Am Ende von Lektion 1 (oder im Intro) gewählt: Lektion 2 starten (main.gd baut das Tutorial neu auf).
@@ -23,7 +23,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
-const PictureRow = preload("res://scripts/ui/picture_row.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const ActionBar = preload("res://scripts/ui/action_bar.gd")
 const TurnActions = preload("res://scripts/game/turn_actions.gd")
 const Coach = preload("res://scripts/ui/coach.gd")
@@ -102,12 +102,9 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	else:
 		_auto_setup()
 	view = BoardView.new()
-	if lesson == 2:
-		# Lektion 2 zeigt rechts Bildtafeln; Lektion 1 sieht aus wie die Partie.
-		view.fit_margins = Hud.BOARD_MARGINS_TUTORIAL
-	else:
-		view.fit_margins = Hud.BOARD_MARGINS_LESSON1
-		view.fit_blocks = Hud.BOARD_BLOCKS
+	# Beide Lektionen sehen aus wie die Partie.
+	view.fit_margins = Hud.BOARD_MARGINS_LESSON1
+	view.fit_blocks = Hud.BOARD_BLOCKS
 	view.dice_rest = Hud.DICE_REST
 	add_child(view)
 	view.build(game)
@@ -118,7 +115,6 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	add_child(_canvas)
 	hud = Hud.new()
 	hud.theme = UiTheme.make_theme()
-	hud.dialogs_right = lesson == 2
 	_canvas.add_child(hud)
 	coach = Coach.new()
 	coach.theme = hud.theme
@@ -475,7 +471,7 @@ func _board_rect(id: int) -> Rect2:
 	return Rect2(view.screen_pos(_board_kind, id) - Vector2(half, half), Vector2(half, half) * 2.0)
 
 
-## Was die Hinweistafel nicht verdecken soll: Spieler, Hand, Verlauf, Leiste, Fenster, Würfelhinweis, Ziele.
+## Was die Hinweistafel nicht verdecken soll: Spieler, Hand, Verlauf, Leiste, Fenster, Würfelhinweis, Hafenschilder, Ziele.
 func _busy_rects() -> Array:
 	var out: Array = [hud._hand_panel.get_global_rect()]
 	for i in game.players.size():
@@ -484,6 +480,8 @@ func _busy_rects() -> Array:
 		if is_instance_valid(c) and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	out.append(view.dice_screen_rect())
+	for s in view.sign_screen_rects():
+		out.append(s.grow(8.0))
 	for id in _board_ids:
 		out.append(_board_rect(id))
 	return out
@@ -510,25 +508,14 @@ func _goto2(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"l2_intro":
-			_say("Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt." % [_name(ME), _name(BOT), _win_points()])
-			_pictures([{"icon": "siedlung", "big": "1", "text": "Siedlung"}, {"icon": "stadt", "big": "2", "text": "Stadt"},
-				{"icon": "stern", "big": "%d" % _win_points(), "text": "Punkte = Sieg"}],
-				[{"id": "next", "text": "Los geht's"}], func(_id): _goto("l2_setup"))
+			_say("Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt." % [_name(ME), _name(BOT), _win_points()], _at_player, true)
+			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("l2_setup"))
 		"l2_setup":
 			_setup_turn()
 		"l2_dev":
 			_my_roll(func():
-				var cost: Array = game.cost_of(ME, "dev")
-				_top_up(ME, cost)
-				_say("Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug." % Res.describe(cost))
-				_pictures([{"icon": "schild", "text": "Wächter"}, {"icon": "strasse", "text": "2 Straßen"},
-					{"icon": "fund", "text": "Fund"}, {"icon": "handel", "text": "Monopol"}, {"icon": "stern", "big": "1", "text": "Siegpunkt"}],
-					[{"id": "dev", "text": "Karte kaufen", "icon": "karte_kaufen"}], func(_id):
-						var r: Dictionary = game.buy_dev()
-						if _ok(r):
-							var t: String = me.dev_cards[-1].type
-							hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 4.0)
-							_goto("l2_trade")))
+				_top_up(ME, game.cost_of(ME, "dev"))
+				_step_dev())
 		"l2_trade":
 			var give := Res.empty()
 			give[Res.WOOL] = 1
@@ -536,24 +523,9 @@ func _goto2(id: String) -> void:
 			want[Res.ORE] = 1
 			_top_up(ME, give)
 			_top_up(BOT, want)
-			_say("Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.")
-			_pictures([{"icon": "res:%d" % Res.WOOL, "big": "1", "text": "gibst du"}, {"icon": "pfeil", "text": ""},
-				{"icon": "res:%d" % Res.ORE, "big": "1", "text": "bekommst du"}],
-				[{"id": "offer", "text": "1 Wolle gegen 1 Erz anbieten", "icon": "handel"}], func(_id):
-					if _ok(game.propose_trade(BOT, give, want)):
-						_clear()
-						_say("%s überlegt …" % _name(BOT))
-						_later(func():
-							_ok(game.respond_trade(true))
-							hud.toast("%s nimmt an: 1 Wolle gegen 1 Erz." % _name(BOT), 3.0)
-							_refresh()
-							_say("Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.")
-							_menu([{"id": "end", "text": "Zug beenden", "icon": "sanduhr"}], func(_id2):
-								_trim_hands()
-								_ok(game.end_turn())
-								_goto("l2_bot"))))
+			_step_trade2()
 		"l2_bot":
-			_say("%s ist am Zug: Was er tut, steht oben rechts im Verlauf." % _name(BOT))
+			_say("%s ist am Zug: Was er tut, steht oben rechts im Verlauf." % _name(BOT), _at_log)
 			_keys("Der Computer spielt … · +: Pause")
 			_bot_turn(func(): _goto("l2_seven"))
 		"l2_seven":
@@ -569,26 +541,88 @@ func _goto2(id: String) -> void:
 				_refresh()
 				_seven_flow())
 		"l2_titles":
-			_say("Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat." % [
-				int(game.cfg.get("longest_road_min", 5)), int(game.cfg.get("largest_army_min", 3)), int(game.cfg.get("bonus_points", 2))])
-			_pictures([{"icon": "strasse", "big": "%d+" % int(game.cfg.get("longest_road_min", 5)), "text": "Handelsweg"},
-				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"},
-				{"icon": "schild", "big": "%d+" % int(game.cfg.get("largest_army_min", 3)), "text": "Wache"},
-				{"icon": "stern", "big": "+%d" % int(game.cfg.get("bonus_points", 2)), "text": "Punkte"}],
-				[{"id": "next", "text": "Weiter"}], func(_id): _goto("l2_win"))
+			_tell("Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat." % [
+				int(game.cfg.get("longest_road_min", 5)), int(game.cfg.get("largest_army_min", 3)), int(game.cfg.get("bonus_points", 2))],
+				_at_player, func(): _goto("l2_win"))
 		"l2_win":
-			_say("Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d." % [_win_points(), game.total_vp(ME)])
-			_pictures([{"icon": "siedlung", "big": "1", "text": "Siedlung"}, {"icon": "stadt", "big": "2", "text": "Stadt"},
-				{"icon": "stern", "big": "1", "text": "Punktkarte"}, {"icon": "schild", "big": "2", "text": "Titel"},
-				{"icon": "haken", "big": "%d" % _win_points(), "text": "Sieg"}],
-				[{"id": "end", "text": "Zug beenden", "icon": "sanduhr"}], func(_id):
-					_trim_hands()
-					_ok(game.end_turn())
-					_goto("l2_done"))
+			_bar("end", "Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d." % [_win_points(), game.total_vp(ME)], func():
+				_trim_hands()
+				_ok(game.end_turn())
+				_goto("l2_done"))
 		"l2_done":
 			SteamLayer.unlock("TUTORIAL_2")
 			_say("Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}], func(_id): finished.emit())
+
+
+## Entwicklungskarte kaufen über die Aktionsleiste.
+func _step_dev() -> void:
+	_bar("dev", "Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug." % Res.describe(game.cost_of(ME, "dev")), func():
+		if _ok(game.buy_dev()):
+			var t: String = game.players[ME].dev_cards[-1].type
+			hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 4.0)
+			_goto("l2_trade"))
+
+
+## Handeln mit dem Computer wie in der Partie: Leiste, dann „Mitspieler“, dann das Handelsfenster.
+func _step_trade2() -> void:
+	_bar("trade_menu", "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.", func():
+		var m = _menu([{"id": "bank", "text": "Bank / Hafen", "icon": "karte_kaufen", "enabled": false, "hint": "kennst du aus Lektion 1"},
+			{"id": "trade", "text": "Mitspieler", "icon": "handel"}], func(_id): _trade_window(), _step_trade2)
+		m.cancellable = true
+		_say("Wähle „Mitspieler“."))
+
+
+## Das echte Handelsfenster, vorbelegt mit 1 Wolle gegen 1 Erz.
+func _trade_window() -> void:
+	_clear()
+	var o = game.players[BOT]
+	var cap := Res.empty()
+	for r in Res.COUNT:
+		cap[r] = o.res[r] if hud.open_res else mini(9, o.card_count())
+	var net := Res.empty()
+	net[Res.WOOL] = -1
+	net[Res.ORE] = 1
+	var w = TradePanel.new()
+	w.kind = kind
+	w.setup(game.players[ME].res.duplicate(), cap, [{"id": BOT, "name": o.people_name(), "people": o.people_id,
+		"color": o.color(), "can_pay": func(want: Array) -> bool: return game.can_afford(BOT, want)}],
+		{"net": net, "index": Res.ORE})
+	w.offered.connect(func(_to, give: Array, want: Array): _offer(give, want))
+	w.refused.connect(func(_why): Audio.play("not_allowed", -8.0))
+	w.cancelled.connect(_step_trade2)
+	_widget = w
+	hud.set_action(w)
+	_say("1 Wolle gegen 1 Erz ist schon eingestellt. Biete es an.")
+	# Die Tasten stehen im Fenster selbst (wie in der Partie).
+	_keys("")
+
+
+## Der Computer nimmt das Angebot an; danach Zug beenden.
+func _offer(give: Array, want: Array) -> void:
+	if not _ok(game.propose_trade(BOT, give, want)):
+		return
+	_clear()
+	_say("%s überlegt …" % _name(BOT), _at_player_of.bind(BOT))
+	_later(func():
+		if not _ok(game.respond_trade(true)):
+			game.respond_trade(false)
+			_trade_window()
+			return
+		hud.toast("%s nimmt an: %s gegen %s." % [_name(BOT), Res.describe(give), Res.describe(want)], 3.0)
+		_refresh()
+		_bar("end", "Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.", func():
+			_trim_hands()
+			_ok(game.end_turn())
+			_goto("l2_bot")))
+
+
+func _at_log() -> Rect2:
+	return hud._log_panel.get_global_rect()
+
+
+func _at_player_of(i: int) -> Rect2:
+	return hud.player_rect(i)
 
 
 func _win_points() -> int:
@@ -716,36 +750,7 @@ func _later(f: Callable) -> void:
 	t.start()
 
 
-## Menü mit Bildtafel darüber (Bilder statt Erklärtext).
-func _pictures(tiles: Array, items: Array, on_pick: Callable) -> void:
-	var panel := PictureMenu.new()
-	var m := _make_menu(items, on_pick)
-	panel.setup(PictureRow.make(tiles), m)
-	_widget = panel
-	hud.set_action(panel)
-	_keys("Hoch/Runter: wählen · A: bestätigen · +: Pause")
-
-
 const MENU_W := 300.0
-
-
-## Bildtafel + Menü als ein Widget: Eingaben und Maus gehen an das Menü.
-class PictureMenu extends PanelContainer:
-	var menu: Control
-
-	func setup(pictures: Control, m: Control) -> void:
-		menu = m
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 10)
-		add_child(box)
-		box.add_child(pictures)
-		box.add_child(m)
-
-	func handle(cmd: StringName) -> void:
-		menu.handle(cmd)
-
-	func hover(pos: Vector2) -> StringName:
-		return menu.hover(pos)
 
 
 ## Zugbeginn wie im Spiel: die Würfel schweben in der Mitte, A wirft sie (jeder Controller darf), die
@@ -899,7 +904,6 @@ func _menu(items: Array, on_pick: Callable, on_back := Callable()) -> Control:
 
 func _make_menu(items: Array, on_pick: Callable) -> Control:
 	var m = MenuList.new()
-	# Rechts sind nur 360 px Platz (Hud, dialogs_right): Menü samt Rahmen passt hinein.
 	m.custom_minimum_size.x = MENU_W
 	m.setup("", items, false)
 	m.confirmed.connect(on_pick)

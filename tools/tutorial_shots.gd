@@ -27,9 +27,16 @@ func _ready() -> void:
 		elif a.begins_with("--ui="):
 			_ui = int(a.get_slice("=", 1))
 	DirAccess.make_dir_recursive_absolute(_out)
+	# Größe aus --resolution merken: main wendet beim Start die Optionen an und setzt das Fenster auf deren Auflösung.
+	var want := get_window().size
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.settings_path = ""
 	add_child(main)
+	await _frames(2)
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().size = want
+	await _frames(5)
+	print("TUT_SIZE gewünscht %s, Fenster %s" % [want, get_window().size])
 	if _lang != "":
 		preload("res://scripts/core/i18n.gd").apply(_lang)
 	preload("res://scripts/ui/ui_theme.gd").text_scale = _text / 100.0
@@ -60,6 +67,12 @@ func _ready() -> void:
 			var path := "%s/tutorial%d_%02d_%s.png" % [_out, _lesson, shot, last]
 			get_viewport().get_texture().get_image().save_png(path)
 			print("TUT_SHOT %s | %d Wörter gesamt | %s" % [path, words, tut._shown_text()])
+			# Verdeckt die Hinweistafel ein Hafenschild?
+			if tut.coach.visible:
+				var r: Rect2 = tut.coach.panel.get_global_rect()
+				for s in tut.view.sign_screen_rects():
+					if r.intersects(s.grow(-4.0)):
+						print("TUT_SIGN_HIDDEN %s: Tafel %s über Schild %s" % [last, r, s])
 			if last.ends_with("done"):
 				break
 		var w = tut._widget

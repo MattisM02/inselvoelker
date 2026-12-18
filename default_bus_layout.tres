@@ -1,6 +1,18 @@
-[gd_resource type="AudioBusLayout" format=3]
+[gd_resource type="AudioBusLayout" load_steps=2 format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="Begrenzer"]
+resource_name = "Begrenzer"
+ceiling_db = -1.0
 
 [resource]
+bus/0/name = &"Master"
+bus/0/solo = false
+bus/0/mute = false
+bus/0/bypass_fx = false
+bus/0/volume_db = 0.0
+bus/0/send = &""
+bus/0/effect/0/effect = SubResource("Begrenzer")
+bus/0/effect/0/enabled = true
 bus/1/name = &"Musik"
 bus/1/solo = false
 bus/1/mute = false
@@ -19,3 +31,9 @@ bus/3/mute = false
 bus/3/bypass_fx = false
 bus/3/volume_db = 0.0
 bus/3/send = &"Musik"
+bus/4/name = &"Umgebung"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"Master"
