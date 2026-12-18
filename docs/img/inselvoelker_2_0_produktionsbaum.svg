@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 700" width="1240" height="700" font-family="Segoe UI, Verdana, sans-serif">
+<rect width="1240" height="700" fill="#e9dab8"/>
+<text x="40" y="42" font-size="26" font-weight="700" fill="#1b120b">Inselvölker 2.0 – Beispiel-Produktionsbaum</text>
+<text x="40" y="92" font-size="17" font-weight="700" fill="#7a5a36">1 · Rohstoff (Gebäude auf dem Feld)</text>
+<text x="440" y="92" font-size="17" font-weight="700" fill="#7a5a36">2 · Ware (Werkstatt)</text>
+<text x="840" y="92" font-size="17" font-weight="700" fill="#7a5a36">3 · Wofür man es braucht</text>
+<path d="M380,151.0 C410.0,151.0 410.0,151.0 440,151.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="440" cy="151.0" r="4.5" fill="#7a5a36"/>
+<path d="M380,243.0 C410.0,243.0 410.0,243.0 440,243.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="440" cy="243.0" r="4.5" fill="#7a5a36"/>
+<path d="M380,335.0 C410.0,335.0 410.0,335.0 440,335.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="440" cy="335.0" r="4.5" fill="#7a5a36"/>
+<path d="M380,427.0 C410.0,427.0 410.0,427.0 440,427.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="440" cy="427.0" r="4.5" fill="#7a5a36"/>
+<path d="M380,519.0 C410.0,519.0 410.0,519.0 440,519.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="440" cy="519.0" r="4.5" fill="#7a5a36"/>
+<path d="M380,611.0 C410.0,611.0 410.0,611.0 440,611.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="440" cy="611.0" r="4.5" fill="#7a5a36"/>
+<path d="M380,625.0 C420,664 420,664 460,664 L780,664 C820,664 810,531.0 840,531.0" fill="none" stroke="#7a5a36" stroke-width="2.5" stroke-dasharray="6 6" opacity="0.8"/>
+<path d="M780,151.0 C810.0,151.0 810.0,151.0 840,151.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="151.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,151.0 C810.0,151.0 810.0,243.0 840,243.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="243.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,151.0 C810.0,151.0 810.0,427.0 840,427.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="427.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,243.0 C810.0,243.0 810.0,243.0 840,243.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="243.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,243.0 C810.0,243.0 810.0,427.0 840,427.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="427.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,335.0 C810.0,335.0 810.0,151.0 840,151.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="151.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,335.0 C810.0,335.0 810.0,335.0 840,335.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="335.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,427.0 C810.0,427.0 810.0,335.0 840,335.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="335.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,427.0 C810.0,427.0 810.0,519.0 840,519.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="519.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,519.0 C810.0,519.0 810.0,243.0 840,243.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="243.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,519.0 C810.0,519.0 810.0,519.0 840,519.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="519.0" r="4.5" fill="#7a5a36"/>
+<path d="M780,611.0 C810.0,611.0 810.0,611.0 840,611.0" fill="none" stroke="#7a5a36" stroke-width="2.5" opacity="0.75"/>
+<circle cx="840" cy="611.0" r="4.5" fill="#7a5a36"/>
+<rect x="40" y="120" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="48" y="128" width="16" height="46" rx="5" fill="#5b7446"/>
+<text x="76" y="147" font-size="17" font-weight="700" fill="#1b120b">Holz</text>
+<text x="76" y="168" font-size="13.5" fill="#1b120b">Sägemühle auf Wald</text>
+<rect x="40" y="212" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="48" y="220" width="16" height="46" rx="5" fill="#b0705a"/>
+<text x="76" y="239" font-size="17" font-weight="700" fill="#1b120b">Lehm</text>
+<text x="76" y="260" font-size="13.5" fill="#1b120b">Lehmgrube auf Hügel</text>
+<rect x="40" y="304" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="48" y="312" width="16" height="46" rx="5" fill="#a8c27e"/>
+<text x="76" y="331" font-size="17" font-weight="700" fill="#1b120b">Wolle</text>
+<text x="76" y="352" font-size="13.5" fill="#1b120b">Bauernhof auf Weide</text>
+<rect x="40" y="396" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="48" y="404" width="16" height="46" rx="5" fill="#dbbd72"/>
+<text x="76" y="423" font-size="17" font-weight="700" fill="#1b120b">Getreide</text>
+<text x="76" y="444" font-size="13.5" fill="#1b120b">Mühle auf Acker</text>
+<rect x="40" y="488" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="48" y="496" width="16" height="46" rx="5" fill="#9b9a95"/>
+<text x="76" y="515" font-size="17" font-weight="700" fill="#1b120b">Stein</text>
+<text x="76" y="536" font-size="13.5" fill="#1b120b">Stollen auf Gebirge</text>
+<rect x="40" y="580" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="48" y="588" width="16" height="46" rx="5" fill="#e0a63a"/>
+<text x="76" y="607" font-size="17" font-weight="700" fill="#1b120b">Bernstein</text>
+<text x="76" y="628" font-size="13.5" fill="#1b120b">Bernsteinhütte, nur Herzinsel</text>
+<rect x="440" y="120" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="448" y="128" width="16" height="46" rx="5" fill="#5b7446"/>
+<text x="476" y="147" font-size="17" font-weight="700" fill="#1b120b">Bretter</text>
+<text x="476" y="168" font-size="13.5" fill="#1b120b">Zimmerei: 2 Holz → 1</text>
+<rect x="440" y="212" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="448" y="220" width="16" height="46" rx="5" fill="#b0705a"/>
+<text x="476" y="239" font-size="17" font-weight="700" fill="#1b120b">Ziegel</text>
+<text x="476" y="260" font-size="13.5" fill="#1b120b">Ziegelei: 2 Lehm → 1</text>
+<rect x="440" y="304" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="448" y="312" width="16" height="46" rx="5" fill="#a8c27e"/>
+<text x="476" y="331" font-size="17" font-weight="700" fill="#1b120b">Tuch</text>
+<text x="476" y="352" font-size="13.5" fill="#1b120b">Weberei: 2 Wolle → 1</text>
+<rect x="440" y="396" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="448" y="404" width="16" height="46" rx="5" fill="#dbbd72"/>
+<text x="476" y="423" font-size="17" font-weight="700" fill="#1b120b">Brot</text>
+<text x="476" y="444" font-size="13.5" fill="#1b120b">Backhaus: 2 Getreide → 1</text>
+<rect x="440" y="488" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2" stroke-dasharray="5 5"/>
+<rect x="448" y="496" width="16" height="46" rx="5" fill="#9b9a95"/>
+<text x="476" y="515" font-size="17" font-weight="700" fill="#1b120b">Stein</text>
+<text x="476" y="536" font-size="13.5" fill="#1b120b">ohne Werkstatt nutzbar</text>
+<rect x="440" y="580" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="448" y="588" width="16" height="46" rx="5" fill="#e0a63a"/>
+<text x="476" y="607" font-size="17" font-weight="700" fill="#1b120b">Schmuck</text>
+<text x="476" y="628" font-size="13.5" fill="#1b120b">Goldschmiede: 1 Bernstein + 1 Tuch → 1</text>
+<rect x="840" y="120" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="848" y="128" width="16" height="46" rx="5" fill="#cfae62"/>
+<text x="876" y="147" font-size="17" font-weight="700" fill="#1b120b">Schiff und Laderaum</text>
+<text x="876" y="168" font-size="13.5" fill="#1b120b">Bretter + Tuch</text>
+<rect x="840" y="212" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="848" y="220" width="16" height="46" rx="5" fill="#cfae62"/>
+<text x="876" y="239" font-size="17" font-weight="700" fill="#1b120b">Ausbau auf Stufe 2 und 3</text>
+<text x="876" y="260" font-size="13.5" fill="#1b120b">Ziegel + Stein, später Bretter</text>
+<rect x="840" y="304" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="848" y="312" width="16" height="46" rx="5" fill="#cfae62"/>
+<text x="876" y="331" font-size="17" font-weight="700" fill="#1b120b">Skilltree (Lehrgeld)</text>
+<text x="876" y="352" font-size="13.5" fill="#1b120b">Brot + Tuch</text>
+<rect x="840" y="396" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="848" y="404" width="16" height="46" rx="5" fill="#cfae62"/>
+<text x="876" y="423" font-size="17" font-weight="700" fill="#1b120b">Wahrzeichen Stufe 1</text>
+<text x="876" y="444" font-size="13.5" fill="#1b120b">4 Bretter + 4 Ziegel</text>
+<rect x="840" y="488" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="848" y="496" width="16" height="46" rx="5" fill="#cfae62"/>
+<text x="876" y="515" font-size="17" font-weight="700" fill="#1b120b">Wahrzeichen Stufe 2</text>
+<text x="876" y="536" font-size="13.5" fill="#1b120b">6 Stein + 4 Brot + 3 Bernstein</text>
+<rect x="840" y="580" width="340" height="62" rx="10" fill="#f1e4c6" stroke="#8a6a3f" stroke-width="2"/>
+<rect x="848" y="588" width="16" height="46" rx="5" fill="#cfae62"/>
+<text x="876" y="607" font-size="17" font-weight="700" fill="#1b120b">Wahrzeichen Stufe 3 = Sieg</text>
+<text x="876" y="628" font-size="13.5" fill="#1b120b">5 Schmuck</text>
+<text x="40" y="684" font-size="14" fill="#1b120b">Jede Stufe eines Gebäudes verdoppelt seine Menge je Zug (1 · 2 · 4). Alles läuft von selbst, sobald es gebaut ist. Gestrichelt: Bernstein geht auch direkt ins Wahrzeichen.</text>
+</svg>

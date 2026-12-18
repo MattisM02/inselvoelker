@@ -8,6 +8,8 @@ Jedes Volk beginnt auf einer kleinen Heimatinsel. Rohstoffe kommen nicht mehr vo
 
 ![Karte im Schema](img/inselvoelker_2_0_karte.svg)
 
+**Erweiterung (18.12.):** Produktionsketten, Gebäudestufen, Seewege mit Laderaum und wachsende Erträge stehen im Anhang [inselvoelker_2_0_produktion.md](inselvoelker_2_0_produktion.md). Er ersetzt die Kosten für Ausbau, Schiff, Lehrgeld und Wahrzeichen in diesem Dokument; die Tabelle „Was sich am Grundkonzept ändert“ dort zeigt die Unterschiede.
+
 ## Wie Mattis' Ideen eingebaut sind
 
 | Idee | Umsetzung in 2.0 |
