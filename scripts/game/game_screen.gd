@@ -27,6 +27,8 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
+const NetHost = preload("res://scripts/net/net_host.gd")
+const NetRules = preload("res://scripts/net/net_rules.gd")
 const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
@@ -52,6 +54,9 @@ const HUD_FADE := 0.25
 const HINT_START_WAIT := "A: weiter · +: Pause"
 const HINT_YIELD := "A: weiter · +: Pause"
 const HINT_BOT := "Der Computer spielt … · +: Pause"
+const HINT_NET := "Warten auf den Mitspieler … · +: Pause"
+## Gast: In diesen Zuständen darf der nächste Schritt des Hosts übernommen werden.
+const NET_PUMP_MODES: Array = ["net", "board", "widget", "offer", "rolling"]
 const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
@@ -185,6 +190,10 @@ var _trade := {}
 var _trade_open := false
 var _trade_queue: Array = []
 var _trade_offer := {}
+## Online: Host dieser Partie (NetHost) bzw. Verbindung zum Host (NetClient) und der eigene Platz als Gast.
+var net_host = null
+var net_client = null
+var net_seat := -1
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -210,7 +219,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	if bool(opts.get("start_roll", true)):
 		game.begin_start_roll()
 	for i in seats.size():
-		if is_bot(i):
+		if is_cpu(i):
 			bot = Bot.new(real_seed * 31 + 7, Bot.load_weights())
 			bot.set_levels_from_seats(seats)
 			break
@@ -239,7 +248,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 	save_slot = slot
 	var extra: Dictionary = data.get("extra", {})
 	for i in seats.size():
-		if is_bot(i):
+		if is_cpu(i):
 			bot = Bot.new(int(extra.get("bot_seed", 7)), Bot.load_weights())
 			bot.rng.state = int(extra.get("bot_state", bot.rng.state))
 			bot.set_levels_from_seats(seats)
@@ -362,7 +371,7 @@ func _exit_tree() -> void:
 ## Ohne Namen in den Plätzen (Tutorial, ältere Tests) bleibt es beim Volksnamen, außer bei Computern.
 func _apply_names() -> void:
 	for i in mini(seats.size(), game.players.size()):
-		if is_bot(i):
+		if is_cpu(i):
 			game.players[i].player_name = PlayerState.BOT_NAME
 		elif seats[i].has("name"):
 			var n := PlayerNames.clean(str(seats[i].name))
@@ -371,8 +380,10 @@ func _apply_names() -> void:
 
 ## Gerät von Platz p in Worten: „Controller 1“, „Tastatur“, „Computer“.
 func device_text(p: int) -> String:
-	if is_bot(p):
+	if is_cpu(p) or (is_remote(p) and bool(seats[p].get("cpu", false))):
 		return "Computer"
+	if is_remote(p):
+		return "Online"
 	var dev := int(seats[p].device)
 	if dev == InputRouter.KEYBOARD:
 		return "Tastatur"
@@ -417,8 +428,8 @@ func save_now() -> String:
 		return "Speichern nicht möglich."
 	var plain: Array = []
 	for i in seats.size():
-		plain.append({"people": str(seats[i].people), "bot": is_bot(i), "name": "" if is_bot(i) else game.players[i].player_name})
-		if is_bot(i):
+		plain.append({"people": str(seats[i].people), "bot": is_cpu(i), "name": "" if is_cpu(i) else game.players[i].player_name})
+		if is_cpu(i):
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
 	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted}
 	if bot != null:
@@ -468,9 +479,234 @@ func stolen_toast(thief: int, victim: int, count: int, cards: Array) -> String:
 	return "%s hat %s %s gestohlen" % [hud.player_name(thief), hud.player_name(victim), what]
 
 
-## Spielt an Platz p der Computer?
+## Spielt an Platz p kein Mensch an diesem Rechner (Computer oder Online-Mitspieler)?
 func is_bot(p: int) -> bool:
+	return is_cpu(p) or is_remote(p)
+
+
+# --- Online -----------------------------------------------------------------------
+# Plätze mit "net": true spielt ein Mensch an einem anderen Rechner. Für diesen Bildschirm verhalten sie sich
+# wie Computer (kein Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen ihre Züge aus dem Netz:
+# Beim Host als geprüfter Wunsch (net_gate/net_apply), beim Gast als Schritt des Hosts (_net_pump).
+
+## Sitzt an Platz p ein Mitspieler an einem anderen Rechner?
+func is_remote(p: int) -> bool:
+	return p >= 0 and p < seats.size() and bool(seats[p].get("net", false))
+
+
+## Spielt an Platz p der Computer dieses Rechners?
+func is_cpu(p: int) -> bool:
 	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
+
+
+## Computerplatz, egal an welchem Rechner (beim Gast sind die Computer des Hosts entfernte Plätze).
+func _computer_seat(p: int) -> bool:
+	return is_cpu(p) or (p >= 0 and p < seats.size() and bool(seats[p].get("cpu", false)))
+
+
+func is_online() -> bool:
+	return net_host != null or net_client != null
+
+
+## Name für „… ist am Zug“: Computer mit eigenem Namen bekommen den Zusatz, Mitspieler nicht.
+func _who(p: int) -> String:
+	return _name(p) if game.players[p].is_computer() or not _computer_seat(p) else "%s (Computer)" % _name(p)
+
+
+## Partie als Gast: game ist der Spiegel des Hosts (client.game), seat der eigene Platz.
+func start_net(seat_list: Array, opts: Dictionary, client) -> void:
+	seats = seat_list
+	options = opts
+	net_client = client
+	net_seat = int(client.seat)
+	game = client.game
+	game.event.connect(_on_event)
+	Audio.attach(game)
+	achievements = Achievements.Tracker.new(game, func(i): return not is_bot(i), opts)
+	client.rejected.connect(_net_rejected)
+	# Mitten in eine laufende Partie (Wiederverbinden): keine Vorstellung mehr.
+	_intro_done = game.phase != P.START_ROLL
+	_begin()
+
+
+## Abwerfen nach einer 7: online werfen alle gleichzeitig ab, also diesen Platz in der Reihe vorziehen.
+func _discard(p: int, counts: Array) -> Dictionary:
+	if net_host != null and game.discard_queue.has(p):
+		game.discard_queue.erase(p)
+		game.discard_queue.push_front(p)
+	return game.discard(p, counts)
+
+
+## Online: Wer an diesem Rechner sitzt, wirft zuerst ab, dann die Computer; auf andere Rechner wird gewartet.
+func _net_sort_discards() -> void:
+	if net_host == null or game.phase != P.DISCARD or game.discard_queue.size() < 2:
+		return
+	var rank := func(q: int) -> int: return 0 if not is_bot(q) else (1 if is_cpu(q) else 2)
+	var sorted: Array = game.discard_queue.duplicate()
+	sorted.sort_custom(func(a, b): return rank.call(a) < rank.call(b) if rank.call(a) != rank.call(b) else game.discard_queue.find(a) < game.discard_queue.find(b))
+	if sorted != game.discard_queue:
+		game.discard_queue = sorted
+
+
+## Host: Darf der Wunsch eines Gastes jetzt drankommen? (NetHost.Gate)
+func net_gate(seat: int, a: String) -> int:
+	if game == null or is_paused():
+		return NetHost.Gate.HOLD
+	if a == "roll":
+		if mode == "rolling" and mode_player == seat and is_remote(seat):
+			_throw()
+			return NetHost.Gate.TAKEN if mode == "throwing" else NetHost.Gate.HOLD
+		return NetHost.Gate.HOLD
+	if mode == "net":
+		return NetHost.Gate.APPLY
+	# Gleichzeitiges Abwerfen: Ein Gast wirft ab, während hier noch jemand wählt oder ein Computer abwirft.
+	if a == "discard" and game.phase == P.DISCARD and mode in ["widget", "board", "cover", "bot"]:
+		return NetHost.Gate.APPLY
+	return NetHost.Gate.HOLD
+
+
+## Host: Wunsch eines Gastes ausführen (geprüft durch NetRules) und die Ereignisse des Schritts festhalten.
+func net_apply(seat: int, a: String, args: Array) -> Dictionary:
+	var waited := mode == "net"
+	var before: Array = _bot_events.duplicate()
+	_bot_events.clear()
+	_bot_stepping = true
+	var r: Dictionary = NetRules.apply(game, seat, a, args)
+	_bot_stepping = false
+	if r.ok and waited:
+		_net_after.call_deferred(_bot_events.duplicate())
+	elif r.ok and mode != "bot":
+		_refresh.call_deferred()
+	if not waited:
+		_bot_events = before
+	return r
+
+
+func _net_after(events: Array) -> void:
+	if mode != "net" or game == null:
+		return
+	_net_banner(events)
+	_advance()
+
+
+## Banner „… baut eine Straße“ für den Zug eines Mitspielers; hält das Spiel nicht an.
+func _net_banner(events: Array) -> void:
+	var k := _pace_scale()
+	if k <= 0.0 or fx == null or fx.bot_stage == null:
+		return
+	var info := bot_stage_info(events)
+	if info.is_empty() or bool(info.get("band", false)):
+		return
+	fx.bot_stage.show_action(int(info.actor), info.items, info.target, maxf(float(_pace().get(str(info.pace), 1.2)) * k, 0.8))
+
+
+## Gast: nächsten Schritt des Hosts übernehmen, sobald hier nichts mehr abläuft (Würfel, Banner, Tafeln).
+func _net_pump() -> void:
+	if game == null or is_paused() or net_client.inbox.is_empty():
+		return
+	if _landed_pending and mode == "throwing":
+		if _net_roll_ready():
+			_land()
+		return
+	if not mode in NET_PUMP_MODES or hud.overlay_visible():
+		return
+	var item: Dictionary = net_client.inbox[0]
+	if item.t == "dice":
+		if game.phase != P.ROLL and game.phase != P.START_ROLL:
+			net_client.inbox.pop_front()  # passt zu keinem Wurf mehr (z. B. nach dem Wiederverbinden)
+		elif mode == "rolling":
+			net_client.inbox.pop_front()
+			_net_throw(item.d)
+		return
+	net_client.inbox.pop_front()
+	var mine: bool = item.has("re")
+	var keep := _net_keep_ui()
+	_bot_events.clear()
+	_bot_stepping = true
+	var ok: bool = net_client.apply_batch(item)
+	_bot_stepping = false
+	if not ok or game == null:
+		return
+	if mine:
+		for e in _bot_events:
+			# Eigene Entwicklungskarte gekauft: zeigen, was es ist (lokal macht das der Kauf selbst).
+			if str(e[0]) == "dev_bought" and int(e[1].get("player", -1)) == net_seat and not game.players[net_seat].dev_cards.is_empty():
+				var t: String = game.players[net_seat].dev_cards[-1].type
+				if _cards_hidden():
+					hud.toast("Entwicklungskarte gekauft – Y halten, um sie zu sehen.", 3.5)
+				elif Res.DEV_NAMES.has(t):
+					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
+					_private_toast = true
+		if game.phase == P.MAIN and game.active != revealed_for:
+			revealed_for = -1
+		_advance()
+		return
+	if keep and _net_keep_ui():
+		_refresh()
+		return
+	var events: Array = _bot_events.duplicate()
+	var info := bot_stage_info(events)
+	# Züge der Computer im Takt des Hosts zeigen; Züge von Mitspielern und ein Rückstand halten nicht auf.
+	if not info.is_empty() and _computer_seat(int(info.actor)) and net_client.inbox.size() < 3 and _stage_bot_action():
+		return
+	_net_banner(events)
+	_advance()
+
+
+## Gast: Bleibt die eigene Auswahl stehen, wenn inzwischen ein anderer etwas getan hat? (gleichzeitiges Abwerfen)
+func _net_keep_ui() -> bool:
+	return mode in ["widget", "board"] and game.phase == P.DISCARD and mode_player == net_seat and game.discard_queue.has(net_seat)
+
+
+## Gast: Die Würfel fliegen mit den Augen des Hosts; gewertet wird bei der Landung mit dem Schritt des Hosts.
+func _net_throw(d: Array) -> void:
+	_roll_token += 1
+	mode = "throwing"
+	_stop_shake()
+	hud.hide_dice_call()
+	hud.set_hint("")
+	view.throw_dice(int(d[0]), int(d[1]), _bot_throw_speed() if _bot_quick_roll(mode_player) else 1.0)
+	Audio.play_dice_shake()
+
+
+## Würfelergebnis übernehmen: lokal und beim Host würfelt der Regelkern, beim Gast kommt der Schritt des Hosts.
+func _roll_apply() -> Dictionary:
+	if net_client == null:
+		return game.roll_for_order() if game.phase == P.START_ROLL else game.roll()
+	var ok := false
+	while not net_client.inbox.is_empty() and net_client.inbox[0].t == "ev":
+		var item: Dictionary = net_client.inbox.pop_front()
+		var rolled := _has_roll(item)
+		ok = net_client.apply_batch(item)
+		if rolled or not ok:
+			break
+	return {"ok": ok, "err": "" if ok else "Keine Verbindung zum Host."}
+
+
+static func _has_roll(item: Dictionary) -> bool:
+	for e in item.get("ev", []):
+		if str(e[0]) == "rolled" or str(e[0]) == "start_rolled":
+			return true
+	return false
+
+
+## Gast: Ist das Ergebnis des laufenden Wurfs schon vom Host da?
+func _net_roll_ready() -> bool:
+	for item in net_client.inbox:
+		if item.t != "ev":
+			return false
+		if _has_roll(item):
+			return true
+	return false
+
+
+func _net_rejected(_id: int, err: String) -> void:
+	if hud == null or game == null:
+		return
+	if err != "":
+		hud.toast(err)
+	if mode in NET_PUMP_MODES:
+		_advance()
 
 
 ## Einziger menschlicher Platz (Testpartie oder Lobby mit Bots), sonst -1. Dann braucht es keine
@@ -524,6 +760,9 @@ func is_test() -> bool:
 func _required_player() -> int:
 	match game.phase:
 		P.DISCARD:
+			# Gast: Der eigene Platz wirft ab, sobald er in der Reihe steht (alle gleichzeitig).
+			if net_client != null and game.discard_queue.has(net_seat):
+				return net_seat
 			return game.discarding_player()
 		P.TRADE_PENDING:
 			return int(game.pending_trade.to)
@@ -613,6 +852,10 @@ func _clear_interaction() -> void:
 
 ## Leitet aus dem Spielzustand ab, wer was als Nächstes tun muss, und zeigt es an.
 func _advance() -> void:
+	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, bleibt alles stehen
+	# (die Antwort ruft _advance erneut auf; _net_pump/_net_rejected).
+	if net_client != null and net_client.waiting() and _flight == null and mode in NET_PUMP_MODES:
+		return
 	if _flight != null:
 		_end_flight()
 	_clear_interaction()
@@ -622,6 +865,7 @@ func _advance() -> void:
 	if game.phase == P.GAME_OVER:
 		_show_game_over()
 		return
+	_net_sort_discards()
 	if game.phase == P.MAIN and not _trade_queue.is_empty():
 		# „An alle“: nach einer Absage gleich den Nächsten fragen (ohne Abdeckbild dazwischen).
 		_bot_quick = true
@@ -712,7 +956,7 @@ func _advance() -> void:
 			var picker = _picker()
 			picker.title_icon = "sturm"
 			picker.setup_counts("Wirf %d Karten ab" % need, pl.res.duplicate(), need, false)
-			picker.confirmed.connect(func(counts): _do(game.discard(p, counts)))
+			picker.confirmed.connect(func(counts): _do(_discard(p, counts)))
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
 			hud.cue(hud._prompt.text, p)
 		P.MOVE_STORM:
@@ -817,17 +1061,17 @@ func _start_roll(p: int) -> void:
 	# Bühne: wer würfelt (Banner mit Wappen, Würfel in Volksfarbe gerahmt); die alte Plakette des letzten Wurfs weicht.
 	if fx != null and fx.stage != null:
 		fx.stage.clear_pin()
-		fx.stage.show_who(p, is_ai(p), order_roll)
+		fx.stage.show_who(p, is_ai(p) and _computer_seat(p), order_roll)
 	if is_ai(p):
 		# Der Computer würfelt selbst: kein „A: Würfeln“ für den Menschen; das Banner sagt „Computer würfelt“.
-		var who := _name(p) if game.players[p].is_computer() else "%s (Computer)" % _name(p)
+		var who := _who(p)
 		hud.set_prompt(("%s würfelt um die Reihenfolge\u00a0…" if order_roll else "%s würfelt\u00a0…") % who)
-		_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
+		_hint((HINT_NET if is_remote(p) else HINT_BOT) + (" · " + HINT_DEBUG if is_test() else ""))
 	else:
 		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
 		_hint(HINT_ROLL)
 		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos, InputRouter.device_kind(dev))
-	if is_ai(p):
+	if is_ai(p) and not is_remote(p):
 		var delay: float = bot_delay if is_bot(p) else float(_dice_cfg().get("ai_delay", 0.9))
 		# Mit Bühne (nicht in schnellen Tests): das Banner „Computer würfelt“ lange genug lesbar lassen.
 		if delay > 0.0:
@@ -847,7 +1091,7 @@ func is_ai(p: int) -> bool:
 
 ## Kurzer Computerwurf (balance.json dice.bot_throw): nur Computerplätze im normalen Spiel, nicht beim Startwurf.
 func _bot_quick_roll(p: int) -> bool:
-	return is_bot(p) and bot_delay > 0.0 and game != null and game.phase == P.ROLL and not _bot_throw_cfg().is_empty()
+	return _computer_seat(p) and bot_delay > 0.0 and game != null and game.phase == P.ROLL and not _bot_throw_cfg().is_empty()
 
 
 func _bot_throw_cfg() -> Dictionary:
@@ -867,12 +1111,21 @@ func _dice_cfg() -> Dictionary:
 func _throw() -> void:
 	if mode != "rolling" or game == null or (game.phase != P.ROLL and game.phase != P.START_ROLL) or is_paused():
 		return
+	if net_client != null:
+		# Gast: Der Wurf ist ein Wunsch an den Host; die Würfel fliegen, sobald er die Augen schickt.
+		if mode_player == net_seat and not net_client.waiting():
+			game.roll()
+			_stop_shake()
+			hud.hide_dice_call()
+		return
 	_roll_token += 1
 	mode = "throwing"
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_take_forced_roll())
+	if net_host != null:
+		net_host.send_dice(mode_player, int(dd[0]), int(dd[1]))
 	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar); Menschen-Wurf unverändert.
 	view.throw_dice(dd[0], dd[1], _bot_throw_speed() if _bot_quick_roll(game.active) else 1.0)
 	Audio.play_dice_shake()
@@ -896,7 +1149,8 @@ func _on_dice_hit(strength: float) -> void:
 func _on_dice_landed() -> void:
 	if mode != "throwing":
 		return
-	if is_paused():
+	if is_paused() or (net_client != null and not _net_roll_ready()):
+		# Pause, oder (Gast) das Ergebnis des Hosts ist noch unterwegs: gleich danach übernehmen.
 		_landed_pending = true
 		return
 	_land()
@@ -920,7 +1174,7 @@ func _land() -> void:
 	fx.yield_seq.quiet_scale = float(_dice_cfg().get("yield", {}).get("quiet_scale", 0.25)) * _yield_speed()
 	fx.yield_seq.watchers = range(seats.size()).filter(func(i): return not is_ai(i))
 	_rolling_now = true
-	var r: Dictionary = game.roll()
+	var r: Dictionary = _roll_apply()
 	_rolling_now = false
 	if fx.yield_seq.busy:
 		hud.set_prompt("%s hat eine %d gewürfelt." % [_name(p), int(game.last_roll[0]) + int(game.last_roll[1])])
@@ -956,7 +1210,7 @@ func _yield_auto(p: int) -> float:
 
 ## Startwurf gelandet: Summe beim Spieler stehen lassen, nach der letzten Entscheidung die Reihenfolge zeigen.
 func _land_start_roll() -> void:
-	var r: Dictionary = game.roll_for_order()
+	var r: Dictionary = _roll_apply()
 	var cfg: Dictionary = _dice_cfg().get("start_roll", {})
 	var secs := float(cfg.get("show", 1.0))
 	if game.phase != P.START_ROLL:
@@ -1044,8 +1298,14 @@ func _bot_act(p: int) -> void:
 		P.MOVE_STORM:
 			what = "versetzt den Sturm"
 	# Computerplätze heißen schon „Computer – Volk“: dann kein zweites „(Computer)“.
-	var who := _name(p) if game.players[p].is_computer() else "%s (Computer)" % _name(p)
+	var who := _who(p)
 	hud.set_prompt("%s %s\u00a0…" % [who, what])
+	if is_remote(p):
+		# Mitspieler an einem anderen Rechner: Sein Zug kommt aus dem Netz.
+		mode = "net"
+		_hint(HINT_NET)
+		_refresh()
+		return
 	_hint(HINT_BOT + (" · " + HINT_DEBUG if is_test() else ""))
 	_refresh()
 	_schedule_bot()
@@ -1180,7 +1440,7 @@ func _concerns_human(info: Dictionary) -> bool:
 ## Hinweiszeile passend zum Banner: wer handelt gerade (nicht mehr der Stand vor dem Schritt).
 func _stage_prompt(info: Dictionary) -> String:
 	var a := int(info.actor)
-	var who := _name(a) if game.players[a].is_computer() else "%s (Computer)" % _name(a)
+	var who := _who(a)
 	if str(info.pace) == "end":
 		return "%s beendet den Zug." % who
 	return "%s ist am Zug\u00a0…" % who
@@ -1436,6 +1696,8 @@ func _since_done() -> void:
 ## Schütteln erkennen: Ruck = Abweichung der Beschleunigung von ihrem geglätteten Wert, in g
 ## (Schwelle dice.shake_g in balance.json).
 func _process(delta: float) -> void:
+	if net_client != null:
+		_net_pump()
 	if mode == "bot_show" and not is_paused() and not _fx_covered():
 		_bot_show_left -= delta
 		if _bot_show_left <= 0.0:
@@ -1816,7 +2078,7 @@ func _note_answer(kind: String, d: Dictionary) -> void:
 		return
 	var a := {"give": _trade_offer.give, "want": _trade_offer.want, "reason": str(d.get("reason", "")), "counter": {}}
 	# Hört der Computer in diesem Zug nicht mehr zu, macht er auch keinen Gegenvorschlag.
-	if is_bot(int(d.to)) and bot != null and a.reason != Bot.REASON_NO_MORE:
+	if is_cpu(int(d.to)) and bot != null and a.reason != Bot.REASON_NO_MORE:
 		a.counter = TradeCounter.find(game, bot, int(d.to), int(d.from), a.give, a.want)
 	var answers: Dictionary = _trade.state.get("answers", {})
 	answers[int(d.to)] = a
@@ -1986,7 +2248,7 @@ func _show_victory_board() -> void:
 	var from_menu := is_test() or bool(options.get("menu_return", false))
 	_victory = hud.show_victory(game, game.winner, "", stats, {
 		"humans": humans,
-		"choices": ["rematch", "menu"] if from_menu else ["rematch", "lobby", "menu"],
+		"choices": ["lobby", "menu"] if is_online() else (["rematch", "menu"] if from_menu else ["rematch", "lobby", "menu"]),
 		"unlocked": achievements.unlocked_now if achievements != null else [],
 		"count_up": not bool(settings.get("reduce_motion", false)),
 	})
@@ -2165,6 +2427,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"history":
 		toggle_history(device)
+		return
+	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, zählt nur die Pause-Taste.
+	if net_client != null and net_client.waiting() and cmd != &"start" and not InputRouter.is_escape(device, cmd):
 		return
 	# Esc öffnet im Spiel immer die Pause (wie Tab/+; Mattis 18.12.). Zurück auf der Tastatur: Rücktaste.
 	if InputRouter.is_escape(device, cmd) and mode != "lost" and mode != "gameover":

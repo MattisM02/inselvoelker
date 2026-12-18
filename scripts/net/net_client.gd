@@ -46,6 +46,8 @@ var inbox: Array = []
 ## Schritte sofort anwenden (Tests, ohne Bildschirm). Der Spielbildschirm holt sie selbst ab (Animationen).
 var auto_apply := true
 var _code := {}
+## Nummern der eigenen Wünsche, auf die der Host noch nicht geantwortet hat.
+var _open := {}
 var _next_id := 1
 var _up := false
 
@@ -77,6 +79,7 @@ func rejoin() -> String:
 func _connect() -> String:
 	_up = false
 	inbox.clear()
+	_open.clear()
 	if link.start_client(str(_code.ip), int(_code.port), _code.secret) != OK:
 		return NetLink.WHY_UNREACHABLE
 	return ""
@@ -103,7 +106,15 @@ func request(a: String, args: Array) -> int:
 		return -1
 	var id := _next_id
 	_next_id += 1
-	return id if link.send(0, {"t": "act", "id": id, "a": a, "args": args}) else -1
+	if not link.send(0, {"t": "act", "id": id, "a": a, "args": args}):
+		return -1
+	_open[id] = Time.get_ticks_msec()
+	return id
+
+
+## Wartet noch ein eigener Wunsch auf die Antwort des Hosts?
+func waiting() -> bool:
+	return not _open.is_empty()
 
 
 func send_lobby(cmd: String, v := 0) -> void:
@@ -145,6 +156,7 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 				_fatal(err)
 				return
 			inbox.clear()
+			_open.clear()
 			started.emit()
 		"ev":
 			if game == null or not _batch_ok(msg):
@@ -160,8 +172,15 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 		"dice":
 			var d = msg.get("d")
 			if d is Array and d.size() == 2 and d[0] is int and d[1] is int and msg.get("p") is int:
-				dice.emit(int(msg.p), [clampi(d[0], 1, 6), clampi(d[1], 1, 6)])
+				var dd := [clampi(d[0], 1, 6), clampi(d[1], 1, 6)]
+				dice.emit(int(msg.p), dd)
+				# Der Spielbildschirm spielt den Wurf an der richtigen Stelle der Reihenfolge ab.
+				if not auto_apply:
+					inbox.append({"t": "dice", "p": int(msg.p), "d": dd})
+					inbox_changed.emit()
 		"rej":
+			if msg.get("id") is int:
+				_open.erase(msg.id)
 			rejected.emit(int(msg.get("id", -1)) if msg.get("id") is int else -1, str(msg.get("err", "")))
 		"end":
 			game = null
@@ -192,6 +211,8 @@ func _batch_ok(msg: Dictionary) -> bool:
 func apply_batch(msg: Dictionary) -> bool:
 	if game == null:
 		return false
+	if msg.get("re") is int:
+		_open.erase(msg.re)
 	for e in msg.ev:
 		if not game.apply_state(msg.st[e[2]]):
 			_fatal("Ungültiger Spielzustand vom Host.")

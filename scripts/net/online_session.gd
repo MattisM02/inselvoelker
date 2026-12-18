@@ -286,6 +286,33 @@ func _on_guest_lobby(gid: int, cmd: String, v: int) -> void:
 		_lobby.net_cmd(gid, cmd, v)
 
 
+## Host: Partie beginnt. screen = Spielbildschirm, seats = Plätze der Partie (Gäste mit "gid").
+func begin_game(screen, seats: Array, options: Dictionary) -> void:
+	var seat_of := {}
+	var list: Array = []
+	for i in seats.size():
+		var s: Dictionary = seats[i]
+		if s.has("gid"):
+			seat_of[int(s.gid)] = i
+		list.append({"people": str(s.people), "bot": bool(s.get("bot", false)), "level": str(s.get("level", ""))})
+	var opts := {}
+	for k in ["board", "speed", "hold_to_show"]:
+		if options.has(k):
+			opts[k] = options[k]
+	_lobby = null
+	host.gate = screen.net_gate
+	host.apply_fn = screen.net_apply
+	host.begin_game(screen.game, seat_of, {"seats": list, "options": opts}, bool(options.get("open_res", true)))
+
+
+## Host: Partie vorbei oder abgebrochen; die Gäste gehen mit zurück in die Lobby.
+func end_game() -> void:
+	if host != null and host.state == "game":
+		host.gate = Callable()
+		host.apply_fn = Callable()
+		host.end_game()
+
+
 # --- Gast -------------------------------------------------------------------------
 
 ## Mit einem Einladungscode beitreten. Liefert "" oder gleich einen Fehler (Tippfehler im Code).

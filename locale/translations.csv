@@ -1159,3 +1159,4 @@ Kopiert. Gilt im selben WLAN – die Freigabe für das Internet wird gerade vers
 Kopiert. Gilt über das Internet. Für Mitspieler im selben WLAN: %s,Copied. Works over the internet. For players on the same Wi-Fi: %s
 Internet: erst im Router Port %d (UDP) an %s weiterleiten. Im selben WLAN: %s,Internet: first forward port %d (UDP) to %s in your router. Same Wi-Fi: %s
 "Kopiert. Gilt im selben WLAN. Für das Internet: im Router Port %d (UDP) an %s weiterleiten, dann neu hosten.","Copied. Works on the same Wi-Fi. For the internet: forward port %d (UDP) to %s in your router, then host again."
+Warten auf den Mitspieler … · +: Pause,Waiting for the other player … · +: Pause

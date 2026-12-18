@@ -1,0 +1,368 @@
+extends Node
+## Online-Partie mit zwei echten Instanzen des Spiels auf diesem Rechner: Dieser Prozess ist der Host, er
+## startet einen zweiten Prozess als Gast (--guest=CODE). Beide laufen mit dem echten Hauptprogramm
+## (Lobby, Spielbildschirm, Würfel, Banner) und spielen über die verschlüsselte Verbindung auf 127.0.0.1
+## eine ganze Partie: Host-Mensch, Gast und zwei Computer. Die Menschen steuert je ein Bot über dieselben
+## Wege wie ein Spieler.
+## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/online_game_test.tscn
+
+const Bot = preload("res://scripts/ai/bot.gd")
+const Game = preload("res://scripts/core/game.gd")
+const Lobby = preload("res://scripts/ui/lobby.gd")
+const MainMenu = preload("res://scripts/ui/main_menu.gd")
+const OnlineSession = preload("res://scripts/net/online_session.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
+const TestSaves = preload("res://tests/test_saves.gd")
+
+const KEYBOARD := -1
+## Animationen laufen im Test schneller (die Verbindung selbst misst echte Zeit).
+const TIME_SCALE := 6.0
+const LIMIT_MS := 420000
+## So lange darf sich am Spielstand nichts tun (echte Zeit), bevor der Test aufgibt.
+const STUCK_MS := 40000
+
+var passed := 0
+var failed := 0
+var router: Node
+var main
+var _code := ""
+var _out := ""
+var _saves := ""
+var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0}
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--guest="):
+			_code = a.get_slice("=", 1)
+		elif a.begins_with("--out="):
+			_out = a.get_slice("=", 1)
+	var guest := _code != ""
+	_saves = TestSaves.isolate("online_game_guest_saves" if guest else "online_game_host_saves")
+	OnlineSession.internet_enabled = false
+	OnlineSession.bind_address = "127.0.0.1"
+	MainMenu.online_enabled = true
+	PlayerNames.path = ""
+	router = get_tree().root.get_node_or_null("InputRouter")
+	main = load("res://scenes/main.tscn").instantiate()
+	main.settings_path = ""
+	main.saves_dir = _saves
+	main.game_seed = 9
+	add_child(main)
+	await frames(5)
+	Engine.time_scale = TIME_SCALE
+	if guest:
+		await run_guest()
+	else:
+		await run_host()
+	Engine.time_scale = 1.0
+	main.queue_free()
+	await frames(3)
+	TestSaves.clear(_saves)
+	say("ONLINE_GAME_TEST%s Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [" (Gast)" if guest else "", passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+## Ausgabe; die zweite Instanz schreibt zusätzlich in eine Datei neben ihrem Ergebnis (ihr Fenster sieht niemand).
+func say(a = "", b = "", c = "") -> void:
+	var text := str(a) + str(b) + str(c)
+	print(text)
+	if _out != "":
+		var f := FileAccess.open(_out + ".log", FileAccess.READ_WRITE if FileAccess.file_exists(_out + ".log") else FileAccess.WRITE)
+		if f != null:
+			f.seek_end()
+			f.store_line(text)
+			f.close()
+
+
+func check(cond: bool, msg: String) -> bool:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		say("  - FEHLER: ", msg)
+	return cond
+
+
+func eq(a, b, msg: String) -> bool:
+	return check(a == b, "%s (erwartet %s, ist %s)" % [msg, str(b), str(a)])
+
+
+func frames(n := 3) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func wait_for(cond: Callable, ms := 8000) -> bool:
+	var until := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < until:
+		if cond.call():
+			return true
+		await get_tree().process_frame
+	return cond.call()
+
+
+func press(cmd: StringName) -> void:
+	router.pressed.emit(KEYBOARD, cmd)
+	router.released.emit(KEYBOARD, cmd)
+
+
+func lobby():
+	return main._lobby_layer.get_child(0) if is_instance_valid(main._lobby_layer) and main._lobby_layer.get_child_count() > 0 else null
+
+
+## Was beide Seiten am Ende gleich sehen müssen.
+func summary(g) -> Dictionary:
+	var vp: Array = []
+	var built: Array = []
+	for i in g.players.size():
+		vp.append(int(g.total_vp(i)))
+		built.append(g.players[i].card_count())
+	return {"winner": int(g.winner), "turn": int(g.turn_number), "vp": vp, "cards": built,
+		"buildings": g.buildings.size(), "roads": g.roads.size(), "storm": int(g.storm_hex)}
+
+
+# --- Host -------------------------------------------------------------------------
+
+func run_host() -> void:
+	main._host_online(KEYBOARD)
+	await frames(3)
+	var s: OnlineSession = main.online()
+	if not check(s != null and s.role == "host" and lobby() != null, "Host: Lobby offen"):
+		return
+	# Zwei Bots spielen schneller, als das Ratenlimit für Menschen erlaubt.
+	s.host.link.rate_burst = 1000000.0
+	s.host.link.rate_per_sec = 1000000.0
+	var out := ProjectSettings.globalize_path("user://online_game_guest_%d.json" % OS.get_process_id())
+	var pid := OS.create_process(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path",
+		ProjectSettings.globalize_path("res://"), "res://tests/online_game_test.tscn", "--", "--guest=" + s.code_lan(), "--out=" + out])
+	say("    Protokoll des Gastes: ", out, ".log")
+	if not check(pid > 0, "zweite Instanz (Gast) gestartet"):
+		return
+	var lb: Lobby = lobby()
+	check(await wait_for(func(): return lb._seats.size() == 2, 30000), "Gast sitzt in der Lobby des Hosts")
+	press(&"accept")
+	press(&"x")
+	press(&"x")
+	# Sind alle bereit, startet die Lobby von selbst (Balken) – oder sofort mit Start.
+	check(await wait_for(func(): return is_instance_valid(main._game) or (lb._seats.size() == 4 and lb._humans_ready()), 20000), "alle vier Plätze bereit (Host, Gast, zwei Computer)")
+	if not is_instance_valid(main._game):
+		press(&"start")
+	check(await wait_for(func(): return is_instance_valid(main._game) and main._game.game != null), "Host: Partie gestartet")
+	if not is_instance_valid(main._game):
+		OS.kill(pid)
+		return
+	var gs = main._game
+	var g = gs.game
+	var remote := -1
+	for i in gs.seats.size():
+		if gs.is_remote(i):
+			remote = i
+	check(remote >= 0 and not gs.is_cpu(remote), "ein Platz gehört dem Gast")
+	eq(range(gs.seats.size()).filter(func(i): return gs.is_cpu(i)).size(), 2, "zwei Computerplätze")
+	check(gs.can_save(), "der Host speichert die Partie")
+	var seen := {"net": false, "remote_roll": false}
+	var ok := await drive_host(gs, seen)
+	check(ok, "Host: Partie läuft bis zum Ende durch")
+	if not ok:
+		OS.kill(pid)
+		return
+	eq(g.phase, Game.Phase.GAME_OVER, "Host: Spielende (Zug %d)" % g.turn_number)
+	check(seen.net, "der Host hat auf Züge des Gastes gewartet")
+	check(seen.remote_roll, "der Gast hat am Host gewürfelt")
+	check(s.host.is_online(s.host.gid_of_seat(remote)), "Verbindung hält die ganze Partie")
+	# Ergebnis der zweiten Instanz.
+	check(await wait_for(func(): return FileAccess.file_exists(out), 60000), "Gast meldet sein Ergebnis")
+	await frames(10)
+	var data = JSON.parse_string(FileAccess.get_file_as_string(out)) if FileAccess.file_exists(out) else null
+	if data is Dictionary:
+		var mine := summary(g)
+		for k in mine:
+			eq(JSON.stringify(data.summary.get(k)), JSON.stringify(JSON.parse_string(JSON.stringify(mine[k]))), "Gast sieht dasselbe Ende: %s" % k)
+		eq(int(data.failed), 0, "Prüfungen beim Gast bestanden (%d)" % int(data.passed))
+		check(int(data.requests) > 30, "der Gast hat über das Netz gespielt (%d Wünsche)" % int(data.requests))
+		check(int(data.dice) > 10, "beim Gast liefen die Würfel (%d Würfe)" % int(data.dice))
+		check(not bool(data.leak), "der Gast hat nie fremde Karten oder den Stapel gesehen")
+		say("    Partie: Zug %d, Sieger Platz %d; Gast: %d Wünsche, %d abgelehnt, %d Würfe, %d× abgeworfen" % [
+			g.turn_number, g.winner, int(data.requests), int(data.rejects), int(data.dice), int(data.discards)])
+		DirAccess.remove_absolute(out)
+	else:
+		check(false, "Ergebnis des Gastes lesbar")
+		OS.kill(pid)
+	# Zurück in die Lobby: Die Sitzung bleibt offen.
+	main._show_lobby()
+	await frames(5)
+	check(main.online() != null and main.online().is_open() and lobby() != null, "nach der Partie zurück in der Online-Lobby")
+
+
+func drive_host(gs, seen: Dictionary) -> bool:
+	gs.bot_delay = 0.0
+	var me := Bot.new(21, Bot.load_weights())
+	var g = gs.game
+	var until := Time.get_ticks_msec() + LIMIT_MS
+	var i := 0
+	var sig := ""
+	var changed := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+		i += 1
+		var now_sig := "%d|%d|%s|%d|%d" % [g.turn_number, g.phase, gs.mode, g.active, g.buildings.size() + g.roads.size()]
+		if now_sig != sig:
+			sig = now_sig
+			changed = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - changed > STUCK_MS:
+			break
+		if g.phase == Game.Phase.GAME_OVER:
+			return true
+		if not is_instance_valid(gs):
+			return false
+		if gs.mode == "net":
+			seen.net = true
+		if gs.mode == "throwing" and gs.is_remote(gs.mode_player):
+			seen.remote_roll = true
+		match gs.mode:
+			"intro":
+				router.pressed.emit(gs.intro_device(), &"accept")
+				router.released.emit(gs.intro_device(), &"accept")
+			"rolling":
+				if not gs.is_ai(gs.mode_player):
+					press(&"accept")
+			"cover":
+				press(&"accept")
+			"offer":
+				press(&"back" if i % 3 else &"accept")
+			"board", "widget":
+				var who := Bot.actor(g)
+				if not gs.is_bot(who):
+					me.step(g)
+					gs._advance()
+	say("  Host hängt: Zug %d, Phase %d, Modus %s, Platz %d" % [g.turn_number, g.phase, gs.mode, gs.mode_player])
+	return false
+
+
+# --- Gast -------------------------------------------------------------------------
+
+func run_guest() -> void:
+	main._show_menu()
+	await frames(3)
+	main._join_online(KEYBOARD, _code)
+	check(await wait_for(func(): return lobby() != null and lobby().net_role == "guest", 20000), "Gast: Lobby des Hosts offen")
+	if lobby() == null:
+		_report({})
+		return
+	var lb: Lobby = lobby()
+	check(await wait_for(func(): return lb._net_seat_mine() >= 0), "Gast: eigener Platz bekannt")
+	press(&"accept")
+	check(await wait_for(func(): return is_instance_valid(main._game) and main._game.game != null, 60000), "Gast: Partie gestartet")
+	if not is_instance_valid(main._game):
+		_report({})
+		return
+	var gs = main._game
+	var g = gs.game
+	var c = main.online().client
+	eq(gs.net_seat, int(c.seat), "Gast kennt seinen Platz")
+	check(gs.is_remote(0) and not gs.is_remote(gs.net_seat), "alle anderen Plätze sind entfernt")
+	check(not gs.can_save(), "der Gast speichert nicht (das macht der Host)")
+	c.applied.connect(func(_m):
+		if _leaks(c):
+			_stats.leak = true)
+	c.rejected.connect(func(_id, err):
+		_stats.rejects += 1
+		say("    abgelehnt: ", err))
+	c.dice.connect(func(_p, _d): _stats.dice += 1)
+	var ok := await drive_guest(gs, c)
+	check(ok, "Gast: Partie läuft bis zum Ende durch")
+	eq(g.phase, Game.Phase.GAME_OVER, "Gast: Spielende")
+	check(await wait_for(func(): return gs.mode == "gameover", 60000), "Gast: Siegbildschirm")
+	_report(summary(g))
+
+
+func _report(sum: Dictionary) -> void:
+	if _out == "":
+		return
+	var f := FileAccess.open(_out, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"summary": sum, "passed": passed, "failed": failed + (1 if sum.is_empty() else 0), "requests": _stats.requests,
+			"rejects": _stats.rejects, "leak": _stats.leak, "dice": _stats.dice, "discards": _stats.discards}))
+		f.close()
+
+
+func _leaks(c) -> bool:
+	var g = c.game
+	if g == null or g.phase == Game.Phase.GAME_OVER:
+		return false
+	for i in g.players.size():
+		if i == c.seat:
+			continue
+		for card in g.players[i].dev_cards:
+			if card.type != "hidden":
+				return true
+	return g.dev_deck.any(func(card): return card != "hidden")
+
+
+func drive_guest(gs, c) -> bool:
+	gs.bot_delay = 0.0
+	var me := Bot.new(22, Bot.load_weights())
+	var g = gs.game
+	var seat: int = gs.net_seat
+	var until := Time.get_ticks_msec() + LIMIT_MS
+	var i := 0
+	var sig := ""
+	var changed := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+		i += 1
+		var now_sig := "%d|%d|%s|%d|%d" % [g.turn_number, g.phase, gs.mode, g.active, g.buildings.size() + g.roads.size()]
+		if now_sig != sig:
+			sig = now_sig
+			changed = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - changed > STUCK_MS:
+			break
+		if not is_instance_valid(gs) or main.online() == null or not c.is_up():
+			say("  Gast: Verbindung weg")
+			return false
+		if g.phase == Game.Phase.GAME_OVER:
+			return true
+		if c.waiting() or gs.is_paused():
+			continue
+		match gs.mode:
+			"intro":
+				router.pressed.emit(gs.intro_device(), &"accept")
+				router.released.emit(gs.intro_device(), &"accept")
+			"rolling":
+				if gs.mode_player == seat:
+					press(&"accept")
+					if c.waiting():
+						_stats.requests += 1
+			"cover":
+				press(&"accept")
+			"offer":
+				press(&"back" if i % 3 else &"accept")
+				if c.waiting():
+					_stats.requests += 1
+			"board", "widget":
+				if gs.mode_player != seat:
+					continue
+				var r := {}
+				if g.phase == Game.Phase.DISCARD:
+					# Abwerfen, auch wenn am Host gerade ein anderer an der Reihe ist (alle gleichzeitig).
+					if not g.discard_queue.has(seat):
+						continue
+					var need: int = g.discard_needed[seat]
+					var counts: Array = [0, 0, 0, 0, 0]
+					for k in 5:
+						var take: int = mini(need, int(g.players[seat].res[k]))
+						counts[k] = take
+						need -= take
+					r = g.discard(seat, counts)
+					_stats.discards += 1
+				elif Bot.actor(g) == seat:
+					r = me.step(g)
+				else:
+					continue
+				if r.get("pending", false):
+					_stats.requests += 1
+				gs._advance()
+	say("  Gast hängt: Zug %d, Phase %d, Modus %s, Platz %d, offen %s, Eingang %d" % [g.turn_number, g.phase, gs.mode, gs.mode_player, c.waiting(), c.inbox.size()])
+	say("    gelandet %s, Würfel %s, Eingang: %s" % [gs._landed_pending, gs.view.dice_mode(), str(c.inbox.slice(0, 5).map(func(m): return [m.t, m.get("re", ""), m.get("ev", []).map(func(e): return e[0])]))])
+	return false

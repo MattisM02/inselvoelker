@@ -37,6 +37,11 @@ var open_res := true
 var info := {}
 ## (Platz, Aktion) -> Gate: der Spielbildschirm bestimmt, wann ein Wunsch drankommt (Animationen, Würfel).
 var gate := Callable()
+## (Platz, Aktion, Argumente) -> {ok, err}: führt einen Wunsch aus. Der Spielbildschirm setzt das, um die
+## Ereignisse des Schritts mitzubekommen; ohne ihn gilt NetRules.apply.
+var apply_fn := Callable()
+## Wunsch, den der Bildschirm selbst ausführt (Würfeln): Die Antwort geht mit der nächsten Änderung hinaus.
+var _re_next := {}
 var max_guests := MAX_GUESTS
 var _gid_of_peer := {}
 var _next_gid := 1
@@ -190,6 +195,7 @@ func _join(peer: int, msg: Dictionary) -> void:
 	link.send(peer, {"t": "welcome", "gid": gid, "token": str(guests[gid].token), "name": str(guests[gid].name)})
 	if back:
 		if state == "game" and game != null:
+			flush()  # der Stand im init enthält dann alles Bisherige
 			_send_init(gid)
 		guest_back.emit(gid)
 	else:
@@ -210,7 +216,7 @@ func begin_game(g, seat_of_gid: Dictionary, game_info: Dictionary, res_open := t
 	game.event.connect(_on_event)
 	_events.clear()
 	_queue.clear()
-	_last_hash = _snap().hash()
+	_last_hash = _change_hash(_snap())
 	for gid in guests:
 		_send_init(gid)
 
@@ -240,6 +246,15 @@ func _snap() -> Dictionary:
 	return d
 
 
+## Prüfsumme, an der eine Änderung erkannt wird. Die schon gezogenen Augen (pending_dice) zählen nicht:
+## Sie gehen als eigene Nachricht hinaus (send_dice), und das Ergebnis folgt mit dem Wurf.
+func _change_hash(snap: Dictionary) -> int:
+	var d := snap.duplicate(false)
+	d.erase("pending_dice")
+	d.erase("rng_state")
+	return d.hash()
+
+
 func _send_init(gid: int) -> void:
 	var seat := int(guests[gid].seat)
 	var full: Dictionary = NetView.full_for(game, seat, open_res)
@@ -253,6 +268,7 @@ func _on_event(kind: String, data: Dictionary) -> void:
 
 ## Würfel fliegen: Augen an alle Gäste (die Animation läuft überall, gewertet wird bei der Landung am Host).
 func send_dice(seat: int, d1: int, d2: int) -> void:
+	flush()  # erst alles Bisherige: Die Reihenfolge beim Gast ist die des Hosts
 	broadcast({"t": "dice", "p": seat, "d": [d1, d2]})
 
 
@@ -267,7 +283,7 @@ func flush(re_gid := -1, re_id := -1) -> void:
 	if game == null:
 		return
 	var fin := _snap()
-	var h := fin.hash()
+	var h := _change_hash(fin)
 	if _events.is_empty() and h == _last_hash and re_gid < 0:
 		return
 	_last_hash = h
@@ -284,6 +300,9 @@ func flush(re_gid := -1, re_id := -1) -> void:
 		var msg := {"t": "ev", "n": _n, "ev": evs, "fin": _state_index(fin, seat, states, index), "st": states}
 		if gid == re_gid:
 			msg["re"] = re_id
+		elif _re_next.has(gid):
+			msg["re"] = int(_re_next[gid])
+		_re_next.erase(gid)
 		_send(gid, msg)
 	_events.clear()
 
@@ -328,10 +347,10 @@ func _process_queue() -> void:
 			Gate.REJECT:
 				_reject(gid, int(q.id), "Das geht gerade nicht.")
 			Gate.TAKEN:
-				pass
+				_re_next[gid] = int(q.id)
 			_:
 				flush()
-				var r: Dictionary = NetRules.apply(game, seat, str(q.a), q.args)
+				var r: Dictionary = apply_fn.call(seat, str(q.a), q.args) if apply_fn.is_valid() else NetRules.apply(game, seat, str(q.a), q.args)
 				if r.ok:
 					var evs: Array = _events.map(func(e): return [e[0], e[1]])
 					flush(gid, int(q.id))
