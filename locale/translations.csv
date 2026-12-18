@@ -836,7 +836,7 @@ Wählen,Choose
 Sehr schnell,Very fast
 nur bei Sturm,only with a storm
 Ertragstafel,Yield panel
-"Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.","Overview after rolling. Always: stays until you confirm. Only with a storm: closes by itself."
+"Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.",Overview after rolling. Always: stays until you confirm. Only with a storm: closes by itself.
 A oder Links/Rechts: wechseln,A or Left/Right: change
 immer,always
 nie,never
@@ -943,3 +943,22 @@ kennst du aus Lektion 1,you know it from lesson 1
 Wähle „Mitspieler“.,Choose “Other players”.
 1 Wolle gegen 1 Erz ist schon eingestellt. Biete es an.,1 Wool for 1 Ore is already set. Offer it.
 %s nimmt an: %s gegen %s.,%s accepts: %s for %s.
+Archipel: keine Heimatplätze für %d Spieler,Archipelago: no home islands for %d players
+Archipel: Feld %s liegt außerhalb der Karte,Archipelago: hex %s is outside the map
+Stein,Stone
+Bretter,Planks
+Ziegel,Bricks
+Tuch,Cloth
+Brot,Bread
+Quader,Ashlar
+Zimmerei,Carpentry
+Ziegelei,Brickworks
+Weberei,Weaving mill
+Backhaus,Bakery
+Steinmetz,Stonemason
+Sägemühle,Sawmill
+Lehmgrube,Clay pit
+Schäferei,Sheep farm
+Bauernhof,Farm
+Stollen,Mine
+Monument,Monument
