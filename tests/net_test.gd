@@ -1,0 +1,528 @@
+extends SceneTree
+## Tests des Online-Spiels (Netzwerkschicht, Protokoll, Regelprüfung am Host). Aufruf:
+##   godot --headless --audio-driver Dummy --path . -s res://tests/net_test.gd
+## Host und Gast laufen im selben Prozess über echte, verschlüsselte Verbindungen auf 127.0.0.1.
+## Exit-Code 0 = alles bestanden, 1 = mindestens ein Fehler.
+
+const Game = preload("res://scripts/core/game.gd")
+const Res = preload("res://scripts/core/res.gd")
+const Bot = preload("res://scripts/ai/bot.gd")
+const SaveGame = preload("res://scripts/core/save_game.gd")
+const NetCode = preload("res://scripts/net/net_code.gd")
+const NetCrypto = preload("res://scripts/net/net_crypto.gd")
+const NetProto = preload("res://scripts/net/net_proto.gd")
+const NetLink = preload("res://scripts/net/net_link.gd")
+const NetView = preload("res://scripts/net/net_view.gd")
+const NetRules = preload("res://scripts/net/net_rules.gd")
+const NetHost = preload("res://scripts/net/net_host.gd")
+const NetClient = preload("res://scripts/net/net_client.gd")
+
+const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+const PORT := 24731
+
+var cfg: Dictionary
+var passed := 0
+var failed := 0
+var _port := PORT
+
+
+func _initialize() -> void:
+	cfg = Game.load_config()
+	for t in ["test_code", "test_crypto", "test_proto", "test_view", "test_rules", "test_wrong_code",
+			"test_bad_messages", "test_full_game", "test_reconnect"]:
+		var before := failed
+		call(t)
+		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
+	print("NET_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	quit(0 if failed == 0 else 1)
+
+
+func check(cond: bool, msg: String) -> bool:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("  - ", msg)
+	return cond
+
+
+func eq(a, b, msg: String) -> bool:
+	return check(a == b, "%s (erwartet %s, ist %s)" % [msg, str(b), str(a)])
+
+
+func _next_port() -> int:
+	_port += 1
+	return _port
+
+
+func _new_game(seed_value := 11) -> Game:
+	var g := Game.new()
+	g.setup(cfg, P4, seed_value)
+	return g
+
+
+## Beide Seiten abarbeiten, bis cond stimmt (höchstens ms Millisekunden).
+func _pump(nodes: Array, cond: Callable, ms := 4000) -> bool:
+	var until := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < until:
+		for n in nodes:
+			n.poll()
+		if cond.call():
+			return true
+		OS.delay_msec(1)
+	return cond.call()
+
+
+func test_code() -> void:
+	var secret := NetCode.new_secret()
+	var code := NetCode.encode("192.168.178.23", 24680, secret)
+	eq(code.length(), 24 + 5, "24 Zeichen in sechs Vierergruppen")
+	var d := NetCode.decode(code)
+	check(d.ok and d.ip == "192.168.178.23" and d.port == 24680 and d.secret == secret, "Code hin und zurück")
+	check(NetCode.decode(code.to_lower().replace("-", " ")).ok, "Kleinbuchstaben und Leerzeichen sind erlaubt")
+	var typo := code.substr(0, 3) + ("A" if code[3] != "A" else "B") + code.substr(4)
+	check(not NetCode.decode(typo).ok, "Tippfehler fällt an der Prüfziffer auf")
+	check(not NetCode.decode("ABCD").ok, "zu kurzer Code")
+	eq(NetCode.encode("300.1.1.1", 1, secret), "", "ungültige Adresse")
+	eq(NetCode.pretty("abcdefg"), "ABCD-EFG", "Eingabe wird gruppiert")
+	check(NetCode.new_secret() != NetCode.new_secret(), "jedes Geheimnis ist neu")
+
+
+func test_crypto() -> void:
+	var master := NetCrypto.master_key(NetCode.new_secret())
+	var nc := NetCrypto.nonce()
+	var nh := NetCrypto.nonce()
+	var host := NetCrypto.Session.new(master, nc, nh, true)
+	var guest := NetCrypto.Session.new(master, nc, nh, false)
+	var text := "Hallo Insel äöü".to_utf8_buffer()
+	var p1 := guest.seal(text)
+	check(p1.size() >= text.size() + 48 and p1.find(text[0]) != 0, "Paket ist verschlüsselt und signiert")
+	var o1: Dictionary = host.open(p1)
+	check(o1.ok and o1.data == text, "Host liest die Nachricht des Gastes")
+	check(not host.open(p1).ok, "dieselbe Nachricht noch einmal wird abgelehnt (Wiederholung)")
+	var p2 := guest.seal(text)
+	var bent := p2.duplicate()
+	bent[20] = bent[20] ^ 1
+	check(not host.open(bent).ok, "veränderte Nachricht wird abgelehnt")
+	check(host.open(p2).ok, "die echte Nachricht danach gilt")
+	var p3 := host.seal(text)
+	check(not host.open(p3).ok, "eigene Nachricht zurückgespielt wird abgelehnt")
+	check(guest.open(p3).ok, "Gast liest die Nachricht des Hosts")
+	var other := NetCrypto.Session.new(NetCrypto.master_key(NetCode.new_secret()), nc, nh, true)
+	check(not other.open(guest.seal(text)).ok, "falscher Code: Nachricht nicht lesbar")
+	var later := NetCrypto.Session.new(master, nc, NetCrypto.nonce(), true)
+	check(not later.open(guest.seal(text)).ok, "andere Sitzung: aufgezeichnete Nachrichten gelten nicht")
+	check(not host.open(PackedByteArray([1, 2, 3])).ok, "Datenmüll wird abgelehnt")
+
+
+func test_proto() -> void:
+	var msg := {"t": "act", "id": 3, "a": "build_road", "args": [17]}
+	eq(NetProto.decode(NetProto.encode(msg), 2048), msg, "Nachricht hin und zurück (ganze Zahlen bleiben ganz)")
+	eq(NetProto.decode(NetProto.encode({"t": "x", "m": {3: {"city": true}}}), 2048), {"t": "x", "m": {3: {"city": true}}}, "Zahl-Schlüssel bleiben Zahlen")
+	eq(NetProto.decode(NetProto.encode(msg), 10), {}, "zu große Nachricht")
+	eq(NetProto.decode("kein json".to_utf8_buffer(), 2048), {}, "kein JSON")
+	eq(NetProto.decode("[1,2]".to_utf8_buffer(), 2048), {}, "kein Wörterbuch")
+	eq(NetProto.decode("{\"a\":1}".to_utf8_buffer(), 2048), {}, "ohne Art")
+	var deep := "{\"t\":\"x\",\"d\":" + "[".repeat(40) + "]".repeat(40) + "}"
+	eq(NetProto.decode(deep.to_utf8_buffer(), 2048), {}, "zu tief verschachtelt")
+	eq(NetProto.check_client(msg), "", "gültige Aktion")
+	for bad in [
+		{"t": "act", "id": 1, "a": "debug_win", "args": [0]},
+		{"t": "act", "id": 1, "a": "restore", "args": [{}]},
+		{"t": "act", "id": 1, "a": "build_road", "args": ["17"]},
+		{"t": "act", "id": 1, "a": "build_road", "args": [-1]},
+		{"t": "act", "id": 1, "a": "build_road", "args": [1, 2]},
+		{"t": "act", "id": 1, "a": "bank_trade", "args": [0, 5]},
+		{"t": "act", "id": 1, "a": "discard", "args": [[1, 1, 1, 1]]},
+		{"t": "act", "id": 1, "a": "discard", "args": [[1, -1, 1, 1, 1]]},
+		{"t": "act", "id": 1, "a": "discard", "args": [[1.5, 0, 0, 0, 0]]},
+		{"t": "act", "id": 1, "a": "propose_trade", "args": [1, [1, 0, 0, 0, 0], "x"]},
+		{"t": "act", "id": 1, "a": "play_dev", "args": ["victory_point", {}]},
+		{"t": "act", "id": 1, "a": "play_dev", "args": ["monopoly", {"res": 9}]},
+		{"t": "act", "id": 1, "a": "play_dev", "args": ["discovery", {"res": [1]}]},
+		{"t": "act", "id": 1, "a": "use_ability", "args": [{"give": 0, "seed": 1}]},
+		{"t": "act", "id": 1, "a": "respond_trade", "args": [1]},
+		{"t": "act", "a": "roll", "args": []},
+		{"t": "act", "id": 1, "a": "roll"},
+		{"t": "join", "v": 1, "name": "x".repeat(40)},
+		{"t": "join", "name": "Anna"},
+		{"t": "lobby", "people": 3},
+		{"t": "init", "state": {}},
+		{"t": "ev"},
+	]:
+		check(NetProto.check_client(bad) != "", "abgelehnt: %s" % JSON.stringify(bad))
+	for good in [["roll", []], ["discard", [[1, 0, 2, 0, 0]]], ["bank_trade", [0, 4]], ["respond_trade", [false]],
+			["propose_trade", [2, [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]], ["play_dev", ["guard", {}]],
+			["play_dev", ["discovery", {"res": [0, 4]}]], ["use_ability", [{"victim": 2}]], ["use_ability", [{}]]]:
+		eq(NetProto.check_action(good[0], good[1]), "", "gültig: %s" % good[0])
+
+
+func test_view() -> void:
+	var g := _new_game()
+	g.players[0].dev_cards = [{"type": "guard", "turn": 1}]
+	g.players[1].dev_cards = [{"type": "victory_point", "turn": 2}, {"type": "monopoly", "turn": 2}]
+	g.players[1].res = [1, 2, 3, 0, 0]
+	var v: Dictionary = NetView.state_for(g.snapshot(), 0, true)
+	check(not v.has("rng_state"), "kein Zufallsgenerator in der Sicht")
+	eq(v.players[0].dev_cards, [{"type": "guard", "turn": 1}], "eigene Entwicklungskarten sichtbar")
+	eq(v.players[1].dev_cards, [{"type": "hidden", "turn": 2}, {"type": "hidden", "turn": 2}], "fremde nur als Anzahl")
+	eq(v.players[1].res, [1, 2, 3, 0, 0], "Rohstoffe offen")
+	check(v.dev_deck.size() == g.dev_deck.size() and v.dev_deck.all(func(c): return c == "hidden"), "Stapel nur als Anzahl")
+	var closed: Dictionary = NetView.state_for(g.snapshot(), 0, false)
+	eq(closed.players[1].res, [6, 0, 0, 0, 0], "Rohstoffe verdeckt: nur die Kartenzahl")
+	eq(closed.players[0].res, g.players[0].res, "eigene Rohstoffe bleiben")
+	var full: Dictionary = NetView.full_for(g, 2, true)
+	check(not full.has("rng_state") and not full.has("rng_seed") and full.has("board"), "Anfangszustand mit Brett, ohne Zufall")
+	check(not JSON.stringify(full).contains("victory_point") and not JSON.stringify(full).contains("monopoly"), "keine fremde Kartenart im Anfangszustand")
+	var st := {"player": 1, "victim": 2, "count": 1, "cards": [3]}
+	eq(NetView.event_for("stolen", st, 0, false).cards, [], "Diebstahl verdeckt: Unbeteiligte sehen die Karte nicht")
+	eq(NetView.event_for("stolen", st, 2, false).cards, [3], "das Opfer sieht sie")
+	eq(NetView.event_for("stolen", st, 0, true).cards, [3], "offen: alle sehen sie")
+	check(not NetView.event_for("discarded", {"player": 1, "count": 2, "amounts": [2, 0, 0, 0, 0]}, 0, false).has("amounts"), "Abwurf verdeckt")
+	g.phase = Game.Phase.GAME_OVER
+	eq(NetView.state_for(g.snapshot(), 0, true).players[1].dev_cards[0].type, "victory_point", "nach Spielende ist alles offen")
+
+
+## Spielt die Startaufstellung mit dem Bot, bis gewürfelt wird.
+func _to_first_roll(g: Game, bot: Bot) -> void:
+	for i in 100:
+		if g.phase == Game.Phase.ROLL:
+			return
+		bot.step(g)
+
+
+func test_rules() -> void:
+	var g := _new_game()
+	var bot := Bot.new(5)
+	_to_first_roll(g, bot)
+	var a: int = g.active
+	var other := (a + 1) % 4
+	var before := SaveGame.state_hash(g)
+	check(not NetRules.apply(g, other, "roll", []).ok, "Würfeln, ohne dran zu sein: abgelehnt")
+	check(not NetRules.apply(g, a, "end_turn", []).ok, "Zug beenden vor dem Würfeln: abgelehnt")
+	check(not NetRules.apply(g, a, "debug_win", [a]).ok, "Testhilfe über das Netz: abgelehnt")
+	check(not NetRules.apply(g, a, "restore", [{}]).ok, "interne Funktion über das Netz: abgelehnt")
+	check(not NetRules.apply(g, a, "build_road", ["x"]).ok, "falscher Typ: abgelehnt")
+	check(not NetRules.apply(g, 9, "roll", []).ok, "unbekannter Platz: abgelehnt")
+	eq(SaveGame.state_hash(g), before, "abgelehnte Wünsche ändern nichts")
+	g.pending_dice = [3, 1]
+	check(NetRules.apply(g, a, "roll", []).ok, "Würfeln am Zug")
+	eq(g.phase, Game.Phase.MAIN, "nach dem Wurf: Hauptphase")
+	before = SaveGame.state_hash(g)
+	check(not NetRules.apply(g, other, "end_turn", []).ok, "fremder Zug beenden: abgelehnt")
+	check(not NetRules.apply(g, other, "buy_dev", []).ok, "fremd einkaufen: abgelehnt")
+	g.players[a].res = [0, 0, 0, 0, 0]
+	before = SaveGame.state_hash(g)
+	check(not NetRules.apply(g, a, "build_city", [0]).ok, "Stadt ohne Rohstoffe: abgelehnt")
+	check(not NetRules.apply(g, a, "buy_dev", []).ok, "Karte ohne Rohstoffe: abgelehnt")
+	check(not NetRules.apply(g, a, "bank_trade", [0, 1]).ok, "Bankhandel ohne Rohstoffe: abgelehnt")
+	check(not NetRules.apply(g, a, "play_dev", ["monopoly", {"res": 0}]).ok, "Karte, die man nicht hat: abgelehnt")
+	eq(SaveGame.state_hash(g), before, "abgelehnte Aktionen ändern nichts")
+	# Angebot: nur der Empfänger darf antworten.
+	g.players[a].res = [2, 0, 0, 0, 0]
+	g.players[other].res = [0, 2, 0, 0, 0]
+	check(NetRules.apply(g, a, "propose_trade", [other, [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]).ok, "Angebot machen")
+	var third := (a + 2) % 4
+	check(not NetRules.apply(g, third, "respond_trade", [true]).ok, "fremdes Angebot annehmen: abgelehnt")
+	check(not NetRules.apply(g, a, "respond_trade", [true]).ok, "eigenes Angebot annehmen: abgelehnt")
+	check(not NetRules.apply(g, a, "end_turn", []).ok, "Zug beenden bei offenem Angebot: abgelehnt")
+	check(NetRules.apply(g, other, "respond_trade", [true]).ok, "Empfänger nimmt an")
+	eq([g.players[a].res, g.players[other].res], [[1, 1, 0, 0, 0], [1, 1, 0, 0, 0]], "Handel ausgeführt")
+	# Abwerfen: gleichzeitig, in beliebiger Reihenfolge; nur wer muss, und nur die richtige Zahl.
+	check(NetRules.apply(g, a, "end_turn", []).ok, "Zug beenden")
+	var b: int = g.active
+	for i in 4:
+		g.players[i].res = [2, 2, 2, 2, 2] if i != third else [1, 0, 0, 0, 0]
+	g.pending_dice = [3, 4]
+	check(NetRules.apply(g, b, "roll", []).ok, "eine 7")
+	eq(g.phase, Game.Phase.DISCARD, "Abwurfphase")
+	check(not NetRules.apply(g, third, "discard", [[1, 0, 0, 0, 0]]).ok, "wer nicht abwerfen muss, darf nicht")
+	var last: int = g.discard_queue[-1]
+	check(not NetRules.apply(g, last, "discard", [[1, 0, 0, 0, 0]]).ok, "falsche Kartenzahl: abgelehnt")
+	check(not NetRules.apply(g, last, "discard", [[5, 0, 0, 0, 0]]).ok, "Karten, die man nicht hat: abgelehnt")
+	check(not NetRules.apply(g, b, "move_storm", [0]).ok, "Sturm versetzen vor dem Abwerfen: abgelehnt")
+	check(NetRules.apply(g, last, "discard", [[1, 1, 1, 1, 1]]).ok, "der Letzte der Reihe wirft zuerst ab")
+	check(not NetRules.apply(g, last, "discard", [[1, 1, 1, 1, 1]]).ok, "zweimal abwerfen: abgelehnt")
+	for p in g.discard_queue.duplicate():
+		check(NetRules.apply(g, p, "discard", [[1, 1, 1, 1, 1]]).ok, "Platz %d wirft ab" % p)
+	eq(g.phase, Game.Phase.MOVE_STORM, "danach wird der Sturm versetzt")
+	check(not NetRules.apply(g, (b + 1) % 4, "move_storm", [g.valid_storm_hexes()[0]]).ok, "fremder Sturm: abgelehnt")
+	check(not NetRules.apply(g, b, "move_storm", [g.storm_hex]).ok, "Sturm aufs selbe Feld: abgelehnt")
+	check(not NetRules.apply(g, b, "move_storm", [99999]).ok, "Sturm auf ein Feld, das es nicht gibt: abgelehnt")
+
+
+## Host mit Partie und ein Gast; liefert {host, client, game, code}.
+func _session(seat_for_guest: int, seed_value := 11) -> Dictionary:
+	var port := _next_port()
+	var secret := NetCode.new_secret()
+	var host := NetHost.new()
+	eq(host.start(port, secret, "127.0.0.1"), OK, "Host gestartet")
+	var client := NetClient.new()
+	var code := NetCode.encode("127.0.0.1", port, secret)
+	eq(client.join(code, "  Anna  "), "", "Gast verbindet sich")
+	check(_pump([host, client], func(): return client.is_up()), "Gast ist in der Lobby")
+	var g := _new_game(seed_value)
+	var seats: Array = []
+	for i in 4:
+		seats.append({"people": P4[i], "name": "Anna" if i == seat_for_guest else "", "bot": i != seat_for_guest, "level": "medium"})
+	var gid: int = host.guests.keys()[0] if not host.guests.is_empty() else -1
+	host.begin_game(g, {gid: seat_for_guest}, {"seats": seats, "options": {"board": "standard"}})
+	check(_pump([host, client], func(): return client.game != null), "Gast hat die Partie")
+	return {"host": host, "client": client, "game": g, "code": code, "secret": secret, "port": port, "gid": gid}
+
+
+func test_wrong_code() -> void:
+	var port := _next_port()
+	var host := NetHost.new()
+	eq(host.start(port, NetCode.new_secret(), "127.0.0.1"), OK, "Host gestartet")
+	var client := NetClient.new()
+	var why := [""]
+	client.closed.connect(func(w): why[0] = w)
+	eq(client.join(NetCode.encode("127.0.0.1", port, NetCode.new_secret()), "Eve"), "", "Verbindungsversuch mit falschem Code")
+	check(_pump([host, client], func(): return why[0] != ""), "Verbindung wird beendet")
+	eq(why[0], NetLink.WHY_BAD_CODE, "Grund: falscher Code")
+	check(host.guests.is_empty() and not client.is_up(), "niemand ist in der Lobby")
+	# Mehrere falsche Codes: Die Adresse wird gesperrt.
+	for i in NetLink.MAX_FAILS:
+		var c := NetClient.new()
+		var done := [false]
+		c.closed.connect(func(_w): done[0] = true)
+		c.join(NetCode.encode("127.0.0.1", port, NetCode.new_secret()), "Eve")
+		_pump([host, c], func(): return done[0])
+	var good := NetClient.new()
+	var w2 := [""]
+	good.closed.connect(func(w): w2[0] = w)
+	good.join(NetCode.encode("127.0.0.1", port, NetCode.new_secret()), "Eve")
+	check(_pump([host, good], func(): return w2[0] != ""), "nach vielen falschen Codes: abgewiesen")
+	eq(w2[0], NetLink.WHY_BUSY, "Adresse ist gesperrt")
+	host.close()
+	# Kein Host unter der Adresse.
+	var lost := NetClient.new()
+	var w3 := [""]
+	lost.closed.connect(func(w): w3[0] = w)
+	lost.join(NetCode.encode("127.0.0.1", _next_port(), NetCode.new_secret()), "Niemand")
+	check(_pump([lost], func(): return w3[0] != "", NetLink.CONNECT_TIMEOUT_MS + 3000), "ohne Host: Fehlermeldung statt Hängen")
+
+
+## Ein Gast, der sich nicht ans Protokoll hält: rohe Verbindung mit dem richtigen Code.
+func _raw_client(s: Dictionary) -> NetLink:
+	var raw := NetLink.new()
+	raw.start_client("127.0.0.1", int(s.port), s.secret)
+	return raw
+
+
+func test_bad_messages() -> void:
+	var s := _session(3)
+	var host: NetHost = s.host
+	var client: NetClient = s.client
+	var g: Game = s.game
+	# Gültig geformte, aber unerlaubte Wünsche: abgelehnt, Zustand unverändert, Verbindung bleibt.
+	var rej: Array = []
+	client.rejected.connect(func(id, err): rej.append([id, err]))
+	var before := SaveGame.state_hash(g)
+	var not_me: bool = g.active != 3
+	var ids: Array = []
+	for a in [["end_turn", []], ["buy_dev", []], ["build_city", [0]], ["respond_trade", [true]], ["discard", [[9, 9, 9, 9, 9]]],
+			["steal", [0]], ["play_dev", ["monopoly", {"res": 1}]], ["undo", []]]:
+		ids.append(client.request(a[0], a[1]))
+	check(_pump([host, client], func(): return rej.size() == ids.size()), "alle unerlaubten Wünsche werden abgelehnt (%d von %d)" % [rej.size(), ids.size()])
+	eq(SaveGame.state_hash(g), before, "Zustand am Host unverändert")
+	check(client.is_up() and not_me or client.is_up(), "Verbindung bleibt bestehen")
+	# Verformte Nachrichten: sofort getrennt.
+	for bad in [
+		{"t": "act", "id": 1, "a": "debug_win", "args": [3]},
+		{"t": "act", "id": 1, "a": "build_road", "args": [{"x": 1}]},
+		{"t": "ev", "ev": [], "st": [], "fin": 0},
+		{"t": "act", "id": 1, "a": "discard", "args": [[1, 1, 1, 1, 1, 1]]},
+	]:
+		var raw := _raw_client(s)
+		var down := [""]
+		var up := [false]
+		raw.link_up.connect(func(): up[0] = true)
+		raw.link_down.connect(func(w): down[0] = w)
+		_pump([host, raw], func(): return up[0])
+		# Erste Nachricht muss die Anmeldung sein: gleich die verformte schicken.
+		raw._state = "ready"
+		raw.send(0, bad)
+		check(_pump([host, raw, client], func(): return down[0] != ""), "verformte Nachricht trennt: %s" % str(bad.get("a", bad.t)))
+	eq(SaveGame.state_hash(g), before, "Zustand nach verformten Nachrichten unverändert")
+	eq(host.guests.size(), 1, "nur der echte Gast ist da")
+	# Partie läuft schon: ein weiterer Gast mit richtigem Code wird abgewiesen.
+	var late := NetClient.new()
+	var why := [""]
+	late.closed.connect(func(w): why[0] = w)
+	late.join(s.code, "Spät")
+	check(_pump([host, late, client], func(): return why[0] != ""), "später Gast wird abgewiesen")
+	eq(why[0], "Die Partie läuft schon.", "Grund: Partie läuft")
+	# Flut: Ratenlimit trennt.
+	var flood := _raw_client(s)
+	var fdown := [""]
+	var fup := [false]
+	flood.link_up.connect(func(): fup[0] = true)
+	flood.link_down.connect(func(w): fdown[0] = w)
+	_pump([host, flood], func(): return fup[0])
+	for i in 200:
+		flood.send(0, {"t": "ping", "n": i})
+	check(_pump([host, flood, client], func(): return fdown[0] != ""), "Nachrichtenflut wird getrennt")
+	# Zu große Nachricht.
+	var big := _raw_client(s)
+	var bdown := [""]
+	var bup := [false]
+	big.link_up.connect(func(): bup[0] = true)
+	big.link_down.connect(func(w): bdown[0] = w)
+	_pump([host, big], func(): return bup[0])
+	check(not big.send(0, {"t": "join", "v": 1, "name": "x".repeat(5000)}), "zu große Nachricht verlässt den Gast gar nicht")
+	big._server.send(0, big._session.seal("x".repeat(5000).to_utf8_buffer()), ENetPacketPeer.FLAG_RELIABLE)
+	check(_pump([host, big, client], func(): return bdown[0] != ""), "zu großes Paket wird getrennt")
+	eq(SaveGame.state_hash(g), before, "Zustand nach allem unverändert")
+	check(client.is_up(), "der echte Gast ist noch verbunden")
+	host.close()
+
+
+## Der Gast sieht nie fremde Kartenarten (außer nach Spielende).
+func _leaks(client: NetClient) -> bool:
+	var g = client.game
+	if g.phase == Game.Phase.GAME_OVER:
+		return false
+	for i in g.players.size():
+		if i == client.seat:
+			continue
+		for c in g.players[i].dev_cards:
+			if c.type != "hidden":
+				return true
+	return g.dev_deck.any(func(c): return c != "hidden")
+
+
+## Ganze Partie: drei Computer am Host, der Gast (Platz gs) spielt über das Netz mit einem eigenen Bot.
+## stop_turn > 0: in diesem Zug anhalten (für den Wiederverbinden-Test).
+func _play(s: Dictionary, gs: int, stop_turn := 0) -> Dictionary:
+	var host: NetHost = s.host
+	var client: NetClient = s.client
+	var g: Game = s.game
+	var hbot := Bot.new(77, Bot.load_weights())
+	var gbot := Bot.new(78, Bot.load_weights())
+	var st := {"waiting": false, "rejects": 0, "leak": false, "requests": 0, "steps": 0, "closed": ""}
+	# Zwei Computer spielen über das Netz schneller, als das Ratenlimit für Menschen erlaubt.
+	host.link.rate_burst = 1000000.0
+	host.link.rate_per_sec = 1000000.0
+	var on_closed := func(w): st.closed = w
+	client.closed.connect(on_closed)
+	var on_applied := func(msg):
+		if msg.has("re"):
+			st.waiting = false
+		if _leaks(client):
+			st.leak = true
+	var on_rejected := func(_id, _err):
+		st.waiting = false
+		st.rejects += 1
+	client.applied.connect(on_applied)
+	client.rejected.connect(on_rejected)
+	var until := Time.get_ticks_msec() + 120000
+	while g.phase != Game.Phase.GAME_OVER and Time.get_ticks_msec() < until and client.is_up():
+		if stop_turn > 0 and g.turn_number >= stop_turn and g.phase == Game.Phase.ROLL:
+			break
+		host.poll()
+		client.poll()
+		st.steps += 1
+		var who := Bot.actor(g)
+		if who != gs:
+			hbot.step(g)
+			continue
+		if st.waiting:
+			OS.delay_msec(1)
+			continue
+		# Der Gast entscheidet erst, wenn sein Spiegel den Stand des Hosts hat.
+		if Bot.actor(client.game) != gs or client.game.phase != g.phase or client.game.turn_number != g.turn_number:
+			OS.delay_msec(1)
+			continue
+		var r: Dictionary = gbot.step(client.game)
+		if r.get("pending", false):
+			st.waiting = true
+			st.requests += 1
+	_pump([host, client], func(): return _same_public(g, client.game), 2000)
+	client.applied.disconnect(on_applied)
+	client.closed.disconnect(on_closed)
+	host.link.rate_burst = NetLink.RATE_BURST
+	host.link.rate_per_sec = NetLink.RATE_PER_SEC
+	eq(st.closed, "", "Verbindung hält die ganze Partie")
+	client.rejected.disconnect(on_rejected)
+	return st
+
+
+## Öffentlicher Zustand am Host und beim Gast stimmen überein.
+func _same_public(g: Game, m) -> bool:
+	var a: Dictionary = NetView.state_for(g.snapshot(), -1, true)
+	var b: Dictionary = NetView.state_for(m.snapshot(), -1, true)
+	a.erase("undo")
+	b.erase("undo")
+	# Vergleich über sortiertes JSON: Die Reihenfolge der Schlüssel ist nach der Übertragung eine andere.
+	return JSON.stringify(a, "", true) == JSON.stringify(b, "", true)
+
+
+func test_full_game() -> void:
+	var s := _session(2, 23)
+	var g: Game = s.game
+	var client: NetClient = s.client
+	eq(client.seat, 2, "Gast sitzt auf Platz 2")
+	eq(client.game.players[2].people_id, P4[2], "Gast kennt sein Volk")
+	eq(client.game.board.hexes.size(), g.board.hexes.size(), "Gast hat das Brett")
+	var st := _play(s, 2)
+	eq(g.phase, Game.Phase.GAME_OVER, "Partie zu Ende gespielt (Zug %d, %d Schritte)" % [g.turn_number, st.steps])
+	check(g.winner >= 0, "es gibt einen Sieger")
+	check(st.requests > 30, "der Gast hat über das Netz gespielt (%d Wünsche)" % st.requests)
+	check(not st.leak, "der Gast hat nie fremde Karten oder den Stapel gesehen")
+	check(_pump([s.host, client], func(): return client.game.phase == Game.Phase.GAME_OVER), "Gast sieht das Spielende")
+	eq(client.game.winner, g.winner, "Gast kennt den Sieger")
+	check(_same_public(g, client.game), "Zustand beim Gast stimmt mit dem Host überein")
+	eq(client.game.total_vp(g.winner), g.total_vp(g.winner), "nach Spielende sieht der Gast alle Siegpunkte")
+	print("    Partie: Zug %d, Sieger Platz %d, %d Wünsche des Gastes, %d abgelehnt" % [g.turn_number, g.winner, st.requests, st.rejects])
+	s.host.close()
+
+
+func test_reconnect() -> void:
+	var s := _session(1, 31)
+	var host: NetHost = s.host
+	var client: NetClient = s.client
+	var g: Game = s.game
+	_play(s, 1, 6)
+	check(g.turn_number >= 6 and g.phase != Game.Phase.GAME_OVER, "Partie läuft (Zug %d)" % g.turn_number)
+	var token := client.token
+	var left := [-1]
+	var back := [-1]
+	host.guest_left.connect(func(gid, _w): left[0] = gid)
+	host.guest_back.connect(func(gid): back[0] = gid)
+	# Verbindung reißt ab (kein Abschied).
+	client.link.close()
+	check(_pump([host], func(): return left[0] == int(s.gid), 20000), "Host bemerkt den Abbruch")
+	check(host.guests.has(int(s.gid)) and not host.is_online(int(s.gid)), "Platz bleibt reserviert")
+	eq(int(host.guests[int(s.gid)].seat), 1, "es ist derselbe Platz")
+	# Inzwischen geht die Partie weiter (hier: ein Computer übernimmt den Platz für zwei Züge).
+	var hbot := Bot.new(5, Bot.load_weights())
+	var turn: int = g.turn_number
+	for i in 3000:
+		if g.turn_number >= turn + 2 or g.phase == Game.Phase.GAME_OVER:
+			break
+		hbot.step(g)
+		host.poll()
+	# Ein Fremder mit richtigem Code, aber ohne Kennung bekommt den Platz nicht.
+	var thief := NetClient.new()
+	var why := [""]
+	thief.closed.connect(func(w): why[0] = w)
+	thief.join(s.code, "Anna")
+	check(_pump([host, thief], func(): return why[0] != ""), "Fremder ohne Kennung wird abgewiesen")
+	check(not host.is_online(int(s.gid)), "Platz ist weiter frei für den echten Gast")
+	# Der echte Gast kommt zurück.
+	var started := [0]
+	client.started.connect(func(): started[0] += 1)
+	eq(client.rejoin(), "", "Gast verbindet sich neu")
+	check(_pump([host, client], func(): return started[0] > 0), "Gast bekommt den aktuellen Stand")
+	eq(back[0], int(s.gid), "Host erkennt den Gast wieder")
+	eq([client.seat, client.token], [1, token], "gleicher Platz, gleiche Kennung")
+	eq(client.game.turn_number, g.turn_number, "Stand ist aktuell")
+	check(_same_public(g, client.game), "Zustand stimmt nach dem Wiederverbinden")
+	eq(client.game.players[1].dev_cards.size(), g.players[1].dev_cards.size(), "eigene Karten wieder da")
+	var st := _play(s, 1)
+	eq(g.phase, Game.Phase.GAME_OVER, "Partie nach dem Wiederverbinden zu Ende gespielt")
+	check(not st.leak, "auch danach keine fremden Karten")
+	check(_same_public(g, client.game), "Endzustand stimmt überein")
+	host.close()
