@@ -962,3 +962,46 @@ Schäferei,Sheep farm
 Bauernhof,Farm
 Stollen,Mine
 Monument,Monument
+"Archipel (Test): Heimatinseln, Seewege, Monument","Archipelago (test): home islands, sea routes, monument"
+Kein Archipel-Spielstand,Not an Archipelago save
+Spielstand passt nicht zur Karte,Save does not match the map
+Schiffe %d · Seewege %d,Ships %d · Sea routes %d
+einen Weg,a path
+ein Dorf,a village
+ein Ertragsgebäude,a production building
+eine Werkstatt,a workshop
+einen Ausbau,an upgrade
+einen Hafen,a harbour
+ein Schiff,a ship
+ein Dorf in der Ferne,a village overseas
+einen Handelsposten,a trading post
+eine Stufe des Monuments,a stage of the monument
+Runde %d  ·  Am Zug: %s,Round %d  ·  Turn: %s
+LB/RB: Zoom · +: Pause,LB/RB: Zoom · +: Pause
+%s würfelt …,%s {rolls|roll} …
+%s: Würfeln!,%s: roll the dice!
+A: würfeln · LB/RB: Zoom · +: Pause,A: roll · LB/RB: Zoom · +: Pause
+A: weiter · LB/RB: Zoom · +: Pause,A: continue · LB/RB: Zoom · +: Pause
+%s versetzt den Sturm …,%s {moves|move} the storm …
+Sieben! Wähle ein Feld für den Sturm.,Seven! Choose a tile for the storm.
+A: wählen · LB/RB: Zoom · +: Pause,A: choose · LB/RB: Zoom · +: Pause
+Der nächste Spieler ist dran.,The next player takes their turn.
+A: wählen · B: zurück · LB/RB: Zoom,A: choose · B: back · LB/RB: Zoom
+%s versetzt den Sturm.,%s {moves|move} the storm.
+Pasch! Der Händler besucht %s.,Doubles! The merchant visits %s.
+Der Sturm blockiert einen Seeweg von %s.,The storm blocks a sea route of %s.
+%s entdeckt neues Land!,%s {discovers|discover} new land!
+Gewürfelt: %d – kein Ertrag.,Rolled: %d – no yield.
+Gewürfelt: %d – Ertrag!,Rolled: %d – yield!
+A: wählen,A: choose
+Unentschieden,Draw
+Das Monument „%s“ ist vollendet.,The monument “%s” is complete.
+Niemand hat sein Monument vollendet.,Nobody completed their monument.
+Nochmal,Play again
+Zur Lobby,To the lobby
+Klassisch,Classic
+Archipel (Test),Archipelago (test)
+"Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde.","Test mode: your own home island, sea routes and a monument as the goal. A game takes about an hour."
+Bergfried,Keep
+Baumhalle,Tree Hall
+Großes Kontor,Great Trading House

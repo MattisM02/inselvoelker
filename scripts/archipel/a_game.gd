@@ -237,7 +237,8 @@ func _place_start(p: int) -> void:
 		if hv >= 0:
 			harbor[hv] = true
 			players[p].ships_free = 1
-			_reveal(p, hv, false)
+			# Zu Beginn liegt die Ferne noch im Nebel: der Starthafen zeigt nur die nahe See.
+			_reveal(p, hv, false, int(rules.get("start_reveal", 3)))
 
 
 # ---------------------------------------------------------------- Abfragen
@@ -1023,8 +1024,10 @@ func bank_trade(p: int, give: int, get: int) -> bool:
 # ---------------------------------------------------------------- Nebel
 
 ## Deckt alles in Reichweite eines Hafens auf. Neue Inseln bringen dem Entdecker einen Rohstoff.
-func _reveal(p: int, vi: int, announce: bool) -> void:
-	var dist := range_of(p) + 1
+## dist < 0: so weit, wie die Schiffe des Volks reichen, plus ein Feld.
+func _reveal(p: int, vi: int, announce: bool, dist := -1) -> void:
+	if dist < 0:
+		dist = range_of(p) + 1
 	var fresh: Array = []
 	for hi in board.land_hexes_of_vertex(vi):
 		for h2 in board.hexes_within(hi, dist):
@@ -1048,3 +1051,205 @@ func _reveal(p: int, vi: int, announce: bool) -> void:
 				_add_stock(p, r, bonus)
 	if announce and not fresh.is_empty():
 		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found})
+
+
+# ---------------------------------------------------------------- Listen für Bedienung und Bot
+
+func legal_roads(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for ei in road.size():
+		if road[ei] < 0 and _road_connects(p, ei):
+			out.append(ei)
+	return out
+
+
+func legal_villages(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for vi in village.size():
+		if not village_spot_free(vi):
+			continue
+		for ei in board.vertices[vi].edges:
+			if road[ei] == p:
+				out.append(vi)
+				break
+	return out
+
+
+func legal_harbors(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for vi in villages_of(p):
+		if not harbor[vi] and board.vertices[vi].coastal:
+			out.append(vi)
+	return out
+
+
+## Mögliche Überfahrten: Ziel-Ecke -> Start-Hafen (der nächste eigene Hafen in Reichweite).
+func cross_targets(p: int) -> Dictionary:
+	var out := {}
+	var harbors := harbors_of(p)
+	if harbors.is_empty():
+		return out
+	for to_v in village.size():
+		if not board.vertices[to_v].coastal or village[to_v] >= 0:
+			continue
+		var best := -1
+		var best_d := 999
+		for from_v in harbors:
+			if cross_spot_ok(p, from_v, to_v):
+				var d := board.sea_between(from_v, to_v)
+				if d < best_d:
+					best_d = d
+					best = from_v
+		if best >= 0:
+			out[to_v] = best
+	return out
+
+
+func post_islands(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for isl in board.islands:
+		if post_spot_ok(p, isl.id):
+			out.append(isl.id)
+	return out
+
+
+## Felder, in denen der Spieler bauen darf (eigenes Dorf an einer Ecke).
+func access_hexes(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for hi in board.hexes.size():
+		if board.hex_res(hi) >= 0 and has_access(p, hi):
+			out.append(hi)
+	return out
+
+
+## Erwarteter Ertrag je Runde (alle Würfe einer Runde) als Array mit 5 Zahlen.
+func income_of(p: int) -> Array:
+	var out: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+	for b in buildings_of(p):
+		if b.kind == "prod":
+			out[b.ware] += float(b.level) * Board.pips(int(board.hexes[b.hex].number)) / 36.0 * players.size()
+	return out
+
+
+# ---------------------------------------------------------------- Handel zwischen Spielern
+
+## Tausch im Zug des aktiven Spielers a mit b: a gibt give, bekommt get (Arrays mit 10 Zahlen).
+func can_player_trade(a: int, give: Array, b: int, get: Array) -> bool:
+	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size():
+		return false
+	if total(give) == 0 or total(get) == 0:
+		return false
+	return covers(players[a].stock, give) and covers(players[b].stock, get)
+
+
+func player_trade(a: int, give: Array, b: int, get: Array) -> bool:
+	if not can_player_trade(a, give, b, get):
+		return false
+	for i in GOODS:
+		players[a].stock[i] -= give[i]
+		players[b].stock[i] -= get[i]
+	for i in GOODS:
+		_add_stock(a, i, get[i])
+		_add_stock(b, i, give[i])
+	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get})
+	return true
+
+
+# ---------------------------------------------------------------- Speichern und Laden
+
+func to_dict() -> Dictionary:
+	var pl: Array = []
+	for p in players:
+		pl.append({
+			"people": p.people, "name": p.name, "stock": p.stock.duplicate(), "depots": _int_keys_out(p.depots),
+			"fleiss": p.fleiss, "ships_free": p.ships_free, "routes": _int_keys_out(p.routes),
+			"posts": p.posts.keys(), "monument": p.monument,
+		})
+	return {
+		"mode": "archipel", "version": 1, "seed": seed_value, "rng_state": str(rng.state),
+		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(),
+		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "winner": winner,
+		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
+		"visible": visible.keys(), "discovered": discovered.keys(), "players": pl,
+	}
+
+
+static func _int_keys_out(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		out[str(k)] = d[k].duplicate(true) if (d[k] is Dictionary or d[k] is Array) else d[k]
+	return out
+
+
+static func _ints(a: Array) -> Array:
+	var out: Array = []
+	for v in a:
+		out.append(int(v))
+	return out
+
+
+## Stellt eine Partie aus to_dict() wieder her. Liefert "" oder eine Fehlermeldung.
+func from_dict(config: Dictionary, d: Dictionary) -> String:
+	if str(d.get("mode", "")) != "archipel":
+		return "Kein Archipel-Spielstand"
+	var saved: Array = d.get("players", [])
+	var peoples: Array = []
+	var names: Array = []
+	for sp in saved:
+		peoples.append(str(sp.get("people", "")))
+		names.append(str(sp.get("name", "")))
+	var err := setup(config, peoples, int(d.get("seed", 0)), names)
+	if err != "":
+		return err
+	var sv: Array = d.get("village", [])
+	var sh: Array = d.get("harbor", [])
+	var sr: Array = d.get("road", [])
+	var ss: Array = d.get("slots", [])
+	if sv.size() != village.size() or sh.size() != harbor.size() or sr.size() != road.size() or ss.size() != slots.size():
+		return "Spielstand passt nicht zur Karte"
+	for i in village.size():
+		village[i] = int(sv[i])
+		harbor[i] = bool(sh[i])
+	for i in road.size():
+		road[i] = int(sr[i])
+	for hi in slots.size():
+		for s in slots[hi].size():
+			var b = ss[hi][s] if s < ss[hi].size() else null
+			slots[hi][s] = null if b == null else {
+				"owner": int(b.owner), "kind": str(b.kind), "level": int(b.level), "ware": int(b.ware), "paused": bool(b.paused),
+			}
+	visible.clear()
+	for k in d.get("visible", []):
+		visible[int(k)] = true
+	discovered.clear()
+	for k in d.get("discovered", []):
+		discovered[int(k)] = true
+	for p in players.size():
+		var sp: Dictionary = saved[p]
+		var pl: Dictionary = players[p]
+		pl.stock = _ints(sp.get("stock", empty()))
+		pl.fleiss = int(sp.get("fleiss", 0))
+		pl.ships_free = int(sp.get("ships_free", 0))
+		pl.monument = int(sp.get("monument", 0))
+		pl.depots = {}
+		for k in sp.get("depots", {}):
+			pl.depots[int(k)] = _ints(sp.depots[k])
+		pl.routes = {}
+		for k in sp.get("routes", {}):
+			var r: Dictionary = sp.routes[k]
+			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v), "line": _ints(r.get("line", []))}
+		pl.posts = {}
+		for k in sp.get("posts", []):
+			pl.posts[int(k)] = true
+	current = int(d.get("current", 0))
+	phase = int(d.get("phase", Phase.ROLL))
+	turn = int(d.get("turn", 1))
+	round_no = int(d.get("round", 1))
+	dice = _ints(d.get("dice", [0, 0]))
+	builds_left = int(d.get("builds_left", 0))
+	merchant_left = int(d.get("merchant_left", 0))
+	storm_hex = int(d.get("storm_hex", board.market_hex))
+	winner = int(d.get("winner", -1))
+	if d.has("rng_state"):
+		rng.state = int(str(d.rng_state))
+	return ""

@@ -23,6 +23,8 @@ func _initialize() -> void:
 	_test_storm()
 	_test_trade()
 	_test_monument()
+	_test_save()
+	_test_player_trade()
 	_test_bots()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
@@ -419,3 +421,44 @@ func _test_bots() -> void:
 	_ok(r3.errors.is_empty() and r3.finished == 4, "Partien zu dritt enden")
 	var r2 := Sim.run_games(4, 9, 2)
 	_ok(r2.errors.is_empty() and r2.finished == 4, "Partien zu zweit enden")
+
+
+func _test_save() -> void:
+	# Eine Partie halb spielen, über JSON speichern und laden: der Rest läuft gleich weiter.
+	var cfg := AGame.load_config()
+	var g := _game(21)
+	var bot := ABot.new(4)
+	while g.turn < 40 and g.phase != AGame.Phase.GAME_OVER:
+		bot.step(g)
+	var text := JSON.stringify(g.to_dict())
+	var g2 := AGame.new()
+	var err := g2.from_dict(cfg, JSON.parse_string(text))
+	_ok(err == "", "Spielstand lädt: " + err)
+	_ok(JSON.stringify(g2.to_dict()) == text, "geladener Spielstand ist gleich dem gespeicherten")
+	var bot_a := ABot.new(9)
+	var bot_b := ABot.new(9)
+	for i in 400:
+		if g.phase == AGame.Phase.GAME_OVER:
+			break
+		bot_a.step(g)
+		bot_b.step(g2)
+	_ok(JSON.stringify(g.to_dict()) == JSON.stringify(g2.to_dict()), "nach dem Laden läuft die Partie gleich weiter")
+	var g3 := AGame.new()
+	_ok(g3.from_dict(cfg, {"mode": "klassisch"}) != "", "fremder Spielstand wird abgelehnt")
+
+
+func _test_player_trade() -> void:
+	var g := _game()
+	_to_main(g, 0)
+	for p in 4:
+		g.players[p].stock = AGame.empty()
+	g.players[0].stock[0] = 2
+	g.players[1].stock[6] = 1
+	var give := AGame.empty()
+	give[0] = 2
+	var get := AGame.empty()
+	get[6] = 1
+	_ok(g.player_trade(0, give, 1, get), "Tausch zwischen Spielern")
+	_ok(g.players[0].stock[6] == 1 and g.players[1].stock[0] == 2 and g.players[0].stock[0] == 0, "Güter wechseln den Besitzer")
+	_ok(not g.can_player_trade(0, give, 1, get), "ohne Güter kein Tausch")
+	_ok(not g.can_player_trade(1, get, 0, give), "getauscht wird nur im Zug des aktiven Spielers")

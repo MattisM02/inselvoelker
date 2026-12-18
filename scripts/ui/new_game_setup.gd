@@ -13,8 +13,11 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const MAX_PLAYERS := 4
-const ROWS: Array = ["controllers", "players", "start"]
+const ROWS: Array = ["mode", "controllers", "players", "start"]
+const MODES: Array = ["classic", "archipel"]
+const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)"}
 const LABELS := {
+	"mode": "Modus",
 	"controllers": "Controller",
 	"players": "Spieler",
 	"start": "Weiter",
@@ -26,6 +29,10 @@ const ROW_FONT := 22
 var values := {"controllers": 1, "players": 1}
 ## Zuletzt gewählte Werte (bleiben bis zum Beenden erhalten).
 static var last_values: Dictionary = {}
+## Spielmodus: "classic" (heutiges Spiel) oder "archipel" (Testmodus Inselvölker 2.0). Steht bewusst
+## nicht in values; start_requested bekommt ihn nur im Archipel-Modus als Schlüssel "mode" mit.
+var mode := "classic"
+static var last_mode := "classic"
 var _index := 0
 var _list: VBoxContainer
 var _note: Label
@@ -58,6 +65,7 @@ func setup(connected_pads: int) -> void:
 	if not last_values.is_empty():
 		values.controllers = clampi(int(last_values.get("controllers", c)), 1, MAX_PLAYERS)
 		values.players = clampi(int(last_values.get("players", c)), values.controllers, MAX_PLAYERS)
+	mode = last_mode if MODES.has(last_mode) else "classic"
 	_index = ROWS.find("start")
 	_render()
 
@@ -79,7 +87,11 @@ func handle(cmd: StringName) -> void:
 		&"accept", &"start":
 			if cmd == &"start" or current_row() == "start":
 				last_values = values.duplicate()
-				start_requested.emit(values.duplicate())
+				last_mode = mode
+				var out := values.duplicate()
+				if mode != "classic":
+					out["mode"] = mode
+				start_requested.emit(out)
 				return
 			_change(1)
 		&"back":
@@ -104,6 +116,8 @@ func hover(pos: Vector2) -> StringName:
 ## Links/Rechts: Controller 1–4 (Spieler wachsen mit), Spieler von der Controllerzahl bis 4 (umlaufend).
 func _change(step: int) -> void:
 	match current_row():
+		"mode":
+			mode = MODES[posmod(MODES.find(mode) + step, MODES.size())]
 		"controllers":
 			values.controllers = posmod(int(values.controllers) - 1 + step, MAX_PLAYERS) + 1
 			values.players = maxi(int(values.players), int(values.controllers))
@@ -115,6 +129,8 @@ func _change(step: int) -> void:
 
 func value_text(key: String) -> String:
 	match key:
+		"mode":
+			return "⯇ %s ⯈" % MODE_NAMES.get(mode, "Klassisch")
 		"controllers", "players":
 			return "⯇ %d ⯈" % int(values[key])
 	return ""
@@ -125,6 +141,8 @@ func note_text() -> String:
 	var c := int(values.controllers)
 	var p := int(values.players)
 	var parts: Array = []
+	if mode == "archipel" and current_row() == "mode":
+		return "Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde."
 	if p > c:
 		if c == 1:
 			parts.append("Alle %d Spieler teilen sich einen Controller." % p)

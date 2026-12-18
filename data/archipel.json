@@ -194,7 +194,8 @@
     "post_yield": 1,
     "post_host_bonus": 1,
     "discovery_bonus": 1,
-    "round_cap": 150
+    "round_cap": 150,
+    "start_reveal": 3
   },
   "peoples": {
     "handelsliga": {
