@@ -23,7 +23,23 @@ const DEFAULTS := {
 	"monopoly": 5.0,  # ab so viel Nutzen wird das Handelsmonopol gespielt
 }
 
+## Abweichungen je Volk, damit bei vier Schweren jedes Volk gleich oft gewinnt (tests/ki_sim.gd
+## --levels=hard). Gelten nur für die Stufe Schwer, nicht für die Volkswerte.
+const PEOPLE := {"seefahrerbund": {"noise": 1.0}, "bergvolk": {"noise": 0.8}, "waldlaeufer": {"pip": 0.24, "wait": 1.0}, "handelsliga": {"wait": 1.0, "pip": 0.2}}
+
+## Stellschrauben für alle Völker; k = base mit den Abweichungen des Volks, das gerade entscheidet.
+var base := DEFAULTS.duplicate()
 var k := DEFAULTS.duplicate()
+var _people := ""
+
+
+## Stellt k auf das Volk id ein (bot.gd vor jeder Entscheidung eines Schweren).
+func use_people(id: String) -> void:
+	if id == _people:
+		return
+	_people = id
+	k = base.duplicate()
+	k.merge(PEOPLE.get(id, {}), true)
 
 
 ## Alle sinnvollen Ziele von p, bestes zuerst.

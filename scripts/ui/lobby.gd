@@ -53,6 +53,7 @@ const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt"
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 const Settings := preload("res://scripts/core/settings.gd")
+const Game := preload("res://scripts/core/game.gd")
 
 var _peoples: Dictionary = {}
 var _people_ids: Array = []
@@ -1512,9 +1513,11 @@ func _detail_input(seat: int, cmd: StringName) -> void:
 func _fill_detail(seat: int) -> void:
 	var c: Dictionary = _cards[seat]
 	var idx := int(c.detail_idx)
-	var p := _people(idx)
-	var col := _people_color(idx)
 	var pid := str(_people_ids[idx])
+	# Werte für die gewählte Brettgröße und die Spielerzahl (Anpassungen "tuning" in balance.json).
+	var board := {"preset": str(BOARD_SIZES[_board_idx][0]) if _board_idx < BOARD_SIZES.size() else "standard"}
+	var p := Game.people_for({"peoples": _peoples, "board": board}, pid, _seats.size(), _people(idx))
+	var col := _people_color(idx)
 	c.d_face.people_id = pid
 	c.d_face.color = col
 	c.d_sym.shape = str(p.get("symbol", "circle"))

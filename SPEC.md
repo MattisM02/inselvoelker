@@ -12,6 +12,7 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 - Darstellung: Kamera mit 62° Neigung. Die Insel liegt im Wasser. Die Aktionen des Zugs stehen in einer Aktionsleiste am unteren Bildrand.
 - Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.
 - Computergegner mit Schwierigkeitsstufen (Leicht, Mittel, Schwer) sind Teil von Version 1 (Mattis 17.12.2026). Online nur über Steam Remote Play Together, kein eigener Netzcode.
+- Mittel spielt Wächter aus und kauft Entwicklungskarten, sobald ihm höchstens 2 Wächter zur Stärksten Wache fehlen. Schwer nutzt je Volk eigene Planwerte (`scripts/ai/planner.gd`, PEOPLE), damit bei vier Schweren jedes Volk 22–28 % gewinnt.
 
 ## Spielregeln
 
@@ -61,8 +62,9 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 | Handelsliga | Tauschen statt selbst produzieren | Bankhandel 3:1 statt 4:1 | Markttag (4 Züge): 1 Rohstoff 1:1 mit der Bank tauschen | Muss bei einer 7 schon ab 7 Karten abwerfen statt ab 8 |
 | Bergvolk | Früh auf Städte gehen | Städte kosten 2 Erz statt 3 | Tiefer Stollen (4 Züge): 1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt | Bankhandel 6:1 statt 4:1 |
 | Waldläufer | Breit ausdehnen, Sturm aushalten | Ein Feld mit Sturm liefert ihnen trotzdem 1 Karte pro Gebäude | Pfadfinder (5 Züge): 1 Straße kostenlos bauen | Städte kosten 5 Erz statt 3 |
-| Seefahrerbund | Küste und Häfen nutzen, Führende bremsen | Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab | Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen | Siedlungen abseits der Küste kosten 1 Holz extra |
+| Seefahrerbund | Küste und Häfen nutzen, Führende bremsen | Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab | Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen | Siedlungen abseits der Küste kosten 1 Holz extra (nur zu viert auf dem normalen Brett) |
 
+- **Anpassung je Brett und Spielerzahl** (`tuning` je Volk in `data/balance.json`, Ziel 22–28 % Siegquote je Volk in der Simulation): Seefahrerbund zahlt den Holzaufschlag nur zu viert auf dem normalen Brett. Auf dem großen Brett: Tiefer Stollen 5 Züge, Pfadfinder 4 Züge (zu dritt 5). Sonst zu dritt: Pfadfinder 6 Züge; zu dritt auf dem sehr großen Brett Kaperfahrt 3 Züge. Die Völker-Tafel in der Lobby zeigt die Werte für Brett und Spielerzahl.
 - Aktive Fähigkeiten nur im eigenen Zug nach dem Würfeln, höchstens einmal pro Zug. Die Abklingzeit zählt eigene Züge und startet leer.
 - Jedes Volk hat eine Farbe und ein Symbol, damit es auch ohne Farbsehen erkennbar ist.
 - Balancing-Ziel: Jedes Volk gewinnt 22–28 % der 4er-Partien. Dafür eine Headless-Simulation mit Bots bauen. Dieselben Bots sind auch die spielbaren Computergegner.

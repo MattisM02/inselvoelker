@@ -84,6 +84,7 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 		lv.append(levels[(i + gi) % levels.size()])
 		seats.append({"bot": true, "level": lv[i]})
 	bot.set_levels_from_seats(seats)
+	bot.plan.base.merge(plan_over, true)
 	bot.plan.k.merge(plan_over, true)
 	var count := {}
 	var on_event := func(kind: String, d: Dictionary):

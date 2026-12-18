@@ -64,6 +64,8 @@ const REASON_NO_MORE := "handelt in diesem Zug nicht mehr"
 const MAX_REFUSALS := 2
 ## Eigene Handelsanfragen je Zug und Stufe.
 const MAX_OFFERS := {"easy": 1, "medium": 1, "hard": 2}
+## Mittel strebt die Stärkste Wache an, wenn ihm höchstens so viele Wächter dazu fehlen (Schwer plant sie selbst).
+const ARMY_CHASE := {"medium": 2}
 ## Ab so vielen sichtbaren Punkten zahlt der alleinige Führende bei Mittel und Schwer drauf.
 const LEADER_VP := 5
 
@@ -181,6 +183,9 @@ static func actor(g) -> int:
 
 
 func step(g) -> Dictionary:
+	var who := actor(g)
+	if _plans(who):
+		plan.use_people(str(g.players[who].people_id))
 	if g.turn_number != _turn_seen:
 		_turn_seen = g.turn_number
 		actions_this_turn = 0
@@ -661,7 +666,7 @@ func _main_action(g) -> Dictionary:
 	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
 		var dev_saving := _w(g, p, "dev_while_saving")
 		# Keine Entwicklungskarte, wenn sie eine angesparte Stadt verzögert (gleiche Rohstoffe).
-		if not _saving_for_city(g, p) and (not want_settlement or (dev_saving > 0.0 and rng.randf() < dev_saving)):
+		if not _saving_for_city(g, p) and (not want_settlement or _army_chase(g, p) or (dev_saving > 0.0 and rng.randf() < dev_saving)):
 			return g.buy_dev()
 	if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
 		if not want_settlement or rng.randf() < _w(g, p, "road_while_saving"):
@@ -841,6 +846,19 @@ func _plan_dev(g, p: int) -> Dictionary:
 	return {}
 
 
+## Fehlen p höchstens ARMY_CHASE Wächter (ausgespielte und auf der Hand) zur Stärksten Wache?
+func _army_chase(g, p: int) -> bool:
+	var gap := int(ARMY_CHASE.get(levels.get(p, ""), -1))
+	var holder: int = g.largest_army_holder
+	if gap < 0 or holder == p:
+		return false
+	var need := int(g.cfg.get("largest_army_min", 3))
+	if holder >= 0:
+		need = maxi(need, g.players[holder].played_guards + 1)
+	var pl = g.players[p]
+	return need - pl.played_guards - pl.dev_count("guard") <= gap
+
+
 func _try_dev(g, p: int, playable: Array) -> Dictionary:
 	if playable.has("guard"):
 		var hurt := false
@@ -848,7 +866,7 @@ func _try_dev(g, p: int, playable: Array) -> Dictionary:
 		for v in h.vertices:
 			if v >= 0 and g.buildings.has(v) and g.buildings[v].player == p:
 				hurt = true
-		if hurt or rng.randf() < _w(g, p, "guard_random"):
+		if hurt or _army_chase(g, p) or rng.randf() < _w(g, p, "guard_random"):
 			return g.play_dev("guard")
 	if playable.has("monopoly"):
 		var best := 0
