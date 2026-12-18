@@ -2,7 +2,7 @@
 
 18.12.2026 · Antwort auf Mattis: „Ich möchte den Aspekt von Skalieren und systematischer Produktion noch mehr einbringen.“ Ergänzt [inselvoelker_2_0.md](inselvoelker_2_0.md). Nur Konzept; alle Zahlen sind ungetestete Startwerte.
 
-**Stand nach Fassung 2 des Konzepts (zwei Ebenen):** Produktionsketten, Gebäudestufen, Kurze Wege, Engpass-Anzeige, Meilensteine und Prestige gelten weiter, jetzt im Baufeld jedes Felds. Die Abschnitte über Seewege, Frachter und die größere Heimatinsel gehören zur gestrichenen Archipel-Variante. Bei den Kosten gilt die Tabelle im Hauptdokument.
+**Stand nach Fassung 3 des Konzepts (eigene Insel, Seewege, Monument):** Produktionsketten, Gebäudestufen, Kurze Wege, Engpass-Anzeige, Meilensteine und Prestige gelten weiter, jetzt im Baufeld jedes Felds. Seewege mit Laderaum gelten in der einfachen Form des Hauptdokuments. Bernstein und Schmuck entfallen, dafür gibt es Quader aus Stein. Bei Kosten und Sieg gilt das Hauptdokument.
 
 ## Die Idee in vier Sätzen
 
