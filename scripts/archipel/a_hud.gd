@@ -144,7 +144,6 @@ class ListRow extends Control:
 		var enabled := bool(item.get("enabled", true))
 		var col := UITheme.row_text_color(selected) if enabled else Color(UITheme.PARCHMENT_DIM, 0.55)
 		var font := UITheme.font_bold() if selected else UITheme.font_body()
-		draw_string(font, Vector2(12, size.y * 0.5 + 7), tr(str(item.get("text", ""))), HORIZONTAL_ALIGNMENT_LEFT, size.x - 24, 19, col)
 		# Kosten rechts als Symbole mit Zahl; was fehlt, steht in Warnfarbe.
 		var cost: Array = item.get("cost", [])
 		var have: Array = item.get("have", [])
@@ -156,9 +155,16 @@ class ListRow extends Control:
 			hud.draw_good(self, Rect2(x, size.y * 0.5 - 11, 22, 22), i)
 			var missing: bool = have.size() > i and int(have[i]) < int(cost[i])
 			draw_string(UITheme.font_bold(), Vector2(x + 24, size.y * 0.5 + 7), str(int(cost[i])), HORIZONTAL_ALIGNMENT_LEFT, 20, 17, UITheme.WARN if missing else UITheme.PARCHMENT)
-		var right := str(item.get("right", ""))
+		var right := tr(str(item.get("right", "")))
 		if right != "":
-			draw_string(UITheme.font_body(), Vector2(0, size.y * 0.5 + 6), tr(right), HORIZONTAL_ALIGNMENT_RIGHT, x - 8, 16, UITheme.PARCHMENT_DIM)
+			draw_string(UITheme.font_body(), Vector2(0, size.y * 0.5 + 6), right, HORIZONTAL_ALIGNMENT_RIGHT, x - 8, 16, UITheme.PARCHMENT_DIM)
+			x -= UITheme.font_body().get_string_size(right, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 8.0
+		# Der Titel bekommt den Platz links davon; ist er zu lang, wird die Schrift kleiner.
+		var title := tr(str(item.get("text", "")))
+		var fs := 19
+		while fs > 13 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > x - 22.0:
+			fs -= 1
+		draw_string(font, Vector2(12, size.y * 0.5 + 7), title, HORIZONTAL_ALIGNMENT_LEFT, x - 20.0, fs, col)
 
 
 class GoodFloat extends Control:

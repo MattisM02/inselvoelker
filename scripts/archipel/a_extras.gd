@@ -21,6 +21,9 @@ var _nodes := {}
 var _ships: Array = []
 var _pads: Node3D
 var _pads_hex := -1
+var _ghost: Node3D
+var _ghost_base := Vector3.ZERO
+var _ring: MeshInstance3D
 var _fog: MultiMeshInstance3D
 var _fog_key := ""
 var _time := 0.0
@@ -186,6 +189,10 @@ func _sync_ships() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_move_ships()
+	if _ghost != null:
+		_ghost.position = _ghost_base + Vector3(0, 0.05 + (0.0 if reduced else sin(_time * 3.0) * 0.025), 0)
+	if _ring != null and not reduced:
+		_ring.scale = Vector3.ONE * (1.0 + sin(_time * 4.0) * 0.06)
 
 
 func _move_ships() -> void:
@@ -270,6 +277,8 @@ func show_pads(hi: int, player := -1) -> void:
 	if _pads != null:
 		_pads.queue_free()
 		_pads = null
+	_ghost = null
+	_ring = null
 	_pads_hex = hi
 	if hi < 0:
 		return
@@ -280,3 +289,39 @@ func show_pads(hi: int, player := -1) -> void:
 		var pad := Models.slot_pad(free)
 		pad.position = slot_pos(hi, s) - Vector3(0, 0.004, 0)
 		_pads.add_child(pad)
+
+
+## Feld-Ansicht: markiert Bauplatz s mit einem goldenen Ring und zeigt darauf die Vorschau des Gebäudes.
+func select_pad(hi: int, s: int, ghost: Node3D) -> void:
+	if _pads == null:
+		show_pads(hi)
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	var pos := slot_pos(hi, s)
+	if _ring == null:
+		_ring = MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.2
+		torus.outer_radius = 0.25
+		torus.rings = 20
+		torus.ring_segments = 6
+		_ring.mesh = torus
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("#cfae62")
+		m.emission_enabled = true
+		m.emission = Color("#cfae62")
+		m.emission_energy_multiplier = 0.6
+		_ring.material_override = m
+		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_pads.add_child(_ring)
+	_ring.position = pos + Vector3(0, 0.03, 0)
+	if ghost == null:
+		return
+	_ghost = ghost
+	_ghost.scale *= BUILDING_SCALE
+	# Steht dort schon ein Gebäude (Ausbau), schwebt die Vorschau darüber.
+	_ghost_base = pos + Vector3(0, 0.5 if _game.slots[hi][s] != null else 0.0, 0)
+	_ghost.position = _ghost_base
+	_ghost.rotation.y = -0.25
+	_pads.add_child(_ghost)

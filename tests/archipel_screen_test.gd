@@ -64,7 +64,11 @@ func _run() -> void:
 	ok(s.mode == "roll", "Mensch beginnt mit Würfeln (Modus %s)" % s.mode)
 	frames = 0
 	var turns := 0
-	while s.game.round_no < 6 and frames < 20000:
+	var built := {}
+	s.game.event.connect(func(kind: String, d: Dictionary):
+		if kind == "built" and int(d.player) == 0:
+			built[d.what] = int(built.get(d.what, 0)) + 1)
+	while s.game.round_no < 14 and s.mode != "over" and frames < 40000:
 		frames += 1
 		if not s.is_bot(s.game.current):
 			match s.mode:
@@ -75,14 +79,40 @@ func _run() -> void:
 				"yield":
 					_press(&"accept")
 				"main":
-					ok(s.hud.current_action() != "", "Aktion gewählt")
-					s.hud._focus = s.hud._items.size() - 1
-					s.hud._apply_focus()
-					ok(s.hud.current_action() == "end", "Letzter Knopf ist Zug beenden")
+					var any := false
+					for it in s.builder.items():
+						any = any or bool(it.enabled)
+					if any and s.game.builds_left > 0:
+						ok(s.hud.current_action() == "build" or s.hud._items[0].id == "build", "Erster Knopf ist Bauen")
+						s.hud._focus = 0
+						s.hud._apply_focus()
+						_press(&"accept")
+					else:
+						s.hud._focus = s.hud._items.size() - 1
+						s.hud._apply_focus()
+						ok(s.hud.current_action() == "end", "Letzter Knopf ist Zug beenden")
+						_press(&"accept")
+						turns += 1
+				"list":
+					var pick := -1
+					for i in s.hud._list_items.size():
+						if bool(s.hud._list_items[i].get("enabled", true)):
+							pick = i
+							break
+					if pick < 0:
+						_press(&"back")
+					else:
+						s.hud._list_index = pick
+						_press(&"accept")
+				"slot":
+					ok(s._field_hex >= 0, "Feld-Ansicht aktiv")
+					_press(&"right")
 					_press(&"accept")
-					turns += 1
 		await get_tree().process_frame
-	ok(s.game.round_no >= 6, "Sechs Runden mit Mensch gespielt (Runde %d, Modus %s)" % [s.game.round_no, s.mode])
+	ok(s.game.round_no >= 14 or s.mode == "over", "14 Runden mit Mensch gespielt (Runde %d, Modus %s)" % [s.game.round_no, s.mode])
+	print("Mensch hat gebaut: ", built)
+	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
+	ok(int(built.get("prod", 0)) > 0 and int(built.get("workshop", 0)) > 0, "Ertragsgebäude und Werkstatt über die Feld-Ansicht gebaut")
 	ok(turns >= 5, "Mensch hat Züge beendet (%d)" % turns)
 	# Pause öffnen und schließen.
 	_press(&"start")
