@@ -13,6 +13,18 @@
 | Regeltests | `tests/archipel_tests.gd` |
 | Simulation | `tests/archipel_sim.gd` (mit `--alle` spielt jede Partie weiter, bis alle fertig sind) |
 | Verlauf einer Partie | `tests/archipel_trace.gd` |
+| Spielbildschirm (Ablauf, Eingabe) | `scripts/archipel/a_screen.gd` |
+| Bauliste und Platzwahl | `scripts/archipel/a_build.gd` |
+| HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
+| Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
+| Gebäude, Häfen, Schiffe, Monumente, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
+| Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
+| Test des Bildschirms | `tests/archipel_screen_test.tscn` |
+| Bilder | `tools/archipel_shots.tscn` (braucht ein Fenster) |
+
+## So startet man
+
+Hauptmenü → „Neues Spiel“ → Zeile „Modus“ auf „Archipel (Test)“ → Weiter → Lobby wie gewohnt. Voreingestellt bleibt „Klassisch“. Liegt eine gespeicherte Archipel-Partie vor, bietet die Zeile „Modus“ zusätzlich „Archipel fortsetzen“.
 
 Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_sim.gd -- 200 1 4`
 
@@ -41,23 +53,34 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Völker:** je ein bis zwei feste Vorteile statt Skilltree; keine Schriftrollen, keine aktiven Fähigkeiten, keine Meilensteine.
 - **Sitzplatz-Ausgleich:** spätere Sitzplätze starten mit 1–2 Rohstoffen mehr.
 - **Monument-Kosten** sind nach der Simulation angepasst (siehe `data/archipel.json`).
+- **Nebel am Anfang:** Der Starthafen des Seefahrerbunds deckt nur die nahe See auf (3 Felder). Erst gebaute Häfen und Überfahrten zeigen die Ferne.
+- **Handel nur mit dem Vorrat:** Marktplatz und Händler ändern den Kurs. Handel zwischen Spielern kann der Regelkern, er hat aber noch keine Oberfläche.
+- **Werkstätten anhalten** können bisher nur die Computer; Menschen haben dafür noch keinen Knopf.
+- **Ein Spielstand** für den Testmodus (eigener Ordner), gespeichert wird zu jedem Zugbeginn und über das Pausemenü. Beim Fortsetzen spielen alle Menschen an dem Gerät, das geladen hat.
+- **Siegtafel** ist einfach (Sieger und Monument); die Siegfeier davor ist die des heutigen Spiels.
+- **Würfeln und Ertrag** haben eine eigene, schlichte Anzeige (Marken fliegen zur Spielertafel), nicht die Ertragsfolge des heutigen Spiels.
+- **Bilder und Töne:** nichts neu erzeugt (0 Higgsfield-Credits). Gebäude, Häfen, Schiffe und Monumente sind einfache Low-Poly-Formen aus Code; Dörfer, Wege, Landschaft und Töne stammen aus dem heutigen Spiel.
 
-## Simulation (4 Computer, 200 Partien, Seed 1)
+## Simulation (4 Computer, je 200 Partien)
 
-| Volk | Siege |
-| --- | --- |
-| Handelsliga | 29,0 % |
-| Bergvolk | 22,0 % |
-| Waldläufer | 25,5 % |
-| Seefahrerbund | 23,5 % |
+| Volk | Seed 1 | Seed 7 |
+| --- | --- | --- |
+| Handelsliga | 28,5 % | 31,0 % |
+| Bergvolk | 17,5 % | 20,0 % |
+| Waldläufer | 31,5 % | 30,5 % |
+| Seefahrerbund | 22,5 % | 18,5 % |
 
-- Länge: im Schnitt 22 Runden (89 Züge), kürzeste 15, längste 33 Runden.
-- Keine Sackgasse in 200 Partien zu viert, 60 zu dritt und 60 zu zweit. Auch für sich allein vollendet jedes Volk sein Monument.
-- Siege je Sitzplatz: 48 / 44 / 50 / 58.
-- Je Partie im Schnitt 9 Seewege, 6 Handelsposten, 36 Produktionsgebäude, 18 Werkstätten, 3 Ausbauten.
+- Länge: im Schnitt 22 Runden (89 Züge), kürzeste 15, längste 29 Runden.
+- Keine Sackgasse in 400 Partien zu viert. Schritt 1 prüfte auch 60 Partien zu dritt und 60 zu zweit ohne Sackgasse; für sich allein vollendet jedes Volk sein Monument.
+- Siege je Sitzplatz: 45 / 52 / 44 / 59 (Seed 1), 43 / 59 / 40 / 58 (Seed 7).
+- Je Partie im Schnitt 9 Seewege, 5 Handelsposten, 35 Produktionsgebäude, 17 Werkstätten, 3 Ausbauten.
 - Zu zweit und zu dritt enden die Partien ebenfalls, die Völker sind dort aber noch ungleich (nicht abgestimmt).
 
 ## Offen
 
 - Abstimmung für 2 und 3 Spieler.
 - Die Computer bauen wenig aus (3 Ausbauten je Partie) und selten neue Dörfer über Land.
+- Bergvolk und Seefahrerbund gewinnen etwas seltener als Handelsliga und Waldläufer (19–20 % gegen 30 %).
+- Handel zwischen Spielern und das Anhalten von Werkstätten brauchen noch eine Oberfläche.
+- Die Lobby zeigt beim Volk noch die Vorteile des heutigen Spiels, nicht die des Archipels.
+- Spieldauer mit Menschen ist noch nicht gemessen (Ziel 50–70 Minuten); die Computer brauchen etwa 22 Runden.

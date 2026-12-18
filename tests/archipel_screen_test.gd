@@ -155,6 +155,12 @@ func _run() -> void:
 		ASave.delete()
 		ok(not ASave.exists(), "Spielstand gelöscht")
 		ASave.dir = ""
+	# Anleitung öffnen und schließen.
+	if s.mode == "main":
+		s._do_action("help")
+		ok(s.mode == "help" and s.hud.help_open(), "Anleitung offen")
+		_press(&"accept")
+		ok(s.mode == "main" and not s.hud.help_open(), "Anleitung zu, zurück im Hauptzug")
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")
