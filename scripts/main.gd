@@ -10,6 +10,7 @@ const I18n = preload("res://scripts/core/i18n.gd")
 const SteamLayer = preload("res://scripts/platform/steam.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const AScreen = preload("res://scripts/archipel/a_screen.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
 const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
@@ -69,6 +70,8 @@ func _ready() -> void:
 	if fly_in < 0:
 		fly_in = 1 if settings_path != "" else 0
 	SaveSlots.dir = saves_dir
+	# Testmodus Archipel: eigener Unterordner, die vier Speicherplätze des heutigen Spiels bleiben unberührt.
+	ASave.dir = "" if saves_dir == "" else saves_dir.path_join("archipel")
 	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
 	if settings_path != "":
 		SteamLayer.path = SteamLayer.LOCAL_PATH
@@ -209,6 +212,10 @@ func _show_menu() -> void:
 		settings = menu.settings
 		_plan = plan.duplicate()
 		_plan["device"] = device
+		if str(plan.get("mode", "")) == "archipel_load":
+			_plan["mode"] = "archipel"
+			_load_archipel.call_deferred(device)
+			return
 		_show_lobby.call_deferred())
 	menu.tutorial_requested.connect(func(device: int):
 		settings = menu.settings
@@ -327,6 +334,26 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_game.save_slot = slot
 	_game.fly_in = fly_in == 1
 	_game.start(seats, options, game_seed)
+
+
+## Testmodus Archipel: gespeicherte Partie fortsetzen; alle Menschen spielen am Gerät, das sie geladen hat.
+func _load_archipel(device: int) -> void:
+	var doc: Dictionary = ASave.read()
+	if doc.is_empty():
+		_show_lobby()
+		return
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = AScreen.new()
+	add_child(_game)
+	_game.finished.connect(_show_lobby.call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.rematch_requested.connect(_rematch.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.start_loaded(doc, device)
 
 
 ## Revanche von der Siegtafel: gleiche Plätze (Geräte, Namen, Völker, Computerstufen) und Optionen, neue Insel;

@@ -5,6 +5,7 @@ extends Node
 
 const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
 
 var _checks := 0
 var _fails := 0
@@ -114,6 +115,46 @@ func _run() -> void:
 	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
 	ok(int(built.get("prod", 0)) > 0 and int(built.get("workshop", 0)) > 0, "Ertragsgebäude und Werkstatt über die Feld-Ansicht gebaut")
 	ok(turns >= 5, "Mensch hat Züge beendet (%d)" % turns)
+	# Handel: bis der Mensch im Hauptzug ist, dann 4 Holz gegen 1 Stein tauschen.
+	frames = 0
+	while (s.mode != "main" or s.is_bot(s.game.current)) and s.mode != "over" and frames < 5000:
+		frames += 1
+		if not s.is_bot(s.game.current) and ["roll", "pick", "yield"].has(s.mode):
+			_press(&"accept")
+		await get_tree().process_frame
+	if s.mode == "main":
+		var me: int = s.game.current
+		s.game.players[me].stock[0] = 8
+		var before: int = s.game.players[me].stock[4]
+		var rate: int = s.game.bank_rate(me)
+		s._do_action("trade")
+		ok(s.mode == "list", "Handelsliste offen")
+		s.hud._list_index = 0
+		_press(&"accept")
+		s.hud._list_index = 3
+		ok(str(s.hud.list_item().id) == "4", "Vierter Eintrag ist Stein")
+		_press(&"accept")
+		ok(s.game.players[me].stock[4] == before + 1, "Tausch bringt 1 Stein")
+		ok(s.game.players[me].stock[0] == 8 - rate, "Tausch kostet %d Holz" % rate)
+		_press(&"back")
+		ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+		# Speichern und Fortsetzen.
+		ASave.dir = "user://archipel_test_saves"
+		ok(s.save_now() == "", "Speichern klappt")
+		ok(ASave.exists(), "Spielstand liegt vor")
+		var doc: Dictionary = ASave.read()
+		ok(not doc.is_empty(), "Spielstand lesbar")
+		var s2 = AScreen.new()
+		s2.bot_delay = 0.0
+		add_child(s2)
+		s2.start_loaded(doc, InputRouter.KEYBOARD)
+		ok(s2.game != null and s2.game.round_no == s.game.round_no and s2.game.current == me, "Geladene Partie steht an derselben Stelle")
+		ok(s2.game.players[me].stock == s.game.players[me].stock, "Lager gleich")
+		ok(s2.mode == "main", "Geladene Partie ist im Hauptzug (Modus %s)" % s2.mode)
+		s2.queue_free()
+		ASave.delete()
+		ok(not ASave.exists(), "Spielstand gelöscht")
+		ASave.dir = ""
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")
