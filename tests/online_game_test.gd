@@ -28,7 +28,12 @@ var main
 var _code := ""
 var _out := ""
 var _saves := ""
-var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0}
+## --shots=ORDNER (nur mit Fenster, ohne --headless): Bilder beider Seiten für die Abnahme.
+var _shots := ""
+var _shot_done := {}
+var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0}
+## Der Gast trennt in diesem Zug einmal die Verbindung und kommt nach ein paar Sekunden zurück.
+const CUT_TURN := 8
 
 
 func _ready() -> void:
@@ -37,6 +42,8 @@ func _ready() -> void:
 			_code = a.get_slice("=", 1)
 		elif a.begins_with("--out="):
 			_out = a.get_slice("=", 1)
+		elif a.begins_with("--shots="):
+			_shots = a.get_slice("=", 1)
 	var guest := _code != ""
 	_saves = TestSaves.isolate("online_game_guest_saves" if guest else "online_game_host_saves")
 	OnlineSession.internet_enabled = false
@@ -73,6 +80,16 @@ func say(a = "", b = "", c = "") -> void:
 			f.seek_end()
 			f.store_line(text)
 			f.close()
+
+
+## Bild des Fensters speichern (je Name einmal).
+func shot(name: String) -> void:
+	if _shots == "" or _shot_done.has(name):
+		return
+	_shot_done[name] = true
+	await frames(8)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_shots.path_join(name + ".png"))
 
 
 func check(cond: bool, msg: String) -> bool:
@@ -134,8 +151,13 @@ func run_host() -> void:
 	s.host.link.rate_burst = 1000000.0
 	s.host.link.rate_per_sec = 1000000.0
 	var out := ProjectSettings.globalize_path("user://online_game_guest_%d.json" % OS.get_process_id())
-	var pid := OS.create_process(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path",
-		ProjectSettings.globalize_path("res://"), "res://tests/online_game_test.tscn", "--", "--guest=" + s.code_lan(), "--out=" + out])
+	var args: Array = ["--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/online_game_test.tscn", "--", "--guest=" + s.code_lan(), "--out=" + out]
+	if _shots == "":
+		args.push_front("--headless")
+	else:
+		args.append("--shots=" + _shots)
+	var pid := OS.create_process(OS.get_executable_path(), args)
 	say("    Protokoll des Gastes: ", out, ".log")
 	if not check(pid > 0, "zweite Instanz (Gast) gestartet"):
 		return
@@ -161,7 +183,7 @@ func run_host() -> void:
 	check(remote >= 0 and not gs.is_cpu(remote), "ein Platz gehört dem Gast")
 	eq(range(gs.seats.size()).filter(func(i): return gs.is_cpu(i)).size(), 2, "zwei Computerplätze")
 	check(gs.can_save(), "der Host speichert die Partie")
-	var seen := {"net": false, "remote_roll": false}
+	var seen := {"net": false, "remote_roll": false, "away": false, "away_moves": 0}
 	var ok := await drive_host(gs, seen)
 	check(ok, "Host: Partie läuft bis zum Ende durch")
 	if not ok:
@@ -170,6 +192,8 @@ func run_host() -> void:
 	eq(g.phase, Game.Phase.GAME_OVER, "Host: Spielende (Zug %d)" % g.turn_number)
 	check(seen.net, "der Host hat auf Züge des Gastes gewartet")
 	check(seen.remote_roll, "der Gast hat am Host gewürfelt")
+	check(seen.away, "Verbindung des Gastes riss ab: Der Computer hat den Platz vertreten")
+	check(gs.is_remote(remote) and not gs.is_cpu(remote), "danach gehört der Platz wieder dem Gast")
 	check(s.host.is_online(s.host.gid_of_seat(remote)), "Verbindung hält die ganze Partie")
 	# Ergebnis der zweiten Instanz.
 	check(await wait_for(func(): return FileAccess.file_exists(out), 60000), "Gast meldet sein Ergebnis")
@@ -183,6 +207,7 @@ func run_host() -> void:
 		check(int(data.requests) > 30, "der Gast hat über das Netz gespielt (%d Wünsche)" % int(data.requests))
 		check(int(data.dice) > 10, "beim Gast liefen die Würfel (%d Würfe)" % int(data.dice))
 		check(not bool(data.leak), "der Gast hat nie fremde Karten oder den Stapel gesehen")
+		eq(int(data.reconnects), 1, "der Gast war einmal getrennt und kam auf seinen Platz zurück")
 		say("    Partie: Zug %d, Sieger Platz %d; Gast: %d Wünsche, %d abgelehnt, %d Würfe, %d× abgeworfen" % [
 			g.turn_number, g.winner, int(data.requests), int(data.rejects), int(data.dice), int(data.discards)])
 		DirAccess.remove_absolute(out)
@@ -220,6 +245,12 @@ func drive_host(gs, seen: Dictionary) -> bool:
 			seen.net = true
 		if gs.mode == "throwing" and gs.is_remote(gs.mode_player):
 			seen.remote_roll = true
+		if gs.seats.any(func(e): return bool(e.get("away", false))):
+			if not seen.away:
+				shot("s4_01_host_gast_getrennt")
+			seen.away = true
+		if _shots != "" and g.turn_number >= 3 and gs.mode == "net" and g.phase == Game.Phase.MAIN:
+			shot("s3_01_host_wartet_auf_gast")
 		match gs.mode:
 			"intro":
 				router.pressed.emit(gs.intro_device(), &"accept")
@@ -270,11 +301,16 @@ func run_guest() -> void:
 		_stats.rejects += 1
 		say("    abgelehnt: ", err))
 	c.dice.connect(func(_p, _d): _stats.dice += 1)
-	var ok := await drive_guest(gs, c)
+	var ok := await drive_guest(c)
 	check(ok, "Gast: Partie läuft bis zum Ende durch")
-	eq(g.phase, Game.Phase.GAME_OVER, "Gast: Spielende")
-	check(await wait_for(func(): return gs.mode == "gameover", 60000), "Gast: Siegbildschirm")
-	_report(summary(g))
+	gs = main._game
+	g = c.game
+	check(gs != null and g != null and g.phase == Game.Phase.GAME_OVER, "Gast: Spielende")
+	check(await wait_for(func(): return is_instance_valid(main._game) and main._game.mode == "gameover", 60000), "Gast: Siegbildschirm")
+	if _shots != "":
+		await get_tree().create_timer(20.0).timeout
+		await shot("s3_04_gast_sieg")
+	_report(summary(g) if g != null else {})
 
 
 func _report(sum: Dictionary) -> void:
@@ -283,7 +319,7 @@ func _report(sum: Dictionary) -> void:
 	var f := FileAccess.open(_out, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"summary": sum, "passed": passed, "failed": failed + (1 if sum.is_empty() else 0), "requests": _stats.requests,
-			"rejects": _stats.rejects, "leak": _stats.leak, "dice": _stats.dice, "discards": _stats.discards}))
+			"rejects": _stats.rejects, "leak": _stats.leak, "dice": _stats.dice, "discards": _stats.discards, "reconnects": _stats.reconnects}))
 		f.close()
 
 
@@ -300,11 +336,13 @@ func _leaks(c) -> bool:
 	return g.dev_deck.any(func(card): return card != "hidden")
 
 
-func drive_guest(gs, c) -> bool:
+func drive_guest(c) -> bool:
+	var gs = main._game
 	gs.bot_delay = 0.0
 	var me := Bot.new(22, Bot.load_weights())
 	var g = gs.game
 	var seat: int = gs.net_seat
+	var cut := false
 	var until := Time.get_ticks_msec() + LIMIT_MS
 	var i := 0
 	var sig := ""
@@ -312,19 +350,43 @@ func drive_guest(gs, c) -> bool:
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 		i += 1
-		var now_sig := "%d|%d|%s|%d|%d" % [g.turn_number, g.phase, gs.mode, g.active, g.buildings.size() + g.roads.size()]
+		var now_sig := "getrennt" if not is_instance_valid(gs) else "%d|%d|%s|%d|%d" % [g.turn_number, g.phase, gs.mode, g.active, g.buildings.size() + g.roads.size()]
 		if now_sig != sig:
 			sig = now_sig
 			changed = Time.get_ticks_msec()
 		elif Time.get_ticks_msec() - changed > STUCK_MS:
 			break
-		if not is_instance_valid(gs) or main.online() == null or not c.is_up():
+		if main.online() == null:
 			say("  Gast: Verbindung weg")
 			return false
+		if main.online().is_reconnecting() or not c.is_up() or not is_instance_valid(gs) or c.game != g:
+			# Getrennt: warten, bis die Sitzung von selbst zurück ist und der Bildschirm neu steht.
+			if is_instance_valid(main._game) and main._game != gs and main._game.game != null and c.is_up():
+				gs = main._game
+				gs.bot_delay = 0.0
+				g = gs.game
+				_stats.reconnects += 1
+				check(gs.net_seat == seat, "nach dem Wiederverbinden derselbe Platz")
+				changed = Time.get_ticks_msec()
+			continue
+		if not cut and g.turn_number >= CUT_TURN and g.phase == Game.Phase.MAIN and g.active != seat and not c.waiting():
+			# Verbindung kappen (wie ein WLAN-Aussetzer); die Sitzung verbindet sich selbst neu.
+			cut = true
+			c.close()
+			c._on_down("Die Verbindung wurde getrennt.")
+			shot("s4_02_gast_verbindet_neu")
+			check(main.online().is_reconnecting(), "Gast: Sitzung versucht neu zu verbinden")
+			main.online()._retry_next = Time.get_ticks_msec() + 4000
+			continue
 		if g.phase == Game.Phase.GAME_OVER:
 			return true
 		if c.waiting() or gs.is_paused():
 			continue
+		if _shots != "" and g.turn_number >= 3 and g.phase == Game.Phase.MAIN:
+			if gs.mode == "widget" and gs.mode_player == seat:
+				await shot("s3_02_gast_am_zug")
+			elif gs.mode == "net":
+				shot("s3_03_gast_wartet_auf_mitspieler")
 		match gs.mode:
 			"intro":
 				router.pressed.emit(gs.intro_device(), &"accept")

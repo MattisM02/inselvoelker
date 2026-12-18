@@ -6,6 +6,7 @@ extends Node
 ## Freigabe von Hand trotzdem stimmt. Im selben Netz geht immer der zweite Code. Siehe docs/online.md.
 
 const NetCode = preload("res://scripts/net/net_code.gd")
+const NetLink = preload("res://scripts/net/net_link.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const NetClient = preload("res://scripts/net/net_client.gd")
 
@@ -15,6 +16,12 @@ signal status_changed
 signal guest_ready
 ## Gast: Verbindung gescheitert oder beendet.
 signal guest_closed(why: String)
+## Gast: Die Verbindung ist mitten in der Partie abgerissen (true) bzw. wieder da (false).
+signal reconnecting(active: bool)
+
+## Gast: Abstand zwischen zwei Versuchen und wie lange insgesamt neu verbunden wird.
+const RETRY_MS := 3000
+const RECONNECT_MS := 90000
 
 ## Erreichbarkeit des Hosts über das Internet.
 enum Reach { TRYING, OPEN, MANUAL, LAN_ONLY }
@@ -43,6 +50,10 @@ var _lobby_sent := ""
 var _thread: Thread = null
 var _mapped := false
 var _got_lobby := false
+var _screen = null
+var _in_game := false
+var _retry_until := 0
+var _retry_next := 0
 
 
 func _process(_delta: float) -> void:
@@ -62,6 +73,10 @@ func poll() -> void:
 				host.broadcast(st)
 	if client != null:
 		client.poll()
+		if _retry_until > 0 and _retry_next > 0 and Time.get_ticks_msec() >= _retry_next:
+			_retry_next = 0
+			if client.rejoin() != "":
+				_retry_next = Time.get_ticks_msec() + RETRY_MS
 
 
 func _exit_tree() -> void:
@@ -88,6 +103,9 @@ func close() -> void:
 		_join_thread()
 	role = ""
 	_lobby = null
+	_screen = null
+	_in_game = false
+	_retry_until = 0
 	lobby_state = {}
 
 
@@ -274,11 +292,30 @@ func _on_guest_joined(gid: int) -> void:
 func _on_guest_left(gid: int, _why: String) -> void:
 	if is_instance_valid(_lobby) and host.state == "lobby":
 		_lobby.net_remove(gid)
+	var seat := _game_seat(gid)
+	if seat >= 0:
+		# Mitten in der Partie: Der Platz bleibt reserviert, bis dahin spielt der Computer.
+		host.send_note("%s ist getrennt – der Computer übernimmt." % _screen.game.players[seat].short_name())
+		_screen.net_away(seat)
 
 
-func _on_guest_back(_gid: int) -> void:
+func _on_guest_back(gid: int) -> void:
 	_lobby_sent = ""
 	_lobby_dirty = true
+	var seat := _game_seat(gid)
+	if seat >= 0:
+		host.send_note("%s ist wieder da." % _screen.game.players[seat].short_name())
+		_screen.net_back(seat)
+
+
+## Platz eines Gastes in der laufenden Partie (-1: keine Partie oder kein Platz).
+func _game_seat(gid: int) -> int:
+	if host == null or host.state != "game" or not is_instance_valid(_screen) or _screen.game == null:
+		return -1
+	for i in _screen.seats.size():
+		if int(_screen.seats[i].get("gid", -1)) == gid:
+			return i
+	return -1
 
 
 func _on_guest_lobby(gid: int, cmd: String, v: int) -> void:
@@ -300,6 +337,7 @@ func begin_game(screen, seats: Array, options: Dictionary) -> void:
 		if options.has(k):
 			opts[k] = options[k]
 	_lobby = null
+	_screen = screen
 	host.gate = screen.net_gate
 	host.apply_fn = screen.net_apply
 	host.begin_game(screen.game, seat_of, {"seats": list, "options": opts}, bool(options.get("open_res", true)))
@@ -311,6 +349,7 @@ func end_game() -> void:
 		host.gate = Callable()
 		host.apply_fn = Callable()
 		host.end_game()
+	_screen = null
 
 
 # --- Gast -------------------------------------------------------------------------
@@ -328,6 +367,8 @@ func join(code: String, player_name: String) -> String:
 	_got_lobby = false
 	client.lobby.connect(_on_lobby)
 	client.closed.connect(_on_client_closed)
+	client.started.connect(_on_client_started)
+	client.ended.connect(func(_note: String): _in_game = false)
 	return ""
 
 
@@ -340,5 +381,28 @@ func _on_lobby(msg: Dictionary) -> void:
 		guest_ready.emit()
 
 
+func _on_client_started() -> void:
+	_in_game = true
+	if _retry_until > 0:
+		_retry_until = 0
+		reconnecting.emit(false)
+
+
+func is_reconnecting() -> bool:
+	return _retry_until > 0
+
+
 func _on_client_closed(why: String) -> void:
+	var now := Time.get_ticks_msec()
+	# Mitten in der Partie abgerissen: Der Platz bleibt am Host reserviert – eine Zeit lang neu verbinden.
+	if _in_game and why in [NetLink.WHY_CLOSED, NetLink.WHY_UNREACHABLE, NetLink.WHY_BUSY]:
+		if _retry_until == 0:
+			_retry_until = now + RECONNECT_MS
+			_retry_next = now + 500
+			reconnecting.emit(true)
+			return
+		if now < _retry_until:
+			_retry_next = now + RETRY_MS
+			return
+	_retry_until = 0
 	guest_closed.emit(why)

@@ -10,8 +10,8 @@ Steam Remote Play Together funktioniert weiterhin (docs/steam.md); das eigene On
 | --- | --- | --- |
 | 1 | Netzwerkschicht, Protokoll, Regelprüfung am Host, Tests | fertig |
 | 2 | Hauptmenü und Lobby („Online hosten“, „Online beitreten“) | fertig |
-| 3 | Ganzer Spielablauf mit Animationen bei allen | fertig (Menüpunkt noch versteckt, bis Schritt 4 steht; zum Ansehen mit `-- --online` starten) |
-| 4 | Wiederverbinden im Spiel, Computer als Vertretung, Feinschliff | offen |
+| 3 | Ganzer Spielablauf mit Animationen bei allen | fertig |
+| 4 | Wiederverbinden im Spiel, Computer als Vertretung, Feinschliff | fertig; „Online spielen“ steht im Hauptmenü |
 
 Nur der klassische Modus. **Archipel online ist der nächste Schritt danach** und noch nicht gebaut.
 
@@ -89,6 +89,30 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
   geht an einem Gerät weiter; Plätze der Gäste werden beim Laden Controllern zugeteilt.
 - **Nach dem Spiel:** „Zur Lobby“ beim Host holt alle Gäste zurück in die Lobby.
 
+### Abbruch und Wiederverbinden
+
+- Reißt die Verbindung eines Gastes ab (oder geht er ins Hauptmenü), bleibt sein Platz reserviert. Der
+  Host zeigt „… ist getrennt – der Computer übernimmt“, und der Computer spielt den Platz weiter
+  (`GameScreen.net_away`). Die anderen Gäste bekommen denselben Hinweis.
+- Der Gast versucht es 90 Sekunden lang alle 3 Sekunden von selbst neu (`OnlineSession`, mit seiner
+  geheimen Kennung). Klappt es, bekommt er den aktuellen Stand und sitzt wieder auf seinem Platz; der
+  Computer gibt ab, sobald sein laufender Schritt fertig ist (`net_back`). Ein Fremder mit dem richtigen
+  Code, aber ohne Kennung bekommt den Platz nicht.
+- Beendet der Host das Spiel, erfahren die Gäste den Grund sofort („Der Host hat das Spiel beendet.“)
+  und landen in der Code-Eingabe. Fällt der Host ohne Abschied aus, endet die Partie für die Gäste nach
+  den 90 Sekunden; der Host hat den Spielstand.
+- Im Spielstand bleibt ein vertretener Platz ein Mensch.
+
+## Offene Punkte
+
+- **Archipel online** ist der nächste Schritt (eigener Bildschirm, eigene Regeln).
+- Ein gespeicherter Online-Spielstand lässt sich noch nicht wieder online fortsetzen (nur an einem Gerät).
+- Ein Rechner eines Gastes stellt einen Spieler. Nur IPv4.
+- Ohne UPnP muss der Host den Port im Router von Hand freigeben; einen Vermittlungsserver gibt es
+  bewusst nicht (kein eigener oder bezahlter Server ohne Rückfrage). Der öffentliche STUN-Server wird nur
+  gefragt, um die eigene Internet-Adresse für den Code zu erfahren.
+- Der äußere DTLS-Schlüssel ist fest im Spiel; die Echtheit kommt aus dem Einladungscode (siehe Sicherheit).
+
 ## Der Einladungscode
 
 24 Zeichen in sechs Vierergruppen, z. B. `60N8-C4HR-J1A2-…`. Er enthält die Adresse des Hosts, den Port
@@ -153,7 +177,9 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 `godot --headless --audio-driver Dummy --path . res://tests/online_test.tscn` (Menü, Code-Eingabe, Lobby mit echtem Hauptprogramm)
 
 `godot --headless --audio-driver Dummy --path . res://tests/online_game_test.tscn` (zwei Instanzen des Spiels:
-Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie)
+Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie.
+Der Gast verliert unterwegs einmal die Verbindung, der Computer vertritt ihn, er kommt von selbst zurück.
+Mit Fenster und `-- --shots=ORDNER` speichert der Test Bilder beider Seiten.)
 
 Host und Gast laufen über echte, verschlüsselte Verbindungen auf 127.0.0.1:
 

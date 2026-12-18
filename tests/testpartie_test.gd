@@ -28,6 +28,8 @@ func _ready() -> void:
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
+	# Diese Prüfung zählt die Einträge des Hauptmenüs ohne „Online spielen“ (das prüft online_test).
+	load("res://scripts/ui/main_menu.gd").online_enabled = false
 	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
 	load("res://scripts/core/player_names.gd").path = ""
 	if "--only-duo" in OS.get_cmdline_user_args():

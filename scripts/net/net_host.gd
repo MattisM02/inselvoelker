@@ -62,6 +62,7 @@ func start(port: int, secret: PackedByteArray, bind := "*") -> int:
 
 func close() -> void:
 	_detach_game()
+	link.farewell(NetLink.WHY_HOST_GONE)
 	link.close()
 	guests.clear()
 	_gid_of_peer.clear()

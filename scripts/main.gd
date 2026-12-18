@@ -333,6 +333,9 @@ func _join_online(device: int, code: String) -> void:
 	s.client.started.connect(_launch_guest.call_deferred)
 	s.client.ended.connect(func(_note: String): _guest_game_ended.call_deferred())
 	s.guest_closed.connect(func(why: String): _online_lost.call_deferred(code, why))
+	s.reconnecting.connect(func(active: bool):
+		if active and is_instance_valid(_game):
+			_game.net_reconnecting())
 
 
 ## Gast: Verbindung gescheitert oder beendet – zurück zur Code-Eingabe mit dem Grund.
