@@ -87,7 +87,7 @@ func _initialize() -> void:
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
-		"test_key_bindings", "test_accessibility_options",
+		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -1871,6 +1871,46 @@ func test_audio_sounds() -> void:
 var TEST_SETTINGS := "user://test_settings_%d.cfg" % OS.get_process_id()
 
 
+## Rechter Stick verschiebt die Kamera; Kamerafahrt zu einem Ruhepunkt (Archipel: Heimatinsel am Zug).
+func test_camera_stick() -> void:
+	var ir = InputRouterScript.new()
+	eq(ir.camera_vector(0), Vector2.ZERO, "unbekannter Controller: keine Kamerabewegung")
+	ir._state(0)["rstick"] = Vector2(0.2, 0.0)
+	eq(ir.camera_vector(0), Vector2.ZERO, "unter der Totzone: nichts")
+	ir._state(0)["rstick"] = Vector2(1.0, 0.0)
+	eq(ir.camera_vector(0), Vector2(1.0, 0.0), "voller Ausschlag nach rechts")
+	ir._state(1)["rstick"] = Vector2(0.0, -1.0)
+	check(is_equal_approx(ir.camera_vector_all().length(), 1.0), "mehrere Controller: Summe, höchstens Länge 1")
+	ir.free()
+	var g := Game.new()
+	g.setup(cfg, P4, 5)
+	var bv = BoardView.new()
+	bv._game = g
+	bv._board = g.board
+	bv._fit = {"position": Vector3(0, 10, 6), "target": Vector3.ZERO}
+	bv.pan_stick(Vector2.ZERO, 0.1)
+	eq([bv.zoom(), bv.pan()], [1.0, Vector3.ZERO], "ohne Ausschlag bleibt die Gesamtansicht")
+	bv.pan_stick(Vector2(1.0, 0.0), 0.1)
+	check(bv.zoom() <= BoardView.STICK_ZOOM, "Stick in der Gesamtansicht zoomt erst heran")
+	check(bv.pan().x > 0.0 and is_zero_approx(bv.pan().z), "Stick rechts: Kamera nach rechts")
+	var px: float = bv.pan().x
+	bv.pan_stick(Vector2(0.0, -1.0), 0.1)
+	check(bv.pan().z < 0.0 and is_equal_approx(bv.pan().x, px), "Stick hoch: Kamera nach hinten")
+	for i in 400:
+		bv.pan_stick(Vector2(1.0, 0.0), 0.1)
+	var far: Vector3 = bv.camera_goal().target
+	check(far.length() <= bv._pan_radius() + 0.01, "Kamera bleibt in den Grenzen der Insel")
+	bv.pan_stick(Vector2(-1.0, 0.0), 0.1)
+	check(bv.camera_goal().target.x < far.x, "am Rand: Gegenrichtung wirkt sofort (kein Nachlauf)")
+	bv.reset_view()
+	eq([bv.zoom(), bv.pan()], [1.0, Vector3.ZERO], "Gesamtansicht stellt Zoom und Verschiebung zurück")
+	bv.glide_to(Vector3(2.0, 0.0, 1.0), 0.55)
+	eq(bv.zoom(), 0.55, "Kamerafahrt zoomt heran")
+	var tg: Vector3 = bv.camera_goal().target
+	check(tg.x > 1.0 and tg.z > 0.5, "Kamerafahrt zielt auf den Ruhepunkt")
+	bv.free()
+
+
 func test_key_bindings() -> void:
 	# Grundbelegung: Enter bestätigt, Esc geht zurück.
 	var km: Dictionary = InputRouterScript.keymap({})
@@ -2063,7 +2103,20 @@ func test_options_list() -> void:
 	o.handle(&"right")
 	eq(o.values.language, "de", "Systemsprache -> Deutsch")
 	o.handle(&"down")
-	eq(o.current_row(), "window_mode", "zweite Zeile Fenstermodus")
+	o.handle(&"right")
+	eq(o.values.ui_scale, 110, "UI-Größe 110 %")
+	eq(is_equal_approx((Engine.get_main_loop() as SceneTree).root.content_scale_factor, 1.1), true, "UI-Größe angewandt")
+	check(not ("quality" in o.rows) and not ("window_mode" in o.rows), "Anzeige ohne Grafikzeilen")
+	o.handle(&"back")
+	eq(o.page, "main", "B führt von Anzeige zur Hauptseite zurück")
+	eq(o.current_row(), "display", "Auswahl wieder auf Anzeige")
+	# Unterseite „Grafik“ (Mattis 18.12.)
+	o.handle(&"up")
+	eq(o.current_row(), "graphics", "über Anzeige steht Grafik")
+	o.handle(&"accept")
+	eq(o.page, "graphics", "A öffnet die Grafik-Seite")
+	eq(o.rows, ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "back"], "Zeilen der Grafik-Seite")
+	eq(o.current_row(), "window_mode", "erste Zeile Fenstermodus")
 	eq(o.values.window_mode, "borderless", "erster Start: randlos in Bildschirmgröße")
 	o.handle(&"right")
 	eq(o.values.window_mode, "window", "randlos -> Fenster")
@@ -2092,13 +2145,9 @@ func test_options_list() -> void:
 	o.handle(&"left")
 	eq(o.values.fps_limit, 144, "Bildratenlimit links von unbegrenzt = 144")
 	eq(Engine.max_fps, 144, "Limit sofort angewandt")
-	o.handle(&"down")
-	o.handle(&"right")
-	eq(o.values.ui_scale, 110, "UI-Größe 110 %")
-	eq(is_equal_approx((Engine.get_main_loop() as SceneTree).root.content_scale_factor, 1.1), true, "UI-Größe angewandt")
 	o.handle(&"back")
 	eq(o.page, "main", "B führt zur Hauptseite zurück")
-	eq(o.current_row(), "display", "Auswahl wieder auf Anzeige")
+	eq(o.current_row(), "graphics", "Auswahl wieder auf Grafik")
 	eq(got.size(), 2, "B auf der Unterseite schließt nicht")
 	o.free()
 	Settings.apply_display(Settings.defaults())

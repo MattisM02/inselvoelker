@@ -314,7 +314,7 @@ func test_options_fit() -> void:
 			o.show_credits = true
 			o.setup({})
 			vp.add_child(o)
-			for p in ["main", "display", "keys"]:
+			for p in ["main", "graphics", "display", "keys"]:
 				o._open_page(p)
 				for k in o.rows.size():
 					o._index = k

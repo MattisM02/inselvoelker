@@ -585,6 +585,44 @@ func set_focus(p: Vector3) -> void:
 	_focus = p
 
 
+## Rechter Stick: Geschwindigkeit der Kamera (Brett-Einheiten je Sekunde bei vollem Ausschlag, ganz nah).
+const STICK_PAN_SPEED := 7.0
+## Rechter Stick in der Gesamtansicht: erst so weit heranzoomen, damit es etwas zu verschieben gibt.
+const STICK_ZOOM := 0.7
+## Ausschlag des rechten Sticks (Vector2, null = Ruhe); setzt der Spielbildschirm (leer = nie, z. B. Menü).
+var stick_vector := Callable()
+## Ruhepunkt der Kamera ohne Auswahl (z. B. die Heimatinsel des Spielers am Zug); INF = Brettmitte.
+var home_focus := Vector3.INF
+## Restzeit einer langsamen Kamerafahrt (Sekunden) und ihr Tempo.
+const GLIDE_FOLLOW := 3.2
+var _glide_left := 0.0
+
+
+## Kamerafahrt zu einem Punkt: heranzoomen (zoom_to), Verschiebung zurück, einige Zeit langsam gleiten.
+func glide_to(p: Vector3, zoom_to: float, seconds := 1.6) -> void:
+	home_focus = p
+	_pan = Vector3.ZERO
+	_zoom = clampf(zoom_to, ZOOM_MIN, 1.0)
+	_glide_left = seconds
+
+
+## Kamera mit dem Stick verschieben: v in Bildschirmrichtungen (x rechts, y unten), Länge 0–1.
+func pan_stick(v: Vector2, delta: float) -> void:
+	if v == Vector2.ZERO or _fit.is_empty():
+		return
+	if _zoom > STICK_ZOOM:
+		_zoom = STICK_ZOOM
+	var dir: Vector3 = (_fit.position - _fit.target).rotated(Vector3.UP, _yaw)
+	var fwd := Vector3(-dir.x, 0.0, -dir.z).normalized()
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	# Verschiebung ab dem Punkt, an dem die Kamera gerade steht (nicht ab einem weit entfernten Ziel hinter der Grenze).
+	var goal := camera_goal()
+	var base: Vector3 = goal.target - _pan
+	var want: Vector3 = goal.target + (right * v.x - fwd * v.y) * STICK_PAN_SPEED * lerpf(1.0, 0.6, _zoom_t()) * delta
+	_pan = Vector3(want.x - base.x, 0.0, want.z - base.z)
+	_glide_left = 0.0
+
+
 ## Gesamtansicht: {position, target} der Kamera, in der die ganze Insel im freien Bereich liegt.
 func overview() -> Dictionary:
 	return _fit
@@ -599,8 +637,9 @@ func camera_goal() -> Dictionary:
 	var center: Vector3 = _fit.target
 	var goal := center
 	var r := _pan_radius()
-	if _focus != Vector3.INF:
-		var f := Vector3(_focus.x, 0, _focus.z)
+	var fp := _focus if _focus != Vector3.INF else home_focus
+	if fp != Vector3.INF:
+		var f := Vector3(fp.x, 0, fp.z)
 		var off := f - center
 		if off.length() > r:
 			off = off.normalized() * r
@@ -675,6 +714,7 @@ func zoom_at(px: Vector2, d: float) -> void:
 
 ## Gesamtansicht (Pos1, Doppelklick mittlere Maustaste): Verschiebung, Drehung und Zoom zurück.
 func reset_view() -> void:
+	_glide_left = 0.0
 	_pan = Vector3.ZERO
 	_yaw = 0.0
 	_zoom = default_zoom(_board.radius if _board != null else 2)
@@ -701,7 +741,8 @@ func _update_camera(delta: float) -> void:
 		_cam_target = goal.target
 		_cam_ready = true
 	else:
-		var k := 1.0 - exp(-delta * CAMERA_FOLLOW)
+		_glide_left = maxf(0.0, _glide_left - delta)
+		var k := 1.0 - exp(-delta * (GLIDE_FOLLOW if _glide_left > 0.0 else CAMERA_FOLLOW))
 		_cam_pos = _cam_pos.lerp(goal.position, k)
 		_cam_target = _cam_target.lerp(goal.target, k)
 	_aim_camera(_cam_pos, _cam_target)
@@ -1035,6 +1076,8 @@ func _process(delta: float) -> void:
 	_ambient += delta * _calm
 	if _mat_cache.has("smoke"):
 		_mat_cache["smoke"].set_shader_parameter("clock", _ambient)
+	if stick_vector.is_valid():
+		pan_stick(stick_vector.call(), delta)
 	_update_camera(delta)
 	_update_dice(delta)
 	if _selected_node != null and is_instance_valid(_selected_node):

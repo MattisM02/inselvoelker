@@ -236,8 +236,30 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 func _state(device: int) -> Dictionary:
 	if not _joy.has(device):
-		_joy[device] = {"dpad": {}, "sx": &"", "sy": &"", "active": {}, "stick": Vector2.ZERO}
+		_joy[device] = {"dpad": {}, "sx": &"", "sy": &"", "active": {}, "stick": Vector2.ZERO, "rstick": Vector2.ZERO}
 	return _joy[device]
+
+
+## Rechter Stick eines Controllers für die Kamera (x rechts, y unten), Länge 0–1; unter der Totzone null.
+const CAMERA_DEADZONE := 0.25
+
+
+func camera_vector(device: int) -> Vector2:
+	if not _joy.has(device):
+		return Vector2.ZERO
+	var v: Vector2 = _joy[device].get("rstick", Vector2.ZERO)
+	var n := v.length()
+	if n < CAMERA_DEADZONE:
+		return Vector2.ZERO
+	return v / n * minf(1.0, (n - CAMERA_DEADZONE) / (1.0 - CAMERA_DEADZONE))
+
+
+## Summe der rechten Sticks aller Controller (jeder am Tisch darf die Kamera verschieben).
+func camera_vector_all() -> Vector2:
+	var v := Vector2.ZERO
+	for d in _joy:
+		v += camera_vector(d)
+	return v.limit_length(1.0)
 
 
 ## Richtung für die Cursor-Navigation (Bildschirm: x rechts, y unten). Stick ausgelenkt: seine Richtung frei
@@ -277,6 +299,10 @@ func _input(event: InputEvent) -> void:
 			# Steuerkreuz ist ein echter Knopf (anders als der Stick): zählt auch als „beliebige Taste“.
 			if event.pressed:
 				any_button.emit(d)
+		elif b == JOY_BUTTON_RIGHT_STICK:
+			# Klick auf den rechten Stick: Kamera zurück zur Gesamtansicht (wie Pos1).
+			if event.pressed:
+				camera_home.emit()
 		elif JOY_BUTTONS.has(b):
 			var cmd := button_command(device_kind(d), b)
 			if event.pressed:
@@ -302,6 +328,15 @@ func _input(event: InputEvent) -> void:
 		elif JOY_TRIGGERS.has(event.axis):
 			_trigger(d, event.axis, event.axis_value)
 			get_viewport().set_input_as_handled()
+			return
+		elif event.axis == JOY_AXIS_RIGHT_X or event.axis == JOY_AXIS_RIGHT_Y:
+			# Rechter Stick: Kamera (die Ansicht fragt camera_vector jedes Bild ab).
+			var rs: Vector2 = st.get("rstick", Vector2.ZERO)
+			if event.axis == JOY_AXIS_RIGHT_X:
+				rs.x = event.axis_value
+			else:
+				rs.y = event.axis_value
+			st["rstick"] = rs
 			return
 		else:
 			return

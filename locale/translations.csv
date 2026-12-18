@@ -799,7 +799,10 @@ Taste Y (z. B. Karten zeigen),Y key (e.g. show cards)
 Pause / Start,Pause / start
 Nach oben,Up
 Nach unten,Down
-"Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, window, resolution, UI size, text size and color-blindness aids."
+"Sprache, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, UI size, text size and color-blindness aids."
+"Grafik …","Graphics …"
+"Grafik","Graphics"
+"Fenstermodus, Auflösung, Grafikqualität, Kantenglättung, VSync und Bildratenlimit.","Window mode, resolution, graphics quality, anti-aliasing, VSync and frame rate limit."
 Tastatur frei belegen. Controller-Tasten bleiben fest.,Rebind the keyboard freely. Controller buttons stay fixed.
 Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.,Larger text in menus and in the game. Applies from the next screen.
 "Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.","Shows the people's symbol (circle, triangle, diamond, square) on settlements, cities and roads."
