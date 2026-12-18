@@ -1,0 +1,130 @@
+extends SceneTree
+## Headless-Simulation des Testmodus Archipel mit Computergegnern. Aufruf:
+##   godot --headless --audio-driver Dummy --path . -s res://tests/archipel_sim.gd -- [Partien] [Startseed] [Spieler]
+## Prüft je Partie: Sieger vor der Rundengrenze (keine Sackgasse), keine negativen Bestände.
+
+const AGame = preload("res://scripts/archipel/a_game.gd")
+const ABot = preload("res://scripts/archipel/a_bot.gd")
+
+const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var n := int(args[0]) if args.size() >= 1 and args[0].is_valid_int() else 200
+	var seed_value := int(args[1]) if args.size() >= 2 and args[1].is_valid_int() else 1
+	var count := int(args[2]) if args.size() >= 3 and args[2].is_valid_int() else 4
+	var cfg := AGame.load_config()
+	if args.has("--alle"):
+		# Jede Partie läuft weiter, bis alle ihr Monument haben: zeigt, wie schnell jedes Volk für sich ist.
+		cfg.rules["play_on"] = true
+	var result := run_games(n, seed_value, count, cfg)
+	print(format_result(result))
+	quit(0 if result.errors.is_empty() else 1)
+
+
+## Spielt n Partien. Liefert {games, finished, stalled, wins, rounds (Liste), stages, errors, stats}.
+static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dictionary:
+	var cfg: Dictionary = config if config is Dictionary else AGame.load_config()
+	var wins := {}
+	var played := {}
+	var stage_sum := {}
+	var finish := {}
+	for id in PEOPLES:
+		finish[id] = []
+		wins[id] = 0
+		played[id] = 0
+		stage_sum[id] = 0
+	var rounds: Array = []
+	var errors: Array = []
+	var stalled := 0
+	var seat_wins: Array = [0, 0, 0, 0]
+	var stats := {"builds": {}, "routes": 0, "posts": 0, "villages": 0}
+	var seat_rng := RandomNumberGenerator.new()
+	seat_rng.seed = seed_value * 7919 + 13
+	for gi in n:
+		var peoples: Array = PEOPLES.duplicate()
+		for i in range(peoples.size() - 1, 0, -1):
+			var j := seat_rng.randi_range(0, i)
+			var t = peoples[i]
+			peoples[i] = peoples[j]
+			peoples[j] = t
+		peoples = peoples.slice(0, count)
+		var g := AGame.new()
+		var err := g.setup(cfg, peoples, seed_value * 100003 + gi)
+		if err != "":
+			errors.append("Partie %d: %s" % [gi, err])
+			continue
+		var on_event := func(kind: String, data: Dictionary):
+			if kind == "built":
+				stats.builds[data.what] = int(stats.builds.get(data.what, 0)) + 1
+		g.event.connect(on_event)
+		var bot := ABot.new(seed_value * 31 + gi)
+		var steps := 0
+		while g.phase != AGame.Phase.GAME_OVER:
+			steps += 1
+			if steps > 200000:
+				errors.append("Partie %d: Schrittgrenze erreicht" % gi)
+				break
+			bot.step(g)
+		g.event.disconnect(on_event)
+		for p in g.players.size():
+			for i in AGame.GOODS:
+				if g.players[p].stock[i] < 0:
+					errors.append("Partie %d: negativer Bestand bei %s" % [gi, g.players[p].people])
+			played[g.players[p].people] += 1
+			if g.players[p].has("finished_round"):
+				finish[g.players[p].people].append(int(g.players[p].finished_round))
+			stage_sum[g.players[p].people] += int(g.players[p].monument)
+			stats.routes += g.players[p].routes.size()
+			stats.posts += g.players[p].posts.size()
+			stats.villages += g.villages_of(p).size()
+		if g.stalled or g.winner < 0:
+			stalled += 1
+			errors.append("Partie %d (Seed %d): kein Sieger nach %d Runden, Stufen %s" % [gi, g.seed_value, g.round_no, str(g.players.map(func(pl): return "%s %d" % [pl.people, pl.monument]))])
+			continue
+		wins[g.players[g.winner].people] += 1
+		seat_wins[g.winner] += 1
+		rounds.append(g.round_no)
+	return {"games": n, "count": count, "finished": rounds.size(), "stalled": stalled, "wins": wins, "played": played,
+		"stage_sum": stage_sum, "finish": finish, "rounds": rounds, "errors": errors, "seat_wins": seat_wins, "stats": stats}
+
+
+static func format_result(r: Dictionary) -> String:
+	var lines: Array[String] = []
+	lines.append("Archipel-Simulation: %d Partien zu %d, beendet %d, Sackgassen %d" % [r.games, r.count, r.finished, r.stalled])
+	var rounds: Array = r.rounds.duplicate()
+	rounds.sort()
+	if not rounds.is_empty():
+		var sum := 0
+		for v in rounds:
+			sum += int(v)
+		lines.append("Runden je Partie: Ø %.1f, Mitte %d, kürzeste %d, längste %d (Züge Ø %.0f)" % [
+			float(sum) / rounds.size(), rounds[rounds.size() / 2], rounds[0], rounds[-1], float(sum) / rounds.size() * r.count])
+	for id in PEOPLES:
+		var played: int = r.played[id]
+		if played == 0:
+			continue
+		var line := "  %-14s Siege %3d (%.1f %% der beendeten Partien), Ø Monument-Stufe %.2f" % [
+			id, r.wins[id], 100.0 * r.wins[id] / maxi(1, r.finished), float(r.stage_sum[id]) / played]
+		var fin: Array = r.finish[id]
+		if not fin.is_empty():
+			fin.sort()
+			var fsum := 0
+			for v in fin:
+				fsum += int(v)
+			line += ", fertig in Runde Ø %.1f (Mitte %d, %d von %d)" % [float(fsum) / fin.size(), fin[fin.size() / 2], fin.size(), played]
+		lines.append(line)
+	lines.append("Siege je Sitzplatz: %s" % str(r.seat_wins))
+	var per := float(maxi(1, r.games))
+	lines.append("Je Partie: Seewege %.1f, Handelsposten %.1f, Dörfer %.1f" % [r.stats.routes / per, r.stats.posts / per, r.stats.villages / per])
+	var b: Dictionary = r.stats.builds
+	var keys := b.keys()
+	keys.sort()
+	var parts: Array[String] = []
+	for k in keys:
+		parts.append("%s %.1f" % [k, b[k] / per])
+	lines.append("Bauten je Partie: " + ", ".join(parts))
+	for e in r.errors.slice(0, 12):
+		lines.append("FEHLER " + str(e))
+	return "\n".join(lines)

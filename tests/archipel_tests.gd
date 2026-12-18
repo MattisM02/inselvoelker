@@ -1,0 +1,421 @@
+extends SceneTree
+## Regeltests für den Testmodus Archipel. Aufruf:
+##   godot --headless --audio-driver Dummy --path . -s res://tests/archipel_tests.gd
+## Ende mit Code 0, wenn alle Prüfungen bestehen.
+
+const AGame = preload("res://scripts/archipel/a_game.gd")
+const ABot = preload("res://scripts/archipel/a_bot.gd")
+const Sim = preload("res://tests/archipel_sim.gd")
+
+const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+
+var _fails := 0
+var _checks := 0
+
+
+func _initialize() -> void:
+	_test_map()
+	_test_start()
+	_test_yield_and_fleiss()
+	_test_build_rules()
+	_test_workshops()
+	_test_sea()
+	_test_storm()
+	_test_trade()
+	_test_monument()
+	_test_bots()
+	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
+	quit(0 if _fails == 0 else 1)
+
+
+func _ok(cond: bool, text: String) -> void:
+	_checks += 1
+	if not cond:
+		_fails += 1
+		printerr("FEHLER: " + text)
+
+
+func _game(seed_value := 11, peoples: Array = PEOPLES) -> AGame:
+	var g := AGame.new()
+	var err := g.setup(AGame.load_config(), peoples, seed_value)
+	_ok(err == "", "Aufbau ohne Fehler: " + err)
+	return g
+
+
+## Bringt die Partie in die Bauphase des Spielers p, ohne zu würfeln (kein Ertrag).
+func _to_main(g: AGame, p: int) -> void:
+	g.current = p
+	g.phase = AGame.Phase.MAIN
+	g.builds_left = int(g.rules.get("builds_per_turn", 3))
+	g.merchant_left = 0
+
+
+func _rich(g: AGame, p: int, n := 12) -> void:
+	for i in AGame.GOODS:
+		g.players[p].stock[i] = n
+
+
+func _test_map() -> void:
+	for count in [2, 3, 4]:
+		var g := _game(5 + count, PEOPLES.slice(0, count))
+		var homes := 0
+		var islets := 0
+		for isl in g.board.islands:
+			if isl.kind == "home":
+				homes += 1
+				_ok(isl.hexes.size() == 5, "Heimatinsel hat 5 Felder")
+				var res := {}
+				for hi in isl.hexes:
+					res[g.board.hex_res(hi)] = int(res.get(g.board.hex_res(hi), 0)) + 1
+				_ok(not res.has(isl.missing), "der fehlende Rohstoff kommt zu Hause nicht vor")
+				_ok(int(res.get(isl.strength, 0)) == 2, "die Stärke kommt doppelt vor")
+			elif isl.kind == "islet":
+				islets += 1
+			elif isl.kind == "main":
+				_ok(isl.hexes.size() == 7, "Hauptinsel: Marktplatz und 6 Felder")
+		_ok(homes == count, "je Spieler eine Heimatinsel")
+		_ok(islets == 4, "vier Eilande")
+		for hi in g.board.hexes.size():
+			var h: Dictionary = g.board.hexes[hi]
+			if h.kind in ["home", "islet"]:
+				_ok(int(h.number) != 6 and int(h.number) != 8, "6 und 8 liegen nur auf der Hauptinsel")
+		# Jede Heimatinsel hat ein Eiland mit ihrem fehlenden Rohstoff in Reichweite.
+		for isl in g.board.islands:
+			if isl.kind != "home":
+				continue
+			var found := false
+			for other in g.board.islands:
+				if other.kind == "islet" and g.board.hex_res(other.hexes[0]) == isl.missing:
+					for hi in isl.hexes:
+						if g.board.hex_dist(hi, other.hexes[0]) - 1 <= int(g.rules.get("range", 4)):
+							found = true
+			_ok(found, "Eiland mit dem fehlenden Rohstoff liegt in Reichweite")
+
+
+func _test_start() -> void:
+	var g := _game()
+	for p in 4:
+		_ok(g.villages_of(p).size() == 2, "Start mit 2 Dörfern")
+		var roads := 0
+		for ei in g.road.size():
+			if g.road[ei] == p:
+				roads += 1
+		_ok(roads == 2, "Start mit 2 Wegen")
+		_ok(g.buildings_of(p).size() >= 2, "Start mit Gratis-Gebäuden")
+		for v in g.villages_of(p):
+			_ok(g.board.vertex_island[v] == g.players[p].home, "Startdörfer stehen auf der Heimatinsel")
+		var sea: bool = g.players[p].people == "seefahrerbund"
+		_ok(g.harbors_of(p).size() == (1 if sea else 0), "nur Seefahrer starten mit Hafen")
+		_ok(g.players[p].ships_free == (1 if sea else 0), "nur Seefahrer starten mit Schiff")
+	# Nebel: Heimatinseln sichtbar, die Hauptinsel noch nicht ganz.
+	var hidden := 0
+	for isl in g.board.islands:
+		for hi in isl.hexes:
+			if isl.kind == "home":
+				_ok(g.hex_visible(hi), "Heimatinseln sind von Beginn an sichtbar")
+			elif not g.hex_visible(hi):
+				hidden += 1
+	_ok(hidden > 0, "ein Teil der Karte liegt im Nebel")
+	# Gleicher Seed, gleiche Karte.
+	var g2 := _game()
+	var same := true
+	for hi in g.board.hexes.size():
+		if g.board.hexes[hi].terrain != g2.board.hexes[hi].terrain or g.board.hexes[hi].number != g2.board.hexes[hi].number:
+			same = false
+	_ok(same and g.village == g2.village, "gleicher Seed ergibt dieselbe Partie")
+
+
+func _test_yield_and_fleiss() -> void:
+	var g := _game()
+	var b: Dictionary = g.buildings_of(0)[0]
+	var number := int(g.board.hexes[b.hex].number)
+	var good: int = b.ware
+	for p in 4:
+		g.players[p].stock = AGame.empty()
+	g.current = 0
+	g.phase = AGame.Phase.ROLL
+	var a := mini(6, number - 1)
+	_ok(g.roll_with(a, number - a), "würfeln geht")
+	_ok(g.players[0].stock[good] >= 1, "Produktionsgebäude liefert bei seiner Zahl")
+	_ok(g.phase == AGame.Phase.MAIN and g.builds_left == 3, "nach dem Würfeln: Bauphase mit 3 Bauaktionen")
+	# Stufe 3 liefert auch bei der Nachbarzahl.
+	g.slots[b.hex][b.slot].level = 3
+	for p in 4:
+		g.players[p].stock = AGame.empty()
+	g._produce(number + 1 if number + 1 != 7 and number < 12 else number - 1)
+	_ok(g.players[0].stock[good] >= 1, "Stufe 3 liefert 1 bei der Nachbarzahl")
+	# Fleiß: dreimal leer ausgehen bringt einen Rohstoff.
+	var g2 := _game()
+	for p in 4:
+		g2.players[p].stock = AGame.empty()
+	for i in 3:
+		g2._produce(2)
+	var got := 0
+	for p in 4:
+		got += AGame.total(g2.players[p].stock)
+	_ok(got == 4, "3 Fleiß geben jedem 1 Rohstoff (bei der 2 liefert kein Feld)")
+	# Lagergrenze.
+	g2.players[0].stock[0] = 11
+	g2._add_stock(0, 0, 5)
+	_ok(g2.players[0].stock[0] == 12, "das Lager fasst höchstens 12 je Sorte")
+
+
+func _test_build_rules() -> void:
+	var g := _game()
+	_to_main(g, 0)
+	_rich(g, 0)
+	# Höchstens 3 Bauaktionen.
+	var built := 0
+	for hi in g.board.islands[g.players[0].home].hexes:
+		var s := g.free_slot(0, hi)
+		if s >= 0 and g.build_workshop(0, hi, s, 0):
+			built += 1
+	_ok(built == 3 and g.builds_left == 0, "höchstens 3 Bauaktionen je Zug")
+	# Produktionsgebäude: höchstens 2 je Feld und Spieler; nur an Feldern mit eigenem Dorf.
+	var g2 := _game()
+	_to_main(g2, 1)
+	_rich(g2, 1)
+	var hex := -1
+	for hi in g2.board.islands[g2.players[1].home].hexes:
+		if g2.has_access(1, hi) and g2.prod_count(1, hi) == 0 and g2.free_slot(1, hi) >= 0:
+			hex = hi
+	if hex >= 0:
+		_ok(g2.build_prod(1, hex, g2.free_slot(1, hex)), "erstes Produktionsgebäude")
+		_ok(g2.build_prod(1, hex, g2.free_slot(1, hex)), "zweites Produktionsgebäude")
+		_ok(not g2.can_build_prod(1, hex, g2.free_slot(1, hex)), "kein drittes Produktionsgebäude im Feld")
+	var foreign: int = g2.board.islands[g2.players[0].home].hexes[0]
+	_ok(not g2.can_build_prod(1, foreign, 6), "ohne Dorf am Feld kein Gebäude")
+	# Der Platz vor einem fremden Dorf ist gesperrt.
+	var v0: int = g2.villages_of(0)[0]
+	var h0: int = g2.board.land_hexes_of_vertex(v0)[0]
+	_ok(not g2.slot_allowed(1, h0, g2.board.hexes[h0].vertices.find(v0)), "Platz vor fremdem Dorf ist reserviert")
+	# Weg und Dorf: Anschluss ans eigene Netz, Abstand zum nächsten Dorf.
+	var g3 := _game()
+	_to_main(g3, 2)
+	_rich(g3, 2)
+	var v: int = g3.villages_of(2)[0]
+	for n in g3.board.vertices[v].neighbors:
+		_ok(not g3.can_build_village(2, n), "kein Dorf direkt neben einem Dorf")
+	var free_edge := -1
+	for ei in g3.board.vertices[v].edges:
+		if g3.road[ei] < 0:
+			free_edge = ei
+	if free_edge >= 0:
+		_ok(g3.build_road(2, free_edge), "Weg am eigenen Dorf")
+	_ok(not g3.can_build_road(2, _far_edge(g3, 2)), "kein Weg ohne Anschluss")
+	# Ausbau kostet Waren und hebt die Stufe.
+	var b: Dictionary = g3.buildings_of(2)[0]
+	_ok(g3.upgrade(2, b.hex, b.slot) and g3.slots[b.hex][b.slot].level == 2, "Ausbau auf Stufe 2")
+	g3.players[2].stock = AGame.empty()
+	_to_main(g3, 2)
+	_ok(not g3.can_upgrade(2, b.hex, b.slot), "ohne Waren kein Ausbau")
+
+
+func _far_edge(g: AGame, p: int) -> int:
+	for ei in g.road.size():
+		var e: Dictionary = g.board.edges[ei]
+		if g.board.vertex_island[e.a] != g.players[p].home and g.road[ei] < 0:
+			return ei
+	return -1
+
+
+func _test_workshops() -> void:
+	var g := _game()
+	_to_main(g, 0)
+	_rich(g, 0, 6)
+	var b: Dictionary = g.buildings_of(0)[0]
+	var raw: int = b.ware
+	_ok(g.build_workshop(0, b.hex, g.free_slot(0, b.hex), raw), "Werkstatt neben dem passenden Gebäude")
+	var before: int = g.players[0].stock[AGame.RAW + raw]
+	var raw_before: int = g.players[0].stock[raw]
+	g.end_turn()
+	_ok(g.players[0].stock[AGame.RAW + raw] == before + 2, "Werkstatt mit kurzem Weg macht aus 2 Rohstoffen 2 Waren")
+	_ok(g.players[0].stock[raw] == raw_before - 2, "Werkstatt verbraucht 2 Rohstoffe")
+	# Angehaltene Werkstatt arbeitet nicht.
+	var ws: Dictionary = {}
+	for x in g.buildings_of(0):
+		if x.kind == "work":
+			ws = x
+	g.set_paused(0, ws.hex, ws.slot, true)
+	_to_main(g, 0)
+	before = g.players[0].stock[AGame.RAW + raw]
+	g.end_turn()
+	_ok(g.players[0].stock[AGame.RAW + raw] == before, "angehaltene Werkstatt arbeitet nicht")
+
+
+func _test_sea() -> void:
+	var g := _game()
+	var p := 0
+	for i in 4:
+		if g.players[i].people == "waldlaeufer":
+			p = i
+	_to_main(g, p)
+	_rich(g, p)
+	_ok(not g.can_buy_ship(p), "ohne Hafen kein Schiff")
+	# Hafen an einem Küstendorf; das erste Schiff ist dabei, der Nebel lichtet sich.
+	var seen := g.visible.size()
+	var coast := -1
+	for v in g.villages_of(p):
+		if g.board.vertices[v].coastal:
+			coast = v
+	_ok(coast >= 0, "ein Startdorf liegt an der Küste")
+	_ok(g.build_harbor(p, coast), "Hafen am Küstendorf")
+	_ok(g.players[p].ships_free == 1, "das erste Schiff ist beim Hafen dabei")
+	_ok(g.visible.size() > seen, "der Hafen deckt Nebel auf")
+	# Überfahrt: nur in Reichweite, nur zu sichtbarer, freier Küste; dort entsteht Dorf mit Hafen und Seeweg.
+	var target := -1
+	var too_far := -1
+	for v in g.board.vertices.size():
+		if g.board.vertex_island[v] == g.players[p].home or not g.board.vertices[v].coastal:
+			continue
+		if g.cross_spot_ok(p, coast, v):
+			target = v
+		elif g.board.sea_between(coast, v) > g.range_of(p):
+			too_far = v
+	_ok(too_far >= 0 and not g.can_cross(p, coast, too_far), "keine Überfahrt außer Reichweite")
+	if target < 0:
+		return
+	var island := g.board.vertex_island[target]
+	_ok(g.cross(p, coast, target), "Überfahrt gründet ein Dorf")
+	_ok(g.village[target] == p and g.harbor[target], "am Ziel stehen Dorf und Hafen")
+	_ok(g.players[p].routes.has(island) and g.players[p].ships_free == 0, "das Schiff fährt jetzt den Seeweg")
+	_ok(not g.cross_spot_ok(p, coast, target), "keine zweite Überfahrt zur selben Insel")
+	# Ertrag fremder Inseln wartet im Hafenlager (höchstens 6) und kommt mit dem Schiff (4 je Zug).
+	_ok(g._give(p, island, 0, 9) == 6, "das Hafenlager fasst 6")
+	g.players[p].stock = AGame.empty()
+	g._ship(p)
+	_ok(g.players[p].stock[0] == 4 and AGame.total(g.players[p].depots[island]) == 2, "ein Schiff bringt 4 Güter je Zug")
+	# Zweites Schiff verdoppelt den Laderaum.
+	_rich(g, p)
+	_to_main(g, p)
+	_ok(g.buy_ship(p) and g.assign_ship(p, island), "zweites Schiff auf dem Seeweg")
+	g.players[p].depots[island] = AGame.empty()
+	g.players[p].depots[island][1] = 6
+	g.players[p].stock = AGame.empty()
+	g._ship(p)
+	_ok(g.players[p].stock[1] == 6, "zwei Schiffe bringen bis zu 8 Güter")
+	# Handelsposten auf fremder Heimatinsel: Gast und Gastgeber bekommen je vom Stärke-Rohstoff.
+	var g2 := _game()
+	var guest := 0
+	var host := 1
+	g2.players[guest].posts[g2.players[host].home] = true
+	var isl: Dictionary = g2.board.islands[g2.players[host].home]
+	var number := 0
+	for hi in isl.hexes:
+		if g2.board.hex_res(hi) == isl.strength:
+			number = int(g2.board.hexes[hi].number)
+	for q in 4:
+		g2.players[q].stock = AGame.empty()
+	g2.storm_hex = g2.board.market_hex
+	g2._produce(number)
+	_ok(g2.players[guest].stock[isl.strength] >= 1, "Handelsposten liefert dem Gast")
+
+
+func _test_storm() -> void:
+	var g := _game()
+	g.current = 0
+	g.phase = AGame.Phase.ROLL
+	g.roll_with(3, 4)
+	_ok(g.phase == AGame.Phase.STORM, "bei einer 7 wandert der Sturm")
+	var targets := g.storm_targets()
+	_ok(not targets.is_empty(), "der Sturm hat Ziele")
+	for hi in targets:
+		_ok(g.board.hex_dist(hi, g.board.market_hex) <= 2, "der Sturm wandert höchstens 2 Felder")
+	_ok(not g.move_storm(g.board.islands[g.players[0].home].hexes[0]), "kein Sturm-Sprung über die ganze Karte")
+	_ok(g.move_storm(targets[0]) and g.phase == AGame.Phase.MAIN, "nach dem Sturm folgt die Bauphase")
+	# Feld unter dem Sturm liefert nichts, Waldläufern schon.
+	var g2 := _game()
+	for p in 4:
+		var b: Dictionary = g2.buildings_of(p)[0]
+		g2.storm_hex = b.hex
+		g2.players[p].stock = AGame.empty()
+		var others := 0
+		for x in g2.buildings_of(p):
+			if x.hex != b.hex and int(g2.board.hexes[x.hex].number) == int(g2.board.hexes[b.hex].number):
+				others += 1
+		g2._produce(int(g2.board.hexes[b.hex].number))
+		var got: int = g2.players[p].stock[b.ware]
+		if g2.players[p].people == "waldlaeufer":
+			_ok(got >= 1, "Waldläufer ernten auch im Sturm")
+		elif others == 0:
+			_ok(got == 0, "Feld im Sturm liefert nichts")
+	# Sturm auf dem Seeweg: die Fahrt fällt aus.
+	var g3 := _game()
+	g3.players[0].routes[9] = {"ships": 1, "home_v": 0, "far_v": 1, "line": [5, 6, 7]}
+	g3.players[0].depots[9] = AGame.empty()
+	g3.players[0].depots[9][2] = 3
+	var sea := -1
+	for hi in g3.board.hexes.size():
+		if not g3.board.hexes[hi].land:
+			sea = hi
+			break
+	g3.players[0].routes[9].line = [sea]
+	g3.storm_hex = sea
+	g3.players[0].stock = AGame.empty()
+	g3._ship(0)
+	_ok(g3.players[0].stock[2] == 0, "Sturm auf dem Seeweg: keine Lieferung")
+	g3.storm_hex = g3.board.market_hex
+	g3._ship(0)
+	_ok(g3.players[0].stock[2] == 3, "ohne Sturm kommt die Ladung an")
+
+
+func _test_trade() -> void:
+	var g := _game()
+	for p in 4:
+		_to_main(g, p)
+		g.players[p].stock = AGame.empty()
+		g.players[p].stock[0] = 4
+		var rate := g.bank_rate(p)
+		_ok(rate == (2 if g.players[p].people == "handelsliga" else 4), "Bankkurs je Volk")
+		_ok(g.bank_trade(p, 0, 1), "Tausch mit der Bank")
+		_ok(g.players[p].stock[0] == 4 - rate and g.players[p].stock[1] == 1, "Tausch zieht den Kurs ab und gibt 1")
+	# Fahrender Händler beim Pasch: zweimal 2:1.
+	var q := 0
+	for p in 4:
+		if g.players[p].people != "handelsliga":
+			q = p
+	g.current = q
+	g.phase = AGame.Phase.ROLL
+	g.roll_with(2, 2)
+	g.players[q].stock = AGame.empty()
+	g.players[q].stock[0] = 8
+	_ok(g.bank_rate(q) == 2, "Pasch: der Fahrende Händler tauscht 2:1")
+	g.bank_trade(q, 0, 1)
+	g.bank_trade(q, 0, 1)
+	_ok(g.bank_rate(q) == 4, "der Händler tauscht nur zweimal")
+
+
+func _test_monument() -> void:
+	var g := _game()
+	for p in 4:
+		_to_main(g, p)
+		g.players[p].stock = AGame.empty()
+		_ok(not g.can_build_monument(p), "ohne Waren kein Monument")
+	var p := 0
+	for i in 4:
+		if g.players[i].people == "waldlaeufer":
+			p = i
+	_to_main(g, p)
+	_rich(g, p)
+	_ok(g.build_monument(p) and g.players[p].monument == 1, "Stufe 1")
+	_ok(not g.can_build_monument(p), "Stufe 2 der Waldläufer braucht Gebäude auf 5 Feldern")
+	# Gebäude auf 5 Feldern herstellen.
+	for hi in g.board.islands[g.players[p].home].hexes:
+		if g.free_slot(p, hi) >= 0:
+			g.slots[hi][g.free_slot(p, hi)] = {"owner": p, "kind": "prod", "level": 1, "ware": g.board.hex_res(hi), "paused": false}
+	_ok(g.need_value(p, "built_hexes") >= 5, "Gebäude auf 5 Feldern")
+	_rich(g, p)
+	_ok(g.build_monument(p), "Stufe 2")
+	_rich(g, p)
+	_ok(g.build_monument(p), "Stufe 3")
+	_ok(g.phase == AGame.Phase.GAME_OVER and g.winner == p, "wer Stufe 3 baut, gewinnt sofort")
+
+
+func _test_bots() -> void:
+	var r := Sim.run_games(12, 3, 4)
+	_ok(r.errors.is_empty(), "12 Partien mit Computern ohne Fehler: " + str(r.errors))
+	_ok(r.finished == 12, "jede Partie hat einen Sieger")
+	var r3 := Sim.run_games(4, 5, 3)
+	_ok(r3.errors.is_empty() and r3.finished == 4, "Partien zu dritt enden")
+	var r2 := Sim.run_games(4, 9, 2)
+	_ok(r2.errors.is_empty() and r2.finished == 4, "Partien zu zweit enden")

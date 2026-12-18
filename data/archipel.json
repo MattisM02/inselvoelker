@@ -1,0 +1,333 @@
+{
+  "_hinweis": "Werte für den Testmodus Archipel (Inselvölker 2.0, Fassung 3). Rohstoffe: wood, brick (Lehm), wool, grain, ore (Stein). Waren: planks (Bretter), tiles (Ziegel), cloth (Tuch), bread (Brot), ashlar (Quader).",
+  "map": {
+    "radius": 9,
+    "home_anchors": [
+      [
+        -3,
+        -4
+      ],
+      [
+        7,
+        -4
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        -7,
+        4
+      ]
+    ],
+    "anchors_by_count": {
+      "2": [
+        0,
+        2
+      ],
+      "3": [
+        0,
+        1,
+        2
+      ],
+      "4": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "home_shape": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        -1,
+        0
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        -1
+      ]
+    ],
+    "home_numbers": [
+      3,
+      4,
+      5,
+      9,
+      10
+    ],
+    "islets": [
+      [
+        2,
+        -4
+      ],
+      [
+        5,
+        0
+      ],
+      [
+        -2,
+        4
+      ],
+      [
+        -5,
+        0
+      ]
+    ],
+    "islet_numbers": [
+      5,
+      9,
+      4,
+      10
+    ],
+    "main_numbers": [
+      6,
+      8,
+      6,
+      8,
+      5,
+      9
+    ]
+  },
+  "homes": {
+    "bergvolk": {
+      "strength": "ore",
+      "missing": "grain"
+    },
+    "waldlaeufer": {
+      "strength": "wood",
+      "missing": "wool"
+    },
+    "handelsliga": {
+      "strength": "grain",
+      "missing": "ore"
+    },
+    "seefahrerbund": {
+      "strength": "wool",
+      "missing": "brick"
+    }
+  },
+  "start": {
+    "stock": {
+      "wood": 3,
+      "brick": 3,
+      "wool": 1,
+      "grain": 2,
+      "ore": 1
+    },
+    "missing_bonus": 2,
+    "free_buildings_per_village": 3,
+    "seat_bonus": [
+      0,
+      1,
+      2,
+      2
+    ]
+  },
+  "costs": {
+    "road": {
+      "wood": 1,
+      "brick": 1
+    },
+    "village": {
+      "wood": 2,
+      "brick": 1,
+      "grain": 1
+    },
+    "prod": {
+      "wood": 1,
+      "brick": 1
+    },
+    "upgrade2": {
+      "tiles": 2,
+      "ore": 1
+    },
+    "upgrade3": {
+      "tiles": 3,
+      "planks": 2
+    },
+    "workshop": {
+      "wood": 2,
+      "ore": 1
+    },
+    "harbor": {
+      "wood": 2,
+      "wool": 1
+    },
+    "ship": {
+      "planks": 2,
+      "cloth": 1
+    },
+    "post": {
+      "wood": 1,
+      "brick": 1
+    }
+  },
+  "rules": {
+    "builds_per_turn": 3,
+    "slots_per_hex": 7,
+    "prod_per_hex": 2,
+    "workshop_in": 2,
+    "workshop_out": 1,
+    "workshop_neighbor_bonus": 1,
+    "level3_neighbor_yield": 1,
+    "fleiss_for_resource": 3,
+    "stock_limit": 12,
+    "depot_limit": 6,
+    "cargo": 4,
+    "range": 4,
+    "storm_range": 2,
+    "bank_rate": 4,
+    "market_rate": 2,
+    "merchant_rate": 2,
+    "merchant_trades": 2,
+    "post_yield": 1,
+    "post_host_bonus": 1,
+    "discovery_bonus": 1,
+    "round_cap": 150
+  },
+  "peoples": {
+    "handelsliga": {
+      "bank_rate": 2,
+      "post_yield": 2
+    },
+    "bergvolk": {
+      "upgrade_discount": {
+        "tiles": 1
+      }
+    },
+    "waldlaeufer": {
+      "storm_proof": true,
+      "prod_per_hex": 3
+    },
+    "seefahrerbund": {
+      "start_harbor": true,
+      "range": 6,
+      "cargo": 6
+    }
+  },
+  "monuments": {
+    "bergvolk": {
+      "name": "Bergfried",
+      "stages": [
+        {
+          "cost": {
+            "tiles": 4,
+            "ashlar": 2
+          }
+        },
+        {
+          "cost": {
+            "ashlar": 5,
+            "planks": 3
+          },
+          "need": {
+            "level3": 1
+          }
+        },
+        {
+          "cost": {
+            "ashlar": 10,
+            "bread": 3
+          }
+        }
+      ]
+    },
+    "waldlaeufer": {
+      "name": "Baumhalle",
+      "stages": [
+        {
+          "cost": {
+            "planks": 7
+          }
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "cloth": 6
+          },
+          "need": {
+            "built_hexes": 5
+          }
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "bread": 5,
+            "ashlar": 3
+          }
+        }
+      ]
+    },
+    "handelsliga": {
+      "name": "Großes Kontor",
+      "stages": [
+        {
+          "cost": {
+            "planks": 5,
+            "tiles": 4
+          }
+        },
+        {
+          "cost": {
+            "planks": 2,
+            "tiles": 2,
+            "cloth": 3,
+            "bread": 2
+          },
+          "need": {
+            "main_village": 1
+          }
+        },
+        {
+          "cost": {
+            "planks": 3,
+            "tiles": 3,
+            "cloth": 3,
+            "bread": 3,
+            "ashlar": 3
+          }
+        }
+      ]
+    },
+    "seefahrerbund": {
+      "name": "Leuchtturm",
+      "stages": [
+        {
+          "cost": {
+            "tiles": 4,
+            "planks": 3
+          }
+        },
+        {
+          "cost": {
+            "cloth": 6,
+            "planks": 5
+          },
+          "need": {
+            "harbor_islands": 3
+          }
+        },
+        {
+          "cost": {
+            "ashlar": 9,
+            "cloth": 6
+          },
+          "need": {
+            "routes": 2
+          }
+        }
+      ]
+    }
+  }
+}
