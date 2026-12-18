@@ -9,6 +9,7 @@ const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const SteamLayer = preload("res://scripts/platform/steam.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
+const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
@@ -233,11 +234,17 @@ func _show_lobby() -> void:
 	var lobby = Lobby.new()
 	lobby.theme = UiTheme.make_theme()
 	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": settings.board, "speed": settings.bot_speed}
+	var archipel := str(_plan.get("mode", "")) == "archipel"
+	if archipel:
+		lobby.board_note = "Archipel (Test): Heimatinseln, Seewege, Monument"
 	_lobby_layer.add_child(lobby)
 	if not _plan.is_empty():
 		lobby.apply_plan(int(_plan.get("controllers", 1)), int(_plan.get("players", 1)), int(_plan.get("device", InputRouter.KEYBOARD)))
 	lobby.start_requested.connect(func(seats: Array, options: Dictionary):
 		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
+		if archipel:
+			options["mode"] = "archipel"
+			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
 		settings.bot_speed = str(options.get("speed", settings.bot_speed))
 		if settings_path != "":
@@ -278,6 +285,10 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	# Option „Rohstoffe offen“ gilt für jede neue Partie (Lobby, Testpartie, Zu zweit).
 	if not options.has("open_res"):
 		options["open_res"] = bool(settings.get("open_res", true))
+	if str(options.get("mode", "")) == "archipel":
+		# Testmodus Archipel: eigener Bildschirm, belegt keinen Speicherplatz des heutigen Spiels.
+		_launch(seats, options, 0)
+		return
 	if not SaveSlots.enabled():
 		_launch(seats, options, 0)
 		return
@@ -305,7 +316,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = GameScreen.new()
+	_game = AScreen.new() if str(options.get("mode", "")) == "archipel" else GameScreen.new()
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)

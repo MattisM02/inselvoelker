@@ -82,6 +82,8 @@ var _editor_seat := -1
 var _editor_device := 0
 
 var _cards: Array = []
+## Ersetzt die Zeile der Brettgröße (Testmodus Archipel: dort gibt es nur eine Karte).
+var board_note := ""
 var _board_label: Label
 var _option_label: Label
 var _hint_label: Label
@@ -1216,6 +1218,8 @@ func _footer_kind() -> String:
 
 ## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen".
 func _board_text() -> String:
+	if board_note != "":
+		return board_note
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
