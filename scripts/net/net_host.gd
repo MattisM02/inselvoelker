@@ -1,0 +1,346 @@
+extends RefCounted
+## Host eines Online-Spiels: führt die echte Partie (Regelkern) und ist allein maßgeblich.
+## Gäste schicken nur Wünsche; jeder Wunsch wird geprüft (NetRules) und sonst verworfen. Nach jeder
+## Änderung bekommt jeder Gast die Ereignisse und den Zustand aus seiner Sicht (NetView).
+## Ein Gast, dessen Verbindung abreißt, behält seinen Platz und kommt mit seiner Kennung zurück.
+
+const Game = preload("res://scripts/core/game.gd")
+const NetLink = preload("res://scripts/net/net_link.gd")
+const NetProto = preload("res://scripts/net/net_proto.gd")
+const NetRules = preload("res://scripts/net/net_rules.gd")
+const NetView = preload("res://scripts/net/net_view.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
+
+## Neuer Gast in der Lobby / Gast weg (Lobby: Platz frei; Partie: Platz bleibt reserviert) / Gast wieder da.
+signal guest_joined(gid: int)
+signal guest_left(gid: int, why: String)
+signal guest_back(gid: int)
+## Gast hat in der Lobby Volk oder „bereit“ geändert.
+signal guest_lobby(gid: int)
+## Ein Wunsch eines Gastes wurde ausgeführt: Platz, Aktion, Ereignisse [[Art, Daten], …].
+signal remote_action(seat: int, action: String, events: Array)
+
+## Antworten des Bildschirms auf „Darf der Wunsch jetzt ausgeführt werden?“ (gate).
+enum Gate { APPLY, HOLD, REJECT, TAKEN }
+const MAX_GUESTS := 7
+## So viele Wünsche darf ein Gast höchstens offen haben; so lange wartet ein Wunsch auf den Bildschirm.
+const MAX_QUEUE := 16
+const HOLD_MS := 20000
+
+var link := NetLink.new()
+## gid -> {name, token, peer (-1 = getrennt), seat (-1 = Lobby), people, ready}
+var guests := {}
+var state := "lobby"
+var game = null
+var open_res := true
+## Was jeder Gast zum Partiestart erfährt: {seats: [{people, name, bot, level}], options}.
+var info := {}
+## (Platz, Aktion) -> Gate: der Spielbildschirm bestimmt, wann ein Wunsch drankommt (Animationen, Würfel).
+var gate := Callable()
+var max_guests := MAX_GUESTS
+var _gid_of_peer := {}
+var _next_gid := 1
+var _events: Array = []
+var _queue: Array = []
+var _last_hash := 0
+var _n := 0
+
+
+func _init() -> void:
+	link.peer_left.connect(_on_peer_left)
+	link.received.connect(_on_received)
+
+
+func start(port: int, secret: PackedByteArray, bind := "*") -> int:
+	return link.start_host(port, secret, bind)
+
+
+func close() -> void:
+	_detach_game()
+	link.close()
+	guests.clear()
+	_gid_of_peer.clear()
+	_queue.clear()
+	state = "lobby"
+
+
+func poll() -> void:
+	link.poll()
+	_process_queue()
+	flush()
+
+
+# --- Gäste ------------------------------------------------------------------------
+
+func gid_of_seat(seat: int) -> int:
+	for gid in guests:
+		if int(guests[gid].seat) == seat:
+			return gid
+	return -1
+
+
+func is_online(gid: int) -> bool:
+	return guests.has(gid) and int(guests[gid].peer) >= 0
+
+
+func _send(gid: int, msg: Dictionary) -> void:
+	if is_online(gid):
+		link.send(int(guests[gid].peer), msg)
+
+
+func broadcast(msg: Dictionary) -> void:
+	for gid in guests:
+		_send(gid, msg)
+
+
+## Gast entfernen (Lobby: „Platz räumen“; Partie: Platz wird frei für einen Computer).
+func kick(gid: int, why: String) -> void:
+	if not guests.has(gid):
+		return
+	var peer := int(guests[gid].peer)
+	guests.erase(gid)
+	_drop_queue(gid)
+	if peer >= 0:
+		_gid_of_peer.erase(peer)
+		link.kick(peer, why)
+
+
+func _drop_queue(gid: int) -> void:
+	_queue = _queue.filter(func(q): return int(q.gid) != gid)
+
+
+func _on_peer_left(peer: int, why: String) -> void:
+	if not _gid_of_peer.has(peer):
+		return
+	var gid: int = _gid_of_peer[peer]
+	_gid_of_peer.erase(peer)
+	if not guests.has(gid) or int(guests[gid].peer) != peer:
+		return
+	guests[gid].peer = -1
+	_drop_queue(gid)
+	if state == "lobby":
+		guests.erase(gid)
+	guest_left.emit(gid, why)
+
+
+func _on_received(peer: int, msg: Dictionary) -> void:
+	match str(msg.t):
+		"join":
+			_join(peer, msg)
+		"lobby":
+			var gid: int = _gid_of_peer.get(peer, -1)
+			if gid >= 0 and state == "lobby":
+				guests[gid].people = str(msg.get("people", ""))
+				guests[gid].ready = bool(msg.get("ready", false))
+				guest_lobby.emit(gid)
+		"act":
+			var gid: int = _gid_of_peer.get(peer, -1)
+			if gid < 0 or state != "game" or game == null:
+				link.send(peer, {"t": "rej", "id": int(msg.id), "err": "Es läuft keine Partie."})
+				return
+			var open := 0
+			for q in _queue:
+				if int(q.gid) == gid:
+					open += 1
+			if open >= MAX_QUEUE:
+				kick(gid, "Zu viele offene Aktionen.")
+				guest_left.emit(gid, "Zu viele offene Aktionen.")
+				return
+			_queue.append({"gid": gid, "id": int(msg.id), "a": str(msg.a), "args": msg.args, "t": Time.get_ticks_msec()})
+		"ping":
+			link.send(peer, {"t": "pong", "n": int(msg.get("n", 0))})
+		"bye":
+			var gid: int = _gid_of_peer.get(peer, -1)
+			if gid >= 0:
+				# Ausdrücklich gegangen: in der Lobby wie getrennt; in der Partie bleibt der Platz reserviert.
+				link.kick(peer, "")
+
+
+func _join(peer: int, msg: Dictionary) -> void:
+	if _gid_of_peer.has(peer):
+		return
+	if int(msg.v) != NetProto.VERSION:
+		link.kick(peer, NetLink.WHY_VERSION)
+		return
+	var token := str(msg.get("token", ""))
+	var gid := -1
+	if token != "":
+		for g in guests:
+			if str(guests[g].token) == token:
+				gid = g
+	var back := gid >= 0
+	if back:
+		# Wiederverbinden: derselbe Gast auf demselben Platz; eine alte Verbindung wird ersetzt.
+		var old := int(guests[gid].peer)
+		if old >= 0 and old != peer:
+			_gid_of_peer.erase(old)
+			link.kick(old, "Von einem anderen Gerät neu verbunden.")
+	elif state != "lobby":
+		link.kick(peer, "Die Partie läuft schon.")
+		return
+	elif guests.size() >= max_guests:
+		link.kick(peer, "Die Lobby ist voll.")
+		return
+	else:
+		gid = _next_gid
+		_next_gid += 1
+		var name := PlayerNames.clean(str(msg.get("name", "")))
+		guests[gid] = {"name": name if name != "" else "Gast %d" % gid, "seat": -1, "people": "", "ready": false,
+			"token": Crypto.new().generate_random_bytes(16).hex_encode()}
+	guests[gid].peer = peer
+	_gid_of_peer[peer] = gid
+	link.send(peer, {"t": "welcome", "gid": gid, "token": str(guests[gid].token), "name": str(guests[gid].name)})
+	if back:
+		if state == "game" and game != null:
+			_send_init(gid)
+		guest_back.emit(gid)
+	else:
+		guest_joined.emit(gid)
+
+
+# --- Partie -----------------------------------------------------------------------
+
+## Partie beginnen: seat_of_gid {gid: Platz}; game_info siehe info. Jeder Gast bekommt seine Sicht.
+func begin_game(g, seat_of_gid: Dictionary, game_info: Dictionary, res_open := true) -> void:
+	_detach_game()
+	game = g
+	info = game_info.duplicate(true)
+	open_res = res_open
+	state = "game"
+	for gid in guests:
+		guests[gid].seat = int(seat_of_gid.get(gid, -1))
+	game.event.connect(_on_event)
+	_events.clear()
+	_queue.clear()
+	_last_hash = _snap().hash()
+	for gid in guests:
+		_send_init(gid)
+
+
+## Partie vorbei oder abgebrochen: zurück in die Lobby (Gäste bleiben verbunden).
+func end_game(note := "") -> void:
+	_detach_game()
+	state = "lobby"
+	for gid in guests.keys():
+		if not is_online(gid):
+			guests.erase(gid)
+		else:
+			guests[gid].seat = -1
+			guests[gid].ready = false
+	broadcast({"t": "end", "note": note})
+
+
+func _detach_game() -> void:
+	if game != null and game.event.is_connected(_on_event):
+		game.event.disconnect(_on_event)
+	game = null
+	_events.clear()
+
+
+func _snap() -> Dictionary:
+	var d: Dictionary = game.snapshot()
+	d["undo"] = game.undo_kind()
+	return d
+
+
+func _send_init(gid: int) -> void:
+	var seat := int(guests[gid].seat)
+	var full: Dictionary = NetView.full_for(game, seat, open_res)
+	full["undo"] = game.undo_kind()
+	_send(gid, {"t": "init", "seat": seat, "info": info, "state": full, "n": _n, "open_res": open_res})
+
+
+func _on_event(kind: String, data: Dictionary) -> void:
+	_events.append([kind, data.duplicate(true), _snap()])
+
+
+## Würfel fliegen: Augen an alle Gäste (die Animation läuft überall, gewertet wird bei der Landung am Host).
+func send_dice(seat: int, d1: int, d2: int) -> void:
+	broadcast({"t": "dice", "p": seat, "d": [d1, d2]})
+
+
+## Kurzer Hinweis an alle Gäste (z. B. „Anna ist getrennt – der Computer übernimmt“).
+func send_note(text: String, data := {}) -> void:
+	broadcast({"t": "note", "text": text, "data": data})
+
+
+## Angesammelte Ereignisse und den Zustand an alle Gäste schicken (jedem seine Sicht). re_gid/re_id:
+## Antwort auf den Wunsch dieses Gastes. Ohne Änderung und ohne Antwort passiert nichts.
+func flush(re_gid := -1, re_id := -1) -> void:
+	if game == null:
+		return
+	var fin := _snap()
+	var h := fin.hash()
+	if _events.is_empty() and h == _last_hash and re_gid < 0:
+		return
+	_last_hash = h
+	_n += 1
+	for gid in guests:
+		if not is_online(gid):
+			continue
+		var seat := int(guests[gid].seat)
+		var states: Array = []
+		var index := {}
+		var evs: Array = []
+		for e in _events:
+			evs.append([e[0], NetView.event_for(e[0], e[1], seat, open_res), _state_index(e[2], seat, states, index)])
+		var msg := {"t": "ev", "n": _n, "ev": evs, "fin": _state_index(fin, seat, states, index), "st": states}
+		if gid == re_gid:
+			msg["re"] = re_id
+		_send(gid, msg)
+	_events.clear()
+
+
+## Gleiche Zustände nur einmal je Nachricht verschicken.
+func _state_index(snap: Dictionary, seat: int, states: Array, index: Dictionary) -> int:
+	var h := snap.hash()
+	if not index.has(h):
+		index[h] = states.size()
+		states.append(NetView.state_for(snap, seat, open_res))
+	return index[h]
+
+
+func _reject(gid: int, id: int, err: String) -> void:
+	_send(gid, {"t": "rej", "id": id, "err": err})
+
+
+func _process_queue() -> void:
+	if game == null or _queue.is_empty():
+		return
+	var held := {}
+	var rest: Array = []
+	var now := Time.get_ticks_msec()
+	for q in _queue:
+		var gid := int(q.gid)
+		if not guests.has(gid) or game == null:
+			continue
+		if held.has(gid):
+			rest.append(q)
+			continue
+		var seat := int(guests[gid].seat)
+		var verdict: int = gate.call(seat, str(q.a)) if gate.is_valid() else Gate.APPLY
+		if verdict == Gate.HOLD and NetRules.may(game, seat, str(q.a)) != "":
+			verdict = Gate.APPLY  # ohnehin nicht erlaubt: gleich ablehnen statt warten
+		match verdict:
+			Gate.HOLD:
+				if now - int(q.t) > HOLD_MS:
+					_reject(gid, int(q.id), "Zeit abgelaufen – bitte noch einmal.")
+				else:
+					held[gid] = true
+					rest.append(q)
+			Gate.REJECT:
+				_reject(gid, int(q.id), "Das geht gerade nicht.")
+			Gate.TAKEN:
+				pass
+			_:
+				flush()
+				var r: Dictionary = NetRules.apply(game, seat, str(q.a), q.args)
+				if r.ok:
+					var evs: Array = _events.map(func(e): return [e[0], e[1]])
+					flush(gid, int(q.id))
+					remote_action.emit(seat, str(q.a), evs)
+				else:
+					# Ein abgelehnter Wunsch ändert fast nie etwas; tut er es doch (geplatzter Handel), geht es an alle.
+					_reject(gid, int(q.id), str(r.err))
+					flush()
+	_queue = rest

@@ -11,7 +11,8 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 - 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller.
 - Darstellung: Kamera mit 62° Neigung. Die Insel liegt im Wasser. Die Aktionen des Zugs stehen in einer Aktionsleiste am unteren Bildrand.
 - Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.
-- Computergegner mit Schwierigkeitsstufen (Leicht, Mittel, Schwer) sind Teil von Version 1 (Mattis 17.12.2026). Online nur über Steam Remote Play Together, kein eigener Netzcode.
+- Computergegner mit Schwierigkeitsstufen (Leicht, Mittel, Schwer) sind Teil von Version 1 (Mattis 17.12.2026).
+- Online (Mattis 18.12.2026, hebt die alte Regel „Online nur über Steam Remote Play Together, kein eigener Netzcode“ auf: „Baue es trotzdem ein und mache es besser und sicherer als die Steam-Verbindung.“): eigenes Online-Spiel für den klassischen Modus. Der Host führt die Partie und prüft jede Aktion; Gäste schicken nur Wünsche und sehen nur, was sie sehen dürfen (keine fremden Entwicklungskarten, kein Zufall im Voraus). Verschlüsselte Verbindung mit Einladungscode, kein eigener oder kostenpflichtiger Server. Archipel online folgt später. Aufbau, Sicherheit und Stand: docs/online.md.
 - Mittel spielt Wächter aus und kauft Entwicklungskarten, sobald ihm höchstens 2 Wächter zur Stärksten Wache fehlen. Schwer nutzt je Volk eigene Planwerte (`scripts/ai/planner.gd`, PEOPLE), damit bei vier Schweren jedes Volk 22–28 % gewinnt.
 
 ## Spielregeln

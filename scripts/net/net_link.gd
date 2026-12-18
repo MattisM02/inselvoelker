@@ -7,6 +7,7 @@ extends RefCounted
 
 const NetCrypto = preload("res://scripts/net/net_crypto.gd")
 const NetProto = preload("res://scripts/net/net_proto.gd")
+const NetTransport = preload("res://scripts/net/net_transport.gd")
 
 ## Host: ein Gast hat sich mit dem richtigen Code ausgewiesen.
 signal peer_ready(id: int)
@@ -39,6 +40,9 @@ const WHY_BAD_CODE := "Der Code passt nicht zu diesem Spiel (abgelaufen oder fal
 const WHY_BUSY := "Der Host nimmt gerade keine Anmeldung an – gleich noch einmal versuchen."
 
 var is_host := false
+## Ratenlimit (Tests mit Computern auf beiden Seiten spielen schneller als jeder Mensch und heben es an).
+var rate_burst := RATE_BURST
+var rate_per_sec := RATE_PER_SEC
 var _conn: ENetConnection
 var _master: PackedByteArray
 ## Host: id -> {peer, state ("hello", "auth", "ready"), session, since, tokens, stamp, ip}
@@ -61,13 +65,10 @@ func is_open() -> bool:
 ## Host starten. Liefert OK oder einen Fehler (Port belegt).
 func start_host(port: int, secret: PackedByteArray, bind := "*") -> int:
 	close()
-	var crypto := Crypto.new()
-	var key := crypto.generate_rsa(2048)
-	var cert := crypto.generate_self_signed_certificate(key, "CN=inselvoelker,O=Inselvoelker,C=DE")
 	_conn = ENetConnection.new()
 	var err := _conn.create_host_bound(bind, port, MAX_PEERS, 1)
 	if err == OK:
-		err = _conn.dtls_server_setup(TLSOptions.server(key, cert))
+		err = _conn.dtls_server_setup(TLSOptions.server(NetTransport.key(), NetTransport.cert()))
 	if err != OK:
 		_conn = null
 		return err
@@ -79,15 +80,12 @@ func start_host(port: int, secret: PackedByteArray, bind := "*") -> int:
 ## Als Gast verbinden; das Ergebnis kommt als link_up oder link_down.
 func start_client(ip: String, port: int, secret: PackedByteArray) -> int:
 	close()
-	var crypto := Crypto.new()
-	# Das Zertifikat des Hosts ist selbst signiert und wird nicht geprüft (client_unsafe); Godot verlangt
-	# dafür trotzdem irgendeine Kette. Echtheit und Vertraulichkeit sichert die Sitzung aus dem Einladungscode.
-	var key := crypto.generate_rsa(2048)
-	var dummy := crypto.generate_self_signed_certificate(key, "CN=inselvoelker-gast,O=Inselvoelker,C=DE")
+	# Das Transport-Zertifikat ist für alle gleich (net_transport.gd): DTLS verschlüsselt den Datenstrom,
+	# Echtheit und Vertraulichkeit gegenüber dem richtigen Host sichert die Sitzung aus dem Einladungscode.
 	_conn = ENetConnection.new()
 	var err := _conn.create_host(1, 1)
 	if err == OK:
-		err = _conn.dtls_client_setup("inselvoelker", TLSOptions.client_unsafe(dummy))
+		err = _conn.dtls_client_setup("inselvoelker", TLSOptions.client_unsafe(NetTransport.cert()))
 	if err != OK:
 		_conn = null
 		return err
@@ -230,7 +228,7 @@ func _host_event(ev: Array) -> void:
 				return
 			peer.set_timeout(32, 4000, 12000)
 			_peers[_next_id] = {"peer": peer, "state": "hello", "session": null, "since": Time.get_ticks_msec(),
-				"tokens": RATE_BURST, "stamp": Time.get_ticks_msec(), "ip": ip}
+				"tokens": rate_burst, "stamp": Time.get_ticks_msec(), "ip": ip}
 			_next_id += 1
 		ENetConnection.EVENT_DISCONNECT:
 			var id := _id_of(peer)
@@ -251,7 +249,7 @@ func _host_event(ev: Array) -> void:
 func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 	# Ratenlimit (Eimer mit Marken): wer dauerhaft zu viel schickt, fliegt raus.
 	var now := Time.get_ticks_msec()
-	rec.tokens = minf(RATE_BURST, float(rec.tokens) + float(now - int(rec.stamp)) * RATE_PER_SEC / 1000.0) - 1.0
+	rec.tokens = minf(rate_burst, float(rec.tokens) + float(now - int(rec.stamp)) * rate_per_sec / 1000.0) - 1.0
 	rec.stamp = now
 	if float(rec.tokens) < 0.0:
 		kick(id, "Zu viele Nachrichten.")

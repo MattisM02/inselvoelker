@@ -1,0 +1,244 @@
+extends RefCounted
+## Gast eines Online-Spiels: verbindet sich mit dem Einladungscode, hält den Spiegel der Partie (NetGame)
+## und reicht die Nachrichten des Hosts weiter. Nachrichten des Hosts werden auf ihre Form geprüft, bevor
+## sie den Spiegel ändern; eine unpassende Nachricht trennt die Verbindung.
+
+const Game = preload("res://scripts/core/game.gd")
+const NetGame = preload("res://scripts/net/net_game.gd")
+const NetLink = preload("res://scripts/net/net_link.gd")
+const NetProto = preload("res://scripts/net/net_proto.gd")
+const NetCode = preload("res://scripts/net/net_code.gd")
+const SaveGame = preload("res://scripts/core/save_game.gd")
+const PlayerState = preload("res://scripts/core/player_state.gd")
+
+## In der Lobby angekommen (auch nach dem Wiederverbinden).
+signal joined
+## Verbindung gescheitert oder beendet.
+signal closed(why: String)
+## Lobby-Stand vom Host.
+signal lobby(data: Dictionary)
+## Partie beginnt oder wurde nach dem Wiederverbinden neu geladen: game, seat und info sind gesetzt.
+signal started
+## Partie vorbei oder abgebrochen: zurück in die Lobby.
+signal ended(note: String)
+## Würfel fliegen (Platz, Augen).
+signal dice(seat: int, d: Array)
+## Wunsch abgelehnt.
+signal rejected(id: int, err: String)
+## Neue Schritte warten in inbox (nur ohne auto_apply).
+signal inbox_changed
+signal note(text: String, data: Dictionary)
+## Ein Schritt des Hosts wurde angewandt (msg.re = Nummer des eigenen Wunschs, falls es die Antwort darauf ist).
+signal applied(msg: Dictionary)
+
+const BALANCE := "res://data/balance.json"
+
+var link := NetLink.new()
+var game: NetGame = null
+var seat := -1
+var gid := -1
+var token := ""
+var player_name := ""
+var info := {}
+var open_res := true
+## Schritte des Hosts, die noch nicht angewandt sind ({ev, st, fin, re}).
+var inbox: Array = []
+## Schritte sofort anwenden (Tests, ohne Bildschirm). Der Spielbildschirm holt sie selbst ab (Animationen).
+var auto_apply := true
+var _code := {}
+var _next_id := 1
+var _up := false
+
+
+func _init() -> void:
+	link.link_up.connect(_on_up)
+	link.link_down.connect(_on_down)
+	link.received.connect(_on_received)
+
+
+## Mit einem Einladungscode beitreten. Liefert "" oder gleich einen Fehler (Tippfehler im Code).
+func join(code_text: String, name: String) -> String:
+	var c: Dictionary = NetCode.decode(code_text)
+	if not c.ok:
+		return str(c.err)
+	_code = c
+	player_name = name
+	token = ""
+	return _connect()
+
+
+## Nach einem Abbruch mit derselben Kennung zurück auf den eigenen Platz.
+func rejoin() -> String:
+	if _code.is_empty():
+		return "Kein Code."
+	return _connect()
+
+
+func _connect() -> String:
+	_up = false
+	inbox.clear()
+	if link.start_client(str(_code.ip), int(_code.port), _code.secret) != OK:
+		return NetLink.WHY_UNREACHABLE
+	return ""
+
+
+func is_up() -> bool:
+	return _up
+
+
+func close() -> void:
+	if _up:
+		link.send(0, {"t": "bye"})
+	_up = false
+	link.close()
+
+
+func poll() -> void:
+	link.poll()
+
+
+## Aktionswunsch an den Host. Liefert die Nummer des Wunschs oder -1 ohne Verbindung.
+func request(a: String, args: Array) -> int:
+	if not _up:
+		return -1
+	var id := _next_id
+	_next_id += 1
+	return id if link.send(0, {"t": "act", "id": id, "a": a, "args": args}) else -1
+
+
+func send_lobby(people: String, ready: bool) -> void:
+	if _up:
+		link.send(0, {"t": "lobby", "people": people, "ready": ready})
+
+
+func _on_up() -> void:
+	link.send(0, {"t": "join", "v": NetProto.VERSION, "name": player_name, "token": token})
+
+
+func _on_down(why: String) -> void:
+	_up = false
+	closed.emit(why)
+
+
+func _fatal(why: String) -> void:
+	_up = false
+	link.close()
+	closed.emit(why)
+
+
+func _on_received(_id: int, msg: Dictionary) -> void:
+	match str(msg.t):
+		"welcome":
+			if not msg.get("token") is String or not msg.get("gid") is int:
+				_fatal("Ungültige Nachricht vom Host.")
+				return
+			token = msg.token
+			gid = msg.gid
+			player_name = str(msg.get("name", player_name))
+			_up = true
+			joined.emit()
+		"lobby":
+			lobby.emit(msg)
+		"init":
+			var err := _init_game(msg)
+			if err != "":
+				_fatal(err)
+				return
+			inbox.clear()
+			started.emit()
+		"ev":
+			if game == null or not _batch_ok(msg):
+				_fatal("Ungültige Nachricht vom Host.")
+				return
+			inbox.append(msg)
+			if auto_apply:
+				while not inbox.is_empty():
+					if not apply_batch(inbox.pop_front()):
+						return
+			else:
+				inbox_changed.emit()
+		"dice":
+			var d = msg.get("d")
+			if d is Array and d.size() == 2 and d[0] is int and d[1] is int and msg.get("p") is int:
+				dice.emit(int(msg.p), [clampi(d[0], 1, 6), clampi(d[1], 1, 6)])
+		"rej":
+			rejected.emit(int(msg.get("id", -1)) if msg.get("id") is int else -1, str(msg.get("err", "")))
+		"end":
+			game = null
+			inbox.clear()
+			ended.emit(str(msg.get("note", "")))
+		"note":
+			var data = msg.get("data", {})
+			note.emit(str(msg.get("text", "")), data if data is Dictionary else {})
+
+
+func _batch_ok(msg: Dictionary) -> bool:
+	var st = msg.get("st")
+	var ev = msg.get("ev")
+	if not st is Array or not ev is Array or not msg.get("fin") is int or msg.fin < 0 or msg.fin >= st.size():
+		return false
+	for s in st:
+		if not s is Dictionary:
+			return false
+	for e in ev:
+		if not e is Array or e.size() != 3 or not e[0] is String or not e[1] is Dictionary or not e[2] is int \
+				or e[2] < 0 or e[2] >= st.size():
+			return false
+	return true
+
+
+## Einen Schritt des Hosts anwenden: je Ereignis erst der Zustand zu diesem Zeitpunkt, dann das Ereignis
+## (Anzeige und Ton sehen genau, was sie lokal sähen); am Ende der Endzustand.
+func apply_batch(msg: Dictionary) -> bool:
+	if game == null:
+		return false
+	for e in msg.ev:
+		if not game.apply_state(msg.st[e[2]]):
+			_fatal("Ungültiger Spielzustand vom Host.")
+			return false
+		game.emit_event(e[0], e[1])
+	if not game.apply_state(msg.st[msg.fin]):
+		_fatal("Ungültiger Spielzustand vom Host.")
+		return false
+	applied.emit(msg)
+	return true
+
+
+## Spiegel der Partie aus dem Anfangszustand bauen (Brett, Spieler, Zustand). "" oder Fehler.
+func _init_game(msg: Dictionary) -> String:
+	var st = msg.get("state")
+	var inf = msg.get("info")
+	if not st is Dictionary or not inf is Dictionary or not msg.get("seat") is int:
+		return "Ungültige Nachricht vom Host."
+	var opts = inf.get("options", {})
+	var seats = inf.get("seats", [])
+	if not opts is Dictionary or not seats is Array or not st.get("players") is Array or not st.get("board") is Dictionary:
+		return "Ungültige Nachricht vom Host."
+	var n: int = st.players.size()
+	if n < 2 or n > 8 or seats.size() != n or msg.seat < -1 or msg.seat >= n:
+		return "Ungültige Nachricht vom Host."
+	var cfg: Dictionary = Game.load_config(BALANCE, str(opts.get("board", "standard")))
+	if cfg.is_empty():
+		return "Konfiguration fehlerhaft."
+	var g := NetGame.new()
+	g.cfg = cfg
+	var err: String = SaveGame._restore_board(g.board, st.board)
+	if err != "":
+		return err
+	for i in n:
+		g.players.append(PlayerState.new())
+	if not g.apply_state(st):
+		return "Ungültiger Spielzustand vom Host."
+	for i in n:
+		var p = g.players[i]
+		if int(p.index) != i or not cfg.get("peoples", {}).has(p.people_id):
+			return "Ungültiger Spielzustand vom Host."
+		p.people = Game.people_for(cfg, p.people_id, n, {"name": "Spieler %d" % (i + 1)})
+	if g.active < 0 or g.active >= n:
+		return "Ungültiger Spielzustand vom Host."
+	g.send_request = request
+	game = g
+	seat = msg.seat
+	info = inf
+	open_res = bool(msg.get("open_res", true))
+	return ""

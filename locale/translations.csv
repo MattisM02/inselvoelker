@@ -800,8 +800,8 @@ Pause / Start,Pause / start
 Nach oben,Up
 Nach unten,Down
 "Sprache, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, UI size, text size and color-blindness aids."
-"Grafik …","Graphics …"
-"Grafik","Graphics"
+Grafik …,Graphics …
+Grafik,Graphics
 "Fenstermodus, Auflösung, Grafikqualität, Kantenglättung, VSync und Bildratenlimit.","Window mode, resolution, graphics quality, anti-aliasing, VSync and frame rate limit."
 Tastatur frei belegen. Controller-Tasten bleiben fest.,Rebind the keyboard freely. Controller buttons stay fixed.
 Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.,Larger text in menus and in the game. Applies from the next screen.
@@ -1096,3 +1096,41 @@ So geht Archipel,How Archipelago works
 %d:1 für %s,%d:1 for %s
 Dein Dorf am Handelshafen tauscht %s.,Your village at the trade harbour trades %s.
 Ein Dorf am Handelshafen der Hauptinsel tauscht %s.,A village at the main island's trade harbour trades %s.
+Kein Code.,No code.
+Ungültige Nachricht vom Host.,Invalid message from the host.
+Ungültiger Spielzustand vom Host.,Invalid game state from the host.
+Der Code hat %d Zeichen.,The code has %d characters.
+Der Code stimmt nicht – bitte Tippfehler prüfen.,The code is not right – please check for typos.
+Keine Verbindung zum Host.,No connection to the host.
+Online nicht möglich.,Not possible online.
+Es läuft keine Partie.,No game is running.
+Zu viele offene Aktionen.,Too many pending actions.
+Von einem anderen Gerät neu verbunden.,Reconnected from another device.
+Die Partie läuft schon.,The game is already running.
+Die Lobby ist voll.,The lobby is full.
+Gast %d,Guest %d
+Zeit abgelaufen – bitte noch einmal.,Timed out – please try again.
+Die Verbindung wurde getrennt.,The connection was lost.
+Der Host ist nicht erreichbar.,The host cannot be reached.
+Host und Gast haben verschiedene Spielversionen.,Host and guest have different game versions.
+Der Code passt nicht zu diesem Spiel (abgelaufen oder falsch).,The code does not match this game (expired or wrong).
+Der Host nimmt gerade keine Anmeldung an – gleich noch einmal versuchen.,The host is not accepting sign-ins right now – try again in a moment.
+Zu viele Nachrichten.,Too many messages.
+Nachricht zu groß.,Message too large.
+Ungültige Nachricht.,Invalid message.
+Unlesbare Nachricht,Unreadable message
+Anmeldung fehlt,Sign-in missing
+Ungültige Nachricht (%s).,Invalid message (%s).
+Version fehlt,Version missing
+Name ungültig,Invalid name
+Kennung ungültig,Invalid ID
+Volk ungültig,Invalid people
+Bereit ungültig,Invalid ready state
+Nummer fehlt,Number missing
+Aktion fehlt,Action missing
+Ping ungültig,Invalid ping
+Unbekannte Nachricht,Unknown message
+Unbekannte Aktion,Unknown action
+Ungültige Angaben,Invalid details
+Du bist gerade nicht dran.,It is not your turn.
+Die Partie ist vorbei.,The game is over.
