@@ -2,6 +2,8 @@
 
 18.12.2026 · Antwort auf Mattis: „Ich möchte den Aspekt von Skalieren und systematischer Produktion noch mehr einbringen.“ Ergänzt [inselvoelker_2_0.md](inselvoelker_2_0.md). Nur Konzept; alle Zahlen sind ungetestete Startwerte.
 
+**Stand nach Fassung 2 des Konzepts (zwei Ebenen):** Produktionsketten, Gebäudestufen, Kurze Wege, Engpass-Anzeige, Meilensteine und Prestige gelten weiter, jetzt im Baufeld jedes Felds. Die Abschnitte über Seewege, Frachter und die größere Heimatinsel gehören zur gestrichenen Archipel-Variante. Bei den Kosten gilt die Tabelle im Hauptdokument.
+
 ## Die Idee in vier Sätzen
 
 Aus Rohstoffen werden in Werkstätten Waren, und erst aus Waren entstehen Schiffe, Ausbauten und das Wahrzeichen. Was einmal gebaut ist, läuft in jedem Zug von selbst. Jede Gebäudestufe verdoppelt die Menge, und Seewege bringen die Waren fremder Inseln mit begrenztem Laderaum nach Hause. Der Spieler baut und verbindet; das Rechnen übernimmt das Spiel.
