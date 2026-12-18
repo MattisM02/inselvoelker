@@ -1134,3 +1134,28 @@ Unbekannte Aktion,Unknown action
 Ungültige Angaben,Invalid details
 Du bist gerade nicht dran.,It is not your turn.
 Die Partie ist vorbei.,The game is over.
+Verbinde …,Connecting …
+Die Online-Partie folgt im nächsten Schritt.,The online game follows in the next step.
+Befehl ungültig,Invalid command
+Inselvoelker,Inselvoelker
+Einfügen,Paste
+Verbinden,Connect
+Online beitreten,Join online
+Einladungscode vom Host eingeben:,Enter the host's invite code:
+In der Zwischenablage ist kein Code.,There is no code in the clipboard.
+%s ist beigetreten.,%s joined.
+%s hat die Lobby verlassen.,%s left the lobby.
+Alle bereit – der Host startet,All ready – the host starts
+Lobby verlassen,Leave lobby
+Online,Online
+Wählt noch …,Still choosing …
+Online spielen,Play online
+Online hosten,Host online
+Taste,Key
+Online-Lobby,Online lobby
+Verbunden. Volk wählen und bereit melden – der Host startet die Partie.,Connected. Choose a people and ready up – the host starts the game.
+Einladungscode:  %s,Invite code:  %s
+Kopiert. Gilt im selben WLAN – die Freigabe für das Internet wird gerade versucht …,Copied. Works on the same Wi-Fi – trying to open the port for the internet …
+Kopiert. Gilt über das Internet. Für Mitspieler im selben WLAN: %s,Copied. Works over the internet. For players on the same Wi-Fi: %s
+Internet: erst im Router Port %d (UDP) an %s weiterleiten. Im selben WLAN: %s,Internet: first forward port %d (UDP) to %s in your router. Same Wi-Fi: %s
+"Kopiert. Gilt im selben WLAN. Für das Internet: im Router Port %d (UDP) an %s weiterleiten, dann neu hosten.","Copied. Works on the same Wi-Fi. For the internet: forward port %d (UDP) to %s in your router, then host again."

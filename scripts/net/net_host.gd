@@ -15,8 +15,8 @@ const PlayerNames = preload("res://scripts/core/player_names.gd")
 signal guest_joined(gid: int)
 signal guest_left(gid: int, why: String)
 signal guest_back(gid: int)
-## Gast hat in der Lobby Volk oder „bereit“ geändert.
-signal guest_lobby(gid: int)
+## Befehl eines Gastes in der Lobby (left, right, accept, back, pick mit Volk v).
+signal guest_lobby(gid: int, cmd: String, v: int)
 ## Ein Wunsch eines Gastes wurde ausgeführt: Platz, Aktion, Ereignisse [[Art, Daten], …].
 signal remote_action(seat: int, action: String, events: Array)
 
@@ -130,9 +130,7 @@ func _on_received(peer: int, msg: Dictionary) -> void:
 		"lobby":
 			var gid: int = _gid_of_peer.get(peer, -1)
 			if gid >= 0 and state == "lobby":
-				guests[gid].people = str(msg.get("people", ""))
-				guests[gid].ready = bool(msg.get("ready", false))
-				guest_lobby.emit(gid)
+				guest_lobby.emit(gid, str(msg.cmd), int(msg.get("v", 0)))
 		"act":
 			var gid: int = _gid_of_peer.get(peer, -1)
 			if gid < 0 or state != "game" or game == null:
@@ -185,7 +183,7 @@ func _join(peer: int, msg: Dictionary) -> void:
 		gid = _next_gid
 		_next_gid += 1
 		var name := PlayerNames.clean(str(msg.get("name", "")))
-		guests[gid] = {"name": name if name != "" else "Gast %d" % gid, "seat": -1, "people": "", "ready": false,
+		guests[gid] = {"name": name if name != "" else "Gast %d" % gid, "seat": -1,
 			"token": Crypto.new().generate_random_bytes(16).hex_encode()}
 	guests[gid].peer = peer
 	_gid_of_peer[peer] = gid
@@ -226,7 +224,6 @@ func end_game(note := "") -> void:
 			guests.erase(gid)
 		else:
 			guests[gid].seat = -1
-			guests[gid].ready = false
 	broadcast({"t": "end", "note": note})
 
 

@@ -26,6 +26,8 @@ signal start_requested(seats: Array, options: Dictionary)
 signal back_requested
 ## F9: Testpartie mit diesem Gerät und Volk ("" = zufällig) starten.
 signal test_requested(device: int, people: String)
+## Online-Host: Der Stand der Lobby hat sich geändert (an die Gäste schicken: net_state()).
+signal net_changed
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
@@ -44,6 +46,8 @@ const MIN_SEATS := 3
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 ## Gerätenummer eines Computerplatzes (wie GameScreen.BOT_DEVICE).
 const BOT_DEVICE := -10
+## Online: Geräte-Nummern ab hier abwärts sind Mitspieler an anderen Rechnern.
+const NET_DEVICE := -100
 const Bot := preload("res://scripts/ai/bot.gd")
 const HINT_SECONDS := 3.0
 ## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
@@ -60,6 +64,14 @@ var _people_ids: Array = []
 # Jeder Platz: {"device": int, "idx": int (Index in _people_ids), "locked": bool, "bot": bool}
 # Computer zusätzlich: "level" (Bot.LEVELS) und, solange er eingestellt wird, "edit_by" (Gerät).
 var _seats: Array = []
+## Online: "" = lokales Spiel, "host" = Gäste sitzen als eigene Plätze dabei (Gerät NET_DEVICE - Gast-Nummer),
+## "guest" = Spiegel der Lobby des Hosts; Eingaben gehen als Befehl an den Host (net_send).
+var net_role := ""
+## Gast: schickt (Befehl, Zahl) an den Host. Befehle: left, right, accept, back, pick (Zahl = Volk).
+var net_send := Callable()
+## Gast: eigene Nummer beim Host und das Gerät, mit dem er beigetreten ist.
+var net_gid := -1
+var net_device := KEYBOARD
 var _hold_to_show := false
 ## Vorgaben: {"hold_to_show": bool, "board": Preset, "speed": Tempo}. Vor dem Einfügen setzen.
 var defaults: Dictionary = {}
@@ -84,6 +96,8 @@ var _editor_device := 0
 var _cards: Array = []
 ## Ersetzt die Zeile der Brettgröße (Testmodus Archipel: dort gibt es nur eine Karte).
 var board_note := ""
+## Überschrift; online liegt an ihrer Stelle die Tafel mit dem Einladungscode (online_banner.gd).
+var title_label: Label
 var _board_label: Label
 var _option_label: Label
 var _hint_label: Label
@@ -139,7 +153,165 @@ func get_seats() -> Array:
 			"name": "" if s.get("bot", false) else seat_name(out.size())})
 		if s.get("bot", false):
 			out[-1]["level"] = str(s.get("level", Bot.DEFAULT_LEVEL))
+		elif int(s.device) <= NET_DEVICE:
+			out[-1]["net"] = NET_DEVICE - int(s.device)
 	return out
+
+
+# --- Online ----------------------------------------------------------------------
+
+func _is_net(device: int) -> bool:
+	return device <= NET_DEVICE
+
+
+## Geräteart für Tastenbilder und Gerätebild; Mitspieler an anderen Rechnern: "online".
+func _kind(device: int) -> String:
+	return "online" if _is_net(device) else InputRouter.device_kind(device)
+
+
+func _net_seat(gid: int) -> int:
+	for i in _seats.size():
+		if int(_seats[i].device) == NET_DEVICE - gid:
+			return i
+	return -1
+
+
+## Menschen an diesem Rechner.
+func local_humans() -> int:
+	var n := 0
+	for s in _seats:
+		if not s.get("bot", false) and not _is_net(int(s.device)):
+			n += 1
+	return n
+
+
+## Host: Gast setzt sich dazu. Ist alles voll, macht der zuletzt geholte Computer Platz. false = kein Platz.
+func net_add(gid: int, guest_name: String) -> bool:
+	if _net_seat(gid) >= 0:
+		return true
+	if _seats.size() >= MAX_SEATS and not remove_bot():
+		return false
+	_join_one(NET_DEVICE - gid)
+	_seats[-1]["name"] = guest_name
+	_show_hint("%s ist beigetreten." % guest_name)
+	_refresh()
+	return true
+
+
+## Host: Gast ist weg, sein Platz wird frei.
+func net_remove(gid: int) -> void:
+	var i := _net_seat(gid)
+	if i < 0:
+		return
+	var who := seat_name(i)
+	close_detail(i)
+	_seats.remove_at(i)
+	_cancel_countdown()
+	_show_hint("%s hat die Lobby verlassen." % who)
+	Audio.play("leave", -4.0)
+	_refresh()
+
+
+## Host: Befehl eines Gastes. Ein Gast steuert nur seinen eigenen Platz (Volk, bereit).
+func net_cmd(gid: int, cmd: String, value := 0) -> void:
+	var seat := _net_seat(gid)
+	if seat < 0 or _started:
+		return
+	match cmd:
+		"left", "right", "accept":
+			handle_pressed(NET_DEVICE - gid, StringName(cmd))
+		"back":
+			if _seats[seat].locked:
+				handle_pressed(NET_DEVICE - gid, &"back")
+		"pick":
+			if not _seats[seat].locked and value >= 0 and value < _people_ids.size() and not _blocked_for(value, seat):
+				_seats[seat].idx = value
+				_bump(seat)
+				_refresh()
+
+
+## Host: Stand der Lobby für die Gäste (nur einfache Daten).
+func net_state() -> Dictionary:
+	var seats: Array = []
+	for i in _seats.size():
+		var st: Dictionary = _seats[i]
+		var bot: bool = st.get("bot", false)
+		seats.append({"i": int(st.idx), "l": bool(st.locked), "b": bot, "lv": str(st.get("level", "")),
+			"n": seat_name(i), "g": -1 if bot else (NET_DEVICE - int(st.device) if _is_net(int(st.device)) else 0)})
+	return {"seats": seats, "board": _board_idx, "speed": speed, "cancel": auto_cancelled}
+
+
+## Gast: Stand der Lobby vom Host übernehmen. Ungültiges wird ausgelassen.
+func net_apply(d: Dictionary) -> void:
+	var list = d.get("seats")
+	if not list is Array or _people_ids.is_empty():
+		return
+	var seats: Array = []
+	for e in list:
+		if seats.size() >= MAX_SEATS or not e is Dictionary or not e.get("i") is int or not e.get("g") is int:
+			continue
+		if e.i < 0 or e.i >= _people_ids.size():
+			continue
+		var bot := bool(e.get("b", false))
+		var st := {"idx": int(e.i), "locked": bool(e.get("l", false)), "name": PlayerNames.clean(str(e.get("n", "")))}
+		if bot:
+			st["bot"] = true
+			st["device"] = BOT_DEVICE
+			var lv := str(e.get("lv", ""))
+			st["level"] = lv if Bot.is_level(lv) else Bot.DEFAULT_LEVEL
+			st["locked"] = true
+		else:
+			st["device"] = net_device if int(e.g) == net_gid else NET_DEVICE - maxi(int(e.g), 0)
+		seats.append(st)
+	var was := _seats.size()
+	_seats = seats
+	if d.get("board") is int and _board_valid(d.board):
+		_board_idx = d.board
+	if Settings.speed_index(str(d.get("speed", speed))) >= 0:
+		speed = str(d.get("speed", speed))
+	auto_cancelled = bool(d.get("cancel", false))
+	if _seats.size() > was:
+		Audio.play("join", -6.0)
+	_refresh()
+
+
+## Gast: Eingaben gehen an den Host; nur die Völker-Tafel blättert hier.
+func _guest_pressed(cmd: StringName) -> void:
+	var seat := _net_seat_mine()
+	if seat >= 0 and seat < _cards.size() and _cards[seat].detail.visible:
+		if cmd == &"accept":
+			if net_send.is_valid():
+				net_send.call("pick", int(_cards[seat].detail_idx))
+			close_detail(seat)
+			Audio.play("ui_confirm", -6.0)
+		else:
+			_detail_input(seat, cmd)
+		_refresh()
+		return
+	match cmd:
+		&"left", &"right", &"accept":
+			if net_send.is_valid():
+				net_send.call(String(cmd), 0)
+			Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
+		&"back":
+			if seat >= 0 and _seats[seat].locked:
+				if net_send.is_valid():
+					net_send.call("back", 0)
+				Audio.play("ui_back", -6.0)
+			else:
+				Audio.play("ui_back", -6.0)
+				back_requested.emit()
+		&"y", &"info":
+			if seat >= 0:
+				open_detail(seat)
+				_refresh()
+
+
+func _net_seat_mine() -> int:
+	for i in _seats.size():
+		if not _seats[i].get("bot", false) and not _is_net(int(_seats[i].device)):
+			return i
+	return -1
 
 
 func get_options() -> Dictionary:
@@ -462,6 +634,9 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		if device == _editor_device:
 			_editor.handle(cmd)
 		return
+	if net_role == "guest":
+		_guest_pressed(cmd)
+		return
 	# Offene Völker-Tafel dieses Geräts bekommt alle Tasten.
 	for k in mini(_cards.size(), _seats.size()):
 		if _cards[k].detail.visible and int(_cards[k].detail_dev) == device:
@@ -474,7 +649,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		if cmd in JOIN_CMDS or (device == KEYBOARD and cmd != &"back"):
 			_join(device)
 		elif cmd == &"back":
-			if human_count() == 0:
+			if human_count() == 0 or (net_role == "host" and local_humans() == 0 and not _is_net(device)):
 				_seats.clear()
 				Audio.play("ui_back", -6.0)
 				back_requested.emit()
@@ -585,7 +760,7 @@ func handle_pointer(pos: Vector2) -> void:
 
 ## Taste ohne Befehl (Stickdruck, Home …): ein freies Gerät tritt bei.
 func _on_any_button(device: int) -> void:
-	if not is_visible_in_tree() or _people_ids.is_empty() or _started or _editor != null:
+	if not is_visible_in_tree() or _people_ids.is_empty() or _started or _editor != null or net_role == "guest":
 		return
 	for s in _seats:
 		if s.device == device:
@@ -666,7 +841,7 @@ func _join_one(device: int) -> void:
 	_seats.append({"device": device, "idx": max(idx, 0), "locked": false})
 	var n := _seats.size() - 1
 	Audio.play("join", -2.0, Audio.JOIN_PITCH[n % Audio.JOIN_PITCH.size()])
-	if device != KEYBOARD:
+	if device >= 0:
 		Input.start_joy_vibration(device, 0.3, 0.5, 0.08)
 	_pop(n, 0.9)
 
@@ -848,7 +1023,7 @@ func _process(delta: float) -> void:
 			countdown = COUNTDOWN
 		countdown -= delta
 		_bar.value = clampf(1.0 - countdown / COUNTDOWN, 0.0, 1.0)
-		if countdown <= 0.0:
+		if countdown <= 0.0 and net_role != "guest":
 			_try_start()
 	else:
 		countdown = -1.0
@@ -891,7 +1066,8 @@ func _build_ui() -> void:
 	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
-	root.add_child(UITheme.title_label("Wer spielt mit?", 36))
+	title_label = UITheme.title_label("Wer spielt mit?", 36)
+	root.add_child(title_label)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -1158,7 +1334,7 @@ func _refresh() -> void:
 		if s.locked:
 			ready_n += 1
 	if all_ready() and auto_cancelled:
-		_bar_label.text = "Alle bereit – Start drücken"
+		_bar_label.text = "Alle bereit – der Host startet" if net_role == "guest" else "Alle bereit – Start drücken"
 		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
 	elif all_ready():
 		_bar_label.text = "Los geht's!"
@@ -1172,13 +1348,15 @@ func _refresh() -> void:
 		_bar_label.text = "%d von %d bereit" % [ready_n, _seats.size()]
 		_bar_label.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_refresh_footer()
+	if net_role == "host":
+		net_changed.emit()
 
 
 ## Fußzeile mit Tastenbildern; Geräteart des ersten Platzes (sonst Tastatur/erstes Gamepad).
 func _refresh_footer() -> void:
 	var kind := _footer_kind()
-	var can_bot := human_count() > 0 and _seats.size() < MAX_SEATS
-	var has_bot := human_count() < _seats.size()
+	var can_bot := human_count() > 0 and _seats.size() < MAX_SEATS and net_role != "guest"
+	var has_bot := human_count() < _seats.size() and net_role != "guest"
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < MIN_SEATS]
@@ -1196,6 +1374,8 @@ func _refresh_footer() -> void:
 		pairs = [[&"y", "Völker-Infos"]]
 		if human_count() > 0 and _humans_ready() and _seats.size() < MIN_SEATS:
 			pairs.push_front([&"start", "Mit Computern starten"])
+	if net_role == "guest":
+		pairs = [[&"y", "Völker-Infos"], [&"back", "Lobby verlassen"]]
 	if can_bot:
 		pairs.append([&"x", "+ Computer"])
 	if has_bot:
@@ -1210,8 +1390,9 @@ func _refresh_footer() -> void:
 
 
 func _footer_kind() -> String:
-	if _host_seat() >= 0:
-		return InputRouter.device_kind(_seats[_host_seat()].device)
+	for st in _seats:
+		if not st.get("bot", false) and not _is_net(int(st.device)):
+			return InputRouter.device_kind(st.device)
 	var pads := InputRouter.connected_joypads()
 	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
 
@@ -1239,6 +1420,8 @@ func _refresh_card(i: int) -> void:
 		c.device_icon.queue_redraw()
 		c.badge.modulate.a = 0.0
 		c.empty.visible = true
+		# Gast: Freie Plätze vergibt der Host (kein „Taste drücken“).
+		c.join_box.visible = net_role != "guest"
 		c.info.visible = false
 		close_detail(i)
 		c.keys.modulate.a = 0.0
@@ -1253,7 +1436,7 @@ func _refresh_card(i: int) -> void:
 	var locked: bool = seat.locked
 	var taken := not locked and _locked_by_other(idx, i)
 	var is_bot: bool = seat.get("bot", false)
-	var kind := "bot" if is_bot else InputRouter.device_kind(seat.device)
+	var kind := "bot" if is_bot else _kind(int(seat.device))
 
 	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert (UI-Kit, Messing-Beschläge).
 	var style := UITheme.frame_box(col if locked else Color(col, 0.75), UITheme.WOOD.lerp(col, 0.18 if locked else 0.06), 5 if locked else 3, 12, Vector2(16, 12))
@@ -1261,7 +1444,7 @@ func _refresh_card(i: int) -> void:
 	UITheme.studs(c.panel)
 	c.title.modulate = Color.WHITE
 	c.title.text = seat_name(i)
-	c.device.text = ("Stufe: %s" % Bot.level_name(str(seat.get("level", Bot.DEFAULT_LEVEL)))) if is_bot else ControllerType.display_name(kind)
+	c.device.text = ("Stufe: %s" % Bot.level_name(str(seat.get("level", Bot.DEFAULT_LEVEL)))) if is_bot else ("Online" if kind == "online" else ControllerType.display_name(kind))
 	c.kind = kind
 	c.device_icon.queue_redraw()
 	c.empty.visible = false
@@ -1311,6 +1494,8 @@ func _refresh_card(i: int) -> void:
 			c.keys.add_child(_key_pair(editor_kind, &"back", "Entfernen", UITheme.PARCHMENT_DIM))
 		elif is_bot:
 			c.keys.add_child(_label("Computergegner", 20, UITheme.GOLD))
+		elif kind == "online":
+			c.keys.add_child(_label("Bereit" if locked else "Wählt noch …", 20, UITheme.GOLD if locked else UITheme.PARCHMENT_DIM))
 		elif locked:
 			c.keys.add_child(_key_pair(kind, &"back", "Ändern", UITheme.PARCHMENT_DIM))
 		elif taken:
@@ -1318,7 +1503,8 @@ func _refresh_card(i: int) -> void:
 		else:
 			c.keys.add_child(_key_pair(kind, &"accept", "Bereit", UITheme.PARCHMENT))
 			c.keys.add_child(_key_pair(kind, &"back", "Verlassen", UITheme.PARCHMENT_DIM))
-			c.keys.add_child(_key_pair(kind, &"up", "Name", UITheme.PARCHMENT_DIM))
+			if net_role != "guest":
+				c.keys.add_child(_key_pair(kind, &"up", "Name", UITheme.PARCHMENT_DIM))
 			c.keys.add_child(_key_pair(kind, &"y", "Infos", UITheme.PARCHMENT_DIM))
 
 
@@ -1349,6 +1535,15 @@ func _draw_device(c: Dictionary) -> void:
 			ci.draw_rect(r, ink, false, 2.0)
 			ci.draw_circle(Vector2(r.position.x + r.size.x * 0.3, r.get_center().y), 2.5, ink)
 			ci.draw_circle(Vector2(r.position.x + r.size.x * 0.7, r.get_center().y), 2.5, ink)
+		"online":
+			# Kleine Weltkugel: Mitspieler an einem anderen Rechner.
+			var mid := s * 0.5
+			var rad := minf(s.x, s.y) * 0.5 - 2.0
+			ci.draw_circle(mid, rad, body)
+			ci.draw_arc(mid, rad, 0.0, TAU, 24, ink, 2.0, true)
+			ci.draw_line(mid - Vector2(rad, 0), mid + Vector2(rad, 0), ink, 1.5, true)
+			ci.draw_arc(mid, rad * 0.5, -PI * 0.5, PI * 0.5, 12, ink, 1.5, true)
+			ci.draw_arc(mid, rad * 0.5, PI * 0.5, PI * 1.5, 12, ink, 1.5, true)
 		"keyboard":
 			var r := Rect2(1, 4, s.x - 2, s.y - 8)
 			ci.draw_rect(r, body)

@@ -9,7 +9,7 @@ Steam Remote Play Together funktioniert weiterhin (docs/steam.md); das eigene On
 | Schritt | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Netzwerkschicht, Protokoll, Regelprüfung am Host, Tests | fertig |
-| 2 | Hauptmenü und Lobby („Online hosten“, „Online beitreten“) | offen |
+| 2 | Hauptmenü und Lobby („Online hosten“, „Online beitreten“) | fertig (Menüpunkt noch versteckt, bis Schritt 3 steht; zum Ansehen mit `-- --online` starten) |
 | 3 | Ganzer Spielablauf mit Animationen bei allen | offen |
 | 4 | Wiederverbinden im Spiel, Computer als Vertretung, Feinschliff | offen |
 
@@ -46,6 +46,28 @@ Gewählt: **ENet über DTLS** (in Godot eingebaut), direkt von Gast zu Host, **o
 Folge der Wahl: Der Host muss von außen erreichbar sein. Das Spiel versucht die Portfreigabe automatisch
 (UPnP, Schritt 2) und zeigt sonst, was zu tun ist (Port 24680, UDP, im Router freigeben). Im selben WLAN
 oder LAN geht es immer ohne Freigabe.
+
+### Erreichbarkeit des Hosts (`scripts/net/online_session.gd`)
+
+Beim Hosten läuft im Hintergrund:
+
+1. **UPnP:** Das Spiel bittet den Router, den Port freizugeben, und fragt ihn nach der öffentlichen Adresse.
+   Klappt das, gilt der Code sofort über das Internet. Beim Schließen der Lobby wird die Freigabe entfernt.
+2. **Klappt UPnP nicht:** Das Spiel erfragt nur noch die öffentliche Adresse – eine einzelne STUN-Anfrage an
+   einen kostenlosen öffentlichen Server (`stun.l.google.com`), ohne Spieldaten. Die Tafel in der Lobby sagt
+   dann, was zu tun ist: im Router Port 24680 (UDP) an diesen Rechner weiterleiten; danach gilt der Code.
+3. **Immer:** ein zweiter Code für Mitspieler im selben WLAN/LAN, der ohne jede Freigabe geht.
+
+Die Tafel steht in der Lobby an Stelle der Überschrift; der Code liegt gleich in der Zwischenablage.
+Ist der erste Port belegt (zwei Hosts an einem Rechner), nimmt das Spiel den nächsten freien (bis 24687).
+
+### Lobby
+
+Die gewohnte Lobby (`scripts/ui/lobby.gd`): Beim Host sitzen Gäste als eigene Plätze („Online“) zwischen
+lokalen Spielern und Computern. Ein Gast sieht dieselbe Lobby als Spiegel; seine Eingaben gehen als Befehl
+an den Host (`left`, `right`, `accept`, `back`, `pick`) und gelten nur für seinen eigenen Platz. Computer
+holen, Brett, Tempo und Start bleiben beim Host. Sind alle Plätze voll, macht ein Computer einem Gast Platz.
+Ein Rechner eines Gastes stellt einen Spieler; mehrere lokale Spieler sitzen beim Host.
 
 ## Der Einladungscode
 
@@ -100,10 +122,15 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/net/net_host.gd` | Host: Gäste, Plätze, Ereignisse verteilen, Wiederverbinden |
 | `scripts/net/net_game.gd` | Partie beim Gast: Spiegel, jede Aktion wird zum Wunsch |
 | `scripts/net/net_client.gd` | Gast: verbinden, Spiegel aktuell halten |
+| `scripts/net/online_session.gd` | Sitzung von Lobby bis Ende: Portfreigabe, Codes, Lobby-Abgleich |
+| `scripts/ui/code_entry.gd` | Code-Eingabe (Controller, Maus, Tastatur, Einfügen) |
+| `scripts/ui/online_banner.gd` | Tafel mit Code und Erreichbarkeit in der Lobby |
 
 ## Tests
 
 `godot --headless --audio-driver Dummy --path . -s res://tests/net_test.gd`
+
+`godot --headless --audio-driver Dummy --path . res://tests/online_test.tscn` (Menü, Code-Eingabe, Lobby mit echtem Hauptprogramm)
 
 Host und Gast laufen über echte, verschlüsselte Verbindungen auf 127.0.0.1:
 

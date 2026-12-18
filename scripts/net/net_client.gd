@@ -106,9 +106,9 @@ func request(a: String, args: Array) -> int:
 	return id if link.send(0, {"t": "act", "id": id, "a": a, "args": args}) else -1
 
 
-func send_lobby(people: String, ready: bool) -> void:
+func send_lobby(cmd: String, v := 0) -> void:
 	if _up:
-		link.send(0, {"t": "lobby", "people": people, "ready": ready})
+		link.send(0, {"t": "lobby", "cmd": cmd, "v": v})
 
 
 func _on_up() -> void:
