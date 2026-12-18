@@ -37,6 +37,7 @@ const WHY_CLOSED := "Die Verbindung wurde getrennt."
 const WHY_UNREACHABLE := "Der Host ist nicht erreichbar."
 const WHY_VERSION := "Host und Gast haben verschiedene Spielversionen."
 const WHY_BAD_CODE := "Der Code passt nicht zu diesem Spiel (abgelaufen oder falsch)."
+const WHY_HOST_GONE := "Der Host hat das Spiel beendet."
 const WHY_BUSY := "Der Host nimmt gerade keine Anmeldung an – gleich noch einmal versuchen."
 
 var is_host := false
@@ -100,6 +101,16 @@ func start_client(ip: String, port: int, secret: PackedByteArray) -> int:
 	_since = Time.get_ticks_msec()
 	_down_sent = false
 	return OK
+
+
+## Host: allen Verbundenen den Grund sagen, bevor die Verbindung endet (sonst versuchen Gäste es weiter).
+func farewell(why: String) -> void:
+	if _conn == null:
+		return
+	for id in _peers:
+		if _peers[id].state == "ready":
+			send(id, {"t": "kick", "why": why})
+	_conn.flush()
 
 
 func close() -> void:

@@ -428,8 +428,10 @@ func save_now() -> String:
 		return "Speichern nicht möglich."
 	var plain: Array = []
 	for i in seats.size():
-		plain.append({"people": str(seats[i].people), "bot": is_cpu(i), "name": "" if is_cpu(i) else game.players[i].player_name})
-		if is_cpu(i):
+		# Ein Platz, den der Computer nur vertritt (Gast getrennt), bleibt im Spielstand ein Mensch.
+		var cpu := is_cpu(i) and not bool(seats[i].get("away", false))
+		plain.append({"people": str(seats[i].people), "bot": cpu, "name": "" if cpu else game.players[i].player_name})
+		if cpu:
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
 	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted}
 	if bot != null:
@@ -524,6 +526,7 @@ func start_net(seat_list: Array, opts: Dictionary, client) -> void:
 	Audio.attach(game)
 	achievements = Achievements.Tracker.new(game, func(i): return not is_bot(i), opts)
 	client.rejected.connect(_net_rejected)
+	client.note.connect(_net_note)
 	# Mitten in eine laufende Partie (Wiederverbinden): keine Vorstellung mehr.
 	_intro_done = game.phase != P.START_ROLL
 	_begin()
@@ -700,6 +703,57 @@ func _net_roll_ready() -> bool:
 	return false
 
 
+## Host: Der Gast an Platz p ist getrennt. Der Platz bleibt seiner; bis er zurück ist, spielt der Computer.
+func net_away(p: int) -> void:
+	if not is_remote(p) or game == null:
+		return
+	seats[p]["net"] = false
+	seats[p]["bot"] = true
+	seats[p]["away"] = true
+	seats[p].erase("back")
+	if bot == null:
+		bot = Bot.new(int(game.turn_number) * 31 + 7, Bot.load_weights())
+	bot.set_levels_from_seats(seats)
+	if hud != null:
+		hud.toast("%s ist getrennt – der Computer übernimmt." % _name(p), 4.0)
+	if mode == "net" or (mode == "rolling" and mode_player == p):
+		_advance()
+
+
+## Host: Der Gast ist wieder da. Er übernimmt, sobald der laufende Schritt des Computers fertig ist.
+func net_back(p: int) -> void:
+	if p < 0 or p >= seats.size() or not bool(seats[p].get("away", false)):
+		return
+	seats[p]["back"] = true
+	if hud != null:
+		hud.toast("%s ist wieder da." % _name(p), 3.0)
+	if mode in ["widget", "board", "cover", "offer", "net"]:
+		_net_returns()
+
+
+func _net_returns() -> void:
+	for s in seats:
+		if bool(s.get("back", false)):
+			s.erase("back")
+			s.erase("away")
+			s["bot"] = false
+			s["net"] = true
+
+
+## Gast: Hinweis des Hosts (jemand ist getrennt oder wieder da).
+func _net_note(text: String, _data: Dictionary) -> void:
+	if hud != null and text != "":
+		hud.toast(text, 4.0)
+
+
+## Gast: Die Verbindung ist abgerissen; die Sitzung versucht es von selbst weiter.
+func net_reconnecting() -> void:
+	if hud == null:
+		return
+	hud.set_prompt("Verbindung verloren – neuer Versuch läuft …")
+	hud.toast("Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.", 8.0)
+
+
 func _net_rejected(_id: int, err: String) -> void:
 	if hud == null or game == null:
 		return
@@ -858,6 +912,7 @@ func _advance() -> void:
 		return
 	if _flight != null:
 		_end_flight()
+	_net_returns()
 	_clear_interaction()
 	if not _lost_seats.is_empty():
 		_show_lost()

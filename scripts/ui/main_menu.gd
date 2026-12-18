@@ -92,7 +92,7 @@ var _items: Array = []
 static var force_dev := false
 static var force_release := false
 ## „Online spielen“ im Hauptmenü zeigen.
-static var online_enabled := false
+static var online_enabled := true
 
 
 static func dev_mode() -> bool:

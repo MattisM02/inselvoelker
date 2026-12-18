@@ -23,6 +23,8 @@ func _ready() -> void:
 	_clear()
 	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
 	load("res://scripts/core/player_names.gd").path = ""
+	# Diese Prüfung zählt die Einträge des Hauptmenüs ohne „Online spielen“ (das prüft online_test).
+	load("res://scripts/ui/main_menu.gd").online_enabled = false
 	await test_save_continue_to_win()
 	await test_overwrite_and_broken()
 	await test_duo_after_load()

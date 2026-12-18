@@ -79,6 +79,8 @@ var _expected_hash := ""
 
 func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	# Zufallstasten sollen keinen Host im Netz öffnen; das Online-Spiel prüfen online_test und online_game_test.
+	load("res://scripts/ui/main_menu.gd").online_enabled = false
 	var input_seed := 1
 	var game_seed := -1
 	for a in OS.get_cmdline_user_args():

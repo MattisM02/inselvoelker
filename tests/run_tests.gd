@@ -5078,7 +5078,7 @@ func test_menu_release() -> void:
 	var rel: Array = ids.call()
 	for gone in ["continue", "quick", "duo", "credits", "play"]:
 		check(not (gone in rel), "Hauptmenü ohne „%s“" % gone)
-	eq(rel.filter(func(i): return i != "load"), ["new", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, (Spiel laden,) Anleitung, Optionen | Spiel beenden")
+	eq(rel.filter(func(i): return i != "load"), ["new", "online", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, Online spielen, (Spiel laden,) Anleitung, Optionen | Spiel beenden")
 
 
 func test_credits() -> void:

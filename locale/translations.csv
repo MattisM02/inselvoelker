@@ -1160,3 +1160,8 @@ Kopiert. Gilt über das Internet. Für Mitspieler im selben WLAN: %s,Copied. Wor
 Internet: erst im Router Port %d (UDP) an %s weiterleiten. Im selben WLAN: %s,Internet: first forward port %d (UDP) to %s in your router. Same Wi-Fi: %s
 "Kopiert. Gilt im selben WLAN. Für das Internet: im Router Port %d (UDP) an %s weiterleiten, dann neu hosten.","Copied. Works on the same Wi-Fi. For the internet: forward port %d (UDP) to %s in your router, then host again."
 Warten auf den Mitspieler … · +: Pause,Waiting for the other player … · +: Pause
+%s ist getrennt – der Computer übernimmt.,%s is disconnected – the computer takes over.
+%s ist wieder da.,%s is back.
+Verbindung verloren – neuer Versuch läuft …,Connection lost – trying again …
+"Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.","Connection lost. The game is reconnecting, your seat stays reserved."
+Der Host hat das Spiel beendet.,The host has ended the game.
