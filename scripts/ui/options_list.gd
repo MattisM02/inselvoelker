@@ -16,10 +16,11 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 ## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
-const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "yield_table", "keys", "display", "back"]
+const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "yield_table", "keys", "graphics", "display", "back"]
+## Zeilen der Unterseite „Grafik“ (Mattis 18.12.): Fenster, Auflösung, Qualität und Bildrate an einem Ort.
+const GRAPHICS_ROWS: Array = ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
-const DISPLAY_ROWS: Array = ["language", "window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "ui_scale", "text_size",
-	"piece_symbols", "reduce_motion", "back"]
+const DISPLAY_ROWS: Array = ["language", "ui_scale", "text_size", "piece_symbols", "reduce_motion", "back"]
 ## Befehle der Unterseite „Tastenbelegung“ (Reihenfolge der Zeilen).
 const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &"up", &"down", &"left", &"right",
 	&"lb", &"rb", &"lt", &"rt"]
@@ -39,6 +40,7 @@ const LABELS := {
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
 	"yield_table": "Ertragstafel",
 	"language": "Sprache / Language",
+	"graphics": "Grafik …",
 	"display": "Anzeige, Sprache, Barrierefreiheit …",
 	"keys": "Tastenbelegung …",
 	"text_size": "Schriftgröße",
@@ -80,7 +82,8 @@ const HINTS := {
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
 	"yield_table": ["Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.", "A oder Links/Rechts: wechseln"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
-	"display": ["Sprache, Fenster, Auflösung, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
+	"graphics": ["Fenstermodus, Auflösung, Grafikqualität, Kantenglättung, VSync und Bildratenlimit.", "A: öffnen"],
+	"display": ["Sprache, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
 	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
 	"text_size": ["Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.", "Links/Rechts: kleiner / größer"],
 	"piece_symbols": ["Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.", "A oder Links/Rechts: an / aus"],
@@ -116,7 +119,7 @@ var _first := 0
 var _shown := MAX_VISIBLE
 ## Befehl, für den gerade eine neue Taste abgefragt wird (&"" = keiner).
 var _capturing: StringName = &""
-## Aktuelle Seite: "main", "display" oder "keys".
+## Aktuelle Seite: "main", "graphics", "display" oder "keys".
 var page := "main"
 ## Zeilen dieser Liste; mit show_credits kommen „Erfolge & Statistik“ und „Mitwirkende“ vor „Zurück“ dazu (Hauptmenü).
 var rows: Array = ROWS.duplicate()
@@ -201,7 +204,9 @@ func setup(current: Dictionary) -> void:
 
 
 func _set_rows() -> void:
-	if page == "display":
+	if page == "graphics":
+		rows = GRAPHICS_ROWS.duplicate()
+	elif page == "display":
 		rows = DISPLAY_ROWS.duplicate()
 	elif page == "keys":
 		rows = KEY_CMDS.map(func(c): return "key_" + String(c))
@@ -220,7 +225,7 @@ func _open_page(p: String) -> void:
 	_index = 0 if p != "main" else maxi(0, rows.find(_from_page))
 	_first = 0
 	if _title != null:
-		_title.text = {"display": "Anzeige und Sprache", "keys": "Tastenbelegung"}.get(p, "Optionen")
+		_title.text = {"graphics": "Grafik", "display": "Anzeige und Sprache", "keys": "Tastenbelegung"}.get(p, "Optionen")
 
 
 ## Von welcher Unterseite zurück: dort steht dann die Auswahl.
@@ -254,7 +259,7 @@ func handle(cmd: StringName) -> void:
 		&"right":
 			_change(1)
 		&"accept":
-			if current_row() in ["display", "keys"]:
+			if current_row() in ["graphics", "display", "keys"]:
 				_open_page(current_row())
 				_render()
 				return
