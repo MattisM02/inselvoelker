@@ -13,6 +13,7 @@ const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
+const ABuild = preload("res://scripts/archipel/a_build.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
@@ -44,7 +45,7 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
-## "roll", "dice", "yield", "pick", "main", "bot", "over"
+## "roll", "dice", "yield", "pick", "slot", "list", "main", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -64,6 +65,20 @@ var _throwing: Array = []
 var _over_buttons: Array = []
 var _over_index := 0
 var _over_panel: Control
+var builder: ABuild
+var _list_pick := Callable()
+var _list_back := Callable()
+var _slot_hex := -1
+var _slot_ids: Array = []
+var _slot_i := 0
+var _slot_ghost := Callable()
+## Feld-Ansicht: Kamera fährt auf ein Feld (-1 = Kartenansicht).
+var _field_hex := -1
+var _cam_p := Vector3.ZERO
+var _cam_t := Vector3.ZERO
+var _goal_p := Vector3.ZERO
+var _goal_t := Vector3.ZERO
+var _zoom_before := -1.0
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -115,6 +130,7 @@ func _begin() -> void:
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names)
+	builder = ABuild.new(self)
 	game.event.connect(_on_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
@@ -218,7 +234,10 @@ func _refresh() -> void:
 	extras.sync()
 	hud.refresh()
 	var who := player_name(game.current)
-	hud.set_top(tr("Runde %d  ·  Am Zug: %s") % [game.round_no + 1, who])
+	if game.phase == AGame.Phase.MAIN and not is_bot(game.current):
+		hud.set_top(tr("Runde %d  ·  Am Zug: %s  ·  Bauaktionen: %d") % [game.round_no + 1, who, game.builds_left])
+	else:
+		hud.set_top(tr("Runde %d  ·  Am Zug: %s") % [game.round_no + 1, who])
 
 
 # ---------------------------------------------------------------- Ablauf
@@ -226,6 +245,8 @@ func _refresh() -> void:
 func _advance() -> void:
 	_refresh()
 	view.set_targets("", [], Color.WHITE)
+	hud.hide_list()
+	_leave_field()
 	match game.phase:
 		AGame.Phase.GAME_OVER:
 			_show_over()
@@ -241,7 +262,7 @@ func _advance() -> void:
 				hud.set_hints(_kind(), "LB/RB: Zoom · +: Pause")
 				_after(BOT_STEP * bot_delay, _bot_step)
 			else:
-				_show_main()
+				show_main()
 
 
 func _start_roll() -> void:
@@ -293,7 +314,7 @@ func _start_storm() -> void:
 			bot.step(game)
 			_advance())
 		return
-	_pick_board("hex", game.storm_targets(), "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
+	pick_board("hex", game.storm_targets(), "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
 		game.move_storm(hi)
 		_advance())
 
@@ -310,22 +331,32 @@ func _bot_step() -> void:
 	_after((BOT_BUILD if slow else BOT_STEP) * bot_delay, _bot_step)
 
 
-func _show_main() -> void:
+func show_main() -> void:
 	mode = "main"
 	view.set_dice(0, 0)
+	view.set_targets("", [], Color.WHITE)
+	hud.hide_list()
+	_leave_field()
+	_restore_zoom()
+	_refresh()
 	hud.set_actions(_main_actions(), true)
 	hud.set_hints(_kind(), "A: wählen · LB/RB: Zoom · +: Pause")
 
 
 func _main_actions() -> Array:
+	var can_build := game.builds_left > 0
 	return [
+		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
 		{"id": "end", "text": "Zug beenden", "info": "Der nächste Spieler ist dran."},
 	]
 
 
 func _do_action(id: String) -> void:
 	match id:
+		"build":
+			builder.open()
 		"end":
+			_restore_zoom()
 			Audio.play("end_turn")
 			game.end_turn()
 			_advance()
@@ -333,8 +364,15 @@ func _do_action(id: String) -> void:
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
 
-func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable()) -> void:
+func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable()) -> void:
 	mode = "pick"
+	hud.hide_list()
+	_leave_field()
+	# Automatische Kamerafahrt: näher heran, die Kamera folgt dann der Auswahl.
+	if view.zoom() > 0.66:
+		if _zoom_before < 0.0:
+			_zoom_before = view.zoom()
+		view.zoom_by(0.62 - view.zoom())
 	_pick_kind = kind
 	_pick_ids = ids
 	_pick_fn = on_pick
@@ -364,6 +402,116 @@ func _pick_input(cmd: StringName, device: int) -> void:
 	elif cmd == &"back" and _pick_back.is_valid():
 		view.set_targets("", [], Color.WHITE)
 		_pick_back.call()
+
+
+# ---------------------------------------------------------------- Liste, Feld-Ansicht und Bauplätze
+
+func color_of(p: int) -> Color:
+	return vm.players[p].color()
+
+
+func open_list(title: String, items: Array, on_pick: Callable, on_back: Callable, index := 0) -> void:
+	mode = "list"
+	_list_pick = on_pick
+	_list_back = on_back
+	view.set_targets("", [], Color.WHITE)
+	_leave_field()
+	hud.set_actions([])
+	hud.set_info("")
+	hud.set_hints(_kind(), "Hoch/Runter: wählen · A: ausführen · B: zurück")
+	hud.show_list(title, items, index)
+
+
+## Nach jedem Bau: Karte und HUD abgleichen; bei Spielende weiter zur Siegtafel.
+func after_build() -> void:
+	_refresh()
+	if game.phase != AGame.Phase.MAIN:
+		_advance()
+
+
+func _restore_zoom() -> void:
+	if _zoom_before >= 0.0:
+		view.zoom_by(_zoom_before - view.zoom())
+		view.set_focus(Vector3.INF)
+		_zoom_before = -1.0
+
+
+## Feld-Ansicht: zeigt die Bauplätze von Feld hi; ids sind die wählbaren Plätze, ghost(slot) liefert die Vorschau.
+func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable) -> void:
+	if ids.is_empty():
+		on_back.call()
+		return
+	mode = "slot"
+	_slot_hex = hi
+	_slot_ids = ids
+	_slot_i = 0
+	_slot_ghost = ghost
+	_pick_fn = on_pick
+	_pick_back = on_back
+	view.set_targets("", [], Color.WHITE)
+	hud.hide_list()
+	hud.set_actions([])
+	hud.set_info(prompt)
+	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück")
+	_enter_field(hi)
+	extras.show_pads(hi, game.current)
+	_slot_update()
+
+
+func _slot_update() -> void:
+	var id: int = _slot_ids[_slot_i]
+	extras.select_pad(_slot_hex, id, _slot_ghost.call(id) if _slot_ghost.is_valid() else null)
+
+
+func _slot_input(cmd: StringName) -> void:
+	match cmd:
+		&"left", &"up":
+			_slot_i = wrapi(_slot_i - 1, 0, _slot_ids.size())
+			_slot_update()
+		&"right", &"down", &"x":
+			_slot_i = wrapi(_slot_i + 1, 0, _slot_ids.size())
+			_slot_update()
+		&"accept":
+			var fn := _pick_fn
+			var id: int = _slot_ids[_slot_i]
+			extras.show_pads(-1)
+			fn.call(id)
+		&"back":
+			_leave_field()
+			_pick_back.call()
+
+
+func _enter_field(hi: int) -> void:
+	var h: Dictionary = game.board.hexes[hi]
+	_goal_t = Vector3(h.pos.x, 0.2, h.pos.y)
+	_goal_p = _goal_t + BoardView.CAMERA_DIR.normalized() * 6.4
+	if _field_hex < 0:
+		var cam := view.camera()
+		var goal: Dictionary = view.camera_goal()
+		_cam_p = cam.global_position if cam != null and cam.is_inside_tree() else _goal_p
+		_cam_t = goal.get("target", _goal_t)
+	if bool(settings.get("reduce_motion", false)) or instant():
+		_cam_p = _goal_p
+		_cam_t = _goal_t
+	_field_hex = hi
+
+
+func _leave_field() -> void:
+	if extras != null:
+		extras.show_pads(-1)
+	if _field_hex < 0:
+		return
+	_field_hex = -1
+	view.cam_override = {}
+
+
+func _process(delta: float) -> void:
+	if _field_hex < 0 or view == null:
+		return
+	var k := 1.0 - exp(-delta * 7.0)
+	_cam_p = _cam_p.lerp(_goal_p, k)
+	_cam_t = _cam_t.lerp(_goal_t, k)
+	view.cam_override = {"position": _cam_p, "target": _cam_t}
 
 
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
@@ -532,7 +680,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and mode != "pick"):
+	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list"].has(mode)):
 		open_pause(device)
 		return
 	if cmd == &"lb":
@@ -553,6 +701,22 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_advance()
 		"pick":
 			_pick_input(cmd, device)
+		"slot":
+			_slot_input(cmd)
+		"list":
+			match cmd:
+				&"up":
+					hud.move_list(-1)
+				&"down":
+					hud.move_list(1)
+				&"accept":
+					var item: Dictionary = hud.list_item()
+					if not item.is_empty() and bool(item.get("enabled", true)):
+						_list_pick.call(item)
+					else:
+						Audio.play("not_allowed")
+				&"back":
+					_list_back.call()
 		"main":
 			match cmd:
 				&"left":
@@ -598,6 +762,22 @@ func _on_pointer(pos: Vector2) -> void:
 				if id != _sel:
 					_sel = id
 					view.set_selected(id, false)
+				InputRouter.claim_pointer()
+		"list":
+			if hud.hover_list(pos):
+				InputRouter.claim_pointer()
+		"slot":
+			var best := -1
+			var best_d := 52.0
+			for i in _slot_ids.size():
+				var d := _world_px(extras.slot_pos(_slot_hex, _slot_ids[i])).distance_to(pos)
+				if d < best_d:
+					best_d = d
+					best = i
+			if best >= 0:
+				if best != _slot_i:
+					_slot_i = best
+					_slot_update()
 				InputRouter.claim_pointer()
 		"over":
 			for i in _over_buttons.size():
