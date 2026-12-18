@@ -1,146 +1,141 @@
-# Inselvölker 2.0 – Spielkonzept (kompakte Fassung)
+# Inselvölker 2.0 – Spielkonzept (Fassung 2: zwei Ebenen)
 
 18.12.2026 · nur Konzept, kein Code, keine Credits. Alle Zahlen sind Startwerte für die Simulation, nichts davon ist getestet.
 
+Diese Fassung folgt Mattis' Wunsch vom 18.12. morgens: Die Zahlen auf den Feldern und der Würfel bleiben. Ein Dorf erschließt ein Feld nur; gebaut wird im Feld selbst, in das man hineinzoomt.
+
 ## Die Idee in fünf Sätzen
 
-Jedes Volk beginnt auf einer kleinen Heimatinsel. Rohstoffe kommen nicht mehr vom Würfel, sondern von Gebäuden, die man auf Felder setzt. Mit Hafen und Schiff entdeckt man das Meer im Nebel und erreicht die Herzinsel in der Mitte. Nur dort gibt es Bernstein. Wer mit Bernstein als Erster sein Wahrzeichen auf dem Festplatz vollendet, gewinnt.
+Auf der Inselkarte würfelt man wie heute, und Felder mit der gewürfelten Zahl liefern. Ein Dorf an einer Ecke liefert selbst nichts, es öffnet nur seine bis zu drei Felder. In jedem Feld liegt ein kleines Baufeld mit sieben Plätzen: Dort stehen Bauernhof, Sägemühle oder Stollen mit einem Weg zum Dorf, und nur sie liefern, wenn die Zahl fällt. Gebäude lassen sich ausbauen, und Werkstätten machen aus Rohstoffen Waren. Wer aus Waren und Bernstein zuerst sein Wahrzeichen vollendet, gewinnt.
 
-![Karte im Schema](img/inselvoelker_2_0_karte.svg)
+![Inselkarte und Zoom in ein Feld](img/inselvoelker_2_0_zwei_ebenen.svg)
 
-**Erweiterung (18.12.):** Produktionsketten, Gebäudestufen, Seewege mit Laderaum und wachsende Erträge stehen im Anhang [inselvoelker_2_0_produktion.md](inselvoelker_2_0_produktion.md). Er ersetzt die Kosten für Ausbau, Schiff, Lehrgeld und Wahrzeichen in diesem Dokument; die Tabelle „Was sich am Grundkonzept ändert“ dort zeigt die Unterschiede.
+## Ebene 1: Inselkarte
 
-## Wie Mattis' Ideen eingebaut sind
+- Eine Insel aus Sechseckfeldern mit Zahlen von 2 bis 12 ohne 7, wie heute. In der Mitte liegt statt der Wüste der Festplatz, daneben drei Bernsteinfelder.
+- Dörfer stehen an Ecken, Wege an Kanten, mit der heutigen Abstandsregel. Ein Feld hat dadurch höchstens drei Dörfer.
+- Ein Dorf liefert nichts. Es gibt Zugang zum Baufeld seiner Felder und einen reservierten Bauplatz in jedem davon.
+- Städte gibt es nicht mehr. Wachstum kommt aus dem Ausbau im Feld.
+- Start: 2 Dörfer und 2 Wege wie heute, dazu an jedem Startdorf 1 Produktionsgebäude gratis.
 
-| Idee | Umsetzung in 2.0 |
-| --- | --- |
-| Gebäude statt Würfel | Jedes Gebäude liefert in jedem eigenen Zug 1 Rohstoff. Keine Zahlenchips mehr. |
-| Pasch: Fahrender Händler | Die Würfel bleiben, aber nur für Ereignisse. Pasch ruft den Händler. |
-| Kleine Startinsel, Weg zur Hauptinsel | Heimatinsel mit Dorf und 4 Feldern, dazwischen Meer im Nebel, in der Mitte die Herzinsel. |
-| Einzigartiger Rohstoff | Bernstein, nur auf der Herzinsel, nötig für alle drei Stufen des Wahrzeichens. |
-| Neue Gebäude | Sägemühle, Lehmgrube, Bauernhof, Mühle, Stollen, Hafen, Bernsteinhütte. |
-| Skilltree | Jedes Volk hat einen eigenen kleinen Baum; die heutigen Fähigkeiten sind darin die Äste. |
+## Ebene 2: Feld-Ansicht
+
+- Jedes Feld hat **7 Bauplätze**: einen vor jeder Ecke und einen in der Mitte.
+- **Produktionsgebäude** passend zur Landschaft: Sägemühle (Wald, Holz), Lehmgrube (Hügel, Lehm), Bauernhof (Weide, Wolle), Mühle (Acker, Getreide), Stollen (Gebirge, Stein), Bernsteinhütte (Bernsteinfeld). Fällt die Zahl des Felds, liefert jedes Gebäude nach seiner Stufe.
+- **Werkstätten** dürfen auf jedem Feld stehen und arbeiten in jedem eigenen Zug von selbst, ohne Würfel: Zimmerei (2 Holz → 1 Bretter), Ziegelei (2 Lehm → 1 Ziegel), Weberei (2 Wolle → 1 Tuch), Backhaus (2 Getreide → 1 Brot), Goldschmiede (1 Bernstein + 1 Tuch → 1 Schmuck).
+- **Kurze Wege:** Steht die Werkstatt neben dem passenden Produktionsgebäude, liefert sie 1 Ware mehr.
+- **Weg zum Dorf:** Man baut auf dem reservierten Platz vor dem eigenen Dorf oder neben einem eigenen Gebäude. Das Spiel zeichnet den Weg von selbst; er kostet nichts, zeigt aber, wem was gehört.
+- Je Spieler höchstens 2 Produktionsgebäude je Feld. Sonst würde ein einziger Wurf zu viel entscheiden.
+
+| Bau | Kosten | Wirkung |
+| --- | --- | --- |
+| Weg (Karte) | 1 Holz, 1 Lehm | verbindet Dörfer |
+| Dorf | 2 Holz, 1 Lehm, 1 Getreide | öffnet bis zu 3 Felder |
+| Produktionsgebäude | 1 Holz, 1 Lehm | Stufe 1: 1 Rohstoff, wenn die Zahl fällt |
+| Ausbau auf Stufe 2 | 2 Ziegel, 1 Stein | 2 Rohstoffe |
+| Ausbau auf Stufe 3 | 3 Ziegel, 2 Bretter | 3 Rohstoffe, dazu 1 bei der Nachbarzahl (siehe Würfelglück) |
+| Werkstatt | 2 Holz, 1 Stein | 2 → 1 je eigenem Zug, ausgebaut 4 → 2 |
+| Wahrzeichen Stufe 1 / 2 / 3 | 4 Bretter + 4 Ziegel / 4 Stein + 4 Brot + 2 Bernstein / 4 Schmuck | Stufe 3 gewinnt |
+
+## Mehrere Völker an einem Feld
+
+Meine Empfehlung: **ein geteiltes Baufeld mit je einem reservierten Platz.**
+
+- Der Platz vor dem eigenen Dorf gehört nur diesem Volk. Niemand kann ganz verdrängt werden.
+- Die übrigen Plätze (freie Ecken und die Mitte) bekommt, wer zuerst baut. Die Mitte grenzt an alle Plätze und ist deshalb für Werkstätten am wertvollsten.
+- Liegen drei Dörfer am Feld, bleiben nach den drei reservierten Plätzen vier zum Wettlauf.
+- Feste Hälften habe ich verworfen: Sie nehmen dem Feld jede Spannung und passen nicht zu einem, zwei oder drei Dörfern.
+
+## Würfelglück ausgleichen
+
+- **Werkstätten laufen ohne Würfel.** Der Würfel bringt Rohstoffe, die Verarbeitung läuft gleichmäßig.
+- **Stufe 3 mit Nachbarzahl:** Ein Gebäude auf Stufe 3 liefert auch 1 Rohstoff, wenn die Zahl fällt, die um eins näher an der 7 liegt (bei einer 4 also auch bei 5). Wer investiert, hängt weniger am Glück.
+- **Fleiß:** Wer bei einem Wurf leer ausgeht, bekommt 1 Fleiß. 3 Fleiß werden von selbst zu 1 Rohstoff aus einem eigenen Feld.
+- **Streuung:** Ein Dorf öffnet drei Felder mit drei Zahlen.
+- **Die 7:** Der Sturm wandert bis zu 2 Felder weiter und legt ein Feld still. Es gibt keinen Diebstahl und kein Abwerfen der halben Hand; stattdessen gilt eine Lagergrenze von 12.
 
 ## Ein Zug
 
-1. **Ernte:** Jedes eigene Gebäude liefert 1 Rohstoff (ausgebaut 2).
-2. **Wetterwurf mit 2 Würfeln** (nur Ereignisse):
-   - Jeder Würfel steht für einen Rohstoff: 1 Holz, 2 Lehm, 3 Wolle, 4 Getreide, 5 Stein. **Gute Ernte:** Jeder Spieler mit einem passenden Gebäude bekommt 1 davon. So bleiben alle bei jedem Wurf dabei.
-   - Eine **6**: Der Sturm zieht. Der aktive Spieler schiebt ihn bis zu 2 Felder weiter.
-   - **Pasch:** Statt der Ernte kommt der Fahrende Händler.
-3. **Handeln, bauen, segeln, lernen** in beliebiger Reihenfolge. Höchstens 1 Fähigkeit im Zug lernen.
-4. **Volksfähigkeit** einsetzen und höchstens 1 Schriftrolle ausspielen.
-5. **Zug beenden.** Im Lager bleiben höchstens 9 Rohstoffe, der Rest geht an die Bank. Bernstein zählt nicht mit.
+1. **Würfeln.** Felder mit der Zahl liefern. Pasch: zusätzlich kommt der Fahrende Händler (zweimal 2:1 tauschen oder 1 Schriftrolle kaufen).
+2. **Werkstätten** verarbeiten von selbst.
+3. **Handeln und bauen:** höchstens 3 Bauaktionen, egal auf welcher Ebene.
+4. **Volksfähigkeit**, höchstens 1 Schriftrolle, höchstens 1 Fähigkeit lernen.
+5. **Zug beenden.**
 
-## Rohstoffe und Gebäude
+## Am Sofa ohne viel Zoomen
 
-Fünf Grundrohstoffe und Bernstein. Erz heißt jetzt Stein (das Symbol ist schon ein grauer Stein).
+- **Gebaut wird nur im eigenen Zug.** Die Kamera gehört dem aktiven Spieler.
+- **Die Karte zeigt alles Wichtige:** Jedes Feld trägt kleine Marken je Volk (Gebäude und Stufe als Sterne). Wer wo wie stark ist, sieht man ohne Zoom.
+- **Bauliste statt Suchen:** „Bauen“ in der Aktionsleiste zeigt alle möglichen Bauten über alle eigenen Felder mit Vorschau („Wolle +1 bei 8“). Nach der Wahl fährt die Kamera von selbst ins Feld, man wählt den Platz, und sie fährt zurück.
+- **Direkt hinein:** A auf einem Feld neben einem eigenen Dorf öffnet es, B schließt. Die Fahrt dauert unter einer halben Sekunde.
+- **Ernte auf der Karte:** Erträge fliegen wie heute vom Feld zur Spielertafel, ohne Zoom.
 
-- Holz und Lehm: bauen.
-- Stein und Getreide: ausbauen, Bernsteinhütte, Wahrzeichen.
-- Wolle: Segel, also Hafen und Schiff.
-- Wolle und Getreide: Lehrgeld für den Skilltree.
+## Sieg, Bernstein, Händler, Skilltree
 
-| Gebäude | Wo | Kosten | Wirkung |
-| --- | --- | --- | --- |
-| Sägemühle, Lehmgrube, Bauernhof, Mühle, Stollen | Wald, Hügel, Weide, Acker, Gebirge | 1 Holz, 1 Lehm | 1 Rohstoff je eigenem Zug |
-| Ausbau eines dieser Gebäude | – | 2 Stein, 1 Getreide | 2 Rohstoffe je Zug |
-| Hafen | Küstenfeld | 2 Holz, 1 Wolle | 1 Schiff gratis, Bankhandel 3:1, Startpunkt auf fremden Inseln |
-| Schiff (höchstens 2) | am Hafen | 1 Holz, 1 Wolle | fährt 2 Meerfelder je Zug, deckt Nebel auf |
-| Bernsteinhütte (höchstens 2 je Spieler) | Bernsteinfeld | 1 Holz, 1 Lehm, 1 Stein, 1 Getreide | 1 Bernstein je Zug |
-| Wahrzeichen Stufe 1 / 2 / 3 | Festplatz | 2 / 3 / 3 Bernstein, dazu je 2 Holz + 2 Lehm / 2 Stein + 2 Getreide / 2 Wolle + 2 Stein | Stufe 3 gewinnt |
+- **Sieg:** Wer im eigenen Zug die dritte Stufe seines Wahrzeichens auf dem Festplatz baut, gewinnt. Siegpunkte, Längster Handelsweg und Stärkste Wache entfallen.
+- **Bernstein:** drei Felder am Festplatz mit eigenen Zahlen. Wer gewinnen will, muss ein Dorf dorthin bringen; das ist der Wettlauf zur Mitte.
+- **Fahrender Händler bei Pasch** und **Schriftrollen** statt Entwicklungskarten bleiben wie in Fassung 1.
+- **Skilltree je Volk** bleibt: Grundgabe, zwei Äste, Meisterschaft; Lehrgeld sind Brot und Tuch. Die Äste passen jetzt zu den Ebenen:
 
-**Bauregeln:** Gebäude stehen im Feld, nicht an Ecken; Straßen gibt es nicht mehr. Man baut neben einem eigenen Gebäude. Auf einer neuen Insel beginnt man mit einem Hafen, den ein Schiff an der Küste gründet. Heimatinseln und Eilande haben 1 Bauplatz je Feld. Auf der Herzinsel hat jedes Feld 2 Bauplätze, nie beide für denselben Spieler: Man hat dort immer Nachbarn, und niemand kann vom Bernstein ausgesperrt werden.
+| Volk | Schwerpunkt | Beispiele |
+| --- | --- | --- |
+| Handelsliga | Tausch und Händler | Bank 3:1, Händler kommt auch bei 7, Werkstätten tauschen 1 Ware 1:1 |
+| Bergvolk | hohe Stufen | Ausbau kostet 1 Ziegel weniger, Stollen auf Stufe 3 liefern 4 |
+| Waldläufer | breit bauen | Sturmfeld liefert trotzdem, drittes Produktionsgebäude je Feld, Kurze Wege zählen doppelt |
+| Seefahrerbund | Küste | Häfen schon mit Weg, Küstenfelder haben für sie einen achten Bauplatz, Kaperfahrt |
 
-## Karte
+## Was ich aus Fassung 1 empfehle
 
-- **Heimatinsel:** Dorf, Wald, Hügel, Weide und ein Volksfeld (Bergvolk Gebirge, Waldläufer zweiter Wald, Handelsliga und Seefahrerbund Acker). Start: Dorf, 2 Gebäude nach Wahl, 2 Holz, 2 Lehm, 1 Wolle. Der Sturm betritt keine Heimatinsel.
-- **Meer im Nebel:** Schiffe decken angrenzende Felder auf. Wer ein Eiland zuerst entdeckt, bekommt ein Fundstück (1 Schriftrolle oder 2 Rohstoffe).
-- **Eilande:** kleine neutrale Inseln mit Stein und Getreide, die zu Hause fehlen.
-- **Herzinsel:** 13 Felder, in der Mitte der Festplatz, darum so viele Bernsteinfelder wie Spieler. Ihre Lage ist von Anfang an bekannt, ihre Felder nicht.
-- Die Karte wird je Partie zufällig erzeugt, aber gerecht: Alle haben denselben Weg zur Mitte.
+| Baustein | Empfehlung |
+| --- | --- |
+| Wahrzeichen als Sieg | **Behalten.** Es ist der klarste Unterschied zu Catan und zeigt den Stand für alle. |
+| Bernstein | **Behalten**, als Felder in der Mitte der einen Insel. |
+| Produktionsketten, Stufen, Kurze Wege | **Behalten**, jetzt im Feld. Siehe [Anhang](inselvoelker_2_0_produktion.md). |
+| Skilltree, Fahrender Händler, Schriftrollen | **Behalten.** |
+| Startinseln, Hauptinsel, Schiffe, Nebel | **Vorerst streichen.** Zwei Ebenen plus Archipel sind zu viel auf einmal. Später als eigener Kartentyp möglich. |
+| Seewege mit Laderaum | **Streichen.** Die Logistik steckt jetzt in den Wegen im Feld. |
+| Gebäude liefern ohne Würfel | **Nur noch Werkstätten.** |
 
-## Sieg
-
-Wer im eigenen Zug die dritte Stufe seines Wahrzeichens baut, gewinnt sofort. Es gibt keine Siegpunkte mehr. Alle sehen die Wahrzeichen auf dem Festplatz wachsen und wissen jederzeit, wer vorn liegt. Insgesamt braucht man 8 Bernstein.
-
-## Skilltree je Volk
-
-Jedes Volk beginnt mit seiner Grundgabe und einer Schwäche. Dazu gibt es zwei Äste mit je zwei Stufen und eine Meisterschaft. Kosten: Stufe 1 = 1 Wolle + 1 Getreide, Stufe 2 = 2 + 2, Meisterschaft = 2 + 2 + 1 Bernstein. Die Meisterschaft verlangt einen vollen Ast. Jede Meisterschaft öffnet einen eigenen Weg zum Bernstein.
-
-| Volk | Grundgabe / Schwäche | Ast A | Ast B | Meisterschaft |
-| --- | --- | --- | --- | --- |
-| Handelsliga | Bank 3:1 statt 4:1 / Lager nur 7 | **Markt:** Feilschen (Händler tauscht für dich immer 2:1) → Markttag (alle 3 Züge 1 Rohstoff 1:1) | **Kontor:** Lager +3 → Zwischenhandel (handeln zwei andere, bekommst du 1 Rohstoff) | Bernsteinbörse: einmal je Zug 3 Rohstoffe → 1 Bernstein |
-| Bergvolk | Ausbau kostet 1 Stein weniger / Schiffe kosten 1 Holz mehr, Bank 5:1 | **Stollen:** Tiefer Stollen (ein Stollen liefert +1) → Tunnel (auf Gebirge bauen ohne Nachbarn) | **Mauern:** Steinhäuser (sicher vor Kaperfahrt) → Baumeister (Wahrzeichen: 1 Grundrohstoff weniger je Stufe) | Bernsteinader: Bernsteinhütten sind ausbaubar |
-| Waldläufer | Sturmfeld liefert trotzdem / Ausbau kostet 1 Stein mehr | **Pfade:** Pfadfinder (alle 4 Züge ein Gebäude für nur 1 Holz) → Schleichwege (bauen mit 1 Feld Lücke) | **Wildnis:** Kräuterkunde (Gute Ernte bringt 2) → Sturmsegen (Sturm auf eigenem Feld: 1 Rohstoff nach Wahl) | Hüter: dritte Bernsteinhütte erlaubt |
-| Seefahrerbund | Start mit Hafen und Schiff, Schiffe fahren 3 Felder / Gebäude ohne Küste kosten 1 Holz mehr | **Entdecker:** Kartenzeichner (2 Fundstücke ziehen, 1 behalten) → Dritte Flotte (3 Schiffe, Häfen ohne Wolle) | **Freibeuter:** Kaperfahrt (alle 4 Züge 1 Rohstoff von einem Führenden, Schiff an dessen Hafen) → Blockade (Hafen mit deinem Schiff davor handelt nicht) | Bernsteinfischer: Schiff neben einem Bernsteinfeld bringt 1 Bernstein je Zug |
-
-## Handel, Konflikt, Ereignisse
-
-- **Handel:** mit Mitspielern wie heute (auch Bernstein), mit der Bank 4:1, am Hafen 3:1.
-- **Fahrender Händler:** Bei Pasch stellt der aktive Spieler das Händlerboot auf ein Meerfeld neben einem eigenen Gebäude und darf sofort entweder zweimal 2:1 tauschen oder 1 Schriftrolle kaufen (2 beliebige Rohstoffe, 1 aus 3 wählen). Das Boot bleibt bis zum nächsten Pasch liegen; wer mit Hafen oder Schiff daneben steht, tauscht dort 3:1. Der Händler führt keinen Bernstein.
-- **Schriftrollen** ersetzen die Entwicklungskarten und kommen nur vom Händler, aus Fundstücken und dem Skilltree. Beispiele: Rückenwind (Schiff fährt noch einmal), Flaschenpost (3 Nebelfelder aufdecken), Reiche Ernte (ein Gebäude liefert doppelt), Windstille (Sturm bleibt 2 Runden stehen). Keine Siegpunktkarten, kein Monopol.
-- **Sturm:** wandert Schritt für Schritt statt zu springen. Sein Feld liefert nichts, Schiffe kommen nicht durch. Kein Diebstahl, kein Abwerfen der halben Hand.
-- **Konflikt bleibt gemütlich:** Wettlauf um Bauplätze, Sturm lenken, Händlerboot günstig legen, Kaperfahrt. Keine Kämpfe, kein Zerstören.
-- **Aufholen:** Der Sturm trifft meist den Führenden; wer beim Wahrzeichen hinten liegt, bekommt beim Händler 1 Rohstoff geschenkt.
-
-## Beispielzug (Bergvolk, Runde 7)
-
-Ernte: 2 Holz, 1 Lehm, 2 Stein. Wurf 4 und 6: Alle mit Mühle bekommen 1 Getreide, und das Bergvolk schiebt den Sturm auf das Bernsteinfeld des Seefahrerbunds. Das Schiff fährt 2 Felder und gründet für 2 Holz und 1 Wolle einen Hafen an der Herzinsel. Daneben liegt Gebirge, also folgt ein Stollen für 1 Holz und 1 Lehm. Für 1 Wolle und 1 Getreide lernt es „Tiefer Stollen“. Zug beendet; nächste Runde reicht es für die erste Bernsteinhütte.
+Fassung 1 (Archipel, keine Zahlen, Schiffe) bleibt als Variante im Verlauf: PR #154, Karte in [img/inselvoelker_2_0_karte.svg](img/inselvoelker_2_0_karte.svg).
 
 ## Computergegner und Partielänge
 
-- **Bots:** eher leichter als heute, weil Erträge fest sind und sich „Züge bis bezahlbar“ genau ausrechnen lässt. Neu sind Schiffswege (kürzester Weg auf dem Sechseckgitter) und die Skillwahl (Gewichte je Volk wie heute). Balance wieder per Headless-Simulation, Ziel 22–28 % je Volk.
-- **Länge:** grob 4 Runden Aufbau, 3 Runden Überfahrt, 5–6 Runden Bernsteinrennen, also 12–13 Runden und 35–55 Minuten zu viert. Das ist eine Rechnung, keine Messung; Phase 0 prüft sie.
+- **Bots:** Die Karte bleibt wie heute, also bleiben Dorf- und Wegewahl des heutigen Planers nutzbar. Neu ist die Wahl im Feld: Platz, Gebäude, Ausbau. Sie lässt sich nach „erwarteter Ertrag je Wurf pro Kosten“ bewerten. Das ist deutlich weniger neu als in Fassung 1.
+- **Länge:** Ich rechne mit 45–60 Minuten zu viert, weil zur heutigen Partie das Bauen im Feld dazukommt. Stellschrauben: 3 Bauaktionen je Zug, Startgebäude, Kosten des Wahrzeichens. Das ist eine Schätzung, keine Messung.
 
-## Was vom heutigen Code bleibt (grob)
+## Was vom heutigen Code bleibt
 
-- **Bleibt fast ganz:** Controller und Beitritt, Lobby, Menüs, Optionen, Speichern (neues Format), Ton, Übersetzung, Steam-Schicht, HUD-Bausteine, Handelsfenster, Würfelbühne, Wasser, Landschaftsfelder, Sturm-Effekte, Ertrags-Effekte, Siegfeier.
-- **Wird umgebaut:** Brett (mehrere Inseln, Nebel, Bauplätze im Feld statt Ecken und Kanten), Brettansicht und Navigation.
-- **Wird neu:** Regelkern (`game.gd`), Bots und Planer, Regeltests, Anleitung, Balance-Daten, Schiffe, Skilltree-Tafel, neue Modelle (7 Gebäude, Schiff, Händlerboot, 4 Wahrzeichen in 3 Stufen, Bernsteinfeld).
-- Geschätzt bleibt gut die Hälfte des Codes, vom Regelkern und seinen Tests aber wenig.
-
-## Aufwand in Phasen
-
-| Phase | Inhalt | Aufwand (Agenten-Arbeitstage, grob) |
-| --- | --- | --- |
-| 0 | Regelkern ohne Grafik, einfache Bots, Simulation: Länge und Fairness prüfen | 2–3 |
-| 1 | Spielbar mit Platzhaltern: Archipel, Nebel, Schiffe, Bauen, HUD | 3–5 |
-| 2 | Völker, Skilltree, Händler, Schriftrollen | 3–4 |
-| 3 | Computergegner in drei Stufen, Balance | 3–4 |
-| 4 | Grafik und Ton (etwa 30 Modelle, grob 300–400 Credits mit Neuversuchen, jeweils mit Storyboard-OK) | 3–5 |
-| 5 | Anleitung, Speichern, Erfolge, Steam, Politur | 4–6 |
-
-Zusammen etwa 3–4 Wochen im heutigen Tempo. Der eigentliche Engpass sind Probepartien mit Menschen: Ob es Spaß macht, zeigt keine Simulation.
-
-## Risiken
-
-- **Spaß:** Feste Erträge können sich ausrechenbar anfühlen. Dagegen stehen Nebel, Wetterwurf, Händler und der Wettlauf um Bauplätze. Erst Phase 0 und Probepartien zeigen, ob das reicht.
-- **Länge und Wartezeit:** Schiffe und Skilltree verlängern Züge.
-- **Davonziehen:** Wer zuerst Bernstein hat, baut schneller. Aufholregeln müssen in der Simulation bestehen.
-- **Lesbarkeit:** Die Karte ist viel größer als heute; 1280 × 720 und Switch werden eng.
-- **Einstieg:** Mehr Regeln als heute; die Anleitung muss neu.
-- **Verlust:** Ein großer Teil der getesteten Regeln von 1.0 fällt weg.
-- **Recht:** Der Abstand wird deutlich größer, aber dies ist keine Rechtsberatung. Vor dem Verkauf sollte ein Anwalt draufschauen.
+- **Bleibt:** Hexbrett mit Ecken und Kanten, Zahlen, Würfelbühne, Ertrags-Effekte, Dörfer und Wege mit Abstandsregel, Häfen, Sturm, Handel, Lobby, Menüs, Controller, Speichern (neues Format), Ton, Steam, große Teile der Bots und der Regeltests.
+- **Fällt weg:** Städte, Entwicklungskarten in heutiger Form, Siegpunkte, Längster Handelsweg, Stärkste Wache, Abwerfen und Stehlen bei der 7.
+- **Neu:** Baufeld je Feld (Daten, Kamera-Zoom, kleine Gebäude in 3 Stufen), Werkstätten und Waren, Bauliste, Feldmarken auf der Karte, Wahrzeichen, Skilltree, Händler, Anleitung.
+- Geschätzt bleiben rund drei Viertel des Codes, deutlich mehr als in Fassung 1. Aufwand grob 2–3 Wochen im heutigen Tempo statt 3–4.
 
 ## Abgrenzung zu Catan
 
-| Heute (wie Catan) | 2.0 |
-| --- | --- |
-| Würfelsumme und Zahlenchips bestimmen den Ertrag | Gebäude liefern fest, Würfel nur für Ereignisse |
-| Siedlungen an Ecken, Straßen an Kanten | Gebäude im Feld, keine Straßen, Schiffe fahren |
-| Eine Insel, alles sichtbar | Archipel mit Heimatinseln, Nebel und Entdecken |
-| 10 Siegpunkte, Längster Weg, Stärkste Wache | Wahrzeichen in drei Stufen, Bernstein |
-| Die 7: Räuber, Hand halbieren, stehlen | Sturm wandert, Lagergrenze, kein Diebstahl |
-| Entwicklungskarten mit Ritter, Monopol, Siegpunkt | Schriftrollen nur vom Händler und aus Funden |
-| Siedlung → Stadt | Sieben Gebäudearten mit Ausbau, Skilltree je Volk |
+Ehrlich gesagt: Diese Fassung liegt wieder näher an Catan als Fassung 1. Zahlenfelder, Würfelertrag, Dörfer an Ecken und Wege an Kanten sind genau das, woran man Catan erkennt.
 
-Ähnlich bleiben Sechseckfelder, die fünf Grundrohstoffe und der Tauschhandel. Wer noch mehr Abstand will, tauscht Getreide gegen Fisch.
+| Wie Catan | Eigen |
+| --- | --- |
+| Sechseckfelder mit Zahlen, 2 Würfel | Dorf liefert nichts; erst Gebäude im Feld liefern |
+| Dörfer an Ecken, Wege an Kanten | zweite Ebene: Baufeld mit 7 Plätzen, Wettlauf um Plätze |
+| fünf ähnliche Rohstoffe | Waren, Werkstätten, drei Ausbaustufen |
+| Tauschhandel, Häfen | Wahrzeichen statt 10 Siegpunkten; keine Städte, keine Sonderkarten |
+| | Sturm wandert, kein Diebstahl; Fleiß gegen Würfelpech |
+| | vier Völker mit Skilltree, Fahrender Händler bei Pasch |
+
+Wer mehr Abstand will: Wege auf der Karte streichen (neue Dörfer dann höchstens zwei Ecken vom eigenen Gebiet), eine andere Inselform, Getreide gegen Fisch tauschen. Das ist keine Rechtsberatung; vor dem Verkauf sollte ein Anwalt draufschauen.
+
+## Risiken
+
+- **Nähe zu Catan** bleibt das größte Risiko dieser Fassung.
+- **Zwei Ebenen am Sofa:** Mitspieler sehen beim Zoom kurz nur ein Feld. Bauliste und Feldmarken müssen das auffangen.
+- **Lesbarkeit:** kleine Gebäude und Stufen bei 1280 × 720.
+- **Länge:** Bauen im Feld verlängert Züge.
+- **Ein starkes Feld:** Wer früh eine 6 oder 8 besetzt und ausbaut, zieht davon. Die Grenze von 2 Produktionsgebäuden und der Sturm müssen reichen.
 
 ## Offene Fragen an Mattis
 
-1. **2.0 statt 1.0?** Soll 2.0 das heutige Spiel vor dem Steam-Start ersetzen (meine Empfehlung wegen der Nähe zu Catan), oder erscheint 1.0 zuerst?
-2. **Wetterwurf:** Soll der Würfel noch die kleine „Gute Ernte“ für alle bringen (Empfehlung: ja), oder gar keine Rohstoffe mehr?
-3. **Sieg:** Wahrzeichen-Wettlauf ohne Punkte (Empfehlung) oder doch Siegpunkte mit Bernstein als Pflicht?
-4. **Härte:** gemütlich wie beschrieben, oder härter mit Plündern und Blockaden für alle?
-5. **Name des Schlüsselrohstoffs:** Bernstein und „Herzinsel“ in Ordnung?
+1. Ist die Nähe zu Catan in dieser Fassung in Ordnung, oder soll ich einen der Abstandshebel fest einbauen (zum Beispiel keine Wege auf der Karte)?
+2. Geteiltes Baufeld mit reserviertem Platz, wie empfohlen?
+3. Archipel und Schiffe wirklich streichen, oder als späteren Kartentyp vormerken?
+4. Soll der Weg im Feld automatisch entstehen (Empfehlung), oder will man ihn selbst Stück für Stück bauen?
