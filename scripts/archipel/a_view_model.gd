@@ -67,6 +67,9 @@ func _rebuild_board(g: AGame) -> void:
 	board.vertices = g.board.vertices
 	board.edges = g.board.edges
 	board.harbors = []
+	# Der Handelshafen der Hauptinsel erscheint mit Steg und Schild wie im klassischen Spiel, sobald sein Ufer aufgedeckt ist.
+	if g.port_visible():
+		board.harbors.append(g.board.trade_port)
 	_shown.clear()
 	for hi in g.board.hexes.size():
 		var h: Dictionary = g.board.hexes[hi].duplicate()

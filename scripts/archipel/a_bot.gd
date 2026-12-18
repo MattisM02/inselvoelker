@@ -97,8 +97,8 @@ func _main_step(g: AGame, p: int) -> String:
 		if g.assign_ship(p, best):
 			return "assign"
 	# Überschuss gegen den knappsten Rohstoff tauschen: was reichlich da ist und wenig gebraucht wird.
-	var rate := g.bank_rate(p)
 	for r in RAW:
+		var rate := g.bank_rate(p, r)
 		if stock[r] - info.reserve[r] < rate + 1:
 			continue
 		var get := _most_wanted(g, p, info, r)
@@ -563,6 +563,9 @@ func _spot_value(g: AGame, p: int, vi: int, r: int, kind: String) -> float:
 			score += 6.0
 		if g.board.hex_res(hi) >= 0 and g.free_slot(p, hi) < 0:
 			score -= pips
+	# Ecke am Handelshafen: günstiger Tausch.
+	if g.board.trade_port.get("vertices", []).has(vi):
+		score += 6.0
 	return score + rng.randf()
 
 
@@ -601,18 +604,20 @@ func _trade_for(g: AGame, p: int, cost: Array, info: Dictionary) -> bool:
 				get = i
 	if needed == 0 or needed > 3:
 		return false
-	var rate := g.bank_rate(p)
 	var avail := 0
 	var give := -1
-	var most := 0
+	var most := 0.0
 	for r in RAW:
 		if cost[r] > stock[r]:
 			continue
+		var rate := g.bank_rate(p, r)
 		var spare: int = stock[r] - cost[r] - info.reserve[r]
 		if spare >= rate:
 			avail += spare / rate
-			if spare > most:
-				most = spare
+			# Günstiger Kurs (Handelshafen) zählt mehr als bloßer Überschuss.
+			var worth := float(spare) / float(rate)
+			if worth > most:
+				most = worth
 				give = r
 	if give < 0 or avail < needed:
 		return false

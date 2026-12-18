@@ -1088,3 +1088,8 @@ Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte u
 Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbours and crossings reveal the map.
 Die Regeln in Kürze.,The rules in brief.
 So geht Archipel,How Archipelago works
+%s entdeckt den Handelshafen der Hauptinsel (%s).,%s discovers the trade harbour of the main island (%s).
+%d:1 beliebig,%d:1 any resource
+%d:1 für %s,%d:1 for %s
+Dein Dorf am Handelshafen tauscht %s.,Your village at the trade harbour trades %s.
+Ein Dorf am Handelshafen der Hauptinsel tauscht %s.,A village at the main island's trade harbour trades %s.
