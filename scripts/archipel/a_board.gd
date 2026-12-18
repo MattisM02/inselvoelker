@@ -11,6 +11,8 @@ var islands: Array = []
 ## Insel je Ecke (Ecken gibt es nur an Land).
 var vertex_island: Array[int] = []
 var market_hex := -1
+## Handelshafen an der Küste der Hauptinsel: {edge, vertices, land_hex, sea_hex, resource (-1 = beliebig), rate}.
+var trade_port := {}
 
 
 ## Baut die Karte. peoples: Volk je Spieler (Reihenfolge = Sitzplätze). Liefert "" oder eine Fehlermeldung.
@@ -117,6 +119,57 @@ func _spread_numbers(numbers: Array, rng: RandomNumberGenerator) -> void:
 			best = numbers.duplicate()
 	for i in numbers.size():
 		numbers[i] = best[i]
+
+
+## Küstenkanten der Hauptinsel: ein Feld der Hauptinsel auf der einen, Meer auf der anderen Seite.
+func main_coast_edges() -> Array[int]:
+	var out: Array[int] = []
+	var main_id := int(hexes[market_hex].island)
+	for ei in edges.size():
+		var land := 0
+		var sea := 0
+		for hi in edges[ei].hexes:
+			if hexes[hi].land and int(hexes[hi].island) == main_id:
+				land += 1
+			elif not hexes[hi].land:
+				sea += 1
+		if land == 1 and sea == 1:
+			out.append(ei)
+	return out
+
+
+## Zieht den Handelshafen der Hauptinsel: zufällige Küstenkante, Art wie im klassischen Spiel gezogen
+## (je Hafen 3:1 beliebig oder 2:1 für einen Rohstoff, gewichtet wie die 9 klassischen Häfen).
+func place_trade_port(port_cfg: Dictionary, rng: RandomNumberGenerator) -> void:
+	trade_port = {}
+	var coast := main_coast_edges()
+	if coast.is_empty():
+		return
+	var pool: Array = []
+	for n in int(port_cfg.get("generic", 4)):
+		pool.append(-1)
+	for r in KEYS.size():
+		for n in int(port_cfg.get("per_resource", 1)):
+			pool.append(r)
+	var res: int = pool[rng.randi_range(0, pool.size() - 1)] if not pool.is_empty() else -1
+	var rate := int(port_cfg.get("generic_rate", 3)) if res < 0 else int(port_cfg.get("specific_rate", 2))
+	set_trade_port(coast[rng.randi_range(0, coast.size() - 1)], res, rate)
+
+
+## Legt den Handelshafen auf Kante ei fest (auch beim Laden). Liefert false, wenn ei keine Küste der Hauptinsel ist.
+func set_trade_port(ei: int, res: int, rate: int) -> bool:
+	if not main_coast_edges().has(ei):
+		return false
+	var e: Dictionary = edges[ei]
+	var land := -1
+	var sea := -1
+	for hi in e.hexes:
+		if hexes[hi].land:
+			land = hi
+		else:
+			sea = hi
+	trade_port = {"edge": ei, "vertices": [int(e.a), int(e.b)], "land_hex": land, "sea_hex": sea, "resource": res, "rate": rate}
+	return true
 
 
 ## Rohstoff eines Felds (-1 für Meer und Marktplatz).

@@ -587,6 +587,16 @@ func _open_help(on_back: Callable) -> void:
 
 # ---------------------------------------------------------------- Handel
 
+## Kurs des Handelshafens als Text, etwa „3:1 beliebig“ oder „2:1 für Holz“.
+func port_text() -> String:
+	var tp: Dictionary = game.board.trade_port
+	if tp.is_empty():
+		return ""
+	if int(tp.resource) < 0:
+		return tr("%d:1 beliebig") % int(tp.rate)
+	return tr("%d:1 für %s") % [int(tp.rate), tr(AGame.NAMES[int(tp.resource)])]
+
+
 ## Tausch mit dem Vorrat: erst wählen, was man abgibt, dann, was man bekommt. Der Kurs hängt vom Volk,
 ## vom Dorf am Marktplatz und vom Händler (Pasch) ab.
 func _open_trade(index := 0) -> void:
@@ -595,12 +605,17 @@ func _open_trade(index := 0) -> void:
 	var note := "Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger."
 	if game.merchant_left > 0:
 		note = tr("Der Händler ist da: noch %d günstige Tausche in diesem Zug.") % game.merchant_left
+	elif game.has_port_village(p):
+		note = tr("Dein Dorf am Handelshafen tauscht %s.") % port_text()
 	elif game.has_market_village(p):
 		note = "Dein Dorf am Marktplatz tauscht günstiger."
+	elif game.port_visible():
+		note = tr("Ein Dorf am Handelshafen der Hauptinsel tauscht %s.") % port_text()
 	var list: Array = []
 	for r in AGame.RAW:
-		list.append({"id": str(r), "text": tr("%d %s abgeben") % [rate, tr(AGame.NAMES[r])], "right": tr("du hast %d") % game.players[p].stock[r],
-			"enabled": game.players[p].stock[r] >= rate, "note": note})
+		var r_rate := game.bank_rate(p, r)
+		list.append({"id": str(r), "text": tr("%d %s abgeben") % [r_rate, tr(AGame.NAMES[r])], "right": tr("du hast %d") % game.players[p].stock[r],
+			"enabled": game.players[p].stock[r] >= r_rate, "note": note})
 	open_list(tr("Handeln  ·  %d:1") % rate, list, func(item: Dictionary): _open_trade_get(int(item.id)), show_main, index)
 
 
@@ -610,7 +625,7 @@ func _open_trade_get(give: int) -> void:
 	for r in AGame.RAW:
 		if r != give:
 			list.append({"id": str(r), "text": tr("1 %s nehmen") % tr(AGame.NAMES[r]), "right": tr("du hast %d") % game.players[p].stock[r],
-				"enabled": game.can_bank_trade(p, give, r), "note": tr("Du gibst %d %s.") % [game.bank_rate(p), tr(AGame.NAMES[give])]})
+				"enabled": game.can_bank_trade(p, give, r), "note": tr("Du gibst %d %s.") % [game.bank_rate(p, give), tr(AGame.NAMES[give])]})
 	open_list("Was möchtest du haben?", list, func(item: Dictionary):
 		if game.bank_trade(p, give, int(item.id)):
 			Audio.play("harbor_trade")
@@ -636,7 +651,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"built":
 			_show_built(d)
 		"revealed":
-			if not (d.get("islands", []) as Array).is_empty():
+			if bool(d.get("port", false)):
+				hud.toast(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [player_name(int(d.player)), port_text()])
+				Audio.play("bonus")
+			elif not (d.get("islands", []) as Array).is_empty():
 				hud.toast(tr("%s entdeckt neues Land!") % player_name(int(d.player)))
 				Audio.play("bonus")
 		"game_over":

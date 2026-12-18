@@ -108,6 +108,10 @@ func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = [])
 	var err := board.build(cfg, peoples, rng)
 	if err != "":
 		return err
+	# Eigener Zufall für den Handelshafen, damit alle übrigen Würfe je Seed gleich bleiben.
+	var port_rng := RandomNumberGenerator.new()
+	port_rng.seed = seed_val ^ 0x5DEECE66D
+	board.place_trade_port(cfg.get("trade_port", {}), port_rng)
 	village.resize(board.vertices.size())
 	village.fill(-1)
 	harbor.resize(board.vertices.size())
@@ -370,11 +374,41 @@ func has_market_village(p: int) -> bool:
 	return false
 
 
-## Tauschkurs mit der Bank: Volk, Marktplatz-Dorf und der Fahrende Händler senken ihn.
-func bank_rate(p: int) -> int:
+## Hat p ein Dorf an einer der beiden Ecken des Handelshafens?
+func has_port_village(p: int) -> bool:
+	for v in board.trade_port.get("vertices", []):
+		if village[int(v)] == p:
+			return true
+	return false
+
+
+## Liegt der Handelshafen schon offen (nicht mehr im Nebel)?
+func port_visible() -> bool:
+	return not board.trade_port.is_empty() and visible.has(int(board.trade_port.land_hex))
+
+
+## Gilt der Handelshafen für p beim Abgeben von give? give < 0: Kurs ohne bestimmten Rohstoff.
+func port_applies(p: int, give: int) -> bool:
+	if board.trade_port.is_empty() or not has_port_village(p):
+		return false
+	var res := int(board.trade_port.resource)
+	return res < 0 or res == give
+
+
+## Kurs ohne den Fahrenden Händler: Volk, Marktplatz-Dorf und Handelshafen.
+func _base_rate(p: int, give: int) -> int:
 	var rate := int(people_rule(p, "bank_rate", 4))
 	if has_market_village(p):
 		rate = mini(rate, int(rules.get("market_rate", 2)))
+	if port_applies(p, give):
+		rate = mini(rate, int(board.trade_port.rate))
+	return rate
+
+
+## Tauschkurs mit der Bank für den Rohstoff give (give < 0: allgemeiner Kurs). Volk, Marktplatz-Dorf,
+## Handelshafen und der Fahrende Händler senken ihn.
+func bank_rate(p: int, give := -1) -> int:
+	var rate := _base_rate(p, give)
 	if p == current and merchant_left > 0:
 		rate = mini(rate, int(rules.get("merchant_rate", 2)))
 	return rate
@@ -1003,16 +1037,14 @@ func can_bank_trade(p: int, give: int, get: int) -> bool:
 		return false
 	if give < 0 or give >= RAW or get < 0 or get >= RAW:
 		return false
-	return players[p].stock[give] >= bank_rate(p)
+	return players[p].stock[give] >= bank_rate(p, give)
 
 
 func bank_trade(p: int, give: int, get: int) -> bool:
 	if not can_bank_trade(p, give, get):
 		return false
-	var rate := bank_rate(p)
-	var normal := int(people_rule(p, "bank_rate", 4))
-	if has_market_village(p):
-		normal = mini(normal, int(rules.get("market_rate", 2)))
+	var rate := bank_rate(p, give)
+	var normal := _base_rate(p, give)
 	if merchant_left > 0 and rate < normal:
 		merchant_left -= 1
 	players[p].stock[give] -= rate
@@ -1050,7 +1082,8 @@ func _reveal(p: int, vi: int, announce: bool, dist := -1) -> void:
 				var r := scarcest_raw(p)
 				_add_stock(p, r, bonus)
 	if announce and not fresh.is_empty():
-		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found})
+		var port := not board.trade_port.is_empty() and fresh.has(int(board.trade_port.land_hex))
+		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found, "port": port})
 
 
 # ---------------------------------------------------------------- Listen für Bedienung und Bot
@@ -1171,6 +1204,8 @@ func to_dict() -> Dictionary:
 		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "winner": winner,
 		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
 		"visible": visible.keys(), "discovered": discovered.keys(), "players": pl,
+		"trade_port": {} if board.trade_port.is_empty() else {
+			"edge": board.trade_port.edge, "resource": board.trade_port.resource, "rate": board.trade_port.rate},
 	}
 
 
@@ -1250,6 +1285,10 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 	merchant_left = int(d.get("merchant_left", 0))
 	storm_hex = int(d.get("storm_hex", board.market_hex))
 	winner = int(d.get("winner", -1))
+	# Der Handelshafen steht im Spielstand; ältere Stände ohne ihn behalten den aus dem Seed gezogenen.
+	var tp = d.get("trade_port", null)
+	if tp is Dictionary and tp.has("edge"):
+		board.set_trade_port(int(tp.edge), int(tp.get("resource", -1)), int(tp.get("rate", 3)))
 	if d.has("rng_state"):
 		rng.state = int(str(d.rng_state))
 	return ""

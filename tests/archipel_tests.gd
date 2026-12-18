@@ -385,6 +385,70 @@ func _test_trade() -> void:
 	g.bank_trade(q, 0, 1)
 	g.bank_trade(q, 0, 1)
 	_ok(g.bank_rate(q) == 4, "der Händler tauscht nur zweimal")
+	_test_trade_port()
+
+
+## Handelshafen der Hauptinsel: zufällige Küste, zufällige Art, je Seed gleich, im Nebel verborgen.
+func _test_trade_port() -> void:
+	var kinds := {}
+	var spots := {}
+	for s in 40:
+		var g := _game(100 + s)
+		var tp: Dictionary = g.board.trade_port
+		_ok(not tp.is_empty(), "Seed %d: Handelshafen liegt auf der Karte" % (100 + s))
+		if tp.is_empty():
+			continue
+		_ok(g.board.main_coast_edges().has(int(tp.edge)), "Handelshafen an der Küste der Hauptinsel")
+		_ok(int(g.board.hexes[int(tp.land_hex)].island) == int(g.board.hexes[g.board.market_hex].island), "Hafenufer gehört zur Hauptinsel")
+		_ok(not g.board.hexes[int(tp.sea_hex)].land, "Hafen zeigt aufs Meer")
+		var res := int(tp.resource)
+		_ok((res < 0 and int(tp.rate) == 3) or (res >= 0 and res < AGame.RAW and int(tp.rate) == 2), "Hafen 3:1 beliebig oder 2:1 je Rohstoff")
+		kinds[res] = true
+		spots[int(tp.edge)] = true
+		var g2 := _game(100 + s)
+		_ok(g2.board.trade_port.edge == tp.edge and g2.board.trade_port.resource == res, "gleicher Seed, gleicher Hafen")
+	_ok(kinds.size() >= 4, "verschiedene Hafenarten über die Seeds (%d)" % kinds.size())
+	_ok(spots.size() >= 6, "verschiedene Hafenplätze über die Seeds (%d)" % spots.size())
+	# Zu Beginn liegt die Hauptinsel im Nebel, also auch der Hafen.
+	var g := _game()
+	_ok(not g.port_visible(), "Hafen zu Beginn im Nebel")
+	var events: Array = []
+	g.event.connect(func(kind: String, d: Dictionary): if kind == "revealed": events.append(d))
+	var v: int = g.board.trade_port.vertices[0]
+	g._reveal(0, v, true, 1)
+	_ok(g.port_visible(), "Hafen erscheint beim Aufdecken")
+	_ok(not events.is_empty() and bool(events[0].get("port", false)), "Aufdecken meldet den Hafen")
+	# Kurs: Dorf am Hafen tauscht zum Hafenkurs, ohne Dorf gilt der Normalkurs.
+	var p := 0
+	for i in 4:
+		if g.players[i].people != "handelsliga":
+			p = i
+	_to_main(g, p)
+	var normal := g.bank_rate(p, 0)
+	g.board.set_trade_port(int(g.board.trade_port.edge), 0, 2)
+	_ok(g.bank_rate(p, 0) == normal, "ohne Dorf am Hafen gilt der Normalkurs")
+	g.village[v] = p
+	_ok(g.bank_rate(p, 0) == 2, "Dorf am 2:1-Holzhafen: Holz 2:1")
+	_ok(g.bank_rate(p, 1) == normal, "2:1-Holzhafen hilft nicht bei Lehm")
+	g.players[p].stock = AGame.empty()
+	g.players[p].stock[0] = 2
+	_ok(g.bank_trade(p, 0, 3) and g.players[p].stock[0] == 0 and g.players[p].stock[3] == 1, "Tausch über den Hafen")
+	g.board.set_trade_port(int(g.board.trade_port.edge), -1, 3)
+	_ok(g.bank_rate(p, 1) == mini(normal, 3) and g.bank_rate(p) == mini(normal, 3), "3:1-Hafen gilt für jeden Rohstoff")
+	# Speichern und Laden behalten den Hafen.
+	g.board.set_trade_port(int(g.board.trade_port.edge), 4, 2)
+	var h := AGame.new()
+	_ok(h.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "", "Laden mit Hafen")
+	_ok(h.board.trade_port.edge == g.board.trade_port.edge and int(h.board.trade_port.resource) == 4 and int(h.board.trade_port.rate) == 2, "Hafen nach dem Laden gleich")
+	_ok(h.has_port_village(p) and h.port_visible(), "Dorf am Hafen und Sichtbarkeit nach dem Laden")
+	# Computergegner tauschen über den Hafen, wenn er günstiger ist.
+	var bot := ABot.new()
+	h.players[p].stock = AGame.empty()
+	h.players[p].stock[4] = 2
+	var need := AGame.empty()
+	need[3] = 1
+	_ok(bot._trade_for(h, p, need, {"reserve": AGame.empty()}), "Computergegner tauscht über den Hafen")
+	_ok(h.players[p].stock[4] == 0 and h.players[p].stock[3] == 1, "Computergegner zahlt den Hafenkurs 2:1")
 
 
 func _test_monument() -> void:

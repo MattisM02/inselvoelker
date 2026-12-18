@@ -34,6 +34,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Dörfer und Handelsposten sind überall erlaubt, auch auf fremden Heimatinseln.
 - Das Monument steht auf der eigenen Heimatinsel.
 - Die Karte ist vernebelt; Häfen decken sie auf.
+- Auf der Hauptinsel liegt ein zufälliger Handelshafen (siehe unten).
 
 ## Vereinfachungen gegenüber dem Konzept
 
@@ -54,12 +55,22 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Sitzplatz-Ausgleich:** spätere Sitzplätze starten mit 1–2 Rohstoffen mehr.
 - **Monument-Kosten** sind nach der Simulation angepasst (siehe `data/archipel.json`).
 - **Nebel am Anfang:** Der Starthafen des Seefahrerbunds deckt nur die nahe See auf (3 Felder). Erst gebaute Häfen und Überfahrten zeigen die Ferne.
-- **Handel nur mit dem Vorrat:** Marktplatz und Händler ändern den Kurs. Handel zwischen Spielern kann der Regelkern, er hat aber noch keine Oberfläche.
+- **Handel nur mit dem Vorrat:** Marktplatz, Handelshafen und Händler ändern den Kurs. Handel zwischen Spielern kann der Regelkern, er hat aber noch keine Oberfläche.
 - **Werkstätten anhalten** können bisher nur die Computer; Menschen haben dafür noch keinen Knopf.
 - **Ein Spielstand** für den Testmodus (eigener Ordner), gespeichert wird zu jedem Zugbeginn und über das Pausemenü. Beim Fortsetzen spielen alle Menschen an dem Gerät, das geladen hat.
 - **Siegtafel** ist einfach (Sieger und Monument); die Siegfeier davor ist die des heutigen Spiels.
 - **Würfeln und Ertrag** haben eine eigene, schlichte Anzeige (Marken fliegen zur Spielertafel), nicht die Ertragsfolge des heutigen Spiels.
 - **Bilder und Töne:** nichts neu erzeugt (0 Higgsfield-Credits). Gebäude, Häfen, Schiffe und Monumente sind einfache Low-Poly-Formen aus Code; Dörfer, Wege, Landschaft und Töne stammen aus dem heutigen Spiel.
+
+## Handelshafen der Hauptinsel
+
+- Bei Spielbeginn liegt an einer zufälligen Küstenkante der Hauptinsel ein Handelshafen mit Steg und Schild wie im klassischen Spiel.
+- Seine Art wird wie aus den 9 klassischen Häfen gezogen: 4 von 9 sind 3:1 beliebig, je 1 von 9 ist 2:1 für einen Rohstoff (`trade_port` in `data/archipel.json`).
+- Wer ein Dorf an einer der beiden Ecken des Hafens hat, tauscht zu diesem Kurs (der günstigste Kurs gilt).
+- Solange die Hauptinsel im Nebel liegt, ist auch der Hafen unsichtbar; beim Aufdecken meldet das Spiel ihn.
+- Ort und Art hängen nur vom Seed ab (eigener Zufall, die übrige Karte bleibt je Seed gleich) und stehen im Spielstand.
+- Computergegner werten die Hafen-Ecken beim Dorfbau etwas höher und tauschen zum Hafenkurs.
+- Bild: `tools/hafen_shot.tscn`.
 
 ## Simulation (4 Computer, je 200 Partien)
 

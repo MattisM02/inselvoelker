@@ -140,23 +140,24 @@ func value_text(key: String) -> String:
 
 
 ## Erklärung unter der Tafel: wer teilt sich ein Gerät, wie viele Computer füllen auf.
+## Jeder Teil wird vor dem Einsetzen der Zahlen übersetzt; der fertige Satz steht so nicht in der Übersetzungstabelle.
 func note_text() -> String:
 	var c := int(values.controllers)
 	var p := int(values.players)
 	var parts: Array = []
 	if mode == "archipel_load":
-		return "Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät."
+		return tr("Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel" and current_row() == "mode":
-		return "Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde."
+		return tr("Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde.")
 	if p > c:
 		if c == 1:
-			parts.append("Alle %d Spieler teilen sich einen Controller." % p)
+			parts.append(tr("Alle %d Spieler teilen sich einen Controller.") % p)
 		else:
-			parts.append("%d Spieler teilen sich %d Controller." % [p, c])
+			parts.append(tr("%d Spieler teilen sich %d Controller.") % [p, c])
 	else:
-		parts.append("Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer.")
+		parts.append(tr("Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer."))
 	if p < 3:
-		parts.append("Computergegner füllen auf %d Plätze auf." % 3)
+		parts.append(tr("Computergegner füllen auf %d Plätze auf.") % 3)
 	return " ".join(parts)
 
 
