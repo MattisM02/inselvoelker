@@ -162,6 +162,69 @@ func _bench() -> Node3D:
 	return n
 
 
+## Großer Haufen des Rohstoffs vor dem Ertragsgebäude: daran erkennt man die Kachel ohne Text.
+func _pile(res: int) -> Node3D:
+	var n := Node3D.new()
+	var col: Color = Models.GOODS_COLORS[res]
+	match res:
+		0:
+			# Stammstapel: drei unten, zwei darauf, einer oben, helle Schnittflächen.
+			var spots: Array = [Vector2(-0.07, 0.035), Vector2(0.0, 0.035), Vector2(0.07, 0.035), Vector2(-0.035, 0.095), Vector2(0.035, 0.095), Vector2(0.0, 0.155)]
+			for sp in spots:
+				var log := Models.cyl(n, 0.034, 0.034, 0.26, 7, Models.WOOD_DARK)
+				log.rotation.x = PI * 0.5
+				log.position = Vector3(sp.x, sp.y, 0)
+				var cut := Models.cyl(n, 0.027, 0.027, 0.005, 7, Models.THATCH.lightened(0.15))
+				cut.rotation.x = PI * 0.5
+				cut.position = Vector3(sp.x, sp.y, 0.131)
+		1:
+			# Lehmhaufen mit Spaten.
+			Models.ball(n, Vector3(0.13, 0.075, 0.11), col, Vector3(0, 0.04, 0))
+			Models.ball(n, Vector3(0.08, 0.05, 0.07), col.lightened(0.08), Vector3(0.1, 0.03, 0.05))
+			Models.ball(n, Vector3(0.07, 0.045, 0.06), col.darkened(0.1), Vector3(-0.1, 0.025, 0.05))
+			Models.box(n, Vector3(0.014, 0.2, 0.014), Models.WOOD_DARK, Vector3(0.02, 0.07, 0.0)).rotation.z = 0.25
+		2:
+			# Wollballen.
+			for sp in [Vector3(-0.08, 0.05, 0), Vector3(0.07, 0.05, 0.02), Vector3(0.0, 0.13, 0.0)]:
+				Models.ball(n, Vector3(0.085, 0.06, 0.075), Models.WOOL_WHITE, sp)
+				Models.box(n, Vector3(0.02, 0.088, 0.156), Models.WOOD, sp - Vector3(0, 0.044, 0))
+		3:
+			# Garben.
+			for sp in [Vector3(-0.09, 0, 0.0), Vector3(0.0, 0, 0.05), Vector3(0.09, 0, 0.0)]:
+				Models.cyl(n, 0.02, 0.045, 0.13, 7, Models.THATCH, sp)
+				Models.cyl(n, 0.05, 0.02, 0.07, 7, Models.THATCH.lightened(0.12), sp + Vector3(0, 0.13, 0))
+				Models.cyl(n, 0.027, 0.027, 0.02, 7, Models.ROOF, sp + Vector3(0, 0.115, 0))
+		_:
+			# Erzbrocken in einer Lore.
+			Models.box(n, Vector3(0.2, 0.08, 0.14), Models.WOOD_DARK, Vector3(0, 0.03, 0))
+			for x in [-0.07, 0.07]:
+				var wheel := Models.cyl(n, 0.03, 0.03, 0.16, 8, Models.STONE_DARK)
+				wheel.rotation.x = PI * 0.5
+				wheel.position = Vector3(x, 0.03, 0)
+			for sp in [Vector3(-0.05, 0.12, 0.0), Vector3(0.04, 0.125, 0.02), Vector3(0.0, 0.15, -0.02)]:
+				Models.ball(n, Vector3(0.05, 0.042, 0.048), col, sp)
+	return n
+
+
+## Sägebock mit Säge und Hammer vor der Werkstatt, daneben die fertige Ware.
+func _tools(raw: int) -> Node3D:
+	var n := Node3D.new()
+	var ware: Color = Models.GOODS_COLORS[5 + raw]
+	for z in [-0.09, 0.09]:
+		for tilt in [-0.5, 0.5]:
+			Models.box(n, Vector3(0.022, 0.2, 0.022), Models.WOOD_DARK, Vector3(-0.045 * signf(tilt), 0, z)).rotation.z = tilt
+	Models.box(n, Vector3(0.05, 0.05, 0.34), Models.WOOD.lightened(0.15), Vector3(0, 0.15, 0))
+	# Säge: Blatt steckt im Balken, Griff oben.
+	Models.box(n, Vector3(0.006, 0.07, 0.2), Models.STONE.lightened(0.25), Vector3(0, 0.185, 0.02)).rotation.x = -0.35
+	Models.box(n, Vector3(0.022, 0.06, 0.04), Models.ROOF, Vector3(0, 0.235, 0.13))
+	# Hammer lehnt am Bock.
+	Models.box(n, Vector3(0.018, 0.2, 0.018), Models.WOOD, Vector3(0.14, 0, 0.1)).rotation.z = 0.3
+	Models.box(n, Vector3(0.085, 0.045, 0.045), Models.STONE_DARK, Vector3(0.085, 0.17, 0.1))
+	for i in 3:
+		Models.box(n, Vector3(0.08, 0.035, 0.11), ware.lightened(0.06 * i), Vector3(0.0, 0.035 * i, -0.3))
+	return n
+
+
 ## Spielkarte als flache Platte mit dem echten Kartenbild (assets/cards), liegt auf y = 0.
 func _card(image: String) -> Node3D:
 	var n := Node3D.new()
@@ -207,8 +270,13 @@ func _picture(key: String) -> void:
 			var b := Models.prod_building(res, level, _color) if parts[0] == "prod" else Models.workshop(res, level, _color)
 			var pos := _ground(FRONT, terrain)
 			_put(Models.slot_pad(false), pos, 0.0, 1.5)
-			_put(b, pos + Vector3(0, 0.02, 0), 24.0, AExtras.BUILDING_SCALE * 1.15)
-			_aim(pos + Vector3(0.0, 0.17, 0), 14.0, 30.0, 1.00)
+			_put(b, pos + Vector3(-0.1, 0.02, -0.08), 24.0, AExtras.BUILDING_SCALE * 1.15)
+			# Vorn groß das Erkennungszeichen: Rohstoffhaufen (Ertrag) oder Sägebock mit Werkzeug (Werkstatt).
+			if parts[0] == "prod":
+				_put(_pile(res), pos + Vector3(0.24, 0.02, 0.2), 20.0, 1.2)
+			else:
+				_put(_tools(res), pos + Vector3(0.22, 0.02, 0.22), 105.0, 1.25)
+			_aim(pos + Vector3(0.03, 0.17, 0.04), 14.0, 30.0, 1.06)
 		"road":
 			_island({mid: "pasture"}, [[0, 1], [1, 2], [2, 3]], [0])
 			_aim(Vector3(0.04, 0.2, 0.82), 6.0, 40.0, 1.68)
