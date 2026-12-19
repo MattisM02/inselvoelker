@@ -241,6 +241,7 @@ func _run() -> void:
 	for o in [1, 2]:
 		tp._answers[o] = {"give": tp.give(), "want": tp.want(), "reason": "braucht nichts davon",
 			"counter": {"give": [1, 1, 0, 0, 0], "want": tp.want()} if o == 2 else {}}
+	tp._open_counter(-1)
 	tp._update()
 	await _frames(20)
 	await _shot("handel_gegenvorschlag")

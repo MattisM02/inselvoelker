@@ -170,12 +170,13 @@ static func prod_building(res: int, level: int, color: Color) -> Node3D:
 				cyl(n, 0.022, 0.008, 0.045, 6, THATCH, Vector3(-0.12, 0, -0.04 + i * 0.07))
 		_:
 			# Stollen: Fels mit dunklem Eingang und Stützbalken.
-			cyl(n, 0.13, 0.05, 0.14, 6, STONE)
+			# Eine flache Seite nach vorn, sonst ragt eine Felskante durch den Eingang.
+			cyl(n, 0.13, 0.05, 0.14, 6, STONE).rotation.y = PI / 6.0
 			cyl(n, 0.08, 0.03, 0.09, 5, STONE_DARK, Vector3(0.1, 0, -0.04))
-			box(n, Vector3(0.06, 0.07, 0.02), Color("#2b241d"), Vector3(0, 0, 0.1))
-			box(n, Vector3(0.08, 0.014, 0.03), WOOD, Vector3(0, 0.07, 0.1))
-			box(n, Vector3(0.012, 0.07, 0.03), WOOD, Vector3(-0.035, 0, 0.1))
-			box(n, Vector3(0.012, 0.07, 0.03), WOOD, Vector3(0.035, 0, 0.1))
+			box(n, Vector3(0.06, 0.07, 0.02), Color("#2b241d"), Vector3(0, 0, 0.106))
+			box(n, Vector3(0.08, 0.014, 0.03), WOOD, Vector3(0, 0.07, 0.106))
+			box(n, Vector3(0.012, 0.07, 0.03), WOOD, Vector3(-0.035, 0, 0.106))
+			box(n, Vector3(0.012, 0.07, 0.03), WOOD, Vector3(0.035, 0, 0.106))
 			flag(n, color, Vector3(0.0, 0.12, 0.0), 0.1)
 	_level_extras(n, level, color, PLASTER)
 	return n

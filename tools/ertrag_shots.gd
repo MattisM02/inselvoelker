@@ -139,7 +139,6 @@ func _archipel(speed: String, roller: int) -> void:
 	_window()
 	var s = _main._game
 	var g = s.game
-	s.hud.hide_list()
 	var last := [0]
 	# Eine Zahl suchen, die dem Menschen etwas bringt.
 	for sum in [2, 3, 4, 5, 6, 8, 9, 10, 11, 12]:
