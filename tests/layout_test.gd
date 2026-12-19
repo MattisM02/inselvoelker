@@ -248,25 +248,17 @@ func test_game() -> void:
 		await stable(gs.hud, "Aktionsleiste: A auf gesperrte Aktion (Meldung)", func():
 			bar.select("city")
 			press(&"accept"))
-	# Handeln-Menü, Bankhandel-Auswahl, Spielerhandel-Mengen.
-	gs._on_main_choice("trade_menu")
-	await frames(4)
-	await cycle(gs.hud, [&"down", &"up", &"down"], "Handeln-Menü")
-	if gs._widget and gs._widget.get("_list") != null:
-		await hover_all(gs.hud, gs._widget._list.get_children(), "Handeln-Menü")
+	# Handelsfenster: Partner wechseln, Karten, gesperrter Hauptknopf, Gegenvorschlag.
 	gs._player_trade_flow(0)
 	await frames(4)
-	await cycle(gs.hud, [&"up", &"up", &"right", &"up", &"down", &"right", &"right", &"up", &"left", &"left", &"left", &"left", &"down", &"down", &"up", &"accept"], "Handelsfenster")
+	await cycle(gs.hud, [&"lb", &"rb", &"rb", &"up", &"up", &"right", &"up", &"down", &"accept", &"left", &"left", &"up", &"lb", &"lb", &"up", &"down", &"rb"], "Handelsfenster")
 	var tw = gs._widget
-	await hover_all(gs.hud, tw._want_cards + tw._give_cards + tw._rows.map(func(row): return row.box) + [tw._offer_btn, tw._back_btn], "Handelsfenster")
+	await hover_all(gs.hud, tw._want_cards + tw._give_cards + tw._tiles + [tw._offer_btn, tw._back_btn, tw._x_btn], "Handelsfenster")
 	await stable(gs.hud, "Handelsfenster: Gegenvorschlag erscheint", func():
 		tw._answers[1] = {"give": tw.give(), "want": tw.want(), "reason": "", "counter": {"give": [2, 1, 0, 0, 1], "want": [0, 0, 1, 1, 0]}}
 		tw._update())
 	var area: Vector2 = get_viewport().get_visible_rect().size
 	check(tw.get_global_rect().end.x <= area.x + TOL and tw.get_global_rect().position.y >= 0.0, "Handelsfenster im Bild (%s)" % tw.get_global_rect())
-	gs._bank_trade_flow(0)
-	await frames(4)
-	await cycle(gs.hud, [&"right", &"right", &"left", &"down", &"up"], "Bankhandel")
 	# Handelsangebot an die Tastatur: Hover über Annehmen/Ablehnen.
 	g.active = 1
 	g.players[1].res = [2, 0, 0, 0, 0]

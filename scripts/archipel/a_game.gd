@@ -396,6 +396,10 @@ func port_applies(p: int, give: int) -> bool:
 
 
 ## Kurs ohne den Fahrenden Händler: Volk, Marktplatz-Dorf und Handelshafen.
+func base_rate(p: int, give: int) -> int:
+	return _base_rate(p, give)
+
+
 func _base_rate(p: int, give: int) -> int:
 	var rate := int(people_rule(p, "bank_rate", 4))
 	if has_market_village(p):
@@ -1213,19 +1217,20 @@ func build_monument(p: int) -> bool:
 	return true
 
 
-func can_bank_trade(p: int, give: int, get: int) -> bool:
+## use_merchant = false: zum normalen Kurs, obwohl der Fahrende Händler da ist (seine Tausche bleiben übrig).
+func can_bank_trade(p: int, give: int, get: int, use_merchant := true) -> bool:
 	if phase != Phase.MAIN or p != current or give == get:
 		return false
 	if give < 0 or give >= RAW or get < 0 or get >= RAW:
 		return false
-	return players[p].stock[give] >= bank_rate(p, give)
+	return players[p].stock[give] >= (bank_rate(p, give) if use_merchant else _base_rate(p, give))
 
 
-func bank_trade(p: int, give: int, get: int) -> bool:
-	if not can_bank_trade(p, give, get):
+func bank_trade(p: int, give: int, get: int, use_merchant := true) -> bool:
+	if not can_bank_trade(p, give, get, use_merchant):
 		return false
-	var rate := bank_rate(p, give)
 	var normal := _base_rate(p, give)
+	var rate := bank_rate(p, give) if use_merchant else normal
 	if merchant_left > 0 and rate < normal:
 		merchant_left -= 1
 	players[p].stock[give] -= rate

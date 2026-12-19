@@ -16,6 +16,8 @@ const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
+const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
+const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -40,7 +42,7 @@ const HELP_LINES: Array = [
 	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
 	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.",
 	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
-	"Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
+	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
 	"Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
 ]
@@ -62,7 +64,7 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
-## "roll", "dice", "yield", "pick", "slot", "list", "main", "bot", "over"
+## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -90,6 +92,8 @@ var builder: ABuild
 var workbench: AWorkbench
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
+var trade: ATrade
+var merchant: AMerchant
 var _bot_seed := 1
 var _help_seen := false
 var _help_back := Callable()
@@ -181,7 +185,11 @@ func _begin() -> void:
 	extras.reduced = bool(settings.get("reduce_motion", false))
 	extras.view = view
 	extras.setup(game, colors)
+	merchant = AMerchant.new()
+	merchant.reduced = extras.reduced
+	merchant.setup(game, extras)
 	add_child(extras)
+	add_child(merchant)
 	extras.sync()
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
@@ -197,6 +205,8 @@ func _begin() -> void:
 	hud.add_under_bar(workbench)
 	workbench.changed.connect(_workbench_changed)
 	workbench.closed.connect(show_main)
+	trade = ATrade.new(self)
+	hud.reduced = bool(settings.get("reduce_motion", false))
 	game.event.connect(_on_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
@@ -248,8 +258,13 @@ func player_name(p: int) -> String:
 	return ps.people_name() if ps.is_computer() else ps.short_name()
 
 
+## Wer gerade bedient: der Spieler am Zug oder der Mensch, der ein Angebot beantwortet.
+func _acting() -> int:
+	return trade.asked if mode == "offer" and trade.asked >= 0 else game.current
+
+
 func _owns(device: int) -> bool:
-	var p := game.current
+	var p := _acting()
 	if mode == "over":
 		for s in seats:
 			if not bool(s.get("bot", false)) and int(s.device) == device:
@@ -259,7 +274,7 @@ func _owns(device: int) -> bool:
 
 
 func _kind() -> String:
-	var p := game.current
+	var p := _acting()
 	if is_bot(p):
 		for s in seats:
 			if not bool(s.get("bot", false)):
@@ -301,6 +316,8 @@ func _refresh() -> void:
 	else:
 		view.sync(vm)
 	extras.sync()
+	merchant.sync()
+	hud.check_trader(game.current, game.merchant_left)
 	hud.refresh()
 	var who := player_name(game.current)
 	if game.phase == AGame.Phase.MAIN and not is_bot(game.current):
@@ -315,6 +332,7 @@ func _advance() -> void:
 	_refresh()
 	view.set_targets("", [], Color.WHITE)
 	hud.hide_list()
+	hud.hide_window()
 	_leave_field()
 	match game.phase:
 		AGame.Phase.GAME_OVER:
@@ -458,10 +476,13 @@ func _main_actions() -> Array:
 	var end_info := "Der nächste Spieler ist dran."
 	if usable > 0:
 		end_info = tr("Der nächste Spieler ist dran. An der Werkbank sind noch %d Herstellungen möglich; sie verfallen sonst.") % usable
+	var trade_info := "Mit der Bank oder mit Mitspielern tauschen."
+	if game.merchant_left > 0:
+		trade_info = tr("Händler da: noch %d günstige Tausche.") % game.merchant_left
 	return [
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
 		{"id": "craft", "text": tr("Werkbank · %d") % free, "info": craft_info, "enabled": shops > 0, "mark": usable > 0},
-		{"id": "trade", "text": "Handeln", "info": tr("Rohstoffe tauschen, zurzeit %d:1.") % game.bank_rate(game.current)},
+		{"id": "trade", "text": "Handeln", "info": trade_info, "badge": "%d:1 ×%d" % [game.bank_rate(game.current), game.merchant_left] if game.merchant_left > 0 else ""},
 		{"id": "help", "text": "Anleitung", "info": "Die Regeln in Kürze."},
 		{"id": "end", "text": "Zug beenden", "info": end_info},
 	]
@@ -474,7 +495,7 @@ func _do_action(id: String) -> void:
 		"craft":
 			open_workbench(_map_shop)
 		"trade":
-			_open_trade()
+			trade.open()
 		"help":
 			_open_help(show_main)
 		"end":
@@ -497,9 +518,9 @@ func open_workbench(shop := {}) -> void:
 	hud.hide_list()
 	_leave_field()
 	hud.set_actions([])
-	hud.set_hints(_kind(), "A: herstellen (halten: mehrere) · X: fürs Monument · Y: rückgängig · B: fertig · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen")
+	hud.set_hints(_kind(), "A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen")
 	Audio.play("ui_confirm")
-	workbench.open(game, game.current, color_of(game.current), shop)
+	workbench.open(game, game.current, color_of(game.current), shop, _kind())
 
 
 func _workbench_changed() -> void:
@@ -754,42 +775,6 @@ func port_text() -> String:
 	return tr("%d:1 für %s") % [int(tp.rate), tr(AGame.NAMES[int(tp.resource)])]
 
 
-## Tausch mit dem Vorrat: erst wählen, was man abgibt, dann, was man bekommt. Der Kurs hängt vom Volk,
-## vom Dorf am Marktplatz und vom Händler (Pasch) ab.
-func _open_trade(index := 0) -> void:
-	var p := game.current
-	var rate := game.bank_rate(p)
-	var note := "Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger."
-	if game.merchant_left > 0:
-		note = tr("Der Händler ist da: noch %d günstige Tausche in diesem Zug.") % game.merchant_left
-	elif game.has_port_village(p):
-		note = tr("Dein Dorf am Handelshafen tauscht %s.") % port_text()
-	elif game.has_market_village(p):
-		note = "Dein Dorf am Marktplatz tauscht günstiger."
-	elif game.port_visible():
-		note = tr("Ein Dorf am Handelshafen der Hauptinsel tauscht %s.") % port_text()
-	var list: Array = []
-	for r in AGame.RAW:
-		var r_rate := game.bank_rate(p, r)
-		list.append({"id": str(r), "text": tr("%d %s abgeben") % [r_rate, tr(AGame.NAMES[r])], "right": tr("du hast %d") % game.players[p].stock[r],
-			"enabled": game.players[p].stock[r] >= r_rate, "note": note})
-	open_list(tr("Handeln  ·  %d:1") % rate, list, func(item: Dictionary): _open_trade_get(int(item.id)), show_main, index)
-
-
-func _open_trade_get(give: int) -> void:
-	var p := game.current
-	var list: Array = []
-	for r in AGame.RAW:
-		if r != give:
-			list.append({"id": str(r), "text": tr("1 %s nehmen") % tr(AGame.NAMES[r]), "right": tr("du hast %d") % game.players[p].stock[r],
-				"enabled": game.can_bank_trade(p, give, r), "note": tr("Du gibst %d %s.") % [game.bank_rate(p, give), tr(AGame.NAMES[give])]})
-	open_list("Was möchtest du haben?", list, func(item: Dictionary):
-		if game.bank_trade(p, give, int(item.id)):
-			Audio.play("harbor_trade")
-		_refresh()
-		_open_trade(give), func(): _open_trade(give))
-
-
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
 
 func _on_event(kind: String, d: Dictionary) -> void:
@@ -802,9 +787,21 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			hud.toast(tr("%s versetzt den Sturm.") % player_name(int(d.player)))
 			Audio.play("storm")
 		"merchant":
-			hud.toast(tr("Pasch! Der Händler besucht %s.") % player_name(int(d.player)))
+			merchant.sync()
+			Audio.play("join", -5.0)
+			if is_bot(int(d.player)):
+				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
+			else:
+				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
 		"route_blocked":
 			hud.toast(tr("Der Sturm blockiert einen Seeweg von %s.") % player_name(int(d.player)))
+		"bank_trade":
+			Audio.play_trade()
+			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])
+		"player_trade":
+			Audio.play_trade()
+			hud.fly_trade(int(d.player), int(d.other), _units(d.give), _units(d.get))
+			hud.toast(tr("%s tauscht mit %s.") % [player_name(int(d.player)), player_name(int(d.other))])
 		"built":
 			_show_built(d)
 		"crafted":
@@ -819,6 +816,15 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"game_over":
 			if int(d.winner) >= 0:
 				Audio.play("win")
+
+
+## Mengen je Gut als Liste einzelner Karten.
+func _units(amounts: Array) -> Array:
+	var out: Array = []
+	for i in amounts.size():
+		for n in int(amounts[i]):
+			out.append(i)
+	return out
 
 
 func _show_yield(d: Dictionary) -> void:
@@ -989,6 +995,8 @@ func open_pause(device: int) -> void:
 	pause_menu.options_changed.connect(func(v: Dictionary):
 		settings = v
 		extras.reduced = bool(v.get("reduce_motion", false))
+		hud.reduced = extras.reduced
+		merchant.reduced = extras.reduced
 		settings_changed.emit(v))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
@@ -1023,6 +1031,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft"].has(mode)):
 		open_pause(device)
 		return
+	if mode == "trade":
+		# Hier wechseln LB/RB den Partner.
+		if _owns(device) and trade.panel != null:
+			trade.panel.handle(cmd)
+		return
 	if cmd == &"lb":
 		view.zoom_by(-BoardView.ZOOM_STEP)
 		return
@@ -1043,6 +1056,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_pick_input(cmd, device)
 		"slot":
 			_slot_input(cmd)
+		"offer":
+			if cmd == &"accept" or cmd == &"back":
+				trade.answer(cmd == &"accept")
 		"help":
 			if cmd == &"accept" or cmd == &"back":
 				hud.hide_help()
@@ -1108,6 +1124,15 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(cmd)
 		return
 	match mode:
+		"trade":
+			if _owns(InputRouter.KEYBOARD) and trade.panel != null:
+				var cmd: StringName = trade.panel.hover(pos)
+				var alt: StringName = trade.panel.hover_alt(pos)
+				if cmd != &"" or alt != &"":
+					InputRouter.claim_pointer(cmd, alt)
+		"offer":
+			if _owns(InputRouter.KEYBOARD):
+				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
 		"roll":

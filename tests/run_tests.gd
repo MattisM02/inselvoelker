@@ -70,7 +70,7 @@ func _initialize() -> void:
 	cfg = Game.load_config()
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
-		"test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
+		"test_recap_sums", "test_recap_board", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
@@ -1775,7 +1775,7 @@ func test_audio_sounds() -> void:
 		"rolled": [{}, ""],
 		"built": [{"kind": "city"}, "build_city"],
 		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "res_brick"],
-		"bank_trade": [{"rate": 2}, "harbor_trade"],
+		"bank_trade": [{"rate": 2}, "trade_ok"],
 		"longest_road": [{}, "vp"],
 		"dev_bought": [{}, "dev_bought"],
 		"discarded": [{}, "card_discard"],
@@ -2656,7 +2656,7 @@ func test_theme_fonts_and_panels() -> void:
 		eq(mt.bg_color.a, 1.0, "%s: zurückgenommene Kachel deckend" % Res.NAMES[r])
 		var mc := UiThemeScript.contrast(UiThemeScript.res_text_color(Res.COLORS[r], true), mt.bg_color)
 		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
-	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
+	for path in ["res://scripts/ui/offer_card.gd", "res://scripts/ui/res_picker.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(src.contains("GameCard.res_card("), "%s nutzt die gemeinsame Rohstoffkarte" % path)
 		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
@@ -4296,13 +4296,127 @@ func test_coins() -> void:
 	c.free()
 
 
-## QA2 S2–S4: Textzeile „Seit deinem Zug“, Computer mit Volksnamen in der Leiste, klare Ziffern in der Titelschrift.
+## „Seit deinem Zug“: Über ganze Partien passen die Gründe exakt zur Änderung der eigenen Hand seit dem eigenen
+## Zugende, ohne unerklärten Rest. Offen und verdeckt: Die Merkliste enthält nur, was der Spieler sehen darf.
+func test_recap_sums() -> void:
+	var Recap = load("res://scripts/game/recap.gd")
+	var seen := {}
+	var shown := [0]
+	var bad: Array = []
+	for n in 24:
+		var open := n % 2 == 0
+		var g = Game.new()
+		g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 900 + n)
+		g.undo_enabled = true
+		var recs: Array = []
+		g.event.connect(func(kind: String, d: Dictionary):
+			for r in recs:
+				r.note(kind, d, g)
+			if kind != "turn":
+				return
+			var p := int(d.player)
+			if recs.is_empty():
+				for i in 4:
+					recs.append(Recap.new())
+					recs[i].begin(g, i, open)
+				return
+			# Vor dem eigenen Wurf: Summe der Gründe = Unterschied der Hand.
+			var rec = recs[p]
+			var start: Array = rec.res[p]
+			var sum: Array = Res.add(start, rec.booked())
+			if sum != g.players[p].res:
+				bad.append("Partie %d Zug %d Platz %d: %s statt %s" % [n, d.turn, p, sum, g.players[p].res])
+			for e in rec.ledger:
+				seen[e.why] = int(seen.get(e.why, 0)) + 1
+			var b: Dictionary = rec.board(g)
+			if not b.is_empty():
+				shown[0] += 1
+				var total := Res.empty()
+				for e in b.me.reasons:
+					for r in 5:
+						total[r] += int(e.plus[r]) - int(e.minus[r])
+					if e.why == "other" or int(e.hidden) > 0:
+						bad.append("unerklärter Rest: %s" % str(e))
+				if total != b.me.diff:
+					bad.append("zusammengefasste Gründe %s statt %s" % [total, b.me.diff])
+				for o in b.others:
+					if not open and not o.res.is_empty():
+						bad.append("verdeckte Rohstoffe von Platz %d verraten" % o.player)
+					if open and Res.total(o.res) != int(o.cards):
+						bad.append("Kartenzahl von Platz %d" % o.player)
+			if not open:
+				for q in 4:
+					if q != p and rec.res[q].slice(1) != [0, 0, 0, 0]:
+						bad.append("Merkliste kennt fremde Rohstoffe")
+			# Speichern und Laden (über JSON, wie im Spielstand) ändert nichts.
+			var back = Recap.new()
+			if not back.from_dict(JSON.parse_string(JSON.stringify(rec.to_dict())), g, p, open) or back.board(g) != b:
+				bad.append("nach dem Laden anders")
+			var prev: int = g.prev_in_turn(p)
+			recs[prev].begin(g, prev, open)
+		)
+		var me := Bot.new(50 + n)
+		for i in 6000:
+			if g.phase == Game.Phase.GAME_OVER:
+				break
+			me.step(g)
+	eq(bad.slice(0, 3), [], "Gründe passen immer zur Hand (%d Abweichungen)" % bad.size())
+	check(shown[0] > 500, "viele Tafeln geprüft (%d)" % shown[0])
+	for why in ["yield", "stolen", "raid", "discard", "monopoly", "trade"]:
+		check(int(seen.get(why, 0)) > 0, "Grund kam vor: %s (%s)" % [why, seen])
+
+
+## „Seit deinem Zug“: einzelne Ereignisse, Reihenfolge, Titel, Zurücknehmen, kaputte Daten.
+func test_recap_board() -> void:
+	var Recap = load("res://scripts/game/recap.gd")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5, 0)
+	for p in g.players:
+		p.res = [2, 2, 2, 2, 2]
+	var rec = Recap.new()
+	rec.begin(g, 0, true)
+	eq(rec.board(g), {}, "nichts passiert: keine Tafel")
+	g.players[1].res[0] += 3
+	eq(rec.board(g), {}, "nur fremde Rohstoffe: keine Tafel")
+	rec.note("built", {"player": 1, "kind": "road", "edge": 0}, g)
+	rec.note("undo", {"player": 1, "kind": "road"}, g)
+	eq(rec.board(g), {}, "zurückgenommene Straße zählt nicht")
+	# Zwei Würfe derselben Zahl werden eine Zeile, eine andere Zahl eine eigene.
+	for roll in [[3, 5], [4, 4], [1, 4]]:
+		g.last_roll = roll
+		g.players[0].res[3] += 1
+		rec.note("produced", {"gains": [[0, 0, 0, 1, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]}, g)
+	g.players[0].res[4] -= 1
+	rec.note("stolen", {"player": 3, "victim": 0, "count": 1, "cards": [4]}, g)
+	rec.note("ability", {"player": 3, "id": "privateer", "gained": Res.empty(), "paid": Res.empty()}, g)
+	rec.note("trade_done", {"from": 2, "to": 0, "give": [0, 1, 0, 0, 0], "want": [1, 0, 0, 0, 0]}, g)
+	g.players[0].res = Res.add(g.players[0].res, [-1, 1, 0, 0, 0])
+	rec.note("dev_played", {"player": 2, "type": "guard"}, g)
+	g.largest_army_holder = 3
+	var b: Dictionary = rec.board(g)
+	eq(b.me.reasons.map(func(e): return [e.why, e.who if e.why != "yield" else e.sum]),
+		[["raid", 3], ["trade", 2], ["yield", 8], ["yield", 5]], "Gründe: Verlust zuerst, Würfe nach Zahl")
+	eq(b.me.reasons[2].plus, [0, 0, 0, 2, 0], "gleiche Zahl zusammengefasst")
+	eq(b.me.diff, [-1, 1, 0, 3, -1], "Bilanz")
+	eq(b.others.map(func(r): return int(r.player)), [3, 2], "Siegpunkte und Titel zuerst")
+	eq([b.others[0].vp, b.others[0].won], [2, ["army"]], "Titel bei Platz 3")
+	# Unerklärtes (verpasste Ereignisse) erscheint als „Sonstiges“, damit die Summe stimmt.
+	g.players[0].res[2] += 2
+	eq(rec.board(g).me.reasons[-3].why, "other", "Rest als Sonstiges")
+	# Verdeckt: fremder Diebstahl ohne Kartenart, fremde Entwicklungskarte nur als Anzahl.
+	var hid = Recap.new()
+	hid.begin(g, 0, false)
+	hid.note("stolen", {"player": 1, "victim": 2, "count": 1, "cards": [3]}, g)
+	hid.note("dev_bought", {"player": 1}, g)
+	eq(hid.ledger, [], "fremder Diebstahl steht nicht in der eigenen Bilanz")
+	eq(hid.board(g).others[0].res, [], "verdeckt: keine Rohstoffarten")
+	for d in [null, {}, {"res": 3}, {"res": [[1]], "vp": [1]}, rec.to_dict().merged({"ledger": [{"why": "x"}]}, true),
+			rec.to_dict().merged({"acts": [[9, "road", 1]]}, true)]:
+		check(not Recap.new().from_dict(d, g, 0, true), "kaputte Merkliste wird verworfen: %s" % str(d).left(40))
+
+
+## QA2 S3–S4: Computer mit Volksnamen in der Leiste, klare Ziffern in der Titelschrift.
 func test_qa2_readability() -> void:
-	var GS = load("res://scripts/game/game_screen.gd")
-	eq(GS.since_text({"city": 1}, 1, []), "baut Stadt · +1 SP", "Seit deinem Zug: Stadt und Punkt als Text")
-	eq(GS.since_text({"settlement": 2, "road": 3, "trade": 1}, 0, []), "baut 2 Siedlungen, 3 Straßen · handelt", "Mehrzahl")
-	eq(GS.since_text({"stole_you": 2, "dev_bought": 1}, 0, ["Stärkste Wache"]),
-		"kauft Entwicklungskarte · stiehlt dir 2 Karten · holt Stärkste Wache", "Karten, Diebstahl und Titel")
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
 	for p in g.players:

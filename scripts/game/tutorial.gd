@@ -350,50 +350,32 @@ func _step_city() -> void:
 		_say("Welche Siedlung wird zur Stadt?"))
 
 
-## Handeln wie in der Partie: Leiste, dann Bank, dann abgeben und bekommen (Zurück führt zur Leiste).
+## Handeln wie in der Partie: Leiste, dann das Handelsfenster (hier nur mit der Bank, Wolle ist schon eingestellt).
 func _step_trade() -> void:
 	_bar("trade_menu", "Dir fehlt ein Rohstoff? Tausche mit der Bank oder mit Mitspielern.", func():
-		var m = _menu([{"id": "bank", "text": "Bank / Hafen", "icon": "karte_kaufen"},
-			{"id": "trade", "text": "Mitspieler", "icon": "handel", "enabled": false, "hint": "kommt in Lektion 2"}],
-			func(_id): _bank_give(), _step_trade)
-		m.cancellable = true
-		_say("Die Bank nimmt %d gleiche Karten für 1. Häfen sind günstiger." % game.trade_rate(ME, Res.WOOL)))
+		var rates: Array = range(Res.COUNT).map(func(r): return game.trade_rate(ME, r))
+		var net := Res.empty()
+		net[Res.WOOL] = -int(rates[Res.WOOL])
+		net[Res.ORE] = 1
+		var w = _open_trade([], {"net": net, "target": TradePanel.BANK, "index": TradePanel.ROW + Res.ORE}, {"bank": {"rates": rates, "stock": game.bank.duplicate()}}, _step_trade)
+		w.banked.connect(func(_to, give: int, r: int):
+			if _ok(game.bank_trade(give, r)):
+				_goto("ability"))
+		_say("Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger." % rates[Res.WOOL]))
 
 
-func _bank_give() -> void:
-	var enabled: Array = []
-	var info: Array = []
-	for r in Res.COUNT:
-		var rate: int = game.trade_rate(ME, r)
-		enabled.append(game.players[ME].res[r] >= rate)
-		info.append("%d:1" % rate)
-	_picker("pfeil", "Was gibst du ab?", enabled, info, _bank_get)
-	_say("Wähle, was du übrig hast.")
-
-
-func _bank_get(give: int) -> void:
-	var enabled: Array = []
-	var info: Array = []
-	for r in Res.COUNT:
-		enabled.append(r != give and game.bank[r] > 0)
-		info.append("Bank %d" % game.bank[r])
-	_picker("pfeil_links", "%d %s gegen\u00a0…" % [game.trade_rate(ME, give), Res.NAMES[give]], enabled, info, func(r: int):
-		if _ok(game.bank_trade(give, r)):
-			_goto("ability"))
-	_say("Und wähle, was du dafür bekommst.")
-
-
-func _picker(icon: String, title: String, enabled: Array, info: Array, on_pick: Callable) -> void:
+## Das echte Handelsfenster; die Tasten stehen im Fenster selbst (wie in der Partie).
+func _open_trade(partners: Array, state: Dictionary, opts: Dictionary, on_back: Callable):
 	_clear()
-	var pk = ResPicker.new()
-	pk.kind = kind
-	pk.title_icon = icon
-	pk.setup_single(title, enabled, info)
-	pk.confirmed.connect(on_pick)
-	pk.cancelled.connect(_step_trade)
-	_widget = pk
-	hud.set_action(pk)
-	_keys("Links/Rechts: Rohstoff · A: bestätigen · B: zurück · +: Pause")
+	var w = TradePanel.new()
+	w.kind = kind
+	w.setup(game.players[ME].res.duplicate(), partners, state, opts)
+	w.refused.connect(func(_why): Audio.play("not_allowed", -8.0))
+	w.cancelled.connect(on_back)
+	_widget = w
+	hud.set_action(w)
+	_keys("")
+	return w
 
 
 func _step_ability() -> void:
@@ -565,38 +547,22 @@ func _step_dev() -> void:
 			_goto("l2_trade"))
 
 
-## Handeln mit dem Computer wie in der Partie: Leiste, dann „Mitspieler“, dann das Handelsfenster.
+## Handeln mit dem Computer wie in der Partie: Leiste, dann das Handelsfenster.
 func _step_trade2() -> void:
-	_bar("trade_menu", "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.", func():
-		var m = _menu([{"id": "bank", "text": "Bank / Hafen", "icon": "karte_kaufen", "enabled": false, "hint": "kennst du aus Lektion 1"},
-			{"id": "trade", "text": "Mitspieler", "icon": "handel"}], func(_id): _trade_window(), _step_trade2)
-		m.cancellable = true
-		_say("Wähle „Mitspieler“."))
+	_bar("trade_menu", "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.", _trade_window)
 
 
 ## Das echte Handelsfenster, vorbelegt mit 1 Wolle gegen 1 Erz.
 func _trade_window() -> void:
-	_clear()
 	var o = game.players[BOT]
-	var cap := Res.empty()
-	for r in Res.COUNT:
-		cap[r] = o.res[r] if hud.open_res else mini(9, o.card_count())
+	var cap: Array = o.res.duplicate() if hud.open_res else o.res.map(func(_n): return mini(9, o.card_count()))
 	var net := Res.empty()
 	net[Res.WOOL] = -1
 	net[Res.ORE] = 1
-	var w = TradePanel.new()
-	w.kind = kind
-	w.setup(game.players[ME].res.duplicate(), cap, [{"id": BOT, "name": o.people_name(), "people": o.people_id,
-		"color": o.color(), "can_pay": func(want: Array) -> bool: return game.can_afford(BOT, want)}],
-		{"net": net, "index": Res.ORE})
+	var w = _open_trade([{"id": BOT, "name": o.people_name(), "people": o.people_id, "color": o.color(), "cap": cap,
+		"can_pay": func(want: Array) -> bool: return game.can_afford(BOT, want)}], {"net": net, "index": TradePanel.ROW + Res.ORE}, {}, _step_trade2)
 	w.offered.connect(func(_to, give: Array, want: Array): _offer(give, want))
-	w.refused.connect(func(_why): Audio.play("not_allowed", -8.0))
-	w.cancelled.connect(_step_trade2)
-	_widget = w
-	hud.set_action(w)
 	_say("1 Wolle gegen 1 Erz ist schon eingestellt. Biete es an.")
-	# Die Tasten stehen im Fenster selbst (wie in der Partie).
-	_keys("")
 
 
 ## Der Computer nimmt das Angebot an; danach Zug beenden.
@@ -610,7 +576,7 @@ func _offer(give: Array, want: Array) -> void:
 			game.respond_trade(false)
 			_trade_window()
 			return
-		hud.toast("%s nimmt an: %s gegen %s." % [_name(BOT), Res.describe(give), Res.describe(want)], 3.0)
+		hud.toast("%s nimmt an: %s gegen %s." % [_name(BOT), Res.describe(give), Res.describe(want)], 3.0, true)
 		_refresh()
 		_bar("end", "Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.", func():
 			_trim_hands()

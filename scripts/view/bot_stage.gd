@@ -2,13 +2,16 @@ extends RefCounted
 ## Bühne für Computerzüge und die Tafel „Seit deinem Zug“ (Teil von fx.gd, im Effekt-Layer; ruht unter
 ## Abdeckbildern):
 ##   show_action: pulsierender Ring (Text steht im Protokoll oben rechts) in Volksfarbe am betroffenen Platz (Bauplatz, Feld oder Spieler in der Leiste).
-##   show_summary: Tafel mit einer Bildzeile je Spieler (Bauteile, Handel, Karten, Diebstahl, Siegpunkte,
-##     Titel), schließt mit A.
+##   show_summary: Tafel mit der eigenen Bilanz (Rohstoffkarten mit +/−, Gründe) und einer Bildzeile je Mitspieler
+##     (scripts/ui/recap_board.gd), schließt mit A.
 ## Takt und Mindestdauer bestimmt game_screen (balance.json, bot_pace).
 
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
+const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const RecapBoard = preload("res://scripts/ui/recap_board.gd")
 
 ## Oberkante des Banners: unter Aufforderung (bis ca. 44 px) und Würfel-Plakette (bis ca. 96 px).
 const BANNER_Y := 100.0
@@ -29,6 +32,8 @@ var _banner: Control
 var _banner_left := 0.0
 var _ring: Ring
 var _summary: Control
+var _summary_dim: ColorRect
+var _summary_head: EventRibbon
 var _band: Control
 var _band_left := 0.0
 
@@ -89,25 +94,6 @@ func _panel(border: Color, width := 4) -> PanelContainer:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", UiTheme.wood_panel(border, 0.96, width))
 	return panel
-
-
-## Inhalt eines Banners/einer Zeile: Texte (String), Symbole (Texture2D) und [Texture2D, n] für „Symbol ×n“.
-func _fill_row(row: HBoxContainer, items: Array, px: int) -> void:
-	for it in items:
-		if it is String:
-			row.add_child(_text(it, px, UiTheme.PARCHMENT))
-		elif it is Texture2D:
-			row.add_child(_icon_rect(it, px * 1.35))
-		elif it is Array and it.size() == 2 and it[0] is Texture2D:
-			row.add_child(_icon_rect(it[0], px * 1.35))
-			if int(it[1]) != 1:
-				row.add_child(_text("×%d" % int(it[1]), px, UiTheme.PARCHMENT))
-		elif it is GDScript:
-			# Eine Control-Klasse (z. B. CardBack): jede Tafel baut ihr eigenes Exemplar, denn dieselben
-			# Zeilen werden beim erneuten Abdeckbild wiederverwendet.
-			row.add_child(it.new())
-		elif it is Control:
-			row.add_child(it)
 
 
 func _board_center_x() -> float:
@@ -218,9 +204,17 @@ func update(delta: float) -> void:
 			if _band.modulate.a <= 0.0:
 				hide_turn()
 	if is_instance_valid(_summary):
+		# Schneller als sonst: Die ganze Tafel steht nach unter 0,8 s.
+		_summary_head.step(delta * 1.6)
+		var v := _vp()
 		var sz := _summary.get_combined_minimum_size()
+		# Große Schrift oder kleines Fenster: als Ganzes verkleinern, bis sie ins Bild passt.
+		# Breite: rechts neben den Spielertafeln und ihrer Rohstoffspalte bleiben.
+		var k := minf(1.0, minf((2.0 * (v.x - _board_center_x()) - 120.0) / sz.x, (v.y - 24.0) / sz.y))
 		_summary.size = sz
-		_summary.position = Vector2(_board_center_x() - sz.x * 0.5, _vp().y * 0.45 - sz.y * 0.5)
+		_summary.scale = Vector2.ONE * k
+		var at := Vector2(_board_center_x(), v.y * 0.48) - sz * k * 0.5
+		_summary.position = at.clamp(Vector2(12, 12), (v - sz * k - Vector2(12, 12)).max(Vector2(12, 12))).round()
 
 
 # --- Zugwechsel zu einem Computer ------------------------------------------------------
@@ -279,62 +273,77 @@ func _place_band() -> void:
 
 # --- Seit deinem Zug ----------------------------------------------------------------------
 
-## rows: [{player, items: Array (wie show_action)}]; kind = Gerätetyp für das Tastenbild.
-func show_summary(viewer: int, rows: Array, kind: String) -> void:
+## data: Recap.board() (scripts/game/recap.gd); kind = Gerätetyp für das Tastenbild.
+func show_summary(data: Dictionary, kind: String) -> void:
 	hide_summary()
 	hide_action()
 	hide_turn()
 	_count("summary")
-	var panel := _panel(UiTheme.GOLD, 5)
-	var col := summary_body(viewer, rows)
-	panel.add_child(col)
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(foot)
-	var kit := "res://scripts/ui/key_hints.gd"
-	if ResourceLoader.exists(kit):
-		foot.add_child(load(kit).make(kind, "A: weiter"))
-	else:
-		foot.add_child(_text("A: weiter", 18, UiTheme.PARCHMENT))
+	# Wie die Ertragstafel: Ereignis-Band als Kopf über einer randlosen Holzfläche; das Spiel dahinter tritt zurück.
+	_summary_dim = ColorRect.new()
+	_summary_dim.color = Color(UiTheme.WOOD_DARK, 0.45)
+	_summary_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_summary_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fx._root.add_child(_summary_dim)
+	var panel := VBoxContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_constant_override("separation", -22)
+	_summary_head = EventRibbon.new()
+	_summary_head.reduced = fx.reduced()
+	_summary_head.emblem_symbol = "sanduhr"
+	_summary_head.title = "Seit deinem Zug"
+	_summary_head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_summary_head.z_index = 1
+	_summary_head.play(1000000.0, 0.15, 0.2)
+	panel.add_child(_summary_head)
+	var body := PanelContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_stylebox_override("panel", RollStage._soft_box())
+	panel.add_child(body)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 10)
+	body.add_child(col)
 	fx._root.add_child(panel)
 	_summary = panel
+	var board := RecapBoard.new()
+	col.add_child(board)
+	board.setup(fx.game, data, short_name, not fx.reduced())
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_child(KeyHints.make(kind, "A: weiter"))
+	col.add_child(foot)
 	update(0.0)
 
 
-## Inhalt der Tafel (Überschrift + eine Bildzeile je Spieler), auch für das Abdeckbild zu zweit an einem Gerät.
-func summary_body(viewer: int, rows: Array, title_px := 30) -> VBoxContainer:
+## Kurzer Name: bei Computern nur das Volk („Waldläufer“), sonst der Spielername.
+func short_name(p: int) -> String:
+	return _name(p).trim_prefix("Computer – ")
+
+
+## Tafel fürs Abdeckbild zu zweit an einem Gerät: Überschrift und Inhalt, verkleinert, bis sie in max_size passt.
+## host hängt die Tafel in den Baum (vor dem Füllen, damit die Schriftgrößen stimmen).
+func cover_summary(data: Dictionary, host: Callable, max_size: Vector2) -> void:
+	var slot := Control.new()
+	slot.name = "SeitDeinemZug"
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	host.call(slot)
 	var col := VBoxContainer.new()
-	col.name = "SeitDeinemZug"
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 8)
-	var title := _text("Seit deinem Zug", title_px, UiTheme.GOLD.lightened(0.25), true)
+	slot.add_child(col)
+	var title := _text("Seit deinem Zug", 24, UiTheme.GOLD.lightened(0.25), true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
-	for r in rows:
-		var p := int(r.player)
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 10)
-		line.add_child(RollStage._crest(fx.game, p, 36.0))
-		# Kurzer Name: bei Computern nur das Volk („Waldläufer“), sonst der Spielername.
-		var nm := _name(p)
-		if nm.begins_with("Computer – "):
-			nm = nm.substr(11)
-		var nl := _text(nm if p != viewer else "Du", 22, fx._color(p).lightened(0.35), true)
-		nl.custom_minimum_size = Vector2(150, 0)
-		line.add_child(nl)
-		# Symbole oben, darunter eine kurze Textzeile („baut Stadt · +1 SP“) für alle, die die Symbole noch nicht lesen.
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 2)
-		var icons := HBoxContainer.new()
-		icons.add_theme_constant_override("separation", 10)
-		_fill_row(icons, r.items, 20)
-		cell.add_child(icons)
-		var txt := str(r.get("text", ""))
-		if txt != "":
-			cell.add_child(_text(txt, 17, UiTheme.PARCHMENT.darkened(0.08)))
-		line.add_child(cell)
-		col.add_child(line)
-	return col
+	var board := RecapBoard.new()
+	col.add_child(board)
+	board.setup(fx.game, data, short_name, not fx.reduced())
+	var sz := col.get_combined_minimum_size()
+	var k := minf(1.0, minf(max_size.x / sz.x, max_size.y / sz.y))
+	col.size = sz
+	col.scale = Vector2.ONE * k
+	slot.custom_minimum_size = sz * k
 
 
 func summary_open() -> bool:
@@ -351,30 +360,12 @@ func summary_text() -> String:
 
 
 func hide_summary() -> void:
-	if is_instance_valid(_summary):
-		_summary.queue_free()
+	for c in [_summary, _summary_dim]:
+		if is_instance_valid(c):
+			c.queue_free()
 	_summary = null
-
-
-## Verdeckte Karte (für „hat dir Karten gestohlen“).
-class CardBack extends Control:
-	func _init() -> void:
-		custom_minimum_size = Vector2(20, 28)
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var tex: Texture2D = load("res://scripts/ui/game_card.gd").texture("back")
-		if tex != null:
-			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
-			return
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = UiTheme.WOOD_LIGHT
-		sb.border_color = UiTheme.PARCHMENT
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(3)
-		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+	_summary_dim = null
+	_summary_head = null
 
 
 ## Pulsierender Ring in Volksfarbe am Platz.

@@ -55,7 +55,7 @@ func _run() -> void:
 	for r in g.RAW:
 		g.players[0].stock[r] = 5
 	screen._refresh()
-	screen._open_trade()
+	screen.trade.open()
 	await _frames(40)
 	await _shot("archipel_hafen_handel")
 	get_tree().quit()

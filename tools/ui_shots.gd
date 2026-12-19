@@ -178,12 +178,15 @@ func _run() -> void:
 	ys.finish()
 	await _frames(10)
 	# QA2 S2: „Seit deinem Zug“ mit Textzeile unter den Symbolen.
-	gs._since_reset(0)
-	var rec: Dictionary = gs._since[0]
-	rec.acts = {1: {"city": 1, "road": 2}, 2: {"trade": 1, "stole_you": 1}, 3: {"settlement": 1, "dev_bought": 1}}
-	rec.vp[1] = int(rec.vp[1]) - 1
-	rec.vp[3] = int(rec.vp[3]) - 1
-	gs.fx.bot_stage.show_summary(0, gs.since_rows(0), gs._kind_for(0))
+	var rec = gs._since[0]
+	rec.begin(g, 0, true)
+	rec.acts = {1: {"city": 1, "road": 2}, 2: {"trade": 1}, 3: {"settlement": 1, "dev_bought": 1}}
+	rec.vp[1] -= 1
+	rec.vp[3] -= 1
+	rec.res[0] = [1, 2, 1, 2, 3]
+	rec.ledger = [{"why": "yield", "who": 1, "sum": 8, "plus": [1, 0, 1, 0, 0], "minus": [0, 0, 0, 0, 0], "hidden": 0},
+		{"why": "stolen", "who": 2, "sum": 0, "plus": [0, 0, 0, 0, 0], "minus": [0, 0, 0, 0, 1], "hidden": 0}]
+	gs.fx.bot_stage.show_summary(rec.board(g), gs._kind_for(0))
 	await _frames(20)
 	await _shot("seit_deinem_zug")
 	gs.fx.bot_stage.hide_summary()
@@ -230,7 +233,7 @@ func _run() -> void:
 	gs._on_main_choice("trade")
 	await _frames(20)
 	await _shot("handel_leer")
-	for cmd in [&"down", &"right", &"right", &"up"]:
+	for cmd in [&"rb", &"up", &"left", &"left", &"left", &"up"]:
 		_press(cmd)
 	await _frames(20)
 	await _shot("handel")

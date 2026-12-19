@@ -7,6 +7,7 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 signal changed
 signal closed
@@ -60,6 +61,7 @@ var _hover_button := -1
 var _hover_shop := -2
 var _press: Array = [0.0, 0.0, 0.0, 0.0]
 var _o := Vector2.ZERO
+var _glyphs: Array = []
 
 
 func _init() -> void:
@@ -74,8 +76,16 @@ func is_open() -> bool:
 
 
 ## Öffnet die Werkbank für Spieler p. shop = {hex, slot}: diese Werkstatt ist gleich fest gewählt.
-func open(g: AGame, p: int, player_color: Color, shop := {}) -> void:
+## kind: Art des Geräts (für die Tastenbilder in den Knöpfen).
+func open(g: AGame, p: int, player_color: Color, shop := {}, kind := "keyboard") -> void:
 	game = g
+	for old in _glyphs:
+		old.queue_free()
+	_glyphs.clear()
+	for b in BUTTONS:
+		var glyph := ButtonGlyph.make(kind, b[0], 26.0)
+		add_child(glyph)
+		_glyphs.append(glyph)
 	player = p
 	color = player_color
 	undo.clear()
@@ -711,7 +721,14 @@ func _draw_buttons() -> void:
 		var box: StyleBox = UITheme.primary_box(state) if i == primary and enabled[i] else UITheme.button_box(state)
 		draw_style_box(box, Rect2(_o + rect.position, rect.size))
 		var col: Color = UITheme.PARCHMENT if enabled[i] else Color(UITheme.PARCHMENT_DIM, 0.45)
-		_txt(rect.position + Vector2(12, BUTTON_H * 0.5 + 7), texts[i], rect.size.x - 24, 18, col, HORIZONTAL_ALIGNMENT_CENTER, true)
+		if i == primary and enabled[i]:
+			col = UITheme.INK
+		# Tastenbild links im Knopf (fester Platz), der Text daneben.
+		if i < _glyphs.size():
+			var glyph: Control = _glyphs[i]
+			glyph.position = _o + rect.position + Vector2(14, (BUTTON_H - glyph.size.y) * 0.5)
+			glyph.modulate.a = 1.0 if enabled[i] else 0.45
+		_txt(rect.position + Vector2(52, BUTTON_H * 0.5 + 7), texts[i], rect.size.x - 64, 18, col, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 
 ## Rohstoffe wandern auf die Werkbank, die Ware springt in den Vorrat.
