@@ -1192,7 +1192,7 @@ func _process(delta: float) -> void:
 	_update_storm_flash()
 	storm_mark.update(run)
 	_update_banner(text_run)
-	_update_show(delta)
+	_update_show(text_run)
 	_update_cheers(run)
 
 
