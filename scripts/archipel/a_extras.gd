@@ -1,6 +1,6 @@
 extends Node3D
 ## Alles, was der Archipel-Modus zusätzlich auf der Karte zeigt: Gebäude in den Bauplätzen, Häfen,
-## pendelnde Schiffe, Handelsposten, Monumente, Bauplatz-Sockel der Feld-Ansicht und die Nebelbank (a_fog.gd).
+## Schiffe (a_fleet.gd), Handelsposten, Monumente, Bauplatz-Sockel der Feld-Ansicht und die Nebelbank (a_fog.gd).
 ## Steht neben der Brett-Ansicht (board_view.gd) in derselben Welt.
 
 const Tempo = preload("res://scripts/core/tempo.gd")
@@ -8,6 +8,8 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const ASealanes = preload("res://scripts/archipel/a_sealanes.gd")
+const AFleet = preload("res://scripts/archipel/a_fleet.gd")
+const ShipSounds = preload("res://scripts/view/ship_sounds.gd")
 const AFog = preload("res://scripts/archipel/a_fog.gd")
 const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
@@ -15,22 +17,19 @@ const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 const SLOT_R := 0.6
 const CENTER_OFF := Vector2(0.0, -0.24)
 const BUILDING_SCALE := 1.55
-const SHIP_SCALE := 1.7
-## Sekunden für eine Fahrt hin und zurück: mindestens, und je Längeneinheit des Seewegs.
-const SHIP_PERIOD := 9.0
-const SHIP_SECONDS := 1.3
-const SHIP_Y := BoardView.SEA_H + 0.02
 
 var _game: AGame
 var _colors: Array = []
 var _nodes := {}
-var _ships: Array = []
 var _pads: Node3D
 var _pads_hex := -1
 var _ghost: Node3D
 var _ghost_base := Vector3.ZERO
 var _ring: MeshInstance3D
 var fog: AFog
+var fleet: AFleet
+var sounds: ShipSounds
+## Seewege und Richtungen an der Küste (gehört der Flotte).
 var lanes: ASealanes
 ## Monumente und ihre Baustellen (a_monument_site.gd).
 var sites: AMonumentSite
@@ -43,13 +42,16 @@ var reduced := false
 func setup(g: AGame, colors: Array) -> void:
 	_game = g
 	_colors = colors
-	lanes = ASealanes.new()
-	lanes.setup(g.board)
+	fleet = AFleet.new()
+	fleet.setup(g, colors)
+	lanes = fleet.lanes
+	add_child(fleet)
+	sounds = ShipSounds.new()
+	add_child(sounds)
+	fleet.moored.connect(func(kind: String, s: AFleet.Ship): sounds.hit(kind, Vector3(s.pos.x, AFleet.WATER_Y, s.pos.y), s.num < 0))
 	sites = AMonumentSite.new()
 	sites.setup(g, colors)
 	add_child(sites)
-	for pl in g.players:
-		lanes.blocks.append([AMonumentSite.spot(g.board, int(pl.home)), AMonumentSite.KEEP, -1])
 	fog = AFog.new()
 	fog.setup(g.board)
 	add_child(fog)
@@ -142,49 +144,10 @@ func sync() -> void:
 	sites.reduced = reduced
 	sites.sync()
 	fog.sync(_game.visible)  # vor den Schiffen: sie fragen die Nebeldichte ab
-	_sync_ships()
-
-
-func _sync_ships() -> void:
-	var g := _game
-	var piers: Array = []
-	for vi in g.harbor.size():
-		if g.harbor[vi] and g.village[vi] >= 0:
-			piers.append(vi)
-	lanes.set_piers(piers, g.port_visible())
-	var want: Array = []
-	for p in g.players.size():
-		var pl: Dictionary = g.players[p]
-		for island in pl.routes:
-			var r: Dictionary = pl.routes[island]
-			if int(r.home_v) < 0 or int(r.far_v) < 0:
-				continue
-			for i in int(r.ships):
-				want.append({"player": p, "path": lanes.route(r.home_v, r.far_v, i), "phase": float(i) / maxf(1.0, float(r.ships)) + 0.13 * p, "island": island})
-		var homes := g.harbors_of(p)
-		if not homes.is_empty():
-			for at in lanes.spots(homes[0], int(pl.ships_free)):
-				want.append({"player": p, "path": null, "at": at, "phase": 0.0, "island": -1})
-	while _ships.size() > want.size():
-		_ships.pop_back().node.queue_free()
-	for i in want.size():
-		if i >= _ships.size():
-			var node := Models.ship(_colors[want[i].player])
-			node.scale = Vector3.ONE * SHIP_SCALE
-			add_child(node)
-			_ships.append({"node": node, "player": -1})
-		var s: Dictionary = _ships[i]
-		if s.player != want[i].player:
-			var old: Node3D = s.node
-			var pos := old.position
-			old.queue_free()
-			s.node = Models.ship(_colors[want[i].player])
-			s.node.scale = Vector3.ONE * SHIP_SCALE
-			s.node.position = pos
-			s["aimed"] = false
-			add_child(s.node)
-		s.merge(want[i], true)
-	_move_ships()
+	fleet.fog = fog
+	fleet.view = view
+	fleet.reduced = reduced
+	fleet.sync()
 
 
 func _process(delta: float) -> void:
@@ -192,43 +155,14 @@ func _process(delta: float) -> void:
 	if fog != null:
 		fog.reduced = reduced
 		fog.advance(delta * Tempo.rate(), view.dice_spot() if view != null else Vector4.ZERO)
-	_move_ships(delta)
+	fleet.reduced = reduced
+	fleet.advance(delta)
+	if view != null:
+		sounds.advance(delta, view.camera(), fleet.voices())
 	if _ghost != null:
 		_ghost.position = _ghost_base + Vector3(0, 0.05 + (0.0 if reduced else sin(_time * 3.0) * 0.025), 0)
 	if _ring != null and not reduced:
 		_ring.scale = Vector3.ONE * (1.0 + sin(_time * 4.0) * 0.06)
-
-
-## Schiffe pendeln auf ihrem Seeweg, den Bug in Fahrtrichtung, und wenden während der Liegezeit am Steg.
-func _move_ships(delta := 0.0) -> void:
-	for s in _ships:
-		var node: Node3D = s.node
-		if s.path == null or (s.path as Curve2D).point_count < 2:
-			# Freies Schiff am Hafen (oder kein Weg übers Wasser): liegt ruhig da.
-			node.visible = s.path == null
-			if node.visible:
-				node.position = Vector3(s.at.x, SHIP_Y + sin(_time * 1.3 + s.at.x) * 0.012, s.at.y)
-			continue
-		var path: Curve2D = s.path
-		var length := path.get_baked_length()
-		var t := fposmod(_time / maxf(SHIP_PERIOD, length * SHIP_SECONDS) + float(s.phase), 1.0)
-		if reduced or _game.route_blocked(s.player, s.island):
-			t = 0.0
-		# Hin und zurück, an den Enden kurz liegen bleiben; die Wende beginnt gleich nach der Ankunft.
-		var u := smoothstep(0.06, 0.44, t) if t < 0.5 else 1.0 - smoothstep(0.56, 0.94, t)
-		var out := fposmod(t + 0.06, 1.0) < 0.5
-		var at := path.sample_baked(u * length)
-		var a := path.sample_baked(maxf(0.0, u * length - 0.15))
-		var dir := path.sample_baked(minf(length, u * length + 0.15)) - a
-		if not out:
-			dir = -dir
-		# Im Nebel taucht das Schiff unter: sein Weg um verdecktes Land verrät nichts.
-		var mist := smoothstep(0.25, 0.8, fog.density(at))
-		node.visible = mist < 1.0
-		node.position = Vector3(at.x, SHIP_Y - 0.6 * mist + sin(_time * 1.6 + float(s.phase) * 6.0) * 0.012, at.y)
-		var yaw := atan2(dir.x, dir.y)
-		node.rotation.y = yaw if not s.get("aimed", false) else lerp_angle(node.rotation.y, yaw, 1.0 - exp(-delta * 4.0))
-		s["aimed"] = true
 
 
 ## Feld-Ansicht: zeigt die sieben Bauplätze eines Felds als Sockel (hi = -1 blendet sie aus).
