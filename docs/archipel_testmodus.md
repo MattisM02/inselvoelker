@@ -75,26 +75,29 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Computergegner werten die Hafen-Ecken beim Dorfbau etwas höher und tauschen zum Hafenkurs.
 - Bild: `tools/hafen_shot.tscn`.
 
-## Simulation (4 Computer, je 200 Partien)
+## Simulation (4 Computer, je 200 Partien, Herstellen von Hand)
 
-| Volk | Seed 1 | Seed 7 |
-| --- | --- | --- |
-| Handelsliga | 28,5 % | 31,0 % |
-| Bergvolk | 17,5 % | 20,0 % |
-| Waldläufer | 31,5 % | 30,5 % |
-| Seefahrerbund | 22,5 % | 18,5 % |
+| Volk | Seed 1 | Seed 7 | vorher (Seed 1, 400 Partien, Werkstätten von selbst) |
+| --- | --- | --- | --- |
+| Handelsliga | 18,5 % | 21,5 % | 29,8 % |
+| Bergvolk | 34,0 % | 27,5 % | 16,5 % |
+| Waldläufer | 28,5 % | 32,0 % | 32,5 % |
+| Seefahrerbund | 19,0 % | 19,0 % | 21,3 % |
 
-- Länge: im Schnitt 22 Runden (89 Züge), kürzeste 15, längste 29 Runden.
-- Keine Sackgasse in 400 Partien zu viert. Schritt 1 prüfte auch 60 Partien zu dritt und 60 zu zweit ohne Sackgasse; für sich allein vollendet jedes Volk sein Monument.
-- Siege je Sitzplatz: 45 / 52 / 44 / 59 (Seed 1), 43 / 59 / 40 / 58 (Seed 7).
-- Je Partie im Schnitt 9 Seewege, 5 Handelsposten, 35 Produktionsgebäude, 17 Werkstätten, 3 Ausbauten.
+- 400 Partien mit Seed 1: 20,5 / 29,8 / 31,5 / 18,3 % (Spanne 13 Punkte, vorher 16).
+- Länge: im Schnitt 22 Runden (89 Züge), kürzeste 15, längste 31 Runden; vorher 22,1.
+- Keine Sackgasse in 400 Partien zu viert, 60 zu dritt und 60 zu zweit.
+- Die Simulation misst zwei mögliche Sackgassen am Ende jedes Zugs (`dead_end_risks` in `tests/archipel_sim.gd`): „keine Werkstatt und kein freier Bauplatz an den eigenen Feldern“ und „Stufe verlangt ein Dorf auf der Hauptinsel, dort ist keine Küsten-Ecke mehr frei“. Beides kam in keiner Partie vor.
+- Siege je Sitzplatz: 46 / 49 / 48 / 57 (Seed 1), 49 / 56 / 45 / 50 (Seed 7).
+- Je Partie im Schnitt 7 Seewege, 5 Handelsposten, 35 Produktionsgebäude, 11 Werkstätten (vorher 17, weil jede alles herstellt), 2 Ausbauten, 89 Herstellungen von Hand.
+- **Monument-Kosten angeglichen**, weil Werkstätten für alles Völkern mit wenigen Warenarten mehr nützen: Bergfried Stufe 3 Quader 10 → 12, Baumhalle Stufe 3 Bretter 10 → 12, Leuchtturm Stufe 3 Quader 9 → 7. Mehr als 12 je Ware geht nicht (Lagergrenze).
 - Zu zweit und zu dritt enden die Partien ebenfalls, die Völker sind dort aber noch ungleich (nicht abgestimmt).
 
 ## Offen
 
 - Abstimmung für 2 und 3 Spieler.
 - Die Computer bauen wenig aus (3 Ausbauten je Partie) und selten neue Dörfer über Land.
-- Bergvolk und Seefahrerbund gewinnen etwas seltener als Handelsliga und Waldläufer (19–20 % gegen 30 %).
+- Handelsliga und Seefahrerbund gewinnen etwas seltener als Bergvolk und Waldläufer (19–21 % gegen 28–34 %).
 - Handel zwischen Spielern braucht noch eine Oberfläche.
 - Die Lobby zeigt beim Volk noch die Vorteile des heutigen Spiels, nicht die des Archipels.
 - Spieldauer mit Menschen ist noch nicht gemessen (Ziel 50–70 Minuten); die Computer brauchen etwa 22 Runden.
