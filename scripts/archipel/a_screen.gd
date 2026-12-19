@@ -169,6 +169,7 @@ func _begin() -> void:
 		names.append(ps.people_name() if ps.is_computer() else ps.short_name())
 	extras = AExtras.new()
 	extras.reduced = bool(settings.get("reduce_motion", false))
+	extras.view = view
 	extras.setup(game, colors)
 	add_child(extras)
 	extras.sync()

@@ -61,6 +61,11 @@ const BEACH_SLOPE_W := 0.45  # schräger Strand bis unter Wasser (Wasserlinie vo
 const BEACH_FOOT_H := SEA_H - 0.16  # Fuß des Strands unter der Wasserlinie (Wasserlinie bei Eckradius ~1,25)
 ## Würfel treiben auf dem Wasser vor der Insel; Kantenlänge im Bild (Pixel bei 720 Zeilen, 1080p: 96).
 const DICE_Y := SEA_H
+## Höhe, in der die Würfel wirklich liegen: über allem auf dem Brett (Berge, Häuser, Monumente). Sie rücken dafür
+## genau auf der Blicklinie zur Kamera und schrumpfen mit, das Bild bleibt gleich, aber nichts steht davor.
+const DICE_CLEAR_Y := 2.0
+## Würfel zeichnen zuletzt: nach Volkssymbolen, Hafenschildern und Ertragszahlen (no_depth_test, Priorität bis 20).
+const DICE_PRIORITY := 30
 const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel so ~64 px
 ## Interaktiver Wurf: Würfel schweben groß in der Bildmitte (Kante HOVER_PX bei 720 Zeilen), bis der
 ## aktive Spieler würfelt; dann fliegen, prallen und rollen sie in THROW_SECONDS auf ihren Platz.
@@ -151,6 +156,8 @@ var _cam_ready := false
 var cam_override := {}
 ## Würfelplatz im Bild (Pixel) und Bildgröße: die Würfel bleiben dort, auch wenn die Kamera zoomt.
 var _dice_px := Vector2.INF
+## Würfelplatz auf der Wasserebene: x, z, Radius (dice_spot).
+var _dice_ground := Vector3.ZERO
 var _view_size := Vector2(1280, 720)
 ## Lebendiges Brett: wiegende Deko [node, phase], laufende Schafe [node, mitte, radius, tempo, phase],
 ## Zusammengefasste Figuren (MultiMeshes), nach jeder Änderung aus _pieces neu gebaut.
@@ -410,6 +417,12 @@ func _mesh_with_materials(mi: MeshInstance3D) -> Mesh:
 ## Bildpunkt der Würfel (Mitte, in Koordinaten des Viewports); INF vor dem ersten Einpassen.
 func dice_screen_pos() -> Vector2:
 	return _dice_px
+
+
+## Platz der Würfel auf dem Wasser, wie er im Bild wirkt: x, z, Radius und 1, solange sie dort landen oder liegen.
+func dice_spot() -> Vector4:
+	var on := _dice != null and _dice.visible and _dice_mode != "await" and not _die_nodes().is_empty()
+	return Vector4(_dice_ground.x, _dice_ground.y, _dice_ground.z, 1.0 if on else 0.0)
 
 
 ## Bildschirmbereich beider Würfel (schwebend, fliegend oder liegend); leeres Rect, wenn nicht sichtbar.
@@ -748,8 +761,14 @@ func _update_camera(delta: float) -> void:
 	_aim_camera(_cam_pos, _cam_target)
 	# Würfel mitführen: Ebene unter dem Würfelplatz im Bild, Größe nach Kameraabstand.
 	if _dice != null and _dice_px != Vector2.INF and _dice_anchor != Vector3.INF:
-		var a := unproject_to_plane(_dice_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, DICE_Y)
+		var sea := unproject_to_plane(_dice_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, DICE_Y)
 		var k := _cam_pos.distance_to(_cam_target) / maxf(0.001, (_fit.position as Vector3).distance_to(_fit.target))
+		var c := sea + Vector3(0.425, 0, -0.175) * _dice_scale * k
+		_dice_ground = Vector3(c.x, c.z, 0.95 * _dice_scale * k)
+		# Auf der Blicklinie anheben (DICE_CLEAR_Y); sehr nahe Kamera: höchstens halber Weg.
+		var f := clampf((_cam_pos.y - DICE_CLEAR_Y) / maxf(0.001, _cam_pos.y - DICE_Y), 0.5, 1.0)
+		var a := _cam_pos + (sea - _cam_pos) * f
+		k *= f
 		_dice.transform = Transform3D(Basis.from_scale(Vector3.ONE * k), a - _dice_anchor * k)
 
 
@@ -962,6 +981,7 @@ func _place_dice(d1: int, d2: int) -> void:
 		var die := MeshInstance3D.new()
 		die.name = "Die%d" % k
 		die.mesh = _shared("die", _die_mesh)
+		die.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # läge falsch, die Würfel sind angehoben
 		die.transform = _rest_xf(k, clampi(vals[k], 1, 6))
 		_dice.add_child(die)
 
@@ -3289,7 +3309,7 @@ func _die_mesh() -> ArrayMesh:
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE * DIE_SIZE
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
-	mesh.surface_set_material(0, _matte(Color("#f7f3ea"), 0.5))
+	mesh.surface_set_material(0, _dice_mat(Color("#f7f3ea"), 0.5))
 	var layouts := {
 		1: [Vector2(0, 0)],
 		2: [Vector2(-1, -1), Vector2(1, 1)],
@@ -3315,8 +3335,18 @@ func _die_mesh() -> ArrayMesh:
 					var a1 := TAU * (i + 1) / 12.0
 					_tri(st, c, c + (u * cos(a0) + w * sin(a0)) * rad, c + (u * cos(a1) + w * sin(a1)) * rad, n)
 		st.commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _matte(Color("#b3261e") if red else Color("#1e1a17")))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _dice_mat(Color("#b3261e") if red else Color("#1e1a17"), 0.85))
 	return mesh
+
+
+## Würfelmaterial: deckend, aber im transparenten Durchgang ganz am Ende gezeichnet (DICE_PRIORITY). Mit
+## Tiefenprüfung; weil die Würfel über allem liegen, verdeckt sie nichts.
+func _dice_mat(col: Color, rough: float) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _matte(col, rough).duplicate()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+	m.render_priority = DICE_PRIORITY
+	return m
 
 
 func _build_selected() -> void:
