@@ -10,7 +10,7 @@ var signs: Array = []  # ruhende Schilder, ältestes zuerst
 
 
 func _init() -> void:
-	name = "Ertragsschilder"
+	name = "GainShelf"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 

@@ -35,7 +35,6 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
-	_main.saves_dir = "user://ertrag_shots_saves"
 	add_child(_main)
 	await _frames(20)
 	for speed in _speeds:
@@ -45,6 +44,8 @@ func _run() -> void:
 		if "archipel" in _modes:
 			for roller in [0, 1]:
 				await _archipel(speed, roller)
+	if "tafel" in _modes:
+		await _board()
 	get_tree().quit(0)
 
 
@@ -82,6 +83,7 @@ func _classic(speed: String, roller: int) -> void:
 	gs.bot_delay = pace
 	gs.revealed_for = 0
 	gs.fx.cancel_flights()
+	gs.fx.start_seq.clear()
 	Engine.time_scale = 6.0
 	await get_tree().create_timer(30.0).timeout
 	Engine.time_scale = 1.0
@@ -109,6 +111,22 @@ func _classic(speed: String, roller: int) -> void:
 			if c.is_visible_in_tree() and sb is StyleBoxFlat and sb.border_color == gs.fx._color(0) and not c.find_children("*", "Label", true, false).filter(func(l): return l.visible and l.text.begins_with("+")).is_empty():
 				out.append(c)
 		return out)
+
+
+## Ertrag läuft noch, während sich „Seit deinem Zug“ öffnet: Schilder müssen über der Tafel und ihrer Abdunkelung liegen.
+func _board() -> void:
+	await _classic("normal", 1)
+	var gs = _main.get("_game")
+	gs.fx.gains.dismiss()
+	for p in gs.seats.size():
+		var s = gs.fx.gains.open(p, gs.fx._color(p), range(Res.COUNT).map(func(r): return Res.icon(r)), gs.fx.yield_seq.sign_anchor(p))
+		s.set_count(1, 2)
+		s.set_count(4, 2)
+		gs.fx.gains.rest(s, 3.0)
+	gs.fx.bot_stage.show_summary(gs._since[0].board(gs.game), "keyboard")
+	await get_tree().create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_tafel.png" % _tag))
 
 
 func _archipel(speed: String, roller: int) -> void:
