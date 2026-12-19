@@ -855,7 +855,6 @@ Allen anbieten,Offer to all
 prüft …,thinking …
 Gegenvorschlag,Counteroffer
 ✗ lehnt ab,✗ declines
-%s schlägt vor: Du gibst,%s suggests: you give
 und bekommst,and get
 Du musst auch etwas geben.,You have to give something too.
 ✗ %s kann das nicht bezahlen.,✗ %s cannot pay for this.
@@ -1142,7 +1141,6 @@ Mit der Bank tauschen,Trade with the bank
 %s anbieten,Offer to %s
 noch %d,%d left
 %s prüft dein Angebot.,%s considers your offer.
-%s schlägt vor: Du gibst %s und bekommst %s.,%s suggests: you give %s and get %s.
 Du gibst %s und bekommst %s.,You give %s and get %s.
 ✗ Dafür hast du von keiner Karte genug.,✗ You do not have enough of any card for that.
 Mehr %s hat %s nicht.,No more %s: that is all %s has.
