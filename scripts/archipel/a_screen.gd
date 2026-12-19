@@ -13,6 +13,7 @@ const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
+const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
@@ -75,6 +76,10 @@ var _pick_kind := ""
 var _pick_ids: Array = []
 var _pick_fn := Callable()
 var _pick_back := Callable()
+## Feldwahl: {Feld: {"text", "blocked", "used", "total"}}; gesperrte Felder sind anwählbar und nennen den Grund.
+var _pick_info := {}
+var _pick_prompt := ""
+var _marks: AFieldMarks
 var _sel := -1
 var _throwing: Array = []
 var _over_buttons: Array = []
@@ -175,6 +180,9 @@ func _begin() -> void:
 	extras.sync()
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
+	_marks = AFieldMarks.new()
+	_marks.to_px = _world_px
+	_canvas.add_child(_marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names)
@@ -454,7 +462,8 @@ func _do_action(id: String) -> void:
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
 
-func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable()) -> void:
+## info (nur Feldwahl): siehe _pick_info; seine gesperrten Felder kommen zu den wählbaren ids dazu.
+func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), info := {}) -> void:
 	mode = "pick"
 	hud.hide_list()
 	_leave_field()
@@ -464,32 +473,84 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 			_zoom_before = view.zoom()
 		view.zoom_by(0.62 - view.zoom())
 	_pick_kind = kind
-	_pick_ids = ids
+	_pick_info = info
+	_pick_prompt = prompt
+	var blocked: Array = info.keys().filter(func(id): return bool(info[id].blocked))
+	_pick_ids = ids + blocked
 	_pick_fn = on_pick
 	_pick_back = on_back
 	_nav.reset()
 	hud.set_actions([])
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "A: wählen · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
-	view.set_targets(kind, ids, vm.players[game.current].color())
+	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
+	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
+	var marks: Array = []
+	for id in info:
+		var h: Dictionary = game.board.hexes[id]
+		marks.append({"pos": Vector3(h.pos.x, 0.3, h.pos.y + 0.62), "used": info[id].used, "total": info[id].total, "blocked": info[id].blocked})
+	_marks.show_items(marks)
 	_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_sel)
+	_pick_note()
 	if ids.is_empty() and on_back.is_valid():
 		on_back.call()
 
 
+## Infozeile der Feldwahl: Aufforderung und Belegung des gewählten Felds, bei gesperrten Feldern der Grund.
+func _pick_note() -> void:
+	if not _pick_info.has(_sel):
+		hud.set_info(_pick_prompt)
+	elif bool(_pick_info[_sel].blocked):
+		hud.set_info(_pick_info[_sel].text)
+	else:
+		hud.set_info("%s  ·  %s" % [tr(_pick_prompt), _pick_info[_sel].text])
+
+
+## Am Rand (kein Ziel in dieser Richtung) springt der Cursor zum nächsten Ziel, das per Richtung sonst nie
+## erreichbar wäre. Bei fast jeder Lage gibt es keines; dann bleibt er stehen.
+static func lost_target(v: BoardView, kind: String, ids: Array, from: int) -> int:
+	var seen := {from: true}
+	var todo: Array = [from]
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		for dir in BoardNav.DIRS.values():
+			var next: int = v.step_selection(kind, ids, at, dir)
+			if not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	var best := from
+	var best_d := INF
+	for id in ids:
+		var d := v.nav_pos(kind, int(id)).distance_to(v.nav_pos(kind, from))
+		if not seen.has(int(id)) and d < best_d:
+			best_d = d
+			best = int(id)
+	return best
+
+
 func _pick_input(cmd: StringName, device: int) -> void:
 	if BoardNav.is_dir(cmd):
-		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, InputRouter.nav_vector(device, cmd))
+		var vec := InputRouter.nav_vector(device, cmd)
+		var edge: bool = _sel >= 0 and view.step_selection(_pick_kind, _pick_ids, _sel, vec) == _sel
+		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, vec)
+		if edge:
+			_sel = lost_target(view, _pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
+		_pick_note()
 	elif cmd == &"x":
 		_sel = view.cycle_selection(_pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
+		_pick_note()
 	elif cmd == &"accept" and _sel >= 0:
+		if _pick_info.has(_sel) and bool(_pick_info[_sel].blocked):
+			Audio.play("not_allowed")
+			return
 		var fn := _pick_fn
+		_marks.show_items([])
 		view.set_targets("", [], Color.WHITE)
 		fn.call(_sel)
 	elif cmd == &"back" and _pick_back.is_valid():
+		_marks.show_items([])
 		view.set_targets("", [], Color.WHITE)
 		_pick_back.call()
 
@@ -973,6 +1034,7 @@ func _on_pointer(pos: Vector2) -> void:
 				if id != _sel:
 					_sel = id
 					view.set_selected(id, false)
+					_pick_note()
 				InputRouter.claim_pointer()
 		"list":
 			if hud.hover_list(pos):

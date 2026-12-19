@@ -1180,3 +1180,10 @@ Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser.,Y
 kein Ziel,no target
 Von deinen Häfen aus ist keine freie Küstenecke erreichbar.,No free coastal corner is reachable from your harbours.
 Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt.,You cannot reach another people's home island. Explore first with a crossing.
+"Macht je Zug aus 2 Rohstoffen 1 Ware. Geht auf jedem deiner Felder, auf dem passenden +1 Ware.","Turns 2 resources into 1 good each turn. Works on any of your tiles, +1 good on the matching one."
+Hier ist kein Bauplatz mehr frei.,No building site left here.
+"Hier stehen schon %d Ertragsgebäude, mehr gehen nicht. Eine Werkstatt geht noch.","There are already %d production buildings here, the maximum. A workshop still fits."
+"Ertragsgebäude: %d von %d, freie Plätze: %d","Production buildings: %d of %d, free sites: %d"
+A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom,A: select · X: next spot · B: back · LB/RB: Zoom
+Höchstzahl erreicht,Maximum reached
+Alle deine Felder haben schon die Höchstzahl an Ertragsgebäuden. Baue ein Dorf an einem neuen Feld.,All your tiles already have the maximum number of production buildings. Build a village next to a new tile.
