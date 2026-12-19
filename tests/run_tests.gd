@@ -1891,7 +1891,7 @@ func test_camera_stick() -> void:
 	bv.pan_stick(Vector2.ZERO, 0.1)
 	eq([bv.zoom(), bv.pan()], [1.0, Vector3.ZERO], "ohne Ausschlag bleibt die Gesamtansicht")
 	bv.pan_stick(Vector2(1.0, 0.0), 0.1)
-	check(bv.zoom() <= BoardView.STICK_ZOOM, "Stick in der Gesamtansicht zoomt erst heran")
+	eq(bv.zoom(), 1.0, "Stick ändert den Zoom nicht")
 	check(bv.pan().x > 0.0 and is_zero_approx(bv.pan().z), "Stick rechts: Kamera nach rechts")
 	var px: float = bv.pan().x
 	bv.pan_stick(Vector2(0.0, -1.0), 0.1)
