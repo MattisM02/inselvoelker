@@ -1047,7 +1047,7 @@ func test_build_after_trade() -> void:
 	it = _bar_item(gs, "city")
 	eq(it.get("enabled"), false, "alle Städte gebaut: Stadt gesperrt")
 	eq(str(it.get("block", "")), "alle gebaut", "Kurzgrund „alle gebaut“ auf der Schaltfläche")
-	check(gs._widget._row.get_child(gs._widget._items.find(it)).find_child("Block", true, false) != null, "Band „alle gebaut“ ist sichtbar")
+	eq(str(gs._widget._row.get_child(gs._widget._items.find(it)).it.get("block", "")), "alle gebaut", "Band „alle gebaut“ steht auf der Kachel")
 	gs._widget.select("city")
 	press(&"accept")
 	check(gs.hud._toast.visible and gs.hud._toast.text.contains("alle"), "A auf gesperrte Stadt: Grund als Meldung (%s)" % gs.hud._toast.text)

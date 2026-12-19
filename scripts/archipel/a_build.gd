@@ -189,6 +189,8 @@ func _item(id: String) -> Dictionary:
 	var it := {"id": id, "text": TEXTS[id], "have": g.players[p].stock, "reason": "", "picture": Bar.picture(_people(), picture_key(id))}
 	it["cost"] = cost(id)
 	it["enabled"] = not targets(id).is_empty()
+	if id == "upgrade":
+		it["up"] = true
 	if not it.enabled:
 		it.reason = reason(id)
 	if id == "ships" and int(g.players[p].ships_free) > 0:

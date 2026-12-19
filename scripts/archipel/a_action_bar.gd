@@ -1,37 +1,32 @@
 extends Control
 ## Aktionsleiste im Archipel-Modus: alles, was man im eigenen Zug tun kann, dauerhaft in einer Reihe am unteren
-## Bildrand, wie im klassischen Spiel (scripts/ui/action_bar.gd). Das Bild zeigt das echte Modell, das danach auf
-## der Karte steht (vorgerendert mit tools/baubilder.gd, je Volk in assets/baubilder).
+## Bildrand, wie im klassischen Spiel (scripts/ui/action_bar.gd). Die Kacheln sind der gemeinsame Baustein
+## scripts/ui/picture_tile.gd (gleiche Form, gleiche Maße, gleiche Bilder in beiden Spielen); die Leiste liegt auf
+## gleicher Höhe wie die klassische (Hud.BAR_TOP bis Hud.BAR_BOTTOM), darunter die Tastenhinweise.
 ## Jede Kachel hat ihren festen Platz; nur Inhalt und Hervorhebung ändern sich, nie Lage oder Größe.
 ## Eingaben kommen vom Bildschirm (handle, hover); gezeichnet wird im Entwurfsmaß 1280 × 720, unten mittig.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
-const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const PictureTile = preload("res://scripts/ui/picture_tile.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
-const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
-const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
-const PICTURE_DIR := "res://assets/baubilder"
-const BAR := Rect2(8, 594, 1264, 120)
-const TILE_Y := 602.0
-const TILE_H := 104.0
-const COST_H := 30.0
+const BAR := Rect2(8, 574, 1264, 112)
+const TILE_Y := 582.0
+const TILE_H := PictureTile.H
 ## Breite der Kachel und Abstand dahinter: Land, Ferne, Monument, Werkbank und Handel, Zug beenden.
 const TILES: Dictionary = {
-	"prod": [94, 4], "work": [94, 4], "upgrade": [94, 4], "road": [94, 4], "village": [94, 4], "harbor": [94, 12],
-	"ships": [94, 4], "post": [94, 12], "monument": [128, 12], "craft": [94, 4], "trade": [94, 12], "end": [98, 0],
+	"prod": [90, 4], "work": [90, 4], "upgrade": [90, 4], "road": [90, 4], "village": [90, 4], "harbor": [90, 12],
+	"ships": [90, 4], "post": [90, 12], "monument": [124, 12], "craft": [90, 4], "trade": [90, 12], "end": [98, 0],
 }
 ## Schild über der Leiste: links die Bauaktionen, daneben Name und Grund der gewählten Kachel.
-const PLATE := Rect2(390, 560, 500, 30)
-## Tastenhinweis zur Anleitung, rechts neben dem Schild.
-const HELP := Rect2(1060, 560, 204, 30)
-const MISSING := Color("#b8402f")
+const PLATE := Rect2(390, 540, 500, 30)
+const MISSING := PictureTile.MISSING
 
-## Einträge: [{id, text, picture oder icon, cost (10 Zahlen), have, reason, enabled, badge, badge_kind}];
-## beim Monument dazu stage (fertige Stufen) und stages (Anzahl).
+## Einträge wie in picture_tile.gd: [{id, text, picture, cost (10 Zahlen), have, reason, enabled, badge, badge_kind}];
+## beim Monument dazu stage (fertige Stufen) und stages (Anzahl), „Zug beenden“ mit primary.
 var items: Array = []
 var index := 0
 ## Bauaktionen als Marken: [frei, insgesamt]; leer = keine.
@@ -41,9 +36,7 @@ var _o := Vector2.ZERO
 var _deny := 0.0
 var _press := 0.0
 var _glyph: Control
-var _help: Control
 var _kind := ""
-static var _cache := {}
 
 
 func _init() -> void:
@@ -67,10 +60,7 @@ static func picture_keys() -> Array:
 
 
 static func picture(people: String, key: String) -> Texture2D:
-	var path := "%s/%s/%s.webp" % [PICTURE_DIR, people, key]
-	if not _cache.has(path):
-		_cache[path] = load(path) if ResourceLoader.exists(path) else null
-	return _cache[path]
+	return PictureTile.picture(people, key)
 
 
 ## Lädt alle Bilder eines Volks vorab, damit die Leiste ohne Ruckler erscheint.
@@ -95,13 +85,8 @@ func open(list: Array, start: String, marks: Array, kind: String) -> void:
 		_kind = kind
 		if _glyph != null:
 			_glyph.queue_free()
-			_help.queue_free()
 		_glyph = ButtonGlyph.make(kind, &"accept", 22.0)
 		add_child(_glyph)
-		_help = KeyHints.make(kind, AHud.help_hint(kind), 24.0, 16)
-		_help.alignment = BoxContainer.ALIGNMENT_END
-		_help.size = HELP.size
-		add_child(_help)
 	visible = true
 	_place()
 	queue_redraw()
@@ -199,17 +184,13 @@ func tile_rect(i: int) -> Rect2:
 # ---------------------------------------------------------------- Zeichnen
 
 func _fit(font: Font, text: String, font_size: int, width: float) -> int:
-	var fs := UITheme.fs(font_size)
-	while fs > 12 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
-		fs -= 1
-	return fs
+	return PictureTile.fit(font, text, font_size, width)
 
 
 func _draw() -> void:
 	if not visible:
 		return
 	_place()
-	_help.position = _o + HELP.position
 	var box := Rect2(_o + BAR.position, BAR.size)
 	draw_style_box(UITheme.wood_panel(UITheme.BRASS), box)
 	for i in items.size():
@@ -224,112 +205,12 @@ func _draw_tile(i: int) -> void:
 	var it: Dictionary = items[i]
 	var r := tile_rect(i)
 	var sel := i == index
-	var on := bool(it.get("enabled", true))
 	var rect := Rect2(_o + r.position, r.size)
-	if sel:
-		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.4), Color.TRANSPARENT, 0, 12), rect.grow(4))
-	if it.has("icon"):
-		_draw_primary(it, rect, sel)
-	else:
-		draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, 8), rect)
-		var light := (1.0 if on else 0.5) * (1.0 + 0.25 * _press if sel else 1.0)
-		var cost: Array = it.get("cost", [])
-		var has_cost := cost.any(func(n): return int(n) > 0)
-		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (COST_H if has_cost else 3.0) + 3.0))
-		_draw_picture(it.get("picture"), area, light)
-		if has_cost:
-			_draw_cost(it, Rect2(rect.position.x, rect.end.y - COST_H, rect.size.x, COST_H))
-		if it.has("stages"):
-			_draw_stages(it, area)
-		elif str(it.id) == "upgrade":
-			_draw_up(area.position + Vector2(area.size.x - 14, 14), on)
-		var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
-		if sel and _deny > 0.0:
-			border = border.lerp(MISSING.lightened(0.15), _deny)
-		var frame := UITheme.panel_style(Color.TRANSPARENT, border, 4 if sel else 2, 8)
-		frame.draw_center = false
-		frame.shadow_size = 0
-		draw_style_box(frame, rect)
-	_draw_badge(it, rect)
+	PictureTile.draw(self, rect, it, sel, AHud.good_icon, _deny, _press)
 	if sel and _glyph != null:
 		# Tastenbild wie klassisch oben links auf der gewählten Kachel.
-		_glyph.visible = on
+		_glyph.visible = bool(it.get("enabled", true))
 		_glyph.position = rect.position + Vector2(-8, -10)
-
-
-## Zug beenden: Messing mit Sanduhr und Text, wie im klassischen Spiel.
-func _draw_primary(it: Dictionary, rect: Rect2, sel: bool) -> void:
-	draw_style_box(UITheme.primary_box("focus" if sel else "normal"), rect)
-	SymbolIcon.draw_symbol(self, str(it.icon), Rect2(rect.position + Vector2(rect.size.x * 0.5 - 18, 8), Vector2(36, 36)))
-	var font := UITheme.font_bold()
-	var words := tr(str(it.text)).split(" ")
-	var lines: Array = [words[0], " ".join(words.slice(1))] if words.size() > 1 else [words[0]]
-	var fs := mini(_fit(font, lines[0], 17, rect.size.x - 12), _fit(font, lines[-1], 17, rect.size.x - 12))
-	for k in lines.size():
-		draw_string(font, rect.position + Vector2(0, 64 + k * 22), lines[k], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, UITheme.INK)
-
-
-## Bild füllt die Fläche (mittig beschnitten).
-func _draw_picture(tex: Texture2D, area: Rect2, light: float) -> void:
-	if tex == null:
-		return
-	var s := tex.get_size()
-	var k := maxf(area.size.x / s.x, area.size.y / s.y)
-	var cut := area.size / k
-	draw_texture_rect_region(tex, area, Rect2((s - cut) * 0.5, cut), Color(light, light, light))
-
-
-## Kosten als Symbole mit Zahl; was fehlt, steht auf rotem Grund.
-func _draw_cost(it: Dictionary, area: Rect2) -> void:
-	var cost: Array = it.cost
-	var have: Array = it.get("have", [])
-	var kinds: Array = range(cost.size()).filter(func(g): return int(cost[g]) > 0)
-	var font := UITheme.font_bold()
-	var step := minf(36.0, (area.size.x - 5.0) / kinds.size())
-	var px := minf(20.0, step - 8.0)
-	var fs := mini(UITheme.fs(15), int(step * 0.62))
-	var x := area.position.x + (area.size.x - step * kinds.size()) * 0.5
-	for g in kinds:
-		if have.size() > g and int(have[g]) < int(cost[g]):
-			draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, 5), Rect2(x + 0.5, area.position.y + 3, step - 1.0, 22))
-		var num := str(int(cost[g]))
-		var w := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var left := x + (step - px - w) * 0.5
-		AHud.draw_good(self, Rect2(left, area.position.y + 14 - px * 0.5, px, px), g)
-		draw_string(font, Vector2(left + px, area.position.y + 14 + fs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT)
-		x += step
-
-
-## Drei Türmchen wie auf der Spielertafel: golden = fertig, hell umrandet = die nächste Stufe.
-func _draw_stages(it: Dictionary, area: Rect2) -> void:
-	var n := int(it.stages)
-	var left := area.end.x - n * 13.0 - 6.0
-	draw_style_box(UITheme.panel_style(Color(UITheme.WOOD_DARK, 0.8), Color.TRANSPARENT, 0, 5), Rect2(left - 2, area.position.y + 3, n * 13 + 5, 24))
-	for k in n:
-		var h := 8.0 + k * 5.0
-		var r := Rect2(left + 1 + k * 13, area.position.y + 24 - h, 10, h)
-		draw_rect(r, UITheme.GOLD if k < int(it.stage) else UITheme.WOOD)
-		draw_rect(r, UITheme.PARCHMENT if k == int(it.stage) else UITheme.BRASS_DARK, false, 1.5)
-
-
-## Doppelter Pfeil nach oben: hier wird etwas Vorhandenes größer.
-func _draw_up(c: Vector2, on: bool) -> void:
-	draw_circle(c, 11.0, Color(UITheme.WOOD_DARK, 0.85))
-	var col := UITheme.GOLD if on else UITheme.PARCHMENT_DIM.darkened(0.3)
-	for dy in [-2.5, 3.5]:
-		draw_polyline(PackedVector2Array([c + Vector2(-5, dy + 2), c + Vector2(0, dy - 3), c + Vector2(5, dy + 2)]), col, 2.5, true)
-
-
-func _draw_badge(it: Dictionary, rect: Rect2) -> void:
-	var text := str(it.get("badge", ""))
-	if text == "":
-		return
-	var font := UITheme.font_bold()
-	var trader := str(it.get("badge_kind", "")) == "trader"
-	var w := maxf(24.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0)
-	var r := Rect2(rect.end.x - w + 4, rect.position.y - 8, w, 24)
-	draw_style_box(UITheme.plaque_box(TraderSign.ORANGE if trader else UITheme.GOLD, TraderSign.CREAM if trader else UITheme.WOOD_DARK, 12), r)
-	draw_string(font, r.position + Vector2(0, 17.5), text, HORIZONTAL_ALIGNMENT_CENTER, w, 16, UITheme.INK)
 
 
 ## Schild an festem Platz: Bauaktionen als Marken, dann Name und kurzer Grund der gewählten Kachel.

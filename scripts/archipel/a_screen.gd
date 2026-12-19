@@ -24,6 +24,7 @@ const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const ALog = preload("res://scripts/archipel/a_log.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/view/fx.gd")
@@ -191,7 +192,7 @@ func _begin() -> void:
 	for p in seats.size():
 		vm.players[p].player_name = PlayerState.BOT_NAME if is_bot(p) else str(seats[p].get("name", ""))
 	view = BoardView.new()
-	view.fit_margins = [AHud.LEFT_UI, 56, 12, 130]
+	view.fit_margins = [AHud.LEFT_UI, 56, 12, 150]
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
 	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.
@@ -260,7 +261,13 @@ func _begin() -> void:
 	_advance()
 
 
+## Auf der Karte: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board), wie klassisch.
+func _enter_tree() -> void:
+	ControllerType.on_board = not is_paused()
+
+
 func _exit_tree() -> void:
+	ControllerType.on_board = false
 	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home]]:
 		if pair[0].is_connected(pair[1]):
@@ -619,7 +626,8 @@ func show_main() -> void:
 	_restore_zoom()
 	_refresh()
 	hud.set_info("")
-	hud.set_hints(_kind(), "")
+	# Tastenhinweise unter der Leiste, wie im klassischen Spiel.
+	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
 	bar.open(_main_actions(), _bar_last, [game.builds_left, int(game.rules.get("builds_per_turn", 3))], _kind())
 
 
@@ -634,7 +642,7 @@ func _main_actions() -> Array:
 			"reason": "" if shops > 0 else "erst Werkstatt bauen", "badge": str(free) if game.crafts_possible(p) > 0 else ""},
 		{"id": "trade", "text": "Handeln", "picture": AActionBar.picture(people, "trade"),
 			"badge": "%d:1 ×%d" % [game.bank_rate(p), game.merchant_left] if game.merchant_left > 0 else "", "badge_kind": "trader"},
-		{"id": "end", "text": "Zug beenden", "icon": "sanduhr"},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true},
 	]
 
 
@@ -1145,6 +1153,7 @@ func is_paused() -> bool:
 func open_pause(device: int) -> void:
 	if is_paused():
 		return
+	ControllerType.on_board = false
 	_pause_device = device
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
@@ -1194,6 +1203,7 @@ func close_pause() -> void:
 	_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	ControllerType.on_board = is_inside_tree()
 	if _pending.is_valid():
 		var fn := _pending
 		_pending = Callable()
@@ -1245,7 +1255,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"history":
 		toggle_history(device)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft", "sea"].has(mode)):
+	# Esc öffnet im Spiel immer die Pause, Zurück liegt auf der Rücktaste (wie im klassischen Spiel).
+	if cmd == &"start" or (InputRouter.is_escape(device, cmd) and mode != "over"):
 		open_pause(device)
 		return
 	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
