@@ -14,6 +14,7 @@ const NetProto = preload("res://scripts/net/net_proto.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
 const NetView = preload("res://scripts/net/net_view.gd")
 const NetRules = preload("res://scripts/net/net_rules.gd")
+const Recap = preload("res://scripts/game/recap.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const NetClient = preload("res://scripts/net/net_client.gd")
 
@@ -469,7 +470,25 @@ func test_full_game() -> void:
 	eq(client.seat, 2, "Gast sitzt auf Platz 2")
 	eq(client.game.players[2].people_id, P4[2], "Gast kennt sein Volk")
 	eq(client.game.board.hexes.size(), g.board.hexes.size(), "Gast hat das Brett")
+	# „Seit deinem Zug“ beim Gast: Aus den gefilterten Nachrichten passen die Gründe genau zur eigenen Hand.
+	var rec := Recap.new()
+	rec.begin(client.game, 2, client.open_res)
+	var recap := {"boards": 0, "bad": []}
+	client.game.event.connect(func(kind: String, d: Dictionary):
+		rec.note(kind, d, client.game)
+		if kind != "turn":
+			return
+		if int(d.player) == 2 and int(d.turn) > 1:
+			var b: Dictionary = rec.board(client.game)
+			if not b.is_empty():
+				recap.boards += 1
+				if b.me.reasons.any(func(e): return e.why == "other") or Res.add(rec.res[2], rec.booked()) != client.game.players[2].res:
+					recap.bad.append([d.turn, b.me])
+		if int(d.turn) <= 1 or client.game.prev_in_turn(int(d.player)) == 2:
+			rec.begin(client.game, 2, client.open_res))
 	var st := _play(s, 2)
+	check(recap.boards > 5, "Gast bekommt die Tafel „Seit deinem Zug“ (%d)" % recap.boards)
+	eq(recap.bad.slice(0, 2), [], "Gast: Gründe passen zur eigenen Hand")
 	eq(g.phase, Game.Phase.GAME_OVER, "Partie zu Ende gespielt (Zug %d, %d Schritte)" % [g.turn_number, st.steps])
 	check(g.winner >= 0, "es gibt einen Sieger")
 	check(st.requests > 30, "der Gast hat über das Netz gespielt (%d Wünsche)" % st.requests)
@@ -514,7 +533,11 @@ func test_reconnect() -> void:
 	thief.join(s.code, "Anna")
 	check(_pump([host, thief], func(): return why[0] != ""), "Fremder ohne Kennung wird abgewiesen")
 	check(not host.is_online(int(s.gid)), "Platz ist weiter frei für den echten Gast")
-	# Der echte Gast kommt zurück.
+	# Der echte Gast kommt zurück. Der Host gibt ihm die Merkliste seines Platzes mit.
+	var rec := Recap.new()
+	rec.begin(g, 1, false)
+	rec.note("built", {"player": 2, "kind": "road", "edge": 0}, g)
+	host.recap_fn = func(seat): return rec.to_dict() if seat == 1 else {"falsch": seat}
 	var started := [0]
 	client.started.connect(func(): started[0] += 1)
 	eq(client.rejoin(), "", "Gast verbindet sich neu")
@@ -522,6 +545,9 @@ func test_reconnect() -> void:
 	eq(back[0], int(s.gid), "Host erkennt den Gast wieder")
 	eq([client.seat, client.token], [1, token], "gleicher Platz, gleiche Kennung")
 	eq(client.game.turn_number, g.turn_number, "Stand ist aktuell")
+	var back_rec := Recap.new()
+	check(back_rec.from_dict(client.recap, client.game, 1, false), "Merkliste „Seit deinem Zug“ kommt mit")
+	eq(back_rec.board(client.game).others.map(func(r): return [r.player, r.acts, r.res]), [[2, {"road": 1}, []]], "Merkliste: Straße, keine fremden Rohstoffe")
 	check(_same_public(g, client.game), "Zustand stimmt nach dem Wiederverbinden")
 	eq(client.game.players[1].dev_cards.size(), g.players[1].dev_cards.size(), "eigene Karten wieder da")
 	var st := _play(s, 1)

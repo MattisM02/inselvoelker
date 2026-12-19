@@ -1224,6 +1224,8 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	_overlay.visible = true
 	_overlay_title.text = title
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
+	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(32))
+	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
 	_overlay_text.text = text
 	_overlay_text.visible = text != ""
@@ -1254,6 +1256,23 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 ## Zusätzlicher Inhalt unter dem Titel des Abdeckbilds (z. B. die Tafel „Seit deinem Zug“).
 func overlay_add(c: Control) -> void:
 	_overlay_extra.add_child(c)
+
+
+## Tafel „Seit deinem Zug“ im Abdeckbild: fill(einhängen, Platz) baut sie ein. Das Porträt steht
+## schon in der Tafel, das große darüber entfällt.
+func overlay_summary(fill: Callable) -> void:
+	_overlay_medallion.visible = false
+	# Titel einzeilig: auch bei großer Schrift bleibt der Platz für die Tafel.
+	var font: Font = UITheme.font_title()
+	var px := UITheme.fs(32)
+	while px > 18 and font.get_string_size(_overlay_title.atr(_overlay_title.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 620.0:
+		px -= 1
+	_overlay_title.add_theme_font_size_override("font_size", px)
+	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var v := get_viewport_rect().size
+	fill.call(overlay_add, Vector2(v.x - 120.0, v.y - 195.0))
+	# Der Titel kann dabei schmaler geworden sein: Das Schild im nächsten Bild neu einpassen und mittig setzen.
+	(_overlay_panel.get_parent() as Container).queue_sort.call_deferred()
 
 
 ## Text des zusätzlichen Inhalts im Abdeckbild (für Tests).

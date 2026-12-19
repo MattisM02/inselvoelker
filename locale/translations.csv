@@ -201,17 +201,16 @@ Stärkste Wache,Strongest Guard
 Siedlungen,Settlements
 Städte,Cities
 Straßen,Roads
-baut ,builds 
-handelt %d×,trades %d×
-kauft Entwicklungskarte,buys a development card
-kauft %d Entwicklungskarten,buys %d development cards
-spielt Entwicklungskarte,plays a development card
-spielt %d Entwicklungskarten,plays %d development cards
-stiehlt dir eine Karte,steals a card from you
-stiehlt dir %d Karten,steals %d cards from you
-holt ,takes 
 %+d SP,%+d VP
 %s: Das ist seit deinem letzten Zug passiert.,%s: This happened since your last turn.
+Gestohlen,Stolen
+Abgeworfen,Discarded
+Bank,Bank
+Erhalten,Received
+Sonstiges,Other
+Wurf,Roll
+%s verloren,%s lost
+Handel,Trade
 %s ist am Zug,Turn: %s
 %s muss %d Karten abwerfen,%s must discard %d cards
 Angebot an %s,Offer to %s

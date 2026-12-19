@@ -40,6 +40,8 @@ var gate := Callable()
 ## (Platz, Aktion, Argumente) -> {ok, err}: führt einen Wunsch aus. Der Spielbildschirm setzt das, um die
 ## Ereignisse des Schritts mitzubekommen; ohne ihn gilt NetRules.apply.
 var apply_fn := Callable()
+## (Platz) -> Merkliste „Seit deinem Zug“ dieses Platzes; geht beim (Wieder-)Verbinden mit, nur an ihn selbst.
+var recap_fn := Callable()
 ## Wunsch, den der Bildschirm selbst ausführt (Würfeln): Die Antwort geht mit der nächsten Änderung hinaus.
 var _re_next := {}
 var max_guests := MAX_GUESTS
@@ -260,7 +262,8 @@ func _send_init(gid: int) -> void:
 	var seat := int(guests[gid].seat)
 	var full: Dictionary = NetView.full_for(game, seat, open_res)
 	full["undo"] = game.undo_kind()
-	_send(gid, {"t": "init", "seat": seat, "info": info, "state": full, "n": _n, "open_res": open_res})
+	_send(gid, {"t": "init", "seat": seat, "info": info, "state": full, "n": _n, "open_res": open_res,
+		"recap": recap_fn.call(seat) if recap_fn.is_valid() and seat >= 0 else {}})
 
 
 func _on_event(kind: String, data: Dictionary) -> void:
