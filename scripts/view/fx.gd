@@ -6,6 +6,7 @@ extends Node
 ## nichts mehr: keine Flüge, kein Fallen, kein Blitz – nur kurze, ruhige Hinweise.
 ## Leistung: alle 2D-Teile kommen aus festen Pools, der Staub aus wenigen wiederverwendeten Emittern.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
@@ -692,8 +693,8 @@ func _update_flyers(delta: float) -> void:
 	for f in _flyers:
 		if not f.active:
 			continue
-		# Flüge der Würfel-Sequenz laufen in deren Tempo (A beschleunigt), alle anderen in Echtzeit.
-		f.t += delta * (seq_speed if bool(f.get("seq", false)) else 1.0)
+		# Flüge der Würfel-Sequenz laufen in deren Tempo (A beschleunigt), alle anderen mit der Spielgeschwindigkeit.
+		f.t += delta * (seq_speed if bool(f.get("seq", false)) else Tempo.rate())
 		var t: float = f.t - f.delay
 		if t < 0.0:
 			continue
@@ -1173,22 +1174,26 @@ func _process(delta: float) -> void:
 	if hide:
 		return
 	# Während der Animation läuft die Bühne im Tempo der Sequenz (A beschleunigt), die Tafel in Echtzeit.
-	var k: float = yield_seq.speed if yield_seq.busy and not yield_seq.table_open() else 1.0
+	var in_seq: bool = yield_seq.busy and not yield_seq.table_open()
+	var k: float = yield_seq.speed if in_seq else 1.0
+	# Alles andere läuft mit der Spielgeschwindigkeit; die Sequenz hat sie schon in ihren Dauern (yield_seq.scale).
+	var run := delta * Tempo.rate()
+	var text_run := delta * Tempo.text_rate()
 	var auto: bool = stage.update(delta * k)
 	yield_seq.update(delta, auto)
 	bot_stage.update(delta)
 	start_seq.update(delta)
 	_update_flyers(delta)
 	_sync_held()
-	_update_counters(delta)
-	_update_drops(delta)
-	_update_storm(delta)
-	storm_cloud.update(delta * k)
+	_update_counters(text_run)
+	_update_drops(run)
+	_update_storm(run)
+	storm_cloud.update(delta * k if in_seq else run)
 	_update_storm_flash()
-	storm_mark.update(delta)
-	_update_banner(delta)
-	_update_show(delta)
-	_update_cheers(delta)
+	storm_mark.update(run)
+	_update_banner(text_run)
+	_update_show(text_run)
+	_update_cheers(run)
 
 
 # --- Karten und Fähigkeiten ------------------------------------------------------------

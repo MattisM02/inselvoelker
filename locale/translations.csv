@@ -561,7 +561,8 @@ Spieler 1,Player 1
 Dieser Name ist für Computergegner reserviert.,This name is reserved for computer opponents.
 Rohstoffe offen,Open resources
 Entwicklungskarten nur beim Halten zeigen,Show development cards only while holding
-Tempo der Computer,Computer speed
+Spielgeschwindigkeit,Game speed
+Links/Rechts: langsamer / schneller,Left/Right: slower / faster
 Fenstermodus,Window mode
 Auflösung,Resolution
 Bildratenlimit,Frame rate limit
@@ -826,7 +827,7 @@ Wer an Inselvölker mitgewirkt hat.,Who helped make Island Peoples.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
-Tempo der Computer: %s,Computer speed: %s
+Spielgeschwindigkeit: %s,Game speed: %s
 Völker-Infos,Peoples info
 Infos,Info
 Passiv,Passive
@@ -1009,9 +1010,6 @@ Gebäude ausbauen,Upgrade building
 Weg,Path
 Dorf,Village
 Hafen,Harbour
-Schiff,Ship
-Schiff einsetzen,Deploy ship
-Überfahrt,Crossing
 Handelsposten,Trading post
 "Bringt den Rohstoff des Felds, sobald dessen Zahl gewürfelt wird.",Yields the tile's resource whenever its number is rolled.
 Macht am Ende deines Zugs aus 2 Rohstoffen 1 Ware.,Turns 2 resources into 1 good at the end of your turn.
@@ -1019,9 +1017,6 @@ Stufe 2 und 3: mehr Ertrag oder mehr Waren je Zug.,Levels 2 and 3: more yield or
 Verbindet deine Dörfer mit neuen Bauplätzen.,Connects your villages to new building spots.
 Öffnet die Felder ringsum für deine Gebäude.,Opens the surrounding tiles for your buildings.
 An der Küste. Der erste Hafen bringt ein Schiff und lichtet den Nebel.,On the coast. Your first harbour comes with a ship and lifts the fog.
-Für eine Überfahrt oder für mehr Fracht auf einem Seeweg.,For a crossing or for more cargo on a sea route.
-Ein freies Schiff fährt auf einem Seeweg mit. Kostet keine Bauaktion.,A free ship joins a sea route. Costs no build action.
-Ein Schiff gründet ein Dorf mit Hafen auf einer anderen Insel. Dort beginnt ein Seeweg.,A ship founds a village with a harbour on another island. A sea route starts there.
 Auf der Heimatinsel eines anderen Volks: bringt bei jedem Wurf dort Ertrag.,On another people's home island: yields whenever a number is rolled there.
 "Drei Stufen. Wer sein Monument vollendet, gewinnt.",Three stages. Whoever completes their monument wins.
 Braucht %d Gebäude der Stufe 3.,Needs %d level 3 buildings.
@@ -1033,7 +1028,6 @@ Braucht %d Seewege.,Needs %d sea routes.
 Höchstens %d je Feld.,At most %d per tile.
 Keine Bauaktion mehr in diesem Zug.,No build actions left this turn.
 zu teuer,too expensive
-kein freies Schiff,no free ship
 kein Hafen,no harbour
 Bedingung fehlt,requirement missing
 Bauen  ·  noch %d von %d,Build  ·  %d of %d left
@@ -1045,15 +1039,11 @@ Wähle das Gebäude.,Choose the building.
 Wähle eine Kante für den Weg.,Choose an edge for the path.
 Wähle eine Ecke für das Dorf.,Choose a corner for the village.
 Wähle ein Dorf an der Küste für den Hafen.,Choose a coastal village for the harbour.
-Wähle eine fremde Küste für das neue Dorf.,Choose a foreign coast for the new village.
 Wähle die Heimatinsel für den Handelsposten.,Choose the home island for the trading post.
 +1 durch kurze Wege,+1 for short distances
 %s: %s wird %s,%s: %s becomes %s
 Du hast %d %s.,You have %d %s.
 Welche Werkstatt?,Which workshop?
-Seeweg %d: %d Schiffe,Sea route %d: %d ships
-%d Güter warten,%d goods waiting
-Jedes Schiff bringt je Zug bis zu %d Güter heim.,Each ship brings home up to %d goods per turn.
 Runde %d  ·  Am Zug: %s  ·  Bauaktionen: %d,Round %d  ·  Turn: %s  ·  Build actions: %d
 Bauen,Build
 "Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.","Buildings, paths, harbours, ships and your monument. %d build actions left."
@@ -1198,7 +1188,6 @@ Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen hab
 kein Küstendorf,no coastal village
 Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser.,You have no village on the coast. A harbour needs your own village at the water.
 kein Ziel,no target
-Von deinen Häfen aus ist keine freie Küstenecke erreichbar.,No free coastal corner is reachable from your harbours.
 Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt.,You cannot reach another people's home island. Explore first with a crossing.
 Hier ist kein Bauplatz mehr frei.,No building site left here.
 "Hier stehen schon %d Ertragsgebäude, mehr gehen nicht. Eine Werkstatt geht noch.","There are already %d production buildings here, the maximum. A workshop still fits."
@@ -1246,3 +1235,8 @@ Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug
 Stufe %d,Level %d
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1
+Schiffe,Ships
+"Die Seekarte: Schiffe bauen, übersetzen und auf Seewege schicken.","The sea chart: build ships, cross the sea and send them along sea routes."
+A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbour · B: back
+A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbour · B: back
+Schiff bauen,Build ship
