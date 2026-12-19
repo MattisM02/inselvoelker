@@ -49,6 +49,11 @@ var small := false:
 	set(v):
 		small = v
 		_layout()
+## Ohne Medaillon: Titel genau in der Mitte des Bands.
+var centered := false:
+	set(v):
+		centered = v
+		_layout()
 var reduced := false
 
 var _t := -1.0
@@ -156,7 +161,7 @@ func _layout() -> void:
 	# Kleine Meldungen in der Textschrift (lange Sätze), Titel in der Zierschrift.
 	_title_l.add_theme_font_override("font", UITheme.font_bold() if small else UITheme.font_title())
 	_title_l.position = Vector2(title_x, _band.position.y)
-	_title_l.size = Vector2(_band.end.x - title_x - 12.0, band_h - 4.0)
+	_title_l.size = Vector2(_band.end.x - title_x - (0.0 if centered else 12.0), band_h - 4.0)
 	_text_l.text = text
 	_text_l.visible = show_text
 	_text_l.position = _plank.position + Vector2(8, 0)

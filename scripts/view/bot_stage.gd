@@ -287,10 +287,10 @@ func show_summary(data: Dictionary, kind: String) -> void:
 	fx._root.add_child(_summary_dim)
 	var panel := VBoxContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_constant_override("separation", -22)
+	panel.add_theme_constant_override("separation", -15)
 	_summary_head = EventRibbon.new()
 	_summary_head.reduced = fx.reduced()
-	_summary_head.emblem_symbol = "sanduhr"
+	_summary_head.centered = true
 	_summary_head.title = "Seit deinem Zug"
 	_summary_head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_summary_head.z_index = 1
