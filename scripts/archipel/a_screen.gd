@@ -547,7 +547,7 @@ func show_main() -> void:
 	_restore_zoom()
 	_refresh()
 	hud.set_actions(_main_actions(), true)
-	hud.set_hints(_kind(), "A: wählen · LB/RB: Zoom · +: Pause")
+	hud.set_hints(_kind(), "A: wählen · LB/RB: Zoom · +: Pause", true)
 
 
 func _main_actions() -> Array:
@@ -569,7 +569,6 @@ func _main_actions() -> Array:
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
 		{"id": "craft", "text": tr("Werkbank · %d") % free, "info": craft_info, "enabled": shops > 0, "mark": usable > 0},
 		{"id": "trade", "text": "Handeln", "info": trade_info, "badge": "%d:1 ×%d" % [game.bank_rate(game.current), game.merchant_left] if game.merchant_left > 0 else ""},
-		{"id": "help", "text": "Anleitung", "info": "Die Regeln in Kürze."},
 		{"id": "end", "text": "Zug beenden", "info": end_info},
 	]
 
@@ -582,8 +581,6 @@ func _do_action(id: String) -> void:
 			open_workbench(_map_shop)
 		"trade":
 			trade.open()
-		"help":
-			_open_help(show_main)
 		"end":
 			_restore_zoom()
 			Audio.play("end_turn")
@@ -667,7 +664,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	_nav.reset()
 	hud.set_actions([])
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
+	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause", true)
 	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
 	var marks: Array = []
 	for id in info:
@@ -754,7 +751,7 @@ func open_list(title: String, items: Array, on_pick: Callable, on_back: Callable
 	_leave_field()
 	hud.set_actions([])
 	hud.set_info("")
-	hud.set_hints(_kind(), "Hoch/Runter: wählen · A: ausführen · B: zurück")
+	hud.set_hints(_kind(), "Hoch/Runter: wählen · A: ausführen · B: zurück", true)
 	hud.show_list(title, items, index)
 
 
@@ -789,7 +786,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	hud.hide_list()
 	hud.set_actions([])
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück")
+	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück", true)
 	_enter_field(hi)
 	extras.show_pads(hi, game.current)
 	_slot_update()
@@ -852,6 +849,23 @@ func _process(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- Anleitung
+
+## Hotkey (F1 / Controller Y): Anleitung über der aktuellen Ansicht öffnen, dieselbe Taste (oder A/B) schließt
+## sie wieder an derselben Stelle. true, wenn die Taste hier etwas bewirkt hat.
+func _toggle_help() -> bool:
+	if mode == "help":
+		hud.hide_help()
+		_help_back.call()
+		return true
+	if not ["main", "list", "pick", "slot"].has(mode):
+		return false
+	var back_mode := mode
+	_help_back = func() -> void: mode = back_mode
+	mode = "help"
+	_help_seen = true
+	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
+	return true
+
 
 func _open_help(on_back: Callable) -> void:
 	mode = "help"
@@ -1153,6 +1167,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		view.zoom_by(BoardView.ZOOM_STEP)
 		return
 	if not _owns(device):
+		return
+	if cmd == (&"info" if device == InputRouter.KEYBOARD else &"y") and _toggle_help():
 		return
 	match mode:
 		"roll":

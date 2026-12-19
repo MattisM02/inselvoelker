@@ -741,10 +741,14 @@ func _run() -> void:
 		await _test_field_pick(s)
 	# Anleitung öffnen und schließen.
 	if s.mode == "main":
-		s._do_action("help")
-		ok(s.mode == "help" and s.hud.help_open(), "Anleitung offen")
-		_press(&"accept")
-		ok(s.mode == "main" and not s.hud.help_open(), "Anleitung zu, zurück im Hauptzug")
+		ok(not s.hud._items.any(func(i): return i.id == "help"), "Kein Anleitung-Knopf in der Aktionsleiste")
+		s._on_pressed(InputRouter.KEYBOARD, &"info")
+		ok(s.mode == "help" and s.hud.help_open(), "F1 öffnet die Anleitung")
+		s._on_pressed(InputRouter.KEYBOARD, &"info")
+		ok(s.mode == "main" and not s.hud.help_open(), "F1 schließt sie wieder, zurück im Hauptzug")
+		s._on_pressed(InputRouter.KEYBOARD, &"info")
+		_press(&"back")
+		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")
