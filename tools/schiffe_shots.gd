@@ -100,7 +100,7 @@ func _cam(from: Vector3, to: Vector3) -> void:
 func _docked():
 	for i in 3000:
 		for s in _s.extras.fleet.ships:
-			if s.docked and s.stay > 1.0 and s.port >= 0:
+			if s.docked and s.stay > 1.0 and _s.extras.fleet._bound(s) >= 0:
 				return s
 		await get_tree().process_frame
 	return null
@@ -113,8 +113,9 @@ func _shots() -> void:
 	if s == null:
 		print("kein Schiff am Steg")
 		return
-	var at := _at(s.port)
-	var out: Vector2 = _s.extras.lanes.sea_dir(s.port)
+	var port: int = _s.extras.fleet._bound(s)
+	var at := _at(port)
+	var out: Vector2 = _s.extras.lanes.sea_dir(port)
 	_cam(at + Vector3(0, 3.2, 0.5), at)
 	await _wait(0.2)
 	await _shot("steg_von_oben")
