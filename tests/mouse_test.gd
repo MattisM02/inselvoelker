@@ -436,23 +436,25 @@ func test_counts() -> void:
 	pk = gs._widget
 	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
 	check(gs._widget != pk, "Rechtsklick neben die Rohstoffe: zurück")
-	# Handelsfenster: Karten oben = möchte ich, unten = gebe ich; Partner und Knöpfe per Klick.
+	# Handelsfenster: Karten links = gebe ich, rechts = möchte ich; Partner und Knöpfe per Klick.
 	gs._player_trade_flow(0)
 	await frames(5)
 	var w = gs._widget
+	click(center(w.tile(w.ALL)))
+	eq(w.target, w.ALL, "Klick auf „An alle“")
 	click(center(w._give_cards[0]))
 	click(center(w._give_cards[0]))
 	click(center(w._give_cards[0]))
-	eq(w.net[0], -2, "Klick unten: gebe ich, höchstens der eigene Bestand")
+	eq(w.net[0], -2, "Klick links: gebe ich, höchstens der eigene Bestand")
 	click(center(w._give_cards[0]), MOUSE_BUTTON_RIGHT)
-	eq(w.net[0], -1, "Rechtsklick unten: eine weniger")
+	eq(w.net[0], -1, "Rechtsklick links: eine weniger")
 	click(center(w._want_cards[3]))
-	eq(w.net[3], 1, "Klick oben: möchte ich")
+	eq(w.net[3], 1, "Klick rechts: möchte ich")
 	click(center(w._want_cards[3]), MOUSE_BUTTON_RIGHT)
 	click(center(w._want_cards[3]), MOUSE_BUTTON_RIGHT)
-	eq(w.net[3], 0, "Rechtsklick oben: nicht unter 0")
+	eq(w.net[3], 0, "Rechtsklick rechts: nicht unter 0")
 	click(center(w._want_cards[3]))
-	click(center(w._rows[1].box))
+	click(center(w.tile(1)))
 	eq(w.target, 1, "Klick auf einen Mitspieler wählt ihn")
 	check(gs._widget == w and g.pending_trade.is_empty(), "noch nichts angeboten")
 	click(center(w._offer_btn))
@@ -607,11 +609,12 @@ func test_camera() -> void:
 	eq(gs.mode, "widget", "Aktionsleiste offen")
 	var size: Vector2 = view.get_viewport().get_visible_rect().size
 	var mid := size * 0.5
-	# In der Gesamtansicht bleibt die Insel ganz im Bild: Ziehen verschiebt nicht.
+	# In der Gesamtansicht verschiebt Ziehen etwas (kleiner Spielraum, die Insel bleibt im Bild), der Zoom bleibt.
 	button(mid, MOUSE_BUTTON_LEFT, true)
 	move(mid + Vector2(60, 0))
 	button(mid + Vector2(60, 0), MOUSE_BUTTON_LEFT, false)
-	eq(view.pan(), Vector3.ZERO, "Gesamtansicht: kein Verschieben")
+	check(view.pan() != Vector3.ZERO and view.zoom() == 1.0, "Gesamtansicht: Verschieben ohne Zoomänderung")
+	view.set_pan(Vector3.ZERO)
 	# Rad zum Zeiger: näher heran und zur Zeigerseite hin.
 	var right_px := mid + Vector2(size.x * 0.2, 0)
 	var before: Vector3 = view.camera_goal().target

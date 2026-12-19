@@ -897,9 +897,13 @@ func test_build_after_trade() -> void:
 	eq(it.get("enabled"), false, "vor dem Handel: Siedlung gesperrt (Getreide fehlt)")
 	eq(str(it.get("block", "")), "", "fehlende Rohstoffe: kein Kurzgrund, die Kosten zeigen es")
 	# Bankhandel über die Oberfläche: Erz abgeben, Getreide bekommen.
-	gs._on_main_choice("bank")
-	gs._widget.confirmed.emit(give_res)
-	gs._widget.confirmed.emit(3)
+	gs._on_main_choice("trade_menu")
+	eq(gs._widget.target, TradePanel.BANK, "Bank gewählt, wenn ein Tausch möglich ist")
+	for k in 3:
+		press(&"right")
+	press(&"up")
+	eq(gs._widget.give()[give_res], rate, "Gib-Menge passt sich dem Kurs an")
+	press(&"accept")
 	await frames(2)
 	eq(g.players[p].res, [1, 1, 1, 1, 0], "Bankhandel ausgeführt")
 	it = _bar_item(gs, "settlement")
@@ -918,7 +922,7 @@ func test_build_after_trade() -> void:
 	await frames(2)
 	eq(_bar_item(gs, "dev").get("enabled"), false, "vor dem Spielerhandel: Karte kaufen gesperrt")
 	gs._on_main_choice("trade")
-	for cmd in [&"left", &"left", &"down", &"left", &"up", &"accept"]:
+	for cmd in [&"left", &"up", &"right", &"right", &"right", &"right", &"up", &"accept"]:
 		press(cmd)
 	for k in 8:
 		if g.phase == Game.Phase.MAIN and gs.mode == "widget" and _bar_item(gs, "dev").has("id"):
@@ -1017,9 +1021,13 @@ func test_undo_ui() -> void:
 	check(gs.hud.history[-1].text.contains("nimmt die Straße zurück"), "Protokoll: Straße zurückgenommen")
 	# Bankhandel über die Oberfläche, Rücknahme per Knopf „Zurück“.
 	var rate: int = g.trade_rate(p, 0)
-	gs._on_main_choice("bank")
-	gs._widget.confirmed.emit(0)
-	gs._widget.confirmed.emit(4)
+	gs._on_main_choice("trade_menu")
+	eq(gs._widget.target, TradePanel.BANK, "Bank gewählt, wenn ein Tausch möglich ist")
+	for k in 4:
+		press(&"right")
+	press(&"up")
+	eq(gs._widget.give()[0], rate, "Gib-Menge passt sich dem Kurs an")
+	press(&"accept")
 	await frames(2)
 	eq(g.players[p].res[4], 1, "Bankhandel ausgeführt")
 	gs._widget.select("undo")

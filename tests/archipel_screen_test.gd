@@ -31,6 +31,90 @@ func _seats(humans: int) -> Array:
 	return out
 
 
+## Alle Ziele, die man ab start nur mit den vier Richtungen erreicht (mit der Regel am Rand).
+func _reach(view, ids: Array, start: int) -> Dictionary:
+	var seen := {start: true}
+	var todo: Array = [start]
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var next: int = view.step_selection("hex", ids, at, dir)
+			if next == at:
+				next = AScreen.lost_target(view, "hex", ids, at)
+			if not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	return seen
+
+
+func _test_field_pick(s) -> void:
+	var g: AGame = s.game
+	var me: int = g.current
+	var stock: Array = g.players[me].stock.duplicate()
+	var builds: int = g.builds_left
+	g.builds_left = 3
+	for i in AGame.RAW:
+		g.players[me].stock[i] = 12
+	# Ein eigenes Feld bis zur Grenze mit Ertragsgebäuden füllen.
+	var hi := -1
+	for h in g.access_hexes(me):
+		if g.slots[h].count(null) >= 3 and s.builder.work_slots(h).size() > g.prod_cap(me) - g.prod_count(me, h):
+			hi = h
+			break
+	ok(hi >= 0, "Eigenes Feld mit freien Plätzen gefunden")
+	if hi < 0:
+		return
+	var slots: Array = g.slots[hi].duplicate(true)
+	while g.prod_count(me, hi) < g.prod_cap(me):
+		g.slots[hi][s.builder.work_slots(hi)[0]] = {"owner": me, "kind": "prod", "level": 1, "ware": g.board.hex_res(hi), "paused": false}
+	s.builder.choose({"id": "work"})
+	ok(s.mode == "pick" and s._pick_ids.has(hi) and not bool(s._pick_info[hi].blocked), "Werkstatt: Feld mit %d Ertragsgebäuden ist wählbar" % g.prod_cap(me))
+	var found := false
+	for i in 40:
+		if s._sel == hi:
+			found = true
+			break
+		# Echte Eingabe: Weiterschalten mit X.
+		_press(&"x")
+	ok(found, "Volles Feld mit X erreicht")
+	_press(&"accept")
+	ok(s.mode == "slot" and s._slot_hex == hi, "Feld-Ansicht zeigt die Bauplätze (Modus %s)" % s.mode)
+	_press(&"accept")
+	ok(s.mode == "list", "Werkstatt-Auswahl offen (Modus %s)" % s.mode)
+	_press(&"back")
+	s.builder.choose({"id": "prod"})
+	if s.mode == "pick":
+		ok(s._pick_ids.has(hi) and bool(s._pick_info[hi].blocked), "Ertragsgebäude: volles Feld erscheint gesperrt")
+		s._sel = hi
+		s._pick_note()
+		ok(s.hud._info.text == s._pick_info[hi].text, "Der Grund steht in der Infozeile")
+		_press(&"accept")
+		ok(s.mode == "pick", "Gesperrtes Feld lässt sich nicht bebauen")
+		_press(&"back")
+	_press(&"back")
+	ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+	g.slots[hi] = slots
+	g.players[me].stock = stock
+	g.builds_left = builds
+	s._refresh()
+	# Viele Lagen: von jedem Feld aus ist jedes andere nur mit Richtungen erreichbar.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bad := 0
+	for rep in 400:
+		var ids: Array = []
+		for k in rng.randi_range(2, 6):
+			for h in g.board.land_hexes_of_vertex(rng.randi_range(0, g.board.vertices.size() - 1)):
+				if g.board.hex_res(h) >= 0 and not ids.has(h):
+					ids.append(h)
+		for start in ids:
+			if _reach(s.view, ids, start).size() < ids.size():
+				bad += 1
+				break
+	ok(bad == 0, "Jedes Feld per Steuerkreuz erreichbar (%d von 400 Lagen nicht)" % bad)
+	await get_tree().process_frame
+
+
 func _press(cmd: StringName) -> void:
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
 	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
@@ -177,17 +261,72 @@ func _run() -> void:
 		s.game.players[me].stock[0] = 8
 		var before: int = s.game.players[me].stock[4]
 		var rate: int = s.game.bank_rate(me)
+		s.game.merchant_left = 0
+		rate = s.game.bank_rate(me, 0)
+		for k in range(1, 5):
+			s.game.players[me].stock[k] = 0
+		before = 0
 		s._do_action("trade")
-		ok(s.mode == "list", "Handelsliste offen")
-		s.hud._list_index = 0
-		_press(&"accept")
-		s.hud._list_index = 3
-		ok(str(s.hud.list_item().id) == "4", "Vierter Eintrag ist Stein")
+		ok(s.mode == "trade", "Handelsfenster offen")
+		var w = s.trade.panel
+		ok(w.target == w.BANK, "Bank gewählt")
+		for k in 4:
+			_press(&"right")
+		_press(&"up")
+		ok(w.give()[0] == rate and w.want()[4] == 1, "Stein gewünscht, Holz passt sich dem Kurs an")
 		_press(&"accept")
 		ok(s.game.players[me].stock[4] == before + 1, "Tausch bringt 1 Stein")
 		ok(s.game.players[me].stock[0] == 8 - rate, "Tausch kostet %d Holz" % rate)
-		_press(&"back")
 		ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+		# Händler da: steht vorn, ist gewählt, und das Fenster bleibt für den zweiten Tausch offen.
+		s.game.merchant_left = 2
+		s.game.players[me].stock[0] = 5
+		s.show_main()
+		ok(s.hud._badges.any(func(b): return b.visible and b.text == "2:1 ×2"), "Abzeichen am Knopf „Handeln“")
+		s._do_action("trade")
+		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
+		_press(&"right")
+		_press(&"up")
+		_press(&"accept")
+		# Nur wenn sein Kurs besser ist als der eigene, verbraucht der Tausch eine Marke.
+		var left := 1 if s.game.base_rate(me, 0) > 2 else 2
+		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
+		_press(&"back")
+		ok(s.mode == "main", "B schließt das Handelsfenster")
+		s.game.merchant_left = 0
+		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
+		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
+		for k in range(1, 4):
+			s.game.players[k].stock = [0, 0, 0, 3, 0, 0, 0, 0, 0, 0]
+		s.trade._state = {"net": [-1, 0, 0, 3, 0, 0, 0, 0, 0, 0], "target": -1}
+		s._do_action("trade")
+		_press(&"accept")
+		for k in 60:
+			if s.mode == "trade":
+				break
+			await get_tree().process_frame
+		ok(s.mode == "trade" and s.trade.panel._answers.size() == 3, "Alle drei Computer lehnen 1 gegen 3 ab")
+		s.trade._refusals = {}
+		s.trade._state = {"net": [-2, -2, 0, 1, -2, 0, 0, 0, 0, 0], "target": -1}
+		s.trade.open()
+		_press(&"accept")
+		for k in 60:
+			if s.mode == "main":
+				break
+			await get_tree().process_frame
+		ok(s.mode == "main" and s.game.players[me].stock[3] == 7, "Gutes Angebot angenommen (Modus %s)" % s.mode)
+		# Mensch als Empfänger: Angebotstafel, annehmen mit A.
+		s.seats[1].bot = false
+		s.seats[1].device = InputRouter.KEYBOARD
+		s.game.players[1].stock = [0, 0, 0, 0, 2, 1, 0, 0, 0, 0]
+		s.game.players[me].stock = [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		s.trade._state = {"net": [-2, 0, 0, 0, 0, 1, 0, 0, 0, 0], "target": 1}
+		s._do_action("trade")
+		_press(&"accept")
+		ok(s.mode == "offer" and s.trade.asked == 1, "Mensch wird gefragt")
+		_press(&"accept")
+		ok(s.mode == "main" and s.game.players[me].stock[5] == 1 and s.game.players[1].stock[0] == 2, "Ware gegen Rohstoffe getauscht")
+		s.seats[1].bot = true
 		# Speichern und Fortsetzen.
 		ASave.dir = "user://archipel_test_saves"
 		ok(s.save_now() == "", "Speichern klappt")
@@ -205,6 +344,9 @@ func _run() -> void:
 		ASave.delete()
 		ok(not ASave.exists(), "Spielstand gelöscht")
 		ASave.dir = ""
+	# Feld mit zwei Ertragsgebäuden: Werkstatt geht, Ertragsgebäude nicht (mit Grund), jede Richtungstaste führt hin.
+	if s.mode == "main":
+		await _test_field_pick(s)
 	# Anleitung öffnen und schließen.
 	if s.mode == "main":
 		s._do_action("help")

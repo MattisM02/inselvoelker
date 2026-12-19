@@ -13,7 +13,9 @@ const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
+const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -38,7 +40,7 @@ const HELP_LINES: Array = [
 	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
 	"Bauen: höchstens 3 Bauaktionen je Zug. Werkstätten machen am Ende deines Zugs aus 2 Rohstoffen 1 Ware. Das Monument braucht Waren.",
 	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
-	"Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
+	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
 	"Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
 ]
@@ -60,7 +62,7 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
-## "roll", "dice", "yield", "pick", "slot", "list", "main", "bot", "over"
+## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -75,12 +77,17 @@ var _pick_kind := ""
 var _pick_ids: Array = []
 var _pick_fn := Callable()
 var _pick_back := Callable()
+## Feldwahl: {Feld: {"text", "blocked", "used", "total"}}; gesperrte Felder sind anwählbar und nennen den Grund.
+var _pick_info := {}
+var _pick_prompt := ""
+var _marks: AFieldMarks
 var _sel := -1
 var _throwing: Array = []
 var _over_buttons: Array = []
 var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
+var trade: ATrade
 var _bot_seed := 1
 var _help_seen := false
 var _help_back := Callable()
@@ -98,6 +105,7 @@ var _cam_t := Vector3.ZERO
 var _goal_p := Vector3.ZERO
 var _goal_t := Vector3.ZERO
 var _zoom_before := -1.0
+var _pan_before := Vector3.ZERO
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -175,10 +183,15 @@ func _begin() -> void:
 	extras.sync()
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
+	_marks = AFieldMarks.new()
+	_marks.to_px = _world_px
+	_canvas.add_child(_marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names)
 	builder = ABuild.new(self)
+	trade = ATrade.new(self)
+	hud.reduced = bool(settings.get("reduce_motion", false))
 	game.event.connect(_on_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
@@ -229,8 +242,13 @@ func player_name(p: int) -> String:
 	return ps.people_name() if ps.is_computer() else ps.short_name()
 
 
+## Wer gerade bedient: der Spieler am Zug oder der Mensch, der ein Angebot beantwortet.
+func _acting() -> int:
+	return trade.asked if mode == "offer" and trade.asked >= 0 else game.current
+
+
 func _owns(device: int) -> bool:
-	var p := game.current
+	var p := _acting()
 	if mode == "over":
 		for s in seats:
 			if not bool(s.get("bot", false)) and int(s.device) == device:
@@ -240,7 +258,7 @@ func _owns(device: int) -> bool:
 
 
 func _kind() -> String:
-	var p := game.current
+	var p := _acting()
 	if is_bot(p):
 		for s in seats:
 			if not bool(s.get("bot", false)):
@@ -296,6 +314,7 @@ func _advance() -> void:
 	_refresh()
 	view.set_targets("", [], Color.WHITE)
 	hud.hide_list()
+	hud.hide_window()
 	_leave_field()
 	match game.phase:
 		AGame.Phase.GAME_OVER:
@@ -429,9 +448,12 @@ func show_main() -> void:
 
 func _main_actions() -> Array:
 	var can_build := game.builds_left > 0
+	var trade_info := "Mit der Bank oder mit Mitspielern tauschen."
+	if game.merchant_left > 0:
+		trade_info = tr("Händler da: noch %d günstige Tausche.") % game.merchant_left
 	return [
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
-		{"id": "trade", "text": "Handeln", "info": tr("Rohstoffe tauschen, zurzeit %d:1.") % game.bank_rate(game.current)},
+		{"id": "trade", "text": "Handeln", "info": trade_info, "badge": "%d:1 ×%d" % [game.bank_rate(game.current), game.merchant_left] if game.merchant_left > 0 else ""},
 		{"id": "help", "text": "Anleitung", "info": "Die Regeln in Kürze."},
 		{"id": "end", "text": "Zug beenden", "info": "Der nächste Spieler ist dran."},
 	]
@@ -442,7 +464,7 @@ func _do_action(id: String) -> void:
 		"build":
 			builder.open()
 		"trade":
-			_open_trade()
+			trade.open()
 		"help":
 			_open_help(show_main)
 		"end":
@@ -454,7 +476,8 @@ func _do_action(id: String) -> void:
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
 
-func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable()) -> void:
+## info (nur Feldwahl): siehe _pick_info; seine gesperrten Felder kommen zu den wählbaren ids dazu.
+func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), info := {}) -> void:
 	mode = "pick"
 	hud.hide_list()
 	_leave_field()
@@ -462,34 +485,87 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	if view.zoom() > 0.66:
 		if _zoom_before < 0.0:
 			_zoom_before = view.zoom()
+			_pan_before = view.pan()
 		view.zoom_by(0.62 - view.zoom())
 	_pick_kind = kind
-	_pick_ids = ids
+	_pick_info = info
+	_pick_prompt = prompt
+	var blocked: Array = info.keys().filter(func(id): return bool(info[id].blocked))
+	_pick_ids = ids + blocked
 	_pick_fn = on_pick
 	_pick_back = on_back
 	_nav.reset()
 	hud.set_actions([])
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "A: wählen · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
-	view.set_targets(kind, ids, vm.players[game.current].color())
+	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
+	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
+	var marks: Array = []
+	for id in info:
+		var h: Dictionary = game.board.hexes[id]
+		marks.append({"pos": Vector3(h.pos.x, 0.3, h.pos.y + 0.62), "used": info[id].used, "total": info[id].total, "blocked": info[id].blocked})
+	_marks.show_items(marks)
 	_sel = view.step_selection(kind, ids, -1, Vector2.ZERO) if not ids.is_empty() else -1
 	view.set_selected(_sel)
+	_pick_note()
 	if ids.is_empty() and on_back.is_valid():
 		on_back.call()
 
 
+## Infozeile der Feldwahl: Aufforderung und Belegung des gewählten Felds, bei gesperrten Feldern der Grund.
+func _pick_note() -> void:
+	if not _pick_info.has(_sel):
+		hud.set_info(_pick_prompt)
+	elif bool(_pick_info[_sel].blocked):
+		hud.set_info(_pick_info[_sel].text)
+	else:
+		hud.set_info("%s  ·  %s" % [tr(_pick_prompt), _pick_info[_sel].text])
+
+
+## Am Rand (kein Ziel in dieser Richtung) springt der Cursor zum nächsten Ziel, das per Richtung sonst nie
+## erreichbar wäre. Bei fast jeder Lage gibt es keines; dann bleibt er stehen.
+static func lost_target(v: BoardView, kind: String, ids: Array, from: int) -> int:
+	var seen := {from: true}
+	var todo: Array = [from]
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		for dir in BoardNav.DIRS.values():
+			var next: int = v.step_selection(kind, ids, at, dir)
+			if not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	var best := from
+	var best_d := INF
+	for id in ids:
+		var d := v.nav_pos(kind, int(id)).distance_to(v.nav_pos(kind, from))
+		if not seen.has(int(id)) and d < best_d:
+			best_d = d
+			best = int(id)
+	return best
+
+
 func _pick_input(cmd: StringName, device: int) -> void:
 	if BoardNav.is_dir(cmd):
-		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, InputRouter.nav_vector(device, cmd))
+		var vec := InputRouter.nav_vector(device, cmd)
+		var edge: bool = _sel >= 0 and view.step_selection(_pick_kind, _pick_ids, _sel, vec) == _sel
+		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, vec)
+		if edge:
+			_sel = lost_target(view, _pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
+		_pick_note()
 	elif cmd == &"x":
 		_sel = view.cycle_selection(_pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
+		_pick_note()
 	elif cmd == &"accept" and _sel >= 0:
+		if _pick_info.has(_sel) and bool(_pick_info[_sel].blocked):
+			Audio.play("not_allowed")
+			return
 		var fn := _pick_fn
+		_marks.show_items([])
 		view.set_targets("", [], Color.WHITE)
 		fn.call(_sel)
 	elif cmd == &"back" and _pick_back.is_valid():
+		_marks.show_items([])
 		view.set_targets("", [], Color.WHITE)
 		_pick_back.call()
 
@@ -522,6 +598,7 @@ func after_build() -> void:
 func _restore_zoom() -> void:
 	if _zoom_before >= 0.0:
 		view.zoom_by(_zoom_before - view.zoom())
+		view.set_pan(_pan_before)
 		view.set_focus(Vector3.INF)
 		_zoom_before = -1.0
 
@@ -614,7 +691,7 @@ func _open_help(on_back: Callable) -> void:
 	hud.set_actions([])
 	hud.set_info("")
 	hud.set_hints(_kind(), "")
-	hud.show_help("So geht Archipel", HELP_LINES, _kind())
+	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
 
 
 # ---------------------------------------------------------------- Handel
@@ -627,42 +704,6 @@ func port_text() -> String:
 	if int(tp.resource) < 0:
 		return tr("%d:1 beliebig") % int(tp.rate)
 	return tr("%d:1 für %s") % [int(tp.rate), tr(AGame.NAMES[int(tp.resource)])]
-
-
-## Tausch mit dem Vorrat: erst wählen, was man abgibt, dann, was man bekommt. Der Kurs hängt vom Volk,
-## vom Dorf am Marktplatz und vom Händler (Pasch) ab.
-func _open_trade(index := 0) -> void:
-	var p := game.current
-	var rate := game.bank_rate(p)
-	var note := "Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger."
-	if game.merchant_left > 0:
-		note = tr("Der Händler ist da: noch %d günstige Tausche in diesem Zug.") % game.merchant_left
-	elif game.has_port_village(p):
-		note = tr("Dein Dorf am Handelshafen tauscht %s.") % port_text()
-	elif game.has_market_village(p):
-		note = "Dein Dorf am Marktplatz tauscht günstiger."
-	elif game.port_visible():
-		note = tr("Ein Dorf am Handelshafen der Hauptinsel tauscht %s.") % port_text()
-	var list: Array = []
-	for r in AGame.RAW:
-		var r_rate := game.bank_rate(p, r)
-		list.append({"id": str(r), "text": tr("%d %s abgeben") % [r_rate, tr(AGame.NAMES[r])], "right": tr("du hast %d") % game.players[p].stock[r],
-			"enabled": game.players[p].stock[r] >= r_rate, "note": note})
-	open_list(tr("Handeln  ·  %d:1") % rate, list, func(item: Dictionary): _open_trade_get(int(item.id)), show_main, index)
-
-
-func _open_trade_get(give: int) -> void:
-	var p := game.current
-	var list: Array = []
-	for r in AGame.RAW:
-		if r != give:
-			list.append({"id": str(r), "text": tr("1 %s nehmen") % tr(AGame.NAMES[r]), "right": tr("du hast %d") % game.players[p].stock[r],
-				"enabled": game.can_bank_trade(p, give, r), "note": tr("Du gibst %d %s.") % [game.bank_rate(p, give), tr(AGame.NAMES[give])]})
-	open_list("Was möchtest du haben?", list, func(item: Dictionary):
-		if game.bank_trade(p, give, int(item.id)):
-			Audio.play("harbor_trade")
-		_refresh()
-		_open_trade(give), func(): _open_trade(give))
 
 
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
@@ -680,6 +721,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			hud.toast(tr("Pasch! Der Händler besucht %s.") % player_name(int(d.player)))
 		"route_blocked":
 			hud.toast(tr("Der Sturm blockiert einen Seeweg von %s.") % player_name(int(d.player)))
+		"bank_trade":
+			Audio.play_trade()
+			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])
+		"player_trade":
+			Audio.play_trade()
+			hud.fly_trade(int(d.player), int(d.other), _units(d.give), _units(d.get))
+			hud.toast(tr("%s tauscht mit %s.") % [player_name(int(d.player)), player_name(int(d.other))])
 		"built":
 			_show_built(d)
 		"revealed":
@@ -692,6 +740,15 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"game_over":
 			if int(d.winner) >= 0:
 				Audio.play("win")
+
+
+## Mengen je Gut als Liste einzelner Karten.
+func _units(amounts: Array) -> Array:
+	var out: Array = []
+	for i in amounts.size():
+		for n in int(amounts[i]):
+			out.append(i)
+	return out
 
 
 func _show_yield(d: Dictionary) -> void:
@@ -850,6 +907,7 @@ func open_pause(device: int) -> void:
 	pause_menu.options_changed.connect(func(v: Dictionary):
 		settings = v
 		extras.reduced = bool(v.get("reduce_motion", false))
+		hud.reduced = extras.reduced
 		settings_changed.emit(v))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
@@ -884,6 +942,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help"].has(mode)):
 		open_pause(device)
 		return
+	if mode == "trade":
+		# Hier wechseln LB/RB den Partner.
+		if _owns(device) and trade.panel != null:
+			trade.panel.handle(cmd)
+		return
 	if cmd == &"lb":
 		view.zoom_by(-BoardView.ZOOM_STEP)
 		return
@@ -904,6 +967,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_pick_input(cmd, device)
 		"slot":
 			_slot_input(cmd)
+		"offer":
+			if cmd == &"accept" or cmd == &"back":
+				trade.answer(cmd == &"accept")
 		"help":
 			if cmd == &"accept" or cmd == &"back":
 				hud.hide_help()
@@ -959,6 +1025,15 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(cmd)
 		return
 	match mode:
+		"trade":
+			if _owns(InputRouter.KEYBOARD) and trade.panel != null:
+				var cmd: StringName = trade.panel.hover(pos)
+				var alt: StringName = trade.panel.hover_alt(pos)
+				if cmd != &"" or alt != &"":
+					InputRouter.claim_pointer(cmd, alt)
+		"offer":
+			if _owns(InputRouter.KEYBOARD):
+				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
 		"roll":
@@ -973,6 +1048,7 @@ func _on_pointer(pos: Vector2) -> void:
 				if id != _sel:
 					_sel = id
 					view.set_selected(id, false)
+					_pick_note()
 				InputRouter.claim_pointer()
 		"list":
 			if hud.hover_list(pos):

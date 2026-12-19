@@ -5,6 +5,7 @@ extends SceneTree
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
+const ATrade = preload("res://scripts/archipel/a_trade_ai.gd")
 const Sim = preload("res://tests/archipel_sim.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
@@ -20,11 +21,13 @@ func _initialize() -> void:
 	_test_build_rules()
 	_test_workshops()
 	_test_sea()
+	_test_sealanes()
 	_test_storm()
 	_test_trade()
 	_test_monument()
 	_test_save()
 	_test_player_trade()
+	_test_trade_answers()
 	_test_bots()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
@@ -35,6 +38,57 @@ func _ok(cond: bool, text: String) -> void:
 	if not cond:
 		_fails += 1
 		printerr("FEHLER: " + text)
+
+
+## Schiffe fahren nur über Wasser: Seewege zwischen allen Inseln, mehrere Seeds, alle drei Spuren.
+func _test_sealanes() -> void:
+	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
+	var count := 0
+	for sd in [1, 2, 3, 7, 11, 42]:
+		var g := _game(sd)
+		var lanes := Sealanes.new()
+		lanes.setup(g.board)
+		var coast := {}  # Insel -> Küstenecken
+		for vi in g.board.vertices.size():
+			if g.board.vertices[vi].coastal:
+				coast.get_or_add(g.board.vertex_island[vi], []).append(vi)
+		# Ein Hafen je Insel steht als Hindernis da, dazu der Handelshafen.
+		var piers: Array = []
+		for island in coast:
+			piers.append(coast[island][sd % coast[island].size()])
+		lanes.set_piers(piers, true)
+		for island in coast:
+			for vi in coast[island]:
+				_ok(lanes.land_dist(lanes.berth(vi)) >= 1.4, "Seed %d: Liegeplatz an Ecke %d frei" % [sd, vi])
+			for at in lanes.spots(coast[island][0], 3):
+				_ok(lanes.land_dist(at) >= 1.4, "Seed %d: freies Schiff liegt auf dem Wasser" % sd)
+			for other in coast:
+				if other == island:
+					continue
+				# Alle Inselpaare, Ecken wechseln durch.
+				var a: int = coast[island][(other * 5 + sd) % coast[island].size()]
+				var b: int = coast[other][(island * 7 + sd) % coast[other].size()]
+				for lane in 3:
+					var path: Curve2D = lanes.route(a, b, lane)
+					var length := path.get_baked_length()
+					_ok(length > 0.5, "Seed %d: Seeweg %d-%d gefunden" % [sd, a, b])
+					var low := INF
+					for i in ceili(length / 0.05) + 1:
+						low = minf(low, lanes.land_dist(path.sample_baked(i * 0.05)))
+					_ok(low >= 1.3, "Seed %d: Seeweg %d-%d, Spur %d bleibt auf dem Wasser (%.2f)" % [sd, a, b, lane, low])
+					_ok(lanes.route(a, b, lane) == path, "Seeweg ist zwischengespeichert")
+				count += 1
+	# Ein neuer Steg verwirft nur Wege, denen er im Weg steht.
+	var g2 := _game(7)
+	var l2 := Sealanes.new()
+	l2.setup(g2.board)
+	l2.set_piers([], false)
+	var coast2: Array = range(g2.board.vertices.size()).filter(func(v): return g2.board.vertices[v].coastal)
+	var far: int = coast2[-1]
+	var kept := l2.route(coast2[0], far)
+	l2.set_piers([coast2[0], far], false)
+	_ok(l2.route(coast2[0], far) == kept, "eigene Stege lassen den Seeweg stehen")
+	print("Seewege geprüft: %d" % count)
 
 
 func _game(seed_value := 11, peoples: Array = PEOPLES) -> AGame:
@@ -526,3 +580,38 @@ func _test_player_trade() -> void:
 	_ok(g.players[0].stock[6] == 1 and g.players[1].stock[0] == 2 and g.players[0].stock[0] == 0, "Güter wechseln den Besitzer")
 	_ok(not g.can_player_trade(0, give, 1, get), "ohne Güter kein Tausch")
 	_ok(not g.can_player_trade(1, get, 0, give), "getauscht wird nur im Zug des aktiven Spielers")
+
+
+## Computer antworten fair: geschenkt gibt es nichts, Dringendes zählt mehr, Gegenvorschläge nähme er selbst an.
+func _test_trade_answers() -> void:
+	var g := _game()
+	var bot := ABot.new()
+	_to_main(g, 0)
+	_rich(g, 0, 6)
+	g.players[1].stock = [0, 0, 0, 5, 0, 1, 0, 0, 0, 0]
+	var amounts := func(a: Dictionary) -> Array:
+		var out := AGame.empty()
+		for k in a:
+			out[k] = a[k]
+		return out
+	_ok(not ATrade.verdict(g, bot, 1, 0, amounts.call({0: 1}), amounts.call({3: 3})).yes, "1 gegen 3 lehnt er ab")
+	_ok(not ATrade.verdict(g, bot, 1, 0, amounts.call({0: 1}), amounts.call({5: 1})).yes, "1 Rohstoff gegen 1 Ware lehnt er ab")
+	var yes := 0
+	for give in 5:
+		for get in [3]:
+			if give == get:
+				continue
+			var c := ATrade.find_counter(g, bot, 1, 0, amounts.call({give: 1}), amounts.call({get: 2}))
+			if not c.is_empty():
+				yes += 1
+				_ok(ATrade.verdict(g, bot, 1, 0, c.give, c.want).yes, "Gegenvorschlag nähme er selbst an")
+				_ok(g.can_player_trade(0, c.give, 1, c.want), "Gegenvorschlag ist bezahlbar")
+				_ok(ATrade._cost(c.give) >= ATrade._cost(c.want), "Gegenvorschlag verschenkt nichts")
+	_ok(yes > 0, "es gibt Gegenvorschläge")
+	g.players[0].monument = g.monument_stages(0) - 1
+	_ok(not ATrade.verdict(g, bot, 1, 0, amounts.call({0: 6, 1: 6}), amounts.call({5: 1})).yes, "keine Waren kurz vor dem Sieg")
+	# Händler da, aber bewusst zum normalen Kurs getauscht: seine Tausche bleiben.
+	g.merchant_left = 2
+	var stock: int = g.players[0].stock[0]
+	_ok(g.bank_trade(0, 0, 1, false) and g.merchant_left == 2, "normaler Kurs verbraucht keinen Händler-Tausch")
+	_ok(stock - int(g.players[0].stock[0]) == g.base_rate(0, 0), "normaler Kurs bezahlt")

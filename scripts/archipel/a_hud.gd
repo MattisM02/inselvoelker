@@ -9,6 +9,9 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Res = preload("res://scripts/core/res.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
+const OfferCard = preload("res://scripts/ui/offer_card.gd")
+const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 
 const PANEL_W := 244.0
 const PANEL_H := 126.0
@@ -44,21 +47,37 @@ var _list_items: Array = []
 var _list_index := 0
 var _list_note: Label
 var _help: PanelContainer
+## „Bewegung reduzieren“: keine fliegenden Karten.
+var reduced := false
+var _badges: Array = []
+var _window: Control
+var _offer_layer: Control
+var _offer: OfferCard
 
 
-## Zeichnet das Symbol eines Guts: Rohstoffe als Symbol, Waren als Symbol auf einem Pergament-Plättchen.
+## Eigene Symbole der Waren, Reihenfolge wie AGame.NAMES ab RAW (Bretter, Ziegel, Tuch, Brot, Quader).
+const WARE_ICONS: Array[Texture2D] = [
+	preload("res://assets/icons/ware_planks.svg"), preload("res://assets/icons/ware_tiles.svg"),
+	preload("res://assets/icons/ware_cloth.svg"), preload("res://assets/icons/ware_bread.svg"),
+	preload("res://assets/icons/ware_block.svg"),
+]
+
+
+## Symbol eines Guts (0–4 Rohstoffe, 5–9 Waren), 256 px: die eine Stelle für alle Anzeigen, klein und groß.
+static func good_icon(good: int) -> Texture2D:
+	return Res.icon(good) if good < AGame.RAW else WARE_ICONS[good - AGame.RAW]
+
+
 static func draw_good(ci: CanvasItem, rect: Rect2, good: int, dim := false) -> void:
-	var mod := Color(1, 1, 1, 0.35) if dim else Color.WHITE
-	if good < AGame.RAW:
-		ci.draw_texture_rect(Res.icon(good), rect, false, mod)
-		return
-	var box := StyleBoxFlat.new()
-	box.bg_color = UITheme.PARCHMENT * mod
-	box.border_color = UITheme.BRASS * mod
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(5)
-	ci.draw_style_box(box, rect)
-	ci.draw_texture_rect(Res.icon(good - AGame.RAW), rect.grow(-rect.size.x * 0.16), false, mod)
+	ci.draw_texture_rect(good_icon(good), rect, false, Color(1, 1, 1, 0.35) if dim else Color.WHITE)
+
+
+## Pfeil nach rechts („wird zu“), from = linkes Ende.
+static func draw_arrow(ci: CanvasItem, from: Vector2, length: float, color: Color = UITheme.GOLD) -> void:
+	var tip := from + Vector2(length, 0)
+	var head := length * 0.42
+	ci.draw_line(from, tip - Vector2(head * 0.8, 0), color, 3.0, true)
+	ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-head, -head * 0.75), tip + Vector2(-head, head * 0.75)]), color)
 
 
 class PlayerPanel extends Control:
@@ -168,6 +187,48 @@ class ListRow extends Control:
 		draw_string(font, Vector2(12, size.y * 0.5 + 7), title, HORIZONTAL_ALIGNMENT_LEFT, x - 20.0, fs, col)
 
 
+## Abzeichen des Händlers am Knopf „Handeln“: Kurs und übrige Tausche in seinen Farben.
+class Badge extends Control:
+	var text := ""
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_style_box(UITheme.plaque_box(TraderSign.ORANGE, TraderSign.CREAM, 14), Rect2(Vector2.ZERO, size))
+		draw_string(UITheme.font_bold(), Vector2(0, 18), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, UITheme.INK)
+
+
+## Karte, die beim Handel von einer Tafel zur anderen fliegt.
+class FlyCard extends Control:
+	var good := 0
+
+	func _draw() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var rect := Rect2(Vector2.ZERO, size)
+		if good < AGame.RAW:
+			draw_texture_rect(GameCard.res_texture(good), rect, false)
+		else:
+			GameCard.draw_ware(self, rect, good, AGame.NAMES[good])
+
+
+## Anleitung: die fünf Umwandlungen „Rohstoff → Ware“ als Bilderzeile.
+class WareRow extends Control:
+	var hud
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(730, 36)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var step := size.x / AGame.RAW
+		for raw in AGame.RAW:
+			var x := step * (raw + 0.5) - 52.0
+			hud.draw_good(self, Rect2(x, 2, 32, 32), raw)
+			hud.draw_arrow(self, Vector2(x + 40, 18), 22.0)
+			hud.draw_good(self, Rect2(x + 70, 2, 32, 32), AGame.RAW + raw)
+
+
 class GoodFloat extends Control:
 	var hud
 	var good := 0
@@ -213,7 +274,10 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast.modulate.a = 0.0
 	add_child(_toast)
-	_toast_label = UITheme.label("", "body")
+	# Dunkle Schrift auf hellem Band, ohne den hellen Schatten des Themas.
+	_toast_label = UITheme.label("", "body", UITheme.INK)
+	_toast_label.add_theme_font_override("font", UITheme.font_bold())
+	_toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.clip_text = true
 	_toast.add_child(UITheme.fixed_slot(_toast_label, 26))
@@ -229,6 +293,21 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_info.clip_text = true
 	_info.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
 	_info.add_theme_constant_override("outline_size", 6)
+	# Dunkler Grund genau hinter dem Text, damit er auch über Feldmarken und Inseln lesbar bleibt.
+	var back := Panel.new()
+	back.show_behind_parent = true
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back_box := StyleBoxFlat.new()
+	back_box.bg_color = Color(UITheme.WOOD_DARK, 0.8)
+	back_box.set_corner_radius_all(8)
+	back.add_theme_stylebox_override("panel", back_box)
+	_info.add_child(back)
+	_info.draw.connect(func():
+		var font := _info.get_theme_font("font")
+		var w := minf(_info.size.x, font.get_string_size(_info.atr(_info.text), HORIZONTAL_ALIGNMENT_LEFT, -1, _info.get_theme_font_size("font_size")).x + 24.0)
+		back.visible = _info.text != ""
+		back.position = Vector2((_info.size.x - w) * 0.5, 0)
+		back.size = Vector2(w, _info.size.y))
 	bar.add_child(UITheme.fixed_slot(_info, 24))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -248,6 +327,12 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.add_child(slot)
 		_buttons.append(b)
+		var badge := Badge.new()
+		badge.position = Vector2(BUTTON_SIZE.x - 74, -15)
+		badge.size = Vector2(80, 25)
+		badge.visible = false
+		slot.add_child(badge)
+		_badges.append(badge)
 	_hint_box = Control.new()
 	_hint_box.custom_minimum_size = Vector2(0, 30)
 	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -347,10 +432,95 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	tw.tween_callback(f.queue_free)
 
 
+# ---------------------------------------------------------------- Handel
+
+## Handelsfenster unten rechts wie im klassischen Spiel; das Brett bleibt links und oben frei.
+func show_window(w: Control) -> void:
+	hide_window()
+	_window = w
+	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12))
+	w.add_theme_stylebox_override("panel", style)
+	UITheme.studs(w)
+	add_child(w)
+	move_child(_floats, -1)
+	w.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	w.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	w.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	w.offset_left = -12
+	w.offset_right = -12
+	w.offset_top = -12
+	w.offset_bottom = -12
+
+
+func hide_window() -> void:
+	if is_instance_valid(_window):
+		remove_child(_window)
+		_window.queue_free()
+	_window = null
+
+
+## Angebotstafel für einen Menschen (dieselbe wie im klassischen Spiel).
+func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String) -> void:
+	hide_offer()
+	_offer_layer = ColorRect.new()
+	_offer_layer.color = Color(0.05, 0.035, 0.02, 0.8)
+	_offer_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_offer_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_offer_layer)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_offer_layer.add_child(center)
+	var pc := PanelContainer.new()
+	UITheme.menu_panel(pc, UITheme.GOLD, Vector2(30, 20))
+	center.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pc.add_child(v)
+	v.add_child(UITheme.title_label("Handelsangebot", UITheme.fs(32)))
+	_offer = OfferCard.new()
+	_offer.setup(from_pl, to_pl, have, give, want, can_pay, kind)
+	v.add_child(_offer)
+
+
+func hide_offer() -> void:
+	if is_instance_valid(_offer_layer):
+		_offer_layer.queue_free()
+	_offer_layer = null
+
+
+func offer_hover(pos: Vector2) -> StringName:
+	return _offer.hover(pos) if is_instance_valid(_offer_layer) else &""
+
+
+## Handel abgeschlossen: Die Karten fliegen zwischen den Spielertafeln (b < 0: zur Bank am rechten Rand).
+func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
+	if reduced or not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	var pa := panel_center(a)
+	var pb := panel_center(b) if b >= 0 else Vector2(get_viewport_rect().size.x * 0.6, get_viewport_rect().size.y * 0.5)
+	for lane in [[give, pa, pb, 0.0], [get_goods, pb, pa, 0.12]]:
+		for i in mini(lane[0].size(), 6):
+			var f := FlyCard.new()
+			f.good = int(lane[0][i])
+			f.size = Vector2(40, 55)
+			f.pivot_offset = f.size * 0.5
+			f.position = lane[1] - f.size * 0.5 + Vector2(8 * i, 0)
+			f.modulate.a = 0.0
+			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_floats.add_child(f)
+			var tw := f.create_tween()
+			tw.tween_interval(lane[3] + 0.06 * i)
+			tw.tween_property(f, "modulate:a", 1.0, 0.08)
+			tw.tween_property(f, "position", lane[2] - f.size * 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(f, "modulate:a", 0.0, 0.15)
+			tw.tween_callback(f.queue_free)
+
+
 # ---------------------------------------------------------------- Anleitung
 
-## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze.
-func show_help(title: String, lines: Array, kind: String) -> void:
+## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze. Nach Absatz wares_after folgt die
+## Bilderzeile der Waren.
+func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> void:
 	hide_help()
 	_help = PanelContainer.new()
 	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
@@ -362,12 +532,16 @@ func show_help(title: String, lines: Array, kind: String) -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help.add_child(box)
 	box.add_child(UITheme.title_label(title, 30))
-	for line in lines:
-		var l := UITheme.label(str(line), "body")
+	for i in lines.size():
+		var l := UITheme.label(str(lines[i]), "body")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(730, 0)
 		l.add_theme_font_size_override("font_size", 18)
 		box.add_child(l)
+		if i == wares_after:
+			var row := WareRow.new()
+			row.hud = self
+			box.add_child(row)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
@@ -392,6 +566,9 @@ func set_actions(items: Array, keep_focus := false) -> void:
 	_items = items
 	for i in BUTTONS:
 		var b: WoodButton = _buttons[i]
+		_badges[i].text = str(items[i].get("badge", "")) if i < items.size() else ""
+		_badges[i].visible = _badges[i].text != ""
+		_badges[i].queue_redraw()
 		if i < items.size():
 			b.setup(str(items[i].id), str(items[i].text))
 			b.visible = true
@@ -492,7 +669,18 @@ func _render_list() -> void:
 		r.item = _list_items[k] if k < _list_items.size() else {}
 		r.selected = k == _list_index
 		r.queue_redraw()
-	_list_note.text = str(list_item().get("note", ""))
+	_show_note()
+
+
+## Hinweis zum gewählten Eintrag; die Schrift wird kleiner, bis er in den festen Platz passt.
+func _show_note() -> void:
+	var text := str(list_item().get("note", ""))
+	var font := _list_note.get_theme_font("font")
+	var fs := UITheme.fs(16)
+	while fs > 12 and font.get_multiline_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, LIST_W - 40, fs).y > 50.0:
+		fs -= 1
+	_list_note.add_theme_font_size_override("font_size", fs)
+	_list_note.text = text
 
 
 func list_item() -> Dictionary:
@@ -518,6 +706,6 @@ func hover_list(pos: Vector2) -> bool:
 				for j in LIST_ROWS:
 					_list_rows[j].selected = first + j == _list_index
 					_list_rows[j].queue_redraw()
-				_list_note.text = str(list_item().get("note", ""))
+				_show_note()
 			return true
 	return false
