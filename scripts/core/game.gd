@@ -763,7 +763,7 @@ func steal(victim: int) -> Dictionary:
 
 
 ## Zieht dem Opfer bis zu count zufällige Karten (Sturm: immer 1).
-func _steal_from(victim: int, count := 1) -> void:
+func _steal_from(victim: int, count := 1, by := "") -> void:
 	var got := 0
 	var cards: Array = []
 	for i in count:
@@ -775,7 +775,8 @@ func _steal_from(victim: int, count := 1) -> void:
 		got += 1
 		cards.append(r)
 	# cards: welche Rohstoffe gezogen wurden. Öffentlich nur bei „Rohstoffe offen“, sonst nur für Dieb/Opfer (Anzeige entscheidet).
-	_emit("stolen", {"player": active, "victim": victim, "count": got, "cards": cards})
+	# by: "ability" bei der Kaperfahrt (eigener Ton), sonst leer.
+	_emit("stolen", {"player": active, "victim": victim, "count": got, "cards": cards, "by": by})
 
 
 func _random_card(p: int) -> int:
@@ -1205,7 +1206,7 @@ func use_ability(args := {}) -> Dictionary:
 			var victim := int(args.get("victim", -1))
 			if not privateer_targets(active).has(victim):
 				return _fail("Von diesem Spieler kann nicht gezogen werden.")
-			_steal_from(victim, n)
+			_steal_from(victim, n, "ability")
 		_:
 			return _fail("Unbekannte Fähigkeit.")
 	p.ability_charge = 0
