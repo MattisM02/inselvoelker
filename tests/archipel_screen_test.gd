@@ -405,8 +405,26 @@ func _run() -> void:
 		ok(wb.hover(o + Vector2(wb.BUTTONS[2][1] + 20, wb.BUTTON_Y + 20)) == &"y", "Zeiger auf Rückgängig")
 		ok(wb.hover(o + Vector2(wb.BUTTONS[3][1] + 20, wb.BUTTON_Y + 20)) == &"back", "Zeiger auf Fertig")
 		ok(wb.hover(o + wb._shop_rect(0).get_center()) == &"wb_shop", "Zeiger auf Werkstatt-Zeile")
+		g._reset_workshops(me)  # das Halten oben hat je nach Brett schon Werkstatt 0 aufgebraucht
 		_press(&"wb_shop")
 		ok(wb.pin == 0, "Klick auf Werkstatt-Zeile wählt sie fest")
+		# Eine fertige Werkstatt lässt sich nicht fest wählen, solange andere noch Kraft haben: Sonst lehnte die
+		# Werkbank jede Ware mit „Kraft verbraucht“ ab (Klick, Hoch/Runter und Einstieg über die Karte).
+		ok(wb._shops.size() >= 2, "mehrere Werkstätten für die Auswahl (%d)" % wb._shops.size())
+		var w0: Dictionary = wb._shops[0]
+		g.slots[w0.hex][w0.slot]["used"] = int(w0.cap)
+		g.players[me].stock[wb.focus] = 6
+		wb.pin = -1
+		wb.hover(o + wb._shop_rect(0).get_center())
+		_press(&"wb_shop")
+		ok(wb.pin == -1 and wb.block(wb.focus) == "", "Klick auf fertige Werkstatt: die beste freie bleibt gewählt")
+		_press(&"down")
+		ok(wb.pin == 1, "Runter überspringt die fertige Werkstatt")
+		_press(&"up")
+		ok(wb.pin == -1, "Hoch überspringt die fertige Werkstatt")
+		_press(&"back")
+		s.open_workbench({"hex": w0.hex, "slot": w0.slot})
+		ok(wb.pin == -1 and wb.block(wb.focus) == "", "Einstieg über eine fertige Werkstatt: Herstellen geht trotzdem")
 		# Kraft ganz verbrauchen: danach geht nichts mehr, „Fertig“ schließt.
 		for i in 20:
 			for r in AGame.RAW:
