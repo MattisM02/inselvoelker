@@ -395,7 +395,7 @@ func _test_seamap(people: String) -> void:
 	for t in map.targets:
 		if int(map.shown[t.island]) == int(t.v):
 			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
-	ok(map.hover(map.marks.build_rect().get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
+	ok(map.hover(map.marks.button_rect(&"x").get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
 	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
 	# Land auftaucht und das Brett neu gebaut wird.
 	var far := -1
@@ -405,7 +405,7 @@ func _test_seamap(people: String) -> void:
 	map.select(far)
 	var seen_before: int = g.discovered.size()
 	var goal: Dictionary = map.target(map.sel)
-	var button: Rect2 = map.marks.build_rect()
+	var button: Rect2 = map.marks.button_rect(&"x")
 	_press(&"accept")
 	ok(g.village[goal.v] == 0 and pl.routes.has(goal.island) and pl.ships_free == 0, "Ein Druck setzt über")
 	ok(s.mode == "sea" and map.is_open() and map.target(goal.v).kind == "route" and map.sel == goal.v, "Karte bleibt offen, Ziel ist ein Seeweg")
@@ -417,7 +417,23 @@ func _test_seamap(people: String) -> void:
 	_press(&"accept")
 	ok(int(pl.routes[goal.island].ships) == 2 and pl.ships_free == 0, "Ein Druck schickt das freie Schiff auf den Seeweg")
 	_sea_lines(s)
-	ok(map.marks.build_rect() == button, "Knopf bleibt an seinem Platz")
+	ok(map.marks.button_rect(&"x") == button, "Knopf bleibt an seinem Platz")
+	# Proviant: gleich großer Knopf, einmal je Zug, die Marke zeigt die zusätzlichen Güter.
+	var food: Rect2 = map.marks.button_rect(&"y")
+	ok(food.size == button.size and not food.intersects(button) and food.position.y == button.position.y, "Proviant: gleich groß neben „Schiff bauen“")
+	ok(map.hover(food.get_center()) == &"y", "Maus trifft den Knopf „Proviant“")
+	for i in AGame.RAW:
+		pl.stock[i] = 1
+	pl.stock[AGame.BREAD] = 0
+	_press(&"y")
+	ok(map.extra(goal.island) == 0 and not map.button_state(&"y").used, "Ohne Brot kein Proviant")
+	pl.stock[AGame.BREAD] = 2
+	_press(&"y")
+	ok(map.extra(goal.island) == 2 and AGame.total(pl.stock.slice(0, AGame.RAW)) == AGame.RAW + 2, "Proviant: zwei Schiffe bringen 2 Güter mehr")
+	ok(pl.stock[AGame.BREAD] == 1 and map.button_state(&"y").used, "Proviant kostet 1 Brot, Knopf dunkel")
+	_press(&"y")
+	ok(pl.stock[AGame.BREAD] == 1 and map.extra(goal.island) == 2, "Proviant nur einmal je Zug")
+	ok(map.marks.button_rect(&"y") == food and map.marks.button_rect(&"x") == button, "Knöpfe bleiben an ihrem Platz")
 	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
 	s._on_wheel(1, Vector2(600, 300))
 	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
