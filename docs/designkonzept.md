@@ -167,7 +167,7 @@ Hintergrund in Menü und Lobby: die echte Insel im Wasser mit Menü-Kamera (38°
 - **Oben, Höhe 88 px:** 4 Spielertafeln je 380 px, mittig verteilt: Wappen (Form + Farbe), Volksname, Siegpunkte groß, Kartenzahl Rohstoffe/Entwicklung, Marker für Längsten Handelsweg und Stärkste Wache. Aktiver Spieler: Tafel 12 % größer, Goldrand, hängt 8 px tiefer.
 - **Unten, Höhe 150 px**, drei Blöcke:
   - links (540 px): Handkarten des aktiven Spielers, 5 Rohstoffsymbole mit Anzahl (Ziffer 36 px), darunter Entwicklungskarten klein;
-  - Mitte (860 px): **Aktionsleiste** mit 7 gleich großen Holzknöpfen (112 × 112 px, Abstand 10 px): Straße · Siedlung · Stadt · Karte kaufen · Karte ausspielen · Handeln · Volksfähigkeit; je Symbol 56 px, darunter Kosten als Mini-Symbole (20 px), nicht bezahlbar = gesperrt; Fähigkeit zeigt Abklingzeit als Zahl;
+  - Mitte (860 px): **Aktionsleiste** mit 7 gleich großen Holzknöpfen (112 × 112 px, Abstand 10 px): Straße · Siedlung · Stadt · Karte kaufen · Karte ausspielen · Handeln · Volksfähigkeit; je Symbol 56 px, darunter Kosten als Mini-Symbole (20 px), nicht bezahlbar = gesperrt; Fähigkeit zeigt Abklingzeit als Zahl. Das klassische Spiel behält diese Symbolknöpfe; nur das Archipel hat Bildkacheln (Mattis 20.12.2026, gewollter Unterschied, nicht angleichen);
   - rechts (300 px): Würfelergebnis und großer Knopf **Zug beenden** (Gold, 260 × 84 px).
 - Mitte frei fürs Brett: `fit_margins` = (64, 140, 64, 200).
 - Eine Hinweiszeile über der Aktionsleiste (Pergamentband, 30 px Schrift): sagt immer, was jetzt zu tun ist, mit Tastenbild.

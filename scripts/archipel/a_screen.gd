@@ -200,7 +200,7 @@ func _begin() -> void:
 	add_child(view)
 	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.
 	view.fit_blocks = [Hud.BOARD_BLOCKS[0]]
-	view.dice_rest = Hud.DICE_REST
+	view.dice_rest = AHud.ABaseHud.DICE_REST_ARCHIPEL
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
 	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
