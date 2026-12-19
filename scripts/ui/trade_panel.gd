@@ -492,7 +492,7 @@ func _action_text() -> String:
 
 ## Genau ein goldener Hauptknopf: A, solange das Angebot gilt, sonst das Annehmen des Gegenvorschlags.
 func _style_buttons() -> void:
-	var ok := _waiting < 0 and block_reason() == ""
+	var ok := _waiting < 0 and can_offer()
 	_offer_btn.add_theme_stylebox_override("panel", UITheme.primary_box("disabled" if not ok else "hover" if _hovered == _offer_btn else "normal"))
 	_offer_label.add_theme_color_override("font_color", UITheme.INK if ok else UITheme.PARCHMENT_DIM)
 	_back_btn.add_theme_stylebox_override("panel", UITheme.button_box("hover" if _hovered == _back_btn else "normal"))
@@ -527,7 +527,7 @@ func _status(id: int) -> String:
 	return ""
 
 
-## Zeile unter dem Tisch: Meldung, Antwort, sonst was noch fehlt oder was gleich passiert.
+## Zeile unter dem Tisch: Meldung, Antwort, Hindernis oder was gleich passiert; ohne Auswahl leer.
 func _show_info() -> void:
 	var why := block_reason()
 	var text := _msg
@@ -543,7 +543,9 @@ func _show_info() -> void:
 				text = "%s %s." % [tr(str(_partner(id).name)), tr(str(_answers[id].reason))]
 				break
 	if text == "":
-		text = why if why != "" else "Du gibst %s und bekommst %s." % [_describe(give()), _describe(want())]
+		text = why
+	if text == "" and can_offer():
+		text = "Du gibst %s und bekommst %s." % [_describe(give()), _describe(want())]
 	UITheme.set_fit_text(_info, text)
 	_info.add_theme_color_override("font_color", UITheme.WARN if _msg != "" or why.begins_with("✗") else UITheme.PARCHMENT)
 
@@ -605,17 +607,20 @@ func recipients() -> Array:
 	return _asked().filter(func(id): return _can_pay(id) and not _declined(id))
 
 
-## Warum A gerade nichts anbietet ("" = es geht).
+## Gilt das Angebot, sodass A es abschickt?
+func can_offer() -> bool:
+	return _sum(want()) > 0 and block_reason() == ""
+
+
+## Hindernis für A ("" = keines; ob schon etwas gewählt ist, sagt can_offer).
 func block_reason() -> String:
 	var g := _sum(give())
 	var w := _sum(want())
 	var shop := _is_shop(target)
 	if shop and not _shop_possible(target):
 		return "✗ Dafür hast du von keiner Karte genug."
-	if g == 0 and w == 0:
-		return "Wähle, was du bekommen möchtest." if shop else "Wähle, was du möchtest und was du dafür gibst."
 	if w == 0:
-		return "Was möchtest du dafür?"
+		return ""
 	if g == 0:
 		return "Du musst auch etwas geben."
 	if shop:
@@ -743,7 +748,7 @@ func handle(cmd: StringName) -> void:
 				_tick()
 		&"accept":
 			_msg = block_reason()
-			if _msg == "":
+			if can_offer():
 				_last = {"net": net.duplicate(), "target": target}
 				if _is_shop(target):
 					banked.emit(target, _given_good(), _wanted_good())

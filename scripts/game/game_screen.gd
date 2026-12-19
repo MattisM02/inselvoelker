@@ -306,6 +306,7 @@ func _begin() -> void:
 	fx = Fx.new()
 	add_child(fx)
 	fx.attach(game, view, hud)
+	fx.ability_shown.connect(Audio.play_ability)
 	fx.covered_fn = _fx_covered
 	fx.gains_hidden_fn = func() -> bool: return hud.overlay_visible() or is_paused()
 	fx.can_see = can_see_cards

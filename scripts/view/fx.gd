@@ -17,6 +17,8 @@ const StormCloudFx = preload("res://scripts/view/storm_cloud_fx.gd")
 
 ## Ertrags-Sequenz nach dem Würfeln zu Ende (oder übersprungen); erst danach geht das Spiel weiter.
 signal yield_done
+## Die Tafel einer Volksfähigkeit erscheint gerade: Jetzt gehört ihr Ton dazu (game_screen -> Audio.play_ability).
+signal ability_shown(id: String)
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
@@ -25,6 +27,8 @@ const Crest = preload("res://scripts/ui/crest.gd")
 const SHOW_IN := 0.18
 const SHOW_HOLD := 1.6
 const SHOW_OUT := 0.25
+## Volksfähigkeit: nur Wappen, Spieler und Name, deshalb kürzer als eine Karte.
+const SHOW_HOLD_ABILITY := 1.1
 
 ## Längste erlaubte Effektdauer (Sekunden); Tests prüfen alle Zeiten dagegen. Ausnahme: wichtige Momente
 ## (Titelwechsel, Siegpunkte) halten BANNER_HOLD_LONG und bleiben unter MAX_IMPORTANT_SECONDS; die
@@ -95,6 +99,9 @@ var _banner_hold := BANNER_HOLD
 var _show: Control
 var _show_t := -1.0
 var _show_queue: Array = []
+var _show_hold := SHOW_HOLD
+## Fähigkeit, deren Ton noch aussteht: spielt genau einmal, sobald die Tafel wirklich zu sehen ist.
+var _show_sound := ""
 ## Höhe der Bannermitte (Anteil der Bildhöhe): oben für Erfolge, beim Sturm knapp unter der kleinen Wolke.
 var _banner_y := 0.3
 var _storm_t := -1.0
@@ -321,7 +328,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			showcase(int(d.player), "card", Res.DEV_NAMES.get(t, t), Res.DEV_TEXTS.get(t, ""), t)
 		"ability":
 			var ab: Dictionary = game.players[int(d.player)].ability()
-			showcase(int(d.player), "ability", str(ab.get("name", "Volksfähigkeit")), str(ab.get("text", "")))
+			# Ohne Erklärtext (Mattis 19.12.); nachlesen kann man ihn in Lobby und Aktionsleiste.
+			showcase(int(d.player), "ability", str(ab.get("name", "Volksfähigkeit")), "", str(ab.get("id", "")))
 			var paid := _res_list(d.get("paid", []))
 			if not paid.is_empty():
 				_fly_cards(paid.slice(0, 4), _res_source(int(d.player)), _bank_pos, -1)
@@ -1196,10 +1204,10 @@ func _process(delta: float) -> void:
 
 # --- Karten und Fähigkeiten ------------------------------------------------------------
 
-## Große Einblendung: kind "card" (Entwicklungskarte dev_type) oder "ability" (Wappen des Volks), mit Name, kurzer
-## Wirkung und wer sie nutzt. Läuft schon eine, wartet die neue (nichts geht unter).
-func showcase(p: int, kind: String, title: String, text: String, dev_type := "") -> void:
-	_show_queue.append({"p": p, "kind": kind, "title": title, "text": text, "dev": dev_type})
+## Große Einblendung: kind "card" (Entwicklungskarte id, mit kurzer Wirkung) oder "ability" (Wappen des Volks, Ton der
+## Fähigkeit id, ohne Text), mit Name und wer sie nutzt. Läuft schon eine, wartet die neue (nichts geht unter).
+func showcase(p: int, kind: String, title: String, text: String, id := "") -> void:
+	_show_queue.append({"p": p, "kind": kind, "title": title, "text": text, "id": id})
 	if _show_t < 0.0:
 		_next_show()
 
@@ -1222,6 +1230,7 @@ func _next_show() -> void:
 		_show.queue_free()
 	_show = null
 	_show_t = -1.0
+	_show_sound = ""
 	if _show_queue.is_empty() or _root == null:
 		return
 	var e: Dictionary = _show_queue.pop_front()
@@ -1234,27 +1243,32 @@ func _next_show() -> void:
 	panel.reduced = reduced()
 	panel.accent = col
 	if e.kind == "card":
-		var card = GameCard.dev_card(str(e.dev), 0, false, Vector2(96, 134))
+		var card = GameCard.dev_card(str(e.id), 0, false, Vector2(96, 134))
 		card.dim = false
 		panel.picture = card
 	elif game != null:
 		panel.emblem = Crest.texture(game.players[int(e.p)].people_id)
-	panel.kicker = "%s %s" % [_name(int(e.p)), "spielt aus" if e.kind == "card" else "nutzt die Volksfähigkeit"]
+	panel.kicker = ("%s spielt aus" if e.kind == "card" else "%s nutzt die Volksfähigkeit") % _name(int(e.p))
 	panel.title = str(e.title)
 	panel.text = str(e.text)
 	_root.add_child(panel)
 	_show = panel
 	_show_t = 0.0
-	panel.play(SHOW_HOLD, SHOW_IN, SHOW_OUT)
+	_show_hold = SHOW_HOLD if e.kind == "card" else SHOW_HOLD_ABILITY
+	_show_sound = str(e.id) if e.kind == "ability" else ""
+	panel.play(_show_hold, SHOW_IN, SHOW_OUT)
 	_update_show(0.0)
 
 
 func _update_show(delta: float) -> void:
 	if _show_t < 0.0 or _show == null:
 		return
+	if delta > 0.0 and _show_sound != "":
+		ability_shown.emit(_show_sound)
+		_show_sound = ""
 	_show_t += delta
 	var t := _show_t
-	if t >= SHOW_IN + SHOW_HOLD + SHOW_OUT:
+	if t >= SHOW_IN + _show_hold + SHOW_OUT:
 		_next_show()
 		return
 	_show.step(delta)

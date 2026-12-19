@@ -87,7 +87,7 @@ const LOG_LINES := 4
 const LOG_ROW_H := 21.0
 const LOG_CREST := 16.0
 ## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
-const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 34)
+const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 8)
 const LOG_FONT := 14
 ## Protokoll oben rechts (Abstand zum rechten und oberen Rand).
 const LOG_RIGHT := 14.0
@@ -215,12 +215,6 @@ func _ready() -> void:
 	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_box.add_child(_log)
-	var more := UITheme.label("Verlauf: V · Klick · Pausemenü", "small", UITheme.PARCHMENT_DIM)
-	more.add_theme_font_size_override("font_size", UITheme.fs(12))
-	more.add_theme_color_override("font_color", Color(UITheme.PARCHMENT_DIM, 0.8))
-	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_box.add_child(more)
 
 	_action_area = VBoxContainer.new()
 	_action_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
