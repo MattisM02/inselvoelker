@@ -249,6 +249,120 @@ func _run() -> void:
 	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
 	ok(int(built.get("prod", 0)) > 0 and int(built.get("workshop", 0)) > 0, "Ertragsgebäude und Werkstatt über die Feld-Ansicht gebaut")
 	ok(turns >= 5, "Mensch hat Züge beendet (%d)" % turns)
+	# Werkbank: Knopf in der Leiste, zwei Drücke bis zur ersten Ware, Rückgängig, Monument-Knopf, Halten, Maus.
+	frames = 0
+	while (s.mode != "main" or s.is_bot(s.game.current)) and s.mode != "over" and frames < 5000:
+		frames += 1
+		if not s.is_bot(s.game.current) and ["roll", "pick", "yield"].has(s.mode):
+			_press(&"accept")
+		await get_tree().process_frame
+	if s.mode == "main":
+		var g = s.game
+		var me: int = g.current
+		var wb = s.workbench
+		ok(not g.workshops_of(me).is_empty(), "Mensch hat eine Werkstatt für die Werkbank")
+		var first: Dictionary = g.workshops_of(me)[0]
+		g.slots[first.hex][first.slot].level = 3
+		g.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
+		g._reset_workshops(me)
+		s.show_main()
+		var items: Array = s._main_actions()
+		var free: int = g.crafts_free(me)
+		ok(items[1].id == "craft" and bool(items[1].mark) and str(items[1].text).ends_with(str(free)), "Werkbank-Knopf zeigt freie Herstellungen und die Marke")
+		ok(str(items[-1].info).contains("Werkbank"), "Zug beenden weist auf freie Kraft hin, sperrt aber nicht")
+		var rects: Array = []
+		for b in s.hud._buttons:
+			rects.append(b.get_global_rect())
+		s.hud._focus = 1
+		s.hud._apply_focus()
+		_press(&"accept")
+		ok(s.mode == "craft" and wb.is_open(), "erster Druck öffnet die Werkbank")
+		_press(&"accept")
+		var wares := 0
+		for i in range(AGame.RAW, AGame.GOODS):
+			wares += int(g.players[me].stock[i])
+		ok(wares >= 1 and wb.undo.size() == 1, "zweiter Druck stellt die erste Ware her")
+		ok(g.crafts_free(me) == free - 1, "eine Herstellung verbraucht")
+		_press(&"y")
+		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0] and g.crafts_free(me) == free and wb.undo.is_empty(), "Rückgängig stellt Vorrat und Kraft wieder her")
+		_press(&"y")
+		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0], "Rückgängig ohne Herstellung ändert nichts")
+		# Fürs Monument: ein Druck stellt alles Sinnvolle her.
+		var plan: int = g.monument_craft_plan(me).size()
+		ok(plan >= 1 and wb.monument_count() == plan, "Vorschlag fürs Monument vorhanden")
+		_press(&"x")
+		for i in 40:
+			await get_tree().create_timer(0.1).timeout
+			if wb._queue.is_empty() and wb._anims.is_empty():
+				break
+		ok(wb.undo.size() == plan, "ein Druck stellt den ganzen Vorschlag her (%d von %d)" % [wb.undo.size(), plan])
+		var cost: Array = g.monument_cost(me)
+		var helps := true
+		for rec in wb.undo:
+			helps = helps and cost[AGame.RAW + int(rec.ware)] > 0
+		ok(helps, "der Vorschlag stellt nur her, was die nächste Stufe braucht")
+		while not wb.undo.is_empty():
+			_press(&"y")
+		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0], "alles einzeln wieder rückgängig")
+		# Ware und Werkstatt wählen; Unmögliches nennt den Grund.
+		var f0: int = wb.focus
+		_press(&"right")
+		ok(wb.focus == (f0 + 1) % AGame.RAW, "Rechts wechselt die Ware")
+		_press(&"down")
+		ok(wb.pin == 0, "Runter wählt eine Werkstatt fest")
+		_press(&"up")
+		ok(wb.pin == -1, "Hoch: wieder die beste Werkstatt")
+		g.players[me].stock[wb.focus] = 1
+		ok(wb.block(wb.focus) == "raw" and wb.block_text(wb.focus) != "" and wb.info_text() != "", "zu wenig Rohstoff: gedimmt mit Grund")
+		var before: Array = g.players[me].stock.duplicate()
+		_press(&"accept")
+		ok(g.players[me].stock == before, "Unmögliches ändert nichts")
+		g.players[me].stock[wb.focus] = 6
+		# Halten wiederholt.
+		InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
+		await get_tree().create_timer(1.3).timeout
+		InputRouter.released.emit(InputRouter.KEYBOARD, &"accept")
+		ok(wb.undo.size() >= 2, "Halten stellt mehrere her (%d)" % wb.undo.size())
+		var held: int = wb.undo.size()
+		await get_tree().create_timer(0.5).timeout
+		ok(wb.undo.size() == held, "nach dem Loslassen ist Schluss")
+		# Maus: Kachel, Knopf und Werkstatt-Zeile liefern ihren Befehl.
+		var o: Vector2 = wb.global_position + (wb.size - Vector2(1280, 720)) * 0.5
+		ok(wb.hover(o + Vector2(wb.TILE_X + 3 * wb.TILE_STEP + 40, wb.TILE_Y + 60)) == &"accept" and wb.focus == 3, "Zeiger auf Kachel wählt die Ware")
+		ok(wb.hover(o + Vector2(wb.BUTTONS[1][1] + 20, wb.BUTTON_Y + 20)) == &"x", "Zeiger auf Monument-Knopf")
+		ok(wb.hover(o + Vector2(wb.BUTTONS[2][1] + 20, wb.BUTTON_Y + 20)) == &"y", "Zeiger auf Rückgängig")
+		ok(wb.hover(o + Vector2(wb.BUTTONS[3][1] + 20, wb.BUTTON_Y + 20)) == &"back", "Zeiger auf Fertig")
+		ok(wb.hover(o + wb._shop_rect(0).get_center()) == &"wb_shop", "Zeiger auf Werkstatt-Zeile")
+		_press(&"wb_shop")
+		ok(wb.pin == 0, "Klick auf Werkstatt-Zeile wählt sie fest")
+		# Kraft ganz verbrauchen: danach geht nichts mehr, „Fertig“ schließt.
+		for i in 20:
+			for r in AGame.RAW:
+				g.players[me].stock[r] = 6
+				wb.focus = r
+				_press(&"accept")
+		ok(g.crafts_free(me) == 0 and wb.block(0) == "done", "alle Kraft verbraucht (frei %d, Grund %s, Lager %s)" % [g.crafts_free(me), wb.block(0), str(g.players[me].stock)])
+		_press(&"back")
+		ok(s.mode == "main" and not wb.is_open() and not s.is_paused(), "Zurück schließt die Werkbank (keine Pause)")
+		for i in s.hud._buttons.size():
+			ok(s.hud._buttons[i].get_global_rect() == rects[i], "Knopf %d steht noch am selben Platz" % i)
+		ok(not bool(s._main_actions()[1].mark), "keine Marke mehr ohne freie Kraft")
+		# Einstieg über die Karte: Werkstatt anwählen öffnet die Werkbank mit ihr.
+		g._reset_workshops(me)
+		s.show_main()
+		var at: Vector2 = s._world_px(s.extras.slot_pos(first.hex, first.slot) + Vector3(0, 0.2, 0))
+		s._on_pointer(at)
+		ok(not s._map_shop.is_empty(), "Zeiger auf eigener Werkstatt erkannt")
+		_press(&"accept")
+		ok(s.mode == "craft" and wb.pin >= 0 and int(wb._shops[wb.pin].hex) == int(first.hex), "Werkstatt auf der Karte öffnet die Werkbank mit ihr")
+		_press(&"back")
+		# Speichern mitten im Zug behält den Verbrauch.
+		g.players[me].stock[0] = 6
+		var rec: Dictionary = g.craft(me, first.hex, first.slot, 0)
+		ok(not rec.is_empty(), "Herstellung vor dem Speichern")
+		var g2 := AGame.new()
+		ok(g2.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "" and g2.crafts_free(me) == g.crafts_free(me), "Spielstand behält den Verbrauch des Zugs")
+		s.show_main()
 	# Handel: bis der Mensch im Hauptzug ist, dann 4 Holz gegen 1 Stein tauschen.
 	frames = 0
 	while (s.mode != "main" or s.is_bot(s.game.current)) and s.mode != "over" and frames < 5000:

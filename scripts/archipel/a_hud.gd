@@ -44,6 +44,8 @@ var _list_items: Array = []
 var _list_index := 0
 var _list_note: Label
 var _help: PanelContainer
+var _bar: Control
+var _marks: Array = []
 
 
 ## Eigene Symbole der Waren, Reihenfolge wie AGame.NAMES ab RAW (Bretter, Ziegel, Tuch, Brot, Quader).
@@ -195,6 +197,18 @@ class WareRow extends Control:
 			hud.draw_good(self, Rect2(x + 70, 2, 32, 32), AGame.RAW + raw)
 
 
+## Kleine goldene Marke an einem Knopf der Aktionsleiste.
+class ButtonMark extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(16, 16)
+		size = Vector2(16, 16)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_circle(Vector2(8, 8), 7.0, UITheme.WOOD_DARK)
+		draw_circle(Vector2(8, 8), 5.0, UITheme.GOLD)
+
+
 class GoodFloat extends Control:
 	var hud
 	var good := 0
@@ -251,6 +265,7 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	bar.add_theme_constant_override("separation", 4)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
+	_bar = bar
 	_info = UITheme.label("", "small", UITheme.PARCHMENT)
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.clip_text = true
@@ -290,6 +305,12 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.add_child(slot)
 		_buttons.append(b)
+		# Dezente Marke oben rechts am Knopf (fester Platz): hier gibt es noch etwas zu tun.
+		var mark := ButtonMark.new()
+		mark.position = Vector2(BUTTON_SIZE.x - 36, 3)
+		mark.visible = false
+		slot.add_child(mark)
+		_marks.append(mark)
 	_hint_box = Control.new()
 	_hint_box.custom_minimum_size = Vector2(0, 30)
 	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -447,6 +468,7 @@ func set_actions(items: Array, keep_focus := false) -> void:
 		else:
 			b.setup("", "")
 			b.visible = false
+		_marks[i].visible = i < items.size() and bool(items[i].get("mark", false))
 	_focus = 0
 	if keep_focus:
 		for i in items.size():
@@ -459,6 +481,12 @@ func _apply_focus() -> void:
 	for i in BUTTONS:
 		_buttons[i].focused = i == _focus and i < _items.size()
 	_info.text = str(_items[_focus].get("info", "")) if _focus < _items.size() else ""
+
+
+## Hängt ein Fenster so ein, dass Infozeile und Tastenhinweise der Leiste darüber sichtbar bleiben.
+func add_under_bar(c: Control) -> void:
+	add_child(c)
+	move_child(c, _bar.get_index())
 
 
 func set_info(text: String) -> void:

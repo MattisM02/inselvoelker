@@ -13,7 +13,7 @@ const TEXTS := {
 }
 const NOTES := {
 	"prod": "Bringt den Rohstoff des Felds, sobald dessen Zahl gewürfelt wird.",
-	"work": "Macht je Zug aus 2 Rohstoffen 1 Ware. Geht auf jedem deiner Felder, auf dem passenden +1 Ware.",
+	"work": "Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. +1 Ware, wenn sie zum Feld passt und dort dein Ertragsgebäude steht.",
 	"upgrade": "Stufe 2 und 3: mehr Ertrag oder mehr Waren je Zug.",
 	"road": "Verbindet deine Dörfer mit neuen Bauplätzen.",
 	"village": "Öffnet die Felder ringsum für deine Gebäude.",
@@ -74,7 +74,7 @@ func work_hexes() -> Array:
 func work_slots(hi: int) -> Array:
 	var out: Array = []
 	for i in s.game.slots[hi].size():
-		if s.game.can_build_workshop(_p(), hi, i, 0):
+		if s.game.can_build_workshop(_p(), hi, i, 0 if not s.game.workshop_universal() else -1):
 			out.append(i)
 	return out
 
@@ -298,7 +298,7 @@ func choose(item: Dictionary) -> void:
 		"work":
 			s.pick_board("hex", spots, "Wähle ein Feld für die Werkstatt.", func(hi: int):
 				s.pick_slot(hi, work_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.workshop(g.board.hex_res(hi), 1, s.color_of(p)),
-					func(i: int): _choose_ware(hi, i), open), open, field_info(id, spots))
+					func(i: int): _build_workshop(hi, i), open), open, field_info(id, spots))
 		"upgrade":
 			s.pick_board("hex", spots, "Wähle ein Feld mit einem Gebäude zum Ausbauen.", func(hi: int):
 				s.pick_slot(hi, upgrade_slots(hi), "Wähle das Gebäude.", func(i: int):
@@ -337,6 +337,15 @@ func choose(item: Dictionary) -> void:
 		"monument":
 			g.build_monument(p)
 			_done()
+
+
+## Stellt jede Werkstatt alles her, wird sofort gebaut; sonst folgt die Wahl der Ware.
+func _build_workshop(hi: int, slot: int) -> void:
+	if s.game.workshop_universal():
+		s.game.build_workshop(_p(), hi, slot)
+		_done()
+	else:
+		_choose_ware(hi, slot)
 
 
 func _choose_ware(hi: int, slot: int) -> void:

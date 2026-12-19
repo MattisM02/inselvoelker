@@ -15,6 +15,7 @@ const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -37,7 +38,7 @@ const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuc
 const HELP_LINES: Array = [
 	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.",
 	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
-	"Bauen: höchstens 3 Bauaktionen je Zug. Werkstätten machen am Ende deines Zugs aus 2 Rohstoffen 1 Ware. Das Monument braucht Waren.",
+	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.",
 	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
 	"Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
 	"Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
@@ -86,6 +87,9 @@ var _over_buttons: Array = []
 var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
+var workbench: AWorkbench
+## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
+var _map_shop := {}
 var _bot_seed := 1
 var _help_seen := false
 var _help_back := Callable()
@@ -188,8 +192,14 @@ func _begin() -> void:
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names)
 	builder = ABuild.new(self)
+	workbench = AWorkbench.new()
+	workbench.reduce_motion = bool(settings.get("reduce_motion", false))
+	hud.add_under_bar(workbench)
+	workbench.changed.connect(_workbench_changed)
+	workbench.closed.connect(show_main)
 	game.event.connect(_on_event)
 	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
@@ -202,7 +212,7 @@ func _begin() -> void:
 
 
 func _exit_tree() -> void:
-	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
+	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
@@ -414,7 +424,7 @@ func _bot_step() -> void:
 		_advance()
 		return
 	_refresh()
-	var slow := what != "trade" and what != "assign"
+	var slow := what != "trade" and what != "assign" and what != "craft"
 	_after((BOT_BUILD if slow else BOT_STEP) * bot_delay, _bot_step)
 
 
@@ -438,11 +448,22 @@ func show_main() -> void:
 
 func _main_actions() -> Array:
 	var can_build := game.builds_left > 0
+	var p := game.current
+	var shops := game.workshops_of(p).size()
+	var free := game.crafts_free(p)
+	var usable := game.crafts_possible(p)
+	var craft_info := "Baue zuerst eine Werkstatt: dort stellst du aus Rohstoffen Waren her."
+	if shops > 0:
+		craft_info = tr("Waren von Hand herstellen. Noch %d Herstellungen frei, %d davon mit deinem Vorrat möglich.") % [free, usable]
+	var end_info := "Der nächste Spieler ist dran."
+	if usable > 0:
+		end_info = tr("Der nächste Spieler ist dran. An der Werkbank sind noch %d Herstellungen möglich; sie verfallen sonst.") % usable
 	return [
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
+		{"id": "craft", "text": tr("Werkbank · %d") % free, "info": craft_info, "enabled": shops > 0, "mark": usable > 0},
 		{"id": "trade", "text": "Handeln", "info": tr("Rohstoffe tauschen, zurzeit %d:1.") % game.bank_rate(game.current)},
 		{"id": "help", "text": "Anleitung", "info": "Die Regeln in Kürze."},
-		{"id": "end", "text": "Zug beenden", "info": "Der nächste Spieler ist dran."},
+		{"id": "end", "text": "Zug beenden", "info": end_info},
 	]
 
 
@@ -450,6 +471,8 @@ func _do_action(id: String) -> void:
 	match id:
 		"build":
 			builder.open()
+		"craft":
+			open_workbench(_map_shop)
 		"trade":
 			_open_trade()
 		"help":
@@ -459,6 +482,44 @@ func _do_action(id: String) -> void:
 			Audio.play("end_turn")
 			game.end_turn()
 			_advance()
+
+
+# ---------------------------------------------------------------- Werkbank
+
+## Öffnet die Werkbank des aktiven Spielers; shop = {hex, slot} wählt eine Werkstatt fest vor.
+func open_workbench(shop := {}) -> void:
+	if game.workshops_of(game.current).is_empty():
+		Audio.play("not_allowed")
+		return
+	mode = "craft"
+	_map_shop = {}
+	view.set_targets("", [], Color.WHITE)
+	hud.hide_list()
+	_leave_field()
+	hud.set_actions([])
+	hud.set_hints(_kind(), "A: herstellen (halten: mehrere) · X: fürs Monument · Y: rückgängig · B: fertig · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen")
+	Audio.play("ui_confirm")
+	workbench.open(game, game.current, color_of(game.current), shop)
+
+
+func _workbench_changed() -> void:
+	if mode != "craft":
+		return
+	extras.sync()
+	hud.refresh()
+	hud.set_info(workbench.info_text())
+
+
+## Eigene Werkstatt des aktiven Spielers nahe am Zeiger: {hex, slot} oder {}.
+func _shop_at(pos: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := 44.0
+	for w in game.workshops_of(game.current):
+		var d := _world_px(extras.slot_pos(int(w.hex), int(w.slot)) + Vector3(0, 0.2, 0)).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = {"hex": int(w.hex), "slot": int(w.slot)}
+	return best
 
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
@@ -746,6 +807,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			hud.toast(tr("Der Sturm blockiert einen Seeweg von %s.") % player_name(int(d.player)))
 		"built":
 			_show_built(d)
+		"crafted":
+			_show_crafted(d)
 		"revealed":
 			if bool(d.get("port", false)):
 				hud.toast(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [player_name(int(d.player)), port_text()])
@@ -779,6 +842,18 @@ func _show_yield(d: Dictionary) -> void:
 		shown += 1
 	if shown > 0:
 		Audio.play("card_gain")
+
+
+## Computer stellen sichtbar her: Ware springt kurz über der Werkstatt auf, dazu eine Zeile.
+func _show_crafted(d: Dictionary) -> void:
+	var p := int(d.player)
+	if not is_bot(p) or instant():
+		return
+	var good := AGame.RAW + int(d.ware)
+	if game.visible.has(int(d.hex)):
+		hud.pop(_world_px(extras.slot_pos(int(d.hex), int(d.slot)) + Vector3(0, 0.3, 0)), good, int(d.made), p)
+	hud.toast(tr("%s stellt %d %s her.") % [player_name(p), int(d.made), tr(AGame.NAMES[good])], 1.4)
+	Audio.play(["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"][int(d.ware)], -4.0)
 
 
 func _show_built(d: Dictionary) -> void:
@@ -945,7 +1020,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help"].has(mode)):
+	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft"].has(mode)):
 		open_pause(device)
 		return
 	if cmd == &"lb":
@@ -972,6 +1047,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			if cmd == &"accept" or cmd == &"back":
 				hud.hide_help()
 				_help_back.call()
+		"craft":
+			workbench.handle(cmd)
 		"list":
 			match cmd:
 				&"up":
@@ -993,7 +1070,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				&"right":
 					hud.move_action(1)
 				&"accept":
-					if hud.action_enabled():
+					if not _map_shop.is_empty():
+						# Werkstatt auf der Karte angewählt: gleich die Werkbank mit ihr öffnen.
+						open_workbench(_map_shop)
+					elif hud.action_enabled():
 						hud.press_action()
 						_do_action(hud.current_action())
 					else:
@@ -1014,6 +1094,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					_over_choose()
 
 
+func _on_released(device: int, cmd: StringName) -> void:
+	if mode == "craft" and workbench != null and (device == InputRouter.KEYBOARD or _owns(device)):
+		workbench.release(cmd)
+
+
 func _on_pointer(pos: Vector2) -> void:
 	if game == null or hud == null:
 		return
@@ -1029,8 +1114,21 @@ func _on_pointer(pos: Vector2) -> void:
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
 		"main":
+			var had_shop := not _map_shop.is_empty()
+			_map_shop = {}
 			if hud.hover_action(pos):
 				InputRouter.claim_pointer()
+			else:
+				_map_shop = _shop_at(pos)
+				if not _map_shop.is_empty():
+					hud.set_info("Deine Werkstatt: Klick öffnet die Werkbank.")
+					InputRouter.claim_pointer()
+			if had_shop and _map_shop.is_empty():
+				hud.set_actions(_main_actions(), true)
+		"craft":
+			var wb_cmd: StringName = workbench.hover(pos)
+			if wb_cmd != &"":
+				InputRouter.claim_pointer(wb_cmd)
 		"pick":
 			var id: int = view.target_at(pos)
 			if id >= 0:

@@ -822,6 +822,74 @@ func crafts_possible(p: int) -> int:
 	return n
 
 
+## Werkstätten mit Rest-Kraft und offener Zugabe, als Grundlage für Vorschläge.
+func _plan_shops(p: int) -> Array:
+	var shops := workshops_of(p)
+	for w in shops:
+		w["bonus"] = not bool(slots[w.hex][w.slot].get("bonus_used", false))
+	return shops
+
+
+## Index der besten Werkstatt für eine Ware: zuerst eine mit Zugabe; eine, deren Zugabe einer anderen
+## Ware gilt, kommt zuletzt dran. -1, wenn keine mehr kann.
+func _plan_shop(p: int, shops: Array, ware: int) -> int:
+	var best := -1
+	var best_score := -1
+	for i in shops.size():
+		var w: Dictionary = shops[i]
+		if int(w.left) <= 0 or (not workshop_universal() and int(w.ware) != ware):
+			continue
+		var score := 1
+		if bool(w.bonus) and workshop_bonus(p, w.hex, ware):
+			score = 2
+		elif bool(w.bonus) and workshop_bonus(p, w.hex, board.hex_res(w.hex)):
+			score = 0
+		if score > best_score:
+			best_score = score
+			best = i
+	return best
+
+
+## Die Werkstatt, die diese Ware jetzt am besten herstellt: {hex, slot, …} oder {}.
+func pick_workshop(p: int, ware: int) -> Dictionary:
+	var shops := _plan_shops(p)
+	var i := _plan_shop(p, shops, ware)
+	return {} if i < 0 else shops[i]
+
+
+## Vorschlag „Fürs Monument herstellen“: Herstellungen [{hex, slot, ware}], die der nächsten Stufe am
+## meisten helfen, mit dem heutigen Lager und der freien Kraft. Ändert nichts.
+func monument_craft_plan(p: int) -> Array:
+	var out: Array = []
+	if phase != Phase.MAIN or p != current or players[p].monument >= monument_stages(p):
+		return out
+	var cost := monument_cost(p)
+	var stock: Array = players[p].stock.duplicate()
+	var shops := _plan_shops(p)
+	var need := int(rules.get("workshop_in", 2))
+	var limit := int(rules.get("stock_limit", 12))
+	while true:
+		var ware := -1
+		var most := 0
+		for r in RAW:
+			var open: int = cost[RAW + r] - stock[RAW + r]
+			if open > most and stock[r] >= need and stock[RAW + r] < limit and _plan_shop(p, shops, r) >= 0:
+				most = open
+				ware = r
+		if ware < 0:
+			break
+		var w: Dictionary = shops[_plan_shop(p, shops, ware)]
+		var bonus := 0
+		if bool(w.bonus) and workshop_bonus(p, w.hex, ware):
+			bonus = int(rules.get("workshop_neighbor_bonus", 1))
+			w.bonus = false
+		w.left = int(w.left) - 1
+		stock[ware] -= need
+		stock[RAW + ware] = mini(limit, stock[RAW + ware] + int(rules.get("workshop_out", 1)) + bonus)
+		out.append({"hex": w.hex, "slot": w.slot, "ware": ware})
+	return out
+
+
 func _reset_workshops(p: int) -> void:
 	for hi in slots.size():
 		for b in slots[hi]:
