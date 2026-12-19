@@ -1,5 +1,5 @@
 extends Node
-## Fotostudio für das Baumenü des Archipel-Modus: baut für jede Karte eine kleine Insel mit der echten
+## Fotostudio für die Aktionsleiste des Archipel-Modus: baut für jede Kachel eine kleine Insel mit der echten
 ## Brett-Ansicht (Meer, Strand, Landschaft, Licht) und den echten Figuren und speichert je Volk die Bilder.
 ## Nach Änderungen an a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
 ##   godot --path . res://tools/baubilder.tscn --audio-driver Dummy -- [--out=assets/build] [--people=bergvolk] [--only=prod_0_1,ship]
@@ -11,12 +11,14 @@ const PlayerState = preload("res://scripts/core/player_state.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
-const Menu = preload("res://scripts/archipel/a_build_menu.gd")
+const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
+const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
 const TERRAINS: Array = ["forest", "hills", "pasture", "fields", "mountains"]
-## Bildgröße der Karten und der Monument-Stufen; gerendert wird doppelt so groß.
-const CARD := Vector2i(528, 376)
-const STAGE := Vector2i(360, 376)
+## Bildgröße der Kacheln (vierfach, scharf bis 4K); gerendert wird doppelt so groß.
+const CARD := Vector2i(352, 284)
+const TALL := Vector2i(352, 392)
+const STAGE := Vector2i(488, 284)
 const FRONT := BoardView.TERRACE_C
 
 
@@ -46,7 +48,7 @@ func _ready() -> void:
 		elif a.begins_with("--only="):
 			_only = Array(a.trim_prefix("--only=").split(","))
 	if _peoples.is_empty():
-		_peoples = Menu.PEOPLES
+		_peoples = Bar.PEOPLES
 	_run.call_deferred()
 
 
@@ -59,7 +61,7 @@ func _run() -> void:
 	for p in _peoples:
 		_people = str(p)
 		DirAccess.make_dir_recursive_absolute(_out.path_join(_people))
-		for key in Menu.picture_keys():
+		for key in Bar.picture_keys():
 			if _only.is_empty() or _only.has(key):
 				await _picture(key)
 	print("FERTIG")
@@ -135,16 +137,33 @@ func _ship(at: Vector2, yaw: float, size := AExtras.SHIP_SCALE) -> void:
 	_put(Models.ship(_color), Vector3(at.x, AExtras.SHIP_Y, at.y), yaw, size)
 
 
+func _bench() -> Node3D:
+	var n := Node3D.new()
+	Models.box(n, Vector3(0.6, 0.035, 0.24), Models.WOOD.lightened(0.1), Vector3(0, 0.15, 0))
+	for x in [-0.25, 0.25]:
+		for z in [-0.08, 0.08]:
+			Models.box(n, Vector3(0.035, 0.15, 0.035), Models.WOOD_DARK, Vector3(x, 0, z))
+	var ware: Array = Models.GOODS_COLORS.slice(5)
+	for i in 3:
+		Models.box(n, Vector3(0.17, 0.016, 0.05), ware[0].lightened(0.06 * i), Vector3(-0.18, 0.185 + 0.016 * i, 0.04 - 0.02 * i))
+	for i in 2:
+		Models.box(n, Vector3(0.06, 0.04, 0.045), ware[1], Vector3(-0.02 + 0.07 * i, 0.185, -0.06))
+	Models.box(n, Vector3(0.06, 0.04, 0.045), ware[1].lightened(0.08), Vector3(0.015, 0.225, -0.06))
+	Models.box(n, Vector3(0.085, 0.075, 0.08), ware[4], Vector3(0.22, 0.185, 0.0))
+	# Hammer: Stiel liegt auf dem Tisch, der Kopf vorn.
+	Models.box(n, Vector3(0.15, 0.018, 0.018), Models.WOOD_DARK, Vector3(0.06, 0.19, 0.07)).rotation.y = 0.3
+	Models.box(n, Vector3(0.035, 0.045, 0.075), Models.STONE_DARK, Vector3(0.13, 0.185, 0.05)).rotation.y = 0.3
+	return n
+
+
 ## Kamera: Blickpunkt, Drehung um die Hochachse, Neigung und Bildbreite in Feld-Einheiten.
-## lift schiebt das Motiv nach oben (Anteil der Bildhöhe): unten liegen im Menü Name und Kosten.
-func _aim(target: Vector3, yaw: float, pitch: float, width: float, lift := 0.17) -> void:
+func _aim(target: Vector3, yaw: float, pitch: float, width: float) -> void:
 	var fov := 26.0
 	var aspect := float(_vp.size.x) / _vp.size.y
 	var dist := width / aspect * 0.5 / tan(deg_to_rad(fov) * 0.5)
 	var dir := Vector3(0, 0, 1).rotated(Vector3.RIGHT, -deg_to_rad(pitch)).rotated(Vector3.UP, deg_to_rad(yaw))
 	_cam = Camera3D.new()
 	_cam.fov = fov
-	_cam.v_offset = -width / aspect * lift
 	_view.add_child(_cam)
 	_cam.look_at_from_position(target + dir * dist, target)
 	_cam.make_current()
@@ -152,7 +171,7 @@ func _aim(target: Vector3, yaw: float, pitch: float, width: float, lift := 0.17)
 
 func _picture(key: String) -> void:
 	var parts := key.split("_")
-	_vp.size = (STAGE if parts[0] == "monument" else CARD) * 2
+	_vp.size = (STAGE if parts[0] == "monument" else (TALL if parts[0] in ["assign", "craft", "trade"] else CARD)) * 2
 	var mid := Vector2i.ZERO
 	match parts[0]:
 		"prod", "work":
@@ -164,42 +183,55 @@ func _picture(key: String) -> void:
 			var pos := _ground(FRONT, terrain)
 			_put(Models.slot_pad(false), pos, 0.0, 1.5)
 			_put(b, pos + Vector3(0, 0.02, 0), 24.0, AExtras.BUILDING_SCALE * 1.15)
-			_aim(pos + Vector3(0, 0.17, 0), 14.0, 30.0, 1.42, 0.16)
+			_aim(pos + Vector3(0.0, 0.17, 0), 14.0, 30.0, 1.00)
 		"road":
 			_island({mid: "pasture"}, [[0, 1], [1, 2], [2, 3]], [0])
-			_aim(Vector3(0.36, 0.2, 0.6), 24.0, 38.0, 1.7, 0.13)
+			_aim(Vector3(0.04, 0.2, 0.82), 6.0, 40.0, 1.68)
 		"village":
 			_island({mid: "fields"}, [[1, 2]], [2])
-			_aim(Vector3(0.1, 0.4, 0.95), 16.0, 30.0, 1.4)
+			_aim(Vector3(0.08, 0.47, 0.95), 16.0, 30.0, 1.14)
 		"harbor":
 			_island({mid: "fields"}, [], [1])
 			_harbor(1)
-			_aim(Vector3(1.18, 0.25, 0.62), 8.0, 32.0, 1.8)
+			_aim(Vector3(1.2, 0.28, 0.66), 8.0, 32.0, 1.57)
 		"ship":
 			_island({mid: "forest"}, [], [0])
 			_harbor(0)
 			_ship(Vector2(1.5, 0.5), 38.0, 2.3)
-			_aim(Vector3(1.42, 0.42, 0.4), 4.0, 24.0, 1.8)
+			_aim(Vector3(1.48, 0.42, 0.5), 4.0, 24.0, 1.39)
 		"assign":
 			_island({mid: "forest"}, [], [0])
-			for i in 3:
-				_ship(Vector2(0.95 + i * 0.72, 1.2 + 0.1 * i - 0.42 * (i % 2)), 42.0, 1.9)
-			_aim(Vector3(1.62, 0.3, 1.0), 2.0, 30.0, 2.5)
+			_ship(Vector2(1.5, 0.35), 36.0, 2.2)
+			_ship(Vector2(1.2, 1.15), 36.0, 2.2)
+			_aim(Vector3(1.32, 0.28, 0.6), 2.0, 34.0, 1.33)
 		"cross":
 			_island({mid: "mountains"}, [], [2])
 			_harbor(2)
 			_ship(Vector2(1.15, 1.45), -120.0, 2.4)
-			_aim(Vector3(0.3, 0.35, 0.75), 6.0, 27.0, 3.2)
+			_aim(Vector3(0.4, 0.32, 0.95), 6.0, 27.0, 2.67)
 		"post":
 			_island({mid: "desert"})
 			var at := Vector2(0.1, 0.5)
 			_put(Models.post(_color), _ground(at, "desert"), 20.0, 2.1)
-			_aim(_ground(at, "desert") + Vector3(0, 0.2, 0), 8.0, 26.0, 1.4)
+			_aim(_ground(at, "desert") + Vector3(0, 0.17, 0), 8.0, 26.0, 1.10)
 		"monument":
 			_island({mid: "pasture"})
 			var pos := _ground(FRONT, "pasture")
 			_put(Models.monument(_people, int(parts[1]), _color), pos, 20.0, 1.7)
-			_aim(pos + Vector3(0, 0.6, 0), 8.0, 16.0, 2.1, 0.2)
+			_aim(pos + Vector3(0, 0.62, 0), 8.0, 16.0, 2.44)
+		"craft":
+			# Werktisch vor der Werkstatt: Bretter, Ziegel, Tuch, Brot und Quader, dazu ein Hammer.
+			_island({mid: "forest"})
+			var pos := _ground(FRONT, "forest")
+			_put(Models.workshop(0, 1, _color), pos + Vector3(0.05, 0.0, -0.3), 12.0, 2.3)
+			_put(_bench(), pos + Vector3(0, 0.0, 0.14), 14.0)
+			_aim(pos + Vector3(0, 0.22, 0), 10.0, 30.0, 1.07)
+		"trade":
+			# Handelsschiff am Strand, davor der Stand des Händlers.
+			_island({mid: "pasture"})
+			_put(AMerchant.ship(), Vector3(1.62, AExtras.SHIP_Y, 0.0), -10.0, 2.2)
+			_put(AMerchant.stall(), _ground(Vector2(0.62, 0.3), "pasture"), -32.0, 2.1)
+			_aim(Vector3(0.84, 0.5, 0.24), -46.0, 26.0, 1.28)
 	for i in 6:
 		await RenderingServer.frame_post_draw
 	var img := _vp.get_texture().get_image()

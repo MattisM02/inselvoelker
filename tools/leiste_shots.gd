@@ -1,11 +1,11 @@
 extends Node
-## Screenshots des Baumenüs im Archipel-Modus (braucht ein Fenster, nicht --headless):
-##   godot --path . --resolution 1280x720 res://tools/baumenue_shots.tscn --audio-driver Dummy -- --out=entwuerfe/baumenue [--people=bergvolk] [--lang=en] [--text=130] [--tag=720] [--only=01,02]
+## Screenshots der Aktionsleiste im Archipel-Modus (braucht ein Fenster, nicht --headless):
+##   godot --path . --resolution 1280x720 res://tools/leiste_shots.tscn --audio-driver Dummy -- --out=entwuerfe/baumenue [--people=bergvolk] [--lang=en] [--text=130] [--tag=720] [--only=01,02]
 
 const I18n = preload("res://scripts/core/i18n.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
-const Menu = preload("res://scripts/archipel/a_build_menu.gd")
+const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
 var _out := "entwuerfe/baumenue"
 var _people := "seefahrerbund"
@@ -38,14 +38,14 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
-	_main.saves_dir = "user://baumenue_shots_saves"
+	_main.saves_dir = "user://leiste_shots_saves"
 	add_child(_main)
 	if _lang != "":
 		I18n.apply(_lang)
 	await _frames(40)
 	UITheme.text_scale = _text
 	var seats := [{"device": InputRouter.KEYBOARD, "people": _people, "bot": false, "name": "Mattis"}]
-	for p in Menu.PEOPLES:
+	for p in Bar.PEOPLES:
 		if p != _people:
 			seats.append({"device": -10, "people": p, "bot": true, "name": "", "level": "medium"})
 	_main._start_game(seats, {"mode": "archipel", "speed": "normal", "test": true})
@@ -59,9 +59,6 @@ func _run() -> void:
 	screen._token += 1
 	screen.show_main()
 	await _wait(2.5)
-	# Dieselbe Lage wie im alten Bild: einiges geht, einiges ist zu teuer oder hat keinen Platz.
-	_press(&"accept")
-	await _wait(1.2)
 	await _shot("01_offen")
 	for i in 4:
 		_press(&"right")
@@ -70,26 +67,46 @@ func _run() -> void:
 	_press(&"accept")
 	await _frames(3)
 	await _shot("03_abgelehnt")
-	# Alles bezahlbar, erste Stufe fertig.
+	if screen.mode != "main":
+		_press(&"back")
+	# Alles bezahlbar, erste Stufe fertig, Werkstatt mit freier Kraft, Händler da.
 	g.players[0].stock = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]
 	g.players[0].monument = 1
 	g.builds_left = 3
-	screen.builder._last = "monument"
-	screen.builder.open()
+	g.merchant_left = 2
+	for b in g.buildings_of(0):
+		var slot := g.free_slot(0, b.hex)
+		if slot >= 0:
+			g.slots[b.hex][slot] = {"owner": 0, "kind": "work", "level": 2, "ware": b.ware, "paused": false, "used": 0, "bonus_used": false}
+			break
+	g.players[0].routes = {1: {"home_v": -1, "far_v": -1, "ships": 2}}
+	g.players[0].ships_free = 1
+	screen._bar_last = "monument"
+	screen.show_main()
 	await _frames(6)
 	await _shot("04_reich_monument")
-	# Keine Rohstoffe.
+	# Feldwahl und zurück zur selben Kachel.
+	screen._bar_last = "work"
+	screen.show_main()
+	_press(&"accept")
+	await _wait(1.0)
+	await _shot("05_feldwahl")
+	_press(&"back")
+	await _wait(1.0)
+	await _shot("06_zurueck")
+	screen._bar_last = "ships"
+	screen.show_main()
+	_press(&"accept")
+	await _frames(6)
+	await _shot("08_schiffe")
+	_press(&"back")
+	# Keine Rohstoffe, keine Bauaktion.
 	g.players[0].stock = AGame.empty()
-	screen.builder._last = "prod"
-	screen.builder.open()
+	g.builds_left = 0
+	screen._bar_last = "end"
+	screen.show_main()
 	await _frames(6)
-	await _shot("05_arm")
-	# Wahl eines Seewegs.
-	g.players[0].routes = {1: {"home_v": -1, "far_v": -1, "ships": 2}, 2: {"home_v": -1, "far_v": -1, "ships": 1}}
-	g.players[0].ships_free = 1
-	screen.builder.choose({"id": "assign"})
-	await _frames(6)
-	await _shot("06_seeweg")
+	await _shot("07_arm")
 	print("FERTIG")
 	get_tree().quit()
 

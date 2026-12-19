@@ -1,10 +1,9 @@
 extends Control
-## HUD des Testmodus Archipel: Spielertafeln mit Lager und Monument-Stufe, Kopfzeile, feste Knopfleiste,
-## Meldungen und Ertrags-Marken. Das Baumenü steht in a_build_menu.gd.
-## Feste Knöpfe: nichts hier ändert Lage oder Größe; Wechselndes steht in festen Plätzen.
+## HUD des Testmodus Archipel: Spielertafeln mit Lager und Monument-Stufe, Kopfzeile,
+## Meldungen und Ertrags-Marken. Die Aktionsleiste steht in a_action_bar.gd.
+## Nichts hier ändert Lage oder Größe; Wechselndes steht in festen Plätzen.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
-const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -18,8 +17,6 @@ const PANEL_H := 126.0
 const PANEL_GAP := 8.0
 const LEFT := 10.0
 const TOP := 54.0
-const BUTTONS := 6
-const BUTTON_SIZE := Vector2(158, 50)
 
 var game: AGame
 var colors: Array = []
@@ -30,22 +27,17 @@ var _info: Label
 var _toast: PanelContainer
 var _toast_label: Label
 var _toast_left := 0.0
-var _buttons: Array = []
-var _items: Array = []
-var _focus := 0
 var _hint_box: Control
 var _hint_text := ""
 var _hint_kind := ""
 var _floats: Control
 var _help: PanelContainer
 var _bar: Control
-var _marks: Array = []
 ## „Bewegung reduzieren“: keine fliegenden Karten.
 var reduced := false
 var _trader: PanelContainer
 ## Spieler, den das Band nennt, und die genannten Tausche (-1 = keine Zahl im Text).
 var _trader_for := [-1, -1]
-var _badges: Array = []
 var _window: Control
 var _offer_layer: Control
 var _offer: OfferCard
@@ -144,18 +136,6 @@ class PlayerPanel extends Control:
 			draw_string(font, Vector2(cx + 24, cy + 21), str(n), HORIZONTAL_ALIGNMENT_LEFT, 20, 17, UITheme.PARCHMENT if n > 0 else Color(UITheme.PARCHMENT_DIM, 0.5))
 
 
-## Abzeichen des Händlers am Knopf „Handeln“: Kurs und übrige Tausche in seinen Farben.
-class Badge extends Control:
-	var text := ""
-
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		draw_style_box(UITheme.plaque_box(TraderSign.ORANGE, TraderSign.CREAM, 14), Rect2(Vector2.ZERO, size))
-		draw_string(UITheme.font_bold(), Vector2(0, 18), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, UITheme.INK)
-
-
 ## Karte, die beim Handel von einer Tafel zur anderen fliegt.
 class FlyCard extends Control:
 	var good := 0
@@ -184,18 +164,6 @@ class WareRow extends Control:
 			hud.draw_good(self, Rect2(x, 2, 32, 32), raw)
 			hud.draw_arrow(self, Vector2(x + 40, 18), 22.0)
 			hud.draw_good(self, Rect2(x + 70, 2, 32, 32), AGame.RAW + raw)
-
-
-## Kleine goldene Marke an einem Knopf der Aktionsleiste.
-class ButtonMark extends Control:
-	func _init() -> void:
-		custom_minimum_size = Vector2(16, 16)
-		size = Vector2(16, 16)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		draw_circle(Vector2(8, 8), 7.0, UITheme.WOOD_DARK)
-		draw_circle(Vector2(8, 8), 5.0, UITheme.GOLD)
 
 
 class GoodFloat extends Control:
@@ -250,10 +218,9 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.clip_text = true
 	_toast.add_child(UITheme.fixed_slot(_toast_label, 26))
-	# Knopfleiste unten: Infozeile, sechs feste Knöpfe, Tastenhinweise.
+	# Unten: Infozeile und Tastenhinweise. Die Aktionen des Zugs stehen in a_action_bar.gd.
 	var bar := VBoxContainer.new()
-	var bar_w := BUTTONS * (BUTTON_SIZE.x + 8)
-	_place(bar, 0.5, 1.0, Rect2(-bar_w * 0.5 + 126, -124, bar_w, 118))
+	_place(bar, 0.5, 1.0, Rect2(-372, -70, 996, 62))
 	bar.add_theme_constant_override("separation", 4)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
@@ -279,36 +246,6 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 		back.position = Vector2((_info.size.x - w) * 0.5, 0)
 		back.size = Vector2(w, _info.size.y))
 	bar.add_child(UITheme.fixed_slot(_info, 24))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(row)
-	for i in BUTTONS:
-		var b := WoodButton.new()
-		b.custom_minimum_size = BUTTON_SIZE
-		b.setup("", "")
-		b.visible = false
-		# Fester Platz je Knopf: ein leerer Platz bleibt frei, nichts rückt nach.
-		var slot := Control.new()
-		slot.custom_minimum_size = BUTTON_SIZE
-		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(b)
-		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.add_child(slot)
-		_buttons.append(b)
-		# Dezente Marke oben rechts am Knopf (fester Platz): hier gibt es noch etwas zu tun.
-		var mark := ButtonMark.new()
-		mark.position = Vector2(BUTTON_SIZE.x - 13, -6)
-		mark.visible = false
-		slot.add_child(mark)
-		_marks.append(mark)
-		var badge := Badge.new()
-		badge.position = Vector2(BUTTON_SIZE.x - 74, -15)
-		badge.size = Vector2(80, 25)
-		badge.visible = false
-		slot.add_child(badge)
-		_badges.append(badge)
 	_hint_box = Control.new()
 	_hint_box.custom_minimum_size = Vector2(0, 30)
 	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -562,39 +499,7 @@ func help_open() -> bool:
 	return _help != null
 
 
-# ---------------------------------------------------------------- Knopfleiste
-
-## items: [{id, text, enabled, info}] (höchstens 6). Die Knöpfe behalten Platz und Größe.
-func set_actions(items: Array, keep_focus := false) -> void:
-	var old_id := current_action()
-	_items = items
-	for i in BUTTONS:
-		var b: WoodButton = _buttons[i]
-		_badges[i].text = str(items[i].get("badge", "")) if i < items.size() else ""
-		_badges[i].visible = _badges[i].text != ""
-		_badges[i].queue_redraw()
-		if i < items.size():
-			b.setup(str(items[i].id), str(items[i].text))
-			b.visible = true
-			b.self_modulate.a = 1.0 if bool(items[i].get("enabled", true)) else 0.45
-			b.get_child(0).modulate.a = 1.0 if bool(items[i].get("enabled", true)) else 0.45
-		else:
-			b.setup("", "")
-			b.visible = false
-		_marks[i].visible = i < items.size() and bool(items[i].get("mark", false))
-	_focus = 0
-	if keep_focus:
-		for i in items.size():
-			if str(items[i].id) == old_id:
-				_focus = i
-	_apply_focus()
-
-
-func _apply_focus() -> void:
-	for i in BUTTONS:
-		_buttons[i].focused = i == _focus and i < _items.size()
-	_info.text = str(_items[_focus].get("info", "")) if _focus < _items.size() else ""
-
+# ---------------------------------------------------------------- Zeile unten
 
 ## Hängt ein Fenster so ein, dass Infozeile und Tastenhinweise der Leiste darüber sichtbar bleiben;
 ## under_toast: auch die Meldung oben bleibt darüber.
@@ -605,37 +510,6 @@ func add_under_bar(c: Control, under_toast := false) -> void:
 
 func set_info(text: String) -> void:
 	_info.text = text
-
-
-func current_action() -> String:
-	return str(_items[_focus].id) if _focus < _items.size() else ""
-
-
-func action_enabled() -> bool:
-	return _focus < _items.size() and bool(_items[_focus].get("enabled", true))
-
-
-func move_action(step: int) -> void:
-	if _items.is_empty():
-		return
-	_focus = wrapi(_focus + step, 0, _items.size())
-	_apply_focus()
-
-
-func press_action() -> void:
-	if _focus < _items.size():
-		_buttons[_focus].press()
-
-
-## Knopf unter dem Mauszeiger auswählen; true, wenn einer getroffen ist.
-func hover_action(pos: Vector2) -> bool:
-	for i in _items.size():
-		if _buttons[i].get_global_rect().has_point(pos):
-			if i != _focus:
-				_focus = i
-				_apply_focus()
-			return true
-	return false
 
 
 func set_hints(kind: String, base: String) -> void:
