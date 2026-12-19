@@ -1189,9 +1189,11 @@ func test_duo_build_and_lobby() -> void:
 	check(lobby.is_naming(), "⯅ öffnet die Namenstafel")
 	eq(lobby.seat_name(0), "Spieler 1", "Vorschlag Spieler 1")
 	lobby.handle_pressed(1, &"accept")
-	eq(lobby._seats.size(), 2, "anderes Gerät wartet, solange die Tafel offen ist")
+	eq(lobby._seats.size(), 3, "anderes Gerät tritt bei, während die Eingabe offen ist")
+	lobby.handle_pressed(1, &"back")
+	eq(lobby._seats.size(), 2, "und verlässt seinen Platz wieder")
 	for k in "Anna":
-		lobby._editor.press(k)
+		lobby.name_entry(0).press(k)
 	lobby.handle_pressed(0, &"start")
 	check(not lobby.is_naming(), "Start übernimmt den Namen")
 	eq(lobby.seat_name(0), "Anna", "Name in der Lobby")

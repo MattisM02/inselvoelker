@@ -193,6 +193,9 @@ func test_lobby() -> void:
 	eq(gl._kind(int(gl._seats[0].device)), "online", "der Host ist für den Gast ein Online-Mitspieler")
 
 	# Gast wechselt das Volk und meldet bereit: alles läuft über den Host.
+	# Der Host tippt derweil seinen Namen: Das hält den Gast nicht auf.
+	press(&"up")
+	check(lb.is_naming(), "Host tippt seinen Namen")
 	var idx0: int = lb._seats[1].idx
 	gl.handle_pressed(KEYBOARD, &"right")
 	check(await wait_for(func(): return int(lb._seats[1].idx) != idx0), "Volkswechsel kommt beim Host an")
@@ -200,6 +203,9 @@ func test_lobby() -> void:
 	gl.handle_pressed(KEYBOARD, &"accept")
 	check(await wait_for(func(): return bool(lb._seats[1].locked)), "Gast ist bereit (beim Host)")
 	check(await wait_for(func(): return bool(gl._seats[1].locked)), "Gast ist bereit (bei sich)")
+	check(lb.is_naming(), "die Eingabe des Hosts blieb dabei offen")
+	press(&"start")
+	check(not lb.is_naming(), "Host ist mit dem Namen fertig")
 	# Ein Gast kann weder Computer holen noch starten noch fremde Plätze ändern.
 	gl.handle_pressed(KEYBOARD, &"x")
 	gl.handle_pressed(KEYBOARD, &"start")

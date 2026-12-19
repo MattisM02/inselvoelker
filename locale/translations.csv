@@ -509,7 +509,6 @@ Alle bereit – los geht's mit dem Startwurf!,All ready – let's start with the
 %s (%s): %s drücken zum Bestätigen,%s (%s): press %s to confirm
 Bereit ✓,Ready ✓
 %s drücken,Press %s
-Name für %s – %s,Name for %s – %s
 "Erst bereit melden (A), dann weiterer Mensch.","Report ready first (A), then add another human."
 Alle %d Plätze sind belegt.,All %d seats are taken.
 Kein Volk mehr frei.,No people left.
@@ -554,6 +553,7 @@ Blättern,Scroll
 Spiel beenden?,Quit game?
 "Nein, weiterspielen","No, keep playing"
 "Ja, beenden","Yes, quit"
+A: fertig · B: abbrechen,A: done · B: cancel
 A: Taste · B: löschen · Y: Leerzeichen · +: fertig,A: key · B: delete · Y: space · +: done
 Leer,Space
 Fertig,Done
@@ -621,7 +621,6 @@ Frei,Empty
 ⚠ Beschädigt,⚠ Damaged
 %d SP,%d VP
 Wer spielt welches Volk?,Who plays which people?
-Name für %s,Name for %s
 Nur Computer – geht gleich los.,Computers only – starting shortly.
 "Controller (oder Tastatur): A drücken, ⯇ ⯈ Volk wählen, A bestätigen","Controller (or keyboard): press A, ⯇ ⯈ choose people, A confirm"
 ⯅: weiteres Volk am selben Controller,⯅: another people on the same controller
