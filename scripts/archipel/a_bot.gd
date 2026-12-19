@@ -101,7 +101,9 @@ func _main_step(g: AGame, p: int) -> String:
 	if g.players[p].ships_free > 0 and not info.wants_cross and not g.players[p].routes.is_empty():
 		var best := -1
 		var most := -1
-		for island in g.players[p].routes:
+		var islands: Array = g.players[p].routes.keys()
+		islands.sort()
+		for island in islands:
 			var n := AGame.total(g.players[p].depots.get(island, AGame.empty()))
 			if n > most:
 				most = n

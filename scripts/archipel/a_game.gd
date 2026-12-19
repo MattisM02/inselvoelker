@@ -706,7 +706,10 @@ func provision_gain(p: int) -> Dictionary:
 	var out := {}
 	var limit := int(rules.get("stock_limit", 12))
 	var stock: Array = players[p].stock.duplicate()
-	for island in players[p].routes:
+	# Feste Reihenfolge, damit es nach dem Laden gleich weitergeht.
+	var islands: Array = players[p].routes.keys()
+	islands.sort()
+	for island in islands:
 		var gain := empty()
 		for n in int(rules.get("provision_bonus", 1)) * int(players[p].routes[island].ships):
 			var r := -1
