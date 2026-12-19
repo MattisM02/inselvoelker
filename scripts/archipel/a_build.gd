@@ -13,7 +13,7 @@ const TEXTS := {
 }
 const NOTES := {
 	"prod": "Bringt den Rohstoff des Felds, sobald dessen Zahl gewürfelt wird.",
-	"work": "Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. +1 Ware, wenn sie zum Feld passt und dort dein Ertragsgebäude steht.",
+	"work": "Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe des Feldes werden 1 Ware. +1 Ware, wenn dort dein Ertragsgebäude steht.",
 	"upgrade": "Stufe 2 und 3: mehr Ertrag oder mehr Waren je Zug.",
 	"road": "Verbindet deine Dörfer mit neuen Bauplätzen.",
 	"village": "Öffnet die Felder ringsum für deine Gebäude.",
@@ -72,7 +72,7 @@ func work_hexes() -> Array:
 func work_slots(hi: int) -> Array:
 	var out: Array = []
 	for i in s.game.slots[hi].size():
-		if s.game.can_build_workshop(_p(), hi, i, 0 if not s.game.workshop_universal() else -1):
+		if s.game.can_build_workshop(_p(), hi, i):
 			out.append(i)
 	return out
 
@@ -285,7 +285,9 @@ func choose(item: Dictionary) -> void:
 		"work":
 			s.pick_board("hex", spots, "Wähle ein Feld für die Werkstatt.", func(hi: int):
 				s.pick_slot(hi, work_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.workshop(g.board.hex_res(hi), 1, s.color_of(p)),
-					func(i: int): _build_workshop(hi, i), open), open, field_info(id, spots))
+					func(i: int):
+						g.build_workshop(p, hi, i)
+						_done(), open), open, field_info(id, spots))
 		"upgrade":
 			s.pick_board("hex", spots, "Wähle ein Feld mit einem Gebäude zum Ausbauen.", func(hi: int):
 				s.pick_slot(hi, upgrade_slots(hi), "Wähle das Gebäude.", func(i: int):
@@ -316,25 +318,3 @@ func choose(item: Dictionary) -> void:
 		"monument":
 			g.build_monument(p)
 			_done()
-
-
-## Stellt jede Werkstatt alles her, wird sofort gebaut; sonst folgt die Wahl der Ware.
-func _build_workshop(hi: int, slot: int) -> void:
-	if s.game.workshop_universal():
-		s.game.build_workshop(_p(), hi, slot)
-		_done()
-	else:
-		_choose_ware(hi, slot)
-
-
-func _choose_ware(hi: int, slot: int) -> void:
-	var g: AGame = s.game
-	var p := _p()
-	var list: Array = []
-	for raw in AGame.RAW:
-		var right := "+1 durch kurze Wege" if g.board.hex_res(hi) == raw and g.prod_count(p, hi) > 0 else ""
-		list.append({"id": str(raw), "text": s.tr("%s: %s wird %s") % [s.tr(AGame.WORKSHOP_NAMES[raw]), s.tr(AGame.NAMES[raw]), s.tr(AGame.NAMES[AGame.RAW + raw])],
-			"right": right, "enabled": true, "note": s.tr("Du hast %d %s.") % [g.players[p].stock[raw], s.tr(AGame.NAMES[raw])]})
-	s.open_list("Welche Werkstatt?", list, func(item: Dictionary):
-		g.build_workshop(p, hi, slot, int(item.id))
-		_done(), open, g.board.hex_res(hi))

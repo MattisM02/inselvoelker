@@ -184,7 +184,6 @@
     "builds_per_turn": 3,
     "slots_per_hex": 7,
     "prod_per_hex": 2,
-    "workshop_universal": true,
     "workshop_capacity": [
       1,
       2,
@@ -200,6 +199,8 @@
     "cargo": 4,
     "range": 4,
     "storm_range": 0,
+    "storm_home_rounds": 2,
+    "provision_bonus": 2,
     "bank_rate": 4,
     "market_rate": 2,
     "merchant_rate": 2,

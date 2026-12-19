@@ -224,7 +224,7 @@ func _test_build_rules() -> void:
 	var built := 0
 	for hi in g.board.islands[g.players[0].home].hexes:
 		var s := g.free_slot(0, hi)
-		if s >= 0 and g.build_workshop(0, hi, s, 0):
+		if s >= 0 and g.build_workshop(0, hi, s):
 			built += 1
 	_ok(built == 3 and g.builds_left == 0, "höchstens 3 Bauaktionen je Zug")
 	# Produktionsgebäude: höchstens 2 je Feld und Spieler; nur an Feldern mit eigenem Dorf.
@@ -296,11 +296,14 @@ func _test_workshops() -> void:
 	# Rückgängig stellt alles wieder her, auch die Zugabe.
 	_ok(g.uncraft(rec), "letzte Herstellung rückgängig")
 	_ok(g.players[0].stock[AGame.RAW + raw] == before and g.players[0].stock[raw] == raw_before and g.crafts_free(0) == 1, "nach Rückgängig wie vorher")
-	# Jede Werkstatt stellt jede Ware her; ohne Zugabe genau 1.
+	# Jede Werkstatt stellt nur die Ware ihres Feldes her.
 	var other := (raw + 1) % AGame.RAW
-	var o_before: int = g.players[0].stock[AGame.RAW + other]
-	rec = g.craft(0, ws.hex, ws.slot, other)
-	_ok(not rec.is_empty() and g.players[0].stock[AGame.RAW + other] == o_before + 1, "andere Ware in derselben Werkstatt: 1 Ware ohne Zugabe")
+	_ok(g.craft_block(0, ws.hex, ws.slot, other) == "ware" and g.craft(0, ws.hex, ws.slot, other).is_empty(), "andere Ware: geht hier nicht")
+	_ok(int(ws.ware) == g.board.hex_res(ws.hex), "die Ware kommt vom Feld")
+	for hi in g.board.hexes.size():
+		if not g.has_access(0, hi) and g.board.hex_res(hi) >= 0:
+			_ok(not g.can_build_workshop(0, hi, 6), "ohne eigenes Dorf am Feld keine Werkstatt")
+	g.craft(0, ws.hex, ws.slot, raw)
 	# Laufender Verbrauch steht im Spielstand.
 	var g2 := AGame.new()
 	_ok(g2.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "", "Spielstand mit Verbrauch lädt")
@@ -314,8 +317,8 @@ func _test_workshops() -> void:
 	g._start_main()
 	_ok(g.crafts_free(0) == 1, "neuer Zug: Kraft wieder frei")
 	# Gründe für Unmögliches.
-	g.players[0].stock[other] = 1
-	_ok(g.craft_block(0, ws.hex, ws.slot, other) == "raw", "zu wenig Rohstoff")
+	g.players[0].stock[raw] = 1
+	_ok(g.craft_block(0, ws.hex, ws.slot, raw) == "raw", "zu wenig Rohstoff")
 	g.players[0].stock[raw] = 6
 	g.players[0].stock[AGame.RAW + raw] = 12
 	_ok(g.craft_block(0, ws.hex, ws.slot, raw) == "full", "volles Lager")
@@ -327,7 +330,7 @@ func _test_workshops() -> void:
 	g.craft(0, ws.hex, ws.slot, raw)
 	g.craft(0, ws.hex, ws.slot, raw)
 	_ok(g.players[0].stock[AGame.RAW + raw] == 4 and g.players[0].stock[raw] == 0, "drei Herstellungen: 3 Waren + 1 Zugabe")
-	# Alter Spielstand: feste Ware und Pause werden zur Werkstatt für alles.
+	# Alter Spielstand: Eine Werkstatt, deren Ware nicht zum Feld passt, behält ihre Ware (ohne Zugabe).
 	var old: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
 	for hi in old.slots.size():
 		for sl in old.slots[hi]:
@@ -335,23 +338,13 @@ func _test_workshops() -> void:
 				sl.erase("used")
 				sl.erase("bonus_used")
 				sl["paused"] = true
+	old.slots[ws.hex][ws.slot].ware = other
 	var g3 := AGame.new()
 	_ok(g3.from_dict(AGame.load_config(), old) == "", "alter Archipel-Spielstand lädt")
-	_ok(g3.crafts_free(0) == 3 and g3.can_craft(0, ws.hex, ws.slot, raw) == false and g3.craft_block(0, ws.hex, ws.slot, raw) == "raw", "alte Werkstatt hat volle Kraft")
+	_ok(g3.crafts_free(0) == 3 and g3.craft_block(0, ws.hex, ws.slot, raw) == "ware", "alte Werkstatt hat volle Kraft")
 	g3.players[0].stock[other] = 2
-	_ok(g3.can_craft(0, ws.hex, ws.slot, other), "alte Werkstatt mit fester Ware stellt jetzt alles her")
-	# Schalter aus: jede Werkstatt nur ihre Ware.
-	var cfg := AGame.load_config()
-	cfg.rules["workshop_universal"] = false
-	var g4 := AGame.new()
-	g4.setup(cfg, PEOPLES, 11)
-	_to_main(g4, 0)
-	_rich(g4, 0, 6)
-	var b4: Dictionary = g4.buildings_of(0)[0]
-	_ok(not g4.can_build_workshop(0, b4.hex, g4.free_slot(0, b4.hex)), "Schalter aus: Werkstatt braucht eine Ware")
-	_ok(g4.build_workshop(0, b4.hex, g4.free_slot(0, b4.hex), 2), "Schalter aus: Weberei gebaut")
-	var w4: Dictionary = g4.workshops_of(0)[0]
-	_ok(g4.craft_block(0, w4.hex, w4.slot, 1) == "ware" and g4.can_craft(0, w4.hex, w4.slot, 2), "Schalter aus: nur die eigene Ware")
+	_ok(g3.can_craft(0, ws.hex, ws.slot, other), "alte Werkstatt stellt weiter ihre Ware her")
+	_ok(int(g3.craft(0, ws.hex, ws.slot, other).made) == 1, "fremde Ware: keine Zugabe")
 
 
 func _test_sea() -> void:
@@ -431,17 +424,17 @@ func _test_storm() -> void:
 	var targets := g.storm_targets()
 	_ok(not targets.is_empty(), "der Sturm hat Ziele")
 	_ok(not targets.has(g.storm_hex) and not g.move_storm(g.storm_hex), "der Sturm bleibt nicht liegen")
-	var fog := g.fog_hexes()
-	_ok(not fog.is_empty(), "anfangs liegt Nebel auf der Karte")
 	for hi in g.board.hexes.size():
 		if hi != g.storm_hex:
-			_ok(targets.has(hi) != fog.has(hi), "Sturm auf jedes Feld ohne Nebel, auf keines darin (%d)" % hi)
+			_ok(targets.has(hi) == (g.board.hexes[hi].land and g.visible.has(hi)), "Sturm auf jedes Landfeld ohne Nebel, sonst nirgends (%d)" % hi)
 	for q in 4:
 		for hi in g.board.islands[g.players[q].home].hexes:
 			_ok(targets.has(hi), "Heimatinsel von Spieler %d ist wählbar" % q)
-	for hi in fog:
-		_ok(not g.move_storm(hi), "kein Sturm in den Nebel")
-		break
+	for land in [true, false]:
+		for hi in g.board.hexes.size():
+			if g.board.hexes[hi].land == land and not targets.has(hi) and hi != g.storm_hex:
+				_ok(not g.move_storm(hi), "kein Sturm in den Nebel oder aufs Meer")
+				break
 	g.rules.storm_range = 2
 	for hi in g.storm_targets():
 		_ok(g.board.hex_dist(hi, g.storm_hex) <= 2, "Regelwert storm_range begrenzt die Reichweite")
@@ -488,24 +481,41 @@ func _test_storm() -> void:
 			_ok(got >= 1, "Waldläufer ernten auch im Sturm")
 		elif others == 0:
 			_ok(got == 0, "Feld im Sturm liefert nichts")
-	# Sturm auf dem Seeweg: die Fahrt fällt aus.
-	var g3 := _game()
-	g3.players[0].routes[9] = {"ships": 1, "home_v": 0, "far_v": 1, "line": [5, 6, 7]}
-	g3.players[0].depots[9] = AGame.empty()
-	g3.players[0].depots[9][2] = 3
-	var sea := -1
-	for hi in g3.board.hexes.size():
-		if not g3.board.hexes[hi].land:
-			sea = hi
-			break
-	g3.players[0].routes[9].line = [sea]
-	g3.storm_hex = sea
-	g3.players[0].stock = AGame.empty()
-	g3._ship(0)
-	_ok(g3.players[0].stock[2] == 0, "Sturm auf dem Seeweg: keine Lieferung")
-	g3.storm_hex = g3.board.market_hex
-	g3._ship(0)
-	_ok(g3.players[0].stock[2] == 3, "ohne Sturm kommt die Ladung an")
+	# Alter Spielstand mit Sturm auf dem Meer: er liegt danach am Marktplatz.
+	var old := g2.to_dict()
+	for hi in g2.board.hexes.size():
+		if not g2.board.hexes[hi].land:
+			old.storm_hex = hi
+	var g3 := AGame.new()
+	_ok(g3.from_dict(AGame.load_config(), old) == "" and g3.storm_hex == g3.board.market_hex, "Sturm auf dem Meer aus altem Stand zieht zum Marktplatz")
+	# Zwei volle Runden auf derselben Heimatinsel (auch mit Wechsel des Felds), dann zum Marktplatz.
+	for n in [4, 2]:
+		var g4 := _game(11, PEOPLES.slice(0, n))
+		g4.phase = AGame.Phase.STORM
+		var home: Array = g4.board.islands[g4.players[1].home].hexes
+		g4.move_storm(home[0])
+		g4.end_turn()
+		for i in 2 * n:
+			_ok(home.has(g4.storm_hex), "%d Spieler: Sturm liegt im Zug %d noch auf der Insel" % [n, i + 1])
+			if i == 2:
+				g4.phase = AGame.Phase.STORM
+				g4.move_storm(home[1])
+				var g5 := AGame.new()
+				g5.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g4.to_dict())))
+				_ok(g5.storm_turns == g4.storm_turns, "Sturmdauer steht im Spielstand")
+			g4.phase = AGame.Phase.MAIN
+			g4.end_turn()
+		_ok(g4.storm_hex == g4.board.market_hex, "%d Spieler: nach 2 vollen Runden zieht der Sturm zum Marktplatz" % n)
+	# Auf der Hauptinsel bleibt er liegen.
+	var g6 := _game()
+	for hi in g6.board.hexes.size():
+		if g6.board.hexes[hi].kind == "main":
+			g6.storm_hex = hi
+	var lies := g6.storm_hex
+	for i in 20:
+		g6.phase = AGame.Phase.MAIN
+		g6.end_turn()
+	_ok(g6.storm_hex == lies, "auf der Hauptinsel bleibt der Sturm liegen")
 
 
 func _test_trade() -> void:

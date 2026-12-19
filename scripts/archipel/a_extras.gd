@@ -211,7 +211,7 @@ func _move_ships(delta := 0.0) -> void:
 		var path: Curve2D = s.path
 		var length := path.get_baked_length()
 		var t := fposmod(_time / maxf(SHIP_PERIOD, length * SHIP_SECONDS) + float(s.phase), 1.0)
-		if reduced or _game.route_blocked(s.player, s.island):
+		if reduced:
 			t = 0.0
 		# Hin und zurück, an den Enden kurz liegen bleiben; die Wende beginnt gleich nach der Ankunft.
 		var u := smoothstep(0.06, 0.44, t) if t < 0.5 else 1.0 - smoothstep(0.56, 0.94, t)

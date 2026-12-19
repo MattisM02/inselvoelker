@@ -124,7 +124,7 @@ func _mark(t: Dictionary) -> void:
 	var at: Vector2 = map.px(map.berth(int(t.v)))
 	draw_circle(at + Vector2(0, 2), r + 2.0, Color(0.1, 0.06, 0.03, 0.35), true, -1.0, true)
 	draw_circle(at, r, UITheme.WOOD_DARK.lerp(RED, 0.6 * _refused if chosen else 0.0), true, -1.0, true)
-	draw_arc(at, r - 1.0, 0, TAU, 40, RED if map.stormy(t) else (UITheme.GOLD if chosen else UITheme.BRASS_DARK), 3.0 if chosen else 2.0, true)
+	draw_arc(at, r - 1.0, 0, TAU, 40, UITheme.GOLD if chosen else UITheme.BRASS_DARK, 3.0 if chosen else 2.0, true)
 	var k := r / BIG
 	if t.kind == "route":
 		_row(at + Vector2(0, -10.0 * k), k, "crate", map.waiting(int(t.island)), UITheme.PARCHMENT)

@@ -121,10 +121,11 @@ func _suggest() -> int:
 	var plan := game.monument_craft_plan(player)
 	if pin < 0 and not plan.is_empty():
 		return int(plan[0].ware)
-	for r in RAW:
-		if block(r) == "":
-			return r
-	return clampi(game.board.hex_res(int(_shops[pin].hex)), 0, RAW - 1) if pin >= 0 else 0
+	if pin < 0:
+		for r in RAW:
+			if block(r) == "":
+				return r
+	return int(_shops[maxi(0, pin)].ware) if not _shops.is_empty() else 0
 
 
 # ---------------------------------------------------------------- Lage
@@ -140,7 +141,7 @@ func shop_for(r: int) -> Dictionary:
 func block(r: int) -> String:
 	var w := shop_for(r)
 	if w.is_empty():
-		return "none" if _shops.is_empty() else "done"
+		return "done" if _shops.any(func(s): return int(s.ware) == r) else "none"
 	return game.craft_block(player, int(w.hex), int(w.slot), r)
 
 

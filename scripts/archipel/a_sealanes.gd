@@ -1,7 +1,7 @@
 extends RefCounted
 ## Seewege fürs Auge: Wege der Schiffe übers Wasser, mit Abstand zu Strand, Stegen und Hafenschild.
 ## Wegsuche auf einem feinen Gitter, danach geglättet; jeder Punkt der Kurve bleibt gegen Land geprüft.
-## Reine Ansicht: Reichweite und Sturm-Sperre rechnet weiter a_game.gd. Wege werden zwischengespeichert.
+## Reine Ansicht: Reichweite rechnet weiter a_game.gd. Wege werden zwischengespeichert.
 
 const STEP := 0.25
 ## Abstand zur Mitte eines Landfelds: Ecke 1,0, Strand bis etwa 1,25. KEEP hält die Kurve, LANE eine Nebenspur.
