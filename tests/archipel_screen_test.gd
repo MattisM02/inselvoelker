@@ -324,7 +324,7 @@ func _test_seamap(people: String) -> void:
 	for t in map.targets:
 		if int(map.shown[t.island]) == int(t.v):
 			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
-	ok(map.hover(map.marks.build_rect().get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
+	ok(map.hover(map.marks.button_rect(&"x").get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
 	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
 	# Land auftaucht und das Brett neu gebaut wird.
 	var far := -1
@@ -334,7 +334,7 @@ func _test_seamap(people: String) -> void:
 	map.select(far)
 	var seen_before: int = g.discovered.size()
 	var goal: Dictionary = map.target(map.sel)
-	var button: Rect2 = map.marks.build_rect()
+	var button: Rect2 = map.marks.button_rect(&"x")
 	_press(&"accept")
 	ok(g.village[goal.v] == 0 and pl.routes.has(goal.island) and pl.ships_free == 0, "Ein Druck setzt über")
 	ok(s.mode == "sea" and map.is_open() and map.target(goal.v).kind == "route" and map.sel == goal.v, "Karte bleibt offen, Ziel ist ein Seeweg")
@@ -355,7 +355,7 @@ func _test_seamap(people: String) -> void:
 		for key in map._lines:
 			if key.ends_with("_%d" % goal.v):
 				ok(map._lines[key].get_meta("still") and map._lines[key].material_override.get_shader_parameter("tint") == map.STORM_RED, "Sturm: Linie rot und stehend")
-	ok(map.marks.build_rect() == button, "Knopf bleibt an seinem Platz")
+	ok(map.marks.button_rect(&"x") == button, "Knopf bleibt an seinem Platz")
 	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
 	s._on_wheel(1, Vector2(600, 300))
 	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
