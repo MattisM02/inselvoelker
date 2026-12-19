@@ -2118,6 +2118,8 @@ func test_options_list() -> void:
 	eq(o.rows, ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "back"], "Zeilen der Grafik-Seite")
 	eq(o.current_row(), "window_mode", "erste Zeile Fenstermodus")
 	eq(o.values.window_mode, "borderless", "erster Start: randlos in Bildschirmgröße")
+	eq([Settings.toggled_window_mode("borderless"), Settings.toggled_window_mode("fullscreen"), Settings.toggled_window_mode("window")],
+		["window", "window", "borderless"], "F11 schaltet Vollbild <-> Fenster")
 	o.handle(&"right")
 	eq(o.values.window_mode, "window", "randlos -> Fenster")
 	o.handle(&"right")
