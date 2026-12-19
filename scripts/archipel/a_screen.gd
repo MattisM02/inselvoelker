@@ -54,10 +54,10 @@ const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuc
 const HELP_LINES: Array = [
 	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.",
 	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
-	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.",
-	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
+	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware, immer die des Feldes, auf dem die Werkstatt steht. Das Monument braucht Waren.",
+	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim. Für 1 Brot Proviant bringt jedes Schiff auf einem Seeweg einmal je Zug 1 Rohstoff mehr.",
 	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
-	"Sieben: Du versetzt den Sturm auf ein beliebiges Feld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
+	"Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
 ]
 
@@ -464,13 +464,11 @@ func _start_storm() -> void:
 		_soft_camera()
 		game.move_storm(hi)
 		_advance())
-	# Land kräftig, offenes Meer blass: So sind die Inseln auf einen Blick zu sehen.
-	view.set_targets("hex", ids, color_of(p), ids.filter(func(hi): return not game.board.hexes[hi].land))
 	_pick_islands = _storm_islands(ids)
 	hud.set_hints(_kind(), "A: wählen · LB/RB: nächste Insel · +: Pause")
 	# Start auf dem nächsten Land neben dem jetzigen Sturm, nie auf der eigenen Heimatinsel.
 	var home := int(game.players[p].home)
-	_select_storm(_nearest(ids.filter(func(hi): return game.board.hexes[hi].land and int(game.board.hexes[hi].island) != home), game.board.hexes[game.storm_hex].pos))
+	_select_storm(_nearest(ids.filter(func(hi): return int(game.board.hexes[hi].island) != home), game.board.hexes[game.storm_hex].pos))
 
 
 ## Wählbare Felder je Insel, im Uhrzeigersinn um die Kartenmitte, die Hauptinsel zuerst.
@@ -517,23 +515,13 @@ func _select_storm(hi: int) -> void:
 	view.set_selected(hi)
 
 
-## Schultertasten in der Sturmwahl: zur nächsten Insel (Mitte), vom Meer aus zuerst zur nächstgelegenen.
+## Schultertasten in der Sturmwahl: zur nächsten Insel (Mitte).
 func _jump_island(step: int) -> void:
 	var at := -1
 	for i in _pick_islands.size():
 		if _pick_islands[i].has(_sel):
 			at = i
-	if at < 0:
-		var land: Array = []
-		for list in _pick_islands:
-			land.append_array(list)
-		_select_storm(_nearest(land, game.board.hexes[_sel].pos))
-	else:
-		_to_island(wrapi(at + step, 0, _pick_islands.size()))
-
-
-func _to_island(i: int) -> void:
-	var list: Array = _pick_islands[i]
+	var list: Array = _pick_islands[wrapi(at + step, 0, _pick_islands.size())]
 	_select_storm(_nearest(list, _island_center(int(game.board.hexes[list[0]].island))))
 
 
@@ -761,7 +749,7 @@ func _pick_input(cmd: StringName, device: int) -> void:
 		var vec := InputRouter.nav_vector(device, cmd)
 		var edge: bool = _sel >= 0 and view.step_selection(_pick_kind, _pick_ids, _sel, vec) == _sel
 		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, vec)
-		if edge and _pick_islands.is_empty():  # Beim Sturm hängen alle Felder zusammen (siehe Test).
+		if edge:
 			_sel = lost_target(view, _pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
 		_pick_note()
@@ -964,6 +952,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
+		"provisioned":
+			Audio.play("bonus")
 		"bank_trade":
 			Audio.play_trade()
 			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])

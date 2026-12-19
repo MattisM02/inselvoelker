@@ -90,7 +90,7 @@ class Ship:
 	var size := 1.0
 	## Abstand von der Modellmitte zur Rumpfmitte (Bug länger als Heck); pos ist die Rumpfmitte.
 	var nose := 0.0725
-	## Platz voraus bis zu einem anderen Schiff oder zum Sturm.
+	## Platz voraus bis zu einem anderen Schiff.
 	var clear := INF
 	var pace := 1.0
 	var beat := 0.0
@@ -445,8 +445,8 @@ func _drive(s: Ship) -> void:
 			s.off = (s.pos - next.at(s.s)).dot(_side(next.dir(s.s)))
 			t = next
 			s.docked = true
-		if (_blocked(s) and not _wanted(s)) or s.clear < 0.25:
-			s.stay = 0.5  # Sturm auf dem Seeweg oder Ausfahrt versperrt: im Hafen warten
+		if s.clear < 0.25:
+			s.stay = 0.5  # Ausfahrt versperrt: im Hafen warten
 			return
 		s.docked = false
 		s.skip = 0.05
@@ -463,9 +463,6 @@ func _drive(s: Ship) -> void:
 		return
 	var brake := BRAKE * 0.6 * s.haste * s.haste
 	var want := minf(t.limit(s.s + s.v * 0.15) * s.pace, minf(sqrt(2.0 * brake * dock), dock * 1.2 * s.haste + 0.008))
-	if _blocked(s) and s.gone < 1.6:
-		# Sturm, aber der Steg wird gebraucht: vor dem Hafen warten.
-		want = minf(want, sqrt(2.0 * brake * maxf(1.5 - s.gone, 0.0)))
 	want = minf(want, sqrt(2.0 * brake * maxf(_gate(s, dock), 0.0)))
 	want = minf(want, sqrt(2.0 * brake * maxf(s.clear - 0.06, 0.0)))
 	# Zeigt der Bug noch woandershin, erst langsam herumdrehen.
@@ -523,7 +520,7 @@ func _gate(s: Ship, dock: float) -> float:
 		for o: Ship in ships + guests:
 			# Wer näher davor wartet, ist zuerst dran.
 			if o != s and o.track != null and o.port != port and o.pos.distance_to(s.pos) < 3.0 and o.track.next_port(o.s + o.skip) == port \
-					and o.track.to_dock(o.s + o.skip) < dock - 0.01 and not _blocked(o):
+					and o.track.to_dock(o.s + o.skip) < dock - 0.01:
 				return dock - line if dock > line - 0.1 else INF
 		free_port(s)
 		held[port] = s
@@ -566,14 +563,6 @@ func _holder(port: int, s: Ship) -> Ship:
 	return null
 
 
-## Wartet ein Schiff, das fahren darf, auf den Steg, an dem s liegt?
-func _wanted(s: Ship) -> bool:
-	for o: Ship in ships + guests:
-		if o != s and o.track != null and not o.docked and o.pos.distance_to(s.pos) < 2.5 and o.track.next_port(o.s + o.skip) == s.port and not _blocked(o):
-			return true
-	return false
-
-
 func free_port(s: Ship) -> void:
 	if s.port >= 0 and held.get(s.port) == s:
 		held.erase(s.port)
@@ -601,10 +590,6 @@ func _steer(s: Ship, dir: Vector2) -> void:
 				s.yaw = yaw
 				s.spin = 0.0
 				return
-
-
-func _blocked(s: Ship) -> bool:
-	return s.island >= 0 and _game.route_blocked(s.player, s.island)
 
 
 ## Blick voraus: Platz bis zum nächsten Schiff auf dem eigenen Weg, ausweichen oder warten.
@@ -636,15 +621,6 @@ func _look_out(s: Ship) -> void:
 					break
 	if not _wet(s, s.off_to):
 		s.off_to = 0.0
-	if _blocked(s) and not s.docked:
-		# Sturm auf dem Seeweg: weiter zum nächsten Hafen, aber nicht in den Sturm hinein.
-		var storm: Vector2 = _game.board.hexes[_game.storm_hex].pos
-		var d := 0.2
-		while d < minf(LOOK + 0.4, t.to_dock(s.s)):
-			if t.at(s.s + d).distance_to(storm) < 1.1 and s.pos.distance_to(storm) > 1.0:
-				best = minf(best, d - 0.2)
-				break
-			d += 0.2
 	if (s.docked and s.stay > 0.6) or s.v > 0.1:
 		s.stuck = maxf(0.0, s.stuck - 0.3)
 	elif best < 0.25 and s.hit == 0.0 and (s.by == null or s.by.track != s.track):

@@ -22,7 +22,6 @@ const DIR := Vector3(0, 1.0, 0.02)
 const LINE_Y := BoardView.SEA_H + 0.06
 const HALF := 0.3  # halbe Breite des Bandes (Platz für die dickste Linie)
 const DASH_SPEED := 0.55
-const STORM_RED := Color("#c8452f")
 
 var s  # a_screen.gd
 ## Wählbare Häfen: {v, island, kind: "route" | "cross", from}
@@ -199,10 +198,6 @@ func ships_on(island: int) -> int:
 	return int(routes[island].ships) if routes.has(island) else 0
 
 
-func stormy(t: Dictionary) -> bool:
-	return t.kind == "route" and s.game.route_blocked(_me(), int(t.island))
-
-
 func free_ships() -> int:
 	return int(s.game.players[_me()].ships_free)
 
@@ -288,7 +283,7 @@ func _process(delta: float) -> void:
 	for key in _lines:
 		var line: MeshInstance3D = _lines[key]
 		line.visible = marks.modulate.a > 0.0
-		line.material_override.set_shader_parameter("travel", 0.0 if line.get_meta("still") else _travel)
+		line.material_override.set_shader_parameter("travel", _travel)
 	_move_trip(delta)
 
 
@@ -341,18 +336,16 @@ func _sync_lines() -> void:
 		var m: ShaderMaterial = _lines[key].material_override
 		var chosen := int(t.v) == sel
 		var route: bool = t.kind == "route"
-		var storm := stormy(t)
-		var c: Color = STORM_RED if storm else (color() if chosen or route else UITheme.PARCHMENT)
-		c.a = 1.0 if chosen else (0.75 if storm else (0.85 if route else 0.75))
+		var c: Color = color() if chosen or route else UITheme.PARCHMENT
+		c.a = 1.0 if chosen else (0.85 if route else 0.75)
 		m.render_priority = -2 if chosen else -3  # beide unter dem Nebel (-1)
 		m.set_shader_parameter("tint", c)
 		m.set_shader_parameter("radius", (3.6 if chosen else 1.9) * unit)
 		m.set_shader_parameter("rim", (1.6 if chosen else 0.9) * unit)
 		m.set_shader_parameter("period", (28.0 if chosen else 22.0) * unit)
-		m.set_shader_parameter("dash", 0.0 if route and not storm else 1.0)
+		m.set_shader_parameter("dash", 0.0 if route else 1.0)
 		m.set_shader_parameter("shine_tint", UITheme.WOOD if c.get_luminance() > 0.6 else UITheme.PARCHMENT)
-		m.set_shader_parameter("shine", 1.0 if route and chosen and not storm else 0.0)
-		_lines[key].set_meta("still", storm)
+		m.set_shader_parameter("shine", 1.0 if route and chosen else 0.0)
 
 
 ## Flaches Band entlang des Schiffswegs; im Nebel durchsichtig, damit der Bogen um verdecktes Land nichts verrät.

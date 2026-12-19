@@ -91,17 +91,13 @@ func _run() -> void:
 	_press(&"accept")
 	await _wait(4.5)
 	await _shot("7_zwei_seewege")
-	# Sturm auf einem Seeweg, nichts mehr möglich.
-	for island in pl.routes:
-		for hi in pl.routes[island].line:
-			if not g.board.hexes[hi].land:
-				g.storm_hex = hi
+	# Nichts mehr möglich.
 	pl.ships_free = 0
 	pl.stock = [1, 0, 0, 2, 0, 1, 0, 0, 0, 0]
 	_screen._refresh()
 	_screen.seamap.rebuild()
 	await _wait(1.2)
-	await _shot("8_sturm_nichts_moeglich")
+	await _shot("8_nichts_moeglich")
 	_press(&"back")
 	await _wait(1.2)
 	_press(&"back")

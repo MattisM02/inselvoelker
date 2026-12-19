@@ -61,7 +61,7 @@ func work_hexes() -> Array:
 func work_slots(hi: int) -> Array:
 	var out: Array = []
 	for i in s.game.slots[hi].size():
-		if s.game.can_build_workshop(_p(), hi, i, 0 if not s.game.workshop_universal() else -1):
+		if s.game.can_build_workshop(_p(), hi, i):
 			out.append(i)
 	return out
 
@@ -308,7 +308,9 @@ func choose(item: Dictionary) -> void:
 		"work":
 			s.pick_board("hex", spots, "Wähle ein Feld für die Werkstatt.", func(hi: int):
 				s.pick_slot(hi, work_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.workshop(g.board.hex_res(hi), 1, s.color_of(p)),
-					func(i: int): _build_workshop(hi, i), back), back, field_info(id, spots))
+					func(i: int):
+						g.build_workshop(p, hi, i)
+						_done(), back), back, field_info(id, spots))
 		"upgrade":
 			s.pick_board("hex", spots, "Wähle ein Feld mit einem Gebäude zum Ausbauen.", func(hi: int):
 				s.pick_slot(hi, upgrade_slots(hi), "Wähle das Gebäude.", func(i: int):
@@ -337,25 +339,3 @@ func choose(item: Dictionary) -> void:
 		"monument":
 			g.build_monument(p)
 			_done()
-
-
-## Stellt jede Werkstatt alles her, wird sofort gebaut; sonst folgt die Wahl der Ware.
-func _build_workshop(hi: int, slot: int) -> void:
-	if s.game.workshop_universal():
-		s.game.build_workshop(_p(), hi, slot)
-		_done()
-	else:
-		_choose_ware(hi, slot)
-
-
-## Nur ohne die Regel „jede Werkstatt stellt alles her“: die fünf Werkstätten stehen kurz statt der Aktionen in der Leiste.
-func _choose_ware(hi: int, slot: int) -> void:
-	var g: AGame = s.game
-	var p := _p()
-	var list: Array = []
-	for raw in AGame.RAW:
-		list.append({"id": str(raw), "text": AGame.WORKSHOP_NAMES[raw], "picture": Bar.picture(_people(), "work_%d_1" % raw), "enabled": true,
-			"reason": "+1 durch kurze Wege" if g.board.hex_res(hi) == raw and g.prod_count(p, hi) > 0 else ""})
-	s.open_choice(list, func(item: Dictionary):
-		g.build_workshop(p, hi, slot, int(item.id))
-		_done(), s.show_main, str(g.board.hex_res(hi)))
