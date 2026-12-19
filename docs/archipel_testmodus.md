@@ -53,6 +53,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Seewege führen immer nach Hause.** Die Überfahrt darf von jedem eigenen Hafen starten (Inselhüpfen), das Schiff bleibt danach auf dem neuen Seeweg.
 - **Nur der erste Hafen bringt ein Schiff mit.**
 - **Nebel für alle gleich:** Was ein Spieler aufdeckt, sehen alle (ein Bildschirm). Ein Hafen deckt alles in seiner Reichweite auf. Wer eine Insel entdeckt, bekommt 1 Rohstoff.
+- **Sturm überallhin (Mattis 19.12.2026):** Bei einer 7 darf der Sturm auf jedes Feld ohne Nebel, auch auf alle Heimatinseln samt der eigenen und aufs Meer, nur nicht auf sein jetziges Feld (`storm_range` in `data/archipel.json`: 0 = überall, sonst größte Entfernung). Alle Heimatinseln sind von Anfang an aufgedeckt, die Auswahl verrät also nichts. LB/RB springen von Insel zu Insel. Computer nehmen ertragreiche Felder der Gegner, vorrangig des Führenden; wer schon im Sturm steht, zählt halb; nie freiwillig das eigene Feld.
 - **Handelsposten** stehen nicht auf einer Ecke, sondern gelten für die ganze fremde Heimatinsel; ihr Ertrag geht direkt ins Lager.
 - **Lagergrenze 12 je Sorte** statt 12 insgesamt (die Monumente brauchen mehr).
 - **Fleiß** gibt den Rohstoff, von dem man am wenigsten hat.
@@ -94,6 +95,23 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Je Partie im Schnitt 7 Seewege, 5 Handelsposten, 35 Produktionsgebäude, 11 Werkstätten (vorher 17, weil jede alles herstellt), 2 Ausbauten, 89 Herstellungen von Hand.
 - **Monument-Kosten angeglichen**, weil Werkstätten für alles Völkern mit wenigen Warenarten mehr nützen: Bergfried Stufe 3 Quader 10 → 12, Baumhalle Stufe 3 Bretter 10 → 12, Leuchtturm Stufe 3 Quader 9 → 7. Mehr als 12 je Ware geht nicht (Lagergrenze).
 - Zu zweit und zu dritt enden die Partien ebenfalls, die Völker sind dort aber noch ungleich (nicht abgestimmt).
+
+## Sturm überallhin: Simulation vorher/nachher (19.12.2026, Seed 1)
+
+| | 4 Spieler, 400 Partien | 3 Spieler, 60 | 2 Spieler, 60 |
+| --- | --- | --- | --- |
+| Siege Handelsliga | 20,5 → 23,8 % | 13,3 → 11,7 % | 35,0 → 33,3 % |
+| Siege Bergvolk | 29,8 → 22,5 % | 40,0 → 38,3 % | 26,7 → 26,7 % |
+| Siege Waldläufer | 31,5 → 31,0 % | 26,7 → 28,3 % | 31,7 → 33,3 % |
+| Siege Seefahrerbund | 18,3 → 22,8 % | 20,0 → 21,7 % | 6,7 → 6,7 % |
+| Runden im Schnitt | 22,3 → 23,0 | 31,3 → 32,1 | 50,0 → 51,5 |
+| Sackgassen | 0 → 0 | 0 → 0 | 0 → 0 |
+| Sturm geht auf eine Heimatinsel | 14 → 64 % | 15 → 56 % | 9 → 46 % |
+| Heimatinsel am Stück im Sturm, Schnitt | 13,1 → 6,1 Züge | 13,6 → 6,2 | 8,6 → 7,6 |
+| … 95 % der Fälle höchstens | 39 → 17 Züge | 41 → 17 | 27 → 21 |
+| … längster Fall | 74 → 64 Züge | 61 → 41 | 31 → 47 |
+
+Gesperrt ist immer nur das eine Feld unter dem Sturm, nicht die ganze Insel; dasselbe Heimatfeld lag höchstens 42 Züge am Stück im Sturm (vorher 44). Gezählt sind Züge aller Spieler.
 
 ## Offen
 
