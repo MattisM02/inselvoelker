@@ -49,6 +49,9 @@ var _list_note: Label
 var _help: PanelContainer
 ## „Bewegung reduzieren“: keine fliegenden Karten.
 var reduced := false
+var _trader: PanelContainer
+## Spieler, den das Band nennt, und die genannten Tausche (-1 = keine Zahl im Text).
+var _trader_for := [-1, -1]
 var _badges: Array = []
 var _window: Control
 var _offer_layer: Control
@@ -402,6 +405,10 @@ func set_top(text: String) -> void:
 
 func toast(text: String, seconds := 2.6) -> void:
 	_toast_label.text = text
+	# Unter dem Band des Händlers, solange es steht.
+	var top := float(TOP) + (74.0 if is_instance_valid(_trader) and not _trader.is_queued_for_deletion() else 0.0)
+	_toast.offset_bottom += top - _toast.offset_top
+	_toast.offset_top = top
 	_toast_left = seconds
 	_toast.modulate.a = 1.0
 
@@ -433,6 +440,58 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 
 
 # ---------------------------------------------------------------- Handel
+
+## Ereignisband des Fahrenden Händlers: helles Band wie im klassischen Spiel, mit seinem Gesicht und orangem Rand.
+func show_trader(text: String, seconds: float, player: int, trades := -1) -> void:
+	_drop_trader()
+	_trader_for = [player, trades]
+	_trader = PanelContainer.new()
+	_trader.name = "HaendlerBand"
+	_trader.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trader.add_theme_stylebox_override("panel", UITheme.frame_box(TraderSign.ORANGE, TraderSign.CREAM, 4, 14, Vector2(18, 6)))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	_trader.add_child(row)
+	row.add_child(TraderSign.face(54.0))
+	var l := UITheme.label(text, "body", UITheme.INK)
+	l.add_theme_font_override("font", UITheme.font_bold())
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	l.custom_minimum_size.x = 520
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.fit_text(l, UITheme.fs(24), 14)
+	row.add_child(l)
+	add_child(_trader)
+	_trader.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_trader.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_trader.offset_left = 0
+	_trader.offset_right = 0
+	_trader.offset_top = TOP
+	_trader.offset_bottom = TOP
+	_toast.modulate.a = 0.0
+	_toast_left = 0.0
+	var band := _trader
+	var tw := band.create_tween()
+	if not reduced:
+		band.modulate.a = 0.0
+		tw.tween_property(band, "modulate:a", 1.0, 0.2)
+	tw.tween_interval(seconds)
+	tw.tween_property(band, "modulate:a", 0.0, 0.0 if reduced else 0.3)
+	tw.tween_callback(band.queue_free)
+
+
+## Nimmt das Band sofort weg, wenn es nicht mehr stimmt: anderer Spieler am Zug oder schon getauscht.
+func check_trader(current: int, left: int) -> void:
+	if _trader_for[0] != current or (_trader_for[1] >= 0 and _trader_for[1] != left):
+		_drop_trader()
+
+
+func _drop_trader() -> void:
+	if is_instance_valid(_trader):
+		_trader.queue_free()
+	_trader = null
+
+
 
 ## Handelsfenster unten rechts wie im klassischen Spiel; das Brett bleibt links und oben frei.
 func show_window(w: Control) -> void:

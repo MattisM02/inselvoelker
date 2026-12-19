@@ -282,6 +282,9 @@ func _run() -> void:
 		s.game.merchant_left = 2
 		s.game.players[me].stock[0] = 5
 		s.show_main()
+		s._refresh()
+		ok(s.merchant.player == me and s.merchant._stall != null, "Händler liegt beim Spieler am Zug")
+		ok(Array(s.merchant._path).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		ok(s.hud._badges.any(func(b): return b.visible and b.text == "2:1 ×2"), "Abzeichen am Knopf „Handeln“")
 		s._do_action("trade")
 		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
@@ -293,7 +296,27 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		# Ereignisband: bleibt, solange es stimmt, und geht beim Tausch oder Zugwechsel sofort.
+		s.game.merchant_left = 2
+		s._on_event("merchant", {"player": me, "trades": 2})
+		s._refresh()
+		ok(s.hud._trader != null, "Band des Händlers steht")
+		s.game.merchant_left = 1
+		s._refresh()
+		ok(s.hud._trader == null, "Band geht, wenn die Zahl der Tausche nicht mehr stimmt")
+		s.game.current = (me + 1) % 4
+		s._on_event("merchant", {"player": s.game.current, "trades": 1})
+		s._refresh()
+		ok(s.hud._trader != null, "Band nennt den Computer am Zug")
+		s.game.current = me
+		s._refresh()
+		ok(s.hud._trader == null, "Band mit altem Namen bleibt beim Zugwechsel nicht stehen")
 		s.game.merchant_left = 0
+		s._refresh()
+		ok(s.merchant._leaving, "Ohne Tausche fährt der Händler ab")
+		for k in 4:
+			s.merchant._process(2.0)
+		ok(s.merchant.player == -1 and s.merchant._ship == null, "Händler ist weg")
 		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
 		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		for k in range(1, 4):
