@@ -899,9 +899,21 @@ func test_build_after_trade() -> void:
 	# Bankhandel über die Oberfläche: Erz abgeben, Getreide bekommen.
 	gs._on_main_choice("trade_menu")
 	eq(gs._widget.target, TradePanel.BANK, "Bank gewählt, wenn ein Tausch möglich ist")
+	# Ohne Auswahl bleibt die Zeile unter den Karten leer, für jeden Partner, und A schickt nichts ab.
+	var w = gs._widget
+	await frames(2)
+	var empty_rect: Rect2 = w._offer_btn.get_global_rect()
+	for k in w._ids().size():
+		eq([w._info.text, w.can_offer()], ["", false], "keine Aufforderung ohne Auswahl (Partner %d)" % w.target)
+		press(&"rb")
+	press(&"accept")
+	eq([w._info.text, gs._widget == w], ["", true], "A ohne Auswahl: Fenster bleibt, kein Text")
 	for k in 3:
 		press(&"right")
 	press(&"up")
+	await frames(2)
+	check(w._info.text.begins_with("Du gibst"), "mit Auswahl steht die Zusammenfassung da: " + w._info.text)
+	eq(w._offer_btn.get_global_rect(), empty_rect, "Knopf springt nicht, wenn die Zeile sich füllt")
 	eq(gs._widget.give()[give_res], rate, "Gib-Menge passt sich dem Kurs an")
 	press(&"accept")
 	await frames(2)

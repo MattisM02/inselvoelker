@@ -79,6 +79,7 @@ func _classic() -> void:
 	gs._advance()
 	await _frames(60)
 	gs._on_main_choice("trade_menu")
+	await _shot("klassisch_0_leer")
 	await _press([&"right", &"right", &"right", &"up"])
 	await _shot("klassisch_1_bank")
 	await _press([&"rb", &"left", &"left", &"left", &"left", &"left", &"left", &"up"])

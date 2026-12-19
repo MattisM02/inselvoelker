@@ -856,8 +856,6 @@ Gegenvorschlag,Counteroffer
 ✗ lehnt ab,✗ declines
 %s schlägt vor: Du gibst,%s suggests: you give
 und bekommst,and get
-"Wähle, was du möchtest und was du dafür gibst.",Choose what you want and what you give for it.
-Was möchtest du dafür?,What do you want for it?
 Du musst auch etwas geben.,You have to give something too.
 ✗ %s kann das nicht bezahlen.,✗ %s cannot pay for this.
 Schon abgelehnt – ändere dein Angebot.,Already declined – change your offer.
@@ -932,8 +930,6 @@ Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag.,A city repl
 Dir fehlt ein Rohstoff? Tausche mit der Bank oder mit Mitspielern.,Missing a resource? Trade with the bank or with other players.
 kommt in Lektion 2,comes in lesson 2
 Die Bank nimmt %d gleiche Karten für 1. Häfen sind günstiger.,The bank takes %d cards of a kind for 1. Harbors are cheaper.
-"Wähle, was du übrig hast.",Choose what you can spare.
-"Und wähle, was du dafür bekommst.",And choose what you get for it.
 Links/Rechts: Rohstoff · A: bestätigen · B: zurück · +: Pause,Left/Right: resource · A: confirm · B: back · +: Pause
 Deine Volksfähigkeit %s: %s. Alle %d Züge bereit.,Your people's ability %s: %s. Ready every %d turns.
 kommt später dran,comes later
@@ -1181,7 +1177,6 @@ noch %d,%d left
 %s schlägt vor: Du gibst %s und bekommst %s.,%s suggests: you give %s and get %s.
 Du gibst %s und bekommst %s.,You give %s and get %s.
 ✗ Dafür hast du von keiner Karte genug.,✗ You do not have enough of any card for that.
-"Wähle, was du bekommen möchtest.",Pick what you want to get.
 Mehr %s hat %s nicht.,No more %s: that is all %s has.
 Kein %s bei %s.,No %s: %s has none.
 Waren gibt es nur bei Mitspielern.,Only other players trade goods.
