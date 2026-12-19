@@ -1,11 +1,12 @@
 extends Node3D
 ## Alles, was der Archipel-Modus zusätzlich auf der Karte zeigt: Gebäude in den Bauplätzen, Häfen,
-## pendelnde Schiffe, Handelsposten, Monumente, Bauplatz-Sockel der Feld-Ansicht und Nebelwolken.
+## pendelnde Schiffe, Handelsposten, Monumente, Bauplatz-Sockel der Feld-Ansicht und die Nebelbank (a_fog.gd).
 ## Steht neben der Brett-Ansicht (board_view.gd) in derselben Welt.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const AFog = preload("res://scripts/archipel/a_fog.gd")
 
 ## Abstand der sechs äußeren Bauplätze von der Feldmitte und Lage des mittleren Platzes.
 const SLOT_R := 0.6
@@ -24,8 +25,9 @@ var _pads_hex := -1
 var _ghost: Node3D
 var _ghost_base := Vector3.ZERO
 var _ring: MeshInstance3D
-var _fog: MultiMeshInstance3D
-var _fog_key := ""
+var fog: AFog
+## Brett-Ansicht: unter ihren Würfeln weicht der Nebel zurück.
+var view: BoardView
 var _time := 0.0
 var reduced := false
 
@@ -33,6 +35,9 @@ var reduced := false
 func setup(g: AGame, colors: Array) -> void:
 	_game = g
 	_colors = colors
+	fog = AFog.new()
+	fog.setup(g.board)
+	add_child(fog)
 
 
 ## Mitte eines Bauplatzes in der Welt.
@@ -145,7 +150,7 @@ func sync() -> void:
 				node.scale = target * 0.2
 				create_tween().tween_property(node, "scale", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_sync_ships()
-	_sync_fog()
+	fog.sync(_game.visible)
 
 
 func _sync_ships() -> void:
@@ -188,6 +193,9 @@ func _sync_ships() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if fog != null:
+		fog.reduced = reduced
+		fog.advance(delta, view.dice_spot() if view != null else Vector4.ZERO)
 	_move_ships()
 	if _ghost != null:
 		_ghost.position = _ghost_base + Vector3(0, 0.05 + (0.0 if reduced else sin(_time * 3.0) * 0.025), 0)
@@ -214,62 +222,6 @@ func _move_ships() -> void:
 		node.position = pos + Vector3(0, sin(_time * 1.6 + float(s.phase) * 6.0) * 0.012, 0)
 		var dir := (a - b) if back else (b - a)
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z), 0.08)
-
-
-## Nebel: eine Wolke über jedem noch verdeckten Feld (ein einziges Netz für alle).
-func _sync_fog() -> void:
-	var g := _game
-	# Wolken nur über verdecktem Land und dem Wasser direkt daneben; die offene See bleibt frei.
-	var cover := {}
-	for hi in g.board.hexes.size():
-		if g.board.hexes[hi].land and not g.visible.has(hi):
-			for h2 in g.board.hexes_within(hi, 1):
-				if not g.visible.has(h2):
-					cover[h2] = true
-	var hidden: Array = cover.keys()
-	hidden.sort()
-	var key := str(hidden.size())
-	if key == _fog_key:
-		return
-	_fog_key = key
-	if _fog != null:
-		_fog.queue_free()
-		_fog = null
-	if hidden.is_empty():
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var sphere := SphereMesh.new()
-	sphere.radial_segments = 7
-	sphere.rings = 4
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	var st := SurfaceTool.new()
-	st.create_from(sphere, 0)
-	st.deindex()
-	st.generate_normals()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = st.commit()
-	mm.instance_count = hidden.size() * 2
-	var n := 0
-	for hi in hidden:
-		var p: Vector2 = g.board.hexes[hi].pos
-		for k in 2:
-			var size := Vector3(rng.randf_range(0.75, 1.05), rng.randf_range(0.2, 0.32), rng.randf_range(0.7, 0.95))
-			var off := Vector3(rng.randf_range(-0.35, 0.35), 0.55 + 0.12 * k + rng.randf() * 0.08, rng.randf_range(-0.3, 0.3))
-			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(size)
-			mm.set_instance_transform(n, Transform3D(basis, Vector3(p.x, 0, p.y) + off))
-			n += 1
-	_fog = MultiMeshInstance3D.new()
-	_fog.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.86, 0.88, 0.9, 0.94)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 1.0
-	_fog.material_override = m
-	_fog.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_fog)
 
 
 ## Feld-Ansicht: zeigt die sieben Bauplätze eines Felds als Sockel (hi = -1 blendet sie aus).
