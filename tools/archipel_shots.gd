@@ -4,6 +4,7 @@ extends Node
 ## Startet das echte Spiel (Hauptmenü, Neues Spiel, Lobby) und lässt Computer eine Weile spielen.
 
 const I18n = preload("res://scripts/core/i18n.gd")
+const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 
 var _out := "entwuerfe/archipel_1812"
@@ -106,6 +107,16 @@ func _run() -> void:
 	await _play_rounds(screen, 12)
 	await _frames(30)
 	await _shot("05_runde_12")
+	# Tafel „Seit deinem Zug“ (dieselbe wie im klassischen Spiel) mit dem, was seit dem letzten Zugende geschah.
+	for p in screen._since:
+		var data: Dictionary = screen._since[p].board(screen.game)
+		if not data.is_empty():
+			screen.hud.base.show_summary(data, "keyboard", AHud.good_icon)
+			await _frames(60)
+			await _shot("19_seit_deinem_zug")
+			screen.hud.base.hide_summary()
+			await _frames(5)
+		break
 	_press(&"lb")
 	_press(&"lb")
 	_press(&"lb")

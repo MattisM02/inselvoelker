@@ -25,6 +25,7 @@ const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const ALog = preload("res://scripts/archipel/a_log.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/view/fx.gd")
@@ -104,6 +105,8 @@ var _throwing: Array = []
 var _victory: Control
 ## Für die Siegtafel: wie oft jede Summe fiel und wie viele Güter jeder Spieler bekam.
 var _stats := {"rolls": [], "gained": []}
+## „Seit deinem Zug“: Merkliste je Mensch am Tisch (ARecap), wie im klassischen Spiel.
+var _since := {}
 var builder: ABuild
 ## Aktionsleiste des Zugs; _bar_last ist die zuletzt gewählte Kachel dieses Zugs.
 var bar: AActionBar
@@ -234,6 +237,10 @@ func _begin() -> void:
 	_stats.gained.resize(seats.size())
 	_stats.gained.fill(0)
 	hud.base.add_log(tr("Zug %d: %s") % [game.turn, player_name(game.current)], game.current, game.turn, "turn")
+	for p in seats.size():
+		if not is_bot(p):
+			_since[p] = ARecap.new()
+			_since[p].begin(game, p)
 	builder = ABuild.new(self)
 	bar = AActionBar.new()
 	hud.add_under_bar(bar)
@@ -423,6 +430,29 @@ func _start_roll() -> void:
 		if not instant() and _humans() > 1:
 			_cover()
 			return
+		if _show_since(p):
+			return
+	_await_roll()
+
+
+## Vor dem eigenen Wurf: Tafel „Seit deinem Zug“, wenn seit dem letzten eigenen Zug etwas passiert ist; true = offen.
+func _show_since(p: int) -> bool:
+	if instant() or not _since.has(p) or _since[p].shown:
+		return false
+	var data: Dictionary = _since[p].board(game)
+	if data.is_empty():
+		return false
+	mode = "summary"
+	hud.base.hide_overlay()
+	hud.set_info("")
+	hud.base.show_summary(data, _kind(), AHud.good_icon)
+	hud.set_hints(_kind(), "A: weiter · +: Pause")
+	return true
+
+
+func _since_done() -> void:
+	_since[game.current].shown = true
+	hud.base.hide_summary()
 	_await_roll()
 
 
@@ -961,6 +991,10 @@ func port_text() -> String:
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
 
 func _on_event(kind: String, d: Dictionary) -> void:
+	for p in _since:
+		_since[p].note(kind, d, game)
+	if kind == "turn_ended" and _since.has(int(d.player)):
+		_since[int(d.player)].begin(game, int(d.player))
 	if kind == "rolled":
 		_stats.rolls[clampi(int(d.sum), 0, 12)] += 1
 	elif kind == "yield":
@@ -1288,8 +1322,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	match mode:
 		"cover":
-			if cmd == &"accept":
+			if cmd == &"accept" and not _show_since(game.current):
 				_await_roll()
+		"summary":
+			if cmd == &"accept" or cmd == &"back":
+				_since_done()
 		"roll":
 			if cmd == &"accept":
 				_throw()
@@ -1381,7 +1418,7 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
-		"roll", "cover":
+		"roll", "cover", "summary":
 			# Würfeln oder bestätigen: ein Klick irgendwo genügt.
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
