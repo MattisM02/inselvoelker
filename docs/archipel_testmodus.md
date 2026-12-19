@@ -21,6 +21,7 @@
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
 | Bilder | `tools/archipel_shots.tscn` (braucht ein Fenster) |
+| Bilder der Werkbank | `tools/werkbank_shots.tscn` (braucht ein Fenster; `--text=130`, `--lang=en`) |
 
 ## So startet man
 
@@ -41,8 +42,11 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Startaufstellung von selbst:** 2 Dörfer und 2 Wege stehen schon, eines davon an der Küste. Es gibt keine Setzrunde.
 - **Mehr Startgebäude:** an jedem Startdorf 3 Gratis-Gebäude statt 1. Mit 1 Gebäude brachte eine ganze Runde oft nichts.
 - **Fehlender Rohstoff getauscht:** Der Handelsliga fehlt Stein, dem Seefahrerbund Lehm (im Konzept umgekehrt). Ohne Lehm lässt sich nichts bauen; die Seefahrer können ihn mit Starthafen und Schiff sofort holen, die Handelsliga konnte das nicht. Jeder startet mit 2 Stück seines fehlenden Rohstoffs.
-- **Werkstätten arbeiten am Zugende** statt nach dem Würfeln: Erst bauen, der Rest wird verarbeitet. Man kann sie anhalten.
-- **Kurze Wege:** Die Werkstatt bekommt 1 Ware mehr, wenn sie im selben Feld wie ein eigenes passendes Produktionsgebäude steht.
+- **Herstellen von Hand (Mattis 19.12.2026):** Werkstätten arbeiten nicht mehr von selbst. Im eigenen Zug stellt der Spieler an der Werkbank Waren her: 2 Rohstoffe werden 1 Ware, ohne Bauaktion, sofort nutzbar (Monument, Ausbau, Schiff). Je Werkstatt und Zug so viele Herstellungen wie ihre Stufe (`workshop_capacity`); nicht genutzte Kraft verfällt.
+- **Jede Werkstatt stellt jede Ware her** (`workshop_universal` in `data/archipel.json`; aus = jede Werkstatt nur die beim Bau gewählte Ware). Die Waren-Wahl beim Bau entfällt, alte Spielstände mit fester Ware laden und werden zu Werkstätten für alles.
+- **Zugabe:** +1 Ware, wenn die Ware zum Feld passt und dort ein eigenes Ertragsgebäude steht; einmal je Werkstatt und Zug.
+- **Werkbank:** ein Fenster für alle eigenen Werkstätten (`scripts/archipel/a_workbench.gd`). Einstieg über den Knopf „Werkbank · n“ in der Aktionsleiste (n = freie Herstellungen, goldene Marke, solange mit dem Vorrat noch etwas geht) oder per Klick auf eine eigene Werkstatt auf der Karte. Links/Rechts wählt die Ware, A stellt her (halten wiederholt, erneutes Drücken kürzt ab), X stellt alles her, was der nächsten Monument-Stufe hilft, Y nimmt die letzte Herstellung zurück (bis zum Verlassen), Hoch/Runter legt eine Werkstatt fest. Unmögliches ist gedimmt und nennt den Grund. Mit „Bewegung reduzieren“ entfallen die Flüge.
+- **Computer** stellen zuerst her, was der nächsten Stufe fehlt, und nutzen vor dem Zugende die übrige Kraft; jede Herstellung erscheint kurz über der Werkstatt.
 - **Ein Lager:** Bezahlt wird immer aus dem Lager zu Hause. Was auf anderen Inseln entsteht, wartet im Hafenlager der Insel (höchstens 6) und kommt mit dem Seeweg (4 je Zug und Schiff).
 - **Seewege führen immer nach Hause.** Die Überfahrt darf von jedem eigenen Hafen starten (Inselhüpfen), das Schiff bleibt danach auf dem neuen Seeweg.
 - **Nur der erste Hafen bringt ein Schiff mit.**
@@ -56,7 +60,6 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Monument-Kosten** sind nach der Simulation angepasst (siehe `data/archipel.json`).
 - **Nebel am Anfang:** Der Starthafen des Seefahrerbunds deckt nur die nahe See auf (3 Felder). Erst gebaute Häfen und Überfahrten zeigen die Ferne.
 - **Handel nur mit dem Vorrat:** Marktplatz, Handelshafen und Händler ändern den Kurs. Handel zwischen Spielern kann der Regelkern, er hat aber noch keine Oberfläche.
-- **Werkstätten anhalten** können bisher nur die Computer; Menschen haben dafür noch keinen Knopf.
 - **Ein Spielstand** für den Testmodus (eigener Ordner), gespeichert wird zu jedem Zugbeginn und über das Pausemenü. Beim Fortsetzen spielen alle Menschen an dem Gerät, das geladen hat.
 - **Siegtafel** ist einfach (Sieger und Monument); die Siegfeier davor ist die des heutigen Spiels.
 - **Würfeln und Ertrag** haben eine eigene, schlichte Anzeige (Marken fliegen zur Spielertafel), nicht die Ertragsfolge des heutigen Spiels.
@@ -92,6 +95,6 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Abstimmung für 2 und 3 Spieler.
 - Die Computer bauen wenig aus (3 Ausbauten je Partie) und selten neue Dörfer über Land.
 - Bergvolk und Seefahrerbund gewinnen etwas seltener als Handelsliga und Waldläufer (19–20 % gegen 30 %).
-- Handel zwischen Spielern und das Anhalten von Werkstätten brauchen noch eine Oberfläche.
+- Handel zwischen Spielern braucht noch eine Oberfläche.
 - Die Lobby zeigt beim Volk noch die Vorteile des heutigen Spiels, nicht die des Archipels.
 - Spieldauer mit Menschen ist noch nicht gemessen (Ziel 50–70 Minuten); die Computer brauchen etwa 22 Runden.
