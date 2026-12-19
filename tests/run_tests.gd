@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/run_tests.gd
 ## Exit-Code 0 = alles bestanden, 1 = mindestens ein Fehler.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
@@ -80,7 +81,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -2042,6 +2043,26 @@ func test_settings() -> void:
 		check(Game.load_config("res://data/balance.json", b[0]).size() > 0, "Brettgröße %s in balance.json" % b[0])
 
 
+## Spielgeschwindigkeit: ein Faktor für alle Dauern; Texte gedeckelt, Lesezeiten nie kürzer als bei „Normal“.
+func test_tempo() -> void:
+	eq(Settings.BOT_SPEEDS.map(func(x): return x[0]), Tempo.SCALES.keys(), "je Stufe ein Faktor")
+	var last := INF
+	for sp in Settings.BOT_SPEEDS:
+		Settings.apply_speed({"bot_speed": sp[0]})
+		check(Tempo.scale() < last, "%s ist kürzer als die Stufe davor" % sp[0])
+		last = Tempo.scale()
+		check(is_equal_approx(Tempo.rate() * Tempo.scale(), 1.0), "rate ist der Kehrwert")
+		check(Tempo.read_scale() >= 1.0, "%s kürzt keine Lesezeit" % sp[0])
+		check(Tempo.text_rate() <= Tempo.TEXT_RATE_MAX, "%s: Texte bleiben lesbar" % sp[0])
+	Settings.apply_speed({"bot_speed": "slow"})
+	check(Tempo.read_scale() > 1.0, "langsam verlängert die Lesezeit")
+	Tempo.catch_up = true
+	eq(Tempo.scale(), float(Tempo.SCALES.very_fast), "Gast im Rückstand holt im schnellsten Tempo auf")
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": "turbo"})
+	eq([Tempo.stage, Tempo.scale()], ["normal", 1.0], "Unsinn wird Normal = wie bisher")
+
+
 func test_options_list() -> void:
 	var o = OptionsList.new()
 	o.save_path = ""
@@ -2076,17 +2097,24 @@ func test_options_list() -> void:
 	o.handle(&"accept")
 	eq(o.values.hold_to_show, true, "A schaltet um")
 	o.handle(&"down")
-	eq(o.current_row(), "yield_table", "siebte Zeile: Ertragstafel")
+	eq(o.current_row(), "bot_speed", "siebte Zeile: Spielgeschwindigkeit")
+	eq(o.value_text("bot_speed"), "⯇ Normal ⯈", "Spielgeschwindigkeit: Standard Normal")
+	o.handle(&"right")
+	eq([o.value_text("bot_speed"), Tempo.stage], ["⯇ Schnell ⯈", "fast"], "Spielgeschwindigkeit wirkt sofort")
+	o.handle(&"left")
+	eq(Tempo.stage, "normal", "und wieder zurück")
+	o.handle(&"down")
+	eq(o.current_row(), "yield_table", "achte Zeile: Ertragstafel")
 	eq(o.value_text("yield_table"), "⯇ nur bei Sturm ⯈", "Ertragstafel: Standard nur bei Sturm")
 	o.handle(&"right")
 	eq(o.value_text("yield_table"), "⯇ nie ⯈", "Ertragstafel: weiter")
 	o.handle(&"left")
-	# Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht in den Optionen.
-	check(not ("board" in o.rows) and not ("bot_speed" in o.rows), "Optionen ohne Brettgröße und Tempo")
+	# Die Brettgröße steht in der Lobby (Mattis 18.12.), nicht in den Optionen.
+	check(not ("board" in o.rows), "Optionen ohne Brettgröße")
 	check(not ("quit" in o.rows) and not ("credits" in o.rows), "ohne Beenden; Mitwirkende nur in den Optionen des Hauptmenüs")
 	o.handle(&"down")
 	eq(o.current_row(), "keys", "nach den Karten: Tastenbelegung")
-	for k in 8:
+	for k in 9:
 		o.handle(&"up")
 	eq(o.current_row(), "back", "Hoch im Kreis bis Zurück")
 	o.handle(&"accept")

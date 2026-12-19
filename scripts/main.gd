@@ -90,6 +90,7 @@ func _ready() -> void:
 		QaAutoplay.redirect_files()
 	Settings.apply_audio(settings)
 	Settings.apply_display(settings)
+	Settings.apply_speed(settings)
 	InputRouter.set_key_bindings(settings.keys)
 	# Sprache: Tests ohne Optionsdatei laufen immer auf Deutsch.
 	I18n.apply(settings.language if settings_path != "" else "de")
@@ -208,6 +209,7 @@ func _show_menu(keep_online := false) -> void:
 	_menu_layer = CanvasLayer.new()
 	add_child(_menu_layer)
 	var menu = MainMenu.new()
+	MainMenu.test_values.speed = settings.bot_speed
 	menu.settings = settings
 	menu.settings_path = settings_path
 	_menu_layer.add_child(menu)
@@ -263,7 +265,7 @@ func _launch_guest() -> void:
 			"cpu": bool(e.get("bot", false)), "name": str(c.game.players[i].player_name)})
 	var opts: Dictionary = {}
 	var given = c.info.get("options", {})
-	for k in ["board", "speed", "hold_to_show"]:
+	for k in ["board", "hold_to_show"]:
 		if given is Dictionary and given.has(k):
 			opts[k] = given[k]
 	opts["open_res"] = bool(c.open_res)
@@ -386,11 +388,12 @@ func _show_lobby() -> void:
 			options["mode"] = "archipel"
 			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
-		settings.bot_speed = str(options.get("speed", settings.bot_speed))
-		if settings_path != "":
-			Settings.save_settings(settings, settings_path)
+		_keep_speed(str(options.get("speed", "")))
 		_start_game(seats, options))
 	lobby.back_requested.connect(func():
+		# Beim Gast zeigt die Lobby die Stufe des Hosts: die eigene bleibt.
+		if _online == null or _online.role != "guest":
+			_keep_speed(lobby.speed)
 		_close_online()
 		_show_menu.call_deferred())
 	lobby.test_requested.connect(func(device: int, people: String):
@@ -398,13 +401,14 @@ func _show_lobby() -> void:
 		v.mode = "bots"
 		v.people = people
 		v.board = lobby.get_options().board
+		v.speed = lobby.speed
 		start_test_game.call_deferred(device, v))
 
 
 ## Schnelles Spiel: echte Partie (wird gespeichert, keine Testhilfen) für ein Gerät gegen 3 Computer
 ## der Stufe Mittel auf dem Standardbrett; Volk zufällig, Name wie zuletzt in der Testpartie.
 func start_quick_game(device: int) -> void:
-	var values := {"mode": "bots", "opponents": QUICK_OPPONENTS, "people": "", "board": "standard",
+	var values := {"mode": "bots", "opponents": QUICK_OPPONENTS, "people": "", "board": "standard", "speed": settings.bot_speed,
 		"name": str(MainMenu.test_values.get("name", ""))}
 	var built: Array = TestSetup.build(device, values)
 	for s in built[0]:
@@ -445,11 +449,21 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 		_launch.call_deferred(seats, options, chosen))
 
 
-## Tempo der Computer: aus der Lobby (bzw. dem Spielstand); fehlt es, die zuletzt gewählte Vorbelegung.
+## In der Lobby gewählte Spielgeschwindigkeit: dieselbe Einstellung wie in den Optionen, dauerhaft gespeichert.
+func _keep_speed(speed: String) -> void:
+	if Settings.speed_index(speed) >= 0:
+		settings.bot_speed = speed
+	Settings.apply_speed(settings)
+	if settings_path != "":
+		Settings.save_settings(settings, settings_path)
+
+
+## Spielgeschwindigkeit für eine neue Partie: options.speed (Lobby, Testpartie) wird zur Einstellung, sonst gilt diese.
 func _with_speed(options: Dictionary) -> Dictionary:
 	var out := options.duplicate()
-	if not out.has("speed"):
-		out["speed"] = str(settings.get("bot_speed", "normal"))
+	if Settings.speed_index(str(out.get("speed", ""))) >= 0:
+		settings["bot_speed"] = str(out.speed)
+	out["speed"] = str(settings.get("bot_speed", "normal"))
 	return out
 
 
@@ -559,6 +573,9 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.fly_in = fly_in == 1
 	var loaded := data.duplicate()
+	# Das Tempo im Spielstand (ältere Versionen) zählt nicht mehr: Es gilt die Einstellung.
+	opts = opts.duplicate()
+	opts.erase("speed")
 	loaded["options"] = _with_speed(opts)
 	_game.start_loaded(seats, loaded, slot)
 

@@ -8,6 +8,8 @@ signal quit_to_menu
 signal rematch_requested
 signal settings_changed(values: Dictionary)
 
+const Tempo = preload("res://scripts/core/tempo.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
@@ -15,6 +17,7 @@ const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
@@ -31,6 +34,8 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
 const YIELD_SECONDS := 1.7
+## Höchstes Wurftempo: Die Würfel bleiben erkennbar.
+const THROW_MAX := 3.6
 const BOT_STEP := 0.55
 const BOT_BUILD := 0.9
 ## Sekunden Siegfeier vor der Siegtafel.
@@ -92,6 +97,8 @@ var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
 var workbench: AWorkbench
+## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
+var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
 var trade: ATrade
@@ -161,8 +168,10 @@ func save_now() -> String:
 
 
 func _begin() -> void:
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	if bot_delay < 0.0:
-		bot_delay = speed_scale()
+		bot_delay = Tempo.scale()
 	vm = AViewModel.new()
 	vm.setup(game)
 	for p in seats.size():
@@ -174,7 +183,7 @@ func _begin() -> void:
 	view.dice_rest = Vector2(get_viewport().get_visible_rect().size.x - 150.0, 150.0)
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
-	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
@@ -197,6 +206,9 @@ func _begin() -> void:
 	_marks = AFieldMarks.new()
 	_marks.to_px = _world_px
 	_canvas.add_child(_marks)
+	seamap = ASeamap.new(self)
+	add_child(seamap)
+	_canvas.add_child(seamap.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
@@ -233,17 +245,6 @@ func _exit_tree() -> void:
 
 func is_bot(p: int) -> bool:
 	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
-
-
-func speed_scale() -> float:
-	match str(options.get("speed", "normal")):
-		"very_fast":
-			return 0.25
-		"fast":
-			return 0.5
-		"slow":
-			return 2.0
-	return 1.0
 
 
 func instant() -> bool:
@@ -400,7 +401,7 @@ func _throw() -> void:
 		_land()
 		return
 	Audio.play_dice_shake()
-	view.throw_dice(_throwing[0], _throwing[1], 1.0 / maxf(0.4, bot_delay) if is_bot(game.current) else 1.0)
+	view.throw_dice(_throwing[0], _throwing[1], minf(Tempo.rate(), THROW_MAX))
 
 
 func _land() -> void:
@@ -413,7 +414,8 @@ func _land() -> void:
 		_advance()
 		return
 	hud.set_hints(_kind(), "A: weiter · LB/RB: Zoom · +: Pause")
-	_after(YIELD_SECONDS * bot_delay, _advance)
+	# Den eigenen Ertrag liest der Mensch: nie kürzer als bei „Normal“.
+	_after(YIELD_SECONDS * (bot_delay if is_bot(game.current) or instant() else Tempo.read_scale()), _advance)
 
 
 func _start_storm() -> void:
@@ -606,6 +608,20 @@ func _shop_at(pos: Vector2) -> Dictionary:
 			best_d = d
 			best = {"hex": int(w.hex), "slot": int(w.slot)}
 	return best
+
+
+# ---------------------------------------------------------------- Seekarte
+
+## Räumt Liste, Leiste und Markierungen weg, bevor die Seekarte (a_seamap.gd) aufgeht.
+func prepare_map() -> void:
+	mode = "sea"
+	view.set_targets("", [], Color.WHITE)
+	view.set_dice(0, 0)
+	hud.hide_list()
+	_leave_field()
+	_restore_zoom()
+	hud.set_actions([])
+	hud.set_info("")
 
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
@@ -810,7 +826,7 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if _field_hex < 0 or view == null:
 		return
-	var k := 1.0 - exp(-delta * 7.0)
+	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
 	_cam_p = _cam_p.lerp(_goal_p, k)
 	_cam_t = _cam_t.lerp(_goal_t, k)
 	view.cam_override = {"position": _cam_p, "target": _cam_t}
@@ -1068,6 +1084,10 @@ func open_pause(device: int) -> void:
 		extras.reduced = bool(v.get("reduce_motion", false))
 		hud.reduced = extras.reduced
 		merchant.reduced = extras.reduced
+		options["speed"] = str(v.get("bot_speed", Tempo.stage))
+		Settings.apply_speed({"bot_speed": options.speed})
+		if bot_delay > 0.0:
+			bot_delay = Tempo.scale()
 		settings_changed.emit(v))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
@@ -1099,13 +1119,18 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft"].has(mode)):
+	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft", "sea"].has(mode)):
 		open_pause(device)
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
+		return
+	if mode == "sea":
+		# Hier schalten LB/RB die Häfen durch.
+		if _owns(device):
+			seamap.handle(cmd, device)
 		return
 	if mode == "pick" and not _pick_islands.is_empty() and (cmd == &"lb" or cmd == &"rb"):
 		if _owns(device):
@@ -1231,6 +1256,11 @@ func _on_pointer(pos: Vector2) -> void:
 			var wb_cmd: StringName = workbench.hover(pos)
 			if wb_cmd != &"":
 				InputRouter.claim_pointer(wb_cmd)
+		"sea":
+			if _owns(InputRouter.KEYBOARD):
+				var sea_cmd: StringName = seamap.hover(pos)
+				if sea_cmd != &"":
+					InputRouter.claim_pointer(sea_cmd)
 		"pick":
 			var id: int = view.target_at(pos)
 			if id >= 0:
@@ -1264,12 +1294,12 @@ func _on_pointer(pos: Vector2) -> void:
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
-	if view != null and not is_paused():
+	if view != null and not is_paused() and mode != "sea":
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
 
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if view == null or is_paused():
+	if view == null or is_paused() or mode == "sea":
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
@@ -1278,5 +1308,5 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 
 
 func _on_camera_home() -> void:
-	if view != null:
+	if view != null and mode != "sea":
 		view.reset_view()
