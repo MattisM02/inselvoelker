@@ -256,6 +256,7 @@ func test_game() -> void:
 	await hover_all(gs.hud, tw._want_cards + tw._give_cards + tw._tiles + [tw._offer_btn, tw._back_btn, tw._x_btn], "Handelsfenster")
 	await stable(gs.hud, "Handelsfenster: Gegenvorschlag erscheint", func():
 		tw._answers[1] = {"give": tw.give(), "want": tw.want(), "reason": "", "counter": {"give": [2, 1, 0, 0, 1], "want": [0, 0, 1, 1, 0]}}
+		tw._open_counter(-1)
 		tw._update())
 	var area: Vector2 = get_viewport().get_visible_rect().size
 	check(tw.get_global_rect().end.x <= area.x + TOL and tw.get_global_rect().position.y >= 0.0, "Handelsfenster im Bild (%s)" % tw.get_global_rect())
