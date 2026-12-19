@@ -401,7 +401,7 @@ func _trade(w) -> void:
 		if Res.total(w.want()) == 0 and int(w._cap(w.target)[r]) > 0 and w.net[r] == 0:
 			await click(center(w._want_cards[r]))
 			return
-	await click(center(w._offer_btn if w.block_reason() == "" else w._back_btn))
+	await click(center(w._offer_btn if w.can_offer() else w._back_btn))
 
 
 ## Rechtsklick auf eine freie Stelle = Zurück (auf einem Rohstoff hieße Rechtsklick „−1“).
