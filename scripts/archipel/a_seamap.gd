@@ -6,9 +6,11 @@ extends Node3D
 ## Je Insel gibt es eine Linie und eine Marke. Weitere mögliche Ecken einer neuen Insel sind kleine Punkte;
 ## wählt man eine, wandern Linie und Marke dorthin.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
+const AFleet = preload("res://scripts/archipel/a_fleet.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const Marks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -383,29 +385,24 @@ func _ribbon(path: Curve2D) -> ArrayMesh:
 # ---------------------------------------------------------------- Abfahrt
 
 ## Das losgeschickte Schiff fährt einmal sichtbar vom Hafen zum Ziel; so lange bleibt das Schiff verborgen, das
-## a_extras.gd für den Seeweg schon pendeln lässt.
+## a_fleet.gd auf dem Seeweg schon fahren lässt.
 func _start_trip(t: Dictionary) -> void:
 	_end_trip()
 	var path: Curve2D = s.extras.lanes.route(int(t.from), int(t.v))
 	if _calm() or path.point_count < 2:
 		return
 	var ship := Models.ship(color())
-	ship.scale = Vector3.ONE * s.extras.SHIP_SCALE * 1.7  # von oben gut zu sehen
+	ship.scale = Vector3.ONE * AFleet.SHIP_SCALE * 1.7  # von oben gut zu sehen
 	add_child(ship)
-	var twin: Node3D = null
-	for other in s.extras._ships:
-		if int(other.player) == _me() and int(other.island) == int(t.island):
-			twin = other.node
-	if twin != null:
-		twin.scale = Vector3.ONE * 0.001
-	_trip = {"node": ship, "path": path, "twin": twin, "at": 0.0, "secs": clampf(path.get_baked_length() * 0.4, 1.6, 4.0)}
+	s.extras.fleet.veiled = Vector2i(_me(), int(t.island))
+	_trip = {"node": ship, "path": path, "at": 0.0, "secs": clampf(path.get_baked_length() * 0.4, 1.6, 4.0)}
 	_move_trip(0.0)
 
 
 func _move_trip(delta: float) -> void:
 	if _trip.is_empty():
 		return
-	_trip.at += delta / float(_trip.secs)
+	_trip.at += delta * Tempo.rate() / float(_trip.secs)
 	if _trip.at >= 1.0:
 		_end_trip()
 		return
@@ -422,8 +419,7 @@ func _end_trip() -> void:
 	if _trip.is_empty():
 		return
 	_trip.node.queue_free()
-	if is_instance_valid(_trip.twin):
-		_trip.twin.scale = Vector3.ONE * s.extras.SHIP_SCALE
+	s.extras.fleet.veiled = Vector2i(-1, -1)
 	_trip = {}
 
 

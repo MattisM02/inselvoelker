@@ -554,7 +554,7 @@ func _do_action(id: String) -> void:
 	_bar_last = id
 	match id:
 		"craft":
-			open_workbench(_map_shop)
+			open_workbench()
 		"trade":
 			trade.open()
 		"end":
@@ -568,8 +568,8 @@ func _do_action(id: String) -> void:
 
 # ---------------------------------------------------------------- Werkbank
 
-## Öffnet die Werkbank des aktiven Spielers; shop = {hex, slot} wählt eine Werkstatt fest vor.
-func open_workbench(shop := {}) -> void:
+## Öffnet die Werkbank des aktiven Spielers.
+func open_workbench() -> void:
 	if game.workshops_of(game.current).is_empty():
 		Audio.play("not_allowed")
 		return
@@ -578,9 +578,9 @@ func open_workbench(shop := {}) -> void:
 	view.set_targets("", [], Color.WHITE)
 	bar.close()
 	_leave_field()
-	hud.set_hints(_kind(), "A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen")
+	hud.set_hints(_kind(), "")
 	Audio.play("ui_confirm")
-	workbench.open(game, game.current, color_of(game.current), shop, _kind())
+	workbench.open(game, game.current, _kind())
 
 
 func _workbench_changed() -> void:
@@ -588,7 +588,6 @@ func _workbench_changed() -> void:
 		return
 	extras.sync()
 	hud.refresh()
-	hud.set_info(workbench.info_text())
 
 
 ## Eigene Werkstatt des aktiven Spielers nahe am Zeiger: {hex, slot} oder {}.
@@ -824,6 +823,7 @@ func _process(delta: float) -> void:
 	if extras != null:
 		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
 		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
+		extras.sounds.quiet = is_paused()
 	if _field_hex < 0 or view == null:
 		return
 	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
@@ -875,7 +875,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			Audio.play("storm")
 		"merchant":
 			merchant.sync()
-			Audio.play("join", -5.0)
+			Audio.play("merchant", -9.0 if is_bot(int(d.player)) else -3.0)
 			if is_bot(int(d.player)):
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:
@@ -1195,9 +1195,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					if _map_site and bar.current() != "monument":
 						bar.select("monument")
 					elif not _map_shop.is_empty():
-						# Werkstatt auf der Karte angewählt: gleich die Werkbank mit ihr öffnen.
+						# Werkstatt auf der Karte angewählt: gleich die Werkbank öffnen.
 						_bar_last = "craft"
-						open_workbench(_map_shop)
+						open_workbench()
 					elif bool(bar.item().get("enabled", true)):
 						bar.press()
 						_do_action(bar.current())

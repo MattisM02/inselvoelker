@@ -547,7 +547,7 @@ func _run() -> void:
 	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
 	ok(int(built.get("prod", 0)) > 0 and int(built.get("workshop", 0)) > 0, "Ertragsgebäude und Werkstatt über die Feld-Ansicht gebaut")
 	ok(turns >= 5, "Mensch hat Züge beendet (%d)" % turns)
-	# Werkbank: Knopf in der Leiste, zwei Drücke bis zur ersten Ware, Rückgängig, Monument-Knopf, Halten, Maus.
+	# Werkbank: Knopf in der Leiste, zwei Drücke bis zur ersten Ware, Rückgängig, Halten, Maus.
 	frames = 0
 	while (s.mode != "main" or s.is_bot(s.game.current)) and s.mode != "over" and frames < 5000:
 		frames += 1
@@ -590,37 +590,37 @@ func _run() -> void:
 		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0] and g.crafts_free(me) == free and wb.undo.is_empty(), "Rückgängig stellt Vorrat und Kraft wieder her")
 		_press(&"y")
 		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0], "Rückgängig ohne Herstellung ändert nichts")
-		# Fürs Monument: ein Druck stellt alles Sinnvolle her.
-		var plan: int = g.monument_craft_plan(me).size()
-		ok(plan >= 1 and wb.monument_count() == plan, "Vorschlag fürs Monument vorhanden")
-		_press(&"x")
-		for i in 40:
-			await get_tree().create_timer(0.1).timeout
-			if wb._queue.is_empty() and wb._anims.is_empty():
-				break
-		ok(wb.undo.size() == plan, "ein Druck stellt den ganzen Vorschlag her (%d von %d)" % [wb.undo.size(), plan])
-		var cost: Array = g.monument_cost(me)
-		var helps := true
-		for rec in wb.undo:
-			helps = helps and cost[AGame.RAW + int(rec.ware)] > 0
-		ok(helps, "der Vorschlag stellt nur her, was die nächste Stufe braucht")
-		while not wb.undo.is_empty():
-			_press(&"y")
-		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0], "alles einzeln wieder rückgängig")
-		# Ware und Werkstatt wählen; Unmögliches nennt den Grund.
+		# Ware wählen; Unmögliches ändert nichts.
 		var f0: int = wb.focus
 		_press(&"right")
 		ok(wb.focus == (f0 + 1) % AGame.RAW, "Rechts wechselt die Ware")
-		_press(&"down")
-		ok(wb.pin == 0, "Runter wählt eine Werkstatt fest")
-		_press(&"up")
-		ok(wb.pin == -1, "Hoch: wieder die beste Werkstatt")
 		g.players[me].stock[wb.focus] = 1
-		ok(wb.block(wb.focus) == "raw" and wb.block_text(wb.focus) != "" and wb.info_text() != "", "zu wenig Rohstoff: gedimmt mit Grund")
+		ok(wb.block(wb.focus) == "raw", "zu wenig Rohstoff: Karte gesperrt")
 		var before: Array = g.players[me].stock.duplicate()
 		_press(&"accept")
-		ok(g.players[me].stock == before, "Unmögliches ändert nichts")
+		ok(g.players[me].stock == before and wb.undo.is_empty(), "Unmögliches ändert nichts")
 		g.players[me].stock[wb.focus] = 6
+		# Die Karte verspricht genau, was der Druck bringt (Zugabe eingerechnet).
+		for r in AGame.RAW:
+			wb.focus = r
+			var promised: int = wb.output(r)
+			_press(&"accept")
+			ok(wb.undo.size() == 1 and int(wb.undo[0].made) == promised, "Karte %d: ×%d versprochen und bekommen" % [r, promised])
+			_press(&"y")
+		wb.focus = (f0 + 1) % AGame.RAW
+		# Jede Werkstatt nur eine Ware: Marken je Karte, ohne passende Werkstatt ist die Karte gesperrt.
+		var sum := 0
+		for r in AGame.RAW:
+			var n: Vector2i = g.crafts_for(me, r)
+			sum += n.y
+			ok(wb.block(r) == ("" if n.x > 0 else "none"), "eine Ware je Werkstatt: Karte %d passt zu ihren Werkstätten" % r)
+			if n.x > 0:
+				wb.focus = r
+				_press(&"accept")
+				ok(g.crafts_for(me, r).x == n.x - 1 and wb.undo.size() == 1, "Karte %d leert nur ihre eigenen Marken" % r)
+				_press(&"y")
+		ok(sum > 0, "eine Ware je Werkstatt: es gibt Marken")
+		wb.focus = (f0 + 1) % AGame.RAW
 		# Halten wiederholt.
 		InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
 		await get_tree().create_timer(1.3).timeout
@@ -629,33 +629,14 @@ func _run() -> void:
 		var held: int = wb.undo.size()
 		await get_tree().create_timer(0.5).timeout
 		ok(wb.undo.size() == held, "nach dem Loslassen ist Schluss")
-		# Maus: Kachel, Knopf und Werkstatt-Zeile liefern ihren Befehl.
-		var o: Vector2 = wb.global_position + (wb.size - Vector2(1280, 720)) * 0.5
-		ok(wb.hover(o + Vector2(wb.TILE_X + 3 * wb.TILE_STEP + 40, wb.TILE_Y + 60)) == &"accept" and wb.focus == 3, "Zeiger auf Kachel wählt die Ware")
-		ok(wb.hover(o + Vector2(wb.BUTTONS[1][1] + 20, wb.BUTTON_Y + 20)) == &"x", "Zeiger auf Monument-Knopf")
-		ok(wb.hover(o + Vector2(wb.BUTTONS[2][1] + 20, wb.BUTTON_Y + 20)) == &"y", "Zeiger auf Rückgängig")
-		ok(wb.hover(o + Vector2(wb.BUTTONS[3][1] + 20, wb.BUTTON_Y + 20)) == &"back", "Zeiger auf Fertig")
-		ok(wb.hover(o + wb._shop_rect(0).get_center()) == &"wb_shop", "Zeiger auf Werkstatt-Zeile")
-		g._reset_workshops(me)  # das Halten oben hat je nach Brett schon Werkstatt 0 aufgebraucht
-		_press(&"wb_shop")
-		ok(wb.pin == 0, "Klick auf Werkstatt-Zeile wählt sie fest")
-		# Eine fertige Werkstatt lässt sich nicht fest wählen, solange andere noch Kraft haben: Sonst lehnte die
-		# Werkbank jede Ware mit „Kraft verbraucht“ ab (Klick, Hoch/Runter und Einstieg über die Karte).
-		ok(wb._shops.size() >= 2, "mehrere Werkstätten für die Auswahl (%d)" % wb._shops.size())
-		var w0: Dictionary = wb._shops[0]
-		g.slots[w0.hex][w0.slot]["used"] = int(w0.cap)
-		g.players[me].stock[wb.focus] = 6
-		wb.pin = -1
-		wb.hover(o + wb._shop_rect(0).get_center())
-		_press(&"wb_shop")
-		ok(wb.pin == -1 and wb.block(wb.focus) == "", "Klick auf fertige Werkstatt: die beste freie bleibt gewählt")
-		_press(&"down")
-		ok(wb.pin == 1, "Runter überspringt die fertige Werkstatt")
-		_press(&"up")
-		ok(wb.pin == -1, "Hoch überspringt die fertige Werkstatt")
-		_press(&"back")
-		s.open_workbench({"hex": w0.hex, "slot": w0.slot})
-		ok(wb.pin == -1 and wb.block(wb.focus) == "", "Einstieg über eine fertige Werkstatt: Herstellen geht trotzdem")
+		# Maus: Karten und Knöpfe liefern ihren Befehl; wandert der Zeiger weiter, endet das Halten.
+		var o: Vector2 = wb.global_position + wb._origin()
+		wb.focus = 0
+		wb._hold = true
+		ok(wb.hover(o + wb._card_rect(3).get_center()) == &"accept" and wb.focus == 3 and not wb._hold, "Zeiger auf Karte wählt die Ware")
+		ok(wb.hover(o + wb._button_rect(0).get_center()) == &"y", "Zeiger auf Rückgängig")
+		ok(wb.hover(o + wb._button_rect(1).get_center()) == &"back", "Zeiger auf Fertig")
+		ok(wb.hover(o + wb.PANEL.position + Vector2(8, 8)) == &"wb_none", "Zeiger auf leerer Stelle: kein Befehl")
 		# Kraft ganz verbrauchen: danach geht nichts mehr, „Fertig“ schließt.
 		for i in 20:
 			for r in AGame.RAW:
@@ -669,14 +650,14 @@ func _run() -> void:
 		for i in rects.size():
 			ok(s.bar.tile_rect(i) == rects[i], "Kachel %d steht noch am selben Platz" % i)
 		ok(s.bar.current() == "craft" and s.bar.item().badge == "", "zurück auf der Werkbank-Kachel, keine Marke mehr ohne freie Kraft")
-		# Einstieg über die Karte: Werkstatt anwählen öffnet die Werkbank mit ihr.
+		# Einstieg über die Karte: Werkstatt anwählen öffnet dieselbe Werkbank.
 		g._reset_workshops(me)
 		s.show_main()
 		var at: Vector2 = s._world_px(s.extras.slot_pos(first.hex, first.slot) + Vector3(0, 0.2, 0))
 		s._on_pointer(at)
 		ok(not s._map_shop.is_empty(), "Zeiger auf eigener Werkstatt erkannt")
 		_press(&"accept")
-		ok(s.mode == "craft" and wb.pin >= 0 and int(wb._shops[wb.pin].hex) == int(first.hex), "Werkstatt auf der Karte öffnet die Werkbank mit ihr")
+		ok(s.mode == "craft" and wb.is_open(), "Werkstatt auf der Karte öffnet die Werkbank")
 		_press(&"back")
 		# Baustelle des Monuments: Ein Klick springt zur Monument-Kachel und baut nichts; auch die Kachel lässt sie leuchten.
 		s.show_main()
@@ -736,8 +717,8 @@ func _run() -> void:
 		s.show_main()
 		s._refresh()
 		ok(s.merchant.player == me and s.merchant._stall != null, "Händler liegt beim Spieler am Zug")
-		ok(Array(s.merchant._path).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		ok(s.bar.items.any(func(it): return it.id == "trade" and it.badge == "2:1 ×2"), "Abzeichen an der Kachel „Handeln“")
+		ok(Array(s.merchant._ship.track.pts).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		s._do_action("trade")
 		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
 		_press(&"right")
@@ -748,11 +729,33 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		# Schiffstöne: nah hörbar, mit Mindestabstand, in der Pause und weit weg still.
+		var snd = s.extras.sounds
+		var cam: Camera3D = s.view.camera()
+		var close: Vector3 = cam.global_position - cam.global_basis.z * 3.0
+		snd.advance(10.0, cam, [])
+		var had := int(snd.played.get("ship_land", 0))
+		snd.hit("land", cam.global_position - cam.global_basis.z * 40.0)
+		ok(int(snd.played.get("ship_land", 0)) == had, "Ferne Schiffe sind still")
+		snd.hit("land", close)
+		snd.hit("land", close)
+		ok(int(snd.played.get("ship_land", 0)) == had + 1, "Anlegen klingt, aber nicht zweimal kurz nacheinander")
+		for k in 30:
+			snd.advance(0.1, cam, [["a", close, 1.0], ["b", close, 0.9], ["c", close, 0.8]])
+		ok(snd._level.min() > 0.5 and not snd._keys.has("c"), "Höchstens zwei Fahrtschleifen, die lautesten")
+		snd.quiet = true
+		for k in 20:
+			snd.advance(0.1, cam, [["a", close, 1.0]])
+		snd.hit("land", close)
+		ok(snd._level.max() == 0.0 and int(snd.played.ship_land) == had + 1, "In der Pause still")
+		snd.quiet = false
 		# Ereignisband: bleibt, solange es stimmt, und geht beim Tausch oder Zugwechsel sofort.
 		s.game.merchant_left = 2
+		var tunes := int(Audio.played.get("merchant", 0))
 		s._on_event("merchant", {"player": me, "trades": 2})
 		s._refresh()
 		ok(s.hud._trader != null, "Band des Händlers steht")
+		ok(int(Audio.played.get("merchant", 0)) == tunes + 1, "Melodie des Händlers genau einmal")
 		s.game.merchant_left = 1
 		s._refresh()
 		ok(s.hud._trader == null, "Band geht, wenn die Zahl der Tausche nicht mehr stimmt")
