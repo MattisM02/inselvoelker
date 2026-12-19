@@ -24,6 +24,7 @@ const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const ALog = preload("res://scripts/archipel/a_log.gd")
+const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
@@ -37,6 +38,10 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
+## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
+const STORM_GLIDE := 0.9
+const STORM_LOOK := 0.9
+const STORM_LOOK_ZOOM := 0.62
 const YIELD_SECONDS := 1.7
 ## Höchstes Wurftempo: Die Würfel bleiben erkennbar.
 const THROW_MAX := 3.6
@@ -92,9 +97,10 @@ var _pick_islands: Array = []
 var _marks: AFieldMarks
 var _sel := -1
 var _throwing: Array = []
-var _over_buttons: Array = []
-var _over_index := 0
-var _over_panel: Control
+## Siegtafel (victory_board.gd) im Abdeckbild des gemeinsamen HUD.
+var _victory: Control
+## Für die Siegtafel: wie oft jede Summe fiel und wie viele Güter jeder Spieler bekam.
+var _stats := {"rolls": [], "gained": []}
 var builder: ABuild
 ## Aktionsleiste des Zugs; _bar_last ist die zuletzt gewählte Kachel dieses Zugs.
 var bar: AActionBar
@@ -220,6 +226,10 @@ func _begin() -> void:
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
+	_stats.rolls.resize(13)
+	_stats.rolls.fill(0)
+	_stats.gained.resize(seats.size())
+	_stats.gained.fill(0)
 	hud.base.add_log(tr("Zug %d: %s") % [game.turn, player_name(game.current)], game.current, game.turn, "turn")
 	builder = ABuild.new(self)
 	bar = AActionBar.new()
@@ -400,7 +410,11 @@ func _start_roll() -> void:
 		hud.set_hints(_kind(), "LB/RB: Zoom · +: Pause")
 		_after(0.5 * bot_delay, _throw)
 	else:
-		hud.set_info(tr("%s: Würfeln!") % player_name(game.current))
+		# Aufforderung an den Würfeln, wie im klassischen Spiel.
+		hud.set_info("")
+		if not instant():
+			var dev := int(seats[game.current].device)
+			hud.base.show_dice_call(DiceInput.roll_call(dev, false, _kind()), view.dice_call_pos, _kind())
 		hud.set_hints(_kind(), "A: würfeln · LB/RB: Zoom · +: Pause")
 		Audio.play("your_turn")
 
@@ -409,6 +423,8 @@ func _throw() -> void:
 	if mode != "roll":
 		return
 	mode = "dice"
+	hud.base.hide_dice_call()
+	hud.set_info("")
 	_throwing = [game.rng.randi_range(1, 6), game.rng.randi_range(1, 6)]
 	if instant():
 		_land()
@@ -436,9 +452,7 @@ func _start_storm() -> void:
 	if is_bot(p):
 		mode = "bot"
 		hud.set_info(tr("%s versetzt den Sturm …") % player_name(p))
-		_after(BOT_BUILD * bot_delay, func():
-			bot.step(game)
-			_advance())
+		_after(BOT_BUILD * bot_delay, _bot_storm)
 		return
 	var ids := game.storm_targets()
 	# Danach zurück zur Ansicht, die der Spieler vorher hatte.
@@ -509,6 +523,43 @@ func _jump_island(step: int) -> void:
 			at = i
 	var list: Array = _pick_islands[wrapi(at + step, 0, _pick_islands.size())]
 	_select_storm(_nearest(list, _island_center(int(game.board.hexes[list[0]].island))))
+
+
+## Ein Computer versetzt den Sturm. Liegt das Zielfeld nicht im Bild, fährt die Kamera weich hin und danach genau
+## zurück zur Ansicht des Spielers („Bewegung reduzieren“: ohne Fahrt, nur Hin- und Rücksprung).
+func _bot_storm() -> void:
+	if mode != "bot" or game.phase != AGame.Phase.STORM:
+		return
+	bot.step(game)
+	hud.set_info("")
+	var h: Dictionary = game.board.hexes[game.storm_hex]
+	var at := Vector3(h.pos.x, 0.0, h.pos.y)
+	if instant() or game.phase == AGame.Phase.GAME_OVER or _in_view(at):
+		_advance()
+		return
+	var calm := bool(settings.get("reduce_motion", false))
+	var zoom_back := view.zoom()
+	var pan_back := view.pan()
+	var focus_back: Vector3 = view.home_focus
+	_refresh()
+	view.glide_to(at, minf(zoom_back, STORM_LOOK_ZOOM), 0.0 if calm else STORM_GLIDE)
+	_after((STORM_GLIDE + STORM_LOOK) * maxf(bot_delay, 0.6), func():
+		if focus_back == Vector3.INF:
+			view.home_focus = Vector3.INF
+			view.zoom_by(zoom_back - view.zoom())
+			if not calm:
+				view.soften(STORM_GLIDE)
+		else:
+			view.glide_to(focus_back, zoom_back, 0.0 if calm else STORM_GLIDE)
+		view.set_pan(pan_back)
+		_after((0.0 if calm else STORM_GLIDE * 0.6) * maxf(bot_delay, 0.6), _advance))
+
+
+## Liegt der Brettpunkt im freien Bildbereich (nicht unter Spielertafeln, Protokoll oder Leiste)?
+func _in_view(at: Vector3) -> bool:
+	var size := get_viewport().get_visible_rect().size
+	var px := _world_px(at)
+	return px.x > AHud.LEFT_UI + 30.0 and px.x < size.x - 60.0 and px.y > 70.0 and px.y < size.y - 170.0
 
 
 func _bot_step() -> void:
@@ -869,6 +920,14 @@ func port_text() -> String:
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
 
 func _on_event(kind: String, d: Dictionary) -> void:
+	if kind == "rolled":
+		_stats.rolls[clampi(int(d.sum), 0, 12)] += 1
+	elif kind == "yield":
+		for g in d.get("gains", []):
+			_stats.gained[int(g.player)] += int(g.get("kept", g.get("n", 0))) + int(g.get("depot", 0))
+	if kind == "rolled" and not instant():
+		# Summe als Holztafel über den Würfeln; die 7 rot, wie im klassischen Spiel.
+		hud.base.show_roll(int(d.sum), view.dice_screen_pos, 1.0)
 	var entry := ALog.line(game, kind, d, player_name, self)
 	if not entry.is_empty():
 		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
@@ -932,12 +991,7 @@ func _show_gain(p: int, amounts: Array) -> void:
 
 func _show_yield(d: Dictionary) -> void:
 	var gains: Array = d.get("gains", [])
-	var sum := int(d.get("sum", 0))
-	if gains.is_empty():
-		hud.set_info(tr("Gewürfelt: %d – kein Ertrag.") % sum)
-		return
-	hud.set_info(tr("Gewürfelt: %d – Ertrag!") % sum)
-	if instant():
+	if gains.is_empty() or instant():
 		return
 	# Je Spieler die Summe dessen, was wirklich ins Lager kam: bleibt neben seiner Tafel stehen.
 	var sums := {}
@@ -1020,50 +1074,26 @@ func _show_over() -> void:
 	get_tree().create_timer(2.5 if calm else FINALE_SECONDS).timeout.connect(_show_over_panel)
 
 
+## Siegtafel wie im klassischen Spiel: Abdeckbild mit Porträt, Tabelle und den Knöpfen nebeneinander.
 func _show_over_panel() -> void:
-	if not _over_buttons.is_empty() or not is_inside_tree():
+	if is_instance_valid(_victory) or not is_inside_tree():
 		return
 	if is_instance_valid(_party):
 		_party.end_title()
 	hud.modulate.a = 1.0
-	hud.set_hints(_kind(), "A: wählen")
-	var w := game.winner
-	_over_panel = PanelContainer.new()
-	UITheme.menu_panel(_over_panel)
-	AHud._place(_over_panel, 0.5, 0.5, Rect2(-280, -160, 560, 320))
-	_over_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(_over_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_over_panel.add_child(box)
-	var title := UITheme.title_label(tr("%s gewinnt!") % player_name(w) if w >= 0 else "Unentschieden", 34)
-	box.add_child(title)
-	var text := UITheme.label(tr("Das Monument „%s“ ist vollendet.") % tr(game.monument_name(w)) if w >= 0 else "Niemand hat sein Monument vollendet.", "body")
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(text)
-	for item in [["rematch", "Nochmal"], ["lobby", "Zur Lobby"], ["menu", "Hauptmenü"]]:
-		var b := WoodButton.new()
-		b.custom_minimum_size = Vector2(300, 50)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.setup(item[0], item[1])
-		box.add_child(b)
-		_over_buttons.append(b)
-	_over_index = 0
-	_over_focus()
+	hud.set_info("")
+	hud.set_hints(_kind(), "")
+	view.set_highlight([], Color.WHITE)
+	vm.refresh(game)
+	var humans: Array = range(seats.size()).filter(func(i): return not is_bot(i))
+	# Testpartien kommen aus dem Hauptmenü: dort keine Lobby.
+	var choices: Array = ["rematch", "menu"] if bool(options.get("test", false)) else ["rematch", "lobby", "menu"]
+	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices)
+	_victory.chosen.connect(_over_choose)
+	hud.base.overlay_keys(_kind(), "Links/Rechts: wählen · A: bestätigen")
 
 
-func _over_focus() -> void:
-	for i in _over_buttons.size():
-		_over_buttons[i].focused = i == _over_index
-
-
-func _over_choose() -> void:
-	if _over_buttons.is_empty():
-		_show_over_panel()
-		return
-	var id: String = _over_buttons[_over_index].id
-	_over_buttons[_over_index].press()
+func _over_choose(id: String) -> void:
 	match id:
 		"rematch":
 			rematch_requested.emit()
@@ -1268,19 +1298,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					else:
 						bar.deny()
 		"over":
-			match cmd:
-				&"up":
-					if _over_buttons.is_empty():
-						return
-					_over_index = wrapi(_over_index - 1, 0, _over_buttons.size())
-					_over_focus()
-				&"down":
-					if _over_buttons.is_empty():
-						return
-					_over_index = wrapi(_over_index + 1, 0, _over_buttons.size())
-					_over_focus()
-				&"accept":
-					_over_choose()
+			if is_instance_valid(_victory):
+				_victory.handle(cmd)
+			elif cmd == &"accept":
+				_show_over_panel()
 
 
 func _on_released(device: int, cmd: StringName) -> void:
@@ -1371,11 +1392,10 @@ func _on_pointer(pos: Vector2) -> void:
 					_slot_update()
 				InputRouter.claim_pointer()
 		"over":
-			for i in _over_buttons.size():
-				if _over_buttons[i].get_global_rect().has_point(pos):
-					_over_index = i
-					_over_focus()
-					InputRouter.claim_pointer()
+			if is_instance_valid(_victory):
+				var hit: StringName = _victory.hover(pos)
+				if hit != &"":
+					InputRouter.claim_pointer(hit)
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
