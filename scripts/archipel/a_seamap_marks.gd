@@ -1,6 +1,6 @@
 extends Control
 ## Marken der Seekarte (a_seamap.gd): runde Hafenmarken nur mit Symbolen und Zahlen, dazu unten die freien
-## Schiffe und der eine Knopf „Schiff bauen“. Fehlendes ist rot.
+## Schiffe und die Knöpfe „Schiff bauen“ und „Proviant“. Fehlendes ist rot.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
@@ -8,36 +8,39 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 const BIG := 30.0
-const SMALL := 23.0
+const SMALL := 27.0
 const TINY := 15.0  # neues, nicht gewähltes Ziel: nur ein Schiff
-const BUILD_SIZE := Vector2(300, 50)
+const BUTTON_SIZE := Vector2(300, 50)
 const SHIPS_SIZE := Vector2(150, 50)
 const RED := Color("#e0604a")
 
 var map  # a_seamap.gd
-var hover_build := false
-var _build: BuildButton
+## Knopf unter dem Mauszeiger ("" = keiner), als Befehl.
+var hovered: StringName = &""
+var _build: MapButton
+var _provision: MapButton
 var _refused := 0.0
 
 
-## Holzknopf mit Namen und Kosten; feste Lage und Größe.
-class BuildButton extends Control:
+## Holzknopf mit Tastenbild, Namen und Kosten; feste Lage und Größe.
+class MapButton extends Control:
 	var marks
+	var cmd: StringName
+	var text := ""
 
 	func _draw() -> void:
+		var state: Dictionary = marks.map.button_state(cmd)
+		draw_style_box(UITheme.button_box("focus" if marks.hovered == cmd else "normal", 12), Rect2(Vector2.ZERO, size))
 		var g: AGame = marks.map.s.game
-		var p: int = g.current
-		draw_style_box(UITheme.button_box("focus" if marks.hover_build else "normal", 12), Rect2(Vector2.ZERO, size))
-		var cost: Array = g.cost_of("ship")
 		var x := size.x - 12.0
-		for i in range(cost.size() - 1, -1, -1):
-			if int(cost[i]) > 0:
+		for i in range(state.cost.size() - 1, -1, -1):
+			if int(state.cost[i]) > 0:
 				x -= 44.0
-				marks.draw_amount(self, Vector2(x, size.y * 0.5), i, int(cost[i]), int(g.players[p].stock[i]) < int(cost[i]))
-		if g.builds_left <= 0:
+				marks.draw_amount(self, Vector2(x, size.y * 0.5), i, int(state.cost[i]), not state.used and int(g.players[g.current].stock[i]) < int(state.cost[i]))
+		if state.builds and g.builds_left <= 0:
 			x -= 30.0
 			marks.draw_hammer(self, Vector2(x + 13, size.y * 0.5), 11.0, RED)
-		marks.draw_fit(self, tr("Schiff bauen"), Rect2(52, 0, x - 60.0, size.y), 20, Color(UITheme.PARCHMENT, 1.0 if g.can_buy_ship(p) else 0.55))
+		marks.draw_fit(self, tr(text), Rect2(52, 0, x - 60.0, size.y), 20, Color(UITheme.PARCHMENT, 1.0 if state.can else 0.55))
 
 
 func _init() -> void:
@@ -45,42 +48,62 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	visible = false
-	_build = BuildButton.new()
-	_build.marks = self
-	_build.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_build)
-	# Freie Schiffe und Knopf zusammen mittig über den Tastenhinweisen.
-	AHud._place(_build, 0.5, 1.0, Rect2(-71, -96, BUILD_SIZE.x, BUILD_SIZE.y))
+	# Freie Schiffe und beide Knöpfe zusammen mittig über den Tastenhinweisen.
+	_build = _button(&"x", "Schiff bauen", -225.0)
+	_provision = _button(&"y", "Proviant", 83.0)
+
+
+func _button(cmd: StringName, text: String, left: float) -> MapButton:
+	var b := MapButton.new()
+	b.marks = self
+	b.cmd = cmd
+	b.text = text
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(b)
+	AHud._place(b, 0.5, 1.0, Rect2(left, -96, BUTTON_SIZE.x, BUTTON_SIZE.y))
+	return b
 
 
 ## Tastenbild links im Knopf, passend zum Gerät des Spielers.
 func set_kind(kind: String) -> void:
-	for c in _build.get_children():
-		_build.remove_child(c)
-		c.queue_free()
-	var glyph := ButtonGlyph.make(kind, "x", 26.0)
-	_build.add_child(glyph)
-	var want := glyph.get_combined_minimum_size()
-	glyph.size = want
-	glyph.position = Vector2(30, 25) - want * 0.5
+	for b: MapButton in [_build, _provision]:
+		for c in b.get_children():
+			b.remove_child(c)
+			c.queue_free()
+		var glyph := ButtonGlyph.make(kind, b.cmd, 26.0)
+		b.add_child(glyph)
+		var want := glyph.get_combined_minimum_size()
+		glyph.size = want
+		glyph.position = Vector2(30, 25) - want * 0.5
 
 
 func refresh() -> void:
 	queue_redraw()
 	_build.queue_redraw()
+	_provision.queue_redraw()
+	_provision.self_modulate = Color(0.55, 0.55, 0.55) if map.button_state(&"y").used else Color.WHITE
 
 
 func refuse() -> void:
 	_refused = 1.0
 
 
-func press_build() -> void:
-	_build.modulate = Color(0.8, 0.8, 0.8)
-	_build.create_tween().tween_property(_build, "modulate", Color.WHITE, 0.15)
+func press(cmd: StringName) -> void:
+	var b := _provision if cmd == &"y" else _build
+	b.modulate = Color(0.8, 0.8, 0.8)
+	b.create_tween().tween_property(b, "modulate", Color.WHITE, 0.15)
 
 
-func build_rect() -> Rect2:
-	return _build.get_global_rect()
+func button_rect(cmd: StringName) -> Rect2:
+	return (_provision if cmd == &"y" else _build).get_global_rect()
+
+
+## Knopf an dieser Bildstelle als Befehl ("" = keiner).
+func button_at(pos: Vector2) -> StringName:
+	for cmd: StringName in [&"x", &"y"]:
+		if button_rect(cmd).has_point(pos):
+			return cmd
+	return &""
 
 
 func radius(t: Dictionary) -> float:
@@ -127,7 +150,7 @@ func _mark(t: Dictionary) -> void:
 	draw_arc(at, r - 1.0, 0, TAU, 40, UITheme.GOLD if chosen else UITheme.BRASS_DARK, 3.0 if chosen else 2.0, true)
 	var k := r / BIG
 	if t.kind == "route":
-		_row(at + Vector2(0, -10.0 * k), k, "crate", map.waiting(int(t.island)), UITheme.PARCHMENT)
+		_row(at + Vector2(0, -10.0 * k), k, "crate", map.waiting(int(t.island)), UITheme.PARCHMENT, map.extra(int(t.island)))
 		_row(at + Vector2(0, 11.0 * k), k, "ship", map.ships_on(int(t.island)), UITheme.PARCHMENT)
 		return
 	# Neues Ziel: gewählt mit den Kosten der Überfahrt; fehlt Schiff oder Bauaktion, steht nur das da.
@@ -154,12 +177,20 @@ func _mark(t: Dictionary) -> void:
 		draw_string(UITheme.font_bold(), c + Vector2(5, 7) * k, str(int(cost[i])), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(16 * k), RED if missing else UITheme.PARCHMENT)
 
 
-func _row(at: Vector2, k: float, what: String, n: int, c: Color) -> void:
+func _row(at: Vector2, k: float, what: String, n: int, c: Color, extra := 0) -> void:
 	if what == "ship":
 		draw_ship(self, at + Vector2(-9, 0) * k, 10.0 * k, c)
 	else:
-		draw_crate(self, at + Vector2(-9, 0) * k, 7.5 * k, c)
-	draw_string(UITheme.font_bold(), at + Vector2(4, 7) * k, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(19 * k), c)
+		draw_crate(self, at + Vector2(-9 if extra <= 0 else -14, 0) * k, 7.5 * k, c)
+	var font := UITheme.font_bold()
+	if extra <= 0:
+		draw_string(font, at + Vector2(4, 7) * k, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(19 * k), c)
+		return
+	# Mit Proviant: was die Schiffe zusätzlich heimgebracht haben, in Gold.
+	var fs := roundi(17 * k)
+	draw_string(font, at + Vector2(-4, 6) * k, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+	var x := -4.0 * k + font.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, at + Vector2(x, 6 * k), "+%d" % extra, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD)
 
 
 ## Freie Schiffe links neben dem Knopf: eines je Schiff, ab fünf mit Zahl; keines = rotes Schiff.

@@ -395,7 +395,7 @@ func _test_seamap(people: String) -> void:
 	for t in map.targets:
 		if int(map.shown[t.island]) == int(t.v):
 			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
-	ok(map.hover(map.marks.build_rect().get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
+	ok(map.hover(map.marks.button_rect(&"x").get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
 	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
 	# Land auftaucht und das Brett neu gebaut wird.
 	var far := -1
@@ -405,7 +405,7 @@ func _test_seamap(people: String) -> void:
 	map.select(far)
 	var seen_before: int = g.discovered.size()
 	var goal: Dictionary = map.target(map.sel)
-	var button: Rect2 = map.marks.build_rect()
+	var button: Rect2 = map.marks.button_rect(&"x")
 	_press(&"accept")
 	ok(g.village[goal.v] == 0 and pl.routes.has(goal.island) and pl.ships_free == 0, "Ein Druck setzt über")
 	ok(s.mode == "sea" and map.is_open() and map.target(goal.v).kind == "route" and map.sel == goal.v, "Karte bleibt offen, Ziel ist ein Seeweg")
@@ -417,7 +417,23 @@ func _test_seamap(people: String) -> void:
 	_press(&"accept")
 	ok(int(pl.routes[goal.island].ships) == 2 and pl.ships_free == 0, "Ein Druck schickt das freie Schiff auf den Seeweg")
 	_sea_lines(s)
-	ok(map.marks.build_rect() == button, "Knopf bleibt an seinem Platz")
+	ok(map.marks.button_rect(&"x") == button, "Knopf bleibt an seinem Platz")
+	# Proviant: gleich großer Knopf, einmal je Zug, die Marke zeigt die zusätzlichen Güter.
+	var food: Rect2 = map.marks.button_rect(&"y")
+	ok(food.size == button.size and not food.intersects(button) and food.position.y == button.position.y, "Proviant: gleich groß neben „Schiff bauen“")
+	ok(map.hover(food.get_center()) == &"y", "Maus trifft den Knopf „Proviant“")
+	for i in AGame.RAW:
+		pl.stock[i] = 1
+	pl.stock[AGame.BREAD] = 0
+	_press(&"y")
+	ok(map.extra(goal.island) == 0 and not map.button_state(&"y").used, "Ohne Brot kein Proviant")
+	pl.stock[AGame.BREAD] = 2
+	_press(&"y")
+	ok(map.extra(goal.island) == 2 and AGame.total(pl.stock.slice(0, AGame.RAW)) == AGame.RAW + 2, "Proviant: zwei Schiffe bringen 2 Güter mehr")
+	ok(pl.stock[AGame.BREAD] == 1 and map.button_state(&"y").used, "Proviant kostet 1 Brot, Knopf dunkel")
+	_press(&"y")
+	ok(pl.stock[AGame.BREAD] == 1 and map.extra(goal.island) == 2, "Proviant nur einmal je Zug")
+	ok(map.marks.button_rect(&"y") == food and map.marks.button_rect(&"x") == button, "Knöpfe bleiben an ihrem Platz")
 	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
 	s._on_wheel(1, Vector2(600, 300))
 	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
@@ -462,8 +478,66 @@ func _sea_lines(s) -> void:
 	ok(leak == 0, "Linien verraten nichts im Nebel (%d Punkte)" % leak)
 
 
+## Zugwechsel wie im klassischen Spiel: Abdeckbild zwischen Menschen, Farbband vor dem Zug eines Computers.
+## „Seit deinem Zug“: dieselbe Tafel wie im klassischen Spiel, mit den zehn Gütern.
+func _test_since() -> void:
+	var s = AScreen.new()
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	ok(s._since.has(0) and not s._since.has(1), "Merkliste nur für Menschen")
+	ok(s._since[0].board(s.game).is_empty() and not s._show_since(0), "nichts passiert: keine Tafel")
+	s.game.players[0].stock[0] += 2
+	s._since[0].note("yield", {"sum": 8, "gains": [{"player": 0, "good": 0, "n": 2, "kept": 2, "depot": false}]}, s.game)
+	s.game.players[0].stock[6] += 1
+	s._since[0].note("built", {"player": 1, "what": "village"}, s.game)
+	var data: Dictionary = s._since[0].board(s.game)
+	ok(data.me.now.size() == 10 and int(data.me.diff[0]) == 2 and int(data.me.diff[6]) == 1, "Bilanz über alle zehn Güter")
+	ok(data.me.reasons.size() == 2 and data.me.reasons[0].why == "other" and data.me.reasons[1].why == "yield", "Gründe: Wurf und Sonstiges")
+	ok(data.others.size() == 1 and int(data.others[0].acts.get("settlement", 0)) == 1, "Mitspieler: neues Dorf")
+	ok(s._show_since(0) and s.mode == "summary" and s.hud.base.summary_open(), "Tafel steht vor dem Wurf (Modus %s)" % s.mode)
+	var text: String = s.hud.base.summary_text()
+	ok(text.contains("Seit deinem Zug") or text.contains("+2"), "Tafel zeigt den Zuwachs: " + text)
+	ok(text.contains("+2") and text.contains("8"), "Wurf 8 mit +2 steht da")
+	await get_tree().process_frame
+	_press(&"accept")
+	ok(s.mode == "roll" and not s.hud.base.summary_open(), "A schließt die Tafel, dann wird gewürfelt (Modus %s)" % s.mode)
+	ok(not s._show_since(0), "Tafel kommt bis zum nächsten Zugende nicht noch einmal")
+	s.game.event.emit("turn_ended", {"player": 0})
+	ok(not s._since[0].shown and s._since[0].board(s.game).is_empty(), "Zugende: Merkliste beginnt neu")
+	s.queue_free()
+	await get_tree().process_frame
+
+
+func _test_turn_change() -> void:
+	var s = AScreen.new()
+	add_child(s)
+	s.start(_seats(2), {"mode": "archipel", "test": true}, 5)
+	ok(not s.instant(), "Partie läuft nicht im Sofort-Modus")
+	ok(s.mode == "cover" and s.hud.base.overlay_visible(), "Zwei Menschen: Abdeckbild vor dem Zug (Modus %s)" % s.mode)
+	ok(s.hud.base._overlay_title.text == "%s ist am Zug" % s.player_name(0), "Abdeckbild nennt den Spieler: " + s.hud.base._overlay_title.text)
+	_press(&"accept")
+	ok(s.mode == "roll" and not s.hud.base.overlay_visible(), "A deckt auf, dann wird gewürfelt (Modus %s)" % s.mode)
+	ok(s.hud.base.dice_call_text() != "", "Aufforderung zum Würfeln steht an den Würfeln")
+	s.hud.base.show_turn(2, 0.5)
+	ok(s.hud.base.turn_text() == s.vm.players[2].display_name() + " ist am Zug", "Farbband: " + s.hud.base.turn_text())
+	for i in 90:
+		await get_tree().process_frame
+	ok(s.hud.base.turn_text() == "", "Farbband geht von selbst")
+	s.queue_free()
+	await get_tree().process_frame
+	# Ein Mensch: kein Abdeckbild, gleich die Würfel.
+	s = AScreen.new()
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	ok(s.mode == "roll" and not s.hud.base.overlay_visible(), "Ein Mensch: kein Abdeckbild (Modus %s)" % s.mode)
+	s.queue_free()
+	await get_tree().process_frame
+
+
 func _run() -> void:
 	await _dice_free()
+	await _test_turn_change()
+	await _test_since()
 	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
 		await _test_seamap(people)
 	await _test_storm_pick()

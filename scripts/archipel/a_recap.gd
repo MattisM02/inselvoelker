@@ -1,0 +1,141 @@
+extends RefCounted
+## Merkliste „Seit deinem Zug“ im Archipel-Modus: was seit dem letzten eigenen Zugende passiert ist. Gleiche Tafel
+## wie im klassischen Spiel (scripts/ui/recap_board.gd), gleiche Datenform wie scripts/game/recap.gd, nur mit den
+## zehn Gütern des Archipels. begin() am eigenen Zugende, note() bei jedem Spielereignis, board() liefert die Tafel.
+## Güter liegen im Archipel offen, also zeigt die Tafel auch die der Mitspieler.
+
+const AGame = preload("res://scripts/archipel/a_game.gd")
+
+## Bauten der Mitspieler, die als Symbol auf der Tafel stehen (Schlüssel wie in recap_board.gd, ACTS).
+const ACT_OF := {"village": "settlement", "cross": "settlement", "road": "road", "ship": "ship", "harbor": "ship"}
+const ACTS: Array[String] = ["settlement", "road", "ship", "trade"]
+
+var me := -1
+## Tafel wurde schon gezeigt (bis zum nächsten eigenen Zugende nicht noch einmal).
+var shown := false
+var stock: Array = []
+var stage: Array = []
+var acts := {}
+## [{why, who, sum, plus: [10], minus: [10], hidden}]
+var ledger: Array = []
+
+
+func begin(g: AGame, seat: int) -> void:
+	me = seat
+	shown = false
+	acts = {}
+	ledger = []
+	stock = []
+	stage = []
+	for p in g.players.size():
+		stock.append(g.players[p].stock.duplicate())
+		stage.append(int(g.players[p].monument))
+
+
+func note(kind: String, d: Dictionary, g: AGame) -> void:
+	if me < 0:
+		return
+	var actor := int(d.get("player", -1))
+	match kind:
+		"yield":
+			var plus := g.empty()
+			for e in d.get("gains", []):
+				# Was auf einer fremden Insel wächst, liegt erst im Hafenlager und kommt später per Schiff.
+				if int(e.player) == me and not bool(e.get("depot", false)):
+					plus[int(e.good)] += int(e.get("kept", e.get("n", 0)))
+			_book("yield", -1, plus, g.empty(), int(d.sum))
+		"fleiss":
+			if actor == me:
+				var plus := g.empty()
+				plus[int(d.good)] = 1
+				_book("found", -1, plus, g.empty())
+		"shipped":
+			if actor == me:
+				_book("found", -1, d.goods, g.empty())
+		"player_trade":
+			_act(actor, "trade")
+			_act(int(d.other), "trade")
+			if int(d.other) == me:
+				_book("trade", actor, d.give, d.get("get"))
+			elif actor == me:
+				_book("trade", int(d.other), d.get("get"), d.give)
+		"bank_trade":
+			_act(actor, "trade")
+		"built":
+			if ACT_OF.has(str(d.what)):
+				_act(actor, ACT_OF[str(d.what)])
+
+
+func _act(p: int, key: String) -> void:
+	if p < 0 or p == me:
+		return
+	var a: Dictionary = acts.get(p, {})
+	a[key] = int(a.get(key, 0)) + 1
+	acts[p] = a
+
+
+func _book(why: String, who: int, plus: Array, minus: Array, sum := 0) -> void:
+	if AGame.total(plus) + AGame.total(minus) > 0:
+		ledger.append({"why": why, "who": who, "sum": sum, "plus": plus.duplicate(), "minus": minus.duplicate(), "hidden": 0})
+
+
+static func _minus(a: Array, b: Array) -> Array:
+	var out: Array = []
+	for i in a.size():
+		out.append(int(a[i]) - int(b[i]))
+	return out
+
+
+## Gleiche Gründe zusammengefasst (gleicher Wurf, gleicher Spieler); was keine Buchung erklärt, steht als
+## „Sonstiges“ da, damit die Gründe immer zum Bestand passen.
+func reasons(g: AGame) -> Array:
+	var all: Array = ledger.duplicate(true)
+	var rest := _minus(g.players[me].stock, stock[me])
+	for e in all:
+		rest = _minus(rest, _minus(e.plus, e.minus))
+	if rest.any(func(x): return int(x) != 0):
+		all.append({"why": "other", "who": -1, "sum": 0, "hidden": 0,
+			"plus": rest.map(func(x): return maxi(x, 0)), "minus": rest.map(func(x): return maxi(-x, 0))})
+	var out: Array = []
+	for why in ["trade", "found", "other", "yield"]:
+		var groups := {}
+		for e in all:
+			if e.why != why:
+				continue
+			var key := int(e.sum) if why == "yield" else int(e.who)
+			if not groups.has(key):
+				groups[key] = e
+				out.append(e)
+				continue
+			var grp: Dictionary = groups[key]
+			for i in grp.plus.size():
+				grp.plus[i] = int(grp.plus[i]) + int(e.plus[i])
+				grp.minus[i] = int(grp.minus[i]) + int(e.minus[i])
+	return out
+
+
+## Daten der Tafel wie Recap.board(); {} = nichts Nennenswertes passiert (dann keine Tafel).
+func board(g: AGame) -> Dictionary:
+	if me < 0 or stock.size() != g.players.size():
+		return {}
+	var others: Array = []
+	for q in g.players.size():
+		if q == me:
+			continue
+		var diff := _minus(g.players[q].stock, stock[q])
+		var row := {"player": q, "acts": {}, "res": diff, "cards": 0, "vp": int(g.players[q].monument) - int(stage[q]), "won": [], "lost": []}
+		for k in ACTS:
+			if int(acts.get(q, {}).get(k, 0)) > 0:
+				row.acts[k] = int(acts[q][k])
+		if int(row.vp) != 0 or not row.acts.is_empty():
+			others.append(row)
+	var n := g.players.size()
+	others.sort_custom(func(a, b):
+		if int(a.vp) != int(b.vp):
+			return int(a.vp) > int(b.vp)
+		return posmod(int(a.player) - me, n) < posmod(int(b.player) - me, n))
+	var mine := {"player": me, "now": g.players[me].stock.duplicate(), "diff": _minus(g.players[me].stock, stock[me]),
+		"reasons": reasons(g), "vp": int(g.players[me].monument) - int(stage[me]), "won": [], "lost": []}
+	if others.is_empty() and mine.reasons.is_empty():
+		return {}
+	return {"me": mine, "others": others}

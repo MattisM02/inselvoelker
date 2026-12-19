@@ -4,6 +4,8 @@ extends VBoxContainer
 ## Handel …). Darunter je Mitspieler Porträt und Symbole, Siegpunkte und Titel zuerst, Rohstoffe klein am Rand.
 ## setup() baut alles auf einmal; mit animate blenden die Teile nacheinander ein (zusammen unter 0,8 s).
 ## Nur Anzeige: Schließen und Tasten macht der Aufrufer (bot_stage.gd, Abdeckbild).
+## Gemeinsamer Baustein beider Spiele: Im Archipel (Daten: scripts/archipel/a_recap.gd) stehen statt der fünf
+## Rohstoffkarten die zehn Güter als kleine Karten da; icons liefert dann das Bild je Gut.
 
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -29,8 +31,10 @@ const WHY := {
 	"yield": ["wuerfel", "Wurf"],
 }
 const TITLES := {"road": ["strasse", "Längster Handelsweg"], "army": ["schild", "Stärkste Wache"]}
-const ACTS := {"city": "stadt", "settlement": "siedlung", "road": "strasse", "dev_played": "karte_spielen",
+const ACTS := {"city": "stadt", "settlement": "siedlung", "road": "strasse", "ship": "schiff", "dev_played": "karte_spielen",
 	"dev_bought": "karte_kaufen", "trade": "handel"}
+## Kleine Karte je Gut, wenn es mehr als die fünf Rohstoffe gibt (Archipel).
+const GOOD_CARD := Vector2(46, 64)
 ## Einblenden: Abstand zwischen den Teilen (zusammen höchstens STAGGER_MAX) und Dauer je Teil.
 const STAGGER := 0.05
 const STAGGER_MAX := 0.5
@@ -38,6 +42,24 @@ const FADE := 0.18
 
 var _game
 var _names: Callable
+## (Gut) -> Texture2D; leer = die fünf Rohstoffe des klassischen Spiels.
+var icons := Callable()
+
+
+## Karte eines Guts im Archipel: Pergament mit Bild und Bestand, wie die Rohstoffkarte.
+class GoodCard extends Control:
+	var tex: Texture2D
+	var count := 0
+	var dim := false
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_style_box(UITheme.panel_style(UITheme.PARCHMENT.darkened(0.25 if dim else 0.04), UITheme.BRASS_DARK, 2, 7), r)
+		var px := size.x - 14.0
+		draw_texture_rect(tex, Rect2((size.x - px) * 0.5, 5, px, px), false, Color(1, 1, 1, 0.45 if dim else 1.0))
+		var font := UITheme.font_bold()
+		var fs := UITheme.fs(19)
+		draw_string(font, Vector2(0, size.y - 7), str(count), HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(UITheme.INK, 0.5 if dim else 1.0))
 ## Teile in der Reihenfolge, in der sie erscheinen.
 var _parts: Array = []
 
@@ -161,40 +183,59 @@ static func _title_chip(key: String, won: bool) -> Control:
 
 
 ## „+2 [Holz]“: Änderung und Rohstoffsymbol, px = Symbolgröße.
-static func _amount(to: Control, r: int, n: int, px: float, font: int) -> void:
+func _amount(to: Control, r: int, n: int, px: float, font: int) -> void:
 	var pair := _row(2)
 	pair.add_child(_text(_signed(n), font, _tint(n)))
-	pair.add_child(_icon("res:%d" % r, px))
+	if icons.is_valid():
+		var t := TextureRect.new()
+		t.texture = icons.call(r)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.custom_minimum_size = Vector2(px, px)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pair.add_child(t)
+	else:
+		pair.add_child(_icon("res:%d" % r, px))
 	to.add_child(pair)
 
 
 # --- Eigene Bilanz -----------------------------------------------------------------
 
 func _own(me: Dictionary) -> void:
-	var top := _row(12)
+	var many: bool = me.now.size() > Res.COUNT
+	var top := _row(6 if many else 12)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(top)
 	# Porträt auf Höhe der Kartenmitte (nicht der ganzen Spalte aus Karte und +/−).
 	var face := CenterContainer.new()
 	face.name = "Profilbild"  # i18n: aus
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.custom_minimum_size.y = CARD.y
+	face.custom_minimum_size.y = GOOD_CARD.y if many else CARD.y
 	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	face.add_child(_face(int(me.player), 72.0))
+	face.add_child(_face(int(me.player), 60.0 if many else 72.0))
 	_part(top, face)
-	for r in Res.COUNT:
+	for r in me.now.size():
 		var now := int(me.now[r])
 		var n := int(me.diff[r])
 		var v := VBoxContainer.new()
 		v.name = "Karte%d" % r
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_theme_constant_override("separation", 0)
-		var card: Control = GameCard.res_card(r, now, CARD)
+		var card: Control
+		if many:
+			card = GoodCard.new()
+			card.tex = icons.call(r)
+			card.count = now
+			card.custom_minimum_size = GOOD_CARD
+			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		else:
+			card = GameCard.res_card(r, now, CARD)
 		# Unverändertes tritt zurück, Geändertes steht in voller Farbe da (auch wenn jetzt keine Karte mehr da ist).
 		card.dim = now == 0 and n == 0
 		card.modulate = Color(1, 1, 1, 1.0 if n != 0 else 0.6)
 		v.add_child(card)
-		var l := _text(_signed(n) if n != 0 else "·", 28, _tint(n) if n != 0 else Color(UITheme.PARCHMENT_DIM, 0.6))
+		var l := _text(_signed(n) if n != 0 else "·", 22 if many else 28, _tint(n) if n != 0 else Color(UITheme.PARCHMENT_DIM, 0.6))
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 		_part(top, v)
@@ -227,7 +268,9 @@ func _flow(items: Array) -> void:
 
 
 func _reason(e: Dictionary) -> Control:
-	var sum := Res.total(e.plus) - Res.total(e.minus) - (int(e.hidden) if e.why != "found" else 0)
+	var sum := -(int(e.hidden) if e.why != "found" else 0)
+	for r in e.plus.size():
+		sum += int(e.plus[r]) - int(e.minus[r])
 	var edge: Color = UITheme.BRASS if e.why == "trade" or e.why == "bank" else _tint(sum if sum != 0 else 1)
 	var c := _chip(edge)
 	var h: Control = c[1]
@@ -239,10 +282,10 @@ func _reason(e: Dictionary) -> Control:
 		h.add_child(_text(WHY[e.why][1], 16, UITheme.PARCHMENT))
 	if int(e.who) >= 0 and e.why != "yield":
 		h.add_child(_face(int(e.who), 30.0))
-	for r in Res.COUNT:
+	for r in e.minus.size():
 		if int(e.minus[r]) > 0:
 			_amount(h, r, -int(e.minus[r]), 24, 19)
-	for r in Res.COUNT:
+	for r in e.plus.size():
 		if int(e.plus[r]) > 0:
 			_amount(h, r, int(e.plus[r]), 24, 19)
 	if int(e.hidden) > 0:
@@ -284,7 +327,7 @@ func _other(r: Dictionary) -> Control:
 		var n := int(r.acts.get(k, 0))
 		if n <= 0:
 			continue
-		var small: bool = k in ["trade", "dev_bought"]
+		var small: bool = k in ["trade", "dev_bought", "ship"]
 		var pair := _row(1)
 		pair.name = k
 		pair.add_child(_icon(ACTS[k], 26.0 if small else 34.0))
@@ -299,7 +342,7 @@ func _other(r: Dictionary) -> Control:
 		if int(r.cards) != 0:
 			_cards(hand, int(r.cards), 17)
 	else:
-		for k in Res.COUNT:
+		for k in r.res.size():
 			if int(r.res[k]) != 0:
 				_amount(hand, k, int(r.res[k]), 22, 17)
 	var tight: bool = h.get_combined_minimum_size().x + 8.0 + hand.get_combined_minimum_size().x > WIDTH

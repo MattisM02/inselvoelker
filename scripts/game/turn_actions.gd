@@ -5,6 +5,8 @@ extends RefCounted
 const Res = preload("res://scripts/core/res.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
 
+## Bild der Kachel je Aktion (assets/baubilder/<volk>/<name>.webp, gerendert mit tools/baubilder.gd).
+const PICTURES := {"road": "road", "settlement": "village", "city": "city", "dev": "cards_buy", "trade_menu": "trade", "play": "cards_play"}
 const UNDO_NAMES := {"road": "Straße", "settlement": "Siedlung", "city": "Stadt", "bank_trade": "Tausch"}
 
 
@@ -92,4 +94,9 @@ static func items(game, p: int) -> Array:
 		"reason": "" if undo_kind != "" else "nichts zum Zurücknehmen (geht nur bis zum letzten Würfeln, Kartenziehen oder Handel)",
 		"hint": ("%s zurücknehmen" % UNDO_NAMES.get(undo_kind, "letzte Aktion")) if undo_kind != "" else "letzte Bauaktion zurücknehmen"})
 	out.append({"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true})
+	# Bilder der echten Modelle in der Volksfarbe, dieselben wie im Archipel-Modus (picture_tile.gd).
+	for it in out:
+		if PICTURES.has(it.id):
+			it["picture_key"] = PICTURES[it.id]
+			it["picture_people"] = str(pl.people_id)
 	return out
