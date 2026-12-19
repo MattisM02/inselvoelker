@@ -140,6 +140,9 @@ func _layout() -> void:
 	var show_text := text != "" and not small
 	var xw := _text_w(_text_l, text) + 56.0 if show_text else 0.0
 	w = clampf(maxf(w, xw + 40.0), MIN_W, MAX_W) if show_text else w
+	# Ohne Kurztext trägt die Kopfzeile die Breite mit, sonst ragt sie bei kurzen Titeln über das Band hinaus.
+	if not show_text and kicker != "":
+		w = minf(maxf(w, _text_w(_kick_l, kicker) + 50.0), MAX_W)
 	var kick_h := 24.0 if kicker != "" else 0.0
 	var top := kick_h + (emb_r - band_h * 0.5 if has_emb else 0.0) + 4.0
 	var pic_w := 0.0
