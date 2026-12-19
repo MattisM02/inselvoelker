@@ -19,6 +19,8 @@ var _size := Vector2i.ZERO
 var _key := ""
 ## Stege: [Mittelpunkt, Radius, Ecke (-1 = Handelshafen)]
 var _piers: Array = []
+## Weitere feste Hindernisse an der Küste, gleich aufgebaut (Landzungen der Monumente).
+var blocks: Array = []
 var _cache := {}
 
 
@@ -41,6 +43,7 @@ func set_piers(harbors: Array, port_seen: bool) -> void:
 		return
 	_key = key
 	_piers.clear()
+	_piers.append_array(blocks)
 	for vi in harbors:
 		_piers.append([_board.vertices[vi].pos + sea_dir(vi) * 0.4, PIER_R, vi])
 	if port_seen and not _board.trade_port.is_empty():

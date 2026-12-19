@@ -80,8 +80,7 @@ func _test_field_pick(s) -> void:
 	_press(&"accept")
 	ok(s.mode == "slot" and s._slot_hex == hi, "Feld-Ansicht zeigt die Bauplätze (Modus %s)" % s.mode)
 	_press(&"accept")
-	ok(s.mode == "list", "Werkstatt-Auswahl offen (Modus %s)" % s.mode)
-	_press(&"back")
+	ok(s.mode == "main" and s.bar.visible, "Nach dem Bau steht die Leiste wieder da (Modus %s)" % s.mode)
 	s.builder.choose({"id": "prod"})
 	if s.mode == "pick":
 		ok(s._pick_ids.has(hi) and bool(s._pick_info[hi].blocked), "Ertragsgebäude: volles Feld erscheint gesperrt")
@@ -91,7 +90,6 @@ func _test_field_pick(s) -> void:
 		_press(&"accept")
 		ok(s.mode == "pick", "Gesperrtes Feld lässt sich nicht bebauen")
 		_press(&"back")
-	_press(&"back")
 	ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
 	g.slots[hi] = slots
 	g.players[me].stock = stock
@@ -113,6 +111,93 @@ func _test_field_pick(s) -> void:
 				break
 	ok(bad == 0, "Jedes Feld per Steuerkreuz erreichbar (%d von 400 Lagen nicht)" % bad)
 	await get_tree().process_frame
+
+
+## Aktionsleiste: Bilder, Plätze, Kosten, Gründe, gemerkte Wahl, Maus.
+func _test_bar(s) -> void:
+	for people in s.bar.PEOPLES:
+		for key in s.bar.picture_keys():
+			ok(s.bar.picture(people, key) != null, "Bild %s für %s vorhanden" % [key, people])
+	var g: AGame = s.game
+	var me: int = g.current
+	var pl: Dictionary = g.players[me]
+	var keep := [pl.stock.duplicate(), g.builds_left, pl.ships_free, pl.routes.duplicate(true)]
+	var at := func(id: String) -> Dictionary:
+		for it in s._main_actions():
+			if it.id == id:
+				return it
+		return {}
+	# Reich: was einen Platz hat, geht; sonst steht ein Grund da, der nicht „zu teuer“ heißt.
+	g.builds_left = 3
+	pl.stock.fill(12)
+	s.show_main()
+	for it in s.builder.items():
+		ok(bool(it.enabled) == (str(it.reason) == ""), "%s: Grund genau dann, wenn es nicht geht (%s)" % [it.id, it.reason])
+		ok(it.reason != "zu teuer", "%s: mit vollem Lager nie zu teuer" % it.id)
+		ok(it.picture != null, "%s hat ein Bild" % it.id)
+		if it.id != "monument":
+			ok(bool(it.enabled) == not s.builder.targets(it.id).is_empty(), "%s: machbar wie im Regelkern" % it.id)
+	ok(at.call("road").cost == g.cost_of("road") and at.call("work").cost == g.cost_of("workshop"), "Kosten wie im Regelkern")
+	ok(at.call("monument").cost == g.monument_cost(me) and at.call("monument").stages == 3, "Monument: Kosten der nächsten Stufe, drei Stufen")
+	var up: Dictionary = s.builder._upgrade_target()
+	if not up.is_empty():
+		ok(at.call("upgrade").cost == g.upgrade_cost(me, up.hex, up.slot) and s.builder.picture_key("upgrade") == "%s_%d_%d" % [up.kind, up.ware, up.level + 1], "Ausbauen zeigt Bild und Kosten der nächsten Stufe")
+	# Wahl bleibt nach „Zurück“ auf derselben Kachel.
+	s.bar.select("work")
+	if at.call("work").enabled:
+		_press(&"accept")
+		ok(s.mode == "pick" and not s.bar.visible, "Werkstatt: Feldwahl auf der Karte")
+		_press(&"back")
+		ok(s.mode == "main" and s.bar.current() == "work", "Zurück zur selben Kachel (%s)" % s.bar.current())
+	# Arm: alles mit Platz ist zu teuer, gesperrte Kachel tut nichts.
+	pl.stock.fill(0)
+	s.show_main()
+	ok(at.call("road").reason == "zu teuer" or at.call("road").reason == "kein Wegstück frei", "Weg ohne Rohstoffe: %s" % at.call("road").reason)
+	s.bar.select("road")
+	_press(&"accept")
+	ok(s.mode == "main" and s.bar.current() == "road", "Gesperrte Kachel ändert nichts")
+	# Keine Bauaktion mehr.
+	g.builds_left = 0
+	pl.stock.fill(12)
+	for id in ["prod", "work", "upgrade", "road", "village", "harbor", "post", "monument"]:
+		ok(not at.call(id).enabled and at.call(id).reason == "keine Bauaktion", "%s ohne Bauaktion: %s" % [id, at.call(id).reason])
+	# „Schiffe“ öffnet die Seekarte auch ohne Bauaktion; Zurück führt auf dieselbe Kachel.
+	pl.ships_free = 2
+	ok(at.call("ships").badge == "2", "Schiffe: Marke zählt die freien")
+	pl.ships_free = 0
+	ok(at.call("ships").get("badge", "") == "", "Schiffe: keine Marke ohne freies Schiff")
+	var sail: bool = not g.harbors_of(me).is_empty()
+	ok(at.call("ships").enabled == sail and (sail or at.call("ships").reason == "kein Hafen"), "Schiffe geht mit eigenem Hafen")
+	s.show_main()
+	if sail:
+		s.bar.select("ships")
+		_press(&"accept")
+		ok(s.mode == "sea" and not s.bar.visible, "Schiffe öffnet die Seekarte")
+		_press(&"back")
+		ok(s.mode == "main" and s.bar.current() == "ships", "Zurück von der Seekarte zur selben Kachel (%s, %s)" % [s.mode, s.bar.current()])
+	pl.stock = keep[0]
+	g.builds_left = keep[1]
+	pl.ships_free = keep[2]
+	pl.routes = keep[3]
+	# Kacheln liegen in der Leiste und überlappen nicht; Links/Rechts erreicht jede und läuft um; die Maus trifft jede.
+	s._bar_last = ""
+	s.show_main()
+	var n: int = s.bar.items.size()
+	ok(n == 12, "Zwölf Kacheln (%d)" % n)
+	for i in n:
+		ok(s.bar.BAR.encloses(s.bar.tile_rect(i)), "Kachel %d liegt in der Leiste" % i)
+		if i > 0:
+			ok(s.bar.tile_rect(i).position.x >= s.bar.tile_rect(i - 1).end.x + 3.0, "Kachel %d überlappt nicht" % i)
+	var seen := {}
+	for i in n:
+		seen[s.bar.current()] = true
+		_press(&"right")
+	ok(seen.size() == n, "Links/Rechts erreicht jede Kachel")
+	for i in n:
+		s._on_pointer(s.bar._o + s.bar.tile_rect(i).get_center())
+		ok(s.bar.index == i, "Maus trifft Kachel %d" % i)
+	_press(&"rt")
+	ok(s.mode == "main" and s.bar.current() == "end", "RT springt auf Zug beenden, ohne zu beenden")
 
 
 ## Sturmwahl: alle Inseln per Schultertaste, jedes Feld per Steuerkreuz, Maus trifft direkt, Kamera kehrt zurück.
@@ -437,32 +522,19 @@ func _run() -> void:
 				"yield":
 					_press(&"accept")
 				"main":
-					var any := false
-					for it in s.builder.items():
-						any = any or (bool(it.enabled) and (it.id != "ships" or _can_sail(s)))
-					if any and s.game.builds_left > 0:
-						ok(s.hud.current_action() == "build" or s.hud._items[0].id == "build", "Erster Knopf ist Bauen")
-						s.hud._focus = 0
-						s.hud._apply_focus()
-						_press(&"accept")
-					else:
-						s.hud._focus = s.hud._items.size() - 1
-						s.hud._apply_focus()
-						ok(s.hud.current_action() == "end", "Letzter Knopf ist Zug beenden")
-						_press(&"accept")
-						turns += 1
-				"list":
-					var pick := -1
-					for i in s.hud._list_items.size():
-						var it: Dictionary = s.hud._list_items[i]
-						if bool(it.get("enabled", true)) and (str(it.id) != "ships" or _can_sail(s)):
-							pick = i
+					# Bauen, was geht; eine Sackgasse (Wahl ohne Ziel) gibt es nicht.
+					var id := "end"
+					for it in s._main_actions():
+						if bool(it.enabled if it.has("enabled") else true) and not ["craft", "trade", "end"].has(str(it.id)) and (str(it.id) != "ships" or _can_sail(s)):
+							id = str(it.id)
 							break
-					if pick < 0:
-						_press(&"back")
-					else:
-						s.hud._list_index = pick
-						_press(&"accept")
+					s.bar.select(id)
+					ok(s.bar.current() == id, "Kachel %s steht in der Leiste" % id)
+					if id == "end":
+						turns += 1
+					_press(&"accept")
+				"list":
+					_press(&"accept")
 				"sea":
 					_press(&"accept" if _can_sail(s) else &"back")
 				"slot":
@@ -499,13 +571,13 @@ func _run() -> void:
 		s.show_main()
 		var items: Array = s._main_actions()
 		var free: int = g.crafts_free(me)
-		ok(items[1].id == "craft" and bool(items[1].mark) and str(items[1].text).ends_with(str(free)), "Werkbank-Knopf zeigt freie Herstellungen und die Marke")
-		ok(str(items[-1].info).contains("Werkbank"), "Zug beenden weist auf freie Kraft hin, sperrt aber nicht")
+		var craft_item: Dictionary = items.filter(func(it): return it.id == "craft")[0]
+		ok(craft_item.enabled and craft_item.badge == str(free), "Werkbank-Kachel zeigt die freien Herstellungen")
+		ok(items[-1].id == "end" and bool(items[-1].get("enabled", true)), "Zug beenden steht zuletzt und geht immer")
 		var rects: Array = []
-		for b in s.hud._buttons:
-			rects.append(b.get_global_rect())
-		s.hud._focus = 1
-		s.hud._apply_focus()
+		for i in items.size():
+			rects.append(s.bar.tile_rect(i))
+		s.bar.select("craft")
 		_press(&"accept")
 		ok(s.mode == "craft" and wb.is_open(), "erster Druck öffnet die Werkbank")
 		_press(&"accept")
@@ -594,9 +666,9 @@ func _run() -> void:
 		ok(g.crafts_free(me) == 0 and wb.block(0) == "done", "alle Kraft verbraucht (frei %d, Grund %s, Lager %s)" % [g.crafts_free(me), wb.block(0), str(g.players[me].stock)])
 		_press(&"back")
 		ok(s.mode == "main" and not wb.is_open() and not s.is_paused(), "Zurück schließt die Werkbank (keine Pause)")
-		for i in s.hud._buttons.size():
-			ok(s.hud._buttons[i].get_global_rect() == rects[i], "Knopf %d steht noch am selben Platz" % i)
-		ok(not bool(s._main_actions()[1].mark), "keine Marke mehr ohne freie Kraft")
+		for i in rects.size():
+			ok(s.bar.tile_rect(i) == rects[i], "Kachel %d steht noch am selben Platz" % i)
+		ok(s.bar.current() == "craft" and s.bar.item().badge == "", "zurück auf der Werkbank-Kachel, keine Marke mehr ohne freie Kraft")
 		# Einstieg über die Karte: Werkstatt anwählen öffnet die Werkbank mit ihr.
 		g._reset_workshops(me)
 		s.show_main()
@@ -606,6 +678,22 @@ func _run() -> void:
 		_press(&"accept")
 		ok(s.mode == "craft" and wb.pin >= 0 and int(wb._shops[wb.pin].hex) == int(first.hex), "Werkstatt auf der Karte öffnet die Werkbank mit ihr")
 		_press(&"back")
+		# Baustelle des Monuments: Ein Klick springt zur Monument-Kachel und baut nichts; auch die Kachel lässt sie leuchten.
+		s.show_main()
+		s.bar.select("trade")
+		var stage_before := int(g.players[me].monument)
+		s._on_pointer(s._world_px(s.extras.monument_pos(me) + Vector3(0, 0.3, 0)))
+		s._process(0.0)
+		ok(s._map_site and s.extras.sites.marked == me and s.bar.current() == "trade", "Zeiger auf der Baustelle: hervorgehoben")
+		_press(&"accept")
+		ok(s.mode == "main" and s.bar.current() == "monument" and int(g.players[me].monument) == stage_before, "Klick springt zur Monument-Kachel, ohne zu bauen")
+		_press(&"left")
+		s._process(0.0)
+		ok(not s._map_site and s.extras.sites.marked == -1, "andere Kachel: Baustelle leuchtet nicht mehr")
+		_press(&"right")
+		s._process(0.0)
+		ok(s.bar.current() == "monument" and s.extras.sites.marked == me, "Monument-Kachel mit Controller: Baustelle leuchtet")
+		s.bar.select("craft")
 		# Speichern mitten im Zug behält den Verbrauch.
 		g.players[me].stock[int(first.ware)] = 6
 		var rec: Dictionary = g.craft(me, first.hex, first.slot, int(first.ware))
@@ -649,7 +737,7 @@ func _run() -> void:
 		s._refresh()
 		ok(s.merchant.player == me and s.merchant._stall != null, "Händler liegt beim Spieler am Zug")
 		ok(Array(s.merchant._path).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
-		ok(s.hud._badges.any(func(b): return b.visible and b.text == "2:1 ×2"), "Abzeichen am Knopf „Handeln“")
+		ok(s.bar.items.any(func(it): return it.id == "trade" and it.badge == "2:1 ×2"), "Abzeichen an der Kachel „Handeln“")
 		s._do_action("trade")
 		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
 		_press(&"right")
@@ -734,9 +822,11 @@ func _run() -> void:
 	# Feld mit zwei Ertragsgebäuden: Werkstatt geht, Ertragsgebäude nicht (mit Grund), jede Richtungstaste führt hin.
 	if s.mode == "main":
 		await _test_field_pick(s)
+	if s.mode == "main":
+		_test_bar(s)
 	# Anleitung öffnen und schließen.
 	if s.mode == "main":
-		ok(not s.hud._items.any(func(i): return i.id == "help"), "Kein Anleitung-Knopf in der Aktionsleiste")
+		ok(not s._main_actions().any(func(i): return i.id == "help"), "Kein Anleitung-Knopf in der Aktionsleiste")
 		s._on_pressed(InputRouter.KEYBOARD, &"info")
 		ok(s.mode == "help" and s.hud.help_open(), "F1 öffnet die Anleitung")
 		s._on_pressed(InputRouter.KEYBOARD, &"info")
@@ -744,6 +834,7 @@ func _run() -> void:
 		s._on_pressed(InputRouter.KEYBOARD, &"info")
 		_press(&"back")
 		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
+		ok(s.bar.visible, "Nach der Anleitung steht die Leiste noch da")
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")

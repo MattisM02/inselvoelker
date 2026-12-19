@@ -682,48 +682,48 @@ func _ship(p: int) -> void:
 		var waiting := total(depot)
 		if waiting == 0:
 			continue
-		var moved := _load(depot, cargo_of(p) * int(route.ships))
-		_unload(p, island, moved)
-
-
-## Ladung für room Güter aus einem Hafenlager, das Häufigste zuerst. Ändert nichts.
-func _load(depot: Array, room: int) -> Array:
-	var rest: Array = depot.duplicate()
-	var moved := empty()
-	while room > 0 and total(rest) > 0:
-		var g := 0
-		for i in GOODS:
-			if rest[i] > rest[g]:
-				g = i
-		rest[g] -= 1
-		moved[g] += 1
-		room -= 1
-	return moved
-
-
-func _unload(p: int, island: int, moved: Array) -> void:
-	var depot: Array = players[p].depots[island]
-	for g in GOODS:
-		depot[g] -= moved[g]
-		if moved[g] > 0:
-			_add_stock(p, g, moved[g])
-	event.emit("shipped", {"player": p, "island": island, "goods": moved, "left": total(depot)})
+		var room := cargo_of(p) * int(route.ships)
+		var moved := empty()
+		while room > 0 and total(depot) > 0:
+			var g := 0
+			for i in GOODS:
+				if depot[i] > depot[g]:
+					g = i
+			depot[g] -= 1
+			moved[g] += 1
+			room -= 1
+		for g in GOODS:
+			if moved[g] > 0:
+				_add_stock(p, g, moved[g])
+		event.emit("shipped", {"player": p, "island": island, "goods": moved, "left": total(depot)})
 
 
 # ---------------------------------------------------------------- Proviant
 
-## Was Proviant jetzt sofort heimbrächte: {Insel: Güter}. Die Schiffe haben zu Beginn des Zugs schon geliefert;
-## mit 1 Brot holt jedes noch provision_bonus Güter aus dem Hafenlager, die dort liegen geblieben sind.
+## Was Proviant jetzt sofort ins Lager brächte: {Insel: Güter}. Jedes Schiff auf einem Seeweg holt provision_bonus
+## Rohstoffe der angefahrenen Insel dazu, bei mehreren Rohstoffen den, von dem der Spieler am wenigsten hat.
 func provision_gain(p: int) -> Dictionary:
 	var out := {}
+	var limit := int(rules.get("stock_limit", 12))
+	var stock: Array = players[p].stock.duplicate()
 	for island in players[p].routes:
-		var moved := _load(players[p].depots.get(island, empty()), int(rules.get("provision_bonus", 2)) * int(players[p].routes[island].ships))
-		if total(moved) > 0:
-			out[island] = moved
+		var gain := empty()
+		for n in int(rules.get("provision_bonus", 1)) * int(players[p].routes[island].ships):
+			var r := -1
+			for hi in board.islands[island].hexes:
+				var res := board.hex_res(hi)
+				if res >= 0 and stock[res] < limit and (r < 0 or stock[res] < stock[r]):
+					r = res
+			if r < 0:
+				break
+			stock[r] += 1
+			gain[r] += 1
+		if total(gain) > 0:
+			out[island] = gain
 	return out
 
 
-## Warum Proviant nicht geht: "" (geht), "turn", "used" (schon in diesem Zug), "bread" (kein Brot), "empty" (nichts wartet).
+## Warum Proviant nicht geht: "" (geht), "turn", "used" (schon in diesem Zug), "bread" (kein Brot), "empty" (kein Seeweg oder Lager voll).
 func provision_block(p: int) -> String:
 	if phase != Phase.MAIN or p != current:
 		return "turn"
@@ -738,8 +738,7 @@ func can_provision(p: int) -> bool:
 	return provision_block(p) == ""
 
 
-## 1 Brot ausgeben, einmal je Zug, keine Bauaktion. Meldet "provisioned" {player, gains: {Insel: Güter}, total}
-## und danach je Seeweg wie gewohnt "shipped".
+## 1 Brot ausgeben, einmal je Zug, keine Bauaktion. Meldet "provisioned" {player, gains: {Insel: Güter}, total}.
 func provision(p: int) -> bool:
 	if not can_provision(p):
 		return false
@@ -749,9 +748,9 @@ func provision(p: int) -> bool:
 	var n := 0
 	for island in gains:
 		n += total(gains[island])
+		for r in RAW:
+			_add_stock(p, r, gains[island][r])
 	event.emit("provisioned", {"player": p, "gains": gains, "total": n})
-	for island in gains:
-		_unload(p, island, gains[island])
 	return true
 
 

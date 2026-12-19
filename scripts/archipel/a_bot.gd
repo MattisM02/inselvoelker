@@ -63,13 +63,13 @@ func _main_step(g: AGame, p: int) -> String:
 		return "monument"
 	var stock: Array = g.players[p].stock
 	var info := _info(g, p)
-	# Proviant: übriges Brot, das die nächste Stufe nicht braucht, gegen mindestens 2 Güter aus den Hafenlagern.
+	# Proviant: Brot, das die nächste Stufe nicht braucht, gegen Rohstoffe; ab 2 lohnt sich auch, dafür zu backen.
 	var extra := 0
 	for moved in g.provision_gain(p).values():
 		extra += AGame.total(moved)
-	if extra >= 2 and stock[AGame.BREAD] > info.stage_need[3] and g.provision(p):
+	if extra >= 1 and stock[AGame.BREAD] > info.stage_need[3] and g.provision(p):
 		return "provision"
-	if extra >= 3 and not bool(g.players[p].get("provisioned", false)):
+	if extra >= 2 and not bool(g.players[p].get("provisioned", false)):
 		info.extra_wares[3] = 1
 	if g.builds_left > 0:
 		var wishes := _wishes(g, p, info)

@@ -172,8 +172,7 @@
       "wool": 1
     },
     "ship": {
-      "planks": 2,
-      "cloth": 1
+      "planks": 3
     },
     "post": {
       "wood": 1,
@@ -200,7 +199,7 @@
     "range": 4,
     "storm_range": 0,
     "storm_home_rounds": 2,
-    "provision_bonus": 2,
+    "provision_bonus": 1,
     "bank_rate": 4,
     "market_rate": 2,
     "merchant_rate": 2,
