@@ -55,10 +55,9 @@ func _run() -> void:
 	_screen.show_main()
 	await _wait(2.2)
 	await _shot("0_vorher")
-	_screen.builder._last = "ships"
-	_screen.builder.open()
+	_screen.bar.select("ships")
 	await _wait(0.8)
-	await _shot("1_bauliste")
+	await _shot("1_leiste")
 	_press(&"accept")
 	if not _film:
 		await _wait(0.3)
