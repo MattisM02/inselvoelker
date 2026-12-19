@@ -6,6 +6,7 @@ extends Node3D
 ## Je Insel gibt es eine Linie und eine Marke. Weitere mögliche Ecken einer neuen Insel sind kleine Punkte;
 ## wählt man eine, wandern Linie und Marke dorthin.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
@@ -412,7 +413,7 @@ func _start_trip(t: Dictionary) -> void:
 func _move_trip(delta: float) -> void:
 	if _trip.is_empty():
 		return
-	_trip.at += delta / float(_trip.secs)
+	_trip.at += delta * Tempo.rate() / float(_trip.secs)
 	if _trip.at >= 1.0:
 		_end_trip()
 		return
