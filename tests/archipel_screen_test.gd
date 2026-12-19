@@ -648,6 +648,10 @@ func _run() -> void:
 		ok(s.mode == "help" and s.hud.help_open(), "Anleitung offen")
 		_press(&"accept")
 		ok(s.mode == "main" and not s.hud.help_open(), "Anleitung zu, zurück im Hauptzug")
+		for i in 2:
+			InputRouter.pressed.emit(InputRouter.KEYBOARD, &"info")
+			ok(s.hud.help_open() == (i == 0), "F1 öffnet und schließt die Anleitung (%d)" % i)
+		ok(s.mode == "main" and s.bar.visible, "Nach F1 steht die Leiste noch da")
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")

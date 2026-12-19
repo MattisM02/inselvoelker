@@ -830,6 +830,23 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- Anleitung
 
+## Hotkey (F1 / Controller Y): Anleitung über der aktuellen Ansicht öffnen, dieselbe Taste (oder A/B) schließt
+## sie wieder an derselben Stelle. true, wenn die Taste hier etwas bewirkt hat.
+func _toggle_help() -> bool:
+	if mode == "help":
+		hud.hide_help()
+		_help_back.call()
+		return true
+	if not ["main", "list", "pick", "slot"].has(mode):
+		return false
+	var back_mode := mode
+	_help_back = func() -> void: mode = back_mode
+	mode = "help"
+	_help_seen = true
+	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
+	return true
+
+
 func _open_help(on_back: Callable) -> void:
 	mode = "help"
 	_help_seen = true
@@ -1123,6 +1140,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		view.zoom_by(BoardView.ZOOM_STEP)
 		return
 	if not _owns(device):
+		return
+	if cmd == (&"info" if device == InputRouter.KEYBOARD else &"y") and _toggle_help():
 		return
 	match mode:
 		"roll":
