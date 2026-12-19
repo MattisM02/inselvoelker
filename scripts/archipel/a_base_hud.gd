@@ -101,6 +101,12 @@ func _tile_body(tile: Control, _g, p) -> void:
 		tile.add_child(marks)
 
 
+## Meldungen stehen über dem Schild der Archipel-Leiste (a_action_bar.gd, PLATE), nicht darauf.
+func _place_toast() -> void:
+	var vp := _vp_size()
+	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP - 70.0), vp)
+
+
 ## Zugwechsel zu einem Computer: kurzes Farbband quer übers Bild, wie im klassischen Spiel.
 func show_turn(p: int, secs: float) -> void:
 	hide_turn()
