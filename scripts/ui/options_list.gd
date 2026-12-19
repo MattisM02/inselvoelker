@@ -91,7 +91,7 @@ const HINTS := {
 	"key_reset": ["Alle Tasten wieder wie beim ersten Start.", "A: zurücksetzen"],
 	"key": ["Esc bleibt immer „Zurück“. Ist die Taste schon vergeben, tauschen die beiden.", "A: neue Taste wählen"],
 	"key_wait": ["Jetzt die neue Taste drücken. Esc bricht ab.", ""],
-	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.", "Links/Rechts: wechseln"],
+	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße. F11 schaltet um.", "Links/Rechts: wechseln"],
 	"resolution": ["Fenstergröße im Fenstermodus; nie größer als der Bildschirm.", "Links/Rechts: wechseln"],
 	"vsync": ["Bildaufbau an den Bildschirm koppeln: kein Bildreißen.", "A oder Links/Rechts: an / aus"],
 	"quality": ["Schatten, 3D-Auflösung und Kantenglättung. Niedriger läuft flüssiger und spart Akku.", "Links/Rechts: wechseln"],

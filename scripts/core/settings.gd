@@ -251,6 +251,19 @@ static func cycle(list: Array, current, step: int):
 
 ## Wendet Grafikstufe, Fenstermodus, Fenstergröße, VSync, Bildratenlimit und UI-Größe an.
 ## Ohne Fenster (headless, Tests) wird nur die UI-Größe und das Bildratenlimit gesetzt.
+## F11: aus dem Vollbild (egal welcher Art) ins Fenster, aus dem Fenster ins randlose Vollbild.
+static func toggled_window_mode(mode: String) -> String:
+	return "window" if mode != "window" else "borderless"
+
+
+## Schaltet den Fenstermodus um und merkt ihn sich in der Optionsdatei.
+static func toggle_fullscreen() -> void:
+	var s := load_settings()
+	s.window_mode = toggled_window_mode(s.window_mode)
+	save_settings(s)
+	apply_display(s)
+
+
 static func apply_display(s: Dictionary) -> void:
 	var c := sanitize(s)
 	Engine.max_fps = int(c.fps_limit)
