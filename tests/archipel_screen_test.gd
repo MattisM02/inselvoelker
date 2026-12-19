@@ -695,6 +695,22 @@ func _run() -> void:
 		_press(&"accept")
 		ok(s.mode == "craft" and wb.pin >= 0 and int(wb._shops[wb.pin].hex) == int(first.hex), "Werkstatt auf der Karte öffnet die Werkbank mit ihr")
 		_press(&"back")
+		# Baustelle des Monuments: Ein Klick springt zur Monument-Kachel und baut nichts; auch die Kachel lässt sie leuchten.
+		s.show_main()
+		s.bar.select("trade")
+		var stage_before := int(g.players[me].monument)
+		s._on_pointer(s._world_px(s.extras.monument_pos(me) + Vector3(0, 0.3, 0)))
+		s._process(0.0)
+		ok(s._map_site and s.extras.sites.marked == me and s.bar.current() == "trade", "Zeiger auf der Baustelle: hervorgehoben")
+		_press(&"accept")
+		ok(s.mode == "main" and s.bar.current() == "monument" and int(g.players[me].monument) == stage_before, "Klick springt zur Monument-Kachel, ohne zu bauen")
+		_press(&"left")
+		s._process(0.0)
+		ok(not s._map_site and s.extras.sites.marked == -1, "andere Kachel: Baustelle leuchtet nicht mehr")
+		_press(&"right")
+		s._process(0.0)
+		ok(s.bar.current() == "monument" and s.extras.sites.marked == me, "Monument-Kachel mit Controller: Baustelle leuchtet")
+		s.bar.select("craft")
 		# Speichern mitten im Zug behält den Verbrauch.
 		g.players[me].stock[0] = 6
 		var rec: Dictionary = g.craft(me, first.hex, first.slot, 0)
