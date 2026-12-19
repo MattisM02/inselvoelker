@@ -161,6 +161,29 @@ static func draw_symbol(ci: CanvasItem, name: String, rect: Rect2, mod := Color.
 		"fund":
 			ci.draw_texture_rect(Res.icon(Res.GRAIN), Rect2(c + Vector2(-14, -12) * u, Vector2(18, 18) * u), false, mod)
 			ci.draw_texture_rect(Res.icon(Res.ORE), Rect2(c + Vector2(-3, -3) * u, Vector2(18, 18) * u), false, mod)
+		"schiff":
+			# Archipel: Schiffe eines Spielers (Rumpf, Mast, Segel).
+			var hull := PackedVector2Array([c + Vector2(-12, 4) * u, c + Vector2(12, 4) * u, c + Vector2(8, 11) * u, c + Vector2(-8, 11) * u])
+			var sail := PackedVector2Array([c + Vector2(-1, -12) * u, c + Vector2(9, 1) * u, c + Vector2(-1, 1) * u])
+			ci.draw_colored_polygon(_grow(hull, c + Vector2(0, 7) * u, 1.15), ink)
+			ci.draw_colored_polygon(_grow(sail, c + Vector2(2, -3) * u, 1.25), ink)
+			ci.draw_colored_polygon(hull, Color("#8a5d36") * mod)
+			ci.draw_colored_polygon(sail, Color(UITheme.PARCHMENT, mod.a))
+			ci.draw_line(c + Vector2(-2.5, -12) * u, c + Vector2(-2.5, 4) * u, Color("#6e4a2a") * mod, 2.0 * u)
+		"seeweg":
+			# Archipel: Seewege (zwei Ufer, gestrichelte Linie dazwischen).
+			for k in 4:
+				ci.draw_line(c + Vector2(-8 + k * 5.0, 5 - k * 3.4) * u, c + Vector2(-5.5 + k * 5.0, 3.3 - k * 3.4) * u, Color(UITheme.PARCHMENT, mod.a), 2.4 * u, true)
+			for e in [Vector2(-10, 8), Vector2(10, -8)]:
+				ci.draw_circle(c + e * u, 4.6 * u, ink)
+				ci.draw_circle(c + e * u, 3.4 * u, Color(UITheme.GOLD, mod.a))
+		"hammer":
+			# Archipel: Bauaktionen, die in diesem Zug noch frei sind.
+			ci.draw_line(c + Vector2(-9, 11) * u, c + Vector2(4, -4) * u, ink, 6.0 * u, true)
+			ci.draw_line(c + Vector2(-9, 11) * u, c + Vector2(4, -4) * u, Color("#8a5d36") * mod, 3.4 * u, true)
+			var head := PackedVector2Array([c + Vector2(-3, -9) * u, c + Vector2(4, -13) * u, c + Vector2(12, -3) * u, c + Vector2(6, 1) * u])
+			ci.draw_colored_polygon(_grow(head, c + Vector2(5, -6) * u, 1.25), ink)
+			ci.draw_colored_polygon(head, Color("#b7c0ca") * mod)
 		"karten":
 			for i in 2:
 				var o := Vector2(-4 + i * 6, -2 + i * 2) * u
