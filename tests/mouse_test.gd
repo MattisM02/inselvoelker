@@ -609,11 +609,12 @@ func test_camera() -> void:
 	eq(gs.mode, "widget", "Aktionsleiste offen")
 	var size: Vector2 = view.get_viewport().get_visible_rect().size
 	var mid := size * 0.5
-	# In der Gesamtansicht bleibt die Insel ganz im Bild: Ziehen verschiebt nicht.
+	# In der Gesamtansicht verschiebt Ziehen etwas (kleiner Spielraum, die Insel bleibt im Bild), der Zoom bleibt.
 	button(mid, MOUSE_BUTTON_LEFT, true)
 	move(mid + Vector2(60, 0))
 	button(mid + Vector2(60, 0), MOUSE_BUTTON_LEFT, false)
-	eq(view.pan(), Vector3.ZERO, "Gesamtansicht: kein Verschieben")
+	check(view.pan() != Vector3.ZERO and view.zoom() == 1.0, "Gesamtansicht: Verschieben ohne Zoomänderung")
+	view.set_pan(Vector3.ZERO)
 	# Rad zum Zeiger: näher heran und zur Zeigerseite hin.
 	var right_px := mid + Vector2(size.x * 0.2, 0)
 	var before: Vector3 = view.camera_goal().target
