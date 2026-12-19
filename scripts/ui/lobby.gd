@@ -88,10 +88,9 @@ var countdown := -1.0
 ## Start/+ startet weiterhin sofort.
 var auto_cancelled := false
 var _started := false
-## Offene Namenstafel (NameEntry) und wem sie gehört; null = keine.
-var _editor = null
-var _editor_seat := -1
-var _editor_device := 0
+## Offene Namenseingaben: Gerät -> {entry (NameEntry), seat (Eintrag aus _seats)}. Jede liegt auf der Karte ihres
+## Platzes und bekommt nur die Tasten ihres Geräts; alle anderen spielen in der Lobby weiter.
+var _editors := {}
 
 var _cards: Array = []
 ## Ersetzt die Zeile der Brettgröße (Testmodus Archipel: dort gibt es nur eine Karte).
@@ -135,7 +134,6 @@ func _exit_tree() -> void:
 
 ## Leert alle Plätze und Optionen (z. B. nach einer beendeten Partie).
 func reset() -> void:
-	close_name_entry()
 	_seats.clear()
 	_started = false
 	countdown = -1.0
@@ -388,32 +386,60 @@ func seat_name(i: int) -> String:
 func open_name_entry(seat: int) -> void:
 	if seat < 0 or seat >= _seats.size() or _seats[seat].get("bot", false):
 		return
-	close_name_entry()
-	_editor = NameEntry.new()
-	_editor_seat = seat
-	_editor_device = int(_seats[seat].device)
-	_editor.setup("Name für %s – %s" % [seat_name(seat), _people_name(_seats[seat].idx)],
-		str(_seats[seat].get("name", "")), PlayerNames.default_name(seat))
-	_editor.done.connect(func(n: String):
-		if _editor_seat >= 0 and _editor_seat < _seats.size():
-			_seats[_editor_seat].name = "" if n == PlayerNames.default_name(_editor_seat) else n
-		close_name_entry())
-	_editor.cancelled.connect(close_name_entry)
-	_editor.kind = InputRouter.device_kind(_editor_device)
-	add_child(_editor)
+	var st: Dictionary = _seats[seat]
+	if st.locked or seat >= _cards.size():
+		return
+	var device := int(st.device)
+	close_name_entry(device)
+	var e := NameEntry.new()
+	e.compact = true
+	e.typing = device == KEYBOARD
+	e.kind = InputRouter.device_kind(device)
+	e.setup("", str(st.get("name", "")), PlayerNames.default_name(seat))
+	e.done.connect(func(n: String):
+		# Nur ein selbst gewählter Name bleibt am Platz (der Vorschlag richtet sich nach der Platznummer).
+		st["name"] = "" if n == e.suggestion else n
+		close_name_entry(device))
+	e.cancelled.connect(close_name_entry.bind(device))
+	_editors[device] = {"entry": e, "seat": st}
+	_cards[seat].panel.add_child(e)
 	Audio.play("ui_confirm", -6.0)
 
 
-func close_name_entry() -> void:
-	if _editor != null and is_instance_valid(_editor):
-		_editor.queue_free()
-	_editor = null
-	_editor_seat = -1
+## Eingabe dieses Geräts schließen (ohne den Namen zu übernehmen).
+func close_name_entry(device: int) -> void:
+	if not _editors.has(device):
+		return
+	_editors[device].entry.queue_free()
+	_editors.erase(device)
 	_refresh()
 
 
+## Tippt gerade jemand seinen Namen?
 func is_naming() -> bool:
-	return _editor != null
+	return not _editors.is_empty()
+
+
+## Offene Eingabe dieses Geräts (null = keine).
+func name_entry(device: int) -> NameEntry:
+	return _editors[device].entry if _editors.has(device) else null
+
+
+## Eingaben folgen ihrem Platz: Rückt er auf eine andere Karte, rückt die Eingabe mit; ist er weg, schließt sie.
+func _place_name_entries() -> void:
+	for device in _editors.keys():
+		var e: NameEntry = _editors[device].entry
+		var seat := -1
+		for i in _seats.size():
+			if is_same(_seats[i], _editors[device].seat):
+				seat = i
+		if seat < 0:
+			e.queue_free()
+			_editors.erase(device)
+			continue
+		e.suggest(PlayerNames.default_name(seat))
+		if e.get_parent() != _cards[seat].panel:
+			e.reparent(_cards[seat].panel, false)
 
 
 # --- Mehrere Menschen an einem Gerät -------------------------------------------
@@ -572,7 +598,7 @@ func _push_viewers(idx: int, seat: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _started or _people_ids.is_empty():
+	if not is_visible_in_tree() or _started or _people_ids.is_empty() or is_naming():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
 		get_viewport().set_input_as_handled()
@@ -629,10 +655,8 @@ func _apply_defaults() -> void:
 func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
 		return
-	if _editor != null:
-		# Namenstafel offen: nur ihr Gerät tippt, die anderen warten kurz.
-		if device == _editor_device:
-			_editor.handle(cmd)
+	if _editors.has(device):
+		_editors[device].entry.handle(cmd)
 		return
 	if net_role == "guest":
 		_guest_pressed(cmd)
@@ -717,11 +741,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 func handle_pointer(pos: Vector2) -> void:
 	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
 		return
-	if _editor != null:
-		if _editor_device == KEYBOARD:
-			var cmd: StringName = _editor.hover(pos)
-			if cmd != &"":
-				InputRouter.claim_pointer(cmd)
+	if _editors.has(KEYBOARD):
+		var cmd: StringName = _editors[KEYBOARD].entry.hover(pos)
+		if cmd != &"":
+			InputRouter.claim_pointer(cmd)
 		return
 	var seat := _seat_for(KEYBOARD, &"left")
 	for k in mini(_cards.size(), _seats.size()):
@@ -760,7 +783,7 @@ func handle_pointer(pos: Vector2) -> void:
 
 ## Taste ohne Befehl (Stickdruck, Home …): ein freies Gerät tritt bei.
 func _on_any_button(device: int) -> void:
-	if not is_visible_in_tree() or _people_ids.is_empty() or _started or _editor != null or net_role == "guest":
+	if not is_visible_in_tree() or _people_ids.is_empty() or _started or net_role == "guest":
 		return
 	for s in _seats:
 		if s.device == device:
@@ -1325,6 +1348,7 @@ func _bump(seat: int) -> void:
 func _refresh() -> void:
 	if _cards.is_empty():
 		return
+	_place_name_entries()
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_board_label.text = _board_text()

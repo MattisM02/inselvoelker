@@ -98,12 +98,16 @@ func _open_name(key: String) -> void:
 		values[key] = "" if n == PlayerNames.default_name(idx) else n
 		_close_name())
 	_editor.cancelled.connect(_close_name)
-	add_child(_editor)
+	# Eigene Ebene: Die Tafel ist selbst ein Behälter und würde die Eingabe in sich einpassen.
+	var over := CanvasLayer.new()
+	over.layer = 60
+	over.add_child(_editor)
+	add_child(over)
 
 
 func _close_name() -> void:
 	if _editor != null and is_instance_valid(_editor):
-		_editor.queue_free()
+		_editor.get_parent().queue_free()
 	_editor = null
 	_render()
 

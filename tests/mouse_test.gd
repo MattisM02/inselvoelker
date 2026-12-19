@@ -8,6 +8,8 @@ const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const P := Game.Phase
 
@@ -22,6 +24,8 @@ func _ready() -> void:
 	if check(router != null, "InputRouter vorhanden"):
 		await test_router()
 		await test_lobby()
+		await test_lobby_names()
+		await test_seat_assign_names()
 		await test_main_menu()
 		await test_board()
 		await test_settlement_chain()
@@ -144,6 +148,185 @@ func test_lobby() -> void:
 	remove_child(lobby)
 	lobby.free()
 	await frames(1)
+
+
+func press(cmd: StringName, device: int) -> void:
+	router.pressed.emit(device, cmd)
+	router.released.emit(device, cmd)
+
+
+## Echter Tastendruck durch den ganzen Baum (erst Tafeln, dann InputRouter, dann unhandled).
+func key(code: Key, unicode := 0) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.physical_keycode = code
+		ev.unicode = unicode if down else 0
+		ev.pressed = down
+		get_viewport().push_input(ev)
+
+
+## Namenseingabe in der Lobby gehört nur ihrem Gerät: A (Controller 0) und C (Tastatur) tippen gleichzeitig,
+## B (Controller 1) wählt sein Volk und meldet bereit, D tritt bei und geht. Start erst, wenn alle fertig sind.
+func test_lobby_names() -> void:
+	var old_path: String = PlayerNames.path
+	PlayerNames.path = ""
+	var kb: int = router.KEYBOARD
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	var started := []
+	var tests := []
+	lobby.start_requested.connect(func(s, _o): started.append(s))
+	lobby.test_requested.connect(func(_d, _p): tests.append(1))
+	await frames()
+	press(&"accept", 0)
+	press(&"up", 0)
+	check(lobby.name_entry(0) != null, "A tippt")
+	# Maus und Tastatur arbeiten weiter: Klick auf eine freie Karte tritt bei.
+	click(center(lobby._cards[1].panel))
+	eq(lobby._seats.size(), 2, "Klick tritt bei, während A tippt")
+	await frames()
+	var kb_people: int = lobby._seats[1].idx
+	click(center(lobby._cards[1].arrow_r))
+	check(int(lobby._seats[1].idx) != kb_people, "Klick auf ⯈ wechselt das Volk, während A tippt")
+	# Buchstaben der Tastatur gehen nicht in den Namen des Controller-Spielers.
+	key(KEY_M, 109)
+	eq(lobby.name_entry(0).text, "", "Tastatur tippt nicht in den Namen von A")
+	press(&"accept", 1)
+	press(&"up", kb)
+	check(lobby.name_entry(kb) != null and lobby.name_entry(0) != null, "A und C tippen gleichzeitig")
+	# C: Buchstaben mit Befehl (W, A, X, Q, E, I) und Tasten ohne Zeichen steuern nichts.
+	var before: Array = lobby._seats.map(func(st): return [st.device, st.idx, st.locked])
+	for ch in "Waxqei":
+		key(OS.find_keycode_from_string(ch.to_upper()), ch.unicode_at(0))
+	key(KEY_F1)
+	key(KEY_F9)
+	eq(lobby.name_entry(kb).text, "Waxqei", "getippt wird nur der Name")
+	eq(lobby._seats.map(func(st): return [st.device, st.idx, st.locked]), before, "kein Buchstabe löst ein Kürzel aus")
+	eq(tests.size(), 0, "F9 startet keine Testpartie")
+	eq(lobby.name_entry(0).text, "", "A hat nichts davon")
+	# Maus in der eigenen Eingabe; in der Eingabe von A bewirkt sie nichts.
+	await frames()
+	click(center(lobby.name_entry(0)._rows[-1][-1]))
+	check(lobby.name_entry(0) != null and lobby.name_entry(kb) != null, "Klick auf „Fertig“ von A bleibt ohne Wirkung")
+	click(center(lobby.name_entry(kb)._rows[-2][-1]))
+	eq(lobby.name_entry(kb).text, "Waxqe", "Klick auf ⌫ löscht im eigenen Namen")
+	# A tippt mit dem Controller nur bei sich.
+	press(&"accept", 0)
+	eq([lobby.name_entry(0).text, lobby.name_entry(kb).text], ["A", "Waxqe"], "A tippt nur in seinen Namen")
+	# B wählt, liest Infos, wird bereit; D kommt und geht.
+	var b_people: int = lobby._seats[2].idx
+	press(&"right", 1)
+	check(int(lobby._seats[2].idx) != b_people, "B wechselt sein Volk")
+	press(&"y", 1)
+	check(lobby.detail_open(2), "B liest die Völker-Infos")
+	press(&"back", 1)
+	press(&"accept", 1)
+	check(lobby._seats[2].locked, "B ist bereit")
+	press(&"start", 1)
+	eq(started.size(), 0, "kein Start, solange A und C tippen")
+	press(&"accept", 3)
+	eq(lobby._seats.size(), 4, "D tritt bei")
+	press(&"back", 3)
+	eq(lobby._seats.size(), 3, "D verlässt seinen Platz")
+	# Fertig: Namen sitzen am richtigen Platz, gestartet wird erst, wenn beide bereit sind.
+	press(&"start", 0)
+	key(KEY_ENTER)
+	check(not lobby.is_naming(), "beide fertig")
+	eq([lobby.seat_name(0), lobby.seat_name(1), lobby.seat_name(2)], ["A", "Waxqe", "Spieler 3"], "jeder Name an seinem Platz")
+	check(not lobby._seats[0].locked and not lobby._seats[1].locked, "wer getippt hat, ist noch nicht bereit")
+	press(&"accept", 0)
+	press(&"up", kb)
+	press(&"start", 0)
+	eq(started.size(), 0, "C tippt noch einmal: kein Start")
+	key(KEY_ESCAPE)
+	check(not lobby.is_naming() and lobby._seats.size() == 3, "Esc schließt nur die Eingabe")
+	eq(lobby.seat_name(1), "Waxqe", "abgebrochen: Name bleibt")
+	# Platz davor wird frei: Die Eingabe rückt mit auf die neue Karte.
+	press(&"up", kb)
+	key(KEY_O, 111)
+	press(&"back", 0)
+	press(&"back", 0)
+	eq(lobby.name_entry(kb).get_parent(), lobby._cards[0].panel, "Eingabe rückt mit ihrem Platz mit")
+	eq(lobby.name_entry(kb).suggestion, "Spieler 1", "Vorschlag passt zum neuen Platz")
+	key(KEY_ENTER)
+	eq(lobby.seat_name(0), "Waxqeo", "Name landet am richtigen Platz")
+	# Gerät getrennt: Eingabe schließt, Platz ist frei, die anderen bleiben.
+	press(&"accept", 0)
+	press(&"up", 0)
+	check(lobby.name_entry(0) != null, "A tippt wieder")
+	router.device_connection.emit(0, false)
+	check(not lobby.is_naming(), "getrennt: Eingabe zu")
+	eq(lobby._seats.size(), 2, "Platz von A ist frei")
+	# Online: Host tippt, der Gast wählt und meldet bereit.
+	lobby.net_role = "host"
+	lobby.net_add(1, "Gast")
+	press(&"up", kb)
+	var g_people: int = lobby._seats[2].idx
+	lobby.net_cmd(1, "right")
+	check(int(lobby._seats[2].idx) != g_people, "Gast wechselt sein Volk, während der Host tippt")
+	lobby.net_cmd(1, "accept")
+	check(lobby._seats[2].locked and lobby.is_naming(), "Gast ist bereit, der Host tippt weiter")
+	lobby.net_add(2, "Gast 2")
+	lobby.net_remove(1)
+	eq(lobby._seats.size(), 3, "Gäste kommen und gehen")
+	lobby.reset()
+	check(not lobby.is_naming(), "leere Lobby: keine Eingabe offen")
+	remove_child(lobby)
+	lobby.free()
+	PlayerNames.path = old_path
+
+
+## Plätze beim Laden: Zwei tippen gleichzeitig, die anderen ordnen sich weiter zu; Start erst, wenn niemand mehr tippt.
+func test_seat_assign_names() -> void:
+	var old_path: String = PlayerNames.path
+	PlayerNames.path = ""
+	var kb: int = router.KEYBOARD
+	var sa = SeatAssign.new()
+	add_child(sa)
+	var got := []
+	sa.done.connect(func(s): got.append(s))
+	sa.setup(["handelsliga", "bergvolk", "waldlaeufer"].map(func(p): return {"people": p, "bot": false, "name": ""}))
+	press(&"accept", 0)
+	press(&"accept", 0)
+	press(&"y", 0)
+	press(&"accept", kb)
+	press(&"accept", kb)
+	press(&"y", kb)
+	check(sa.name_entry(0) != null and sa.name_entry(kb) != null, "Laden: zwei tippen gleichzeitig")
+	key(KEY_E, 69)
+	press(&"accept", 0)
+	eq([sa.name_entry(0).text, sa.name_entry(kb).text], ["A", "E"], "Laden: jeder tippt nur bei sich")
+	press(&"accept", 1)
+	press(&"right", 1)
+	press(&"accept", 1)
+	check(sa.all_assigned(), "Laden: der Dritte ordnet sich derweil zu")
+	eq(got.size(), 0, "Laden: kein Start, solange jemand tippt")
+	await frames()
+	for e in [[0, 0], [1, kb]]:
+		check(sa._row.get_child(e[0]).get_global_rect().encloses(sa.name_entry(e[1]).get_global_rect()), "Laden: Eingabe liegt in ihrer Karte")
+	press(&"start", 0)
+	eq(got.size(), 0, "Laden: C tippt noch")
+	router.device_connection.emit(1, false)
+	check(not sa.all_assigned(), "Laden: getrenntes Gerät gibt sein Volk frei")
+	press(&"accept", 1)
+	press(&"accept", 1)
+	key(KEY_ENTER)
+	if eq(got.size(), 1, "Laden: Start, sobald alle fertig sind"):
+		eq(got[0].map(func(s): return s.name), ["A", "E", "Spieler 3"], "Laden: Namen übernommen")
+	remove_child(sa)
+	sa.free()
+	# Getrennt beim Tippen: Eingabe schließt.
+	sa = SeatAssign.new()
+	add_child(sa)
+	sa.setup([{"people": "bergvolk", "bot": false, "name": "Ida"}])
+	press(&"accept", 0)
+	press(&"y", 0)
+	router.device_connection.emit(0, false)
+	check(not sa.is_naming() and sa.claims.is_empty(), "Laden: getrennt schließt die Eingabe und gibt das Volk frei")
+	remove_child(sa)
+	sa.free()
+	PlayerNames.path = old_path
 
 
 func test_main_menu() -> void:
