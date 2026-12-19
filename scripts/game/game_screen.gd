@@ -25,6 +25,7 @@ const TurnActions = preload("res://scripts/game/turn_actions.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ShipSounds = preload("res://scripts/view/ship_sounds.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
@@ -107,6 +108,7 @@ var _shake_dev := NO_DEVICE
 var _shake_avg := Vector3.INF
 ## Würfel sind gelandet, während das Pausemenü offen war: Ergebnis beim Schließen übernehmen.
 var _landed_pending := false
+var _ship_sounds: ShipSounds
 var view
 var hud
 ## Kurze Effekte (Bauen, Ertrag, Sturm, Handel, Jubel, Zugwechsel).
@@ -299,6 +301,9 @@ func _begin() -> void:
 	view.dice_rest = Hud.DICE_REST
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
+	_ship_sounds = ShipSounds.new()
+	_ship_sounds.sparse = true
+	add_child(_ship_sounds)
 	view.build(game)
 	# Rechter Stick verschiebt die Kamera (wie Ziehen mit der Maus), Klick auf den Stick: Gesamtansicht.
 	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if _mouse_camera() else Vector2.ZERO
@@ -1679,6 +1684,9 @@ func _since_done() -> void:
 ## Schütteln erkennen: Ruck = Abweichung der Beschleunigung von ihrem geglätteten Wert, in g
 ## (Schwelle dice.shake_g in balance.json).
 func _process(delta: float) -> void:
+	if _ship_sounds != null and view != null:
+		_ship_sounds.quiet = is_paused()
+		_ship_sounds.advance(delta, view.camera(), view.sail_voices())
 	if net_client != null:
 		# Steht hier eine langsamere Stufe als beim Host, staut es sich: dann im schnellsten Tempo aufholen.
 		Tempo.catch_up = net_client.inbox.size() >= CATCH_UP_STEPS

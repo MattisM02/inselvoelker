@@ -737,8 +737,8 @@ func _run() -> void:
 		s.show_main()
 		s._refresh()
 		ok(s.merchant.player == me and s.merchant._stall != null, "Händler liegt beim Spieler am Zug")
-		ok(Array(s.merchant._path).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		ok(s.bar.items.any(func(it): return it.id == "trade" and it.badge == "2:1 ×2"), "Abzeichen an der Kachel „Handeln“")
+		ok(Array(s.merchant._ship.track.pts).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		s._do_action("trade")
 		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
 		_press(&"right")
@@ -749,11 +749,33 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		# Schiffstöne: nah hörbar, mit Mindestabstand, in der Pause und weit weg still.
+		var snd = s.extras.sounds
+		var cam: Camera3D = s.view.camera()
+		var close: Vector3 = cam.global_position - cam.global_basis.z * 3.0
+		snd.advance(10.0, cam, [])
+		var had := int(snd.played.get("ship_land", 0))
+		snd.hit("land", cam.global_position - cam.global_basis.z * 40.0)
+		ok(int(snd.played.get("ship_land", 0)) == had, "Ferne Schiffe sind still")
+		snd.hit("land", close)
+		snd.hit("land", close)
+		ok(int(snd.played.get("ship_land", 0)) == had + 1, "Anlegen klingt, aber nicht zweimal kurz nacheinander")
+		for k in 30:
+			snd.advance(0.1, cam, [["a", close, 1.0], ["b", close, 0.9], ["c", close, 0.8]])
+		ok(snd._level.min() > 0.5 and not snd._keys.has("c"), "Höchstens zwei Fahrtschleifen, die lautesten")
+		snd.quiet = true
+		for k in 20:
+			snd.advance(0.1, cam, [["a", close, 1.0]])
+		snd.hit("land", close)
+		ok(snd._level.max() == 0.0 and int(snd.played.ship_land) == had + 1, "In der Pause still")
+		snd.quiet = false
 		# Ereignisband: bleibt, solange es stimmt, und geht beim Tausch oder Zugwechsel sofort.
 		s.game.merchant_left = 2
+		var tunes := int(Audio.played.get("merchant", 0))
 		s._on_event("merchant", {"player": me, "trades": 2})
 		s._refresh()
 		ok(s.hud._trader != null, "Band des Händlers steht")
+		ok(int(Audio.played.get("merchant", 0)) == tunes + 1, "Melodie des Händlers genau einmal")
 		s.game.merchant_left = 1
 		s._refresh()
 		ok(s.hud._trader == null, "Band geht, wenn die Zahl der Tausche nicht mehr stimmt")

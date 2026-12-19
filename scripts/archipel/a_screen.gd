@@ -837,6 +837,7 @@ func _process(delta: float) -> void:
 	if extras != null:
 		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
 		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
+		extras.sounds.quiet = is_paused()
 	if _field_hex < 0 or view == null:
 		return
 	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
@@ -893,7 +894,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			Audio.play("storm")
 		"merchant":
 			merchant.sync()
-			Audio.play("join", -5.0)
+			Audio.play("merchant", -9.0 if is_bot(int(d.player)) else -3.0)
 			if is_bot(int(d.player)):
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:

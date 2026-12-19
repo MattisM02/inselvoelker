@@ -31,7 +31,7 @@ var _saves := ""
 ## --shots=ORDNER (nur mit Fenster, ohne --headless): Bilder beider Seiten für die Abnahme.
 var _shots := ""
 var _shot_done := {}
-var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0}
+var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0, "summaries": 0}
 ## Der Gast trennt in diesem Zug einmal die Verbindung und kommt nach ein paar Sekunden zurück.
 const CUT_TURN := 8
 
@@ -398,6 +398,11 @@ func drive_guest(c) -> bool:
 						_stats.requests += 1
 			"cover":
 				press(&"accept")
+			"summary":
+				# Tafel „Seit deinem Zug“: Nach dem Wiederverbinden steht der neue Spielbildschirm kurz im
+				# gewöhnlichen Tempo da und kann sie vor dem eigenen Wurf zeigen. Weiter wie ein Spieler mit A.
+				press(&"accept")
+				_stats.summaries += 1
 			"offer":
 				press(&"back" if i % 3 else &"accept")
 				if c.waiting():
