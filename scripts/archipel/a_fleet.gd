@@ -162,7 +162,7 @@ func setup(game, colors: Array) -> void:
 	_wake_mat.render_priority = -2  # unter dem Nebel
 	_wake_mat.set_shader_parameter("life", WAKE_LIFE)
 	var node := MultiMeshInstance3D.new()
-	node.name = "Kielwasser"
+	node.name = "wake"
 	node.multimesh = _wake
 	node.material_override = _wake_mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
