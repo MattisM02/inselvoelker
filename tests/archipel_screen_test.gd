@@ -479,6 +479,35 @@ func _sea_lines(s) -> void:
 
 
 ## Zugwechsel wie im klassischen Spiel: Abdeckbild zwischen Menschen, Farbband vor dem Zug eines Computers.
+## „Seit deinem Zug“: dieselbe Tafel wie im klassischen Spiel, mit den zehn Gütern.
+func _test_since() -> void:
+	var s = AScreen.new()
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	ok(s._since.has(0) and not s._since.has(1), "Merkliste nur für Menschen")
+	ok(s._since[0].board(s.game).is_empty() and not s._show_since(0), "nichts passiert: keine Tafel")
+	s.game.players[0].stock[0] += 2
+	s._since[0].note("yield", {"sum": 8, "gains": [{"player": 0, "good": 0, "n": 2, "kept": 2, "depot": false}]}, s.game)
+	s.game.players[0].stock[6] += 1
+	s._since[0].note("built", {"player": 1, "what": "village"}, s.game)
+	var data: Dictionary = s._since[0].board(s.game)
+	ok(data.me.now.size() == 10 and int(data.me.diff[0]) == 2 and int(data.me.diff[6]) == 1, "Bilanz über alle zehn Güter")
+	ok(data.me.reasons.size() == 2 and data.me.reasons[0].why == "other" and data.me.reasons[1].why == "yield", "Gründe: Wurf und Sonstiges")
+	ok(data.others.size() == 1 and int(data.others[0].acts.get("settlement", 0)) == 1, "Mitspieler: neues Dorf")
+	ok(s._show_since(0) and s.mode == "summary" and s.hud.base.summary_open(), "Tafel steht vor dem Wurf (Modus %s)" % s.mode)
+	var text: String = s.hud.base.summary_text()
+	ok(text.contains("Seit deinem Zug") or text.contains("+2"), "Tafel zeigt den Zuwachs: " + text)
+	ok(text.contains("+2") and text.contains("8"), "Wurf 8 mit +2 steht da")
+	await get_tree().process_frame
+	_press(&"accept")
+	ok(s.mode == "roll" and not s.hud.base.summary_open(), "A schließt die Tafel, dann wird gewürfelt (Modus %s)" % s.mode)
+	ok(not s._show_since(0), "Tafel kommt bis zum nächsten Zugende nicht noch einmal")
+	s.game.event.emit("turn_ended", {"player": 0})
+	ok(not s._since[0].shown and s._since[0].board(s.game).is_empty(), "Zugende: Merkliste beginnt neu")
+	s.queue_free()
+	await get_tree().process_frame
+
+
 func _test_turn_change() -> void:
 	var s = AScreen.new()
 	add_child(s)
@@ -508,6 +537,7 @@ func _test_turn_change() -> void:
 func _run() -> void:
 	await _dice_free()
 	await _test_turn_change()
+	await _test_since()
 	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
 		await _test_seamap(people)
 	await _test_storm_pick()

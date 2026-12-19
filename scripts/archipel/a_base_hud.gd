@@ -20,6 +20,10 @@ var _banner: EventRibbon
 ## Farbband „… ist am Zug“ beim Zugwechsel zu einem Computer (bot_stage.gd, turn_band).
 var _turn_band: Control
 var _turn_left := 0.0
+## Tafel „Seit deinem Zug“ (gemeinsamer Baustein, Fx.BotStage.summary_panel).
+var _summary: Control
+var _summary_dim: ColorRect
+var _summary_head
 var _banner_y := 0.3
 
 
@@ -44,6 +48,7 @@ func _process(delta: float) -> void:
 	if _banner.step(delta):
 		_place_banner()
 	_step_turn(delta)
+	_step_summary(delta)
 
 
 ## Großes Band in der oberen Bildmitte: title im Stoff, text auf der Holzleiste; Wappen von player oder symbol im
@@ -141,6 +146,60 @@ func _place_turn() -> void:
 	var h := _turn_band.get_combined_minimum_size().y
 	_turn_band.size = Vector2(v.x, h)
 	_turn_band.position = Vector2(0, v.y * 0.3 - h * 0.5)
+
+
+## Tafel „Seit deinem Zug“ wie im klassischen Spiel. data: ARecap.board(); icons: (Gut) -> Texture2D.
+func show_summary(data: Dictionary, kind: String, icons: Callable) -> void:
+	hide_summary()
+	var short := func(p: int) -> String: return str(_game.players[p].display_name()).trim_prefix("Computer – ")
+	var made: Dictionary = Fx.BotStage.summary_panel(_game, data, short, kind, reduced_motion(), icons)
+	_summary_dim = made.dim
+	_summary_head = made.head
+	_summary = made.panel
+	_summary_dim.z_index = 18
+	_summary.z_index = 19
+	add_child(_summary_dim)
+	add_child(_summary)
+	made.fill.call()
+	_step_summary(0.0)
+
+
+func hide_summary() -> void:
+	for c in [_summary, _summary_dim]:
+		if is_instance_valid(c):
+			c.queue_free()
+	_summary = null
+	_summary_dim = null
+	_summary_head = null
+
+
+func summary_open() -> bool:
+	return is_instance_valid(_summary)
+
+
+## Text der Tafel (für Tests), leer ohne Tafel.
+func summary_text() -> String:
+	if not is_instance_valid(_summary):
+		return ""
+	var parts: Array[String] = []
+	for l in _summary.find_children("*", "Label", true, false):
+		parts.append((l as Label).text)
+	return " | ".join(parts)
+
+
+## Mittig über der Karte, rechts neben den Spielertafeln; als Ganzes verkleinert, bis sie ins Bild passt.
+func _step_summary(delta: float) -> void:
+	if not is_instance_valid(_summary):
+		return
+	_summary_head.step(delta * 1.6)
+	var v := _vp_size()
+	var left := float(LEFT_UI_ARCHIPEL)
+	var sz := _summary.get_combined_minimum_size()
+	var k := minf(1.0, minf((v.x - left - 24.0) / sz.x, (v.y - 24.0) / sz.y))
+	_summary.size = sz
+	_summary.scale = Vector2.ONE * k
+	var at := Vector2(left + (v.x - left) * 0.5, v.y * 0.48) - sz * k * 0.5
+	_summary.position = at.clamp(Vector2(12, 12), (v - sz * k - Vector2(12, 12)).max(Vector2(12, 12))).round()
 
 
 func _step_turn(delta: float) -> void:
