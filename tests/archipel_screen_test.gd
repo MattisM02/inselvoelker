@@ -31,6 +31,90 @@ func _seats(humans: int) -> Array:
 	return out
 
 
+## Alle Ziele, die man ab start nur mit den vier Richtungen erreicht (mit der Regel am Rand).
+func _reach(view, ids: Array, start: int) -> Dictionary:
+	var seen := {start: true}
+	var todo: Array = [start]
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var next: int = view.step_selection("hex", ids, at, dir)
+			if next == at:
+				next = AScreen.lost_target(view, "hex", ids, at)
+			if not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	return seen
+
+
+func _test_field_pick(s) -> void:
+	var g: AGame = s.game
+	var me: int = g.current
+	var stock: Array = g.players[me].stock.duplicate()
+	var builds: int = g.builds_left
+	g.builds_left = 3
+	for i in AGame.RAW:
+		g.players[me].stock[i] = 12
+	# Ein eigenes Feld bis zur Grenze mit Ertragsgebäuden füllen.
+	var hi := -1
+	for h in g.access_hexes(me):
+		if g.slots[h].count(null) >= 3 and s.builder.work_slots(h).size() > g.prod_cap(me) - g.prod_count(me, h):
+			hi = h
+			break
+	ok(hi >= 0, "Eigenes Feld mit freien Plätzen gefunden")
+	if hi < 0:
+		return
+	var slots: Array = g.slots[hi].duplicate(true)
+	while g.prod_count(me, hi) < g.prod_cap(me):
+		g.slots[hi][s.builder.work_slots(hi)[0]] = {"owner": me, "kind": "prod", "level": 1, "ware": g.board.hex_res(hi), "paused": false}
+	s.builder.choose({"id": "work"})
+	ok(s.mode == "pick" and s._pick_ids.has(hi) and not bool(s._pick_info[hi].blocked), "Werkstatt: Feld mit %d Ertragsgebäuden ist wählbar" % g.prod_cap(me))
+	var found := false
+	for i in 40:
+		if s._sel == hi:
+			found = true
+			break
+		# Echte Eingabe: Weiterschalten mit X.
+		_press(&"x")
+	ok(found, "Volles Feld mit X erreicht")
+	_press(&"accept")
+	ok(s.mode == "slot" and s._slot_hex == hi, "Feld-Ansicht zeigt die Bauplätze (Modus %s)" % s.mode)
+	_press(&"accept")
+	ok(s.mode == "list", "Werkstatt-Auswahl offen (Modus %s)" % s.mode)
+	_press(&"back")
+	s.builder.choose({"id": "prod"})
+	if s.mode == "pick":
+		ok(s._pick_ids.has(hi) and bool(s._pick_info[hi].blocked), "Ertragsgebäude: volles Feld erscheint gesperrt")
+		s._sel = hi
+		s._pick_note()
+		ok(s.hud._info.text == s._pick_info[hi].text, "Der Grund steht in der Infozeile")
+		_press(&"accept")
+		ok(s.mode == "pick", "Gesperrtes Feld lässt sich nicht bebauen")
+		_press(&"back")
+	_press(&"back")
+	ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+	g.slots[hi] = slots
+	g.players[me].stock = stock
+	g.builds_left = builds
+	s._refresh()
+	# Viele Lagen: von jedem Feld aus ist jedes andere nur mit Richtungen erreichbar.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bad := 0
+	for rep in 400:
+		var ids: Array = []
+		for k in rng.randi_range(2, 6):
+			for h in g.board.land_hexes_of_vertex(rng.randi_range(0, g.board.vertices.size() - 1)):
+				if g.board.hex_res(h) >= 0 and not ids.has(h):
+					ids.append(h)
+		for start in ids:
+			if _reach(s.view, ids, start).size() < ids.size():
+				bad += 1
+				break
+	ok(bad == 0, "Jedes Feld per Steuerkreuz erreichbar (%d von 400 Lagen nicht)" % bad)
+	await get_tree().process_frame
+
+
 func _press(cmd: StringName) -> void:
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
 	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
@@ -205,6 +289,9 @@ func _run() -> void:
 		ASave.delete()
 		ok(not ASave.exists(), "Spielstand gelöscht")
 		ASave.dir = ""
+	# Feld mit zwei Ertragsgebäuden: Werkstatt geht, Ertragsgebäude nicht (mit Grund), jede Richtungstaste führt hin.
+	if s.mode == "main":
+		await _test_field_pick(s)
 	# Anleitung öffnen und schließen.
 	if s.mode == "main":
 		s._do_action("help")

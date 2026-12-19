@@ -600,8 +600,8 @@ func set_focus(p: Vector3) -> void:
 
 ## Rechter Stick: Geschwindigkeit der Kamera (Brett-Einheiten je Sekunde bei vollem Ausschlag, ganz nah).
 const STICK_PAN_SPEED := 7.0
-## Rechter Stick in der Gesamtansicht: erst so weit heranzoomen, damit es etwas zu verschieben gibt.
-const STICK_ZOOM := 0.7
+## Verschiebe-Spielraum auch ganz herausgezoomt (Anteil des vollen Spielraums); die Insel bleibt im Bild.
+const PAN_MIN_T := 0.4
 ## Ausschlag des rechten Sticks (Vector2, null = Ruhe); setzt der Spielbildschirm (leer = nie, z. B. Menü).
 var stick_vector := Callable()
 ## Ruhepunkt der Kamera ohne Auswahl (z. B. die Heimatinsel des Spielers am Zug); INF = Brettmitte.
@@ -623,8 +623,6 @@ func glide_to(p: Vector3, zoom_to: float, seconds := 1.6) -> void:
 func pan_stick(v: Vector2, delta: float) -> void:
 	if v == Vector2.ZERO or _fit.is_empty():
 		return
-	if _zoom > STICK_ZOOM:
-		_zoom = STICK_ZOOM
 	var dir: Vector3 = (_fit.position - _fit.target).rotated(Vector3.UP, _yaw)
 	var fwd := Vector3(-dir.x, 0.0, -dir.z).normalized()
 	var right := Vector3(-fwd.z, 0.0, fwd.x)
@@ -633,6 +631,7 @@ func pan_stick(v: Vector2, delta: float) -> void:
 	var base: Vector3 = goal.target - _pan
 	var want: Vector3 = goal.target + (right * v.x - fwd * v.y) * STICK_PAN_SPEED * lerpf(1.0, 0.6, _zoom_t()) * delta
 	_pan = Vector3(want.x - base.x, 0.0, want.z - base.z)
+	_clamp_pan()
 	_glide_left = 0.0
 
 
@@ -658,8 +657,8 @@ func camera_goal() -> Dictionary:
 			off = off.normalized() * r
 		goal = center + off * lerpf(FOLLOW_OVERVIEW, 1.0, t)
 	if _pan != Vector3.ZERO:
-		# Maus-Verschiebung: je näher herangezoomt, desto weiter; in der Gesamtansicht gar nicht (Insel bleibt im Bild).
-		var lim := maxf(r * t, (goal - center).length())
+		# Verschiebung: je näher herangezoomt, desto weiter; herausgezoomt ein kleiner Spielraum (Insel bleibt im Bild).
+		var lim := maxf(_pan_limit(), (goal - center).length())
 		var off2 := goal + _pan - center
 		off2.y = 0.0
 		if off2.length() > lim:
@@ -679,8 +678,17 @@ func _pan_radius() -> float:
 	return float(_board.radius) * 1.8 if _board != null else 4.0
 
 
+func _pan_limit() -> float:
+	return _pan_radius() * maxf(_zoom_t(), PAN_MIN_T)
+
+
+func set_pan(p: Vector3) -> void:
+	_pan = p
+	_clamp_pan()
+
+
 func _clamp_pan() -> void:
-	var lim := _pan_radius() * _zoom_t()
+	var lim := _pan_limit()
 	if _pan.length() > lim:
 		_pan = _pan.normalized() * lim
 

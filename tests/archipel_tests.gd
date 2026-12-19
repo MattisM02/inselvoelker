@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_build_rules()
 	_test_workshops()
 	_test_sea()
+	_test_sealanes()
 	_test_storm()
 	_test_trade()
 	_test_monument()
@@ -35,6 +36,57 @@ func _ok(cond: bool, text: String) -> void:
 	if not cond:
 		_fails += 1
 		printerr("FEHLER: " + text)
+
+
+## Schiffe fahren nur über Wasser: Seewege zwischen allen Inseln, mehrere Seeds, alle drei Spuren.
+func _test_sealanes() -> void:
+	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
+	var count := 0
+	for sd in [1, 2, 3, 7, 11, 42]:
+		var g := _game(sd)
+		var lanes := Sealanes.new()
+		lanes.setup(g.board)
+		var coast := {}  # Insel -> Küstenecken
+		for vi in g.board.vertices.size():
+			if g.board.vertices[vi].coastal:
+				coast.get_or_add(g.board.vertex_island[vi], []).append(vi)
+		# Ein Hafen je Insel steht als Hindernis da, dazu der Handelshafen.
+		var piers: Array = []
+		for island in coast:
+			piers.append(coast[island][sd % coast[island].size()])
+		lanes.set_piers(piers, true)
+		for island in coast:
+			for vi in coast[island]:
+				_ok(lanes.land_dist(lanes.berth(vi)) >= 1.4, "Seed %d: Liegeplatz an Ecke %d frei" % [sd, vi])
+			for at in lanes.spots(coast[island][0], 3):
+				_ok(lanes.land_dist(at) >= 1.4, "Seed %d: freies Schiff liegt auf dem Wasser" % sd)
+			for other in coast:
+				if other == island:
+					continue
+				# Alle Inselpaare, Ecken wechseln durch.
+				var a: int = coast[island][(other * 5 + sd) % coast[island].size()]
+				var b: int = coast[other][(island * 7 + sd) % coast[other].size()]
+				for lane in 3:
+					var path: Curve2D = lanes.route(a, b, lane)
+					var length := path.get_baked_length()
+					_ok(length > 0.5, "Seed %d: Seeweg %d-%d gefunden" % [sd, a, b])
+					var low := INF
+					for i in ceili(length / 0.05) + 1:
+						low = minf(low, lanes.land_dist(path.sample_baked(i * 0.05)))
+					_ok(low >= 1.3, "Seed %d: Seeweg %d-%d, Spur %d bleibt auf dem Wasser (%.2f)" % [sd, a, b, lane, low])
+					_ok(lanes.route(a, b, lane) == path, "Seeweg ist zwischengespeichert")
+				count += 1
+	# Ein neuer Steg verwirft nur Wege, denen er im Weg steht.
+	var g2 := _game(7)
+	var l2 := Sealanes.new()
+	l2.setup(g2.board)
+	l2.set_piers([], false)
+	var coast2: Array = range(g2.board.vertices.size()).filter(func(v): return g2.board.vertices[v].coastal)
+	var far: int = coast2[-1]
+	var kept := l2.route(coast2[0], far)
+	l2.set_piers([coast2[0], far], false)
+	_ok(l2.route(coast2[0], far) == kept, "eigene Stege lassen den Seeweg stehen")
+	print("Seewege geprüft: %d" % count)
 
 
 func _game(seed_value := 11, peoples: Array = PEOPLES) -> AGame:

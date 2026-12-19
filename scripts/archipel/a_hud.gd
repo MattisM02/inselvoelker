@@ -46,19 +46,29 @@ var _list_note: Label
 var _help: PanelContainer
 
 
-## Zeichnet das Symbol eines Guts: Rohstoffe als Symbol, Waren als Symbol auf einem Pergament-Plättchen.
+## Eigene Symbole der Waren, Reihenfolge wie AGame.NAMES ab RAW (Bretter, Ziegel, Tuch, Brot, Quader).
+const WARE_ICONS: Array[Texture2D] = [
+	preload("res://assets/icons/ware_planks.svg"), preload("res://assets/icons/ware_tiles.svg"),
+	preload("res://assets/icons/ware_cloth.svg"), preload("res://assets/icons/ware_bread.svg"),
+	preload("res://assets/icons/ware_block.svg"),
+]
+
+
+## Symbol eines Guts (0–4 Rohstoffe, 5–9 Waren), 256 px: die eine Stelle für alle Anzeigen, klein und groß.
+static func good_icon(good: int) -> Texture2D:
+	return Res.icon(good) if good < AGame.RAW else WARE_ICONS[good - AGame.RAW]
+
+
 static func draw_good(ci: CanvasItem, rect: Rect2, good: int, dim := false) -> void:
-	var mod := Color(1, 1, 1, 0.35) if dim else Color.WHITE
-	if good < AGame.RAW:
-		ci.draw_texture_rect(Res.icon(good), rect, false, mod)
-		return
-	var box := StyleBoxFlat.new()
-	box.bg_color = UITheme.PARCHMENT * mod
-	box.border_color = UITheme.BRASS * mod
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(5)
-	ci.draw_style_box(box, rect)
-	ci.draw_texture_rect(Res.icon(good - AGame.RAW), rect.grow(-rect.size.x * 0.16), false, mod)
+	ci.draw_texture_rect(good_icon(good), rect, false, Color(1, 1, 1, 0.35) if dim else Color.WHITE)
+
+
+## Pfeil nach rechts („wird zu“), from = linkes Ende.
+static func draw_arrow(ci: CanvasItem, from: Vector2, length: float, color: Color = UITheme.GOLD) -> void:
+	var tip := from + Vector2(length, 0)
+	var head := length * 0.42
+	ci.draw_line(from, tip - Vector2(head * 0.8, 0), color, 3.0, true)
+	ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-head, -head * 0.75), tip + Vector2(-head, head * 0.75)]), color)
 
 
 class PlayerPanel extends Control:
@@ -168,6 +178,23 @@ class ListRow extends Control:
 		draw_string(font, Vector2(12, size.y * 0.5 + 7), title, HORIZONTAL_ALIGNMENT_LEFT, x - 20.0, fs, col)
 
 
+## Anleitung: die fünf Umwandlungen „Rohstoff → Ware“ als Bilderzeile.
+class WareRow extends Control:
+	var hud
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(730, 36)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var step := size.x / AGame.RAW
+		for raw in AGame.RAW:
+			var x := step * (raw + 0.5) - 52.0
+			hud.draw_good(self, Rect2(x, 2, 32, 32), raw)
+			hud.draw_arrow(self, Vector2(x + 40, 18), 22.0)
+			hud.draw_good(self, Rect2(x + 70, 2, 32, 32), AGame.RAW + raw)
+
+
 class GoodFloat extends Control:
 	var hud
 	var good := 0
@@ -229,6 +256,21 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_info.clip_text = true
 	_info.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
 	_info.add_theme_constant_override("outline_size", 6)
+	# Dunkler Grund genau hinter dem Text, damit er auch über Feldmarken und Inseln lesbar bleibt.
+	var back := Panel.new()
+	back.show_behind_parent = true
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back_box := StyleBoxFlat.new()
+	back_box.bg_color = Color(UITheme.WOOD_DARK, 0.8)
+	back_box.set_corner_radius_all(8)
+	back.add_theme_stylebox_override("panel", back_box)
+	_info.add_child(back)
+	_info.draw.connect(func():
+		var font := _info.get_theme_font("font")
+		var w := minf(_info.size.x, font.get_string_size(_info.atr(_info.text), HORIZONTAL_ALIGNMENT_LEFT, -1, _info.get_theme_font_size("font_size")).x + 24.0)
+		back.visible = _info.text != ""
+		back.position = Vector2((_info.size.x - w) * 0.5, 0)
+		back.size = Vector2(w, _info.size.y))
 	bar.add_child(UITheme.fixed_slot(_info, 24))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -349,8 +391,9 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 
 # ---------------------------------------------------------------- Anleitung
 
-## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze.
-func show_help(title: String, lines: Array, kind: String) -> void:
+## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze. Nach Absatz wares_after folgt die
+## Bilderzeile der Waren.
+func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> void:
 	hide_help()
 	_help = PanelContainer.new()
 	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
@@ -362,12 +405,16 @@ func show_help(title: String, lines: Array, kind: String) -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help.add_child(box)
 	box.add_child(UITheme.title_label(title, 30))
-	for line in lines:
-		var l := UITheme.label(str(line), "body")
+	for i in lines.size():
+		var l := UITheme.label(str(lines[i]), "body")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(730, 0)
 		l.add_theme_font_size_override("font_size", 18)
 		box.add_child(l)
+		if i == wares_after:
+			var row := WareRow.new()
+			row.hud = self
+			box.add_child(row)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
@@ -492,7 +539,18 @@ func _render_list() -> void:
 		r.item = _list_items[k] if k < _list_items.size() else {}
 		r.selected = k == _list_index
 		r.queue_redraw()
-	_list_note.text = str(list_item().get("note", ""))
+	_show_note()
+
+
+## Hinweis zum gewählten Eintrag; die Schrift wird kleiner, bis er in den festen Platz passt.
+func _show_note() -> void:
+	var text := str(list_item().get("note", ""))
+	var font := _list_note.get_theme_font("font")
+	var fs := UITheme.fs(16)
+	while fs > 12 and font.get_multiline_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, LIST_W - 40, fs).y > 50.0:
+		fs -= 1
+	_list_note.add_theme_font_size_override("font_size", fs)
+	_list_note.text = text
 
 
 func list_item() -> Dictionary:
@@ -518,6 +576,6 @@ func hover_list(pos: Vector2) -> bool:
 				for j in LIST_ROWS:
 					_list_rows[j].selected = first + j == _list_index
 					_list_rows[j].queue_redraw()
-				_list_note.text = str(list_item().get("note", ""))
+				_show_note()
 			return true
 	return false

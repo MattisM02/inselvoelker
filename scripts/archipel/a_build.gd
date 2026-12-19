@@ -13,7 +13,7 @@ const TEXTS := {
 }
 const NOTES := {
 	"prod": "Bringt den Rohstoff des Felds, sobald dessen Zahl gewürfelt wird.",
-	"work": "Macht am Ende deines Zugs aus 2 Rohstoffen 1 Ware.",
+	"work": "Macht je Zug aus 2 Rohstoffen 1 Ware. Geht auf jedem deiner Felder, auf dem passenden +1 Ware.",
 	"upgrade": "Stufe 2 und 3: mehr Ertrag oder mehr Waren je Zug.",
 	"road": "Verbindet deine Dörfer mit neuen Bauplätzen.",
 	"village": "Öffnet die Felder ringsum für deine Gebäude.",
@@ -76,6 +76,31 @@ func work_slots(hi: int) -> Array:
 	for i in s.game.slots[hi].size():
 		if s.game.can_build_workshop(_p(), hi, i, 0):
 			out.append(i)
+	return out
+
+
+## Alle eigenen Felder für die Feldwahl (id "prod" oder "work"): Belegung und, wenn es dort nicht geht, warum.
+func field_info(id: String, spots: Array) -> Dictionary:
+	var g: AGame = s.game
+	var p := _p()
+	var out := {}
+	for hi in g.access_hexes(p):
+		var used := 0
+		var free := 0
+		for i in g.slots[hi].size():
+			if g.slots[hi][i] != null:
+				used += 1
+			elif g.slot_allowed(p, hi, i):
+				free += 1
+		var prods := g.prod_count(p, hi)
+		var text := ""
+		if free == 0:
+			text = s.tr("Hier ist kein Bauplatz mehr frei.")
+		elif id == "prod" and prods >= g.prod_cap(p):
+			text = s.tr("Hier stehen schon %d Ertragsgebäude, mehr gehen nicht. Eine Werkstatt geht noch.") % prods
+		else:
+			text = s.tr("Ertragsgebäude: %d von %d, freie Plätze: %d") % [prods, g.prod_cap(p), free]
+		out[hi] = {"text": text, "blocked": not spots.has(hi), "used": used, "total": used + free}
 	return out
 
 
@@ -202,7 +227,9 @@ func items() -> Array:
 			elif id == "monument" and need_text() != "":
 				right = "Bedingung fehlt"
 			else:
-				right = "kein Platz"
+				var why := no_spot_reason(id)
+				right = str(why[0])
+				note = s.tr(str(why[1]))
 		out.append({"id": id, "text": text, "cost": c, "have": g.players[p].stock, "right": right, "enabled": not spots.is_empty(), "note": note})
 	return out
 
@@ -213,6 +240,9 @@ func no_spot_reason(id: String) -> Array:
 	var p := _p()
 	match id:
 		"prod", "work":
+			# Platz gäbe es noch, aber jedes Feld hat schon die Höchstzahl an Ertragsgebäuden.
+			if id == "prod" and g.access_hexes(p).any(func(hi: int): return g.free_slot(p, hi) >= 0):
+				return ["Höchstzahl erreicht", "Alle deine Felder haben schon die Höchstzahl an Ertragsgebäuden. Baue ein Dorf an einem neuen Feld."]
 			return ["kein Feld frei", "Kein Feld mit freiem Bauplatz in Reichweite. Baue ein Dorf oder einen Weg näher an ein Feld."]
 		"upgrade":
 			return ["nichts auszubauen", "Kein Gebäude lässt sich weiter ausbauen. Baue zuerst ein Gebäude."]
@@ -264,11 +294,11 @@ func choose(item: Dictionary) -> void:
 				s.pick_slot(hi, prod_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.prod_building(g.board.hex_res(hi), 1, s.color_of(p)),
 					func(i: int):
 						g.build_prod(p, hi, i)
-						_done(), open), open)
+						_done(), open), open, field_info(id, spots))
 		"work":
 			s.pick_board("hex", spots, "Wähle ein Feld für die Werkstatt.", func(hi: int):
 				s.pick_slot(hi, work_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.workshop(g.board.hex_res(hi), 1, s.color_of(p)),
-					func(i: int): _choose_ware(hi, i), open), open)
+					func(i: int): _choose_ware(hi, i), open), open, field_info(id, spots))
 		"upgrade":
 			s.pick_board("hex", spots, "Wähle ein Feld mit einem Gebäude zum Ausbauen.", func(hi: int):
 				s.pick_slot(hi, upgrade_slots(hi), "Wähle das Gebäude.", func(i: int):
