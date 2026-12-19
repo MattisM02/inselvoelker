@@ -26,6 +26,10 @@ var _sea_y := 0.1
 var _sea_mat: ShaderMaterial
 
 
+## Welle an einer Stelle (BoardView.sea_wave): Höhe, Gefälle in x und z.
+var wave := Callable()
+
+
 ## shore: größter Abstand der Wasserlinie von der Mitte; sea_y: Höhe der Wasseroberfläche.
 func setup(shore: float, sea_y: float, sea_mat: ShaderMaterial) -> void:
 	_shore = shore
@@ -71,8 +75,15 @@ func animate(t: float, calm: float) -> void:
 		_fish.set_instance_transform(k, fish_pose(k, t) if calm > 0.0 else Transform3D(Basis(), Vector3(0, -2, 0)))
 	var a := boat_angle(t)
 	var r := boat_radius()
-	_boat.position = Vector3(cos(a) * r, _sea_y + 0.015 * sin(t * 1.3), sin(a) * r)
-	_boat.rotation = Vector3(0.07 + 0.04 * sin(t * 1.1), -a - PI * 0.5, 0.05 * sin(t * 1.5))
+	# Das Boot liegt auf den Wellen des Meeres und krängt leicht im Wind (Bug = +X, fährt rechts herum).
+	var at := Vector2(cos(a), sin(a)) * r
+	var w: Vector3 = wave.call(at) if wave.is_valid() else Vector3.ZERO
+	var ahead := Vector2(-sin(a), cos(a))
+	_boat.position = Vector3(at.x, _sea_y + w.x, at.y)
+	# Deck senkrecht zur Welle, Bug in Fahrtrichtung; dazu Schräglage und leichtes Stampfen.
+	var up := Vector3(-w.y, 1.0, -w.z).normalized()
+	var fore := (Vector3(ahead.x, 0, ahead.y) - up * Vector3(ahead.x, 0, ahead.y).dot(up)).normalized()
+	_boat.basis = Basis(fore, up, fore.cross(up)) * Basis.from_euler(Vector3(0.07 + 0.02 * sin(t * 1.1), 0, 0.02 * sin(t * 1.5)))
 	if _sea_mat != null:
 		_sea_mat.set_shader_parameter("ripples", ripples(t) if calm > 0.0 else PackedVector4Array([Vector4(), Vector4(), Vector4()]))
 		_sea_mat.set_shader_parameter("wake", Vector4(_boat.position.x, _boat.position.z, -sin(a), cos(a)))
@@ -87,6 +98,10 @@ func gull_pose(k: int, t: float) -> Array:
 	var wing := lerpf(0.2, 0.15 + 0.6 * sin(t * 8.5 + k * 1.3), beat)
 	var b := Basis.from_euler(Vector3(0.28, -a - PI * 0.5, 0.0)).scaled_local(Vector3.ONE * GULL_SCALE)
 	return [Transform3D(b, pos), wing]
+
+
+func boat_at() -> Vector3:
+	return _boat.position
 
 
 func boat_radius() -> float:
