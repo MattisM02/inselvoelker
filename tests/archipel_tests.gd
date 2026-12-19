@@ -352,6 +352,64 @@ func _test_workshops() -> void:
 	_ok(g4.build_workshop(0, b4.hex, g4.free_slot(0, b4.hex), 2), "Schalter aus: Weberei gebaut")
 	var w4: Dictionary = g4.workshops_of(0)[0]
 	_ok(g4.craft_block(0, w4.hex, w4.slot, 1) == "ware" and g4.can_craft(0, w4.hex, w4.slot, 2), "Schalter aus: nur die eigene Ware")
+	_test_best_workshop()
+
+
+## Die Werkbank wählt die Werkstatt selbst: Keine Reihenfolge verschenkt eine Zugabe, und Rückgängig führt immer
+## genau zurück. Geprüft mit zufälligen Werkstätten und zufälliger Reihenfolge gegen das rechnerische Höchstmaß.
+func _test_best_workshop() -> void:
+	var g := _game()
+	_to_main(g, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	var fields: Array = range(g.slots.size()).filter(func(hi): return g.board.hex_res(hi) >= 0 and g.slots[hi].size() >= 2)
+	var lost := 0
+	var blocked := 0
+	var undo_bad := 0
+	var moved := 0
+	for trial in 300:
+		for hi in g.slots.size():
+			for s in g.slots[hi].size():
+				g.slots[hi][s] = null
+		var chances := [0, 0, 0, 0, 0]
+		for k in rng.randi_range(2, 6):
+			var hi: int = fields[rng.randi_range(0, fields.size() - 1)]
+			if g.slots[hi][0] != null:
+				continue
+			var res: int = g.board.hex_res(hi)
+			g.slots[hi][0] = {"owner": 0, "kind": "work", "level": maxi(1, rng.randi_range(-3, 3)), "ware": res, "paused": false, "used": 0, "bonus_used": false}
+			if rng.randf() < 0.7:
+				g.slots[hi][1] = {"owner": 0, "kind": "prod", "level": 1, "ware": res, "paused": false}
+				chances[res] += 1
+		g.players[0].stock = [60, 60, 60, 60, 60, 0, 0, 0, 0, 0]
+		g.rules["stock_limit"] = 99
+		var start := JSON.stringify([g.slots, g.players[0].stock])
+		var done: Array = []
+		var count := [0, 0, 0, 0, 0]
+		var free := g.crafts_free(0)
+		for k in free:
+			var ware := rng.randi_range(0, AGame.RAW - 1)
+			moved += 1 if int(g.craft_plan(0, ware, done).move) >= 0 else 0
+			if g.craft_best(0, ware, done).is_empty():
+				blocked += 1
+			count[ware] += 1
+		var bonus := 0
+		var best := 0
+		for rec in done:
+			bonus += int(rec.bonus)
+		for r in AGame.RAW:
+			best += mini(count[r], chances[r])
+		if bonus != best or done.size() != free or g.crafts_free(0) != 0:
+			lost += 1
+		while not done.is_empty():
+			if not g.uncraft(done.pop_back()):
+				undo_bad += 1
+				break
+		if JSON.stringify([g.slots, g.players[0].stock]) != start:
+			undo_bad += 1
+	_ok(blocked == 0 and lost == 0, "beste Werkstatt: keine Zugabe durch die Reihenfolge verschenkt (%d von 300)" % lost)
+	_ok(moved > 10, "der Wechsel der Werkstatt kam dabei vor (%d-mal)" % moved)
+	_ok(undo_bad == 0, "Rückgängig stellt Lager und Werkstätten genau wieder her (%d Fehler)" % undo_bad)
 
 
 func _test_sea() -> void:

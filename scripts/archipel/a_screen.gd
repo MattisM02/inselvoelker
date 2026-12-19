@@ -493,7 +493,7 @@ func _do_action(id: String) -> void:
 		"build":
 			builder.open()
 		"craft":
-			open_workbench(_map_shop)
+			open_workbench()
 		"trade":
 			trade.open()
 		"help":
@@ -507,8 +507,8 @@ func _do_action(id: String) -> void:
 
 # ---------------------------------------------------------------- Werkbank
 
-## Öffnet die Werkbank des aktiven Spielers; shop = {hex, slot} wählt eine Werkstatt fest vor.
-func open_workbench(shop := {}) -> void:
+## Öffnet die Werkbank des aktiven Spielers.
+func open_workbench() -> void:
 	if game.workshops_of(game.current).is_empty():
 		Audio.play("not_allowed")
 		return
@@ -518,9 +518,10 @@ func open_workbench(shop := {}) -> void:
 	hud.hide_list()
 	_leave_field()
 	hud.set_actions([])
-	hud.set_hints(_kind(), "A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen")
+	hud.set_hints(_kind(), "")
+	hud.set_info("")
 	Audio.play("ui_confirm")
-	workbench.open(game, game.current, color_of(game.current), shop, _kind())
+	workbench.open(game, game.current, _kind())
 
 
 func _workbench_changed() -> void:
@@ -528,7 +529,6 @@ func _workbench_changed() -> void:
 		return
 	extras.sync()
 	hud.refresh()
-	hud.set_info(workbench.info_text())
 
 
 ## Eigene Werkstatt des aktiven Spielers nahe am Zeiger: {hex, slot} oder {}.
@@ -1087,8 +1087,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					hud.move_action(1)
 				&"accept":
 					if not _map_shop.is_empty():
-						# Werkstatt auf der Karte angewählt: gleich die Werkbank mit ihr öffnen.
-						open_workbench(_map_shop)
+						# Werkstatt auf der Karte angewählt: gleich die Werkbank öffnen.
+						open_workbench()
 					elif hud.action_enabled():
 						hud.press_action()
 						_do_action(hud.current_action())
