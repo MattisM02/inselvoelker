@@ -23,6 +23,10 @@ const GROW_ROUNDS := 8.0
 const EXPAND_ROUNDS := 12.0
 ## Ab so vielen Stück wird ein Rohstoff auch dann verarbeitet, wenn der nächsten Stufe noch anderes fehlt.
 const SPARE_RAW := 8
+## Dauert die Arbeit für alle offenen Waren noch so viele Züge, kommt eine weitere Werkstatt dazu.
+const WORK_TURNS := 3
+## Mehr Herstellungen je Zug als so viele baut der Bot nicht auf.
+const MAX_CRAFTS := 6
 
 var rng := RandomNumberGenerator.new()
 var _reach_cache := {}
@@ -70,11 +74,10 @@ func _main_step(g: AGame, p: int) -> String:
 		if not info.growing:
 			if _craft(g, p, info, false):
 				return "craft"
-			var free := g.crafts_free(p)
 			for r in RAW:
 				var open: int = info.stage_need[r] - stock[RAW + r]
 				if open > 0 and info.work_levels[r] > 0:
-					reserved[r] = mini(stock[r], 2 * mini(free, open))
+					reserved[r] = 2 * mini(info.work_levels[r], open)
 		var blocked := false
 		for w in wishes:
 			var cost: Array = w.cost
@@ -210,15 +213,16 @@ func _wishes(g: AGame, p: int, info: Dictionary) -> Array:
 	if info.universal and stage_ready and info.cap_total > 0:
 		# Geteilte Kraft: eine weitere Werkstatt, wenn alle offenen Waren zusammen zu lange dauern.
 		var open_all := 0
-		var income_all := 0.0
+		var pairs := 0
 		var top := 0
 		for r in RAW:
-			var o: int = maxi(0, info.ware_need[r] - stock[RAW + r])
+			var o: int = maxi(0, info.stage_need[r] - stock[RAW + r])
 			open_all += o
-			income_all += info.income[r] if o > 0 else 0.0
-			if o > maxi(0, info.ware_need[top] - stock[RAW + top]):
+			pairs += mini(o, stock[r] / 2)
+			if o > maxi(0, info.stage_need[top] - stock[RAW + top]):
 				top = r
-		if float(open_all) / float(info.cap_total) > WORK_OK and income_all * 0.5 > info.cap_total:
+		# Mehr Rohstoff da, als die Werkstätten in einem Zug schaffen, und noch viele Züge Arbeit.
+		if open_all >= WORK_TURNS * info.cap_total and pairs > info.cap_total and info.cap_total < MAX_CRAFTS:
 			_wish_workshop(g, p, info, top, out)
 	for r in RAW:
 		var open: int = info.ware_need[r] - stock[RAW + r]
@@ -692,7 +696,7 @@ func _craft(g: AGame, p: int, info: Dictionary, final: bool) -> bool:
 			continue
 		# Fehlt der nächsten Stufe noch etwas, bleiben Rohstoffe für später zum Tauschen liegen,
 		# außer das Lager läuft sonst über.
-		if stage_open <= 0 and stage_left > 0 and stock[r] < SPARE_RAW:
+		if stage_open <= 0 and stage_left > 0 and stock[r] < SPARE_RAW and g.bank_rate(p, r) <= 2:
 			continue
 		for w in shops:
 			if w.left <= 0 or not g.can_craft(p, w.hex, w.slot, r):

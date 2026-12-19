@@ -251,7 +251,7 @@
         },
         {
           "cost": {
-            "ashlar": 10,
+            "ashlar": 12,
             "bread": 3
           }
         }
@@ -276,7 +276,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 12,
             "bread": 5,
             "ashlar": 3
           }
@@ -334,7 +334,7 @@
         },
         {
           "cost": {
-            "ashlar": 9,
+            "ashlar": 7,
             "cloth": 6
           },
           "need": {
