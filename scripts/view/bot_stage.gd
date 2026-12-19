@@ -225,7 +225,18 @@ func show_turn(p: int, secs: float) -> void:
 	if fx.game == null or p < 0:
 		return
 	_count("turn")
-	var col: Color = fx._color(p)
+	var band := turn_band(fx.game, p, _name(p))
+	fx._root.add_child(band)
+	_band = band
+	_band_left = maxf(secs, 0.3)
+	band.modulate.a = 0.0
+	_place_band()
+
+
+## Farbband „… ist am Zug“ quer übers Bild: Wappen und Name in der Farbe des Volks. Gemeinsamer Baustein, auch
+## für den Archipel-Modus (a_base_hud.gd). game braucht players[p] mit color(), people_id und people.
+static func turn_band(game, p: int, who: String) -> PanelContainer:
+	var col: Color = game.players[p].color()
 	var band := PanelContainer.new()
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
@@ -240,13 +251,9 @@ func show_turn(p: int, secs: float) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	band.add_child(row)
-	row.add_child(RollStage._crest(fx.game, p, 48.0))
-	row.add_child(_text(_name(p) + " ist am Zug", 30, UiTheme.PARCHMENT, true))
-	fx._root.add_child(band)
-	_band = band
-	_band_left = maxf(secs, 0.3)
-	band.modulate.a = 0.0
-	_place_band()
+	row.add_child(RollStage._crest(game, p, 48.0))
+	row.add_child(_text(who + " ist am Zug", 30, UiTheme.PARCHMENT, true))
+	return band
 
 
 func band_text() -> String:
@@ -279,23 +286,36 @@ func show_summary(data: Dictionary, kind: String) -> void:
 	hide_action()
 	hide_turn()
 	_count("summary")
-	# Wie die Ertragstafel: Ereignis-Band als Kopf über einer randlosen Holzfläche; das Spiel dahinter tritt zurück.
-	_summary_dim = ColorRect.new()
-	_summary_dim.color = Color(UiTheme.WOOD_DARK, 0.45)
-	_summary_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_summary_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var made := summary_panel(fx.game, data, short_name, kind, fx.reduced())
+	_summary_dim = made.dim
+	_summary_head = made.head
+	_summary = made.panel
 	fx._root.add_child(_summary_dim)
+	fx._root.add_child(_summary)
+	made.fill.call()
+	update(0.0)
+
+
+## Tafel „Seit deinem Zug“ als gemeinsamer Baustein beider Spiele: Ereignis-Band als Kopf über einer randlosen
+## Holzfläche; das Spiel dahinter tritt zurück. Liefert {dim, panel, head, fill}: dim und panel hängt der Aufrufer
+## in den Baum, danach fill.call() (füllt die Tafel, erst im Baum stimmen die Schriftgrößen).
+## icons: (Gut) -> Texture2D für den Archipel-Modus (recap_board.gd).
+static func summary_panel(game, data: Dictionary, names: Callable, kind: String, reduced: bool, icons := Callable()) -> Dictionary:
+	var dim := ColorRect.new()
+	dim.color = Color(UiTheme.WOOD_DARK, 0.45)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := VBoxContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_constant_override("separation", -15)
-	_summary_head = EventRibbon.new()
-	_summary_head.reduced = fx.reduced()
-	_summary_head.centered = true
-	_summary_head.title = "Seit deinem Zug"
-	_summary_head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_summary_head.z_index = 1
-	_summary_head.play(1000000.0, 0.15, 0.2)
-	panel.add_child(_summary_head)
+	var head := EventRibbon.new()
+	head.reduced = reduced
+	head.centered = true
+	head.title = "Seit deinem Zug"
+	head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	head.z_index = 1
+	head.play(1000000.0, 0.15, 0.2)
+	panel.add_child(head)
 	var body := PanelContainer.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_theme_stylebox_override("panel", RollStage._soft_box())
@@ -304,16 +324,16 @@ func show_summary(data: Dictionary, kind: String) -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 10)
 	body.add_child(col)
-	fx._root.add_child(panel)
-	_summary = panel
-	var board := RecapBoard.new()
-	col.add_child(board)
-	board.setup(fx.game, data, short_name, not fx.reduced())
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_child(KeyHints.make(kind, "A: weiter"))
-	col.add_child(foot)
-	update(0.0)
+	var fill := func() -> void:
+		var board := RecapBoard.new()
+		board.icons = icons
+		col.add_child(board)
+		board.setup(game, data, names, not reduced)
+		var foot := HBoxContainer.new()
+		foot.alignment = BoxContainer.ALIGNMENT_CENTER
+		foot.add_child(KeyHints.make(kind, "A: weiter"))
+		col.add_child(foot)
+	return {"dim": dim, "panel": panel, "head": head, "fill": fill}
 
 
 ## Kurzer Name: bei Computern nur das Volk („Waldläufer“), sonst der Spielername.

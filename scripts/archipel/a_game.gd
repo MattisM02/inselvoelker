@@ -64,6 +64,31 @@ static func load_config(path := "res://data/archipel.json") -> Dictionary:
 	return d if d is Dictionary else {}
 
 
+## Werte für eine Partie: cfg, darüber jede passende Anpassung der Liste "tuning" (in Reihenfolge, tief zusammengeführt).
+## Eine Anpassung passt, wenn ihre "players" (Spielerzahl) fehlen oder stimmen. Ohne passende bleibt cfg selbst.
+static func config_for(config: Dictionary, player_count: int) -> Dictionary:
+	var out := config
+	for t in config.get("tuning", []):
+		if not t.has("players") or int(t.players) == player_count:
+			var part: Dictionary = t.duplicate()
+			part.erase("players")
+			out = _merged(out, part)
+	return out
+
+
+## Wörterbücher verschmelzen; in einer Liste ändert {"2": …} nur den Eintrag 2. Alles andere ersetzt den alten Wert.
+static func _merged(a, b):
+	if b is Dictionary and (a is Dictionary or a is Array):
+		var out = a.duplicate(true)
+		for k in b:
+			if a is Array:
+				out[int(k)] = _merged(a[int(k)], b[k])
+			else:
+				out[k] = _merged(a.get(k), b[k])
+		return out
+	return b.duplicate(true) if (b is Dictionary or b is Array) else b
+
+
 static func empty() -> Array:
 	var a: Array = []
 	a.resize(GOODS)
@@ -104,7 +129,7 @@ static func describe(a: Array) -> String:
 
 ## Legt eine Partie an. peoples: Volk je Sitzplatz. Liefert "" oder eine Fehlermeldung.
 func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = []) -> String:
-	cfg = config
+	cfg = config_for(config, peoples.size())
 	rules = cfg.get("rules", {})
 	seed_value = seed_val
 	rng.seed = seed_val

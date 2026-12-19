@@ -1,33 +1,43 @@
 extends PanelContainer
-## Aktionsleiste am unteren Bildrand: große Symbol-Schaltflächen (Bauen, Karte, Handel, Fähigkeit, Zug beenden),
-## Kosten als kleine Rohstoffsymbole statt Text. Bedient nur über handle(cmd) mit links/rechts + A (kein
-## Godot-Fokus, weil mehrere Controller); die gewählte Schaltfläche trägt das Tastenbild für „Bestätigen“.
-## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen], have := [5 Mengen, Bestand; fehlende werden markiert],
+## Aktionsleiste am unteren Bildrand: Bildkacheln (Bauen, Karte, Handel, Fähigkeit, Zug beenden) aus dem
+## gemeinsamen Baustein picture_tile.gd, dieselben wie im Archipel-Modus: oben das Bild des echten Modells, unten
+## die Kosten als Rohstoffsymbole. Bedient nur über handle(cmd) mit links/rechts + A (kein Godot-Fokus, weil
+## mehrere Controller); die gewählte Kachel trägt das Tastenbild für „Bestätigen“.
+## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", picture_key := "" (Bild),
+## cost := [5 Mengen], have := [5 Mengen, Bestand; fehlende werden markiert],
 ## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false,
-## block := "" (Kurzgrund auf der Schaltfläche, wenn sie nicht an Rohstoffen scheitert, z. B. „kein Platz“)}.
+## block := "" (Kurzgrund auf der Kachel, wenn sie nicht an Rohstoffen scheitert, z. B. „kein Platz“)}.
 ## Name und Sperrgrund der gewählten stehen im Tooltip (die Textzeile über den Knöpfen ist ausgeblendet).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const Res = preload("res://scripts/core/res.gd")
-const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
-const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
-const Crest = preload("res://scripts/ui/crest.gd")
+const PictureTile = preload("res://scripts/ui/picture_tile.gd")
 
 signal confirmed(id)
 signal cancelled
 ## A/Klick auf eine gesperrte Aktion: Grund zeigen statt stumm zu bleiben.
 signal blocked(id, reason: String)
 
-## Schaltflächen (Pixel bei 720 Zeilen): normal und Hauptknopf (Zug beenden).
-## Schmale Kachel nur mit Symbol (z. B. „Zurück“), damit die Leiste mit allen Aktionen ins Bild passt.
-const TILE := Vector2(85, 68)
-const TILE_PRIMARY := Vector2(124, 68)
-const TILE_COMPACT := Vector2(56, 68)
-const ICON_PX := 32.0
-const COST_PX := 22.0
-const COST_PX_SMALL := 18.0
+## Kacheln (Pixel bei 720 Zeilen): normal, Hauptknopf (Zug beenden) und schmal nur mit Symbol (z. B. „Zurück“),
+## damit die Leiste mit allen Aktionen ins Bild passt. Maße aus picture_tile.gd, gleich in beiden Spielen.
+const TILE := Vector2(PictureTile.W, PictureTile.H)
+const TILE_PRIMARY := Vector2(PictureTile.W_PRIMARY, PictureTile.H)
+const TILE_COMPACT := Vector2(PictureTile.W_COMPACT, PictureTile.H)
+
+
+## Eine Kachel: feste Größe, gezeichnet von picture_tile.gd.
+class Cell extends Control:
+	var it: Dictionary = {}
+	var selected := false
+
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+	func _draw() -> void:
+		PictureTile.draw(self, Rect2(Vector2.ZERO, size), it, selected)
+
 
 var cancellable := false
 ## Controller-Typ des Bedienenden: Tastenbild auf der gewählten Schaltfläche.
@@ -65,7 +75,7 @@ func _init() -> void:
 	_hint.clip_text = true
 	top.add_child(_hint)
 	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 5)
+	_row.add_theme_constant_override("separation", 4)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_row)
 
@@ -89,8 +99,7 @@ func _restyle() -> void:
 		_render()
 		return
 	for i in _items.size():
-		var cell: PanelContainer = _row.get_child(i)
-		_style_cell(cell, _items[i], i == _index)
+		_style_cell(_row.get_child(i), _items[i], i == _index)
 	_update_hint()
 
 
@@ -103,116 +112,26 @@ func _render() -> void:
 	_update_hint()
 
 
-func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
-	var enabled: bool = it.get("enabled", true)
-	var primary: bool = it.get("primary", false)
-	var cell := PanelContainer.new()
-	cell.custom_minimum_size = TILE_PRIMARY if primary else (TILE_COMPACT if it.get("compact", false) else TILE)
+func _make_cell(it: Dictionary, selected: bool) -> Control:
+	var cell := Cell.new()
+	cell.custom_minimum_size = TILE_PRIMARY if it.get("primary", false) else (TILE_COMPACT if it.get("compact", false) else TILE)
 	cell.tooltip_text = _tooltip(it)
-	var stack := Control.new()
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cell.add_child(stack)
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 2)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stack.add_child(v)
-	var top := HBoxContainer.new()
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 6)
-	v.add_child(top)
-	var people: String = str(it.get("people", ""))
-	var crest: Texture2D = Crest.texture(people) if people != "" else null
-	if crest != null:
-		var tr := TextureRect.new()
-		tr.texture = crest
-		tr.custom_minimum_size = Vector2(ICON_PX, ICON_PX)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top.add_child(tr)
-	else:
-		top.add_child(SymbolIcon.make(str(it.get("icon", "")), ICON_PX))
-	if primary:
-		var l := Label.new()
-		l.text = str(it.get("text", ""))
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		l.custom_minimum_size = Vector2(70, 0)
-		l.add_theme_font_override("font", UITheme.font_bold())
-		l.add_theme_font_size_override("font_size", UITheme.fs(16))
-		l.add_theme_constant_override("line_spacing", -4)
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		top.add_child(l)
-	var cost: Array = it.get("cost", [])
-	if not cost.is_empty():
-		var cr := HBoxContainer.new()
-		cr.alignment = BoxContainer.ALIGNMENT_CENTER
-		cr.add_theme_constant_override("separation", 0)
-		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cr.name = "Cost"
-		# Je Rohstoff ein Symbol mit Menge; fehlende rot markiert mit Fehlmenge (have = Bestand des Spielers).
-		var have: Array = it.get("have", [])
-		var kinds := 0
-		for r in Res.COUNT:
-			kinds += 1 if int(cost[r]) > 0 else 0
-		var px := COST_PX if kinds <= 3 else COST_PX_SMALL  # vier Rohstoffe (Siedlung) passen so in den Knopf
-		for r in Res.COUNT:
-			if int(cost[r]) > 0:
-				cr.add_child(CostChip.make(r, int(cost[r]), int(have[r]) if r < have.size() else -1, px))
-		v.add_child(cr)
-	# Gesperrt, obwohl die Rohstoffe reichen: Kurzgrund als Band über der Kostenreihe (liegt über dem Knopf,
-	# verändert seine Größe nicht).
-	var block := str(it.get("block", ""))
-	if block != "" and not enabled:
-		var bl := Label.new()
-		bl.name = "Block"
-		bl.text = block
-		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		bl.add_theme_font_override("font", UITheme.font_bold())
-		bl.add_theme_font_size_override("font_size", UITheme.fs(13))
-		bl.add_theme_color_override("font_color", UITheme.PARCHMENT)
-		bl.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, 5))
-		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bl.clip_text = true
-		var w := cell.custom_minimum_size.x - 8.0
-		bl.size = Vector2(w, 20)
-		bl.position = Vector2(-2, cell.custom_minimum_size.y - 34)
-		stack.add_child(bl)
-	# Abklingzeit o. Ä. als Plakette oben rechts.
-	var badge := str(it.get("badge", ""))
-	if badge != "":
-		var b := Label.new()
-		b.name = "Badge"
-		b.text = badge
-		b.add_theme_font_override("font", UITheme.font_bold())
-		b.add_theme_font_size_override("font_size", UITheme.fs(14))
-		b.add_theme_color_override("font_color", UITheme.INK)
-		b.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.PARCHMENT, UITheme.BRASS, 9))
-		b.position = Vector2(cell.custom_minimum_size.x - 32, -8)
-		stack.add_child(b)
-	var g = ButtonGlyph.make(kind, &"accept", 20.0)
+	var g = ButtonGlyph.make(kind, &"accept", 22.0)
 	g.name = "Glyph"
 	g.size = g.custom_minimum_size
-	g.position = Vector2(-10, -10)  # oben links, damit die Kostenreihe frei bleibt
-	stack.add_child(g)
+	g.position = Vector2(-8, -10)  # oben links, damit die Kostenreihe frei bleibt
+	cell.add_child(g)
 	_style_cell(cell, it, selected)
 	return cell
 
 
-func _style_cell(cell: PanelContainer, it: Dictionary, selected: bool) -> void:
-	var enabled: bool = it.get("enabled", true)
-	cell.add_theme_stylebox_override("panel", tile_style(enabled, selected, it.get("primary", false)))
-	cell.modulate = Color(1, 1, 1, 1) if enabled else Color(0.78, 0.74, 0.7, 1)
-	var stack: Control = cell.get_child(0)
-	var g := stack.get_node_or_null("Glyph")
-	if g != null:
-		g.visible = selected and enabled
-	var v: Control = stack.get_child(0)
-	for l in v.get_child(0).get_children():
-		if l is Label:
-			l.add_theme_color_override("font_color", UITheme.INK if it.get("primary", false) and enabled else UITheme.PARCHMENT)
+func _style_cell(cell: Control, it: Dictionary, selected: bool) -> void:
+	cell.it = it
+	cell.selected = selected
+	# Die gewählte Kachel liegt oben: ihr Schein und das Tastenbild ragen über die Nachbarn.
+	cell.z_index = 1 if selected else 0
+	cell.get_node("Glyph").visible = selected and bool(it.get("enabled", true))
+	cell.queue_redraw()
 
 
 func _update_hint() -> void:
@@ -238,31 +157,6 @@ static func _tooltip(it: Dictionary) -> String:
 	# Teile einzeln übersetzen: die zusammengesetzte Zeile steht nicht in der Tabelle.
 	var tt := str(TranslationServer.translate(t))
 	return tt if extra == "" else "%s\n%s" % [tt, TranslationServer.translate(extra)]
-
-
-## Schaltfläche einer Aktion (UI-Kit): gewählt Goldrand mit Schein, gesperrt matt, sonst Holz mit Messing.
-## Hauptknopf (Zug beenden) in Messing.
-static func tile_style(enabled: bool, selected: bool, primary := false) -> StyleBoxFlat:
-	var state := "normal"
-	if not enabled:
-		state = "focus" if selected else "disabled"
-	elif selected:
-		state = "focus"
-	if primary and enabled:
-		return UITheme.primary_box(state)
-	if not enabled and selected:
-		var s: StyleBoxFlat = UITheme.button_box("disabled").duplicate()
-		s.border_color = UITheme.PARCHMENT_DIM
-		s.set_border_width_all(3)
-		return s
-	return UITheme.button_box(state)
-
-
-## Schriftfarbe einer Aktion: Tinte auf Messing, sonst Pergament (gesperrt matt).
-static func text_color(enabled: bool, selected: bool) -> Color:
-	if selected:
-		return UITheme.INK
-	return UITheme.PARCHMENT if enabled else UITheme.PARCHMENT_DIM.darkened(0.25)
 
 
 ## Markiert den Eintrag mit dieser id (falls vorhanden).

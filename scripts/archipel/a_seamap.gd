@@ -44,6 +44,9 @@ var _trip := {}
 var _nav := BoardNav.new()
 var _fog_busy := false
 var _size := Vector2.ZERO
+## Ertrag des Proviants je Insel und der Zug, in dem er genommen wurde.
+var _gain := {}
+var _gain_turn := -1
 
 
 func _init(screen) -> void:
@@ -191,6 +194,11 @@ func _first_choice() -> int:
 
 func waiting(island: int) -> int:
 	return AGame.total(s.game.players[_me()].depots.get(island, AGame.empty()))
+
+
+## So viele Rohstoffe haben die Schiffe dieses Seewegs in diesem Zug durch Proviant zusätzlich heimgebracht.
+func extra(island: int) -> int:
+	return AGame.total(_gain[island]) if _gain_turn == s.game.turn and _gain.has(island) else 0
 
 
 func ships_on(island: int) -> int:
@@ -437,8 +445,8 @@ func handle(cmd: StringName, device: int) -> void:
 			_cycle(1)
 		&"accept":
 			_send()
-		&"x":
-			_buy()
+		&"x", &"y":
+			_press_button(cmd)
 		&"back":
 			close()
 
@@ -531,20 +539,34 @@ func _send() -> void:
 	_start_trip(t)
 
 
-func _buy() -> void:
-	if s.game.buy_ship(_me()):
-		marks.press_build()
-		s._refresh()
-		rebuild()
-	else:
+## Zustand eines Knopfs: Kosten, ob er gerade geht, ob er schon benutzt ist und ob er eine Bauaktion braucht.
+func button_state(cmd: StringName) -> Dictionary:
+	var g: AGame = s.game
+	if cmd == &"y":
+		var bread := AGame.empty()
+		bread[AGame.BREAD] = 1
+		return {"cost": bread, "can": g.can_provision(_me()), "used": g.provision_block(_me()) == "used", "builds": false}
+	return {"cost": g.cost_of("ship"), "can": g.can_buy_ship(_me()), "used": false, "builds": true}
+
+
+func _press_button(cmd: StringName) -> void:
+	var gain: Dictionary = s.game.provision_gain(_me()) if cmd == &"y" else {}
+	if not (s.game.provision(_me()) if cmd == &"y" else s.game.buy_ship(_me())):
 		Audio.play("not_allowed")
+		return
+	if cmd == &"y":
+		_gain = gain
+		_gain_turn = s.game.turn
+	marks.press(cmd)
+	s._refresh()
+	rebuild()
 
 
 ## Maus: wählt Marke, Punkt oder Linie unter dem Zeiger und liefert den Befehl für den Klick ("" = nichts).
 func hover(pos: Vector2) -> StringName:
-	marks.hover_build = marks.build_rect().has_point(pos)
-	if marks.hover_build:
-		return &"x"
+	marks.hovered = marks.button_at(pos)
+	if marks.hovered != &"":
+		return marks.hovered
 	var best := -1
 	var best_d := INF
 	for t in targets:

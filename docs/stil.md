@@ -91,6 +91,26 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 - **Hand und Leiste:** freie Kartenplätze der Hand als gestrichelte Umrisse (`scripts/ui/card_slot.gd`); die Aktionsleiste zeigt nur Knöpfe (mittig, ohne Textzeile), Name und Sperrgrund stehen im Tooltip.
 - **Porträts:** rundes Medaillon (`scripts/ui/medallion.gd`). Austausch je Volk über `assets/ui/avatar_<volk-id>.png` (quadratisch, wird rund beschnitten); fehlt die Datei, steht das Volkswappen als Platzhalter darin.
 
+### Gemeinsame Bausteine (klassisches Spiel und Archipel)
+
+Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verhalten, nur die Regeln unterscheiden sich. Die Bausteine liegen in `scripts/ui` und `scripts/view`; der Archipel-Modus hängt sie über `scripts/archipel/a_base_hud.gd` ein (erbt von `hud.gd`, überschreibt nur, was auf den Tafeln steht). Neues für beide Spiele kommt dorthin, nicht in `a_hud.gd`.
+
+| Baustein | Datei | Ort und Verhalten |
+| --- | --- | --- |
+| Spielertafeln | `hud.gd` (`_player_tile`, `_tile_body`) | links oben; Porträt, Rahmen, Zug-Hervorhebung, Plaketten. Archipel: Monument-Stufen, Schiffe, Seewege, Bauaktionen; daneben Rohstoffe und Waren (`res_strip.gd`). |
+| Protokoll und Verlauf | `hud.gd` (`add_log`, `open_history`) | oben rechts, ohne Fußzeile; V, Klick oder Pausemenü öffnen den Verlauf. Texte des Archipels: `a_log.gd`. |
+| Meldungen und Hinweise | `event_ribbon.gd` über `hud.toast`, `hud.cue`, `a_base_hud.banner` | Stoffband unten mittig, Hinweis oben, großes Ereignis-Band (7, Monument-Stufe). Keine stehende Zeile. |
+| Würfel | `board_view.gd`, `hud.show_dice_call`, `hud.show_roll` | Aufforderung an den schwebenden Würfeln, Summe als Holztafel, Ruheplatz links unter den Tafeln (`Hud.DICE_REST`), den ganzen Zug über. |
+| Zugwechsel | `bot_stage.turn_band`, `hud.show_overlay` | Computer: Farbband quer übers Bild. Mehrere Menschen: Abdeckbild mit Porträt, A deckt auf. Glocke bzw. Klacken. |
+| Sturm | Band „Sturm! Eine 7“, Hinweis-Band, `board_view.glide_to` | Versetzt ein Computer den Sturm außerhalb des Bilds, fährt die Kamera weich hin und genau zurück. |
+| Aktionsleiste | `picture_tile.gd` (klassisch `action_bar.gd`, Archipel `a_action_bar.gd`) | unten, in beiden Spielen auf gleicher Höhe (574–686 bei 720 Zeilen). Kacheln 90 × 96 (Zug beenden 98, nur Symbol 52): oben das Bild des echten Modells in der Volksfarbe (`tools/baubilder.gd` → `assets/baubilder/<volk>`), unten die Kosten als Symbole, Fehlendes auf Rot, gewählt mit Goldrand. Ertragsgebäude zeigt den Rohstoffhaufen, Werkstatt den Sägebock, Ausbauen den Doppelpfeil. |
+| Ertrag | `gain_shelf.gd`, `gain_sign.gd` | Schilder neben den Spielertafeln, gleiche Maße und Lesezeit. |
+| Seit deinem Zug | `recap_board.gd` über `bot_stage.summary_panel` | vor dem eigenen Wurf, A schließt. Daten klassisch `recap.gd`, Archipel `a_recap.gd` (zehn Güter als kleine Karten). |
+| Tastenhinweise | `hud.set_hint_keys` (`key_hints.gd`) | unten rechts unter der Leiste. Esc öffnet immer die Pause, Zurück liegt auf der Rücktaste. |
+| Pause | `pause_menu.gd` | gleiches Menü, gleiche Töne. |
+| Sieg | `victory_fx.gd`, `victory_board.gd` | Siegfeier, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). |
+| Handel | `trade_panel.gd`, `offer_card.gd` | gleiches Fenster. |
+
 ## Materialien
 
 - **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.

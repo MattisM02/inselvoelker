@@ -49,10 +49,10 @@ const BOARD_MARGINS_TUTORIAL: Array = [LEFT_UI, 56.0, 380.0, 130.0]
 const BOARD_MARGINS_LESSON1: Array = [LEFT_UI, 40.0, 12.0, 240.0]
 ## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
 ## in der Partie links unter der Spielerspalte, im Tutorial rechts (links steht dort der Erklärtext).
-const DICE_REST := Vector2(130.0, 150.0)
+const DICE_REST := Vector2(130.0, 172.0)
 ## Unterer Rand: links die Hand (12..12+HAND_W), rechts daneben die Aktionsleiste (BAR_TOP..BAR_BOTTOM),
 ## darunter der Tastenhinweis (-30..-4).
-const BAR_TOP := -126.0
+const BAR_TOP := -146.0
 const BAR_BOTTOM := -34.0
 const HAND_W := 414.0
 const RES_CARD := Vector2(44, 60)
@@ -95,7 +95,7 @@ const LOG_TOP := 50.0
 ## Sperrflächen im freien Bereich (board_view.fit_blocks): das Protokoll samt etwas Luft; x < 0 = vom rechten Rand.
 ## Dazu die Aktionsleiste unten rechts samt Titelzeile („Karte kaufen · noch 25 im Stapel“), die höher ist
 ## als der untere Rand: y < 0 = vom unteren Rand (sonst lägen auf großen Brettern bei 720p Hafenschilder darunter).
-const BAR_BLOCK_H := 150.0
+const BAR_BLOCK_H := 170.0
 const BOARD_BLOCKS: Array = [Rect2(-LOG_SIZE.x - LOG_RIGHT - 6.0, LOG_TOP, LOG_SIZE.x + LOG_RIGHT + 6.0, LOG_SIZE.y + 6.0),
 	Rect2(22.0 + HAND_W - 6.0, -BAR_BLOCK_H, 10000.0, BAR_BLOCK_H)]
 ## So lange bleibt eine Protokollzeile mindestens sichtbar, bevor eine neue sie verdrängt.
@@ -1141,6 +1141,12 @@ func cue(text: String, player := -1, seconds := 3.2) -> void:
 	_place_cue()
 
 
+## Hinweis-Band sofort wegnehmen (die Aufforderung ist erledigt).
+func hide_cue() -> void:
+	_cue.stop()
+	_cue_text = ""
+
+
 func cue_text() -> String:
 	return _cue.text if _cue.playing() else ""
 
@@ -1204,7 +1210,7 @@ func set_action(widget: Control, bar := false) -> bool:
 	if widget == null:
 		return false
 	if widget is PanelContainer:
-		widget.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(10, 6) if bar else Vector2(16, 12)))
+		widget.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(8, 6) if bar else Vector2(16, 12)))
 		if not bar:
 			add_studs(widget)
 	if not bar:

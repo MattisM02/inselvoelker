@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_provision()
 	_test_trade()
 	_test_monument()
+	_test_tuning()
 	_test_save()
 	_test_player_trade()
 	_test_trade_answers()
@@ -1047,6 +1048,26 @@ func _test_provision() -> void:
 	stock[kinds[0]] = 11
 	gain = g.provision_gain(0)
 	_ok(g.total(gain[isle]) == 1 and gain[isle][kinds[0]] == 1, "Proviant: höchstens bis zur Lagergrenze")
+
+
+## Werte je Spielerzahl ("tuning"): zu viert unverändert, zu zweit und zu dritt nur die genannten Werte anders.
+func _test_tuning() -> void:
+	var base := AGame.load_config()
+	var before := JSON.stringify(base)
+	_ok(is_same(AGame.config_for(base, 4), base), "zu viert gelten die Grundwerte")
+	for t in base.tuning:
+		var n := int(t.players)
+		var g := _game(5, PEOPLES.slice(0, n))
+		_ok(not g.cfg.has("players") and g.rules.fleiss_for_resource == t.rules.fleiss_for_resource, "zu %d: angepasste Regelwerte" % n)
+		_ok(g.rules.stock_limit == base.rules.stock_limit and g.cfg.costs == base.costs, "zu %d: übrige Werte bleiben" % n)
+		for id in base.monuments:
+			_ok(g.cfg.monuments[id].stages.size() == 3 and g.cfg.monuments[id].stages[1].need == base.monuments[id].stages[1].need, "zu %d: Monument-Bedingungen bleiben" % n)
+			for i in 3:
+				var change: Dictionary = t.monuments[id].stages.get(str(i), {}).get("cost", {})
+				for good in AGame.KEYS:
+					var want: int = int(change.get(good, base.monuments[id].stages[i].cost.get(good, 0)))
+					_ok(int(g.cfg.monuments[id].stages[i].cost.get(good, 0)) == want and want <= int(base.rules.stock_limit), "zu %d: Kosten %s Stufe %d %s" % [n, id, i + 1, good])
+	_ok(JSON.stringify(base) == before, "Anpassung ändert die Grundwerte nicht")
 
 
 func _test_save() -> void:

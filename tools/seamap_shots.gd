@@ -50,8 +50,9 @@ func _run() -> void:
 			g.harbor[vi] = true
 	g._reveal(0, g.harbors_of(0)[0], false)
 	pl.ships_free = 2
-	pl.stock = [6, 4, 3, 5, 2, 2, 0, 1, 0, 0]
+	pl.stock = [6, 4, 3, 5, 2, 4, 0, 1, 0, 0]
 	g._start_main()
+	_screen.hud.base.hide_dice_call()
 	_screen.show_main()
 	await _wait(2.2)
 	await _shot("0_vorher")
@@ -91,6 +92,13 @@ func _run() -> void:
 	_press(&"accept")
 	await _wait(4.5)
 	await _shot("7_zwei_seewege")
+	pl.stock[AGame.BREAD] = 2
+	_screen._refresh()
+	await _wait(0.6)
+	await _shot("7b_proviant_moeglich")
+	_press(&"y")
+	await _wait(5.0)
+	await _shot("proviant")
 	# Nichts mehr möglich.
 	pl.ships_free = 0
 	pl.stock = [1, 0, 0, 2, 0, 1, 0, 0, 0, 0]

@@ -223,8 +223,8 @@ static func format_result(r: Dictionary) -> String:
 		var played: int = r.played[id]
 		if played == 0:
 			continue
-		var line := "  %-14s Siege %3d (%.1f %% der beendeten Partien), Ø Monument-Stufe %.2f" % [
-			id, r.wins[id], 100.0 * r.wins[id] / maxi(1, r.finished), float(r.stage_sum[id]) / played]
+		var line := "  %-14s Siege %3d (%.1f %% seiner Partien), Ø Monument-Stufe %.2f" % [
+			id, r.wins[id], 100.0 * r.wins[id] / played, float(r.stage_sum[id]) / played]
 		var fin: Array = r.finish[id]
 		if not fin.is_empty():
 			fin.sort()

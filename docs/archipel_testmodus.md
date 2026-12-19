@@ -51,7 +51,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Werkbank (Mattis 19.12.2026: „mit einem Blick verstehen“):** ein Fenster mit fünf Karten, eine je Ware (`scripts/archipel/a_workbench.gd`). Oben auf der Karte die Ware mit der Menge, die herauskommt (Zugabe eingerechnet), unten die Rohstoffe, die es kostet, dazu je Symbol der eigene Bestand. Einstieg über die Kachel „Werkbank“ in der Aktionsleiste oder per Klick auf eine eigene Werkstatt auf der Karte; beide rufen `open_workbench()` auf. Links/Rechts wählt die Karte, A oder Klick stellt sofort her (halten wiederholt), Y nimmt die letzte Herstellung zurück (bis zum Verlassen). Die Marken oben auf der Karte zeigen, wie oft diese Ware noch geht (`AGame.crafts_for`); ohne passende Werkstatt ist die Karte blass und trägt ein Werkstatt-Symbol. Unmögliches ist abgedunkelt, Fehlendes rot. Braucht die nächste Monument-Stufe eine Ware, steht ihr Bestand golden als „1/5“. Die Werkstatt wählt das Spiel (`AGame.craft_best`), zuerst eine mit offener Zugabe. Mit „Bewegung reduzieren“ entfallen die Flüge. Keine Erklärtexte im Fenster.
 - **Computer** stellen zuerst her, was der nächsten Stufe fehlt, und nutzen vor dem Zugende die übrige Kraft; jede Herstellung erscheint kurz über der Werkstatt.
 - **Ein Lager:** Bezahlt wird immer aus dem Lager zu Hause. Was auf anderen Inseln entsteht, wartet im Hafenlager der Insel (höchstens 6) und kommt mit dem Seeweg (4 je Zug und Schiff).
-- **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel. Ein Druck schickt das Schiff los, X baut eines. Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.
+- **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel. Ein Druck schickt das Schiff los, X baut eines, Y gibt 1 Brot als Proviant aus (die Marken zeigen dann „+n“). Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.
 - **Seewege führen immer nach Hause.** Die Überfahrt darf von jedem eigenen Hafen starten (Inselhüpfen), das Schiff bleibt danach auf dem neuen Seeweg.
 - **Nur der erste Hafen bringt ein Schiff mit.**
 - **Nebel für alle gleich:** Was ein Spieler aufdeckt, sehen alle (ein Bildschirm). Ein Hafen deckt alles in seiner Reichweite auf. Wer eine Insel entdeckt, bekommt 1 Rohstoff.
@@ -98,9 +98,34 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Je Zug gemessene Sackgassen (`dead_end_risks` in `tests/archipel_sim.gd`): nötige Ware nirgends mehr herstellbar (auch „alle Plätze voll ohne nötige Werkstatt“); nur über See erreichbar, aber kein Schiff möglich; kein Küstenplatz für das verlangte Dorf auf der Hauptinsel.
 - **Monument-Kosten angeglichen:** Handelsliga Stufe 2 Tuch 3 → 2, Stufe 3 Tuch 3 → 2 und Quader 3 → 2; Bergvolk Stufe 3 Brot 3 → 2. Die übrigen Völker sind unverändert.
 
+## Werte je Spielerzahl (19.12.2026)
+
+Die Liste `tuning` in `data/archipel.json` legt für 2 und 3 Spieler Werte über die Grundwerte (`AGame.config_for`); zu viert gilt weiter alles wie oben. Eine laufende Partie zu zweit oder zu dritt rechnet nach dem Laden mit den neuen Werten.
+
+| | 2 Spieler | 3 Spieler | Grundwert (4 Spieler) |
+| --- | --- | --- | --- |
+| Startvorrat Holz / Lehm / Wolle / Korn / Stein | 9 / 9 / 6 / 6 / 6 | wie Grundwert | 3 / 3 / 1 / 2 / 1 |
+| Fleiß: Würfe ohne Ertrag bis zum Rohstoff | 1 | 1 | 3 |
+| Handelsliga Stufe 2 | kein Tuch | 1 Tuch | 2 Tuch |
+| Handelsliga Stufe 3 | 4 Brot, kein Tuch, kein Quader | 1 Tuch, 1 Quader | 3 Brot, 2 Tuch, 2 Quader |
+| Bergvolk Stufe 2 / 3 | 4 Bretter / 4 Brot | 4 Bretter / 4 Brot | 3 Bretter / 2 Brot |
+| Waldläufer Stufe 3 | 4 Quader | 4 Brot | 3 Quader, 5 Brot |
+| Seefahrerbund Stufe 3 | 5 Quader, 5 Tuch | 7 Tuch | 7 Quader, 6 Tuch |
+
+Siege je Teilnahme, je 400 Partien (vorher: Seed 1):
+
+| | 2 Spieler vorher | Seed 1 | Seed 7 | 3 Spieler vorher | Seed 1 | Seed 7 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Handelsliga | 35,4 % | 51,4 % | 51,0 % | 21,5 % | 36,2 % | 34,8 % |
+| Bergvolk | 65,2 % | 48,5 % | 54,0 % | 39,5 % | 33,1 % | 34,4 % |
+| Waldläufer | 71,6 % | 51,1 % | 48,5 % | 42,5 % | 31,4 % | 28,4 % |
+| Seefahrerbund | 30,0 % | 49,0 % | 46,4 % | 30,8 % | 32,5 % | 35,9 % |
+| Runden | 46,9 | 28,3 | 28,3 | 29,3 | 24,0 | 23,8 |
+
+Keine Sackgasse. Zwei weitere Seeds (3 und 11) bleiben ebenfalls im Ziel: zu zweit 44–54 %, zu dritt 31–37 %. Die Tabelle darüber (19.12., 60 Partien) zeigt den Stand vor dieser Abstimmung und rechnet in Anteilen aller Partien.
+
 ## Offen
 
-- Abstimmung für 2 und 3 Spieler.
 - Die Computer bauen wenig aus (3 Ausbauten je Partie) und selten neue Dörfer über Land.
 - Ein Mensch kann sich theoretisch festbauen, wenn er alle Plätze seiner passenden Felder anders belegt und kein neues Dorf mehr möglich ist. Den Computern passiert das nicht; ein Abriss eigener Gebäude würde es ganz ausschließen (Vorschlag, nicht gebaut).
 - Sehr viele Schiffe vor einem Hafen können sich in der Anzeige verkeilen (`_test_fleet`, Karten 1, 3, 4, 5, 11). Das Spiel selbst rechnet davon unabhängig.
