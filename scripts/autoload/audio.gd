@@ -13,11 +13,13 @@ const POOL_SIZE := 8
 const NAMES: Array[String] = [
 	"dice", "dice_shake", "dice_roll", "dice_settle", "build_road", "build_settlement", "build_city",
 	"card_gain", "card_draw", "card_discard", "trade_ok", "trade_no",
-	"storm", "steal", "ability", "bonus", "win",
+	"storm", "steal", "bonus", "win",
 	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
 	# Higgsfield Mirelo SFX (17.12.2026): eigene Töne für mehr Ereignisse.
 	"not_allowed", "your_turn", "end_turn", "dev_bought", "notify", "pause", "vp",
 	"res_wood", "res_brick", "res_wool", "res_grain", "res_ore",
+	# Volksfähigkeiten: ability_<id aus balance.json> (tools/make_ability_sfx.py).
+	"ability_market_day", "ability_deep_shaft", "ability_pathfinder", "ability_privateer",
 ]
 ## Ertragston je Rohstoff (Reihenfolge wie Res.KEYS).
 const RES_SOUNDS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"]
@@ -132,10 +134,13 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 			return "trade_no"
 		"storm":
 			return "storm"
-		"stolen", "monopoly":
+		"stolen":
+			# Bei der Kaperfahrt steckt der Griff in den Beutel schon im Ton der Fähigkeit.
+			return "" if data.get("by", "") == "ability" else "steal"
+		"monopoly":
 			return "steal"
 		"ability":
-			return "ability"
+			return ""  # Ton läuft mit der Einblendung (fx.gd bzw. tutorial.gd -> play_ability)
 		"longest_road", "largest_army":
 			return "vp"
 		"win":
@@ -487,6 +492,11 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		play_storm_sting()
 	if _game != null and is_instance_valid(_game):
 		set_music(mood_for(_game))
+
+
+## Ton einer Volksfähigkeit (id aus balance.json).
+func play_ability(id: String) -> void:
+	play("ability_" + id)
 
 
 ## Abschlusston jedes Handels, in beiden Modi derselbe und genau einmal: Der Menüton des Tastendrucks und ein

@@ -49,6 +49,11 @@ var small := false:
 	set(v):
 		small = v
 		_layout()
+## Ohne Medaillon: Titel genau in der Mitte des Bands.
+var centered := false:
+	set(v):
+		centered = v
+		_layout()
 var reduced := false
 
 var _t := -1.0
@@ -135,6 +140,9 @@ func _layout() -> void:
 	var show_text := text != "" and not small
 	var xw := _text_w(_text_l, text) + 56.0 if show_text else 0.0
 	w = clampf(maxf(w, xw + 40.0), MIN_W, MAX_W) if show_text else w
+	# Ohne Kurztext trägt die Kopfzeile die Breite mit, sonst ragt sie bei kurzen Titeln über das Band hinaus.
+	if not show_text and kicker != "":
+		w = minf(maxf(w, _text_w(_kick_l, kicker) + 50.0), MAX_W)
 	var kick_h := 24.0 if kicker != "" else 0.0
 	var top := kick_h + (emb_r - band_h * 0.5 if has_emb else 0.0) + 4.0
 	var pic_w := 0.0
@@ -156,7 +164,7 @@ func _layout() -> void:
 	# Kleine Meldungen in der Textschrift (lange Sätze), Titel in der Zierschrift.
 	_title_l.add_theme_font_override("font", UITheme.font_bold() if small else UITheme.font_title())
 	_title_l.position = Vector2(title_x, _band.position.y)
-	_title_l.size = Vector2(_band.end.x - title_x - 12.0, band_h - 4.0)
+	_title_l.size = Vector2(_band.end.x - title_x - (0.0 if centered else 12.0), band_h - 4.0)
 	_text_l.text = text
 	_text_l.visible = show_text
 	_text_l.position = _plank.position + Vector2(8, 0)

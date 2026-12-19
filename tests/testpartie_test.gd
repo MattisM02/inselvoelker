@@ -422,6 +422,13 @@ func test_debug_win_and_hotseat() -> void:
 	check(str(gs.hud.history[-2].text).contains("Wächter"), "ausgespielte Karte im Verlauf")
 	eq(gs.fx.showcase_title(), "Wächter", "ausgespielte Karte groß eingeblendet")
 	eq(gs.fx._show_queue.size(), 1, "Fähigkeit wartet, bis die Karte gezeigt wurde")
+	var audio = get_node("/root/Audio")
+	var snd := "ability_" + str(gs.game.players[2].ability().id)
+	var before := int(audio.played.get(snd, 0))
+	gs.fx._next_show()
+	gs.fx._update_show(0.1)
+	gs.fx._update_show(0.1)
+	eq(int(audio.played.get(snd, 0)) - before, 1, "Ton der Volksfähigkeit läuft im Spiel genau einmal")
 	check(gs.hud.log_texts().size() <= Hud.LOG_LINES, "höchstens %d Zeilen sichtbar" % Hud.LOG_LINES)
 	for i in 8:
 		gs.hud.add_log("Zeile %d" % i, 0, 1)
@@ -707,6 +714,13 @@ func test_bot_stage() -> void:
 	check(gs.fx.bot_stage.summary_text().contains("Seit deinem Zug"), "Tafel: Überschrift")
 	check(gs.fx.bot_stage.summary_text().contains("Gestohlen"), "Tafel: Diebstahl bei dir")
 	check(gs.fx.bot_stage.summary_text().contains("−1"), "Tafel: verlorene Karte")
+	await frames(2)
+	var head = gs.fx.bot_stage._summary_head
+	check(not head._has_emblem(), "Tafel: Band ohne Medaillon")
+	var mid: float = gs.fx.bot_stage._summary.get_global_rect().get_center().x
+	check(absf(head._title_l.get_global_rect().get_center().x - mid) <= 1.0, "Tafel: Titel mittig über der Tafel")
+	check(absf(head.global_position.x + head._band.get_center().x - mid) <= 1.0, "Tafel: Band mittig über der Tafel")
+	_face_on_cards(gs.fx.bot_stage._summary, "Tafel")
 	var many := {"me": since.me.duplicate(true), "others": []}
 	many.me.reasons = range(12).map(func(i): return {"why": "yield", "who": 1, "sum": i, "plus": [1, 1, 0, 0, 0], "minus": [0, 0, 0, 0, 0], "hidden": 0})
 	for q in [1, 2]:
@@ -1390,6 +1404,16 @@ func test_duo_full_game() -> void:
 	check(await wait_screen("menu"), "nach der Partie zu zweit zurück ins Hauptmenü")
 
 
+## „Seit deinem Zug“: Profilbild auf Höhe der Kartenmitte.
+func _face_on_cards(root: Node, what: String) -> void:
+	var face = root.find_child("Profilbild", true, false)
+	var column = root.find_child("Karte0", true, false)
+	if check(face != null and column != null, what + ": Profilbild und Karten da"):
+		var a: float = face.get_child(0).get_global_rect().get_center().y
+		var b: float = column.get_child(0).get_global_rect().get_center().y
+		check(absf(a - b) <= 1.0, "%s: Profilbild auf Kartenmitte (%.1f / %.1f)" % [what, a, b])
+
+
 ## Zu zweit an einem Gerät: „Seit deinem Zug“ steht im Abdeckbild, eine Bestätigung bis zum Wurf.
 func test_duo_cover_summary() -> void:
 	await _new_main()
@@ -1424,6 +1448,8 @@ func test_duo_cover_summary() -> void:
 	check(txt.contains("Gestohlen"), "Abdeckbild: Diebstahl bei dir")
 	check(txt.contains(gs.hud.player_name(0)), "Abdeckbild: anderer Mensch mit Namen")
 	check(not gs.fx.bot_stage.summary_open(), "keine zweite Tafel neben dem Abdeckbild")
+	await frames(2)
+	_face_on_cards(gs.hud._overlay_extra, "Abdeckbild")
 	eq(gs.hud.you, 1, "„Du“ schon beim Abdeckbild am Menschen, der dran ist")
 	gs._advance()
 	check(gs.hud.overlay_extra_text().contains("Gestohlen"), "Abdeckbild neu aufgebaut (z. B. nach Pause): Tafel bleibt")

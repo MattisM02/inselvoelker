@@ -199,7 +199,7 @@ Soundeffekte (CC0, z. B. Kenney, freesound mit CC0-Filter; Lizenz in `assets/sfx
 | `yield` (neu) | je Rohstoff ein kurzer Klang: Axt, Ziegel-Klack, Schaf-Blöken leise, Sense, Spitzhacke |
 | `trade_ok` / `trade_no` | Münzbeutel / stumpfes Holz-Klopfen |
 | `steal` / `storm` | Stoff-Wisch / Donner mit Regen, 1,5 s |
-| `ability` / `bonus` | Horn kurz / Glockenspiel aufwärts |
+| `ability_<id>` / `bonus` | je Volksfähigkeit ein eigener Ton: Marktglocke mit Münzen, Hacke im Stollen, Schritte im Laub, Welle mit fernem Horn / Glockenspiel aufwärts |
 | `turn` (neu) | weicher Gong + Pergament, beim Zugwechsel |
 | `win` | Fanfaren-Anschlag (leitet in Stück 6) |
 | Atmosphäre (neu, Loop, −28 LUFS) | Meeresrauschen, Möwen vereinzelt; im Menü 50 % leiser |
