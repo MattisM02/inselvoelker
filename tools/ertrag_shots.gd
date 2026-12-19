@@ -38,6 +38,7 @@ func _run() -> void:
 	add_child(_main)
 	await _frames(20)
 	for speed in _speeds:
+		_main.settings["bot_speed"] = speed
 		if "klassisch" in _modes:
 			for roller in [0, 1]:
 				await _classic(speed, roller)

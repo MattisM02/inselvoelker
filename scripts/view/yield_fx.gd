@@ -20,6 +20,7 @@ extends RefCounted
 ## Es fliegen genau so viele Karten, wie die Spiellogik verteilt hat (fx.production_jobs).
 
 const Res = preload("res://scripts/core/res.gd")
+const Tempo = preload("res://scripts/core/tempo.gd")
 
 const DEFAULTS := {"sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5}
 const LIFT := 0.14
@@ -269,7 +270,7 @@ func finish() -> void:
 	if not _signs.is_empty():
 		_settle_signs()
 		for p in _signs:
-			fx.gains.rest(_signs[p], float(config().get("read_seconds", 3.0)))
+			fx.gains.rest(_signs[p], float(config().get("read_seconds", 3.0)) * Tempo.read_scale())
 	_signs.clear()
 	if fx.stage != null:
 		fx.stage.clear_sequence()

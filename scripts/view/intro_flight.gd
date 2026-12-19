@@ -9,6 +9,7 @@ extends Node
 ## Alles liegt, die Kamera ist angekommen.
 signal done
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const CAMERA_SECONDS := 1.8
 ## Blick am Anfang: Neigung und Drehung (Grad), Abstand als Vielfaches der Spielansicht.
 const START_TILT := 38.0
@@ -77,7 +78,7 @@ func _process(delta: float) -> void:
 	if _hold > 0:
 		_hold -= 1
 		return
-	_t += minf(delta, MAX_STEP)
+	_t += minf(delta, MAX_STEP) * Tempo.rate()
 	_place()
 	while not _sounds.is_empty() and _t >= _sounds[0]:
 		_sounds.pop_front()

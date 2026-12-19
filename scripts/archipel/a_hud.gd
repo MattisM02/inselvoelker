@@ -1,8 +1,9 @@
 extends Control
-## HUD des Testmodus Archipel: Spielertafeln mit Lager und Monument-Stufe, Kopfzeile, feste Knopfleiste,
-## Meldungen, Ertrags-Marken und eine Liste (Bauliste, Werkstatt-Wahl, Handel).
+## HUD des Testmodus Archipel: feste Knopfleiste, Meldungen, Ertrags-Marken und eine Liste (Bauliste,
+## Werkstatt-Wahl, Handel). Spielertafeln und Rohstoffspalten sind die des klassischen Spiels (base, a_base_hud.gd).
 ## Feste Knöpfe: nichts hier ändert Lage oder Größe; Wechselndes steht in festen Plätzen.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
@@ -13,13 +14,12 @@ const GameCard = preload("res://scripts/ui/game_card.gd")
 const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
+const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
 
-const PANEL_W := 244.0
-const PANEL_H := 126.0
-const PANEL_GAP := 8.0
-const LEFT := 10.0
+## Linker Rand, den die Karte frei lässt (Spielertafeln, Rohstoffe, Waren).
+const LEFT_UI := ABaseHud.LEFT_UI_ARCHIPEL
 const TOP := 54.0
-const BUTTONS := 6
+const BUTTONS := 4
 const BUTTON_SIZE := Vector2(158, 50)
 const LIST_W := 430.0
 const LIST_ROW_H := 40.0
@@ -28,8 +28,8 @@ const LIST_ROWS := 10
 var game: AGame
 var colors: Array = []
 var names: Array = []
-var _panels: Array = []
-var _top: Label
+## Gemeinsame Bausteine des klassischen HUD (Spielertafeln, Rohstoffspalten).
+var base: ABaseHud
 var _info: Label
 var _toast: PanelContainer
 var _toast_label: Label
@@ -61,6 +61,7 @@ var _badges: Array = []
 var _window: Control
 var _offer_layer: Control
 var _offer: OfferCard
+var _vm
 
 
 ## Eigene Symbole der Waren, Reihenfolge wie AGame.NAMES ab RAW (Bretter, Ziegel, Tuch, Brot, Quader).
@@ -86,74 +87,6 @@ static func draw_arrow(ci: CanvasItem, from: Vector2, length: float, color: Colo
 	var head := length * 0.42
 	ci.draw_line(from, tip - Vector2(head * 0.8, 0), color, 3.0, true)
 	ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-head, -head * 0.75), tip + Vector2(-head, head * 0.75)]), color)
-
-
-class PlayerPanel extends Control:
-	var hud
-	var index := 0
-	var _last: Array = []
-	var _flash: Array = []
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(PANEL_W, PANEL_H)
-		size = custom_minimum_size
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_flash.resize(AGame.GOODS)
-		_flash.fill(0.0)
-
-	func refresh() -> void:
-		var stock: Array = hud.game.players[index].stock
-		if _last.size() == stock.size():
-			for i in stock.size():
-				if stock[i] != _last[i]:
-					_flash[i] = 1.0
-		_last = stock.duplicate()
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		var any := false
-		for i in _flash.size():
-			if _flash[i] > 0.0:
-				_flash[i] = maxf(0.0, _flash[i] - delta * 1.4)
-				any = true
-		if any:
-			queue_redraw()
-
-	func _draw() -> void:
-		var g: AGame = hud.game
-		var pl: Dictionary = g.players[index]
-		var active := g.current == index and g.phase != AGame.Phase.GAME_OVER
-		var col: Color = hud.colors[index]
-		draw_style_box(UITheme.frame_box(UITheme.GOLD if active else UITheme.BRASS_DARK, UITheme.WOOD, 3, 10, Vector2.ZERO), Rect2(Vector2.ZERO, size))
-		draw_rect(Rect2(6, 8, 5, size.y - 16), col)
-		var crest := Crest.texture(str(pl.people))
-		if crest != null:
-			draw_texture_rect(crest, Rect2(16, 7, 40, 40), false)
-		var font := UITheme.font_bold()
-		var title := tr(str(hud.names[index]))
-		var fs := 17
-		while fs > 12 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 72:
-			fs -= 1
-		draw_string(font, Vector2(62, 24), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - 70, fs, UITheme.GOLD if active else UITheme.PARCHMENT)
-		# Monument: drei Stufen als Türmchen, darunter Schiffe und Seewege.
-		for s in 3:
-			var done: bool = int(pl.monument) > s
-			var r := Rect2(62 + s * 16, 44 - 6 - s * 4, 12, 6 + s * 4)
-			draw_rect(r, UITheme.GOLD if done else UITheme.WOOD_DARK)
-			draw_rect(r, UITheme.BRASS, false, 1.0)
-		var small := UITheme.font_body()
-		var ships := g.ship_count(index)
-		var line := tr("Schiffe %d · Seewege %d") % [ships, pl.routes.size()]
-		draw_string(small, Vector2(116, 44), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 122, 13, UITheme.PARCHMENT_DIM)
-		# Lager: oben Rohstoffe, unten Waren.
-		for i in AGame.GOODS:
-			var cx := 16.0 + (i % 5) * 45.0
-			var cy := 54.0 + (i / 5) * 34.0
-			var n: int = pl.stock[i]
-			if _flash[i] > 0.0:
-				draw_rect(Rect2(cx - 3, cy - 2, 43, 31), Color(UITheme.GOLD, 0.45 * _flash[i]))
-			hud.draw_good(self, Rect2(cx, cy + 2, 22, 22), i, n == 0)
-			draw_string(font, Vector2(cx + 24, cy + 21), str(n), HORIZONTAL_ALIGNMENT_LEFT, 20, 17, UITheme.PARCHMENT if n > 0 else Color(UITheme.PARCHMENT_DIM, 0.5))
 
 
 class ListRow extends Control:
@@ -263,30 +196,21 @@ class GoodFloat extends Control:
 		draw_string(UITheme.font_bold(), Vector2(39, 24), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.WOOD_DARK.lerp(UITheme.PARCHMENT, 0.92))
 
 
-func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
+## vm: Brücke a_view_model.gd (Namen, Farben und Völker der Spieler für die gemeinsamen Bausteine).
+func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	game = g
 	colors = player_colors
 	names = player_names
+	_vm = vm
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = UITheme.make_theme()
-	for p in g.players.size():
-		var panel := PlayerPanel.new()
-		panel.hud = self
-		panel.index = p
-		panel.position = Vector2(LEFT, TOP + p * (PANEL_H + PANEL_GAP))
-		add_child(panel)
-		_panels.append(panel)
-	# Kopfzeile.
-	var top_box := PanelContainer.new()
-	top_box.add_theme_stylebox_override("panel", UITheme.plaque_box())
-	_place(top_box, 0.5, 0.0, Rect2(-310, 8, 620, 38))
-	top_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top_box)
-	_top = UITheme.label("", "body")
-	_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_top.clip_text = true
-	top_box.add_child(UITheme.fixed_slot(_top, 26))
+	base = ABaseHud.new()
+	base.a = g
+	base.ware_icons = WARE_ICONS
+	base.theme = theme
+	add_child(base)
+	base.prewarm(vm)
 	# Meldung (fester Platz, wird nur ein- und ausgeblendet).
 	_toast = PanelContainer.new()
 	_toast.add_theme_stylebox_override("panel", UITheme.ribbon_box())
@@ -301,10 +225,10 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.clip_text = true
 	_toast.add_child(UITheme.fixed_slot(_toast_label, 26))
-	# Knopfleiste unten: Infozeile, sechs feste Knöpfe, Tastenhinweise.
+	# Knopfleiste unten: Infozeile, vier feste Knöpfe, Tastenhinweise.
 	var bar := VBoxContainer.new()
 	var bar_w := BUTTONS * (BUTTON_SIZE.x + 8)
-	_place(bar, 0.5, 1.0, Rect2(-bar_w * 0.5 + 126, -124, bar_w, 118))
+	_place(bar, 0.5, 1.0, Rect2(-bar_w * 0.5, -124, bar_w, 118))
 	bar.add_theme_constant_override("separation", 4)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
@@ -419,14 +343,9 @@ func _process(delta: float) -> void:
 
 
 func refresh() -> void:
-	for panel in _panels:
-		panel.refresh()
+	base.update_players(_vm)
 	for r in _list_rows:
 		r.queue_redraw()
-
-
-func set_top(text: String) -> void:
-	_top.text = text
 
 
 func toast(text: String, seconds := 2.6) -> void:
@@ -441,13 +360,12 @@ func toast(text: String, seconds := 2.6) -> void:
 
 ## Mitte der Spielertafel (Ziel für Ertrags-Marken).
 func panel_center(p: int) -> Vector2:
-	return _panels[p].position + Vector2(PANEL_W, PANEL_H) * 0.5
+	return base.player_rect(p).get_center()
 
 
 ## Schild „+N Gut“ neben der Tafel von Spieler p, ruhig und voll lesbar für `read` Sekunden.
 func show_gain(p: int, amounts: Array, read: float) -> void:
-	var panel: Control = _panels[p]
-	var s = gains.open(p, colors[p], range(AGame.GOODS).map(good_icon), panel.position + Vector2(PANEL_W + 8.0, PANEL_H * 0.5))
+	var s = gains.open(p, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
 	for i in amounts.size():
 		s.set_count(i, int(amounts[i]))
 	gains.rest(s, read)
@@ -473,10 +391,11 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_floats.add_child(f)
 	var tw := f.create_tween()
+	tw.set_speed_scale(Tempo.rate())
 	tw.tween_interval(delay)
 	tw.tween_property(f, "modulate:a", 1.0, 0.12)
 	tw.tween_property(f, "position", f.position + Vector2(0, -26), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(f, "position", panel_center(player) - Vector2(30, 18), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(f, "position", base.good_anchor(player, good) - Vector2(17, 17), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(f, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(f.queue_free)
 
@@ -514,6 +433,7 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	_toast_left = 0.0
 	var band := _trader
 	var tw := band.create_tween()
+	tw.set_speed_scale(Tempo.text_rate())
 	if not reduced:
 		band.modulate.a = 0.0
 		tw.tween_property(band, "modulate:a", 1.0, 0.2)
@@ -610,6 +530,7 @@ func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
 			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_floats.add_child(f)
 			var tw := f.create_tween()
+			tw.set_speed_scale(Tempo.rate())
 			tw.tween_interval(lane[3] + 0.06 * i)
 			tw.tween_property(f, "modulate:a", 1.0, 0.08)
 			tw.tween_property(f, "position", lane[2] - f.size * 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -734,7 +655,10 @@ func hover_action(pos: Vector2) -> bool:
 	return false
 
 
-func set_hints(kind: String, base: String) -> void:
+## help: im eigenen Zug mit Eintrag „F1 / Y: Anleitung“ (die Anleitung ist nur ein Hotkey, kein Knopf).
+func set_hints(kind: String, base: String, help := false) -> void:
+	if help and base != "":
+		base = tr(base) + " · " + ("F1" if kind == "keyboard" else "Y") + ": " + tr("Anleitung")
 	if kind == _hint_kind and base == _hint_text:
 		return
 	_hint_kind = kind

@@ -18,6 +18,7 @@
 | HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
 | Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
 | Gebäude, Häfen, Schiffe, Monumente, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
+| Seekarte (Schiffe, Seewege, Überfahrt von oben) | `scripts/archipel/a_seamap.gd` (`open(zurück)`), Marken in `a_seamap_marks.gd` |
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
 | Bilder | `tools/archipel_shots.tscn` (braucht ein Fenster) |
@@ -48,9 +49,11 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Werkbank:** ein Fenster für alle eigenen Werkstätten (`scripts/archipel/a_workbench.gd`). Einstieg über den Knopf „Werkbank · n“ in der Aktionsleiste (n = freie Herstellungen, goldene Marke, solange mit dem Vorrat noch etwas geht) oder per Klick auf eine eigene Werkstatt auf der Karte. Links/Rechts wählt die Ware, A stellt her (halten wiederholt, erneutes Drücken kürzt ab), X stellt alles her, was der nächsten Monument-Stufe hilft, Y nimmt die letzte Herstellung zurück (bis zum Verlassen), Hoch/Runter legt eine Werkstatt fest. Unmögliches ist gedimmt und nennt den Grund. Mit „Bewegung reduzieren“ entfallen die Flüge.
 - **Computer** stellen zuerst her, was der nächsten Stufe fehlt, und nutzen vor dem Zugende die übrige Kraft; jede Herstellung erscheint kurz über der Werkstatt.
 - **Ein Lager:** Bezahlt wird immer aus dem Lager zu Hause. Was auf anderen Inseln entsteht, wartet im Hafenlager der Insel (höchstens 6) und kommt mit dem Seeweg (4 je Zug und Schiff).
+- **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel, rot und stehend = Sturm. Ein Druck schickt das Schiff los, X baut eines. Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.
 - **Seewege führen immer nach Hause.** Die Überfahrt darf von jedem eigenen Hafen starten (Inselhüpfen), das Schiff bleibt danach auf dem neuen Seeweg.
 - **Nur der erste Hafen bringt ein Schiff mit.**
 - **Nebel für alle gleich:** Was ein Spieler aufdeckt, sehen alle (ein Bildschirm). Ein Hafen deckt alles in seiner Reichweite auf. Wer eine Insel entdeckt, bekommt 1 Rohstoff.
+- **Sturm überallhin (Mattis 19.12.2026):** Bei einer 7 darf der Sturm auf jedes Feld ohne Nebel, auch auf alle Heimatinseln samt der eigenen und aufs Meer, nur nicht auf sein jetziges Feld (`storm_range` in `data/archipel.json`: 0 = überall, sonst größte Entfernung). Alle Heimatinseln sind von Anfang an aufgedeckt, die Auswahl verrät also nichts. LB/RB springen von Insel zu Insel. Computer nehmen ertragreiche Felder der Gegner, vorrangig des Führenden; wer schon im Sturm steht, zählt halb; nie freiwillig das eigene Feld.
 - **Handelsposten** stehen nicht auf einer Ecke, sondern gelten für die ganze fremde Heimatinsel; ihr Ertrag geht direkt ins Lager.
 - **Lagergrenze 12 je Sorte** statt 12 insgesamt (die Monumente brauchen mehr).
 - **Fleiß** gibt den Rohstoff, von dem man am wenigsten hat.
@@ -92,6 +95,23 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Je Partie im Schnitt 7 Seewege, 5 Handelsposten, 35 Produktionsgebäude, 11 Werkstätten (vorher 17, weil jede alles herstellt), 2 Ausbauten, 89 Herstellungen von Hand.
 - **Monument-Kosten angeglichen**, weil Werkstätten für alles Völkern mit wenigen Warenarten mehr nützen: Bergfried Stufe 3 Quader 10 → 12, Baumhalle Stufe 3 Bretter 10 → 12, Leuchtturm Stufe 3 Quader 9 → 7. Mehr als 12 je Ware geht nicht (Lagergrenze).
 - Zu zweit und zu dritt enden die Partien ebenfalls, die Völker sind dort aber noch ungleich (nicht abgestimmt).
+
+## Sturm überallhin: Simulation vorher/nachher (19.12.2026, Seed 1)
+
+| | 4 Spieler, 400 Partien | 3 Spieler, 60 | 2 Spieler, 60 |
+| --- | --- | --- | --- |
+| Siege Handelsliga | 20,5 → 23,8 % | 13,3 → 11,7 % | 35,0 → 33,3 % |
+| Siege Bergvolk | 29,8 → 22,5 % | 40,0 → 38,3 % | 26,7 → 26,7 % |
+| Siege Waldläufer | 31,5 → 31,0 % | 26,7 → 28,3 % | 31,7 → 33,3 % |
+| Siege Seefahrerbund | 18,3 → 22,8 % | 20,0 → 21,7 % | 6,7 → 6,7 % |
+| Runden im Schnitt | 22,3 → 23,0 | 31,3 → 32,1 | 50,0 → 51,5 |
+| Sackgassen | 0 → 0 | 0 → 0 | 0 → 0 |
+| Sturm geht auf eine Heimatinsel | 14 → 64 % | 15 → 56 % | 9 → 46 % |
+| Heimatinsel am Stück im Sturm, Schnitt | 13,1 → 6,1 Züge | 13,6 → 6,2 | 8,6 → 7,6 |
+| … 95 % der Fälle höchstens | 39 → 17 Züge | 41 → 17 | 27 → 21 |
+| … längster Fall | 74 → 64 Züge | 61 → 41 | 31 → 47 |
+
+Gesperrt ist immer nur das eine Feld unter dem Sturm, nicht die ganze Insel; dasselbe Heimatfeld lag höchstens 42 Züge am Stück im Sturm (vorher 44). Gezählt sind Züge aller Spieler.
 
 ## Offen
 
