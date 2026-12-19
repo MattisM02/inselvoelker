@@ -1,6 +1,6 @@
 extends Node
 ## Screenshots der Werkbank im Archipel-Modus (braucht ein Fenster, nicht --headless):
-##   godot --path . --resolution 1280x720 res://tools/werkbank_shots.tscn --audio-driver Dummy -- --out=entwuerfe/werkbank [--lang=en] [--text=130] [--tag=720]
+##   godot --path . res://tools/werkbank_shots.tscn --audio-driver Dummy -- --out=entwuerfe/werkbank [--lang=en] [--text=130] [--tag=720] [--size=1280x720]
 
 const I18n = preload("res://scripts/core/i18n.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
@@ -10,6 +10,7 @@ var _out := "entwuerfe/werkbank"
 var _lang := ""
 var _tag := ""
 var _text := 1.0
+var _size := Vector2i.ZERO
 var _main: Node
 
 
@@ -23,6 +24,9 @@ func _ready() -> void:
 			_tag = a.trim_prefix("--tag=")
 		elif a.begins_with("--text="):
 			_text = float(a.trim_prefix("--text=")) / 100.0
+		elif a.begins_with("--size="):
+			var wh := a.trim_prefix("--size=").split("x")
+			_size = Vector2i(int(wh[0]), int(wh[1]))
 	DirAccess.make_dir_recursive_absolute(_out)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -37,6 +41,10 @@ func _run() -> void:
 	add_child(_main)
 	if _lang != "":
 		I18n.apply(_lang)
+	if _size != Vector2i.ZERO:
+		get_window().mode = Window.MODE_WINDOWED
+		get_window().borderless = true
+		get_window().size = _size
 	await _frames(40)
 	UITheme.text_scale = _text
 	var seats := [

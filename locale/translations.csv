@@ -1216,6 +1216,5 @@ Deine Werkstatt: Klick öffnet die Werkbank.,Your workshop: click to open the wo
 %s stellt %d %s her.,%s crafts %d %s.
 Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.,Building: at most 3 build actions per turn. At the workbench you craft goods by hand on your turn: 2 resources become 1 good. The monument needs goods.
 "Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. +1 Ware, wenn sie zum Feld passt und dort dein Ertragsgebäude steht.",Here you craft goods by hand on your turn: 2 resources become 1 good. +1 good if it matches the tile and your production building stands there.
-Stufe %d,Level %d
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1
