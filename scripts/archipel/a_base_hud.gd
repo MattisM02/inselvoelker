@@ -27,6 +27,9 @@ func _ready() -> void:
 	_banner = EventRibbon.new()
 	_banner.name = "EventBanner"
 	add_child(_banner)
+	# Bänder liegen über den Fenstern des Archipel-HUD (die hängen neben, nicht in diesem Knoten).
+	for ribbon in [_toast, _cue, _banner]:
+		ribbon.z_index = 5
 
 
 func _process(delta: float) -> void:

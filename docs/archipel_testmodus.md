@@ -17,7 +17,7 @@
 | Bauliste und Platzwahl | `scripts/archipel/a_build.gd` |
 | HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
 | Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
-| Gebäude, Häfen, Schiffe, Monumente, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
+| Gebäude, Häfen, Schiffe, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
 | Seekarte (Schiffe, Seewege, Überfahrt von oben) | `scripts/archipel/a_seamap.gd` (`open(zurück)`), Marken in `a_seamap_marks.gd` |
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
@@ -34,7 +34,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 
 - Partie 50–70 Minuten ist in Ordnung.
 - Dörfer und Handelsposten sind überall erlaubt, auch auf fremden Heimatinseln.
-- Das Monument steht auf der eigenen Heimatinsel.
+- Das Monument steht auf der eigenen Heimatinsel: auf einer festen Landzunge an der Nordküste, dahinter liegt nur Meer. Die Baustelle (Fundament, Gerüst, Baustoff, Fahne) ist ab Spielbeginn zu sehen und wächst mit jeder Stufe (`scripts/archipel/a_monument_site.gd`). Im eigenen Zug springt ein Klick auf die eigene Baustelle zur Monument-Kachel der Leiste; ist die Kachel gewählt, leuchtet die Baustelle (Mattis 19.12.2026).
 - Die Karte ist vernebelt; Häfen decken sie auf.
 - Auf der Hauptinsel liegt ein zufälliger Handelshafen (siehe unten).
 
@@ -46,7 +46,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Herstellen von Hand (Mattis 19.12.2026):** Werkstätten arbeiten nicht mehr von selbst. Im eigenen Zug stellt der Spieler an der Werkbank Waren her: 2 Rohstoffe werden 1 Ware, ohne Bauaktion, sofort nutzbar (Monument, Ausbau, Schiff). Je Werkstatt und Zug so viele Herstellungen wie ihre Stufe (`workshop_capacity`); nicht genutzte Kraft verfällt.
 - **Jede Werkstatt stellt jede Ware her** (`workshop_universal` in `data/archipel.json`; aus = jede Werkstatt nur die beim Bau gewählte Ware). Die Waren-Wahl beim Bau entfällt, alte Spielstände mit fester Ware laden und werden zu Werkstätten für alles.
 - **Zugabe:** +1 Ware, wenn die Ware zum Feld passt und dort ein eigenes Ertragsgebäude steht; einmal je Werkstatt und Zug.
-- **Werkbank:** ein Fenster für alle eigenen Werkstätten (`scripts/archipel/a_workbench.gd`). Einstieg über den Knopf „Werkbank · n“ in der Aktionsleiste (n = freie Herstellungen, goldene Marke, solange mit dem Vorrat noch etwas geht) oder per Klick auf eine eigene Werkstatt auf der Karte. Links/Rechts wählt die Ware, A stellt her (halten wiederholt, erneutes Drücken kürzt ab), X stellt alles her, was der nächsten Monument-Stufe hilft, Y nimmt die letzte Herstellung zurück (bis zum Verlassen), Hoch/Runter legt eine Werkstatt fest. Unmögliches ist gedimmt und nennt den Grund. Mit „Bewegung reduzieren“ entfallen die Flüge.
+- **Werkbank (Mattis 19.12.2026: „mit einem Blick verstehen“):** ein Fenster mit fünf Karten, eine je Ware (`scripts/archipel/a_workbench.gd`). Oben auf der Karte die Ware mit der Menge, die herauskommt (Zugabe eingerechnet), unten die Rohstoffe, die es kostet, dazu je Symbol der eigene Bestand. Einstieg über die Kachel „Werkbank“ in der Aktionsleiste oder per Klick auf eine eigene Werkstatt auf der Karte; beide rufen `open_workbench()` auf. Links/Rechts wählt die Karte, A oder Klick stellt sofort her (halten wiederholt), Y nimmt die letzte Herstellung zurück (bis zum Verlassen). Die Marken oben auf der Karte zeigen, wie oft diese Ware noch geht (`AGame.crafts_for`); ohne passende Werkstatt ist die Karte blass und trägt ein Werkstatt-Symbol. Unmögliches ist abgedunkelt, Fehlendes rot. Braucht die nächste Monument-Stufe eine Ware, steht ihr Bestand golden als „1/5“. Die Werkstatt wählt das Spiel (`AGame.craft_best`): Zugaben gehen nicht durch die Reihenfolge verloren. Mit „Bewegung reduzieren“ entfallen die Flüge. Keine Erklärtexte im Fenster.
 - **Computer** stellen zuerst her, was der nächsten Stufe fehlt, und nutzen vor dem Zugende die übrige Kraft; jede Herstellung erscheint kurz über der Werkstatt.
 - **Ein Lager:** Bezahlt wird immer aus dem Lager zu Hause. Was auf anderen Inseln entsteht, wartet im Hafenlager der Insel (höchstens 6) und kommt mit dem Seeweg (4 je Zug und Schiff).
 - **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel, rot und stehend = Sturm. Ein Druck schickt das Schiff los, X baut eines. Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.

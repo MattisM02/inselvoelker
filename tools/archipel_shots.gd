@@ -72,13 +72,9 @@ func _run() -> void:
 	await _frames(5)
 	# Bauen: Bauliste, Feldwahl, Feld-Ansicht mit Bauplätzen, Werkstatt-Wahl.
 	if screen.mode == "main":
-		screen.hud._focus = 0
-		screen.hud._apply_focus()
+		screen.bar.select("prod")
 		await _frames(5)
 		await _shot("07_knopfleiste")
-		_press(&"accept")
-		await _frames(10)
-		await _shot("08_bauliste")
 		_press(&"accept")
 		await _frames(50)
 		await _shot("09_feldwahl")
@@ -87,24 +83,6 @@ func _run() -> void:
 		await _shot("10_feld_ansicht")
 		_press(&"accept")
 		await _frames(40)
-		if screen.mode == "list":
-			_press(&"down")
-			await _frames(5)
-			_press(&"accept")
-			await _frames(50)
-			_press(&"accept")
-			await _frames(70)
-			_press(&"right")
-			await _frames(20)
-			await _shot("11_werkstatt_platz")
-			_press(&"accept")
-			await _frames(30)
-			await _shot("12_werkstatt_wahl")
-			_press(&"accept")
-			await _frames(40)
-		while screen.mode == "list":
-			_press(&"back")
-			await _frames(5)
 	# Computer spielen einige Runden; der Mensch würfelt und beendet nur.
 	await _play_rounds(screen, 12)
 	await _frames(30)
