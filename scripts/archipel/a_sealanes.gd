@@ -21,6 +21,8 @@ const PIER_W := 0.15
 const PIER_MID := 0.5
 const PIER_R := 0.68
 const BERTH := 1.2
+## Halbe Länge eines Schiffs mit etwas Luft.
+const TIP := 0.3
 ## Halber Abstand der Gegenspuren.
 const LANE_W := 0.18
 ## Schiffe: Reisetempo (Feld-Einheiten/s), Drehung (rad/s), Bremsen.
@@ -285,13 +287,31 @@ func loop(a: int, b: int) -> Track:
 	# Am Hafen b: herein, längsseits vorbei, hinaus; dann auf der anderen Seite zurück und am Hafen a genauso.
 	var eb := _harbour(mid, b)
 	var ea := _harbour(back, a)
-	var raw := _lane(mid, int(ea.cut), mid.size() - 1 - int(eb.cut))
+	var raw := _lane(mid, int(ea.off), mid.size() - 1 - int(eb.cut))
 	raw.append_array(eb.line)
-	raw.append_array(_lane(back, int(eb.cut), mid.size() - 1 - int(ea.cut)))
+	raw.append_array(_lane(back, int(eb.off), mid.size() - 1 - int(ea.cut)))
 	raw.append_array(ea.line)
 	var track := Track.new(_smooth(raw, [berth(a), berth(b)]), true, CRUISE, SPIN, BRAKE * 0.6)
 	_piers = known
-	for vi in [a, b]:
+	_moor(track, [a, b])
+	_loops[key] = {"track": track, "own": [a, b]}
+	return track
+
+
+## Steht der Rundfahrt ein fremder Steg im Weg?
+func blocked(t: Track) -> bool:
+	return _hits_pier(t.pts, t.ports, _piers)
+
+
+## Derselbe Seeweg mit leicht veränderter Linie.
+func remake(t: Track, line: PackedVector2Array) -> Track:
+	var track := Track.new(_even(line, Track.STEP, true), true, CRUISE, SPIN, BRAKE * 0.6)
+	_moor(track, t.ports)
+	return track
+
+
+func _moor(track: Track, ports: Array) -> void:
+	for vi: int in ports:
 		# Angelegt wird dort, wo die Spur dem Liegeplatz am nächsten kommt.
 		var best := 0
 		var pier := berth(vi)
@@ -300,8 +320,6 @@ func loop(a: int, b: int) -> Track:
 				best = i
 		track.docks.append(best * Track.STEP)
 		track.ports.append(vi)
-	_loops[key] = {"track": track, "own": [a, b]}
-	return track
 
 
 ## Fahrspur rechts neben der Mittellinie von Punkt i bis k.
@@ -318,8 +336,8 @@ static func _right(mid: PackedVector2Array, j: int) -> Vector2:
 
 
 ## Manöver am Hafen vi, wenn man auf der Mittellinie mid ankommt: von der rechten Spur herein, längsseits an den
-## Liegeplatz und auf der Gegenspur hinaus, mit den größten Bögen, die der Platz hergibt.
-## cut = so viele Punkte vor dem Ende verlässt man die Mittellinie.
+## Liegeplatz und auf der Gegenspur hinaus, jeweils mit dem größten Bogen, den der Platz hergibt.
+## cut und off = so viele Punkte vor dem Ende verlässt man die Mittellinie und kehrt auf sie zurück.
 func _harbour(mid: PackedVector2Array, vi: int) -> Dictionary:
 	var at := berth(vi)
 	var out := sea_dir(vi)
@@ -327,22 +345,34 @@ func _harbour(mid: PackedVector2Array, vi: int) -> Dictionary:
 	var best := {}
 	var best_cost := INF
 	var n := mid.size() - 1
-	for r: float in [0.5, 0.4, 0.3, 0.22, 0.15]:
-		for wish in [6, 3, 9, 12]:
-			var cut := mini(wish, n * 2 / 5)
-			var m := mid[n - cut]
-			var right := _right(mid, n - cut)
-			var fwd := Vector2(right.y, -right.x)
-			for t: Vector2 in [along, -along]:
-				var come := _curve(m + right * LANE_W, fwd, at - t * 0.3, t, r)
-				var go := _curve(at + t * 0.36, t, m - right * LANE_W, -fwd, r)
-				# Mit dem Steg an Steuerbord kreuzen sich Ein- und Ausfahrt nicht.
-				var cost: float = come.cost + go.cost + (0.0 if t == along else 1.5)
-				if cost < best_cost:
-					best_cost = cost
-					best = {"cut": cut, "line": come.line + PackedVector2Array([at - t * 0.3, at - t * 0.2, at - t * 0.1, at, at + t * 0.1, at + t * 0.2, at + t * 0.3]) + go.line}
-		if best_cost < 50.0:
-			break
+	for t: Vector2 in [along, -along]:
+		var come := {"cost": INF}
+		var go := {"cost": INF}
+		for r: float in [0.6, 0.5, 0.4, 0.3, 0.22, 0.15]:
+			# Enge Bögen kosten Zeit; ein kleiner Umweg ist besser.
+			var slow := (0.6 - r) * 8.0
+			if slow >= come.cost and slow >= go.cost:
+				break
+			for wish in [3, 6, 9, 12, 16]:
+				var cut := mini(wish, n * 2 / 5)
+				var m := mid[n - cut]
+				var right := _right(mid, n - cut)
+				var fwd := Vector2(right.y, -right.x)
+				var way := _curve(m + right * LANE_W, fwd, at - t * 0.3, t, r)
+				way.cost += slow - cut * 0.2
+				if way.cost < come.cost:
+					come = way
+					come.cut = cut
+				way = _curve(at + t * 0.36, t, m - right * LANE_W, -fwd, r)
+				way.cost += slow - cut * 0.2
+				if way.cost < go.cost:
+					go = way
+					go.cut = cut
+		# Mit dem Steg an Steuerbord kreuzen sich Ein- und Ausfahrt nicht.
+		var cost: float = come.cost + go.cost + (0.0 if t == along else 1.5)
+		if cost < best_cost:
+			best_cost = cost
+			best = {"cut": come.cut, "off": go.cut, "line": come.line + PackedVector2Array([at - t * 0.3, at - t * 0.2, at - t * 0.1, at, at + t * 0.1, at + t * 0.2, at + t * 0.3]) + go.line}
 	return best
 
 
@@ -380,11 +410,23 @@ func _curve(p: Vector2, d: Vector2, q: Vector2, e: Vector2, r: float) -> Diction
 			for i in n3:
 				line.append(c2 + (to - c2).rotated(s2 * a2 * i / n3))
 			var cost := (a1 + a2) * r * 1.5 + from.distance_to(to)
-			for x in line:
+			# Winzige Kehren zieht das Glätten zu einer Spitze zusammen.
+			if r < 0.35:
+				cost += 12.0 * (maxf(0.0, a1 - 2.4) + maxf(0.0, a2 - 2.4))
+			for i in line.size():
 				if cost >= best.cost:
 					break
+				var x := line[i]
+				if _open(x):
+					continue
 				if land_dist(x) < LANE - 0.01 or _piers.any(func(k): return x.distance_to(k[0]) < k[1] - 0.01):
 					cost += 100.0
+				else:
+					# Auch Bug und Heck bleiben frei.
+					var tip := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized() * TIP
+					for y: Vector2 in [x + tip, x - tip]:
+						if land_dist(y) < LANE - 0.06 or _piers.any(func(k): return y.distance_to(k[0]) < k[1] + 0.02):
+							cost += 20.0
 			if cost < best.cost:
 				best = {"cost": cost, "line": line}
 	return best

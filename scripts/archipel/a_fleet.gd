@@ -2,6 +2,10 @@ extends Node3D
 ## Alle Schiffe des Archipel-Modus: fahren weich auf ihren Seewegen (a_track.gd), legen an, weichen sich aus und
 ## liegen auf den Wellen. Reine Ansicht. Gerechnet wird in festen Schritten und dazwischen überblendet, damit die
 ## Fahrt bei jeder Bildrate gleich aussieht. Die Wegsuche läuft nebenher in einem eigenen Faden.
+##
+## Verkehr: Jeder Seeweg hat Halteplätze – die Stege und Stellen im freien Wasser, die kein anderer Weg kreuzt. Ein
+## Schiff bekommt immer nur die Strecke bis zum nächsten freien Halteplatz zugeteilt. Kreuzen sich zwei zugeteilte
+## Strecken, hat die früher zugeteilte Vorfahrt. So steht niemand einem anderen im Weg und nichts verkeilt sich.
 
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
@@ -28,14 +32,31 @@ const STAY := Vector2(1.8, 3.2)
 ## Rumpf: halbe Länge der Mittellinie (0,19 breit); GAP = Abstand der Mittellinien, den ein Schiff zu anderen hält.
 const HALF := 0.2
 const GAP := 0.26
+## So weit schaut der Händler voraus.
 const LOOK := 1.8
-## So lange wartet ein Schiff vor einem anderen, dann sucht es einen Umweg; nach PASS fährt es notfalls hindurch.
-const JAM := 4.0
-const PASS := 30.0
+## Takt der Seewege für die Vorfahrt; so viel Abstand haben Halteplätze eines Wegs mindestens.
+const GRID := 0.1
+const SLOT := 0.7
+## Ab so viel Weg ohne Halteplatz wird eine Bucht gesucht.
+const BAY_GAP := 2.0
+## Höchstens so viele Schiffe je Seeweg sind zu sehen; mit mehr stauen sie sich vor den Stegen.
+const SHOW := 1
+## Steht eins trotzdem so lange auf der Strecke bzw. an einem Halteplatz, taucht es weg und an freier Stelle wieder auf.
+const LOST := 12.0
+const LOST_SLOT := 40.0
+## So lange ruht eins höchstens am Steg, weil am Ziel Andrang ist.
+const REST := 25.0
+## So lange braucht ein Schiff am Steg vom Einlaufen bis zum Ablegen.
+const SERVICE := 9.0
+## Mit so viel Abstand zu anderen legt eins zum selben Ziel ab.
+const SPACING := 20.0
+## Wartet eins so viel länger als ein anderes, hat es Vorrang.
+const PATIENCE := 1.0
+## Nach so langer Wartezeit wird geprüft, ob Schiffe im Kreis aufeinander warten.
+const RING := 4.0
 ## Tempo, solange der Bug noch nicht in Fahrtrichtung zeigt (langsames Drehen am Steg).
 const CREEP := 0.05
-## Am Steg ist Platz für ein Schiff: So weit davor warten die anderen, so weit danach ist er wieder frei.
-const ZONE_IN := 1.6
+## So weit nach dem Ablegen ist der Steg wieder frei.
 const ZONE_OUT := 0.95
 ## Liegen zwei Stege so dicht beieinander, gelten sie als einer.
 const CLOSE := 1.9
@@ -56,16 +77,13 @@ class Ship:
 	var track: Track
 	## Rundfahrt, auf die es nach der einfachen Fahrt am Hafen einschwenkt.
 	var next: Track
-	## Auf einem Umweg: Stelle auf next, an der es wieder einschert (-1 = kein Umweg).
-	var back := -1.0
 	var spot := Vector2.INF
 	var s := 0.0
 	var v := 0.0
 	var a := 0.0
-	## Seitlicher Versatz zur Spur (rechts = plus), sein Tempo und Ziel.
+	## Seitlicher Versatz zur Spur (rechts = plus) und sein Tempo.
 	var off := 0.0
 	var off_v := 0.0
-	var off_to := 0.0
 	var yaw := 0.0
 	var spin := 0.0
 	var pos := Vector2.ZERO
@@ -73,15 +91,26 @@ class Ship:
 	var was_yaw := 0.0
 	var stay := 0.0
 	var docked := false
-	## Nach dem Ablegen: so weit zählt die eben verlassene Anlegestelle noch nicht wieder.
-	var skip := 0.0
-	## Sekunden, die es schon vor einem Hindernis wartet.
+	## So viele Sekunden steht es schon außerhalb des Stegs.
 	var stuck := 0.0
-	var by: Ship
 	## So lange nach einer Notbremse.
 	var hit := 0.0
-	## Rückt noch so lange für ein anderes zur Seite.
-	var aside := 0.0
+	## Zugeteilte Strecken voraus: [Weg bis zu ihrem Ende, Rang]; kleiner Rang = Vorfahrt. Die letzte endet am Halteplatz.
+	var legs: Array = []
+	## Davon schon freigegeben: So weit darf es ohne Halt fahren.
+	var go := 0.0
+	## Wartet so lange auf die nächste Strecke.
+	var wait := 0.0
+	## Bleibt nach dem Wegtauchen fort, damit die anderen Platz haben.
+	var gives_way := false
+	## Wem es gerade Vorfahrt lässt.
+	var yields: Ship
+	## Wer ihm die nächste Strecke gerade versperrt.
+	var foe: Ship
+	## Segelt gemächlicher, weil am Ziel gerade ein anderes ankommt.
+	var ease := false
+	## Taucht gerade weg (größer null) oder wieder auf.
+	var sink := 0.0
 	## Steg, den es belegt (-1 = keiner), und der Weg seit dem Ablegen.
 	var port := -1
 	var gone := INF
@@ -106,6 +135,17 @@ class Ship:
 	func half() -> float:
 		return HALF * scale / SHIP_SCALE
 
+	## Weg bis zum zugeteilten Halteplatz.
+	func left() -> float:
+		return legs[-1][0] if not legs.is_empty() else 0.0
+
+	## Rang der Strecke, auf der es nach dem Weg d ist.
+	func rank(d: float) -> int:
+		for l in legs:
+			if d <= l[0] + 0.001:
+				return l[1]
+		return legs[-1][1] if not legs.is_empty() else 0
+
 
 var ships: Array[Ship] = []
 var reduced := false
@@ -123,9 +163,14 @@ var _colors: Array = []
 ## Wege für den Hauptfaden (Anfahrten, Landabstand); _finder gehört allein dem Nebenfaden.
 var lanes: Sealanes
 var _finder: Sealanes
+var _bent := {}  # nur Nebenfaden: Seeweg -> derselbe mit Buchten
 ## Wer gerade am Steg ist oder ihn anfährt: Ecke -> Ship.
 var held := {}
-var _lines := {}
+## Wo sich Seewege zu nahe kommen: Weg -> {anderer Weg -> {Stelle -> [Stellen des anderen]}}, Stellen im Takt GRID.
+var _meet := {}
+var _cells := {}
+var _slots := {}  # Weg -> Halteplätze (Weglängen, aufsteigend)
+var _ranks := 0
 var _order := {}
 var _planned := ""
 var _task := -1
@@ -229,25 +274,175 @@ func _search(order: Dictionary) -> Dictionary:
 	_finder.set_piers(order.piers, order.port)
 	var tracks: Array = []
 	for r in order.routes:
-		tracks.append(_finder.loop(r[2], r[3]))
+		var t := _finder.loop(r[2], r[3])
+		if _bent.has(t) and _finder.blocked(_bent[t]):
+			_bent.erase(t)
+		tracks.append(_bent.get(t, t))
 	var all := tracks.filter(func(t): return t != null)
+	var web := {"meet": {}, "cells": {}}
+	for t in all:
+		_weave(web, t)
+	for i in tracks.size():
+		if tracks[i] != null:
+			tracks[i] = _with_bays(web, tracks[i])
+	all = tracks.filter(func(t): return t != null)
+	var slots := {}
+	for t in all:
+		slots[t] = _find_slots(web.meet, t)
 	var spots: Array = []
 	for f in order.free:
 		spots.append(_finder.spots(f[1], f[2], all))
-	return {"order": order, "tracks": tracks, "spots": spots}
+	return {"order": order, "tracks": tracks, "spots": spots, "web": web, "slots": slots}
+
+
+## Trägt ein, wo der Weg t anderen (und sich selbst) so nahe kommt, dass sich zwei Rümpfe berühren könnten.
+static func _weave(web: Dictionary, t: Track) -> void:
+	if web.meet.has(t):
+		return
+	web.meet[t] = {}
+	var n := _marks(t)
+	for i in n:
+		var c := Vector2i((t.pts[i * 2] / 0.7).floor())
+		web.cells.get_or_add(c, []).append([t, i])
+	for i in n:
+		var p := t.pts[i * 2]
+		var h := t.dir(i * GRID) * HALF
+		var c := Vector2i((p / 0.7).floor())
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				for e: Array in web.cells.get(c + Vector2i(x, y), []):
+					var o: Track = e[0]
+					var q := o.pts[e[1] * 2]
+					if p.distance_squared_to(q) < 0.45 and _apart(p, h, q, o.dir(e[1] * GRID) * HALF) < GAP:
+						web.meet[t].get_or_add(o, {}).get_or_add(i, []).append(e[1])
+						if o != t:
+							web.meet[o].get_or_add(t, {}).get_or_add(e[1], []).append(i)
+
+
+static func _unweave(web: Dictionary, t: Track) -> void:
+	for o in web.meet:
+		web.meet[o].erase(t)
+	web.meet.erase(t)
+	for c in web.cells:
+		web.cells[c] = web.cells[c].filter(func(e): return e[0] != t)
+
+
+## Legt Buchten an, wo der Weg lange keinen Halteplatz hat: ein sanfter Bogen ins freie Wasser neben den anderen Wegen.
+func _with_bays(web: Dictionary, t: Track) -> Track:
+	var tried := []  # Anfang der Lücken ohne Platz für eine Bucht
+	for round_no in 8:
+		var slots := _find_slots(web.meet, t)
+		var found := false
+		for i in slots.size():
+			var long := fposmod(slots[(i + 1) % slots.size()] - slots[i], t.length)
+			if long < BAY_GAP or tried.any(func(p): return p.distance_to(t.at(slots[i])) < 0.3):
+				continue
+			var bent := _bay(web, t, slots[i], long)
+			if bent == null:
+				tried.append(t.at(slots[i]))
+				continue
+			_unweave(web, t)
+			_weave(web, bent)
+			for k in _bent.keys():
+				if _bent[k] == t:
+					_bent[k] = bent
+			_bent.get_or_add(t, bent)
+			t = bent
+			found = true
+			break
+		if not found:
+			break
+	return t
+
+
+## Bucht irgendwo zwischen den Weglängen from und from + long, möglichst in der Mitte; null, wenn es keinen Platz gibt.
+func _bay(web: Dictionary, t: Track, from: float, long: float) -> Track:
+	var half := minf(1.5, long * 0.5 - 0.1)
+	var d := 0.0
+	while d <= long * 0.5 - half + 0.05:
+		for s: float in [from + long * 0.5 + d, from + long * 0.5 - d]:
+			for off: float in [0.25, -0.25, 0.4, -0.4, 0.55, -0.55, 0.7, -0.7]:
+				if absf(off) > half * 0.45 or not _calm(web, t, s, off):
+					continue
+				var pts := t.pts.duplicate()
+				var ok := true
+				for i in range(ceili((s - half) / Track.STEP), floori((s + half) / Track.STEP) + 1):
+					var at := i * Track.STEP
+					var p := t.at(at) + _side(t.dir(at)) * off * (0.5 + 0.5 * cos(PI * (at - s) / half))
+					if not _finder.clear_of(p):
+						ok = false
+						break
+					pts[posmod(i, pts.size())] = p
+				if ok:
+					return _finder.remake(t, pts)
+		d += 0.3
+	return null
+
+
+## Stört ein Schiff an der Stelle s mit dem Versatz off keinen Weg?
+func _calm(web: Dictionary, t: Track, s: float, off: float) -> bool:
+	var h := t.dir(s) * HALF
+	var p := t.at(s) + _side(t.dir(s)) * off
+	if not _finder.clear_of(p):
+		return false
+	var c := Vector2i((p / 0.7).floor())
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			for e: Array in web.cells.get(c + Vector2i(x, y), []):
+				var o: Track = e[0]
+				if o == t and _ring(t, e[1] * GRID - s) < 1.6:
+					continue
+				if _apart(p, h, o.pts[e[1] * 2], o.dir(e[1] * GRID) * HALF) < GAP + 0.05:
+					return false
+	return true
+
+
+static func _marks(t: Track) -> int:
+	return t.pts.size() / 2
+
+
+## Halteplätze eines Wegs: seine Stege und dazwischen Stellen, an denen ein wartendes Schiff niemandem im Weg liegt.
+static func _find_slots(meet: Dictionary, t: Track) -> Array[float]:
+	var out: Array[float] = []
+	out.append_array(t.docks)
+	if t.closed:
+		var n := _marks(t)
+		for i in n:
+			var at := i * GRID
+			if out.any(func(d): return _ring(t, at - d) < SLOT):
+				continue
+			var ok := true
+			var port := t.next_port(at)
+			for o in meet[t]:
+				# Auf gemeinsamer Spur zum selben Steg stellt sich der Nächste einfach dahinter an.
+				if meet[t][o].get(i, []).any(func(k): return _ring(t, (k - i) * GRID) > SLOT if o == t \
+						else o.dir(k * GRID).dot(t.dir(at)) < 0.8 or o.next_port(k * GRID) != port):
+					ok = false
+					break
+			if ok:
+				out.append(at)
+	out.sort()
+	return out
+
+
+## Kürzester Abstand zweier Stellen einer Rundfahrt.
+static func _ring(t: Track, d: float) -> float:
+	return absf(fposmod(d + t.length * 0.5, t.length) - t.length * 0.5)
 
 
 ## Verteilt die Schiffe auf die gefundenen Wege: Was schon fährt, bleibt in Fahrt.
 func _adopt() -> void:
 	var order: Dictionary = _result.order
 	lanes.set_piers(order.piers, order.port)
-	_lines.clear()
+	_meet = _result.web.meet
+	_cells = _result.web.cells
+	_slots = _result.slots
 	var pool: Array[Ship] = []
 	var kept: Array[Ship] = []
 	for s in ships:
 		var mine: Array = order.routes.filter(func(r): return r[0] == s.player and r[1] == s.island)
 		var same := kept.filter(func(k): return k.player == s.player and k.island == s.island).size()
-		if s.island >= 0 and not mine.is_empty() and same < mine[0][4]:
+		if s.island >= 0 and not mine.is_empty() and same < mini(SHOW, mine[0][4]):
 			kept.append(s)
 		else:
 			pool.append(s)
@@ -257,12 +452,12 @@ func _adopt() -> void:
 		var crew := kept.filter(func(k): return k.player == r[0] and k.island == r[1])
 		for k in crew.size():
 			_join(crew[k], track)
-		for k in range(crew.size(), r[4]):
+		for k in range(crew.size(), mini(SHOW, r[4])):
 			var s := _hire(pool, r[0])
 			s.island = r[1]
 			s.spot = Vector2.INF
 			if _fresh or s.pos == Vector2.INF:
-				_launch(s, track, (k + 0.35 + 0.13 * r[0]) / float(r[4]) if _fresh else 0.0)
+				_launch(s, track, (k + 0.35 + 0.13 * r[0]) / SHOW if _fresh else 0.0)
 			else:
 				_join(s, track)
 			kept.append(s)
@@ -293,13 +488,23 @@ func _adopt() -> void:
 				s.was_yaw = s.yaw
 			else:
 				_set_track(s, ride, 0.0)
+				_coast_on(s)
 			kept.append(s)
 	for s in pool:
 		free_port(s)
 		s.node.queue_free()
 	ships = kept
+	for s in ships:
+		if s.track != null and not _meet.has(s.track):
+			_know(s.track)
 	_fresh = false
 	_draw(0.0)
+
+
+## Nimmt eine einfache Fahrt in die Vorfahrt-Tabelle auf.
+func _know(t: Track) -> void:
+	_weave({"meet": _meet, "cells": _cells}, t)
+	_slots[t] = _find_slots(_meet, t)
 
 
 func _hire(pool: Array[Ship], p: int) -> Ship:
@@ -326,24 +531,64 @@ func enlist(s: Ship) -> void:
 	s.pace = 0.9 + 0.1 * fposmod(_num * 0.618034, 1.0)
 
 
-## Setzt ein neues Schiff ohne Anfahrt auf die Rundfahrt (part = Anteil des Wegs).
+## Setzt ein neues Schiff auf einen freien Halteplatz der Rundfahrt, gesucht ab dem Anteil part des Wegs.
+## Ist gerade keiner frei, taucht es später auf.
 func _launch(s: Ship, track: Track, part: float) -> void:
+	free_port(s)
+	s.track = null
+	s.next = track
+	s.pos = Vector2.INF
+	s.legs = []
+	s.v = 0.0
+	s.a = 0.0
+	s.stuck = 0.0
+	s.wait = 0.0
+	s.foe = null
+	s.docked = false
+	s.gives_way = false
 	if track == null:
-		s.track = null
-		s.pos = Vector2.INF
 		return
-	# Nicht auf ein anderes Schiff setzen.
-	for k in 40:
-		_set_track(s, track, fposmod(track.docks[0] + (part + k * 0.025) * track.length, track.length))
-		s.pos = track.at(s.s)
-		if not ships.any(func(o): return o != s and o.pos != Vector2.INF and o.pos.distance_to(s.pos) < 1.3) \
-				and track.to_dock(s.s) > ZONE_IN + 0.1 and track.to_dock(s.s - ZONE_OUT) > ZONE_OUT:
-			break
-	var d := track.dir(s.s)
-	s.yaw = atan2(d.x, d.y)
-	s.was = s.pos
-	s.was_yaw = s.yaw
-	s.v = minf(track.limit(s.s), sqrt(2.0 * BRAKE * 0.6 * track.to_dock(s.s))) * s.pace
+	var slots: Array = _slots[track]
+	var first := 0
+	while first < slots.size() - 1 and slots[first] < fposmod(track.docks[0] + part * track.length, track.length):
+		first += 1
+	var order := range(slots.size()).map(func(k): return slots[(first + k) % slots.size()])
+	if _fresh:  # anfangs am fernen Steg: Auf See stünden sonst alle zugleich vor dem Heimathafen an
+		order.push_front(track.docks[1])
+	for at: float in order:
+		if not _free_slot(s, track, at):
+			continue
+		_set_track(s, track, at)
+		s.next = null
+		_ranks += 1
+		s.legs = [[0.0, _ranks]]
+		s.pos = track.at(at)
+		var d := track.dir(at)
+		s.yaw = atan2(d.x, d.y)
+		s.spin = 0.0
+		s.was = s.pos
+		s.was_yaw = s.yaw
+		var port := _port_at(track, at)
+		if port >= 0:
+			s.docked = true
+			s.stay = STAY.x * fposmod(s.num * 0.37, 1.0)
+		return
+
+
+## Liegt an der Stelle at niemand, und will dort auch niemand durch?
+func _free_slot(s: Ship, track: Track, at: float) -> bool:
+	var port := _port_at(track, at)
+	if port >= 0 and (held.get(port, s) != s or ships.any(func(o): return o != s and _bound(o) == port)):
+		return false
+	var k := _mark(track, at)
+	for o in ships:
+		if o != s and o.track != null:
+			for m: int in _meeting(track, o.track, k):
+				if _ahead(o, m) <= o.left() + 0.06:
+					return false
+		elif o != s and o.pos != Vector2.INF and o.pos.distance_to(track.at(at)) < 0.6:
+			return false
+	return guests.all(func(o): return o.pos.distance_to(track.at(at)) > 1.0)
 
 
 func _set_track(s: Ship, track: Track, at: float) -> void:
@@ -351,18 +596,17 @@ func _set_track(s: Ship, track: Track, at: float) -> void:
 	s.s = at
 	s.off = 0.0
 	s.off_v = 0.0
-	s.off_to = 0.0
 	s.docked = false
-	s.skip = 0.0
 	s.clear = INF
-	s.back = -1.0
+	s.legs = []
+	s.go = 0.0
+	s.wait = 0.0
 
 
 ## Bringt ein Schiff ohne Sprung auf eine (neue) Rundfahrt: nahe dabei schert es ein, sonst fährt es zum Hafen.
 func _join(s: Ship, track: Track) -> void:
 	if track == null or s.track == track or s.next == track:
 		return
-	s.back = -1.0
 	s.next = null
 	if s.pos == Vector2.INF:
 		_launch(s, track, 0.0)
@@ -371,10 +615,12 @@ func _join(s: Ship, track: Track) -> void:
 	if at >= 0.0 and s.pos.distance_to(track.at(at)) < 0.45:
 		var d := track.dir(at)
 		var keep := s.docked
-		var skip := s.skip
+		if not keep:
+			at = fposmod(at + (s.pos - track.at(at)).dot(d), track.length)  # genau, sonst ruckt es
 		_set_track(s, track, at)
 		s.docked = keep
-		s.skip = skip
+		if not keep:
+			_coast_on(s)
 		s.off = (s.pos - track.at(at)).dot(Vector2(-d.y, d.x))
 		return
 	var ride := lanes.ride(s.pos, s.heading() if s.v > 0.05 else Vector2.ZERO, track.at(track.docks[0]), track.dir(track.docks[0]))
@@ -384,6 +630,14 @@ func _join(s: Ship, track: Track) -> void:
 	_set_track(s, ride, 0.0)
 	ride.ports = [track.ports[0]]
 	s.next = track
+	_coast_on(s)
+
+
+## Neuer Weg mitten in der Fahrt: Der Bremsweg gehört ihm auf jeden Fall.
+func _coast_on(s: Ship) -> void:
+	_ranks += 1
+	s.legs = [[minf(s.v * s.v / (1.2 * BRAKE) + 0.02, INF if s.track.closed else s.track.length), _ranks]]
+	s.go = s.left()
 
 
 # ---------------------------------------------------------------- Fahrt
@@ -407,138 +661,420 @@ func _step() -> void:
 	for s: Ship in ships + guests:
 		s.was = s.pos
 		s.was_yaw = s.yaw
-		if s.track != null:
+		if s.num < 0:
+			if s.track != null:
+				if _tick % 3 == 0:
+					_look_out(s)
+				_drive(s)
+		elif s.track != null:
 			if (_tick + s.num) % 3 == 0:
-				_look_out(s)
-			_drive(s)
+				_plan_ahead(s)
+			_sail(s)
+		elif s.next != null and (_tick + s.num) % 30 == 0:
+			_launch(s, s.next, fposmod(s.num * 0.37 + _clock * 0.01, 1.0))
+			s.size = 0.0
 		_froth(s)
 
 
-## Ein Rechenschritt eines Schiffs auf seiner Spur.
-func _drive(s: Ship) -> void:
+# -- Vorfahrt
+
+static func _mark(t: Track, at: float) -> int:
+	var n := _marks(t)
+	return posmod(roundi(at / GRID), n) if t.closed else clampi(roundi(at / GRID), 0, n - 1)
+
+
+## Stellen des Wegs b, die der Stelle k auf a zu nahe kommen.
+func _meeting(a: Track, b: Track, k: int) -> Array:
+	var all: Dictionary = _meet.get(a, {})
+	return all[b].get(k, []) if all.has(b) else []
+
+
+## Weg, den das Schiff bis zur Stelle m seines Wegs noch vor sich hat (INF = schon vorbei).
+func _ahead(o: Ship, m: int) -> float:
+	var d := m * GRID - o.s
+	if o.track.closed:
+		d = fposmod(d + 0.06, o.track.length) - 0.06
+	return d if d >= -0.06 else INF
+
+
+## Ecke des Stegs, falls die Stelle at eine Anlegestelle ist (-1 = keine).
+func _port_at(t: Track, at: float) -> int:
+	for i in t.ports.size():
+		if absf(t.docks[i] - at) < 0.02 or (t.closed and _ring(t, t.docks[i] - at) < 0.02):
+			return t.ports[i]
+	return -1
+
+
+## Steg, an dem die zugeteilte Strecke endet (-1 = keiner).
+func _bound(s: Ship) -> int:
+	return _port_at(s.track, s.s + s.left()) if s.track != null else -1
+
+
+## Ecke des nächsten Stegs nach der zugeteilten Strecke (-1 = keiner).
+func _wants(s: Ship) -> int:
+	return s.track.next_port(s.s + s.left() + 0.06) if s.track != null else -1
+
+
+## Bleibt ein beladenes Schiff besser noch am Steg? Ja, wenn am Ziel schon andere anstehen und hier keiner wartet.
+func _rests(s: Ship) -> bool:
+	if s.wait > REST or not s.track.closed:
+		return false
+	var here := _bound(s)
+	if ships.any(func(o): return o != s and (not o.docked and _aim(o) == here or o.foe == s and o.wait > 0.0)):
+		return false
+	return _crowded(s)
+
+
+## Der Steg, zu dem es unterwegs ist (am Steg: der nächste).
+func _aim(s: Ship) -> int:
+	return _wants(s) if s.docked or _bound(s) < 0 else _bound(s)
+
+
+## Geschätzte Zeit bis zur Ankunft dort.
+func _eta(s: Ship) -> float:
+	return (s.track.to_dock(s.s + 0.06 if s.docked else s.s) + 0.5) / 0.5
+
+
+## Kommt an seinem Ziel kurz vorher schon ein anderes an (oder liegt noch dort)?
+func _crowded(s: Ship) -> bool:
+	var port := _aim(s)
+	if port < 0:
+		return false
+	var mine := _eta(s)
+	for o in ships:
+		if o == s or o.track == null:
+			continue
+		var there: bool = o.docked and _close(_bound(o), port)
+		if there and mine < SERVICE:
+			return true
+		if not o.docked and _close(_aim(o), port):
+			var gap := mine - _eta(o)
+			var span := SPACING if s.docked else SERVICE
+			if gap < span and (gap > 0.0 or s.docked and gap > -span or gap == 0.0 and o.num < s.num):
+				return true
+	return false
+
+
+func _close(a: int, b: int) -> bool:
+	return a >= 0 and (a == b or lanes.berth(a).distance_to(lanes.berth(b)) < 1.0)
+
+
+## Weg vom Ende der zugeteilten Strecke bis zum nächsten Halteplatz.
+func _next_leg(s: Ship) -> float:
 	var t := s.track
-	if s.back >= 0.0 and s.s > t.length - 0.06:
-		# Umweg zu Ende: wieder auf dem Seeweg.
-		var on := s.next
-		var here := fposmod(s.back + s.s - t.length, on.length)
-		s.next = null
-		_set_track(s, on, here)
-		s.off = (s.pos - on.at(here)).dot(_side(on.dir(here)))
-		t = on
-	var dock := INF if s.back >= 0.0 else t.to_dock(s.s + s.skip) + s.skip
+	var from := s.s + s.left()
+	if not t.closed:
+		return maxf(0.0, t.length - from)
+	var best := t.length
+	for d: float in _slots[t]:
+		var gap := fposmod(d - from, t.length)
+		if gap > 0.05 and gap < best:
+			best = gap
+	return best
+
+
+func _plan_ahead(s: Ship) -> void:
+	var stop := s.v * s.v / (1.2 * BRAKE)
+	# Am Steg erst nach dem Laden.
+	if (s.stay <= 0.1 and s.left() < 0.01) if s.docked else (s.left() < stop + 2.4 and _port_at(s.track, s.s + s.left()) < 0):
+		if not (s.docked and _rests(s)) and _extend(s):
+			s.wait = 0.0
+			s.stuck = 0.0
+		else:
+			s.wait += 0.1
+			if s.wait > RING and s.left() < 0.01 and s.sink <= 0.0 and _ringed(s):
+				_make_room(s)
+	_release(s, 1.8 if s.docked else stop + 1.0)
+	if (_tick / 3 + s.num) % 5 == 0:
+		s.ease = not s.docked and not ships.any(func(o): return o.foe == s and o.wait > 0.0 or o.yields == s) and _crowded(s)
+
+
+## Warten Schiffe im Kreis aufeinander?
+func _ringed(s: Ship) -> bool:
+	var o := s.foe
+	for k in 8:
+		if o == null or o.wait <= 0.0 or o.left() > 0.01:
+			return false
+		if o == s:
+			return true
+		o = o.foe
+	return false
+
+
+## Löst den Kreis: Das Schiff taucht weg. Fährt auf seinem Seeweg noch ein anderes, bleibt es bis zur nächsten Änderung fort.
+func _make_room(s: Ship) -> void:
+	s.sink = 1.0
+	s.gives_way = ships.any(func(o): return o != s and o.player == s.player and o.island == s.island and o.track != null and o.sink <= 0.0)
+
+
+## Teilt dem Schiff die Strecke bis zum nächsten Halteplatz zu, wenn dort niemand liegt und es dort keinem im Weg ist.
+func _extend(s: Ship) -> bool:
+	var t := s.track
+	var long := _next_leg(s)
+	if long < 0.05:
+		return true
+	var base := s.left()
+	var end := s.s + base + long
+	var port := _port_at(t, fposmod(end, t.length) if t.closed else end)
+	s.foe = null
+	if port >= 0:
+		if held.get(port, s) != s:
+			return false
+		for o in ships:
+			if o != s and _bound(o) == port:
+				s.foe = o
+				return false
+	var last := _mark(t, end)
+	var all: Dictionary = _meet[t]
+	for o in ships:
+		if o == s or o.track == null:
+			continue
+		if all.has(o.track):
+			var map: Dictionary = all[o.track]
+			var their_end := o.left()
+			var d := base + GRID
+			while d < base + long:
+				for m: int in map.get(_mark(t, s.s + d), []):
+					if absf(_ahead(o, m) - their_end) < 0.06:
+						s.foe = o
+						return false  # dort liegt es oder wird es liegen
+				d += GRID
+			var exit := their_end + (_next_leg(o) if port >= 0 and o.docked else 0.0)
+			for m: int in map.get(last, []):
+				if _ahead(o, m) <= exit + 0.06:
+					s.foe = o
+					return false  # läge auf seinem Weg
+	# Wer schon länger auf dieselbe Stelle wartet, kommt zuerst – außer jemand kann erst weiter, wenn dieses hier fährt.
+	if s.left() > 0.05 or not ships.any(func(o): return o.foe == s and o.wait > 0.0):
+		for o in ships:
+			if o != s and o.foe != s and o.track != null and all.has(o.track) and (_urge(o) > _urge(s) + PATIENCE or port >= 0 and not o.docked and o.wait > 0.0 \
+					and _wants(o) == port and o.track.to_dock(o.s + o.left()) < long - 0.01):
+				var wish := o.left() + _next_leg(o)
+				for m: int in all[o.track].get(last, []):
+					if _ahead(o, m) <= wish + 0.06:
+						s.foe = o
+						return false  # läge auf der Strecke, auf die es wartet
+				var goal := _mark(o.track, o.s + wish)
+				var d := base + GRID
+				while d < base + long + GRID:
+					if goal in all[o.track].get(_mark(t, s.s + minf(d, base + long)), []):
+						s.foe = o
+						return false
+					d += GRID
+	for o in guests:
+		var d := base + GRID
+		while d < base + long + GRID:
+			var at := minf(d, base + long)
+			if _apart(t.at(s.s + at), t.dir(s.s + at) * HALF, _goal(o), o.heading() * o.half()) < 0.36:
+				return false
+			d += GRID
+	_ranks += 1
+	s.legs.append([base + long, _ranks])
+	return true
+
+
+## Wie dringend es weiterwill: Am Steg fällt Warten weniger auf als auf See.
+func _urge(s: Ship) -> float:
+	return s.wait - (6.0 if s.docked else 0.0)
+
+
+## Wo ein Gast (Händler) liegt oder liegen wird.
+func _goal(o: Ship) -> Vector2:
+	return o.track.at(o.track.length) if o.track != null else o.pos
+
+
+## Gibt die zugeteilte Strecke bis reach voraus frei, soweit dort niemand mit Vorfahrt durchmuss.
+func _release(s: Ship, reach: float) -> void:
+	var t := s.track
+	var left := s.left()
+	var near := ships.filter(func(o): return o != s and o.track != null and _meet[t].has(o.track))
+	var in_way := _in_guests_way(s)
+	var d := s.go
+	var from := INF  # Anfang einer Kreuzung, durch die es noch vor den anderen käme
+	var soon := INF
+	var clean := 0
+	s.yields = null
+	while d < left - 0.001 and (d < reach or from < INF):
+		d = minf(d + GRID, left)
+		if d > left - 0.002:
+			d = left
+		var rank := s.rank(d)
+		var k := _mark(t, s.s + d)
+		var first := INF
+		var other: Ship = null
+		for o: Ship in near:
+			for m: int in _meet[t][o.track].get(k, []):
+				var a := _ahead(o, m)
+				if a <= o.go + 0.06:
+					s.yields = o
+					return
+				if a <= o.left() + 0.06 and o.rank(a) < rank:
+					first = minf(first, a / Sealanes.CRUISE)
+					other = o
+		if not guests.is_empty() and _guest_near(t.at(s.s + d), t.dir(s.s + d) * HALF, in_way):
+			return
+		if first < INF:
+			from = minf(from, d)
+			soon = minf(soon, first)
+			# Nur hinein, wenn es deutlich vor dem anderen wieder heraus ist.
+			if (d + 0.3) / maxf(s.v, 0.3) + 1.0 > soon:
+				s.yields = other
+				return
+			clean = 0
+		else:
+			# Eine Stelle Reserve, damit der Rumpf beim Halten sicher frei liegt.
+			clean += 1
+			if from == INF or clean > 1 or d == left:
+				from = INF
+				soon = INF
+				s.go = maxf(s.go, d if d == left else d - GRID)
+
+
+## Liegt der Rumpf gerade selbst im Weg eines Gasts? Dann fährt es weiter, statt stehen zu bleiben.
+func _in_guests_way(s: Ship) -> bool:
+	return guests.any(func(o): return o.track != null and _on_way(o, s.pos, s.heading() * HALF))
+
+
+func _on_way(o: Ship, p: Vector2, h: Vector2) -> bool:
+	var d := o.s
+	while d < o.track.length:
+		if o.track.at(d).distance_squared_to(p) < 0.6 and _apart(p, h, o.track.at(d), o.track.dir(d) * o.half()) < 0.36:
+			return true
+		d += 0.15
+	return false
+
+
+func _guest_near(p: Vector2, h: Vector2, in_way: bool) -> bool:
+	for o in guests:
+		if _apart(p, h, o.pos, o.heading() * o.half()) < 0.36 or (not in_way and o.track != null and _on_way(o, p, h)):
+			return true
+	return false
+
+
+## Ein Rechenschritt eines Frachters auf seiner zugeteilten Strecke.
+func _sail(s: Ship) -> void:
+	var t := s.track
+	if s.sink > 0.0:
+		s.sink -= DT
+		s.size = maxf(0.0, s.size - DT / 0.8)
+		if s.size <= 0.0:
+			s.sink = 0.0
+			if s.gives_way:
+				_launch(s, null, 0.0)
+			else:
+				_launch(s, t if t.closed else s.next, fposmod(s.num * 0.37 + _clock * 0.01, 1.0))
+			return
+	elif s.size < 1.0:
+		s.size = minf(1.0, s.size + DT / 0.8)
+	var left := s.left()
 	if s.docked:
 		s.v = 0.0
 		s.a = 0.0
-		s.stay -= DT
-		if s.stay > 0.0:
-			_steer(s, t.dir(s.s))
-			return
-		if not t.closed:
-			if s.next == null:
-				# Am Liegeplatz der freien Schiffe: bleibt hier.
+		s.stay -= DT * (2.0 if ships.any(func(o): return o.wait > 0.0 and not o.docked and _wants(o) == _bound(s)) else 1.0)
+		if not t.closed and s.stay <= 0.0:
+			# Angekommen: auf die Rundfahrt, oder am Liegeplatz der freien Schiffe bleiben.
+			var next := s.next
+			s.next = null
+			if next == null:
 				s.track = null
 				s.pos = t.at(t.length) + _side(t.dir(t.length)) * s.off
 				return
-			var next := s.next
-			s.next = null
 			_set_track(s, next, next.docks[0])
+			_ranks += 1
+			s.legs = [[0.0, _ranks]]
 			s.off = (s.pos - next.at(s.s)).dot(_side(next.dir(s.s)))
-			t = next
 			s.docked = true
-		if s.clear < 0.25:
-			s.stay = 0.5  # Ausfahrt versperrt: im Hafen warten
+			return
+		if s.stay > 0.0 or s.go < minf(1.5, left - 0.01) or left < 0.01:
+			_steer(s, t.dir(s.s))
 			return
 		s.docked = false
-		s.skip = 0.05
 		s.gone = 0.0
 		_call("off", s)
-		dock = t.to_dock(s.s + s.skip) + s.skip
-	elif dock < 0.004 and s.v > 0.05:
-		s.skip = 0.05  # zu schnell zum Anlegen (Seeweg hat sich eben geändert): vorbei und zum nächsten Hafen
-		dock = t.to_dock(s.s + s.skip) + s.skip
-	elif dock < 0.004:
+	elif left < 0.004 and (_port_at(t, s.s) >= 0 or not t.closed and s.s > t.length - 0.01):
 		s.docked = true
 		_call("land", s)
 		s.stay = lerpf(STAY.x, STAY.y, fposmod(s.num * 0.37 + _clock * 0.1, 1.0)) if t.closed or s.next != null else 0.0
 		return
-	var brake := BRAKE * 0.6 * s.haste * s.haste
-	var want := minf(t.limit(s.s + s.v * 0.15) * s.pace, minf(sqrt(2.0 * brake * dock), dock * 1.2 * s.haste + 0.008))
-	want = minf(want, sqrt(2.0 * brake * maxf(_gate(s, dock), 0.0)))
-	want = minf(want, sqrt(2.0 * brake * maxf(s.clear - 0.06, 0.0)))
+	s.stuck = s.stuck + DT if s.v < 0.02 else 0.0
+	if s.sink <= 0.0 and s.stuck > (LOST_SLOT if left < 0.05 else LOST):
+		s.sink = 1.0
+	var brake := BRAKE * 0.6
+	var want := t.limit(s.s + s.v * 0.15) * s.pace * (0.55 if s.ease else 1.0)
+	var room := s.go if s.go < left - 0.001 else left
+	want = minf(want, minf(sqrt(2.0 * brake * room), room * 1.2 + (0.008 if room == left else 0.0)))
+	if s.wait > 0.0:
+		want = minf(want, maxf(0.04, left * 0.15))  # dort ist noch besetzt: gemächlich heran
+	elif s.yields != null:
+		want = minf(want, maxf(0.06, s.go * 0.4))  # gemächlich auf die Kreuzung zu
 	# Zeigt der Bug noch woandershin, erst langsam herumdrehen.
 	var dir := t.dir(s.s + s.v * 0.35)
-	var miss := absf(s.heading().angle_to(dir))
-	want = minf(want, lerpf(CREEP, t.cruise, 1.0 - smoothstep(0.2, 0.75, miss)))
-	s.a = move_toward(s.a, clampf((want - s.v) * 4.0 * s.haste, -BRAKE * 1.5 * s.haste * s.haste, ACCEL * s.haste * s.haste), JERK * pow(s.haste, 3.0) * DT)
+	want = minf(want, lerpf(CREEP, t.cruise, 1.0 - smoothstep(0.2, 0.75, absf(s.heading().angle_to(dir)))))
+	s.a = move_toward(s.a, clampf((want - s.v) * 4.0, -BRAKE * 1.5, ACCEL), JERK * DT)
 	s.v = maxf(0.0, s.v + s.a * DT)
 	if s.v == 0.0:
 		s.a = maxf(s.a, 0.0)
 	# Außen in der Kurve ist der Weg länger, innen kürzer.
 	var bend := t.dir(s.s - 0.05).angle_to(t.dir(s.s + 0.05)) / 0.1
-	if s.hit > 0.0 and dock > 1.1:
-		_fend(s, dir)
-	var old := s.s
-	var old_off := s.off
-	s.s += minf(s.v * DT / clampf(1.0 - bend * s.off, 0.6, 2.5), dock)
-	s.skip = maxf(0.0, s.skip - s.v * DT)
-	s.gone += s.v * DT
-	# Seitlich höchstens ein Viertel des Tempos: Es schert aus, statt zu rutschen.
-	# Beim Warten treibt es sachte zur Seite, wenn es jemandem im Weg liegt.
-	var most := maxf(0.25 * s.v, 0.06 if s.aside > 0.0 else 0.0)
-	s.aside = maxf(0.0, s.aside - DT)
-	s.off_v = move_toward(s.off_v, clampf((s.off_to - s.off) * 1.2, -most, most), 0.25 * DT)
+	var step := minf(s.v * DT / clampf(1.0 - bend * s.off, 0.6, 2.5), room)
+	s.s += step
+	s.gone += step
+	s.go = maxf(0.0, s.go - step)
+	for l in s.legs:
+		l[0] = maxf(0.0, l[0] - step)
+	while s.legs.size() > 1 and s.legs[0][0] <= 0.0:
+		s.legs.pop_front()
+	# Versatz aus einem Wegwechsel sachte abbauen.
+	var most := 0.25 * s.v
+	s.off_v = move_toward(s.off_v, clampf(-s.off * 1.2, -most, most), 0.25 * DT)
 	s.off_v = clampf(s.off_v, -most, most)
 	s.off += s.off_v * DT
-	var at := t.at(s.s) + _side(t.dir(s.s)) * s.off
-	if at != s.pos and s.stuck < PASS and _bumps(s, at):
-		# Notbremse: nie in einen anderen Rumpf.
-		s.v = maxf(0.0, s.v - 0.6 * DT)
-		s.a = 0.0
-		s.off_v = 0.0
-		s.hit = 0.5
-		s.stuck += DT
-		s.s = old
-		s.off = old_off
-	else:
-		s.pos = at
+	s.pos = t.at(s.s) + _side(t.dir(s.s)) * s.off
 	if t.closed:
 		s.s = fposmod(s.s, t.length)
 	_steer(s, dir + _side(dir) * (s.off_v / maxf(s.v, 0.15)))
 
 
-## Der Steg ist für ein Schiff: Freie Strecke bis zur Wartelinie, solange ein anderes ihn belegt; sonst belegt es ihn.
-func _gate(s: Ship, dock: float) -> float:
+# -- Gäste (Händler): freie Fahrt nach Sicht
+
+## Ein Rechenschritt eines Gasts auf seiner einfachen Fahrt.
+func _drive(s: Ship) -> void:
 	var t := s.track
-	if s.port >= 0 and t.next_port(s.s + s.skip) != s.port and s.gone > ZONE_OUT * s.scale / SHIP_SCALE:
+	var dock := t.to_dock(s.s)
+	if s.docked:
+		s.track = null
+		s.v = 0.0
+		s.pos = t.at(t.length)
+		return
+	if dock < 0.004:
+		s.docked = true
+		_call("land", s)
+		return
+	if s.port >= 0 and t.ports.is_empty() and s.gone > ZONE_OUT * s.scale / SHIP_SCALE:
 		free_port(s)
-	var port := t.next_port(s.s + s.skip)
-	if port < 0 or port == s.port or dock > 4.5:
-		return INF
-	var line := _line(t, port, dock + s.s)
-	var other := _holder(port, s)
-	if other == null and dock < line + 0.9:
-		for o: Ship in ships + guests:
-			# Wer näher davor wartet, ist zuerst dran.
-			if o != s and o.track != null and o.port != port and o.pos.distance_to(s.pos) < 3.0 and o.track.next_port(o.s + o.skip) == port \
-					and o.track.to_dock(o.s + o.skip) < dock - 0.01:
-				return dock - line if dock > line - 0.1 else INF
-		free_port(s)
-		held[port] = s
-		s.port = port
-		return INF
-	# Schon hinter der Linie (Seeweg hat sich gerade geändert): nicht mehr anhalten, der Blick voraus passt auf.
-	return INF if other == null or dock < line - 0.1 else dock - line
-
-
-## Wartelinie vor dem Steg port (Anlegestelle bei Weglänge at): nicht vor einem fremden Steg.
-func _line(t: Track, port: int, at: float) -> float:
-	var key := [t, port]
-	if not _lines.has(key):
-		var line := ZONE_IN
-		while line < 3.2 and lanes.ports().any(func(k): return k != port and lanes.berth(k).distance_to(t.at(at - line)) < 0.95):
-			line += 0.2
-		_lines[key] = line if line < 3.2 else ZONE_IN
-	return _lines[key]
+	var brake := BRAKE * 0.6 * s.haste * s.haste
+	var want := minf(t.limit(s.s + s.v * 0.15) * s.pace, minf(sqrt(2.0 * brake * dock), dock * 1.2 * s.haste + 0.008))
+	want = minf(want, sqrt(2.0 * brake * maxf(s.clear - 0.06, 0.0)))
+	# Zeigt der Bug noch woandershin, erst langsam herumdrehen.
+	var dir := t.dir(s.s + s.v * 0.35)
+	want = minf(want, lerpf(CREEP, t.cruise, 1.0 - smoothstep(0.2, 0.75, absf(s.heading().angle_to(dir)))))
+	s.a = move_toward(s.a, clampf((want - s.v) * 4.0 * s.haste, -BRAKE * 1.5 * s.haste * s.haste, ACCEL * s.haste * s.haste), JERK * pow(s.haste, 3.0) * DT)
+	s.v = maxf(0.0, s.v + s.a * DT)
+	if s.v == 0.0:
+		s.a = maxf(s.a, 0.0)
+	var old := s.s
+	s.s += minf(s.v * DT, dock)
+	s.gone += s.v * DT
+	var at := t.at(s.s)
+	if at != s.pos and _bumps(s, at):
+		# Notbremse: nie in einen anderen Rumpf.
+		s.v = maxf(0.0, s.v - 0.6 * DT)
+		s.a = 0.0
+		s.hit = 0.5
+		s.s = old
+	else:
+		s.pos = at
+	_steer(s, dir)
 
 
 func _call(kind: String, s: Ship) -> void:
@@ -560,6 +1096,10 @@ func _holder(port: int, s: Ship) -> Ship:
 	for k: int in held:
 		if held[k] != s and (k == port or lanes.berth(k).distance_to(lanes.berth(port)) < CLOSE):
 			return held[k]
+	for o in ships:
+		if o != s and o.track != null and (o.pos.distance_to(lanes.berth(port)) < ZONE_OUT \
+				or (_bound(o) >= 0 and lanes.berth(_bound(o)).distance_to(lanes.berth(port)) < CLOSE)):
+			return o
 	return null
 
 
@@ -592,58 +1132,10 @@ func _steer(s: Ship, dir: Vector2) -> void:
 				return
 
 
-## Blick voraus: Platz bis zum nächsten Schiff auf dem eigenen Weg, ausweichen oder warten.
+## Blick voraus eines Gasts: Platz bis zum nächsten Schiff auf seinem Weg.
 func _look_out(s: Ship) -> void:
-	var t := s.track
-	# Am Hafen wird nicht ausgeschert, nur gewartet.
-	var swerve := t.to_dock(s.s) > 1.1 and not s.docked and s.back < 0.0
-	if not swerve:
-		s.off_to = 0.0
-	if s.aside > 0.0:
-		if not _wet(s, s.off_to):
-			s.off_to = 0.0
-		s.clear = _room(s, near_of(s), s.off_to)
-		return
-	var near := near_of(s)
-	s.by = null
-	var best := _room(s, near, s.off_to)
-	var keep := s.off_to
-	# Ist die Spur frei, zurück in die Mitte; sonst eine freie Seite suchen, rechts zuerst.
-	for off in [0.0, 0.17, -0.17, 0.32, -0.32, 0.45]:
-		if off != keep and (off == 0.0 or swerve) and (best < LOOK or off == 0.0) and _wet(s, off):
-			if off < 0.0 and s.by != null and s.by.v > 0.03 and s.heading().dot(s.by.heading()) < 0.0:
-				continue  # Entgegenkommende weichen beide nach rechts aus
-			var r := _room(s, near, off)
-			if r > best + 0.2 or (off == 0.0 and r >= LOOK):
-				best = r
-				s.off_to = off
-				if r >= LOOK:
-					break
-	if not _wet(s, s.off_to):
-		s.off_to = 0.0
-	if (s.docked and s.stay > 0.6) or s.v > 0.1:
-		s.stuck = maxf(0.0, s.stuck - 0.3)
-	elif best < 0.25 and s.hit == 0.0 and (s.by == null or s.by.track != s.track):
-		s.stuck += 0.1  # hinter dem Vordermann auf demselben Seeweg wartet es geduldig
-	s.clear = best
-	if best < 0.3 and s.stuck > 0.5 and s.by != null:
-		_ask_aside(s, s.by)
+	s.clear = _room(s, near_of(s))
 	s.hit = maxf(0.0, s.hit - 0.1)
-	if (best < 0.3 or s.hit > 0.0) and s.stuck > JAM and s.v < 0.05 and (_tick / 3 + s.num) % 12 == 0:
-		_go_round(s)
-
-
-## Zu dicht neben einem anderen: sachte seitlich abrücken.
-func _fend(s: Ship, dir: Vector2) -> void:
-	var side := _side(dir)
-	var push := 0.0
-	for o in near_of(s):
-		if _apart(s.pos, s.heading() * s.half(), o.pos, o.heading() * o.half()) < 0.25:
-			push += signf((s.pos - o.pos).dot(side))
-	var to := s.pos + side * signf(push) * 0.06 * DT
-	if push != 0.0 and lanes.clear_of(to) and not _bumps(s, to):
-		s.off += signf(push) * 0.06 * DT
-		s.pos = to
 
 
 ## Würde das Schiff an der Stelle at einem anderen zu nahe kommen als jetzt?
@@ -659,47 +1151,6 @@ func _bumps(s: Ship, at: Vector2) -> bool:
 	return false
 
 
-## Festgefahren: im Bogen um die stehenden Schiffe herum und weiter vorn zurück auf den Seeweg.
-func _go_round(s: Ship) -> void:
-	if s.docked or lanes.land_dist(s.pos) < 1.52:
-		return  # dicht am Ufer fehlt der Platz zum Drehen
-	var blocks := PackedVector2Array()
-	for o in near_of(s):
-		if o.v < 0.1:
-			blocks.append(o.pos)
-	var t := s.next if s.back >= 0.0 else s.track
-	if not t.closed:
-		# Einfache Fahrt: auf neuem Weg zum selben Ziel.
-		var other := lanes.detour(s.pos, t.at(t.length), t.dir(t.length), blocks)
-		if other != null and other.length < (t.length - s.s) * 2.0 + 2.0:
-			other.ports = t.ports
-			_swap(s, other)
-		return
-	var from := t.near(s.pos, t.dir(s.back) if s.back >= 0.0 else s.track.dir(s.s))
-	if from < 0.0:
-		return
-	var dock := t.to_dock(from + s.skip) + s.skip
-	for d: float in [0.8, 1.2, 1.8, 2.4, 3.0, dock - 0.3]:
-		var at := fposmod(from + d, t.length)
-		var q := t.at(at)
-		if dock < d + 0.29 or d < 0.2 or lanes.land_dist(q) < 1.55 or near_of(s).any(func(o): return o.pos.distance_to(q) < 0.6):
-			continue
-		var ride := lanes.detour(s.pos, q, t.dir(at), blocks)
-		if ride == null or ride.length > d * 2.0 + 1.0:
-			continue
-		ride.ports = []
-		_swap(s, ride)
-		s.next = t
-		s.back = at
-		return
-
-
-func _swap(s: Ship, track: Track) -> void:
-	var stuck := s.stuck
-	_set_track(s, track, 0.0)
-	s.stuck = stuck * 0.5
-
-
 func near_of(s: Ship) -> Array[Ship]:
 	var out: Array[Ship] = []
 	for o: Ship in ships + guests:
@@ -708,35 +1159,10 @@ func near_of(s: Ship) -> Array[Ship]:
 	return out
 
 
-## Ein wartendes Schiff o liegt s im Weg: Es rückt zur freien Seite, weg von der Spur von s.
-func _ask_aside(s: Ship, o: Ship) -> void:
-	if o.track == null or o.docked or o.v > 0.06 or o.aside > 0.0 or (o.port >= 0 and o.track.to_dock(o.s) < 1.1):
-		return
-	var right := _side(o.track.dir(o.s))
-	var way := s.track.at(s.s + 0.5)
-	var first := 1.0 if (o.pos - way).dot(right) >= 0.0 else -1.0
-	for off: float in [0.42 * first, 0.3 * first, -0.42 * first]:
-		if _wet(o, off):
-			o.off_to = off
-			o.aside = 6.0
-			return
-
-
-## Bleibt das Schiff mit dem Versatz off auf dem nächsten Stück über Wasser?
-func _wet(s: Ship, off: float) -> bool:
-	if off == 0.0:
-		return true
-	for d in [0.0, 0.3, 0.6, 0.9, 1.2]:
-		var q := s.track.at(s.s + d) + _side(s.track.dir(s.s + d)) * off
-		if not lanes.clear_of(q):
-			return false
-	return true
-
-
-## Freie Strecke voraus mit dem Versatz off (INF = nichts im Weg): Rumpf gegen Rumpf, jetzt und wo das andere dann ist.
-func _room(s: Ship, near: Array[Ship], off: float) -> float:
+## Freie Strecke voraus (INF = nichts im Weg): Rumpf gegen Rumpf, jetzt und wo das andere dann ist.
+func _room(s: Ship, near: Array[Ship]) -> float:
 	var t := s.track
-	var stop := LOOK if t.closed else minf(LOOK, t.length - s.s)
+	var stop := minf(LOOK, t.length - s.s)
 	var end := stop
 	var mine := s.heading() * s.half()
 	# Eigene Stellen voraus, einmal für alle Nachbarn.
@@ -745,18 +1171,13 @@ func _room(s: Ship, near: Array[Ship], off: float) -> float:
 	for o in near:
 		var his := o.heading() * o.half()
 		var along := s.heading().dot(o.heading())
-		if s.stuck > PASS and along < 0.4:
-			continue
 		if along > 0.4 and s.heading().dot(o.pos - s.pos) <= 0.0:
 			continue  # fährt hinterher und passt selbst auf
-		var lies := o.v < 0.03 or (o.v < 0.25 and o.clear < 0.4)  # steht oder bremst gerade
+		var lies := o.v < 0.03 or (o.v < 0.25 and o.go < 0.4)  # steht oder bremst gerade
 		var leads := along > 0.4 and s.heading().dot(o.pos - s.pos) > 0.0
 		var now := _apart(s.pos, mine, o.pos, his)
-		# Stehen sich zwei gegenseitig im Weg, rückt das wartende nach einer Weile dichter vorbei.
-		var gap := GAP + 0.1 * (s.scale + o.scale - 2.0 * SHIP_SCALE) / SHIP_SCALE - 0.06 * smoothstep(3.0, 6.0, s.stuck)
+		var gap := GAP + 0.1 * (s.scale + o.scale - 2.0 * SHIP_SCALE) / SHIP_SCALE
 		if leads and not lies and now < gap:
-			if end > 0.0:
-				s.by = o
 			return 0.0  # zu dicht hinter einem fahrenden Schiff: abreißen lassen
 		var ahead: bool = not lies and not leads and o.num < s.num and o.track != null
 		var i := -1
@@ -767,7 +1188,7 @@ func _room(s: Ship, near: Array[Ship], off: float) -> float:
 				break
 			if i == ats.size():
 				dirs.append(t.dir(s.s + d))
-				ats.append(t.at(s.s + d) + _side(dirs[i]) * lerpf(s.off, off, minf(1.0, d / 1.1)))
+				ats.append(t.at(s.s + d))
 			var dir := dirs[i]
 			var at := ats[i]
 			var to := INF
@@ -785,7 +1206,6 @@ func _room(s: Ship, near: Array[Ship], off: float) -> float:
 			# Was schon zu nah ist, zählt nur, wenn es noch näher käme.
 			if to < gap and to < now - 0.01:
 				end = d - 0.1
-				s.by = o
 				break
 	return end if end < stop - 0.001 else INF
 

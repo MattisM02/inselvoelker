@@ -150,8 +150,7 @@ func _test_sealanes() -> void:
 							hit += 1 if _hull_hits(g, track.at(d + k * 0.05), atan2(dir.x, dir.y)) else 0
 					for vi in [a, b]:
 						g.harbor[vi] = false
-					# Eine Stichprobe darf in sehr engen Buchten streifen; die fahrenden Schiffe prüft _test_fleet streng.
-					_ok(hit <= 1, "Seed %d: Rumpf frei am Hafen %d-%d (%d)" % [sd, a, b, hit])
+					_ok(hit == 0, "Seed %d: Rumpf frei am Hafen %d-%d (%d)" % [sd, a, b, hit])
 					_ok(low >= 1.3, "Seed %d: Seeweg %d-%d (%d) bleibt auf dem Wasser (%.2f)" % [sd, a, b, slot, low])
 					_ok(bend < 8.0, "Seed %d: Seeweg %d-%d (%d) ohne Knick (Halbmesser %.2f)" % [sd, a, b, slot, 1.0 / bend])
 					_ok(track.docks.size() == 2 and track.at(track.docks[0]).distance_to(g.board.vertices[a].pos) < 1.9, "Seed %d: legt an Ecke %d an" % [sd, a])
@@ -180,11 +179,10 @@ func _coast(g: AGame) -> Dictionary:
 
 
 ## Viele Schiffe vier Minuten lang bei schwankender Bildrate: nie über Land, keine Sprünge in Lage, Richtung und Tempo,
-## keine Überlappung, jedes kommt voran; dazwischen ein neuer Seeweg und ein zusätzliches Schiff.
+## keine Überlappung, kein Stau (höchstens 10 s Stillstand auf See), keins taucht weg; dazwischen ein neuer Seeweg und ein zusätzliches Schiff.
 func _test_fleet() -> void:
 	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
-	# Offen: Auf den Karten 1, 3, 4, 5 und 11 verkeilen sich bei so vielen Schiffen einzelne vor einem vollen Hafen.
-	for sd in [7, 2, 42]:
+	for sd in [1, 2, 3, 4, 5, 7, 11, 42]:
 		var g := _game(sd)
 		var coast := _coast(g)
 		var islands: Array = coast.keys()
@@ -201,7 +199,7 @@ func _test_fleet() -> void:
 		var fleet := Fleet.new()
 		fleet.setup(g, [Color.RED, Color.GREEN, Color.BLUE, Color.WHITE])
 		fleet.sync()
-		_ok(fleet.ships.size() == 16, "Seed %d: 16 Schiffe unterwegs" % sd)
+		_ok(fleet.ships.size() == 12, "Seed %d: je Seeweg eins und vier freie Schiffe (%d)" % [sd, fleet.ships.size()])
 		var rng := RandomNumberGenerator.new()
 		rng.seed = sd
 		var way := {}
@@ -209,6 +207,8 @@ func _test_fleet() -> void:
 		var touch := 0
 		var clip := 0
 		var looks := 0
+		var jam := 0.0
+		var sunk := 0
 		var last := {}
 		var time := 0.0
 		var stage := 0
@@ -240,6 +240,8 @@ func _test_fleet() -> void:
 					way[s] = float(way.get(s, 0.0)) + gone
 				last[s] = [at, yaw, s.v]
 				worst.low = minf(worst.low, fleet.lanes.land_dist(at))
+				jam = maxf(jam, 0.0 if s.docked or s.track == null else s.stuck)
+				sunk += 1 if s.sink > 0.0 else 0
 				if looks % 4 == 0 and absf(time - 122.0) > 3.0 and _hull_hits(g, at, yaw):
 					clip += 1
 			looks += 1
@@ -254,13 +256,15 @@ func _test_fleet() -> void:
 							var c := Geometry2D.get_closest_points_between_segments(a.pos - ha, a.pos + ha, b.pos - hb, b.pos + hb)
 							if c[0].distance_to(c[1]) < 0.15:
 								touch += 1
-		print("Flotte Seed %d: Tempo bis %.2f/s, Drehung bis %.2f rad/s, Tempoänderung je Bild bis %.3f, Abdrift bis %.0f°, Land %.2f, Berührungen %d von %d" % [sd, worst.step, worst.turn, worst.speed, rad_to_deg(worst.slip), worst.low, touch, looks / 10])
+		print("Flotte Seed %d: Tempo bis %.2f/s, Drehung bis %.2f rad/s, Tempoänderung je Bild bis %.3f, Abdrift bis %.0f°, Land %.2f, Stillstand bis %.1f s, Berührungen %d von %d" % [sd, worst.step, worst.turn, worst.speed, rad_to_deg(worst.slip), worst.low, jam, touch, looks / 10])
 		_ok(worst.low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, worst.low])
 		_ok(worst.step < 0.75, "Seed %d: kein Sprung (%.2f/s)" % [sd, worst.step])
 		_ok(worst.turn < 1.0, "Seed %d: Drehung bleibt träge (%.2f rad/s)" % [sd, worst.turn])
 		_ok(worst.speed < 0.05, "Seed %d: Tempo ändert sich sanft (%.2f)" % [sd, worst.speed])
 		_ok(worst.slip < 0.75, "Seed %d: Bug zeigt in Fahrtrichtung (%.2f)" % [sd, worst.slip])
-		_ok(touch <= looks / 10 * 0.02, "Seed %d: Schiffe überlappen nicht (%d)" % [sd, touch])
+		_ok(touch == 0, "Seed %d: Schiffe überlappen nicht (%d)" % [sd, touch])
+		_ok(jam <= 10.0, "Seed %d: kein Stau (%.1f s)" % [sd, jam])
+		_ok(sunk == 0, "Seed %d: kein Schiff taucht weg" % sd)
 		_ok(clip == 0, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
 		for s in fleet.ships:
 			_ok(s.island < 0 or float(way.get(s, 0.0)) > 10.0, "Seed %d: Schiff %d kommt voran (%.1f)" % [sd, s.num, float(way.get(s, 0.0))])
