@@ -164,6 +164,7 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/net/net_view.gd` | Sicht eines Platzes (was verschickt werden darf) |
 | `scripts/net/net_rules.gd` | Wunsch prüfen und auf die echte Partie anwenden |
 | `scripts/net/net_host.gd` | Host: Gäste, Plätze, Ereignisse verteilen, Wiederverbinden |
+| `scripts/game/recap.gd` | Merkliste „Seit deinem Zug“ je Platz; der Host schickt sie beim Wiederverbinden mit (nur dem eigenen Platz, gefiltert mit `net_view.gd`) |
 | `scripts/net/net_game.gd` | Partie beim Gast: Spiegel, jede Aktion wird zum Wunsch |
 | `scripts/net/net_client.gd` | Gast: verbinden, Spiegel aktuell halten |
 | `scripts/net/online_session.gd` | Sitzung von Lobby bis Ende: Portfreigabe, Codes, Lobby-Abgleich |

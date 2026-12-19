@@ -98,7 +98,7 @@ func _play(gs, cond: Callable, me) -> int:
 			"intro":
 				InputRouter.pressed.emit(gs.intro_device(), &"accept")
 				InputRouter.released.emit(gs.intro_device(), &"accept")
-			"cover":
+			"cover", "summary":
 				press(&"accept")
 			"board":
 				if gs._board_sel >= 0:
@@ -169,6 +169,8 @@ func test_save_continue_to_win() -> void:
 	check(vp_before.size() >= 3 and str(gs.stats.vp[0].map(func(v): return int(v))) == str(vp_before[0]) and gs.stats.vp.size() >= vp_before.size(), "Punkteverlauf überlebt Speichern und Laden")
 	eq(gs.save_slot, 1, "geladene Partie speichert weiter auf Platz 1")
 	eq(gs.seats[0].device if not gs.is_bot(0) else gs.seats[gs.single_human()].device, KB, "Mensch an der Tastatur")
+	eq(gs.mode, "summary", "nach dem Laden: Tafel „Seit deinem Zug“ aus dem Spielstand")
+	check(not gs.since_board(0).get("others", []).is_empty() or not gs.fx.bot_stage.summary_text().is_empty(), "Tafel hat Inhalt")
 	var frame: int = await _play(gs, func(): return false, me)
 	Engine.time_scale = 1.0
 	eq(gs.game.phase, Game.Phase.GAME_OVER, "geladene Partie läuft bis zum Sieg (%d Frames)" % frame)
