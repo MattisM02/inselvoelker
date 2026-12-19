@@ -46,6 +46,7 @@ func _ready() -> void:
 	await test_bot_stage()
 	await test_trade_only_payable()
 	await test_trade_panel()
+	test_trade_counter_view()
 	await test_build_after_trade()
 	await test_undo_ui()
 	test_duo_build_and_lobby()
@@ -828,7 +829,7 @@ func test_trade_panel() -> void:
 	eq(asked.size(), 2, "An alle: beide Computer gefragt")
 	check(gs._widget is TradePanel, "nach der Absage steht das Handelsfenster wieder da")
 	if gs._widget is TradePanel:
-		eq([gs._widget.give(), gs._widget.want()], [[1, 0, 0, 0, 0], [0, 0, 0, 2, 1]], "das letzte Angebot bleibt stehen")
+		eq(gs._widget.state().net, [-1, 0, 0, 2, 1], "das letzte Angebot bleibt stehen")
 		press(&"accept")
 		eq(asked.size(), 2, "dasselbe Angebot geht nicht noch einmal raus")
 		# Hört ein Computer in diesem Zug nicht mehr zu, zeigt er auch keinen Gegenvorschlag mehr.
@@ -836,7 +837,13 @@ func test_trade_panel() -> void:
 		check(gs._trade.state.answers[2].counter.is_empty(), "„handelt nicht mehr“: kein Gegenvorschlag")
 		# Gegenvorschlag: vorgegeben, damit der Test nicht an den Werten der Computer hängt.
 		gs._widget._answers[1].counter = {"give": [1, 1, 0, 0, 0], "want": [0, 0, 0, 0, 1]}
-		gs._widget.target = 1
+		gs._widget._open_counter(-1)
+		gs._widget._update()
+		eq([gs._widget.target, gs._widget.give(), gs._widget.want()], [1, [1, 1, 0, 0, 0], [0, 0, 0, 0, 1]], "der Gegenvorschlag liegt auf dem Tisch")
+		press(&"x")
+		press(&"accept")
+		eq(g.players[0].res, [2, 2, 2, 0, 0], "gerade erst erschienen: kein Tastendruck nimmt ihn an")
+		gs._widget._fresh_until = 0
 		press(&"x")
 		await frames(3)
 		eq(g.players[0].res, [1, 1, 2, 0, 1], "Gegenvorschlag mit X angenommen")
@@ -845,6 +852,60 @@ func test_trade_panel() -> void:
 		check(gs._trade.state.is_empty(), "nach dem Tausch ist das Angebot leer")
 	_main.queue_free()
 	await frames(2)
+
+
+## Gegenvorschläge: Der neue liegt von selbst auf dem Tisch, Geändertes sticht heraus, LB/RB schaltet durch,
+## eine eigene Änderung macht daraus wieder ein eigenes Angebot.
+func test_trade_counter_view() -> void:
+	var partners: Array = []
+	for id in [1, 2, 3]:
+		partners.append({"id": id, "name": "P%d" % id, "people": "bergvolk", "color": Color.RED, "cap": [3, 3, 3, 3, 3], "can_pay": func(_w): return true})
+	var mine := {"give": [2, 0, 0, 0, 0], "want": [0, 1, 0, 0, 0]}
+	var st := {"net": [-2, 1, 0, 0, 0], "target": TradePanel.ALL, "answers": {
+		1: mine.merged({"reason": "", "counter": {"give": [2, 0, 2, 0, 0], "want": [0, 1, 0, 0, 0]}}),
+		2: mine.merged({"reason": "braucht nichts davon", "counter": {}}),
+		3: mine.merged({"reason": "", "counter": {"give": [2, 0, 1, 0, 0], "want": [0, 1, 0, 0, 0]}})}}
+	var hand := [5, 2, 4, 0, 1]
+	var w = TradePanel.new()
+	w.setup(hand, partners, st.duplicate(true), {"waiting": 2})
+	eq(w.target, TradePanel.ALL, "solange noch einer prüft: mein Angebot")
+	w.free()
+	w = TradePanel.new()
+	w.setup(hand, partners, st.duplicate(true))
+	var taken: Array = []
+	w.counter_taken.connect(func(to, give, want): taken.append([to, give, want]))
+	eq([w.target, w.give()], [3, [2, 0, 1, 0, 0]], "der billigste Gegenvorschlag liegt auf dem Tisch")
+	var C = TradePanel.Card
+	eq([w._give_cards[0].mark, w._give_cards[2].mark, w._give_cards[4].mark, w._want_cards[1].mark], [C.SAME, C.CHANGED, C.OUT, C.SAME], "nur die Wolle sticht heraus")
+	eq([w._give_cards[2].before, w._give_cards[2].after], [4, 3], "Bestand vorher und nachher")
+	check(w.tile(2).modulate.a < 1.0 and w.tile(1).modulate.a == 1.0, "wer nichts vorschlägt, tritt zurück")
+	check(not w.can_offer() and w._info.text == "", "nur Annehmen ist hell, kein Satz darunter")
+	w.handle(&"x")
+	eq(taken, [], "im Augenblick des Erscheinens nimmt X nichts an")
+	w._fresh_until = 0
+	w.handle(&"accept")
+	eq(taken, [], "A nimmt nie einen Gegenvorschlag an")
+	w.handle(&"rb")
+	w.handle(&"rb")
+	eq([w.target, w.give()], [1, [2, 0, 2, 0, 0]], "durchgeschaltet: der andere Gegenvorschlag")
+	w.handle(&"rb")
+	eq([w.target, w.give(), w.counter()], [2, [2, 0, 0, 0, 0], {}], "bei einem ohne Gegenvorschlag: mein Angebot")
+	w.handle(&"lb")
+	# Wieder geöffnet (Zurück und noch einmal Handeln): derselbe liegt da, mein Angebot ist nicht verloren.
+	var again: Dictionary = w.state()
+	eq(again.net, [-2, 1, 0, 0, 0], "mein Angebot bleibt gemerkt")
+	w.free()
+	w = TradePanel.new()
+	w.setup(hand, partners, again)
+	w.counter_taken.connect(func(to, give, want): taken.append([to, give, want]))
+	eq([w.target, w.give()], [1, [2, 0, 2, 0, 0]], "nach dem Öffnen derselbe Gegenvorschlag")
+	w.handle(&"down")
+	eq([w.target, w.give(), w.counter(), w.can_offer()], [1, [2, 0, 1, 0, 0], {}, true], "eigene Änderung: mein Angebot, ausgehend vom Angezeigten")
+	w._pick(1)
+	w._update()
+	w.handle(&"x")
+	eq(taken, [[1, [2, 0, 2, 0, 0], [0, 1, 0, 0, 0]]], "X nimmt genau das Angezeigte an")
+	w.free()
 
 
 ## Aktionsleiste: Zustand der Schaltfläche (enabled, reason, block).
