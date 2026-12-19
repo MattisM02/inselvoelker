@@ -86,7 +86,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
@@ -1732,8 +1732,11 @@ func test_ability_privateer() -> void:
 	give(g, HL, arr(0, 0, 0, 1, 0))
 	eq(g.privateer_targets(SF), [HL], "nur Handelsliga")
 	no(g.use_ability({"victim": BV}), "falsches Ziel")
+	var by: Array = []
+	g.event.connect(func(k, d): if k == "stolen": by.append(d.by))
 	ok(g.use_ability({"victim": HL}), "Kaperfahrt")
 	eq(g.players[SF].res, arr(0, 0, 0, 1, 0), "Karte erbeutet")
+	eq(by, ["ability"], "Diebstahl als Kaperfahrt gekennzeichnet")
 	check(conserved(g), "Erhaltung")
 
 
@@ -1784,7 +1787,7 @@ func test_audio_sounds() -> void:
 		"trade_declined": [{}, "trade_no"],
 		"storm": [{}, "storm"],
 		"stolen": [{}, "steal"],
-		"ability": [{}, "ability"],
+		"ability": [{}, ""],
 		"win": [{}, "win"],
 		"turn": [{}, ""],
 	}
@@ -3460,6 +3463,67 @@ func _fx_run(fx, seconds: float) -> void:
 	while t < seconds:
 		fx._process(1.0 / 60.0)
 		t += 1.0 / 60.0
+
+
+## Volksfähigkeit: Einblendung ohne Erklärtext, mittig und breit genug; der Ton des Volks läuft genau einmal, sobald
+## die Tafel zu sehen ist (nicht hinter einem Abdeckbild), und wird nicht vom Diebstahl-Ton verdoppelt.
+func test_ability_showcase() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	var bv = BoardView.new()
+	root.add_child(bv)
+	bv.build(g)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	var fx = Fx.new()
+	root.add_child(fx)
+	fx.attach(g, bv, hud)
+	var audio = AudioScript.new()
+	root.add_child(audio)
+	fx.ability_shown.connect(audio.play_ability)  # wie game_screen
+	audio.attach(g)
+	var hidden := [false]
+	fx.covered_fn = func(): return hidden[0]
+	var scale_before: float = UiThemeScript.text_scale
+	for text_scale in [1.0, 1.3]:
+		UiThemeScript.text_scale = text_scale
+		for p in g.players:
+			p.player_name = "Maximilianus" if text_scale > 1.0 else ""
+			var ab: Dictionary = p.ability()
+			var snd := "ability_" + str(ab.id)
+			check(AudioScript.NAMES.has(snd), "%s: eigener Ton vorhanden" % ab.name)
+			audio.played.clear()
+			hidden[0] = true
+			if ab.id == "privateer":
+				g.event.emit("stolen", {"player": p.index, "victim": 0, "count": 1, "cards": [3], "by": "ability"})
+			g.event.emit("ability", {"player": p.index, "id": ab.id, "gained": Res.empty(), "paid": Res.empty()})
+			_fx_run(fx, 0.2)
+			eq(audio.played, {}, "%s: hinter dem Abdeckbild noch kein Ton" % ab.name)
+			hidden[0] = false
+			_fx_run(fx, 0.05)
+			eq(fx.showcase_title(), ab.name, "Einblendung nennt die Fähigkeit")
+			eq(audio.played, {snd: 1}, "%s: Ton beim Erscheinen, sonst keiner" % ab.name)
+			var r = fx._show
+			eq(r.text, "", "%s: kein Erklärtext" % ab.name)
+			check(not r._text_l.visible and r._plank.size == Vector2.ZERO, "%s: keine leere Holzleiste" % ab.name)
+			check(r._kick_l.size.x <= r._band.size.x + 0.5 and r._title_l.size.x <= r._band.size.x, "%s: Zeilen passen ins Band" % ab.name)
+			check(absf(r._kick_l.position.x + r._kick_l.size.x * 0.5 - r.size.x * 0.5) < 1.0, "%s: Kopfzeile mittig" % ab.name)
+			_fx_run(fx, Fx.SHOW_IN + Fx.SHOW_HOLD_ABILITY + Fx.SHOW_OUT)
+			eq(fx.showcase_title(), "", "%s: Einblendung vorbei" % ab.name)
+			eq(audio.played, {snd: 1}, "%s: Ton genau einmal" % ab.name)
+	UiThemeScript.text_scale = scale_before
+	# Entwicklungskarten behalten ihren Text und laufen ohne Fähigkeitston.
+	fx.showcase(0, "card", "Wächter", "Wirkung", "guard")
+	_fx_run(fx, 0.05)
+	eq(fx._show.text, "Wirkung", "Karte: Text bleibt")
+	fx.clear_showcase()
+	audio.attach(null)
+	fx.free()
+	audio.free()
+	hud.free()
+	bv.free()
 
 
 ## Ertragsanzeige: Die Zahlen an Spielertafel, offener Leiste und Hand zählen genau beim Ankommen des Symbols hoch,

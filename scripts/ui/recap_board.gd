@@ -174,7 +174,14 @@ func _own(me: Dictionary) -> void:
 	var top := _row(12)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(top)
-	_part(top, _face(int(me.player), 72.0))
+	# Porträt auf Höhe der Kartenmitte (nicht der ganzen Spalte aus Karte und +/−).
+	var face := CenterContainer.new()
+	face.name = "Profilbild"  # i18n: aus
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.custom_minimum_size.y = CARD.y
+	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	face.add_child(_face(int(me.player), 72.0))
+	_part(top, face)
 	for r in Res.COUNT:
 		var now := int(me.now[r])
 		var n := int(me.diff[r])

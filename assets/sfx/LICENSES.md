@@ -46,7 +46,6 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `notify.ogg` | leiser Wassertropfen bei Hinweisen |
 | `pause.ogg` | Rauschen mit Papier, Pause auf/zu |
 | `vp.ogg` | Funkeln bei Längstem Handelsweg / Stärkster Wache |
-| `ability.ogg` | magischer Schimmer (ersetzt Kenney glass_001) |
 | `build_road.ogg` | leises Holz-Antippen beim Straßenbau (ersetzt Kenney impactWood_light_000) |
 | `build_settlement.ogg` | kurzes warmes Holzklopfen beim Siedlungsbau (ersetzt Kenney impactWood_medium_000) |
 | `build_city.ogg` | tiefer Holzschlag beim Stadtbau (ersetzt Kenney impactWood_heavy_000) |
@@ -58,6 +57,18 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `bonus.ogg` | weicher Marimba-Ton mit Funkeln (ersetzt Kenney jingles_HIT00) |
 
 Die Töne der letzten 9 Zeilen sind in der Nacht 17./18.12.2026 entstanden (Freigabe ohne Storyboard für diese Nacht laut Koordinator), dazu wurden Stille und Vorlauf auf den besten Moment geschnitten und Höhen über 9 kHz sanft gedämpft. Die Kenney-Jingles `start.ogg` und `win.ogg` sowie die Würfeltöne bleiben: Mirelo lieferte für Melodien nur fast stumme Spuren, und die Würfel-Varianten waren nicht klar besser.
+
+## Volksfähigkeiten (selbst gemischt, 19.12.2026)
+
+Erzeugt mit `tools/make_ability_sfx.py`: berechnete Holz-, Glocken- und Horntöne, eigenes Werk des Projekts, dazu Klänge
+aus diesem Ordner (Herkunft in den Tabellen oben und unten). Keine Downloads, keine Higgsfield-Credits. Sie ersetzen `ability.ogg`.
+
+| Datei | Fähigkeit | Klang | verwendete Dateien |
+|---|---|---|---|
+| `ability_market_day.ogg` | Markttag (Handelsliga) | kleine Marktglocke, zwei Münzen | `trade_ok.ogg` |
+| `ability_deep_shaft.ogg` | Tiefer Stollen (Bergvolk) | zwei dumpfe Hackenschläge mit Nachhall, tiefer Holzton | `res_ore.ogg`, `build_city.ogg` |
+| `ability_pathfinder.ogg` | Pfadfinder (Waldläufer) | drei Schritte im Laub, drei aufsteigende Holztöne | keine |
+| `ability_privateer.ogg` | Kaperfahrt (Seefahrerbund) | Welle, fernes Horn, Griff in den Beutel | `ambient_sea_wind.ogg` (CC0), `steal.ogg` |
 
 ## Umgebungsgeräusche (CC0, Freesound)
 
