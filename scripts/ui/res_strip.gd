@@ -16,6 +16,8 @@ const SIZE := Vector2(PAD.x * 2 + COIN + 24.0, PAD.y * 2 + SLOT * 5 - (SLOT - CO
 const FLASH_TIME := 0.9
 
 var counts: Array = [0, 0, 0, 0, 0]
+## Eigene Bilder statt der Rohstoffmünzen (Archipel: die fünf Waren in derselben Reihenfolge); leer = Rohstoffe.
+var icons: Array = []
 ## Restzeit des Aufleuchtens je Rohstoff (s); > 0 = leuchtet.
 var _flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 var _known := false
@@ -70,7 +72,12 @@ func _draw() -> void:
 	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:
 		var empty := int(counts[r]) <= 0
-		if sheet != null and not flashing(r):
+		if not icons.is_empty():
+			if flashing(r):
+				draw_circle(coin_center(r), COIN * 0.5 + COIN * 0.25 * _glow(r), Color(UITheme.LANTERN, 0.35 * _glow(r)))
+			draw_texture_rect(icons[r], Rect2(coin_center(r) - Vector2(COIN, COIN) * 0.55, Vector2(COIN, COIN) * 1.1), false,
+				Color(0.5, 0.5, 0.5, 0.6) if empty else Color.WHITE)
+		elif sheet != null and not flashing(r):
 			_draw_from_sheet(sheet, r, empty)
 		else:
 			ResCoin.draw_coin(self, coin_center(r), COIN * 0.5, r, empty, _glow(r))

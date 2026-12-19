@@ -150,6 +150,7 @@ func test_save_continue_to_win() -> void:
 		return
 	await frames(2)
 	var menu = _menu()
+	menu.settings["bot_speed"] = "slow"  # inzwischen in den Optionen geändert
 	eq(menu._items.map(func(it): return it.id), ["new", "load", "tutorial", "options", "quit"], "mit Spielstand: Spiel laden unter Neues Spiel")
 	press(&"down")
 	press(&"accept")  # Spiel laden
@@ -165,6 +166,7 @@ func test_save_continue_to_win() -> void:
 		return
 	gs = _main.get("_game")
 	gs.bot_delay = 0.0
+	eq([gs.options.speed, _main.settings.bot_speed], ["slow", "slow"], "geladene Partie nimmt die Einstellung, nicht das Tempo im Spielstand")
 	eq(SaveGame.state_hash(gs.game), hash_before, "geladener Zustand identisch")
 	check(vp_before.size() >= 3 and str(gs.stats.vp[0].map(func(v): return int(v))) == str(vp_before[0]) and gs.stats.vp.size() >= vp_before.size(), "Punkteverlauf überlebt Speichern und Laden")
 	eq(gs.save_slot, 1, "geladene Partie speichert weiter auf Platz 1")

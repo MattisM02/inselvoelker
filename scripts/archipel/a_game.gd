@@ -594,12 +594,52 @@ func _give(p: int, island: int, good: int, n: int) -> int:
 	return k
 
 
-## Felder, auf die der Sturm jetzt wandern darf.
+## Felder, auf die der Sturm jetzt wandern darf: alle ohne Nebel, Heimatinseln immer.
+## storm_range 0 = überall, sonst höchstens so viele Felder weit.
 func storm_targets() -> Array[int]:
 	var out: Array[int] = []
-	for hi in board.hexes_within(storm_hex, int(rules.get("storm_range", 2))):
-		if hi != storm_hex:
+	var fog := fog_hexes()
+	var dist := int(rules.get("storm_range", 0))
+	for hi in board.hexes.size():
+		if hi == storm_hex or (dist > 0 and board.hex_dist(hi, storm_hex) > dist):
+			continue
+		if not fog.has(hi) or board.hexes[hi].kind == "home":
 			out.append(hi)
+	return out
+
+
+## Felder im Nebel (wie a_fog.gd ihn zeichnet): verdecktes Land und das unentdeckte Wasser direkt daneben.
+func fog_hexes() -> Dictionary:
+	var out := {}
+	for hi in board.hexes.size():
+		if board.hexes[hi].land and not visible.has(hi):
+			for h2 in board.hexes_within(hi, 1):
+				if not visible.has(h2):
+					out[h2] = true
+	return out
+
+
+## Wem ein Sturm auf Feld hi schadet: {Spieler: Gewicht}. Ertrag zählt Stufe mal Augen der Zahl; wer im Sturm
+## erntet (storm_proof), verliert dort nichts. Dazu Handelsposten (Gast und Gastgeber) und Seewege.
+func storm_harm(hi: int) -> Dictionary:
+	var out := {}
+	var h: Dictionary = board.hexes[hi]
+	if not h.land:
+		for q in players.size():
+			for island in players[q].routes:
+				if players[q].routes[island].line.has(hi):
+					out[q] = float(out.get(q, 0.0)) + 4.0
+		return out
+	var pips := float(Board.pips(int(h.number)))
+	for b in slots[hi]:
+		if b != null and b.kind == "prod" and not bool(people_rule(b.owner, "storm_proof", false)):
+			out[b.owner] = float(out.get(b.owner, 0.0)) + float(b.level) * pips
+	var isl: Dictionary = board.islands[int(h.island)]
+	if isl.kind == "home" and board.hex_res(hi) == isl.strength:
+		for q in players.size():
+			if players[q].posts.has(isl.id):
+				out[q] = float(out.get(q, 0.0)) + pips * int(people_rule(q, "post_yield", 1))
+				out[isl.home_of] = float(out.get(isl.home_of, 0.0)) + pips * int(rules.get("post_host_bonus", 1))
 	return out
 
 

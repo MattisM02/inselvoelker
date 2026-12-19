@@ -488,10 +488,48 @@ func _test_storm() -> void:
 	_ok(g.phase == AGame.Phase.STORM, "bei einer 7 wandert der Sturm")
 	var targets := g.storm_targets()
 	_ok(not targets.is_empty(), "der Sturm hat Ziele")
-	for hi in targets:
-		_ok(g.board.hex_dist(hi, g.board.market_hex) <= 2, "der Sturm wandert höchstens 2 Felder")
-	_ok(not g.move_storm(g.board.islands[g.players[0].home].hexes[0]), "kein Sturm-Sprung über die ganze Karte")
-	_ok(g.move_storm(targets[0]) and g.phase == AGame.Phase.MAIN, "nach dem Sturm folgt die Bauphase")
+	_ok(not targets.has(g.storm_hex) and not g.move_storm(g.storm_hex), "der Sturm bleibt nicht liegen")
+	var fog := g.fog_hexes()
+	_ok(not fog.is_empty(), "anfangs liegt Nebel auf der Karte")
+	for hi in g.board.hexes.size():
+		if hi != g.storm_hex:
+			_ok(targets.has(hi) != fog.has(hi), "Sturm auf jedes Feld ohne Nebel, auf keines darin (%d)" % hi)
+	for q in 4:
+		for hi in g.board.islands[g.players[q].home].hexes:
+			_ok(targets.has(hi), "Heimatinsel von Spieler %d ist wählbar" % q)
+	for hi in fog:
+		_ok(not g.move_storm(hi), "kein Sturm in den Nebel")
+		break
+	g.rules.storm_range = 2
+	for hi in g.storm_targets():
+		_ok(g.board.hex_dist(hi, g.storm_hex) <= 2, "Regelwert storm_range begrenzt die Reichweite")
+	g.rules.storm_range = 0
+	# Ein Spielstand mitten in der Sturmwahl lädt mit der neuen Reichweite.
+	var loaded := AGame.new()
+	_ok(loaded.from_dict(AGame.load_config(), g.to_dict()) == "" and loaded.storm_targets() == targets, "Sturmwahl nach dem Laden gleich")
+	_ok(g.move_storm(g.board.islands[g.players[0].home].hexes[0]) and g.phase == AGame.Phase.MAIN, "Sturm auf die eigene Heimatinsel, danach folgt die Bauphase")
+	# Computer: nie das eigene Feld, vorrangig der Führende, nicht immer derselbe.
+	var hits := {}
+	var lead_hits := 0
+	for sd in 40:
+		var gb := _game(sd)
+		var bot := ABot.new(sd)
+		var me := sd % 4
+		gb.current = me
+		gb.players[(me + 1) % 4].monument = 2
+		for k in 6:
+			var hi := bot._storm_target(gb, me)
+			var harm := gb.storm_harm(hi)
+			_ok(gb.storm_targets().has(hi) and not harm.has(me), "Computer schadet sich nicht selbst")
+			_ok(not harm.is_empty(), "Computer trifft einen Gegner")
+			for q in harm:
+				_ok(gb.people_rule(q, "storm_proof", false) == false or gb.board.hexes[hi].kind != "home", "Computer verschwendet den Sturm nicht auf Sturmfeste")
+				hits[(q - me + 4) % 4] = int(hits.get((q - me + 4) % 4, 0)) + 1
+			lead_hits += 1 if harm.has((me + 1) % 4) else 0
+			gb.storm_hex = hi
+	_ok(int(hits.get(1, 0)) > int(hits.get(2, 0)) and int(hits.get(1, 0)) > int(hits.get(3, 0)), "Computer trifft vorrangig den Führenden: %s" % str(hits))
+	_ok(lead_hits < 240 * 0.9 and int(hits.get(2, 0)) > 0 and int(hits.get(3, 0)) > 0, "Computer trifft nicht immer denselben: %s" % str(hits))
+	print("Sturmziele der Computer (1 = Führender): %s" % str(hits))
 	# Feld unter dem Sturm liefert nichts, Waldläufern schon.
 	var g2 := _game()
 	for p in 4:

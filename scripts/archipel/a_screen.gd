@@ -8,6 +8,8 @@ signal quit_to_menu
 signal rematch_requested
 signal settings_changed(values: Dictionary)
 
+const Tempo = preload("res://scripts/core/tempo.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
@@ -15,6 +17,7 @@ const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
@@ -31,6 +34,8 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
 const YIELD_SECONDS := 1.7
+## Höchstes Wurftempo: Die Würfel bleiben erkennbar.
+const THROW_MAX := 3.6
 const BOT_STEP := 0.55
 const BOT_BUILD := 0.9
 ## Sekunden Siegfeier vor der Siegtafel.
@@ -43,7 +48,7 @@ const HELP_LINES: Array = [
 	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.",
 	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
 	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
-	"Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
+	"Sieben: Du versetzt den Sturm auf ein beliebiges Feld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
 ]
 const BUILT_NAMES := {
@@ -82,6 +87,8 @@ var _pick_back := Callable()
 ## Feldwahl: {Feld: {"text", "blocked", "used", "total"}}; gesperrte Felder sind anwählbar und nennen den Grund.
 var _pick_info := {}
 var _pick_prompt := ""
+## Sturmwahl: Felder je Insel in Kartenreihenfolge (LB/RB springen), leer bei jeder anderen Auswahl.
+var _pick_islands: Array = []
 var _marks: AFieldMarks
 var _sel := -1
 var _throwing: Array = []
@@ -90,12 +97,13 @@ var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
 var workbench: AWorkbench
+## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
+var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
 var trade: ATrade
 var merchant: AMerchant
 var _bot_seed := 1
-var _help_seen := false
 var _help_back := Callable()
 var _party: Node
 var _list_pick := Callable()
@@ -160,20 +168,22 @@ func save_now() -> String:
 
 
 func _begin() -> void:
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	if bot_delay < 0.0:
-		bot_delay = speed_scale()
+		bot_delay = Tempo.scale()
 	vm = AViewModel.new()
 	vm.setup(game)
 	for p in seats.size():
 		vm.players[p].player_name = PlayerState.BOT_NAME if is_bot(p) else str(seats[p].get("name", ""))
 	view = BoardView.new()
-	view.fit_margins = [AHud.LEFT + AHud.PANEL_W + 10.0, 56, 12, 130]
+	view.fit_margins = [AHud.LEFT_UI, 56, 12, 130]
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
 	view.dice_rest = Vector2(get_viewport().get_visible_rect().size.x - 150.0, 150.0)
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
-	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
@@ -196,9 +206,12 @@ func _begin() -> void:
 	_marks = AFieldMarks.new()
 	_marks.to_px = _world_px
 	_canvas.add_child(_marks)
+	seamap = ASeamap.new(self)
+	add_child(seamap)
+	_canvas.add_child(seamap.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
-	hud.setup(game, colors, names)
+	hud.setup(game, colors, names, vm)
 	builder = ABuild.new(self)
 	workbench = AWorkbench.new()
 	workbench.reduce_motion = bool(settings.get("reduce_motion", false))
@@ -232,17 +245,6 @@ func _exit_tree() -> void:
 
 func is_bot(p: int) -> bool:
 	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
-
-
-func speed_scale() -> float:
-	match str(options.get("speed", "normal")):
-		"very_fast":
-			return 0.25
-		"fast":
-			return 0.5
-		"slow":
-			return 2.0
-	return 1.0
 
 
 func instant() -> bool:
@@ -319,11 +321,6 @@ func _refresh() -> void:
 	merchant.sync()
 	hud.check_trader(game.current, game.merchant_left)
 	hud.refresh()
-	var who := player_name(game.current)
-	if game.phase == AGame.Phase.MAIN and not is_bot(game.current):
-		hud.set_top(tr("Runde %d  ·  Am Zug: %s  ·  Bauaktionen: %d") % [game.round_no + 1, who, game.builds_left])
-	else:
-		hud.set_top(tr("Runde %d  ·  Am Zug: %s") % [game.round_no + 1, who])
 
 
 # ---------------------------------------------------------------- Ablauf
@@ -404,7 +401,7 @@ func _throw() -> void:
 		_land()
 		return
 	Audio.play_dice_shake()
-	view.throw_dice(_throwing[0], _throwing[1], 1.0 / maxf(0.4, bot_delay) if is_bot(game.current) else 1.0)
+	view.throw_dice(_throwing[0], _throwing[1], minf(Tempo.rate(), THROW_MAX))
 
 
 func _land() -> void:
@@ -417,7 +414,8 @@ func _land() -> void:
 		_advance()
 		return
 	hud.set_hints(_kind(), "A: weiter · LB/RB: Zoom · +: Pause")
-	_after(YIELD_SECONDS * bot_delay, _advance)
+	# Den eigenen Ertrag liest der Mensch: nie kürzer als bei „Normal“.
+	_after(YIELD_SECONDS * (bot_delay if is_bot(game.current) or instant() else Tempo.read_scale()), _advance)
 
 
 func _start_storm() -> void:
@@ -429,9 +427,87 @@ func _start_storm() -> void:
 			bot.step(game)
 			_advance())
 		return
-	pick_board("hex", game.storm_targets(), "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
+	var ids := game.storm_targets()
+	# Danach zurück zur Ansicht, die der Spieler vorher hatte.
+	_zoom_before = view.zoom()
+	_pan_before = view.pan()
+	pick_board("hex", ids, "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
+		_pick_islands = []
+		_restore_zoom()
+		_soft_camera()
 		game.move_storm(hi)
 		_advance())
+	# Land kräftig, offenes Meer blass: So sind die Inseln auf einen Blick zu sehen.
+	view.set_targets("hex", ids, color_of(p), ids.filter(func(hi): return not game.board.hexes[hi].land))
+	_pick_islands = _storm_islands(ids)
+	hud.set_hints(_kind(), "A: wählen · LB/RB: nächste Insel · +: Pause")
+	# Start auf dem nächsten Land neben dem jetzigen Sturm, nie auf der eigenen Heimatinsel.
+	var home := int(game.players[p].home)
+	_select_storm(_nearest(ids.filter(func(hi): return game.board.hexes[hi].land and int(game.board.hexes[hi].island) != home), game.board.hexes[game.storm_hex].pos))
+
+
+## Wählbare Felder je Insel, im Uhrzeigersinn um die Kartenmitte, die Hauptinsel zuerst.
+func _storm_islands(ids: Array) -> Array:
+	var by := {}
+	for hi in ids:
+		var island := int(game.board.hexes[hi].island)
+		if island >= 0:
+			by.get_or_add(island, []).append(hi)
+	var order: Array = by.keys()
+	var key := func(island: int) -> float:
+		var isl: Dictionary = game.board.islands[island]
+		return -10.0 if isl.kind == "main" else _island_center(island).angle()
+	order.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	return order.map(func(island): return by[island])
+
+
+func _island_center(island: int) -> Vector2:
+	var sum := Vector2.ZERO
+	for hi in game.board.islands[island].hexes:
+		sum += game.board.hexes[hi].pos
+	return sum / game.board.islands[island].hexes.size()
+
+
+func _nearest(ids: Array, pos: Vector2) -> int:
+	var best := -1
+	var best_d := INF
+	for hi in ids:
+		var d: float = game.board.hexes[hi].pos.distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = hi
+	return best
+
+
+func _soft_camera() -> void:
+	if not bool(settings.get("reduce_motion", false)):
+		view.soften(0.9)
+
+
+func _select_storm(hi: int) -> void:
+	_soft_camera()
+	_sel = hi
+	view.set_selected(hi)
+
+
+## Schultertasten in der Sturmwahl: zur nächsten Insel (Mitte), vom Meer aus zuerst zur nächstgelegenen.
+func _jump_island(step: int) -> void:
+	var at := -1
+	for i in _pick_islands.size():
+		if _pick_islands[i].has(_sel):
+			at = i
+	if at < 0:
+		var land: Array = []
+		for list in _pick_islands:
+			land.append_array(list)
+		_select_storm(_nearest(land, game.board.hexes[_sel].pos))
+	else:
+		_to_island(wrapi(at + step, 0, _pick_islands.size()))
+
+
+func _to_island(i: int) -> void:
+	var list: Array = _pick_islands[i]
+	_select_storm(_nearest(list, _island_center(int(game.board.hexes[list[0]].island))))
 
 
 func _bot_step() -> void:
@@ -447,12 +523,6 @@ func _bot_step() -> void:
 
 
 func show_main() -> void:
-	# Vor dem ersten eigenen Zug einmal die kurze Anleitung zeigen.
-	if not _help_seen and not instant() and not bool(options.get("test", false)):
-		_help_seen = true
-		view.set_dice(0, 0)
-		_open_help(show_main)
-		return
 	mode = "main"
 	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
@@ -461,7 +531,7 @@ func show_main() -> void:
 	_restore_zoom()
 	_refresh()
 	hud.set_actions(_main_actions(), true)
-	hud.set_hints(_kind(), "A: wählen · LB/RB: Zoom · +: Pause")
+	hud.set_hints(_kind(), "A: wählen · LB/RB: Zoom · +: Pause", true)
 
 
 func _main_actions() -> Array:
@@ -483,7 +553,6 @@ func _main_actions() -> Array:
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
 		{"id": "craft", "text": tr("Werkbank · %d") % free, "info": craft_info, "enabled": shops > 0, "mark": usable > 0},
 		{"id": "trade", "text": "Handeln", "info": trade_info, "badge": "%d:1 ×%d" % [game.bank_rate(game.current), game.merchant_left] if game.merchant_left > 0 else ""},
-		{"id": "help", "text": "Anleitung", "info": "Die Regeln in Kürze."},
 		{"id": "end", "text": "Zug beenden", "info": end_info},
 	]
 
@@ -496,8 +565,6 @@ func _do_action(id: String) -> void:
 			open_workbench()
 		"trade":
 			trade.open()
-		"help":
-			_open_help(show_main)
 		"end":
 			_restore_zoom()
 			Audio.play("end_turn")
@@ -543,6 +610,20 @@ func _shop_at(pos: Vector2) -> Dictionary:
 	return best
 
 
+# ---------------------------------------------------------------- Seekarte
+
+## Räumt Liste, Leiste und Markierungen weg, bevor die Seekarte (a_seamap.gd) aufgeht.
+func prepare_map() -> void:
+	mode = "sea"
+	view.set_targets("", [], Color.WHITE)
+	view.set_dice(0, 0)
+	hud.hide_list()
+	_leave_field()
+	_restore_zoom()
+	hud.set_actions([])
+	hud.set_info("")
+
+
 # ---------------------------------------------------------------- Auswahl auf der Karte
 
 ## info (nur Feldwahl): siehe _pick_info; seine gesperrten Felder kommen zu den wählbaren ids dazu.
@@ -556,6 +637,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 			_zoom_before = view.zoom()
 			_pan_before = view.pan()
 		view.zoom_by(0.62 - view.zoom())
+	_pick_islands = []
 	_pick_kind = kind
 	_pick_info = info
 	_pick_prompt = prompt
@@ -566,7 +648,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	_nav.reset()
 	hud.set_actions([])
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
+	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause", true)
 	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
 	var marks: Array = []
 	for id in info:
@@ -617,7 +699,7 @@ func _pick_input(cmd: StringName, device: int) -> void:
 		var vec := InputRouter.nav_vector(device, cmd)
 		var edge: bool = _sel >= 0 and view.step_selection(_pick_kind, _pick_ids, _sel, vec) == _sel
 		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, vec)
-		if edge:
+		if edge and _pick_islands.is_empty():  # Beim Sturm hängen alle Felder zusammen (siehe Test).
 			_sel = lost_target(view, _pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
 		_pick_note()
@@ -653,7 +735,7 @@ func open_list(title: String, items: Array, on_pick: Callable, on_back: Callable
 	_leave_field()
 	hud.set_actions([])
 	hud.set_info("")
-	hud.set_hints(_kind(), "Hoch/Runter: wählen · A: ausführen · B: zurück")
+	hud.set_hints(_kind(), "Hoch/Runter: wählen · A: ausführen · B: zurück", true)
 	hud.show_list(title, items, index)
 
 
@@ -688,7 +770,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	hud.hide_list()
 	hud.set_actions([])
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück")
+	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück", true)
 	_enter_field(hi)
 	extras.show_pads(hi, game.current)
 	_slot_update()
@@ -744,7 +826,7 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if _field_hex < 0 or view == null:
 		return
-	var k := 1.0 - exp(-delta * 7.0)
+	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
 	_cam_p = _cam_p.lerp(_goal_p, k)
 	_cam_t = _cam_t.lerp(_goal_t, k)
 	view.cam_override = {"position": _cam_p, "target": _cam_t}
@@ -752,15 +834,20 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- Anleitung
 
-func _open_help(on_back: Callable) -> void:
+## Hotkey (F1 / Controller Y): Anleitung über der aktuellen Ansicht öffnen, dieselbe Taste (oder A/B) schließt
+## sie wieder an derselben Stelle. true, wenn die Taste hier etwas bewirkt hat.
+func _toggle_help() -> bool:
+	if mode == "help":
+		hud.hide_help()
+		_help_back.call()
+		return true
+	if not ["main", "list", "pick", "slot"].has(mode):
+		return false
+	var back_mode := mode
+	_help_back = func() -> void: mode = back_mode
 	mode = "help"
-	_help_seen = true
-	_help_back = on_back
-	hud.hide_list()
-	hud.set_actions([])
-	hud.set_info("")
-	hud.set_hints(_kind(), "")
 	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
+	return true
 
 
 # ---------------------------------------------------------------- Handel
@@ -997,6 +1084,10 @@ func open_pause(device: int) -> void:
 		extras.reduced = bool(v.get("reduce_motion", false))
 		hud.reduced = extras.reduced
 		merchant.reduced = extras.reduced
+		options["speed"] = str(v.get("bot_speed", Tempo.stage))
+		Settings.apply_speed({"bot_speed": options.speed})
+		if bot_delay > 0.0:
+			bot_delay = Tempo.scale()
 		settings_changed.emit(v))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
@@ -1028,13 +1119,22 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft"].has(mode)):
+	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft", "sea"].has(mode)):
 		open_pause(device)
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
+		return
+	if mode == "sea":
+		# Hier schalten LB/RB die Häfen durch.
+		if _owns(device):
+			seamap.handle(cmd, device)
+		return
+	if mode == "pick" and not _pick_islands.is_empty() and (cmd == &"lb" or cmd == &"rb"):
+		if _owns(device):
+			_jump_island(-1 if cmd == &"lb" else 1)
 		return
 	if cmd == &"lb":
 		view.zoom_by(-BoardView.ZOOM_STEP)
@@ -1043,6 +1143,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		view.zoom_by(BoardView.ZOOM_STEP)
 		return
 	if not _owns(device):
+		return
+	if cmd == (&"info" if device == InputRouter.KEYBOARD else &"y") and _toggle_help():
 		return
 	match mode:
 		"roll":
@@ -1154,6 +1256,11 @@ func _on_pointer(pos: Vector2) -> void:
 			var wb_cmd: StringName = workbench.hover(pos)
 			if wb_cmd != &"":
 				InputRouter.claim_pointer(wb_cmd)
+		"sea":
+			if _owns(InputRouter.KEYBOARD):
+				var sea_cmd: StringName = seamap.hover(pos)
+				if sea_cmd != &"":
+					InputRouter.claim_pointer(sea_cmd)
 		"pick":
 			var id: int = view.target_at(pos)
 			if id >= 0:
@@ -1187,12 +1294,12 @@ func _on_pointer(pos: Vector2) -> void:
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
-	if view != null and not is_paused():
+	if view != null and not is_paused() and mode != "sea":
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
 
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if view == null or is_paused():
+	if view == null or is_paused() or mode == "sea":
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
@@ -1201,5 +1308,5 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 
 
 func _on_camera_home() -> void:
-	if view != null:
+	if view != null and mode != "sea":
 		view.reset_view()

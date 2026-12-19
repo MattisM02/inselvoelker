@@ -17,6 +17,7 @@ extends Node3D
 ## Für Effekte (scripts/view/fx.gd): eine Figur kam neu aufs Brett (kind: road, building, storm).
 signal piece_added(node: Node3D, kind: String)
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
@@ -619,6 +620,11 @@ func glide_to(p: Vector3, zoom_to: float, seconds := 1.6) -> void:
 	_glide_left = seconds
 
 
+## Nächste Kamerafahrt (z. B. ein Sprung zu einer anderen Insel) einige Zeit langsam gleiten lassen.
+func soften(seconds: float) -> void:
+	_glide_left = seconds
+
+
 ## Kamera mit dem Stick verschieben: v in Bildschirmrichtungen (x rechts, y unten), Länge 0–1.
 func pan_stick(v: Vector2, delta: float) -> void:
 	if v == Vector2.ZERO or _fit.is_empty():
@@ -762,6 +768,8 @@ func _update_camera(delta: float) -> void:
 		_cam_target = goal.target
 		_cam_ready = true
 	else:
+		if _glide_left > 0.0:
+			delta *= Tempo.rate()  # nur die selbsttätige Fahrt, nicht Maus und Stick
 		_glide_left = maxf(0.0, _glide_left - delta)
 		var k := 1.0 - exp(-delta * (GLIDE_FOLLOW if _glide_left > 0.0 else CAMERA_FOLLOW))
 		_cam_pos = _cam_pos.lerp(goal.position, k)

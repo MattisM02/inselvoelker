@@ -465,7 +465,7 @@ func update_players(game) -> void:
 		for i in n:
 			_players_row.add_child(Control.new())
 	_player_count = n
-	_active = int(game.active)
+	_active = _active_of(game)
 	_update_res_strips(game)
 	for p in game.players:
 		var sig := _tile_sig(game, p)
@@ -591,20 +591,24 @@ func strip_rect(i: int) -> Rect2:
 ## Alles, was eine Spielertafel zeigt; gleiche Signatur = Tafel bleibt stehen. Die Kartenzahl fehlt bewusst:
 ## sie ändert sich bei jeder ankommenden Karte und wird in _update_card_counts ohne Neuaufbau gesetzt.
 func _tile_sig(game, p) -> Array:
-	return [p.people_id, p.color(), p.display_name(), p.index == game.active, game.public_vp(p.index),
+	return [p.people_id, p.color(), p.display_name(), p.index == _active_of(game), game.public_vp(p.index),
 		p.dev_cards.size(), p.played_guards, game.longest_road_holder == p.index, game.largest_army_holder == p.index,
 		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you]
+
+
+## Wer am Zug ist (Tafel hervorgehoben und eingerückt). Der Archipel-Modus überschreibt das (a_base_hud.gd).
+func _active_of(game) -> int:
+	return int(game.active)
 
 
 func _tile_pos(i: int) -> Vector2:
 	return Vector2(ACTIVE_SHIFT if i == _active else 0.0, i * (TILE.y + TILE_GAP))
 
 
-## Tafel eines Spielers: links Medaillon, darunter der Kartenrücken mit der Zahl der Handkarten; rechts der
-## Volksname, Siegpunkt-Plakette, Entwicklungskarten und Wächter, darunter Marker (Handelsweg, Wache) und die
-## Abklingzeit der Volksfähigkeit.
+## Tafel eines Spielers, in beiden Spielen dieselbe: Rahmen (am Zug in Volksfarbe mit Beschlägen), links das
+## Medaillon, rechts der Name in Zierschrift; was das jeweilige Spiel zählt, ergänzt _tile_body.
 func _player_tile(game, p) -> Control:
-	var is_active: bool = p.index == game.active
+	var is_active: bool = p.index == _active_of(game)
 	var col: Color = p.color()
 	var tile := Panel.new()
 	tile.size = TILE
@@ -620,11 +624,6 @@ func _player_tile(game, p) -> Control:
 	med.size = Vector2(MEDALLION_PX, MEDALLION_PX)
 	med.glow = is_active
 	tile.add_child(med)
-	var card = GameCard.back(col, shown_cards(p.index), CARD_PX)
-	card.name = "CardBack"
-	card.position = CARD_POS
-	card.size = CARD_PX
-	tile.add_child(card)
 
 	var name_l := Label.new()
 	# Spielername; Computer heißen wie im Protokoll „Computer – Bergvolk“, passt das nicht, kurz „Bergvolk (PC)“.
@@ -639,7 +638,33 @@ func _player_tile(game, p) -> Control:
 	name_l.add_theme_font_size_override("font_size", int(tn.px))
 	name_l.add_theme_color_override("font_color", UITheme.GOLD if is_active else UITheme.PARCHMENT)
 	tile.add_child(name_l)
+	_tile_body(tile, game, p)
+	if p.index == you:
+		# „Du“-Schild unten rechts: das ist dein Platz.
+		var du := PanelContainer.new()
+		du.name = "Du"
+		du.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 10))
+		var dl := Label.new()
+		dl.text = "Du"
+		dl.add_theme_font_override("font", UITheme.font_bold())
+		dl.add_theme_font_size_override("font_size", UITheme.fs(14))
+		dl.add_theme_color_override("font_color", UITheme.GOLD)
+		du.add_child(dl)
+		du.position = Vector2(TILE.x - 40, TILE.y - 28)
+		tile.add_child(du)
+	return tile
 
+
+## Inhalt der Tafel im klassischen Spiel: unter dem Medaillon der Kartenrücken mit der Zahl der Handkarten; rechts
+## Siegpunkt-Plakette, Entwicklungskarten und Wächter, darunter Marker (Handelsweg, Wache) und die Abklingzeit
+## der Volksfähigkeit. Plätze: Zeile 1 bei (72, 27), Zeile 2 bei (72, 60).
+func _tile_body(tile: Control, game, p) -> void:
+	var card = GameCard.back(p.color(), shown_cards(p.index), CARD_PX)
+	card.name = "CardBack"
+	card.position = CARD_POS
+	card.size = CARD_PX
+	tile.add_child(card)
 	var row := HBoxContainer.new()
 	row.position = Vector2(72, 27)
 	row.add_theme_constant_override("separation", 5)
@@ -666,21 +691,6 @@ func _player_tile(game, p) -> Control:
 		else:
 			marks.add_child(_plaque_text("sanduhr", "1 Zug" if left == 1 else "%d Züge" % left, UITheme.BRASS))
 	tile.add_child(marks)
-	if p.index == you:
-		# „Du“-Schild unten rechts: das ist dein Platz.
-		var du := PanelContainer.new()
-		du.name = "Du"
-		du.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 10))
-		var dl := Label.new()
-		dl.text = "Du"
-		dl.add_theme_font_override("font", UITheme.font_bold())
-		dl.add_theme_font_size_override("font_size", UITheme.fs(14))
-		dl.add_theme_color_override("font_color", UITheme.GOLD)
-		du.add_child(dl)
-		du.position = Vector2(TILE.x - 40, TILE.y - 28)
-		tile.add_child(du)
-	return tile
 
 
 ## Plakette: Symbol + Zahl auf dunklem Holz mit Messingrand. big: Siegpunkte (größer, Goldrand).

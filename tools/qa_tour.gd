@@ -305,7 +305,7 @@ func _on_ev(kind: String, d: Dictionary) -> void:
 			var gs = _main.get("_game") if _main else null
 			var secs := 3.0
 			if gs != null:
-				secs = float(gs._dice_cfg().get("start_roll", {}).get("order", 3.0)) * gs._start_scale()
+				secs = float(gs._dice_cfg().get("start_roll", {}).get("order", 3.0)) * load("res://scripts/core/tempo.gd").scale()
 			_later(int(secs * 1000) + 700, "startwurf_5_aufstellung")
 		"built":
 			_later(120, "bauen_" + str(d.kind))
