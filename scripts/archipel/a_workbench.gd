@@ -14,13 +14,14 @@ signal closed
 
 const RAW := 5
 const PANEL := Rect2(90, 62, 1100, 546)
-const CARD := Vector2(196, 356)
-const CARD_POS := Vector2(122, 142)
+const CARD := Vector2(196, 394)
+const CARD_POS := Vector2(122, 126)
 const CARD_STEP := 210.0
-## Höhe des hellen oberen Teils (die Ware); darunter liegt das dunkle Fach mit den Rohstoffen.
-const TOP_H := 222.0
-const PIP_Y := 102.0
-const BUTTON_Y := 524.0
+## Streifen ganz oben auf der Karte: eine Marke je Herstellung.
+const STRIP := 38.0
+## Unterkante des hellen Teils (die Ware); darunter liegt das dunkle Fach mit den Rohstoffen.
+const TOP_H := STRIP + 222.0
+const BUTTON_Y := 536.0
 const BUTTON_H := 56.0
 ## Knöpfe: [Befehl, linke Kante, Breite].
 const BUTTONS: Array = [[&"y", 400.0, 230.0], [&"back", 650.0, 230.0]]
@@ -114,10 +115,12 @@ func _suggest() -> int:
 
 # ---------------------------------------------------------------- Lage
 
-## Warum Ware r jetzt nicht geht ("" = geht), siehe AGame.craft_block.
+## Warum Ware r jetzt nicht geht ("" = geht), siehe AGame.craft_block; "none": keine passende Werkstatt.
 func block(r: int) -> String:
 	var w := game.pick_workshop(player, r)
-	return "done" if w.is_empty() else game.craft_block(player, w.hex, w.slot, r)
+	if w.is_empty():
+		return "done" if game.crafts_for(player, r).y > 0 else "none"
+	return game.craft_block(player, w.hex, w.slot, r)
 
 
 ## Wie viele Waren der nächste Druck bringt, Zugabe und Lagergrenze eingerechnet.
@@ -296,7 +299,7 @@ func _fill(rect: Rect2, col: Color, radius := 9) -> void:
 
 
 func _ware_at(r: int) -> Vector2:
-	return _card_rect(r).position + Vector2(CARD.x * 0.5, 80)
+	return _card_rect(r).position + Vector2(CARD.x * 0.5, STRIP + 80)
 
 
 func _raw_at(r: int, i: int, need: int) -> Vector2:
@@ -318,8 +321,7 @@ func _draw() -> void:
 	var title_size := UITheme.fs(30)
 	while title_size > 18 and UITheme.font_title().get_string_size(tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > 260.0:
 		title_size -= 1
-	draw_string(UITheme.font_title(), _o + Vector2(CARD_POS.x, 113), tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, 270, title_size, UITheme.GOLD)
-	_draw_pips()
+	draw_string(UITheme.font_title(), _o + Vector2(CARD_POS.x, 107), tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, 270, title_size, UITheme.GOLD)
 	for r in RAW:
 		_draw_card(r)
 	_draw_buttons()
@@ -327,23 +329,30 @@ func _draw() -> void:
 		_draw_flight(a)
 
 
-## Eine Marke je Herstellung dieses Zugs; verbrauchte sind leer.
-func _draw_pips() -> void:
-	var free := game.crafts_free(player)
-	var cap := 0
-	for w in game.workshops_of(player):
-		cap += int(w.cap)
-	var step := minf(42.0, 480.0 / maxi(1, cap))
-	var r := step * 0.4
-	for i in cap:
-		var c := _o + Vector2(640.0 + (i - (cap - 1) * 0.5) * step, PIP_Y)
-		draw_circle(c, r, UITheme.WOOD_DARK, true, -1.0, true)
-		draw_arc(c, r, 0, TAU, 28, UITheme.PANEL_BORDER, 2.0, true)
-		if i < free:
-			draw_circle(c, r, UITheme.GOLD, true, -1.0, true)
-		elif i == free and _pip > 0.0:
-			draw_circle(c, r * _pip, UITheme.GOLD, true, -1.0, true)
-		_draw_hammer(c, r, UITheme.INK if i < free else Color(UITheme.PANEL_BORDER, 0.6))
+## Eine Marke je Herstellung dieser Ware in diesem Zug; verbrauchte sind leer. Ohne passende Werkstatt: ihr Symbol.
+func _draw_pips(r: int) -> void:
+	var n := game.crafts_for(player, r)
+	var mid := _o + _card_rect(r).position + Vector2(CARD.x * 0.5, STRIP * 0.5 + 1)
+	if n.y <= 0:
+		_draw_workshop(mid, UITheme.PARCHMENT_DIM)
+		return
+	var step := minf(32.0, (CARD.x - 20.0) / n.y)
+	var px := step * 0.4
+	for i in n.y:
+		var c := mid + Vector2((i - (n.y - 1) * 0.5) * step, 0)
+		draw_arc(c, px, 0, TAU, 28, UITheme.PANEL_BORDER, 2.0, true)
+		if i < n.x:
+			draw_circle(c, px, UITheme.GOLD, true, -1.0, true)
+		elif i == n.x and _pip > 0.0 and (r == focus or game.workshop_universal()):
+			draw_circle(c, px * _pip, UITheme.GOLD, true, -1.0, true)
+		_draw_hammer(c, px, UITheme.INK if i < n.x else Color(UITheme.PANEL_BORDER, 0.6))
+
+
+## Kleines Haus mit Hammer: hier fehlt die Werkstatt.
+func _draw_workshop(c: Vector2, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-18, -2), c + Vector2(0, -15), c + Vector2(18, -2), c + Vector2(13, -2),
+		c + Vector2(13, 14), c + Vector2(-13, 14), c + Vector2(-13, -2)]), col)
+	_draw_hammer(c + Vector2(0, 4), 10.0, UITheme.WOOD_DARK)
 
 
 func _draw_hammer(c: Vector2, r: float, col: Color) -> void:
@@ -370,10 +379,10 @@ func _draw_card(r: int) -> void:
 	if sel:
 		_fill(rect.grow(6), Color(UITheme.GOLD, 0.4), 14)
 	_fill(rect, UITheme.WOOD_DARK)
-	_fill(Rect2(rect.position, Vector2(CARD.x, TOP_H)), PAPER)
+	_fill(Rect2(rect.position + Vector2(0, STRIP), Vector2(CARD.x, TOP_H - STRIP)), PAPER, 0)
 	# Oben die Ware mit der Menge, die herauskommt.
 	_good(_ware_at(r), 124.0 * (1.0 + 0.1 * float(_bump[RAW + r])), RAW + r)
-	var badge := rect.position + Vector2(CARD.x - 36, 126)
+	var badge := rect.position + Vector2(CARD.x - 36, STRIP + 126)
 	draw_circle(_o + badge, 25.0, UITheme.WOOD_DARK, true, -1.0, true)
 	# Bis die Ware gelandet ist, bleibt ihre Menge stehen; erst dann gilt die nächste.
 	_txt(badge, "×%d" % (int(_pending[r]) if int(_pending[r]) > 0 else output(r)), 44, 28, UITheme.PARCHMENT)
@@ -386,6 +395,7 @@ func _draw_card(r: int) -> void:
 		_good(_raw_at(r, i, need), 66.0, r)
 	if not ok:
 		_fill(rect, Color(0.07, 0.045, 0.03, 0.62))
+	_draw_pips(r)
 	# Fehlendes leuchtet rot auf der abgedunkelten Karte.
 	if why == "raw":
 		for i in range(shown(r), need):
@@ -404,7 +414,7 @@ func _draw_card(r: int) -> void:
 	frame.shadow_size = 0
 	draw_style_box(frame, Rect2(_o + rect.position, rect.size))
 	if sel:
-		_key.position = _o + rect.position + Vector2(12, 12)
+		_key.position = _o + rect.position + Vector2(12, STRIP + 10)
 		_key.modulate.a = 1.0 if ok else 0.0
 
 

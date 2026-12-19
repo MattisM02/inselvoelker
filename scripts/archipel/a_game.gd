@@ -684,6 +684,11 @@ func workshop_universal() -> bool:
 	return bool(rules.get("workshop_universal", true))
 
 
+## Macht diese Werkstatt (Eintrag aus slots oder workshops_of) diese Ware? Die eine Stelle für diese Regel.
+func workshop_makes(w: Dictionary, ware: int) -> bool:
+	return workshop_universal() or int(w.ware) == ware
+
+
 ## Herstellungen je Zug nach Ausbaustufe (rules.workshop_capacity, sonst die Stufe selbst).
 func workshop_capacity(level: int) -> int:
 	var caps: Array = rules.get("workshop_capacity", [])
@@ -731,6 +736,15 @@ func crafts_free(p: int) -> int:
 	return n
 
 
+## Herstellungen einer Ware in diesem Zug: x = noch frei, y = insgesamt (0: keine passende Werkstatt).
+func crafts_for(p: int, ware: int) -> Vector2i:
+	var n := Vector2i.ZERO
+	for w in workshops_of(p):
+		if workshop_makes(w, ware):
+			n += Vector2i(int(w.left), int(w.cap))
+	return n
+
+
 ## Kurze Wege: Werkstatt im selben Feld wie ein eigenes passendes Ertragsgebäude.
 func workshop_bonus(p: int, hi: int, raw: int) -> bool:
 	return board.hex_res(hi) == raw and _prod_count(p, hi) > 0
@@ -753,7 +767,7 @@ func craft_block(p: int, hi: int, s: int, ware: int) -> String:
 		return "none"
 	if crafts_left(p, hi, s) <= 0:
 		return "done"
-	if not workshop_universal() and int(b.ware) != ware:
+	if not workshop_makes(b, ware):
 		return "ware"
 	if players[p].stock[ware] < int(rules.get("workshop_in", 2)):
 		return "raw"
@@ -832,7 +846,7 @@ func pick_workshop(p: int, ware: int) -> Dictionary:
 	var best := {}
 	var best_score := -1
 	for w in workshops_of(p):
-		if int(w.left) <= 0 or (not workshop_universal() and int(w.ware) != ware):
+		if int(w.left) <= 0 or not workshop_makes(w, ware):
 			continue
 		var score := 1000
 		var res := board.hex_res(w.hex)
@@ -853,9 +867,9 @@ func craft_plan(p: int, ware: int, done: Array) -> Dictionary:
 	var w := pick_workshop(p, ware)
 	if w.is_empty():
 		return {}
-	if workshop_universal() and craft_bonus(p, w.hex, w.slot, ware) <= 0:
+	if craft_bonus(p, w.hex, w.slot, ware) <= 0:
 		for i in range(done.size() - 1, -1, -1):
-			if int(done[i].bonus) <= 0 and craft_bonus(p, done[i].hex, done[i].slot, ware) > 0:
+			if int(done[i].bonus) <= 0 and workshop_makes(w, int(done[i].ware)) and craft_bonus(p, done[i].hex, done[i].slot, ware) > 0:
 				return {"hex": int(done[i].hex), "slot": int(done[i].slot), "move": i}
 	return {"hex": int(w.hex), "slot": int(w.slot), "move": -1}
 

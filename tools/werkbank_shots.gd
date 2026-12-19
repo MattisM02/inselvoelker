@@ -11,6 +11,7 @@ var _lang := ""
 var _tag := ""
 var _text := 1.0
 var _size := Vector2i.ZERO
+var _single := false
 var _main: Node
 
 
@@ -24,6 +25,8 @@ func _ready() -> void:
 			_tag = a.trim_prefix("--tag=")
 		elif a.begins_with("--text="):
 			_text = float(a.trim_prefix("--text=")) / 100.0
+		elif a == "--single":
+			_single = true
 		elif a.begins_with("--size="):
 			var wh := a.trim_prefix("--size=").split("x")
 			_size = Vector2i(int(wh[0]), int(wh[1]))
@@ -61,6 +64,9 @@ func _run() -> void:
 	g.current = 0
 	g.phase = AGame.Phase.MAIN
 	g.builds_left = 3
+	# --single: jede Werkstatt macht nur ihre eine Ware.
+	if _single:
+		g.rules["workshop_universal"] = false
 	var made := 0
 	for b in g.buildings_of(0):
 		if b.kind != "prod" or made >= 3:

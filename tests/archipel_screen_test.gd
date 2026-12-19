@@ -305,6 +305,22 @@ func _run() -> void:
 			ok(wb.undo.size() == 1 and int(wb.undo[0].made) == promised, "Karte %d: ×%d versprochen und bekommen" % [r, promised])
 			_press(&"y")
 		wb.focus = (f0 + 1) % AGame.RAW
+		# Jede Werkstatt nur eine Ware: Marken je Karte, ohne passende Werkstatt ist die Karte gesperrt.
+		var all_rule: bool = g.workshop_universal()
+		g.rules["workshop_universal"] = false
+		var sum := 0
+		for r in AGame.RAW:
+			var n: Vector2i = g.crafts_for(me, r)
+			sum += n.y
+			ok(wb.block(r) == ("" if n.x > 0 else "none"), "eine Ware je Werkstatt: Karte %d passt zu ihren Werkstätten" % r)
+			if n.x > 0:
+				wb.focus = r
+				_press(&"accept")
+				ok(g.crafts_for(me, r).x == n.x - 1 and wb.undo.size() == 1, "Karte %d leert nur ihre eigenen Marken" % r)
+				_press(&"y")
+		ok(sum > 0, "eine Ware je Werkstatt: es gibt Marken")
+		g.rules["workshop_universal"] = all_rule
+		wb.focus = (f0 + 1) % AGame.RAW
 		# Halten wiederholt.
 		InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
 		await get_tree().create_timer(1.3).timeout
