@@ -1137,8 +1137,9 @@ static func posten(color: Color) -> Node3D:
 	var b := Bau.new()
 	b.cyl(0.13, 0.135, 0.014, 8, WOOD, Vector3.ZERO, Vector3.ZERO, WOOD.lightened(0.1), null, 0.5)
 	var cream := Color("#efe2c0")
-	if color.get_luminance() > 0.75:
-		cream = Color("#b99a6a")
+	# Helle Volksfarbe (Elfenbein): kräftiger brauner Gegenstreifen statt Creme.
+	if color.get_luminance() > 0.55:
+		cream = Color("#8a5e3c")
 	for i in 4:
 		var a := TAU * (float(i) + 0.5) / 4.0
 		b.box(Vector3(0.012, 0.15, 0.012), WOOD_DARK, Vector3(cos(a) * 0.105, 0.014, sin(a) * 0.105))
