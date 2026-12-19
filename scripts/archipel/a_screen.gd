@@ -97,7 +97,6 @@ var _map_shop := {}
 var trade: ATrade
 var merchant: AMerchant
 var _bot_seed := 1
-var _help_seen := false
 var _help_back := Callable()
 var _party: Node
 var _list_pick := Callable()
@@ -527,12 +526,6 @@ func _bot_step() -> void:
 
 
 func show_main() -> void:
-	# Vor dem ersten eigenen Zug einmal die kurze Anleitung zeigen.
-	if not _help_seen and not instant() and not bool(options.get("test", false)):
-		_help_seen = true
-		view.set_dice(0, 0)
-		_open_help(show_main)
-		return
 	mode = "main"
 	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
@@ -842,20 +835,8 @@ func _toggle_help() -> bool:
 	var back_mode := mode
 	_help_back = func() -> void: mode = back_mode
 	mode = "help"
-	_help_seen = true
 	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
 	return true
-
-
-func _open_help(on_back: Callable) -> void:
-	mode = "help"
-	_help_seen = true
-	_help_back = on_back
-	hud.hide_list()
-	hud.set_actions([])
-	hud.set_info("")
-	hud.set_hints(_kind(), "")
-	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
 
 
 # ---------------------------------------------------------------- Handel
