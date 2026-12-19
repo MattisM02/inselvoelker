@@ -20,6 +20,8 @@ const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Stein", "Bre
 const WORKSHOP_NAMES: Array[String] = ["Zimmerei", "Ziegelei", "Weberei", "Backhaus", "Steinmetz"]
 const PROD_NAMES: Array[String] = ["Sägemühle", "Lehmgrube", "Schäferei", "Bauernhof", "Stollen"]
 const CENTER_SLOT := 6
+## Brot: Proviant für die Schiffe (siehe provision).
+const BREAD := 8
 
 var cfg: Dictionary = {}
 var rules: Dictionary = {}
@@ -36,6 +38,8 @@ var dice: Array = [0, 0]
 var builds_left := 0
 var merchant_left := 0
 var storm_hex := -1
+## Ganze Züge, die der Sturm schon auf derselben Heimatinsel liegt (der Zug der Ankunft zählt nicht).
+var storm_turns := 0
 var winner := -1
 ## true, wenn die Partie an der Rundengrenze abgebrochen wurde (Sackgasse).
 var stalled := false
@@ -594,41 +598,25 @@ func _give(p: int, island: int, good: int, n: int) -> int:
 	return k
 
 
-## Felder, auf die der Sturm jetzt wandern darf: alle ohne Nebel, Heimatinseln immer.
+## Felder, auf die der Sturm jetzt wandern darf: alle Landfelder ohne Nebel, Heimatinseln immer. Meer nie.
 ## storm_range 0 = überall, sonst höchstens so viele Felder weit.
 func storm_targets() -> Array[int]:
 	var out: Array[int] = []
-	var fog := fog_hexes()
 	var dist := int(rules.get("storm_range", 0))
 	for hi in board.hexes.size():
-		if hi == storm_hex or (dist > 0 and board.hex_dist(hi, storm_hex) > dist):
+		if hi == storm_hex or not board.hexes[hi].land or (dist > 0 and board.hex_dist(hi, storm_hex) > dist):
 			continue
-		if not fog.has(hi) or board.hexes[hi].kind == "home":
+		if visible.has(hi) or board.hexes[hi].kind == "home":
 			out.append(hi)
 	return out
 
 
-## Felder im Nebel (wie a_fog.gd ihn zeichnet): verdecktes Land und das unentdeckte Wasser direkt daneben.
-func fog_hexes() -> Dictionary:
-	var out := {}
-	for hi in board.hexes.size():
-		if board.hexes[hi].land and not visible.has(hi):
-			for h2 in board.hexes_within(hi, 1):
-				if not visible.has(h2):
-					out[h2] = true
-	return out
-
-
 ## Wem ein Sturm auf Feld hi schadet: {Spieler: Gewicht}. Ertrag zählt Stufe mal Augen der Zahl; wer im Sturm
-## erntet (storm_proof), verliert dort nichts. Dazu Handelsposten (Gast und Gastgeber) und Seewege.
+## erntet (storm_proof), verliert dort nichts. Dazu Handelsposten (Gast und Gastgeber).
 func storm_harm(hi: int) -> Dictionary:
 	var out := {}
 	var h: Dictionary = board.hexes[hi]
 	if not h.land:
-		for q in players.size():
-			for island in players[q].routes:
-				if players[q].routes[island].line.has(hi):
-					out[q] = float(out.get(q, 0.0)) + 4.0
 		return out
 	var pips := float(Board.pips(int(h.number)))
 	for b in slots[hi]:
@@ -647,32 +635,52 @@ func move_storm(hi: int) -> bool:
 	if phase != Phase.STORM or not storm_targets().has(hi):
 		return false
 	var from := storm_hex
+	if _storm_home(hi) != _storm_home(from):
+		storm_turns = -1
 	storm_hex = hi
 	event.emit("storm_moved", {"player": current, "from": from, "to": hi})
 	_start_main()
 	return true
 
 
+## Heimatinsel, zu der ein Feld gehört, sonst -1.
+func _storm_home(hi: int) -> int:
+	return int(board.hexes[hi].island) if board.hexes[hi].kind == "home" else -1
+
+
+## Am Zugende: Nach storm_home_rounds vollen Runden auf derselben Heimatinsel (egal auf welchen ihrer Felder)
+## zieht der Sturm von selbst zum Marktplatz. 0 = nie.
+func _storm_tick() -> void:
+	var rounds := int(rules.get("storm_home_rounds", 0))
+	if _storm_home(storm_hex) < 0:
+		storm_turns = 0
+		return
+	storm_turns += 1
+	if rounds > 0 and storm_turns >= rounds * players.size():
+		var from := storm_hex
+		storm_hex = board.market_hex
+		storm_turns = 0
+		event.emit("storm_moved", {"player": -1, "from": from, "to": storm_hex})
+
+
 func _start_main() -> void:
 	phase = Phase.MAIN
 	builds_left = int(rules.get("builds_per_turn", 3))
 	_reset_workshops(current)
+	players[current].provisioned = false
 	_ship(current)
 	if merchant_left > 0:
 		event.emit("merchant", {"player": current, "trades": merchant_left})
 	event.emit("main_started", {"player": current})
 
 
-## Seewege liefern: je Schiff ein Laderaum voll aus dem Hafenlager nach Hause. Sturm auf dem Seeweg: keine Fahrt.
+## Seewege liefern: je Schiff ein Laderaum voll aus dem Hafenlager nach Hause.
 func _ship(p: int) -> void:
 	for island in players[p].routes:
 		var route: Dictionary = players[p].routes[island]
 		var depot: Array = players[p].depots.get(island, empty())
 		var waiting := total(depot)
 		if waiting == 0:
-			continue
-		if route_blocked(p, island):
-			event.emit("route_blocked", {"player": p, "island": island, "waiting": waiting})
 			continue
 		var room := cargo_of(p) * int(route.ships)
 		var moved := empty()
@@ -690,18 +698,70 @@ func _ship(p: int) -> void:
 		event.emit("shipped", {"player": p, "island": island, "goods": moved, "left": total(depot)})
 
 
-func route_blocked(p: int, island: int) -> bool:
-	var route: Dictionary = players[p].routes.get(island, {})
-	for hi in route.get("line", []):
-		if hi == storm_hex and not board.hexes[hi].land:
-			return true
-	return false
+# ---------------------------------------------------------------- Proviant
+
+## Was Proviant jetzt sofort ins Lager brächte: {Insel: Güter}. Jedes Schiff auf einem Seeweg holt provision_bonus
+## Rohstoffe der angefahrenen Insel dazu, bei mehreren Rohstoffen den, von dem der Spieler am wenigsten hat.
+func provision_gain(p: int) -> Dictionary:
+	var out := {}
+	var limit := int(rules.get("stock_limit", 12))
+	var stock: Array = players[p].stock.duplicate()
+	# Feste Reihenfolge, damit es nach dem Laden gleich weitergeht.
+	var islands: Array = players[p].routes.keys()
+	islands.sort()
+	for island in islands:
+		var gain := empty()
+		for n in int(rules.get("provision_bonus", 1)) * int(players[p].routes[island].ships):
+			var r := -1
+			for hi in board.islands[island].hexes:
+				var res := board.hex_res(hi)
+				if res >= 0 and stock[res] < limit and (r < 0 or stock[res] < stock[r]):
+					r = res
+			if r < 0:
+				break
+			stock[r] += 1
+			gain[r] += 1
+		if total(gain) > 0:
+			out[island] = gain
+	return out
+
+
+## Warum Proviant nicht geht: "" (geht), "turn", "used" (schon in diesem Zug), "bread" (kein Brot), "empty" (kein Seeweg oder Lager voll).
+func provision_block(p: int) -> String:
+	if phase != Phase.MAIN or p != current:
+		return "turn"
+	if bool(players[p].get("provisioned", false)):
+		return "used"
+	if players[p].stock[BREAD] < 1:
+		return "bread"
+	return "empty" if provision_gain(p).is_empty() else ""
+
+
+func can_provision(p: int) -> bool:
+	return provision_block(p) == ""
+
+
+## 1 Brot ausgeben, einmal je Zug, keine Bauaktion. Meldet "provisioned" {player, gains: {Insel: Güter}, total}.
+func provision(p: int) -> bool:
+	if not can_provision(p):
+		return false
+	var gains := provision_gain(p)
+	players[p].stock[BREAD] -= 1
+	players[p].provisioned = true
+	var n := 0
+	for island in gains:
+		n += total(gains[island])
+		for r in RAW:
+			_add_stock(p, r, gains[island][r])
+	event.emit("provisioned", {"player": p, "gains": gains, "total": n})
+	return true
 
 
 func end_turn() -> bool:
 	if phase != Phase.MAIN:
 		return false
 	event.emit("turn_ended", {"player": current})
+	_storm_tick()
 	current = (current + 1) % players.size()
 	turn += 1
 	if current == 0:
@@ -719,9 +779,9 @@ func end_turn() -> bool:
 
 # ---------------------------------------------------------------- Herstellen von Hand
 
-## Darf jede Werkstatt jede Ware herstellen? (Schalter workshop_universal in data/archipel.json)
-func workshop_universal() -> bool:
-	return bool(rules.get("workshop_universal", true))
+## Macht diese Werkstatt (Eintrag aus slots oder workshops_of) diese Ware? Die eine Stelle für diese Regel.
+func workshop_makes(w: Dictionary, ware: int) -> bool:
+	return int(w.ware) == ware
 
 
 ## Herstellungen je Zug nach Ausbaustufe (rules.workshop_capacity, sonst die Stufe selbst).
@@ -771,6 +831,15 @@ func crafts_free(p: int) -> int:
 	return n
 
 
+## Herstellungen einer Ware in diesem Zug: x = noch frei, y = insgesamt (0: keine passende Werkstatt).
+func crafts_for(p: int, ware: int) -> Vector2i:
+	var n := Vector2i.ZERO
+	for w in workshops_of(p):
+		if workshop_makes(w, ware):
+			n += Vector2i(int(w.left), int(w.cap))
+	return n
+
+
 ## Kurze Wege: Werkstatt im selben Feld wie ein eigenes passendes Ertragsgebäude.
 func workshop_bonus(p: int, hi: int, raw: int) -> bool:
 	return board.hex_res(hi) == raw and _prod_count(p, hi) > 0
@@ -793,7 +862,7 @@ func craft_block(p: int, hi: int, s: int, ware: int) -> String:
 		return "none"
 	if crafts_left(p, hi, s) <= 0:
 		return "done"
-	if not workshop_universal() and int(b.ware) != ware:
+	if not workshop_makes(b, ware):
 		return "ware"
 	if players[p].stock[ware] < int(rules.get("workshop_in", 2)):
 		return "raw"
@@ -807,7 +876,7 @@ func can_craft(p: int, hi: int, s: int, ware: int) -> bool:
 
 
 ## Stellt in einer Werkstatt von Hand eine Ware her (keine Bauaktion). ware: 0 Bretter … 4 Quader.
-## Liefert den Beleg {player, hex, slot, ware, made, used, bonus, prev_ware} oder {} bei Misserfolg.
+## Liefert den Beleg {player, hex, slot, ware, made, used, bonus} oder {} bei Misserfolg.
 func craft(p: int, hi: int, s: int, ware: int) -> Dictionary:
 	if not can_craft(p, hi, s, ware):
 		return {}
@@ -817,11 +886,10 @@ func craft(p: int, hi: int, s: int, ware: int) -> Dictionary:
 	players[p].stock[ware] -= need
 	var made := _add_stock(p, RAW + ware, int(rules.get("workshop_out", 1)) + bonus)
 	var rec := {"player": p, "hex": hi, "slot": s, "ware": ware, "made": made, "used": need,
-		"bonus": bonus, "prev_ware": int(b.ware)}
+		"bonus": bonus}
 	b["used"] = int(b.get("used", 0)) + 1
 	if bonus > 0:
 		b["bonus_used"] = true
-	b.ware = ware
 	event.emit("crafted", rec)
 	return rec
 
@@ -839,7 +907,6 @@ func uncraft(rec: Dictionary) -> bool:
 	b["used"] = int(b.used) - 1
 	if int(rec.bonus) > 0:
 		b["bonus_used"] = false
-	b.ware = int(rec.prev_ware)
 	event.emit("uncrafted", rec)
 	return true
 
@@ -852,11 +919,6 @@ func crafts_possible(p: int) -> int:
 	var limit := int(rules.get("stock_limit", 12))
 	var stock: Array = players[p].stock
 	var n := 0
-	if workshop_universal():
-		var pairs := 0
-		for r in RAW:
-			pairs += mini(stock[r] / need, maxi(0, limit - stock[RAW + r]))
-		return mini(pairs, crafts_free(p))
 	var left: Array = stock.slice(0, RAW)
 	for w in workshops_of(p):
 		var r: int = w.ware
@@ -866,72 +928,29 @@ func crafts_possible(p: int) -> int:
 	return n
 
 
-## Werkstätten mit Rest-Kraft und offener Zugabe, als Grundlage für Vorschläge.
-func _plan_shops(p: int) -> Array:
-	var shops := workshops_of(p)
-	for w in shops:
-		w["bonus"] = not bool(slots[w.hex][w.slot].get("bonus_used", false))
-	return shops
-
-
-## Index der besten Werkstatt für eine Ware: zuerst eine mit Zugabe; eine, deren Zugabe einer anderen
-## Ware gilt, kommt zuletzt dran. -1, wenn keine mehr kann.
-func _plan_shop(p: int, shops: Array, ware: int) -> int:
-	var best := -1
+## Die Werkstatt, die diese Ware jetzt am besten herstellt: {hex, slot, …} oder {}. Zuerst eine mit Zugabe.
+func pick_workshop(p: int, ware: int) -> Dictionary:
+	var best := {}
 	var best_score := -1
-	for i in shops.size():
-		var w: Dictionary = shops[i]
-		if int(w.left) <= 0 or (not workshop_universal() and int(w.ware) != ware):
+	for w in workshops_of(p):
+		if int(w.left) <= 0 or not workshop_makes(w, ware):
 			continue
-		var score := 1
-		if bool(w.bonus) and workshop_bonus(p, w.hex, ware):
-			score = 2
-		elif bool(w.bonus) and workshop_bonus(p, w.hex, board.hex_res(w.hex)):
-			score = 0
+		var score := 1000
+		if craft_bonus(p, w.hex, w.slot, ware) > 0:
+			score = 2000
 		if score > best_score:
 			best_score = score
-			best = i
+			best = w
 	return best
 
 
-## Die Werkstatt, die diese Ware jetzt am besten herstellt: {hex, slot, …} oder {}.
-func pick_workshop(p: int, ware: int) -> Dictionary:
-	var shops := _plan_shops(p)
-	var i := _plan_shop(p, shops, ware)
-	return {} if i < 0 else shops[i]
-
-
-## Vorschlag „Fürs Monument herstellen“: Herstellungen [{hex, slot, ware}], die der nächsten Stufe am
-## meisten helfen, mit dem heutigen Lager und der freien Kraft. Ändert nichts.
-func monument_craft_plan(p: int) -> Array:
-	var out: Array = []
-	if phase != Phase.MAIN or p != current or players[p].monument >= monument_stages(p):
-		return out
-	var cost := monument_cost(p)
-	var stock: Array = players[p].stock.duplicate()
-	var shops := _plan_shops(p)
-	var need := int(rules.get("workshop_in", 2))
-	var limit := int(rules.get("stock_limit", 12))
-	while true:
-		var ware := -1
-		var most := 0
-		for r in RAW:
-			var open: int = cost[RAW + r] - stock[RAW + r]
-			if open > most and stock[r] >= need and stock[RAW + r] < limit and _plan_shop(p, shops, r) >= 0:
-				most = open
-				ware = r
-		if ware < 0:
-			break
-		var w: Dictionary = shops[_plan_shop(p, shops, ware)]
-		var bonus := 0
-		if bool(w.bonus) and workshop_bonus(p, w.hex, ware):
-			bonus = int(rules.get("workshop_neighbor_bonus", 1))
-			w.bonus = false
-		w.left = int(w.left) - 1
-		stock[ware] -= need
-		stock[RAW + ware] = mini(limit, stock[RAW + ware] + int(rules.get("workshop_out", 1)) + bonus)
-		out.append({"hex": w.hex, "slot": w.slot, "ware": ware})
-	return out
+## Stellt Ware in der besten Werkstatt her und hängt den Beleg an done an; liefert ihn (oder {}).
+func craft_best(p: int, ware: int, done: Array) -> Dictionary:
+	var w := pick_workshop(p, ware)
+	var rec := {} if w.is_empty() else craft(p, w.hex, w.slot, ware)
+	if not rec.is_empty():
+		done.append(rec)
+	return rec
 
 
 func _reset_workshops(p: int) -> void:
@@ -1035,23 +1054,19 @@ func build_prod(p: int, hi: int, s: int) -> bool:
 	return true
 
 
-## raw: Ware, die die Werkstatt zuerst zeigt (0 Zimmerei … 4 Steinmetz). Stellt jede Werkstatt alles her
-## (workshop_universal), darf raw fehlen: dann zählt der Rohstoff des Feldes.
-func can_build_workshop(p: int, hi: int, s: int, raw := -1) -> bool:
-	if not _can_build(p) or hi < 0 or hi >= slots.size() or board.hex_res(hi) < 0 or raw >= RAW:
-		return false
-	if raw < 0 and not workshop_universal():
+## Eine Werkstatt stellt nur die Ware ihres Feldes her und braucht dort ein eigenes Dorf.
+func can_build_workshop(p: int, hi: int, s: int) -> bool:
+	if not _can_build(p) or hi < 0 or hi >= slots.size() or board.hex_res(hi) < 0:
 		return false
 	if not has_access(p, hi) or not slot_allowed(p, hi, s) or slots[hi][s] != null:
 		return false
 	return can_afford(p, cost_of("workshop"))
 
 
-func build_workshop(p: int, hi: int, s: int, raw := -1) -> bool:
-	if not can_build_workshop(p, hi, s, raw):
+func build_workshop(p: int, hi: int, s: int) -> bool:
+	if not can_build_workshop(p, hi, s):
 		return false
-	if raw < 0:
-		raw = board.hex_res(hi)
+	var raw := board.hex_res(hi)
 	_pay(p, cost_of("workshop"))
 	slots[hi][s] = {"owner": p, "kind": "work", "level": 1, "ware": raw, "paused": false, "used": 0, "bonus_used": false}
 	_built(p, "workshop", {"hex": hi, "slot": s, "ware": raw})
@@ -1164,7 +1179,7 @@ func cross(p: int, from_v: int, to_v: int) -> bool:
 	harbor[to_v] = true
 	players[p].ships_free -= 1
 	var home_v := _nearest_home_harbor(p, to_v)
-	players[p].routes[island] = {"ships": 1, "home_v": home_v, "far_v": to_v, "line": _route_line(home_v, to_v)}
+	players[p].routes[island] = {"ships": 1, "home_v": home_v, "far_v": to_v}
 	if not players[p].depots.has(island):
 		players[p].depots[island] = empty()
 	_built(p, "cross", {"from": from_v, "vertex": to_v, "island": island})
@@ -1182,20 +1197,6 @@ func _nearest_home_harbor(p: int, to_v: int) -> int:
 		if d < best_d:
 			best_d = d
 			best = v
-	return best
-
-
-func _route_line(a: int, b: int) -> Array:
-	if a < 0 or b < 0:
-		return []
-	var best: Array = []
-	var best_n := 9999
-	for ha in board.land_hexes_of_vertex(a):
-		for hb in board.land_hexes_of_vertex(b):
-			var d := board.hex_dist(ha, hb)
-			if d < best_n:
-				best_n = d
-				best = Array(board.hex_line(ha, hb))
 	return best
 
 
@@ -1423,11 +1424,12 @@ func to_dict() -> Dictionary:
 			"people": p.people, "name": p.name, "stock": p.stock.duplicate(), "depots": _int_keys_out(p.depots),
 			"fleiss": p.fleiss, "ships_free": p.ships_free, "routes": _int_keys_out(p.routes),
 			"posts": p.posts.keys(), "monument": p.monument,
+			"provisioned": bool(p.get("provisioned", false)),
 		})
 	return {
 		"mode": "archipel", "version": 1, "seed": seed_value, "rng_state": str(rng.state),
 		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(),
-		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "winner": winner,
+		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "storm_turns": storm_turns, "winner": winner,
 		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
 		"visible": visible.keys(), "discovered": discovered.keys(), "players": pl,
 		"trade_port": {} if board.trade_port.is_empty() else {
@@ -1496,13 +1498,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		pl.fleiss = int(sp.get("fleiss", 0))
 		pl.ships_free = int(sp.get("ships_free", 0))
 		pl.monument = int(sp.get("monument", 0))
+		pl.provisioned = bool(sp.get("provisioned", false))
 		pl.depots = {}
 		for k in sp.get("depots", {}):
 			pl.depots[int(k)] = _ints(sp.depots[k])
 		pl.routes = {}
 		for k in sp.get("routes", {}):
 			var r: Dictionary = sp.routes[k]
-			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v), "line": _ints(r.get("line", []))}
+			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v)}
 		pl.posts = {}
 		for k in sp.get("posts", []):
 			pl.posts[int(k)] = true
@@ -1514,6 +1517,9 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 	builds_left = int(d.get("builds_left", 0))
 	merchant_left = int(d.get("merchant_left", 0))
 	storm_hex = int(d.get("storm_hex", board.market_hex))
+	if not board.hexes[storm_hex].land:
+		storm_hex = board.market_hex  # Ältere Stände: Auf dem Meer liegt der Sturm nicht mehr.
+	storm_turns = int(d.get("storm_turns", 0))
 	winner = int(d.get("winner", -1))
 	# Der Handelshafen steht im Spielstand; ältere Stände ohne ihn behalten den aus dem Seed gezogenen.
 	var tp = d.get("trade_port", null)

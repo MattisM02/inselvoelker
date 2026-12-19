@@ -1,15 +1,16 @@
 extends Node
 ## Screenshots der Werkbank im Archipel-Modus (braucht ein Fenster, nicht --headless):
-##   godot --path . --resolution 1280x720 res://tools/werkbank_shots.tscn --audio-driver Dummy -- --out=entwuerfe/handwerk [--lang=en] [--text=130] [--tag=720]
+##   godot --path . res://tools/werkbank_shots.tscn --audio-driver Dummy -- --out=entwuerfe/werkbank [--lang=en] [--text=130] [--tag=720] [--size=1280x720]
 
 const I18n = preload("res://scripts/core/i18n.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-var _out := "entwuerfe/handwerk"
+var _out := "entwuerfe/werkbank"
 var _lang := ""
 var _tag := ""
 var _text := 1.0
+var _size := Vector2i.ZERO
 var _main: Node
 
 
@@ -23,6 +24,9 @@ func _ready() -> void:
 			_tag = a.trim_prefix("--tag=")
 		elif a.begins_with("--text="):
 			_text = float(a.trim_prefix("--text=")) / 100.0
+		elif a.begins_with("--size="):
+			var wh := a.trim_prefix("--size=").split("x")
+			_size = Vector2i(int(wh[0]), int(wh[1]))
 	DirAccess.make_dir_recursive_absolute(_out)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -37,6 +41,10 @@ func _run() -> void:
 	add_child(_main)
 	if _lang != "":
 		I18n.apply(_lang)
+	if _size != Vector2i.ZERO:
+		get_window().mode = Window.MODE_WINDOWED
+		get_window().borderless = true
+		get_window().size = _size
 	await _frames(40)
 	UITheme.text_scale = _text
 	var seats := [
@@ -65,55 +73,41 @@ func _run() -> void:
 	screen._token += 1
 	screen.show_main()
 	await _frames(20)
-	screen.hud.move_action(1)
+	screen.bar.select("craft")
 	await _frames(6)
 	await _shot("01_aktionsleiste")
 	_press(&"accept")
 	await _frames(12)
 	await _shot("02_offen")
 	# Erste Ware: läuft gerade.
-	InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
-	InputRouter.released.emit(InputRouter.KEYBOARD, &"accept")
+	_press(&"accept")
+	await _wait(0.1)
+	await _shot("03_rohstoffe_fliegen")
 	await _wait(0.12)
-	await _shot("03_rohstoffe_wandern")
-	await _wait(0.16)
-	await _shot("04_werkzeug")
-	await _wait(0.16)
-	await _shot("05_ware_springt")
-	await _wait(0.4)
-	await _shot("06_danach")
+	await _shot("04_ware_springt")
+	await _wait(0.8)
+	await _shot("05_danach")
 	# Unmögliches: Wolle fehlt.
 	for i in 5:
 		if screen.workbench.focus == 2:
 			break
 		_press(&"right")
-	await _frames(6)
-	await _shot("07_gedimmt_mit_grund")
 	_press(&"accept")
-	await _wait(0.1)
-	await _shot("08_abgelehnt")
-	# Fürs Monument herstellen.
-	_press(&"x")
-	await _wait(1.2)
-	await _shot("09_fuers_monument")
+	await _wait(0.06)
+	await _shot("06_wolle_fehlt")
 	_press(&"y")
-	await _wait(0.3)
-	await _shot("10_rueckgaengig")
-	# Feste Werkstatt wählen.
-	_press(&"down")
-	_press(&"down")
-	await _frames(6)
-	await _shot("11_werkstatt_gewaehlt")
+	await _wait(0.6)
+	await _shot("07_rueckgaengig")
 	# Alles verbraucht.
 	for i in 12:
 		for r in 5:
 			screen.workbench.focus = r
 			_press(&"accept")
 	await _wait(0.8)
-	await _shot("12_keine_kraft")
+	await _shot("08_keine_marke_mehr")
 	_press(&"back")
 	await _frames(12)
-	await _shot("13_zurueck")
+	await _shot("09_zurueck")
 	print("FERTIG")
 	get_tree().quit()
 

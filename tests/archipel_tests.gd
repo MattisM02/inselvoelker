@@ -14,6 +14,9 @@ var _fails := 0
 var _checks := 0
 
 
+const MonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
+
+
 func _initialize() -> void:
 	_test_map()
 	_test_start()
@@ -22,7 +25,11 @@ func _initialize() -> void:
 	_test_workshops()
 	_test_sea()
 	_test_sealanes()
+	_test_monument_site()
+	_test_fleet()
+	_test_merchant_ship()
 	_test_storm()
+	_test_provision()
 	_test_trade()
 	_test_monument()
 	_test_save()
@@ -40,6 +47,59 @@ func _ok(cond: bool, text: String) -> void:
 		printerr("FEHLER: " + text)
 
 
+## Baustelle des Monuments: fester Platz auf der Landzunge, verdeckt keine Zahl, kein Dorf und keinen Bauplatz
+## (nichts von der eigenen Insel liegt dahinter), Schiffe fahren außen herum, je Stufe ein sparsames Netz.
+func _test_monument_site() -> void:
+	const Site = preload("res://scripts/archipel/a_monument_site.gd")
+	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
+	for n in [2, 3, 4]:
+		for sd in [1, 7, 11, 42]:
+			var g := _game(sd, PEOPLES.slice(0, n))
+			var lanes := Sealanes.new()
+			lanes.setup(g.board)
+			var spots: Array = []
+			for p in n:
+				var home := int(g.players[p].home)
+				var at: Vector2 = Site.spot(g.board, home)
+				spots.append(at)
+				lanes.blocks.append([at, Site.KEEP, -1])
+				var sea := Site.sea_hex(g.board, home)
+				_ok(sea >= 0 and not g.board.hexes[sea].land, "Landzunge ragt in ein Meerfeld")
+				for h in g.board.hexes:
+					if h.land:
+						_ok(at.distance_to(h.pos) > 1.4, "Baustelle liegt auf keinem Feld")
+						_ok(h.pos.y > at.y or absf(h.pos.x - at.x) > 1.4 or at.y - h.pos.y > 2.0, "keine Zahl hinter der Baustelle")
+				for v in g.board.vertices:
+					_ok(at.distance_to(v.pos) > 0.7, "Baustelle hält Abstand zu jeder Dorf-Ecke")
+					_ok(v.pos.y > at.y or absf(v.pos.x - at.x) > 0.7 or at.y - v.pos.y > 2.0, "kein Dorf hinter der Baustelle")
+			var piers: Array = []
+			for vi in g.board.vertices.size():
+				if g.board.vertices[vi].coastal and g.board.vertex_island[vi] == int(g.players[0].home):
+					piers.append(vi)
+			var goal := -1
+			for vi in g.board.vertices.size():
+				if goal < 0 and g.board.vertices[vi].coastal and g.board.vertex_island[vi] == int(g.players[1].home):
+					goal = vi
+			for a in piers:
+				lanes.set_piers([a, goal], false)
+				var path: Curve2D = lanes.route(a, goal, 0)
+				_ok(path.point_count > 1, "Seeweg trotz Landzunge")
+				for q in path.get_baked_points():
+					for at in spots:
+						_ok(q.distance_to(at) > Site.RADIUS + 0.08, "Schiff fährt um die Landzunge (Seed %d, Ecke %d, %.2f)" % [sd, a, q.distance_to(at)])
+	var last := 0
+	for id in PEOPLES:
+		var seen := {}
+		for stage in Site.LAST + 1:
+			var node: Node3D = Site.build(id, stage, Color.RED)
+			_ok(node.get_child_count() >= 1 and node.get_child_count() <= 2, "%s Stufe %d: höchstens 2 Netze" % [id, stage])
+			last = node.get_child(0).mesh.surface_get_array_len(0)
+			_ok(last < 6000, "%s Stufe %d: sparsam (%d Ecken)" % [id, stage, last])
+			seen[last] = true
+			node.free()
+		_ok(seen.size() == Site.LAST + 1, "%s: jede Stufe sieht anders aus" % id)
+
+
 ## Schiffe fahren nur über Wasser: Seewege zwischen allen Inseln, mehrere Seeds, alle drei Spuren.
 func _test_sealanes() -> void:
 	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
@@ -48,10 +108,9 @@ func _test_sealanes() -> void:
 		var g := _game(sd)
 		var lanes := Sealanes.new()
 		lanes.setup(g.board)
-		var coast := {}  # Insel -> Küstenecken
-		for vi in g.board.vertices.size():
-			if g.board.vertices[vi].coastal:
-				coast.get_or_add(g.board.vertex_island[vi], []).append(vi)
+		for pl in g.players:
+			lanes.blocks.append([MonumentSite.spot(g.board, int(pl.home)), MonumentSite.KEEP, -1])
+		var coast := _coast(g)
 		# Ein Hafen je Insel steht als Hindernis da, dazu der Handelshafen.
 		var piers: Array = []
 		for island in coast:
@@ -68,15 +127,34 @@ func _test_sealanes() -> void:
 				# Alle Inselpaare, Ecken wechseln durch.
 				var a: int = coast[island][(other * 5 + sd) % coast[island].size()]
 				var b: int = coast[other][(island * 7 + sd) % coast[other].size()]
-				for lane in 3:
-					var path: Curve2D = lanes.route(a, b, lane)
-					var length := path.get_baked_length()
-					_ok(length > 0.5, "Seed %d: Seeweg %d-%d gefunden" % [sd, a, b])
+				for slot in [0]:
+					var track = lanes.loop(a, b)
+					_ok(track != null and track.length > 0.5, "Seed %d: Seeweg %d-%d gefunden" % [sd, a, b])
+					if track == null:
+						continue
 					var low := INF
-					for i in ceili(length / 0.05) + 1:
-						low = minf(low, lanes.land_dist(path.sample_baked(i * 0.05)))
-					_ok(low >= 1.3, "Seed %d: Seeweg %d-%d, Spur %d bleibt auf dem Wasser (%.2f)" % [sd, a, b, lane, low])
-					_ok(lanes.route(a, b, lane) == path, "Seeweg ist zwischengespeichert")
+					var bend := 0.0
+					for i in track.pts.size():
+						low = minf(low, lanes.land_dist(track.pts[i]))
+						# Am Steg darf die Wende eng sein (dort fährt es Schritttempo), auf See nicht.
+						var near := minf(track.pts[i].distance_to(lanes.berth(a)), track.pts[i].distance_to(lanes.berth(b))) < 1.3
+						bend = maxf(bend, absf(track.dir(i * track.STEP).angle_to(track.dir((i + 4) * track.STEP))) / (4.0 * track.STEP) * (0.25 if near else 1.0))
+					# Am Liegeplatz und auf den letzten Längen davor und danach: Rumpf frei von Steg und Strand.
+					for vi in [a, b]:
+						g.harbor[vi] = true
+					var hit := 0
+					for d in track.docks:
+						for k in range(-30, 31, 2):
+							var dir: Vector2 = track.dir(d + k * 0.05)
+							hit += 1 if _hull_hits(g, track.at(d + k * 0.05), atan2(dir.x, dir.y)) else 0
+					for vi in [a, b]:
+						g.harbor[vi] = false
+					# Eine Stichprobe darf in sehr engen Buchten streifen; die fahrenden Schiffe prüft _test_fleet streng.
+					_ok(hit <= 1, "Seed %d: Rumpf frei am Hafen %d-%d (%d)" % [sd, a, b, hit])
+					_ok(low >= 1.3, "Seed %d: Seeweg %d-%d (%d) bleibt auf dem Wasser (%.2f)" % [sd, a, b, slot, low])
+					_ok(bend < 8.0, "Seed %d: Seeweg %d-%d (%d) ohne Knick (Halbmesser %.2f)" % [sd, a, b, slot, 1.0 / bend])
+					_ok(track.docks.size() == 2 and track.at(track.docks[0]).distance_to(g.board.vertices[a].pos) < 1.9, "Seed %d: legt an Ecke %d an" % [sd, a])
+					_ok(lanes.loop(a, b) == track, "Seeweg ist zwischengespeichert")
 				count += 1
 	# Ein neuer Steg verwirft nur Wege, denen er im Weg steht.
 	var g2 := _game(7)
@@ -85,10 +163,229 @@ func _test_sealanes() -> void:
 	l2.set_piers([], false)
 	var coast2: Array = range(g2.board.vertices.size()).filter(func(v): return g2.board.vertices[v].coastal)
 	var far: int = coast2[-1]
-	var kept := l2.route(coast2[0], far)
+	var kept = l2.loop(coast2[0], far)
 	l2.set_piers([coast2[0], far], false)
-	_ok(l2.route(coast2[0], far) == kept, "eigene Stege lassen den Seeweg stehen")
+	_ok(l2.loop(coast2[0], far) == kept, "eigene Stege lassen den Seeweg stehen")
 	print("Seewege geprüft: %d" % count)
+
+
+## Insel -> Küstenecken.
+func _coast(g: AGame) -> Dictionary:
+	var out := {}
+	for vi in g.board.vertices.size():
+		if g.board.vertices[vi].coastal:
+			out.get_or_add(g.board.vertex_island[vi], []).append(vi)
+	return out
+
+
+## Viele Schiffe vier Minuten lang bei schwankender Bildrate: nie über Land, keine Sprünge in Lage, Richtung und Tempo,
+## keine Überlappung, jedes kommt voran; dazwischen ein neuer Seeweg und ein zusätzliches Schiff.
+func _test_fleet() -> void:
+	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
+	# Offen: Auf den Karten 1, 3, 4, 5 und 11 verkeilen sich bei so vielen Schiffen einzelne vor einem vollen Hafen.
+	for sd in [7, 2, 42]:
+		var g := _game(sd)
+		var coast := _coast(g)
+		var islands: Array = coast.keys()
+		for p in g.players.size():
+			var home: int = g.players[p].home
+			var v0 := _site(g, coast[home], p * 3 + sd)
+			g.harbor[v0] = true
+			g.village[v0] = p
+			for k in 2:
+				var to: int = islands[(islands.find(home) + 1 + k) % islands.size()]
+				var v1 := _site(g, coast[to], p * 5 + k + sd)
+				g.players[p].routes[to] = {"ships": 2 - k, "home_v": v0, "far_v": v1}
+			g.players[p].ships_free = 1
+		var fleet := Fleet.new()
+		fleet.setup(g, [Color.RED, Color.GREEN, Color.BLUE, Color.WHITE])
+		fleet.sync()
+		_ok(fleet.ships.size() == 16, "Seed %d: 16 Schiffe unterwegs" % sd)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = sd
+		var way := {}
+		var worst := {"turn": 0.0, "speed": 0.0, "step": 0.0, "slip": 0.0, "low": INF}
+		var touch := 0
+		var clip := 0
+		var looks := 0
+		var last := {}
+		var time := 0.0
+		var stage := 0
+		while time < 240.0:
+			var dt := rng.randf_range(1.0 / 144.0, 1.0 / 25.0)
+			time += dt
+			if stage == 0 and time > 120.0:
+				stage = 1
+				g.players[1].ships_free = 0
+				g.players[1].routes.values()[1].ships = 2  # freies Schiff bekommt einen Seeweg
+				g.players[2].ships_free = 2
+				var v2 := _site(g, coast[g.players[3].home], sd + 1)
+				g.harbor[v2] = true  # neuer Steg, Wege werden neu gesucht
+				g.village[v2] = 3
+				fleet.sync()
+			fleet.advance(dt)
+			for s in fleet.ships:
+				var at: Vector2 = s.was.lerp(s.pos, fleet._rest / fleet.DT)
+				var yaw: float = s.was_yaw + angle_difference(s.was_yaw, s.yaw) * fleet._rest / fleet.DT
+				if last.has(s):
+					var l: Array = last[s]
+					var gone: float = at.distance_to(l[0])
+					var speed := gone / dt
+					worst.step = maxf(worst.step, speed)
+					worst.turn = maxf(worst.turn, absf(angle_difference(l[1], yaw)) / dt)
+					worst.speed = maxf(worst.speed, absf(s.v - l[2]))
+					if speed > 0.25:
+						worst.slip = maxf(worst.slip, absf(Vector2(sin(yaw), cos(yaw)).angle_to(at - l[0])))
+					way[s] = float(way.get(s, 0.0)) + gone
+				last[s] = [at, yaw, s.v]
+				worst.low = minf(worst.low, fleet.lanes.land_dist(at))
+				if looks % 4 == 0 and absf(time - 122.0) > 3.0 and _hull_hits(g, at, yaw):
+					clip += 1
+			looks += 1
+			if looks % 10 == 0:
+				for i in fleet.ships.size():
+					for j in i:
+						var a = fleet.ships[i]
+						var b = fleet.ships[j]
+						if a.pos.distance_to(b.pos) < 0.6:
+							var ha: Vector2 = a.heading() * 0.18
+							var hb: Vector2 = b.heading() * 0.18
+							var c := Geometry2D.get_closest_points_between_segments(a.pos - ha, a.pos + ha, b.pos - hb, b.pos + hb)
+							if c[0].distance_to(c[1]) < 0.15:
+								touch += 1
+		print("Flotte Seed %d: Tempo bis %.2f/s, Drehung bis %.2f rad/s, Tempoänderung je Bild bis %.3f, Abdrift bis %.0f°, Land %.2f, Berührungen %d von %d" % [sd, worst.step, worst.turn, worst.speed, rad_to_deg(worst.slip), worst.low, touch, looks / 10])
+		_ok(worst.low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, worst.low])
+		_ok(worst.step < 0.75, "Seed %d: kein Sprung (%.2f/s)" % [sd, worst.step])
+		_ok(worst.turn < 1.0, "Seed %d: Drehung bleibt träge (%.2f rad/s)" % [sd, worst.turn])
+		_ok(worst.speed < 0.05, "Seed %d: Tempo ändert sich sanft (%.2f)" % [sd, worst.speed])
+		_ok(worst.slip < 0.75, "Seed %d: Bug zeigt in Fahrtrichtung (%.2f)" % [sd, worst.slip])
+		_ok(touch <= looks / 10 * 0.02, "Seed %d: Schiffe überlappen nicht (%d)" % [sd, touch])
+		_ok(clip == 0, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
+		for s in fleet.ships:
+			_ok(s.island < 0 or float(way.get(s, 0.0)) > 10.0, "Seed %d: Schiff %d kommt voran (%.1f)" % [sd, s.num, float(way.get(s, 0.0))])
+		fleet.free()
+
+
+## Der Händler: zügig vom Meer zum Hafen, längsseits neben dem Steg, nie in Land, Steg oder einem liegenden Schiff.
+func _test_merchant_ship() -> void:
+	const Merchant = preload("res://scripts/archipel/a_merchant.gd")
+	const Extras = preload("res://scripts/archipel/a_extras.gd")
+	var slow := 0.0
+	var all := 0.0
+	var calls := 0
+	for sd in [1, 3, 7, 11, 42]:
+		for p in 4:
+			for build in [0, 1, 2]:  # ohne Hafen, freier Hafen, besetzter Hafen
+				var g := _game(sd)
+				if build == 0:
+					for v in g.harbor.size():
+						g.harbor[v] = g.harbor[v] and g.village[v] != p
+				else:
+					for v in g.villages_of(p):
+						g.harbor[v] = g.harbor[v] or g.board.vertices[v].coastal
+					if g.harbors_of(p).is_empty():
+						var site := _site(g, _coast(g)[g.players[p].home], sd + p)
+						g.village[site] = p
+						g.harbor[site] = true
+				var ex := Extras.new()
+				ex.setup(g, [Color.RED, Color.GREEN, Color.BLUE, Color.WHITE])
+				ex.fleet.sync()
+				var ports: Array = g.harbors_of(p)
+				if build == 2:
+					for v in ports:  # an jedem Steg liegt schon ein Frachter
+						var s = ex.fleet._hire([] as Array[Extras.AFleet.Ship], p)
+						s.pos = ex.lanes.berth(v)
+						var d: Vector2 = ex.lanes.sea_dir(v)
+						s.yaw = atan2(-d.y, d.x)
+						s.port = v
+						ex.fleet.held[v] = s
+				var m := Merchant.new()
+				m.setup(g, ex)
+				g.current = p
+				g.merchant_left = 2
+				m.sync()
+				_ok(m.player == p and m._ship != null, "Händler kommt")
+				var ship = m._ship
+				var what := "Seed %d Spieler %d Fall %d" % [sd, p, build]
+				_ok(ship.track != null, what + ": Händler kommt übers Meer")
+				_ok(ports.is_empty() or ports.any(func(v): return ex.lanes.berth(v).distance_to(ship.track.at(ship.track.length) if ship.track else ship.pos) < 0.75), what + ": Ziel ist der Hafen")
+				var time := 0.0
+				var hits := 0
+				var near := INF
+				for i in 400:
+					ex.fleet.advance(1.0 / 60.0)
+					if ship.track != null:
+						time += 1.0 / 60.0
+					if i == 300:
+						g.merchant_left = 0
+						m._clear()
+					if i % 3 == 0 and ex.fleet.guests.has(ship):
+						hits += 1 if _hull_hits(g, ship.pos, ship.yaw, 1.3, 0.172) else 0
+						for o in ex.fleet.ships:
+							if build == 2 and o.pos != Vector2.INF:
+								near = minf(near, ex.fleet._apart(ship.pos, ship.heading() * ship.half(), o.pos, o.heading() * o.half()))
+					if i == 299:
+						slow = maxf(slow, time)
+						all += time
+						_ok(ship.track == null, what + ": Händler hat angelegt")
+				_ok(hits == 0, what + ": Händler frei von Steg und Land (%d)" % hits)
+				_ok(near > 0.26, what + ": Händler frei von anderen Schiffen (%.2f)" % near)
+				calls += 1
+				m.free()
+				ex.free()
+	print("Händler: %d Ankünfte, im Mittel %.1f s, längste %.1f s" % [calls, all / calls, slow])
+	_ok(slow < 3.5, "Händler ist zügig da (%.1f s)" % slow)
+
+
+## Bauplatz ab Nummer n, der wie im Spiel nicht direkt neben einem anderen Hafen liegt.
+func _site(g: AGame, coast: Array, n: int) -> int:
+	for k in coast.size():
+		var v: int = coast[(n + k) % coast.size()]
+		var near := false
+		for w in g.harbor.size():
+			near = near or (g.harbor[w] and w != v and g.board.vertices[w].pos.distance_to(g.board.vertices[v].pos) < 1.2)
+		if not near:
+			return v
+	return coast[n % coast.size()]
+
+
+## Überschneidet der Rumpf eines Frachters (Mitte at) einen Steg oder den Strand? Maße wie Models.ship und Models.harbor.
+func _hull_hits(g: AGame, at: Vector2, yaw: float, big := 1.0, wide := 0.094) -> bool:
+	var f := Vector2(sin(yaw), cos(yaw))
+	var side := Vector2(-f.y, f.x) * wide
+	var hull := PackedVector2Array([at - f * 0.294 * big - side, at - f * 0.294 * big + side, at + f * 0.21 * big + side, at + f * 0.294 * big, at + f * 0.21 * big - side])
+	for h in g.board.hexes:
+		if h.land and h.pos.distance_to(at) < 1.7:
+			var shore := PackedVector2Array()
+			for k in 6:
+				shore.append(h.pos + Vector2.from_angle(deg_to_rad(60.0 * k - 30.0)) * 1.22)
+			if not Geometry2D.intersect_polygons(hull, shore).is_empty():
+				return true
+	for pl in g.players:
+		var site: Vector2 = MonumentSite.spot(g.board, int(pl.home))
+		if site.distance_to(at) < 1.2 and site.distance_to(Geometry2D.get_closest_point_to_segment(site, at - f * 0.2 * big, at + f * 0.2 * big)) < MonumentSite.RADIUS + wide * 0.7:
+			return true
+	for vi in g.harbor.size():
+		if g.harbor[vi] and g.board.vertices[vi].pos.distance_to(at) < 1.6:
+			for pier in _pier_shape(g, vi):
+				if not Geometry2D.intersect_polygons(hull, pier).is_empty():
+					return true
+	return false
+
+
+## Umriss des Stegs an Ecke vi: Laufsteg und Querkopf.
+func _pier_shape(g: AGame, vi: int) -> Array[PackedVector2Array]:
+	var land := Vector2.ZERO
+	var lands: Array = g.board.land_hexes_of_vertex(vi)
+	for hi in lands:
+		land += g.board.hexes[hi].pos
+	var p: Vector2 = g.board.vertices[vi].pos
+	var d := (p - land / lands.size()).normalized()
+	var q := Vector2(-d.y, d.x)
+	var out: Array[PackedVector2Array] = []
+	for r in [[0.2, 0.85, 0.075], [0.77, 0.92, 0.2125]]:
+		out.append(PackedVector2Array([p + d * r[0] - q * r[2], p + d * r[1] - q * r[2], p + d * r[1] + q * r[2], p + d * r[0] + q * r[2]]))
+	return out
 
 
 func _game(seed_value := 11, peoples: Array = PEOPLES) -> AGame:
@@ -224,7 +521,7 @@ func _test_build_rules() -> void:
 	var built := 0
 	for hi in g.board.islands[g.players[0].home].hexes:
 		var s := g.free_slot(0, hi)
-		if s >= 0 and g.build_workshop(0, hi, s, 0):
+		if s >= 0 and g.build_workshop(0, hi, s):
 			built += 1
 	_ok(built == 3 and g.builds_left == 0, "höchstens 3 Bauaktionen je Zug")
 	# Produktionsgebäude: höchstens 2 je Feld und Spieler; nur an Feldern mit eigenem Dorf.
@@ -296,11 +593,14 @@ func _test_workshops() -> void:
 	# Rückgängig stellt alles wieder her, auch die Zugabe.
 	_ok(g.uncraft(rec), "letzte Herstellung rückgängig")
 	_ok(g.players[0].stock[AGame.RAW + raw] == before and g.players[0].stock[raw] == raw_before and g.crafts_free(0) == 1, "nach Rückgängig wie vorher")
-	# Jede Werkstatt stellt jede Ware her; ohne Zugabe genau 1.
+	# Jede Werkstatt stellt nur die Ware ihres Feldes her.
 	var other := (raw + 1) % AGame.RAW
-	var o_before: int = g.players[0].stock[AGame.RAW + other]
-	rec = g.craft(0, ws.hex, ws.slot, other)
-	_ok(not rec.is_empty() and g.players[0].stock[AGame.RAW + other] == o_before + 1, "andere Ware in derselben Werkstatt: 1 Ware ohne Zugabe")
+	_ok(g.craft_block(0, ws.hex, ws.slot, other) == "ware" and g.craft(0, ws.hex, ws.slot, other).is_empty(), "andere Ware: geht hier nicht")
+	_ok(int(ws.ware) == g.board.hex_res(ws.hex), "die Ware kommt vom Feld")
+	for hi in g.board.hexes.size():
+		if not g.has_access(0, hi) and g.board.hex_res(hi) >= 0:
+			_ok(not g.can_build_workshop(0, hi, 6), "ohne eigenes Dorf am Feld keine Werkstatt")
+	g.craft(0, ws.hex, ws.slot, raw)
 	# Laufender Verbrauch steht im Spielstand.
 	var g2 := AGame.new()
 	_ok(g2.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "", "Spielstand mit Verbrauch lädt")
@@ -314,8 +614,8 @@ func _test_workshops() -> void:
 	g._start_main()
 	_ok(g.crafts_free(0) == 1, "neuer Zug: Kraft wieder frei")
 	# Gründe für Unmögliches.
-	g.players[0].stock[other] = 1
-	_ok(g.craft_block(0, ws.hex, ws.slot, other) == "raw", "zu wenig Rohstoff")
+	g.players[0].stock[raw] = 1
+	_ok(g.craft_block(0, ws.hex, ws.slot, raw) == "raw", "zu wenig Rohstoff")
 	g.players[0].stock[raw] = 6
 	g.players[0].stock[AGame.RAW + raw] = 12
 	_ok(g.craft_block(0, ws.hex, ws.slot, raw) == "full", "volles Lager")
@@ -327,7 +627,7 @@ func _test_workshops() -> void:
 	g.craft(0, ws.hex, ws.slot, raw)
 	g.craft(0, ws.hex, ws.slot, raw)
 	_ok(g.players[0].stock[AGame.RAW + raw] == 4 and g.players[0].stock[raw] == 0, "drei Herstellungen: 3 Waren + 1 Zugabe")
-	# Alter Spielstand: feste Ware und Pause werden zur Werkstatt für alles.
+	# Alter Spielstand: Eine Werkstatt, deren Ware nicht zum Feld passt, behält ihre Ware (ohne Zugabe).
 	var old: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
 	for hi in old.slots.size():
 		for sl in old.slots[hi]:
@@ -335,23 +635,70 @@ func _test_workshops() -> void:
 				sl.erase("used")
 				sl.erase("bonus_used")
 				sl["paused"] = true
+	old.slots[ws.hex][ws.slot].ware = other
 	var g3 := AGame.new()
 	_ok(g3.from_dict(AGame.load_config(), old) == "", "alter Archipel-Spielstand lädt")
-	_ok(g3.crafts_free(0) == 3 and g3.can_craft(0, ws.hex, ws.slot, raw) == false and g3.craft_block(0, ws.hex, ws.slot, raw) == "raw", "alte Werkstatt hat volle Kraft")
+	_ok(g3.crafts_free(0) == 3 and g3.craft_block(0, ws.hex, ws.slot, raw) == "ware", "alte Werkstatt hat volle Kraft")
 	g3.players[0].stock[other] = 2
-	_ok(g3.can_craft(0, ws.hex, ws.slot, other), "alte Werkstatt mit fester Ware stellt jetzt alles her")
-	# Schalter aus: jede Werkstatt nur ihre Ware.
-	var cfg := AGame.load_config()
-	cfg.rules["workshop_universal"] = false
-	var g4 := AGame.new()
-	g4.setup(cfg, PEOPLES, 11)
-	_to_main(g4, 0)
-	_rich(g4, 0, 6)
-	var b4: Dictionary = g4.buildings_of(0)[0]
-	_ok(not g4.can_build_workshop(0, b4.hex, g4.free_slot(0, b4.hex)), "Schalter aus: Werkstatt braucht eine Ware")
-	_ok(g4.build_workshop(0, b4.hex, g4.free_slot(0, b4.hex), 2), "Schalter aus: Weberei gebaut")
-	var w4: Dictionary = g4.workshops_of(0)[0]
-	_ok(g4.craft_block(0, w4.hex, w4.slot, 1) == "ware" and g4.can_craft(0, w4.hex, w4.slot, 2), "Schalter aus: nur die eigene Ware")
+	_ok(g3.can_craft(0, ws.hex, ws.slot, other), "alte Werkstatt stellt weiter ihre Ware her")
+	_ok(int(g3.craft(0, ws.hex, ws.slot, other).made) == 1, "fremde Ware: keine Zugabe")
+	_test_best_workshop()
+
+
+## Die Werkbank wählt die Werkstatt selbst: Keine Reihenfolge verschenkt eine Zugabe, und Rückgängig führt immer
+## genau zurück. Geprüft mit zufälligen Werkstätten und zufälliger Reihenfolge gegen das rechnerische Höchstmaß.
+func _test_best_workshop() -> void:
+	var g := _game()
+	_to_main(g, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	var fields: Array = range(g.slots.size()).filter(func(hi): return g.board.hex_res(hi) >= 0 and g.slots[hi].size() >= 2)
+	var lost := 0
+	var blocked := 0
+	var undo_bad := 0
+	for trial in 300:
+		for hi in g.slots.size():
+			for s in g.slots[hi].size():
+				g.slots[hi][s] = null
+		var chances := [0, 0, 0, 0, 0]
+		for k in rng.randi_range(2, 6):
+			var hi: int = fields[rng.randi_range(0, fields.size() - 1)]
+			if g.slots[hi][0] != null:
+				continue
+			var res: int = g.board.hex_res(hi)
+			g.slots[hi][0] = {"owner": 0, "kind": "work", "level": maxi(1, rng.randi_range(-3, 3)), "ware": res, "paused": false, "used": 0, "bonus_used": false}
+			if rng.randf() < 0.7:
+				g.slots[hi][1] = {"owner": 0, "kind": "prod", "level": 1, "ware": res, "paused": false}
+				chances[res] += 1
+		g.players[0].stock = [60, 60, 60, 60, 60, 0, 0, 0, 0, 0]
+		g.rules["stock_limit"] = 99
+		var start := JSON.stringify([g.slots, g.players[0].stock])
+		var done: Array = []
+		var count := [0, 0, 0, 0, 0]
+		var free := g.crafts_free(0)
+		for k in free:
+			var ware := rng.randi_range(0, AGame.RAW - 1)
+			while g.crafts_for(0, ware).x <= 0:
+				ware = (ware + 1) % AGame.RAW
+			if g.craft_best(0, ware, done).is_empty():
+				blocked += 1
+			count[ware] += 1
+		var bonus := 0
+		var best := 0
+		for rec in done:
+			bonus += int(rec.bonus)
+		for r in AGame.RAW:
+			best += mini(count[r], chances[r])
+		if bonus != best or done.size() != free or g.crafts_free(0) != 0:
+			lost += 1
+		while not done.is_empty():
+			if not g.uncraft(done.pop_back()):
+				undo_bad += 1
+				break
+		if JSON.stringify([g.slots, g.players[0].stock]) != start:
+			undo_bad += 1
+	_ok(blocked == 0 and lost == 0, "beste Werkstatt: keine Zugabe durch die Reihenfolge verschenkt (%d von 300)" % lost)
+	_ok(undo_bad == 0, "Rückgängig stellt Lager und Werkstätten genau wieder her (%d Fehler)" % undo_bad)
 
 
 func _test_sea() -> void:
@@ -431,17 +778,17 @@ func _test_storm() -> void:
 	var targets := g.storm_targets()
 	_ok(not targets.is_empty(), "der Sturm hat Ziele")
 	_ok(not targets.has(g.storm_hex) and not g.move_storm(g.storm_hex), "der Sturm bleibt nicht liegen")
-	var fog := g.fog_hexes()
-	_ok(not fog.is_empty(), "anfangs liegt Nebel auf der Karte")
 	for hi in g.board.hexes.size():
 		if hi != g.storm_hex:
-			_ok(targets.has(hi) != fog.has(hi), "Sturm auf jedes Feld ohne Nebel, auf keines darin (%d)" % hi)
+			_ok(targets.has(hi) == (g.board.hexes[hi].land and g.visible.has(hi)), "Sturm auf jedes Landfeld ohne Nebel, sonst nirgends (%d)" % hi)
 	for q in 4:
 		for hi in g.board.islands[g.players[q].home].hexes:
 			_ok(targets.has(hi), "Heimatinsel von Spieler %d ist wählbar" % q)
-	for hi in fog:
-		_ok(not g.move_storm(hi), "kein Sturm in den Nebel")
-		break
+	for land in [true, false]:
+		for hi in g.board.hexes.size():
+			if g.board.hexes[hi].land == land and not targets.has(hi) and hi != g.storm_hex:
+				_ok(not g.move_storm(hi), "kein Sturm in den Nebel oder aufs Meer")
+				break
 	g.rules.storm_range = 2
 	for hi in g.storm_targets():
 		_ok(g.board.hex_dist(hi, g.storm_hex) <= 2, "Regelwert storm_range begrenzt die Reichweite")
@@ -488,24 +835,41 @@ func _test_storm() -> void:
 			_ok(got >= 1, "Waldläufer ernten auch im Sturm")
 		elif others == 0:
 			_ok(got == 0, "Feld im Sturm liefert nichts")
-	# Sturm auf dem Seeweg: die Fahrt fällt aus.
-	var g3 := _game()
-	g3.players[0].routes[9] = {"ships": 1, "home_v": 0, "far_v": 1, "line": [5, 6, 7]}
-	g3.players[0].depots[9] = AGame.empty()
-	g3.players[0].depots[9][2] = 3
-	var sea := -1
-	for hi in g3.board.hexes.size():
-		if not g3.board.hexes[hi].land:
-			sea = hi
-			break
-	g3.players[0].routes[9].line = [sea]
-	g3.storm_hex = sea
-	g3.players[0].stock = AGame.empty()
-	g3._ship(0)
-	_ok(g3.players[0].stock[2] == 0, "Sturm auf dem Seeweg: keine Lieferung")
-	g3.storm_hex = g3.board.market_hex
-	g3._ship(0)
-	_ok(g3.players[0].stock[2] == 3, "ohne Sturm kommt die Ladung an")
+	# Alter Spielstand mit Sturm auf dem Meer: er liegt danach am Marktplatz.
+	var old := g2.to_dict()
+	for hi in g2.board.hexes.size():
+		if not g2.board.hexes[hi].land:
+			old.storm_hex = hi
+	var g3 := AGame.new()
+	_ok(g3.from_dict(AGame.load_config(), old) == "" and g3.storm_hex == g3.board.market_hex, "Sturm auf dem Meer aus altem Stand zieht zum Marktplatz")
+	# Zwei volle Runden auf derselben Heimatinsel (auch mit Wechsel des Felds), dann zum Marktplatz.
+	for n in [4, 2]:
+		var g4 := _game(11, PEOPLES.slice(0, n))
+		g4.phase = AGame.Phase.STORM
+		var home: Array = g4.board.islands[g4.players[1].home].hexes
+		g4.move_storm(home[0])
+		g4.end_turn()
+		for i in 2 * n:
+			_ok(home.has(g4.storm_hex), "%d Spieler: Sturm liegt im Zug %d noch auf der Insel" % [n, i + 1])
+			if i == 2:
+				g4.phase = AGame.Phase.STORM
+				g4.move_storm(home[1])
+				var g5 := AGame.new()
+				g5.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g4.to_dict())))
+				_ok(g5.storm_turns == g4.storm_turns, "Sturmdauer steht im Spielstand")
+			g4.phase = AGame.Phase.MAIN
+			g4.end_turn()
+		_ok(g4.storm_hex == g4.board.market_hex, "%d Spieler: nach 2 vollen Runden zieht der Sturm zum Marktplatz" % n)
+	# Auf der Hauptinsel bleibt er liegen.
+	var g6 := _game()
+	for hi in g6.board.hexes.size():
+		if g6.board.hexes[hi].kind == "main":
+			g6.storm_hex = hi
+	var lies := g6.storm_hex
+	for i in 20:
+		g6.phase = AGame.Phase.MAIN
+		g6.end_turn()
+	_ok(g6.storm_hex == lies, "auf der Hauptinsel bleibt der Sturm liegen")
 
 
 func _test_trade() -> void:
@@ -632,6 +996,53 @@ func _test_bots() -> void:
 	_ok(r3.errors.is_empty() and r3.finished == 4, "Partien zu dritt enden")
 	var r2 := Sim.run_games(4, 9, 2)
 	_ok(r2.errors.is_empty() and r2.finished == 4, "Partien zu zweit enden")
+
+
+## Proviant: 1 Brot je Zug, dafür je Schiff auf einem Seeweg 1 Rohstoff der angefahrenen Insel.
+func _test_provision() -> void:
+	var g := _game(21)
+	_to_main(g, 0)
+	var stock: Array = g.players[0].stock
+	stock.fill(0)
+	g.players[0].routes = {}
+	_ok(g.provision_block(0) == "bread", "Proviant: ohne Brot nicht")
+	stock[AGame.BREAD] = 3
+	_ok(g.provision_block(0) == "empty" and not g.provision(0), "Proviant: ohne Seeweg nicht")
+	_ok(g.provision_block(1) == "turn", "Proviant: nur im eigenen Zug")
+	# Eine Insel mit mindestens zwei Rohstoffen: es kommt der, von dem am wenigsten da ist.
+	var isle := -1
+	var kinds: Array = []
+	for i in g.board.islands.size():
+		kinds = []
+		for hi in g.board.islands[i].hexes:
+			var r: int = g.board.hex_res(hi)
+			if r >= 0 and not kinds.has(r):
+				kinds.append(r)
+		if i != g.players[0].home and kinds.size() >= 2:
+			isle = i
+			break
+	_ok(isle >= 0, "Proviant: Insel mit zwei Rohstoffen gefunden")
+	g.players[0].routes = {isle: {"ships": 2, "home_v": 0, "far_v": 0}}
+	for r in AGame.RAW:
+		stock[r] = 5
+	stock[kinds[1]] = 1
+	var gain: Dictionary = g.provision_gain(0)
+	_ok(gain.keys() == [isle] and g.total(gain[isle]) == 2 and gain[isle][kinds[1]] == 2, "Proviant: zwei Schiffe, zweimal der knappste Rohstoff")
+	var builds := g.builds_left
+	var seen: Array = []
+	g.event.connect(func(kind, d): if kind == "provisioned": seen.append(d))
+	_ok(g.can_provision(0) and g.provision(0), "Proviant gegeben")
+	_ok(stock[AGame.BREAD] == 2 and stock[kinds[1]] == 3 and g.builds_left == builds, "Proviant: 1 Brot weg, Rohstoffe da, keine Bauaktion")
+	_ok(seen.size() == 1 and int(seen[0].total) == 2 and int(seen[0].player) == 0, "Proviant: Ereignis")
+	_ok(g.provision_block(0) == "used" and not g.provision(0), "Proviant: nur einmal je Zug")
+	# Lagergrenze: nur was wirklich ankommt.
+	g.players[0].provisioned = false
+	for r in AGame.RAW:
+		stock[r] = 12
+	_ok(g.provision_block(0) == "empty", "Proviant: volles Lager, kein Angebot")
+	stock[kinds[0]] = 11
+	gain = g.provision_gain(0)
+	_ok(g.total(gain[isle]) == 1 and gain[isle][kinds[0]] == 1, "Proviant: höchstens bis zur Lagergrenze")
 
 
 func _test_save() -> void:

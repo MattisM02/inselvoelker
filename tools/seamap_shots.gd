@@ -50,15 +50,15 @@ func _run() -> void:
 			g.harbor[vi] = true
 	g._reveal(0, g.harbors_of(0)[0], false)
 	pl.ships_free = 2
-	pl.stock = [6, 4, 3, 5, 2, 2, 0, 1, 0, 0]
+	pl.stock = [6, 4, 3, 5, 2, 4, 0, 1, 0, 0]
 	g._start_main()
+	_screen.hud.base.hide_dice_call()
 	_screen.show_main()
 	await _wait(2.2)
 	await _shot("0_vorher")
-	_screen.builder._last = "ships"
-	_screen.builder.open()
+	_screen.bar.select("ships")
 	await _wait(0.8)
-	await _shot("1_bauliste")
+	await _shot("1_leiste")
 	_press(&"accept")
 	if not _film:
 		await _wait(0.3)
@@ -92,17 +92,20 @@ func _run() -> void:
 	_press(&"accept")
 	await _wait(4.5)
 	await _shot("7_zwei_seewege")
-	# Sturm auf einem Seeweg, nichts mehr möglich.
-	for island in pl.routes:
-		for hi in pl.routes[island].line:
-			if not g.board.hexes[hi].land:
-				g.storm_hex = hi
+	pl.stock[AGame.BREAD] = 2
+	_screen._refresh()
+	await _wait(0.6)
+	await _shot("7b_proviant_moeglich")
+	_press(&"y")
+	await _wait(5.0)
+	await _shot("proviant")
+	# Nichts mehr möglich.
 	pl.ships_free = 0
 	pl.stock = [1, 0, 0, 2, 0, 1, 0, 0, 0, 0]
 	_screen._refresh()
 	_screen.seamap.rebuild()
 	await _wait(1.2)
-	await _shot("8_sturm_nichts_moeglich")
+	await _shot("8_nichts_moeglich")
 	_press(&"back")
 	await _wait(1.2)
 	_press(&"back")

@@ -6,6 +6,7 @@ extends RefCounted
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
 var board: HexBoard
 var roads := {}
@@ -13,6 +14,8 @@ var buildings := {}
 var storm_hex := -1
 var players: Array = []
 var winner := -1
+## Monument-Stufen je Spieler: der Siegfortschritt, nach dem die Siegtafel ordnet (total_vp).
+var stages: Array = []
 var cfg := {}
 var _shown := {}
 
@@ -49,6 +52,7 @@ func refresh(g: AGame) -> bool:
 		if g.village[vi] >= 0:
 			buildings[vi] = {"player": g.village[vi], "city": false}
 	storm_hex = g.storm_hex
+	stages = g.players.map(func(pl): return int(pl.monument))
 	winner = g.winner
 	var changed := board == null
 	for hi in g.board.hexes.size():
@@ -60,6 +64,10 @@ func refresh(g: AGame) -> bool:
 	return changed
 
 
+func total_vp(i: int) -> int:
+	return int(stages[i]) if i >= 0 and i < stages.size() else 0
+
+
 func _rebuild_board(g: AGame) -> void:
 	board = HexBoard.new()
 	board.radius = g.board.radius
@@ -67,6 +75,8 @@ func _rebuild_board(g: AGame) -> void:
 	board.vertices = g.board.vertices
 	board.edges = g.board.edges
 	board.harbors = []
+	for pl in g.players:
+		board.no_deco.append(AMonumentSite.sea_hex(g.board, int(pl.home)))
 	# Der Handelshafen der Hauptinsel erscheint mit Steg und Schild wie im klassischen Spiel, sobald sein Ufer aufgedeckt ist.
 	if g.port_visible():
 		board.harbors.append(g.board.trade_port)

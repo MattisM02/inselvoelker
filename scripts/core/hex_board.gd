@@ -18,6 +18,8 @@ var vertices: Array = []
 var edges: Array = []
 ## Häfen: {resource (-1 = beliebig), rate, edge, vertices, sea_hex}
 var harbors: Array = []
+## Meerfelder, auf die keine Deko (Leuchtturm, Boote) kommt; im Archipel die Landzungen der Monumente.
+var no_deco: Array[int] = []
 ## Startfeld des Sturms: eine zufällige Wüste (-1, wenn es keine gibt).
 var desert_hex := -1
 var desert_hexes: Array[int] = []

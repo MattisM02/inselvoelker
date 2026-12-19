@@ -6,6 +6,7 @@ extends "res://scripts/ui/hud.gd"
 ## Völker), a der Regelkern.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const Fx = preload("res://scripts/view/fx.gd")
 
 ## Breite links wie Hud.LEFT_UI, dazu die Spalte der Waren.
 const LEFT_UI_ARCHIPEL := LEFT_UI + 2.0 + 47.0
@@ -14,13 +15,55 @@ var a: AGame
 ## Bilder der fünf Waren für die zweite Spalte (setzt a_hud.gd).
 var ware_icons: Array = []
 var _ware_strips: Array = []
+## Großes Ereignis-Band wie im klassischen Spiel (dort fx.gd): Sturm, Monument-Stufe.
+var _banner: EventRibbon
+var _banner_y := 0.3
 
 
 func _ready() -> void:
 	super._ready()
 	# Hand und Aktionsleiste des klassischen Spiels gibt es hier nicht (eigene Leiste in a_hud.gd).
 	_hand_panel.visible = false
-	_log_panel.visible = false
+	_banner = EventRibbon.new()
+	_banner.name = "EventBanner"
+	add_child(_banner)
+	# Bänder liegen über den Fenstern des Archipel-HUD (die hängen neben, nicht in diesem Knoten).
+	for ribbon in [_toast, _cue, _banner]:
+		ribbon.z_index = 5
+	# Abdeckbild (Siegtafel) über allem, auch über der Leiste des Archipel-HUD.
+	_overlay.z_index = 20
+	for c in [_roll_sum, _dice_call]:
+		c.z_index = 4
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _banner.step(delta):
+		_place_banner()
+
+
+## Großes Band in der oberen Bildmitte: title im Stoff, text auf der Holzleiste; Wappen von player oder symbol im
+## Medaillon. Zeiten und Lage wie fx._show_banner.
+func banner(title: String, text: String, color: Color, symbol := "", player := -1, hold := Fx.BANNER_HOLD_LONG, y := 0.3) -> void:
+	_banner_y = y
+	_banner.reduced = reduced_motion()
+	_banner.accent = color
+	_banner.emblem = Crest.texture(_game.players[player].people_id) if _game != null and player >= 0 and player < _game.players.size() else null
+	_banner.emblem_symbol = symbol if _banner.emblem == null else ""
+	_banner.small = false
+	_banner.title = title
+	_banner.text = text
+	_banner.play(hold, Fx.BANNER_IN, Fx.BANNER_OUT)
+	_place_banner()
+
+
+func banner_title() -> String:
+	return _banner.title if _banner.playing() else ""
+
+
+func _place_banner() -> void:
+	var vp := _vp_size()
+	_banner.place_center(Vector2(vp.x * 0.5, vp.y * _banner_y), vp)
 
 
 func _active_of(_g) -> int:
@@ -54,6 +97,32 @@ func _tile_body(tile: Control, _g, p) -> void:
 		tile.add_child(marks)
 
 
+## Siegtafel des klassischen Spiels (victory_board.gd) im Abdeckbild: Porträt, Überschrift, Tabelle, Würfel-Statistik
+## und die Knöpfe nebeneinander. Spalten: Dörfer, Schiffe, Seewege, Monument-Stufen. winner < 0: Unentschieden.
+## stats = {rolls, gained}; choices = Knopf-Kennungen. Liefert die Tafel (handle/hover/chosen).
+func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choices: Array) -> Control:
+	var lost := winner >= 0 and not humans.is_empty() and not winner in humans
+	var sub := ""
+	if winner < 0:
+		show_overlay("Unentschieden", "", "", Color.WHITE, "", false)
+	else:
+		var w = _game.players[winner]
+		var won := tr("%s gewinnt!") % w.display_name()
+		show_overlay("Niederlage" if lost else won, "", "", w.color(), w.people_id, false)
+		_overlay_medallion.custom_minimum_size = Vector2(72, 72)
+		sub = won if lost else ""
+		if lost:
+			_overlay_title.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	var board = VictoryBoard.new()
+	board.columns = ["Dörfer", "Schiffe", "Seewege", "Monument"]
+	board.keys = ["villages", "ships", "routes", "total"]
+	board.setup(_game, winner, func(p: int) -> Dictionary:
+		return {"villages": a.village.count(p), "ships": a.ship_count(p), "routes": a.players[p].routes.size(), "total": int(a.players[p].monument)},
+		stats, {"humans": humans, "choices": choices, "subtitle": sub})
+	_overlay_extra.add_child(board)
+	return board
+
+
 ## Rohstoffe 0–4 aus dem Lager (im Archipel immer offen).
 func shown_res(i: int) -> Array:
 	return (a.players[i].stock as Array).slice(0, AGame.RAW) if a != null and i >= 0 and i < a.players.size() else Res.empty()
@@ -83,3 +152,9 @@ func good_anchor(i: int, good: int) -> Vector2:
 		return res_anchor(i, clampi(good, 0, AGame.RAW - 1))
 	var strip: Control = _ware_strips[i]
 	return strip.get_global_transform_with_canvas() * strip.coin_center(good - AGame.RAW)
+
+
+## Bezugspunkt der Ertragsschilder von Spieler i: rechts neben der Spalte seiner Waren.
+func gain_anchor(i: int) -> Vector2:
+	var strip: Control = _ware_strips[i]
+	return strip.position + Vector2(ResStrip.SIZE.x + 8.0, ResStrip.SIZE.y * 0.5)

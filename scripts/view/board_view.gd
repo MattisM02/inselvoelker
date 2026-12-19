@@ -25,6 +25,9 @@ const MODEL_DIR := "res://assets/models/"
 
 const TILE_H := 0.22  # Oberkante Landfeld
 const SEA_H := 0.1  # Oberkante Meerfeld
+## Höhe und Takt der Wellen (Meer, Schiffe und Boote rechnen damit).
+const WAVE_H := 0.07
+const WAVE_PERIOD := 5.0
 const TILE_SCALE := 0.96  # Fuge 0,04 E zwischen den Feldern
 ## Geländeprofil je Landschaft (designkonzept_v2, Abschnitt 2): höchste Erhebung über der flachen Randzone.
 ## Reihenfolge Acker < Wüste < Weide < Wald < Hügel < Gebirge. Jedes Feld wölbt sich sanft wie ein flacher
@@ -183,6 +186,7 @@ var _throw_hits := [0, 0]
 var _dice_center_px := Vector2.INF
 ## Umgebungsuhr: läuft mit _calm (halb so schnell bei Eingaben, steht bei 0) – ohne Phasensprung.
 var _ambient := 0.0
+var _flow := 1.0
 var _mat_cache := {}
 ## Würfelplatz (fit_camera setzt ihn ins freie Bild); INF = Standardplatz neben dem Brett.
 var _dice_anchor := Vector3.INF
@@ -1109,7 +1113,9 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3
 
 func _process(delta: float) -> void:
 	_time += delta
-	_ambient += delta * _calm
+	# Tempowechsel gleitet, damit Schiffe und Wellen nicht ruckartig langsamer werden; Stillstand gilt sofort.
+	_flow = 0.0 if _calm <= 0.0 else move_toward(_flow, _calm, delta)
+	_ambient += delta * _flow
 	if _mat_cache.has("smoke"):
 		_mat_cache["smoke"].set_shader_parameter("clock", _ambient)
 	if stick_vector.is_valid():
@@ -1141,14 +1147,37 @@ func _animate_life() -> void:
 	for b in _boats:
 		var bn: Node3D = b[0]
 		var ph: float = b[1]
-		bn.rotation.z = sin(t * 1.6 + ph) * 0.08 * _calm
-		bn.rotation.x = sin(t * 1.1 + ph * 2.0) * 0.04 * _calm
-		bn.position.y = SEA_H + sin(t * 1.3 + ph) * 0.015 * _calm
+		# Vor Anker auf denselben Wellen wie das Wasser, dazu ein kleines eigenes Schaukeln.
+		var w := sea_wave(Vector2(bn.position.x, bn.position.z))
+		var side := Vector3(w.y, 0, w.z) * bn.basis.orthonormalized()
+		bn.rotation.z = side.x + sin(t * 1.6 + ph) * 0.05 * _flow
+		bn.rotation.x = -side.z + sin(t * 1.1 + ph * 2.0) * 0.03 * _flow
+		bn.position.y = SEA_H - 0.01 + w.x
 	if _sea_life != null:
 		_sea_life.animate(t, _calm)
 	if _sea_mat != null:
 		# Wellen und Brandung laufen mit der Umgebungsuhr: ohne Sprung beim Tempowechsel, Stillstand bei „Bewegung reduzieren“.
 		_sea_mat.set_shader_parameter("clock", t)
+
+
+## Welle an der Stelle p: Höhe über dem ruhigen Wasser (SEA_H - 0.01) und Gefälle in x und z; wie sea_waves.gdshaderinc.
+func sea_wave(p: Vector2) -> Vector3:
+	var t := _ambient * 6.2831 / WAVE_PERIOD
+	var a := p.x * 1.22 + p.y * 0.71 + t
+	var b := p.x * -0.83 + p.y * 1.49 + t * 0.8
+	var c := p.x * 1.93 + p.y * -1.37 + t * 1.3
+	var d := p.x * 0.37 + p.y * 0.52 - t * 0.55
+	var ca := cos(a)
+	var cb := cos(b)
+	var cc := cos(c) * 0.7
+	var cd := cos(d) * 0.6
+	return Vector3(sin(a) + sin(b) + 0.7 * sin(c) + 0.6 * sin(d), 1.22 * ca - 0.83 * cb + 1.93 * cc + 0.37 * cd,
+		0.71 * ca + 1.49 * cb - 1.37 * cc + 0.52 * cd) * 0.36 * WAVE_H
+
+
+## Uhr der Wellen (für das Kielwasser der Schiffe).
+func sea_clock() -> float:
+	return _ambient
 
 
 ## Stärke aller Umgebungsbewegung: 1 normal, 0,5 während einer Eingabe, 0 = „Bewegung reduzieren“
@@ -1334,6 +1363,11 @@ static func _bush_mesh() -> ArrayMesh:
 
 
 ## Möwen, Fische und Segelboot rund um die Insel; Abstände ab der äußersten Wasserlinie.
+## Fürs Ohr: das fahrende Segelboot vor der Insel (ship_sounds.gd).
+func sail_voices() -> Array:
+	return [["sail", _sea_life.boat_at(), 0.5 * _flow]] if _sea_life != null and _flow > 0.0 else []
+
+
 func _build_sea_life() -> void:
 	var far := 0.0
 	for h in _board.hexes:
@@ -1341,6 +1375,7 @@ func _build_sea_life() -> void:
 			far = maxf(far, h.pos.length())
 	_sea_life = SeaLife.new()
 	_static.add_child(_sea_life)
+	_sea_life.wave = sea_wave
 	_sea_life.setup(far + _shore_radius(), SEA_H, _sea_mat)
 
 
@@ -1350,6 +1385,8 @@ static func coast_spots(board) -> Dictionary:
 	var used := {}
 	for hb in board.harbors:
 		used[int(hb.sea_hex)] = true
+	for hi in board.no_deco:
+		used[int(hi)] = true
 	var cands: Array = []
 	for i in board.hexes.size():
 		var h = board.hexes[i]
@@ -1479,7 +1516,8 @@ func _build_sea() -> void:
 	m.set_shader_parameter("foam_amount", 0.7)
 	m.set_shader_parameter("gloss_rough", 0.4)  # tief stehende Sonne: weicher Glanz statt Glitzerfeld
 	# Low-Poly: facettierte, sanfte Wellen (höhere Vertex-Wellen auf dem groben Gitter, eine Normale je Fläche).
-	m.set_shader_parameter("amplitude", 0.07)
+	m.set_shader_parameter("amplitude", WAVE_H)
+	m.set_shader_parameter("wave_period", WAVE_PERIOD)
 	sea.material_override = m
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

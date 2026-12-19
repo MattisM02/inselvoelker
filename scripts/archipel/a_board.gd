@@ -203,41 +203,6 @@ func sea_between(va: int, vb: int) -> int:
 	return best
 
 
-## Felder auf der geraden Linie zwischen zwei Feldern (beide Enden eingeschlossen).
-func hex_line(a: int, b: int) -> Array[int]:
-	var out: Array[int] = []
-	var ca: Vector2i = hexes[a].coord
-	var cb: Vector2i = hexes[b].coord
-	var n := coord_distance(ca, cb)
-	if n == 0:
-		out.append(a)
-		return out
-	for i in n + 1:
-		var t := float(i) / float(n)
-		# Leicht versetzt, damit Punkte genau auf einer Kante eindeutig runden.
-		var q := lerpf(float(ca.x) + 1e-6, float(cb.x) + 1e-6, t)
-		var r := lerpf(float(ca.y) + 2e-6, float(cb.y) + 2e-6, t)
-		var hi: int = hex_at.get(_round_axial(q, r), -1)
-		if hi >= 0:
-			out.append(hi)
-	return out
-
-
-static func _round_axial(q: float, r: float) -> Vector2i:
-	var s := -q - r
-	var rq := roundf(q)
-	var rr := roundf(r)
-	var rs := roundf(s)
-	var dq := absf(rq - q)
-	var dr := absf(rr - r)
-	var ds := absf(rs - s)
-	if dq > dr and dq > ds:
-		rq = -rr - rs
-	elif dr > ds:
-		rr = -rq - rs
-	return Vector2i(int(rq), int(rr))
-
-
 ## Alle Felder im Abstand ≤ dist um ein Feld.
 func hexes_within(center: int, dist: int) -> Array[int]:
 	var out: Array[int] = []

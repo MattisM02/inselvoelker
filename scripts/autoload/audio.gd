@@ -20,6 +20,8 @@ const NAMES: Array[String] = [
 	"res_wood", "res_brick", "res_wool", "res_grain", "res_ore",
 	# Volksfähigkeiten: ability_<id aus balance.json> (tools/make_ability_sfx.py).
 	"ability_market_day", "ability_deep_shaft", "ability_pathfinder", "ability_privateer",
+	# Erkennungsmelodie des Händlers (tools/make_ship_sfx.py).
+	"merchant",
 ]
 ## Ertragston je Rohstoff (Reihenfolge wie Res.KEYS).
 const RES_SOUNDS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"]

@@ -14,6 +14,10 @@ const Achievements = preload("res://scripts/platform/achievements.gd")
 
 const COLUMNS: Array[String] = ["Siedlungen", "Städte", "Handelsweg", "Wache", "SP-Karten", "Summe"]
 const KEYS: Array[String] = ["settlements", "cities", "road", "army", "cards", "total"]
+## Spalten dieser Tafel (Überschriften und Schlüssel der Aufschlüsselung, die letzte ist die Summe). Der
+## Archipel-Modus setzt vor setup() eigene (a_base_hud.gd).
+var columns: Array = COLUMNS
+var keys: Array = KEYS
 const BUTTONS := {"rematch": "Revanche", "lobby": "Lobby", "menu": "Hauptmenü"}
 const BUTTON_SIZE := Vector2(216, 50)
 ## Höchstens so viele neue Erfolge mit Namen, der Rest als Zahl.
@@ -68,7 +72,8 @@ static func headline(game, winner: int, humans: Array) -> Dictionary:
 func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dictionary) -> void:
 	add_theme_constant_override("separation", 8)
 	alignment = BoxContainer.ALIGNMENT_CENTER
-	var sub: String = headline(game, winner, opts.get("humans", [])).text
+	# opts.subtitle ersetzt den Untertitel des klassischen Spiels (dort aus den Siegpunkten errechnet).
+	var sub: String = str(opts.subtitle) if opts.has("subtitle") else str(headline(game, winner, opts.get("humans", [])).text)
 	if sub != "":
 		var l := UITheme.label(sub, "body", UITheme.PARCHMENT)
 		l.name = "Untertitel"
@@ -135,11 +140,11 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 	order.sort_custom(func(a, b): return game.total_vp(a.index) > game.total_vp(b.index))
 	var grid := GridContainer.new()
 	grid.name = "Punkte"
-	grid.columns = COLUMNS.size() + 1
+	grid.columns = columns.size() + 1
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 3)
 	grid.add_child(Control.new())
-	for c in COLUMNS:
+	for c in columns:
 		var h := UITheme.label(c, "small", UITheme.PARCHMENT_DIM)
 		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		h.custom_minimum_size.x = 74
@@ -158,9 +163,9 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		var b: Dictionary = breakdown.call(p.index)
 		var row := {"values": [], "labels": []}
 		_rows.append(row)
-		for k in KEYS:
+		for k in keys:
 			var v := int(b[k])
-			var total := k == "total"
+			var total: bool = str(k) == "total"
 			var l := UITheme.label(str(v) if v > 0 or total else "–", "body",
 				UITheme.GOLD if total else (UITheme.PARCHMENT if v > 0 else UITheme.PARCHMENT_DIM))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -177,24 +182,24 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 ## und die Knöpfe lassen sich dabei schon bedienen.
 func _count_up() -> void:
 	show_points(0.0)
-	var columns := KEYS.size() - 1
+	var last := keys.size() - 1
 	var tw := create_tween()
 	tw.tween_interval(COUNT_DELAY)
-	tw.tween_method(show_points, 0.0, float(columns), columns * COUNT_COLUMN)
+	tw.tween_method(show_points, 0.0, float(last), last * COUNT_COLUMN)
 
 
 ## Stand des Hochzählens: at = Zahl der schon gezählten Spalten (mit Nachkommastelle in der laufenden).
 func show_points(at: float) -> void:
-	var columns := KEYS.size() - 1
+	var last := keys.size() - 1
 	for row in _rows:
 		var sum := 0
-		for i in columns:
+		for i in last:
 			var v: int = row.values[i]
 			var part := clampf(at - i, 0.0, 1.0)
 			var shown := ceili(v * part - 0.001)
 			sum += shown
 			row.labels[i].text = "" if part <= 0.0 else (str(shown) if v > 0 else "–")
-		row.labels[columns].text = str(row.values[columns] if at >= columns else sum)
+		row.labels[last].text = str(row.values[last] if at >= last else sum)
 	if int(at) > _counted:
 		_counted = int(at)
 		var audio := get_node_or_null("/root/Audio") if is_inside_tree() else null  # fehlt in Skript-Tests ohne Autoloads
