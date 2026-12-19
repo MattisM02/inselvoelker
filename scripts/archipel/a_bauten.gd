@@ -1,6 +1,6 @@
 extends RefCounted
-## Gebäude des Archipel-Modus als eigene Low-Poly-Modelle aus dem Code (0 Credits): 5 Ertragsgebäude in 3 Stufen,
-## 5 Werkstätten, Dorf, Hafen, Handelsposten. Entwurf zum Storyboard vom 19.12.2026, noch nicht im Spiel.
+## Gebäude des Archipel-Modus als eigene Low-Poly-Modelle aus dem Code (0 Credits): 5 Ertragsgebäude und
+## 5 Werkstätten in je 3 Stufen, Hafen, Handelsposten (das Dorf bleibt das Modell des Volks). Entwurf zum Storyboard vom 19.12.2026, noch nicht im Spiel.
 ## Jedes Gebäude hat einen eigenen Umriss: Ertrag = offen, Natur, Arbeitsgerät, Unterstand mit Pultdach;
 ## Werkstatt = festes Haus mit Satteldach und einem großen Wahrzeichen (Rad, Ofen, Leine, Kranbock).
 ## Die Volksfarbe sitzt nur auf dem Dach. Ein Netz je Gebäude, bewegte Teile als eigene Knoten (a_bauten_leben.gd).
@@ -34,6 +34,9 @@ const LEAF := Color("#6d8a4e")
 const FIRE := Color("#ffac40")
 const SMOKE := Color("#f1ece2")
 const PAD := Color("#e6dcc0")
+
+## Größe je Stufe: die Grundfläche wächst sichtbar mit.
+const LEVEL_SIZE := [0.82, 0.92, 1.0]
 
 const HEXA := [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
 
@@ -263,6 +266,13 @@ class Bau extends RefCounted:
 		return m
 
 
+## Sehr helle Volksfarben (Elfenbein) leicht abgetönt, damit das Dach im warmen Licht nicht ausbrennt.
+static func _folk(color: Color) -> Color:
+	if color.get_luminance() > 0.8:
+		return Color(color.r * 0.86, color.g * 0.83, color.b * 0.76)
+	return color
+
+
 static func _body() -> StandardMaterial3D:
 	if _mat_body == null:
 		_mat_body = Bau.a_body()
@@ -331,6 +341,9 @@ static func _roof(b: Bau, w: float, d: float, y: float, rh: float, col: Color, o
 		var n := Vector3(0, absf(u.z), -u.y * s) * thick
 		var dx := Vector3(x, 0, 0)
 		b.solid([a - dx, a + dx, e + dx, e - dx, a - dx + n, a + dx + n, e + dx + n, e - dx + n], HEXA, col)
+		for t: float in [0.38, 0.7, 0.985]:
+			var p := a.lerp(e, t) + n * 0.9
+			b.beam(p - dx, p + dx, thick * 0.42, col.darkened(0.16))
 	# Firstbalken deckt die Fuge.
 	b.box(Vector3(x * 2.0 + 0.004, thick * 0.9, thick * 1.1), col.darkened(0.12), Vector3(0, y + rh + thick * 0.55, 0))
 
@@ -388,6 +401,9 @@ static func _shelter(b: Bau, pos: Vector3, yaw: float, w: float, d: float, h: fl
 	var up := Vector3(0, 0.02, 0.006)
 	var dx := Vector3(xo, 0, 0)
 	b.solid([back - dx, back + dx, front + dx, front - dx, back - dx + up, back + dx + up, front + dx + up, front - dx + up], HEXA, roofc)
+	for t: float in [0.03, 0.36, 0.68, 0.985]:
+		var p := back.lerp(front, t) + up * 0.9
+		b.beam(p - dx, p + dx, 0.009, roofc.darkened(0.16))
 	b.pop()
 
 
@@ -460,6 +476,7 @@ static func _crane(b: Bau, base: Vector3, h: float, tip: Vector3, weight := fals
 
 ## Ertragsgebäude je Rohstoff (0 Holzfällerlager, 1 Lehmgrube, 2 Schafstall, 3 Mühle, 4 Mine), Stufe 1–3.
 static func ertrag(res: int, level: int, color: Color) -> Node3D:
+	color = _folk(color)
 	var root := Leben.new()
 	var b := Bau.new()
 	match res:
@@ -474,6 +491,7 @@ static func ertrag(res: int, level: int, color: Color) -> Node3D:
 		_:
 			_mine(root, b, level, color)
 	_finish(root, b)
+	root.scale = Vector3.ONE * LEVEL_SIZE[level - 1]
 	return root
 
 
@@ -726,6 +744,9 @@ static func _mine(root: Leben, b: Bau, level: int, color: Color) -> void:
 	var dx := Vector3(0.078, 0, 0)
 	var up := Vector3(0, 0.02, 0.005)
 	b.solid([back - dx, back + dx, front + dx, front - dx, back - dx + up, back + dx + up, front + dx + up, front - dx + up], HEXA, color)
+	for t: float in [0.03, 0.5, 0.985]:
+		var lp := back.lerp(front, t) + up * 0.9
+		b.beam(lp - dx, lp + dx, 0.009, color.darkened(0.16))
 	b.box(Vector3(0.012, 0.04, 0.012), WOOD_DARK, Vector3(-0.07, 0.11, z0 + 0.075))
 	b.box(Vector3(0.012, 0.04, 0.012), WOOD_DARK, Vector3(0.07, 0.11, z0 + 0.075))
 	# Gleis und Lore.
@@ -783,37 +804,41 @@ static func _mine(root: Leben, b: Bau, level: int, color: Color) -> void:
 
 # ---------------------------------------------------------------- Werkstätten
 
-## Werkstatt je Ware (0 Sägewerk, 1 Ziegelei, 2 Weberei, 3 Backhaus, 4 Steinmetz).
-static func werkstatt(raw: int, color: Color) -> Node3D:
+## Werkstatt je Ware (0 Sägewerk, 1 Ziegelei, 2 Weberei, 3 Backhaus, 4 Steinmetz), Stufe 1–3.
+## Jede Stufe ist größer und bringt ein deutliches Extra (zweiter Ofen, dritte Leine, Obelisk …).
+static func werkstatt(raw: int, level: int, color: Color) -> Node3D:
+	color = _folk(color)
 	var root := Leben.new()
 	var b := Bau.new()
 	match raw:
 		0:
-			_saegewerk(root, b, color)
+			_saegewerk(root, b, level, color)
 		1:
-			_ziegelei(root, b, color)
+			_ziegelei(root, b, level, color)
 		2:
-			_weberei(root, b, color)
+			_weberei(root, b, level, color)
 		3:
-			_backhaus(root, b, color)
+			_backhaus(root, b, level, color)
 		_:
-			_steinmetz(root, b, color)
+			_steinmetz(root, b, level, color)
 	_finish(root, b)
+	root.scale = Vector3.ONE * LEVEL_SIZE[level - 1]
 	return root
 
 
-static func _saegewerk(root: Leben, b: Bau, color: Color) -> void:
+static func _saegewerk(root: Leben, b: Bau, level: int, color: Color) -> void:
 	_house(b, Vector3(-0.08, 0, -0.045), 0.0, 0.16, 0.13, 0.105, 0.075, WOOD.lightened(0.06), color, {"planks": true, "door": -0.03})
 	# Radkasten und Gerinne.
 	var wc := Vector3(0.125, 0.112, 0.03)
 	b.box(Vector3(0.07, 0.125, 0.06), WOOD, Vector3(0.055, 0, -0.03))
 	b.box(Vector3(0.25, 0.022, 0.07), STONE, Vector3(0.125, 0, 0.03))
 	b.box(Vector3(0.23, 0.006, 0.05), WATER, Vector3(0.125, 0.02, 0.03))
-	b.beam(Vector3(0.125, 0.262, -0.16), Vector3(0.125, 0.245, 0.04), 0.04, WOOD, 0.012)
-	b.beam(Vector3(0.125, 0.27, -0.16), Vector3(0.125, 0.253, 0.034), 0.026, WATER, 0.006)
-	for z: float in [-0.16, -0.085]:
-		b.beam(Vector3(0.125 - 0.022, 0, z), Vector3(0.125 - 0.012, 0.255, z), 0.011, WOOD_DARK)
-		b.beam(Vector3(0.125 + 0.022, 0, z), Vector3(0.125 + 0.012, 0.255, z), 0.011, WOOD_DARK)
+	if level >= 2:
+		b.beam(Vector3(0.125, 0.262, -0.16), Vector3(0.125, 0.245, 0.04), 0.04, WOOD, 0.012)
+		b.beam(Vector3(0.125, 0.27, -0.16), Vector3(0.125, 0.253, 0.034), 0.026, WATER, 0.006)
+		for z: float in [-0.16, -0.085]:
+			b.beam(Vector3(0.125 - 0.022, 0, z), Vector3(0.125 - 0.012, 0.255, z), 0.011, WOOD_DARK)
+			b.beam(Vector3(0.125 + 0.022, 0, z), Vector3(0.125 + 0.012, 0.255, z), 0.011, WOOD_DARK)
 	var wh := Bau.new()
 	_wheel(wh, 0.105, 0.04, 3, 10, WOOD_DARK)
 	var wn := _part(root, wh, wc)
@@ -830,15 +855,24 @@ static func _saegewerk(root: Leben, b: Bau, color: Color) -> void:
 	blade.cyl(0.012, 0.012, 0.012, 6, IRON, Vector3(0, 0, -0.006), Vector3(PI * 0.5, 0, 0))
 	var bn := _part(root, blade, tp + Vector3(0.022, 0.058, 0.012))
 	root.spin(bn, Vector3(0, 0, 1), -5.0)
-	_stack(b, Vector3(0.1, 0, 0.135), 0.2, Vector3(0.09, 0.008, 0.022), 1, 4, 2, WOOD_PALE, 0.003)
+	if level >= 2:
+		_stack(b, Vector3(0.1, 0, 0.135), 0.2, Vector3(0.09, 0.008, 0.022), 1, 4, 2, WOOD_PALE, 0.003)
+	if level >= 3:
+		# Bretterturm zum Trocknen und Stammlager.
+		for i in 7:
+			b.push(Vector3(-0.2, 0.017 * i, 0.0), PI * 0.5 * (i % 2))
+			for sx: float in [-0.026, 0.026]:
+				b.box(Vector3(0.016, 0.014, 0.085), WOOD_PALE.darkened(0.04 * (i % 3)), Vector3(sx, 0, 0))
+			b.pop()
+		for i in 3:
+			_log(b, Vector3(0.05, 0.022 + 0.038 * (i / 2), 0.165 + 0.044 * (i % 2) + 0.022 * (i / 2)), Vector3(0.2, 0.022 + 0.038 * (i / 2), 0.165 + 0.044 * (i % 2) + 0.022 * (i / 2)), 0.022)
 
 
-static func _ziegelei(root: Leben, b: Bau, color: Color) -> void:
-	# Flaschenofen: bauchiger Brennofen aus Ziegeln.
-	var k := Vector3(-0.065, 0, -0.03)
+## Flaschenofen: bauchiger Brennofen aus Ziegellagen mit Glut und Rauch; s = Größe.
+static func _kiln(root: Leben, b: Bau, k: Vector3, s: float, mouths: Array) -> void:
 	var kc := Color("#c8754f")
 	var dark := BRICK.darkened(0.22)
-	# Ziegellagen: abwechselnd helle und dunkle Ringe.
+	b.push_t(Transform3D(Basis().scaled(Vector3.ONE * s), k))
 	var prof := [[0.0, 0.114], [0.1, 0.106], [0.235, 0.05], [0.29, 0.044]]
 	var courses := 12
 	for i in courses:
@@ -852,32 +886,42 @@ static func _ziegelei(root: Leben, b: Bau, color: Color) -> void:
 			if y1 >= prof[j][0] and y1 <= prof[j + 1][0] + 0.0001:
 				r1 = lerpf(prof[j][1], prof[j + 1][1], (y1 - prof[j][0]) / (prof[j + 1][0] - prof[j][0]))
 		var cc := kc.lightened(0.14) if i % 2 == 0 else kc.darkened(0.04)
-		b.cyl(r0, r1, y1 - y0, 10, cc, k + Vector3(0, y0, 0), Vector3.ZERO, null, cc.darkened(0.08), 0.5)
-	b.cyl(0.054, 0.054, 0.014, 10, dark, k + Vector3(0, 0.285, 0), Vector3.ZERO, HOLE, null, 0.5)
-	b.cyl(0.118, 0.118, 0.014, 10, STONE_DARK, k, Vector3.ZERO, null, null, 0.5)
-	# Feuerloch mit Glut.
-	for a: float in [PI * 0.5, PI * 0.5 - 1.15]:
+		b.cyl(r0, r1, y1 - y0, 10, cc, Vector3(0, y0, 0), Vector3.ZERO, null, cc.darkened(0.08), 0.5)
+	b.cyl(0.054, 0.054, 0.014, 10, dark, Vector3(0, 0.285, 0), Vector3.ZERO, HOLE, null, 0.5)
+	b.cyl(0.118, 0.118, 0.014, 10, STONE_DARK, Vector3.ZERO, Vector3.ZERO, null, null, 0.5)
+	for a: float in mouths:
 		var d := Vector3(cos(a), 0, sin(a))
 		var yaw := atan2(d.x, d.z)
-		b.push(k + d * 0.094, yaw)
+		b.push(d * 0.094, yaw)
 		b.box(Vector3(0.058, 0.062, 0.03), STONE_PALE, Vector3.ZERO, Vector3.ZERO, Vector2(0.7, 1.0))
 		b.box(Vector3(0.04, 0.046, 0.034), HOLE, Vector3.ZERO, Vector3.ZERO, Vector2(0.7, 1.0))
 		b.pop()
 		var g := Bau.new()
-		g.push(k + d * 0.1, yaw)
+		g.push_t(Transform3D(Basis().scaled(Vector3.ONE * s), k))
+		g.push(d * 0.1, yaw)
 		g.box(Vector3(0.032, 0.03, 0.03), FIRE, Vector3.ZERO, Vector3.ZERO, Vector2(0.6, 1.0))
-		g.pop()
 		_glow(root, g)
-	_smoke(root, k + Vector3(0, 0.3, 0), 0.22, 1.25)
-	# Ziegelhaus daneben.
+	b.pop()
+	_smoke(root, k + Vector3(0, 0.3 * s, 0), 0.22 * s, 1.25 * s)
+
+
+static func _ziegelei(root: Leben, b: Bau, level: int, color: Color) -> void:
+	_kiln(root, b, Vector3(-0.065, 0, -0.03), 0.84 if level == 1 else 1.0, [PI * 0.5, PI * 0.5 - 1.15])
 	_house(b, Vector3(0.105, 0, -0.075), 0.0, 0.11, 0.1, 0.085, 0.06, BRICK.lightened(0.22), color, {"door": 0.0})
-	# Ziegelstapel und Formtisch.
-	_stack(b, Vector3(0.12, 0, 0.065), 0.15, Vector3(0.03, 0.016, 0.02), 3, 4, 2, BRICK)
-	_stack(b, Vector3(0.065, 0, 0.125), -0.2, Vector3(0.03, 0.016, 0.02), 2, 2, 2, BRICK.lightened(0.08))
+	# Formtisch mit nassen Rohlingen.
 	b.box(Vector3(0.09, 0.008, 0.04), WOOD, Vector3(-0.1, 0.03, 0.125))
 	for sx: float in [-0.036, 0.036]:
 		b.box(Vector3(0.01, 0.03, 0.034), WOOD_DARK, Vector3(-0.1 + sx, 0, 0.125))
 	_stack(b, Vector3(-0.1, 0.038, 0.125), 0.0, Vector3(0.022, 0.012, 0.016), 3, 1, 2, CLAY.darkened(0.18))
+	if level < 3:
+		_stack(b, Vector3(0.12, 0, 0.065), 0.15, Vector3(0.03, 0.016, 0.02), 3 if level == 2 else 2, 4 if level == 2 else 3, 2, BRICK)
+	if level == 2:
+		_stack(b, Vector3(0.065, 0, 0.125), -0.2, Vector3(0.03, 0.016, 0.02), 2, 2, 2, BRICK.lightened(0.08))
+	if level >= 3:
+		# Zweiter, kleinerer Ofen und ein hoher Ziegelstapel.
+		_kiln(root, b, Vector3(0.1, 0, 0.085), 0.62, [PI * 0.5])
+		_stack(b, Vector3(-0.005, 0, 0.15), 0.1, Vector3(0.03, 0.016, 0.02), 3, 5, 2, BRICK)
+		_stack(b, Vector3(0.19, 0, 0.0), 0.3, Vector3(0.03, 0.016, 0.02), 1, 4, 2, BRICK.lightened(0.08))
 
 
 ## Stoffbahn an der Leine als schwingendes Teil; hängt an pos, Breite entlang dir.
@@ -897,19 +941,19 @@ static func _cloth(root: Leben, pos: Vector3, dir: Vector3, w: float, h: float, 
 	root.sway(n, x, 0.2, 1.7, phase)
 
 
-static func _weberei(root: Leben, b: Bau, color: Color) -> void:
+static func _weberei(root: Leben, b: Bau, level: int, color: Color) -> void:
 	_house(b, Vector3(-0.055, 0, -0.07), 0.0, 0.18, 0.115, 0.1, 0.07, PLASTER, color, {"timber": true, "door": -0.045, "windows": [0.04]})
-	# Wäschepfähle mit Leinen voller Stoffbahnen.
-	var poles := [Vector3(-0.175, 0, 0.085), Vector3(-0.03, 0, 0.15), Vector3(0.16, 0, 0.11)]
+	# Wäschepfähle mit Leinen voller Stoffbahnen: je Stufe eine Leine mehr.
+	var poles := [Vector3(-0.175, 0, 0.085), Vector3(-0.03, 0, 0.15), Vector3(0.16, 0, 0.11), Vector3(0.2, 0, -0.085)].slice(0, level + 1)
 	var ph := 0.21
 	for p: Vector3 in poles:
 		b.box(Vector3(0.014, ph, 0.014), WOOD_DARK, p)
 		b.box(Vector3(0.05, 0.01, 0.01), WOOD_DARK, p + Vector3(0, ph - 0.012, 0), Vector3(0, 0.6, 0))
 		b.cyl(0.02, 0.014, 0.012, 6, STONE, p)
-	var cols := [SAFFRON, LINEN, SAGE, RUST, LINEN, SAFFRON]
-	var stripes = [null, SAGE, null, null, RUST, null]
+	var cols := [SAFFRON, LINEN, SAGE, RUST, LINEN, SAFFRON, SAGE, RUST, SAFFRON]
+	var stripes = [null, SAGE, null, null, RUST, null, null, LINEN, null]
 	var idx := 0
-	for i in 2:
+	for i in poles.size() - 1:
 		var a: Vector3 = poles[i] + Vector3(0, ph - 0.012, 0)
 		var c: Vector3 = poles[i + 1] + Vector3(0, ph - 0.012, 0)
 		b.beam(a, c, 0.005, WOOD_DARK)
@@ -919,59 +963,75 @@ static func _weberei(root: Leben, b: Bau, color: Color) -> void:
 			var hh := 0.1 + 0.03 * ((idx * 7) % 3) * 0.5
 			_cloth(root, a.lerp(c, t) - Vector3(0, 0.003, 0), c - a, (c - a).length() / cnt * 0.82, hh, cols[idx], idx * 1.3, stripes[idx])
 			idx += 1
-	# Webstuhl: hoher Rahmen mit Kettfäden und halb gewebtem Tuch.
-	var lp := Vector3(0.105, 0, -0.01)
-	var lw := 0.1
-	var lh := 0.135
-	for sx: float in [-1.0, 1.0]:
-		b.box(Vector3(0.014, lh, 0.014), WOOD, lp + Vector3(sx * lw * 0.5, 0, 0))
-		b.box(Vector3(0.014, 0.012, 0.07), WOOD_DARK, lp + Vector3(sx * lw * 0.5, 0, 0))
-	b.box(Vector3(lw + 0.03, 0.014, 0.016), WOOD, lp + Vector3(0, lh, 0))
-	b.box(Vector3(lw, 0.012, 0.014), WOOD_DARK, lp + Vector3(0, 0.03, 0))
-	for i in 6:
-		b.box(Vector3(0.004, lh - 0.03, 0.004), WOOL, lp + Vector3(-lw * 0.5 + 0.014 + i * (lw - 0.028) / 5.0, 0.036, 0))
-	b.box(Vector3(lw - 0.02, 0.05, 0.007), SAGE, lp + Vector3(0, 0.04, 0.001))
-	b.box(Vector3(lw - 0.02, 0.012, 0.008), SAFFRON, lp + Vector3(0, 0.062, 0.001))
-	# Tuchrollen und Färbebottich.
-	for i in 3:
-		b.rod(Vector3(0.06, 0.016 + 0.026 * (i / 2), 0.045 + 0.03 * (i % 2) + 0.015 * (i / 2)), Vector3(0.135, 0.016 + 0.026 * (i / 2), 0.045 + 0.03 * (i % 2) + 0.015 * (i / 2)), 0.015, 0.015, 6, [SAFFRON, SAGE, RUST][i], LINEN)
 	b.cyl(0.03, 0.034, 0.036, 8, WOOD, Vector3(-0.12, 0, 0.005), Vector3.ZERO, SAGE.darkened(0.1))
+	if level >= 2:
+		# Webstuhl: hoher Rahmen mit Kettfäden und halb gewebtem Tuch.
+		var lp := Vector3(0.105, 0, -0.01)
+		var lw := 0.1
+		var lh := 0.135
+		for sx: float in [-1.0, 1.0]:
+			b.box(Vector3(0.014, lh, 0.014), WOOD, lp + Vector3(sx * lw * 0.5, 0, 0))
+			b.box(Vector3(0.014, 0.012, 0.07), WOOD_DARK, lp + Vector3(sx * lw * 0.5, 0, 0))
+		b.box(Vector3(lw + 0.03, 0.014, 0.016), WOOD, lp + Vector3(0, lh, 0))
+		b.box(Vector3(lw, 0.012, 0.014), WOOD_DARK, lp + Vector3(0, 0.03, 0))
+		for i in 6:
+			b.box(Vector3(0.004, lh - 0.03, 0.004), WOOL, lp + Vector3(-lw * 0.5 + 0.014 + i * (lw - 0.028) / 5.0, 0.036, 0))
+		b.box(Vector3(lw - 0.02, 0.05, 0.007), SAGE, lp + Vector3(0, 0.04, 0.001))
+		b.box(Vector3(lw - 0.02, 0.012, 0.008), SAFFRON, lp + Vector3(0, 0.062, 0.001))
+		for i in 3:
+			var rp := Vector3(0.06, 0.016 + 0.026 * (i / 2), 0.045 + 0.03 * (i % 2) + 0.015 * (i / 2))
+			b.rod(rp, rp + Vector3(0.075, 0, 0), 0.015, 0.015, 6, [SAFFRON, SAGE, RUST][i], LINEN)
+	if level >= 3:
+		# Zweiter Färbebottich und Tuchballen.
+		b.cyl(0.03, 0.034, 0.036, 8, WOOD, Vector3(-0.185, 0, -0.03), Vector3.ZERO, RUST)
+		for i in 3:
+			b.box(Vector3(0.05, 0.022, 0.04), [LINEN, SAFFRON, SAGE][i], Vector3(-0.1, 0.022 * i, 0.07), Vector3(0, 0.2 * i, 0))
 
 
-static func _backhaus(root: Leben, b: Bau, color: Color) -> void:
-	_house(b, Vector3(-0.07, 0, -0.075), 0.0, 0.15, 0.105, 0.095, 0.065, PLASTER.darkened(0.03), color, {"timber": true, "door": 0.02})
-	# Großer runder Steinofen.
-	var o := Vector3(0.075, 0, 0.02)
+## Runder Steinofen mit Glut, Schornstein und Rauch; s = Größe.
+static func _oven(root: Leben, b: Bau, o: Vector3, s: float) -> void:
 	var oven := Color("#d9ccb2")
-	b.cyl(0.118, 0.112, 0.04, 9, STONE, o, Vector3.ZERO, null, null, 0.25)
-	b.dome(Vector3(0.105, 0.105, 0.105), 9, 3, oven, o + Vector3(0, 0.04, 0), 0.25)
-	b.push(o + Vector3(0, 0.04, 0.088))
+	var t := Transform3D(Basis().scaled(Vector3.ONE * s), o)
+	b.push_t(t)
+	b.cyl(0.118, 0.112, 0.04, 9, STONE, Vector3.ZERO, Vector3.ZERO, null, null, 0.25)
+	b.dome(Vector3(0.105, 0.105, 0.105), 9, 3, oven, Vector3(0, 0.04, 0), 0.25)
+	b.push(Vector3(0, 0.04, 0.088))
 	b.box(Vector3(0.076, 0.062, 0.04), STONE_PALE, Vector3.ZERO, Vector3.ZERO, Vector2(0.62, 1.0))
 	b.box(Vector3(0.054, 0.046, 0.044), HOLE, Vector3.ZERO, Vector3.ZERO, Vector2(0.62, 1.0))
 	b.pop()
-	var g := Bau.new()
-	g.box(Vector3(0.044, 0.028, 0.03), FIRE, o + Vector3(0, 0.04, 0.094), Vector3.ZERO, Vector2(0.6, 1.0))
-	_glow(root, g)
-	# Schornstein.
-	var ch := o + Vector3(0.0, 0.1, -0.065)
+	var ch := Vector3(0.0, 0.1, -0.065)
 	b.box(Vector3(0.046, 0.13, 0.046), STONE, ch, Vector3.ZERO, Vector2(0.85, 0.85))
 	b.box(Vector3(0.052, 0.014, 0.052), STONE_DARK, ch + Vector3(0, 0.13, 0))
-	_smoke(root, ch + Vector3(0, 0.15, 0), 0.2, 1.0)
+	b.pop()
+	var g := Bau.new()
+	g.push_t(t)
+	g.box(Vector3(0.044, 0.028, 0.03), FIRE, Vector3(0, 0.04, 0.094), Vector3.ZERO, Vector2(0.6, 1.0))
+	_glow(root, g)
+	_smoke(root, o + (ch + Vector3(0, 0.15, 0)) * s, 0.2 * s, s)
+
+
+static func _backhaus(root: Leben, b: Bau, level: int, color: Color) -> void:
+	_house(b, Vector3(-0.07, 0, -0.075), 0.0, 0.15, 0.105, 0.095, 0.065, PLASTER.darkened(0.03), color, {"timber": true, "door": 0.02})
+	_oven(root, b, Vector3(0.075, 0, 0.02), 0.86 if level == 1 else 1.0)
 	# Tisch mit Broten, Brotschieber, Mehlsäcke, Brennholz.
-	var tp := Vector3(-0.1, 0, 0.1)
+	var tp := Vector3(-0.1, 0, 0.1) if level < 3 else Vector3(-0.005, 0, 0.175)
 	b.box(Vector3(0.12, 0.01, 0.055), WOOD_PALE.darkened(0.08), tp + Vector3(0, 0.036, 0))
 	for sx: float in [-0.05, 0.05]:
 		b.box(Vector3(0.012, 0.036, 0.045), WOOD_DARK, tp + Vector3(sx, 0, 0))
-	for i in 4:
+	for i in (2 if level == 1 else 4):
 		b.blob(Vector3(0.022, 0.014, 0.014), BREAD if i % 2 == 0 else BREAD.lightened(0.12), tp + Vector3(-0.036 + 0.036 * (i % 3), 0.058 + 0.02 * (i / 3), 0.004 * (i % 2)), 40 + i, 0.08, 6, 3)
-	b.beam(Vector3(-0.022, 0, 0.16), Vector3(0.012, 0.15, 0.115), 0.008, WOOD_PALE.darkened(0.15))
-	b.box(Vector3(0.036, 0.006, 0.046), WOOD_PALE.darkened(0.1), Vector3(-0.022, 0.002, 0.16), Vector3(0.3, 0, 0))
 	_sack(b, Vector3(-0.165, 0, -0.01), 3, 1.0, WOOL)
-	_sack(b, Vector3(-0.15, 0, 0.03), 6, 0.9, WOOL)
-	_stack(b, Vector3(0.17, 0, -0.08), 0.0, Vector3(0.02, 0.016, 0.05), 2, 2, 1, BARK.lightened(0.15), 0.003)
+	if level >= 2:
+		b.beam(Vector3(0.18, 0, 0.11), Vector3(0.16, 0.15, 0.06), 0.008, WOOD_PALE.darkened(0.15))
+		b.box(Vector3(0.036, 0.006, 0.046), WOOD_PALE.darkened(0.1), Vector3(0.18, 0.002, 0.115), Vector3(0.3, 0, 0))
+		_sack(b, Vector3(-0.15, 0, 0.03), 6, 0.9, WOOL)
+		_stack(b, Vector3(0.17, 0, -0.08), 0.0, Vector3(0.02, 0.016, 0.05), 2, 2, 1, BARK.lightened(0.15), 0.003)
+	if level >= 3:
+		# Zweiter, kleinerer Ofen.
+		_oven(root, b, Vector3(-0.105, 0, 0.095), 0.62)
 
 
-static func _steinmetz(root: Leben, b: Bau, color: Color) -> void:
+static func _steinmetz(root: Leben, b: Bau, level: int, color: Color) -> void:
 	_house(b, Vector3(-0.085, 0, -0.075), 0.0, 0.135, 0.105, 0.1, 0.06, STONE, color, {"door": 0.0, "base_col": STONE_DARK})
 	for sx: float in [-1.0, 1.0]:
 		for i in 3:
@@ -979,8 +1039,8 @@ static func _steinmetz(root: Leben, b: Bau, color: Color) -> void:
 	# Kranbock: zwei Böcke, Querbalken, Quader am Seil.
 	var gz := 0.04
 	var x0 := -0.02
-	var x1 := 0.17
-	var gh := 0.29
+	var x1 := 0.13 if level == 1 else 0.17
+	var gh := 0.25 if level == 1 else 0.29
 	for x: float in [x0, x1]:
 		b.beam(Vector3(x, 0, gz - 0.075), Vector3(x, gh, gz - 0.006), 0.018, WOOD)
 		b.beam(Vector3(x, 0, gz + 0.075), Vector3(x, gh, gz + 0.006), 0.018, WOOD)
@@ -997,54 +1057,33 @@ static func _steinmetz(root: Leben, b: Bau, color: Color) -> void:
 	load.box(Vector3(0.01, 0.064, 0.064), WOOD_DARK, Vector3(0.026, -0.162, 0))
 	var ln := _part(root, load, Vector3((x0 + x1) * 0.5, gh - 0.03, gz))
 	root.sway(ln, Vector3(0, 0, 1), 0.09, 1.2)
-	# Quader in Stufen, Rohblock, Säulentrommeln.
+	# Quader in Stufen: je Stufe eine Lage mehr.
 	var qp := Vector3(0.095, 0, 0.135)
-	for i in 3:
+	var bottom := 2 if level == 1 else 3
+	for i in bottom:
 		b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE if i != 1 else STONE_PALE.darkened(0.07), qp + Vector3(-0.058 + 0.058 * i, 0, 0))
-	for i in 2:
-		b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE.lightened(0.05), qp + Vector3(-0.03 + 0.058 * i, 0.037, 0.002))
-	b.blob(Vector3(0.045, 0.05, 0.04), STONE, Vector3(-0.13, 0, 0.09), 14, 0.2, 5, 3, true)
-	for i in 2:
+	if level >= 2:
+		for i in 2:
+			b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE.lightened(0.05), qp + Vector3(-0.03 + 0.058 * i, 0.037, 0.002))
+	for i in level:
 		b.cyl(0.024, 0.024, 0.026, 8, STONE_PALE, Vector3(-0.06, 0.027 * i, 0.135), Vector3.ZERO, STONE_PALE.lightened(0.08))
+	if level < 3:
+		b.blob(Vector3(0.045, 0.05, 0.04), STONE, Vector3(-0.13, 0, 0.09), 14, 0.2, 5, 3, true)
+	else:
+		# Fertiger Obelisk auf einem Sockel.
+		var op := Vector3(-0.145, 0, 0.085)
+		b.box(Vector3(0.07, 0.022, 0.07), STONE, op)
+		b.box(Vector3(0.046, 0.2, 0.046), STONE_PALE, op + Vector3(0, 0.022, 0), Vector3(0, 0.3, 0), Vector2(0.6, 0.6))
+		b.cyl(0.02, 0.001, 0.03, 4, STONE_PALE.lightened(0.08), op + Vector3(0, 0.222, 0), Vector3(0, 0.3 + PI * 0.25, 0))
+		b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE.lightened(0.08), qp + Vector3(0.0, 0.074, 0.003))
 
 
-# ---------------------------------------------------------------- Dorf, Hafen, Handelsposten
-
-## Dorf: Häusergruppe mit Glockenturm und Brunnen auf einem runden Platz.
-static func dorf(color: Color) -> Node3D:
-	var root := Leben.new()
-	var b := Bau.new()
-	b.cyl(0.215, 0.225, 0.024, 10, PAD, Vector3.ZERO, Vector3.ZERO, PAD.lightened(0.04))
-	var y := 0.024
-	_house(b, Vector3(-0.065, y, -0.04), 0.12, 0.17, 0.12, 0.1, 0.08, PLASTER, color, {"timber": true, "door": -0.03, "windows": [0.04], "base": false})
-	_house(b, Vector3(0.095, y, 0.075), -0.9, 0.12, 0.09, 0.075, 0.06, WOOD.lightened(0.1), color, {"planks": true, "door": 0.0, "base": false})
-	# Glockenturm.
-	var tp := Vector3(0.1, y, -0.095)
-	b.box(Vector3(0.078, 0.2, 0.078), STONE_PALE, tp, Vector3.ZERO, Vector2(0.88, 0.88))
-	b.box(Vector3(0.03, 0.042, 0.072), HOLE, tp + Vector3(0, 0.145, 0))
-	b.box(Vector3(0.072, 0.042, 0.03), HOLE, tp + Vector3(0, 0.145, 0))
-	b.box(Vector3(0.086, 0.012, 0.086), STONE, tp + Vector3(0, 0.2, 0))
-	b.cyl(0.066, 0.004, 0.12, 4, color, tp + Vector3(0, 0.212, 0), Vector3.ZERO, null, null, 0.5)
-	# Schornstein mit Rauch.
-	b.box(Vector3(0.028, 0.07, 0.028), STONE, Vector3(-0.115, y + 0.13, -0.065))
-	_smoke(root, Vector3(-0.115, y + 0.21, -0.065), 0.14, 0.7, 3)
-	# Brunnen.
-	var wp := Vector3(-0.085, y, 0.115)
-	b.mound(0.04, 0.038, 0.026, 0.03, 8, STONE, STONE_DARK, wp)
-	b.cyl(0.027, 0.027, 0.012, 8, WATER.darkened(0.25), wp)
-	for sx: float in [-1.0, 1.0]:
-		b.box(Vector3(0.008, 0.07, 0.008), WOOD_DARK, wp + Vector3(sx * 0.034, 0, 0))
-	b.box(Vector3(0.09, 0.008, 0.012), WOOD_DARK, wp + Vector3(0, 0.07, 0))
-	# Baum und Bank.
-	b.cyl(0.012, 0.009, 0.05, 5, BARK, Vector3(-0.165, y, -0.02))
-	b.blob(Vector3(0.045, 0.05, 0.045), LEAF, Vector3(-0.165, y + 0.085, -0.02), 3, 0.18, 6, 4)
-	_barrel(b, Vector3(0.02, y, 0.14), 0.8)
-	_finish(root, b)
-	return root
+# ---------------------------------------------------------------- Hafen, Handelsposten
 
 
 ## Hafen: Steg ins Meer (nach +z) mit Lagerschuppen, Ladekran, Boot und Fässern.
 static func hafen(color: Color) -> Node3D:
+	color = _folk(color)
 	var root := Leben.new()
 	var b := Bau.new()
 	var deck := 0.05
@@ -1093,6 +1132,7 @@ static func hafen(color: Color) -> Node3D:
 
 ## Handelsposten: rundes Marktzelt mit gestreiftem Dach in Volksfarbe, Waage und Waren.
 static func posten(color: Color) -> Node3D:
+	color = _folk(color)
 	var root := Leben.new()
 	var b := Bau.new()
 	b.cyl(0.13, 0.135, 0.014, 8, WOOD, Vector3.ZERO, Vector3.ZERO, WOOD.lightened(0.1), null, 0.5)

@@ -87,8 +87,9 @@ static func keys() -> Array:
 	for r in 5:
 		for l in [1, 2, 3]:
 			out.append("ertrag_%d_%d" % [r, l])
-		out.append("werk_%d" % r)
-	out.append_array(["dorf", "hafen", "posten"])
+		for l in [1, 2, 3]:
+			out.append("werk_%d_%d" % [r, l])
+	out.append_array(["hafen", "posten"])
 	return out
 
 
@@ -98,9 +99,7 @@ func _make(key: String, color: Color) -> Node3D:
 		"ertrag":
 			return Bauten.ertrag(int(p[1]), int(p[2]), color)
 		"werk":
-			return Bauten.werkstatt(int(p[1]), color)
-		"dorf":
-			return Bauten.dorf(color)
+			return Bauten.werkstatt(int(p[1]), int(p[2]), color)
 		"hafen":
 			return Bauten.hafen(color)
 	return Bauten.posten(color)
@@ -112,16 +111,14 @@ func _make_old(key: String, color: Color) -> Node3D:
 		"ertrag":
 			return Models.prod_building(int(p[1]), int(p[2]), color)
 		"werk":
-			return Models.workshop(int(p[1]), 1, color)
-		"dorf":
-			return Models.village(color)
+			return Models.workshop(int(p[1]), int(p[2]), color)
 		"hafen":
 			return Models.harbor(color)
 	return Models.post(color)
 
 
 ## Insel aus den Landfeldern land ({Koordinate: Landschaft}) im offenen Meer; villages = [[Feld, Ecke]].
-func _island(land: Dictionary, people := "seefahrerbund", villages := [], chips := false) -> void:
+func _island(land: Dictionary, people := "seefahrerbund", villages := [], chips := false, swap := true) -> void:
 	if _view != null:
 		_view.free()
 	_alive.clear()
@@ -147,6 +144,7 @@ func _island(land: Dictionary, people := "seefahrerbund", villages := [], chips 
 		_vm.buildings[_vertex(v[0], v[1])] = {"player": 0, "city": false}
 	_view = StudioView.new()
 	_view.scenery = not chips
+	_view.archipel_props = swap
 	_view.piece_symbols = false
 	_vp.add_child(_view)
 	_view.build(_vm)
@@ -225,14 +223,9 @@ func _stage(key: String, old: bool, color: Color) -> Array:
 	match p[0]:
 		"ertrag", "werk":
 			var terrain: String = TERRAINS[int(p[1])]
-			_island({mid: terrain})
+			_island({mid: terrain}, "seefahrerbund", [], false, not old)
 			var pos := _ground(FRONT, terrain)
 			_put(node, pos + Vector3(0, 0.005, 0), -0.25, AExtras.BUILDING_SCALE * 1.15)
-			return [node, pos]
-		"dorf":
-			_island({mid: "pasture"})
-			var pos := _ground(FRONT, "pasture")
-			_put(node, pos, -0.25, 1.45)
 			return [node, pos]
 		"hafen":
 			_island({mid: "fields"})
@@ -293,35 +286,45 @@ func _einzel() -> void:
 
 
 const FIELDS := {Vector2i(0, 0): "mountains", Vector2i(-1, 0): "forest", Vector2i(1, 0): "pasture", Vector2i(-1, 1): "hills", Vector2i(0, 1): "fields"}
+## Vorschlag für die sieben Bauplätze: Bogen hinten und an den Seiten, vorn nur außen. So bleiben Zahl und
+## Symbol auf der Chip-Terrasse (0 / 0,22) immer frei, auch wenn alle Plätze bebaut sind.
+const NEW_SLOTS: Array = [Vector2(0.0, -0.32), Vector2(-0.5, -0.36), Vector2(0.5, -0.36), Vector2(-0.63, 0.1), Vector2(0.63, 0.1), Vector2(-0.47, 0.5), Vector2(0.47, 0.5)]
+## Besetzung der sieben Plätze: [Platz, Art, Stufe, Farbe 0/1].
+const FILL_NEW: Array = [[0, "ertrag", 3, 0], [1, "werk", 3, 1], [2, "werk", 2, 0], [3, "ertrag", 2, 1], [4, "werk", 1, 1], [5, "ertrag", 1, 0], [6, "ertrag", 2, 0]]
+const FILL_OLD: Array = [[6, "ertrag", 3, 0], [5, "werk", 3, 1], [0, "werk", 2, 0], [4, "ertrag", 2, 1], [1, "werk", 1, 1], [3, "ertrag", 1, 0], [2, "ertrag", 2, 0]]
 
 
-## Fünf Felder mit je Ertrag 1–3 und Werkstatt, zwei Volksfarben, dazu Dorf, Hafen, Handelsposten.
-func _populate(old: bool) -> void:
-	var a: Color = _colors["seefahrerbund"]
-	var b: Color = _colors["bergvolk"]
-	var use := [[6, "ertrag_%d_1", a], [3, "ertrag_%d_2", b], [1, "ertrag_%d_3", a], [2, "werk_%d", b]]
+func _slot_new(c: Vector2i, s: int) -> Vector3:
+	var h := _hex(c)
+	var off: Vector2 = NEW_SLOTS[s]
+	var y: float = BoardView.TILE_H + BoardView.relief(str(h.terrain), off.x, off.y, true)
+	return Vector3(h.pos.x + off.x, y, h.pos.y + off.y)
+
+
+## Fünf Felder, alle sieben Plätze bebaut (Ertrag und Werkstatt in allen Stufen), zwei Volksfarben,
+## dazu Hafen und Handelsposten.
+func _populate(old: bool, a: Color, b: Color) -> void:
 	for c in FIELDS:
 		var res := TERRAINS.find(FIELDS[c])
-		for u in use:
-			var key: String = u[1] % res if str(u[1]).contains("%") else u[1]
-			var node := _make_old(key, u[2]) if old else _make(key, u[2])
-			_put(node, _slot(c, u[0]), -0.25, AExtras.BUILDING_SCALE)
-	# Hafen und Handelsposten an der Küste, Dorf an einer Ecke.
+		for u in (FILL_OLD if old else FILL_NEW):
+			var key := "%s_%d_%d" % [u[1], res, u[2]]
+			var col: Color = a if u[3] == 0 else b
+			var node := _make_old(key, col) if old else _make(key, col)
+			_put(node, _slot(c, u[0]) if old else _slot_new(c, u[0]), -0.25, AExtras.BUILDING_SCALE)
 	var hv: Vector2 = _vm.board.vertices[_vertex(Vector2i(1, 0), 1)].pos
 	var hd: Vector2 = (hv - Vector2(_hex(Vector2i(1, 0)).pos)).normalized()
 	_put(_make_old("hafen", a) if old else _make("hafen", a), Vector3(hv.x + hd.x * 0.22, BoardView.TILE_H - 0.1, hv.y + hd.y * 0.22), atan2(hd.x, hd.y), 1.25)
 	var pv: Vector2 = _vm.board.vertices[_vertex(Vector2i(0, 1), 2)].pos
-	_put(_make_old("posten", b) if old else _make("posten", b), Vector3(pv.x, BoardView.TILE_H + 0.02, pv.y), -0.25, 1.6)
-	if not old:
-		var dv: Vector2 = _vm.board.vertices[_vertex(Vector2i(-1, 0), 4)].pos
-		_put(_make("dorf", a), Vector3(dv.x, BoardView.TILE_H + 0.02, dv.y), -0.25, 0.85)
+	_put(_make_old("posten", b) if old else _make("posten", b), Vector3(pv.x, BoardView.TILE_H + 0.02, pv.y), -0.25, 1.6 if old else 1.3)
 
 
 func _feld() -> void:
-	for old in [false, true]:
+	# [Datei, heutige Modelle, Volk A, Volk B]
+	for job in [["neu", false, "seefahrerbund", "bergvolk"], ["heute", true, "seefahrerbund", "bergvolk"], ["neu_b", false, "handelsliga", "waldlaeufer"]]:
+		var old: bool = job[1]
 		_vp.size = Vector2i(660, 500) * 2
-		_island(FIELDS, "seefahrerbund", [[Vector2i(-1, 0), 4]] if old else [], true)
-		_populate(old)
+		_island(FIELDS, job[2], [[Vector2i(-1, 0), 4]], true, not old)
+		_populate(old, _colors[job[2]], _colors[job[3]])
 		for n in _alive:
 			n.vor(1.4)
 		var tgt := Vector3(0.0, BoardView.TILE_H, 0.85)
@@ -333,17 +336,17 @@ func _feld() -> void:
 		_cam.look_at_from_position(tgt + GAME_DIR.normalized() * dist, tgt)
 		_cam.make_current()
 		await _frames(8)
-		_save(_vp, _out.path_join("feld").path_join("heute.png" if old else "neu.png"), false)
-		# Nah: dieselbe Insel größer und flacher.
-		_cam.look_at_from_position(tgt + Vector3(0.22, 0.1, -0.1) + Vector3(0, 10.0, 9.0).normalized() * dist * 0.88, tgt + Vector3(0.22, 0.1, -0.1))
+		_save(_vp, _out.path_join("feld").path_join("%s.png" % job[0]), false)
+		# Nah: dieselbe Insel größer, weiter aus Spielhöhe.
+		_cam.look_at_from_position(tgt + Vector3(0.0, 0.0, -0.05) + GAME_DIR.normalized() * dist * 0.84, tgt + Vector3(0.0, 0.0, -0.05))
 		await _frames(4)
-		_save(_vp, _out.path_join("feld").path_join("heute_nah.png" if old else "neu_nah.png"), false)
+		_save(_vp, _out.path_join("feld").path_join("%s_nah.png" % job[0]), false)
 
 
 func _clip() -> void:
 	_vp.size = Vector2i(1280, 720)
-	_island(FIELDS, "seefahrerbund", [], true)
-	_populate(false)
+	_island(FIELDS, "seefahrerbund", [[Vector2i(-1, 0), 4]], true)
+	_populate(false, _colors["seefahrerbund"], _colors["bergvolk"])
 	var tgt := Vector3(0.0, BoardView.TILE_H + 0.1, 0.8)
 	_cam = Camera3D.new()
 	_cam.fov = 26.0

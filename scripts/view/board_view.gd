@@ -201,6 +201,8 @@ static var _meshes := {}
 
 ## Nur Kulisse (Menü-Hintergrund, vor build setzen): ohne Zahlenchips und Hafenschilder.
 var scenery := false
+## Archipel-Deko (ARCHIPEL_SWAP); vor build() setzen.
+var archipel_props := false
 
 
 # --- Öffentliche Schnittstelle --------------------------------------------------
@@ -1646,6 +1648,9 @@ const CODE_PROPS := [ROCK_PEAK, ROCK_PEAK_B, ROCK_BOULDER, ROCK_PINE]
 const PROP_SCALE := 1.35  # luftig: Felder wirken größer, Bauplätze bleiben frei
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
+## Archipel: Mühle und Brennofen sind dort Gebäude der Spieler. Als Deko stehen stattdessen Garbe und Ziegelstapel,
+## damit es nur eine Art Mühle und Ofen gibt.
+const ARCHIPEL_SWAP := {"prop_windmuehle": "prop_garbe", "prop_brennofen": "prop_ziegelstapel"}
 
 
 func _has_props(terrain: String) -> bool:
@@ -1673,6 +1678,8 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if model == EASTER_EGG_REPLACES and i == _easter_egg_hex():
 			model = EASTER_EGG
 			yaw += 25.0  # steht schräg auf seiner Lichtung
+		if archipel_props and ARCHIPEL_SWAP.has(model):
+			model = ARCHIPEL_SWAP[model]
 		var p := _code_prop(model) if CODE_PROPS.has(model) else _load_model(model)
 		if p == null:
 			continue

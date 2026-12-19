@@ -11,6 +11,7 @@ const PlayerState = preload("res://scripts/core/player_state.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const Bauten = preload("res://scripts/archipel/a_bauten.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
@@ -31,6 +32,8 @@ class StudioView extends BoardView:
 var _out := "assets/baubilder"
 var _peoples: Array = []
 var _only: Array = []
+## --neu: die neuen Gebäude aus a_bauten.gd statt a_models.gd (Entwurf, erst nach Freigabe in assets/baubilder).
+var _neu := false
 var _vp: SubViewport
 var _view: BoardView
 var _cam: Camera3D
@@ -47,6 +50,8 @@ func _ready() -> void:
 			_peoples = Array(a.trim_prefix("--people=").split(","))
 		elif a.begins_with("--only="):
 			_only = Array(a.trim_prefix("--only=").split(","))
+		elif a == "--neu":
+			_neu = true
 	if _peoples.is_empty():
 		_peoples = Bar.PEOPLES
 	_run.call_deferred()
@@ -98,6 +103,7 @@ func _island(land: Dictionary, roads := [], villages := []) -> void:
 		_vm.buildings[_vertex(v)] = {"player": 0, "city": false}
 	_view = StudioView.new()
 	_view.scenery = true
+	_view.archipel_props = _neu
 	_view.piece_symbols = false
 	_vp.add_child(_view)
 	_view.build(_vm)
@@ -130,7 +136,7 @@ func _put(node: Node3D, pos: Vector3, yaw := 0.0, size := 1.0) -> Node3D:
 func _harbor(i: int) -> void:
 	var v: Vector2 = _vm.board.vertices[_vertex(i)].pos
 	var dir := v.normalized()
-	_put(Models.harbor(_color), Vector3(v.x + dir.x * 0.22, BoardView.TILE_H - 0.1, v.y + dir.y * 0.22), rad_to_deg(atan2(dir.x, dir.y)), 1.25)
+	_put(Bauten.hafen(_color) if _neu else Models.harbor(_color), Vector3(v.x + dir.x * 0.22, BoardView.TILE_H - 0.1, v.y + dir.y * 0.22), rad_to_deg(atan2(dir.x, dir.y)), 1.25)
 
 
 func _ship(at: Vector2, yaw: float, size := AExtras.SHIP_SCALE) -> void:
@@ -180,10 +186,12 @@ func _picture(key: String) -> void:
 			var terrain: String = TERRAINS[res]
 			_island({mid: terrain})
 			var b := Models.prod_building(res, level, _color) if parts[0] == "prod" else Models.workshop(res, level, _color)
+			if _neu:
+				b = Bauten.ertrag(res, level, _color) if parts[0] == "prod" else Bauten.werkstatt(res, level, _color)
 			var pos := _ground(FRONT, terrain)
 			_put(Models.slot_pad(false), pos, 0.0, 1.5)
 			_put(b, pos + Vector3(0, 0.02, 0), 24.0, AExtras.BUILDING_SCALE * 1.15)
-			_aim(pos + Vector3(0.0, 0.17, 0), 14.0, 30.0, 1.00)
+			_aim(pos + Vector3(0.0, 0.2 if _neu else 0.17, 0), 14.0, 34.0 if _neu else 30.0, 1.22 if _neu else 1.00)
 		"road":
 			_island({mid: "pasture"}, [[0, 1], [1, 2], [2, 3]], [0])
 			_aim(Vector3(0.04, 0.2, 0.82), 6.0, 40.0, 1.68)
@@ -202,7 +210,7 @@ func _picture(key: String) -> void:
 		"post":
 			_island({mid: "desert"})
 			var at := Vector2(0.1, 0.5)
-			_put(Models.post(_color), _ground(at, "desert"), 20.0, 2.1)
+			_put(Bauten.posten(_color) if _neu else Models.post(_color), _ground(at, "desert"), 20.0, 1.55 if _neu else 2.1)
 			_aim(_ground(at, "desert") + Vector3(0, 0.17, 0), 8.0, 26.0, 1.10)
 		"monument":
 			_island({mid: "pasture"})
@@ -213,7 +221,7 @@ func _picture(key: String) -> void:
 			# Werktisch vor der Werkstatt: Bretter, Ziegel, Tuch, Brot und Quader, dazu ein Hammer.
 			_island({mid: "forest"})
 			var pos := _ground(FRONT, "forest")
-			_put(Models.workshop(0, 1, _color), pos + Vector3(0.05, 0.0, -0.3), 12.0, 2.3)
+			_put(Bauten.werkstatt(0, 1, _color) if _neu else Models.workshop(0, 1, _color), pos + Vector3(0.05, 0.0, -0.3), 12.0, 1.7 if _neu else 2.3)
 			_put(_bench(), pos + Vector3(0, 0.0, 0.14), 14.0)
 			_aim(pos + Vector3(0, 0.22, 0), 10.0, 30.0, 1.07)
 		"trade":
