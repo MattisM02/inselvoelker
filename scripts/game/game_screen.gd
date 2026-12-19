@@ -307,6 +307,7 @@ func _begin() -> void:
 	add_child(fx)
 	fx.attach(game, view, hud)
 	fx.covered_fn = _fx_covered
+	fx.gains_hidden_fn = func() -> bool: return hud.overlay_visible() or is_paused()
 	fx.can_see = can_see_cards
 	# Figuren, Markierungen und Sturm einmal verdeckt zeichnen: keine Shader-Ruckler beim ersten Auftauchen.
 	Warmup.start(view, game)
@@ -2130,6 +2131,7 @@ func _show_game_over() -> void:
 	hud.close_history()
 	if fx != null:
 		fx.clear_showcase()
+		fx.gains.dismiss()
 		if fx.stage != null:
 			fx.stage.clear_pin()
 	var mine: Array = []
@@ -2400,6 +2402,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Im Handelsfenster wechseln LB/RB den Partner.
 	if (cmd == &"lb" or cmd == &"rb") and not in_trade and mode != "cover" and mode != "offer" and _device_owns(mode_player, device):
 		view.zoom_by(-BoardView.ZOOM_STEP if cmd == &"rb" else BoardView.ZOOM_STEP)
+		return
+	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
+	if cmd == &"back" and mode in ["rolling", "throwing", "yielding", "bot", "bot_show"] and _device_in_use(device) and fx != null and fx.gains.dismiss():
 		return
 	match mode:
 		"intro":
