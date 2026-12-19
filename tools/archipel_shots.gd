@@ -125,7 +125,9 @@ func _run() -> void:
 	await _wait_mode(screen, "over", 600)
 	await _frames(120)
 	await _shot("15_siegfeier")
-	await _frames(240)
+	# A öffnet die Siegtafel sofort (sonst nach der Feier von selbst).
+	_press(&"accept")
+	await _frames(90)
 	await _shot("16_siegtafel")
 	print("Fertig: ", _out)
 	get_tree().quit()

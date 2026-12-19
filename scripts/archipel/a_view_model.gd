@@ -14,6 +14,8 @@ var buildings := {}
 var storm_hex := -1
 var players: Array = []
 var winner := -1
+## Monument-Stufen je Spieler: der Siegfortschritt, nach dem die Siegtafel ordnet (total_vp).
+var stages: Array = []
 var cfg := {}
 var _shown := {}
 
@@ -50,6 +52,7 @@ func refresh(g: AGame) -> bool:
 		if g.village[vi] >= 0:
 			buildings[vi] = {"player": g.village[vi], "city": false}
 	storm_hex = g.storm_hex
+	stages = g.players.map(func(pl): return int(pl.monument))
 	winner = g.winner
 	var changed := board == null
 	for hi in g.board.hexes.size():
@@ -59,6 +62,10 @@ func refresh(g: AGame) -> bool:
 	if changed:
 		_rebuild_board(g)
 	return changed
+
+
+func total_vp(i: int) -> int:
+	return int(stages[i]) if i >= 0 and i < stages.size() else 0
 
 
 func _rebuild_board(g: AGame) -> void:
