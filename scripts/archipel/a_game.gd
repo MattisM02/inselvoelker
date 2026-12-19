@@ -724,6 +724,11 @@ func workshop_universal() -> bool:
 	return bool(rules.get("workshop_universal", true))
 
 
+## Macht diese Werkstatt (Eintrag aus slots oder workshops_of) diese Ware? Die eine Stelle für diese Regel.
+func workshop_makes(w: Dictionary, ware: int) -> bool:
+	return workshop_universal() or int(w.ware) == ware
+
+
 ## Herstellungen je Zug nach Ausbaustufe (rules.workshop_capacity, sonst die Stufe selbst).
 func workshop_capacity(level: int) -> int:
 	var caps: Array = rules.get("workshop_capacity", [])
@@ -771,6 +776,15 @@ func crafts_free(p: int) -> int:
 	return n
 
 
+## Herstellungen einer Ware in diesem Zug: x = noch frei, y = insgesamt (0: keine passende Werkstatt).
+func crafts_for(p: int, ware: int) -> Vector2i:
+	var n := Vector2i.ZERO
+	for w in workshops_of(p):
+		if workshop_makes(w, ware):
+			n += Vector2i(int(w.left), int(w.cap))
+	return n
+
+
 ## Kurze Wege: Werkstatt im selben Feld wie ein eigenes passendes Ertragsgebäude.
 func workshop_bonus(p: int, hi: int, raw: int) -> bool:
 	return board.hex_res(hi) == raw and _prod_count(p, hi) > 0
@@ -793,7 +807,7 @@ func craft_block(p: int, hi: int, s: int, ware: int) -> String:
 		return "none"
 	if crafts_left(p, hi, s) <= 0:
 		return "done"
-	if not workshop_universal() and int(b.ware) != ware:
+	if not workshop_makes(b, ware):
 		return "ware"
 	if players[p].stock[ware] < int(rules.get("workshop_in", 2)):
 		return "raw"
@@ -866,72 +880,63 @@ func crafts_possible(p: int) -> int:
 	return n
 
 
-## Werkstätten mit Rest-Kraft und offener Zugabe, als Grundlage für Vorschläge.
-func _plan_shops(p: int) -> Array:
-	var shops := workshops_of(p)
-	for w in shops:
-		w["bonus"] = not bool(slots[w.hex][w.slot].get("bonus_used", false))
-	return shops
-
-
-## Index der besten Werkstatt für eine Ware: zuerst eine mit Zugabe; eine, deren Zugabe einer anderen
-## Ware gilt, kommt zuletzt dran. -1, wenn keine mehr kann.
-func _plan_shop(p: int, shops: Array, ware: int) -> int:
-	var best := -1
+## Die Werkstatt, die diese Ware jetzt am besten herstellt: {hex, slot, …} oder {}. Zuerst eine mit Zugabe, dann
+## eine ohne offene Zugabe; eine, deren Zugabe noch einer anderen Ware gilt, nur mit möglichst viel Rest-Kraft.
+func pick_workshop(p: int, ware: int) -> Dictionary:
+	var best := {}
 	var best_score := -1
-	for i in shops.size():
-		var w: Dictionary = shops[i]
-		if int(w.left) <= 0 or (not workshop_universal() and int(w.ware) != ware):
+	for w in workshops_of(p):
+		if int(w.left) <= 0 or not workshop_makes(w, ware):
 			continue
-		var score := 1
-		if bool(w.bonus) and workshop_bonus(p, w.hex, ware):
-			score = 2
-		elif bool(w.bonus) and workshop_bonus(p, w.hex, board.hex_res(w.hex)):
-			score = 0
+		var score := 1000
+		var res := board.hex_res(w.hex)
+		if craft_bonus(p, w.hex, w.slot, ware) > 0:
+			score = 2000
+		elif res >= 0 and craft_bonus(p, w.hex, w.slot, res) > 0:
+			# Mit dem heutigen Lager nicht erreichbare Zugabe ist entbehrlicher als eine erreichbare.
+			score = int(w.left) + (500 if players[p].stock[res] < int(rules.get("workshop_in", 2)) else 0)
 		if score > best_score:
 			best_score = score
-			best = i
+			best = w
 	return best
 
 
-## Die Werkstatt, die diese Ware jetzt am besten herstellt: {hex, slot, …} oder {}.
-func pick_workshop(p: int, ware: int) -> Dictionary:
-	var shops := _plan_shops(p)
-	var i := _plan_shop(p, shops, ware)
-	return {} if i < 0 else shops[i]
+## Wo craft_best() Ware herstellt: {hex, slot, move} oder {}. done: Belege der laufenden Sitzung. move >= 0: Beleg,
+## der dafür in eine andere Werkstatt wechselt, weil er die mit der Zugabe besetzt. So zählt die Reihenfolge nicht.
+func craft_plan(p: int, ware: int, done: Array) -> Dictionary:
+	var w := pick_workshop(p, ware)
+	if w.is_empty():
+		return {}
+	if craft_bonus(p, w.hex, w.slot, ware) <= 0:
+		for i in range(done.size() - 1, -1, -1):
+			if int(done[i].bonus) <= 0 and workshop_makes(w, int(done[i].ware)) and craft_bonus(p, done[i].hex, done[i].slot, ware) > 0:
+				return {"hex": int(done[i].hex), "slot": int(done[i].slot), "move": i}
+	return {"hex": int(w.hex), "slot": int(w.slot), "move": -1}
 
 
-## Vorschlag „Fürs Monument herstellen“: Herstellungen [{hex, slot, ware}], die der nächsten Stufe am
-## meisten helfen, mit dem heutigen Lager und der freien Kraft. Ändert nichts.
-func monument_craft_plan(p: int) -> Array:
-	var out: Array = []
-	if phase != Phase.MAIN or p != current or players[p].monument >= monument_stages(p):
-		return out
-	var cost := monument_cost(p)
-	var stock: Array = players[p].stock.duplicate()
-	var shops := _plan_shops(p)
-	var need := int(rules.get("workshop_in", 2))
-	var limit := int(rules.get("stock_limit", 12))
-	while true:
-		var ware := -1
-		var most := 0
-		for r in RAW:
-			var open: int = cost[RAW + r] - stock[RAW + r]
-			if open > most and stock[r] >= need and stock[RAW + r] < limit and _plan_shop(p, shops, r) >= 0:
-				most = open
-				ware = r
-		if ware < 0:
-			break
-		var w: Dictionary = shops[_plan_shop(p, shops, ware)]
-		var bonus := 0
-		if bool(w.bonus) and workshop_bonus(p, w.hex, ware):
-			bonus = int(rules.get("workshop_neighbor_bonus", 1))
-			w.bonus = false
-		w.left = int(w.left) - 1
-		stock[ware] -= need
-		stock[RAW + ware] = mini(limit, stock[RAW + ware] + int(rules.get("workshop_out", 1)) + bonus)
-		out.append({"hex": w.hex, "slot": w.slot, "ware": ware})
-	return out
+## Stellt Ware in der besten Werkstatt her und hängt den Beleg an done an; liefert ihn (oder {}).
+## Wechselt dafür ein früherer Beleg die Werkstatt, wird er nur regulär zurückgenommen und neu hergestellt.
+func craft_best(p: int, ware: int, done: Array) -> Dictionary:
+	var free := pick_workshop(p, ware)
+	if free.is_empty() or not can_craft(p, free.hex, free.slot, ware):
+		return {}
+	var plan := craft_plan(p, ware, done)
+	var move := int(plan.move)
+	if move >= 0:
+		var redo: Array = []
+		while done.size() > move and uncraft(done[-1]):
+			redo.push_front(done.pop_back())
+		if done.size() == move:
+			redo[0].hex = int(free.hex)
+			redo[0].slot = int(free.slot)
+		else:
+			plan = free
+		for old in redo:
+			done.append(craft(p, old.hex, old.slot, old.ware))
+	var rec := craft(p, plan.hex, plan.slot, ware)
+	if not rec.is_empty():
+		done.append(rec)
+	return rec
 
 
 func _reset_workshops(p: int) -> void:

@@ -103,7 +103,7 @@ func test_crypto() -> void:
 	var guest := NetCrypto.Session.new(master, nc, nh, false)
 	var text := "Hallo Insel äöü".to_utf8_buffer()
 	var p1 := guest.seal(text)
-	check(p1.size() >= text.size() + 48 and p1.find(text[0]) != 0, "Paket ist verschlüsselt und signiert")
+	check(p1.size() >= text.size() + 48 and not p1.hex_encode().contains(text.hex_encode()), "Paket ist verschlüsselt und signiert")
 	var o1: Dictionary = host.open(p1)
 	check(o1.ok and o1.data == text, "Host liest die Nachricht des Gastes")
 	check(not host.open(p1).ok, "dieselbe Nachricht noch einmal wird abgelehnt (Wiederholung)")

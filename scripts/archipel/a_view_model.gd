@@ -6,6 +6,7 @@ extends RefCounted
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
 var board: HexBoard
 var roads := {}
@@ -67,6 +68,8 @@ func _rebuild_board(g: AGame) -> void:
 	board.vertices = g.board.vertices
 	board.edges = g.board.edges
 	board.harbors = []
+	for pl in g.players:
+		board.no_deco.append(AMonumentSite.sea_hex(g.board, int(pl.home)))
 	# Der Handelshafen der Hauptinsel erscheint mit Steg und Schild wie im klassischen Spiel, sobald sein Ufer aufgedeckt ist.
 	if g.port_visible():
 		board.harbors.append(g.board.trade_port)

@@ -17,6 +17,7 @@ const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const AActionBar = preload("res://scripts/archipel/a_action_bar.gd")
 const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
@@ -96,11 +97,17 @@ var _over_buttons: Array = []
 var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
+## Aktionsleiste des Zugs; _bar_last ist die zuletzt gewählte Kachel dieses Zugs.
+var bar: AActionBar
+var _bar_last := ""
+var _shop_before := ""
 var workbench: AWorkbench
 ## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
 var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
+## Zeiger auf der eigenen Monument-Baustelle: Ein Klick springt zur Monument-Kachel, gebaut wird erst mit dem nächsten.
+var _map_site := false
 var trade: ATrade
 var merchant: AMerchant
 var _bot_seed := 1
@@ -213,6 +220,11 @@ func _begin() -> void:
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
 	builder = ABuild.new(self)
+	bar = AActionBar.new()
+	hud.add_under_bar(bar)
+	for p in seats.size():
+		if not is_bot(p):
+			AActionBar.warm_up(str(seats[p].people))
 	workbench = AWorkbench.new()
 	workbench.reduce_motion = bool(settings.get("reduce_motion", false))
 	hud.add_under_bar(workbench)
@@ -328,7 +340,7 @@ func _refresh() -> void:
 func _advance() -> void:
 	_refresh()
 	view.set_targets("", [], Color.WHITE)
-	hud.hide_list()
+	bar.close()
 	hud.hide_window()
 	_leave_field()
 	match game.phase:
@@ -342,7 +354,6 @@ func _advance() -> void:
 			if is_bot(game.current):
 				mode = "bot"
 				view.set_dice(0, 0)
-				hud.set_actions([])
 				hud.set_hints(_kind(), "LB/RB: Zoom · +: Pause")
 				_after(BOT_STEP * bot_delay, _bot_step)
 			else:
@@ -375,8 +386,8 @@ func _turn_camera() -> void:
 
 func _start_roll() -> void:
 	mode = "roll"
+	_bar_last = ""
 	_turn_camera()
-	hud.set_actions([])
 	# Zu Beginn jedes Zugs von selbst speichern.
 	if ASave.enabled() and not bool(options.get("test", false)):
 		save_now()
@@ -524,45 +535,38 @@ func _bot_step() -> void:
 
 func show_main() -> void:
 	mode = "main"
+	_map_site = false
 	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
-	hud.hide_list()
+	bar.close()
 	_leave_field()
 	_restore_zoom()
 	_refresh()
-	hud.set_actions(_main_actions(), true)
-	hud.set_hints(_kind(), "A: wählen · LB/RB: Zoom · +: Pause", true)
+	hud.set_info("")
+	hud.set_hints(_kind(), "")
+	bar.open(_main_actions(), _bar_last, [game.builds_left, int(game.rules.get("builds_per_turn", 3))], _kind())
 
 
+## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
 func _main_actions() -> Array:
-	var can_build := game.builds_left > 0
 	var p := game.current
+	var people := str(game.players[p].people)
 	var shops := game.workshops_of(p).size()
 	var free := game.crafts_free(p)
-	var usable := game.crafts_possible(p)
-	var craft_info := "Baue zuerst eine Werkstatt: dort stellst du aus Rohstoffen Waren her."
-	if shops > 0:
-		craft_info = tr("Waren von Hand herstellen. Noch %d Herstellungen frei, %d davon mit deinem Vorrat möglich.") % [free, usable]
-	var end_info := "Der nächste Spieler ist dran."
-	if usable > 0:
-		end_info = tr("Der nächste Spieler ist dran. An der Werkbank sind noch %d Herstellungen möglich; sie verfallen sonst.") % usable
-	var trade_info := "Mit der Bank oder mit Mitspielern tauschen."
-	if game.merchant_left > 0:
-		trade_info = tr("Händler da: noch %d günstige Tausche.") % game.merchant_left
-	return [
-		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
-		{"id": "craft", "text": tr("Werkbank · %d") % free, "info": craft_info, "enabled": shops > 0, "mark": usable > 0},
-		{"id": "trade", "text": "Handeln", "info": trade_info, "badge": "%d:1 ×%d" % [game.bank_rate(game.current), game.merchant_left] if game.merchant_left > 0 else ""},
-		{"id": "end", "text": "Zug beenden", "info": end_info},
+	return builder.items() + [
+		{"id": "craft", "text": "Werkbank", "picture": AActionBar.picture(people, "craft"), "enabled": shops > 0,
+			"reason": "" if shops > 0 else "erst Werkstatt bauen", "badge": str(free) if game.crafts_possible(p) > 0 else ""},
+		{"id": "trade", "text": "Handeln", "picture": AActionBar.picture(people, "trade"),
+			"badge": "%d:1 ×%d" % [game.bank_rate(p), game.merchant_left] if game.merchant_left > 0 else "", "badge_kind": "trader"},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr"},
 	]
 
 
 func _do_action(id: String) -> void:
+	_bar_last = id
 	match id:
-		"build":
-			builder.open()
 		"craft":
-			open_workbench(_map_shop)
+			open_workbench()
 		"trade":
 			trade.open()
 		"end":
@@ -570,24 +574,25 @@ func _do_action(id: String) -> void:
 			Audio.play("end_turn")
 			game.end_turn()
 			_advance()
+		_:
+			builder.choose({"id": id})
 
 
 # ---------------------------------------------------------------- Werkbank
 
-## Öffnet die Werkbank des aktiven Spielers; shop = {hex, slot} wählt eine Werkstatt fest vor.
-func open_workbench(shop := {}) -> void:
+## Öffnet die Werkbank des aktiven Spielers.
+func open_workbench() -> void:
 	if game.workshops_of(game.current).is_empty():
 		Audio.play("not_allowed")
 		return
 	mode = "craft"
 	_map_shop = {}
 	view.set_targets("", [], Color.WHITE)
-	hud.hide_list()
+	bar.close()
 	_leave_field()
-	hud.set_actions([])
-	hud.set_hints(_kind(), "A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen")
+	hud.set_hints(_kind(), "")
 	Audio.play("ui_confirm")
-	workbench.open(game, game.current, color_of(game.current), shop, _kind())
+	workbench.open(game, game.current, _kind())
 
 
 func _workbench_changed() -> void:
@@ -595,7 +600,6 @@ func _workbench_changed() -> void:
 		return
 	extras.sync()
 	hud.refresh()
-	hud.set_info(workbench.info_text())
 
 
 ## Eigene Werkstatt des aktiven Spielers nahe am Zeiger: {hex, slot} oder {}.
@@ -610,6 +614,13 @@ func _shop_at(pos: Vector2) -> Dictionary:
 	return best
 
 
+## Liegt der Zeiger auf der Monument-Baustelle des aktiven Spielers?
+func _site_at(pos: Vector2) -> bool:
+	var at := extras.monument_pos(game.current) + Vector3(0, 0.3, 0)
+	var px := _world_px(at)
+	return px.distance_to(pos) < maxf(30.0, _world_px(at + Vector3(0.6, 0, 0)).distance_to(px))
+
+
 # ---------------------------------------------------------------- Seekarte
 
 ## Räumt Liste, Leiste und Markierungen weg, bevor die Seekarte (a_seamap.gd) aufgeht.
@@ -617,10 +628,9 @@ func prepare_map() -> void:
 	mode = "sea"
 	view.set_targets("", [], Color.WHITE)
 	view.set_dice(0, 0)
-	hud.hide_list()
+	bar.close()
 	_leave_field()
 	_restore_zoom()
-	hud.set_actions([])
 	hud.set_info("")
 
 
@@ -629,7 +639,7 @@ func prepare_map() -> void:
 ## info (nur Feldwahl): siehe _pick_info; seine gesperrten Felder kommen zu den wählbaren ids dazu.
 func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), info := {}) -> void:
 	mode = "pick"
-	hud.hide_list()
+	bar.close()
 	_leave_field()
 	# Automatische Kamerafahrt: näher heran, die Kamera folgt dann der Auswahl.
 	if view.zoom() > 0.66:
@@ -646,7 +656,6 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	_pick_fn = on_pick
 	_pick_back = on_back
 	_nav.reset()
-	hud.set_actions([])
 	hud.set_info(prompt)
 	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause", true)
 	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
@@ -727,16 +736,16 @@ func color_of(p: int) -> Color:
 	return vm.players[p].color()
 
 
-func open_list(title: String, items: Array, on_pick: Callable, on_back: Callable, index := 0) -> void:
+## Kurze Wahl in der Leiste (z. B. welche Werkstatt): items wie in a_action_bar.gd.
+func open_choice(items: Array, on_pick: Callable, on_back: Callable, start := "") -> void:
 	mode = "list"
 	_list_pick = on_pick
 	_list_back = on_back
 	view.set_targets("", [], Color.WHITE)
 	_leave_field()
-	hud.set_actions([])
 	hud.set_info("")
-	hud.set_hints(_kind(), "Hoch/Runter: wählen · A: ausführen · B: zurück", true)
-	hud.show_list(title, items, index)
+	hud.set_hints(_kind(), "")
+	bar.open(items, start, [], _kind())
 
 
 ## Nach jedem Bau: Karte und HUD abgleichen; bei Spielende weiter zur Siegtafel.
@@ -767,8 +776,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	_pick_fn = on_pick
 	_pick_back = on_back
 	view.set_targets("", [], Color.WHITE)
-	hud.hide_list()
-	hud.set_actions([])
+	bar.close()
 	hud.set_info(prompt)
 	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück", true)
 	_enter_field(hi)
@@ -824,6 +832,9 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if extras != null:
+		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
+		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
 	if _field_hex < 0 or view == null:
 		return
 	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
@@ -972,7 +983,6 @@ func _show_over() -> void:
 		return
 	mode = "over"
 	_token += 1
-	hud.set_actions([])
 	hud.set_hints(_kind(), "")
 	# Fertige Partie: der Spielstand wird nicht mehr gebraucht.
 	if ASave.enabled() and not bool(options.get("test", false)):
@@ -1169,33 +1179,40 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			workbench.handle(cmd)
 		"list":
 			match cmd:
-				&"up":
-					hud.move_list(-1)
-				&"down":
-					hud.move_list(1)
+				&"up", &"down", &"left", &"right":
+					bar.handle(cmd)
 				&"accept":
-					var item: Dictionary = hud.list_item()
-					if not item.is_empty() and bool(item.get("enabled", true)):
-						_list_pick.call(item)
+					if bool(bar.item().get("enabled", true)):
+						_list_pick.call(bar.item())
 					else:
-						Audio.play("not_allowed")
+						bar.deny()
 				&"back":
 					_list_back.call()
 		"main":
+			if cmd != &"accept":
+				_map_site = false
 			match cmd:
-				&"left":
-					hud.move_action(-1)
-				&"right":
-					hud.move_action(1)
+				&"left", &"right", &"up", &"down":
+					bar.handle(cmd)
+				&"lt":
+					# Schnelltasten wie im klassischen Spiel: Handeln sofort, „Zug beenden“ nur anwählen.
+					bar.select("trade")
+					_do_action("trade")
+				&"rt":
+					bar.select("end")
+					Audio.play("ui_move")
 				&"accept":
-					if not _map_shop.is_empty():
-						# Werkstatt auf der Karte angewählt: gleich die Werkbank mit ihr öffnen.
-						open_workbench(_map_shop)
-					elif hud.action_enabled():
-						hud.press_action()
-						_do_action(hud.current_action())
+					if _map_site and bar.current() != "monument":
+						bar.select("monument")
+					elif not _map_shop.is_empty():
+						# Werkstatt auf der Karte angewählt: gleich die Werkbank öffnen.
+						_bar_last = "craft"
+						open_workbench()
+					elif bool(bar.item().get("enabled", true)):
+						bar.press()
+						_do_action(bar.current())
 					else:
-						Audio.play("not_allowed")
+						bar.deny()
 		"over":
 			match cmd:
 				&"up":
@@ -1243,15 +1260,24 @@ func _on_pointer(pos: Vector2) -> void:
 		"main":
 			var had_shop := not _map_shop.is_empty()
 			_map_shop = {}
-			if hud.hover_action(pos):
+			_map_site = false
+			if bar.hover(pos):
 				InputRouter.claim_pointer()
+			elif bar.covers(pos):
+				InputRouter.claim_pointer(&"wb_none")
 			else:
 				_map_shop = _shop_at(pos)
 				if not _map_shop.is_empty():
-					hud.set_info("Deine Werkstatt: Klick öffnet die Werkbank.")
+					# Eigene Werkstatt unter dem Zeiger: die Werkbank leuchtet in der Leiste, ein Klick öffnet sie.
+					if not had_shop:
+						_shop_before = bar.current()
+					bar.select("craft")
 					InputRouter.claim_pointer()
-			if had_shop and _map_shop.is_empty():
-				hud.set_actions(_main_actions(), true)
+				elif _site_at(pos):
+					_map_site = true
+					InputRouter.claim_pointer()
+			if had_shop and _map_shop.is_empty() and bar.current() == "craft":
+				bar.select(_shop_before)
 		"craft":
 			var wb_cmd: StringName = workbench.hover(pos)
 			if wb_cmd != &"":
@@ -1270,8 +1296,10 @@ func _on_pointer(pos: Vector2) -> void:
 					_pick_note()
 				InputRouter.claim_pointer()
 		"list":
-			if hud.hover_list(pos):
+			if bar.hover(pos):
 				InputRouter.claim_pointer()
+			elif bar.covers(pos):
+				InputRouter.claim_pointer(&"wb_none")
 		"slot":
 			var best := -1
 			var best_d := 52.0
