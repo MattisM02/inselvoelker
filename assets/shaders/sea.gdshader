@@ -12,6 +12,8 @@ shader_type spatial;
 // Keine Schatten auf dem Wasser: sonst zeichnen sich die Texel der Schattenkarte im Glanz ab.
 render_mode cull_back, shadows_disabled;
 
+#include "res://assets/shaders/sea_waves.gdshaderinc"
+
 uniform vec2 land[128];
 uniform int land_count = 0;
 uniform float shore_apothem = 1.16;  // Abstand Feldmitte -> Wasserlinie (Kante)
@@ -109,11 +111,7 @@ float crests(vec2 p, float t) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// Vier schräge Wellenzüge: entlang der Achsen ergäben sie rechteckige Glanzflächen.
-	float t = clock * 6.2831 / wave_period;
-	vec2 p = world_pos.xz;
-	VERTEX.y += amplitude * 0.36 * (sin(dot(p, vec2(1.22, 0.71)) + t) + sin(dot(p, vec2(-0.83, 1.49)) + t * 0.8)
-			+ 0.7 * sin(dot(p, vec2(1.93, -1.37)) + t * 1.3) + 0.6 * sin(dot(p, vec2(0.37, 0.52)) - t * 0.55));
+	VERTEX.y += amplitude * sea_wave(world_pos.xz, clock, wave_period);
 	world_pos.y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
