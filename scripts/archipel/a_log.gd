@@ -24,9 +24,9 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 		"rolled":
 			text = tr_obj.tr("%s würfelt %d + %d = %d.") % [who, int(d.a), int(d.b), int(d.sum)]
 		"storm_moved":
-			text = tr_obj.tr("%s versetzt den Sturm.") % who
-		"route_blocked":
-			text = tr_obj.tr("Der Sturm blockiert einen Seeweg von %s.") % who
+			text = tr_obj.tr("%s versetzt den Sturm.") % who if p >= 0 else tr_obj.tr("Der Sturm zieht zum Marktplatz.")
+		"provisioned":
+			text = tr_obj.tr("%s: Proviant bringt %d Rohstoffe.") % [who, int(d.total)]
 		"merchant":
 			text = tr_obj.tr("Pasch! Der Händler ist bei %s.") % who
 		"built":

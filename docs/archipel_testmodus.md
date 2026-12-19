@@ -44,16 +44,19 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Mehr Startgebäude:** an jedem Startdorf 3 Gratis-Gebäude statt 1. Mit 1 Gebäude brachte eine ganze Runde oft nichts.
 - **Fehlender Rohstoff getauscht:** Der Handelsliga fehlt Stein, dem Seefahrerbund Lehm (im Konzept umgekehrt). Ohne Lehm lässt sich nichts bauen; die Seefahrer können ihn mit Starthafen und Schiff sofort holen, die Handelsliga konnte das nicht. Jeder startet mit 2 Stück seines fehlenden Rohstoffs.
 - **Herstellen von Hand (Mattis 19.12.2026):** Werkstätten arbeiten nicht mehr von selbst. Im eigenen Zug stellt der Spieler an der Werkbank Waren her: 2 Rohstoffe werden 1 Ware, ohne Bauaktion, sofort nutzbar (Monument, Ausbau, Schiff). Je Werkstatt und Zug so viele Herstellungen wie ihre Stufe (`workshop_capacity`); nicht genutzte Kraft verfällt.
-- **Jede Werkstatt stellt jede Ware her** (`workshop_universal` in `data/archipel.json`; aus = jede Werkstatt nur die beim Bau gewählte Ware). Die Waren-Wahl beim Bau entfällt, alte Spielstände mit fester Ware laden und werden zu Werkstätten für alles.
+- **Jede Werkstatt kann nur eine Sache (Mattis 19.12.2026):** Sie stellt die Ware ihres Felds her; wer eine andere Ware will, muss ein passendes Feld mit einem eigenen Dorf erschließen. Beim Bau gibt es keine Waren-Wahl. Werkstätten aus alten Spielständen behalten ihre Ware. Die Regel steht an einer Stelle: `AGame.workshop_makes`.
+- **Proviant (Mattis 19.12.2026):** Einmal je eigenem Zug 1 Brot ausgeben: Jedes Schiff auf einem Seeweg bringt sofort 1 Rohstoff der angefahrenen Insel (`provision_bonus`), bei mehreren den, von dem man am wenigsten hat. Keine Bauaktion; nur möglich, wenn wirklich etwas ankommt (Lagergrenze 12). Regelkern: `can_provision`, `provision`, `provision_block`, `provision_gain` in `a_game.gd`.
+- **Ein Schiff kostet 3 Bretter** (vorher 2 Bretter und 1 Tuch): Tuch geht nur noch auf Wollfeldern. Wer daheim keine hat, käme sonst ohne Schiff nie an Wolle (Sackgasse in 52 von 200 Probepartien).
 - **Zugabe:** +1 Ware, wenn die Ware zum Feld passt und dort ein eigenes Ertragsgebäude steht; einmal je Werkstatt und Zug.
-- **Werkbank (Mattis 19.12.2026: „mit einem Blick verstehen“):** ein Fenster mit fünf Karten, eine je Ware (`scripts/archipel/a_workbench.gd`). Oben auf der Karte die Ware mit der Menge, die herauskommt (Zugabe eingerechnet), unten die Rohstoffe, die es kostet, dazu je Symbol der eigene Bestand. Einstieg über die Kachel „Werkbank“ in der Aktionsleiste oder per Klick auf eine eigene Werkstatt auf der Karte; beide rufen `open_workbench()` auf. Links/Rechts wählt die Karte, A oder Klick stellt sofort her (halten wiederholt), Y nimmt die letzte Herstellung zurück (bis zum Verlassen). Die Marken oben auf der Karte zeigen, wie oft diese Ware noch geht (`AGame.crafts_for`); ohne passende Werkstatt ist die Karte blass und trägt ein Werkstatt-Symbol. Unmögliches ist abgedunkelt, Fehlendes rot. Braucht die nächste Monument-Stufe eine Ware, steht ihr Bestand golden als „1/5“. Die Werkstatt wählt das Spiel (`AGame.craft_best`): Zugaben gehen nicht durch die Reihenfolge verloren. Mit „Bewegung reduzieren“ entfallen die Flüge. Keine Erklärtexte im Fenster.
+- **Werkbank (Mattis 19.12.2026: „mit einem Blick verstehen“):** ein Fenster mit fünf Karten, eine je Ware (`scripts/archipel/a_workbench.gd`). Oben auf der Karte die Ware mit der Menge, die herauskommt (Zugabe eingerechnet), unten die Rohstoffe, die es kostet, dazu je Symbol der eigene Bestand. Einstieg über die Kachel „Werkbank“ in der Aktionsleiste oder per Klick auf eine eigene Werkstatt auf der Karte; beide rufen `open_workbench()` auf. Links/Rechts wählt die Karte, A oder Klick stellt sofort her (halten wiederholt), Y nimmt die letzte Herstellung zurück (bis zum Verlassen). Die Marken oben auf der Karte zeigen, wie oft diese Ware noch geht (`AGame.crafts_for`); ohne passende Werkstatt ist die Karte blass und trägt ein Werkstatt-Symbol. Unmögliches ist abgedunkelt, Fehlendes rot. Braucht die nächste Monument-Stufe eine Ware, steht ihr Bestand golden als „1/5“. Die Werkstatt wählt das Spiel (`AGame.craft_best`), zuerst eine mit offener Zugabe. Mit „Bewegung reduzieren“ entfallen die Flüge. Keine Erklärtexte im Fenster.
 - **Computer** stellen zuerst her, was der nächsten Stufe fehlt, und nutzen vor dem Zugende die übrige Kraft; jede Herstellung erscheint kurz über der Werkstatt.
 - **Ein Lager:** Bezahlt wird immer aus dem Lager zu Hause. Was auf anderen Inseln entsteht, wartet im Hafenlager der Insel (höchstens 6) und kommt mit dem Seeweg (4 je Zug und Schiff).
-- **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel, rot und stehend = Sturm. Ein Druck schickt das Schiff los, X baut eines. Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.
+- **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel. Ein Druck schickt das Schiff los, X baut eines. Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.
 - **Seewege führen immer nach Hause.** Die Überfahrt darf von jedem eigenen Hafen starten (Inselhüpfen), das Schiff bleibt danach auf dem neuen Seeweg.
 - **Nur der erste Hafen bringt ein Schiff mit.**
 - **Nebel für alle gleich:** Was ein Spieler aufdeckt, sehen alle (ein Bildschirm). Ein Hafen deckt alles in seiner Reichweite auf. Wer eine Insel entdeckt, bekommt 1 Rohstoff.
-- **Sturm überallhin (Mattis 19.12.2026):** Bei einer 7 darf der Sturm auf jedes Feld ohne Nebel, auch auf alle Heimatinseln samt der eigenen und aufs Meer, nur nicht auf sein jetziges Feld (`storm_range` in `data/archipel.json`: 0 = überall, sonst größte Entfernung). Alle Heimatinseln sind von Anfang an aufgedeckt, die Auswahl verrät also nichts. LB/RB springen von Insel zu Insel. Computer nehmen ertragreiche Felder der Gegner, vorrangig des Führenden; wer schon im Sturm steht, zählt halb; nie freiwillig das eigene Feld.
+- **Sturm überallhin (Mattis 19.12.2026):** Bei einer 7 darf der Sturm auf jedes Landfeld ohne Nebel, auch auf alle Heimatinseln samt der eigenen, nur nicht auf sein jetziges Feld (`storm_range` in `data/archipel.json`: 0 = überall, sonst größte Entfernung). Alle Heimatinseln sind von Anfang an aufgedeckt, die Auswahl verrät also nichts. LB/RB springen von Insel zu Insel. Computer nehmen ertragreiche Felder der Gegner, vorrangig des Führenden; wer schon im Sturm steht, zählt halb; nie freiwillig das eigene Feld.
+- **Sturm nur für Felder (Mattis 19.12.2026):** Er sperrt keine Seewege mehr. Steht er 2 volle Runden auf derselben Heimatinsel (`storm_home_rounds`), zieht er von selbst zum Marktplatz; ein Versetzen innerhalb der Insel setzt die Zählung nicht zurück.
 - **Handelsposten** stehen nicht auf einer Ecke, sondern gelten für die ganze fremde Heimatinsel; ihr Ertrag geht direkt ins Lager.
 - **Lagergrenze 12 je Sorte** statt 12 insgesamt (die Monumente brauchen mehr).
 - **Fleiß** gibt den Rohstoff, von dem man am wenigsten hat.
@@ -78,46 +81,29 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Computergegner werten die Hafen-Ecken beim Dorfbau etwas höher und tauschen zum Hafenkurs.
 - Bild: `tools/hafen_shot.tscn`.
 
-## Simulation (4 Computer, je 200 Partien, Herstellen von Hand)
-
-| Volk | Seed 1 | Seed 7 | vorher (Seed 1, 400 Partien, Werkstätten von selbst) |
-| --- | --- | --- | --- |
-| Handelsliga | 18,5 % | 21,5 % | 29,8 % |
-| Bergvolk | 34,0 % | 27,5 % | 16,5 % |
-| Waldläufer | 28,5 % | 32,0 % | 32,5 % |
-| Seefahrerbund | 19,0 % | 19,0 % | 21,3 % |
-
-- 400 Partien mit Seed 1: 20,5 / 29,8 / 31,5 / 18,3 % (Spanne 13 Punkte, vorher 16).
-- Länge: im Schnitt 22 Runden (89 Züge), kürzeste 15, längste 31 Runden; vorher 22,1.
-- Keine Sackgasse in 400 Partien zu viert, 60 zu dritt und 60 zu zweit.
-- Die Simulation misst zwei mögliche Sackgassen am Ende jedes Zugs (`dead_end_risks` in `tests/archipel_sim.gd`): „keine Werkstatt und kein freier Bauplatz an den eigenen Feldern“ und „Stufe verlangt ein Dorf auf der Hauptinsel, dort ist keine Küsten-Ecke mehr frei“. Beides kam in keiner Partie vor.
-- Siege je Sitzplatz: 46 / 49 / 48 / 57 (Seed 1), 49 / 56 / 45 / 50 (Seed 7).
-- Je Partie im Schnitt 7 Seewege, 5 Handelsposten, 35 Produktionsgebäude, 11 Werkstätten (vorher 17, weil jede alles herstellt), 2 Ausbauten, 89 Herstellungen von Hand.
-- **Monument-Kosten angeglichen**, weil Werkstätten für alles Völkern mit wenigen Warenarten mehr nützen: Bergfried Stufe 3 Quader 10 → 12, Baumhalle Stufe 3 Bretter 10 → 12, Leuchtturm Stufe 3 Quader 9 → 7. Mehr als 12 je Ware geht nicht (Lagergrenze).
-- Zu zweit und zu dritt enden die Partien ebenfalls, die Völker sind dort aber noch ungleich (nicht abgestimmt).
-
-## Sturm überallhin: Simulation vorher/nachher (19.12.2026, Seed 1)
+## Simulation vom 19.12.2026 (Seed 1; vorher = Stand nach „Sturm überallhin“)
 
 | | 4 Spieler, 400 Partien | 3 Spieler, 60 | 2 Spieler, 60 |
 | --- | --- | --- | --- |
-| Siege Handelsliga | 20,5 → 23,8 % | 13,3 → 11,7 % | 35,0 → 33,3 % |
-| Siege Bergvolk | 29,8 → 22,5 % | 40,0 → 38,3 % | 26,7 → 26,7 % |
-| Siege Waldläufer | 31,5 → 31,0 % | 26,7 → 28,3 % | 31,7 → 33,3 % |
-| Siege Seefahrerbund | 18,3 → 22,8 % | 20,0 → 21,7 % | 6,7 → 6,7 % |
-| Runden im Schnitt | 22,3 → 23,0 | 31,3 → 32,1 | 50,0 → 51,5 |
+| Siege Handelsliga | 23,8 → 26,5 % | 11,7 → 13,3 % | 33,3 → 18,3 % |
+| Siege Bergvolk | 22,5 → 23,3 % | 38,3 → 31,7 % | 26,7 → 35,0 % |
+| Siege Waldläufer | 31,0 → 27,8 % | 28,3 → 25,0 % | 33,3 → 33,3 % |
+| Siege Seefahrerbund | 22,8 → 22,5 % | 21,7 → 30,0 % | 6,7 → 13,3 % |
+| Runden im Schnitt | 23,0 → 21,2 | 32,1 → 29,6 | 51,5 → 48,0 |
 | Sackgassen | 0 → 0 | 0 → 0 | 0 → 0 |
-| Sturm geht auf eine Heimatinsel | 14 → 64 % | 15 → 56 % | 9 → 46 % |
-| Heimatinsel am Stück im Sturm, Schnitt | 13,1 → 6,1 Züge | 13,6 → 6,2 | 8,6 → 7,6 |
-| … 95 % der Fälle höchstens | 39 → 17 Züge | 41 → 17 | 27 → 21 |
-| … längster Fall | 74 → 64 Züge | 61 → 41 | 31 → 47 |
 
-Gesperrt ist immer nur das eine Feld unter dem Sturm, nicht die ganze Insel; dasselbe Heimatfeld lag höchstens 42 Züge am Stück im Sturm (vorher 44). Gezählt sind Züge aller Spieler.
+- Gegenprobe mit 4 Spielern, 400 Partien, Seed 7: 27,3 / 25,5 / 23,5 / 23,8 %, 21,2 Runden.
+- Ohne Proviant (`provision_bonus` 0, Seed 1): 26,8 / 23,0 / 26,3 / 24,0 %, 21,3 Runden. Proviant entscheidet also keine Partie; die Computer nutzen ihn 4,8-mal je Partie.
+- Sturm: höchstens 9 Züge am Stück auf derselben Heimatinsel (vorher 64); er zieht 2,5-mal je Partie von selbst zum Marktplatz.
+- Je Zug gemessene Sackgassen (`dead_end_risks` in `tests/archipel_sim.gd`): nötige Ware nirgends mehr herstellbar (auch „alle Plätze voll ohne nötige Werkstatt“); nur über See erreichbar, aber kein Schiff möglich; kein Küstenplatz für das verlangte Dorf auf der Hauptinsel.
+- **Monument-Kosten angeglichen:** Handelsliga Stufe 2 Tuch 3 → 2, Stufe 3 Tuch 3 → 2 und Quader 3 → 2; Bergvolk Stufe 3 Brot 3 → 2. Die übrigen Völker sind unverändert.
 
 ## Offen
 
 - Abstimmung für 2 und 3 Spieler.
 - Die Computer bauen wenig aus (3 Ausbauten je Partie) und selten neue Dörfer über Land.
-- Handelsliga und Seefahrerbund gewinnen etwas seltener als Bergvolk und Waldläufer (19–21 % gegen 28–34 %).
+- Ein Mensch kann sich theoretisch festbauen, wenn er alle Plätze seiner passenden Felder anders belegt und kein neues Dorf mehr möglich ist. Den Computern passiert das nicht; ein Abriss eigener Gebäude würde es ganz ausschließen (Vorschlag, nicht gebaut).
+- Sehr viele Schiffe vor einem Hafen können sich in der Anzeige verkeilen (`_test_fleet`, Karten 1, 3, 4, 5, 11). Das Spiel selbst rechnet davon unabhängig.
 - Handel zwischen Spielern braucht noch eine Oberfläche.
 - Die Lobby zeigt beim Volk noch die Vorteile des heutigen Spiels, nicht die des Archipels.
 - Spieldauer mit Menschen ist noch nicht gemessen (Ziel 50–70 Minuten); die Computer brauchen etwa 22 Runden.

@@ -2,7 +2,7 @@ extends RefCounted
 ## Seewege fürs Auge: Wege der Schiffe übers Wasser, mit Abstand zu Strand, Stegen und Hafenschild.
 ## Wegsuche auf einem feinen Gitter, danach geglättet; jeder Punkt bleibt gegen Land geprüft. Ein Seeweg ist eine
 ## Rundfahrt (a_track.gd): hin rechts, zurück auf der anderen Seite, an beiden Häfen ein Bogen mit Anlegestelle.
-## Reine Ansicht: Reichweite und Sturm-Sperre rechnet weiter a_game.gd. Wege werden zwischengespeichert.
+## Reine Ansicht: Reichweite rechnet weiter a_game.gd. Wege werden zwischengespeichert.
 
 const Track = preload("res://scripts/archipel/a_track.gd")
 

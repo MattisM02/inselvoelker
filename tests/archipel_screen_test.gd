@@ -226,7 +226,7 @@ func _test_storm_pick() -> void:
 		ok(s.mode == "pick" and s._pick_ids == g.storm_targets(), "Seed %d: Sturmwahl offen" % sd)
 		var home: int = g.players[0].home
 		ok(int(g.board.hexes[s._sel].island) != home, "Vorauswahl ist nicht die eigene Heimatinsel")
-		ok(_storm_reach(view, s._pick_ids, s._sel) == s._pick_ids.size(), "Seed %d: jedes Feld ist per Steuerkreuz erreichbar" % sd)
+		ok(_reach(view, s._pick_ids, s._sel).size() == s._pick_ids.size(), "Seed %d: jedes Feld ist per Steuerkreuz erreichbar" % sd)
 		var seen := {}
 		for i in s._pick_islands.size():
 			seen[g.board.hexes[s._sel].island] = true
@@ -255,20 +255,6 @@ func _test_storm_pick() -> void:
 		ok(s._pick_islands.is_empty(), "danach zoomen die Schultertasten wieder")
 		s.queue_free()
 		await get_tree().process_frame
-
-
-## Zahl der Ziele, die man ab start nur mit den vier Richtungen erreicht.
-func _storm_reach(view, ids: Array, start: int) -> int:
-	var seen := {start: true}
-	var todo: Array = [start]
-	while not todo.is_empty():
-		var at: int = todo.pop_back()
-		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			var next: int = view.step_selection("hex", ids, at, dir)
-			if not seen.has(next):
-				seen[next] = true
-				todo.append(next)
-	return seen.size()
 
 
 func _press(cmd: StringName) -> void:
@@ -431,15 +417,6 @@ func _test_seamap(people: String) -> void:
 	_press(&"accept")
 	ok(int(pl.routes[goal.island].ships) == 2 and pl.ships_free == 0, "Ein Druck schickt das freie Schiff auf den Seeweg")
 	_sea_lines(s)
-	# Sturm auf dem Seeweg: Linie rot und stehend.
-	for hi in pl.routes[goal.island].line:
-		if not g.board.hexes[hi].land:
-			g.storm_hex = hi
-	map.rebuild()
-	if g.route_blocked(0, goal.island):
-		for key in map._lines:
-			if key.ends_with("_%d" % goal.v):
-				ok(map._lines[key].get_meta("still") and map._lines[key].material_override.get_shader_parameter("tint") == map.STORM_RED, "Sturm: Linie rot und stehend")
 	ok(map.marks.build_rect() == button, "Knopf bleibt an seinem Platz")
 	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
 	s._on_wheel(1, Vector2(600, 300))
@@ -617,6 +594,11 @@ func _run() -> void:
 		ok(not g.workshops_of(me).is_empty(), "Mensch hat eine Werkstatt für die Werkbank")
 		var first: Dictionary = g.workshops_of(me)[0]
 		g.slots[first.hex][first.slot].level = 3
+		# Für jede Ware eine Werkstatt.
+		for hi in g.board.islands[g.players[me].home].hexes:
+			for r in AGame.RAW:
+				if not g.workshops_of(me).any(func(w): return int(w.ware) == r) and g.slots[hi].has(null):
+					g.slots[hi][g.slots[hi].find(null)] = {"owner": me, "kind": "work", "level": 3, "ware": r, "paused": false, "used": 0, "bonus_used": false}
 		g.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		g._reset_workshops(me)
 		s.show_main()
@@ -660,8 +642,6 @@ func _run() -> void:
 			_press(&"y")
 		wb.focus = (f0 + 1) % AGame.RAW
 		# Jede Werkstatt nur eine Ware: Marken je Karte, ohne passende Werkstatt ist die Karte gesperrt.
-		var all_rule: bool = g.workshop_universal()
-		g.rules["workshop_universal"] = false
 		var sum := 0
 		for r in AGame.RAW:
 			var n: Vector2i = g.crafts_for(me, r)
@@ -673,7 +653,6 @@ func _run() -> void:
 				ok(g.crafts_for(me, r).x == n.x - 1 and wb.undo.size() == 1, "Karte %d leert nur ihre eigenen Marken" % r)
 				_press(&"y")
 		ok(sum > 0, "eine Ware je Werkstatt: es gibt Marken")
-		g.rules["workshop_universal"] = all_rule
 		wb.focus = (f0 + 1) % AGame.RAW
 		# Halten wiederholt.
 		InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
@@ -695,6 +674,7 @@ func _run() -> void:
 		for i in 20:
 			for r in AGame.RAW:
 				g.players[me].stock[r] = 6
+				g.players[me].stock[AGame.RAW + r] = 0
 				wb.focus = r
 				_press(&"accept")
 		ok(g.crafts_free(me) == 0 and wb.block(0) == "done", "alle Kraft verbraucht (frei %d, Grund %s, Lager %s)" % [g.crafts_free(me), wb.block(0), str(g.players[me].stock)])
@@ -729,8 +709,8 @@ func _run() -> void:
 		ok(s.bar.current() == "monument" and s.extras.sites.marked == me, "Monument-Kachel mit Controller: Baustelle leuchtet")
 		s.bar.select("craft")
 		# Speichern mitten im Zug behält den Verbrauch.
-		g.players[me].stock[0] = 6
-		var rec: Dictionary = g.craft(me, first.hex, first.slot, 0)
+		g.players[me].stock[int(first.ware)] = 6
+		var rec: Dictionary = g.craft(me, first.hex, first.slot, int(first.ware))
 		ok(not rec.is_empty(), "Herstellung vor dem Speichern")
 		var g2 := AGame.new()
 		ok(g2.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "" and g2.crafts_free(me) == g.crafts_free(me), "Spielstand behält den Verbrauch des Zugs")

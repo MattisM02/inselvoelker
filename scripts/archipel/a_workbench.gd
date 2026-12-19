@@ -125,10 +125,10 @@ func block(r: int) -> String:
 
 ## Wie viele Waren der nächste Druck bringt, Zugabe und Lagergrenze eingerechnet.
 func output(r: int) -> int:
-	var plan := game.craft_plan(player, r, undo)
+	var w := game.pick_workshop(player, r)
 	var n := int(game.rules.get("workshop_out", 1))
-	if not plan.is_empty():
-		n += game.craft_bonus(player, plan.hex, plan.slot, r)
+	if not w.is_empty():
+		n += game.craft_bonus(player, w.hex, w.slot, r)
 	var room: int = int(game.rules.get("stock_limit", 12)) - int(game.players[player].stock[RAW + r])
 	return mini(n, room) if room > 0 else n
 
@@ -343,7 +343,7 @@ func _draw_pips(r: int) -> void:
 		draw_arc(c, px, 0, TAU, 28, UITheme.PANEL_BORDER, 2.0, true)
 		if i < n.x:
 			draw_circle(c, px, UITheme.GOLD, true, -1.0, true)
-		elif i == n.x and _pip > 0.0 and (r == focus or game.workshop_universal()):
+		elif i == n.x and _pip > 0.0 and r == focus:
 			draw_circle(c, px * _pip, UITheme.GOLD, true, -1.0, true)
 		_draw_hammer(c, px, UITheme.INK if i < n.x else Color(UITheme.PANEL_BORDER, 0.6))
 

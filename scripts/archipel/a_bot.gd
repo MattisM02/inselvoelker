@@ -23,10 +23,6 @@ const GROW_ROUNDS := 8.0
 const EXPAND_ROUNDS := 12.0
 ## Ab so vielen Stück wird ein Rohstoff auch dann verarbeitet, wenn der nächsten Stufe noch anderes fehlt.
 const SPARE_RAW := 8
-## Dauert die Arbeit für alle offenen Waren noch so viele Züge, kommt eine weitere Werkstatt dazu.
-const WORK_TURNS := 3
-## Mehr Herstellungen je Zug als so viele baut der Bot nicht auf.
-const MAX_CRAFTS := 6
 
 var rng := RandomNumberGenerator.new()
 var _reach_cache := {}
@@ -67,6 +63,14 @@ func _main_step(g: AGame, p: int) -> String:
 		return "monument"
 	var stock: Array = g.players[p].stock
 	var info := _info(g, p)
+	# Proviant: Brot, das die nächste Stufe nicht braucht, gegen Rohstoffe; ab 2 lohnt sich auch, dafür zu backen.
+	var extra := 0
+	for moved in g.provision_gain(p).values():
+		extra += AGame.total(moved)
+	if extra >= 1 and stock[AGame.BREAD] > info.stage_need[3] and g.provision(p):
+		return "provision"
+	if extra >= 2 and not bool(g.players[p].get("provisioned", false)):
+		info.extra_wares[3] = 1
 	if g.builds_left > 0:
 		var wishes := _wishes(g, p, info)
 		var reserved := AGame.empty()
@@ -97,7 +101,9 @@ func _main_step(g: AGame, p: int) -> String:
 	if g.players[p].ships_free > 0 and not info.wants_cross and not g.players[p].routes.is_empty():
 		var best := -1
 		var most := -1
-		for island in g.players[p].routes:
+		var islands: Array = g.players[p].routes.keys()
+		islands.sort()
+		for island in islands:
 			var n := AGame.total(g.players[p].depots.get(island, AGame.empty()))
 			if n > most:
 				most = n
@@ -129,25 +135,13 @@ func _info(g: AGame, p: int) -> Dictionary:
 	var work_rate: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 	var buildings := g.buildings_of(p)
 	var prods := 0
-	var universal := g.workshop_universal()
-	var cap_total := 0
 	for b in buildings:
 		if b.kind == "prod":
 			prods += 1
 			income[b.ware] += float(b.level) * Board.pips(int(g.board.hexes[b.hex].number)) / 36.0 * g.players.size()
-		elif universal:
-			# Jede Werkstatt stellt alles her: die Kraft gilt für jede Ware, die Zugabe nur fürs passende Feld.
-			cap_total += g.workshop_capacity(int(b.level))
-			var hr := g.board.hex_res(b.hex)
-			if hr >= 0 and g.workshop_bonus(p, b.hex, hr):
-				work_rate[hr] += 1.0
 		else:
 			work_levels[b.ware] += g.workshop_capacity(int(b.level))
 			work_rate[b.ware] += float(g.workshop_capacity(int(b.level))) + (1.0 if g.workshop_bonus(p, b.hex, b.ware) else 0.0)
-	if universal:
-		for r in RAW:
-			work_levels[r] = cap_total
-			work_rate[r] += float(cap_total)
 	# Waren, die für das Monument noch fehlen (alle Stufen) und für die nächste Stufe.
 	var ware_need: Array = [0, 0, 0, 0, 0]
 	var stage_need: Array = [0, 0, 0, 0, 0]
@@ -178,7 +172,7 @@ func _info(g: AGame, p: int) -> Dictionary:
 		"remaining": remaining, "growing": growing,
 		"buildings": buildings, "income": income, "work_levels": work_levels, "work_rate": work_rate,
 		"ware_need": ware_need, "stage_need": stage_need, "demand": demand, "wait": wait, "reserve": reserve,
-		"wants_cross": false, "extra_wares": [0, 0, 0, 0, 0], "prods": prods, "universal": universal, "cap_total": cap_total,
+		"wants_cross": false, "opening": {}, "extra_wares": [0, 0, 0, 0, 0], "prods": prods,
 	}
 
 
@@ -210,23 +204,9 @@ func _wishes(g: AGame, p: int, info: Dictionary) -> Array:
 	for r in RAW:
 		if info.stage_need[r] > stock[RAW + r] and info.work_levels[r] == 0:
 			stage_ready = false
-	if info.universal and stage_ready and info.cap_total > 0:
-		# Geteilte Kraft: eine weitere Werkstatt, wenn alle offenen Waren zusammen zu lange dauern.
-		var open_all := 0
-		var pairs := 0
-		var top := 0
-		for r in RAW:
-			var o: int = maxi(0, info.stage_need[r] - stock[RAW + r])
-			open_all += o
-			pairs += mini(o, stock[r] / 2)
-			if o > maxi(0, info.stage_need[top] - stock[RAW + top]):
-				top = r
-		# Mehr Rohstoff da, als die Werkstätten in einem Zug schaffen, und noch viele Züge Arbeit.
-		if open_all >= WORK_TURNS * info.cap_total and pairs > info.cap_total and info.cap_total < MAX_CRAFTS:
-			_wish_workshop(g, p, info, top, out)
 	for r in RAW:
 		var open: int = info.ware_need[r] - stock[RAW + r]
-		if open <= 0 or not stage_ready or (info.universal and info.cap_total > 0):
+		if open <= 0 or not stage_ready:
 			continue
 		if info.stage_need[r] <= stock[RAW + r] and info.wait[0] > WAIT_OK and info.work_levels[r] == 0 and info.stage_need != info.ware_need and _stage_open(info, stock) > 2:
 			continue
@@ -280,22 +260,18 @@ func _has_kind(out: Array, kind: String) -> bool:
 	return false
 
 
+## Eine Werkstatt für Ware raw braucht ein erschlossenes Feld mit diesem Rohstoff; sonst kommt erst das Dorf dorthin.
 func _wish_workshop(g: AGame, p: int, info: Dictionary, raw: int, out: Array) -> void:
-	if _has_kind(out, "workshop%d" % raw):
+	if _has_kind(out, "workshop%d" % raw) or info.opening.has(raw):
 		return
 	var best := -1
 	var best_score := -999.0
 	for hi in _access_hexes(g, p):
-		if g.free_slot(p, hi) < 0:
+		if g.board.hex_res(hi) != raw or g.free_slot(p, hi) < 0:
 			continue
 		var score := 0.0
 		if g.workshop_bonus(p, hi, raw):
 			score += 50.0
-		elif info.universal:
-			# Passt das Feld zu einer anderen Ware, die noch fehlt, bringt es dort die Zugabe.
-			var hr := g.board.hex_res(hi)
-			if hr >= 0 and g.workshop_bonus(p, hi, hr) and info.ware_need[hr] > g.players[p].stock[RAW + hr]:
-				score += 25.0
 		# Plätze auf guten Zahlen lieber für Produktionsgebäude frei lassen.
 		if g.prod_count(p, hi) < g.prod_cap(p):
 			score -= Board.pips(int(g.board.hexes[hi].number))
@@ -305,9 +281,12 @@ func _wish_workshop(g: AGame, p: int, info: Dictionary, raw: int, out: Array) ->
 			best_score = score
 			best = hi
 	if best < 0:
+		info.opening[raw] = true  # Ein Schiff kostet selbst Waren: nicht im Kreis wünschen.
+		if not _wish_open(g, p, info, raw, out):
+			_wish_cross(g, p, info, raw, "", out)
 		return
 	var hi2 := best
-	out.append({"kind": "workshop%d" % raw, "cost": g.cost_of("workshop"), "run": func(): return g.build_workshop(p, hi2, g.free_slot(p, hi2), raw)})
+	out.append({"kind": "workshop%d" % raw, "cost": g.cost_of("workshop"), "run": func(): return g.build_workshop(p, hi2, g.free_slot(p, hi2))})
 
 
 func _wish_needs(g: AGame, p: int, info: Dictionary, need: Dictionary, out: Array) -> void:
@@ -365,6 +344,9 @@ func _wish_more(g: AGame, p: int, info: Dictionary, r: int, out: Array) -> void:
 	for hi in _access_hexes(g, p):
 		if g.board.hex_res(hi) != r or g.free_slot(p, hi) < 0 or g.prod_count(p, hi) >= g.prod_cap(p):
 			continue
+		# Den letzten Platz für die Werkstatt lassen, die nur hier die Ware herstellen kann.
+		if info.work_levels[r] == 0 and info.ware_need[r] > 0 and g.slots[hi].count(null) <= 1:
+			continue
 		var pips := Board.pips(int(g.board.hexes[hi].number))
 		if pips > best_pips:
 			best_pips = pips
@@ -418,7 +400,7 @@ func _wish_open(g: AGame, p: int, info: Dictionary, r: int, out: Array) -> bool:
 			continue
 		var value := 0
 		for hi in g.board.land_hexes_of_vertex(vi):
-			if access.has(hi) or g.board.hex_res(hi) < 0:
+			if (access.has(hi) and g.free_slot(p, hi) >= 0) or g.board.hex_res(hi) < 0 or not g.slots[hi].has(null):
 				continue
 			if r < 0 or g.board.hex_res(hi) == r:
 				value += Board.pips(int(g.board.hexes[hi].number))
@@ -702,12 +684,8 @@ func _craft(g: AGame, p: int, info: Dictionary, final: bool) -> bool:
 			if w.left <= 0 or not g.can_craft(p, w.hex, w.slot, r):
 				continue
 			var score := (1000.0 if stage_open > 0 else 0.0) + 10.0 * mini(9, maxi(open, stage_open))
-			var hr := g.board.hex_res(w.hex)
 			if g.craft_bonus(p, w.hex, w.slot, r) > 0:
 				score += 5.0
-			elif hr != r and g.craft_bonus(p, w.hex, w.slot, hr) > 0 and info.ware_need[hr] > stock[RAW + hr]:
-				# Diese Werkstatt bringt bei einer anderen fehlenden Ware die Zugabe: lieber eine andere nehmen.
-				score -= 3.0
 			if score > best_score:
 				best_score = score
 				best = {"hex": w.hex, "slot": w.slot, "ware": r}
