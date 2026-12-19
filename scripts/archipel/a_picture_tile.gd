@@ -1,23 +1,19 @@
 extends RefCounted
-## Bildkachel der Aktionsleisten, gemeinsamer Baustein beider Spiele (klassisch: action_bar.gd, Archipel:
-## scripts/archipel/a_action_bar.gd): oben das Bild des echten Modells (vorgerendert mit tools/baubilder.gd, je Volk
-## in assets/baubilder), unten die Kosten als Symbole mit Zahl. Gewählt = Goldrand, gesperrt = dunkles Bild; was
-## fehlt, steht auf rotem Grund. „Zug beenden“ ist die Messing-Kachel mit Sanduhr. Nichts ändert Lage oder Größe.
-## Einträge: {id, text, picture (Texture2D) oder picture_key + picture_people (Bild aus assets/baubilder) oder
-## icon (Symbolname) oder people (Wappen), cost, have, enabled,
-## badge, badge_kind ("trader"), block (Kurzgrund als Band), primary, stage/stages (Monument), up (Ausbau-Pfeil)}.
+## Bildkachel der Archipel-Leiste (a_action_bar.gd): oben das Bild des echten Modells (vorgerendert mit
+## tools/baubilder.gd, je Volk in assets/baubilder), unten die Kosten als Symbole mit Zahl. Gewählt = Goldrand,
+## gesperrt = dunkles Bild; was fehlt, steht auf rotem Grund. „Zug beenden“ ist die Messing-Kachel mit Sanduhr.
+## Nichts ändert Lage oder Größe. Das klassische Spiel zeigt bewusst andere Kacheln (scripts/ui/action_bar.gd).
+## Einträge: {id, text, picture (Texture2D), cost, have, enabled, badge, badge_kind ("trader"),
+## primary (mit icon), stage/stages (Monument), up (Ausbau-Pfeil)}.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
-const Crest = preload("res://scripts/ui/crest.gd")
-const Res = preload("res://scripts/core/res.gd")
 
-## Maße bei 720 Zeilen: Höhe aller Kacheln, Breite der normalen, der Messing-Kachel und der schmalen (nur Symbol).
+## Maße bei 720 Zeilen: Höhe aller Kacheln und Breite der normalen und der Messing-Kachel.
 const H := 96.0
 const W := 90.0
 const W_PRIMARY := 98.0
-const W_COMPACT := 52.0
 const COST_H := 30.0
 const MISSING := Color("#b8402f")
 const PICTURE_DIR := "res://assets/baubilder"
@@ -56,8 +52,8 @@ static func fit(font: Font, text: String, font_size: int, width: float) -> int:
 
 
 ## Zeichnet die Kachel it in rect. sel: gewählt; deny/press: kurzes rotes bzw. helles Aufleuchten (1 → 0);
-## icons: Callable(gut) -> Texture2D für die Kostenreihe (leer = Rohstoffe 0–4).
-static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons := Callable(), deny := 0.0, press := 0.0) -> void:
+## icons: Callable(gut) -> Texture2D für die Kostenreihe.
+static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: Callable, deny := 0.0, press := 0.0) -> void:
 	var on := bool(it.get("enabled", true))
 	if sel:
 		ci.draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.4), Color.TRANSPARENT, 0, 12), rect.grow(4))
@@ -69,21 +65,14 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons :
 		var costs := has_cost(it)
 		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (COST_H if costs else 3.0) + 3.0))
 		var tex: Texture2D = it.get("picture")
-		if tex == null and it.has("picture_key"):
-			tex = picture(str(it.get("picture_people", "")), str(it.picture_key))
 		if tex != null:
 			draw_picture(ci, tex, area, light)
-		else:
-			_draw_sign(ci, it, area, light)
 		if costs:
 			draw_cost(ci, it, Rect2(rect.position.x, rect.end.y - COST_H, rect.size.x, COST_H), icons)
 		if it.has("stages"):
 			draw_stages(ci, it, area)
 		elif bool(it.get("up", false)):
 			draw_up(ci, area.position + Vector2(area.size.x - 14, 14), on)
-		var block := str(it.get("block", ""))
-		if block != "" and not on:
-			_draw_block(ci, block, Rect2(rect.position.x + 3, rect.end.y - (COST_H if costs else 6.0) - 22.0, rect.size.x - 6, 20))
 		var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
 		if sel and deny > 0.0:
 			border = border.lerp(MISSING.lightened(0.15), deny)
@@ -115,20 +104,8 @@ static func draw_picture(ci: CanvasItem, tex: Texture2D, area: Rect2, light: flo
 	ci.draw_texture_rect_region(tex, area, Rect2((s - cut) * 0.5, cut), Color(light, light, light))
 
 
-## Kachel ohne Bild: Wappen des Volks (Fähigkeit) oder gezeichnetes Symbol, mittig auf dem Holz.
-static func _draw_sign(ci: CanvasItem, it: Dictionary, area: Rect2, light: float) -> void:
-	var px := minf(area.size.x, area.size.y) * 0.72
-	var r := Rect2(area.get_center() - Vector2(px, px) * 0.5, Vector2(px, px))
-	var mod := Color(light, light, light)
-	var crest: Texture2D = Crest.texture(str(it.get("people", ""))) if str(it.get("people", "")) != "" else null
-	if crest != null:
-		ci.draw_texture_rect(crest, r, false, mod)
-	elif str(it.get("icon", "")) != "":
-		SymbolIcon.draw_symbol(ci, str(it.icon), r, mod)
-
-
 ## Kosten als Symbole mit Zahl; was fehlt, steht auf rotem Grund.
-static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons := Callable()) -> void:
+static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callable) -> void:
 	var marks := cost_marks(it)
 	var font := UITheme.font_bold()
 	var step := minf(36.0, (area.size.x - 5.0) / marks.size())
@@ -141,7 +118,7 @@ static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons := Call
 		var num := str(int(m.need))
 		var w := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var left := x + (step - px - w) * 0.5
-		var tex: Texture2D = icons.call(int(m.res)) if icons.is_valid() else Res.icon(int(m.res))
+		var tex: Texture2D = icons.call(int(m.res))
 		ci.draw_texture_rect(tex, Rect2(left, area.position.y + 14 - px * 0.5, px, px), false)
 		ci.draw_string(font, Vector2(left + px, area.position.y + 14 + fs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT)
 		x += step
@@ -178,12 +155,3 @@ static func draw_badge(ci: CanvasItem, it: Dictionary, rect: Rect2) -> void:
 	var r := Rect2(rect.end.x - w + 4, rect.position.y - 8, w, 24)
 	ci.draw_style_box(UITheme.plaque_box(TraderSign.ORANGE if trader else UITheme.GOLD, TraderSign.CREAM if trader else UITheme.WOOD_DARK, 12), r)
 	ci.draw_string(font, r.position + Vector2(0, 17.5), text, HORIZONTAL_ALIGNMENT_CENTER, w, 16, UITheme.INK)
-
-
-## Kurzgrund als Band über der Kostenreihe (gesperrt, obwohl die Rohstoffe reichen, z. B. „kein Platz“).
-static func _draw_block(ci: CanvasItem, text: String, r: Rect2) -> void:
-	ci.draw_style_box(UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, 5), r)
-	var font := UITheme.font_bold()
-	var shown := ci.tr(text)
-	var fs := fit(font, shown, 13, r.size.x - 6)
-	ci.draw_string(font, r.position + Vector2(0, r.size.y * 0.5 + fs * 0.36), shown, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UITheme.PARCHMENT)

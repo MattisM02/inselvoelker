@@ -1,5 +1,5 @@
 extends Node
-## Fotostudio für die Aktionsleisten beider Spiele (scripts/ui/picture_tile.gd): baut für jede Kachel eine kleine Insel mit der echten
+## Fotostudio für die Aktionsleiste des Archipel-Modus (a_picture_tile.gd): baut für jede Kachel eine kleine Insel mit der echten
 ## Brett-Ansicht (Meer, Strand, Landschaft, Licht) und den echten Figuren und speichert je Volk die Bilder.
 ## Nach Änderungen an a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
 ##   godot --path . res://tools/baubilder.tscn --audio-driver Dummy -- [--out=assets/baubilder] [--people=bergvolk] [--only=prod_0_1,ship]
@@ -21,9 +21,6 @@ const CARD := Vector2i(352, 284)
 const TALL := Vector2i(352, 392)
 const STAGE := Vector2i(488, 284)
 const FRONT := BoardView.TERRACE_C
-## Bilder nur für die klassische Leiste (Weg, Dorf und Handel teilen sich beide Spiele).
-const CLASSIC_KEYS: Array = ["city", "cards_buy", "cards_play"]
-const CARD_DIR := "res://assets/cards/"
 
 
 ## Brett ohne das Osterei: der Bauwagen bleibt eine Überraschung auf der Karte.
@@ -65,7 +62,7 @@ func _run() -> void:
 	for p in _peoples:
 		_people = str(p)
 		DirAccess.make_dir_recursive_absolute(_out.path_join(_people))
-		for key in Bar.picture_keys() + CLASSIC_KEYS:
+		for key in Bar.picture_keys():
 			if _only.is_empty() or _only.has(key):
 				await _picture(key)
 	print("FERTIG")
@@ -73,7 +70,7 @@ func _run() -> void:
 
 
 ## Insel aus den Landfeldern land ({Koordinate: Landschaft}) im offenen Meer.
-func _island(land: Dictionary, roads := [], villages := [], cities := []) -> void:
+func _island(land: Dictionary, roads := [], villages := []) -> void:
 	if _view != null:
 		_view.free()
 	var ps := PlayerState.new()
@@ -100,8 +97,6 @@ func _island(land: Dictionary, roads := [], villages := [], cities := []) -> voi
 		_vm.roads[board.edge_between(_vertex(pair[0]), _vertex(pair[1]))] = 0
 	for v in villages:
 		_vm.buildings[_vertex(v)] = {"player": 0, "city": false}
-	for v in cities:
-		_vm.buildings[_vertex(v)] = {"player": 0, "city": true}
 	_view = StudioView.new()
 	_view.scenery = true
 	_view.piece_symbols = false
@@ -225,25 +220,6 @@ func _tools(raw: int) -> Node3D:
 	return n
 
 
-## Spielkarte als flache Platte mit dem echten Kartenbild (assets/cards), liegt auf y = 0.
-func _card(image: String) -> Node3D:
-	var n := Node3D.new()
-	var size := Vector2(0.30, 0.415)
-	Models.box(n, Vector3(size.x, 0.012, size.y), Models.PLASTER.darkened(0.12))
-	var face := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = size
-	face.mesh = plane
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(CARD_DIR + image + ".webp")
-	m.roughness = 0.95
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	face.material_override = m
-	face.position.y = 0.0125
-	n.add_child(face)
-	return n
-
-
 ## Kamera: Blickpunkt, Drehung um die Hochachse, Neigung und Bildbreite in Feld-Einheiten.
 func _aim(target: Vector3, yaw: float, pitch: float, width: float) -> void:
 	var fov := 26.0
@@ -283,25 +259,6 @@ func _picture(key: String) -> void:
 		"village":
 			_island({mid: "fields"}, [[1, 2]], [2])
 			_aim(Vector3(0.08, 0.47, 0.95), 16.0, 30.0, 1.14)
-		"city":
-			_island({mid: "fields"}, [[1, 2]], [], [2])
-			_aim(Vector3(0.04, 0.5, 0.98), 16.0, 30.0, 1.72)
-		"cards":
-			# Entwicklungskarten im Gras: kaufen = Stapel mit Rückseite, eine Karte wird gezogen;
-			# spielen = drei offene Karten als Fächer.
-			_island({mid: "pasture"})
-			var pos := _ground(FRONT, "pasture") + Vector3(0, 0.03, 0)
-			if parts[1] == "buy":
-				for i in 7:
-					_put(_card("back"), pos + Vector3(-0.1 + 0.004 * i, 0.013 * i, 0.0), -8.0 + 2.0 * i).rotation_degrees.x = 38.0
-				var top := _put(_card("back"), pos + Vector3(0.16, 0.16, 0.06), 14.0)
-				top.rotation_degrees.x = 52.0
-			else:
-				var faces: Array = ["dev_guard", "dev_road_building", "dev_discovery"]
-				for i in 3:
-					var c := _put(_card(faces[i]), pos + Vector3(-0.24 + 0.24 * i, 0.08 + (0.02 if i == 1 else 0.0), 0.02 * absf(i - 1.0) - 0.012 * i), 16.0 - 16.0 * i)
-					c.rotation_degrees.x = 50.0
-			_aim(pos + Vector3(0, 0.1, 0), 0.0, 34.0, 1.22)
 		"harbor":
 			_island({mid: "fields"}, [], [1])
 			_harbor(1)

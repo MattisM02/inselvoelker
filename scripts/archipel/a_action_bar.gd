@@ -1,15 +1,14 @@
 extends Control
 ## Aktionsleiste im Archipel-Modus: alles, was man im eigenen Zug tun kann, dauerhaft in einer Reihe am unteren
-## Bildrand, wie im klassischen Spiel (scripts/ui/action_bar.gd). Die Kacheln sind der gemeinsame Baustein
-## scripts/ui/picture_tile.gd (gleiche Form, gleiche Maße, gleiche Bilder in beiden Spielen); die Leiste liegt auf
-## gleicher Höhe wie die klassische (Hud.BAR_TOP bis Hud.BAR_BOTTOM), darunter die Tastenhinweise.
+## Bildrand, mit Bildkacheln (a_picture_tile.gd), darunter die Tastenhinweise. Das klassische Spiel hat bewusst eine
+## eigene Leiste mit Symbolen (scripts/ui/action_bar.gd, Mattis 20.12.2026): nicht angleichen.
 ## Jede Kachel hat ihren festen Platz; nur Inhalt und Hervorhebung ändern sich, nie Lage oder Größe.
 ## Eingaben kommen vom Bildschirm (handle, hover); gezeichnet wird im Entwurfsmaß 1280 × 720, unten mittig.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
-const PictureTile = preload("res://scripts/ui/picture_tile.gd")
+const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
@@ -25,7 +24,7 @@ const TILES: Dictionary = {
 const PLATE := Rect2(390, 540, 500, 30)
 const MISSING := PictureTile.MISSING
 
-## Einträge wie in picture_tile.gd: [{id, text, picture, cost (10 Zahlen), have, reason, enabled, badge, badge_kind}];
+## Einträge wie in a_picture_tile.gd: [{id, text, picture, cost (10 Zahlen), have, reason, enabled, badge, badge_kind}];
 ## beim Monument dazu stage (fertige Stufen) und stages (Anzahl), „Zug beenden“ mit primary.
 var items: Array = []
 var index := 0

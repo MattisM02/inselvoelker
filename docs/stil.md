@@ -93,7 +93,7 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 
 ### Gemeinsame Bausteine (klassisches Spiel und Archipel)
 
-Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verhalten, nur die Regeln unterscheiden sich. Die Bausteine liegen in `scripts/ui` und `scripts/view`; der Archipel-Modus hängt sie über `scripts/archipel/a_base_hud.gd` ein (erbt von `hud.gd`, überschreibt nur, was auf den Tafeln steht). Neues für beide Spiele kommt dorthin, nicht in `a_hud.gd`.
+Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verhalten, nur die Regeln und die Aktionsleiste unterscheiden sich. Die Bausteine liegen in `scripts/ui` und `scripts/view`; der Archipel-Modus hängt sie über `scripts/archipel/a_base_hud.gd` ein (erbt von `hud.gd`, überschreibt nur, was auf den Tafeln steht). Neues für beide Spiele kommt dorthin, nicht in `a_hud.gd`.
 
 | Baustein | Datei | Ort und Verhalten |
 | --- | --- | --- |
@@ -103,13 +103,17 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | Würfel | `board_view.gd`, `hud.show_dice_call`, `hud.show_roll` | Aufforderung an den schwebenden Würfeln, Summe als Holztafel, Ruheplatz links unter den Tafeln (`Hud.DICE_REST`), den ganzen Zug über. |
 | Zugwechsel | `bot_stage.turn_band`, `hud.show_overlay` | Computer: Farbband quer übers Bild. Mehrere Menschen: Abdeckbild mit Porträt, A deckt auf. Glocke bzw. Klacken. |
 | Sturm | Band „Sturm! Eine 7“, Hinweis-Band, `board_view.glide_to` | Versetzt ein Computer den Sturm außerhalb des Bilds, fährt die Kamera weich hin und genau zurück. |
-| Aktionsleiste | `picture_tile.gd` (klassisch `action_bar.gd`, Archipel `a_action_bar.gd`) | unten, in beiden Spielen auf gleicher Höhe (574–686 bei 720 Zeilen). Kacheln 90 × 96 (Zug beenden 98, nur Symbol 52): oben das Bild des echten Modells in der Volksfarbe (`tools/baubilder.gd` → `assets/baubilder/<volk>`), unten die Kosten als Symbole, Fehlendes auf Rot, gewählt mit Goldrand. Ertragsgebäude zeigt den Rohstoffhaufen, Werkstatt den Sägebock, Ausbauen den Doppelpfeil. |
 | Ertrag | `gain_shelf.gd`, `gain_sign.gd` | Schilder neben den Spielertafeln, gleiche Maße und Lesezeit. |
 | Seit deinem Zug | `recap_board.gd` über `bot_stage.summary_panel` | vor dem eigenen Wurf, A schließt. Daten klassisch `recap.gd`, Archipel `a_recap.gd` (zehn Güter als kleine Karten). |
 | Tastenhinweise | `hud.set_hint_keys` (`key_hints.gd`) | unten rechts unter der Leiste. Esc öffnet immer die Pause, Zurück liegt auf der Rücktaste. |
 | Pause | `pause_menu.gd` | gleiches Menü, gleiche Töne. |
 | Sieg | `victory_fx.gd`, `victory_board.gd` | Siegfeier, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). |
 | Handel | `trade_panel.gd`, `offer_card.gd` | gleiches Fenster. |
+
+**Gewollter Unterschied: die Aktionsleiste** (Mattis 20.12.2026: „Gehe beim klassischen Spiel zurück zu dem alten Design vor den Bildern. Dies soll eine der wenigen Unterschiede der UIs von Archipelago und klassisch sein.“). Bitte nicht wieder angleichen, auch nicht in Maßen oder Höhe:
+
+- Klassisch (`scripts/ui/action_bar.gd`): Holzknöpfe mit gezeichnetem Symbol, 85 × 68 (Zug beenden 124, nur Symbol 56), Leiste 594–686 bei 720 Zeilen (`Hud.BAR_TOP`), keine Bilder.
+- Archipel (`a_action_bar.gd`, Kacheln `a_picture_tile.gd`): Bildkacheln 90 × 96 (Zug beenden 98), Leiste 574–686: oben das Bild des echten Modells in der Volksfarbe (`tools/baubilder.gd` → `assets/baubilder/<volk>`), unten die Kosten als Symbole, Fehlendes auf Rot, gewählt mit Goldrand. Ertragsgebäude zeigt den Rohstoffhaufen, Werkstatt den Sägebock, Ausbauen den Doppelpfeil.
 
 ## Materialien
 

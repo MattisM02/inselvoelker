@@ -10,6 +10,9 @@ const Fx = preload("res://scripts/view/fx.gd")
 
 ## Breite links wie Hud.LEFT_UI, dazu die Spalte der Waren.
 const LEFT_UI_ARCHIPEL := LEFT_UI + 2.0 + 47.0
+## Die Leiste mit Bildkacheln (a_action_bar.gd) ist höher als die klassische; darüber ruhen die Würfel.
+const BAR_TOP_ARCHIPEL := -146.0
+const DICE_REST_ARCHIPEL := Vector2(130.0, 172.0)
 
 var a: AGame
 ## Bilder der fünf Waren für die zweite Spalte (setzt a_hud.gd).
@@ -109,7 +112,7 @@ func _tile_body(tile: Control, _g, p) -> void:
 ## Meldungen stehen über dem Schild der Archipel-Leiste (a_action_bar.gd, PLATE), nicht darauf.
 func _place_toast() -> void:
 	var vp := _vp_size()
-	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP - 70.0), vp)
+	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP_ARCHIPEL - 70.0), vp)
 
 
 ## Zugwechsel zu einem Computer: kurzes Farbband quer übers Bild, wie im klassischen Spiel.
