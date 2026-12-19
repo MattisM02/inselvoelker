@@ -49,8 +49,8 @@ func _init() -> void:
 	_build.marks = self
 	_build.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_build)
-	# Mittig über der Knopfleiste des HUD (deren Mitte liegt 126 rechts der Bildmitte).
-	AHud._place(_build, 0.5, 1.0, Rect2(55, -96, BUILD_SIZE.x, BUILD_SIZE.y))
+	# Freie Schiffe und Knopf zusammen mittig über den Tastenhinweisen.
+	AHud._place(_build, 0.5, 1.0, Rect2(-71, -96, BUILD_SIZE.x, BUILD_SIZE.y))
 
 
 ## Tastenbild links im Knopf, passend zum Gerät des Spielers.
