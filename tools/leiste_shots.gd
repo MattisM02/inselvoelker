@@ -1,6 +1,6 @@
 extends Node
 ## Screenshots der Aktionsleiste im Archipel-Modus (braucht ein Fenster, nicht --headless):
-##   godot --path . --resolution 1280x720 res://tools/leiste_shots.tscn --audio-driver Dummy -- --out=entwuerfe/baumenue [--people=bergvolk] [--lang=en] [--text=130] [--tag=720] [--only=01,02]
+##   godot --path . --resolution 1280x720 res://tools/leiste_shots.tscn --audio-driver Dummy -- --out=entwuerfe/baumenue [--people=bergvolk] [--lang=en] [--text=130] [--size=1920x1080] [--tag=720] [--only=01,02]
 
 const I18n = preload("res://scripts/core/i18n.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
@@ -16,8 +16,14 @@ var _only: Array = []
 var _main: Node
 
 
+var _size := Vector2i(1280, 720)
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--size="):
+			var wh := a.trim_prefix("--size=").split("x")
+			_size = Vector2i(int(wh[0]), int(wh[1]))
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--people="):
@@ -44,6 +50,9 @@ func _run() -> void:
 		I18n.apply(_lang)
 	await _frames(40)
 	UITheme.text_scale = _text
+	# Die Einstellungen stellen das Fenster beim Start um: Größe aus --size danach setzen.
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().size = _size
 	var seats := [{"device": InputRouter.KEYBOARD, "people": _people, "bot": false, "name": "Mattis"}]
 	for p in Bar.PEOPLES:
 		if p != _people:

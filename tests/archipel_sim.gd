@@ -40,7 +40,7 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 	var stalled := 0
 	var seat_wins: Array = [0, 0, 0, 0]
 	var stats := {"builds": {}, "routes": 0, "posts": 0, "villages": 0, "crafts": 0, "no_workshop_games": 0, "no_main_spot_games": 0,
-		"no_workshop_turns": 0, "no_main_spot_turns": 0}
+		"no_workshop_turns": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
 	var seat_rng := RandomNumberGenerator.new()
 	seat_rng.seed = seed_value * 7919 + 13
 	for gi in n:
@@ -65,13 +65,20 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 		var bot := ABot.new(seed_value * 31 + gi)
 		var steps := 0
 		var risk_games := {}
+		var storm := {"home": -1, "run": 0, "hex": -1, "hex_run": 0, "turns": {}}
 		while g.phase != AGame.Phase.GAME_OVER:
 			steps += 1
 			if steps > 200000:
 				errors.append("Partie %d: Schrittgrenze erreicht" % gi)
 				break
 			var was := g.current
-			if bot.step(g) == "end":
+			var what := bot.step(g)
+			if what == "storm":
+				stats.storms += 1
+				stats.storm_home += 1 if g.board.hexes[g.storm_hex].kind == "home" else 0
+			if what == "end" or what == "over" or g.phase == AGame.Phase.GAME_OVER:
+				count_storm(g, storm, stats)
+			if what == "end":
 				# Mögliche Sackgassen am Zugende messen (siehe dead_end_risks).
 				var risk := dead_end_risks(g, was)
 				if risk.no_workshop:
@@ -81,6 +88,9 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 					stats.no_main_spot_turns += 1
 					risk_games["m"] = true
 		g.event.disconnect(on_event)
+		storm_run_ends(storm, stats)
+		for p in g.players.size():
+			stats.storm_share.append(float(storm.turns.get(p, 0)) / maxi(1, g.turn))
 		stats.no_workshop_games += 1 if risk_games.has("w") else 0
 		stats.no_main_spot_games += 1 if risk_games.has("m") else 0
 		for p in g.players.size():
@@ -103,6 +113,41 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 		rounds.append(g.round_no)
 	return {"games": n, "count": count, "finished": rounds.size(), "stalled": stalled, "wins": wins, "played": played,
 		"stage_sum": stage_sum, "finish": finish, "rounds": rounds, "errors": errors, "seat_wins": seat_wins, "stats": stats}
+
+
+## Am Zugende: Wie viele Züge am Stück liegt der Sturm schon auf derselben Heimatinsel bzw. auf demselben Feld dort?
+static func count_storm(g: AGame, storm: Dictionary, stats: Dictionary) -> void:
+	var island := int(g.board.hexes[g.storm_hex].island)
+	var home: int = g.board.islands[island].home_of if island >= 0 else -1
+	if home != storm.home or g.storm_hex != storm.hex:
+		storm_run_ends(storm, stats, home == storm.home)
+	storm.home = home
+	storm.hex = g.storm_hex
+	if home >= 0:
+		storm.run += 1
+		storm.hex_run += 1
+		storm.turns[home] = int(storm.turns.get(home, 0)) + 1
+
+
+static func storm_run_ends(storm: Dictionary, stats: Dictionary, same_home := false) -> void:
+	if storm.hex_run > 0:
+		stats.storm_field_streaks.append(storm.hex_run)
+	storm.hex_run = 0
+	if not same_home:
+		if storm.run > 0:
+			stats.storm_streaks.append(storm.run)
+		storm.run = 0
+
+
+static func streak_text(list: Array) -> String:
+	if list.is_empty():
+		return "nie"
+	var l := list.duplicate()
+	l.sort()
+	var sum := 0
+	for v in l:
+		sum += int(v)
+	return "%d Mal, Ø %.1f Züge, Mitte %d, 95 %% bis %d, längste %d" % [l.size(), float(sum) / l.size(), l[l.size() / 2], l[int(l.size() * 0.95)], l[-1]]
 
 
 ## Zwei Lagen, aus denen ein Spieler allein nicht mehr herauskommt:
@@ -164,6 +209,14 @@ static func format_result(r: Dictionary) -> String:
 	lines.append("Herstellungen von Hand je Partie: %.1f" % (r.stats.crafts / per))
 	lines.append("Mögliche Sackgassen: ohne Werkstatt und ohne freien Bauplatz in %d Partien (%d Züge); Hauptinsel ohne freie Küsten-Ecke für die Stufe in %d Partien (%d Züge)" % [
 		r.stats.no_workshop_games, r.stats.no_workshop_turns, r.stats.no_main_spot_games, r.stats.no_main_spot_turns])
+	lines.append("Sturm: %.1f Mal je Partie versetzt, davon %.0f %% auf eine Heimatinsel" % [r.stats.storms / per, 100.0 * r.stats.storm_home / maxi(1, r.stats.storms)])
+	lines.append("  Heimatinsel am Stück im Sturm: " + streak_text(r.stats.storm_streaks))
+	lines.append("  dasselbe Heimatfeld am Stück: " + streak_text(r.stats.storm_field_streaks))
+	var share: Array = r.stats.storm_share.duplicate()
+	share.sort()
+	if not share.is_empty():
+		lines.append("  Anteil der Züge mit Sturm auf der eigenen Heimatinsel: Mitte %.0f %%, 95 %% bis %.0f %%, höchstens %.0f %%" % [
+			100.0 * share[share.size() / 2], 100.0 * share[int(share.size() * 0.95)], 100.0 * share[-1]])
 	for e in r.errors.slice(0, 12):
 		lines.append("FEHLER " + str(e))
 	return "\n".join(lines)

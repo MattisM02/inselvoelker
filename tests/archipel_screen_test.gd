@@ -193,6 +193,77 @@ func _test_bar(s) -> void:
 	ok(s.mode == "main" and s.bar.current() == "end", "RT springt auf Zug beenden, ohne zu beenden")
 
 
+## Sturmwahl: alle Inseln per Schultertaste, jedes Feld per Steuerkreuz, Maus trifft direkt, Kamera kehrt zurück.
+func _test_storm_pick() -> void:
+	for sd in [3, 5, 8, 12]:
+		var s = AScreen.new()
+		s.bot_delay = 0.0
+		add_child(s)
+		s.start(_seats(1), {"mode": "archipel", "test": true}, sd)
+		var g: AGame = s.game
+		# Auch mit teils aufgedeckter Karte (Löcher im Nebel).
+		if sd > 3:
+			for isl in g.board.islands:
+				if isl.kind == "islet" and (isl.id + sd) % 2 == 0:
+					for hi in isl.hexes:
+						for h2 in g.board.hexes_within(hi, 1):
+							g.visible[h2] = true
+		g.current = 0
+		g.phase = AGame.Phase.STORM
+		var view = s.view
+		s._refresh()
+		view.zoom_by(-0.1)
+		view.set_pan(Vector3(0.7, 0, 0.4))
+		var before := [view.zoom(), view.pan()]
+		s._advance()
+		ok(s.mode == "pick" and s._pick_ids == g.storm_targets(), "Seed %d: Sturmwahl offen" % sd)
+		var home: int = g.players[0].home
+		ok(int(g.board.hexes[s._sel].island) != home, "Vorauswahl ist nicht die eigene Heimatinsel")
+		ok(_storm_reach(view, s._pick_ids, s._sel) == s._pick_ids.size(), "Seed %d: jedes Feld ist per Steuerkreuz erreichbar" % sd)
+		var seen := {}
+		for i in s._pick_islands.size():
+			seen[g.board.hexes[s._sel].island] = true
+			var z: float = view.zoom()
+			_press(&"rb")
+			ok(view.zoom() == z, "Schultertaste zoomt in der Sturmwahl nicht")
+		for q in 4:
+			ok(seen.has(g.players[q].home), "Seed %d: Heimatinsel %d per Schultertaste" % [sd, q])
+		ok(seen.size() == s._pick_islands.size(), "Schultertaste besucht alle Inseln (%d)" % seen.size())
+		var at: int = s._sel
+		_press(&"rb")
+		_press(&"lb")
+		ok(s._sel == at, "LB geht zurück")
+		while int(g.board.hexes[s._sel].island) != int(g.players[1].home):
+			_press(&"rb")
+		for i in 30:
+			view._update_camera(0.1)
+		var other: int = g.board.islands[g.board.hexes[s._sel].island].hexes[0]
+		if other == s._sel or other == g.storm_hex:
+			other = g.board.islands[g.board.hexes[s._sel].island].hexes[1]
+		s._on_pointer(s._world_px(view._hex_ring_pos(other)))
+		ok(s._sel == other, "Maus wählt das Feld unter dem Zeiger")
+		_press(&"accept")
+		ok(g.storm_hex == other and s.mode != "pick", "Sturm liegt auf dem gewählten Feld")
+		ok(is_equal_approx(view.zoom(), before[0]) and view.pan().is_equal_approx(before[1]), "Kamera kehrt zur Ansicht des Spielers zurück")
+		ok(s._pick_islands.is_empty(), "danach zoomen die Schultertasten wieder")
+		s.queue_free()
+		await get_tree().process_frame
+
+
+## Zahl der Ziele, die man ab start nur mit den vier Richtungen erreicht.
+func _storm_reach(view, ids: Array, start: int) -> int:
+	var seen := {start: true}
+	var todo: Array = [start]
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var next: int = view.step_selection("hex", ids, at, dir)
+			if not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	return seen.size()
+
+
 func _press(cmd: StringName) -> void:
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
 	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
@@ -249,6 +320,7 @@ func _dice_free() -> void:
 
 func _run() -> void:
 	await _dice_free()
+	await _test_storm_pick()
 	# 1) Nur Computer bis zum Sieg.
 	var s = AScreen.new()
 	s.bot_delay = 0.0
