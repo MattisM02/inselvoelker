@@ -256,6 +256,21 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_info.clip_text = true
 	_info.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
 	_info.add_theme_constant_override("outline_size", 6)
+	# Dunkler Grund genau hinter dem Text, damit er auch über Feldmarken und Inseln lesbar bleibt.
+	var back := Panel.new()
+	back.show_behind_parent = true
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back_box := StyleBoxFlat.new()
+	back_box.bg_color = Color(UITheme.WOOD_DARK, 0.8)
+	back_box.set_corner_radius_all(8)
+	back.add_theme_stylebox_override("panel", back_box)
+	_info.add_child(back)
+	_info.draw.connect(func():
+		var font := _info.get_theme_font("font")
+		var w := minf(_info.size.x, font.get_string_size(_info.atr(_info.text), HORIZONTAL_ALIGNMENT_LEFT, -1, _info.get_theme_font_size("font_size")).x + 24.0)
+		back.visible = _info.text != ""
+		back.position = Vector2((_info.size.x - w) * 0.5, 0)
+		back.size = Vector2(w, _info.size.y))
 	bar.add_child(UITheme.fixed_slot(_info, 24))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -524,7 +539,18 @@ func _render_list() -> void:
 		r.item = _list_items[k] if k < _list_items.size() else {}
 		r.selected = k == _list_index
 		r.queue_redraw()
-	_list_note.text = str(list_item().get("note", ""))
+	_show_note()
+
+
+## Hinweis zum gewählten Eintrag; die Schrift wird kleiner, bis er in den festen Platz passt.
+func _show_note() -> void:
+	var text := str(list_item().get("note", ""))
+	var font := _list_note.get_theme_font("font")
+	var fs := UITheme.fs(16)
+	while fs > 12 and font.get_multiline_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, LIST_W - 40, fs).y > 50.0:
+		fs -= 1
+	_list_note.add_theme_font_size_override("font_size", fs)
+	_list_note.text = text
 
 
 func list_item() -> Dictionary:
@@ -550,6 +576,6 @@ func hover_list(pos: Vector2) -> bool:
 				for j in LIST_ROWS:
 					_list_rows[j].selected = first + j == _list_index
 					_list_rows[j].queue_redraw()
-				_list_note.text = str(list_item().get("note", ""))
+				_show_note()
 			return true
 	return false
