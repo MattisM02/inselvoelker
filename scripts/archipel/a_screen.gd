@@ -307,6 +307,7 @@ func _refresh() -> void:
 		view.sync(vm)
 	extras.sync()
 	merchant.sync()
+	hud.check_trader(game.current, game.merchant_left)
 	hud.refresh()
 	var who := player_name(game.current)
 	if game.phase == AGame.Phase.MAIN and not is_bot(game.current):
@@ -728,9 +729,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			merchant.sync()
 			Audio.play("join", -5.0)
 			if is_bot(int(d.player)):
-				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8)
+				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:
-				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0)
+				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
 		"route_blocked":
 			hud.toast(tr("Der Sturm blockiert einen Seeweg von %s.") % player_name(int(d.player)))
 		"bank_trade":

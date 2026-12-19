@@ -296,6 +296,21 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		# Ereignisband: bleibt, solange es stimmt, und geht beim Tausch oder Zugwechsel sofort.
+		s.game.merchant_left = 2
+		s._on_event("merchant", {"player": me, "trades": 2})
+		s._refresh()
+		ok(s.hud._trader != null, "Band des Händlers steht")
+		s.game.merchant_left = 1
+		s._refresh()
+		ok(s.hud._trader == null, "Band geht, wenn die Zahl der Tausche nicht mehr stimmt")
+		s.game.current = (me + 1) % 4
+		s._on_event("merchant", {"player": s.game.current, "trades": 1})
+		s._refresh()
+		ok(s.hud._trader != null, "Band nennt den Computer am Zug")
+		s.game.current = me
+		s._refresh()
+		ok(s.hud._trader == null, "Band mit altem Namen bleibt beim Zugwechsel nicht stehen")
 		s.game.merchant_left = 0
 		s._refresh()
 		ok(s.merchant._leaving, "Ohne Tausche fährt der Händler ab")
