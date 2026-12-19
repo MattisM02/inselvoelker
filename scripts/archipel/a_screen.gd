@@ -168,7 +168,7 @@ func _begin() -> void:
 	for p in seats.size():
 		vm.players[p].player_name = PlayerState.BOT_NAME if is_bot(p) else str(seats[p].get("name", ""))
 	view = BoardView.new()
-	view.fit_margins = [AHud.LEFT + AHud.PANEL_W + 10.0, 56, 12, 130]
+	view.fit_margins = [AHud.LEFT_UI, 56, 12, 130]
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
 	view.dice_rest = Vector2(get_viewport().get_visible_rect().size.x - 150.0, 150.0)
@@ -199,7 +199,7 @@ func _begin() -> void:
 	_canvas.add_child(_marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
-	hud.setup(game, colors, names)
+	hud.setup(game, colors, names, vm)
 	builder = ABuild.new(self)
 	workbench = AWorkbench.new()
 	workbench.reduce_motion = bool(settings.get("reduce_motion", false))
@@ -320,11 +320,6 @@ func _refresh() -> void:
 	merchant.sync()
 	hud.check_trader(game.current, game.merchant_left)
 	hud.refresh()
-	var who := player_name(game.current)
-	if game.phase == AGame.Phase.MAIN and not is_bot(game.current):
-		hud.set_top(tr("Runde %d  ·  Am Zug: %s  ·  Bauaktionen: %d") % [game.round_no + 1, who, game.builds_left])
-	else:
-		hud.set_top(tr("Runde %d  ·  Am Zug: %s") % [game.round_no + 1, who])
 
 
 # ---------------------------------------------------------------- Ablauf
