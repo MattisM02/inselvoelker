@@ -110,7 +110,7 @@ func _poll_sub(now: int, out: Array) -> void:
 	match _sub_state:
 		"connect":
 			if st == HTTPClient.STATUS_CONNECTED:
-				if _sub.request(HTTPClient.METHOD_GET, "/%s/json" % topic, ["Accept: application/x-ndjson"]) != OK:
+				if _sub.request(HTTPClient.METHOD_GET, "/%s/json" % topic, ["Accept: application/x-ndjson"]) != OK:  # i18n: aus
 					_sub_fail(now)
 					return
 				_sub_state = "request"
@@ -187,7 +187,7 @@ func _poll_pub(now: int) -> void:
 					_pub_since = now
 					return
 				# Nicht speichern (X-Cache) und nicht an Handy-Dienste weiterreichen (X-Firebase).
-				var head := ["Content-Type: text/plain", "X-Cache: no", "X-Firebase: no"]
+				var head := ["Content-Type: text/plain", "X-Cache: no", "X-Firebase: no"]  # i18n: aus
 				if _pub.request(HTTPClient.METHOD_POST, "/" + topic, head, str(_queue[0])) != OK:
 					_pub.close()
 					_pub = null

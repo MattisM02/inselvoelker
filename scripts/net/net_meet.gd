@@ -103,7 +103,7 @@ static func from_text(text: String) -> PackedByteArray:
 	if text.length() > MAX_TEXT * 2 or text.length() < 64:
 		return PackedByteArray()
 	for ch in text:
-		if not "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".contains(ch):
+		if not "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".contains(ch):  # i18n: aus
 			return PackedByteArray()
 	return Marshalls.base64_to_raw(text)
 
