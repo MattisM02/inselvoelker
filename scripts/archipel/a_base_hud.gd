@@ -122,3 +122,9 @@ func good_anchor(i: int, good: int) -> Vector2:
 		return res_anchor(i, clampi(good, 0, AGame.RAW - 1))
 	var strip: Control = _ware_strips[i]
 	return strip.get_global_transform_with_canvas() * strip.coin_center(good - AGame.RAW)
+
+
+## Bezugspunkt der Ertragsschilder von Spieler i: rechts neben der Spalte seiner Waren.
+func gain_anchor(i: int) -> Vector2:
+	var strip: Control = _ware_strips[i]
+	return strip.position + Vector2(ResStrip.SIZE.x + 8.0, ResStrip.SIZE.y * 0.5)

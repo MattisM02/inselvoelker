@@ -86,7 +86,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
@@ -3587,6 +3587,77 @@ func _yield_roll(env: Array, sum: int) -> void:
 	if sum != 7:
 		g._produce(sum)
 	env[2].update_players(g)
+
+## Ertragsschilder überdauern die Sequenz: Beim Wurf eines Computers standen sie nur etwa 0,05 s fertig im Bild.
+func test_yield_signs_stay() -> void:
+	for reduced in [false, true]:
+		var env := _yield_env(11)
+		var g = env[0]
+		var bv = env[1]
+		var fx = env[3]
+		bv._calm = 0.0 if reduced else 1.0
+		var seq = fx.yield_seq
+		var shelf = fx.gains
+		var y: Dictionary = g.cfg.dice.yield
+		check(float(y.read_seconds) >= 2.5, "Schild: mindestens 2,5 s Lesezeit eingestellt")
+		seq.table_mode = "storm"
+		seq.watchers = [0]
+		seq.scale = float(y.bot_short_scale) * float(Tempo.SCALES.very_fast)
+		seq.quiet_scale = 0.1
+		seq.auto_confirm = 0.5
+		var hi := -1
+		for i in g.board.hexes.size():
+			if g.board.hexes[i].land and Res.TERRAIN_RES.has(g.board.hexes[i].terrain) and i != int(g.storm_hex):
+				hi = i
+				break
+		var r: int = Res.TERRAIN_RES[g.board.hexes[hi].terrain]
+		var num := int(g.board.hexes[hi].number)
+		g.buildings[g.board.hexes[hi].vertices[0]] = {"player": 0, "city": true}
+		var gains: Array = g.players.map(func(_p): return Res.empty())
+		gains[0][r] = 2
+		var roll := func():
+			g.event.emit("rolled", {"player": 1, "dice": [1, num - 1], "sum": num})
+			g.event.emit("produced", {"gains": gains})
+			for i in 600:
+				if not seq.busy:
+					break
+				fx._process(1.0 / 60.0)
+		roll.call()
+		check(not seq.busy, "Schild: Sequenz zu Ende, das Spiel geht weiter")
+		eq(shelf.signs.size(), 1, "Schild bleibt nach der Sequenz stehen")
+		if shelf.signs.is_empty():
+			_yield_free(env)
+			return
+		var s = shelf.signs[0]
+		eq(int(s.counts[r]), 2, "Schild: volle Menge")
+		check(shelf.get_index() > fx._root.get_index(), "Schild liegt über Tafeln und Abdunkelung der Bühne")
+		var at: Vector2 = s.position
+		# Ein Fenster verdeckt die Bühne nicht die Schilder; unter dem Abdeckbild ruht die Zeit.
+		fx.covered_fn = func(): return true
+		fx.gains_hidden_fn = func(): return false
+		_fx_run(fx, 0.5)
+		check(shelf.visible and not fx._root.visible, "Schild bleibt bei offenem Fenster sichtbar")
+		fx.gains_hidden_fn = func(): return true
+		_fx_run(fx, 10.0)
+		eq(shelf.signs.size(), 1, "Abdeckbild: die Lesezeit ruht")
+		fx.covered_fn = Callable()
+		fx.gains_hidden_fn = Callable()
+		# Der nächste Wurf verdrängt das Schild nicht.
+		roll.call()
+		eq(shelf.signs.size(), 2, "Zweiter Ertrag steht daneben")
+		if shelf.signs.size() == 2:
+			check(shelf.signs[0] == s and s.position == at and s.modulate.a == 1.0, "Erstes Schild steht unverändert")
+			check(shelf.signs[1].position.y != at.y, "Zweites Schild am eigenen Platz")
+		roll.call()
+		check(shelf.signs.size() <= 2, "Höchstens zwei Schilder je Spieler")
+		_fx_run(fx, float(y.read_seconds) - 0.2)
+		check(not shelf.signs.is_empty() and shelf.signs[-1].modulate.a == 1.0, "Schild bis zum Ende der Lesezeit voll deckend")
+		_fx_run(fx, 0.6)
+		eq(shelf.signs.size(), 0, "Danach weg")
+		roll.call()
+		check(shelf.dismiss() and shelf.signs.is_empty(), "Von Hand wegnehmen")
+		_yield_free(env)
+
 
 func test_yield_display() -> void:
 	var env := _yield_env(11)

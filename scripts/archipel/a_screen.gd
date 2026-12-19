@@ -834,6 +834,8 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if hud != null and game != null and not is_paused():
+		hud.tick_gains(delta, float(game.cfg.get("display", {}).get("read_fade", 0.3)))
 	if extras != null:
 		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
 		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
@@ -885,6 +887,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"yield":
 			_show_yield(d)
+		"fleiss":
+			# Wer oft leer ausging, bekommt zum Wurf einen Rohstoff.
+			var one := AGame.empty()
+			one[int(d.good)] = 1
+			_show_gain(int(d.player), one)
 		"storm_pending":
 			Audio.play_storm_sting()
 			if not instant():
@@ -928,6 +935,11 @@ func _units(amounts: Array) -> Array:
 	return out
 
 
+func _show_gain(p: int, amounts: Array) -> void:
+	if not instant():
+		hud.show_gain(p, amounts, float(game.cfg.get("display", {}).get("read_seconds", 3.0)) * Tempo.read_scale())
+
+
 func _show_yield(d: Dictionary) -> void:
 	var gains: Array = d.get("gains", [])
 	var sum := int(d.get("sum", 0))
@@ -937,10 +949,19 @@ func _show_yield(d: Dictionary) -> void:
 	hud.set_info(tr("Gewürfelt: %d – Ertrag!") % sum)
 	if instant():
 		return
+	# Je Spieler die Summe dessen, was wirklich ins Lager kam: bleibt neben seiner Tafel stehen.
+	var sums := {}
+	for g in gains:
+		var p := int(g.player)
+		if not sums.has(p):
+			sums[p] = AGame.empty()
+		sums[p][int(g.good)] += int(g.get("kept", g.get("n", 0)))
+	for p in sums:
+		_show_gain(p, sums[p])
 	var shown := 0
 	for g in gains:
 		var hi := int(g.get("hex", -1))
-		var n := int(g.get("kept", g.get("n", 0))) + int(g.get("depot", 0))
+		var n := int(g.get("kept", g.get("n", 0)))
 		if hi < 0 or n <= 0 or not game.visible.has(hi):
 			continue
 		var s := int(g.get("slot", AGame.CENTER_SLOT))
@@ -1171,6 +1192,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft", "sea"].has(mode)):
 		open_pause(device)
+		return
+	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
+	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.

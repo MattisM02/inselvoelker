@@ -12,6 +12,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
+const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
 
 ## Linker Rand, den die Karte frei lässt (Spielertafeln, Rohstoffe, Waren).
@@ -28,6 +29,8 @@ var _hint_box: Control
 var _hint_text := ""
 var _hint_kind := ""
 var _floats: Control
+## Ertragsschilder neben den Spielertafeln: bleiben nach dem Wurf lesbar stehen, während das Spiel weiterläuft.
+var gains: GainShelf
 var _help: PanelContainer
 var _bar: Control
 ## „Bewegung reduzieren“: keine fliegenden Karten.
@@ -163,6 +166,8 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	_floats.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_floats)
+	gains = GainShelf.new()
+	add_child(gains)
 	refresh()
 
 
@@ -190,6 +195,21 @@ func toast(text: String, seconds := 2.6) -> void:
 ## Mitte der Spielertafel (Ziel für Ertrags-Marken).
 func panel_center(p: int) -> Vector2:
 	return base.player_rect(p).get_center()
+
+
+## Schild „+N Gut“ neben der Tafel von Spieler p, ruhig und voll lesbar für `read` Sekunden.
+func show_gain(p: int, amounts: Array, read: float) -> void:
+	var s = gains.open(p, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
+	for i in amounts.size():
+		s.set_count(i, int(amounts[i]))
+	gains.rest(s, read)
+
+
+## Immer über Fenstern, Angebot und Bändern; die Zeit ruht in der Pause.
+func tick_gains(delta: float, fade: float) -> void:
+	if gains.get_index() != get_child_count() - 1:
+		gains.move_to_front()
+	gains.tick(delta, fade, reduced)
 
 
 ## Kleine Marke „+n Gut“ an einer Bildstelle, die zur Spielertafel fliegt und verblasst.

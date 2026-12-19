@@ -873,6 +873,26 @@ func _run() -> void:
 		_press(&"back")
 		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
 		ok(s.bar.visible, "Nach der Anleitung steht die Leiste noch da")
+	# Ertragsschilder: wirkliche Mengen, bleiben über den Zugwechsel hinaus lesbar, in der Pause ruht die Zeit.
+	s.bot_delay = 1.0
+	s.hud.gains.dismiss()
+	s._on_event("yield", {"sum": 5, "gains": [
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true},
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 2, "kept": 2, "depot": false},
+		{"player": 1, "hex": -1, "slot": 0, "good": 2, "n": 1, "kept": 0, "depot": true}]})
+	var signs: Array = s.hud.gains.signs
+	ok(signs.size() == 1 and int(signs[0].counts[1]) == 3, "Schild zeigt genau, was ins Lager kam")
+	var read: float = s.game.cfg.display.read_seconds
+	ok(read >= 2.5, "Mindestens 2,5 s Lesezeit")
+	s._refresh()
+	s.hud.tick_gains(read - 0.1, 0.3)
+	ok(signs.size() == 1 and signs[0].modulate.a == 1.0, "Schild bis zum Ende der Lesezeit voll deckend")
+	s.hud.tick_gains(0.5, 0.3)
+	ok(signs.is_empty(), "Danach weg")
+	s._on_event("fleiss", {"player": 0, "good": 4})
+	ok(signs.size() == 1 and int(signs[0].counts[4]) == 1, "Rohstoff aus Fleiß wird gezeigt")
+	ok(s.hud.gains.dismiss(), "Von Hand wegnehmen")
+	s.bot_delay = 0.0
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")

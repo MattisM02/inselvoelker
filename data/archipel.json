@@ -1,5 +1,6 @@
 {
   "_hinweis": "Werte für den Testmodus Archipel (Inselvölker 2.0, Fassung 3). Rohstoffe: wood, brick (Lehm), wool, grain, ore (Stein). Waren: planks (Bretter), tiles (Ziegel), cloth (Tuch), bread (Brot), ashlar (Quader).",
+  "display": { "read_seconds": 3.0, "read_fade": 0.3 },
   "trade_port": {
     "_hinweis": "Ein Handelshafen an zufälliger Küste der Hauptinsel. Art gezogen wie aus den klassischen 9 Häfen: generic-mal 3:1 beliebig, je Rohstoff per_resource-mal 2:1.",
     "generic": 4,
