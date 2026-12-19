@@ -70,6 +70,21 @@ aus diesem Ordner (Herkunft in den Tabellen oben und unten). Keine Downloads, ke
 | `ability_pathfinder.ogg` | Pfadfinder (Waldläufer) | drei Schritte im Laub, drei aufsteigende Holztöne | keine |
 | `ability_privateer.ogg` | Kaperfahrt (Seefahrerbund) | Welle, fernes Horn, Griff in den Beutel | `ambient_sea_wind.ogg` (CC0), `steal.ogg` |
 
+## Schiffe und Händler (selbst gemischt, 19.12.2026)
+
+Vollständig berechnet mit `tools/make_ship_sfx.py` (Rauschen, schwingende Holzkörper, Glocke, Zupfton), eigenes Werk des
+Projekts. Keine Aufnahmen, keine Downloads, keine Higgsfield-Credits, nichts aus anderen Spielen.
+
+| Datei | Klang |
+|---|---|
+| `ship_off_1..3.ogg` | Ablegen: Segel flattert, Holz knarrt |
+| `ship_land_1..3.ogg` | Anlegen: sanftes Platschen, Rumpf stupst ans Holz |
+| `ship_bell.ogg` | leise ferne Schiffsglocke (jedes sechste hörbare Ablegen) |
+| `ship_sail.ogg` | Fahrt: Bugwasser mit leisem Knarren, nahtlose Schleife |
+| `merchant.ogg` | Ankunft des Händlers: Schiffsglocke und vier gezupfte Töne |
+
+Die Schiffstöne laufen auf dem Bus „Umgebung“, die Melodie auf „Effekte“.
+
 ## Umgebungsgeräusche (CC0, Freesound)
 
 | Datei | Quelle | Lizenz |
