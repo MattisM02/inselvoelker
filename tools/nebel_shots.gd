@@ -59,6 +59,34 @@ func _run() -> void:
 	await _shot("07_aufdecken")
 	await _wait(1.2)
 	await _shot("08_halb")
+	# Seewege: alles aufgedeckt, jeder Spieler fährt zu zwei fremden Inseln, der Weg ist gepunktet.
+	for hi in g.board.hexes.size():
+		g.visible[hi] = true
+	for p in g.players.size():
+		var home: int = g.players[p].home
+		var from_v: int = g.villages_of(p)[0]
+		for vi in g.board.vertices.size():
+			if g.board.vertex_island[vi] == home and g.board.vertices[vi].coastal and g.village[vi] < 0:
+				from_v = vi
+		for k in 2:
+			var to: int = g.players[(p + 1 + k) % 4].home if k == 0 else g.board.hexes[g.board.market_hex].island
+			for vi in g.board.vertices.size():
+				if g.board.vertex_island[vi] == to and g.board.vertices[vi].coastal and (vi + p) % 3 == 0:
+					g.players[p].routes[to] = {"ships": 3, "home_v": from_v, "far_v": vi, "line": []}
+		g.players[p].ships_free = 2
+	s._refresh()
+	for p in g.players.size():
+		for to in g.players[p].routes:
+			var r: Dictionary = g.players[p].routes[to]
+			var path: Curve2D = s.extras.lanes.route(r.home_v, r.far_v)
+			for i in int(path.get_baked_length() / 0.3):
+				var dot := CSGSphere3D.new()
+				dot.radius = 0.05
+				var q := path.sample_baked(i * 0.3)
+				dot.position = Vector3(q.x, 0.15, q.y)
+				s.add_child(dot)
+	await _wait(2.5)
+	await _shot("10_seewege")
 	_main.queue_free()
 	await _wait(0.3)
 	# Klassisch: Würfel über einem Dorf.
