@@ -199,7 +199,7 @@
     "depot_limit": 6,
     "cargo": 4,
     "range": 4,
-    "storm_range": 2,
+    "storm_range": 0,
     "bank_rate": 4,
     "market_rate": 2,
     "merchant_rate": 2,

@@ -620,6 +620,11 @@ func glide_to(p: Vector3, zoom_to: float, seconds := 1.6) -> void:
 	_glide_left = seconds
 
 
+## Nächste Kamerafahrt (z. B. ein Sprung zu einer anderen Insel) einige Zeit langsam gleiten lassen.
+func soften(seconds: float) -> void:
+	_glide_left = seconds
+
+
 ## Kamera mit dem Stick verschieben: v in Bildschirmrichtungen (x rechts, y unten), Länge 0–1.
 func pan_stick(v: Vector2, delta: float) -> void:
 	if v == Vector2.ZERO or _fit.is_empty():

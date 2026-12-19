@@ -19,7 +19,7 @@ const PANEL_H := 126.0
 const PANEL_GAP := 8.0
 const LEFT := 10.0
 const TOP := 54.0
-const BUTTONS := 6
+const BUTTONS := 4
 const BUTTON_SIZE := Vector2(158, 50)
 const LIST_W := 430.0
 const LIST_ROW_H := 40.0
@@ -299,10 +299,10 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.clip_text = true
 	_toast.add_child(UITheme.fixed_slot(_toast_label, 26))
-	# Knopfleiste unten: Infozeile, sechs feste Knöpfe, Tastenhinweise.
+	# Knopfleiste unten: Infozeile, vier feste Knöpfe, Tastenhinweise.
 	var bar := VBoxContainer.new()
 	var bar_w := BUTTONS * (BUTTON_SIZE.x + 8)
-	_place(bar, 0.5, 1.0, Rect2(-bar_w * 0.5 + 126, -124, bar_w, 118))
+	_place(bar, 0.5, 1.0, Rect2(-bar_w * 0.5, -124, bar_w, 118))
 	bar.add_theme_constant_override("separation", 4)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
@@ -717,7 +717,10 @@ func hover_action(pos: Vector2) -> bool:
 	return false
 
 
-func set_hints(kind: String, base: String) -> void:
+## help: im eigenen Zug mit Eintrag „F1 / Y: Anleitung“ (die Anleitung ist nur ein Hotkey, kein Knopf).
+func set_hints(kind: String, base: String, help := false) -> void:
+	if help and base != "":
+		base = tr(base) + " · " + ("F1" if kind == "keyboard" else "Y") + ": " + tr("Anleitung")
 	if kind == _hint_kind and base == _hint_text:
 		return
 	_hint_kind = kind
