@@ -982,7 +982,6 @@ A: weiter · LB/RB: Zoom · +: Pause,A: continue · LB/RB: Zoom · +: Pause
 %s versetzt den Sturm …,%s {moves|move} the storm …
 Sieben! Wähle ein Feld für den Sturm.,Seven! Choose a tile for the storm.
 A: wählen · LB/RB: Zoom · +: Pause,A: choose · LB/RB: Zoom · +: Pause
-Der nächste Spieler ist dran.,The next player takes their turn.
 A: wählen · B: zurück · LB/RB: Zoom,A: choose · B: back · LB/RB: Zoom
 %s versetzt den Sturm.,%s {moves|move} the storm.
 Pasch! Der Händler besucht %s.,Doubles! The merchant visits %s.
@@ -1012,30 +1011,15 @@ Schiff,Ship
 Schiff einsetzen,Deploy ship
 Überfahrt,Crossing
 Handelsposten,Trading post
-"Bringt den Rohstoff des Felds, sobald dessen Zahl gewürfelt wird.",Yields the tile's resource whenever its number is rolled.
 Macht am Ende deines Zugs aus 2 Rohstoffen 1 Ware.,Turns 2 resources into 1 good at the end of your turn.
-Stufe 2 und 3: mehr Ertrag oder mehr Waren je Zug.,Levels 2 and 3: more yield or more goods per turn.
-Verbindet deine Dörfer mit neuen Bauplätzen.,Connects your villages to new building spots.
-Öffnet die Felder ringsum für deine Gebäude.,Opens the surrounding tiles for your buildings.
-An der Küste. Der erste Hafen bringt ein Schiff und lichtet den Nebel.,On the coast. Your first harbour comes with a ship and lifts the fog.
-Für eine Überfahrt oder für mehr Fracht auf einem Seeweg.,For a crossing or for more cargo on a sea route.
-Ein freies Schiff fährt auf einem Seeweg mit. Kostet keine Bauaktion.,A free ship joins a sea route. Costs no build action.
-Ein Schiff gründet ein Dorf mit Hafen auf einer anderen Insel. Dort beginnt ein Seeweg.,A ship founds a village with a harbour on another island. A sea route starts there.
-Auf der Heimatinsel eines anderen Volks: bringt bei jedem Wurf dort Ertrag.,On another people's home island: yields whenever a number is rolled there.
-"Drei Stufen. Wer sein Monument vollendet, gewinnt.",Three stages. Whoever completes their monument wins.
 Braucht %d Gebäude der Stufe 3.,Needs %d level 3 buildings.
 Braucht Gebäude auf %d Feldern.,Needs buildings on %d tiles.
 Braucht ein Dorf auf der Hauptinsel.,Needs a village on the main island.
 Braucht Häfen auf %d Inseln.,Needs harbours on %d islands.
 Braucht %d Seewege.,Needs %d sea routes.
-%s: Stufe %d von %d,%s: stage %d of %d
-Höchstens %d je Feld.,At most %d per tile.
-Keine Bauaktion mehr in diesem Zug.,No build actions left this turn.
 zu teuer,too expensive
 kein freies Schiff,no free ship
 kein Hafen,no harbour
-Bedingung fehlt,requirement missing
-Bauen  ·  noch %d von %d,Build  ·  %d of %d left
 Wähle ein Feld für das Ertragsgebäude.,Choose a tile for the production building.
 Wähle einen Bauplatz.,Choose a building spot.
 Wähle ein Feld für die Werkstatt.,Choose a tile for the workshop.
@@ -1047,23 +1031,13 @@ Wähle ein Dorf an der Küste für den Hafen.,Choose a coastal village for the h
 Wähle eine fremde Küste für das neue Dorf.,Choose a foreign coast for the new village.
 Wähle die Heimatinsel für den Handelsposten.,Choose the home island for the trading post.
 +1 durch kurze Wege,+1 for short distances
-%s: %s wird %s,%s: %s becomes %s
-Du hast %d %s.,You have %d %s.
-Welche Werkstatt?,Which workshop?
-Seeweg %d: %d Schiffe,Sea route %d: %d ships
-%d Güter warten,%d goods waiting
-Jedes Schiff bringt je Zug bis zu %d Güter heim.,Each ship brings home up to %d goods per turn.
 Runde %d  ·  Am Zug: %s  ·  Bauaktionen: %d,Round %d  ·  Turn: %s  ·  Build actions: %d
-Bauen,Build
-"Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.","Buildings, paths, harbours, ships and your monument. %d build actions left."
-Hoch/Runter: wählen · A: ausführen · B: zurück,Up/Down: choose · A: do it · B: back
 Links/Rechts: wählen · A: ausführen · B: zurück,Left/Right: choose · A: do it · B: back
 Speichern ist abgeschaltet,Saving is switched off
 Datei lässt sich nicht schreiben,The file cannot be written
 Partie ist beendet,The game is over
 "Rohstoffe tauschen, zurzeit %d:1.","Swap resources, currently %d:1."
 Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger.,A village at the marketplace in the middle of the main island trades at a better rate.
-Händler da: noch %d günstige Tausche.,Merchant here: %d cheap trades left.
 Dein Dorf am Marktplatz tauscht günstiger.,Your village at the marketplace trades at a better rate.
 %d %s abgeben,Give %d %s
 du hast %d,you have %d
@@ -1082,7 +1056,6 @@ Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für j
 Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.,Trading: swap resources with the supply. A village at the marketplace in the middle and the merchant (on doubles) trade at a better rate.
 "Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.","Seven: you move the storm. Its tile yields nothing, and sea routes through the storm stand still."
 Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbours and crossings reveal the map.
-Die Regeln in Kürze.,The rules in brief.
 So geht Archipel,How Archipelago works
 %s entdeckt den Handelshafen der Hauptinsel (%s).,%s discovers the trade harbour of the main island (%s).
 %d:1 beliebig,%d:1 any resource
@@ -1159,7 +1132,6 @@ Verbindung verloren – neuer Versuch läuft …,Connection lost – trying agai
 "Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.","Connection lost. The game is reconnecting, your seat stays reserved."
 Der Host hat das Spiel beendet.,The host has ended the game.
 "Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.","Trade: swap resources with the bank or with other players, goods only with players. A village at the market square in the middle and the merchant (on doubles) trade at better rates."
-Mit der Bank oder mit Mitspielern tauschen.,Trade with the bank or with other players.
 %s tauscht mit %s.,%s trades with %s.
 Markt,Market
 "Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbours."
@@ -1186,26 +1158,17 @@ Dafür brauchst du %d %s.,You need %d %s for that.
 Fahrender Händler,Travelling Merchant
 nur in diesem Zug,this turn only
 kein Feld frei,no field free
-Kein Feld mit freiem Bauplatz in Reichweite. Baue ein Dorf oder einen Weg näher an ein Feld.,No field with a free building spot in reach. Build a village or road closer to a field.
 nichts auszubauen,nothing to upgrade
-Kein Gebäude lässt sich weiter ausbauen. Baue zuerst ein Gebäude.,No building can be upgraded further. Build a building first.
 kein Wegstück frei,no free road spot
-Neben deinen Dörfern und Wegen ist keine Kante frei.,No edge is free next to your villages and roads.
 erst Weg bauen,build a road first
-Ein Dorf braucht eine freie Ecke an deinem eigenen Weg mit Abstand zu anderen Dörfern. Baue zuerst einen Weg.,"A village needs a free corner on your own road, away from other villages. Build a road first."
 schon ein Hafen,harbour already built
-Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen haben.,All your coastal villages already have a harbour. Each village can only have one.
 kein Küstendorf,no coastal village
-Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser.,You have no village on the coast. A harbour needs your own village at the water.
 kein Ziel,no target
-Von deinen Häfen aus ist keine freie Küstenecke erreichbar.,No free coastal corner is reachable from your harbours.
-Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt.,You cannot reach another people's home island. Explore first with a crossing.
 Hier ist kein Bauplatz mehr frei.,No building site left here.
 "Hier stehen schon %d Ertragsgebäude, mehr gehen nicht. Eine Werkstatt geht noch.","There are already %d production buildings here, the maximum. A workshop still fits."
 "Ertragsgebäude: %d von %d, freie Plätze: %d","Production buildings: %d of %d, free sites: %d"
 A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom,A: select · X: next spot · B: back · LB/RB: Zoom
 Höchstzahl erreicht,Maximum reached
-Alle deine Felder haben schon die Höchstzahl an Ertragsgebäuden. Baue ein Dorf an einem neuen Feld.,All your tiles already have the maximum number of production buildings. Build a village next to a new tile.
 Werkbank,Workbench
 Freie Herstellungen,Crafts left
 Deine Werkstätten,Your workshops
@@ -1234,15 +1197,14 @@ Keine Werkstatt,No workshop
 Alle Werkstätten haben für diesen Zug gearbeitet.,All workshops have worked this turn.
 "%s: Zugabe +1, weil die Ware zum Feld passt und dort dein Ertragsgebäude steht.","%s: bonus +1, because the good matches the tile and your production building stands there."
 %s: 2 %s werden 1 %s.,%s: 2 %s become 1 %s.
-Baue zuerst eine Werkstatt: dort stellst du aus Rohstoffen Waren her.,Build a workshop first: there you turn resources into goods.
-"Waren von Hand herstellen. Noch %d Herstellungen frei, %d davon mit deinem Vorrat möglich.","Craft goods by hand. %d crafts left, %d of them possible with your stock."
-Der nächste Spieler ist dran. An der Werkbank sind noch %d Herstellungen möglich; sie verfallen sonst.,The next player is up. %d crafts are still possible at the workbench; otherwise they are lost.
-Werkbank · %d,Workbench · %d
 A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen,A: craft (hold: several) · Left/Right: good · Up/Down: choose workshop
-Deine Werkstatt: Klick öffnet die Werkbank.,Your workshop: click to open the workbench.
 %s stellt %d %s her.,%s crafts %d %s.
 Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.,Building: at most 3 build actions per turn. At the workbench you craft goods by hand on your turn: 2 resources become 1 good. The monument needs goods.
-"Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. +1 Ware, wenn sie zum Feld passt und dort dein Ertragsgebäude steht.",Here you craft goods by hand on your turn: 2 resources become 1 good. +1 good if it matches the tile and your production building stands there.
 Stufe %d,Level %d
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1
+Schiffe,Ships
+kein Seeweg,no sea route
+keine Bauaktion,no build actions
+"Wähle den Hafen, zu dem das Schiff fahren soll.",Choose the harbour the ship should sail to.
+erst Werkstatt bauen,build a workshop first
