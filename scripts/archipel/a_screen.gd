@@ -106,6 +106,8 @@ var workbench: AWorkbench
 var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
+## Zeiger auf der eigenen Monument-Baustelle: Ein Klick springt zur Monument-Kachel, gebaut wird erst mit dem nächsten.
+var _map_site := false
 var trade: ATrade
 var merchant: AMerchant
 var _bot_seed := 1
@@ -533,6 +535,7 @@ func _bot_step() -> void:
 
 func show_main() -> void:
 	mode = "main"
+	_map_site = false
 	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
 	bar.close()
@@ -609,6 +612,13 @@ func _shop_at(pos: Vector2) -> Dictionary:
 			best_d = d
 			best = {"hex": int(w.hex), "slot": int(w.slot)}
 	return best
+
+
+## Liegt der Zeiger auf der Monument-Baustelle des aktiven Spielers?
+func _site_at(pos: Vector2) -> bool:
+	var at := extras.monument_pos(game.current) + Vector3(0, 0.3, 0)
+	var px := _world_px(at)
+	return px.distance_to(pos) < maxf(30.0, _world_px(at + Vector3(0.6, 0, 0)).distance_to(px))
 
 
 # ---------------------------------------------------------------- Seekarte
@@ -822,6 +832,9 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if extras != null:
+		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
+		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
 	if _field_hex < 0 or view == null:
 		return
 	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
@@ -1176,6 +1189,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				&"back":
 					_list_back.call()
 		"main":
+			if cmd != &"accept":
+				_map_site = false
 			match cmd:
 				&"left", &"right", &"up", &"down":
 					bar.handle(cmd)
@@ -1187,7 +1202,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					bar.select("end")
 					Audio.play("ui_move")
 				&"accept":
-					if not _map_shop.is_empty():
+					if _map_site and bar.current() != "monument":
+						bar.select("monument")
+					elif not _map_shop.is_empty():
 						# Werkstatt auf der Karte angewählt: gleich die Werkbank öffnen.
 						_bar_last = "craft"
 						open_workbench()
@@ -1243,6 +1260,7 @@ func _on_pointer(pos: Vector2) -> void:
 		"main":
 			var had_shop := not _map_shop.is_empty()
 			_map_shop = {}
+			_map_site = false
 			if bar.hover(pos):
 				InputRouter.claim_pointer()
 			elif bar.covers(pos):
@@ -1254,6 +1272,9 @@ func _on_pointer(pos: Vector2) -> void:
 					if not had_shop:
 						_shop_before = bar.current()
 					bar.select("craft")
+					InputRouter.claim_pointer()
+				elif _site_at(pos):
+					_map_site = true
 					InputRouter.claim_pointer()
 			if had_shop and _map_shop.is_empty() and bar.current() == "craft":
 				bar.select(_shop_before)

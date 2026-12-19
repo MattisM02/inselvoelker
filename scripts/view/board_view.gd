@@ -1350,6 +1350,8 @@ static func coast_spots(board) -> Dictionary:
 	var used := {}
 	for hb in board.harbors:
 		used[int(hb.sea_hex)] = true
+	for hi in board.no_deco:
+		used[int(hi)] = true
 	var cands: Array = []
 	for i in board.hexes.size():
 		var h = board.hexes[i]

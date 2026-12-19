@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_workshops()
 	_test_sea()
 	_test_sealanes()
+	_test_monument_site()
 	_test_storm()
 	_test_trade()
 	_test_monument()
@@ -38,6 +39,59 @@ func _ok(cond: bool, text: String) -> void:
 	if not cond:
 		_fails += 1
 		printerr("FEHLER: " + text)
+
+
+## Baustelle des Monuments: fester Platz auf der Landzunge, verdeckt keine Zahl, kein Dorf und keinen Bauplatz
+## (nichts von der eigenen Insel liegt dahinter), Schiffe fahren außen herum, je Stufe ein sparsames Netz.
+func _test_monument_site() -> void:
+	const Site = preload("res://scripts/archipel/a_monument_site.gd")
+	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
+	for n in [2, 3, 4]:
+		for sd in [1, 7, 11, 42]:
+			var g := _game(sd, PEOPLES.slice(0, n))
+			var lanes := Sealanes.new()
+			lanes.setup(g.board)
+			var spots: Array = []
+			for p in n:
+				var home := int(g.players[p].home)
+				var at: Vector2 = Site.spot(g.board, home)
+				spots.append(at)
+				lanes.blocks.append([at, Site.KEEP, -1])
+				var sea := Site.sea_hex(g.board, home)
+				_ok(sea >= 0 and not g.board.hexes[sea].land, "Landzunge ragt in ein Meerfeld")
+				for h in g.board.hexes:
+					if h.land:
+						_ok(at.distance_to(h.pos) > 1.4, "Baustelle liegt auf keinem Feld")
+						_ok(h.pos.y > at.y or absf(h.pos.x - at.x) > 1.4 or at.y - h.pos.y > 2.0, "keine Zahl hinter der Baustelle")
+				for v in g.board.vertices:
+					_ok(at.distance_to(v.pos) > 0.7, "Baustelle hält Abstand zu jeder Dorf-Ecke")
+					_ok(v.pos.y > at.y or absf(v.pos.x - at.x) > 0.7 or at.y - v.pos.y > 2.0, "kein Dorf hinter der Baustelle")
+			var piers: Array = []
+			for vi in g.board.vertices.size():
+				if g.board.vertices[vi].coastal and g.board.vertex_island[vi] == int(g.players[0].home):
+					piers.append(vi)
+			var goal := -1
+			for vi in g.board.vertices.size():
+				if goal < 0 and g.board.vertices[vi].coastal and g.board.vertex_island[vi] == int(g.players[1].home):
+					goal = vi
+			for a in piers:
+				lanes.set_piers([a, goal], false)
+				var path: Curve2D = lanes.route(a, goal, 0)
+				_ok(path.point_count > 1, "Seeweg trotz Landzunge")
+				for q in path.get_baked_points():
+					for at in spots:
+						_ok(q.distance_to(at) > Site.RADIUS + 0.08, "Schiff fährt um die Landzunge (Seed %d, Ecke %d, %.2f)" % [sd, a, q.distance_to(at)])
+	var last := 0
+	for id in PEOPLES:
+		var seen := {}
+		for stage in Site.LAST + 1:
+			var node: Node3D = Site.build(id, stage, Color.RED)
+			_ok(node.get_child_count() >= 1 and node.get_child_count() <= 2, "%s Stufe %d: höchstens 2 Netze" % [id, stage])
+			last = node.get_child(0).mesh.surface_get_array_len(0)
+			_ok(last < 6000, "%s Stufe %d: sparsam (%d Ecken)" % [id, stage, last])
+			seen[last] = true
+			node.free()
+		_ok(seen.size() == Site.LAST + 1, "%s: jede Stufe sieht anders aus" % id)
 
 
 ## Schiffe fahren nur über Wasser: Seewege zwischen allen Inseln, mehrere Seeds, alle drei Spuren.

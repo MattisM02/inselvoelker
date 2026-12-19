@@ -9,6 +9,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const ASealanes = preload("res://scripts/archipel/a_sealanes.gd")
 const AFog = preload("res://scripts/archipel/a_fog.gd")
+const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
 ## Abstand der sechs äußeren Bauplätze von der Feldmitte und Lage des mittleren Platzes.
 const SLOT_R := 0.6
@@ -31,6 +32,8 @@ var _ghost_base := Vector3.ZERO
 var _ring: MeshInstance3D
 var fog: AFog
 var lanes: ASealanes
+## Monumente und ihre Baustellen (a_monument_site.gd).
+var sites: AMonumentSite
 ## Brett-Ansicht: unter ihren Würfeln weicht der Nebel zurück.
 var view: BoardView
 var _time := 0.0
@@ -42,6 +45,11 @@ func setup(g: AGame, colors: Array) -> void:
 	_colors = colors
 	lanes = ASealanes.new()
 	lanes.setup(g.board)
+	sites = AMonumentSite.new()
+	sites.setup(g, colors)
+	add_child(sites)
+	for pl in g.players:
+		lanes.blocks.append([AMonumentSite.spot(g.board, int(pl.home)), AMonumentSite.KEEP, -1])
 	fog = AFog.new()
 	fog.setup(g.board)
 	add_child(fog)
@@ -66,12 +74,9 @@ func vertex_pos(vi: int) -> Vector3:
 	return Vector3(p.x, BoardView.TILE_H, p.y)
 
 
-## Platz des Monuments: hinten auf dem mittleren Feld der Heimatinsel.
+## Platz des Monuments: feste Landzunge an der Nordküste der Heimatinsel.
 func monument_pos(p: int) -> Vector3:
-	var isl: Dictionary = _game.board.islands[_game.players[p].home]
-	var hi: int = _game.board.hex_at.get(isl.anchor, isl.hexes[0])
-	var h: Dictionary = _game.board.hexes[hi]
-	return Vector3(h.pos.x, BoardView.TILE_H + 0.05, h.pos.y - 0.45)
+	return sites.pos(p)
 
 
 ## Gleicht alle Zusatz-Figuren mit dem Spielstand ab (nur Geändertes wird gebaut oder entfernt).
@@ -89,7 +94,6 @@ func sync() -> void:
 		if g.harbor[vi] and g.village[vi] >= 0:
 			want["h%d_%d" % [vi, g.village[vi]]] = ["harbor", vi, g.village[vi]]
 	for p in g.players.size():
-		want["m%d_%d" % [p, g.players[p].monument]] = ["monument", p]
 		for island in g.players[p].posts:
 			want["p%d_%d" % [p, island]] = ["post", p, island]
 	for key in _nodes.keys():
@@ -115,11 +119,6 @@ func sync() -> void:
 				node.position = vertex_pos(d[1]) + Vector3(dir.x, 0, dir.y) * 0.22 + Vector3(0, -0.1, 0)
 				node.rotation.y = atan2(dir.x, dir.y)
 				node.scale = Vector3.ONE * 1.25
-			"monument":
-				var p: int = d[1]
-				node = Models.monument(str(g.players[p].people), int(g.players[p].monument), _colors[p])
-				node.position = monument_pos(p)
-				node.scale = Vector3.ONE * 1.7
 			"post":
 				node = Models.post(_colors[d[1]])
 				var verts := g.island_vertices(d[2])
@@ -140,6 +139,8 @@ func sync() -> void:
 				var tw := create_tween()
 				tw.set_speed_scale(Tempo.rate())
 				tw.tween_property(node, "scale", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	sites.reduced = reduced
+	sites.sync()
 	fog.sync(_game.visible)  # vor den Schiffen: sie fragen die Nebeldichte ab
 	_sync_ships()
 
