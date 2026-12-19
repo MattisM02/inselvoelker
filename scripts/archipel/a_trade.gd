@@ -1,0 +1,213 @@
+extends RefCounted
+## Handel im Archipel: bindet das gemeinsame Handelsfenster (scripts/ui/trade_panel.gd) an Regelkern und Bildschirm.
+## Bank, Marktplatz, Handelshafen, Fahrender Händler und Angebote an Menschen und Computer. Der Regelkern kennt nur
+## den fertigen Tausch; wer gefragt wird und was er antwortet, steht hier.
+
+const AGame = preload("res://scripts/archipel/a_game.gd")
+const ATradeAI = preload("res://scripts/archipel/a_trade_ai.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
+
+## So lange prüft ein Computer ein Angebot (Sekunden bei normalem Tempo).
+const THINK := 0.9
+## Nach so vielen Absagen in einem Zug hört ein Computer nicht mehr zu.
+const MAX_REFUSALS := 3
+const REASON_NO_MORE := "handelt in diesem Zug nicht mehr"
+
+var s
+var panel: TradePanel
+## Wer gerade auf ein Angebot antwortet (-1 = niemand).
+var asked := -1
+var _turn := -1
+var _state := {}
+## Letztes Angebot je Spieler.
+var _last := {}
+var _queue: Array = []
+var _offer := {}
+var _refusals := {}
+
+
+func _init(screen) -> void:
+	s = screen
+
+
+## Öffnet das Fenster. Ist der Händler da, ist er gewählt; sonst steht das letzte Angebot dieses Zugs noch da.
+func open() -> void:
+	var g: AGame = s.game
+	if _turn != g.turn:
+		_turn = g.turn
+		_state = {}
+		_refusals = {}
+	if g.merchant_left > 0:
+		_state.erase("net")
+		_state["target"] = TradePanel.TRADER
+	_show()
+
+
+func _show(waiting := -1) -> void:
+	var g: AGame = s.game
+	var p := g.current
+	asked = -1
+	_state["last"] = _last.get(p, {})
+	if int(_state.get("target", 0)) == TradePanel.TRADER and g.merchant_left <= 0:
+		_state.erase("target")
+		_state.erase("net")
+	panel = TradePanel.new()
+	panel.kind = s._kind()
+	var opts := {"bank": bank_info(p), "names": AGame.NAMES, "waiting": waiting, "goods": AGame.GOODS if _wares_around() else AGame.RAW}
+	if g.merchant_left > 0:
+		opts["trader"] = trader_info(p)
+	panel.setup(g.players[p].stock.duplicate(), _partners(p), _state, opts)
+	_state = panel.state()
+	panel.offered.connect(_on_offered)
+	panel.banked.connect(_on_banked)
+	panel.counter_taken.connect(_on_counter)
+	panel.refused.connect(func(_why): Audio.play("not_allowed", -8.0))
+	panel.cancelled.connect(func():
+		_state = panel.state()
+		close())
+	s.mode = "trade" if waiting < 0 else "trade_wait"
+	s.hud.set_actions([])
+	s.hud.set_info("")
+	s.hud.set_hints(panel.kind, "")
+	s.hud.show_window(panel)
+
+
+## Fenster zu, zurück zur Knopfleiste.
+func close() -> void:
+	_queue = []
+	asked = -1
+	panel = null
+	s.hud.hide_window()
+	s.show_main()
+
+
+## Besitzt überhaupt jemand Waren? Sonst bleibt die zweite Kartenreihe weg.
+func _wares_around() -> bool:
+	return s.game.players.any(func(pl): return AGame.total(pl.stock.slice(AGame.RAW)) > 0)
+
+
+func _partners(p: int) -> Array:
+	var out: Array = []
+	for i in s.game.players.size():
+		if i != p:
+			var stock: Array = s.game.players[i].stock.duplicate()
+			out.append({"id": i, "name": s.player_name(i), "people": s.game.players[i].people, "color": s.color_of(i), "cap": stock,
+				"can_pay": func(want: Array) -> bool: return AGame.covers(stock, want)})
+	return out
+
+
+## Kurse ohne den Händler; Waren nimmt die Bank nicht.
+func bank_info(p: int) -> Dictionary:
+	var g: AGame = s.game
+	var rates := AGame.empty()
+	var from: Array = []
+	var plain := int(g.people_rule(p, "bank_rate", 4))
+	for i in AGame.GOODS:
+		if i < AGame.RAW:
+			rates[i] = g.base_rate(p, i)
+		var source := ""
+		if i < AGame.RAW and rates[i] < plain:
+			source = "Hafen" if g.port_applies(p, i) and int(g.board.trade_port.rate) == rates[i] else "Markt"
+		from.append(source)
+	return {"rates": rates, "from": from, "stock": _raw_stock()}
+
+
+func trader_info(p: int) -> Dictionary:
+	var g: AGame = s.game
+	var rates := AGame.empty()
+	for i in AGame.RAW:
+		rates[i] = g.bank_rate(p, i)
+	return {"rates": rates, "normal": bank_info(p).rates, "stock": _raw_stock(), "left": g.merchant_left,
+		"total": maxi(g.merchant_left, int(g.rules.get("merchant_trades", 2)))}
+
+
+func _raw_stock() -> Array:
+	return range(AGame.GOODS).map(func(i): return 1 if i < AGame.RAW else 0)
+
+
+func _on_banked(to: int, give: int, get_good: int) -> void:
+	var g: AGame = s.game
+	_last[g.current] = panel.state().last
+	_state = {}
+	if not g.bank_trade(g.current, give, get_good, to == TradePanel.TRADER):
+		Audio.play("not_allowed", -8.0)
+	s._refresh()
+	# Der Händler bleibt, bis seine Tausche aufgebraucht sind: gleich der nächste.
+	if to == TradePanel.TRADER and g.merchant_left > 0:
+		open()
+	else:
+		close()
+
+
+## Angebot reihum: wer beim Monument am weitesten zurückliegt, wird zuerst gefragt.
+func _on_offered(to: Array, give: Array, want: Array) -> void:
+	_state = panel.state()
+	_last[s.game.current] = _state.last
+	_offer = {"give": give, "want": want}
+	_queue = to.duplicate()
+	var players: Array = s.game.players
+	_queue.sort_custom(func(a, b): return players[a].monument < players[b].monument or (players[a].monument == players[b].monument and a < b))
+	_ask_next()
+
+
+func _on_counter(to: int, give: Array, want: Array) -> void:
+	_queue = []
+	_trade(to, give, want)
+
+
+func _ask_next() -> void:
+	if _queue.is_empty():
+		_show()
+		return
+	var to: int = _queue.pop_front()
+	if s.is_bot(to):
+		_show(to)
+		s._after(THINK * s.bot_delay, func(): _bot_answer(to))
+		return
+	# Mensch: dieselbe Angebotstafel wie im klassischen Spiel, beantwortet mit dem eigenen Gerät.
+	asked = to
+	s.mode = "offer"
+	s.hud.show_offer(s.vm.players[s.game.current], s.vm.players[to], s.game.players[to].stock, _offer.give, _offer.want, true, s._kind())
+
+
+func _bot_answer(to: int) -> void:
+	if s.mode != "trade_wait":
+		return
+	var g: AGame = s.game
+	if int(_refusals.get(to, 0)) >= MAX_REFUSALS:
+		_decline(to, REASON_NO_MORE, {})
+		return
+	var v := ATradeAI.verdict(g, s.bot, to, g.current, _offer.give, _offer.want)
+	if v.yes:
+		_trade(to, _offer.give, _offer.want)
+		return
+	_refusals[to] = int(_refusals.get(to, 0)) + 1
+	_decline(to, v.reason, ATradeAI.find_counter(g, s.bot, to, g.current, _offer.give, _offer.want))
+
+
+## Antwort des gefragten Menschen (Angebotstafel).
+func answer(yes: bool) -> void:
+	var to := asked
+	asked = -1
+	s.hud.hide_offer()
+	if yes:
+		_trade(to, _offer.give, _offer.want)
+	else:
+		_decline(to, "", {})
+
+
+func _decline(to: int, reason: String, counter: Dictionary) -> void:
+	Audio.play("trade_no", -4.0)
+	var answers: Dictionary = _state.get("answers", {})
+	answers[to] = {"give": _offer.give, "want": _offer.want, "reason": reason, "counter": counter}
+	_state["answers"] = answers
+	_ask_next()
+
+
+func _trade(to: int, give: Array, want: Array) -> void:
+	var g: AGame = s.game
+	if not g.player_trade(g.current, give, to, want):
+		Audio.play("not_allowed", -8.0)
+	_state = {}
+	s._refresh()
+	close()

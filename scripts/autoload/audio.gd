@@ -16,7 +16,7 @@ const NAMES: Array[String] = [
 	"storm", "steal", "ability", "bonus", "win",
 	"ui_move", "ui_confirm", "ui_back", "join", "leave", "ready", "start",
 	# Higgsfield Mirelo SFX (17.12.2026): eigene Töne für mehr Ereignisse.
-	"not_allowed", "your_turn", "end_turn", "dev_bought", "notify", "pause", "vp", "harbor_trade",
+	"not_allowed", "your_turn", "end_turn", "dev_bought", "notify", "pause", "vp",
 	"res_wood", "res_brick", "res_wool", "res_grain", "res_ore",
 ]
 ## Ertragston je Rohstoff (Reihenfolge wie Res.KEYS).
@@ -55,9 +55,10 @@ const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 ## Menütöne je Eingabebefehl (InputRouter).
 ## Lautstärke einzelner Spielereignis-Töne (dB, sonst 0).
 const EVENT_DB := {"card_gain": -5.0, "res_wood": -6.0, "res_brick": -6.0, "res_wool": -8.0, "res_grain": -6.0, "res_ore": -6.0, "vp": -4.0}
+const TRADE_DB := -3.0
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
-	&"want_more": "ui_move", &"want_less": "ui_move", &"give_more": "ui_move", &"give_less": "ui_move", &"pick": "ui_move",
+	&"more": "ui_move", &"less": "ui_move", &"pick": "ui_move",
 	&"accept": "ui_confirm", &"start": "ui_confirm", &"back": "ui_back",
 }
 
@@ -125,9 +126,7 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 			return "card_draw"
 		"discarded":
 			return "card_discard"
-		"bank_trade":
-			return "harbor_trade" if int(data.get("rate", 4)) < 4 else "trade_ok"
-		"trade_done":
+		"bank_trade", "trade_done", "player_trade":
 			return "trade_ok"
 		"trade_declined":
 			return "trade_no"
@@ -477,13 +476,33 @@ func _unduck() -> void:
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
-	if s != "":
+	if s == "trade_ok":
+		play_trade()
+	elif s == "trade_no" and _between_computers(data):
+		pass  # Absagen unter Computern sieht man nicht, also hört man sie auch nicht.
+	elif s != "":
 		# Ertrag nach dem Wurf: Kartenrascheln gedämpft, damit es neben dem Würfelklang nicht hervorsticht.
 		play(s, EVENT_DB.get(s, 0.0))
 	if kind == "rolled" and int(data.get("sum", 0)) == 7:
 		play_storm_sting()
 	if _game != null and is_instance_valid(_game):
 		set_music(mood_for(_game))
+
+
+## Abschlusston jedes Handels, in beiden Modi derselbe und genau einmal: Der Menüton des Tastendrucks und ein
+## Hinweiston, die den Handel ausgelöst haben, verstummen dafür.
+func play_trade() -> void:
+	_setup()
+	for p in _pool:
+		if p.playing and p.stream != null and p.stream in [_streams.get("ui_confirm"), _streams.get("ui_move"), _streams.get("notify")]:
+			p.stop()
+	play("trade_ok", TRADE_DB)
+
+
+func _between_computers(d: Dictionary) -> bool:
+	if _game == null or not is_instance_valid(_game):
+		return false
+	return _game.players[int(d.get("from", 0))].is_computer() and _game.players[int(d.get("to", 0))].is_computer()
 
 
 ## Würfelklang je Aufprall der Wurfanimation (BoardView.dice_hit, Stärke 1 → 0,3): erst beide Würfel

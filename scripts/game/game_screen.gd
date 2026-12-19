@@ -188,6 +188,8 @@ var _debug_device := NO_DEVICE
 ## wer bei „An alle“ noch gefragt wird; das laufende Angebot {give, want}.
 var _trade := {}
 var _trade_open := false
+## Letztes abgeschicktes Angebot je Spieler {net, target} (X im Handelsfenster holt es zurück).
+var _trade_last := {}
 var _trade_queue: Array = []
 var _trade_offer := {}
 ## Online: Host dieser Partie (NetHost) bzw. Verbindung zum Host (NetClient) und der eigene Platz als Gast.
@@ -1950,13 +1952,6 @@ func _player_item(v: int) -> Dictionary:
 	return {"id": v, "text": o.display_name(), "people": o.people_id, "color": o.color(), "cards": o.card_count()}
 
 
-func _rates_text(p: int) -> String:
-	var parts: Array[String] = []
-	for r in Res.COUNT:
-		parts.append("%s %d:1" % [Res.NAMES[r], game.trade_rate(p, r)])
-	return ", ".join(parts)
-
-
 func _on_main_choice(id) -> void:
 	var p: int = game.active
 	match id:
@@ -1987,11 +1982,7 @@ func _on_main_choice(id) -> void:
 					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
 					_private_toast = true
 			_do(r)
-		"trade_menu":
-			_trade_menu(p)
-		"bank":
-			_bank_trade_flow(p)
-		"trade":
+		"trade_menu", "trade":
 			_player_trade_flow(p)
 		"play":
 			_play_dev_flow(p)
@@ -2001,49 +1992,18 @@ func _on_main_choice(id) -> void:
 			_do(game.end_turn())
 
 
-## Handeln: Bank/Hafen oder Mitspieler (B: zurück zur Aktionsleiste).
-func _trade_menu(p: int) -> void:
-	var pl = game.players[p]
-	var can_bank := false
+## Bank im Handelsfenster: Kurs je Rohstoff und woher er kommt.
+func _bank_info(p: int) -> Dictionary:
+	var rates: Array = []
+	var from: Array = []
+	var plain := int(game.players[p].mod("bank_rate", game.cfg.get("trade", {}).get("bank_rate", 4)))
 	for r in Res.COUNT:
-		if pl.res[r] >= game.trade_rate(p, r):
-			can_bank = true
-	var items: Array = [
-		{"id": "bank", "text": "Bank / Hafen", "enabled": can_bank, "icon": "karte_kaufen",
-			"hint": "Deine Kurse: " + _rates_text(p) + ("" if can_bank else " – von keinem Rohstoff genug")},
-		{"id": "trade", "text": "Mitspieler", "icon": "handel"},
-	]
-	var m = _menu("Handeln", items)
-	m.confirmed.connect(_on_main_choice)
-	hud.set_prompt("%s: Mit wem tauschen?" % _name(p))
+		rates.append(game.trade_rate(p, r))
+		from.append("Hafen" if rates[r] < plain else "")
+	return {"rates": rates, "from": from, "stock": game.bank.duplicate()}
 
 
-func _bank_trade_flow(p: int) -> void:
-	var pl = game.players[p]
-	var enabled: Array = []
-	var info: Array = []
-	for r in Res.COUNT:
-		var rate: int = game.trade_rate(p, r)
-		enabled.append(pl.res[r] >= rate)
-		info.append("%d:1" % rate)
-	var give_pk = _picker()
-	give_pk.title_icon = "pfeil"
-	give_pk.setup_single("Was gibst du ab?", enabled, info)
-	hud.set_prompt("Bankhandel: Rohstoff zum Abgeben wählen.")
-	give_pk.confirmed.connect(func(give: int):
-		var en2: Array = []
-		var info2: Array = []
-		for r in Res.COUNT:
-			en2.append(r != give and game.bank[r] > 0)
-			info2.append("Bank %d" % game.bank[r])
-		var get_pk = _picker()
-		get_pk.title_icon = "pfeil_links"
-		get_pk.setup_single("%d %s gegen\u00a0…" % [game.trade_rate(p, give), Res.NAMES[give]], en2, info2)
-		hud.set_prompt("Bankhandel: Was möchtest du bekommen?")
-		get_pk.confirmed.connect(func(get_res: int): _do(game.bank_trade(give, get_res))))
-
-
-## Spielerhandel: ein Fenster für Geben, Nehmen und Partner. Das letzte Angebot des Zugs bleibt stehen.
+## Handelsfenster (trade_panel.gd) für Bank, Häfen und Mitspieler. Das letzte Angebot des Zugs bleibt stehen.
 ## waiting: Computer, der das Angebot gerade prüft (Fenster nur Anzeige).
 func _player_trade_flow(p: int, waiting := -1) -> void:
 	if int(_trade.get("turn", -1)) != int(game.turn_number) or int(_trade.get("player", -1)) != p:
@@ -2053,24 +2013,29 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		_trade.res = _all_res()
 		_trade.state["answers"] = {}
 	_trade_open = true
-	var cap: Array = Res.empty()
 	var partners: Array = []
 	for o in game.players:
 		if o.index == p:
 			continue
-		for r in Res.COUNT:
-			# Offene Rohstoffe: höchstens, was einer wirklich hat; verdeckt nur die Kartenzahl als Grenze.
-			cap[r] = maxi(cap[r], o.res[r] if hud.open_res else mini(9, o.card_count()))
+		# Offene Rohstoffe: höchstens, was einer wirklich hat; verdeckt nur die Kartenzahl als Grenze.
+		var cap: Array = o.res.duplicate() if hud.open_res else o.res.map(func(_n): return mini(9, o.card_count()))
 		var id: int = o.index
 		partners.append({"id": id, "name": o.people_name() if o.is_computer() else o.short_name(), "people": o.people_id,
-			"color": o.color(), "can_pay": func(want: Array) -> bool: return game.can_afford(id, want)})
+			"color": o.color(), "cap": cap, "can_pay": func(want: Array) -> bool: return game.can_afford(id, want)})
+	_trade.state["last"] = _trade_last.get(p, {})
 	var w = TradePanel.new()
 	w.kind = _kind_for(p)
-	w.setup(game.players[p].res.duplicate(), cap, partners, _trade.state, waiting)
+	w.setup(game.players[p].res.duplicate(), partners, _trade.state, {"bank": _bank_info(p), "waiting": waiting})
 	_trade.state = w.state()
 	w.offered.connect(func(to: Array, give: Array, want: Array):
 		_trade.state = w.state()
+		_trade_last[p] = _trade.state.last
 		_offer_to(to, give, want))
+	w.banked.connect(func(_to: int, give: int, get_res: int):
+		_trade_last[p] = w.state().last
+		_trade_open = false
+		_trade.state = {}
+		_do(game.bank_trade(give, get_res)))
 	w.counter_taken.connect(func(to: int, give: Array, want: Array):
 		_trade.state = w.state()
 		_take_counter(to, give, want))
@@ -2497,8 +2462,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_widget.handle(cmd)
 		return
 	# Testhilfen per X (auf dem Brett schaltet X durch die Plätze; dort bleibt F8).
-	var counter_open: bool = mode == "widget" and _widget is TradePanel and not _widget.counter().is_empty()
-	if cmd == &"x" and is_test() and not counter_open and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait", "board"]:
+	var in_trade: bool = mode == "widget" and _widget is TradePanel
+	if cmd == &"x" and is_test() and not (in_trade and _widget.has_x()) and _device_in_use(device) and mode not in ["lost", "gameover", "cover", "offer", "throwing", "yielding", "start_wait", "board"]:
 		open_debug(device)
 		return
 	if mode == "lost":
@@ -2516,7 +2481,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		_refresh()
 		return
 	# Zoom: wer gerade am Zug ist, zoomt die Insel heran (die Kamera folgt der Auswahl) oder wieder weg.
-	if (cmd == &"lb" or cmd == &"rb") and mode != "cover" and mode != "offer" and _device_owns(mode_player, device):
+	# Im Handelsfenster wechseln LB/RB den Partner.
+	if (cmd == &"lb" or cmd == &"rb") and not in_trade and mode != "cover" and mode != "offer" and _device_owns(mode_player, device):
 		view.zoom_by(-BoardView.ZOOM_STEP if cmd == &"rb" else BoardView.ZOOM_STEP)
 		return
 	match mode:
