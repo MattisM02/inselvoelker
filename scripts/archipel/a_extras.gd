@@ -3,6 +3,7 @@ extends Node3D
 ## pendelnde Schiffe, Handelsposten, Monumente, Bauplatz-Sockel der Feld-Ansicht und die Nebelbank (a_fog.gd).
 ## Steht neben der Brett-Ansicht (board_view.gd) in derselben Welt.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
@@ -136,7 +137,9 @@ func sync() -> void:
 				# Neues kurz aufploppen lassen.
 				var target := node.scale
 				node.scale = target * 0.2
-				create_tween().tween_property(node, "scale", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				var tw := create_tween()
+				tw.set_speed_scale(Tempo.rate())
+				tw.tween_property(node, "scale", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	fog.sync(_game.visible)  # vor den Schiffen: sie fragen die Nebeldichte ab
 	_sync_ships()
 
@@ -187,7 +190,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	if fog != null:
 		fog.reduced = reduced
-		fog.advance(delta, view.dice_spot() if view != null else Vector4.ZERO)
+		fog.advance(delta * Tempo.rate(), view.dice_spot() if view != null else Vector4.ZERO)
 	_move_ships(delta)
 	if _ghost != null:
 		_ghost.position = _ghost_base + Vector3(0, 0.05 + (0.0 if reduced else sin(_time * 3.0) * 0.025), 0)

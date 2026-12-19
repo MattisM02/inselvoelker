@@ -3,6 +3,7 @@ extends Control
 ## Werkstatt-Wahl, Handel). Spielertafeln und Rohstoffspalten sind die des klassischen Spiels (base, a_base_hud.gd).
 ## Feste Knöpfe: nichts hier ändert Lage oder Größe; Wechselndes steht in festen Plätzen.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
@@ -370,6 +371,7 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_floats.add_child(f)
 	var tw := f.create_tween()
+	tw.set_speed_scale(Tempo.rate())
 	tw.tween_interval(delay)
 	tw.tween_property(f, "modulate:a", 1.0, 0.12)
 	tw.tween_property(f, "position", f.position + Vector2(0, -26), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -411,6 +413,7 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	_toast_left = 0.0
 	var band := _trader
 	var tw := band.create_tween()
+	tw.set_speed_scale(Tempo.text_rate())
 	if not reduced:
 		band.modulate.a = 0.0
 		tw.tween_property(band, "modulate:a", 1.0, 0.2)
@@ -507,6 +510,7 @@ func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
 			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_floats.add_child(f)
 			var tw := f.create_tween()
+			tw.set_speed_scale(Tempo.rate())
 			tw.tween_interval(lane[3] + 0.06 * i)
 			tw.tween_property(f, "modulate:a", 1.0, 0.08)
 			tw.tween_property(f, "position", lane[2] - f.size * 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

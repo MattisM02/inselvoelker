@@ -16,7 +16,7 @@ extends Control
 ## F9 startet sofort eine Testpartie (test_requested).
 ## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
 ## gedrückt hat, ist gleich beigetreten. Mehrere Plätze an einem Gerät wählen nacheinander (erster offener Platz).
-## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Tempo der Computer (⯅ ⯆).
+## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Spielgeschwindigkeit (⯅ ⯆).
 ## Völker-Infos (Mattis 18.12.): Y (Tastatur I/F1/Y, Maus: i-Symbol) legt über die eigene Karte eine Tafel mit
 ## Porträt, Spielweise, Passiv, Aktiv mit Abklingzeit und Schwäche (aus balance.json); ⯇ ⯈ blättert durch alle
 ## Völker, A wählt das gezeigte (wenn frei), Zurück schließt. Jeder Platz für sich, niemand wird blockiert.
@@ -76,7 +76,7 @@ var _hold_to_show := false
 ## Vorgaben: {"hold_to_show": bool, "board": Preset, "speed": Tempo}. Vor dem Einfügen setzen.
 var defaults: Dictionary = {}
 var _board_idx := 0
-## Tempo der Computer (Settings.BOT_SPEEDS).
+## Spielgeschwindigkeit (Settings.BOT_SPEEDS).
 var speed := "normal"
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
@@ -341,7 +341,7 @@ func _next_share() -> int:
 	return int(_shares[k]) if k < _shares.size() else 1
 
 
-## Tempo der Computer wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
+## Spielgeschwindigkeit wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
 func cycle_speed(step: int) -> void:
 	var i := posmod(Settings.speed_index(speed) + step, Settings.BOT_SPEEDS.size())
 	speed = Settings.BOT_SPEEDS[i][0]
@@ -695,7 +695,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			open_name_entry(seat)
 			return
 		&"up", &"down":
-			# Bereit: Platz 1 stellt das Tempo der Computer ein.
+			# Bereit: Platz 1 stellt die Spielgeschwindigkeit ein.
 			if _is_host(device):
 				cycle_speed(1 if cmd == &"up" else -1)
 				Audio.play("ui_move", -6.0)
@@ -1328,7 +1328,7 @@ func _refresh() -> void:
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_board_label.text = _board_text()
-	_option_label.text = "Tempo der Computer: %s" % Settings.speed_name(speed)
+	_option_label.text = "Spielgeschwindigkeit: %s" % Settings.speed_name(speed)
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:

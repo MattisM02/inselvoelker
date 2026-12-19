@@ -24,7 +24,7 @@ const LABELS := {
 	"opponents": "Gegner",
 	"people": "Dein Volk",
 	"people2": "Volk Spieler 2",
-	"speed": "Tempo der Computer",
+	"speed": "Spielgeschwindigkeit",
 	"board": "Brettgröße",
 	"start": "Testpartie starten",
 }
