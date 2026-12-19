@@ -1,14 +1,20 @@
 extends Node
 ## Eine Online-Sitzung von der Lobby bis zum Ende: Host (mit Portfreigabe und Einladungscode) oder Gast.
 ## Hängt unter dem Hauptprogramm und überdauert den Wechsel zwischen Lobby und Partie.
-## Erreichbarkeit des Hosts: zuerst automatische Portfreigabe (UPnP). Klappt sie nicht, wird nur noch die
-## öffentliche Adresse erfragt (STUN, eine einzelne Anfrage ohne Spieldaten), damit der Code nach einer
-## Freigabe von Hand trotzdem stimmt. Im selben Netz geht immer der zweite Code. Siehe docs/online.md.
+## Der Host zeigt EINEN kurzen Code. Damit finden sich beide Seiten ohne jede Einstellung am Router:
+## über einen Rundruf im eigenen Netz und über den Treffpunkt im Internet (net_meet.gd, net_board.gd);
+## dann bauen sie die Verbindung durch beide Router hindurch auf (net_punch.gd). Nebenher versucht der Host
+## wie bisher die automatische Portfreigabe (UPnP) – als Ersatzweg. Der lange Code mit Adresse gilt weiter.
+## Siehe docs/online.md.
 
 const NetCode = preload("res://scripts/net/net_code.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const NetClient = preload("res://scripts/net/net_client.gd")
+const NetMeet = preload("res://scripts/net/net_meet.gd")
+const NetBoard = preload("res://scripts/net/net_board.gd")
+const NetWire = preload("res://scripts/net/net_wire.gd")
+const NetPunch = preload("res://scripts/net/net_punch.gd")
 
 ## Code oder Erreichbarkeit haben sich geändert (Tafel in der Lobby neu zeichnen).
 signal status_changed
@@ -29,8 +35,27 @@ const PORT_TRIES := 8
 const STUN_HOST := "stun.l.google.com"
 const STUN_PORT := 19302
 
-## Portfreigabe und Adressabfrage überhaupt versuchen (Tests: aus).
+## Rundruf im eigenen Netz: Der Host hört auf LAN_PORT (+ Nummer seines Spielports), der Gast ruft dorthin.
+const LAN_PORT := 24670
+## Gast: Abstände zwischen den Rufen nach dem Host; danach gilt: kein Spiel unter diesem Code.
+const HELLO_MS: Array = [1500, 2500, 3000, 3000]
+## Host: so viele Verbindungsversuche von Gästen gleichzeitig.
+const MAX_PAIRS := 8
+const WHY_NOBODY := "Der Code stimmt nicht oder das Spiel ist nicht mehr offen."
+const WHY_NO_PATH := "Zwischen euren Internetanschlüssen klappt die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together."
+
+## Internet überhaupt benutzen: Treffpunkt, Adressabfrage, Portfreigabe (Tests: aus).
 static var internet_enabled := true
+## Automatische Portfreigabe im Router versuchen (Ersatzweg).
+static var upnp_enabled := true
+## Rundruf im eigenen Netz benutzen.
+static var lan_enabled := true
+## Vermittlungsdienste für den Treffpunkt (net_board.gd); alle werden gleichzeitig benutzt.
+static var meet_servers: Array = ["https://ntfy.sh"]
+## Server, die sagen, unter welcher Adresse das Internet diesen Anschluss sieht (STUN).
+static var stun_servers: Array = [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19302]]
+## Tests: liefert statt eines echten UDP-Anschlusses einen aus einem nachgebauten Netz.
+static var wire_factory := Callable()
 ## Adresse, an die der Host bindet ("*" = alle; Tests: "127.0.0.1").
 static var bind_address := "*"
 
@@ -54,6 +79,23 @@ var _screen = null
 var _in_game := false
 var _retry_until := 0
 var _retry_next := 0
+## Treffpunkt (beide Rollen): Schlüssel aus dem kurzen Code, Dienste, aufgelöste STUN-Server.
+var _keys := {}
+var _boards: Array = []
+var _stun: Array = []
+var _meet_seen := false
+## Host: Rundruf-Empfang und laufende Verbindungsversuche (Kennung -> {punch, c, sent, replied, lan, relay}).
+var _lan: PacketPeerUDP = null
+var _pairs := {}
+var _done := {}
+## Gast mit kurzem Code: Stand des Versuchs ("", "resolve", "gather", "hello", "probe", "linked", "direct").
+var _short := false
+var _g_state := ""
+var _g_punch: NetPunch = null
+var _g_nonce := ""
+var _g_hello := 0
+var _g_next := 0
+var _g_direct := ""
 
 
 func _process(_delta: float) -> void:
@@ -61,8 +103,12 @@ func _process(_delta: float) -> void:
 
 
 func poll() -> void:
+	var now := Time.get_ticks_msec()
 	if host != null:
+		_poll_host_meet(now)
 		host.poll()
+		for n in _pairs:
+			_pairs[n].punch.poll(now)
 		if _lobby_dirty and is_instance_valid(_lobby) and host.state == "lobby":
 			_lobby_dirty = false
 			var st: Dictionary = _lobby.net_state()
@@ -72,10 +118,13 @@ func poll() -> void:
 				_lobby_sent = key
 				host.broadcast(st)
 	if client != null:
+		_poll_guest_meet(now)
 		client.poll()
+		if _g_punch != null:
+			_g_punch.poll(now)
 		if _retry_until > 0 and _retry_next > 0 and Time.get_ticks_msec() >= _retry_next:
 			_retry_next = 0
-			if client.rejoin() != "":
+			if (_guest_begin() if _short else client.rejoin()) != "":
 				_retry_next = Time.get_ticks_msec() + RETRY_MS
 
 
@@ -88,6 +137,7 @@ func is_open() -> bool:
 
 
 func close() -> void:
+	_close_meet()
 	if client != null:
 		client.close()
 		client = null
@@ -140,12 +190,33 @@ func start_host() -> int:
 	lan_ip = local_ip() if bind_address == "*" else bind_address
 	public_ip = ""
 	reach = Reach.LAN_ONLY
-	if internet_enabled and bind_address == "*":
-		reach = Reach.TRYING
+	_keys = NetMeet.keys(NetMeet.stretch(secret))
+	_open_boards()
+	if lan_enabled:
+		_lan = PacketPeerUDP.new()
+		if _lan.bind(LAN_PORT + port - NetCode.DEFAULT_PORT, bind_address) != OK:
+			_lan = null
+	if internet_enabled:
+		reach = Reach.TRYING if upnp_enabled and bind_address == "*" else Reach.LAN_ONLY
 		_thread = Thread.new()
-		_thread.start(_find_route.bind(port))
+		_thread.start(_prepare_host.bind(port, reach == Reach.TRYING))
 	status_changed.emit()
 	return OK
+
+
+## Der kurze Einladungscode (16 Zeichen, ohne Adresse).
+func code() -> String:
+	return NetCode.encode_short(secret) if role == "host" else ""
+
+
+## Steht der Treffpunkt im Internet? (true auch, wenn das Internet gar nicht benutzt wird.)
+func meet_online() -> bool:
+	return _boards.is_empty() or _boards.any(func(b): return b.online)
+
+
+## Der Treffpunkt ist nicht erreichbar (kein Dienst nimmt die Verbindung an; es wird weiter versucht).
+func meet_failed() -> bool:
+	return not _boards.is_empty() and _boards.all(func(b): return not b.online and b.fails >= 1)
 
 
 ## Code für Mitspieler im selben Netz.
@@ -158,10 +229,9 @@ func code_public() -> String:
 	return NetCode.encode(public_ip, port, secret) if role == "host" and public_ip != "" and public_ip != lan_ip else ""
 
 
-## Der Code, den man weitergibt: über das Internet, wenn möglich, sonst der für dasselbe Netz.
+## Der Code, den man weitergibt.
 func best_code() -> String:
-	var c := code_public()
-	return c if c != "" and reach != Reach.LAN_ONLY else code_lan()
+	return code()
 
 
 ## Erste private IPv4-Adresse dieses Rechners (192.168.x bevorzugt).
@@ -176,6 +246,13 @@ static func local_ip() -> String:
 		if best == "" or s.begins_with("10."):
 			best = s
 	return best if best != "" else "127.0.0.1"
+
+
+## Hintergrund (Host): Namen der STUN-Server auflösen, dann die Portfreigabe versuchen.
+func _prepare_host(p: int, upnp: bool) -> void:
+	_stun_found.call_deferred(_resolve_stun())
+	if upnp:
+		_find_route(p)
 
 
 ## Hintergrund: Port im Router freigeben (UPnP); sonst wenigstens die öffentliche Adresse erfragen (STUN).
@@ -260,6 +337,218 @@ static func _stun_parse(data: PackedByteArray, req: PackedByteArray) -> String:
 			return "%d.%d.%d.%d" % o
 		i = v + length + ((4 - length % 4) % 4)
 	return ""
+
+
+# --- Treffpunkt und Lochstanzen ---------------------------------------------------
+
+## Hintergrund: Adressen der STUN-Server ([[ip, port], …]); IPv6 nur, wenn dieser Rechner eine solche Adresse hat.
+static func _resolve_stun() -> Array:
+	var out: Array = []
+	var v6 := false
+	for a in IP.get_local_addresses():
+		var s := str(a)
+		v6 = v6 or (s.contains(":") and (s.begins_with("2") or s.begins_with("3")))
+	for srv in stun_servers:
+		var a4 := IP.resolve_hostname(str(srv[0]), IP.TYPE_IPV4)
+		if a4 != "":
+			out.append([a4, int(srv[1])])
+		if v6:
+			var a6 := IP.resolve_hostname(str(srv[0]), IP.TYPE_IPV6)
+			if a6 != "":
+				out.append([a6, int(srv[1])])
+	return out
+
+
+func _stun_found(list: Array) -> void:
+	_stun = list
+	if role == "guest" and _g_state == "resolve":
+		_guest_begin()
+
+
+func _open_boards() -> void:
+	if not internet_enabled or not _boards.is_empty():
+		return
+	for url in meet_servers:
+		var b := NetBoard.new()
+		if b.start(str(url), str(_keys.topic)):
+			_boards.append(b)
+
+
+func _close_boards() -> void:
+	for b in _boards:
+		b.close()
+	_boards.clear()
+
+
+func _close_meet() -> void:
+	_close_boards()
+	if _lan != null:
+		_lan.close()
+		_lan = null
+	for n in _pairs:
+		_pairs[n].punch.close()
+	_pairs.clear()
+	_done.clear()
+	if _g_punch != null:
+		_g_punch.close()
+		_g_punch = null
+	_g_state = ""
+	_short = false
+
+
+## Adressen dieses Rechners im eigenen Netz.
+static func _local_ips() -> Array:
+	if bind_address != "*":
+		return [bind_address]
+	var out: Array = []
+	for a in IP.get_local_addresses():
+		var s := str(a)
+		if s.count(".") == 3 and not s.begins_with("127.") and not s.begins_with("169.254.") and out.size() < 4:
+			out.append(s)
+	return out
+
+
+func _new_punch(nonce: String, as_host: bool, now: int) -> NetPunch:
+	var p := NetPunch.new()
+	p.setup(wire_factory.call() if wire_factory.is_valid() else NetWire.new(), _keys.probe, nonce, as_host)
+	p.gather(_stun, _local_ips(), now)
+	return p
+
+
+func _poll_host_meet(now: int) -> void:
+	var was := meet_online()
+	for b in _boards:
+		for text in b.poll(now):
+			_on_hello(NetMeet.from_text(str(text)), [], now)
+	if was != meet_online() or (not _meet_seen and meet_failed()):
+		_meet_seen = meet_failed()
+		status_changed.emit()
+	if _lan != null:
+		while _lan.get_available_packet_count() > 0:
+			var data := _lan.get_packet()
+			if _lan.get_packet_error() == OK:
+				_on_hello(data, [_lan.get_packet_ip(), _lan.get_packet_port()], now)
+	for n in _pairs.keys():
+		var pr: Dictionary = _pairs[n]
+		var punch: NetPunch = pr.punch
+		punch.poll(now)
+		if not pr.sent and punch.state != "gather":
+			pr.sent = true
+			punch.set_remote(pr.c, now)
+			_reply(n, now)
+		if punch.is_up() and not pr.relay:
+			pr.relay = true
+			punch.relay_to(port)
+		if punch.is_over():
+			punch.close()
+			_pairs.erase(n)
+			_done[n] = true
+
+
+## Ein Gast meldet sich am Treffpunkt (lan = [ip, port], wenn der Ruf aus dem eigenen Netz kam).
+func _on_hello(packet: PackedByteArray, lan: Array, now: int) -> void:
+	var msg := NetMeet.open(_keys, false, packet)
+	if msg.is_empty() or _done.has(msg.n):
+		return
+	var n: String = msg.n
+	if _pairs.has(n):
+		var pr: Dictionary = _pairs[n]
+		if not lan.is_empty():
+			pr.lan = lan
+		if pr.sent and now - int(pr.replied) > 1000:
+			_reply(n, now)
+		return
+	if _pairs.size() >= MAX_PAIRS:
+		return
+	if _done.size() > 500:
+		_done.clear()
+	_pairs[n] = {"punch": _new_punch(n, true, now), "c": msg.c, "sent": false, "replied": 0, "lan": lan, "relay": false}
+
+
+func _reply(n: String, now: int) -> void:
+	var pr: Dictionary = _pairs[n]
+	pr.replied = now
+	# d: Ersatzweg, wenn der Port des Hosts von außen offen ist (UPnP oder von Hand freigegeben).
+	var packet := NetMeet.seal(_keys, true, {"n": n, "c": pr.punch.local, "d": NetMeet.addr(public_ip, port) if public_ip != "" else ""})
+	for b in _boards:
+		b.publish(NetMeet.to_text(packet))
+	if not pr.lan.is_empty() and _lan != null:
+		_lan.set_dest_address(str(pr.lan[0]), int(pr.lan[1]))
+		_lan.put_packet(packet)
+
+
+## Gast: neuen Verbindungsversuch über den Treffpunkt beginnen (auch beim Wiederverbinden).
+func _guest_begin() -> String:
+	var now := Time.get_ticks_msec()
+	if _g_punch != null:
+		_g_punch.close()
+	_g_nonce = Crypto.new().generate_random_bytes(16).hex_encode()
+	_g_punch = _new_punch(_g_nonce, false, now)
+	_g_direct = ""
+	_g_hello = 0
+	_g_next = now
+	_g_state = "gather"
+	_open_boards()
+	return ""
+
+
+func _poll_guest_meet(now: int) -> void:
+	if _g_punch == null or _g_state == "" or _g_state == "resolve":
+		return
+	var packets: Array = []
+	for b in _boards:
+		for text in b.poll(now):
+			packets.append(NetMeet.from_text(str(text)))
+	_g_punch.poll(now)
+	for m in _g_punch.misc:
+		packets.append(m[2])
+	_g_punch.misc.clear()
+	match _g_state:
+		"gather":
+			if _g_punch.state != "gather":
+				_g_state = "hello"
+		"hello":
+			for p in packets:
+				var msg := NetMeet.open(_keys, true, p)
+				if not msg.is_empty() and msg.n == _g_nonce:
+					_g_punch.set_remote(msg.c, now)
+					_g_direct = str(msg.get("d", ""))
+					_g_state = "probe"
+					return
+			if now >= _g_next:
+				if _g_hello >= HELLO_MS.size():
+					_guest_failed(WHY_NOBODY)
+					return
+				_g_next = now + int(HELLO_MS[_g_hello])
+				_g_hello += 1
+				var hello := NetMeet.seal(_keys, false, {"n": _g_nonce, "c": _g_punch.local})
+				for b in _boards:
+					b.publish(NetMeet.to_text(hello))
+				if lan_enabled:
+					for k in PORT_TRIES:
+						_g_punch.wire.send(bind_address if bind_address != "*" else "255.255.255.255", LAN_PORT + k, hello)
+		"probe":
+			if _g_punch.is_up():
+				var p := _g_punch.relay_listen()
+				_close_boards()
+				_g_state = "linked"
+				if p == 0 or client.connect_route("127.0.0.1", p, secret) != "":
+					_guest_failed(NetLink.WHY_UNREACHABLE)
+			elif _g_punch.is_over():
+				var d := NetMeet.parse_addr(_g_direct)
+				_close_boards()
+				_g_state = "direct"
+				if d.is_empty() or str(d[0]).contains(":") or client.connect_route(str(d[0]), int(d[1]), secret) != "":
+					_guest_failed(WHY_NO_PATH)
+
+
+func _guest_failed(why: String) -> void:
+	_g_state = ""
+	_close_boards()
+	if _g_punch != null:
+		_g_punch.close()
+		_g_punch = null
+	_on_client_closed(why)
 
 
 ## Lobby anschließen: Gäste sitzen als eigene Plätze dabei.
@@ -359,12 +648,28 @@ func end_game() -> void:
 ## Mit einem Einladungscode beitreten. Liefert "" oder gleich einen Fehler (Tippfehler im Code).
 func join(code: String, player_name: String) -> String:
 	close()
+	var d: Dictionary = NetCode.decode(code)
+	if not d.ok:
+		return str(d.err)
 	client = NetClient.new()
 	client.auto_apply = false
-	var err := client.join(code, player_name)
-	if err != "":
-		client = null
-		return err
+	if d.short:
+		# Kurzer Code: erst den Host über den Treffpunkt finden, dann verbinden (_poll_guest_meet).
+		_short = true
+		secret = d.secret
+		_keys = NetMeet.keys(NetMeet.stretch(secret))
+		client.prepare(player_name)
+		if internet_enabled:
+			_g_state = "resolve"
+			_thread = Thread.new()
+			_thread.start(func(): _stun_found.call_deferred(_resolve_stun()))
+		else:
+			_guest_begin()
+	else:
+		var err := client.join(code, player_name)
+		if err != "":
+			client = null
+			return err
 	role = "guest"
 	_got_lobby = false
 	client.lobby.connect(_on_lobby)
@@ -397,7 +702,7 @@ func is_reconnecting() -> bool:
 func _on_client_closed(why: String) -> void:
 	var now := Time.get_ticks_msec()
 	# Mitten in der Partie abgerissen: Der Platz bleibt am Host reserviert – eine Zeit lang neu verbinden.
-	if _in_game and why in [NetLink.WHY_CLOSED, NetLink.WHY_UNREACHABLE, NetLink.WHY_BUSY]:
+	if _in_game and why in [NetLink.WHY_CLOSED, NetLink.WHY_UNREACHABLE, NetLink.WHY_BUSY, WHY_NOBODY, WHY_NO_PATH]:
 		if _retry_until == 0:
 			_retry_until = now + RECONNECT_MS
 			_retry_next = now + 500
