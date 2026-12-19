@@ -1175,6 +1175,13 @@ erst Werkstatt bauen,build a workshop first
 A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbour · B: back
 A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbour · B: back
 Schiff bauen,Build ship
+Der Code stimmt nicht oder das Spiel ist nicht mehr offen.,The code is not right or the game is no longer open.
+Zwischen euren Internetanschlüssen klappt die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together.,A direct connection between your two internet connections is not possible – try a different connection or Steam Remote Play Together.
+Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s,Copied. The online meeting point cannot be reached – backup code: %s
+Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar.,Copied. Currently works on the same Wi-Fi only – the online meeting point cannot be reached.
+Kopiert. Gilt im selben WLAN.,Copied. Works on the same Wi-Fi.
+Kopiert. Gib den Code deinen Mitspielern – mehr ist nicht nötig.,Copied. Give the code to your friends – that is all it takes.
+Kopiert. Der Code wird gerade freigeschaltet …,Copied. The code is being activated …
 Monument vollendet,Monument complete
 Dörfer,Villages
 Seewege,Sea routes

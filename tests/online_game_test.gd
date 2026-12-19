@@ -152,7 +152,7 @@ func run_host() -> void:
 	s.host.link.rate_per_sec = 1000000.0
 	var out := ProjectSettings.globalize_path("user://online_game_guest_%d.json" % OS.get_process_id())
 	var args: Array = ["--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
-		"res://tests/online_game_test.tscn", "--", "--guest=" + s.code_lan(), "--out=" + out]
+		"res://tests/online_game_test.tscn", "--", "--guest=" + s.code(), "--out=" + out]
 	if _shots == "":
 		args.push_front("--headless")
 	else:

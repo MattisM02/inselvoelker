@@ -1,7 +1,8 @@
 extends PanelContainer
 ## „Online beitreten“: Einladungscode eingeben. Mit Controller (Steuerkreuz + A), Maus und echter Tastatur
-## (tippen, Rücktaste, Strg+V einfügen, Enter). Der Code hat 24 Zeichen in sechs Vierergruppen; verwechselbare
-## Zeichen (O/0, I/L/1) werden von selbst richtig gelesen. Tippfehler fallen an der Prüfziffer auf.
+## (tippen, Rücktaste, Strg+V einfügen, Enter). Der Code hat 16 Zeichen in vier Vierergruppen (der lange Code
+## mit 24 Zeichen gilt weiter); verwechselbare Zeichen (O/0, I/L/1) werden von selbst richtig gelesen.
+## Tippfehler fallen an der Prüfung im Code auf.
 ## Der Besitzer leitet Befehle weiter: handle(cmd), hover(pos) -> Befehl für einen Klick.
 ## Signale: done(code) mit geprüftem Code, closed.
 
@@ -81,7 +82,7 @@ func _render() -> void:
 	if _text_l == null:
 		return
 	var shown := NetCode.pretty(text)
-	_text_l.text = (shown if shown != "" else "____-____-____-____-____-____") + ("▏" if text.length() < NetCode.LENGTH else "")
+	_text_l.text = (shown if shown != "" else "____-____-____-____") + ("▏" if text.length() < NetCode.LENGTH else "")
 	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT if text != "" else UITheme.PARCHMENT_DIM)
 	for r in _rows.size():
 		for c in _rows[r].size():
@@ -152,7 +153,7 @@ func type(s: String) -> void:
 	set_note("")
 	_sound("ui_move", -6.0, 1.1)
 	# Code vollständig: gleich auf „Verbinden“ springen.
-	if text.length() == NetCode.LENGTH:
+	if text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LENGTH:
 		row = KEY_ROWS.size() - 1
 		col = KEY_ROWS[row].size() - 1
 	_render()
