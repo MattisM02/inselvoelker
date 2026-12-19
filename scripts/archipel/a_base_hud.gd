@@ -30,6 +30,10 @@ func _ready() -> void:
 	# Bänder liegen über den Fenstern des Archipel-HUD (die hängen neben, nicht in diesem Knoten).
 	for ribbon in [_toast, _cue, _banner]:
 		ribbon.z_index = 5
+	# Abdeckbild (Siegtafel) über allem, auch über der Leiste des Archipel-HUD.
+	_overlay.z_index = 20
+	for c in [_roll_sum, _dice_call]:
+		c.z_index = 4
 
 
 func _process(delta: float) -> void:
@@ -91,6 +95,32 @@ func _tile_body(tile: Control, _g, p) -> void:
 		marks.position = Vector2(72, 60)
 		marks.add_child(_plaque("hammer", str(a.builds_left), 16, false, UITheme.GOLD if a.builds_left > 0 else UITheme.BRASS_DARK))
 		tile.add_child(marks)
+
+
+## Siegtafel des klassischen Spiels (victory_board.gd) im Abdeckbild: Porträt, Überschrift, Tabelle, Würfel-Statistik
+## und die Knöpfe nebeneinander. Spalten: Dörfer, Schiffe, Seewege, Monument-Stufen. winner < 0: Unentschieden.
+## stats = {rolls, gained}; choices = Knopf-Kennungen. Liefert die Tafel (handle/hover/chosen).
+func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choices: Array) -> Control:
+	var lost := winner >= 0 and not humans.is_empty() and not winner in humans
+	var sub := ""
+	if winner < 0:
+		show_overlay("Unentschieden", "", "", Color.WHITE, "", false)
+	else:
+		var w = _game.players[winner]
+		var won := tr("%s gewinnt!") % w.display_name()
+		show_overlay("Niederlage" if lost else won, "", "", w.color(), w.people_id, false)
+		_overlay_medallion.custom_minimum_size = Vector2(72, 72)
+		sub = won if lost else ""
+		if lost:
+			_overlay_title.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	var board = VictoryBoard.new()
+	board.columns = ["Dörfer", "Schiffe", "Seewege", "Monument"]
+	board.keys = ["villages", "ships", "routes", "total"]
+	board.setup(_game, winner, func(p: int) -> Dictionary:
+		return {"villages": a.village.count(p), "ships": a.ship_count(p), "routes": a.players[p].routes.size(), "total": int(a.players[p].monument)},
+		stats, {"humans": humans, "choices": choices, "subtitle": sub})
+	_overlay_extra.add_child(board)
+	return board
 
 
 ## Rohstoffe 0–4 aus dem Lager (im Archipel immer offen).

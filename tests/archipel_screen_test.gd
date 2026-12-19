@@ -505,8 +505,13 @@ func _run() -> void:
 	print("Computer-Partie: Sieger %s in Runde %d" % [s.game.players[maxi(0, s.game.winner)].people, s.game.round_no])
 	var done := [false]
 	s.finished.connect(func(): done[0] = true)
-	s._over_index = 1
-	s._over_choose()
+	# Siegtafel des klassischen Spiels: Tabelle, Knöpfe nebeneinander, Rechts + A wählt „Lobby“.
+	s._show_over_panel()
+	ok(s._victory != null and s.hud.base.overlay_visible(), "Siegtafel im Abdeckbild")
+	ok(s._victory.buttons.size() == 3 and s._victory.focused_id() == "rematch", "Drei Knöpfe, Revanche zuerst")
+	ok(s._victory.find_child("Punkte", true, false) != null, "Tabelle mit Monument-Stufen")
+	s._victory.handle(&"right")
+	s._victory.handle(&"accept")
 	ok(done[0], "Zur Lobby meldet finished")
 	s.queue_free()
 	await get_tree().process_frame
