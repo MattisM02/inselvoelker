@@ -15,6 +15,7 @@ const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
@@ -88,6 +89,7 @@ var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
 var trade: ATrade
+var merchant: AMerchant
 var _bot_seed := 1
 var _help_seen := false
 var _help_back := Callable()
@@ -179,7 +181,11 @@ func _begin() -> void:
 	extras.reduced = bool(settings.get("reduce_motion", false))
 	extras.view = view
 	extras.setup(game, colors)
+	merchant = AMerchant.new()
+	merchant.reduced = extras.reduced
+	merchant.setup(game, extras)
 	add_child(extras)
+	add_child(merchant)
 	extras.sync()
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
@@ -300,6 +306,7 @@ func _refresh() -> void:
 	else:
 		view.sync(vm)
 	extras.sync()
+	merchant.sync()
 	hud.refresh()
 	var who := player_name(game.current)
 	if game.phase == AGame.Phase.MAIN and not is_bot(game.current):
@@ -718,7 +725,12 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			hud.toast(tr("%s versetzt den Sturm.") % player_name(int(d.player)))
 			Audio.play("storm")
 		"merchant":
-			hud.toast(tr("Pasch! Der Händler besucht %s.") % player_name(int(d.player)))
+			merchant.sync()
+			Audio.play("join", -5.0)
+			if is_bot(int(d.player)):
+				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8)
+			else:
+				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0)
 		"route_blocked":
 			hud.toast(tr("Der Sturm blockiert einen Seeweg von %s.") % player_name(int(d.player)))
 		"bank_trade":
@@ -908,6 +920,7 @@ func open_pause(device: int) -> void:
 		settings = v
 		extras.reduced = bool(v.get("reduce_motion", false))
 		hud.reduced = extras.reduced
+		merchant.reduced = extras.reduced
 		settings_changed.emit(v))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()

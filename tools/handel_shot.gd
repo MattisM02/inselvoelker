@@ -141,7 +141,20 @@ func _archipel() -> void:
 	screen.show_main()
 	screen._on_event("merchant", {"player": 0, "trades": 2})
 	await _press([&"right"])
-	await _shot("haendler_knopf")
+	await _shot("haendler_unterwegs", 60)
+	await _shot("haendler_knopf", 260)
+	screen.view.zoom_by(0.35 - screen.view.zoom())
+	var at: Vector3 = screen.merchant._stall.position
+	screen.view.set_focus(Vector3(at.x, 0, at.z))
+	await _shot("haendler_nah", 120)
+	screen.view.zoom_by(0.8 - screen.view.zoom())
+	g.current = 1
+	screen._refresh()
+	screen._on_event("merchant", {"player": 1, "trades": 2})
+	await _shot("haendler_beim_computer", 200)
+	g.current = 0
+	screen._refresh()
+	await _frames(60)
 	screen.trade._state = {}
 	screen.trade.open()
 	await _press([&"right", &"right", &"right", &"up"])
@@ -168,11 +181,11 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-func _shot(shot_name: String) -> void:
+func _shot(shot_name: String, wait := 40) -> void:
 	# Die Anleitung erscheint im Archipel beim ersten Zug von selbst; sie soll nicht im Bild stehen.
 	if _main._game.hud.has_method("hide_help"):
 		_main._game.hud.hide_help()
-	await _frames(40)
+	await _frames(wait)
 	await RenderingServer.frame_post_draw
 	var path := _out.path_join(shot_name + _suffix + ".png")
 	get_viewport().get_texture().get_image().save_png(path)

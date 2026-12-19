@@ -282,6 +282,9 @@ func _run() -> void:
 		s.game.merchant_left = 2
 		s.game.players[me].stock[0] = 5
 		s.show_main()
+		s._refresh()
+		ok(s.merchant.player == me and s.merchant._stall != null, "Händler liegt beim Spieler am Zug")
+		ok(Array(s.merchant._path).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		ok(s.hud._badges.any(func(b): return b.visible and b.text == "2:1 ×2"), "Abzeichen am Knopf „Handeln“")
 		s._do_action("trade")
 		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
@@ -294,6 +297,11 @@ func _run() -> void:
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
 		s.game.merchant_left = 0
+		s._refresh()
+		ok(s.merchant._leaving, "Ohne Tausche fährt der Händler ab")
+		for k in 4:
+			s.merchant._process(2.0)
+		ok(s.merchant.player == -1 and s.merchant._ship == null, "Händler ist weg")
 		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
 		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		for k in range(1, 4):
