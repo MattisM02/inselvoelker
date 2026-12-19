@@ -161,10 +161,11 @@ func cost(id: String) -> Array:
 	return g.cost_of(id)
 
 
-## Bedingung der nächsten Monument-Stufe als Text ("" ohne Bedingung).
-func need_text() -> String:
+## Bedingung der nächsten Monument-Stufe von Spieler p (sonst des Spielers am Zug) als Text ("" ohne Bedingung).
+func need_text(p := -1) -> String:
 	var g: AGame = s.game
-	var p := _p()
+	if p < 0:
+		p = _p()
 	if g.players[p].monument >= g.monument_stages(p):
 		return ""
 	var need: Dictionary = g.monument_stage_cfg(p, g.players[p].monument).get("need", {})

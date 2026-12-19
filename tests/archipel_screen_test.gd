@@ -534,7 +534,206 @@ func _test_turn_change() -> void:
 	await get_tree().process_frame
 
 
+## Echter Knopfdruck eines Controllers (kind erzwingt die Geräteart).
+func _pad(device: int, kind: String, button: int) -> void:
+	InputRouter._kinds[device] = kind
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.device = device
+		e.button_index = button as JoyButton
+		e.pressed = down
+		InputRouter._input(e)
+
+
+func _key(code: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = code as Key
+		e.pressed = down
+		InputRouter._input(e)
+
+
+## Erklärung zum Gebäude: Tasten je Gerät, Pause in jeder Lage, Inhalt aus den Regeldaten, Lage der Karte.
+func _test_explain() -> void:
+	const CT = preload("res://scripts/ui/controller_type.gd")
+	const PAD := 7
+	for players in [2, 3, 4]:
+		var s = AScreen.new()
+		s.bot_delay = 0.0
+		add_child(s)
+		s.start(_seats(1).slice(0, players), {"mode": "archipel", "test": true}, 5)
+		var g: AGame = s.game
+		g.current = 0
+		g.phase = AGame.Phase.MAIN
+		g.builds_left = 3
+		g.players[0].stock.fill(9)
+		s._token += 1
+		s.show_main()
+		var ex = s.explain
+		var hint := func() -> float:
+			s._process(0.0)
+			return s.hud.base._explain_hint.modulate.a
+		# Tasten: PS5, Xbox und Switch. Options/Menü/+ erklärt, die zweite Mitteltaste ist immer Pause.
+		s.seats[0].device = PAD
+		for kind in ["playstation", "xbox", "pro", "joycon_pair", "steamdeck", "generic"]:
+			s.bar.select("prod")
+			_pad(PAD, kind, JOY_BUTTON_START)
+			ok(ex.is_open() and not s.is_paused(), "%s: Options erklärt die Kachel" % kind)
+			_pad(PAD, kind, JOY_BUTTON_START)
+			ok(not ex.is_open() and not s.is_paused(), "%s: Options schließt wieder" % kind)
+			_pad(PAD, kind, JOY_BUTTON_START)
+			_pad(PAD, kind, JOY_BUTTON_A if CT.is_nintendo(kind) else JOY_BUTTON_B)
+			ok(not ex.is_open() and s.mode == "main", "%s: Zurück schließt" % kind)
+			_pad(PAD, kind, JOY_BUTTON_START)
+			_pad(PAD, kind, JOY_BUTTON_BACK)
+			s._process(0.0)
+			ok(s.is_paused() and not ex.is_open(), "%s: Create/Ansicht öffnet die Pause auch bei offener Karte" % kind)
+			s.close_pause()
+			for id in ["craft", "trade", "end"]:
+				s.bar.select(id)
+				ok(hint.call() == 0.0, "%s: kein Eintrag „Erklärung“" % id)
+				_pad(PAD, kind, JOY_BUTTON_START)
+				ok(s.is_paused(), "%s, %s: ohne Gebäude ist Options die Pause" % [kind, id])
+				_pad(PAD, kind, JOY_BUTTON_START)
+				ok(not s.is_paused(), "Options schließt die Pause")
+			ok(CT.start_label(kind) != CT.explain_label(kind), "%s: zwei verschiedene Tastenbilder" % kind)
+		ok(CT.start_label("playstation") == "Create" and CT.explain_label("playstation") == "Options", "PS5: Create = Pause, Options = Erklärung")
+		for kind in ["joycon_l", "joycon_r"]:
+			s.bar.select("prod")
+			for b in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
+				_pad(PAD, kind, b)
+				ok(s.is_paused(), "%s: einzige Mitteltaste bleibt Pause" % kind)
+				s.close_pause()
+			_pad(PAD, kind, JOY_BUTTON_LEFT_STICK)
+			ok(ex.is_open(), "%s: Stickdruck erklärt" % kind)
+			_pad(PAD, kind, JOY_BUTTON_LEFT_STICK)
+			ok(not ex.is_open(), "%s: Stickdruck schließt" % kind)
+		# Wer nicht am Zug ist, bekommt mit beiden Tasten die Pause.
+		s.bar.select("prod")
+		for b in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
+			_pad(PAD + 1, "playstation", b)
+			ok(s.is_paused() and not ex.is_open(), "Anderer Spieler: Pause")
+			s.close_pause()
+		# Jede Lage: Create pausiert immer, Options nur dann nicht, wenn es erklärt.
+		for m in ["roll", "dice", "yield", "bot", "cover", "summary", "offer", "trade", "craft", "main"]:
+			s.mode = m
+			_pad(PAD, "playstation", JOY_BUTTON_BACK)
+			ok(s.is_paused(), "Create pausiert in „%s“" % m)
+			s.close_pause()
+			_pad(PAD, "playstation", JOY_BUTTON_START)
+			ok(s.is_paused() != ex.is_open(), "Options wirkt in „%s“" % m)
+			s.close_pause()
+			ex.close()
+		# Tastatur: I erklärt, Esc und Tab bleiben Pause, F1 bleibt die Anleitung.
+		s.seats[0].device = InputRouter.KEYBOARD
+		s.mode = "main"
+		s.show_main()
+		s.bar.select("harbor")
+		_key(KEY_I)
+		ok(ex.is_open() and s.mode == "main", "I erklärt")
+		_key(KEY_ESCAPE)
+		s._process(0.0)
+		ok(s.is_paused() and not ex.is_open(), "Esc: Pause")
+		_key(KEY_ESCAPE)
+		_key(KEY_TAB)
+		ok(s.is_paused(), "Tab: Pause")
+		s.close_pause()
+		_key(KEY_F1)
+		ok(s.mode == "help", "F1: Anleitung")
+		_key(KEY_F1)
+		s.bar.select("end")
+		_key(KEY_I)
+		ok(not ex.is_open() and s.mode == "main", "I ohne Gebäude tut nichts")
+		# Inhalt jeder Kachel aus den Regeldaten; die Tastenzeile springt nicht; die Karte folgt der Auswahl.
+		var width: float = s.hud.base._hint_row.get_combined_minimum_size().x
+		s.bar.select("prod")
+		_key(KEY_I)
+		var costs := {"prod": "prod", "work": "workshop", "road": "road", "village": "village", "harbor": "harbor", "ships": "ship", "post": "post"}
+		for id in s.builder.ORDER:
+			s.bar.select(id)
+			ok(hint.call() == 1.0, "%s: Eintrag „Erklärung“" % id)
+			ok(ex.is_open() and ex.target.id == id and ex.content.title != "" and ex.content.text != "", "Karte zeigt %s" % id)
+			var shown: Array = ex.content.rows.filter(func(r): return r.kind == "cost")
+			if costs.has(id):
+				ok(shown.size() == 1 and shown[0].cost == g.cost_of(costs[id], 0), "%s: Kosten aus den Regeln" % id)
+			ok(Rect2(Vector2.ZERO, ex.get_viewport_rect().size).encloses(ex.get_rect()), "%s: ganz im Bild" % id)
+			ok(not ex.get_rect().intersects(ex.tile_screen_rect(id)), "%s: verdeckt die Kachel nicht" % id)
+			ok(not ex.get_rect().intersects(s.view.dice_screen_rect()) or not s.view.dice_screen_rect().has_area(), "%s: verdeckt die Würfel nicht" % id)
+		ok(s.hud.base._hint_row.get_combined_minimum_size().x == width, "Tastenzeile bleibt gleich breit")
+		var stage_cost: Array = ex.content.rows.filter(func(r): return r.kind == "cost")[0].cost
+		ok(stage_cost == g.monument_cost(0), "%d Spieler: Monumentkosten dieser Spielerzahl" % players)
+		s.bar.select("trade")
+		s._process(0.0)
+		ok(not ex.is_open(), "Kachel ohne Gebäude: Karte zu")
+		# Jedes gebaute Gebäude der Karte: Besitzer, Stufe, Werte, Platz.
+		var home_v: int = g.villages_of(0)[0]
+		g.harbor[home_v] = true
+		g.players[0].posts[int(g.players[1].home)] = true
+		var own: Dictionary = g.buildings_of(0)[0]
+		g.slots[own.hex][own.slot].level = 2
+		for h2 in g.board.islands[g.players[1].home].hexes:
+			g.visible[h2] = true
+		s._refresh()
+		var kinds := {}
+		for t in ex.on_map():
+			kinds[t.id] = true
+			ex.hovered = t
+			t["mouse"] = true
+			if ex.is_open():
+				ex.close()
+			_key(KEY_I)
+			ok(ex.is_open() and ex.target.key == t.key and int(ex.content.owner) == int(t.p), "Karte %s nennt den Besitzer" % t.key)
+			if t.has("slot"):
+				ok(int(ex.content.level) == int(g.slots[t.hex][t.slot].level), "%s: Stufe" % t.key)
+			var px: Vector2 = s._world_px(t.at)
+			if Rect2(Vector2.ZERO, ex.get_viewport_rect().size).has_point(px):
+				ok(not ex.get_rect().has_point(px), "%s: verdeckt das Gebäude nicht" % t.key)
+			ok(Rect2(Vector2.ZERO, ex.get_viewport_rect().size).encloses(ex.get_rect()), "%s: ganz im Bild" % t.key)
+		ok(kinds.has_all(["village", "harbor", "post", "monument", "prod"]), "Alle Arten auf der Karte: %s" % str(kinds.keys()))
+		for t in ex.on_map():
+			if t.has("slot") and t.hex == own.hex and t.slot == own.slot:
+				var r: Array = ex.info(t).rows.filter(func(x): return x.kind == "cost")
+				ok(r[0].cost == g.cost_of("upgrade3", 0), "Stufe II nennt die Kosten von Stufe III")
+				g.slots[own.hex][own.slot].level = 3
+				ok(ex.info(t).rows.filter(func(x): return x.kind == "cost").is_empty(), "Stufe III: kein Ausbau mehr")
+		# Maus trifft das Gebäude; Pfeiltaste wechselt zurück zur Kachel; neuer Zug schließt.
+		ex.close()
+		s.show_main()
+		var spot: Dictionary = ex.on_map().filter(func(t): return t.has("slot") and t.p == 0)[0]
+		s._on_pointer(s._world_px(spot.at))
+		ok(not ex.hovered.is_empty(), "Maus erkennt ein Gebäude")
+		s.bar.select("road")
+		_key(KEY_I)
+		ok(ex.is_open() and bool(ex.content.owner >= 0), "I über dem Gebäude")
+		s._on_pressed(InputRouter.KEYBOARD, &"right")
+		s._process(0.0)
+		ok(ex.is_open() and ex.target.has("tile"), "Pfeiltaste: Karte zeigt die Kachel")
+		g.turn += 1
+		s._process(0.0)
+		ok(not ex.is_open(), "Neuer Zug schließt die Karte")
+		# Fenster schließt; Feldwahl und Bauplatz erklären, was dort entsteht.
+		_key(KEY_I)
+		s.open_workbench() if not g.workshops_of(0).is_empty() else s._do_action("trade")
+		s._process(0.0)
+		ok(not ex.is_open(), "Fenster schließt die Karte (Modus %s)" % s.mode)
+		s.trade.close() if s.trade.has_method("close") else null
+		s.show_main()
+		s._do_action("prod")
+		if s.mode == "pick":
+			_key(KEY_I)
+			ok(ex.is_open() and int(ex.target.res) == g.board.hex_res(s._sel), "Feldwahl: Ertrag dieses Felds")
+			_key(KEY_I)
+		s.queue_free()
+		await get_tree().process_frame
+		ok(CT.start_label("playstation") == "Options", "Klassisches Spiel: Options bleibt Pause")
+	InputRouter._kinds.erase(PAD)
+	InputRouter._kinds.erase(PAD + 1)
+	InputRouter._held.clear()
+	InputRouter.last_key = KEY_NONE
+
+
 func _run() -> void:
+	await _test_explain()
 	await _dice_free()
 	await _test_turn_change()
 	await _test_since()
