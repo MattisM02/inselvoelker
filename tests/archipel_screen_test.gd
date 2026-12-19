@@ -31,12 +31,146 @@ func _seats(humans: int) -> Array:
 	return out
 
 
+## Alle Ziele, die man ab start nur mit den vier Richtungen erreicht (mit der Regel am Rand).
+func _reach(view, ids: Array, start: int) -> Dictionary:
+	var seen := {start: true}
+	var todo: Array = [start]
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var next: int = view.step_selection("hex", ids, at, dir)
+			if next == at:
+				next = AScreen.lost_target(view, "hex", ids, at)
+			if not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	return seen
+
+
+func _test_field_pick(s) -> void:
+	var g: AGame = s.game
+	var me: int = g.current
+	var stock: Array = g.players[me].stock.duplicate()
+	var builds: int = g.builds_left
+	g.builds_left = 3
+	for i in AGame.RAW:
+		g.players[me].stock[i] = 12
+	# Ein eigenes Feld bis zur Grenze mit Ertragsgebäuden füllen.
+	var hi := -1
+	for h in g.access_hexes(me):
+		if g.slots[h].count(null) >= 3 and s.builder.work_slots(h).size() > g.prod_cap(me) - g.prod_count(me, h):
+			hi = h
+			break
+	ok(hi >= 0, "Eigenes Feld mit freien Plätzen gefunden")
+	if hi < 0:
+		return
+	var slots: Array = g.slots[hi].duplicate(true)
+	while g.prod_count(me, hi) < g.prod_cap(me):
+		g.slots[hi][s.builder.work_slots(hi)[0]] = {"owner": me, "kind": "prod", "level": 1, "ware": g.board.hex_res(hi), "paused": false}
+	s.builder.choose({"id": "work"})
+	ok(s.mode == "pick" and s._pick_ids.has(hi) and not bool(s._pick_info[hi].blocked), "Werkstatt: Feld mit %d Ertragsgebäuden ist wählbar" % g.prod_cap(me))
+	var found := false
+	for i in 40:
+		if s._sel == hi:
+			found = true
+			break
+		# Echte Eingabe: Weiterschalten mit X.
+		_press(&"x")
+	ok(found, "Volles Feld mit X erreicht")
+	_press(&"accept")
+	ok(s.mode == "slot" and s._slot_hex == hi, "Feld-Ansicht zeigt die Bauplätze (Modus %s)" % s.mode)
+	_press(&"accept")
+	ok(s.mode == "list", "Werkstatt-Auswahl offen (Modus %s)" % s.mode)
+	_press(&"back")
+	s.builder.choose({"id": "prod"})
+	if s.mode == "pick":
+		ok(s._pick_ids.has(hi) and bool(s._pick_info[hi].blocked), "Ertragsgebäude: volles Feld erscheint gesperrt")
+		s._sel = hi
+		s._pick_note()
+		ok(s.hud._info.text == s._pick_info[hi].text, "Der Grund steht in der Infozeile")
+		_press(&"accept")
+		ok(s.mode == "pick", "Gesperrtes Feld lässt sich nicht bebauen")
+		_press(&"back")
+	_press(&"back")
+	ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+	g.slots[hi] = slots
+	g.players[me].stock = stock
+	g.builds_left = builds
+	s._refresh()
+	# Viele Lagen: von jedem Feld aus ist jedes andere nur mit Richtungen erreichbar.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bad := 0
+	for rep in 400:
+		var ids: Array = []
+		for k in rng.randi_range(2, 6):
+			for h in g.board.land_hexes_of_vertex(rng.randi_range(0, g.board.vertices.size() - 1)):
+				if g.board.hex_res(h) >= 0 and not ids.has(h):
+					ids.append(h)
+		for start in ids:
+			if _reach(s.view, ids, start).size() < ids.size():
+				bad += 1
+				break
+	ok(bad == 0, "Jedes Feld per Steuerkreuz erreichbar (%d von 400 Lagen nicht)" % bad)
+	await get_tree().process_frame
+
+
 func _press(cmd: StringName) -> void:
 	InputRouter.pressed.emit(InputRouter.KEYBOARD, cmd)
 	InputRouter.released.emit(InputRouter.KEYBOARD, cmd)
 
 
+## Würfel nie verdeckt: kein Nebel am Würfelplatz, Würfel über allem auf dem Brett, zuletzt gezeichnet.
+func _dice_free() -> void:
+	var s = AScreen.new()
+	s.bot_delay = 0.0
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel"}, 7)
+	s.set_process(false)
+	var view = s.view
+	var fog = s.extras.fog
+	for vi in s.game.village.size():
+		if s.game.village[vi] >= 0:
+			ok(fog.density(s.game.board.vertices[vi].pos) < 0.05, "Dorf %d liegt frei" % vi)
+	var dark := -1
+	for hi in s.game.board.hexes.size():
+		var h: Dictionary = s.game.board.hexes[hi]
+		if h.land and not s.game.visible.has(hi):
+			ok(fog.density(h.pos) > 0.6, "verdecktes Feld %d liegt im Nebel" % hi)
+			dark = hi
+	view.set_dice(5, 3)
+	# Gesamtansicht, herangezoomt, Feld-Ansicht; Würfelplatz am Rand und mitten im Bild.
+	for cam in [1.0, 0.5, -1.0]:
+		if cam < 0.0:
+			var t := Vector3(s.game.board.hexes[dark].pos.x, 0.2, s.game.board.hexes[dark].pos.y)
+			view.cam_override = {"position": t + view.CAMERA_DIR.normalized() * 6.4, "target": t}
+		else:
+			view._zoom = cam
+		for px in [Vector2(0.85, 0.75), Vector2(0.5, 0.5), Vector2(0.4, 0.3)]:
+			view._dice_px = view._view_size * px
+			for i in 8:
+				view._update_camera(0.5)
+				fog.advance(0.2, view.dice_spot())
+			for die in view._die_nodes():
+				var what := "Kamera %s, Platz %s" % [cam, px]
+				var low: float = die.global_position.y - 0.5 * view.DIE_SIZE * die.global_basis.get_scale().x
+				ok(low > view.DICE_CLEAR_Y - 0.01, "Würfel über allem (%s): %.2f" % [what, low])
+				# Punkt auf dem Wasser, den der Würfel im Bild verdeckt.
+				var dir: Vector3 = die.global_position - view._cam_pos
+				var at: Vector3 = view._cam_pos + dir * ((view._cam_pos.y - view.SEA_H) / -dir.y)
+				ok(fog.density(Vector2(at.x, at.z)) < 0.05, "kein Nebel unter dem Würfel (%s)" % what)
+	var mesh: Mesh = view._die_nodes()[0].mesh
+	var sym: Sprite3D = view._building_symbol(0, false)
+	for i in mesh.get_surface_count():
+		ok(mesh.surface_get_material(i).render_priority > sym.render_priority, "Würfel zeichnen nach den Volkssymbolen")
+		ok(not mesh.surface_get_material(i).no_depth_test, "Würfel scheinen nirgends durch")
+	sym.free()
+	s.queue_free()
+	await get_tree().process_frame
+
+
 func _run() -> void:
+	await _dice_free()
 	# 1) Nur Computer bis zum Sieg.
 	var s = AScreen.new()
 	s.bot_delay = 0.0
@@ -210,6 +344,9 @@ func _run() -> void:
 		ASave.delete()
 		ok(not ASave.exists(), "Spielstand gelöscht")
 		ASave.dir = ""
+	# Feld mit zwei Ertragsgebäuden: Werkstatt geht, Ertragsgebäude nicht (mit Grund), jede Richtungstaste führt hin.
+	if s.mode == "main":
+		await _test_field_pick(s)
 	# Anleitung öffnen und schließen.
 	if s.mode == "main":
 		s._do_action("help")

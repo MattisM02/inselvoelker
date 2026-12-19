@@ -1,6 +1,6 @@
 extends RefCounted
 ## Low-Poly-Formen aus dem Code für den Testmodus Archipel: Produktionsgebäude, Werkstätten, Hafen,
-## Schiff, Handelsposten, Monumente und Nebel. Keine erzeugten Assets, 0 Credits.
+## Schiff, Handelsposten, Monumente. Keine erzeugten Assets, 0 Credits.
 ## Stil: sichtbare Facetten, Pastell, matt, ohne Konturen. Maße in Feld-Einheiten (Kantenlänge 1).
 ## Nur Dach, Fahne und Segel tragen die Volksfarbe.
 
@@ -344,15 +344,4 @@ static func monument(people: String, stage: int, color: Color) -> Node3D:
 				cyl(n, r * 0.75, r * 0.75, 0.07, 6, FIRE, Vector3(0, y + 0.02, 0), 2.5)
 				cyl(n, r + 0.03, 0.01, 0.08, 8, color, Vector3(0, y + 0.09, 0))
 			_house(n, 0.12, 0.1, 0.07, PLASTER, color, Vector3(0.19, 0.03, 0.04))
-	return n
-
-
-## Nebelwolke über einem verdeckten Feld.
-static func cloud(rng: RandomNumberGenerator) -> Node3D:
-	var n := Node3D.new()
-	var tone := Color(0.93, 0.92, 0.9).darkened(rng.randf() * 0.05)
-	ball(n, Vector3(0.62, 0.2, 0.55), tone, Vector3(0, 0.02, 0))
-	ball(n, Vector3(0.45, 0.22, 0.4), tone.lightened(0.04), Vector3(rng.randf_range(-0.35, 0.35), 0.1, rng.randf_range(-0.3, 0.3)))
-	ball(n, Vector3(0.4, 0.17, 0.38), tone.darkened(0.03), Vector3(rng.randf_range(-0.4, 0.4), 0.05, rng.randf_range(-0.35, 0.35)))
-	n.rotation.y = rng.randf() * TAU
 	return n

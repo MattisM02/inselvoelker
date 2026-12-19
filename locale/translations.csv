@@ -581,7 +581,7 @@ A oder Links/Rechts: an / aus,A or Left/Right: on / off
 "Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.",Your development cards are only visible while Y is held.
 Links/Rechts: wechseln,Left/Right: change
 A: öffnen,A: open
-"Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.","Window, fullscreen or borderless window at screen size."
+"Fenster, Vollbild oder randloses Fenster in Bildschirmgröße. F11 schaltet um.","Window, fullscreen or borderless window at screen size. F11 toggles."
 Fenstergröße im Fenstermodus; nie größer als der Bildschirm.,Window size in window mode; never larger than the screen.
 Bildaufbau an den Bildschirm koppeln: kein Bildreißen.,Sync frames to the screen: no tearing.
 Höchstens so viele Bilder pro Sekunde; spart Strom.,At most this many frames per second; saves power.
@@ -1193,3 +1193,25 @@ Waren nehmen nur Mitspieler.,Only other players take goods.
 Dafür brauchst du %d %s.,You need %d %s for that.
 Fahrender Händler,Travelling Merchant
 nur in diesem Zug,this turn only
+kein Feld frei,no field free
+Kein Feld mit freiem Bauplatz in Reichweite. Baue ein Dorf oder einen Weg näher an ein Feld.,No field with a free building spot in reach. Build a village or road closer to a field.
+nichts auszubauen,nothing to upgrade
+Kein Gebäude lässt sich weiter ausbauen. Baue zuerst ein Gebäude.,No building can be upgraded further. Build a building first.
+kein Wegstück frei,no free road spot
+Neben deinen Dörfern und Wegen ist keine Kante frei.,No edge is free next to your villages and roads.
+erst Weg bauen,build a road first
+Ein Dorf braucht eine freie Ecke an deinem eigenen Weg mit Abstand zu anderen Dörfern. Baue zuerst einen Weg.,"A village needs a free corner on your own road, away from other villages. Build a road first."
+schon ein Hafen,harbour already built
+Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen haben.,All your coastal villages already have a harbour. Each village can only have one.
+kein Küstendorf,no coastal village
+Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser.,You have no village on the coast. A harbour needs your own village at the water.
+kein Ziel,no target
+Von deinen Häfen aus ist keine freie Küstenecke erreichbar.,No free coastal corner is reachable from your harbours.
+Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt.,You cannot reach another people's home island. Explore first with a crossing.
+"Macht je Zug aus 2 Rohstoffen 1 Ware. Geht auf jedem deiner Felder, auf dem passenden +1 Ware.","Turns 2 resources into 1 good each turn. Works on any of your tiles, +1 good on the matching one."
+Hier ist kein Bauplatz mehr frei.,No building site left here.
+"Hier stehen schon %d Ertragsgebäude, mehr gehen nicht. Eine Werkstatt geht noch.","There are already %d production buildings here, the maximum. A workshop still fits."
+"Ertragsgebäude: %d von %d, freie Plätze: %d","Production buildings: %d of %d, free sites: %d"
+A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom,A: select · X: next spot · B: back · LB/RB: Zoom
+Höchstzahl erreicht,Maximum reached
+Alle deine Felder haben schon die Höchstzahl an Ertragsgebäuden. Baue ein Dorf an einem neuen Feld.,All your tiles already have the maximum number of production buildings. Build a village next to a new tile.

@@ -353,6 +353,13 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			cb.call(KEY_NONE if code in FIXED_KEYS else code)
 			return
+		if code == KEY_F11:
+			# Vollbild umschalten: keine Aktion, kein Lobby-Beitritt, Tastenwiederholung ignorieren.
+			if event.pressed and not event.echo and is_inside_tree():
+				load("res://scripts/core/settings.gd").toggle_fullscreen()
+			if is_inside_tree():
+				get_viewport().set_input_as_handled()
+			return
 		if not keys.has(code):
 			# Taste ohne Befehl (Buchstabe, F-Taste …): zählt wie beim Controller als „beliebige Taste“
 			# (Lobby-Beitritt). Reine Umschalt-/Strg-/Alt-Tasten und Kombinationen (Alt+Tab) nicht.
