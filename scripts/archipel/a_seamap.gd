@@ -72,7 +72,7 @@ func open(on_back: Callable) -> void:
 	if not _active:
 		_fly = 0.0
 	var view: BoardView = s.view
-	_before = {"zoom": view.zoom(), "pan": view.pan(), "yaw": view.yaw(), "focus": view._focus}
+	_before = {"zoom": view.zoom(), "pan": view.pan(), "yaw": view.yaw(), "focus": view._focus, "goal": view.camera_goal()}
 	_active = true
 	_closing = false
 	_nav.reset()
@@ -102,6 +102,13 @@ func close() -> void:
 	view.set_focus(_before.focus)
 	view.zoom_by(float(_before.zoom) - view.zoom())
 	view.set_pan(_before.pan)
+	# Mit entdecktem Land wächst die Gesamtansicht: Zoom und Verschiebung so anpassen, dass das Bild gleich bleibt.
+	var old: Dictionary = _before.goal
+	var now: Dictionary = view.camera_goal()
+	if not (old.position as Vector3).is_equal_approx(now.position) or not (old.target as Vector3).is_equal_approx(now.target):
+		var ratio: float = (old.position as Vector3).distance_to(old.target) / (now.position as Vector3).distance_to(now.target)
+		view.zoom_by(view.zoom() * (ratio - 1.0))
+		view.set_pan(view.pan() + old.target - view.camera_goal().target)
 	if _calm():
 		_fly = 0.0
 	_process(0.0)
@@ -341,6 +348,7 @@ func _sync_lines() -> void:
 		m.set_shader_parameter("rim", (1.6 if chosen else 0.9) * unit)
 		m.set_shader_parameter("period", (28.0 if chosen else 22.0) * unit)
 		m.set_shader_parameter("dash", 0.0 if route and not storm else 1.0)
+		m.set_shader_parameter("shine_tint", UITheme.WOOD if c.get_luminance() > 0.6 else UITheme.PARCHMENT)
 		m.set_shader_parameter("shine", 1.0 if route and chosen and not storm else 0.0)
 		_lines[key].set_meta("still", storm)
 

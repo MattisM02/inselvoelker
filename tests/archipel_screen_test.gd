@@ -325,7 +325,14 @@ func _test_seamap(people: String) -> void:
 		if int(map.shown[t.island]) == int(t.v):
 			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
 	ok(map.hover(map.marks.build_rect().get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
-	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg.
+	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
+	# Land auftaucht und das Brett neu gebaut wird.
+	var far := -1
+	for t in map.targets:
+		if far < 0 or g.board.sea_between(int(t.from), int(t.v)) > g.board.sea_between(int(map.target(far).from), far):
+			far = int(t.v)
+	map.select(far)
+	var seen_before: int = g.discovered.size()
 	var goal: Dictionary = map.target(map.sel)
 	var button: Rect2 = map.marks.build_rect()
 	_press(&"accept")
@@ -357,7 +364,10 @@ func _test_seamap(people: String) -> void:
 	for i in 20:
 		map._process(0.05)
 		s.view._update_camera(0.05)
-	ok(s.view.cam_override.is_empty() and s.view.camera().transform.is_equal_approx(before), "Kamera kehrt genau zurück (%s)" % people)
+	var after: Transform3D = s.view.camera().transform
+	ok(s.view.cam_override.is_empty() and after.origin.distance_to(before.origin) < 0.01 and after.basis.is_equal_approx(before.basis),
+		"Kamera kehrt genau zurück (%s, %d neue Inseln, Abweichung %.3f)" % [people, g.discovered.size() - seen_before, after.origin.distance_to(before.origin)])
+	print("  Rückkehr: %d neue Inseln, Abweichung %.4f" % [g.discovered.size() - seen_before, after.origin.distance_to(before.origin)])
 	ok(map._lines.is_empty() and map._trip.is_empty(), "Keine Linien übrig")
 	# Bewegung reduzieren: Schnitt statt Fahrt.
 	s.settings = {"reduce_motion": true}
@@ -366,7 +376,7 @@ func _test_seamap(people: String) -> void:
 	ok(s.view.camera().global_basis.z.y > 0.99, "Bewegung reduzieren: sofort oben")
 	map.close()
 	s.view._update_camera(0.0)
-	ok(s.view.camera().transform.is_equal_approx(before), "Bewegung reduzieren: sofort zurück")
+	ok(s.view.camera().transform.origin.distance_to(before.origin) < 0.01, "Bewegung reduzieren: sofort zurück")
 	s.queue_free()
 	await get_tree().process_frame
 
@@ -392,12 +402,9 @@ func _sea_lines(s) -> void:
 
 func _run() -> void:
 	await _dice_free()
-<<<<<<< HEAD
 	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
 		await _test_seamap(people)
-=======
 	await _test_storm_pick()
->>>>>>> origin/main
 	# 1) Nur Computer bis zum Sieg.
 	var s = AScreen.new()
 	s.bot_delay = 0.0

@@ -10,6 +10,7 @@ uniform float rim = 0.02;    // dunkler Saum, 0 = keiner
 uniform float period = 0.5;  // Abstand der Striche
 uniform float dash = 1.0;    // 1 = Striche, 0 = durchgezogen
 uniform float shine = 0.0;   // helle wandernde Striche auf durchgezogener Linie
+uniform vec4 shine_tint : source_color = vec4(1.0, 0.95, 0.82, 1.0);
 uniform float travel = 0.0;  // zurückgelegter Weg der Striche
 
 float stroke(vec2 uv, float r) {
@@ -23,6 +24,6 @@ void fragment() {
 	float body = 1.0 - smoothstep(-aa, aa, line);
 	float outer = rim > 0.0 ? 1.0 - smoothstep(-aa, aa, line - rim) : 0.0;
 	float glint = shine * (1.0 - smoothstep(-aa, aa, stroke(UV, radius * 0.45)));
-	ALBEDO = mix(casing.rgb, mix(tint.rgb, vec3(1.0, 0.95, 0.82), glint), body);
+	ALBEDO = mix(casing.rgb, mix(tint.rgb, shine_tint.rgb, glint), body);
 	ALPHA = max(body, outer * 0.7) * tint.a * COLOR.a;
 }

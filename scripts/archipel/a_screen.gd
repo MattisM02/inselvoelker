@@ -1137,16 +1137,14 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
 		return
-<<<<<<< HEAD
 	if mode == "sea":
 		# Hier schalten LB/RB die Häfen durch.
 		if _owns(device):
 			seamap.handle(cmd, device)
-=======
+		return
 	if mode == "pick" and not _pick_islands.is_empty() and (cmd == &"lb" or cmd == &"rb"):
 		if _owns(device):
 			_jump_island(-1 if cmd == &"lb" else 1)
->>>>>>> origin/main
 		return
 	if cmd == &"lb":
 		view.zoom_by(-BoardView.ZOOM_STEP)
