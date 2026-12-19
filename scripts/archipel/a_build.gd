@@ -1,28 +1,16 @@
 extends RefCounted
-## Bauen im Testmodus Archipel: die Bauliste mit Kosten und Vorschau, die Auswahl des Platzes auf der
+## Bauen im Testmodus Archipel: die Karten des Baumenüs mit Kosten und Grund, die Auswahl des Platzes auf der
 ## Karte und die Feld-Ansicht mit den sieben Bauplätzen. Gehört zu a_screen.gd (s).
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const Menu = preload("res://scripts/archipel/a_build_menu.gd")
 
 const ORDER: Array = ["prod", "work", "upgrade", "road", "village", "harbor", "ship", "assign", "cross", "post", "monument"]
 const TEXTS := {
 	"prod": "Ertragsgebäude", "work": "Werkstatt", "upgrade": "Gebäude ausbauen", "road": "Weg", "village": "Dorf",
 	"harbor": "Hafen", "ship": "Schiff", "assign": "Schiff einsetzen", "cross": "Überfahrt",
 	"post": "Handelsposten", "monument": "Monument",
-}
-const NOTES := {
-	"prod": "Bringt den Rohstoff des Felds, sobald dessen Zahl gewürfelt wird.",
-	"work": "Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. +1 Ware, wenn sie zum Feld passt und dort dein Ertragsgebäude steht.",
-	"upgrade": "Stufe 2 und 3: mehr Ertrag oder mehr Waren je Zug.",
-	"road": "Verbindet deine Dörfer mit neuen Bauplätzen.",
-	"village": "Öffnet die Felder ringsum für deine Gebäude.",
-	"harbor": "An der Küste. Der erste Hafen bringt ein Schiff und lichtet den Nebel.",
-	"ship": "Für eine Überfahrt oder für mehr Fracht auf einem Seeweg.",
-	"assign": "Ein freies Schiff fährt auf einem Seeweg mit. Kostet keine Bauaktion.",
-	"cross": "Ein Schiff gründet ein Dorf mit Hafen auf einer anderen Insel. Dort beginnt ein Seeweg.",
-	"post": "Auf der Heimatinsel eines anderen Volks: bringt bei jedem Wurf dort Ertrag.",
-	"monument": "Drei Stufen. Wer sein Monument vollendet, gewinnt.",
 }
 const NEED_TEXTS := {
 	"level3": "Braucht %d Gebäude der Stufe 3.",
@@ -167,7 +155,9 @@ func cost(id: String) -> Array:
 		"work":
 			return g.cost_of("workshop")
 		"upgrade":
-			return g.cost_of("upgrade2", _p())
+			# Kosten des Gebäudes, das die Karte zeigt (Stufe 3 kostet anderes als Stufe 2).
+			var b := _upgrade_target()
+			return g.cost_of("upgrade2", _p()) if b.is_empty() else g.upgrade_cost(_p(), int(b.hex), int(b.slot))
 		"cross":
 			return g.cost_of("village")
 		"assign":
@@ -192,74 +182,116 @@ func need_text() -> String:
 	return " ".join(parts)
 
 
-# ---------------------------------------------------------------- Bauliste
+# ---------------------------------------------------------------- Baumenü
 
+## Alle Karten des Baumenüs, immer dieselben elf in derselben Reihenfolge (siehe a_build_menu.gd).
 func items() -> Array:
 	var g: AGame = s.game
 	var p := _p()
 	var out: Array = []
 	for id in ORDER:
-		if id == "assign" and (g.players[p].ships_free <= 0 or g.players[p].routes.is_empty()):
-			continue
 		var c := cost(id)
-		var spots := targets(id)
-		var free: bool = id == "assign"
-		var note: String = s.tr(NOTES[id])
-		var text: String = TEXTS[id]
-		var right := ""
+		var it := {"id": id, "text": TEXTS[id], "cost": c, "have": g.players[p].stock, "enabled": not targets(id).is_empty(), "reason": "", "picture": _picture(id)}
+		if not it.enabled:
+			it.reason = reason(id)
 		if id == "monument":
-			var stage := int(g.players[p].monument)
-			text = s.tr("%s: Stufe %d von %d") % [s.tr(g.monument_name(p)), mini(stage + 1, g.monument_stages(p)), g.monument_stages(p)]
-			var nt := need_text()
-			if nt != "":
-				note = nt
-		elif id == "prod":
-			note += " " + s.tr("Höchstens %d je Feld.") % g.prod_cap(p)
-		if spots.is_empty():
-			if g.builds_left <= 0 and not free:
-				note = s.tr("Keine Bauaktion mehr in diesem Zug.")
-			elif not g.can_afford(p, c):
-				right = "zu teuer"
-			elif id == "cross" and g.players[p].ships_free <= 0:
-				right = "kein freies Schiff"
-			elif id == "ship" and g.harbors_of(p).is_empty():
-				right = "kein Hafen"
-			elif id == "monument" and need_text() != "":
-				right = "Bedingung fehlt"
-			else:
-				var why := no_spot_reason(id)
-				right = str(why[0])
-				note = s.tr(str(why[1]))
-		out.append({"id": id, "text": text, "cost": c, "have": g.players[p].stock, "right": right, "enabled": not spots.is_empty(), "note": note})
+			var n := g.monument_stages(p)
+			it.text = g.monument_name(p)
+			it["stage"] = int(g.players[p].monument)
+			it["stages"] = range(n).map(func(k: int): return Menu.picture(_people(), "monument_%d" % (k + 1)))
+		out.append(it)
 	return out
 
 
-## Warum es für diesen Eintrag keinen Platz gibt: [Kurzgrund, ganzer Satz mit dem nächsten Schritt].
-func no_spot_reason(id: String) -> Array:
+func _people() -> String:
+	return str(s.game.players[_p()].people)
+
+
+## Bild einer Karte: das Gebäude, das der nächste Bau wirklich auf die Karte stellt, in der Volksfarbe.
+func _picture(id: String) -> Texture2D:
+	return null if id == "monument" else Menu.picture(_people(), picture_key(id))
+
+
+func picture_key(id: String) -> String:
 	var g: AGame = s.game
 	var p := _p()
 	match id:
 		"prod", "work":
-			# Platz gäbe es noch, aber jedes Feld hat schon die Höchstzahl an Ertragsgebäuden.
-			if id == "prod" and g.access_hexes(p).any(func(hi: int): return g.free_slot(p, hi) >= 0):
-				return ["Höchstzahl erreicht", "Alle deine Felder haben schon die Höchstzahl an Ertragsgebäuden. Baue ein Dorf an einem neuen Feld."]
-			return ["kein Feld frei", "Kein Feld mit freiem Bauplatz in Reichweite. Baue ein Dorf oder einen Weg näher an ein Feld."]
+			# Landschaft des ersten möglichen Felds; geht gerade nichts, die eines eigenen Felds.
+			for hi in (prod_hexes() if id == "prod" else work_hexes()) + g.access_hexes(p):
+				if g.board.hex_res(hi) >= 0:
+					return "%s_%d_1" % [id, g.board.hex_res(hi)]
+			return id + "_0_1"
 		"upgrade":
-			return ["nichts auszubauen", "Kein Gebäude lässt sich weiter ausbauen. Baue zuerst ein Gebäude."]
+			var b := _upgrade_target()
+			return "prod_0_2" if b.is_empty() else "%s_%d_%d" % [b.kind, int(b.ware), int(b.level) + 1]
+	return id
+
+
+## Kurzer Grund, warum id gerade nicht geht. Was am Platz oder an einer Bedingung hängt, kommt vor „zu teuer“:
+## Fehlende Rohstoffe zeigt die Karte schon rot an den Kosten.
+func reason(id: String) -> String:
+	var g: AGame = s.game
+	var p := _p()
+	if id == "assign":
+		return "kein Seeweg" if g.players[p].routes.is_empty() else "kein freies Schiff"
+	if id == "monument" and g.players[p].monument >= g.monument_stages(p):
+		return "Monument vollendet"
+	if g.builds_left <= 0:
+		return "keine Bauaktion"
+	var why := _blocked(id)
+	return why if why != "" else "zu teuer"
+
+
+## Was id unabhängig von Kosten und Bauaktionen verhindert ("" = nichts).
+func _blocked(id: String) -> String:
+	var g: AGame = s.game
+	var p := _p()
+	match id:
+		"prod", "work":
+			var free := g.access_hexes(p).filter(func(hi: int): return g.free_slot(p, hi) >= 0)
+			if free.is_empty():
+				return "kein Feld frei"
+			if id == "prod" and free.all(func(hi: int): return g.prod_count(p, hi) >= g.prod_cap(p)):
+				return "Höchstzahl erreicht"
+		"upgrade":
+			if _upgrade_target().is_empty():
+				return "nichts auszubauen"
 		"road":
-			return ["kein Wegstück frei", "Neben deinen Dörfern und Wegen ist keine Kante frei."]
+			if g.legal_roads(p).is_empty():
+				return "kein Wegstück frei"
 		"village":
-			return ["erst Weg bauen", "Ein Dorf braucht eine freie Ecke an deinem eigenen Weg mit Abstand zu anderen Dörfern. Baue zuerst einen Weg."]
+			if g.legal_villages(p).is_empty():
+				return "erst Weg bauen"
 		"harbor":
-			for vi in g.villages_of(p):
-				if g.board.vertices[vi].coastal:
-					return ["schon ein Hafen", "Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen haben."]
-			return ["kein Küstendorf", "Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser."]
+			if g.legal_harbors(p).is_empty():
+				return "schon ein Hafen" if g.villages_of(p).any(func(vi: int): return g.board.vertices[vi].coastal) else "kein Küstendorf"
+		"ship":
+			if g.harbors_of(p).is_empty():
+				return "kein Hafen"
 		"cross":
-			return ["kein Ziel", "Von deinen Häfen aus ist keine freie Küstenecke erreichbar."]
+			if g.players[p].ships_free <= 0:
+				return "kein freies Schiff"
+			if g.cross_targets(p).is_empty():
+				return "kein Ziel"
 		"post":
-			return ["kein Ziel", "Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt."]
-	return ["kein Platz", NOTES.get(id, "")]
+			if g.post_islands(p).is_empty():
+				return "kein Ziel"
+		"monument":
+			if not g.need_ok(p, g.monument_stage_cfg(p, g.players[p].monument).get("need", {})):
+				return need_text()
+	return ""
+
+
+## Gebäude, das die Karte „Gebäude ausbauen“ zeigt: das erste bezahlbare, sonst das erste, das noch wachsen kann.
+func _upgrade_target() -> Dictionary:
+	var later := {}
+	for b in s.game.buildings_of(_p()):
+		if s.game.can_upgrade(_p(), int(b.hex), int(b.slot)):
+			return b
+		if later.is_empty() and int(b.level) < 3:
+			later = b
+	return later
 
 
 func open() -> void:
@@ -268,10 +300,10 @@ func open() -> void:
 	for i in list.size():
 		if list[i].id == _last:
 			index = i
-	s.open_list(s.tr("Bauen  ·  noch %d von %d") % [s.game.builds_left, int(s.game.rules.get("builds_per_turn", 3))], list, choose, s.show_main, index)
+	s.open_menu("Bauen", list, choose, s.show_main, index, [s.game.builds_left, int(s.game.rules.get("builds_per_turn", 3))])
 
 
-## Nach einem Bau: die Liste wieder öffnen, solange Bauaktionen übrig sind.
+## Nach einem Bau: das Menü wieder öffnen, solange Bauaktionen übrig sind.
 func _done() -> void:
 	s.after_build()
 	if s.game.phase != AGame.Phase.MAIN:
@@ -353,10 +385,9 @@ func _choose_ware(hi: int, slot: int) -> void:
 	var p := _p()
 	var list: Array = []
 	for raw in AGame.RAW:
-		var right := "+1 durch kurze Wege" if g.board.hex_res(hi) == raw and g.prod_count(p, hi) > 0 else ""
-		list.append({"id": str(raw), "text": s.tr("%s: %s wird %s") % [s.tr(AGame.WORKSHOP_NAMES[raw]), s.tr(AGame.NAMES[raw]), s.tr(AGame.NAMES[AGame.RAW + raw])],
-			"right": right, "enabled": true, "note": s.tr("Du hast %d %s.") % [g.players[p].stock[raw], s.tr(AGame.NAMES[raw])]})
-	s.open_list("Welche Werkstatt?", list, func(item: Dictionary):
+		list.append({"id": str(raw), "text": AGame.WORKSHOP_NAMES[raw], "picture": Menu.picture(_people(), "work_%d_1" % raw), "enabled": true,
+			"right": "+1 durch kurze Wege" if g.board.hex_res(hi) == raw and g.prod_count(p, hi) > 0 else ""})
+	s.open_menu("Welche Werkstatt?", list, func(item: Dictionary):
 		g.build_workshop(p, hi, slot, int(item.id))
 		_done(), open, g.board.hex_res(hi))
 
@@ -368,8 +399,8 @@ func _choose_route() -> void:
 	for island in g.players[p].routes:
 		var r: Dictionary = g.players[p].routes[island]
 		var depot: Array = g.players[p].depots.get(island, AGame.empty())
-		list.append({"id": str(island), "text": s.tr("Seeweg %d: %d Schiffe") % [list.size() + 1, int(r.ships)], "enabled": true,
-			"right": s.tr("%d Güter warten") % AGame.total(depot), "note": s.tr("Jedes Schiff bringt je Zug bis zu %d Güter heim.") % g.cargo_of(p), "focus_v": int(r.far_v)})
-	s.open_list("Schiff einsetzen", list, func(item: Dictionary):
+		list.append({"id": str(island), "text": s.tr("Seeweg %d: %d Schiffe") % [list.size() + 1, int(r.ships)], "picture": Menu.picture(_people(), "assign"),
+			"enabled": true, "right": s.tr("%d Güter warten") % AGame.total(depot)})
+	s.open_menu("Schiff einsetzen", list, func(item: Dictionary):
 		g.assign_ship(p, int(item.id))
 		_done(), open)

@@ -1,6 +1,6 @@
 extends Control
 ## HUD des Testmodus Archipel: Spielertafeln mit Lager und Monument-Stufe, Kopfzeile, feste Knopfleiste,
-## Meldungen, Ertrags-Marken und eine Liste (Bauliste, Werkstatt-Wahl, Handel).
+## Meldungen und Ertrags-Marken. Das Baumenü steht in a_build_menu.gd.
 ## Feste Knöpfe: nichts hier ändert Lage oder Größe; Wechselndes steht in festen Plätzen.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -20,9 +20,6 @@ const LEFT := 10.0
 const TOP := 54.0
 const BUTTONS := 6
 const BUTTON_SIZE := Vector2(158, 50)
-const LIST_W := 430.0
-const LIST_ROW_H := 40.0
-const LIST_ROWS := 10
 
 var game: AGame
 var colors: Array = []
@@ -40,12 +37,6 @@ var _hint_box: Control
 var _hint_text := ""
 var _hint_kind := ""
 var _floats: Control
-var _list: PanelContainer
-var _list_title: Label
-var _list_rows: Array = []
-var _list_items: Array = []
-var _list_index := 0
-var _list_note: Label
 var _help: PanelContainer
 var _bar: Control
 var _marks: Array = []
@@ -151,45 +142,6 @@ class PlayerPanel extends Control:
 				draw_rect(Rect2(cx - 3, cy - 2, 43, 31), Color(UITheme.GOLD, 0.45 * _flash[i]))
 			hud.draw_good(self, Rect2(cx, cy + 2, 22, 22), i, n == 0)
 			draw_string(font, Vector2(cx + 24, cy + 21), str(n), HORIZONTAL_ALIGNMENT_LEFT, 20, 17, UITheme.PARCHMENT if n > 0 else Color(UITheme.PARCHMENT_DIM, 0.5))
-
-
-class ListRow extends Control:
-	var hud
-	var item: Dictionary = {}
-	var selected := false
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(LIST_W - 36, LIST_ROW_H)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		if item.is_empty():
-			return
-		draw_style_box(UITheme.row_box(selected), Rect2(Vector2.ZERO, size))
-		var enabled := bool(item.get("enabled", true))
-		var col := UITheme.row_text_color(selected) if enabled else Color(UITheme.PARCHMENT_DIM, 0.55)
-		var font := UITheme.font_bold() if selected else UITheme.font_body()
-		# Kosten rechts als Symbole mit Zahl; was fehlt, steht in Warnfarbe.
-		var cost: Array = item.get("cost", [])
-		var have: Array = item.get("have", [])
-		var x := size.x - 10.0
-		for i in range(cost.size() - 1, -1, -1):
-			if int(cost[i]) <= 0:
-				continue
-			x -= 44.0
-			hud.draw_good(self, Rect2(x, size.y * 0.5 - 11, 22, 22), i)
-			var missing: bool = have.size() > i and int(have[i]) < int(cost[i])
-			draw_string(UITheme.font_bold(), Vector2(x + 24, size.y * 0.5 + 7), str(int(cost[i])), HORIZONTAL_ALIGNMENT_LEFT, 20, 17, UITheme.WARN if missing else UITheme.PARCHMENT)
-		var right := tr(str(item.get("right", "")))
-		if right != "":
-			draw_string(UITheme.font_body(), Vector2(0, size.y * 0.5 + 6), right, HORIZONTAL_ALIGNMENT_RIGHT, x - 8, 16, UITheme.PARCHMENT_DIM)
-			x -= UITheme.font_body().get_string_size(right, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 8.0
-		# Der Titel bekommt den Platz links davon; ist er zu lang, wird die Schrift kleiner.
-		var title := tr(str(item.get("text", "")))
-		var fs := 19
-		while fs > 13 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > x - 22.0:
-			fs -= 1
-		draw_string(font, Vector2(12, size.y * 0.5 + 7), title, HORIZONTAL_ALIGNMENT_LEFT, x - 20.0, fs, col)
 
 
 ## Abzeichen des Händlers am Knopf „Handeln“: Kurs und übrige Tausche in seinen Farben.
@@ -365,7 +317,6 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_floats.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_floats)
-	_build_list()
 	refresh()
 
 
@@ -382,31 +333,6 @@ static func _place(c: Control, ax: float, ay: float, rect: Rect2) -> void:
 	c.custom_minimum_size = rect.size
 
 
-func _build_list() -> void:
-	_list = PanelContainer.new()
-	UITheme.menu_panel(_list, UITheme.GOLD, Vector2(18, 14))
-	_place(_list, 1.0, 0.5, Rect2(-LIST_W - 14, -280, LIST_W, 560))
-	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_list.visible = false
-	add_child(_list)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_list.add_child(box)
-	_list_title = UITheme.title_label("", 24)
-	_list_title.clip_text = true
-	box.add_child(UITheme.fixed_slot(_list_title, 34))
-	for i in LIST_ROWS:
-		var r := ListRow.new()
-		r.hud = self
-		box.add_child(r)
-		_list_rows.append(r)
-	_list_note = UITheme.label("", "small", UITheme.PARCHMENT_DIM)
-	_list_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_list_note.custom_minimum_size = Vector2(LIST_W - 40, 0)
-	box.add_child(UITheme.fixed_slot(_list_note, 48))
-
-
 func _process(delta: float) -> void:
 	if _toast_left > 0.0:
 		_toast_left -= delta
@@ -416,8 +342,6 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	for panel in _panels:
 		panel.refresh()
-	for r in _list_rows:
-		r.queue_redraw()
 
 
 func set_top(text: String) -> void:
@@ -672,10 +596,11 @@ func _apply_focus() -> void:
 	_info.text = str(_items[_focus].get("info", "")) if _focus < _items.size() else ""
 
 
-## Hängt ein Fenster so ein, dass Infozeile und Tastenhinweise der Leiste darüber sichtbar bleiben.
-func add_under_bar(c: Control) -> void:
+## Hängt ein Fenster so ein, dass Infozeile und Tastenhinweise der Leiste darüber sichtbar bleiben;
+## under_toast: auch die Meldung oben bleibt darüber.
+func add_under_bar(c: Control, under_toast := false) -> void:
 	add_child(c)
-	move_child(c, _bar.get_index())
+	move_child(c, _toast.get_index() if under_toast else _bar.get_index())
 
 
 func set_info(text: String) -> void:
@@ -725,74 +650,3 @@ func set_hints(kind: String, base: String) -> void:
 	var row := KeyHints.make(kind, base, 24.0, 16)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hint_box.add_child(row)
-
-
-# ---------------------------------------------------------------- Liste
-
-## items: [{id, text, cost (10 Zahlen), have, right, enabled, note}].
-func show_list(title: String, items: Array, index := 0) -> void:
-	_list_title.text = title
-	_list_items = items
-	_list_index = clampi(index, 0, maxi(0, items.size() - 1))
-	_list.visible = true
-	_render_list()
-
-
-func hide_list() -> void:
-	_list.visible = false
-	_list_items = []
-
-
-func list_open() -> bool:
-	return _list.visible
-
-
-func _render_list() -> void:
-	# Mehr Einträge als Zeilen: das Fenster wandert mit der Auswahl.
-	var first := clampi(_list_index - LIST_ROWS + 1, 0, maxi(0, _list_items.size() - LIST_ROWS))
-	for i in LIST_ROWS:
-		var r: ListRow = _list_rows[i]
-		var k := first + i
-		r.item = _list_items[k] if k < _list_items.size() else {}
-		r.selected = k == _list_index
-		r.queue_redraw()
-	_show_note()
-
-
-## Hinweis zum gewählten Eintrag; die Schrift wird kleiner, bis er in den festen Platz passt.
-func _show_note() -> void:
-	var text := str(list_item().get("note", ""))
-	var font := _list_note.get_theme_font("font")
-	var fs := UITheme.fs(16)
-	while fs > 12 and font.get_multiline_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, LIST_W - 40, fs).y > 50.0:
-		fs -= 1
-	_list_note.add_theme_font_size_override("font_size", fs)
-	_list_note.text = text
-
-
-func list_item() -> Dictionary:
-	return _list_items[_list_index] if _list_index < _list_items.size() else {}
-
-
-func move_list(step: int) -> void:
-	if _list_items.is_empty():
-		return
-	_list_index = wrapi(_list_index + step, 0, _list_items.size())
-	_render_list()
-
-
-func hover_list(pos: Vector2) -> bool:
-	if not _list.visible:
-		return false
-	var first := clampi(_list_index - LIST_ROWS + 1, 0, maxi(0, _list_items.size() - LIST_ROWS))
-	for i in LIST_ROWS:
-		if first + i < _list_items.size() and _list_rows[i].get_global_rect().has_point(pos):
-			if first + i != _list_index:
-				_list_index = first + i
-				# Fenster nicht verschieben, nur die Auswahl.
-				for j in LIST_ROWS:
-					_list_rows[j].selected = first + j == _list_index
-					_list_rows[j].queue_redraw()
-				_show_note()
-			return true
-	return false
