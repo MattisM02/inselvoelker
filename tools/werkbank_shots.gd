@@ -65,7 +65,7 @@ func _run() -> void:
 	screen._token += 1
 	screen.show_main()
 	await _frames(20)
-	screen.hud.move_action(1)
+	screen.bar.select("craft")
 	await _frames(6)
 	await _shot("01_aktionsleiste")
 	_press(&"accept")

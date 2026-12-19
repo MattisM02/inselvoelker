@@ -66,7 +66,7 @@ func _show(waiting := -1) -> void:
 		_state = panel.state()
 		close())
 	s.mode = "trade" if waiting < 0 else "trade_wait"
-	s.hud.set_actions([])
+	s.bar.close()
 	s.hud.set_info("")
 	s.hud.set_hints(panel.kind, "")
 	s.hud.show_window(panel)
