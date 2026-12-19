@@ -5,6 +5,7 @@ extends RefCounted
 ##          Settings.save_settings(s)
 
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
+const Tempo = preload("res://scripts/core/tempo.gd")
 const UIThemeScript = preload("res://scripts/ui/ui_theme.gd")
 
 const PATH := "user://settings.cfg"
@@ -17,7 +18,7 @@ const BUS_SFX := "Effekte"
 const BUS_AMBIENT := "Umgebung"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
-## Tempo der Computer: [Wert, Anzeigename]; die Faktoren stehen in balance.json (bot_pace).
+## Spielgeschwindigkeit (Schlüssel „bot_speed“): [Wert, Anzeigename]; die Faktoren stehen in tempo.gd.
 const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"], ["very_fast", "Sehr schnell"]]
 ## Ertragstafel: immer (ausführlich, wartet auf A), nur bei Sturm (kurz, schließt von selbst), nie.
 const YIELD_TABLES: Array = [["always", "immer"], ["storm", "nur bei Sturm"], ["never", "nie"]]
@@ -178,6 +179,12 @@ static func yield_table_index(value: String) -> int:
 static func yield_table_name(value: String) -> String:
 	var i := yield_table_index(value)
 	return YIELD_TABLES[i][1] if i >= 0 else value
+
+## Spielgeschwindigkeit sofort für alles übernehmen, was ab jetzt abläuft.
+static func apply_speed(s: Dictionary) -> void:
+	var v := str(s.get("bot_speed", DEFAULTS.bot_speed))
+	Tempo.stage = v if speed_index(v) >= 0 else str(DEFAULTS.bot_speed)
+
 
 static func speed_name(speed: String) -> String:
 	var i := speed_index(speed)

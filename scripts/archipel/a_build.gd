@@ -6,13 +6,11 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
-## Baukacheln der Leiste; hinter „Schiffe“ stehen die drei Schiffsaktionen.
+## Baukacheln der Leiste; „Schiffe“ öffnet die Seekarte.
 const ORDER: Array = ["prod", "work", "upgrade", "road", "village", "harbor", "ships", "post", "monument"]
-const SHIP_ORDER: Array = ["ship", "assign", "cross"]
 const TEXTS := {
 	"prod": "Ertragsgebäude", "work": "Werkstatt", "upgrade": "Gebäude ausbauen", "road": "Weg", "village": "Dorf",
-	"harbor": "Hafen", "ships": "Schiffe", "ship": "Schiff", "assign": "Schiff einsetzen", "cross": "Überfahrt",
-	"post": "Handelsposten", "monument": "Monument",
+	"harbor": "Hafen", "ships": "Schiffe", "post": "Handelsposten", "monument": "Monument",
 }
 const NEED_TEXTS := {
 	"level3": "Braucht %d Gebäude der Stufe 3.",
@@ -137,14 +135,11 @@ func targets(id: String) -> Array:
 			return Array(g.legal_villages(_p()))
 		"harbor":
 			return Array(g.legal_harbors(_p()))
-		"cross":
-			return g.cross_targets(_p()).keys() if g.can_afford(_p(), g.cost_of("village")) and g.builds_left > 0 and g.players[_p()].ships_free > 0 else []
 		"post":
 			return post_hexes().keys() if g.can_afford(_p(), g.cost_of("post")) and g.builds_left > 0 else []
-		"ship":
-			return [0] if g.can_buy_ship(_p()) else []
-		"assign":
-			return g.players[_p()].routes.keys() if g.players[_p()].ships_free > 0 else []
+		"ships":
+			# Auch ohne freies Schiff offen: die Seekarte zeigt, was fehlt.
+			return [0] if not g.harbors_of(_p()).is_empty() else []
 		"monument":
 			return [0] if g.can_build_monument(_p()) else []
 	return []
@@ -159,9 +154,7 @@ func cost(id: String) -> Array:
 			# Kosten des Gebäudes, das die Kachel zeigt (Stufe 3 kostet anderes als Stufe 2).
 			var b := _upgrade_target()
 			return g.cost_of("upgrade2", _p()) if b.is_empty() else g.upgrade_cost(_p(), int(b.hex), int(b.slot))
-		"cross":
-			return g.cost_of("village")
-		"assign":
+		"ships":
 			return AGame.empty()
 		"monument":
 			return g.monument_cost(_p()) if g.players[_p()].monument < g.monument_stages(_p()) else AGame.empty()
@@ -190,27 +183,17 @@ func items() -> Array:
 	return ORDER.map(_item)
 
 
-func ship_items() -> Array:
-	return SHIP_ORDER.map(_item)
-
-
 func _item(id: String) -> Dictionary:
 	var g: AGame = s.game
 	var p := _p()
 	var it := {"id": id, "text": TEXTS[id], "have": g.players[p].stock, "reason": "", "picture": Bar.picture(_people(), picture_key(id))}
-	if id == "ships":
-		# Ein Eintrag für Schiffe kaufen, einsetzen und übersetzen; die Marke zählt freie Schiffe.
-		var todo := ship_items()
-		it["enabled"] = todo.any(func(t): return bool(t.enabled))
-		it["badge"] = str(int(g.players[p].ships_free)) if int(g.players[p].ships_free) > 0 else ""
-		if not it.enabled:
-			it.reason = todo[2 if int(g.players[p].ships_free) > 0 else 0].reason
-		return it
 	it["cost"] = cost(id)
 	it["enabled"] = not targets(id).is_empty()
 	if not it.enabled:
 		it.reason = reason(id)
-	if id == "monument":
+	if id == "ships" and int(g.players[p].ships_free) > 0:
+		it["badge"] = str(int(g.players[p].ships_free))
+	elif id == "monument":
 		it.text = g.monument_name(p)
 		it["stage"] = int(g.players[p].monument)
 		it["stages"] = g.monument_stages(p)
@@ -247,8 +230,8 @@ func picture_key(id: String) -> String:
 func reason(id: String) -> String:
 	var g: AGame = s.game
 	var p := _p()
-	if id == "assign":
-		return "kein Seeweg" if g.players[p].routes.is_empty() else "kein freies Schiff"
+	if id == "ships":
+		return "kein Hafen"
 	if id == "monument" and g.players[p].monument >= g.monument_stages(p):
 		return "Monument vollendet"
 	if g.builds_left <= 0:
@@ -280,14 +263,6 @@ func _blocked(id: String) -> String:
 		"harbor":
 			if g.legal_harbors(p).is_empty():
 				return "schon ein Hafen" if g.villages_of(p).any(func(vi: int): return g.board.vertices[vi].coastal) else "kein Küstendorf"
-		"ship":
-			if g.harbors_of(p).is_empty():
-				return "kein Hafen"
-		"cross":
-			if g.players[p].ships_free <= 0:
-				return "kein freies Schiff"
-			if g.cross_targets(p).is_empty():
-				return "kein Ziel"
 		"post":
 			if g.post_islands(p).is_empty():
 				return "kein Ziel"
@@ -323,8 +298,7 @@ func choose(item: Dictionary) -> void:
 	var spots := targets(id)
 	match id:
 		"ships":
-			# Vorläufig, bis die Seekarte (a_seamap.gd) da ist: die drei Schiffsaktionen als Kacheln.
-			s.open_choice(ship_items(), choose, back)
+			s.seamap.open(back)
 		"prod":
 			s.pick_board("hex", spots, "Wähle ein Feld für das Ertragsgebäude.", func(hi: int):
 				s.pick_slot(hi, prod_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.prod_building(g.board.hex_res(hi), 1, s.color_of(p)),
@@ -355,21 +329,11 @@ func choose(item: Dictionary) -> void:
 			s.pick_board("vertex", spots, "Wähle ein Dorf an der Küste für den Hafen.", func(vi: int):
 				g.build_harbor(p, vi)
 				_done(), back)
-		"cross":
-			var from: Dictionary = g.cross_targets(p)
-			s.pick_board("vertex", spots, "Wähle eine fremde Küste für das neue Dorf.", func(vi: int):
-				g.cross(p, int(from[vi]), vi)
-				_done(), back)
 		"post":
 			var map := post_hexes()
 			s.pick_board("hex", spots, "Wähle die Heimatinsel für den Handelsposten.", func(hi: int):
 				g.build_post(p, int(map[hi]))
 				_done(), back)
-		"ship":
-			g.buy_ship(p)
-			_done()
-		"assign":
-			_choose_route()
 		"monument":
 			g.build_monument(p)
 			_done()
@@ -395,19 +359,3 @@ func _choose_ware(hi: int, slot: int) -> void:
 	s.open_choice(list, func(item: Dictionary):
 		g.build_workshop(p, hi, slot, int(item.id))
 		_done(), s.show_main, str(g.board.hex_res(hi)))
-
-
-## Freies Schiff auf einen Seeweg schicken: Gibt es mehrere, zeigt der Spieler auf der Karte den Zielhafen.
-func _choose_route() -> void:
-	var g: AGame = s.game
-	var p := _p()
-	var by_vertex := {}
-	for island in g.players[p].routes:
-		by_vertex[int(g.players[p].routes[island].far_v)] = int(island)
-	var send := func(v: int):
-		g.assign_ship(p, by_vertex[v])
-		_done()
-	if by_vertex.size() == 1:
-		send.call(by_vertex.keys()[0])
-	else:
-		s.pick_board("vertex", by_vertex.keys(), "Wähle den Hafen, zu dem das Schiff fahren soll.", send, s.show_main)

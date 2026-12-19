@@ -3,6 +3,7 @@ extends Node3D
 ## Küste der Heimatinsel des Spielers am Zug, solange seine günstigen Tausche gelten. Reine Ansicht: Er kommt und
 ## geht von selbst mit dem Spielstand (sync) und hält das Spiel nie auf.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
@@ -137,6 +138,7 @@ func _process(delta: float) -> void:
 	if player < 0:
 		return
 	_time += delta
+	delta *= Tempo.rate()
 	_since += delta
 	if not _leaving:
 		_u = 1.0 if reduced else minf(1.0, _u + delta / SAIL_IN)

@@ -561,7 +561,8 @@ Spieler 1,Player 1
 Dieser Name ist für Computergegner reserviert.,This name is reserved for computer opponents.
 Rohstoffe offen,Open resources
 Entwicklungskarten nur beim Halten zeigen,Show development cards only while holding
-Tempo der Computer,Computer speed
+Spielgeschwindigkeit,Game speed
+Links/Rechts: langsamer / schneller,Left/Right: slower / faster
 Fenstermodus,Window mode
 Auflösung,Resolution
 Bildratenlimit,Frame rate limit
@@ -826,7 +827,7 @@ Wer an Inselvölker mitgewirkt hat.,Who helped make Island Peoples.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
-Tempo der Computer: %s,Computer speed: %s
+Spielgeschwindigkeit: %s,Game speed: %s
 Völker-Infos,Peoples info
 Infos,Info
 Passiv,Passive
@@ -1008,9 +1009,6 @@ Gebäude ausbauen,Upgrade building
 Weg,Path
 Dorf,Village
 Hafen,Harbour
-Schiff,Ship
-Schiff einsetzen,Deploy ship
-Überfahrt,Crossing
 Handelsposten,Trading post
 Macht am Ende deines Zugs aus 2 Rohstoffen 1 Ware.,Turns 2 resources into 1 good at the end of your turn.
 Braucht %d Gebäude der Stufe 3.,Needs %d level 3 buildings.
@@ -1019,7 +1017,6 @@ Braucht ein Dorf auf der Hauptinsel.,Needs a village on the main island.
 Braucht Häfen auf %d Inseln.,Needs harbours on %d islands.
 Braucht %d Seewege.,Needs %d sea routes.
 zu teuer,too expensive
-kein freies Schiff,no free ship
 kein Hafen,no harbour
 Wähle ein Feld für das Ertragsgebäude.,Choose a tile for the production building.
 Wähle einen Bauplatz.,Choose a building spot.
@@ -1029,7 +1026,6 @@ Wähle das Gebäude.,Choose the building.
 Wähle eine Kante für den Weg.,Choose an edge for the path.
 Wähle eine Ecke für das Dorf.,Choose a corner for the village.
 Wähle ein Dorf an der Küste für den Hafen.,Choose a coastal village for the harbour.
-Wähle eine fremde Küste für das neue Dorf.,Choose a foreign coast for the new village.
 Wähle die Heimatinsel für den Handelsposten.,Choose the home island for the trading post.
 +1 durch kurze Wege,+1 for short distances
 Runde %d  ·  Am Zug: %s  ·  Bauaktionen: %d,Round %d  ·  Turn: %s  ·  Build actions: %d
@@ -1140,7 +1136,6 @@ Markt,Market
 Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe,Left/Right: card · Up/Down: ± · Y: row
 Letztes Angebot,Last offer
 Händler,Merchant
-Bank,Bank
 Wartet auf Antwort,Waiting for an answer
 Beim Händler tauschen,Trade with merchant
 Mit der Bank tauschen,Trade with the bank
@@ -1205,7 +1200,8 @@ Stufe %d,Level %d
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1
 Schiffe,Ships
-kein Seeweg,no sea route
 keine Bauaktion,no build actions
-"Wähle den Hafen, zu dem das Schiff fahren soll.",Choose the harbour the ship should sail to.
 erst Werkstatt bauen,build a workshop first
+A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbour · B: back
+A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbour · B: back
+Schiff bauen,Build ship

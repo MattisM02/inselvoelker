@@ -1,7 +1,7 @@
 extends Control
 ## Aktionsleiste im Archipel-Modus: alles, was man im eigenen Zug tun kann, dauerhaft in einer Reihe am unteren
 ## Bildrand, wie im klassischen Spiel (scripts/ui/action_bar.gd). Das Bild zeigt das echte Modell, das danach auf
-## der Karte steht (vorgerendert mit tools/baubilder.gd, je Volk in assets/build).
+## der Karte steht (vorgerendert mit tools/baubilder.gd, je Volk in assets/baubilder).
 ## Jede Kachel hat ihren festen Platz; nur Inhalt und Hervorhebung ändern sich, nie Lage oder Größe.
 ## Eingaben kommen vom Bildschirm (handle, hover); gezeichnet wird im Entwurfsmaß 1280 × 720, unten mittig.
 
@@ -14,7 +14,7 @@ const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
-const PICTURE_DIR := "res://assets/build"
+const PICTURE_DIR := "res://assets/baubilder"
 const BAR := Rect2(8, 594, 1264, 120)
 const TILE_Y := 602.0
 const TILE_H := 104.0
@@ -62,7 +62,7 @@ static func picture_keys() -> Array:
 		for res in AGame.RAW:
 			for level in [1, 2, 3]:
 				out.append("%s_%d_%d" % [kind, res, level])
-	out.append_array(["road", "village", "harbor", "ship", "assign", "cross", "post", "craft", "trade", "monument_1", "monument_2", "monument_3"])
+	out.append_array(["road", "village", "harbor", "assign", "post", "craft", "trade", "monument_1", "monument_2", "monument_3"])
 	return out
 
 

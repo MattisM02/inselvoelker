@@ -21,7 +21,7 @@ func _run():
 	main.start_quick_game(-1)
 	for i in 5: await process_frame
 	var gs = main.get("_game")
-	gs.options["speed"] = a[0]; gs.bot_delay = float(gs._pace().get("delay", 0.9)) * gs.speed_scale()
+	gs._set_speed(a[0])
 	var me = Bot.new(int(a[1]))
 	var t := 0.0; var buckets := {}; var waits: Array = []; var wait := 0.0; var last := 0
 	var setup := 0.0; var own := 0.0; var botturn := {}; var cur := -1; var curt := 0.0; var bts: Array = []

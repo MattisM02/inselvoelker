@@ -15,8 +15,8 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
-## Brettgröße und Tempo der Computer stehen in der Lobby (Mattis 18.12.), nicht mehr hier.
-const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "yield_table", "keys", "graphics", "display", "back"]
+## Die Brettgröße steht in der Lobby (Mattis 18.12.), nicht hier.
+const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "bot_speed", "yield_table", "keys", "graphics", "display", "back"]
 ## Zeilen der Unterseite „Grafik“ (Mattis 18.12.): Fenster, Auflösung, Qualität und Bildrate an einem Ort.
 const GRAPHICS_ROWS: Array = ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "back"]
 ## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
@@ -38,6 +38,7 @@ const LABELS := {
 	"vibration": "Vibration",
 	"open_res": "Rohstoffe offen",
 	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
+	"bot_speed": "Spielgeschwindigkeit",
 	"yield_table": "Ertragstafel",
 	"language": "Sprache / Language",
 	"graphics": "Grafik …",
@@ -80,6 +81,7 @@ const HINTS := {
 	"vibration": ["Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.", "A oder Links/Rechts: an / aus"],
 	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
 	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
+	"bot_speed": ["", "Links/Rechts: langsamer / schneller"],
 	"yield_table": ["Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.", "A oder Links/Rechts: wechseln"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
 	"graphics": ["Fenstermodus, Auflösung, Grafikqualität, Kantenglättung, VSync und Bildratenlimit.", "A: öffnen"],
@@ -323,6 +325,10 @@ func _change(step: int) -> void:
 			Settings.apply_audio(values)
 		"hold_to_show", "open_res", "vibration":
 			values[current_row()] = not values.get(current_row(), Settings.DEFAULTS[current_row()])
+		"bot_speed":
+			var si := posmod(Settings.speed_index(str(values.get("bot_speed", "normal"))) + step, Settings.BOT_SPEEDS.size())
+			values.bot_speed = Settings.BOT_SPEEDS[si][0]
+			Settings.apply_speed(values)
 		"yield_table":
 			var yi := posmod(Settings.yield_table_index(str(values.get("yield_table", "storm"))) + step, Settings.YIELD_TABLES.size())
 			values.yield_table = Settings.YIELD_TABLES[yi][0]
@@ -416,6 +422,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % ("aus" if v == 0 else "%d / %d" % [v, Settings.VOLUME_MAX])
 		"hold_to_show", "open_res", "vsync", "vibration":
 			return "⯇ %s ⯈" % ("an" if values.get(key, Settings.DEFAULTS[key]) else "aus")
+		"bot_speed":
+			return "⯇ %s ⯈" % Settings.speed_name(str(values.get(key, "normal")))
 		"yield_table":
 			return "⯇ %s ⯈" % Settings.yield_table_name(str(values.get(key, "storm")))
 		"window_mode":

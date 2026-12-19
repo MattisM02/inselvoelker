@@ -18,6 +18,7 @@
 | HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
 | Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
 | Gebäude, Häfen, Schiffe, Monumente, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
+| Seekarte (Schiffe, Seewege, Überfahrt von oben) | `scripts/archipel/a_seamap.gd` (`open(zurück)`), Marken in `a_seamap_marks.gd` |
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
 | Bilder | `tools/archipel_shots.tscn` (braucht ein Fenster) |
@@ -48,6 +49,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Werkbank:** ein Fenster für alle eigenen Werkstätten (`scripts/archipel/a_workbench.gd`). Einstieg über den Knopf „Werkbank · n“ in der Aktionsleiste (n = freie Herstellungen, goldene Marke, solange mit dem Vorrat noch etwas geht) oder per Klick auf eine eigene Werkstatt auf der Karte. Links/Rechts wählt die Ware, A stellt her (halten wiederholt, erneutes Drücken kürzt ab), X stellt alles her, was der nächsten Monument-Stufe hilft, Y nimmt die letzte Herstellung zurück (bis zum Verlassen), Hoch/Runter legt eine Werkstatt fest. Unmögliches ist gedimmt und nennt den Grund. Mit „Bewegung reduzieren“ entfallen die Flüge.
 - **Computer** stellen zuerst her, was der nächsten Stufe fehlt, und nutzen vor dem Zugende die übrige Kraft; jede Herstellung erscheint kurz über der Werkstatt.
 - **Ein Lager:** Bezahlt wird immer aus dem Lager zu Hause. Was auf anderen Inseln entsteht, wartet im Hafenlager der Insel (höchstens 6) und kommt mit dem Seeweg (4 je Zug und Schiff).
+- **Seekarte (Mattis 19.12.2026):** Der Eintrag „Schiffe“ ersetzt Schiff kaufen, Schiff einsetzen und Überfahrt. Die Kamera fährt senkrecht nach oben, zu jedem wählbaren Hafen läuft eine Linie: fest = eigener Seeweg, gestrichelt = neues Ziel, rot und stehend = Sturm. Ein Druck schickt das Schiff los, X baut eines. Regeln und Kosten sind unverändert; ein eingesetztes Schiff lässt sich weiterhin nicht auf einen anderen Seeweg umsetzen.
 - **Seewege führen immer nach Hause.** Die Überfahrt darf von jedem eigenen Hafen starten (Inselhüpfen), das Schiff bleibt danach auf dem neuen Seeweg.
 - **Nur der erste Hafen bringt ein Schiff mit.**
 - **Nebel für alle gleich:** Was ein Spieler aufdeckt, sehen alle (ein Bildschirm). Ein Hafen deckt alles in seiner Reichweite auf. Wer eine Insel entdeckt, bekommt 1 Rohstoff.

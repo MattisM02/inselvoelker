@@ -2,7 +2,7 @@ extends Node
 ## Fotostudio für die Aktionsleiste des Archipel-Modus: baut für jede Kachel eine kleine Insel mit der echten
 ## Brett-Ansicht (Meer, Strand, Landschaft, Licht) und den echten Figuren und speichert je Volk die Bilder.
 ## Nach Änderungen an a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
-##   godot --path . res://tools/baubilder.tscn --audio-driver Dummy -- [--out=assets/build] [--people=bergvolk] [--only=prod_0_1,ship]
+##   godot --path . res://tools/baubilder.tscn --audio-driver Dummy -- [--out=assets/baubilder] [--people=bergvolk] [--only=prod_0_1,ship]
 ## Danach einmal --import. Die Bilder werden als WebP gespeichert, keine Higgsfield-Credits.
 
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -28,7 +28,7 @@ class StudioView extends BoardView:
 		return -1
 
 
-var _out := "assets/build"
+var _out := "assets/baubilder"
 var _peoples: Array = []
 var _only: Array = []
 var _vp: SubViewport
@@ -194,21 +194,11 @@ func _picture(key: String) -> void:
 			_island({mid: "fields"}, [], [1])
 			_harbor(1)
 			_aim(Vector3(1.2, 0.28, 0.66), 8.0, 32.0, 1.57)
-		"ship":
-			_island({mid: "forest"}, [], [0])
-			_harbor(0)
-			_ship(Vector2(1.5, 0.5), 38.0, 2.3)
-			_aim(Vector3(1.48, 0.42, 0.5), 4.0, 24.0, 1.39)
 		"assign":
 			_island({mid: "forest"}, [], [0])
 			_ship(Vector2(1.5, 0.35), 36.0, 2.2)
 			_ship(Vector2(1.2, 1.15), 36.0, 2.2)
 			_aim(Vector3(1.32, 0.28, 0.6), 2.0, 34.0, 1.33)
-		"cross":
-			_island({mid: "mountains"}, [], [2])
-			_harbor(2)
-			_ship(Vector2(1.15, 1.45), -120.0, 2.4)
-			_aim(Vector3(0.4, 0.32, 0.95), 6.0, 27.0, 2.67)
 		"post":
 			_island({mid: "desert"})
 			var at := Vector2(0.1, 0.5)
