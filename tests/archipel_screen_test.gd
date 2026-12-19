@@ -792,6 +792,21 @@ func _run() -> void:
 		for k in 4:
 			s.merchant._process(2.0)
 		ok(s.merchant.player == -1 and s.merchant._ship == null, "Händler ist weg")
+		# Gemeinsame Bausteine des klassischen Spiels: Tafeln, Protokoll, Band, Verlauf.
+		var base = s.hud.base
+		ok(base._players_row.get_child_count() == 4 and base._ware_strips.size() == 4, "Vier Spielertafeln mit Rohstoff- und Warenspalte")
+		ok(base.find_child("VpPlaque", true, false) != null, "Monument-Stufen stehen auf der Stern-Plakette")
+		s._on_event("built", {"player": me, "what": "road"})
+		s._on_event("storm_moved", {"player": me, "from": 0, "to": 1})
+		ok(str(base.history[-2].text).contains(tr("einen Weg")) and str(base.history[-1].text).contains(s.player_name(me)) and str(base.history[-1].kind) == "storm_moved", "Ereignisse stehen im Protokoll")
+		s.hud.toast("Probe")
+		ok(base._toast.text == "Probe" and base._toast.playing(), "Meldung als Stoffband")
+		base.banner("Sturm! Eine 7", "", Color.GRAY, "sturm")
+		ok(base.banner_title() == "Sturm! Eine 7", "Großes Ereignis-Band")
+		_press(&"history")
+		ok(base.is_history_open(), "Verlauf offen")
+		_press(&"back")
+		ok(not base.is_history_open() and not s.is_paused() and s.mode == "main", "B schließt nur den Verlauf")
 		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
 		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		for k in range(1, 4):
