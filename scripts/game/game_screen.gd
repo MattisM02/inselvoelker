@@ -18,6 +18,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const ActionBar = preload("res://scripts/ui/action_bar.gd")
+const AbilityMark = preload("res://scripts/ui/ability_mark.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
@@ -316,6 +317,7 @@ func _begin() -> void:
 	hud.open_res = bool(options.get("open_res", true))
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
+	hud.ability_ready.connect(func(p): if not is_bot(p): Audio.play("bonus", -14.0))
 	fx = Fx.new()
 	add_child(fx)
 	fx.attach(game, view, hud)
@@ -2319,6 +2321,7 @@ func open_pause(device: int) -> void:
 func _set_calm(v: float) -> void:
 	view.set_calm(0.0 if bool(settings.get("reduce_motion", false)) else v)
 	hud.motion_reduced = bool(settings.get("reduce_motion", false))
+	AbilityMark.still = hud.motion_reduced
 
 
 ## Optionen aus dem Pausemenü sofort anwenden (Lautstärke wendet die Optionsliste selbst an).

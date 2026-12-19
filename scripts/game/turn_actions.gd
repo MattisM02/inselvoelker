@@ -83,9 +83,9 @@ static func items(game, p: int) -> Array:
 	var ab: Dictionary = pl.ability()
 	if not ab.is_empty():
 		var reason: String = game.ability_block_reason(p)
-		var wait: int = game.ability_cooldown(p) - int(pl.ability_charge)
 		out.append({"id": "ability", "text": str(ab.get("name", "Fähigkeit")), "enabled": reason == "", "reason": reason,
-			"hint": str(ab.get("text", "")), "people": pl.people_id, "badge": str(wait) if wait > 0 else ""})
+			"hint": str(ab.get("text", "")), "people": pl.people_id, "color": pl.color(),
+			"charge": int(pl.ability_charge), "cooldown": game.ability_cooldown(p), "usable": reason == ""})
 	# Immer da (fester Platz, Knöpfe bewegen sich nie); nur aktiv, solange es etwas zurückzunehmen gibt.
 	var undo_kind: String = game.undo_kind()
 	out.append({"id": "undo", "text": "Zurück", "icon": "zurueck", "compact": true, "enabled": undo_kind != "",
