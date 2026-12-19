@@ -8,6 +8,12 @@ var _s4: PacketPeerUDP = null
 var _s6: PacketPeerUDP = null
 
 
+## IPv4-Socket binden (der Port steht danach fest), ohne dass etwas ins Netz geht.
+func open() -> void:
+	if local_port() == 0:
+		send("127.0.0.1", 9, PackedByteArray([0]))
+
+
 ## Paket senden; false, wenn es nicht hinausging (z. B. kein IPv6 an diesem Rechner).
 func send(ip: String, port: int, data: PackedByteArray) -> bool:
 	var s := _sock(ip.contains(":"))

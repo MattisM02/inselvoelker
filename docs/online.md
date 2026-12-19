@@ -12,6 +12,18 @@ Steam Remote Play Together funktioniert weiterhin (docs/steam.md); das eigene On
 | 2 | Hauptmenü und Lobby („Online hosten“, „Online beitreten“) | fertig |
 | 3 | Ganzer Spielablauf mit Animationen bei allen | fertig |
 | 4 | Wiederverbinden im Spiel, Computer als Vertretung, Feinschliff | fertig; „Online spielen“ steht im Hauptmenü |
+| 5 | Kurzer Code, Verbindung ohne Router-Einstellung (Treffpunkt + Lochstanzen) | fertig |
+
+## So läuft es für Spieler
+
+Mattis (19.12.2026): „Baue es so, dass Spieler nichts einstellen müssen und so, dass es einfach ist.“
+
+1. Der Gastgeber wählt „Online hosten“. Oben steht **ein** Code aus 16 Zeichen (z. B. `GPF3-F306-26XD-TNHR`);
+   er liegt schon in der Zwischenablage.
+2. Der Freund wählt „Online beitreten“ und gibt den Code ein (oder fügt ihn ein).
+3. „Verbinde …“ – nach ein bis zwei Sekunden sitzt er in der Lobby.
+
+Kein Antwort-Code, kein Router, keine Adresse, kein Konto. Derselbe Code gilt im eigenen WLAN und über das Internet.
 
 Nur der klassische Modus. **Archipel online ist der nächste Schritt danach** und noch nicht gebaut.
 
@@ -43,23 +55,100 @@ Gewählt: **ENet über DTLS** (in Godot eingebaut), direkt von Gast zu Host, **o
 | Steam-Netzwerk (Relay) | ginge erst mit Steam-Seite und App-ID, bindet an Steam; kann später dazukommen |
 | Eigener Relay-Server | kostet Geld und Pflege – nicht ohne Entscheidung |
 
-Folge der Wahl: Der Host muss von außen erreichbar sein. Das Spiel versucht die Portfreigabe automatisch
-(UPnP, Schritt 2) und zeigt sonst, was zu tun ist (Port 24680, UDP, im Router freigeben). Im selben WLAN
-oder LAN geht es immer ohne Freigabe.
+ENet mit DTLS bleibt die Verbindung. Neu ist, wie Gast und Host zueinander finden: nicht mehr über eine
+Portfreigabe am Router, sondern über einen Treffpunkt und „Lochstanzen“.
+
+### Finden und Verbinden ohne Router-Einstellung
+
+Das Problem: Hinter einem Heimrouter ist ein Rechner von außen nicht erreichbar, solange er nicht selbst
+zuerst nach außen gesendet hat. Die automatische Portfreigabe (UPnP) ist bei vielen Routern abgeschaltet –
+bei der FRITZ!Box z. B., solange „Selbstständige Portfreigaben“ nicht erlaubt sind.
+
+Die Lösung in vier Schritten (alles im Hintergrund, der Spieler sieht nur „Verbinde …“):
+
+1. **Eigene Adresse erfahren.** Jede Seite fragt zwei öffentliche STUN-Server, unter welcher Adresse und
+   welchem Port das Internet sie gerade sieht (`scripts/net/net_punch.gd`). Dazu kommen die Adressen im
+   eigenen Netz und, falls vorhanden, die IPv6-Adresse.
+2. **Adressen tauschen am Treffpunkt.** Aus dem Code folgt ein zufällig aussehender Name. Unter diesem Namen
+   legen beide Seiten bei einem öffentlichen Vermittlungsdienst eine kurze, verschlüsselte Nachricht mit ihren
+   Adressen ab (`scripts/net/net_meet.gd`, `scripts/net/net_board.gd`). Gleichzeitig ruft der Gast im
+   eigenen Netz nach dem Host (Rundruf); dort geht es auch ganz ohne Internet.
+3. **Lochstanzen.** Beide schicken sich gleichzeitig kleine, signierte Pakete an alle Adressen der anderen
+   Seite. Weil jede Seite zuerst selbst sendet, lassen beide Router die Pakete der anderen als „Antwort“
+   herein. Der erste Weg, der in beide Richtungen steht, gewinnt (eigenes Netz, IPv4 oder IPv6).
+4. **Die gewohnte Verbindung darüber.** Über diesen Weg läuft ENet mit DTLS wie bisher, Ende zu Ende zwischen
+   Gast und Host. Das Spiel reicht die Pakete dazu unverändert zwischen dem gestanzten Weg und einem
+   Anschluss am eigenen Rechner (127.0.0.1) durch; für den Rest des Spiels sieht es aus wie eine gewöhnliche
+   Verbindung.
+
+Klappt das Lochstanzen nicht, versucht der Gast von selbst noch den alten direkten Weg, falls der Host seinen
+Port offen hat (UPnP hat geklappt oder der Port ist von Hand freigegeben). Erst danach kommt eine Meldung.
+
+### Welche Dienste das Spiel benutzt
+
+| Dienst | Wofür | Was er sieht | Bedingungen |
+| --- | --- | --- | --- |
+| `ntfy.sh` (Vermittlungsdienst, quelloffen) | Treffpunkt: kurze Nachrichten weiterreichen | Internetadresse des Absenders (wie jede Webseite), einen zufälligen Namen, verschlüsselte Nachrichten. Keine Namen, keine Mailadresse, keine Spielinhalte, keine lesbaren Adressen. Die Nachrichten werden nicht gespeichert (`X-Cache: no`) | Nutzung ohne Konto ausdrücklich erlaubt, innerhalb der Grenzen je Anschluss (250 Nachrichten am Tag; ein Beitritt braucht 2–8). Kein Verbot, den Dienst aus einem Programm zu nutzen; keine Zusage zur Verfügbarkeit („best effort“) |
+| `stun.cloudflare.com`, `stun.l.google.com` (STUN) | eigene Adresse erfahren | eine leere Anfrage und die Internetadresse des Absenders | Cloudflare: laut eigener Dokumentation kostenlos und unbegrenzt. Google: seit Jahren öffentlich, aber ohne schriftliche Zusage |
+
+Geprüft und **nicht** eingebaut:
+
+- Öffentliche MQTT-Server (HiveMQ, EMQX, Mosquitto): von den Betreibern nur zum Ausprobieren gedacht, nicht
+  für fertige Produkte.
+- Weitere ntfy-Server von Vereinen und Privatleuten (z. B. adminForge): technisch gleich, aber ohne
+  Bedingungen, die den Einbau in ein verkauftes Spiel erlauben. Erst nach Rückfrage beim Betreiber eintragen
+  (`OnlineSession.meet_servers`; alle eingetragenen Dienste werden gleichzeitig benutzt).
+- BitTorrent-Netz (DHT, Tracker): Dort stünden die Adressen der Spieler lesbar.
+- NAT-PMP/PCP: brächte wie UPnP nur dort etwas, wo der Router es erlaubt; UPnP bleibt als Ersatzweg.
+
+Fällt `ntfy.sh` aus, gilt der Code nur noch im eigenen WLAN; die Tafel sagt das und zeigt, falls UPnP
+geklappt hat, den alten langen Code als Ersatz.
+
+**Empfehlung vor dem Verkauf auf Steam** (nicht gebaut, braucht eine Entscheidung): Ein Spiel mit vielen
+Spielern sollte sich nicht auf einen fremden, kostenlosen Dienst ohne Zusage verlassen. Möglichkeiten:
+ein eigener kleiner ntfy-Server (dieselbe Software, wenige Euro im Monat; im Spiel nur eine Adresse ändern),
+ein bezahlter Tarif bei ntfy.sh, oder das Steam-Netz (Steam Datagram Relay: kostenlos für Steam-Spiele,
+leitet auch dort weiter, wo Lochstanzen nicht geht; braucht die Steam-Seite, eine Zusatzbibliothek und
+bindet das Online-Spiel an Steam).
+
+### Bei welchen Anschlüssen es klappt – und bei welchen nicht
+
+| Anschluss | Ergebnis |
+| --- | --- |
+| Übliche Heimrouter auf beiden Seiten (FRITZ!Box, Speedport, Kabelrouter …) | klappt |
+| Beide im selben WLAN/LAN | klappt, auch ohne Internet |
+| Anschluss hinter dem Netz des Anbieters (DS-Lite, Kabel, viele Glasfaser-Tarife), wenn der Anbieter Ports nicht je Ziel wechselt | klappt |
+| Eine Seite mit „strengem“ Netz (wechselt den Port je Ziel: Handy-Hotspot im Mobilfunk, manche Firmen-, Hotel- und Uni-Netze), andere Seite mit offenem Router oder offenem Port | klappt |
+| Eine Seite streng, die andere ein üblicher Heimrouter | klappt **nicht** über IPv4 – wohl aber, wenn beide IPv6 haben |
+| Beide Seiten streng und nicht beide mit IPv6 | klappt **nicht** |
+| Netze, die UDP ganz sperren (manche Firmen-Firewalls) | klappt **nicht** |
+
+Für die Fälle, die nicht gehen, bräuchte es einen Server, der alle Daten weiterleitet (Relay) – das gibt es
+bewusst nicht (kostet Geld, siehe Empfehlung). Der Gast liest dann: „Zwischen euren Internetanschlüssen klappt
+die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together.“ Rollen
+tauschen hilft in diesen Fällen nicht: Beide Seiten stanzen ohnehin gleichzeitig in beide Richtungen.
+
+### Windows-Firewall
+
+Für das Lochstanzen ist die Erlaubnis der Windows-Firewall **nicht nötig**: Die Anschlüsse dafür werden ohne
+festen Port geöffnet und senden zuerst selbst; was zurückkommt, ist Antwort und geht durch. Die Abfrage
+erscheint beim ersten Hosten trotzdem noch, weil der Host weiterhin auf seinem festen Port lauscht (langer
+Code, Rundruf im eigenen Netz). Lehnt man sie ab, klappt der Beitritt mit dem kurzen Code über das Internet
+trotzdem; nur der Rundruf im eigenen Netz und der lange Code brauchen sie. Gemessen ist das nicht (dafür
+wäre ein frischer Rechner nötig), es folgt aus der Arbeitsweise der Firewall.
 
 ### Erreichbarkeit des Hosts (`scripts/net/online_session.gd`)
 
 Beim Hosten läuft im Hintergrund:
 
-1. **UPnP:** Das Spiel bittet den Router, den Port freizugeben, und fragt ihn nach der öffentlichen Adresse.
-   Klappt das, gilt der Code sofort über das Internet. Beim Schließen der Lobby wird die Freigabe entfernt.
-2. **Klappt UPnP nicht:** Das Spiel erfragt nur noch die öffentliche Adresse – eine einzelne STUN-Anfrage an
-   einen kostenlosen öffentlichen Server (`stun.l.google.com`), ohne Spieldaten. Die Tafel in der Lobby sagt
-   dann, was zu tun ist: im Router Port 24680 (UDP) an diesen Rechner weiterleiten; danach gilt der Code.
-3. **Immer:** ein zweiter Code für Mitspieler im selben WLAN/LAN, der ohne jede Freigabe geht.
+1. **Treffpunkt:** zuhören beim Vermittlungsdienst und auf den Rundruf im eigenen Netz (UDP 24670 + Nummer
+   des Spielports). Meldet sich ein Gast, beginnt für ihn ein Verbindungsversuch (höchstens 8 gleichzeitig).
+2. **UPnP als Ersatzweg:** wie bisher; klappt es, kennt der Host seine öffentliche Adresse und gibt sie Gästen
+   als letzten Ausweg mit. Beim Schließen der Lobby wird die Freigabe entfernt.
 
-Die Tafel steht in der Lobby an Stelle der Überschrift; der Code liegt gleich in der Zwischenablage.
-Ist der erste Port belegt (zwei Hosts an einem Rechner), nimmt das Spiel den nächsten freien (bis 24687).
+Die Tafel in der Lobby zeigt den Code und eine Zeile dazu: „wird gerade freigeschaltet …“, „Gib den Code
+deinen Mitspielern – mehr ist nicht nötig.“ oder, ohne Treffpunkt, dass der Code gerade nur im selben WLAN
+gilt. Ist der erste Port belegt (zwei Hosts an einem Rechner), nimmt das Spiel den nächsten freien (bis 24687).
 
 ### Lobby
 
@@ -91,6 +180,8 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
 
 ### Abbruch und Wiederverbinden
 
+- Wiederverbinden mit dem kurzen Code heißt: neuer Verbindungsversuch über den Treffpunkt (die Adresse des
+  Gastes kann sich geändert haben). Der Host hört dafür die ganze Partie über zu.
 - Reißt die Verbindung eines Gastes ab (oder geht er ins Hauptmenü), bleibt sein Platz reserviert. Der
   Host zeigt „… ist getrennt – der Computer übernimmt“, und der Computer spielt den Platz weiter
   (`GameScreen.net_away`). Die anderen Gäste bekommen denselben Hinweis.
@@ -107,20 +198,33 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
 
 - **Archipel online** ist der nächste Schritt (eigener Bildschirm, eigene Regeln).
 - Ein gespeicherter Online-Spielstand lässt sich noch nicht wieder online fortsetzen (nur an einem Gerät).
-- Ein Rechner eines Gastes stellt einen Spieler. Nur IPv4.
-- Ohne UPnP muss der Host den Port im Router von Hand freigeben; einen Vermittlungsserver gibt es
-  bewusst nicht (kein eigener oder bezahlter Server ohne Rückfrage). Der öffentliche STUN-Server wird nur
-  gefragt, um die eigene Internet-Adresse für den Code zu erfahren.
+- Ein Rechner eines Gastes stellt einen Spieler.
+- Über das Internet ist nur der Ablauf mit nachgebauten Routern getestet und ein Echtlauf mit den
+  öffentlichen Diensten an **einem** Anschluss; ein Test zwischen zwei verschiedenen Anschlüssen steht aus.
+- Es gibt keinen Server, der Daten weiterleitet: Bei den oben genannten strengen Anschlüssen klappt es nicht.
+- Der Treffpunkt hängt an einem fremden, kostenlosen Dienst (siehe Empfehlung oben).
+- Archipel online: Finden und Verbinden (`OnlineSession`, kurzer Code) hängen nicht am Spielmodus und
+  lassen sich dafür unverändert benutzen.
 - Der äußere DTLS-Schlüssel ist fest im Spiel; die Echtheit kommt aus dem Einladungscode (siehe Sicherheit).
 
 ## Der Einladungscode
 
-24 Zeichen in sechs Vierergruppen, z. B. `60N8-C4HR-J1A2-…`. Er enthält die Adresse des Hosts, den Port
-und ein zufälliges Geheimnis (64 Bit), dazu eine Prüfziffer gegen Tippfehler. Zeichen, die man verwechselt
-(O/0, I/L/1), werden bei der Eingabe automatisch richtig gelesen; kein U. Eingabe auch per Controller.
+**Der kurze Code:** 16 Zeichen in vier Vierergruppen, z. B. `GPF3-F306-26XD-TNHR`. Er enthält nur ein
+zufälliges Geheimnis (64 Bit, so viel wie bisher) und eine Prüfung gegen Tippfehler (16 Bit: Von 65.536
+Tippfehlern rutscht im Schnitt einer durch; ein einzelnes falsches Zeichen fällt praktisch immer sofort auf).
+Keine Adresse: Die tauschen beide Seiten am Treffpunkt. Zeichen, die man verwechselt (O/0, I/L/1), werden bei
+der Eingabe automatisch richtig gelesen; kein U. Eingabe auch per Controller.
 
-Der Code ist Adresse und Passwort zugleich: Wer ihn nicht hat, kommt nicht hinein. Jede Lobby bekommt ein
-neues Geheimnis; ein alter Code gilt nicht mehr.
+Zwölf Zeichen wären möglich, aber nur mit einem kleineren Geheimnis oder ohne brauchbare Tippfehler-Prüfung;
+darum 16.
+
+**Der lange Code** (24 Zeichen, mit Adresse und Port des Hosts) gilt weiter und wird bei der Eingabe an der
+Länge erkannt. Er dient als Ersatz, wenn der Treffpunkt ausfällt. Seine Prüfung hat jetzt ebenfalls 16 Bit
+(vorher 8: rund jeder 250. Tippfehler rutschte durch); dafür steht der Port als Abstand zu 24680 im Code.
+
+Der Code ist das Passwort: Wer ihn nicht hat, kommt nicht hinein. Jede Lobby bekommt ein neues Geheimnis;
+schließt der Host die Lobby, gilt der Code nicht mehr. Ein gültig aussehender Code, unter dem kein Spiel
+offen ist, endet nach rund zehn Sekunden mit „Der Code stimmt nicht oder das Spiel ist nicht mehr offen.“
 
 ## Sicherheit im Einzelnen
 
@@ -143,10 +247,23 @@ neues Geheimnis; ein alter Code gilt nicht mehr.
    jedes Feld mit Typ und Bereich. Eine verformte Nachricht trennt die Verbindung sofort.
 6. **Zeitlimits:** 10 s für den Verbindungsaufbau, 8 s für die Anmeldung; ein Wunsch wartet höchstens 20 s.
 7. **Sperre:** Nach 5 falschen Codes von einer Adresse nimmt der Host von dort 60 s nichts mehr an.
-8. **Wiederverbinden:** Jeder Gast bekommt beim Beitritt eine geheime Kennung. Reißt die Verbindung ab,
+8. **Treffpunkt und Lochstanzen** (`net_meet.gd`, `net_punch.gd`):
+   - Name des Treffpunkts und alle Schlüssel dafür kommen aus dem Geheimnis des Codes, gestreckt mit rund
+     33.000 Runden SHA-256 (etwas mehr als bei der Sitzung selbst).
+   - Die Nachrichten mit den Adressen sind mit AES-256 verschlüsselt und mit HMAC-SHA-256 signiert, getrennt
+     nach Richtung. Der Dienst und jeder Mitleser sehen nur Datenmüll; eine fremde oder veränderte Nachricht
+     wird verworfen.
+   - Jedes Paket beim Lochstanzen trägt eine Signatur aus dem Code und der Kennung des Versuchs. Ohne Code
+     antwortet das Spiel auf nichts, und es reicht nur Pakete von genau der Gegenstelle weiter, mit der das
+     Lochstanzen geklappt hat.
+   - Danach gilt alles Bisherige unverändert: DTLS, Sitzung aus dem Code, Formprüfung, Größen- und Ratenlimit.
+     Wer am Treffpunkt mitliest oder stört, kann einen Beitritt höchstens verhindern, nie mitspielen oder mitlesen.
+   - Die Sperre nach falschen Codes zählt je Adresse; über den gestanzten Weg kommt ohnehin nur an, wer den
+     Code schon hat.
+9. **Wiederverbinden:** Jeder Gast bekommt beim Beitritt eine geheime Kennung. Reißt die Verbindung ab,
    bleibt sein Platz reserviert; nur mit Code **und** Kennung kommt er auf seinen Platz zurück. Ein Fremder
    mit dem Code allein kann den Platz nicht übernehmen.
-9. **Auch der Gast prüft:** Passt eine Nachricht des Hosts nicht zur Partie, trennt der Gast.
+10. **Auch der Gast prüft:** Passt eine Nachricht des Hosts nicht zur Partie, trennt der Gast.
 
 Im Vergleich zu Steam Remote Play Together: Dort wird das Bild des Hosts gestreamt, jeder Mitspieler sieht
 denselben Bildschirm (also auch fremde Karten bei „Rohstoffe verdeckt“) und steuert den Rechner des Hosts
@@ -156,7 +273,11 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 
 | Datei | Aufgabe |
 | --- | --- |
-| `scripts/net/net_code.gd` | Einladungscode bauen und lesen |
+| `scripts/net/net_code.gd` | Einladungscode (kurz und lang) bauen und lesen |
+| `scripts/net/net_meet.gd` | Treffpunkt: Schlüssel aus dem Code, verschlüsselte Nachrichten mit den Adressen |
+| `scripts/net/net_board.gd` | Anschluss an den Vermittlungsdienst (zuhören, ablegen) |
+| `scripts/net/net_punch.gd` | ein Verbindungsversuch: Adressen sammeln (STUN), Lochstanzen, Pakete durchreichen |
+| `scripts/net/net_wire.gd` | UDP-Anschluss dafür (IPv4 und IPv6, ohne festen Port) |
 | `scripts/net/net_crypto.gd` | Schlüssel aus dem Code, Verschlüsseln und Signieren |
 | `scripts/net/net_proto.gd` | Nachrichtenformat, Grenzen, Formprüfung |
 | `scripts/net/net_transport.gd` | festes DTLS-Schlüsselpaar (siehe oben) |
@@ -167,7 +288,7 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/game/recap.gd` | Merkliste „Seit deinem Zug“ je Platz; der Host schickt sie beim Wiederverbinden mit (nur dem eigenen Platz, gefiltert mit `net_view.gd`) |
 | `scripts/net/net_game.gd` | Partie beim Gast: Spiegel, jede Aktion wird zum Wunsch |
 | `scripts/net/net_client.gd` | Gast: verbinden, Spiegel aktuell halten |
-| `scripts/net/online_session.gd` | Sitzung von Lobby bis Ende: Portfreigabe, Codes, Lobby-Abgleich |
+| `scripts/net/online_session.gd` | Sitzung von Lobby bis Ende: Treffpunkt, Verbindungsversuche, Portfreigabe, Codes, Lobby-Abgleich |
 | `scripts/ui/code_entry.gd` | Code-Eingabe (Controller, Maus, Tastatur, Einfügen) |
 | `scripts/ui/online_banner.gd` | Tafel mit Code und Erreichbarkeit in der Lobby |
 
@@ -175,11 +296,23 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 
 `godot --headless --audio-driver Dummy --path . -s res://tests/net_test.gd`
 
+`godot --headless --audio-driver Dummy --path . -s res://tests/punch_test.gd` (Lochstanzen in einem nachgebauten
+Internet, `tests/sim_net.gd`: alle Paarungen von Router-Arten, gleiches WLAN, Anschluss hinter dem Netz des
+Anbieters, IPv6, ohne STUN, falscher Schlüssel, späte Antwort; dazu Code und Nachrichten des Treffpunkts)
+
+`godot --headless --audio-driver Dummy --path . -s res://tests/meet_test.gd` (Host und Gast finden sich mit dem
+kurzen Code über einen nachgebauten Vermittlungsdienst und STUN-Server auf 127.0.0.1, `tests/fake_services.gd`,
+und sprechen über den gestanzten Weg: Was der Dienst zu sehen bekommt, Ausfall eines Dienstes, Rundruf ohne
+Internet, langer Code, falscher Code, Wiederverbinden)
+
+`godot --headless --audio-driver Dummy --path . -s res://tests/meet_live.gd` (nur von Hand und sparsam: derselbe
+Ablauf mit den echten öffentlichen Diensten, beide Seiten an diesem Rechner)
+
 `godot --headless --audio-driver Dummy --path . res://tests/online_test.tscn` (Menü, Code-Eingabe, Lobby mit echtem Hauptprogramm)
 
 `godot --headless --audio-driver Dummy --path . res://tests/online_game_test.tscn` (zwei Instanzen des Spiels:
 Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie.
-Der Gast verliert unterwegs einmal die Verbindung, der Computer vertritt ihn, er kommt von selbst zurück.
+Der Gast tritt mit dem kurzen Code bei. Er verliert unterwegs einmal die Verbindung, der Computer vertritt ihn, er kommt von selbst zurück.
 Mit Fenster und `-- --shots=ORDNER` speichert der Test Bilder beider Seiten.)
 
 Host und Gast laufen über echte, verschlüsselte Verbindungen auf 127.0.0.1:

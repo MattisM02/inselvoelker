@@ -5,22 +5,18 @@ extends RefCounted
 ## beide Seiten ihre Adressen tauschen. Der Dienst sieht nur einen zufälligen Namen und Datenmüll – keine
 ## Adressen, keine Namen, keine Spielinhalte. Siehe docs/online.md.
 
-## Strecken: ein SHA-256 über BLOCKS Blöcke zu je 64 KB, die alle das Geheimnis enthalten (rund 2,6 Millionen
-## Runden der Hashfunktion). 57 Bit Geheimnis × diese Arbeit sind so teuer zu raten wie der lange Code
-## (64 Bit × 20.000 Runden, net_crypto.gd).
+## Strecken: ein SHA-256 über BLOCKS Blöcke zu je 64 KB, die alle das Geheimnis enthalten (rund 33.000 Runden
+## der Hashfunktion, etwas mehr als beim langen Code in net_crypto.gd; das Geheimnis hat wie dort 64 Bit).
 const BLOCK_BYTES := 65536
-const BLOCKS := 2560
+const BLOCKS := 32
 const CONTEXT := "inselvoelker-treffpunkt-v1"
 const IV_BYTES := 16
 const MAC_BYTES := 32
 const MAX_TEXT := 3000
 const MAX_CANDIDATES := 12
 
-## Tests dürfen das Strecken abkürzen.
-static var blocks := BLOCKS
 
-
-## Hauptschlüssel des Treffpunkts aus dem Geheimnis des kurzen Codes. Dauert rund eine Sekunde: im Hintergrund rufen.
+## Hauptschlüssel des Treffpunkts aus dem Geheimnis des kurzen Codes (einige Millisekunden).
 static func stretch(secret: PackedByteArray) -> PackedByteArray:
 	var unit := CONTEXT.to_utf8_buffer()
 	unit.append_array(secret)
@@ -30,7 +26,7 @@ static func stretch(secret: PackedByteArray) -> PackedByteArray:
 	block.resize(BLOCK_BYTES)
 	var hc := HashingContext.new()
 	hc.start(HashingContext.HASH_SHA256)
-	for i in blocks:
+	for i in BLOCKS:
 		hc.update(block)
 	hc.update(secret)
 	return hc.finish()

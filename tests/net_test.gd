@@ -81,8 +81,14 @@ func test_code() -> void:
 	var d := NetCode.decode(code)
 	check(d.ok and d.ip == "192.168.178.23" and d.port == 24680 and d.secret == secret, "Code hin und zurück")
 	check(NetCode.decode(code.to_lower().replace("-", " ")).ok, "Kleinbuchstaben und Leerzeichen sind erlaubt")
-	var typo := code.substr(0, 3) + ("A" if code[3] != "A" else "B") + code.substr(4)
-	check(not NetCode.decode(typo).ok, "Tippfehler fällt an der Prüfziffer auf")
+	# Jeder einzelne Tippfehler fällt auf (jede Stelle, jedes andere Zeichen).
+	var clean := NetCode.normalize(code)
+	var slipped := 0
+	for i in clean.length():
+		for ch in NetCode.ALPHABET:
+			if ch != clean[i] and NetCode.decode(clean.left(i) + ch + clean.substr(i + 1)).ok:
+				slipped += 1
+	eq(slipped, 0, "kein einzelner Tippfehler rutscht durch")
 	check(not NetCode.decode("ABCD").ok, "zu kurzer Code")
 	eq(NetCode.encode("300.1.1.1", 1, secret), "", "ungültige Adresse")
 	eq(NetCode.pretty("abcdefg"), "ABCD-EFG", "Eingabe wird gruppiert")
