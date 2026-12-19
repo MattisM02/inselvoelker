@@ -344,5 +344,29 @@
         }
       ]
     }
-  }
+  },
+  "tuning": [
+    {
+      "_hinweis": "Anpassungen je Spielerzahl, tief über die Werte oben gelegt. In Listen nennt der Schlüssel den Eintrag (stages: 0 = Stufe 1). Ohne Eintrag gelten die Werte oben, so zu viert.",
+      "players": 2,
+      "start": { "stock": { "wood": 9, "brick": 9, "wool": 6, "grain": 6, "ore": 6 } },
+      "rules": { "fleiss_for_resource": 1 },
+      "monuments": {
+        "handelsliga": { "stages": { "1": { "cost": { "cloth": 0 } }, "2": { "cost": { "cloth": 0, "bread": 4, "ashlar": 0 } } } },
+        "bergvolk": { "stages": { "1": { "cost": { "planks": 4 } }, "2": { "cost": { "bread": 4 } } } },
+        "waldlaeufer": { "stages": { "2": { "cost": { "ashlar": 4 } } } },
+        "seefahrerbund": { "stages": { "2": { "cost": { "ashlar": 5, "cloth": 5 } } } }
+      }
+    },
+    {
+      "players": 3,
+      "rules": { "fleiss_for_resource": 1 },
+      "monuments": {
+        "handelsliga": { "stages": { "1": { "cost": { "cloth": 1 } }, "2": { "cost": { "cloth": 1, "ashlar": 1 } } } },
+        "bergvolk": { "stages": { "1": { "cost": { "planks": 4 } }, "2": { "cost": { "bread": 4 } } } },
+        "waldlaeufer": { "stages": { "2": { "cost": { "bread": 4 } } } },
+        "seefahrerbund": { "stages": { "2": { "cost": { "cloth": 7 } } } }
+      }
+    }
+  ]
 }
