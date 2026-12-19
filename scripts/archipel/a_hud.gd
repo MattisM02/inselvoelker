@@ -50,6 +50,8 @@ var _help: PanelContainer
 ## „Bewegung reduzieren“: keine fliegenden Karten.
 var reduced := false
 var _trader: PanelContainer
+## Spieler, den das Band nennt, und die genannten Tausche (-1 = keine Zahl im Text).
+var _trader_for := [-1, -1]
 var _badges: Array = []
 var _window: Control
 var _offer_layer: Control
@@ -440,9 +442,9 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 # ---------------------------------------------------------------- Handel
 
 ## Ereignisband des Fahrenden Händlers: helles Band wie im klassischen Spiel, mit seinem Gesicht und orangem Rand.
-func show_trader(text: String, seconds: float) -> void:
-	if is_instance_valid(_trader):
-		_trader.queue_free()
+func show_trader(text: String, seconds: float, player: int, trades := -1) -> void:
+	_drop_trader()
+	_trader_for = [player, trades]
 	_trader = PanelContainer.new()
 	_trader.name = "HaendlerBand"
 	_trader.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -476,6 +478,18 @@ func show_trader(text: String, seconds: float) -> void:
 	tw.tween_interval(seconds)
 	tw.tween_property(band, "modulate:a", 0.0, 0.0 if reduced else 0.3)
 	tw.tween_callback(band.queue_free)
+
+
+## Nimmt das Band sofort weg, wenn es nicht mehr stimmt: anderer Spieler am Zug oder schon getauscht.
+func check_trader(current: int, left: int) -> void:
+	if _trader_for[0] != current or (_trader_for[1] >= 0 and _trader_for[1] != left):
+		_drop_trader()
+
+
+func _drop_trader() -> void:
+	if is_instance_valid(_trader):
+		_trader.queue_free()
+	_trader = null
 
 
 
