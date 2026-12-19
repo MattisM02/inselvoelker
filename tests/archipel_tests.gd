@@ -227,22 +227,77 @@ func _test_workshops() -> void:
 	_rich(g, 0, 6)
 	var b: Dictionary = g.buildings_of(0)[0]
 	var raw: int = b.ware
-	_ok(g.build_workshop(0, b.hex, g.free_slot(0, b.hex), raw), "Werkstatt neben dem passenden Gebäude")
+	_ok(g.build_workshop(0, b.hex, g.free_slot(0, b.hex)), "Werkstatt neben dem passenden Gebäude (ohne Waren-Wahl)")
+	var ws: Dictionary = g.workshops_of(0)[0]
 	var before: int = g.players[0].stock[AGame.RAW + raw]
 	var raw_before: int = g.players[0].stock[raw]
+	var builds: int = g.builds_left
+	# Am Zugende geschieht nichts mehr von selbst.
+	_ok(g.crafts_free(0) == 1 and g.crafts_possible(0) == 1, "Stufe 1: eine Herstellung je Zug frei")
+	var rec := g.craft(0, ws.hex, ws.slot, raw)
+	_ok(not rec.is_empty() and int(rec.made) == 2 and int(rec.bonus) == 1, "von Hand: 2 Rohstoffe werden 1 Ware, +1 auf dem passenden Feld")
+	_ok(g.players[0].stock[AGame.RAW + raw] == before + 2 and g.players[0].stock[raw] == raw_before - 2, "Lager nach der Herstellung")
+	_ok(g.builds_left == builds, "Herstellen kostet keine Bauaktion")
+	_ok(g.craft_block(0, ws.hex, ws.slot, raw) == "done" and g.crafts_free(0) == 0, "Kraft der Werkstatt ist für diesen Zug verbraucht")
+	# Rückgängig stellt alles wieder her, auch die Zugabe.
+	_ok(g.uncraft(rec), "letzte Herstellung rückgängig")
+	_ok(g.players[0].stock[AGame.RAW + raw] == before and g.players[0].stock[raw] == raw_before and g.crafts_free(0) == 1, "nach Rückgängig wie vorher")
+	# Jede Werkstatt stellt jede Ware her; ohne Zugabe genau 1.
+	var other := (raw + 1) % AGame.RAW
+	var o_before: int = g.players[0].stock[AGame.RAW + other]
+	rec = g.craft(0, ws.hex, ws.slot, other)
+	_ok(not rec.is_empty() and g.players[0].stock[AGame.RAW + other] == o_before + 1, "andere Ware in derselben Werkstatt: 1 Ware ohne Zugabe")
+	# Laufender Verbrauch steht im Spielstand.
+	var g2 := AGame.new()
+	_ok(g2.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "", "Spielstand mit Verbrauch lädt")
+	_ok(g2.crafts_free(0) == 0 and g2.craft_block(0, ws.hex, ws.slot, raw) == "done", "Verbrauch des Zugs bleibt nach dem Laden")
+	# Nicht genutzte Kraft verfällt, im nächsten eigenen Zug ist sie wieder da; am Zugende entsteht nichts.
+	var wares_before: Array = g.players[0].stock.slice(AGame.RAW)
 	g.end_turn()
-	_ok(g.players[0].stock[AGame.RAW + raw] == before + 2, "Werkstatt mit kurzem Weg macht aus 2 Rohstoffen 2 Waren")
-	_ok(g.players[0].stock[raw] == raw_before - 2, "Werkstatt verbraucht 2 Rohstoffe")
-	# Angehaltene Werkstatt arbeitet nicht.
-	var ws: Dictionary = {}
-	for x in g.buildings_of(0):
-		if x.kind == "work":
-			ws = x
-	g.set_paused(0, ws.hex, ws.slot, true)
-	_to_main(g, 0)
-	before = g.players[0].stock[AGame.RAW + raw]
-	g.end_turn()
-	_ok(g.players[0].stock[AGame.RAW + raw] == before, "angehaltene Werkstatt arbeitet nicht")
+	_ok(g.players[0].stock.slice(AGame.RAW) == wares_before, "am Zugende stellt keine Werkstatt von selbst her")
+	_ok(not g.can_craft(0, ws.hex, ws.slot, raw) and g.craft_block(0, ws.hex, ws.slot, raw) == "turn", "außerhalb des eigenen Zugs keine Herstellung")
+	g.current = 0
+	g._start_main()
+	_ok(g.crafts_free(0) == 1, "neuer Zug: Kraft wieder frei")
+	# Gründe für Unmögliches.
+	g.players[0].stock[other] = 1
+	_ok(g.craft_block(0, ws.hex, ws.slot, other) == "raw", "zu wenig Rohstoff")
+	g.players[0].stock[raw] = 6
+	g.players[0].stock[AGame.RAW + raw] = 12
+	_ok(g.craft_block(0, ws.hex, ws.slot, raw) == "full", "volles Lager")
+	# Ausbau: mehr Herstellungen je Zug, die Zugabe nur einmal.
+	g.players[0].stock[AGame.RAW + raw] = 0
+	g.slots[ws.hex][ws.slot].level = 3
+	_ok(g.crafts_free(0) == 3, "Stufe 3: drei Herstellungen")
+	g.craft(0, ws.hex, ws.slot, raw)
+	g.craft(0, ws.hex, ws.slot, raw)
+	g.craft(0, ws.hex, ws.slot, raw)
+	_ok(g.players[0].stock[AGame.RAW + raw] == 4 and g.players[0].stock[raw] == 0, "drei Herstellungen: 3 Waren + 1 Zugabe")
+	# Alter Spielstand: feste Ware und Pause werden zur Werkstatt für alles.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	for hi in old.slots.size():
+		for sl in old.slots[hi]:
+			if sl != null:
+				sl.erase("used")
+				sl.erase("bonus_used")
+				sl["paused"] = true
+	var g3 := AGame.new()
+	_ok(g3.from_dict(AGame.load_config(), old) == "", "alter Archipel-Spielstand lädt")
+	_ok(g3.crafts_free(0) == 3 and g3.can_craft(0, ws.hex, ws.slot, raw) == false and g3.craft_block(0, ws.hex, ws.slot, raw) == "raw", "alte Werkstatt hat volle Kraft")
+	g3.players[0].stock[other] = 2
+	_ok(g3.can_craft(0, ws.hex, ws.slot, other), "alte Werkstatt mit fester Ware stellt jetzt alles her")
+	# Schalter aus: jede Werkstatt nur ihre Ware.
+	var cfg := AGame.load_config()
+	cfg.rules["workshop_universal"] = false
+	var g4 := AGame.new()
+	g4.setup(cfg, PEOPLES, 11)
+	_to_main(g4, 0)
+	_rich(g4, 0, 6)
+	var b4: Dictionary = g4.buildings_of(0)[0]
+	_ok(not g4.can_build_workshop(0, b4.hex, g4.free_slot(0, b4.hex)), "Schalter aus: Werkstatt braucht eine Ware")
+	_ok(g4.build_workshop(0, b4.hex, g4.free_slot(0, b4.hex), 2), "Schalter aus: Weberei gebaut")
+	var w4: Dictionary = g4.workshops_of(0)[0]
+	_ok(g4.craft_block(0, w4.hex, w4.slot, 1) == "ware" and g4.can_craft(0, w4.hex, w4.slot, 2), "Schalter aus: nur die eigene Ware")
 
 
 func _test_sea() -> void:

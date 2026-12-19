@@ -21,6 +21,8 @@ const EARLY_PRODS := 4
 const GROW_ROUNDS := 8.0
 ## Ab so vielen Runden lohnen auch neue Dörfer, Ausbau und Überfahrten für mehr Ertrag.
 const EXPAND_ROUNDS := 12.0
+## Ab so vielen Stück wird ein Rohstoff auch dann verarbeitet, wenn der nächsten Stufe noch anderes fehlt.
+const SPARE_RAW := 8
 
 var rng := RandomNumberGenerator.new()
 var _reach_cache := {}
@@ -64,12 +66,15 @@ func _main_step(g: AGame, p: int) -> String:
 	if g.builds_left > 0:
 		var wishes := _wishes(g, p, info)
 		var reserved := AGame.empty()
-		# Nach dem Aufbau zuerst die Werkstätten der nächsten Stufe füttern, erst der Rest wird verbaut.
+		# Nach dem Aufbau zuerst die Waren der nächsten Stufe herstellen, erst der Rest wird verbaut.
 		if not info.growing:
+			if _craft(g, p, info, false):
+				return "craft"
+			var free := g.crafts_free(p)
 			for r in RAW:
 				var open: int = info.stage_need[r] - stock[RAW + r]
 				if open > 0 and info.work_levels[r] > 0:
-					reserved[r] = 2 * mini(info.work_levels[r], open)
+					reserved[r] = mini(stock[r], 2 * mini(free, open))
 		var blocked := false
 		for w in wishes:
 			var cost: Array = w.cost
@@ -104,7 +109,9 @@ func _main_step(g: AGame, p: int) -> String:
 		var get := _most_wanted(g, p, info, r)
 		if get >= 0 and info.wait[r] * 2.0 < info.wait[get] and g.bank_trade(p, r, get):
 			return "trade"
-	_set_pauses(g, p, info)
+	# Zum Schluss die übrige Kraft der Werkstätten nutzen: sie verfällt sonst.
+	if _craft(g, p, info, true):
+		return "craft"
 	g.end_turn()
 	return "end"
 
@@ -119,13 +126,25 @@ func _info(g: AGame, p: int) -> Dictionary:
 	var work_rate: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 	var buildings := g.buildings_of(p)
 	var prods := 0
+	var universal := g.workshop_universal()
+	var cap_total := 0
 	for b in buildings:
 		if b.kind == "prod":
 			prods += 1
 			income[b.ware] += float(b.level) * Board.pips(int(g.board.hexes[b.hex].number)) / 36.0 * g.players.size()
+		elif universal:
+			# Jede Werkstatt stellt alles her: die Kraft gilt für jede Ware, die Zugabe nur fürs passende Feld.
+			cap_total += g.workshop_capacity(int(b.level))
+			var hr := g.board.hex_res(b.hex)
+			if hr >= 0 and g.workshop_bonus(p, b.hex, hr):
+				work_rate[hr] += 1.0
 		else:
-			work_levels[b.ware] += int(b.level)
-			work_rate[b.ware] += float(b.level) + (1.0 if g.workshop_bonus(p, b.hex, b.ware) else 0.0)
+			work_levels[b.ware] += g.workshop_capacity(int(b.level))
+			work_rate[b.ware] += float(g.workshop_capacity(int(b.level))) + (1.0 if g.workshop_bonus(p, b.hex, b.ware) else 0.0)
+	if universal:
+		for r in RAW:
+			work_levels[r] = cap_total
+			work_rate[r] += float(cap_total)
 	# Waren, die für das Monument noch fehlen (alle Stufen) und für die nächste Stufe.
 	var ware_need: Array = [0, 0, 0, 0, 0]
 	var stage_need: Array = [0, 0, 0, 0, 0]
@@ -156,7 +175,7 @@ func _info(g: AGame, p: int) -> Dictionary:
 		"remaining": remaining, "growing": growing,
 		"buildings": buildings, "income": income, "work_levels": work_levels, "work_rate": work_rate,
 		"ware_need": ware_need, "stage_need": stage_need, "demand": demand, "wait": wait, "reserve": reserve,
-		"wants_cross": false, "extra_wares": [0, 0, 0, 0, 0], "prods": prods,
+		"wants_cross": false, "extra_wares": [0, 0, 0, 0, 0], "prods": prods, "universal": universal, "cap_total": cap_total,
 	}
 
 
@@ -188,9 +207,22 @@ func _wishes(g: AGame, p: int, info: Dictionary) -> Array:
 	for r in RAW:
 		if info.stage_need[r] > stock[RAW + r] and info.work_levels[r] == 0:
 			stage_ready = false
+	if info.universal and stage_ready and info.cap_total > 0:
+		# Geteilte Kraft: eine weitere Werkstatt, wenn alle offenen Waren zusammen zu lange dauern.
+		var open_all := 0
+		var income_all := 0.0
+		var top := 0
+		for r in RAW:
+			var o: int = maxi(0, info.ware_need[r] - stock[RAW + r])
+			open_all += o
+			income_all += info.income[r] if o > 0 else 0.0
+			if o > maxi(0, info.ware_need[top] - stock[RAW + top]):
+				top = r
+		if float(open_all) / float(info.cap_total) > WORK_OK and income_all * 0.5 > info.cap_total:
+			_wish_workshop(g, p, info, top, out)
 	for r in RAW:
 		var open: int = info.ware_need[r] - stock[RAW + r]
-		if open <= 0 or not stage_ready:
+		if open <= 0 or not stage_ready or (info.universal and info.cap_total > 0):
 			continue
 		if info.stage_need[r] <= stock[RAW + r] and info.wait[0] > WAIT_OK and info.work_levels[r] == 0 and info.stage_need != info.ware_need and _stage_open(info, stock) > 2:
 			continue
@@ -255,6 +287,11 @@ func _wish_workshop(g: AGame, p: int, info: Dictionary, raw: int, out: Array) ->
 		var score := 0.0
 		if g.workshop_bonus(p, hi, raw):
 			score += 50.0
+		elif info.universal:
+			# Passt das Feld zu einer anderen Ware, die noch fehlt, bringt es dort die Zugabe.
+			var hr := g.board.hex_res(hi)
+			if hr >= 0 and g.workshop_bonus(p, hi, hr) and info.ware_need[hr] > g.players[p].stock[RAW + hr]:
+				score += 25.0
 		# Plätze auf guten Zahlen lieber für Produktionsgebäude frei lassen.
 		if g.prod_count(p, hi) < g.prod_cap(p):
 			score -= Board.pips(int(g.board.hexes[hi].number))
@@ -634,30 +671,45 @@ func _most_wanted(g: AGame, p: int, info: Dictionary, not_this: int) -> int:
 	return best
 
 
-## Werkstätten anhalten, wenn die Ware reicht oder der Rohstoff für den nächsten Bau gebraucht wird.
-func _set_pauses(g: AGame, p: int, info: Dictionary) -> void:
+## Stellt eine Ware von Hand her. final = false: nur, was der nächsten Monument-Stufe fehlt.
+## final = true (vor dem Zugende): auch Waren für spätere Stufen und geplante Bauten; ein Grundvorrat
+## an Holz und Lehm zum Bauen bleibt dabei liegen. Liefert true, wenn hergestellt wurde.
+func _craft(g: AGame, p: int, info: Dictionary, final: bool) -> bool:
 	var stock: Array = g.players[p].stock
-	var left: Array = stock.slice(0, RAW)
-	# Grundvorrat zum Bauen: Holz und Lehm, solange noch Ausbau ansteht.
+	var shops := g.workshops_of(p)
+	if shops.is_empty():
+		return false
 	var keep: Array = [2, 1, 0, 0, 0]
-	for b in info.buildings:
-		if b.kind != "work":
+	var best := {}
+	var best_score := 0.0
+	var stage_left := _stage_open(info, stock)
+	for r in RAW:
+		var stage_open: int = maxi(0, info.stage_need[r] - stock[RAW + r])
+		var open: int = info.ware_need[r] + info.extra_wares[r] - stock[RAW + r]
+		if stage_open <= 0 and (not final or open <= 0):
 			continue
-		var r: int = b.ware
-		var goal: int = info.ware_need[r] + info.extra_wares[r]
-		var pause: bool = stock[RAW + r] >= goal
-		if info.stage_need[r] > stock[RAW + r]:
-			keep[r] = 0
-		if not pause:
-			var pre := g.workshop_preview(p, b.hex, b.slot, left[r] - keep[r])
-			if b.paused:
-				g.set_paused(p, b.hex, b.slot, false)
-				pre = g.workshop_preview(p, b.hex, b.slot, left[r] - keep[r])
-			if pre.used <= 0:
-				pause = true
-			else:
-				left[r] -= pre.used
-		g.set_paused(p, b.hex, b.slot, pause)
+		if stock[r] - (0 if stage_open > 0 else keep[r]) < 2:
+			continue
+		# Fehlt der nächsten Stufe noch etwas, bleiben Rohstoffe für später zum Tauschen liegen,
+		# außer das Lager läuft sonst über.
+		if stage_open <= 0 and stage_left > 0 and stock[r] < SPARE_RAW:
+			continue
+		for w in shops:
+			if w.left <= 0 or not g.can_craft(p, w.hex, w.slot, r):
+				continue
+			var score := (1000.0 if stage_open > 0 else 0.0) + 10.0 * mini(9, maxi(open, stage_open))
+			var hr := g.board.hex_res(w.hex)
+			if g.craft_bonus(p, w.hex, w.slot, r) > 0:
+				score += 5.0
+			elif hr != r and g.craft_bonus(p, w.hex, w.slot, hr) > 0 and info.ware_need[hr] > stock[RAW + hr]:
+				# Diese Werkstatt bringt bei einer anderen fehlenden Ware die Zugabe: lieber eine andere nehmen.
+				score -= 3.0
+			if score > best_score:
+				best_score = score
+				best = {"hex": w.hex, "slot": w.slot, "ware": r}
+	if best.is_empty():
+		return false
+	return not g.craft(p, best.hex, best.slot, best.ware).is_empty()
 
 
 ## Sturm: auf das Feld, das den anderen am meisten nimmt und dem Bot selbst nichts.

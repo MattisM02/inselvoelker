@@ -612,6 +612,7 @@ func move_storm(hi: int) -> bool:
 func _start_main() -> void:
 	phase = Phase.MAIN
 	builds_left = int(rules.get("builds_per_turn", 3))
+	_reset_workshops(current)
 	_ship(current)
 	if merchant_left > 0:
 		event.emit("merchant", {"player": current, "trades": merchant_left})
@@ -656,7 +657,6 @@ func route_blocked(p: int, island: int) -> bool:
 func end_turn() -> bool:
 	if phase != Phase.MAIN:
 		return false
-	_process_workshops(current)
 	event.emit("turn_ended", {"player": current})
 	current = (current + 1) % players.size()
 	turn += 1
@@ -673,44 +673,161 @@ func end_turn() -> bool:
 	return true
 
 
-## Was eine Werkstatt am Zugende herstellen würde: {made, used} (ohne das Lager zu ändern).
-func workshop_preview(p: int, hi: int, s: int, raw_left := -1) -> Dictionary:
+# ---------------------------------------------------------------- Herstellen von Hand
+
+## Darf jede Werkstatt jede Ware herstellen? (Schalter workshop_universal in data/archipel.json)
+func workshop_universal() -> bool:
+	return bool(rules.get("workshop_universal", true))
+
+
+## Herstellungen je Zug nach Ausbaustufe (rules.workshop_capacity, sonst die Stufe selbst).
+func workshop_capacity(level: int) -> int:
+	var caps: Array = rules.get("workshop_capacity", [])
+	if caps.is_empty():
+		return level
+	return int(caps[clampi(level, 1, caps.size()) - 1])
+
+
+func _workshop(p: int, hi: int, s: int):
+	if hi < 0 or hi >= slots.size() or s < 0 or s >= slots[hi].size():
+		return null
 	var b = slots[hi][s]
-	if b == null or b.kind != "work" or b.paused:
-		return {"made": 0, "used": 0}
-	var r: int = b.ware
-	var have: int = players[p].stock[r] if raw_left < 0 else raw_left
-	var need := int(rules.get("workshop_in", 2))
-	var batches := mini(int(b.level), have / need)
-	if batches <= 0:
-		return {"made": 0, "used": 0}
-	var made := batches * int(rules.get("workshop_out", 1))
-	if workshop_bonus(p, hi, r):
-		made += int(rules.get("workshop_neighbor_bonus", 1))
-	return {"made": made, "used": batches * need}
+	if b == null or b.owner != p or b.kind != "work":
+		return null
+	return b
 
 
-## Kurze Wege: Werkstatt im selben Feld wie ein eigenes passendes Produktionsgebäude.
-func workshop_bonus(p: int, hi: int, raw: int) -> bool:
-	return board.hex_res(hi) == raw and _prod_count(p, hi) > 0
+## Wie oft diese Werkstatt in diesem Zug noch herstellen kann.
+func crafts_left(p: int, hi: int, s: int) -> int:
+	var b = _workshop(p, hi, s)
+	if b == null:
+		return 0
+	return maxi(0, workshop_capacity(int(b.level)) - int(b.get("used", 0)))
 
 
-func _process_workshops(p: int) -> void:
-	var made := empty()
-	var used := empty()
+## Alle Werkstätten eines Spielers: [{hex, slot, level, ware, left, cap}], in fester Reihenfolge.
+func workshops_of(p: int) -> Array:
+	var out: Array = []
 	for hi in slots.size():
 		for s in slots[hi].size():
 			var b = slots[hi][s]
 			if b == null or b.owner != p or b.kind != "work":
 				continue
-			var pre := workshop_preview(p, hi, s)
-			if pre.made <= 0:
-				continue
-			players[p].stock[b.ware] -= pre.used
-			used[b.ware] += pre.used
-			made[RAW + int(b.ware)] += _add_stock(p, RAW + int(b.ware), pre.made)
-	if total(made) > 0:
-		event.emit("processed", {"player": p, "made": made, "used": used})
+			var cap := workshop_capacity(int(b.level))
+			out.append({"hex": hi, "slot": s, "level": int(b.level), "ware": int(b.ware), "cap": cap,
+				"left": maxi(0, cap - int(b.get("used", 0)))})
+	return out
+
+
+## Freie Herstellungen aller Werkstätten zusammen (ohne Blick aufs Lager).
+func crafts_free(p: int) -> int:
+	var n := 0
+	for w in workshops_of(p):
+		n += int(w.left)
+	return n
+
+
+## Kurze Wege: Werkstatt im selben Feld wie ein eigenes passendes Ertragsgebäude.
+func workshop_bonus(p: int, hi: int, raw: int) -> bool:
+	return board.hex_res(hi) == raw and _prod_count(p, hi) > 0
+
+
+## Zugabe, die diese Herstellung jetzt bringt: einmal je Werkstatt und Zug, wenn die Ware zum Feld passt.
+func craft_bonus(p: int, hi: int, s: int, ware: int) -> int:
+	var b = _workshop(p, hi, s)
+	if b == null or bool(b.get("bonus_used", false)) or not workshop_bonus(p, hi, ware):
+		return 0
+	return int(rules.get("workshop_neighbor_bonus", 1))
+
+
+## Warum eine Herstellung nicht geht: "" (geht), "turn", "none", "done", "ware", "raw", "full".
+func craft_block(p: int, hi: int, s: int, ware: int) -> String:
+	if phase != Phase.MAIN or p != current:
+		return "turn"
+	var b = _workshop(p, hi, s)
+	if b == null or ware < 0 or ware >= RAW:
+		return "none"
+	if crafts_left(p, hi, s) <= 0:
+		return "done"
+	if not workshop_universal() and int(b.ware) != ware:
+		return "ware"
+	if players[p].stock[ware] < int(rules.get("workshop_in", 2)):
+		return "raw"
+	if players[p].stock[RAW + ware] >= int(rules.get("stock_limit", 12)):
+		return "full"
+	return ""
+
+
+func can_craft(p: int, hi: int, s: int, ware: int) -> bool:
+	return craft_block(p, hi, s, ware) == ""
+
+
+## Stellt in einer Werkstatt von Hand eine Ware her (keine Bauaktion). ware: 0 Bretter … 4 Quader.
+## Liefert den Beleg {player, hex, slot, ware, made, used, bonus, prev_ware} oder {} bei Misserfolg.
+func craft(p: int, hi: int, s: int, ware: int) -> Dictionary:
+	if not can_craft(p, hi, s, ware):
+		return {}
+	var b = slots[hi][s]
+	var need := int(rules.get("workshop_in", 2))
+	var bonus := craft_bonus(p, hi, s, ware)
+	players[p].stock[ware] -= need
+	var made := _add_stock(p, RAW + ware, int(rules.get("workshop_out", 1)) + bonus)
+	var rec := {"player": p, "hex": hi, "slot": s, "ware": ware, "made": made, "used": need,
+		"bonus": bonus, "prev_ware": int(b.ware)}
+	b["used"] = int(b.get("used", 0)) + 1
+	if bonus > 0:
+		b["bonus_used"] = true
+	b.ware = ware
+	event.emit("crafted", rec)
+	return rec
+
+
+## Nimmt eine Herstellung zurück (nur die jeweils letzte, solange die Waren noch im Lager liegen).
+func uncraft(rec: Dictionary) -> bool:
+	if rec.is_empty() or phase != Phase.MAIN or int(rec.player) != current:
+		return false
+	var p: int = rec.player
+	var b = _workshop(p, int(rec.hex), int(rec.slot))
+	if b == null or int(b.get("used", 0)) <= 0 or players[p].stock[RAW + int(rec.ware)] < int(rec.made):
+		return false
+	players[p].stock[RAW + int(rec.ware)] -= int(rec.made)
+	players[p].stock[int(rec.ware)] += int(rec.used)
+	b["used"] = int(b.used) - 1
+	if int(rec.bonus) > 0:
+		b["bonus_used"] = false
+	b.ware = int(rec.prev_ware)
+	event.emit("uncrafted", rec)
+	return true
+
+
+## Wie viele Herstellungen mit dem heutigen Lager noch möglich wären (für die Markierung am Knopf).
+func crafts_possible(p: int) -> int:
+	if phase != Phase.MAIN or p != current:
+		return 0
+	var need := int(rules.get("workshop_in", 2))
+	var limit := int(rules.get("stock_limit", 12))
+	var stock: Array = players[p].stock
+	var n := 0
+	if workshop_universal():
+		var pairs := 0
+		for r in RAW:
+			pairs += mini(stock[r] / need, maxi(0, limit - stock[RAW + r]))
+		return mini(pairs, crafts_free(p))
+	var left: Array = stock.slice(0, RAW)
+	for w in workshops_of(p):
+		var r: int = w.ware
+		var k := mini(int(w.left), mini(left[r] / need, maxi(0, limit - stock[RAW + r])))
+		left[r] -= k * need
+		n += k
+	return n
+
+
+func _reset_workshops(p: int) -> void:
+	for hi in slots.size():
+		for b in slots[hi]:
+			if b != null and b.owner == p and b.kind == "work":
+				b["used"] = 0
+				b["bonus_used"] = false
 
 
 # ---------------------------------------------------------------- Bauen
@@ -806,20 +923,25 @@ func build_prod(p: int, hi: int, s: int) -> bool:
 	return true
 
 
-## raw: Rohstoff, den die Werkstatt verarbeitet (0 Zimmerei … 4 Steinmetz).
-func can_build_workshop(p: int, hi: int, s: int, raw: int) -> bool:
-	if not _can_build(p) or hi < 0 or hi >= slots.size() or board.hex_res(hi) < 0 or raw < 0 or raw >= RAW:
+## raw: Ware, die die Werkstatt zuerst zeigt (0 Zimmerei … 4 Steinmetz). Stellt jede Werkstatt alles her
+## (workshop_universal), darf raw fehlen: dann zählt der Rohstoff des Feldes.
+func can_build_workshop(p: int, hi: int, s: int, raw := -1) -> bool:
+	if not _can_build(p) or hi < 0 or hi >= slots.size() or board.hex_res(hi) < 0 or raw >= RAW:
+		return false
+	if raw < 0 and not workshop_universal():
 		return false
 	if not has_access(p, hi) or not slot_allowed(p, hi, s) or slots[hi][s] != null:
 		return false
 	return can_afford(p, cost_of("workshop"))
 
 
-func build_workshop(p: int, hi: int, s: int, raw: int) -> bool:
+func build_workshop(p: int, hi: int, s: int, raw := -1) -> bool:
 	if not can_build_workshop(p, hi, s, raw):
 		return false
+	if raw < 0:
+		raw = board.hex_res(hi)
 	_pay(p, cost_of("workshop"))
-	slots[hi][s] = {"owner": p, "kind": "work", "level": 1, "ware": raw, "paused": false}
+	slots[hi][s] = {"owner": p, "kind": "work", "level": 1, "ware": raw, "paused": false, "used": 0, "bonus_used": false}
 	_built(p, "workshop", {"hex": hi, "slot": s, "ware": raw})
 	return true
 
@@ -846,15 +968,6 @@ func upgrade(p: int, hi: int, s: int) -> bool:
 	_pay(p, upgrade_cost(p, hi, s))
 	slots[hi][s].level += 1
 	_built(p, "upgrade", {"hex": hi, "slot": s, "level": slots[hi][s].level})
-	return true
-
-
-## Werkstatt anhalten oder weiterlaufen lassen (kostet keine Bauaktion).
-func set_paused(p: int, hi: int, s: int, paused: bool) -> bool:
-	var b = slots[hi][s]
-	if b == null or b.owner != p or b.kind != "work":
-		return false
-	b.paused = paused
 	return true
 
 
@@ -1251,8 +1364,12 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		for s in slots[hi].size():
 			var b = ss[hi][s] if s < ss[hi].size() else null
 			slots[hi][s] = null if b == null else {
-				"owner": int(b.owner), "kind": str(b.kind), "level": int(b.level), "ware": int(b.ware), "paused": bool(b.paused),
+				"owner": int(b.owner), "kind": str(b.kind), "level": int(b.level), "ware": int(b.ware), "paused": false,
 			}
+			if b != null and str(b.kind) == "work":
+				# Verbrauch im laufenden Zug; ältere Stände kennen ihn nicht und starten mit voller Kraft.
+				slots[hi][s]["used"] = int(b.get("used", 0))
+				slots[hi][s]["bonus_used"] = bool(b.get("bonus_used", false))
 	visible.clear()
 	for k in d.get("visible", []):
 		visible[int(k)] = true
