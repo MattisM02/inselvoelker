@@ -92,6 +92,7 @@ func _classic() -> void:
 	w._update()
 	await _shot("klassisch_3_antworten")
 	w._answers[3].counter = {"give": [1, 0, 1, 0, 0], "want": [0, 0, 0, 1, 0]}
+	w._open_counter(-1)
 	w._update()
 	await _shot("klassisch_4_gegenvorschlag")
 	_main.queue_free()
@@ -131,6 +132,7 @@ func _archipel() -> void:
 	w._update()
 	await _shot("archipel_3_antworten")
 	w._answers[2].counter = {"give": [2, 0, 1, 0, 0, 0, 0, 0, 0, 0], "want": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0]}
+	w._open_counter(-1)
 	w._update()
 	await _shot("archipel_4_gegenvorschlag")
 	# Fahrender Händler: Knopf mit Abzeichen, Fenster, ein Tausch verbraucht.

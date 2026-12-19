@@ -36,6 +36,8 @@ const WIDTH := 760.0
 const CELL_W := 65.0
 const TILE_H := 78.0
 const FOOT_H := 42.0
+## So lange nimmt X einen frisch erschienenen Gegenvorschlag nicht an (Tastendruck galt noch dem alten Bild).
+const FRESH_MS := 400
 const HINT := "Links/Rechts: Karte · Hoch/Runter: mehr, weniger"
 const HINT_ROWS := "Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe"
 
@@ -61,6 +63,12 @@ var _last := {}
 ## Wer das Angebot gerade prüft (Fenster nur Anzeige), -1 = niemand.
 var _waiting := -1
 var _msg := ""
+## Mitspieler, dessen Gegenvorschlag gerade auf dem Tisch liegt (-1 = mein eigenes Angebot). net zeigt ihn dann.
+var _shown := -1
+## Mein eigenes Angebot, solange ein Gegenvorschlag auf dem Tisch liegt.
+var _mine: Array = []
+## Bis dahin (ms) nimmt X nichts an: Der Gegenvorschlag kam gerade erst.
+var _fresh_until := 0
 
 var _give_cards: Array = []
 var _want_cards: Array = []
@@ -90,6 +98,10 @@ class Card extends Control:
 	var rate := 0
 	var before := 0
 	var after := 0
+	## Gegenvorschlag auf dem Tisch: NONE = eigenes Angebot, sonst unbeteiligt, wie bei mir, anders als bei mir.
+	var mark := NONE
+
+	enum {NONE, OUT, SAME, CHANGED}
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -104,35 +116,41 @@ class Card extends Control:
 
 	func on_minus(pos: Vector2) -> bool:
 		var local := get_global_transform_with_canvas().affine_inverse() * pos
-		return count > 0 and local.distance_to(minus_center()) <= 14.0
+		return count > 0 and mark == NONE and local.distance_to(minus_center()) <= 14.0
 
 	func _draw() -> void:
 		var rect := card_rect()
 		draw_style_box(_box(Color(0, 0, 0, 0.3), Color(0, 0, 0, 0), 0), Rect2(rect.position + Vector2(1, 3 if count == 0 else 6), rect.size))
-		if focused:
+		if mark == CHANGED:
+			rect = rect.grow(2)
+		if focused or mark == CHANGED:
 			var glow := _box(Color(UITheme.GOLD, 0.45), Color(0, 0, 0, 0), 0)
 			glow.shadow_color = Color(UITheme.GOLD, 0.45)
-			glow.shadow_size = 6
+			glow.shadow_size = 9 if mark == CHANGED else 6
 			draw_style_box(glow, rect.grow(3))
-		var tint := Color(0.5, 0.47, 0.44, 0.55) if locked and count == 0 else Color.WHITE
+		var tint := Color(0.5, 0.47, 0.44, 0.55) if (locked and count == 0) or mark == OUT else Color.WHITE
 		if good < ROW:
 			draw_texture_rect(GameCard.res_texture(good), rect, false, tint)
 		else:
 			GameCard.draw_ware(self, rect, good, str(panel._names[good]), tint)
 		if focused:
 			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.LANTERN, 3), rect.grow(3))
-		elif count > 0:
+		elif mark == CHANGED:
+			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.GOLD, 4), rect.grow(1))
+		elif count > 0 and mark != SAME:
 			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.GOLD, 2), rect.grow(1))
 		if rate > 0:
 			_tag("%d:1" % rate, Vector2(rect.get_center().x, rect.position.y + 9), 14, UITheme.PARCHMENT if not locked else UITheme.PARCHMENT_DIM)
 		if count > 0:
 			_disc(rect.position + Vector2(rect.size.x * 0.5, rect.size.y - 9), 14.0, UITheme.PARCHMENT, UITheme.GOLD, str(count), 20, UITheme.INK)
+		if count > 0 and mark == NONE:
 			_disc(minus_center(), 10.0, UITheme.WOOD, UITheme.BRASS_LIGHT, "−", 18, UITheme.PARCHMENT)
 		# Eigene Hand: vorher und nachher.
-		var text := str(before) if after == before else "%d → %d" % [before, after]
-		var font := UITheme.font_bold() if after != before else UITheme.font_body()
+		var moved := after != before and mark != OUT
+		var text := "%d → %d" % [before, after] if moved else str(before)
+		var font := UITheme.font_bold() if moved else UITheme.font_body()
 		draw_string(font, Vector2(0, size.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, UITheme.fs(16),
-			UITheme.PARCHMENT if after != before else (UITheme.PARCHMENT_DIM if before > 0 else Color(UITheme.PARCHMENT_DIM, 0.5)))
+			UITheme.PARCHMENT if moved else (UITheme.PARCHMENT_DIM if before > 0 else Color(UITheme.PARCHMENT_DIM, 0.5)))
 
 	func _box(fill: Color, border: Color, bw: int) -> StyleBoxFlat:
 		var b := StyleBoxFlat.new()
@@ -192,6 +210,7 @@ func setup(hand: Array, partners: Array, state: Dictionary, opts := {}) -> void:
 		net.append(clampi(int(old[g]), -int(hand[g]), int(cap[g])) if g < old.size() else 0)
 	if _is_shop(target):
 		_to_shop()
+	_open_counter(int(state.get("shown", -1)))
 	_build()
 	_update()
 
@@ -206,7 +225,7 @@ func want() -> Array:
 
 ## Was das Fenster beim nächsten Öffnen wieder zeigen soll.
 func state() -> Dictionary:
-	return {"net": net.duplicate(), "target": target, "index": index, "answers": _answers, "last": _last}
+	return {"net": (net if _shown < 0 else _mine).duplicate(), "target": target, "index": index, "answers": _answers, "last": _last, "shown": _shown}
 
 
 ## Auswählbare Partner von links nach rechts.
@@ -422,6 +441,7 @@ func _update() -> void:
 	var gv := give()
 	var wt := want()
 	var cap := _cap(target)
+	var asked: Dictionary = _answers.get(_shown, {})
 	for c in _give_cards + _want_cards:
 		var g: int = c.good
 		var rate := int(_shop(target).rates[g]) if _is_shop(target) else 0
@@ -431,6 +451,9 @@ func _update() -> void:
 		c.locked = int(cap[g]) <= 0 if c.incoming else (int(_hand[g]) < rate or rate == 0 if _is_shop(target) else int(_hand[g]) <= 0)
 		c.before = int(_hand[g])
 		c.after = int(_hand[g]) + net[g]
+		c.mark = Card.NONE
+		if _shown >= 0:
+			c.mark = Card.OUT if c.count == 0 else Card.SAME if c.count == int((asked.want if c.incoming else asked.give)[g]) else Card.CHANGED
 		c.queue_redraw()
 	var gn := _sum(gv)
 	var wn := _sum(wt)
@@ -442,6 +465,11 @@ func _update() -> void:
 			sb.bg_color = TraderSign.CLOTH if on else TraderSign.CLOTH_DARK
 			sb.border_color = TraderSign.CREAM if on else TraderSign.ORANGE
 			sb.set_border_width_all(3 if on else 2)
+		# Gegenvorschlag auf dem Tisch: sein Absender in Volksfarbe, wer keinen gemacht hat, tritt zurück.
+		if on and _shown >= 0:
+			sb.border_color = _partner(_shown).color
+			sb.set_border_width_all(4)
+		t.modulate.a = 1.0 if _shown < 0 or on or has_counter(t.id) else 0.45
 		sb.content_margin_left = 6
 		sb.content_margin_right = 4
 		sb.content_margin_top = 3
@@ -529,15 +557,11 @@ func _status(id: int) -> String:
 
 ## Zeile unter dem Tisch: Meldung, Antwort, Hindernis oder was gleich passiert; ohne Auswahl leer.
 func _show_info() -> void:
-	var why := block_reason()
+	var why := block_reason() if _shown < 0 else ""
 	var text := _msg
 	if text == "" and _waiting >= 0:
 		text = "%s prüft dein Angebot." % _partner(_waiting).name
-	if text == "":
-		var c := counter()
-		if not c.is_empty():
-			text = "%s schlägt vor: Du gibst %s und bekommst %s." % [_partner(int(c.to)).name, _describe(c.give), _describe(c.want)]
-	if text == "":
+	if text == "" and _shown < 0:
 		for id in _asked():
 			if _declined(id) and str(_answers[id].reason) != "":
 				text = "%s %s." % [tr(str(_partner(id).name)), tr(str(_answers[id].reason))]
@@ -609,7 +633,7 @@ func recipients() -> Array:
 
 ## Gilt das Angebot, sodass A es abschickt?
 func can_offer() -> bool:
-	return _sum(want()) > 0 and block_reason() == ""
+	return _shown < 0 and _sum(want()) > 0 and block_reason() == ""
 
 
 ## Hindernis für A ("" = keines; ob schon etwas gewählt ist, sagt can_offer).
@@ -632,16 +656,58 @@ func block_reason() -> String:
 	return ""
 
 
-## Angezeigter Gegenvorschlag {to, give, want}: bei „An alle“ der billigste. {} = keiner.
+## Gegenvorschlag, der auf dem Tisch liegt: {to, give, want}. {} = mein eigenes Angebot liegt da.
 func counter() -> Dictionary:
-	var best := {}
+	if _shown < 0:
+		return {}
+	var c: Dictionary = _answers[_shown].counter
+	return {"to": _shown, "give": c.give, "want": c.want}
+
+
+func has_counter(id: int) -> bool:
+	return _waiting < 0 and not _answers.get(id, {}).get("counter", {}).is_empty()
+
+
+## Beim Öffnen: ein neuer Gegenvorschlag kommt von selbst auf den Tisch (mehrere: der billigste), sonst der von vorhin.
+func _open_counter(before: int) -> void:
 	if _waiting >= 0:
-		return best
-	for id in _asked():
-		var c: Dictionary = _answers.get(id, {}).get("counter", {})
-		if not c.is_empty() and (best.is_empty() or _sum(c.give) - _sum(c.want) < _sum(best.give) - _sum(best.want)):
-			best = {"to": id, "give": c.give, "want": c.want}
-	return best
+		return
+	var best := -1
+	for id in _answers:
+		if not has_counter(id) or _answers[id].get("seen", false):
+			continue
+		_answers[id]["seen"] = true
+		if best < 0 or _extra(id) < _extra(best):
+			best = id
+	if best >= 0:
+		_show_counter(best)
+		_fresh_until = Time.get_ticks_msec() + FRESH_MS
+	elif has_counter(before):
+		_show_counter(before)
+
+
+## Was der Gegenvorschlag mich unterm Strich kostet.
+func _extra(id: int) -> int:
+	var c: Dictionary = _answers[id].counter
+	return _sum(c.give) - _sum(c.want)
+
+
+## Legt den Gegenvorschlag von id auf den Tisch, Cursor auf der ersten geänderten Karte.
+func _show_counter(id: int) -> void:
+	if _shown < 0:
+		_mine = net.duplicate()
+	_shown = id
+	target = id
+	var a: Dictionary = _answers[id]
+	var first := -1
+	for g in net.size():
+		net[g] = int(a.counter.want[g]) - int(a.counter.give[g])
+		for side in [["give", false], ["want", true]]:
+			var n := int(a.counter[side[0]][g])
+			if n > 0 and n != int(a[side[0]][g]) and first < 0:
+				first = _index_of(g, side[1])
+	if first >= 0:
+		index = first
 
 
 # --- Bank und Händler -----------------------------------------------------------
@@ -740,14 +806,17 @@ func handle(cmd: StringName) -> void:
 		&"x":
 			var c := counter()
 			if not c.is_empty():
+				if Time.get_ticks_msec() < _fresh_until:
+					return
 				counter_taken.emit(c.to, c.give, c.want)
 				return
 			if has_x():
+				_shown = -1
 				net = _last_net()
 				target = int(_last.target)
 				_tick()
 		&"accept":
-			_msg = block_reason()
+			_msg = block_reason() if _shown < 0 else ""
 			if can_offer():
 				_last = {"net": net.duplicate(), "target": target}
 				if _is_shop(target):
@@ -770,8 +839,14 @@ func _tick() -> void:
 
 
 func _pick(id: int) -> void:
+	if has_counter(id):
+		_show_counter(id)
+		return
 	if id == target:
 		return
+	if _shown >= 0:
+		net = _mine.duplicate()
+		_shown = -1
 	target = id
 	if _is_shop(target):
 		_to_shop()
@@ -819,6 +894,8 @@ func _change(d: int) -> void:
 	elif not incoming and n > int(_hand[g]):
 		_msg = ("Mehr %s hast du nicht." if int(_hand[g]) > 0 else "Du hast kein %s.") % _names[g]
 	elif d > 0 or net[g] * side > 0:
+		# Ab hier ist es wieder mein Angebot, ausgehend vom Angezeigten.
+		_shown = -1
 		net[g] = n * side
 
 
