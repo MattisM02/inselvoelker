@@ -644,14 +644,15 @@ func _run() -> void:
 		_test_bar(s)
 	# Anleitung öffnen und schließen.
 	if s.mode == "main":
-		s._open_help(s.show_main)
-		ok(s.mode == "help" and s.hud.help_open(), "Anleitung offen")
-		_press(&"accept")
-		ok(s.mode == "main" and not s.hud.help_open(), "Anleitung zu, zurück im Hauptzug")
-		for i in 2:
-			InputRouter.pressed.emit(InputRouter.KEYBOARD, &"info")
-			ok(s.hud.help_open() == (i == 0), "F1 öffnet und schließt die Anleitung (%d)" % i)
-		ok(s.mode == "main" and s.bar.visible, "Nach F1 steht die Leiste noch da")
+		ok(not s._main_actions().any(func(i): return i.id == "help"), "Kein Anleitung-Knopf in der Aktionsleiste")
+		s._on_pressed(InputRouter.KEYBOARD, &"info")
+		ok(s.mode == "help" and s.hud.help_open(), "F1 öffnet die Anleitung")
+		s._on_pressed(InputRouter.KEYBOARD, &"info")
+		ok(s.mode == "main" and not s.hud.help_open(), "F1 schließt sie wieder, zurück im Hauptzug")
+		s._on_pressed(InputRouter.KEYBOARD, &"info")
+		_press(&"back")
+		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
+		ok(s.bar.visible, "Nach der Anleitung steht die Leiste noch da")
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")

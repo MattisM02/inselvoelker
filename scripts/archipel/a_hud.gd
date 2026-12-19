@@ -512,7 +512,15 @@ func set_info(text: String) -> void:
 	_info.text = text
 
 
-func set_hints(kind: String, base: String) -> void:
+## Tastenhinweis „F1 / Y: Anleitung“ (die Anleitung ist nur ein Hotkey, kein Knopf).
+static func help_hint(kind: String) -> String:
+	return ("F1" if kind == "keyboard" else "Y") + ": " + TranslationServer.translate("Anleitung")
+
+
+## help: im eigenen Zug mit dem Eintrag für die Anleitung.
+func set_hints(kind: String, base: String, help := false) -> void:
+	if help and base != "":
+		base = tr(base) + " · " + help_hint(kind)
 	if kind == _hint_kind and base == _hint_text:
 		return
 	_hint_kind = kind

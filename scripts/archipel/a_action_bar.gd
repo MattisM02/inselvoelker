@@ -8,6 +8,7 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
@@ -25,6 +26,8 @@ const TILES: Dictionary = {
 }
 ## Schild über der Leiste: links die Bauaktionen, daneben Name und Grund der gewählten Kachel.
 const PLATE := Rect2(390, 560, 500, 30)
+## Tastenhinweis zur Anleitung, rechts neben dem Schild.
+const HELP := Rect2(1060, 560, 204, 30)
 const MISSING := Color("#b8402f")
 
 ## Einträge: [{id, text, picture oder icon, cost (10 Zahlen), have, reason, enabled, badge, badge_kind}];
@@ -38,6 +41,7 @@ var _o := Vector2.ZERO
 var _deny := 0.0
 var _press := 0.0
 var _glyph: Control
+var _help: Control
 var _kind := ""
 static var _cache := {}
 
@@ -91,8 +95,13 @@ func open(list: Array, start: String, marks: Array, kind: String) -> void:
 		_kind = kind
 		if _glyph != null:
 			_glyph.queue_free()
+			_help.queue_free()
 		_glyph = ButtonGlyph.make(kind, &"accept", 22.0)
 		add_child(_glyph)
+		_help = KeyHints.make(kind, AHud.help_hint(kind), 24.0, 16)
+		_help.alignment = BoxContainer.ALIGNMENT_END
+		_help.size = HELP.size
+		add_child(_help)
 	visible = true
 	_place()
 	queue_redraw()
@@ -200,6 +209,7 @@ func _draw() -> void:
 	if not visible:
 		return
 	_place()
+	_help.position = _o + HELP.position
 	var box := Rect2(_o + BAR.position, BAR.size)
 	draw_style_box(UITheme.wood_panel(UITheme.BRASS), box)
 	for i in items.size():

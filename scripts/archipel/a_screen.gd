@@ -645,7 +645,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	_pick_back = on_back
 	_nav.reset()
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause")
+	hud.set_hints(_kind(), "A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom" if on_back.is_valid() else "A: wählen · LB/RB: Zoom · +: Pause", true)
 	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
 	var marks: Array = []
 	for id in info:
@@ -766,7 +766,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	view.set_targets("", [], Color.WHITE)
 	bar.close()
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück")
+	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück", true)
 	_enter_field(hi)
 	extras.show_pads(hi, game.current)
 	_slot_update()
