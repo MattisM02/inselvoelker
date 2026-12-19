@@ -1,6 +1,5 @@
 extends PanelContainer
-## Tafel in der Online-Lobby: beim Host der Einladungscode und ob Mitspieler über das Internet hereinkommen
-## (sonst, was zu tun ist); beim Gast nur „Verbunden“. Feste Größe: nichts in der Lobby verschiebt sich.
+## Tafel in der Online-Lobby: beim Host der kurze Einladungscode und ob er schon über das Internet gilt; beim Gast nur „Verbunden“. Feste Größe: nichts in der Lobby verschiebt sich.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
@@ -59,13 +58,16 @@ func refresh() -> void:
 	if code != _copied and code != "" and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) and DisplayServer.get_name() != "headless":
 		_copied = code
 		DisplayServer.clipboard_set(code)
-	var lan: String = session.code_lan()
-	match session.reach:
-		OnlineSession.Reach.TRYING:
-			_info.text = "Kopiert. Gilt im selben WLAN – die Freigabe für das Internet wird gerade versucht …"
-		OnlineSession.Reach.OPEN:
-			_info.text = "Kopiert. Gilt über das Internet. Für Mitspieler im selben WLAN: %s" % lan
-		OnlineSession.Reach.MANUAL:
-			_info.text = "Internet: erst im Router Port %d (UDP) an %s weiterleiten. Im selben WLAN: %s" % [session.port, session.lan_ip, lan]
-		_:
-			_info.text = "Kopiert. Gilt im selben WLAN. Für das Internet: im Router Port %d (UDP) an %s weiterleiten, dann neu hosten." % [session.port, session.lan_ip]
+	# Eine Zeile, die sagt, wo der Code gerade gilt. Der Ersatzcode steht nur da, wenn der Treffpunkt ausfällt.
+	if session.meet_failed():
+		var spare: String = session.code_public() if session.reach == OnlineSession.Reach.OPEN else ""
+		if spare != "":
+			_info.text = "Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s" % spare
+		else:
+			_info.text = "Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar."
+	elif not OnlineSession.internet_enabled:
+		_info.text = "Kopiert. Gilt im selben WLAN."
+	elif session.meet_online():
+		_info.text = "Kopiert. Gib den Code deinen Mitspielern – mehr ist nicht nötig."
+	else:
+		_info.text = "Kopiert. Der Code wird gerade freigeschaltet …"

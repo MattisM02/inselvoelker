@@ -772,6 +772,21 @@ func _run() -> void:
 		for k in 4:
 			s.merchant._process(2.0)
 		ok(s.merchant.player == -1 and s.merchant._ship == null, "Händler ist weg")
+		# Gemeinsame Bausteine des klassischen Spiels: Tafeln, Protokoll, Band, Verlauf.
+		var base = s.hud.base
+		ok(base._players_row.get_child_count() == 4 and base._ware_strips.size() == 4, "Vier Spielertafeln mit Rohstoff- und Warenspalte")
+		ok(base.find_child("VpPlaque", true, false) != null, "Monument-Stufen stehen auf der Stern-Plakette")
+		s._on_event("built", {"player": me, "what": "road"})
+		s._on_event("storm_moved", {"player": me, "from": 0, "to": 1})
+		ok(str(base.history[-2].text).contains(tr("einen Weg")) and str(base.history[-1].text).contains(s.player_name(me)) and str(base.history[-1].kind) == "storm_moved", "Ereignisse stehen im Protokoll")
+		s.hud.toast("Probe")
+		ok(base._toast.text == "Probe" and base._toast.playing(), "Meldung als Stoffband")
+		base.banner("Sturm! Eine 7", "", Color.GRAY, "sturm")
+		ok(base.banner_title() == "Sturm! Eine 7", "Großes Ereignis-Band")
+		_press(&"history")
+		ok(base.is_history_open(), "Verlauf offen")
+		_press(&"back")
+		ok(not base.is_history_open() and not s.is_paused() and s.mode == "main", "B schließt nur den Verlauf")
 		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
 		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		for k in range(1, 4):
@@ -838,6 +853,26 @@ func _run() -> void:
 		_press(&"back")
 		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
 		ok(s.bar.visible, "Nach der Anleitung steht die Leiste noch da")
+	# Ertragsschilder: wirkliche Mengen, bleiben über den Zugwechsel hinaus lesbar, in der Pause ruht die Zeit.
+	s.bot_delay = 1.0
+	s.hud.gains.dismiss()
+	s._on_event("yield", {"sum": 5, "gains": [
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true},
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 2, "kept": 2, "depot": false},
+		{"player": 1, "hex": -1, "slot": 0, "good": 2, "n": 1, "kept": 0, "depot": true}]})
+	var signs: Array = s.hud.gains.signs
+	ok(signs.size() == 1 and int(signs[0].counts[1]) == 3, "Schild zeigt genau, was ins Lager kam")
+	var read: float = s.game.cfg.display.read_seconds
+	ok(read >= 2.5, "Mindestens 2,5 s Lesezeit")
+	s._refresh()
+	s.hud.tick_gains(read - 0.1, 0.3)
+	ok(signs.size() == 1 and signs[0].modulate.a == 1.0, "Schild bis zum Ende der Lesezeit voll deckend")
+	s.hud.tick_gains(0.5, 0.3)
+	ok(signs.is_empty(), "Danach weg")
+	s._on_event("fleiss", {"player": 0, "good": 4})
+	ok(signs.size() == 1 and int(signs[0].counts[4]) == 1, "Rohstoff aus Fleiß wird gezeigt")
+	ok(s.hud.gains.dismiss(), "Von Hand wegnehmen")
+	s.bot_delay = 0.0
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")

@@ -12,6 +12,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
+const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
 
 ## Linker Rand, den die Karte frei lässt (Spielertafeln, Rohstoffe, Waren).
@@ -24,13 +25,12 @@ var names: Array = []
 ## Gemeinsame Bausteine des klassischen HUD (Spielertafeln, Rohstoffspalten).
 var base: ABaseHud
 var _info: Label
-var _toast: PanelContainer
-var _toast_label: Label
-var _toast_left := 0.0
 var _hint_box: Control
 var _hint_text := ""
 var _hint_kind := ""
 var _floats: Control
+## Ertragsschilder neben den Spielertafeln: bleiben nach dem Wurf lesbar stehen, während das Spiel weiterläuft.
+var gains: GainShelf
 var _help: PanelContainer
 var _bar: Control
 ## „Bewegung reduzieren“: keine fliegenden Karten.
@@ -130,20 +130,6 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	base.theme = theme
 	add_child(base)
 	base.prewarm(vm)
-	# Meldung (fester Platz, wird nur ein- und ausgeblendet).
-	_toast = PanelContainer.new()
-	_toast.add_theme_stylebox_override("panel", UITheme.ribbon_box())
-	_place(_toast, 0.5, 0.0, Rect2(-310, 54, 620, 40))
-	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast.modulate.a = 0.0
-	add_child(_toast)
-	# Dunkle Schrift auf hellem Band, ohne den hellen Schatten des Themas.
-	_toast_label = UITheme.label("", "body", UITheme.INK)
-	_toast_label.add_theme_font_override("font", UITheme.font_bold())
-	_toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.clip_text = true
-	_toast.add_child(UITheme.fixed_slot(_toast_label, 26))
 	# Unten: Infozeile und Tastenhinweise. Die Aktionen des Zugs stehen in a_action_bar.gd.
 	var bar := VBoxContainer.new()
 	_place(bar, 0.5, 1.0, Rect2(-372, -70, 996, 62))
@@ -180,6 +166,8 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	_floats.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_floats)
+	gains = GainShelf.new()
+	add_child(gains)
 	refresh()
 
 
@@ -196,29 +184,32 @@ static func _place(c: Control, ax: float, ay: float, rect: Rect2) -> void:
 	c.custom_minimum_size = rect.size
 
 
-func _process(delta: float) -> void:
-	if _toast_left > 0.0:
-		_toast_left -= delta
-		_toast.modulate.a = clampf(_toast_left / 0.3, 0.0, 1.0)
-
-
 func refresh() -> void:
 	base.update_players(_vm)
 
 
 func toast(text: String, seconds := 2.6) -> void:
-	_toast_label.text = text
-	# Unter dem Band des Händlers, solange es steht.
-	var top := float(TOP) + (74.0 if is_instance_valid(_trader) and not _trader.is_queued_for_deletion() else 0.0)
-	_toast.offset_bottom += top - _toast.offset_top
-	_toast.offset_top = top
-	_toast_left = seconds
-	_toast.modulate.a = 1.0
+	base.toast(text, seconds, true)
 
 
 ## Mitte der Spielertafel (Ziel für Ertrags-Marken).
 func panel_center(p: int) -> Vector2:
 	return base.player_rect(p).get_center()
+
+
+## Schild „+N Gut“ neben der Tafel von Spieler p, ruhig und voll lesbar für `read` Sekunden.
+func show_gain(p: int, amounts: Array, read: float) -> void:
+	var s = gains.open(p, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
+	for i in amounts.size():
+		s.set_count(i, int(amounts[i]))
+	gains.rest(s, read)
+
+
+## Immer über Fenstern, Angebot und Bändern; die Zeit ruht in der Pause.
+func tick_gains(delta: float, fade: float) -> void:
+	if gains.get_index() != get_child_count() - 1:
+		gains.move_to_front()
+	gains.tick(delta, fade, reduced)
 
 
 ## Kleine Marke „+n Gut“ an einer Bildstelle, die zur Spielertafel fliegt und verblasst.
@@ -272,8 +263,6 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	_trader.offset_right = 0
 	_trader.offset_top = TOP
 	_trader.offset_bottom = TOP
-	_toast.modulate.a = 0.0
-	_toast_left = 0.0
 	var band := _trader
 	var tw := band.create_tween()
 	tw.set_speed_scale(Tempo.text_rate())
@@ -429,7 +418,7 @@ func help_open() -> bool:
 ## under_toast: auch die Meldung oben bleibt darüber.
 func add_under_bar(c: Control, under_toast := false) -> void:
 	add_child(c)
-	move_child(c, _toast.get_index() if under_toast else _bar.get_index())
+	move_child(c, base.get_index() + 1 if under_toast else _bar.get_index())
 
 
 func set_info(text: String) -> void:

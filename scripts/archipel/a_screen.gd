@@ -23,6 +23,9 @@ const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const ALog = preload("res://scripts/archipel/a_log.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
+const Fx = preload("res://scripts/view/fx.gd")
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
@@ -52,11 +55,6 @@ const HELP_LINES: Array = [
 	"Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
 ]
-const BUILT_NAMES := {
-	"road": "einen Weg", "village": "ein Dorf", "prod": "ein Ertragsgebäude", "workshop": "eine Werkstatt",
-	"upgrade": "einen Ausbau", "harbor": "einen Hafen", "ship": "ein Schiff", "cross": "ein Dorf in der Ferne",
-	"post": "einen Handelsposten", "monument": "eine Stufe des Monuments",
-}
 
 var settings := {}
 var settings_path := ""
@@ -77,6 +75,7 @@ var bot_delay := -1.0
 var pause_menu: PauseMenu
 var _pause_layer: CanvasLayer
 var _pause_device := 0
+var _history_device := -1000
 var _canvas: CanvasLayer
 var _token := 0
 var _pending := Callable()
@@ -187,7 +186,9 @@ func _begin() -> void:
 	view.fit_margins = [AHud.LEFT_UI, 56, 12, 130]
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
 	add_child(view)
-	view.dice_rest = Vector2(get_viewport().get_visible_rect().size.x - 150.0, 150.0)
+	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.
+	view.fit_blocks = [Hud.BOARD_BLOCKS[0]]
+	view.dice_rest = Hud.DICE_REST
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
 	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
@@ -219,6 +220,7 @@ func _begin() -> void:
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
+	hud.base.add_log(tr("Zug %d: %s") % [game.turn, player_name(game.current)], game.current, game.turn, "turn")
 	builder = ABuild.new(self)
 	bar = AActionBar.new()
 	hud.add_under_bar(bar)
@@ -820,6 +822,8 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if hud != null and game != null and not is_paused():
+		hud.tick_gains(delta, float(game.cfg.get("display", {}).get("read_fade", 0.3)))
 	if extras != null:
 		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
 		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
@@ -865,13 +869,22 @@ func port_text() -> String:
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
 
 func _on_event(kind: String, d: Dictionary) -> void:
+	var entry := ALog.line(game, kind, d, player_name, self)
+	if not entry.is_empty():
+		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
 	match kind:
 		"yield":
 			_show_yield(d)
+		"fleiss":
+			# Wer oft leer ausging, bekommt zum Wurf einen Rohstoff.
+			var one := AGame.empty()
+			one[int(d.good)] = 1
+			_show_gain(int(d.player), one)
 		"storm_pending":
 			Audio.play_storm_sting()
+			if not instant():
+				hud.base.banner("Sturm! Eine 7", "", Fx.STORM_CLOTH, "sturm", -1, Fx.BANNER_HOLD, 0.24)
 		"storm_moved":
-			hud.toast(tr("Der Sturm zieht zum Marktplatz.") if int(d.player) < 0 else tr("%s versetzt den Sturm.") % player_name(int(d.player)))
 			Audio.play("storm")
 		"merchant":
 			merchant.sync()
@@ -881,7 +894,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
 		"provisioned":
-			hud.toast(tr("%s: Proviant bringt %d Rohstoffe.") % [player_name(int(d.player)), int(d.total)])
 			Audio.play("bonus")
 		"bank_trade":
 			Audio.play_trade()
@@ -889,7 +901,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"player_trade":
 			Audio.play_trade()
 			hud.fly_trade(int(d.player), int(d.other), _units(d.give), _units(d.get))
-			hud.toast(tr("%s tauscht mit %s.") % [player_name(int(d.player)), player_name(int(d.other))])
 		"built":
 			_show_built(d)
 		"crafted":
@@ -899,7 +910,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.toast(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [player_name(int(d.player)), port_text()])
 				Audio.play("bonus")
 			elif not (d.get("islands", []) as Array).is_empty():
-				hud.toast(tr("%s entdeckt neues Land!") % player_name(int(d.player)))
 				Audio.play("bonus")
 		"game_over":
 			if int(d.winner) >= 0:
@@ -915,6 +925,11 @@ func _units(amounts: Array) -> Array:
 	return out
 
 
+func _show_gain(p: int, amounts: Array) -> void:
+	if not instant():
+		hud.show_gain(p, amounts, float(game.cfg.get("display", {}).get("read_seconds", 3.0)) * Tempo.read_scale())
+
+
 func _show_yield(d: Dictionary) -> void:
 	var gains: Array = d.get("gains", [])
 	var sum := int(d.get("sum", 0))
@@ -924,10 +939,19 @@ func _show_yield(d: Dictionary) -> void:
 	hud.set_info(tr("Gewürfelt: %d – Ertrag!") % sum)
 	if instant():
 		return
+	# Je Spieler die Summe dessen, was wirklich ins Lager kam: bleibt neben seiner Tafel stehen.
+	var sums := {}
+	for g in gains:
+		var p := int(g.player)
+		if not sums.has(p):
+			sums[p] = AGame.empty()
+		sums[p][int(g.good)] += int(g.get("kept", g.get("n", 0)))
+	for p in sums:
+		_show_gain(p, sums[p])
 	var shown := 0
 	for g in gains:
 		var hi := int(g.get("hex", -1))
-		var n := int(g.get("kept", g.get("n", 0))) + int(g.get("depot", 0))
+		var n := int(g.get("kept", g.get("n", 0)))
 		if hi < 0 or n <= 0 or not game.visible.has(hi):
 			continue
 		var s := int(g.get("slot", AGame.CENTER_SLOT))
@@ -946,7 +970,6 @@ func _show_crafted(d: Dictionary) -> void:
 	var good := AGame.RAW + int(d.ware)
 	if game.visible.has(int(d.hex)):
 		hud.pop(_world_px(extras.slot_pos(int(d.hex), int(d.slot)) + Vector3(0, 0.3, 0)), good, int(d.made), p)
-	hud.toast(tr("%s stellt %d %s her.") % [player_name(p), int(d.made), tr(AGame.NAMES[good])], 1.4)
 	Audio.play(["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"][int(d.ware)], -4.0)
 
 
@@ -960,10 +983,9 @@ func _show_built(d: Dictionary) -> void:
 			Audio.play("vp")
 		_:
 			Audio.play("build_settlement")
-	if what == "monument":
-		hud.toast(tr("%s vollendet Stufe %d: %s!") % [player_name(p), int(d.get("stage", 1)), tr(game.monument_name(p))], 3.2)
-	elif is_bot(p) and BUILT_NAMES.has(what):
-		hud.toast(tr("%s baut %s.") % [player_name(p), tr(BUILT_NAMES[what])], 1.8)
+	if what == "monument" and not instant():
+		# Großes Band wie bei „Längster Handelsweg“: Wappen, Name des Monuments, darunter der Spieler.
+		hud.base.banner(tr(game.monument_name(p)), player_name(p), color_of(p), "", p)
 
 
 # ---------------------------------------------------------------- Spielende
@@ -1069,7 +1091,6 @@ func open_pause(device: int) -> void:
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
-	pause_menu.show_history = false
 	var rules: Array = []
 	for line in HELP_LINES:
 		rules.append(tr(line))
@@ -1079,6 +1100,10 @@ func open_pause(device: int) -> void:
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
+	pause_menu.history_requested.connect(func():
+		var dev := _pause_device
+		close_pause()
+		toggle_history(dev))
 	pause_menu.options_changed.connect(func(v: Dictionary):
 		settings = v
 		extras.reduced = bool(v.get("reduce_motion", false))
@@ -1110,6 +1135,30 @@ func close_pause() -> void:
 		_after(0.2, fn)
 
 
+## Verlauf öffnen/schließen (Taste V, Klick aufs Protokoll, Pausemenü „Verlauf“) – wie game_screen.toggle_history.
+func toggle_history(device: int) -> void:
+	if hud == null:
+		return
+	if hud.base.is_history_open():
+		close_history()
+		return
+	_history_device = device
+	hud.base.open_history(InputRouter.device_kind(device))
+
+
+func close_history() -> void:
+	if hud != null:
+		hud.base.close_history()
+	_history_device = -1000
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and game != null and not is_paused():
+		toggle_history(InputRouter.KEYBOARD)
+		Audio.play("ui_confirm")
+		get_viewport().set_input_as_handled()
+
+
 # ---------------------------------------------------------------- Eingabe
 
 func _on_pressed(device: int, cmd: StringName) -> void:
@@ -1119,8 +1168,23 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
+	if hud.base.is_history_open():
+		# Verlauf offen: blättern oder schließen, sonst nichts (wie im klassischen Spiel).
+		if device == _history_device or cmd == &"history":
+			match cmd:
+				&"up", &"down":
+					hud.base.scroll_history(-1 if cmd == &"up" else 1)
+				&"back", &"accept", &"start", &"history":
+					close_history()
+		return
+	if cmd == &"history":
+		toggle_history(device)
+		return
 	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft", "sea"].has(mode)):
 		open_pause(device)
+		return
+	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
+	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.
@@ -1232,6 +1296,9 @@ func _on_pointer(pos: Vector2) -> void:
 		if cmd != &"":
 			InputRouter.claim_pointer(cmd)
 		return
+	if hud.base.is_history_open() or hud.base.log_rect().has_point(pos):
+		InputRouter.claim_pointer(&"history")
+		return
 	match mode:
 		"trade":
 			if _owns(InputRouter.KEYBOARD) and trade.panel != null:
@@ -1312,6 +1379,9 @@ func _on_pointer(pos: Vector2) -> void:
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
+	if hud != null and hud.base.is_history_open():
+		hud.base.scroll_history(step)
+		return
 	if view != null and not is_paused() and mode != "sea":
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
