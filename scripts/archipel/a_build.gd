@@ -207,6 +207,31 @@ func items() -> Array:
 	return out
 
 
+## Warum es für diesen Eintrag keinen Platz gibt: [Kurzgrund, ganzer Satz mit dem nächsten Schritt].
+func no_spot_reason(id: String) -> Array:
+	var g: AGame = s.game
+	var p := _p()
+	match id:
+		"prod", "work":
+			return ["kein Feld frei", "Kein Feld mit freiem Bauplatz in Reichweite. Baue ein Dorf oder einen Weg näher an ein Feld."]
+		"upgrade":
+			return ["nichts auszubauen", "Kein Gebäude lässt sich weiter ausbauen. Baue zuerst ein Gebäude."]
+		"road":
+			return ["kein Wegstück frei", "Neben deinen Dörfern und Wegen ist keine Kante frei."]
+		"village":
+			return ["erst Weg bauen", "Ein Dorf braucht eine freie Ecke an deinem eigenen Weg mit Abstand zu anderen Dörfern. Baue zuerst einen Weg."]
+		"harbor":
+			for vi in g.villages_of(p):
+				if g.board.vertices[vi].coastal:
+					return ["schon ein Hafen", "Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen haben."]
+			return ["kein Küstendorf", "Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser."]
+		"cross":
+			return ["kein Ziel", "Von deinen Häfen aus ist keine freie Küstenecke erreichbar."]
+		"post":
+			return ["kein Ziel", "Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt."]
+	return ["kein Platz", NOTES.get(id, "")]
+
+
 func open() -> void:
 	var list := items()
 	var index := 0
