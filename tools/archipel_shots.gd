@@ -70,6 +70,16 @@ func _run() -> void:
 	await _frames(25)
 	await _shot("04_ertrag")
 	await _frames(5)
+	# Verlauf (V) und Pausemenü, wie im klassischen Spiel.
+	screen.toggle_history(InputRouter.KEYBOARD)
+	await _frames(25)
+	await _shot("17_verlauf")
+	screen.close_history()
+	screen.open_pause(InputRouter.KEYBOARD)
+	await _frames(25)
+	await _shot("18_pause")
+	screen.close_pause()
+	await _frames(5)
 	# Bauen: Bauliste, Feldwahl, Feld-Ansicht mit Bauplätzen, Werkstatt-Wahl.
 	if screen.mode == "main":
 		screen.bar.select("prod")
