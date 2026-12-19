@@ -1165,3 +1165,18 @@ Warten auf den Mitspieler … · +: Pause,Waiting for the other player … · +:
 Verbindung verloren – neuer Versuch läuft …,Connection lost – trying again …
 "Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.","Connection lost. The game is reconnecting, your seat stays reserved."
 Der Host hat das Spiel beendet.,The host has ended the game.
+kein Feld frei,no field free
+Kein Feld mit freiem Bauplatz in Reichweite. Baue ein Dorf oder einen Weg näher an ein Feld.,No field with a free building spot in reach. Build a village or road closer to a field.
+nichts auszubauen,nothing to upgrade
+Kein Gebäude lässt sich weiter ausbauen. Baue zuerst ein Gebäude.,No building can be upgraded further. Build a building first.
+kein Wegstück frei,no free road spot
+Neben deinen Dörfern und Wegen ist keine Kante frei.,No edge is free next to your villages and roads.
+erst Weg bauen,build a road first
+Ein Dorf braucht eine freie Ecke an deinem eigenen Weg mit Abstand zu anderen Dörfern. Baue zuerst einen Weg.,"A village needs a free corner on your own road, away from other villages. Build a road first."
+schon ein Hafen,harbour already built
+Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen haben.,All your coastal villages already have a harbour. Each village can only have one.
+kein Küstendorf,no coastal village
+Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser.,You have no village on the coast. A harbour needs your own village at the water.
+kein Ziel,no target
+Von deinen Häfen aus ist keine freie Küstenecke erreichbar.,No free coastal corner is reachable from your harbours.
+Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt.,You cannot reach another people's home island. Explore first with a crossing.
