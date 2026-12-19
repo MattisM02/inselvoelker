@@ -196,7 +196,7 @@ class Badge extends Control:
 
 	func _draw() -> void:
 		draw_style_box(UITheme.plaque_box(TraderSign.ORANGE, TraderSign.CREAM, 14), Rect2(Vector2.ZERO, size))
-		draw_string(UITheme.font_bold(), Vector2(0, 20), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, UITheme.INK)
+		draw_string(UITheme.font_bold(), Vector2(0, 18), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, UITheme.INK)
 
 
 ## Karte, die beim Handel von einer Tafel zur anderen fliegt.
@@ -328,8 +328,8 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 		row.add_child(slot)
 		_buttons.append(b)
 		var badge := Badge.new()
-		badge.position = Vector2(BUTTON_SIZE.x - 78, -14)
-		badge.size = Vector2(84, 28)
+		badge.position = Vector2(BUTTON_SIZE.x - 74, -15)
+		badge.size = Vector2(80, 25)
 		badge.visible = false
 		slot.add_child(badge)
 		_badges.append(badge)

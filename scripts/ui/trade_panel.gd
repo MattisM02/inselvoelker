@@ -31,8 +31,9 @@ const BANK := -2
 ## Fahrender Händler (Archipel, beim Pasch): steht vorn, mit eigenem Kopfbereich.
 const TRADER := -3
 const ROW := 5
-const WIDTH := 788.0
-const CELL_W := 68.0
+## So breit, dass die volle Hand (fünf Entwicklungskarten) links daneben frei bleibt.
+const WIDTH := 760.0
+const CELL_W := 65.0
 const TILE_H := 78.0
 const FOOT_H := 42.0
 const HINT := "Links/Rechts: Karte · Hoch/Runter: mehr, weniger"
@@ -469,7 +470,7 @@ func _fit_status(l: Label, text: String) -> void:
 		var widest := 0.0
 		for word in shown.split(" "):
 			widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-		if widest <= w and font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y <= 46.0:
+		if widest <= w and font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y <= 41.0:
 			break
 		fs -= 1
 	l.add_theme_font_size_override("font_size", fs)
@@ -539,7 +540,7 @@ func _show_info() -> void:
 	if text == "":
 		for id in _asked():
 			if _declined(id) and str(_answers[id].reason) != "":
-				text = "%s %s." % [_partner(id).name, _answers[id].reason]
+				text = "%s %s." % [tr(str(_partner(id).name)), tr(str(_answers[id].reason))]
 				break
 	if text == "":
 		text = why if why != "" else "Du gibst %s und bekommst %s." % [_describe(give()), _describe(want())]

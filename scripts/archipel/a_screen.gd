@@ -449,7 +449,7 @@ func _main_actions() -> Array:
 	var can_build := game.builds_left > 0
 	var trade_info := "Mit der Bank oder mit Mitspielern tauschen."
 	if game.merchant_left > 0:
-		trade_info = tr("Der Händler ist da: noch %d günstige Tausche in diesem Zug.") % game.merchant_left
+		trade_info = tr("Händler da: noch %d günstige Tausche.") % game.merchant_left
 	return [
 		{"id": "build", "text": "Bauen", "info": tr("Gebäude, Wege, Häfen, Schiffe und dein Monument. Noch %d Bauaktionen.") % game.builds_left if can_build else "Keine Bauaktion mehr in diesem Zug."},
 		{"id": "trade", "text": "Handeln", "info": trade_info, "badge": "%d:1 ×%d" % [game.bank_rate(game.current), game.merchant_left] if game.merchant_left > 0 else ""},

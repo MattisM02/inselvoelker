@@ -6,6 +6,8 @@ const Game = preload("res://scripts/core/game.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
+const SAVES := "user://handel_shot_saves"
+
 var _out := "entwuerfe"
 var _suffix := ""
 var _only := ""
@@ -38,11 +40,14 @@ func _run() -> void:
 
 
 func _new_main() -> void:
+	# Nur der eigene Ordner dieses Werkzeugs: sonst fragt das Spiel nach vier Läufen, was überschrieben wird.
+	for f in DirAccess.get_files_at(SAVES):
+		DirAccess.remove_absolute(SAVES.path_join(f))
 	var scale := UITheme.text_scale
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
-	_main.saves_dir = "user://handel_shot_saves"
+	_main.saves_dir = SAVES
 	add_child(_main)
 	await _frames(30)
 	UITheme.text_scale = scale
@@ -65,6 +70,8 @@ func _classic() -> void:
 	g.turn_number = 5
 	g.phase = Game.Phase.MAIN
 	g.players[0].res = [5, 2, 4, 0, 1]
+	for d in ["knight", "road_building", "invention", "monopoly", "vp"]:
+		g.players[0].dev_cards.append({"type": d, "turn": 0})
 	for i in [1, 2, 3]:
 		g.players[i].res = [1, 0, 1, 2, 1] if i != 2 else [2, 1, 0, 0, 0]
 	gs._clear_interaction()
@@ -96,11 +103,10 @@ func _archipel() -> void:
 	for p in ["handelsliga", "waldlaeufer", "seefahrerbund"]:
 		seats.append({"device": -10, "people": p, "bot": true, "name": "", "level": "medium"})
 	_main._start_game(seats, {"mode": "archipel", "speed": "normal"})
-	await _frames(60)
+	await _frames(240)
 	var screen = _main._game
-	if screen.mode == "help":
-		await _press([&"accept"])
-	screen.hud.hide_help()
+	if screen.hud.help_open():
+		screen.hud.hide_help()
 	screen.bot_delay = 99.0
 	var g = screen.game
 	g.current = 0
@@ -134,6 +140,7 @@ func _archipel() -> void:
 	screen._refresh()
 	screen.show_main()
 	screen._on_event("merchant", {"player": 0, "trades": 2})
+	await _press([&"right"])
 	await _shot("haendler_knopf")
 	screen.trade._state = {}
 	screen.trade.open()
@@ -162,6 +169,9 @@ func _frames(n: int) -> void:
 
 
 func _shot(shot_name: String) -> void:
+	# Die Anleitung erscheint im Archipel beim ersten Zug von selbst; sie soll nicht im Bild stehen.
+	if _main._game.hud.has_method("hide_help"):
+		_main._game.hud.hide_help()
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var path := _out.path_join(shot_name + _suffix + ".png")

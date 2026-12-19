@@ -1069,7 +1069,7 @@ Datei lässt sich nicht schreiben,The file cannot be written
 Partie ist beendet,The game is over
 "Rohstoffe tauschen, zurzeit %d:1.","Swap resources, currently %d:1."
 Ein Dorf am Marktplatz in der Mitte der Hauptinsel tauscht günstiger.,A village at the marketplace in the middle of the main island trades at a better rate.
-Der Händler ist da: noch %d günstige Tausche in diesem Zug.,The merchant is here: %d cheap trades left this turn.
+Händler da: noch %d günstige Tausche.,Merchant here: %d cheap trades left.
 Dein Dorf am Marktplatz tauscht günstiger.,Your village at the marketplace trades at a better rate.
 %d %s abgeben,Give %d %s
 du hast %d,you have %d

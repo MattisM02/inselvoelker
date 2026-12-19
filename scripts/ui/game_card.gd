@@ -68,8 +68,8 @@ static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tin
 	while fs > 10 and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
 		fs -= 1
 	ci.draw_string(f, rect.position + Vector2(3, 15), word, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6, fs, Color(UITheme.INK, tint.a))
-	var s := rect.size.x * 0.62
-	draw_good(ci, Rect2(rect.position + Vector2((rect.size.x - s) * 0.5, 19), Vector2(s, s)), good, tint.a < 1.0)
+	var s := rect.size.x * 0.8
+	draw_good(ci, Rect2(rect.position + Vector2((rect.size.x - s) * 0.5, 16), Vector2(s, s)), good, tint.a < 1.0)
 
 
 static func back(col: Color, n: int, px := Vector2(30, 40)) -> Control:
