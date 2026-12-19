@@ -1302,6 +1302,12 @@ func test_duo_full_game() -> void:
 	var discarded := {}
 	var du_checks := 0
 	var du_wrong := 0
+	# Volksfähigkeit: Ringe an den Tafeln stimmen mit dem Spiel, das Aufleuchten kommt nie hinter dem Abdeckbild.
+	var ring_wrong := 0
+	var flashes := [0, 0]
+	gs.hud.ability_ready.connect(func(_p):
+		flashes[0] += 1
+		flashes[1] += 1 if gs.hud.overlay_visible() else 0)
 	gs.game.event.connect(func(kind, d):
 		if kind == "discarded":
 			discarded[int(d.player)] = true
@@ -1369,6 +1375,9 @@ func test_duo_full_game() -> void:
 					du_checks += 1
 					if not _du_follows(gs, int(g.active)):
 						du_wrong += 1
+					for p in g.players:
+						var ring = gs.hud._players_row.get_child(p.index).get_node("AbilityMark")
+						ring_wrong += 0 if ring.charge == p.ability_charge else 1
 				if g.phase == Game.Phase.MAIN and g.active in [0, 1] and not did_offer:
 					var other := 1 - int(g.active)
 					var give := Res.empty()
@@ -1398,6 +1407,8 @@ func test_duo_full_game() -> void:
 	check(seven_active >= 0 and not discard_covers.has(1 - seven_active), "Abwurf des anderen Menschen ohne Abdeckbild (Rohstoffe offen)")
 	check(not peeked, "zwischen den Menschen und bei Computerzügen bleiben die Karten verdeckt")
 	check(du_checks > 0 and du_wrong == 0, "„Du“-Schild und Hand-Medaillon beim Menschen am Zug (%d von %d falsch)" % [du_wrong, du_checks])
+	check(flashes[0] > 0 and flashes[1] == 0, "Fähigkeit leuchtet auf, nie hinter dem Abdeckbild (%d-mal, %d verdeckt)" % flashes)
+	eq(ring_wrong, 0, "Laderinge aller Tafeln stimmen")
 	print("ZU ZWEIT Sieger: %s nach %d Zügen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number])
 	await frames(2)
 	press(&"accept")  # Siegpause überspringen
