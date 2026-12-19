@@ -614,7 +614,7 @@ func _open_help(on_back: Callable) -> void:
 	hud.set_actions([])
 	hud.set_info("")
 	hud.set_hints(_kind(), "")
-	hud.show_help("So geht Archipel", HELP_LINES, _kind())
+	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
 
 
 # ---------------------------------------------------------------- Handel
