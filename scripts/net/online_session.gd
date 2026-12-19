@@ -340,6 +340,7 @@ func begin_game(screen, seats: Array, options: Dictionary) -> void:
 	_screen = screen
 	host.gate = screen.net_gate
 	host.apply_fn = screen.net_apply
+	host.recap_fn = screen.recap_data
 	host.begin_game(screen.game, seat_of, {"seats": list, "options": opts}, bool(options.get("open_res", true)))
 
 
@@ -348,6 +349,7 @@ func end_game() -> void:
 	if host != null and host.state == "game":
 		host.gate = Callable()
 		host.apply_fn = Callable()
+		host.recap_fn = Callable()
 		host.end_game()
 	_screen = null
 

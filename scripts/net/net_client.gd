@@ -41,6 +41,8 @@ var token := ""
 var player_name := ""
 var info := {}
 var open_res := true
+## Eigene Merkliste „Seit deinem Zug“ vom Host (beim Wiederverbinden); geprüft wird sie in Recap.from_dict.
+var recap := {}
 ## Schritte des Hosts, die noch nicht angewandt sind ({ev, st, fin, re}).
 var inbox: Array = []
 ## Schritte sofort anwenden (Tests, ohne Bildschirm). Der Spielbildschirm holt sie selbst ab (Animationen).
@@ -262,4 +264,5 @@ func _init_game(msg: Dictionary) -> String:
 	seat = msg.seat
 	info = inf
 	open_res = bool(msg.get("open_res", true))
+	recap = msg.recap if msg.get("recap") is Dictionary else {}
 	return ""

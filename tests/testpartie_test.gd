@@ -687,25 +687,46 @@ func test_bot_stage() -> void:
 	check(gs._bot_show_left < t_road + 0.01, "Bühne: gebündelte Aktion kürzer")
 	press(&"accept")
 	# Seit deinem Zug: Bauten und Diebstahl der anderen, Tafel vor dem eigenen Wurf, schließt mit A.
+	g.players[0].res[0] += 1
+	g.players[2].res[0] += 1
 	gs._since_reset(0)
 	g.event.emit("built", {"player": 1, "kind": "settlement", "vertex": v})
 	g.event.emit("built", {"player": 1, "kind": "road", "edge": 2})
-	g.event.emit("stolen", {"player": 2, "victim": 0, "count": 1})
-	var rows: Array = gs.since_rows(0)
-	eq(rows.size(), 2, "Seit deinem Zug: zwei Spieler")
-	eq(int(rows[0].player), 1, "Seit deinem Zug: Spieler 1 zuerst")
+	g.players[0].res[0] -= 1
+	g.event.emit("stolen", {"player": 2, "victim": 0, "count": 1, "cards": [0]})
+	var since: Dictionary = gs.since_board(0)
+	eq(since.others.map(func(r): return int(r.player)), [1], "Seit deinem Zug: Zeile für den, der gebaut hat")
+	eq(since.me.diff, [-1, 0, 0, 0, 0], "Seit deinem Zug: eigene Bilanz")
+	eq(since.me.reasons.map(func(e): return [e.why, e.who]), [["stolen", 2]], "Seit deinem Zug: Grund mit Dieb")
 	g.phase = Game.Phase.ROLL
 	g.active = 0
 	gs.revealed_for = 0
 	gs._advance()
 	eq(gs.mode, "summary", "Tafel vor dem eigenen Wurf")
 	check(gs.fx.bot_stage.summary_text().contains("Seit deinem Zug"), "Tafel: Überschrift")
-	check(gs.fx.bot_stage.summary_text().contains("stiehlt dir eine Karte"), "Tafel: Diebstahl bei dir, als Text")
-	check(gs.fx.bot_stage.summary_text().contains("baut Siedlung, Straße"), "Tafel: Textzeile zu den Symbolen")
+	check(gs.fx.bot_stage.summary_text().contains("Gestohlen"), "Tafel: Diebstahl bei dir")
+	check(gs.fx.bot_stage.summary_text().contains("−1"), "Tafel: verlorene Karte")
+	var many := {"me": since.me.duplicate(true), "others": []}
+	many.me.reasons = range(12).map(func(i): return {"why": "yield", "who": 1, "sum": i, "plus": [1, 1, 0, 0, 0], "minus": [0, 0, 0, 0, 0], "hidden": 0})
+	for q in [1, 2]:
+		many.others.append({"player": q, "acts": {"city": 2, "settlement": 2, "road": 3, "trade": 4, "dev_bought": 2, "dev_played": 1}, "res": [1, -1, 2, -2, 3], "cards": 3, "vp": 4, "won": ["road", "army"], "lost": []})
+	var board = preload("res://scripts/ui/recap_board.gd").new()
+	add_child(board)
+	board.setup(g, many, gs.fx.bot_stage.short_name, true)
+	check(board.intro_seconds() < 0.8, "Einblenden unter 0,8 s (%.2f)" % board.intro_seconds())
+	check(board.get_combined_minimum_size().x <= board.WIDTH + 40.0, "Tafel bleibt schmal (%d)" % board.get_combined_minimum_size().x)
+	board.queue_free()
+	gs.open_pause(KB)
+	gs.close_pause()
+	eq(gs.mode, "summary", "nach der Pause steht die Tafel noch da")
 	press(&"accept")
 	eq(gs.mode, "rolling", "A schließt die Tafel, dann wird gewürfelt")
 	check(not gs.fx.bot_stage.summary_open(), "Tafel weg")
-	eq(gs.since_rows(0), [], "danach neu gezählt")
+	eq(gs.since_board(0), {}, "nicht noch einmal")
+	# Zugende: Die Merkliste beginnt neu.
+	g.turn_order = [0, 1, 2]
+	g.event.emit("turn", {"player": 1, "turn": 9})
+	check(not gs._since[0].shown and gs.since_board(0).is_empty(), "nach dem eigenen Zugende neu begonnen")
 	_main.queue_free()
 	await frames(2)
 
@@ -1306,10 +1327,12 @@ func test_duo_cover_summary() -> void:
 		me.step(g)
 	var v: int = g.buildings.keys()[0]
 	# Spieler 2 (Index 1) ist gleich dran; seit seinem Zug haben andere gebaut und ihn bestohlen.
+	g.players[1].res = [1, 0, 1, 0, 1]
 	gs._since_reset(1)
 	g.event.emit("built", {"player": 2, "kind": "settlement", "vertex": v})
 	g.event.emit("built", {"player": 0, "kind": "road", "edge": 2})
-	g.event.emit("stolen", {"player": 3, "victim": 1, "count": 2})
+	g.players[1].res = [0, 0, 1, 0, 0]
+	g.event.emit("stolen", {"player": 3, "victim": 1, "count": 2, "cards": [0, 4]})
 	g.phase = Game.Phase.ROLL
 	g.active = 1
 	gs.revealed_for = 0
@@ -1317,18 +1340,18 @@ func test_duo_cover_summary() -> void:
 	eq(gs.mode, "cover", "Abdeckbild vor dem Wurf")
 	var txt: String = gs.hud.overlay_extra_text()
 	check(txt.contains("Seit deinem Zug"), "Abdeckbild zeigt „Seit deinem Zug“ (%s)" % txt)
-	check(txt.contains("stiehlt dir 2 Karten"), "Abdeckbild: Diebstahl bei dir (Textzeile)")
+	check(txt.contains("Gestohlen"), "Abdeckbild: Diebstahl bei dir")
 	check(txt.contains(gs.hud.player_name(0)), "Abdeckbild: anderer Mensch mit Namen")
 	check(not gs.fx.bot_stage.summary_open(), "keine zweite Tafel neben dem Abdeckbild")
 	eq(gs.hud.you, 1, "„Du“ schon beim Abdeckbild am Menschen, der dran ist")
 	gs._advance()
-	check(gs.hud.overlay_extra_text().contains("stiehlt dir 2 Karten"), "Abdeckbild neu aufgebaut (z. B. nach Pause): Tafel bleibt")
+	check(gs.hud.overlay_extra_text().contains("Gestohlen"), "Abdeckbild neu aufgebaut (z. B. nach Pause): Tafel bleibt")
 	check(not gs.hud._hand_panel.visible, "Karten bleiben unter dem Abdeckbild verdeckt")
 	press(&"accept")
 	eq(gs.mode, "rolling", "eine Bestätigung: danach gleich würfeln")
 	eq(gs.revealed_for, 1, "Karten des richtigen Spielers aufgedeckt")
 	check(_du_follows(gs, 1), "„Du“-Schild und Hand-Medaillon bei Spieler 2")
-	eq(gs.since_rows(1), [], "Merkliste neu begonnen")
+	eq(gs.since_board(1), {}, "nach dem Bestätigen nicht noch einmal")
 	# Nichts passiert: Abdeckbild ohne Tafel.
 	g.active = 0
 	gs.revealed_for = -1
@@ -1339,6 +1362,19 @@ func test_duo_cover_summary() -> void:
 	press(&"accept")
 	eq(gs.mode, "rolling", "Spieler 1: gleich würfeln")
 	check(_du_follows(gs, 0), "„Du“-Schild und Hand-Medaillon zurück bei Spieler 1")
+	# Rohstoffe verdeckt: Das Abdeckbild verrät nichts, die Tafel kommt erst nach dem Bestätigen.
+	gs.options["open_res"] = false
+	g.active = 1
+	gs.revealed_for = 0
+	gs._since_reset(1)
+	g.players[1].res[2] = 0
+	g.event.emit("stolen", {"player": 3, "victim": 1, "count": 1, "cards": [2]})
+	gs._advance()
+	eq([gs.mode, gs.hud.overlay_extra_text()], ["cover", ""], "Rohstoffe verdeckt: keine Tafel im Abdeckbild")
+	press(&"accept")
+	eq(gs.mode, "summary", "Rohstoffe verdeckt: Tafel nach dem Abdeckbild")
+	press(&"accept")
+	eq(gs.mode, "rolling", "danach würfeln")
 	_main.queue_free()
 	await frames(2)
 

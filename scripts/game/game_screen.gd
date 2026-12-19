@@ -32,6 +32,7 @@ const NetRules = preload("res://scripts/net/net_rules.gd")
 const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const Recap = preload("res://scripts/game/recap.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
@@ -89,7 +90,7 @@ var _small_actor := -1
 var _small_items: Array = []
 var _small_count := 0
 const SMALL_PACES := ["road", "bank", "decline"]
-## „Seit deinem Zug“ je menschlichem Platz: {vp: {Spieler: Siegpunkte}, acts: {Spieler: {Art: Anzahl}}, titles: []}.
+## „Seit deinem Zug“: Merkliste je Platz (Recap); beim Gast nur die eigene.
 var _since := {}
 var _start_ties := 0
 var _yield_log := ""
@@ -122,9 +123,6 @@ var fly_in := false
 var _flight = null
 var mode_player := -1
 var _cover_then: Callable
-## Tafel „Seit deinem Zug“ im offenen Abdeckbild (bleibt erhalten, wenn das Abdeckbild neu aufgebaut wird).
-var _cover_since: Array = []
-var _cover_since_for := -1
 var _widget: Control
 var _widget_bar := false
 var _board_kind := ""
@@ -171,6 +169,8 @@ var intro = null
 var stats := {"rolls": [], "gained": [], "vp": []}
 ## Statistik aus dem Spielstand, die _begin übernimmt.
 var _saved_stats := {}
+## Merklisten „Seit deinem Zug“ aus dem Spielstand (je Platz) bzw. vom Host ({Platz: Merkliste}).
+var _saved_recap = []
 ## Offene Siegtafel (victory_board.gd) und ab wann A dort zählt (Ticks ms).
 var _victory = null
 var _victory_from := 0
@@ -254,6 +254,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 			bot.set_levels_from_seats(seats)
 			break
 	_saved_stats = extra.get("stats", {})
+	_saved_recap = extra.get("recap", [])
 	# Testhilfen vor dem Speichern: zählt auch nach dem Laden nicht für Erfolge und Statistik.
 	achievements.tainted = bool(extra.get("tainted", false))
 	_begin()
@@ -273,6 +274,11 @@ func _begin() -> void:
 	for k in _saved_stats:
 		if k in stats and _saved_stats[k] is Array and (k == "vp" or _saved_stats[k].size() == stats[k].size()):
 			stats[k] = _saved_stats[k].duplicate(true)
+	for p in seats.size():
+		if net_client != null and p != net_seat:
+			continue
+		_since[p] = Recap.new()
+		_since[p].from_dict(_saved_recap[p] if _saved_recap is Array and p < _saved_recap.size() else {}, game, p, _res_open())
 	if bot_delay < 0.0:
 		# Pause zwischen zwei Bot-Aktionen: bot_pace.delay mal Tempo-Faktor (Optionen „Tempo der Computer“).
 		bot_delay = float(_pace().get("delay", 0.9)) * speed_scale()
@@ -433,7 +439,8 @@ func save_now() -> String:
 		plain.append({"people": str(seats[i].people), "bot": cpu, "name": "" if cpu else game.players[i].player_name})
 		if cpu:
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
-	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted}
+	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted,
+		"recap": range(seats.size()).map(recap_data)}
 	if bot != null:
 		extra.merge({"bot_seed": bot.rng.seed, "bot_state": bot.rng.state})
 	return SaveSlots.write(save_slot, {"meta": SaveSlots.make_meta(game, seats), "state": SaveGame.to_dict(game),
@@ -522,6 +529,8 @@ func start_net(seat_list: Array, opts: Dictionary, client) -> void:
 	net_client = client
 	net_seat = int(client.seat)
 	game = client.game
+	# Wiederverbunden: Der Host schickt die eigene Merkliste mit (schon gefiltert auf das, was dieser Platz sehen darf).
+	_saved_recap = range(seats.size()).map(func(p): return client.recap if p == net_seat else {})
 	game.event.connect(_on_event)
 	Audio.attach(game)
 	achievements = Achievements.Tracker.new(game, func(i): return not is_bot(i), opts)
@@ -1604,144 +1613,54 @@ func _short(p: int) -> String:
 
 # --- Seit deinem Zug ---------------------------------------------------------------
 
-## Ereignis in alle Merklisten der Menschen eintragen (nicht in die des Handelnden selbst).
+func _res_open() -> bool:
+	return bool(options.get("open_res", true))
+
+
+## Merkliste von Platz p für Spielstand und Wiederverbinden.
+func recap_data(p: int) -> Dictionary:
+	return _since[p].to_dict() if _since.has(p) else {}
+
+
+## Ereignis in alle Merklisten eintragen. Am Zugende beginnt die des Spielers neu, der gerade fertig ist
+## (nach dem Aufbau die aller Spieler).
 func _note_since(kind: String, d: Dictionary) -> void:
-	if _since.is_empty():
-		return
-	var actor := int(d.get("player", d.get("from", -1)))
-	if kind == "trade_done":
-		actor = int(d.to)
-	for h in _since:
-		var rec: Dictionary = _since[h]
-		var key := ""
-		var n := 1
-		match kind:
-			"built":
-				key = str(d.kind)
-			"bank_trade", "trade_done":
-				key = "trade"
-			"dev_bought":
-				key = "dev_bought"
-			"dev_played":
-				key = "dev_played"
-			"stolen":
-				if int(d.victim) == int(h):
-					key = "stole_you"
-					n = int(d.get("count", 1))
-			"longest_road", "largest_army":
-				if int(d.player) >= 0:
-					rec.titles.append([int(d.player), "Längster Handelsweg" if kind == "longest_road" else "Stärkste Wache"])
-		if key == "" or actor < 0 or actor == int(h):
-			continue
-		var acts: Dictionary = rec.acts.get(actor, {})
-		acts[key] = int(acts.get(key, 0)) + n
-		rec.acts[actor] = acts
+	for p in _since:
+		_since[p].note(kind, d, game)
+	if kind == "turn":
+		for p in _since:
+			if int(d.turn) <= 1 or p == game.prev_in_turn(int(d.player)):
+				_since_reset(p)
 
 
-func _since_reset(h: int) -> void:
-	var vp := {}
-	for q in game.players.size():
-		vp[q] = game.public_vp(q)
-	_since[h] = {"vp": vp, "acts": {}, "titles": []}
+func _since_reset(p: int) -> void:
+	_since[p].begin(game, p, _res_open())
 
 
-## Zeilen der Tafel „Seit deinem Zug“ für h (leer = nichts passiert).
-func since_rows(h: int) -> Array:
-	if not _since.has(h):
-		return []
-	var rec: Dictionary = _since[h]
-	var Stage = fx.bot_stage if fx != null else null
-	var rows: Array = []
-	for q in game.players.size():
-		if q == h:
-			continue
-		var items: Array = []
-		var acts: Dictionary = rec.acts.get(q, {})
-		for key in ["settlement", "city", "road", "trade", "dev_bought", "dev_played"]:
-			if int(acts.get(key, 0)) > 0:
-				items.append([Stage.icon_tex(key) if Stage != null else null, int(acts[key])])
-		if int(acts.get("stole_you", 0)) > 0:
-			items.append(Stage.CardBack if Stage != null else "Karte")
-			items.append("−%d" % int(acts.stole_you))
-		var dv: int = game.public_vp(q) - int(rec.vp.get(q, game.public_vp(q)))
-		if dv != 0:
-			items.append(Stage.icon_tex("vp") if Stage != null else "SP")
-			items.append("%+d" % dv)
-		var titles: Array = []
-		for t in rec.titles:
-			if int(t[0]) == q:
-				titles.append(str(t[1]))
-		items = items.filter(func(x): return x != null)
-		if not items.is_empty() or not titles.is_empty():
-			rows.append({"player": q, "items": items, "text": since_text(acts, dv, titles)})
-	# Titel, die du verloren hast, stehen bei dem, der sie jetzt hat; eigene Siegpunkte (z. B. durch Titelverlust).
-	var dme: int = game.public_vp(h) - int(rec.vp.get(h, game.public_vp(h)))
-	if dme != 0:
-		rows.append({"player": h, "items": [Stage.icon_tex("vp") if Stage != null else "SP", "%+d" % dme],
-			"text": since_text({}, dme, [])})
-	return rows
-
-
-## Kurze Textzeile zu einer Zeile der Tafel „Seit deinem Zug“ (für Neulinge, die die Symbole noch nicht lesen),
-## z. B. „baut Stadt, 2 Straßen · handelt · +1 SP“.
-static func since_text(acts: Dictionary, dv: int, titles: Array) -> String:
-	var parts: Array[String] = []
-	var built: Array[String] = []
-	for b in [["settlement", "Siedlung", "Siedlungen"], ["city", "Stadt", "Städte"], ["road", "Straße", "Straßen"]]:
-		var n := int(acts.get(b[0], 0))
-		if n == 1:
-			built.append(b[1])
-		elif n > 1:
-			built.append("%d %s" % [n, b[2]])
-	if not built.is_empty():
-		parts.append("baut " + ", ".join(built))
-	var nt := int(acts.get("trade", 0))
-	if nt > 0:
-		parts.append("handelt" if nt == 1 else "handelt %d×" % nt)
-	var db := int(acts.get("dev_bought", 0))
-	if db > 0:
-		parts.append("kauft Entwicklungskarte" if db == 1 else "kauft %d Entwicklungskarten" % db)
-	var dp := int(acts.get("dev_played", 0))
-	if dp > 0:
-		parts.append("spielt Entwicklungskarte" if dp == 1 else "spielt %d Entwicklungskarten" % dp)
-	var st := int(acts.get("stole_you", 0))
-	if st > 0:
-		parts.append("stiehlt dir eine Karte" if st == 1 else "stiehlt dir %d Karten" % st)
-	for t in titles:
-		parts.append("holt " + str(t))
-	if dv != 0:
-		parts.append("%+d SP" % dv)
-	return " · ".join(parts)
+## Daten der Tafel „Seit deinem Zug“ für p ({} = nichts passiert, schon gezeigt oder abgeschaltet).
+func since_board(p: int) -> Dictionary:
+	if not _since.has(p) or _since[p].shown or _pace_scale() <= 0.0 or fx == null or fx.bot_stage == null:
+		return {}
+	return _since[p].board(game)
 
 
 ## Vor dem eigenen Wurf: Tafel zeigen, wenn seit dem letzten eigenen Zug etwas passiert ist; true = offen.
 func _show_since(p: int) -> bool:
-	var rows := _since_take(p)
-	if rows.is_empty():
+	var data := since_board(p)
+	if data.is_empty():
 		return false
 	mode = "summary"
 	mode_player = p
-	fx.bot_stage.show_summary(p, rows, _kind_for(p))
+	fx.bot_stage.show_summary(data, _kind_for(p))
 	hud.set_prompt("%s: Das ist seit deinem letzten Zug passiert." % _short(p))
 	_hint("A: weiter · +: Pause")
 	return true
 
 
-## Zeilen für die Tafel holen und die Merkliste von p neu beginnen; leer = keine Tafel zeigen.
-func _since_take(p: int) -> Array:
-	if not _since.has(p):
-		_since_reset(p)
-		return []
-	var rows := since_rows(p)
-	_since_reset(p)
-	if _pace_scale() <= 0.0 or fx == null or fx.bot_stage == null:
-		return []
-	return rows
-
-
 func _since_done() -> void:
 	if mode != "summary":
 		return
+	_since[mode_player].shown = true
 	fx.bot_stage.hide_summary()
 	mode = ""
 	_start_roll(mode_player)
@@ -1790,22 +1709,19 @@ func _cover(p: int) -> void:
 	elif game.phase == P.TRADE_PENDING:
 		title = "Angebot an %s" % _name(p)
 	hud.show_overlay(title, "", str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
-	# Vor dem Wurf steht „Seit deinem Zug“ gleich im Abdeckbild: eine Bestätigung statt zwei (nur Öffentliches).
-	if game.phase == P.ROLL and int(game.active) == p:
-		var rows := _since_take(p)
-		if rows.is_empty() and _cover_since_for == p:
-			rows = _cover_since
-		_cover_since = rows
-		_cover_since_for = p
-		if not rows.is_empty():
-			hud.overlay_add(fx.bot_stage.summary_body(p, rows, 24))
+	# Vor dem Wurf steht „Seit deinem Zug“ gleich im Abdeckbild: eine Bestätigung statt zwei. Nur bei offenen
+	# Rohstoffen: Sonst sähen die anderen die eigene Hand, dann kommt die Tafel erst nach dem Bestätigen.
+	var since := since_board(p) if game.phase == P.ROLL and int(game.active) == p and _res_open() else {}
+	if not since.is_empty():
+		hud.overlay_summary(func(add, room): fx.bot_stage.cover_summary(since, add, room))
 	hud.overlay_keys(_kind_for(p), "A: weiter")
 	hud.set_prompt(title)
 	hud.set_hint("")
 	_cover_then = func():
 		revealed_for = p
 		_res_only_for = -1
-		_cover_since_for = -1
+		if not since.is_empty():
+			_since[p].shown = true
 		_advance()
 
 
