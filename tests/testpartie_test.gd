@@ -421,6 +421,13 @@ func test_debug_win_and_hotseat() -> void:
 	check(str(gs.hud.history[-2].text).contains("Wächter"), "ausgespielte Karte im Verlauf")
 	eq(gs.fx.showcase_title(), "Wächter", "ausgespielte Karte groß eingeblendet")
 	eq(gs.fx._show_queue.size(), 1, "Fähigkeit wartet, bis die Karte gezeigt wurde")
+	var audio = get_node("/root/Audio")
+	var snd := "ability_" + str(gs.game.players[2].ability().id)
+	var before := int(audio.played.get(snd, 0))
+	gs.fx._next_show()
+	gs.fx._update_show(0.1)
+	gs.fx._update_show(0.1)
+	eq(int(audio.played.get(snd, 0)) - before, 1, "Ton der Volksfähigkeit läuft im Spiel genau einmal")
 	check(gs.hud.log_texts().size() <= Hud.LOG_LINES, "höchstens %d Zeilen sichtbar" % Hud.LOG_LINES)
 	for i in 8:
 		gs.hud.add_log("Zeile %d" % i, 0, 1)

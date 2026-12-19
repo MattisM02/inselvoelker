@@ -1047,6 +1047,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var cards: Array = d.get("cards", [])
 			text = ("1 %s gestohlen." % Res.NAMES[int(cards[0])]) if not cards.is_empty() else "1 Karte gestohlen."
 		"ability":
+			Audio.play_ability(str(d.id))  # Hier gibt es keine Einblendung, der Ton kommt sofort.
 			text = "%s nutzt %s." % [game.players[d.player].display_name(), game.players[d.player].ability().get("name", "")]
 	if text != "":
 		hud.add_log(text)

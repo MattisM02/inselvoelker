@@ -97,7 +97,7 @@ func _run() -> void:
 	await _frames(40)
 	await _shot("banner_handelsweg")
 	await _frames(150)
-	gs.fx.showcase(0, "ability", str(g.players[0].ability().get("name", "")), str(g.players[0].ability().get("text", "")))
+	gs.fx.showcase(0, "ability", str(g.players[0].ability().get("name", "")), "", str(g.players[0].ability().get("id", "")))
 	await _frames(50)
 	await _shot("faehigkeit")
 	await _frames(150)

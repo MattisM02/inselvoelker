@@ -98,7 +98,7 @@ func open(g: AGame, p: int, player_color: Color, shop := {}, kind := "keyboard")
 	pin = -1
 	_shops = game.workshops_of(p)
 	for i in _shops.size():
-		if not shop.is_empty() and int(_shops[i].hex) == int(shop.hex) and int(_shops[i].slot) == int(shop.slot):
+		if not shop.is_empty() and int(_shops[i].hex) == int(shop.hex) and int(_shops[i].slot) == int(shop.slot) and _can_pin(i):
 			pin = i
 	focus = _suggest()
 	visible = true
@@ -235,9 +235,12 @@ func handle(cmd: StringName) -> void:
 			close()
 			return
 		&"wb_shop":
-			if _hover_shop >= -1:
+			if _hover_shop >= -1 and _can_pin(_hover_shop):
 				pin = _hover_shop
 				Audio.play("ui_move")
+			else:
+				_deny = 1.0
+				Audio.play("not_allowed")
 	queue_redraw()
 	changed.emit()
 
@@ -255,8 +258,17 @@ func _move(step: int) -> void:
 func _pin_step(step: int) -> void:
 	if _shops.is_empty():
 		return
-	pin = wrapi(pin + 1 + step, 0, _shops.size() + 1) - 1
+	for i in _shops.size() + 1:
+		pin = wrapi(pin + 1 + step, 0, _shops.size() + 1) - 1
+		if _can_pin(pin):
+			break
 	Audio.play("ui_move")
+
+
+## Fest wählbar ist nur eine Werkstatt, die in diesem Zug noch Kraft hat (-1 = „die beste“ geht immer).
+## Sonst lehnte die Werkbank jede Ware ab, obwohl andere Werkstätten noch frei sind.
+func _can_pin(i: int) -> bool:
+	return i < 0 or game.crafts_left(player, int(_shops[i].hex), int(_shops[i].slot)) > 0
 
 
 ## Zeiger über dem Fenster: markiert, was darunter liegt, und liefert den Befehl für einen Klick ("" = nichts).
