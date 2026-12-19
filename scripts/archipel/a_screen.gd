@@ -43,7 +43,7 @@ const HELP_LINES: Array = [
 	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.",
 	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.",
 	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
-	"Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
+	"Sieben: Du versetzt den Sturm auf ein beliebiges Feld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
 ]
 const BUILT_NAMES := {
@@ -82,6 +82,8 @@ var _pick_back := Callable()
 ## Feldwahl: {Feld: {"text", "blocked", "used", "total"}}; gesperrte Felder sind anwählbar und nennen den Grund.
 var _pick_info := {}
 var _pick_prompt := ""
+## Sturmwahl: Felder je Insel in Kartenreihenfolge (LB/RB springen), leer bei jeder anderen Auswahl.
+var _pick_islands: Array = []
 var _marks: AFieldMarks
 var _sel := -1
 var _throwing: Array = []
@@ -429,9 +431,87 @@ func _start_storm() -> void:
 			bot.step(game)
 			_advance())
 		return
-	pick_board("hex", game.storm_targets(), "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
+	var ids := game.storm_targets()
+	# Danach zurück zur Ansicht, die der Spieler vorher hatte.
+	_zoom_before = view.zoom()
+	_pan_before = view.pan()
+	pick_board("hex", ids, "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
+		_pick_islands = []
+		_restore_zoom()
+		_soft_camera()
 		game.move_storm(hi)
 		_advance())
+	# Land kräftig, offenes Meer blass: So sind die Inseln auf einen Blick zu sehen.
+	view.set_targets("hex", ids, color_of(p), ids.filter(func(hi): return not game.board.hexes[hi].land))
+	_pick_islands = _storm_islands(ids)
+	hud.set_hints(_kind(), "A: wählen · LB/RB: nächste Insel · +: Pause")
+	# Start auf dem nächsten Land neben dem jetzigen Sturm, nie auf der eigenen Heimatinsel.
+	var home := int(game.players[p].home)
+	_select_storm(_nearest(ids.filter(func(hi): return game.board.hexes[hi].land and int(game.board.hexes[hi].island) != home), game.board.hexes[game.storm_hex].pos))
+
+
+## Wählbare Felder je Insel, im Uhrzeigersinn um die Kartenmitte, die Hauptinsel zuerst.
+func _storm_islands(ids: Array) -> Array:
+	var by := {}
+	for hi in ids:
+		var island := int(game.board.hexes[hi].island)
+		if island >= 0:
+			by.get_or_add(island, []).append(hi)
+	var order: Array = by.keys()
+	var key := func(island: int) -> float:
+		var isl: Dictionary = game.board.islands[island]
+		return -10.0 if isl.kind == "main" else _island_center(island).angle()
+	order.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	return order.map(func(island): return by[island])
+
+
+func _island_center(island: int) -> Vector2:
+	var sum := Vector2.ZERO
+	for hi in game.board.islands[island].hexes:
+		sum += game.board.hexes[hi].pos
+	return sum / game.board.islands[island].hexes.size()
+
+
+func _nearest(ids: Array, pos: Vector2) -> int:
+	var best := -1
+	var best_d := INF
+	for hi in ids:
+		var d: float = game.board.hexes[hi].pos.distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = hi
+	return best
+
+
+func _soft_camera() -> void:
+	if not bool(settings.get("reduce_motion", false)):
+		view.soften(0.9)
+
+
+func _select_storm(hi: int) -> void:
+	_soft_camera()
+	_sel = hi
+	view.set_selected(hi)
+
+
+## Schultertasten in der Sturmwahl: zur nächsten Insel (Mitte), vom Meer aus zuerst zur nächstgelegenen.
+func _jump_island(step: int) -> void:
+	var at := -1
+	for i in _pick_islands.size():
+		if _pick_islands[i].has(_sel):
+			at = i
+	if at < 0:
+		var land: Array = []
+		for list in _pick_islands:
+			land.append_array(list)
+		_select_storm(_nearest(land, game.board.hexes[_sel].pos))
+	else:
+		_to_island(wrapi(at + step, 0, _pick_islands.size()))
+
+
+func _to_island(i: int) -> void:
+	var list: Array = _pick_islands[i]
+	_select_storm(_nearest(list, _island_center(int(game.board.hexes[list[0]].island))))
 
 
 func _bot_step() -> void:
@@ -556,6 +636,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 			_zoom_before = view.zoom()
 			_pan_before = view.pan()
 		view.zoom_by(0.62 - view.zoom())
+	_pick_islands = []
 	_pick_kind = kind
 	_pick_info = info
 	_pick_prompt = prompt
@@ -617,7 +698,7 @@ func _pick_input(cmd: StringName, device: int) -> void:
 		var vec := InputRouter.nav_vector(device, cmd)
 		var edge: bool = _sel >= 0 and view.step_selection(_pick_kind, _pick_ids, _sel, vec) == _sel
 		_sel = _nav.step(view, _pick_kind, _pick_ids, _sel, device, vec)
-		if edge:
+		if edge and _pick_islands.is_empty():  # Beim Sturm hängen alle Felder zusammen (siehe Test).
 			_sel = lost_target(view, _pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
 		_pick_note()
@@ -1035,6 +1116,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		# Hier wechseln LB/RB den Partner.
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
+		return
+	if mode == "pick" and not _pick_islands.is_empty() and (cmd == &"lb" or cmd == &"rb"):
+		if _owns(device):
+			_jump_island(-1 if cmd == &"lb" else 1)
 		return
 	if cmd == &"lb":
 		view.zoom_by(-BoardView.ZOOM_STEP)

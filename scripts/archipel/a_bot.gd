@@ -716,23 +716,28 @@ func _craft(g: AGame, p: int, info: Dictionary, final: bool) -> bool:
 	return not g.craft(p, best.hex, best.slot, best.ware).is_empty()
 
 
-## Sturm: auf das Feld, das den anderen am meisten nimmt und dem Bot selbst nichts.
+## Sturm: auf das Feld, das den anderen am meisten nimmt, vorrangig dem Führenden (Monument-Stufe), und dem Bot
+## selbst nichts. Wer gerade schon im Sturm steht, zählt nur halb: So trifft es nicht immer denselben.
 func _storm_target(g: AGame, p: int) -> int:
+	var lead := 0
+	for q in g.players.size():
+		if q != p:
+			lead = maxi(lead, int(g.players[q].monument))
+	var weight: Array = []
+	var now := g.storm_harm(g.storm_hex)
+	for q in g.players.size():
+		var stage := int(g.players[q].monument)
+		weight.append((1.0 + stage) * (1.5 if stage == lead else 1.0) * (0.5 if now.has(q) else 1.0))
 	var best := -1
-	var best_score := -999.0
+	var best_score := -INF
 	for hi in g.storm_targets():
-		var score := rng.randf()
-		if g.board.hexes[hi].land:
-			for b in g.slots[hi]:
-				if b == null or b.kind != "prod":
-					continue
-				var v := float(b.level) * Board.pips(int(g.board.hexes[hi].number))
-				score += -2.0 * v if b.owner == p else v * (1.0 + g.players[b.owner].monument)
-		else:
-			for q in g.players.size():
-				for island in g.players[q].routes:
-					if g.players[q].routes[island].line.has(hi):
-						score += -8.0 if q == p else 4.0 + 2.0 * g.players[q].monument
+		var harm := g.storm_harm(hi)
+		var score := 0.0
+		for q in harm:
+			score += harm[q] * weight[q] if q != p else 0.0
+		score = score * rng.randf_range(0.75, 1.25) + rng.randf()
+		if harm.has(p):
+			score -= 1000.0 + harm[p]
 		if score > best_score:
 			best_score = score
 			best = hi
