@@ -1141,6 +1141,12 @@ func cue(text: String, player := -1, seconds := 3.2) -> void:
 	_place_cue()
 
 
+## Hinweis-Band sofort wegnehmen (die Aufforderung ist erledigt).
+func hide_cue() -> void:
+	_cue.stop()
+	_cue_text = ""
+
+
 func cue_text() -> String:
 	return _cue.text if _cue.playing() else ""
 

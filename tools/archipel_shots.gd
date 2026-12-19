@@ -83,6 +83,15 @@ func _run() -> void:
 		await _shot("10_feld_ansicht")
 		_press(&"accept")
 		await _frames(40)
+	# Zugwechsel zu einem Computer: Farbband quer übers Bild.
+	for i in 3:
+		if screen.mode != "main":
+			_press(&"back")
+			await _frames(12)
+	if screen.mode == "main":
+		screen._do_action("end")
+		await _frames(25)
+		await _shot("11_zugwechsel")
 	# Computer spielen einige Runden; der Mensch würfelt und beendet nur.
 	await _play_rounds(screen, 12)
 	await _frames(30)

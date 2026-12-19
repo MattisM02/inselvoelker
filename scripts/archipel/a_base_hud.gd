@@ -17,6 +17,9 @@ var ware_icons: Array = []
 var _ware_strips: Array = []
 ## Großes Ereignis-Band wie im klassischen Spiel (dort fx.gd): Sturm, Monument-Stufe.
 var _banner: EventRibbon
+## Farbband „… ist am Zug“ beim Zugwechsel zu einem Computer (bot_stage.gd, turn_band).
+var _turn_band: Control
+var _turn_left := 0.0
 var _banner_y := 0.3
 
 
@@ -40,6 +43,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _banner.step(delta):
 		_place_banner()
+	_step_turn(delta)
 
 
 ## Großes Band in der oberen Bildmitte: title im Stoff, text auf der Holzleiste; Wappen von player oder symbol im
@@ -95,6 +99,55 @@ func _tile_body(tile: Control, _g, p) -> void:
 		marks.position = Vector2(72, 60)
 		marks.add_child(_plaque("hammer", str(a.builds_left), 16, false, UITheme.GOLD if a.builds_left > 0 else UITheme.BRASS_DARK))
 		tile.add_child(marks)
+
+
+## Zugwechsel zu einem Computer: kurzes Farbband quer übers Bild, wie im klassischen Spiel.
+func show_turn(p: int, secs: float) -> void:
+	hide_turn()
+	if _game == null or p < 0 or p >= _game.players.size():
+		return
+	_turn_band = Fx.BotStage.turn_band(_game, p, _game.players[p].display_name())
+	_turn_band.z_index = 5
+	_turn_band.modulate.a = 0.0
+	add_child(_turn_band)
+	_turn_left = maxf(secs, 0.3)
+	_place_turn()
+
+
+func hide_turn() -> void:
+	if is_instance_valid(_turn_band):
+		_turn_band.queue_free()
+	_turn_band = null
+
+
+## Text des Farbbands (für Tests), leer ohne Band.
+func turn_text() -> String:
+	if not is_instance_valid(_turn_band):
+		return ""
+	var parts: Array[String] = []
+	for l in _turn_band.find_children("*", "Label", true, false):
+		parts.append((l as Label).text)
+	return " ".join(parts)
+
+
+func _place_turn() -> void:
+	var v := _vp_size()
+	var h := _turn_band.get_combined_minimum_size().y
+	_turn_band.size = Vector2(v.x, h)
+	_turn_band.position = Vector2(0, v.y * 0.3 - h * 0.5)
+
+
+func _step_turn(delta: float) -> void:
+	if not is_instance_valid(_turn_band):
+		return
+	_turn_left -= delta
+	if _turn_left > 0.0:
+		_turn_band.modulate.a = minf(1.0, _turn_band.modulate.a + delta * 8.0)
+		_place_turn()
+	else:
+		_turn_band.modulate.a -= delta * 6.0
+		if _turn_band.modulate.a <= 0.0:
+			hide_turn()
 
 
 ## Siegtafel des klassischen Spiels (victory_board.gd) im Abdeckbild: Porträt, Überschrift, Tabelle, Würfel-Statistik
