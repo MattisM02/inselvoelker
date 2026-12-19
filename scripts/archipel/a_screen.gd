@@ -103,6 +103,7 @@ var _cam_t := Vector3.ZERO
 var _goal_p := Vector3.ZERO
 var _goal_t := Vector3.ZERO
 var _zoom_before := -1.0
+var _pan_before := Vector3.ZERO
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -471,6 +472,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	if view.zoom() > 0.66:
 		if _zoom_before < 0.0:
 			_zoom_before = view.zoom()
+			_pan_before = view.pan()
 		view.zoom_by(0.62 - view.zoom())
 	_pick_kind = kind
 	_pick_info = info
@@ -583,6 +585,7 @@ func after_build() -> void:
 func _restore_zoom() -> void:
 	if _zoom_before >= 0.0:
 		view.zoom_by(_zoom_before - view.zoom())
+		view.set_pan(_pan_before)
 		view.set_focus(Vector3.INF)
 		_zoom_before = -1.0
 
