@@ -15,6 +15,7 @@ const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
+const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
@@ -90,6 +91,8 @@ var _over_index := 0
 var _over_panel: Control
 var builder: ABuild
 var workbench: AWorkbench
+## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
+var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
 var trade: ATrade
@@ -173,7 +176,7 @@ func _begin() -> void:
 	view.dice_rest = Vector2(get_viewport().get_visible_rect().size.x - 150.0, 150.0)
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
-	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
@@ -196,6 +199,9 @@ func _begin() -> void:
 	_marks = AFieldMarks.new()
 	_marks.to_px = _world_px
 	_canvas.add_child(_marks)
+	seamap = ASeamap.new(self)
+	add_child(seamap)
+	_canvas.add_child(seamap.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names)
@@ -541,6 +547,20 @@ func _shop_at(pos: Vector2) -> Dictionary:
 			best_d = d
 			best = {"hex": int(w.hex), "slot": int(w.slot)}
 	return best
+
+
+# ---------------------------------------------------------------- Seekarte
+
+## Räumt Liste, Leiste und Markierungen weg, bevor die Seekarte (a_seamap.gd) aufgeht.
+func prepare_map() -> void:
+	mode = "sea"
+	view.set_targets("", [], Color.WHITE)
+	view.set_dice(0, 0)
+	hud.hide_list()
+	_leave_field()
+	_restore_zoom()
+	hud.set_actions([])
+	hud.set_info("")
 
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
@@ -1028,13 +1048,18 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if device == _pause_device:
 			pause_menu.handle(cmd)
 		return
-	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft"].has(mode)):
+	if cmd == &"start" or (cmd == &"back" and InputRouter.is_escape(device, cmd) and not ["pick", "slot", "list", "help", "craft", "sea"].has(mode)):
 		open_pause(device)
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
+		return
+	if mode == "sea":
+		# Hier schalten LB/RB die Häfen durch.
+		if _owns(device):
+			seamap.handle(cmd, device)
 		return
 	if cmd == &"lb":
 		view.zoom_by(-BoardView.ZOOM_STEP)
@@ -1154,6 +1179,11 @@ func _on_pointer(pos: Vector2) -> void:
 			var wb_cmd: StringName = workbench.hover(pos)
 			if wb_cmd != &"":
 				InputRouter.claim_pointer(wb_cmd)
+		"sea":
+			if _owns(InputRouter.KEYBOARD):
+				var sea_cmd: StringName = seamap.hover(pos)
+				if sea_cmd != &"":
+					InputRouter.claim_pointer(sea_cmd)
 		"pick":
 			var id: int = view.target_at(pos)
 			if id >= 0:
@@ -1187,12 +1217,12 @@ func _on_pointer(pos: Vector2) -> void:
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
-	if view != null and not is_paused():
+	if view != null and not is_paused() and mode != "sea":
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
 
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if view == null or is_paused():
+	if view == null or is_paused() or mode == "sea":
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
@@ -1201,5 +1231,5 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 
 
 func _on_camera_home() -> void:
-	if view != null:
+	if view != null and mode != "sea":
 		view.reset_view()
