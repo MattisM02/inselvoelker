@@ -1083,7 +1083,6 @@ Archipel fortsetzen,Continue Archipelago
 Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.,Continues the saved Archipelago game. All players use this device.
 Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.,Goal: be the first to complete the three stages of your monument. It stands on your home island.
 Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.,Rolling: every tile with the rolled number yields its resource – once for each of your production buildings there.
-Bauen: höchstens 3 Bauaktionen je Zug. Werkstätten machen am Ende deines Zugs aus 2 Rohstoffen 1 Ware. Das Monument braucht Waren.,Building: at most 3 build actions per turn. Workshops turn 2 resources into 1 good at the end of your turn. The monument needs goods.
 "Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.","Your home island lacks one resource. Build a harbour, cross by ship and found a village on another island. Your ships bring the goods home from there every turn."
 Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.,Trading: swap resources with the supply. A village at the marketplace in the middle and the merchant (on doubles) trade at a better rate.
 "Sieben: Du versetzt den Sturm. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.","Seven: you move the storm. Its tile yields nothing, and sea routes through the storm stand still."
@@ -1207,12 +1206,49 @@ Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser.,Y
 kein Ziel,no target
 Von deinen Häfen aus ist keine freie Küstenecke erreichbar.,No free coastal corner is reachable from your harbours.
 Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt.,You cannot reach another people's home island. Explore first with a crossing.
-"Macht je Zug aus 2 Rohstoffen 1 Ware. Geht auf jedem deiner Felder, auf dem passenden +1 Ware.","Turns 2 resources into 1 good each turn. Works on any of your tiles, +1 good on the matching one."
 Hier ist kein Bauplatz mehr frei.,No building site left here.
 "Hier stehen schon %d Ertragsgebäude, mehr gehen nicht. Eine Werkstatt geht noch.","There are already %d production buildings here, the maximum. A workshop still fits."
 "Ertragsgebäude: %d von %d, freie Plätze: %d","Production buildings: %d of %d, free sites: %d"
 A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom,A: select · X: next spot · B: back · LB/RB: Zoom
 Höchstzahl erreicht,Maximum reached
 Alle deine Felder haben schon die Höchstzahl an Ertragsgebäuden. Baue ein Dorf an einem neuen Feld.,All your tiles already have the maximum number of production buildings. Build a village next to a new tile.
+Werkbank,Workbench
+Freie Herstellungen,Crafts left
+Deine Werkstätten,Your workshops
+Beste Werkstatt nehmen,Use the best workshop
+Zugabe +1,Bonus +1
+Monument vollendet,Monument complete
+%s · Stufe %d braucht,%s · stage %d needs
+Vorrat %d,Stock %d
+Vorrat %d → %d,Stock %d → %d
+Monument: erst später,Monument: later
+Monument: nicht nötig,Monument: not needed
+Monument: fehlt %d,Monument: %d missing
+Monument: reicht,Monument: enough
+Es arbeitet,At work
+Werkstatt %s,Workshop %s
+Herstellen,Craft
+Fürs Monument herstellen (%d),Craft for the monument (%d)
+Fürs Monument herstellen,Craft for the monument
+Rückgängig,Undo
+%s fehlt (%d von %d),Not enough %s (%d of %d)
+Hier nur %s,Only %s here
+Kraft verbraucht,No crafts left
+Lager voll,Storage full
+Nur im eigenen Zug,Only on your turn
+Keine Werkstatt,No workshop
+Alle Werkstätten haben für diesen Zug gearbeitet.,All workshops have worked this turn.
+"%s: Zugabe +1, weil die Ware zum Feld passt und dort dein Ertragsgebäude steht.","%s: bonus +1, because the good matches the tile and your production building stands there."
+%s: 2 %s werden 1 %s.,%s: 2 %s become 1 %s.
+Baue zuerst eine Werkstatt: dort stellst du aus Rohstoffen Waren her.,Build a workshop first: there you turn resources into goods.
+"Waren von Hand herstellen. Noch %d Herstellungen frei, %d davon mit deinem Vorrat möglich.","Craft goods by hand. %d crafts left, %d of them possible with your stock."
+Der nächste Spieler ist dran. An der Werkbank sind noch %d Herstellungen möglich; sie verfallen sonst.,The next player is up. %d crafts are still possible at the workbench; otherwise they are lost.
+Werkbank · %d,Workbench · %d
+A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen,A: craft (hold: several) · Left/Right: good · Up/Down: choose workshop
+Deine Werkstatt: Klick öffnet die Werkbank.,Your workshop: click to open the workbench.
+%s stellt %d %s her.,%s crafts %d %s.
+Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.,Building: at most 3 build actions per turn. At the workbench you craft goods by hand on your turn: 2 resources become 1 good. The monument needs goods.
+"Hier stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. +1 Ware, wenn sie zum Feld passt und dort dein Ertragsgebäude steht.",Here you craft goods by hand on your turn: 2 resources become 1 good. +1 good if it matches the tile and your production building stands there.
+Stufe %d,Level %d
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1

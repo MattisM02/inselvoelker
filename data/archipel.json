@@ -184,6 +184,12 @@
     "builds_per_turn": 3,
     "slots_per_hex": 7,
     "prod_per_hex": 2,
+    "workshop_universal": true,
+    "workshop_capacity": [
+      1,
+      2,
+      3
+    ],
     "workshop_in": 2,
     "workshop_out": 1,
     "workshop_neighbor_bonus": 1,
@@ -245,7 +251,7 @@
         },
         {
           "cost": {
-            "ashlar": 10,
+            "ashlar": 12,
             "bread": 3
           }
         }
@@ -270,7 +276,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 12,
             "bread": 5,
             "ashlar": 3
           }
@@ -328,7 +334,7 @@
         },
         {
           "cost": {
-            "ashlar": 9,
+            "ashlar": 7,
             "cloth": 6
           },
           "need": {
