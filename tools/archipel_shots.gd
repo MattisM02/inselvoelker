@@ -69,7 +69,7 @@ func _run() -> void:
 		await get_tree().process_frame
 	await _frames(25)
 	await _shot("04_ertrag")
-		await _frames(5)
+	await _frames(5)
 	# Bauen: Bauliste, Feldwahl, Feld-Ansicht mit Bauplätzen, Werkstatt-Wahl.
 	if screen.mode == "main":
 		screen.bar.select("prod")
