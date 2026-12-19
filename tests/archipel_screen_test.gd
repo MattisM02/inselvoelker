@@ -623,6 +623,20 @@ func _run() -> void:
 		_press(&"accept")
 		ok(s.mode == "craft" and wb.pin >= 0 and int(wb._shops[wb.pin].hex) == int(first.hex), "Werkstatt auf der Karte öffnet die Werkbank mit ihr")
 		_press(&"back")
+		# Baustelle des Monuments: Zeiger oder Hoch wählt sie an, Bestätigen springt zum Monument-Eintrag.
+		for way in ["Zeiger", "Hoch"]:
+			s.show_main()
+			if way == "Zeiger":
+				s._on_pointer(s._world_px(s.extras.monument_pos(me) + Vector3(0, 0.3, 0)))
+			else:
+				_press(&"up")
+			s._process(0.0)
+			ok(s._map_site and s.extras.sites.marked == me, "%s: Baustelle angewählt und hervorgehoben" % way)
+			_press(&"accept")
+			s._process(0.0)
+			ok(s.mode == "list" and s.hud.list_item().get("id", "") == "monument", "%s: Bauliste steht auf dem Monument" % way)
+			ok(s.extras.sites.marked == -1, "%s: Hervorhebung wieder weg" % way)
+			_press(&"back")
 		# Speichern mitten im Zug behält den Verbrauch.
 		g.players[me].stock[0] = 6
 		var rec: Dictionary = g.craft(me, first.hex, first.slot, 0)

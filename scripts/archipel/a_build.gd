@@ -258,6 +258,12 @@ func open() -> void:
 	s.open_list(s.tr("Bauen  ·  noch %d von %d") % [s.game.builds_left, int(s.game.rules.get("builds_per_turn", 3))], list, choose, s.show_main, index)
 
 
+## Öffnet die Liste mit der Auswahl auf dem Eintrag id.
+func open_at(id: String) -> void:
+	_last = id
+	open()
+
+
 ## Nach einem Bau: die Liste wieder öffnen, solange Bauaktionen übrig sind.
 func _done() -> void:
 	s.after_build()

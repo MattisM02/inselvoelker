@@ -101,6 +101,8 @@ var workbench: AWorkbench
 var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
+## Eigene Monument-Baustelle auf der Karte angewählt (Zeiger oder Hoch): Bestätigen springt zum Monument-Eintrag.
+var _map_site := false
 var trade: ATrade
 var merchant: AMerchant
 var _bot_seed := 1
@@ -524,6 +526,7 @@ func _bot_step() -> void:
 
 func show_main() -> void:
 	mode = "main"
+	_map_site = false
 	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
 	hud.hide_list()
@@ -608,6 +611,13 @@ func _shop_at(pos: Vector2) -> Dictionary:
 			best_d = d
 			best = {"hex": int(w.hex), "slot": int(w.slot)}
 	return best
+
+
+## Liegt der Zeiger auf der Monument-Baustelle des aktiven Spielers?
+func _site_at(pos: Vector2) -> bool:
+	var at := extras.monument_pos(game.current) + Vector3(0, 0.3, 0)
+	var px := _world_px(at)
+	return px.distance_to(pos) < maxf(30.0, _world_px(at + Vector3(0.6, 0, 0)).distance_to(px))
 
 
 # ---------------------------------------------------------------- Seekarte
@@ -824,6 +834,8 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if extras != null:
+		extras.sites.mark(game.current if _map_site and mode == "main" else -1)
 	if _field_hex < 0 or view == null:
 		return
 	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
@@ -1183,12 +1195,23 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					_list_back.call()
 		"main":
 			match cmd:
+				&"up":
+					if not _map_site:
+						_map_site = true
+						Audio.play("ui_move")
+				&"down":
+					_map_site = false
 				&"left":
+					_map_site = false
 					hud.move_action(-1)
 				&"right":
+					_map_site = false
 					hud.move_action(1)
 				&"accept":
-					if not _map_shop.is_empty():
+					if _map_site:
+						_map_site = false
+						builder.open_at("monument")
+					elif not _map_shop.is_empty():
 						# Werkstatt auf der Karte angewählt: gleich die Werkbank mit ihr öffnen.
 						open_workbench(_map_shop)
 					elif hud.action_enabled():
@@ -1243,12 +1266,16 @@ func _on_pointer(pos: Vector2) -> void:
 		"main":
 			var had_shop := not _map_shop.is_empty()
 			_map_shop = {}
+			_map_site = false
 			if hud.hover_action(pos):
 				InputRouter.claim_pointer()
 			else:
 				_map_shop = _shop_at(pos)
 				if not _map_shop.is_empty():
 					hud.set_info("Deine Werkstatt: Klick öffnet die Werkbank.")
+					InputRouter.claim_pointer()
+				elif _site_at(pos):
+					_map_site = true
 					InputRouter.claim_pointer()
 			if had_shop and _map_shop.is_empty():
 				hud.set_actions(_main_actions(), true)

@@ -17,7 +17,7 @@
 | Bauliste und Platzwahl | `scripts/archipel/a_build.gd` |
 | HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
 | Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
-| Gebäude, Häfen, Schiffe, Monumente, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
+| Gebäude, Häfen, Schiffe, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
 | Seekarte (Schiffe, Seewege, Überfahrt von oben) | `scripts/archipel/a_seamap.gd` (`open(zurück)`), Marken in `a_seamap_marks.gd` |
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
@@ -34,7 +34,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 
 - Partie 50–70 Minuten ist in Ordnung.
 - Dörfer und Handelsposten sind überall erlaubt, auch auf fremden Heimatinseln.
-- Das Monument steht auf der eigenen Heimatinsel.
+- Das Monument steht auf der eigenen Heimatinsel: auf einer festen Landzunge an der Nordküste, dahinter liegt nur Meer. Die Baustelle (Fundament, Gerüst, Baustoff, Fahne) ist ab Spielbeginn zu sehen und wächst mit jeder Stufe (`scripts/archipel/a_monument_site.gd`). Im eigenen Zug führt ein Klick auf die eigene Baustelle zum Monument-Eintrag (Mattis 19.12.2026).
 - Die Karte ist vernebelt; Häfen decken sie auf.
 - Auf der Hauptinsel liegt ein zufälliger Handelshafen (siehe unten).
 
