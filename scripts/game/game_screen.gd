@@ -10,6 +10,8 @@ signal rematch_requested
 ## Optionen im Pausemenü geändert (schon gespeichert).
 signal settings_changed(values: Dictionary)
 
+const Tempo = preload("res://scripts/core/tempo.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -44,6 +46,8 @@ const NO_DEVICE := -2
 const BOT_DEVICE := -10
 ## Siegpause vor der Siegtafel (Sekunden): das Brett bleibt sichtbar.
 const FINALE_SECONDS := 5.5
+## Gast: ab so vielen wartenden Schritten des Hosts läuft alles im schnellsten Tempo.
+const CATCH_UP_STEPS := 5
 ## Siegpause bei „Bewegung reduzieren“ (ohne Kamerafahrt und Konfetti).
 const FINALE_SECONDS_CALM := 2.5
 const VictoryFx = preload("res://scripts/view/victory_fx.gd")
@@ -146,8 +150,10 @@ var _pause_layer: CanvasLayer
 var bot
 ## Erfolge dieser Partie (nur für Menschen).
 var achievements
-## Pause zwischen Bot-Aktionen; < 0 = aus options.speed. Tests setzen 0.
+## Pause zwischen Bot-Aktionen; < 0 = aus der Spielgeschwindigkeit. Tests setzen 0.
 var bot_delay := -1.0
+## Stufe, mit der die laufenden Wartezeiten berechnet sind.
+var _speed_used := "normal"
 ## Zählt geplante Bot-Aktionen, damit ein alter Timer nichts mehr auslöst.
 var _bot_token := 0
 var _bot_fails := 0
@@ -281,9 +287,11 @@ func _begin() -> void:
 			continue
 		_since[p] = Recap.new()
 		_since[p].from_dict(_saved_recap[p] if _saved_recap is Array and p < _saved_recap.size() else {}, game, p, _res_open())
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
+	_speed_used = Tempo.stage
 	if bot_delay < 0.0:
-		# Pause zwischen zwei Bot-Aktionen: bot_pace.delay mal Tempo-Faktor (Optionen „Tempo der Computer“).
-		bot_delay = float(_pace().get("delay", 0.9)) * speed_scale()
+		bot_delay = _auto_delay()
 
 	view = BoardView.new()
 	view.fit_margins = Hud.BOARD_MARGINS
@@ -360,6 +368,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	Tempo.catch_up = false
 	ControllerType.on_board = false
 	if Audio.quiet_accept == _accept_throws_dice:
 		Audio.quiet_accept = Callable()
@@ -679,7 +688,7 @@ func _net_throw(d: Array) -> void:
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
-	view.throw_dice(int(d[0]), int(d[1]), _bot_throw_speed() if _bot_quick_roll(mode_player) else 1.0)
+	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_roll(mode_player)))
 	Audio.play_dice_shake()
 
 
@@ -1144,7 +1153,7 @@ func _start_roll(p: int) -> void:
 			delay = maxf(delay, float(_dice_cfg().get("yield", {}).get("who", 1.2)) * _yield_scale(p))
 			# Computer im Spiel: kurzes Banner „würfelt“, dann gleich werfen (kein langes Schweben).
 			if _bot_quick_roll(p):
-				delay = float(_bot_throw_cfg().get("wait", 0.35)) * speed_scale()
+				delay = float(_bot_throw_cfg().get("wait", 0.35)) * Tempo.scale()
 		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(func():
 			if token == _roll_token:
 				_throw())
@@ -1164,10 +1173,10 @@ func _bot_throw_cfg() -> Dictionary:
 	return _dice_cfg().get("bot_throw", {})
 
 
-## Wurftempo der Computer; „schnell“ und „sehr schnell“ haben eigene Werte (Würfel bleiben erkennbar).
-func _bot_throw_speed() -> float:
+## Wurftempo: Computer werfen schneller als Menschen; nach oben begrenzt (Würfel bleiben erkennbar).
+func _throw_speed(quick: bool) -> float:
 	var c := _bot_throw_cfg()
-	return float(c.get(str(options.get("speed", "normal")) + "_speed", c.get("speed", 1.0)))
+	return minf((float(c.get("speed", 1.0)) if quick else 1.0) * Tempo.rate(), float(c.get("max_speed", 3.6)))
 
 func _dice_cfg() -> Dictionary:
 	return game.cfg.get("dice", {}) if game != null else {}
@@ -1192,8 +1201,8 @@ func _throw() -> void:
 	var dd: Array = game.draw_dice(_take_forced_roll())
 	if net_host != null:
 		net_host.send_dice(mode_player, int(dd[0]), int(dd[1]))
-	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar); Menschen-Wurf unverändert.
-	view.throw_dice(dd[0], dd[1], _bot_throw_speed() if _bot_quick_roll(game.active) else 1.0)
+	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar).
+	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_roll(game.active)))
 	Audio.play_dice_shake()
 
 
@@ -1237,7 +1246,7 @@ func _land() -> void:
 	fx.yield_seq.confirm_kind = "" if is_ai(p) else InputRouter.device_kind(int(seats[p].device))
 	fx.yield_seq.auto_confirm = _yield_auto(p)
 	fx.yield_seq.table_mode = str(settings.get("yield_table", "storm"))
-	fx.yield_seq.quiet_scale = float(_dice_cfg().get("yield", {}).get("quiet_scale", 0.25)) * _yield_speed()
+	fx.yield_seq.quiet_scale = float(_dice_cfg().get("yield", {}).get("quiet_scale", 0.25)) * Tempo.scale()
 	fx.yield_seq.watchers = range(seats.size()).filter(func(i): return not is_ai(i))
 	_rolling_now = true
 	var r: Dictionary = _roll_apply()
@@ -1261,38 +1270,27 @@ func _land() -> void:
 func _yield_detail() -> bool:
 	return str(settings.get("yield_table", "storm")) == "always"
 
-## Tempo-Faktor der Ertragsanzeige (balance.json, dice.yield.speed_scale).
-func _yield_speed() -> float:
-	return float(_dice_cfg().get("yield", {}).get("speed_scale", {}).get(str(options.get("speed", "normal")), 1.0))
-
 ## Sekunden, nach denen die Ertrags-Tafel von selbst weitergeht (< 0 = Mensch bestätigt, nur „immer“).
-## Das Tempo der Computer kürzt die Lesezeit der eigenen Tafel nie.
+## Die Spielgeschwindigkeit kürzt die Lesezeit der eigenen Tafel nie.
 func _yield_auto(p: int) -> float:
 	var y: Dictionary = _dice_cfg().get("yield", {})
 	if not is_ai(p):
-		return -1.0 if _yield_detail() else float(y.get("own_confirm", 2.0)) * maxf(1.0, _yield_speed())
-	return float(y.get("bot_confirm", 1.6)) * _yield_speed()
+		return -1.0 if _yield_detail() else float(y.get("own_confirm", 2.0)) * Tempo.read_scale()
+	return float(y.get("bot_confirm", 1.6)) * Tempo.scale()
 
 
 ## Startwurf gelandet: Summe beim Spieler stehen lassen, nach der letzten Entscheidung die Reihenfolge zeigen.
 func _land_start_roll() -> void:
 	var r: Dictionary = _roll_apply()
 	var cfg: Dictionary = _dice_cfg().get("start_roll", {})
-	var secs := float(cfg.get("show", 1.0))
+	var secs := float(cfg.get("show", 1.0)) * Tempo.scale()
 	if game.phase != P.START_ROLL:
-		secs = float(cfg.get("order", 3.0))
+		# Die ganze Reihenfolge muss man lesen können.
+		secs = maxf(float(cfg.get("order", 3.0)) * Tempo.scale(), float(cfg.get("order_min", 1.2)))
 	elif fx.start_seq != null and fx.start_seq.started.get("tie", 0) > _start_ties:
 		_start_ties = int(fx.start_seq.started.tie)
-		secs = float(cfg.get("tie", 2.0))
-	_start_wait(r, secs * _start_scale())
-
-
-func _start_scale() -> float:
-	if bot_delay <= 0.0:
-		return 0.0
-	if str(options.get("speed", "normal")) in ["fast", "very_fast"]:
-		return float(_dice_cfg().get("start_roll", {}).get("fast_scale", 0.35))
-	return 1.0
+		secs = float(cfg.get("tie", 2.0)) * Tempo.scale()
+	_start_wait(r, secs if bot_delay > 0.0 else 0.0)
 
 
 func _start_wait(r: Dictionary, secs: float) -> void:
@@ -1332,7 +1330,7 @@ func _yield_scale(p: int) -> float:
 		k = float(y.get("bot_scale", 0.45)) if is_ai(p) else 1.0
 	else:
 		k = float(y.get("bot_short_scale", 0.35)) if is_ai(p) else float(y.get("own_short_scale", 0.4))
-	return k * _yield_speed()
+	return k * Tempo.scale()
 
 
 func _take_forced_roll() -> int:
@@ -1422,24 +1420,31 @@ func _pace() -> Dictionary:
 	return game.cfg.get("bot_pace", {}) if game != null else {}
 
 
-## Tempo der Computer (options.speed) als Faktor aus bot_pace: „schnell“ kürzt, „langsam“ dehnt.
-## Einzige Stelle für das Tempo: wirkt auf die Pause zwischen Aktionen und auf die Bühnenzeiten.
-func speed_scale() -> float:
-	match str(options.get("speed", "normal")):
-		"very_fast":
-			return float(_pace().get("very_fast_scale", 0.25))
-		"fast":
-			return float(_pace().get("fast_scale", 0.5))
-		"slow":
-			return float(_pace().get("slow_scale", 1.4))
-	return 1.0
+## Pause zwischen zwei Bot-Aktionen: bot_pace.delay im Tempo der Spielgeschwindigkeit.
+func _auto_delay() -> float:
+	return float(_pace().get("delay", 0.9)) * Tempo.scale()
+
+
+## Spielgeschwindigkeit mitten in der Partie wechseln: Auch laufende Wartezeiten stellen sich gleich um.
+func _set_speed(stage: String) -> void:
+	options["speed"] = stage
+	var before := Tempo.SCALES.get(_speed_used, 1.0) as float
+	Settings.apply_speed({"bot_speed": stage})
+	_speed_used = Tempo.stage
+	var k := (Tempo.SCALES[Tempo.stage] as float) / before
+	if is_equal_approx(k, 1.0):
+		return
+	_bot_show_left *= k
+	_start_left *= k
+	if bot_delay > 0.0:
+		bot_delay = _auto_delay()
 
 
 ## Faktor für die Bühnenzeiten; ohne Bot-Pause (Tests) keine Bühne.
 func _pace_scale() -> float:
 	if bot_delay <= 0.0:
 		return 0.0
-	return speed_scale()
+	return Tempo.scale()
 
 
 ## Bühne für den gerade ausgeführten Bot-Schritt: Banner, Ring am Platz, Kamera folgt; true = läuft.
@@ -1673,6 +1678,8 @@ func _since_done() -> void:
 ## (Schwelle dice.shake_g in balance.json).
 func _process(delta: float) -> void:
 	if net_client != null:
+		# Steht hier eine langsamere Stufe als beim Host, staut es sich: dann im schnellsten Tempo aufholen.
+		Tempo.catch_up = net_client.inbox.size() >= CATCH_UP_STEPS
 		_net_pump()
 	if mode == "bot_show" and not is_paused() and not _fx_covered():
 		_bot_show_left -= delta
@@ -2304,12 +2311,13 @@ func _set_calm(v: float) -> void:
 
 
 ## Optionen aus dem Pausemenü sofort anwenden (Lautstärke wendet die Optionsliste selbst an).
-## Brettgröße und Tempo der Computer werden in der Lobby gewählt und gelten für die ganze Partie.
+## Nur die Brettgröße gilt für die ganze Partie.
 func apply_settings(values: Dictionary) -> void:
 	settings = values
 	options["open_res"] = bool(values.get("open_res", true))
 	options["hold_to_show"] = bool(values.get("hold_to_show", false))
 	hud.open_res = options.open_res
+	_set_speed(str(values.get("bot_speed", Tempo.stage)))
 	if view:
 		view.set_piece_symbols(bool(values.get("piece_symbols", true)))
 		_set_calm(1.0)

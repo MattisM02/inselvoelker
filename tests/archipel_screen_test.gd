@@ -191,6 +191,18 @@ func _run() -> void:
 	ok(done[0], "Zur Lobby meldet finished")
 	s.queue_free()
 	await get_tree().process_frame
+	# Spielgeschwindigkeit mitten in der Partie ändern (Pausemenü).
+	s = AScreen.new()
+	add_child(s)
+	s.start(_seats(0), {"mode": "archipel"}, 11)
+	ok(is_equal_approx(s.bot_delay, 1.0), "ohne Angabe: Normal")
+	for pair in [["slow", 2.0], ["very_fast", 0.3], ["normal", 1.0]]:
+		s.open_pause(-1)
+		s.pause_menu.options_changed.emit({"bot_speed": pair[0]})
+		s.close_pause()
+		ok(is_equal_approx(s.bot_delay, pair[1]) and s.options.speed == pair[0], "Pausemenü: %s wirkt sofort" % pair[0])
+	s.queue_free()
+	await get_tree().process_frame
 	# 2) Ein Mensch: würfeln, gegebenenfalls Sturm setzen, Zug beenden – einige Runden lang.
 	s = AScreen.new()
 	s.bot_delay = 0.0

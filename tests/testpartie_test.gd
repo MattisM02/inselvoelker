@@ -6,6 +6,7 @@ extends Node
 ## Handelsangebote gehen über echte Tastendrücke.
 ## Aufruf: godot --headless --path . res://tests/testpartie_test.tscn
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const IntroFlight = preload("res://scripts/view/intro_flight.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -411,7 +412,7 @@ func test_debug_win_and_hotseat() -> void:
 		return
 	var gs = _main.get("_game")
 	eq(gs.seats.size(), 4, "3 Gegner")
-	check(is_equal_approx(gs.bot_delay, float(gs._pace().delay) * float(gs._pace().fast_scale)), "Tempo schnell: Pause aus bot_pace")
+	check(is_equal_approx(gs.bot_delay, float(gs._pace().delay) * 0.5), "Tempo schnell: halbe Pause aus bot_pace")
 	# Protokoll und Verlauf: Zeilen mit Wappen, Verlauf per Befehl „history“ (V, Klick, Pausemenü) auf und zu.
 	await frames(2)
 	gs.game.event.emit("dev_played", {"player": 1, "type": "guard"})
@@ -1436,7 +1437,7 @@ func test_bar_shortcuts() -> void:
 	await frames(2)
 
 
-## Option „Tempo der Computer“: landet als options.speed in normalen Partien; langsam = 1,5 s je Aktion.
+## Spielgeschwindigkeit: gilt für jede neue Partie und lässt sich mitten in der Partie im Pausemenü ändern.
 func test_bot_speed_option() -> void:
 	var Settings = load("res://scripts/core/settings.gd")
 	eq(Settings.sanitize({"bot_speed": "slow"}).bot_speed, "slow", "langsam gültig")
@@ -1444,22 +1445,30 @@ func test_bot_speed_option() -> void:
 	await _new_main()
 	_main.settings["bot_speed"] = "slow"
 	eq(_main._with_speed({}).get("speed"), "slow", "normale Partie übernimmt das Tempo")
-	eq(_main._with_speed({"test": true, "speed": "fast"}).get("speed"), "fast", "Testpartie behält ihr Tempo")
+	eq(_main._with_speed({"test": true, "speed": "fast"}).get("speed"), "fast", "Testpartie mit eigener Wahl")
+	eq(_main.settings.bot_speed, "fast", "es bleibt ein Wert: die Wahl ist die Einstellung")
+	_main.settings["bot_speed"] = "slow"
 	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": KB, "people": "bergvolk", "bot": true}], {})
 	await frames(3)
 	var gs = _main.get("_game")
 	if check(gs != null, "Partie gestartet"):
 		eq(gs.options.get("speed"), "slow", "Partie läuft langsam")
 		var pace: Dictionary = gs._pace()
-		check(is_equal_approx(gs.speed_scale(), float(pace.slow_scale)), "langsam = slow_scale aus bot_pace")
-		check(is_equal_approx(gs.bot_delay, float(pace.delay) * float(pace.slow_scale)), "Pause je Aktion = delay × slow_scale (nur einmal)")
+		check(is_equal_approx(gs.bot_delay, float(pace.delay) * Tempo.scale()), "Pause je Aktion = delay × Faktor (nur einmal)")
 		check(gs.bot_delay > float(pace.delay), "langsam wartet länger als normal")
 		var scales: Array = []
 		for sp in Settings.BOT_SPEEDS:
-			gs.options["speed"] = sp[0]
-			scales.append([gs.speed_scale(), gs._yield_scale(1), gs._yield_auto(1)])
+			gs._bot_show_left = 1.0
+			var was: float = gs.bot_delay
+			gs.open_pause(KB)
+			gs.pause_menu.options_changed.emit(_main.settings.merged({"bot_speed": sp[0]}, true))
+			gs.close_pause()
+			eq([_main.settings.bot_speed, gs.options.speed, Tempo.stage], [sp[0], sp[0], sp[0]], "Pausemenü: überall %s" % sp[0])
+			check(is_equal_approx(gs._bot_show_left, gs.bot_delay / was), "laufende Wartezeit zieht mit (%s)" % sp[0])
+			check(gs._yield_auto(0) >= float(gs._dice_cfg().yield.own_confirm), "%s: eigene Tafel nie kürzer" % sp[0])
+			scales.append([gs.bot_delay, gs._yield_scale(1), gs._yield_auto(1), 1.0 / gs._throw_speed(false)])
 		for i in range(1, scales.size()):
-			for k in 3:
+			for k in 4:
 				check(scales[i][k] < scales[i - 1][k], "Tempo %s ist schneller als %s (%d)" % [Settings.BOT_SPEEDS[i][0], Settings.BOT_SPEEDS[i - 1][0], k])
 		# Ertragstafel: schließt von selbst (Tempo kürzt die Lesezeit nicht), „immer“ wartet auf A.
 		check(gs._yield_auto(0) >= 1.0, "nur bei Sturm: eigene Tafel schließt von selbst")
@@ -1514,7 +1523,7 @@ func test_new_game_flow() -> void:
 	press(&"accept")
 	eq(menu.page, "options", "Optionen offen")
 	var o = menu._widget
-	check(o.rows.has("credits") and not o.rows.has("quit") and not o.rows.has("board") and not o.rows.has("bot_speed"), "Optionen: Mitwirkende, ohne Beenden/Brett/Tempo")
+	check(o.rows.has("credits") and not o.rows.has("quit") and not o.rows.has("board") and o.rows.has("bot_speed"), "Optionen: Mitwirkende und Spielgeschwindigkeit, ohne Beenden/Brett")
 	o._index = o.rows.find("credits")
 	press(&"accept")
 	eq(menu.page, "credits", "Mitwirkende aus den Optionen")

@@ -8,6 +8,8 @@ signal quit_to_menu
 signal rematch_requested
 signal settings_changed(values: Dictionary)
 
+const Tempo = preload("res://scripts/core/tempo.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
@@ -31,6 +33,8 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
 const YIELD_SECONDS := 1.7
+## Höchstes Wurftempo: Die Würfel bleiben erkennbar.
+const THROW_MAX := 3.6
 const BOT_STEP := 0.55
 const BOT_BUILD := 0.9
 ## Sekunden Siegfeier vor der Siegtafel.
@@ -160,8 +164,10 @@ func save_now() -> String:
 
 
 func _begin() -> void:
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	if bot_delay < 0.0:
-		bot_delay = speed_scale()
+		bot_delay = Tempo.scale()
 	vm = AViewModel.new()
 	vm.setup(game)
 	for p in seats.size():
@@ -232,17 +238,6 @@ func _exit_tree() -> void:
 
 func is_bot(p: int) -> bool:
 	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
-
-
-func speed_scale() -> float:
-	match str(options.get("speed", "normal")):
-		"very_fast":
-			return 0.25
-		"fast":
-			return 0.5
-		"slow":
-			return 2.0
-	return 1.0
 
 
 func instant() -> bool:
@@ -404,7 +399,7 @@ func _throw() -> void:
 		_land()
 		return
 	Audio.play_dice_shake()
-	view.throw_dice(_throwing[0], _throwing[1], 1.0 / maxf(0.4, bot_delay) if is_bot(game.current) else 1.0)
+	view.throw_dice(_throwing[0], _throwing[1], minf(Tempo.rate(), THROW_MAX))
 
 
 func _land() -> void:
@@ -417,7 +412,8 @@ func _land() -> void:
 		_advance()
 		return
 	hud.set_hints(_kind(), "A: weiter · LB/RB: Zoom · +: Pause")
-	_after(YIELD_SECONDS * bot_delay, _advance)
+	# Den eigenen Ertrag liest der Mensch: nie kürzer als bei „Normal“.
+	_after(YIELD_SECONDS * (bot_delay if is_bot(game.current) or instant() else Tempo.read_scale()), _advance)
 
 
 func _start_storm() -> void:
@@ -744,7 +740,7 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if _field_hex < 0 or view == null:
 		return
-	var k := 1.0 - exp(-delta * 7.0)
+	var k := 1.0 - exp(-delta * 7.0 * Tempo.rate())
 	_cam_p = _cam_p.lerp(_goal_p, k)
 	_cam_t = _cam_t.lerp(_goal_t, k)
 	view.cam_override = {"position": _cam_p, "target": _cam_t}
@@ -997,6 +993,10 @@ func open_pause(device: int) -> void:
 		extras.reduced = bool(v.get("reduce_motion", false))
 		hud.reduced = extras.reduced
 		merchant.reduced = extras.reduced
+		options["speed"] = str(v.get("bot_speed", Tempo.stage))
+		Settings.apply_speed({"bot_speed": options.speed})
+		if bot_delay > 0.0:
+			bot_delay = Tempo.scale()
 		settings_changed.emit(v))
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
