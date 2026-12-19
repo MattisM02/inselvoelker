@@ -137,7 +137,7 @@ func handle(cmd: StringName) -> void:
 
 ## Auswahl geht nicht: Rand leuchtet kurz rot, nichts bewegt sich.
 func deny() -> void:
-	Audio.play("not_allowed")
+	Audio.play("not_allowed", -8.0)
 	_deny = 1.0
 	set_process(true)
 	queue_redraw()

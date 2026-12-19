@@ -42,6 +42,8 @@ const TURN_ZOOM := 0.55
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
 const STORM_LOOK_ZOOM := 0.62
+## Farbband „… ist am Zug“ vor dem Zug eines Computers (s, mal Spielgeschwindigkeit), wie im klassischen Spiel.
+const TURN_BAND := 0.8
 const YIELD_SECONDS := 1.7
 ## Höchstes Wurftempo: Die Würfel bleiben erkennbar.
 const THROW_MAX := 3.6
@@ -365,7 +367,6 @@ func _advance() -> void:
 		AGame.Phase.MAIN:
 			if is_bot(game.current):
 				mode = "bot"
-				view.set_dice(0, 0)
 				hud.set_hints(_kind(), "LB/RB: Zoom · +: Pause")
 				_after(BOT_STEP * bot_delay, _bot_step)
 			else:
@@ -403,10 +404,42 @@ func _start_roll() -> void:
 	# Zu Beginn jedes Zugs von selbst speichern.
 	if ASave.enabled() and not bool(options.get("test", false)):
 		save_now()
+	# Zugwechsel wie im klassischen Spiel: Computer mit kurzem Farbband und leisem Klacken, Menschen mit Glocke.
+	# Sitzen mehrere Menschen am Tisch, wartet das Abdeckbild auf A des Spielers, der dran ist.
+	var p := game.current
+	if is_bot(p):
+		if not instant():
+			hud.base.show_turn(p, TURN_BAND * bot_delay)
+		Audio.play("end_turn", -10.0)
+	else:
+		Audio.play("your_turn", -6.0)
+		if not instant() and _humans() > 1:
+			_cover()
+			return
+	_await_roll()
+
+
+func _humans() -> int:
+	return seats.filter(func(s): return not bool(s.get("bot", false))).size()
+
+
+## Abdeckbild „… ist am Zug“ (Übergabe zwischen Menschen), bis der Spieler A drückt.
+func _cover() -> void:
+	mode = "cover"
+	var p := game.current
+	hud.set_info("")
+	hud.set_hints(_kind(), "")
+	hud.base.show_overlay("%s ist am Zug" % player_name(p), "", "", color_of(p), str(vm.players[p].people_id))
+	hud.base.overlay_keys(_kind(), "A: weiter")
+
+
+func _await_roll() -> void:
+	mode = "roll"
+	hud.base.hide_overlay()
 	if not instant():
 		view.await_dice()
 	if is_bot(game.current):
-		hud.set_info(tr("%s würfelt …") % player_name(game.current))
+		hud.set_info("")
 		hud.set_hints(_kind(), "LB/RB: Zoom · +: Pause")
 		_after(0.5 * bot_delay, _throw)
 	else:
@@ -416,7 +449,6 @@ func _start_roll() -> void:
 			var dev := int(seats[game.current].device)
 			hud.base.show_dice_call(DiceInput.roll_call(dev, false, _kind()), view.dice_call_pos, _kind())
 		hud.set_hints(_kind(), "A: würfeln · LB/RB: Zoom · +: Pause")
-		Audio.play("your_turn")
 
 
 func _throw() -> void:
@@ -451,15 +483,19 @@ func _start_storm() -> void:
 	var p := game.current
 	if is_bot(p):
 		mode = "bot"
-		hud.set_info(tr("%s versetzt den Sturm …") % player_name(p))
+		hud.set_info("")
 		_after(BOT_BUILD * bot_delay, _bot_storm)
 		return
 	var ids := game.storm_targets()
 	# Danach zurück zur Ansicht, die der Spieler vorher hatte.
 	_zoom_before = view.zoom()
 	_pan_before = view.pan()
-	pick_board("hex", ids, "Sieben! Wähle ein Feld für den Sturm.", func(hi: int):
+	# Aufforderung kurz als Band oben, wie im klassischen Spiel; keine stehende Zeile.
+	if not instant():
+		hud.base.cue("%s: Versetze den Sturm auf ein anderes Feld." % player_name(p), p)
+	pick_board("hex", ids, "", func(hi: int):
 		_pick_islands = []
+		hud.base.hide_cue()
 		_restore_zoom()
 		_soft_camera()
 		game.move_storm(hi)
@@ -577,7 +613,6 @@ func _bot_step() -> void:
 func show_main() -> void:
 	mode = "main"
 	_map_site = false
-	view.set_dice(0, 0)
 	view.set_targets("", [], Color.WHITE)
 	bar.close()
 	_leave_field()
@@ -612,7 +647,6 @@ func _do_action(id: String) -> void:
 			trade.open()
 		"end":
 			_restore_zoom()
-			Audio.play("end_turn")
 			game.end_turn()
 			_advance()
 		_:
@@ -624,7 +658,7 @@ func _do_action(id: String) -> void:
 ## Öffnet die Werkbank des aktiven Spielers.
 func open_workbench() -> void:
 	if game.workshops_of(game.current).is_empty():
-		Audio.play("not_allowed")
+		Audio.play("not_allowed", -8.0)
 		return
 	mode = "craft"
 	_map_shop = {}
@@ -668,7 +702,6 @@ func _site_at(pos: Vector2) -> bool:
 func prepare_map() -> void:
 	mode = "sea"
 	view.set_targets("", [], Color.WHITE)
-	view.set_dice(0, 0)
 	bar.close()
 	_leave_field()
 	_restore_zoom()
@@ -759,7 +792,7 @@ func _pick_input(cmd: StringName, device: int) -> void:
 		_pick_note()
 	elif cmd == &"accept" and _sel >= 0:
 		if _pick_info.has(_sel) and bool(_pick_info[_sel].blocked):
-			Audio.play("not_allowed")
+			Audio.play("not_allowed", -8.0)
 			return
 		var fn := _pick_fn
 		_marks.show_items([])
@@ -1150,10 +1183,12 @@ func open_pause(device: int) -> void:
 	pause_menu.quit_confirmed.connect(func():
 		close_pause()
 		quit_to_menu.emit())
-	Audio.play("pause")
+	Audio.play("pause", -8.0)
 
 
 func close_pause() -> void:
+	if is_paused():
+		Audio.play("pause", -10.0, 0.9)
 	if not is_paused():
 		return
 	_pause_layer.queue_free()
@@ -1241,6 +1276,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == (&"info" if device == InputRouter.KEYBOARD else &"y") and _toggle_help():
 		return
 	match mode:
+		"cover":
+			if cmd == &"accept":
+				_await_roll()
 		"roll":
 			if cmd == &"accept":
 				_throw()
@@ -1332,7 +1370,8 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
-		"roll":
+		"roll", "cover":
+			# Würfeln oder bestätigen: ein Klick irgendwo genügt.
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
 		"main":

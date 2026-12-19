@@ -225,7 +225,18 @@ func show_turn(p: int, secs: float) -> void:
 	if fx.game == null or p < 0:
 		return
 	_count("turn")
-	var col: Color = fx._color(p)
+	var band := turn_band(fx.game, p, _name(p))
+	fx._root.add_child(band)
+	_band = band
+	_band_left = maxf(secs, 0.3)
+	band.modulate.a = 0.0
+	_place_band()
+
+
+## Farbband „… ist am Zug“ quer übers Bild: Wappen und Name in der Farbe des Volks. Gemeinsamer Baustein, auch
+## für den Archipel-Modus (a_base_hud.gd). game braucht players[p] mit color(), people_id und people.
+static func turn_band(game, p: int, who: String) -> PanelContainer:
+	var col: Color = game.players[p].color()
 	var band := PanelContainer.new()
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
@@ -240,13 +251,9 @@ func show_turn(p: int, secs: float) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	band.add_child(row)
-	row.add_child(RollStage._crest(fx.game, p, 48.0))
-	row.add_child(_text(_name(p) + " ist am Zug", 30, UiTheme.PARCHMENT, true))
-	fx._root.add_child(band)
-	_band = band
-	_band_left = maxf(secs, 0.3)
-	band.modulate.a = 0.0
-	_place_band()
+	row.add_child(RollStage._crest(game, p, 48.0))
+	row.add_child(_text(who + " ist am Zug", 30, UiTheme.PARCHMENT, true))
+	return band
 
 
 func band_text() -> String:
