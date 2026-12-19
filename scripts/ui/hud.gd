@@ -17,6 +17,7 @@ const GameCard = preload("res://scripts/ui/game_card.gd")
 const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const AbilityMark = preload("res://scripts/ui/ability_mark.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
@@ -24,6 +25,9 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const CardSlot = preload("res://scripts/ui/card_slot.gd")
 const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 const VictoryBoard = preload("res://scripts/ui/victory_board.gd")
+
+## Volksfähigkeit von Spieler p ist gerade bereit geworden, der Ring leuchtet auf (Ton: game_screen.gd).
+signal ability_ready(p)
 
 const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
 ## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
@@ -35,6 +39,8 @@ const ACTIVE_SHIFT := 8.0
 ## Medaillon und darunter der Kartenrücken (relativ zur Tafel).
 const MEDALLION_POS := Vector2(6, 3)
 const MEDALLION_PX := 58.0
+## Aufleuchten der Fähigkeit kurz nach der Glocke des Zugwechsels, nicht gleichzeitig.
+const ABILITY_FLASH_DELAY := 0.4
 const CARD_POS := Vector2(20, 52)
 const CARD_PX := Vector2(30, 38)
 ## Breite links: Spielerspalte (10 + 236 + 8 am Zug) und offene Rohstoffe (4 + Spalte + Abstand).
@@ -136,6 +142,8 @@ var _cue  # EventRibbon: kurzer Hinweis oben statt der Aufforderungszeile
 var _cue_text := ""
 var _cue_at := -100000
 var motion_reduced := false
+## Spieler → Sekunden bis zum Aufleuchten seiner eben bereit gewordenen Volksfähigkeit.
+var _ability_flash := {}
 ## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
 var _roll_sum: Label
 ## „A: Würfeln“ groß unter den schwebenden Würfeln (show_dice_call).
@@ -391,6 +399,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _log_pending.is_empty():
 		_pump_log()
+	if not _ability_flash.is_empty() and not overlay_visible():
+		_run_ability_flash(delta)
 	if _toast.step(delta):
 		_place_toast()
 	if _cue.step(delta):
@@ -477,12 +487,33 @@ func update_players(game) -> void:
 		var tile := _player_tile(game, p)
 		tile.position = _tile_pos(p.index)
 		old.add_sibling(tile)
+		_note_ability(p.index, old, tile)
 		_players_row.remove_child(old)
 		old.queue_free()
 		# Mehr Siegpunkte: die Stern-Plakette leuchtet kurz auf und federt (nur Skalierung, nichts verschiebt sich).
 		if before.size() > 4 and int(sig[4]) > int(before[4]):
 			_pulse_vp(tile)
 	_update_card_counts()
+
+
+## Volksfähigkeit gerade bereit geworden: Ring leuchtet einmal auf. Wartet, bis kein Abdeckbild davor liegt.
+func _note_ability(p: int, old: Node, tile: Control) -> void:
+	var was = old.get_node_or_null("AbilityMark")
+	var mark = tile.get_node_or_null("AbilityMark")
+	if was != null and mark != null and was.people == mark.people and was.state() == "loading" and mark.state() == "ready":
+		_ability_flash[p] = ABILITY_FLASH_DELAY
+
+
+func _run_ability_flash(delta: float) -> void:
+	for p in _ability_flash.keys():
+		_ability_flash[p] -= delta
+		if _ability_flash[p] <= 0.0:
+			_ability_flash.erase(p)
+			var mark = _players_row.get_child(p).get_node_or_null("AbilityMark") if p < _players_row.get_child_count() else null
+			if mark != null and mark.state() == "ready":
+				mark.flash()
+				ability_ready.emit(p)
+
 
 ## Kartenzahl auf dem Kartenrücken jeder Tafel: ändert sich bei jeder ankommenden Karte, darum ohne Neuaufbau.
 func _update_card_counts() -> void:
@@ -623,6 +654,7 @@ func _player_tile(game, p) -> Control:
 	med.position = MEDALLION_POS
 	med.size = Vector2(MEDALLION_PX, MEDALLION_PX)
 	med.glow = is_active
+	med.name = "TileMedallion"
 	tile.add_child(med)
 
 	var name_l := Label.new()
@@ -657,9 +689,17 @@ func _player_tile(game, p) -> Control:
 
 
 ## Inhalt der Tafel im klassischen Spiel: unter dem Medaillon der Kartenrücken mit der Zahl der Handkarten; rechts
-## Siegpunkt-Plakette, Entwicklungskarten und Wächter, darunter Marker (Handelsweg, Wache) und die Abklingzeit
-## der Volksfähigkeit. Plätze: Zeile 1 bei (72, 27), Zeile 2 bei (72, 60).
+## Siegpunkt-Plakette, Entwicklungskarten und Wächter, darunter Marker (Handelsweg, Wache); um
+## das Porträt der Ladering der Volksfähigkeit. Plätze: Zeile 1 bei (72, 27), Zeile 2 bei (72, 60).
 func _tile_body(tile: Control, game, p) -> void:
+	# Volksfähigkeit als Ring um das Porträt, für alle sichtbar (ability_mark.gd). Er ersetzt den Goldschein am Zug,
+	# damit Gold am Porträt nur „bereit“ heißt; wer dran ist, zeigen Rahmen und Einrückung.
+	var cd: int = game.ability_cooldown(p.index)
+	if cd > 0:
+		tile.get_node("TileMedallion").glow = false
+		var mark = AbilityMark.make(p.people_id, p.color(), int(p.ability_charge), cd, MEDALLION_PX, true, true)
+		mark.position = MEDALLION_POS
+		tile.add_child(mark)
 	var card = GameCard.back(p.color(), shown_cards(p.index), CARD_PX)
 	card.name = "CardBack"
 	card.position = CARD_POS
@@ -682,31 +722,10 @@ func _tile_body(tile: Control, game, p) -> void:
 		marks.add_child(_plaque("strasse", "2", 16, false, UITheme.GOLD))
 	if game.largest_army_holder == p.index:
 		marks.add_child(_plaque("schild", "2", 16, false, UITheme.GOLD))
-	var cd: int = game.ability_cooldown(p.index)
-	if cd > 0:
-		var left: int = cd - int(p.ability_charge)
-		# Volksfähigkeit: „bereit“ in Grün oder die restlichen Züge mit Sanduhr (lesbar statt nur Zahl).
-		if left <= 0:
-			marks.add_child(_plaque_text("haken", "bereit", UITheme.OK))
-		else:
-			marks.add_child(_plaque_text("sanduhr", "1 Zug" if left == 1 else "%d Züge" % left, UITheme.BRASS))
 	tile.add_child(marks)
 
 
 ## Plakette: Symbol + Zahl auf dunklem Holz mit Messingrand. big: Siegpunkte (größer, Goldrand).
-## Kleine Plakette mit Symbol und kurzem Text (z. B. Abklingzeit der Fähigkeit); Rahmen in border.
-func _plaque_text(sym: String, text: String, border: Color) -> Control:
-	var pc := _plaque(sym, "", 16, false, border)
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_override("font", UITheme.font_bold())
-	l.add_theme_font_size_override("font_size", UITheme.fs(14))
-	l.add_theme_color_override("font_color", border.lerp(UITheme.PARCHMENT, 0.4))
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	pc.get_child(0).add_child(l)
-	return pc
-
-
 func _plaque(sym: String, num: String, px: float, big := false, border: Color = UITheme.BRASS) -> Control:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
