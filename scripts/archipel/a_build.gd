@@ -5,10 +5,10 @@ extends RefCounted
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 
-const ORDER: Array = ["prod", "work", "upgrade", "road", "village", "harbor", "ship", "assign", "cross", "post", "monument"]
+const ORDER: Array = ["prod", "work", "upgrade", "road", "village", "harbor", "ships", "post", "monument"]
 const TEXTS := {
 	"prod": "Ertragsgebäude", "work": "Werkstatt", "upgrade": "Gebäude ausbauen", "road": "Weg", "village": "Dorf",
-	"harbor": "Hafen", "ship": "Schiff", "assign": "Schiff einsetzen", "cross": "Überfahrt",
+	"harbor": "Hafen", "ships": "Schiffe",
 	"post": "Handelsposten", "monument": "Monument",
 }
 const NOTES := {
@@ -18,9 +18,7 @@ const NOTES := {
 	"road": "Verbindet deine Dörfer mit neuen Bauplätzen.",
 	"village": "Öffnet die Felder ringsum für deine Gebäude.",
 	"harbor": "An der Küste. Der erste Hafen bringt ein Schiff und lichtet den Nebel.",
-	"ship": "Für eine Überfahrt oder für mehr Fracht auf einem Seeweg.",
-	"assign": "Ein freies Schiff fährt auf einem Seeweg mit. Kostet keine Bauaktion.",
-	"cross": "Ein Schiff gründet ein Dorf mit Hafen auf einer anderen Insel. Dort beginnt ein Seeweg.",
+	"ships": "Die Seekarte: Schiffe bauen, übersetzen und auf Seewege schicken.",
 	"post": "Auf der Heimatinsel eines anderen Volks: bringt bei jedem Wurf dort Ertrag.",
 	"monument": "Drei Stufen. Wer sein Monument vollendet, gewinnt.",
 }
@@ -148,14 +146,11 @@ func targets(id: String) -> Array:
 			return Array(g.legal_villages(_p()))
 		"harbor":
 			return Array(g.legal_harbors(_p()))
-		"cross":
-			return g.cross_targets(_p()).keys() if g.can_afford(_p(), g.cost_of("village")) and g.builds_left > 0 and g.players[_p()].ships_free > 0 else []
 		"post":
 			return post_hexes().keys() if g.can_afford(_p(), g.cost_of("post")) and g.builds_left > 0 else []
-		"ship":
-			return [0] if g.can_buy_ship(_p()) else []
-		"assign":
-			return g.players[_p()].routes.keys() if g.players[_p()].ships_free > 0 else []
+		"ships":
+			# Auch ohne freies Schiff offen: die Seekarte zeigt, was fehlt.
+			return [0] if not g.harbors_of(_p()).is_empty() else []
 		"monument":
 			return [0] if g.can_build_monument(_p()) else []
 	return []
@@ -168,9 +163,7 @@ func cost(id: String) -> Array:
 			return g.cost_of("workshop")
 		"upgrade":
 			return g.cost_of("upgrade2", _p())
-		"cross":
-			return g.cost_of("village")
-		"assign":
+		"ships":
 			return AGame.empty()
 		"monument":
 			return g.monument_cost(_p()) if g.players[_p()].monument < g.monument_stages(_p()) else AGame.empty()
@@ -199,11 +192,9 @@ func items() -> Array:
 	var p := _p()
 	var out: Array = []
 	for id in ORDER:
-		if id == "assign" and (g.players[p].ships_free <= 0 or g.players[p].routes.is_empty()):
-			continue
 		var c := cost(id)
 		var spots := targets(id)
-		var free: bool = id == "assign"
+		var free: bool = id == "ships"
 		var note: String = s.tr(NOTES[id])
 		var text: String = TEXTS[id]
 		var right := ""
@@ -220,9 +211,7 @@ func items() -> Array:
 				note = s.tr("Keine Bauaktion mehr in diesem Zug.")
 			elif not g.can_afford(p, c):
 				right = "zu teuer"
-			elif id == "cross" and g.players[p].ships_free <= 0:
-				right = "kein freies Schiff"
-			elif id == "ship" and g.harbors_of(p).is_empty():
+			elif id == "ships":
 				right = "kein Hafen"
 			elif id == "monument" and need_text() != "":
 				right = "Bedingung fehlt"
@@ -255,8 +244,6 @@ func no_spot_reason(id: String) -> Array:
 				if g.board.vertices[vi].coastal:
 					return ["schon ein Hafen", "Alle deine Küstendörfer haben schon einen Hafen. Jedes Dorf kann nur einen haben."]
 			return ["kein Küstendorf", "Du hast kein Dorf an der Küste. Ein Hafen braucht ein eigenes Dorf am Wasser."]
-		"cross":
-			return ["kein Ziel", "Von deinen Häfen aus ist keine freie Küstenecke erreichbar."]
 		"post":
 			return ["kein Ziel", "Du erreichst keine Heimatinsel eines anderen Volks. Erkunde zuerst mit einer Überfahrt."]
 	return ["kein Platz", NOTES.get(id, "")]
@@ -319,21 +306,13 @@ func choose(item: Dictionary) -> void:
 			s.pick_board("vertex", spots, "Wähle ein Dorf an der Küste für den Hafen.", func(vi: int):
 				g.build_harbor(p, vi)
 				_done(), open)
-		"cross":
-			var from: Dictionary = g.cross_targets(p)
-			s.pick_board("vertex", spots, "Wähle eine fremde Küste für das neue Dorf.", func(vi: int):
-				g.cross(p, int(from[vi]), vi)
-				_done(), open)
 		"post":
 			var map := post_hexes()
 			s.pick_board("hex", spots, "Wähle die Heimatinsel für den Handelsposten.", func(hi: int):
 				g.build_post(p, int(map[hi]))
 				_done(), open)
-		"ship":
-			g.buy_ship(p)
-			_done()
-		"assign":
-			_choose_route()
+		"ships":
+			s.seamap.open(open)
 		"monument":
 			g.build_monument(p)
 			_done()
@@ -359,17 +338,3 @@ func _choose_ware(hi: int, slot: int) -> void:
 	s.open_list("Welche Werkstatt?", list, func(item: Dictionary):
 		g.build_workshop(p, hi, slot, int(item.id))
 		_done(), open, g.board.hex_res(hi))
-
-
-func _choose_route() -> void:
-	var g: AGame = s.game
-	var p := _p()
-	var list: Array = []
-	for island in g.players[p].routes:
-		var r: Dictionary = g.players[p].routes[island]
-		var depot: Array = g.players[p].depots.get(island, AGame.empty())
-		list.append({"id": str(island), "text": s.tr("Seeweg %d: %d Schiffe") % [list.size() + 1, int(r.ships)], "enabled": true,
-			"right": s.tr("%d Güter warten") % AGame.total(depot), "note": s.tr("Jedes Schiff bringt je Zug bis zu %d Güter heim.") % g.cargo_of(p), "focus_v": int(r.far_v)})
-	s.open_list("Schiff einsetzen", list, func(item: Dictionary):
-		g.assign_ship(p, int(item.id))
-		_done(), open)

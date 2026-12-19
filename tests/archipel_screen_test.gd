@@ -240,8 +240,170 @@ func _dice_free() -> void:
 	await get_tree().process_frame
 
 
+## Geht auf der Seekarte gerade etwas (Überfahrt oder freies Schiff auf einen Seeweg)?
+func _can_sail(s) -> bool:
+	var g: AGame = s.game
+	if g.players[g.current].ships_free <= 0:
+		return false
+	if not g.players[g.current].routes.is_empty():
+		return true
+	var cross: Dictionary = g.cross_targets(g.current)
+	return cross.keys().any(func(v): return g.can_cross(g.current, cross[v], v))
+
+
+## Seekarte: jedes Ziel per Steuerkreuz und Schultertasten, Linien nur über Wasser, nichts im Nebel verraten,
+## ein Druck führt aus, die Kamera kehrt genau zurück.
+func _test_seamap(people: String) -> void:
+	var s = AScreen.new()
+	s.bot_delay = 0.5
+	s.settings = {"reduce_motion": false}
+	add_child(s)
+	var seats := _seats(1)
+	for seat in seats:
+		if seat.people == people:
+			seat.people = seats[0].people
+	seats[0].people = people
+	s.start(seats, {"mode": "archipel", "test": true}, 7)
+	var g: AGame = s.game
+	var pl: Dictionary = g.players[0]
+	for vi in g.villages_of(0):
+		if g.board.vertices[vi].coastal and g.harbors_of(0).is_empty():
+			g.harbor[vi] = true
+	g._reveal(0, g.harbors_of(0)[0], false)
+	pl.ships_free = 1
+	for i in AGame.GOODS:
+		pl.stock[i] = 9
+	g._start_main()
+	s.show_main()
+	s.view.home_focus = s.home_center(0)
+	s.view.zoom_by(0.6 - s.view.zoom())
+	s.view.set_pan(Vector3(1.2, 0, -0.7))
+	s.view.rotate_by(0.3)
+	for i in 60:
+		s.view._update_camera(0.1)
+	var before: Transform3D = s.view.camera().transform
+	var map = s.seamap
+	var clock := Time.get_ticks_msec()
+	map.open(s.show_main)
+	print("Seekarte geöffnet (%s): %d Ziele auf %d Inseln, %d ms" % [people, map.targets.size(), map.shown.size(), Time.get_ticks_msec() - clock])
+	ok(s.mode == "sea" and map.is_open() and not map.targets.is_empty(), "Seekarte offen mit Zielen (%s)" % people)
+	for i in 20:
+		map._process(0.05)
+		s.view._update_camera(0.05)
+	var cam: Camera3D = s.view.camera()
+	ok(cam.global_basis.z.y > 0.99, "Kamera schaut senkrecht nach unten")
+	var screen := Rect2(Vector2.ZERO, s.get_viewport().get_visible_rect().size)
+	var panels := Rect2(0, 0, s.view.fit_margins[0], screen.size.y)
+	var ids: Array = map.targets.map(func(t): return int(t.v))
+	for t in map.targets:
+		ok(g.board.vertices[t.v].coastal and g.vertex_visible(t.v), "Ziel %d ist eine sichtbare Küste" % t.v)
+		var at: Vector2 = map.px(map.berth(t.v))
+		ok(screen.grow(-10).has_point(at) and not panels.has_point(at), "Ziel %d im freien Bild (%s)" % [t.v, at])
+	for start in ids:
+		var seen := {start: true}
+		var todo: Array = [start]
+		while not todo.is_empty():
+			var from: int = todo.pop_back()
+			for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var next: int = map.step_selection("", ids, from, dir)
+				if not seen.has(next):
+					seen[next] = true
+					todo.append(next)
+		if seen.size() < ids.size():
+			ok(false, "Ab Hafen %d nur %d von %d Zielen per Steuerkreuz" % [start, seen.size(), ids.size()])
+	# Schultertasten: jede Insel einmal, dann wieder am Anfang.
+	var first: int = map.sel
+	var islands := {}
+	for i in map.shown.size():
+		islands[int(map.target(map.sel).island)] = true
+		_press(&"rb")
+	ok(islands.size() == map.shown.size() and map.sel == first, "Schultertasten erreichen jede Insel")
+	ok(map._lines.size() == map.shown.size(), "Eine Linie je Insel")
+	_sea_lines(s)
+	# Maus: ein Punkt auf der Marke wählt das Ziel.
+	for t in map.targets:
+		if int(map.shown[t.island]) == int(t.v):
+			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
+	ok(map.hover(map.marks.build_rect().get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
+	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
+	# Land auftaucht und das Brett neu gebaut wird.
+	var far := -1
+	for t in map.targets:
+		if far < 0 or g.board.sea_between(int(t.from), int(t.v)) > g.board.sea_between(int(map.target(far).from), far):
+			far = int(t.v)
+	map.select(far)
+	var seen_before: int = g.discovered.size()
+	var goal: Dictionary = map.target(map.sel)
+	var button: Rect2 = map.marks.build_rect()
+	_press(&"accept")
+	ok(g.village[goal.v] == 0 and pl.routes.has(goal.island) and pl.ships_free == 0, "Ein Druck setzt über")
+	ok(s.mode == "sea" and map.is_open() and map.target(goal.v).kind == "route" and map.sel == goal.v, "Karte bleibt offen, Ziel ist ein Seeweg")
+	ok(not map._trip.is_empty(), "Das Schiff fährt sichtbar los")
+	_press(&"accept")
+	ok(int(pl.routes[goal.island].ships) == 1, "Ohne freies Schiff passiert nichts")
+	_press(&"x")
+	ok(pl.ships_free == 1, "X baut ein Schiff")
+	_press(&"accept")
+	ok(int(pl.routes[goal.island].ships) == 2 and pl.ships_free == 0, "Ein Druck schickt das freie Schiff auf den Seeweg")
+	_sea_lines(s)
+	# Sturm auf dem Seeweg: Linie rot und stehend.
+	for hi in pl.routes[goal.island].line:
+		if not g.board.hexes[hi].land:
+			g.storm_hex = hi
+	map.rebuild()
+	if g.route_blocked(0, goal.island):
+		for key in map._lines:
+			if key.ends_with("_%d" % goal.v):
+				ok(map._lines[key].get_meta("still") and map._lines[key].material_override.get_shader_parameter("tint") == map.STORM_RED, "Sturm: Linie rot und stehend")
+	ok(map.marks.build_rect() == button, "Knopf bleibt an seinem Platz")
+	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
+	s._on_wheel(1, Vector2(600, 300))
+	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
+	_press(&"back")
+	ok(s.mode == "main" and not map.is_open() and not map.marks.visible, "Zurück schließt die Karte (Modus %s)" % s.mode)
+	for i in 20:
+		map._process(0.05)
+		s.view._update_camera(0.05)
+	var after: Transform3D = s.view.camera().transform
+	ok(s.view.cam_override.is_empty() and after.origin.distance_to(before.origin) < 0.01 and after.basis.is_equal_approx(before.basis),
+		"Kamera kehrt genau zurück (%s, %d neue Inseln, Abweichung %.3f)" % [people, g.discovered.size() - seen_before, after.origin.distance_to(before.origin)])
+	print("  Rückkehr: %d neue Inseln, Abweichung %.4f" % [g.discovered.size() - seen_before, after.origin.distance_to(before.origin)])
+	ok(map._lines.is_empty() and map._trip.is_empty(), "Keine Linien übrig")
+	# Bewegung reduzieren: Schnitt statt Fahrt.
+	s.settings = {"reduce_motion": true}
+	map.open(s.show_main)
+	s.view._update_camera(0.0)
+	ok(s.view.camera().global_basis.z.y > 0.99, "Bewegung reduzieren: sofort oben")
+	map.close()
+	s.view._update_camera(0.0)
+	ok(s.view.camera().transform.origin.distance_to(before.origin) < 0.01, "Bewegung reduzieren: sofort zurück")
+	s.queue_free()
+	await get_tree().process_frame
+
+
+## Linien der Seekarte: jeder Punkt über Wasser, im dichten Nebel unsichtbar.
+func _sea_lines(s) -> void:
+	var dry := 0
+	var leak := 0
+	for key in s.seamap._lines:
+		var arr: Array = s.seamap._lines[key].mesh.surface_get_arrays(0)
+		var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		for i in range(0, pts.size(), 2):
+			var mid := (pts[i] + pts[i + 1]) * 0.5
+			var at := Vector2(mid.x, mid.z)
+			if s.extras.lanes.land_dist(at) < 1.2:
+				dry += 1
+			if s.extras.fog.density(at) > 0.7 and cols[i].a > 0.01:
+				leak += 1
+	ok(dry == 0, "Linien nur über Wasser (%d Punkte an Land)" % dry)
+	ok(leak == 0, "Linien verraten nichts im Nebel (%d Punkte)" % leak)
+
+
 func _run() -> void:
 	await _dice_free()
+	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
+		await _test_seamap(people)
 	await _test_storm_pick()
 	# 1) Nur Computer bis zum Sieg.
 	var s = AScreen.new()
@@ -288,7 +450,7 @@ func _run() -> void:
 				"main":
 					var any := false
 					for it in s.builder.items():
-						any = any or bool(it.enabled)
+						any = any or (bool(it.enabled) and (it.id != "ships" or _can_sail(s)))
 					if any and s.game.builds_left > 0:
 						ok(s.hud.current_action() == "build" or s.hud._items[0].id == "build", "Erster Knopf ist Bauen")
 						s.hud._focus = 0
@@ -303,7 +465,8 @@ func _run() -> void:
 				"list":
 					var pick := -1
 					for i in s.hud._list_items.size():
-						if bool(s.hud._list_items[i].get("enabled", true)):
+						var it: Dictionary = s.hud._list_items[i]
+						if bool(it.get("enabled", true)) and (str(it.id) != "ships" or _can_sail(s)):
 							pick = i
 							break
 					if pick < 0:
@@ -311,6 +474,8 @@ func _run() -> void:
 					else:
 						s.hud._list_index = pick
 						_press(&"accept")
+				"sea":
+					_press(&"accept" if _can_sail(s) else &"back")
 				"slot":
 					ok(s._field_hex >= 0, "Feld-Ansicht aktiv")
 					_press(&"right")
