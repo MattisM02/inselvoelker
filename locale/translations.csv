@@ -581,7 +581,7 @@ A oder Links/Rechts: an / aus,A or Left/Right: on / off
 "Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.",Your development cards are only visible while Y is held.
 Links/Rechts: wechseln,Left/Right: change
 A: öffnen,A: open
-"Fenster, Vollbild oder randloses Fenster in Bildschirmgröße.","Window, fullscreen or borderless window at screen size."
+"Fenster, Vollbild oder randloses Fenster in Bildschirmgröße. F11 schaltet um.","Window, fullscreen or borderless window at screen size. F11 toggles."
 Fenstergröße im Fenstermodus; nie größer als der Bildschirm.,Window size in window mode; never larger than the screen.
 Bildaufbau an den Bildschirm koppeln: kein Bildreißen.,Sync frames to the screen: no tearing.
 Höchstens so viele Bilder pro Sekunde; spart Strom.,At most this many frames per second; saves power.
