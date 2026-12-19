@@ -9,6 +9,9 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Res = preload("res://scripts/core/res.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
+const OfferCard = preload("res://scripts/ui/offer_card.gd")
+const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 
 const PANEL_W := 244.0
 const PANEL_H := 126.0
@@ -44,6 +47,12 @@ var _list_items: Array = []
 var _list_index := 0
 var _list_note: Label
 var _help: PanelContainer
+## „Bewegung reduzieren“: keine fliegenden Karten.
+var reduced := false
+var _badges: Array = []
+var _window: Control
+var _offer_layer: Control
+var _offer: OfferCard
 
 
 ## Zeichnet das Symbol eines Guts: Rohstoffe als Symbol, Waren als Symbol auf einem Pergament-Plättchen.
@@ -168,6 +177,31 @@ class ListRow extends Control:
 		draw_string(font, Vector2(12, size.y * 0.5 + 7), title, HORIZONTAL_ALIGNMENT_LEFT, x - 20.0, fs, col)
 
 
+## Abzeichen des Händlers am Knopf „Handeln“: Kurs und übrige Tausche in seinen Farben.
+class Badge extends Control:
+	var text := ""
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_style_box(UITheme.plaque_box(TraderSign.ORANGE, TraderSign.CREAM, 14), Rect2(Vector2.ZERO, size))
+		draw_string(UITheme.font_bold(), Vector2(0, 20), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, UITheme.INK)
+
+
+## Karte, die beim Handel von einer Tafel zur anderen fliegt.
+class FlyCard extends Control:
+	var good := 0
+
+	func _draw() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var rect := Rect2(Vector2.ZERO, size)
+		if good < AGame.RAW:
+			draw_texture_rect(GameCard.res_texture(good), rect, false)
+		else:
+			GameCard.draw_ware(self, rect, good, AGame.NAMES[good])
+
+
 class GoodFloat extends Control:
 	var hud
 	var good := 0
@@ -213,7 +247,10 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast.modulate.a = 0.0
 	add_child(_toast)
-	_toast_label = UITheme.label("", "body")
+	# Dunkle Schrift auf hellem Band, ohne den hellen Schatten des Themas.
+	_toast_label = UITheme.label("", "body", UITheme.INK)
+	_toast_label.add_theme_font_override("font", UITheme.font_bold())
+	_toast_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.clip_text = true
 	_toast.add_child(UITheme.fixed_slot(_toast_label, 26))
@@ -248,6 +285,12 @@ func setup(g: AGame, player_colors: Array, player_names: Array) -> void:
 		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.add_child(slot)
 		_buttons.append(b)
+		var badge := Badge.new()
+		badge.position = Vector2(BUTTON_SIZE.x - 78, -14)
+		badge.size = Vector2(84, 28)
+		badge.visible = false
+		slot.add_child(badge)
+		_badges.append(badge)
 	_hint_box = Control.new()
 	_hint_box.custom_minimum_size = Vector2(0, 30)
 	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -347,6 +390,90 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	tw.tween_callback(f.queue_free)
 
 
+# ---------------------------------------------------------------- Handel
+
+## Handelsfenster unten rechts wie im klassischen Spiel; das Brett bleibt links und oben frei.
+func show_window(w: Control) -> void:
+	hide_window()
+	_window = w
+	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12))
+	w.add_theme_stylebox_override("panel", style)
+	UITheme.studs(w)
+	add_child(w)
+	move_child(_floats, -1)
+	w.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	w.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	w.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	w.offset_left = -12
+	w.offset_right = -12
+	w.offset_top = -12
+	w.offset_bottom = -12
+
+
+func hide_window() -> void:
+	if is_instance_valid(_window):
+		remove_child(_window)
+		_window.queue_free()
+	_window = null
+
+
+## Angebotstafel für einen Menschen (dieselbe wie im klassischen Spiel).
+func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String) -> void:
+	hide_offer()
+	_offer_layer = ColorRect.new()
+	_offer_layer.color = Color(0.05, 0.035, 0.02, 0.8)
+	_offer_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_offer_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_offer_layer)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_offer_layer.add_child(center)
+	var pc := PanelContainer.new()
+	UITheme.menu_panel(pc, UITheme.GOLD, Vector2(30, 20))
+	center.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pc.add_child(v)
+	v.add_child(UITheme.title_label("Handelsangebot", UITheme.fs(32)))
+	_offer = OfferCard.new()
+	_offer.setup(from_pl, to_pl, have, give, want, can_pay, kind)
+	v.add_child(_offer)
+
+
+func hide_offer() -> void:
+	if is_instance_valid(_offer_layer):
+		_offer_layer.queue_free()
+	_offer_layer = null
+
+
+func offer_hover(pos: Vector2) -> StringName:
+	return _offer.hover(pos) if is_instance_valid(_offer_layer) else &""
+
+
+## Handel abgeschlossen: Die Karten fliegen zwischen den Spielertafeln (b < 0: zur Bank am rechten Rand).
+func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
+	if reduced or not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	var pa := panel_center(a)
+	var pb := panel_center(b) if b >= 0 else Vector2(get_viewport_rect().size.x * 0.6, get_viewport_rect().size.y * 0.5)
+	for lane in [[give, pa, pb, 0.0], [get_goods, pb, pa, 0.12]]:
+		for i in mini(lane[0].size(), 6):
+			var f := FlyCard.new()
+			f.good = int(lane[0][i])
+			f.size = Vector2(40, 55)
+			f.pivot_offset = f.size * 0.5
+			f.position = lane[1] - f.size * 0.5 + Vector2(8 * i, 0)
+			f.modulate.a = 0.0
+			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_floats.add_child(f)
+			var tw := f.create_tween()
+			tw.tween_interval(lane[3] + 0.06 * i)
+			tw.tween_property(f, "modulate:a", 1.0, 0.08)
+			tw.tween_property(f, "position", lane[2] - f.size * 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(f, "modulate:a", 0.0, 0.15)
+			tw.tween_callback(f.queue_free)
+
+
 # ---------------------------------------------------------------- Anleitung
 
 ## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze.
@@ -392,6 +519,9 @@ func set_actions(items: Array, keep_focus := false) -> void:
 	_items = items
 	for i in BUTTONS:
 		var b: WoodButton = _buttons[i]
+		_badges[i].text = str(items[i].get("badge", "")) if i < items.size() else ""
+		_badges[i].visible = _badges[i].text != ""
+		_badges[i].queue_redraw()
 		if i < items.size():
 			b.setup(str(items[i].id), str(items[i].text))
 			b.visible = true

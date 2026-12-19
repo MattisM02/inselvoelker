@@ -127,17 +127,72 @@ func _run() -> void:
 		s.game.players[me].stock[0] = 8
 		var before: int = s.game.players[me].stock[4]
 		var rate: int = s.game.bank_rate(me)
+		s.game.merchant_left = 0
+		rate = s.game.bank_rate(me, 0)
+		for k in range(1, 5):
+			s.game.players[me].stock[k] = 0
+		before = 0
 		s._do_action("trade")
-		ok(s.mode == "list", "Handelsliste offen")
-		s.hud._list_index = 0
-		_press(&"accept")
-		s.hud._list_index = 3
-		ok(str(s.hud.list_item().id) == "4", "Vierter Eintrag ist Stein")
+		ok(s.mode == "trade", "Handelsfenster offen")
+		var w = s.trade.panel
+		ok(w.target == w.BANK, "Bank gewählt")
+		for k in 4:
+			_press(&"right")
+		_press(&"up")
+		ok(w.give()[0] == rate and w.want()[4] == 1, "Stein gewünscht, Holz passt sich dem Kurs an")
 		_press(&"accept")
 		ok(s.game.players[me].stock[4] == before + 1, "Tausch bringt 1 Stein")
 		ok(s.game.players[me].stock[0] == 8 - rate, "Tausch kostet %d Holz" % rate)
-		_press(&"back")
 		ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+		# Händler da: steht vorn, ist gewählt, und das Fenster bleibt für den zweiten Tausch offen.
+		s.game.merchant_left = 2
+		s.game.players[me].stock[0] = 5
+		s.show_main()
+		ok(s.hud._badges.any(func(b): return b.visible and b.text == "2:1 ×2"), "Abzeichen am Knopf „Handeln“")
+		s._do_action("trade")
+		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
+		_press(&"right")
+		_press(&"up")
+		_press(&"accept")
+		# Nur wenn sein Kurs besser ist als der eigene, verbraucht der Tausch eine Marke.
+		var left := 1 if s.game.base_rate(me, 0) > 2 else 2
+		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
+		_press(&"back")
+		ok(s.mode == "main", "B schließt das Handelsfenster")
+		s.game.merchant_left = 0
+		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
+		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
+		for k in range(1, 4):
+			s.game.players[k].stock = [0, 0, 0, 3, 0, 0, 0, 0, 0, 0]
+		s.trade._state = {"net": [-1, 0, 0, 3, 0, 0, 0, 0, 0, 0], "target": -1}
+		s._do_action("trade")
+		_press(&"accept")
+		for k in 60:
+			if s.mode == "trade":
+				break
+			await get_tree().process_frame
+		ok(s.mode == "trade" and s.trade.panel._answers.size() == 3, "Alle drei Computer lehnen 1 gegen 3 ab")
+		s.trade._refusals = {}
+		s.trade._state = {"net": [-2, -2, 0, 1, -2, 0, 0, 0, 0, 0], "target": -1}
+		s.trade.open()
+		_press(&"accept")
+		for k in 60:
+			if s.mode == "main":
+				break
+			await get_tree().process_frame
+		ok(s.mode == "main" and s.game.players[me].stock[3] == 7, "Gutes Angebot angenommen (Modus %s)" % s.mode)
+		# Mensch als Empfänger: Angebotstafel, annehmen mit A.
+		s.seats[1].bot = false
+		s.seats[1].device = InputRouter.KEYBOARD
+		s.game.players[1].stock = [0, 0, 0, 0, 2, 1, 0, 0, 0, 0]
+		s.game.players[me].stock = [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		s.trade._state = {"net": [-2, 0, 0, 0, 0, 1, 0, 0, 0, 0], "target": 1}
+		s._do_action("trade")
+		_press(&"accept")
+		ok(s.mode == "offer" and s.trade.asked == 1, "Mensch wird gefragt")
+		_press(&"accept")
+		ok(s.mode == "main" and s.game.players[me].stock[5] == 1 and s.game.players[1].stock[0] == 2, "Ware gegen Rohstoffe getauscht")
+		s.seats[1].bot = true
 		# Speichern und Fortsetzen.
 		ASave.dir = "user://archipel_test_saves"
 		ok(s.save_now() == "", "Speichern klappt")

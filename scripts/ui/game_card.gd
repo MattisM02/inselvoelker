@@ -45,6 +45,33 @@ static func coin_texture(r: int) -> Texture2D:
 	return texture("coin_" + Res.KEYS[r])
 
 
+## Symbol eines Guts: Rohstoffe (0–4) und Waren des Archipels (ab 5), Waren aus ihrer zentralen Zeichenfunktion.
+static func draw_good(ci: CanvasItem, rect: Rect2, good: int, faded := false) -> void:
+	if good < Res.COUNT:
+		ci.draw_texture_rect(Res.icon(good), rect, false, Color(1, 1, 1, 0.35) if faded else Color.WHITE)
+	else:
+		load("res://scripts/archipel/a_hud.gd").draw_good(ci, rect, good, faded)
+
+
+## Warenkarte: Pergament mit Namen und Symbol (für Waren gibt es keine Kartenbilder).
+static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tint := Color.WHITE) -> void:
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color("#e8d3a4") * tint
+	b.border_color = UITheme.BRASS * tint
+	b.set_border_width_all(2)
+	b.set_corner_radius_all(7)
+	b.anti_aliasing = true
+	ci.draw_style_box(b, rect)
+	var f := UITheme.font_bold()
+	var word := ci.tr(title)
+	var fs := 14
+	while fs > 10 and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
+		fs -= 1
+	ci.draw_string(f, rect.position + Vector2(3, 15), word, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6, fs, Color(UITheme.INK, tint.a))
+	var s := rect.size.x * 0.62
+	draw_good(ci, Rect2(rect.position + Vector2((rect.size.x - s) * 0.5, 19), Vector2(s, s)), good, tint.a < 1.0)
+
+
 static func back(col: Color, n: int, px := Vector2(30, 40)) -> Control:
 	var c = load("res://scripts/ui/game_card.gd").new()
 	c.face = "back"
@@ -155,6 +182,10 @@ func _draw_back(rect: Rect2, rad: int) -> void:
 
 ## Rohstoffkarte: Pergament, oben Band in Rohstofffarbe mit Symbol, unten groß die Anzahl.
 func _draw_res(rect: Rect2, rad: int) -> void:
+	if res >= Res.COUNT:
+		draw_ware(self, rect, res, load("res://scripts/archipel/a_game.gd").NAMES[res], Color(1, 1, 1, 0.5) if dim else Color.WHITE)
+		_draw_tag(Vector2(rect.get_center().x, rect.end.y - rect.size.y * 0.1), str(count), rect.size.y * 0.22, dim)
+		return
 	var tex := res_texture(res)
 	if tex != null:
 		draw_texture_rect(tex, rect, false, Color(0.42, 0.42, 0.42, 0.8) if dim else Color.WHITE)

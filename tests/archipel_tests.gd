@@ -5,6 +5,7 @@ extends SceneTree
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
+const ATrade = preload("res://scripts/archipel/a_trade_ai.gd")
 const Sim = preload("res://tests/archipel_sim.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
@@ -25,6 +26,7 @@ func _initialize() -> void:
 	_test_monument()
 	_test_save()
 	_test_player_trade()
+	_test_trade_answers()
 	_test_bots()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
@@ -526,3 +528,38 @@ func _test_player_trade() -> void:
 	_ok(g.players[0].stock[6] == 1 and g.players[1].stock[0] == 2 and g.players[0].stock[0] == 0, "Güter wechseln den Besitzer")
 	_ok(not g.can_player_trade(0, give, 1, get), "ohne Güter kein Tausch")
 	_ok(not g.can_player_trade(1, get, 0, give), "getauscht wird nur im Zug des aktiven Spielers")
+
+
+## Computer antworten fair: geschenkt gibt es nichts, Dringendes zählt mehr, Gegenvorschläge nähme er selbst an.
+func _test_trade_answers() -> void:
+	var g := _game()
+	var bot := ABot.new()
+	_to_main(g, 0)
+	_rich(g, 0, 6)
+	g.players[1].stock = [0, 0, 0, 5, 0, 1, 0, 0, 0, 0]
+	var amounts := func(a: Dictionary) -> Array:
+		var out := AGame.empty()
+		for k in a:
+			out[k] = a[k]
+		return out
+	_ok(not ATrade.verdict(g, bot, 1, 0, amounts.call({0: 1}), amounts.call({3: 3})).yes, "1 gegen 3 lehnt er ab")
+	_ok(not ATrade.verdict(g, bot, 1, 0, amounts.call({0: 1}), amounts.call({5: 1})).yes, "1 Rohstoff gegen 1 Ware lehnt er ab")
+	var yes := 0
+	for give in 5:
+		for get in [3]:
+			if give == get:
+				continue
+			var c := ATrade.find_counter(g, bot, 1, 0, amounts.call({give: 1}), amounts.call({get: 2}))
+			if not c.is_empty():
+				yes += 1
+				_ok(ATrade.verdict(g, bot, 1, 0, c.give, c.want).yes, "Gegenvorschlag nähme er selbst an")
+				_ok(g.can_player_trade(0, c.give, 1, c.want), "Gegenvorschlag ist bezahlbar")
+				_ok(ATrade._cost(c.give) >= ATrade._cost(c.want), "Gegenvorschlag verschenkt nichts")
+	_ok(yes > 0, "es gibt Gegenvorschläge")
+	g.players[0].monument = g.monument_stages(0) - 1
+	_ok(not ATrade.verdict(g, bot, 1, 0, amounts.call({0: 6, 1: 6}), amounts.call({5: 1})).yes, "keine Waren kurz vor dem Sieg")
+	# Händler da, aber bewusst zum normalen Kurs getauscht: seine Tausche bleiben.
+	g.merchant_left = 2
+	var stock: int = g.players[0].stock[0]
+	_ok(g.bank_trade(0, 0, 1, false) and g.merchant_left == 2, "normaler Kurs verbraucht keinen Händler-Tausch")
+	_ok(stock - int(g.players[0].stock[0]) == g.base_rate(0, 0), "normaler Kurs bezahlt")

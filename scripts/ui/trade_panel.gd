@@ -1,8 +1,10 @@
 extends PanelContainer
-## Handelsfenster mit Mitspielern: Geben, Nehmen und Partner in einem Bild, bedient über handle(cmd).
-## Links/Rechts wählt einen Rohstoff oder (ganz rechts) die Partner. Hoch = „davon möchte ich mehr“, Runter =
-## „davon gebe ich mehr“; bei den Partnern wechseln Hoch/Runter zwischen „An alle“ und den Mitspielern.
-## A bietet an, X nimmt den angezeigten Gegenvorschlag an, B schließt. Maus: Klick auf eine Karte +1, Rechtsklick −1.
+## Tauschtisch: das eine Handelsfenster für beide Spielmodi (klassisch: game_screen.gd und tutorial.gd, Archipel:
+## a_trade.gd). Oben die Partner mit Porträt (Bank, alle, jeder Mitspieler), darunter links „Du gibst“, rechts
+## „Du bekommst“. Das Fenster kennt keine Spielregeln: Hand, Kurse und Partner kommen über setup(), Ergebnisse
+## gehen als Signale hinaus.
+## Tasten: Links/Rechts Karte, Hoch/Runter mehr/weniger, LB/RB Partner, A Hauptknopf, X Gegenvorschlag annehmen oder
+## letztes Angebot holen, Y zweite Kartenreihe, B zurück. Maus: Klick +1, Rechtsklick oder „−“ auf der Karte −1.
 ## Alle Flächen entstehen einmal in setup() und ändern danach nur ihren Inhalt (feste Knöpfe, docs/stil.md).
 
 const Res = preload("res://scripts/core/res.gd")
@@ -13,71 +15,182 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 
 ## Angebot an die Spieler to (Reihenfolge = wer zuerst gefragt wird).
 signal offered(to: Array, give: Array, want: Array)
+## Tausch mit Bank oder Händler (to = BANK/TRADER): Karten eines Guts zum Kurs gegen 1 anderes.
+signal banked(to: int, give: int, get_good: int)
 signal counter_taken(to: int, give: Array, want: Array)
 signal cancelled
 ## A ohne gültiges Angebot (für den Ton); der Grund steht im Fenster.
 signal refused(reason: String)
 
 const ALL := -1
-const CARD := Vector2(50, 68)
-const COL_W := 62.0
-const LABEL_W := 136.0
-const PARTNER_W := 268.0
-const ROW_H := 42.0
-const STRIP_H := 44.0
-const HINT := "Links/Rechts: wählen · Hoch: möchte ich · Runter: gebe ich"
-const HINT_PARTNER := "Links/Rechts: wählen · Hoch/Runter: wem anbieten"
+const BANK := -2
+## Fahrender Händler (Archipel, beim Pasch): steht vorn, mit eigenem Kopfbereich.
+const TRADER := -3
+const ROW := 5
+const WIDTH := 788.0
+const CELL_W := 68.0
+const TILE_H := 78.0
+const FOOT_H := 42.0
+const HINT := "Links/Rechts: Karte · Hoch/Runter: mehr, weniger"
+const HINT_ROWS := "Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe"
 
 var kind := "generic"
-## Je Rohstoff: > 0 möchte ich, < 0 gebe ich.
-var net: Array = [0, 0, 0, 0, 0]
+## Je Gut: > 0 möchte ich, < 0 gebe ich.
+var net: Array = []
 var target := ALL
-## 0–4 Rohstoff, 5 Partner.
+## Karte unter dem Cursor: je Kartenreihe erst fünf links („Du gibst“), dann fünf rechts („Du bekommst“).
 var index := 0
+var _goods := ROW
+var _names: Array = Res.NAMES
 var _hand: Array = []
-var _cap: Array = []
-## [{id, name, people, color, can_pay: Callable(want) -> bool}]
+## [{id, name, people, color, cap: Array (so viel kann er höchstens geben), can_pay: Callable(want) -> bool}]
 var _partners: Array = []
+## {rates: [Kurs je Gut, 0 = nimmt sie nicht], stock: [Vorrat je Gut], from: [woher der Kurs kommt]} oder {}.
+var _bank: Dictionary = {}
+## Wie _bank, dazu {normal: [Kurs ohne Händler], left, total} oder {}.
+var _trader: Dictionary = {}
 ## Antworten dieses Zugs je Spieler: {"give", "want" (abgelehntes Angebot), "reason", "counter": {give, want}}.
 var _answers := {}
+## Letztes abgeschicktes Angebot {net, target} oder {}.
+var _last := {}
 ## Wer das Angebot gerade prüft (Fenster nur Anzeige), -1 = niemand.
 var _waiting := -1
 var _msg := ""
 
-var _want_cards: Array = []
 var _give_cards: Array = []
-var _have: Array = []
-var _rows: Array = []  # [{id, box, status}]
-var _strip: HBoxContainer
+var _want_cards: Array = []
+var _tiles: Array = []
+var _sign: TraderSign
+var _rate_label: Label
+var _info: Label
 var _offer_btn: PanelContainer
 var _offer_label: Label
 var _back_btn: PanelContainer
-var _counter_btn: PanelContainer
-var _keys: HBoxContainer
-var _keys_sig := ""
+var _x_btn: PanelContainer
+var _x_label: Label
 var _hovered: Control
-## Partnerzeile unter der Maus (Klick = &"pick").
 var _hover_target := ALL
 
 
-## hand: eigene Karten. cap: Höchstmenge je Rohstoff, die man sich wünschen kann. state: {net, target, index, answers}
-## vom letzten Mal (leer = neu). waiting: Spieler, der gerade prüft.
-func setup(hand: Array, cap: Array, partners: Array, state: Dictionary, waiting := -1) -> void:
+## Eine Karte auf dem Tisch mit fester Zelle: Kurs oben, Menge unten, „−“ zum Wegnehmen, darunter die eigene Hand.
+class Card extends Control:
+	const TOP := 8.0
+	var px := Vector2(58, 80)
+	var panel
+	var good := 0
+	var incoming := false
+	var count := 0
+	var locked := false
+	var focused := false
+	var rate := 0
+	var before := 0
+	var after := 0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+	func card_rect() -> Rect2:
+		return Rect2(Vector2((size.x - px.x) * 0.5, TOP - (5.0 if count > 0 else 0.0)), px)
+
+	## Das runde „−“ links neben der Menge.
+	func minus_center() -> Vector2:
+		return card_rect().position + Vector2(1, card_rect().size.y - 9)
+
+	func on_minus(pos: Vector2) -> bool:
+		var local := get_global_transform_with_canvas().affine_inverse() * pos
+		return count > 0 and local.distance_to(minus_center()) <= 14.0
+
+	func _draw() -> void:
+		var rect := card_rect()
+		draw_style_box(_box(Color(0, 0, 0, 0.3), Color(0, 0, 0, 0), 0), Rect2(rect.position + Vector2(1, 3 if count == 0 else 6), rect.size))
+		if focused:
+			var glow := _box(Color(UITheme.GOLD, 0.45), Color(0, 0, 0, 0), 0)
+			glow.shadow_color = Color(UITheme.GOLD, 0.45)
+			glow.shadow_size = 6
+			draw_style_box(glow, rect.grow(3))
+		var tint := Color(0.5, 0.47, 0.44, 0.55) if locked and count == 0 else Color.WHITE
+		if good < ROW:
+			draw_texture_rect(GameCard.res_texture(good), rect, false, tint)
+		else:
+			GameCard.draw_ware(self, rect, good, str(panel._names[good]), tint)
+		if focused:
+			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.LANTERN, 3), rect.grow(3))
+		elif count > 0:
+			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.GOLD, 2), rect.grow(1))
+		if rate > 0:
+			_tag("%d:1" % rate, Vector2(rect.get_center().x, rect.position.y + 9), 14, UITheme.PARCHMENT if not locked else UITheme.PARCHMENT_DIM)
+		if count > 0:
+			_disc(rect.position + Vector2(rect.size.x * 0.5, rect.size.y - 9), 14.0, UITheme.PARCHMENT, UITheme.GOLD, str(count), 20, UITheme.INK)
+			_disc(minus_center(), 10.0, UITheme.WOOD, UITheme.BRASS_LIGHT, "−", 18, UITheme.PARCHMENT)
+		# Eigene Hand: vorher und nachher.
+		var text := str(before) if after == before else "%d → %d" % [before, after]
+		var font := UITheme.font_bold() if after != before else UITheme.font_body()
+		draw_string(font, Vector2(0, size.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, UITheme.fs(16),
+			UITheme.PARCHMENT if after != before else (UITheme.PARCHMENT_DIM if before > 0 else Color(UITheme.PARCHMENT_DIM, 0.5)))
+
+	func _box(fill: Color, border: Color, bw: int) -> StyleBoxFlat:
+		var b := StyleBoxFlat.new()
+		b.bg_color = fill
+		b.border_color = border
+		b.set_border_width_all(bw)
+		b.set_corner_radius_all(8)
+		b.anti_aliasing = true
+		return b
+
+	func _tag(text: String, c: Vector2, fs: int, fill: Color) -> void:
+		var f := UITheme.font_bold()
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_style_box(_box(fill, UITheme.BRASS_DARK, 1), Rect2(c - Vector2(w * 0.5 + 6, 9), Vector2(w + 12, 18)))
+		draw_string(f, c + Vector2(-w * 0.5, fs * 0.34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.INK)
+
+	func _disc(c: Vector2, r: float, fill: Color, rim: Color, text: String, fs: int, ink: Color) -> void:
+		draw_circle(c + Vector2(0, 1.5), r + 1.5, Color(0, 0, 0, 0.35), true, -1.0, true)
+		draw_circle(c, r + 1.0, rim, true, -1.0, true)
+		draw_circle(c, r - 1.0, fill, true, -1.0, true)
+		var f := UITheme.font_bold()
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, c + Vector2(-w * 0.5, fs * 0.34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+
+## Ein Partner: Name, Porträt, daneben seine Antwort (Text oder Gegenvorschlag in Bildern).
+class Tile extends PanelContainer:
+	var id := 0
+	var status: Label
+	var offer: Control
+	var counter := {}
+
+
+## state: {net, target, index, answers, last} vom letzten Mal (leer = neu).
+## opts: bank (siehe _bank), names (Gütername je Index), waiting (Spieler, der gerade prüft).
+func setup(hand: Array, partners: Array, state: Dictionary, opts := {}) -> void:
 	_hand = hand
-	_cap = cap
 	_partners = partners
-	_waiting = waiting
+	_bank = opts.get("bank", {})
+	_trader = opts.get("trader", {})
+	_names = opts.get("names", Res.NAMES)
+	_waiting = int(opts.get("waiting", -1))
+	_goods = int(opts.get("goods", hand.size()))
 	_answers = state.get("answers", {})
-	index = int(state.get("index", 0))
-	target = int(state.get("target", ALL))
-	if partners.size() == 1:
-		target = int(partners[0].id)
-	var old: Array = state.get("net", Res.empty())
-	for r in Res.COUNT:
-		net[r] = clampi(int(old[r]), -int(hand[r]), int(cap[r]))
+	_last = state.get("last", {})
+	index = clampi(int(state.get("index", ROW)), 0, _goods * 2 - 1)
+	var old: Array = state.get("net", [])
+	var start := ALL
+	if old.is_empty():
+		start = TRADER if not _trader.is_empty() else BANK if _shop_possible(BANK) else ALL
+	target = int(state.get("target", start))
+	if _ids().find(target) < 0:
+		# Nur ein Mitspieler: ihn statt „An alle“; sonst der erste Partner.
+		target = int(_partners[0].id) if target == ALL and not _partners.is_empty() else _ids()[0]
+	var cap := _cap(target)
+	for g in hand.size():
+		net.append(clampi(int(old[g]), -int(hand[g]), int(cap[g])) if g < old.size() else 0)
+	if _is_shop(target):
+		_to_shop()
 	_build()
 	_update()
 
@@ -92,114 +205,198 @@ func want() -> Array:
 
 ## Was das Fenster beim nächsten Öffnen wieder zeigen soll.
 func state() -> Dictionary:
-	return {"net": net.duplicate(), "target": target, "index": index, "answers": _answers}
+	return {"net": net.duplicate(), "target": target, "index": index, "answers": _answers, "last": _last}
+
+
+## Auswählbare Partner von links nach rechts.
+func _ids() -> Array:
+	var out: Array = []
+	if not _trader.is_empty():
+		out.append(TRADER)
+	if not _bank.is_empty():
+		out.append(BANK)
+	if _partners.size() > 1:
+		out.append(ALL)
+	for p in _partners:
+		out.append(int(p.id))
+	return out
 
 
 # --- Aufbau ---------------------------------------------------------------------
 
 func _build() -> void:
 	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = WIDTH - 32
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
-	var main := HBoxContainer.new()
-	main.add_theme_constant_override("separation", 18)
-	box.add_child(main)
 
-	var grid := VBoxContainer.new()
-	grid.add_theme_constant_override("separation", 6)
-	main.add_child(grid)
-	grid.add_child(_lane("Du möchtest", "pfeil_links", _want_cards))
-	grid.add_child(_lane("Du gibst", "pfeil", _give_cards))
-	var have_row := HBoxContainer.new()
-	have_row.add_theme_constant_override("separation", 0)
-	have_row.add_child(_fixed_label("Du hast", LABEL_W, HORIZONTAL_ALIGNMENT_LEFT, UITheme.PARCHMENT_DIM))
-	for r in Res.COUNT:
-		var l := _fixed_label("", COL_W, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT_DIM)
-		have_row.add_child(l)
-		_have.append(l)
-	grid.add_child(have_row)
+	if not _trader.is_empty():
+		_sign = TraderSign.new()
+		_sign.setup(_trader)
+		box.add_child(_sign)
 
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 5)
-	main.add_child(side)
-	if _partners.size() > 1:
-		side.add_child(_partner_row({"id": ALL, "name": "An alle"}))
-	for p in _partners:
-		side.add_child(_partner_row(p))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	box.add_child(top)
+	var ids := _ids()
+	if ids.size() > 1:
+		top.add_child(_side_glyph(&"lb"))
+	for id in ids:
+		top.add_child(_tile(id))
+	if ids.size() > 1:
+		top.add_child(_side_glyph(&"rb"))
 
-	_strip = HBoxContainer.new()
-	_strip.name = "Antwort"
-	_strip.add_theme_constant_override("separation", 6)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 10)
-	box.add_child(line)
-	var slot := UITheme.fixed_slot(_strip, STRIP_H)
-	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(slot)
-	_counter_btn = _button("Annehmen", &"x", 150.0)[0]
-	line.add_child(_counter_btn)
+	var table := HBoxContainer.new()
+	table.add_theme_constant_override("separation", 6)
+	box.add_child(table)
+	table.add_child(_tray("Du gibst", false, Color("#6b4630")))
+	var mid := VBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.custom_minimum_size.x = 44
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var arrow := SymbolIcon.make("pfeil", 34)
+	arrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mid.add_child(arrow)
+	_rate_label = _fixed_label("", 44, HORIZONTAL_ALIGNMENT_CENTER, UITheme.GOLD)
+	mid.add_child(_rate_label)
+	table.add_child(mid)
+	table.add_child(_tray("Du bekommst", true, Color("#55603f")))
+
+	_info = _fixed_label("", WIDTH - 40, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT)
+	box.add_child(UITheme.fixed_slot(_info, 24))
 
 	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 10)
+	foot.add_theme_constant_override("separation", 8)
 	box.add_child(foot)
-	_keys = HBoxContainer.new()
-	_keys.add_theme_constant_override("separation", 5)
-	var keys_slot := UITheme.fixed_slot(_keys, ROW_H)
-	keys_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(keys_slot)
-	_back_btn = _button("Zurück", &"back", 120.0)[0]
+	var keys := HBoxContainer.new()
+	keys.add_theme_constant_override("separation", 5)
+	var slot := UITheme.fixed_slot(keys, FOOT_H)
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot.clip_contents = true
+	foot.add_child(slot)
+	KeyHints.fill(keys, kind, HINT_ROWS if _goods > ROW else HINT, 20.0, 14)
+	var x := _button("Letztes Angebot", &"x", 154.0)
+	_x_btn = x[0]
+	_x_label = x[1]
+	foot.add_child(_x_btn)
+	_back_btn = _button("Zurück", &"back", 108.0)[0]
 	foot.add_child(_back_btn)
-	var b := _button("Anbieten", &"accept", 150.0)
+	var b := _button("Anbieten", &"accept", 236.0)
 	_offer_btn = b[0]
 	_offer_label = b[1]
 	foot.add_child(_offer_btn)
 
 
-## Beschriftung links, daneben fünf Rohstoffkarten in festen Spalten.
-func _lane(text: String, symbol: String, cards: Array) -> Control:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 0)
-	var head := HBoxContainer.new()
-	head.custom_minimum_size = Vector2(LABEL_W, 0)
-	head.add_theme_constant_override("separation", 4)
-	head.add_child(SymbolIcon.make(symbol, 22))
-	head.add_child(_fixed_label(text, LABEL_W - 30, HORIZONTAL_ALIGNMENT_LEFT, UITheme.PARCHMENT))
-	h.add_child(head)
-	for r in Res.COUNT:
-		var cell := CenterContainer.new()
-		cell.custom_minimum_size = Vector2(COL_W, CARD.y + 8)
-		cell.tooltip_text = Res.NAMES[r]
-		var card = GameCard.res_card(r, 0, CARD)
-		cell.add_child(card)
-		h.add_child(cell)
-		cards.append(card)
-	return h
+func _side_glyph(cmd: StringName) -> Control:
+	var g := ButtonGlyph.make(kind, cmd, 24.0)
+	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return g
 
 
-func _partner_row(p: Dictionary) -> Control:
+## Eine Tischseite: Überschrift und je Kartenreihe fünf Karten in festen Zellen.
+func _tray(title: String, incoming: bool, color: Color) -> Control:
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(PARTNER_W, ROW_H)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	pc.add_child(h)
-	if int(p.id) == ALL:
-		h.add_child(SymbolIcon.make("handel", 28))
-	else:
-		h.add_child(Medallion.make(str(p.people), p.color, 28.0))
-	h.add_child(_fixed_label(str(p.name), 98.0, HORIZONTAL_ALIGNMENT_LEFT, UITheme.PARCHMENT))
-	var status := _fixed_label("", 100.0, HORIZONTAL_ALIGNMENT_RIGHT, UITheme.PARCHMENT_DIM)
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(status)
-	_rows.append({"id": int(p.id), "box": pc, "status": status})
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.border_color = UITheme.BRASS_DARK
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	pc.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	pc.add_child(v)
+	var head := _fixed_label(title, ROW * CELL_W, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT, 18)
+	head.add_theme_font_override("font", UITheme.font_bold())
+	v.add_child(head)
+	var cards := _want_cards if incoming else _give_cards
+	for start in range(0, _goods, ROW):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
+		v.add_child(row)
+		for i in ROW:
+			var c := Card.new()
+			c.panel = self
+			c.good = start + i
+			c.incoming = incoming
+			# Zwei Kartenreihen: etwas kleinere Karten, damit mehr vom Brett zu sehen bleibt.
+			if _goods > ROW:
+				c.px = Vector2(50, 69)
+			c.custom_minimum_size = Vector2(CELL_W, Card.TOP + c.px.y + 7 + UITheme.fs(16))
+			c.tooltip_text = str(_names[start + i])
+			row.add_child(c)
+			cards.append(c)
 	return pc
 
 
-func _fixed_label(text: String, width: float, align: HorizontalAlignment, color: Color) -> Label:
+func _tile(id: int) -> Tile:
+	var t := Tile.new()
+	t.id = id
+	t.custom_minimum_size = Vector2(0, TILE_H)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.size_flags_stretch_ratio = 1.0
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	t.add_child(v)
+	var p := _partner(id)
+	var title := "Händler" if id == TRADER else "Bank" if id == BANK else "An alle" if id == ALL else str(p.name)
+	v.add_child(_fixed_label(title, 40, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	v.add_child(h)
+	if id == TRADER:
+		h.add_child(TraderSign.face(44.0))
+	elif p.is_empty():
+		h.add_child(SymbolIcon.make("karte_kaufen" if id == BANK else "handel", 44))
+	else:
+		h.add_child(Medallion.make(str(p.people), p.color, 44.0))
+	var area := Control.new()
+	area.custom_minimum_size.y = 44
+	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	area.clip_contents = true
+	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(area)
+	t.status = UITheme.label("", "small", UITheme.PARCHMENT_DIM)
+	t.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.status.add_theme_constant_override("line_spacing", -3)
+	t.status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	area.add_child(t.status)
+	t.offer = Control.new()
+	t.offer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	t.offer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.offer.draw.connect(_draw_counter.bind(t))
+	area.add_child(t.offer)
+	_tiles.append(t)
+	return t
+
+
+## Gegenvorschlag in Bildern: oben, was du gibst, unten, was du bekommst.
+func _draw_counter(t: Tile) -> void:
+	if t.counter.is_empty():
+		return
+	var y := 2.0
+	for line in [[t.counter.give, "−"], [t.counter.want, "+"]]:
+		t.offer.draw_string(UITheme.font_bold(), Vector2(0, y + 16), line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.GOLD)
+		var x := 12.0
+		for g in line[0].size():
+			var n := int(line[0][g])
+			if n > 0:
+				t.offer.draw_string(UITheme.font_bold(), Vector2(x, y + 16), str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UITheme.PARCHMENT)
+				GameCard.draw_good(t.offer, Rect2(x + 9, y, 19, 19), g)
+				x += 31.0
+		y += 21.0
+
+
+func _fixed_label(text: String, width: float, align: HorizontalAlignment, color: Color, fs := UITheme.FS_SMALL) -> Label:
 	var l := UITheme.label(text, "small", color)
 	l.custom_minimum_size.x = width
 	l.horizontal_alignment = align
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SMALL), 11)
+	UITheme.fit_text(l, UITheme.fs(fs), 11)
 	return l
 
 
@@ -207,8 +404,7 @@ func _fixed_label(text: String, width: float, align: HorizontalAlignment, color:
 func _button(text: String, cmd: StringName, width: float) -> Array:
 	var pc := PanelContainer.new()
 	pc.name = "Knopf_" + str(cmd)
-	pc.custom_minimum_size = Vector2(width, ROW_H)
-	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pc.custom_minimum_size = Vector2(width, FOOT_H)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	pc.add_child(h)
@@ -224,105 +420,166 @@ func _button(text: String, cmd: StringName, width: float) -> Array:
 func _update() -> void:
 	var gv := give()
 	var wt := want()
-	for r in Res.COUNT:
-		_card(_want_cards[r], wt[r], int(_cap[r]) <= 0, index == r and gv[r] == 0)
-		_card(_give_cards[r], gv[r], int(_hand[r]) <= 0, index == r and wt[r] == 0)
-		var after: int = int(_hand[r]) + net[r]
-		UITheme.set_fit_text(_have[r], str(_hand[r]) if net[r] == 0 else "%d → %d" % [_hand[r], after])
-		_have[r].add_theme_color_override("font_color", UITheme.PARCHMENT if net[r] != 0 else UITheme.PARCHMENT_DIM)
-	for row in _rows:
-		var on: bool = row.id == target
-		var box := UITheme.row_box(on)
-		if on and index != Res.COUNT:
-			# Gewählt, aber der Cursor steht auf den Rohstoffen: Goldrand ohne Schein.
-			box = box.duplicate()
-			box.shadow_size = 0
-		row.box.add_theme_stylebox_override("panel", box)
-		UITheme.set_fit_text(row.status, _status(int(row.id)))
-	_show_strip()
-	UITheme.set_fit_text(_offer_label, "Allen anbieten" if target == ALL else "Anbieten")
+	var cap := _cap(target)
+	for c in _give_cards + _want_cards:
+		var g: int = c.good
+		var rate := int(_shop(target).rates[g]) if _is_shop(target) else 0
+		c.count = int(wt[g] if c.incoming else gv[g])
+		c.focused = _waiting < 0 and _at(index) == [g, c.incoming]
+		c.rate = 0 if c.incoming else rate
+		c.locked = int(cap[g]) <= 0 if c.incoming else (int(_hand[g]) < rate or rate == 0 if _is_shop(target) else int(_hand[g]) <= 0)
+		c.before = int(_hand[g])
+		c.after = int(_hand[g]) + net[g]
+		c.queue_redraw()
+	var gn := _sum(gv)
+	var wn := _sum(wt)
+	_rate_label.text = "%d : %d" % [gn, wn] if gn + wn > 0 else ""
+	for t in _tiles:
+		var on: bool = t.id == target
+		var sb: StyleBoxFlat = UITheme.row_box(on).duplicate()
+		if t.id == TRADER:
+			sb.bg_color = TraderSign.CLOTH if on else TraderSign.CLOTH_DARK
+			sb.border_color = TraderSign.CREAM if on else TraderSign.ORANGE
+			sb.set_border_width_all(3 if on else 2)
+		sb.content_margin_left = 6
+		sb.content_margin_right = 4
+		sb.content_margin_top = 3
+		sb.content_margin_bottom = 3
+		t.add_theme_stylebox_override("panel", sb)
+		t.counter = _answers.get(t.id, {}).get("counter", {}) if _waiting < 0 else {}
+		t.offer.queue_redraw()
+		_fit_status(t.status, "" if not t.counter.is_empty() else _status(t.id))
+	if _sign != null:
+		_sign.set_active(target == TRADER, _given_good())
+		add_theme_stylebox_override("panel", TraderSign.frame() if target == TRADER else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12)))
+	_show_info()
+	UITheme.set_fit_text(_offer_label, _action_text())
+	UITheme.set_fit_text(_x_label, "Annehmen" if not counter().is_empty() else "Letztes Angebot")
 	_style_buttons()
-	var keys := HINT_PARTNER if index == Res.COUNT else HINT
-	if _keys_sig != kind + keys:
-		_keys_sig = kind + keys
-		KeyHints.fill(_keys, kind, keys, 20.0, 15)
 
 
-func _card(card, n: int, locked: bool, sel: bool) -> void:
-	card.count = n
-	card.caption = "" if n > 0 else "-"
-	card.dim = n == 0
-	card.modulate.a = 0.45 if locked and n == 0 else 1.0
-	card.selected = sel
-	card.refresh()
+## Antworttext im Porträtfeld: höchstens zwei Zeilen, sonst kleinere Schrift.
+func _fit_status(l: Label, text: String) -> void:
+	l.text = text
+	var fs := UITheme.fs(14)
+	var w := maxf(l.get_parent().size.x, 62.0)
+	var shown := l.atr(text)
+	while fs > 10:
+		var font := UITheme.font_body()
+		var widest := 0.0
+		for word in shown.split(" "):
+			widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		if widest <= w and font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y <= 46.0:
+			break
+		fs -= 1
+	l.add_theme_font_size_override("font_size", fs)
 
 
+## Was der Hauptknopf tut.
+func _action_text() -> String:
+	if _waiting >= 0:
+		return "Wartet auf Antwort"
+	match target:
+		TRADER:
+			return "Beim Händler tauschen"
+		BANK:
+			return "Mit der Bank tauschen"
+		ALL:
+			return "Allen anbieten"
+	return "%s anbieten" % _partner(target).name
+
+
+## Genau ein goldener Hauptknopf: A, solange das Angebot gilt, sonst das Annehmen des Gegenvorschlags.
 func _style_buttons() -> void:
 	var ok := _waiting < 0 and block_reason() == ""
 	_offer_btn.add_theme_stylebox_override("panel", UITheme.primary_box("disabled" if not ok else "hover" if _hovered == _offer_btn else "normal"))
 	_offer_label.add_theme_color_override("font_color", UITheme.INK if ok else UITheme.PARCHMENT_DIM)
 	_back_btn.add_theme_stylebox_override("panel", UITheme.button_box("hover" if _hovered == _back_btn else "normal"))
-	_counter_btn.add_theme_stylebox_override("panel", UITheme.button_box("hover" if _hovered == _counter_btn else "normal"))
-	_counter_btn.modulate.a = 0.0 if counter().is_empty() else 1.0
+	var take := not counter().is_empty()
+	var state_name := "hover" if _hovered == _x_btn else "normal"
+	_x_btn.add_theme_stylebox_override("panel", UITheme.primary_box(state_name) if take and not ok else UITheme.button_box(state_name))
+	_x_label.add_theme_color_override("font_color", UITheme.INK if take and not ok else UITheme.PARCHMENT)
+	_x_btn.modulate.a = 1.0 if has_x() else 0.0
 
 
-## Kurzer Stand neben dem Namen: prüft, kann nicht zahlen, abgelehnt, Gegenvorschlag.
+## Kurzer Stand neben dem Porträt: Kurs, prüft, kann nicht zahlen, abgelehnt.
 func _status(id: int) -> String:
+	if id == TRADER:
+		return tr("noch %d") % _trader.left
+	if id == BANK:
+		var best := 0
+		var from := ""
+		for g in _goods:
+			var r := int(_bank.rates[g])
+			if r > 0 and (best == 0 or r < best):
+				best = r
+				from = str(_bank.get("from", [])[g]) if _bank.has("from") else ""
+		return "%s %d:1" % [tr(from), best] if from != "" else "%d:1" % best
 	if id == ALL:
 		return ""
 	if id == _waiting:
 		return "prüft\u00a0…"
-	if Res.total(want()) > 0 and not _can_pay(id):
-		return "✗ kann nicht zahlen"
 	if _declined(id):
-		return "Gegenvorschlag" if not _answers[id].get("counter", {}).is_empty() else "✗ lehnt ab"
+		return "✗ lehnt ab"
+	if _sum(want()) > 0 and not _can_pay(id):
+		return "✗ kann nicht zahlen"
 	return ""
 
 
-## Streifen unter den Karten: Meldung, Gegenvorschlag oder Grund der Absage.
-func _show_strip() -> void:
-	for c in _strip.get_children():
-		_strip.remove_child(c)
-		c.queue_free()
-	var c := counter()
-	if _msg != "":
-		_strip.add_child(_strip_text(_msg, true))
-	elif not c.is_empty():
-		var p := _partner(int(c.to))
-		_strip.add_child(Medallion.make(str(p.people), p.color, 30.0))
-		_strip.add_child(_strip_text("%s schlägt vor: Du gibst" % p.name))
-		_add_amounts(c.give)
-		_strip.add_child(_strip_text("und bekommst"))
-		_add_amounts(c.want)
-	else:
+## Zeile unter dem Tisch: Meldung, Antwort, sonst was noch fehlt oder was gleich passiert.
+func _show_info() -> void:
+	var why := block_reason()
+	var text := _msg
+	if text == "" and _waiting >= 0:
+		text = "%s prüft dein Angebot." % _partner(_waiting).name
+	if text == "":
+		var c := counter()
+		if not c.is_empty():
+			text = "%s schlägt vor: Du gibst %s und bekommst %s." % [_partner(int(c.to)).name, _describe(c.give), _describe(c.want)]
+	if text == "":
 		for id in _asked():
 			if _declined(id) and str(_answers[id].reason) != "":
-				_strip.add_child(_strip_text("%s %s." % [_partner(id).name, _answers[id].reason]))
+				text = "%s %s." % [_partner(id).name, _answers[id].reason]
 				break
+	if text == "":
+		text = why if why != "" else "Du gibst %s und bekommst %s." % [_describe(give()), _describe(want())]
+	UITheme.set_fit_text(_info, text)
+	_info.add_theme_color_override("font_color", UITheme.WARN if _msg != "" or why.begins_with("✗") else UITheme.PARCHMENT)
 
 
-func _strip_text(text: String, warn := false) -> Label:
-	var l := UITheme.label(text, "small", UITheme.WARN if warn else UITheme.PARCHMENT)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return l
-
-
-func _add_amounts(a: Array) -> void:
-	for r in Res.COUNT:
-		if a[r] > 0:
-			var l := UITheme.label(str(a[r]), "number")
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			_strip.add_child(l)
-			_strip.add_child(SymbolIcon.make("res:%d" % r, 28))
+func _describe(a: Array) -> String:
+	var parts: Array[String] = []
+	for g in a.size():
+		if int(a[g]) > 0:
+			parts.append("%d %s" % [a[g], _names[g]])
+	return ", ".join(parts)
 
 
 # --- Regeln ---------------------------------------------------------------------
+
+func _sum(a: Array) -> int:
+	return a.reduce(func(s, n): return s + int(n), 0)
+
 
 func _partner(id: int) -> Dictionary:
 	for p in _partners:
 		if int(p.id) == id:
 			return p
 	return {}
+
+
+## Wie viel man sich von id je Gut höchstens wünschen kann.
+func _cap(id: int) -> Array:
+	var out: Array = _hand.map(func(_n): return 0)
+	if _is_shop(id):
+		for g in out.size():
+			out[g] = mini(1, int(_shop(id).stock[g]))
+		return out
+	for p in _partners:
+		if id == ALL or int(p.id) == id:
+			for g in out.size():
+				out[g] = maxi(out[g], int(p.cap[g]))
+	return out
 
 
 func _can_pay(id: int) -> bool:
@@ -337,6 +594,8 @@ func _declined(id: int) -> bool:
 
 ## An wen sich das Angebot richtet.
 func _asked() -> Array:
+	if _is_shop(target):
+		return []
 	return _partners.map(func(p): return int(p.id)) if target == ALL else [target]
 
 
@@ -347,14 +606,19 @@ func recipients() -> Array:
 
 ## Warum A gerade nichts anbietet ("" = es geht).
 func block_reason() -> String:
-	var g := Res.total(give())
-	var w := Res.total(want())
+	var g := _sum(give())
+	var w := _sum(want())
+	var shop := _is_shop(target)
+	if shop and not _shop_possible(target):
+		return "✗ Dafür hast du von keiner Karte genug."
 	if g == 0 and w == 0:
-		return "Wähle, was du möchtest und was du dafür gibst."
+		return "Wähle, was du bekommen möchtest." if shop else "Wähle, was du möchtest und was du dafür gibst."
 	if w == 0:
 		return "Was möchtest du dafür?"
 	if g == 0:
 		return "Du musst auch etwas geben."
+	if shop:
+		return ""
 	if not _asked().any(_can_pay):
 		return "✗ Niemand kann das bezahlen." if target == ALL else "✗ %s kann das nicht bezahlen." % _partner(target).name
 	if recipients().is_empty():
@@ -369,12 +633,82 @@ func counter() -> Dictionary:
 		return best
 	for id in _asked():
 		var c: Dictionary = _answers.get(id, {}).get("counter", {})
-		if not c.is_empty() and (best.is_empty() or Res.total(c.give) - Res.total(c.want) < Res.total(best.give) - Res.total(best.want)):
+		if not c.is_empty() and (best.is_empty() or _sum(c.give) - _sum(c.want) < _sum(best.give) - _sum(best.want)):
 			best = {"to": id, "give": c.give, "want": c.want}
 	return best
 
 
+# --- Bank und Händler -----------------------------------------------------------
+
+func _is_shop(id: int) -> bool:
+	return id == BANK or id == TRADER
+
+
+func _shop(id: int) -> Dictionary:
+	return _trader if id == TRADER else _bank
+
+
+func _shop_ok(id: int, g: int) -> bool:
+	return int(_shop(id).rates[g]) > 0 and int(_hand[g]) >= int(_shop(id).rates[g])
+
+
+func _shop_possible(id: int) -> bool:
+	return not _shop(id).is_empty() and range(_goods).any(func(g): return _shop_ok(id, g))
+
+
+## Gut, das gerade abgegeben wird (-1 = keins).
+func _given_good() -> int:
+	return net.find_custom(func(n): return n < 0)
+
+
+func _wanted_good() -> int:
+	return net.find_custom(func(n): return n > 0)
+
+
+## Günstigster Tausch gegen want_good: kleinster Kurs, bei Gleichstand, wovon am meisten übrig bleibt. -1 = keiner.
+func _best_give(want_good: int) -> int:
+	var rates: Array = _shop(target).rates
+	var best := -1
+	var score := 0.0
+	for g in _goods:
+		if g != want_good and _shop_ok(target, g):
+			var s := 1000.0 - 100.0 * int(rates[g]) + (int(_hand[g]) - int(rates[g]))
+			if best < 0 or s > score:
+				best = g
+				score = s
+	return best
+
+
+## Auswahl auf einen Tausch mit Bank oder Händler bringen: 1 gewünschtes Gut, dafür ein anderes genau zum Kurs.
+func _set_shop(give_good: int, want_good: int) -> void:
+	if give_good == want_good or (give_good >= 0 and not _shop_ok(target, give_good)):
+		give_good = -1
+	if want_good >= 0 and give_good < 0:
+		give_good = _best_give(want_good)
+	net.fill(0)
+	if give_good >= 0:
+		net[give_good] = -int(_shop(target).rates[give_good])
+	if want_good >= 0:
+		net[want_good] = 1
+
+
+## Beim Wechsel zu Bank oder Händler bleibt die Wunschkarte stehen, die Gib-Menge passt sich an.
+func _to_shop() -> void:
+	var cap := _cap(target)
+	var w := _wanted_good()
+	_set_shop(_given_good(), w if w >= 0 and int(cap[w]) > 0 else -1)
+
+
 # --- Eingaben -------------------------------------------------------------------
+
+## [Gut, bekomme ich?] zur Cursorstelle i.
+func _at(i: int) -> Array:
+	return [(i / (2 * ROW)) * ROW + i % ROW, i % (2 * ROW) >= ROW]
+
+
+func _index_of(good: int, incoming: bool) -> int:
+	return (good / ROW) * 2 * ROW + good % ROW + (ROW if incoming else 0)
+
 
 func handle(cmd: StringName) -> void:
 	if _waiting >= 0:
@@ -382,34 +716,38 @@ func handle(cmd: StringName) -> void:
 	_msg = ""
 	match cmd:
 		&"left", &"right":
-			index = wrapi(index + (1 if cmd == &"right" else -1), 0, Res.COUNT + 1)
-		&"up", &"down":
-			var d := 1 if cmd == &"up" else -1
-			if index == Res.COUNT:
-				var ids: Array = _rows.map(func(row): return row.id)
-				target = ids[wrapi(ids.find(target) - d, 0, ids.size())]
-			else:
-				_change(net[index] + d)
-		# Maus: Klick auf eine Karte der jeweiligen Reihe.
-		&"want_more":
-			_change(maxi(net[index], 0) + 1)
-		&"want_less", &"give_less":
-			if (net[index] > 0) == (cmd == &"want_less"):
-				_change(net[index] - signi(net[index]))
-		&"give_more":
-			_change(mini(net[index], 0) - 1)
+			index = wrapi(index + (1 if cmd == &"right" else -1), 0, _goods * 2)
+		&"up", &"more":
+			_change(1)
+		&"down", &"less":
+			_change(-1)
+		&"lb", &"rb":
+			var ids := _ids()
+			_pick(ids[wrapi(ids.find(target) + (1 if cmd == &"rb" else -1), 0, ids.size())])
+			_tick()
 		&"pick":
-			target = _hover_target
-			index = Res.COUNT
+			_pick(_hover_target)
+		&"y":
+			if _goods > ROW:
+				index = (index + 2 * ROW) % (_goods * 2)
+				_tick()
 		&"x":
 			var c := counter()
 			if not c.is_empty():
 				counter_taken.emit(c.to, c.give, c.want)
 				return
+			if has_x():
+				net = _last_net()
+				target = int(_last.target)
+				_tick()
 		&"accept":
 			_msg = block_reason()
 			if _msg == "":
-				offered.emit(recipients(), give(), want())
+				_last = {"net": net.duplicate(), "target": target}
+				if _is_shop(target):
+					banked.emit(target, _given_good(), _wanted_good())
+				else:
+					offered.emit(recipients(), give(), want())
 				return
 			refused.emit(_msg)
 		&"back":
@@ -418,21 +756,98 @@ func handle(cmd: StringName) -> void:
 	_update()
 
 
-func _change(n: int) -> void:
-	if n > _cap[index]:
-		_msg = "Mehr %s hat niemand." % Res.NAMES[index] if _cap[index] > 0 else "Niemand hat %s." % Res.NAMES[index]
-	elif -n > _hand[index]:
-		_msg = "Mehr %s hast du nicht." % Res.NAMES[index] if _hand[index] > 0 else "Du hast kein %s." % Res.NAMES[index]
-	else:
-		net[index] = n
+## Leiser Menüton für Tasten, die sonst keinen haben.
+func _tick() -> void:
+	var audio := get_node_or_null("/root/Audio") if is_inside_tree() else null
+	if audio != null:
+		audio.play("ui_move", -6.0)
+
+
+func _pick(id: int) -> void:
+	if id == target:
+		return
+	target = id
+	if _is_shop(target):
+		_to_shop()
+
+
+## X tut gerade etwas: Gegenvorschlag annehmen oder letztes Angebot holen.
+func has_x() -> bool:
+	if _waiting >= 0:
+		return false
+	return not counter().is_empty() or not _last_net().is_empty()
+
+
+## Letztes Angebot, wenn es noch bezahlbar und nicht schon eingestellt ist (Bank: zum heutigen Kurs), sonst [].
+func _last_net() -> Array:
+	if _last.is_empty() or _ids().find(int(_last.target)) < 0:
+		return []
+	var out: Array = _last.net.duplicate()
+	for g in out.size():
+		if out[g] < 0 and _is_shop(int(_last.target)):
+			if not _shop_ok(int(_last.target), g):
+				return []
+			out[g] = -int(_shop(int(_last.target)).rates[g])
+		if -out[g] > int(_hand[g]):
+			return []
+	return [] if out == net and int(_last.target) == target else out
+
+
+## Karte unter dem Cursor: eine mehr oder weniger auf ihrer Seite des Tischs.
+func _change(d: int) -> void:
+	var at := _at(index)
+	var g: int = at[0]
+	var incoming: bool = at[1]
+	if _is_shop(target):
+		_change_shop(g, incoming, d)
+		return
+	var side := 1 if incoming else -1
+	var n := maxi(net[g] * side, 0) + d
+	if n < 0:
+		return
+	if incoming and n > int(_cap(target)[g]):
+		if target == ALL:
+			_msg = ("Mehr %s hat niemand." if int(_cap(ALL)[g]) > 0 else "Niemand hat %s.") % _names[g]
+		else:
+			_msg = ("Mehr %s hat %s nicht." if int(_cap(target)[g]) > 0 else "Kein %s bei %s.") % [_names[g], _partner(target).name]
+	elif not incoming and n > int(_hand[g]):
+		_msg = ("Mehr %s hast du nicht." if int(_hand[g]) > 0 else "Du hast kein %s.") % _names[g]
+	elif d > 0 or net[g] * side > 0:
+		net[g] = n * side
+
+
+func _change_shop(g: int, incoming: bool, d: int) -> void:
+	var shop := _shop(target)
+	var give_good := _given_good()
+	var want_good := _wanted_good()
+	if incoming:
+		if d > 0 and g >= ROW:
+			_msg = "Waren gibt es nur bei Mitspielern."
+		elif d > 0 and int(shop.stock[g]) <= 0:
+			_msg = "Die Bank hat kein %s mehr." % _names[g]
+		elif d > 0:
+			_set_shop(give_good, g)
+			if _sum(give()) == 0:
+				_msg = "✗ Dafür hast du von keiner anderen Karte genug."
+		elif want_good == g:
+			net.fill(0)
+	elif d > 0:
+		if int(shop.rates[g]) <= 0:
+			_msg = "Waren nehmen nur Mitspieler."
+		elif not _shop_ok(target, g):
+			_msg = "Dafür brauchst du %d %s." % [shop.rates[g], _names[g]]
+		else:
+			_set_shop(g, want_good if want_good != g else -1)
+	elif give_good == g:
+		net[g] = 0
 
 
 ## Maus: markiert die Karte unter dem Zeiger und liefert den Befehl für den Linksklick (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
 	var cmd := &""
 	var hit: Control = null
-	for b in [[_offer_btn, &"accept"], [_back_btn, &"back"], [_counter_btn, &"x"]]:
-		if Pointer.over(b[0], pos) and (b[0] != _counter_btn or not counter().is_empty()):
+	for b in [[_offer_btn, &"accept"], [_back_btn, &"back"], [_x_btn, &"x"]]:
+		if Pointer.over(b[0], pos) and (b[0] != _x_btn or has_x()):
 			hit = b[0]
 			cmd = b[1]
 	if hit != _hovered:
@@ -440,31 +855,35 @@ func hover(pos: Vector2) -> StringName:
 		_style_buttons()
 	if cmd != &"":
 		return cmd
-	for row in _rows:
-		if Pointer.over(row.box, pos):
-			_hover_target = int(row.id)
+	for t in _tiles:
+		if Pointer.over(t, pos):
+			_hover_target = t.id
 			return &"pick"
-	var at := _card_at(pos)
-	if at.is_empty():
+	var c := _card_at(pos)
+	if c == null or _waiting >= 0:
 		return &""
-	if index != at.res:
-		index = at.res
+	var i := _index_of(c.good, c.incoming)
+	if index != i:
+		index = i
 		_update()
-	return &"want_more" if at.want else &"give_more"
+	return &"less" if c.on_minus(pos) else &"more"
 
 
 ## Rechtsklick: auf einer Karte eine weniger, sonst „Zurück“.
 func hover_alt(pos: Vector2) -> StringName:
-	var at := _card_at(pos)
-	if at.is_empty():
-		return &""
-	return &"want_less" if at.want else &"give_less"
+	return &"" if _card_at(pos) == null else &"less"
 
 
-## {res, want} der Karte unter pos oder {}.
-func _card_at(pos: Vector2) -> Dictionary:
-	for r in Res.COUNT:
-		for cards in [_want_cards, _give_cards]:
-			if Pointer.over(cards[r].get_parent(), pos):
-				return {"res": r, "want": cards == _want_cards}
-	return {}
+func _card_at(pos: Vector2) -> Card:
+	for c in _give_cards + _want_cards:
+		if Pointer.over(c, pos):
+			return c
+	return null
+
+
+## Kachel des Partners id (für Tests und Bilder).
+func tile(id: int) -> Control:
+	for t in _tiles:
+		if t.id == id:
+			return t
+	return null

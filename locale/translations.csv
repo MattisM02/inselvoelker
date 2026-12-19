@@ -1165,3 +1165,31 @@ Warten auf den Mitspieler … · +: Pause,Waiting for the other player … · +:
 Verbindung verloren – neuer Versuch läuft …,Connection lost – trying again …
 "Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.","Connection lost. The game is reconnecting, your seat stays reserved."
 Der Host hat das Spiel beendet.,The host has ended the game.
+"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.","Trade: swap resources with the bank or with other players, goods only with players. A village at the market square in the middle and the merchant (on doubles) trade at better rates."
+Mit der Bank oder mit Mitspielern tauschen.,Trade with the bank or with other players.
+%s tauscht mit %s.,%s trades with %s.
+Markt,Market
+"Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbours."
+"Links/Rechts: Karte · Hoch/Runter: mehr, weniger","Left/Right: card · Up/Down: more, less"
+Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe,Left/Right: card · Up/Down: ± · Y: row
+Letztes Angebot,Last offer
+Händler,Merchant
+Bank,Bank
+Wartet auf Antwort,Waiting for an answer
+Beim Händler tauschen,Trade with merchant
+Mit der Bank tauschen,Trade with the bank
+%s anbieten,Offer to %s
+noch %d,%d left
+%s prüft dein Angebot.,%s considers your offer.
+%s schlägt vor: Du gibst %s und bekommst %s.,%s suggests: you give %s and get %s.
+Du gibst %s und bekommst %s.,You give %s and get %s.
+✗ Dafür hast du von keiner Karte genug.,✗ You do not have enough of any card for that.
+"Wähle, was du bekommen möchtest.",Pick what you want to get.
+Mehr %s hat %s nicht.,No more %s: that is all %s has.
+Kein %s bei %s.,No %s: %s has none.
+Waren gibt es nur bei Mitspielern.,Only other players trade goods.
+✗ Dafür hast du von keiner anderen Karte genug.,✗ You do not have enough of any other card for that.
+Waren nehmen nur Mitspieler.,Only other players take goods.
+Dafür brauchst du %d %s.,You need %d %s for that.
+Fahrender Händler,Travelling Merchant
+nur in diesem Zug,this turn only

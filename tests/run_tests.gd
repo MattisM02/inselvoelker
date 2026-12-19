@@ -1775,7 +1775,7 @@ func test_audio_sounds() -> void:
 		"rolled": [{}, ""],
 		"built": [{"kind": "city"}, "build_city"],
 		"produced": [{"gains": [[0, 0, 0, 0, 0], [0, 1, 0, 0, 0]]}, "res_brick"],
-		"bank_trade": [{"rate": 2}, "harbor_trade"],
+		"bank_trade": [{"rate": 2}, "trade_ok"],
 		"longest_road": [{}, "vp"],
 		"dev_bought": [{}, "dev_bought"],
 		"discarded": [{}, "card_discard"],
@@ -2654,7 +2654,7 @@ func test_theme_fonts_and_panels() -> void:
 		eq(mt.bg_color.a, 1.0, "%s: zurückgenommene Kachel deckend" % Res.NAMES[r])
 		var mc := UiThemeScript.contrast(UiThemeScript.res_text_color(Res.COLORS[r], true), mt.bg_color)
 		check(mc >= 4.5, "%s: Text auf zurückgenommener Kachel lesbar (Kontrast %.1f)" % [Res.NAMES[r], mc])
-	for path in ["res://scripts/ui/hud.gd", "res://scripts/ui/res_picker.gd"]:
+	for path in ["res://scripts/ui/offer_card.gd", "res://scripts/ui/res_picker.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(src.contains("GameCard.res_card("), "%s nutzt die gemeinsame Rohstoffkarte" % path)
 		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)

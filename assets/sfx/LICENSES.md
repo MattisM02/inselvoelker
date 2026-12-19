@@ -46,7 +46,6 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `notify.ogg` | leiser Wassertropfen bei Hinweisen |
 | `pause.ogg` | Rauschen mit Papier, Pause auf/zu |
 | `vp.ogg` | Funkeln bei Längstem Handelsweg / Stärkster Wache |
-| `harbor_trade.ogg` | Möwe und Münzen, Hafenhandel |
 | `ability.ogg` | magischer Schimmer (ersetzt Kenney glass_001) |
 | `build_road.ogg` | leises Holz-Antippen beim Straßenbau (ersetzt Kenney impactWood_light_000) |
 | `build_settlement.ogg` | kurzes warmes Holzklopfen beim Siedlungsbau (ersetzt Kenney impactWood_medium_000) |
@@ -54,7 +53,7 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `card_gain.ogg` | Karte gleitet weich auf den Tisch (ersetzt Kenney card-slide-1) |
 | `card_draw.ogg` | Pergamentkarte vom Stapel ziehen (ersetzt Kenney card-place-1) |
 | `card_discard.ogg` | Karten auf den Ablagestapel (ersetzt Kenney card-shove-1) |
-| `trade_ok.ogg` | zwei weiche Münzklänge beim Handel (ersetzt Kenney handleCoins) |
+| `trade_ok.ogg` | zwei weiche Münzklänge als Abschluss jedes Handels (ersetzt Kenney handleCoins; 19.12.2026 ohne Vorklick, Höhen gedämpft, weich ausgeblendet) |
 | `steal.ogg` | schneller Griff in den Lederbeutel (ersetzt Kenney handleSmallLeather) |
 | `bonus.ogg` | weicher Marimba-Ton mit Funkeln (ersetzt Kenney jingles_HIT00) |
 

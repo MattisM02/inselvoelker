@@ -230,7 +230,7 @@ func _run() -> void:
 	gs._on_main_choice("trade")
 	await _frames(20)
 	await _shot("handel_leer")
-	for cmd in [&"down", &"right", &"right", &"up"]:
+	for cmd in [&"rb", &"up", &"left", &"left", &"left", &"up"]:
 		_press(cmd)
 	await _frames(20)
 	await _shot("handel")
