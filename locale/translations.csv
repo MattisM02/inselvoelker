@@ -1120,6 +1120,11 @@ Create,Create
 Ansicht,View
 Select,Select
 Stickdruck,Stick press
+Fleiß: ,Diligence: 
+Entdeckung: ,Discovery: 
+Schiff: ,Ship: 
+Wartet im Hafen: ,Waiting in harbor: 
+"Lager voll, verfällt: ","Storage full, lost: "
 Segel,Sail
 %s lädt Proviant auf die Schiffe.,%s loads provisions onto the ships.
 %s setzt ein Segel.,%s sets a sail.

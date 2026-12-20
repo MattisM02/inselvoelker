@@ -255,7 +255,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				_start_storm()
 		"produced":
 			if yield_seq.busy:
-				yield_seq.set_gains(d.gains)
+				yield_seq.set_gains(d.gains, d.get("lost", []))
 			else:
 				_production(d.gains)
 		"discard_needed":

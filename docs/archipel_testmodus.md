@@ -63,6 +63,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Handelsposten** stehen nicht auf einer Ecke, sondern gelten für die ganze fremde Heimatinsel; ihr Ertrag geht direkt ins Lager.
 - **Lagergrenze 12 je Sorte** statt 12 insgesamt (die Monumente brauchen mehr).
 - **Fleiß** gibt den Rohstoff, von dem man am wenigsten hat.
+- **Ertragsanzeige:** Neben der Spielertafel steht genau das, was jetzt im Lager ankam. Was auf fremden Inseln wächst, steht am dortigen Hafen und kommt mit dem Schiff. Verfallenes (Lager voll, klassisch: Bank leer) ist blass und durchgestrichen. Quelle für Schild, Protokoll, „Seit deinem Zug“ und Statistik ist allein `scripts/archipel/a_gains.gd`; wer Güter auf neuem Weg vergibt, trägt das Ereignis dort ein (sonst schlägt `test_gains_archipel` an).
 - **Handelsliga:** Bedingung der Stufe 2 ist ein Dorf auf der Hauptinsel (nicht zwingend am Marktplatz; dort ist nur Platz für drei Dörfer). Ihr Bankkurs ist 2:1.
 - **Völker:** je ein bis zwei feste Vorteile statt Skilltree; keine Schriftrollen, keine aktiven Fähigkeiten, keine Meilensteine.
 - **Sitzplatz-Ausgleich:** spätere Sitzplätze starten mit 1–2 Rohstoffen mehr.
