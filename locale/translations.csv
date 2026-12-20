@@ -1123,6 +1123,11 @@ Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
 Abreißen (halten),Demolish (hold)
 %s reißt %s ab.,%s demolishes %s.
+Fleiß: ,Diligence: 
+Entdeckung: ,Discovery: 
+Schiff: ,Ship: 
+Wartet im Hafen: ,Waiting in harbor: 
+"Lager voll, verfällt: ","Storage full, lost: "
 Segel,Sail
 %s lädt Proviant auf die Schiffe.,%s loads provisions onto the ships.
 %s setzt ein Segel.,%s sets a sail.

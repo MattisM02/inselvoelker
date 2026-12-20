@@ -45,6 +45,8 @@ func _run() -> void:
 		if "archipel" in _modes:
 			for roller in [0, 1]:
 				await _archipel(speed, roller)
+	if "hafen" in _modes:
+		await _harbor()
 	if "tafel" in _modes:
 		await _board()
 	get_tree().quit(0)
@@ -128,6 +130,53 @@ func _board() -> void:
 	await get_tree().create_timer(1.2).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_tafel.png" % _tag))
+
+
+## Archipel mit Ertrag zu Hause, im fremden Hafen und in ein volles Lager zugleich.
+func _harbor() -> void:
+	var seats := [{"device": InputRouter.KEYBOARD, "people": "seefahrerbund", "bot": false, "name": "Spieler 1"}]
+	for p in ["bergvolk", "waldlaeufer", "handelsliga"]:
+		seats.append({"device": -10, "people": p, "bot": true, "name": "", "level": "medium"})
+	_main._start_game(seats, {"mode": "archipel", "speed": "normal", "test": true})
+	await _frames(60)
+	_window()
+	var s = _main._game
+	var g = s.game
+	var bot = load("res://scripts/archipel/a_bot.gd").new(3)
+	s.bot_delay = 0.0
+	s.mode = "shot"
+	var sum := -1
+	for i in 4000:
+		bot.step(g)
+		if g.current != 0 or g.phase != g.Phase.ROLL:
+			continue
+		# Eine Zahl, die Spieler 1 zu Hause und in der Ferne etwas bringt.
+		for k in [2, 3, 4, 5, 6, 8, 9, 10, 11, 12]:
+			var at := {}
+			for b in g.buildings_of(0):
+				if b.kind == "prod" and int(g.board.hexes[b.hex].number) == k and b.hex != g.storm_hex:
+					at[int(g.board.hexes[b.hex].island) == g.players[0].home] = b
+			if at.has(true) and at.has(false):
+				sum = k
+				for d in g.players[0].depots.values():
+					d.fill(0)
+				g.players[0].stock = g.empty()
+				g.players[0].stock[at[true].ware] = 12 if "voll" in _tag else 3
+		if sum > 0:
+			break
+	s.bot_delay = 1.0
+	s._refresh()
+	for v in g.harbors_of(0):
+		if g.board.vertex_island[v] != g.players[0].home:
+			s.view.set_focus(s.extras.vertex_pos(v))
+	await _frames(90)
+	s.hud.gains.dismiss()
+	g.roll_with(clampi(sum - 1, 1, 6), sum - clampi(sum - 1, 1, 6))
+	s._refresh()
+	await get_tree().create_timer(1.6).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_hafen.png" % _tag))
+	print("Hafen: Zahl %d, Schilder %s" % [sum, s.hud.gains.signs.map(func(x): return [x.seat, x.counts, x.position])])
 
 
 func _archipel(speed: String, roller: int) -> void:

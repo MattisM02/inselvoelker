@@ -656,9 +656,12 @@ func _produce(sum: int) -> void:
 				amount = int(players[b.player].mod("storm_yield_per_building", 0))
 			demand[b.player][r] += amount
 	var gains: Array = []
+	var lost: Array = []
 	for p in players:
 		gains.append(Res.empty())
+		lost.append(Res.empty())
 	for r in Res.COUNT:
+		var bank_before: int = bank[r]
 		var need := 0
 		var takers := 0
 		for pi in players.size():
@@ -671,9 +674,15 @@ func _produce(sum: int) -> void:
 			for pi in players.size():
 				if demand[pi][r] > 0:
 					gains[pi][r] = _take_from_bank(pi, r, demand[pi][r])
+					lost[pi][r] = demand[pi][r] - gains[pi][r]
+			if need > bank_before:
+				_emit("shortage", {"resource": r, "part": true})
 		else:
+			for pi in players.size():
+				lost[pi][r] = demand[pi][r]
 			_emit("shortage", {"resource": r})
-	_emit("produced", {"gains": gains})
+	# lost: stünde zu, aber die Bank hat es nicht.
+	_emit("produced", {"gains": gains, "lost": lost})
 
 
 func discard_limit(p: int) -> int:

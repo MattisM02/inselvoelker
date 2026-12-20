@@ -24,6 +24,7 @@ const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const AGains = preload("res://scripts/archipel/a_gains.gd")
 const ALog = preload("res://scripts/archipel/a_log.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
@@ -115,6 +116,8 @@ var _victory: Control
 var _stats := {"rolls": [], "gained": []}
 ## „Seit deinem Zug“: Merkliste je Mensch am Tisch (ARecap), wie im klassischen Spiel.
 var _since := {}
+## Zugänge dieses Bildes je Spieler (Zeilen wie AGains.of); _flush_gains macht daraus je Spieler ein Schild.
+var _fresh := {}
 var builder: ABuild
 ## Aktionsleiste des Zugs; _bar_last ist die zuletzt gewählte Kachel dieses Zugs.
 var bar: AActionBar
@@ -1062,12 +1065,16 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		_since[int(d.player)].begin(game, int(d.player))
 	if kind == "rolled":
 		_stats.rolls[clampi(int(d.sum), 0, 12)] += 1
-	elif kind == "yield":
-		for g in d.get("gains", []):
-			_stats.gained[int(g.player)] += int(g.get("kept", g.get("n", 0))) + int(g.get("depot", 0))
+	var gains := AGains.of(game, kind, d)
+	if kind in AGains.FREE:
+		for e in gains:
+			_stats.gained[int(e.player)] += AGame.total(e.stock)
+	_collect_gains(kind, gains)
 	var entry := ALog.line(game, kind, d, player_name, self)
 	if not entry.is_empty():
 		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
+	for text in ALog.gain_lines(kind, gains, player_name, self):
+		hud.base.add_log(text, int(d.get("player", -1)), game.turn, kind)
 	match kind:
 		"yield":
 			_show_yield(d)
@@ -1076,11 +1083,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"ship_arrived":
 			if not instant():
 				shipping.arrived(d)
-		"fleiss":
-			# Wer oft leer ausging, bekommt zum Wurf einen Rohstoff.
-			var one := AGame.empty()
-			one[int(d.good)] = 1
-			_show_gain(int(d.player), one)
 		"storm_pending":
 			Audio.play_storm_sting()
 			if not instant():
@@ -1132,29 +1134,73 @@ func _units(amounts: Array) -> Array:
 	return out
 
 
+## Alles, was im selben Bild ankommt (Wurf, Fleiß, Schiffe), steht zusammen auf einem Schild: genau der Zuwachs im Lager.
+## Tausch und Herstellung zeigen sich selbst; hier steht davon nur, was verfallen ist.
+func _collect_gains(kind: String, gains: Array) -> void:
+	if instant() or gains.is_empty():
+		return
+	for e in gains:
+		var sum := _fresh_of(int(e.player))
+		# Schiffsladung meldet a_shipping.gd erst beim Anlegen (_show_gain).
+		if kind in AGains.FREE and kind != "ship_arrived":
+			AGains._add(sum.stock, e.stock)
+		AGains._add(sum.lost, e.lost)
+		for key in ["harbor", "harbor_lost"]:
+			for island in e[key]:
+				AGains._add(AGains._harbor(sum[key], island), e[key][island])
+
+
+## Gerade angelegte Ladung oder anderer Zugang von Spieler p.
 func _show_gain(p: int, amounts: Array) -> void:
 	if not instant():
-		hud.show_gain(p, amounts, float(game.cfg.get("display", {}).get("read_seconds", 3.0)) * Tempo.read_scale())
+		AGains._add(_fresh_of(p).stock, amounts)
+
+
+func _fresh_of(p: int) -> Dictionary:
+	if _fresh.is_empty():
+		_flush_gains.call_deferred()
+	if not _fresh.has(p):
+		_fresh[p] = {"stock": AGame.empty(), "lost": AGame.empty(), "harbor": {}, "harbor_lost": {}}
+	return _fresh[p]
+
+
+func _flush_gains() -> void:
+	var read := float(game.cfg.get("display", {}).get("read_seconds", 3.0)) * Tempo.read_scale()
+	for p in _fresh:
+		var sum: Dictionary = _fresh[p]
+		if AGame.total(sum.stock) + AGame.total(sum.lost) > 0:
+			hud.show_gain(p, sum.stock, sum.lost, read)
+		for island in sum.harbor:
+			# Am eigenen Hafen steht die wartende Ware schon dauerhaft (a_shipping.gd); hier fehlt nur, was verfiel.
+			if p == shipping.viewer():
+				sum.harbor[island] = AGame.empty()
+			if AGame.total(sum.harbor[island]) + AGame.total(sum.harbor_lost[island]) > 0:
+				hud.show_gain(p, sum.harbor[island], sum.harbor_lost[island], read, island, _harbor_px.bind(p, island))
+	_fresh.clear()
+
+
+## Bildpunkt neben dem Hafen von Spieler p auf einer fremden Insel (ohne Hafen dort: neben dem Dorf); INF = nicht im Bild.
+func _harbor_px(p: int, island: int) -> Vector2:
+	var spot := -1
+	for v in game.villages_of(p):
+		if game.board.vertex_island[v] == island and (spot < 0 or game.harbor[v]):
+			spot = v
+	var px := _world_px(extras.vertex_pos(spot)) if spot >= 0 else Vector2.INF
+	# Nur am Hafen selbst: Am Bildrand oder bei den Spielertafeln sähe es aus, als gehörte es dorthin.
+	var free := get_viewport().get_visible_rect().grow_side(SIDE_LEFT, -AHud.LEFT_UI)
+	return px + Vector2(26, 0) if free.has_point(px) else Vector2.INF
 
 
 func _show_yield(d: Dictionary) -> void:
 	var gains: Array = d.get("gains", [])
 	if gains.is_empty() or instant():
 		return
-	# Je Spieler die Summe dessen, was wirklich ins Lager kam: bleibt neben seiner Tafel stehen.
-	var sums := {}
-	for g in gains:
-		var p := int(g.player)
-		if not sums.has(p):
-			sums[p] = AGame.empty()
-		sums[p][int(g.good)] += int(g.get("kept", g.get("n", 0)))
-	for p in sums:
-		_show_gain(p, sums[p])
 	var shown := 0
 	for g in gains:
 		var hi := int(g.get("hex", -1))
 		var n := int(g.get("kept", g.get("n", 0)))
-		if hi < 0 or n <= 0 or not game.visible.has(hi):
+		# Zur Tafel fliegt nur, was auch dort ankommt; der Rest wartet am Hafen.
+		if hi < 0 or n <= 0 or bool(g.get("depot", false)) or not game.visible.has(hi):
 			continue
 		var s := int(g.get("slot", AGame.CENTER_SLOT))
 		var pos := extras.slot_pos(hi, s if s >= 0 else AGame.CENTER_SLOT) + Vector3(0, 0.25, 0)

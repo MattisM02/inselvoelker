@@ -4,13 +4,19 @@ extends PanelContainer
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const POP_SECONDS := 0.28
+const RED := Color("#b03a2a")
 
 var seat := 0
 var lane := 0
 var counts: Array = []
+## Verfallen (kein Platz im Lager, Bank leer): Symbol blass und durchgestrichen.
+var lost: Array = []
+## Liefert den Bildpunkt, dem das Schild folgt (Hafen auf dem Brett), INF = gerade nicht im Bild. Ungültig = fester Platz.
+var follow := Callable()
 ## Restliche Standzeit; < 0 = der Wurf läuft noch.
 var left := -1.0
 var _slots: Array = []
+var _lost_slots: Array = []
 var _pop := 1.0
 
 
@@ -33,34 +39,54 @@ func setup(seat_index: int, color: Color, icons: Array) -> void:
 	add_child(box)
 	counts.resize(icons.size())
 	counts.fill(0)
+	lost = counts.duplicate()
 	# Feste Plätze je Rohstoff (Zahl + Symbol), nur sichtbar/unsichtbar: kein Neuaufbau, kein Flackern.
 	for tex in icons:
-		var l := Label.new()
-		l.add_theme_font_override("font", UITheme.font_title())
-		l.add_theme_font_size_override("font_size", mini(UITheme.fs(24), 28))
-		l.add_theme_color_override("font_color", UITheme.INK)
-		l.visible = false
-		box.add_child(l)
-		var icon := TextureRect.new()
-		icon.texture = tex
-		icon.custom_minimum_size = Vector2(28, 28)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon.visible = false
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(icon)
-		_slots.append([l, icon])
+		_slots.append(_slot(box, tex, UITheme.INK))
+	for tex in icons:
+		var pair := _slot(box, tex, RED)
+		pair[1].self_modulate = Color(1, 1, 1, 0.45)
+		pair[1].draw.connect(func():
+			pair[1].draw_line(Vector2(3, 25), Vector2(25, 3), Color.WHITE, 6.0, true)
+			pair[1].draw_line(Vector2(3, 25), Vector2(25, 3), RED, 3.5, true))
+		_lost_slots.append(pair)
+
+
+func _slot(box: Control, tex: Texture2D, ink: Color) -> Array:
+	var l := Label.new()
+	l.add_theme_font_override("font", UITheme.font_title())
+	l.add_theme_font_size_override("font_size", mini(UITheme.fs(24), 28))
+	l.add_theme_color_override("font_color", ink)
+	l.visible = false
+	box.add_child(l)
+	var icon := TextureRect.new()
+	icon.texture = tex
+	icon.custom_minimum_size = Vector2(28, 28)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.visible = false
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(icon)
+	return [l, icon]
 
 
 func set_count(i: int, n: int) -> void:
-	if int(counts[i]) == n:
+	_apply(counts, _slots, i, n, "+%d" % n)
+
+
+func set_lost(i: int, n: int) -> void:
+	_apply(lost, _lost_slots, i, n, str(n))
+
+
+func _apply(values: Array, slots: Array, i: int, n: int, text: String) -> void:
+	if int(values[i]) == n:
 		return
-	counts[i] = n
-	_slots[i][0].text = "+%d" % n
-	_slots[i][0].visible = n > 0
-	_slots[i][1].visible = n > 0
-	visible = counts.any(func(c): return int(c) > 0)
+	values[i] = n
+	slots[i][0].text = text
+	slots[i][0].visible = n > 0
+	slots[i][1].visible = n > 0
+	visible = (counts + lost).any(func(c): return int(c) > 0)
 	reset_size()
 	_pop = 0.0
 
@@ -76,6 +102,15 @@ func _gui_input(event: InputEvent) -> void:
 func place(at: Vector2) -> void:
 	var h := maxf(44.0, get_combined_minimum_size().y)
 	position = at + Vector2(0, 2.0 if lane == 0 else -h - 2.0)
+
+
+## Folgt seinem Punkt auf dem Brett.
+func keep_up() -> void:
+	if follow.is_valid():
+		var at: Vector2 = follow.call()
+		visible = at.is_finite()
+		if visible:
+			place(at)
 
 
 ## Kurzer Puls bei jedem Zuwachs, danach steht das Schild still.

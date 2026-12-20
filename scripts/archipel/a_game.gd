@@ -989,7 +989,7 @@ func craft(p: int, hi: int, s: int, ware: int) -> Dictionary:
 	players[p].stock[ware] -= need
 	var made := _add_stock(p, RAW + ware, int(rules.get("workshop_out", 1)) + bonus)
 	var rec := {"player": p, "hex": hi, "slot": s, "ware": ware, "made": made, "used": need,
-		"bonus": bonus}
+		"bonus": bonus, "lost": int(rules.get("workshop_out", 1)) + bonus - made}
 	b["used"] = int(b.get("used", 0)) + 1
 	if bonus > 0:
 		b["bonus_used"] = true
@@ -1395,8 +1395,8 @@ func bank_trade(p: int, give: int, get: int, use_merchant := true) -> bool:
 	if merchant_left > 0 and rate < normal:
 		merchant_left -= 1
 	players[p].stock[give] -= rate
-	_add_stock(p, get, 1)
-	event.emit("bank_trade", {"player": p, "give": give, "get": get, "rate": rate})
+	var kept := _add_stock(p, get, 1)
+	event.emit("bank_trade", {"player": p, "give": give, "get": get, "rate": rate, "kept": kept})
 	return true
 
 
@@ -1414,6 +1414,8 @@ func _reveal(p: int, vi: int, announce: bool, dist := -1) -> void:
 				visible[h2] = true
 				fresh.append(h2)
 	var found: Array = []
+	var got := empty()
+	var lost := empty()
 	for hi in fresh:
 		var island := int(board.hexes[hi].island)
 		if island >= 0 and not discovered.has(island):
@@ -1427,10 +1429,12 @@ func _reveal(p: int, vi: int, announce: bool, dist := -1) -> void:
 			var bonus := int(rules.get("discovery_bonus", 1))
 			if bonus > 0:
 				var r := scarcest_raw(p)
-				_add_stock(p, r, bonus)
+				var kept := _add_stock(p, r, bonus)
+				got[r] += kept
+				lost[r] += bonus - kept
 	if announce and not fresh.is_empty():
 		var port := not board.trade_port.is_empty() and fresh.has(int(board.trade_port.land_hex))
-		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found, "port": port})
+		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found, "port": port, "bonus": got, "bonus_lost": lost})
 
 
 # ---------------------------------------------------------------- Listen für Bedienung und Bot
@@ -1528,10 +1532,12 @@ func player_trade(a: int, give: Array, b: int, get: Array) -> bool:
 	for i in GOODS:
 		players[a].stock[i] -= give[i]
 		players[b].stock[i] -= get[i]
+	var kept := empty()
+	var other_kept := empty()
 	for i in GOODS:
-		_add_stock(a, i, get[i])
-		_add_stock(b, i, give[i])
-	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get})
+		kept[i] = _add_stock(a, i, get[i])
+		other_kept[i] = _add_stock(b, i, give[i])
+	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get, "kept": kept, "other_kept": other_kept})
 	return true
 
 
