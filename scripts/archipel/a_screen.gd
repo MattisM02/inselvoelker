@@ -1088,6 +1088,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			if not instant():
 				hud.base.banner("Sturm! Eine 7", "", Fx.STORM_CLOTH, "sturm", -1, Fx.BANNER_HOLD, 0.24)
 		"storm_moved":
+			hud.base.hide_cue()
 			Audio.play("storm")
 		"merchant":
 			merchant.sync()
