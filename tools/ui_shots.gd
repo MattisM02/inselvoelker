@@ -42,6 +42,8 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	# Fester Zufall: Völker der Computer und ihre Züge sind bei jedem Lauf gleich (Vorher/Nachher aus derselben Lage).
+	seed(7)
 	# Testpartie-Seite gibt es nur mit --dev; für die Bilder immer einschalten.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
 	_main = load("res://scenes/main.tscn").instantiate()
