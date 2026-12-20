@@ -49,7 +49,7 @@ func note(kind: String, d: Dictionary, g: AGame) -> void:
 				var plus := g.empty()
 				plus[int(d.good)] = 1
 				_book("found", -1, plus, g.empty())
-		"shipped":
+		"ship_arrived":
 			if actor == me:
 				_book("found", -1, d.goods, g.empty())
 		"player_trade":
