@@ -249,6 +249,14 @@ static func ship(color: Color) -> Node3D:
 	box(n, Vector3(0.15, 0.13, 0.012), SAIL, Vector3(0, 0.12, 0.03))
 	box(n, Vector3(0.15, 0.03, 0.014), color, Vector3(0, 0.22, 0.03))
 	box(n, Vector3(0.05, 0.03, 0.05), GOODS_COLORS[5], Vector3(0, 0.065, -0.07))
+	# Zweites Segel am Vormast: nur sichtbar, wenn das Schiff eines bekommen hat (1 Tuch).
+	var extra := Node3D.new()
+	extra.name = "Segel"
+	extra.visible = false
+	n.add_child(extra)
+	box(extra, Vector3(0.012, 0.19, 0.012), WOOD_DARK, Vector3(0, 0.045, 0.125))
+	box(extra, Vector3(0.12, 0.1, 0.012), SAIL, Vector3(0, 0.1, 0.135))
+	box(extra, Vector3(0.12, 0.022, 0.014), color, Vector3(0, 0.178, 0.135))
 	return n
 
 
