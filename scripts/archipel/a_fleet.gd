@@ -15,7 +15,7 @@ const AFog = preload("res://scripts/archipel/a_fog.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const WAKE_SHADER := preload("res://assets/shaders/wake.gdshader")
 
-const SHIP_SCALE := 1.7
+const SHIP_SCALE := 2.35
 const WATER_Y := BoardView.SEA_H - 0.01
 ## Rechenschritt; mehr als CATCH_UP Sekunden werden nach einem Hänger nicht nachgeholt.
 const DT := 1.0 / 30.0
@@ -27,13 +27,15 @@ const JERK := 0.7
 const SPIN := 0.9
 const SPIN_UP := 2.2
 const CREEP := 0.05
-## Rumpf: halbe Länge der Mittellinie (0,19 breit); GAP = Abstand der Mittellinien, den ein Schiff zu anderen hält.
-const HALF := 0.2
-const GAP := 0.26
+## Rumpf: halbe Länge der Mittellinie (0,26 breit); GAP = Abstand der Mittellinien, den ein Schiff zu anderen hält.
+const HALF := 0.28
+const GAP := 0.34
+## Näher dürfen sich zwei in Fahrt nicht kommen.
+const TOUCH := 0.27
 ## So weit schaut der Händler voraus.
 const LOOK := 1.8
 ## So viele Schiffe eines Seewegs sind höchstens zu sehen; sie fahren hintereinander.
-const SHOW := 2
+const SHOW := 1
 ## Größte halbe Länge eines Bogens um ein liegendes Schiff.
 const BEND := 1.3
 ## Dauer der Fahrten bei „Normal“ in Sekunden je Feld-Einheit, dazu kürzeste und längste Dauer. Auf die Heimfahrt
@@ -308,7 +310,7 @@ static func _stop(t: Track, end: int, taken: Array, all: Array) -> float:
 					continue  # am Steg selbst kommen alle vorbei, die dort anlegen
 				# Auf dem eigenen Weg liegt es immer; die eigene Gegenspur und fremde Wege bleiben frei.
 				for i in range(0, o.pts.size(), 3):
-					if o.pts[i].distance_squared_to(p) < 0.5 and (o != t or absf(_gap(t, i * Track.STEP - d)) > 0.8) \
+					if o.pts[i].distance_squared_to(p) < 0.8 and (o != t or absf(_gap(t, i * Track.STEP - d)) > 0.8) \
 							and _apart(p, h, o.pts[i], o.dir(i * Track.STEP) * HALF) < GAP:
 						cost += 0.6
 			if cost < best_cost:
@@ -600,14 +602,14 @@ func _dodge(s: Ship) -> void:
 		for i in range(4, int(s.way / 0.1) - 4):
 			var d := i * 0.1
 			var at := line[i]
-			if at.distance_squared_to(there) < 0.5:
+			if at.distance_squared_to(there) < 0.8:
 				var now := _apart(at, s.track.dir(s.s0 + d) * HALF, there, his)
 				if now < gap:
 					gap = now
 					near = d
 		if near < 0.0:
 			continue
-		for off: float in [0.12, -0.12, 0.2, -0.2, 0.28, -0.28, 0.36, -0.36, 0.45, -0.45]:
+		for off: float in [0.12, -0.12, 0.2, -0.2, 0.28, -0.28, 0.36, -0.36, 0.45, -0.45, 0.55, -0.55]:
 			s.bends.append(Vector3(near, off, minf(BEND, minf(near, s.way - near))))
 			var ok := true
 			for k in range(-9, 10):
@@ -645,7 +647,7 @@ func _conflicts(s: Ship, poses: Array, gap: float, others: Array[Ship]) -> int:
 	for o in others:
 		for i in poses.size():
 			var his := o.pose(o.t + i * gap - s.t)
-			if poses[i][0].distance_squared_to(his[0]) < 0.5 and _apart(poses[i][0], poses[i][1] * HALF, his[0], his[1] * HALF) < 0.2:
+			if poses[i][0].distance_squared_to(his[0]) < 0.8 and _apart(poses[i][0], poses[i][1] * HALF, his[0], his[1] * HALF) < TOUCH:
 				hits += 1
 	return hits
 
@@ -821,7 +823,7 @@ func _bumps(s: Ship, at: Vector2) -> bool:
 	for o: Ship in ships + guests:
 		if o != s and o.pos != Vector2.INF and o.pos.distance_squared_to(at) < 0.8:
 			var his := o.heading() * o.half()
-			var gap := 0.2 + 0.1 * (s.scale + o.scale - 2.0 * SHIP_SCALE) / SHIP_SCALE
+			var gap := TOUCH + 0.1 * (s.scale + o.scale - 2.0 * SHIP_SCALE) / SHIP_SCALE
 			var d := _apart(at, mine, o.pos, his)
 			if d < gap and d < _apart(s.pos, mine, o.pos, his) - 0.0001:
 				return true
@@ -936,7 +938,7 @@ func _froth(s: Ship) -> void:
 	var fwd := s.heading()
 	var big := s.scale / SHIP_SCALE
 	for side in [-1.0, 1.0]:
-		var p: Vector2 = s.pos + fwd * HALF * 0.75 * big + _side(fwd) * side * 0.085 * big
+		var p: Vector2 = s.pos + fwd * HALF * 0.75 * big + _side(fwd) * side * 0.12 * big
 		var turn: float = s.yaw + side * -0.35 + 0.3 * sin(_wake_at * 2.4)
 		var b := Basis(Vector3.UP, turn).scaled(Vector3.ONE * (0.75 + 0.35 * absf(sin(_wake_at * 1.7))) * big)
 		b.y = Vector3(_clock, power, side)

@@ -21,8 +21,14 @@ var marks: Marks
 var _lines := {}
 var _sig := ""
 var _fog_busy := false
+var _travel := 0.0
 ## Ladung auf dem Weg nach Hause: [{player, island, goods, extra, t}]; t = Sekunden seit dem Abheben, -1 = an Bord.
 var _loads: Array = []
+## Je Spieler: Schiffe mit Ladung in dieser Ankunft und ihre Summe.
+var _ships := {}
+var _sum := {}
+## Wohin ein Schild gerückt ist, damit es nichts verdeckt: Schlüssel -> Versatz in Bildpunkten.
+var _moved := {}
 
 
 class Marks extends Control:
@@ -60,12 +66,16 @@ func arrived(d: Dictionary) -> void:
 	var p := int(d.player)
 	if _loads.any(func(l): return l.player == p and l.island == int(d.island)):
 		settle(p)
+	if not _loads.any(func(l): return l.player == p):
+		_ships[p] = 0
+		_sum[p] = AGame.empty()
 	s.extras.fleet.hold = p
 	if AGame.total(d.goods) <= 0:
 		return
 	var extra := AGame.empty()
 	for i in AGame.GOODS:
 		extra[i] = int(d.sail[i]) + int(d.provision[i])
+	_ships[p] = int(_ships.get(p, 0)) + 1
 	_loads.append({"player": p, "island": int(d.island), "goods": (d.goods as Array).duplicate(), "extra": extra, "t": -1.0})
 	_show_stock(p)
 
@@ -87,8 +97,16 @@ func settle(p: int) -> void:
 
 func _book(l: Dictionary) -> void:
 	_loads.erase(l)
-	_show_stock(l.player)
-	s._show_gain(l.player, l.goods)  # je Schiff ein Schild mit genau seiner Ladung
+	var p: int = l.player
+	_show_stock(p)
+	for i in AGame.GOODS:
+		_sum[p][i] += l.goods[i]
+	# Bis zu zwei Schiffe: je Schiff ein Schild mit seiner Ladung. Mehr passen nicht neben die Tafel, dann eines für alle.
+	var last := not _loads.any(func(o): return o.player == p)
+	if int(_ships[p]) <= 2:
+		s._show_gain(p, l.goods)
+	elif last:
+		s._show_gain(p, _sum[p])
 
 
 ## Die Spielertafel zählt erst mit, was angekommen ist.
@@ -128,6 +146,8 @@ func _process(delta: float) -> void:
 				l.from = _over(ship) if ship != null else s.get_viewport().get_visible_rect().size * 0.5
 				Audio.play("card_gain", -8.0 if s.is_bot(l.player) else -2.0)
 	if open:
+		if not s.instant() and not bool(s.settings.get("reduce_motion", false)):
+			_travel -= delta * ASeamap.DASH_SPEED  # nach Hause
 		_sync_lines()
 		marks.queue_redraw()
 
@@ -187,12 +207,17 @@ func _sync_lines() -> void:
 		var mine := p == me
 		var m: ShaderMaterial = _lines[key].material_override
 		var c: Color = s.color_of(p)
-		c.a = 0.85 if mine else 0.6
+		c.a = 0.9 if mine else 0.6
 		m.render_priority = -3  # unter Schiffen und Nebel
 		m.set_shader_parameter("tint", c)
 		m.set_shader_parameter("dash", 0.0)
-		m.set_shader_parameter("radius", clampf((1.9 if mine else 1.2) * unit, 0.01, 0.08))
-		m.set_shader_parameter("rim", clampf((0.9 if mine else 0.4) * unit, 0.004, 0.04))
+		m.set_shader_parameter("radius", clampf((3.8 if mine else 1.2) * unit, 0.01, 0.14))
+		m.set_shader_parameter("rim", clampf((1.4 if mine else 0.4) * unit, 0.004, 0.05))
+		# Wie in der Seekarte laufen helle Striche über die eigenen Wege, hier in Richtung Heimat.
+		m.set_shader_parameter("period", 26.0 * unit)
+		m.set_shader_parameter("shine_tint", Color(c, 1.0).lerp(UITheme.WOOD if c.get_luminance() > 0.6 else UITheme.PARCHMENT, 0.65))
+		m.set_shader_parameter("shine", 1.0 if mine else 0.0)
+		m.set_shader_parameter("travel", _travel)
 
 
 # ---------------------------------------------------------------- Schilder und Ladung
@@ -200,6 +225,8 @@ func _sync_lines() -> void:
 func paint(ci: Control) -> void:
 	var g: AGame = s.game
 	var me := viewer()
+	var view := Rect2(Vector2.ZERO, ci.size)
+	var taken := _blocked()
 	for island in g.players[me].routes:
 		var r: Dictionary = g.players[me].routes[island]
 		if int(r.far_v) < 0:
@@ -211,20 +238,25 @@ func paint(ci: Control) -> void:
 		var out: Vector2 = s.extras.lanes.sea_dir(int(r.far_v))
 		var at: Vector3 = s.extras.vertex_pos(int(r.far_v)) + Vector3(-out.x, 0.0, -out.y) * 0.15 + Vector3(0, 0.75, 0)
 		if not s.view.camera().is_position_behind(at):
-			_chips(ci, s._world_px(at), wait, AGame.empty(), s.color_of(me), 1.0, more)
+			var px: Vector2 = s._world_px(at)
+			if view.grow(20.0).has_point(px):
+				_chips(ci, px, wait, AGame.empty(), s.color_of(me), 1.0, more, "i%d" % island, taken)
 		# Proviant an Bord: ein Brot über dem Schiff, bis es seine Ladung heimbringt.
 		var fed := _ship(me, int(island))
 		if bool(g.players[me].get("provisioned", false)) and fed != null and not fed.hidden:
 			var bread := AGame.empty()
 			bread[AGame.BREAD] = int(r.ships)
-			_chips(ci, _over(fed), bread, AGame.empty(), s.color_of(me), 0.85)
+			var by := _over(fed)
+			if not taken.any(func(o): return o.grow(16.0).has_point(by)):
+				_chips(ci, by, bread, AGame.empty(), s.color_of(me), 0.85)
+	var cargo: Array[Rect2] = []
 	for l in _loads:
 		if l.t >= 0.0:
 			_fly(ci, l)
 		else:
 			var ship := _ship(l.player, l.island)
 			if ship != null and ship.moving() and not ship.hidden:
-				_chips(ci, _free(_over(ship)), l.goods, l.extra, s.color_of(l.player), 1.15)
+				_chips(ci, _free(_over(ship)), l.goods, l.extra, s.color_of(l.player), 1.15, 0, "s%d" % l.island, cargo)
 
 
 ## So viel bringen Segel und Proviant auf diesem Seeweg beim nächsten Mal zusätzlich.
@@ -235,8 +267,52 @@ func _more(p: int, island: int) -> int:
 	return int(r.get("sails", 0)) * int(g.rules.get("sail_yield", 1)) + bread
 
 
+## Wo kein Schild stehen darf: Spielertafeln samt Ertragsschildern, Protokoll, Würfel, Aktionsleiste und Tastenzeile.
+func _blocked() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var hud: AHud = s.hud
+	for p in s.seats.size():
+		var tile: Rect2 = hud.base.player_rect(p)
+		out.append(Rect2(0, tile.position.y - 4.0, AHud.LEFT_UI + 4.0, tile.size.y + 8.0))
+	for sign in hud.gains.signs:
+		out.append(sign.get_global_rect())
+	out.append(hud.base.log_rect())
+	out.append(s.view.dice_screen_rect())
+	out.append_array(s.view.sign_screen_rects())  # Handelshafen
+	if hud.base._dice_call.visible:
+		out.append(hud.base._dice_call.get_global_rect())
+	var size: Vector2 = s.get_viewport().get_visible_rect().size
+	out.append(Rect2(0, size.y - (170.0 if s.bar.visible else 34.0), size.x, 170.0))
+	return out.filter(func(r): return r.has_area())
+
+
+## Versatz für das Schild key mit der gewünschten Lage rect: der kürzeste, bei dem es frei steht. Es gleitet dorthin und
+## bleibt, solange der Platz frei ist.
+func _make_room(key: String, rect: Rect2, taken: Array[Rect2], size: Vector2) -> Vector2:
+	var area := Rect2(Vector2(6, 6), size - Vector2(12, 12))
+	var free := func(by: Vector2) -> bool:
+		var r := Rect2(rect.position + by, rect.size).grow(4.0)
+		return area.encloses(r) and not taken.any(func(o): return o.intersects(r))
+	var now: Dictionary = _moved.get_or_add(key, {"at": Vector2.ZERO, "goal": Vector2.ZERO})
+	if free.call(Vector2.ZERO):
+		now.goal = Vector2.ZERO
+	elif now.goal == Vector2.ZERO or not free.call(now.goal):
+		var best := Vector2.ZERO
+		for ring in range(1, 16):
+			for turn in 16:
+				var by := Vector2.from_angle(TAU * turn / 16.0) * ring * 24.0
+				if free.call(by):
+					best = by
+					break
+			if best != Vector2.ZERO:
+				break
+		now.goal = best
+	now.at = (now.at as Vector2).lerp(now.goal, 0.2)
+	return now.at
+
+
 ## Holztäfelchen mit Gütersymbolen und Mengen; was Segel und Proviant zusätzlich brachten, steht golden dahinter.
-func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, k: float, more := 0) -> void:
+func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, k: float, more := 0, key := "", taken: Array[Rect2] = []) -> void:
 	k *= lerpf(1.0, UITheme.text_scale, 0.6)
 	var font := UITheme.font_bold()
 	var fs := roundi(19 * k)
@@ -258,6 +334,13 @@ func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, 
 		w += font.get_string_size(gold, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 6.0 * k + (0.0 if not parts.is_empty() else ICON * k)
 	var h := (ICON + 8.0) * k
 	var rect := Rect2((at - Vector2(w * 0.5, h)).round(), Vector2(w, h))
+	if key != "":
+		rect.position = (rect.position + _make_room(key, rect, taken, ci.size)).round()
+		taken.append(rect)
+		var near := Vector2(clampf(at.x, rect.position.x, rect.end.x), clampf(at.y, rect.position.y, rect.end.y))
+		if near.distance_to(at) > 14.0 and key.begins_with("i"):  # weggerückt: ein Strich zeigt zum Hafen
+			ci.draw_line(near, at, Color(UITheme.WOOD_DARK, 0.9), 5.0, true)
+			ci.draw_line(near, at, color, 2.5, true)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(UITheme.WOOD_DARK, 0.92)
 	box.border_color = color

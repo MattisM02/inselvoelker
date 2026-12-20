@@ -400,7 +400,7 @@ func _start_trip(t: Dictionary) -> void:
 	if _calm() or path.point_count < 2:
 		return
 	var ship := Models.ship(color())
-	ship.scale = Vector3.ONE * AFleet.SHIP_SCALE * 1.7  # von oben gut zu sehen
+	ship.scale = Vector3.ONE * AFleet.SHIP_SCALE * 1.25  # von oben gut zu sehen
 	add_child(ship)
 	s.extras.fleet.veiled = Vector2i(_me(), int(t.island))
 	_trip = {"node": ship, "path": path, "at": 0.0, "secs": clampf(path.get_baked_length() * 0.4, 1.6, 4.0)}

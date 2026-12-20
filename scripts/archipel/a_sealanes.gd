@@ -11,7 +11,7 @@ const STEP := 0.25
 ## Mittellinie (in engen Durchfahrten die Mitte), LANE für die Fahrspuren.
 const KEEP := 1.45
 const MID := 1.56
-const LANE := 1.38
+const LANE := 1.4
 const WISH := 2.1  # bis hierhin kostet Küstennähe extra
 ## Steg (Models.harbor in a_extras.gd): reicht von der Ecke aus bis PIER_END, der Querkopf ist PIER_HEAD breit.
 ## Freizuhalten ist ein Kreis um PIER_MID; längsseits vor dem Kopf liegt ein Schiff BERTH vor der Ecke.
@@ -19,8 +19,8 @@ const PIER_END := 0.92
 const PIER_HEAD := 0.43
 const PIER_W := 0.15
 const PIER_MID := 0.5
-const PIER_R := 0.68
-const BERTH := 1.2
+const PIER_R := 0.7
+const BERTH := 1.24
 ## Halbe Länge eines Schiffs mit etwas Luft.
 const TIP := 0.3
 ## Halber Abstand der Gegenspuren.

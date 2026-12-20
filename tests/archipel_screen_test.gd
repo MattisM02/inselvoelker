@@ -543,6 +543,13 @@ func _test_voyage() -> void:
 	pl.depots[island][3] = 1
 	g._arrive(0)
 	ok(s.shipping._loads.is_empty() and int(pl.depots[island][3]) == 1, "Volles Lager: keine Ladung an Bord, sie wartet drüben")
+	# Ein Schild, das unter einer Spielertafel läge, rückt ins Freie.
+	var taken: Array[Rect2] = s.shipping._blocked()
+	var sign := Rect2(40, 60, 90, 32)
+	for i in 60:
+		s.shipping._make_room("probe", sign, taken, Vector2(1280, 720))
+	sign.position += s.shipping._moved.probe.at
+	ok(not taken.any(func(r): return r.intersects(sign)), "Hafenschild steht frei (%s)" % sign)
 	s.queue_free()
 	await get_tree().process_frame
 

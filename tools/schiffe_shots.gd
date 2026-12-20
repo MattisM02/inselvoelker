@@ -70,8 +70,8 @@ func _routes(n: int) -> void:
 		var from := _port(home, p)
 		_g.village[from] = p
 		_g.harbor[from] = true
-		for k in 2:
-			var to: int = _g.players[(p + 1) % 4].home if k == 0 else _g.board.hexes[_g.board.market_hex].island
+		for k in (4 if "--vier" in OS.get_cmdline_user_args() and p == 0 else 2):
+			var to: int = _g.players[(p + 1 + maxi(0, k - 1)) % 4].home if k != 1 else _g.board.hexes[_g.board.market_hex].island
 			var far := _port(to, p + 2)
 			_g.harbor[far] = true
 			if _g.village[far] < 0:
