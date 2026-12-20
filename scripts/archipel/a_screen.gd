@@ -367,11 +367,12 @@ func player_name(p: int) -> String:
 	return ps.people_name() if ps.is_computer() else ps.short_name()
 
 
-## Name für fertig übersetzte Sätze (tr(…) % …): Volksnamen der Computer und „Spieler 1“ in der eingestellten Sprache,
+## Name für fertig übersetzte Sätze (tr(…) % …): Volksnamen der Computer, „Spieler 1“ und „Gast 1“ in der eingestellten Sprache,
 ## eigene Namen unverändert.
 func shown_name(p: int) -> String:
 	var who := player_name(p)
-	return tr(who) if vm.players[p].is_computer() or PlayerNames.is_default(who) else who
+	var guest := who.begins_with("Gast ") and who.trim_prefix("Gast ").is_valid_int()
+	return tr(who) if vm.players[p].is_computer() or PlayerNames.is_default(who) or guest else who
 
 
 ## Wer gerade bedient: der Spieler am Zug oder der Mensch, der ein Angebot beantwortet.

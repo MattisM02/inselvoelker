@@ -1072,6 +1072,8 @@ func _test_language() -> void:
 		ok(s.shown_name(0) == ("Player 1" if lang == "en" else "Spieler 1"), "%s: Standardname" % lang)
 		ok(s.shown_name(1) == "Bergvolk", "%s: eigener Name bleibt, auch wenn er wie ein Volk heißt" % lang)
 		ok(s.shown_name(2) == s.tr(s.player_name(2)), "%s: Volksname des Computers" % lang)
+		s.vm.players[1].player_name = "Gast 1"
+		ok(s.shown_name(1) == ("Guest 1" if lang == "en" else "Gast 1"), "%s: Standardname des Gasts" % lang)
 		var built: String = ALog.line(s.game, "built", {"player": 2, "what": "road"}, s.shown_name, s).text
 		ok(built == ("Rangers build a path." if lang == "en" else "Waldläufer baut einen Weg."), "%s: Satz zum Volk (%s)" % [lang, built])
 		built = ALog.line(s.game, "built", {"player": 0, "what": "road"}, s.shown_name, s).text
