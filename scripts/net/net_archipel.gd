@@ -339,11 +339,11 @@ static func board_from(d) -> Board:
 static func mirror_script() -> GDScript:
 	if _mirror != null:
 		return _mirror
-	var names := {TYPE_INT: "int", TYPE_BOOL: "bool", TYPE_ARRAY: "Array", TYPE_DICTIONARY: "Dictionary", TYPE_STRING: "String", TYPE_FLOAT: "float"}
+	var names := {TYPE_INT: "int", TYPE_BOOL: "bool", TYPE_ARRAY: "Array", TYPE_DICTIONARY: "Dictionary", TYPE_STRING: "String", TYPE_FLOAT: "float"}  # i18n: aus
 	var src := "extends \"res://scripts/archipel/a_game.gd\"\n"
-	src += "var rpc := Callable()\nvar desk := {}\n"
+	src += "var rpc := Callable()\nvar desk := {}\n"  # i18n: aus
 	src += "func apply_state(d: Dictionary) -> bool:\n\treturn load(\"res://scripts/net/net_archipel.gd\").apply_state(self, d)\n"
-	src += "func emit_event(kind: String, data: Dictionary) -> void:\n\tevent.emit(kind, data)\n"
+	src += "func emit_event(kind: String, data: Dictionary) -> void:\n\tevent.emit(kind, data)\n"  # i18n: aus
 	var all := actions()
 	for n in all:
 		var info: Dictionary = all[n]
