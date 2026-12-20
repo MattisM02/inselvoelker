@@ -36,6 +36,10 @@ var _deny := 0.0
 var _press := 0.0
 var _glyph: Control
 var _kind := ""
+## Was sich jeder Spieler zuletzt leisten konnte: {Spieler: {Kachel: bool}}; wird etwas neu bezahlbar, leuchtet es auf.
+var _could := {}
+var _flash := {}
+const FLASH_TIME := 1.1
 
 
 func _init() -> void:
@@ -69,8 +73,11 @@ static func warm_up(people: String) -> void:
 
 
 ## Zeigt die Leiste; gewählt ist der Eintrag start (sonst der erste mögliche). kind: Gerät für das Tastenbild.
-func open(list: Array, start: String, marks: Array, kind: String) -> void:
+## who: Spieler am Zug (Kacheln, die er seit dem letzten Mal neu bezahlen kann, leuchten einmal auf), -1 = keiner.
+func open(list: Array, start: String, marks: Array, kind: String, who := -1) -> void:
 	items = list
+	if who >= 0:
+		_note_affordable(who)
 	pips = marks
 	index = -1
 	for i in items.size():
@@ -89,6 +96,22 @@ func open(list: Array, start: String, marks: Array, kind: String) -> void:
 	visible = true
 	_place()
 	queue_redraw()
+
+
+func _note_affordable(who: int) -> void:
+	var now := {}
+	for it in items:
+		if PictureTile.has_cost(it):
+			now[it.id] = PictureTile.cost_marks(it).all(func(m): return int(m.missing) == 0)
+			if now[it.id] and bool(it.get("enabled", true)) and not bool(_could.get(who, now).get(it.id, true)):
+				_flash[it.id] = 1.0
+	_could[who] = now
+	if not _flash.is_empty():
+		set_process(true)
+
+
+func flashing(id: String) -> bool:
+	return _flash.has(id)
 
 
 func close() -> void:
@@ -136,7 +159,11 @@ func press() -> void:
 func _process(delta: float) -> void:
 	_deny = maxf(0.0, _deny - delta * 2.5)
 	_press = maxf(0.0, _press - delta * 5.0)
-	if _deny <= 0.0 and _press <= 0.0:
+	for id in _flash.keys():
+		_flash[id] -= delta / FLASH_TIME
+		if _flash[id] <= 0.0:
+			_flash.erase(id)
+	if _deny <= 0.0 and _press <= 0.0 and _flash.is_empty():
 		set_process(false)
 	queue_redraw()
 
@@ -205,7 +232,12 @@ func _draw_tile(i: int) -> void:
 	var r := tile_rect(i)
 	var sel := i == index
 	var rect := Rect2(_o + r.position, r.size)
+	var glow := sin(PI * float(_flash.get(it.id, 0.0)))
+	if glow > 0.0:
+		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.75 * glow), Color.TRANSPARENT, 0, 12), rect.grow(5))
 	PictureTile.draw(self, rect, it, sel, AHud.good_icon, _deny, _press)
+	if glow > 0.0:
+		draw_style_box(UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD, 3, 8), rect)
 	if sel and _glyph != null:
 		# Tastenbild wie klassisch oben links auf der gewählten Kachel.
 		_glyph.visible = bool(it.get("enabled", true))

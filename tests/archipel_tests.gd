@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_merchant_ship()
 	_test_storm()
 	_test_provision()
+	_test_purpose()
 	_test_trade()
 	_test_monument()
 	_test_tuning()
@@ -391,6 +392,44 @@ func _pier_shape(g: AGame, vi: int) -> Array[PackedVector2Array]:
 	for r in [[0.2, 0.85, 0.075], [0.77, 0.92, 0.2125]]:
 		out.append(PackedVector2Array([p + d * r[0] - q * r[2], p + d * r[1] - q * r[2], p + d * r[1] + q * r[2], p + d * r[0] + q * r[2]]))
 	return out
+
+
+## Wofür ein Gut ist, folgt allein aus den Regeldaten: jede Ware hat für jedes Volk und jede Spielerzahl einen Zweck.
+func _test_purpose() -> void:
+	var Purpose = load("res://scripts/archipel/a_purpose.gd")
+	for count in [2, 3, 4]:
+		for first in PEOPLES:
+			var order: Array = [first] + PEOPLES.filter(func(x): return x != first)
+			var g := _game(11, order.slice(0, count))
+			for stage in g.monument_stages(0):
+				g.players[0].monument = stage
+				var cost := g.monument_cost(0)
+				var goal: Dictionary = Purpose.goal(g, 0)
+				var marks: Array = Purpose.marks(g, 0)
+				for good in AGame.GOODS:
+					var uses: Array = Purpose.of(g, 0, good)
+					_ok(not uses.is_empty(), "%s hat einen Zweck" % AGame.NAMES[good])
+					var now := uses.filter(func(u): return bool(u.get("now", false)))
+					_ok((cost[good] > 0) == (now.size() == 1), "%s: nächste Stufe genau dann genannt, wenn sie es kostet" % AGame.NAMES[good])
+					_ok(goal.goods.any(func(e): return int(e.good) == good and int(e.need) == cost[good]) == (cost[good] > 0), "Ziel nennt %s" % AGame.NAMES[good])
+					if good >= AGame.RAW:
+						_ok((int(marks[good - AGame.RAW]) > 0) == (cost[good] > 0), "Zeichen an %s" % AGame.NAMES[good])
+				_ok(not goal.ready, "leeres Lager: Stufe nicht bezahlbar")
+				g.players[0].stock = cost
+				_ok(bool(Purpose.goal(g, 0).ready) == g.need_ok(0, g.monument_stage_cfg(0, stage).get("need", {})), "volle Kosten: bereit, außer eine Bedingung fehlt")
+				g.players[0].stock = AGame.empty()
+			g.players[0].monument = g.monument_stages(0)
+			_ok(Purpose.goal(g, 0).is_empty(), "fertiges Monument: kein Ziel")
+	var h := _game()
+	var kinds := func(good: int) -> Array: return Purpose.of(h, 0, good).map(func(u): return u.id)
+	h.rules["provision_bonus"] = 1
+	_ok(kinds.call(AGame.BREAD).has("provision"), "Brot ist Proviant")
+	h.rules["provision_bonus"] = 0
+	_ok(not kinds.call(AGame.BREAD).has("provision"), "ohne Regel kein Proviant")
+	h.rules["sail_cargo"] = 2
+	h.rules["ashlar_builds"] = 1
+	_ok(kinds.call(7).has("sail") and kinds.call(9).has("extra_build"), "Segel und Bauaktion kommen aus den Regeln")
+	_ok(kinds.call(5).has("ship") and kinds.call(6).has("upgrade2"), "Baukosten kommen aus den Regeln")
 
 
 func _game(seed_value := 11, peoples: Array = PEOPLES) -> AGame:
