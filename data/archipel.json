@@ -201,6 +201,8 @@
     "storm_range": 0,
     "storm_home_rounds": 2,
     "provision_bonus": 1,
+    "sail_yield": 1,
+    "ashlar_builds": 1,
     "bank_rate": 4,
     "market_rate": 2,
     "merchant_rate": 2,
@@ -236,25 +238,16 @@
       "name": "Bergfried",
       "stages": [
         {
-          "cost": {
-            "tiles": 4,
-            "ashlar": 2
-          }
+          "cost": {"tiles": 4, "ashlar": 2}
         },
         {
-          "cost": {
-            "ashlar": 5,
-            "planks": 3
-          },
+          "cost": {"planks": 3, "ashlar": 5},
           "need": {
             "level3": 1
           }
         },
         {
-          "cost": {
-            "ashlar": 12,
-            "bread": 2
-          }
+          "cost": {"bread": 1, "ashlar": 12}
         }
       ]
     },
@@ -262,25 +255,16 @@
       "name": "Baumhalle",
       "stages": [
         {
-          "cost": {
-            "planks": 7
-          }
+          "cost": {"planks": 7}
         },
         {
-          "cost": {
-            "planks": 8,
-            "cloth": 6
-          },
+          "cost": {"planks": 8, "cloth": 6},
           "need": {
             "built_hexes": 5
           }
         },
         {
-          "cost": {
-            "planks": 12,
-            "bread": 5,
-            "ashlar": 3
-          }
+          "cost": {"planks": 12, "bread": 6, "ashlar": 4}
         }
       ]
     },
@@ -288,30 +272,16 @@
       "name": "Großes Kontor",
       "stages": [
         {
-          "cost": {
-            "planks": 5,
-            "tiles": 4
-          }
+          "cost": {"planks": 5, "tiles": 4}
         },
         {
-          "cost": {
-            "planks": 2,
-            "tiles": 2,
-            "cloth": 2,
-            "bread": 2
-          },
+          "cost": {"planks": 2, "tiles": 2, "cloth": 2, "bread": 2},
           "need": {
             "main_village": 1
           }
         },
         {
-          "cost": {
-            "planks": 3,
-            "tiles": 3,
-            "cloth": 2,
-            "bread": 3,
-            "ashlar": 2
-          }
+          "cost": {"planks": 3, "tiles": 3, "cloth": 1, "bread": 3, "ashlar": 2}
         }
       ]
     },
@@ -319,25 +289,16 @@
       "name": "Leuchtturm",
       "stages": [
         {
-          "cost": {
-            "tiles": 4,
-            "planks": 3
-          }
+          "cost": {"planks": 3, "tiles": 4}
         },
         {
-          "cost": {
-            "cloth": 6,
-            "planks": 5
-          },
+          "cost": {"planks": 5, "cloth": 6},
           "need": {
             "harbor_islands": 3
           }
         },
         {
-          "cost": {
-            "ashlar": 7,
-            "cloth": 6
-          },
+          "cost": {"cloth": 6, "ashlar": 7},
           "need": {
             "routes": 2
           }
@@ -352,20 +313,20 @@
       "start": { "stock": { "wood": 9, "brick": 9, "wool": 6, "grain": 6, "ore": 6 } },
       "rules": { "fleiss_for_resource": 1 },
       "monuments": {
-        "handelsliga": { "stages": { "1": { "cost": { "cloth": 0 } }, "2": { "cost": { "cloth": 0, "bread": 4, "ashlar": 0 } } } },
-        "bergvolk": { "stages": { "1": { "cost": { "planks": 4 } }, "2": { "cost": { "bread": 4 } } } },
-        "waldlaeufer": { "stages": { "2": { "cost": { "ashlar": 4 } } } },
-        "seefahrerbund": { "stages": { "2": { "cost": { "ashlar": 5, "cloth": 5 } } } }
+        "handelsliga": {"stages": {"0": {"cost": {"tiles": 3}}, "1": {"cost": {"cloth": 0}}, "2": {"cost": {"cloth": 0, "bread": 4, "ashlar": 0}}}},
+        "bergvolk": {"stages": {"1": {"cost": {"planks": 4}}, "2": {"cost": {"bread": 3, "ashlar": 11}}}},
+        "waldlaeufer": {"stages": {"1": {"cost": {"cloth": 7}}, "2": {"cost": {"bread": 5}}}},
+        "seefahrerbund": {"stages": {"2": {"cost": {"cloth": 7}}}}
       }
     },
     {
       "players": 3,
       "rules": { "fleiss_for_resource": 1 },
       "monuments": {
-        "handelsliga": { "stages": { "1": { "cost": { "cloth": 1 } }, "2": { "cost": { "cloth": 1, "ashlar": 1 } } } },
-        "bergvolk": { "stages": { "1": { "cost": { "planks": 4 } }, "2": { "cost": { "bread": 4 } } } },
-        "waldlaeufer": { "stages": { "2": { "cost": { "bread": 4 } } } },
-        "seefahrerbund": { "stages": { "2": { "cost": { "cloth": 7 } } } }
+        "handelsliga": {"stages": {"1": {"cost": {"cloth": 1}}, "2": {"cost": {"ashlar": 1}}}},
+        "bergvolk": {"stages": {"2": {"cost": {"bread": 2}}}},
+        "waldlaeufer": {"stages": {"2": {"cost": {"bread": 4, "ashlar": 3}}}},
+        "seefahrerbund": {"stages": {"2": {"cost": {"cloth": 8, "ashlar": 8}}}}
       }
     }
   ]
