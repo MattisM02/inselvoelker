@@ -420,6 +420,8 @@ func _place(fresh: bool) -> void:
 	var view := get_viewport_rect().size
 	var area := Rect2(GAP, GAP, view.x - 2 * GAP, view.y - BOTTOM - GAP)
 	var avoid: Array = [s.view.dice_screen_rect().grow(8.0)]
+	if s.hud.base.goal.visible:
+		avoid.append(s.hud.base.goal.get_global_rect())
 	for i in s.game.players.size():
 		avoid.append(s.hud.base.player_rect(i).merge(Rect2(0, s.hud.base.player_rect(i).position.y, AHud.LEFT_UI, 1)))
 	for sign in s.hud.gains.signs:
