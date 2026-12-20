@@ -1123,6 +1123,11 @@ Stickdruck,Stick press
 "Spieler 1: %s %s Modus, %s %s Tempo","Player 1: %s %s mode, %s %s speed"
 Verbindung unterbrochen – verbinde neu …,Connection lost – reconnecting …
 Online-Partien werden nicht gespeichert,Online games are not saved
+Fleiß: ,Diligence: 
+Entdeckung: ,Discovery: 
+Schiff: ,Ship: 
+Wartet im Hafen: ,Waiting in harbor: 
+"Lager voll, verfällt: ","Storage full, lost: "
 Segel,Sail
 %s lädt Proviant auf die Schiffe.,%s loads provisions onto the ships.
 %s setzt ein Segel.,%s sets a sail.

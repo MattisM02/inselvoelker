@@ -18,6 +18,9 @@ const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
 ## Linker Rand, den die Karte frei lässt (Spielertafeln, Rohstoffe, Waren).
 const LEFT_UI := ABaseHud.LEFT_UI_ARCHIPEL
 const TOP := 54.0
+## Händler-Band: mittig in der Lücke zwischen Waren-Spalte und Protokoll bzw. Zieltafel, nie darüber.
+const RIGHT_UI := ABaseHud.LOG_RIGHT + ABaseHud.LOG_SIZE.x
+const TRADER_W := 1280.0 - LEFT_UI - RIGHT_UI - 20.0
 
 var game: AGame
 var colors: Array = []
@@ -198,11 +201,16 @@ func panel_center(p: int) -> Vector2:
 
 
 ## Schild „+N Gut“ neben der Tafel von Spieler p, ruhig und voll lesbar für `read` Sekunden.
-func show_gain(p: int, amounts: Array, read: float) -> void:
-	var s = gains.open(p, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
+## lost = verfallen, durchgestrichen. Mit island und at steht das Schild statt an der Tafel am Hafen dieser Insel (at = Bildpunkt).
+func show_gain(p: int, amounts: Array, lost: Array, read: float, island := -1, at := Callable()) -> void:
+	var seat := p if island < 0 else 100 * (p + 1) + island
+	var s = gains.open(seat, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
+	s.follow = at
 	for i in amounts.size():
 		s.set_count(i, int(amounts[i]))
+		s.set_lost(i, int(lost[i]))
 	gains.rest(s, read)
+	s.keep_up()
 
 
 ## Immer über Fenstern, Angebot und Bändern; die Zeit ruht in der Pause.
@@ -252,17 +260,12 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	var l := UITheme.label(text, "body", UITheme.INK)
 	l.add_theme_font_override("font", UITheme.font_bold())
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	l.custom_minimum_size.x = 520
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UITheme.fit_text(l, UITheme.fs(24), 14)
 	row.add_child(l)
 	add_child(_trader)
-	_trader.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_trader.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_trader.offset_left = 0
-	_trader.offset_right = 0
-	_trader.offset_top = TOP
-	_trader.offset_bottom = TOP
+	_place(_trader, 0.5, 0.0, Rect2((LEFT_UI - RIGHT_UI - TRADER_W) * 0.5, TOP, TRADER_W, 0.0))
 	var band := _trader
 	var tw := band.create_tween()
 	tw.set_speed_scale(Tempo.text_rate())

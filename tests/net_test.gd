@@ -480,7 +480,18 @@ func test_full_game() -> void:
 	var rec := Recap.new()
 	rec.begin(client.game, 2, client.open_res)
 	var recap := {"boards": 0, "bad": []}
+	# Ertrag beim Gast: Das Ereignis (Schild, Protokoll) nennt genau, was seine Hand und die der anderen dazubekam.
+	var hands := func(): return client.game.players.map(func(p): return p.res.duplicate())
+	var gain := {"last": hands.call(), "n": 0, "bad": []}
 	client.game.event.connect(func(kind: String, d: Dictionary):
+		var now: Array = hands.call()
+		if kind == "produced":
+			gain.n += 1
+			for p in 4:
+				if Res.add(gain.last[p], d.gains[p]) != now[p]:
+					gain.bad.append([p, d.gains[p], gain.last[p], now[p]])
+		if kind != "shortage":
+			gain.last = now
 		rec.note(kind, d, client.game)
 		if kind != "turn":
 			return
@@ -495,6 +506,8 @@ func test_full_game() -> void:
 	var st := _play(s, 2)
 	check(recap.boards > 5, "Gast bekommt die Tafel „Seit deinem Zug“ (%d)" % recap.boards)
 	eq(recap.bad.slice(0, 2), [], "Gast: Gründe passen zur eigenen Hand")
+	check(gain.n > 10, "Gast sieht Erträge (%d)" % gain.n)
+	eq(gain.bad.slice(0, 2), [], "Gast: angezeigter Ertrag = Hand")
 	eq(g.phase, Game.Phase.GAME_OVER, "Partie zu Ende gespielt (Zug %d, %d Schritte)" % [g.turn_number, st.steps])
 	check(g.winner >= 0, "es gibt einen Sieger")
 	check(st.requests > 30, "der Gast hat über das Netz gespielt (%d Wünsche)" % st.requests)

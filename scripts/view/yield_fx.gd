@@ -49,6 +49,7 @@ var _sum := 0
 var _dice: Array = [0, 0]
 var _player := 0
 var _gains: Array = []
+var _lost: Array = []  # [Spieler][Rohstoff]: stünde zu, aber die Bank ist leer
 var _discards := {}  # bei 7: Spieler -> abzuwerfende Karten
 var _hits: Array = []  # Feldindizes mit Ertrag
 var _order: Array = []  # Abfolge der Felder (Treffer, zuletzt das Sturmfeld)
@@ -97,6 +98,7 @@ func start(d: Dictionary) -> void:
 	_dice = d.get("dice", [0, 0])
 	_player = int(d.get("player", 0))
 	_gains = []
+	_lost = []
 	_jobs = {}
 	_discards = {}
 	_hits = []
@@ -126,8 +128,9 @@ func start(d: Dictionary) -> void:
 
 
 ## Ergebnis aus dem Ereignis „produced“: gains[Spieler][Rohstoff].
-func set_gains(gains: Array) -> void:
+func set_gains(gains: Array, lost: Array = []) -> void:
 	_gains = gains
+	_lost = lost
 	_jobs = {}
 	for j in fx.production_jobs(_sum, gains):
 		if not _jobs.has(int(j[0])):
@@ -139,9 +142,12 @@ func set_gains(gains: Array) -> void:
 
 func _watcher_gains() -> bool:
 	for p in watchers:
-		if int(p) < _gains.size() and Res.total(_gains[int(p)]) > 0:
+		if int(p) < _gains.size() and Res.total(_gains[int(p)]) + _lost_total(int(p)) > 0:
 			return true
 	return false
+
+func _lost_total(p: int) -> int:
+	return Res.total(_lost[p]) if p < _lost.size() else 0
 
 ## Kommt nach der Animation die Tafel?
 func _wants_table() -> bool:
@@ -317,6 +323,10 @@ func _to_table() -> void:
 	var note := ""
 	if not _any_gain():
 		note = "Kein Ertrag – der Sturm blockiert das Feld." if _blocked >= 0 and _hits.is_empty() else "Kein Ertrag – an den Feldern mit der %d steht kein Gebäude." % _sum
+		for p in _lost.size():
+			for r in Res.COUNT:
+				if int(_lost[p][r]) > 0:
+					note = "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[r]
 		if _hits.is_empty() and _blocked < 0:
 			note = "Kein Ertrag – kein Feld trägt die %d." % _sum
 		_count("none")
@@ -462,11 +472,12 @@ func _add_gain(p: int, r: int, n := 1) -> void:
 ## Vor der Tafel: genau die Mengen aus der Spiellogik zeigen (falls Flüge fehlten oder die Bank knapp war).
 func _settle_signs() -> void:
 	for p in _gains.size():
-		if Res.total(_gains[p]) <= 0:
+		if Res.total(_gains[p]) + _lost_total(p) <= 0:
 			continue
 		var s = _sign(p)
 		for r in Res.COUNT:
 			s.set_count(r, int(_gains[p][r]))
+			s.set_lost(r, int(_lost[p][r]) if p < _lost.size() else 0)
 
 
 func _sign(p: int):

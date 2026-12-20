@@ -3,6 +3,12 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/run_tests.gd
 ## Exit-Code 0 = alles bestanden, 1 = mindestens ein Fehler.
 
+const NetView = preload("res://scripts/net/net_view.gd")
+const AGame = preload("res://scripts/archipel/a_game.gd")
+const ABot = preload("res://scripts/archipel/a_bot.gd")
+const AGains = preload("res://scripts/archipel/a_gains.gd")
+const ALog = preload("res://scripts/archipel/a_log.gd")
+const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -71,7 +77,7 @@ func _initialize() -> void:
 	cfg = Game.load_config()
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
-		"test_recap_sums", "test_recap_board", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
+		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
@@ -727,6 +733,156 @@ func test_storm_blocks_and_waldlaeufer() -> void:
 	eq(g.players[BV].res[r], 0, "Sturm blockiert normale Spieler")
 	eq(g.players[WL].res[r], 1, "Waldläufer bekommt trotz Sturm 1 pro Gebäude (auch Stadt)")
 	check(conserved(g), "Erhaltung")
+
+
+## Ertrag klassisch, ganze Partien: Schild, fliegende Karten, Protokoll-Ereignis und Merkliste nennen genau das, was
+## sich auf der Hand wirklich geändert hat – auch so, wie ein Online-Gast das Ereignis bekommt.
+func test_gains_classic() -> void:
+	var bad: Array = []
+	var seen := {}
+	for n in 16:
+		var count := 3 + n % 2
+		var env := _yield_env(700 + n, P4.slice(n % 2, n % 2 + count) if count == 3 else P4)
+		var g = env[0]
+		var fx = env[3]
+		var seq = fx.yield_seq
+		seq.scale = 1.0
+		# Knappe Bank: auch leere Vorräte kommen vor.
+		if n % 4 == 0:
+			for r in Res.COUNT:
+				g.bank[r] = 7
+		var last := {"res": _res_of(g)}
+		g.event.connect(func(kind: String, d: Dictionary):
+			var now := _res_of(g)
+			seen[kind] = int(seen.get(kind, 0)) + 1
+			for p in g.players.size():
+				var diff: Array = range(5).map(func(r): return int(now[p][r]) - int(last.res[p][r]))
+				match kind:
+					"produced":
+						if Res.total(d.lost[p]) > 0:
+							seen["lost"] = int(seen.get("lost", 0)) + 1
+						var flown := Res.empty()
+						for j in fx.production_jobs(Res.total(g.last_roll), d.gains):
+							flown[j[3]] += 1 if int(j[2]) == p else 0
+						var guest: Dictionary = NetView.event_for(kind, d, (p + 1) % count, false)
+						if d.gains[p] != diff or flown != diff or guest.gains[p] != diff:
+							bad.append("Partie %d Ertrag Platz %d: %s, Flug %s, Hand %s" % [n, p, d.gains[p], flown, diff])
+					"built", "ability", "discovered":
+						if int(d.player) == p and d.has("gained"):
+							var paid: Array = d.get("paid", Res.empty())
+							for r in 5:
+								if int(d.gained[r]) - int(paid[r]) != diff[r]:
+									bad.append("Partie %d %s: %s statt %s" % [n, kind, d, diff])
+			# „shortage“ kommt mitten in der Verteilung, der Ertrag selbst erst danach.
+			if kind != "shortage":
+				last.res = now
+			if kind == "produced":
+				seq._settle_signs()
+				for p in g.players.size():
+					var sign = seq._signs.get(p)
+					var shown: Array = sign.counts if sign != null else Res.empty()
+					var gone: Array = sign.lost if sign != null else Res.empty()
+					if shown != d.gains[p] or gone != d.lost[p]:
+						bad.append("Partie %d Schild Platz %d: %s/%s statt %s/%s" % [n, p, shown, gone, d.gains[p], d.lost[p]])
+				fx.gains.dismiss())
+		var bot := Bot.new(90 + n)
+		for i in 1500:
+			if g.phase == Game.Phase.GAME_OVER:
+				break
+			last.res = _res_of(g)
+			bot.step(g)
+		_yield_free(env)
+	eq(bad.slice(0, 3), [], "Klassisch: Anzeige = Hand (%d Abweichungen)" % bad.size())
+	check(int(seen.get("produced", 0)) > 500, "viele Würfe geprüft (%s)" % seen)
+	check(int(seen.get("lost", 0)) > 0, "leere Bank kam vor")
+
+
+## Ertrag im Archipel, ganze Partien: AGains (Quelle für Schild, Protokoll, Merkliste) gegen die wirkliche Änderung von
+## Lager und Hafenlager bei JEDEM Ereignis, in beide Richtungen. Neue Ereignisse fallen auf, wenn sie Güter bringen.
+func test_gains_archipel() -> void:
+	var bad: Array = []
+	var seen := {}
+	var cfg := AGame.load_config()
+	for n in 36:
+		var count := 2 + n % 3
+		var people: Array = range(count).map(func(i): return P4[(i + n / 3) % 4])
+		var c: Dictionary = cfg.duplicate(true)
+		# Jede dritte Partie mit kleinem Lager, damit „voll“ oft vorkommt.
+		if n % 4 == 3:
+			c.rules.stock_limit = 5
+			c.rules.depot_limit = 2
+		var g := AGame.new()
+		if g.setup(c, people, 300 + n) != "":
+			bad.append("Partie %d: kein Aufbau" % n)
+			continue
+		var stocks := func(): return g.players.map(func(p): return [p.stock.duplicate(), p.depots.duplicate(true)])
+		var last := {"s": stocks.call()}
+		var recs: Array = range(count).map(func(p):
+			var r := ARecap.new()
+			r.begin(g, p)
+			return r)
+		var booked: Array = range(count).map(func(_p): return AGame.empty())
+		g.event.connect(func(kind: String, d: Dictionary):
+			var now: Array = stocks.call()
+			var rows := AGains.of(g, kind, d)
+			for p in count:
+				var row := {"stock": AGame.empty(), "lost": AGame.empty(), "harbor": {}, "harbor_lost": {}}
+				for e in rows:
+					if int(e.player) == p:
+						row = e
+				var paid := AGains.paid(kind, d, p)
+				var here: Array = range(AGame.GOODS).map(func(i): return int(now[p][0][i]) - int(last.s[p][0][i]))
+				var told: Array = range(AGame.GOODS).map(func(i): return int(row.stock[i]) - int(paid[i]))
+				# Bauen, Segel und Proviant kosten, ohne dass ein Ertrag angezeigt wird: dort zählt nur jeder Zuwachs.
+				if kind == "uncrafted":
+					here = AGame.empty()
+				elif not (kind in AGains.FREE or kind in ["bank_trade", "player_trade", "crafted"]):
+					here = here.map(func(x): return maxi(x, 0))
+				if here != told:
+					bad.append("Partie %d %s Platz %d: angezeigt %s, im Lager %s" % [n, kind, p, told, here])
+				for island in now[p][1]:
+					var old: Array = last.s[p][1].get(island, AGame.empty())
+					var up := range(AGame.GOODS).map(func(i): return maxi(0, int(now[p][1][island][i]) - int(old[i])))
+					if up != row.harbor.get(island, AGame.empty()):
+						bad.append("Partie %d %s Platz %d Hafen %d: %s statt %s" % [n, kind, p, island, row.harbor, up])
+				if AGame.total(row.lost) > 0:
+					seen["lost"] = int(seen.get("lost", 0)) + 1
+				if not row.harbor.is_empty():
+					seen["harbor"] = int(seen.get("harbor", 0)) + 1
+				# „Seit deinem Zug“: Buchung dieses Ereignisses = Änderung im Lager.
+				recs[p].ledger.clear()
+				recs[p].note(kind, d, g)
+				if (kind in AGains.FREE and kind != "ship_arrived") or (kind == "player_trade" and p in [int(d.player), int(d.other)]):
+					var sum := AGame.empty()
+					for e in recs[p].ledger:
+						for i in AGame.GOODS:
+							sum[i] += int(e.plus[i]) - int(e.minus[i])
+					if sum != told:
+						bad.append("Partie %d %s: Merkliste %s statt %s" % [n, kind, sum, told])
+			# Protokoll: die Zahlen der Zeile ergeben zusammen, was ankam.
+			if kind in ["yield", "fleiss", "ship_arrived", "revealed"]:
+				var want := 0
+				for e in rows:
+					want += AGame.total(e.stock)
+				var got := 0
+				for line in ALog.gain_lines(kind, rows, func(p): return "P" + "abcd"[p], self):
+					if not line.begins_with("Wartet") and not line.begins_with("Lager voll"):
+						for m in RegEx.create_from_string("\\d+").search_all(line):
+							got += int(m.get_string())
+				if got != want:
+					bad.append("Partie %d %s: Protokoll %d statt %d" % [n, kind, got, want])
+			if not rows.is_empty():
+				seen[kind] = int(seen.get(kind, 0)) + 1
+			last.s = now)
+		var bot := ABot.new(40 + n)
+		for i in 20000:
+			if g.phase == AGame.Phase.GAME_OVER:
+				break
+			bot.step(g)
+	eq(bad.slice(0, 3), [], "Archipel: Anzeige = Lager (%d Abweichungen)" % bad.size())
+	for kind in ["yield", "fleiss", "ship_arrived", "revealed", "bank_trade", "crafted", "harbor", "lost"]:
+		check(int(seen.get(kind, 0)) > 0, "kam vor: %s (%s)" % [kind, seen])
+	print("  Archipel geprüft: ", seen)
 
 
 func test_production_shortage() -> void:
@@ -3578,9 +3734,9 @@ func test_ability_showcase() -> void:
 
 ## Ertragsanzeige: Die Zahlen an Spielertafel, offener Leiste und Hand zählen genau beim Ankommen des Symbols hoch,
 ## nie vorher und nie doppelt; nach jeder Animation (und bei Abbruch mittendrin) gilt Anzeige == Spielstand.
-func _yield_env(seed_value: int) -> Array:
+func _yield_env(seed_value: int, people: Array = P4) -> Array:
 	var g = Game.new()
-	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, seed_value)
+	g.setup(Game.load_config("res://data/balance.json", "standard"), people, seed_value)
 	var bv = BoardView.new()
 	root.add_child(bv)
 	bv.build(g)

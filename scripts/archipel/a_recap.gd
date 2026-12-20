@@ -5,6 +5,7 @@ extends RefCounted
 ## Güter liegen im Archipel offen, also zeigt die Tafel auch die der Mitspieler.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const AGains = preload("res://scripts/archipel/a_gains.gd")
 
 ## Bauten der Mitspieler, die als Symbol auf der Tafel stehen (Schlüssel wie in recap_board.gd, ACTS).
 const ACT_OF := {"village": "settlement", "cross": "settlement", "road": "road", "ship": "ship", "harbor": "ship"}
@@ -38,26 +39,19 @@ func note(kind: String, d: Dictionary, g: AGame) -> void:
 	if me < 0:
 		return
 	var actor := int(d.get("player", -1))
+	# Nur, was wirklich ins Lager kam: Im fremden Hafen Wartendes bucht erst die Ankunft des Schiffs.
+	for e in AGains.of(g, kind, d):
+		# Schiffsladung liegt beim Öffnen der Tafel noch an Bord (at_sea) und gehört zum neuen Zug.
+		if int(e.player) != me or kind == "ship_arrived":
+			continue
+		if kind in AGains.FREE:
+			_book("yield" if kind == "yield" else "found", -1, e.stock, g.empty(), int(d.get("sum", 0)))
+		elif kind == "player_trade":
+			_book("trade", int(d.other) if actor == me else actor, e.stock, AGains.paid(kind, d, me))
 	match kind:
-		"yield":
-			var plus := g.empty()
-			for e in d.get("gains", []):
-				# Was auf einer fremden Insel wächst, liegt erst im Hafenlager und kommt später per Schiff.
-				if int(e.player) == me and not bool(e.get("depot", false)):
-					plus[int(e.good)] += int(e.get("kept", e.get("n", 0)))
-			_book("yield", -1, plus, g.empty(), int(d.sum))
-		"fleiss":
-			if actor == me:
-				var plus := g.empty()
-				plus[int(d.good)] = 1
-				_book("found", -1, plus, g.empty())
 		"player_trade":
 			_act(actor, "trade")
 			_act(int(d.other), "trade")
-			if int(d.other) == me:
-				_book("trade", actor, d.give, d.get("get"))
-			elif actor == me:
-				_book("trade", int(d.other), d.get("get"), d.give)
 		"bank_trade":
 			_act(actor, "trade")
 		"built":
