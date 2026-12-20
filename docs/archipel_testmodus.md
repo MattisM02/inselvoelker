@@ -66,6 +66,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - **Monument-Kosten** sind nach der Simulation angepasst (siehe `data/archipel.json`).
 - **Nebel am Anfang:** Der Starthafen des Seefahrerbunds deckt nur die nahe See auf (3 Felder). Erst gebaute Häfen und Überfahrten zeigen die Ferne.
 - **Handel nur mit dem Vorrat:** Marktplatz, Handelshafen und Händler ändern den Kurs. Handel zwischen Spielern kann der Regelkern, er hat aber noch keine Oberfläche.
+- **Erklärung zu einem Gebäude** (`a_explain.gd`, Mattis 20.12.2026): Options/Menü bzw. + (Tastatur I) öffnet und schließt eine kleine Karte zur gewählten Kachel, zum gewählten Feld oder zum Gebäude unter der Maus. Create/Ansicht bzw. − ist immer die Pause; ist kein Gebäude gewählt, pausiert auch Options. Ein einzelner Joy-Con hat nur eine Mitteltaste: sie bleibt Pause, die Erklärung liegt auf dem Stickdruck. Im klassischen Spiel pausieren weiter beide Tasten. Bilder: `tools/erklaerung_shots.tscn`.
 - **Ein Spielstand** für den Testmodus (eigener Ordner), gespeichert wird zu jedem Zugbeginn und über das Pausemenü. Beim Fortsetzen spielen alle Menschen an dem Gerät, das geladen hat.
 - **Siegtafel** ist einfach (Sieger und Monument); die Siegfeier davor ist die des heutigen Spiels.
 - **Würfeln und Ertrag** haben eine eigene, schlichte Anzeige (Marken fliegen zur Spielertafel), nicht die Ertragsfolge des heutigen Spiels.

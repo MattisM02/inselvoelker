@@ -50,6 +50,8 @@ func _uses_cap() -> bool:
 
 
 func _label() -> String:
+	if cmd == &"explain":
+		return ControllerType.explain_label(kind)
 	if kind == "keyboard":
 		if cmd == &"zoom" or cmd == &"move":
 			return ControllerType.button_text(kind, cmd)
@@ -66,7 +68,7 @@ func _refit() -> void:
 	if _uses_cap():
 		var f := UITheme.font_bold()
 		var fs := int(glyph_size * 0.55)
-		w = maxf(glyph_size, f.get_string_size(_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + glyph_size * 0.55)
+		w = maxf(glyph_size, f.get_string_size(tr(_label()), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + glyph_size * 0.55)
 	custom_minimum_size = Vector2(w, glyph_size)
 	queue_redraw()
 

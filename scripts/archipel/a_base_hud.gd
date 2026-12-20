@@ -28,6 +28,8 @@ var _summary: Control
 var _summary_dim: ColorRect
 var _summary_head
 var _banner_y := 0.3
+## Eintrag „Erklärung“ ganz links in der Tastenzeile: hat immer seinen Platz, sichtbar nur, wenn es etwas zu erklären gibt.
+var _explain_hint: HBoxContainer
 
 
 func _ready() -> void:
@@ -67,6 +69,29 @@ func banner(title: String, text: String, color: Color, symbol := "", player := -
 	_banner.text = text
 	_banner.play(hold, Fx.BANNER_IN, Fx.BANNER_OUT)
 	_place_banner()
+
+
+func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
+	super._fill_hint_row(sig, base, kind)
+	if base == "" or is_instance_valid(_explain_hint):
+		return
+	_explain_hint = HBoxContainer.new()
+	_explain_hint.name = "explain_hint"
+	_explain_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_explain_hint.add_theme_constant_override("separation", 6)
+	_explain_hint.add_child(ButtonGlyph.make(kind, &"explain", 26.0))
+	_explain_hint.add_child(KeyHints._label("Erklärung", UITheme.FS_SMALL + 1, false, true))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(16, 0)
+	_explain_hint.add_child(gap)
+	_explain_hint.modulate.a = 0.0
+	_hint_row.add_child(_explain_hint)
+	_hint_row.move_child(_explain_hint, 0)
+
+
+func show_explain_hint(on: bool) -> void:
+	if is_instance_valid(_explain_hint):
+		_explain_hint.modulate.a = 1.0 if on else 0.0
 
 
 func banner_title() -> String:

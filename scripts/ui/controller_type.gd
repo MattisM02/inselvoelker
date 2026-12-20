@@ -54,6 +54,10 @@ static var key_overrides := {}
 ## GameScreen und Tutorial; in Menüs, Tafeln und der Pause ist es aus (Esc = Zurück).
 static var on_board := false
 
+## Archipel: Start (Options/Menü) erklärt Gebäude, die Pause liegt auf der zweiten Mitteltaste (Create/Ansicht). Dann
+## zeigen die Tastenbilder für Pause diese Taste. Das klassische Spiel lässt es aus: dort pausieren beide.
+static var split_start := false
+
 
 ## Beschriftung der Tastaturtaste für einen Befehl (geänderte Belegung berücksichtigt).
 static func key_label(cmd: StringName) -> String:
@@ -173,6 +177,27 @@ static func is_sideways(kind: String) -> bool:
 
 ## Beschriftung der Start-Taste.
 static func start_label(kind: String) -> String:
+	if split_start and not is_sideways(kind):
+		match kind:
+			"joycon_pair", "pro":
+				return "−"
+			"playstation":
+				return "Create"
+			"xbox", "steamdeck":
+				return "Ansicht"
+			"generic":
+				return "Select"
+	return _start_button(kind)
+
+
+## Taste für die Erklärung im Archipel. Ein einzelner Joy-Con hat nur eine Mitteltaste (Pause): dort der Stickdruck.
+static func explain_label(kind: String) -> String:
+	if kind == "keyboard":
+		return "I"
+	return "Stickdruck" if is_sideways(kind) else _start_button(kind)
+
+
+static func _start_button(kind: String) -> String:
 	match kind:
 		"keyboard":
 			return "Tab"
