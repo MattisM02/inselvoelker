@@ -1061,6 +1061,22 @@ func _run() -> void:
 		ok(not s.bar.flashing("monument"), "kein zweites Aufleuchten ohne neue Güter")
 		ok(goal.get_global_rect() == goal_at and not goal_at.intersects(s.hud.base.log_rect()), "Zieltafel steht fest und neben dem Protokoll")
 		g.players[me].monument = goal_stage
+		# Händler-Band: Auch bei großer Schrift und auf Englisch bleiben Tafeln, Waren, Protokoll und Ziel frei.
+		var UIT = load("res://scripts/ui/ui_theme.gd")
+		for text_scale in [1.0, 1.3]:
+			for band_text in ["Pasch! Der Händler ist da: 2 Tausche zum Kurs 2:1", "Doubles! The merchant is with Seafarers' Alliance (PC)."]:
+				UIT.text_scale = text_scale
+				s.hud.show_trader(band_text, 4.0, me, g.merchant_left)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var band: Rect2 = s.hud._trader.get_global_rect()
+				var taken: Array = [s.hud.base.log_rect(), goal.get_global_rect()]
+				for p in g.players.size():
+					taken.append(s.hud.base.player_rect(p))
+					taken.append(s.hud.base._ware_strips[p].get_global_rect())
+				ok(band.size.x > 400.0 and not taken.any(func(r): return r.intersects(band)), "Händler-Band verdeckt nichts (%d %%): %s" % [int(text_scale * 100), band])
+				s.hud._drop_trader()
+		UIT.text_scale = 1.0
 		# Für jede Ware eine Werkstatt.
 		for hi in g.board.islands[g.players[me].home].hexes:
 			for r in AGame.RAW:
