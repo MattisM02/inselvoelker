@@ -11,6 +11,7 @@ signal settings_changed(values: Dictionary)
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
@@ -208,6 +209,10 @@ func start_loaded(doc: Dictionary, device: int) -> void:
 	_bot_seed = int(doc.get("bot_seed", 1))
 	bot = ABot.new(_bot_seed + game.turn)
 	_begin()
+	# Zahlen der Siegtafel (aus JSON kommen sie als Kommazahlen); ältere Stände haben keine.
+	var st = doc.get("stats")
+	if st is Dictionary and st.get("rolls") is Array and st.get("gained") is Array:
+		_restore_stats({"rolls": st.rolls.map(func(v): return int(v)), "gained": st.gained.map(func(v): return int(v))})
 
 
 ## Speichert die Partie; liefert "" oder eine Fehlermeldung.
@@ -216,7 +221,7 @@ func save_now() -> String:
 		return "Partie ist beendet"
 	if net != null:
 		return "Online-Partien werden nicht gespeichert"
-	return ASave.write(game.to_dict(), seats, options, _bot_seed)
+	return ASave.write(game.to_dict(), seats, options, _bot_seed, _stats)
 
 
 func _begin() -> void:
@@ -1182,7 +1187,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			_show_crafted(d)
 		"revealed":
 			if bool(d.get("port", false)):
-				hud.toast(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [shown_name(int(d.player)), port_text()])
+				hud.toast(I18n.fill("%s entdeckt den Handelshafen der Hauptinsel (%s).", [shown_name(int(d.player)), port_text()]))
 				Audio.play("bonus")
 			elif not (d.get("islands", []) as Array).is_empty():
 				Audio.play("bonus")
@@ -1793,16 +1798,20 @@ func recap_data(p: int) -> Dictionary:
 	return d
 
 
+## Zahlen der Siegtafel übernehmen; Unpassendes bleibt weg.
+func _restore_stats(st) -> void:
+	if not (st is Dictionary and st.get("rolls") is Array and st.rolls.size() == 13 and st.get("gained") is Array and st.gained.size() == seats.size()):
+		return
+	for v in st.rolls + st.gained:
+		if not (v is int and v >= 0):
+			return
+	_stats = {"rolls": st.rolls.duplicate(), "gained": st.gained.duplicate()}
+
+
 ## Gast: Gegenstück zu recap_data; Unpassendes bleibt weg.
 func _restore_recap(d: Dictionary) -> void:
 	var n := seats.size()
-	var st = d.get("stats")
-	if st is Dictionary and st.get("rolls") is Array and st.rolls.size() == 13 and st.get("gained") is Array and st.gained.size() == n:
-		var ok := true
-		for v in st.rolls + st.gained:
-			ok = ok and v is int and v >= 0
-		if ok:
-			_stats = {"rolls": st.rolls.duplicate(), "gained": st.gained.duplicate()}
+	_restore_stats(d.get("stats"))
 	var si = d.get("since")
 	var me: int = net_client.seat
 	if not si is Dictionary or not _since.has(me):

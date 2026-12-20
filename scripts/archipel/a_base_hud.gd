@@ -290,7 +290,7 @@ func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choice
 		show_overlay("Unentschieden", "", "", Color.WHITE, "", false)
 	else:
 		var w = _game.players[winner]
-		var won := tr("%s gewinnt!") % w.display_name()
+		var won := "%s gewinnt!" % w.display_name()
 		show_overlay("Niederlage" if lost else won, "", "", w.color(), w.people_id, false)
 		_overlay_medallion.custom_minimum_size = Vector2(72, 72)
 		sub = won if lost else ""

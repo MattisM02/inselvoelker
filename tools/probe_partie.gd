@@ -16,6 +16,7 @@ const I18n = preload("res://scripts/core/i18n.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
+const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DIRS := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
 const KEYS := {&"up": KEY_UP, &"down": KEY_DOWN, &"left": KEY_LEFT, &"right": KEY_RIGHT, &"accept": KEY_ENTER, &"back": KEY_BACKSPACE,
 	&"x": KEY_X, &"y": KEY_Y, &"lb": KEY_Q, &"rb": KEY_E, &"lt": KEY_H, &"rt": KEY_N, &"start": KEY_TAB, &"info": KEY_I, &"help": KEY_F1,
@@ -35,6 +36,10 @@ var text := 100
 var tempo := 3.0
 var max_rounds := 60
 var tag := ""
+## "" = am Tisch, "host" = online hosten und den Gast als zweite Instanz starten, "gast" = mit code beitreten.
+var online := ""
+var code := ""
+var guest_dev := "ps5"
 var main
 var gs
 var plan := {}
@@ -70,10 +75,17 @@ func _ready() -> void:
 			"--text": text = int(v)
 			"--tempo": tempo = float(v)
 			"--runden": max_rounds = int(v)
+			"--online": online = v
+			"--code": code = v
+			"--gast-geraet": guest_dev = v
 	# Das Fenster nimmt nie den Fokus: Wer am Rechner tippt, tippt nicht in die Probepartie.
 	get_window().unfocusable = true
 	DirAccess.make_dir_recursive_absolute(out)
 	tag = "%s_%dp_%s%s" % [dev, humans, lang, "" if text == 100 else "_%d" % text]
+	if online != "":
+		tag = "online_%s_%s_%s" % [online, dev, lang]
+		OnlineSession.internet_enabled = false
+		OnlineSession.bind_address = "127.0.0.1"
 	if dev in ["ps5", "xbox"]:
 		InputRouter._kinds[0] = "playstation" if dev == "ps5" else "xbox"
 	_saves = TestSaves.isolate("probe_" + tag)
@@ -254,7 +266,11 @@ func _run() -> void:
 	I18n.apply(lang)
 	main._show_menu()
 	await secs(1.0)
-	var ok: bool = await start_from_menu("archipel")
+	var ok := false
+	if online != "":
+		ok = await start_online()
+	else:
+		ok = await start_from_menu("archipel")
 	if ok:
 		await play()
 	_finish()
@@ -311,7 +327,12 @@ func start_from_menu(mode: String) -> bool:
 	await secs(1.0)
 	if main.screen() == "lobby" and not await through_lobby():
 		return false
-	for i in 900:
+	return await game_up()
+
+
+## Wartet auf die Partie und hängt sich an sie.
+func game_up(tries := 900) -> bool:
+	for i in tries:
 		if main.screen() == "game" and main._game.hud != null:
 			break
 		await frames(1)
@@ -363,6 +384,117 @@ func through_lobby() -> bool:
 	return true
 
 
+## Hauptmenü → Online spielen → hosten oder beitreten → Lobby → Partie.
+func start_online() -> bool:
+	await menu_pick(menu()._items.find_custom(func(it): return it.id == "online"))
+	await secs(0.5)
+	if menu().page != "online":
+		await fail("„Online spielen“ öffnet nicht (Seite %s)" % menu().page)
+		return false
+	await shot("menue")
+	await menu_pick(0 if online == "host" else 1)
+	await secs(0.5)
+	if online == "gast":
+		var e = menu()._widget
+		for ch in code.replace("-", ""):
+			await code_key(e, ch)
+		await shot("code_eingabe")
+		await code_key(e, "Verbinden")
+	for i in 1200:
+		if main.screen() == "lobby":
+			break
+		await frames(1)
+	if main.screen() != "lobby":
+		await fail("Online-Lobby öffnet nicht")
+		return false
+	var l = lobby()
+	await secs(1.0)
+	await shot("lobby_1")
+	if online == "gast":
+		if l._seats.size() < 2:
+			await frames(120)
+		for k in people:
+			await press(&"right")
+			await secs(0.3)
+		await press(&"accept")
+		await secs(1.0)
+		await shot("lobby_2")
+		return await game_up(6000)
+	var args: Array = ["--screen", "1", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"--resolution", "1280x720", "res://tools/probe_partie.tscn", "--", "--online=gast", "--code=" + main.online().code(),
+		"--geraet=" + guest_dev, "--out=" + out, "--lang=" + ("en" if lang == "de" else "de"), "--tempo=%s" % tempo, "--volk=1"]
+	OS.create_process(OS.get_executable_path(), args)
+	for i in 3000:
+		if l._seats.size() == 2:
+			break
+		await frames(1)
+	if l._seats.size() != 2:
+		await fail("Gast kommt nicht in die Lobby")
+		return false
+	await confirm()
+	for i in 8:
+		if l.archipel:
+			break
+		await press(&"right")
+		await secs(0.2)
+	if not l.archipel:
+		await fail("Host kann Archipel nicht wählen")
+	await shot("lobby_2")
+	while l._seats.size() < places:
+		await press(&"x")
+		await secs(0.4)
+		await press(&"accept")
+		await secs(0.2)
+	await shot("lobby_3")
+	for i in 1200:
+		if main.screen() == "game" or l._humans_ready():
+			break
+		await frames(1)
+	if main.screen() != "game":
+		await press(&"start")
+	return await game_up()
+
+
+## Eintrag i der offenen Menüliste wählen.
+func menu_pick(i: int) -> void:
+	var m = menu()
+	if m.page == "main":
+		if mouse():
+			await click(center(m._buttons[i]))
+			return
+		for k in 12:
+			if m._index == i:
+				break
+			await press(&"down")
+	elif mouse():
+		await click(center(m._widget._list.get_child(i)))
+		return
+	else:
+		for k in 12:
+			if m._widget._index == i:
+				break
+			await press(&"down")
+	await press(&"accept")
+
+
+## Code-Eingabe: zum Zeichen k laufen (oder klicken) und drücken.
+func code_key(e, k: String) -> void:
+	var r: int = e.KEY_ROWS.find_custom(func(line): return k in line)
+	var c: int = e.KEY_ROWS[r].find(k)
+	if mouse():
+		await click(center(e._rows[r].get_child(c)))
+		return
+	for i in 8:
+		if e.row == r:
+			break
+		await press(&"down")
+	for i in 8:
+		if e.col == c:
+			break
+		await press(&"right")
+	await press(&"accept")
+
+
 ## Lobby: Klick auf den Eintrag der Tastenzeile.
 func footer(cmd: StringName) -> void:
 	for c in lobby()._footer.get_children():
@@ -389,6 +521,8 @@ func play() -> void:
 	await secs(5.0)
 	await shot("sieg_tafel")
 	note_hints()
+	if online != "":
+		return
 	# Revanche: startet gleich die nächste Partie.
 	var board = gs._victory
 	if not is_instance_valid(board):
@@ -991,6 +1125,8 @@ func extras() -> bool:
 	# Speichern und Laden, sobald Seewege laufen; später noch einmal mit Segel oder Proviant.
 	var pl: Dictionary = g().players[g().current]
 	var sails: bool = pl.routes.values().any(func(r): return int(r.get("sails", 0)) > 0)
+	if online != "":
+		return false
 	if _loaded == 0 and not pl.routes.is_empty() or _loaded == 1 and (sails or bool(pl.get("provisioned", false))):
 		_loaded += 1
 		return await save_and_load()

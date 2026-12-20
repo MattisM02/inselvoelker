@@ -7,6 +7,9 @@ const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
+const ALog = preload("res://scripts/archipel/a_log.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
+const Marks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 var _checks := 0
@@ -372,6 +375,8 @@ func _test_seamap(people: String) -> void:
 		ok(g.board.vertices[t.v].coastal and g.vertex_visible(t.v), "Ziel %d ist eine sichtbare Küste" % t.v)
 		var at: Vector2 = map.px(map.berth(t.v))
 		ok(screen.grow(-10).has_point(at) and not panels.has_point(at), "Ziel %d im freien Bild (%s)" % [t.v, at])
+		for b in map.BoardView.block_rects(s.view.fit_blocks, map._size):
+			ok(not (b as Rect2).grow(Marks.BIG - 1.0).has_point(at), "Ziel %d samt Marke nicht unter Protokoll oder Zieltafel (%s)" % [t.v, at])
 	for start in ids:
 		var seen := {start: true}
 		var todo: Array = [start]
@@ -1067,6 +1072,10 @@ func _test_language() -> void:
 		ok(s.shown_name(0) == ("Player 1" if lang == "en" else "Spieler 1"), "%s: Standardname" % lang)
 		ok(s.shown_name(1) == "Bergvolk", "%s: eigener Name bleibt, auch wenn er wie ein Volk heißt" % lang)
 		ok(s.shown_name(2) == s.tr(s.player_name(2)), "%s: Volksname des Computers" % lang)
+		var built: String = ALog.line(s.game, "built", {"player": 2, "what": "road"}, s.shown_name, s).text
+		ok(built == ("Rangers build a path." if lang == "en" else "Waldläufer baut einen Weg."), "%s: Satz zum Volk (%s)" % [lang, built])
+		built = ALog.line(s.game, "built", {"player": 0, "what": "road"}, s.shown_name, s).text
+		ok(built == ("Player 1 builds a path." if lang == "en" else "Spieler 1 baut einen Weg."), "%s: Satz zum Spieler (%s)" % [lang, built])
 		ok(lang == "de" or not s.shown_name(2).contains("Waldläufer"), "en: kein deutscher Volksname")
 		for big in [1.0, 1.3]:
 			UITheme.text_scale = big
@@ -1083,7 +1092,19 @@ func _test_language() -> void:
 	I18n.apply(was)
 
 
+## Gegenvorschlag im schmalen Reiter: Jedes Gut ist ganz zu sehen, auch bei sechs Reitern und mehreren Gütern.
+func _test_counter_row() -> void:
+	for width in [49.0, 70.0, 120.0]:
+		for goods in [[0, 1, 0, 0, 1], [1, 0, 0, 0, 0], [0, 2, 0, 1, 0], [1, 1, 1, 0, 0]]:
+			var row: Array = TradePanel.counter_row(goods, width)
+			ok(row.size() == goods.filter(func(n): return n > 0).size(), "Breite %d: alle Güter" % width)
+			var end: float = row[-1].icon + row[-1].px
+			ok(end <= width + 0.1, "Breite %d: %s endet bei %.1f" % [width, goods, end])
+			ok(row.all(func(it): return it.n > 0 or int(goods[it.good]) == 1), "Breite %d: nur die 1 fällt weg" % width)
+
+
 func _run() -> void:
+	_test_counter_row()
 	await _test_language()
 	await _test_demolish()
 	await _test_explain()
@@ -1504,6 +1525,8 @@ func _run() -> void:
 		s.seats[1].bot = true
 		# Speichern und Fortsetzen.
 		ASave.dir = "user://archipel_test_saves"
+		s._stats.rolls[8] += 3
+		s._stats.gained[me] += 7
 		ok(s.save_now() == "", "Speichern klappt")
 		ok(ASave.exists(), "Spielstand liegt vor")
 		var doc: Dictionary = ASave.read()
@@ -1515,6 +1538,7 @@ func _run() -> void:
 		ok(s2.game != null and s2.game.round_no == s.game.round_no and s2.game.current == me, "Geladene Partie steht an derselben Stelle")
 		ok(s2.game.players[me].stock == s.game.players[me].stock, "Lager gleich")
 		ok(s2.mode == "main", "Geladene Partie ist im Hauptzug (Modus %s)" % s2.mode)
+		ok(s2._stats == s._stats, "Zahlen der Siegtafel überstehen Speichern und Laden (%s / %s)" % [s2._stats, s._stats])
 		s2.queue_free()
 		ASave.delete()
 		ok(not ASave.exists(), "Spielstand gelöscht")

@@ -974,7 +974,7 @@ Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner 
 Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.,Rolling: every tile with the rolled number yields its resource – once for each of your production buildings there.
 Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbours and crossings reveal the map.
 So geht Archipel,How Archipelago works
-%s entdeckt den Handelshafen der Hauptinsel (%s).,%s discovers the trade harbour of the main island (%s).
+%s entdeckt den Handelshafen der Hauptinsel (%s).,%s {discovers|discover} the trade harbour of the main island (%s).
 %d:1 beliebig,%d:1 any resource
 %d:1 für %s,%d:1 for %s
 Kein Code.,No code.
@@ -1035,13 +1035,13 @@ Online-Lobby,Online lobby
 Verbunden. Volk wählen und bereit melden – der Host startet die Partie.,Connected. Choose a people and ready up – the host starts the game.
 Einladungscode:  %s,Invite code:  %s
 Warten auf den Mitspieler … · +: Pause,Waiting for the other player … · +: Pause
-%s ist getrennt – der Computer übernimmt.,%s is disconnected – the computer takes over.
-%s ist wieder da.,%s is back.
+%s ist getrennt – der Computer übernimmt.,%s {is|are} disconnected – the computer takes over.
+%s ist wieder da.,%s {is|are} back.
 Verbindung verloren – neuer Versuch läuft …,Connection lost – trying again …
 "Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.","Connection lost. The game is reconnecting, your seat stays reserved."
 Der Host hat das Spiel beendet.,The host has ended the game.
 "Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.","Trade: swap resources with the bank or with other players, goods only with players. A village at the market square in the middle and the merchant (on doubles) trade at better rates."
-%s tauscht mit %s.,%s trades with %s.
+%s tauscht mit %s.,%s {trades|trade} with %s.
 Markt,Market
 "Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbours."
 "Links/Rechts: Karte · Hoch/Runter: mehr, weniger","Left/Right: card · Up/Down: more, less"
@@ -1078,7 +1078,7 @@ A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom,A: select · X: ne
 Höchstzahl erreicht,Maximum reached
 Werkbank,Workbench
 Rückgängig,Undo
-%s stellt %d %s her.,%s crafts %d %s.
+%s stellt %d %s her.,%s {crafts|craft} %d %s.
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1
 Schiffe,Ships
@@ -1125,15 +1125,15 @@ Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
 Abreißen (halten),Demolish (hold)
-%s reißt %s ab.,%s demolishes %s.
+%s reißt %s ab.,%s {demolishes|demolish} %s.
 Fleiß: ,Diligence: 
 Entdeckung: ,Discovery: 
 Schiff: ,Ship: 
 Wartet im Hafen: ,Waiting in harbor: 
 "Lager voll, verfällt: ","Storage full, lost: "
 Segel,Sail
-%s lädt Proviant auf die Schiffe.,%s loads provisions onto the ships.
-%s setzt ein Segel.,%s sets a sail.
+%s lädt Proviant auf die Schiffe.,%s {loads|load} provisions onto the ships.
+%s setzt ein Segel.,%s {sets|set} a sail.
 %s: 1 Quader gibt eine Bauaktion mehr.,%s: 1 ashlar gives one more build action.
 "Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.","Your home island lacks one resource. Build a harbour, cross over by ship and found a village on another island. At the end of your turn your ships set sail, at the start of your next turn they bring the goods from there home."
 "1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.","1 bread: each ship brings 1 more resource next time. 1 cloth: one ship brings 1 more resource every time. 1 ashlar: 1 more build action, once per turn."

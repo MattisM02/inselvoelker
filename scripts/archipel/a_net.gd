@@ -7,6 +7,7 @@ extends RefCounted
 ## getrennt ("away"), spielt am Host der Computer für ihn, bis er wieder da ist.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const ANetDesk = preload("res://scripts/archipel/a_net_desk.gd")
@@ -210,7 +211,7 @@ func away(p: int) -> void:
 	if p < 0 or p >= s.seats.size() or not bool(s.seats[p].get("net", false)):
 		return
 	s.seats[p]["away"] = true
-	s.hud.toast(s.tr("%s ist getrennt – der Computer übernimmt.") % s.shown_name(p))
+	s.hud.toast(I18n.fill("%s ist getrennt – der Computer übernimmt.", [s.shown_name(p)]))
 	if s.mode == "net" and s.game.current == p:
 		s._advance()
 
@@ -220,7 +221,7 @@ func back(p: int) -> void:
 	if p < 0 or p >= s.seats.size() or not bool(s.seats[p].get("away", false)):
 		return
 	s.seats[p]["away"] = false
-	s.hud.toast(s.tr("%s ist wieder da.") % s.shown_name(p))
+	s.hud.toast(I18n.fill("%s ist wieder da.", [s.shown_name(p)]))
 	if s.mode == "bot" and s.game.current == p:
 		s._token += 1
 		s._advance()
