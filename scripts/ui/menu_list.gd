@@ -105,7 +105,7 @@ func _render() -> void:
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if i == _index:
-			l.add_theme_color_override("font_color", UITheme.GOLD if enabled else UITheme.PARCHMENT_DIM)
+			l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if enabled else UITheme.PARCHMENT_DIM)
 		elif not enabled:
 			l.add_theme_color_override("font_color", Color(0.6, 0.58, 0.55))
 		h.add_child(l)

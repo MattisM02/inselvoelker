@@ -647,7 +647,7 @@ func _player_tile(game, p) -> Control:
 	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_l.add_theme_font_override("font", UITheme.font_title())
 	name_l.add_theme_font_size_override("font_size", int(tn.px))
-	name_l.add_theme_color_override("font_color", UITheme.GOLD if is_active else UITheme.PARCHMENT)
+	name_l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if is_active else UITheme.PARCHMENT)
 	tile.add_child(name_l)
 	_tile_body(tile, game, p)
 	if p.index == you:
@@ -794,7 +794,8 @@ func _set_hand_owner(game, p: int) -> void:
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", UITheme.fs(12))
-	l.add_theme_color_override("font_color", pl.color().lightened(0.45))
+	# Pergament statt aufgehellter Volksfarbe: Weinrot und Purpur waren auf Holz kaum lesbar; das Volk zeigt das Medaillon.
+	l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_hand_owner.add_child(l)
 
 
@@ -848,6 +849,7 @@ func add_log(text: String, player := -1, turn := -1, kind := "") -> void:
 	if _game != null and player >= 0 and player < _game.players.size():
 		e.people = _game.players[player].people_id
 		e.color = _game.players[player].color()
+	e.short = _short_log_text(text)
 	history.append(e)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
@@ -886,22 +888,47 @@ func _pump_log() -> void:
 		_render_log()
 
 
+## Text fürs Band: Das Wappen zeigt schon das Volk, also steht der Spieler kurz da („Bergvolk“ statt
+## „Computer – Bergvolk“, „Anna“ statt „Anna – Seefahrerbund“). Der Verlauf behält den vollen Text.
+func _short_log_text(text: String) -> String:
+	if _game == null:
+		return text
+	for p in _game.players:
+		if p.has_method("display_name") and str(p.player_name) != "":
+			text = text.replace(p.display_name(), p.people_name() if p.is_computer() else str(p.player_name))
+	return text
+
+
+## Das Band ist LOG_LINES Zeilen hoch und bleibt so groß. Eine Meldung, die nicht in eine Zeile passt, bekommt
+## zwei statt „…“; gezeigt werden die neuesten Meldungen, die zusammen hineinpassen.
 func _render_log() -> void:
 	for c in _log.get_children():
 		_log.remove_child(c)
 		c.queue_free()
-	for i in _log_lines.size():
-		var row := _log_row(_log_lines[i], LOG_FONT, true)
-		row.modulate.a = 0.6 + 0.4 * float(i + 1) / _log_lines.size()
+	var box := _log_panel.get_theme_stylebox("panel")
+	var width := LOG_SIZE.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT) - LOG_CREST - 5.0
+	var font := UITheme.font_body()
+	var need: Array = []
+	for e in _log_lines:
+		var t := str(e.get("short", e.text))
+		need.append(2 if font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_FONT).x > width else 1)
+	var first := _log_lines.size()
+	var used := 0
+	while first > 0 and used + int(need[first - 1]) <= LOG_LINES:
+		first -= 1
+		used += int(need[first])
+	for i in range(first, _log_lines.size()):
+		var row := _log_row(_log_lines[i], LOG_FONT, true, int(need[i]))
+		row.modulate.a = 0.6 + 0.4 * float(i - first + 1) / (_log_lines.size() - first)
 		_log.add_child(row)
 
 
 ## Eine Zeile: Wappen (oder Leerraum) und Text. clip: auf eine Zeile kürzen (Band), sonst umbrechen (Verlauf).
-func _log_row(e: Dictionary, font: int, clip: bool) -> Control:
+func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5 if clip else 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.custom_minimum_size.y = LOG_ROW_H if clip else 0.0
+	row.custom_minimum_size.y = LOG_ROW_H * lines if clip else 0.0
 	var crest := TextureRect.new()
 	crest.custom_minimum_size = Vector2(LOG_CREST, LOG_CREST) if clip else Vector2(20, 20)
 	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -912,12 +939,19 @@ func _log_row(e: Dictionary, font: int, clip: bool) -> Control:
 		crest.texture = Crest.texture(str(e.people))
 	row.add_child(crest)
 	var l := Label.new()
-	l.text = str(e.text)
+	l.text = str(e.get("short", e.text)) if clip else str(e.text)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if clip:
-		l.clip_text = true
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if lines > 1:
+			# Umbruch auf höchstens zwei Zeilen; die feste Breite kommt vom Band (autowrap meldet keine Mindestbreite).
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.max_lines_visible = lines
+			l.custom_minimum_size.y = LOG_ROW_H * lines
+			crest.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		else:
+			l.clip_text = true
 	else:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", font)

@@ -51,7 +51,7 @@ func text() -> String:
 
 func _apply_focus(animate: bool) -> void:
 	add_theme_stylebox_override("panel", _focus if focused else _normal)
-	_label.add_theme_color_override("font_color", UITheme.GOLD.lerp(UITheme.PARCHMENT, 0.35) if focused else UITheme.PARCHMENT)
+	_label.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if focused else UITheme.PARCHMENT)
 	queue_redraw()
 
 

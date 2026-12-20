@@ -148,7 +148,8 @@ func _hand(have: Array, give: Array, want: Array) -> Control:
 func _button(sym: String, text: String, cmd: StringName, enabled: bool, kind: String) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.name = str(cmd)
-	pc.custom_minimum_size = Vector2(170, 64)
+	# 216 breit: Tastenbild, Symbol und Wort haben links und rechts gleich viel Luft (bei 170 stieß das Wort an den Rand).
+	pc.custom_minimum_size = Vector2(216, 64)
 	pc.set_meta("enabled", enabled)
 	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", 12))
 	var h := HBoxContainer.new()
