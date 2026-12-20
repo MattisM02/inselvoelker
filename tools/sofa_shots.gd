@@ -9,6 +9,7 @@ const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 
 const SAVES := "user://sofa_shots_saves"
 const RES := [[3, 0, 2, 1, 0], [0, 4, 0, 2, 1], [12, 0, 1, 0, 3], [0, 0, 0, 5, 2]]
@@ -17,6 +18,7 @@ const STOCK := [[5, 2, 4, 0, 1, 2, 0, 1, 0, 0], [1, 0, 11, 3, 0, 0, 1, 0, 0, 2],
 var _out := ""
 var _size := Vector2i.ZERO
 var _scale := 1.0
+var _lang := ""
 var _main: Node
 
 
@@ -29,6 +31,8 @@ func _ready() -> void:
 			_size = Vector2i(int(p[0]), int(p[1]))
 		elif a.begins_with("--scale="):
 			_scale = float(a.trim_prefix("--scale="))
+		elif a.begins_with("--lang="):
+			_lang = a.trim_prefix("--lang=")
 	if _out == "" or DisplayServer.get_name() == "headless":
 		push_error("sofa_shots: --out=<ordner> und ein Fenster nötig")
 		get_tree().quit(1)
@@ -59,6 +63,8 @@ func _new_main() -> void:
 	_apply_size()
 	await _frames(30)
 	UITheme.text_scale = _scale
+	if _lang != "":
+		I18n.apply(_lang)
 
 
 func _classic() -> void:
@@ -94,6 +100,19 @@ func _classic() -> void:
 	await _frames(120)
 	await _shot("klassik")
 	print("sofa_shots: klassik Würfeln sichtbar=", gs.hud._dice_call.visible)
+	# Protokoll mit einem vollen Ertrag (alle vier bekommen etwas): Bildzeile, nie „…“.
+	gs.hud.clear_log()
+	gs.hud.add_log("%s würfelt 5 + 3 = 8." % gs._name(0), 0, 6)
+	var got: Array = []
+	var parts: Array = []
+	var gains := [[1, 0, 2, 0, 0], [0, 1, 0, 0, 0], [2, 0, 0, 1, 0], [0, 0, 1, 0, 1]]
+	for i in gains.size():
+		got.append({"player": i, "amounts": gains[i]})
+		parts.append("%s: %s" % [gs._name(i), gs.Res.describe(gains[i])])
+	gs.hud.add_log("Ertrag: " + "; ".join(parts), -1, 6, "", {"head": "Ertrag: ", "gains": got})
+	gs.hud.add_log("%s tauscht 3 Wolle gegen 1 Holz." % gs._name(1), 1, 6)
+	await _frames(30)
+	await _shot("klassik_protokoll")
 	_press(&"lt")
 	await _frames(60)
 	await _shot("klassik_handel")
@@ -133,6 +152,16 @@ func _archipel() -> void:
 	await _frames(120)
 	await _shot("archipel")
 	print("sofa_shots: archipel Würfeln sichtbar=", screen.hud.base._dice_call.visible)
+	var base = screen.hud.base
+	base.clear_log()
+	var rows: Array = []
+	for i in 4:
+		rows.append({"player": i, "amounts": [[2, 0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 2, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0, 0, 0, 0, 0]][i]})
+	base.add_log("Ertrag: …", -1, 9, "yield", {"head": "Ertrag: ", "gains": rows})
+	base.add_log("Wartet im Hafen: …", -1, 9, "yield", {"head": "Wartet im Hafen: ", "gains": [{"player": 3, "amounts": [0, 2, 0, 0, 0, 0, 0, 1, 0, 0]}]})
+	base.add_log(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [screen.shown_name(2), "2:1"], 2, 9)
+	await _frames(30)
+	await _shot("archipel_protokoll")
 	screen._do_action("trade")
 	await _frames(60)
 	await _shot("archipel_handel")
@@ -169,6 +198,6 @@ func _frames(n: int) -> void:
 func _shot(shot_name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	var path := _out.path_join("%s_%dx%d_%d.png" % [shot_name, img.get_width(), img.get_height(), roundi(_scale * 100)])
+	var path := _out.path_join("%s_%dx%d_%d%s.png" % [shot_name, img.get_width(), img.get_height(), roundi(_scale * 100), "_" + _lang if _lang != "" else ""])
 	img.save_png(path)
 	print("sofa_shots: ", path)

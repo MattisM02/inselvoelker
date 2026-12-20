@@ -99,7 +99,8 @@ func _draw() -> void:
 			var f := _glow(r)
 			if int(counts[r]) <= 0:
 				continue
-			var fs := DIGIT + int(round(2.0 * f))
+			# Zweistellige Zahlen etwas kleiner, damit sie nicht an den rechten Rand stoßen.
+			var fs := (DIGIT if int(counts[r]) < 10 else DIGIT - 3) + int(round(2.0 * f))
 			var pos := coin_center(r) + Vector2(COIN * 0.5 + 3.0, 6.5)
 			if outline:
 				draw_string_outline(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)

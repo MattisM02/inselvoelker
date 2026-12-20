@@ -15,6 +15,7 @@ const Medallion = preload("res://scripts/ui/medallion.gd")
 const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const ResStrip = preload("res://scripts/ui/res_strip.gd")
+const LogTally = preload("res://scripts/ui/log_tally.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const AbilityMark = preload("res://scripts/ui/ability_mark.gd")
@@ -844,8 +845,12 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 ## Neue Protokollzeile. player: wessen Wappen davor steht (-1 = keins); turn: Zugnummer für den Verlauf.
 ## Kommt sie, solange die älteste sichtbare Zeile noch keine LOG_MIN_SECONDS stand, wartet sie kurz.
 ## kind: Ereignisart („turn“ wird im Verlauf zur Überschrift des Zugs).
-func add_log(text: String, player := -1, turn := -1, kind := "") -> void:
+## tally (optional) = {head: "Ertrag: ", gains: [{player, amounts}]}: Das Band zeigt die Meldung dann als Bildzeile
+## (log_tally.gd: Wappen, Menge, Symbol) statt als Satz; der Verlauf behält den Satz.
+func add_log(text: String, player := -1, turn := -1, kind := "", tally := {}) -> void:
 	var e := {"text": text, "player": player, "turn": turn, "kind": kind, "people": "", "color": UITheme.PARCHMENT}
+	if not tally.is_empty() and not (tally.get("gains", []) as Array).is_empty():
+		e.tally = tally
 	if _game != null and player >= 0 and player < _game.players.size():
 		e.people = _game.players[player].people_id
 		e.color = _game.players[player].color()
@@ -910,27 +915,72 @@ func _render_log() -> void:
 	var font := UITheme.font_body()
 	var need: Array = []
 	for e in _log_lines:
-		var t := str(e.get("short", e.text))
-		# So viele Zeilen, wie der Text umbrochen braucht; höchstens drei, damit darüber noch eine Meldung steht.
-		var h := font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, width, LOG_FONT).y
-		need.append(clampi(roundi(h / font.get_height(LOG_FONT)), 1, LOG_LINES - 1))
+		if e.has("tally"):
+			var probe := _tally(e, width)
+			need.append(probe.lines)
+			probe.free()
+			continue
+		# So viele Zeilen, wie der Text umbrochen braucht (nie „…“); passt er selbst so nicht, wird die Schrift kleiner.
+		var t := tr(str(e.get("short", e.text)))
+		e.erase("fs")
+		var fs := LOG_FONT
+		var n := _text_lines(font, t, width, fs)
+		while n > LOG_LINES and fs > 10:
+			fs -= 1
+			n = _text_lines(font, t, width, fs)
+		if fs != LOG_FONT:
+			e.fs = fs
+		need.append(mini(n, LOG_LINES))
 	var first := _log_lines.size()
 	var used := 0
 	while first > 0 and used + int(need[first - 1]) <= LOG_LINES:
 		first -= 1
 		used += int(need[first])
 	for i in range(first, _log_lines.size()):
-		var row := _log_row(_log_lines[i], LOG_FONT, true, int(need[i]))
+		var row := _log_row(_log_lines[i], int(_log_lines[i].get("fs", LOG_FONT)), true, int(need[i]))
 		row.modulate.a = 0.6 + 0.4 * float(i - first + 1) / (_log_lines.size() - first)
 		_log.add_child(row)
 
 
-## Eine Zeile: Wappen (oder Leerraum) und Text. clip: auf eine Zeile kürzen (Band), sonst umbrechen (Verlauf).
+func _text_lines(font: Font, t: String, width: float, fs: int) -> int:
+	# Zeilenhöhe mit derselben Messung (get_height zählt die gekürzten Ober- und Unterlängen anders).
+	var one := font.get_multiline_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).y
+	var two := font.get_multiline_string_size("0\n0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).y
+	var h := font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, width, fs).y
+	return maxi(1, 1 + roundi((h - one) / maxf(1.0, two - one)))
+
+
+## Bild eines Guts im Protokoll (Archipel setzt seine zehn Güter); Standard: die fünf Rohstoffe.
+var log_icon := Callable()
+
+
+## Bildzeile zu einer Ertragsmeldung, in die Breite width gelegt.
+func _tally(e: Dictionary, width: float) -> LogTally:
+	var t := LogTally.new()
+	t.head = tr(str(e.tally.get("head", ""))).strip_edges().trim_suffix(":")
+	t.font_size = LOG_FONT
+	for g in e.tally.gains:
+		var items: Array = []
+		for i in (g.amounts as Array).size():
+			if int(g.amounts[i]) > 0:
+				items.append([int(g.amounts[i]), log_icon.call(i) if log_icon.is_valid() else Res.icon(i)])
+		var p := int(g.player)
+		if not items.is_empty():
+			t.groups.append({"crest": Crest.texture(_game.players[p].people_id) if _game != null and p >= 0 and p < _game.players.size() else null, "items": items})
+	t.arrange(width + LOG_CREST + 5.0, LOG_LINES)
+	return t
+
+
+## Eine Zeile: Wappen (oder Leerraum) und Text. clip: Band (umbrochen auf lines Zeilen), sonst Verlauf.
 func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5 if clip else 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.custom_minimum_size.y = LOG_ROW_H * lines if clip else 0.0
+	if clip and e.has("tally"):
+		var box := _log_panel.get_theme_stylebox("panel")
+		row.add_child(_tally(e, LOG_SIZE.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT) - LOG_CREST - 5.0))
+		return row
 	var crest := TextureRect.new()
 	crest.custom_minimum_size = Vector2(LOG_CREST, LOG_CREST) if clip else Vector2(20, 20)
 	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -945,9 +995,8 @@ func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if clip:
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if lines > 1:
-			# Umbruch auf höchstens zwei Zeilen; die feste Breite kommt vom Band (autowrap meldet keine Mindestbreite).
+			# Umbruch; die feste Breite kommt vom Band (autowrap meldet keine Mindestbreite).
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.max_lines_visible = lines
 			l.custom_minimum_size.y = LOG_ROW_H * lines

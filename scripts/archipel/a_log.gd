@@ -56,9 +56,15 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 
 ## Zeilen dazu, was bei wem angekommen ist (gains aus AGains.of): im Lager, im fremden Hafen, verfallen.
 static func gain_lines(kind: String, gains: Array, name: Callable, tr_obj: Object) -> Array:
+	return gain_rows(kind, gains, name, tr_obj).map(func(r): return r.text)
+
+
+## Wie gain_lines, dazu je Zeile die Zahlen fürs Band: [{text, tally = {head, gains: [{player, amounts}]}}].
+static func gain_rows(kind: String, gains: Array, name: Callable, tr_obj: Object) -> Array:
 	var now: Array[String] = []
 	var wait: Array[String] = []
 	var gone: Array[String] = []
+	var nums := [[], [], []]
 	for e in gains:
 		var there := AGame.empty()
 		var lost: Array = e.lost.duplicate()
@@ -66,18 +72,22 @@ static func gain_lines(kind: String, gains: Array, name: Callable, tr_obj: Objec
 			for i in AGame.GOODS:
 				there[i] += int(e.harbor[island][i])
 				lost[i] += int(e.harbor_lost[island][i])
+		var k := 0
 		for pair in [[now, e.stock], [wait, there], [gone, lost]]:
 			if AGame.total(pair[1]) > 0:
 				pair[0].append("%s: %s" % [name.call(int(e.player)), _goods(pair[1], tr_obj)])
+				nums[k].append({"player": int(e.player), "amounts": (pair[1] as Array).duplicate()})
+			k += 1
 	var out: Array = []
 	if kind == "yield":
-		out.append(tr_obj.tr("Ertrag: ") + ("; ".join(now) if not now.is_empty() else tr_obj.tr("nichts")))
+		out.append({"text": tr_obj.tr("Ertrag: ") + ("; ".join(now) if not now.is_empty() else tr_obj.tr("nichts")), "tally": {"head": "Ertrag: ", "gains": nums[0]}})
 	elif kind in ["fleiss", "ship_arrived", "revealed"] and not now.is_empty():
-		out.append(tr_obj.tr({"fleiss": "Fleiß: ", "revealed": "Entdeckung: "}.get(kind, "Schiff: ")) + "; ".join(now))
+		var head: String = {"fleiss": "Fleiß: ", "revealed": "Entdeckung: "}.get(kind, "Schiff: ")
+		out.append({"text": tr_obj.tr(head) + "; ".join(now), "tally": {"head": head, "gains": nums[0]}})
 	if not wait.is_empty():
-		out.append(tr_obj.tr("Wartet im Hafen: ") + "; ".join(wait))
+		out.append({"text": tr_obj.tr("Wartet im Hafen: ") + "; ".join(wait), "tally": {"head": "Wartet im Hafen: ", "gains": nums[1]}})
 	if not gone.is_empty():
-		out.append(tr_obj.tr("Lager voll, verfällt: ") + "; ".join(gone))
+		out.append({"text": tr_obj.tr("Lager voll, verfällt: ") + "; ".join(gone), "tally": {"head": "Lager voll, verfällt: ", "gains": nums[2]}})
 	return out
 
 
