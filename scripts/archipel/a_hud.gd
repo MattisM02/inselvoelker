@@ -88,7 +88,7 @@ class WareRow extends Control:
 
 	func _init() -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		custom_minimum_size = Vector2(730, 74)
+		custom_minimum_size = Vector2(1000, 74)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
@@ -378,7 +378,7 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	hide_help()
 	_help = PanelContainer.new()
 	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
-	_place(_help, 0.5, 0.5, Rect2(-372, -300, 790, 600))
+	_place(_help, 0.5, 0.5, Rect2(-530, -310, 1060, 620))
 	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_help)
 	var box := VBoxContainer.new()
@@ -389,7 +389,7 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	for i in lines.size():
 		var l := UITheme.label(str(lines[i]), "body")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(730, 0)
+		l.custom_minimum_size = Vector2(1000, 0)
 		l.add_theme_font_size_override("font_size", 18)
 		box.add_child(l)
 		if i == wares_after:
