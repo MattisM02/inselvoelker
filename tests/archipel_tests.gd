@@ -157,6 +157,37 @@ func _test_sealanes() -> void:
 					_ok(track.docks.size() == 2 and track.at(track.docks[0]).distance_to(g.board.vertices[a].pos) < 1.9, "Seed %d: legt an Ecke %d an" % [sd, a])
 					_ok(lanes.loop(a, b) == track, "Seeweg ist zwischengespeichert")
 				count += 1
+	# Gezeichnete Linien: von Steg zu Steg, auf dem Wasser, ohne Schleife; mehrere laufen zusammen.
+	for sd in [1, 2, 3, 7, 11, 42]:
+		var g := _game(sd)
+		var lanes := Sealanes.new()
+		lanes.setup(g.board)
+		for pl in g.players:
+			lanes.blocks.append([MonumentSite.spot(g.board, int(pl.home)), MonumentSite.KEEP, -1])
+		var coast := _coast(g)
+		for home in coast:
+			for turn in 3:
+				var a: int = coast[home][(turn * 5 + sd) % coast[home].size()]
+				var goals: Array = coast.keys().filter(func(i): return i != home).map(func(i): return coast[i][(turn * 3 + home) % coast[i].size()])
+				lanes.set_piers([a] + goals, true)
+				var ways: Array[PackedVector2Array] = lanes.lines(a, goals)
+				for k in ways.size():
+					var pts := ways[k]
+					var low := INF
+					var near := INF
+					var crossed := false
+					for i in pts.size():
+						if i > 4 and i < pts.size() - 5:
+							low = minf(low, lanes.land_dist(pts[i]))
+							for site in lanes.blocks:
+								near = minf(near, pts[i].distance_to(site[0]))
+						for j in range(i + 12, pts.size()):
+							crossed = crossed or pts[i].distance_to(pts[j]) < 0.12
+					var name := "Seed %d: Linie %d-%d" % [sd, a, goals[k]]
+					_ok(pts.size() > 2 and pts[0].distance_to(lanes.berth(a, 0.95)) < 0.01 and pts[-1].distance_to(lanes.berth(goals[k], 0.95)) < 0.01, name + " reicht von Steg zu Steg")
+					_ok(low >= 1.25, name + " bleibt auf dem Wasser (%.2f)" % low)
+					_ok(near > MonumentSite.RADIUS + 0.08, name + " hält Abstand zur Baustelle (%.2f)" % near)
+					_ok(not crossed, name + " ohne Schleife")
 	# Ein neuer Steg verwirft nur Wege, denen er im Weg steht.
 	var g2 := _game(7)
 	var l2 := Sealanes.new()

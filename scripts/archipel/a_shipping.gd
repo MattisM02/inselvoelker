@@ -1,5 +1,5 @@
 extends Node3D
-## Seewege auf der normalen Karte: ruhige Linien in Volksfarbe, am fremden Hafen ein Schild mit den wartenden Gütern
+## Seewege auf der normalen Karte: weiche Bahnen in Volksfarbe, über die Bugwellen nach Hause laufen, am fremden Hafen ein Schild mit den wartenden Gütern
 ## und über jedem einlaufenden Schiff seine Ladung, die beim Anlegen zur Spielertafel fliegt. Linien und Zeichen sind
 ## dieselben wie in der Seekarte (a_seamap.gd). Reine Ansicht; die Schiffe selbst fahren in a_fleet.gd.
 
@@ -15,11 +15,13 @@ const Tempo = preload("res://scripts/core/tempo.gd")
 ## So lange fliegt die Ladung vom Steg zur Spielertafel (Sekunden bei „Normal“).
 const FLY := 0.45
 const ICON := 24.0
+const WAKE := preload("res://assets/shaders/sea_wake.gdshader")
+const HALF := 0.34  # halbe Breite des Bandes samt weichem Rand
 
 var s  # a_screen.gd
 var marks: Marks
-var _lines := {}
-var _sig := ""
+var _lines: Array[MeshInstance3D] = []
+var _shown: Array = []
 var _fog_busy := false
 var _travel := 0.0
 ## Ladung auf dem Weg nach Hause: [{player, island, goods, extra, t}]; t = Sekunden seit dem Abheben, -1 = an Bord.
@@ -165,35 +167,25 @@ func _free(at: Vector2) -> Vector2:
 # ---------------------------------------------------------------- Linien
 
 func _sync_lines() -> void:
-	var g: AGame = s.game
 	var busy: bool = s.extras.fog._blend < 1.0
-	if _fog_busy and not busy:
-		_sig = ""  # Nebel ist gewichen: Deckung der Linien neu bestimmen
-	_fog_busy = busy
-	var want := {}
-	for p in g.players.size():
-		for island in g.players[p].routes:
-			var r: Dictionary = g.players[p].routes[island]
-			if int(r.home_v) >= 0 and int(r.far_v) >= 0:
-				want["%d_%d_%d" % [p, r.home_v, r.far_v]] = [p, int(r.home_v), int(r.far_v)]
-	var sig := str(want.keys(), s.extras.fleet.lanes._key, s.extras.fleet.lanes._piers)
-	if sig != _sig:
-		_sig = sig
-		for key in _lines:
-			_lines[key].queue_free()
-		_lines = {}
-		for key in want:
-			var mesh: ArrayMesh = s.seamap._ribbon(s.extras.lanes.route(want[key][1], want[key][2]))
-			if mesh == null:
-				continue
+	var drawn: Array = s.extras.fleet.drawn
+	# Auch wenn der Nebel gewichen ist: Deckung der Linien neu bestimmen.
+	if not is_same(drawn, _shown) or (_fog_busy and not busy):
+		_shown = drawn
+		for node in _lines:
+			node.queue_free()
+		_lines.clear()
+		for way in drawn:
 			var node := MeshInstance3D.new()
-			node.mesh = mesh
+			node.mesh = _band(way.pts, way.beside[0], way.beside[1])
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.material_override = ShaderMaterial.new()
-			node.material_override.shader = ASeamap.SHADER
-			node.set_meta("player", want[key][0])
+			node.material_override.shader = WAKE
+			node.material_override.render_priority = -3  # unter Schiffen und Nebel
+			node.set_meta("player", way.player)
 			add_child(node)
-			_lines[key] = node
+			_lines.append(node)
+	_fog_busy = busy
 	var cam: Camera3D = s.view.camera()
 	if cam == null or not cam.is_inside_tree():
 		return
@@ -202,22 +194,58 @@ func _sync_lines() -> void:
 	var far: float = cam.global_position.distance_to(goal.target)
 	var unit: float = 2.0 * far * tan(deg_to_rad(cam.fov) * 0.5) / s.get_viewport().get_visible_rect().size.y
 	var me := viewer()
-	for key in _lines:
-		var p: int = _lines[key].get_meta("player")
+	for node in _lines:
+		var p: int = node.get_meta("player")
 		var mine := p == me
-		var m: ShaderMaterial = _lines[key].material_override
+		var m: ShaderMaterial = node.material_override
 		var c: Color = s.color_of(p)
-		c.a = 0.9 if mine else 0.6
-		m.render_priority = -3  # unter Schiffen und Nebel
-		m.set_shader_parameter("tint", c)
-		m.set_shader_parameter("dash", 0.0)
-		m.set_shader_parameter("radius", clampf((3.8 if mine else 1.2) * unit, 0.01, 0.14))
-		m.set_shader_parameter("rim", clampf((1.4 if mine else 0.4) * unit, 0.004, 0.05))
-		# Wie in der Seekarte laufen helle Striche über die eigenen Wege, hier in Richtung Heimat.
-		m.set_shader_parameter("period", 26.0 * unit)
-		m.set_shader_parameter("shine_tint", Color(c, 1.0).lerp(UITheme.WOOD if c.get_luminance() > 0.6 else UITheme.PARCHMENT, 0.65))
-		m.set_shader_parameter("shine", 1.0 if mine else 0.0)
+		# Dunkle Farben decken stärker und leuchten etwas, helle bleiben zart: So heben sich die Wellen von beiden ab.
+		c.a = lerpf(0.85, 0.4, smoothstep(0.3, 0.8, c.get_luminance()))
+		m.set_shader_parameter("tint", Color.from_hsv(c.h, c.s, minf(1.0, c.v * 1.2), c.a))
+		m.set_shader_parameter("strength", 1.0 if mine else 0.5)
+		m.set_shader_parameter("radius", clampf((5.0 if mine else 2.2) * unit, 0.02, 0.15))
+		m.set_shader_parameter("period", clampf(30.0 * unit, 0.2, 1.0))
+		m.set_shader_parameter("waves", 1.0 if mine else 0.0)
 		m.set_shader_parameter("travel", _travel)
+
+
+## Band entlang der Linie pts (von zu Hause aus). UV = Länge und Abstand zur Mitte, UV2.x = Abstand zur Mitte einer
+## früheren Linie (nächster Punkt other, Querrichtung across): Wo beide übereinander liegen, malt nur die frühere. Im Nebel durchsichtig.
+func _band(pts: PackedVector2Array, other: PackedVector2Array, across: PackedVector2Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var others := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var run := 0.0
+	var long := 0.0
+	for i in range(1, pts.size()):
+		long += pts[i].distance_to(pts[i - 1])
+	for i in pts.size():
+		if i > 0:
+			run += pts[i].distance_to(pts[i - 1])
+		var side := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized().orthogonal()
+		var clear := 1.0 - smoothstep(0.2, 0.6, s.extras.fog.density(pts[i]))
+		clear *= smoothstep(0.0, 0.12, run) * smoothstep(0.0, 0.12, long - run)
+		for e in [-HALF, HALF]:
+			var q: Vector2 = pts[i] + side * e
+			verts.append(Vector3(q.x, ASeamap.LINE_Y, q.y))
+			uvs.append(Vector2(run, e))
+			others.append(Vector2((q - other[i]).dot(across[i]) if other[i] != Vector2.INF else 9.0, 0.0))
+			cols.append(Color(1, 1, 1, clear))
+		if i > 0:
+			var n := i * 2
+			idx.append_array([n - 2, n - 1, n, n - 1, n + 1, n])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_TEX_UV2] = others
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 
 # ---------------------------------------------------------------- Schilder und Ladung

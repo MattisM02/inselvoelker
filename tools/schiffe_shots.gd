@@ -1,12 +1,14 @@
 extends Node
 ## Schiffe ansehen (braucht ein Fenster): eine ganze Runde mit Seewegen als Bilder oder Film, Leistung.
 ##   godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/schiffe_shots.tscn -- --out=entwuerfe/schiffe_1912
+##   --vier = vier eigene Seewege, --volk=0..3 = Volk des Menschen, --kurz = nur das erste Bild
 ##   --perf [--quality=low]  nur Bildrate messen (24 Schiffe)
 ##   --film                  Ablauf fürs Video: dazu Godot mit --write-movie datei.avi --fixed-fps 30 starten
 
 const Settings = preload("res://scripts/core/settings.gd")
 
 var _out := "entwuerfe/schiffe_1912"
+var _turned := 0  # welches Volk der Mensch spielt
 var _main: Node
 var _s
 var _g
@@ -17,6 +19,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
+		elif a.begins_with("--volk="):
+			_turned = int(a.trim_prefix("--volk="))
 	DirAccess.make_dir_recursive_absolute(_out)
 	_run.call_deferred()
 
@@ -33,10 +37,17 @@ func _run() -> void:
 	_main.settings.music = 0
 	var want := DisplayServer.window_get_size()
 	add_child(_main)
+	if want.y > 1300:  # so hoch wie der Bildschirm: ohne Titelleiste
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		want = Vector2i(2560, 1440)
+		DisplayServer.window_set_position(DisplayServer.screen_get_position())
 	DisplayServer.window_set_size(want)
 	await _wait(0.5)
 	var seats := []
-	for p in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+	var peoples := ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+	for k in _turned:
+		peoples.append(peoples.pop_front())
+	for p in peoples:
 		seats.append({"device": InputRouter.KEYBOARD if seats.is_empty() else -10, "people": p, "bot": not seats.is_empty(), "name": "", "level": "medium"})
 	_main._start_game(seats, {"mode": "archipel", "speed": "normal"})
 	while _main._game == null:
@@ -119,7 +130,9 @@ func _round(shots: bool) -> void:
 	print("FILM AB ", Engine.get_process_frames() / 30.0)
 	await _wait(1.5)
 	if shots:
-		await _shot("1_mein_zug")
+		await _shot("1_mein_zug_%d" % _turned if _turned > 0 else "1_mein_zug")
+		if "--kurz" in OS.get_cmdline_user_args():
+			return
 	_g.end_turn()
 	_s._advance()
 	await _wait(1.6)
