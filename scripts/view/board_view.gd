@@ -221,6 +221,7 @@ func build(game) -> void:
 	_board = game.board
 	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
 	_sails.clear()
+	_hex_props.clear()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -378,6 +379,8 @@ func _batch(root: Node3D, target: Node3D) -> void:
 			mm.set_instance_transform(k, _relative_transform(list[k], root))
 			list[k].visible = false
 			list[k].set_meta("batched", true)
+			# Für clear_props: wo das Stück im MultiMesh liegt.
+			list[k].set_meta("mm", [mm, k, mm.get_instance_transform(k)])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Batch"
 		mmi.multimesh = mm
@@ -1684,6 +1687,65 @@ const EASTER_EGG_REPLACES := "prop_holzstapel"
 const ARCHIPEL_SWAP := {"prop_windmuehle": "prop_garbe", "prop_brennofen": "prop_ziegelstapel"}
 
 
+## Archipel: Requisiten je Feld [Knoten, Lage, Größe, Platzbedarf] und die Gebäude, denen sie weichen.
+var _hex_props := {}
+var _prop_blockers := {}
+## Platzbedarf einer Requisite um ihren Standpunkt (Feld-Einheiten); große Felsmassive brauchen mehr.
+const PROP_ROOM := {ROCK_PEAK: 0.26, ROCK_PEAK_B: 0.26, "prop_tanne_gross": 0.12, "prop_laubbaum": 0.13, "prop_zaun_trog": 0.13}
+
+
+## Archipel: Requisiten des Felds hi, die einem Gebäude im Weg stehen oder es von der Kamera aus verdecken,
+## verschwinden; wird der Platz wieder frei, kommen sie zurück. spots = [[Lage im Feld (Vector2), Radius], ...].
+func clear_props(hi: int, spots: Array, instant := false) -> void:
+	_prop_blockers[hi] = spots
+	for e in _hex_props.get(hi, []):
+		if not is_instance_valid(e[0]):
+			continue
+		var p: Node3D = e[0]
+		var gone := _prop_blocked(e[1], float(e[3]), spots)
+		if gone == bool(p.get_meta("gone", false)):
+			continue
+		p.set_meta("gone", gone)
+		var from := 1.0 if gone else 0.0
+		var to := 0.0 if gone else 1.0
+		if instant or motion_reduced() or not is_inside_tree():
+			_prop_size(e, to)
+			continue
+		var tw := create_tween()
+		tw.tween_method(func(f: float): _prop_size(e, f), from, to, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## Größe einer Requisite von 0 (weg) bis 1 (voll): der Knoten selbst und seine Stücke im MultiMesh (_batch).
+func _prop_size(e: Array, f: float) -> void:
+	if not is_instance_valid(e[0]):
+		return
+	var p: Node3D = e[0]
+	p.scale = (e[2] as Vector3) * maxf(f, 0.001)
+	p.visible = f > 0.001
+	var parts: Array = p.find_children("*", "MeshInstance3D", true, false)
+	parts.append(p)
+	var pivot: Vector3 = _relative_transform(p, _static).origin
+	for mi in parts:
+		if not mi.has_meta("mm"):
+			continue
+		var d: Array = mi.get_meta("mm")
+		var t: Transform3D = d[2]
+		(d[0] as MultiMesh).set_instance_transform(int(d[1]), Transform3D(t.basis * maxf(f, 0.001), pivot + (t.origin - pivot) * f))
+
+
+## Steht die Requisite (Lage at, Platzbedarf room) auf einem Gebäude oder dicht davor (zur Kamera hin)?
+func _prop_blocked(at: Vector2, room: float, spots: Array) -> bool:
+	for sp in spots:
+		var c: Vector2 = sp[0]
+		var r: float = sp[1]
+		if at.distance_to(c) < r + room:
+			return true
+		# Davor: verdeckt das Gebäude aus der Blickrichtung des Spiels.
+		if absf(at.x - c.x) < r + room * 0.5 and at.y > c.y and at.y - c.y < r + room + 0.1:
+			return true
+	return false
+
+
 func _has_props(terrain: String) -> bool:
 	if not PROP_LAYOUT.has(terrain):
 		return false
@@ -1703,7 +1765,12 @@ const PROP_SHADOW := {"prop_tanne_gross": true, "prop_laubbaum": true, "prop_win
 func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 	if not _has_props(terrain):
 		return
-	for entry in PROP_LAYOUT[terrain]:
+	var layout: Array = PROP_LAYOUT[terrain]
+	if archipel_props and terrain == "mountains":
+		# Ein Gipfel am hinteren Rand bleibt immer stehen (fünfter Eintrag: weicht keinem Gebäude), damit auch ein
+		# voll bebautes Gebirge Gebirge bleibt. Er steht hinter allen Bauplätzen und verdeckt nichts.
+		layout = layout + [[ROCK_PEAK_B, Vector2(0.02, -0.68), 205, 0.62, true]]
+	for entry in layout:
 		var model: String = entry[0]
 		var yaw: float = entry[2]
 		if model == EASTER_EGG_REPLACES and i == _easter_egg_hex():
@@ -1729,6 +1796,15 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if model == "prop_windmuehle":
 			_add_sails(p)
 		tile.add_child(p)
+		if archipel_props and entry.size() < 5:
+			if not _hex_props.has(i):
+				_hex_props[i] = []
+			var room: float = float(PROP_ROOM.get(model, 0.09)) * (float(entry[3]) if entry.size() > 3 else 1.0)
+			_hex_props[i].append([p, at, p.scale, room])
+			if _prop_blocked(at, room, _prop_blockers.get(i, [])):
+				p.set_meta("gone", true)
+				p.scale *= 0.001
+				p.visible = false  # unsichtbar: kommt nicht ins MultiMesh
 		# Rauch aus Brennofen und Bauwagen-Ofenrohr.
 		if model == "prop_brennofen" or model == EASTER_EGG:
 			_add_smoke(tile, p.position + Vector3(0, 0.3 if model == EASTER_EGG else 0.42, 0))
