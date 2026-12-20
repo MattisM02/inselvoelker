@@ -19,8 +19,8 @@ const PIER_END := 0.92
 const PIER_HEAD := 0.43
 const PIER_W := 0.15
 const PIER_MID := 0.5
-const PIER_R := 0.7
-const BERTH := 1.24
+const PIER_R := 0.68
+const BERTH := 1.2
 ## Halbe Länge eines Schiffs mit etwas Luft.
 const TIP := 0.3
 ## Halber Abstand der Gegenspuren.

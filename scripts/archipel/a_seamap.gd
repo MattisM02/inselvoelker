@@ -556,22 +556,6 @@ func sail_route() -> int:
 	return -1
 
 
-func sails_on(island: int) -> int:
-	var routes: Dictionary = s.game.players[_me()].routes
-	return int(routes[island].get("sails", 0)) if routes.has(island) else 0
-
-
-## Seeweg, dessen Schiff das nächste Segel bekommt: der gewählte, sonst der erste, dem eines fehlt; -1 = keiner.
-func sail_route() -> int:
-	var islands: Array = s.game.players[_me()].routes.keys()
-	islands.sort()
-	islands.push_front(int(target(sel).get("island", -1)))
-	for island in islands:
-		if ["", "cloth"].has(s.game.sail_block(_me(), island)):
-			return island
-	return -1
-
-
 ## Zustand eines Knopfs: Kosten, ob er gerade geht, ob er schon benutzt ist und ob er eine Bauaktion braucht.
 func button_state(cmd: StringName) -> Dictionary:
 	var g: AGame = s.game
