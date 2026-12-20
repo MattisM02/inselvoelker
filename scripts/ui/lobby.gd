@@ -95,6 +95,11 @@ var _editors := {}
 var _cards: Array = []
 ## Ersetzt die Zeile der Brettgröße (Testmodus Archipel: dort gibt es nur eine Karte).
 var board_note := ""
+## Online: Der Gastgeber wählt in der Brett-Zeile auch den Modus (nach den Brettgrößen kommt „Archipel“).
+var mode_choice := false
+## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
+var archipel := false
+const ARCHIPEL_NOTE := "Archipel (Test): Heimatinseln, Seewege, Monument"
 ## Überschrift; online liegt an ihrer Stelle die Tafel mit dem Einladungscode (online_banner.gd).
 var title_label: Label
 var _board_label: Label
@@ -236,7 +241,7 @@ func net_state() -> Dictionary:
 		var bot: bool = st.get("bot", false)
 		seats.append({"i": int(st.idx), "l": bool(st.locked), "b": bot, "lv": str(st.get("level", "")),
 			"n": seat_name(i), "g": -1 if bot else (NET_DEVICE - int(st.device) if _is_net(int(st.device)) else 0)})
-	return {"seats": seats, "board": _board_idx, "speed": speed, "cancel": auto_cancelled}
+	return {"seats": seats, "board": _board_idx, "speed": speed, "cancel": auto_cancelled, "mode": "archipel" if archipel else ""}
 
 
 ## Gast: Stand der Lobby vom Host übernehmen. Ungültiges wird ausgelassen.
@@ -265,6 +270,7 @@ func net_apply(d: Dictionary) -> void:
 	_seats = seats
 	if d.get("board") is int and _board_valid(d.board):
 		_board_idx = d.board
+	archipel = str(d.get("mode", "")) == "archipel"
 	if Settings.speed_index(str(d.get("speed", speed))) >= 0:
 		speed = str(d.get("speed", speed))
 	auto_cancelled = bool(d.get("cancel", false))
@@ -313,7 +319,10 @@ func _net_seat_mine() -> int:
 
 
 func get_options() -> Dictionary:
-	return {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0], "speed": speed}
+	var out := {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0], "speed": speed}
+	if archipel:
+		out["mode"] = "archipel"
+	return out
 
 
 ## Plan aus „Neues Spiel“: players Menschen auf controllers Geräte verteilen (die ersten Geräte bekommen die
@@ -931,11 +940,32 @@ func _first_valid_board() -> int:
 func _cycle_board(step: int) -> void:
 	var n := BOARD_SIZES.size()
 	var idx := _board_idx
+	if mode_choice:
+		# Reihenfolge: die Brettgrößen des klassischen Spiels, danach Archipel.
+		if archipel:
+			archipel = false
+			idx = -1 if step > 0 else n
+		else:
+			var last := true
+			var probe := idx
+			for k in n:
+				probe += step
+				if probe < 0 or probe >= n:
+					break
+				if _board_valid(probe):
+					last = false
+					break
+			if last:
+				archipel = true
+				net_changed.emit()
+				return
 	for k in n:
 		idx = posmod(idx + step, n)
 		if _board_valid(idx):
 			_board_idx = idx
-			return
+			break
+	if mode_choice:
+		net_changed.emit()
 
 
 ## Hat oder sieht ein anderer Platz dieses Volk an (egal ob bereit)?
@@ -1425,6 +1455,10 @@ func _footer_kind() -> String:
 func _board_text() -> String:
 	if board_note != "":
 		return board_note
+	if archipel:
+		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
+			return "%s  ·  %s" % [tr(ARCHIPEL_NOTE), tr("Spieler 1: %s %s Modus, %s %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U, UITheme.ARROW_D]]
+		return ARCHIPEL_NOTE
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():

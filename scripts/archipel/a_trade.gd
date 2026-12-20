@@ -24,6 +24,12 @@ var _last := {}
 var _queue: Array = []
 var _offer := {}
 var _refusals := {}
+## Online (Handelstisch des Hosts, a_net_desk.gd): Nummer des eigenen Angebots, auf dessen Ausgang das Fenster
+## wartet; wen das Wartefenster gerade zeigt; welches Angebot die Tafel hier zeigt und wohin es danach zurückgeht.
+var _net_n := -1
+var _net_asked := -2
+var _net_shown: Array = []
+var _net_back := ""
 
 
 func _init(screen) -> void:
@@ -148,6 +154,16 @@ func _on_banked(to: int, give: int, get_good: int) -> void:
 func _on_offered(to: Array, give: Array, want: Array) -> void:
 	_state = panel.state()
 	_last[s.game.current] = _state.last
+	if s.net != null:
+		# Online fragt der Host reihum; net_sync zeigt, wer überlegt und was herauskam.
+		if s.net.desk_call(s.game.current, "trade_offer", [to, give, want]):
+			_net_n = int(s.net.desk_state().get("n", 0))
+			_net_asked = -2
+			net_sync()
+		else:
+			Audio.play("not_allowed", -8.0)
+			_show()
+		return
 	_offer = {"give": give, "want": want}
 	_queue = to.duplicate()
 	var players: Array = s.game.players
@@ -157,6 +173,14 @@ func _on_offered(to: Array, give: Array, want: Array) -> void:
 
 func _on_counter(to: int, give: Array, want: Array) -> void:
 	_queue = []
+	if s.net != null:
+		if s.net.desk_call(s.game.current, "trade_counter", [to, give, want]):
+			_state = {}
+			s._refresh()
+			close()
+		else:
+			Audio.play("not_allowed", -8.0)
+		return
 	_trade(to, give, want)
 
 
@@ -192,6 +216,11 @@ func _bot_answer(to: int) -> void:
 
 ## Antwort des gefragten Menschen (Angebotstafel).
 func answer(yes: bool) -> void:
+	if s.net != null:
+		if not s.net.desk_call(asked, "trade_answer", [yes]):
+			Audio.play("not_allowed", -8.0)
+		net_sync()
+		return
 	var to := asked
 	asked = -1
 	s.hud.hide_offer()
@@ -216,3 +245,57 @@ func _trade(to: int, give: Array, want: Array) -> void:
 	_state = {}
 	s._refresh()
 	close()
+
+
+# ---------------------------------------------------------------- Online
+
+## Zieht das eigene Angebot zurück, solange noch jemand überlegt.
+func net_cancel() -> void:
+	s.net.desk_call(s.game.current, "trade_cancel", [])
+	net_sync()
+
+
+## Gleicht Fenster und Angebotstafel mit dem Handelstisch des Hosts ab (nach jeder Änderung des Zustands).
+func net_sync() -> void:
+	if s.net == null or s.game == null:
+		return
+	var d: Dictionary = s.net.desk_state()
+	if d.is_empty():
+		return
+	var from := int(d.get("from", -1))
+	var who := int(d.get("asked", -1))
+	var n := int(d.get("n", 0))
+	if from >= 0 and who >= 0 and from < s.seats.size() and who < s.seats.size() and s._is_local(who):
+		# Ein Mensch an diesem Gerät ist gefragt: dieselbe Angebotstafel wie am Tisch.
+		if _net_shown != [n, who] and s.mode in ["net", "trade_wait", "trade"]:
+			_net_shown = [n, who]
+			_net_back = "net" if s.mode == "net" else "trade_wait"
+			asked = who
+			_offer = {"give": d.get("give", []), "want": d.get("want", [])}
+			s.mode = "offer"
+			s.hud.show_offer(s.vm.players[from], s.vm.players[who], s.game.players[who].stock, _offer.give, _offer.want, true, s._kind())
+		return
+	if s.mode == "offer" and not _net_shown.is_empty():
+		# Beantwortet, zurückgezogen oder verfallen: Tafel weg, zurück zu dem, was vorher war.
+		_net_shown = []
+		asked = -1
+		s.hud.hide_offer()
+		s.mode = _net_back
+		if s.mode == "net":
+			s._advance()
+	if _net_n != n or not (s.mode == "trade_wait" or s.mode == "trade"):
+		return
+	if from >= 0:
+		if who != _net_asked:
+			_net_asked = who
+			_show(who)
+		return
+	_net_n = -1
+	if str(d.get("done", "")) == "trade":
+		_state = {}
+		s._refresh()
+		close()
+	else:
+		Audio.play("trade_no", -4.0)
+		_state["answers"] = (d.get("answers", {}) as Dictionary).duplicate(true)
+		_show()

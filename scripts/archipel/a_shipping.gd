@@ -51,12 +51,12 @@ func _init(screen) -> void:
 	marks.ship_view = self
 
 
-## Wessen Seewege „eigene“ sind: der Mensch am Zug, sonst der einzige bzw. erste Mensch am Tisch.
+## Wessen Seewege „eigene“ sind: der Mensch am Zug, sonst der einzige bzw. erste Mensch an diesem Gerät.
 func viewer() -> int:
-	if not s.is_bot(s.game.current):
+	if s._is_local(s.game.current):
 		return s.game.current
 	for p in s.seats.size():
-		if not s.is_bot(p):
+		if s._is_local(p):
 			return p
 	return s.game.current
 

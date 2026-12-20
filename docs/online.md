@@ -25,7 +25,9 @@ Mattis (19.12.2026): „Baue es so, dass Spieler nichts einstellen müssen und s
 
 Kein Antwort-Code, kein Router, keine Adresse, kein Konto. Derselbe Code gilt im eigenen WLAN und über das Internet.
 
-Nur der klassische Modus. **Archipel online ist der nächste Schritt danach** und noch nicht gebaut.
+Beide Spiele gehen online: Der Gastgeber wählt in der Lobby mit ◀ ▶ das Brett und – nach den Brettgrößen –
+den Modus **Archipel**. Die Gäste sehen die Wahl sofort. Wie das Archipel über die Leitung läuft, steht im
+Abschnitt „Archipel online“.
 
 ## Grundsatz: Der Host entscheidet alles
 
@@ -196,16 +198,47 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
 
 ## Offene Punkte
 
-- **Archipel online** ist der nächste Schritt (eigener Bildschirm, eigene Regeln).
+- Archipel online speichert nicht (kein Fortsetzen einer Online-Partie, der Spielstand vom Tisch bleibt unberührt).
 - Ein gespeicherter Online-Spielstand lässt sich noch nicht wieder online fortsetzen (nur an einem Gerät).
 - Ein Rechner eines Gastes stellt einen Spieler.
 - Über das Internet ist nur der Ablauf mit nachgebauten Routern getestet und ein Echtlauf mit den
   öffentlichen Diensten an **einem** Anschluss; ein Test zwischen zwei verschiedenen Anschlüssen steht aus.
 - Es gibt keinen Server, der Daten weiterleitet: Bei den oben genannten strengen Anschlüssen klappt es nicht.
 - Der Treffpunkt hängt an einem fremden, kostenlosen Dienst (siehe Empfehlung oben).
-- Archipel online: Finden und Verbinden (`OnlineSession`, kurzer Code) hängen nicht am Spielmodus und
-  lassen sich dafür unverändert benutzen.
 - Der äußere DTLS-Schlüssel ist fest im Spiel; die Echtheit kommt aus dem Einladungscode (siehe Sicherheit).
+
+## Archipel online
+
+Mattis 20.12.2026: Das Archipel soll auch online gehen, im selben Umfang wie das klassische Spiel. Finden,
+Verbinden, Lobby, Wiederverbinden und die Sicherheit der Leitung sind dieselben; neu ist nur, was über die
+Leitung geht. Weil sich die Archipel-Regeln oft ändern, ist **keine Regel einzeln verdrahtet**:
+
+- **Aktionen allgemein** (`scripts/net/net_archipel.gd`): Eine Methode des Regelkerns `AGame` ist genau dann
+  eine Aktion für die Leitung, wenn es zu ihr eine Prüfung `can_<name>` oder einen Hinderungsgrund `<name>_block` gibt – dazu eine kurze feste Liste
+  (würfeln, Sturm versetzen, Zug beenden, Schiff zuweisen, Herstellung zurücknehmen). Eine neue Regel mit
+  `can_…` geht damit von selbst online. Der Host prüft jeden Wunsch, bevor der Kern ihn sieht: Name bekannt,
+  Zahl und Art der Angaben, jeder Zahlenwert im Bereich seiner Angabe (Platz, Ecke, Kante, Feld, Ware …),
+  der Absender ist am Zug und nennt sich selbst. Ein Beleg (für „Herstellung zurücknehmen“) gilt nur, wenn
+  der Host genau diesen Beleg in diesem Zug selbst ausgestellt hat. Danach entscheidet der Regelkern.
+  Der direkte Tausch `player_trade`, gezinkte Würfel und alles ohne `can_…` sind von außen nicht erreichbar.
+- **Zustand allgemein:** Nach jedem Schritt geht der ganze sichtbare Stand hinaus – alle Felder des
+  Regelkerns außer Karte, Zufall, Seed und Regeltabellen, gepackt etwa 1,5–3 KB. Neue Felder gehen von selbst mit.
+- **Nebel:** Der Gast bekommt nie den Seed und baut seine Karte aus der öffentlichen Vorlage (Lage der Inseln).
+  Gelände und Zahl eines Feldes kommen erst, wenn es aufgedeckt ist; der Handelshafen erst, wenn er entdeckt
+  ist. Vorräte und Bauten sind im Archipel für alle offen, wie am Tisch.
+- **Der Gast** hat einen Spiegel des Regelkerns: dieselben Abfragen (was darf ich bauen, was kostet es), aber
+  jede Aktion fragt den Host und wartet kurz auf dessen Antwort. So läuft der ganze Archipel-Bildschirm
+  (Werkbank, Seekarte, Sturm, „Seit deinem Zug“, Siegtafel, Spielgeschwindigkeit) unverändert auch beim Gast.
+- **Handel zwischen Spielern** läuft über einen Handelstisch am Host (`scripts/archipel/a_net_desk.gd`):
+  Angebot, Antwort, Gegenangebot und Rückzug sind eigene Wünsche. Der Tisch fragt die Mitspieler der Reihe
+  nach, Computer antworten selbst, ein Gegenangebot lässt sich nur annehmen, wenn es wirklich so gemacht wurde.
+- **Abbruch:** Fällt ein Gast aus, spielt am Host der Computer für seinen Platz; kommt er zurück, bekommt er
+  den Stand, „Seit deinem Zug“ und seine Zahlen für die Siegtafel neu und spielt selbst weiter.
+- Mehrere Spieler am Gerät des Gastgebers gehen wie im klassischen Spiel; ein Gast stellt einen Spieler.
+
+Tests: `tests/archipel_net_test.gd` (Leitung: Aktionen, Zustand, Nebel, falsche Eingaben, Handelstisch, ganze
+Partie, Wiederverbinden) und `tests/archipel_online_test.tscn` (zwei echte Instanzen des Spiels mit Lobby,
+Handel in beide Richtungen, Abbruch mitten im Zug und Siegtafel auf beiden Seiten).
 
 ## Der Einladungscode
 

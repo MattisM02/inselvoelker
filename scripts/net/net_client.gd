@@ -10,6 +10,7 @@ const NetProto = preload("res://scripts/net/net_proto.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
+const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 
 ## In der Lobby angekommen (auch nach dem Wiederverbinden).
 signal joined
@@ -32,9 +33,18 @@ signal note(text: String, data: Dictionary)
 signal applied(msg: Dictionary)
 
 const BALANCE := "res://data/balance.json"
+## So lange wartet call_sync auf die Antwort des Hosts.
+const SYNC_MS := 3000
 
 var link := NetLink.new()
-var game: NetGame = null
+## Spiegel der Partie: NetGame (klassisch) oder der Archipel-Spiegel (NetArchipel.mirror_script).
+var game = null
+## "classic" oder "archipel".
+var kind := "classic"
+## Archipel: Alles abfragen, was zur Verbindung gehört (OnlineSession.poll); call_sync wartet damit auf die Antwort.
+var pump := Callable()
+## Grund, aus dem der letzte call_sync scheiterte.
+var sync_error := ""
 var seat := -1
 var gid := -1
 var token := ""
@@ -52,6 +62,9 @@ var _code := {}
 var _open := {}
 var _next_id := 1
 var _up := false
+var _sync_id := -1
+var _sync_ret = null
+var _sync_done := false
 
 
 func _init() -> void:
@@ -120,10 +133,45 @@ func request(a: String, args: Array) -> int:
 		return -1
 	var id := _next_id
 	_next_id += 1
-	if not link.send(0, {"t": "act", "id": id, "a": a, "args": args}):
+	if not link.send(0, {"t": "do" if kind == "archipel" else "act", "id": id, "a": a, "args": args}):
 		return -1
 	_open[id] = Time.get_ticks_msec()
 	return id
+
+
+## Archipel: Wunsch schicken und die Antwort des Hosts abwarten (höchstens SYNC_MS). Liefert die Rückgabe des
+## Regelkerns am Host (true oder ein Beleg) oder null, wenn der Host ablehnt oder nicht antwortet (sync_error).
+## Alles, was bis dahin vom Host kommt, wird sofort angewandt: Danach ist der Spiegel auf dem Stand der Antwort.
+func call_sync(a: String, args: Array):
+	sync_error = NetArchipel.NO_REPLY
+	if _sync_id >= 0 or game == null:
+		return null
+	_drain()
+	var id := request(a, args)
+	if id < 0:
+		return null
+	_sync_id = id
+	_sync_ret = null
+	_sync_done = false
+	var until := Time.get_ticks_msec() + SYNC_MS
+	while not _sync_done and _up and Time.get_ticks_msec() < until:
+		if pump.is_valid():
+			pump.call()
+		else:
+			link.poll()
+		if not _sync_done:
+			OS.delay_usec(300)
+	_sync_id = -1
+	_open.erase(id)
+	return _sync_ret if _sync_done else null
+
+
+## Wartende Schritte des Hosts sofort anwenden.
+func _drain() -> void:
+	while game != null and not inbox.is_empty():
+		var item: Dictionary = inbox.pop_front()
+		if str(item.get("t", "")) == "ev" and not apply_batch(item):
+			return
 
 
 ## Wartet noch ein eigener Wunsch auf die Antwort des Hosts?
@@ -177,7 +225,14 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 				_fatal("Ungültige Nachricht vom Host.")
 				return
 			inbox.append(msg)
-			if auto_apply:
+			if _sync_id >= 0:
+				# call_sync wartet: alles sofort anwenden; die Antwort auf den eigenen Wunsch beendet das Warten.
+				_drain()
+				if msg.get("re") is int and msg.re == _sync_id:
+					sync_error = ""
+					_sync_ret = msg.get("ret", true)
+					_sync_done = true
+			elif auto_apply:
 				while not inbox.is_empty():
 					if not apply_batch(inbox.pop_front()):
 						return
@@ -195,6 +250,9 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 		"rej":
 			if msg.get("id") is int:
 				_open.erase(msg.id)
+				if msg.id == _sync_id:
+					sync_error = str(msg.get("err", ""))
+					_sync_done = true
 			rejected.emit(int(msg.get("id", -1)) if msg.get("id") is int else -1, str(msg.get("err", "")))
 		"end":
 			game = null
@@ -227,6 +285,15 @@ func apply_batch(msg: Dictionary) -> bool:
 		return false
 	if msg.get("re") is int:
 		_open.erase(msg.re)
+	if kind == "archipel":
+		# Ein Zustand je Schritt: erst der neue Stand, dann die Ereignisse (Anzeige und Ton lesen ihn).
+		if not game.apply_state(msg.st[msg.fin]):
+			_fatal("Ungültiger Spielzustand vom Host.")
+			return false
+		for e in msg.ev:
+			game.emit_event(e[0], e[1])
+		applied.emit(msg)
+		return true
 	for e in msg.ev:
 		if not game.apply_state(msg.st[e[2]]):
 			_fatal("Ungültiger Spielzustand vom Host.")
@@ -245,6 +312,21 @@ func _init_game(msg: Dictionary) -> String:
 	var inf = msg.get("info")
 	if not st is Dictionary or not inf is Dictionary or not msg.get("seat") is int:
 		return "Ungültige Nachricht vom Host."
+	if str(st.get("mode", "")) == "archipel":
+		var made: Array = NetArchipel.mirror_from(st)
+		if made[0] == null:
+			return str(made[1])
+		var count: int = made[0].players.size()
+		if not inf.get("seats") is Array or inf.seats.size() != count or msg.seat < -1 or msg.seat >= count:
+			return "Ungültige Nachricht vom Host."
+		kind = "archipel"
+		game = made[0]
+		game.rpc = call_sync
+		seat = msg.seat
+		info = inf
+		recap = msg.recap if msg.get("recap") is Dictionary else {}
+		return ""
+	kind = "classic"
 	var opts = inf.get("options", {})
 	var seats = inf.get("seats", [])
 	if not opts is Dictionary or not seats is Array or not st.get("players") is Array or not st.get("board") is Dictionary:

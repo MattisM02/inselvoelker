@@ -116,6 +116,16 @@ static func check_client(msg: Dictionary) -> String:
 			if not msg.get("a") is String or not msg.get("args") is Array:
 				return "Aktion fehlt"
 			return check_action(msg.a, msg.args)
+		"do":
+			# Archipel: Die Aktionen kennt der Regelkern (NetArchipel prüft Name und Angaben); hier nur die Form.
+			if not _is_int(msg.get("id"), 0, 1 << 30):
+				return "Nummer fehlt"
+			var a = msg.get("a")
+			if not a is String or a.length() < 1 or a.length() > 40 or not a.is_valid_ascii_identifier():
+				return "Aktion fehlt"
+			if not msg.get("args") is Array or msg.args.size() > 8:
+				return "Aktion fehlt"
+			return ""
 		"ping":
 			return "" if _is_int(msg.get("n", 0), 0, 1 << 30) else "Ping ungültig"
 		"bye":

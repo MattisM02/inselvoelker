@@ -44,6 +44,10 @@ var apply_fn := Callable()
 var recap_fn := Callable()
 ## Wunsch, den der Bildschirm selbst ausführt (Würfeln): Die Antwort geht mit der nächsten Änderung hinaus.
 var _re_next := {}
+## Archipel: allgemeine Übertragung (NetArchipel) statt NetRules/NetView; null = klassisches Spiel.
+var kit = null
+## Rückgabe des Regelkerns zum Wunsch eines Gastes (Archipel), geht mit der Antwort hinaus.
+var _ret := {}
 var max_guests := MAX_GUESTS
 var _gid_of_peer := {}
 var _next_gid := 1
@@ -139,7 +143,7 @@ func _on_received(peer: int, msg: Dictionary) -> void:
 			var gid: int = _gid_of_peer.get(peer, -1)
 			if gid >= 0 and state == "lobby":
 				guest_lobby.emit(gid, str(msg.cmd), int(msg.get("v", 0)))
-		"act":
+		"act", "do":
 			var gid: int = _gid_of_peer.get(peer, -1)
 			if gid < 0 or state != "game" or game == null:
 				link.send(peer, {"t": "rej", "id": int(msg.id), "err": "Es läuft keine Partie."})
@@ -244,6 +248,8 @@ func _detach_game() -> void:
 
 
 func _snap() -> Dictionary:
+	if kit != null:
+		return kit.snap()
 	var d: Dictionary = game.snapshot()
 	d["undo"] = game.undo_kind()
 	return d
@@ -252,6 +258,8 @@ func _snap() -> Dictionary:
 ## Prüfsumme, an der eine Änderung erkannt wird. Die schon gezogenen Augen (pending_dice) zählen nicht:
 ## Sie gehen als eigene Nachricht hinaus (send_dice), und das Ergebnis folgt mit dem Wurf.
 func _change_hash(snap: Dictionary) -> int:
+	if kit != null:
+		return kit.change_hash(snap)
 	var d := snap.duplicate(false)
 	d.erase("pending_dice")
 	d.erase("rng_state")
@@ -260,14 +268,16 @@ func _change_hash(snap: Dictionary) -> int:
 
 func _send_init(gid: int) -> void:
 	var seat := int(guests[gid].seat)
-	var full: Dictionary = NetView.full_for(game, seat, open_res)
-	full["undo"] = game.undo_kind()
+	var full: Dictionary = kit.full_for(seat, open_res) if kit != null else NetView.full_for(game, seat, open_res)
+	if kit == null:
+		full["undo"] = game.undo_kind()
 	_send(gid, {"t": "init", "seat": seat, "info": info, "state": full, "n": _n, "open_res": open_res,
 		"recap": recap_fn.call(seat) if recap_fn.is_valid() and seat >= 0 else {}})
 
 
 func _on_event(kind: String, data: Dictionary) -> void:
-	_events.append([kind, data.duplicate(true), _snap()])
+	# Archipel: ein Zustand je Schritt (der Endstand), nicht einer je Ereignis.
+	_events.append([kind, data.duplicate(true), null if kit != null else _snap()])
 
 
 ## Würfel fliegen: Augen an alle Gäste (die Animation läuft überall, gewertet wird bei der Landung am Host).
@@ -300,13 +310,17 @@ func flush(re_gid := -1, re_id := -1) -> void:
 		var index := {}
 		var evs: Array = []
 		for e in _events:
-			evs.append([e[0], NetView.event_for(e[0], e[1], seat, open_res), _state_index(e[2], seat, states, index)])
+			var ed: Dictionary = kit.event_for(e[0], e[1], seat, open_res) if kit != null else NetView.event_for(e[0], e[1], seat, open_res)
+			evs.append([e[0], ed, _state_index(e[2] if e[2] != null else fin, seat, states, index)])
 		var msg := {"t": "ev", "n": _n, "ev": evs, "fin": _state_index(fin, seat, states, index), "st": states}
 		if gid == re_gid:
 			msg["re"] = re_id
+			if _ret.has(gid):
+				msg["ret"] = _ret[gid]
 		elif _re_next.has(gid):
 			msg["re"] = int(_re_next[gid])
 		_re_next.erase(gid)
+		_ret.erase(gid)
 		_send(gid, msg)
 	_events.clear()
 
@@ -316,7 +330,7 @@ func _state_index(snap: Dictionary, seat: int, states: Array, index: Dictionary)
 	var h := snap.hash()
 	if not index.has(h):
 		index[h] = states.size()
-		states.append(NetView.state_for(snap, seat, open_res))
+		states.append(kit.state_for(snap, seat, open_res) if kit != null else NetView.state_for(snap, seat, open_res))
 	return index[h]
 
 
@@ -339,7 +353,7 @@ func _process_queue() -> void:
 			continue
 		var seat := int(guests[gid].seat)
 		var verdict: int = gate.call(seat, str(q.a)) if gate.is_valid() else Gate.APPLY
-		if verdict == Gate.HOLD and NetRules.may(game, seat, str(q.a)) != "":
+		if verdict == Gate.HOLD and (kit.may(seat, str(q.a)) if kit != null else NetRules.may(game, seat, str(q.a))) != "":
 			verdict = Gate.APPLY  # ohnehin nicht erlaubt: gleich ablehnen statt warten
 		match verdict:
 			Gate.HOLD:
@@ -354,8 +368,16 @@ func _process_queue() -> void:
 				_re_next[gid] = int(q.id)
 			_:
 				flush()
-				var r: Dictionary = apply_fn.call(seat, str(q.a), q.args) if apply_fn.is_valid() else NetRules.apply(game, seat, str(q.a), q.args)
+				var r: Dictionary
+				if apply_fn.is_valid():
+					r = apply_fn.call(seat, str(q.a), q.args)
+				elif kit != null:
+					r = kit.apply(seat, str(q.a), q.args)
+				else:
+					r = NetRules.apply(game, seat, str(q.a), q.args)
 				if r.ok:
+					if r.has("ret"):
+						_ret[gid] = r.ret
 					var evs: Array = _events.map(func(e): return [e[0], e[1]])
 					flush(gid, int(q.id))
 					remote_action.emit(seat, str(q.a), evs)

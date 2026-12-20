@@ -1119,6 +1119,9 @@ Create,Create
 Ansicht,View
 Select,Select
 Stickdruck,Stick press
+"Spieler 1: %s %s Modus, %s %s Tempo","Player 1: %s %s mode, %s %s speed"
+Verbindung unterbrochen – verbinde neu …,Connection lost – reconnecting …
+Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
 Abreißen (halten),Demolish (hold)

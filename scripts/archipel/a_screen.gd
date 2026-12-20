@@ -29,6 +29,7 @@ const ALog = preload("res://scripts/archipel/a_log.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
+const ANet = preload("res://scripts/archipel/a_net.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Fx = preload("res://scripts/view/fx.gd")
@@ -82,6 +83,10 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
+## Online (a_net.gd): net_host setzt main.gd vor start(); der Gast startet mit start_net(). net = null: Partie am Tisch.
+var net_host = null
+var net_client = null
+var net: ANet = null
 ## "arrive", "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
@@ -171,6 +176,18 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		return
 	_bot_seed = sd + 1
 	bot = ABot.new(_bot_seed)
+	if net_host != null:
+		net = ANet.new(self, net_host, null)
+	_begin()
+
+
+## Online als Gast: Die Partie ist der Spiegel des Hosts (client.game); fremde Plätze tragen "net".
+func start_net(seat_list: Array, opts: Dictionary, client) -> void:
+	seats = seat_list
+	options = opts
+	net_client = client
+	game = client.game
+	net = ANet.new(self, null, client)
 	_begin()
 
 
@@ -196,6 +213,8 @@ func start_loaded(doc: Dictionary, device: int) -> void:
 func save_now() -> String:
 	if game == null or game.phase == AGame.Phase.GAME_OVER:
 		return "Partie ist beendet"
+	if net != null:
+		return "Online-Partien werden nicht gespeichert"
 	return ASave.write(game.to_dict(), seats, options, _bot_seed)
 
 
@@ -207,7 +226,7 @@ func _begin() -> void:
 	vm = AViewModel.new()
 	vm.setup(game)
 	for p in seats.size():
-		vm.players[p].player_name = PlayerState.BOT_NAME if is_bot(p) else str(seats[p].get("name", ""))
+		vm.players[p].player_name = PlayerState.BOT_NAME if bool(seats[p].get("bot", false)) else str(seats[p].get("name", ""))
 	view = BoardView.new()
 	view.fit_margins = [AHud.LEFT_UI, 56, 12, 150]
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
@@ -256,15 +275,18 @@ func _begin() -> void:
 	_stats.gained.fill(0)
 	hud.base.add_log(tr("Zug %d: %s") % [game.turn, player_name(game.current)], game.current, game.turn, "turn")
 	for p in seats.size():
-		if not is_bot(p):
+		# Online merkt der Host für jeden Menschen mit (er schickt es beim Wiederverbinden), der Gast nur für sich.
+		if not is_bot(p) and (net_client == null or _is_local(p)):
 			_since[p] = ARecap.new()
 			_since[p].at_sea = hud.base.at_sea
 			_since[p].begin(game, p)
+	if net_client != null:
+		_restore_recap(net_client.recap)
 	builder = ABuild.new(self)
 	bar = AActionBar.new()
 	hud.add_under_bar(bar)
 	for p in seats.size():
-		if not is_bot(p):
+		if _is_local(p):
 			AActionBar.warm_up(str(seats[p].people))
 	workbench = AWorkbench.new()
 	workbench.reduce_motion = bool(settings.get("reduce_motion", false))
@@ -275,7 +297,7 @@ func _begin() -> void:
 	hud.add_child(explain)
 	trade = ATrade.new(self)
 	hud.reduced = bool(settings.get("reduce_motion", false))
-	game.event.connect(_on_event)
+	game.event.connect(_on_game_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
 	InputRouter.any_button.connect(_on_any_button)
@@ -299,6 +321,10 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	ControllerType.on_board = false
 	ControllerType.split_start = false
+	if net != null:
+		net.close()
+	if game != null and game.event.is_connected(_on_game_event):
+		game.event.disconnect(_on_game_event)
 	for pair in [[InputRouter.any_button, _on_any_button], [InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home]]:
 		if pair[0].is_connected(pair[1]):
@@ -307,8 +333,19 @@ func _exit_tree() -> void:
 
 # ---------------------------------------------------------------- Hilfen
 
+## Spielt den Platz ein Computer? Auch für einen Gast, der gerade getrennt ist ("away", nur am Host).
 func is_bot(p: int) -> bool:
-	return p >= 0 and p < seats.size() and bool(seats[p].get("bot", false))
+	return p >= 0 and p < seats.size() and (bool(seats[p].get("bot", false)) or bool(seats[p].get("away", false)))
+
+
+## Sitzt an diesem Gerät ein Mensch auf Platz p? (Online: nicht die Plätze an anderen Geräten.)
+func _is_local(p: int) -> bool:
+	return p >= 0 and p < seats.size() and not is_bot(p) and not bool(seats[p].get("net", false))
+
+
+## Spielt den Platz jemand anderes als ein Mensch an diesem Gerät (Computer oder Mitspieler online)?
+func _is_other(p: int) -> bool:
+	return not _is_local(p)
 
 
 func instant() -> bool:
@@ -332,19 +369,19 @@ func _acting() -> int:
 func _owns(device: int) -> bool:
 	var p := _acting()
 	if mode == "over":
-		for s in seats:
-			if not bool(s.get("bot", false)) and int(s.device) == device:
+		for i in seats.size():
+			if _is_local(i) and int(seats[i].device) == device:
 				return true
 		return false
-	return not is_bot(p) and int(seats[p].device) == device
+	return _is_local(p) and int(seats[p].device) == device
 
 
 func _kind() -> String:
 	var p := _acting()
-	if is_bot(p):
-		for s in seats:
-			if not bool(s.get("bot", false)):
-				return InputRouter.device_kind(int(s.device))
+	if _is_other(p):
+		for i in seats.size():
+			if _is_local(i):
+				return InputRouter.device_kind(int(seats[i].device))
 		return "keyboard"
 	return InputRouter.device_kind(int(seats[p].device))
 
@@ -395,6 +432,10 @@ func _advance() -> void:
 	bar.close()
 	hud.hide_window()
 	_leave_field()
+	if net != null and game.phase != AGame.Phase.GAME_OVER and net.watching(game.current):
+		# Online: Ein Mitspieler an einem anderen Gerät ist dran.
+		net.watch()
+		return
 	match game.phase:
 		AGame.Phase.GAME_OVER:
 			_show_over()
@@ -448,7 +489,7 @@ func _start_roll() -> void:
 	_bar_last = ""
 	_turn_camera()
 	# Zu Beginn jedes Zugs von selbst speichern.
-	if ASave.enabled() and not bool(options.get("test", false)):
+	if net == null and ASave.enabled() and not bool(options.get("test", false)):
 		save_now()
 	# Zugwechsel wie im klassischen Spiel: Computer mit kurzem Farbband und leisem Klacken, Menschen mit Glocke.
 	# Sitzen mehrere Menschen am Tisch, wartet das Abdeckbild auf A des Spielers, der dran ist.
@@ -489,7 +530,7 @@ func _since_done() -> void:
 
 
 func _humans() -> int:
-	return seats.filter(func(s): return not bool(s.get("bot", false))).size()
+	return range(seats.size()).filter(_is_local).size()
 
 
 ## Abdeckbild „… ist am Zug“ (Übergabe zwischen Menschen), bis der Spieler A drückt.
@@ -537,10 +578,14 @@ func _ask_roll() -> void:
 func _throw() -> void:
 	if mode != "roll":
 		return
+	if net_client != null and not net.roll():
+		# Online als Gast würfelt der Host; ohne Antwort bleibt die Aufforderung stehen.
+		Audio.play("not_allowed", -8.0)
+		return
 	mode = "dice"
 	hud.base.hide_dice_call()
 	hud.set_info("")
-	_throwing = [game.rng.randi_range(1, 6), game.rng.randi_range(1, 6)]
+	_throwing = game.dice.duplicate() if net_client != null else [game.rng.randi_range(1, 6), game.rng.randi_range(1, 6)]
 	if instant():
 		_land()
 		return
@@ -553,7 +598,11 @@ func _land() -> void:
 		return
 	mode = "yield"
 	shipping.settle(game.current)
-	game.roll_with(_throwing[0], _throwing[1])
+	if net != null and (net_client != null or net.holding()):
+		# Online: Der Wurf ist am Host schon gewertet; jetzt erscheint, was er gebracht hat.
+		net.release()
+	else:
+		game.roll_with(_throwing[0], _throwing[1])
 	hud.refresh()
 	if game.phase == AGame.Phase.STORM:
 		_advance()
@@ -1009,6 +1058,8 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if net != null and game != null and hud != null:
+		net.tick()
 	if hud != null and game != null and not is_paused():
 		hud.tick_gains(delta, float(game.cfg.get("display", {}).get("read_fade", 0.3)))
 	if explain != null:
@@ -1058,6 +1109,12 @@ func port_text() -> String:
 
 # ---------------------------------------------------------------- Ereignisse des Regelkerns
 
+## Ereignis des Regelkerns; online wartet es, solange ein Wurf noch fliegt (a_net.gd).
+func _on_game_event(kind: String, d: Dictionary) -> void:
+	if net == null or not net.hold(kind, d):
+		_on_event(kind, d)
+
+
 func _on_event(kind: String, d: Dictionary) -> void:
 	for p in _since:
 		_since[p].note(kind, d, game)
@@ -1092,8 +1149,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			Audio.play("storm")
 		"merchant":
 			merchant.sync()
-			Audio.play("merchant", -9.0 if is_bot(int(d.player)) else -3.0)
-			if is_bot(int(d.player)):
+			Audio.play("merchant", -9.0 if _is_other(int(d.player)) else -3.0)
+			if _is_other(int(d.player)):
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
@@ -1214,7 +1271,7 @@ func _show_yield(d: Dictionary) -> void:
 ## Computer stellen sichtbar her: Ware springt kurz über der Werkstatt auf, dazu eine Zeile.
 func _show_crafted(d: Dictionary) -> void:
 	var p := int(d.player)
-	if not is_bot(p) or instant():
+	if _is_local(p) or instant():
 		return
 	var good := AGame.RAW + int(d.ware)
 	if game.visible.has(int(d.hex)):
@@ -1246,7 +1303,7 @@ func _show_over() -> void:
 	_token += 1
 	hud.set_hints(_kind(), "")
 	# Fertige Partie: der Spielstand wird nicht mehr gebraucht.
-	if ASave.enabled() and not bool(options.get("test", false)):
+	if net == null and ASave.enabled() and not bool(options.get("test", false)):
 		ASave.delete()
 	var w := game.winner
 	if w < 0 or instant():
@@ -1259,7 +1316,7 @@ func _show_over() -> void:
 		if int(vm.buildings[v].player) == w:
 			mine.append(v)
 	view.set_highlight(mine, color_of(w))
-	var humans: Array = range(seats.size()).filter(func(i): return not is_bot(i))
+	var humans: Array = range(seats.size()).filter(_is_local)
 	var calm := bool(settings.get("reduce_motion", false))
 	_party = VictoryFx.new()
 	_canvas.add_child(_party)
@@ -1283,6 +1340,9 @@ func _show_over_panel() -> void:
 	var humans: Array = range(seats.size()).filter(func(i): return not is_bot(i))
 	# Testpartien kommen aus dem Hauptmenü: dort keine Lobby.
 	var choices: Array = ["rematch", "menu"] if bool(options.get("test", false)) else ["rematch", "lobby", "menu"]
+	if net_client != null:
+		# Als Gast: Eine neue Partie startet der Host.
+		choices = ["lobby", "menu"]
 	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices)
 	_victory.chosen.connect(_over_choose)
 	hud.base.overlay_keys(_kind(), "Links/Rechts: wählen · A: bestätigen")
@@ -1313,7 +1373,7 @@ func open_pause(device: int) -> void:
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
 	pause_menu = PauseMenu.new()
-	pause_menu.can_save = ASave.enabled() and not bool(options.get("test", false))
+	pause_menu.can_save = net == null and ASave.enabled() and not bool(options.get("test", false))
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
@@ -1477,6 +1537,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"offer":
 			if cmd == &"accept" or cmd == &"back":
 				trade.answer(cmd == &"accept")
+		"trade_wait":
+			# Online wartet das Angebot auf einen Menschen an einem anderen Gerät: B zieht es zurück.
+			if net != null and cmd == &"back":
+				trade.net_cancel()
 		"help":
 			if cmd == &"accept" or cmd == &"back":
 				hud.hide_help()
@@ -1678,3 +1742,91 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 func _on_camera_home() -> void:
 	if view != null and mode != "sea":
 		view.reset_view()
+
+
+# ---------------------------------------------------------------- Online (a_net.gd)
+
+## Host: Prüfer und Zustand für die Gäste (NetArchipel).
+func net_kit():
+	return net.kit if net != null else null
+
+
+func net_gate(seat: int, a: String) -> int:
+	return net.gate(seat, a)
+
+
+func net_apply(seat: int, a: String, args: Array) -> Dictionary:
+	return net.apply(seat, a, args)
+
+
+func net_away(p: int) -> void:
+	if net != null:
+		net.away(p)
+
+
+func net_back(p: int) -> void:
+	if net != null:
+		net.back(p)
+
+
+## Gast: Die Verbindung ist abgerissen und wird neu aufgebaut.
+func net_reconnecting() -> void:
+	if hud != null:
+		hud.toast(tr("Verbindung unterbrochen – verbinde neu …"))
+
+
+## Host: was ein Gast nach dem Wiederverbinden zurückbekommt (Merkliste „Seit deinem Zug“, Zahlen der Siegtafel).
+func recap_data(p: int) -> Dictionary:
+	var d := {"stats": _stats.duplicate(true)}
+	if _since.has(p):
+		var r: ARecap = _since[p]
+		d["since"] = {"shown": r.shown, "stock": r.stock.duplicate(true), "stage": r.stage.duplicate(), "acts": r.acts.duplicate(true),
+			"ledger": r.ledger.duplicate(true)}
+	return d
+
+
+## Gast: Gegenstück zu recap_data; Unpassendes bleibt weg.
+func _restore_recap(d: Dictionary) -> void:
+	var n := seats.size()
+	var st = d.get("stats")
+	if st is Dictionary and st.get("rolls") is Array and st.rolls.size() == 13 and st.get("gained") is Array and st.gained.size() == n:
+		var ok := true
+		for v in st.rolls + st.gained:
+			ok = ok and v is int and v >= 0
+		if ok:
+			_stats = {"rolls": st.rolls.duplicate(), "gained": st.gained.duplicate()}
+	var si = d.get("since")
+	var me: int = net_client.seat
+	if not si is Dictionary or not _since.has(me):
+		return
+	if not si.get("stock") is Array or si.stock.size() != n or not si.get("stage") is Array or si.stage.size() != n \
+			or not si.get("acts") is Dictionary or not si.get("ledger") is Array or si.ledger.size() > 400:
+		return
+	for row in si.stock:
+		if not _goods_row(row):
+			return
+	for v in si.stage:
+		if not v is int:
+			return
+	for k in si.acts:
+		if not k is int or not si.acts[k] is Dictionary:
+			return
+	for e in si.ledger:
+		if not e is Dictionary or not e.get("why") is String or not e.get("who") is int or not e.get("sum") is int \
+				or not _goods_row(e.get("plus")) or not _goods_row(e.get("minus")):
+			return
+	var r: ARecap = _since[me]
+	r.shown = bool(si.get("shown", false))
+	r.stock = si.stock
+	r.stage = si.stage
+	r.acts = si.acts
+	r.ledger = si.ledger
+
+
+static func _goods_row(v) -> bool:
+	if not v is Array or v.size() != AGame.GOODS:
+		return false
+	for x in v:
+		if not x is int:
+			return false
+	return true

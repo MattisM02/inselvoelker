@@ -255,6 +255,9 @@ func _launch_guest() -> void:
 	if _online == null or _online.role != "guest" or _online.client.game == null:
 		return
 	var c = _online.client
+	if str(c.kind) == "archipel":
+		_launch_guest_archipel(c)
+		return
 	var seats: Array = []
 	var list: Array = c.info.get("seats", [])
 	for i in c.game.players.size():
@@ -282,6 +285,31 @@ func _launch_guest() -> void:
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = 0
 	_game.fly_in = fly_in == 1 and c.game.phase == Game.Phase.START_ROLL
+	_game.start_net(seats, opts, c)
+
+
+## Gast im Archipel: derselbe Bildschirm wie am Tisch, die Partie ist der Spiegel des Hosts.
+func _launch_guest_archipel(c) -> void:
+	var seats: Array = []
+	var list: Array = c.info.get("seats", [])
+	for i in c.game.players.size():
+		var e: Dictionary = list[i] if i < list.size() and list[i] is Dictionary else {}
+		var mine: bool = i == int(c.seat)
+		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else Lobby.BOT_DEVICE,
+			"people": str(c.game.players[i].people), "bot": bool(e.get("bot", false)) and not mine, "net": not mine,
+			"name": PlayerNames.clean(str(c.game.players[i].name))})
+	var opts: Dictionary = _with_speed({"mode": "archipel"})
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = AScreen.new()
+	add_child(_game)
+	_game.finished.connect(_show_lobby.call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.save_slot = 0
 	_game.start_net(seats, opts, c)
 
 
@@ -371,6 +399,10 @@ func _show_lobby() -> void:
 		_online.end_game()
 	if archipel:
 		lobby.board_note = "Archipel (Test): Heimatinseln, Seewege, Monument"
+	if net and _online.role == "host":
+		# Online wählt der Gastgeber den Modus in der Lobby (Platz 1: ◀ ▶).
+		lobby.mode_choice = true
+		lobby.archipel = bool(_plan.get("archipel", false))
 	_lobby_layer.add_child(lobby)
 	if net:
 		lobby.net_device = int(_plan.get("device", InputRouter.KEYBOARD))
@@ -384,7 +416,8 @@ func _show_lobby() -> void:
 		lobby.apply_plan(int(_plan.get("controllers", 1)), int(_plan.get("players", 1)), int(_plan.get("device", InputRouter.KEYBOARD)))
 	lobby.start_requested.connect(func(seats: Array, options: Dictionary):
 		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
-		if archipel:
+		_plan["archipel"] = str(options.get("mode", "")) == "archipel"
+		if archipel or bool(_plan.archipel):
 			options["mode"] = "archipel"
 			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
@@ -486,8 +519,11 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	if hosting:
 		# Online: Plätze der Gäste spielt niemand an diesem Rechner (Gerät wie ein Computerplatz).
 		for s in seats:
+			s.erase("away")
 			if s.has("net"):
-				s["gid"] = int(s.net)
+				# Aus der Lobby trägt "net" die Nummer des Gastes; bei einer Revanche steht sie schon in "gid".
+				if not s.has("gid"):
+					s["gid"] = int(s.net)
 				s["net"] = true
 				s["device"] = Lobby.BOT_DEVICE
 		_game.net_host = _online.host

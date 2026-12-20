@@ -584,7 +584,7 @@ func _on_guest_left(gid: int, _why: String) -> void:
 	var seat := _game_seat(gid)
 	if seat >= 0:
 		# Mitten in der Partie: Der Platz bleibt reserviert, bis dahin spielt der Computer.
-		host.send_note("%s ist getrennt – der Computer übernimmt." % _screen.game.players[seat].short_name())
+		host.send_note("%s ist getrennt – der Computer übernimmt." % _seat_name(seat))
 		_screen.net_away(seat)
 
 
@@ -593,8 +593,15 @@ func _on_guest_back(gid: int) -> void:
 	_lobby_dirty = true
 	var seat := _game_seat(gid)
 	if seat >= 0:
-		host.send_note("%s ist wieder da." % _screen.game.players[seat].short_name())
+		host.send_note("%s ist wieder da." % _seat_name(seat))
 		_screen.net_back(seat)
+
+
+## Name des Spielers auf einem Platz (klassisch: PlayerState; Archipel: der Bildschirm kennt ihn).
+func _seat_name(seat: int) -> String:
+	if _screen.has_method("net_kit"):
+		return str(_screen.player_name(seat))
+	return str(_screen.game.players[seat].short_name())
 
 
 ## Platz eines Gastes in der laufenden Partie (-1: keine Partie oder kein Platz).
@@ -622,7 +629,7 @@ func begin_game(screen, seats: Array, options: Dictionary) -> void:
 			seat_of[int(s.gid)] = i
 		list.append({"people": str(s.people), "bot": bool(s.get("bot", false)), "level": str(s.get("level", ""))})
 	var opts := {}
-	for k in ["board", "speed", "hold_to_show"]:
+	for k in ["board", "speed", "hold_to_show", "mode"]:
 		if options.has(k):
 			opts[k] = options[k]
 	_lobby = null
@@ -630,6 +637,8 @@ func begin_game(screen, seats: Array, options: Dictionary) -> void:
 	host.gate = screen.net_gate
 	host.apply_fn = screen.net_apply
 	host.recap_fn = screen.recap_data
+	# Archipel: allgemeine Übertragung statt der Regeln und Sichten des klassischen Spiels.
+	host.kit = screen.net_kit() if screen.has_method("net_kit") else null
 	host.begin_game(screen.game, seat_of, {"seats": list, "options": opts}, bool(options.get("open_res", true)))
 
 
@@ -653,6 +662,7 @@ func join(code: String, player_name: String) -> String:
 		return str(d.err)
 	client = NetClient.new()
 	client.auto_apply = false
+	client.pump = poll
 	if d.short:
 		# Kurzer Code: erst den Host über den Treffpunkt finden, dann verbinden (_poll_guest_meet).
 		_short = true
