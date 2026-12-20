@@ -27,7 +27,7 @@ var _strength := 0
 
 
 func _init() -> void:
-	name = "Ziel"
+	name = "MonumentGoal"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	custom_minimum_size = SIZE

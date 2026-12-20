@@ -1,6 +1,6 @@
 extends Control
 ## Marken der Seekarte (a_seamap.gd): runde Hafenmarken nur mit Symbolen und Zahlen, dazu unten die freien
-## Schiffe und die Knöpfe „Schiff bauen“ und „Proviant“. Fehlendes ist rot.
+## Schiffe und die Knöpfe „Schiff bauen“, „Proviant“ und „Segel“. Fehlendes ist rot.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
@@ -10,7 +10,7 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const BIG := 30.0
 const SMALL := 27.0
 const TINY := 15.0  # neues, nicht gewähltes Ziel: nur ein Schiff
-const BUTTON_SIZE := Vector2(300, 50)
+const BUTTON_SIZE := Vector2(264, 50)
 const SHIPS_SIZE := Vector2(150, 50)
 const RED := Color("#e0604a")
 
@@ -19,6 +19,7 @@ var map  # a_seamap.gd
 var hovered: StringName = &""
 var _build: MapButton
 var _provision: MapButton
+var _sail: MapButton
 var _refused := 0.0
 
 
@@ -48,9 +49,10 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	visible = false
-	# Freie Schiffe und beide Knöpfe zusammen mittig über den Tastenhinweisen.
-	_build = _button(&"x", "Schiff bauen", -225.0)
-	_provision = _button(&"y", "Proviant", 83.0)
+	# Freie Schiffe und die drei Knöpfe zusammen mittig über den Tastenhinweisen.
+	_build = _button(&"x", "Schiff bauen", -325.0)
+	_provision = _button(&"y", "Proviant", -53.0)
+	_sail = _button(&"lt", "Segel", 219.0)
 
 
 func _button(cmd: StringName, text: String, left: float) -> MapButton:
@@ -66,7 +68,7 @@ func _button(cmd: StringName, text: String, left: float) -> MapButton:
 
 ## Tastenbild links im Knopf, passend zum Gerät des Spielers.
 func set_kind(kind: String) -> void:
-	for b: MapButton in [_build, _provision]:
+	for b: MapButton in [_build, _provision, _sail]:
 		for c in b.get_children():
 			b.remove_child(c)
 			c.queue_free()
@@ -80,8 +82,13 @@ func set_kind(kind: String) -> void:
 func refresh() -> void:
 	queue_redraw()
 	_build.queue_redraw()
-	_provision.queue_redraw()
-	_provision.self_modulate = Color(0.55, 0.55, 0.55) if map.button_state(&"y").used else Color.WHITE
+	for b: MapButton in [_provision, _sail]:
+		b.queue_redraw()
+		b.self_modulate = Color(0.55, 0.55, 0.55) if map.button_state(b.cmd).used else Color.WHITE
+
+
+func _of(cmd: StringName) -> MapButton:
+	return {&"y": _provision, &"lt": _sail}.get(cmd, _build)
 
 
 func refuse() -> void:
@@ -89,18 +96,18 @@ func refuse() -> void:
 
 
 func press(cmd: StringName) -> void:
-	var b := _provision if cmd == &"y" else _build
+	var b := _of(cmd)
 	b.modulate = Color(0.8, 0.8, 0.8)
 	b.create_tween().tween_property(b, "modulate", Color.WHITE, 0.15)
 
 
 func button_rect(cmd: StringName) -> Rect2:
-	return (_provision if cmd == &"y" else _build).get_global_rect()
+	return _of(cmd).get_global_rect()
 
 
 ## Knopf an dieser Bildstelle als Befehl ("" = keiner).
 func button_at(pos: Vector2) -> StringName:
-	for cmd: StringName in [&"x", &"y"]:
+	for cmd: StringName in [&"x", &"y", &"lt"]:
 		if button_rect(cmd).has_point(pos):
 			return cmd
 	return &""
@@ -186,7 +193,7 @@ func _row(at: Vector2, k: float, what: String, n: int, c: Color, extra := 0) -> 
 	if extra <= 0:
 		draw_string(font, at + Vector2(4, 7) * k, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(19 * k), c)
 		return
-	# Mit Proviant: was die Schiffe zusätzlich heimgebracht haben, in Gold.
+	# Was die Schiffe durch Segel und Proviant zusätzlich heimbringen, in Gold.
 	var fs := roundi(17 * k)
 	draw_string(font, at + Vector2(-4, 6) * k, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 	var x := -4.0 * k + font.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

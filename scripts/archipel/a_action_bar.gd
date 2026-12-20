@@ -22,6 +22,8 @@ const TILES: Dictionary = {
 }
 ## Schild über der Leiste: links die Bauaktionen, daneben Name und Grund der gewählten Kachel.
 const PLATE := Rect2(390, 540, 500, 30)
+## Knopf links neben dem Schild: 1 Quader gibt eine Bauaktion mehr. Immer am selben Platz.
+const EXTRA := Rect2(278, 540, 104, 30)
 const MISSING := PictureTile.MISSING
 
 ## Einträge wie in a_picture_tile.gd: [{id, text, picture, cost (10 Zahlen), have, reason, enabled, badge, badge_kind}];
@@ -31,10 +33,14 @@ var index := 0
 ## Bauaktionen als Marken: [frei, insgesamt]; leer = keine.
 var pips: Array = []
 
+## Zustand des Quader-Knopfs: {have: Quader im Lager, why: AGame.extra_build_block}; leer = kein Knopf.
+var extra := {}
+
 var _o := Vector2.ZERO
 var _deny := 0.0
 var _press := 0.0
 var _glyph: Control
+var _extra_glyph: Control
 var _kind := ""
 ## Was sich jeder Spieler zuletzt leisten konnte: {Spieler: {Kachel: bool}}; wird etwas neu bezahlbar, leuchtet es auf.
 var _could := {}
@@ -74,10 +80,11 @@ static func warm_up(people: String) -> void:
 
 ## Zeigt die Leiste; gewählt ist der Eintrag start (sonst der erste mögliche). kind: Gerät für das Tastenbild.
 ## who: Spieler am Zug (Kacheln, die er seit dem letzten Mal neu bezahlen kann, leuchten einmal auf), -1 = keiner.
-func open(list: Array, start: String, marks: Array, kind: String, who := -1) -> void:
+func open(list: Array, start: String, marks: Array, kind: String, more := {}, who := -1) -> void:
 	items = list
 	if who >= 0:
 		_note_affordable(who)
+	extra = {} if str(more.get("why", "off")) == "off" else more
 	pips = marks
 	index = -1
 	for i in items.size():
@@ -91,8 +98,11 @@ func open(list: Array, start: String, marks: Array, kind: String, who := -1) -> 
 		_kind = kind
 		if _glyph != null:
 			_glyph.queue_free()
+			_extra_glyph.queue_free()
 		_glyph = ButtonGlyph.make(kind, &"accept", 22.0)
 		add_child(_glyph)
+		_extra_glyph = ButtonGlyph.make(kind, &"x", 20.0)
+		add_child(_extra_glyph)
 	visible = true
 	_place()
 	queue_redraw()
@@ -182,6 +192,12 @@ func hover(pos: Vector2) -> bool:
 	return false
 
 
+## Liegt der Zeiger auf dem Quader-Knopf?
+func on_extra(pos: Vector2) -> bool:
+	_place()
+	return visible and not extra.is_empty() and EXTRA.has_point(pos - global_position - _o)
+
+
 ## Liegt der Zeiger auf der Leiste? Dann soll ein Klick nichts auf der Karte dahinter treffen.
 func covers(pos: Vector2) -> bool:
 	_place()
@@ -225,6 +241,26 @@ func _draw() -> void:
 	if index < items.size():
 		_draw_tile(index)
 	_draw_plate()
+	_draw_extra()
+
+
+## Quader-Knopf: Taste, 1 Quader, Pfeil, Marke einer Bauaktion. Fehlt der Quader, ist die Zahl rot; sonst blass.
+func _draw_extra() -> void:
+	_extra_glyph.visible = not extra.is_empty()
+	if extra.is_empty():
+		return
+	var can: bool = str(extra.why) == ""
+	var rect := Rect2(_o + EXTRA.position, EXTRA.size)
+	var faint := 1.0 if can else 0.45
+	draw_style_box(UITheme.button_box("normal", 8), rect)
+	_extra_glyph.position = rect.position + Vector2(5, 15 - _extra_glyph.get_combined_minimum_size().y * 0.5)
+	_extra_glyph.modulate = Color(1, 1, 1, faint)
+	var mid := rect.get_center().y
+	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 33, mid + 6), "1", HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
+		MISSING if int(extra.have) < 1 and str(extra.why) != "used" else Color(UITheme.PARCHMENT, faint))
+	draw_texture_rect(AHud.good_icon(AGame.ASHLAR), Rect2(rect.position.x + 43, mid - 10, 20, 20), false, Color(1, 1, 1, faint))
+	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 68, mid + 6), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(UITheme.PARCHMENT, faint))
+	draw_circle(Vector2(rect.position.x + 88, mid), 7.0, Color(UITheme.GOLD, faint))
 
 
 func _draw_tile(i: int) -> void:

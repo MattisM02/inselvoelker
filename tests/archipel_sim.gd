@@ -40,7 +40,12 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 	var stalled := 0
 	var seat_wins: Array = [0, 0, 0, 0]
 	var stats := {"builds": {}, "routes": 0, "posts": 0, "villages": 0, "crafts": 0, "no_workshop_games": 0, "no_main_spot_games": 0,
-		"no_workshop_turns": 0, "stranded_turns": 0, "stranded_games": 0, "provisions": 0, "provision_goods": 0, "storm_auto": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
+		"no_workshop_turns": 0, "stranded_turns": 0, "stranded_games": 0, "provisions": 0, "provision_goods": 0, "sail_goods": 0, "sea_goods": 0, "sea_left": 0, "storm_auto": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
+	stats["wares"] = {}
+	stats["turns"] = 0
+	stats["full_turns"] = 0
+	for id in PEOPLES:
+		stats.wares[id] = {"made": [0, 0, 0, 0, 0], "left": [0, 0, 0, 0, 0], "used": {}}
 	var seat_rng := RandomNumberGenerator.new()
 	seat_rng.seed = seed_value * 7919 + 13
 	for gi in n:
@@ -63,7 +68,11 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 				stats.crafts += 1
 			elif kind == "provisioned":
 				stats.provisions += 1
-				stats.provision_goods += int(data.total)
+			elif kind == "ship_arrived":
+				stats.provision_goods += AGame.total(data.provision)
+				stats.sail_goods += AGame.total(data.sail)
+				stats.sea_goods += AGame.total(data.goods)
+				stats.sea_left += AGame.total(data.left)
 			elif kind == "storm_moved" and int(data.player) < 0:
 				stats.storm_auto += 1
 		g.event.connect(on_event)
@@ -77,7 +86,13 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 				errors.append("Partie %d: Schrittgrenze erreicht" % gi)
 				break
 			var was := g.current
+			var had: Array = g.players[was].stock.duplicate()
+			var acts := g.builds_left
 			var what := bot.step(g)
+			count_wares(stats.wares[g.players[was].people], what, had, g.players[was].stock)
+			if what == "end":
+				stats.full_turns += 1 if acts <= 0 else 0
+				stats.turns += 1
 			if what == "storm":
 				stats.storms += 1
 				stats.storm_home += 1 if g.board.hexes[g.storm_hex].kind == "home" else 0
@@ -107,6 +122,8 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 				if g.players[p].stock[i] < 0:
 					errors.append("Partie %d: negativer Bestand bei %s" % [gi, g.players[p].people])
 			played[g.players[p].people] += 1
+			for w in AGame.RAW:
+				stats.wares[g.players[p].people].left[w] += int(g.players[p].stock[AGame.RAW + w])
 			if g.players[p].has("finished_round"):
 				finish[g.players[p].people].append(int(g.players[p].finished_round))
 			stage_sum[g.players[p].people] += int(g.players[p].monument)
@@ -122,6 +139,19 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 		rounds.append(g.round_no)
 	return {"games": n, "count": count, "finished": rounds.size(), "stalled": stalled, "wins": wins, "played": played,
 		"stage_sum": stage_sum, "finish": finish, "rounds": rounds, "errors": errors, "seat_wins": seat_wins, "stats": stats}
+
+
+## Waren-Buch: was eine Handlung an Waren hergestellt oder verbraucht hat (wofür: Art der Handlung).
+static func count_wares(book: Dictionary, what: String, had: Array, now: Array) -> void:
+	for w in AGame.RAW:
+		var d: int = int(now[AGame.RAW + w]) - int(had[AGame.RAW + w])
+		if d > 0:
+			book.made[w] += d
+		elif d < 0:
+			var why := what if what != "ware" else "sail"
+			if not book.used.has(why):
+				book.used[why] = [0, 0, 0, 0, 0]
+			book.used[why][w] -= d
 
 
 ## Am Zugende: Wie viele Züge am Stück liegt der Sturm schon auf derselben Heimatinsel bzw. auf demselben Feld dort?

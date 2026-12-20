@@ -100,7 +100,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | Spielertafeln | `hud.gd` (`_player_tile`, `_tile_body`) | links oben; Porträt, Rahmen, Zug-Hervorhebung, Plaketten. Archipel: Monument-Stufen, Schiffe, Seewege, Bauaktionen; daneben Rohstoffe und Waren (`res_strip.gd`). |
 | Protokoll und Verlauf | `hud.gd` (`add_log`, `open_history`) | oben rechts, ohne Fußzeile; V, Klick oder Pausemenü öffnen den Verlauf. Texte des Archipels: `a_log.gd`. |
 | Meldungen und Hinweise | `event_ribbon.gd` über `hud.toast`, `hud.cue`, `a_base_hud.banner` | Stoffband unten mittig, Hinweis oben, großes Ereignis-Band (7, Monument-Stufe). Keine stehende Zeile. |
-| Würfel | `board_view.gd`, `hud.show_dice_call`, `hud.show_roll` | Aufforderung an den schwebenden Würfeln, Summe als Holztafel, Ruheplatz links unter den Tafeln (`Hud.DICE_REST`), den ganzen Zug über. |
+| Würfel | `board_view.gd`, `hud.show_dice_call` | Aufforderung an den schwebenden Würfeln, kein Schild mit der Summe an den Würfeln (Mattis 20.12.2026), Ruheplatz links unter den Tafeln (`Hud.DICE_REST`), den ganzen Zug über. |
 | Zugwechsel | `bot_stage.turn_band`, `hud.show_overlay` | Computer: Farbband quer übers Bild. Mehrere Menschen: Abdeckbild mit Porträt, A deckt auf. Glocke bzw. Klacken. |
 | Sturm | Band „Sturm! Eine 7“, Hinweis-Band, `board_view.glide_to` | Versetzt ein Computer den Sturm außerhalb des Bilds, fährt die Kamera weich hin und genau zurück. |
 | Ertrag | `gain_shelf.gd`, `gain_sign.gd` | Schilder neben den Spielertafeln, gleiche Maße und Lesezeit. |

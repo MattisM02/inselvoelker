@@ -498,7 +498,15 @@ func _adopt() -> void:
 		if s.track != null and not _meet.has(s.track):
 			_know(s.track)
 	_fresh = false
+	rig()
 	_draw(0.0)
+
+
+## Zeigt das zweite Segel an Schiffen, deren Seeweg eines hat.
+func rig() -> void:
+	for s in ships:
+		var route: Dictionary = _game.players[s.player].routes.get(s.island, {})
+		s.node.get_node("Segel").visible = int(route.get("sails", 0)) > 0
 
 
 ## Nimmt eine einfache Fahrt in die Vorfahrt-Tabelle auf.

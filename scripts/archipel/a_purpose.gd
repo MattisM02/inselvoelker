@@ -12,7 +12,7 @@ const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 ## Regeln, die 1 Ware ohne Bau verbrauchen: [Gut, Art, Schlüssel in "rules" (einer > 0 = Regel gilt), Symbol].
 const SPEND: Array = [
 	["bread", "provision", ["provision_bonus"], "schiff"],
-	["cloth", "sail", ["sail_yield", "sail_cargo"], "schiff"],
+	["cloth", "sail", ["sail_yield"], "schiff"],
 	["ashlar", "extra_build", ["ashlar_builds"], "hammer"],
 ]
 
