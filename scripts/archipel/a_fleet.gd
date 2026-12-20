@@ -3,8 +3,9 @@ extends Node3D
 ## Am Ende des Zugs legt es ab, fährt hinüber und lädt dort; zu Beginn des nächsten Zugs kommt es heim. Dazwischen liegt
 ## es still. Wege: a_sealanes.gd, a_track.gd; die Wegsuche läuft nebenher in einem eigenen Faden.
 ##
-## Jedes Schiff hat zwei feste Plätze, daheim und drüben, an denen es niemandem im Weg liegt. Kämen sich zwei
-## unterwegs zu nahe, legt das spätere etwas später ab.
+## Gefahren wird genau auf der gezeichneten Linie des Seewegs, hin wie zurück. An beiden Enden liegt das Schiff auf seinem
+## eigenen Platz und wendet dort nach dem Anlegen auf der Stelle. Kämen sich zwei unterwegs zu nahe, legt das spätere
+## etwas später ab.
 
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
@@ -34,10 +35,6 @@ const GAP := 0.34
 const TOUCH := 0.27
 ## So weit schaut der Händler voraus.
 const LOOK := 1.8
-## So viele Schiffe eines Seewegs sind höchstens zu sehen; sie fahren hintereinander.
-const SHOW := 1
-## Größte halbe Länge eines Bogens um ein liegendes Schiff.
-const BEND := 1.3
 ## Dauer der Fahrten bei „Normal“ in Sekunden je Feld-Einheit, dazu kürzeste und längste Dauer. Auf die Heimfahrt
 ## wartet der Spieler: Sie ist kurz.
 const OUTWARD := Vector3(0.6, 2.5, 6.0)
@@ -46,7 +43,9 @@ const SHIFT_PLACE := Vector3(0.8, 1.2, 4.0)
 ## So viel später legt das nächste Schiff an, und so lange wartet eins höchstens, bis der Weg frei ist.
 const STAGGER := 0.12
 const WAIT_OUT := 5.0
-const WAIT_HOME := 0.36
+const WAIT_HOME := 0.48
+## So viel schneller als der Händler dreht sich ein Schiff am Liegeplatz um.
+const TURN := 1.8
 ## So weit nach dem Ablegen ist der Steg wieder frei.
 const ZONE_OUT := 0.95
 ## Liegen zwei Stege so dicht beieinander, gelten sie als einer.
@@ -65,23 +64,17 @@ class Ship:
 	var player := -1
 	var island := -1  # -1 = freies Schiff am Hafen
 	var num := 0
-	## Das wievielte seines Seewegs; das erste trägt die Ladung.
-	var nth := 0
-	## Rundfahrt seines Seewegs und seine Plätze darauf (Weglängen: daheim, drüben).
-	var loop: Track
-	var stops := Vector2.ZERO
+	## Fahrten auf der Linie seines Seewegs: [heim, hinaus]; leer = freies Schiff.
+	var ways: Array[Track] = []
 	## Ist es drüben oder auf dem Weg dorthin?
 	var out := false
 	var spot := Vector2.INF
-	## Laufende Fahrt: von s0 aus way weit (negativ = rückwärts) auf track, Zeitpunkte je Wegstück in times.
+	## Laufende Fahrt: von s0 bis zum Ende von track, Zeitpunkte je Wegstück in times.
 	var track: Track
 	var s0 := 0.0
-	var way := 0.0
 	var secs := 0.0
 	var t := 0.0  # negativ = wartet noch aufs Ablegen
 	var times := PackedFloat32Array()
-	## Bögen um liegende Schiffe: (Weg ab s0, Versatz nach rechts, halbe Länge).
-	var bends: Array[Vector3] = []
 	## Rest eines Versatzes, der weich verschwindet (Seeweg wurde neu gelegt).
 	var shift := Vector2.ZERO
 	var s := 0.0
@@ -133,21 +126,16 @@ class Ship:
 	func pose(at: float) -> Array[Vector2]:
 		if track == null:
 			return [pos, heading()]
-		return at_way(way * part(at))
+		var d := s0 + (track.length - s0) * part(at) if num >= 0 else s + v * at  # Händler: sein Tempo von jetzt
+		return [track.at(d), track.dir(d)]
 
-	## Lage und Bug nach dem Weg d der laufenden Fahrt, samt den Bögen um liegende Schiffe.
-	func at_way(d: float) -> Array[Vector2]:
-		var p := track.at(s0 + d)
-		var dir := track.dir(s0 + d)
-		var side := Vector2(-dir.y, dir.x)
-		var off := 0.0
-		var lean := 0.0
-		for b in bends:
-			var x := (d - b.x) / b.z
-			if absf(x) < 1.0:
-				off += b.y * (0.5 + 0.5 * cos(PI * x))
-				lean -= b.y * 0.5 * PI / b.z * sin(PI * x)
-		return [p + side * off, (dir + side * lean).normalized()]
+	## Wo das Schiff nach dem Anlegen liegt.
+	func berth() -> Vector2:
+		return ways[int(out)].pts[-1]
+
+	## Wohin der Bug am Liegeplatz zeigt: dorthin, wo es wieder losfährt.
+	func bow() -> Vector2:
+		return ways[int(not out)].dir(0.0)
 
 
 var ships: Array[Ship] = []
@@ -251,11 +239,13 @@ func sync() -> void:
 			var r: Dictionary = pl.routes[island]
 			if int(r.home_v) < 0 or int(r.far_v) < 0:
 				continue
-			routes.append([p, int(island), int(r.home_v), int(r.far_v), mini(SHOW, int(r.ships))])
+			routes.append([p, int(island), int(r.home_v), int(r.far_v)])
 		var homes: Array = g.harbors_of(p)
 		if not homes.is_empty():
 			free.append([p, homes[0], int(pl.ships_free)])
-	_order = {"piers": piers, "port": g.port_visible(), "routes": routes, "free": free}
+	# Wo der Händler liegt oder gleich anlegt.
+	var calls: Array = guests.filter(func(s): return s.track == null or not s.track.ports.is_empty()).map(func(s): return s.track.pts[-1] if s.track != null else s.pos)
+	_order = {"piers": piers, "port": g.port_visible(), "routes": routes, "free": free, "guests": calls}
 	_plan()
 	_dispatch()
 
@@ -275,71 +265,24 @@ func _plan() -> void:
 ## Läuft im Nebenfaden: fasst nur _finder und die Bestellung an.
 func _search(order: Dictionary) -> Dictionary:
 	_finder.set_piers(order.piers, order.port)
-	var loops: Array = order.routes.map(func(r): return _finder.loop(r[2], r[3]))
-	var all := loops.filter(func(t): return t != null)
-	var taken: Array = []  # [Ort, halber Rumpf] aller Liegeplätze
-	var stops: Array = []
-	for i in loops.size():
-		# An beiden Enden in derselben Reihenfolge, sonst müssten sie sich unterwegs überholen.
-		var ends := [[], []]
-		for end in (2 if loops[i] != null else 0):
-			for k in int(order.routes[i][4]):
-				ends[end].append(_stop(loops[i], end, taken, all))
-			ends[end].sort_custom(func(x, y): return fposmod(loops[i].docks[end] - x, loops[i].length) < fposmod(loops[i].docks[end] - y, loops[i].length))
-		var mine: Array[Vector2] = []
-		for k in ends[0].size():
-			mine.append(Vector2(ends[0][k], ends[1][k]))
-		stops.append(mine)
+	var laid := _finder.lay(order.routes, order.guests)
+	var ways: Array = order.routes.map(func(r): return laid[r].tracks)
+	var taken: Array = order.guests.duplicate()
+	var drawn: Array = []  # die Linien (a_shipping.gd)
+	var before := {}  # Spieler und Heimathafen -> schon gelegte Linien
+	for r in laid:
+		taken.append_array(laid[r].ends)
+		var pts: PackedVector2Array = laid[r].pts
+		if not pts.is_empty():
+			var same: Array = before.get_or_add(Vector2i(r[0], r[2]), [])
+			drawn.append({"player": r[0], "island": r[1], "pts": pts, "beside": _finder.beside(pts, same)})
+			same.append(pts)
+	var lines := drawn.map(func(d): return d.pts)
 	var spots: Array = []
 	for f in order.free:
-		spots.append(_finder.spots(f[1], f[2], all))
-	# Gezeichnete Linien (a_shipping.gd), je Spieler und Heimathafen zusammen.
-	var groups := {}
-	for r in order.routes:
-		groups.get_or_add(Vector2i(r[0], r[2]), []).append(r[3])
-	var drawn: Array = []
-	for key: Vector2i in groups:
-		var ways := _finder.lines(key.y, groups[key])
-		for i in ways.size():
-			if ways[i].size() > 1:
-				drawn.append({"player": key.x, "pts": ways[i], "beside": _finder.beside(ways[i], ways.slice(0, i))})
-	return {"order": order, "loops": loops, "stops": stops, "spots": spots, "drawn": drawn}
-
-
-## Liegeplatz auf der Rundfahrt t am Ende end: der Steg oder, wenn dort schon eins liegt, dahinter – möglichst da, wo
-## keine andere Rundfahrt vorbeiführt.
-static func _stop(t: Track, end: int, taken: Array, all: Array) -> float:
-	var best := t.docks[end]
-	var best_cost := INF
-	var back := 0.0
-	while back < minf(4.0, t.length * 0.3):
-		var d := fposmod(t.docks[end] - back, t.length)
-		var p := t.at(d)
-		var h := t.dir(d) * HALF
-		if taken.all(func(o): return _apart(p, h, o[0], o[1]) > GAP):
-			var cost := back * 0.5 + (1.0 if back > 0.0 else 0.0)
-			for o: Track in all:
-				if back == 0.0 and o.ports.has(t.ports[end]):
-					continue  # am Steg selbst kommen alle vorbei, die dort anlegen
-				# Auf dem eigenen Weg liegt es immer; die eigene Gegenspur und fremde Wege bleiben frei.
-				for i in range(0, o.pts.size(), 3):
-					if o.pts[i].distance_squared_to(p) < 0.8 and (o != t or absf(_gap(t, i * Track.STEP - d)) > 0.8) \
-							and _apart(p, h, o.pts[i], o.dir(i * Track.STEP) * HALF) < GAP:
-						cost += 0.6
-			if cost < best_cost:
-				best_cost = cost
-				best = d
-			if best_cost <= back * 0.5:
-				break
-		back += 0.1
-	var at := t.at(best)
-	taken.append([at, t.dir(best) * HALF])
-	return best
-
-
-## Kürzester Abstand d auf der Rundfahrt t, mit Vorzeichen.
-static func _gap(t: Track, d: float) -> float:
-	return fposmod(d + t.length * 0.5, t.length) - t.length * 0.5
+		spots.append(_finder.spots(f[1], f[2], taken, lines))
+		taken.append_array(spots[-1])
+	return {"order": order, "ways": ways, "spots": spots, "drawn": drawn}
 
 
 ## Verteilt die Schiffe auf die gefundenen Wege. Was es schon gibt, bleibt und rückt höchstens an seinen neuen Platz.
@@ -351,30 +294,26 @@ func _adopt() -> void:
 	var kept: Array[Ship] = []
 	var jobs: Array = []
 	for i in order.routes.size():
-		var r: Array = order.routes[i]
-		for k in _result.stops[i].size():
-			var found := pool.filter(func(s): return s.player == r[0] and s.island == r[1] and s.nth == k)
-			jobs.append([i, k, found[0] if not found.is_empty() else null])
+		if not _result.ways[i].is_empty():
+			var r: Array = order.routes[i]
+			var found := pool.filter(func(s): return s.player == r[0] and s.island == r[1])
+			jobs.append([i, found[0] if not found.is_empty() else null])
 			if not found.is_empty():
 				pool.erase(found[0])
 	for job: Array in jobs:
 		var r: Array = order.routes[job[0]]
-		var loop: Track = _result.loops[job[0]]
-		var stops: Vector2 = _result.stops[job[0]][job[1]]
-		var s: Ship = job[2]
+		var s: Ship = job[1]
 		if s != null:
 			kept.append(s)
-			_relane(s, loop, stops)
+			_relane(s, _result.ways[job[0]])
 			continue
 		s = _hire(pool, r[0])
 		kept.append(s)
 		s.island = r[1]
-		s.nth = job[1]
 		s.spot = Vector2.INF
-		s.loop = loop
-		s.stops = stops
+		s.ways = _result.ways[job[0]]
 		s.out = _route_out(s)
-		_settle(s, loop.at(s.stops[int(s.out)]), loop.dir(s.stops[int(s.out)]))
+		_settle(s, s.berth(), s.bow())
 	for i in order.free.size():
 		var f: Array = order.free[i]
 		var open: Array = _result.spots[i].duplicate()
@@ -386,7 +325,7 @@ func _adopt() -> void:
 		for at: Vector2 in open:
 			var s := _hire(pool, f[0])
 			s.island = -1
-			s.loop = null
+			s.ways = [] as Array[Track]
 			s.out = false
 			s.spot = at
 			var sea: Vector2 = at - _game.board.vertices[f[1]].pos
@@ -434,11 +373,31 @@ func _route_out(s: Ship) -> bool:
 ## Bringt ein Schiff an einen Platz: neue stehen gleich da, die anderen fahren hin.
 func _settle(s: Ship, at: Vector2, dir: Vector2) -> void:
 	if s.pos != Vector2.INF and not reduced and not _fresh:
-		var ride := lanes.ride(s.pos, Vector2.ZERO, at, dir if s.loop != null else Vector2.ZERO)
+		var ride := lanes.detour(s.pos, at, Vector2.ZERO, _lying(s, at))
+		if ride == null:
+			ride = lanes.ride(s.pos, Vector2.ZERO, at)
 		if ride != null:
-			_start(s, ride, 0.0, ride.length, SHIFT_PLACE)
+			_start(s, ride, 0.0, SHIFT_PLACE)
 			return
 	_put(s, at, dir)
+
+
+## Orte der anderen Schiffe, die auf dem Weg nach at liegen könnten.
+func _lying(s: Ship, at: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for o: Ship in ships + guests:
+		if o != s and o.pos != Vector2.INF and o.pos.distance_to(at) < s.pos.distance_to(at) + 1.0:
+			out.append(o.pos)
+	return out
+
+
+## Freier Platz für den Händler am Steg an Ecke vi, neben allen Schiffen und Linien; out = Abstand zur Ecke.
+func guest_berth(vi: int, out: float) -> Vector2:
+	var taken: Array = ships.map(func(s): return s.pos)
+	for s in ships:
+		for way in s.ways:
+			taken.append(way.pts[-1])
+	return lanes.place(vi, taken, drawn.map(func(d): return d.pts), out, 1.1)
 
 
 func _put(s: Ship, at: Vector2, dir: Vector2) -> void:
@@ -454,38 +413,32 @@ func _put(s: Ship, at: Vector2, dir: Vector2) -> void:
 	s.was_yaw = s.yaw
 
 
-## Derselbe Seeweg, neu gelegt (anderer Steg im Weg) oder mit anderem Liegeplatz.
-func _relane(s: Ship, loop: Track, stops: Vector2) -> void:
-	var old := s.loop
-	s.loop = loop
-	if loop == old and stops == s.stops:
+## Derselbe Seeweg, vielleicht neu gelegt (ein Steg oder Schiff im Weg).
+func _relane(s: Ship, ways: Array[Track]) -> void:
+	var old := s.ways
+	s.ways = ways
+	if ways[0] == old[0]:
 		return
-	s.stops = stops
-	var goal: float = stops[int(s.out)]
-	if s.track == null:
-		if s.pos.distance_to(loop.at(goal)) < 0.02:
-			_put(s, loop.at(goal), loop.dir(goal))
-		else:
-			_settle(s, loop.at(goal), loop.dir(goal))
-	elif s.track == old:
-		var at := loop.near(s.pos, s.heading())
-		if at < 0.0:
-			_put(s, loop.at(goal), loop.dir(goal))
-			return
-		var way := fposmod(goal - at, loop.length)
-		if way > loop.length - 0.4:
-			_put(s, loop.at(goal), loop.dir(goal))
-			return
-		var left := maxf(0.3, s.secs - s.t)
-		s.shift = s.pos - loop.at(at)
-		_start(s, loop, at, way, Vector3(0, left, left))
+	if not old.has(s.track):
+		if s.track != null or s.pos.distance_to(s.berth()) > 0.02:
+			_settle(s, s.berth(), s.bow())
+		return
+	var track := ways[int(s.out)]
+	var at := track.near(s.pos, s.heading())
+	if at < 0.0 or at > track.length - 0.4:
+		_put(s, s.berth(), s.bow())
+		return
+	var left := maxf(0.3, s.secs - s.t)
+	s.shift = s.pos - track.at(at)
+	_start(s, track, at, Vector3(0, left, left))
 
 
 # ---------------------------------------------------------------- Fahrten
 
-## Wer laut Spielstand drüben sein soll, legt ab; wer daheim sein soll, kommt heim.
+## Wer laut Spielstand drüben sein soll, legt ab; wer daheim sein soll, kommt heim. Wer erst noch an seinen Platz fährt,
+## legt danach ab (_voyage).
 func _dispatch() -> void:
-	_sail(_groups(func(s): return _route_out(s) and not s.out), true)
+	_sail(ships.filter(func(s): return not s.ways.is_empty() and _route_out(s) and not s.out and (s.track == null or s.ways.has(s.track))), true)
 	for p in _game.players.size():
 		if p != hold:
 			land(p)
@@ -496,151 +449,76 @@ func land(p: int) -> float:
 	if hold == p:
 		hold = -1
 	var last := 0.0
-	var home := _groups(func(s): return s.player == p and s.out and not _route_out(s))
+	var home := ships.filter(func(s): return s.player == p and not s.ways.is_empty() and s.out and not _route_out(s))
 	_sail(home, false)
-	for group in home:
-		for s: Ship in group:
-			last = maxf(last, s.secs - s.t if s.moving() else 0.0)
+	for s: Ship in home:
+		last = maxf(last, s.secs - s.t if s.moving() else 0.0)
 	return last / Tempo.rate()
-
-
-## Die passenden Schiffe nach Seewegen; wer daheim vorn am Steg liegt, zuerst.
-func _groups(want: Callable) -> Array:
-	var by := {}
-	for s in ships:
-		if s.loop != null and want.call(s):
-			by.get_or_add(Vector2i(s.player, s.island), []).append(s)
-	var out: Array = by.values()
-	for group: Array in out:
-		group.sort_custom(func(a, b): return a.nth < b.nth)
-	out.sort_custom(func(a, b): return _behind(a[0]) < _behind(b[0]))
-	return out
-
-
-## So weit liegt der Heimatplatz hinter dem Steg.
-static func _behind(s: Ship) -> float:
-	return fposmod(s.loop.docks[0] - s.stops.x, s.loop.length)
 
 
 ## Alle Schiffe des Spielers sofort ans Ziel (der Spieler drückt die Ankunft weg).
 func finish(p: int) -> void:
 	for s in ships:
-		if s.player == p and s.moving() and s.loop != null and not s.out:
+		if s.player == p and s.moving() and not s.ways.is_empty() and not s.out:
 			s.t = maxf(s.t, s.secs - 0.12)
 
 
-## Schickt Geleitzüge (die Schiffe je eines Seewegs) zum anderen Ende, jeden dann, wenn der Weg am freiesten ist.
-func _sail(groups: Array, out: bool) -> void:
-	var convoys: Array = []
-	for group in groups:
-		var convoy := _set_off(group, out)
-		if not convoy.is_empty():
-			convoys.append(convoy)
+## Schickt Schiffe zum anderen Ende ihres Seewegs, jedes dann, wenn der Weg am freiesten ist.
+func _sail(who: Array[Ship], out: bool) -> void:
+	var off: Array = who.filter(func(s): return _set_off(s, out))
+	# Wer dem Ziel am nächsten ist, zuerst: So überholt auf einer gemeinsamen Bahn keiner.
+	off.sort_custom(func(a, b): return a.track.length - a.s0 < b.track.length - b.s0)
 	# Wer zuerst an der Reihe war, kannte die Abfahrt der anderen noch nicht: noch einmal, bis alles passt.
-	var open := convoys
+	var open := off
 	for round_no in 3:
-		open = open.filter(func(c): return _time(c, out, 0.0 if out else STAGGER * convoys.find(c)) > 0)
-		if open.is_empty() or convoys.size() < 2:
+		open = open.filter(func(s): return _time(s, out, 0.0 if out else STAGGER * off.find(s)) > 0)
+		if open.is_empty() or off.size() < 2:
 			break
 
 
-## Die Schiffe eines Seewegs fahren hintereinander los; liefert die, die wirklich fahren.
-func _set_off(group: Array, out: bool) -> Array[Ship]:
-	var convoy: Array[Ship] = []
-	for s: Ship in group:
-		s.out = out
-		var goal: float = s.stops[int(out)]
-		var from := s.s0 + s.way * s.part(s.t) if s.track == s.loop else s.loop.near(s.pos, s.heading())
-		if from < 0.0:
-			from = s.stops[int(not out)]
-		var way := fposmod(goal - from, s.loop.length)
-		if reduced or way < 0.02 or way > s.loop.length - 0.02:
-			_put(s, s.loop.at(goal), s.loop.dir(goal))
-			continue
-		s.shift = s.pos - s.loop.at(from)
-		_start(s, s.loop, from, way, OUTWARD if out else HOMEWARD)
-		if not convoy.is_empty():  # im Takt des ersten, so bleibt der Abstand
-			s.secs = convoy[0].secs
-			s.times = convoy[0].times
-		_dodge(s)
-		convoy.append(s)
-	return convoy
+## Das Schiff fährt los; false, wenn es ohne Fahrt gleich am Ziel liegt.
+func _set_off(s: Ship, out: bool) -> bool:
+	var back := s.ways[int(s.out)]
+	s.out = out
+	var track := s.ways[int(out)]
+	if reduced:
+		_put(s, s.berth(), s.bow())
+		return false
+	# Noch unterwegs: Es kehrt auf derselben Linie um.
+	var from := 0.0
+	if s.track == back:
+		from = back.length - s.s0 - (back.length - s.s0) * s.part(s.t)
+	s.shift = s.pos - track.at(from)
+	_start(s, track, from, OUTWARD if out else HOMEWARD)
+	return true
 
 
 ## Sucht die Abfahrt ab wait mit den wenigsten Begegnungen; liefert, wie viele bleiben.
-func _time(convoy: Array[Ship], out: bool, wait: float) -> int:
+func _time(s: Ship, out: bool, wait: float) -> int:
 	var best := wait
 	var least := 9999
 	var tries := wait
-	# Liegende Schiffe umfährt _dodge; warten hilft nur bei fahrenden.
-	var others: Array[Ship] = ships.filter(func(o): return o.moving() and not convoy.has(o))
+	var others: Array[Ship] = ships.filter(func(o): return o.moving() and o != s) + guests
 	if others.is_empty():
-		for s in convoy:
-			s.t = -wait
+		s.t = -wait
 		return 0
-	var gap := 0.06 if convoy[0].secs < 2.0 else 0.2
-	var poses := convoy.map(func(s): return range(ceili(s.secs / gap)).map(func(i): return s.pose(i * gap)))
+	var gap := 0.06 if s.secs < 2.0 else 0.2
+	var poses := range(ceili(s.secs / gap)).map(func(i): return s.pose(i * gap))
 	while tries <= wait + (WAIT_OUT if out else WAIT_HOME) and least > 0:
-		var hits := 0
-		for s in convoy:
-			s.t = -tries
-		for i in convoy.size():
-			hits += _conflicts(convoy[i], poses[i], gap, others)
+		s.t = -tries
+		var hits := _conflicts(s, poses, gap, others)
 		if hits < least:
 			least = hits
 			best = tries
 		tries += 0.4 if out else 0.06
-	for s in convoy:
-		s.t = -best
+	s.t = -best
 	return least
 
 
-## Legt sanfte Bögen um alle Liegeplätze neben dem Weg, ob gerade jemand dort liegt oder nicht.
-func _dodge(s: Ship) -> void:
-	s.bends = []
-	var berths: Array = []
-	for o: Ship in ships:
-		if o.loop == null:
-			berths.append([o.pos, o.heading() * HALF])
-		elif o.player != s.player or o.island != s.island:
-			for d: float in [o.stops.x, o.stops.y]:
-				berths.append([o.loop.at(d), o.loop.dir(d) * HALF])
-	var line := PackedVector2Array()
-	for i in int(s.way / 0.1):
-		line.append(s.track.at(s.s0 + i * 0.1))
-	for b: Array in berths:
-		var his: Vector2 = b[1]
-		var there: Vector2 = b[0]
-		var near := -1.0
-		var gap := GAP
-		for i in range(4, int(s.way / 0.1) - 4):
-			var d := i * 0.1
-			var at := line[i]
-			if at.distance_squared_to(there) < 0.8:
-				var now := _apart(at, s.track.dir(s.s0 + d) * HALF, there, his)
-				if now < gap:
-					gap = now
-					near = d
-		if near < 0.0:
-			continue
-		for off: float in [0.12, -0.12, 0.2, -0.2, 0.28, -0.28, 0.36, -0.36, 0.45, -0.45, 0.55, -0.55]:
-			s.bends.append(Vector3(near, off, minf(BEND, minf(near, s.way - near))))
-			var ok := true
-			for k in range(-9, 10):
-				var pose := s.at_way(clampf(near + k * 0.1, 0.0, s.way))
-				if _apart(pose[0], pose[1] * HALF, there, his) < GAP - 0.03 or not lanes.clear_of(pose[0]):
-					ok = false
-					break
-			if ok:
-				break
-			s.bends.pop_back()
-
-
-func _start(s: Ship, track: Track, from: float, way: float, pace: Vector3) -> void:
+func _start(s: Ship, track: Track, from: float, pace: Vector3) -> void:
+	var way := track.length - from
 	s.track = track
 	s.s0 = from
-	s.way = way
-	s.bends = []
 	s.secs = clampf(way * pace.x, pace.y, pace.z)
 	s.t = 0.0
 	# Zeitbedarf je Wegstück: weich anfahren und auslaufen, in Kurven langsamer.
@@ -696,6 +574,8 @@ func _step() -> void:
 		if s.track != null:
 			_voyage(s)
 			_froth(s)
+		elif not s.ways.is_empty():
+			_steer(s, s.bow(), TURN)
 
 
 ## Ein Rechenschritt der laufenden Fahrt.
@@ -727,6 +607,8 @@ func _voyage(s: Ship) -> void:
 		s.spin = 0.0
 		s.docked = true
 		_call("land", s)
+		if not s.ways.is_empty() and _route_out(s) != s.out:
+			_dispatch()
 
 
 # ---------------------------------------------------------------- Händler
@@ -734,7 +616,7 @@ func _voyage(s: Ship) -> void:
 ## Ein Rechenschritt eines Gasts auf seiner einfachen Fahrt.
 func _drive(s: Ship) -> void:
 	var t := s.track
-	var dock := t.to_dock(s.s)
+	var dock := maxf(0.0, t.length - s.s)
 	if s.docked:
 		s.track = null
 		s.v = 0.0
@@ -768,7 +650,7 @@ func _drive(s: Ship) -> void:
 		s.s = old
 	else:
 		s.pos = at
-	_steer(s, dir)
+	_steer(s, dir, s.haste)
 
 
 func _call(kind: String, s: Ship) -> void:
@@ -807,11 +689,11 @@ static func _side(d: Vector2) -> Vector2:
 
 
 ## Dreht den Bug träge nach dir.
-func _steer(s: Ship, dir: Vector2) -> void:
+func _steer(s: Ship, dir: Vector2, haste: float) -> void:
 	var miss := angle_difference(s.yaw, atan2(dir.x, dir.y))
 	# So schnell, dass die Drehung vor dem Ziel noch sanft ausklingt.
-	var want := signf(miss) * minf(minf(absf(miss) * 6.0, sqrt(1.6 * SPIN_UP * s.haste * absf(miss))), SPIN * s.haste)
-	s.spin = move_toward(s.spin, want, SPIN_UP * s.haste * DT)
+	var want := signf(miss) * minf(minf(absf(miss) * 6.0, sqrt(1.6 * SPIN_UP * haste * absf(miss))), SPIN * haste)
+	s.spin = move_toward(s.spin, want, SPIN_UP * haste * DT)
 	var yaw := s.yaw
 	s.yaw = wrapf(s.yaw + s.spin * DT, -PI, PI)
 	if s.hit > 0.0 and s.v < 0.05:

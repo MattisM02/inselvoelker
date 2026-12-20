@@ -1,25 +1,20 @@
 extends RefCounted
 ## Fahrspur eines Schiffs: dicht abgetastete, geglättete Linie übers Wasser mit Richtung und Höchsttempo je Punkt.
-## Geschlossen = Rundfahrt zwischen zwei Häfen (hin auf der rechten, zurück auf der anderen Seite), sonst einfache Fahrt.
 
 const STEP := 0.05
 
 var pts := PackedVector2Array()
-var closed := false
 var length := 0.0
 var cruise := 0.0
-## Anlegestellen (Weglänge), aufsteigend; bei einfacher Fahrt das Ende.
-var docks: Array[float] = []
-## Zu jeder Anlegestelle die Ecke mit dem Steg (-1 = keiner).
+## Ecken der Stege, an denen es anlegt (-1 = keiner).
 var ports: Array[int] = []
 var _dirs := PackedVector2Array()
 var _limit := PackedFloat32Array()
 
 
 ## line: gleichmäßig unterteilte Linie. top = Reisetempo, spin = größte Drehung (rad/s), brake = Bremsen.
-func _init(line: PackedVector2Array, ring: bool, top: float, spin: float, brake: float) -> void:
+func _init(line: PackedVector2Array, top: float, spin: float, brake: float) -> void:
 	pts = line
-	closed = ring
 	cruise = top
 	var n := pts.size()
 	_dirs.resize(n)
@@ -29,17 +24,14 @@ func _init(line: PackedVector2Array, ring: bool, top: float, spin: float, brake:
 	for i in n:
 		var bend := absf(_dirs[_i(i - 2)].angle_to(_dirs[_i(i + 2)])) / (4.0 * STEP)
 		_limit[i] = minf(top, spin / maxf(bend, 0.001))
-	# Vor einer Kurve rechtzeitig langsamer werden (rückwärts durch die Spur, bei Ringen zweimal).
-	for k in range((2 if ring else 1) * n - 2, -1, -1):
-		var i := k % n
+	# Vor einer Kurve rechtzeitig langsamer werden (rückwärts durch die Spur).
+	for i in range(n - 2, -1, -1):
 		_limit[i] = minf(_limit[i], sqrt(_limit[_i(i + 1)] * _limit[_i(i + 1)] + 2.0 * brake * STEP))
-	length = STEP * (n if ring else n - 1)
-	if not ring:
-		docks = [length]
+	length = STEP * (n - 1)
 
 
 func _i(i: int) -> int:
-	return posmod(i, pts.size()) if closed else clampi(i, 0, pts.size() - 1)
+	return clampi(i, 0, pts.size() - 1)
 
 
 func _p(i: int) -> Vector2:
@@ -62,26 +54,6 @@ func limit(s: float) -> float:
 	var f := s / STEP
 	var i := floori(f)
 	return lerpf(_limit[_i(i)], _limit[_i(i + 1)], f - i)
-
-
-## Weg von s bis zur nächsten Anlegestelle (über das Ende der Rundfahrt hinweg).
-func to_dock(s: float) -> float:
-	var best := INF
-	for d in docks:
-		best = minf(best, fposmod(d - s, length) if closed else maxf(0.0, d - s))
-	return best
-
-
-## Ecke der nächsten Anlegestelle ab s (-1 = keine).
-func next_port(s: float) -> int:
-	var best := INF
-	var port := -1
-	for i in ports.size():
-		var d := fposmod(docks[i] - s, length) if closed else maxf(0.0, docks[i] - s)
-		if d < best:
-			best = d
-			port = ports[i]
-	return port
 
 
 ## Nächster Punkt der Spur, der ungefähr in Richtung heading führt (-1 = keiner).
