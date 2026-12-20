@@ -6,6 +6,7 @@ extends Node3D
 const Tempo = preload("res://scripts/core/tempo.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const Fx = preload("res://scripts/view/fx.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const ASealanes = preload("res://scripts/archipel/a_sealanes.gd")
 const AFleet = preload("res://scripts/archipel/a_fleet.gd")
@@ -163,6 +164,22 @@ func _process(delta: float) -> void:
 		_ghost.position = _ghost_base + Vector3(0, 0.05 + (0.0 if reduced else sin(_time * 3.0) * 0.025), 0)
 	if _ring != null and not reduced:
 		_ring.scale = Vector3.ONE * (1.0 + sin(_time * 4.0) * 0.06)
+
+
+## Kurze Staubwolke, wo ein Gebäude abgerissen wurde.
+func dust(hi: int, s: int) -> void:
+	if reduced or not is_inside_tree() or not _game.visible.has(hi):
+		return
+	var p: CPUParticles3D = Fx.make_dust()
+	p.amount = 26
+	p.lifetime = 0.8
+	p.scale_amount_min = 1.1
+	p.scale_amount_max = 2.0
+	p.speed_scale = Tempo.rate()
+	p.position = slot_pos(hi, s) + Vector3(0, 0.08, 0)
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.restart()
 
 
 ## Feld-Ansicht: zeigt die sieben Bauplätze eines Felds als Sockel (hi = -1 blendet sie aus).

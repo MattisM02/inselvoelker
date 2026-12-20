@@ -811,7 +811,7 @@ func _update_drops(delta: float) -> void:
 		view.rebatch()
 
 
-func _make_dust() -> CPUParticles3D:
+static func make_dust() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
 	p.one_shot = true
@@ -873,7 +873,7 @@ func _puff(at: Vector3, kind: String) -> void:
 		return
 	if _dust.is_empty():
 		for i in DUST_POOL:
-			var p := _make_dust()
+			var p := make_dust()
 			view.add_child(p)
 			_dust.append(p)
 	var p: CPUParticles3D = _dust[_dust_next]

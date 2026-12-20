@@ -1123,6 +1123,23 @@ func upgrade(p: int, hi: int, s: int) -> bool:
 	return true
 
 
+## Abreißen (Mattis 20.12.2026): eigenes Ertragsgebäude oder eigene Werkstatt, kostet eine Bauaktion, keine Erstattung.
+func can_demolish(p: int, hi: int, s: int) -> bool:
+	if not _can_build(p) or hi < 0 or hi >= slots.size() or s < 0 or s >= slots[hi].size():
+		return false
+	return slots[hi][s] != null and slots[hi][s].owner == p
+
+
+func demolish(p: int, hi: int, s: int) -> bool:
+	if not can_demolish(p, hi, s):
+		return false
+	var b: Dictionary = slots[hi][s]
+	slots[hi][s] = null
+	builds_left -= 1
+	event.emit("demolished", {"player": p, "hex": hi, "slot": s, "kind": b.kind, "ware": b.ware, "level": b.level})
+	return true
+
+
 func can_build_harbor(p: int, vi: int) -> bool:
 	if not _can_build(p) or vi < 0 or vi >= village.size():
 		return false

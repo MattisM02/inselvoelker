@@ -133,6 +133,7 @@ var _slot_hex := -1
 var _slot_ids: Array = []
 var _slot_i := 0
 var _slot_ghost := Callable()
+var _slot_allowed := Callable()
 ## Feld-Ansicht: Kamera fährt auf ein Feld (-1 = Kartenansicht).
 var _field_hex := -1
 var _cam_p := Vector3.ZERO
@@ -772,7 +773,7 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	_pick_info = info
 	_pick_prompt = prompt
 	var blocked: Array = info.keys().filter(func(id): return bool(info[id].blocked))
-	_pick_ids = ids + blocked
+	_pick_ids = ids + blocked.filter(func(id): return not ids.has(id))
 	_pick_fn = on_pick
 	_pick_back = on_back
 	_nav.reset()
@@ -781,6 +782,8 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	view.set_targets(kind, _pick_ids, vm.players[game.current].color(), blocked)
 	var marks: Array = []
 	for id in info:
+		if not info[id].has("used"):
+			continue
 		var h: Dictionary = game.board.hexes[id]
 		marks.append({"pos": Vector3(h.pos.x, 0.3, h.pos.y + 0.62), "used": info[id].used, "total": info[id].total, "blocked": info[id].blocked})
 	_marks.show_items(marks)
@@ -837,7 +840,7 @@ func _pick_input(cmd: StringName, device: int) -> void:
 		view.set_selected(_sel)
 		_pick_note()
 	elif cmd == &"accept" and _sel >= 0:
-		if _pick_info.has(_sel) and bool(_pick_info[_sel].blocked):
+		if _pick_info.has(_sel) and bool(_pick_info[_sel].blocked) and not _pick_info[_sel].has("open"):
 			Audio.play("not_allowed", -8.0)
 			return
 		var fn := _pick_fn
@@ -884,7 +887,8 @@ func _restore_zoom() -> void:
 
 
 ## Feld-Ansicht: zeigt die Bauplätze von Feld hi; ids sind die wählbaren Plätze, ghost(slot) liefert die Vorschau.
-func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable) -> void:
+## allowed(slot) = false: ansehen ja (Erklärung, Abreißen), bestätigen nein.
+func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable, allowed := Callable()) -> void:
 	if ids.is_empty():
 		on_back.call()
 		return
@@ -893,6 +897,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	_slot_ids = ids
 	_slot_i = 0
 	_slot_ghost = ghost
+	_slot_allowed = allowed
 	_pick_fn = on_pick
 	_pick_back = on_back
 	view.set_targets("", [], Color.WHITE)
@@ -920,6 +925,9 @@ func _slot_input(cmd: StringName) -> void:
 		&"accept":
 			var fn := _pick_fn
 			var id: int = _slot_ids[_slot_i]
+			if _slot_allowed.is_valid() and not _slot_allowed.call(id):
+				Audio.play("not_allowed", -8.0)
+				return
 			extras.show_pads(-1)
 			fn.call(id)
 		&"back":
@@ -955,7 +963,7 @@ func _process(delta: float) -> void:
 	if hud != null and game != null and not is_paused():
 		hud.tick_gains(delta, float(game.cfg.get("display", {}).get("read_fade", 0.3)))
 	if explain != null:
-		explain.update()
+		explain.update(delta)
 		hud.base.show_explain_hint(not explain.current(_hint_device()).is_empty())
 	if extras != null:
 		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
@@ -1048,6 +1056,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			hud.fly_trade(int(d.player), int(d.other), _units(d.give), _units(d.get))
 		"built":
 			_show_built(d)
+		"demolished":
+			Audio.play("res_brick", 0.0, 0.6)
+			extras.dust(int(d.hex), int(d.slot))
 		"crafted":
 			_show_crafted(d)
 		"revealed":
@@ -1310,6 +1321,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"back" and explain.is_open() and device == explain.device:
 		explain.close()
 		return
+	# Karte eines eigenen Gebäudes offen: X halten reißt es ab.
+	if cmd == &"x" and explain.press(device):
+		return
 	# Steuerkreuz oder Stick der Tastatur gehen vor: der ruhende Zeiger zählt nicht mehr.
 	if device == InputRouter.KEYBOARD and BoardNav.is_dir(cmd):
 		explain.hovered = {}
@@ -1437,6 +1451,8 @@ func _hint_device() -> int:
 
 
 func _on_released(device: int, cmd: StringName) -> void:
+	if cmd == &"x" and explain != null:
+		explain.release(device)
 	if mode == "craft" and workbench != null and (device == InputRouter.KEYBOARD or _owns(device)):
 		workbench.release(cmd)
 
@@ -1452,6 +1468,10 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	if hud.base.is_history_open() or hud.base.log_rect().has_point(pos):
 		InputRouter.claim_pointer(&"history")
+		return
+	if explain.covers(pos):
+		# Ein Klick auf die Karte gilt nie dem Feld dahinter; ihr Knopf „Abreißen“ wird gehalten.
+		InputRouter.claim_pointer(&"x" if explain.on_button(pos) else &"wb_none")
 		return
 	match mode:
 		"trade":

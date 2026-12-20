@@ -1206,3 +1206,7 @@ Create,Create
 Ansicht,View
 Select,Select
 Stickdruck,Stick press
+Hier geht gerade kein Ausbau.,No upgrade possible here right now.
+Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
+Abreißen (halten),Demolish (hold)
+%s reißt %s ab.,%s demolishes %s.

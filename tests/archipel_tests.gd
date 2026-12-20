@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_yield_and_fleiss()
 	_test_build_rules()
 	_test_workshops()
+	_test_demolish()
 	_test_sea()
 	_test_sealanes()
 	_test_monument_site()
@@ -652,6 +653,62 @@ func _test_workshops() -> void:
 
 ## Die Werkbank wählt die Werkstatt selbst: Keine Reihenfolge verschenkt eine Zugabe, und Rückgängig führt immer
 ## genau zurück. Geprüft mit zufälligen Werkstätten und zufälliger Reihenfolge gegen das rechnerische Höchstmaß.
+## Abreißen: eigene Gebäude, eine Bauaktion, keine Erstattung, Platz frei; Computer nur, wenn sie festsitzen.
+func _test_demolish() -> void:
+	var g := _game()
+	_to_main(g, 2)
+	_rich(g, 2)
+	var b: Dictionary = g.buildings_of(2)[0]
+	var seen: Array = []
+	g.event.connect(func(kind: String, d: Dictionary): if kind == "demolished": seen.append(d))
+	var stock: Array = g.players[2].stock.duplicate()
+	var before := g.builds_left
+	var other: Dictionary = g.buildings_of(1)[0]
+	_ok(not g.demolish(2, other.hex, other.slot), "fremdes Gebäude bleibt stehen")
+	_ok(not g.demolish(1, other.hex, other.slot), "nur im eigenen Zug")
+	_ok(not g.demolish(2, b.hex, g.free_slot(2, b.hex)) and not g.demolish(2, -1, 0) and not g.demolish(2, b.hex, 99), "leerer Platz")
+	_ok(g.builds_left == before and seen.is_empty(), "Fehlversuche kosten nichts")
+	_ok(g.demolish(2, b.hex, b.slot), "eigenes Ertragsgebäude abreißen")
+	_ok(g.slots[b.hex][b.slot] == null and g.builds_left == before - 1 and g.players[2].stock == stock, "Platz frei, eine Bauaktion, keine Erstattung")
+	_ok(seen.size() == 1 and seen[0].player == 2 and seen[0].kind == "prod", "Ereignis zum Abriss")
+	_ok(g.can_build_workshop(2, b.hex, b.slot), "Platz ist wieder bebaubar")
+	_ok(g.build_workshop(2, b.hex, b.slot), "Werkstatt am selben Platz")
+	g.builds_left = 0
+	_ok(not g.demolish(2, b.hex, b.slot), "ohne Bauaktion kein Abriss")
+	g.builds_left = 3
+	_ok(g.demolish(2, b.hex, b.slot), "eigene Werkstatt abreißen")
+	var copy := AGame.new()
+	_ok(copy.from_dict(AGame.load_config(), g.to_dict()) == "" and copy.slots[b.hex][b.slot] == null, "Abriss bleibt im Spielstand")
+	# Computer: festgebaut weicht das schwächste eigene Gebäude, aber nur, wenn die Werkstatt gleich folgen kann.
+	g = _game()
+	_to_main(g, 2)
+	_rich(g, 2)
+	g.builds_left = 3
+	b = g.buildings_of(2).filter(func(x): return x.kind == "prod")[0]
+	var raw := int(b.ware)
+	var bot := ABot.new(1)
+	var out: Array = []
+	bot._wish_demolish(g, 2, raw, out)
+	_ok(out.size() == 1 and out[0].kind == "demolish", "festgebaut: Wunsch Abriss")
+	out = [{"kind": "cross", "cost": g.cost_of("village")}]
+	bot._wish_demolish(g, 2, raw, out)
+	_ok(out.size() == 1, "mit Überfahrt kein Abriss")
+	g.players[2].stock[AGame.RAW + raw] = 0
+	var ship := AGame.empty()
+	ship[AGame.RAW + raw] = 1
+	out = [{"kind": "ship", "cost": ship}]
+	bot._wish_demolish(g, 2, raw, out)
+	_ok(out.size() == 2, "Schiff braucht selbst diese Ware: Abriss")
+	g.builds_left = 1
+	out = []
+	bot._wish_demolish(g, 2, raw, out)
+	_ok(out.is_empty(), "nur noch eine Bauaktion: kein Abriss")
+	g.builds_left = 3
+	g.players[2].stock = AGame.empty()
+	bot._wish_demolish(g, 2, raw, out)
+	_ok(out.is_empty(), "Werkstatt nicht bezahlbar: kein Abriss")
+
+
 func _test_best_workshop() -> void:
 	var g := _game()
 	_to_main(g, 0)

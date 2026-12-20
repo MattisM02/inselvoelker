@@ -35,6 +35,8 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 				text = tr_obj.tr("%s vollendet Stufe %d: %s!") % [who, int(d.get("stage", 1)), tr_obj.tr(g.monument_name(p))]
 			elif BUILT.has(what):
 				text = tr_obj.tr("%s baut %s.") % [who, tr_obj.tr(BUILT[what])]
+		"demolished":
+			text = tr_obj.tr("%s reißt %s ab.") % [who, tr_obj.tr(BUILT["prod" if d.kind == "prod" else "workshop"])]
 		"crafted":
 			text = tr_obj.tr("%s stellt %d %s her.") % [who, int(d.made), tr_obj.tr(AGame.NAMES[AGame.RAW + int(d.ware)])]
 		"bank_trade":

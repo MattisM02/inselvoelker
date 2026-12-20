@@ -284,9 +284,34 @@ func _wish_workshop(g: AGame, p: int, info: Dictionary, raw: int, out: Array) ->
 		info.opening[raw] = true  # Ein Schiff kostet selbst Waren: nicht im Kreis wünschen.
 		if not _wish_open(g, p, info, raw, out):
 			_wish_cross(g, p, info, raw, "", out)
+			_wish_demolish(g, p, raw, out)
 		return
 	var hi2 := best
 	out.append({"kind": "workshop%d" % raw, "cost": g.cost_of("workshop"), "run": func(): return g.build_workshop(p, hi2, g.free_slot(p, hi2))})
+
+
+## Festgebaut: Die Werkstatt für raw hat keinen Platz, und es geht weder über Land noch übers Meer weiter (oder das
+## Schiff dorthin braucht selbst diese Ware). Dann weicht das schwächste eigene Gebäude auf einem solchen Feld, aber
+## nur, wenn die Werkstatt im selben Zug noch folgen kann.
+func _wish_demolish(g: AGame, p: int, raw: int, out: Array) -> void:
+	if g.builds_left < 2 or not g.can_afford(p, g.cost_of("workshop")):
+		return
+	for w in out:
+		if w.kind in ["cross", "harbor"] or (w.kind == "ship" and (w.cost[RAW + raw] == 0 or g.can_afford(p, w.cost))):
+			return
+	var best := {}
+	var best_worth := INF
+	for b in g.buildings_of(p):
+		if int(b.ware) != raw or not g.has_access(p, b.hex) or not g.slot_allowed(p, b.hex, b.slot):
+			continue
+		var worth := float(b.level) * Board.pips(int(g.board.hexes[b.hex].number))
+		if worth < best_worth:
+			best_worth = worth
+			best = b
+	if not best.is_empty():
+		var hi: int = best.hex
+		var s: int = best.slot
+		out.append({"kind": "demolish", "cost": AGame.empty(), "run": func(): return g.demolish(p, hi, s)})
 
 
 func _wish_needs(g: AGame, p: int, info: Dictionary, need: Dictionary, out: Array) -> void:
