@@ -222,9 +222,9 @@ func _show_menu(keep_online := false) -> void:
 		settings = menu.settings
 		_plan = plan.duplicate()
 		_plan["device"] = device
-		if str(plan.get("mode", "")) == "archipel_load":
+		if str(plan.get("mode", "")) in ["archipel_load", "archipel_online_load"]:
 			_plan["mode"] = "archipel"
-			_load_archipel.call_deferred(device)
+			_load_archipel.call_deferred(device, str(plan.mode) == "archipel_online_load")
 			return
 		_show_lobby.call_deferred())
 	menu.tutorial_requested.connect(func(device: int):
@@ -534,8 +534,8 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 
 
 ## Testmodus Archipel: gespeicherte Partie fortsetzen; alle Menschen spielen am Gerät, das sie geladen hat.
-func _load_archipel(device: int) -> void:
-	var doc: Dictionary = ASave.read()
+func _load_archipel(device: int, online := false) -> void:
+	var doc: Dictionary = ASave.read(online)
 	if doc.is_empty():
 		_show_lobby()
 		return
@@ -550,7 +550,7 @@ func _load_archipel(device: int) -> void:
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
-	_game.start_loaded(doc, device)
+	_game.start_loaded(doc, device, online)
 
 
 ## Revanche von der Siegtafel: gleiche Plätze (Geräte, Namen, Völker, Computerstufen) und Optionen, neue Insel;

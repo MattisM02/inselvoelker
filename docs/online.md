@@ -198,7 +198,7 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
 
 ## Offene Punkte
 
-- Archipel online speichert nicht (kein Fortsetzen einer Online-Partie, der Spielstand vom Tisch bleibt unberührt).
+- Archipel online: Der Host speichert auf einem eigenen Platz (`partie_online.json`), der Spielstand vom Tisch bleibt unberührt. Fortsetzen über „Online-Archipel fortsetzen“ in der Moduswahl, an einem Gerät; Gäste speichern nicht.
 - Ein gespeicherter Online-Spielstand lässt sich noch nicht wieder online fortsetzen (nur an einem Gerät).
 - Ein Rechner eines Gastes stellt einen Spieler.
 - Über das Internet ist nur der Ablauf mit nachgebauten Routern getestet und ein Echtlauf mit den

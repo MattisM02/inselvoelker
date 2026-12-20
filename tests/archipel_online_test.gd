@@ -17,6 +17,7 @@ const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
 
 const KEYBOARD := -1
 const TIME_SCALE := 6.0
@@ -255,7 +256,16 @@ func run_host() -> void:
 			mine = i
 	check(remote >= 0 and mine >= 0, "ein Platz gehört dem Gast, einer dem Host")
 	eq(range(gs.seats.size()).filter(func(i): return bool(gs.seats[i].get("bot", false))).size(), 2, "zwei Computerplätze")
-	eq(gs.save_now(), "Online-Partien werden nicht gespeichert", "online überschreibt nichts den Spielstand vom Tisch")
+	# Der Host speichert auf einem eigenen Platz: Die Partie vom Tisch bleibt unberührt, Gäste sind im Spielstand Menschen.
+	var table_before := FileAccess.get_file_as_string(ASave.path()) if ASave.exists() else ""
+	eq(gs.save_now(), "", "der Host speichert die Online-Partie")
+	check(ASave.exists(true), "eigener Spielstandplatz für die Online-Partie")
+	eq(FileAccess.get_file_as_string(ASave.path()) if ASave.exists() else "", table_before, "online überschreibt nie den Spielstand vom Tisch")
+	var saved: Dictionary = ASave.read(true)
+	var saved_seats: Array = saved.get("seats", [])
+	eq(saved_seats.size(), gs.seats.size(), "alle Plätze im Spielstand")
+	check(saved_seats.all(func(st): return not st.has("net") and not st.has("gid") and not st.has("away")), "Spielstand ohne Leitungsdaten")
+	check(not bool(saved_seats[remote].get("bot", false)), "der Platz des Gastes bleibt ein Mensch")
 	var seen := {"net": false, "remote_roll": 0, "away": false, "away_turns": 0, "trades": 0}
 	g.event.connect(func(kind: String, d: Dictionary):
 		if kind == "rolled" and int(d.player) == remote and not gs.is_bot(remote):
