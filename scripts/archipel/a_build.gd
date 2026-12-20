@@ -4,6 +4,7 @@ extends RefCounted
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const Bauten = preload("res://scripts/archipel/a_bauten.gd")
 const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
 ## Baukacheln der Leiste; „Schiffe“ öffnet die Seekarte.
@@ -316,13 +317,13 @@ func choose(item: Dictionary) -> void:
 			s.seamap.open(back)
 		"prod":
 			s.pick_board("hex", spots, "Wähle ein Feld für das Ertragsgebäude.", func(hi: int):
-				s.pick_slot(hi, prod_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.prod_building(g.board.hex_res(hi), 1, s.color_of(p)),
+				s.pick_slot(hi, prod_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Bauten.ertrag(g.board.hex_res(hi), 1, s.color_of(p)),
 					func(i: int):
 						g.build_prod(p, hi, i)
 						_done(), back), back, field_info(id, spots))
 		"work":
 			s.pick_board("hex", spots, "Wähle ein Feld für die Werkstatt.", func(hi: int):
-				s.pick_slot(hi, work_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Models.workshop(g.board.hex_res(hi), 1, s.color_of(p)),
+				s.pick_slot(hi, work_slots(hi), "Wähle einen Bauplatz.", func(_i: int): return Bauten.werkstatt(g.board.hex_res(hi), 1, s.color_of(p)),
 					func(i: int):
 						g.build_workshop(p, hi, i)
 						_done(), back), back, field_info(id, spots))
@@ -336,7 +337,7 @@ func choose(item: Dictionary) -> void:
 					if not g.can_upgrade(p, hi, i):
 						return null
 					var b: Dictionary = g.slots[hi][i]
-					return Models.prod_building(b.ware, int(b.level) + 1, s.color_of(p)) if b.kind == "prod" else Models.workshop(b.ware, int(b.level) + 1, s.color_of(p)),
+					return Bauten.ertrag(b.ware, int(b.level) + 1, s.color_of(p)) if b.kind == "prod" else Bauten.werkstatt(b.ware, int(b.level) + 1, s.color_of(p)),
 					func(i: int):
 						g.upgrade(p, hi, i)
 						_done(), back, func(i: int): return g.can_upgrade(p, hi, i)), back, info)

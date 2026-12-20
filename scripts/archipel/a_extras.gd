@@ -8,15 +8,19 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const Bauten = preload("res://scripts/archipel/a_bauten.gd")
+const Leben = preload("res://scripts/archipel/a_bauten_leben.gd")
 const ASealanes = preload("res://scripts/archipel/a_sealanes.gd")
 const AFleet = preload("res://scripts/archipel/a_fleet.gd")
 const ShipSounds = preload("res://scripts/view/ship_sounds.gd")
 const AFog = preload("res://scripts/archipel/a_fog.gd")
 const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
-## Abstand der sechs äußeren Bauplätze von der Feldmitte und Lage des mittleren Platzes.
-const SLOT_R := 0.6
-const CENTER_OFF := Vector2(0.0, -0.24)
+## Lage der sieben Bauplätze um die Feldmitte (x rechts, z zur Kamera): Platz 0 bis 5 gehört zur
+## Feldecke gleicher Nummer (im Uhrzeigersinn ab hinten rechts), Platz 6 ist die Mitte. Der Bogen
+## lässt den Zahlenchip vorn frei, auch wenn alle sieben Plätze bebaut sind.
+const SLOTS: Array[Vector2] = [Vector2(0.5, -0.36), Vector2(0.63, 0.1), Vector2(0.47, 0.5), Vector2(-0.47, 0.5),
+	Vector2(-0.63, 0.1), Vector2(-0.5, -0.36), Vector2(0.0, -0.32)]
 const BUILDING_SCALE := 1.55
 
 var _game: AGame
@@ -38,6 +42,7 @@ var sites: AMonumentSite
 var view: BoardView
 var _time := 0.0
 var reduced := false
+var _calm := false
 
 
 func setup(g: AGame, colors: Array) -> void:
@@ -61,13 +66,7 @@ func setup(g: AGame, colors: Array) -> void:
 ## Mitte eines Bauplatzes in der Welt.
 func slot_pos(hi: int, s: int) -> Vector3:
 	var h: Dictionary = _game.board.hexes[hi]
-	var off := CENTER_OFF
-	if s < 6:
-		var v: int = h.vertices[s]
-		var dir := Vector2.from_angle(deg_to_rad(60.0 * s - 30.0))
-		if v >= 0:
-			dir = (_game.board.vertices[v].pos - h.pos).normalized()
-		off = dir * SLOT_R
+	var off: Vector2 = SLOTS[s]
 	var y := BoardView.TILE_H + BoardView.relief(str(h.terrain) if h.terrain != "market" else "desert", off.x, off.y, int(h.number) > 0)
 	return Vector3(h.pos.x + off.x, y, h.pos.y + off.y)
 
@@ -112,18 +111,18 @@ func sync() -> void:
 			"building":
 				var b: Dictionary = d[3]
 				var col: Color = _colors[b.owner]
-				node = Models.prod_building(b.ware, b.level, col) if b.kind == "prod" else Models.workshop(b.ware, b.level, col)
+				node = Bauten.ertrag(b.ware, b.level, col) if b.kind == "prod" else Bauten.werkstatt(b.ware, b.level, col)
 				node.scale *= BUILDING_SCALE
 				node.position = slot_pos(d[1], d[2])
 				node.rotation.y = -0.25
 			"harbor":
-				node = Models.harbor(_colors[d[2]])
+				node = Bauten.hafen(_colors[d[2]])
 				var dir := lanes.sea_dir(d[1])
 				node.position = vertex_pos(d[1]) + Vector3(dir.x, 0, dir.y) * 0.22 + Vector3(0, -0.1, 0)
 				node.rotation.y = atan2(dir.x, dir.y)
-				node.scale = Vector3.ONE * 1.25
+				node.scale = Vector3.ONE * 1.08  # Steg bleibt in der Fläche, die Seewege und Schiffe freihalten
 			"post":
-				node = Models.post(_colors[d[1]])
+				node = Bauten.posten(_colors[d[1]])
 				var verts := g.island_vertices(d[2])
 				var coast: Array = []
 				for v in verts:
@@ -131,8 +130,10 @@ func sync() -> void:
 						coast.append(v)
 				var v2: int = coast[(int(d[1]) * 5 + 2) % coast.size()] if not coast.is_empty() else verts[0]
 				node.position = vertex_pos(v2) + Vector3(0, 0.02, 0)
-				node.scale = Vector3.ONE * 1.6
+				node.scale = Vector3.ONE * 1.3
 		if node != null:
+			if node is Leben:
+				node.ruhig = reduced
 			add_child(node)
 			_nodes[key] = node
 			if not reduced and is_inside_tree():
@@ -158,6 +159,11 @@ func _process(delta: float) -> void:
 		fog.advance(delta * Tempo.rate(), view.dice_spot() if view != null else Vector4.ZERO)
 	fleet.reduced = reduced
 	fleet.advance(delta)
+	if reduced != _calm:
+		_calm = reduced
+		for n in _nodes.values():
+			if n is Leben:
+				n.ruhig = reduced
 	if view != null:
 		sounds.advance(delta, view.camera(), fleet.voices())
 	if _ghost != null:
@@ -229,6 +235,8 @@ func select_pad(hi: int, s: int, ghost: Node3D) -> void:
 	if ghost == null:
 		return
 	_ghost = ghost
+	if ghost is Leben:
+		ghost.ruhig = true
 	_ghost.scale *= BUILDING_SCALE
 	# Steht dort schon ein Gebäude (Ausbau), schwebt die Vorschau darüber.
 	_ghost_base = pos + Vector3(0, 0.5 if _game.slots[hi][s] != null else 0.0, 0)
