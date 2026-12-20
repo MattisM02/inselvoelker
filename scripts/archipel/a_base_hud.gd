@@ -18,6 +18,8 @@ var a: AGame
 ## Bilder der fünf Waren für die zweite Spalte (setzt a_hud.gd).
 var ware_icons: Array = []
 var _ware_strips: Array = []
+## Spieler -> Güter, die schon gutgeschrieben, aber noch auf dem Schiff zu sehen sind: Die Tafel zählt sie erst danach.
+var at_sea := {}
 ## Großes Ereignis-Band wie im klassischen Spiel (dort fx.gd): Sturm, Monument-Stufe.
 var _banner: EventRibbon
 ## Farbband „… ist am Zug“ beim Zugwechsel zu einem Computer (bot_stage.gd, turn_band).
@@ -270,7 +272,12 @@ func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choice
 
 ## Rohstoffe 0–4 aus dem Lager (im Archipel immer offen).
 func shown_res(i: int) -> Array:
-	return (a.players[i].stock as Array).slice(0, AGame.RAW) if a != null and i >= 0 and i < a.players.size() else Res.empty()
+	return _seen_stock(i).slice(0, AGame.RAW) if a != null and i >= 0 and i < a.players.size() else Res.empty()
+
+
+func _seen_stock(i: int) -> Array:
+	var away: Array = at_sea.get(i, AGame.empty())
+	return range(AGame.GOODS).map(func(g): return maxi(0, int(a.players[i].stock[g]) - int(away[g])))
 
 
 func _update_card_counts() -> void:
@@ -288,7 +295,7 @@ func _update_res_strips(game) -> void:
 		_ware_strips.append(strip)
 	for i in _ware_strips.size():
 		_ware_strips[i].position = _res_strips[i].position + Vector2(ResStrip.SIZE.x + 2.0, 0)
-		_ware_strips[i].set_counts((a.players[i].stock as Array).slice(AGame.RAW, AGame.GOODS))
+		_ware_strips[i].set_counts(_seen_stock(i).slice(AGame.RAW, AGame.GOODS))
 
 
 ## Bildpunkt des Guts (0–4 Rohstoffe, 5–9 Waren) in den Spalten von Spieler i: Ziel für Ertrag und Handel.
