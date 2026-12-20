@@ -911,7 +911,9 @@ func _render_log() -> void:
 	var need: Array = []
 	for e in _log_lines:
 		var t := str(e.get("short", e.text))
-		need.append(2 if font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_FONT).x > width else 1)
+		# So viele Zeilen, wie der Text umbrochen braucht; höchstens drei, damit darüber noch eine Meldung steht.
+		var h := font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, width, LOG_FONT).y
+		need.append(clampi(roundi(h / font.get_height(LOG_FONT)), 1, LOG_LINES - 1))
 	var first := _log_lines.size()
 	var used := 0
 	while first > 0 and used + int(need[first - 1]) <= LOG_LINES:

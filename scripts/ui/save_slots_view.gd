@@ -189,13 +189,13 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	var meta: Dictionary = info.meta
 	var crests := GridContainer.new()
 	crests.columns = 4
-	crests.add_theme_constant_override("h_separation", 6)
+	crests.add_theme_constant_override("h_separation", 1)
 	var pls: Array = meta.get("players", [])
 	for k in pls.size():
 		var p: Dictionary = pls[k]
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
-		cell.custom_minimum_size.x = 52
+		cell.custom_minimum_size.x = 57
 		var tr := TextureRect.new()
 		tr.texture = Crest.texture(str(p.get("people", "")))
 		tr.custom_minimum_size = Vector2(48, 48)
@@ -209,7 +209,7 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		who.clip_text = true
 		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		who.custom_minimum_size.x = 52
+		who.custom_minimum_size.x = 57
 		who.add_theme_font_size_override("font_size", UITheme.fs(14))
 		who.add_theme_color_override("font_color", UITheme.GOLD if not bot else UITheme.PARCHMENT_DIM)
 		cell.add_child(who)
