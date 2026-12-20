@@ -593,6 +593,10 @@ Wer spielt welches Volk?,Who plays which people?
 Nur Computer – geht gleich los.,Computers only – starting shortly.
 "Controller (oder Tastatur): A drücken, ⯇ ⯈ Volk wählen, A bestätigen","Controller (or keyboard): press A, ⯇ ⯈ choose people, A confirm"
 ⯅: weiteres Volk am selben Controller,⯅: another people on the same controller
+"A: mitspielen, bestätigen","A: join, confirm"
+Links/Rechts: Volk wählen,Left/Right: choose people
+Hoch: weiteres Volk,Up: another people
+Up,Up
 Y: Name ändern,Y: change name
 frei – A drücken,free – press A
 %s – A bestätigen,%s – A confirm

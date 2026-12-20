@@ -802,8 +802,11 @@ func _do_action(id: String) -> void:
 	_bar_last = id
 	match id:
 		"craft":
+			# Eine Meldung von eben läge sonst quer über Werkbank oder Handel.
+			hud.base.hide_toast()
 			open_workbench()
 		"trade":
+			hud.base.hide_toast()
 			trade.open()
 		"end":
 			_restore_zoom()

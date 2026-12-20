@@ -317,7 +317,7 @@ class VpChart extends Control:
 	func _draw() -> void:
 		var font := UITheme.font_bold()
 		var w := SIZE.x - MARK - 8.0
-		draw_string(font, Vector2(0, 12), tr("Punkteverlauf"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, 13), tr("Punkteverlauf"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
 		draw_dashed_line(Vector2(0, _y(goal)), Vector2(w, _y(goal)), Color(UITheme.GOLD, 0.6), 1.0, 5.0)
 		draw_line(Vector2(0, _y(0)), Vector2(w, _y(0)), UITheme.BRASS_DARK, 1.0)
 		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % first_round, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
@@ -346,7 +346,7 @@ class RollChart extends Control:
 		var font := UITheme.font_bold()
 		var w := size.x / 11.0
 		var base := size.y - 18.0
-		draw_string(font, Vector2(0, 12), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, 13), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
 		for k in range(2, 13):
 			var x := (k - 2) * w
 			var hgt := (base - 18.0) * float(counts[k]) / float(maxi(top, 1))

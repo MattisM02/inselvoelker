@@ -110,7 +110,7 @@ static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callab
 	var font := UITheme.font_bold()
 	var step := minf(36.0, (area.size.x - 5.0) / marks.size())
 	var px := minf(20.0, step - 8.0)
-	var fs := mini(UITheme.fs(15), int(step * 0.62))
+	var fs := mini(UITheme.fs(16), int(step * 0.62))
 	var x := area.position.x + (area.size.x - step * marks.size()) * 0.5
 	for m in marks:
 		if int(m.missing) > 0:

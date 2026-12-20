@@ -23,8 +23,9 @@ const OK := Color("#97b980")
 const LANTERN := Color("#ffe2c0")
 
 const FONT_SIZE := 20
-## Kleinste Schriftgröße (bei 1280 × 720/800): auf dem 7-Zoll-Bildschirm des Steam Deck noch lesbar.
-const MIN_FONT := 14
+## Kleinste Schriftgröße (bei 1280 × 720/800): vom Sofa aus 3 m und auf dem 7-Zoll-Bildschirm des Steam Deck
+## noch lesbar. Nichts im Spiel steht kleiner da (Mattis 20.12.: 16 statt 14).
+const MIN_FONT := 16
 ## Option „Schriftgröße“ (Barrierefreiheit): Faktor für alle Texte der Oberfläche; gilt ab dem nächsten Aufbau.
 static var text_scale := 1.0
 

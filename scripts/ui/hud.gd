@@ -94,7 +94,7 @@ const LOG_ROW_H := 21.0
 const LOG_CREST := 16.0
 ## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
 const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 8)
-const LOG_FONT := 14
+const LOG_FONT := 16
 ## Protokoll oben rechts (Abstand zum rechten und oberen Rand).
 const LOG_RIGHT := 14.0
 const LOG_TOP := 50.0

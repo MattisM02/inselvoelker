@@ -134,7 +134,7 @@ func _layout() -> void:
 	var pad := 30.0 + (emb_r * 1.6 if has_emb else 0.0)
 	var band_str := band_text()
 	var tw := _text_w(_title_l, band_str)
-	var least := UITheme.fs(15) if max_w >= MAX_W else 13
+	var least := UITheme.fs(15) if max_w >= MAX_W else UITheme.MIN_FONT
 	while tw + pad + 30.0 > max_w and _title_fs > least:
 		_title_fs -= 1
 		_title_l.add_theme_font_size_override("font_size", _title_fs)

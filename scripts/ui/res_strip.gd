@@ -1,6 +1,7 @@
 extends Control
 ## Offene Rohstoffe eines Spielers: fünf Münzen in Rohstofffarbe mit Anzahl, als schmale senkrechte Spalte
-## rechts neben der Spielertafel (so hoch wie die Tafel). 0 = ausgegraut und abgedunkelt. Ändert sich eine Zahl, leuchtet die Münze kurz auf
+## rechts neben der Spielertafel (so hoch wie die Tafel). 0 = nur die ausgegraute Münze, ohne Ziffer: so fallen die
+## Zahlen auf, die zählen. Die Ziffern sind groß (DIGIT), damit man sie vom Sofa aus liest. Ändert sich eine Zahl, leuchtet die Münze kurz auf
 ## (heller Ring, die Zahl wächst nur optisch – die Leiste selbst ändert nie Größe oder Lage).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -14,6 +15,8 @@ const SLOT := 17.6
 const PAD := Vector2(4, 3)
 const SIZE := Vector2(PAD.x * 2 + COIN + 24.0, PAD.y * 2 + SLOT * 5 - (SLOT - COIN))
 const FLASH_TIME := 0.9
+## Ziffernhöhe: so groß, wie der Zeilenabstand SLOT es zulässt (Versalziffern, keine Unterlängen).
+const DIGIT := 20
 ## Zeichen der Archipel-Waren (marks) und der Platz, um den ihre Spalte dafür breiter ist.
 const STAR := 17.0
 const MARK_W := 17.0
@@ -94,12 +97,14 @@ func _draw() -> void:
 	for outline in [true, false]:
 		for r in Res.COUNT:
 			var f := _glow(r)
-			var fs := 14 + int(round(2.0 * f))
-			var pos := coin_center(r) + Vector2(COIN * 0.5 + 4.0, 5.0)
+			if int(counts[r]) <= 0:
+				continue
+			var fs := DIGIT + int(round(2.0 * f))
+			var pos := coin_center(r) + Vector2(COIN * 0.5 + 3.0, 6.5)
 			if outline:
 				draw_string_outline(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)
 			else:
-				var tcol: Color = UITheme.PARCHMENT_DIM.darkened(0.35) if int(counts[r]) <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, f)
+				var tcol: Color = UITheme.PARCHMENT.lerp(UITheme.LANTERN, f)
 				draw_string(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
 	for r in marks.size():
 		if int(marks[r]) > 0:
