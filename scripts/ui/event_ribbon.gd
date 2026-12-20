@@ -55,6 +55,8 @@ var centered := false:
 		centered = v
 		_layout()
 var reduced := false
+## Breitestes Band ohne die Enden; der Archipel setzt es auf die Lücke zwischen Waren und Protokoll.
+var max_w := MAX_W
 
 var _t := -1.0
 var _in := 0.2
@@ -132,17 +134,18 @@ func _layout() -> void:
 	var pad := 30.0 + (emb_r * 1.6 if has_emb else 0.0)
 	var band_str := band_text()
 	var tw := _text_w(_title_l, band_str)
-	while tw + pad + 30.0 > MAX_W and _title_fs > UITheme.fs(15):
+	var least := UITheme.fs(15) if max_w >= MAX_W else 13
+	while tw + pad + 30.0 > max_w and _title_fs > least:
 		_title_fs -= 1
 		_title_l.add_theme_font_size_override("font_size", _title_fs)
 		tw = _text_w(_title_l, band_str)
-	var w := clampf(tw + pad + 30.0, MIN_W * (0.8 if small else 1.0), MAX_W)
+	var w := clampf(tw + pad + 30.0, MIN_W * (0.8 if small else 1.0), max_w)
 	var show_text := text != "" and not small
 	var xw := _text_w(_text_l, text) + 56.0 if show_text else 0.0
-	w = clampf(maxf(w, xw + 40.0), MIN_W, MAX_W) if show_text else w
+	w = clampf(maxf(w, xw + 40.0), MIN_W, max_w) if show_text else w
 	# Ohne Kurztext trägt die Kopfzeile die Breite mit, sonst ragt sie bei kurzen Titeln über das Band hinaus.
 	if not show_text and kicker != "":
-		w = minf(maxf(w, _text_w(_kick_l, kicker) + 50.0), MAX_W)
+		w = minf(maxf(w, _text_w(_kick_l, kicker) + 50.0), max_w)
 	var kick_h := 24.0 if kicker != "" else 0.0
 	var top := kick_h + (emb_r - band_h * 0.5 if has_emb else 0.0) + 4.0
 	var pic_w := 0.0

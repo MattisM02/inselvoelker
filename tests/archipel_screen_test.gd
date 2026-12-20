@@ -1189,6 +1189,22 @@ func _run() -> void:
 					taken.append(s.hud.base._ware_strips[p].get_global_rect())
 				ok(band.size.x > 400.0 and not taken.any(func(r): return r.intersects(band)), "Händler-Band verdeckt nichts (%d %%): %s" % [int(text_scale * 100), band])
 				s.hud._drop_trader()
+				# Ebenso die Aufforderung zum Sturm, das große Band und „… ist am Zug“.
+				var hb = s.hud.base
+				hb.hide_cue()
+				hb.cue("Seefahrerbund: Versetze den Sturm auf ein anderes Feld.", me)
+				hb.banner("The Great Lighthouse of the Seafarers", "Seafarers' Alliance (PC)", Color.RED, "", me)
+				hb.show_turn(me, 3.0)
+				await get_tree().process_frame
+				for r in [hb._cue, hb._banner, hb._turn_band]:
+					var at: Rect2 = r.get_global_rect()
+					ok(not taken.any(func(t): return t.intersects(at)), "Band verdeckt nichts (%d %%): %s %s" % [int(text_scale * 100), r.name, at])
+				for r in [hb._cue, hb._banner]:
+					ok(r._text_w(r._title_l, r.band_text()) <= r._title_l.size.x, "Bandtext passt ganz hinein (%d %%)" % int(text_scale * 100))
+				s._on_event("storm_moved", {"player": me, "from": g.storm_hex, "to": g.storm_hex})
+				ok(hb.cue_text() == "", "Aufforderung verschwindet, sobald der Sturm versetzt ist")
+				hb._banner.stop()
+				hb.hide_turn()
 		UIT.text_scale = 1.0
 		# Für jede Ware eine Werkstatt.
 		for hi in g.board.islands[g.players[me].home].hexes:
