@@ -9,6 +9,7 @@ extends Node
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
+const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
 const BotStage = preload("res://scripts/view/bot_stage.gd")
 const StartRollFx = preload("res://scripts/view/start_roll_fx.gd")
@@ -79,6 +80,9 @@ var hud
 ## Ebene über der Anzeige, unter dem Pausemenü (Ebene 10).
 var layer: CanvasLayer
 var _root: Control
+## Ertragsschilder nach dem Wurf: eigene Ebene über Bühne und Tafeln, verdeckt nur unter Abdeckbild und Pause.
+var gains: GainShelf
+var gains_hidden_fn: Callable
 
 var _flyers: Array = []  # Pool: {node, bg, icon, active, t, delay, dur, from, to_fn, on_done}
 var _counters := {}  # Ziel-Schlüssel -> {label, n, t}
@@ -150,6 +154,9 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.theme = UiTheme.make_theme()
 	layer.add_child(_root)
+	gains = GainShelf.new()
+	gains.theme = _root.theme
+	layer.add_child(gains)
 	_build_storm()
 	_build_banner()
 	_cheer_canvas = Control.new()
@@ -439,6 +446,7 @@ func cancel_flights() -> void:
 		f.node.visible = false
 	if yield_seq != null:
 		yield_seq.finish()
+		gains.dismiss()
 	_sync_held()
 
 func _sees(p: int) -> bool:
@@ -1166,6 +1174,9 @@ func _process(delta: float) -> void:
 	_update_turn(delta)
 	var hide := covered()
 	_root.visible = not hide
+	gains.visible = not (bool(gains_hidden_fn.call()) if gains_hidden_fn.is_valid() else hide)
+	if gains.visible:
+		gains.tick(delta, float(yield_seq.config().get("read_fade", 0.3)), reduced())
 	storm_mark.set_shown(not hide)
 	storm_cloud.set_shown(not hide)
 	for p in _dust:

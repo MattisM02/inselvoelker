@@ -81,8 +81,14 @@ func test_code() -> void:
 	var d := NetCode.decode(code)
 	check(d.ok and d.ip == "192.168.178.23" and d.port == 24680 and d.secret == secret, "Code hin und zurück")
 	check(NetCode.decode(code.to_lower().replace("-", " ")).ok, "Kleinbuchstaben und Leerzeichen sind erlaubt")
-	var typo := code.substr(0, 3) + ("A" if code[3] != "A" else "B") + code.substr(4)
-	check(not NetCode.decode(typo).ok, "Tippfehler fällt an der Prüfziffer auf")
+	# Jeder einzelne Tippfehler fällt auf (jede Stelle, jedes andere Zeichen).
+	var clean := NetCode.normalize(code)
+	var slipped := 0
+	for i in clean.length():
+		for ch in NetCode.ALPHABET:
+			if ch != clean[i] and NetCode.decode(clean.left(i) + ch + clean.substr(i + 1)).ok:
+				slipped += 1
+	eq(slipped, 0, "kein einzelner Tippfehler rutscht durch")
 	check(not NetCode.decode("ABCD").ok, "zu kurzer Code")
 	eq(NetCode.encode("300.1.1.1", 1, secret), "", "ungültige Adresse")
 	eq(NetCode.pretty("abcdefg"), "ABCD-EFG", "Eingabe wird gruppiert")
@@ -97,7 +103,7 @@ func test_crypto() -> void:
 	var guest := NetCrypto.Session.new(master, nc, nh, false)
 	var text := "Hallo Insel äöü".to_utf8_buffer()
 	var p1 := guest.seal(text)
-	check(p1.size() >= text.size() + 48 and p1.find(text[0]) != 0, "Paket ist verschlüsselt und signiert")
+	check(p1.size() >= text.size() + 48 and not p1.hex_encode().contains(text.hex_encode()), "Paket ist verschlüsselt und signiert")
 	var o1: Dictionary = host.open(p1)
 	check(o1.ok and o1.data == text, "Host liest die Nachricht des Gastes")
 	check(not host.open(p1).ok, "dieselbe Nachricht noch einmal wird abgelehnt (Wiederholung)")

@@ -1,5 +1,6 @@
 {
   "_hinweis": "Werte für den Testmodus Archipel (Inselvölker 2.0, Fassung 3). Rohstoffe: wood, brick (Lehm), wool, grain, ore (Stein). Waren: planks (Bretter), tiles (Ziegel), cloth (Tuch), bread (Brot), ashlar (Quader).",
+  "display": { "read_seconds": 3.0, "read_fade": 0.3 },
   "trade_port": {
     "_hinweis": "Ein Handelshafen an zufälliger Küste der Hauptinsel. Art gezogen wie aus den klassischen 9 Häfen: generic-mal 3:1 beliebig, je Rohstoff per_resource-mal 2:1.",
     "generic": 4,
@@ -172,8 +173,7 @@
       "wool": 1
     },
     "ship": {
-      "planks": 2,
-      "cloth": 1
+      "planks": 3
     },
     "post": {
       "wood": 1,
@@ -184,7 +184,6 @@
     "builds_per_turn": 3,
     "slots_per_hex": 7,
     "prod_per_hex": 2,
-    "workshop_universal": true,
     "workshop_capacity": [
       1,
       2,
@@ -200,6 +199,8 @@
     "cargo": 4,
     "range": 4,
     "storm_range": 0,
+    "storm_home_rounds": 2,
+    "provision_bonus": 1,
     "bank_rate": 4,
     "market_rate": 2,
     "merchant_rate": 2,
@@ -252,7 +253,7 @@
         {
           "cost": {
             "ashlar": 12,
-            "bread": 3
+            "bread": 2
           }
         }
       ]
@@ -296,7 +297,7 @@
           "cost": {
             "planks": 2,
             "tiles": 2,
-            "cloth": 3,
+            "cloth": 2,
             "bread": 2
           },
           "need": {
@@ -307,9 +308,9 @@
           "cost": {
             "planks": 3,
             "tiles": 3,
-            "cloth": 3,
+            "cloth": 2,
             "bread": 3,
-            "ashlar": 3
+            "ashlar": 2
           }
         }
       ]
@@ -343,5 +344,29 @@
         }
       ]
     }
-  }
+  },
+  "tuning": [
+    {
+      "_hinweis": "Anpassungen je Spielerzahl, tief über die Werte oben gelegt. In Listen nennt der Schlüssel den Eintrag (stages: 0 = Stufe 1). Ohne Eintrag gelten die Werte oben, so zu viert.",
+      "players": 2,
+      "start": { "stock": { "wood": 9, "brick": 9, "wool": 6, "grain": 6, "ore": 6 } },
+      "rules": { "fleiss_for_resource": 1 },
+      "monuments": {
+        "handelsliga": { "stages": { "1": { "cost": { "cloth": 0 } }, "2": { "cost": { "cloth": 0, "bread": 4, "ashlar": 0 } } } },
+        "bergvolk": { "stages": { "1": { "cost": { "planks": 4 } }, "2": { "cost": { "bread": 4 } } } },
+        "waldlaeufer": { "stages": { "2": { "cost": { "ashlar": 4 } } } },
+        "seefahrerbund": { "stages": { "2": { "cost": { "ashlar": 5, "cloth": 5 } } } }
+      }
+    },
+    {
+      "players": 3,
+      "rules": { "fleiss_for_resource": 1 },
+      "monuments": {
+        "handelsliga": { "stages": { "1": { "cost": { "cloth": 1 } }, "2": { "cost": { "cloth": 1, "ashlar": 1 } } } },
+        "bergvolk": { "stages": { "1": { "cost": { "planks": 4 } }, "2": { "cost": { "bread": 4 } } } },
+        "waldlaeufer": { "stages": { "2": { "cost": { "bread": 4 } } } },
+        "seefahrerbund": { "stages": { "2": { "cost": { "cloth": 7 } } } }
+      }
+    }
+  ]
 }

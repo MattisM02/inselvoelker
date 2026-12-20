@@ -4,7 +4,8 @@ extends Control
 ## anderen freien Volk, A bestätigt. Ein bestätigtes Gerät nimmt mit ⯅ ein weiteres Volk (zu zweit an einem
 ## Controller), B gibt das zuletzt genommene Volk wieder frei. Computer-Plätze bleiben Computer.
 ## Sind alle Menschen-Völker bestätigt, startet die Partie (done). B ohne eigenes Volk: zurück (cancelled).
-## Y ändert den Namen des eigenen (zuletzt genommenen) Volks über die Bildschirmtastatur.
+## Y ändert den Namen des eigenen (zuletzt genommenen) Volks über die Bildschirmtastatur auf seiner Karte; alle
+## anderen ordnen sich derweil weiter zu. Die Partie startet erst, wenn niemand mehr tippt.
 
 signal done(seats: Array)
 signal cancelled
@@ -25,9 +26,8 @@ var _row: HBoxContainer
 var _hint: Label
 var _finished := false
 var _people_names := {}
-var _editor = null
-var _editor_seat := -1
-var _editor_device := 0
+## Offene Namenseingaben: Gerät -> {entry (NameEntry), seat (Platznummer)}.
+var _editors := {}
 
 
 func _init() -> void:
@@ -50,7 +50,8 @@ func _init() -> void:
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.custom_minimum_size = Vector2(900, 0)
+	# Feste Höhe (zwei Zeilen): Ordnet sich jemand zu, stehen alle Karten still.
+	_hint.custom_minimum_size = Vector2(900, UITheme.fs(20) * 3.6)
 	_hint.add_theme_font_size_override("font_size", UITheme.fs(20))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(_hint)
@@ -59,6 +60,7 @@ func _init() -> void:
 func _ready() -> void:
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.device_connection.connect(_on_device_connection)
 	var peoples := TestSetup.load_peoples()
 	for id in peoples:
 		_people_names[id] = str(peoples[id].get("name", id))
@@ -68,11 +70,12 @@ func _exit_tree() -> void:
 	if InputRouter.pressed.is_connected(handle_pressed):
 		InputRouter.pressed.disconnect(handle_pressed)
 		InputRouter.pointer_moved.disconnect(_on_pointer)
+		InputRouter.device_connection.disconnect(_on_device_connection)
 
 
 func _on_pointer(pos: Vector2) -> void:
-	if _editor != null and _editor_device == InputRouter.KEYBOARD:
-		var cmd: StringName = _editor.hover(pos)
+	if _editors.has(InputRouter.KEYBOARD):
+		var cmd: StringName = _editors[InputRouter.KEYBOARD].entry.hover(pos)
 		if cmd != &"":
 			InputRouter.claim_pointer(cmd)
 
@@ -86,30 +89,51 @@ func seat_name(i: int) -> String:
 
 
 func is_naming() -> bool:
-	return _editor != null
+	return not _editors.is_empty()
+
+
+## Offene Eingabe dieses Geräts (null = keine).
+func name_entry(device: int) -> NameEntry:
+	return _editors[device].entry if _editors.has(device) else null
 
 
 func _open_name(seat: int, device: int) -> void:
-	_editor = NameEntry.new()
-	_editor_seat = seat
-	_editor_device = device
-	_editor.setup("Name für %s" % _people_names.get(str(seats[seat].get("people", "")), ""), seat_name(seat), PlayerNames.default_name(seat))
-	_editor.done.connect(func(n: String):
-		seats[_editor_seat].name = n
-		_close_name())
-	_editor.cancelled.connect(_close_name)
-	_editor.kind = InputRouter.device_kind(_editor_device)
-	add_child(_editor)
+	var e := NameEntry.new()
+	e.compact = true
+	e.typing = device == InputRouter.KEYBOARD
+	e.kind = InputRouter.device_kind(device)
+	e.setup("", seat_name(seat), PlayerNames.default_name(seat))
+	e.done.connect(func(n: String):
+		seats[seat].name = n
+		_close_name(device))
+	e.cancelled.connect(_close_name.bind(device))
+	_editors[device] = {"entry": e, "seat": seat}
+	_render()
 
 
-func _close_name() -> void:
-	if _editor != null and is_instance_valid(_editor):
-		_editor.queue_free()
-	_editor = null
+func _close_name(device: int) -> void:
+	if not _editors.has(device):
+		return
+	_editors[device].entry.queue_free()
+	_editors.erase(device)
+	_render()
+	_check_done()
+
+
+## Gerät getrennt: seine Eingabe schließt, seine Völker werden wieder frei.
+func _on_device_connection(device: int, connected: bool) -> void:
+	if connected or _finished:
+		return
+	for i in _mine(device):
+		claims.erase(i)
+	_close_name(device)
 	_render()
 
 
 func setup(saved_seats: Array) -> void:
+	for device in _editors.keys():
+		_editors[device].entry.queue_free()
+	_editors.clear()
 	seats = saved_seats
 	claims.clear()
 	_finished = false
@@ -139,9 +163,8 @@ func _mine(device: int) -> Array:
 func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or _finished:
 		return
-	if _editor != null:
-		if device == _editor_device:
-			_editor.handle(cmd)
+	if _editors.has(device):
+		_editors[device].entry.handle(cmd)
 		return
 	var mine := _mine(device)
 	var pending := -1
@@ -188,7 +211,12 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		_:
 			return
 	_render()
-	if all_assigned():
+	_check_done()
+
+
+## Alle bestätigt und niemand tippt mehr: Partie starten.
+func _check_done() -> void:
+	if not _finished and not is_naming() and all_assigned():
 		_finished = true
 		done.emit(result())
 
@@ -221,10 +249,21 @@ func result() -> Array:
 
 
 func _render() -> void:
-	for c in _row.get_children():
-		c.queue_free()
+	# Die Karten entstehen neu, offene Eingaben ziehen auf die neue Karte ihres Platzes um.
+	var old := _row.get_children()
+	var cards: Array = []
 	for i in seats.size():
-		_row.add_child(_card(i))
+		var card := _card(i)
+		_row.add_child(card)
+		cards.append(card)
+	for device in _editors:
+		var e: NameEntry = _editors[device].entry
+		if e.get_parent() == null:
+			cards[_editors[device].seat].add_child(e)
+		else:
+			e.reparent(cards[_editors[device].seat], false)
+	for c in old:
+		c.queue_free()
 	if humans().is_empty():
 		_hint.text = "Nur Computer – geht gleich los."
 		return
@@ -244,7 +283,7 @@ func _card(i: int) -> Control:
 	var bot := bool(s.get("bot", false))
 	var claim: Dictionary = claims.get(i, {})
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(210, 260)
+	card.custom_minimum_size = Vector2(270, 440)  # Platz für die Namenseingabe
 	var accent: Color = UITheme.GOLD if not claim.is_empty() and claim.locked else (UITheme.BRASS_LIGHT if not claim.is_empty() else UITheme.BRASS_DARK)
 	card.add_theme_stylebox_override("panel", UITheme.frame_box(accent, UITheme.WOOD_LIGHT if not claim.is_empty() else UITheme.WOOD, 4 if not claim.is_empty() else 2))
 	var box := VBoxContainer.new()
@@ -252,7 +291,8 @@ func _card(i: int) -> Control:
 	card.add_child(box)
 	var tr := TextureRect.new()
 	tr.texture = Crest.texture(str(s.get("people", "")))
-	tr.custom_minimum_size = Vector2(110, 110)
+	tr.custom_minimum_size = Vector2(150, 150)
+	tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	box.add_child(tr)

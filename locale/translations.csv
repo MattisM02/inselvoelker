@@ -509,7 +509,6 @@ Alle bereit – los geht's mit dem Startwurf!,All ready – let's start with the
 %s (%s): %s drücken zum Bestätigen,%s (%s): press %s to confirm
 Bereit ✓,Ready ✓
 %s drücken,Press %s
-Name für %s – %s,Name for %s – %s
 "Erst bereit melden (A), dann weiterer Mensch.","Report ready first (A), then add another human."
 Alle %d Plätze sind belegt.,All %d seats are taken.
 Kein Volk mehr frei.,No people left.
@@ -554,6 +553,7 @@ Blättern,Scroll
 Spiel beenden?,Quit game?
 "Nein, weiterspielen","No, keep playing"
 "Ja, beenden","Yes, quit"
+A: fertig · B: abbrechen,A: done · B: cancel
 A: Taste · B: löschen · Y: Leerzeichen · +: fertig,A: key · B: delete · Y: space · +: done
 Leer,Space
 Fertig,Done
@@ -621,7 +621,6 @@ Frei,Empty
 ⚠ Beschädigt,⚠ Damaged
 %d SP,%d VP
 Wer spielt welches Volk?,Who plays which people?
-Name für %s,Name for %s
 Nur Computer – geht gleich los.,Computers only – starting shortly.
 "Controller (oder Tastatur): A drücken, ⯇ ⯈ Volk wählen, A bestätigen","Controller (or keyboard): press A, ⯇ ⯈ choose people, A confirm"
 ⯅: weiteres Volk am selben Controller,⯅: another people on the same controller
@@ -986,7 +985,6 @@ A: wählen · LB/RB: nächste Insel · +: Pause,A: choose · LB/RB: next island 
 A: wählen · B: zurück · LB/RB: Zoom,A: choose · B: back · LB/RB: Zoom
 %s versetzt den Sturm.,%s {moves|move} the storm.
 Pasch! Der Händler besucht %s.,Doubles! The merchant visits %s.
-Der Sturm blockiert einen Seeweg von %s.,The storm blocks a sea route of %s.
 %s entdeckt neues Land!,%s {discovers|discover} new land!
 Gewürfelt: %d – kein Ertrag.,Rolled: %d – no yield.
 Gewürfelt: %d – Ertrag!,Rolled: %d – yield!
@@ -1050,7 +1048,6 @@ Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner 
 Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.,Rolling: every tile with the rolled number yields its resource – once for each of your production buildings there.
 "Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim.","Your home island lacks one resource. Build a harbour, cross by ship and found a village on another island. Your ships bring the goods home from there every turn."
 Handeln: Tausche Rohstoffe mit dem Vorrat. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.,Trading: swap resources with the supply. A village at the marketplace in the middle and the merchant (on doubles) trade at a better rate.
-"Sieben: Du versetzt den Sturm auf ein beliebiges Feld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts, und Seewege durch den Sturm stehen still.","Seven: you move the storm to any tile outside the fog, including every home island. Its tile yields nothing, and sea routes through the storm stand still."
 Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbours and crossings reveal the map.
 So geht Archipel,How Archipelago works
 %s entdeckt den Handelshafen der Hauptinsel (%s).,%s discovers the trade harbour of the main island (%s).
@@ -1164,37 +1161,8 @@ Hier ist kein Bauplatz mehr frei.,No building site left here.
 A: wählen · X: nächster Platz · B: zurück · LB/RB: Zoom,A: select · X: next spot · B: back · LB/RB: Zoom
 Höchstzahl erreicht,Maximum reached
 Werkbank,Workbench
-Freie Herstellungen,Crafts left
-Deine Werkstätten,Your workshops
-Beste Werkstatt nehmen,Use the best workshop
-Zugabe +1,Bonus +1
-Monument vollendet,Monument complete
-%s · Stufe %d braucht,%s · stage %d needs
-Vorrat %d,Stock %d
-Vorrat %d → %d,Stock %d → %d
-Monument: erst später,Monument: later
-Monument: nicht nötig,Monument: not needed
-Monument: fehlt %d,Monument: %d missing
-Monument: reicht,Monument: enough
-Es arbeitet,At work
-Werkstatt %s,Workshop %s
-Herstellen,Craft
-Fürs Monument herstellen (%d),Craft for the monument (%d)
-Fürs Monument herstellen,Craft for the monument
 Rückgängig,Undo
-%s fehlt (%d von %d),Not enough %s (%d of %d)
-Hier nur %s,Only %s here
-Kraft verbraucht,No crafts left
-Lager voll,Storage full
-Nur im eigenen Zug,Only on your turn
-Keine Werkstatt,No workshop
-Alle Werkstätten haben für diesen Zug gearbeitet.,All workshops have worked this turn.
-"%s: Zugabe +1, weil die Ware zum Feld passt und dort dein Ertragsgebäude steht.","%s: bonus +1, because the good matches the tile and your production building stands there."
-%s: 2 %s werden 1 %s.,%s: 2 %s become 1 %s.
-A: herstellen (halten: mehrere) · Links/Rechts: Ware · Hoch/Runter: Werkstatt wählen,A: craft (hold: several) · Left/Right: good · Up/Down: choose workshop
 %s stellt %d %s her.,%s crafts %d %s.
-Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware. Das Monument braucht Waren.,Building: at most 3 build actions per turn. At the workbench you craft goods by hand on your turn: 2 resources become 1 good. The monument needs goods.
-Stufe %d,Level %d
 Pasch! Der Händler ist bei %s.,Doubles! The merchant is with %s.
 Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is here: %d trades at %d:1
 Schiffe,Ships
@@ -1203,3 +1171,38 @@ erst Werkstatt bauen,build a workshop first
 A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbour · B: back
 A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbour · B: back
 Schiff bauen,Build ship
+Der Code stimmt nicht oder das Spiel ist nicht mehr offen.,The code is not right or the game is no longer open.
+Zwischen euren Internetanschlüssen klappt die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together.,A direct connection between your two internet connections is not possible – try a different connection or Steam Remote Play Together.
+Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s,Copied. The online meeting point cannot be reached – backup code: %s
+Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar.,Copied. Currently works on the same Wi-Fi only – the online meeting point cannot be reached.
+Kopiert. Gilt im selben WLAN.,Copied. Works on the same Wi-Fi.
+Kopiert. Gib den Code deinen Mitspielern – mehr ist nicht nötig.,Copied. Give the code to your friends – that is all it takes.
+Kopiert. Der Code wird gerade freigeschaltet …,Copied. The code is being activated …
+Monument vollendet,Monument complete
+"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware, immer die des Feldes, auf dem die Werkstatt steht. Das Monument braucht Waren.","Building: at most 3 build actions per turn. At the workbench you craft goods by hand on your turn: 2 resources become 1 good, always the one of the tile the workshop stands on. The monument needs goods."
+"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim. Für 1 Brot Proviant bringt jedes Schiff auf einem Seeweg einmal je Zug 1 Rohstoff mehr.","Your home island lacks one resource. Build a harbor, cross over by ship and found a village on another island. Your ships bring home the goods from there every turn. For 1 bread of provisions, each ship on a sea route brings 1 extra resource once per turn."
+"Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: you move the storm to any land tile without fog, even on any home island. Its tile yields nothing. After 2 rounds on the same home island it moves to the marketplace."
+Der Sturm zieht zum Marktplatz.,The storm moves to the marketplace.
+%s: Proviant bringt %d Rohstoffe.,%s: provisions bring %d resources.
+Dörfer,Villages
+Seewege,Sea routes
+Proviant,Provisions
+Erklärung,Explain
+"Bringt Rohstoffe, wenn die Zahl seines Feldes fällt, auf Stufe III auch bei der Zahl daneben.",Yields resources when its tile's number is rolled; at level III also on the numbers next to it.
+"Bringt Rohstoffe, wenn die Zahl seines Feldes fällt.",Yields resources when its tile's number is rolled.
+Macht im eigenen Zug aus %d Rohstoffen seines Feldes %d Ware.,"On its owner's turn, turns %d resources of its tile into %d good."
+Bauen,Build
+Stufe %s,Level %s
+Höhere Stufen bringen mehr Rohstoffe oder stellen öfter Waren her.,Higher levels yield more resources or make goods more often.
+An deinen Wegen kannst du neue Dörfer bauen.,You can build new villages along your paths.
+Erlaubt Gebäude auf den Feldern ringsum.,Allows buildings on the tiles around it.
+Von hier fahren Schiffe bis zu %d Felder weit übers Meer.,Ships sail up to %d tiles across the sea from here.
+Schiff,Ship
+Holt jeden Zug bis zu %d Rohstoffe von einer Insel oder gründet dort ein Dorf.,"Brings home up to %d resources from an island each turn, or founds a village there."
+"Bringt Besitzer und Gastgeber den stärksten Rohstoff der Insel, wenn seine Zahl fällt.",Gives owner and host the island's strongest resource when its number is rolled.
+Gastgeber,Host
+"Wer zuerst alle %d Stufen vollendet, gewinnt.",The first to complete all %d stages wins.
+Create,Create
+Ansicht,View
+Select,Select
+Stickdruck,Stick press

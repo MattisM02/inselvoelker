@@ -33,6 +33,19 @@ static func texture(people_id: String) -> Texture2D:
 	return tex
 
 
+## Dasselbe Wappen ohne Farbe (Fähigkeit lädt noch, ability_mark.gd).
+static func gray(people_id: String) -> Texture2D:
+	var key := people_id + "|grau"
+	if not _cache.has(key):
+		var tex := texture(people_id)
+		if tex != null:
+			var img := tex.get_image()
+			img.adjust_bcs(1.0, 1.0, 0.0)
+			tex = ImageTexture.create_from_image(img)
+		_cache[key] = tex
+	return _cache[key]
+
+
 ## Freigestelltes Wappen mittig auf ein quadratisches Bild setzen: ungleich breite durchsichtige Ränder
 ## (Freistellung, Bildseitenverhältnis) verschieben das Wappen sonst in Karte, Medaillon und Knopf.
 static func centered(img: Image, pad := 0.04) -> Image:

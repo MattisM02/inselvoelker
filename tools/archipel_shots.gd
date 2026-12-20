@@ -4,6 +4,7 @@ extends Node
 ## Startet das echte Spiel (Hauptmenü, Neues Spiel, Lobby) und lässt Computer eine Weile spielen.
 
 const I18n = preload("res://scripts/core/i18n.gd")
+const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 
 var _out := "entwuerfe/archipel_1812"
@@ -69,7 +70,17 @@ func _run() -> void:
 		await get_tree().process_frame
 	await _frames(25)
 	await _shot("04_ertrag")
-		await _frames(5)
+	await _frames(5)
+	# Verlauf (V) und Pausemenü, wie im klassischen Spiel.
+	screen.toggle_history(InputRouter.KEYBOARD)
+	await _frames(25)
+	await _shot("17_verlauf")
+	screen.close_history()
+	screen.open_pause(InputRouter.KEYBOARD)
+	await _frames(25)
+	await _shot("18_pause")
+	screen.close_pause()
+	await _frames(5)
 	# Bauen: Bauliste, Feldwahl, Feld-Ansicht mit Bauplätzen, Werkstatt-Wahl.
 	if screen.mode == "main":
 		screen.bar.select("prod")
@@ -83,10 +94,29 @@ func _run() -> void:
 		await _shot("10_feld_ansicht")
 		_press(&"accept")
 		await _frames(40)
+	# Zugwechsel zu einem Computer: Farbband quer übers Bild.
+	for i in 3:
+		if screen.mode != "main":
+			_press(&"back")
+			await _frames(12)
+	if screen.mode == "main":
+		screen._do_action("end")
+		await _frames(25)
+		await _shot("11_zugwechsel")
 	# Computer spielen einige Runden; der Mensch würfelt und beendet nur.
 	await _play_rounds(screen, 12)
 	await _frames(30)
 	await _shot("05_runde_12")
+	# Tafel „Seit deinem Zug“ (dieselbe wie im klassischen Spiel) mit dem, was seit dem letzten Zugende geschah.
+	for p in screen._since:
+		var data: Dictionary = screen._since[p].board(screen.game)
+		if not data.is_empty():
+			screen.hud.base.show_summary(data, "keyboard", AHud.good_icon)
+			await _frames(60)
+			await _shot("19_seit_deinem_zug")
+			screen.hud.base.hide_summary()
+			await _frames(5)
+		break
 	_press(&"lb")
 	_press(&"lb")
 	_press(&"lb")
@@ -125,7 +155,9 @@ func _run() -> void:
 	await _wait_mode(screen, "over", 600)
 	await _frames(120)
 	await _shot("15_siegfeier")
-	await _frames(240)
+	# A öffnet die Siegtafel sofort (sonst nach der Feier von selbst).
+	_press(&"accept")
+	await _frames(90)
 	await _shot("16_siegtafel")
 	print("Fertig: ", _out)
 	get_tree().quit()

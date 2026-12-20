@@ -1,16 +1,21 @@
 extends RefCounted
-## Einladungscode für das Online-Spiel: Adresse des Hosts (IPv4 + Port), ein zufälliges Geheimnis (64 Bit)
-## und eine Prüfziffer, als 24 Zeichen in sechs Vierergruppen ("7KQ2-M9XA-…"). Das Geheimnis sichert die
+## Einladungscode für das Online-Spiel. Üblich ist der kurze Code (12 Zeichen, nur ein Geheimnis, siehe unten).
+## Der lange Code bleibt gültig (selbes Netz, von Hand freigegebener Port): Adresse des Hosts (IPv4 + Port), ein zufälliges Geheimnis (64 Bit)
+## und eine Prüfung, als 24 Zeichen in sechs Vierergruppen ("7KQ2-M9XA-…"). Das Geheimnis sichert die
 ## Verbindung (net_crypto.gd); ohne den Code kommt niemand in die Lobby.
 ## Zeichen: Ziffern und Großbuchstaben ohne I, L, O, U (nicht verwechselbar, am Controller wählbar).
 
 const ALPHABET := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const SECRET_BYTES := 8
-## IPv4 (4) + Port (2) + Geheimnis (8) + Prüfziffer (1) = 15 Bytes = 24 Zeichen.
+## IPv4 (4) + Port (1, als Abstand zu DEFAULT_PORT) + Geheimnis (8) + Prüfung (2) = 15 Bytes = 24 Zeichen.
 const RAW_BYTES := 15
 const LENGTH := 24
 const GROUP := 4
 const DEFAULT_PORT := 24680
+## Kurzer Code (docs/online.md, „Der kurze Code“): 16 Zeichen = 64 Bit Geheimnis + 16 Bit Prüfung. Er enthält
+## keine Adresse; Host und Gast finden sich über den Treffpunkt (net_meet.gd).
+const SHORT_LENGTH := 16
+const SHORT_RAW := 10
 
 
 ## Neues Geheimnis aus dem Zufall des Betriebssystems.
@@ -21,17 +26,16 @@ static func new_secret() -> PackedByteArray:
 ## Code aus Adresse und Geheimnis; "" bei ungültiger Adresse.
 static func encode(ip: String, port: int, secret: PackedByteArray) -> String:
 	var parts := ip.split(".")
-	if parts.size() != 4 or port < 1 or port > 65535 or secret.size() != SECRET_BYTES:
+	if parts.size() != 4 or port < DEFAULT_PORT or port > DEFAULT_PORT + 255 or secret.size() != SECRET_BYTES:
 		return ""
 	var raw := PackedByteArray()
 	for s in parts:
 		if not s.is_valid_int() or int(s) < 0 or int(s) > 255:
 			return ""
 		raw.append(int(s))
-	raw.append(port >> 8)
-	raw.append(port & 0xff)
+	raw.append(port - DEFAULT_PORT)
 	raw.append_array(secret)
-	raw.append(_check(raw))
+	raw.append_array(_check(raw))
 	return pretty(_to_text(raw))
 
 
@@ -39,16 +43,37 @@ static func encode(ip: String, port: int, secret: PackedByteArray) -> String:
 ## O zählt als 0, I und L als 1.
 static func decode(text: String) -> Dictionary:
 	var clean := normalize(text)
+	if clean.length() == SHORT_LENGTH:
+		return _decode_short(clean)
 	if clean.length() != LENGTH:
-		return {"ok": false, "err": "Der Code hat %d Zeichen." % LENGTH}
+		return {"ok": false, "err": "Der Code hat %d Zeichen." % SHORT_LENGTH}
 	var raw := _from_text(clean)
-	if raw.size() != RAW_BYTES or _check(raw.slice(0, RAW_BYTES - 1)) != raw[RAW_BYTES - 1]:
+	if raw.size() != RAW_BYTES or _check(raw.slice(0, RAW_BYTES - 2)) != raw.slice(RAW_BYTES - 2):
 		return {"ok": false, "err": "Der Code stimmt nicht – bitte Tippfehler prüfen."}
-	var port := (raw[4] << 8) | raw[5]
-	if port < 1:
+	return {"ok": true, "err": "", "short": false, "ip": "%d.%d.%d.%d" % [raw[0], raw[1], raw[2], raw[3]],
+		"port": DEFAULT_PORT + raw[4], "secret": raw.slice(5, 5 + SECRET_BYTES)}
+
+
+## Kurzer Code aus seinem Geheimnis ("K7QM-2XPA-9RTD-4HWB"); "" bei ungültigem Geheimnis.
+static func encode_short(secret: PackedByteArray) -> String:
+	if secret.size() != SECRET_BYTES:
+		return ""
+	var raw := secret.duplicate()
+	raw.append_array(_check_short(secret))
+	return pretty(_to_text(raw))
+
+
+static func _decode_short(clean: String) -> Dictionary:
+	var raw := _from_text(clean)
+	if raw.size() != SHORT_RAW or raw.slice(SECRET_BYTES) != _check_short(raw.slice(0, SECRET_BYTES)):
 		return {"ok": false, "err": "Der Code stimmt nicht – bitte Tippfehler prüfen."}
-	return {"ok": true, "err": "", "ip": "%d.%d.%d.%d" % [raw[0], raw[1], raw[2], raw[3]], "port": port,
-		"secret": raw.slice(6, 6 + SECRET_BYTES)}
+	return {"ok": true, "err": "", "short": true, "secret": raw.slice(0, SECRET_BYTES)}
+
+
+static func _check_short(secret: PackedByteArray) -> PackedByteArray:
+	var raw := "kurz".to_utf8_buffer()
+	raw.append_array(secret)
+	return _check(raw)
 
 
 ## Nur gültige Zeichen, groß, ohne Trenner (höchstens LENGTH Zeichen).
@@ -74,11 +99,12 @@ static func pretty(text: String) -> String:
 	return "-".join(groups)
 
 
-static func _check(raw: PackedByteArray) -> int:
+## Zwei Prüfbytes: Von 65.536 Tippfehlern rutscht im Schnitt einer durch.
+static func _check(raw: PackedByteArray) -> PackedByteArray:
 	var hc := HashingContext.new()
 	hc.start(HashingContext.HASH_SHA256)
 	hc.update(raw)
-	return hc.finish()[0]
+	return hc.finish().slice(0, 2)
 
 
 ## 5 Bit je Zeichen, höchstwertiges Bit zuerst (15 Bytes = genau 24 Zeichen).

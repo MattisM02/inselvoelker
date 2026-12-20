@@ -226,7 +226,7 @@ func _test_storm_pick() -> void:
 		ok(s.mode == "pick" and s._pick_ids == g.storm_targets(), "Seed %d: Sturmwahl offen" % sd)
 		var home: int = g.players[0].home
 		ok(int(g.board.hexes[s._sel].island) != home, "Vorauswahl ist nicht die eigene Heimatinsel")
-		ok(_storm_reach(view, s._pick_ids, s._sel) == s._pick_ids.size(), "Seed %d: jedes Feld ist per Steuerkreuz erreichbar" % sd)
+		ok(_reach(view, s._pick_ids, s._sel).size() == s._pick_ids.size(), "Seed %d: jedes Feld ist per Steuerkreuz erreichbar" % sd)
 		var seen := {}
 		for i in s._pick_islands.size():
 			seen[g.board.hexes[s._sel].island] = true
@@ -255,20 +255,6 @@ func _test_storm_pick() -> void:
 		ok(s._pick_islands.is_empty(), "danach zoomen die Schultertasten wieder")
 		s.queue_free()
 		await get_tree().process_frame
-
-
-## Zahl der Ziele, die man ab start nur mit den vier Richtungen erreicht.
-func _storm_reach(view, ids: Array, start: int) -> int:
-	var seen := {start: true}
-	var todo: Array = [start]
-	while not todo.is_empty():
-		var at: int = todo.pop_back()
-		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			var next: int = view.step_selection("hex", ids, at, dir)
-			if not seen.has(next):
-				seen[next] = true
-				todo.append(next)
-	return seen.size()
 
 
 func _press(cmd: StringName) -> void:
@@ -409,7 +395,7 @@ func _test_seamap(people: String) -> void:
 	for t in map.targets:
 		if int(map.shown[t.island]) == int(t.v):
 			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
-	ok(map.hover(map.marks.build_rect().get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
+	ok(map.hover(map.marks.button_rect(&"x").get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
 	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
 	# Land auftaucht und das Brett neu gebaut wird.
 	var far := -1
@@ -419,7 +405,7 @@ func _test_seamap(people: String) -> void:
 	map.select(far)
 	var seen_before: int = g.discovered.size()
 	var goal: Dictionary = map.target(map.sel)
-	var button: Rect2 = map.marks.build_rect()
+	var button: Rect2 = map.marks.button_rect(&"x")
 	_press(&"accept")
 	ok(g.village[goal.v] == 0 and pl.routes.has(goal.island) and pl.ships_free == 0, "Ein Druck setzt über")
 	ok(s.mode == "sea" and map.is_open() and map.target(goal.v).kind == "route" and map.sel == goal.v, "Karte bleibt offen, Ziel ist ein Seeweg")
@@ -431,16 +417,23 @@ func _test_seamap(people: String) -> void:
 	_press(&"accept")
 	ok(int(pl.routes[goal.island].ships) == 2 and pl.ships_free == 0, "Ein Druck schickt das freie Schiff auf den Seeweg")
 	_sea_lines(s)
-	# Sturm auf dem Seeweg: Linie rot und stehend.
-	for hi in pl.routes[goal.island].line:
-		if not g.board.hexes[hi].land:
-			g.storm_hex = hi
-	map.rebuild()
-	if g.route_blocked(0, goal.island):
-		for key in map._lines:
-			if key.ends_with("_%d" % goal.v):
-				ok(map._lines[key].get_meta("still") and map._lines[key].material_override.get_shader_parameter("tint") == map.STORM_RED, "Sturm: Linie rot und stehend")
-	ok(map.marks.build_rect() == button, "Knopf bleibt an seinem Platz")
+	ok(map.marks.button_rect(&"x") == button, "Knopf bleibt an seinem Platz")
+	# Proviant: gleich großer Knopf, einmal je Zug, die Marke zeigt die zusätzlichen Güter.
+	var food: Rect2 = map.marks.button_rect(&"y")
+	ok(food.size == button.size and not food.intersects(button) and food.position.y == button.position.y, "Proviant: gleich groß neben „Schiff bauen“")
+	ok(map.hover(food.get_center()) == &"y", "Maus trifft den Knopf „Proviant“")
+	for i in AGame.RAW:
+		pl.stock[i] = 1
+	pl.stock[AGame.BREAD] = 0
+	_press(&"y")
+	ok(map.extra(goal.island) == 0 and not map.button_state(&"y").used, "Ohne Brot kein Proviant")
+	pl.stock[AGame.BREAD] = 2
+	_press(&"y")
+	ok(map.extra(goal.island) == 2 and AGame.total(pl.stock.slice(0, AGame.RAW)) == AGame.RAW + 2, "Proviant: zwei Schiffe bringen 2 Güter mehr")
+	ok(pl.stock[AGame.BREAD] == 1 and map.button_state(&"y").used, "Proviant kostet 1 Brot, Knopf dunkel")
+	_press(&"y")
+	ok(pl.stock[AGame.BREAD] == 1 and map.extra(goal.island) == 2, "Proviant nur einmal je Zug")
+	ok(map.marks.button_rect(&"y") == food and map.marks.button_rect(&"x") == button, "Knöpfe bleiben an ihrem Platz")
 	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
 	s._on_wheel(1, Vector2(600, 300))
 	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
@@ -485,8 +478,265 @@ func _sea_lines(s) -> void:
 	ok(leak == 0, "Linien verraten nichts im Nebel (%d Punkte)" % leak)
 
 
+## Zugwechsel wie im klassischen Spiel: Abdeckbild zwischen Menschen, Farbband vor dem Zug eines Computers.
+## „Seit deinem Zug“: dieselbe Tafel wie im klassischen Spiel, mit den zehn Gütern.
+func _test_since() -> void:
+	var s = AScreen.new()
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	ok(s._since.has(0) and not s._since.has(1), "Merkliste nur für Menschen")
+	ok(s._since[0].board(s.game).is_empty() and not s._show_since(0), "nichts passiert: keine Tafel")
+	s.game.players[0].stock[0] += 2
+	s._since[0].note("yield", {"sum": 8, "gains": [{"player": 0, "good": 0, "n": 2, "kept": 2, "depot": false}]}, s.game)
+	s.game.players[0].stock[6] += 1
+	s._since[0].note("built", {"player": 1, "what": "village"}, s.game)
+	var data: Dictionary = s._since[0].board(s.game)
+	ok(data.me.now.size() == 10 and int(data.me.diff[0]) == 2 and int(data.me.diff[6]) == 1, "Bilanz über alle zehn Güter")
+	ok(data.me.reasons.size() == 2 and data.me.reasons[0].why == "other" and data.me.reasons[1].why == "yield", "Gründe: Wurf und Sonstiges")
+	ok(data.others.size() == 1 and int(data.others[0].acts.get("settlement", 0)) == 1, "Mitspieler: neues Dorf")
+	ok(s._show_since(0) and s.mode == "summary" and s.hud.base.summary_open(), "Tafel steht vor dem Wurf (Modus %s)" % s.mode)
+	var text: String = s.hud.base.summary_text()
+	ok(text.contains("Seit deinem Zug") or text.contains("+2"), "Tafel zeigt den Zuwachs: " + text)
+	ok(text.contains("+2") and text.contains("8"), "Wurf 8 mit +2 steht da")
+	await get_tree().process_frame
+	_press(&"accept")
+	ok(s.mode == "roll" and not s.hud.base.summary_open(), "A schließt die Tafel, dann wird gewürfelt (Modus %s)" % s.mode)
+	ok(not s._show_since(0), "Tafel kommt bis zum nächsten Zugende nicht noch einmal")
+	s.game.event.emit("turn_ended", {"player": 0})
+	ok(not s._since[0].shown and s._since[0].board(s.game).is_empty(), "Zugende: Merkliste beginnt neu")
+	s.queue_free()
+	await get_tree().process_frame
+
+
+func _test_turn_change() -> void:
+	var s = AScreen.new()
+	add_child(s)
+	s.start(_seats(2), {"mode": "archipel", "test": true}, 5)
+	ok(not s.instant(), "Partie läuft nicht im Sofort-Modus")
+	ok(s.mode == "cover" and s.hud.base.overlay_visible(), "Zwei Menschen: Abdeckbild vor dem Zug (Modus %s)" % s.mode)
+	ok(s.hud.base._overlay_title.text == "%s ist am Zug" % s.player_name(0), "Abdeckbild nennt den Spieler: " + s.hud.base._overlay_title.text)
+	_press(&"accept")
+	ok(s.mode == "roll" and not s.hud.base.overlay_visible(), "A deckt auf, dann wird gewürfelt (Modus %s)" % s.mode)
+	ok(s.hud.base.dice_call_text() != "", "Aufforderung zum Würfeln steht an den Würfeln")
+	s.hud.base.show_turn(2, 0.5)
+	ok(s.hud.base.turn_text() == s.vm.players[2].display_name() + " ist am Zug", "Farbband: " + s.hud.base.turn_text())
+	for i in 90:
+		await get_tree().process_frame
+	ok(s.hud.base.turn_text() == "", "Farbband geht von selbst")
+	s.queue_free()
+	await get_tree().process_frame
+	# Ein Mensch: kein Abdeckbild, gleich die Würfel.
+	s = AScreen.new()
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	ok(s.mode == "roll" and not s.hud.base.overlay_visible(), "Ein Mensch: kein Abdeckbild (Modus %s)" % s.mode)
+	s.queue_free()
+	await get_tree().process_frame
+
+
+## Echter Knopfdruck eines Controllers (kind erzwingt die Geräteart).
+func _pad(device: int, kind: String, button: int) -> void:
+	InputRouter._kinds[device] = kind
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.device = device
+		e.button_index = button as JoyButton
+		e.pressed = down
+		InputRouter._input(e)
+
+
+func _key(code: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = code as Key
+		e.pressed = down
+		InputRouter._input(e)
+
+
+## Erklärung zum Gebäude: Tasten je Gerät, Pause in jeder Lage, Inhalt aus den Regeldaten, Lage der Karte.
+func _test_explain() -> void:
+	const CT = preload("res://scripts/ui/controller_type.gd")
+	const PAD := 7
+	for players in [2, 3, 4]:
+		var s = AScreen.new()
+		s.bot_delay = 0.0
+		add_child(s)
+		s.start(_seats(1).slice(0, players), {"mode": "archipel", "test": true}, 5)
+		var g: AGame = s.game
+		g.current = 0
+		g.phase = AGame.Phase.MAIN
+		g.builds_left = 3
+		g.players[0].stock.fill(9)
+		s._token += 1
+		s.show_main()
+		var ex = s.explain
+		var hint := func() -> float:
+			s._process(0.0)
+			return s.hud.base._explain_hint.modulate.a
+		# Tasten: PS5, Xbox und Switch. Options/Menü/+ erklärt, die zweite Mitteltaste ist immer Pause.
+		s.seats[0].device = PAD
+		for kind in ["playstation", "xbox", "pro", "joycon_pair", "steamdeck", "generic"]:
+			s.bar.select("prod")
+			_pad(PAD, kind, JOY_BUTTON_START)
+			ok(ex.is_open() and not s.is_paused(), "%s: Options erklärt die Kachel" % kind)
+			_pad(PAD, kind, JOY_BUTTON_START)
+			ok(not ex.is_open() and not s.is_paused(), "%s: Options schließt wieder" % kind)
+			_pad(PAD, kind, JOY_BUTTON_START)
+			_pad(PAD, kind, JOY_BUTTON_A if CT.is_nintendo(kind) else JOY_BUTTON_B)
+			ok(not ex.is_open() and s.mode == "main", "%s: Zurück schließt" % kind)
+			_pad(PAD, kind, JOY_BUTTON_START)
+			_pad(PAD, kind, JOY_BUTTON_BACK)
+			s._process(0.0)
+			ok(s.is_paused() and not ex.is_open(), "%s: Create/Ansicht öffnet die Pause auch bei offener Karte" % kind)
+			s.close_pause()
+			for id in ["craft", "trade", "end"]:
+				s.bar.select(id)
+				ok(hint.call() == 0.0, "%s: kein Eintrag „Erklärung“" % id)
+				_pad(PAD, kind, JOY_BUTTON_START)
+				ok(s.is_paused(), "%s, %s: ohne Gebäude ist Options die Pause" % [kind, id])
+				_pad(PAD, kind, JOY_BUTTON_START)
+				ok(not s.is_paused(), "Options schließt die Pause")
+			ok(CT.start_label(kind) != CT.explain_label(kind), "%s: zwei verschiedene Tastenbilder" % kind)
+		ok(CT.start_label("playstation") == "Create" and CT.explain_label("playstation") == "Options", "PS5: Create = Pause, Options = Erklärung")
+		for kind in ["joycon_l", "joycon_r"]:
+			s.bar.select("prod")
+			for b in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
+				_pad(PAD, kind, b)
+				ok(s.is_paused(), "%s: einzige Mitteltaste bleibt Pause" % kind)
+				s.close_pause()
+			_pad(PAD, kind, JOY_BUTTON_LEFT_STICK)
+			ok(ex.is_open(), "%s: Stickdruck erklärt" % kind)
+			_pad(PAD, kind, JOY_BUTTON_LEFT_STICK)
+			ok(not ex.is_open(), "%s: Stickdruck schließt" % kind)
+		# Wer nicht am Zug ist, bekommt mit beiden Tasten die Pause.
+		s.bar.select("prod")
+		for b in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
+			_pad(PAD + 1, "playstation", b)
+			ok(s.is_paused() and not ex.is_open(), "Anderer Spieler: Pause")
+			s.close_pause()
+		# Jede Lage: Create pausiert immer, Options nur dann nicht, wenn es erklärt.
+		for m in ["roll", "dice", "yield", "bot", "cover", "summary", "offer", "trade", "craft", "main"]:
+			s.mode = m
+			_pad(PAD, "playstation", JOY_BUTTON_BACK)
+			ok(s.is_paused(), "Create pausiert in „%s“" % m)
+			s.close_pause()
+			_pad(PAD, "playstation", JOY_BUTTON_START)
+			ok(s.is_paused() != ex.is_open(), "Options wirkt in „%s“" % m)
+			s.close_pause()
+			ex.close()
+		# Tastatur: I erklärt, Esc und Tab bleiben Pause, F1 bleibt die Anleitung.
+		s.seats[0].device = InputRouter.KEYBOARD
+		s.mode = "main"
+		s.show_main()
+		s.bar.select("harbor")
+		_key(KEY_I)
+		ok(ex.is_open() and s.mode == "main", "I erklärt")
+		_key(KEY_ESCAPE)
+		s._process(0.0)
+		ok(s.is_paused() and not ex.is_open(), "Esc: Pause")
+		_key(KEY_ESCAPE)
+		_key(KEY_TAB)
+		ok(s.is_paused(), "Tab: Pause")
+		s.close_pause()
+		_key(KEY_F1)
+		ok(s.mode == "help", "F1: Anleitung")
+		_key(KEY_F1)
+		s.bar.select("end")
+		_key(KEY_I)
+		ok(not ex.is_open() and s.mode == "main", "I ohne Gebäude tut nichts")
+		# Inhalt jeder Kachel aus den Regeldaten; die Tastenzeile springt nicht; die Karte folgt der Auswahl.
+		var width: float = s.hud.base._hint_row.get_combined_minimum_size().x
+		s.bar.select("prod")
+		_key(KEY_I)
+		var costs := {"prod": "prod", "work": "workshop", "road": "road", "village": "village", "harbor": "harbor", "ships": "ship", "post": "post"}
+		for id in s.builder.ORDER:
+			s.bar.select(id)
+			ok(hint.call() == 1.0, "%s: Eintrag „Erklärung“" % id)
+			ok(ex.is_open() and ex.target.id == id and ex.content.title != "" and ex.content.text != "", "Karte zeigt %s" % id)
+			var shown: Array = ex.content.rows.filter(func(r): return r.kind == "cost")
+			if costs.has(id):
+				ok(shown.size() == 1 and shown[0].cost == g.cost_of(costs[id], 0), "%s: Kosten aus den Regeln" % id)
+			ok(Rect2(Vector2.ZERO, ex.get_viewport_rect().size).encloses(ex.get_rect()), "%s: ganz im Bild" % id)
+			ok(not ex.get_rect().intersects(ex.tile_screen_rect(id)), "%s: verdeckt die Kachel nicht" % id)
+			ok(not ex.get_rect().intersects(s.view.dice_screen_rect()) or not s.view.dice_screen_rect().has_area(), "%s: verdeckt die Würfel nicht" % id)
+		ok(s.hud.base._hint_row.get_combined_minimum_size().x == width, "Tastenzeile bleibt gleich breit")
+		var stage_cost: Array = ex.content.rows.filter(func(r): return r.kind == "cost")[0].cost
+		ok(stage_cost == g.monument_cost(0), "%d Spieler: Monumentkosten dieser Spielerzahl" % players)
+		s.bar.select("trade")
+		s._process(0.0)
+		ok(not ex.is_open(), "Kachel ohne Gebäude: Karte zu")
+		# Jedes gebaute Gebäude der Karte: Besitzer, Stufe, Werte, Platz.
+		var home_v: int = g.villages_of(0)[0]
+		g.harbor[home_v] = true
+		g.players[0].posts[int(g.players[1].home)] = true
+		var own: Dictionary = g.buildings_of(0)[0]
+		g.slots[own.hex][own.slot].level = 2
+		for h2 in g.board.islands[g.players[1].home].hexes:
+			g.visible[h2] = true
+		s._refresh()
+		var kinds := {}
+		for t in ex.on_map():
+			kinds[t.id] = true
+			ex.hovered = t
+			t["mouse"] = true
+			if ex.is_open():
+				ex.close()
+			_key(KEY_I)
+			ok(ex.is_open() and ex.target.key == t.key and int(ex.content.owner) == int(t.p), "Karte %s nennt den Besitzer" % t.key)
+			if t.has("slot"):
+				ok(int(ex.content.level) == int(g.slots[t.hex][t.slot].level), "%s: Stufe" % t.key)
+			var px: Vector2 = s._world_px(t.at)
+			if Rect2(Vector2.ZERO, ex.get_viewport_rect().size).has_point(px):
+				ok(not ex.get_rect().has_point(px), "%s: verdeckt das Gebäude nicht" % t.key)
+			ok(Rect2(Vector2.ZERO, ex.get_viewport_rect().size).encloses(ex.get_rect()), "%s: ganz im Bild" % t.key)
+		ok(kinds.has_all(["village", "harbor", "post", "monument", "prod"]), "Alle Arten auf der Karte: %s" % str(kinds.keys()))
+		for t in ex.on_map():
+			if t.has("slot") and t.hex == own.hex and t.slot == own.slot:
+				var r: Array = ex.info(t).rows.filter(func(x): return x.kind == "cost")
+				ok(r[0].cost == g.cost_of("upgrade3", 0), "Stufe II nennt die Kosten von Stufe III")
+				g.slots[own.hex][own.slot].level = 3
+				ok(ex.info(t).rows.filter(func(x): return x.kind == "cost").is_empty(), "Stufe III: kein Ausbau mehr")
+		# Maus trifft das Gebäude; Pfeiltaste wechselt zurück zur Kachel; neuer Zug schließt.
+		ex.close()
+		s.show_main()
+		var spot: Dictionary = ex.on_map().filter(func(t): return t.has("slot") and t.p == 0)[0]
+		s._on_pointer(s._world_px(spot.at))
+		ok(not ex.hovered.is_empty(), "Maus erkennt ein Gebäude")
+		s.bar.select("road")
+		_key(KEY_I)
+		ok(ex.is_open() and bool(ex.content.owner >= 0), "I über dem Gebäude")
+		s._on_pressed(InputRouter.KEYBOARD, &"right")
+		s._process(0.0)
+		ok(ex.is_open() and ex.target.has("tile"), "Pfeiltaste: Karte zeigt die Kachel")
+		g.turn += 1
+		s._process(0.0)
+		ok(not ex.is_open(), "Neuer Zug schließt die Karte")
+		# Fenster schließt; Feldwahl und Bauplatz erklären, was dort entsteht.
+		_key(KEY_I)
+		s.open_workbench() if not g.workshops_of(0).is_empty() else s._do_action("trade")
+		s._process(0.0)
+		ok(not ex.is_open(), "Fenster schließt die Karte (Modus %s)" % s.mode)
+		s.trade.close() if s.trade.has_method("close") else null
+		s.show_main()
+		s._do_action("prod")
+		if s.mode == "pick":
+			_key(KEY_I)
+			ok(ex.is_open() and int(ex.target.res) == g.board.hex_res(s._sel), "Feldwahl: Ertrag dieses Felds")
+			_key(KEY_I)
+		s.queue_free()
+		await get_tree().process_frame
+		ok(CT.start_label("playstation") == "Options", "Klassisches Spiel: Options bleibt Pause")
+	InputRouter._kinds.erase(PAD)
+	InputRouter._kinds.erase(PAD + 1)
+	InputRouter._held.clear()
+	InputRouter.last_key = KEY_NONE
+
+
 func _run() -> void:
+	await _test_explain()
 	await _dice_free()
+	await _test_turn_change()
+	await _test_since()
 	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
 		await _test_seamap(people)
 	await _test_storm_pick()
@@ -505,8 +755,13 @@ func _run() -> void:
 	print("Computer-Partie: Sieger %s in Runde %d" % [s.game.players[maxi(0, s.game.winner)].people, s.game.round_no])
 	var done := [false]
 	s.finished.connect(func(): done[0] = true)
-	s._over_index = 1
-	s._over_choose()
+	# Siegtafel des klassischen Spiels: Tabelle, Knöpfe nebeneinander, Rechts + A wählt „Lobby“.
+	s._show_over_panel()
+	ok(s._victory != null and s.hud.base.overlay_visible(), "Siegtafel im Abdeckbild")
+	ok(s._victory.buttons.size() == 3 and s._victory.focused_id() == "rematch", "Drei Knöpfe, Revanche zuerst")
+	ok(s._victory.find_child("Punkte", true, false) != null, "Tabelle mit Monument-Stufen")
+	s._victory.handle(&"right")
+	s._victory.handle(&"accept")
 	ok(done[0], "Zur Lobby meldet finished")
 	s.queue_free()
 	await get_tree().process_frame
@@ -570,7 +825,7 @@ func _run() -> void:
 	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
 	ok(int(built.get("prod", 0)) > 0 and int(built.get("workshop", 0)) > 0, "Ertragsgebäude und Werkstatt über die Feld-Ansicht gebaut")
 	ok(turns >= 5, "Mensch hat Züge beendet (%d)" % turns)
-	# Werkbank: Knopf in der Leiste, zwei Drücke bis zur ersten Ware, Rückgängig, Monument-Knopf, Halten, Maus.
+	# Werkbank: Knopf in der Leiste, zwei Drücke bis zur ersten Ware, Rückgängig, Halten, Maus.
 	frames = 0
 	while (s.mode != "main" or s.is_bot(s.game.current)) and s.mode != "over" and frames < 5000:
 		frames += 1
@@ -584,6 +839,11 @@ func _run() -> void:
 		ok(not g.workshops_of(me).is_empty(), "Mensch hat eine Werkstatt für die Werkbank")
 		var first: Dictionary = g.workshops_of(me)[0]
 		g.slots[first.hex][first.slot].level = 3
+		# Für jede Ware eine Werkstatt.
+		for hi in g.board.islands[g.players[me].home].hexes:
+			for r in AGame.RAW:
+				if not g.workshops_of(me).any(func(w): return int(w.ware) == r) and g.slots[hi].has(null):
+					g.slots[hi][g.slots[hi].find(null)] = {"owner": me, "kind": "work", "level": 3, "ware": r, "paused": false, "used": 0, "bonus_used": false}
 		g.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		g._reset_workshops(me)
 		s.show_main()
@@ -608,37 +868,37 @@ func _run() -> void:
 		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0] and g.crafts_free(me) == free and wb.undo.is_empty(), "Rückgängig stellt Vorrat und Kraft wieder her")
 		_press(&"y")
 		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0], "Rückgängig ohne Herstellung ändert nichts")
-		# Fürs Monument: ein Druck stellt alles Sinnvolle her.
-		var plan: int = g.monument_craft_plan(me).size()
-		ok(plan >= 1 and wb.monument_count() == plan, "Vorschlag fürs Monument vorhanden")
-		_press(&"x")
-		for i in 40:
-			await get_tree().create_timer(0.1).timeout
-			if wb._queue.is_empty() and wb._anims.is_empty():
-				break
-		ok(wb.undo.size() == plan, "ein Druck stellt den ganzen Vorschlag her (%d von %d)" % [wb.undo.size(), plan])
-		var cost: Array = g.monument_cost(me)
-		var helps := true
-		for rec in wb.undo:
-			helps = helps and cost[AGame.RAW + int(rec.ware)] > 0
-		ok(helps, "der Vorschlag stellt nur her, was die nächste Stufe braucht")
-		while not wb.undo.is_empty():
-			_press(&"y")
-		ok(g.players[me].stock == [6, 6, 6, 6, 6, 0, 0, 0, 0, 0], "alles einzeln wieder rückgängig")
-		# Ware und Werkstatt wählen; Unmögliches nennt den Grund.
+		# Ware wählen; Unmögliches ändert nichts.
 		var f0: int = wb.focus
 		_press(&"right")
 		ok(wb.focus == (f0 + 1) % AGame.RAW, "Rechts wechselt die Ware")
-		_press(&"down")
-		ok(wb.pin == 0, "Runter wählt eine Werkstatt fest")
-		_press(&"up")
-		ok(wb.pin == -1, "Hoch: wieder die beste Werkstatt")
 		g.players[me].stock[wb.focus] = 1
-		ok(wb.block(wb.focus) == "raw" and wb.block_text(wb.focus) != "" and wb.info_text() != "", "zu wenig Rohstoff: gedimmt mit Grund")
+		ok(wb.block(wb.focus) == "raw", "zu wenig Rohstoff: Karte gesperrt")
 		var before: Array = g.players[me].stock.duplicate()
 		_press(&"accept")
-		ok(g.players[me].stock == before, "Unmögliches ändert nichts")
+		ok(g.players[me].stock == before and wb.undo.is_empty(), "Unmögliches ändert nichts")
 		g.players[me].stock[wb.focus] = 6
+		# Die Karte verspricht genau, was der Druck bringt (Zugabe eingerechnet).
+		for r in AGame.RAW:
+			wb.focus = r
+			var promised: int = wb.output(r)
+			_press(&"accept")
+			ok(wb.undo.size() == 1 and int(wb.undo[0].made) == promised, "Karte %d: ×%d versprochen und bekommen" % [r, promised])
+			_press(&"y")
+		wb.focus = (f0 + 1) % AGame.RAW
+		# Jede Werkstatt nur eine Ware: Marken je Karte, ohne passende Werkstatt ist die Karte gesperrt.
+		var sum := 0
+		for r in AGame.RAW:
+			var n: Vector2i = g.crafts_for(me, r)
+			sum += n.y
+			ok(wb.block(r) == ("" if n.x > 0 else "none"), "eine Ware je Werkstatt: Karte %d passt zu ihren Werkstätten" % r)
+			if n.x > 0:
+				wb.focus = r
+				_press(&"accept")
+				ok(g.crafts_for(me, r).x == n.x - 1 and wb.undo.size() == 1, "Karte %d leert nur ihre eigenen Marken" % r)
+				_press(&"y")
+		ok(sum > 0, "eine Ware je Werkstatt: es gibt Marken")
+		wb.focus = (f0 + 1) % AGame.RAW
 		# Halten wiederholt.
 		InputRouter.pressed.emit(InputRouter.KEYBOARD, &"accept")
 		await get_tree().create_timer(1.3).timeout
@@ -647,37 +907,19 @@ func _run() -> void:
 		var held: int = wb.undo.size()
 		await get_tree().create_timer(0.5).timeout
 		ok(wb.undo.size() == held, "nach dem Loslassen ist Schluss")
-		# Maus: Kachel, Knopf und Werkstatt-Zeile liefern ihren Befehl.
-		var o: Vector2 = wb.global_position + (wb.size - Vector2(1280, 720)) * 0.5
-		ok(wb.hover(o + Vector2(wb.TILE_X + 3 * wb.TILE_STEP + 40, wb.TILE_Y + 60)) == &"accept" and wb.focus == 3, "Zeiger auf Kachel wählt die Ware")
-		ok(wb.hover(o + Vector2(wb.BUTTONS[1][1] + 20, wb.BUTTON_Y + 20)) == &"x", "Zeiger auf Monument-Knopf")
-		ok(wb.hover(o + Vector2(wb.BUTTONS[2][1] + 20, wb.BUTTON_Y + 20)) == &"y", "Zeiger auf Rückgängig")
-		ok(wb.hover(o + Vector2(wb.BUTTONS[3][1] + 20, wb.BUTTON_Y + 20)) == &"back", "Zeiger auf Fertig")
-		ok(wb.hover(o + wb._shop_rect(0).get_center()) == &"wb_shop", "Zeiger auf Werkstatt-Zeile")
-		g._reset_workshops(me)  # das Halten oben hat je nach Brett schon Werkstatt 0 aufgebraucht
-		_press(&"wb_shop")
-		ok(wb.pin == 0, "Klick auf Werkstatt-Zeile wählt sie fest")
-		# Eine fertige Werkstatt lässt sich nicht fest wählen, solange andere noch Kraft haben: Sonst lehnte die
-		# Werkbank jede Ware mit „Kraft verbraucht“ ab (Klick, Hoch/Runter und Einstieg über die Karte).
-		ok(wb._shops.size() >= 2, "mehrere Werkstätten für die Auswahl (%d)" % wb._shops.size())
-		var w0: Dictionary = wb._shops[0]
-		g.slots[w0.hex][w0.slot]["used"] = int(w0.cap)
-		g.players[me].stock[wb.focus] = 6
-		wb.pin = -1
-		wb.hover(o + wb._shop_rect(0).get_center())
-		_press(&"wb_shop")
-		ok(wb.pin == -1 and wb.block(wb.focus) == "", "Klick auf fertige Werkstatt: die beste freie bleibt gewählt")
-		_press(&"down")
-		ok(wb.pin == 1, "Runter überspringt die fertige Werkstatt")
-		_press(&"up")
-		ok(wb.pin == -1, "Hoch überspringt die fertige Werkstatt")
-		_press(&"back")
-		s.open_workbench({"hex": w0.hex, "slot": w0.slot})
-		ok(wb.pin == -1 and wb.block(wb.focus) == "", "Einstieg über eine fertige Werkstatt: Herstellen geht trotzdem")
+		# Maus: Karten und Knöpfe liefern ihren Befehl; wandert der Zeiger weiter, endet das Halten.
+		var o: Vector2 = wb.global_position + wb._origin()
+		wb.focus = 0
+		wb._hold = true
+		ok(wb.hover(o + wb._card_rect(3).get_center()) == &"accept" and wb.focus == 3 and not wb._hold, "Zeiger auf Karte wählt die Ware")
+		ok(wb.hover(o + wb._button_rect(0).get_center()) == &"y", "Zeiger auf Rückgängig")
+		ok(wb.hover(o + wb._button_rect(1).get_center()) == &"back", "Zeiger auf Fertig")
+		ok(wb.hover(o + wb.PANEL.position + Vector2(8, 8)) == &"wb_none", "Zeiger auf leerer Stelle: kein Befehl")
 		# Kraft ganz verbrauchen: danach geht nichts mehr, „Fertig“ schließt.
 		for i in 20:
 			for r in AGame.RAW:
 				g.players[me].stock[r] = 6
+				g.players[me].stock[AGame.RAW + r] = 0
 				wb.focus = r
 				_press(&"accept")
 		ok(g.crafts_free(me) == 0 and wb.block(0) == "done", "alle Kraft verbraucht (frei %d, Grund %s, Lager %s)" % [g.crafts_free(me), wb.block(0), str(g.players[me].stock)])
@@ -686,14 +928,14 @@ func _run() -> void:
 		for i in rects.size():
 			ok(s.bar.tile_rect(i) == rects[i], "Kachel %d steht noch am selben Platz" % i)
 		ok(s.bar.current() == "craft" and s.bar.item().badge == "", "zurück auf der Werkbank-Kachel, keine Marke mehr ohne freie Kraft")
-		# Einstieg über die Karte: Werkstatt anwählen öffnet die Werkbank mit ihr.
+		# Einstieg über die Karte: Werkstatt anwählen öffnet dieselbe Werkbank.
 		g._reset_workshops(me)
 		s.show_main()
 		var at: Vector2 = s._world_px(s.extras.slot_pos(first.hex, first.slot) + Vector3(0, 0.2, 0))
 		s._on_pointer(at)
 		ok(not s._map_shop.is_empty(), "Zeiger auf eigener Werkstatt erkannt")
 		_press(&"accept")
-		ok(s.mode == "craft" and wb.pin >= 0 and int(wb._shops[wb.pin].hex) == int(first.hex), "Werkstatt auf der Karte öffnet die Werkbank mit ihr")
+		ok(s.mode == "craft" and wb.is_open(), "Werkstatt auf der Karte öffnet die Werkbank")
 		_press(&"back")
 		# Baustelle des Monuments: Ein Klick springt zur Monument-Kachel und baut nichts; auch die Kachel lässt sie leuchten.
 		s.show_main()
@@ -712,8 +954,8 @@ func _run() -> void:
 		ok(s.bar.current() == "monument" and s.extras.sites.marked == me, "Monument-Kachel mit Controller: Baustelle leuchtet")
 		s.bar.select("craft")
 		# Speichern mitten im Zug behält den Verbrauch.
-		g.players[me].stock[0] = 6
-		var rec: Dictionary = g.craft(me, first.hex, first.slot, 0)
+		g.players[me].stock[int(first.ware)] = 6
+		var rec: Dictionary = g.craft(me, first.hex, first.slot, int(first.ware))
 		ok(not rec.is_empty(), "Herstellung vor dem Speichern")
 		var g2 := AGame.new()
 		ok(g2.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g.to_dict()))) == "" and g2.crafts_free(me) == g.crafts_free(me), "Spielstand behält den Verbrauch des Zugs")
@@ -753,8 +995,8 @@ func _run() -> void:
 		s.show_main()
 		s._refresh()
 		ok(s.merchant.player == me and s.merchant._stall != null, "Händler liegt beim Spieler am Zug")
-		ok(Array(s.merchant._path).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		ok(s.bar.items.any(func(it): return it.id == "trade" and it.badge == "2:1 ×2"), "Abzeichen an der Kachel „Handeln“")
+		ok(Array(s.merchant._ship.track.pts).all(func(q): return s.extras.lanes.land_dist(q) >= 1.3), "Sein Weg führt nur übers Wasser")
 		s._do_action("trade")
 		ok(s.trade.panel.target == s.trade.panel.TRADER, "Händler gewählt")
 		_press(&"right")
@@ -765,11 +1007,33 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		# Schiffstöne: nah hörbar, mit Mindestabstand, in der Pause und weit weg still.
+		var snd = s.extras.sounds
+		var cam: Camera3D = s.view.camera()
+		var close: Vector3 = cam.global_position - cam.global_basis.z * 3.0
+		snd.advance(10.0, cam, [])
+		var had := int(snd.played.get("ship_land", 0))
+		snd.hit("land", cam.global_position - cam.global_basis.z * 40.0)
+		ok(int(snd.played.get("ship_land", 0)) == had, "Ferne Schiffe sind still")
+		snd.hit("land", close)
+		snd.hit("land", close)
+		ok(int(snd.played.get("ship_land", 0)) == had + 1, "Anlegen klingt, aber nicht zweimal kurz nacheinander")
+		for k in 30:
+			snd.advance(0.1, cam, [["a", close, 1.0], ["b", close, 0.9], ["c", close, 0.8]])
+		ok(snd._level.min() > 0.5 and not snd._keys.has("c"), "Höchstens zwei Fahrtschleifen, die lautesten")
+		snd.quiet = true
+		for k in 20:
+			snd.advance(0.1, cam, [["a", close, 1.0]])
+		snd.hit("land", close)
+		ok(snd._level.max() == 0.0 and int(snd.played.ship_land) == had + 1, "In der Pause still")
+		snd.quiet = false
 		# Ereignisband: bleibt, solange es stimmt, und geht beim Tausch oder Zugwechsel sofort.
 		s.game.merchant_left = 2
+		var tunes := int(Audio.played.get("merchant", 0))
 		s._on_event("merchant", {"player": me, "trades": 2})
 		s._refresh()
 		ok(s.hud._trader != null, "Band des Händlers steht")
+		ok(int(Audio.played.get("merchant", 0)) == tunes + 1, "Melodie des Händlers genau einmal")
 		s.game.merchant_left = 1
 		s._refresh()
 		ok(s.hud._trader == null, "Band geht, wenn die Zahl der Tausche nicht mehr stimmt")
@@ -786,6 +1050,21 @@ func _run() -> void:
 		for k in 4:
 			s.merchant._process(2.0)
 		ok(s.merchant.player == -1 and s.merchant._ship == null, "Händler ist weg")
+		# Gemeinsame Bausteine des klassischen Spiels: Tafeln, Protokoll, Band, Verlauf.
+		var base = s.hud.base
+		ok(base._players_row.get_child_count() == 4 and base._ware_strips.size() == 4, "Vier Spielertafeln mit Rohstoff- und Warenspalte")
+		ok(base.find_child("VpPlaque", true, false) != null, "Monument-Stufen stehen auf der Stern-Plakette")
+		s._on_event("built", {"player": me, "what": "road"})
+		s._on_event("storm_moved", {"player": me, "from": 0, "to": 1})
+		ok(str(base.history[-2].text).contains(tr("einen Weg")) and str(base.history[-1].text).contains(s.player_name(me)) and str(base.history[-1].kind) == "storm_moved", "Ereignisse stehen im Protokoll")
+		s.hud.toast("Probe")
+		ok(base._toast.text == "Probe" and base._toast.playing(), "Meldung als Stoffband")
+		base.banner("Sturm! Eine 7", "", Color.GRAY, "sturm")
+		ok(base.banner_title() == "Sturm! Eine 7", "Großes Ereignis-Band")
+		_press(&"history")
+		ok(base.is_history_open(), "Verlauf offen")
+		_press(&"back")
+		ok(not base.is_history_open() and not s.is_paused() and s.mode == "main", "B schließt nur den Verlauf")
 		# Computer: ein gutes Angebot nimmt er an, ein schlechtes lehnt er ab und bleibt sichtbar.
 		s.game.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		for k in range(1, 4):
@@ -852,6 +1131,26 @@ func _run() -> void:
 		_press(&"back")
 		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
 		ok(s.bar.visible, "Nach der Anleitung steht die Leiste noch da")
+	# Ertragsschilder: wirkliche Mengen, bleiben über den Zugwechsel hinaus lesbar, in der Pause ruht die Zeit.
+	s.bot_delay = 1.0
+	s.hud.gains.dismiss()
+	s._on_event("yield", {"sum": 5, "gains": [
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true},
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 2, "kept": 2, "depot": false},
+		{"player": 1, "hex": -1, "slot": 0, "good": 2, "n": 1, "kept": 0, "depot": true}]})
+	var signs: Array = s.hud.gains.signs
+	ok(signs.size() == 1 and int(signs[0].counts[1]) == 3, "Schild zeigt genau, was ins Lager kam")
+	var read: float = s.game.cfg.display.read_seconds
+	ok(read >= 2.5, "Mindestens 2,5 s Lesezeit")
+	s._refresh()
+	s.hud.tick_gains(read - 0.1, 0.3)
+	ok(signs.size() == 1 and signs[0].modulate.a == 1.0, "Schild bis zum Ende der Lesezeit voll deckend")
+	s.hud.tick_gains(0.5, 0.3)
+	ok(signs.is_empty(), "Danach weg")
+	s._on_event("fleiss", {"player": 0, "good": 4})
+	ok(signs.size() == 1 and int(signs[0].counts[4]) == 1, "Rohstoff aus Fleiß wird gezeigt")
+	ok(s.hud.gains.dismiss(), "Von Hand wegnehmen")
+	s.bot_delay = 0.0
 	# Pause öffnen und schließen.
 	_press(&"start")
 	ok(s.is_paused(), "Pause offen")

@@ -40,7 +40,7 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 	var stalled := 0
 	var seat_wins: Array = [0, 0, 0, 0]
 	var stats := {"builds": {}, "routes": 0, "posts": 0, "villages": 0, "crafts": 0, "no_workshop_games": 0, "no_main_spot_games": 0,
-		"no_workshop_turns": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
+		"no_workshop_turns": 0, "stranded_turns": 0, "stranded_games": 0, "provisions": 0, "provision_goods": 0, "storm_auto": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
 	var seat_rng := RandomNumberGenerator.new()
 	seat_rng.seed = seed_value * 7919 + 13
 	for gi in n:
@@ -61,6 +61,11 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 				stats.builds[data.what] = int(stats.builds.get(data.what, 0)) + 1
 			elif kind == "crafted":
 				stats.crafts += 1
+			elif kind == "provisioned":
+				stats.provisions += 1
+				stats.provision_goods += int(data.total)
+			elif kind == "storm_moved" and int(data.player) < 0:
+				stats.storm_auto += 1
 		g.event.connect(on_event)
 		var bot := ABot.new(seed_value * 31 + gi)
 		var steps := 0
@@ -84,6 +89,9 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 				if risk.no_workshop:
 					stats.no_workshop_turns += 1
 					risk_games["w"] = true
+				if risk.stranded:
+					stats.stranded_turns += 1
+					risk_games["s"] = true
 				if risk.no_main_spot:
 					stats.no_main_spot_turns += 1
 					risk_games["m"] = true
@@ -92,6 +100,7 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 		for p in g.players.size():
 			stats.storm_share.append(float(storm.turns.get(p, 0)) / maxi(1, g.turn))
 		stats.no_workshop_games += 1 if risk_games.has("w") else 0
+		stats.stranded_games += 1 if risk_games.has("s") else 0
 		stats.no_main_spot_games += 1 if risk_games.has("m") else 0
 		for p in g.players.size():
 			for i in AGame.GOODS:
@@ -150,16 +159,44 @@ static func streak_text(list: Array) -> String:
 	return "%d Mal, Ø %.1f Züge, Mitte %d, 95 %% bis %d, längste %d" % [l.size(), float(sum) / l.size(), l[l.size() / 2], l[int(l.size() * 0.95)], l[-1]]
 
 
-## Zwei Lagen, aus denen ein Spieler allein nicht mehr herauskommt:
-## no_workshop: keine Werkstatt und an den eigenen Feldern kein freier Bauplatz mehr (ohne neues Dorf keine Waren).
+## Lagen, aus denen ein Spieler allein nicht mehr herauskommt:
+## no_workshop: eine Ware, die sein Monument noch braucht, kann er nirgends mehr herstellen: keine Werkstatt dafür und
+##   kein solches Feld mit freiem Bauplatz, an dem er ein Dorf hat oder noch eines gründen könnte.
+## stranded: ein solches Feld gäbe es nur über See, aber er hat kein Schiff und kann auch keines mehr bauen.
 ## no_main_spot: die nächste Stufe verlangt ein Dorf auf der Hauptinsel, dort ist aber keine Küsten-Ecke mehr frei.
 static func dead_end_risks(g: AGame, p: int) -> Dictionary:
-	var no_workshop := g.workshops_of(p).is_empty()
-	if no_workshop:
-		for hi in g.access_hexes(p):
-			if g.free_slot(p, hi) >= 0:
-				no_workshop = false
-				break
+	var lands := {}
+	for v in g.villages_of(p):
+		lands[g.board.vertex_island[v]] = true
+	# Je Ware: 2 = hier möglich, 1 = nur über See, 0 = nirgends mehr.
+	var make: Array = [0, 0, 0, 0, 0]
+	for w in g.workshops_of(p):
+		make[w.ware] = 2
+	for hi in g.board.hexes.size():
+		var r := g.board.hex_res(hi)
+		if r < 0 or make[r] == 2 or not g.slots[hi].has(null):
+			continue
+		if g.has_access(p, hi):
+			make[r] = 2 if g.free_slot(p, hi) >= 0 else make[r]
+			continue
+		for vi in g.board.hexes[hi].vertices:
+			if g.village_spot_free(vi):
+				make[r] = maxi(make[r], 2 if lands.has(int(g.board.hexes[hi].island)) else 1)
+	var ship: bool = g.players[p].ships_free > 0
+	if not ship:
+		ship = true
+		var cost := g.cost_of("ship")
+		for r in AGame.RAW:
+			if cost[AGame.RAW + r] > g.players[p].stock[AGame.RAW + r] and make[r] < 2:
+				ship = false
+	var no_workshop := false
+	var stranded := false
+	for st in range(int(g.players[p].monument), g.monument_stages(p)):
+		var c := g.monument_cost(p, st)
+		for r in AGame.RAW:
+			if c[AGame.RAW + r] > g.players[p].stock[AGame.RAW + r]:
+				no_workshop = no_workshop or make[r] == 0
+				stranded = stranded or (make[r] == 1 and not ship)
 	var no_main := false
 	var need: Dictionary = g.monument_stage_cfg(p, g.players[p].monument).get("need", {})
 	if need.has("main_village") and g.need_value(p, "main_village") < int(need.main_village):
@@ -168,7 +205,7 @@ static func dead_end_risks(g: AGame, p: int) -> Dictionary:
 			if g.board.islands[g.board.vertex_island[vi]].kind == "main" and g.board.vertices[vi].coastal and g.village_spot_free(vi):
 				no_main = false
 				break
-	return {"no_workshop": no_workshop, "no_main_spot": no_main}
+	return {"no_workshop": no_workshop, "stranded": stranded, "no_main_spot": no_main}
 
 
 static func format_result(r: Dictionary) -> String:
@@ -186,8 +223,8 @@ static func format_result(r: Dictionary) -> String:
 		var played: int = r.played[id]
 		if played == 0:
 			continue
-		var line := "  %-14s Siege %3d (%.1f %% der beendeten Partien), Ø Monument-Stufe %.2f" % [
-			id, r.wins[id], 100.0 * r.wins[id] / maxi(1, r.finished), float(r.stage_sum[id]) / played]
+		var line := "  %-14s Siege %3d (%.1f %% seiner Partien), Ø Monument-Stufe %.2f" % [
+			id, r.wins[id], 100.0 * r.wins[id] / played, float(r.stage_sum[id]) / played]
 		var fin: Array = r.finish[id]
 		if not fin.is_empty():
 			fin.sort()
@@ -207,8 +244,9 @@ static func format_result(r: Dictionary) -> String:
 		parts.append("%s %.1f" % [k, b[k] / per])
 	lines.append("Bauten je Partie: " + ", ".join(parts))
 	lines.append("Herstellungen von Hand je Partie: %.1f" % (r.stats.crafts / per))
-	lines.append("Mögliche Sackgassen: ohne Werkstatt und ohne freien Bauplatz in %d Partien (%d Züge); Hauptinsel ohne freie Küsten-Ecke für die Stufe in %d Partien (%d Züge)" % [
-		r.stats.no_workshop_games, r.stats.no_workshop_turns, r.stats.no_main_spot_games, r.stats.no_main_spot_turns])
+	lines.append("Mögliche Sackgassen: nötige Ware nirgends mehr herstellbar in %d Partien (%d Züge); nur über See, aber ohne Schiff in %d Partien (%d Züge); Hauptinsel ohne freie Küsten-Ecke für die Stufe in %d Partien (%d Züge)" % [
+		r.stats.no_workshop_games, r.stats.no_workshop_turns, r.stats.stranded_games, r.stats.stranded_turns, r.stats.no_main_spot_games, r.stats.no_main_spot_turns])
+	lines.append("Proviant: %.1f Mal je Partie, je %.1f Güter; Sturm zog %.2f Mal je Partie von selbst zum Marktplatz" % [r.stats.provisions / per, float(r.stats.provision_goods) / maxi(1, r.stats.provisions), r.stats.storm_auto / per])
 	lines.append("Sturm: %.1f Mal je Partie versetzt, davon %.0f %% auf eine Heimatinsel" % [r.stats.storms / per, 100.0 * r.stats.storm_home / maxi(1, r.stats.storms)])
 	lines.append("  Heimatinsel am Stück im Sturm: " + streak_text(r.stats.storm_streaks))
 	lines.append("  dasselbe Heimatfeld am Stück: " + streak_text(r.stats.storm_field_streaks))

@@ -71,6 +71,18 @@ func join(code_text: String, name: String) -> String:
 	return _connect()
 
 
+## Beitritt über einen Weg, der erst noch gefunden wird (kurzer Code): Name merken, verbunden wird später.
+func prepare(name: String) -> void:
+	player_name = name
+	token = ""
+
+
+## Über einen gefundenen Weg verbinden (auch erneut nach einem Abbruch; die Kennung bleibt).
+func connect_route(ip: String, port: int, secret: PackedByteArray) -> String:
+	_code = {"ip": ip, "port": port, "secret": secret}
+	return _connect()
+
+
 ## Nach einem Abbruch mit derselben Kennung zurück auf den eigenen Platz.
 func rejoin() -> String:
 	if _code.is_empty():

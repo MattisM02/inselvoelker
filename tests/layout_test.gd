@@ -3,6 +3,7 @@ extends Node
 ## Für alle Bildschirme: Lage und Größe aller Bedienflächen vor und nach Hover, Fokuswechsel und Textänderung
 ## vergleichen – 0 px Abweichung. Texte (Labels) selbst dürfen sich ändern, ihre Kästen nicht verschieben.
 
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
@@ -210,6 +211,23 @@ func test_lobby() -> void:
 	await stable(lobby, "Lobby: Völker-Infos auf", func(): press(&"y", 0))
 	await cycle(lobby, [&"right", &"right", &"right", &"right", &"left"], "Lobby Völker-Infos")
 	await stable(lobby, "Lobby: Völker-Infos zu", func(): press(&"back", 0))
+	# Namenseingabe in der eigenen Karte, zwei gleichzeitig, auch bei 130 % Schrift: Nichts verschiebt sich, keine
+	# andere Karte wird verdeckt, alle Tasten passen in die Karte.
+	for scale in [1.0, 1.3]:
+		UITheme.text_scale = scale
+		await stable(lobby, "Lobby: Namenseingabe auf", func(): press(&"up", 0))
+		await stable(lobby, "Lobby: zweite Namenseingabe auf", func(): press(&"up", KB))
+		await cycle(lobby, [&"accept", &"right", &"accept", &"down", &"accept", &"down", &"down", &"right", &"accept"], "Lobby Namenseingabe")
+		await stable(lobby, "Lobby: Meldung in der Eingabe", func(): lobby.name_entry(KB)._set_note("Dieser Name ist für Computergegner reserviert."))
+		for e in [[0, lobby.name_entry(0)], [2, lobby.name_entry(KB)]]:
+			var card: Rect2 = lobby._cards[e[0]].panel.get_global_rect()
+			check(card.encloses(e[1].get_global_rect()), "Eingabe bleibt in ihrer Karte (Platz %d)" % (e[0] + 1))
+			for line in e[1]._rows:
+				for key in line:
+					check(card.encloses(key.get_global_rect()) and key.size.x >= 28.0 and key.size.y >= 28.0, "Taste groß genug und in der Karte: %s" % key.get_global_rect())
+		await stable(lobby, "Lobby: Namenseingabe zu", func(): lobby.close_name_entry(0))
+		await stable(lobby, "Lobby: zweite Namenseingabe zu", func(): lobby.close_name_entry(KB))
+	UITheme.text_scale = 1.0
 	await stable(lobby, "Lobby: bereit", func(): press(&"accept", 0))
 	await stable(lobby, "Lobby: nicht mehr bereit", func(): press(&"back", 0))
 	# Die Fußzeile (Tasten unten) liegt ganz im Bild, auch bei 1280×720 mit drei belegten Plätzen.

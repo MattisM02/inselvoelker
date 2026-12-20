@@ -1,9 +1,12 @@
-extends CanvasLayer
+extends Control
 ## Bildschirmtastatur für einen Spielernamen: große Tasten, mit Controller (Steuerkreuz + A), Maus (Zeiger +
 ## Klick) und echter Tastatur (tippen, Rücktaste, Enter) bedienbar. Oben die Schnellauswahl: Vorschlag
 ## („Spieler N“) und die zuletzt benutzten Namen.
 ## Der Besitzer leitet Befehle weiter: handle(cmd), hover(pos) -> Befehl für einen Klick. Echte Tasten liest
-## die Tafel selbst (_input) und verschluckt sie, damit Buchstaben wie W/A/S/D nicht steuern.
+## die Tafel selbst (_input) und verschluckt sie, damit Buchstaben wie W/A/S/D nicht steuern; gehört die Tafel
+## einem Controller (typing = false), gehen echte Tasten an ihr vorbei.
+## Zwei Formen: compact füllt die Karte eines Spielers (Lobby, Platzwahl beim Laden; mehrere gleichzeitig möglich),
+## sonst steht die Tafel groß und allein in der Bildmitte (Testpartie).
 ## Signale: done(name) mit bereinigtem Namen (nie leer), cancelled.
 
 signal done(name: String)
@@ -14,6 +17,8 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const HINTS := "A: Taste · B: löschen · Y: Leerzeichen · +: fertig"
+## Wer tippt, braucht nur Enter und Esc (Buchstaben, Leertaste und Rücktaste tun, was draufsteht).
+const HINTS_TYPING := "A: fertig · B: abbrechen"
 
 const KEY_ROWS: Array = [
 	["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
@@ -21,7 +26,18 @@ const KEY_ROWS: Array = [
 	["Y", "X", "C", "V", "B", "N", "M", "ß", "-", "1", "2"],
 	["⇧", "Leer", "⌫", "Fertig"],
 ]
+## Schmale Form für eine Karte: alphabetisch, sieben Tasten je Reihe.
+const COMPACT_ROWS: Array = [
+	["A", "B", "C", "D", "E", "F", "G"],
+	["H", "I", "J", "K", "L", "M", "N"],
+	["O", "P", "Q", "R", "S", "T", "U"],
+	["V", "W", "X", "Y", "Z", "Ä", "Ö"],
+	["Ü", "ß", "-", "1", "2", "⇧", "⌫"],
+	["Leer", "Fertig"],
+]
 const KEY_PX := Vector2(64, 60)
+## Schmale Form: so viele Namen der Schnellauswahl, zwei je Zeile.
+const COMPACT_QUICK := 4
 
 var text := ""
 var suggestion := "Spieler 1"
@@ -29,7 +45,11 @@ var suggestion := "Spieler 1"
 var quick: Array = []
 ## Großschreibung für den nächsten Buchstaben (am Wortanfang automatisch an).
 var shift := true
-## Gewählte Taste: [Zeile, Spalte]; Zeile 0 = Schnellauswahl (falls vorhanden), dann KEY_ROWS.
+## In der Karte eines Spielers statt groß in der Bildmitte. Vor setup() setzen.
+var compact := false
+## Echte Tastatur tippt in diese Tafel (nur beim Besitzer der Tastatur).
+var typing := true
+## Gewählte Taste: [Zeile, Spalte]; zuerst die Zeilen der Schnellauswahl (quick_rows), dann die Tasten.
 var row := 1
 var col := 0
 var _title := ""
@@ -39,6 +59,7 @@ var _text_l: Label
 var _rows_box: VBoxContainer
 var _rows: Array = []  # je Zeile: Array der Knöpfe (PanelContainer)
 var _note: Label
+var _hints: Control
 
 
 ## title z. B. „Name für Spieler 2 – Bergvolk“; current = bisheriger Name (leer = Vorschlag zeigen).
@@ -50,12 +71,86 @@ func setup(title: String, current: String, default_name: String) -> void:
 	for n in PlayerNames.recent():
 		if not quick.has(n):
 			quick.append(n)
-	row = 1 if not quick.is_empty() else 1
+	if compact:
+		quick = quick.slice(0, COMPACT_QUICK)
+	row = quick_rows().size()
 	shift = text == ""
 
 
+## Vorschlag ändern (der Platz ist auf eine andere Nummer gerückt); Getipptes bleibt.
+func suggest(default_name: String) -> void:
+	if default_name == suggestion:
+		return
+	quick[0] = default_name
+	suggestion = default_name
+	if not _rows.is_empty():
+		_rows[0][0].get_child(0).text = default_name
+	_render()
+
+
 func _ready() -> void:
-	layer = 60
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if compact:
+		_build_compact()
+	else:
+		_build_wide()
+	_build_rows()
+	_render()
+
+
+## Füllt die Karte, ohne ihr eine Mindestgröße zu geben: Die Karte ändert ihre Größe nie.
+func _build_compact() -> void:
+	clip_contents = true
+	var bg := Panel.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UITheme.WOOD_DARK
+	sb.set_corner_radius_all(8)
+	bg.add_theme_stylebox_override("panel", sb)
+	add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+	box.add_theme_constant_override("separation", 6)
+	add_child(box)
+	var field := PanelContainer.new()
+	field.add_theme_stylebox_override("panel", UITheme.plaque_box())
+	box.add_child(field)
+	_text_l = Label.new()
+	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_text_l.add_theme_font_override("font", UITheme.font_bold())
+	_text_l.clip_text = true
+	UITheme.fit_text(_text_l, 26, 14)
+	field.add_child(_text_l)
+	_rows_box = VBoxContainer.new()
+	_rows_box.add_theme_constant_override("separation", 3)
+	_rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_rows_box)
+	# Tastenbilder und Meldung teilen sich einen festen Platz: Nichts darüber verschiebt sich.
+	var foot := Control.new()
+	foot.custom_minimum_size.y = 54
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(foot)
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 10)
+	flow.add_theme_constant_override("v_separation", 2)
+	flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for part in tr(HINTS_TYPING if typing else HINTS).split(" · ", false):
+		flow.add_child(KeyHints.make(kind if kind != "" else "generic", part, 24.0, 16))
+	foot.add_child(flow)
+	_hints = flow
+	_note = UITheme.label("", "small", UITheme.WARN)
+	_note.add_theme_font_size_override("font_size", 16)
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	foot.add_child(_note)
+
+
+func _build_wide() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -91,21 +186,32 @@ func _ready() -> void:
 	var hints := KeyHints.make(kind if kind != "" else "generic", HINTS, 26.0, 18)
 	hints.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(hints)
-	_build_rows()
-	_render()
 
 
-## Alle Zeilen der Tafel: Schnellauswahl (Index 0), dann die Tastenreihen.
+## Schnellauswahl als Zeilen: groß alles in einer, in der Karte zwei Namen je Zeile.
+func quick_rows() -> Array:
+	if not compact:
+		return [quick]
+	var out: Array = []
+	for i in range(0, quick.size(), 2):
+		out.append(quick.slice(i, i + 2))
+	return out
+
+
+## Alle Zeilen der Tafel: Schnellauswahl, dann die Tastenreihen.
 func all_rows() -> Array:
-	return [quick] + KEY_ROWS
+	return quick_rows() + (COMPACT_ROWS if compact else KEY_ROWS)
 
 
 func _build_rows() -> void:
 	_rows.clear()
+	var quick_n := quick_rows().size()
 	for r in all_rows().size():
 		var line := HBoxContainer.new()
 		line.alignment = BoxContainer.ALIGNMENT_CENTER
-		line.add_theme_constant_override("separation", 6)
+		line.add_theme_constant_override("separation", 3 if compact else 6)
+		if compact:
+			line.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_rows_box.add_child(line)
 		var keys: Array = []
 		for k in all_rows()[r]:
@@ -115,8 +221,16 @@ func _build_rows() -> void:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			l.add_theme_font_override("font", UITheme.font_bold())
-			l.add_theme_font_size_override("font_size", 24 if r == 0 else 28)
-			if r == 0:
+			l.add_theme_font_size_override("font_size", 24 if r < quick_n else 28)
+			if compact:
+				# Alle Tasten einer Zeile gleich breit; Text macht sie nie breiter.
+				l.clip_text = true
+				l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if r < quick_n else TextServer.OVERRUN_NO_TRIMMING
+				l.add_theme_font_size_override("font_size", 16 if r < quick_n else mini(UITheme.fs(20), 24))
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.size_flags_vertical = Control.SIZE_FILL
+				b.clip_contents = true
+			elif r < quick_n:
 				b.custom_minimum_size = Vector2(0, 46)
 			elif str(k).length() > 1:
 				b.custom_minimum_size = Vector2(KEY_PX.x * (3.2 if k == "Leer" else 2.2), KEY_PX.y)
@@ -132,19 +246,25 @@ func _render() -> void:
 	if _text_l == null:
 		return
 	var shown := text if text != "" else suggestion
-	_text_l.text = shown + "▏"
+	if compact:
+		UITheme.set_fit_text(_text_l, shown + "▏")
+	else:
+		_text_l.text = shown + "▏"
 	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT if text != "" else UITheme.PARCHMENT_DIM)
+	var quick_n := quick_rows().size()
 	for r in _rows.size():
 		for c in _rows[r].size():
 			var sel: bool = r == row and c == col
 			var b: PanelContainer = _rows[r][c]
-			b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", 8))
+			var sb := UITheme.button_box("focus" if sel else "normal", 8)
+			if compact:
+				sb.set_content_margin_all(2)
+			b.add_theme_stylebox_override("panel", sb)
 			var l: Label = b.get_child(0)
 			var k := str(all_rows()[r][c])
-			if r > 0 and k.length() == 1 and k != "ß":
+			if r >= quick_n and k.length() == 1 and k != "ß":
 				l.text = k if shift else k.to_lower()
 			l.add_theme_color_override("font_color", UITheme.GOLD if sel else UITheme.PARCHMENT)
-	_rows_box.get_child(0).visible = true
 
 
 ## Befehl vom Gerät des Besitzers.
@@ -159,7 +279,7 @@ func handle(cmd: StringName) -> void:
 		&"left", &"right":
 			col = posmod(col + (1 if cmd == &"right" else -1), all_rows()[row].size())
 		&"accept":
-			press(str(all_rows()[row][col]), row == 0)
+			press(str(all_rows()[row][col]), row < quick_rows().size())
 			return
 		&"back":
 			if text == "":
@@ -251,13 +371,14 @@ func hover(pos: Vector2) -> StringName:
 	return &""
 
 
-## Echte Tastatur: Zeichen tippen, Rücktaste löscht, Enter übernimmt, Esc bricht ab. Pfeile steuern weiter.
+## Echte Tastatur: Zeichen tippen, Rücktaste löscht, Enter übernimmt, Esc bricht ab. Pfeile und Tab steuern weiter;
+## jede andere Taste bleibt hier und löst nirgends ein Kürzel aus.
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not event.pressed:
+	if not typing or not (event is InputEventKey) or not event.pressed or is_queued_for_deletion():
 		return
 	var k: InputEventKey = event
 	match k.keycode:
-		KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB:
+		KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_F11:
 			return
 		KEY_BACKSPACE:
 			_backspace()
@@ -269,9 +390,8 @@ func _input(event: InputEvent) -> void:
 				cancelled.emit()
 		_:
 			var ch := char(k.unicode) if k.unicode > 0 else ""
-			if ch == "" or not (ch == " " or ch == "-" or ch == "'" or ch.to_upper() != ch.to_lower() or ch.is_valid_int()):
-				return
-			_type(ch)
+			if ch == " " or ch == "-" or ch == "'" or ch.to_upper() != ch.to_lower() or ch.is_valid_int():
+				_type(ch)
 	get_viewport().set_input_as_handled()
 
 
@@ -285,3 +405,5 @@ func _sound(name: String, db := 0.0, pitch := 1.0) -> void:
 func _set_note(t: String) -> void:
 	if _note != null:
 		_note.text = t
+	if _hints != null:
+		_hints.visible = t == ""

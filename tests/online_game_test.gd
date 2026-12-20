@@ -31,7 +31,7 @@ var _saves := ""
 ## --shots=ORDNER (nur mit Fenster, ohne --headless): Bilder beider Seiten für die Abnahme.
 var _shots := ""
 var _shot_done := {}
-var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0}
+var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0, "summaries": 0}
 ## Der Gast trennt in diesem Zug einmal die Verbindung und kommt nach ein paar Sekunden zurück.
 const CUT_TURN := 8
 
@@ -152,7 +152,7 @@ func run_host() -> void:
 	s.host.link.rate_per_sec = 1000000.0
 	var out := ProjectSettings.globalize_path("user://online_game_guest_%d.json" % OS.get_process_id())
 	var args: Array = ["--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
-		"res://tests/online_game_test.tscn", "--", "--guest=" + s.code_lan(), "--out=" + out]
+		"res://tests/online_game_test.tscn", "--", "--guest=" + s.code(), "--out=" + out]
 	if _shots == "":
 		args.push_front("--headless")
 	else:
@@ -273,6 +273,10 @@ func drive_host(gs, seen: Dictionary) -> bool:
 
 # --- Gast -------------------------------------------------------------------------
 
+## So oft leuchtete beim Gast eine Volksfähigkeit auf (auch nach dem Wiederverbinden, dann neuer Bildschirm).
+var _flashes := 0
+
+
 func run_guest() -> void:
 	main._show_menu()
 	await frames(3)
@@ -301,11 +305,16 @@ func run_guest() -> void:
 		_stats.rejects += 1
 		say("    abgelehnt: ", err))
 	c.dice.connect(func(_p, _d): _stats.dice += 1)
+	gs.hud.ability_ready.connect(func(_p): _flashes += 1)
 	var ok := await drive_guest(c)
+	check(_flashes > 0, "Gast: Volksfähigkeit leuchtet beim Bereitwerden auf (%d-mal)" % _flashes)
 	check(ok, "Gast: Partie läuft bis zum Ende durch")
 	gs = main._game
 	g = c.game
 	check(gs != null and g != null and g.phase == Game.Phase.GAME_OVER, "Gast: Spielende")
+	if gs != null and g != null:
+		eq(g.players.map(func(p): return gs.hud._players_row.get_child(p.index).get_node("AbilityMark").charge), g.players.map(func(p): return p.ability_charge),
+			"Gast: Laderinge aller Spieler stimmen")
 	check(await wait_for(func(): return is_instance_valid(main._game) and main._game.mode == "gameover", 60000), "Gast: Siegbildschirm")
 	if _shots != "":
 		await get_tree().create_timer(20.0).timeout
@@ -366,6 +375,7 @@ func drive_guest(c) -> bool:
 				gs.bot_delay = 0.0
 				g = gs.game
 				_stats.reconnects += 1
+				gs.hud.ability_ready.connect(func(_p): _flashes += 1)
 				check(gs.net_seat == seat, "nach dem Wiederverbinden derselbe Platz")
 				changed = Time.get_ticks_msec()
 			continue
@@ -398,6 +408,11 @@ func drive_guest(c) -> bool:
 						_stats.requests += 1
 			"cover":
 				press(&"accept")
+			"summary":
+				# Tafel „Seit deinem Zug“: Nach dem Wiederverbinden steht der neue Spielbildschirm kurz im
+				# gewöhnlichen Tempo da und kann sie vor dem eigenen Wurf zeigen. Weiter wie ein Spieler mit A.
+				press(&"accept")
+				_stats.summaries += 1
 			"offer":
 				press(&"back" if i % 3 else &"accept")
 				if c.waiting():

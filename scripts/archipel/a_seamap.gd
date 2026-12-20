@@ -6,9 +6,11 @@ extends Node3D
 ## Je Insel gibt es eine Linie und eine Marke. Weitere mögliche Ecken einer neuen Insel sind kleine Punkte;
 ## wählt man eine, wandern Linie und Marke dorthin.
 
+const Tempo = preload("res://scripts/core/tempo.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
+const AFleet = preload("res://scripts/archipel/a_fleet.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const Marks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -20,7 +22,6 @@ const DIR := Vector3(0, 1.0, 0.02)
 const LINE_Y := BoardView.SEA_H + 0.06
 const HALF := 0.3  # halbe Breite des Bandes (Platz für die dickste Linie)
 const DASH_SPEED := 0.55
-const STORM_RED := Color("#c8452f")
 
 var s  # a_screen.gd
 ## Wählbare Häfen: {v, island, kind: "route" | "cross", from}
@@ -43,6 +44,9 @@ var _trip := {}
 var _nav := BoardNav.new()
 var _fog_busy := false
 var _size := Vector2.ZERO
+## Ertrag des Proviants je Insel und der Zug, in dem er genommen wurde.
+var _gain := {}
+var _gain_turn := -1
 
 
 func _init(screen) -> void:
@@ -192,13 +196,14 @@ func waiting(island: int) -> int:
 	return AGame.total(s.game.players[_me()].depots.get(island, AGame.empty()))
 
 
+## So viele Rohstoffe haben die Schiffe dieses Seewegs in diesem Zug durch Proviant zusätzlich heimgebracht.
+func extra(island: int) -> int:
+	return AGame.total(_gain[island]) if _gain_turn == s.game.turn and _gain.has(island) else 0
+
+
 func ships_on(island: int) -> int:
 	var routes: Dictionary = s.game.players[_me()].routes
 	return int(routes[island].ships) if routes.has(island) else 0
-
-
-func stormy(t: Dictionary) -> bool:
-	return t.kind == "route" and s.game.route_blocked(_me(), int(t.island))
 
 
 func free_ships() -> int:
@@ -286,7 +291,7 @@ func _process(delta: float) -> void:
 	for key in _lines:
 		var line: MeshInstance3D = _lines[key]
 		line.visible = marks.modulate.a > 0.0
-		line.material_override.set_shader_parameter("travel", 0.0 if line.get_meta("still") else _travel)
+		line.material_override.set_shader_parameter("travel", _travel)
 	_move_trip(delta)
 
 
@@ -339,18 +344,16 @@ func _sync_lines() -> void:
 		var m: ShaderMaterial = _lines[key].material_override
 		var chosen := int(t.v) == sel
 		var route: bool = t.kind == "route"
-		var storm := stormy(t)
-		var c: Color = STORM_RED if storm else (color() if chosen or route else UITheme.PARCHMENT)
-		c.a = 1.0 if chosen else (0.75 if storm else (0.85 if route else 0.75))
+		var c: Color = color() if chosen or route else UITheme.PARCHMENT
+		c.a = 1.0 if chosen else (0.85 if route else 0.75)
 		m.render_priority = -2 if chosen else -3  # beide unter dem Nebel (-1)
 		m.set_shader_parameter("tint", c)
 		m.set_shader_parameter("radius", (3.6 if chosen else 1.9) * unit)
 		m.set_shader_parameter("rim", (1.6 if chosen else 0.9) * unit)
 		m.set_shader_parameter("period", (28.0 if chosen else 22.0) * unit)
-		m.set_shader_parameter("dash", 0.0 if route and not storm else 1.0)
+		m.set_shader_parameter("dash", 0.0 if route else 1.0)
 		m.set_shader_parameter("shine_tint", UITheme.WOOD if c.get_luminance() > 0.6 else UITheme.PARCHMENT)
-		m.set_shader_parameter("shine", 1.0 if route and chosen and not storm else 0.0)
-		_lines[key].set_meta("still", storm)
+		m.set_shader_parameter("shine", 1.0 if route and chosen else 0.0)
 
 
 ## Flaches Band entlang des Schiffswegs; im Nebel durchsichtig, damit der Bogen um verdecktes Land nichts verrät.
@@ -390,29 +393,24 @@ func _ribbon(path: Curve2D) -> ArrayMesh:
 # ---------------------------------------------------------------- Abfahrt
 
 ## Das losgeschickte Schiff fährt einmal sichtbar vom Hafen zum Ziel; so lange bleibt das Schiff verborgen, das
-## a_extras.gd für den Seeweg schon pendeln lässt.
+## a_fleet.gd auf dem Seeweg schon fahren lässt.
 func _start_trip(t: Dictionary) -> void:
 	_end_trip()
 	var path: Curve2D = s.extras.lanes.route(int(t.from), int(t.v))
 	if _calm() or path.point_count < 2:
 		return
 	var ship := Models.ship(color())
-	ship.scale = Vector3.ONE * s.extras.SHIP_SCALE * 1.7  # von oben gut zu sehen
+	ship.scale = Vector3.ONE * AFleet.SHIP_SCALE * 1.7  # von oben gut zu sehen
 	add_child(ship)
-	var twin: Node3D = null
-	for other in s.extras._ships:
-		if int(other.player) == _me() and int(other.island) == int(t.island):
-			twin = other.node
-	if twin != null:
-		twin.scale = Vector3.ONE * 0.001
-	_trip = {"node": ship, "path": path, "twin": twin, "at": 0.0, "secs": clampf(path.get_baked_length() * 0.4, 1.6, 4.0)}
+	s.extras.fleet.veiled = Vector2i(_me(), int(t.island))
+	_trip = {"node": ship, "path": path, "at": 0.0, "secs": clampf(path.get_baked_length() * 0.4, 1.6, 4.0)}
 	_move_trip(0.0)
 
 
 func _move_trip(delta: float) -> void:
 	if _trip.is_empty():
 		return
-	_trip.at += delta / float(_trip.secs)
+	_trip.at += delta * Tempo.rate() / float(_trip.secs)
 	if _trip.at >= 1.0:
 		_end_trip()
 		return
@@ -429,8 +427,7 @@ func _end_trip() -> void:
 	if _trip.is_empty():
 		return
 	_trip.node.queue_free()
-	if is_instance_valid(_trip.twin):
-		_trip.twin.scale = Vector3.ONE * s.extras.SHIP_SCALE
+	s.extras.fleet.veiled = Vector2i(-1, -1)
 	_trip = {}
 
 
@@ -448,8 +445,8 @@ func handle(cmd: StringName, device: int) -> void:
 			_cycle(1)
 		&"accept":
 			_send()
-		&"x":
-			_buy()
+		&"x", &"y":
+			_press_button(cmd)
 		&"back":
 			close()
 
@@ -542,20 +539,34 @@ func _send() -> void:
 	_start_trip(t)
 
 
-func _buy() -> void:
-	if s.game.buy_ship(_me()):
-		marks.press_build()
-		s._refresh()
-		rebuild()
-	else:
+## Zustand eines Knopfs: Kosten, ob er gerade geht, ob er schon benutzt ist und ob er eine Bauaktion braucht.
+func button_state(cmd: StringName) -> Dictionary:
+	var g: AGame = s.game
+	if cmd == &"y":
+		var bread := AGame.empty()
+		bread[AGame.BREAD] = 1
+		return {"cost": bread, "can": g.can_provision(_me()), "used": g.provision_block(_me()) == "used", "builds": false}
+	return {"cost": g.cost_of("ship"), "can": g.can_buy_ship(_me()), "used": false, "builds": true}
+
+
+func _press_button(cmd: StringName) -> void:
+	var gain: Dictionary = s.game.provision_gain(_me()) if cmd == &"y" else {}
+	if not (s.game.provision(_me()) if cmd == &"y" else s.game.buy_ship(_me())):
 		Audio.play("not_allowed")
+		return
+	if cmd == &"y":
+		_gain = gain
+		_gain_turn = s.game.turn
+	marks.press(cmd)
+	s._refresh()
+	rebuild()
 
 
 ## Maus: wählt Marke, Punkt oder Linie unter dem Zeiger und liefert den Befehl für den Klick ("" = nichts).
 func hover(pos: Vector2) -> StringName:
-	marks.hover_build = marks.build_rect().has_point(pos)
-	if marks.hover_build:
-		return &"x"
+	marks.hovered = marks.button_at(pos)
+	if marks.hovered != &"":
+		return marks.hovered
 	var best := -1
 	var best_d := INF
 	for t in targets:

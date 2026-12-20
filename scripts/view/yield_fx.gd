@@ -15,10 +15,12 @@ extends RefCounted
 ## leuchten alle Felder gleichzeitig im Tempo quiet_scale.
 ## A während der Animation: erst schneller, dann direkt zur Tafel. Dauer aus balance.json, dice.yield.
 ## Angezeigte Zahlen: pending() meldet, was noch nicht angekommen ist; die Anzeige zieht es vom Spielstand ab.
+## Die „+N“-Schilder überdauern die Sequenz: finish() legt sie in fx.gains ab, dort bleiben sie dice.yield.read_seconds
+## voll lesbar, während das Spiel weiterläuft.
 ## Es fliegen genau so viele Karten, wie die Spiellogik verteilt hat (fx.production_jobs).
 
 const Res = preload("res://scripts/core/res.gd")
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const Tempo = preload("res://scripts/core/tempo.gd")
 
 const DEFAULTS := {"sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5}
 const LIFT := 0.14
@@ -53,7 +55,7 @@ var _order: Array = []  # Abfolge der Felder (Treffer, zuletzt das Sturmfeld)
 var _blocked := -1  # Sturmfeld mit gewürfelter Zahl
 var _marks: Array = []  # {node, mat, ring_mat, base_y, hit, color, t0}
 var _chips: Array = []  # {label, scale, modulate}
-var _signs := {}  # Spieler -> {panel, box, counts, slots, pop}
+var _signs := {}  # Spieler -> GainSign (nur während der Sequenz, danach in fx.gains)
 var _jobs := {}  # Feld -> [[Ecke, Spieler, Rohstoff], ...] aus fx.production_jobs
 var _next_hex := 0
 var _t_hexes := 0.0
@@ -68,10 +70,14 @@ func _init(fx_ref) -> void:
 	fx = fx_ref
 
 
-func durations(k_scale := scale) -> Dictionary:
-	var cfg: Dictionary = {}
+func config() -> Dictionary:
 	if fx.game != null and fx.game.cfg is Dictionary:
-		cfg = fx.game.cfg.get("dice", {}).get("yield", {})
+		return fx.game.cfg.get("dice", {}).get("yield", {})
+	return {}
+
+
+func durations(k_scale := scale) -> Dictionary:
+	var cfg := config()
 	var out := {}
 	for k in DEFAULTS:
 		out[k] = float(cfg.get(k, DEFAULTS[k])) * k_scale
@@ -261,9 +267,10 @@ func finish() -> void:
 			c.label.render_priority = c.prio
 			c.label.visible = false
 	_chips.clear()
-	for p in _signs:
-		if is_instance_valid(_signs[p].panel):
-			_signs[p].panel.queue_free()
+	if not _signs.is_empty():
+		_settle_signs()
+		for p in _signs:
+			fx.gains.rest(_signs[p], float(config().get("read_seconds", 3.0)) * Tempo.read_scale())
 	_signs.clear()
 	if fx.stage != null:
 		fx.stage.clear_sequence()
@@ -449,90 +456,28 @@ func _add_gain(p: int, r: int, n := 1) -> void:
 	var s = _sign(p)
 	# Nie mehr als die Spiellogik verteilt hat.
 	var cap := int(_gains[p][r]) if p < _gains.size() else n
-	s.counts[r] = mini(int(s.counts[r]) + n, cap) if cap > 0 else int(s.counts[r]) + n
-	_fill_sign(s)
-	s.pop = 0.0
+	s.set_count(r, mini(int(s.counts[r]) + n, cap) if cap > 0 else int(s.counts[r]) + n)
 
 
 ## Vor der Tafel: genau die Mengen aus der Spiellogik zeigen (falls Flüge fehlten oder die Bank knapp war).
 func _settle_signs() -> void:
 	for p in _gains.size():
-		var total := 0
-		for n in _gains[p]:
-			total += int(n)
-		if total <= 0:
+		if Res.total(_gains[p]) <= 0:
 			continue
 		var s = _sign(p)
-		var changed := false
 		for r in Res.COUNT:
-			if int(s.counts[r]) != int(_gains[p][r]):
-				s.counts[r] = int(_gains[p][r])
-				changed = true
-		if changed:
-			_fill_sign(s)
+			s.set_count(r, int(_gains[p][r]))
 
 
-func _sign(p: int) -> Dictionary:
-	if _signs.has(p):
-		return _signs[p]
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(UiTheme.PARCHMENT, 0.96)
-	sb.border_color = fx._color(p)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 2
-	sb.content_margin_bottom = 2
-	panel.add_theme_stylebox_override("panel", sb)
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	panel.add_child(box)
-	fx._root.add_child(panel)
-	var counts: Array = []
-	counts.resize(Res.COUNT)
-	counts.fill(0)
-	# Feste Plätze je Rohstoff (Zahl + Symbol), nur sichtbar/unsichtbar: kein Neuaufbau, kein Flackern.
-	var slots: Array = []
-	for r in Res.COUNT:
-		var l := Label.new()
-		l.add_theme_font_override("font", UiTheme.font_title())
-		l.add_theme_font_size_override("font_size", 24)
-		l.add_theme_color_override("font_color", UiTheme.INK)
-		l.visible = false
-		box.add_child(l)
-		var icon := TextureRect.new()
-		icon.texture = Res.icon(r)
-		icon.custom_minimum_size = Vector2(26, 26)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon.visible = false
-		box.add_child(icon)
-		slots.append([l, icon])
-	panel.visible = false
-	_signs[p] = {"panel": panel, "box": box, "counts": counts, "player": p, "slots": slots, "pop": 1.0}
-	_count("sign")
+func _sign(p: int):
+	if not _signs.has(p):
+		_signs[p] = fx.gains.open(p, fx._color(p), range(Res.COUNT).map(func(r): return Res.icon(r)), sign_anchor(p))
+		_count("sign")
 	return _signs[p]
 
 
-func _fill_sign(s: Dictionary) -> void:
-	var any := false
-	for r in Res.COUNT:
-		var n := int(s.counts[r])
-		var l: Label = s.slots[r][0]
-		l.text = "+%d" % n
-		l.visible = n > 0
-		s.slots[r][1].visible = n > 0
-		any = any or n > 0
-	s.panel.visible = any
-	s.panel.reset_size()
-
-
 ## Wo das Schild von Spieler p steht: rechts neben seiner offenen Rohstoffleiste (verdeckt keine Zahl),
-## ohne Leiste rechts neben seiner Tafel; Bezugspunkt ist die linke Mitte des Schilds.
+## ohne Leiste rechts neben seiner Tafel; Bezugspunkt ist die linke Mitte der beiden Schildplätze.
 func sign_anchor(p: int) -> Vector2:
 	var hud = fx.hud
 	if hud != null and hud.has_method("strip_rect"):
@@ -545,17 +490,6 @@ func sign_anchor(p: int) -> Vector2:
 			return Vector2(pr.end.x + 8.0, pr.get_center().y)
 	return anchor_fn(p).call() + Vector2(30, 0)
 
-## Schilder neben den Spielern; bei jedem Zuwachs ein kurzer, weicher Puls (zeitbasiert, gleich bei jeder Bildrate).
 func _update_signs(delta: float) -> void:
 	for p in _signs:
-		var s: Dictionary = _signs[p]
-		var panel: PanelContainer = s.panel
-		if not is_instance_valid(panel):
-			continue
-		s.pop = float(s.pop) + delta
-		var at: Vector2 = sign_anchor(p)
-		var sz := panel.get_combined_minimum_size()
-		panel.pivot_offset = Vector2(0, sz.y * 0.5)
-		panel.position = at + Vector2(0, -sz.y * 0.5)
-		var k := clampf(float(s.pop) / 0.28, 0.0, 1.0)
-		panel.scale = Vector2.ONE * (1.0 + 0.18 * sin(k * PI) * (1.0 - k * 0.4))
+		_signs[p].pulse(delta, fx.reduced())

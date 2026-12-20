@@ -1,9 +1,10 @@
 extends PanelContainer
-## Aktionsleiste am unteren Bildrand: große Symbol-Schaltflächen (Bauen, Karte, Handel, Fähigkeit, Zug beenden),
+## Aktionsleiste des klassischen Spiels am unteren Bildrand (gewollt anders als die Bildkacheln des Archipels,
+## Mattis 20.12.2026, nicht angleichen): große Symbol-Schaltflächen (Bauen, Karte, Handel, Fähigkeit, Zug beenden),
 ## Kosten als kleine Rohstoffsymbole statt Text. Bedient nur über handle(cmd) mit links/rechts + A (kein
 ## Godot-Fokus, weil mehrere Controller); die gewählte Schaltfläche trägt das Tastenbild für „Bestätigen“.
 ## Einträge: {id, text, enabled := true, hint := "", reason := "", icon := "", cost := [5 Mengen], have := [5 Mengen, Bestand; fehlende werden markiert],
-## badge := "" (z. B. Abklingzeit), people := "" (Volks-ID: Wappen statt Symbol), primary := false,
+## Volksfähigkeit: people (Wappen statt Symbol), color, charge, cooldown, usable (ability_mark.gd); primary := false,
 ## block := "" (Kurzgrund auf der Schaltfläche, wenn sie nicht an Rohstoffen scheitert, z. B. „kein Platz“)}.
 ## Name und Sperrgrund der gewählten stehen im Tooltip (die Textzeile über den Knöpfen ist ausgeblendet).
 
@@ -13,7 +14,7 @@ const Res = preload("res://scripts/core/res.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
-const Crest = preload("res://scripts/ui/crest.gd")
+const AbilityMark = preload("res://scripts/ui/ability_mark.gd")
 
 signal confirmed(id)
 signal cancelled
@@ -26,6 +27,8 @@ const TILE := Vector2(85, 68)
 const TILE_PRIMARY := Vector2(124, 68)
 const TILE_COMPACT := Vector2(56, 68)
 const ICON_PX := 32.0
+## Ladering der Volksfähigkeit.
+const MARK_PX := 54.0
 const COST_PX := 22.0
 const COST_PX_SMALL := 18.0
 
@@ -123,16 +126,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	top.add_theme_constant_override("separation", 6)
 	v.add_child(top)
 	var people: String = str(it.get("people", ""))
-	var crest: Texture2D = Crest.texture(people) if people != "" else null
-	if crest != null:
-		var tr := TextureRect.new()
-		tr.texture = crest
-		tr.custom_minimum_size = Vector2(ICON_PX, ICON_PX)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top.add_child(tr)
-	else:
+	if not it.has("cooldown"):
 		top.add_child(SymbolIcon.make(str(it.get("icon", "")), ICON_PX))
 	if primary:
 		var l := Label.new()
@@ -140,7 +134,12 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.custom_minimum_size = Vector2(70, 0)
 		l.add_theme_font_override("font", UITheme.font_bold())
-		l.add_theme_font_size_override("font_size", UITheme.fs(16))
+		# Bei großer Schrift kleiner, bis das längste Wort neben das Symbol passt.
+		var fs := UITheme.fs(16)
+		for word in tr(l.text).split(" "):
+			while fs > 12 and UITheme.font_bold().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 70.0:
+				fs -= 1
+		l.add_theme_font_size_override("font_size", fs)
 		l.add_theme_constant_override("line_spacing", -4)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		top.add_child(l)
@@ -180,18 +179,15 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		bl.size = Vector2(w, 20)
 		bl.position = Vector2(-2, cell.custom_minimum_size.y - 34)
 		stack.add_child(bl)
-	# Abklingzeit o. Ä. als Plakette oben rechts.
-	var badge := str(it.get("badge", ""))
-	if badge != "":
-		var b := Label.new()
-		b.name = "Badge"
-		b.text = badge
-		b.add_theme_font_override("font", UITheme.font_bold())
-		b.add_theme_font_size_override("font_size", UITheme.fs(14))
-		b.add_theme_color_override("font_color", UITheme.INK)
-		b.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.PARCHMENT, UITheme.BRASS, 9))
-		b.position = Vector2(cell.custom_minimum_size.x - 32, -8)
-		stack.add_child(b)
+	# Volksfähigkeit: Wappen im Ladering (bereit, gesperrt, lädt); liegt mittig über der Kachel, ohne Platz zu fordern.
+	if it.has("cooldown"):
+		var mark = AbilityMark.make(people, it.get("color", Color.WHITE), int(it.charge), int(it.cooldown), MARK_PX, bool(it.get("usable", true)))
+		mark.set_anchors_preset(Control.PRESET_CENTER)
+		mark.offset_left = -MARK_PX * 0.5
+		mark.offset_right = MARK_PX * 0.5
+		mark.offset_top = -MARK_PX * 0.5
+		mark.offset_bottom = MARK_PX * 0.5
+		stack.add_child(mark)
 	var g = ButtonGlyph.make(kind, &"accept", 20.0)
 	g.name = "Glyph"
 	g.size = g.custom_minimum_size
@@ -256,13 +252,6 @@ static func tile_style(enabled: bool, selected: bool, primary := false) -> Style
 		s.set_border_width_all(3)
 		return s
 	return UITheme.button_box(state)
-
-
-## Schriftfarbe einer Aktion: Tinte auf Messing, sonst Pergament (gesperrt matt).
-static func text_color(enabled: bool, selected: bool) -> Color:
-	if selected:
-		return UITheme.INK
-	return UITheme.PARCHMENT if enabled else UITheme.PARCHMENT_DIM.darkened(0.25)
 
 
 ## Markiert den Eintrag mit dieser id (falls vorhanden).
