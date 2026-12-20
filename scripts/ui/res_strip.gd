@@ -14,10 +14,19 @@ const SLOT := 17.6
 const PAD := Vector2(4, 3)
 const SIZE := Vector2(PAD.x * 2 + COIN + 24.0, PAD.y * 2 + SLOT * 5 - (SLOT - COIN))
 const FLASH_TIME := 0.9
+## Zeichen der Archipel-Waren (marks) und der Platz, um den ihre Spalte dafür breiter ist.
+const STAR := 17.0
+const MARK_W := 17.0
 
 var counts: Array = [0, 0, 0, 0, 0]
 ## Eigene Bilder statt der Rohstoffmünzen (Archipel: die fünf Waren in derselben Reihenfolge); leer = Rohstoffe.
 var icons: Array = []
+## Archipel: Zeichen je Zeile, 1 = das eigene Monument braucht noch mehr davon, 2 = reicht schon; leer = keine.
+var marks: Array = []:
+	set(v):
+		if v != marks:
+			marks = v
+			queue_redraw()
 ## Restzeit des Aufleuchtens je Rohstoff (s); > 0 = leuchtet.
 var _flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 var _known := false
@@ -67,7 +76,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 10), Rect2(Vector2.ZERO, SIZE))
+	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 10), Rect2(Vector2.ZERO, size))
 	# Erst alle Münzen, dann alle Umrisse, dann alle Zahlen: Gleiches hintereinander ist je ein Draw Call.
 	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:
@@ -92,6 +101,14 @@ func _draw() -> void:
 			else:
 				var tcol: Color = UITheme.PARCHMENT_DIM.darkened(0.35) if int(counts[r]) <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, f)
 				draw_string(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
+	for r in marks.size():
+		if int(marks[r]) > 0:
+			# Stern wie auf der Spielertafel: Das eigene Monument braucht diese Ware; mit Haken: reicht schon.
+			var c := Vector2(size.x - PAD.x - STAR * 0.5, coin_center(r).y)
+			var enough := int(marks[r]) == 2
+			SymbolIcon.draw_symbol(self, "stern", Rect2(c - Vector2(STAR, STAR) * 0.5, Vector2(STAR, STAR)), Color(1, 1, 1, 0.45) if enough else Color.WHITE)
+			if enough:
+				SymbolIcon.draw_symbol(self, "haken", Rect2(c - Vector2(STAR, STAR) * 0.5, Vector2(STAR, STAR)))
 
 
 func _glow(r: int) -> float:

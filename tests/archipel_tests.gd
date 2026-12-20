@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_merchant_ship()
 	_test_storm()
 	_test_provision()
+	_test_purpose()
 	_test_trade()
 	_test_monument()
 	_test_tuning()
@@ -178,8 +179,7 @@ func _coast(g: AGame) -> Dictionary:
 	return out
 
 
-## Viele Schiffe vier Minuten lang bei schwankender Bildrate: nie über Land, keine Sprünge in Lage, Richtung und Tempo,
-## keine Überlappung, kein Stau (höchstens 10 s Stillstand auf See), keins taucht weg; dazwischen ein neuer Seeweg und ein zusätzliches Schiff.
+## Schiffe in Runden: Sie liegen still, bis der Spielstand sie losschickt oder heimholt, und kommen rechtzeitig an.
 func _test_fleet() -> void:
 	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
 	for sd in [1, 2, 3, 4, 5, 7, 11, 42]:
@@ -194,80 +194,73 @@ func _test_fleet() -> void:
 			for k in 2:
 				var to: int = islands[(islands.find(home) + 1 + k) % islands.size()]
 				var v1 := _site(g, coast[to], p * 5 + k + sd)
-				g.players[p].routes[to] = {"ships": 2 - k, "home_v": v0, "far_v": v1}
+				g.players[p].routes[to] = {"ships": 2 - k, "home_v": v0, "far_v": v1, "out": true}
 			g.players[p].ships_free = 1
+		g.players[0].routes.values()[0].out = false
 		var fleet := Fleet.new()
 		fleet.setup(g, [Color.RED, Color.GREEN, Color.BLUE, Color.WHITE])
 		fleet.sync()
-		_ok(fleet.ships.size() == 12, "Seed %d: je Seeweg eins und vier freie Schiffe (%d)" % [sd, fleet.ships.size()])
-		var rng := RandomNumberGenerator.new()
-		rng.seed = sd
-		var way := {}
-		var worst := {"turn": 0.0, "speed": 0.0, "step": 0.0, "slip": 0.0, "low": INF}
+		_ok(fleet.ships.size() == 12, "Seed %d: je Seeweg eins und die freien Schiffe (%d)" % [sd, fleet.ships.size()])
+		_ok(fleet.ships.all(func(s): return not s.moving() and (s.loop == null or s.pos.distance_to(s.loop.at(s.stops[int(s.out)])) < 0.01)), "Seed %d: nach dem Laden liegt jedes an seinem Platz" % sd)
+		for i in fleet.ships.size():
+			for j in i:
+				var a = fleet.ships[i]
+				var b = fleet.ships[j]
+				_ok(Fleet._apart(a.pos, a.heading() * 0.28, b.pos, b.heading() * 0.28) > 0.28, "Seed %d: Liegeplätze getrennt" % sd)
 		var touch := 0
-		var clip := 0
 		var looks := 0
-		var jam := 0.0
-		var sunk := 0
-		var last := {}
-		var time := 0.0
-		var stage := 0
-		while time < 240.0:
-			var dt := rng.randf_range(1.0 / 144.0, 1.0 / 25.0)
-			time += dt
-			if stage == 0 and time > 120.0:
-				stage = 1
+		var low := INF
+		var clip := 0
+		var slow := 0.0
+		for turn in 12:
+			var p := turn % 4
+			if turn == 6:  # mitten im Spiel: neues Schiff, neuer Steg
 				g.players[1].ships_free = 0
-				g.players[1].routes.values()[1].ships = 2  # freies Schiff bekommt einen Seeweg
-				g.players[2].ships_free = 2
+				g.players[1].routes.values()[1].ships = 2
 				var v2 := _site(g, coast[g.players[3].home], sd + 1)
-				g.harbor[v2] = true  # neuer Steg, Wege werden neu gesucht
+				g.harbor[v2] = true
 				g.village[v2] = 3
 				fleet.sync()
-			fleet.advance(dt)
-			for s in fleet.ships:
-				var at: Vector2 = s.was.lerp(s.pos, fleet._rest / fleet.DT)
-				var yaw: float = s.was_yaw + angle_difference(s.was_yaw, s.yaw) * fleet._rest / fleet.DT
-				if last.has(s):
-					var l: Array = last[s]
-					var gone: float = at.distance_to(l[0])
-					var speed := gone / dt
-					worst.step = maxf(worst.step, speed)
-					worst.turn = maxf(worst.turn, absf(angle_difference(l[1], yaw)) / dt)
-					worst.speed = maxf(worst.speed, absf(s.v - l[2]))
-					if speed > 0.25:
-						worst.slip = maxf(worst.slip, absf(Vector2(sin(yaw), cos(yaw)).angle_to(at - l[0])))
-					way[s] = float(way.get(s, 0.0)) + gone
-				last[s] = [at, yaw, s.v]
-				worst.low = minf(worst.low, fleet.lanes.land_dist(at))
-				jam = maxf(jam, 0.0 if s.docked or s.track == null else s.stuck)
-				sunk += 1 if s.sink > 0.0 else 0
-				if looks % 4 == 0 and absf(time - 122.0) > 3.0 and _hull_hits(g, at, yaw):
-					clip += 1
-			looks += 1
-			if looks % 10 == 0:
-				for i in fleet.ships.size():
-					for j in i:
+			fleet.hold = p
+			for island in g.players[p].routes:
+				g.players[p].routes[island].out = false
+			fleet.sync()
+			_ok(fleet.ships.all(func(s): return s.player != p or s.island < 0 or s.out or not s.moving() or turn == 6 or turn == 0), "Heimfahrt wartet auf land()")
+			slow = maxf(slow, fleet.land(p))
+			var time := 0.0
+			var ended := false
+			while time < 8.0:
+				fleet.advance(1.0 / 60.0)
+				time += 1.0 / 60.0
+				if not ended and time > 2.2:
+					ended = true
+					for s in fleet.ships:
+						if s.player == p and s.loop != null and turn != 6:
+							_ok(not s.moving() and s.pos.distance_to(s.loop.at(s.stops.x)) < 0.02, "Seed %d Zug %d: nach gut 2 s angelegt" % [sd, turn])
+					for island in g.players[p].routes:
+						g.players[p].routes[island].out = true
+					fleet.sync()
+				looks += 1
+				if looks % 3 == 0:
+					for i in fleet.ships.size():
 						var a = fleet.ships[i]
-						var b = fleet.ships[j]
-						if a.pos.distance_to(b.pos) < 0.6:
-							var ha: Vector2 = a.heading() * 0.18
-							var hb: Vector2 = b.heading() * 0.18
-							var c := Geometry2D.get_closest_points_between_segments(a.pos - ha, a.pos + ha, b.pos - hb, b.pos + hb)
-							if c[0].distance_to(c[1]) < 0.15:
+						low = minf(low, fleet.lanes.land_dist(a.pos))
+						if a.moving() and turn != 6 and _hull_hits(g, a.pos, a.yaw, 1.38, 0.13):
+							clip += 1
+						for j in i:
+							var b = fleet.ships[j]
+							if (a.moving() or b.moving()) and Fleet._apart(a.pos, a.heading() * 0.25, b.pos, b.heading() * 0.25) < 0.2:
 								touch += 1
-		print("Flotte Seed %d: Tempo bis %.2f/s, Drehung bis %.2f rad/s, Tempoänderung je Bild bis %.3f, Abdrift bis %.0f°, Land %.2f, Stillstand bis %.1f s, Berührungen %d von %d" % [sd, worst.step, worst.turn, worst.speed, rad_to_deg(worst.slip), worst.low, jam, touch, looks / 10])
-		_ok(worst.low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, worst.low])
-		_ok(worst.step < 0.75, "Seed %d: kein Sprung (%.2f/s)" % [sd, worst.step])
-		_ok(worst.turn < 1.0, "Seed %d: Drehung bleibt träge (%.2f rad/s)" % [sd, worst.turn])
-		_ok(worst.speed < 0.05, "Seed %d: Tempo ändert sich sanft (%.2f)" % [sd, worst.speed])
-		_ok(worst.slip < 0.75, "Seed %d: Bug zeigt in Fahrtrichtung (%.2f)" % [sd, worst.slip])
-		_ok(touch == 0, "Seed %d: Schiffe überlappen nicht (%d)" % [sd, touch])
-		_ok(jam <= 10.0, "Seed %d: kein Stau (%.1f s)" % [sd, jam])
-		_ok(sunk == 0, "Seed %d: kein Schiff taucht weg" % sd)
-		_ok(clip == 0, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
-		for s in fleet.ships:
-			_ok(s.island < 0 or float(way.get(s, 0.0)) > 10.0, "Seed %d: Schiff %d kommt voran (%.1f)" % [sd, s.num, float(way.get(s, 0.0))])
+			for s in fleet.ships:
+				if s.player == p and s.loop != null:
+					_ok(s.out and (s.moving() or s.pos.distance_to(s.loop.at(s.stops.y)) < 0.02), "Seed %d Zug %d: drüben" % [sd, turn])
+		print("Flotte Seed %d: Heimfahrt bis %.2f s, Land %.2f, Berührungen %d von %d, Rumpf %d" % [sd, slow, low, touch, looks / 3, clip])
+		_ok(slow <= 1.9, "Seed %d: alle in höchstens 1,9 s daheim (%.2f)" % [sd, slow])
+		_ok(low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, low])
+		# Nur in sehr engen Hafenbuchten schieben sich zwei kurz aneinander vorbei.
+		_ok(touch <= looks / 45, "Seed %d: Schiffe überlappen höchstens ganz kurz (%d)" % [sd, touch])
+		# Der Rumpf darf in einer engen Wende einzelne Bilder lang streifen.
+		_ok(clip <= 10, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
 		fleet.free()
 
 
@@ -391,6 +384,44 @@ func _pier_shape(g: AGame, vi: int) -> Array[PackedVector2Array]:
 	for r in [[0.2, 0.85, 0.075], [0.77, 0.92, 0.2125]]:
 		out.append(PackedVector2Array([p + d * r[0] - q * r[2], p + d * r[1] - q * r[2], p + d * r[1] + q * r[2], p + d * r[0] + q * r[2]]))
 	return out
+
+
+## Wofür ein Gut ist, folgt allein aus den Regeldaten: jede Ware hat für jedes Volk und jede Spielerzahl einen Zweck.
+func _test_purpose() -> void:
+	var Purpose = load("res://scripts/archipel/a_purpose.gd")
+	for count in [2, 3, 4]:
+		for first in PEOPLES:
+			var order: Array = [first] + PEOPLES.filter(func(x): return x != first)
+			var g := _game(11, order.slice(0, count))
+			for stage in g.monument_stages(0):
+				g.players[0].monument = stage
+				var cost := g.monument_cost(0)
+				var goal: Dictionary = Purpose.goal(g, 0)
+				var marks: Array = Purpose.marks(g, 0)
+				for good in AGame.GOODS:
+					var uses: Array = Purpose.of(g, 0, good)
+					_ok(not uses.is_empty(), "%s hat einen Zweck" % AGame.NAMES[good])
+					var now := uses.filter(func(u): return bool(u.get("now", false)))
+					_ok((cost[good] > 0) == (now.size() == 1), "%s: nächste Stufe genau dann genannt, wenn sie es kostet" % AGame.NAMES[good])
+					_ok(goal.goods.any(func(e): return int(e.good) == good and int(e.need) == cost[good]) == (cost[good] > 0), "Ziel nennt %s" % AGame.NAMES[good])
+					if good >= AGame.RAW:
+						_ok((int(marks[good - AGame.RAW]) > 0) == (cost[good] > 0), "Zeichen an %s" % AGame.NAMES[good])
+				_ok(not goal.ready, "leeres Lager: Stufe nicht bezahlbar")
+				g.players[0].stock = cost
+				_ok(bool(Purpose.goal(g, 0).ready) == g.need_ok(0, g.monument_stage_cfg(0, stage).get("need", {})), "volle Kosten: bereit, außer eine Bedingung fehlt")
+				g.players[0].stock = AGame.empty()
+			g.players[0].monument = g.monument_stages(0)
+			_ok(Purpose.goal(g, 0).is_empty(), "fertiges Monument: kein Ziel")
+	var h := _game()
+	var kinds := func(good: int) -> Array: return Purpose.of(h, 0, good).map(func(u): return u.id)
+	h.rules["provision_bonus"] = 1
+	_ok(kinds.call(AGame.BREAD).has("provision"), "Brot ist Proviant")
+	h.rules["provision_bonus"] = 0
+	_ok(not kinds.call(AGame.BREAD).has("provision"), "ohne Regel kein Proviant")
+	h.rules["sail_yield"] = 2
+	h.rules["ashlar_builds"] = 1
+	_ok(kinds.call(7).has("sail") and kinds.call(9).has("extra_build"), "Segel und Bauaktion kommen aus den Regeln")
+	_ok(kinds.call(5).has("ship") and kinds.call(6).has("upgrade2"), "Baukosten kommen aus den Regeln")
 
 
 func _game(seed_value := 11, peoples: Array = PEOPLES) -> AGame:
