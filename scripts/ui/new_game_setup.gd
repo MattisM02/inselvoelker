@@ -2,7 +2,7 @@ extends PanelContainer
 ## „Neues Spiel“ (Mattis 18.12.2026): erste Tafel vor der Lobby. Hier steht, wie viele Geräte mitspielen
 ## (Controller; die Tastatur zählt als eins) und wie viele Menschen. Spieler ≥ Controller: mehrere Spieler
 ## dürfen sich einen Controller teilen (ersetzt den alten Modus „Zu zweit an einem Controller“).
-## Freie Plätze bis 3 füllen in der Lobby wie bisher Computergegner auf.
+## Freie Plätze bis 3 (Archipel: bis 2) füllen in der Lobby wie bisher Computergegner auf.
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A auf „Weiter“ öffnet die Lobby,
 ## B schließt. Alles mit einem Gerät bedienbar.
 
@@ -14,6 +14,7 @@ const ASave = preload("res://scripts/archipel/a_save.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const MAX_PLAYERS := 4
+const Lobby = preload("res://scripts/ui/lobby.gd")
 const ROWS: Array = ["mode", "controllers", "players", "start"]
 const MODES: Array = ["classic", "archipel"]
 const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen"}
@@ -156,8 +157,9 @@ func note_text() -> String:
 			parts.append(tr("%d Spieler teilen sich %d Controller.") % [p, c])
 	else:
 		parts.append(tr("Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer."))
-	if p < 3:
-		parts.append(tr("Computergegner füllen auf %d Plätze auf.") % 3)
+	var least := Lobby.MIN_SEATS_ARCHIPEL if mode == "archipel" else Lobby.MIN_SEATS
+	if p < least:
+		parts.append(tr("Computergegner füllen auf %d Plätze auf.") % least)
 	return " ".join(parts)
 
 

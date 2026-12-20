@@ -11,6 +11,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const AFleet = preload("res://scripts/archipel/a_fleet.gd")
+const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const Marks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -39,11 +40,20 @@ var _pose := {}
 var _goal := {}
 var _before := {}
 var _lines := {}
+var _open_lines := false  # es fehlen noch Linien
 var _travel := 0.0
 var _trip := {}
 var _nav := BoardNav.new()
 var _fog_busy := false
 var _size := Vector2.ZERO
+## Wegsuche im Voraus (prepare): eigener Sucher und Nebenfaden, gefundene Linien samt der Stege, für die sie gelten.
+var _finder: Sealanes
+var _task := -1
+var _stop := false
+var _lock := Mutex.new()
+var _job := ""
+var _found := {}
+var _found_key := ""
 
 
 func _init(screen) -> void:
@@ -79,6 +89,7 @@ func open(on_back: Callable) -> void:
 	_nav.reset()
 	sel = -1
 	shown = {}
+	_take_lines()
 	rebuild()
 	_pose = _goal
 	marks.set_kind(s._kind())
@@ -121,6 +132,16 @@ func close() -> void:
 
 ## Gleicht Ziele, Linien und Marken mit dem Spielstand ab; die Auswahl bleibt, wenn es sie noch gibt.
 func rebuild() -> void:
+	_collect()
+	if target(sel).is_empty():
+		sel = _first_choice()
+	_goal = _fit()
+	_sync_lines()
+	_show_hints()
+	marks.refresh()
+
+
+func _collect() -> void:
 	var g: AGame = s.game
 	var p := _me()
 	targets = []
@@ -139,12 +160,6 @@ func rebuild() -> void:
 	for t in targets:
 		if not shown.has(t.island):
 			shown[t.island] = _best_corner(int(t.island))
-	if target(sel).is_empty():
-		sel = _first_choice()
-	_goal = _fit()
-	_sync_lines()
-	_show_hints()
-	marks.refresh()
 
 
 func target(v: int) -> Dictionary:
@@ -285,6 +300,8 @@ func _process(delta: float) -> void:
 	if not _calm():
 		_travel += delta * DASH_SPEED
 	# Nach einer Entdeckung löst sich der Nebel erst auf: danach die Deckung der Linien neu bestimmen.
+	if _open_lines:
+		_sync_lines(1)
 	var busy: bool = s.extras.fog._blend < 1.0
 	if _fog_busy and not busy:
 		_clear_lines()
@@ -314,13 +331,70 @@ static func _between(a: Dictionary, b: Dictionary, f: float) -> Dictionary:
 
 # ---------------------------------------------------------------- Linien
 
+## Sucht die Linien schon im Nebenfaden, sobald der eigene Zug beginnt: Je Linie dauert das rund 15 ms, beim Öffnen
+## würde das Bild sonst kurz stehen. Was beim Öffnen noch fehlt, sucht _sync_lines() wie sonst auch.
+func prepare() -> void:
+	var fleet = s.extras.fleet
+	if is_open() or s.instant() or not fleet.threaded:
+		return
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		_wait()
+	var key := Sealanes.pier_key(fleet._order.piers, fleet._order.port)
+	_collect()
+	# Zuerst die Ecken, die sich gleich zeigen.
+	var first := targets.filter(func(t): return int(shown[t.island]) == int(t.v))
+	var pairs: Array = (first + targets.filter(func(t): return not first.has(t))).map(func(t): return [int(t.from), int(t.v)])
+	var job := "%s%s" % [key, pairs]
+	if job == _job or pairs.is_empty():
+		return
+	_job = job
+	if _finder == null:
+		_finder = Sealanes.new()
+		_finder.setup(s.game.board)
+		_finder.blocks = fleet.lanes.blocks.duplicate()
+	_found = {}
+	_found_key = key
+	var piers: Array = fleet._order.piers.duplicate()
+	var port: bool = fleet._order.port
+	_stop = false
+	_task = WorkerThreadPool.add_task(func():
+		_finder.set_piers(piers, port)
+		for pair: Array in pairs:
+			if _stop:
+				return
+			var pts := _finder.line(pair[0], pair[1])
+			_lock.lock()
+			_found["%d_%d" % pair] = pts
+			_lock.unlock())
+
+
+func _take_lines() -> void:
+	_lock.lock()
+	s.extras.lanes.learn(_found_key, _found)
+	_lock.unlock()
+
+
+func _wait() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+func _exit_tree() -> void:
+	_stop = true
+	_wait()
+
+
 func _clear_lines() -> void:
 	for key in _lines:
 		_lines[key].queue_free()
 	_lines = {}
 
 
-func _sync_lines() -> void:
+## searches = so viele neue Wegsuchen dürfen es jetzt sein; der Rest folgt in _process(), eine je Bild.
+func _sync_lines(searches := 0) -> void:
 	var want := {}
 	var unit := _unit()
 	for t in targets:
@@ -330,9 +404,17 @@ func _sync_lines() -> void:
 		if not want.has(key):
 			_lines[key].queue_free()
 			_lines.erase(key)
-	for key in want:
+	_open_lines = false
+	var order: Array = want.keys()
+	order.sort_custom(func(a, b): return int(want[a].v) == sel and int(want[b].v) != sel)
+	for key in order:
 		var t: Dictionary = want[key]
 		if not _lines.has(key):
+			if not s.instant() and s.extras.fleet.threaded and not s.extras.lanes.knows(int(t.from), int(t.v)):
+				if searches <= 0:
+					_open_lines = true
+					continue
+				searches -= 1
 			var mesh := _ribbon(s.extras.lanes.line(int(t.from), int(t.v)))
 			if mesh == null:
 				continue
@@ -395,11 +477,14 @@ func _ribbon(pts: PackedVector2Array) -> ArrayMesh:
 
 ## Das losgeschickte Schiff fährt einmal sichtbar vom Hafen zum Ziel; so lange bleibt das Schiff verborgen, das
 ## a_fleet.gd auf dem Seeweg schon fahren lässt.
-func _start_trip(t: Dictionary) -> void:
+func _start_trip(t: Dictionary, pts: PackedVector2Array) -> void:
 	_end_trip()
-	var path: Curve2D = s.extras.lanes.route(int(t.from), int(t.v))
-	if _calm() or path.point_count < 2:
+	# Die gezeichnete Linie, ohne die Enden direkt an den Stegen. Eine Rundfahrt zu suchen dauerte hier zu lange.
+	if _calm() or pts.size() < 10:
 		return
+	var path := Curve2D.new()
+	for p in pts.slice(3, -3):
+		path.add_point(p)
 	var ship := Models.ship(color())
 	ship.scale = Vector3.ONE * AFleet.SHIP_SCALE * 1.25  # von oben gut zu sehen
 	add_child(ship)
@@ -530,6 +615,8 @@ func _send() -> void:
 		marks.refuse()
 		return
 	var g: AGame = s.game
+	# Vor dem Abgleich: Danach kennt die Wegsuche einen Steg mehr und finge von vorn an.
+	var way: PackedVector2Array = s.extras.lanes.line(int(t.from), int(t.v))
 	if t.kind == "route":
 		g.assign_ship(_me(), int(t.island))
 		Audio.play("ui_confirm")
@@ -538,7 +625,7 @@ func _send() -> void:
 	s._refresh()
 	rebuild()
 	if t.kind == "cross":  # ein Schiff auf einem Seeweg legt erst am Zugende ab
-		_start_trip(t)
+		_start_trip(t, way)
 
 
 func sails_on(island: int) -> int:

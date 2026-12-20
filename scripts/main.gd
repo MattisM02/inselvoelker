@@ -398,7 +398,7 @@ func _show_lobby() -> void:
 		# Zurück aus einer Partie: Die Gäste kommen mit in die Lobby.
 		_online.end_game()
 	if archipel:
-		lobby.board_note = "Archipel (Test): Heimatinseln, Seewege, Monument"
+		lobby.archipel = true
 	if net and _online.role == "host":
 		# Online wählt der Gastgeber den Modus in der Lobby (Platz 1: ◀ ▶).
 		lobby.mode_choice = true

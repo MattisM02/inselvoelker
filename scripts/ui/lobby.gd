@@ -4,14 +4,14 @@ extends Control
 ##
 ## Ablauf je Spieler: beliebige Taste (außer Zurück) → Platz belegt, ein freies Volk ist schon gewählt
 ## → ⯇ ⯈ Volk ändern → Bestätigen = Bereit. Zurück löst Bereit, nochmal Zurück verlässt den Platz.
-## Sind alle Beigetretenen bereit (mindestens MIN_SEATS), füllt sich der Balken „Los geht's“ in
+## Sind alle Beigetretenen bereit (mindestens min_seats()), füllt sich der Balken „Los geht's“ in
 ## COUNTDOWN Sekunden; Start/+ startet sofort, Zurück bricht ab. Vier Spieler: je 2 Tastendrücke.
 ## Die Geräteart (Joy-Con, Pro Controller, Xbox, PlayStation, Tastatur …) erkennt InputRouter beim
 ## Verbinden; Tastenbilder zeigen die Lage der Taste (button_glyph.gd).
 ## Computergegner: X füllt den nächsten freien Platz mit einem Computer (zufälliges freies Volk, Stufe
 ## Mittel). Das Gerät, das ihn geholt hat, stellt ihn gleich ein: ⯇ ⯈ Volk, ⯅ ⯆ Stufe (Leicht, Mittel,
 ## Schwer), A fertig, B entfernt ihn. RB stellt den nächsten Computer noch einmal ein, LB entfernt den
-## letzten. Computer zählen zu MIN_SEATS, es muss aber mindestens ein Mensch dabei sein. Start/+ mit zu
+## letzten. Computer zählen zu min_seats(), es muss aber mindestens ein Mensch dabei sein. Start/+ mit zu
 ## wenigen Plätzen füllt mit Computern (Mittel) auf: Ein Mensch allein kann so sofort spielen.
 ## F9 startet sofort eine Testpartie (test_requested).
 ## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
@@ -42,7 +42,9 @@ const NameEntry := preload("res://scripts/ui/name_entry.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
 const MAX_SEATS := 4
+## Kleinste Runde: klassisch 3, im Archipel 2 (Werte je Spielerzahl in data/archipel.json).
 const MIN_SEATS := 3
+const MIN_SEATS_ARCHIPEL := 2
 const KEYBOARD := -1  # entspricht InputRouter.KEYBOARD
 ## Gerätenummer eines Computerplatzes (wie GameScreen.BOT_DEVICE).
 const BOT_DEVICE := -10
@@ -58,6 +60,7 @@ const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt"
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 const Settings := preload("res://scripts/core/settings.gd")
 const Game := preload("res://scripts/core/game.gd")
+const AGame := preload("res://scripts/archipel/a_game.gd")
 
 var _peoples: Dictionary = {}
 var _people_ids: Array = []
@@ -93,12 +96,11 @@ var _started := false
 var _editors := {}
 
 var _cards: Array = []
-## Ersetzt die Zeile der Brettgröße (Testmodus Archipel: dort gibt es nur eine Karte).
-var board_note := ""
 ## Online: Der Gastgeber wählt in der Brett-Zeile auch den Modus (nach den Brettgrößen kommt „Archipel“).
 var mode_choice := false
 ## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
 var archipel := false
+var _archipel_styles := {}  # Volk -> Satz aus data/archipel.json
 const ARCHIPEL_NOTE := "Archipel (Test): Heimatinseln, Seewege, Monument"
 ## Überschrift; online liegt an ihrer Stelle die Tafel mit dem Einladungscode (online_banner.gd).
 var title_label: Label
@@ -354,9 +356,18 @@ func cycle_speed(step: int) -> void:
 	speed = Settings.BOT_SPEEDS[i][0]
 
 
+func min_seats() -> int:
+	return MIN_SEATS_ARCHIPEL if archipel else MIN_SEATS
+
+
+## Der eine Satz zum Volk; im Archipel zählen andere Stärken als im klassischen Spiel.
+func _playstyle(idx: int) -> String:
+	return str(_archipel_styles.get(_people_ids[idx], "")) if archipel else str(_people(idx).get("playstyle", ""))
+
+
 ## Sind alle Beigetretenen bereit und genug Spieler da?
 func all_ready() -> bool:
-	if _seats.size() < MIN_SEATS or human_count() == 0:
+	if _seats.size() < min_seats() or human_count() == 0:
 		return false
 	for s in _seats:
 		if not s.locked:
@@ -635,6 +646,9 @@ func _load_peoples() -> void:
 		return
 	_peoples = data["peoples"]
 	_people_ids = _peoples.keys()
+	var own: Dictionary = AGame.load_config().get("peoples", {})
+	for id in own:
+		_archipel_styles[id] = str(own[id].get("playstyle", ""))
 	_board_info.clear()
 	for size in BOARD_SIZES:
 		var bcfg := HexBoard.resolve_config(data.get("board", {}), size[0])
@@ -1006,11 +1020,11 @@ func _try_start() -> bool:
 		if _seats[i].get("bot", false) and not _seats[i].locked:
 			_finish_bot(i)
 	# Zu wenige Plätze, aber alle Menschen bereit: mit Computern (Mittel) auffüllen.
-	if _seats.size() < MIN_SEATS and human_count() > 0 and _humans_ready():
-		while _seats.size() < MIN_SEATS and add_bot():
+	if _seats.size() < min_seats() and human_count() > 0 and _humans_ready():
+		while _seats.size() < min_seats() and add_bot():
 			pass
-	if _seats.size() < MIN_SEATS:
-		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % MIN_SEATS)
+	if _seats.size() < min_seats():
+		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats())
 		Audio.play("trade_no", -10.0)
 		return false
 	if not all_ready():
@@ -1314,6 +1328,7 @@ func _build_card(i: int) -> Dictionary:
 	var styles: Array = []
 	for k in _people_ids.size():
 		styles.append(str(_people(k).get("playstyle", "")))
+		styles.append(str(_archipel_styles.get(_people_ids[k], "")))
 	# Breite wie die Karte bei 1280 px (≈ 250 px Text): meist zwei Zeilen statt drei, damit die
 	# Fußzeile der Lobby auch bei 1280×720 ganz im Bild bleibt.
 	UITheme.reserve_lines(c.playstyle, styles, 236.0, 3)
@@ -1398,8 +1413,8 @@ func _refresh() -> void:
 	elif all_ready():
 		_bar_label.text = "Los geht's!"
 		_bar_label.add_theme_color_override("font_color", UITheme.GOLD)
-	elif _seats.size() < MIN_SEATS:
-		_bar_label.text = "Noch %d Spieler nötig" % (MIN_SEATS - _seats.size())
+	elif _seats.size() < min_seats():
+		_bar_label.text = "Noch %d Spieler nötig" % (min_seats() - _seats.size())
 		if human_count() > 0 and _humans_ready():
 			_bar_label.text = "Start füllt mit Computern auf"
 		_bar_label.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
@@ -1418,7 +1433,7 @@ func _refresh_footer() -> void:
 	var has_bot := human_count() < _seats.size() and net_role != "guest"
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < MIN_SEATS]
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats()]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -1431,7 +1446,7 @@ func _refresh_footer() -> void:
 		pairs = [[&"back", "Hauptmenü"]]
 	else:
 		pairs = [[&"y", "Völker-Infos"]]
-		if human_count() > 0 and _humans_ready() and _seats.size() < MIN_SEATS:
+		if human_count() > 0 and _humans_ready() and _seats.size() < min_seats():
 			pairs.push_front([&"start", "Mit Computern starten"])
 	if net_role == "guest":
 		pairs = [[&"y", "Völker-Infos"], [&"back", "Lobby verlassen"]]
@@ -1459,8 +1474,6 @@ func _footer_kind() -> String:
 
 ## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen".
 func _board_text() -> String:
-	if board_note != "":
-		return board_note
 	if archipel:
 		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
 			return "%s  ·  %s" % [tr(ARCHIPEL_NOTE), tr("Spieler 1: %s %s Modus, %s %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U, UITheme.ARROW_D]]
@@ -1529,7 +1542,7 @@ func _refresh_card(i: int) -> void:
 	# Pfeile nur ausblenden (unsichtbar, Platz bleibt): Wappen und Karte stehen fest.
 	c.arrow_l.modulate.a = 0.0 if locked else 1.0
 	c.arrow_r.modulate.a = 0.0 if locked else 1.0
-	c.playstyle.text = str(p.get("playstyle", ""))
+	c.playstyle.text = _playstyle(idx)
 	for k in c.strip_syms.size():
 		var s = c.strip_syms[k]
 		var pk: Dictionary = _people(k)
@@ -1702,11 +1715,13 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	name_line.add_child(c.d_name)
 	c.d_style = _detail_text(v, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	c.d_texts = {}
+	c.d_classic = []
 	for key in ["passive", "ability", "weakness"]:
 		var head := _label({"passive": "Passiv", "ability": "Aktiv", "weakness": "Schwäche"}[key], 16, UITheme.GOLD)
 		head.add_theme_font_override("font", UITheme.font_bold())
 		v.add_child(head)
 		c.d_texts[key] = _detail_text(v, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT)
+		c.d_classic.append_array([head, c.d_texts[key]])
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(fill)
@@ -1787,7 +1802,10 @@ func _fill_detail(seat: int) -> void:
 	c.d_sym.color = col
 	c.d_name.text = _people_name(idx)
 	c.d_name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
-	c.d_style.text = str(p.get("playstyle", ""))
+	# Im Archipel zählen andere Stärken: Dort steht nur ihr einer Satz.
+	c.d_style.text = _playstyle(idx)
+	for n: Control in c.d_classic:
+		n.visible = not archipel
 	c.d_texts.passive.text = str(p.get("passive", ""))
 	var ab: Dictionary = p.get("ability", {})
 	c.d_texts.ability.text = "%s (Abklingzeit %d Züge): %s" % [str(ab.get("name", "")), int(ab.get("cooldown", 0)), str(ab.get("text", ""))]

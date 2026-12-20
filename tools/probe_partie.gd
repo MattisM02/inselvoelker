@@ -7,6 +7,7 @@ extends Node
 ##   Godot --audio-driver Dummy --screen 1 --path . --resolution 1280x720 res://tools/probe_partie.tscn --
 ##     --geraet=ps5|xbox|maus|tasten --out=<ordner> [--menschen=1] [--plaetze=4] [--volk=0..3] [--seed=N]
 ##     [--lang=en] [--text=130] [--tempo=3] [--runden=N]
+##     [--online=host [--gast-geraet=ps5] [--abriss=ZUG]]  (Gast als zweites Fenster, seine Ausgabe in <out>/gast.log)
 ## Ausgabe: „PROBE OK …“ oder „PROBE FEHLER …“, davor je Befund eine Zeile.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
@@ -40,6 +41,8 @@ var tag := ""
 var online := ""
 var code := ""
 var guest_dev := "ps5"
+## Gast: ab diesem Zug reißt im eigenen Zug einmal die Verbindung (0 = nie).
+var cut_turn := 0
 var main
 var gs
 var plan := {}
@@ -57,6 +60,8 @@ var _band_since := {}
 var _slow: Array = []
 var _last_us := 0
 var _busy := false
+## Eigene Rechenzeit des Probespielers (Überlegen, Bilder speichern): zählt nicht als Ruckler des Spiels.
+var _own_us := 0
 var _offers := 0
 var _loaded := 0
 
@@ -78,6 +83,7 @@ func _ready() -> void:
 			"--online": online = v
 			"--code": code = v
 			"--gast-geraet": guest_dev = v
+			"--abriss": cut_turn = int(v)
 	# Das Fenster nimmt nie den Fokus: Wer am Rechner tippt, tippt nicht in die Probepartie.
 	get_window().unfocusable = true
 	DirAccess.make_dir_recursive_absolute(out)
@@ -194,7 +200,9 @@ func shot(name: String, limit := 1) -> void:
 		return
 	_shots[name] = n + 1
 	await RenderingServer.frame_post_draw
+	var t := Time.get_ticks_usec()
 	get_viewport().get_texture().get_image().save_jpg(out.path_join("%s_%s%s.jpg" % [tag, name, "" if n == 0 else "_%d" % n]), 0.9)
+	_own_us += Time.get_ticks_usec() - t
 
 
 func fail(msg: String) -> void:
@@ -215,8 +223,9 @@ func me() -> int:
 ## Läuft jedes Bild mit: Ruckler, stehen gebliebene Bänder, gezeigte Tastenhinweise.
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
-	var ms := (now - _last_us) / 1000.0
+	var ms := (now - _last_us - _own_us) / 1000.0
 	_last_us = now
+	_own_us = 0
 	if gs == null or not is_instance_valid(gs) or gs.game == null or gs.hud == null:
 		return
 	if ms > 120.0 and not _busy:
@@ -420,9 +429,9 @@ func start_online() -> bool:
 		await secs(1.0)
 		await shot("lobby_2")
 		return await game_up(6000)
-	var args: Array = ["--screen", "1", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+	var args: Array = ["--log-file", out.path_join("gast.log"), "--screen", "1", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
 		"--resolution", "1280x720", "res://tools/probe_partie.tscn", "--", "--online=gast", "--code=" + main.online().code(),
-		"--geraet=" + guest_dev, "--out=" + out, "--lang=" + ("en" if lang == "de" else "de"), "--tempo=%s" % tempo, "--volk=1"]
+		"--geraet=" + guest_dev, "--out=" + out, "--lang=" + ("en" if lang == "de" else "de"), "--tempo=%s" % tempo, "--volk=1", "--abriss=%d" % cut_turn]
 	OS.create_process(OS.get_executable_path(), args)
 	for i in 3000:
 		if l._seats.size() == 2:
@@ -509,6 +518,11 @@ func play() -> void:
 	_sig_at = Time.get_ticks_msec()
 	while is_instance_valid(gs) and gs.mode != "over" and g().turn < max_rounds * gs.seats.size():
 		await frames(2)
+		if online == "gast" and cut_turn > 0 and g().turn >= cut_turn and gs.mode == "main" and gs._is_local(g().current):
+			await cut_and_return()
+			continue
+		if online == "host" and gs.seats.any(func(s): return bool(s.get("away", false))):
+			await shot("gast_weg")
 		if await _stuck():
 			return
 		await step()
@@ -542,11 +556,42 @@ func play() -> void:
 	await to_menu()
 
 
+## Verbindung wie bei einem WLAN-Aussetzer kappen; die Sitzung muss von selbst auf denselben Platz zurückfinden.
+func cut_and_return() -> void:
+	cut_turn = 0
+	var session = main.online()
+	var seat: int = g().current
+	var before := g().turn
+	var old = gs
+	session.client.close()
+	session.client._on_down("Die Verbindung wurde getrennt.")
+	session._retry_next = Time.get_ticks_msec() + 8000
+	await secs(1.5)
+	await shot("getrennt")
+	if not session.is_reconnecting():
+		await fail("Nach dem Abriss versucht die Sitzung keine neue Verbindung")
+	for i in 6000:
+		if is_instance_valid(main._game) and main._game != old and main._game.game != null and main._game.hud != null:
+			break
+		await frames(1)
+	if not is_instance_valid(main._game) or main._game == old:
+		await fail("Gast kommt nach dem Abriss nicht zurück (Bildschirm %s)" % main.screen())
+		return
+	await game_up()
+	_sig_at = Time.get_ticks_msec()
+	await shot("wieder_da")
+	if not gs._is_local(seat):
+		await fail("Nach der Rückkehr gehört Platz %d nicht mehr dem Gast" % seat)
+	print("PROBE Abriss in Zug %d, zurück in Zug %d" % [before, g().turn])
+
+
 func to_menu() -> void:
 	if mouse():
-		dev = "tasten"
-		await press(&"esc")
-		dev = "maus"
+		# Nur mit der Maus: „Pause“ in der Tastenzeile anklicken.
+		for c in gs.hud.base._hint_row.get_children():
+			if c is Label and c.get_meta("cmd", &"") == &"start":
+				await click(center(c))
+				break
 	else:
 		await press(&"start")
 	if not gs.is_paused():
@@ -596,13 +641,20 @@ func _stuck() -> bool:
 
 ## Überlegt den nächsten Schritt auf einer Kopie der Partie: {kind, d}.
 func think() -> Dictionary:
-	if not plan.is_empty():
-		return plan
+	if plan.is_empty():
+		var t := Time.get_ticks_usec()
+		_think()
+		_own_us += Time.get_ticks_usec() - t
+	return plan
+
+
+func _think() -> void:
 	var copy := AGame.new()
 	var err: String = copy.from_dict(AGame.load_config(), JSON.parse_string(JSON.stringify(g().to_dict())))
 	if err != "":
 		fail("Kopie der Partie lädt nicht: " + err)
-		return {"kind": "end"}
+		plan = {"kind": "end", "d": {}}
+		return
 	var seen: Array = []
 	copy.event.connect(func(kind: String, d: Dictionary): seen.append({"kind": kind, "d": d.duplicate()}))
 	var what := ABot.new(g().turn * 7 + 1).step(copy)
@@ -612,7 +664,6 @@ func think() -> Dictionary:
 			if e.kind in ["built", "crafted", "bank_trade", "ship_assigned", "provisioned", "sail_set", "extra_build", "demolished", "storm_moved"]:
 				plan = {"kind": str(e.d.what) if e.kind == "built" else e.kind, "d": e.d}
 				break
-	return plan
 
 
 ## Kachel der Leiste, mit der ein Plan beginnt.

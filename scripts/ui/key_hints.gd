@@ -6,6 +6,10 @@ extends RefCounted
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
+
+## Tasten ohne eigenen Klick: Richtungen und Zoom macht die Maus selbst.
+const NO_CLICK: Array[StringName] = [&"move", &"updown", &"leftright", &"zoom", &"F8"]
 
 
 ## Füllt row (vorher geleert) mit Tastenbildern und Texten zu base.
@@ -24,8 +28,24 @@ static func fill(row: HBoxContainer, kind: String, base: String, glyph := 26.0, 
 		for k in pair.keys.size():
 			if k > 0:
 				row.add_child(_label("/", font, true, outline))
-			row.add_child(ButtonGlyph.make(kind, pair.keys[k], glyph))
-		row.add_child(_label(pair.text, font, pair.keys.is_empty(), outline))
+			var key := ButtonGlyph.make(kind, pair.keys[k], glyph)
+			key.set_meta("cmd", pair.keys[k])
+			row.add_child(key)
+		var text := _label(pair.text, font, pair.keys.is_empty(), outline)
+		if pair.keys.size() == 1:
+			text.set_meta("cmd", pair.keys[0])
+		row.add_child(text)
+
+
+## Maus: Befehl der Taste unter pos (wie ein Druck auf sie), leer = keine.
+static func hover(row: Control, pos: Vector2) -> StringName:
+	if row == null or not row.is_visible_in_tree():
+		return &""
+	for part in row.get_children():
+		var cmd: StringName = part.get_meta("cmd", &"")
+		if cmd != &"" and not NO_CLICK.has(cmd) and Pointer.over(part, pos):
+			return &"info" if cmd == &"F1" else cmd
+	return &""
 
 
 ## Neue, zentrierte Zeile.

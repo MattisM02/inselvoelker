@@ -1142,3 +1142,7 @@ Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet
 Segel für ein Schiff: +%d Rohstoff je Ankunft,Sail for one ship: +%d resource per arrival
 Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft,Provisions: +%d resource per ship at the next arrival
 "+%d Bauaktion, einmal je Zug","+%d build action, once per turn"
+"Bank tauscht 2:1, Posten bringen doppelt","Bank trades 2:1, posts yield double"
+Ausbauen kostet 1 Ziegel weniger,Upgrades cost 1 brick less
+"Mehr Erträge je Feld, Sturm schadet nicht","More yields per tile, storms do no harm"
+"Hafen zum Start, Schiffe laden mehr, fahren weiter","Harbor at start, ships carry more, go farther"

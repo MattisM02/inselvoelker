@@ -381,7 +381,9 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	hide_help()
 	_help = PanelContainer.new()
 	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
-	_place(_help, 0.5, 0.5, Rect2(-530, -310, 1060, 620))
+	# Große Schrift: größere Tafel, und der Text wird so weit verkleinert, dass alles ins Bild passt.
+	var area := Vector2(1060, 620) if UITheme.text_scale <= 1.0 else Vector2(1180, 690)
+	_place(_help, 0.5, 0.5, Rect2(-area * 0.5, area))
 	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_help)
 	var box := VBoxContainer.new()
@@ -389,12 +391,14 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help.add_child(box)
 	box.add_child(UITheme.title_label(title, 30))
+	var labels: Array[Label] = []
 	for i in lines.size():
 		var l := UITheme.label(str(lines[i]), "body")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(1000, 0)
-		l.add_theme_font_size_override("font_size", 18)
+		l.custom_minimum_size = Vector2(area.x - 60.0, 0)
+		l.size.x = area.x - 60.0
 		box.add_child(l)
+		labels.append(l)
 		if i == wares_after:
 			var row := WareRow.new()
 			row.hud = self
@@ -404,6 +408,15 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
 	box.add_child(KeyHints.make(kind, "A: weiter", 24.0, 17))
+	_help.custom_minimum_size = Vector2.ZERO
+	var fs := UITheme.fs(18)
+	for l in labels:
+		l.add_theme_font_size_override("font_size", fs)
+	while fs > UITheme.MIN_FONT and _help.get_combined_minimum_size().y > area.y:
+		fs -= 1
+		for l in labels:
+			l.add_theme_font_size_override("font_size", fs)
+	_help.custom_minimum_size = area
 
 
 func hide_help() -> void:

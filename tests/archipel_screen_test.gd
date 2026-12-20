@@ -832,6 +832,26 @@ func _test_explain() -> void:
 			_key(KEY_I)
 			ok(ex.is_open() and int(ex.target.res) == g.board.hex_res(s._sel), "Feldwahl: Ertrag dieses Felds")
 			_key(KEY_I)
+		# Ertragsschilder ruhen unter der Werkbank und stehen danach für den Rest ihrer Zeit da.
+		s.show_main()
+		s.hud.gains.dismiss()
+		s.hud.show_gain(0, [2, 0, 0, 0, 0, 0, 0, 0, 0, 0], AGame.empty(), 3.0)
+		s._process(0.5)
+		s.mode = "craft"
+		s._process(5.0)
+		ok(not s.hud.gains.visible and s.hud.gains.signs.size() == 1 and is_equal_approx(s.hud.gains.signs[0].left, 2.5), "Werkbank: Schild verborgen, seine Zeit ruht")
+		s.mode = "main"
+		s._process(0.1)
+		ok(s.hud.gains.visible and s.hud.gains.signs.size() == 1, "Danach steht es wieder da")
+		s.hud.gains.dismiss()
+		# Tastenzeile anklicken: Pause und Anleitung.
+		await get_tree().process_frame
+		for want in [&"start", &"F1"]:
+			var part = s.hud.base._hint_row.get_children().filter(func(c): return c is Label and c.get_meta("cmd", &"") == want)
+			ok(part.size() == 1, "Tastenzeile zeigt %s" % want)
+			InputRouter._pointer_cmd = &""
+			s._on_pointer(part[0].get_global_transform_with_canvas() * (part[0].size * 0.5))
+			ok(InputRouter._pointer_cmd == (&"info" if want == &"F1" else want), "Klick darauf wirkt wie die Taste (%s)" % InputRouter._pointer_cmd)
 		s.queue_free()
 		await get_tree().process_frame
 		ok(CT.start_label("playstation") == "Options", "Klassisches Spiel: Options bleibt Pause")

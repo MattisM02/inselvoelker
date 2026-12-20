@@ -154,9 +154,9 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		who.add_theme_constant_override("separation", 8)
 		who.add_child(Medallion.make(p.people_id, p.color(), 34))
 		var n := UITheme.label(p.display_name(), "body", UITheme.GOLD if p.index == winner else UITheme.PARCHMENT)
-		n.custom_minimum_size = Vector2(230, 0)
-		n.clip_text = true
-		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# Wächst mit der Schriftgröße, damit auch „Computer – Handelsliga“ ganz dasteht.
+		n.custom_minimum_size = Vector2(230 * UITheme.text_scale, 0)
+		UITheme.fit_text(n, n.get_theme_font_size("font_size"))
 		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		who.add_child(n)
 		grid.add_child(who)
