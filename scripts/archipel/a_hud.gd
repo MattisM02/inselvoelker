@@ -192,10 +192,14 @@ func panel_center(p: int) -> Vector2:
 
 
 ## Schild „+N Gut“ neben der Tafel von Spieler p, ruhig und voll lesbar für `read` Sekunden.
-func show_gain(p: int, amounts: Array, read: float) -> void:
-	var s = gains.open(p, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
+## lost = verfallen, durchgestrichen. Mit island und at steht das Schild statt an der Tafel am Hafen dieser Insel (at = Bildpunkt).
+func show_gain(p: int, amounts: Array, lost: Array, read: float, island := -1, at := Callable()) -> void:
+	var seat := p if island < 0 else 100 * (p + 1) + island
+	var s = gains.open(seat, colors[p], range(AGame.GOODS).map(good_icon), at.call() if at.is_valid() else base.gain_anchor(p))
+	s.follow = at
 	for i in amounts.size():
 		s.set_count(i, int(amounts[i]))
+		s.set_lost(i, int(lost[i]))
 	gains.rest(s, read)
 
 

@@ -2808,7 +2808,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 					parts.append("%s: %s" % [_name(i), Res.describe(d.gains[i])])
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
-			text = "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[d.resource]
+			text = ("Die Bank hat zu wenig %s." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
 		"undo":
 			text = "%s nimmt %s zurück." % [_name(d.player), {"road": "die Straße", "settlement": "die Siedlung", "city": "die Stadt", "bank_trade": "den Tausch mit der Bank"}.get(str(d.kind), "die letzte Aktion")]
 		"built":

@@ -732,10 +732,64 @@ func _test_explain() -> void:
 	InputRouter.last_key = KEY_NONE
 
 
+## Jedes wirkliche Ertragsschild gegen die Änderung des Vorrats: Computer spielen ganze Partien auf dem echten Bildschirm.
+func _test_signs_true() -> void:
+	const ABot = preload("res://scripts/archipel/a_bot.gd")
+	var bad: Array = []
+	var seen := [0, 0]
+	for n in [2, 3, 4]:
+		var s = AScreen.new()
+		s.bot_delay = 1.0
+		add_child(s)
+		s.start(_seats(0).slice(0, n), {"mode": "archipel", "speed": "normal"}, 20 + n)
+		var g = s.game
+		var last := {"s": []}
+		# [Platz oder Hafen -> Güter], gemessen am Spielstand, ohne die Angaben im Ereignis.
+		var real := {}
+		var measure := func(kind: String):
+			var now: Array = g.players.map(func(p): return {-1: p.stock.duplicate()}.merged(p.depots.duplicate(true)))
+			if kind in ["yield", "fleiss", "shipped", "ship_arrived", "provisioned", "revealed"]:
+				for p in n:
+					for island in now[p]:
+						var old: Array = last.s[p].get(island, AGame.empty())
+						var key: int = p if island < 0 else 100 * (p + 1) + island
+						for i in AGame.GOODS:
+							var up := int(now[p][island][i]) - int(old[i])
+							if up > 0:
+								real.get_or_add(key, AGame.empty())[i] += up
+			last.s = now
+		measure.call("")
+		g.event.connect(func(kind: String, _d: Dictionary): measure.call(kind))
+		var bot := ABot.new(7)
+		for i in 2500:
+			if g.phase == AGame.Phase.GAME_OVER:
+				break
+			real.clear()
+			s.hud.gains.dismiss()
+			bot.step(g)
+			s._flush_gains()
+			var shown := {}
+			for sign in s.hud.gains.signs:
+				if shown.has(sign.seat):
+					bad.append("zwei Schilder für einen Wurf")
+				if AGame.total(sign.counts) > 0:
+					shown[sign.seat] = sign.counts
+			if shown != real:
+				bad.append("%d Spieler, Schritt %d: Schilder %s, wirklich %s" % [n, i, shown, real])
+			for key in shown:
+				seen[0 if key < 100 else 1] += 1
+		s.queue_free()
+		await get_tree().process_frame
+	ok(bad.is_empty(), "Schilder zeigen genau den Zuwachs (%d Abweichungen, %s)" % [bad.size(), bad.slice(0, 2)])
+	ok(seen[0] > 200 and seen[1] > 5, "Schilder an Tafel und Hafen geprüft: %s" % [seen])
+	print("Ertragsschilder geprüft (Tafel, Hafen): ", seen)
+
+
 func _run() -> void:
 	await _test_explain()
 	await _dice_free()
 	await _test_turn_change()
+	await _test_signs_true()
 	await _test_since()
 	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
 		await _test_seamap(people)
@@ -1134,12 +1188,19 @@ func _run() -> void:
 	# Ertragsschilder: wirkliche Mengen, bleiben über den Zugwechsel hinaus lesbar, in der Pause ruht die Zeit.
 	s.bot_delay = 1.0
 	s.hud.gains.dismiss()
+	var far := -1
+	for isl in s.game.board.islands:
+		if isl.kind != "home":
+			far = isl.hexes[0]
 	s._on_event("yield", {"sum": 5, "gains": [
-		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true},
-		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 2, "kept": 2, "depot": false},
-		{"player": 1, "hex": -1, "slot": 0, "good": 2, "n": 1, "kept": 0, "depot": true}]})
+		{"player": 0, "hex": far, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true},
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 3, "kept": 2, "depot": false}]})
+	s._flush_gains()
 	var signs: Array = s.hud.gains.signs
-	ok(signs.size() == 1 and int(signs[0].counts[1]) == 3, "Schild zeigt genau, was ins Lager kam")
+	ok(signs.size() == 2 and int(signs[0].counts[1]) == 2 and int(signs[0].lost[1]) == 1, "Schild an der Tafel: genau, was ins Lager kam, Verfallenes durchgestrichen")
+	ok(signs.size() == 2 and signs[1].seat >= 100 and int(signs[1].counts[1]) == 1, "Was im fremden Hafen wartet, steht dort")
+	signs[1].left = -9.0
+	s.hud.tick_gains(0.0, 0.3)
 	var read: float = s.game.cfg.display.read_seconds
 	ok(read >= 2.5, "Mindestens 2,5 s Lesezeit")
 	s._refresh()
@@ -1148,6 +1209,7 @@ func _run() -> void:
 	s.hud.tick_gains(0.5, 0.3)
 	ok(signs.is_empty(), "Danach weg")
 	s._on_event("fleiss", {"player": 0, "good": 4})
+	s._flush_gains()
 	ok(signs.size() == 1 and int(signs[0].counts[4]) == 1, "Rohstoff aus Fleiß wird gezeigt")
 	ok(s.hud.gains.dismiss(), "Von Hand wegnehmen")
 	s.bot_delay = 0.0

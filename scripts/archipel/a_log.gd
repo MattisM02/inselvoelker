@@ -45,3 +45,38 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 			if not bool(d.get("port", false)) and not (d.get("islands", []) as Array).is_empty():
 				text = tr_obj.tr("%s entdeckt neues Land!") % who
 	return {"text": text, "player": p, "kind": as_kind} if text != "" else {}
+
+
+## Zeilen dazu, was bei wem angekommen ist (gains aus AGains.of): im Lager, im fremden Hafen, verfallen.
+static func gain_lines(kind: String, gains: Array, name: Callable, tr_obj: Object) -> Array:
+	var now: Array[String] = []
+	var wait: Array[String] = []
+	var gone: Array[String] = []
+	for e in gains:
+		var there := AGame.empty()
+		var lost: Array = e.lost.duplicate()
+		for island in e.harbor:
+			for i in AGame.GOODS:
+				there[i] += int(e.harbor[island][i])
+				lost[i] += int(e.harbor_lost[island][i])
+		for pair in [[now, e.stock], [wait, there], [gone, lost]]:
+			if AGame.total(pair[1]) > 0:
+				pair[0].append("%s: %s" % [name.call(int(e.player)), _goods(pair[1], tr_obj)])
+	var out: Array = []
+	if kind == "yield":
+		out.append(tr_obj.tr("Ertrag: ") + ("; ".join(now) if not now.is_empty() else tr_obj.tr("nichts")))
+	elif kind in ["fleiss", "shipped", "ship_arrived", "revealed"] and not now.is_empty():
+		out.append(tr_obj.tr({"fleiss": "Fleiß: ", "revealed": "Entdeckung: "}.get(kind, "Schiff: ")) + "; ".join(now))
+	if not wait.is_empty():
+		out.append(tr_obj.tr("Wartet im Hafen: ") + "; ".join(wait))
+	if not gone.is_empty():
+		out.append(tr_obj.tr("Lager voll, verfällt: ") + "; ".join(gone))
+	return out
+
+
+static func _goods(a: Array, tr_obj: Object) -> String:
+	var parts: Array[String] = []
+	for i in AGame.GOODS:
+		if int(a[i]) > 0:
+			parts.append("%d %s" % [int(a[i]), tr_obj.tr(AGame.NAMES[i])])
+	return ", ".join(parts)

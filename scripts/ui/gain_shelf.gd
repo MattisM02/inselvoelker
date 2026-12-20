@@ -41,6 +41,8 @@ func tick(delta: float, fade: float, reduced: bool) -> void:
 	for s in signs.duplicate():
 		s.pulse(delta, reduced)
 		s.left -= delta
+		if s.follow.is_valid():
+			s.place(s.follow.call())
 		# Die Ausblendung kommt nach der vollen Lesezeit, nicht davon abgezogen.
 		if s.left <= (0.0 if reduced else -fade):
 			_drop(s)

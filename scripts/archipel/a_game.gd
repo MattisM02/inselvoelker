@@ -571,14 +571,14 @@ func _produce(sum: int) -> void:
 				if not players[q].posts.has(isl.id):
 					continue
 				var n := int(people_rule(q, "post_yield", 1))
-				_add_stock(q, isl.strength, n)
+				var kept := _add_stock(q, isl.strength, n)
 				got[q] = true
-				gains.append({"player": q, "hex": hi, "slot": -1, "good": isl.strength, "n": n, "kept": n, "depot": false, "post": true})
+				gains.append({"player": q, "hex": hi, "slot": -1, "good": isl.strength, "n": n, "kept": kept, "depot": false, "post": true})
 				var host: int = isl.home_of
 				var bonus := int(rules.get("post_host_bonus", 1))
-				_add_stock(host, isl.strength, bonus)
+				kept = _add_stock(host, isl.strength, bonus)
 				got[host] = true
-				gains.append({"player": host, "hex": hi, "slot": -1, "good": isl.strength, "n": bonus, "kept": bonus, "depot": false, "post": true})
+				gains.append({"player": host, "hex": hi, "slot": -1, "good": isl.strength, "n": bonus, "kept": kept, "depot": false, "post": true})
 	event.emit("yield", {"sum": sum, "gains": gains})
 	# Fleiß: wer leer ausgeht, sammelt; genug Fleiß gibt den knappsten Rohstoff.
 	var limit := int(rules.get("fleiss_for_resource", 3))
@@ -589,8 +589,8 @@ func _produce(sum: int) -> void:
 		if players[p].fleiss >= limit:
 			players[p].fleiss = 0
 			var r := scarcest_raw(p)
-			_add_stock(p, r, 1)
-			event.emit("fleiss", {"player": p, "good": r})
+			if _add_stock(p, r, 1) > 0:
+				event.emit("fleiss", {"player": p, "good": r})
 
 
 ## Knappster Rohstoff im Lager; bei Gleichstand der, der auf der Heimatinsel fehlt.
@@ -699,7 +699,7 @@ func _start_main() -> void:
 	event.emit("main_started", {"player": current})
 
 
-## Seewege liefern: je Schiff ein Laderaum voll aus dem Hafenlager nach Hause.
+## Seewege liefern: je Schiff ein Laderaum voll aus dem Hafenlager nach Hause. Wofür daheim kein Platz ist, bleibt dort.
 func _ship(p: int) -> void:
 	for island in players[p].routes:
 		var route: Dictionary = players[p].routes[island]
@@ -709,17 +709,18 @@ func _ship(p: int) -> void:
 			continue
 		var room := cargo_of(p) * int(route.ships)
 		var moved := empty()
-		while room > 0 and total(depot) > 0:
-			var g := 0
+		while room > 0:
+			var g := -1
 			for i in GOODS:
-				if depot[i] > depot[g]:
+				if depot[i] > 0 and players[p].stock[i] < int(rules.get("stock_limit", 12)) and (g < 0 or depot[i] > depot[g]):
 					g = i
+			if g < 0:
+				break
 			depot[g] -= 1
-			moved[g] += 1
+			moved[g] += _add_stock(p, g, 1)
 			room -= 1
-		for g in GOODS:
-			if moved[g] > 0:
-				_add_stock(p, g, moved[g])
+		if total(moved) == 0:
+			continue
 		event.emit("shipped", {"player": p, "island": island, "goods": moved, "left": total(depot)})
 
 
@@ -911,7 +912,7 @@ func craft(p: int, hi: int, s: int, ware: int) -> Dictionary:
 	players[p].stock[ware] -= need
 	var made := _add_stock(p, RAW + ware, int(rules.get("workshop_out", 1)) + bonus)
 	var rec := {"player": p, "hex": hi, "slot": s, "ware": ware, "made": made, "used": need,
-		"bonus": bonus}
+		"bonus": bonus, "lost": int(rules.get("workshop_out", 1)) + bonus - made}
 	b["used"] = int(b.get("used", 0)) + 1
 	if bonus > 0:
 		b["bonus_used"] = true
@@ -1300,8 +1301,8 @@ func bank_trade(p: int, give: int, get: int, use_merchant := true) -> bool:
 	if merchant_left > 0 and rate < normal:
 		merchant_left -= 1
 	players[p].stock[give] -= rate
-	_add_stock(p, get, 1)
-	event.emit("bank_trade", {"player": p, "give": give, "get": get, "rate": rate})
+	var kept := _add_stock(p, get, 1)
+	event.emit("bank_trade", {"player": p, "give": give, "get": get, "rate": rate, "kept": kept})
 	return true
 
 
@@ -1319,6 +1320,8 @@ func _reveal(p: int, vi: int, announce: bool, dist := -1) -> void:
 				visible[h2] = true
 				fresh.append(h2)
 	var found: Array = []
+	var got := empty()
+	var lost := empty()
 	for hi in fresh:
 		var island := int(board.hexes[hi].island)
 		if island >= 0 and not discovered.has(island):
@@ -1332,10 +1335,12 @@ func _reveal(p: int, vi: int, announce: bool, dist := -1) -> void:
 			var bonus := int(rules.get("discovery_bonus", 1))
 			if bonus > 0:
 				var r := scarcest_raw(p)
-				_add_stock(p, r, bonus)
+				var kept := _add_stock(p, r, bonus)
+				got[r] += kept
+				lost[r] += bonus - kept
 	if announce and not fresh.is_empty():
 		var port := not board.trade_port.is_empty() and fresh.has(int(board.trade_port.land_hex))
-		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found, "port": port})
+		event.emit("revealed", {"player": p, "hexes": fresh, "islands": found, "port": port, "bonus": got, "bonus_lost": lost})
 
 
 # ---------------------------------------------------------------- Listen für Bedienung und Bot
@@ -1433,10 +1438,12 @@ func player_trade(a: int, give: Array, b: int, get: Array) -> bool:
 	for i in GOODS:
 		players[a].stock[i] -= give[i]
 		players[b].stock[i] -= get[i]
+	var kept := empty()
+	var other_kept := empty()
 	for i in GOODS:
-		_add_stock(a, i, get[i])
-		_add_stock(b, i, give[i])
-	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get})
+		kept[i] = _add_stock(a, i, get[i])
+		other_kept[i] = _add_stock(b, i, give[i])
+	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get, "kept": kept, "other_kept": other_kept})
 	return true
 
 
