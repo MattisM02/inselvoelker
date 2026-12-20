@@ -11,6 +11,7 @@ const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Board = preload("res://scripts/archipel/a_board.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Purpose = preload("res://scripts/archipel/a_purpose.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 const ROMAN: Array = ["I", "II", "III"]
@@ -390,22 +391,13 @@ func info(t: Dictionary) -> Dictionary:
 	return out
 
 
-## Wozu 1 Stück einer Ware außer zum Bauen gut ist: Tuch = Segel, Brot = Proviant, Quader = Bauaktion.
+## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Tuch = Segel, Brot = Proviant, Quader = Bauaktion.
 func _uses(good: int) -> Array:
-	var rules: Dictionary = s.game.rules
-	var text := ""
-	var n := 0
-	match good:
-		AGame.CLOTH:
-			n = int(rules.get("sail_yield", 0))
-			text = tr("Segel für ein Schiff: +%d Rohstoff je Ankunft") % n
-		AGame.BREAD:
-			n = int(rules.get("provision_bonus", 1))
-			text = tr("Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft") % n
-		AGame.ASHLAR:
-			n = int(rules.get("ashlar_builds", 0))
-			text = tr("+%d Bauaktion, einmal je Zug") % n
-	return [{"kind": "use", "good": good, "text": text}] if n > 0 else []
+	var texts := {"sail": tr("Segel für ein Schiff: +%d Rohstoff je Ankunft"),
+		"provision": tr("Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft"),
+		"extra_build": tr("+%d Bauaktion, einmal je Zug")}
+	return Purpose.of(s.game, s.game.current, good).filter(func(u): return texts.has(u.kind)) \
+		.map(func(u): return {"kind": "use", "good": good, "text": texts[u.kind] % int(u.plus)})
 
 
 func _cost_row(label: String, cost: Array) -> Dictionary:
