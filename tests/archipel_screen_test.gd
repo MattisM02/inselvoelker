@@ -396,6 +396,11 @@ func _test_seamap(people: String) -> void:
 		islands[int(map.target(map.sel).island)] = true
 		_press(&"rb")
 	ok(islands.size() == map.shown.size() and map.sel == first, "Schultertasten erreichen jede Insel")
+	# Linien entstehen über mehrere Bilder (Suche im Nebenfaden, wenige Bänder je Bild): bis alle da sind.
+	for i in 600:
+		if not map._open_lines:
+			break
+		await get_tree().process_frame
 	ok(map._lines.size() == map.shown.size(), "Eine Linie je Insel")
 	_sea_lines(s)
 	# Maus: ein Punkt auf der Marke wählt das Ziel.

@@ -52,6 +52,9 @@ var _task := -1
 var _stop := false
 var _lock := Mutex.new()
 var _job := ""
+## Neue Bänder je Bild (_sync_lines) und: Abgleich nach einer Überfahrt steht noch aus (_send).
+const RIBBONS := 2
+var _rebuild_due := false
 var _found := {}
 var _found_key := ""
 
@@ -90,6 +93,7 @@ func open(on_back: Callable) -> void:
 	sel = -1
 	shown = {}
 	_take_lines()
+	_rebuild_due = false
 	rebuild()
 	_pose = _goal
 	marks.set_kind(s._kind())
@@ -300,8 +304,11 @@ func _process(delta: float) -> void:
 	if not _calm():
 		_travel += delta * DASH_SPEED
 	# Nach einer Entdeckung löst sich der Nebel erst auf: danach die Deckung der Linien neu bestimmen.
-	if _open_lines:
-		_sync_lines(1)
+	if _rebuild_due:
+		_rebuild_due = false
+		rebuild()
+	elif _open_lines:
+		_fill_lines()
 	var busy: bool = s.extras.fog._blend < 1.0
 	if _fog_busy and not busy:
 		_clear_lines()
@@ -334,8 +341,14 @@ static func _between(a: Dictionary, b: Dictionary, f: float) -> Dictionary:
 ## Sucht die Linien schon im Nebenfaden, sobald der eigene Zug beginnt: Je Linie dauert das rund 15 ms, beim Öffnen
 ## würde das Bild sonst kurz stehen. Was beim Öffnen noch fehlt, sucht _sync_lines() wie sonst auch.
 func prepare() -> void:
+	if not is_open():
+		_search()
+
+
+## Startet die Suche der fehlenden Linien im Nebenfaden, falls nicht schon eine läuft.
+func _search() -> void:
 	var fleet = s.extras.fleet
-	if is_open() or s.instant() or not fleet.threaded:
+	if s.instant() or not fleet.threaded:
 		return
 	if _task >= 0:
 		if not WorkerThreadPool.is_task_completed(_task):
@@ -368,6 +381,19 @@ func prepare() -> void:
 			_lock.lock()
 			_found["%d_%d" % pair] = pts
 			_lock.unlock())
+
+
+## Zeichnet nach, was beim Öffnen oder nach einer Überfahrt noch fehlt, ohne dass das Bild steht: Gesucht wird im
+## Nebenfaden, je Bild kommen höchstens RIBBONS neue Bänder dazu. Nur wenn der Nebenfaden nichts Passendes liefert
+## (andere Stege als erwartet), sucht wie früher der Hauptfaden, eine Linie je Bild.
+func _fill_lines() -> void:
+	if s.instant() or not s.extras.fleet.threaded:
+		_sync_lines(1)
+		return
+	_search()
+	var running := _task >= 0 and not WorkerThreadPool.is_task_completed(_task)
+	_take_lines()
+	_sync_lines(0 if running else 1)
 
 
 func _take_lines() -> void:
@@ -405,6 +431,7 @@ func _sync_lines(searches := 0) -> void:
 			_lines[key].queue_free()
 			_lines.erase(key)
 	_open_lines = false
+	var fresh := 0
 	var order: Array = want.keys()
 	order.sort_custom(func(a, b): return int(want[a].v) == sel and int(want[b].v) != sel)
 	for key in order:
@@ -415,6 +442,11 @@ func _sync_lines(searches := 0) -> void:
 					_open_lines = true
 					continue
 				searches -= 1
+			# Ein Band zu bauen kostet einige Millisekunden: die gewählte Linie sofort, der Rest in den nächsten Bildern.
+			if fresh >= RIBBONS and not s.instant():
+				_open_lines = true
+				continue
+			fresh += 1
 			var mesh := _ribbon(s.extras.lanes.line(int(t.from), int(t.v)))
 			if mesh == null:
 				continue
@@ -623,7 +655,14 @@ func _send() -> void:
 	else:
 		g.cross(_me(), int(t.from), int(t.v))
 	s._refresh()
-	rebuild()
+	# Eine Entdeckung baut das Brett neu auf: Die Ziele stimmen sofort, Kamera, Linien und Marken folgen im nächsten Bild.
+	if s.instant():
+		rebuild()
+	else:
+		_collect()
+		if target(sel).is_empty():
+			sel = _first_choice()
+		_rebuild_due = true
 	if t.kind == "cross":  # ein Schiff auf einem Seeweg legt erst am Zugende ab
 		_start_trip(t, way)
 

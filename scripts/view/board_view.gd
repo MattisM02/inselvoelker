@@ -255,6 +255,7 @@ func build(game) -> void:
 	_build_base()
 	_build_sea_life()
 	_build_coast()
+	_warm_numbers()
 	for i in _board.hexes.size():
 		_build_hex(i)
 	for i in _board.harbors.size():
@@ -2486,6 +2487,15 @@ func _build_chip(i: int) -> void:
 		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ic.position = Vector3(0, 0.043, -0.165)
 		chip.add_child(ic)
+
+
+## Erzeugt die Ziffern aller Chips einmal vorab (beim ersten Brett). Sonst kostet jede Zahl, die erst mitten im
+## Spiel auftaucht (Archipel: entdecktes Land), ihr Mesh in genau dem Bild, in dem das Brett neu entsteht.
+func _warm_numbers() -> void:
+	for num in range(2, 13):
+		if num != 7 and not _meshes.has("chip_num_%d" % num):
+			var hot := num == 6 or num == 8
+			_shared("chip_num_%d" % num, _number_mesh.bind(str(num), UiTheme.font_bold(), 110 if hot else 96, 0.0036)).get_surface_count()
 
 
 func _number_mesh(text: String, font: Font, font_size: int, pixel_size: float) -> Mesh:
