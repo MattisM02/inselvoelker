@@ -1,0 +1,221 @@
+extends RefCounted
+## Online-Schicht des Archipel-Bildschirms (a_screen.gd), für Host und Gast.
+## Host: führt die echte Partie; Wünsche der Gäste prüft und führt NetArchipel aus, den Handel zwischen
+## Spielern führt a_net_desk.gd. Gast: Die Partie ist ein Spiegel, jede eigene Aktion wartet die Antwort des
+## Hosts ab (der Bildschirm läuft dadurch wie am Tisch), alles andere kommt als Schritt des Hosts herein.
+## Plätze mit "net" spielt ein Mensch an einem anderen Gerät (beim Gast: alle fremden Plätze). Ist ein Gast
+## getrennt ("away"), spielt am Host der Computer für ihn, bis er wieder da ist.
+
+const AGame = preload("res://scripts/archipel/a_game.gd")
+const NetArchipel = preload("res://scripts/net/net_archipel.gd")
+const NetHost = preload("res://scripts/net/net_host.gd")
+const ANetDesk = preload("res://scripts/archipel/a_net_desk.gd")
+
+var s
+var host = null
+var client = null
+var kit: NetArchipel = null
+var desk: ANetDesk = null
+## Ein Wurf wird gezeigt: Die Ereignisse dahinter warten, bis die Würfel liegen.
+var _hold := false
+var _held: Array = []
+var _turn_seen := -1
+
+
+func _init(screen, net_host, net_client) -> void:
+	s = screen
+	host = net_host
+	client = net_client
+	if host != null:
+		kit = NetArchipel.new(s.game)
+		desk = ANetDesk.new(s.game)
+		desk.is_bot = s.is_bot
+		desk.bot_of = func(): return s.bot
+		desk.delay_of = func(): return s.bot_delay
+		kit.desk = desk
+		host.remote_action.connect(_on_remote)
+	if client != null:
+		client.note.connect(_on_note)
+
+
+func close() -> void:
+	if host != null and host.remote_action.is_connected(_on_remote):
+		host.remote_action.disconnect(_on_remote)
+	if client != null and client.note.is_connected(_on_note):
+		client.note.disconnect(_on_note)
+
+
+func is_host() -> bool:
+	return host != null
+
+
+## Spielt Platz p ein Mensch an einem anderen Gerät (oder, beim Gast, überhaupt jemand anderes)?
+func watching(p: int) -> bool:
+	return p >= 0 and p < s.seats.size() and bool(s.seats[p].get("net", false)) and not bool(s.seats[p].get("away", false))
+
+
+## Stand des Handels zwischen Spielern (a_net_desk.gd, state).
+func desk_state() -> Dictionary:
+	return desk.state() if desk != null else s.game.desk
+
+
+## Wunsch an den Handel: seat ist der eigene Platz, der ihn stellt.
+func desk_call(seat: int, a: String, args: Array) -> bool:
+	if host != null:
+		return bool(kit.apply(seat, a, args).ok)
+	var r = client.call_sync(a, args)
+	return r is bool and r
+
+
+func _on_note(text: String, _data: Dictionary) -> void:
+	if text != "" and is_instance_valid(s) and s.hud != null:
+		s.hud.toast(s.tr(text))
+
+
+# ---------------------------------------------------------------- Ereignisse und Würfel
+
+## Hält ein Ereignis zurück, solange ein Wurf gezeigt wird. true = zurückgehalten.
+func hold(kind: String, d: Dictionary) -> bool:
+	if _hold:
+		_held.append([kind, d])
+	return _hold
+
+
+func holding() -> bool:
+	return _hold
+
+
+## Die Würfel liegen: alles Zurückgehaltene zeigen.
+func release() -> void:
+	_hold = false
+	var list := _held
+	_held = []
+	for e in list:
+		s._on_event(e[0], e[1])
+
+
+## Eigener Wurf am Gast: Der Host würfelt; die Würfel fliegen hier mit seinen Augen. false = abgelehnt.
+func roll() -> bool:
+	_hold = not s.instant()
+	if not s.game.roll():
+		release()
+		return false
+	return true
+
+
+## Der Spieler, dem der Bildschirm zusieht, hat gewürfelt: Würfel mit seinen Augen werfen.
+func _show_roll() -> void:
+	if s.mode == "dice":
+		return
+	s._token += 1
+	s.mode = "dice"
+	s.hud.base.hide_dice_call()
+	s._throwing = s.game.dice.duplicate()
+	Audio.play_dice_shake()
+	s.view.throw_dice(int(s._throwing[0]), int(s._throwing[1]), minf(s.Tempo.rate(), s.THROW_MAX))
+
+
+# ---------------------------------------------------------------- Zusehen
+
+## Ein anderer ist dran: zusehen, bis sich etwas tut.
+func watch() -> void:
+	var g: AGame = s.game
+	s.mode = "net"
+	s.hud.set_info("")
+	s.hud.set_hints(s._kind(), "LB/RB: Zoom · +: Pause")
+	if _turn_seen != g.turn:
+		_turn_seen = g.turn
+		s._bar_last = ""
+		s._turn_camera()
+		if not s.instant():
+			s.hud.base.show_turn(g.current, s.TURN_BAND * maxf(s.bot_delay, 0.6))
+		Audio.play("end_turn", -10.0)
+	if g.phase == AGame.Phase.ROLL and not s.instant():
+		s.view.await_dice()
+
+
+## Nach jedem Schritt eines anderen: Anzeige abgleichen und, wenn der Bildschirm zusieht, weitergehen.
+func after_step(rolled: bool) -> void:
+	if _hold:
+		if rolled:
+			_show_roll()
+		return
+	s._refresh()
+	s.trade.net_sync()
+	if s.mode == "net":
+		s._advance()
+
+
+## Einmal je Bild: Schritte des Hosts abholen (Gast), Computer am Handelstisch antworten lassen (Host).
+func tick() -> void:
+	if client != null:
+		pump()
+	elif desk != null:
+		desk.poll()
+	s.trade.net_sync()
+
+
+## Gast: wartende Schritte des Hosts anwenden. Ein Wurf hält die folgenden an, bis die Würfel liegen.
+func pump() -> void:
+	while not _hold and client.game == s.game and not client.inbox.is_empty():
+		var item: Dictionary = client.inbox.pop_front()
+		if str(item.get("t", "")) != "ev":
+			continue
+		var rolled := false
+		for e in item.ev:
+			if str(e[0]) == "rolled":
+				rolled = true
+		_hold = rolled and not s.instant()
+		if not client.apply_batch(item):
+			_hold = false
+			return
+		after_step(rolled)
+
+
+# ---------------------------------------------------------------- Host
+
+func gate(_seat: int, _a: String) -> int:
+	return NetHost.Gate.APPLY
+
+
+## Host: Wunsch eines Gastes ausführen. Würfelt er, fliegen hier erst die Würfel, dann erscheint der Ertrag.
+func apply(seat: int, a: String, args: Array) -> Dictionary:
+	var g: AGame = s.game
+	var rolls: bool = a == "roll" and seat == g.current and g.phase == AGame.Phase.ROLL and not s.instant()
+	var was := _hold
+	if rolls:
+		# Ein Wurf, den der Computer für diesen Platz schon begonnen hat, entfällt.
+		s._token += 1
+		if s.mode == "dice" or s.mode == "roll":
+			s.mode = "net"
+		_hold = true
+	var r: Dictionary = kit.apply(seat, a, args)
+	if rolls and not r.ok and not was:
+		release()
+	return r
+
+
+func _on_remote(_seat: int, a: String, _events: Array) -> void:
+	if is_instance_valid(s) and s.game != null:
+		after_step(a == "roll")
+
+
+## Host: Gast getrennt – der Computer spielt für ihn weiter.
+func away(p: int) -> void:
+	if p < 0 or p >= s.seats.size() or not bool(s.seats[p].get("net", false)):
+		return
+	s.seats[p]["away"] = true
+	s.hud.toast(s.tr("%s ist getrennt – der Computer übernimmt.") % s.player_name(p))
+	if s.mode == "net" and s.game.current == p:
+		s._advance()
+
+
+## Host: Gast wieder da – er spielt selbst weiter.
+func back(p: int) -> void:
+	if p < 0 or p >= s.seats.size() or not bool(s.seats[p].get("away", false)):
+		return
+	s.seats[p]["away"] = false
+	s.hud.toast(s.tr("%s ist wieder da.") % s.player_name(p))
+	if s.mode == "bot" and s.game.current == p:
+		s._token += 1
+		s._advance()
