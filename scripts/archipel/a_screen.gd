@@ -1012,9 +1012,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	elif kind == "yield":
 		for g in d.get("gains", []):
 			_stats.gained[int(g.player)] += int(g.get("kept", g.get("n", 0))) + int(g.get("depot", 0))
-	if kind == "rolled" and not instant():
-		# Summe als Holztafel über den Würfeln; die 7 rot, wie im klassischen Spiel.
-		hud.base.show_roll(int(d.sum), view.dice_screen_pos, 1.0)
 	var entry := ALog.line(game, kind, d, player_name, self)
 	if not entry.is_empty():
 		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
