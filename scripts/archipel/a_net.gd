@@ -210,7 +210,7 @@ func away(p: int) -> void:
 	if p < 0 or p >= s.seats.size() or not bool(s.seats[p].get("net", false)):
 		return
 	s.seats[p]["away"] = true
-	s.hud.toast(s.tr("%s ist getrennt – der Computer übernimmt.") % s.player_name(p))
+	s.hud.toast(s.tr("%s ist getrennt – der Computer übernimmt.") % s.shown_name(p))
 	if s.mode == "net" and s.game.current == p:
 		s._advance()
 
@@ -220,7 +220,7 @@ func back(p: int) -> void:
 	if p < 0 or p >= s.seats.size() or not bool(s.seats[p].get("away", false)):
 		return
 	s.seats[p]["away"] = false
-	s.hud.toast(s.tr("%s ist wieder da.") % s.player_name(p))
+	s.hud.toast(s.tr("%s ist wieder da.") % s.shown_name(p))
 	if s.mode == "bot" and s.game.current == p:
 		s._token += 1
 		s._advance()

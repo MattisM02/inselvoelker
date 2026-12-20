@@ -18,6 +18,10 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 
+## Breite des Regeltexts und größte Höhe der ganzen Tafel bei 1280 × 720.
+const RULES_W := 1000.0
+const RULES_H := 700.0
+
 ## "main", "rules", "options" oder "confirm"
 var page := "main"
 ## Aktuelle Optionen (wie im Hauptmenü) und Speicherort; leerer Pfad = nicht speichern (Tests).
@@ -114,7 +118,6 @@ func show_saved(text: String) -> void:
 func show_rules() -> void:
 	page = "rules"
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(900, 0)
 	UITheme.menu_panel(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
@@ -123,10 +126,17 @@ func show_rules() -> void:
 	var text := Label.new()
 	text.text = rules_override if rules_override != "" else rules_text(cfg)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = RULES_W
+	text.size.x = RULES_W
 	text.add_theme_font_size_override("font_size", UITheme.fs(19))
 	box.add_child(text)
 	box.add_child(KeyHints.make(kind, "A oder B: zurück", 24.0, 18))
 	_set_widget(panel)
+	# Große Schrift: so weit verkleinern, dass Überschrift und Tastenzeile im Bild bleiben.
+	var fs := UITheme.fs(19)
+	while fs > UITheme.MIN_FONT and panel.get_combined_minimum_size().y > RULES_H:
+		fs -= 1
+		text.add_theme_font_size_override("font_size", fs)
 
 
 ## Dieselbe Optionsliste wie im Hauptmenü (ohne „Spiel beenden“); B oder „Zurück“ speichert und kehrt zurück.

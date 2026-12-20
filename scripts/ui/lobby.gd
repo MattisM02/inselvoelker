@@ -755,6 +755,11 @@ func handle_pointer(pos: Vector2) -> void:
 		if cmd != &"":
 			InputRouter.claim_pointer(cmd)
 		return
+	# Die Tastenzeile ist anklickbar: Nur so kommen mit der Maus Computer dazu und die Partie los.
+	for part in _footer.get_children():
+		if part.has_meta("cmd") and not part.is_queued_for_deletion() and Pointer.over(part, pos):
+			InputRouter.claim_pointer(part.get_meta("cmd"))
+			return
 	var seat := _seat_for(KEYBOARD, &"left")
 	for k in mini(_cards.size(), _seats.size()):
 		if _cards[k].detail.visible and int(_cards[k].detail_dev) == KEYBOARD:
@@ -1436,8 +1441,9 @@ func _refresh_footer() -> void:
 		pairs.append([&"rb", "Computer ändern"])
 		pairs.append([&"lb", "− Computer"])
 	for pair in pairs:
-		_footer.add_child(ButtonGlyph.make(kind, pair[0], 30.0))
-		_footer.add_child(_label(pair[1], 20, UITheme.PARCHMENT_DIM))
+		for part in [ButtonGlyph.make(kind, pair[0], 30.0), _label(pair[1], 20, UITheme.PARCHMENT_DIM)]:
+			part.set_meta("cmd", pair[0])
+			_footer.add_child(part)
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(14, 0)
 		_footer.add_child(gap)

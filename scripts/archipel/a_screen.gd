@@ -38,6 +38,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
+const PlayerNames = preload("res://scripts/core/player_names.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 
@@ -273,7 +274,7 @@ func _begin() -> void:
 	_stats.rolls.fill(0)
 	_stats.gained.resize(seats.size())
 	_stats.gained.fill(0)
-	hud.base.add_log(tr("Zug %d: %s") % [game.turn, player_name(game.current)], game.current, game.turn, "turn")
+	hud.base.add_log(tr("Zug %d: %s") % [game.turn, shown_name(game.current)], game.current, game.turn, "turn")
 	for p in seats.size():
 		# Online merkt der Host für jeden Menschen mit (er schickt es beim Wiederverbinden), der Gast nur für sich.
 		if not is_bot(p) and (net_client == null or _is_local(p)):
@@ -359,6 +360,13 @@ func victory_open() -> bool:
 func player_name(p: int) -> String:
 	var ps = vm.players[p]
 	return ps.people_name() if ps.is_computer() else ps.short_name()
+
+
+## Name für fertig übersetzte Sätze (tr(…) % …): Volksnamen der Computer und „Spieler 1“ in der eingestellten Sprache,
+## eigene Namen unverändert.
+func shown_name(p: int) -> String:
+	var who := player_name(p)
+	return tr(who) if vm.players[p].is_computer() or PlayerNames.is_default(who) else who
 
 
 ## Wer gerade bedient: der Spieler am Zug oder der Mensch, der ein Angebot beantwortet.
@@ -1127,10 +1135,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		for e in gains:
 			_stats.gained[int(e.player)] += AGame.total(e.stock)
 	_collect_gains(kind, gains)
-	var entry := ALog.line(game, kind, d, player_name, self)
+	var entry := ALog.line(game, kind, d, shown_name, self)
 	if not entry.is_empty():
 		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
-	for text in ALog.gain_lines(kind, gains, player_name, self):
+	for text in ALog.gain_lines(kind, gains, shown_name, self):
 		hud.base.add_log(text, int(d.get("player", -1)), game.turn, kind)
 	match kind:
 		"yield":
@@ -1151,7 +1159,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			merchant.sync()
 			Audio.play("merchant", -9.0 if _is_other(int(d.player)) else -3.0)
 			if _is_other(int(d.player)):
-				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
+				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % shown_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
 		"provisioned", "extra_build":
@@ -1174,7 +1182,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			_show_crafted(d)
 		"revealed":
 			if bool(d.get("port", false)):
-				hud.toast(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [player_name(int(d.player)), port_text()])
+				hud.toast(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [shown_name(int(d.player)), port_text()])
 				Audio.play("bonus")
 			elif not (d.get("islands", []) as Array).is_empty():
 				Audio.play("bonus")
@@ -1380,7 +1388,7 @@ func open_pause(device: int) -> void:
 	var rules: Array = []
 	for line in HELP_LINES:
 		rules.append(tr(line))
-	pause_menu.rules_override = "\n\n".join(rules)
+	pause_menu.rules_override = "\n".join(rules)
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
 	pause_menu.show_main()

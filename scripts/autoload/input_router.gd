@@ -416,6 +416,8 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 		return
 	if b != MOUSE_BUTTON_LEFT and b != MOUSE_BUTTON_RIGHT:
 		return
+	# Ein Mausklick ist keine Taste: Sonst gälte „Zurück“ per Maus nach einem Esc weiter als Esc und öffnete die Pause.
+	last_key = KEY_NONE
 	if event.pressed:
 		# Erst die Markierung unter den Zeiger holen, dann gilt der Klick dem markierten Eintrag.
 		_pointer_cmd = &""
