@@ -1,8 +1,8 @@
 extends Node
 ## Fotostudio für die Aktionsleiste des Archipel-Modus (a_picture_tile.gd): baut für jede Kachel eine kleine Insel mit der echten
 ## Brett-Ansicht (Meer, Strand, Landschaft, Licht) und den echten Figuren und speichert je Volk die Bilder.
-## Nach Änderungen an a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
-##   godot --path . res://tools/baubilder.tscn --audio-driver Dummy -- [--out=assets/baubilder] [--people=bergvolk] [--only=prod_0_1,ship]
+## Nach Änderungen an a_bauten.gd, a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
+##   godot --path . res://tools/baubilder.tscn --screen 1 --audio-driver Dummy -- [--out=assets/baubilder] [--people=bergvolk] [--only=prod_0_1,ship]
 ## Danach einmal --import. Die Bilder werden als WebP gespeichert, keine Higgsfield-Credits.
 
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -12,6 +12,7 @@ const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AFleet = preload("res://scripts/archipel/a_fleet.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const Bauten = preload("res://scripts/archipel/a_bauten.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
@@ -32,6 +33,8 @@ class StudioView extends BoardView:
 var _out := "assets/baubilder"
 var _peoples: Array = []
 var _only: Array = []
+## --neu: die neuen Gebäude aus a_bauten.gd statt a_models.gd (Entwurf, erst nach Freigabe in assets/baubilder).
+var _neu := true
 var _vp: SubViewport
 var _view: BoardView
 var _cam: Camera3D
@@ -48,6 +51,8 @@ func _ready() -> void:
 			_peoples = Array(a.trim_prefix("--people=").split(","))
 		elif a.begins_with("--only="):
 			_only = Array(a.trim_prefix("--only=").split(","))
+		elif a == "--alt":
+			_neu = false  # frühere Modelle aus a_models.gd, nur zum Vergleich
 	if _peoples.is_empty():
 		_peoples = Bar.PEOPLES
 	_run.call_deferred()
@@ -99,6 +104,7 @@ func _island(land: Dictionary, roads := [], villages := []) -> void:
 		_vm.buildings[_vertex(v)] = {"player": 0, "city": false}
 	_view = StudioView.new()
 	_view.scenery = true
+	_view.archipel_props = _neu
 	_view.piece_symbols = false
 	_vp.add_child(_view)
 	_view.build(_vm)
@@ -131,7 +137,7 @@ func _put(node: Node3D, pos: Vector3, yaw := 0.0, size := 1.0) -> Node3D:
 func _harbor(i: int) -> void:
 	var v: Vector2 = _vm.board.vertices[_vertex(i)].pos
 	var dir := v.normalized()
-	_put(Models.harbor(_color), Vector3(v.x + dir.x * 0.22, BoardView.TILE_H - 0.1, v.y + dir.y * 0.22), rad_to_deg(atan2(dir.x, dir.y)), 1.25)
+	_put(Bauten.hafen(_color) if _neu else Models.harbor(_color), Vector3(v.x + dir.x * 0.22, BoardView.TILE_H - 0.1, v.y + dir.y * 0.22), rad_to_deg(atan2(dir.x, dir.y)), 1.25)
 
 
 func _ship(at: Vector2, yaw: float, size := AFleet.SHIP_SCALE) -> void:
@@ -244,15 +250,23 @@ func _picture(key: String) -> void:
 			var terrain: String = TERRAINS[res]
 			_island({mid: terrain})
 			var b := Models.prod_building(res, level, _color) if parts[0] == "prod" else Models.workshop(res, level, _color)
+			if _neu:
+				b = Bauten.ertrag(res, level, _color) if parts[0] == "prod" else Bauten.werkstatt(res, level, _color)
 			var pos := _ground(FRONT, terrain)
 			_put(Models.slot_pad(false), pos, 0.0, 1.5)
-			_put(b, pos + Vector3(-0.1, 0.02, -0.08), 24.0, AExtras.BUILDING_SCALE * 1.15)
-			# Vorn groß das Erkennungszeichen: Rohstoffhaufen (Ertrag) oder Sägebock mit Werkzeug (Werkstatt).
-			if parts[0] == "prod":
-				_put(_pile(res), pos + Vector3(0.24, 0.02, 0.2), 20.0, 1.2)
+			if _neu:
+				# Neue Modelle tragen ihr Erkennungszeichen selbst (Arbeitsgerät, Wahrzeichen).
+				_put(b, pos + Vector3(0, 0.02, 0), 24.0, AExtras.BUILDING_SCALE * 1.15)
+				# Hohe Stufen (Dreibein, Mühle, Förderturm) brauchen mehr Luft nach oben.
+				_aim(pos + Vector3(0.0, [0.17, 0.21, 0.29][level - 1], 0), 14.0, 34.0, [1.14, 1.24, 1.42][level - 1])
 			else:
-				_put(_tools(res), pos + Vector3(0.22, 0.02, 0.22), 105.0, 1.25)
-			_aim(pos + Vector3(0.03, 0.17, 0.04), 14.0, 30.0, 1.06)
+				_put(b, pos + Vector3(-0.1, 0.02, -0.08), 24.0, AExtras.BUILDING_SCALE * 1.15)
+				# Vorn groß das Erkennungszeichen: Rohstoffhaufen (Ertrag) oder Sägebock mit Werkzeug (Werkstatt).
+				if parts[0] == "prod":
+					_put(_pile(res), pos + Vector3(0.24, 0.02, 0.2), 20.0, 1.2)
+				else:
+					_put(_tools(res), pos + Vector3(0.22, 0.02, 0.22), 105.0, 1.25)
+				_aim(pos + Vector3(0.03, 0.17, 0.04), 14.0, 30.0, 1.06)
 		"road":
 			_island({mid: "pasture"}, [[0, 1], [1, 2], [2, 3]], [0])
 			_aim(Vector3(0.04, 0.2, 0.82), 6.0, 40.0, 1.68)
@@ -271,7 +285,7 @@ func _picture(key: String) -> void:
 		"post":
 			_island({mid: "desert"})
 			var at := Vector2(0.1, 0.5)
-			_put(Models.post(_color), _ground(at, "desert"), 20.0, 2.1)
+			_put(Bauten.posten(_color) if _neu else Models.post(_color), _ground(at, "desert"), 20.0, 1.55 if _neu else 2.1)
 			_aim(_ground(at, "desert") + Vector3(0, 0.17, 0), 8.0, 26.0, 1.10)
 		"monument":
 			_island({mid: "pasture"})
@@ -282,7 +296,7 @@ func _picture(key: String) -> void:
 			# Werktisch vor der Werkstatt: Bretter, Ziegel, Tuch, Brot und Quader, dazu ein Hammer.
 			_island({mid: "forest"})
 			var pos := _ground(FRONT, "forest")
-			_put(Models.workshop(0, 1, _color), pos + Vector3(0.05, 0.0, -0.3), 12.0, 2.3)
+			_put(Bauten.werkstatt(0, 1, _color) if _neu else Models.workshop(0, 1, _color), pos + Vector3(0.05, 0.0, -0.3), 12.0, 1.7 if _neu else 2.3)
 			_put(_bench(), pos + Vector3(0, 0.0, 0.14), 14.0)
 			_aim(pos + Vector3(0, 0.22, 0), 10.0, 30.0, 1.07)
 		"trade":
