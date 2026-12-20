@@ -1567,6 +1567,26 @@ func _run() -> void:
 		ok(s2.mode == "main", "Geladene Partie ist im Hauptzug (Modus %s)" % s2.mode)
 		ok(s2._stats == s._stats, "Zahlen der Siegtafel überstehen Speichern und Laden (%s / %s)" % [s2._stats, s._stats])
 		s2.queue_free()
+		# Online-Partie des Hosts: eigener Platz, die Partie vom Tisch bleibt unberührt; geladen geht sie an einem Gerät weiter.
+		var table := FileAccess.get_file_as_string(ASave.path())
+		s.online_save = true
+		s.seats[1]["gid"] = 7
+		s.seats[1]["away"] = false
+		ok(s.save_now() == "" and ASave.exists(true), "Online-Partie liegt auf eigenem Platz")
+		ok(FileAccess.get_file_as_string(ASave.path()) == table, "Spielstand vom Tisch unberührt")
+		var doc_online: Dictionary = ASave.read(true)
+		ok(not doc_online.is_empty() and not doc_online.seats.any(func(st): return st.has("gid") or st.has("away") or st.has("net")), "Online-Spielstand ohne Leitungsdaten")
+		var s3 = AScreen.new()
+		s3.bot_delay = 0.0
+		add_child(s3)
+		s3.start_loaded(doc_online, InputRouter.KEYBOARD, true)
+		ok(s3.game != null and s3.game.round_no == s.game.round_no and s3.net == null and s3.online_save, "Online-Spielstand geht an einem Gerät weiter und bleibt auf seinem Platz")
+		s3.queue_free()
+		ASave.delete(true)
+		ok(not ASave.exists(true) and ASave.exists(), "Online-Spielstand gelöscht, der vom Tisch bleibt")
+		s.online_save = false
+		s.seats[1].erase("gid")
+		s.seats[1].erase("away")
 		ASave.delete()
 		ok(not ASave.exists(), "Spielstand gelöscht")
 		ASave.dir = ""

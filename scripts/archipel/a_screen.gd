@@ -88,6 +88,8 @@ var bot: ABot
 ## Online (a_net.gd): net_host setzt main.gd vor start(); der Gast startet mit start_net(). net = null: Partie am Tisch.
 var net_host = null
 var net_client = null
+## Diese Partie gehört auf den Spielstandplatz für Online-Partien (als Host gestartet oder von dort geladen).
+var online_save := false
 var net: ANet = null
 ## "arrive", "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
@@ -180,6 +182,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	bot = ABot.new(_bot_seed)
 	if net_host != null:
 		net = ANet.new(self, net_host, null)
+		online_save = true
 	_begin()
 
 
@@ -194,7 +197,8 @@ func start_net(seat_list: Array, opts: Dictionary, client) -> void:
 
 
 ## Setzt eine gespeicherte Partie fort (doc aus a_save.gd). Alle Menschen spielen an device.
-func start_loaded(doc: Dictionary, device: int) -> void:
+func start_loaded(doc: Dictionary, device: int, online := false) -> void:
+	online_save = online
 	seats = (doc.get("seats", []) as Array).duplicate(true)
 	options = (doc.get("options", {}) as Dictionary).duplicate(true)
 	for s in seats:
@@ -219,9 +223,22 @@ func start_loaded(doc: Dictionary, device: int) -> void:
 func save_now() -> String:
 	if game == null or game.phase == AGame.Phase.GAME_OVER:
 		return "Partie ist beendet"
-	if net != null:
+	if net_client != null:
 		return "Online-Partien werden nicht gespeichert"
-	return ASave.write(game.to_dict(), seats, options, _bot_seed, _stats)
+	# Online speichert nur der Host, auf einem eigenen Platz. Im Spielstand ist jeder Gast ein Mensch ohne Leitung:
+	# Geladen geht die Partie an einem Gerät weiter, wie im klassischen Online-Spiel.
+	var plain: Array = []
+	for st in seats:
+		var c: Dictionary = (st as Dictionary).duplicate(true)
+		for key in ["net", "gid", "away"]:
+			c.erase(key)
+		plain.append(c)
+	return ASave.write(game.to_dict(), plain, options, _bot_seed, _stats, online_save)
+
+
+## Speichert diese Partie an diesem Gerät? Am Tisch immer, online nur beim Host.
+func saves() -> bool:
+	return net_client == null and ASave.enabled() and not bool(options.get("test", false))
 
 
 func _begin() -> void:
@@ -451,7 +468,9 @@ func _advance() -> void:
 	hud.hide_window()
 	_leave_field()
 	if net != null and game.phase != AGame.Phase.GAME_OVER and net.watching(game.current):
-		# Online: Ein Mitspieler an einem anderen Gerät ist dran.
+		# Online: Ein Mitspieler an einem anderen Gerät ist dran. Der Host speichert auch zu Beginn seines Zugs.
+		if game.phase == AGame.Phase.ROLL and saves():
+			save_now()
 		net.watch()
 		return
 	match game.phase:
@@ -507,7 +526,7 @@ func _start_roll() -> void:
 	_bar_last = ""
 	_turn_camera()
 	# Zu Beginn jedes Zugs von selbst speichern.
-	if net == null and ASave.enabled() and not bool(options.get("test", false)):
+	if saves():
 		save_now()
 	# Zugwechsel wie im klassischen Spiel: Computer mit kurzem Farbband und leisem Klacken, Menschen mit Glocke.
 	# Sitzen mehrere Menschen am Tisch, wartet das Abdeckbild auf A des Spielers, der dran ist.
@@ -1328,8 +1347,8 @@ func _show_over() -> void:
 	_token += 1
 	hud.set_hints(_kind(), "")
 	# Fertige Partie: der Spielstand wird nicht mehr gebraucht.
-	if net == null and ASave.enabled() and not bool(options.get("test", false)):
-		ASave.delete()
+	if saves():
+		ASave.delete(online_save)
 	var w := game.winner
 	if w < 0 or instant():
 		_show_over_panel()
@@ -1398,7 +1417,7 @@ func open_pause(device: int) -> void:
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
 	pause_menu = PauseMenu.new()
-	pause_menu.can_save = net == null and ASave.enabled() and not bool(options.get("test", false))
+	pause_menu.can_save = saves()
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
