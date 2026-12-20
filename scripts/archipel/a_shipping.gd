@@ -8,6 +8,7 @@ const AFleet = preload("res://scripts/archipel/a_fleet.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const SeamapMarks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 
@@ -22,8 +23,6 @@ var _sig := ""
 var _fog_busy := false
 ## Ladung auf dem Weg nach Hause: [{player, island, goods, extra, t}]; t = Sekunden seit dem Abheben, -1 = an Bord.
 var _loads: Array = []
-## Je Spieler, was in dieser Ankunft schon auf der Tafel steht.
-var _landed := {}
 
 
 class Marks extends Control:
@@ -61,8 +60,6 @@ func arrived(d: Dictionary) -> void:
 	var p := int(d.player)
 	if _loads.any(func(l): return l.player == p and l.island == int(d.island)):
 		settle(p)
-	if not _loads.any(func(l): return l.player == p):
-		_landed[p] = AGame.empty()
 	s.extras.fleet.hold = p
 	if AGame.total(d.goods) <= 0:
 		return
@@ -90,11 +87,8 @@ func settle(p: int) -> void:
 
 func _book(l: Dictionary) -> void:
 	_loads.erase(l)
-	var p: int = l.player
-	for i in AGame.GOODS:
-		_landed[p][i] += l.goods[i]
-	_show_stock(p)
-	s._show_gain(p, _landed[p])
+	_show_stock(l.player)
+	s._show_gain(l.player, l.goods)  # je Schiff ein Schild mit genau seiner Ladung
 
 
 ## Die Spielertafel zählt erst mit, was angekommen ist.
@@ -142,6 +136,12 @@ func _over(ship: AFleet.Ship) -> Vector2:
 	return s._world_px(Vector3(ship.pos.x, AFleet.WATER_Y + 1.0, ship.pos.y))
 
 
+## Ladung, die gerade heimkommt, bleibt im freien Bild, auch wenn ihr Schiff noch hinter den Spielertafeln fährt.
+func _free(at: Vector2) -> Vector2:
+	var size: Vector2 = s.get_viewport().get_visible_rect().size
+	return at.clamp(Vector2(AHud.LEFT_UI + 80.0, 60.0), size - Vector2(80.0, 50.0))
+
+
 # ---------------------------------------------------------------- Linien
 
 func _sync_lines() -> void:
@@ -179,20 +179,20 @@ func _sync_lines() -> void:
 		return
 	# Gleich dick bei jedem Zoom, wie in der Seekarte.
 	var goal: Dictionary = s.view.camera_goal()
-	var far := cam.global_position.distance_to(goal.target)
-	var unit := 2.0 * far * tan(deg_to_rad(cam.fov) * 0.5) / s.get_viewport().get_visible_rect().size.y
+	var far: float = cam.global_position.distance_to(goal.target)
+	var unit: float = 2.0 * far * tan(deg_to_rad(cam.fov) * 0.5) / s.get_viewport().get_visible_rect().size.y
 	var me := viewer()
 	for key in _lines:
 		var p: int = _lines[key].get_meta("player")
 		var mine := p == me
 		var m: ShaderMaterial = _lines[key].material_override
 		var c: Color = s.color_of(p)
-		c.a = 0.85 if mine else 0.4
+		c.a = 0.85 if mine else 0.6
 		m.render_priority = -3  # unter Schiffen und Nebel
 		m.set_shader_parameter("tint", c)
 		m.set_shader_parameter("dash", 0.0)
-		m.set_shader_parameter("radius", clampf((1.9 if mine else 1.0) * unit, 0.01, 0.08))
-		m.set_shader_parameter("rim", clampf((0.9 if mine else 0.5) * unit, 0.004, 0.04))
+		m.set_shader_parameter("radius", clampf((1.9 if mine else 1.2) * unit, 0.01, 0.08))
+		m.set_shader_parameter("rim", clampf((0.9 if mine else 0.4) * unit, 0.004, 0.04))
 
 
 # ---------------------------------------------------------------- Schilder und Ladung
@@ -205,23 +205,38 @@ func paint(ci: Control) -> void:
 		if int(r.far_v) < 0:
 			continue
 		var wait: Array = g.waiting_at(me, int(island))
-		if AGame.total(wait) <= 0:
+		var more := _more(me, int(island))
+		if AGame.total(wait) + more <= 0:
 			continue
 		var out: Vector2 = s.extras.lanes.sea_dir(int(r.far_v))
 		var at: Vector3 = s.extras.vertex_pos(int(r.far_v)) + Vector3(-out.x, 0.0, -out.y) * 0.15 + Vector3(0, 0.75, 0)
 		if not s.view.camera().is_position_behind(at):
-			_chips(ci, s._world_px(at), wait, AGame.empty(), s.color_of(me), 1.0)
+			_chips(ci, s._world_px(at), wait, AGame.empty(), s.color_of(me), 1.0, more)
+		# Proviant an Bord: ein Brot über dem Schiff, bis es seine Ladung heimbringt.
+		var fed := _ship(me, int(island))
+		if bool(g.players[me].get("provisioned", false)) and fed != null and not fed.hidden:
+			var bread := AGame.empty()
+			bread[AGame.BREAD] = int(r.ships)
+			_chips(ci, _over(fed), bread, AGame.empty(), s.color_of(me), 0.85)
 	for l in _loads:
 		if l.t >= 0.0:
 			_fly(ci, l)
 		else:
 			var ship := _ship(l.player, l.island)
 			if ship != null and ship.moving() and not ship.hidden:
-				_chips(ci, _over(ship), l.goods, l.extra, s.color_of(l.player), 1.15)
+				_chips(ci, _free(_over(ship)), l.goods, l.extra, s.color_of(l.player), 1.15)
+
+
+## So viel bringen Segel und Proviant auf diesem Seeweg beim nächsten Mal zusätzlich.
+func _more(p: int, island: int) -> int:
+	var g: AGame = s.game
+	var r: Dictionary = g.players[p].routes[island]
+	var bread: int = int(r.ships) * int(g.rules.get("provision_bonus", 1)) if g.players[p].get("provisioned", false) else 0
+	return int(r.get("sails", 0)) * int(g.rules.get("sail_yield", 1)) + bread
 
 
 ## Holztäfelchen mit Gütersymbolen und Mengen; was Segel und Proviant zusätzlich brachten, steht golden dahinter.
-func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, k: float) -> void:
+func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, k: float, more := 0) -> void:
 	k *= lerpf(1.0, UITheme.text_scale, 0.6)
 	var font := UITheme.font_bold()
 	var fs := roundi(19 * k)
@@ -238,6 +253,9 @@ func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, 
 		var b := font.get_string_size(two, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		parts.append([i, one, two, a])
 		w += (ICON + 3.0) * k + a + b + 6.0 * k
+	var gold := "+%d" % more if more > 0 else ""
+	if more > 0:
+		w += font.get_string_size(gold, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 6.0 * k + (0.0 if not parts.is_empty() else ICON * k)
 	var h := (ICON + 8.0) * k
 	var rect := Rect2((at - Vector2(w * 0.5, h)).round(), Vector2(w, h))
 	var box := StyleBoxFlat.new()
@@ -255,6 +273,11 @@ func _chips(ci: Control, at: Vector2, goods: Array, extra: Array, color: Color, 
 		x += part[3]
 		ci.draw_string(font, Vector2(x, y), part[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD)
 		x += font.get_string_size(part[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 6.0 * k
+	if more > 0:
+		if parts.is_empty():
+			SeamapMarks.draw_crate(ci, Vector2(x + ICON * 0.45 * k, rect.get_center().y), 8.0 * k, UITheme.PARCHMENT)
+			x += ICON * k
+		ci.draw_string(font, Vector2(x, rect.get_center().y + fs * 0.36), gold, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD)
 
 
 ## Die Symbole heben vom Schiff ab und fliegen an ihren Platz auf der Spielertafel.

@@ -16,6 +16,7 @@ const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
+const AShipping = preload("res://scripts/archipel/a_shipping.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
 const AActionBar = preload("res://scripts/archipel/a_action_bar.gd")
 const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
@@ -60,7 +61,8 @@ const HELP_LINES: Array = [
 	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.",
 	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
 	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware, immer die des Feldes, auf dem die Werkstatt steht. Das Monument braucht Waren.",
-	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim. Für 1 Brot Proviant bringt jedes Schiff auf einem Seeweg einmal je Zug 1 Rohstoff mehr.",
+	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.",
+	"1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.",
 	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
 	"Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
@@ -78,7 +80,7 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
-## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
+## "arrive", "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -100,6 +102,8 @@ var _pick_prompt := ""
 ## Sturmwahl: Felder je Insel in Kartenreihenfolge (LB/RB springen), leer bei jeder anderen Auswahl.
 var _pick_islands: Array = []
 var _marks: AFieldMarks
+## Seewege, Hafenschilder und Ladung auf der Karte.
+var shipping: AShipping
 var _sel := -1
 var _throwing: Array = []
 ## Siegtafel (victory_board.gd) im Abdeckbild des gemeinsamen HUD.
@@ -232,6 +236,9 @@ func _begin() -> void:
 	seamap = ASeamap.new(self)
 	add_child(seamap)
 	_canvas.add_child(seamap.marks)
+	shipping = AShipping.new(self)
+	add_child(shipping)
+	_canvas.add_child(shipping.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
@@ -243,6 +250,7 @@ func _begin() -> void:
 	for p in seats.size():
 		if not is_bot(p):
 			_since[p] = ARecap.new()
+			_since[p].at_sea = hud.base.at_sea
 			_since[p].begin(game, p)
 	builder = ABuild.new(self)
 	bar = AActionBar.new()
@@ -478,9 +486,23 @@ func _cover() -> void:
 	hud.base.overlay_keys(_kind(), "A: weiter")
 
 
+## Vor dem Wurf laufen die Schiffe des Spielers ein. Ein Mensch sieht zu (A: weiter), Computer würfeln währenddessen.
 func _await_roll() -> void:
-	mode = "roll"
 	hud.base.hide_overlay()
+	var secs: float = 0.0 if instant() else shipping.land(game.current)
+	if secs <= 0.0 or is_bot(game.current):
+		_ask_roll()
+		return
+	mode = "arrive"
+	hud.set_info("")
+	hud.set_hints(_kind(), "A: weiter · +: Pause")
+	_after(secs, _ask_roll)
+
+
+func _ask_roll() -> void:
+	mode = "roll"
+	if not is_bot(game.current):
+		shipping.settle(game.current)
 	if not instant():
 		view.await_dice()
 	if is_bot(game.current):
@@ -514,6 +536,7 @@ func _land() -> void:
 	if mode != "dice":
 		return
 	mode = "yield"
+	shipping.settle(game.current)
 	game.roll_with(_throwing[0], _throwing[1])
 	hud.refresh()
 	if game.phase == AGame.Phase.STORM:
@@ -666,7 +689,8 @@ func show_main() -> void:
 	hud.set_info("")
 	# Tastenhinweise unter der Leiste, wie im klassischen Spiel.
 	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
-	bar.open(_main_actions(), _bar_last, [game.builds_left, int(game.rules.get("builds_per_turn", 3))], _kind())
+	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
+		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)})
 
 
 ## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
@@ -682,6 +706,16 @@ func _main_actions() -> Array:
 			"badge": "%d:1 ×%d" % [game.bank_rate(p), game.merchant_left] if game.merchant_left > 0 else "", "badge_kind": "trader"},
 		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true},
 	]
+
+
+## 1 Quader gegen eine Bauaktion mehr (Knopf neben den Bauaktionen über der Leiste).
+func _extra_build() -> void:
+	if not game.extra_build(game.current):
+		Audio.play("not_allowed", -8.0)
+		return
+	_bar_last = bar.current()
+	_refresh()
+	show_main()
 
 
 func _do_action(id: String) -> void:
@@ -1020,6 +1054,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"yield":
 			_show_yield(d)
+		"ship_arrived":
+			if not instant():
+				shipping.arrived(d)
 		"fleiss":
 			# Wer oft leer ausging, bekommt zum Wurf einen Rohstoff.
 			var one := AGame.empty()
@@ -1038,8 +1075,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
-		"provisioned":
+		"provisioned", "extra_build":
 			Audio.play("bonus")
+		"sail_set":
+			Audio.play("bonus")
+			extras.fleet.rig()
 		"bank_trade":
 			Audio.play_trade()
 			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])
@@ -1347,6 +1387,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"summary":
 			if cmd == &"accept" or cmd == &"back":
 				_since_done()
+		"arrive":
+			if cmd == &"accept":
+				_token += 1
+				_ask_roll()
 		"roll":
 			if cmd == &"accept":
 				_throw()
@@ -1384,6 +1428,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			match cmd:
 				&"left", &"right", &"up", &"down":
 					bar.handle(cmd)
+				&"x":
+					_extra_build()
 				&"lt":
 					# Schnelltasten wie im klassischen Spiel: Handeln sofort, „Zug beenden“ nur anwählen.
 					bar.select("trade")
@@ -1465,7 +1511,7 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
-		"roll", "cover", "summary":
+		"arrive", "roll", "cover", "summary":
 			# Würfeln oder bestätigen: ein Klick irgendwo genügt.
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
@@ -1475,6 +1521,8 @@ func _on_pointer(pos: Vector2) -> void:
 			_map_site = false
 			if bar.hover(pos):
 				InputRouter.claim_pointer()
+			elif bar.on_extra(pos):
+				InputRouter.claim_pointer(&"x")
 			elif bar.covers(pos):
 				InputRouter.claim_pointer(&"wb_none")
 			else:

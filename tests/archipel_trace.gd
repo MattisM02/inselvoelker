@@ -19,7 +19,7 @@ func _initialize() -> void:
 			me = p
 	var log: Array = []
 	g.event.connect(func(kind: String, data: Dictionary):
-		if int(data.get("player", -1)) == me and kind in ["built", "bank_trade", "shipped", "fleiss", "crafted"]:
+		if int(data.get("player", -1)) == me and kind in ["built", "bank_trade", "ship_arrived", "fleiss", "crafted"]:
 			log.append(kind + (":" + str(data.what) if data.has("what") else "")))
 	while g.phase != AGame.Phase.GAME_OVER:
 		var was := g.current

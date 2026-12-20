@@ -44,9 +44,6 @@ var _trip := {}
 var _nav := BoardNav.new()
 var _fog_busy := false
 var _size := Vector2.ZERO
-## Ertrag des Proviants je Insel und der Zug, in dem er genommen wurde.
-var _gain := {}
-var _gain_turn := -1
 
 
 func _init(screen) -> void:
@@ -196,9 +193,12 @@ func waiting(island: int) -> int:
 	return AGame.total(s.game.players[_me()].depots.get(island, AGame.empty()))
 
 
-## So viele Rohstoffe haben die Schiffe dieses Seewegs in diesem Zug durch Proviant zusätzlich heimgebracht.
+## So viele Rohstoffe bringen die Schiffe dieses Seewegs bei der nächsten Ankunft zusätzlich: je Segel und, wenn
+## Proviant an Bord ist, je Schiff.
 func extra(island: int) -> int:
-	return AGame.total(_gain[island]) if _gain_turn == s.game.turn and _gain.has(island) else 0
+	var rules: Dictionary = s.game.rules
+	var bread: int = ships_on(island) * int(rules.get("provision_bonus", 1)) if s.game.players[_me()].get("provisioned", false) else 0
+	return sails_on(island) * int(rules.get("sail_yield", 0)) + bread
 
 
 func ships_on(island: int) -> int:
@@ -445,7 +445,7 @@ func handle(cmd: StringName, device: int) -> void:
 			_cycle(1)
 		&"accept":
 			_send()
-		&"x", &"y":
+		&"x", &"y", &"lt":
 			_press_button(cmd)
 		&"back":
 			close()
@@ -536,7 +536,24 @@ func _send() -> void:
 		g.cross(_me(), int(t.from), int(t.v))
 	s._refresh()
 	rebuild()
-	_start_trip(t)
+	if t.kind == "cross":  # ein Schiff auf einem Seeweg legt erst am Zugende ab
+		_start_trip(t)
+
+
+func sails_on(island: int) -> int:
+	var routes: Dictionary = s.game.players[_me()].routes
+	return int(routes[island].get("sails", 0)) if routes.has(island) else 0
+
+
+## Seeweg, dessen Schiff das nächste Segel bekommt: der gewählte, sonst der erste, dem eines fehlt; -1 = keiner.
+func sail_route() -> int:
+	var islands: Array = s.game.players[_me()].routes.keys()
+	islands.sort()
+	islands.push_front(int(target(sel).get("island", -1)))
+	for island in islands:
+		if ["", "cloth"].has(s.game.sail_block(_me(), island)):
+			return island
+	return -1
 
 
 ## Zustand eines Knopfs: Kosten, ob er gerade geht, ob er schon benutzt ist und ob er eine Bauaktion braucht.
@@ -546,17 +563,26 @@ func button_state(cmd: StringName) -> Dictionary:
 		var bread := AGame.empty()
 		bread[AGame.BREAD] = 1
 		return {"cost": bread, "can": g.can_provision(_me()), "used": g.provision_block(_me()) == "used", "builds": false}
+	if cmd == &"lt":
+		var cloth := AGame.empty()
+		cloth[AGame.CLOTH] = 1
+		var island := sail_route()
+		return {"cost": cloth, "can": g.sail_block(_me(), island) == "", "used": island < 0, "builds": false}
 	return {"cost": g.cost_of("ship"), "can": g.can_buy_ship(_me()), "used": false, "builds": true}
 
 
 func _press_button(cmd: StringName) -> void:
-	var gain: Dictionary = s.game.provision_gain(_me()) if cmd == &"y" else {}
-	if not (s.game.provision(_me()) if cmd == &"y" else s.game.buy_ship(_me())):
+	var ok := false
+	match cmd:
+		&"y":
+			ok = s.game.provision(_me())
+		&"lt":
+			ok = s.game.set_sail(_me(), sail_route())
+		_:
+			ok = s.game.buy_ship(_me())
+	if not ok:
 		Audio.play("not_allowed")
 		return
-	if cmd == &"y":
-		_gain = gain
-		_gain_turn = s.game.turn
 	marks.press(cmd)
 	s._refresh()
 	rebuild()

@@ -11,6 +11,8 @@ const ACT_OF := {"village": "settlement", "cross": "settlement", "road": "road",
 const ACTS: Array[String] = ["settlement", "road", "ship", "trade"]
 
 var me := -1
+## Güter je Spieler, die noch auf dem einlaufenden Schiff liegen (a_base_hud.gd): Sie zählen erst nach dem Anlegen.
+var at_sea := {}
 ## Tafel wurde schon gezeigt (bis zum nächsten eigenen Zugende nicht noch einmal).
 var shown := false
 var stock: Array = []
@@ -49,9 +51,6 @@ func note(kind: String, d: Dictionary, g: AGame) -> void:
 				var plus := g.empty()
 				plus[int(d.good)] = 1
 				_book("found", -1, plus, g.empty())
-		"shipped":
-			if actor == me:
-				_book("found", -1, d.goods, g.empty())
 		"player_trade":
 			_act(actor, "trade")
 			_act(int(d.other), "trade")
@@ -86,11 +85,15 @@ static func _minus(a: Array, b: Array) -> Array:
 	return out
 
 
+func _seen(g: AGame, p: int) -> Array:
+	return _minus(g.players[p].stock, at_sea.get(p, g.empty()))
+
+
 ## Gleiche Gründe zusammengefasst (gleicher Wurf, gleicher Spieler); was keine Buchung erklärt, steht als
 ## „Sonstiges“ da, damit die Gründe immer zum Bestand passen.
 func reasons(g: AGame) -> Array:
 	var all: Array = ledger.duplicate(true)
-	var rest := _minus(g.players[me].stock, stock[me])
+	var rest := _minus(_seen(g, me), stock[me])
 	for e in all:
 		rest = _minus(rest, _minus(e.plus, e.minus))
 	if rest.any(func(x): return int(x) != 0):
@@ -122,7 +125,7 @@ func board(g: AGame) -> Dictionary:
 	for q in g.players.size():
 		if q == me:
 			continue
-		var diff := _minus(g.players[q].stock, stock[q])
+		var diff := _minus(_seen(g, q), stock[q])
 		var row := {"player": q, "acts": {}, "res": diff, "cards": 0, "vp": int(g.players[q].monument) - int(stage[q]), "won": [], "lost": []}
 		for k in ACTS:
 			if int(acts.get(q, {}).get(k, 0)) > 0:
@@ -134,7 +137,7 @@ func board(g: AGame) -> Dictionary:
 		if int(a.vp) != int(b.vp):
 			return int(a.vp) > int(b.vp)
 		return posmod(int(a.player) - me, n) < posmod(int(b.player) - me, n))
-	var mine := {"player": me, "now": g.players[me].stock.duplicate(), "diff": _minus(g.players[me].stock, stock[me]),
+	var mine := {"player": me, "now": _seen(g, me), "diff": _minus(_seen(g, me), stock[me]),
 		"reasons": reasons(g), "vp": int(g.players[me].monument) - int(stage[me]), "won": [], "lost": []}
 	if others.is_empty() and mine.reasons.is_empty():
 		return {}
