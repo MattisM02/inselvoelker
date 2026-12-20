@@ -858,7 +858,7 @@ func _run() -> void:
 		# Zieltafel: fester Platz, golden, sobald Waren und Bedingungen reichen; die Kachel leuchtet einmal auf.
 		var goal = s.hud.base.goal
 		var goal_at: Rect2 = goal.get_global_rect()
-		var stage_before: int = g.players[me].monument
+		var goal_stage: int = g.players[me].monument
 		g.players[me].monument = 0
 		g.players[me].stock = AGame.empty()
 		s.show_main()
@@ -870,7 +870,7 @@ func _run() -> void:
 		s.show_main()
 		ok(not s.bar.flashing("monument"), "kein zweites Aufleuchten ohne neue Güter")
 		ok(goal.get_global_rect() == goal_at and not goal_at.intersects(s.hud.base.log_rect()), "Zieltafel steht fest und neben dem Protokoll")
-		g.players[me].monument = stage_before
+		g.players[me].monument = goal_stage
 		# Für jede Ware eine Werkstatt.
 		for hi in g.board.islands[g.players[me].home].hexes:
 			for r in AGame.RAW:
