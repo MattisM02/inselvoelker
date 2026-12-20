@@ -116,6 +116,14 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 - Volksfähigkeit (Mattis 20.12.2026: „Mache es in der UI sichtbarer, wenn die Fähigkeit up ist.“), `ability_mark.gd`, nur klassisch, das Archipel hat keine aufladbaren Fähigkeiten: Ring um das Wappen auf der Kachel und um das Porträt jeder Spielertafel. Bereit = geschlossener goldener Ring mit Schein und Stern; gesperrt = matter Ring mit Schloss (nur auf der eigenen Kachel); lädt = ein Ringstück je Zug, Wappen grau, restliche Züge als Zahl. Beim Bereitwerden leuchtet der Ring einmal auf, für Menschen mit leisem Ton. Goldring am Porträt heißt im klassischen Spiel nur „bereit“; wer am Zug ist, zeigen Rahmen und Einrückung.
 - Archipel (`a_action_bar.gd`, Kacheln `a_picture_tile.gd`): Bildkacheln 90 × 96 (Zug beenden 98), Leiste 574–686: oben das Bild des echten Modells in der Volksfarbe (`tools/baubilder.gd` → `assets/baubilder/<volk>`), unten die Kosten als Symbole, Fehlendes auf Rot, gewählt mit Goldrand. Ertragsgebäude zeigt den Rohstoffhaufen, Werkstatt den Sägebock, Ausbauen den Doppelpfeil.
 
+**Wofür ist ein Gut?** (Mattis 20.12.2026: „Es wird im Spiel nicht wirklich klar, wofür man seine Rohstoffe jetzt benutzen soll.“) Nur Archipel, Bilder statt Sätze. Alle Verwendungen stehen an einer Stelle, `scripts/archipel/a_purpose.gd`, abgeleitet aus `data/archipel.json`; Neues dort ergänzen, nirgends fest verdrahten.
+
+- Zieltafel (`a_goal.gd`), fest unter dem Protokoll, 256 × 116: Bild der nächsten Monument-Stufe, je Ware Rohstoff → Ware mit „hab ich / brauche ich“, Zusatzbedingung als Bild. Golden, wenn bezahlbar und erfüllt. Sie gilt dem Menschen am Zug, in Zügen der Computer dem letzten Menschen.
+- Stern = Monument, überall dasselbe Zeichen wie „0/3“ auf der Spielertafel: auf der Zieltafel, an der Werkbank und in der Waren-Spalte der eigenen Tafel (Stern = das Monument braucht noch mehr davon, matter Stern mit Haken = reicht). „Reicht“ trägt immer einen Haken, nie nur eine andere Farbe.
+- Werkbank: unter jeder Ware kleine Bilder aller Verwendungen mit „hab ich / brauche ich“, auch auf gesperrten Karten hell.
+- Leiste: Eine Kachel, die durch neue Güter bezahlbar wird, leuchtet einmal kurz auf (`FLASH_TIME`), kein Dauerblinken.
+- Anleitung (F1): die fünf Ketten Rohstoff → Ware → wofür.
+
 ## Materialien
 
 - **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.

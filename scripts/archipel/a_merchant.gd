@@ -212,8 +212,6 @@ func _clear() -> void:
 			way.ports = []
 			_ship.track = way
 			_ship.s = 0.0
-			_ship.off = 0.0
-			_ship.off_v = 0.0
 			_ship.docked = false
 			_ship.gone = 0.0
 			_gone.append(_ship)
