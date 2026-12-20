@@ -2780,15 +2780,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s würfelt %d + %d = %d." % [_name(d.player), d.dice[0], d.dice[1], d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
-			# Mit Würfel-Sequenz zeigt die Bühne die Augen klein oben rechts; ohne (schnelle Tests) kurz an den Würfeln.
-			if hud and (fx == null or fx.yield_seq.scale <= 0.0):
-				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), 1.0)
 		"start_rolled":
 			text = "Startwurf %s: %d" % [_name(d.player), d.sum]
 			if view:
 				view.set_dice(d.dice[0], d.dice[1])
-			if hud:
-				hud.show_roll(int(d.sum), view.dice_screen_pos if view else Callable(), 1.2, false)
 		"start_tie":
 			var names: Array[String] = []
 			for g in d.groups:

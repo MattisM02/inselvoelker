@@ -419,11 +419,6 @@ func _mesh_with_materials(mi: MeshInstance3D) -> Mesh:
 	return _mat_cache[key]
 
 
-## Bildpunkt der Würfel (Mitte, in Koordinaten des Viewports); INF vor dem ersten Einpassen.
-func dice_screen_pos() -> Vector2:
-	return _dice_px
-
-
 ## Platz der Würfel auf dem Wasser, wie er im Bild wirkt: x, z, Radius und 1, solange sie dort landen oder liegen.
 func dice_spot() -> Vector4:
 	var on := _dice != null and _dice.visible and _dice_mode != "await" and not _die_nodes().is_empty()
