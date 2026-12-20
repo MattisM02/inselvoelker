@@ -159,7 +159,7 @@ func test_actions() -> void:
 		check(all.has(a), "Aktion geht über die Leitung: %s" % a)
 	for a in ["player_trade", "roll_with", "setup", "from_dict", "to_dict", "can_build_road", "_give", "_add_stock", "_pay", "_reveal", "craft_best"]:
 		check(not all.has(a), "keine Aktion: %s" % a)
-	for a in ["set_sail", "extra_build"]:
+	for a in ["set_sail", "extra_build", "demolish"]:
 		check(all.has(a), "Aktion geht über die Leitung: %s" % a)
 	# Wächter für neue Regeln: Jede öffentliche Methode des Regelkerns, die selbst ein Ereignis meldet, ändert
 	# die Partie und muss deshalb über die Leitung gehen. Schlägt das fehl: der Methode eine Prüfung can_<name>

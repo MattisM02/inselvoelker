@@ -11,6 +11,8 @@ const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Board = preload("res://scripts/archipel/a_board.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Purpose = preload("res://scripts/archipel/a_purpose.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 const ROMAN: Array = ["I", "II", "III"]
 const WIDTH := 300.0
@@ -20,6 +22,8 @@ const GAP := 12.0
 const BOTTOM := 188.0
 ## In diesen Abschnitten läuft der Zug von selbst weiter; die Karte bleibt dabei offen.
 const FLOW: Array = ["roll", "dice", "yield", "main"]
+## So lange wird „Abreißen“ gehalten (Sekunden): kein Versehen, trotzdem zügig.
+const HOLD := 0.9
 ## Hier lässt sich ein Gebäude auf der Karte mit der Maus anzeigen.
 const MAP_MODES: Array = ["roll", "dice", "yield", "main", "bot", "pick", "slot"]
 
@@ -34,6 +38,10 @@ var _turn := -1
 var _mode := ""
 var _sel_key := ""
 var _rows: Array = []
+var _glyph: Control
+## Fortschritt des Haltens (Sekunden, -1 = nicht gehalten) und Knopf auf der Karte.
+var _held := -1.0
+var _button := Rect2()
 
 
 func _init(screen) -> void:
@@ -41,6 +49,8 @@ func _init(screen) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	visible = false
+	_glyph = ButtonGlyph.make("keyboard", &"x", 26.0)
+	add_child(_glyph)
 
 
 func is_open() -> bool:
@@ -71,6 +81,7 @@ func toggle(dev: int) -> bool:
 func close() -> void:
 	target = {}
 	content = {}
+	_held = -1.0
 	visible = false
 
 
@@ -78,14 +89,21 @@ func close() -> void:
 func current(dev: int) -> Dictionary:
 	if s.is_paused() or s.hud.base.is_history_open():
 		return {}
+	if _gone(hovered):
+		hovered = {}
 	if dev == InputRouter.KEYBOARD and not hovered.is_empty() and MAP_MODES.has(s.mode):
 		return hovered
 	return selection(dev)
 
 
 ## Jedes Bild: Karte dem Ziel nachführen, bei neuem Zug, Fenster oder Pause schließen.
-func update() -> void:
+func update(delta := 0.0) -> void:
+	if _gone(hovered):
+		hovered = {}
 	if not is_open():
+		return
+	if _gone(target):
+		close()
 		return
 	var same: bool = s.mode == _mode or (FLOW.has(s.mode) and FLOW.has(_mode))
 	if s.is_paused() or s.hud.base.is_history_open() or s.game.turn != _turn or not same:
@@ -103,10 +121,68 @@ func update() -> void:
 	else:
 		_show(sel)
 	_sel_key = sel_key
+	if _held >= 0.0 and is_open():
+		_held += delta
+		queue_redraw()
+		if _held >= HOLD:
+			_demolish()
+
+
+## Steht das Gebäude eines gemerkten Ziels nicht mehr (abgerissen oder durch ein anderes ersetzt)?
+func _gone(t: Dictionary) -> bool:
+	if not t.has("slot"):
+		return false
+	var b = s.game.slots[t.hex][t.slot]
+	return b == null or b.owner != t.p or b.kind != t.id
+
+
+# ---------------------------------------------------------------- Abreißen
+
+## Ist das gezeigte Gebäude ein eigenes, das der Spieler am Zug eindeutig gewählt hat (Maus oder Feld-Ansicht)?
+func _mine(t: Dictionary) -> bool:
+	var g: AGame = s.game
+	return t.has("slot") and g.phase == AGame.Phase.MAIN and int(t.p) == g.current and s._owns(device) \
+		and (s.mode == "slot" or (s.mode == "main" and bool(t.get("mouse", false))))
+
+
+## X gedrückt: Halten beginnt. false, wenn es hier nichts abzureißen gibt.
+func press(dev: int) -> bool:
+	if not is_open() or dev != device or not _mine(target):
+		return false
+	if s.game.can_demolish(int(target.p), target.hex, target.slot):
+		_held = 0.0
+	else:
+		Audio.play("not_allowed", -8.0)
+	return true
+
+
+func release(dev: int) -> void:
+	if dev == device and _held >= 0.0:
+		_held = -1.0
+		queue_redraw()
+
+
+func _demolish() -> void:
+	var t := target
+	close()
+	hovered = {}
+	if s.game.demolish(int(t.p), t.hex, t.slot):
+		s.builder._done()
+
+
+## Zeiger über der Karte bzw. über ihrem Knopf „Abreißen“.
+func covers(pos: Vector2) -> bool:
+	return is_open() and get_global_rect().has_point(pos)
+
+
+func on_button(pos: Vector2) -> bool:
+	return is_open() and _button.has_area() and _button.has_point(pos - global_position)
 
 
 func _show(t: Dictionary) -> void:
 	var fresh: bool = t.key != target.get("key", "")
+	if fresh:
+		_held = -1.0
 	target = t
 	var now := info(t)
 	if now != content:
@@ -213,6 +289,10 @@ func on_map() -> Array:
 
 ## Mauszeiger: merkt sich das nächste Gebäude der Karte unter pos (free = false: Zeiger über Leiste oder Fenster).
 func point(pos: Vector2, free: bool) -> void:
+	# Der Weg vom Gebäude zur Karte und die Karte selbst gehören noch zum Gebäude.
+	if is_open() and bool(target.get("mouse", false)) and get_global_rect().grow(GAP + 4.0).has_point(pos):
+		hovered = target
+		return
 	hovered = {}
 	if not free or not MAP_MODES.has(s.mode) or range(s.game.players.size()).any(func(i): return s.hud.base.player_rect(i).has_point(pos)):
 		return
@@ -255,10 +335,14 @@ func info(t: Dictionary) -> Dictionary:
 				out.text = tr("Macht im eigenen Zug aus %d Rohstoffen seines Feldes %d Ware.") % [int(g.rules.get("workshop_in", 2)), int(g.rules.get("workshop_out", 1))]
 			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r if prod else AGame.RAW + r]), "field": prod})
 			rows.append({"kind": "levels", "cells": range(1, 4).map(func(l): return "+%d" % l if prod else "%d×" % g.workshop_capacity(l)), "level": level})
+			if not prod and res >= 0:
+				rows.append_array(_uses(AGame.RAW + res))
 			if not built:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("prod" if prod else "workshop", p)))
 			elif level < 3:
 				rows.append(_cost_row(tr("Stufe %s") % ROMAN[level], g.upgrade_cost(p, t.hex, t.slot)))
+			if _mine(t):
+				rows.append({"kind": "demolish", "on": g.can_demolish(p, t.hex, t.slot)})
 		"upgrade":
 			out.text = tr("Höhere Stufen bringen mehr Rohstoffe oder stellen öfter Waren her.")
 			for l in [2, 3]:
@@ -280,7 +364,8 @@ func info(t: Dictionary) -> Dictionary:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("harbor", p)))
 		"ships":
 			out.title = tr("Schiff")
-			out.text = tr("Holt jeden Zug bis zu %d Rohstoffe von einer Insel oder gründet dort ein Dorf.") % g.cargo_of(p)
+			out.text = tr("Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.") % g.cargo_of(p)
+			rows.append_array(_uses(AGame.CLOTH) + _uses(AGame.BREAD))
 			if not built:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("ship", p)))
 		"post":
@@ -304,6 +389,15 @@ func info(t: Dictionary) -> Dictionary:
 				if need != "":
 					rows.append({"kind": "note", "text": need})
 	return out
+
+
+## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Tuch = Segel, Brot = Proviant, Quader = Bauaktion.
+func _uses(good: int) -> Array:
+	var texts := {"sail": tr("Segel für ein Schiff: +%d Rohstoff je Ankunft"),
+		"provision": tr("Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft"),
+		"extra_build": tr("+%d Bauaktion, einmal je Zug")}
+	return Purpose.of(s.game, s.game.current, good).filter(func(u): return texts.has(u.kind)) \
+		.map(func(u): return {"kind": "use", "good": good, "text": texts[u.kind] % int(u.plus)})
 
 
 func _cost_row(label: String, cost: Array) -> Dictionary:
@@ -398,6 +492,15 @@ func _layout() -> void:
 	for r in _rows:
 		h += r + 6.0
 	size.y = ceilf(h + PAD - 6.0)
+	_button = Rect2()
+	if not _rows.is_empty() and content.rows[-1].kind == "demolish":
+		_button = Rect2(PAD, size.y - PAD - _rows[-1], size.x - 2 * PAD, _rows[-1])
+		_glyph.glyph_size = 24.0 * _k()
+		_glyph.kind = InputRouter.device_kind(device)
+		_glyph.modulate.a = 1.0 if content.rows[-1].on else 0.45
+		_glyph.size = _glyph.custom_minimum_size
+		_glyph.position = _button.position + Vector2(8.0, (_button.size.y - _glyph.size.y) * 0.5)
+	_glyph.visible = _button.has_area()
 
 
 func _row_h(r: Dictionary) -> float:
@@ -408,6 +511,10 @@ func _row_h(r: Dictionary) -> float:
 			return 30.0 * _k()
 		"gains":
 			return 26.0 * _k() * r.list.size()
+		"use":
+			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(15)).y)
+		"demolish":
+			return 36.0 * _k()
 		"note":
 			return UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(15)).y
 	return 28.0 * _k()
@@ -506,6 +613,25 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 				AHud.draw_good(self, Rect2(x + step - px - nw - 3.0, mid - px * 0.5, px, px), int(m.res))
 				draw_string(bold, Vector2(x + step - nw, mid + nfs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, UITheme.PARCHMENT)
 				x += step
+		"use":
+			var nfs := UITheme.fs(15)
+			var font := UITheme.font_body()
+			var h := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs).y
+			AHud.draw_good(self, Rect2(area.position.x, mid - 12.0, 24, 24), int(r.good))
+			draw_multiline_string(font, Vector2(area.position.x + 32.0, mid - h * 0.5 + font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs, -1, UITheme.PARCHMENT_DIM)
+		"demolish":
+			# Knopf zum Halten: füllt sich beim Halten; der goldene Punkt ist die Bauaktion, die es kostet.
+			draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, UITheme.GOLD if r.on else UITheme.PANEL_BORDER, 2, 6), area)
+			if _held > 0.0:
+				var full := area.grow(-3.0)
+				draw_rect(Rect2(full.position, Vector2(full.size.x * minf(1.0, _held / HOLD), full.size.y)), Color("#b5432f", 0.85))
+			var tint := UITheme.PARCHMENT if r.on else UITheme.PARCHMENT_DIM
+			var dot := 5.0 * _k()
+			var left: float = _glyph.position.x + _glyph.size.x + 8.0
+			var room := area.end.x - 2 * dot - 18.0 - left
+			var label := tr("Abreißen (halten)")
+			draw_string(bold, Vector2(left, base), label, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, label, 16, room), tint)
+			draw_circle(Vector2(area.end.x - 10.0 - dot, mid), dot, UITheme.GOLD if r.on else UITheme.PANEL_BORDER)
 		"note":
 			var nfs := UITheme.fs(15)
 			var font := UITheme.font_body()
