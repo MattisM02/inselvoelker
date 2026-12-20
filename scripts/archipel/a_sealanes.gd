@@ -1,7 +1,7 @@
 extends RefCounted
 ## Seewege fürs Auge: Wege der Schiffe übers Wasser, mit Abstand zu Strand, Stegen und Hafenschild.
-## Wegsuche auf einem feinen Gitter, danach geglättet; jeder Punkt bleibt gegen Land geprüft. Ein Seeweg ist eine
-## Rundfahrt (a_track.gd): hin rechts, zurück auf der anderen Seite, an beiden Häfen ein Bogen mit Anlegestelle.
+## Wegsuche auf einem feinen Gitter, danach geglättet; jeder Punkt bleibt gegen Land geprüft. Ein Seeweg ist genau eine
+## Kurve vom Liegeplatz daheim zum Liegeplatz drüben: Sie wird gezeichnet und in beide Richtungen gefahren (lay()).
 ## Reine Ansicht: Reichweite rechnet weiter a_game.gd. Wege werden zwischengespeichert.
 
 const Track = preload("res://scripts/archipel/a_track.gd")
@@ -14,19 +14,23 @@ const MID := 1.56
 const LANE := 1.4
 const WISH := 2.1  # bis hierhin kostet Küstennähe extra
 ## Steg (Models.harbor in a_extras.gd): reicht von der Ecke aus bis PIER_END, der Querkopf ist PIER_HEAD breit.
-## Freizuhalten ist ein Kreis um PIER_MID; längsseits vor dem Kopf liegt ein Schiff BERTH vor der Ecke.
+## Freizuhalten ist ein Kreis um PIER_MID; vor dem Kopf liegt ein Schiff BERTH vor der Ecke, das Heck zum Steg.
 const PIER_END := 0.92
 const PIER_HEAD := 0.43
 const PIER_W := 0.15
 const PIER_MID := 0.5
 const PIER_R := 0.68
-const BERTH := 1.2
-## Hier beginnt und endet die gezeichnete Linie (a_shipping.gd, a_seamap.gd); näher als JOIN laufen zwei zusammen.
-const HEAD := 0.95
+const BERTH := 1.36
+## Näher als JOIN laufen zwei Linien desselben Hafens zusammen; erst LEAD Punkte (je 0,1) nach dem Steg.
 const JOIN := 0.42
+const LEAD := 14
+## Abstand zweier Liegeplätze (das Schiff, 0,82 lang, wendet dort auf der Stelle) und so viel hält eine Linie von einem
+## fremden ab.
+const APART := 0.85
+const PASS := 0.56
 ## Halbe Länge eines Schiffs mit etwas Luft.
 const TIP := 0.3
-## Halber Abstand der Gegenspuren.
+## Zusätzlicher Abstand der Mittellinie zu Stegen.
 const LANE_W := 0.18
 ## Schiffe: Reisetempo (Feld-Einheiten/s), Drehung (rad/s), Bremsen.
 const CRUISE := 0.62
@@ -46,9 +50,10 @@ var _key := ""
 var _piers: Array = []
 ## Weitere feste Hindernisse an der Küste, gleich aufgebaut (Landzungen der Monumente).
 var blocks: Array = []
-var _loops := {}  # "a_b_platz" -> {track, ends, own}
-var _spots := {}
-var _drawn := {}  # gezeichnete Linien: "a_b" -> Punkte
+var _drawn := {}  # Linien ohne Rücksicht auf Schiffe: "a_b" -> Punkte
+## Seewege in der Reihenfolge, in der sie gelegt wurden: [Spieler, Insel, Ecke daheim, Ecke drüben] ->
+## {ends: beide Liegeplätze, pts, tracks: [heim, hinaus], seen: bekannte Hindernisse}
+var _laid := {}
 
 
 func setup(board) -> void:
@@ -63,13 +68,12 @@ func setup(board) -> void:
 	_size = Vector2i((box.size / STEP).ceil())
 
 
-## Stege (Ecken mit Hafen) und Handelshafen (nur wenn aufgedeckt); nur Wege, denen ein Steg im Weg steht, werden neu gesucht.
+## Stege (Ecken mit Hafen) und Handelshafen (nur wenn aufgedeckt).
 func set_piers(harbors: Array, port_seen: bool) -> void:
 	var key := pier_key(harbors, port_seen)
 	if key == _key:
 		return
 	_key = key
-	var old := _piers
 	_piers = blocks.duplicate()
 	for vi in harbors:
 		_piers.append([_board.vertices[vi].pos + sea_dir(vi) * PIER_MID, PIER_R, vi])
@@ -77,12 +81,7 @@ func set_piers(harbors: Array, port_seen: bool) -> void:
 		var tp: Dictionary = _board.trade_port
 		var mid: Vector2 = (_board.vertices[tp.vertices[0]].pos + _board.vertices[tp.vertices[1]].pos) * 0.5
 		_piers.append([mid + (_board.hexes[tp.sea_hex].pos - mid).normalized() * 0.6, 0.75, -1])
-	_spots.clear()
 	_drawn.clear()
-	for k: String in _loops.keys():
-		var l: Dictionary = _loops[k]
-		if _hits_pier(l.track.pts, l.own, _piers.filter(func(p): return not old.has(p))):
-			_loops.erase(k)
 	_grid = AStarGrid2D.new()
 	_grid.region = Rect2i(Vector2i.ZERO, _size)
 	_grid.cell_size = Vector2.ONE * STEP
@@ -120,23 +119,9 @@ func learn(key: String, found: Dictionary) -> void:
 		_drawn.merge(found)
 
 
-## Ecken mit Steg.
-func ports() -> Array:
-	return _piers.map(func(p): return p[2]).filter(func(v): return v >= 0)
-
-
 func _crowd(pier: Array) -> void:
 	for c in _cells(pier[0], pier[1] + 0.6):
 		_room[c.y * _size.x + c.x] = minf(_room[c.y * _size.x + c.x], _at(c).distance_to(pier[0]) - pier[1] - LANE_W)
-
-
-func _hits_pier(pts: PackedVector2Array, own: Array, piers: Array) -> bool:
-	for pier in piers:
-		if not own.has(pier[2]):
-			for p in pts:
-				if p.distance_to(pier[0]) < pier[1]:
-					return true
-	return false
 
 
 func _cells(p: Vector2, r: float) -> Array[Vector2i]:
@@ -238,162 +223,266 @@ func _centre(p: Vector2) -> Vector2:
 	return p
 
 
-## Genug Wasser für ein Schiff, auch neben den Stegen?
-func clear_of(p: Vector2) -> bool:
-	return land_dist(p) >= LANE - 0.02 and not _piers.any(func(k): return p.distance_to(k[0]) < k[1] - 0.02)
-
-
-## Liegeplatz längsseits vor dem Kopf des Stegs an Ecke vi (Mitte des Schiffs, Rumpf quer zum Steg).
+## Liegeplatz vor dem Kopf des Stegs an Ecke vi (Mitte des Schiffs).
 func berth(vi: int, out := BERTH) -> Vector2:
 	return _board.vertices[vi].pos + sea_dir(vi) * out
 
 
-## Plätze für n freie Schiffe nahe dem Liegeplatz an Ecke vi: nebeneinander auf dem Wasser und neben den Fahrspuren.
-func spots(vi: int, n: int, tracks: Array = []) -> Array[Vector2]:
-	var key := "%d_%d_%s" % [vi, n, tracks.map(func(t): return t.get_instance_id())]
-	if not _spots.has(key):
-		var at := berth(vi)
-		var out := sea_dir(vi)
-		var along := Vector2(-out.y, out.x) * 0.5
-		# Vor dem Steg bleibt Platz, auch für den breiteren Händler.
-		var taken: Array[Vector2] = [at, at + out * 0.6, at + along + out * 0.2, at - along + out * 0.2,
-			at + along + out * 0.7, at - along + out * 0.7]
-		var lane: Array[Vector2] = []
-		for t in tracks:
-			for i in range(0, t.pts.size(), 4):
-				if t.pts[i].distance_to(at) < 3.5:
-					lane.append(t.pts[i])
-		for i in n:
-			taken.append(_nearest(at, taken, lane))
-		_spots[key] = taken.slice(6)
-	return _spots[key]
-
-
-func _nearest(want: Vector2, taken: Array, lane: Array) -> Vector2:
+## Freier Platz auf dem Wasser möglichst nahe am Steg an Ecke vi, weg von den Plätzen taken und den Linien lines. Ist der
+## Platz genau vor dem Steg (Abstand out zur Ecke) frei, dann dort.
+func place(vi: int, taken: Array, lines: Array = [], out := BERTH, apart := APART) -> Vector2:
+	var want := berth(vi, out)
+	var crossed := func(p: Vector2) -> bool: return lines.any(func(l): return p.distance_to(l[_closest(l, p)]) < PASS + 0.05)
+	if fits(want, vi) and land_dist(want) >= 1.45 and taken.all(func(t): return want.distance_to(t) > apart) and not crossed.call(want):
+		return want
 	var best := want
 	var best_d := INF
-	for c in _cells(want, 3.0):
-		var p := _at(c)
-		# Auf einer Fahrspur nur, wenn es sonst keinen Platz gibt.
-		var d := p.distance_to(want)
-		if d < best_d and _free(p, 1.62) and taken.all(func(t): return p.distance_to(t) > 0.65):
-			if lane.any(func(t): return p.distance_to(t) < 0.55):
-				d += 10.0
-			if d < best_d:
-				best = p
-				best_d = d
+	for keep: float in [1.7, 1.45]:
+		for c in _cells(want, 3.0):
+			var p := _at(c)
+			# Nebeneinander am Ufer, nicht hintereinander: So kommt jedes frei aufs Meer.
+			var d := p.distance_to(want) + 1.5 * maxf(0.0, land_dist(p) - keep)
+			if d < best_d and _free(p, keep) and taken.all(func(t): return p.distance_to(t) > apart):
+				# Auf einer Linie nur, wenn es sonst keinen Platz gibt.
+				if crossed.call(p):
+					d += 10.0
+				if d < best_d:
+					best = p
+					best_d = d
+		if best_d < INF:
+			break
 	return best
 
 
-## Rundfahrt zwischen den Häfen an Ecke a (docks[0]) und b; null, wenn es keinen Weg übers Wasser gibt.
-func loop(a: int, b: int) -> Track:
-	var key := "%d_%d" % [a, b]
-	if _loops.has(key):
-		return _loops[key].track
-	# Die eigenen Stege zählen immer als Hindernis, auch wenn dort noch keiner steht.
+## Steht dem Liegeplatz p an Ecke vi kein fremder Steg im Weg?
+func fits(p: Vector2, vi: int) -> bool:
+	return _piers.all(func(k): return k[2] == vi or p.distance_to(k[0]) >= k[1] + 0.2)
+
+
+## Plätze für n freie Schiffe nahe dem Steg an Ecke vi, neben allen Linien.
+func spots(vi: int, n: int, taken: Array = [], lines: Array = []) -> Array[Vector2]:
+	var at := berth(vi)
+	var out := sea_dir(vi)
+	var along := Vector2(-out.y, out.x) * 0.5
+	# Vor dem Steg bleibt Platz, auch für den breiteren Händler.
+	var full: Array = taken + [at, at + out * 0.6, at + along + out * 0.2, at - along + out * 0.2,
+		at + along + out * 0.7, at - along + out * 0.7]
+	var mine: Array[Vector2] = []
+	for i in n:
+		mine.append(place(vi, full, lines))
+		full.append(mine[-1])
+	return mine
+
+
+## Legt die Seewege routes ([Spieler, Insel, Ecke daheim, Ecke drüben]): jedem an beiden Enden ein eigener Liegeplatz und
+## dazwischen eine Linie, die alle anderen Liegeplätze umfährt. Was schon lag und frei ist, bleibt genau so.
+## guests = Liegeplätze der Händler.
+func lay(routes: Array, guests: Array = []) -> Dictionary:
+	var old := _laid
+	_laid = {}
+	for r in old.keys() + routes:
+		if routes.has(r) and not _laid.has(r):
+			_laid[r] = old.get(r, {"ends": [], "pts": PackedVector2Array(), "tracks": [] as Array[Track], "seen": null})
+	var taken: Array = guests.duplicate()
+	for r in _laid:
+		var way: Dictionary = _laid[r]
+		if not way.ends.is_empty() and not (fits(way.ends[0], r[2]) and fits(way.ends[1], r[3])):
+			way.ends = []
+			way.seen = null
+		taken.append_array(way.ends)
+	# Reihum: Neue Plätze meiden die Linien von vorher, neue Linien die Plätze. Kam doch noch einer in den Weg, liegt die
+	# Linie im zweiten Durchgang neu.
+	for pass_no in 2:
+		var fresh := {}  # Häfen mit einer neuen Linie: Was danach in sie mündet, muss mit.
+		for r in _laid:
+			var way: Dictionary = _laid[r]
+			if way.ends.is_empty():
+				var lines: Array = _laid.values().map(func(w): return w.pts).filter(func(l): return not l.is_empty())
+				for vi: int in [r[2], r[3]]:
+					way.ends.append(place(vi, taken, lines))
+					taken.append(way.ends[-1])
+			var home := Vector2i(r[0], r[2])
+			var ships: Array = taken.filter(func(t): return not way.ends.has(t))
+			if way.seen == null or fresh.has(home) or _crossed(way.pts, way.seen, ships):
+				fresh[home] = true
+				_draw(r, way, ships)
+	return _laid
+
+
+## Zieht die Linie des Seewegs r neu, um die Schiffe ships herum.
+func _draw(r: Array, way: Dictionary, ships: Array) -> void:
+	way.seen = _piers + ships
+	var trunks: Array = []
+	for o in _laid:
+		if o == r:
+			break
+		if o[0] == r[0] and o[2] == r[2] and not _laid[o].pts.is_empty():
+			trunks.append(_laid[o].pts)
+	way.pts = _around(ships, PASS, func(): return _join(trunks, _line(way.ends[0], way.ends[1], r[2], r[3])))
+	if way.pts.is_empty():
+		way.pts = _line(way.ends[0], way.ends[1], r[2], r[3])
+	way.tracks = [] as Array[Track]
+	if not way.pts.is_empty():
+		var back: PackedVector2Array = way.pts.duplicate()
+		back.reverse()
+		for pts: PackedVector2Array in [back, way.pts]:
+			way.tracks.append(Track.new(_even(pts, Track.STEP), CRUISE, SPIN, BRAKE * 0.6))
+
+
+## Liegt der Linie ein Steg oder Schiff im Weg, das sie noch nicht kannte?
+func _crossed(pts: PackedVector2Array, seen: Array, ships: Array) -> bool:
+	for k in _piers + ships:
+		if not seen.has(k):
+			var at: Vector2 = k if k is Vector2 else k[0]
+			var wide: float = PASS if k is Vector2 else k[1]
+			for p in pts:
+				if p.distance_to(at) < wide - 0.02:
+					return true
+	return false
+
+
+## Führt job aus, während um jedes Schiff in ships ein Kreis gesperrt ist.
+func _around(ships: Array, wide: float, job: Callable) -> Variant:
 	var known := _piers
-	# Um fremde Stege einen größeren Bogen, damit dort ein Schiff liegen kann.
-	_piers = known.map(func(p): return p if p[2] == a or p[2] == b or p[2] < 0 else [p[0], p[1] + 0.33, p[2]])
-	for vi in [a, b]:
-		if not known.any(func(p): return p[2] == vi):
-			_piers.append([berth(vi, PIER_MID), PIER_R, vi])
-			_crowd(_piers[-1])
-	var mid := _middle(berth(a, BERTH + 0.4), berth(b, BERTH + 0.4))
-	if mid.is_empty():
-		_piers = known
-		return null
-	var back := mid.duplicate()
-	back.reverse()
-	# Am Hafen b: herein, längsseits vorbei, hinaus; dann auf der anderen Seite zurück und am Hafen a genauso.
-	var eb := _harbour(mid, b)
-	var ea := _harbour(back, a)
-	var raw := _lane(mid, int(ea.off), mid.size() - 1 - int(eb.cut))
-	raw.append_array(eb.line)
-	raw.append_array(_lane(back, int(eb.off), mid.size() - 1 - int(ea.cut)))
-	raw.append_array(ea.line)
-	var track := Track.new(_smooth(raw, [berth(a), berth(b)]), true, CRUISE, SPIN, BRAKE * 0.6)
+	var room := _room.duplicate()
+	_piers = known.duplicate()
+	var shut: Array[Vector2i] = []
+	for b: Vector2 in ships:
+		_piers.append([b, wide, -2])
+		_crowd(_piers[-1])
+		for c in _cells(b, wide + 0.02):
+			if not _grid.is_point_solid(c):
+				_grid.set_point_solid(c)
+				shut.append(c)
+	var out = job.call()
+	for c in shut:
+		_grid.set_point_solid(c, false)
 	_piers = known
-	_moor(track, [a, b])
-	_loops[key] = {"track": track, "own": [a, b]}
-	return track
-
-
-## Steht der Rundfahrt ein fremder Steg im Weg?
-func blocked(t: Track) -> bool:
-	return _hits_pier(t.pts, t.ports, _piers)
-
-
-## Derselbe Seeweg mit leicht veränderter Linie.
-func remake(t: Track, line: PackedVector2Array) -> Track:
-	var track := Track.new(_even(line, Track.STEP, true), true, CRUISE, SPIN, BRAKE * 0.6)
-	_moor(track, t.ports)
-	return track
-
-
-func _moor(track: Track, ports: Array) -> void:
-	for vi: int in ports:
-		# Angelegt wird dort, wo die Spur dem Liegeplatz am nächsten kommt.
-		var best := 0
-		var pier := berth(vi)
-		for i in track.pts.size():
-			if track.pts[i].distance_squared_to(pier) < track.pts[best].distance_squared_to(pier):
-				best = i
-		track.docks.append(best * Track.STEP)
-		track.ports.append(vi)
-
-
-## Fahrspur rechts neben der Mittellinie von Punkt i bis k.
-func _lane(mid: PackedVector2Array, i: int, k: int) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for j in range(i, k + 1):
-		out.append(mid[j] + _right(mid, j) * LANE_W)
+	_room = room
 	return out
 
 
-static func _right(mid: PackedVector2Array, j: int) -> Vector2:
-	var t := (mid[mini(j + 1, mid.size() - 1)] - mid[maxi(j - 1, 0)]).normalized()
-	return Vector2(-t.y, t.x)
+## Linie zwischen den Liegeplätzen an zwei Ecken, ohne Rücksicht auf Schiffe (Seekarte), Punkte alle 0,1. Leer ohne Weg.
+func line(a: int, b: int) -> PackedVector2Array:
+	var key := "%d_%d" % [a, b]
+	if not _drawn.has(key):
+		_drawn[key] = _line(berth(a), berth(b), a, b)
+	return _drawn[key]
 
 
-## Manöver am Hafen vi, wenn man auf der Mittellinie mid ankommt: von der rechten Spur herein, längsseits an den
-## Liegeplatz und auf der Gegenspur hinaus, jeweils mit dem größten Bogen, den der Platz hergibt.
-## cut und off = so viele Punkte vor dem Ende verlässt man die Mittellinie und kehrt auf sie zurück.
-func _harbour(mid: PackedVector2Array, vi: int) -> Dictionary:
-	var at := berth(vi)
-	var out := sea_dir(vi)
-	var along := Vector2(-out.y, out.x)
-	var best := {}
-	var best_cost := INF
-	var n := mid.size() - 1
-	for t: Vector2 in [along, -along]:
-		var come := {"cost": INF}
-		var go := {"cost": INF}
-		for r: float in [0.6, 0.5, 0.4, 0.3, 0.22, 0.15]:
-			# Enge Bögen kosten Zeit; ein kleiner Umweg ist besser.
-			var slow := (0.6 - r) * 8.0
-			if slow >= come.cost and slow >= go.cost:
+## Der kürzeste ruhige Bogen übers Wasser vom Liegeplatz p an Ecke a zum Liegeplatz q an Ecke b.
+func _line(p: Vector2, q: Vector2, a: int, b: int) -> PackedVector2Array:
+	var known := _piers
+	# Die eigenen Stege zählen immer als Hindernis, auch wenn dort noch keiner steht.
+	_piers = known.duplicate()
+	for vi in [a, b]:
+		if not known.any(func(k): return k[2] == vi):
+			_piers.append([berth(vi, PIER_MID), PIER_R, vi])
+			_crowd(_piers[-1])
+	var pts := _middle(p, q)
+	if not pts.is_empty():
+		# Erst grob, dann fein: das spart den größten Teil der Rechenzeit.
+		pts = _calm(pts, 1, 1 << 30, 150, 0, 2)
+		pts = _calm(_even(pts, 0.1), 1, 1 << 30, 10, 24)
+	_piers = known
+	return pts
+
+
+## Kommt die Linie own einer früheren aus demselben Hafen (trunks) nahe, läuft sie bis dort auf deren Bahn: Sie schert
+## kurz nach dem Steg ein und später sanft wieder aus.
+func _join(trunks: Array, own: PackedVector2Array) -> PackedVector2Array:
+	var best := own
+	var best_at := 0
+	for trunk: PackedVector2Array in trunks:
+		# Letzte Stelle (von zu Hause aus), an der die eigene Linie der früheren nahe ist.
+		for i in range(own.size() - 1, best_at, -1):
+			var j := _closest(trunk, own[i])
+			if own[i].distance_to(trunk[j]) < JOIN:
+				var from := mini(i + 5, own.size() - 1)
+				var to := j - 9
+				for lead: int in [LEAD, LEAD + 12]:
+					if to > lead + 10 and to + own.size() - from < own.size() * 1.25:
+						var way := own.slice(0, 1)
+						_bridge(way, trunk[lead])
+						var on := way.size()
+						way.append_array(trunk.slice(lead, to + 1))
+						var off := way.size()
+						_bridge(way, own[from])
+						var end := way.size()
+						way.append_array(own.slice(from))
+						way = _calm(way, 1, on + 4, 60, 30)
+						way = _calm(way, off - 5, end + 14, 60, 30)
+						# Liegt ein Schiff oder Steg dazwischen, bleibt sie lieber für sich.
+						if _clean(way):
+							best = way
+							best_at = i
+							break
 				break
-			for wish in [3, 6, 9, 12, 16]:
-				var cut := mini(wish, n * 2 / 5)
-				var m := mid[n - cut]
-				var right := _right(mid, n - cut)
-				var fwd := Vector2(right.y, -right.x)
-				var way := _curve(m + right * LANE_W, fwd, at - t * 0.3, t, r)
-				way.cost += slow - cut * 0.2
-				if way.cost < come.cost:
-					come = way
-					come.cut = cut
-				way = _curve(at + t * 0.36, t, m - right * LANE_W, -fwd, r)
-				way.cost += slow - cut * 0.2
-				if way.cost < go.cost:
-					go = way
-					go.cut = cut
-		# Mit dem Steg an Steuerbord kreuzen sich Ein- und Ausfahrt nicht.
-		var cost: float = come.cost + go.cost + (0.0 if t == along else 1.5)
-		if cost < best_cost:
-			best_cost = cost
-			best = {"cut": come.cut, "off": go.cut, "line": come.line + PackedVector2Array([at - t * 0.3, at - t * 0.2, at - t * 0.1, at, at + t * 0.1, at + t * 0.2, at + t * 0.3]) + go.line}
 	return best
+
+
+## Hält die ganze Linie Abstand zu Land, Stegen und Schiffen, und ist sie ohne Knick?
+func _clean(pts: PackedVector2Array) -> bool:
+	for i in range(2, pts.size() - 2):
+		if absf((pts[i] - pts[i - 2]).angle_to(pts[i + 2] - pts[i])) > 0.7:
+			return false
+	return Array(pts).all(func(p): return _open(p) or (land_dist(p) >= LANE - 0.05 and _piers.all(func(k): return p.distance_to(k[0]) >= k[1] - 0.05)))
+
+
+## Verlängert die Linie gerade bis kurz vor to.
+static func _bridge(way: PackedVector2Array, to: Vector2) -> void:
+	var from := way[-1]
+	var gap := maxi(1, ceili(from.distance_to(to) / 0.1))
+	for k in range(1, gap):
+		way.append(from.lerp(to, float(k) / gap))
+
+
+## Je Punkt von pts der nächste Punkt einer der Linien before und deren Querrichtung; INF = keine in der Nähe.
+func beside(pts: PackedVector2Array, before: Array) -> Array[PackedVector2Array]:
+	var at := PackedVector2Array()
+	var across := PackedVector2Array()
+	for p in pts:
+		var other := Vector2.INF
+		var side := Vector2.ZERO
+		for other_line: PackedVector2Array in before:
+			if other_line.size() < 2:
+				continue
+			var j := _closest(other_line, p)
+			if p.distance_to(other_line[j]) < minf(1.0, p.distance_to(other)):
+				other = other_line[j]
+				side = (other_line[mini(j + 1, other_line.size() - 1)] - other_line[maxi(j - 1, 0)]).normalized().orthogonal()
+		at.append(other)
+		across.append(side)
+	return [at, across]
+
+
+func _closest(pts: PackedVector2Array, p: Vector2) -> int:
+	var best := 0
+	for i in pts.size():
+		if pts[i].distance_squared_to(p) < pts[best].distance_squared_to(p):
+			best = i
+	return best
+
+
+## Glättet die Punkte first bis last einer offenen Linie; sie bleibt dabei auf dem Wasser.
+func _calm(pts: PackedVector2Array, first: int, last: int, passes: int, after: int, wide := 5) -> PackedVector2Array:
+	var n := pts.size() - 1
+	first = maxi(1, first)
+	last = mini(last, n - 1)
+	for pass_no in passes:
+		for reach in [wide, 1]:
+			for i in range(first, last + 1):
+				var r := mini(reach, mini(i, n - i))
+				pts[i] = pts[i].lerp((pts[i - r] + pts[i + r]) * 0.5, 0.6)
+				if pass_no % 4 == 0 or pass_no == passes - 1:
+					pts[i] = _push(pts[i], LANE + 0.08, 0.12)
+	# Nachgezogen mit weniger Abstand zum Ufer: Aus den Ecken entlang der Küste werden weite Bögen.
+	for pass_no in after:
+		for i in range(first, last + 1):
+			pts[i] = pts[i].lerp((pts[i - 1] + pts[i + 1]) * 0.5, 0.6)
+			if pass_no < after - 4:
+				pts[i] = _push(pts[i], LANE)
+	return pts
 
 
 ## Kürzeste Bahn aus Bogen, Gerade, Bogen (Halbmesser r) von p in Richtung d nach q in Richtung e (Dubins).
@@ -452,119 +541,6 @@ func _curve(p: Vector2, d: Vector2, q: Vector2, e: Vector2, r: float) -> Diction
 	return best
 
 
-## Wegpunkte vom Hafen an Ecke a zu dem an Ecke b (Hinweg der Rundfahrt, vom einen Liegeplatz zum anderen), z. B. für
-## eine Seekarte. lane wählt nur Hin- (0) oder Rückweg (1) und darf fehlen. Leere Kurve ohne Weg.
-func route(a: int, b: int, lane := 0) -> Curve2D:
-	var curve := Curve2D.new()
-	curve.bake_interval = 0.1
-	var track := loop(a, b)
-	if track != null:
-		var from := track.docks[lane % 2]
-		var long := fposmod(track.docks[(lane + 1) % 2] - from, track.length)
-		var n := ceili(long / 0.1)
-		for i in n + 1:
-			curve.add_point(track.at(from + long * i / n))
-	return curve
-
-
-## Linie eines Seewegs fürs Auge, vom Kopf des Stegs an Ecke a zu dem an Ecke b, Punkte alle 0,1: der kürzeste ruhige
-## Bogen übers Wasser, ohne die Manöver der Schiffe vor den Häfen. Leer ohne Weg.
-func line(a: int, b: int) -> PackedVector2Array:
-	var key := "%d_%d" % [a, b]
-	if not _drawn.has(key):
-		var known := _piers
-		# Die eigenen Stege hält die Linie nur knapp frei, denn sie endet an ihrem Kopf.
-		_piers = known.filter(func(p): return p[2] != a and p[2] != b)
-		for vi in [a, b]:
-			_piers.append([berth(vi, 0.45), 0.45, vi])
-		var pts := _middle(berth(a, BERTH + 0.3), berth(b, BERTH + 0.3))
-		if not pts.is_empty():
-			pts.insert(0, berth(a, HEAD))
-			pts.append(berth(b, HEAD))
-			# Erst grob, dann fein: das spart den größten Teil der Rechenzeit.
-			pts = _calm(_even(pts, 0.2, false), 1, 1 << 30, 150, 0, 2)
-			pts = _calm(_even(pts, 0.1, false), 1, 1 << 30, 10, 24)
-		_piers = known
-		_drawn[key] = pts
-	return _drawn[key]
-
-
-## Linien aus dem Hafen an Ecke a zu mehreren Zielen. Wo sich zwei nahe kommen, laufen sie ab dort auf derselben Bahn nach
-## Hause: Jede spätere mündet sanft in eine frühere.
-func lines(a: int, goals: Array) -> Array[PackedVector2Array]:
-	var out: Array[PackedVector2Array] = []
-	for b: int in goals:
-		var own := line(a, b)
-		var best := own
-		var best_at := 0
-		for trunk in out:
-			# Letzte Stelle (von zu Hause aus), an der die eigene Linie der früheren nahe ist.
-			for i in range(own.size() - 1, best_at, -1):
-				var j := _closest(trunk, own[i])
-				if own[i].distance_to(trunk[j]) < JOIN:
-					var from := mini(i + 5, own.size() - 1)
-					var to := maxi(0, j - 9)
-					if to > 4 and to + own.size() - from < own.size() * 1.25:
-						var way := trunk.slice(0, to + 1)
-						var gap := maxi(1, ceili(trunk[to].distance_to(own[from]) / 0.1))
-						for k in range(1, gap):
-							way.append(trunk[to].lerp(own[from], float(k) / gap))
-						way.append_array(own.slice(from))
-						best = _calm(way, to - 4, to + gap + 14, 60, 30)
-						best_at = i
-					break
-		out.append(best)
-	return out
-
-
-## Je Punkt von pts der nächste Punkt einer der Linien before und deren Querrichtung; INF = keine in der Nähe.
-func beside(pts: PackedVector2Array, before: Array) -> Array[PackedVector2Array]:
-	var at := PackedVector2Array()
-	var across := PackedVector2Array()
-	for p in pts:
-		var other := Vector2.INF
-		var side := Vector2.ZERO
-		for other_line: PackedVector2Array in before:
-			if other_line.size() < 2:
-				continue
-			var j := _closest(other_line, p)
-			if p.distance_to(other_line[j]) < minf(1.0, p.distance_to(other)):
-				other = other_line[j]
-				side = (other_line[mini(j + 1, other_line.size() - 1)] - other_line[maxi(j - 1, 0)]).normalized().orthogonal()
-		at.append(other)
-		across.append(side)
-	return [at, across]
-
-
-func _closest(pts: PackedVector2Array, p: Vector2) -> int:
-	var best := 0
-	for i in pts.size():
-		if pts[i].distance_squared_to(p) < pts[best].distance_squared_to(p):
-			best = i
-	return best
-
-
-## Glättet die Punkte first bis last einer offenen Linie; sie bleibt dabei auf dem Wasser.
-func _calm(pts: PackedVector2Array, first: int, last: int, passes: int, after: int, wide := 5) -> PackedVector2Array:
-	var n := pts.size() - 1
-	first = maxi(1, first)
-	last = mini(last, n - 1)
-	for pass_no in passes:
-		for reach in [wide, 1]:
-			for i in range(first, last + 1):
-				var r := mini(reach, mini(i, n - i))
-				pts[i] = pts[i].lerp((pts[i - r] + pts[i + r]) * 0.5, 0.6)
-				if pass_no % 4 == 0 or pass_no == passes - 1:
-					pts[i] = _push(pts[i], LANE + 0.08, 0.12)
-	# Nachgezogen mit weniger Abstand zum Ufer: Aus den Ecken entlang der Küste werden weite Bögen.
-	for pass_no in after:
-		for i in range(first, last + 1):
-			pts[i] = pts[i].lerp((pts[i - 1] + pts[i + 1]) * 0.5, 0.6)
-			if pass_no < after - 4:
-				pts[i] = _push(pts[i], LANE - 0.1, -0.1)
-	return pts
-
-
 ## Einfache Fahrt von p nach q; heading = Fahrtrichtung am Anfang (Null = liegt still); haste = schneller als üblich. null ohne Weg.
 ## Mit along kommt es in dieser Richtung an (längsseits).
 func ride(p: Vector2, heading: Vector2, q: Vector2, along := Vector2.ZERO, haste := 1.0) -> Track:
@@ -586,7 +562,7 @@ func ride(p: Vector2, heading: Vector2, q: Vector2, along := Vector2.ZERO, haste
 		lead.append_array(tail.slice(1))
 	else:
 		lead.append_array(bend)
-	return Track.new(_smooth(lead, [q] if along != Vector2.ZERO else [], false), false, CRUISE * haste, SPIN * minf(haste, 3.0), BRAKE * 0.6 * haste * haste)
+	return Track.new(_smooth(lead, [q] if along != Vector2.ZERO else []), CRUISE * haste, SPIN * minf(haste, 3.0), BRAKE * 0.6 * haste * haste)
 
 
 ## Mittellinie mid, die am Ende im weitesten möglichen Bogen in Richtung along nach q einschwenkt; leer, wenn es nicht geht.
@@ -612,44 +588,38 @@ func _swing_in(mid: PackedVector2Array, q: Vector2, along: Vector2) -> PackedVec
 	return out
 
 
-## Vom Liegeplatz p (Bug in Richtung heading) im weiten Bogen dist weit aufs Meer hinaus, ungefähr in Richtung out.
-func leave(p: Vector2, heading: Vector2, out: Vector2, dist: float, haste := 1.0) -> Track:
+## Vom Liegeplatz p (Bug in Richtung heading) im weiten Bogen dist weit aufs Meer hinaus, ungefähr in Richtung out und um
+## die Schiffe ships herum; null, wenn kein Platz ist.
+func leave(p: Vector2, heading: Vector2, out: Vector2, dist: float, ships: PackedVector2Array, haste := 1.0) -> Track:
 	var best := {"cost": 90.0}
-	for turn: float in [0.0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3]:
-		var dir := out.rotated(turn)
-		var way := _curve(p, heading, p + dir * dist, dir, 0.45)
-		if way.cost < best.cost:
-			best = way
+	_around(ships, 0.5, func(): best.merge(_way_out(p, heading, out, dist), true))
 	if not best.has("line"):
 		return null
-	return Track.new(_smooth(best.line, [p], false), false, CRUISE * haste, SPIN * minf(haste, 3.0), BRAKE * 0.6 * haste * haste)
+	return Track.new(_smooth(best.line, [p]), CRUISE * haste, SPIN * minf(haste, 3.0), BRAKE * 0.6 * haste * haste)
 
 
-## Umweg von p nach q (dort in Richtung along) um stehende Schiffe herum; null, wenn kein Platz ist.
+func _way_out(p: Vector2, heading: Vector2, out: Vector2, dist: float) -> Dictionary:
+	var best := {"cost": 90.0}
+	# Ist es eng, dreht es sich erst auf der Stelle (r = 0).
+	for r: float in [0.45, 0.25, 0.0]:
+		for turn: float in [0.0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8]:
+			var dir := out.rotated(turn)
+			var way := _curve(p, heading if r > 0.0 else dir, p + dir * dist, dir, maxf(r, 0.25))
+			if way.cost < best.cost:
+				best = way
+		if best.has("line"):
+			break
+	return best
+
+
+## Umweg von p nach q (dort in Richtung along) um stehende Schiffe herum, möglichst mit viel Abstand; null, wenn kein
+## Platz ist.
 func detour(p: Vector2, q: Vector2, along: Vector2, ships: PackedVector2Array, haste := 1.0) -> Track:
-	var known := _piers
-	var room := _room.duplicate()
-	_piers = known.duplicate()
-	var shut: Array[Vector2i] = []
-	var wide := 0.4 if haste == 1.0 else 0.6
-	for b in ships:
-		_piers.append([b, wide, -2])
-		_crowd(_piers[-1])
-		for c in _cells(b, wide + 0.02):
-			if not _grid.is_point_solid(c):
-				_grid.set_point_solid(c)
-				shut.append(c)
-	var track := ride(p, Vector2.ZERO, q, along, haste)
-	for c in shut:
-		_grid.set_point_solid(c, false)
-	_piers = known
-	_room = room
-	if track != null:
-		for x in track.pts:
-			for b in ships:
-				if x.distance_to(b) < wide - 0.1 and x.distance_to(p) > 0.15:
-					return null
-	return track
+	for wide: float in [0.6, 0.46]:
+		var track: Track = _around(ships, wide, func(): return ride(p, Vector2.ZERO, q, along, haste))
+		if track != null and not Array(track.pts).any(func(x): return x.distance_to(p) > 0.15 and Array(ships).any(func(b): return x.distance_to(b) < wide - 0.1)):
+			return track
+	return null
 
 
 ## Geglättete Mittellinie von p nach q, Punkte alle 0,2; leer ohne Weg.
@@ -659,7 +629,7 @@ func _middle(p: Vector2, q: Vector2) -> PackedVector2Array:
 		return raw
 	raw.insert(0, p)
 	raw.append(q)
-	var pts := _even(raw, 0.2, false)
+	var pts := _even(raw, 0.2)
 	var n := pts.size() - 1
 	for pass_no in 20:
 		for reach in [4, 1]:
@@ -669,11 +639,8 @@ func _middle(p: Vector2, q: Vector2) -> PackedVector2Array:
 	return pts
 
 
-## Gleichmäßig unterteilte Linie mit höchstens gap Abstand (bei Ringen ohne doppelten Anfangspunkt).
-func _even(raw: PackedVector2Array, gap: float, ring: bool) -> PackedVector2Array:
-	var line := raw.duplicate()
-	if ring:
-		line.append(raw[0])
+## Gleichmäßig unterteilte Linie mit ungefähr gap Abstand.
+func _even(line: PackedVector2Array, gap: float) -> PackedVector2Array:
 	var total := 0.0
 	for i in line.size() - 1:
 		total += line[i].distance_to(line[i + 1])
@@ -681,7 +648,7 @@ func _even(raw: PackedVector2Array, gap: float, ring: bool) -> PackedVector2Arra
 	var out := PackedVector2Array([line[0]])
 	var seg := 0
 	var done := 0.0
-	for i in range(1, n if ring else n + 1):
+	for i in range(1, n + 1):
 		var want := total * i / n
 		while seg < line.size() - 2 and done + line[seg].distance_to(line[seg + 1]) < want:
 			done += line[seg].distance_to(line[seg + 1])
@@ -691,8 +658,8 @@ func _even(raw: PackedVector2Array, gap: float, ring: bool) -> PackedVector2Arra
 
 
 ## Rundet eine rohe Spur zu weichen Bögen. Kein Punkt wandert ans Land; an den Liegeplätzen bleibt sie fast, wie sie ist.
-func _smooth(raw: PackedVector2Array, docks: Array, ring := true) -> PackedVector2Array:
-	var pts := _even(raw, 0.1, ring)
+func _smooth(raw: PackedVector2Array, docks: Array) -> PackedVector2Array:
+	var pts := _even(raw, 0.1)
 	var n := pts.size()
 	var from := pts.duplicate()
 	var give := PackedFloat32Array()
@@ -703,22 +670,19 @@ func _smooth(raw: PackedVector2Array, docks: Array, ring := true) -> PackedVecto
 		give.append(0.015 + 0.25 * smoothstep(0.35, 0.8, d))
 	for pass_no in 14:
 		for reach in [3, 1]:
-			for i in n:
-				if not ring and (i == 0 or i == n - 1):
-					continue
-				var r: int = reach if ring else mini(reach, mini(i, n - 1 - i))
-				var p := pts[i].lerp((pts[posmod(i - r, n)] + pts[(i + r) % n]) * 0.5, 0.5)
+			for i in range(1, n - 1):
+				var r := mini(reach, mini(i, n - 1 - i))
+				var p := pts[i].lerp((pts[i - r] + pts[i + r]) * 0.5, 0.5)
 				if pass_no < 11 or give[i] < 0.2:
 					p = from[i] + (p - from[i]).limit_length(give[i])
 				pts[i] = _push(p, LANE)
 	# Fein unterteilen; die letzten Knicke zwischen den Punkten verschwinden.
-	pts = _even(pts, Track.STEP, ring)
+	pts = _even(pts, Track.STEP)
 	n = pts.size()
 	for pass_no in 3:
 		var src := pts.duplicate()
-		for i in n:
-			if ring or (i > 1 and i < n - 2):
-				pts[i] = (src[posmod(i - 2, n)] + src[posmod(i - 1, n)] * 2.0 + src[i] * 2.0 + src[(i + 1) % n] * 2.0 + src[(i + 2) % n]) / 8.0
+		for i in range(2, n - 2):
+			pts[i] = (src[i - 2] + src[i - 1] * 2.0 + src[i] * 2.0 + src[i + 1] * 2.0 + src[i + 2]) / 8.0
 	return pts
 
 

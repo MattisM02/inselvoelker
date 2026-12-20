@@ -124,7 +124,7 @@ func _show_stock(p: int) -> void:
 
 func _ship(p: int, island: int) -> AFleet.Ship:
 	for ship: AFleet.Ship in s.extras.fleet.ships:
-		if ship.player == p and ship.island == island and ship.nth == 0:
+		if ship.player == p and ship.island == island:
 			return ship
 	return null
 
