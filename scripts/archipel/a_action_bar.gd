@@ -113,7 +113,7 @@ func _note_affordable(who: int) -> void:
 	for it in items:
 		if PictureTile.has_cost(it):
 			now[it.id] = PictureTile.cost_marks(it).all(func(m): return int(m.missing) == 0)
-			if now[it.id] and bool(it.get("enabled", true)) and not bool(_could.get(who, now).get(it.id, true)):
+			if now[it.id] and str(it.get("reason", "")) == "" and bool(it.get("enabled", true)) and not bool(_could.get(who, now).get(it.id, true)):
 				_flash[it.id] = 1.0
 	_could[who] = now
 	if not _flash.is_empty():
