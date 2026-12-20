@@ -265,6 +265,11 @@ func _step_summary(delta: float) -> void:
 	_summary.scale = Vector2.ONE * k
 	var at := Vector2(left + (v.x - left) * 0.5, v.y * 0.48) - sz * k * 0.5
 	_summary.position = at.clamp(Vector2(12, 12), (v - sz * k - Vector2(12, 12)).max(Vector2(12, 12))).round()
+	# Nicht halb über der Zieltafel: Passt die Tafel darunter, rückt sie unter deren Unterkante.
+	if goal.visible and Rect2(_summary.position, sz * k).intersects(Rect2(goal.position, goal.size)):
+		var top := goal.position.y + goal.size.y + 8.0
+		if top + sz.y * k <= v.y - 12.0:
+			_summary.position.y = roundf(top)
 
 
 func _step_turn(delta: float) -> void:

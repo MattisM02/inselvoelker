@@ -70,6 +70,7 @@ func _menu(title: String, items: Array, cancel := true):
 	var m = MenuList.new()
 	m.custom_minimum_size = Vector2(480, 0)
 	m.kind = kind
+	m.centered = true
 	UITheme.menu_panel(m)
 	m.setup(title, items, cancel)
 	_set_widget(m)

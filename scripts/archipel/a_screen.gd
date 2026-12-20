@@ -362,6 +362,10 @@ func victory_open() -> bool:
 	return mode == "over"
 
 
+func ending() -> bool:
+	return mode == "over"
+
+
 func player_name(p: int) -> String:
 	var ps = vm.players[p]
 	return ps.people_name() if ps.is_computer() else ps.short_name()

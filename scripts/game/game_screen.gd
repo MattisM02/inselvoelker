@@ -2230,6 +2230,11 @@ func victory_open() -> bool:
 	return is_instance_valid(_victory)
 
 
+## Partie entschieden (Siegfeier oder Siegtafel)? Neue Erfolge nennt dann die Siegtafel.
+func ending() -> bool:
+	return game != null and game.phase == P.GAME_OVER
+
+
 func in_finale() -> bool:
 	return _finale_until > 0
 
