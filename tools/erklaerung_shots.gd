@@ -1,6 +1,6 @@
 extends Node
 ## Screenshots der kleinen Erklärung im Archipel-Modus (braucht ein Fenster, nicht --headless):
-##   godot --path . --resolution 1280x720 res://tools/erklaerung_shots.tscn --audio-driver Dummy -- --out=../entwuerfe/erklaerung_2012 [--lang=en] [--text=130] [--kind=playstation] [--all]
+##   godot --path . --resolution 1280x720 res://tools/erklaerung_shots.tscn --audio-driver Dummy -- --out=../entwuerfe/erklaerung_2012 [--lang=en] [--text=130] [--kind=playstation] [--all] [--abreissen]
 ## Ohne --all nur leiste.png (Kachel) und karte.png (Gebäude auf der Karte).
 
 const I18n = preload("res://scripts/core/i18n.gd")
@@ -12,6 +12,7 @@ var _lang := ""
 var _kind := "playstation"
 var _text := 1.0
 var _all := false
+var _demolish := false
 
 
 func _ready() -> void:
@@ -24,6 +25,8 @@ func _ready() -> void:
 			_kind = a.trim_prefix("--kind=")
 		elif a.begins_with("--text="):
 			_text = float(a.trim_prefix("--text=")) / 100.0
+		elif a == "--abreissen":
+			_demolish = true
 		elif a == "--all":
 			_all = true
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -69,6 +72,23 @@ func _run() -> void:
 	s._bar_last = "prod"
 	s.show_main()
 	await _wait(2.5)
+	if _demolish:
+		# Bedienung: Feld-Ansicht, Karte, Knopf halb gehalten, dann die Staubwolke.
+		s.bar.select("upgrade")
+		s._do_action("upgrade")
+		s._pick_input(&"accept", int(seats[0].device))
+		await _wait(1.5)
+		s.explain.toggle(int(seats[0].device))
+		s.explain.press(int(seats[0].device))
+		await _wait(0.55)
+		await _shot("halten")
+		await _wait(0.6)
+		await _shot("staub")
+		await _wait(1.5)
+		await _shot("danach")
+		print("FERTIG")
+		get_tree().quit()
+		return
 	s.explain.toggle(int(seats[0].device))
 	await _shot("leiste")
 	if _all:

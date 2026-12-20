@@ -788,6 +788,16 @@ func _test_explain() -> void:
 				ok(r[0].cost == g.cost_of("upgrade3", 0), "Stufe II nennt die Kosten von Stufe III")
 				g.slots[own.hex][own.slot].level = 3
 				ok(ex.info(t).rows.filter(func(x): return x.kind == "cost").is_empty(), "Stufe III: kein Ausbau mehr")
+		# Waren und ihr Zweck: Segel und Proviant am Schiff, Quader am Steinmetz, Werte aus den Regeln.
+		var uses := func(t: Dictionary) -> Array:
+			return ex.info(t).rows.filter(func(r): return r.kind == "use").map(func(r): return r.good)
+		ok(uses.call(ex._plan("ships", -1)) == [AGame.CLOTH, AGame.BREAD], "Schiff nennt Segel und Proviant")
+		ok(uses.call(ex._plan("work", 4)) == [AGame.ASHLAR] and uses.call(ex._plan("work", 2)) == [AGame.CLOTH], "Werkstatt nennt den Zweck ihrer Ware")
+		ok(uses.call(ex._plan("work", 0)).is_empty() and uses.call(ex._plan("prod", 4)).is_empty(), "Bretter und Rohstoffe ohne Sonderzweck")
+		var was_sail = g.rules.sail_yield
+		g.rules.sail_yield = 0
+		ok(uses.call(ex._plan("ships", -1)) == [AGame.BREAD], "Segel abgeschaltet: nicht erklärt")
+		g.rules.sail_yield = was_sail
 		# Maus trifft das Gebäude; Pfeiltaste wechselt zurück zur Kachel; neuer Zug schließt.
 		ex.close()
 		s.show_main()
@@ -822,6 +832,157 @@ func _test_explain() -> void:
 	InputRouter._kinds.erase(PAD + 1)
 	InputRouter._held.clear()
 	InputRouter.last_key = KEY_NONE
+
+
+## Volles Lager im echten Handelsfenster: Bank, Händler und Mitspieler lassen nur wählen, was hineinpasst.
+func _test_full_trade(s, me: int) -> void:
+	var g = s.game
+	var limit := int(g.rules.stock_limit)
+	var keep: Array = g.players.map(func(p): return p.stock.duplicate())
+	var other: int = (me + 1) % g.players.size()
+	for p in g.players:
+		p.stock = AGame.empty()
+	g.players[me].stock[0] = 8
+	g.players[me].stock[1] = limit
+	g.players[me].stock[2] = limit - 1
+	g.players[other].stock[0] = limit - 2
+	g.players[other].stock[1] = 5
+	g.players[other].stock[2] = 5
+	s._do_action("trade")
+	var panel = s.trade.panel
+	var more := func(good: int, incoming: bool, n: int):
+		panel.index = panel._index_of(good, incoming)
+		for i in n:
+			panel.handle(&"up")
+	for shop in [panel.BANK, panel.TRADER]:
+		if panel._shop(shop).is_empty():
+			continue
+		panel._pick(shop)
+		panel.net.fill(0)
+		more.call(1, true, 1)
+		ok(panel.want()[1] == 0 and panel._msg == "✗ Lager voll", "Volles Gut gibt es weder bei der Bank noch beim Händler")
+		ok(panel._want_cards[1].full and panel._want_cards[1].locked and not panel._want_cards[2].full, "Volle Karte ist gesperrt und rot")
+	panel._pick(other)
+	panel.net.fill(0)
+	more.call(1, true, 2)
+	more.call(2, true, 3)
+	more.call(0, false, 5)
+	ok(panel.want() == [0, 0, 1, 0, 0] + panel.want().slice(5) and panel.give()[0] == 2, "Mitspieler: nur so viel, wie auf beiden Seiten passt (%s)" % [panel.net])
+	ok(panel.can_offer(), "Das passende Angebot geht")
+	g.players[other].stock[0] = limit
+	panel.handle(&"back")
+	s._do_action("trade")
+	panel = s.trade.panel
+	panel._pick(other)
+	panel._update()
+	ok(panel._give_cards[0].full and panel._give_cap(0) == 0, "Was beim Mitspieler nicht passt, ist auf der eigenen Seite gesperrt")
+	panel.handle(&"back")
+	for p in g.players.size():
+		g.players[p].stock = keep[p]
+	s._refresh()
+	s.show_main()
+
+
+## Abreißen auf der Erklärungskarte: halten mit Controller, Tastatur und Maus; kurz drücken tut nichts.
+func _test_demolish() -> void:
+	const PAD := 7
+	for way in ["pad", "key", "mouse"]:
+		var s = AScreen.new()
+		s.bot_delay = 0.0
+		add_child(s)
+		s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+		var g: AGame = s.game
+		g.current = 0
+		g.phase = AGame.Phase.MAIN
+		g.builds_left = 3
+		g.players[0].stock.fill(0)
+		s._token += 1
+		s.show_main()
+		var ex = s.explain
+		var dev := PAD if way == "pad" else InputRouter.KEYBOARD
+		s.seats[0].device = dev
+		InputRouter._kinds[PAD] = "playstation"
+		var b: Dictionary = g.buildings_of(0)[0]
+		var t: Dictionary
+		if way == "pad":
+			# Nichts bezahlbar, nichts ausbaubar: Die Kachel „Ausbauen“ führt trotzdem zu den eigenen Gebäuden.
+			s.bar.select("upgrade")
+			ok(bool(s.bar.item().enabled) and s.bar.item().reason != "", "Ausbauen offen, mit Grund")
+			s._on_pressed(dev, &"accept")
+			ok(s.mode == "pick" and s._sel >= 0, "Feldwahl offen")
+			s._on_pressed(dev, &"accept")
+			ok(s.mode == "slot", "Feld-Ansicht offen")
+			s._on_pressed(dev, &"accept")
+			ok(s.mode == "slot" and g.builds_left == 3, "Bestätigen ohne Ausbau tut nichts")
+			b = {"hex": s._slot_hex, "slot": s._slot_ids[s._slot_i]}
+			ex.toggle(dev)
+		else:
+			t = ex.on_map().filter(func(x): return x.has("slot") and x.hex == b.hex and x.slot == b.slot)[0]
+			t["mouse"] = true
+			ex.hovered = t
+			ex.toggle(dev)
+		ok(ex.is_open() and ex.content.rows[-1].kind == "demolish" and ex._button.has_area(), "%s: Karte zeigt Abreißen" % way)
+		ok(Rect2(Vector2.ZERO, ex.size).encloses(ex._button), "Knopf liegt in der Karte")
+		var at: Vector2 = ex.global_position + ex._button.get_center()
+		var down := func() -> void:
+			if way == "mouse":
+				_click(at, true)
+			else:
+				s._on_pressed(dev, &"x")
+		var up := func() -> void:
+			if way == "mouse":
+				_click(at, false)
+			else:
+				s._on_released(dev, &"x")
+		down.call()
+		ex.update(0.5)
+		up.call()
+		ex.update(2.0)
+		ok(g.slots[b.hex][b.slot] != null and g.builds_left == 3 and ex.is_open(), "%s: zu kurz gehalten" % way)
+		down.call()
+		ex.update(0.5)
+		ok(g.slots[b.hex][b.slot] != null, "%s: noch nicht" % way)
+		ex.update(0.5)
+		up.call()
+		ok(g.slots[b.hex][b.slot] == null and g.builds_left == 2, "%s: abgerissen" % way)
+		ok(not ex.is_open() and s.mode == "main", "%s: zurück zur Leiste" % way)
+		# Fremde Gebäude, Dörfer und Häfen haben den Knopf nicht; ohne Bauaktion ist er gesperrt.
+		for o in ex.on_map():
+			var can: bool = o.has("slot") and int(o.p) == 0
+			o["mouse"] = true
+			ex.close()
+			ex.hovered = o
+			if dev == InputRouter.KEYBOARD and ex.toggle(dev):
+				ok(ex.content.rows.any(func(r): return r.kind == "demolish") == can, "%s: Knopf nur am eigenen Gebäude" % o.key)
+				ok(ex.press(dev) == can, "%s: Halten nur am eigenen Gebäude" % o.key)
+				ex.release(dev)
+		g.builds_left = 0
+		var left: Array = g.buildings_of(0)
+		if dev == InputRouter.KEYBOARD and not left.is_empty():
+			ex.close()
+			ex.hovered = ex.on_map().filter(func(x): return x.has("slot") and int(x.p) == 0)[0]
+			ex.hovered["mouse"] = true
+			ex.toggle(dev)
+			ex.press(dev)
+			ex.update(2.0)
+			ok(g.buildings_of(0).size() == left.size() and not ex.content.rows[-1].on, "ohne Bauaktion gesperrt")
+			# Ein gemerktes Gebäude, das verschwindet, schließt die Karte.
+			g.slots[ex.target.hex][ex.target.slot] = null
+			ex.update(0.1)
+			ok(not ex.is_open() and ex.hovered.is_empty(), "Gebäude weg: Karte zu")
+		s.queue_free()
+		await get_tree().process_frame
+	InputRouter._kinds.erase(PAD)
+	InputRouter._held.clear()
+	InputRouter._mouse_held.clear()
+
+
+func _click(at: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = at
+	InputRouter._mouse_button(e)
 
 
 ## Jedes wirkliche Ertragsschild gegen die Änderung des Vorrats: Computer spielen ganze Partien auf dem echten Bildschirm.
@@ -888,6 +1049,7 @@ func _test_signs_true() -> void:
 
 
 func _run() -> void:
+	await _test_demolish()
 	await _test_explain()
 	await _dice_free()
 	await _test_turn_change()
@@ -960,7 +1122,7 @@ func _run() -> void:
 					# Bauen, was geht; eine Sackgasse (Wahl ohne Ziel) gibt es nicht.
 					var id := "end"
 					for it in s._main_actions():
-						if bool(it.enabled if it.has("enabled") else true) and not ["craft", "trade", "end"].has(str(it.id)) and (str(it.id) != "ships" or _can_sail(s)):
+						if bool(it.enabled if it.has("enabled") else true) and str(it.get("reason", "")) == "" and not ["craft", "trade", "end"].has(str(it.id)) and (str(it.id) != "ships" or _can_sail(s)):
 							id = str(it.id)
 							break
 					s.bar.select(id)
@@ -1196,6 +1358,7 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		_test_full_trade(s, me)
 		# Schiffstöne: nah hörbar, mit Mindestabstand, in der Pause und weit weg still.
 		var snd = s.extras.sounds
 		var cam: Camera3D = s.view.camera()

@@ -79,6 +79,15 @@ func set_lost(i: int, n: int) -> void:
 	_apply(lost, _lost_slots, i, n, str(n))
 
 
+## Nimmt die Mengen eines älteren Schilds dazu und steht mindestens so lange wie beide.
+func absorb(old) -> void:
+	for i in counts.size():
+		set_count(i, int(counts[i]) + int(old.counts[i]))
+		set_lost(i, int(lost[i]) + int(old.lost[i]))
+	left = maxf(left, old.left)
+	modulate.a = 1.0
+
+
 func _apply(values: Array, slots: Array, i: int, n: int, text: String) -> void:
 	if int(values[i]) == n:
 		return

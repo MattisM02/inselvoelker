@@ -1112,7 +1112,6 @@ An deinen Wegen kannst du neue Dörfer bauen.,You can build new villages along y
 Erlaubt Gebäude auf den Feldern ringsum.,Allows buildings on the tiles around it.
 Von hier fahren Schiffe bis zu %d Felder weit übers Meer.,Ships sail up to %d tiles across the sea from here.
 Schiff,Ship
-Holt jeden Zug bis zu %d Rohstoffe von einer Insel oder gründet dort ein Dorf.,"Brings home up to %d resources from an island each turn, or founds a village there."
 "Bringt Besitzer und Gastgeber den stärksten Rohstoff der Insel, wenn seine Zahl fällt.",Gives owner and host the island's strongest resource when its number is rolled.
 Gastgeber,Host
 "Wer zuerst alle %d Stufen vollendet, gewinnt.",The first to complete all %d stages wins.
@@ -1120,6 +1119,10 @@ Create,Create
 Ansicht,View
 Select,Select
 Stickdruck,Stick press
+Hier geht gerade kein Ausbau.,No upgrade possible here right now.
+Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
+Abreißen (halten),Demolish (hold)
+%s reißt %s ab.,%s demolishes %s.
 Fleiß: ,Diligence: 
 Entdeckung: ,Discovery: 
 Schiff: ,Ship: 
@@ -1131,3 +1134,8 @@ Segel,Sail
 %s: 1 Quader gibt eine Bauaktion mehr.,%s: 1 ashlar gives one more build action.
 "Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.","Your home island lacks one resource. Build a harbour, cross over by ship and found a village on another island. At the end of your turn your ships set sail, at the start of your next turn they bring the goods from there home."
 "1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.","1 bread: each ship brings 1 more resource next time. 1 cloth: one ship brings 1 more resource every time. 1 ashlar: 1 more build action, once per turn."
+✗ Lager voll,✗ storage full
+Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.,"Lands at the start of your turn with up to %d resources from an island, or founds a village there."
+Segel für ein Schiff: +%d Rohstoff je Ankunft,Sail for one ship: +%d resource per arrival
+Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft,Provisions: +%d resource per ship at the next arrival
+"+%d Bauaktion, einmal je Zug","+%d build action, once per turn"

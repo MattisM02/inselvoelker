@@ -108,6 +108,16 @@ func upgrade_slots(hi: int) -> Array:
 	return out
 
 
+## Eigene Gebäude eines Felds, die ausbaubaren zuerst: Auch die anderen lassen sich ansehen und abreißen.
+func own_slots(hi: int) -> Array:
+	var out := upgrade_slots(hi)
+	for i in s.game.slots[hi].size():
+		var b = s.game.slots[hi][i]
+		if b != null and b.owner == _p() and not out.has(i):
+			out.append(i)
+	return out
+
+
 ## Ein Feld je Insel, auf der ein Handelsposten möglich ist: {hex: island}.
 func post_hexes() -> Dictionary:
 	var g: AGame = s.game
@@ -191,10 +201,12 @@ func _item(id: String) -> Dictionary:
 	var it := {"id": id, "text": TEXTS[id], "have": g.players[p].stock, "reason": "", "picture": Bar.picture(_people(), picture_key(id))}
 	it["cost"] = cost(id)
 	it["enabled"] = not targets(id).is_empty()
-	if id == "upgrade":
-		it["up"] = true
 	if not it.enabled:
 		it.reason = reason(id)
+	if id == "upgrade":
+		it["up"] = true
+		# Auch ohne möglichen Ausbau offen: Hier lassen sich die eigenen Gebäude ansehen und abreißen.
+		it.enabled = it.enabled or (g.builds_left > 0 and not g.buildings_of(p).is_empty())
 	if id == "ships" and int(g.players[p].ships_free) > 0:
 		it["badge"] = str(int(g.players[p].ships_free))
 	elif id == "monument":
@@ -316,13 +328,19 @@ func choose(item: Dictionary) -> void:
 						g.build_workshop(p, hi, i)
 						_done(), back), back, field_info(id, spots))
 		"upgrade":
-			s.pick_board("hex", spots, "Wähle ein Feld mit einem Gebäude zum Ausbauen.", func(hi: int):
-				s.pick_slot(hi, upgrade_slots(hi), "Wähle das Gebäude.", func(i: int):
+			var info := {}
+			for b in g.buildings_of(p):
+				if not spots.has(int(b.hex)):
+					info[int(b.hex)] = {"text": s.tr("Hier geht gerade kein Ausbau."), "blocked": true, "open": true}
+			s.pick_board("hex", spots if not spots.is_empty() else info.keys(), "Wähle ein Feld mit einem Gebäude zum Ausbauen.", func(hi: int):
+				s.pick_slot(hi, own_slots(hi), "Wähle das Gebäude. Abreißen geht auf seiner Erklärung.", func(i: int):
+					if not g.can_upgrade(p, hi, i):
+						return null
 					var b: Dictionary = g.slots[hi][i]
 					return Bauten.ertrag(b.ware, int(b.level) + 1, s.color_of(p)) if b.kind == "prod" else Bauten.werkstatt(b.ware, int(b.level) + 1, s.color_of(p)),
 					func(i: int):
 						g.upgrade(p, hi, i)
-						_done(), back), back)
+						_done(), back, func(i: int): return g.can_upgrade(p, hi, i)), back, info)
 		"road":
 			s.pick_board("edge", spots, "Wähle eine Kante für den Weg.", func(ei: int):
 				g.build_road(p, ei)

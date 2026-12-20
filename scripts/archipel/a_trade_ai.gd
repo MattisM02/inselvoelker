@@ -16,6 +16,9 @@ static func verdict(g: AGame, bot, me: int, from: int, give: Array, want: Array)
 	var last_stage: bool = int(g.players[from].monument) >= g.monument_stages(from) - 1
 	if last_stage and AGame.total(want.slice(AGame.RAW)) > 0:
 		return {"yes": false, "reason": "hilft niemandem kurz vor dem Sieg"}
+	for i in AGame.GOODS:
+		if int(give[i]) > g.room_for(me, i) or int(want[i]) > g.room_for(from, i):
+			return {"yes": false, "reason": "braucht nichts davon"}
 	var gain := 0.0
 	var loss := 0.0
 	var fair := 0
