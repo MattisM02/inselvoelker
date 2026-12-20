@@ -11,7 +11,7 @@ var lane := 0
 var counts: Array = []
 ## Verfallen (kein Platz im Lager, Bank leer): Symbol blass und durchgestrichen.
 var lost: Array = []
-## Bildpunkt, dem das Schild folgt (Hafen auf dem Brett); ungültig = fester Platz neben der Tafel.
+## Liefert den Bildpunkt, dem das Schild folgt (Hafen auf dem Brett), INF = gerade nicht im Bild. Ungültig = fester Platz.
 var follow := Callable()
 ## Restliche Standzeit; < 0 = der Wurf läuft noch.
 var left := -1.0
@@ -102,6 +102,15 @@ func _gui_input(event: InputEvent) -> void:
 func place(at: Vector2) -> void:
 	var h := maxf(44.0, get_combined_minimum_size().y)
 	position = at + Vector2(0, 2.0 if lane == 0 else -h - 2.0)
+
+
+## Folgt seinem Punkt auf dem Brett.
+func keep_up() -> void:
+	if follow.is_valid():
+		var at: Vector2 = follow.call()
+		visible = at.is_finite()
+		if visible:
+			place(at)
 
 
 ## Kurzer Puls bei jedem Zuwachs, danach steht das Schild still.

@@ -833,9 +833,11 @@ func test_gains_archipel() -> void:
 				var paid := AGains.paid(kind, d, p)
 				var here: Array = range(AGame.GOODS).map(func(i): return int(now[p][0][i]) - int(last.s[p][0][i]))
 				var told: Array = range(AGame.GOODS).map(func(i): return int(row.stock[i]) - int(paid[i]))
-				# Bauen und Proviant kosten, ohne dass eine Zahl dazu angezeigt wird: dort zählt nur jeder Zuwachs.
-				if kind in ["built", "provisioned", "uncrafted"]:
-					here = here.map(func(x): return maxi(x, 0) if kind != "uncrafted" else 0)
+				# Bauen, Segel und Proviant kosten, ohne dass ein Ertrag angezeigt wird: dort zählt nur jeder Zuwachs.
+				if kind == "uncrafted":
+					here = AGame.empty()
+				elif kind == "provisioned" or not (kind in AGains.FREE or kind in ["bank_trade", "player_trade", "crafted"]):
+					here = here.map(func(x): return maxi(x, 0))
 				if here != told:
 					bad.append("Partie %d %s Platz %d: angezeigt %s, im Lager %s" % [n, kind, p, told, here])
 				for island in now[p][1]:

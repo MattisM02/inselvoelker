@@ -750,13 +750,12 @@ func _test_signs_true() -> void:
 			var now: Array = g.players.map(func(p): return {-1: p.stock.duplicate()}.merged(p.depots.duplicate(true)))
 			if kind in ["yield", "fleiss", "shipped", "ship_arrived", "provisioned", "revealed"]:
 				for p in n:
-					for island in now[p]:
+					for island in [-1]:
 						var old: Array = last.s[p].get(island, AGame.empty())
-						var key: int = p if island < 0 else 100 * (p + 1) + island
 						for i in AGame.GOODS:
 							var up := int(now[p][island][i]) - int(old[i])
 							if up > 0:
-								real.get_or_add(key, AGame.empty())[i] += up
+								real.get_or_add(p, AGame.empty())[i] += up
 			last.s = now
 		measure.call("")
 		g.event.connect(func(kind: String, _d: Dictionary): measure.call(kind))
@@ -766,8 +765,16 @@ func _test_signs_true() -> void:
 				break
 			real.clear()
 			s.hud.gains.dismiss()
+			var depots: Array = g.players.map(func(p): return p.depots.duplicate(true))
 			bot.step(g)
 			s._flush_gains()
+			# Am Hafen: was nach dem Schritt dort mehr liegt.
+			for p in n:
+				for island in g.players[p].depots:
+					for k in AGame.GOODS:
+						var up := int(g.players[p].depots[island][k]) - int(depots[p].get(island, AGame.empty())[k])
+						if up > 0:
+							real.get_or_add(100 * (p + 1) + island, AGame.empty())[k] += up
 			var shown := {}
 			for sign in s.hud.gains.signs:
 				if shown.has(sign.seat):

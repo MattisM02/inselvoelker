@@ -160,13 +160,17 @@ func _harbor() -> void:
 				sum = k
 				for d in g.players[0].depots.values():
 					d.fill(0)
+				g.players[0].routes.clear()
 				g.players[0].stock = g.empty()
 				g.players[0].stock[at[true].ware] = 12 if "voll" in _tag else 3
 		if sum > 0:
 			break
 	s.bot_delay = 1.0
 	s._refresh()
-	await _frames(30)
+	for v in g.harbors_of(0):
+		if g.board.vertex_island[v] != g.players[0].home:
+			s.view.set_focus(s.extras.vertex_pos(v))
+	await _frames(90)
 	s.hud.gains.dismiss()
 	g.roll_with(clampi(sum - 1, 1, 6), sum - clampi(sum - 1, 1, 6))
 	s._refresh()

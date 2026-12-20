@@ -1015,7 +1015,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	if kind in AGains.FREE:
 		for e in gains:
 			_stats.gained[int(e.player)] += AGame.total(e.stock)
-	_collect_gains(kind, gains)
+	_collect_gains(kind, d, gains)
 	if kind == "rolled" and not instant():
 		# Summe als Holztafel über den Würfeln; die 7 rot, wie im klassischen Spiel.
 		hud.base.show_roll(int(d.sum), view.dice_screen_pos, 1.0)
@@ -1074,7 +1074,7 @@ func _units(amounts: Array) -> Array:
 
 ## Alles, was im selben Bild ankommt (Wurf, Fleiß, Schiffe), steht zusammen auf einem Schild: genau der Zuwachs im Lager.
 ## Tausch und Herstellung zeigen sich selbst; hier steht davon nur, was verfallen ist.
-func _collect_gains(kind: String, gains: Array) -> void:
+func _collect_gains(kind: String, d: Dictionary, gains: Array) -> void:
 	if instant() or gains.is_empty():
 		return
 	if _fresh.is_empty():
@@ -1089,6 +1089,10 @@ func _collect_gains(kind: String, gains: Array) -> void:
 		for key in ["harbor", "harbor_lost"]:
 			for island in e[key]:
 				AGains._add(AGains._harbor(sum[key], island), e[key][island])
+		# Im selben Moment schon verschifft: steht an der Tafel, nicht noch einmal am Hafen.
+		if kind == "shipped" and sum.harbor.has(int(d.island)):
+			for i in AGame.GOODS:
+				sum.harbor[int(d.island)][i] = maxi(0, int(sum.harbor[int(d.island)][i]) - int(d.goods[i]))
 
 
 func _flush_gains() -> void:
@@ -1103,13 +1107,16 @@ func _flush_gains() -> void:
 	_fresh.clear()
 
 
-## Bildpunkt neben dem Hafen von Spieler p auf einer fremden Insel (ohne Hafen dort: neben dem Dorf).
+## Bildpunkt neben dem Hafen von Spieler p auf einer fremden Insel (ohne Hafen dort: neben dem Dorf); INF = nicht im Bild.
 func _harbor_px(p: int, island: int) -> Vector2:
 	var spot := -1
 	for v in game.villages_of(p):
 		if game.board.vertex_island[v] == island and (spot < 0 or game.harbor[v]):
 			spot = v
-	return (_world_px(extras.vertex_pos(spot)) if spot >= 0 else Vector2.ZERO) + Vector2(26, 0)
+	var px := _world_px(extras.vertex_pos(spot)) if spot >= 0 else Vector2.INF
+	# Nur am Hafen selbst: Am Bildrand oder bei den Spielertafeln sähe es aus, als gehörte es dorthin.
+	var free := get_viewport().get_visible_rect().grow_side(SIDE_LEFT, -AHud.LEFT_UI)
+	return px + Vector2(26, 0) if free.has_point(px) else Vector2.INF
 
 
 func _show_yield(d: Dictionary) -> void:
