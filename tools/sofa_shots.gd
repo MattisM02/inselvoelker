@@ -159,9 +159,24 @@ func _archipel() -> void:
 		rows.append({"player": i, "amounts": [[2, 0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 2, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 3, 0, 0, 0, 0, 0, 0]][i]})
 	base.add_log("Ertrag: …", -1, 9, "yield", {"head": "Ertrag: ", "gains": rows})
 	base.add_log("Wartet im Hafen: …", -1, 9, "yield", {"head": "Wartet im Hafen: ", "gains": [{"player": 3, "amounts": [0, 2, 0, 0, 0, 0, 0, 1, 0, 0]}]})
-	base.add_log(tr("%s entdeckt den Handelshafen der Hauptinsel (%s).") % [screen.shown_name(2), "2:1"], 2, 9)
+	base.add_log(I18n.fill("%s entdeckt den Handelshafen der Hauptinsel (%s).", [screen.shown_name(2), "2:1"]), 2, 9)
 	await _frames(30)
 	await _shot("archipel_protokoll")
+	# Extremfall: vier Spieler bekommen je vier verschiedene Güter; niemand darf wegfallen.
+	base.clear_log()
+	rows = []
+	for i in 4:
+		rows.append({"player": i, "amounts": [[2, 1, 1, 3, 0, 0, 0, 0, 0, 0], [0, 2, 1, 1, 4, 0, 0, 0, 0, 0], [1, 0, 2, 0, 1, 1, 0, 0, 0, 0], [0, 12, 0, 3, 1, 0, 0, 2, 0, 0]][i]})
+	base.add_log("Ertrag: …", -1, 9, "yield", {"head": "Ertrag: ", "gains": rows})
+	await _frames(30)
+	await _shot("archipel_protokoll_extrem")
+	rows = []
+	for i in 4:
+		rows.append({"player": i, "amounts": [3, 12, 2, 4, 1, 2, 1, 3, 1, 2]})
+	base.clear_log()
+	base.add_log("Ertrag: …", -1, 9, "yield", {"head": "Ertrag: ", "gains": rows})
+	await _frames(30)
+	await _shot("archipel_protokoll_extrem2")
 	screen._do_action("trade")
 	await _frames(60)
 	await _shot("archipel_handel")

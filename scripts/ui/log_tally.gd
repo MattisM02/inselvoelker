@@ -1,7 +1,7 @@
 extends Control
 ## Ertrag im Protokoll als Bildzeile statt als Satz: Kopfwort („Ertrag“), dann je Spieler sein Wappen und
-## „Menge + Symbol“ je Gut. Bricht zwischen den Gütern um und kürzt nie mit „…“. Passt es nicht in max_lines
-## Zeilen (sehr selten), fallen die vordersten Spieler weg; der Verlauf zeigt weiter den ganzen Satz.
+## „Menge + Symbol“ je Gut. Bricht zwischen den Gütern um und kürzt nie mit „…“; es fällt auch nie ein Spieler weg.
+## Passt es nicht in max_lines Zeilen (sehr selten), wird die ganze Bildzeile kleiner gezeichnet (shrink).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
@@ -13,6 +13,8 @@ var head := ""
 var groups: Array = []
 var font_size := 16
 var lines := 1
+## Verkleinerung, wenn sonst nicht alles ins Band passt (1 = volle Größe).
+var shrink := 1.0
 var _cells: Array = []
 
 
@@ -22,16 +24,17 @@ func _init() -> void:
 
 ## Legt alles in die Breite width und liefert die Zeilenzahl (höchstens max_lines).
 func arrange(width: float, max_lines := 4) -> int:
-	var shown := groups.duplicate()
-	while true:
-		_place(shown, width)
-		if lines <= max_lines or shown.size() <= 1:
-			break
-		shown.pop_front()
-	lines = mini(lines, max_lines)
-	custom_minimum_size = Vector2(width, ROW_H * lines)
+	shrink = 1.0
+	_place(groups, width)
+	# Zu viel für das Band: alles kleiner, bis es in dieselbe Höhe passt (kleinere Zeilen, also auch mehr davon).
+	while lines * ROW_H * shrink > max_lines * ROW_H + 0.5 and shrink > 0.3:
+		shrink -= 0.05
+		_place(groups, width / shrink)
+	var rows := mini(max_lines, ceili(lines * shrink - 0.01))
+	lines = rows
+	custom_minimum_size = Vector2(width, ROW_H * rows)
 	queue_redraw()
-	return lines
+	return rows
 
 
 func _place(shown: Array, width: float) -> void:
@@ -67,10 +70,9 @@ func _place(shown: Array, width: float) -> void:
 
 
 func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(shrink, shrink))
 	for c in _cells:
 		var y: float = int(c.line) * ROW_H
-		if int(c.line) >= lines:
-			continue
 		if c.has("text"):
 			draw_string(UITheme.font_body(), Vector2(c.x, y + 16.0), c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.PARCHMENT)
 		elif c.has("crest"):

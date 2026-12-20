@@ -924,7 +924,7 @@ ein Dorf,a village
 ein Ertragsgebäude,a production building
 eine Werkstatt,a workshop
 einen Ausbau,an upgrade
-einen Hafen,a harbour
+einen Hafen,a harbor
 ein Schiff,a ship
 ein Dorf in der Ferne,a village overseas
 einen Handelsposten,a trading post
@@ -947,15 +947,15 @@ Werkstatt,Workshop
 Gebäude ausbauen,Upgrade building
 Weg,Path
 Dorf,Village
-Hafen,Harbour
+Hafen,Harbor
 Handelsposten,Trading post
 Braucht %d Gebäude der Stufe 3.,Needs %d level 3 buildings.
 Braucht Gebäude auf %d Feldern.,Needs buildings on %d tiles.
 Braucht ein Dorf auf der Hauptinsel.,Needs a village on the main island.
-Braucht Häfen auf %d Inseln.,Needs harbours on %d islands.
+Braucht Häfen auf %d Inseln.,Needs harbors on %d islands.
 Braucht %d Seewege.,Needs %d sea routes.
 zu teuer,too expensive
-kein Hafen,no harbour
+kein Hafen,no harbor
 Wähle ein Feld für das Ertragsgebäude.,Choose a tile for the production building.
 Wähle einen Bauplatz.,Choose a building spot.
 Wähle ein Feld für die Werkstatt.,Choose a tile for the workshop.
@@ -963,7 +963,7 @@ Wähle ein Feld mit einem Gebäude zum Ausbauen.,Choose a tile with a building t
 Wähle das Gebäude.,Choose the building.
 Wähle eine Kante für den Weg.,Choose an edge for the path.
 Wähle eine Ecke für das Dorf.,Choose a corner for the village.
-Wähle ein Dorf an der Küste für den Hafen.,Choose a coastal village for the harbour.
+Wähle ein Dorf an der Küste für den Hafen.,Choose a coastal village for the harbor.
 Wähle die Heimatinsel für den Handelsposten.,Choose the home island for the trading post.
 Links/Rechts: wählen · A: ausführen · B: zurück,Left/Right: choose · A: do it · B: back
 Speichern ist abgeschaltet,Saving is switched off
@@ -976,9 +976,9 @@ Archipel fortsetzen,Continue Archipelago
 Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.,Continues the saved Archipelago game. All players use this device.
 Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.,Goal: be the first to complete the three stages of your monument. It stands on your home island.
 Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.,Rolling: every tile with the rolled number yields its resource – once for each of your production buildings there.
-Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbours and crossings reveal the map.
+Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbors and crossings reveal the map.
 So geht Archipel,How Archipelago works
-%s entdeckt den Handelshafen der Hauptinsel (%s).,%s {discovers|discover} the trade harbour of the main island (%s).
+%s entdeckt den Handelshafen der Hauptinsel (%s).,%s {discovers|discover} the trade harbor of the main island (%s).
 %d:1 beliebig,%d:1 any resource
 %d:1 für %s,%d:1 for %s
 Kein Code.,No code.
@@ -1047,7 +1047,7 @@ Der Host hat das Spiel beendet.,The host has ended the game.
 "Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.","Trade: swap resources with the bank or with other players, goods only with players. A village at the market square in the middle and the merchant (on doubles) trade at better rates."
 %s tauscht mit %s.,%s {trades|trade} with %s.
 Markt,Market
-"Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbours."
+"Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbors."
 "Links/Rechts: Karte · Hoch/Runter: mehr, weniger","Left/Right: card · Up/Down: more, less"
 Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe,Left/Right: card · Up/Down: ± · Y: row
 Letztes Angebot,Last offer
@@ -1072,7 +1072,7 @@ kein Feld frei,no field free
 nichts auszubauen,nothing to upgrade
 kein Wegstück frei,no free road spot
 erst Weg bauen,build a road first
-schon ein Hafen,harbour already built
+schon ein Hafen,harbor already built
 kein Küstendorf,no coastal village
 kein Ziel,no target
 Hier ist kein Bauplatz mehr frei.,No building site left here.
@@ -1088,8 +1088,8 @@ Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is he
 Schiffe,Ships
 keine Bauaktion,no build actions
 erst Werkstatt bauen,build a workshop first
-A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbour · B: back
-A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbour · B: back
+A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbor · B: back
+A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbor · B: back
 Schiff bauen,Build ship
 Der Code stimmt nicht oder das Spiel ist nicht mehr offen.,The code is not right or the game is no longer open.
 Zwischen euren Internetanschlüssen klappt die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together.,A direct connection between your two internet connections is not possible – try a different connection or Steam Remote Play Together.
@@ -1139,7 +1139,7 @@ Segel,Sail
 %s lädt Proviant auf die Schiffe.,%s {loads|load} provisions onto the ships.
 %s setzt ein Segel.,%s {sets|set} a sail.
 %s: 1 Quader gibt eine Bauaktion mehr.,%s: 1 ashlar gives one more build action.
-"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.","Your home island lacks one resource. Build a harbour, cross over by ship and found a village on another island. At the end of your turn your ships set sail, at the start of your next turn they bring the goods from there home."
+"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.","Your home island lacks one resource. Build a harbor, cross over by ship and found a village on another island. At the end of your turn your ships set sail, at the start of your next turn they bring the goods from there home."
 "1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.","1 bread: each ship brings 1 more resource next time. 1 cloth: one ship brings 1 more resource every time. 1 ashlar: 1 more build action, once per turn."
 ✗ Lager voll,✗ storage full
 Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.,"Lands at the start of your turn with up to %d resources from an island, or founds a village there."
