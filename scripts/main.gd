@@ -106,7 +106,8 @@ func _ready() -> void:
 	_fade.modulate.a = 0.0
 	_fade_layer.add_child(_fade)
 	toast = AchievementToast.new()
-	toast.muted = func(): return is_instance_valid(_game) and _game.victory_open()
+	# Schon ab dem Sieg stumm, nicht erst ab der Siegtafel: Das Band läge sonst über dem Porträt des Siegers.
+	toast.muted = func(): return is_instance_valid(_game) and (_game.victory_open() or _game.ending())
 	toast.reduced = func(): return bool(settings.get("reduce_motion", false))
 	add_child(toast)
 	SteamLayer.on_unlock = toast.push

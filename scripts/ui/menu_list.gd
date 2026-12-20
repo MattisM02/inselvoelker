@@ -19,6 +19,8 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 var kind := "generic"
 var _keys: HBoxContainer
 
+## Text der Zeilen mittig wie auf den Knöpfen des Hauptmenüs (reine Textlisten, etwa die Pause).
+var centered := false
 var cancellable := true
 var _items: Array = []
 var _index := 0
@@ -104,6 +106,8 @@ func _render() -> void:
 		l.add_theme_font_size_override("font_size", UITheme.fs(22))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if centered:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if i == _index:
 			l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if enabled else UITheme.PARCHMENT_DIM)
 		elif not enabled:

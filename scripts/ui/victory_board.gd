@@ -271,9 +271,11 @@ func _unlocked(ids: Array) -> Control:
 ## Siegpunkte aller Spieler über die Runden: je Spieler eine Stufenlinie in (aufgehellter) Volksfarbe, am Ende
 ## das Medaillon, damit die Zuordnung auch ohne Farbe klappt. Gestrichelt: das Ziel.
 class VpChart extends Control:
-	const SIZE := Vector2(300, 104)
-	const TOP := 18.0
-	const BOTTOM := 18.0
+	const SIZE := Vector2(300, 116)
+	## Beschriftung in der kleinsten erlaubten Schrift (16), nie darunter: Die Siegtafel liest man vom Sofa aus.
+	const FS := 16
+	const TOP := 22.0
+	const BOTTOM := 22.0
 	const MARK := 20.0
 	var rows: Array = []
 	var colors: Array = []
@@ -317,11 +319,11 @@ class VpChart extends Control:
 	func _draw() -> void:
 		var font := UITheme.font_bold()
 		var w := SIZE.x - MARK - 8.0
-		draw_string(font, Vector2(0, 13), tr("Punkteverlauf"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, 15), tr("Punkteverlauf"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(FS), UITheme.PARCHMENT_DIM)
 		draw_dashed_line(Vector2(0, _y(goal)), Vector2(w, _y(goal)), Color(UITheme.GOLD, 0.6), 1.0, 5.0)
 		draw_line(Vector2(0, _y(0)), Vector2(w, _y(0)), UITheme.BRASS_DARK, 1.0)
-		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % first_round, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
-		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % rounds, HORIZONTAL_ALIGNMENT_RIGHT, w, UITheme.fs(13), UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % first_round, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(FS), UITheme.PARCHMENT_DIM)
+		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % rounds, HORIZONTAL_ALIGNMENT_RIGHT, w, UITheme.fs(FS), UITheme.PARCHMENT_DIM)
 		for i in colors.size():
 			# Gleichstand: Linien leicht versetzt, damit keine ganz verschwindet.
 			var off := (float(i) - (colors.size() - 1) * 0.5) * 1.5
@@ -345,11 +347,11 @@ class RollChart extends Control:
 			top = maxi(top, int(counts[k]))
 		var font := UITheme.font_bold()
 		var w := size.x / 11.0
-		var base := size.y - 18.0
-		draw_string(font, Vector2(0, 13), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(13), UITheme.PARCHMENT_DIM)
+		var base := size.y - VpChart.BOTTOM
+		draw_string(font, Vector2(0, 15), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(VpChart.FS), UITheme.PARCHMENT_DIM)
 		for k in range(2, 13):
 			var x := (k - 2) * w
-			var hgt := (base - 18.0) * float(counts[k]) / float(maxi(top, 1))
+			var hgt := (base - VpChart.TOP) * float(counts[k]) / float(maxi(top, 1))
 			var col := UITheme.WARN if k == 7 else UITheme.GOLD
 			draw_rect(Rect2(x + 4, base - hgt, w - 8, hgt), Color(col, 0.85))
-			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, UITheme.fs(13), UITheme.PARCHMENT)
+			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, UITheme.fs(VpChart.FS), UITheme.PARCHMENT)
