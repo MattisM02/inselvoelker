@@ -40,6 +40,7 @@ var _pose := {}
 var _goal := {}
 var _before := {}
 var _lines := {}
+var _open_lines := false  # es fehlen noch Linien
 var _travel := 0.0
 var _trip := {}
 var _nav := BoardNav.new()
@@ -299,6 +300,8 @@ func _process(delta: float) -> void:
 	if not _calm():
 		_travel += delta * DASH_SPEED
 	# Nach einer Entdeckung löst sich der Nebel erst auf: danach die Deckung der Linien neu bestimmen.
+	if _open_lines:
+		_sync_lines(1)
 	var busy: bool = s.extras.fog._blend < 1.0
 	if _fog_busy and not busy:
 		_clear_lines()
@@ -390,7 +393,8 @@ func _clear_lines() -> void:
 	_lines = {}
 
 
-func _sync_lines() -> void:
+## searches = so viele neue Wegsuchen dürfen es jetzt sein; der Rest folgt in _process(), eine je Bild.
+func _sync_lines(searches := 0) -> void:
 	var want := {}
 	var unit := _unit()
 	for t in targets:
@@ -400,9 +404,17 @@ func _sync_lines() -> void:
 		if not want.has(key):
 			_lines[key].queue_free()
 			_lines.erase(key)
-	for key in want:
+	_open_lines = false
+	var order: Array = want.keys()
+	order.sort_custom(func(a, b): return int(want[a].v) == sel and int(want[b].v) != sel)
+	for key in order:
 		var t: Dictionary = want[key]
 		if not _lines.has(key):
+			if not s.instant() and s.extras.fleet.threaded and not s.extras.lanes.knows(int(t.from), int(t.v)):
+				if searches <= 0:
+					_open_lines = true
+					continue
+				searches -= 1
 			var mesh := _ribbon(s.extras.lanes.line(int(t.from), int(t.v)))
 			if mesh == null:
 				continue
@@ -465,11 +477,14 @@ func _ribbon(pts: PackedVector2Array) -> ArrayMesh:
 
 ## Das losgeschickte Schiff fährt einmal sichtbar vom Hafen zum Ziel; so lange bleibt das Schiff verborgen, das
 ## a_fleet.gd auf dem Seeweg schon fahren lässt.
-func _start_trip(t: Dictionary) -> void:
+func _start_trip(t: Dictionary, pts: PackedVector2Array) -> void:
 	_end_trip()
-	var path: Curve2D = s.extras.lanes.route(int(t.from), int(t.v))
-	if _calm() or path.point_count < 2:
+	# Die gezeichnete Linie, ohne die Enden direkt an den Stegen. Eine Rundfahrt zu suchen dauerte hier zu lange.
+	if _calm() or pts.size() < 10:
 		return
+	var path := Curve2D.new()
+	for p in pts.slice(3, -3):
+		path.add_point(p)
 	var ship := Models.ship(color())
 	ship.scale = Vector3.ONE * AFleet.SHIP_SCALE * 1.25  # von oben gut zu sehen
 	add_child(ship)
@@ -600,6 +615,8 @@ func _send() -> void:
 		marks.refuse()
 		return
 	var g: AGame = s.game
+	# Vor dem Abgleich: Danach kennt die Wegsuche einen Steg mehr und finge von vorn an.
+	var way: PackedVector2Array = s.extras.lanes.line(int(t.from), int(t.v))
 	if t.kind == "route":
 		g.assign_ship(_me(), int(t.island))
 		Audio.play("ui_confirm")
@@ -608,7 +625,7 @@ func _send() -> void:
 	s._refresh()
 	rebuild()
 	if t.kind == "cross":  # ein Schiff auf einem Seeweg legt erst am Zugende ab
-		_start_trip(t)
+		_start_trip(t, way)
 
 
 func sails_on(island: int) -> int:

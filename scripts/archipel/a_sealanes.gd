@@ -109,6 +109,11 @@ static func pier_key(harbors: Array, port_seen: bool) -> String:
 	return "%s%s" % [harbors, port_seen]
 
 
+## Ist die Linie schon gesucht (line() kostet dann nichts)?
+func knows(a: int, b: int) -> bool:
+	return _drawn.has("%d_%d" % [a, b])
+
+
 ## Übernimmt anderswo gesuchte Linien (line()), wenn sie zu denselben Stegen gehören.
 func learn(key: String, found: Dictionary) -> void:
 	if key == _key:
