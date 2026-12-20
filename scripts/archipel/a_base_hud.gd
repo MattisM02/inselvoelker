@@ -58,6 +58,8 @@ func _ready() -> void:
 	# Bänder liegen über den Fenstern des Archipel-HUD (die hängen neben, nicht in diesem Knoten).
 	for ribbon in [_toast, _cue, _banner]:
 		ribbon.z_index = 5
+	for ribbon in [_cue, _banner]:
+		ribbon.max_w = _gap().size.x - 2.0 * EventRibbon.TAIL
 	# Abdeckbild (Siegtafel) über allem, auch über der Leiste des Archipel-HUD.
 	_overlay.z_index = 20
 	_dice_call.z_index = 4
@@ -113,9 +115,20 @@ func banner_title() -> String:
 	return _banner.title if _banner.playing() else ""
 
 
+## Lücke zwischen Waren-Spalte und Protokoll bzw. Zieltafel: Alle Bänder oben bleiben darin.
+func _gap() -> Rect2:
+	var left := LEFT_UI_ARCHIPEL + 10.0
+	var vp := _vp_size()
+	return Rect2(left, 0, vp.x - LOG_RIGHT - LOG_SIZE.x - 10.0 - left, vp.y)
+
+
 func _place_banner() -> void:
 	var vp := _vp_size()
-	_banner.place_center(Vector2(vp.x * 0.5, vp.y * _banner_y), vp)
+	_banner.place_center(Vector2(_gap().get_center().x, vp.y * _banner_y), vp)
+
+
+func _place_cue() -> void:
+	_cue.place_center(Vector2(_gap().get_center().x, 30.0), _vp_size())
 
 
 func _active_of(_g) -> int:
@@ -164,6 +177,15 @@ func show_turn(p: int, secs: float) -> void:
 	_turn_band.z_index = 5
 	_turn_band.modulate.a = 0.0
 	add_child(_turn_band)
+	# Hier ein Schild in der Lücke statt eines Streifens über das ganze Bild; lange Namen werden kleiner.
+	var box: StyleBoxFlat = _turn_band.get_theme_stylebox("panel")
+	box.set_border_width_all(3)
+	box.set_corner_radius_all(10)
+	var l: Label = _turn_band.find_children("*", "Label", true, false)[0]
+	var room := _gap().size.x - 110.0
+	if l.get_combined_minimum_size().x > room:
+		l.custom_minimum_size.x = room
+		UITheme.fit_text(l, l.get_theme_font_size("font_size"), 14)
 	_turn_left = maxf(secs, 0.3)
 	_place_turn()
 
@@ -185,10 +207,10 @@ func turn_text() -> String:
 
 
 func _place_turn() -> void:
-	var v := _vp_size()
+	var gap := _gap()
 	var h := _turn_band.get_combined_minimum_size().y
-	_turn_band.size = Vector2(v.x, h)
-	_turn_band.position = Vector2(0, v.y * 0.3 - h * 0.5)
+	_turn_band.size = Vector2(gap.size.x, h)
+	_turn_band.position = Vector2(gap.position.x, gap.size.y * 0.3 - h * 0.5)
 
 
 ## Tafel „Seit deinem Zug“ wie im klassischen Spiel. data: ARecap.board(); icons: (Gut) -> Texture2D.
