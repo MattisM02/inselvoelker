@@ -6,7 +6,7 @@ extends RefCounted
 const AGame = preload("res://scripts/archipel/a_game.gd")
 
 ## Ereignisse, die Güter schenken (Schild an der Tafel). Tausch und Herstellung zeigt das Spiel als Kartenflug.
-const FREE: Array[String] = ["yield", "fleiss", "shipped", "ship_arrived", "provisioned", "revealed"]
+const FREE: Array[String] = ["yield", "fleiss", "ship_arrived", "revealed"]
 
 
 ## Je betroffenem Spieler {player, stock: [10] jetzt im Lager, lost: [10] verfallen (kein Platz),
@@ -29,11 +29,8 @@ static func of(g: AGame, kind: String, d: Dictionary) -> Array:
 					row.lost[int(e.good)] += lost
 		"fleiss":
 			_row(by, p).stock[int(d.good)] += 1
-		"shipped", "ship_arrived":
+		"ship_arrived":
 			_add(_row(by, p).stock, d.goods)
-		"provisioned":
-			for island in d.get("gains", {}):
-				_add(_row(by, p).stock, d.gains[island])
 		"revealed":
 			_add(_row(by, p).stock, d.get("bonus", AGame.empty()))
 			_add(_row(by, p).lost, d.get("bonus_lost", AGame.empty()))

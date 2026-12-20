@@ -26,7 +26,11 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 		"storm_moved":
 			text = tr_obj.tr("%s versetzt den Sturm.") % who if p >= 0 else tr_obj.tr("Der Sturm zieht zum Marktplatz.")
 		"provisioned":
-			text = tr_obj.tr("%s: Proviant bringt %d Rohstoffe.") % [who, int(d.total)]
+			text = tr_obj.tr("%s lädt Proviant auf die Schiffe.") % who
+		"sail_set":
+			text = tr_obj.tr("%s setzt ein Segel.") % who
+		"extra_build":
+			text = tr_obj.tr("%s: 1 Quader gibt eine Bauaktion mehr.") % who
 		"merchant":
 			text = tr_obj.tr("Pasch! Der Händler ist bei %s.") % who
 		"built":
@@ -65,7 +69,7 @@ static func gain_lines(kind: String, gains: Array, name: Callable, tr_obj: Objec
 	var out: Array = []
 	if kind == "yield":
 		out.append(tr_obj.tr("Ertrag: ") + ("; ".join(now) if not now.is_empty() else tr_obj.tr("nichts")))
-	elif kind in ["fleiss", "shipped", "ship_arrived", "revealed"] and not now.is_empty():
+	elif kind in ["fleiss", "ship_arrived", "revealed"] and not now.is_empty():
 		out.append(tr_obj.tr({"fleiss": "Fleiß: ", "revealed": "Entdeckung: "}.get(kind, "Schiff: ")) + "; ".join(now))
 	if not wait.is_empty():
 		out.append(tr_obj.tr("Wartet im Hafen: ") + "; ".join(wait))

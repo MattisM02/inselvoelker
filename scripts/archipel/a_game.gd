@@ -21,7 +21,9 @@ const WORKSHOP_NAMES: Array[String] = ["Zimmerei", "Ziegelei", "Weberei", "Backh
 const PROD_NAMES: Array[String] = ["Sägemühle", "Lehmgrube", "Schäferei", "Bauernhof", "Stollen"]
 const CENTER_SLOT := 6
 ## Brot: Proviant für die Schiffe (siehe provision).
+const CLOTH := 7
 const BREAD := 8
+const ASHLAR := 9
 
 var cfg: Dictionary = {}
 var rules: Dictionary = {}
@@ -692,67 +694,100 @@ func _start_main() -> void:
 	phase = Phase.MAIN
 	builds_left = int(rules.get("builds_per_turn", 3))
 	_reset_workshops(current)
-	players[current].provisioned = false
-	_ship(current)
+	players[current].extra_built = false
 	if merchant_left > 0:
 		event.emit("merchant", {"player": current, "trades": merchant_left})
 	event.emit("main_started", {"player": current})
 
 
-## Seewege liefern: je Schiff ein Laderaum voll aus dem Hafenlager nach Hause. Wofür daheim kein Platz ist, bleibt dort.
-func _ship(p: int) -> void:
-	for island in players[p].routes:
+# ---------------------------------------------------------------- Seewege
+# Eine Rundreise je Runde: Am Ende des eigenen Zugs fährt jedes Schiff mit Seeweg los ("ship_departed"), zu Beginn
+# des nächsten eigenen Zugs legt es an und bringt seine Ladung ("ship_arrived"). Dazwischen kommt nichts über See.
+# routes[insel].out: Das Schiff ist gerade unterwegs.
+
+func _depart(p: int) -> void:
+	for island in _route_islands(p):
 		var route: Dictionary = players[p].routes[island]
+		route["out"] = true
+		event.emit("ship_departed", {"player": p, "island": island, "ships": int(route.ships), "sails": int(route.get("sails", 0)),
+			"provision": bool(players[p].get("provisioned", false))})
+
+
+## Ankunft: je Schiff ein Laderaum voll aus dem Hafenlager der Insel, dazu je Segel und mit Proviant je Schiff
+## 1 Rohstoff der Insel. Wofür daheim kein Platz ist, bleibt im Hafenlager. Das Ereignis nennt genau das, was ins
+## Lager kam: {player, island, ships, goods: alles zusammen, sail und provision: Anteile davon, left: Rest im
+## Hafenlager, full: Güter im Rest, für die daheim kein Platz war}; Güter immer als Liste mit 10 Mengen.
+func _arrive(p: int) -> void:
+	var fed := bool(players[p].get("provisioned", false))
+	players[p].provisioned = false
+	var stock: Array = players[p].stock
+	var limit := int(rules.get("stock_limit", 12))
+	for island in _route_islands(p):
+		var route: Dictionary = players[p].routes[island]
+		route["out"] = false
 		var depot: Array = players[p].depots.get(island, empty())
-		var waiting := total(depot)
-		if waiting == 0:
-			continue
-		var room := cargo_of(p) * int(route.ships)
-		var moved := empty()
-		while room > 0:
+		var goods := empty()
+		for n in cargo_of(p) * int(route.ships):
 			var g := -1
 			for i in GOODS:
-				if depot[i] > 0 and players[p].stock[i] < int(rules.get("stock_limit", 12)) and (g < 0 or depot[i] > depot[g]):
+				if depot[i] > 0 and stock[i] < limit and (g < 0 or depot[i] > depot[g]):
 					g = i
 			if g < 0:
 				break
 			depot[g] -= 1
-			moved[g] += _add_stock(p, g, 1)
-			room -= 1
-		if total(moved) == 0:
-			continue
-		event.emit("shipped", {"player": p, "island": island, "goods": moved, "left": total(depot)})
+			stock[g] += 1
+			goods[g] += 1
+		var sail := _island_raws(island, int(rules.get("sail_yield", 0)) * int(route.get("sails", 0)), stock)
+		var bread := _island_raws(island, int(rules.get("provision_bonus", 1)) * int(route.ships) if fed else 0, stock)
+		for i in GOODS:
+			goods[i] += sail[i] + bread[i]
+		event.emit("ship_arrived", {"player": p, "island": island, "ships": int(route.ships), "goods": goods, "sail": sail, "provision": bread,
+			"left": depot.duplicate(), "full": range(GOODS).filter(func(i): return depot[i] > 0 and stock[i] >= limit)})
+
+
+## Inseln mit eigenem Seeweg, in fester Reihenfolge (damit es nach dem Laden gleich weitergeht).
+func _route_islands(p: int) -> Array:
+	var out: Array = players[p].routes.keys()
+	out.sort()
+	return out
+
+
+## Was im Hafen der Insel auf das nächste Schiff wartet (10 Mengen).
+func waiting_at(p: int, island: int) -> Array:
+	return players[p].depots.get(island, empty()).duplicate()
+
+
+## Bis zu n Rohstoffe der Insel, jeweils den, von dem in stock am wenigsten liegt; legt sie gleich in stock.
+func _island_raws(island: int, n: int, stock: Array) -> Array:
+	var out := empty()
+	for k in n:
+		var r := -1
+		for hi in board.islands[island].hexes:
+			var res := board.hex_res(hi)
+			if res >= 0 and stock[res] < int(rules.get("stock_limit", 12)) and (r < 0 or stock[res] < stock[r]):
+				r = res
+		if r < 0:
+			break
+		stock[r] += 1
+		out[r] += 1
+	return out
 
 
 # ---------------------------------------------------------------- Proviant
 
-## Was Proviant jetzt sofort ins Lager brächte: {Insel: Güter}. Jedes Schiff auf einem Seeweg holt provision_bonus
-## Rohstoffe der angefahrenen Insel dazu, bei mehreren Rohstoffen den, von dem der Spieler am wenigsten hat.
+## Vorschau nach heutigem Lager, was Proviant bei der nächsten Ankunft zusätzlich brächte: {Insel: Güter}.
+## Je Schiff auf einem Seeweg provision_bonus Rohstoffe der angefahrenen Insel.
 func provision_gain(p: int) -> Dictionary:
 	var out := {}
-	var limit := int(rules.get("stock_limit", 12))
 	var stock: Array = players[p].stock.duplicate()
-	# Feste Reihenfolge, damit es nach dem Laden gleich weitergeht.
-	var islands: Array = players[p].routes.keys()
-	islands.sort()
-	for island in islands:
-		var gain := empty()
-		for n in int(rules.get("provision_bonus", 1)) * int(players[p].routes[island].ships):
-			var r := -1
-			for hi in board.islands[island].hexes:
-				var res := board.hex_res(hi)
-				if res >= 0 and stock[res] < limit and (r < 0 or stock[res] < stock[r]):
-					r = res
-			if r < 0:
-				break
-			stock[r] += 1
-			gain[r] += 1
+	for island in _route_islands(p):
+		var gain := _island_raws(island, int(rules.get("provision_bonus", 1)) * int(players[p].routes[island].ships), stock)
 		if total(gain) > 0:
 			out[island] = gain
 	return out
 
 
-## Warum Proviant nicht geht: "" (geht), "turn", "used" (schon in diesem Zug), "bread" (kein Brot), "empty" (kein Seeweg oder Lager voll).
+## Warum Proviant nicht geht: "" (geht), "turn", "used" (die Schiffe haben ihn schon), "bread" (kein Brot), "empty" (kein Seeweg oder Lager voll).
 func provision_block(p: int) -> String:
 	if phase != Phase.MAIN or p != current:
 		return "turn"
@@ -767,19 +802,59 @@ func can_provision(p: int) -> bool:
 	return provision_block(p) == ""
 
 
-## 1 Brot ausgeben, einmal je Zug, keine Bauaktion. Meldet "provisioned" {player, gains: {Insel: Güter}, total}.
+## 1 Brot ausgeben, einmal je Zug, keine Bauaktion. Wirkt bei der nächsten Ankunft; jetzt kommt nichts ins Lager.
+## Meldet "provisioned" {player}.
 func provision(p: int) -> bool:
 	if not can_provision(p):
 		return false
-	var gains := provision_gain(p)
 	players[p].stock[BREAD] -= 1
 	players[p].provisioned = true
-	var n := 0
-	for island in gains:
-		n += total(gains[island])
-		for r in RAW:
-			_add_stock(p, r, gains[island][r])
-	event.emit("provisioned", {"player": p, "gains": gains, "total": n})
+	event.emit("provisioned", {"player": p})
+	return true
+
+
+# ---------------------------------------------------------------- Segel und Quader
+
+## Segel: 1 Tuch, einmal je Schiff auf einem Seeweg, keine Bauaktion. Bei jeder Ankunft bringt das Schiff
+## sail_yield Rohstoffe der Insel mehr, bei mehreren den knappsten. "" = geht, sonst "turn", "route", "done", "cloth".
+func sail_block(p: int, island: int) -> String:
+	if int(rules.get("sail_yield", 0)) <= 0 or not players[p].routes.has(island):
+		return "route"
+	if phase != Phase.MAIN or p != current:
+		return "turn"
+	var route: Dictionary = players[p].routes[island]
+	if int(route.get("sails", 0)) >= int(route.ships):
+		return "done"
+	return "" if players[p].stock[CLOTH] >= 1 else "cloth"
+
+
+func set_sail(p: int, island: int) -> bool:
+	if sail_block(p, island) != "":
+		return false
+	players[p].stock[CLOTH] -= 1
+	players[p].routes[island]["sails"] = int(players[p].routes[island].get("sails", 0)) + 1
+	event.emit("sail_set", {"player": p, "island": island})
+	return true
+
+
+## 1 Quader gibt einmal je Zug eine Bauaktion mehr. "" = geht, sonst "off", "turn", "used", "ashlar".
+func extra_build_block(p: int) -> String:
+	if int(rules.get("ashlar_builds", 0)) <= 0:
+		return "off"
+	if phase != Phase.MAIN or p != current:
+		return "turn"
+	if bool(players[p].get("extra_built", false)):
+		return "used"
+	return "" if players[p].stock[ASHLAR] >= 1 else "ashlar"
+
+
+func extra_build(p: int) -> bool:
+	if extra_build_block(p) != "":
+		return false
+	players[p].stock[ASHLAR] -= 1
+	players[p].extra_built = true
+	builds_left += int(rules.ashlar_builds)
+	event.emit("extra_build", {"player": p})
 	return true
 
 
@@ -787,6 +862,7 @@ func end_turn() -> bool:
 	if phase != Phase.MAIN:
 		return false
 	event.emit("turn_ended", {"player": current})
+	_depart(current)
 	_storm_tick()
 	current = (current + 1) % players.size()
 	turn += 1
@@ -800,6 +876,7 @@ func end_turn() -> bool:
 	merchant_left = 0
 	phase = Phase.ROLL
 	event.emit("turn_started", {"player": current})
+	_arrive(current)
 	return true
 
 
@@ -1205,7 +1282,7 @@ func cross(p: int, from_v: int, to_v: int) -> bool:
 	harbor[to_v] = true
 	players[p].ships_free -= 1
 	var home_v := _nearest_home_harbor(p, to_v)
-	players[p].routes[island] = {"ships": 1, "home_v": home_v, "far_v": to_v}
+	players[p].routes[island] = {"ships": 1, "home_v": home_v, "far_v": to_v, "sails": 0, "out": false}
 	if not players[p].depots.has(island):
 		players[p].depots[island] = empty()
 	_built(p, "cross", {"from": from_v, "vertex": to_v, "island": island})
@@ -1456,7 +1533,7 @@ func to_dict() -> Dictionary:
 			"people": p.people, "name": p.name, "stock": p.stock.duplicate(), "depots": _int_keys_out(p.depots),
 			"fleiss": p.fleiss, "ships_free": p.ships_free, "routes": _int_keys_out(p.routes),
 			"posts": p.posts.keys(), "monument": p.monument,
-			"provisioned": bool(p.get("provisioned", false)),
+			"provisioned": bool(p.get("provisioned", false)), "extra_built": bool(p.get("extra_built", false)),
 		})
 	return {
 		"mode": "archipel", "version": 1, "seed": seed_value, "rng_state": str(rng.state),
@@ -1531,13 +1608,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		pl.ships_free = int(sp.get("ships_free", 0))
 		pl.monument = int(sp.get("monument", 0))
 		pl.provisioned = bool(sp.get("provisioned", false))
+		pl.extra_built = bool(sp.get("extra_built", false))
 		pl.depots = {}
 		for k in sp.get("depots", {}):
 			pl.depots[int(k)] = _ints(sp.depots[k])
 		pl.routes = {}
 		for k in sp.get("routes", {}):
 			var r: Dictionary = sp.routes[k]
-			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v)}
+			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v), "sails": int(r.get("sails", 0)), "out": bool(r.get("out", false))}
 		pl.posts = {}
 		for k in sp.get("posts", []):
 			pl.posts[int(k)] = true

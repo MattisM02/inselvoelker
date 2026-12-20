@@ -836,7 +836,7 @@ func test_gains_archipel() -> void:
 				# Bauen, Segel und Proviant kosten, ohne dass ein Ertrag angezeigt wird: dort zählt nur jeder Zuwachs.
 				if kind == "uncrafted":
 					here = AGame.empty()
-				elif kind == "provisioned" or not (kind in AGains.FREE or kind in ["bank_trade", "player_trade", "crafted"]):
+				elif not (kind in AGains.FREE or kind in ["bank_trade", "player_trade", "crafted"]):
 					here = here.map(func(x): return maxi(x, 0))
 				if here != told:
 					bad.append("Partie %d %s Platz %d: angezeigt %s, im Lager %s" % [n, kind, p, told, here])
@@ -860,7 +860,7 @@ func test_gains_archipel() -> void:
 					if sum != told:
 						bad.append("Partie %d %s: Merkliste %s statt %s" % [n, kind, sum, told])
 			# Protokoll: die Zahlen der Zeile ergeben zusammen, was ankam.
-			if kind in ["yield", "fleiss", "shipped", "ship_arrived", "revealed"]:
+			if kind in ["yield", "fleiss", "ship_arrived", "revealed"]:
 				var want := 0
 				for e in rows:
 					want += AGame.total(e.stock)
@@ -880,9 +880,8 @@ func test_gains_archipel() -> void:
 				break
 			bot.step(g)
 	eq(bad.slice(0, 3), [], "Archipel: Anzeige = Lager (%d Abweichungen)" % bad.size())
-	for kind in ["yield", "fleiss", "revealed", "bank_trade", "crafted", "harbor", "lost"]:
+	for kind in ["yield", "fleiss", "ship_arrived", "revealed", "bank_trade", "crafted", "harbor", "lost"]:
 		check(int(seen.get(kind, 0)) > 0, "kam vor: %s (%s)" % [kind, seen])
-	check(int(seen.get("shipped", 0)) + int(seen.get("ship_arrived", 0)) > 0, "Schiffe kamen an (%s)" % seen)
 	print("  Archipel geprüft: ", seen)
 
 
