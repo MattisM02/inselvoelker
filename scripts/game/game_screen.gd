@@ -100,6 +100,7 @@ const SMALL_PACES := ["road", "bank", "decline"]
 var _since := {}
 var _start_ties := 0
 var _yield_log := ""
+var _yield_tally := {}
 var _rolling_now := false
 ## Zählt Würfelwürfe, damit ein alter KI-Timer nach einem Zugwechsel nichts mehr auslöst.
 var _roll_token := 0
@@ -1324,8 +1325,9 @@ func _on_yield_done() -> void:
 		return
 	mode = ""
 	if _yield_log != "" and hud:
-		hud.add_log(_yield_log, -1, int(game.turn_number))
+		hud.add_log(_yield_log, -1, int(game.turn_number), "", _yield_tally)
 	_yield_log = ""
+	_yield_tally = {}
 	_do(_yield_result)
 
 
@@ -2763,6 +2765,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	if kind == "trade_done" or kind == "trade_declined":
 		_note_answer(kind, d)
 	var text := ""
+	var tally := {}
 	match kind:
 		"start":
 			text = "%s beginnt mit dem Aufbau." % _name(d.player)
@@ -2803,9 +2806,12 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.set_prompt("Reihenfolge steht fest – %s setzt zuerst und beginnt." % _name(int(d.order[0])))
 		"produced":
 			var parts: Array[String] = []
+			var got: Array = []
 			for i in d.gains.size():
 				if Res.total(d.gains[i]) > 0:
 					parts.append("%s: %s" % [_name(i), Res.describe(d.gains[i])])
+					got.append({"player": i, "amounts": d.gains[i]})
+			tally = {"head": "Ertrag: ", "gains": got}
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
 			text = ("Die Bank hat zu wenig %s." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
@@ -2873,6 +2879,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	_rumble_for(kind, d)
 	if kind == "produced" and _rolling_now and fx != null and fx.yield_seq.busy:
 		_yield_log = text  # erst nach der Ertrags-Sequenz verraten
+		_yield_tally = tally
 		text = ""
 	match kind:
 		"rolled":
@@ -2881,4 +2888,4 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			for i in mini(d.gains.size(), stats.gained.size()):
 				stats.gained[i] += Res.total(d.gains[i])
 	if text != "" and hud:
-		hud.add_log(text, _event_player(kind, d), int(game.turn_number) if not game.is_setup() else 0, kind)
+		hud.add_log(text, _event_player(kind, d), int(game.turn_number) if not game.is_setup() else 0, kind, tally)

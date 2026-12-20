@@ -15,6 +15,7 @@ const Crest = preload("res://scripts/ui/crest.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const NameEntry = preload("res://scripts/ui/name_entry.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const BOT_DEVICE := -10
 
@@ -23,7 +24,9 @@ var seats: Array = []
 ## Platz -> {device, locked}
 var claims := {}
 var _row: HBoxContainer
-var _hint: Label
+## Tastenzeile unter den Karten (Tastenbilder statt Satz); _kind = Gerät, das zuletzt gedrückt hat.
+var _hint: HBoxContainer
+var _kind := ""
 var _finished := false
 var _people_names := {}
 ## Offene Namenseingaben: Gerät -> {entry (NameEntry), seat (Platznummer)}.
@@ -47,14 +50,15 @@ func _init() -> void:
 	_row.add_theme_constant_override("separation", 14)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_row)
-	_hint = Label.new()
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Feste Höhe (zwei Zeilen): Ordnet sich jemand zu, stehen alle Karten still.
-	_hint.custom_minimum_size = Vector2(900, UITheme.fs(20) * 3.6)
-	_hint.add_theme_font_size_override("font_size", UITheme.fs(20))
-	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	box.add_child(_hint)
+	# Feste Höhe und Breite: Ordnet sich jemand zu, stehen alle Karten still.
+	var hint_box := CenterContainer.new()
+	hint_box.custom_minimum_size = Vector2(900, UITheme.fs(20) * 2.4)
+	hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(hint_box)
+	_hint = HBoxContainer.new()
+	_hint.add_theme_constant_override("separation", 6)
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_box.add_child(_hint)
 
 
 func _ready() -> void:
@@ -163,6 +167,7 @@ func _mine(device: int) -> Array:
 func handle_pressed(device: int, cmd: StringName) -> void:
 	if not is_visible_in_tree() or _finished:
 		return
+	_kind = InputRouter.device_kind(device)
 	if _editors.has(device):
 		_editors[device].entry.handle(cmd)
 		return
@@ -264,18 +269,30 @@ func _render() -> void:
 			e.reparent(cards[_editors[device].seat], false)
 	for c in old:
 		c.queue_free()
+	KeyHints.fill(_hint, _hint_kind(), hint_text(), 30.0, UITheme.fs(20))
+
+
+## Tastenzeile in der Grundschreibweise (KeyHints macht daraus Tastenbilder).
+func hint_text() -> String:
 	if humans().is_empty():
-		_hint.text = "Nur Computer – geht gleich los."
-		return
-	var free := _free_humans().size()
+		return tr("Nur Computer – geht gleich los.")
 	var parts: Array[String] = []
-	if free > 0:
-		parts.append("Controller (oder Tastatur): A drücken, ⯇ ⯈ Volk wählen, A bestätigen")
-		parts.append("⯅: weiteres Volk am selben Controller")
+	if _free_humans().size() > 0:
+		parts.append(tr("A: mitspielen, bestätigen"))
+		parts.append(tr("Links/Rechts: Volk wählen"))
+		parts.append(tr("Hoch: weiteres Volk"))
 	if not claims.is_empty():
-		parts.append("Y: Name ändern")
-	parts.append("B: zurück")
-	_hint.text = "  ·  ".join(parts)
+		parts.append(tr("Y: Name ändern"))
+	parts.append(tr("B: zurück"))
+	return " · ".join(parts)
+
+
+## Tastenbilder des Geräts, das zuletzt gedrückt hat; davor der erste Controller, sonst die Tastatur.
+func _hint_kind() -> String:
+	if _kind != "":
+		return _kind
+	var pads: Array = InputRouter.connected_joypads()
+	return InputRouter.device_kind(int(pads[0]) if not pads.is_empty() else InputRouter.KEYBOARD)
 
 
 func _card(i: int) -> Control:

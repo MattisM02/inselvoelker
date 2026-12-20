@@ -802,8 +802,11 @@ func _do_action(id: String) -> void:
 	_bar_last = id
 	match id:
 		"craft":
+			# Eine Meldung von eben läge sonst quer über Werkbank oder Handel.
+			hud.base.hide_toast()
 			open_workbench()
 		"trade":
+			hud.base.hide_toast()
 			trade.open()
 		"end":
 			_restore_zoom()
@@ -1148,8 +1151,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	var entry := ALog.line(game, kind, d, shown_name, self)
 	if not entry.is_empty():
 		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
-	for text in ALog.gain_lines(kind, gains, shown_name, self):
-		hud.base.add_log(text, int(d.get("player", -1)), game.turn, kind)
+	for row in ALog.gain_rows(kind, gains, shown_name, self):
+		hud.base.add_log(row.text, int(d.get("player", -1)), game.turn, kind, row.tally)
 	match kind:
 		"yield":
 			_show_yield(d)

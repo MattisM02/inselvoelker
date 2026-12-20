@@ -147,7 +147,7 @@ class Card extends Control:
 		elif count > 0 and mark != SAME:
 			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.GOLD, 2), rect.grow(1))
 		if rate > 0:
-			_tag("%d:1" % rate, Vector2(rect.get_center().x, rect.position.y + 9), 14, UITheme.PARCHMENT if not locked else UITheme.PARCHMENT_DIM)
+			_tag("%d:1" % rate, Vector2(rect.get_center().x, rect.position.y + 9), 16, UITheme.PARCHMENT if not locked else UITheme.PARCHMENT_DIM)
 		if count > 0:
 			_disc(rect.position + Vector2(rect.size.x * 0.5, rect.size.y - 9), 14.0, UITheme.PARCHMENT, UITheme.GOLD, str(count), 20, UITheme.INK)
 		if count > 0 and mark == NONE:
@@ -299,12 +299,12 @@ func _build() -> void:
 	foot.add_theme_constant_override("separation", 8)
 	box.add_child(foot)
 	var keys := HBoxContainer.new()
-	keys.add_theme_constant_override("separation", 5)
+	keys.add_theme_constant_override("separation", 3)
 	var slot := UITheme.fixed_slot(keys, FOOT_H)
 	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot.clip_contents = true
 	foot.add_child(slot)
-	KeyHints.fill(keys, kind, HINT_ROWS if _goods > ROW else HINT, 20.0, 14)
+	KeyHints.fill(keys, kind, HINT_ROWS if _goods > ROW else HINT, 20.0, 16)
 	var x := _button("Letztes Angebot", &"x", 154.0)
 	_x_btn = x[0]
 	_x_label = x[1]
@@ -519,7 +519,7 @@ func _update() -> void:
 ## Antworttext im Porträtfeld: höchstens zwei Zeilen, sonst kleinere Schrift.
 func _fit_status(l: Label, text: String) -> void:
 	l.text = text
-	var fs := UITheme.fs(14)
+	var fs := UITheme.fs(16)
 	var w := maxf(l.get_parent().size.x, 62.0)
 	var shown := l.atr(text)
 	while fs > 10:

@@ -112,7 +112,7 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
 - **Nur Controller:** `ui_fuzz.tscn -- --pad=xbox|playstation|joycon_r|steamdeck` bedient Hauptmenü, Optionen,
   komplette Anleitung, Lobby (Computer mit X holen), Partie, Pause, Speichern und Laden nur mit Controller 0.
 - **Steam Deck:** eigener Controller-Typ `steamdeck` (Name „Steam Deck“, Valve 28de:1205 oder Steams virtueller
-  Controller auf SteamOS, `SteamDeck=1`): A/B/X/Y, L1/R1, L2/R2, Menü-Taste. Kleinste Schrift 14 px bei
+  Controller auf SteamOS, `SteamDeck=1`): A/B/X/Y, L1/R1, L2/R2, Menü-Taste. Kleinste Schrift 16 px bei
   1280 × 800 (`UITheme.MIN_FONT`). Bilder aller Bildschirme: `tools/ui_shots.gd` mit `--size=1280x800`,
   Kontaktbogen mit `python tools/kontaktbogen.py <ordner>`.
 - **Barrierefreiheit (Optionen → Anzeige, Sprache, Barrierefreiheit):** Schriftgröße 100/115/130 %, Volkssymbole

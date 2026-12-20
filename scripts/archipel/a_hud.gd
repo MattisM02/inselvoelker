@@ -132,6 +132,7 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	base = ABaseHud.new()
 	base.a = g
 	base.ware_icons = WARE_ICONS
+	base.log_icon = good_icon
 	base.theme = theme
 	add_child(base)
 	base.goal.icons = good_icon

@@ -291,7 +291,7 @@ static func hint_text(kind: String, text: String) -> String:
 
 ## Tasten der Grundschreibweise (Hinweistexte) -> Befehl für ButtonGlyph.
 const HINT_KEYS := {"A": &"accept", "B": &"back", "X": &"x", "Y": &"y", "+": &"start", "LB/RB": &"zoom",
-	"Stick/Kreuz": &"move", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8", "F1": &"F1", "LT": &"lt", "RT": &"rt",
+	"Stick/Kreuz": &"move", "Hoch": &"up", "Up": &"up", "Hoch/Runter": &"updown", "Links/Rechts": &"leftright", "F8": &"F8", "F1": &"F1", "LT": &"lt", "RT": &"rt",
 	# Englische Hinweise (übersetzte Grundschreibweise).
 	"Stick/D-pad": &"move", "Up/Down": &"updown", "Left/Right": &"leftright"}
 
