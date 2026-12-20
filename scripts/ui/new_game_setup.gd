@@ -17,7 +17,8 @@ const MAX_PLAYERS := 4
 const Lobby = preload("res://scripts/ui/lobby.gd")
 const ROWS: Array = ["mode", "controllers", "players", "start"]
 const MODES: Array = ["classic", "archipel"]
-const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen"}
+const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen",
+	"archipel_online_load": "Online-Archipel fortsetzen"}
 const LABELS := {
 	"mode": "Modus",
 	"controllers": "Controller",
@@ -89,7 +90,7 @@ func handle(cmd: StringName) -> void:
 		&"accept", &"start":
 			if cmd == &"start" or current_row() == "start":
 				last_values = values.duplicate()
-				last_mode = "archipel" if mode == "archipel_load" else mode
+				last_mode = "archipel" if mode in ["archipel_load", "archipel_online_load"] else mode
 				var out := values.duplicate()
 				if mode != "classic":
 					out["mode"] = mode
@@ -119,8 +120,9 @@ func hover(pos: Vector2) -> StringName:
 func _change(step: int) -> void:
 	match current_row():
 		"mode":
-			# Liegt eine gespeicherte Archipel-Partie vor, gibt es als dritte Wahl „Archipel fortsetzen“.
-			var modes: Array = MODES + (["archipel_load"] if ASave.exists() else [])
+			# Liegt eine gespeicherte Archipel-Partie vor, gibt es als weitere Wahl „Archipel fortsetzen“; die Partie,
+			# die der Host online gespeichert hat, liegt auf einem eigenen Platz („Online-Archipel fortsetzen“).
+			var modes: Array = MODES + (["archipel_load"] if ASave.exists() else []) + (["archipel_online_load"] if ASave.exists(true) else [])
 			mode = modes[posmod(modes.find(mode) + step, modes.size())]
 		"controllers":
 			values.controllers = posmod(int(values.controllers) - 1 + step, MAX_PLAYERS) + 1
@@ -148,6 +150,8 @@ func note_text() -> String:
 	var parts: Array = []
 	if mode == "archipel_load":
 		return tr("Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.")
+	if mode == "archipel_online_load":
+		return tr("Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel" and current_row() == "mode":
 		return tr("Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde.")
 	if p > c:
