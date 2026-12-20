@@ -99,6 +99,13 @@ func _run() -> void:
 	_press(&"y")
 	await _wait(5.0)
 	await _shot("proviant")
+	pl.stock[AGame.CLOTH] = 2
+	_screen._refresh()
+	await _wait(0.6)
+	await _shot("7c_segel_moeglich")
+	_press(&"lt")
+	await _wait(1.5)
+	await _shot("7d_segel_gesetzt")
 	# Nichts mehr möglich.
 	pl.ships_free = 0
 	pl.stock = [1, 0, 0, 2, 0, 1, 0, 0, 0, 0]
