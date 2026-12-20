@@ -371,7 +371,7 @@ func player_name(p: int) -> String:
 ## eigene Namen unverändert.
 func shown_name(p: int) -> String:
 	var who := player_name(p)
-	var guest := who.begins_with("Gast ") and who.trim_prefix("Gast ").is_valid_int()
+	var guest := who.begins_with("Gast ") and who.trim_prefix("Gast ").is_valid_int()  # i18n: aus
 	return tr(who) if vm.players[p].is_computer() or PlayerNames.is_default(who) or guest else who
 
 
