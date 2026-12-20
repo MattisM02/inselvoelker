@@ -159,6 +159,18 @@ func test_actions() -> void:
 		check(all.has(a), "Aktion geht über die Leitung: %s" % a)
 	for a in ["player_trade", "roll_with", "setup", "from_dict", "to_dict", "can_build_road", "_give", "_add_stock", "_pay", "_reveal", "craft_best"]:
 		check(not all.has(a), "keine Aktion: %s" % a)
+	for a in ["set_sail", "extra_build"]:
+		check(all.has(a), "Aktion geht über die Leitung: %s" % a)
+	# Wächter für neue Regeln: Jede öffentliche Methode des Regelkerns, die selbst ein Ereignis meldet, ändert
+	# die Partie und muss deshalb über die Leitung gehen. Schlägt das fehl: der Methode eine Prüfung can_<name>
+	# oder <name>_block geben oder sie in NetArchipel.EXTRA eintragen – sonst rechnet der Gast sie nur bei sich.
+	var name := ""
+	for line in FileAccess.get_file_as_string("res://scripts/archipel/a_game.gd").split("\n"):
+		if line.begins_with("func ") or line.begins_with("static func "):
+			name = line.trim_prefix("static ").trim_prefix("func ").get_slice("(", 0)
+		elif line.contains("event.emit(") and not name.begins_with("_") and name != "":
+			check(all.has(name) or NetArchipel.DENY.has(name), "Regel '%s' meldet ein Ereignis und geht über die Leitung" % name)
+			name = ""
 	# Jede Zahl-Angabe muss am Namen einem Bereich zugeordnet sein (NetArchipel.limit_of). Schlägt das hier fehl:
 	# den neuen Namen dort eintragen oder die Angabe wie üblich nennen (hi, vi, ei, s, island, ware …).
 	var g := _new_game(3)

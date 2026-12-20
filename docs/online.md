@@ -214,7 +214,7 @@ Verbinden, Lobby, Wiederverbinden und die Sicherheit der Leitung sind dieselben;
 Leitung geht. Weil sich die Archipel-Regeln oft ändern, ist **keine Regel einzeln verdrahtet**:
 
 - **Aktionen allgemein** (`scripts/net/net_archipel.gd`): Eine Methode des Regelkerns `AGame` ist genau dann
-  eine Aktion für die Leitung, wenn es zu ihr eine Prüfung `can_<name>` gibt – dazu eine kurze feste Liste
+  eine Aktion für die Leitung, wenn es zu ihr eine Prüfung `can_<name>` oder einen Hinderungsgrund `<name>_block` gibt – dazu eine kurze feste Liste
   (würfeln, Sturm versetzen, Zug beenden, Schiff zuweisen, Herstellung zurücknehmen). Eine neue Regel mit
   `can_…` geht damit von selbst online. Der Host prüft jeden Wunsch, bevor der Kern ihn sieht: Name bekannt,
   Zahl und Art der Angaben, jeder Zahlenwert im Bereich seiner Angabe (Platz, Ecke, Kante, Feld, Ware …),

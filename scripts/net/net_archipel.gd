@@ -57,9 +57,9 @@ static func actions() -> Dictionary:
 		by[str(m.name)] = m
 	for n in by:
 		var m: Dictionary = by[n]
-		if n.begins_with("_") or n.begins_with("can_") or DENY.has(n) or int(m.flags) & METHOD_FLAG_STATIC:
+		if n.begins_with("_") or n.begins_with("can_") or n.ends_with("_block") or DENY.has(n) or int(m.flags) & METHOD_FLAG_STATIC:
 			continue
-		if not by.has("can_" + n) and not EXTRA.has(n):
+		if not _has_check(by, n) and not EXTRA.has(n):
 			continue
 		var args: Array = []
 		for a in m.args:
@@ -67,6 +67,18 @@ static func actions() -> Dictionary:
 		_actions[n] = {"args": args, "need": args.size() - (m.default_args as Array).size(), "ret": int(m["return"].type),
 			"defaults": m.default_args}
 	return _actions
+
+
+## Gibt es zur Methode n eine Prüfung im Regelkern? Entweder can_<n> oder ein Hinderungsgrund <n>_block bzw.
+## <Stamm>_block, wenn n auf _<Stamm> endet (set_sail -> sail_block).
+static func _has_check(by: Dictionary, n: String) -> bool:
+	if by.has("can_" + n) or by.has(n + "_block"):
+		return true
+	for other in by:
+		var o := str(other)
+		if o.ends_with("_block") and n.ends_with("_" + o.trim_suffix("_block")):
+			return true
+	return false
 
 
 ## Größter erlaubter Wert + 1 für eine Zahl-Angabe dieses Namens; -1: Name unbekannt.
@@ -340,9 +352,9 @@ static func mirror_script() -> GDScript:
 	if _mirror != null:
 		return _mirror
 	var names := {TYPE_INT: "int", TYPE_BOOL: "bool", TYPE_ARRAY: "Array", TYPE_DICTIONARY: "Dictionary", TYPE_STRING: "String", TYPE_FLOAT: "float"}  # i18n: aus
-	var src := "extends \"res://scripts/archipel/a_game.gd\"\n"
+	var src := "extends \"res://scripts/archipel/a_game.gd\"\n"  # i18n: aus
 	src += "var rpc := Callable()\nvar desk := {}\n"  # i18n: aus
-	src += "func apply_state(d: Dictionary) -> bool:\n\treturn load(\"res://scripts/net/net_archipel.gd\").apply_state(self, d)\n"
+	src += "func apply_state(d: Dictionary) -> bool:\n\treturn load(\"res://scripts/net/net_archipel.gd\").apply_state(self, d)\n"  # i18n: aus
 	src += "func emit_event(kind: String, data: Dictionary) -> void:\n\tevent.emit(kind, data)\n"  # i18n: aus
 	var all := actions()
 	for n in all:
@@ -353,24 +365,24 @@ static func mirror_script() -> GDScript:
 			var a: Array = info.args[i]
 			var part: String = str(a[0])
 			if names.has(a[1]):
-				part += ": " + str(names[a[1]])
+				part += ": " + str(names[a[1]])  # i18n: aus
 			if i >= int(info.need):
-				part += " = " + var_to_str(info.defaults[i - int(info.need)])
+				part += " = " + var_to_str(info.defaults[i - int(info.need)])  # i18n: aus
 			parts.append(part)
 			use.append(str(a[0]))
 		var ret := int(info.ret)
-		var tail: String = (" -> " + str(names[ret])) if names.has(ret) else ""
-		src += "func %s(%s)%s:\n" % [n, ", ".join(parts), tail]
-		src += "\tvar r = rpc.call(\"%s\", [%s]) if rpc.is_valid() else null\n" % [n, ", ".join(use)]
+		var tail: String = (" -> " + str(names[ret])) if names.has(ret) else ""  # i18n: aus
+		src += "func %s(%s)%s:\n" % [n, ", ".join(parts), tail]  # i18n: aus
+		src += "\tvar r = rpc.call(\"%s\", [%s]) if rpc.is_valid() else null\n" % [n, ", ".join(use)]  # i18n: aus
 		match ret:
 			TYPE_BOOL:
-				src += "\treturn r is bool and r\n"
+				src += "\treturn r is bool and r\n"  # i18n: aus
 			TYPE_DICTIONARY:
-				src += "\treturn r if r is Dictionary else {}\n"
+				src += "\treturn r if r is Dictionary else {}\n"  # i18n: aus
 			TYPE_INT:
-				src += "\treturn r if r is int else 0\n"
+				src += "\treturn r if r is int else 0\n"  # i18n: aus
 			_:
-				src += "\treturn r\n"
+				src += "\treturn r\n"  # i18n: aus
 	var s := GDScript.new()
 	s.source_code = src
 	if s.reload() != OK:
