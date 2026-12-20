@@ -494,6 +494,82 @@ func _sea_lines(s) -> void:
 	ok(leak == 0, "Linien verraten nichts im Nebel (%d Punkte)" % leak)
 
 
+## Schiffe in Runden: Am Zugende legen sie ab, vor dem eigenen Wurf laufen sie ein. Die Spielertafel zählt jede Ladung
+## genau dann und genau so viel, wie ihr Schiff bringt.
+func _test_voyage() -> void:
+	var s = AScreen.new()
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	s.bot_delay = 1.0
+	s.extras.fleet.threaded = false
+	var g = s.game
+	var pl: Dictionary = g.players[0]
+	var ports: Array = range(g.board.vertices.size()).filter(func(v): return g.board.vertices[v].coastal and g.village[v] < 0 and not g.harbor[v])
+	var home: int = ports.filter(func(v): return g.board.vertex_island[v] == pl.home)[0]
+	var far: int = ports.filter(func(v): return g.board.vertex_island[v] != pl.home and s.extras.lanes.loop(home, v) != null)[0]
+	var island: int = g.board.vertex_island[far]
+	for v in [home, far]:
+		g.village[v] = 0
+		g.harbor[v] = true
+	for hi in g.board.hexes.size():
+		g.visible[hi] = true
+	pl.routes[island] = {"ships": 1, "home_v": home, "far_v": far, "out": false}
+	pl.depots[island] = g.empty()
+	pl.depots[island][3] = 1
+	s._refresh()
+	var ship = s.shipping._ship(0, island)
+	ok(ship != null and not ship.moving() and not ship.out, "Vor dem Zugende liegt das Schiff daheim")
+	await get_tree().process_frame
+	ok(s.shipping._lines.size() == 1, "Der Seeweg ist als Linie zu sehen")
+	var before: int = pl.stock[3]
+	g._depart(0)
+	s._refresh()
+	ok(ship.out and ship.moving(), "Am Zugende legt es ab")
+	s.extras.fleet.finish(0)
+	for i in 400:
+		s.extras.fleet.advance(1.0 / 30.0)
+	ok(not ship.moving() and ship.pos.distance_to(ship.loop.at(ship.stops.y)) < 0.02, "Dann liegt es drüben")
+	var shown := func() -> int: return int(s.hud.base.shown_res(0)[3])
+	g._arrive(0)
+	s._refresh()
+	ok(int(pl.stock[3]) == before + 1 and shown.call() == before, "Gutgeschrieben, aber auf der Tafel erst nach dem Anlegen")
+	ok(ship.out and not ship.moving(), "Das Schiff wartet, bis der Spieler hinschaut")
+	s._await_roll()
+	ok(s.mode == "arrive" and ship.moving() and not ship.out, "Vor dem Wurf läuft es ein (Modus %s)" % s.mode)
+	var frames := 0
+	var early := false
+	while s.mode == "arrive" and frames < 600:
+		frames += 1
+		early = early or (ship.moving() and shown.call() != before)
+		await get_tree().process_frame
+	ok(s.mode == "roll" and not early, "Danach wird gewürfelt, vorher kam nichts auf die Tafel (Modus %s)" % s.mode)
+	ok(shown.call() == before + 1 and s.shipping._loads.is_empty(), "Auf der Tafel steht genau die Ladung")
+	# Wegdrücken: sofort fertig, die Menge stimmt trotzdem. Volles Lager: Es wird nichts angekündigt, was nicht kommt.
+	g._depart(0)
+	s._refresh()
+	pl.depots[island][3] = 1
+	g._arrive(0)
+	s._refresh()
+	s._await_roll()
+	await get_tree().process_frame
+	_press(&"accept")
+	ok(s.mode == "roll" and shown.call() == before + 2, "A überspringt die Ankunft (Modus %s)" % s.mode)
+	pl.stock[3] = int(g.rules.stock_limit)
+	g._depart(0)
+	pl.depots[island][3] = 1
+	g._arrive(0)
+	ok(s.shipping._loads.is_empty() and int(pl.depots[island][3]) == 1, "Volles Lager: keine Ladung an Bord, sie wartet drüben")
+	# Ein Schild, das unter einer Spielertafel läge, rückt ins Freie.
+	var taken: Array[Rect2] = s.shipping._blocked()
+	var sign := Rect2(40, 60, 90, 32)
+	for i in 60:
+		s.shipping._make_room("probe", sign, taken, Vector2(1280, 720))
+	sign.position += s.shipping._moved.probe.at
+	ok(not taken.any(func(r): return r.intersects(sign)), "Hafenschild steht frei (%s)" % sign)
+	s.queue_free()
+	await get_tree().process_frame
+
+
 ## Zugwechsel wie im klassischen Spiel: Abdeckbild zwischen Menschen, Farbband vor dem Zug eines Computers.
 ## „Seit deinem Zug“: dieselbe Tafel wie im klassischen Spiel, mit den zehn Gütern.
 func _test_since() -> void:
@@ -753,6 +829,7 @@ func _run() -> void:
 	await _dice_free()
 	await _test_turn_change()
 	await _test_since()
+	await _test_voyage()
 	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
 		await _test_seamap(people)
 	await _test_storm_pick()

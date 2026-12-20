@@ -1,5 +1,5 @@
 extends Node
-## Schiffe ansehen (braucht ein Fenster): Nahaufnahmen am Steg von oben und der Seite, Händler-Ankunft, Leistung.
+## Schiffe ansehen (braucht ein Fenster): eine ganze Runde mit Seewegen als Bilder oder Film, Leistung.
 ##   godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/schiffe_shots.tscn -- --out=entwuerfe/schiffe_1912
 ##   --perf [--quality=low]  nur Bildrate messen (24 Schiffe)
 ##   --film                  Ablauf fürs Video: dazu Godot mit --write-movie datei.avi --fixed-fps 30 starten
@@ -45,20 +45,21 @@ func _run() -> void:
 	_s = _main._game
 	_g = _s.game
 	_view = _s.view
-	_s.set_process(false)
-	for c in _main.find_children("*", "CanvasLayer", true, false):
-		c.visible = false
+	if "--perf" in args:
+		for c in _main.find_children("*", "CanvasLayer", true, false):
+			c.visible = false
 	for hi in _g.board.hexes.size():
 		_g.visible[hi] = true
 	_routes(3 if "--perf" in args else 1)
+	_fill()
 	_s._refresh()
-	await _wait(3.0)
+	await _wait(2.0)
 	if "--perf" in args:
 		await _perf()
 	elif "--film" in args:
-		await _film()
+		await _round(false)
 	else:
-		await _shots()
+		await _round(true)
 	get_tree().quit()
 
 
@@ -69,13 +70,13 @@ func _routes(n: int) -> void:
 		var from := _port(home, p)
 		_g.village[from] = p
 		_g.harbor[from] = true
-		for k in 2:
-			var to: int = _g.players[(p + 1) % 4].home if k == 0 else _g.board.hexes[_g.board.market_hex].island
+		for k in (4 if "--vier" in OS.get_cmdline_user_args() and p == 0 else 2):
+			var to: int = _g.players[(p + 1 + maxi(0, k - 1)) % 4].home if k != 1 else _g.board.hexes[_g.board.market_hex].island
 			var far := _port(to, p + 2)
 			_g.harbor[far] = true
 			if _g.village[far] < 0:
 				_g.village[far] = p
-			_g.players[p].routes[to] = {"ships": n, "home_v": from, "far_v": far, "line": []}
+			_g.players[p].routes[to] = {"ships": n, "home_v": from, "far_v": far, "out": p != 0}
 
 
 func _port(isl: int, n: int) -> int:
@@ -87,61 +88,62 @@ func _port(isl: int, n: int) -> int:
 	return all[(n * 5) % all.size()]
 
 
-func _at(v: int, out := 0.9) -> Vector3:
-	var p: Vector2 = _g.board.vertices[v].pos + _s.extras.lanes.sea_dir(v) * out
-	return Vector3(p.x, 0.1, p.y)
+## In den fremden Häfen wartet schon Ladung; ein Seeweg hat ein Segel.
+func _fill() -> void:
+	for p in _g.players.size():
+		var k := 0
+		for island in _g.players[p].routes:
+			var depot: Array = _g.empty()
+			for hi in _g.board.islands[island].hexes:
+				var res: int = _g.board.hex_res(hi)
+				if res >= 0 and _g.total(depot) < 3:
+					depot[res] += 1 + k
+			_g.players[p].depots[island] = depot
+			k += 1
+	var mine: Dictionary = _g.players[0].routes
+	mine[mine.keys()[0]]["sails"] = 1
 
 
-func _cam(from: Vector3, to: Vector3) -> void:
-	_view.cam_override = {"position": from, "target": to}
-
-
-## Wartet, bis an irgendeinem Steg ein Schiff liegt, und gibt es zurück.
-func _docked():
-	for i in 3000:
-		for s in _s.extras.fleet.ships:
-			if s.docked and s.stay > 1.0 and _s.extras.fleet._bound(s) >= 0:
-				return s
+## Eine ganze Runde: Zugende, die anderen sind dran, Ankunft zu Beginn des nächsten Zugs, Wurf. shots = Bilder statt Film.
+func _round(shots: bool) -> void:
+	_s._throw()
+	while _s.mode != "main":
+		if _g.phase == _g.Phase.STORM:
+			_g.move_storm(_g.storm_targets()[0])
+			_s._advance()
 		await get_tree().process_frame
-	return null
-
-
-func _shots() -> void:
-	await _wait(1.0)
-	await _shot("ueberblick")
-	var s = await _docked()
-	if s == null:
-		print("kein Schiff am Steg")
+	_g.players[0].stock[_g.BREAD] += 1
+	_g.provision(0)
+	_s._refresh()
+	await _wait(0.5)
+	print("FILM AB ", Engine.get_process_frames() / 30.0)
+	await _wait(1.5)
+	if shots:
+		await _shot("1_mein_zug")
+	_g.end_turn()
+	_s._advance()
+	await _wait(1.6)
+	if shots:
+		await _shot("2_ablegen")
+	var seen := false
+	while _s.mode != "arrive":
+		if shots and not seen and _g.current == 2:
+			seen = true
+			await _shot("3_drueben")
+		if _s.mode == "summary":
+			await _wait(1.5)
+			_s._since_done()
+		await get_tree().process_frame
+	for i in 5:
+		await _wait(0.35)
+		if shots:
+			await _shot("4_heimkehr_%d" % i)
+	await _wait(1.5)
+	if shots:
+		await _shot("5_vor_dem_wurf")
 		return
-	var port: int = _s.extras.fleet._bound(s)
-	var at := _at(port)
-	var out: Vector2 = _s.extras.lanes.sea_dir(port)
-	_cam(at + Vector3(0, 3.2, 0.5), at)
-	await _wait(0.2)
-	await _shot("steg_von_oben")
-	_cam(at + Vector3(out.x * 2.4 + out.y * 0.9, 0.9, out.y * 2.4 - out.x * 0.9), at)
-	await _wait(0.2)
-	await _shot("steg_von_der_seite")
-	_cam(at + Vector3(0, 2.0, 2.2), at)
-	for i in 4:
-		await _wait(1.2)
-		at = Vector3(s.pos.x, 0.1, s.pos.y)
-		_cam(at + Vector3(0, 1.8, 2.0), at)
-		await _wait(0.1)
-		await _shot("fahrt_%d" % i)
-	_g.current = 0
-	_g.merchant_left = 2
-	_s.merchant.sync()
-	var m = _s.merchant._ship
-	var to: Vector2 = m.track.at(m.track.length)
-	at = Vector3(to.x, 0.1, to.y)
-	_cam(at + Vector3(0, 3.0, 3.2), at)
-	for i in 4:
-		await _wait(0.8)
-		await _shot("haendler_%d" % i)
-	_cam(at + Vector3(0, 4.0, 0.4), at)
-	await _wait(0.2)
-	await _shot("haendler_von_oben")
+	_s._throw()
+	await _wait(5.0)
 
 
 func _perf() -> void:
@@ -165,39 +167,16 @@ func _perf() -> void:
 		var t := Time.get_ticks_usec()
 		_s.extras.fleet.advance(1.0 / 60.0)
 		used += Time.get_ticks_usec() - t
+	for out in [true, false, true, false]:
+		for p in 4:
+			for island in _g.players[p].routes:
+				_g.players[p].routes[island].out = out
+			var t := Time.get_ticks_usec()
+			_s.extras.fleet.sync()
+			print("Spieler %d %s: %.1f ms für die Abfahrt" % [p, "hinaus" if out else "heim", (Time.get_ticks_usec() - t) / 1000.0])
+			for i in 300:
+				_s.extras.fleet.advance(1.0 / 30.0)
 	print("Rechenzeit der Flotte je Bild: %.2f ms" % (used / 600000.0))
-
-
-func _film() -> void:
-	var s = await _docked()
-	while s.docked:
-		var here := Vector3(s.pos.x, 0.1, s.pos.y)
-		_cam(here + Vector3(0.3, 2.0, 2.3), here)
-		if s.stay < 0.6 and s.stay > 0.5:
-			break
-		await get_tree().process_frame
-	print("FILM AB ", Engine.get_process_frames() / 30.0)
-	_g.current = 0
-	# Begleitet ein Schiff vom Ablegen auf See.
-	var t := 0.0
-	while t < 8.0:
-		var p := Vector3(s.pos.x, 0.1, s.pos.y)
-		_cam(p + Vector3(0.3, 2.0 + t * 0.12, 2.3 + t * 0.12), p)
-		await get_tree().process_frame
-		t += get_process_delta_time()
-	_g.current = 0
-	_g.merchant_left = 2
-	_s._on_event("merchant", {"player": 0, "trades": 2})
-	var m = _s.merchant._ship
-	var to: Vector2 = m.track.at(m.track.length)
-	var at := Vector3(to.x, 0.1, to.y)
-	_cam(at + Vector3(0, 3.4, 3.4), at)
-	await _wait(4.5)
-	_g.merchant_left = 0
-	_s.merchant.sync()
-	await _wait(2.5)
-	_view.cam_override = {}
-	await _wait(2.5)
 
 
 func _wait(seconds: float) -> void:
