@@ -172,9 +172,9 @@ func _ground(at: Vector2, terrain: String, terrace := true) -> Vector3:
 ## Bauplatz s des Felds c (wie a_extras.slot_pos).
 func _slot(c: Vector2i, s: int) -> Vector3:
 	var h := _hex(c)
-	var off := AExtras.CENTER_OFF
+	var off := Vector2(0.0, -0.24)  # frühere Lage der Plätze (bis Dezember 2026), nur für den Vergleich „heute“
 	if s < 6:
-		off = (Vector2(_vm.board.vertices[h.vertices[s]].pos) - Vector2(h.pos)).normalized() * AExtras.SLOT_R
+		off = (Vector2(_vm.board.vertices[h.vertices[s]].pos) - Vector2(h.pos)).normalized() * 0.6
 	var y: float = BoardView.TILE_H + BoardView.relief(str(h.terrain), off.x, off.y, true)
 	return Vector3(h.pos.x + off.x, y, h.pos.y + off.y)
 
@@ -288,7 +288,7 @@ func _einzel() -> void:
 const FIELDS := {Vector2i(0, 0): "mountains", Vector2i(-1, 0): "forest", Vector2i(1, 0): "pasture", Vector2i(-1, 1): "hills", Vector2i(0, 1): "fields"}
 ## Vorschlag für die sieben Bauplätze: Bogen hinten und an den Seiten, vorn nur außen. So bleiben Zahl und
 ## Symbol auf der Chip-Terrasse (0 / 0,22) immer frei, auch wenn alle Plätze bebaut sind.
-const NEW_SLOTS: Array = [Vector2(0.0, -0.32), Vector2(-0.5, -0.36), Vector2(0.5, -0.36), Vector2(-0.63, 0.1), Vector2(0.63, 0.1), Vector2(-0.47, 0.5), Vector2(0.47, 0.5)]
+const NEW_SLOTS: Array = [Vector2(0.5, -0.36), Vector2(0.63, 0.1), Vector2(0.47, 0.5), Vector2(-0.47, 0.5), Vector2(-0.63, 0.1), Vector2(-0.5, -0.36), Vector2(0.0, -0.32)]  # wie AExtras.SLOTS
 ## Besetzung der sieben Plätze: [Platz, Art, Stufe, Farbe 0/1].
 const FILL_NEW: Array = [[0, "ertrag", 3, 0], [1, "werk", 3, 1], [2, "werk", 2, 0], [3, "ertrag", 2, 1], [4, "werk", 1, 1], [5, "ertrag", 1, 0], [6, "ertrag", 2, 0]]
 const FILL_OLD: Array = [[6, "ertrag", 3, 0], [5, "werk", 3, 1], [0, "werk", 2, 0], [4, "ertrag", 2, 1], [1, "werk", 1, 1], [3, "ertrag", 1, 0], [2, "ertrag", 2, 0]]

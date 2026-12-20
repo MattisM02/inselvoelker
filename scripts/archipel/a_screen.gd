@@ -200,6 +200,7 @@ func _begin() -> void:
 	view = BoardView.new()
 	view.fit_margins = [AHud.LEFT_UI, 56, 12, 150]
 	view.piece_symbols = bool(settings.get("piece_symbols", true))
+	view.archipel_props = true
 	add_child(view)
 	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.
 	view.fit_blocks = [Hud.BOARD_BLOCKS[0]]

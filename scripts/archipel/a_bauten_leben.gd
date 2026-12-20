@@ -6,6 +6,8 @@ extends Node3D
 var ruhig := false
 var manuell := false
 var _t := 0.0
+var _wait := 0.0
+const STEP := 1.0 / 30.0
 var _spin: Array = []
 var _sway: Array = []
 var _bob: Array = []
@@ -39,10 +41,22 @@ func glow(material: StandardMaterial3D, base: float, amp: float, freq: float) ->
 	_glow.append([material, base, amp, freq])
 
 
+func _ready() -> void:
+	# Gebäude ohne Bewegung kosten nichts; die anderen starten versetzt.
+	set_process(not (_spin.is_empty() and _sway.is_empty() and _bob.is_empty() and _smoke.is_empty() and _glow.is_empty()))
+	_wait = randf() * STEP
+
+
+## Die kleinen Bewegungen laufen mit 30 Schritten je Sekunde: bei vollen Inseln (über 200 Gebäude)
+## kostet das die halbe Rechenzeit und ist an Rädern, Rauch und Stoff nicht zu sehen.
 func _process(delta: float) -> void:
 	if ruhig or manuell:
 		return
-	vor(delta)
+	_wait += delta
+	if _wait < STEP:
+		return
+	vor(_wait)
+	_wait = 0.0
 
 
 func vor(delta: float) -> void:

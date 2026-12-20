@@ -1,8 +1,8 @@
 extends Node
 ## Fotostudio für die Aktionsleiste des Archipel-Modus (a_picture_tile.gd): baut für jede Kachel eine kleine Insel mit der echten
 ## Brett-Ansicht (Meer, Strand, Landschaft, Licht) und den echten Figuren und speichert je Volk die Bilder.
-## Nach Änderungen an a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
-##   godot --path . res://tools/baubilder.tscn --audio-driver Dummy -- [--out=assets/baubilder] [--people=bergvolk] [--only=prod_0_1,ship]
+## Nach Änderungen an a_bauten.gd, a_models.gd oder an den Figuren neu ausführen (braucht ein Fenster, nicht --headless):
+##   godot --path . res://tools/baubilder.tscn --screen 1 --audio-driver Dummy -- [--out=assets/baubilder] [--people=bergvolk] [--only=prod_0_1,ship]
 ## Danach einmal --import. Die Bilder werden als WebP gespeichert, keine Higgsfield-Credits.
 
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -34,7 +34,7 @@ var _out := "assets/baubilder"
 var _peoples: Array = []
 var _only: Array = []
 ## --neu: die neuen Gebäude aus a_bauten.gd statt a_models.gd (Entwurf, erst nach Freigabe in assets/baubilder).
-var _neu := false
+var _neu := true
 var _vp: SubViewport
 var _view: BoardView
 var _cam: Camera3D
@@ -51,8 +51,8 @@ func _ready() -> void:
 			_peoples = Array(a.trim_prefix("--people=").split(","))
 		elif a.begins_with("--only="):
 			_only = Array(a.trim_prefix("--only=").split(","))
-		elif a == "--neu":
-			_neu = true
+		elif a == "--alt":
+			_neu = false  # frühere Modelle aus a_models.gd, nur zum Vergleich
 	if _peoples.is_empty():
 		_peoples = Bar.PEOPLES
 	_run.call_deferred()
@@ -257,7 +257,8 @@ func _picture(key: String) -> void:
 			if _neu:
 				# Neue Modelle tragen ihr Erkennungszeichen selbst (Arbeitsgerät, Wahrzeichen).
 				_put(b, pos + Vector3(0, 0.02, 0), 24.0, AExtras.BUILDING_SCALE * 1.15)
-				_aim(pos + Vector3(0.0, 0.2, 0), 14.0, 34.0, 1.22)
+				# Hohe Stufen (Dreibein, Mühle, Förderturm) brauchen mehr Luft nach oben.
+				_aim(pos + Vector3(0.0, [0.17, 0.21, 0.29][level - 1], 0), 14.0, 34.0, [1.14, 1.24, 1.42][level - 1])
 			else:
 				_put(b, pos + Vector3(-0.1, 0.02, -0.08), 24.0, AExtras.BUILDING_SCALE * 1.15)
 				# Vorn groß das Erkennungszeichen: Rohstoffhaufen (Ertrag) oder Sägebock mit Werkzeug (Werkstatt).
