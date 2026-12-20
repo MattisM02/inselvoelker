@@ -334,6 +334,8 @@ func info(t: Dictionary) -> Dictionary:
 				out.text = tr("Macht im eigenen Zug aus %d Rohstoffen seines Feldes %d Ware.") % [int(g.rules.get("workshop_in", 2)), int(g.rules.get("workshop_out", 1))]
 			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r if prod else AGame.RAW + r]), "field": prod})
 			rows.append({"kind": "levels", "cells": range(1, 4).map(func(l): return "+%d" % l if prod else "%d×" % g.workshop_capacity(l)), "level": level})
+			if not prod and res >= 0:
+				rows.append_array(_uses(AGame.RAW + res))
 			if not built:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("prod" if prod else "workshop", p)))
 			elif level < 3:
@@ -361,7 +363,8 @@ func info(t: Dictionary) -> Dictionary:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("harbor", p)))
 		"ships":
 			out.title = tr("Schiff")
-			out.text = tr("Holt jeden Zug bis zu %d Rohstoffe von einer Insel oder gründet dort ein Dorf.") % g.cargo_of(p)
+			out.text = tr("Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.") % g.cargo_of(p)
+			rows.append_array(_uses(AGame.CLOTH) + _uses(AGame.BREAD))
 			if not built:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("ship", p)))
 		"post":
@@ -385,6 +388,24 @@ func info(t: Dictionary) -> Dictionary:
 				if need != "":
 					rows.append({"kind": "note", "text": need})
 	return out
+
+
+## Wozu 1 Stück einer Ware außer zum Bauen gut ist: Tuch = Segel, Brot = Proviant, Quader = Bauaktion.
+func _uses(good: int) -> Array:
+	var rules: Dictionary = s.game.rules
+	var text := ""
+	var n := 0
+	match good:
+		AGame.CLOTH:
+			n = int(rules.get("sail_yield", 0))
+			text = tr("Segel für ein Schiff: +%d Rohstoff je Ankunft") % n
+		AGame.BREAD:
+			n = int(rules.get("provision_bonus", 1))
+			text = tr("Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft") % n
+		AGame.ASHLAR:
+			n = int(rules.get("ashlar_builds", 0))
+			text = tr("+%d Bauaktion, einmal je Zug") % n
+	return [{"kind": "use", "good": good, "text": text}] if n > 0 else []
 
 
 func _cost_row(label: String, cost: Array) -> Dictionary:
@@ -496,6 +517,8 @@ func _row_h(r: Dictionary) -> float:
 			return 30.0 * _k()
 		"gains":
 			return 26.0 * _k() * r.list.size()
+		"use":
+			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(15)).y)
 		"demolish":
 			return 36.0 * _k()
 		"note":
@@ -596,6 +619,12 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 				AHud.draw_good(self, Rect2(x + step - px - nw - 3.0, mid - px * 0.5, px, px), int(m.res))
 				draw_string(bold, Vector2(x + step - nw, mid + nfs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, UITheme.PARCHMENT)
 				x += step
+		"use":
+			var nfs := UITheme.fs(15)
+			var font := UITheme.font_body()
+			var h := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs).y
+			AHud.draw_good(self, Rect2(area.position.x, mid - 12.0, 24, 24), int(r.good))
+			draw_multiline_string(font, Vector2(area.position.x + 32.0, mid - h * 0.5 + font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs, -1, UITheme.PARCHMENT_DIM)
 		"demolish":
 			# Knopf zum Halten: füllt sich beim Halten; der goldene Punkt ist die Bauaktion, die es kostet.
 			draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, UITheme.GOLD if r.on else UITheme.PANEL_BORDER, 2, 6), area)

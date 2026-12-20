@@ -60,7 +60,8 @@ const HELP_LINES: Array = [
 	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.",
 	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
 	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware, immer die des Feldes, auf dem die Werkstatt steht. Das Monument braucht Waren.",
-	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Deine Schiffe bringen die Güter von dort jeden Zug heim. Für 1 Brot Proviant bringt jedes Schiff auf einem Seeweg einmal je Zug 1 Rohstoff mehr.",
+	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.",
+	"1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.",
 	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
 	"Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
 	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
@@ -667,7 +668,8 @@ func show_main() -> void:
 	hud.set_info("")
 	# Tastenhinweise unter der Leiste, wie im klassischen Spiel.
 	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
-	bar.open(_main_actions(), _bar_last, [game.builds_left, int(game.rules.get("builds_per_turn", 3))], _kind())
+	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
+		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)})
 
 
 ## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
@@ -683,6 +685,16 @@ func _main_actions() -> Array:
 			"badge": "%d:1 ×%d" % [game.bank_rate(p), game.merchant_left] if game.merchant_left > 0 else "", "badge_kind": "trader"},
 		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true},
 	]
+
+
+## 1 Quader gegen eine Bauaktion mehr (Knopf neben den Bauaktionen über der Leiste).
+func _extra_build() -> void:
+	if not game.extra_build(game.current):
+		Audio.play("not_allowed", -8.0)
+		return
+	_bar_last = bar.current()
+	_refresh()
+	show_main()
 
 
 func _do_action(id: String) -> void:
@@ -1043,8 +1055,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % player_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
-		"provisioned":
+		"provisioned", "extra_build":
 			Audio.play("bonus")
+		"sail_set":
+			Audio.play("bonus")
+			extras.fleet.rig()
 		"bank_trade":
 			Audio.play_trade()
 			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])
@@ -1395,6 +1410,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			match cmd:
 				&"left", &"right", &"up", &"down":
 					bar.handle(cmd)
+				&"x":
+					_extra_build()
 				&"lt":
 					# Schnelltasten wie im klassischen Spiel: Handeln sofort, „Zug beenden“ nur anwählen.
 					bar.select("trade")
@@ -1492,6 +1509,8 @@ func _on_pointer(pos: Vector2) -> void:
 			_map_site = false
 			if bar.hover(pos):
 				InputRouter.claim_pointer()
+			elif bar.on_extra(pos):
+				InputRouter.claim_pointer(&"x")
 			elif bar.covers(pos):
 				InputRouter.claim_pointer(&"wb_none")
 			else:

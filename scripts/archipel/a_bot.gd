@@ -23,6 +23,8 @@ const GROW_ROUNDS := 8.0
 const EXPAND_ROUNDS := 12.0
 ## Ab so vielen Stück wird ein Rohstoff auch dann verarbeitet, wenn der nächsten Stufe noch anderes fehlt.
 const SPARE_RAW := 8
+## Dauert das Monument noch länger als so viele Runden, geht Tuch zuerst in Segel.
+const SAIL_ROUNDS := 4.0
 
 var rng := RandomNumberGenerator.new()
 var _reach_cache := {}
@@ -71,7 +73,9 @@ func _main_step(g: AGame, p: int) -> String:
 		return "provision"
 	if extra >= 2 and not bool(g.players[p].get("provisioned", false)):
 		info.extra_wares[3] = 1
-	if g.builds_left > 0:
+	if _use_wares(g, p, info):
+		return "ware"
+	if g.builds_left > 0 or (stock[AGame.ASHLAR] > info.stage_need[4] and g.extra_build_block(p) == ""):
 		var wishes := _wishes(g, p, info)
 		var reserved := AGame.empty()
 		# Nach dem Aufbau zuerst die Waren der nächsten Stufe herstellen, erst der Rest wird verbaut.
@@ -89,7 +93,11 @@ func _main_step(g: AGame, p: int) -> String:
 			for i in GOODS:
 				if cost[i] > maxi(0, stock[i] - reserved[i]):
 					ok = false
-			if ok and w.run.call():
+			if ok and g.builds_left <= 0:
+				# Alle Bauaktionen verbraucht, aber noch ein Bau bezahlbar: 1 Quader gibt eine mehr.
+				if g.extra_build(p):
+					return "extra"
+			elif ok and w.run.call():
 				return str(w.kind)
 			if not blocked:
 				if _trade_for(g, p, cost, info):
@@ -123,6 +131,24 @@ func _main_step(g: AGame, p: int) -> String:
 		return "craft"
 	g.end_turn()
 	return "end"
+
+
+## Tuch als Segel setzen und vormerken, dass 1 Tuch und 1 Quader über das Monument hinaus nützlich sind.
+func _use_wares(g: AGame, p: int, info: Dictionary) -> bool:
+	var stock: Array = g.players[p].stock
+	# Ein Segel bringt jeden Zug etwas: dafür geht auch Tuch der nächsten Stufe, solange das Monument noch dauert.
+	var spare_cloth: int = stock[AGame.CLOTH] - (0 if info.remaining > SAIL_ROUNDS else info.stage_need[2])
+	var islands: Array = g.players[p].routes.keys()
+	islands.sort()
+	for island in islands:
+		var why := g.sail_block(p, island)
+		if why == "" and spare_cloth >= 1 and g.set_sail(p, island):
+			return true
+		if why == "cloth" or why == "":
+			info.extra_wares[2] = 1
+	if g.extra_build_block(p) != "off":
+		info.extra_wares[4] = 1
+	return false
 
 
 # ---------------------------------------------------------------- Lage

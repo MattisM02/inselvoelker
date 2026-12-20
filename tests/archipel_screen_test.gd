@@ -429,16 +429,32 @@ func _test_seamap(people: String) -> void:
 	ok(map.extra(goal.island) == 0 and not map.button_state(&"y").used, "Ohne Brot kein Proviant")
 	pl.stock[AGame.BREAD] = 2
 	_press(&"y")
-	ok(map.extra(goal.island) == 2 and AGame.total(pl.stock.slice(0, AGame.RAW)) == AGame.RAW + 2, "Proviant: zwei Schiffe bringen 2 Güter mehr")
+	ok(map.extra(goal.island) == 2 and AGame.total(pl.stock.slice(0, AGame.RAW)) == AGame.RAW, "Proviant: zwei Schiffe bringen bei der nächsten Ankunft 2 Güter mehr, jetzt noch nichts")
 	ok(pl.stock[AGame.BREAD] == 1 and map.button_state(&"y").used, "Proviant kostet 1 Brot, Knopf dunkel")
 	_press(&"y")
 	ok(pl.stock[AGame.BREAD] == 1 and map.extra(goal.island) == 2, "Proviant nur einmal je Zug")
-	ok(map.marks.button_rect(&"y") == food and map.marks.button_rect(&"x") == button, "Knöpfe bleiben an ihrem Platz")
+	# Segel: dritter Knopf, je Schiff eins, dauerhaft.
+	var sail: Rect2 = map.marks.button_rect(&"lt")
+	ok(sail.size == button.size and not sail.intersects(food) and sail.position.y == food.position.y and map.hover(sail.get_center()) == &"lt", "Segel: gleich groß neben „Proviant“, Maus trifft")
+	pl.stock[AGame.CLOTH] = 0
+	_press(&"lt")
+	ok(map.sails_on(goal.island) == 0, "Ohne Tuch kein Segel")
+	pl.stock[AGame.CLOTH] = 3
+	for i in 3:
+		_press(&"lt")
+	ok(map.sails_on(goal.island) == 2 and pl.stock[AGame.CLOTH] == 1 and map.extra(goal.island) == 4, "Segel: je Schiff eins für 1 Tuch, die Marke zählt sie dazu")
+	ok(map.marks.button_rect(&"lt") == sail and map.marks.button_rect(&"y") == food and map.marks.button_rect(&"x") == button, "Knöpfe bleiben an ihrem Platz")
 	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
 	s._on_wheel(1, Vector2(600, 300))
 	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
 	_press(&"back")
 	ok(s.mode == "main" and not map.is_open() and not map.marks.visible, "Zurück schließt die Karte (Modus %s)" % s.mode)
+	# Quader: X gibt einmal je Zug eine Bauaktion mehr.
+	pl.stock[AGame.ASHLAR] = 2
+	var builds: int = s.game.builds_left
+	for i in 2:
+		_press(&"x")
+	ok(s.game.builds_left == builds + 1 and pl.stock[AGame.ASHLAR] == 1 and s.mode == "main", "Quader: einmal je Zug 1 Bauaktion mehr")
 	for i in 20:
 		map._process(0.05)
 		s.view._update_camera(0.05)
@@ -696,6 +712,16 @@ func _test_explain() -> void:
 				ok(r[0].cost == g.cost_of("upgrade3", 0), "Stufe II nennt die Kosten von Stufe III")
 				g.slots[own.hex][own.slot].level = 3
 				ok(ex.info(t).rows.filter(func(x): return x.kind == "cost").is_empty(), "Stufe III: kein Ausbau mehr")
+		# Waren und ihr Zweck: Segel und Proviant am Schiff, Quader am Steinmetz, Werte aus den Regeln.
+		var uses := func(t: Dictionary) -> Array:
+			return ex.info(t).rows.filter(func(r): return r.kind == "use").map(func(r): return r.good)
+		ok(uses.call(ex._plan("ships", -1)) == [AGame.CLOTH, AGame.BREAD], "Schiff nennt Segel und Proviant")
+		ok(uses.call(ex._plan("work", 4)) == [AGame.ASHLAR] and uses.call(ex._plan("work", 2)) == [AGame.CLOTH], "Werkstatt nennt den Zweck ihrer Ware")
+		ok(uses.call(ex._plan("work", 0)).is_empty() and uses.call(ex._plan("prod", 4)).is_empty(), "Bretter und Rohstoffe ohne Sonderzweck")
+		var was_sail = g.rules.sail_yield
+		g.rules.sail_yield = 0
+		ok(uses.call(ex._plan("ships", -1)) == [AGame.BREAD], "Segel abgeschaltet: nicht erklärt")
+		g.rules.sail_yield = was_sail
 		# Maus trifft das Gebäude; Pfeiltaste wechselt zurück zur Kachel; neuer Zug schließt.
 		ex.close()
 		s.show_main()
