@@ -485,6 +485,7 @@ func _test_voyage() -> void:
 	add_child(s)
 	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
 	s.bot_delay = 1.0
+	s.extras.fleet.threaded = false
 	var g = s.game
 	var pl: Dictionary = g.players[0]
 	var ports: Array = range(g.board.vertices.size()).filter(func(v): return g.board.vertices[v].coastal and g.village[v] < 0 and not g.harbor[v])

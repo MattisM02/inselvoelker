@@ -42,6 +42,7 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
+const SEE_OFF := 1.1
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -104,6 +105,8 @@ var _pick_islands: Array = []
 var _marks: AFieldMarks
 ## Seewege, Hafenschilder und Ladung auf der Karte.
 var shipping: AShipping
+## Gerade legen Schiffe eines Menschen ab: Die Kamera bleibt noch kurz bei ihnen.
+var _see_off := false
 var _sel := -1
 var _throwing: Array = []
 ## Siegtafel (victory_board.gd) im Abdeckbild des gemeinsamen HUD.
@@ -424,6 +427,14 @@ func _turn_camera() -> void:
 	if c == Vector3.INF:
 		return
 	_zoom_before = -1.0
+	if _see_off:
+		# Erst legen die eigenen Schiffe ab, dann zieht die Kamera weiter; das Spiel wartet darauf nicht.
+		_see_off = false
+		var p := game.current
+		get_tree().create_timer(SEE_OFF * Tempo.scale()).timeout.connect(func():
+			if is_inside_tree() and game.current == p and game.phase != AGame.Phase.GAME_OVER:
+				_turn_camera())
+		return
 	view.glide_to(c, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
 
 
@@ -1054,6 +1065,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"yield":
 			_show_yield(d)
+		"ship_departed":
+			_see_off = _see_off or not is_bot(int(d.player))
 		"ship_arrived":
 			if not instant():
 				shipping.arrived(d)

@@ -139,7 +139,7 @@ func _over(ship: AFleet.Ship) -> Vector2:
 ## Ladung, die gerade heimkommt, bleibt im freien Bild, auch wenn ihr Schiff noch hinter den Spielertafeln fährt.
 func _free(at: Vector2) -> Vector2:
 	var size: Vector2 = s.get_viewport().get_visible_rect().size
-	return at.clamp(Vector2(AHud.LEFT_UI + 80.0, 60.0), size - Vector2(80.0, 50.0))
+	return at.clamp(Vector2(AHud.LEFT_UI + 125.0, 60.0), size - Vector2(125.0, 50.0))
 
 
 # ---------------------------------------------------------------- Linien

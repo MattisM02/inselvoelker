@@ -167,6 +167,15 @@ func _perf() -> void:
 		var t := Time.get_ticks_usec()
 		_s.extras.fleet.advance(1.0 / 60.0)
 		used += Time.get_ticks_usec() - t
+	for out in [true, false, true, false]:
+		for p in 4:
+			for island in _g.players[p].routes:
+				_g.players[p].routes[island].out = out
+			var t := Time.get_ticks_usec()
+			_s.extras.fleet.sync()
+			print("Spieler %d %s: %.1f ms für die Abfahrt" % [p, "hinaus" if out else "heim", (Time.get_ticks_usec() - t) / 1000.0])
+			for i in 300:
+				_s.extras.fleet.advance(1.0 / 30.0)
 	print("Rechenzeit der Flotte je Bild: %.2f ms" % (used / 600000.0))
 
 

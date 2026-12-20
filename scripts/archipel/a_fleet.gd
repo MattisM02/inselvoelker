@@ -556,12 +556,20 @@ func _time(convoy: Array[Ship], out: bool, wait: float) -> int:
 	var best := wait
 	var least := 9999
 	var tries := wait
+	# Liegende Schiffe umfährt _dodge; warten hilft nur bei fahrenden.
+	var others: Array[Ship] = ships.filter(func(o): return o.moving() and not convoy.has(o))
+	if others.is_empty():
+		for s in convoy:
+			s.t = -wait
+		return 0
+	var gap := 0.06 if convoy[0].secs < 2.0 else 0.2
+	var poses := convoy.map(func(s): return range(ceili(s.secs / gap)).map(func(i): return s.pose(i * gap)))
 	while tries <= wait + (WAIT_OUT if out else WAIT_HOME) and least > 0:
 		var hits := 0
 		for s in convoy:
 			s.t = -tries
-		for s in convoy:
-			hits += _conflicts(s, convoy)
+		for i in convoy.size():
+			hits += _conflicts(convoy[i], poses[i], gap, others)
 		if hits < least:
 			least = hits
 			best = tries
@@ -581,6 +589,9 @@ func _dodge(s: Ship) -> void:
 		elif o.player != s.player or o.island != s.island:
 			for d: float in [o.stops.x, o.stops.y]:
 				berths.append([o.loop.at(d), o.loop.dir(d) * HALF])
+	var line := PackedVector2Array()
+	for i in int(s.way / 0.1):
+		line.append(s.track.at(s.s0 + i * 0.1))
 	for b: Array in berths:
 		var his: Vector2 = b[1]
 		var there: Vector2 = b[0]
@@ -588,7 +599,7 @@ func _dodge(s: Ship) -> void:
 		var gap := GAP
 		for i in range(4, int(s.way / 0.1) - 4):
 			var d := i * 0.1
-			var at := s.track.at(s.s0 + d)
+			var at := line[i]
 			if at.distance_squared_to(there) < 0.5:
 				var now := _apart(at, s.track.dir(s.s0 + d) * HALF, there, his)
 				if now < gap:
@@ -628,19 +639,14 @@ func _start(s: Ship, track: Track, from: float, way: float, pace: Vector3) -> vo
 		s.times[i] /= s.times[n]
 
 
-## Wie oft käme das Schiff auf seiner Fahrt einem anderen zu nahe? Schiffe desselben Geleitzugs zählen nicht.
-func _conflicts(s: Ship, with: Array[Ship]) -> int:
+## Wie oft kämen sich das Schiff und andere fahrende zu nahe? poses = seine Lage alle gap Sekunden ab dem Ablegen.
+func _conflicts(s: Ship, poses: Array, gap: float, others: Array[Ship]) -> int:
 	var hits := 0
-	var at := 0.0
-	while at < s.secs:
-		var mine := s.pose(at)
-		for o: Ship in ships + guests:
-			if o.pos == Vector2.INF or with.has(o):
-				continue
-			var his := o.pose(o.t + at - s.t) if o.num >= 0 else [o.pos, o.heading()] as Array[Vector2]
-			if mine[0].distance_squared_to(his[0]) < 0.5 and _apart(mine[0], mine[1] * HALF, his[0], his[1] * o.half()) < 0.2:
+	for o in others:
+		for i in poses.size():
+			var his := o.pose(o.t + i * gap - s.t)
+			if poses[i][0].distance_squared_to(his[0]) < 0.5 and _apart(poses[i][0], poses[i][1] * HALF, his[0], his[1] * HALF) < 0.2:
 				hits += 1
-		at += 0.06 if s.secs < 2.0 else 0.15
 	return hits
 
 
