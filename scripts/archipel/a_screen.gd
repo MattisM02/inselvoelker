@@ -770,6 +770,7 @@ func show_main() -> void:
 	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
 	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
 		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)}, game.current)
+	seamap.prepare()
 
 
 ## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
@@ -1074,7 +1075,10 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if net != null and game != null and hud != null:
 		net.tick()
-	if hud != null and game != null and not is_paused():
+	if hud != null:
+		# Unter der Werkbank ruhen die Ertragsschilder und zeigen sich danach zu Ende.
+		hud.gains.visible = mode != "craft"
+	if hud != null and game != null and not is_paused() and mode != "craft":
 		hud.tick_gains(delta, float(game.cfg.get("display", {}).get("read_fade", 0.3)))
 	if explain != null:
 		explain.update(delta)
@@ -1650,6 +1654,10 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	if hud.base.is_history_open() or hud.base.log_rect().has_point(pos):
 		InputRouter.claim_pointer(&"history")
+		return
+	var key: StringName = hud.base.hint_hover(pos)
+	if key != &"" and mode != "help":
+		InputRouter.claim_pointer(key)
 		return
 	if explain.covers(pos):
 		# Ein Klick auf die Karte gilt nie dem Feld dahinter; ihr Knopf „Abreißen“ wird gehalten.

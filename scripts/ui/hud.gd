@@ -828,6 +828,11 @@ func set_hint_keys(kind: String, base: String) -> void:
 	_fill_hint_row(kind + "|" + base, base, kind)
 
 
+## Maus: Befehl der Tastenzeile unten rechts unter pos, leer = keiner.
+func hint_hover(pos: Vector2) -> StringName:
+	return KeyHints.hover(_hint_row, pos)
+
+
 func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	if sig == _hint_sig:
 		return

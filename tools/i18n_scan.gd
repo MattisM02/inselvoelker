@@ -6,7 +6,7 @@ extends RefCounted
 ## Einzelne Zeichenketten, die kein Spielertext sind, schließt `# i18n: aus` am Zeilenende aus.
 
 const ROOTS := ["res://scripts"]
-const JSON_FILES := ["res://data/balance.json"]
+const JSON_FILES := ["res://data/balance.json", "res://data/archipel.json"]
 ## Dateien nur mit Entwicklerausgaben (keine Spielertexte), z. B. die Release-Prüfung --qa-autoplay.
 const SKIP_FILES := ["res://scripts/platform/qa_autoplay.gd"]
 ## JSON-Felder mit Spielertext (Namen und Beschreibungen).

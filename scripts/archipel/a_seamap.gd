@@ -11,6 +11,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const AFleet = preload("res://scripts/archipel/a_fleet.gd")
+const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
 const Marks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -44,6 +45,14 @@ var _trip := {}
 var _nav := BoardNav.new()
 var _fog_busy := false
 var _size := Vector2.ZERO
+## Wegsuche im Voraus (prepare): eigener Sucher und Nebenfaden, gefundene Linien samt der Stege, für die sie gelten.
+var _finder: Sealanes
+var _task := -1
+var _stop := false
+var _lock := Mutex.new()
+var _job := ""
+var _found := {}
+var _found_key := ""
 
 
 func _init(screen) -> void:
@@ -79,6 +88,7 @@ func open(on_back: Callable) -> void:
 	_nav.reset()
 	sel = -1
 	shown = {}
+	_take_lines()
 	rebuild()
 	_pose = _goal
 	marks.set_kind(s._kind())
@@ -121,6 +131,16 @@ func close() -> void:
 
 ## Gleicht Ziele, Linien und Marken mit dem Spielstand ab; die Auswahl bleibt, wenn es sie noch gibt.
 func rebuild() -> void:
+	_collect()
+	if target(sel).is_empty():
+		sel = _first_choice()
+	_goal = _fit()
+	_sync_lines()
+	_show_hints()
+	marks.refresh()
+
+
+func _collect() -> void:
 	var g: AGame = s.game
 	var p := _me()
 	targets = []
@@ -139,12 +159,6 @@ func rebuild() -> void:
 	for t in targets:
 		if not shown.has(t.island):
 			shown[t.island] = _best_corner(int(t.island))
-	if target(sel).is_empty():
-		sel = _first_choice()
-	_goal = _fit()
-	_sync_lines()
-	_show_hints()
-	marks.refresh()
 
 
 func target(v: int) -> Dictionary:
@@ -313,6 +327,62 @@ static func _between(a: Dictionary, b: Dictionary, f: float) -> Dictionary:
 
 
 # ---------------------------------------------------------------- Linien
+
+## Sucht die Linien schon im Nebenfaden, sobald der eigene Zug beginnt: Je Linie dauert das rund 15 ms, beim Öffnen
+## würde das Bild sonst kurz stehen. Was beim Öffnen noch fehlt, sucht _sync_lines() wie sonst auch.
+func prepare() -> void:
+	var fleet = s.extras.fleet
+	if is_open() or s.instant() or not fleet.threaded:
+		return
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		_wait()
+	var key := Sealanes.pier_key(fleet._order.piers, fleet._order.port)
+	_collect()
+	# Zuerst die Ecken, die sich gleich zeigen.
+	var first := targets.filter(func(t): return int(shown[t.island]) == int(t.v))
+	var pairs: Array = (first + targets.filter(func(t): return not first.has(t))).map(func(t): return [int(t.from), int(t.v)])
+	var job := "%s%s" % [key, pairs]
+	if job == _job or pairs.is_empty():
+		return
+	_job = job
+	if _finder == null:
+		_finder = Sealanes.new()
+		_finder.setup(s.game.board)
+		_finder.blocks = fleet.lanes.blocks.duplicate()
+	_found = {}
+	_found_key = key
+	var piers: Array = fleet._order.piers.duplicate()
+	var port: bool = fleet._order.port
+	_stop = false
+	_task = WorkerThreadPool.add_task(func():
+		_finder.set_piers(piers, port)
+		for pair: Array in pairs:
+			if _stop:
+				return
+			var pts := _finder.line(pair[0], pair[1])
+			_lock.lock()
+			_found["%d_%d" % pair] = pts
+			_lock.unlock())
+
+
+func _take_lines() -> void:
+	_lock.lock()
+	s.extras.lanes.learn(_found_key, _found)
+	_lock.unlock()
+
+
+func _wait() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+func _exit_tree() -> void:
+	_stop = true
+	_wait()
+
 
 func _clear_lines() -> void:
 	for key in _lines:

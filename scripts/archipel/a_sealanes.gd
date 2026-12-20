@@ -65,7 +65,7 @@ func setup(board) -> void:
 
 ## Stege (Ecken mit Hafen) und Handelshafen (nur wenn aufgedeckt); nur Wege, denen ein Steg im Weg steht, werden neu gesucht.
 func set_piers(harbors: Array, port_seen: bool) -> void:
-	var key := "%s%s" % [harbors, port_seen]
+	var key := pier_key(harbors, port_seen)
 	if key == _key:
 		return
 	_key = key
@@ -103,6 +103,16 @@ func set_piers(harbors: Array, port_seen: bool) -> void:
 		for c in _cells(pier[0], pier[1]):
 			_grid.set_point_weight_scale(c, 25.0)
 		_crowd(pier)
+
+
+static func pier_key(harbors: Array, port_seen: bool) -> String:
+	return "%s%s" % [harbors, port_seen]
+
+
+## Übernimmt anderswo gesuchte Linien (line()), wenn sie zu denselben Stegen gehören.
+func learn(key: String, found: Dictionary) -> void:
+	if key == _key:
+		_drawn.merge(found)
 
 
 ## Ecken mit Steg.

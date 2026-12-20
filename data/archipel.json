@@ -215,19 +215,23 @@
   },
   "peoples": {
     "handelsliga": {
+      "playstyle": "Bank tauscht 2:1, Posten bringen doppelt",
       "bank_rate": 2,
       "post_yield": 2
     },
     "bergvolk": {
+      "playstyle": "Ausbauen kostet 1 Ziegel weniger",
       "upgrade_discount": {
         "tiles": 1
       }
     },
     "waldlaeufer": {
+      "playstyle": "Mehr Erträge je Feld, Sturm schadet nicht",
       "storm_proof": true,
       "prod_per_hex": 3
     },
     "seefahrerbund": {
+      "playstyle": "Hafen zum Start, Schiffe laden mehr, fahren weiter",
       "start_harbor": true,
       "range": 6,
       "cargo": 6

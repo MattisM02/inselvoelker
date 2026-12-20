@@ -10,6 +10,7 @@ const Game = preload("res://scripts/core/game.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const P := Game.Phase
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 		await test_router()
 		await test_lobby()
 		await test_lobby_footer()
+		await test_lobby_archipel()
 		await test_lobby_names()
 		await test_seat_assign_names()
 		await test_main_menu()
@@ -194,6 +196,57 @@ func test_lobby_footer() -> void:
 	check(started.size() == 1 or lobby.all_ready(), "Klick auf den Start startet mit Computern")
 	remove_child(lobby)
 	lobby.free()
+
+
+## Im Archipel startet schon eine Runde zu zweit, klassisch erst zu dritt; dazu eigene Sätze zu den Völkern.
+func test_lobby_archipel() -> void:
+	var classic_styles := []
+	for archipel in [false, true]:
+		var lobby = LobbyScript.new()
+		lobby.archipel = archipel
+		add_child(lobby)
+		await frames()
+		var started := []
+		lobby.start_requested.connect(func(st, o): started.append([st, o]))
+		for device in [0, 1]:
+			press(&"accept", device)
+			press(&"accept", device)
+		eq(lobby.all_ready(), archipel, "Zwei Menschen bereit: %s" % ("Archipel" if archipel else "klassisch"))
+		press(&"start", 0)
+		eq(started.size(), 1, "Start zu zweit")
+		eq(started[0][0].size(), 2 if archipel else 3, "Plätze beim Start")
+		eq(started[0][1].get("mode", ""), "archipel" if archipel else "", "Modus beim Start")
+		var styles := []
+		for i in lobby._people_ids.size():
+			styles.append(lobby._playstyle(i))
+		check(not styles.has(""), "Jedes Volk hat seinen Satz")
+		if archipel:
+			check(styles.all(func(t): return not classic_styles.has(t)), "Archipel: eigene Sätze")
+			# Höchstens zwei Zeilen, sonst rutscht die Fußzeile bei 1280×720 aus dem Bild.
+			var font: Font = lobby._cards[0].playstyle.get_theme_font("font")
+			var two := font.get_height(22) * 2.0 + 1.0
+			I18n.apply("en")
+			var english := styles.map(func(t): return tr(t))
+			I18n.apply("de")
+			check(english.all(func(t): return not styles.has(t)), "Sätze sind übersetzt")
+			for t in styles + english:
+				check(t != "" and font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, 236.0, 22).y <= two, "Zwei Zeilen reichen: %s" % t)
+		classic_styles = styles
+		lobby._started = false
+		press(&"back", 0)
+		lobby.open_detail(0)
+		eq(lobby._cards[0].d_texts.weakness.visible, not archipel, "Völker-Infos: klassische Schwäche nur im klassischen Spiel")
+		remove_child(lobby)
+		lobby.free()
+
+
+## Klick auf einen Eintrag der Tastenzeile in der Partie wirkt wie die Taste.
+func hint_click(hud, cmd: StringName) -> bool:
+	for c in hud._hint_row.get_children():
+		if c is Label and c.get_meta("cmd", &"") == cmd:
+			click(center(c))
+			return true
+	return false
 
 
 func footer_click(lobby, cmd: StringName) -> bool:
@@ -435,6 +488,10 @@ func test_board() -> void:
 	var target: int = ids[ids.size() / 2]
 	if target == gs._board_sel:
 		target = ids[0]
+	check(hint_click(gs.hud, &"start") and gs.is_paused(), "Klick auf „Pause“ in der Tastenzeile öffnet die Pause")
+	press(&"back", router.KEYBOARD)
+	check(not gs.is_paused(), "Pause wieder zu")
+	await frames(2)
 	var pos: Vector2 = gs.view.screen_pos("vertex", target)
 	move(pos)
 	eq(gs._board_sel, target, "Zeiger über dem Bauplatz markiert ihn")

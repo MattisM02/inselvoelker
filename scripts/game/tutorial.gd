@@ -971,6 +971,10 @@ func _on_pointer(pos: Vector2) -> void:
 	if is_paused():
 		_claim(pause_menu.hover(pos))
 		return
+	var key: StringName = hud.hint_hover(pos) if hud != null else &""
+	if key != &"":
+		InputRouter.claim_pointer(key)
+		return
 	if _rolling.is_valid():
 		InputRouter.claim_pointer()
 		return

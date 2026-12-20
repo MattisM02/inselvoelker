@@ -106,7 +106,7 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 
 ## Werte je Spielerzahl (19.12.2026)
 
-Die Liste `tuning` in `data/archipel.json` legt für 2 und 3 Spieler Werte über die Grundwerte (`AGame.config_for`); zu viert gilt weiter alles wie oben. Eine laufende Partie zu zweit oder zu dritt rechnet nach dem Laden mit den neuen Werten.
+Die Liste `tuning` in `data/archipel.json` legt für 2 und 3 Spieler Werte über die Grundwerte (`AGame.config_for`); zu viert gilt weiter alles wie oben. Eine laufende Partie zu zweit oder zu dritt rechnet nach dem Laden mit den neuen Werten. In der Lobby startet das Archipel ab 2 Plätzen, auch online (Gastgeber und ein Gast); das klassische Spiel bleibt bei 3 bis 4.
 
 | | 2 Spieler | 3 Spieler | Grundwert (4 Spieler) |
 | --- | --- | --- | --- |

@@ -8,7 +8,7 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 
 - Godot 4, GDScript.
 - 3D im Brettspiel-Look: Spielbrett auf einem Tisch, Figuren wie aus Holz, Low-Poly. Bis die Regeln vollständig laufen, nur Platzhaltergrafik.
-- 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller.
+- 3–4 Spieler lokal an einem Bildschirm, jeder mit eigenem Controller; im Archipel 2–4.
 - Darstellung: Kamera mit 62° Neigung. Die Insel liegt im Wasser. Die Aktionen des Zugs stehen in einer Aktionsleiste am unteren Bildrand.
 - Gemeinsame Bausteine (Mattis 19.12.2026: „Vereinheitliche die beiden Spiele vom Design her.“): Klassisches Spiel und Archipel sehen aus wie ein Spiel. Spielertafeln, Protokoll, Meldungen, Würfel, Zugwechsel, Sturm, Ertragsschilder, „Seit deinem Zug“, Tastenhinweise, Pause und Siegtafel sind dieselben Bausteine am selben Ort mit demselben Verhalten; nur die Regeln unterscheiden sich. Gewollte Ausnahme (Mattis 20.12.2026): Die Aktionsleiste zeigt klassisch Holzknöpfe mit Symbolen, im Archipel Bildkacheln; nicht angleichen. Liste und Dateien: docs/stil.md, Abschnitt „Gemeinsame Bausteine“.
 - Zuerst PC, später Port auf die Nintendo Switch. Deshalb: komplett per Controller bedienbar, ein einzelner quer gehaltener Joy-Con muss pro Spieler reichen, Text im Handheld-Modus (1280 × 720) lesbar.

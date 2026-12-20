@@ -2584,6 +2584,11 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud != null and (hud.is_history_open() or hud.log_rect().has_point(pos)):
 		InputRouter.claim_pointer(&"history")
 		return
+	if hud != null:
+		var key: StringName = hud.hint_hover(pos)
+		if key != &"":
+			InputRouter.claim_pointer(key)
+			return
 	match mode:
 		"lost":
 			# Wie A auf der Tastatur: übernimmt den getrennten Platz.
