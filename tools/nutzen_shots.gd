@@ -86,6 +86,11 @@ func _stages(s, people: String) -> void:
 		s.show_main()
 		await _wait(1.6)
 		await _shot("%s_stufe%d" % [people, stage + 1])
+	s.game.merchant_left = 2
+	s._on_event("merchant", {"player": 0, "trades": 2})
+	await _wait(0.6)
+	await _shot("%s_haendler" % people)
+	s.game.merchant_left = 0
 	pl.monument = 0
 	pl.stock = AGame.empty()
 	s.show_main()
