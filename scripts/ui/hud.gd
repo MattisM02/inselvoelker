@@ -53,7 +53,7 @@ const BOARD_MARGINS: Array = [LEFT_UI, 56.0, 12.0, 130.0]
 const BOARD_MARGINS_TUTORIAL: Array = [LEFT_UI, 56.0, 380.0, 130.0]
 ## Lektion 1: über der Aktionsleiste bleibt Platz für die Hinweistafel, kein Hafenschild liegt darunter.
 const BOARD_MARGINS_LESSON1: Array = [LEFT_UI, 40.0, 12.0, 240.0]
-## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit Würfel und Summe nie Felder verdecken:
+## Ruheplatz der Würfel (board_view.dice_rest) neben der Insel, damit sie nie Felder verdecken:
 ## in der Partie links unter der Spielerspalte, im Tutorial rechts (links steht dort der Erklärtext).
 const DICE_REST := Vector2(130.0, 150.0)
 ## Unterer Rand: links die Hand (12..12+HAND_W), rechts daneben die Aktionsleiste (BAR_TOP..BAR_BOTTOM),
@@ -144,14 +144,9 @@ var _cue_at := -100000
 var motion_reduced := false
 ## Spieler → Sekunden bis zum Aufleuchten seiner eben bereit gewordenen Volksfähigkeit.
 var _ability_flash := {}
-## Große Augensumme nach dem Würfeln (1 s, bei 7 rot umrandet).
-var _roll_sum: Label
 ## „A: Würfeln“ groß unter den schwebenden Würfeln (show_dice_call).
 var _dice_call: Label
 var _dice_call_anchor := Callable()
-var _roll_timer := 0.0
-## Liefert die Würfelposition im Bild; die Summe folgt ihr, solange sie sichtbar ist.
-var _roll_anchor := Callable()
 var _overlay: ColorRect
 var _overlay_panel: PanelContainer
 var _overlay_symbol
@@ -320,17 +315,6 @@ func _ready() -> void:
 	_cue.small = true
 	add_child(_cue)
 
-	_roll_sum = Label.new()
-	_roll_sum.name = "RollSum"
-	# Steht über den Würfeln (show_roll); 48 px bei 720 = 72 px bei 1080.
-	_roll_sum.size = Vector2(110, 76)
-	_roll_sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_roll_sum.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_roll_sum.add_theme_font_override("font", UITheme.font_bold())
-	_roll_sum.add_theme_font_size_override("font_size", UITheme.fs(48))
-	_roll_sum.visible = false
-	add_child(_roll_sum)
-
 	_dice_call = Label.new()
 	_dice_call.name = "DiceCall"
 	_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -410,11 +394,6 @@ func _process(delta: float) -> void:
 		# Sanftes Pulsieren (heller/dunkler, immer deckend): lädt zum Würfeln ein.
 		var v := 0.9 + 0.1 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
 		_dice_call.modulate = Color(v, v, v, 1.0)
-	if _roll_timer > 0.0:
-		_roll_timer -= delta
-		_place_roll_sum()
-		if _roll_timer <= 0.0:
-			_roll_sum.visible = false
 
 
 # --- Spielerspalte ---------------------------------------------------------------
@@ -1039,20 +1018,6 @@ func hide_toast() -> void:
 	_toast.stop()
 
 
-## Zeigt die gewürfelte Summe groß über den Würfeln; eine 7 (Sturm) bekommt einen roten Rahmen.
-## storm: eine 7 rot hervorheben (aus beim Startwurf, dort ist die 7 nur eine Zahl).
-func show_roll(sum: int, anchor := Callable(), seconds := 1.0, storm := true) -> void:
-	_roll_anchor = anchor
-	_place_roll_sum()
-	_roll_sum.text = str(sum)
-	var red := Color("#b3261e")
-	var seven := sum == 7 and storm
-	_roll_sum.add_theme_stylebox_override("normal", UITheme.frame_box(red if seven else UITheme.GOLD, UITheme.WOOD, 5 if seven else 3, 12, Vector2(10, 2)))
-	_roll_sum.add_theme_color_override("font_color", Color("#ffd9d4") if seven else UITheme.PARCHMENT)
-	_roll_sum.visible = true
-	_roll_timer = seconds
-
-
 ## Hinweis zum Würfeln groß unter den schwebenden Würfeln; anchor liefert den Bildpunkt (BoardView.dice_call_pos).
 ## kind gesetzt (Controller-Typ): Die Taste vor dem Doppelpunkt („Enter: Würfeln“) erscheint als Tastenbild.
 func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
@@ -1104,15 +1069,6 @@ func _place_dice_call() -> void:
 	if g != null:
 		g.position = Vector2(18, (sz.y - g.custom_minimum_size.y) * 0.5)
 	_dice_call.position = (at - Vector2(sz.x * 0.5, 0)).clamp(Vector2.ZERO, (vp - sz).max(Vector2.ZERO))
-
-
-func _place_roll_sum() -> void:
-	var at: Vector2 = _roll_anchor.call() if _roll_anchor.is_valid() else Vector2.INF
-	if at == Vector2.INF:
-		at = get_viewport_rect().size - Vector2(140, 170)
-	var pos := at - Vector2(_roll_sum.size.x * 0.5, _roll_sum.size.y + 56)
-	var vp := get_viewport_rect().size
-	_roll_sum.position = pos.clamp(Vector2.ZERO, (vp - _roll_sum.size).max(Vector2.ZERO))
 
 
 func toast(text: String, seconds := 2.5, quiet := false) -> void:

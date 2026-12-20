@@ -44,8 +44,7 @@ func _ready() -> void:
 		ribbon.z_index = 5
 	# Abdeckbild (Siegtafel) über allem, auch über der Leiste des Archipel-HUD.
 	_overlay.z_index = 20
-	for c in [_roll_sum, _dice_call]:
-		c.z_index = 4
+	_dice_call.z_index = 4
 
 
 func _process(delta: float) -> void:
