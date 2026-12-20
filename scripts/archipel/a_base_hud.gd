@@ -7,17 +7,26 @@ extends "res://scripts/ui/hud.gd"
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const Fx = preload("res://scripts/view/fx.gd")
+const AGoal = preload("res://scripts/archipel/a_goal.gd")
+const Purpose = preload("res://scripts/archipel/a_purpose.gd")
 
 ## Breite links wie Hud.LEFT_UI, dazu die Spalte der Waren.
-const LEFT_UI_ARCHIPEL := LEFT_UI + 2.0 + 47.0
+const LEFT_UI_ARCHIPEL := LEFT_UI + 2.0 + 47.0 + ResStrip.MARK_W
 ## Die Leiste mit Bildkacheln (a_action_bar.gd) ist höher als die klassische; darüber ruhen die Würfel.
 const BAR_TOP_ARCHIPEL := -146.0
 const DICE_REST_ARCHIPEL := Vector2(130.0, 172.0)
+## Zieltafel direkt unter dem Protokoll, gleich breit; dort liegt bei jeder Ansicht zu Zugbeginn nur Meer.
+const GOAL_TOP := LOG_TOP + LOG_SIZE.y + 10.0
+## Sperrfläche für die Karte (board_view.fit_blocks): Protokoll und Zieltafel.
+const BLOCK := Rect2(-LOG_SIZE.x - LOG_RIGHT - 6.0, LOG_TOP, LOG_SIZE.x + LOG_RIGHT + 6.0, LOG_SIZE.y + 10.0 + AGoal.SIZE.y + 6.0)
 
 var a: AGame
 ## Bilder der fünf Waren für die zweite Spalte (setzt a_hud.gd).
 var ware_icons: Array = []
 var _ware_strips: Array = []
+## Nächste Stufe des eigenen Monuments (a_goal.gd) und der Mensch, dem sie gilt (-1 = nur Computer).
+var goal: AGoal
+var goal_player := -1
 ## Spieler -> Güter, die schon gutgeschrieben, aber noch auf dem Schiff zu sehen sind: Die Tafel zählt sie erst danach.
 var at_sea := {}
 ## Großes Ereignis-Band wie im klassischen Spiel (dort fx.gd): Sturm, Monument-Stufe.
@@ -38,6 +47,11 @@ func _ready() -> void:
 	super._ready()
 	# Hand und Aktionsleiste des klassischen Spiels gibt es hier nicht (eigene Leiste in a_hud.gd).
 	_hand_panel.visible = false
+	goal = AGoal.new()
+	add_child(goal)
+	move_child(goal, _log_panel.get_index())
+	goal.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	goal.position = Vector2(_vp_size().x - LOG_RIGHT - AGoal.SIZE.x, GOAL_TOP)
 	_banner = EventRibbon.new()
 	_banner.name = "EventBanner"
 	add_child(_banner)
@@ -287,15 +301,33 @@ func _update_card_counts() -> void:
 ## Zweite Spalte rechts neben den Rohstoffen: die Ware steht in der Zeile ihres Rohstoffs.
 func _update_res_strips(game) -> void:
 	super._update_res_strips(game)
+	_update_goal()
 	while _ware_strips.size() < _res_strips.size():
 		var strip = ResStrip.new()
 		strip.name = "Waren%d" % _ware_strips.size()
 		strip.icons = ware_icons
+		strip.size = ResStrip.SIZE + Vector2(ResStrip.MARK_W, 0)
+		strip.custom_minimum_size = strip.size
 		_players_row.add_sibling(strip)
 		_ware_strips.append(strip)
 	for i in _ware_strips.size():
 		_ware_strips[i].position = _res_strips[i].position + Vector2(ResStrip.SIZE.x + 2.0, 0)
 		_ware_strips[i].set_counts(_seen_stock(i).slice(AGame.RAW, AGame.GOODS))
+		_ware_strips[i].marks = Purpose.marks(a, i) if i == goal_player else []
+
+
+## Das Ziel gehört dem Menschen am Zug; in fremden Zügen bleibt das des letzten Menschen stehen.
+func _update_goal() -> void:
+	var human := func(p: int) -> bool: return not _game.players[p].is_computer()
+	if human.call(a.current):
+		goal_player = a.current
+	elif goal_player < 0:
+		# Vor dem ersten eigenen Zug: der Mensch, der als Nächster drankommt.
+		for k in a.players.size():
+			var p := (a.current + k) % a.players.size()
+			if goal_player < 0 and human.call(p):
+				goal_player = p
+	goal.show_goal(a, goal_player)
 
 
 ## Bildpunkt des Guts (0–4 Rohstoffe, 5–9 Waren) in den Spalten von Spieler i: Ziel für Ertrag und Handel.
@@ -309,4 +341,4 @@ func good_anchor(i: int, good: int) -> Vector2:
 ## Bezugspunkt der Ertragsschilder von Spieler i: rechts neben der Spalte seiner Waren.
 func gain_anchor(i: int) -> Vector2:
 	var strip: Control = _ware_strips[i]
-	return strip.position + Vector2(ResStrip.SIZE.x + 8.0, ResStrip.SIZE.y * 0.5)
+	return strip.position + Vector2(strip.size.x + 8.0, ResStrip.SIZE.y * 0.5)

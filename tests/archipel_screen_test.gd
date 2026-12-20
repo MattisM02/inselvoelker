@@ -932,6 +932,22 @@ func _run() -> void:
 		ok(not g.workshops_of(me).is_empty(), "Mensch hat eine Werkstatt für die Werkbank")
 		var first: Dictionary = g.workshops_of(me)[0]
 		g.slots[first.hex][first.slot].level = 3
+		# Zieltafel: fester Platz, golden, sobald Waren und Bedingungen reichen; die Kachel leuchtet einmal auf.
+		var goal = s.hud.base.goal
+		var goal_at: Rect2 = goal.get_global_rect()
+		var goal_stage: int = g.players[me].monument
+		g.players[me].monument = 0
+		g.players[me].stock = AGame.empty()
+		s.show_main()
+		ok(goal.visible and s.hud.base.goal_player == me and not goal.ready_to_build(), "Zieltafel zeigt die nächste Stufe")
+		g.players[me].stock = g.monument_cost(me)
+		s.show_main()
+		ok(goal.ready_to_build() and s.bar.flashing("monument"), "bezahlbar: Ziel golden, Monument-Kachel leuchtet auf")
+		s.bar._process(5.0)
+		s.show_main()
+		ok(not s.bar.flashing("monument"), "kein zweites Aufleuchten ohne neue Güter")
+		ok(goal.get_global_rect() == goal_at and not goal_at.intersects(s.hud.base.log_rect()), "Zieltafel steht fest und neben dem Protokoll")
+		g.players[me].monument = goal_stage
 		# Für jede Ware eine Werkstatt.
 		for hi in g.board.islands[g.players[me].home].hexes:
 			for r in AGame.RAW:
