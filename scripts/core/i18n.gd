@@ -45,6 +45,15 @@ static func current() -> String:
 	return TranslationServer.get_locale().substr(0, 2)
 
 
+## Fertiger Satz aus Vorlage und schon übersetzten Werten; englische Verben richten sich nach dem Namen davor
+## („Highlanders build a path.“, „Player 1 builds a path.“).
+static func fill(de: String, args: Array) -> String:
+	setup()
+	if current() == "en" and _translation.agreeing.has(de):
+		return PatternTranslation._agree(_translation.agreeing[de], args) % args
+	return String(TranslationServer.translate(de)) % args
+
+
 ## Englischer Text für einen deutschen (exakt oder über Vorlagen); "" = unbekannt.
 static func english(src: String) -> String:
 	setup()
@@ -62,6 +71,8 @@ class PatternTranslation:
 
 	## Deutscher Text -> englischer Text.
 	var exact: Dictionary = {}
+	## Vorlagen mit {Einzahl|Mehrzahl} im Original (siehe fill).
+	var agreeing: Dictionary = {}
 	## [RegEx, englische Vorlage, Platzhalter-Liste] für Vorlagen mit %s/%d/…, längste zuerst.
 	var patterns: Array = []
 	## Bruchstücke aus zusammengesetzten Texten („Ertrag: “, „ und “), längste zuerst.
@@ -87,6 +98,8 @@ class PatternTranslation:
 			if en == "":
 				continue
 			exact[de] = _agree(en, [])
+			if "{" in en:
+				agreeing[de] = en
 			if "%" in de:
 				_add_pattern(de, en)
 			elif de != de.strip_edges() and de.strip_edges().length() >= 3:

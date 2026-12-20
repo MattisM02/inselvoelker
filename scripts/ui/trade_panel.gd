@@ -411,14 +411,32 @@ func _draw_counter(t: Tile) -> void:
 	var y := 2.0
 	for line in [[t.counter.give, "−"], [t.counter.want, "+"]]:
 		t.offer.draw_string(UITheme.font_bold(), Vector2(0, y + 16), line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.GOLD)
-		var x := 12.0
-		for g in line[0].size():
-			var n := int(line[0][g])
-			if n > 0:
-				t.offer.draw_string(UITheme.font_bold(), Vector2(x, y + 16), str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UITheme.PARCHMENT)
-				GameCard.draw_good(t.offer, Rect2(x + 9, y, 19, 19), g)
-				x += 31.0
+		for it in counter_row(line[0], t.offer.size.x):
+			if it.n > 0:
+				t.offer.draw_string(UITheme.font_bold(), Vector2(it.x, y + 16), str(it.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UITheme.PARCHMENT)
+			GameCard.draw_good(t.offer, Rect2(it.icon, y + (19.0 - it.px) * 0.5, it.px, it.px), it.good)
 		y += 21.0
+
+
+## Plätze der Güter einer Gegenvorschlag-Zeile in width Pixeln: [{good, n, x, icon, px}]; n = 0: ohne Zahl. Reicht die
+## Breite nicht (sechs Reiter, mehrere Güter), entfällt die „1“, danach werden die Bilder kleiner: Nie fehlt ein Gut.
+static func counter_row(goods: Array, width: float) -> Array:
+	var got: Array = []
+	for g in goods.size():
+		if int(goods[g]) > 0:
+			got.append(g)
+	var full := 12.0 + got.size() * 31.0 - 3.0 <= width
+	var numbers := got.filter(func(g): return full or int(goods[g]) > 1).size()
+	var gap := 3.0 if full else 0.0
+	var px := clampf((width - 12.0 - numbers * 9.0 - (got.size() - 1) * gap) / maxf(1.0, got.size()), 8.0, 19.0)
+	var out: Array = []
+	var x := 12.0
+	for g in got:
+		var n := int(goods[g]) if full or int(goods[g]) > 1 else 0
+		var icon := x + (9.0 if n > 0 else 0.0)
+		out.append({"good": g, "n": n, "x": x, "icon": icon, "px": px})
+		x = icon + px + gap
+	return out
 
 
 func _fixed_label(text: String, width: float, align: HorizontalAlignment, color: Color, fs := UITheme.FS_SMALL) -> Label:

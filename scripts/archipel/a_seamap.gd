@@ -247,7 +247,9 @@ func _fit() -> Dictionary:
 	_size = s.get_viewport().get_visible_rect().size
 	var m: Array = s.view.fit_margins
 	var rect := Rect2(m[0], m[1], _size.x - m[0] - m[2], _size.y - m[1] - m[3]).grow(-Marks.BIG * UITheme.text_scale - 6.0)
-	return BoardView.fit_view(pts, DIR, BoardView.CAMERA_FOV, _size, rect)
+	# Auch Protokoll und Zieltafel oben rechts bleiben frei: Kein Ziel liegt samt seiner Marke darunter.
+	var blocks := BoardView.block_rects(s.view.fit_blocks, _size).map(func(b): return (b as Rect2).grow(Marks.BIG * UITheme.text_scale + 6.0))
+	return BoardView.fit_view_free({"points": pts, "hexes": [], "signs": PackedVector3Array()}, DIR, BoardView.CAMERA_FOV, _size, rect, blocks)
 
 
 ## Weltmaß eines Bildpunkts in der Kartenansicht (für gleich dicke Linien bei jedem Ausschnitt).

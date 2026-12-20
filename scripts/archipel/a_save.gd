@@ -23,12 +23,12 @@ static func exists() -> bool:
 
 
 ## Schreibt den Spielstand; liefert "" oder eine Fehlermeldung.
-static func write(state: Dictionary, seats: Array, options: Dictionary, bot_seed: int) -> String:
+static func write(state: Dictionary, seats: Array, options: Dictionary, bot_seed: int, stats := {}) -> String:
 	if not enabled():
 		return "Speichern ist abgeschaltet"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var doc := {"format": FORMAT, "version": VERSION, "saved_at": int(Time.get_unix_time_from_system()),
-		"state": state, "seats": seats, "options": options, "bot_seed": bot_seed}
+		"state": state, "seats": seats, "options": options, "bot_seed": bot_seed, "stats": stats}
 	var tmp := path() + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
