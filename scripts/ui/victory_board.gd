@@ -153,7 +153,10 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		var who := HBoxContainer.new()
 		who.add_theme_constant_override("separation", 8)
 		who.add_child(Medallion.make(p.people_id, p.color(), 34))
-		var n := UITheme.label(p.display_name(), "body", UITheme.GOLD if p.index == winner else UITheme.PARCHMENT)
+		# Der Sieger ist die am besten lesbare Zeile: helles Gold und fett (mattes Gold war dunkler als die anderen).
+		var n := UITheme.label(p.display_name(), "body", UITheme.FOCUS_TEXT if p.index == winner else UITheme.PARCHMENT)
+		if p.index == winner:
+			n.add_theme_font_override("font", UITheme.font_bold())
 		# Wächst mit der Schriftgröße, damit auch „Computer – Handelsliga“ ganz dasteht.
 		n.custom_minimum_size = Vector2(230 * UITheme.text_scale, 0)
 		UITheme.fit_text(n, n.get_theme_font_size("font_size"))
@@ -167,7 +170,7 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 			var v := int(b[k])
 			var total: bool = str(k) == "total"
 			var l := UITheme.label(str(v) if v > 0 or total else "–", "body",
-				UITheme.GOLD if total else (UITheme.PARCHMENT if v > 0 else UITheme.PARCHMENT_DIM))
+				(UITheme.FOCUS_TEXT if p.index == winner else UITheme.GOLD) if total else (UITheme.PARCHMENT if v > 0 else UITheme.PARCHMENT_DIM))
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			if total:

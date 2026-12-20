@@ -29,14 +29,16 @@ func _ready() -> void:
 	_code = Label.new()
 	_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code.add_theme_font_override("font", UITheme.font_bold())
-	_code.add_theme_font_size_override("font_size", 24)
+	_code.add_theme_font_size_override("font_size", UITheme.fs(24))
 	_code.add_theme_color_override("font_color", UITheme.GOLD)
 	_code.clip_text = true
 	box.add_child(_code)
 	_info = Label.new()
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_info.add_theme_font_size_override("font_size", 14)
-	_info.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	# Schrift des Spiels (ohne Angabe käme hier die Systemschrift), so groß wie Nebentext überall.
+	_info.add_theme_font_override("font", UITheme.font_body())
+	_info.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+	_info.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_info.custom_minimum_size = Vector2(SIZE.x - 28, 20)
 	_info.clip_text = true
 	box.add_child(_info)

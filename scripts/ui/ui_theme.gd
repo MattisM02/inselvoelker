@@ -13,6 +13,9 @@ const PANEL_BORDER := Color("#8a6a3f")
 const PARCHMENT := Color("#f1e4c6")
 const PARCHMENT_DIM := Color("#cdb991")
 const GOLD := Color("#cfae62")
+## Text auf einer gewählten Fläche (Fokus-Knopf, gewählte Zeile): helles, warmes Gold. Gewähltes muss am besten
+## lesbar sein (6,7:1 auf der Fokusfläche; GOLD käme dort nur auf 3,7:1).
+const FOCUS_TEXT := Color("#ffeeb8")
 const INK := Color("#1b120b")
 const WARN := Color("#d98c63")
 const OK := Color("#97b980")
@@ -716,9 +719,26 @@ static func row_box(selected: bool) -> StyleBoxFlat:
 	return s
 
 
-## Textfarbe in einer Listenzeile (gewählt Gold, sonst Pergament).
+## Zeile, die die Tafel abschließt und weiterführt („Weiter“): sieht auch ungewählt wie ein Knopf aus, damit der
+## Hauptschritt nicht die blasseste Zeile ist. Gleiche Innenabstände wie row_box, also gleiche Zeilenhöhe.
+static func row_button_box(selected: bool) -> StyleBoxFlat:
+	if selected:
+		return row_box(true)
+	if _boxes.has("rowbtn"):
+		return _boxes["rowbtn"]
+	var s: StyleBoxFlat = button_box("normal").duplicate()
+	s.shadow_size = 0
+	s.content_margin_left = 12
+	s.content_margin_right = 12
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4
+	_boxes["rowbtn"] = s
+	return s
+
+
+## Textfarbe in einer Listenzeile (gewählt helles Gold, sonst Pergament).
 static func row_text_color(selected: bool) -> Color:
-	return GOLD if selected else PARCHMENT
+	return FOCUS_TEXT if selected else PARCHMENT
 
 
 ## Label im Kit: Größe, Farbe und Schrift nach Hierarchie (kind = "heading", "subhead", "body", "small", "number").

@@ -170,7 +170,7 @@ func _render() -> void:
 	for i in ROWS.size():
 		var key: String = ROWS[i]
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
+		row.add_theme_stylebox_override("panel", UITheme.row_button_box(i == _index) if key == "start" else UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
 		row.add_child(UITheme.fixed_slot(line, ROW_H - 8.0))
 		var name_l := Label.new()

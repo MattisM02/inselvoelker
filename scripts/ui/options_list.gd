@@ -139,7 +139,8 @@ func _init() -> void:
 	custom_minimum_size = Vector2(620, 0)
 	UITheme.menu_panel(self)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	# 12 statt 8: Die Blätter-Pfeile (_draw_more, 9 px hoch) stehen im Abstand und berühren weder Titel noch Erklärung.
+	box.add_theme_constant_override("separation", 12)
 	add_child(box)
 	_title = UITheme.title_label("Optionen", 32)
 	box.add_child(_title)

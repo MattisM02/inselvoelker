@@ -173,7 +173,7 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	head.text = "Platz %d" % int(info.slot)
 	head.add_theme_font_override("font", UITheme.font_bold())
 	head.add_theme_font_size_override("font_size", UITheme.fs(22))
-	head.add_theme_color_override("font_color", UITheme.GOLD if selected else UITheme.PARCHMENT)
+	head.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if selected else UITheme.PARCHMENT)
 	box.add_child(head)
 	match str(info.status):
 		"empty":

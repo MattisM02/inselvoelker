@@ -264,7 +264,7 @@ func _render() -> void:
 			var k := str(all_rows()[r][c])
 			if r >= quick_n and k.length() == 1 and k != "ß":
 				l.text = k if shift else k.to_lower()
-			l.add_theme_color_override("font_color", UITheme.GOLD if sel else UITheme.PARCHMENT)
+			l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if sel else UITheme.PARCHMENT)
 
 
 ## Befehl vom Gerät des Besitzers.

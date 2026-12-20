@@ -25,6 +25,7 @@ Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gem�
 | Pergament | `#f1e4c6` | Text auf Holz, Zahlenchips |
 | Pergament matt | `#cdb991` | Nebentext |
 | Gold | `#cfae62` | Auswahl, Fokus, wichtige Hinweise (sparsam) |
+| Fokus-Text | `#ffeeb8` | Schrift auf einer gewählten Fläche (Fokus-Knopf, gewählte Zeile, Spieler am Zug, Sieger): Gewähltes ist am besten lesbar, nie matter als der Rest (`UITheme.FOCUS_TEXT`) |
 | Warnung | `#d98c63` | Fehler, fehlende Rohstoffe |
 | Bestätigung | `#97b980` | möglich, erledigt |
 | Tinte | `#1b120b` | Umrisse, Text auf Pergament |
@@ -78,7 +79,7 @@ Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an gro�
 
 - **Rahmen:** dunkles Holz mit Messingkante (`BRASS #b08d4a`), Messing-Beschläge an den Ecken, weicher brauner Schatten (`UITheme.frame_box`, `draw_corner_studs`).
 - **Plaketten:** Symbol + Zahl auf dunklem Holz, Messing- bzw. Goldrand (Siegpunkte) (`UITheme.plaque_box`).
-- **Knöpfe:** normal, Hover/Fokus (Goldrand mit Schein), gedrückt, gesperrt; Hauptknopf in Messing (`UITheme.button_box`, `primary_box`).
+- **Knöpfe:** normal, Hover/Fokus (Goldrand mit Schein), gedrückt, gesperrt; Hauptknopf in Messing (`UITheme.button_box`, `primary_box`) Die Schrift auf Fokus ist helles Gold (`FOCUS_TEXT`), nicht das matte Gold des Rands. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus (`UITheme.row_button_box`).
 - **Feste Knöpfe (feste Regel von Mattis):** „Knöpfe sollen sich nicht bewegen, schon gar nicht durchs Hovern.“ Alle Knöpfe, Leisten, Listen, Dialoge und Karten haben feste Größe und Lage.
   - Hover, Fokus und Druck ändern nur Farbe, Rand, Schein oder Helligkeit innerhalb der Fläche – nie Skalierung, Rahmenbreite mit Layout-Folgen oder Abstände. Kurzes Aufleuchten (`modulate`) statt Aufspringen.
   - Wechselnder Text steht in festen Zeilen: Beschriftungen mit `UITheme.fit_text` / `set_fit_text` (Schrift wird kleiner, sonst „…“); Hinweise in festen Platzhaltern (`UITheme.fixed_slot`) mit Höhe für den längsten möglichen Text (`UITheme.reserve_lines`); Zahlen-Plaketten mit fester Breite.

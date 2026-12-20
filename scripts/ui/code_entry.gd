@@ -89,7 +89,7 @@ func _render() -> void:
 			var sel: bool = r == row and c == col
 			var b: PanelContainer = _rows[r][c]
 			b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", 8))
-			b.get_child(0).add_theme_color_override("font_color", UITheme.GOLD if sel else UITheme.PARCHMENT)
+			b.get_child(0).add_theme_color_override("font_color", UITheme.FOCUS_TEXT if sel else UITheme.PARCHMENT)
 
 
 ## Meldung unter den Tasten (z. B. warum die Verbindung nicht klappt).
