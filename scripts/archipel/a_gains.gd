@@ -35,14 +35,10 @@ static func of(g: AGame, kind: String, d: Dictionary) -> Array:
 			_add(_row(by, p).stock, d.get("bonus", AGame.empty()))
 			_add(_row(by, p).lost, d.get("bonus_lost", AGame.empty()))
 		"bank_trade":
-			var kept := int(d.get("kept", 1))
-			_row(by, p).stock[int(d.get("get"))] += kept
-			_row(by, p).lost[int(d.get("get"))] += 1 - kept
+			_row(by, p).stock[int(d.get("get"))] += 1
 		"player_trade":
-			for side in [[p, d.get("get"), d.get("kept", d.get("get"))], [int(d.other), d.give, d.get("other_kept", d.give)]]:
-				_add(_row(by, side[0]).stock, side[2])
-				for i in AGame.GOODS:
-					_row(by, side[0]).lost[i] += int(side[1][i]) - int(side[2][i])
+			_add(_row(by, p).stock, d.get("get"))
+			_add(_row(by, int(d.other)).stock, d.give)
 		"crafted":
 			_row(by, p).stock[AGame.RAW + int(d.ware)] += int(d.made)
 			_row(by, p).lost[AGame.RAW + int(d.ware)] += int(d.get("lost", 0))

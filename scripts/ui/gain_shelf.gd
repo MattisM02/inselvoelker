@@ -1,7 +1,8 @@
 extends Control
 ## Ablage der Ertragsschilder (gain_sign.gd) nach dem Wurf: Das Spiel läuft weiter, die Schilder bleiben noch
 ## `read` Sekunden voll lesbar stehen, unabhängig von Zugwechsel, Kamera und anderen Tafeln. Je Spieler gibt es zwei
-## feste Plätze: Kommt der nächste Ertrag früher, steht er daneben, statt den alten zu verdrängen.
+## feste Plätze: Kommt der nächste Ertrag früher, steht er daneben; beim dritten rücken die beiden alten zu einem
+## gemeinsamen Schild zusammen. So verschwindet nichts vor Ablauf seiner Lesezeit.
 ## tick() ruft der Besitzer auf; ohne Aufruf (Pause, Abdeckbild) ruht die Zeit.
 
 const GainSign = preload("res://scripts/ui/gain_sign.gd")
@@ -15,11 +16,14 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-## Neues Schild am freien Platz neben Spieler seat; sind beide belegt, weicht das ältere.
+## Neues Schild am freien Platz neben Spieler seat; sind beide belegt, übernimmt das jüngere die Mengen des älteren.
 func open(seat: int, color: Color, icons: Array, at: Vector2) -> GainSign:
 	var mine := signs.filter(func(s): return s.seat == seat)
 	if mine.size() >= 2:
-		_drop(mine.pop_front())
+		var old: GainSign = mine.pop_front()
+		if old.left > 0.0:
+			mine[0].absorb(old)
+		_drop(old)
 	var s := GainSign.new()
 	s.lane = 1 if not mine.is_empty() and mine[0].lane == 0 else 0
 	s.setup(seat, color, icons)

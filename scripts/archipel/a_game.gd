@@ -1361,11 +1361,16 @@ func build_monument(p: int) -> bool:
 	return true
 
 
+## Wie viele Güter good noch ins Lager von p passen.
+func room_for(p: int, good: int) -> int:
+	return maxi(0, int(rules.get("stock_limit", 12)) - int(players[p].stock[good]))
+
+
 ## use_merchant = false: zum normalen Kurs, obwohl der Fahrende Händler da ist (seine Tausche bleiben übrig).
 func can_bank_trade(p: int, give: int, get: int, use_merchant := true) -> bool:
 	if phase != Phase.MAIN or p != current or give == get:
 		return false
-	if give < 0 or give >= RAW or get < 0 or get >= RAW:
+	if give < 0 or give >= RAW or get < 0 or get >= RAW or room_for(p, get) < 1:
 		return false
 	return players[p].stock[give] >= (bank_rate(p, give) if use_merchant else _base_rate(p, give))
 
@@ -1378,8 +1383,8 @@ func bank_trade(p: int, give: int, get: int, use_merchant := true) -> bool:
 	if merchant_left > 0 and rate < normal:
 		merchant_left -= 1
 	players[p].stock[give] -= rate
-	var kept := _add_stock(p, get, 1)
-	event.emit("bank_trade", {"player": p, "give": give, "get": get, "rate": rate, "kept": kept})
+	_add_stock(p, get, 1)
+	event.emit("bank_trade", {"player": p, "give": give, "get": get, "rate": rate})
 	return true
 
 
@@ -1506,6 +1511,11 @@ func can_player_trade(a: int, give: Array, b: int, get: Array) -> bool:
 		return false
 	if total(give) == 0 or total(get) == 0:
 		return false
+	# Beide Seiten brauchen Platz für das, was sie unterm Strich dazubekommen.
+	for i in GOODS:
+		var plus := int(get[i]) - int(give[i])
+		if plus > room_for(a, i) and plus > 0 or -plus > room_for(b, i) and plus < 0:
+			return false
 	return covers(players[a].stock, give) and covers(players[b].stock, get)
 
 
@@ -1515,12 +1525,10 @@ func player_trade(a: int, give: Array, b: int, get: Array) -> bool:
 	for i in GOODS:
 		players[a].stock[i] -= give[i]
 		players[b].stock[i] -= get[i]
-	var kept := empty()
-	var other_kept := empty()
 	for i in GOODS:
-		kept[i] = _add_stock(a, i, get[i])
-		other_kept[i] = _add_stock(b, i, give[i])
-	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get, "kept": kept, "other_kept": other_kept})
+		_add_stock(a, i, get[i])
+		_add_stock(b, i, give[i])
+	event.emit("player_trade", {"player": a, "other": b, "give": give, "get": get})
 	return true
 
 

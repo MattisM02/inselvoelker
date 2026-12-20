@@ -1176,6 +1176,29 @@ func _test_player_trade() -> void:
 	_ok(g.players[0].stock[6] == 1 and g.players[1].stock[0] == 2 and g.players[0].stock[0] == 0, "Güter wechseln den Besitzer")
 	_ok(not g.can_player_trade(0, give, 1, get), "ohne Güter kein Tausch")
 	_ok(not g.can_player_trade(1, get, 0, give), "getauscht wird nur im Zug des aktiven Spielers")
+	# Volles Lager: weder Bank noch Händler noch Mitspieler, auf beiden Seiten.
+	var full := int(g.rules.stock_limit)
+	g.players[0].stock = AGame.empty()
+	g.players[1].stock = AGame.empty()
+	g.players[0].stock[0] = 8
+	g.players[1].stock[6] = 2
+	g.players[1].stock[0] = full - 1
+	_ok(not g.can_player_trade(0, give, 1, get), "Mitspieler hat nur für 1 Platz: kein Tausch über 2")
+	g.players[1].stock[0] = full - 2
+	_ok(g.can_player_trade(0, give, 1, get), "2 passen genau")
+	g.players[0].stock[6] = full
+	_ok(not g.player_trade(0, give, 1, get) and g.players[0].stock[0] == 8, "eigenes Lager voll: kein Tausch, nichts bezahlt")
+	g.players[0].stock[1] = full
+	g.merchant_left = 2
+	_ok(not g.bank_trade(0, 0, 1) and not g.bank_trade(0, 0, 1, false) and g.players[0].stock[0] == 8 and g.merchant_left == 2, "Bank und Händler: kein Tausch in ein volles Lager")
+	g.players[0].stock[1] = full - 1
+	_ok(g.bank_trade(0, 0, 1) and g.players[0].stock[1] == full, "das letzte freie Fach geht noch")
+	# Computer lehnen ab, wenn es bei einem von beiden nicht passt.
+	var one := AGame.empty()
+	one[1] = 1
+	g.players[1].stock = AGame.empty()
+	g.players[1].stock[0] = full
+	_ok(not ATrade.verdict(g, ABot.new(1), 1, 0, give, one).yes, "Computer nimmt nichts, wofür er keinen Platz hat")
 
 
 ## Computer antworten fair: geschenkt gibt es nichts, Dringendes zählt mehr, Gegenvorschläge nähme er selbst an.
