@@ -17,7 +17,7 @@
 | Bauliste und Platzwahl | `scripts/archipel/a_build.gd` |
 | HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
 | Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
-| Gebäude, Häfen, Schiffe, Nebel | `scripts/archipel/a_extras.gd`, Formen in `a_models.gd` |
+| Gebäude, Häfen, Schiffe, Nebel | `scripts/archipel/a_extras.gd` (auch die Lage der sieben Bauplätze je Feld, `SLOTS`), Gebäude in `a_bauten.gd` mit Bewegungen in `a_bauten_leben.gd`, übrige Formen in `a_models.gd`; Kacheln der Leiste: `tools/baubilder.tscn` |
 | Seekarte (Schiffe, Seewege, Überfahrt von oben) | `scripts/archipel/a_seamap.gd` (`open(zurück)`), Marken in `a_seamap_marks.gd` |
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
