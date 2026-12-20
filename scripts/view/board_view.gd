@@ -1765,7 +1765,12 @@ const PROP_SHADOW := {"prop_tanne_gross": true, "prop_laubbaum": true, "prop_win
 func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 	if not _has_props(terrain):
 		return
-	for entry in PROP_LAYOUT[terrain]:
+	var layout: Array = PROP_LAYOUT[terrain]
+	if archipel_props and terrain == "mountains":
+		# Ein Gipfel am hinteren Rand bleibt immer stehen (fünfter Eintrag: weicht keinem Gebäude), damit auch ein
+		# voll bebautes Gebirge Gebirge bleibt. Er steht hinter allen Bauplätzen und verdeckt nichts.
+		layout = layout + [[ROCK_PEAK_B, Vector2(0.02, -0.68), 205, 0.62, true]]
+	for entry in layout:
 		var model: String = entry[0]
 		var yaw: float = entry[2]
 		if model == EASTER_EGG_REPLACES and i == _easter_egg_hex():
@@ -1791,7 +1796,7 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if model == "prop_windmuehle":
 			_add_sails(p)
 		tile.add_child(p)
-		if archipel_props:
+		if archipel_props and entry.size() < 5:
 			if not _hex_props.has(i):
 				_hex_props[i] = []
 			var room: float = float(PROP_ROOM.get(model, 0.09)) * (float(entry[3]) if entry.size() > 3 else 1.0)

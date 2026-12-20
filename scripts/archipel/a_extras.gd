@@ -20,7 +20,7 @@ const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 ## lässt den Zahlenchip vorn frei, auch wenn alle sieben Plätze bebaut sind.
 const SLOTS: Array[Vector2] = [Vector2(0.5, -0.36), Vector2(0.63, 0.1), Vector2(0.47, 0.5), Vector2(-0.47, 0.5),
 	Vector2(-0.63, 0.1), Vector2(-0.5, -0.36), Vector2(0.0, -0.32)]
-## Größe der Bau-Vorschau und der Kacheln; auf dem Brett bestimmt _fit() die Größe.
+## Größe in den Kacheln der Leiste; auf dem Brett bestimmt _fit() die Größe (Vorschau: preview_size).
 const BUILDING_SCALE := 1.55
 ## Höchste Größe je Bauplatz: hinten und in der Mitte ist Luft, seitlich weniger, vorn neben dem Chip am wenigsten.
 const SLOT_CAP: Array[float] = [2.5, 2.1, 1.75, 1.75, 2.1, 2.5, 2.7]
@@ -83,22 +83,17 @@ func _fit() -> void:
 			fields[hi].append(n)
 	for hi in fields:
 		var list: Array = fields[hi]
-		var size: Array[float] = []
+		var where: Array[int] = []
+		var radii: Array[float] = []
 		for n in list:
-			size.append(SLOT_CAP[int(n.get_meta("slot"))])
-		for step in 8:
-			for i in list.size():
-				for j in range(i + 1, list.size()):
-					var room: float = SLOTS[int(list[i].get_meta("slot"))].distance_to(SLOTS[int(list[j].get_meta("slot"))])
-					var need: float = (float(list[i].get_meta("radius")) * size[i] + float(list[j].get_meta("radius")) * size[j]) * FOOTPRINT
-					if need > room:
-						size[i] *= room / need
-						size[j] *= room / need
+			where.append(int(n.get_meta("slot")))
+			radii.append(float(n.get_meta("radius")))
+		var size := _sizes(where, radii)
 		var spots: Array = []
 		var sig := ""
 		for i in list.size():
 			var n: Node3D = list[i]
-			var goal: float = snappedf(maxf(size[i], SIZE_MIN) * float(n.get_meta("size")), 0.01)
+			var goal: float = snappedf(size[i] * float(n.get_meta("size")), 0.01)
 			spots.append([SLOTS[int(n.get_meta("slot"))], float(n.get_meta("radius")) / float(n.get_meta("size")) * goal * 0.7])  # Bäume dürfen an den Hofecken stehen
 			sig += "%d:%.2f " % [n.get_meta("slot"), goal]
 			if is_equal_approx(float(n.get_meta("goal", -1.0)), goal):
@@ -125,6 +120,36 @@ func _fit() -> void:
 			_cleared.erase(hi)
 			if view != null:
 				view.clear_props(hi, [], reduced)
+
+
+## Größen für die Gebäude eines Felds: where = ihre Bauplätze, radii = ihre Grundflächen ("radius").
+static func _sizes(where: Array[int], radii: Array[float]) -> Array[float]:
+	var size: Array[float] = []
+	for s in where:
+		size.append(SLOT_CAP[s])
+	for step in 8:
+		for i in where.size():
+			for j in range(i + 1, where.size()):
+				var room: float = SLOTS[where[i]].distance_to(SLOTS[where[j]])
+				var need: float = (radii[i] * size[i] + radii[j] * size[j]) * FOOTPRINT
+				if need > room:
+					size[i] *= room / need
+					size[j] *= room / need
+	for i in size.size():
+		size[i] = maxf(size[i], SIZE_MIN)
+	return size
+
+
+## Größe, die ein Gebäude (ghost) auf Bauplatz s von Feld hi bekäme: die Vorschau steht so groß wie später das Gebäude.
+func preview_size(hi: int, s: int, ghost: Node3D) -> float:
+	var where: Array[int] = [s]
+	var radii: Array[float] = [float(ghost.get_meta("radius", 0.18))]
+	for key in _nodes:
+		var n: Node3D = _nodes[key]
+		if n.has_meta("slot") and int(n.get_meta("hex")) == hi and int(n.get_meta("slot")) != s:
+			where.append(int(n.get_meta("slot")))
+			radii.append(float(n.get_meta("radius")))
+	return _sizes(where, radii)[0]
 
 
 ## Mitte eines Bauplatzes in der Welt.
@@ -287,7 +312,7 @@ func select_pad(hi: int, s: int, ghost: Node3D) -> void:
 	_ghost = ghost
 	if ghost is Leben:
 		ghost.ruhig = true
-	_ghost.scale *= BUILDING_SCALE
+	_ghost.scale *= preview_size(hi, s, ghost)
 	# Steht dort schon ein Gebäude (Ausbau), schwebt die Vorschau darüber.
 	_ghost_base = pos + Vector3(0, 0.5 if _game.slots[hi][s] != null else 0.0, 0)
 	_ghost.position = _ghost_base

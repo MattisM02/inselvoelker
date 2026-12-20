@@ -887,15 +887,21 @@ static func _saegewerk(root: Leben, b: Bau, level: int, color: Color) -> void:
 	b.box(Vector3(0.22, 0.012, 0.055), WOOD, tp + Vector3(0, 0.03, 0))
 	for sx: float in [-0.095, 0.095]:
 		b.box(Vector3(0.014, 0.03, 0.05), WOOD_DARK, tp + Vector3(sx, 0, 0))
-	_log(b, tp + Vector3(-0.115, 0.066, 0), tp + Vector3(0.012, 0.066, 0), 0.024)
-	_stack(b, tp + Vector3(0.075, 0.042, 0), 0.0, Vector3(0.075, 0.008, 0.022), 1, 3, 2, WOOD_PALE, 0.003)
+	# Helle Bretter auf dem Tisch, davor das Kennteil: großes, helles, gezacktes Sägeblatt, zur Kamera geneigt.
+	_stack(b, tp + Vector3(-0.055, 0.042, 0), 0.0, Vector3(0.1, 0.008, 0.022), 1, 2, 2, WOOD_PALE.lightened(0.12), 0.003)
+	_stack(b, tp + Vector3(0.075, 0.042, 0), 0.0, Vector3(0.075, 0.008, 0.022), 1, 3, 2, WOOD_PALE.lightened(0.12), 0.003)
+	var bc := tp + Vector3(0.0, 0.118, 0.05)
+	for sx: float in [-1.0, 1.0]:
+		b.beam(tp + Vector3(sx * 0.03, 0.04, 0.02), bc + Vector3(sx * 0.012, 0, -0.012), 0.012, WOOD_DARK)
 	var blade := Bau.new()
-	blade.star(0.058, 0.046, 9, 0.006, STEEL)
-	blade.cyl(0.012, 0.012, 0.012, 6, IRON, Vector3(0, 0, -0.006), Vector3(PI * 0.5, 0, 0))
-	var bn := _part(root, blade, tp + Vector3(0.022, 0.058, 0.012))
-	root.spin(bn, Vector3(0, 0, 1), -5.0)
+	blade.star(0.098, 0.078, 14, 0.007, Color("#e6ebee"))
+	blade.cyl(0.03, 0.03, 0.01, 8, STEEL.darkened(0.25), Vector3(0, 0, -0.001), Vector3(PI * 0.5, 0, 0))
+	blade.cyl(0.012, 0.012, 0.016, 6, IRON, Vector3(0, 0, -0.004), Vector3(PI * 0.5, 0, 0))
+	var bn := _part(root, blade, bc)
+	bn.rotation = Vector3(-SAIL_TILT, 0.25, 0)
+	root.spin(bn, Vector3(0, 0, 1), -2.6)
 	if level >= 2:
-		_stack(b, Vector3(0.1, 0, 0.135), 0.2, Vector3(0.09, 0.008, 0.022), 1, 4, 2, WOOD_PALE, 0.003)
+		_stack(b, Vector3(0.13, 0, 0.14), 0.2, Vector3(0.09, 0.008, 0.022), 1, 4, 2, WOOD_PALE.lightened(0.12), 0.003)
 	if level >= 3:
 		# Bretterturm zum Trocknen und Stammlager.
 		for i in 7:
@@ -903,8 +909,7 @@ static func _saegewerk(root: Leben, b: Bau, level: int, color: Color) -> void:
 			for sx: float in [-0.026, 0.026]:
 				b.box(Vector3(0.016, 0.014, 0.085), WOOD_PALE.darkened(0.04 * (i % 3)), Vector3(sx, 0, 0))
 			b.pop()
-		for i in 3:
-			_log(b, Vector3(0.05, 0.022 + 0.038 * (i / 2), 0.165 + 0.044 * (i % 2) + 0.022 * (i / 2)), Vector3(0.2, 0.022 + 0.038 * (i / 2), 0.165 + 0.044 * (i % 2) + 0.022 * (i / 2)), 0.022)
+		_stack(b, Vector3(0.14, 0, 0.2), -0.1, Vector3(0.11, 0.008, 0.022), 1, 5, 3, WOOD_PALE.lightened(0.12), 0.003)
 
 
 ## Flaschenofen: bauchiger Brennofen aus Ziegellagen mit Glut und Rauch; s = Größe.
@@ -1030,24 +1035,25 @@ static func _weberei(root: Leben, b: Bau, level: int, color: Color) -> void:
 
 ## Runder Steinofen mit Glut, Schornstein und Rauch; s = Größe.
 static func _oven(root: Leben, b: Bau, o: Vector3, s: float) -> void:
-	var oven := Color("#d9ccb2")
+	var oven := Color("#efe6d2")
 	var t := Transform3D(Basis().scaled(Vector3.ONE * s), o)
 	b.push_t(t)
 	b.cyl(0.118, 0.112, 0.04, 9, STONE, Vector3.ZERO, Vector3.ZERO, null, null, 0.25)
 	b.dome(Vector3(0.105, 0.105, 0.105), 9, 3, oven, Vector3(0, 0.04, 0), 0.25)
-	b.push(Vector3(0, 0.04, 0.088))
-	b.box(Vector3(0.076, 0.062, 0.04), STONE_PALE, Vector3.ZERO, Vector3.ZERO, Vector2(0.62, 1.0))
-	b.box(Vector3(0.054, 0.046, 0.044), HOLE, Vector3.ZERO, Vector3.ZERO, Vector2(0.62, 1.0))
+	# Große Öffnung, nach oben geneigt: die Glut sieht man auch aus Spielhöhe.
+	b.push(Vector3(0, 0.04, 0.08))
+	b.box(Vector3(0.1, 0.078, 0.05), STONE_PALE, Vector3.ZERO, Vector3(-0.45, 0, 0), Vector2(0.62, 1.0))
+	b.box(Vector3(0.074, 0.06, 0.054), HOLE, Vector3.ZERO, Vector3(-0.45, 0, 0), Vector2(0.62, 1.0))
 	b.pop()
-	var ch := Vector3(0.0, 0.1, -0.065)
-	b.box(Vector3(0.046, 0.13, 0.046), STONE, ch, Vector3.ZERO, Vector2(0.85, 0.85))
-	b.box(Vector3(0.052, 0.014, 0.052), STONE_DARK, ch + Vector3(0, 0.13, 0))
+	# Kein hoher Schornstein (das ist die Ziegelei): nur ein niedriger Abzug.
+	var ch := Vector3(0.0, 0.125, -0.05)
+	b.box(Vector3(0.04, 0.03, 0.04), STONE, ch, Vector3.ZERO, Vector2(0.85, 0.85))
 	b.pop()
 	var g := Bau.new()
 	g.push_t(t)
-	g.box(Vector3(0.044, 0.028, 0.03), FIRE, Vector3(0, 0.04, 0.094), Vector3.ZERO, Vector2(0.6, 1.0))
-	_glow(root, g)
-	_smoke(root, o + (ch + Vector3(0, 0.15, 0)) * s, 0.2 * s, s)
+	g.box(Vector3(0.064, 0.046, 0.03), FIRE, Vector3(0, 0.046, 0.095), Vector3(-0.45, 0, 0), Vector2(0.6, 1.0))
+	_glow(root, g, 2.6)
+	_smoke(root, o + (ch + Vector3(0, 0.04, 0)) * s, 0.14 * s, s * 0.7, 3)
 
 
 static func _backhaus(root: Leben, b: Bau, level: int, color: Color) -> void:
@@ -1061,6 +1067,15 @@ static func _backhaus(root: Leben, b: Bau, level: int, color: Color) -> void:
 	for i in (2 if level == 1 else 4):
 		b.blob(Vector3(0.022, 0.014, 0.014), BREAD if i % 2 == 0 else BREAD.lightened(0.12), tp + Vector3(-0.036 + 0.036 * (i % 3), 0.058 + 0.02 * (i / 3), 0.004 * (i % 2)), 40 + i, 0.08, 6, 3)
 	_sack(b, Vector3(-0.165, 0, -0.01), 3, 1.0, WOOL)
+	# Ladenschild: ein großes Brot auf einem Pfahl, zur Kamera geneigt.
+	var sp := Vector3(-0.012, 0, 0.125) if level < 3 else Vector3(0.19, 0, 0.13)
+	var sh: float = 0.15 + 0.02 * level
+	b.box(Vector3(0.016, sh, 0.016), WOOD_DARK, sp)
+	b.push_t(Transform3D(Basis.from_euler(Vector3(-0.6, 0.25, 0)), sp + Vector3(0, sh + 0.03, 0.01)))
+	b.blob(Vector3(0.075, 0.03, 0.045), BREAD, Vector3.ZERO, 77, 0.05, 8, 3)
+	for i in 3:
+		b.box(Vector3(0.012, 0.008, 0.05), BREAD.lightened(0.35), Vector3(-0.036 + 0.036 * i, 0.024, 0), Vector3(0, 0.5, 0))
+	b.pop()
 	if level >= 2:
 		b.beam(Vector3(0.18, 0, 0.11), Vector3(0.16, 0.15, 0.06), 0.008, WOOD_PALE.darkened(0.15))
 		b.box(Vector3(0.036, 0.006, 0.046), WOOD_PALE.darkened(0.1), Vector3(0.18, 0.002, 0.115), Vector3(0.3, 0, 0))
