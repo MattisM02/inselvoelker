@@ -7,6 +7,8 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
+const Purpose = preload("res://scripts/archipel/a_purpose.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 signal changed
@@ -21,6 +23,9 @@ const CARD_STEP := 210.0
 const STRIP := 38.0
 ## Unterkante des hellen Teils (die Ware); darunter liegt das dunkle Fach mit den Rohstoffen.
 const TOP_H := STRIP + 222.0
+## Reihe „wofür“: kleine Bilder aller Verwendungen der Ware, darunter hab ich / brauche ich.
+const USE := Vector2(50, 38)
+const USE_Y := STRIP + 136.0
 const BUTTON_Y := 536.0
 const BUTTON_H := 56.0
 ## Knöpfe: [Befehl, linke Kante, Breite].
@@ -299,7 +304,7 @@ func _fill(rect: Rect2, col: Color, radius := 9) -> void:
 
 
 func _ware_at(r: int) -> Vector2:
-	return _card_rect(r).position + Vector2(CARD.x * 0.5, STRIP + 80)
+	return _card_rect(r).position + Vector2(CARD.x * 0.5, STRIP + 50)
 
 
 func _raw_at(r: int, i: int, need: int) -> Vector2:
@@ -307,7 +312,7 @@ func _raw_at(r: int, i: int, need: int) -> Vector2:
 
 
 func _plate_at(good: int) -> Vector2:
-	return _card_rect(good % RAW).position + Vector2(CARD.x * 0.5, TOP_H - 37 if good >= RAW else CARD.y - 24)
+	return _card_rect(good % RAW).position + Vector2(CARD.x * 0.5, STRIP + 116 if good >= RAW else CARD.y - 24)
 
 
 func _draw() -> void:
@@ -362,14 +367,6 @@ func _draw_hammer(c: Vector2, r: float, col: Color) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-## Kleiner Turm mit Fahne: steht für das Monument.
-func _draw_tower(c: Vector2, col: Color) -> void:
-	draw_rect(Rect2(c + Vector2(-8, 6), Vector2(16, 4)), col)
-	draw_rect(Rect2(c + Vector2(-5, -4), Vector2(10, 10)), col)
-	draw_rect(Rect2(c + Vector2(-1, -12), Vector2(2, 8)), col)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(1, -12), c + Vector2(8, -9), c + Vector2(1, -6)]), col)
-
-
 func _draw_card(r: int) -> void:
 	var rect := _card_rect(r)
 	var why := block(r)
@@ -381,8 +378,8 @@ func _draw_card(r: int) -> void:
 	_fill(rect, UITheme.WOOD_DARK)
 	_fill(Rect2(rect.position + Vector2(0, STRIP), Vector2(CARD.x, TOP_H - STRIP)), PAPER, 0)
 	# Oben die Ware mit der Menge, die herauskommt.
-	_good(_ware_at(r), 124.0 * (1.0 + 0.1 * float(_bump[RAW + r])), RAW + r)
-	var badge := rect.position + Vector2(CARD.x - 36, STRIP + 126)
+	_good(_ware_at(r), 94.0 * (1.0 + 0.1 * float(_bump[RAW + r])), RAW + r)
+	var badge := rect.position + Vector2(CARD.x - 34, STRIP + 76)
 	draw_circle(_o + badge, 25.0, UITheme.WOOD_DARK, true, -1.0, true)
 	# Bis die Ware gelandet ist, bleibt ihre Menge stehen; erst dann gilt die nächste.
 	_txt(badge, "×%d" % (int(_pending[r]) if int(_pending[r]) > 0 else output(r)), 44, 28, UITheme.PARCHMENT)
@@ -402,10 +399,9 @@ func _draw_card(r: int) -> void:
 			var c := _raw_at(r, i, need)
 			_fill(Rect2(c - Vector2(34, 34), Vector2(68, 68)), MISSING)
 			_good(c, 60.0, r)
-	_draw_plate(r, str(shown(r)), why == "raw", false, ok)
-	var goal := monument_need(r)
-	var have := shown(RAW + r)
-	_draw_plate(RAW + r, "%d/%d" % [have, goal] if goal > 0 else str(have), why == "full", goal > 0, ok)
+	_draw_plate(r, str(shown(r)), why == "raw", ok)
+	_draw_plate(RAW + r, str(shown(RAW + r)), why == "full", ok)
+	_draw_uses(r)
 	var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
 	if sel and _deny > 0.0:
 		border = border.lerp(MISSING.lightened(0.15), _deny)
@@ -418,22 +414,37 @@ func _draw_card(r: int) -> void:
 		_key.modulate.a = 1.0 if ok else 0.0
 
 
-## Eigener Bestand als Zahl unter dem Symbol; golden, wenn die nächste Monument-Stufe die Ware braucht.
-func _draw_plate(good: int, text: String, lack: bool, gold: bool, ok: bool) -> void:
+## Wofür die Ware gut ist, auch auf gesperrten Karten hell: Was die nächste Monument-Stufe braucht, hat einen Goldrand.
+func _draw_uses(r: int) -> void:
+	var uses := Purpose.of(game, player, RAW + r)
+	var step := minf(USE.x + 8.0, (CARD.x - 12.0) / uses.size())
+	var wide := minf(USE.x, step - 4.0)
+	var have := shown(RAW + r)
+	for i in uses.size():
+		var mid := _card_rect(r).position + Vector2(CARD.x * 0.5 + (i - (uses.size() - 1) * 0.5) * step, USE_Y)
+		_fill(Rect2(mid + Vector2(-wide * 0.5, 2), Vector2(wide, USE.y + 20)), UITheme.WOOD_DARK, 6)
+		Purpose.draw_picture(self, Rect2(_o + mid - Vector2(wide * 0.5, 0), Vector2(wide, USE.y)), uses[i], str(game.players[player].people))
+		var enough := have >= int(uses[i].need)
+		if enough:
+			var at := _o + mid + Vector2(-wide * 0.5 + 8.0, 7)
+			draw_circle(at, 10.0, UITheme.WOOD_DARK, true, -1.0, true)
+			SymbolIcon.draw_symbol(self, "haken", Rect2(at - Vector2(8, 8), Vector2(16, 16)))
+		_txt(mid + Vector2(0, USE.y + 10), "%d/%d" % [have, int(uses[i].need)], wide - 4.0, 17,
+			UITheme.OK if enough else (UITheme.GOLD if bool(uses[i].get("now", false)) else UITheme.PARCHMENT))
+
+
+## Eigener Bestand als Zahl unter dem Symbol.
+func _draw_plate(good: int, text: String, lack: bool, ok: bool) -> void:
 	var c := _plate_at(good)
-	var w := 94.0 if gold else 50.0
-	var fill := MISSING if lack else (UITheme.GOLD if gold else (PAPER.darkened(0.14) if good >= RAW else UITheme.WOOD))
+	var w := 50.0
+	var fill := MISSING if lack else (PAPER.darkened(0.14) if good >= RAW else UITheme.WOOD)
 	var ink := UITheme.INK if good >= RAW and not lack else UITheme.PARCHMENT
 	if not ok and not lack:
 		fill = fill.darkened(0.45)
 		ink = Color(ink, 0.7)
 	fill = fill.lerp(UITheme.PARCHMENT, 0.5 * float(_bump[good]))
 	_fill(Rect2(c - Vector2(w * 0.5, 15), Vector2(w, 30)), fill, 8)
-	if gold:
-		_draw_tower(_o + c + Vector2(-30, 1), ink)
-		_txt(c + Vector2(13, 0), text, w - 34, 22, ink)
-	else:
-		_txt(c, text, w - 6, 22, ink)
+	_txt(c, text, w - 6, 22, ink)
 
 
 func _draw_buttons() -> void:

@@ -16,6 +16,7 @@ const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
+const AShipping = preload("res://scripts/archipel/a_shipping.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
 const AActionBar = preload("res://scripts/archipel/a_action_bar.gd")
 const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
@@ -42,6 +43,7 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
+const SEE_OFF := 1.1
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -84,7 +86,7 @@ var bot: ABot
 var net_host = null
 var net_client = null
 var net: ANet = null
-## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
+## "arrive", "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -106,6 +108,10 @@ var _pick_prompt := ""
 ## Sturmwahl: Felder je Insel in Kartenreihenfolge (LB/RB springen), leer bei jeder anderen Auswahl.
 var _pick_islands: Array = []
 var _marks: AFieldMarks
+## Seewege, Hafenschilder und Ladung auf der Karte.
+var shipping: AShipping
+## Gerade legen Schiffe eines Menschen ab: Die Kamera bleibt noch kurz bei ihnen.
+var _see_off := false
 var _sel := -1
 var _throwing: Array = []
 ## Siegtafel (victory_board.gd) im Abdeckbild des gemeinsamen HUD.
@@ -223,7 +229,7 @@ func _begin() -> void:
 	view.archipel_props = true
 	add_child(view)
 	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.
-	view.fit_blocks = [Hud.BOARD_BLOCKS[0]]
+	view.fit_blocks = [AHud.ABaseHud.BLOCK]
 	view.dice_rest = AHud.ABaseHud.DICE_REST_ARCHIPEL
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
@@ -253,6 +259,9 @@ func _begin() -> void:
 	seamap = ASeamap.new(self)
 	add_child(seamap)
 	_canvas.add_child(seamap.marks)
+	shipping = AShipping.new(self)
+	add_child(shipping)
+	_canvas.add_child(shipping.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
@@ -265,6 +274,7 @@ func _begin() -> void:
 		# Online merkt der Host für jeden Menschen mit (er schickt es beim Wiederverbinden), der Gast nur für sich.
 		if not is_bot(p) and (net_client == null or _is_local(p)):
 			_since[p] = ARecap.new()
+			_since[p].at_sea = hud.base.at_sea
 			_since[p].begin(game, p)
 	if net_client != null:
 		_restore_recap(net_client.recap)
@@ -459,6 +469,14 @@ func _turn_camera() -> void:
 	if c == Vector3.INF:
 		return
 	_zoom_before = -1.0
+	if _see_off:
+		# Erst legen die eigenen Schiffe ab, dann zieht die Kamera weiter; das Spiel wartet darauf nicht.
+		_see_off = false
+		var p := game.current
+		get_tree().create_timer(SEE_OFF * Tempo.scale()).timeout.connect(func():
+			if is_inside_tree() and game.current == p and game.phase != AGame.Phase.GAME_OVER:
+				_turn_camera())
+		return
 	view.glide_to(c, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
 
 
@@ -521,9 +539,23 @@ func _cover() -> void:
 	hud.base.overlay_keys(_kind(), "A: weiter")
 
 
+## Vor dem Wurf laufen die Schiffe des Spielers ein. Ein Mensch sieht zu (A: weiter), Computer würfeln währenddessen.
 func _await_roll() -> void:
-	mode = "roll"
 	hud.base.hide_overlay()
+	var secs: float = 0.0 if instant() else shipping.land(game.current)
+	if secs <= 0.0 or is_bot(game.current):
+		_ask_roll()
+		return
+	mode = "arrive"
+	hud.set_info("")
+	hud.set_hints(_kind(), "A: weiter · +: Pause")
+	_after(secs, _ask_roll)
+
+
+func _ask_roll() -> void:
+	mode = "roll"
+	if not is_bot(game.current):
+		shipping.settle(game.current)
 	if not instant():
 		view.await_dice()
 	if is_bot(game.current):
@@ -561,6 +593,7 @@ func _land() -> void:
 	if mode != "dice":
 		return
 	mode = "yield"
+	shipping.settle(game.current)
 	if net != null and (net_client != null or net.holding()):
 		# Online: Der Wurf ist am Host schon gewertet; jetzt erscheint, was er gebracht hat.
 		net.release()
@@ -718,7 +751,7 @@ func show_main() -> void:
 	# Tastenhinweise unter der Leiste, wie im klassischen Spiel.
 	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
 	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
-		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)})
+		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)}, game.current)
 
 
 ## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
@@ -1087,6 +1120,11 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"yield":
 			_show_yield(d)
+		"ship_departed":
+			_see_off = _see_off or not is_bot(int(d.player))
+		"ship_arrived":
+			if not instant():
+				shipping.arrived(d)
 		"fleiss":
 			# Wer oft leer ausging, bekommt zum Wurf einen Rohstoff.
 			var one := AGame.empty()
@@ -1420,6 +1458,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"summary":
 			if cmd == &"accept" or cmd == &"back":
 				_since_done()
+		"arrive":
+			if cmd == &"accept":
+				_token += 1
+				_ask_roll()
 		"roll":
 			if cmd == &"accept":
 				_throw()
@@ -1544,7 +1586,7 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
-		"roll", "cover", "summary":
+		"arrive", "roll", "cover", "summary":
 			# Würfeln oder bestätigen: ein Klick irgendwo genügt.
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()

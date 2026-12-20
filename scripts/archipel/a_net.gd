@@ -130,6 +130,11 @@ func watch() -> void:
 		if not s.instant():
 			s.hud.base.show_turn(g.current, s.TURN_BAND * maxf(s.bot_delay, 0.6))
 		Audio.play("end_turn", -10.0)
+		# Die Schiffe des Mitspielers laufen ein, wie bei einem Computer am Tisch.
+		if s.instant():
+			s.shipping.settle(g.current)
+		else:
+			s.shipping.land(g.current)
 	if g.phase == AGame.Phase.ROLL and not s.instant():
 		s.view.await_dice()
 

@@ -81,12 +81,14 @@ class FlyCard extends Control:
 			GameCard.draw_ware(self, rect, good, AGame.NAMES[good])
 
 
-## Anleitung: die fünf Umwandlungen „Rohstoff → Ware“ als Bilderzeile.
+## Anleitung: die fünf Ketten „Rohstoff → Ware → wofür“ als Bilder.
 class WareRow extends Control:
 	var hud
+	var player := 0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(730, 36)
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		custom_minimum_size = Vector2(1000, 74)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
@@ -96,6 +98,9 @@ class WareRow extends Control:
 			hud.draw_good(self, Rect2(x, 2, 32, 32), raw)
 			hud.draw_arrow(self, Vector2(x + 40, 18), 22.0)
 			hud.draw_good(self, Rect2(x + 70, 2, 32, 32), AGame.RAW + raw)
+			var uses := ABaseHud.Purpose.of(hud.game, player, AGame.RAW + raw)
+			for i in uses.size():
+				ABaseHud.Purpose.draw_picture(self, Rect2(step * (raw + 0.5) + (i - uses.size() * 0.5) * 44.0 + 2.0, 40, 40, 32), uses[i], str(hud.game.players[player].people))
 
 
 class GoodFloat extends Control:
@@ -126,6 +131,7 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	base.ware_icons = WARE_ICONS
 	base.theme = theme
 	add_child(base)
+	base.goal.icons = good_icon
 	base.prewarm(vm)
 	# Unten: Infozeile. Die Tastenhinweise stehen unten rechts (gemeinsame Zeile von hud.gd), die Aktionen des
 	# Zugs in a_action_bar.gd.
@@ -372,23 +378,24 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	hide_help()
 	_help = PanelContainer.new()
 	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
-	_place(_help, 0.5, 0.5, Rect2(-372, -300, 790, 600))
+	_place(_help, 0.5, 0.5, Rect2(-530, -310, 1060, 620))
 	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_help)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help.add_child(box)
 	box.add_child(UITheme.title_label(title, 30))
 	for i in lines.size():
 		var l := UITheme.label(str(lines[i]), "body")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(730, 0)
+		l.custom_minimum_size = Vector2(1000, 0)
 		l.add_theme_font_size_override("font_size", 18)
 		box.add_child(l)
 		if i == wares_after:
 			var row := WareRow.new()
 			row.hud = self
+			row.player = maxi(0, base.goal_player)
 			box.add_child(row)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL

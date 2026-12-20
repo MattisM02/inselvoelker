@@ -177,7 +177,7 @@ func _play_main(gs, g, me: ABot, seat: int, other: int, offered: Dictionary) -> 
 ## Eine Runde Bedienung für den Menschen auf Platz seat. true, wenn etwas getan wurde.
 func _drive(gs, g, me: ABot, seat: int, other: int, offered: Dictionary, i: int) -> void:
 	match gs.mode:
-		"cover", "summary", "yield":
+		"cover", "summary", "yield", "arrive":
 			press(&"accept")
 		"roll":
 			if g.current == seat:
