@@ -31,6 +31,8 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KEYBOARD := -1
 ## Taste des zuletzt gemeldeten Tastatur-Befehls (Esc und Rücktaste melden beide „back“; das Spiel unterscheidet).
 var last_key := KEY_NONE
+## Zuletzt gedrückter Gamepad-Knopf: Start und Zurück/Ansicht melden beide „start“, der Archipel unterscheidet sie.
+var last_button := JOY_BUTTON_INVALID
 
 const REPEAT_DELAY := 0.4
 const REPEAT_INTERVAL := 0.13
@@ -289,6 +291,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton:
 		var d: int = event.device
 		var b: int = event.button_index
+		if event.pressed:
+			last_button = b as JoyButton
 		if JOY_DPAD.has(b):
 			var st := _state(d)
 			if event.pressed:

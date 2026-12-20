@@ -25,6 +25,7 @@ const ATrade = preload("res://scripts/archipel/a_trade.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const ALog = preload("res://scripts/archipel/a_log.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -113,6 +114,8 @@ var bar: AActionBar
 var _bar_last := ""
 var _shop_before := ""
 var workbench: AWorkbench
+## Kleine Erklärung zum gewählten Gebäude (Options bzw. I).
+var explain: AExplain
 ## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
 var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
@@ -252,11 +255,14 @@ func _begin() -> void:
 	hud.add_under_bar(workbench)
 	workbench.changed.connect(_workbench_changed)
 	workbench.closed.connect(show_main)
+	explain = AExplain.new(self)
+	hud.add_child(explain)
 	trade = ATrade.new(self)
 	hud.reduced = bool(settings.get("reduce_motion", false))
 	game.event.connect(_on_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
+	InputRouter.any_button.connect(_on_any_button)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
@@ -271,11 +277,13 @@ func _begin() -> void:
 ## Auf der Karte: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board), wie klassisch.
 func _enter_tree() -> void:
 	ControllerType.on_board = not is_paused()
+	ControllerType.split_start = true
 
 
 func _exit_tree() -> void:
 	ControllerType.on_board = false
-	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
+	ControllerType.split_start = false
+	for pair in [[InputRouter.any_button, _on_any_button], [InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
@@ -946,6 +954,9 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if hud != null and game != null and not is_paused():
 		hud.tick_gains(delta, float(game.cfg.get("display", {}).get("read_fade", 0.3)))
+	if explain != null:
+		explain.update()
+		hud.base.show_explain_hint(not explain.current(_hint_device()).is_empty())
 	if extras != null:
 		# Baustelle und Monument-Kachel gehören zusammen: Ist eine gewählt, leuchtet der Ring auf der Karte.
 		extras.sites.mark(game.current if mode == "main" and (_map_site or bar.current() == "monument") else -1)
@@ -1289,10 +1300,19 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"history":
 		toggle_history(device)
 		return
+	if _is_explain(device, cmd):
+		if explain.toggle(device) or device == InputRouter.KEYBOARD:
+			return
 	# Esc öffnet im Spiel immer die Pause, Zurück liegt auf der Rücktaste (wie im klassischen Spiel).
 	if cmd == &"start" or (InputRouter.is_escape(device, cmd) and mode != "over"):
 		open_pause(device)
 		return
+	if cmd == &"back" and explain.is_open() and device == explain.device:
+		explain.close()
+		return
+	# Steuerkreuz oder Stick der Tastatur gehen vor: der ruhende Zeiger zählt nicht mehr.
+	if device == InputRouter.KEYBOARD and BoardNav.is_dir(cmd):
+		explain.hovered = {}
 	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
 	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
 		return
@@ -1390,6 +1410,32 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_show_over_panel()
 
 
+## Ist das die Taste für die Erklärung? Options/Menü (Create/Ansicht bleibt immer Pause), Tastatur I. In der Anleitung
+## schließt I wie bisher.
+func _is_explain(device: int, cmd: StringName) -> bool:
+	if device == InputRouter.KEYBOARD:
+		return cmd == &"info" and InputRouter.last_key == KEY_I and mode != "help"
+	return cmd == &"start" and InputRouter.last_button == JOY_BUTTON_START and not ControllerType.is_sideways(InputRouter.device_kind(device))
+
+
+## Einzelner Joy-Con: seine einzige Mitteltaste ist die Pause, die Erklärung liegt auf dem Stickdruck.
+func _on_any_button(device: int) -> void:
+	if explain != null and device != InputRouter.KEYBOARD and InputRouter.last_button == JOY_BUTTON_LEFT_STICK \
+			and ControllerType.is_sideways(InputRouter.device_kind(device)) and not is_paused():
+		explain.toggle(device)
+
+
+## Gerät, dessen Tasten die Tastenzeile gerade zeigt (siehe _kind).
+func _hint_device() -> int:
+	var p := _acting()
+	if not is_bot(p):
+		return int(seats[p].device)
+	for st in seats:
+		if not bool(st.get("bot", false)):
+			return int(st.device)
+	return InputRouter.KEYBOARD
+
+
 func _on_released(device: int, cmd: StringName) -> void:
 	if mode == "craft" and workbench != null and (device == InputRouter.KEYBOARD or _owns(device)):
 		workbench.release(cmd)
@@ -1398,6 +1444,7 @@ func _on_released(device: int, cmd: StringName) -> void:
 func _on_pointer(pos: Vector2) -> void:
 	if game == null or hud == null:
 		return
+	explain.point(pos, not is_paused() and not hud.base.is_history_open() and not hud.base.log_rect().has_point(pos) and not bar.covers(pos))
 	if is_paused():
 		var cmd: StringName = pause_menu.hover(pos)
 		if cmd != &"":

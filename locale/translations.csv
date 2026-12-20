@@ -1187,3 +1187,22 @@ Der Sturm zieht zum Marktplatz.,The storm moves to the marketplace.
 Dörfer,Villages
 Seewege,Sea routes
 Proviant,Provisions
+Erklärung,Explain
+"Bringt Rohstoffe, wenn die Zahl seines Feldes fällt, auf Stufe III auch bei der Zahl daneben.",Yields resources when its tile's number is rolled; at level III also on the numbers next to it.
+"Bringt Rohstoffe, wenn die Zahl seines Feldes fällt.",Yields resources when its tile's number is rolled.
+Macht im eigenen Zug aus %d Rohstoffen seines Feldes %d Ware.,"On its owner's turn, turns %d resources of its tile into %d good."
+Bauen,Build
+Stufe %s,Level %s
+Höhere Stufen bringen mehr Rohstoffe oder stellen öfter Waren her.,Higher levels yield more resources or make goods more often.
+An deinen Wegen kannst du neue Dörfer bauen.,You can build new villages along your paths.
+Erlaubt Gebäude auf den Feldern ringsum.,Allows buildings on the tiles around it.
+Von hier fahren Schiffe bis zu %d Felder weit übers Meer.,Ships sail up to %d tiles across the sea from here.
+Schiff,Ship
+Holt jeden Zug bis zu %d Rohstoffe von einer Insel oder gründet dort ein Dorf.,"Brings home up to %d resources from an island each turn, or founds a village there."
+"Bringt Besitzer und Gastgeber den stärksten Rohstoff der Insel, wenn seine Zahl fällt.",Gives owner and host the island's strongest resource when its number is rolled.
+Gastgeber,Host
+"Wer zuerst alle %d Stufen vollendet, gewinnt.",The first to complete all %d stages wins.
+Create,Create
+Ansicht,View
+Select,Select
+Stickdruck,Stick press
