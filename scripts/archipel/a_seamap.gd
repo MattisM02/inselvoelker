@@ -331,7 +331,7 @@ func _sync_lines() -> void:
 	for key in want:
 		var t: Dictionary = want[key]
 		if not _lines.has(key):
-			var mesh := _ribbon(s.extras.lanes.route(int(t.from), int(t.v)))
+			var mesh := _ribbon(s.extras.lanes.line(int(t.from), int(t.v)))
 			if mesh == null:
 				continue
 			var node := MeshInstance3D.new()
@@ -357,8 +357,7 @@ func _sync_lines() -> void:
 
 
 ## Flaches Band entlang des Schiffswegs; im Nebel durchsichtig, damit der Bogen um verdecktes Land nichts verrät.
-func _ribbon(path: Curve2D) -> ArrayMesh:
-	var pts := path.get_baked_points()
+func _ribbon(pts: PackedVector2Array) -> ArrayMesh:
 	if pts.size() < 2:
 		return null
 	var verts := PackedVector3Array()
@@ -607,7 +606,7 @@ func hover(pos: Vector2) -> StringName:
 		for t in targets:
 			if int(shown[t.island]) != int(t.v):
 				continue
-			var pts: PackedVector2Array = s.extras.lanes.route(int(t.from), int(t.v)).get_baked_points()
+			var pts: PackedVector2Array = s.extras.lanes.line(int(t.from), int(t.v))
 			for i in range(0, pts.size(), 2):
 				var d := px(Vector3(pts[i].x, LINE_Y, pts[i].y)).distance_to(pos)
 				if d < best_d and s.extras.fog.density(pts[i]) < 0.5:

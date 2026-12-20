@@ -163,6 +163,9 @@ var guests: Array[Ship] = []
 ## Heimfahrten dieses Spielers warten auf land() (der Bildschirm ruft es, wenn der Spieler hinschaut); -1 = keine.
 var hold := -1
 
+## Linien der Seewege fürs Auge: [{player, pts, beside}], bei jeder Änderung eine neue Liste.
+var drawn: Array = []
+
 var _game
 var _colors: Array = []
 ## Wege für den Hauptfaden (Anfahrten, Landabstand); _finder gehört allein dem Nebenfaden.
@@ -290,7 +293,17 @@ func _search(order: Dictionary) -> Dictionary:
 	var spots: Array = []
 	for f in order.free:
 		spots.append(_finder.spots(f[1], f[2], all))
-	return {"order": order, "loops": loops, "stops": stops, "spots": spots}
+	# Gezeichnete Linien (a_shipping.gd), je Spieler und Heimathafen zusammen.
+	var groups := {}
+	for r in order.routes:
+		groups.get_or_add(Vector2i(r[0], r[2]), []).append(r[3])
+	var drawn: Array = []
+	for key: Vector2i in groups:
+		var ways := _finder.lines(key.y, groups[key])
+		for i in ways.size():
+			if ways[i].size() > 1:
+				drawn.append({"player": key.x, "pts": ways[i], "beside": _finder.beside(ways[i], ways.slice(0, i))})
+	return {"order": order, "loops": loops, "stops": stops, "spots": spots, "drawn": drawn}
 
 
 ## Liegeplatz auf der Rundfahrt t am Ende end: der Steg oder, wenn dort schon eins liegt, dahinter – möglichst da, wo
@@ -333,6 +346,7 @@ static func _gap(t: Track, d: float) -> float:
 func _adopt() -> void:
 	var order: Dictionary = _result.order
 	lanes.set_piers(order.piers, order.port)
+	drawn = _result.drawn
 	var pool: Array[Ship] = ships.duplicate()
 	var kept: Array[Ship] = []
 	var jobs: Array = []
