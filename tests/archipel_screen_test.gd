@@ -6,6 +6,8 @@ extends Node
 const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 var _checks := 0
 var _fails := 0
@@ -1048,7 +1050,41 @@ func _test_signs_true() -> void:
 	print("Ertragsschilder geprüft (Tafel, Hafen): ", seen)
 
 
+## Englisch: Namen in den fertigen Sätzen des Protokolls sind übersetzt, eigene Namen bleiben. Die Kurzregeln passen
+## in beiden Sprachen und mit großer Schrift ins Bild.
+func _test_language() -> void:
+	var was := I18n.current()
+	var scale_was := UITheme.text_scale
+	for lang in ["en", "de"]:
+		I18n.apply(lang)
+		var s = AScreen.new()
+		s.bot_delay = 100.0
+		add_child(s)
+		var seats := _seats(2)
+		seats[0].name = "Spieler 1"
+		seats[1].name = "Bergvolk"
+		s.start(seats, {"mode": "archipel"}, 11)
+		ok(s.shown_name(0) == ("Player 1" if lang == "en" else "Spieler 1"), "%s: Standardname" % lang)
+		ok(s.shown_name(1) == "Bergvolk", "%s: eigener Name bleibt, auch wenn er wie ein Volk heißt" % lang)
+		ok(s.shown_name(2) == s.tr(s.player_name(2)), "%s: Volksname des Computers" % lang)
+		ok(lang == "de" or not s.shown_name(2).contains("Waldläufer"), "en: kein deutscher Volksname")
+		for big in [1.0, 1.3]:
+			UITheme.text_scale = big
+			s.open_pause(InputRouter.KEYBOARD)
+			s.pause_menu.show_rules()
+			for i in 3:
+				await get_tree().process_frame
+			var panel: Control = s.pause_menu.find_children("*", "PanelContainer", true, false).filter(func(c): return not c.is_queued_for_deletion())[0]
+			ok(panel.get_combined_minimum_size().y <= 720.0, "%s, Schrift %d %%: Kurzregeln passen ins Bild (%d)" % [lang, roundi(big * 100), panel.get_combined_minimum_size().y])
+			s.close_pause()
+		UITheme.text_scale = scale_was
+		s.queue_free()
+		await get_tree().process_frame
+	I18n.apply(was)
+
+
 func _run() -> void:
+	await _test_language()
 	await _test_demolish()
 	await _test_explain()
 	await _dice_free()

@@ -24,6 +24,7 @@ func _ready() -> void:
 	if check(router != null, "InputRouter vorhanden"):
 		await test_router()
 		await test_lobby()
+		await test_lobby_footer()
 		await test_lobby_names()
 		await test_seat_assign_names()
 		await test_main_menu()
@@ -111,6 +112,12 @@ func test_router() -> void:
 	click(Vector2.ZERO, MOUSE_BUTTON_WHEEL_UP)
 	click(Vector2.ZERO, MOUSE_BUTTON_WHEEL_DOWN)
 	eq(wheel, [1, -1], "Mausrad: heran, weg")
+	# Nach Esc ist „Zurück“ per Maus wieder ein Zurück: Sonst öffnete es im Spiel die Pause.
+	for b in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_LEFT]:
+		router.last_key = KEY_ESCAPE
+		check(router.is_escape(router.KEYBOARD, &"back"), "Esc-Taste gilt als Esc")
+		click(Vector2(10, 10), b)
+		check(not router.is_escape(router.KEYBOARD, &"back"), "Mausklick nach Esc gilt nicht als Esc")
 	router.wheel.disconnect(on_w)
 	router.pressed.disconnect(on_p)
 	router.released.disconnect(on_r)
@@ -164,6 +171,38 @@ func key(code: Key, unicode := 0) -> void:
 		ev.unicode = unicode if down else 0
 		ev.pressed = down
 		get_viewport().push_input(ev)
+
+
+## Nur mit der Maus: beitreten, bereit, Computer dazu und starten über die Tastenzeile.
+func test_lobby_footer() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	await frames()
+	var started := []
+	lobby.start_requested.connect(func(st, _o): started.append(st))
+	click(center(lobby._cards[0].panel))
+	await frames()
+	click(center(lobby._cards[0].panel))
+	await frames()
+	check(lobby._seats.size() == 1 and lobby._seats[0].locked, "Maus: beigetreten und bereit")
+	check(await footer_click(lobby, &"x"), "Tastenzeile zeigt „+ Computer“")
+	eq(lobby._seats.size(), 2, "Klick auf „+ Computer“ setzt einen Computer dazu")
+	click(center(lobby._cards[1].panel))
+	await frames()
+	check(await footer_click(lobby, &"start"), "Tastenzeile zeigt den Start")
+	await frames(10)
+	check(started.size() == 1 or lobby.all_ready(), "Klick auf den Start startet mit Computern")
+	remove_child(lobby)
+	lobby.free()
+
+
+func footer_click(lobby, cmd: StringName) -> bool:
+	for c in lobby._footer.get_children():
+		if c is Label and c.has_meta("cmd") and c.get_meta("cmd") == cmd and not c.is_queued_for_deletion():
+			click(center(c))
+			await frames()
+			return true
+	return false
 
 
 ## Namenseingabe in der Lobby gehört nur ihrem Gerät: A (Controller 0) und C (Tastatur) tippen gleichzeitig,
