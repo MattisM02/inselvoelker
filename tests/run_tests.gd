@@ -3854,8 +3854,11 @@ func test_yield_signs_stay() -> void:
 		if shelf.signs.size() == 2:
 			check(shelf.signs[0] == s and s.position == at and s.modulate.a == 1.0, "Erstes Schild steht unverändert")
 			check(shelf.signs[1].position.y != at.y, "Zweites Schild am eigenen Platz")
+		# Der dritte auch nicht: Die beiden alten rücken zu einem Schild zusammen, alle Mengen bleiben lesbar.
 		roll.call()
-		check(shelf.signs.size() <= 2, "Höchstens zwei Schilder je Spieler")
+		eq(shelf.signs.size(), 2, "Höchstens zwei Schilder je Spieler")
+		eq(shelf.signs.reduce(func(sum, x): return sum + int(x.counts[r]), 0), 6, "Dritter Ertrag: keine Menge geht verloren")
+		check(shelf.signs.size() == 2 and shelf.signs[0].position.y != shelf.signs[1].position.y, "Beide Schilder haben ihren eigenen Platz")
 		_fx_run(fx, float(y.read_seconds) - 0.2)
 		check(not shelf.signs.is_empty() and shelf.signs[-1].modulate.a == 1.0, "Schild bis zum Ende der Lesezeit voll deckend")
 		_fx_run(fx, 0.6)

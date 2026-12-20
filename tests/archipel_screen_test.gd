@@ -834,6 +834,55 @@ func _test_explain() -> void:
 	InputRouter.last_key = KEY_NONE
 
 
+## Volles Lager im echten Handelsfenster: Bank, Händler und Mitspieler lassen nur wählen, was hineinpasst.
+func _test_full_trade(s, me: int) -> void:
+	var g = s.game
+	var limit := int(g.rules.stock_limit)
+	var keep: Array = g.players.map(func(p): return p.stock.duplicate())
+	var other: int = (me + 1) % g.players.size()
+	for p in g.players:
+		p.stock = AGame.empty()
+	g.players[me].stock[0] = 8
+	g.players[me].stock[1] = limit
+	g.players[me].stock[2] = limit - 1
+	g.players[other].stock[0] = limit - 2
+	g.players[other].stock[1] = 5
+	g.players[other].stock[2] = 5
+	s._do_action("trade")
+	var panel = s.trade.panel
+	var more := func(good: int, incoming: bool, n: int):
+		panel.index = panel._index_of(good, incoming)
+		for i in n:
+			panel.handle(&"up")
+	for shop in [panel.BANK, panel.TRADER]:
+		if panel._shop(shop).is_empty():
+			continue
+		panel._pick(shop)
+		panel.net.fill(0)
+		more.call(1, true, 1)
+		ok(panel.want()[1] == 0 and panel._msg == "✗ Lager voll", "Volles Gut gibt es weder bei der Bank noch beim Händler")
+		ok(panel._want_cards[1].full and panel._want_cards[1].locked and not panel._want_cards[2].full, "Volle Karte ist gesperrt und rot")
+	panel._pick(other)
+	panel.net.fill(0)
+	more.call(1, true, 2)
+	more.call(2, true, 3)
+	more.call(0, false, 5)
+	ok(panel.want() == [0, 0, 1, 0, 0] + panel.want().slice(5) and panel.give()[0] == 2, "Mitspieler: nur so viel, wie auf beiden Seiten passt (%s)" % [panel.net])
+	ok(panel.can_offer(), "Das passende Angebot geht")
+	g.players[other].stock[0] = limit
+	panel.handle(&"back")
+	s._do_action("trade")
+	panel = s.trade.panel
+	panel._pick(other)
+	panel._update()
+	ok(panel._give_cards[0].full and panel._give_cap(0) == 0, "Was beim Mitspieler nicht passt, ist auf der eigenen Seite gesperrt")
+	panel.handle(&"back")
+	for p in g.players.size():
+		g.players[p].stock = keep[p]
+	s._refresh()
+	s.show_main()
+
+
 ## Abreißen auf der Erklärungskarte: halten mit Controller, Tastatur und Maus; kurz drücken tut nichts.
 func _test_demolish() -> void:
 	const PAD := 7
@@ -1309,6 +1358,7 @@ func _run() -> void:
 		ok(s.mode == "trade" and s.game.merchant_left == left and s.game.players[me].stock[1] == 1, "Tausch beim Händler, danach wieder sein Fenster")
 		_press(&"back")
 		ok(s.mode == "main", "B schließt das Handelsfenster")
+		_test_full_trade(s, me)
 		# Schiffstöne: nah hörbar, mit Mindestabstand, in der Pause und weit weg still.
 		var snd = s.extras.sounds
 		var cam: Camera3D = s.view.camera()

@@ -59,7 +59,7 @@ func _show(waiting := -1) -> void:
 		_state.erase("net")
 	panel = TradePanel.new()
 	panel.kind = s._kind()
-	var opts := {"bank": bank_info(p), "names": AGame.NAMES, "waiting": waiting, "goods": AGame.GOODS if _wares_around() else AGame.RAW}
+	var opts := {"bank": bank_info(p), "names": AGame.NAMES, "waiting": waiting, "room": _room(p), "goods": AGame.GOODS if _wares_around() else AGame.RAW}
 	if g.merchant_left > 0:
 		opts["trader"] = trader_info(p)
 	panel.setup(g.players[p].stock.duplicate(), _partners(p), _state, opts)
@@ -97,9 +97,14 @@ func _partners(p: int) -> Array:
 	for i in s.game.players.size():
 		if i != p:
 			var stock: Array = s.game.players[i].stock.duplicate()
-			out.append({"id": i, "name": s.player_name(i), "people": s.game.players[i].people, "color": s.color_of(i), "cap": stock,
+			out.append({"id": i, "name": s.player_name(i), "people": s.game.players[i].people, "color": s.color_of(i), "cap": stock, "room": _room(i),
 				"can_pay": func(want: Array) -> bool: return AGame.covers(stock, want)})
 	return out
+
+
+## Wie viel je Gut noch ins Lager passt.
+func _room(p: int) -> Array:
+	return range(AGame.GOODS).map(func(i): return s.game.room_for(p, i))
 
 
 ## Kurse ohne den Händler; Waren nimmt die Bank nicht.

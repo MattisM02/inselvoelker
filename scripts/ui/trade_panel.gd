@@ -36,6 +36,8 @@ const WIDTH := 760.0
 const CELL_W := 65.0
 const TILE_H := 78.0
 const FOOT_H := 42.0
+## Rot der Werkbank für „geht nicht“ (a_workbench.gd, MISSING).
+const MISSING := Color("#b8402f")
 ## So lange nimmt X einen frisch erschienenen Gegenvorschlag nicht an (Tastendruck galt noch dem alten Bild).
 const FRESH_MS := 400
 const HINT := "Links/Rechts: Karte · Hoch/Runter: mehr, weniger"
@@ -50,7 +52,10 @@ var index := 0
 var _goods := ROW
 var _names: Array = Res.NAMES
 var _hand: Array = []
-## [{id, name, people, color, cap: Array (so viel kann er höchstens geben), can_pay: Callable(want) -> bool}]
+## So viel passt je Gut noch ins eigene Lager; leer = ohne Grenze (klassisch).
+var _room: Array = []
+## [{id, name, people, color, cap: Array (so viel kann er höchstens geben), can_pay: Callable(want) -> bool,
+## room: Array (so viel passt noch in sein Lager), fehlt = ohne Grenze}]
 var _partners: Array = []
 ## {rates: [Kurs je Gut, 0 = nimmt sie nicht], stock: [Vorrat je Gut], from: [woher der Kurs kommt]} oder {}.
 var _bank: Dictionary = {}
@@ -94,6 +99,8 @@ class Card extends Control:
 	var incoming := false
 	var count := 0
 	var locked := false
+	## Kein Platz im Lager des Empfängers: Zahl auf rotem Grund wie in der Werkbank.
+	var full := false
 	var focused := false
 	var rate := 0
 	var before := 0
@@ -148,6 +155,8 @@ class Card extends Control:
 		# Eigene Hand: vorher und nachher.
 		var moved := after != before and mark != OUT
 		var text := "%d → %d" % [before, after] if moved else str(before)
+		if full:
+			draw_style_box(_box(MISSING, Color(0, 0, 0, 0), 0), Rect2(size.x * 0.5 - 18, size.y - 19, 36, 20))
 		var font := UITheme.font_bold() if moved else UITheme.font_body()
 		draw_string(font, Vector2(0, size.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, UITheme.fs(16),
 			UITheme.PARCHMENT if moved else (UITheme.PARCHMENT_DIM if before > 0 else Color(UITheme.PARCHMENT_DIM, 0.5)))
@@ -189,6 +198,7 @@ class Tile extends PanelContainer:
 func setup(hand: Array, partners: Array, state: Dictionary, opts := {}) -> void:
 	_hand = hand
 	_partners = partners
+	_room = opts.get("room", [])
 	_bank = opts.get("bank", {})
 	_trader = opts.get("trader", {})
 	_names = opts.get("names", Res.NAMES)
@@ -207,7 +217,7 @@ func setup(hand: Array, partners: Array, state: Dictionary, opts := {}) -> void:
 		target = int(_partners[0].id) if target == ALL and not _partners.is_empty() else _ids()[0]
 	var cap := _cap(target)
 	for g in hand.size():
-		net.append(clampi(int(old[g]), -int(hand[g]), int(cap[g])) if g < old.size() else 0)
+		net.append(clampi(int(old[g]), -_give_cap(g), int(cap[g])) if g < old.size() else 0)
 	if _is_shop(target):
 		_to_shop()
 	_open_counter(int(state.get("shown", -1)))
@@ -448,7 +458,8 @@ func _update() -> void:
 		c.count = int(wt[g] if c.incoming else gv[g])
 		c.focused = _waiting < 0 and _at(index) == [g, c.incoming]
 		c.rate = 0 if c.incoming else rate
-		c.locked = int(cap[g]) <= 0 if c.incoming else (int(_hand[g]) < rate or rate == 0 if _is_shop(target) else int(_hand[g]) <= 0)
+		c.locked = int(cap[g]) <= 0 if c.incoming else (int(_hand[g]) < rate or rate == 0 if _is_shop(target) else _give_cap(g) <= 0)
+		c.full = _full(_room, g) if c.incoming else not _is_shop(target) and int(_hand[g]) > 0 and _give_cap(g) <= 0
 		c.before = int(_hand[g])
 		c.after = int(_hand[g]) + net[g]
 		c.mark = Card.NONE
@@ -552,6 +563,8 @@ func _status(id: int) -> String:
 		return "✗ lehnt ab"
 	if _sum(want()) > 0 and not _can_pay(id):
 		return "✗ kann nicht zahlen"
+	if not _can_take(id):
+		return "✗ Lager voll"
 	return ""
 
 
@@ -595,17 +608,42 @@ func _partner(id: int) -> Dictionary:
 	return {}
 
 
-## Wie viel man sich von id je Gut höchstens wünschen kann.
+func _full(room: Array, g: int) -> bool:
+	return not room.is_empty() and int(room[g]) <= 0
+
+
+## Wie viel man dem gewählten Partner (an alle: irgendeinem) je Gut höchstens geben kann: Hand und Platz bei ihm.
+func _give_cap(g: int) -> int:
+	if _is_shop(target):
+		return int(_hand[g])
+	var most := 0
+	for id in _asked():
+		var room: Array = _partner(id).get("room", [])
+		most = maxi(most, int(_hand[g]) if room.is_empty() else int(room[g]))
+	return mini(int(_hand[g]), most)
+
+
+## Passt mein Angebot ins Lager von id?
+func _can_take(id: int) -> bool:
+	var room: Array = _partner(id).get("room", [])
+	var gv := give()
+	return room.is_empty() or range(gv.size()).all(func(g): return int(gv[g]) <= int(room[g]))
+
+
+## Wie viel man sich von id je Gut höchstens wünschen kann: sein Bestand und Platz im eigenen Lager.
 func _cap(id: int) -> Array:
 	var out: Array = _hand.map(func(_n): return 0)
 	if _is_shop(id):
 		for g in out.size():
-			out[g] = mini(1, int(_shop(id).stock[g]))
+			out[g] = 0 if _full(_room, g) else mini(1, int(_shop(id).stock[g]))
 		return out
 	for p in _partners:
 		if id == ALL or int(p.id) == id:
 			for g in out.size():
 				out[g] = maxi(out[g], int(p.cap[g]))
+	if not _room.is_empty():
+		for g in out.size():
+			out[g] = mini(out[g], int(_room[g]))
 	return out
 
 
@@ -628,7 +666,7 @@ func _asked() -> Array:
 
 ## Wer wirklich gefragt wird: kann zahlen und hat dieses Angebot noch nicht abgelehnt.
 func recipients() -> Array:
-	return _asked().filter(func(id): return _can_pay(id) and not _declined(id))
+	return _asked().filter(func(id): return _can_pay(id) and _can_take(id) and not _declined(id))
 
 
 ## Gilt das Angebot, sodass A es abschickt?
@@ -651,6 +689,8 @@ func block_reason() -> String:
 		return ""
 	if not _asked().any(_can_pay):
 		return "✗ Niemand kann das bezahlen." if target == ALL else "✗ %s kann das nicht bezahlen." % _partner(target).name
+	if not _asked().any(func(id): return _can_pay(id) and _can_take(id)):
+		return "✗ Lager voll"
 	if recipients().is_empty():
 		return "Schon abgelehnt – ändere dein Angebot."
 	return ""
@@ -869,7 +909,7 @@ func _last_net() -> Array:
 			if not _shop_ok(int(_last.target), g):
 				return []
 			out[g] = -int(_shop(int(_last.target)).rates[g])
-		if -out[g] > int(_hand[g]):
+		if -out[g] > int(_hand[g]) or (out[g] > 0 and not _room.is_empty() and out[g] > int(_room[g])):
 			return []
 	return [] if out == net and int(_last.target) == target else out
 
@@ -886,7 +926,9 @@ func _change(d: int) -> void:
 	var n := maxi(net[g] * side, 0) + d
 	if n < 0:
 		return
-	if incoming and n > int(_cap(target)[g]):
+	if incoming and d > 0 and not _room.is_empty() and n > int(_room[g]) or not incoming and n > _give_cap(g) and n <= int(_hand[g]):
+		_msg = "✗ Lager voll"
+	elif incoming and n > int(_cap(target)[g]):
 		if target == ALL:
 			_msg = ("Mehr %s hat niemand." if int(_cap(ALL)[g]) > 0 else "Niemand hat %s.") % _names[g]
 		else:
@@ -906,6 +948,8 @@ func _change_shop(g: int, incoming: bool, d: int) -> void:
 	if incoming:
 		if d > 0 and g >= ROW:
 			_msg = "Waren gibt es nur bei Mitspielern."
+		elif d > 0 and _full(_room, g):
+			_msg = "✗ Lager voll"
 		elif d > 0 and int(shop.stock[g]) <= 0:
 			_msg = "Die Bank hat kein %s mehr." % _names[g]
 		elif d > 0:

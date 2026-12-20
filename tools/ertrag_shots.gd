@@ -47,6 +47,8 @@ func _run() -> void:
 				await _archipel(speed, roller)
 	if "hafen" in _modes:
 		await _harbor()
+	if "handel" in _modes:
+		await _full_trade()
 	if "tafel" in _modes:
 		await _board()
 	get_tree().quit(0)
@@ -130,6 +132,33 @@ func _board() -> void:
 	await get_tree().create_timer(1.2).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_tafel.png" % _tag))
+
+
+## Handelsfenster im Archipel bei vollem Lager: Holz ist beim Mitspieler voll, Lehm bei mir.
+func _full_trade() -> void:
+	var seats := [{"device": InputRouter.KEYBOARD, "people": "seefahrerbund", "bot": false, "name": "Spieler 1"}]
+	for p in ["bergvolk", "waldlaeufer", "handelsliga"]:
+		seats.append({"device": -10, "people": p, "bot": true, "name": "", "level": "medium"})
+	_main._start_game(seats, {"mode": "archipel", "speed": "normal", "test": true})
+	await _frames(60)
+	_window()
+	var s = _main._game
+	var g = s.game
+	g.roll_with(1, 1)
+	g.players[0].stock = [6, 12, 3, 4, 2, 0, 0, 0, 0, 0]
+	g.players[1].stock = [12, 5, 4, 1, 3, 0, 0, 0, 0, 0]
+	s._token += 1
+	s.hud.base.hide_dice_call()
+	s._refresh()
+	s.show_main()
+	s._do_action("trade")
+	var panel = s.trade.panel
+	panel._pick(1)
+	panel.index = panel._index_of(1, true)
+	panel.handle(&"up")
+	await get_tree().create_timer(1.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_out.path_join("%s_handel.png" % _tag))
 
 
 ## Archipel mit Ertrag zu Hause, im fremden Hafen und in ein volles Lager zugleich.
