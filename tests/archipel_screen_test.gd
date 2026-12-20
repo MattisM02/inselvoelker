@@ -1312,8 +1312,8 @@ func _run() -> void:
 		if isl.kind != "home":
 			far = isl.hexes[0]
 	s._on_event("yield", {"sum": 5, "gains": [
-		{"player": 0, "hex": far, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true},
-		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 3, "kept": 2, "depot": false}]})
+		{"player": 0, "hex": -1, "slot": 0, "good": 1, "n": 3, "kept": 2, "depot": false},
+		{"player": 1, "hex": far, "slot": 0, "good": 1, "n": 1, "kept": 1, "depot": true}]})
 	s._flush_gains()
 	var signs: Array = s.hud.gains.signs
 	ok(signs.size() == 2 and int(signs[0].counts[1]) == 2 and int(signs[0].lost[1]) == 1, "Schild an der Tafel: genau, was ins Lager kam, Verfallenes durchgestrichen")

@@ -852,7 +852,7 @@ func test_gains_archipel() -> void:
 				# „Seit deinem Zug“: Buchung dieses Ereignisses = Änderung im Lager.
 				recs[p].ledger.clear()
 				recs[p].note(kind, d, g)
-				if kind in AGains.FREE or (kind == "player_trade" and p in [int(d.player), int(d.other)]):
+				if (kind in AGains.FREE and kind != "ship_arrived") or (kind == "player_trade" and p in [int(d.player), int(d.other)]):
 					var sum := AGame.empty()
 					for e in recs[p].ledger:
 						for i in AGame.GOODS:

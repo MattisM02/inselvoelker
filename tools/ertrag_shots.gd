@@ -160,7 +160,6 @@ func _harbor() -> void:
 				sum = k
 				for d in g.players[0].depots.values():
 					d.fill(0)
-				g.players[0].routes.clear()
 				g.players[0].stock = g.empty()
 				g.players[0].stock[at[true].ware] = 12 if "voll" in _tag else 3
 		if sum > 0:
