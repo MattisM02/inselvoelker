@@ -21,7 +21,13 @@ const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 ## lässt den Zahlenchip vorn frei, auch wenn alle sieben Plätze bebaut sind.
 const SLOTS: Array[Vector2] = [Vector2(0.5, -0.36), Vector2(0.63, 0.1), Vector2(0.47, 0.5), Vector2(-0.47, 0.5),
 	Vector2(-0.63, 0.1), Vector2(-0.5, -0.36), Vector2(0.0, -0.32)]
+## Größe in den Kacheln der Leiste; auf dem Brett bestimmt _fit() die Größe (Vorschau: preview_size).
 const BUILDING_SCALE := 1.55
+## Höchste Größe je Bauplatz: hinten und in der Mitte ist Luft, seitlich weniger, vorn neben dem Chip am wenigsten.
+const SLOT_CAP: Array[float] = [2.5, 2.1, 1.75, 1.75, 2.1, 2.5, 2.7]
+const SIZE_MIN := 1.1
+## Anteil der gemessenen Grundfläche, der wirklich Platz braucht (die Höfe sind nicht rund).
+const FOOTPRINT := 0.9
 
 var _game: AGame
 var _colors: Array = []
@@ -43,6 +49,7 @@ var view: BoardView
 var _time := 0.0
 var reduced := false
 var _calm := false
+var _cleared := {}
 
 
 func setup(g: AGame, colors: Array) -> void:
@@ -61,6 +68,89 @@ func setup(g: AGame, colors: Array) -> void:
 	fog = AFog.new()
 	fog.setup(g.board)
 	add_child(fog)
+
+
+## Größe jedes Gebäudes nach dem Platz, den es hat: ein einzelnes Gebäude steht groß auf seinem Feld,
+## füllt sich das Feld, rücken alle weich zusammen, ohne sich zu berühren (SLOT_CAP, SIZE_MIN). Requisiten
+## des Felds, die einem Gebäude im Weg stehen oder es verdecken, weichen (BoardView.clear_props).
+func _fit() -> void:
+	var fields := {}
+	for key in _nodes:
+		var n: Node3D = _nodes[key]
+		if n.has_meta("slot"):
+			var hi: int = n.get_meta("hex")
+			if not fields.has(hi):
+				fields[hi] = []
+			fields[hi].append(n)
+	for hi in fields:
+		var list: Array = fields[hi]
+		var where: Array[int] = []
+		var radii: Array[float] = []
+		for n in list:
+			where.append(int(n.get_meta("slot")))
+			radii.append(float(n.get_meta("radius")))
+		var size := _sizes(where, radii)
+		var spots: Array = []
+		var sig := ""
+		for i in list.size():
+			var n: Node3D = list[i]
+			var goal: float = snappedf(size[i] * float(n.get_meta("size")), 0.01)
+			spots.append([SLOTS[int(n.get_meta("slot"))], float(n.get_meta("radius")) / float(n.get_meta("size")) * goal * 0.7])  # Bäume dürfen an den Hofecken stehen
+			sig += "%d:%.2f " % [n.get_meta("slot"), goal]
+			if is_equal_approx(float(n.get_meta("goal", -1.0)), goal):
+				continue
+			var fresh := not n.has_meta("goal")
+			n.set_meta("goal", goal)
+			if n.has_meta("tween") and is_instance_valid(n.get_meta("tween")):
+				(n.get_meta("tween") as Tween).kill()
+			if reduced or not is_inside_tree():
+				n.scale = Vector3.ONE * goal
+				continue
+			if fresh:
+				n.scale = Vector3.ONE * goal * 0.2
+			var tw := create_tween()
+			tw.set_speed_scale(Tempo.rate())
+			tw.tween_property(n, "scale", Vector3.ONE * goal, 0.35 if fresh else 0.45).set_trans(Tween.TRANS_BACK if fresh else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			n.set_meta("tween", tw)
+		if view != null and _cleared.get(hi, "") != sig:
+			_cleared[hi] = sig
+			view.clear_props(hi, spots, reduced)
+	# Felder ohne Gebäude bekommen ihre Requisiten zurück.
+	for hi in _cleared.keys():
+		if not fields.has(hi):
+			_cleared.erase(hi)
+			if view != null:
+				view.clear_props(hi, [], reduced)
+
+
+## Größen für die Gebäude eines Felds: where = ihre Bauplätze, radii = ihre Grundflächen ("radius").
+static func _sizes(where: Array[int], radii: Array[float]) -> Array[float]:
+	var size: Array[float] = []
+	for s in where:
+		size.append(SLOT_CAP[s])
+	for step in 8:
+		for i in where.size():
+			for j in range(i + 1, where.size()):
+				var room: float = SLOTS[where[i]].distance_to(SLOTS[where[j]])
+				var need: float = (radii[i] * size[i] + radii[j] * size[j]) * FOOTPRINT
+				if need > room:
+					size[i] *= room / need
+					size[j] *= room / need
+	for i in size.size():
+		size[i] = maxf(size[i], SIZE_MIN)
+	return size
+
+
+## Größe, die ein Gebäude (ghost) auf Bauplatz s von Feld hi bekäme: die Vorschau steht so groß wie später das Gebäude.
+func preview_size(hi: int, s: int, ghost: Node3D) -> float:
+	var where: Array[int] = [s]
+	var radii: Array[float] = [float(ghost.get_meta("radius", 0.18))]
+	for key in _nodes:
+		var n: Node3D = _nodes[key]
+		if n.has_meta("slot") and int(n.get_meta("hex")) == hi and int(n.get_meta("slot")) != s:
+			where.append(int(n.get_meta("slot")))
+			radii.append(float(n.get_meta("radius")))
+	return _sizes(where, radii)[0]
 
 
 ## Mitte eines Bauplatzes in der Welt.
@@ -112,7 +202,8 @@ func sync() -> void:
 				var b: Dictionary = d[3]
 				var col: Color = _colors[b.owner]
 				node = Bauten.ertrag(b.ware, b.level, col) if b.kind == "prod" else Bauten.werkstatt(b.ware, b.level, col)
-				node.scale *= BUILDING_SCALE
+				node.set_meta("hex", d[1])
+				node.set_meta("slot", d[2])
 				node.position = slot_pos(d[1], d[2])
 				node.rotation.y = -0.25
 			"harbor":
@@ -136,13 +227,14 @@ func sync() -> void:
 				node.ruhig = reduced
 			add_child(node)
 			_nodes[key] = node
-			if not reduced and is_inside_tree():
-				# Neues kurz aufploppen lassen.
+			if not reduced and is_inside_tree() and d[0] != "building":
+				# Neues kurz aufploppen lassen (Gebäude: siehe _fit).
 				var target := node.scale
 				node.scale = target * 0.2
 				var tw := create_tween()
 				tw.set_speed_scale(Tempo.rate())
 				tw.tween_property(node, "scale", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_fit()
 	sites.reduced = reduced
 	sites.sync()
 	fog.sync(_game.visible)  # vor den Schiffen: sie fragen die Nebeldichte ab
@@ -237,7 +329,7 @@ func select_pad(hi: int, s: int, ghost: Node3D) -> void:
 	_ghost = ghost
 	if ghost is Leben:
 		ghost.ruhig = true
-	_ghost.scale *= BUILDING_SCALE
+	_ghost.scale *= preview_size(hi, s, ghost)
 	# Steht dort schon ein Gebäude (Ausbau), schwebt die Vorschau darüber.
 	_ghost_base = pos + Vector3(0, 0.5 if _game.slots[hi][s] != null else 0.0, 0)
 	_ghost.position = _ghost_base

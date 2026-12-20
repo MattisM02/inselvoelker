@@ -29,6 +29,7 @@ class StudioView extends BoardView:
 var _out := "user://gebaeude"
 var _modes: Array = ["einzel", "feld", "clip"]
 var _only: Array = []
+var _farbe := "seefahrerbund"
 var _vp: SubViewport
 var _sil: SubViewport
 var _sil_cam: Camera3D
@@ -47,6 +48,8 @@ func _ready() -> void:
 			_modes = Array(a.trim_prefix("--mode=").split(","))
 		elif a.begins_with("--only="):
 			_only = Array(a.trim_prefix("--only=").split(","))
+		elif a.begins_with("--farbe="):
+			_farbe = a.trim_prefix("--farbe=")
 	_run.call_deferred()
 
 
@@ -78,6 +81,8 @@ func _run() -> void:
 				await _feld()
 			"clip":
 				await _clip()
+			"hoehe":
+				await _hoehe()
 	print("FERTIG")
 	get_tree().quit()
 
@@ -283,6 +288,29 @@ func _einzel() -> void:
 			await _frames(4)
 			_save(_sil, _out.path_join("umriss_schraeg").path_join(key + ".png"))
 			copy.free()
+
+
+## Jedes Gebäude einzeln aus Spielhöhe (Blickrichtung und Drehung wie im Spiel), --farbe=volk wählt die Volksfarbe.
+func _hoehe() -> void:
+	var color: Color = _colors[_farbe]
+	for key in keys():
+		if not _only.is_empty() and not _only.has(key):
+			continue
+		_vp.size = Vector2i(360, 360) * 2
+		var st := _stage(key, false, color)
+		var node: Node3D = st[0]
+		if not key.begins_with("hafen"):
+			node.rotation.y = -0.25
+		if node is Bauten.Leben:
+			node.vor(1.4)
+		var tgt: Vector3 = st[1] + Vector3(0, 0.12, 0)
+		_cam = Camera3D.new()
+		_cam.fov = 26.0
+		_view.add_child(_cam)
+		_cam.look_at_from_position(tgt + GAME_DIR.normalized() * 3.4, tgt)
+		_cam.make_current()
+		await _frames()
+		_save(_vp, _out.path_join("hoehe_" + _farbe).path_join(key + ".png"))
 
 
 const FIELDS := {Vector2i(0, 0): "mountains", Vector2i(-1, 0): "forest", Vector2i(1, 0): "pasture", Vector2i(-1, 1): "hills", Vector2i(0, 1): "fields"}

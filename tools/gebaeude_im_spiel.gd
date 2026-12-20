@@ -12,6 +12,7 @@ var _out := "user://gebaeude_im_spiel.png"
 var _rounds := 15
 var _full := false
 var _old := false
+var _size := Vector2i(2560, 1440)
 var _main: Node
 
 
@@ -28,7 +29,6 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out.get_base_dir())
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
-	get_window().size = Vector2i(1920, 1080)
 	_run.call_deferred()
 
 
@@ -39,6 +39,12 @@ func _run() -> void:
 	_main.saves_dir = "user://gebaeude_im_spiel_saves"
 	add_child(_main)
 	await _frames(40)
+	# Bildgröße fest (Standard 2560x1440): randloses Fenster oben links auf dem gewählten Bildschirm.
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+	DisplayServer.window_set_size(_size)
+	DisplayServer.window_set_position(DisplayServer.screen_get_position(DisplayServer.window_get_current_screen()))
+	await _frames(10)
 	var seats := [
 		{"device": -10, "people": "handelsliga", "bot": true, "name": "", "level": "medium"},
 		{"device": -10, "people": "bergvolk", "bot": true, "name": "", "level": "medium"},
@@ -152,7 +158,11 @@ func _measure(_screen) -> void:
 
 func _shot(path: String) -> void:
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(path)
+	var img := get_viewport().get_texture().get_image()
+	# Manche Bildschirme liefern ein Vielfaches der Fenstergröße (Skalierung): auf die Zielgröße rechnen.
+	if img.get_size() != _size:
+		img.resize(_size.x, _size.y, Image.INTERPOLATE_LANCZOS)
+	img.save_png(path)
 	print("Bild: ", path)
 
 
