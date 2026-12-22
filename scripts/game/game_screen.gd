@@ -37,6 +37,7 @@ const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
+const DevCardsView = preload("res://scripts/ui/dev_cards_view.gd")
 const Recap = preload("res://scripts/game/recap.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -2065,14 +2066,19 @@ func _note_answer(kind: String, d: Dictionary) -> void:
 	_trade.state["answers"] = answers
 
 
+## Kartenansicht (K-09): eigene Entwicklungskarten groß durchblättern, A spielt die gezeigte aus (wenn erlaubt).
 func _play_dev_flow(p: int) -> void:
-	var items: Array = []
-	for t in game.playable_dev_types(p):
-		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t], "dev": t})
-	var m = _menu("Welche Karte?", items)
-	_mark_private(m, true)
+	mode = "widget"
+	var pl = game.players[p]
+	var v = DevCardsView.new()
+	v.kind = _kind_for(p)
+	v.setup(pl.dev_cards, game.turn_number, game.playable_dev_types(p), "diesen Zug schon eine Karte ausgespielt" if pl.dev_played_this_turn else "")
+	v.cancelled.connect(_advance)
+	v.confirmed.connect(_on_dev_chosen)
+	_set_widget(v)
+	hud.set_hint("")
+	_mark_private(v, true)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
-	m.confirmed.connect(_on_dev_chosen)
 
 
 func _on_dev_chosen(t: String) -> void:
