@@ -219,12 +219,19 @@ func _input(event: InputEvent) -> void:
 				paste()
 		_:
 			var ch := char(k.unicode) if k.unicode > 0 else ""
-			if ch == "-" or ch == " ":
-				pass
-			elif ch == "" or NetCode.normalize(ch) == "":
+			if ch == "" or k.ctrl_pressed or k.alt_pressed or k.meta_pressed:
+				return
+			if ch == "-" or ch == " " or ch == "_" or ch == "/" or ch == ".":
+				pass  # Trennzeichen: nur Anzeige, werden nie Teil des Codes
+			elif NetCode.normalize(ch) != "":
+				type(ch)
+			elif "0O1IL".contains(ch.to_upper()) or ch.to_upper() == "U":
+				# Verwechselbare Zeichen gibt es im Code nicht: Hinweis statt Befehl (I wäre sonst „Infos“).
+				set_note("0, O, 1, I, L und U kommen im Code nicht vor.", false)
+			elif ch.to_upper() == ch.to_lower() and not ch.is_valid_int():
 				return
 			else:
-				type(ch)
+				set_note("Dieses Zeichen kommt im Code nicht vor.", false)
 	get_viewport().set_input_as_handled()
 
 

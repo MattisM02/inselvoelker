@@ -1249,7 +1249,7 @@ Seeweg kostet,Sea route costs
 Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
 Links/Rechts: Karte wählen · A: ziehen,Left/Right: choose a card · A: draw
 Sieg!,Victory!
-"Verbunden – warte, bis der Gastgeber dich annimmt …","Connected – waiting for the host to let you in …"
+"Verbunden – warte, bis der Gastgeber dich annimmt …",Connected – waiting for the host to let you in …
 Der Gastgeber hat abgelehnt.,The host declined.
 Gerade fragen schon andere – gleich noch einmal versuchen.,Others are already asking – try again in a moment.
 Gast,Guest
@@ -1259,3 +1259,5 @@ Kopieren,Copy
 Kopiert ✓,Copied ✓
 Code kopieren,Copy code
 Strg+C,Ctrl+C
+"0, O, 1, I, L und U kommen im Code nicht vor.","0, O, 1, I, L and U are not used in codes."
+Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.

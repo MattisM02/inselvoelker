@@ -5448,8 +5448,8 @@ func test_name_entry() -> void:
 	var cancelled := [0]
 	e.cancelled.connect(func(): cancelled[0] += 1)
 	eq(e.text, "", "leer: Vorschlag angezeigt")
-	# Zeile 2 (A S D …): A, dann rechts zum S.
-	e.row = 2
+	# Zeile 3 (A S D …; davor Schnellauswahl, Ziffern, Q W E …): A, dann rechts zum S.
+	e.row = 3
 	e.col = 0
 	e.handle(&"accept")
 	e.handle(&"right")
