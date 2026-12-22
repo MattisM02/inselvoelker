@@ -10,6 +10,7 @@ extends PanelContainer
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const PressFlash = preload("res://scripts/ui/press_flash.gd")
 const Res = preload("res://scripts/core/res.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
@@ -286,6 +287,7 @@ func handle(cmd: StringName) -> void:
 		&"accept":
 			var cur := current()
 			if not cur.is_empty() and cur.get("enabled", true):
+				PressFlash.row(_row, _index)
 				confirmed.emit(cur.get("id"))
 			elif not cur.is_empty() and str(cur.get("reason", "")) != "":
 				blocked.emit(cur.get("id"), str(cur.get("reason", "")))
