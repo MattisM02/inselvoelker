@@ -15,6 +15,8 @@ const SLOT := 17.6
 const PAD := Vector2(4, 3)
 const SIZE := Vector2(PAD.x * 2 + COIN + 24.0, PAD.y * 2 + SLOT * 5 - (SLOT - COIN))
 const FLASH_TIME := 0.9
+## Steigt eine Zahl, hüpft sie kurz und federt zurück (lebendiges Hochzählen, A-19).
+const POP_TIME := 0.55
 ## Ziffernhöhe: so groß, wie der Zeilenabstand SLOT es zulässt (Versalziffern, keine Unterlängen).
 const DIGIT := 20
 ## Zeichen der Archipel-Waren (marks) und der Platz, um den ihre Spalte dafür breiter ist.
@@ -32,6 +34,8 @@ var marks: Array = []:
 			queue_redraw()
 ## Restzeit des Aufleuchtens je Rohstoff (s); > 0 = leuchtet.
 var _flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+## Restzeit des Hüpfers je Rohstoff (s).
+var _pop: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 var _known := false
 
 
@@ -50,6 +54,8 @@ func set_counts(res: Array) -> void:
 		if n != int(counts[r]):
 			if _known:
 				_flash[r] = FLASH_TIME
+				if n > int(counts[r]):
+					_pop[r] = POP_TIME
 				changed = true
 			counts[r] = n
 	_known = true
@@ -73,6 +79,9 @@ func _process(delta: float) -> void:
 		if _flash[r] > 0.0:
 			_flash[r] = maxf(0.0, _flash[r] - delta)
 			any = any or _flash[r] > 0.0
+		if _pop[r] > 0.0:
+			_pop[r] = maxf(0.0, _pop[r] - delta)
+			any = any or _pop[r] > 0.0
 	queue_redraw()
 	if not any:
 		set_process(false)
@@ -100,8 +109,10 @@ func _draw() -> void:
 			if int(counts[r]) <= 0:
 				continue
 			# Zweistellige Zahlen etwas kleiner, damit sie nicht an den rechten Rand stoßen.
-			var fs := (DIGIT if int(counts[r]) < 10 else DIGIT - 3) + int(round(2.0 * f))
-			var pos := coin_center(r) + Vector2(COIN * 0.5 + 3.0, 6.5)
+			var base := DIGIT if int(counts[r]) < 10 else DIGIT - 3
+			var jump := _jump(r)
+			var fs := base + int(round(2.0 * f + base * jump.x))
+			var pos := coin_center(r) + Vector2(COIN * 0.5 + 3.0, 6.5 + base * jump.x * 0.35 + jump.y)
 			if outline:
 				draw_string_outline(font, pos, str(int(counts[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)
 			else:
@@ -119,6 +130,15 @@ func _draw() -> void:
 
 func _glow(r: int) -> float:
 	return clampf(float(_flash[r]) / FLASH_TIME, 0.0, 1.0)
+
+
+## Hüpfer einer steigenden Zahl: (zusätzliche Größe, Versatz nach oben in px). Groß, dann federnd zurück.
+func _jump(r: int) -> Vector2:
+	if float(_pop[r]) <= 0.0:
+		return Vector2.ZERO
+	var k := 1.0 - float(_pop[r]) / POP_TIME
+	var fade := (1.0 - k) * (1.0 - k)
+	return Vector2(0.4 * cos(k * PI * 3.0) * fade, -5.0 * sin(k * PI) * (1.0 - k))
 
 
 ## Alle Münzen der Leiste in einem Bild: Spalte 0 voll, Spalte 1 leer (ausgegraut), je Rohstoff eine Zeile.

@@ -182,6 +182,8 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	# Volksfähigkeit: Wappen im Ladering (bereit, gesperrt, lädt); liegt mittig über der Kachel, ohne Platz zu fordern.
 	if it.has("cooldown"):
 		var mark = AbilityMark.make(people, it.get("color", Color.WHITE), int(it.charge), int(it.cooldown), MARK_PX, bool(it.get("usable", true)))
+		mark.level = int(it.get("level", 1))
+		mark.max_level = int(it.get("max_level", 1))
 		mark.set_anchors_preset(Control.PRESET_CENTER)
 		mark.offset_left = -MARK_PX * 0.5
 		mark.offset_right = MARK_PX * 0.5

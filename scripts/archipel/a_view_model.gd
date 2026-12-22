@@ -75,6 +75,7 @@ func _rebuild_board(g: AGame) -> void:
 	board.vertices = g.board.vertices
 	board.edges = g.board.edges
 	board.harbors = []
+	board.deco_boats = false
 	for pl in g.players:
 		board.no_deco.append(AMonumentSite.sea_hex(g.board, int(pl.home)))
 	# Der Handelshafen der Hauptinsel erscheint mit Steg und Schild wie im klassischen Spiel, sobald sein Ufer aufgedeckt ist.

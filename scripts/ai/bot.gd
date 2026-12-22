@@ -668,6 +668,9 @@ func _main_action(g) -> Dictionary:
 		# Keine Entwicklungskarte, wenn sie eine angesparte Stadt verzögert (gleiche Rohstoffe).
 		if not _saving_for_city(g, p) and (not want_settlement or _army_chase(g, p) or (dev_saving > 0.0 and rng.randf() < dev_saving)):
 			return g.buy_dev()
+	# Stufe der Volksfähigkeit: wie eine Entwicklungskarte, nicht auf Kosten einer angesparten Stadt.
+	if g.ability_level_block_reason(p) == "" and not _saving_for_city(g, p):
+		return g.buy_ability_level()
 	if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
 		if not want_settlement or rng.randf() < _w(g, p, "road_while_saving"):
 			return g.build_road(_best_road(g, p))
@@ -751,6 +754,12 @@ func _plan_action(g) -> Dictionary:
 		var rest: Array = range(Res.COUNT).map(func(x): return pl.res[x] - pay[x])
 		if Planner.eta(rest, best.cost, prod, rates, g.players.size()) <= best.eta + plan.k.slack:
 			return _do_goal(g, goal)
+	# Stufe der Volksfähigkeit kaufen, wenn das beste Ziel dadurch nicht später kommt (oder sonst Abwurf droht).
+	if g.ability_level_block_reason(p) == "":
+		var lc: Array = g.ability_level_cost(p)
+		var left_res: Array = range(Res.COUNT).map(func(x): return pl.res[x] - lc[x])
+		if full or Planner.eta(left_res, best.cost, prod, rates, g.players.size()) <= best.eta:
+			return g.buy_ability_level()
 	var target: Array = best.cost
 	var need := _missing(pl.res, target)
 	if Res.total(need) == 0:
