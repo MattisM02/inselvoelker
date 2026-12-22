@@ -252,7 +252,9 @@ func _begin() -> void:
 	vm = AViewModel.new()
 	vm.setup(game)
 	for p in seats.size():
-		vm.players[p].player_name = PlayerState.BOT_NAME if bool(seats[p].get("bot", false)) else str(seats[p].get("name", ""))
+		# Aufgegebener Platz (K-06): Der Computer spielt, der Name des Menschen bleibt, auch nach dem Laden.
+		var kept: bool = bool(seats[p].get("resigned", false)) and str(seats[p].get("name", "")) != ""
+		vm.players[p].player_name = PlayerState.BOT_NAME if bool(seats[p].get("bot", false)) and not kept else str(seats[p].get("name", ""))
 	view = BoardView.new()
 	view.fit_margins = [AHud.LEFT_UI, 56, 12, 150]
 	# Im Archipel tragen Straßen und Dörfer nie ein Volkssymbol (Mattis 22.12., A-20): Farbe und Modell genügen.
@@ -389,7 +391,10 @@ func ending() -> bool:
 
 func player_name(p: int) -> String:
 	var ps = vm.players[p]
-	return ps.people_name() if ps.is_computer() else ps.short_name()
+	if ps.is_computer():
+		return ps.people_name()
+	# Aufgegeben: „Anna (Computer)“ (K-06).
+	return "%s (Computer)" % ps.short_name() if bool(seats[p].get("resigned", false)) else ps.short_name()
 
 
 ## Name für fertig übersetzte Sätze (tr(…) % …): Volksnamen der Computer, „Spieler 1“ und „Gast 1“ in der eingestellten Sprache,
@@ -1529,9 +1534,9 @@ func resign(p: int) -> void:
 			ASave.delete(online_save)
 		quit_to_menu.emit()
 		return
+	var note := I18n.fill("%s gibt auf – der Computer spielt weiter.", [shown_name(p)])
 	seats[p]["bot"] = true
 	seats[p]["resigned"] = true
-	var note := I18n.fill("%s gibt auf – der Computer spielt weiter.", [shown_name(p)])
 	hud.toast(note)
 	hud.base.add_log(note, p, game.turn)
 	close_pause()
