@@ -16,7 +16,8 @@ extends Control
 ## F9 startet sofort eine Testpartie (test_requested).
 ## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
 ## gedrückt hat, ist gleich beigetreten. Mehrere Plätze an einem Gerät wählen nacheinander (erster offener Platz).
-## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Spielgeschwindigkeit (⯅, reihum).
+## Die Brettgröße steht schon in „Neues Spiel“ fest (defaults.board, Mattis 22.12.): Die Lobby zeigt sie nur an.
+## Platz 1 wählt, sobald bereit, die Spielgeschwindigkeit (⯅, reihum); online wechselt ⯇ ⯈ den Modus.
 ## Platz wechseln (K-02/K-03, Mattis 22.12.): ⯆ wechselt am eigenen Gerät reihum zwischen seinen Plätzen und
 ## einem freien Platz; dort fügt A einen weiteren Spieler an diesem Gerät hinzu, B kehrt zurück. Teilen sich
 ## mehrere Spieler ein Gerät, trägt der Platz, den es gerade einstellt, einen pulsierenden Goldrahmen und
@@ -88,8 +89,8 @@ var defaults: Dictionary = {}
 var _board_idx := 0
 ## Spielgeschwindigkeit (Settings.BOT_SPEEDS).
 var speed := "normal"
-## Siegpunkt-Ziel der klassischen Partie (Platz 1 stellt es, WIN_MIN–WIN_MAX); Brettwechsel setzt es auf die
-## Vorgabe der Brettgröße zurück (balance.json, "win_points" im Preset).
+## Siegpunkt-Ziel der klassischen Partie (Platz 1 stellt es, WIN_MIN–WIN_MAX); es startet mit der
+## Vorgabe der Brettgröße (balance.json, "win_points" im Preset).
 var win_points := 10
 const WIN_MIN := 5
 const WIN_MAX := 25
@@ -111,7 +112,7 @@ var _cards: Array = []
 ## Gerät -> Platz (Dictionary aus _seats), den es gerade einstellt, oder "free" (freier Platz gewählt).
 ## Ohne Eintrag gilt der erste noch nicht bereite Platz des Geräts.
 var _focus := {}
-## Online: Der Gastgeber wählt in der Brett-Zeile auch den Modus (nach den Brettgrößen kommt „Archipel“).
+## Online: Der Gastgeber wechselt bereit mit ⯇ ⯈ den Modus (Klassisch / Archipel); die Brettgröße bleibt.
 var mode_choice := false
 ## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
 var archipel := false
@@ -899,15 +900,26 @@ func _load_peoples() -> void:
 	var own: Dictionary = AGame.load_config().get("peoples", {})
 	for id in own:
 		_archipel_styles[id] = str(own[id].get("playstyle", ""))
-	_board_info.clear()
+	_board_info = board_infos(data)
+	_apply_defaults()
+
+
+## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer (Preset fehlt oder ist fehlerhaft).
+## data = balance.json; leer liest die Datei selbst (für „Neues Spiel“).
+static func board_infos(data: Dictionary = {}) -> Array:
+	if data.is_empty():
+		var f := FileAccess.open(BALANCE_PATH, FileAccess.READ)
+		var parsed = JSON.parse_string(f.get_as_text()) if f != null else null
+		data = parsed if parsed is Dictionary else {}
+	var out: Array = []
 	for size in BOARD_SIZES:
 		var bcfg := HexBoard.resolve_config(data.get("board", {}), size[0])
 		if HexBoard.validate_config(bcfg) != "":
-			_board_info.append({})
+			out.append({})
 		else:
-			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
+			out.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
 				"win_points": int(bcfg.get("win_points", data.get("win_points", 10)))})
-	_apply_defaults()
+	return out
 
 
 ## Option „Karten nur beim Halten“ und Brettgröße aus den Vorgaben (sonst aus / erste gültige Größe).
@@ -988,8 +1000,8 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				_cycle(seat, step)
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
 				_bump(seat)
-			elif _is_host(device):
-				_cycle_board(step)
+			elif _is_host(device) and mode_choice:
+				_toggle_mode()
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
 		&"y", &"info", &"volk":
 			if _seats[seat].get("bot", false):
@@ -1031,7 +1043,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 
 
 ## Maus (gehört zur Tastatur): ohne Platz tritt ein Klick bei. Mit Platz wechselt ein Klick auf ⯇/⯈ das
-## Volk, ein Klick auf die eigene Karte meldet bereit; bereit wechselt der Gastgeber per Klick die Brettgröße.
+## Volk, ein Klick auf die eigene Karte meldet bereit; online wechselt der Gastgeber bereit per Klick den Modus.
 func handle_pointer(pos: Vector2) -> void:
 	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
 		return
@@ -1097,7 +1109,7 @@ func handle_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(&"up")
 		elif Pointer.over(c.panel, pos):
 			InputRouter.claim_pointer()
-	elif _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
+	elif mode_choice and _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
 		InputRouter.claim_pointer(&"right")
 
 
@@ -1229,7 +1241,7 @@ func _cycle(seat: int, step: int) -> void:
 	_seats[seat].idx = start
 
 
-## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald er bereit ist.
+## Platz 1 (wer zuerst beigetreten ist) stellt, sobald er bereit ist, Tempo (online auch den Modus) ein.
 func _is_host(device: int) -> bool:
 	var h := _host_seat()
 	return h >= 0 and _seats[h].device == device and _seats[h].locked
@@ -1255,38 +1267,10 @@ func _first_valid_board() -> int:
 	return 0
 
 
-## Nächste verfügbare Brettgröße; fehlende oder fehlerhafte Presets werden übersprungen.
-func _cycle_board(step: int) -> void:
-	var n := BOARD_SIZES.size()
-	var idx := _board_idx
-	if mode_choice:
-		# Reihenfolge: die Brettgrößen des klassischen Spiels, danach Archipel.
-		if archipel:
-			archipel = false
-			idx = -1 if step > 0 else n
-		else:
-			var last := true
-			var probe := idx
-			for k in n:
-				probe += step
-				if probe < 0 or probe >= n:
-					break
-				if _board_valid(probe):
-					last = false
-					break
-			if last:
-				archipel = true
-				net_changed.emit()
-				return
-	for k in n:
-		idx = posmod(idx + step, n)
-		if _board_valid(idx):
-			_board_idx = idx
-			break
-	# Neue Brettgröße: Ziel wieder auf ihre Vorgabe.
-	win_points = _board_win_points()
-	if mode_choice:
-		net_changed.emit()
+## Online (Gastgeber, bereit): Klassisch <-> Archipel. Die Brettgröße aus „Neues Spiel“ bleibt.
+func _toggle_mode() -> void:
+	archipel = not archipel
+	net_changed.emit()
 
 
 ## Hat oder sieht ein anderer Platz dieses Volk an (egal ob bereit)?
@@ -1864,7 +1848,9 @@ func _board_text() -> String:
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Spieler 1: %s %s Brett, %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
+	var who := "Spieler 1 wählt das Tempo, sobald bereit"
+	if _host_seat() >= 0 and _seats[_host_seat()].locked:
+		who = tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if mode_choice else tr("Spieler 1: %s Tempo") % UITheme.ARROW_U
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 

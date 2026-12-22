@@ -20,7 +20,8 @@ signal load_requested(slot: int)
 ## Andere Seite: side = Menü steht links neben der scharfen Insel, sonst große Tafel in der Mitte.
 signal layout_changed(side: bool)
 ## Online: Lobby als Host öffnen / mit einem Einladungscode beitreten.
-signal online_host_requested(device: int)
+## values: Modus und Brettgröße aus der Tafel „Online hosten“ (new_game_setup.gd, online = true).
+signal online_host_requested(device: int, values: Dictionary)
 signal online_join_requested(device: int, code: String)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
@@ -375,7 +376,7 @@ func _focus(i: int) -> void:
 func _show_new() -> void:
 	page = "new"
 	var t = NewGameSetup.new()
-	t.setup(InputRouter.connected_joypads().size())
+	t.setup(InputRouter.connected_joypads().size(), str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_main("new"))
 	t.start_requested.connect(func(values: Dictionary): new_game_requested.emit(_last_device, values))
 	_set_widget(t)
@@ -393,7 +394,7 @@ func _show_online(select := "") -> void:
 		m.select(select)
 	m.confirmed.connect(func(id):
 		if id == "host":
-			online_host_requested.emit(_last_device)
+			_show_host()
 		elif id == "join":
 			show_join()
 		else:
@@ -401,6 +402,18 @@ func _show_online(select := "") -> void:
 	m.cancelled.connect(func(): _show_main("online"))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
+## Online hosten: erst Modus und Brettgröße wählen (dieselbe Tafel wie „Neues Spiel“), dann die Lobby.
+func _show_host() -> void:
+	page = "host"
+	var t = NewGameSetup.new()
+	t.online = true
+	t.setup(1, str(settings.get("board", "standard")))
+	t.closed.connect(func(): _show_online("host"))
+	t.start_requested.connect(func(values: Dictionary): online_host_requested.emit(_last_device, values))
+	_set_widget(t)
+	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
 
 
 ## Code-Eingabe für „Online beitreten“; note = Meldung (z. B. warum der letzte Versuch scheiterte).
