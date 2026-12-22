@@ -1208,3 +1208,6 @@ Aufgeben,Resign
 Wer gibt auf?,Who resigns?
 %s gibt auf?\n%s,%s {resigns|resign}?\n%s
 "Ja, aufgeben","Yes, resign"
+%s: Zieh eine Karte von %s.,%s: Draw a card from %s.
+Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
+Links/Rechts: Karte wählen · A: ziehen,Left/Right: choose a card · A: draw
