@@ -14,6 +14,7 @@ const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const PressFlash = preload("res://scripts/ui/press_flash.gd")
 
 ## Controller-Typ für Tastenbilder in „keys“.
 var kind := "generic"
@@ -160,6 +161,7 @@ func handle(cmd: StringName) -> void:
 		&"accept":
 			var cur := current()
 			if not cur.is_empty() and cur.get("enabled", true):
+				PressFlash.row(_list, _index)
 				confirmed.emit(cur.get("id"))
 		&"back":
 			if cancellable:
