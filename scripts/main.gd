@@ -536,7 +536,8 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 ## Testmodus Archipel: gespeicherte Partie fortsetzen; alle Menschen spielen am Gerät, das sie geladen hat.
 func _load_archipel(device: int, online := false) -> void:
 	var doc: Dictionary = ASave.read(online)
-	if doc.is_empty():
+	# Ein Stand aus einer älteren Fassung passt nicht mehr: Es geht in die Aufstellung für eine neue Partie.
+	if doc.is_empty() or ASave.outdated(online):
 		_show_lobby()
 		return
 	_clear_screens()

@@ -938,7 +938,7 @@ A: wählen · LB/RB: nächste Insel · +: Pause,A: choose · LB/RB: next island 
 Unentschieden,Draw
 Klassisch,Classic
 Archipel (Test),Archipelago (test)
-"Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde.","Test mode: your own home island, sea routes and a monument as the goal. A game takes about an hour."
+"Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.","Test mode: your own home island, sea routes and a monument as the goal. A game takes about 40 minutes."
 Bergfried,Keep
 Baumhalle,Tree Hall
 Großes Kontor,Great Trading House
@@ -1173,3 +1173,38 @@ Hinzufügen,Add
 wählt gerade,choosing now
 Mehr %s hat die Bank nicht.,The bank has no more %s.
 Der Händler tauscht nur noch %d-mal.,The merchant only trades %d more times.
+Feld,Field
+Feld ausbauen,Upgrade field
+Seeweg,Sea route
+Braucht ein Feld auf Stufe 3.,Needs a field at level 3.
+Braucht %d eigene Felder.,Needs %d fields of your own.
+%s: macht aus %d %s 1 %s.,%s: turns %d %s into 1 %s.
+alle fünf gebaut,all five built
+erst Hafen bauen,build a harbor first
+kein Ziel in Reichweite,no target in range
+Wähle eine Küste für den Seeweg. Dort entsteht ein Dorf mit Hafen.,Choose a coast for the sea route. A village with a harbor is built there.
+Wähle die Werkstatt.,Choose the workshop.
+Dieses Feld ist schon auf Stufe 3.,This field is already at level 3.
+Stufe %d: bringt dann %d statt %d.,Level %d: then yields %d instead of %d.
+Wähle ein eigenes Feld zum Ausbauen.,Choose one of your fields to upgrade.
+"Dieses Feld gehört seinem Volk. Es bringt Rohstoffe, wenn seine Zahl fällt.",This field belongs to its people. It yields resources when its number is rolled.
+"Steht auf dem Heimatfeld. Macht im eigenen Zug aus %d Rohstoffen %d Ware, so oft du willst.","Stands on the home field. On your turn it turns %d resources into %d good, as often as you like."
+"Höhere Stufen bringen mehr Rohstoffe, wenn die Zahl des Feldes fällt.",Higher levels yield more resources when the field's number is rolled.
+Erschließt die freien Felder ringsum auf Stufe 1. Sie gehören dann dir.,Claims the free fields around it at level 1. They are yours from then on.
+"Fährt auf deinem Seeweg. Was die Insel dort bringt, kommt sofort in dein Lager.",Sails on your sea route. Whatever the island yields goes straight into your stock.
+"Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager.",Like a path across the sea: a village with a harbor is built at the far end. Whatever the island yields goes straight into your stock.
+Dieser Spielstand stammt aus einer älteren Fassung des Archipels und passt nicht mehr zu den Regeln.,This saved game comes from an older version of Archipelago and no longer fits the rules.
+ein Feld aus,a field upgrade
+einen Seeweg,a sea route
+%s erschließt %d Felder.,%s claims %d fields.
+%s erschließt ein Feld.,%s claims a field.
+Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.,Goal: Be the first to complete the three stages of your monument. It stands on your home field.
+"Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",Rolling: Each of your fields with the rolled number yields its resource. A new village claims the free fields around it; they are yours from then on.
+"Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.","Building: at most 3 build actions per turn. Upgrade fields up to level 3 and they yield more. Workshops stand on the home field: 2 resources become 1 good, as often as you like. The monument needs goods."
+"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.","Your home island lacks one resource. Build a harbor and a sea route to another island: a village is built there, and its yield goes straight into your stock. The small island with your missing resource is yours alone."
+"1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.","1 ashlar: 1 more build action, once per turn. You need cloth and bread for further sea routes."
+"Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: Move the storm to a land field without fog, but never to a home field or a small island. Its field yields nothing. After 2 rounds on the same home island it moves to the marketplace."
+Die Ferne liegt anfangs im Nebel. Häfen und Seewege decken die Karte auf.,Distant waters start in fog. Harbors and sea routes reveal the map.
+"Wald bringt 1 Holz mehr, Sturm schadet nicht","Forest yields 1 more wood, storm does no harm"
+"Hafen zum Start, Seewege günstiger und weiter","Harbor at start, sea routes cheaper and longer"
+Dieser Spielstand passt nicht mehr zu den neuen Regeln. Weiter startet eine neue Partie.,This saved game no longer fits the new rules. Continue starts a new game.

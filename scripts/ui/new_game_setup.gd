@@ -148,12 +148,14 @@ func note_text() -> String:
 	var c := int(values.controllers)
 	var p := int(values.players)
 	var parts: Array = []
+	if mode in ["archipel_load", "archipel_online_load"] and ASave.outdated(mode == "archipel_online_load"):
+		return tr("Dieser Spielstand passt nicht mehr zu den neuen Regeln. Weiter startet eine neue Partie.")
 	if mode == "archipel_load":
 		return tr("Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel_online_load":
 		return tr("Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel" and current_row() == "mode":
-		return tr("Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa eine Stunde.")
+		return tr("Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.")
 	if p > c:
 		if c == 1:
 			parts.append(tr("Alle %d Spieler teilen sich einen Controller.") % p)
