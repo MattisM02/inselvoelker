@@ -860,7 +860,8 @@ func _workbench_changed() -> void:
 ## Eigene Werkstatt des aktiven Spielers nahe am Zeiger: {hex, slot} oder {}.
 func _shop_at(pos: Vector2) -> Dictionary:
 	var best := {}
-	var best_d := 44.0
+	# Das Monument steht mitten zwischen den Werkstätten: Was dem Zeiger näher ist, gewinnt.
+	var best_d := minf(44.0, _site_dist(pos))
 	for w in game.workshops_of(game.current):
 		var d := _world_px(extras.slot_pos(int(w.hex), int(w.slot)) + Vector3(0, 0.2, 0)).distance_to(pos)
 		if d < best_d:
@@ -871,9 +872,15 @@ func _shop_at(pos: Vector2) -> Dictionary:
 
 ## Liegt der Zeiger auf der Monument-Baustelle des aktiven Spielers?
 func _site_at(pos: Vector2) -> bool:
+	return _site_dist(pos) < INF
+
+
+## Abstand des Zeigers zur Mitte der Baustelle in Bildpunkten; INF, wenn er nicht auf ihr liegt.
+func _site_dist(pos: Vector2) -> float:
 	var at := extras.monument_pos(game.current) + Vector3(0, 0.3, 0)
 	var px := _world_px(at)
-	return px.distance_to(pos) < maxf(30.0, _world_px(at + Vector3(0.6, 0, 0)).distance_to(px))
+	var d := px.distance_to(pos)
+	return d if d < maxf(30.0, _world_px(at + Vector3(0.45, 0, 0)).distance_to(px)) else INF
 
 
 # ---------------------------------------------------------------- Auswahl auf der Karte

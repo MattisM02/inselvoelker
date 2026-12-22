@@ -215,11 +215,11 @@
   },
   "start": {
     "stock": {
-      "wood": 3,
-      "brick": 3,
-      "wool": 1,
-      "grain": 2,
-      "ore": 1
+      "wood": 5,
+      "brick": 5,
+      "wool": 3,
+      "grain": 4,
+      "ore": 3
     },
     "missing_bonus": 2,
     "seat_bonus": [
@@ -327,7 +327,9 @@
       "start_harbor": true,
       "range": 6,
       "sealane_discount": {
-        "planks": 1
+        "planks": 1,
+        "cloth": 1,
+        "bread": 1
       }
     }
   },
@@ -337,15 +339,15 @@
       "stages": [
         {
           "cost": {
-            "tiles": 4,
-            "ashlar": 2
+            "tiles": 3,
+            "ashlar": 1
           }
         },
         {
           "cost": {
-            "planks": 3,
-            "ashlar": 4,
-            "cloth": 2
+            "planks": 1,
+            "ashlar": 3,
+            "cloth": 1
           },
           "need": {
             "level3": 1
@@ -353,9 +355,9 @@
         },
         {
           "cost": {
-            "ashlar": 8,
-            "bread": 3,
-            "cloth": 2
+            "ashlar": 4,
+            "bread": 2,
+            "cloth": 1
           }
         }
       ]
@@ -365,14 +367,14 @@
       "stages": [
         {
           "cost": {
-            "planks": 6,
+            "planks": 5,
             "tiles": 2
           }
         },
         {
           "cost": {
             "planks": 6,
-            "cloth": 4,
+            "cloth": 3,
             "tiles": 2
           },
           "need": {
@@ -381,9 +383,9 @@
         },
         {
           "cost": {
-            "planks": 8,
-            "bread": 4,
-            "ashlar": 3
+            "planks": 7,
+            "bread": 3,
+            "ashlar": 4
           }
         }
       ]
@@ -393,16 +395,16 @@
       "stages": [
         {
           "cost": {
-            "planks": 4,
-            "tiles": 4
+            "planks": 2,
+            "tiles": 3
           }
         },
         {
           "cost": {
-            "planks": 2,
+            "planks": 1,
             "tiles": 2,
-            "cloth": 2,
-            "bread": 2
+            "cloth": 1,
+            "bread": 1
           },
           "need": {
             "main_village": 1
@@ -410,11 +412,11 @@
         },
         {
           "cost": {
-            "planks": 3,
-            "tiles": 3,
-            "cloth": 3,
-            "bread": 3,
-            "ashlar": 3
+            "planks": 2,
+            "tiles": 2,
+            "cloth": 2,
+            "bread": 2,
+            "ashlar": 2
           }
         }
       ]
@@ -424,25 +426,25 @@
       "stages": [
         {
           "cost": {
-            "planks": 3,
-            "tiles": 4
+            "planks": 2,
+            "tiles": 2
           }
         },
         {
           "cost": {
-            "cloth": 5,
-            "planks": 4,
-            "bread": 2
+            "cloth": 2,
+            "planks": 1,
+            "bread": 1
           },
           "need": {
-            "harbor_islands": 3
+            "harbor_islands": 2
           }
         },
         {
           "cost": {
-            "cloth": 6,
-            "ashlar": 6,
-            "bread": 2
+            "cloth": 3,
+            "ashlar": 2,
+            "bread": 1
           },
           "need": {
             "routes": 2
@@ -466,12 +468,244 @@
       },
       "rules": {
         "fleiss_for_resource": 1
+      },
+      "monuments": {
+        "bergvolk": {
+          "stages": {
+            "0": {
+              "cost": {
+                "tiles": 2,
+                "ashlar": 2
+              }
+            },
+            "1": {
+              "cost": {
+                "planks": 1,
+                "ashlar": 3,
+                "cloth": 1
+              },
+              "need": {
+                "level3": 1
+              }
+            },
+            "2": {
+              "cost": {
+                "ashlar": 5,
+                "bread": 2,
+                "cloth": 1
+              }
+            }
+          }
+        },
+        "waldlaeufer": {
+          "stages": {
+            "0": {
+              "cost": {
+                "planks": 4,
+                "tiles": 2
+              }
+            },
+            "1": {
+              "cost": {
+                "planks": 5,
+                "cloth": 3,
+                "tiles": 2
+              },
+              "need": {
+                "fields": 7
+              }
+            },
+            "2": {
+              "cost": {
+                "planks": 6,
+                "bread": 2,
+                "ashlar": 2
+              }
+            }
+          }
+        },
+        "handelsliga": {
+          "stages": {
+            "0": {
+              "cost": {
+                "planks": 3,
+                "tiles": 3
+              }
+            },
+            "1": {
+              "cost": {
+                "planks": 2,
+                "tiles": 2,
+                "cloth": 1,
+                "bread": 1
+              },
+              "need": {
+                "main_village": 1
+              }
+            },
+            "2": {
+              "cost": {
+                "planks": 2,
+                "tiles": 2,
+                "cloth": 2,
+                "bread": 2,
+                "ashlar": 2
+              }
+            }
+          }
+        },
+        "seefahrerbund": {
+          "stages": {
+            "0": {
+              "cost": {
+                "planks": 2,
+                "tiles": 2
+              }
+            },
+            "1": {
+              "cost": {
+                "cloth": 2,
+                "planks": 2,
+                "bread": 1
+              },
+              "need": {
+                "harbor_islands": 2
+              }
+            },
+            "2": {
+              "cost": {
+                "cloth": 3,
+                "ashlar": 2,
+                "bread": 2
+              },
+              "need": {
+                "routes": 2
+              }
+            }
+          }
+        }
       }
     },
     {
       "players": 3,
       "rules": {
         "fleiss_for_resource": 1
+      },
+      "monuments": {
+        "bergvolk": {
+          "stages": {
+            "0": {
+              "cost": {
+                "tiles": 2,
+                "ashlar": 2
+              }
+            },
+            "1": {
+              "cost": {
+                "planks": 1,
+                "ashlar": 3,
+                "cloth": 1
+              },
+              "need": {
+                "level3": 1
+              }
+            },
+            "2": {
+              "cost": {
+                "ashlar": 5,
+                "bread": 2,
+                "cloth": 2
+              }
+            }
+          }
+        },
+        "waldlaeufer": {
+          "stages": {
+            "0": {
+              "cost": {
+                "planks": 4,
+                "tiles": 2
+              }
+            },
+            "1": {
+              "cost": {
+                "planks": 5,
+                "cloth": 3,
+                "tiles": 2
+              },
+              "need": {
+                "fields": 7
+              }
+            },
+            "2": {
+              "cost": {
+                "planks": 6,
+                "bread": 2,
+                "ashlar": 2
+              }
+            }
+          }
+        },
+        "seefahrerbund": {
+          "stages": {
+            "0": {
+              "cost": {
+                "planks": 2,
+                "tiles": 2
+              }
+            },
+            "1": {
+              "cost": {
+                "cloth": 3,
+                "planks": 2,
+                "bread": 2
+              },
+              "need": {
+                "harbor_islands": 2
+              }
+            },
+            "2": {
+              "cost": {
+                "cloth": 4,
+                "ashlar": 3,
+                "bread": 2
+              },
+              "need": {
+                "routes": 2
+              }
+            }
+          }
+        },
+        "handelsliga": {
+          "stages": {
+            "0": {
+              "cost": {
+                "planks": 2,
+                "tiles": 3
+              }
+            },
+            "1": {
+              "cost": {
+                "planks": 1,
+                "tiles": 2,
+                "cloth": 1,
+                "bread": 1
+              },
+              "need": {
+                "main_village": 1
+              }
+            },
+            "2": {
+              "cost": {
+                "planks": 2,
+                "tiles": 2,
+                "cloth": 1,
+                "bread": 2,
+                "ashlar": 2
+              }
+            }
+          }
+        }
       }
     }
   ]
