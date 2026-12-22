@@ -140,7 +140,7 @@ func show_resign_confirm(seat: int) -> void:
 	for e in resign_seats:
 		if int(e.seat) == seat:
 			who = str(e.name)
-	var m = _menu("%s gibt auf?\n%s" % [who, resign_note], [
+	var m = _menu("%s gibt auf?\n%s" % [who, tr(resign_note)], [
 		{"id": "no", "text": "Nein, weiterspielen"},
 		{"id": "yes", "text": "Ja, aufgeben"},
 	])

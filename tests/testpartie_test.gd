@@ -18,6 +18,7 @@ const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const KB := -1
 const FRAME_CAP := 60000
 
