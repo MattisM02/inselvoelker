@@ -96,6 +96,14 @@ func test_code() -> void:
 	eq(NetCode.find_in("Hier der Code: k7p-2qx – bis gleich!"), "K7P2QX", "Code in einer Nachricht gefunden")
 	eq(NetCode.find_in("K7P2QX"), "K7P2QX", "nur der Code")
 	eq(NetCode.find_in("Hallo du"), "", "kein Code im Text")
+	# Eingefügt aus Messengern: Gedankenstriche, geschützte Leerzeichen, Leerzeichen statt Strich, Zeilenumbruch.
+	for t in ["K7P–2QX", "K7P—2QX", "K7P\u00a02QX", "k7p 2qx", "Mein Code ist K7P 2QX bis gleich", "Code:\nK7P-2QX\n",
+			" k7p-2qx ", "»K7P-2QX«", "K7P - 2QX", "Abc def K7P-2QX"]:
+		eq(NetCode.find_in(t), "K7P2QX", "Code gefunden in %s" % JSON.stringify(t))
+	var lp := NetCode.pretty(long)
+	eq(NetCode.find_in("Langer Code: " + lp.to_lower() + " (falls es hakt)"), NetCode.normalize(long), "langer Code in einer Nachricht")
+	eq(NetCode.find_in(lp.replace("-", "–")), NetCode.normalize(long), "langer Code mit Gedankenstrichen")
+	eq(NetCode.find_in("Kurz K7P-2QX, lang " + lp), NetCode.normalize(long), "der lange Code geht vor")
 	var seen := {}
 	for i in 200:
 		seen[NetCode.new_code()] = true

@@ -1028,6 +1028,7 @@ Verbinden,Connect
 Online beitreten,Join online
 Einladungscode vom Host eingeben:,Enter the host's invite code:
 In der Zwischenablage ist kein Code.,There is no code in the clipboard.
+"0, 1, I, L, O und U kommen in Codes nie vor.","0, 1, I, L, O and U never appear in codes."
 %s ist beigetreten.,%s joined.
 %s hat die Lobby verlassen.,%s left the lobby.
 Alle bereit – der Host startet,All ready – the host starts

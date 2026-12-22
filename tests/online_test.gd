@@ -70,6 +70,15 @@ func wait_for(cond: Callable, ms := 5000) -> bool:
 	return cond.call()
 
 
+## Eine Taste der echten Tastatur (Zeichen ch) an die offene Code-Eingabe.
+func _key(ch: String) -> void:
+	var ev := InputEventKey.new()
+	ev.pressed = true
+	ev.unicode = ch.unicode_at(0)
+	ev.keycode = KEY_MINUS if ch == "-" else (KEY_SPACE if ch == " " else OS.find_keycode_from_string(ch.to_upper()))
+	menu()._widget._input(ev)
+
+
 func press(cmd: StringName, device := KEYBOARD) -> void:
 	router.pressed.emit(device, cmd)
 
@@ -107,6 +116,32 @@ func test_menu() -> void:
 	for r in CodeEntry.KEY_ROWS.size() - 1:
 		keys += CodeEntry.KEY_ROWS[r].size()
 	eq(keys, 30, "30 Zeichentasten")
+	# Jedes Zeichen des Code-Alphabets hat eine Taste, und jede Zeichentaste tippt genau ihr Zeichen.
+	var on_keys := ""
+	for r in CodeEntry.KEY_ROWS.size() - 1:
+		for k in CodeEntry.KEY_ROWS[r]:
+			on_keys += str(k)
+	for ch in NetCode.ALPHABET:
+		check(on_keys.contains(ch), "Taste für „%s“" % ch)
+	eq(on_keys.length(), NetCode.ALPHABET.length(), "keine Taste ohne Zeichen im Code")
+	var long_typed := NetCode.normalize(NetCode.encode("203.0.113.7", 24690, NetCode.new_code()))
+	e.text = ""
+	for ch in long_typed:
+		var r: int = CodeEntry.KEY_ROWS.find_custom(func(line): return ch in line)
+		e.press(str(CodeEntry.KEY_ROWS[r][CodeEntry.KEY_ROWS[r].find(ch)]))
+	eq(e.text, long_typed, "langer Ersatzcode über die Bildschirmtastatur")
+	check(NetCode.decode(e.text).ok, "langer Ersatzcode gilt")
+	# Echte Tastatur: Striche/Leerzeichen/Kleinbuchstaben werden übergangen, verwechselbare Zeichen melden sich.
+	e.text = ""
+	for ch in "k7p-2 qx":
+		_key(ch)
+	eq(e.text, "K7P2QX", "getippt mit Strich, Leerzeichen und Kleinbuchstaben")
+	eq(e._text_l.text, "K7P-2QX", "angezeigt mit genau einem Strich")
+	e.text = "K7"
+	_key("o")
+	eq(e.text, "K7", "O wird nicht getippt")
+	eq(e._note.text, CodeEntry.NOT_IN_CODE, "Meldung: O gibt es im Code nicht")
+	e.set_note("")
 	var good := NetCode.pretty(NetCode.new_code())
 	e.text = ""
 	e.type(good.to_lower())

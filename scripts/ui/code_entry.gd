@@ -20,6 +20,9 @@ const KEY_ROWS: Array = [
 	["⌫", "Einfügen", "Verbinden"],
 ]
 const KEY_PX := Vector2(60, 52)
+const NOT_IN_CODE := "0, 1, I, L, O und U kommen in Codes nie vor."
+## Zeichen, die es im Code nicht gibt (verwechselbar), mit Meldung statt stummem Ignorieren.
+const CONFUSABLE := "01ILOU"
 
 var text := ""
 var row := 0
@@ -39,6 +42,11 @@ func _ready() -> void:
 	var intro := UITheme.label("Einladungscode vom Host eingeben:", "small", UITheme.PARCHMENT_DIM)
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(intro)
+	# Fehlende Tasten sind Absicht: Ohne diesen Satz wirkt die Tastatur unvollständig.
+	var missing := UITheme.label(NOT_IN_CODE, "small", UITheme.PARCHMENT_DIM)
+	missing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	missing.add_theme_font_size_override("font_size", 16)
+	box.add_child(missing)
 	var field := PanelContainer.new()
 	field.add_theme_stylebox_override("panel", UITheme.plaque_box())
 	box.add_child(field)
@@ -221,6 +229,9 @@ func _input(event: InputEvent) -> void:
 			var ch := char(k.unicode) if k.unicode > 0 else ""
 			if ch == "-" or ch == " ":
 				pass
+			elif ch != "" and CONFUSABLE.contains(ch.to_upper()):
+				set_note(NOT_IN_CODE)
+				_sound("trade_no", -12.0)
 			elif ch == "" or NetCode.normalize(ch) == "":
 				return
 			else:

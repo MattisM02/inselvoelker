@@ -23,7 +23,8 @@ const HINTS_TYPING := "A: fertig · B: abbrechen"
 const KEY_ROWS: Array = [
 	["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
 	["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"],
-	["Y", "X", "C", "V", "B", "N", "M", "ß", "-", "1", "2"],
+	["Y", "X", "C", "V", "B", "N", "M", "ß", "-"],
+	["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
 	["⇧", "Leer", "⌫", "Fertig"],
 ]
 ## Schmale Form für eine Karte: alphabetisch, sieben Tasten je Reihe.
@@ -32,8 +33,9 @@ const COMPACT_ROWS: Array = [
 	["H", "I", "J", "K", "L", "M", "N"],
 	["O", "P", "Q", "R", "S", "T", "U"],
 	["V", "W", "X", "Y", "Z", "Ä", "Ö"],
-	["Ü", "ß", "-", "1", "2", "⇧", "⌫"],
-	["Leer", "Fertig"],
+	["Ü", "ß", "-", "1", "2", "3", "4"],
+	["5", "6", "7", "8", "9", "0", "⌫"],
+	["⇧", "Leer", "Fertig"],
 ]
 const KEY_PX := Vector2(64, 60)
 ## Schmale Form: so viele Namen der Schnellauswahl, zwei je Zeile.
