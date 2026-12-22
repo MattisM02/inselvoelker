@@ -3988,6 +3988,9 @@ func test_music_moods() -> void:
 			check(ResourceLoader.exists(path), "Stück für %s vorhanden" % mood)
 	var game_pool: Array = AudioScript.playlist_paths("game")
 	check(game_pool.size() >= 2, "Spiel wählt aus mindestens zwei Stücken")
+	# Sechs neue Stücke (Storyboard crs_2212): Menü/Lobby 3, Aufbau 4, Mittelspiel 5, Endspiel 2.
+	for want in [["menu", 3], ["lobby", 3], ["game", 4], ["midgame", 5], ["endgame", 2]]:
+		eq(AudioScript.playlist_paths(want[0]).size(), want[1], "Stücke für %s" % want[0])
 	eq(a.piece_path, game_pool[0], "Spiel beginnt mit dem Erkennungsstück")
 	# Viele Stücke hintereinander (wie nach jeder Pause): nie zweimal dasselbe direkt nacheinander.
 	var seen := {}
