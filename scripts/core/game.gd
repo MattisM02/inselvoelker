@@ -53,6 +53,8 @@ var roads := {}  # Kante -> Spieler
 var longest_road_holder := -1
 var largest_army_holder := -1
 var winner := -1
+## Wer das Siegziel mit sichtbaren Punkten außerhalb seines Zugs schon erreicht hat (Hinweis nur einmal; nicht gespeichert).
+var win_waiting := {}
 
 ## Felder des Spielzustands (alles außer cfg, rng, board, players) – für Spielstand und Rückgängig.
 const STATE_FIELDS: Array[String] = [
@@ -183,6 +185,7 @@ func setup(config: Dictionary, people_ids: Array, seed_value: int, start := -1) 
 	longest_road_holder = -1
 	largest_army_holder = -1
 	winner = -1
+	win_waiting.clear()
 	pending_trade = {}
 	_emit("start", {"player": active})
 
@@ -358,10 +361,24 @@ func total_vp(p: int) -> int:
 func _check_win() -> void:
 	if phase == Phase.GAME_OVER or is_setup():
 		return
-	if total_vp(active) >= int(cfg.get("win_points", 10)):
+	var target := int(cfg.get("win_points", 10))
+	if total_vp(active) >= target:
 		winner = active
 		phase = Phase.GAME_OVER
 		_emit("win", {"player": active, "vp": total_vp(active)})
+		return
+	# Sieg nur im eigenen Zug: wer das Ziel jetzt (z. B. durch einen Titelwechsel) außerhalb seines Zugs
+	# erreicht, gewinnt erst zu Beginn seines Zugs. Gemeldet nur mit sichtbaren Punkten, damit keine
+	# verdeckte Siegpunktkarte verraten wird.
+	for pi in players.size():
+		if pi == active:
+			continue
+		if public_vp(pi) >= target:
+			if not win_waiting.has(pi):
+				win_waiting[pi] = true
+				_emit("win_waiting", {"player": pi, "vp": public_vp(pi)})
+		else:
+			win_waiting.erase(pi)
 
 
 # --- Bauplätze ---------------------------------------------------------------
@@ -599,6 +616,19 @@ func _next_in_turn(p: int) -> int:
 	return int(turn_order[(k + 1) % turn_order.size()])
 
 
+## Alle Spieler ab p in Zugreihenfolge (p zuerst). Feste Reihenfolge, wenn mehrere gleichzeitig dran sind.
+func players_from(p: int) -> Array:
+	var out: Array = [p]
+	var q := _next_in_turn(p)
+	while q != p and out.size() < players.size():
+		out.append(q)
+		q = _next_in_turn(q)
+	for i in players.size():
+		if not out.has(i):
+			out.append(i)
+	return out
+
+
 ## Wer vor p am Zug war (Zugreihenfolge nach dem Startwurf, nicht die Sitzreihenfolge).
 func prev_in_turn(p: int) -> int:
 	var k := turn_order.find(p)
@@ -713,9 +743,12 @@ func _start_seven() -> void:
 		var lim := discard_limit(pi)
 		var must := n / 2 if n > lim else 0
 		if must > 0:
-			discard_queue.append(pi)
 			discard_needed[pi] = must
 		hands.append({"player": pi, "cards": n, "limit": lim, "discard": must})
+	# Feste Reihenfolge (docs/reihenfolge.md): wer würfelt zuerst, dann in Zugreihenfolge weiter.
+	for pi in players_from(active):
+		if discard_needed.has(pi):
+			discard_queue.append(pi)
 	# Für Protokoll und Tests: wer bei dieser 7 wie viele Karten hat, ab wann er abwirft und wie viele.
 	_emit("seven", {"hands": hands})
 	return_phase = Phase.MAIN
@@ -1152,6 +1185,8 @@ func ability_block_reason(p: int) -> String:
 	var left := ability_cooldown(p) - int(pl.ability_charge)
 	if left > 0:
 		return "Noch %d %s." % [left, "Zug" if left == 1 else "Züge"]
+	if p == active and phase == Phase.ROAD_BUILDING:
+		return "Erst die Gratis-Straßen bauen."
 	if phase != Phase.MAIN or p != active:
 		return "Nur im eigenen Zug nach dem Würfeln."
 	match pl.ability().get("id", ""):

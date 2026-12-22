@@ -26,6 +26,11 @@ const CENTER_SLOT := 6
 const SLOTS_PER_HEX := 7
 ## Spielstände älterer Fassungen (vor dem Konzept vom 22.12.2026) passen nicht mehr zu den Regeln.
 const SAVE_VERSION := 2
+## Stand des Kartengenerators: 2 = Hauptinsel ohne gleiche Nachbarzahlen (23.12.2026). Ältere Spielstände
+## (ohne „map_rev“) bauen ihre Karte mit dem alten Generator nach, sonst lägen die Zahlen nach dem Laden anders.
+const MAP_REV := 2
+var map_rev := MAP_REV
+var _load_map_rev := 0
 const OLD_SAVE := "Dieser Spielstand stammt aus einer älteren Fassung des Archipels und passt nicht mehr zu den Regeln."
 const MAX_LEVEL := 3
 ## Herstellungen ohne Grenze (workshop_capacity).
@@ -149,6 +154,10 @@ func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = [])
 	seed_value = seed_val
 	rng.seed = seed_val
 	board = Board.new()
+	map_rev = _load_map_rev if _load_map_rev > 0 else MAP_REV
+	_load_map_rev = 0
+	if map_rev < 2:
+		board.main_number_attempts = 60
 	var err := board.build(cfg, peoples, rng)
 	if err != "":
 		return err
@@ -1403,7 +1412,7 @@ func to_dict() -> Dictionary:
 			"extra_built": bool(p.get("extra_built", false)),
 		})
 	return {
-		"mode": "archipel", "version": SAVE_VERSION, "seed": seed_value, "rng_state": str(rng.state),
+		"mode": "archipel", "version": SAVE_VERSION, "map_rev": map_rev, "seed": seed_value, "rng_state": str(rng.state),
 		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(),
 		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "storm_turns": storm_turns, "winner": winner,
 		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
@@ -1439,6 +1448,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 	for sp in saved:
 		peoples.append(str(sp.get("people", "")))
 		names.append(str(sp.get("name", "")))
+	_load_map_rev = maxi(1, int(d.get("map_rev", 1)))
 	var err := setup(config, peoples, int(d.get("seed", 0)), names)
 	if err != "":
 		return err
