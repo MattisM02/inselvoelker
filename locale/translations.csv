@@ -1154,3 +1154,22 @@ Ausbauen kostet 1 Ziegel weniger,Upgrades cost 1 brick less
 "Hafen zum Start, Schiffe laden mehr, fahren weiter","Harbor at start, ships carry more, go farther"
 %s wirft Karten ab …,%s {is|are} discarding …
 %s versetzt den Sturm,%s {moves|move} the storm
+R-Stick,R-Stick
+Volk,People
+Straße kostet,Road costs
+Siedlung kostet,Settlement costs
+Stadt kostet,City costs
+Karte kostet,Card costs
+Bankhandel,Bank trade
+Abwurfgrenze bei der 7,Discard limit on a 7
+Kostet,Costs
+Sturmfeld liefert je Gebäude,Storm tile still yields per building
+Hafen gilt schon mit Straße,Harbor counts with just a road
+Siedlung abseits der Küste,Settlement away from the coast
+Handelsposten bringt,Trading post yields
+Ausbauen kostet,Upgrading costs
+Sturm schadet nicht,Storm does no harm
+Betriebe je Feld,Producers per tile
+Hafen zum Start,Harbor at start
+Felder weit fahren,Tiles of sailing range
+Rohstoffe Laderaum,Resources of cargo

@@ -41,6 +41,8 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const VolkCard = preload("res://scripts/ui/volk_card.gd")
+const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
@@ -135,6 +137,8 @@ var _shop_before := ""
 var workbench: AWorkbench
 ## Kleine Erklärung zum gewählten Gebäude (Options bzw. I).
 var explain: AExplain
+## Volkskarte (Taste K / rechter Stickdruck, Maus über dem eigenen Porträt), wie im klassischen Spiel.
+var volk := VolkCardHost.new()
 ## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
 var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
@@ -1402,6 +1406,54 @@ func _over_choose(id: String) -> void:
 			quit_to_menu.emit()
 
 
+# ---------------------------------------------------------------- Volkskarte
+
+## Spieler, dessen Volk die Karte für dieses Gerät zeigt: der am Zug, wenn das Gerät ihm gehört, sonst der erste
+## eigene Platz (mehrere Menschen an einem Gerät: jeder sieht in seinem Zug sein Volk). -1 = keiner.
+func volk_player(device: int) -> int:
+	if game == null:
+		return -1
+	for p in [_acting(), game.current]:
+		if _is_local(int(p)) and int(seats[int(p)].device) == device:
+			return int(p)
+	for i in seats.size():
+		if _is_local(i) and int(seats[i].device) == device:
+			return i
+	return -1
+
+
+## Inhalt der Karte für Spieler p: die eigenen Volkswerte des Archipels, das Monument mit seinem Stand.
+## Name, Form und Grundfarbe aus balance.json, die Farbe selbst wie überall im Archipel (color_of).
+func volk_content(p: int) -> Dictionary:
+	var id := str(game.players[p].people)
+	var c := VolkCard.archipel(VolkCard.balance().get("peoples", {}).get(id, {}), game.cfg.get("peoples", {}).get(id, {}),
+		game.rules, game.cfg.get("monuments", {}).get(id, {}), id, int(game.players[p].monument))
+	c.color = color_of(p)
+	return c
+
+
+func toggle_volk(device: int, mouse := false) -> void:
+	if volk.is_open() and volk.device == device:
+		volk.close()
+		return
+	var p := volk_player(device)
+	if p < 0:
+		return
+	explain.close()
+	volk.open(self, volk_content(p), device, p, InputRouter.device_kind(device), mouse)
+
+
+## Maus über der eigenen Spielertafel zeigt die Karte, solange der Zeiger dort bleibt.
+func _volk_hover(pos: Vector2) -> void:
+	var kb := InputRouter.KEYBOARD
+	var p := volk_player(kb)
+	var over: bool = p >= 0 and hud.base.player_rect(p).has_point(pos)
+	if over and not volk.is_open():
+		toggle_volk(kb, true)
+	elif not over and volk.is_open() and volk.by_mouse:
+		volk.close()
+
+
 # ---------------------------------------------------------------- Pause
 
 func is_paused() -> bool:
@@ -1412,6 +1464,7 @@ func open_pause(device: int) -> void:
 	if is_paused():
 		return
 	ControllerType.on_board = false
+	volk.close()
 	_pause_device = device
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
@@ -1512,6 +1565,12 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"history":
 		toggle_history(device)
+		return
+	# Volkskarte: offen ruhen die übrigen Tasten ihres Geräts; K öffnet sie für den eigenen Spieler.
+	if volk.handle(device, cmd):
+		return
+	if cmd == &"volk":
+		toggle_volk(device)
 		return
 	if _is_explain(device, cmd):
 		if explain.toggle(device) or device == InputRouter.KEYBOARD:
@@ -1648,7 +1707,14 @@ func _is_explain(device: int, cmd: StringName) -> bool:
 func _on_any_button(device: int) -> void:
 	if explain != null and device != InputRouter.KEYBOARD and InputRouter.last_button == JOY_BUTTON_LEFT_STICK \
 			and ControllerType.is_sideways(InputRouter.device_kind(device)) and not is_paused():
-		explain.toggle(device)
+		# Reihum: Erklärung, Volkskarte, zu (der einzelne Joy-Con hat nur diesen einen Stickdruck).
+		if volk.is_open() and volk.device == device:
+			volk.close()
+		elif explain.is_open() and explain.device == device:
+			explain.close()
+			toggle_volk(device)
+		elif not explain.toggle(device):
+			toggle_volk(device)
 
 
 ## Gerät, dessen Tasten die Tastenzeile gerade zeigt (siehe _kind).
@@ -1681,6 +1747,7 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud.base.is_history_open() or hud.base.log_rect().has_point(pos):
 		InputRouter.claim_pointer(&"history")
 		return
+	_volk_hover(pos)
 	var key: StringName = hud.base.hint_hover(pos)
 	if key != &"" and mode != "help":
 		InputRouter.claim_pointer(key)

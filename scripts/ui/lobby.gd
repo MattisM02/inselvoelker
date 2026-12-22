@@ -36,6 +36,7 @@ const ControllerType := preload("res://scripts/ui/controller_type.gd")
 const Pointer := preload("res://scripts/ui/pointer.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
 const Medallion := preload("res://scripts/ui/medallion.gd")
+const VolkCard := preload("res://scripts/ui/volk_card.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 const PlayerNames := preload("res://scripts/core/player_names.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
@@ -55,7 +56,7 @@ const HINT_SECONDS := 3.0
 ## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
 const COUNTDOWN := 1.5
 ## Befehle, mit denen ein freies Gerät beitritt (alles außer Zurück und Richtungen).
-const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start"]
+const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start", &"volk"]
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 const Settings := preload("res://scripts/core/settings.gd")
@@ -307,7 +308,7 @@ func _guest_pressed(cmd: StringName) -> void:
 			else:
 				Audio.play("ui_back", -6.0)
 				back_requested.emit()
-		&"y", &"info":
+		&"y", &"info", &"volk":
 			if seat >= 0:
 				open_detail(seat)
 				_refresh()
@@ -728,7 +729,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			elif _is_host(device):
 				_cycle_board(step)
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
-		&"y", &"info":
+		&"y", &"info", &"volk":
 			if _seats[seat].get("bot", false):
 				return
 			open_detail(seat)
@@ -848,7 +849,7 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			return first_unlocked  # -1 => neuen Platz belegen (nur Debug-Tastatur)
 		&"back":
 			return mine[-1]
-		&"left", &"right", &"up", &"y", &"info":
+		&"left", &"right", &"up", &"y", &"info", &"volk":
 			return first_unlocked if first_unlocked >= 0 else mine[0]
 	return mine[0]
 
@@ -1686,57 +1687,44 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	v.offset_bottom = -4
 	v.add_theme_constant_override("separation", 2)
 	holder.add_child(v)
-	var top := HBoxContainer.new()
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 10)
-	v.add_child(top)
+	# Die Volkskarte (dieselbe wie im Spiel), so breit wie der Platz; ist sie zu hoch, wird sie verkleinert.
+	var slot := Control.new()
+	slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	slot.clip_contents = true
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(slot)
+	c.d_card = VolkCard.new()
+	slot.add_child(c.d_card)
+	slot.resized.connect(_fit_detail_card.bind(c))
+	# Unten: ⯇ Tasten ⯈ (Pfeile auch für die Maus).
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	v.add_child(foot)
 	c.d_arrow_l = _label(UITheme.ARROW_L, 28, UITheme.GOLD)
 	c.d_arrow_l.add_theme_font_override("font", UITheme.font_body())
 	c.d_arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top.add_child(c.d_arrow_l)
-	c.d_face = Medallion.make("", UITheme.BRASS, 60.0)
-	c.d_face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.d_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(c.d_face)
+	foot.add_child(c.d_arrow_l)
+	c.d_keys = HFlowContainer.new()
+	c.d_keys.alignment = FlowContainer.ALIGNMENT_CENTER
+	c.d_keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.d_keys.add_theme_constant_override("h_separation", 10)
+	foot.add_child(c.d_keys)
 	c.d_arrow_r = _label(UITheme.ARROW_R, 28, UITheme.GOLD)
 	c.d_arrow_r.add_theme_font_override("font", UITheme.font_body())
 	c.d_arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top.add_child(c.d_arrow_r)
-	var name_line := HBoxContainer.new()
-	name_line.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_line.add_theme_constant_override("separation", 6)
-	v.add_child(name_line)
-	c.d_sym = VolkSymbol.new()
-	c.d_sym.custom_minimum_size = Vector2(20, 20)
-	c.d_sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	name_line.add_child(c.d_sym)
-	c.d_name = _label("", 22, UITheme.PARCHMENT)
-	c.d_name.add_theme_font_override("font", UITheme.font_bold())
-	name_line.add_child(c.d_name)
-	c.d_style = _detail_text(v, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	c.d_texts = {}
-	c.d_classic = []
-	for key in ["passive", "ability", "weakness"]:
-		var head := _label({"passive": "Passiv", "ability": "Aktiv", "weakness": "Schwäche"}[key], 16, UITheme.GOLD)
-		head.add_theme_font_override("font", UITheme.font_bold())
-		v.add_child(head)
-		c.d_texts[key] = _detail_text(v, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT)
-		c.d_classic.append_array([head, c.d_texts[key]])
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(fill)
-	c.d_keys = HFlowContainer.new()
-	c.d_keys.alignment = FlowContainer.ALIGNMENT_CENTER
-	c.d_keys.add_theme_constant_override("h_separation", 10)
-	v.add_child(c.d_keys)
+	foot.add_child(c.d_arrow_r)
 
 
-func _detail_text(parent: Control, color: Color, align: HorizontalAlignment) -> Label:
-	var l := _label("", 16, color, align)
-	l.add_theme_constant_override("line_spacing", -3)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	parent.add_child(l)
-	return l
+## Karte an den Platz anpassen: volle Breite, bei Bedarf kleiner, damit sie ganz zu sehen ist.
+func _fit_detail_card(c: Dictionary) -> void:
+	var card: Control = c.d_card
+	var slot: Control = card.get_parent()
+	if slot.size.x <= 0.0:
+		return
+	card.card_width = slot.size.x
+	var f := minf(1.0, slot.size.y / maxf(1.0, card.size.y))
+	card.scale = Vector2(f, f)
+	card.position = Vector2((slot.size.x - card.size.x * f) * 0.5, 0.0).round()
 
 
 ## Ist die Völker-Tafel von Platz seat offen?
@@ -1782,7 +1770,7 @@ func _detail_input(seat: int, cmd: StringName) -> void:
 				_bump(seat)
 			close_detail(seat)
 			Audio.play("ui_confirm", -6.0)
-		&"back", &"y", &"info":
+		&"back", &"y", &"info", &"volk":
 			close_detail(seat)
 			Audio.play("ui_back", -6.0)
 
@@ -1795,21 +1783,13 @@ func _fill_detail(seat: int) -> void:
 	# Werte für die gewählte Brettgröße und die Spielerzahl (Anpassungen "tuning" in balance.json).
 	var board := {"preset": str(BOARD_SIZES[_board_idx][0]) if _board_idx < BOARD_SIZES.size() else "standard"}
 	var p := Game.people_for({"peoples": _peoples, "board": board}, pid, _seats.size(), _people(idx))
-	var col := _people_color(idx)
-	c.d_face.people_id = pid
-	c.d_face.color = col
-	c.d_sym.shape = str(p.get("symbol", "circle"))
-	c.d_sym.color = col
-	c.d_name.text = _people_name(idx)
-	c.d_name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
-	# Im Archipel zählen andere Stärken: Dort steht nur ihr einer Satz.
-	c.d_style.text = _playstyle(idx)
-	for n: Control in c.d_classic:
-		n.visible = not archipel
-	c.d_texts.passive.text = str(p.get("passive", ""))
-	var ab: Dictionary = p.get("ability", {})
-	c.d_texts.ability.text = "%s (Abklingzeit %d Züge): %s" % [str(ab.get("name", "")), int(ab.get("cooldown", 0)), str(ab.get("text", ""))]
-	c.d_texts.weakness.text = str(p.get("weakness", ""))
+	# Dieselbe Karte wie im Spiel; im Archipel mit den Werten des Archipels.
+	if archipel:
+		var arc := VolkCard.archipel_cfg()
+		c.d_card.content = VolkCard.archipel(p, arc.get("peoples", {}).get(pid, {}), arc.get("rules", {}), arc.get("monuments", {}).get(pid, {}), pid)
+	else:
+		c.d_card.content = VolkCard.classic(p, VolkCard.balance(), pid)
+	_fit_detail_card(c)
 	var kind := InputRouter.device_kind(int(c.detail_dev))
 	for ch in c.d_keys.get_children():
 		ch.queue_free()
