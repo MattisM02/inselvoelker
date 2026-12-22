@@ -17,6 +17,7 @@ const TestSaves = preload("res://tests/test_saves.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const KB := -1
 const FRAME_CAP := 60000
 
@@ -39,6 +40,18 @@ func _ready() -> void:
 		TestSaves.clear(saves)
 		Audio.quit_game(0 if failed == 0 else 1)
 		return
+	if "--only-lobby" in OS.get_cmdline_user_args():
+		await test_duo_build_and_lobby()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		Audio.quit_game(0 if failed == 0 else 1)
+		return
+	if "--only-seven" in OS.get_cmdline_user_args():
+		await _k01_tests()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		Audio.quit_game(0 if failed == 0 else 1)
+		return
 	test_build_seats()
 	test_lobby_bots()
 	await test_full_game()
@@ -50,9 +63,10 @@ func _ready() -> void:
 	test_trade_counter_view()
 	await test_build_after_trade()
 	await test_undo_ui()
-	test_duo_build_and_lobby()
+	await test_duo_build_and_lobby()
 	await test_duo_full_game()
 	await test_duo_cover_summary()
+	await _k01_tests()
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
 	await test_new_game_flow()
@@ -1209,12 +1223,13 @@ func test_duo_build_and_lobby() -> void:
 	check(lobby._seats[1].idx != idx_before, "Links/Rechts wählt danach das Volk des zweiten Platzes")
 	lobby.handle_pressed(0, &"accept")
 	check(lobby._seats[1].locked, "A meldet den zweiten Platz bereit")
-	# Bereit: Platz 1 stellt mit ⯅ ⯆ das Tempo der Computer ein, mit ⯇ ⯈ die Brettgröße.
+	# Bereit: Platz 1 stellt mit ⯅ das Tempo der Computer ein (reihum), mit ⯇ ⯈ die Brettgröße.
 	var sp: String = lobby.get_options().speed
 	lobby.handle_pressed(0, &"up")
 	check(lobby.get_options().speed != sp, "⯅ ändert das Tempo der Computer")
-	lobby.handle_pressed(0, &"down")
-	eq(lobby.get_options().speed, sp, "⯆ stellt es zurück")
+	for k in Settings.BOT_SPEEDS.size() - 1:
+		lobby.handle_pressed(0, &"up")
+	eq(lobby.get_options().speed, sp, "⯅ läuft reihum zurück")
 	var bd: String = lobby.get_options().board
 	lobby.handle_pressed(0, &"right")
 	check(lobby.get_options().board != bd, "⯈ ändert die Brettgröße")
@@ -1241,6 +1256,70 @@ func test_duo_build_and_lobby() -> void:
 		per[st.device] = int(per.get(st.device, 0)) + 1
 	eq(per, {0: 2, 1: 1}, "3 Spieler auf 2 Controllern: 2 + 1")
 	l2.queue_free()
+	await test_lobby_seat_switch()
+
+
+## K-02/K-03: Mehrere Spieler an einem Controller wechseln mit ⯆ zwischen ihren Plätzen und einem freien Platz,
+## dort fügt A einen weiteren Spieler hinzu. Der Platz, der gerade einstellt, ist eingerahmt, die anderen gedimmt.
+func test_lobby_seat_switch() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	lobby.apply_plan(1, 2, 0)
+	await frames(2)
+	var cards: Array = lobby._cards
+	var framed := func() -> Array:
+		var out: Array = []
+		for i in cards.size():
+			if cards[i].focused:
+				out.append(i)
+		return out
+	eq(lobby.editing_seat(0), 0, "zuerst stellt Platz 1 ein")
+	eq(framed.call(), [0], "Platz 1 eingerahmt")
+	check(cards[0].device.text.contains("wählt gerade"), "Platz 1: „wählt gerade“")
+	check(cards[1].panel.modulate.a < 1.0, "Platz 2 wartet gedimmt")
+	lobby.handle_pressed(0, &"down")
+	eq([lobby.editing_seat(0), framed.call()], [1, [1]], "⯆: Platz 2 stellt ein, eingerahmt")
+	check(cards[0].panel.modulate.a < 1.0 and is_equal_approx(cards[1].panel.modulate.a, 1.0), "jetzt Platz 1 gedimmt")
+	var idx0: int = lobby._seats[0].idx
+	var idx1: int = lobby._seats[1].idx
+	lobby.handle_pressed(0, &"right")
+	check(lobby._seats[1].idx != idx1 and lobby._seats[0].idx == idx0, "⯈ wechselt das Volk des gewählten Platzes")
+	lobby.handle_pressed(0, &"accept")
+	check(lobby._seats[1].locked and not lobby._seats[0].locked, "A meldet den gewählten Platz bereit")
+	eq(lobby.editing_seat(0), 0, "danach geht es beim offenen Platz weiter")
+	# Freier Platz: ⯆ bis dorthin, A fügt einen Spieler an diesem Controller hinzu.
+	lobby.handle_pressed(0, &"down")
+	lobby.handle_pressed(0, &"down")
+	eq(lobby.editing_seat(0), -2, "⯆ erreicht den freien Platz")
+	eq(framed.call(), [2], "freier Platz eingerahmt")
+	eq(cards[2].join_text.text, "Spieler hinzufügen", "freier Platz: Spieler hinzufügen")
+	lobby.handle_pressed(0, &"right")
+	eq(lobby._seats.size(), 2, "auf dem freien Platz ändert ⯈ nichts")
+	lobby.handle_pressed(0, &"back")
+	eq([lobby._seats.size(), lobby.editing_seat(0)], [2, 0], "B kehrt zurück, nichts hinzugefügt")
+	lobby.handle_pressed(0, &"down")
+	lobby.handle_pressed(0, &"down")
+	lobby.handle_pressed(0, &"accept")
+	eq(lobby._seats.size(), 3, "A fügt den Spieler hinzu")
+	check(int(lobby._seats[2].device) == 0 and not lobby._seats[2].get("bot", false), "neuer Mensch am selben Controller")
+	eq([lobby.editing_seat(0), framed.call()], [2, [2]], "der neue Platz stellt gleich ein")
+	lobby.handle_pressed(0, &"accept")
+	lobby.handle_pressed(0, &"accept")
+	check(lobby._seats[0].locked and lobby._seats[2].locked, "alle drei bereit")
+	eq(framed.call(), [], "alle bereit: kein Rahmen mehr")
+	# Ein Gerät allein: kein Rahmen, ⯆ führt aber auch dort auf einen freien Platz.
+	var l3 = LobbyScript.new()
+	add_child(l3)
+	l3.apply_plan(1, 1, 0)
+	await frames(1)
+	var solo: bool = l3._cards[0].focused
+	check(not solo, "ein Spieler am Gerät: kein Rahmen")
+	l3.handle_pressed(0, &"down")
+	l3.handle_pressed(0, &"accept")
+	eq(l3._seats.size(), 2, "auch allein: ⯆ und A fügt einen zweiten Spieler hinzu")
+	l3.queue_free()
+	lobby.queue_free()
+	await frames(1)
 
 
 func test_duo_full_game() -> void:
@@ -1498,6 +1577,93 @@ func test_duo_cover_summary() -> void:
 	eq(gs.mode, "rolling", "danach würfeln")
 	_main.queue_free()
 	await frames(2)
+
+
+## K-01: Mehrere Menschen an einem Gerät, Spieler 1 würfelt eine 7, andere müssen abwerfen.
+## Der Sturm wird genau einmal versetzt, und zwar von Spieler 1; niemand sonst erscheint als „am Zug“,
+## und zurück bei Spieler 1 wirkt nichts wie ein Zugwechsel.
+func test_duo_seven(mode := "duo", opp := 2, res_all := false, open_res := true, dev := false) -> void:
+	var what := "K-01 (%s, %s%s%s)" % [mode, "alle werfen ab" if res_all else "einer wirft ab", "" if open_res else ", verdeckt", ", Entwicklungskarte" if dev else ""]
+	await _new_main()
+	_main.start_test_game(KB, {"mode": mode, "opponents": opp, "speed": "fast", "open_res": open_res})
+	if not check(await wait_screen("game"), what + ": Partie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	var storms: Array = []
+	g.event.connect(func(kind, data): if kind == "storm": storms.append(int(data.player)))
+	g.players[0].res = [1, 1, 1, 0, 0]
+	# 12 Karten: über jeder Abwurfgrenze (auch Seefahrerbund).
+	g.players[1].res = [3, 3, 2, 2, 2]
+	if res_all:
+		for i in g.players.size():
+			g.players[i].res = [3, 3, 2, 2, 2]
+	if dev:
+		g.players[0].dev_cards = [{"type": "knight", "turn": 0}]
+	g.phase = Game.Phase.ROLL
+	g.active = 0
+	gs.revealed_for = -1
+	gs.forced_roll = 7
+	gs._advance()
+	var other := "%s ist am Zug" % gs._name(1)
+	var wrong: Array = []
+	var covers: Array = []
+	var discarders: Array = []
+	var last := ""
+	for i in 4000:
+		var st := "%s|%d|%d" % [gs.mode, gs.mode_player, g.phase]
+		if st != last:
+			last = st
+			var txt: String = gs.hud._prompt.text
+			# Während der 7 ist nur Spieler 1 am Zug.
+			if txt.contains("ist am Zug") and not txt.begins_with(gs._name(0)) and not txt.begins_with(gs._who(0)):
+				wrong.append(txt)
+			if gs.mode == "cover":
+				covers.append(txt)
+			if g.phase == Game.Phase.DISCARD:
+				discarders.append(g.discarding_player())
+		if g.phase == Game.Phase.MAIN and gs.mode == "widget":
+			break
+		match gs.mode:
+			"cover", "rolling", "yielding", "summary", "board":
+				press(&"accept")
+			"widget":
+				if g.phase == Game.Phase.DISCARD:
+					var dp: int = g.discarding_player()
+					# K-08: Das Abwurf-Fenster zeigt Volk und Namen dessen, der gerade abwirft.
+					eq(gs._widget.chooser_text(), gs._name(dp), what + ": Abwurf-Fenster nennt den Abwerfenden")
+					eq(str(gs._widget._medal.people_id), str(g.players[dp].people_id), what + ": Abwurf-Fenster mit Porträt seines Volks")
+					gs._do(gs._discard(dp, [2, 2, 1, 1, 0]))
+				elif g.phase == Game.Phase.STEAL:
+					gs._do(g.steal(g.steal_candidates[0]))
+		await frames(1)
+	check(not discarders.is_empty(), what + ": jemand wirft ab")
+	eq(storms, [0], what + ": Sturm genau einmal versetzt, von Spieler 1")
+	eq([g.phase, g.active, gs.mode_player, gs.revealed_for], [Game.Phase.MAIN, 0, 0, 0], what + ": danach ist Spieler 1 weiter am Zug")
+	eq(wrong, [], what + ": niemand anderes erscheint als „am Zug“")
+	check(not other in covers, what + ": kein Abdeckbild für den Nächsten")
+	# Zurück beim Werfer: Abdeckbild nur, wenn etwas Geheimes zu verdecken ist, und dann als „versetzt den Sturm“.
+	var back: Array = covers.slice(1)
+	for c in back:
+		check(not str(c).contains("ist am Zug"), what + ": Abdeckbild nach dem Abwerfen ist kein Zugwechsel (%s)" % c)
+	if open_res and not dev and discarders.has(1):
+		eq(back.filter(func(c): return str(c).begins_with(gs._name(0))), [], what + ": ohne Geheimes kein Abdeckbild zurück zu Spieler 1")
+	_main.queue_free()
+	await frames(2)
+
+
+func _k01_tests() -> void:
+	await test_duo_seven()
+	await test_duo_seven("duo", 2, true)
+	await test_duo_seven("duo", 2, true, false)
+	await test_duo_seven("duo", 2, false, true, true)
+	await test_duo_seven("hotseat", 3, true)
 
 
 ## „Du“-Schild nur an der Tafel von p, Hand-Medaillon zeigt p.

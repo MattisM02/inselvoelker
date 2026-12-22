@@ -37,8 +37,8 @@
   "peoples": {
     "handelsliga": {
       "name": "Handelsliga",
-      "color": "#F6F1E3",
-      "color_name": "Elfenbein",
+      "color": "#E07A2E",
+      "color_name": "Kupferorange",
       "symbol": "circle",
       "playstyle": "Tauschen statt selbst produzieren",
       "passive": "Bankhandel 3:1 statt 4:1",

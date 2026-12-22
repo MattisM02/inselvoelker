@@ -3321,7 +3321,10 @@ func test_palette_contrast() -> void:
 		for t in land:
 			min_p = minf(min_p, _lab(Color(p.color)).distance_to(_lab(BoardView.TERRAIN_COLORS[t])))
 	check(min_p >= 20.0, "Volksfarben mindestens ΔE 20 zu jeder Landschaft (ist %.1f)" % min_p)
-	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
+	# Handelsliga (Mattis 22.12.): kräftiges Kupferorange statt Weiß, klar von Lehm/Hügel getrennt.
+	var liga := _lab(Color(data.peoples.handelsliga.color))
+	check(liga.distance_to(_lab(Color("#a35a3a"))) >= 25.0 and liga.distance_to(_lab(BoardView.TERRAIN_COLORS.hills)) >= 25.0, "Handelsliga klar von Lehm getrennt")
+	check(liga.x >= 55.0 and Vector2(liga.y, liga.z).length() >= 50.0, "Handelsliga kräftig und gut sichtbar")
 	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 15.0, "Sandrand hebt sich vom Meer ab")
 	eq(BoardView.BEACH_COLOR, BoardView.BOARD_SAND, "Fugen und Rand im Brett-Sand")
 	check(_lab(BoardView.TERRAIN_COLORS.desert).x > _lab(BoardView.BOARD_SAND).x, "Wüste heller als Fugen und Rand")
