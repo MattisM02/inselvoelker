@@ -34,6 +34,10 @@ const LEAF := Color("#6d8a4e")
 const FIRE := Color("#ffac40")
 const SMOKE := Color("#f1ece2")
 const PAD := Color("#e6dcc0")
+## Helles Holz der Schaufeln, frische Bretter und Schnittflächen: Kennfarben von Sägewerk und Lager.
+const SAW_PALE := Color("#f0d9a8")
+const PLANK := Color("#eec27c")
+const LOG_END := Color("#ecd3a2")
 
 ## Größe je Stufe: die Grundfläche wächst sichtbar mit.
 const LEVEL_SIZE := [0.82, 0.92, 1.0]
@@ -528,60 +532,39 @@ static func ertrag(res: int, level: int, color: Color) -> Node3D:
 	return root
 
 
-static func _holzlager(root: Leben, b: Bau, level: int, color: Color) -> void:
-	var r := 0.027
-	var rows: int = [2, 3, 4][level - 1]
-	var layers: int = [2, 3, 3][level - 1]
-	var len := 0.2 + 0.02 * level
-	var mid := Vector3(-0.045, 0, 0.085)
+## Lager: dicke Stämme mit hellen Schnittflächen zur Kamera, davor die große Axt im Hackklotz. Kaum Dach.
+static func _holzlager(_root: Leben, b: Bau, level: int, color: Color) -> void:
+	var r := 0.042
+	var rows: int = [2, 3, 3][level - 1]
+	var layers: int = [2, 2, 3][level - 1]
+	var mid := Vector3(-0.055, 0, 0.0)
 	for k in layers:
-		var cnt := rows - k
-		for i in cnt:
-			var z := (i - (cnt - 1) * 0.5) * r * 2.02
+		for i in rows - k:
+			var x := (i - (rows - k - 1) * 0.5) * r * 2.04
+			var y := r + k * r * 1.72
 			var off := 0.012 * sin(float(k * 5 + i * 3))
-			_log(b, mid + Vector3(-len * 0.5 + off, r + k * r * 1.74, z), mid + Vector3(len * 0.5 + off, r + k * r * 1.74, z), r)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			b.box(Vector3(0.012, r * 1.9 * layers * 0.75, 0.012), WOOD_DARK, mid + Vector3(sx * len * 0.3, 0, sz * (rows * r + 0.008)))
-	# Hackklotz mit Axt.
-	var st := Vector3(0.13, 0, 0.115)
-	b.cyl(0.03, 0.026, 0.032, 7, BARK, st, Vector3.ZERO, WOOD_PALE)
-	b.beam(st + Vector3(0.004, 0.03, 0), st + Vector3(0.04, 0.095, -0.006), 0.009, WOOD)
-	b.box(Vector3(0.034, 0.022, 0.009), IRON, st + Vector3(-0.004, 0.026, 0), Vector3(0, 0, -0.5))
-	# Baumstümpfe.
-	b.cyl(0.02, 0.017, 0.018, 6, BARK, Vector3(-0.15, 0, -0.03), Vector3.ZERO, WOOD_PALE)
-	# Unterstand mit Brennholz.
-	var sw: float = [0.1, 0.12, 0.14][level - 1]
-	var sp := Vector3(0.075, 0, -0.1)
-	_shelter(b, sp, 0.0, sw, 0.075, 0.105 + 0.012 * level, color)
-	_stack(b, sp + Vector3(0, 0, -0.01), 0.0, Vector3(0.026, 0.02, 0.05), int(sw / 0.036), level + 1, 1, WOOD_PALE.darkened(0.1), 0.003)
+			# Leicht nach vorn geneigt: die Schnittflächen sind von oben zu sehen.
+			b.rod(mid + Vector3(x, y + 0.03, -0.12 + off), mid + Vector3(x, y, 0.12 + off), r, r, 8, BARK.darkened(0.12), LOG_END)
+			b.rod(mid + Vector3(x, y - 0.0005, 0.118 + off), mid + Vector3(x, y - 0.001, 0.1225 + off), r * 0.45, r * 0.45, 8, WOOD_PALE.darkened(0.25))
+	# Hackklotz mit übergroßer Axt.
+	var st := Vector3(0.125, 0, 0.085)
+	b.cyl(0.062, 0.055, 0.05, 8, BARK, st, Vector3.ZERO, LOG_END)
+	var grip := st + Vector3(0.085, 0.2, 0.03)
+	var head := st + Vector3(0.0, 0.065, 0.0)
+	b.beam(head - Vector3(0.012, 0.02, 0.004), grip, 0.02, WOOD_PALE.darkened(0.12))
+	var d := (grip - head).normalized()
+	var side := Vector3(-d.y, d.x, 0).normalized()
+	var n := Vector3(0, 0, 0.011)
+	var p := head + d * 0.018
+	b.solid([p - d * 0.022 - n, p + d * 0.022 - n, p + side * 0.085 + d * 0.052 - n * 0.2, p + side * 0.085 - d * 0.05 - n * 0.2,
+		p - d * 0.022 + n, p + d * 0.022 + n, p + side * 0.085 + d * 0.052 + n * 0.2, p + side * 0.085 - d * 0.05 + n * 0.2], HEXA, Color("#dfe5e8"))
+	# Schmaler Unterstand hinten.
+	var sw: float = [0.1, 0.115, 0.13][level - 1]
+	_shelter(b, Vector3(0.14, 0, -0.115), 0.0, sw, 0.07, 0.1 + 0.012 * level, color)
 	if level >= 2:
-		# Sägebock mit Stamm und Zugsäge.
-		var sb := Vector3(0.145, 0, -0.0)
-		for sz: float in [-0.035, 0.035]:
-			b.beam(sb + Vector3(-0.028, 0, sz), sb + Vector3(0.02, 0.062, sz), 0.011, WOOD)
-			b.beam(sb + Vector3(0.028, 0, sz), sb + Vector3(-0.02, 0.062, sz), 0.011, WOOD)
-		_log(b, sb + Vector3(0, 0.052, -0.075), sb + Vector3(0, 0.052, 0.07), 0.021)
-		var saw := Bau.new()
-		saw.box(Vector3(0.1, 0.03, 0.004), STEEL, Vector3(0, 0, 0))
-		saw.box(Vector3(0.012, 0.045, 0.012), WOOD_DARK, Vector3(-0.055, -0.006, 0))
-		saw.box(Vector3(0.012, 0.045, 0.012), WOOD_DARK, Vector3(0.055, -0.006, 0))
-		var sn := _part(root, saw, sb + Vector3(0, 0.062, 0.012))
-		root.bob(sn, Vector3(0.022, 0, 0), 3.2)
+		b.cyl(0.03, 0.026, 0.026, 7, BARK, Vector3(0.02, 0, 0.17), Vector3.ZERO, LOG_END)
 	if level >= 3:
-		# Dreibein mit hängendem Stamm neben dem Stapel.
-		var tc := Vector3(-0.1, 0, -0.075)
-		var top := tc + Vector3(0, 0.36, 0)
-		for foot: Vector3 in [Vector3(-0.065, 0, 0.05), Vector3(0.07, 0, 0.045), Vector3(0, 0, -0.07)]:
-			b.beam(tc + foot, top + Vector3(foot.x, 0, foot.z) * -0.08, 0.016, WOOD)
-		b.box(Vector3(0.034, 0.022, 0.034), WOOD_DARK, top - Vector3(0, 0.014, 0))
-		var hang := Bau.new()
-		hang.beam(Vector3.ZERO, Vector3(0, -0.12, 0), 0.006, WOOD_DARK)
-		hang.beam(Vector3(0, -0.12, 0), Vector3(-0.05, -0.16, 0), 0.005, WOOD_DARK)
-		hang.beam(Vector3(0, -0.12, 0), Vector3(0.05, -0.16, 0), 0.005, WOOD_DARK)
-		_log(hang, Vector3(-0.085, -0.185, 0), Vector3(0.085, -0.185, 0), 0.026)
-		var hn := _part(root, hang, top - Vector3(0, 0.02, -0.012))
-		root.sway(hn, Vector3(0, 0, 1), 0.07, 1.3)
+		b.cyl(0.026, 0.022, 0.022, 7, BARK, Vector3(0.2, 0, -0.02), Vector3.ZERO, LOG_END)
 
 
 static func _lehmgrube(root: Leben, b: Bau, level: int, color: Color) -> void:
@@ -861,55 +844,42 @@ static func werkstatt(raw: int, level: int, color: Color) -> Node3D:
 	return root
 
 
+## Sägewerk: übergroßes Wasserrad, zur Kamera geneigt, mit Wasser darunter; davor helle Bretterstapel.
 static func _saegewerk(root: Leben, b: Bau, level: int, color: Color) -> void:
-	_house(b, Vector3(-0.08, 0, -0.045), 0.0, 0.16, 0.13, 0.105, 0.075, WOOD.lightened(0.06), color, {"planks": true, "door": -0.03})
-	# Radkasten und Gerinne.
-	var wc := Vector3(0.125, 0.13, 0.04)
-	b.box(Vector3(0.07, 0.125, 0.06), WOOD, Vector3(0.055, 0, -0.03))
-	b.box(Vector3(0.29, 0.022, 0.08), STONE, Vector3(0.13, 0, 0.04))
-	b.box(Vector3(0.27, 0.006, 0.058), WATER, Vector3(0.13, 0.02, 0.04))
-	if level >= 2:
-		# Gerinne von hinten rechts: endet neben dem Rad und verdeckt es von oben nicht.
-		var ga := Vector3(0.27, 0.262, -0.15)
-		var gb := Vector3(0.262, 0.236, 0.02)
-		b.beam(ga, gb, 0.04, WOOD, 0.012)
-		b.beam(ga + Vector3(0, 0.008, 0), gb + Vector3(0, 0.008, -0.004), 0.026, WATER, 0.006)
-		b.beam(gb + Vector3(-0.004, 0.004, 0), gb + Vector3(-0.03, -0.1, 0.01), 0.018, WATER, 0.006)
-		for z: float in [-0.15, -0.07]:
-			b.beam(Vector3(0.27 - 0.022, 0, z), Vector3(0.27 - 0.012, 0.25, z), 0.011, WOOD_DARK)
-			b.beam(Vector3(0.27 + 0.022, 0, z), Vector3(0.27 + 0.012, 0.25, z), 0.011, WOOD_DARK)
+	_house(b, Vector3(-0.1, 0, -0.085), 0.0, 0.17, 0.12, 0.11, 0.07, WOOD.lightened(0.1), color, {"planks": true, "door": -0.03})
+	var r: float = [0.135, 0.155, 0.17][level - 1]
+	var wc := Vector3(0.105, r * 0.98, -0.03)
+	# Wasserlauf von hinten unter dem Rad nach vorn.
+	b.box(Vector3(0.15, 0.02, 0.34), STONE_PALE, Vector3(0.115, 0, 0.0))
+	b.box(Vector3(0.11, 0.008, 0.34), Color("#7fd0d6"), Vector3(0.115, 0.016, 0.001))
+	for i in 3:
+		b.blob(Vector3(0.026, 0.016, 0.02), Color("#f2fbfa"), Vector3(0.075 + 0.04 * i, 0.028, 0.1 + 0.012 * (i % 2)), 5 + i, 0.2, 6, 3)
 	var wh := Bau.new()
-	_wheel(wh, 0.125, 0.022, 4, 10, WOOD)  # schmal: aus Spielhöhe sieht man die Radscheibe, nicht die Schaufeln von oben
+	wh.hoop(r, r * 0.8, 0.034, 12, WOOD_DARK)
+	for i in 4:
+		var a := PI * float(i) / 4.0
+		var d := Vector3(cos(a), sin(a), 0)
+		wh.beam(-d * r * 0.9, d * r * 0.9, r * 0.12, WOOD_DARK.lightened(0.1), 0.02, Vector3(0, 0, 1))
+	for i in 12:
+		var a := TAU * (float(i) + 0.5) / 12
+		var d := Vector3(cos(a), sin(a), 0)
+		wh.beam(d * r * 0.86, d * r * 1.2, 0.055, SAW_PALE, 0.02, Vector3(0, 0, 1))
+	wh.cyl(r * 0.2, r * 0.2, 0.05, 8, SAW_PALE, Vector3(0, 0, -0.025), Vector3(PI * 0.5, 0, 0))
 	var wn := _part(root, wh, wc)
+	wn.rotation = Vector3(-0.62, 0.12, 0)
 	root.spin(wn, Vector3(0, 0, 1), -1.0)
-	# Sägetisch: Stamm, großes Sägeblatt, Bretter.
-	var tp := Vector3(-0.075, 0, 0.11)
-	b.box(Vector3(0.22, 0.012, 0.055), WOOD, tp + Vector3(0, 0.03, 0))
-	for sx: float in [-0.095, 0.095]:
-		b.box(Vector3(0.014, 0.03, 0.05), WOOD_DARK, tp + Vector3(sx, 0, 0))
-	# Helle Bretter auf dem Tisch, davor das Kennteil: großes, helles, gezacktes Sägeblatt, zur Kamera geneigt.
-	_stack(b, tp + Vector3(-0.055, 0.042, 0), 0.0, Vector3(0.1, 0.008, 0.022), 1, 2, 2, WOOD_PALE.lightened(0.12), 0.003)
-	_stack(b, tp + Vector3(0.075, 0.042, 0), 0.0, Vector3(0.075, 0.008, 0.022), 1, 3, 2, WOOD_PALE.lightened(0.12), 0.003)
-	var bc := tp + Vector3(0.0, 0.118, 0.05)
-	for sx: float in [-1.0, 1.0]:
-		b.beam(tp + Vector3(sx * 0.03, 0.04, 0.02), bc + Vector3(sx * 0.012, 0, -0.012), 0.012, WOOD_DARK)
-	var blade := Bau.new()
-	blade.star(0.098, 0.078, 14, 0.007, Color("#e6ebee"))
-	blade.cyl(0.03, 0.03, 0.01, 8, STEEL.darkened(0.25), Vector3(0, 0, -0.001), Vector3(PI * 0.5, 0, 0))
-	blade.cyl(0.012, 0.012, 0.016, 6, IRON, Vector3(0, 0, -0.004), Vector3(PI * 0.5, 0, 0))
-	var bn := _part(root, blade, bc)
-	bn.rotation = Vector3(-SAIL_TILT, 0.25, 0)
-	root.spin(bn, Vector3(0, 0, 1), -2.6)
-	if level >= 2:
-		_stack(b, Vector3(0.13, 0, 0.14), 0.2, Vector3(0.09, 0.008, 0.022), 1, 4, 2, WOOD_PALE.lightened(0.12), 0.003)
-	if level >= 3:
-		# Bretterturm zum Trocknen und Stammlager.
-		for i in 7:
-			b.push(Vector3(-0.2, 0.017 * i, 0.0), PI * 0.5 * (i % 2))
-			for sx: float in [-0.026, 0.026]:
-				b.box(Vector3(0.016, 0.014, 0.085), WOOD_PALE.darkened(0.04 * (i % 3)), Vector3(sx, 0, 0))
+	# Bretterstapel, kreuzweise, sehr hell.
+	# Ein Stapel, der mit der Stufe höher wird: nach vorn bleibt die Feldzahl frei.
+	var rows: Array = [[Vector3(-0.095, 0, 0.07), [4, 7, 10][level - 1]]]
+	for s in rows:
+		for k in s[1]:
+			# Lange Bretter in eine Richtung, dazwischen dunkle Lagerhölzer: liest sich als Holz, nicht als Quader.
+			b.push(s[0] + Vector3(0, 0.02 * k, 0), 0.2)
+			for x: float in [-0.055, 0.055]:
+				b.box(Vector3(0.014, 0.008, 0.1), WOOD_DARK, Vector3(x, 0, 0))
+			for i in 4:
+				b.box(Vector3(0.17 - 0.012 * ((i + k) % 3), 0.012, 0.022), PLANK.lightened(0.12) if (i + k) % 2 == 0 else PLANK, Vector3(0.004 * ((i + k) % 2), 0.008, (i - 1.5) * 0.026))
 			b.pop()
-		_stack(b, Vector3(0.14, 0, 0.2), -0.1, Vector3(0.11, 0.008, 0.022), 1, 5, 3, WOOD_PALE.lightened(0.12), 0.003)
 
 
 ## Flaschenofen: bauchiger Brennofen aus Ziegellagen mit Glut und Rauch; s = Größe.
@@ -1086,51 +1056,26 @@ static func _backhaus(root: Leben, b: Bau, level: int, color: Color) -> void:
 		_oven(root, b, Vector3(-0.105, 0, 0.095), 0.62)
 
 
-static func _steinmetz(root: Leben, b: Bau, level: int, color: Color) -> void:
-	_house(b, Vector3(-0.085, 0, -0.075), 0.0, 0.135, 0.105, 0.1, 0.06, STONE, color, {"door": 0.0, "base_col": STONE_DARK})
-	for sx: float in [-1.0, 1.0]:
-		for i in 3:
-			b.box(Vector3(0.024, 0.024, 0.024), STONE_PALE, Vector3(-0.085 + sx * 0.062, 0.018 + 0.033 * i, -0.075 + 0.047))
-	# Kranbock: zwei Böcke, Querbalken, Quader am Seil.
-	var gz := 0.04
-	var x0 := -0.02
-	var x1 := 0.13 if level == 1 else 0.17
-	var gh := 0.25 if level == 1 else 0.29
-	for x: float in [x0, x1]:
-		b.beam(Vector3(x, 0, gz - 0.075), Vector3(x, gh, gz - 0.006), 0.018, WOOD)
-		b.beam(Vector3(x, 0, gz + 0.075), Vector3(x, gh, gz + 0.006), 0.018, WOOD)
-		b.beam(Vector3(x, gh * 0.42, gz - 0.045), Vector3(x, gh * 0.42, gz + 0.045), 0.012, WOOD_DARK)
-		var inner := 0.055 if x == x0 else -0.055
-		b.beam(Vector3(x, gh * 0.72, gz), Vector3(x + inner, gh, gz), 0.012, WOOD_DARK)
-	b.box(Vector3(x1 - x0 + 0.06, 0.024, 0.026), WOOD_DARK, Vector3((x0 + x1) * 0.5, gh - 0.004, gz))
-	b.cyl(0.018, 0.018, 0.016, 6, IRON, Vector3((x0 + x1) * 0.5, gh - 0.03, gz - 0.008), Vector3(PI * 0.5, 0, 0))
-	var load := Bau.new()
-	load.beam(Vector3.ZERO, Vector3(0, -0.1, 0), 0.006, HOLE)
-	load.box(Vector3(0.078, 0.06, 0.06), STONE_PALE, Vector3(0, -0.16, 0))
-	load.box(Vector3(0.082, 0.008, 0.012), WOOD_DARK, Vector3(0, -0.1, 0))
-	load.box(Vector3(0.01, 0.064, 0.064), WOOD_DARK, Vector3(-0.026, -0.162, 0))
-	load.box(Vector3(0.01, 0.064, 0.064), WOOD_DARK, Vector3(0.026, -0.162, 0))
-	var ln := _part(root, load, Vector3((x0 + x1) * 0.5, gh - 0.03, gz))
-	root.sway(ln, Vector3(0, 0, 1), 0.09, 1.2)
-	# Quader in Stufen: je Stufe eine Lage mehr.
-	var qp := Vector3(0.095, 0, 0.135)
-	var bottom := 2 if level == 1 else 3
-	for i in bottom:
-		b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE if i != 1 else STONE_PALE.darkened(0.07), qp + Vector3(-0.058 + 0.058 * i, 0, 0))
-	if level >= 2:
-		for i in 2:
-			b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE.lightened(0.05), qp + Vector3(-0.03 + 0.058 * i, 0.037, 0.002))
-	for i in level:
-		b.cyl(0.024, 0.024, 0.026, 8, STONE_PALE, Vector3(-0.06, 0.027 * i, 0.135), Vector3.ZERO, STONE_PALE.lightened(0.08))
-	if level < 3:
-		b.blob(Vector3(0.045, 0.05, 0.04), STONE, Vector3(-0.13, 0, 0.09), 14, 0.2, 5, 3, true)
-	else:
-		# Fertiger Obelisk auf einem Sockel.
-		var op := Vector3(-0.145, 0, 0.085)
-		b.box(Vector3(0.07, 0.022, 0.07), STONE, op)
-		b.box(Vector3(0.046, 0.2, 0.046), STONE_PALE, op + Vector3(0, 0.022, 0), Vector3(0, 0.3, 0), Vector2(0.6, 0.6))
-		b.cyl(0.02, 0.001, 0.03, 4, STONE_PALE.lightened(0.08), op + Vector3(0, 0.222, 0), Vector3(0, 0.3 + PI * 0.25, 0))
-		b.box(Vector3(0.056, 0.036, 0.042), STONE_PALE.lightened(0.08), qp + Vector3(0.0, 0.074, 0.003))
+## Steinmetz: helle Quaderpyramide und Obelisk statt Balkengestell (das gehört zur Mine).
+static func _steinmetz(_root: Leben, b: Bau, level: int, color: Color) -> void:
+	var white := Color("#efe9da")
+	_house(b, Vector3(-0.1, 0, -0.085), 0.0, 0.15, 0.11, 0.1, 0.065, STONE, color, {"door": 0.0, "base_col": STONE_DARK})
+	var n: int = [2, 3, 3][level - 1]
+	var layers: int = [2, 2, 3][level - 1]
+	var s := 0.066
+	for k in layers:
+		for i in n - k:
+			for j in 2 - (k / 2):
+				var c := white if (i + j + k) % 2 == 0 else white.darkened(0.1)
+				b.box(Vector3(s, s * 0.8, s), c, Vector3(-0.07 + (i - (n - k - 1) * 0.5) * (s + 0.006), k * s * 0.82, 0.07 + j * (s + 0.006) + k * 0.02))
+	var op := Vector3(0.13, 0, 0.0)
+	var h: float = [0.2, 0.27, 0.34][level - 1]
+	b.box(Vector3(0.12, 0.03, 0.12), STONE, op)
+	b.box(Vector3(0.075, h, 0.075), white, op + Vector3(0, 0.03, 0), Vector3(0, 0.3, 0), Vector2(0.62, 0.62))
+	b.cyl(0.034, 0.001, 0.045, 4, SAFFRON, op + Vector3(0, 0.03 + h, 0), Vector3(0, 0.3 + PI * 0.25, 0))
+	# Schlägel auf dem vordersten Quader.
+	b.beam(Vector3(0.1, 0.012, 0.16), Vector3(0.19, 0.012, 0.13), 0.013, WOOD)
+	b.box(Vector3(0.036, 0.032, 0.056), IRON, Vector3(0.1, 0, 0.16), Vector3(0, 0.3, 0))
 
 
 # ---------------------------------------------------------------- Hafen, Handelsposten
