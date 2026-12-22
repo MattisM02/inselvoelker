@@ -197,6 +197,20 @@ static func explain_label(kind: String) -> String:
 	return "Stickdruck" if is_sideways(kind) else _start_button(kind)
 
 
+## Taste der Volkskarte: Tastatur K (V ist der Verlauf), Gamepads rechter Stickdruck, ein einzelner Joy-Con sein Stickdruck.
+static func volk_label(kind: String) -> String:
+	if kind == "keyboard":
+		return "K"
+	if is_sideways(kind):
+		return "Stickdruck"
+	match kind:
+		"playstation", "steamdeck":
+			return "R3"
+		"pro", "joycon_pair":
+			return "R-Stick"
+	return "RS"
+
+
 static func _start_button(kind: String) -> String:
 	match kind:
 		"keyboard":

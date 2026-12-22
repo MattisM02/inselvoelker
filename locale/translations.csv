@@ -1169,6 +1169,25 @@ verbessert,improves
 Stufe %d,Level %d
 %s wirft Karten ab …,%s {is|are} discarding …
 %s versetzt den Sturm,%s {moves|move} the storm
+R-Stick,R-Stick
+Volk,People
+Straße kostet,Road costs
+Siedlung kostet,Settlement costs
+Stadt kostet,City costs
+Karte kostet,Card costs
+Bankhandel,Bank trade
+Abwurfgrenze bei der 7,Discard limit on a 7
+Kostet,Costs
+Sturmfeld liefert je Gebäude,Storm tile still yields per building
+Hafen gilt schon mit Straße,Harbor counts with just a road
+Siedlung abseits der Küste,Settlement away from the coast
+Handelsposten bringt,Trading post yields
+Ausbauen kostet,Upgrading costs
+Sturm schadet nicht,Storm does no harm
+Betriebe je Feld,Producers per tile
+Hafen zum Start,Harbor at start
+Felder weit fahren,Tiles of sailing range
+Rohstoffe Laderaum,Resources of cargo
 Platz wechseln,Switch seat
 "Spieler 1: %s %s Modus, %s Tempo","Player 1: %s %s mode, %s speed"
 "Spieler 1: %s %s Brett, %s Tempo","Player 1: %s %s board, %s speed"
@@ -1189,4 +1208,7 @@ Aufgeben,Resign
 Wer gibt auf?,Who resigns?
 %s gibt auf?\n%s,%s {resigns|resign}?\n%s
 "Ja, aufgeben","Yes, resign"
+%s: Zieh eine Karte von %s.,%s: Draw a card from %s.
+Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
+Links/Rechts: Karte wählen · A: ziehen,Left/Right: choose a card · A: draw
 Sieg!,Victory!

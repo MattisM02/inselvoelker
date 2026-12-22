@@ -844,6 +844,17 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 		return
 	_hint_sig = sig
 	KeyHints.fill(_hint_row, kind, base, 26.0, UITheme.FS_SMALL + 1, true)
+	# Auf der Aktionsleiste (beide Spiele) steht dazu die Taste der Volkskarte (K / rechter Stickdruck).
+	if base.begins_with("Links/Rechts: ") and base.contains("A: ausführen"):  # i18n: aus
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(16, 0)
+		_hint_row.add_child(gap)
+		var key := ButtonGlyph.make(kind, &"volk", 26.0)
+		key.set_meta("cmd", &"volk")
+		_hint_row.add_child(key)
+		var l := KeyHints._label("Volk", UITheme.FS_SMALL + 1, false, true)
+		l.set_meta("cmd", &"volk")
+		_hint_row.add_child(l)
 
 
 ## Neue Protokollzeile. player: wessen Wappen davor steht (-1 = keins); turn: Zugnummer für den Verlauf.
