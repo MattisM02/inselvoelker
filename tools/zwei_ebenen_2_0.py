@@ -14,7 +14,7 @@ SAND, PARCH, INK, EDGE, WOOD = "#cdb994", "#f1e4c6", "#1b120b", "#8a6a3f", "#3b2
 PATH = "#b89868"
 T = {"wald": "#5b7446", "huegel": "#b0705a", "weide": "#a8c27e", "acker": "#dbbd72",
      "gebirge": "#9b9a95", "bern": "#e0a63a", "fest": "#f1e4c6"}
-V = {"berg": "#76132F", "wald": "#6C2A92", "liga": "#F6F1E3", "see": "#4A8CD2"}
+V = {"berg": "#76132F", "wald": "#6C2A92", "liga": "#E07A2E", "see": "#4A8CD2"}
 
 out = []
 add = out.append

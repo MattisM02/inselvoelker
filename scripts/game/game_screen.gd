@@ -821,8 +821,13 @@ func _kind_for(p := -1) -> String:
 ## Zu zweit an einem Gerät mitten im eigenen Zug: Mit offenen Rohstoffen und ohne Entwicklungskarten gibt es
 ## nichts, was der andere Mensch nicht sehen dürfte. Zugbeginn (Würfeln) behält das Abdeckbild als Übergabe.
 func _nothing_secret(p: int) -> bool:
-	return hud.open_res and _shared_device(p) and int(game.active) == p and game.phase == P.MAIN \
+	return hud.open_res and _shared_device(p) and int(game.active) == p and _mid_turn() \
 		and game.players[p].dev_cards.is_empty()
+
+
+## Mitten im Zug des aktiven Spielers (nach dem Würfeln): Hauptphase oder Sturm versetzen und ziehen nach einer 7.
+func _mid_turn() -> bool:
+	return game.phase in [P.MAIN, P.MOVE_STORM, P.STEAL]
 
 
 func _first_human() -> int:
@@ -1041,6 +1046,8 @@ func _advance() -> void:
 			var picker = _picker()
 			picker.title_icon = "sturm"
 			picker.setup_counts("Wirf %d Karten ab" % need, pl.res.duplicate(), need, false)
+			# Immer klar, wer gerade abwirft: Porträt des Volks und Name (K-08).
+			picker.set_chooser(pl.people_id, pl.color(), _name(p))
 			picker.confirmed.connect(func(counts): _do(_discard(p, counts)))
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
 			hud.cue(hud._prompt.text, p)
@@ -1525,6 +1532,11 @@ func _stage_prompt(info: Dictionary) -> String:
 	var who := _who(a)
 	if str(info.pace) == "end":
 		return "%s beendet den Zug." % who
+	# Abwerfen bei einer 7 im Zug eines anderen: Nicht „ist am Zug“, sonst wirkt es wie ein Zugwechsel (K-01).
+	if str(info.pace) == "discard":
+		return "%s wirft Karten ab\u00a0…" % who
+	if a != int(game.active):
+		return "%s ist am Zug\u00a0…" % _who(int(game.active))
 	return "%s ist am Zug\u00a0…" % who
 
 
@@ -1731,6 +1743,9 @@ func _cover(p: int) -> void:
 		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
 	elif game.phase == P.TRADE_PENDING:
 		title = "Angebot an %s" % _name(p)
+	elif game.phase in [P.MOVE_STORM, P.STEAL] and p == int(game.active):
+		# Nach dem Abwerfen zurück zum Werfer der 7: derselbe Zug, kein Zugwechsel (K-01).
+		title = "%s versetzt den Sturm" % _name(p)
 	hud.show_overlay(title, "", str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
 	# Vor dem Wurf steht „Seit deinem Zug“ gleich im Abdeckbild: eine Bestätigung statt zwei. Nur bei offenen
 	# Rohstoffen: Sonst sähen die anderen die eigene Hand, dann kommt die Tafel erst nach dem Bestätigen.
@@ -1962,7 +1977,7 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 	_trade.state["last"] = _trade_last.get(p, {})
 	var w = TradePanel.new()
 	w.kind = _kind_for(p)
-	w.setup(game.players[p].res.duplicate(), partners, _trade.state, {"bank": _bank_info(p), "waiting": waiting})
+	w.setup(game.players[p].res.duplicate(), partners, _trade.state, {"bank": _bank_info(p), "waiting": waiting, "multi": true})
 	_trade.state = w.state()
 	w.offered.connect(func(to: Array, give: Array, want: Array):
 		_trade.state = w.state()
@@ -1972,7 +1987,13 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		_trade_last[p] = w.state().last
 		_trade_open = false
 		_trade.state = {}
-		_do(game.bank_trade(give, get_res)))
+		# Mehrfachtausch (8:2 …): derselbe Tausch so oft wie gewählt; online geht jeder einzeln an den Host.
+		var r: Dictionary = {}
+		for i in w.shop_times():
+			r = game.bank_trade(give, get_res)
+			if not r.ok:
+				break
+		_do(r))
 	w.counter_taken.connect(func(to: int, give: Array, want: Array):
 		_trade.state = w.state()
 		_take_counter(to, give, want))
