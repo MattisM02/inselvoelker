@@ -396,7 +396,7 @@ func _show_source(t: Tile) -> void:
 			icon = SymbolIcon.make("schiff", SOURCE_PX)
 		"Markt":
 			icon = SymbolIcon.make("siedlung", SOURCE_PX)
-		"Volk":
+		"Volk":  # i18n: aus
 			icon = Medallion.make(str(_bank.get("people", "")), _bank.get("color", UITheme.BRASS), SOURCE_PX)
 	if icon != null:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
