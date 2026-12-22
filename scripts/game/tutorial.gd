@@ -20,6 +20,7 @@ const MenuList = preload("res://scripts/ui/menu_list.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
@@ -75,6 +76,8 @@ var _rolling: Callable
 var _roll_forced := 0
 var _throwing := false
 var _landed := false
+## Würfel in der Hand: A halten schüttelt, Loslassen wirft (wie im Spiel, scripts/game/dice_hand.gd).
+var _hand := DiceHand.new()
 ## 1 = Grundlagen, 2 = Erste Partie.
 var lesson := 1
 var _bot
@@ -125,6 +128,7 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 			_on_next.call())
 	_canvas.add_child(coach)
 	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
@@ -143,6 +147,8 @@ func _exit_tree() -> void:
 		Audio.quiet_accept = Callable()
 	if InputRouter.pressed.is_connected(_on_pressed):
 		InputRouter.pressed.disconnect(_on_pressed)
+	if InputRouter.released.is_connected(_on_released):
+		InputRouter.released.disconnect(_on_released)
 		InputRouter.pointer_moved.disconnect(_on_pointer)
 		InputRouter.wheel.disconnect(_on_wheel)
 		InputRouter.pointer_drag.disconnect(_on_drag)
@@ -737,7 +743,8 @@ func _show_dice_call() -> void:
 	hud.show_dice_call("Leertaste / Enter: Würfeln" if kind == "keyboard" else ControllerType.hint_text(kind, "A: Würfeln"), view.dice_call_pos, kind)
 
 
-func _throw_now() -> void:
+func _throw_now(force := 0.0) -> void:
+	_hand.drop()
 	if not _rolling.is_valid() or _throwing:
 		return
 	_throwing = true
@@ -745,8 +752,20 @@ func _throw_now() -> void:
 	_hint_base = ""
 	hud.set_hint("")
 	var dd: Array = game.draw_dice(_roll_forced)
-	view.throw_dice(dd[0], dd[1])
+	view.throw_dice(dd[0], dd[1], 1.0, force)
 	Audio.play_dice_shake()
+
+
+func _process(delta: float) -> void:
+	var f: float = _hand.tick(delta, _rolling.is_valid() and not _throwing and not is_paused())
+	if f >= 0.0:
+		_throw_now(f)
+
+
+func _on_released(dev: int, cmd: StringName) -> void:
+	var f: float = _hand.release(dev, cmd)
+	if f >= 0.0:
+		_throw_now(f)
 
 
 ## Wirft A gerade die Würfel? Dann kein Bestätigungston (siehe Audio.quiet_accept).
@@ -945,8 +964,10 @@ func _on_pressed(dev: int, cmd: StringName) -> void:
 		open_pause()
 		return
 	if _rolling.is_valid():
-		if cmd == &"accept":
-			_throw_now()
+		if cmd == &"accept" and not _throwing:
+			_hand.view = view
+			_hand.cfg = game.cfg.get("dice", {})
+			_hand.grab(dev)
 		return
 	if _board_kind != "":
 		if BoardNav.is_dir(cmd):

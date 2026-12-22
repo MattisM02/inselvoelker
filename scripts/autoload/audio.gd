@@ -124,7 +124,7 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 				if total[r] > 0 and (best < 0 or total[r] > total[best]):
 					best = r
 			return RES_SOUNDS[best] if best >= 0 else ""
-		"dev_bought":
+		"dev_bought", "ability_level":
 			return "dev_bought"
 		"dev_played":
 			return "card_draw"
@@ -539,6 +539,11 @@ func play_dice_hit(strength: float) -> void:
 ## Klappern in der Hand beim Auslösen des Wurfs (vor dem ersten Aufprall).
 func play_dice_shake() -> void:
 	play("dice_shake", -5.0, randf_range(0.96, 1.04))
+
+
+## Würfel in der Hand geschüttelt (Taste gehalten): leises Klappern, mit der Kraft (0..1) lauter und heller.
+func play_dice_rattle(power: float) -> void:
+	play("dice_shake", lerpf(-15.0, -9.0, power), randf_range(0.97, 1.05) + 0.1 * power)
 
 
 func _on_input(_device: int, cmd: StringName) -> void:
