@@ -44,6 +44,8 @@ const DROP_SETTLE := 0.2
 ## Ertrag und Handel: Flugzeit einer Karte und größter Versatz zwischen den Karten.
 const FLY_SECONDS := 0.46
 const FLY_STAGGER := 0.2
+## Ein erhaltener Rohstoff bleibt so lange an seiner Münze stehen, bevor die Zahl hochzählt (Mattis 22.12., A-19).
+const REST_SECONDS := 0.45
 ## Ertrag nach dem Würfeln: ein Flug vom Feld über das Gebäude bis zur Münze des Spielers (ein Bogen, kein Halt).
 const YIELD_FLY_SECONDS := 0.72
 ## Bogenhöhe eines Flugs (logische Bildpunkte, bei jeder Auflösung gleich): Anteil der Strecke, mit Grenzen.
@@ -528,6 +530,7 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.dur = FLY_SECONDS
 	f.arrive = Callable()
 	f.seq = false
+	f.rest = 0.0
 	f.hold_p = hold_p
 	f.hold_r = hold_r if hold_r >= 0 else r
 	f.hold_n = hold_n
@@ -724,6 +727,14 @@ func _update_flyers(delta: float) -> void:
 		f.node.scale = Vector2.ONE * lerpf(0.35, 1.2, pop) * lerpf(1.0, 0.66, shrink)
 		f.node.modulate.a = minf(1.0, k / 0.08)
 		f.node.rotation = sin(k * PI) * 0.2 * (1.0 if int(f.from.x) % 2 == 0 else -1.0)
+		# Angekommen: Ein offener Rohstoff ruht kurz an seiner Münze, erst danach zählt die Zahl hoch.
+		if k >= 1.0 and f.r >= 0 and (int(f.hold_p) >= 0 or bool(f.seq)) and f.rest < REST_SECONDS:
+			f.rest += delta * (seq_speed if bool(f.seq) else Tempo.rate())
+			var bob := sin(clampf(f.rest / REST_SECONDS, 0.0, 1.0) * PI)
+			f.node.position = to - CARD_SIZE * 0.5 + Vector2(0, -3.0 * bob)
+			f.node.scale = Vector2.ONE * 0.66 * (1.0 + 0.08 * bob)
+			f.node.rotation = 0.0
+			continue
 		if k >= 1.0:
 			f.active = false
 			f.node.visible = false

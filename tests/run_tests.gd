@@ -4043,7 +4043,7 @@ func test_yield_display() -> void:
 				early = early or int(shown_now[p][k]) > int(shown_before[p][k])
 		check(not early, "%s: keine Zahl steigt vor der Ankunft" % names[i])
 		var t := 0.0
-		while t < 1.5:
+		while t < 1.5 + Fx.REST_SECONDS:
 			_yield_frame(env, 1.0 / 60.0, names[i])
 			t += 1.0 / 60.0
 		eq(_shown(hud, g), _res_of(g), "%s: nach der Animation Anzeige == Spielstand" % names[i])
@@ -4100,7 +4100,7 @@ func test_yield_display() -> void:
 							bad += 1
 							print("SIM Tafel: Wurf %d Modus %d" % [rolls, mode])
 						seq2.skip()
-				for j in 60:
+				for j in 60 + ceili(Fx.REST_SECONDS / dt):
 					_yield_frame(env2, dt, "Simulation %d danach" % rolls)
 				if _shown(hud2, g2) != _res_of(g2) or fx2.active_count() > 0:
 					bad += 1
@@ -4219,8 +4219,9 @@ func test_fx() -> void:
 	check(not fx.yield_seq.busy, "Ertrag sofort: keine Sequenz")
 	eq(int(fx.started.get("production", 0)), 1, "Ertrag: Flug gestartet")
 	check(fx.active_count() >= 1, "Ertrag: Symbol unterwegs")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
+	# Dazu ruht jedes Symbol kurz an der Münze, bevor die Zahl hochzählt (A-19).
+	_fx_run(fx, Fx.MAX_SECONDS + Fx.REST_SECONDS)
+	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s und der Ruhe an der Münze angekommen")
 
 	# Würfel-Bühne: keine Summen-Tafel, Plakette sofort, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
@@ -4384,8 +4385,8 @@ func test_fx() -> void:
 	for f in fx._flyers:
 		flying += 1 if f.active else 0
 	eq(flying, Fx.FLYER_POOL, "Handel: Pool begrenzt die Karten")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Handel: nach 0,8 s fertig")
+	_fx_run(fx, Fx.MAX_SECONDS + Fx.REST_SECONDS)
+	eq(fx.active_count(), 0, "Handel: nach 0,8 s und der Ruhe an der Münze fertig")
 
 	# Sturm bei der 7 mit Abwurf-Hinweis (Bildfolge über dem Sturmfeld).
 	if int(g.storm_hex) < 0:
