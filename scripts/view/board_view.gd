@@ -1730,12 +1730,12 @@ const PROP_LAYOUT := {
 ## Osterei: genau ein Wald je Partie bekommt statt des Holzstapels den Bauwagen.
 ## Requisiten-Modelle sind in alten Einheiten normalisiert (Siedlung 0,27); Konzept-Einheiten sind 1,4–1,6-fach,
 ## dazu größer und zahlreicher, damit man die Landschaft auf einen Blick erkennt.
-## Gebirgs-Requisiten ohne Modell: im Code gebaute, geteilte Meshes (_code_prop).
+## Gebirgs-Requisiten und der Bauwagen ohne Modell: im Code gebaute, geteilte Meshes (_code_prop).
 const ROCK_PEAK := "rock_peak"  # Felsmassiv, Variante A
 const ROCK_PEAK_B := "rock_peak_b"  # Felsmassiv, Variante B (andere Grate)
 const ROCK_BOULDER := "rock_boulder"  # Geröllbrocken
 const ROCK_PINE := "rock_pine"  # dunkler Nadelbaum
-const CODE_PROPS := [ROCK_PEAK, ROCK_PEAK_B, ROCK_BOULDER, ROCK_PINE]
+const CODE_PROPS := [ROCK_PEAK, ROCK_PEAK_B, ROCK_BOULDER, ROCK_PINE, "deco_bauwagen"]
 const PROP_SCALE := 1.35  # luftig: Felder wirken größer, Bauplätze bleiben frei
 const EASTER_EGG := "deco_bauwagen"
 const EASTER_EGG_REPLACES := "prop_holzstapel"
@@ -1864,7 +1864,7 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 				p.visible = false  # unsichtbar: kommt nicht ins MultiMesh
 		# Rauch aus Brennofen und Bauwagen-Ofenrohr.
 		if model == "prop_brennofen" or model == EASTER_EGG:
-			_add_smoke(tile, p.position + Vector3(0, 0.3 if model == EASTER_EGG else 0.42, 0))
+			_add_smoke(tile, p.transform * BauwagenMesh.smoke_point() if model == EASTER_EGG else p.position + Vector3(0, 0.42, 0))
 
 
 ## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel,
@@ -2028,6 +2028,8 @@ func _code_prop(model: String) -> Node3D:
 		ROCK_PINE:
 			mi.mesh = _shared("rock_pine", _pine_mesh)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		EASTER_EGG:
+			mi.mesh = _shared(EASTER_EGG, BauwagenMesh.mesh)
 	mi.material_override = _toon_mat(null, 0.0)
 	root.add_child(mi)
 	return root
