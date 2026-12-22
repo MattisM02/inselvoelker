@@ -257,15 +257,22 @@
       "wood": 2,
       "wool": 1
     },
-    "ship": {
-      "planks": 3
-    },
     "post": {
       "wood": 1,
       "brick": 1
     },
     "workshop_more": {
       "wood": 1
+    },
+    "sealane": {
+      "planks": 2,
+      "wood": 1,
+      "brick": 1,
+      "grain": 1
+    },
+    "sealane_more": {
+      "cloth": 1,
+      "bread": 1
     }
   },
   "rules": {
@@ -274,13 +281,9 @@
     "workshop_out": 1,
     "fleiss_for_resource": 3,
     "stock_limit": 12,
-    "depot_limit": 6,
-    "cargo": 4,
     "range": 4,
     "storm_range": 0,
     "storm_home_rounds": 2,
-    "provision_bonus": 1,
-    "sail_yield": 1,
     "ashlar_builds": 1,
     "bank_rate": 4,
     "market_rate": 2,
@@ -319,10 +322,12 @@
       }
     },
     "seefahrerbund": {
-      "playstyle": "Hafen zum Start, Schiffe laden mehr, fahren weiter",
+      "playstyle": "Hafen zum Start, Seewege reichen weiter und kosten 1 Brett weniger",
       "start_harbor": true,
       "range": 6,
-      "cargo": 6
+      "sealane_discount": {
+        "planks": 1
+      }
     }
   },
   "monuments": {

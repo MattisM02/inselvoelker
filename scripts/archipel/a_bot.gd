@@ -24,8 +24,6 @@ const GROW_ROUNDS := 8.0
 const EXPAND_ROUNDS := 12.0
 ## Ab so vielen Stück wird ein Rohstoff auch dann verarbeitet, wenn der nächsten Stufe noch anderes fehlt.
 const SPARE_RAW := 8
-## Dauert das Monument noch länger als so viele Runden, geht Tuch zuerst in Segel.
-const SAIL_ROUNDS := 4.0
 
 var rng := RandomNumberGenerator.new()
 var _reach_cache := {}
@@ -66,14 +64,6 @@ func _main_step(g: AGame, p: int) -> String:
 		return "monument"
 	var stock: Array = g.players[p].stock
 	var info := _info(g, p)
-	# Proviant: Brot, das die nächste Stufe nicht braucht, gegen Rohstoffe; ab 2 lohnt sich auch, dafür zu backen.
-	var extra := 0
-	for moved in g.provision_gain(p).values():
-		extra += AGame.total(moved)
-	if extra >= 1 and stock[AGame.BREAD] > info.stage_need[3] and g.provision(p):
-		return "provision"
-	if extra >= 2 and not bool(g.players[p].get("provisioned", false)):
-		info.extra_wares[3] = 1
 	if _use_wares(g, p, info):
 		return "ware"
 	if g.builds_left > 0 or (stock[AGame.ASHLAR] > info.stage_need[4] and g.extra_build_block(p) == ""):
@@ -106,19 +96,6 @@ func _main_step(g: AGame, p: int) -> String:
 				for i in GOODS:
 					reserved[i] += cost[i]
 				blocked = true
-	# Freie Schiffe verstärken den vollsten Seeweg, wenn keine Überfahrt ansteht.
-	if g.players[p].ships_free > 0 and not info.wants_cross and not g.players[p].routes.is_empty():
-		var best := -1
-		var most := -1
-		var islands: Array = g.players[p].routes.keys()
-		islands.sort()
-		for island in islands:
-			var n := AGame.total(g.players[p].depots.get(island, AGame.empty()))
-			if n > most:
-				most = n
-				best = island
-		if g.assign_ship(p, best):
-			return "assign"
 	# Überschuss gegen den knappsten Rohstoff tauschen: was reichlich da ist und wenig gebraucht wird.
 	for r in RAW:
 		var rate := g.bank_rate(p, r)
@@ -134,19 +111,8 @@ func _main_step(g: AGame, p: int) -> String:
 	return "end"
 
 
-## Tuch als Segel setzen und vormerken, dass 1 Tuch und 1 Quader über das Monument hinaus nützlich sind.
+## Vormerken, dass 1 Quader über das Monument hinaus nützlich ist (eine Bauaktion mehr).
 func _use_wares(g: AGame, p: int, info: Dictionary) -> bool:
-	var stock: Array = g.players[p].stock
-	# Ein Segel bringt jeden Zug etwas: dafür geht auch Tuch der nächsten Stufe, solange das Monument noch dauert.
-	var spare_cloth: int = stock[AGame.CLOTH] - (0 if info.remaining > SAIL_ROUNDS else info.stage_need[2])
-	var islands: Array = g.players[p].routes.keys()
-	islands.sort()
-	for island in islands:
-		var why := g.sail_block(p, island)
-		if why == "" and spare_cloth >= 1 and g.set_sail(p, island):
-			return true
-		if why == "cloth" or why == "":
-			info.extra_wares[2] = 1
 	if g.extra_build_block(p) != "off":
 		info.extra_wares[4] = 1
 	return false
@@ -465,10 +431,10 @@ func _island_has(g: AGame, island: int, r: int, kind: String) -> bool:
 	return false
 
 
-## Wunsch: Überfahrt zu einer Insel mit Rohstoff r (oder der Art kind). Fehlen Hafen oder Schiff,
-## kommt stattdessen der Wunsch danach.
+## Wunsch: Seeweg zu einer Insel mit Rohstoff r (oder der Art kind). Fehlt der Hafen, kommt stattdessen
+## der Wunsch danach.
 func _wish_cross(g: AGame, p: int, info: Dictionary, r: int, kind: String, out: Array) -> void:
-	if _has_kind(out, "cross") or _has_kind(out, "harbor") or _has_kind(out, "ship"):
+	if _has_kind(out, "sealane") or _has_kind(out, "harbor"):
 		return
 	info.wants_cross = true
 	var pl: Dictionary = g.players[p]
@@ -493,12 +459,9 @@ func _wish_cross(g: AGame, p: int, info: Dictionary, r: int, kind: String, out: 
 				best_from = from_v
 				best_to = to_v
 	if best_to >= 0 and (best_score >= 100.0 or not _harbor_helps(g, p, r, kind, have)):
-		if pl.ships_free <= 0:
-			_add(g, p, info, out, "ship", g.cost_of("ship"), func(): return g.buy_ship(p))
-			return
 		var f := best_from
 		var t := best_to
-		_add(g, p, info, out, "cross", g.cost_of("village"), func(): return g.cross(p, f, t))
+		_add(g, p, info, out, "sealane", g.sealane_cost(p), func(): return g.build_sealane(p, f, t))
 		return
 	# Kein passendes Ziel in Reichweite: neuer Hafen an einer besseren Küste.
 	var hv := -1
@@ -523,12 +486,9 @@ func _wish_cross(g: AGame, p: int, info: Dictionary, r: int, kind: String, out: 
 		if score > 0.0:
 			targets[vi] = score
 	if not _wish_path(g, p, info, targets, out) and best_to >= 0:
-		if pl.ships_free <= 0:
-			_add(g, p, info, out, "ship", g.cost_of("ship"), func(): return g.buy_ship(p))
-			return
 		var f2 := best_from
 		var t2 := best_to
-		_add(g, p, info, out, "cross", g.cost_of("village"), func(): return g.cross(p, f2, t2))
+		_add(g, p, info, out, "sealane", g.sealane_cost(p), func(): return g.build_sealane(p, f2, t2))
 
 
 ## Wert einer Küsten-Ecke als Ziel: passt die Insel zum Wunsch, zählt sie ab 100.

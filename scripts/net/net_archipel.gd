@@ -92,7 +92,7 @@ static func limit_of(g: AGame, n: String) -> int:
 	if n == "hi" or n.contains("hex"):
 		return g.board.hexes.size()
 	if n == "s" or n.contains("slot"):
-		return int(g.rules.get("slots_per_hex", 7))
+		return AGame.SLOTS_PER_HEX
 	if n == "island" or n == "isl":
 		return g.board.islands.size()
 	if n in ["ware", "give", "get", "good", "raw", "res"]:
@@ -463,7 +463,7 @@ static func apply_state(g, packed: Dictionary) -> bool:
 	for hi in seen:
 		var e = seen[hi]
 		if not hi is int or hi < 0 or hi >= b.hexes.size() or not b.hexes[hi].land or not e is Array or e.size() != 2 \
-				or not e[0] is String or not e[1] is int or not (e[0] == "market" or Board.RES_TERRAIN.has(e[0])):
+				or not e[0] is String or not e[1] is int or not (e[0] == "market" or e[0] == Board.HOME_TERRAIN or Board.RES_TERRAIN.has(e[0])):
 			return false
 	for n in fields():
 		var cur = g.get(n)

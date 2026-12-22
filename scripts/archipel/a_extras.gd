@@ -21,6 +21,9 @@ const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 ## lässt den Zahlenchip vorn frei, auch wenn alle sieben Plätze bebaut sind.
 const SLOTS: Array[Vector2] = [Vector2(0.5, -0.36), Vector2(0.63, 0.1), Vector2(0.47, 0.5), Vector2(-0.47, 0.5),
 	Vector2(-0.63, 0.1), Vector2(-0.5, -0.36), Vector2(0.0, -0.32)]
+## Heimatfeld: die fünf Werkstätten (Platz = Ware) stehen im Kreis ums Monument, in fester Größe.
+const HOME_SLOTS: Array[Vector2] = [Vector2(0.54, -0.31), Vector2(0.54, 0.31), Vector2(0.0, 0.62), Vector2(-0.54, 0.31), Vector2(-0.54, -0.31)]
+const HOME_SIZE := 1.4
 ## Größe in den Kacheln der Leiste; auf dem Brett bestimmt _fit() die Größe (Vorschau: preview_size).
 const BUILDING_SCALE := 1.55
 ## Höchste Größe je Bauplatz: hinten und in der Mitte ist Luft, seitlich weniger, vorn neben dem Chip am wenigsten.
@@ -90,12 +93,15 @@ func _fit() -> void:
 			where.append(int(n.get_meta("slot")))
 			radii.append(float(n.get_meta("radius")))
 		var size := _sizes(where, radii)
+		if is_home_field(hi):
+			for i in size.size():
+				size[i] = HOME_SIZE / float(list[i].get_meta("size"))
 		var spots: Array = []
 		var sig := ""
 		for i in list.size():
 			var n: Node3D = list[i]
 			var goal: float = snappedf(size[i] * float(n.get_meta("size")), 0.01)
-			spots.append([SLOTS[int(n.get_meta("slot"))], float(n.get_meta("radius")) / float(n.get_meta("size")) * goal * 0.7])  # Bäume dürfen an den Hofecken stehen
+			spots.append([slot_offset(hi, int(n.get_meta("slot"))), float(n.get_meta("radius")) / float(n.get_meta("size")) * goal * 0.7])  # Bäume dürfen an den Hofecken stehen
 			sig += "%d:%.2f " % [n.get_meta("slot"), goal]
 			if is_equal_approx(float(n.get_meta("goal", -1.0)), goal):
 				continue
@@ -143,6 +149,8 @@ static func _sizes(where: Array[int], radii: Array[float]) -> Array[float]:
 
 ## Größe, die ein Gebäude (ghost) auf Bauplatz s von Feld hi bekäme: die Vorschau steht so groß wie später das Gebäude.
 func preview_size(hi: int, s: int, ghost: Node3D) -> float:
+	if is_home_field(hi):
+		return HOME_SIZE / float(ghost.get_meta("size", 1.0))
 	var where: Array[int] = [s]
 	var radii: Array[float] = [float(ghost.get_meta("radius", 0.18))]
 	for key in _nodes:
@@ -153,10 +161,19 @@ func preview_size(hi: int, s: int, ghost: Node3D) -> float:
 	return _sizes(where, radii)[0]
 
 
+func is_home_field(hi: int) -> bool:
+	return str(_game.board.hexes[hi].terrain) == "homefield"
+
+
+## Lage eines Platzes um die Feldmitte.
+func slot_offset(hi: int, s: int) -> Vector2:
+	return HOME_SLOTS[s] if is_home_field(hi) and s < HOME_SLOTS.size() else SLOTS[s]
+
+
 ## Mitte eines Bauplatzes in der Welt.
 func slot_pos(hi: int, s: int) -> Vector3:
 	var h: Dictionary = _game.board.hexes[hi]
-	var off: Vector2 = SLOTS[s]
+	var off: Vector2 = slot_offset(hi, s)
 	var y := BoardView.TILE_H + BoardView.relief(str(h.terrain) if not h.terrain in ["market", "homefield"] else "desert", off.x, off.y, int(h.number) > 0)
 	return Vector3(h.pos.x + off.x, y, h.pos.y + off.y)
 
@@ -280,8 +297,9 @@ func dust(hi: int, s: int) -> void:
 	p.restart()
 
 
-## Feld-Ansicht: zeigt die sieben Bauplätze eines Felds als Sockel (hi = -1 blendet sie aus).
-func show_pads(hi: int, player := -1) -> void:
+## Feld-Ansicht: zeigt die Plätze eines Felds als Sockel (hi = -1 blendet sie aus): auf dem Heimatfeld die fünf
+## Werkstatt-Plätze, auf einem Zahlenfeld die Mitte.
+func show_pads(hi: int, _player := -1) -> void:
 	if _pads != null:
 		_pads.queue_free()
 		_pads = null
@@ -293,7 +311,9 @@ func show_pads(hi: int, player := -1) -> void:
 	_pads = Node3D.new()
 	add_child(_pads)
 	for s in _game.slots[hi].size():
-		var free: bool = _game.slots[hi][s] == null and (player < 0 or _game.slot_allowed(player, hi, s))
+		if (s < HOME_SLOTS.size()) != is_home_field(hi) or (s != AGame.CENTER_SLOT and not is_home_field(hi)):
+			continue
+		var free: bool = _game.slots[hi][s] == null
 		var pad := Models.slot_pad(free)
 		pad.position = slot_pos(hi, s) - Vector3(0, 0.004, 0)
 		_pads.add_child(pad)

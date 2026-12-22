@@ -153,6 +153,8 @@ var _slot_ids: Array = []
 var _slot_i := 0
 var _slot_ghost := Callable()
 var _slot_allowed := Callable()
+## Text zum gewählten Platz (z. B. welche Werkstatt dort entsteht).
+var _slot_text := Callable()
 ## Feld-Ansicht: Kamera fährt auf ein Feld (-1 = Kartenansicht).
 var _field_hex := -1
 var _cam_p := Vector3.ZERO
@@ -1026,8 +1028,8 @@ func _restore_zoom() -> void:
 
 
 ## Feld-Ansicht: zeigt die Bauplätze von Feld hi; ids sind die wählbaren Plätze, ghost(slot) liefert die Vorschau.
-## allowed(slot) = false: ansehen ja (Erklärung, Abreißen), bestätigen nein.
-func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable, allowed := Callable()) -> void:
+## allowed(slot) = false: ansehen ja, bestätigen nein. text(slot) ersetzt den Hinweis je Auswahl.
+func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable, allowed := Callable(), text := Callable()) -> void:
 	if ids.is_empty():
 		on_back.call()
 		return
@@ -1037,6 +1039,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	_slot_i = 0
 	_slot_ghost = ghost
 	_slot_allowed = allowed
+	_slot_text = text
 	_pick_fn = on_pick
 	_pick_back = on_back
 	view.set_targets("", [], Color.WHITE)
@@ -1051,6 +1054,8 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 func _slot_update() -> void:
 	var id: int = _slot_ids[_slot_i]
 	extras.select_pad(_slot_hex, id, _slot_ghost.call(id) if _slot_ghost.is_valid() else null)
+	if _slot_text.is_valid():
+		hud.set_info(str(_slot_text.call(id)))
 
 
 func _slot_input(cmd: StringName) -> void:

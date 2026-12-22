@@ -228,7 +228,7 @@ func selection(dev: int) -> Dictionary:
 			var i: int = s._slot_ids[s._slot_i]
 			if g.slots[s._slot_hex][i] != null:
 				return _building(s._slot_hex, i)
-			var t := _plan(s._bar_last, g.board.hex_res(s._slot_hex)).merged({"at": s.extras.slot_pos(s._slot_hex, i)})
+			var t := _plan(s._bar_last, i if s.extras.is_home_field(s._slot_hex) else g.board.hex_res(s._slot_hex)).merged({"at": s.extras.slot_pos(s._slot_hex, i)})
 			t.key += "_s%d" % i
 			return t
 		"sea":
@@ -324,34 +324,36 @@ func info(t: Dictionary) -> Dictionary:
 	var out := {"title": tr(ABuild.TEXTS[t.id]), "text": "", "owner": p if built else -1, "level": level, "rows": []}
 	var rows: Array = out.rows
 	match str(t.id):
-		"prod", "work":
-			var prod: bool = t.id == "prod"
+		"prod":
+			# Ein erschlossenes Feld: Besitzer, Ertrag je Stufe, Kosten der nächsten Stufe.
 			if res >= 0:
-				out.title = tr(AGame.PROD_NAMES[res] if prod else AGame.WORKSHOP_NAMES[res])
-			if prod:
-				out.text = tr("Bringt Rohstoffe, wenn die Zahl seines Feldes fällt, auf Stufe III auch bei der Zahl daneben.") \
-					if int(g.rules.get("level3_neighbor_yield", 1)) > 0 else tr("Bringt Rohstoffe, wenn die Zahl seines Feldes fällt.")
-			else:
-				out.text = tr("Macht im eigenen Zug aus %d Rohstoffen seines Feldes %d Ware.") % [int(g.rules.get("workshop_in", 2)), int(g.rules.get("workshop_out", 1))]
-			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r if prod else AGame.RAW + r]), "field": prod})
-			rows.append({"kind": "levels", "cells": range(1, 4).map(func(l): return "+%d" % l if prod else "%d×" % g.workshop_capacity(l)), "level": level})
-			if not prod and res >= 0:
+				out.title = tr(AGame.PROD_NAMES[res])
+			out.text = tr("Dieses Feld gehört seinem Volk. Es bringt Rohstoffe, wenn seine Zahl fällt.")
+			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r]), "field": true})
+			rows.append({"kind": "levels", "cells": range(1, AGame.MAX_LEVEL + 1).map(func(l): return "+%d" % g.field_yield(p, t.hex, l)), "level": level})
+			if level < AGame.MAX_LEVEL:
+				rows.append(_cost_row(tr("Stufe %s") % ROMAN[level], g.upgrade_cost(p, t.hex, t.slot)))
+		"work":
+			if res >= 0:
+				out.title = tr(AGame.WORKSHOP_NAMES[res])
+			out.level = 0
+			out.text = tr("Steht auf dem Heimatfeld. Macht im eigenen Zug aus %d Rohstoffen %d Ware, so oft du willst.") % [int(g.rules.get("workshop_in", 2)), int(g.rules.get("workshop_out", 1))]
+			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, AGame.RAW + r]), "field": false})
+			if res >= 0:
 				rows.append_array(_uses(AGame.RAW + res))
 			if not built:
-				rows.append(_cost_row(tr("Bauen"), g.cost_of("prod" if prod else "workshop", p)))
-			elif level < 3:
-				rows.append(_cost_row(tr("Stufe %s") % ROMAN[level], g.upgrade_cost(p, t.hex, t.slot)))
-			if _mine(t):
-				rows.append({"kind": "demolish", "on": g.can_demolish(p, t.hex, t.slot)})
+				rows.append(_cost_row(tr("Bauen"), g.workshop_cost(p)))
 		"upgrade":
-			out.text = tr("Höhere Stufen bringen mehr Rohstoffe oder stellen öfter Waren her.")
+			out.text = tr("Höhere Stufen bringen mehr Rohstoffe, wenn die Zahl des Feldes fällt.")
+			var steps: Array = g.rules.get("level_yield", [1, 2, 4])
+			rows.append({"kind": "levels", "cells": range(1, AGame.MAX_LEVEL + 1).map(func(l): return "+%d" % (int(steps[l - 1]) + int(g.rules.get("yield_bonus", 0)))), "level": 0})
 			for l in [2, 3]:
 				rows.append(_cost_row(tr("Stufe %s") % ROMAN[l - 1], g.cost_of("upgrade%d" % l, p)))
 		"road":
 			out.text = tr("An deinen Wegen kannst du neue Dörfer bauen.")
 			rows.append(_cost_row(tr("Bauen"), g.cost_of("road", p)))
 		"village":
-			out.text = tr("Erlaubt Gebäude auf den Feldern ringsum.")
+			out.text = tr("Erschließt die freien Felder ringsum auf Stufe 1. Sie gehören dann dir.")
 			if built:
 				var near: Array = g.board.land_hexes_of_vertex(t.v).filter(func(hi): return g.visible.has(hi) and g.board.hex_res(hi) >= 0).map(func(hi): return g.board.hex_res(hi))
 				if not near.is_empty():

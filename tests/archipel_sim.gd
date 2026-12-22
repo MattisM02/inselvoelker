@@ -212,13 +212,12 @@ static func dead_end_risks(g: AGame, p: int) -> Dictionary:
 			for vi in g.board.hexes[hi].vertices:
 				if g.village_spot_free(vi):
 					make[r] = maxi(make[r], 2 if lands.has(int(g.board.hexes[hi].island)) else 1)
-	var ship: bool = g.players[p].ships_free > 0
-	if not ship:
-		ship = true
-		var cost := g.cost_of("ship")
-		for r in AGame.RAW:
-			if cost[AGame.RAW + r] > g.players[p].stock[AGame.RAW + r] and make[r] < 2:
-				ship = false
+	# Seeweg bezahlbar? Seine Waren müssen herstellbar sein, ohne erst über See zu müssen.
+	var ship := true
+	var cost := g.sealane_cost(p)
+	for r in AGame.RAW:
+		if cost[AGame.RAW + r] > g.players[p].stock[AGame.RAW + r] and make[r] < 2:
+			ship = false
 	var no_workshop := false
 	var stranded := false
 	for st in range(int(g.players[p].monument), g.monument_stages(p)):
