@@ -1254,6 +1254,10 @@ Der Gastgeber hat abgelehnt.,The host declined.
 Gerade fragen schon andere – gleich noch einmal versuchen.,Others are already asking – try again in a moment.
 Gast,Guest
 %s möchte mitspielen,%s would like to join
-"Nimm nur an, wen du kennst.",Only accept people you know.
+"Nimm nur an, wen du kennst.","Only accept people you know."
+Kopieren,Copy
+Kopiert ✓,Copied ✓
+Code kopieren,Copy code
+Strg+C,Ctrl+C
 "0, O, 1, I, L und U kommen im Code nicht vor.","0, O, 1, I, L and U are not used in codes."
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.

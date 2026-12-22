@@ -50,6 +50,8 @@ func _uses_cap() -> bool:
 
 
 func _label() -> String:
+	if cmd == &"copy":
+		return "Strg+C" if kind == "keyboard" else ControllerType.button_text(kind, &"lt")
 	if cmd == &"explain":
 		return ControllerType.explain_label(kind)
 	if cmd == &"volk":
