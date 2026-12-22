@@ -2156,7 +2156,13 @@ func _play_dev_flow(p: int) -> void:
 	var pl = game.players[p]
 	var v = DevCardsView.new()
 	v.kind = _kind_for(p)
-	v.setup(pl.dev_cards, game.turn_number, game.playable_dev_types(p), "diesen Zug schon eine Karte ausgespielt" if pl.dev_played_this_turn else "")
+	var playable: Array = game.playable_dev_types(p)
+	var blocked := {}
+	for t in playable:
+		var why: String = game.dev_block_reason(p, str(t))
+		if why != "":
+			blocked[t] = why
+	v.setup(pl.dev_cards, game.turn_number, playable, "diesen Zug schon eine Karte ausgespielt" if pl.dev_played_this_turn else "", blocked)
 	v.cancelled.connect(_advance)
 	v.confirmed.connect(_on_dev_chosen)
 	_set_widget(v)
@@ -3087,7 +3093,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			tally = {"head": "Ertrag: ", "gains": got}
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
-			text = ("Die Bank hat zu wenig %s." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
+			text = ("Die Bank hat nicht genug %s – es gibt nur den Rest." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
 		"undo":
 			text = "%s nimmt %s zurück." % [_name(d.player), {"road": "die Straße", "settlement": "die Siedlung", "city": "die Stadt", "bank_trade": "den Tausch mit der Bank"}.get(str(d.kind), "die letzte Aktion")]
 		"built":

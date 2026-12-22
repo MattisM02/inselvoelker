@@ -100,6 +100,7 @@ func _initialize() -> void:
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
+		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -6310,3 +6311,395 @@ func test_achievements() -> void:
 	eq(PS.of("waldlaeufer").games, 0, "Testhilfen: keine Statistik")
 	check(tr.unlocked_now.size() > 5 and tr2.tainted, "Beobachter merkt sich Freischaltungen und Testhilfen")
 	SteamLayer.reset()
+
+
+# --- Randfälle Rohstoffe und Bauen ------------------------------------------------
+
+const YieldFxScript = preload("res://scripts/view/yield_fx.gd")
+const TurnActionsScript = preload("res://scripts/game/turn_actions.gd")
+
+
+func _item(g, p: int, id: String) -> Dictionary:
+	for it in TurnActionsScript.items(g, p):
+		if it.id == id:
+			return it
+	return {}
+
+
+## Die 6 Kanten eines Felds als Ring: vertices[i] und vertices[i + 1] liegen an edges[i].
+func hex_ring(g, hi: int) -> Dictionary:
+	var vs: Array = g.board.hexes[hi].vertices
+	var order: Array = [vs[0]]
+	while order.size() < vs.size():
+		var last: int = order[-1]
+		for v in vs:
+			if not order.has(v) and g.board.edge_between(last, v) >= 0:
+				order.append(v)
+				break
+	var es: Array = []
+	for i in order.size():
+		es.append(g.board.edge_between(order[i], order[(i + 1) % order.size()]))
+	return {"vertices": order, "edges": es}
+
+
+## Eine Kante an Ecke v, die nicht in skip liegt und frei ist (für Abzweige und fremde Zufahrten).
+func free_edge_at(g, v: int, skip: Array) -> int:
+	for ei in g.board.vertices[v].edges:
+		if not skip.has(ei) and not g.roads.has(ei):
+			return ei
+	return -1
+
+
+## Vorrat: 19 je Rohstoff auf jedem Brett; reicht er nicht für alle, bekommt bei mehreren keiner etwas,
+## ein einzelner bekommt den Rest. Die Ertragstafel erklärt beides.
+func test_rand_shortage() -> void:
+	for preset in ["standard", "gross", "riesig"]:
+		var gp = Game.new()
+		gp.setup(Game.load_config("res://data/balance.json", preset), P4, 3)
+		eq(gp.bank, [19, 19, 19, 19, 19], "Vorrat 19 je Rohstoff (%s)" % preset)
+	var g = fresh(6)
+	var hi := producing_hex(g)
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var vs := clean_vertices(g, hi)
+	var a: int = vs[0]
+	var b := -1
+	for y in vs:
+		if y != a and not g.board.vertices[a].neighbors.has(y):
+			b = y
+	g.buildings[a] = {"player": 0, "city": false}
+	g.buildings[b] = {"player": 1, "city": true}
+	var events: Array = []
+	g.event.connect(func(kind, d): events.append([kind, d]))
+	# Bank hat 2, verlangt sind 1 + 2 = 3 von zwei Spielern: keiner bekommt etwas, die Bank behält ihre 2.
+	var take := Res.empty()
+	take[r] = g.bank[r] - 2
+	give(g, 2, take)
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[0].res[r] + g.players[1].res[r], 0, "zwei Empfänger, zu wenig: keiner bekommt")
+	eq(g.bank[r], 2, "Bank behält den Rest")
+	var produced: Array = events.filter(func(e): return e[0] == "produced")
+	var short: Array = events.filter(func(e): return e[0] == "shortage")
+	check(short.size() == 1 and not short[0][1].get("part", false), "Engpass gemeldet (keiner)")
+	if check(produced.size() == 1, "Ertrag gemeldet"):
+		var d: Dictionary = produced[0][1]
+		eq(int(d.lost[0][r]) + int(d.lost[1][r]), 3, "entgangene Karten stehen in lost")
+		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[r], "Tafel: niemand bekommt es")
+	# Genau so viel wie verlangt: alle bekommen alles.
+	g.bank[r] = 3
+	g.players[2].res[r] -= 1
+	events.clear()
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq([g.players[0].res[r], g.players[1].res[r], g.bank[r]], [1, 2, 0], "Bank reicht genau")
+	eq(events.filter(func(e): return e[0] == "shortage").size(), 0, "kein Engpass bei genau genug")
+	# Nur ein Empfänger (Stadt will 2), Bank hat 1: er bekommt den Rest, die Tafel sagt es.
+	g.buildings.erase(a)
+	g.players[1].res[r] -= 1
+	g.bank[r] += 1
+	events.clear()
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[1].res[r], 2, "einziger Empfänger bekommt den Rest (1)")
+	eq(g.bank[r], 0, "Bank leer")
+	short = events.filter(func(e): return e[0] == "shortage")
+	check(short.size() == 1 and short[0][1].get("part", false), "Engpass gemeldet (Rest)")
+	produced = events.filter(func(e): return e[0] == "produced")
+	if check(produced.size() == 1, "Ertrag gemeldet (Rest)"):
+		eq(YieldFxScript.shortage_note(produced[0][1].gains, produced[0][1].lost), "Die Bank hat nicht genug %s – es gibt nur den Rest." % Res.NAMES[r], "Tafel: nur der Rest")
+	# Bank leer, ein Empfänger: bekommt nichts, ohne Fehler.
+	events.clear()
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[1].res[r], 2, "leere Bank: nichts")
+	eq(g.bank[r], 0, "Bank bleibt 0, nie negativ")
+	eq(YieldFxScript.shortage_note([Res.empty()], [Res.empty()]), "", "kein Engpass: kein Hinweis")
+	check(conserved(g), "Erhaltung")
+	# Fund, Bankhandel und Tiefer Stollen fragen die Bank vorher.
+	var g2 = fresh(6)
+	g2.players[0].dev_cards.append({"type": "discovery", "turn": 0})
+	var all: Array = g2.bank.duplicate()
+	all[Res.ORE] -= 1
+	give(g2, 1, all)
+	eq(g2.dev_block_reason(0, "discovery"), "die Bank hat zu wenig Rohstoffe", "Fund: Bank fast leer")
+	no(g2.play_dev("discovery", {"res": [Res.ORE, Res.ORE]}), "Fund mit 2 Erz bei 1 Erz in der Bank")
+	eq(g2.players[0].dev_cards.size(), 1, "Karte bleibt")
+	give(g2, 0, arr(4, 0, 0, 0, 0))
+	g2.players[1].res[Res.WOOD] -= 4
+	g2.bank[Res.WOOD] += 4
+	no(g2.bank_trade(Res.WOOD, Res.BRICK), "Bankhandel um Lehm bei leerer Bank")
+	check(conserved(g2), "Erhaltung Fund/Bank")
+
+
+## Keine Figuren mehr: Knopf ausgegraut mit Grund, Bot versucht es nicht, Stadt gibt die Siedlung zurück.
+func test_rand_pieces_out() -> void:
+	var g = fresh(13)
+	g.undo_enabled = true
+	var path := find_path(g, 3)
+	var v0: int = path.vertices[0]
+	g.buildings[v0] = {"player": 0, "city": false}
+	g.players[0].settlements_left -= 1
+	give(g, 0, arr(5, 5, 5, 5, 6))
+	g.players[0].roads_left = 0
+	var it := _item(g, 0, "road")
+	check(not it.enabled and it.reason == "keine Straßen mehr übrig" and it.block == "alle gebaut", "Straße: ausgegraut mit Grund (%s)" % str(it.reason))
+	eq(g.dev_block_reason(0, "road_building"), "keine Straßen mehr übrig", "Wegebau: Grund ohne Straßen")
+	g.players[0].roads_left = 5
+	ok(g.build_road(path.edges[0]), "Straße")
+	ok(g.build_road(path.edges[1]), "Straße 2")
+	g.players[0].settlements_left = 0
+	it = _item(g, 0, "settlement")
+	check(not it.enabled and str(it.reason).begins_with("keine Siedlungen mehr übrig") and it.block == "alle gebaut", "Siedlung: ausgegraut mit Grund")
+	no(g.build_settlement(path.vertices[2]), "keine Siedlung übrig")
+	# Stadt gibt die Siedlung zurück in den Vorrat: danach geht wieder eine Siedlung.
+	var cities: int = g.players[0].cities_left
+	ok(g.build_city(v0), "Stadt aus Siedlung")
+	eq(g.players[0].settlements_left, 1, "Siedlung zurück im Vorrat")
+	eq(g.players[0].cities_left, cities - 1, "eine Stadt weniger übrig")
+	check(_item(g, 0, "settlement").enabled, "Siedlung wieder baubar")
+	ok(g.undo(), "Stadt zurücknehmen")
+	eq([g.players[0].settlements_left, g.players[0].cities_left], [0, cities], "Rücknahme stellt Vorrat wieder her")
+	g.players[0].cities_left = 0
+	it = _item(g, 0, "city")
+	check(not it.enabled and it.reason == "alle 4 Städte sind gebaut", "Stadt: ausgegraut mit Grund (%s)" % str(it.reason))
+	no(g.build_city(v0), "keine Stadt übrig")
+	var gr = Game.new()
+	gr.setup(Game.load_config("res://data/balance.json", "riesig"), P4, 3, 0)
+	gr.setup_step = gr.setup_order.size()
+	gr.phase = Game.Phase.MAIN
+	gr.players[0].cities_left = 0
+	eq(_item(gr, 0, "city").reason, "alle 8 Städte sind gebaut", "riesiges Brett: 8 Städte im Grund")
+	# Bots mit vollen Händen, aber ohne Figuren: bauen nichts, scheitern nie und beenden den Zug.
+	for level in ["", "easy", "medium", "hard"]:
+		var gb = fresh(31)
+		var pb := find_path(gb, 3)
+		gb.buildings[pb.vertices[0]] = {"player": 0, "city": true}
+		gb.roads[pb.edges[0]] = 0
+		give(gb, 0, arr(3, 3, 3, 3, 3))
+		gb.players[0].roads_left = 0
+		gb.players[0].settlements_left = 0
+		gb.players[0].cities_left = 0
+		gb.players[0].dev_cards.append({"type": "road_building", "turn": 0})
+		var bot = Bot.new(5, Bot.load_weights())
+		if level != "":
+			bot.levels = {0: level, 1: level, 2: level, 3: level}
+		var built := []
+		gb.event.connect(func(kind, d):
+			if kind == "built" and int(d.player) == 0:
+				built.append(d.kind))
+		var fails := 0
+		var steps := 0
+		while gb.active == 0 and gb.phase != Game.Phase.GAME_OVER and steps < 120:
+			steps += 1
+			if not bot.step(gb).ok:
+				fails += 1
+		check(gb.active != 0, "Bot %s ohne Figuren beendet den Zug (%d Schritte)" % [level, steps])
+		eq(built, [], "Bot %s baut ohne Figuren nichts" % level)
+		eq(fails, 0, "Bot %s ohne Figuren: keine abgelehnte Aktion" % level)
+		eq(gb.players[0].dev_cards.filter(func(c): return c.type == "road_building").size(), 1, "Bot %s spielt keinen Wegebau ohne Straßen" % level)
+
+
+## Eingebaut: kein legaler Platz. Knöpfe ausgegraut mit Grund, Wegebau endet von selbst, Bots kommen weiter.
+func test_rand_boxed_in() -> void:
+	var g = fresh(17)
+	var hi := producing_hex(g)
+	var v: int = g.board.hexes[hi].vertices[0]
+	g.buildings[v] = {"player": 0, "city": false}
+	for ei in g.board.vertices[v].edges:
+		g.roads[ei] = 1
+	give(g, 0, arr(4, 4, 4, 4, 0))
+	eq(g.valid_road_spots(0), [], "keine Straße möglich")
+	var it := _item(g, 0, "road")
+	check(not it.enabled and it.reason == "kein freier Platz" and it.block == "kein Platz", "Straße: kein Platz (%s)" % str(it.reason))
+	it = _item(g, 0, "settlement")
+	check(not it.enabled and it.block == "kein Platz", "Siedlung: kein Platz (%s)" % str(it.reason))
+	no(g.build_road(g.board.vertices[v].edges[0]), "besetzte Kante")
+	eq(g.dev_block_reason(0, "road_building"), "kein freier Platz für eine Straße", "Wegebau: Grund ohne Platz")
+	g.players[0].dev_cards.append({"type": "road_building", "turn": 0})
+	no(g.play_dev("road_building"), "Wegebau ohne Platz")
+	eq(g.players[0].dev_cards.size(), 1, "Karte bleibt")
+	# Kartenansicht: Wegebau ausgegraut, mit Grund.
+	var view = preload("res://scripts/ui/dev_cards_view.gd").new()
+	view.setup(g.players[0].dev_cards, g.turn_number, g.playable_dev_types(0), "", {"road_building": g.dev_block_reason(0, "road_building")})
+	check(not view.can_play(0) and view._reason(0) == "kein freier Platz für eine Straße", "Kartenansicht: Wegebau gesperrt mit Grund")
+	view.free()
+	ok(g.end_turn(), "Zug endet trotzdem")
+	# Nur noch genau eine Kante frei, dahinter eine fremde Siedlung: Wegebau baut eine und endet von selbst.
+	var g2 = fresh(17)
+	var path := find_path(g2, 2)
+	var a: int = path.vertices[0]
+	var mid: int = path.vertices[1]
+	g2.buildings[a] = {"player": 0, "city": false}
+	g2.buildings[path.vertices[2]] = {"player": 1, "city": false}
+	for ei in g2.board.vertices[a].edges:
+		if ei != path.edges[0]:
+			g2.roads[ei] = 1
+	for ei in g2.board.vertices[mid].edges:
+		if ei != path.edges[0] and ei != path.edges[1]:
+			g2.roads[ei] = 2
+	g2.roads[path.edges[1]] = 1
+	g2.players[0].dev_cards.append({"type": "road_building", "turn": 0})
+	eq(g2.valid_road_spots(0), [path.edges[0]], "genau eine Kante frei")
+	ok(g2.play_dev("road_building"), "Wegebau")
+	ok(g2.build_free_road(path.edges[0]), "einzige Gratis-Straße")
+	eq(g2.phase, Game.Phase.MAIN, "kein Platz mehr: Wegebau endet ohne Hänger")
+	eq(g2.free_roads, 0, "keine Gratis-Straße offen")
+	# Bots eingebaut, mit vollen Händen: kein Endlos-Versuch, keine abgelehnte Bauaktion, Zug endet.
+	for level in ["", "easy", "medium", "hard"]:
+		var gb = fresh(17)
+		gb.buildings[v] = {"player": 0, "city": false}
+		for ei in gb.board.vertices[v].edges:
+			gb.roads[ei] = 1
+		give(gb, 0, arr(4, 4, 4, 4, 0))
+		var bot = Bot.new(7, Bot.load_weights())
+		if level != "":
+			bot.levels = {0: level, 1: level, 2: level, 3: level}
+		var fails := 0
+		var steps := 0
+		while gb.active == 0 and gb.phase != Game.Phase.GAME_OVER and steps < 120:
+			steps += 1
+			var r: Dictionary = bot.step(gb)
+			if not r.ok:
+				fails += 1
+		check(gb.active != 0 and steps <= Bot.MAX_ACTIONS_PER_TURN + 20, "Bot %s eingebaut beendet den Zug (%d Schritte)" % [level, steps])
+		eq(fails, 0, "Bot %s eingebaut: keine abgelehnte Aktion" % level)
+
+
+## Längster Handelsweg: Ringe, Abzweige, Unterbrechung durch fremde Siedlungen, Gleichstände, Rücknahme.
+func test_rand_longest_road() -> void:
+	var g = fresh(23)
+	var land: Array = g.board.land_hexes()
+	var hi: int = land[land.size() / 2]
+	var ring := hex_ring(g, hi)
+	for ei in ring.edges:
+		g.roads[ei] = 0
+	eq(g.road_length(0), 6, "Ring aus 6 Straßen zählt 6")
+	g._update_longest_road()
+	eq(g.longest_road_holder, 0, "Ring bringt den Titel")
+	# Schwanz aus 2 Straßen an Ecke J: um den Ring und hinaus = 8.
+	var j: int = ring.vertices[0]
+	var tail_avoid := {}
+	for x in ring.vertices:
+		if x != j:
+			tail_avoid[x] = true
+	var tail := _path_dfs(g, [j], [], 2, tail_avoid)
+	if not check(not tail.is_empty(), "Schwanz am Ring"):
+		return
+	for ei in tail.edges:
+		g.roads[ei] = 0
+	eq(g.road_length(0), 8, "Ring mit Schwanz: 6 + 2")
+	# Eigene Siedlung im Weg unterbricht nicht.
+	g.buildings[ring.vertices[3]] = {"player": 0, "city": false}
+	eq(g.road_length(0), 8, "eigene Siedlung unterbricht nicht")
+	g.buildings.erase(ring.vertices[3])
+	# Fremde Siedlung an Ringecke k (über eine fremde Zufahrt gebaut): max(6, 2 + längerer Bogen).
+	for k in [1, 3]:
+		var gk = fresh(23)
+		gk.undo_enabled = true
+		for ei in ring.edges + tail.edges:
+			gk.roads[ei] = 0
+		gk._update_longest_road()
+		var x: int = ring.vertices[k]
+		var spur := free_edge_at(gk, x, ring.edges)
+		if not check(spur >= 0, "Zufahrt an Ringecke %d" % k):
+			continue
+		gk.roads[spur] = 1
+		gk.active = 1
+		give(gk, 1, arr(1, 1, 1, 1, 0))
+		ok(gk.build_settlement(x), "fremde Siedlung in den Ring (Ecke %d)" % k)
+		eq(gk.road_length(0), maxi(6, 2 + maxi(k, 6 - k)), "Ring an Ecke %d unterbrochen" % k)
+		eq(gk.longest_road_holder, 0, "bleibt über 5: Halter behält")
+		ok(gk.undo(), "Siedlung zurücknehmen")
+		eq(gk.road_length(0), 8, "Rücknahme: Weg wieder ganz")
+	# Abzweig: Weg aus 5 mit Abzweig an der mittleren Ecke; kurzer Abzweig zählt nicht, langer schon.
+	var gb = fresh(29)
+	var p5 := find_path(gb, 5)
+	for ei in p5.edges:
+		gb.roads[ei] = 0
+	var c: int = p5.vertices[2]
+	var spur_avoid := {}
+	for x in p5.vertices:
+		if x != c:
+			spur_avoid[x] = true
+	var s1 := _path_dfs(gb, [c], [], 1, spur_avoid)
+	var s4 := _path_dfs(gb, [c], [], 4, spur_avoid)
+	if check(not s1.is_empty() and not s4.is_empty(), "Abzweige gefunden"):
+		gb.roads[s1.edges[0]] = 0
+		eq(gb.road_length(0), 5, "kurzer Abzweig: Länge bleibt 5")
+		gb.roads.erase(s1.edges[0])
+		for ei in s4.edges:
+			gb.roads[ei] = 0
+		eq(gb.road_length(0), 7, "langer Abzweig: 4 + 3")
+	# Gleichstände nach Unterbrechung: Halter 0 (7) wird geteilt, danach hat er case[0]; 1 und 2 haben feste Längen.
+	# 0 hat 4: 1 und 2 gleich (5/5) -> keiner; 1 länger (5/4) -> 1. 0 hat 5 = 1 -> 0 behält; 1 hat 6 -> 1.
+	for case in [[4, 5, 5, -1], [4, 5, 4, 1], [5, 5, 4, 0], [5, 6, 4, 1]]:
+		# Brett suchen, auf dem die Wege passen und die Teilungsecke eine freie dritte Kante hat (Küstenecken haben
+		# nur zwei) und 0 danach genau case[0] lässt.
+		var gt = null
+		var p7 := {}
+		var at := -1
+		var acc := -1
+		for sd in range(41, 90):
+			gt = fresh(sd)
+			gt.undo_enabled = true
+			var avoid := {}
+			# Weg aus 7, dessen Teilungsecke nicht an der Küste liegt (je Startecke der erste gefundene Weg).
+			p7 = {}
+			for start in gt.board.vertices.size():
+				var cand := _path_dfs(gt, [start], [], 7, {})
+				if cand.is_empty():
+					continue
+				for i in range(1, 7):
+					if maxi(i, 7 - i) == int(case[0]) and gt.board.vertices[cand.vertices[i]].edges.size() == 3:
+						p7 = cand
+				if not p7.is_empty():
+					break
+			if p7.is_empty():
+				continue
+			block_around(gt, avoid, p7.vertices)
+			var q1 := find_path(gt, int(case[1]), avoid)
+			if q1.is_empty():
+				continue
+			block_around(gt, avoid, q1.vertices)
+			var q2 := find_path(gt, int(case[2]), avoid)
+			if q2.is_empty():
+				continue
+			for i in range(1, 7):
+				var e3 := free_edge_at(gt, p7.vertices[i], p7.edges)
+				if maxi(i, 7 - i) == int(case[0]) and e3 >= 0:
+					at = p7.vertices[i]
+					acc = e3
+					break
+			if at < 0:
+				continue
+			for ei in p7.edges:
+				gt.roads[ei] = 0
+			for ei in q1.edges:
+				gt.roads[ei] = 1
+			for ei in q2.edges:
+				gt.roads[ei] = 2
+			break
+		if not check(at >= 0, "Brett für Gleichstand %s" % str(case)):
+			continue
+		gt._update_longest_road()
+		eq(gt.longest_road_holder, 0, "vorher: 0 hält mit 7 %s" % str(case))
+		gt.roads[acc] = 3
+		gt.active = 3
+		var seen: Array = []
+		gt.event.connect(func(kind, d):
+			if kind == "longest_road":
+				seen.append(int(d.player)))
+		give(gt, 3, arr(1, 1, 1, 1, 0))
+		ok(gt.build_settlement(at), "fremde Siedlung teilt den Weg %s" % str(case))
+		eq(gt.road_length(0), int(case[0]), "geteilte Länge %s" % str(case))
+		eq(gt.longest_road_holder, int(case[3]), "Halter nach Teilung %s" % str(case))
+		eq(seen, [] if int(case[3]) == 0 else [int(case[3])], "Meldung nur bei Wechsel %s" % str(case))
+		eq(gt.public_vp(0), 2 if int(case[3]) == 0 else 0, "Punkte von 0 %s" % str(case))
+		if int(case[3]) == 0:
+			ok(gt.undo(), "Teilung ohne Titelwechsel zurücknehmen %s" % str(case))
+			eq(gt.road_length(0), 7, "Rücknahme: Weg wieder ganz %s" % str(case))
+		else:
+			# Ein Titelwechsel ist öffentlich und gilt wie Würfeln als aufgedeckt: nicht mehr rücknehmbar.
+			check(not gt.can_undo(), "Titelwechsel ist nicht rücknehmbar %s" % str(case))
+		check(conserved(gt), "Erhaltung %s" % str(case))
