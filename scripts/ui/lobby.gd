@@ -90,7 +90,7 @@ var _board_idx := 0
 var speed := "normal"
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
-## Je Eintrag aus BOARD_SIZES: {fields, harbors} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
+## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
 var _board_info: Array = []
 ## Restzeit bis zum Start (< 0 = Balken läuft nicht).
 var countdown := -1.0
@@ -880,7 +880,8 @@ func _load_peoples() -> void:
 		if HexBoard.validate_config(bcfg) != "":
 			_board_info.append({})
 		else:
-			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg)})
+			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
+				"win_points": int(bcfg.get("win_points", data.get("win_points", 10)))})
 	_apply_defaults()
 
 
@@ -1763,7 +1764,7 @@ func _footer_kind() -> String:
 	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
 
 
-## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen".
+## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen · Ziel: 10 Punkte".
 func _board_text() -> String:
 	if archipel:
 		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
@@ -1772,7 +1773,7 @@ func _board_text() -> String:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
-		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
+		detail = "%d Felder · %d Häfen · Ziel: %d Punkte" % [info.fields, info.harbors, info.win_points]
 	var who := "Spieler 1: %s %s Brett, %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 

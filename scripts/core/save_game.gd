@@ -14,19 +14,21 @@ const Res = preload("res://scripts/core/res.gd")
 ## einen Stand der neuen Version unter tests/spielstaende/ einfrieren (test_save_versions prüft alle).
 ##   1: 0.9 (16.12.2026), anfangs ohne player_name · 2: player_name immer vorhanden
 ##   3: ability_bought (Stufen der Volksfähigkeit, 22.12.2026)
-const VERSION := 3
+##   4: win_points (Siegziel je Brettgröße, 22.12.2026; ältere Stände spielen auf 10)
+const VERSION := 4
 
 ## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players); dieselben Listen
 ## nutzt Rückgängig (game.gd).
 const GAME_FIELDS: Array[String] = Game.STATE_FIELDS
 const PLAYER_FIELDS: Array[String] = Game.PLAYER_STATE_FIELDS
 ## Umwandlung je Version: Schritt N macht aus Version N die Version N + 1 (ändert das Wörterbuch).
-static var _STEPS := {1: _from_1, 2: _from_2}
+static var _STEPS := {1: _from_1, 2: _from_2, 3: _from_3}
 
 
 ## Zustand der Partie als Wörterbuch (nur Grundtypen).
 static func to_dict(g) -> Dictionary:
-	var d := {"version": VERSION, "rng_seed": g.rng.seed, "rng_state": g.rng.state}
+	var d := {"version": VERSION, "rng_seed": g.rng.seed, "rng_state": g.rng.state,
+		"win_points": int(g.cfg.get("win_points", 10))}
 	for f in GAME_FIELDS:
 		d[f] = _copy(g.get(f))
 	var pl: Array = []
@@ -79,6 +81,12 @@ static func _from_2(d: Dictionary) -> void:
 			pd["ability_bought"] = 0
 
 
+## Vor Version 4 galt auf jedem Brett das Ziel 10.
+static func _from_3(d: Dictionary) -> void:
+	if not d.has("win_points"):
+		d["win_points"] = 10
+
+
 ## Baut eine Partie aus einem Zustand (auch aus älteren Versionen). cfg = balance.json (mit aufgelöstem
 ## Brett). Liefert {game, err}.
 static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
@@ -86,7 +94,7 @@ static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
 	if d.is_empty():
 		return {"game": null, "err": "Unbekannte Version des Spielstands."}
 	var g = Game.new()
-	g.cfg = cfg
+	g.cfg = with_win_points(cfg, d)
 	var err := _restore_board(g.board, d.get("board", {}))
 	if err != "":
 		return {"game": null, "err": err}
@@ -119,6 +127,16 @@ static func from_dict(d: Dictionary, cfg: Dictionary) -> Dictionary:
 	if g.active < 0 or g.active >= g.players.size():
 		return {"game": null, "err": "Spielstand fehlerhaft (am Zug)."}
 	return {"game": g, "err": ""}
+
+
+## cfg mit dem Siegziel des Zustands d (Spielstand oder Online-Zustand), sonst cfg unverändert.
+static func with_win_points(cfg: Dictionary, d: Dictionary) -> Dictionary:
+	var wp = d.get("win_points")
+	if not (wp is int or wp is float) or int(wp) < 3 or int(wp) > 99 or int(wp) == int(cfg.get("win_points", 10)):
+		return cfg
+	var out := cfg.duplicate()
+	out["win_points"] = int(wp)
+	return out
 
 
 ## Brett aus gesicherten Feldern: Koordinaten wie HexBoard.generate, Ecken/Kanten neu, Häfen gesetzt.

@@ -10,9 +10,9 @@
     "min_resource_pip_share": 0.6,
     "harbor_ratio": { "coast_edges": 30, "generic": 4, "per_resource": 1 },
     "presets": {
-      "standard": { "radius": 2 },
-      "gross": { "radius": 3 },
-      "riesig": { "radius": 4 }
+      "standard": { "radius": 2, "win_points": 10 },
+      "gross": { "radius": 3, "win_points": 15 },
+      "riesig": { "radius": 4, "win_points": 20, "pieces": { "road": 25, "settlement": 9, "city": 8 } }
     }
   },
   "costs": {
