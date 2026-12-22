@@ -50,6 +50,13 @@ func _uses_cap() -> bool:
 
 
 func _label() -> String:
+	# Nur Tastatur-Hinweise (z. B. Code-Eingabe): feste Tasten statt Befehlen.
+	if cmd == &"backspace":
+		return ControllerType.keycode_label(KEY_BACKSPACE)
+	if cmd == &"paste":
+		return "Strg+V"
+	if cmd == &"enter":
+		return ControllerType.keycode_label(KEY_ENTER)
 	if cmd == &"copy":
 		return "Strg+C" if kind == "keyboard" else ControllerType.button_text(kind, &"lt")
 	if cmd == &"explain":

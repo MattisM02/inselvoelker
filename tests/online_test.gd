@@ -79,6 +79,14 @@ func _key(ch: String) -> void:
 	menu()._widget._input(ev)
 
 
+func _hint_cmds(m) -> Array:
+	return m._hints.get_children().filter(func(c): return not c.is_queued_for_deletion() and c.get("cmd") != null).map(func(c): return c.cmd)
+
+
+func _hint_texts(m) -> Array:
+	return m._hints.get_children().filter(func(c): return not c.is_queued_for_deletion() and c is Label).map(func(c): return c.text)
+
+
 func press(cmd: StringName, device := KEYBOARD) -> void:
 	router.pressed.emit(device, cmd)
 
@@ -100,6 +108,16 @@ func test_menu() -> void:
 	press(&"accept")
 	eq(m.page, "join", "„Online beitreten“ öffnet die Code-Eingabe")
 	var e: CodeEntry = m._widget
+	# Tastenhinweise: echte Tastatur zeigt Rücktaste/Strg+V/Enter/Esc, der Controller X/Y/Start.
+	eq(_hint_cmds(m), [&"backspace", &"paste", &"enter", &"back"], "Tastatur-Hinweise bei der Code-Eingabe")
+	eq(_hint_texts(m), ["Löschen", "Einfügen", "Verbinden", "Zurück"], "Tastatur-Hinweise: Texte")
+	press(&"left", 0)
+	press(&"right", 0)
+	eq(_hint_cmds(m), [&"accept", &"x", &"y", &"start", &"back"], "Controller-Hinweise bei der Code-Eingabe")
+	eq(e.text, "", "Steuerkreuz tippt nichts")
+	press(&"left")
+	press(&"right")
+	eq(_hint_cmds(m), [&"backspace", &"paste", &"enter", &"back"], "zurück zur Tastatur: Tastatur-Hinweise")
 	# Controller: Taste wählen und drücken.
 	press(&"accept")
 	eq(e.text, "2", "A tippt die gewählte Taste")
