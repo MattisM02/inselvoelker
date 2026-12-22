@@ -36,6 +36,7 @@ func _ready() -> void:
 		await test_offer()
 		await test_camera()
 		await test_cursor_in_view()
+		await test_reaktiv()
 	TestSaves.clear(saves)
 	print("MOUSE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
@@ -521,6 +522,17 @@ func test_board() -> void:
 	await frames(3)
 	click(Vector2(5, 5))
 	eq(gs.mode, "throwing", "Klick irgendwo würfelt")
+	# Klick während des Würfelflugs wird nicht verworfen: Er beschleunigt die folgende Ertragsanzeige.
+	click(Vector2(5, 5))
+	check(gs._hurry_buffered, "Klick im Würfelflug ist gepuffert")
+	for i in 600:
+		if gs.mode != "throwing":
+			break
+		await get_tree().process_frame
+	check(gs.mode != "throwing", "Würfel gelandet")
+	if gs.mode == "yielding":
+		check(gs.fx.yield_seq.speed >= 4.0 or gs.fx.yield_seq.table_open(), "gepufferter Klick beschleunigt die Ertragsanzeige")
+	check(not gs._hurry_buffered, "Puffer nach der Landung verbraucht")
 	remove_child(gs)
 	gs.free()
 
@@ -953,3 +965,102 @@ func test_camera() -> void:
 	eq(view.zoom(), 1.0, "Pos1: Gesamtansicht")
 	remove_child(gs)
 	gs.free()
+
+
+func key_ev(code: Key, down: bool, echo := false) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = down
+	ev.echo = echo
+	router._input(ev)
+
+
+## Reaktionsgefühl: eigene Tastenwiederholung, Hover-Nachführung unter ruhendem Zeiger, Klick-Impuls,
+## Druck-Rückmeldung im selben Bild, Holzknopf-Schrift bleibt bei schnellen Klicks an ihrem Platz.
+func test_reaktiv() -> void:
+	var downs := []
+	var on_p := func(d, c):
+		if d == router.KEYBOARD and c == &"down":
+			downs.append(c)
+	router.pressed.connect(on_p)
+	key_ev(KEY_DOWN, true)
+	eq(downs.size(), 1, "Pfeil runter: erster Schritt sofort")
+	key_ev(KEY_DOWN, true, true)
+	eq(downs.size(), 1, "Wiederholung des Betriebssystems wird ignoriert")
+	router._process(router.REPEAT_DELAY - 0.02)
+	eq(downs.size(), 1, "vor der Verzögerung keine Wiederholung")
+	router._process(0.03)
+	eq(downs.size(), 2, "nach ~0,3 s die erste Wiederholung")
+	for i in 12:
+		router._process(router.REPEAT_INTERVAL)
+	eq(downs.size(), 14, "danach ~12 Schritte je Sekunde")
+	router._process(2.0)
+	eq(downs.size(), 15, "nach einem Ruckler nur ein Schritt, kein Nachholen")
+	key_ev(KEY_DOWN, false)
+	router._process(1.0)
+	eq(downs.size(), 15, "Loslassen beendet die Wiederholung")
+	router.pressed.disconnect(on_p)
+	check(abs(router.REPEAT_DELAY - 0.3) < 0.001 and abs(1.0 / router.REPEAT_INTERVAL - 12.0) < 0.3, "Wiederholung 0,3 s, dann ~12/s")
+
+	# Hover-Nachführung: Zeiger ruht, darunter ändert sich etwas -> ohne Bewegung neu markiert.
+	var moved := []
+	var on_m := func(pos): moved.append(pos)
+	router.pointer_moved.connect(on_m)
+	var was: bool = router.pointer_refresh
+	router.pointer_refresh = true
+	move(Vector2(321, 123))
+	moved.clear()
+	router._process(router.POINTER_REFRESH + 0.01)
+	eq(moved, [Vector2(321, 123)], "ruhender Zeiger: Markierung wird nachgeführt")
+	moved.clear()
+	key_ev(KEY_DOWN, true)
+	key_ev(KEY_DOWN, false)
+	router._process(1.0)
+	eq(moved.size(), 0, "nach einer Taste führt die Maus nichts mehr nach (Tastatur behält ihre Auswahl)")
+	router.pointer_refresh = was
+	router.pointer_moved.disconnect(on_m)
+
+	# Klick-Impuls: nur, wenn der Klick etwas trifft.
+	var claim := func(_pos): router.claim_pointer(&"x")
+	router.pointer_moved.connect(claim)
+	click(Vector2(40, 40))
+	check(router.click_pulse != null and router.click_pulse.ring_count() >= 1, "Klick auf Ziel: Ring am Zeiger")
+	router.pointer_moved.disconnect(claim)
+	await get_tree().create_timer(0.4).timeout
+	eq(router.click_pulse.ring_count(), 0, "Ring verblasst nach kurzer Zeit")
+
+	# Druck-Rückmeldung einer Listenzeile im selben Bild, Lage unverändert.
+	var MenuList = load("res://scripts/ui/menu_list.gd")
+	var m = MenuList.new()
+	add_child(m)
+	m.setup("Test", [{"id": "a", "text": "A"}, {"id": "b", "text": "B"}])
+	await frames(2)
+	var row: Control = m._list.get_child(0)
+	var r0 := row.get_global_rect()
+	m.handle(&"accept")
+	check(row.modulate.r < 0.95, "A/Klick: Zeile im selben Bild gedrückt")
+	m.handle(&"accept")
+	await get_tree().create_timer(0.3).timeout
+	check(row.modulate.is_equal_approx(Color.WHITE), "nach dem Druck wieder hell (auch nach zwei schnellen Drücken)")
+	eq(row.get_global_rect(), r0, "Druck verschiebt die Zeile nicht")
+	m.queue_free()
+
+	# Holzknopf: schnelle Klicks lassen die Schrift nicht wandern.
+	var WoodButton = load("res://scripts/ui/wood_button.gd")
+	var box := VBoxContainer.new()
+	add_child(box)
+	var wb = WoodButton.new()
+	box.add_child(wb)
+	wb.setup("x", "Spielen")
+	await frames(2)
+	var y0: float = wb._label.position.y
+	for i in 5:
+		wb.press()
+		await get_tree().process_frame
+	check(wb.modulate.r < 0.95, "Holzknopf: Druck sofort sichtbar")
+	await get_tree().create_timer(0.4).timeout
+	check(is_equal_approx(wb._label.position.y, y0), "Holzknopf: Schrift nach schnellen Klicks wieder an ihrem Platz")
+	check(wb.modulate.is_equal_approx(Color.WHITE), "Holzknopf: wieder hell")
+	box.queue_free()
+	await frames(1)
