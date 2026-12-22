@@ -10,6 +10,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const Medallion = preload("res://scripts/ui/medallion.gd")
 
 ## Rohstoffkarte im Dialog (Pixel bei 720 Zeilen).
 const CARD := Vector2(52, 70)
@@ -34,6 +35,8 @@ var _status_keys: HBoxContainer
 var _status_sig := ""
 var _need: Label
 var _icon
+var _medal
+var _who: Label
 ## Symbol vor der Überschrift (z. B. "sturm" beim Abwerfen, "pfeil" beim Geben); leer = keins.
 var title_icon := "":
 	set(v):
@@ -54,12 +57,31 @@ func _init() -> void:
 	_icon = SymbolIcon.make("", 30)
 	_icon.visible = false
 	head.add_child(_icon)
+	# Wer diese Auswahl trifft (z. B. wer bei einer 7 abwirft): Porträt des Volks und Name (K-08).
+	_medal = Medallion.new()
+	_medal.custom_minimum_size = Vector2(52, 52)
+	_medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_medal.visible = false
+	head.add_child(_medal)
+	var title_col := VBoxContainer.new()
+	title_col.add_theme_constant_override("separation", 0)
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(title_col)
+	_who = Label.new()
+	_who.add_theme_font_override("font", UITheme.font_bold())
+	_who.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_who.add_theme_color_override("font_outline_color", UITheme.INK)
+	_who.add_theme_constant_override("outline_size", 4)
+	_who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_who.visible = false
+	title_col.add_child(_who)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
 	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD - 2)
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(_title)
+	title_col.add_child(_title)
 	# Gewählte Menge (z. B. „3 / 7“) als Plakette rechts neben der Überschrift.
 	var need_box := PanelContainer.new()
 	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 12))
@@ -87,6 +109,21 @@ func _init() -> void:
 	_status_keys.alignment = BoxContainer.ALIGNMENT_CENTER
 	_status_keys.add_theme_constant_override("separation", 6)
 	box.add_child(_status_keys)
+
+
+## Wer wählt: Porträt-Medaillon des Volks und Name in Volksfarbe über der Überschrift (statt des Symbols).
+func set_chooser(people_id: String, color: Color, name_text: String) -> void:
+	_medal.people_id = people_id
+	_medal.color = color
+	_medal.visible = true
+	_icon.visible = false
+	_who.text = name_text
+	_who.add_theme_color_override("font_color", color.lightened(0.25))
+	_who.visible = true
+
+
+func chooser_text() -> String:
+	return _who.text if _who.visible else ""
 
 
 ## enabled/info: je 5 Einträge. info ist ein kurzer Text unter dem Rohstoff (z. B. "4:1").
