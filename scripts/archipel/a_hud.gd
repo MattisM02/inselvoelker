@@ -111,10 +111,17 @@ class GoodFloat extends Control:
 	var good := 0
 	var amount := 1
 	var color := Color.WHITE
+	## Vom Sturm verhindert: blass und durchgestrichen wie Verfallenes auf dem Ertragsschild.
+	var blocked := false
 
 	func _draw() -> void:
 		draw_circle(Vector2(17, 17), 19, Color(UITheme.WOOD_DARK, 0.85))
 		draw_arc(Vector2(17, 17), 19, 0, TAU, 28, color, 3.0, true)
+		if blocked:
+			hud.draw_good(self, Rect2(5, 5, 24, 24), good, true)
+			draw_line(Vector2(6, 28), Vector2(28, 6), Color.WHITE, 6.0, true)
+			draw_line(Vector2(6, 28), Vector2(28, 6), Color("#b03a2a"), 3.5, true)
+			return
 		hud.draw_good(self, Rect2(5, 5, 24, 24), good)
 		draw_string(UITheme.font_bold(), Vector2(40, 25), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.PARCHMENT)
 		draw_string(UITheme.font_bold(), Vector2(39, 24), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.WOOD_DARK.lerp(UITheme.PARCHMENT, 0.92))
@@ -203,13 +210,17 @@ func panel_center(p: int) -> Vector2:
 
 ## Schild „+N Gut“ neben der Tafel von Spieler p, ruhig und voll lesbar für `read` Sekunden.
 ## lost = verfallen, durchgestrichen. Mit island und at steht das Schild statt an der Tafel am Hafen dieser Insel (at = Bildpunkt).
-func show_gain(p: int, amounts: Array, lost: Array, read: float, island := -1, at := Callable()) -> void:
+## extra = {kurzer Name: [10]}: Zugang, der nicht vom Würfelfeld kommt (Fleiß, Posten), je in eigener Zeile.
+func show_gain(p: int, amounts: Array, lost: Array, read: float, island := -1, at := Callable(), extra := {}) -> void:
 	var seat := p if island < 0 else 100 * (p + 1) + island
 	var s = gains.open(seat, colors[p], range(AGame.GOODS).map(good_icon), base.gain_anchor(p))
 	s.follow = at
 	for i in amounts.size():
 		s.set_count(i, int(amounts[i]))
 		s.set_lost(i, int(lost[i]))
+	for section in extra:
+		for i in amounts.size():
+			s.set_section(str(section), i, int(extra[section][i]))
 	gains.rest(s, read)
 	s.keep_up()
 
@@ -221,10 +232,13 @@ func tick_gains(delta: float, fade: float) -> void:
 	gains.tick(delta, fade, reduced)
 
 
-## Kleine Marke „+n Gut“ an einer Bildstelle, die zur Spielertafel fliegt und verblasst.
-func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void:
+## Kleine Marke „+n Gut“ an einer Bildstelle, die zur Spielertafel fliegt und verblasst. to: anderes Ziel (Hafen),
+## INF = Ziel nicht im Bild (dann verblasst sie an Ort und Stelle), (-1, -1) = Spielertafel.
+## blocked: vom Sturm verhindert, durchgestrichen und ohne Flug.
+func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0, to := Vector2(-1, -1), blocked := false) -> void:
 	var f := GoodFloat.new()
 	f.hud = self
+	f.blocked = blocked
 	f.good = good
 	f.amount = amount
 	f.color = colors[player]
@@ -238,7 +252,11 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	tw.tween_interval(delay)
 	tw.tween_property(f, "modulate:a", 1.0, 0.12)
 	tw.tween_property(f, "position", f.position + Vector2(0, -26), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(f, "position", base.good_anchor(player, good) - Vector2(17, 17), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if blocked:
+		tw.tween_interval(0.7)
+		to = Vector2.INF
+	var goal: Vector2 = base.good_anchor(player, good) if to == Vector2(-1, -1) else to if to.is_finite() else f.position + Vector2(17, -9)
+	tw.tween_property(f, "position", goal - Vector2(17, 17), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(f, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(f.queue_free)
 
