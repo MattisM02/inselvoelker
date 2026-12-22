@@ -13,6 +13,7 @@ var failed := 0
 func _ready() -> void:
 	var saves := TestSaves.isolate("join_test_saves")
 	test_lobby_join_flow()
+	test_lobby_goal()
 	TestSaves.clear(saves)
 	print("JOIN_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
@@ -144,3 +145,48 @@ func test_lobby_join_flow() -> void:
 	remove_child(lobby)
 	lobby.free()
 	check(audio.auto_ui, "auto_ui nach der Lobby wieder an")
+
+
+## Siegpunkt-Ziel: Vorgabe je Brett, Platz 1 stellt es (LT/RT, 5–25), Brettwechsel setzt zurück, Start gibt es mit.
+func test_lobby_goal() -> void:
+	var router = get_tree().root.get_node_or_null("InputRouter")
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	var started := []
+	lobby.start_requested.connect(func(seats, opts): started.append(opts))
+	eq(lobby.win_points, 10, "Ziel: Vorgabe Normal")
+	router.pressed.emit(0, &"accept")
+	router.pressed.emit(1, &"accept")
+	router.pressed.emit(1, &"rt")
+	eq(lobby.win_points, 10, "Platz 2 stellt das Ziel nicht")
+	var arrow_x: float = lobby._goal_r.position.x
+	router.pressed.emit(0, &"rt")
+	eq(lobby.win_points, 11, "RT: Ziel + 1 (Platz 1, auch vor Bereit)")
+	router.pressed.emit(0, &"accept")
+	check(lobby._seats[0].locked, "Platz 1 bereit")
+	for k in 16:
+		router.pressed.emit(0, &"rt")
+	eq(lobby.win_points, 6, "RT über 25 läuft auf 5 um")
+	router.pressed.emit(0, &"lt")
+	router.pressed.emit(0, &"lt")
+	eq(lobby.win_points, 25, "LT unter 5 läuft auf 25 um")
+	eq(lobby._goal_label.text, "Ziel: 25 Punkte", "Anzeige")
+	eq(lobby._goal_r.position.x, arrow_x, "Pfeil bleibt an seinem Platz")
+	eq(lobby.net_state().get("win"), 25, "Gäste bekommen das Ziel")
+	router.pressed.emit(0, &"right")
+	eq(lobby.get_options().board, "gross", "Brett: Groß")
+	eq(lobby.win_points, 15, "Brettwechsel: Vorgabe Groß")
+	var guest = LobbyScript.new()
+	add_child(guest)
+	guest.net_role = "guest"
+	guest.net_apply(lobby.net_state())
+	eq(guest.win_points, 15, "Gast übernimmt das Ziel")
+	guest.net_apply({"seats": [], "win": 99})
+	eq(guest.win_points, 15, "ungültiges Ziel bleibt aus")
+	router.pressed.emit(0, &"lt")
+	router.pressed.emit(1, &"accept")
+	router.pressed.emit(0, &"start")
+	if eq(started.size(), 1, "Start"):
+		eq(int(started[0].get("win_points", 0)), 14, "Start gibt das Ziel mit")
+	guest.queue_free()
+	lobby.queue_free()

@@ -232,6 +232,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		push_error("Partie nicht gestartet: Konfiguration fehlerhaft")
 		finished.emit.call_deferred()
 		return
+	# Siegpunkt-Ziel aus der Lobby (sonst die Vorgabe der Brettgröße).
+	cfg = SaveGame.with_win_points(cfg, opts)
 	game = Game.new()
 	game.event.connect(_on_event)
 	Audio.attach(game)

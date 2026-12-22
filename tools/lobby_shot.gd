@@ -2,7 +2,7 @@ extends Node
 ## Aufnahme der Lobby (mit Fenster) zum Prüfen der Fußzeile.
 ## Aufruf: godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/lobby_shot.tscn -- --out=<datei.png>
 ##   [--menu] (Hauptmenü statt Lobby) [--release] (Menü wie im exportierten Spiel) [--lang=en] [--bot] (zusätzlich einen Computer holen, Einstellung offen)
-##   [--board=<0|1|2>] (Brettgröße: Normal, Groß, Sehr groß)
+##   [--board=<0|1|2>] (Brettgröße: Normal, Groß, Sehr groß) [--rt=<n>] (Siegpunkt-Ziel n-mal erhöhen)
 
 var _out := "user://lobby.png"
 var _lang := ""
@@ -43,6 +43,12 @@ func _ready() -> void:
 		if a.begins_with("--board="):
 			lobby._board_idx = int(a.get_slice("=", 1))
 			lobby._refresh()
+			await _frames(10)
+		elif a.begins_with("--rt="):
+			# Siegpunkt-Ziel n-mal erhöhen (RT, Platz 1).
+			for k in int(a.get_slice("=", 1)):
+				InputRouter.pressed.emit(InputRouter.KEYBOARD, &"rt")
+				InputRouter.released.emit(InputRouter.KEYBOARD, &"rt")
 			await _frames(10)
 	var root: Control = lobby.get_child(0).get_child(0)
 	print("LOBBY Mindesthöhe gesamt %d, Kopf %d, Karten %d, Leiste %d" % [root.get_combined_minimum_size().y, root.get_child(0).get_combined_minimum_size().y, root.get_child(1).get_combined_minimum_size().y, root.get_child(2).get_combined_minimum_size().y])

@@ -88,6 +88,11 @@ var defaults: Dictionary = {}
 var _board_idx := 0
 ## Spielgeschwindigkeit (Settings.BOT_SPEEDS).
 var speed := "normal"
+## Siegpunkt-Ziel der klassischen Partie (Platz 1 stellt es, WIN_MIN–WIN_MAX); Brettwechsel setzt es auf die
+## Vorgabe der Brettgröße zurück (balance.json, "win_points" im Preset).
+var win_points := 10
+const WIN_MIN := 5
+const WIN_MAX := 25
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
@@ -118,6 +123,11 @@ var title_label: Label
 var copy_banner: Control
 var _board_label: Label
 var _option_label: Label
+## Ziel neben dem Tempo: Pfeile um „Ziel: N Punkte“ (feste Breiten, Mausklick auf die Pfeile).
+var _goal_box: HBoxContainer
+var _goal_label: Label
+var _goal_l: Label
+var _goal_r: Label
 var _hint_label: Label
 var _bar: ProgressBar
 var _bar_label: Label
@@ -262,7 +272,7 @@ func net_state() -> Dictionary:
 		var bot: bool = st.get("bot", false)
 		seats.append({"i": int(st.idx), "l": bool(st.locked), "b": bot, "lv": str(st.get("level", "")),
 			"n": seat_name(i), "g": -1 if bot else (NET_DEVICE - int(st.device) if _is_net(int(st.device)) else 0)})
-	return {"seats": seats, "board": _board_idx, "speed": speed, "cancel": auto_cancelled, "mode": "archipel" if archipel else ""}
+	return {"seats": seats, "board": _board_idx, "speed": speed, "win": win_points, "cancel": auto_cancelled, "mode": "archipel" if archipel else ""}
 
 
 ## Gast: Stand der Lobby vom Host übernehmen. Ungültiges wird ausgelassen.
@@ -294,6 +304,8 @@ func net_apply(d: Dictionary) -> void:
 	archipel = str(d.get("mode", "")) == "archipel"
 	if Settings.speed_index(str(d.get("speed", speed))) >= 0:
 		speed = str(d.get("speed", speed))
+	if d.get("win") is int and int(d.win) >= WIN_MIN and int(d.win) <= WIN_MAX:
+		win_points = int(d.win)
 	auto_cancelled = bool(d.get("cancel", false))
 	if _seats.size() > was:
 		Audio.play("join", -6.0)
@@ -343,6 +355,8 @@ func get_options() -> Dictionary:
 	var out := {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0], "speed": speed}
 	if archipel:
 		out["mode"] = "archipel"
+	else:
+		out["win_points"] = win_points
 	return out
 
 
@@ -367,6 +381,17 @@ func _next_share() -> int:
 			devices[s.device] = true
 	var k := devices.size()
 	return int(_shares[k]) if k < _shares.size() else 1
+
+
+## Siegpunkt-Ziel um step ändern (WIN_MIN bis WIN_MAX, umlaufend).
+func cycle_win_points(step: int) -> void:
+	win_points = WIN_MIN + posmod(win_points - WIN_MIN + step, WIN_MAX - WIN_MIN + 1)
+
+
+## Vorgabe der gewählten Brettgröße (balance.json), in den Grenzen der Lobby.
+func _board_win_points() -> int:
+	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
+	return clampi(int(info.get("win_points", 10)), WIN_MIN, WIN_MAX)
 
 
 ## Spielgeschwindigkeit wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
@@ -896,6 +921,7 @@ func _apply_defaults() -> void:
 	for i in BOARD_SIZES.size():
 		if BOARD_SIZES[i][0] == want and _board_valid(i):
 			_board_idx = i
+	win_points = _board_win_points()
 
 
 # --- Eingabe -----------------------------------------------------------------
@@ -985,6 +1011,14 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				Audio.play("ui_move", -6.0)
 			else:
 				return
+		&"lt", &"rt":
+			# Platz 1 stellt das Siegpunkt-Ziel ein, auch vor dem Bereit (LT weniger, RT mehr; LT kopiert
+			# online den Code).
+			if _goal_device(device):
+				cycle_win_points(1 if cmd == &"rt" else -1)
+				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
+			else:
+				return
 		&"lb":
 			remove_bot()
 		&"rb":
@@ -1045,6 +1079,13 @@ func handle_pointer(pos: Vector2) -> void:
 		return
 	if Pointer.over(c.info_btn, pos):
 		InputRouter.claim_pointer(&"info")
+		return
+	# Pfeile neben „Ziel: N Punkte“ (nur Platz 1 an der Tastatur).
+	if _goal_device(KEYBOARD) and Pointer.over(_goal_l, pos):
+		InputRouter.claim_pointer(&"lt")
+		return
+	if _goal_device(KEYBOARD) and Pointer.over(_goal_r, pos):
+		InputRouter.claim_pointer(&"rt")
 		return
 	if not _seats[seat].locked:
 		if Pointer.over(c.arrow_l, pos):
@@ -1242,6 +1283,8 @@ func _cycle_board(step: int) -> void:
 		if _board_valid(idx):
 			_board_idx = idx
 			break
+	# Neue Brettgröße: Ziel wieder auf ihre Vorgabe.
+	win_points = _board_win_points()
 	if mode_choice:
 		net_changed.emit()
 
@@ -1379,6 +1422,16 @@ func _people_color(idx: int) -> Color:
 	return Color.from_string(str(_people(idx).get("color", "#ffffff")), Color.WHITE)
 
 
+## Breite des längsten Texts in der Schrift von l (für feste Spaltenbreiten).
+func _widest(l: Label, texts: Array) -> float:
+	var font: Font = l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var w := 0.0
+	for t in texts:
+		w = maxf(w, font.get_string_size(str(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	return w
+
+
 func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -1424,16 +1477,35 @@ func _build_ui() -> void:
 
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 18)
-	line.custom_minimum_size.y = 68  # feste Höhe: Startbalken/Hinweise ändern die Kartenhöhe darüber nicht
+	line.custom_minimum_size.y = 74  # feste Höhe: Startbalken/Hinweise ändern die Kartenhöhe darüber nicht
 	info_box.add_child(line)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(left)
 	_board_label = _label("", 20, UITheme.PARCHMENT)
+	# Feste Höhe: Mit Pfeilzeichen (bereit) wäre die Zeile höher, die Zielpfeile darunter wanderten.
+	_board_label.custom_minimum_size.y = 38
 	left.add_child(_board_label)
+	var opt_row := HBoxContainer.new()
+	opt_row.add_theme_constant_override("separation", 0)
+	left.add_child(opt_row)
 	_option_label = _label("", 20, UITheme.PARCHMENT_DIM)
-	left.add_child(_option_label)
+	_option_label.clip_text = true
+	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
+		func(e): return tr("Spielgeschwindigkeit: %s") % Settings.speed_name(e[0]))) + 28.0
+	opt_row.add_child(_option_label)
+	# Ziel: Pfeile um „Ziel: N Punkte“ – feste Breiten, damit die Pfeile nie wandern.
+	_goal_box = HBoxContainer.new()
+	_goal_box.add_theme_constant_override("separation", 8)
+	opt_row.add_child(_goal_box)
+	_goal_l = _label(UITheme.ARROW_L, 20, UITheme.GOLD)
+	_goal_box.add_child(_goal_l)
+	_goal_label = _label("", 20, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_goal_label.custom_minimum_size.x = _widest(_goal_label, [tr("Ziel: %d Punkte") % 88]) + 4.0
+	_goal_box.add_child(_goal_label)
+	_goal_r = _label(UITheme.ARROW_R, 20, UITheme.GOLD)
+	_goal_box.add_child(_goal_r)
 
 	var start_box := VBoxContainer.new()
 	start_box.custom_minimum_size = Vector2(330, 0)
@@ -1680,6 +1752,11 @@ func _refresh() -> void:
 		_refresh_card(i)
 	_board_label.text = _board_text()
 	_option_label.text = "Spielgeschwindigkeit: %s" % Settings.speed_name(speed)
+	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
+	_goal_box.modulate.a = 0.0 if archipel else 1.0
+	_goal_label.text = "Ziel: %d Punkte" % win_points
+	for a in [_goal_l, _goal_r]:
+		a.modulate.a = 1.0 if _can_set_goal() else 0.0
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:
@@ -1710,7 +1787,8 @@ func _refresh_footer() -> void:
 	var has_bot := human_count() < _seats.size() and net_role != "guest"
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy()]
+	var goal := _can_set_goal()
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy(), goal]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -1733,6 +1811,8 @@ func _refresh_footer() -> void:
 		pairs.append([&"x", "+ Computer"])
 	if shared and net_role != "guest" and not all_ready():
 		pairs.append([&"down", "Platz wechseln"])
+	if goal:
+		pairs.append([&"rt", "Ziel ändern"])
 	if has_bot:
 		pairs.append([&"rb", "Computer ändern"])
 		pairs.append([&"lb", "− Computer"])
@@ -1745,6 +1825,16 @@ func _refresh_footer() -> void:
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(14, 0)
 		_footer.add_child(gap)
+
+
+## Stellt hier jemand das Ziel? (klassisch, Platz 1 belegt, nicht als Gast)
+func _can_set_goal() -> bool:
+	return net_role != "guest" and not archipel and _host_seat() >= 0
+
+
+## Gehört Platz 1 diesem Gerät, darf es das Ziel stellen?
+func _goal_device(device: int) -> bool:
+	return _can_set_goal() and _seats[_host_seat()].device == device
 
 
 func _can_copy() -> bool:
@@ -1764,7 +1854,7 @@ func _footer_kind() -> String:
 	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
 
 
-## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen · Ziel: 10 Punkte".
+## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen" (das Ziel steht darunter beim Tempo).
 func _board_text() -> String:
 	if archipel:
 		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
@@ -1773,7 +1863,7 @@ func _board_text() -> String:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
-		detail = "%d Felder · %d Häfen · Ziel: %d Punkte" % [info.fields, info.harbors, info.win_points]
+		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
 	var who := "Spieler 1: %s %s Brett, %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 

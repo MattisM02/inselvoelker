@@ -1855,6 +1855,13 @@ func test_win_points_by_board() -> void:
 	var r: Dictionary = SaveGame.from_dict(old, big)
 	eq(int(r.game.cfg.win_points), 10, "alter Spielstand: Ziel 10")
 	eq(int(big.win_points), 15, "geladene Konfiguration bleibt unverändert")
+	# In der Lobby eingestelltes Ziel (Optionen der Partie, game_screen.start): gilt und wird gespeichert.
+	var set7: Dictionary = SaveGame.with_win_points(big, {"board": "gross", "win_points": 7})
+	eq(int(set7.win_points), 7, "Ziel aus der Lobby")
+	var g7 = Game.new()
+	g7.setup(set7, P4, 3, 0)
+	eq(int(SaveGame.to_dict(g7).win_points), 7, "Spielstand trägt das eingestellte Ziel")
+	eq(int(SaveGame.with_win_points(big, {"board": "gross"}).win_points), 15, "ohne Einstellung: Vorgabe")
 	# Sieg erst mit 15: Stadt bringt 14 -> 15.
 	var g2 = Game.new()
 	g2.setup(big, P4, 4, 0)
