@@ -1072,8 +1072,8 @@ func _hover_xf(k: int, t: float) -> Transform3D:
 		# In der Hand: enger beieinander, rütteln hin und her und kullern übereinander; mit der Kraft schneller und weiter.
 		var a := 0.45 + 0.55 * _hold
 		var ph := t * (20.0 + 16.0 * _hold)
-		c -= right * (k - 0.5) * 0.45 * DIE_SIZE * s
-		c += (right * sin(ph + k * 2.1) * 0.22 + up * absf(sin(ph * 0.5 + k * 1.7)) * 0.16) * a * DIE_SIZE * s
+		c -= right * (k - 0.5) * 0.15 * DIE_SIZE * s
+		c += (right * sin(ph + k * 2.1) * 0.12 + up * absf(sin(ph * 0.5 + k * 1.7)) * 0.16) * a * DIE_SIZE * s
 		rot = rot * Basis.from_euler(Vector3(sin(ph * 0.7 + k) * 1.2 * a, t * 6.0 * a + k, cos(ph * 0.6 + k * 2.0) * 0.9 * a))
 	return Transform3D(rot.scaled(Vector3.ONE * s), c)
 
