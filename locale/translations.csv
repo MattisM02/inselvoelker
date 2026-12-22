@@ -498,6 +498,7 @@ Hauptmenü,Main menu
 + Computer,+ Computer
 nicht verfügbar,not available
 %d Felder · %d Häfen,%d tiles · %d harbors
+%d Felder · %d Häfen · Ziel: %d Punkte,%d tiles · %d harbors · goal: %d points
 "Spieler 1 wählt, sobald bereit",Player 1 chooses once ready
 Brett: %s  ·  %s  ·  %s,Board: %s  ·  %s  ·  %s
 Computergegner,Computer opponents

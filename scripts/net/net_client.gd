@@ -349,7 +349,8 @@ func _init_game(msg: Dictionary) -> String:
 	if cfg.is_empty():
 		return "Konfiguration fehlerhaft."
 	var g := NetGame.new()
-	g.cfg = cfg
+	# Siegziel vom Host (z. B. alter Spielstand auf großem Brett: 10 statt 15).
+	g.cfg = SaveGame.with_win_points(cfg, st)
 	var err: String = SaveGame._restore_board(g.board, st.board)
 	if err != "":
 		return err

@@ -185,7 +185,7 @@ Volk zum Sieg: ein gemütliches Brettspiel, allein gegen Computergegner oder mit
 **Beschreibung:**
 Inselvölker ist ein Aufbau- und Handelsspiel für gemütliche Abende auf dem Sofa. Jede Partie beginnt auf einer
 neuen, zufällig erzeugten Insel. Ihr baut Siedlungen, Straßen und Städte, würfelt um Erträge und handelt mit
-euren Mitspielern. Wer zuerst 10 Siegpunkte hat, gewinnt.
+euren Mitspielern. Wer zuerst 10 Siegpunkte hat (auf den größeren Inseln 15 oder 20), gewinnt.
 
 - Vier Völker mit eigener Stärke, eigener Schwäche und einer aufladbaren Fähigkeit: Handelsliga, Bergvolk,
   Waldläufer und Seefahrerbund.
@@ -205,7 +205,7 @@ victory: a cozy board game to play solo against the computer or with up to four 
 **Description:**
 Island Peoples (Inselvölker) is a building and trading game for cozy evenings on the couch. Every match starts on a
 new, randomly generated island. Build settlements, roads and cities, roll for resources and trade with the
-other players. The first to reach 10 victory points wins.
+other players. The first to reach 10 victory points (15 or 20 on the larger islands) wins.
 
 - Four peoples, each with its own strength, weakness and a rechargeable ability: Trade League, Highlanders,
   Rangers and Seafarers.

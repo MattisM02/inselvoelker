@@ -18,7 +18,7 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 
 ## Spielregeln
 
-Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen.
+Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen, auf dem großen Brett 15, auf dem sehr großen 20 (Mattis 22.12.2026: „je größer das Feld, desto mehr Punkte“; `win_points` je Brett-Preset in `data/balance.json`). Auf dem sehr großen Brett hat jeder 9 Siedlungen, 8 Städte und 25 Straßen statt 5, 4 und 15, sonst wäre 20 nicht erreichbar.
 
 **Spielfeld:** zufällig erzeugte Insel aus Sechseckfeldern, umgeben von Meer. Jedes Landfeld außer der Wüste trägt eine Zahl von 2 bis 12 außer 7. Häfen an der Küste tauschen 3:1 (beliebiger Rohstoff) oder 2:1 (ein bestimmter Rohstoff).
 

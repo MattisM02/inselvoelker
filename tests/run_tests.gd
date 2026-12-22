@@ -89,7 +89,7 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
@@ -1797,6 +1797,56 @@ func test_largest_army() -> void:
 	eq(g.largest_army_holder, 1, "mehr: Wechsel")
 	eq(g.public_vp(0), 0, "Punkte weg")
 	eq(g.public_vp(1), 2, "Punkte neu")
+
+
+## Siegziel je Brettgröße (balance.json, Presets): Normal 10, Groß 15, Sehr groß 20. Spielstand und
+## Online-Zustand tragen das Ziel; Stände vor Version 4 spielen auf 10.
+func test_win_points_by_board() -> void:
+	var want := {"standard": 10, "gross": 15, "riesig": 20}
+	for b in want:
+		var c: Dictionary = Game.load_config("res://data/balance.json", b)
+		eq(int(c.get("win_points", 0)), want[b], "Ziel auf %s" % b)
+		check(not c.board.has("win_points"), "%s: Ziel nicht im Brett" % b)
+	var big: Dictionary = Game.load_config("res://data/balance.json", "gross")
+	var g = Game.new()
+	g.setup(big, P4, 3, 0)
+	g.setup_step = g.setup_order.size()
+	g.active = 0
+	g.turn_number = 1
+	g.phase = Game.Phase.MAIN
+	var d: Dictionary = SaveGame.to_dict(g)
+	eq(int(d.win_points), 15, "Spielstand trägt das Ziel")
+	var back: Dictionary = SaveGame.from_dict(d, big)
+	eq(int(back.game.cfg.win_points), 15, "Ziel nach dem Laden")
+	# Alter Stand (Version 3, ohne Ziel) auf großem Brett: weiter auf 10.
+	var old := d.duplicate(true)
+	old.erase("win_points")
+	old.version = 3
+	var r: Dictionary = SaveGame.from_dict(old, big)
+	eq(int(r.game.cfg.win_points), 10, "alter Spielstand: Ziel 10")
+	eq(int(big.win_points), 15, "geladene Konfiguration bleibt unverändert")
+	# Sieg erst mit 15: Stadt bringt 14 -> 15.
+	var g2 = Game.new()
+	g2.setup(big, P4, 4, 0)
+	g2.setup_step = g2.setup_order.size()
+	g2.active = 0
+	g2.turn_number = 1
+	g2.phase = Game.Phase.MAIN
+	var v := vertex_where(g2, func(x): return g2._distance_ok(x))
+	g2.buildings[v] = {"player": 0, "city": false}
+	for k in 9:
+		g2.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+	eq(g2.total_vp(0), 10, "10 Punkte auf großem Brett")
+	ok(g2.end_turn(), "Zugende mit 10 Punkten")
+	eq(g2.winner, -1, "10 Punkte reichen auf Groß nicht")
+	g2.active = 0
+	g2.phase = Game.Phase.MAIN
+	for k in 4:
+		g2.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+	give(g2, 0, arr(0, 0, 0, 3, 3))
+	ok(g2.build_city(v), "Stadt -> 15")
+	eq(g2.winner, 0, "15 Punkte gewinnen auf Groß")
+	eq(PauseMenu.rules_text(big).contains("15 Siegpunkte"), true, "Regeltext nennt 15")
 
 
 func test_win_only_in_own_turn() -> void:
@@ -5683,6 +5733,7 @@ func test_save_versions() -> void:
 		"v1": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v4": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))

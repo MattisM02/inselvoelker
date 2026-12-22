@@ -2,6 +2,7 @@ extends Node
 ## Aufnahme der Lobby (mit Fenster) zum Prüfen der Fußzeile.
 ## Aufruf: godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/lobby_shot.tscn -- --out=<datei.png>
 ##   [--menu] (Hauptmenü statt Lobby) [--release] (Menü wie im exportierten Spiel) [--lang=en] [--bot] (zusätzlich einen Computer holen, Einstellung offen)
+##   [--board=<0|1|2>] (Brettgröße: Normal, Groß, Sehr groß)
 
 var _out := "user://lobby.png"
 var _lang := ""
@@ -38,6 +39,11 @@ func _ready() -> void:
 		InputRouter.released.emit(InputRouter.KEYBOARD, &"x")
 	await _frames(60)
 	var lobby = main.get("_lobby_layer").get_child(0)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--board="):
+			lobby._board_idx = int(a.get_slice("=", 1))
+			lobby._refresh()
+			await _frames(10)
 	var root: Control = lobby.get_child(0).get_child(0)
 	print("LOBBY Mindesthöhe gesamt %d, Kopf %d, Karten %d, Leiste %d" % [root.get_combined_minimum_size().y, root.get_child(0).get_combined_minimum_size().y, root.get_child(1).get_combined_minimum_size().y, root.get_child(2).get_combined_minimum_size().y])
 	for c in lobby._cards:
