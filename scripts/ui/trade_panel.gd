@@ -61,6 +61,8 @@ var _partners: Array = []
 var _bank: Dictionary = {}
 ## Wie _bank, dazu {normal: [Kurs ohne Händler], left, total} oder {}.
 var _trader: Dictionary = {}
+## Bank und Händler tauschen auf Wunsch mehrfach auf einmal (Archipel): noch einmal hoch = doppelt (8:2 statt 4:1).
+var _multi := false
 ## Antworten dieses Zugs je Spieler: {"give", "want" (abgelehntes Angebot), "reason", "counter": {give, want}}.
 var _answers := {}
 ## Letztes abgeschicktes Angebot {net, target} oder {}.
@@ -201,6 +203,7 @@ func setup(hand: Array, partners: Array, state: Dictionary, opts := {}) -> void:
 	_room = opts.get("room", [])
 	_bank = opts.get("bank", {})
 	_trader = opts.get("trader", {})
+	_multi = bool(opts.get("multi", false))
 	_names = opts.get("names", Res.NAMES)
 	_waiting = int(opts.get("waiting", -1))
 	_goods = int(opts.get("goods", hand.size()))
@@ -810,16 +813,60 @@ func _best_give(want_good: int) -> int:
 
 
 ## Auswahl auf einen Tausch mit Bank oder Händler bringen: 1 gewünschtes Gut, dafür ein anderes genau zum Kurs.
-func _set_shop(give_good: int, want_good: int) -> void:
+func _set_shop(give_good: int, want_good: int, times := 1) -> void:
 	if give_good == want_good or (give_good >= 0 and not _shop_ok(target, give_good)):
 		give_good = -1
 	if want_good >= 0 and give_good < 0:
 		give_good = _best_give(want_good)
 	net.fill(0)
 	if give_good >= 0:
-		net[give_good] = -int(_shop(target).rates[give_good])
+		net[give_good] = -int(_shop(target).rates[give_good]) * times
 	if want_good >= 0:
-		net[want_good] = 1
+		net[want_good] = times
+
+
+## Wie oft der Tausch mit Bank oder Händler gerade auf dem Tisch liegt (mindestens 1).
+func shop_times() -> int:
+	var w := _wanted_good()
+	return maxi(1, int(net[w])) if w >= 0 else 1
+
+
+## Wie oft give_good gegen want_good höchstens geht: Hand, Platz im Lager, Tausche des Händlers.
+func _shop_max(give_good: int, want_good: int) -> int:
+	if not _multi or give_good < 0 or want_good < 0:
+		return 1
+	var rate := int(_shop(target).rates[give_good])
+	var most := int(_hand[give_good]) / rate if rate > 0 else 0
+	if not _room.is_empty():
+		most = mini(most, int(_room[want_good]))
+	if target == TRADER:
+		most = mini(most, int(_trader.get("left", 1)))
+	most = mini(most, int(_shop(target).stock[want_good]))
+	return maxi(most, 1)
+
+
+## Noch einmal mehr oder weniger vom selben Tausch (nur mit _multi und wenn schon beide Seiten liegen). false = nicht zuständig.
+func _shop_step(d: int) -> bool:
+	var give_good := _given_good()
+	var want_good := _wanted_good()
+	if not _multi or give_good < 0 or want_good < 0:
+		return false
+	var k := shop_times() + d
+	if d < 0 and k < 1:
+		return false
+	if k > _shop_max(give_good, want_good):
+		var rate := int(_shop(target).rates[give_good])
+		if int(_hand[give_good]) < rate * k:
+			_msg = "Dafür brauchst du %d %s." % [rate * k, _names[give_good]]
+		elif k > int(_shop(target).stock[want_good]):
+			_msg = "Mehr %s hat die Bank nicht." % _names[want_good]
+		elif target == TRADER and k > int(_trader.get("left", 1)):
+			_msg = tr("Der Händler tauscht nur noch %d-mal.") % int(_trader.get("left", 1))
+		else:
+			_msg = "✗ Lager voll"
+		return true
+	_set_shop(give_good, want_good, k)
+	return true
 
 
 ## Beim Wechsel zu Bank oder Händler bleibt die Wunschkarte stehen, die Gib-Menge passt sich an.
@@ -922,11 +969,12 @@ func _last_net() -> Array:
 	if _last.is_empty() or _ids().find(int(_last.target)) < 0:
 		return []
 	var out: Array = _last.net.duplicate()
+	var times: int = maxi(1, int(out.max()))
 	for g in out.size():
 		if out[g] < 0 and _is_shop(int(_last.target)):
 			if not _shop_ok(int(_last.target), g):
 				return []
-			out[g] = -int(_shop(int(_last.target)).rates[g])
+			out[g] = -int(_shop(int(_last.target)).rates[g]) * times
 		if -out[g] > int(_hand[g]) or (out[g] > 0 and not _room.is_empty() and out[g] > int(_room[g])):
 			return []
 	return [] if out == net and int(_last.target) == target else out
@@ -963,6 +1011,8 @@ func _change_shop(g: int, incoming: bool, d: int) -> void:
 	var shop := _shop(target)
 	var give_good := _given_good()
 	var want_good := _wanted_good()
+	if (g == want_good and incoming or g == give_good and not incoming) and _shop_step(d):
+		return
 	if incoming:
 		if d > 0 and g >= ROW:
 			_msg = "Waren gibt es nur bei Mitspielern."

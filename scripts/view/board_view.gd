@@ -76,6 +76,9 @@ const DICE_PX := 40.0  # gemessen inkl. sichtbarer Oberseite wirkt der Würfel s
 const HOVER_PX := 95.0
 const THROW_SECONDS := 1.25
 const DIE_SIZE := 0.5
+## Kantenradius der Würfel als Anteil der Kante (Mattis 22.12., K-14: leicht abgerundet). Die Augen liegen bis 0,36
+## der Kante von der Mitte, die flache Fläche reicht bis 0,5 - DIE_ROUND: darum höchstens 0,14.
+const DIE_ROUND := 0.1
 ## Augenseite -> Flächennormale (Gegenseiten ergeben 7).
 const DIE_FACES := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
 ## Aufprall-Zeitpunkte (Anteil der Wurfzeit) und Stärke des Klangs.
@@ -3444,13 +3447,57 @@ func _make_storm() -> Node3D:
 	return root
 
 
+## Würfelkörper mit leicht abgerundeten Kanten und Ecken (Mitte im Ursprung, Kante size, Radius corner * size):
+## je Seite ein Raster, dessen Randzeilen auf einen Viertelkreis gelegt werden; weich schattiert, flache Mitte.
+static func rounded_die_arrays(size: float, corner: float, seg := 3) -> Array:
+	var h := size * 0.5
+	var r := size * clampf(corner, 0.0, 0.5)
+	var inner := h - r
+	var ts: Array[float] = []
+	for k in seg + 1:
+		ts.append(-inner - r * cos(PI * 0.5 * k / seg))
+	for k in seg + 1:
+		ts.append(inner + r * sin(PI * 0.5 * k / seg))
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for n in [Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var u: Vector3 = n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+		var w: Vector3 = n.cross(u)
+		var base := verts.size()
+		for a in ts:
+			for b in ts:
+				var q: Vector3 = n * h + u * a + w * b
+				var c := q.clamp(Vector3.ONE * -inner, Vector3.ONE * inner)
+				var d: Vector3 = (q - c).normalized() if (q - c).length() > 0.0 else n
+				verts.append(c + d * r)
+				norms.append(d)
+		var m := ts.size()
+		for i in m - 1:
+			for j in m - 1:
+				var p0 := base + i * m + j
+				var p1 := p0 + 1
+				var p2 := p0 + m
+				var p3 := p2 + 1
+				# Umlaufsinn so, dass die Vorderseite nach außen zeigt (wie bei _tri).
+				var face := (verts[p2] - verts[p0]).cross(verts[p1] - verts[p0])
+				if face.dot(n) > 0.0:
+					idx.append_array([p0, p1, p2, p1, p3, p2])
+				else:
+					idx.append_array([p0, p2, p1, p1, p2, p3])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	return arr
+
+
 ## Würfel mit Augen auf allen sechs Seiten (Gegenseiten 7), Mitte im Ursprung, Kante DIE_SIZE.
 ## Ein Mesh mit drei Flächen (Körper, schwarze Augen, rote Eins), von beiden Würfeln geteilt.
 func _die_mesh() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE * DIE_SIZE
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rounded_die_arrays(DIE_SIZE, DIE_ROUND))
 	mesh.surface_set_material(0, _dice_mat(Color("#f7f3ea"), 0.5))
 	var layouts := {
 		1: [Vector2(0, 0)],

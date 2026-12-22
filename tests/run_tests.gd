@@ -89,7 +89,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
@@ -3364,6 +3364,24 @@ func test_people_colors_cvd() -> void:
 	check(_lab(img.get_pixel(100, 80)).distance_to(_lab(Color(peoples.waldlaeufer.color))) < 8.0, "Wappen der Waldläufer in Volksfarbe")
 
 
+## Würfel mit leicht abgerundeten Kanten (Mattis 22.12., K-14); die Augen liegen ganz auf der flachen Fläche.
+func test_die_rounded() -> void:
+	var arr: Array = BoardView.rounded_die_arrays(BoardView.DIE_SIZE, BoardView.DIE_ROUND)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var aabb := AABB(verts[0], Vector3.ZERO)
+	var far := 0.0
+	for v in verts:
+		aabb = aabb.expand(v)
+		far = maxf(far, v.length())
+	check(aabb.size.is_equal_approx(Vector3.ONE * BoardView.DIE_SIZE), "Würfel behält seine Kantenlänge")
+	check(far < BoardView.DIE_SIZE * 0.5 * sqrt(3.0) - 0.01, "Ecken sind abgerundet")
+	check(BoardView.DIE_ROUND >= 0.05 and BoardView.DIE_ROUND <= 0.14, "Rundung leicht und Augen auf der flachen Fläche")
+	var bv := BoardView.new()
+	var mesh: ArrayMesh = bv._die_mesh()
+	eq(mesh.get_surface_count(), 3, "Körper, Augen, rote Eins")
+	bv.free()
+
+
 ## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.
 func test_master_limiter() -> void:
 	var layout: AudioBusLayout = load("res://default_bus_layout.tres")
@@ -4094,7 +4112,7 @@ func test_yield_display() -> void:
 				early = early or int(shown_now[p][k]) > int(shown_before[p][k])
 		check(not early, "%s: keine Zahl steigt vor der Ankunft" % names[i])
 		var t := 0.0
-		while t < 1.5:
+		while t < 1.5 + Fx.REST_SECONDS:
 			_yield_frame(env, 1.0 / 60.0, names[i])
 			t += 1.0 / 60.0
 		eq(_shown(hud, g), _res_of(g), "%s: nach der Animation Anzeige == Spielstand" % names[i])
@@ -4151,7 +4169,7 @@ func test_yield_display() -> void:
 							bad += 1
 							print("SIM Tafel: Wurf %d Modus %d" % [rolls, mode])
 						seq2.skip()
-				for j in 60:
+				for j in 60 + ceili(Fx.REST_SECONDS / dt):
 					_yield_frame(env2, dt, "Simulation %d danach" % rolls)
 				if _shown(hud2, g2) != _res_of(g2) or fx2.active_count() > 0:
 					bad += 1
@@ -4270,8 +4288,9 @@ func test_fx() -> void:
 	check(not fx.yield_seq.busy, "Ertrag sofort: keine Sequenz")
 	eq(int(fx.started.get("production", 0)), 1, "Ertrag: Flug gestartet")
 	check(fx.active_count() >= 1, "Ertrag: Symbol unterwegs")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
+	# Dazu ruht jedes Symbol kurz an der Münze, bevor die Zahl hochzählt (A-19).
+	_fx_run(fx, Fx.MAX_SECONDS + Fx.REST_SECONDS)
+	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s und der Ruhe an der Münze angekommen")
 
 	# Würfel-Bühne: keine Summen-Tafel, Plakette sofort, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
@@ -4435,8 +4454,8 @@ func test_fx() -> void:
 	for f in fx._flyers:
 		flying += 1 if f.active else 0
 	eq(flying, Fx.FLYER_POOL, "Handel: Pool begrenzt die Karten")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Handel: nach 0,8 s fertig")
+	_fx_run(fx, Fx.MAX_SECONDS + Fx.REST_SECONDS)
+	eq(fx.active_count(), 0, "Handel: nach 0,8 s und der Ruhe an der Münze fertig")
 
 	# Sturm bei der 7 mit Abwurf-Hinweis (Bildfolge über dem Sturmfeld).
 	if int(g.storm_hex) < 0:
