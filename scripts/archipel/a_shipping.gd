@@ -12,6 +12,10 @@ const SeamapMarks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 
+## Bugwellen auf den Seewegen: Bildpunkte je Sekunde, Abstand in Bildpunkten (auf 1, 1/2 oder 1/4 Feld gerundet).
+const WAKE_SPEED := 27.0
+const WAKE_GAP := 30.0
+
 ## So lange fliegt die Ladung vom Steg zur Spielertafel (Sekunden bei „Normal“).
 const FLY := 0.45
 const ICON := 24.0
@@ -24,6 +28,8 @@ var _lines: Array[MeshInstance3D] = []
 var _shown: Array = []
 var _fog_busy := false
 var _travel := 0.0
+## Weltmaß eines Bildpunkts beim letzten Bild: Die Bugwellen laufen damit auf dem Bildschirm immer gleich schnell.
+var _unit := 0.02
 ## Ladung auf dem Weg nach Hause: [{player, island, goods, extra, t}]; t = Sekunden seit dem Abheben, -1 = an Bord.
 var _loads: Array = []
 ## Je Spieler: Schiffe mit Ladung in dieser Ankunft und ihre Summe.
@@ -149,7 +155,9 @@ func _process(delta: float) -> void:
 				Audio.play("card_gain", -8.0 if s.is_bot(l.player) else -2.0)
 	if open:
 		if not s.instant() and not bool(s.settings.get("reduce_motion", false)):
-			_travel -= delta * ASeamap.DASH_SPEED  # nach Hause
+			# Nach Hause, in fester Geschwindigkeit auf dem Bildschirm, egal wie die Kamera fährt oder zoomt (A-06).
+			# Alle Wellenabstände teilen 1.0: So bleibt _travel klein und genau, ohne dass eine Welle springt.
+			_travel = fposmod(_travel - delta * WAKE_SPEED * _unit, 1.0)
 		_sync_lines()
 		marks.queue_redraw()
 
@@ -193,6 +201,8 @@ func _sync_lines() -> void:
 	var goal: Dictionary = s.view.camera_goal()
 	var far: float = cam.global_position.distance_to(goal.target)
 	var unit: float = 2.0 * far * tan(deg_to_rad(cam.fov) * 0.5) / s.get_viewport().get_visible_rect().size.y
+	_unit = unit
+	var gap := wake_period(unit)
 	var me := viewer()
 	for node in _lines:
 		var p: int = node.get_meta("player")
@@ -204,9 +214,16 @@ func _sync_lines() -> void:
 		m.set_shader_parameter("tint", Color.from_hsv(c.h, c.s, minf(1.0, c.v * 1.2), c.a))
 		m.set_shader_parameter("strength", 1.0 if mine else 0.5)
 		m.set_shader_parameter("radius", clampf((5.0 if mine else 2.2) * unit, 0.02, 0.15))
-		m.set_shader_parameter("period", clampf(30.0 * unit, 0.2, 1.0))
+		m.set_shader_parameter("period", gap)
 		m.set_shader_parameter("waves", 1.0 if mine else 0.0)
 		m.set_shader_parameter("travel", _travel)
+
+
+## Abstand der Bugwellen in Feldmaß: nur 1, 1/2 oder 1/4. Ein Zoom ändert ihn nie stufenlos (das schob die Wellen
+## früher rasend über die Linie); beim Wechsel der Stufe bleibt jede zweite Welle genau, wo sie war.
+static func wake_period(unit: float) -> float:
+	var n := clampi(roundi(log(1.0 / maxf(WAKE_GAP * unit, 0.001)) / log(2.0)), 0, 2)
+	return 1.0 / float(1 << n)
 
 
 ## Band entlang der Linie pts (von zu Hause aus). UV = Länge und Abstand zur Mitte, UV2.x = Abstand zur Mitte einer
