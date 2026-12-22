@@ -52,13 +52,13 @@ Quelle im Code: `TERRAIN_COLORS` und `BUSH_COLORS` in `scripts/view/board_view.g
 
 | Rohstoff | Farbe | Symbol (`assets/icons/`) |
 | --- | --- | --- |
-| Holz | `#3f6b37` | gestapelte Stämme (`res_wood.svg`) |
-| Lehm | `#a35a3a` | Ziegelstapel (`res_brick.svg`) |
-| Wolle | `#a9c083` | Wollknäuel (`res_wool.svg`) |
-| Getreide | `#d8b96c` | Ähre (`res_grain.svg`) |
-| Erz | `#7f868e` | einfacher grauer Stein: großer runder Brocken mit kleinem daneben, Risse, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = weiße Wolke, Erz = runde graue Steine. |
+| Holz | `#3f6b37` | drei liegende Stämme mit dunkler Rinde und runden Jahresringen, Blatt (`res_wood.svg`) |
+| Lehm | `#a35a3a` | drei Ziegel, zwei unten, einer oben (`res_brick.svg`) |
+| Wolle | `#a9c083` | Wollknäuel mit Fadenlagen und losem Faden (`res_wool.svg`) |
+| Getreide | `#d8b96c` | Ähre mit Kornpaaren (`res_grain.svg`) |
+| Erz | `#7f868e` | facettierter grauer Steinbrocken mit kleinem Stein daneben, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = cremefarbenes Knäuel mit Faden, Erz = graue Steine. |
 
-Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
+Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`. Stil (Mattis 22.12.): Low Poly wie Münzen und Karten (`assets/cards/coin_*.webp`, dieselben Motive), ohne schwarze Kontur, nur eine Silhouettenkante in dunkler Eigenfarbe; jedes Motiv genau mittig und gleich groß (Erzeuger: Entwurf `entwuerfe/crs_2212/grafik`, Test `test_res_icons`). Unter etwa 32 px zeichnet `Res.icon` von selbst die vereinfachte Fassung `res_<key>_klein.svg` (wenige Flächen, klare Silhouette); Schilder auf dem Brett nehmen sie direkt (`Res.icon_small`).
 
 ### Völker
 

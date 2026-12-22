@@ -90,7 +90,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
@@ -3415,6 +3415,30 @@ func test_die_rounded() -> void:
 	var mesh: ArrayMesh = bv._die_mesh()
 	eq(mesh.get_surface_count(), 3, "Körper, Augen, rote Eins")
 	bv.free()
+
+
+## Rohstoffsymbole (Mattis 22.12., K-11 bis K-13): ein Stil ohne schwarze Kontur, Motiv mittig, unter 32 px die
+## vereinfachte Fassung.
+func test_res_icons() -> void:
+	for r in Res.COUNT:
+		var tex: Texture2D = Res.icon(r)
+		eq(tex.pick(Vector2(24, 24)), Res.icon_small(r), "%s: klein gezeichnet die einfache Fassung" % Res.KEYS[r])
+		eq(tex.pick(Vector2(48, 48)), Res.icon_full(r), "%s: groß die volle Fassung" % Res.KEYS[r])
+		for suffix in ["", "_klein"]:
+			var src := FileAccess.get_file_as_string("res://assets/icons/res_%s%s.svg" % [Res.KEYS[r], suffix])
+			check(not src.contains("#2b1d12") and not src.contains("#000"), "%s%s: keine schwarze Kontur" % [Res.KEYS[r], suffix])
+			var img := Image.new()
+			img.load_svg_from_string(src, 2.0)
+			var mn := Vector2(9999, 9999)
+			var mx := Vector2(-1, -1)
+			for y in img.get_height():
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.2:
+						mn = mn.min(Vector2(x, y))
+						mx = mx.max(Vector2(x, y))
+			var c := (mn + mx) * 0.5 / 2.0
+			check(c.distance_to(Vector2(31.5, 31.5)) < 2.0, "%s%s: Motiv mittig (Mitte %s)" % [Res.KEYS[r], suffix, c])
+			check(maxf(mx.x - mn.x, mx.y - mn.y) / 2.0 > 48.0, "%s%s: Motiv füllt den Rahmen" % [Res.KEYS[r], suffix])
 
 
 ## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.
