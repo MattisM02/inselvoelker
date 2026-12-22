@@ -469,8 +469,13 @@ func _launch(i: int) -> void:
 
 ## Für warmup.gd: Shader der Feier einmal vorzeichnen, damit die erste Blüte nicht ruckelt.
 static func warm(parent: Node3D, at: Vector3) -> void:
-	for p in [burst(0.3, Color.WHITE), lanterns(Vector3.ZERO, Color.WHITE)]:
+	for p: CPUParticles3D in [burst(0.3, Color.WHITE), lanterns(Vector3.ZERO, Color.WHITE)]:
 		p.amount = 2
 		p.position = at
-		p.emitting = true
 		parent.add_child(p)
+		# Erst im Baum einschalten: emitting liest die globale Lage (sonst Fehler „!is_inside_tree()“,
+		# z. B. wenn die Partie geladen wird, bevor das Brett im Baum hängt).
+		if p.is_inside_tree():
+			p.emitting = true
+		else:
+			p.ready.connect(p.set_emitting.bind(true), CONNECT_ONE_SHOT)

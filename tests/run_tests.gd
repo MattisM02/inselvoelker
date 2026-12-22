@@ -98,7 +98,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -6080,6 +6080,23 @@ func test_i18n() -> void:
 
 
 ## Siegtafel: eigene Überschrift bei Niederlage, fehlende Punkte bzw. Vorsprung.
+## Siegmoment vorwärmen, solange das Brett noch nicht im Baum hängt (Laden einer Partie): kein Fehler
+## „!is_inside_tree()“ (ein Fehler lässt den Test scheitern), die Funken starten erst im Baum.
+func test_victory_stage_warm() -> void:
+	var Stage = load("res://scripts/view/victory_stage.gd")
+	var errors := _errlog.count
+	var holder := Node3D.new()
+	Stage.warm(holder, Vector3(0, -5, 0))
+	eq(_errlog.count, errors, "Vorwärmen außerhalb des Baums meldet keinen Fehler")
+	var parts := holder.get_children().filter(func(c): return c is CPUParticles3D)
+	eq(parts.size(), 2, "Funken und Laternen werden vorgewärmt")
+	check(parts.all(func(c): return not c.emitting), "außerhalb des Baums noch aus")
+	# Hier läuft der Test vor dem ersten Bild, der Baum ist noch nicht aktiv: geprüft wird, dass die Funken sich beim
+	# Eintritt in den Baum (ready) selbst einschalten.
+	check(parts.all(func(c): return not c.ready.get_connections().is_empty()), "schalten sich beim Eintritt in den Baum ein")
+	holder.free()
+
+
 func test_victory_headline() -> void:
 	var VB = load("res://scripts/ui/victory_board.gd")
 	var g := Game.new()
