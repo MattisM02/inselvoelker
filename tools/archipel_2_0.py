@@ -13,7 +13,7 @@ R = 6
 SAND, PARCH, INK, EDGE, WOOD, GOLD = "#cdb994", "#f1e4c6", "#1b120b", "#8a6a3f", "#3b2718", "#cfae62"
 T = {"wald": "#5b7446", "huegel": "#b0705a", "weide": "#a8c27e", "acker": "#dbbd72",
      "gebirge": "#9b9a95", "markt": "#f1e4c6"}
-V = {"Bergvolk": "#76132F", "Waldläufer": "#6C2A92", "Handelsliga": "#F6F1E3",
+V = {"Bergvolk": "#76132F", "Waldläufer": "#6C2A92", "Handelsliga": "#E07A2E",
      "Seefahrerbund": "#4A8CD2"}
 
 out = []
