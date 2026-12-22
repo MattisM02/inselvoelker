@@ -8,6 +8,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const AFleet = preload("res://scripts/archipel/a_fleet.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const ShipModels = preload("res://scripts/archipel/a_ship_models.gd")
 const Track = preload("res://scripts/archipel/a_track.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -265,12 +266,7 @@ func _place() -> void:
 static func ship() -> Node3D:
 	var n := Node3D.new()
 	var hull := Color("#9c4f35")
-	Models.box(n, Vector3(0.15, 0.06, 0.3), hull)
-	var bow := Models.roof(n, Vector3(0.15, 0.12, 0.06), hull)
-	bow.rotation.x = PI * 0.5
-	bow.position = Vector3(0, 0.03, 0.21)
-	Models.box(n, Vector3(0.156, 0.016, 0.304), TraderSign.CREAM, Vector3(0, 0.044, 0))
-	Models.box(n, Vector3(0.12, 0.02, 0.26), Models.WOOD, Vector3(0, 0.055, 0))
+	ShipModels.hull(n, 0.44, 0.17, 0.06, hull, TraderSign.CREAM, Models.WOOD)
 	# Heck mit kleinem Aufbau und Laterne.
 	Models.box(n, Vector3(0.14, 0.07, 0.07), hull.lightened(0.08), Vector3(0, 0.06, -0.12))
 	Models.box(n, Vector3(0.16, 0.012, 0.09), TraderSign.ORANGE, Vector3(0, 0.13, -0.12))
