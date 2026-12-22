@@ -1827,6 +1827,17 @@ func test_volk_card_ingame() -> void:
 	eq(gs._widget.current().get("id"), sel, "offen ruhen die übrigen Tasten")
 	press(&"volk")
 	check(not gs.volk.is_open(), "K schließt wieder")
+	# Gekaufte Stufe (K-07): Karte zeigt Stufe, Wirkung und Abklingzeit der Stufe.
+	var pl = g.players[1]
+	var tile: Dictionary = gs.volk_content(1).tile
+	eq(int(tile.levels), pl.ability_max_level(), "Volkskarte: so viele Stufen wie die Fähigkeit")
+	eq(int(tile.level), 1, "Volkskarte: Stufe 1 zu Beginn")
+	pl.ability_bought = pl.ability_max_level() - 1
+	tile = gs.volk_content(1).tile
+	eq(int(tile.level), pl.ability_max_level(), "Volkskarte: gekaufte Stufe")
+	eq(int(tile.cooldown), int(pl.ability().cooldown), "Volkskarte: Abklingzeit der Stufe")
+	eq(str(tile.text), str(pl.ability().text), "Volkskarte: Wirkung der Stufe")
+	pl.ability_bought = 0
 	press(&"volk")
 	press(&"back")
 	check(not gs.volk.is_open(), "Zurück schließt")

@@ -123,7 +123,7 @@ static func classic(people: Dictionary, balance: Dictionary, id: String, charge 
 							rows.append(row)
 	rows.sort_custom(func(a, b): return a.good and not b.good)
 	var ab: Dictionary = people.get("ability", {})
-	var levels = ab.get("levels", ab.get("stages", []))
+	var levels = ab.get("levels", ab.get("stages", balance.get("ability_levels", []) if not ab.is_empty() else []))
 	var tile := {"kind": "ability", "name": str(ab.get("name", "")), "text": str(ab.get("text", "")),
 		"cooldown": int(ab.get("cooldown", 0)), "charge": charge,
 		"levels": levels.size() if levels is Array else int(levels), "level": level}

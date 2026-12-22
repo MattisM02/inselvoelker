@@ -2350,8 +2350,12 @@ func volk_player(device: int) -> int:
 ## Inhalt der Karte für Spieler p: Werte des Spielers (mit Anpassungen für Brett und Spielerzahl), Ladestand.
 func volk_content(p: int) -> Dictionary:
 	var pl = game.players[p]
-	var lv = pl.get("ability_level")
-	return VolkCard.classic(pl.people, game.cfg, str(pl.people_id), int(pl.ability_charge), int(lv) if lv != null else 0)
+	var c := VolkCard.classic(pl.people, game.cfg, str(pl.people_id), int(pl.ability_charge), pl.ability_level())
+	# Fähigkeit auf der gekauften Stufe (K-07): Wirkung und Abklingzeit wie im Spiel.
+	var ab: Dictionary = pl.ability()
+	c.tile.text = str(ab.get("text", c.tile.text))
+	c.tile.cooldown = int(ab.get("cooldown", c.tile.cooldown))
+	return c
 
 
 func toggle_volk(device: int, mouse := false) -> void:
