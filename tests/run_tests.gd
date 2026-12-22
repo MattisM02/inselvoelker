@@ -36,6 +36,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const ButtonGlyphScript = preload("res://scripts/ui/button_glyph.gd")
@@ -89,7 +90,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
@@ -3079,6 +3080,16 @@ func test_dice_throw() -> void:
 	check(t1.origin.distance_to(to.origin) < 0.001, "Wurf endet auf dem Ruheplatz")
 	eq(BoardView.face_on_top(t1.basis), 5, "Endlage zeigt die Augenzahl")
 	check(BoardView.face_on_top(t0.basis) == BoardView.face_on_top(from.basis), "Start in Schwebelage")
+	# Kräftig geworfen (Taste lange gehalten): gleiche Start- und Endlage, höhere Sprünge.
+	for f in [0.25, 0.5, 1.0]:
+		var e1: Transform3D = BoardView.throw_xf(from, to, 1.0, f)
+		check(e1.origin.distance_to(to.origin) < 0.001 and BoardView.face_on_top(e1.basis) == 5, "kräftiger Wurf endet gleich (%.2f)" % f)
+		check(BoardView.throw_xf(from, to, 0.0, f).basis.get_rotation_quaternion().angle_to(t0.basis.get_rotation_quaternion()) < 0.01, "kräftiger Wurf beginnt in Schwebelage (%.2f)" % f)
+	var mid := (BoardView.DICE_HITS[0][0] + BoardView.DICE_HITS[1][0]) * 0.5
+	check(BoardView.throw_xf(from, to, mid, 1.0).origin.y > BoardView.throw_xf(from, to, mid, 0.0).origin.y, "kräftiger Wurf springt höher")
+	eq(DiceInput.hold_force(0.0, 1.2), 0.0, "kurz gedrückt: normaler Wurf")
+	eq(DiceInput.hold_force(0.6, 1.2), 0.5, "halb gehalten: halbe Kraft")
+	eq(DiceInput.hold_force(9.0, 1.2), 1.0, "Kraft begrenzt")
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
 	var bv = BoardView.new()
@@ -3089,9 +3100,12 @@ func test_dice_throw() -> void:
 	bv.dice_landed.connect(func(): landed[0] += 1)
 	bv.await_dice()
 	eq(bv.dice_mode(), "await", "Würfel schweben")
+	bv.hold_dice(true, 0.5)
+	check(bv.dice_held(), "Würfel in der Hand")
 	eq(bv.get_node("Dice").get_child_count(), 2, "zwei Würfel")
-	bv.throw_dice(6, 2)
+	bv.throw_dice(6, 2, 1.0, 0.8)
 	eq(bv.dice_mode(), "throw", "Würfel fliegen")
+	check(not bv.dice_held(), "Wurf: aus der Hand")
 	var t := 0.0
 	while t < BoardView.THROW_SECONDS + 0.2:
 		bv._update_dice(0.05)
@@ -3115,6 +3129,27 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+	# Weniger empfindlich (Mattis 22.12.): ein Ruck (Hinlegen, Anstoßen) wirft nicht, erst mehrere kurz hintereinander.
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", "standard").get("dice", {})
+	check(float(cfg.get("shake_g", 0)) >= 2.0, "Schüttel-Schwelle hoch genug")
+	var hand = DiceHand.new(null, cfg)
+	var thrown := false
+	for i in 20:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i < 4) or thrown
+	check(not thrown, "ein langer Ruck wirft nicht")
+	hand.advance(2.0)
+	thrown = false
+	for i in 60:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 8 < 2 and i < 40) or thrown
+	check(thrown, "mehrmals kräftig geschüttelt: Wurf")
+	hand.advance(2.0)
+	thrown = false
+	for i in 6:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 2 == 0) or thrown
+	check(not thrown, "kurzes Klappern (unter der Mindestdauer) wirft nicht")
 
 
 ## Anzahl Paare (a, b) aus ids, bei denen b von a aus mit den Richtungen dirs nicht erreichbar ist.
@@ -3323,6 +3358,24 @@ func test_people_colors_cvd() -> void:
 	# Wappenfeld der Waldläufer in Volksfarbe.
 	var img := (load("res://assets/ui/wappen_waldlaeufer.png") as Texture2D).get_image()
 	check(_lab(img.get_pixel(100, 80)).distance_to(_lab(Color(peoples.waldlaeufer.color))) < 8.0, "Wappen der Waldläufer in Volksfarbe")
+
+
+## Würfel mit leicht abgerundeten Kanten (Mattis 22.12., K-14); die Augen liegen ganz auf der flachen Fläche.
+func test_die_rounded() -> void:
+	var arr: Array = BoardView.rounded_die_arrays(BoardView.DIE_SIZE, BoardView.DIE_ROUND)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var aabb := AABB(verts[0], Vector3.ZERO)
+	var far := 0.0
+	for v in verts:
+		aabb = aabb.expand(v)
+		far = maxf(far, v.length())
+	check(aabb.size.is_equal_approx(Vector3.ONE * BoardView.DIE_SIZE), "Würfel behält seine Kantenlänge")
+	check(far < BoardView.DIE_SIZE * 0.5 * sqrt(3.0) - 0.01, "Ecken sind abgerundet")
+	check(BoardView.DIE_ROUND >= 0.05 and BoardView.DIE_ROUND <= 0.14, "Rundung leicht und Augen auf der flachen Fläche")
+	var bv := BoardView.new()
+	var mesh: ArrayMesh = bv._die_mesh()
+	eq(mesh.get_surface_count(), 3, "Körper, Augen, rote Eins")
+	bv.free()
 
 
 ## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.

@@ -36,6 +36,7 @@ const NetRules = preload("res://scripts/net/net_rules.gd")
 const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const Recap = preload("res://scripts/game/recap.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -106,8 +107,10 @@ var _rolling_now := false
 var _roll_token := 0
 ## Schütteln zum Würfeln: Gerät mit Bewegungssensor des aktiven Spielers (NO_DEVICE = keins) und
 ## geglättete Beschleunigung (Schwerkraftanteil), gegen die ein Ruck gemessen wird.
-var _shake_dev := NO_DEVICE
-var _shake_avg := Vector3.INF
+## Würfel in der Hand: A halten schüttelt, Loslassen wirft; Schütteln des Controllers (scripts/game/dice_hand.gd).
+var _hand := DiceHand.new()
+## Kraft des eigenen letzten Wurfs (Gast: fliegt erst mit den Augen des Hosts).
+var _own_force := 0.0
 ## Würfel sind gelandet, während das Pausemenü offen war: Ergebnis beim Schließen übernehmen.
 var _landed_pending := false
 var _ship_sounds: ShipSounds
@@ -698,7 +701,8 @@ func _net_throw(d: Array) -> void:
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
-	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_roll(mode_player)))
+	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_roll(mode_player)), _own_force if mode_player == net_seat else 0.0)
+	_own_force = 0.0
 	Audio.play_dice_shake()
 
 
@@ -1144,10 +1148,13 @@ func _start_roll(p: int) -> void:
 	_roll_token += 1
 	var token := _roll_token
 	var dev := int(seats[p].device)
-	_shake_dev = dev if DiceInput.can_shake(dev) else NO_DEVICE
-	_shake_avg = Vector3.INF
-	if _shake_dev != NO_DEVICE:
-		Input.set_joy_motion_sensors_enabled(dev, true)
+	_hand.view = view
+	_hand.cfg = _dice_cfg()
+	_hand.drop()
+	if is_ai(p):
+		_hand.stop_shake()
+	else:
+		_hand.start_shake(dev)
 	view.await_dice()
 	var order_roll: bool = game.phase == P.START_ROLL
 	# Bühne: wer würfelt (Banner mit Wappen, Würfel in Volksfarbe gerahmt); die alte Plakette des letzten Wurfs weicht.
@@ -1162,7 +1169,7 @@ func _start_roll(p: int) -> void:
 	else:
 		hud.set_prompt(("%s: Würfle um die Reihenfolge – wer am höchsten würfelt, beginnt!" if order_roll else "%s ist am Zug – würfle!") % _name(p))
 		_hint(HINT_ROLL)
-		hud.show_dice_call(DiceInput.roll_call(dev, _shake_dev != NO_DEVICE, InputRouter.device_kind(dev)), view.dice_call_pos, InputRouter.device_kind(dev))
+		hud.show_dice_call(DiceInput.roll_call(dev, _hand.can_shake(), InputRouter.device_kind(dev)), view.dice_call_pos, InputRouter.device_kind(dev))
 	if is_ai(p) and not is_remote(p):
 		var delay: float = bot_delay if is_bot(p) else float(_dice_cfg().get("ai_delay", 0.9))
 		# Mit Bühne (nicht in schnellen Tests): das Banner „Computer würfelt“ lange genug lesbar lassen.
@@ -1200,12 +1207,14 @@ func _dice_cfg() -> Dictionary:
 
 
 ## Wurf: Augen kommen aus der Spiellogik (draw_dice), die Würfel fliegen; game.roll() erst bei der Landung.
-func _throw() -> void:
+## force (0..1, Halten der Taste): nur die Flugbahn, das Ergebnis bleibt Zufall.
+func _throw(force := 0.0) -> void:
 	if mode != "rolling" or game == null or (game.phase != P.ROLL and game.phase != P.START_ROLL) or is_paused():
 		return
 	if net_client != null:
 		# Gast: Der Wurf ist ein Wunsch an den Host; die Würfel fliegen, sobald er die Augen schickt.
 		if mode_player == net_seat and not net_client.waiting():
+			_own_force = force
 			game.roll()
 			_stop_shake()
 			hud.hide_dice_call()
@@ -1219,7 +1228,7 @@ func _throw() -> void:
 	if net_host != null:
 		net_host.send_dice(mode_player, int(dd[0]), int(dd[1]))
 	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar).
-	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_roll(game.active)))
+	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_roll(game.active)), force)
 	Audio.play_dice_shake()
 
 
@@ -1229,9 +1238,8 @@ func _accept_throws_dice() -> bool:
 
 
 func _stop_shake() -> void:
-	if _shake_dev != NO_DEVICE:
-		Input.set_joy_motion_sensors_enabled(_shake_dev, false)
-	_shake_dev = NO_DEVICE
+	_hand.stop_shake()
+	_hand.drop()
 
 
 func _on_dice_hit(strength: float) -> void:
@@ -1717,16 +1725,10 @@ func _process(delta: float) -> void:
 		if _start_left <= 0.0:
 			_start_done()
 		return
-	if mode != "rolling" or _shake_dev == NO_DEVICE or is_paused():
-		return
-	var acc := Input.get_joy_accelerometer(_shake_dev)
-	if _shake_avg == Vector3.INF:
-		_shake_avg = acc
-		return
-	_shake_avg = _shake_avg.lerp(acc, 1.0 - exp(-delta * 3.0))
-	var g := Input.get_joy_gravity(_shake_dev).length()
-	if DiceInput.is_shake(acc, _shake_avg, g if g > 0.1 else 9.81, float(_dice_cfg().get("shake_g", 1.2))):
-		_throw()
+	# Würfel in der Hand schütteln; zu lange gehalten oder Controller geschüttelt: werfen.
+	var f := _hand.tick(delta, mode == "rolling" and not is_paused())
+	if f >= 0.0:
+		_throw(f)
 
 
 
@@ -2512,9 +2514,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			elif _widget.has_method("handle"):
 				_widget.handle(cmd)
 		"rolling":
-			# Nur der aktive Spieler würfelt.
+			# Nur der aktive Spieler würfelt: A halten schüttelt die Würfel in der Hand, Loslassen wirft.
 			if cmd == &"accept" and _device_owns(mode_player, device):
-				_throw()
+				_hand.grab(device)
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
@@ -2713,6 +2715,10 @@ func _on_camera_home() -> void:
 
 
 func _on_released(device: int, cmd: StringName) -> void:
+	var f := _hand.release(device, cmd)
+	if f >= 0.0:
+		_throw(f)
+		return
 	if cmd != &"y":
 		return
 	_y_devices.erase(device)
