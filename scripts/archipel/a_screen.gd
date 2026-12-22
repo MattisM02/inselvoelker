@@ -20,7 +20,6 @@ const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const AShipping = preload("res://scripts/archipel/a_shipping.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
 const AActionBar = preload("res://scripts/archipel/a_action_bar.gd")
-const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
@@ -42,12 +41,13 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const VolkCard = preload("res://scripts/ui/volk_card.gd")
+const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
-const SEE_OFF := 1.1
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -92,7 +92,7 @@ var net_client = null
 ## Diese Partie gehört auf den Spielstandplatz für Online-Partien (als Host gestartet oder von dort geladen).
 var online_save := false
 var net: ANet = null
-## "arrive", "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
+## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -117,7 +117,6 @@ var _marks: AFieldMarks
 ## Seewege, Hafenschilder und Ladung auf der Karte.
 var shipping: AShipping
 ## Gerade legen Schiffe eines Menschen ab: Die Kamera bleibt noch kurz bei ihnen.
-var _see_off := false
 var _sel := -1
 var _throwing: Array = []
 ## Würfel in der Hand: A halten schüttelt, Loslassen wirft; Schütteln des Controllers (wie im klassischen Spiel).
@@ -138,8 +137,8 @@ var _shop_before := ""
 var workbench: AWorkbench
 ## Kleine Erklärung zum gewählten Gebäude (Options bzw. I).
 var explain: AExplain
-## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
-var seamap: ASeamap
+## Volkskarte (Taste K / rechter Stickdruck, Maus über dem eigenen Porträt), wie im klassischen Spiel.
+var volk := VolkCardHost.new()
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
 ## Zeiger auf der eigenen Monument-Baustelle: Ein Klick springt zur Monument-Kachel, gebaut wird erst mit dem nächsten.
@@ -254,7 +253,9 @@ func _begin() -> void:
 	vm = AViewModel.new()
 	vm.setup(game)
 	for p in seats.size():
-		vm.players[p].player_name = PlayerState.BOT_NAME if bool(seats[p].get("bot", false)) else str(seats[p].get("name", ""))
+		# Aufgegebener Platz (K-06): Der Computer spielt, der Name des Menschen bleibt, auch nach dem Laden.
+		var kept: bool = bool(seats[p].get("resigned", false)) and str(seats[p].get("name", "")) != ""
+		vm.players[p].player_name = PlayerState.BOT_NAME if bool(seats[p].get("bot", false)) and not kept else str(seats[p].get("name", ""))
 	view = BoardView.new()
 	view.fit_margins = [AHud.LEFT_UI, 56, 12, 150]
 	# Im Archipel tragen Straßen und Dörfer nie ein Volkssymbol (Mattis 22.12., A-20): Farbe und Modell genügen.
@@ -266,7 +267,7 @@ func _begin() -> void:
 	view.dice_rest = AHud.ABaseHud.DICE_REST_ARCHIPEL
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
-	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
@@ -289,12 +290,8 @@ func _begin() -> void:
 	_marks = AFieldMarks.new()
 	_marks.to_px = _world_px
 	_canvas.add_child(_marks)
-	seamap = ASeamap.new(self)
-	add_child(seamap)
-	_canvas.add_child(seamap.marks)
 	shipping = AShipping.new(self)
 	add_child(shipping)
-	_canvas.add_child(shipping.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
@@ -391,7 +388,10 @@ func ending() -> bool:
 
 func player_name(p: int) -> String:
 	var ps = vm.players[p]
-	return ps.people_name() if ps.is_computer() else ps.short_name()
+	if ps.is_computer():
+		return ps.people_name()
+	# Aufgegeben: „Anna (Computer)“ (K-06).
+	return "%s (Computer)" % ps.short_name() if bool(seats[p].get("resigned", false)) else ps.short_name()
 
 
 ## Name für fertig übersetzte Sätze (tr(…) % …): Volksnamen der Computer, „Spieler 1“ und „Gast 1“ in der eingestellten Sprache,
@@ -516,14 +516,6 @@ func _turn_camera() -> void:
 	if c == Vector3.INF:
 		return
 	_zoom_before = -1.0
-	if _see_off:
-		# Erst legen die eigenen Schiffe ab, dann zieht die Kamera weiter; das Spiel wartet darauf nicht.
-		_see_off = false
-		var p := game.current
-		get_tree().create_timer(SEE_OFF * Tempo.scale()).timeout.connect(func():
-			if is_inside_tree() and game.current == p and game.phase != AGame.Phase.GAME_OVER:
-				_turn_camera())
-		return
 	view.glide_to(c, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
 
 
@@ -586,23 +578,13 @@ func _cover() -> void:
 	hud.base.overlay_keys(_kind(), "A: weiter")
 
 
-## Vor dem Wurf laufen die Schiffe des Spielers ein. Ein Mensch sieht zu (A: weiter), Computer würfeln währenddessen.
 func _await_roll() -> void:
 	hud.base.hide_overlay()
-	var secs: float = 0.0 if instant() else shipping.land(game.current)
-	if secs <= 0.0 or is_bot(game.current):
-		_ask_roll()
-		return
-	mode = "arrive"
-	hud.set_info("")
-	hud.set_hints(_kind(), "A: weiter · +: Pause")
-	_after(secs, _ask_roll)
+	_ask_roll()
 
 
 func _ask_roll() -> void:
 	mode = "roll"
-	if not is_bot(game.current):
-		shipping.settle(game.current)
 	if not instant():
 		view.await_dice()
 	if is_bot(game.current):
@@ -647,7 +629,6 @@ func _land() -> void:
 	if mode != "dice":
 		return
 	mode = "yield"
-	shipping.settle(game.current)
 	if net != null and (net_client != null or net.holding()):
 		# Online: Der Wurf ist am Host schon gewertet; jetzt erscheint, was er gebracht hat.
 		net.release()
@@ -806,7 +787,6 @@ func show_main() -> void:
 	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
 	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
 		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)}, game.current)
-	seamap.prepare()
 
 
 ## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
@@ -894,18 +874,6 @@ func _site_at(pos: Vector2) -> bool:
 	var at := extras.monument_pos(game.current) + Vector3(0, 0.3, 0)
 	var px := _world_px(at)
 	return px.distance_to(pos) < maxf(30.0, _world_px(at + Vector3(0.6, 0, 0)).distance_to(px))
-
-
-# ---------------------------------------------------------------- Seekarte
-
-## Räumt Liste, Leiste und Markierungen weg, bevor die Seekarte (a_seamap.gd) aufgeht.
-func prepare_map() -> void:
-	mode = "sea"
-	view.set_targets("", [], Color.WHITE)
-	bar.close()
-	_leave_field()
-	_restore_zoom()
-	hud.set_info("")
 
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
@@ -1197,14 +1165,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		hud.base.add_log(entry.text, int(entry.player), game.turn, entry.kind)
 	for row in ALog.gain_rows(kind, gains, shown_name, self):
 		hud.base.add_log(row.text, int(d.get("player", -1)), game.turn, kind, row.tally)
+	if kind == "yield":
+		var storm := ALog.storm_row(d, shown_name, self)
+		if not storm.is_empty():
+			hud.base.add_log(storm.text, -1, game.turn, kind, storm.tally)
 	match kind:
 		"yield":
 			_show_yield(d)
-		"ship_departed":
-			_see_off = _see_off or not is_bot(int(d.player))
-		"ship_arrived":
-			if not instant():
-				shipping.arrived(d)
 		"storm_pending":
 			Audio.play_storm_sting()
 			if not instant():
@@ -1219,11 +1186,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % shown_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
-		"provisioned", "extra_build":
+		"extra_build":
 			Audio.play("bonus")
-		"sail_set":
-			Audio.play("bonus")
-			extras.fleet.rig()
 		"bank_trade":
 			Audio.play_trade()
 			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])
@@ -1261,9 +1225,14 @@ func _collect_gains(kind: String, gains: Array) -> void:
 		return
 	for e in gains:
 		var sum := _fresh_of(int(e.player))
-		# Schiffsladung meldet a_shipping.gd erst beim Anlegen (_show_gain).
-		if kind in AGains.FREE and kind != "ship_arrived":
-			AGains._add(sum.stock, e.stock)
+		if kind in AGains.FREE:
+			# Posten und Fleiß stehen in eigener Zeile mit ihrem Namen, nicht beim Wurf.
+			var plain: Array = e.stock.duplicate()
+			for key in e.extra:
+				AGains._add(AGains._harbor(sum.extra, key), e.extra[key])
+				for i in plain.size():
+					plain[i] -= int(e.extra[key][i])
+			AGains._add(sum.stock, plain)
 		AGains._add(sum.lost, e.lost)
 		for key in ["harbor", "harbor_lost"]:
 			for island in e[key]:
@@ -1280,7 +1249,7 @@ func _fresh_of(p: int) -> Dictionary:
 	if _fresh.is_empty():
 		_flush_gains.call_deferred()
 	if not _fresh.has(p):
-		_fresh[p] = {"stock": AGame.empty(), "lost": AGame.empty(), "harbor": {}, "harbor_lost": {}}
+		_fresh[p] = {"stock": AGame.empty(), "lost": AGame.empty(), "harbor": {}, "harbor_lost": {}, "extra": {}}
 	return _fresh[p]
 
 
@@ -1288,12 +1257,13 @@ func _flush_gains() -> void:
 	var read := float(game.cfg.get("display", {}).get("read_seconds", 3.0)) * Tempo.read_scale()
 	for p in _fresh:
 		var sum: Dictionary = _fresh[p]
-		if AGame.total(sum.stock) + AGame.total(sum.lost) > 0:
-			hud.show_gain(p, sum.stock, sum.lost, read)
+		var extra_n := 0
+		for key in sum.extra:
+			extra_n += AGame.total(sum.extra[key])
+		if AGame.total(sum.stock) + AGame.total(sum.lost) + extra_n > 0:
+			hud.show_gain(p, sum.stock, sum.lost, read, -1, Callable(), sum.extra)
 		for island in sum.harbor:
-			# Am eigenen Hafen steht die wartende Ware schon dauerhaft (a_shipping.gd); hier fehlt nur, was verfiel.
-			if p == shipping.viewer():
-				sum.harbor[island] = AGame.empty()
+			# Auch am eigenen Hafen: „+n“, was gerade dazukam (A-05); die dauerhafte Marke rückt dafür beiseite.
 			if AGame.total(sum.harbor[island]) + AGame.total(sum.harbor_lost[island]) > 0:
 				hud.show_gain(p, sum.harbor[island], sum.harbor_lost[island], read, island, _harbor_px.bind(p, island))
 	_fresh.clear()
@@ -1313,18 +1283,29 @@ func _harbor_px(p: int, island: int) -> Vector2:
 
 func _show_yield(d: Dictionary) -> void:
 	var gains: Array = d.get("gains", [])
-	if gains.is_empty() or instant():
+	if (gains.is_empty() and d.get("blocked", []).is_empty()) or instant():
 		return
 	var shown := 0
 	for g in gains:
 		var hi := int(g.get("hex", -1))
 		var n := int(g.get("kept", g.get("n", 0)))
-		# Zur Tafel fliegt nur, was auch dort ankommt; der Rest wartet am Hafen.
-		if hi < 0 or n <= 0 or bool(g.get("depot", false)) or not game.visible.has(hi):
+		if hi < 0 or n <= 0 or not game.visible.has(hi):
 			continue
 		var s := int(g.get("slot", AGame.CENTER_SLOT))
 		var pos := extras.slot_pos(hi, s if s >= 0 else AGame.CENTER_SLOT) + Vector3(0, 0.25, 0)
-		hud.pop(_world_px(pos), int(g.good), n, int(g.player), 0.06 * shown)
+		# Zur Tafel fliegt nur, was auch dort ankommt; was im fremden Hafen wartet, fliegt zu diesem Hafen (A-05).
+		var to := Vector2(-1, -1)
+		if bool(g.get("depot", false)):
+			to = _harbor_px(int(g.player), int(game.board.hexes[hi].island))
+		hud.pop(_world_px(pos), int(g.good), n, int(g.player), 0.06 * shown, to)
+		shown += 1
+	# Der Sturm sperrt sein Feld: Was es gebracht hätte, springt durchgestrichen auf (A-03).
+	for g in d.get("blocked", []):
+		var hi := int(g.hex)
+		if not game.visible.has(hi):
+			continue
+		var pos := extras.slot_pos(hi, int(g.slot)) + Vector3(0, 0.25, 0)
+		hud.pop(_world_px(pos), int(g.good), int(g.n), int(g.player), 0.06 * shown, Vector2.INF, true)
 		shown += 1
 	if shown > 0:
 		Audio.play("card_gain")
@@ -1420,6 +1401,54 @@ func _over_choose(id: String) -> void:
 			quit_to_menu.emit()
 
 
+# ---------------------------------------------------------------- Volkskarte
+
+## Spieler, dessen Volk die Karte für dieses Gerät zeigt: der am Zug, wenn das Gerät ihm gehört, sonst der erste
+## eigene Platz (mehrere Menschen an einem Gerät: jeder sieht in seinem Zug sein Volk). -1 = keiner.
+func volk_player(device: int) -> int:
+	if game == null:
+		return -1
+	for p in [_acting(), game.current]:
+		if _is_local(int(p)) and int(seats[int(p)].device) == device:
+			return int(p)
+	for i in seats.size():
+		if _is_local(i) and int(seats[i].device) == device:
+			return i
+	return -1
+
+
+## Inhalt der Karte für Spieler p: die eigenen Volkswerte des Archipels, das Monument mit seinem Stand.
+## Name, Form und Grundfarbe aus balance.json, die Farbe selbst wie überall im Archipel (color_of).
+func volk_content(p: int) -> Dictionary:
+	var id := str(game.players[p].people)
+	var c := VolkCard.archipel(VolkCard.balance().get("peoples", {}).get(id, {}), game.cfg.get("peoples", {}).get(id, {}),
+		game.rules, game.cfg.get("monuments", {}).get(id, {}), id, int(game.players[p].monument))
+	c.color = color_of(p)
+	return c
+
+
+func toggle_volk(device: int, mouse := false) -> void:
+	if volk.is_open() and volk.device == device:
+		volk.close()
+		return
+	var p := volk_player(device)
+	if p < 0:
+		return
+	explain.close()
+	volk.open(self, volk_content(p), device, p, InputRouter.device_kind(device), mouse)
+
+
+## Maus über der eigenen Spielertafel zeigt die Karte, solange der Zeiger dort bleibt.
+func _volk_hover(pos: Vector2) -> void:
+	var kb := InputRouter.KEYBOARD
+	var p := volk_player(kb)
+	var over: bool = p >= 0 and hud.base.player_rect(p).has_point(pos)
+	if over and not volk.is_open():
+		toggle_volk(kb, true)
+	elif not over and volk.is_open() and volk.by_mouse:
+		volk.close()
+
+
 # ---------------------------------------------------------------- Pause
 
 func is_paused() -> bool:
@@ -1430,6 +1459,7 @@ func open_pause(device: int) -> void:
 	if is_paused():
 		return
 	ControllerType.on_board = false
+	volk.close()
 	_pause_device = device
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
@@ -1445,6 +1475,8 @@ func open_pause(device: int) -> void:
 	pause_menu.rules_override = "\n".join(rules)
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
+	_offer_resign(device)
+	pause_menu.resign_confirmed.connect(resign)
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -1469,6 +1501,60 @@ func open_pause(device: int) -> void:
 		close_pause()
 		quit_to_menu.emit())
 	Audio.play("pause", -8.0)
+
+
+## „Aufgeben“ im Pausemenü (K-06), wie im klassischen Spiel: die Menschen an diesem Gerät; der Computer spielt
+## den Platz weiter. Online-Gast: Partie verlassen (der Host übernimmt mit dem Computer). Letzter Mensch: Ende.
+func _offer_resign(device: int) -> void:
+	pause_menu.resign_seats = []
+	if game == null or game.phase == AGame.Phase.GAME_OVER:
+		return
+	if net_client != null:
+		var me := int(net_client.seat)
+		pause_menu.resign_seats = [{"seat": me, "name": shown_name(me)}]
+		pause_menu.resign_note = "Du verlässt die Partie, der Computer spielt deinen Platz weiter."
+		return
+	for i in seats.size():
+		if _is_local(i) and int(seats[i].device) == device:
+			pause_menu.resign_seats.append({"seat": i, "name": shown_name(i)})
+	if pause_menu.resign_seats.size() == 1 and _humans_besides(int(pause_menu.resign_seats[0].seat)) == 0:
+		pause_menu.resign_note = "Die Partie endet."
+
+
+## Menschen außer Platz p (am Tisch und online, auch getrennte Gäste).
+func _humans_besides(p: int) -> int:
+	var n := 0
+	for i in seats.size():
+		if i != p and not bool(seats[i].get("bot", false)):
+			n += 1
+	return n
+
+
+## Platz p gibt auf: Der Computer spielt ihn weiter (K-06).
+func resign(p: int) -> void:
+	if p < 0 or p >= seats.size() or game == null:
+		return
+	if net_client != null or _humans_besides(p) == 0:
+		close_pause()
+		if net_client == null and saves():
+			ASave.delete(online_save)
+		quit_to_menu.emit()
+		return
+	var note := I18n.fill("%s gibt auf – der Computer spielt weiter.", [shown_name(p)])
+	seats[p]["bot"] = true
+	seats[p]["resigned"] = true
+	hud.toast(note)
+	hud.base.add_log(note, p, game.turn)
+	close_pause()
+	_since.erase(p)
+	# Wartete ein Angebot auf seine Antwort: abgelehnt, der Handel geht weiter.
+	if mode == "offer" and trade.asked == p and net == null:
+		trade.answer(false)
+	if (game.current == p and mode in ["main", "cover", "list", "pick", "slot", "craft", "help", "summary"]) \
+			or (game.current == p and mode == "roll" and _throwing.is_empty()):
+		_advance()
+	if saves():
+		save_now()
 
 
 func close_pause() -> void:
@@ -1531,6 +1617,12 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"history":
 		toggle_history(device)
 		return
+	# Volkskarte: offen ruhen die übrigen Tasten ihres Geräts; K öffnet sie für den eigenen Spieler.
+	if volk.handle(device, cmd):
+		return
+	if cmd == &"volk":
+		toggle_volk(device)
+		return
 	if _is_explain(device, cmd):
 		if explain.toggle(device) or device == InputRouter.KEYBOARD:
 			return
@@ -1555,11 +1647,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
 		return
-	if mode == "sea":
-		# Hier schalten LB/RB die Häfen durch.
-		if _owns(device):
-			seamap.handle(cmd, device)
-		return
 	if mode == "pick" and not _pick_islands.is_empty() and (cmd == &"lb" or cmd == &"rb"):
 		if _owns(device):
 			_jump_island(-1 if cmd == &"lb" else 1)
@@ -1581,10 +1668,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"summary":
 			if cmd == &"accept" or cmd == &"back":
 				_since_done()
-		"arrive":
-			if cmd == &"accept":
-				_token += 1
-				_ask_roll()
 		"roll":
 			# A halten schüttelt die Würfel in der Hand, Loslassen wirft (sofort, wenn ohne Animation).
 			if cmd == &"accept":
@@ -1670,7 +1753,14 @@ func _is_explain(device: int, cmd: StringName) -> bool:
 func _on_any_button(device: int) -> void:
 	if explain != null and device != InputRouter.KEYBOARD and InputRouter.last_button == JOY_BUTTON_LEFT_STICK \
 			and ControllerType.is_sideways(InputRouter.device_kind(device)) and not is_paused():
-		explain.toggle(device)
+		# Reihum: Erklärung, Volkskarte, zu (der einzelne Joy-Con hat nur diesen einen Stickdruck).
+		if volk.is_open() and volk.device == device:
+			volk.close()
+		elif explain.is_open() and explain.device == device:
+			explain.close()
+			toggle_volk(device)
+		elif not explain.toggle(device):
+			toggle_volk(device)
 
 
 ## Gerät, dessen Tasten die Tastenzeile gerade zeigt (siehe _kind).
@@ -1707,6 +1797,7 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud.base.is_history_open() or hud.base.log_rect().has_point(pos):
 		InputRouter.claim_pointer(&"history")
 		return
+	_volk_hover(pos)
 	var key: StringName = hud.base.hint_hover(pos)
 	if key != &"" and mode != "help":
 		InputRouter.claim_pointer(key)
@@ -1727,7 +1818,7 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
-		"arrive", "roll", "cover", "summary":
+		"roll", "cover", "summary":
 			# Würfeln oder bestätigen: ein Klick irgendwo genügt.
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
@@ -1758,11 +1849,6 @@ func _on_pointer(pos: Vector2) -> void:
 			var wb_cmd: StringName = workbench.hover(pos)
 			if wb_cmd != &"":
 				InputRouter.claim_pointer(wb_cmd)
-		"sea":
-			if _owns(InputRouter.KEYBOARD):
-				var sea_cmd: StringName = seamap.hover(pos)
-				if sea_cmd != &"":
-					InputRouter.claim_pointer(sea_cmd)
 		"pick":
 			var id: int = view.target_at(pos)
 			if id >= 0:
@@ -1800,12 +1886,12 @@ func _on_wheel(step: int, pos: Vector2) -> void:
 	if hud != null and hud.base.is_history_open():
 		hud.base.scroll_history(step)
 		return
-	if view != null and not is_paused() and mode != "sea":
+	if view != null and not is_paused():
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
 
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if view == null or is_paused() or mode == "sea":
+	if view == null or is_paused():
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
@@ -1814,7 +1900,7 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 
 
 func _on_camera_home() -> void:
-	if view != null and mode != "sea":
+	if view != null:
 		view.reset_view()
 
 

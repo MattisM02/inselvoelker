@@ -3,6 +3,7 @@ extends RefCounted
 ## Aufbau der Sätze wie im klassischen Spiel (game_screen._on_event).
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const AGains = preload("res://scripts/archipel/a_gains.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 const BUILT := {
@@ -61,7 +62,15 @@ static func gain_rows(kind: String, gains: Array, name: Callable, tr_obj: Object
 	var wait: Array[String] = []
 	var gone: Array[String] = []
 	var nums := [[], [], []]
+	var posts: Array[String] = []
+	var post_nums: Array = []
 	for e in gains:
+		var post: Array = e.get("extra", {}).get(AGains.POST, AGame.empty()) if kind == "yield" else AGame.empty()
+		if AGame.total(post) > 0:
+			posts.append("%s: %s" % [name.call(int(e.player)), _goods(post, tr_obj)])
+			post_nums.append({"player": int(e.player), "amounts": post.duplicate()})
+			e = e.duplicate()
+			e.stock = range(AGame.GOODS).map(func(i): return int(e.stock[i]) - int(post[i]))
 		var there := AGame.empty()
 		var lost: Array = e.lost.duplicate()
 		for island in e.harbor:
@@ -76,7 +85,10 @@ static func gain_rows(kind: String, gains: Array, name: Callable, tr_obj: Object
 			k += 1
 	var out: Array = []
 	if kind == "yield":
-		out.append({"text": tr_obj.tr("Ertrag: ") + ("; ".join(now) if not now.is_empty() else tr_obj.tr("nichts")), "tally": {"head": "Ertrag: ", "gains": nums[0]}})
+		if not now.is_empty() or posts.is_empty():
+			out.append({"text": tr_obj.tr("Ertrag: ") + ("; ".join(now) if not now.is_empty() else tr_obj.tr("nichts")), "tally": {"head": "Ertrag: ", "gains": nums[0]}})
+		if not posts.is_empty():
+			out.append({"text": tr_obj.tr("Posten: ") + "; ".join(posts), "tally": {"head": "Posten: ", "gains": post_nums}})
 	elif kind in ["fleiss", "ship_arrived", "revealed"] and not now.is_empty():
 		var head: String = {"fleiss": "Fleiß: ", "revealed": "Entdeckung: "}.get(kind, "Schiff: ")
 		out.append({"text": tr_obj.tr(head) + "; ".join(now), "tally": {"head": head, "gains": nums[0]}})
@@ -85,6 +97,24 @@ static func gain_rows(kind: String, gains: Array, name: Callable, tr_obj: Object
 	if not gone.is_empty():
 		out.append({"text": tr_obj.tr("Lager voll, verfällt: ") + "; ".join(gone), "tally": {"head": "Lager voll, verfällt: ", "gains": nums[2]}})
 	return out
+
+
+## Zeile „Sturm: …“: was der Sturm auf seinem Feld verhindert hat (A-03), {} = nichts.
+static func storm_row(d: Dictionary, name: Callable, tr_obj: Object) -> Dictionary:
+	var by := {}
+	for e in d.get("blocked", []):
+		var p := int(e.player)
+		if not by.has(p):
+			by[p] = AGame.empty()
+		by[p][int(e.good)] += int(e.n)
+	if by.is_empty():
+		return {}
+	var parts: Array[String] = []
+	var nums: Array = []
+	for p in by:
+		parts.append("%s: %s" % [name.call(p), _goods(by[p], tr_obj)])
+		nums.append({"player": p, "amounts": by[p]})
+	return {"text": tr_obj.tr("Sturm: ") + "; ".join(parts), "tally": {"head": "Sturm: ", "gains": nums}}
 
 
 static func _goods(a: Array, tr_obj: Object) -> String:

@@ -79,7 +79,10 @@ static func items(game, p: int) -> Array:
 		play_why = "neue Karten erst ab dem nächsten Zug; Siegpunkte zählen von selbst"
 	elif playable.is_empty():
 		play_why = "du hast keine Entwicklungskarte"
-	out.append({"id": "play", "text": "Karte spielen", "enabled": play_why == "", "reason": play_why, "icon": "karte_spielen"})
+	# Mit Karten auf der Hand öffnet der Knopf immer die Kartenansicht (ansehen und durchlesen, K-09);
+	# ausspielen geht dort nur, wenn play_why leer ist.
+	out.append({"id": "play", "text": "Karte spielen", "enabled": not pl.dev_cards.is_empty(), "reason": play_why,
+		"usable": play_why == "", "icon": "karte_spielen"})
 	var ab: Dictionary = pl.ability()
 	if not ab.is_empty():
 		var reason: String = game.ability_block_reason(p)

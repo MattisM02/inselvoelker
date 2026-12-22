@@ -9,7 +9,6 @@ const ASave = preload("res://scripts/archipel/a_save.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const ALog = preload("res://scripts/archipel/a_log.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
-const Marks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 var _checks := 0
@@ -585,7 +584,7 @@ func _test_explain() -> void:
 		ok(uses.call(ex._plan("work", 4)) == [AGame.ASHLAR], "Steinmetz nennt den Zweck der Quader")
 		ok(uses.call(ex._plan("work", 0)).is_empty() and uses.call(ex._plan("upgrade", -1)).is_empty(), "Bretter und Rohstoffe ohne Sonderzweck")
 		ok(not ex.info(ex._plan("work", 0)).rows.any(func(r): return r.kind == "levels"), "Werkstatt ohne Stufen")
-		ok(ex.info(ex._plan("sealane", -1)).text.contains(tr("sofort")), "Seeweg: Ertrag kommt sofort")
+		ok(ex.info(ex._plan("sealane", -1)).text == tr("Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager."), "Seeweg: Ertrag kommt sofort")
 		# Maus trifft das Gebäude; Pfeiltaste wechselt zurück zur Kachel; neuer Zug schließt.
 		ex.close()
 		s.show_main()
@@ -778,8 +777,13 @@ func _test_signs_true() -> void:
 			for sign in s.hud.gains.signs:
 				if shown.has(sign.seat):
 					bad.append("zwei Schilder für einen Wurf")
-				if AGame.total(sign.counts) > 0:
-					shown[sign.seat] = sign.counts
+				# Fleiß und Posten stehen in eigener Zeile auf demselben Schild.
+				var all: Array = sign.counts.duplicate()
+				for sec in sign.sections:
+					for k in all.size():
+						all[k] += int(sign.sections[sec].counts[k])
+				if AGame.total(all) > 0:
+					shown[sign.seat] = all
 			if shown != real:
 				bad.append("%d Spieler, Schritt %d: Schilder %s, wirklich %s" % [n, i, shown, real])
 			for key in shown:
@@ -841,8 +845,67 @@ func _test_counter_row() -> void:
 			ok(row.all(func(it): return it.n > 0 or int(goods[it.good]) == 1), "Breite %d: nur die 1 fällt weg" % width)
 
 
+## K-06: Aufgeben im Pausemenü. Zwei Menschen an einem Gerät: Wer aufgibt, dessen Platz spielt der Computer weiter;
+## gibt der letzte Mensch auf, endet die Partie.
+func _test_resign() -> void:
+	var s = AScreen.new()
+	s.bot_delay = 0.0
+	add_child(s)
+	s.start(_seats(2), {"mode": "archipel", "test": true}, 5)
+	var quit := [false]
+	s.quit_to_menu.connect(func(): quit[0] = true)
+	var frames := 0
+	while s.is_bot(s.game.current) and frames < 2000:
+		frames += 1
+		await get_tree().process_frame
+	var p: int = s.game.current
+	ok(not s.is_bot(p), "Aufgeben: ein Mensch ist dran")
+	s.open_pause(InputRouter.KEYBOARD)
+	eq_items(s, ["Aufgeben"], "Pausemenü zeigt „Aufgeben“")
+	ok(s.pause_menu.resign_seats.size() == 2, "zwei Menschen am Gerät: beide wählbar")
+	s.pause_menu._on_main_choice("resign")
+	ok(s.pause_menu.page == "resign", "erst wählen, wer aufgibt")
+	s.pause_menu.show_resign_confirm(p)
+	s.pause_menu.handle(&"accept")
+	ok(not s.is_bot(p) and s.pause_menu.page == "main", "„Nein“ steht vorn: nichts passiert")
+	s.pause_menu._on_main_choice("resign")
+	s.pause_menu.show_resign_confirm(p)
+	s.pause_menu.handle(&"down")
+	s.pause_menu.handle(&"accept")
+	ok(s.is_bot(p) and not s.is_paused(), "Aufgegeben: der Computer spielt den Platz")
+	ok(s.player_name(p) == "Test %d (Computer)" % (p + 1), "Name bleibt, mit „(Computer)“ (%s)" % s.player_name(p))
+	# Nach dem Laden: weiter der Name des Menschen, gespielt vom Computer.
+	var s2 = AScreen.new()
+	s2.bot_delay = 0.0
+	add_child(s2)
+	s2.start_loaded({"state": s.game.to_dict(), "seats": s.seats.duplicate(true), "options": s.options.duplicate(true)}, InputRouter.KEYBOARD)
+	ok(s2.is_bot(p) and s2.player_name(p) == "Test %d (Computer)" % (p + 1), "geladen: Name bleibt (%s)" % s2.player_name(p))
+	s2.queue_free()
+	frames = 0
+	while s.game.current == p and frames < 4000:
+		frames += 1
+		await get_tree().process_frame
+	ok(s.game.current != p, "der Computer beendet den Zug (%d Bilder)" % frames)
+	ok(not quit[0], "Partie läuft weiter")
+	s.open_pause(InputRouter.KEYBOARD)
+	ok(s.pause_menu.resign_seats.size() == 1 and s.pause_menu.resign_note == "Die Partie endet.", "letzter Mensch: Partie endet")
+	s.resign(int(s.pause_menu.resign_seats[0].seat))
+	ok(quit[0], "letzter Mensch gibt auf: zurück zum Hauptmenü")
+	s.queue_free()
+	await get_tree().process_frame
+
+
+func eq_items(s, want: Array, what: String) -> void:
+	var texts: Array = []
+	for it in s.pause_menu._widget._items:
+		texts.append(str(it.text))
+	for w in want:
+		ok(texts.has(w), "%s (%s)" % [what, ", ".join(texts)])
+
+
 func _run() -> void:
 	_test_counter_row()
+	await _test_resign()
 	await _test_language()
 	await _test_demolish()
 	await _test_explain()
@@ -1365,7 +1428,8 @@ func _run() -> void:
 	ok(signs.is_empty(), "Danach weg")
 	s._on_event("fleiss", {"player": 0, "good": 4})
 	s._flush_gains()
-	ok(signs.size() == 1 and int(signs[0].counts[4]) == 1, "Rohstoff aus Fleiß wird gezeigt")
+	ok(signs.size() == 1 and int(signs[0].counts[4]) == 0 and signs[0].sections.has("Fleiß") and int(signs[0].sections["Fleiß"].counts[4]) == 1,
+		"Rohstoff aus Fleiß steht in eigener Zeile „Fleiß“")
 	ok(s.hud.gains.dismiss(), "Von Hand wegnehmen")
 	s.bot_delay = 0.0
 	# Pause öffnen und schließen.

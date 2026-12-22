@@ -16,9 +16,7 @@ const Board = preload("res://scripts/archipel/a_board.gd")
 ## Aktionen ohne „can_…“-Gegenstück.
 const EXTRA: Array[String] = ["roll", "move_storm", "end_turn", "uncraft"]
 ## Nie über die Leitung: Der Tausch zwischen Spielern braucht die Zustimmung des anderen (a_net_desk.gd).
-const DENY: Array[String] = ["player_trade", "roll_with", "setup", "from_dict",
-	# Platzhalter der alten Schiffsverwaltung und des Abreißens (a_game.gd, Abschnitt „Übergang“): tun nichts.
-	"buy_ship", "assign_ship", "set_sail", "provision", "cross", "demolish"]
+const DENY: Array[String] = ["player_trade", "roll_with", "setup", "from_dict"]
 ## Handel zwischen Spielern (a_net_desk.gd): Name -> darf nur der Spieler am Zug.
 const DESK := {"trade_offer": true, "trade_answer": false, "trade_counter": true, "trade_cancel": true}
 ## Felder des Regelkerns, die nie hinausgehen.
@@ -445,7 +443,7 @@ static func apply_state(g, packed: Dictionary) -> bool:
 		var e = pl[p]
 		if not e is Dictionary or not e.get("stock") is Array or e.stock.size() != AGame.GOODS or not e.get("people") is String:
 			return false
-		for k in ["depots", "routes", "posts"]:
+		for k in ["routes", "posts"]:
 			if not e.get(k) is Dictionary:
 				return false
 		if not e.get("home") is int or e.home < 0 or e.home >= b.islands.size() or not e.get("monument") is int:

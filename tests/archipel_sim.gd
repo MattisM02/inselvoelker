@@ -40,7 +40,7 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 	var stalled := 0
 	var seat_wins: Array = [0, 0, 0, 0]
 	var stats := {"builds": {}, "routes": 0, "posts": 0, "villages": 0, "crafts": 0, "no_workshop_games": 0, "no_main_spot_games": 0,
-		"no_workshop_turns": 0, "stranded_turns": 0, "stranded_games": 0, "provisions": 0, "provision_goods": 0, "sail_goods": 0, "sea_goods": 0, "sea_left": 0, "storm_auto": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
+		"no_workshop_turns": 0, "stranded_turns": 0, "stranded_games": 0, "sea_goods": 0, "storm_auto": 0, "no_main_spot_turns": 0, "storms": 0, "storm_home": 0, "storm_streaks": [], "storm_field_streaks": [], "storm_share": []}
 	stats["wares"] = {}
 	stats["turns"] = 0
 	stats["full_turns"] = 0
@@ -66,13 +66,10 @@ static func run_games(n: int, seed_value := 1, count := 4, config = null) -> Dic
 				stats.builds[data.what] = int(stats.builds.get(data.what, 0)) + 1
 			elif kind == "crafted":
 				stats.crafts += 1
-			elif kind == "provisioned":
-				stats.provisions += 1
-			elif kind == "ship_arrived":
-				stats.provision_goods += AGame.total(data.provision)
-				stats.sail_goods += AGame.total(data.sail)
-				stats.sea_goods += AGame.total(data.goods)
-				stats.sea_left += AGame.total(data.left)
+			elif kind == "yield":
+				for e in data.gains:
+					if bool(e.get("sea", false)):
+						stats.sea_goods += int(e.n)
 			elif kind == "storm_moved" and int(data.player) < 0:
 				stats.storm_auto += 1
 		g.event.connect(on_event)
@@ -275,7 +272,7 @@ static func format_result(r: Dictionary) -> String:
 	lines.append("Herstellungen von Hand je Partie: %.1f" % (r.stats.crafts / per))
 	lines.append("Mögliche Sackgassen: nötige Ware nirgends mehr herstellbar in %d Partien (%d Züge); nur über See, aber ohne Schiff in %d Partien (%d Züge); Hauptinsel ohne freie Küsten-Ecke für die Stufe in %d Partien (%d Züge)" % [
 		r.stats.no_workshop_games, r.stats.no_workshop_turns, r.stats.stranded_games, r.stats.stranded_turns, r.stats.no_main_spot_games, r.stats.no_main_spot_turns])
-	lines.append("Proviant: %.1f Mal je Partie, je %.1f Güter; Sturm zog %.2f Mal je Partie von selbst zum Marktplatz" % [r.stats.provisions / per, float(r.stats.provision_goods) / maxi(1, r.stats.provisions), r.stats.storm_auto / per])
+	lines.append("Über Seewege: %.1f Rohstoffe je Partie; Sturm zog %.2f Mal je Partie von selbst zum Marktplatz" % [r.stats.sea_goods / per, r.stats.storm_auto / per])
 	lines.append("Sturm: %.1f Mal je Partie versetzt, davon %.0f %% auf eine Heimatinsel" % [r.stats.storms / per, 100.0 * r.stats.storm_home / maxi(1, r.stats.storms)])
 	lines.append("  Heimatinsel am Stück im Sturm: " + streak_text(r.stats.storm_streaks))
 	lines.append("  dasselbe Heimatfeld am Stück: " + streak_text(r.stats.storm_field_streaks))

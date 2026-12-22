@@ -175,8 +175,8 @@ func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = [])
 				home = isl.id
 		players.append({
 			"index": p, "people": str(peoples[p]), "name": str(names[p]) if p < names.size() else "",
-			"stock": from_cost(cfg.get("start", {}).get("stock", {})), "depots": {}, "fleiss": 0,
-			"ships_free": 0, "routes": {}, "posts": {}, "monument": 0, "home": home,
+			"stock": from_cost(cfg.get("start", {}).get("stock", {})), "fleiss": 0,
+			"routes": {}, "posts": {}, "monument": 0, "home": home,
 		})
 	# Vom Rohstoff, der zu Hause fehlt, gibt es einen kleinen Startvorrat.
 	var bonus := int(cfg.get("start", {}).get("missing_bonus", 0))
@@ -569,6 +569,8 @@ func roll_with(a: int, b: int) -> bool:
 
 func _produce(sum: int) -> void:
 	var gains: Array = []
+	## Was der Sturm verhindert hat (nur zur Anzeige, A-03): [{player, hex, slot, good, n}].
+	var blocked: Array = []
 	var got := {}
 	var near := int(rules.get("level3_neighbor_yield", 0))
 	for hi in board.hexes.size():
@@ -583,10 +585,11 @@ func _produce(sum: int) -> void:
 		var b = slots[hi][CENTER_SLOT]
 		if b == null or b.kind != "prod":
 			continue
-		if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
-			continue
 		var n: int = field_yield(b.owner, hi) if exact else (near if int(b.level) >= int(rules.get("near_from_level", 3)) else 0)
 		if n <= 0:
+			continue
+		if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
+			blocked.append({"player": b.owner, "hex": hi, "slot": CENTER_SLOT, "good": r, "n": n})
 			continue
 		var kept := _give(b.owner, int(h.island), r, n)
 		got[b.owner] = true
@@ -612,7 +615,7 @@ func _produce(sum: int) -> void:
 				kept = _add_stock(host, isl.strength, bonus)
 				got[host] = true
 				gains.append({"player": host, "hex": hi, "slot": -1, "good": isl.strength, "n": bonus, "kept": kept, "depot": false, "post": true})
-	event.emit("yield", {"sum": sum, "gains": gains})
+	event.emit("yield", {"sum": sum, "gains": gains, "blocked": blocked})
 	# Fleiß: wer leer ausgeht, sammelt; genug Fleiß gibt den knappsten Rohstoff.
 	var limit := int(rules.get("fleiss_for_resource", 3))
 	for p in players.size():
@@ -747,67 +750,6 @@ func extra_build(p: int) -> bool:
 	builds_left += int(rules.ashlar_builds)
 	event.emit("extra_build", {"player": p})
 	return true
-
-
-# ---------------------------------------------------------------- Übergang
-# Platzhalter für die alte Schiffsverwaltung (freie Schiffe, Laderaum, Hafenlager, Proviant, Segel): Es gibt sie nicht
-# mehr. Die Ansicht der Schiffe (a_fleet, a_shipping, a_seamap) fragt sie noch ab; sobald sie das nicht mehr tut,
-# entfällt dieser Abschnitt.
-
-func cargo_of(_p: int) -> int:
-	return 0
-
-
-func waiting_at(_p: int, _island: int) -> Array:
-	return empty()
-
-
-func provision_gain(_p: int) -> Dictionary:
-	return {}
-
-
-func provision_block(_p: int) -> String:
-	return "off"
-
-
-func can_provision(_p: int) -> bool:
-	return false
-
-
-func provision(_p: int) -> bool:
-	return false
-
-
-func sail_block(_p: int, _island: int) -> String:
-	return "off"
-
-
-func set_sail(_p: int, _island: int) -> bool:
-	return false
-
-
-func can_buy_ship(_p: int) -> bool:
-	return false
-
-
-func buy_ship(_p: int) -> bool:
-	return false
-
-
-func assign_ship(_p: int, _island: int) -> bool:
-	return false
-
-
-func cross_targets(p: int) -> Dictionary:
-	return sealane_targets(p)
-
-
-func can_cross(p: int, from_v: int, to_v: int) -> bool:
-	return can_build_sealane(p, from_v, to_v)
-
-
-func cross(p: int, from_v: int, to_v: int) -> bool:
-	return build_sealane(p, from_v, to_v)
 
 
 func end_turn() -> bool:
@@ -1140,15 +1082,6 @@ func upgrade(p: int, hi: int, s: int) -> bool:
 	return true
 
 
-## Abreißen gibt es nicht mehr: Felder und Werkstätten bleiben für den Rest der Partie.
-func can_demolish(_p: int, _hi: int, _s: int) -> bool:
-	return false
-
-
-func demolish(_p: int, _hi: int, _s: int) -> bool:
-	return false
-
-
 func can_build_harbor(p: int, vi: int) -> bool:
 	if not _can_build(p) or vi < 0 or vi >= village.size():
 		return false
@@ -1218,7 +1151,7 @@ func build_sealane(p: int, from_v: int, to_v: int) -> bool:
 	village[to_v] = p
 	harbor[to_v] = true
 	var home_v := _nearest_home_harbor(p, to_v)
-	players[p].routes[island] = {"ships": 1, "home_v": home_v, "far_v": to_v, "sails": 0, "out": false}
+	players[p].routes[island] = {"home_v": home_v, "far_v": to_v}
 	_built(p, "sealane", {"from": from_v, "vertex": to_v, "island": island})
 	_claim(p, to_v)
 	_reveal(p, to_v, true)
@@ -1464,10 +1397,10 @@ func to_dict() -> Dictionary:
 	var pl: Array = []
 	for p in players:
 		pl.append({
-			"people": p.people, "name": p.name, "stock": p.stock.duplicate(), "depots": _int_keys_out(p.depots),
-			"fleiss": p.fleiss, "ships_free": p.ships_free, "routes": _int_keys_out(p.routes),
+			"people": p.people, "name": p.name, "stock": p.stock.duplicate(),
+			"fleiss": p.fleiss, "routes": _int_keys_out(p.routes),
 			"posts": p.posts.keys(), "monument": p.monument,
-			"provisioned": bool(p.get("provisioned", false)), "extra_built": bool(p.get("extra_built", false)),
+			"extra_built": bool(p.get("extra_built", false)),
 		})
 	return {
 		"mode": "archipel", "version": SAVE_VERSION, "seed": seed_value, "rng_state": str(rng.state),
@@ -1541,17 +1474,12 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		var pl: Dictionary = players[p]
 		pl.stock = _ints(sp.get("stock", empty()))
 		pl.fleiss = int(sp.get("fleiss", 0))
-		pl.ships_free = int(sp.get("ships_free", 0))
 		pl.monument = int(sp.get("monument", 0))
-		pl.provisioned = bool(sp.get("provisioned", false))
 		pl.extra_built = bool(sp.get("extra_built", false))
-		pl.depots = {}
-		for k in sp.get("depots", {}):
-			pl.depots[int(k)] = _ints(sp.depots[k])
 		pl.routes = {}
 		for k in sp.get("routes", {}):
 			var r: Dictionary = sp.routes[k]
-			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v), "sails": int(r.get("sails", 0)), "out": bool(r.get("out", false))}
+			pl.routes[int(k)] = {"home_v": int(r.home_v), "far_v": int(r.far_v)}
 		pl.posts = {}
 		for k in sp.get("posts", []):
 			pl.posts[int(k)] = true

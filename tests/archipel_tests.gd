@@ -24,7 +24,6 @@ func _initialize() -> void:
 	_test_yield_and_fleiss()
 	_test_build_rules()
 	_test_workshops()
-	_test_demolish()
 	_test_sea()
 	_test_sealanes()
 	_test_monument_site()
@@ -171,7 +170,7 @@ func _coast(g: AGame) -> Dictionary:
 	return out
 
 
-## Schiffe in Runden: Sie liegen still, bis der Spielstand sie losschickt oder heimholt, und kommen rechtzeitig an.
+## Schiffe pendeln von selbst ruhig auf ihrem Seeweg: hinüber, kurze Rast, zurück, ohne Land, Steg oder einander zu berühren.
 func _test_fleet() -> void:
 	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
 	for sd in [1, 2, 3, 4, 5, 7, 11, 42]:
@@ -186,14 +185,12 @@ func _test_fleet() -> void:
 			for k in 2:
 				var to: int = islands[(islands.find(home) + 1 + k) % islands.size()]
 				var v1 := _site(g, coast[to], p * 5 + k + sd)
-				g.players[p].routes[to] = {"ships": 2 - k, "home_v": v0, "far_v": v1, "out": true}
-			g.players[p]["ships_free"] = 1
-		g.players[0].routes.values()[0].out = false
+				g.players[p].routes[to] = {"home_v": v0, "far_v": v1}
 		var fleet := Fleet.new()
 		fleet.setup(g, [Color.RED, Color.GREEN, Color.BLUE, Color.WHITE])
 		fleet.sync()
-		_ok(fleet.ships.size() == 12, "Seed %d: je Seeweg eins und die freien Schiffe (%d)" % [sd, fleet.ships.size()])
-		_ok(fleet.ships.all(func(s): return not s.moving() and (s.ways.is_empty() or s.pos.distance_to(s.berth()) < 0.01)), "Seed %d: nach dem Laden liegt jedes an seinem Platz" % sd)
+		_ok(fleet.ships.size() == 8, "Seed %d: je Seeweg genau ein Schiff (%d)" % [sd, fleet.ships.size()])
+		_ok(fleet.ships.all(func(s): return not s.moving() and not s.out and s.pos.distance_to(s.berth()) < 0.01), "Seed %d: neue Schiffe liegen am Heimathafen" % sd)
 		for i in fleet.ships.size():
 			for j in i:
 				var a = fleet.ships[i]
@@ -203,51 +200,37 @@ func _test_fleet() -> void:
 		var looks := 0
 		var low := INF
 		var clip := 0
-		var slow := 0.0
-		for turn in 12:
-			var p := turn % 4
-			if turn == 6:  # mitten im Spiel: neues Schiff, neuer Steg
-				g.players[1]["ships_free"] = 0
-				g.players[1].routes.values()[1].ships = 2
+		var fast := 0.0
+		var far := {}
+		var back := {}
+		for step in 180 * 30:
+			if step == 20 * 30:  # mitten im Spiel: neuer Steg
 				var v2 := _site(g, coast[g.players[3].home], sd + 1)
 				g.harbor[v2] = true
 				g.village[v2] = 3
 				fleet.sync()
-			fleet.hold = p
-			for island in g.players[p].routes:
-				g.players[p].routes[island].out = false
-			fleet.sync()
-			_ok(fleet.ships.all(func(s): return s.player != p or s.island < 0 or s.out or not s.moving() or turn == 6 or turn == 0), "Heimfahrt wartet auf land()")
-			slow = maxf(slow, fleet.land(p))
-			var time := 0.0
-			var ended := false
-			while time < 8.0:
-				fleet.advance(1.0 / 60.0)
-				time += 1.0 / 60.0
-				if not ended and time > 2.2:
-					ended = true
-					for s in fleet.ships:
-						if s.player == p and not s.ways.is_empty() and turn != 6:
-							_ok(not s.moving() and s.pos.distance_to(s.ways[0].pts[-1]) < 0.02, "Seed %d Zug %d: nach gut 2 s angelegt" % [sd, turn])
-					for island in g.players[p].routes:
-						g.players[p].routes[island].out = true
-					fleet.sync()
-				looks += 1
-				if looks % 3 == 0:
-					for i in fleet.ships.size():
-						var a = fleet.ships[i]
-						low = minf(low, fleet.lanes.land_dist(a.pos))
-						if a.moving() and turn != 6 and ShipLines.hull_hits(g, a.pos, a.yaw, 1.38, 0.13):
-							clip += 1
-						for j in i:
-							var b = fleet.ships[j]
-							if (a.moving() or b.moving()) and Fleet._apart(a.pos, a.heading() * 0.25, b.pos, b.heading() * 0.25) < 0.2:
-								touch += 1
-			for s in fleet.ships:
-				if s.player == p and not s.ways.is_empty():
-					_ok(s.out and (s.moving() or s.pos.distance_to(s.ways[1].pts[-1]) < 0.02), "Seed %d Zug %d: drüben" % [sd, turn])
-		print("Flotte Seed %d: Heimfahrt bis %.2f s, Land %.2f, Berührungen %d von %d, Rumpf %d" % [sd, slow, low, touch, looks / 3, clip])
-		_ok(slow <= 1.9, "Seed %d: alle in höchstens 1,9 s daheim (%.2f)" % [sd, slow])
+			fleet.advance(Fleet.DT)
+			looks += 1
+			if looks % 3 > 0:
+				continue
+			for i in fleet.ships.size():
+				var a = fleet.ships[i]
+				low = minf(low, fleet.lanes.land_dist(a.pos))
+				fast = maxf(fast, a.v)
+				if a.out and not a.moving():
+					far[a.num] = true
+				elif not a.out and not a.moving() and far.has(a.num):
+					back[a.num] = true
+				if a.moving() and ShipLines.hull_hits(g, a.pos, a.yaw, 1.38, 0.13):
+					clip += 1
+				for j in i:
+					var b = fleet.ships[j]
+					if (a.moving() or b.moving()) and Fleet._apart(a.pos, a.heading() * 0.25, b.pos, b.heading() * 0.25) < 0.2:
+						touch += 1
+		print("Flotte Seed %d: drüben %d, wieder daheim %d von %d, schnellstes %.2f, Land %.2f, Berührungen %d von %d, Rumpf %d" % [sd, far.size(), back.size(), fleet.ships.size(), fast, low, touch, looks / 3, clip])
+		_ok(far.size() == fleet.ships.size(), "Seed %d: jedes Schiff fährt von selbst hinüber (%d)" % [sd, far.size()])
+		_ok(back.size() == fleet.ships.size(), "Seed %d: jedes Schiff kommt von selbst zurück (%d)" % [sd, back.size()])
+		_ok(fast <= 1.0, "Seed %d: ruhige Fahrt (%.2f Felder je Sekunde)" % [sd, fast])
 		_ok(low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, low])
 		# Nur in sehr engen Hafenbuchten schieben sich zwei kurz aneinander vorbei.
 		_ok(touch <= looks / 300, "Seed %d: Schiffe überlappen höchstens ganz kurz (%d)" % [sd, touch])
@@ -263,10 +246,8 @@ func _test_ship_lines() -> void:
 	for i in 9:
 		ShipLines.add(m, ShipLines.measure(200 + i, 2 + i % 3))
 	print(ShipLines.text(m))
-	# Seit ein Seeweg eine feste Verbindung ist, schickt der Regelkern keine Rundreisen mehr los: Schiffe liegen am
-	# Seeweg, bis die Ansicht sie fahren lässt. Gemessen wird, was fährt; Linien und Liegeplätze immer.
 	_ok(m.lines > 10, "genug Seewege gemessen (%d)" % m.lines)
-	_ok(m.sail == 0.0 or m.off_sail / m.sail < 0.02, "Schiffe fahren auf ihrer Linie")
+	_ok(m.sail > 0.0 and m.off_sail / m.sail < 0.02, "Schiffe pendeln auf ihrer Linie")
 	_ok(m.max_gap_rest < 0.02, "Die Linie endet am liegenden Schiff (%.2f)" % m.max_gap_rest)
 	_ok(m.dry == 0.0, "Linien bleiben auf dem Wasser")
 	_ok(m.land_sail <= m.sail * 0.002 and m.land_rest == 0.0, "Kein Rumpf an Land oder Steg (%d, %d)" % [m.land_sail, m.land_rest])
@@ -715,17 +696,6 @@ func _test_workshops() -> void:
 	g.rules["craft_limit"] = 0
 
 
-## Abreißen gibt es nicht mehr: Felder und Werkstätten bleiben für den Rest der Partie.
-func _test_demolish() -> void:
-	var g := _game()
-	_to_main(g, 2)
-	_rich(g, 2)
-	var before := JSON.stringify(g.to_dict())
-	for b in g.buildings_of(2):
-		_ok(not g.can_demolish(2, b.hex, b.slot) and not g.demolish(2, b.hex, b.slot), "nichts lässt sich abreißen")
-	_ok(JSON.stringify(g.to_dict()) == before, "Abriss-Versuche ändern nichts")
-
-
 func _test_sea() -> void:
 	var g := _game()
 	var p := 0
@@ -893,12 +863,21 @@ func _test_storm() -> void:
 		for x in g2.buildings_of(p):
 			if x.kind == "prod" and x.hex != b.hex and int(x.ware) == int(b.ware) and int(g2.board.hexes[x.hex].number) == int(g2.board.hexes[b.hex].number):
 				others += 1
+		var seen := [[]]
+		var keep := func(kind: String, d: Dictionary) -> void:
+			if kind == "yield":
+				seen[0] = d.get("blocked", [])
+		g2.event.connect(keep)
 		g2._produce(int(g2.board.hexes[b.hex].number))
+		g2.event.disconnect(keep)
 		var got: int = g2.players[p].stock[b.ware]
+		var mine: Array = seen[0].filter(func(e): return int(e.player) == p and int(e.hex) == int(b.hex))
 		if g2.players[p].people == "waldlaeufer":
-			_ok(got >= 1, "Waldläufer ernten auch im Sturm")
-		elif others == 0:
-			_ok(got == 0, "Feld im Sturm liefert nichts")
+			_ok(got >= 1 and mine.is_empty(), "Waldläufer ernten auch im Sturm")
+		else:
+			_ok(not mine.is_empty() and int(mine[0].good) == int(b.ware), "Das Ereignis nennt, was der Sturm verhindert (Anzeige, A-03)")
+			if others == 0:
+				_ok(got == 0, "Feld im Sturm liefert nichts")
 	# Alter Spielstand mit Sturm auf dem Meer: er liegt danach am Marktplatz.
 	var old := g2.to_dict()
 	for hi in g2.board.hexes.size():
@@ -1087,7 +1066,6 @@ func _test_bots() -> void:
 	_ok(r2.errors.is_empty() and r2.finished == 4, "Partien zu zweit enden")
 
 
-## Proviant: 1 Brot je Zug, dafür je Schiff auf einem Seeweg 1 Rohstoff der angefahrenen Insel.
 ## Quader: einmal je Zug 1 Bauaktion mehr. Die alte Schiffsverwaltung (Proviant, Segel, Laderaum) gibt es nicht mehr.
 func _test_provision() -> void:
 	var g := _game(21)
@@ -1102,7 +1080,7 @@ func _test_provision() -> void:
 	stock[AGame.ASHLAR] = 0
 	_ok(g.extra_build_block(0) == "ashlar", "Quader: ohne Quader nicht")
 	_ok(g.extra_build_block(1) == "turn", "Quader: nur im eigenen Zug")
-	_ok(g.provision_block(0) == "off" and not g.provision(0) and g.sail_block(0, 0) == "off" and not g.buy_ship(0), "Proviant, Segel und Schiffskauf sind abgeschaltet")
+	_ok(not g.has_method("provision") and not g.has_method("set_sail") and not g.has_method("buy_ship") and not g.has_method("demolish"), "Proviant, Segel, Schiffskauf und Abriss gibt es nicht mehr")
 	var seen := {}
 	g.event.connect(func(kind, d): seen[kind] = d)
 	for i in 8:

@@ -206,15 +206,6 @@ func selection(dev: int) -> Dictionary:
 			var t := _plan(s._bar_last, i if s.extras.is_home_field(s._slot_hex) else g.board.hex_res(s._slot_hex)).merged({"at": s.extras.slot_pos(s._slot_hex, i)})
 			t.key += "_s%d" % i
 			return t
-		"sea":
-			var v: int = s.seamap.sel
-			if v < 0:
-				return {}
-			if g.village[v] >= 0:
-				return {"key": "v%d" % v, "id": "harbor", "p": g.village[v], "built": true, "v": v, "at": s.seamap.berth(v)}
-			var t := _plan("ships", -1).merged({"at": s.seamap.berth(v)})
-			t.key += "_%d" % v
-			return t
 	return {}
 
 

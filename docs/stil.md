@@ -52,13 +52,13 @@ Quelle im Code: `TERRAIN_COLORS` und `BUSH_COLORS` in `scripts/view/board_view.g
 
 | Rohstoff | Farbe | Symbol (`assets/icons/`) |
 | --- | --- | --- |
-| Holz | `#3f6b37` | gestapelte Stämme (`res_wood.svg`) |
-| Lehm | `#a35a3a` | Ziegelstapel (`res_brick.svg`) |
-| Wolle | `#a9c083` | Wollknäuel (`res_wool.svg`) |
-| Getreide | `#d8b96c` | Ähre (`res_grain.svg`) |
-| Erz | `#7f868e` | einfacher grauer Stein: großer runder Brocken mit kleinem daneben, Risse, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = weiße Wolke, Erz = runde graue Steine. |
+| Holz | `#3f6b37` | drei liegende Stämme mit dunkler Rinde und runden Jahresringen, Blatt (`res_wood.svg`) |
+| Lehm | `#a35a3a` | drei Ziegel, zwei unten, einer oben (`res_brick.svg`) |
+| Wolle | `#a9c083` | Wollknäuel mit Fadenlagen und losem Faden (`res_wool.svg`) |
+| Getreide | `#d8b96c` | Ähre mit Kornpaaren (`res_grain.svg`) |
+| Erz | `#7f868e` | facettierter grauer Steinbrocken mit kleinem Stein daneben, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = cremefarbenes Knäuel mit Faden, Erz = graue Steine. |
 
-Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
+Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`. Stil (Mattis 22.12.): Low Poly wie Münzen und Karten (`assets/cards/coin_*.webp`, dieselben Motive), ohne schwarze Kontur, nur eine Silhouettenkante in dunkler Eigenfarbe; jedes Motiv genau mittig und gleich groß (Erzeuger: Entwurf `entwuerfe/crs_2212/grafik`, Test `test_res_icons`). Unter etwa 32 px zeichnet `Res.icon` von selbst die vereinfachte Fassung `res_<key>_klein.svg` (wenige Flächen, klare Silhouette); Schilder auf dem Brett nehmen sie direkt (`Res.icon_small`).
 
 ### Völker
 
@@ -102,6 +102,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | --- | --- | --- |
 | Spielertafeln | `hud.gd` (`_player_tile`, `_tile_body`) | links oben; Porträt, Rahmen, Zug-Hervorhebung, Plaketten. Archipel: Monument-Stufen, Schiffe, Seewege, Bauaktionen; daneben Rohstoffe und Waren (`res_strip.gd`). |
 | Protokoll und Verlauf | `hud.gd` (`add_log`, `open_history`) | oben rechts, ohne Fußzeile; V, Klick oder Pausemenü öffnen den Verlauf. Texte des Archipels: `a_log.gd`. |
+| Volkskarte | `volk_card.gd`, `volk_card_host.gd` | Mitte, über allem außer der Pause; K / rechter Stickdruck / Maus über der eigenen Tafel; Werte nur aus den Daten, Plus grün, Minus rot, Stufen als Punkte. Auch in der Lobby (Völker-Tafel). |
 | Meldungen und Hinweise | `event_ribbon.gd` über `hud.toast`, `hud.cue`, `a_base_hud.banner` | Stoffband unten mittig, Hinweis oben, großes Ereignis-Band (7, Monument-Stufe). Keine stehende Zeile. |
 | Würfel | `board_view.gd`, `hud.show_dice_call` | Aufforderung an den schwebenden Würfeln, kein Schild mit der Summe an den Würfeln (Mattis 20.12.2026), Ruheplatz links unter den Tafeln (`Hud.DICE_REST`), den ganzen Zug über. |
 | Zugwechsel | `bot_stage.turn_band`, `hud.show_overlay` | Computer: Farbband quer übers Bild. Mehrere Menschen: Abdeckbild mit Porträt, A deckt auf. Glocke bzw. Klacken. |

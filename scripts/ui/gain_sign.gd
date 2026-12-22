@@ -18,6 +18,11 @@ var left := -1.0
 var _slots: Array = []
 var _lost_slots: Array = []
 var _pop := 1.0
+## Eigene Zeilen mit kurzem Namen davor (z. B. „Fleiß“): Name -> {counts, slots}. Erst beim ersten Zuwachs gebaut.
+var sections := {}
+var _rows: VBoxContainer
+var _icons: Array = []
+var _ink := UITheme.INK
 
 
 func setup(seat_index: int, color: Color, icons: Array) -> void:
@@ -33,10 +38,12 @@ func setup(seat_index: int, color: Color, icons: Array) -> void:
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 2
 	add_theme_stylebox_override("panel", sb)
-	var box := HBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 6)
-	add_child(box)
+	_icons = icons
+	_rows = VBoxContainer.new()
+	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rows.add_theme_constant_override("separation", 0)
+	add_child(_rows)
+	var box := _row_box()
 	counts.resize(icons.size())
 	counts.fill(0)
 	lost = counts.duplicate()
@@ -50,6 +57,38 @@ func setup(seat_index: int, color: Color, icons: Array) -> void:
 			pair[1].draw_line(Vector2(3, 25), Vector2(25, 3), Color.WHITE, 6.0, true)
 			pair[1].draw_line(Vector2(3, 25), Vector2(25, 3), RED, 3.5, true))
 		_lost_slots.append(pair)
+
+
+func _row_box() -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 6)
+	_rows.add_child(box)
+	return box
+
+
+## Zuwachs in einer eigenen Zeile mit kurzem Namen davor (gleiche Plätze je Gut wie die Hauptzeile).
+func set_section(section: String, i: int, n: int) -> void:
+	if not sections.has(section):
+		if n <= 0:
+			return
+		var box := _row_box()
+		var l := Label.new()
+		l.text = section
+		l.add_theme_font_override("font", UITheme.font_body())
+		l.add_theme_font_size_override("font_size", mini(UITheme.fs(16), 20))
+		l.add_theme_color_override("font_color", UITheme.INK)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		box.add_child(l)
+		var slots: Array = []
+		for tex in _icons:
+			slots.append(_slot(box, tex, UITheme.INK))
+		var zero: Array = []
+		zero.resize(_icons.size())
+		zero.fill(0)
+		sections[section] = {"counts": zero, "slots": slots}
+	var sec: Dictionary = sections[section]
+	_apply(sec.counts, sec.slots, i, n, "+%d" % n)
 
 
 func _slot(box: Control, tex: Texture2D, ink: Color) -> Array:
@@ -84,6 +123,10 @@ func absorb(old) -> void:
 	for i in counts.size():
 		set_count(i, int(counts[i]) + int(old.counts[i]))
 		set_lost(i, int(lost[i]) + int(old.lost[i]))
+	for section in old.sections:
+		for i in counts.size():
+			var had: int = int(sections[section].counts[i]) if sections.has(section) else 0
+			set_section(section, i, had + int(old.sections[section].counts[i]))
 	left = maxf(left, old.left)
 	modulate.a = 1.0
 
@@ -95,7 +138,10 @@ func _apply(values: Array, slots: Array, i: int, n: int, text: String) -> void:
 	slots[i][0].text = text
 	slots[i][0].visible = n > 0
 	slots[i][1].visible = n > 0
-	visible = (counts + lost).any(func(c): return int(c) > 0)
+	var all: Array = counts + lost
+	for section in sections:
+		all += sections[section].counts
+	visible = all.any(func(c): return int(c) > 0)
 	reset_size()
 	_pop = 0.0
 

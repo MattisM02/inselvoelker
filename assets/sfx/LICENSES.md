@@ -52,7 +52,7 @@ gebracht, Stille abgeschnitten, ausgeblendet und als OGG gespeichert. Kosten: `a
 | `card_gain.ogg` | Karte gleitet weich auf den Tisch (ersetzt Kenney card-slide-1) |
 | `card_draw.ogg` | Pergamentkarte vom Stapel ziehen (ersetzt Kenney card-place-1) |
 | `card_discard.ogg` | Karten auf den Ablagestapel (ersetzt Kenney card-shove-1) |
-| `trade_ok.ogg` | zwei weiche Münzklänge als Abschluss jedes Handels (ersetzt Kenney handleCoins; 19.12.2026 ohne Vorklick, Höhen gedämpft, weich ausgeblendet) |
+| `trade_ok.ogg` | Abschluss jedes Handels: eine Karte gleitet über den Tisch (`card_gain.ogg`, leiser), danach zwei weiche Münzklänge (ersetzt Kenney handleCoins). 22.12.2026 (K-15) aus den eigenen Tönen neu gemischt: 0,85 s statt 0,27 s, Höhen gedämpft, −6 dBFS Spitze, weich ausgeblendet |
 | `steal.ogg` | schneller Griff in den Lederbeutel (ersetzt Kenney handleSmallLeather) |
 | `bonus.ogg` | weicher Marimba-Ton mit Funkeln (ersetzt Kenney jingles_HIT00) |
 

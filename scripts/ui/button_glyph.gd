@@ -52,6 +52,8 @@ func _uses_cap() -> bool:
 func _label() -> String:
 	if cmd == &"explain":
 		return ControllerType.explain_label(kind)
+	if cmd == &"volk":
+		return ControllerType.volk_label(kind)
 	if kind == "keyboard":
 		if cmd == &"zoom" or cmd == &"move":
 			return ControllerType.button_text(kind, cmd)

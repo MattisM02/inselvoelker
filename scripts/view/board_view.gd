@@ -1430,16 +1430,40 @@ static func coast_spots(board) -> Dictionary:
 				cands.append(i)
 				break
 	if cands.is_empty():
-		return {"lighthouse": -1, "boats": []}
+		return {"lighthouse": -1, "boats": [], "boat_pos": []}
 	cands.sort_custom(func(a, b): return board.hexes[a].pos.y < board.hexes[b].pos.y)
 	var lh: int = cands.pop_front()
-	var free: Array = cands.filter(func(i): return board.hexes[i].pos.y < 0.5)
+	# Fischerboote nie an oder nahe einem Hafen (sie sähen aus wie ein Schiff, das dort anlegt); im Archipel gar nicht,
+	# dort kann an jeder Küste ein Steg entstehen.
+	# Liegt das Meerfeld zu nah, rückt das Boot ein Stück weiter hinaus.
+	var spot := {}
+	for i in cands:
+		var h = board.hexes[i]
+		for out in [0.0, 0.6, 1.2, 1.8]:
+			var p: Vector2 = h.pos + h.pos.normalized() * out
+			if far_from_harbors(board, p) and p.distance_to(board.hexes[lh].pos) > 1.2:
+				spot[i] = p
+				break
+	var free: Array = cands.filter(func(i): return board.deco_boats and spot.has(i) and spot[i].y < 0.5)
 	free.sort_custom(func(a, b): return board.hexes[a].pos.angle() < board.hexes[b].pos.angle())
 	var n_boats := mini(2 if int(board.radius) <= 2 else 3, free.size())
 	var boats: Array = []
+	var at: Array = []
 	for k in n_boats:
 		boats.append(free[int((k + 0.5) * free.size() / float(n_boats))])
-	return {"lighthouse": lh, "boats": boats}
+		at.append(spot[boats[-1]])
+	return {"lighthouse": lh, "boats": boats, "boat_pos": at}
+
+
+## Weit genug weg von jedem Hafen (Meerfeld und Ecken des Anlegers) für ein Deko-Boot?
+static func far_from_harbors(board, p: Vector2) -> bool:
+	for hb in board.harbors:
+		if p.distance_to(board.hexes[int(hb.sea_hex)].pos) < BOAT_HARBOR_GAP:
+			return false
+		for vi in hb.vertices:
+			if p.distance_to(board.vertices[int(vi)].pos) < BOAT_HARBOR_GAP:
+				return false
+	return true
 
 
 ## Leuchtturm und Fischerboote (Modelle deco_leuchtturm/deco_fischerboot, sonst einfache Ersatzformen).
@@ -1457,7 +1481,7 @@ func _build_coast() -> void:
 		lh.position = _v3(_board.hexes[spots.lighthouse].pos, SEA_H)
 		_static.add_child(lh)
 	for k in spots.boats.size():
-		var p: Vector2 = _board.hexes[spots.boats[k]].pos
+		var p: Vector2 = spots.boat_pos[k]
 		var boat := _load_model("deco_fischerboot")
 		if boat == null:
 			boat = _make_boat()
@@ -2466,6 +2490,8 @@ func _cone(r: float, h: float, seg: int) -> CylinderMesh:
 const CHIP_R := 0.28
 ## Leuchtturm und Fischerboote (Modelle aus PR #19 sind wie die Requisiten in alten Einheiten normalisiert).
 const COAST_SCALE := 1.4
+## So weit bleibt ein Fischerboot von jedem Hafen weg (Feld-Einheiten; Nachbarfelder liegen 1,73 auseinander).
+const BOAT_HARBOR_GAP := 2.2
 ## Häfen stehen so weit vor der Feldkante im Wasser (Sockel + Strand liegen dazwischen).
 const LIGHTHOUSE_H := 0.75
 
@@ -2562,7 +2588,7 @@ func _icon_mat(r: int) -> StandardMaterial3D:
 	var key := "icon_%d" % r
 	if not _mat_cache.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = Res.icon(r)
+		m.albedo_texture = Res.icon_small(r)  # klein auf dem Brett: klare Silhouette
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_mat_cache[key] = m
@@ -2677,7 +2703,7 @@ func _build_harbor(i: int) -> void:
 		# Rohstoff als Symbol rechts neben „2:1“.
 		lbl.offset = Vector2(-26, 0)
 		var ic := Sprite3D.new()
-		ic.texture = Res.icon(res)
+		ic.texture = Res.icon_small(res)  # Hafenschild: kleine Fassung
 		ic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		ic.fixed_size = true
 		ic.pixel_size = HARBOR_SIGN_PX * 44.0 / float(ic.texture.get_width())
