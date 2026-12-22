@@ -72,19 +72,65 @@ static func decode(text: String) -> Dictionary:
 		"port": DEFAULT_PORT + (addr & 255)}
 
 
-## Code in einem eingefügten Text finden (z. B. „Code: k7p-2qx, bis gleich!“): erst eine Gruppe wie
-## "K7P-2QX" (oder der lange Code), sonst der ganze Text, wenn er nur aus Code-Zeichen besteht.
+## Code in einem eingefügten Text finden (z. B. „Code: k7p-2qx, bis gleich!“): Wörter aus Code-Zeichen,
+## als Ganzes ("K7P2QX") oder in Dreiergruppen ("K7P-2QX", "K7P 2QX", "K7P–2QX"); der lange Code geht vor.
+## Sonst der ganze Text, wenn er nur aus Code-Zeichen und Trennern besteht.
 static func find_in(text: String) -> String:
-	var re := RegEx.create_from_string("(?i)(?<![0-9a-z])[2-9a-z]{3}-?[2-9a-z]{3}(?:-?[2-9a-z]{3}){0,3}(?![0-9a-z])")
-	for m in re.search_all(text):
-		var c := normalize(m.get_string())
-		if c.length() == SHORT_LENGTH or c.length() == LONG_LENGTH:
-			return c
+	var t := text
+	for ch in SEPARATORS:
+		t = t.replace(ch, "-")
+	var words: Array = []  # [Wort in Großbuchstaben, Text davor bis zum vorigen Wort]
+	var re := RegEx.create_from_string("(?i)[0-9a-z]+")
+	var last_end := -1
+	for m in re.search_all(t):
+		words.append([m.get_string().to_upper(), t.substr(last_end, m.get_start() - last_end) if last_end >= 0 else ""])
+		last_end = m.get_end()
+	# Erst nur Striche zwischen den Gruppen, dann auch Leerzeichen („K7P 2QX“).
+	for gaps in [["-"], ["-", " ", " - "]]:
+		var found := _find_groups(words, gaps)
+		if found != "":
+			return found
 	var all := normalize(text)
-	var rest := text.to_upper()
+	var rest := t.to_upper()
 	for ch in " -\t\n\r":
 		rest = rest.replace(ch, "")
 	return all if all.length() == rest.length() and all != "" else ""
+
+
+static func _find_groups(words: Array, gaps: Array) -> String:
+	var best := ""
+	for i in words.size():
+		var w: String = words[i][0]
+		if not _all_code(w):
+			continue
+		if w.length() == LONG_LENGTH:
+			return w
+		if w.length() == SHORT_LENGTH and best == "":
+			best = w
+		if w.length() != GROUP:
+			continue
+		var joined := w
+		var j := i + 1
+		while j < words.size() and joined.length() < LONG_LENGTH and gaps.has(words[j][1]) \
+				and str(words[j][0]).length() == GROUP and _all_code(words[j][0]):
+			joined += words[j][0]
+			j += 1
+		if joined.length() == LONG_LENGTH:
+			return joined
+		if joined.length() >= SHORT_LENGTH and best == "":
+			best = joined.left(SHORT_LENGTH)
+	return best
+
+
+## Striche und Leerzeichen, die beim Kopieren aus Nachrichten statt „-“ oder „ “ ankommen können.
+const SEPARATORS := ["‐", "‑", "‒", "–", "—", "―", "−", "\u00a0", "\u202f"]
+
+
+static func _all_code(w: String) -> bool:
+	for ch in w:
+		if not ALPHABET.contains(ch):
+			return false
+	return true
 
 
 ## Nur gültige Zeichen, groß, ohne Trenner (höchstens LONG_LENGTH Zeichen).
