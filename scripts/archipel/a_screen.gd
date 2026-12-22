@@ -62,7 +62,7 @@ const THROW_MAX := 3.6
 const BOT_STEP := 0.55
 const BOT_BUILD := 0.9
 ## Sekunden Siegfeier vor der Siegtafel.
-const FINALE_SECONDS := 4.5
+const FINALE_SECONDS := 5.5
 ## Namen der Monumente (stehen in data/archipel.json; hier für die Übersetzung aufgeführt).
 const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuchtturm"]
 const HELP_LINES: Array = [
@@ -1399,19 +1399,20 @@ func _show_over() -> void:
 	if w < 0 or instant():
 		_show_over_panel()
 		return
-	# Siegfeier wie im heutigen Spiel: Kamera zu den Dörfern des Siegers, Porträt mit Kranz, Konfetti.
+	# Siegmoment wie im klassischen Spiel (victory_fx.gd), hier am Monument des Siegers.
 	vm.refresh(game)
 	var mine: Array = []
 	for v in vm.buildings:
 		if int(vm.buildings[v].player) == w:
 			mine.append(v)
 	view.set_highlight(mine, color_of(w))
-	var humans: Array = range(seats.size()).filter(_is_local)
 	var calm := bool(settings.get("reduce_motion", false))
 	_party = VictoryFx.new()
 	_canvas.add_child(_party)
 	_canvas.move_child(_party, 0)
-	_party.start(view, vm, w, {"lost": not humans.is_empty() and not w in humans, "reduced": calm, "kind": _kind(), "theme": hud.theme})
+	# Ziel ist das Monument des Siegers; Seewege und Schiffe ruhen während der Feier.
+	_party.start(view, vm, w, {"bot": is_bot(w), "reduced": calm, "kind": _kind(), "theme": hud.theme,
+		"target": extras.monument_pos(w), "big": true, "hide": [extras.fleet]})
 	hud.modulate.a = 0.0
 	get_tree().create_timer(2.5 if calm else FINALE_SECONDS).timeout.connect(_show_over_panel)
 

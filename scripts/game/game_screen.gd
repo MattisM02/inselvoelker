@@ -195,7 +195,7 @@ var _victory = null
 var _victory_from := 0
 ## Siegpause: Ende (Ticks ms); vorher zeigt das Spielende nur das Brett mit den Gebäuden des Siegers.
 var _finale_until := 0
-## Siegfeier (victory_fx.gd): Kamerafahrt, Porträt, Konfetti; bleibt hinter der Siegtafel bestehen.
+## Siegmoment (victory_fx.gd): Kamerafahrt, Abendlicht, Feuerwerk oder Laternen; bleibt hinter der Siegtafel bestehen.
 var _party = null
 ## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
 var _history_device := NO_DEVICE
@@ -2263,15 +2263,14 @@ func _show_game_over() -> void:
 	get_tree().create_timer(seconds).timeout.connect(_show_victory_board)
 
 
-## Siegfeier statt der Spieloberfläche: Kamera zu den Gebäuden des Siegers, Porträt mit Kranz, Konfetti.
+## Siegmoment statt der Spieloberfläche (victory_fx.gd): Feuerwerk, wenn ein Mensch gewinnt, sonst Laternenfest.
 func _start_party() -> void:
 	_end_party()
-	var humans := range(seats.size()).filter(func(i): return not is_bot(i))
 	_party = VictoryFx.new()
 	_canvas.add_child(_party)
 	_canvas.move_child(_party, 0)  # unter dem HUD, damit die Siegtafel davor liegt
 	_party.start(view, game, game.winner, {
-		"lost": not humans.is_empty() and not game.winner in humans,
+		"bot": is_bot(game.winner),
 		"reduced": bool(settings.get("reduce_motion", false)),
 		"kind": _kind_for(),
 		"theme": hud.theme,
