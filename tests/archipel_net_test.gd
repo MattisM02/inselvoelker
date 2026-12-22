@@ -65,7 +65,7 @@ func _new_game(seed_value: int, count := 4) -> AGame:
 ## Host mit echter Partie, ein Gast auf Platz seat. bots: Plätze, die am Handelstisch ein Computer beantwortet.
 func _session(seat: int, seed_value := 11, count := 4) -> Dictionary:
 	_port += 1
-	var secret := NetCode.new_secret()
+	var secret := NetCode.new_code()
 	var host := NetHost.new()
 	eq(host.start(_port, secret, "127.0.0.1"), OK, "Host gestartet")
 	var client := NetClient.new()

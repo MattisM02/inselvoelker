@@ -32,6 +32,8 @@ signal back_requested
 signal test_requested(device: int, people: String)
 ## Online-Host: Der Stand der Lobby hat sich geändert (an die Gäste schicken: net_state()).
 signal net_changed
+## Host: Antwort des Gastgebers auf eine Beitrittsanfrage (OnlineSession.answer_join).
+signal net_answer(key: int, yes: bool)
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const VolkSymbol := preload("res://scripts/ui/volk_symbol.gd")
@@ -118,6 +120,12 @@ var _hint_label: Label
 var _bar: ProgressBar
 var _bar_label: Label
 var _footer: HBoxContainer
+## Host: wartende Beitrittsanfragen [[key, Name], …]; die erste steht in der Tafel (feste Größe).
+var _asks: Array = []
+var _ask_panel: PanelContainer = null
+var _ask_title: Label = null
+var _ask_chips: Array = []
+const ASK_SIZE := Vector2(660, 150)
 var _hint_time := 0.0
 var _pulse := 0.0
 
@@ -742,6 +750,107 @@ func _unhandled_input(event: InputEvent) -> void:
 		test_requested.emit(device, people)
 
 
+# --- Beitrittsanfragen (Host) ------------------------------------------------
+
+## Jemand möchte online mitspielen: Tafel zeigen (weitere Anfragen warten dahinter).
+func net_ask(key: int, guest_name: String) -> void:
+	for a in _asks:
+		if int(a[0]) == key:
+			return
+	_asks.append([key, guest_name])
+	Audio.play("join", -4.0)
+	_show_ask()
+
+
+func net_ask_gone(key: int) -> void:
+	_asks = _asks.filter(func(a): return int(a[0]) != key)
+	_show_ask()
+
+
+## Gastgeber antwortet auf die erste Anfrage.
+func answer_ask(yes: bool) -> void:
+	if _asks.is_empty():
+		return
+	var a: Array = _asks.pop_front()
+	Audio.play("ui_confirm" if yes else "ui_back", -6.0)
+	_show_ask()
+	net_answer.emit(int(a[0]), yes)
+
+
+func asking() -> String:
+	return str(_asks[0][1]) if not _asks.is_empty() else ""
+
+
+func _show_ask() -> void:
+	if _ask_panel == null:
+		_build_ask()
+	_ask_panel.visible = not _asks.is_empty()
+	if _asks.is_empty():
+		return
+	_ask_title.text = tr("%s möchte mitspielen") % str(_asks[0][1])
+	var kind := _footer_kind()
+	for chip in _ask_chips:
+		var glyph: Control = chip.get_child(0)
+		var fresh: Control = ButtonGlyph.make(kind, chip.get_meta("cmd"), 30.0)
+		if glyph.get_meta("kind", "") != kind:
+			chip.remove_child(glyph)
+			glyph.queue_free()
+			fresh.set_meta("kind", kind)
+			chip.add_child(fresh)
+			chip.move_child(fresh, 0)
+		else:
+			fresh.free()
+
+
+## Tafel fester Größe unter dem Code: Name, ein Satz, zwei Knöpfe (bewegen sich nie).
+func _build_ask() -> void:
+	_ask_panel = PanelContainer.new()
+	_ask_panel.z_index = 20
+	_ask_panel.custom_minimum_size = ASK_SIZE
+	_ask_panel.anchor_left = 0.5
+	_ask_panel.anchor_right = 0.5
+	_ask_panel.offset_left = -ASK_SIZE.x * 0.5
+	_ask_panel.offset_right = ASK_SIZE.x * 0.5
+	_ask_panel.offset_top = 92
+	_ask_panel.offset_bottom = 92 + ASK_SIZE.y
+	_ask_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ask_panel.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD, Color(UITheme.WOOD_DARK, 0.97), 3, 12, Vector2(18, 10)))
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ask_panel.add_child(box)
+	_ask_title = _label("", 26, UITheme.GOLD)
+	_ask_title.add_theme_font_override("font", UITheme.font_bold())
+	_ask_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ask_title.clip_text = true
+	_ask_title.custom_minimum_size = Vector2(ASK_SIZE.x - 40, 34)
+	box.add_child(_ask_title)
+	var sub := _label("Nimm nur an, wen du kennst.", 18, UITheme.PARCHMENT_DIM)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 40)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(row)
+	_ask_chips.clear()
+	for pair in [[&"accept", "Annehmen"], [&"back", "Ablehnen"]]:
+		var chip := HBoxContainer.new()
+		chip.custom_minimum_size = Vector2(200, 40)
+		chip.alignment = BoxContainer.ALIGNMENT_CENTER
+		chip.add_theme_constant_override("separation", 8)
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.set_meta("cmd", pair[0])
+		var glyph: Control = ButtonGlyph.make(_footer_kind(), pair[0], 30.0)
+		glyph.set_meta("kind", _footer_kind())
+		chip.add_child(glyph)
+		chip.add_child(_label(pair[1], 22, UITheme.PARCHMENT))
+		row.add_child(chip)
+		_ask_chips.append(chip)
+	add_child(_ask_panel)
+
+
 # --- Daten -------------------------------------------------------------------
 
 func _load_peoples() -> void:
@@ -792,6 +901,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		return
 	if net_role == "guest":
 		_guest_pressed(cmd)
+		return
+	# Beitrittsanfrage: A nimmt an, B lehnt ab (jedes Gerät am Rechner des Gastgebers).
+	if not _asks.is_empty() and not _is_net(device) and cmd in [&"accept", &"back"]:
+		answer_ask(cmd == &"accept")
 		return
 	# Offene Völker-Tafel dieses Geräts bekommt alle Tasten.
 	for k in mini(_cards.size(), _seats.size()):
@@ -881,6 +994,14 @@ func handle_pointer(pos: Vector2) -> void:
 		if cmd != &"":
 			InputRouter.claim_pointer(cmd)
 		return
+	if _ask_panel != null and _ask_panel.visible:
+		for chip in _ask_chips:
+			if Pointer.over(chip, pos):
+				InputRouter.claim_pointer(chip.get_meta("cmd"))
+				return
+		if Pointer.over(_ask_panel, pos):
+			InputRouter.claim_pointer()
+			return
 	# Die Tastenzeile ist anklickbar: Nur so kommen mit der Maus Computer dazu und die Partie los.
 	for part in _footer.get_children():
 		if part.has_meta("cmd") and not part.is_queued_for_deletion() and Pointer.over(part, pos):

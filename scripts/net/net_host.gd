@@ -3,6 +3,8 @@ extends RefCounted
 ## Gäste schicken nur Wünsche; jeder Wunsch wird geprüft (NetRules) und sonst verworfen. Nach jeder
 ## Änderung bekommt jeder Gast die Ereignisse und den Zustand aus seiner Sicht (NetView).
 ## Ein Gast, dessen Verbindung abreißt, behält seinen Platz und kommt mit seiner Kennung zurück.
+## Mit ask_first bestätigt der Gastgeber jeden Neuen (join_asked → answer); wer mit gültiger Kennung
+## zurückkommt, braucht keine Bestätigung.
 
 const Game = preload("res://scripts/core/game.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
@@ -17,6 +19,9 @@ signal guest_left(gid: int, why: String)
 signal guest_back(gid: int)
 ## Befehl eines Gastes in der Lobby (left, right, accept, back, pick mit Volk v).
 signal guest_lobby(gid: int, cmd: String, v: int)
+## Jemand Neues möchte mitspielen (key für answer) / die Anfrage ist erledigt (abgelehnt, getrennt, angenommen).
+signal join_asked(key: int, guest_name: String)
+signal join_gone(key: int)
 ## Ein Wunsch eines Gastes wurde ausgeführt: Platz, Aktion, Ereignisse [[Art, Daten], …].
 signal remote_action(seat: int, action: String, events: Array)
 
@@ -26,6 +31,9 @@ const MAX_GUESTS := 7
 ## So viele Wünsche darf ein Gast höchstens offen haben; so lange wartet ein Wunsch auf den Bildschirm.
 const MAX_QUEUE := 16
 const HOLD_MS := 20000
+## So viele Anfragen dürfen gleichzeitig warten.
+const MAX_ASKS := 3
+const WHY_REFUSED := "Der Gastgeber hat abgelehnt."
 
 var link := NetLink.new()
 ## gid -> {name, token, peer (-1 = getrennt), seat (-1 = Lobby), people, ready}
@@ -49,6 +57,12 @@ var kit = null
 ## Rückgabe des Regelkerns zum Wunsch eines Gastes (Archipel), geht mit der Antwort hinaus.
 var _ret := {}
 var max_guests := MAX_GUESTS
+## Neue Gäste erst nach Bestätigung durch den Gastgeber (OnlineSession: an; Tests ohne Bildschirm: aus).
+var ask_first := false
+## Wartende Anfragen: Verbindung (peer) -> {name}
+var asks := {}
+## Kennungen der Gäste, die der Gastgeber in dieser Lobby schon angenommen hat (kommen ohne Nachfrage zurück).
+var _known := {}
 var _gid_of_peer := {}
 var _next_gid := 1
 var _events: Array = []
@@ -62,8 +76,8 @@ func _init() -> void:
 	link.received.connect(_on_received)
 
 
-func start(port: int, secret: PackedByteArray, bind := "*") -> int:
-	return link.start_host(port, secret, bind)
+func start(port: int, code: String, bind := "*") -> int:
+	return link.start_host(port, code, bind)
 
 
 func close() -> void:
@@ -71,6 +85,8 @@ func close() -> void:
 	link.farewell(NetLink.WHY_HOST_GONE)
 	link.close()
 	guests.clear()
+	asks.clear()
+	_known.clear()
 	_gid_of_peer.clear()
 	_queue.clear()
 	state = "lobby"
@@ -122,6 +138,9 @@ func _drop_queue(gid: int) -> void:
 
 
 func _on_peer_left(peer: int, why: String) -> void:
+	if asks.has(peer):
+		asks.erase(peer)
+		join_gone.emit(peer)
 	if not _gid_of_peer.has(peer):
 		return
 	var gid: int = _gid_of_peer[peer]
@@ -179,6 +198,40 @@ func _join(peer: int, msg: Dictionary) -> void:
 			if str(guests[g].token) == token:
 				gid = g
 	var back := gid >= 0
+	if asks.has(peer):
+		return
+	if not back and state == "lobby" and guests.size() < max_guests and ask_first and not _known.has(token):
+		# Neu: Der Gastgeber entscheidet. Bis dahin wartet der Gast (eine Nachricht, keine Lobby).
+		if asks.size() >= MAX_ASKS:
+			link.kick(peer, "Gerade fragen schon andere – gleich noch einmal versuchen.")
+			return
+		var name := PlayerNames.clean(str(msg.get("name", "")))
+		asks[peer] = {"name": name if name != "" else "Gast", "token": ""}
+		link.send(peer, {"t": "wait"})
+		join_asked.emit(peer, str(asks[peer].name))
+		return
+	_admit(peer, msg, gid)
+
+
+## Gastgeber: Anfrage annehmen (true) oder ablehnen.
+func answer(key: int, yes: bool) -> void:
+	if not asks.has(key):
+		return
+	var a: Dictionary = asks[key]
+	asks.erase(key)
+	join_gone.emit(key)
+	if not yes:
+		link.kick(key, WHY_REFUSED)
+		return
+	if state != "lobby" or guests.size() >= max_guests:
+		link.kick(key, "Die Partie läuft schon." if state != "lobby" else "Die Lobby ist voll.")
+		return
+	_admit(key, {"name": a.name, "token": ""}, -1)
+
+
+func _admit(peer: int, msg: Dictionary, gid: int) -> void:
+	var back := gid >= 0
+	var token := str(msg.get("token", ""))
 	if back:
 		# Wiederverbinden: derselbe Gast auf demselben Platz; eine alte Verbindung wird ersetzt.
 		var old := int(guests[gid].peer)
@@ -196,7 +249,8 @@ func _join(peer: int, msg: Dictionary) -> void:
 		_next_gid += 1
 		var name := PlayerNames.clean(str(msg.get("name", "")))
 		guests[gid] = {"name": name if name != "" else "Gast %d" % gid, "seat": -1,
-			"token": Crypto.new().generate_random_bytes(16).hex_encode()}
+			"token": token if _known.has(token) else Crypto.new().generate_random_bytes(16).hex_encode()}
+		_known[str(guests[gid].token)] = true
 	guests[gid].peer = peer
 	_gid_of_peer[peer] = gid
 	link.send(peer, {"t": "welcome", "gid": gid, "token": str(guests[gid].token), "name": str(guests[gid].name)})
@@ -213,6 +267,10 @@ func _join(peer: int, msg: Dictionary) -> void:
 
 ## Partie beginnen: seat_of_gid {gid: Platz}; game_info siehe info. Jeder Gast bekommt seine Sicht.
 func begin_game(g, seat_of_gid: Dictionary, game_info: Dictionary, res_open := true) -> void:
+	for peer in asks.keys():
+		asks.erase(peer)
+		join_gone.emit(peer)
+		link.kick(peer, "Die Partie läuft schon.")
 	_detach_game()
 	game = g
 	info = game_info.duplicate(true)

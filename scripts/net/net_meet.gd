@@ -1,38 +1,34 @@
 extends RefCounted
-## Treffpunkt für den kurzen Einladungscode: Schlüssel und Nachrichten, mit denen sich Host und Gast finden.
-## Aus dem Geheimnis des Codes wird ein Schlüssel gestreckt (teuer, damit Raten nichts bringt). Daraus kommen
-## der Name des Treffpunkts beim Vermittlungsdienst und die Schlüssel für die kurzen Nachrichten, in denen
-## beide Seiten ihre Adressen tauschen. Der Dienst sieht nur einen zufälligen Namen und Datenmüll – keine
-## Adressen, keine Namen, keine Spielinhalte. Siehe docs/online.md.
+## Treffpunkt für den Einladungscode: Schlüssel und Nachrichten, mit denen sich Host und Gast finden.
+## Zwei Stufen (docs/online.md, „Sicherheit im Einzelnen“):
+## - Außen: Die ersten drei Zeichen des Codes nennen den Treffpunkt beim Vermittlungsdienst und hüllen die
+##   Nachrichten ein. Das ist kein Geheimnis (es gibt nur 24.389 Treffpunkte), es trennt nur die Spiele.
+## - Innen: Der Gast schickt seinen Wert für den Schlüsselaustausch (net_pake.gd, Passwort = alle 6 Zeichen),
+##   der Host antwortet mit seinem Wert und seinen Adressen – verschlüsselt mit dem gemeinsamen Schlüssel.
+##   Erst dann schickt der Gast seine Adressen. Wer den Code nicht kennt, liest keine Adresse und kann aus
+##   dem Mitgeschnittenen den Code auch nicht in Ruhe ausrechnen.
+## Form der Nachrichten: n = Kennung des Versuchs, y = Wert für den Austausch, s = innere Nachricht,
+## c = Adressen ("ip:port"), d = Ersatzweg des Hosts.
 
-## Strecken: ein SHA-256 über BLOCKS Blöcke zu je 64 KB, die alle das Geheimnis enthalten (rund 33.000 Runden
-## der Hashfunktion, etwas mehr als beim langen Code in net_crypto.gd; das Geheimnis hat wie dort 64 Bit).
-const BLOCK_BYTES := 65536
-const BLOCKS := 32
-const CONTEXT := "inselvoelker-treffpunkt-v1"
+const CONTEXT := "inselvoelker-treffpunkt-v2"
 const IV_BYTES := 16
 const MAC_BYTES := 32
 const MAX_TEXT := 3000
 const MAX_CANDIDATES := 12
+const NetCode = preload("res://scripts/net/net_code.gd")
 
 
-## Hauptschlüssel des Treffpunkts aus dem Geheimnis des kurzen Codes (einige Millisekunden).
-static func stretch(secret: PackedByteArray) -> PackedByteArray:
-	var unit := CONTEXT.to_utf8_buffer()
-	unit.append_array(secret)
-	var block := PackedByteArray()
-	while block.size() < BLOCK_BYTES:
-		block.append_array(unit)
-	block.resize(BLOCK_BYTES)
+## Hauptschlüssel der äußeren Hülle aus dem Treffpunkt des Codes (bewusst nicht geheim, siehe oben).
+static func room_master(code: String) -> PackedByteArray:
 	var hc := HashingContext.new()
 	hc.start(HashingContext.HASH_SHA256)
-	for i in BLOCKS:
-		hc.update(block)
-	hc.update(secret)
+	hc.update(CONTEXT.to_utf8_buffer())
+	hc.update(NetCode.room(code).to_utf8_buffer())
 	return hc.finish()
 
 
-## Alles, was aus dem Hauptschlüssel folgt: {topic, g_enc, g_mac, h_enc, h_mac, probe}.
+## Alles, was aus einem Hauptschlüssel folgt (Hülle: room_master; innen: Schlüssel aus dem Austausch):
+## {topic, g_enc, g_mac, h_enc, h_mac, probe}.
 static func keys(master: PackedByteArray) -> Dictionary:
 	var c := Crypto.new()
 	var d := func(label: String) -> PackedByteArray:
@@ -83,15 +79,36 @@ static func open(k: Dictionary, from_host: bool, packet: PackedByteArray) -> Dic
 	if json.parse(plain.slice(0, plain.size() - pad).get_string_from_utf8()) != OK or not json.data is Dictionary:
 		return {}
 	var msg: Dictionary = json.data
-	# Form: n = Kennung des Versuchs (32 Hex-Zeichen), c = Adressen ("ip:port").
-	if not msg.get("n") is String or str(msg.n).length() != 32 or not str(msg.n).is_valid_hex_number():
-		return {}
-	if not msg.get("c") is Array or msg.c.size() > MAX_CANDIDATES:
-		return {}
-	for a in msg.c:
-		if not a is String or parse_addr(a).is_empty():
-			return {}
-	return msg
+	return msg if form_ok(msg) else {}
+
+
+## Form prüfen: n Pflicht (32 Hex-Zeichen); y, s, c, d nur in ihrer Form; nichts sonst.
+static func form_ok(msg: Dictionary) -> bool:
+	if not msg.get("n") is String or str(msg.n).length() != 32 or not _hex(str(msg.n)):
+		return false
+	for k in msg:
+		if not str(k) in ["n", "y", "s", "c", "d"]:
+			return false
+	if msg.has("y") and (not msg.y is String or str(msg.y).length() != 64 or not _hex(str(msg.y))):
+		return false
+	if msg.has("s") and (not msg.s is String or from_text(str(msg.s)).is_empty()):
+		return false
+	if msg.has("d") and (not msg.d is String or (str(msg.d) != "" and parse_addr(str(msg.d)).is_empty())):
+		return false
+	if msg.has("c"):
+		if not msg.c is Array or msg.c.size() > MAX_CANDIDATES:
+			return false
+		for a in msg.c:
+			if not a is String or parse_addr(a).is_empty():
+				return false
+	return true
+
+
+static func _hex(t: String) -> bool:
+	for ch in t:
+		if not "0123456789abcdefABCDEF".contains(ch):  # i18n: aus
+			return false
+	return true
 
 
 ## Für Dienste, die nur Text weiterreichen.

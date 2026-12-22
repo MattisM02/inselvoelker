@@ -7,6 +7,7 @@ extends SceneTree
 
 const SimNet = preload("res://tests/sim_net.gd")
 const NetPunch = preload("res://scripts/net/net_punch.gd")
+const NetPake = preload("res://scripts/net/net_pake.gd")
 const NetMeet = preload("res://scripts/net/net_meet.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
 
@@ -51,7 +52,7 @@ func _home(net: SimNet, kind: String, n: int) -> SimNet.Wire:
 ## Ganzer Versuch zwischen zwei Anschlüssen. opt: stun, key_g (falscher Schlüssel beim Gast), delay (ms bis
 ## die Adressen der anderen Seite ankommen). Liefert {up, host, guest, ms}.
 func _run(net: SimNet, wh: SimNet.Wire, wg: SimNet.Wire, opt := {}) -> Dictionary:
-	var keys := NetMeet.keys(NetMeet.stretch(NetCode.new_secret()))
+	var keys := NetMeet.keys(Crypto.new().generate_random_bytes(32))
 	var stun: Array = opt.get("stun", _stun4())
 	var host := NetPunch.new()
 	host.setup(wh, keys.probe, "ab".repeat(16), true)
@@ -83,59 +84,54 @@ func _run(net: SimNet, wh: SimNet.Wire, wg: SimNet.Wire, opt := {}) -> Dictionar
 
 
 func test_code() -> void:
-	var secret := NetCode.new_secret()
-	var code := NetCode.encode_short(secret)
-	eq(code.length(), 19, "kurzer Code: 16 Zeichen in vier Gruppen")
-	var d: Dictionary = NetCode.decode(code.to_lower().replace("-", " "))
-	check(d.ok and d.short and d.secret == secret, "kurzer Code wird gelesen (klein, mit Leerzeichen)")
-	var long_d: Dictionary = NetCode.decode(NetCode.encode("192.168.1.5", 24680, secret))
-	check(long_d.ok and not long_d.short and long_d.ip == "192.168.1.5", "der lange Code gilt weiter")
-	# Jeder einzelne Tippfehler fällt auf (jede Stelle, jedes andere Zeichen): hier alle 16 × 31.
-	var clean := NetCode.normalize(code)
-	var slipped := 0
-	for i in clean.length():
-		for ch in NetCode.ALPHABET:
-			if ch != clean[i] and NetCode.decode(clean.left(i) + ch + clean.substr(i + 1)).ok:
-				slipped += 1
-	eq(slipped, 0, "kein einzelner Tippfehler rutscht durch")
-	# Zufällige Codes: höchstens ein paar von 20.000 dürfen gültig aussehen (erwartet: 0,3).
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var lucky := 0
-	for i in 20000:
-		var t := ""
-		for k in NetCode.SHORT_LENGTH:
-			t += NetCode.ALPHABET[rng.randi() % 32]
-		if NetCode.decode(t).ok:
-			lucky += 1
-	check(lucky <= 3, "zufällige Codes sind praktisch nie gültig (%d von 20000)" % lucky)
-	check(not NetCode.decode("ABCD").ok and not NetCode.decode(clean + "A").ok, "falsche Länge: ungültig")
+	var code := NetCode.new_code()
+	var d: Dictionary = NetCode.decode(NetCode.pretty(code).to_lower().replace("-", " "))
+	check(d.ok and d.short and d.code == code, "kurzer Code wird gelesen (klein, mit Leerzeichen)")
+	var long_d: Dictionary = NetCode.decode(NetCode.encode("192.168.1.5", 24680, code))
+	check(long_d.ok and not long_d.short and long_d.ip == "192.168.1.5" and long_d.code == code, "der lange Code gilt weiter")
+	check(not NetCode.decode("ABCD").ok and not NetCode.decode(code + "A").ok, "falsche Länge: ungültig")
 
 
 func test_meet() -> void:
-	var secret := NetCode.new_secret()
-	var k := NetMeet.keys(NetMeet.stretch(secret))
-	var k2 := NetMeet.keys(NetMeet.stretch(NetCode.new_secret()))
+	var code := "K7P2QX"
+	var k := NetMeet.keys(NetMeet.room_master(code))
+	var k2 := NetMeet.keys(NetMeet.room_master("ABC2QX"))
 	check(str(k.topic).length() == 42 and k.topic != k2.topic, "Name des Treffpunkts folgt aus dem Code")
-	eq(NetMeet.keys(NetMeet.stretch(secret)).topic, k.topic, "gleicher Code, gleicher Treffpunkt")
-	var msg := {"n": "0123456789abcdef0123456789abcdef", "c": ["203.0.113.7:40001", "[2001:db8::7]:40001"]}
-	var packet := NetMeet.seal(k, false, msg)
-	var text := NetMeet.to_text(packet)
-	check(not text.contains("203.0.113.7") and not packet.get_string_from_ascii().contains("203.0"), "Adressen stehen nicht lesbar in der Nachricht")
-	eq(NetMeet.open(k, false, NetMeet.from_text(text)).get("c"), msg.c, "die andere Seite liest die Adressen")
-	check(NetMeet.open(k2, false, packet).is_empty(), "fremder Code: Nachricht wird verworfen")
-	check(NetMeet.open(k, true, packet).is_empty(), "Nachricht des Gastes gilt nicht als Antwort des Hosts")
-	var bent := packet.duplicate()
+	eq(NetMeet.keys(NetMeet.room_master("K7PZZZ")).topic, k.topic, "Treffpunkt: nur die ersten drei Zeichen")
+	# Austausch am Treffpunkt: Gast ruft mit seinem Wert, Host antwortet mit Wert und verschlüsselten Adressen.
+	var n := "0123456789abcdef0123456789abcdef"
+	var g = NetPake.new(code, n.hex_decode())
+	var hello := NetMeet.seal(k, false, {"n": n, "y": PackedByteArray(g.public).hex_encode()})
+	var got := NetMeet.open(k, false, NetMeet.from_text(NetMeet.to_text(hello)))
+	eq(got.get("y", ""), PackedByteArray(g.public).hex_encode(), "Host liest den Ruf")
+	var h = NetPake.new(code, n.hex_decode())
+	var hk := NetMeet.keys(h.shared(str(got.y).hex_decode(), false))
+	var msg := {"n": n, "c": ["203.0.113.7:40001", "[2001:db8::7]:40001"], "d": ""}
+	var inner := NetMeet.seal(hk, true, msg)
+	var reply := NetMeet.seal(k, true, {"n": n, "y": PackedByteArray(h.public).hex_encode(), "s": NetMeet.to_text(inner)})
+	var text := NetMeet.to_text(reply)
+	check(not text.contains("203.0.113.7") and not reply.get_string_from_ascii().contains("203.0"), "Adressen stehen nicht lesbar in der Nachricht")
+	var outer := NetMeet.open(k, true, reply)
+	var gk := NetMeet.keys(g.shared(str(outer.y).hex_decode(), true))
+	eq(NetMeet.open(gk, true, NetMeet.from_text(str(outer.s))).get("c"), msg.c, "der Gast liest die Adressen des Hosts")
+	# Wer nur den Treffpunkt kennt (oder einen falschen Code), liest die Hülle, aber keine Adresse.
+	var w = NetPake.new("K7PZZZ", n.hex_decode())
+	var wk := NetMeet.keys(w.shared(str(outer.y).hex_decode(), true))
+	check(NetMeet.open(wk, true, NetMeet.from_text(str(outer.s))).is_empty(), "falscher Code: Adressen bleiben verschlossen")
+	check(NetMeet.open(k2, false, hello).is_empty(), "anderer Treffpunkt: Nachricht wird verworfen")
+	check(NetMeet.open(k, true, hello).is_empty(), "Nachricht des Gastes gilt nicht als Antwort des Hosts")
+	var bent := hello.duplicate()
 	bent[20] ^= 1
 	check(NetMeet.open(k, false, bent).is_empty(), "veränderte Nachricht wird verworfen")
 	check(NetMeet.open(k, false, PackedByteArray([1, 2, 3])).is_empty() and NetMeet.from_text("<html>").is_empty(), "Müll wird verworfen")
-	for bad in [{"n": "kurz", "c": []}, {"n": msg.n, "c": ["keine adresse"]}, {"n": msg.n, "c": ["255.255.255.255:9"]},
-			{"n": msg.n, "c": ["1.2.3.4:0"]}, {"n": msg.n}, {"n": msg.n, "c": ["1.2.3.4:5"].duplicate().map(func(_x): return 5)}]:
+	for bad in [{"n": "kurz", "c": []}, {"n": n, "c": ["keine adresse"]}, {"n": n, "c": ["255.255.255.255:9"]},
+			{"n": n, "c": ["1.2.3.4:0"]}, {"n": n, "y": "zz"}, {"n": n, "s": "kurz"}, {"n": n, "x": 1},
+			{"n": n, "c": ["1.2.3.4:5"].duplicate().map(func(_x): return 5)}]:
 		check(NetMeet.open(k, false, NetMeet.seal(k, false, bad)).is_empty(), "verformte Nachricht wird verworfen: %s" % str(bad))
 	var many: Array = []
 	for i in 13:
 		many.append("10.0.0.%d:5000" % (i + 1))
-	check(NetMeet.open(k, false, NetMeet.seal(k, false, {"n": msg.n, "c": many})).is_empty(), "zu viele Adressen: verworfen")
+	check(NetMeet.open(k, false, NetMeet.seal(k, false, {"n": n, "c": many})).is_empty(), "zu viele Adressen: verworfen")
 	eq(NetMeet.parse_addr("[2001:db8::7]:40001"), ["2001:db8::7", 40001], "IPv6-Adresse wird gelesen")
 
 
@@ -221,7 +217,7 @@ func test_no_stun() -> void:
 ## Wer den Code nicht hat, bekommt keine Antwort und keine Verbindung.
 func test_wrong_key() -> void:
 	var net := SimNet.new()
-	var other := NetMeet.keys(NetMeet.stretch(NetCode.new_secret()))
+	var other := NetMeet.keys(Crypto.new().generate_random_bytes(32))
 	var wh := _home(net, "open", 1)
 	var wg := _home(net, "open", 2)
 	var r := _run(net, wh, wg, {"key_g": other.probe})
@@ -231,7 +227,7 @@ func test_wrong_key() -> void:
 	net = SimNet.new()
 	wh = _home(net, "open", 1)
 	var stranger := _home(net, "open", 2)
-	var keys := NetMeet.keys(NetMeet.stretch(NetCode.new_secret()))
+	var keys := NetMeet.keys(Crypto.new().generate_random_bytes(32))
 	var host := NetPunch.new()
 	host.setup(wh, keys.probe, "cd".repeat(16), true)
 	host.gather([], [wh.ip], 1000)

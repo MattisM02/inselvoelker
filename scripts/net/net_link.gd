@@ -1,11 +1,13 @@
 extends RefCounted
 ## Verbindung des Online-Spiels: ENet über DTLS (verschlüsseltes UDP), darüber die Sitzung aus net_crypto.gd.
+## Deren Schlüssel kommt aus einem Schlüsselaustausch mit dem Einladungscode als Passwort (net_pake.gd).
 ## Host: nimmt Gäste an, die den Einladungscode kennen. Gast: verbindet sich mit einem Host.
 ## Schutz auf dieser Ebene: Größengrenze je Nachricht, Ratenlimit je Gast, Zeitlimit für die Anmeldung,
 ## Sperre nach mehreren falschen Codes von derselben Adresse, strenge Prüfung jeder Gast-Nachricht.
 ## poll() muss regelmäßig laufen (jedes Bild).
 
 const NetCrypto = preload("res://scripts/net/net_crypto.gd")
+const NetPake = preload("res://scripts/net/net_pake.gd")
 const NetProto = preload("res://scripts/net/net_proto.gd")
 const NetTransport = preload("res://scripts/net/net_transport.gd")
 
@@ -28,7 +30,10 @@ const RATE_BURST := 60.0
 const RATE_PER_SEC := 30.0
 ## Falsche Codes je Adresse, bevor sie eine Weile gesperrt wird.
 const MAX_FAILS := 5
+## Falsche Codes insgesamt (alle Adressen; über den Treffpunkt kommen alle Gäste von 127.0.0.1).
+const MAX_FAILS_ALL := 10
 const FAIL_BLOCK_MS := 60000
+const SID_BYTES := 16
 const SEAL_OVERHEAD := 16 + 32 + 16
 ## Antworten auf die Anmeldung (unverschlüsselt, ein Byte nach der Kennung).
 enum Hello { OK, VERSION, BAD_CODE, BUSY }
@@ -45,7 +50,7 @@ var is_host := false
 var rate_burst := RATE_BURST
 var rate_per_sec := RATE_PER_SEC
 var _conn: ENetConnection
-var _master: PackedByteArray
+var _code := ""
 ## Host: id -> {peer, state ("hello", "auth", "ready"), session, since, tokens, stamp, ip}
 var _peers := {}
 var _next_id := 1
@@ -53,7 +58,7 @@ var _fails := {}
 ## Gast
 var _server: ENetPacketPeer
 var _session
-var _nonce: PackedByteArray
+var _pake = null
 var _state := ""
 var _since := 0
 var _down_sent := false
@@ -64,7 +69,7 @@ func is_open() -> bool:
 
 
 ## Host starten. Liefert OK oder einen Fehler (Port belegt).
-func start_host(port: int, secret: PackedByteArray, bind := "*") -> int:
+func start_host(port: int, code: String, bind := "*") -> int:
 	close()
 	_conn = ENetConnection.new()
 	var err := _conn.create_host_bound(bind, port, MAX_PEERS, 1)
@@ -74,15 +79,15 @@ func start_host(port: int, secret: PackedByteArray, bind := "*") -> int:
 		_conn = null
 		return err
 	is_host = true
-	_master = NetCrypto.master_key(secret)
+	_code = code
 	return OK
 
 
 ## Als Gast verbinden; das Ergebnis kommt als link_up oder link_down.
-func start_client(ip: String, port: int, secret: PackedByteArray) -> int:
+func start_client(ip: String, port: int, code: String) -> int:
 	close()
 	# Das Transport-Zertifikat ist für alle gleich (net_transport.gd): DTLS verschlüsselt den Datenstrom,
-	# Echtheit und Vertraulichkeit gegenüber dem richtigen Host sichert die Sitzung aus dem Einladungscode.
+	# Echtheit und Vertraulichkeit gegenüber dem richtigen Host sichert der Schlüsselaustausch mit dem Code.
 	_conn = ENetConnection.new()
 	var err := _conn.create_host(1, 1)
 	if err == OK:
@@ -91,7 +96,7 @@ func start_client(ip: String, port: int, secret: PackedByteArray) -> int:
 		_conn = null
 		return err
 	is_host = false
-	_master = NetCrypto.master_key(secret)
+	_code = code
 	_server = _conn.connect_to_host(ip, port, 1)
 	if _server == null:
 		_conn.destroy()
@@ -201,20 +206,25 @@ func _id_of(peer: ENetPacketPeer) -> int:
 	return -1
 
 
+## Gesperrt: zu viele falsche Codes von dieser Adresse oder insgesamt in der letzten Minute.
 func _blocked(ip: String) -> bool:
-	if not _fails.has(ip):
+	return _over(ip, MAX_FAILS) or _over("*", MAX_FAILS_ALL)
+
+
+func _over(key: String, limit: int) -> bool:
+	if not _fails.has(key):
 		return false
-	var f: Array = _fails[ip]
-	if int(f[0]) >= MAX_FAILS and Time.get_ticks_msec() < int(f[1]):
-		return true
+	var f: Array = _fails[key]
 	if Time.get_ticks_msec() >= int(f[1]):
-		_fails.erase(ip)
-	return false
+		_fails.erase(key)
+		return false
+	return int(f[0]) >= limit
 
 
 func _note_fail(ip: String) -> void:
-	var f: Array = _fails.get(ip, [0, 0])
-	_fails[ip] = [int(f[0]) + 1, Time.get_ticks_msec() + FAIL_BLOCK_MS]
+	for key in [ip, "*"]:
+		var f: Array = _fails.get(key, [0, 0])
+		_fails[key] = [int(f[0]) + 1, Time.get_ticks_msec() + FAIL_BLOCK_MS]
 
 
 func _plain(code: int, extra := PackedByteArray()) -> PackedByteArray:
@@ -269,9 +279,9 @@ func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 		kick(id, "Nachricht zu groß.")
 		return
 	if rec.state == "hello":
-		# Anmeldung: Kennung, Version, Zufallswert des Gastes.
+		# Anmeldung: Kennung, Version, Sitzungskennung und Wert des Gastes für den Schlüsselaustausch.
 		var magic := NetProto.MAGIC.to_ascii_buffer()
-		if data.size() != magic.size() + 1 + NetCrypto.NONCE_BYTES or data.slice(0, magic.size()) != magic:
+		if data.size() != magic.size() + 1 + SID_BYTES + NetPake.POINT_BYTES or data.slice(0, magic.size()) != magic:
 			kick(id, "")
 			return
 		if int(data[magic.size()]) != NetProto.VERSION:
@@ -279,10 +289,18 @@ func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 			rec.peer.peer_disconnect_later()
 			_peers.erase(id)
 			return
-		var nonce_host := NetCrypto.nonce()
-		rec.session = NetCrypto.Session.new(_master, data.slice(magic.size() + 1), nonce_host, true)
+		var sid := data.slice(magic.size() + 1, magic.size() + 1 + SID_BYTES)
+		var theirs := data.slice(magic.size() + 1 + SID_BYTES)
+		var pake = NetPake.new(_code, sid)
+		var isk: PackedByteArray = pake.shared(theirs, false)
+		if isk.is_empty():
+			kick(id, "")
+			return
+		var salt := sid.duplicate()
+		salt.append_array(theirs)
+		rec.session = NetCrypto.Session.new(isk, salt, pake.public, true)
 		rec.state = "auth"
-		rec.peer.send(0, _plain(Hello.OK, nonce_host), ENetPacketPeer.FLAG_RELIABLE)
+		rec.peer.send(0, _plain(Hello.OK, pake.public), ENetPacketPeer.FLAG_RELIABLE)
 		return
 	var opened: Dictionary = rec.session.open(data)
 	if not opened.ok:
@@ -325,10 +343,12 @@ func _client_event(ev: Array) -> void:
 	match ev[0]:
 		ENetConnection.EVENT_CONNECT:
 			_server.set_timeout(32, 4000, 12000)
-			_nonce = NetCrypto.nonce()
+			var sid := Crypto.new().generate_random_bytes(SID_BYTES)
+			_pake = NetPake.new(_code, sid)
 			var hello := NetProto.MAGIC.to_ascii_buffer()
 			hello.append(NetProto.VERSION)
-			hello.append_array(_nonce)
+			hello.append_array(sid)
+			hello.append_array(_pake.public)
 			_server.send(0, hello, ENetPacketPeer.FLAG_RELIABLE)
 			_state = "hello"
 		ENetConnection.EVENT_DISCONNECT:
@@ -360,10 +380,13 @@ func _client_event(ev: Array) -> void:
 func _client_hello(body: PackedByteArray) -> void:
 	match int(body[0]):
 		Hello.OK:
-			if _state != "hello" or body.size() != 1 + NetCrypto.NONCE_BYTES:
+			var isk: PackedByteArray = _pake.shared(body.slice(1), true) if _state == "hello" and body.size() == 1 + NetPake.POINT_BYTES else PackedByteArray()
+			if isk.is_empty():
 				_down(WHY_CLOSED)
 				return
-			_session = NetCrypto.Session.new(_master, _nonce, body.slice(1), false)
+			var salt: PackedByteArray = _pake.sid.duplicate()
+			salt.append_array(_pake.public)
+			_session = NetCrypto.Session.new(isk, salt, body.slice(1), false)
 			_state = "ready"
 			link_up.emit()
 		Hello.VERSION:

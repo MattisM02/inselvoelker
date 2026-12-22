@@ -6,7 +6,7 @@ extends RefCounted
 ## Router lassen danach die Antworten durch. Der erste Weg, der in beide Richtungen steht, gewinnt.
 ## 4. Über diesen Weg läuft die gewohnte Verbindung (ENet mit DTLS): Dieses Objekt reicht ihre Pakete
 ## unverändert zwischen dem Internet und einem Anschluss am eigenen Rechner (127.0.0.1) durch.
-## Kein Paket ohne den Schlüssel aus dem Einladungscode wird beantwortet oder weitergereicht.
+## Kein Paket ohne den Schlüssel aus dem Schlüsselaustausch (Einladungscode) wird beantwortet oder weitergereicht.
 ## poll(jetzt) muss regelmäßig laufen. Zeit kommt von außen (Tests mit nachgebautem Netz).
 
 const NetMeet = preload("res://scripts/net/net_meet.gd")
@@ -38,6 +38,7 @@ var peer_port := 0
 ## Fremde Pakete vor dem Aufbau (Antwort des Hosts bei der Suche im eigenen Netz): [[ip, port, daten], …].
 var misc: Array = []
 var _key := PackedByteArray()
+var _nonce := ""
 var _crypto := Crypto.new()
 var _stun: Array = []
 var _local_ips: Array = []
@@ -49,11 +50,17 @@ var _inner: PacketPeerUDP = null
 var _inner_known := false
 
 
-## wire: Anschluss (net_wire.gd), probe_key: aus dem Einladungscode (NetMeet.keys), nonce: Kennung des Versuchs.
+## wire: Anschluss (net_wire.gd), probe_key: aus dem Schlüsselaustausch am Treffpunkt (NetMeet.keys), nonce:
+## Kennung des Versuchs. Der Gast sammelt seine Adressen schon vorher; er setzt den Schlüssel mit set_key nach.
 func setup(p_wire, probe_key: PackedByteArray, nonce: String, host: bool) -> void:
 	wire = p_wire
 	is_host = host
-	_key = _crypto.hmac_digest(HashingContext.HASH_SHA256, probe_key, nonce.to_utf8_buffer())
+	_nonce = nonce
+	set_key(probe_key)
+
+
+func set_key(probe_key: PackedByteArray) -> void:
+	_key = _crypto.hmac_digest(HashingContext.HASH_SHA256, probe_key, _nonce.to_utf8_buffer())
 
 
 ## Eigene Adressen sammeln. stun: [[ip, port], …] (schon aufgelöst), local_ips: Adressen im eigenen Netz.
