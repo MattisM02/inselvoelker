@@ -787,7 +787,6 @@ Tastenbelegung,Key bindings
 … Taste drücken,… press a key
 Schultertaste links (Zoom),Left shoulder (zoom)
 Schultertaste rechts (Zoom),Right shoulder (zoom)
-"Spieler 1: %s %s Brett, %s %s Tempo","Player 1: %s %s board, %s %s speed"
 Neues Spiel,New game
 Ändern / Weiter,Change / Continue
 Spieler,Players
@@ -1126,7 +1125,6 @@ Create,Create
 Ansicht,View
 Select,Select
 Stickdruck,Stick press
-"Spieler 1: %s %s Modus, %s %s Tempo","Player 1: %s %s mode, %s %s speed"
 Verbindung unterbrochen – verbinde neu …,Connection lost – reconnecting …
 Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
@@ -1155,3 +1153,9 @@ Ausbauen kostet 1 Ziegel weniger,Upgrades cost 1 brick less
 "Hafen zum Start, Schiffe laden mehr, fahren weiter","Harbor at start, ships carry more, go farther"
 %s wirft Karten ab …,%s {is|are} discarding …
 %s versetzt den Sturm,%s {moves|move} the storm
+Platz wechseln,Switch seat
+"Spieler 1: %s %s Modus, %s Tempo","Player 1: %s %s mode, %s speed"
+"Spieler 1: %s %s Brett, %s Tempo","Player 1: %s %s board, %s speed"
+Spieler hinzufügen,Add player
+Hinzufügen,Add
+wählt gerade,choosing now
