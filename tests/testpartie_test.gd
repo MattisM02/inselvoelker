@@ -39,6 +39,12 @@ func _ready() -> void:
 		TestSaves.clear(saves)
 		Audio.quit_game(0 if failed == 0 else 1)
 		return
+	if "--only-seven" in OS.get_cmdline_user_args():
+		await _k01_tests()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		Audio.quit_game(0 if failed == 0 else 1)
+		return
 	test_build_seats()
 	test_lobby_bots()
 	await test_full_game()
@@ -53,6 +59,7 @@ func _ready() -> void:
 	test_duo_build_and_lobby()
 	await test_duo_full_game()
 	await test_duo_cover_summary()
+	await _k01_tests()
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
 	await test_new_game_flow()
@@ -1498,6 +1505,93 @@ func test_duo_cover_summary() -> void:
 	eq(gs.mode, "rolling", "danach würfeln")
 	_main.queue_free()
 	await frames(2)
+
+
+## K-01: Mehrere Menschen an einem Gerät, Spieler 1 würfelt eine 7, andere müssen abwerfen.
+## Der Sturm wird genau einmal versetzt, und zwar von Spieler 1; niemand sonst erscheint als „am Zug“,
+## und zurück bei Spieler 1 wirkt nichts wie ein Zugwechsel.
+func test_duo_seven(mode := "duo", opp := 2, res_all := false, open_res := true, dev := false) -> void:
+	var what := "K-01 (%s, %s%s%s)" % [mode, "alle werfen ab" if res_all else "einer wirft ab", "" if open_res else ", verdeckt", ", Entwicklungskarte" if dev else ""]
+	await _new_main()
+	_main.start_test_game(KB, {"mode": mode, "opponents": opp, "speed": "fast", "open_res": open_res})
+	if not check(await wait_screen("game"), what + ": Partie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	var storms: Array = []
+	g.event.connect(func(kind, data): if kind == "storm": storms.append(int(data.player)))
+	g.players[0].res = [1, 1, 1, 0, 0]
+	# 12 Karten: über jeder Abwurfgrenze (auch Seefahrerbund).
+	g.players[1].res = [3, 3, 2, 2, 2]
+	if res_all:
+		for i in g.players.size():
+			g.players[i].res = [3, 3, 2, 2, 2]
+	if dev:
+		g.players[0].dev_cards = [{"type": "knight", "turn": 0}]
+	g.phase = Game.Phase.ROLL
+	g.active = 0
+	gs.revealed_for = -1
+	gs.forced_roll = 7
+	gs._advance()
+	var other := "%s ist am Zug" % gs._name(1)
+	var wrong: Array = []
+	var covers: Array = []
+	var discarders: Array = []
+	var last := ""
+	for i in 4000:
+		var st := "%s|%d|%d" % [gs.mode, gs.mode_player, g.phase]
+		if st != last:
+			last = st
+			var txt: String = gs.hud._prompt.text
+			# Während der 7 ist nur Spieler 1 am Zug.
+			if txt.contains("ist am Zug") and not txt.begins_with(gs._name(0)) and not txt.begins_with(gs._who(0)):
+				wrong.append(txt)
+			if gs.mode == "cover":
+				covers.append(txt)
+			if g.phase == Game.Phase.DISCARD:
+				discarders.append(g.discarding_player())
+		if g.phase == Game.Phase.MAIN and gs.mode == "widget":
+			break
+		match gs.mode:
+			"cover", "rolling", "yielding", "summary", "board":
+				press(&"accept")
+			"widget":
+				if g.phase == Game.Phase.DISCARD:
+					var dp: int = g.discarding_player()
+					# K-08: Das Abwurf-Fenster zeigt Volk und Namen dessen, der gerade abwirft.
+					eq(gs._widget.chooser_text(), gs._name(dp), what + ": Abwurf-Fenster nennt den Abwerfenden")
+					eq(str(gs._widget._medal.people_id), str(g.players[dp].people_id), what + ": Abwurf-Fenster mit Porträt seines Volks")
+					gs._do(gs._discard(dp, [2, 2, 1, 1, 0]))
+				elif g.phase == Game.Phase.STEAL:
+					gs._do(g.steal(g.steal_candidates[0]))
+		await frames(1)
+	check(not discarders.is_empty(), what + ": jemand wirft ab")
+	eq(storms, [0], what + ": Sturm genau einmal versetzt, von Spieler 1")
+	eq([g.phase, g.active, gs.mode_player, gs.revealed_for], [Game.Phase.MAIN, 0, 0, 0], what + ": danach ist Spieler 1 weiter am Zug")
+	eq(wrong, [], what + ": niemand anderes erscheint als „am Zug“")
+	check(not other in covers, what + ": kein Abdeckbild für den Nächsten")
+	# Zurück beim Werfer: Abdeckbild nur, wenn etwas Geheimes zu verdecken ist, und dann als „versetzt den Sturm“.
+	var back: Array = covers.slice(1)
+	for c in back:
+		check(not str(c).contains("ist am Zug"), what + ": Abdeckbild nach dem Abwerfen ist kein Zugwechsel (%s)" % c)
+	if open_res and not dev and discarders.has(1):
+		eq(back.filter(func(c): return str(c).begins_with(gs._name(0))), [], what + ": ohne Geheimes kein Abdeckbild zurück zu Spieler 1")
+	_main.queue_free()
+	await frames(2)
+
+
+func _k01_tests() -> void:
+	await test_duo_seven()
+	await test_duo_seven("duo", 2, true)
+	await test_duo_seven("duo", 2, true, false)
+	await test_duo_seven("duo", 2, false, true, true)
+	await test_duo_seven("hotseat", 3, true)
 
 
 ## „Du“-Schild nur an der Tafel von p, Hand-Medaillon zeigt p.
