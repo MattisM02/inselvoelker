@@ -86,9 +86,10 @@ func _on_pointer(pos: Vector2) -> void:
 
 ## Spielername von Platz i (Computer: „Computer“).
 func seat_name(i: int) -> String:
-	if bool(seats[i].get("bot", false)):
-		return "Computer"
 	var n := str(seats[i].get("name", ""))
+	if bool(seats[i].get("bot", false)):
+		# Aufgegebener Platz: „Anna (Computer)“.
+		return "%s (Computer)" % n if bool(seats[i].get("resigned", false)) and n != "" else "Computer"
 	return n if n != "" else PlayerNames.default_name(i)
 
 
@@ -248,7 +249,7 @@ func result() -> Array:
 	for i in seats.size():
 		var s: Dictionary = seats[i].duplicate()
 		s.device = int(claims[i].device) if claims.has(i) else BOT_DEVICE
-		s.name = "" if bool(s.get("bot", false)) else seat_name(i)
+		s.name = str(s.get("name", "")) if bool(s.get("resigned", false)) else ("" if bool(s.get("bot", false)) else seat_name(i))
 		out.append(s)
 	return out
 

@@ -1158,7 +1158,14 @@ func _test_resign() -> void:
 	s.pause_menu.handle(&"down")
 	s.pause_menu.handle(&"accept")
 	ok(s.is_bot(p) and not s.is_paused(), "Aufgegeben: der Computer spielt den Platz")
-	ok(s.player_name(p) == "Test %d" % (p + 1), "Name bleibt")
+	ok(s.player_name(p) == "Test %d (Computer)" % (p + 1), "Name bleibt, mit „(Computer)“ (%s)" % s.player_name(p))
+	# Nach dem Laden: weiter der Name des Menschen, gespielt vom Computer.
+	var s2 = AScreen.new()
+	s2.bot_delay = 0.0
+	add_child(s2)
+	s2.start_loaded({"state": s.game.to_dict(), "seats": s.seats.duplicate(true), "options": s.options.duplicate(true)}, InputRouter.KEYBOARD)
+	ok(s2.is_bot(p) and s2.player_name(p) == "Test %d (Computer)" % (p + 1), "geladen: Name bleibt (%s)" % s2.player_name(p))
+	s2.queue_free()
 	frames = 0
 	while s.game.current == p and frames < 4000:
 		frames += 1
