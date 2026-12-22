@@ -7,11 +7,11 @@ const Models = preload("res://scripts/archipel/a_models.gd")
 const Bauten = preload("res://scripts/archipel/a_bauten.gd")
 const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 
-## Baukacheln der Leiste; „Schiffe“ öffnet die Seekarte.
-const ORDER: Array = ["work", "upgrade", "road", "village", "harbor", "ships", "post", "monument"]
+## Baukacheln der Leiste. Ein Seeweg wird wie ein Weg gebaut: Kachel wählen, Ziel auf der Karte wählen.
+const ORDER: Array = ["work", "upgrade", "road", "village", "harbor", "sealane", "post", "monument"]
 const TEXTS := {
 	"work": "Werkstatt", "upgrade": "Feld ausbauen", "road": "Weg", "village": "Dorf",
-	"harbor": "Hafen", "ships": "Schiffe", "post": "Handelsposten", "monument": "Monument",
+	"harbor": "Hafen", "sealane": "Seeweg", "ships": "Schiff", "post": "Handelsposten", "monument": "Monument",
 }
 const NEED_TEXTS := {
 	"level3": "Braucht ein Feld auf Stufe 3.",
@@ -80,9 +80,8 @@ func targets(id: String) -> Array:
 			return Array(g.legal_harbors(_p()))
 		"post":
 			return post_hexes().keys() if g.can_afford(_p(), g.cost_of("post")) and g.builds_left > 0 else []
-		"ships":
-			# Auch ohne freies Schiff offen: die Seekarte zeigt, was fehlt.
-			return [0] if not g.harbors_of(_p()).is_empty() else []
+		"sealane":
+			return g.sealane_targets(_p()).keys() if g.can_afford(_p(), g.sealane_cost(_p())) and g.builds_left > 0 else []
 		"monument":
 			return [0] if g.can_build_monument(_p()) else []
 	return []
@@ -97,8 +96,8 @@ func cost(id: String) -> Array:
 			# Kosten des Gebäudes, das die Kachel zeigt (Stufe 3 kostet anderes als Stufe 2).
 			var b := _upgrade_target()
 			return g.cost_of("upgrade2", _p()) if b.is_empty() else g.upgrade_cost(_p(), int(b.hex), int(b.slot))
-		"ships":
-			return AGame.empty()
+		"sealane":
+			return g.sealane_cost(_p())
 		"monument":
 			return g.monument_cost(_p()) if g.players[_p()].monument < g.monument_stages(_p()) else AGame.empty()
 	return g.cost_of(id)
@@ -143,9 +142,7 @@ func _item(id: String) -> Dictionary:
 		it.reason = reason(id)
 	if id == "upgrade":
 		it["up"] = true
-	if id == "ships" and int(g.players[p].ships_free) > 0:
-		it["badge"] = str(int(g.players[p].ships_free))
-	elif id == "monument":
+	if id == "monument":
 		it.text = g.monument_name(p)
 		it["stage"] = int(g.players[p].monument)
 		it["stages"] = g.monument_stages(p)
@@ -161,7 +158,7 @@ func picture_key(id: String) -> String:
 	var g: AGame = s.game
 	var p := _p()
 	match id:
-		"ships":
+		"sealane":
 			return "assign"
 		"monument":
 			return "monument_%d" % mini(int(g.players[p].monument) + 1, g.monument_stages(p))
@@ -182,8 +179,6 @@ func picture_key(id: String) -> String:
 func reason(id: String) -> String:
 	var g: AGame = s.game
 	var p := _p()
-	if id == "ships":
-		return "kein Hafen"
 	if id == "monument" and g.players[p].monument >= g.monument_stages(p):
 		return "Monument vollendet"
 	if g.builds_left <= 0:
@@ -212,6 +207,11 @@ func _blocked(id: String) -> String:
 		"harbor":
 			if g.legal_harbors(p).is_empty():
 				return "schon ein Hafen" if g.villages_of(p).any(func(vi: int): return g.board.vertices[vi].coastal) else "kein Küstendorf"
+		"sealane":
+			if g.harbors_of(p).is_empty():
+				return "erst Hafen bauen"
+			if g.sealane_targets(p).is_empty():
+				return "kein Ziel in Reichweite"
 		"post":
 			if g.post_islands(p).is_empty():
 				return "kein Ziel"
@@ -246,8 +246,11 @@ func choose(item: Dictionary) -> void:
 	var back: Callable = s.show_main
 	var spots := targets(id)
 	match id:
-		"ships":
-			s.seamap.open(back)
+		"sealane":
+			var from: Dictionary = g.sealane_targets(p)
+			s.pick_board("vertex", spots, "Wähle eine Küste für den Seeweg. Dort entsteht ein Dorf mit Hafen.", func(vi: int):
+				g.build_sealane(p, int(from[vi]), vi)
+				_done(), back)
 		"work":
 			var hf := g.home_field(p)
 			s.pick_slot(hf, work_slots(), "Wähle die Werkstatt.", func(i: int): return Bauten.werkstatt(i, 1, s.color_of(p)),

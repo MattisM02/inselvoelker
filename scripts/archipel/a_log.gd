@@ -6,8 +6,8 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 const BUILT := {
-	"road": "einen Weg", "village": "ein Dorf", "prod": "ein Ertragsgebäude", "workshop": "eine Werkstatt",
-	"upgrade": "einen Ausbau", "harbor": "einen Hafen", "ship": "ein Schiff", "cross": "ein Dorf in der Ferne",
+	"road": "einen Weg", "village": "ein Dorf", "workshop": "eine Werkstatt",
+	"upgrade": "ein Feld aus", "harbor": "einen Hafen", "sealane": "einen Seeweg",
 	"post": "einen Handelsposten",
 }
 
@@ -26,10 +26,8 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 			text = I18n.fill("%s würfelt %d + %d = %d.", [who, int(d.a), int(d.b), int(d.sum)])
 		"storm_moved":
 			text = I18n.fill("%s versetzt den Sturm.", [who]) if p >= 0 else tr_obj.tr("Der Sturm zieht zum Marktplatz.")
-		"provisioned":
-			text = I18n.fill("%s lädt Proviant auf die Schiffe.", [who])
-		"sail_set":
-			text = I18n.fill("%s setzt ein Segel.", [who])
+		"claimed":
+			text = I18n.fill("%s erschließt %d Felder.", [who, (d.hexes as Array).size()]) if (d.hexes as Array).size() != 1 else I18n.fill("%s erschließt ein Feld.", [who])
 		"extra_build":
 			text = I18n.fill("%s: 1 Quader gibt eine Bauaktion mehr.", [who])
 		"merchant":
@@ -40,8 +38,6 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 				text = I18n.fill("%s vollendet Stufe %d: %s!", [who, int(d.get("stage", 1)), tr_obj.tr(g.monument_name(p))])
 			elif BUILT.has(what):
 				text = I18n.fill("%s baut %s.", [who, tr_obj.tr(BUILT[what])])
-		"demolished":
-			text = I18n.fill("%s reißt %s ab.", [who, tr_obj.tr(BUILT["prod" if d.kind == "prod" else "workshop"])])
 		"crafted":
 			text = I18n.fill("%s stellt %d %s her.", [who, int(d.made), tr_obj.tr(AGame.NAMES[AGame.RAW + int(d.ware)])])
 		"bank_trade":

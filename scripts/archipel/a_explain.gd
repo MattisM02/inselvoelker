@@ -365,11 +365,10 @@ func info(t: Dictionary) -> Dictionary:
 			if not built:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("harbor", p)))
 		"ships":
-			out.title = tr("Schiff")
-			out.text = tr("Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.") % g.cargo_of(p)
-			rows.append_array(_uses(AGame.CLOTH) + _uses(AGame.BREAD))
-			if not built:
-				rows.append(_cost_row(tr("Bauen"), g.cost_of("ship", p)))
+			out.text = tr("Fährt auf deinem Seeweg. Was die Insel dort bringt, kommt sofort in dein Lager.")
+		"sealane":
+			out.text = tr("Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager.")
+			rows.append(_cost_row(tr("Bauen"), g.sealane_cost(p)))
 		"post":
 			out.text = tr("Bringt Besitzer und Gastgeber den stärksten Rohstoff der Insel, wenn seine Zahl fällt.")
 			var isl: Dictionary = g.board.islands[int(t.island)] if t.has("island") else {}
