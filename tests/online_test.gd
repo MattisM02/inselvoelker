@@ -112,18 +112,29 @@ func test_menu() -> void:
 	eq(e.text, "2", "verwechselbare Zeichen (0, O, 1, I, L) kommen im Code nicht vor")
 	press(&"start")
 	check(e._note.text != "" and m.page == "join", "unvollständiger Code: Meldung, Tafel bleibt")
-	var keys := 0
-	for r in CodeEntry.KEY_ROWS.size() - 1:
-		keys += CodeEntry.KEY_ROWS[r].size()
-	eq(keys, 30, "30 Zeichentasten")
-	# Jedes Zeichen des Code-Alphabets hat eine Taste, und jede Zeichentaste tippt genau ihr Zeichen.
+	# Vollständige Tastatur: alle Ziffern, alle Buchstaben und der Strich, ohne Umschalten.
 	var on_keys := ""
 	for r in CodeEntry.KEY_ROWS.size() - 1:
 		for k in CodeEntry.KEY_ROWS[r]:
 			on_keys += str(k)
-	for ch in NetCode.ALPHABET:
+	for ch in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-":
 		check(on_keys.contains(ch), "Taste für „%s“" % ch)
-	eq(on_keys.length(), NetCode.ALPHABET.length(), "keine Taste ohne Zeichen im Code")
+	eq(on_keys.length(), 37, "37 Zeichentasten (36 + Strich)")
+	for ch in NetCode.ALPHABET:
+		check(not ch in CodeEntry.DEAD_KEYS, "Code-Zeichen „%s“ ist keine graue Taste" % ch)
+	for ch in CodeEntry.DEAD_KEYS:
+		check(not NetCode.ALPHABET.contains(ch), "graue Taste „%s“ kommt im Code nie vor" % ch)
+	# Graue Taste und Strich: nichts getippt, nur ein Hinweis.
+	e.text = "K7"
+	for ch in CodeEntry.DEAD_KEYS + ["-"]:
+		e.press(ch)
+	eq(e.text, "K7", "graue Tasten und Strich tippen nichts")
+	check(e._note.text.contains("Strich"), "Hinweis zum Strich")
+	e.press("O")
+	check(e._note.text.contains("kommen im Code nicht vor"), "Hinweis zu grauen Tasten")
+	e.text = ""
+	e.set_note("")
+	eq(e._note.text, CodeEntry.HINT, "ohne Meldung steht der Hinweis zu den grauen Tasten da")
 	var long_typed := NetCode.normalize(NetCode.encode("203.0.113.7", 24690, NetCode.new_code()))
 	e.text = ""
 	for ch in long_typed:
