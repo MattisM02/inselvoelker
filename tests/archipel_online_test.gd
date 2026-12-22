@@ -42,6 +42,11 @@ var _saves := ""
 ## --shots=ORDNER (nur mit Fenster, ohne --headless): Bilder beider Seiten.
 var _shots := ""
 var _shot_done := {}
+## Online-Zeiger: So viele Platzwahlen je Seite fahren sichtbar über ein paar Plätze und werden dann abgebrochen.
+const POINT_PICKS := 4
+## Zeiger beider Seiten: gesehen (Bilder), eigener Platz (Fehler), längste Zeit mit Zeiger eines Platzes, der nicht
+## am Zug ist (Bilder), Platzwahlen mit Zeigen, Bilder mit Zeiger nach dem Abbruch der Wahl.
+var _ptr := {"seen": 0, "own": 0, "stale": 0, "run": 0, "picks": 0}
 var _stats := {"requests": 0, "leak": false, "rolls": 0, "reconnects": 0, "offers": 0, "answers": 0, "events": 0, "landed": 0}
 
 
@@ -178,8 +183,40 @@ func _play_main(gs, g, me: ABot, seat: int, other: int, offered: Dictionary) -> 
 		gs._refresh()
 
 
+## Online-Zeiger: Der Mensch am Zug öffnet die Dorf-Wahl, fährt über drei Ecken (echte Zeit) und bricht ab.
+func _point(gs, g, seat: int, other: int) -> void:
+	var ids: Array = range(mini(24, g.board.vertices.size()))
+	_ptr.picks += 1
+	gs.pick_board("vertex", ids, "", func(_v): pass, gs.show_main)
+	for k in 3:
+		gs.view.set_selected(int(ids[(k * 7) % ids.size()]))
+		var t := Time.get_ticks_msec() + 220
+		while Time.get_ticks_msec() < t and is_instance_valid(gs):
+			await get_tree().process_frame
+			watch_pointer(gs, other, seat)
+	if is_instance_valid(gs) and gs.mode == "pick":
+		press(&"back")
+
+
+## Was dieser Bildschirm an fremden Zeigern zeigt: nur den Platz am Zug, nie den eigenen.
+func watch_pointer(gs, other: int, own: int) -> void:
+	if not is_instance_valid(gs) or gs.pointer == null or gs.view == null or gs.game == null:
+		return
+	var marks: Dictionary = gs.view.peer_marks()
+	if marks.has(other):
+		_ptr.seen += 1
+	if marks.has(own):
+		_ptr.own += 1
+	if marks.keys().any(func(seat): return seat != gs.game.current):
+		_ptr.run += 1
+		_ptr.stale = maxi(_ptr.stale, _ptr.run)
+	else:
+		_ptr.run = 0
+
+
 ## Eine Runde Bedienung für den Menschen auf Platz seat. true, wenn etwas getan wurde.
 func _drive(gs, g, me: ABot, seat: int, other: int, offered: Dictionary, i: int) -> void:
+	watch_pointer(gs, other, seat)
 	match gs.mode:
 		"cover", "summary", "yield", "arrive":
 			press(&"accept")
@@ -201,6 +238,9 @@ func _drive(gs, g, me: ABot, seat: int, other: int, offered: Dictionary, i: int)
 				gs._advance()
 		"main":
 			if g.current == seat and g.phase == AGame.Phase.MAIN:
+				if _ptr.picks < POINT_PICKS and g.turn >= 2 and gs.pointer != null and not gs.is_paused():
+					await _point(gs, g, seat, other)
+					return
 				_play_main(gs, g, me, seat, other, offered)
 
 
@@ -314,6 +354,12 @@ func run_host() -> void:
 		check(not bool(data.leak), "der Gast kannte nie etwas aus dem Nebel")
 		eq(int(data.reconnects), 1, "der Gast war einmal getrennt und kam auf seinen Platz zurück")
 		check(int(data.offers) > 0 and int(data.answers) > 0, "Handel beim Gast: %d Angebote gemacht, %d beantwortet" % [int(data.offers), int(data.answers)])
+		var gp: Dictionary = data.get("ptr", {})
+		say("    Zeiger: Host %d Platzwahlen, sieht %d Bilder; Gast %d Platzwahlen, sieht %d Bilder" % [_ptr.picks, _ptr.seen, int(gp.get("picks", 0)), int(gp.get("seen", 0))])
+		check(_ptr.picks > 0 and int(gp.get("seen", 0)) > 0, "Gast sieht den Zeiger des Hosts (%d Bilder, %d Platzwahlen)" % [int(gp.get("seen", 0)), _ptr.picks])
+		check(int(gp.get("picks", 0)) > 0 and _ptr.seen > 0, "Host sieht den Zeiger des Gastes (%d Bilder, %d Platzwahlen)" % [_ptr.seen, int(gp.get("picks", 0))])
+		eq(_ptr.own + int(gp.get("own", 0)), 0, "niemand sieht seinen eigenen Platz als fremden Zeiger")
+		check(_ptr.stale <= 10 and int(gp.get("stale", 0)) <= 10, "Zeiger verschwinden beim Zugwechsel (Host %d, Gast %d Bilder)" % [_ptr.stale, int(gp.get("stale", 0))])
 		say("    Partie: Zug %d, Sieger Platz %d; Gast: %d Aktionen, %d Würfe; Tausche zwischen Spielern: %d; Züge des Computers für den Gast: %d" % [
 			g.turn, g.winner, int(data.requests), int(data.rolls), seen.trades, seen.away_turns])
 		DirAccess.remove_absolute(out)
@@ -365,7 +411,7 @@ func drive_host(gs, seen: Dictionary, mine: int, remote: int) -> bool:
 			changed = Time.get_ticks_msec() if Time.get_ticks_msec() - held < 30000 else changed
 			continue
 		held = Time.get_ticks_msec()
-		_drive(gs, g, me, mine, remote, offered, i)
+		await _drive(gs, g, me, mine, remote, offered, i)
 	say("  Host hängt: Zug %d, Phase %d, Modus %s, Platz %d, Handel %s" % [g.turn, g.phase, gs.mode, g.current, str(gs.net.desk_state())])
 	return false
 
@@ -422,7 +468,8 @@ func _report(sum: Dictionary) -> void:
 	var f := FileAccess.open(_out, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"summary": sum, "passed": passed, "failed": failed + (1 if sum.is_empty() else 0), "requests": _stats.requests,
-			"leak": _stats.leak, "rolls": _stats.rolls, "landed": _stats.landed, "reconnects": _stats.reconnects, "offers": _stats.offers, "answers": _stats.answers}))
+			"leak": _stats.leak, "rolls": _stats.rolls, "landed": _stats.landed, "reconnects": _stats.reconnects, "offers": _stats.offers, "answers": _stats.answers,
+			"ptr": {"seen": _ptr.seen, "own": _ptr.own, "stale": _ptr.stale, "picks": _ptr.picks}}))
 		f.close()
 
 
@@ -510,7 +557,7 @@ func drive_guest(c, seat: int) -> bool:
 				await shot("a3_gast_am_zug")
 			elif gs.mode == "net":
 				shot("a3_gast_sieht_zu")
-		_drive(gs, g, me, seat, host_seat, offered, i)
+		await _drive(gs, g, me, seat, host_seat, offered, i)
 	say("  Gast hängt: Zug %d, Phase %d, Modus %s, Platz %d, Eingang %d, Handel %s" % [g.turn, g.phase, gs.mode, g.current, c.inbox.size(), str(g.desk)])
 	return false
 

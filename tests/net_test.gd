@@ -18,6 +18,7 @@ const NetRules = preload("res://scripts/net/net_rules.gd")
 const Recap = preload("res://scripts/game/recap.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const NetClient = preload("res://scripts/net/net_client.gd")
+const NetPointer = preload("res://scripts/net/net_pointer.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const PORT := 24731
@@ -31,7 +32,7 @@ var _port := PORT
 func _initialize() -> void:
 	cfg = Game.load_config()
 	for t in ["test_code", "test_crypto", "test_pake", "test_proto", "test_view", "test_rules", "test_wrong_code",
-			"test_bad_messages", "test_full_game", "test_reconnect", "test_ask"]:
+			"test_bad_messages", "test_pointer", "test_full_game", "test_reconnect", "test_ask"]:
 		var before := failed
 		call(t)
 		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
@@ -560,6 +561,113 @@ func test_full_game() -> void:
 	eq(client.game.total_vp(g.winner), g.total_vp(g.winner), "nach Spielende sieht der Gast alle Siegpunkte")
 	print("    Partie: Zug %d, Sieger Platz %d, %d Wünsche des Gastes, %d abgelehnt" % [g.turn_number, g.winner, st.requests, st.rejects])
 	s.host.close()
+
+
+## Brett ohne Bild für den Online-Zeiger: merkt sich, was gezeigt wird.
+class FakeView extends RefCounted:
+	signal selection_changed(kind: String, id: int)
+	var marks := {}
+
+	func set_peer_mark(seat: int, kind: String, id: int, _c: Color, _label: String) -> bool:
+		marks[seat] = [kind, id]
+		return true
+
+	func clear_peer_mark(seat: int) -> void:
+		marks.erase(seat)
+
+
+## Online-Zeiger: Gast wählt einen Platz → Host sieht ihn und umgekehrt; Drossel, Formprüfung, Aufräumen.
+func test_pointer() -> void:
+	eq(NetProto.check_client({"t": "ptr", "k": "vertex", "i": 3}), "", "Zeiger: gültige Nachricht")
+	eq(NetProto.check_client({"t": "ptr", "k": "", "i": -1}), "", "Zeiger: keine Auswahl")
+	for bad in [{"t": "ptr", "k": "city", "i": 3}, {"t": "ptr", "k": "vertex", "i": 200000}, {"t": "ptr", "k": "vertex", "i": "3"},
+			{"t": "ptr", "k": "vertex", "i": 3, "p": 0}, {"t": "ptr", "k": "edge"}]:
+		check(NetProto.check_client(bad) != "", "Zeiger abgelehnt: %s" % JSON.stringify(bad))
+	var s := _session(1, 41)
+	var host: NetHost = s.host
+	var client: NetClient = s.client
+	var turn := [1]
+	var hv := FakeView.new()
+	var cv := FakeView.new()
+	var hp := NetPointer.new(hv, host, null)
+	var cp := NetPointer.new(cv, null, client)
+	hp.picker = func() -> int: return 0
+	hp.local = func(p: int) -> bool: return p == 0
+	cp.picker = func() -> int: return 1
+	cp.local = func(p: int) -> bool: return p == 1
+	for np in [hp, cp]:
+		np.turn = func() -> int: return turn[0]
+		np.look = func(p: int) -> Array: return [Color.WHITE, "P%d" % p]
+	var both := func(): hp.tick(); cp.tick()
+	# Gast am Zug wählt eine Ecke: Der Host zeigt sie.
+	both.call()
+	cv.selection_changed.emit("vertex", 5)
+	cp.tick()
+	check(_pump([host, client], func(): return hv.marks.get(1) == ["vertex", 5]), "Host sieht den Zeiger des Gastes")
+	check(not cv.marks.has(1), "der Gast zeigt sich selbst keinen fremden Zeiger")
+	# Drossel: 50 Wechsel in einer halben Sekunde → höchstens 6 Nachrichten (alle 100 ms), die letzte Stelle zählt.
+	var sent0 := cp.sent
+	var t0 := Time.get_ticks_msec() + 1000
+	for k in 50:
+		cv.selection_changed.emit("edge", k)
+		cp.tick(t0 + k * 10)
+	cp.tick(t0 + 600)
+	check(cp.sent - sent0 <= 7, "Zeiger gedrosselt: %d Nachrichten für 50 Wechsel" % (cp.sent - sent0))
+	check(_pump([host, client], func(): hp.tick(); return hv.marks.get(1) == ["edge", 49]), "die letzte Stelle kommt an (zu frühe wartet am Host)")
+	# Nichts senden ohne Änderung.
+	var sent1 := cp.sent
+	for k in 5:
+		cp.tick(t0 + 1000 + k * 200)
+	eq(cp.sent, sent1, "ohne Änderung keine Nachricht")
+	# Host verwirft, was zu schnell kommt, und Zeiger eines Platzes, der nicht am Zug ist.
+	hp._guest_ms.clear()
+	var now := Time.get_ticks_msec() + 20000
+	hp._on_guest_pointer(int(s.gid), 1, "hex", 2, now)
+	hp._on_guest_pointer(int(s.gid), 1, "hex", 3, now + 5)
+	hp._on_guest_pointer(int(s.gid), 1, "hex", 5, now + 10)
+	eq(hv.marks.get(1), ["hex", 2], "Host: zu schnelle Zeiger warten")
+	hp.tick(now + 30)
+	eq(hv.marks.get(1), ["hex", 2], "Host: vor Ablauf von MIN_MS bleibt es")
+	hp.tick(now + NetPointer.MIN_MS)
+	eq(hv.marks.get(1), ["hex", 5], "Host: danach gilt die neueste Stelle")
+	turn[0] = 0
+	hp.tick()
+	check(not hv.marks.has(1), "Zugwechsel: Zeiger des Gastes verschwindet am Host")
+	hp._guest_ms.clear()
+	hp._on_guest_pointer(int(s.gid), 1, "hex", 4)
+	check(not hv.marks.has(1), "Host zeigt keinen Zeiger eines Platzes, der nicht am Zug ist")
+	# Der Mensch am Host wählt: Der Gast zeigt es.
+	hv.selection_changed.emit("hex", 4)
+	hp.tick(Time.get_ticks_msec() + 5000)
+	check(_pump([host, client], func(): cp.tick(); return cv.marks.get(0) == ["hex", 4]), "Gast sieht den Zeiger des Hosts")
+	hp.show(0, "hex", 4)
+	check(not hv.marks.has(0), "der Host zeigt sich selbst keinen fremden Zeiger")
+	# Abbruch der Auswahl: Der Zeiger verschwindet beim Gast.
+	hv.selection_changed.emit("", -1)
+	hp.tick(Time.get_ticks_msec() + 10000)
+	check(_pump([host, client], func(): cp.tick(); return not cv.marks.has(0)), "Abbruch: Zeiger verschwindet beim Gast")
+	# Zeiger vor dem Zugwechsel beim Gast (Spiegel hinkt nach): erscheint, sobald der Zug auch dort wechselt.
+	cp._on_host_pointer(2, "vertex", 7)
+	check(not cv.marks.has(2), "Zeiger eines Platzes, der hier noch nicht am Zug ist, wartet")
+	turn[0] = 2
+	cp.tick()
+	eq(cv.marks.get(2), ["vertex", 7], "nach dem Zugwechsel erscheint er")
+	# Verbindungsverlust: Der Host räumt den Zeiger des Gastes weg, der Gast alle.
+	turn[0] = 1
+	both.call()
+	hp._guest_ms.clear()
+	hp._on_guest_pointer(int(s.gid), 1, "vertex", 9)
+	check(hv.marks.has(1), "Host zeigt den Zeiger des Gastes")
+	cv.marks[0] = ["hex", 1]
+	cp._shown[0] = true
+	# Wie ein WLAN-Aussetzer: Leitung zu, die Sitzung des Gastes meldet den Abbruch.
+	client.link.close()
+	client._on_down("Die Verbindung wurde getrennt.")
+	check(_pump([host], func(): return not hv.marks.has(1), 20000), "Verbindung weg: Host räumt den Zeiger des Gastes")
+	check(_pump([host, client], func(): cp.tick(); return cv.marks.is_empty(), 20000), "Verbindung weg: Gast räumt alle Zeiger")
+	hp.close()
+	cp.close()
+	host.close()
 
 
 func test_reconnect() -> void:

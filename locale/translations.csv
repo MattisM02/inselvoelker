@@ -638,6 +638,8 @@ Pier,Pier
 Sign,Sign
 Camera,Camera
 Selected,Selected
+Peers,Peers
+Body,Body
  ist am Zug, is up
 Seit deinem Zug,Since your turn
 Computer – ,Computer – 
@@ -1015,6 +1017,7 @@ Volk ungültig,Invalid people
 Nummer fehlt,Number missing
 Aktion fehlt,Action missing
 Ping ungültig,Invalid ping
+Zeiger ungültig,Invalid pointer
 Unbekannte Nachricht,Unknown message
 Unbekannte Aktion,Unknown action
 Ungültige Angaben,Invalid details

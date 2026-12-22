@@ -16,6 +16,8 @@ extends Node3D
 
 ## Für Effekte (scripts/view/fx.gd): eine Figur kam neu aufs Brett (kind: road, building, storm).
 signal piece_added(node: Node3D, kind: String)
+## Die Auswahl auf dem Brett hat sich geändert (Online-Zeiger, NetPointer): Art und Stelle, "" / -1 = keine.
+signal selection_changed(kind: String, id: int)
 
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -135,6 +137,9 @@ var _static: Node3D
 var _pieces: Node3D
 var _markers: Node3D
 var _highlight: Node3D = null
+## Online: Zeiger anderer Spieler (set_peer_mark): Platz -> {node, kind, id, goal}.
+var _peer_layer: Node3D = null
+var _peers := {}
 var _dice: Node3D
 var _selected_node: Node3D = null
 var _storm_node: Node3D = null
@@ -239,6 +244,8 @@ func build(game) -> void:
 	_pieces = _layer("Pieces")
 	_pieces_batch = _layer("PiecesBatch")
 	_markers = _layer("Markers")
+	_peer_layer = _layer("Peers")
+	_peers = {}
 	_dice = _layer("Dice")
 	_selected_node = null
 	_target_kind = ""
@@ -754,6 +761,7 @@ func set_targets(kind: String, ids: Array, color: Color, dim: Array = []) -> voi
 	_target_kind = kind
 	_target_ids = ids.duplicate()
 	_target_color = color
+	selection_changed.emit("", -1)
 	if kind == "":
 		# Ohne Platzwahl kein Fokus mehr: bei Zoom 1 kehrt die Kamera genau zur Gesamtansicht zurück.
 		_focus = Vector3.INF
@@ -776,6 +784,133 @@ func set_targets(kind: String, ids: Array, color: Color, dim: Array = []) -> voi
 		m.material_override = dim_mat if dim.has(id) else mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_markers.add_child(m)
+
+
+## Online: Zeiger eines anderen Spielers (Platz seat) auf Ecke, Kante oder Feld: dieselbe Form wie die eigene
+## Auswahl, aber durchsichtig in seiner Farbe und mit Namensschild. Wechselt die Stelle, gleitet die Markierung
+## hinüber. false = Stelle gibt es auf diesem Brett nicht (dann ist nichts zu sehen).
+func set_peer_mark(seat: int, kind: String, id: int, color: Color, label: String) -> bool:
+	if _board == null or _peer_layer == null or not is_instance_valid(_peer_layer) or not _peer_ok(kind, id):
+		clear_peer_mark(seat)
+		return false
+	var e: Dictionary = _peers.get(seat, {})
+	if not e.is_empty() and not is_instance_valid(e.node):
+		e = {}
+	if not e.is_empty() and e.kind == kind and e.id == id:
+		return true
+	var goal := world_pos(kind, id)
+	var root: Node3D
+	if e.is_empty():
+		root = Node3D.new()
+		root.name = "Peer%d" % seat
+		root.position = goal
+		_peer_layer.add_child(root)
+		var lbl := Label3D.new()
+		lbl.name = "Name"
+		lbl.font = UiTheme.font_bold()
+		lbl.font_size = 64
+		lbl.pixel_size = 0.004
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.outline_size = 14
+		lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(lbl)
+	else:
+		root = e.node
+		var old := root.get_node_or_null("Body")
+		if old != null:
+			root.remove_child(old)
+			old.queue_free()
+	var lbl: Label3D = root.get_node("Name")
+	lbl.text = label
+	# Keine schwarze Kontur: Schrift hell in der Volksfarbe, Rand dunkler in derselben Farbe.
+	lbl.modulate = color.lerp(Color.WHITE, 0.55)
+	lbl.outline_modulate = color.darkened(0.55)
+	lbl.position.y = 1.5 if kind == "vertex" else 1.25
+	var body := _peer_body(kind, id, color)
+	body.name = "Body"
+	root.add_child(body)
+	_peers[seat] = {"node": root, "kind": kind, "id": id, "goal": goal}
+	return true
+
+
+func clear_peer_mark(seat: int) -> void:
+	var e: Dictionary = _peers.get(seat, {})
+	_peers.erase(seat)
+	if not e.is_empty() and is_instance_valid(e.node):
+		e.node.get_parent().remove_child(e.node)
+		e.node.queue_free()
+
+
+## Plätze mit Zeiger und deren Stelle (Tests): Platz -> [Art, Stelle].
+func peer_marks() -> Dictionary:
+	var out := {}
+	for seat in _peers:
+		out[seat] = [_peers[seat].kind, _peers[seat].id]
+	return out
+
+
+func peer_node(seat: int) -> Node3D:
+	return _peers[seat].node if _peers.has(seat) and is_instance_valid(_peers[seat].node) else null
+
+
+func _peer_ok(kind: String, id: int) -> bool:
+	if id < 0:
+		return false
+	match kind:
+		"vertex":
+			return id < _board.vertices.size()
+		"edge":
+			return id < _board.edges.size()
+		"hex":
+			return id < _board.hexes.size()
+	return false
+
+
+## Form wie _build_selected, aber nur halb deckend und ohne dunklen Rand; Koordinaten relativ zur Stelle.
+func _peer_body(kind: String, id: int, col: Color) -> Node3D:
+	var node := Node3D.new()
+	# Heller als die Volksfarbe, damit der Zeiger auch auf Feldern ähnlicher Farbe leuchtet.
+	var glow := _glass(col.lerp(Color.WHITE, 0.35), 0.8, 1.0)
+	match kind:
+		"vertex":
+			_add_mesh(node, _ring_mesh(0.33, 0.1), glow, 0.03)
+			var has_building: bool = _game != null and _game.buildings.has(id)
+			var ghost := _make_city_mesh(col) if has_building else _make_settlement_mesh(col)
+			ghost.position.y = 0.01
+			ghost.scale = Vector3.ONE * PIECE_SCALE
+			var ghost_mat := _glass(col.lerp(Color.WHITE, 0.2), 0.55, 0.6)
+			for m in ghost.find_children("*", "MeshInstance3D", true, false):
+				m.material_override = ghost_mat
+			node.add_child(ghost)
+		"edge":
+			node.rotation.y = _edge_yaw(id)
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.74, 0.04, 0.22)
+			_add_mesh(node, bm, glow, 0.025)
+			var ghost := Node3D.new()
+			_box(ghost, Vector3(0.62, 0.11, 0.15), Vector3(0, 0.08, 0), _glass(col.lerp(Color.WHITE, 0.2), 0.55, 0.6))
+			node.add_child(ghost)
+		"hex":
+			var off := _hex_ring_pos(id) - world_pos(kind, id)
+			_add_mesh(node, _hex_ring_mesh(0.93, 0.16, 0.07), glow, off.y).position += Vector3(off.x, 0, off.z)
+	var arrow := _add_mesh(node, _cone(0.17, 0.36, 8), glow, 1.05 if kind == "vertex" else 0.8)
+	arrow.rotation_degrees.x = 180
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## Zeiger gleiten weich zur neuen Stelle (etwa 150 ms).
+func _glide_peers(delta: float) -> void:
+	if _peers.is_empty():
+		return
+	var k := 1.0 - exp(-14.0 * delta)
+	for seat in _peers:
+		var e: Dictionary = _peers[seat]
+		if not is_instance_valid(e.node):
+			continue
+		e.node.position = e.node.position.lerp(e.goal, k)
 
 
 ## Mesh der Platzmarkierung je Art (vertex, edge, hex), einmal erzeugt und geteilt.
@@ -801,6 +936,7 @@ func marker_mesh(kind: String) -> Mesh:
 func set_selected(id: int, follow := true) -> void:
 	_selected = id
 	_build_selected()
+	selection_changed.emit(_target_kind if id >= 0 else "", id if _target_kind != "" else -1)
 	if follow and id >= 0 and _target_kind != "":
 		_focus = world_pos(_target_kind, id)
 		# Cursor nie außerhalb des Bilds: eine Maus-Verschiebung gilt nicht mehr, die Kamera folgt der Auswahl.
@@ -1397,6 +1533,7 @@ func _process(delta: float) -> void:
 			var mat = m.material_override
 			if mat is StandardMaterial3D:
 				mat.emission_energy_multiplier = e
+	_glide_peers(delta)
 	_animate_life()
 	_turn_sails()
 	if _storm_node != null and is_instance_valid(_storm_node):

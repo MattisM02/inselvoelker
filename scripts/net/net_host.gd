@@ -24,6 +24,8 @@ signal join_asked(key: int, guest_name: String)
 signal join_gone(key: int)
 ## Ein Wunsch eines Gastes wurde ausgeführt: Platz, Aktion, Ereignisse [[Art, Daten], …].
 signal remote_action(seat: int, action: String, events: Array)
+## Zeiger eines Gastes in der Partie (geprüfte Form; ob er am Zug ist und wie oft, prüft NetPointer).
+signal remote_pointer(gid: int, seat: int, kind: String, id: int)
 
 ## Antworten des Bildschirms auf „Darf der Wunsch jetzt ausgeführt werden?“ (gate).
 enum Gate { APPLY, HOLD, REJECT, TAKEN }
@@ -176,6 +178,10 @@ func _on_received(peer: int, msg: Dictionary) -> void:
 				guest_left.emit(gid, "Zu viele offene Aktionen.")
 				return
 			_queue.append({"gid": gid, "id": int(msg.id), "a": str(msg.a), "args": msg.args, "t": Time.get_ticks_msec()})
+		"ptr":
+			var gid: int = _gid_of_peer.get(peer, -1)
+			if gid >= 0 and state == "game" and game != null:
+				remote_pointer.emit(gid, int(guests[gid].seat), str(msg.k), int(msg.i))
 		"ping":
 			link.send(peer, {"t": "pong", "n": int(msg.get("n", 0))})
 		"bye":

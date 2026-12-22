@@ -32,6 +32,7 @@ const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
+const NetPointer = preload("res://scripts/net/net_pointer.gd")
 const NetRules = preload("res://scripts/net/net_rules.gd")
 const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
@@ -215,6 +216,8 @@ var _trade_offer := {}
 var net_host = null
 var net_client = null
 var net_seat := -1
+## Online: Zeiger des Spielers am Zug auf allen Rechnern (net_pointer.gd).
+var pointer = null
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -322,6 +325,12 @@ func _begin() -> void:
 	_ship_sounds.sparse = true
 	add_child(_ship_sounds)
 	view.build(game)
+	if is_online():
+		pointer = NetPointer.new(view, net_host, net_client)
+		pointer.picker = func() -> int: return mode_player if mode == "board" else -1
+		pointer.local = func(p: int) -> bool: return p >= 0 and p < seats.size() and not is_bot(p) and (net_client == null or p == net_seat)
+		pointer.turn = func() -> int: return int(game.active) if game != null else -1
+		pointer.look = func(p: int) -> Array: return [game.players[p].color(), _name(p)]
 	# Rechter Stick verschiebt die Kamera (wie Ziehen mit der Maus), Klick auf den Stick: Gesamtansicht.
 	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if _mouse_camera() else Vector2.ZERO
 	view.dice_hit.connect(_on_dice_hit)
@@ -394,6 +403,9 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	if pointer != null:
+		pointer.close()
+		pointer = null
 	Tempo.catch_up = false
 	ControllerType.on_board = false
 	if Audio.quiet_accept == _accept_throws_dice:
@@ -1743,6 +1755,8 @@ func _process(delta: float) -> void:
 		# Steht hier eine langsamere Stufe als beim Host, staut es sich: dann im schnellsten Tempo aufholen.
 		Tempo.catch_up = net_client.inbox.size() >= CATCH_UP_STEPS
 		_net_pump()
+	if pointer != null:
+		pointer.tick()
 	if mode == "bot_show" and not is_paused() and not _fx_covered():
 		_bot_show_left -= delta
 		if _bot_show_left <= 0.0:

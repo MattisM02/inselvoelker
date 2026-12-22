@@ -36,6 +36,11 @@ var _shot_done := {}
 var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0, "summaries": 0}
 ## Der Gast trennt in diesem Zug einmal die Verbindung und kommt nach ein paar Sekunden zurück.
 const CUT_TURN := 8
+## Online-Zeiger: So viele Platzwahlen je Seite fahren sichtbar über ein paar Plätze, bevor gewählt wird.
+const POINT_PICKS := 6
+## Zeiger beider Seiten: gesehen (Bilder mit Zeiger des anderen), eigener Platz gezeigt (Fehler), längste Zeit
+## mit einem Zeiger eines Platzes, der nicht am Zug ist (Bilder), Platzwahlen mit Zeigen.
+var _ptr := {"seen": 0, "own": 0, "stale": 0, "run": 0, "picks": 0, "kinds": {}}
 
 
 func _ready() -> void:
@@ -193,6 +198,7 @@ func run_host() -> void:
 		if gs.is_remote(i):
 			remote = i
 	check(remote >= 0 and not gs.is_cpu(remote), "ein Platz gehört dem Gast")
+	_remote = remote
 	eq(range(gs.seats.size()).filter(func(i): return gs.is_cpu(i)).size(), 2, "zwei Computerplätze")
 	check(gs.can_save(), "der Host speichert die Partie")
 	var seen := {"net": false, "remote_roll": false, "away": false, "away_moves": 0}
@@ -220,6 +226,12 @@ func run_host() -> void:
 		check(int(data.dice) > 10, "beim Gast liefen die Würfel (%d Würfe)" % int(data.dice))
 		check(not bool(data.leak), "der Gast hat nie fremde Karten oder den Stapel gesehen")
 		eq(int(data.reconnects), 1, "der Gast war einmal getrennt und kam auf seinen Platz zurück")
+		var gp: Dictionary = data.get("ptr", {})
+		say("    Zeiger: Host %d Platzwahlen, sieht %d Bilder; Gast %d Platzwahlen, sieht %d Bilder" % [_ptr.picks, _ptr.seen, int(gp.get("picks", 0)), int(gp.get("seen", 0))])
+		check(_ptr.picks > 0 and int(gp.get("seen", 0)) > 0, "Gast sieht den Zeiger des Hosts (%d Bilder, %d Platzwahlen)" % [int(gp.get("seen", 0)), _ptr.picks])
+		check(int(gp.get("picks", 0)) > 0 and _ptr.seen > 0, "Host sieht den Zeiger des Gastes (%d Bilder, %d Platzwahlen)" % [_ptr.seen, int(gp.get("picks", 0))])
+		eq(_ptr.own + int(gp.get("own", 0)), 0, "niemand sieht seinen eigenen Platz als fremden Zeiger")
+		check(_ptr.stale <= 10 and int(gp.get("stale", 0)) <= 10, "Zeiger verschwinden beim Zugwechsel (Host %d, Gast %d Bilder)" % [_ptr.stale, int(gp.get("stale", 0))])
 		say("    Partie: Zug %d, Sieger Platz %d; Gast: %d Wünsche, %d abgelehnt, %d Würfe, %d× abgeworfen" % [
 			g.turn_number, g.winner, int(data.requests), int(data.rejects), int(data.dice), int(data.discards)])
 		DirAccess.remove_absolute(out)
@@ -230,6 +242,38 @@ func run_host() -> void:
 	main._show_lobby()
 	await frames(5)
 	check(main.online() != null and main.online().is_open() and lobby() != null, "nach der Partie zurück in der Online-Lobby")
+
+
+## Online-Zeiger: Der Mensch am Zug fährt wie mit dem Stick über drei Plätze und hält jeden kurz (echte Zeit).
+func point(gs, other: int) -> void:
+	var ids: Array = gs._board_ids
+	if ids.is_empty() or _ptr.picks >= POINT_PICKS or gs.pointer == null:
+		return
+	_ptr.picks += 1
+	for k in 3:
+		gs.view.set_selected(int(ids[(k * 7) % ids.size()]))
+		var t := Time.get_ticks_msec() + 220
+		while Time.get_ticks_msec() < t and is_instance_valid(gs):
+			await get_tree().process_frame
+			watch_pointer(gs, other)
+
+
+## Was dieser Bildschirm an fremden Zeigern zeigt: nur den Platz am Zug, nie den eigenen.
+func watch_pointer(gs, other: int) -> void:
+	if not is_instance_valid(gs) or gs.pointer == null or gs.view == null:
+		return
+	var marks: Dictionary = gs.view.peer_marks()
+	if marks.has(other):
+		_ptr.seen += 1
+		_ptr.kinds[str(marks[other][0])] = true
+	var own: int = gs.net_seat if gs.net_client != null else range(gs.seats.size()).filter(func(i): return not gs.is_bot(i)).front()
+	if marks.has(own):
+		_ptr.own += 1
+	if marks.keys().any(func(seat): return seat != gs.game.active):
+		_ptr.run += 1
+		_ptr.stale = maxi(_ptr.stale, _ptr.run)
+	else:
+		_ptr.run = 0
 
 
 func drive_host(gs, seen: Dictionary) -> bool:
@@ -253,6 +297,7 @@ func drive_host(gs, seen: Dictionary) -> bool:
 			return true
 		if not is_instance_valid(gs):
 			return false
+		watch_pointer(gs, _remote)
 		if gs.mode == "net":
 			seen.net = true
 		if gs.mode == "throwing" and gs.is_remote(gs.mode_player):
@@ -277,6 +322,10 @@ func drive_host(gs, seen: Dictionary) -> bool:
 			"board", "widget":
 				var who := Bot.actor(g)
 				if not gs.is_bot(who):
+					if gs.mode == "board" and g.phase != Game.Phase.DISCARD:
+						await point(gs, _remote)
+						if not is_instance_valid(gs) or gs.mode != "board":
+							continue
 					me.step(g)
 					gs._advance()
 	say("  Host hängt: Zug %d, Phase %d, Modus %s, Platz %d" % [g.turn_number, g.phase, gs.mode, gs.mode_player])
@@ -287,6 +336,8 @@ func drive_host(gs, seen: Dictionary) -> bool:
 
 ## So oft leuchtete beim Gast eine Volksfähigkeit auf (auch nach dem Wiederverbinden, dann neuer Bildschirm).
 var _flashes := 0
+## Host: Platz des Gastes (für die Zeiger-Prüfung).
+var _remote := -1
 
 
 func run_guest() -> void:
@@ -334,13 +385,22 @@ func run_guest() -> void:
 	_report(summary(g) if g != null else {})
 
 
+## Gast: Platz des Menschen am Host (kein Computer, nicht der eigene).
+func _host_seat(gs) -> int:
+	for i in gs.seats.size():
+		if i != gs.net_seat and not gs._computer_seat(i):
+			return i
+	return -1
+
+
 func _report(sum: Dictionary) -> void:
 	if _out == "":
 		return
 	var f := FileAccess.open(_out, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"summary": sum, "passed": passed, "failed": failed + (1 if sum.is_empty() else 0), "requests": _stats.requests,
-			"rejects": _stats.rejects, "leak": _stats.leak, "dice": _stats.dice, "discards": _stats.discards, "reconnects": _stats.reconnects}))
+			"rejects": _stats.rejects, "leak": _stats.leak, "dice": _stats.dice, "discards": _stats.discards, "reconnects": _stats.reconnects,
+			"ptr": {"seen": _ptr.seen, "own": _ptr.own, "stale": _ptr.stale, "picks": _ptr.picks}}))
 		f.close()
 
 
@@ -402,6 +462,7 @@ func drive_guest(c) -> bool:
 			continue
 		if g.phase == Game.Phase.GAME_OVER:
 			return true
+		watch_pointer(gs, _host_seat(gs))
 		if c.waiting() or gs.is_paused():
 			continue
 		if _shots != "" and g.turn_number >= 3 and g.phase == Game.Phase.MAIN:
@@ -446,6 +507,10 @@ func drive_guest(c) -> bool:
 					r = g.discard(seat, counts)
 					_stats.discards += 1
 				elif Bot.actor(g) == seat:
+					if gs.mode == "board":
+						await point(gs, _host_seat(gs))
+						if not is_instance_valid(gs) or gs.mode != "board" or c.waiting() or not c.is_up():
+							continue
 					r = me.step(g)
 				else:
 					continue

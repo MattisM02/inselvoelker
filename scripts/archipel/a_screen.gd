@@ -30,6 +30,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const ANet = preload("res://scripts/archipel/a_net.gd")
+const NetPointer = preload("res://scripts/net/net_pointer.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -92,6 +93,8 @@ var net_client = null
 ## Diese Partie gehört auf den Spielstandplatz für Online-Partien (als Host gestartet oder von dort geladen).
 var online_save := false
 var net: ANet = null
+## Online: Zeiger des Spielers am Zug auf allen Rechnern (net_pointer.gd).
+var pointer = null
 ## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
@@ -266,6 +269,12 @@ func _begin() -> void:
 	view.fit_blocks = [AHud.ABaseHud.BLOCK]
 	view.dice_rest = AHud.ABaseHud.DICE_REST_ARCHIPEL
 	view.build(vm)
+	if net_host != null or net_client != null:
+		pointer = NetPointer.new(view, net_host, net_client)
+		pointer.picker = func() -> int: return game.current if mode in ["pick", "slot"] and game != null else -1
+		pointer.local = func(p: int) -> bool: return _is_local(p)
+		pointer.turn = func() -> int: return game.current if game != null else -1
+		pointer.look = func(p: int) -> Array: return [color_of(p), player_name(p)]
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
 	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
 	view.dice_landed.connect(_land)
@@ -349,6 +358,9 @@ func _exit_tree() -> void:
 	ControllerType.split_start = false
 	if net != null:
 		net.close()
+	if pointer != null:
+		pointer.close()
+		pointer = null
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
 	for pair in [[InputRouter.any_button, _on_any_button], [InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
@@ -1039,6 +1051,8 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	_pick_fn = on_pick
 	_pick_back = on_back
 	view.set_targets("", [], Color.WHITE)
+	if pointer != null:
+		pointer.point("hex", hi)
 	bar.close()
 	hud.set_info(prompt)
 	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück", true)
@@ -1102,6 +1116,8 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if net != null and game != null and hud != null:
 		net.tick()
+	if pointer != null:
+		pointer.tick()
 	# Würfel in der Hand schütteln; zu lange gehalten oder Controller geschüttelt: werfen.
 	var f := _hand.tick(delta, game != null and mode == "roll" and not is_paused() and not is_bot(game.current))
 	if f >= 0.0:
