@@ -1796,17 +1796,19 @@ func test_ability_cooldown() -> void:
 	eq(g.players[1].ability_charge, 0, "andere zählen nicht mit")
 	no(g.use_ability({"give": 0, "get": 1}), "vor dem Würfeln und nicht geladen")
 	g.roll(8)
-	check(g.ability_block_reason(0).begins_with("Noch 3"), "Noch 3 Züge: " + g.ability_block_reason(0))
+	check(g.ability_block_reason(0).begins_with("Noch 4"), "Noch 4 Züge: " + g.ability_block_reason(0))
 	_cycle_to(g, 0)
 	eq(g.players[0].ability_charge, 2, "zweiter eigener Zug")
 	eq(g.players[1].ability_charge, 1, "Spieler 1 hatte einen Zug")
 	_cycle_to(g, 0)
 	eq(g.players[0].ability_charge, 3, "dritter eigener Zug")
-	check(not g.ability_ready(0), "Abklingzeit 4: noch nicht bereit")
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 4, "vierter eigener Zug: voll (Abklingzeit 4)")
-	check(g.ability_ready(0), "bereit")
+	eq(g.players[0].ability_charge, 4, "vierter eigener Zug")
+	check(not g.ability_ready(0), "Abklingzeit 5: noch nicht bereit")
 	eq(g.players[1].ability_charge, 3, "Bergvolk (4) noch nicht voll")
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 5, "fünfter eigener Zug: voll (Abklingzeit 5)")
+	check(g.ability_ready(0), "bereit")
 	# Nur in MAIN
 	g.phase = Game.Phase.ROLL
 	check(g.ability_block_reason(0) != "", "nicht vor dem Würfeln")
@@ -1820,15 +1822,15 @@ func test_ability_cooldown() -> void:
 	eq(g.players[0].ability_charge, 1, "lädt wieder")
 	no(g.use_ability({"give": 0, "get": 4}), "noch nicht wieder")
 	# Volle Ladung bleibt bis zur Nutzung, wächst aber nicht darüber
-	g.players[0].ability_charge = 4
+	g.players[0].ability_charge = 5
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 4, "Ladung gedeckelt")
+	eq(g.players[0].ability_charge, 5, "Ladung gedeckelt")
 	check(conserved(g), "Erhaltung")
 
 
 func test_ability_market_day() -> void:
 	var g = fresh(31)
-	g.players[HL].ability_charge = 4
+	g.players[HL].ability_charge = 5
 	check(g.ability_block_reason(HL).begins_with("Keine Rohstoffe"), "ohne Karten")
 	give(g, HL, arr(0, 1, 0, 0, 0))
 	no(g.use_ability({"give": 1, "get": 1}), "gleicher Rohstoff")
