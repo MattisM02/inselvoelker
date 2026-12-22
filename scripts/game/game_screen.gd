@@ -2316,6 +2316,9 @@ func open_pause(device: int) -> void:
 		if int(seats[i].device) == device:
 			pause_menu.owner_name = _name(i)
 			break
+	_offer_resign(device)
+	pause_menu.resign_confirmed.connect(resign)
+	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
 	pause_menu.history_requested.connect(func():
@@ -2337,6 +2340,66 @@ func open_pause(device: int) -> void:
 			return
 		close_pause()
 		quit_to_menu.emit())
+
+
+## „Aufgeben“ im Pausemenü (K-06): die Menschen an diesem Gerät. Ein aufgegebener Platz wird vom Computer
+## weitergespielt (Stufe Mittel); Siegtafel, Spielstand und Online-Partie bleiben so vollständig. Online-Gast:
+## Aufgeben heißt Partie verlassen, der Host lässt den Computer übernehmen. Gibt der letzte Mensch auf, endet
+## die Partie (Spielstand gelöscht, zurück zum Hauptmenü).
+func _offer_resign(device: int) -> void:
+	pause_menu.resign_seats = []
+	if game == null or game.phase == P.GAME_OVER:
+		return
+	if net_client != null:
+		if not is_cpu(net_seat):
+			pause_menu.resign_seats = [{"seat": net_seat, "name": _name(net_seat)}]
+			pause_menu.resign_note = "Du verlässt die Partie, der Computer spielt deinen Platz weiter."
+		return
+	for i in seats.size():
+		if not is_bot(i) and int(seats[i].device) == device:
+			pause_menu.resign_seats.append({"seat": i, "name": _name(i)})
+	if pause_menu.resign_seats.size() == 1 and _humans_besides(int(pause_menu.resign_seats[0].seat)) == 0:
+		pause_menu.resign_note = "Die Partie endet."
+
+
+## Menschen außer Platz p (hier und online).
+func _humans_besides(p: int) -> int:
+	var n := 0
+	for i in seats.size():
+		if i != p and (not is_cpu(i) or bool(seats[i].get("away", false))):
+			n += 1
+	return n
+
+
+## Platz p gibt auf: Der Computer spielt ihn weiter (K-06).
+func resign(p: int) -> void:
+	if p < 0 or p >= seats.size() or game == null:
+		return
+	if net_client != null or _humans_besides(p) == 0:
+		# Gast: Partie verlassen (der Host übernimmt mit dem Computer). Letzter Mensch: Die Partie endet.
+		close_pause()
+		if net_client == null and save_slot > 0 and SaveSlots.enabled():
+			SaveSlots.delete(save_slot)
+			save_slot = 0
+		quit_to_menu.emit()
+		return
+	seats[p]["bot"] = true
+	seats[p]["resigned"] = true
+	seats[p]["level"] = str(seats[p].get("level", Bot.DEFAULT_LEVEL))
+	if bot == null:
+		bot = Bot.new(int(game.turn_number) * 31 + 7, Bot.load_weights())
+	bot.set_levels_from_seats(seats)
+	if revealed_for == p:
+		revealed_for = -1
+	var note := "%s gibt auf – der Computer spielt weiter." % _name(p)
+	hud.toast(note, 4.0)
+	hud.add_log(note, p, int(game.turn_number))
+	if net_host != null:
+		net_host.send_note(note)
+	close_pause()
+	if mode in ["widget", "board", "cover", "offer", "rolling", "summary", ""]:
+		_advance()
+	_autosave()
 
 
 ## Umgebungsbewegung setzen; Option „Bewegung reduzieren“ hält alles still (0).

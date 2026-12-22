@@ -1,10 +1,12 @@
 extends Control
-## Pausemenü über dem Spiel: Weiter, Regeln kurz, Verlauf, Optionen, Speichern (wenn möglich), Zurück zum Hauptmenü
-## (mit Bestätigung).
+## Pausemenü über dem Spiel: Weiter, Regeln kurz, Verlauf, Optionen, Speichern (wenn möglich), Aufgeben (K-06,
+## mit Bestätigung; bei mehreren Spielern an diesem Gerät erst wählen, wer), Zurück zum Hauptmenü (mit Bestätigung).
 ## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
 
 signal resumed
 signal quit_confirmed
+## „Aufgeben“ bestätigt: Platz seat gibt auf (der Spielbildschirm lässt den Computer weiterspielen).
+signal resign_confirmed(seat: int)
 signal save_requested
 ## „Verlauf“ gewählt: der Spielbildschirm schließt die Pause und zeigt den Verlauf der Ereignisse.
 signal history_requested
@@ -40,6 +42,10 @@ var can_save := false
 ## Testmodus Archipel: eigener Regeltext statt der Regeln des heutigen Spiels; dort gibt es keinen Verlauf.
 var rules_override := ""
 var show_history := true
+## Wer an diesem Gerät aufgeben kann: [{"seat": Platz, "name": Anzeigename}]; leer = kein „Aufgeben“.
+var resign_seats: Array = []
+## Folge des Aufgebens in der Sicherheitsfrage (z. B. „Der Computer spielt den Platz weiter.“).
+var resign_note := "Der Computer spielt den Platz weiter."
 ## Rückmeldung nach dem Speichern (steht als Hinweis unter „Speichern“).
 var _saved_text := ""
 var _center: CenterContainer
@@ -85,7 +91,8 @@ func show_main(select := "") -> void:
 		{"id": "rules", "text": "Regeln kurz", "keys": "A: öffnen"},
 	] + ([{"id": "history", "text": "Verlauf", "keys": "A: öffnen"}] if show_history else []) + [
 		{"id": "options", "text": "Optionen", "keys": "A: öffnen"},
-	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + [
+	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + (
+		[{"id": "resign", "text": "Aufgeben", "keys": "A: öffnen"}] if not resign_seats.is_empty() else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
 	])
 	if select != "":
@@ -108,6 +115,41 @@ func _on_main_choice(id) -> void:
 			save_requested.emit()
 		"quit":
 			show_confirm()
+		"resign":
+			if resign_seats.size() == 1:
+				show_resign_confirm(int(resign_seats[0].seat))
+			else:
+				show_resign_choice()
+
+
+## Mehrere Spieler an diesem Gerät: Wer gibt auf?
+func show_resign_choice() -> void:
+	page = "resign"
+	var items: Array = []
+	for e in resign_seats:
+		items.append({"id": int(e.seat), "text": str(e.name)})
+	var m = _menu("Wer gibt auf?", items)
+	m.confirmed.connect(func(seat): show_resign_confirm(int(seat)))
+	m.cancelled.connect(func(): show_main("resign"))
+
+
+## Sicherheitsfrage vor dem Aufgeben; „Nein“ steht vorn, damit ein schneller Druck nichts auslöst.
+func show_resign_confirm(seat: int) -> void:
+	page = "resign_confirm"
+	var who := ""
+	for e in resign_seats:
+		if int(e.seat) == seat:
+			who = str(e.name)
+	var m = _menu("%s gibt auf?\n%s" % [who, resign_note], [
+		{"id": "no", "text": "Nein, weiterspielen"},
+		{"id": "yes", "text": "Ja, aufgeben"},
+	])
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			resign_confirmed.emit(seat)
+		else:
+			show_main("resign"))
+	m.cancelled.connect(func(): show_main("resign"))
 
 
 ## Nach dem Speichern: Hauptseite mit Rückmeldung, Auswahl bleibt auf „Speichern“.
