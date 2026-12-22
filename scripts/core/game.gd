@@ -60,11 +60,11 @@ const STATE_FIELDS: Array[String] = [
 ]
 const PLAYER_STATE_FIELDS: Array[String] = [
 	"index", "people_id", "res", "dev_cards", "played_guards", "roads_left", "settlements_left",
-	"cities_left", "ability_charge", "ability_used_this_turn", "dev_played_this_turn", "player_name",
+	"cities_left", "ability_charge", "ability_used_this_turn", "ability_bought", "dev_played_this_turn", "player_name",
 ]
 ## Rückgängig: nur diese Aktionen lassen sich zurücknehmen (Bauen, Bank-/Hafenhandel). Jedes andere Ereignis
 ## (Würfeln, Karte ziehen, Diebstahl, Spielerhandel, Titelvergabe, Zugwechsel …) deckt etwas auf und leert den Stapel.
-const UNDO_EVENTS: Array[String] = ["built", "bank_trade", "undo"]
+const UNDO_EVENTS: Array[String] = ["built", "bank_trade", "ability_level", "undo"]
 const UNDO_MAX := 30
 ## Schnappschüsse vor jeder rücknehmbaren Aktion im laufenden Zug: [{state, kind, player}], neueste zuletzt.
 var undo_stack: Array = []
@@ -106,6 +106,8 @@ static func people_for(cfg: Dictionary, id: String, player_count: int, fallback 
 		return fallback
 	var out: Dictionary = base.duplicate(true)
 	out.erase("tuning")
+	if out.get("ability") is Dictionary and not out.ability.is_empty() and cfg.get("ability_levels") is Array:
+		out.ability["levels"] = cfg.ability_levels.duplicate(true)
 	var board := str(cfg.get("board", {}).get("preset", "standard"))
 	for t in base.get("tuning", []):
 		if not t is Dictionary:
@@ -1221,6 +1223,51 @@ func use_ability(args := {}) -> Dictionary:
 	p.ability_charge = 0
 	p.ability_used_this_turn = true
 	_emit("ability", {"player": active, "id": id, "gained": gained, "paid": paid})
+	return _ok()
+
+
+## Preis der nächsten Stufe der Volksfähigkeit ("level_costs" in balance.json); leer auf der höchsten Stufe.
+func ability_level_cost(p: int) -> Array:
+	var pl = players[p]
+	var costs: Array = pl.people.get("ability", {}).get("level_costs", [])
+	var i: int = pl.ability_level() - 1
+	if pl.ability_level() >= pl.ability_max_level() or i >= costs.size():
+		return []
+	return Res.from_dict(costs[i])
+
+
+## Warum die nächste Stufe gerade nicht gekauft werden kann; leer, wenn es geht.
+func ability_level_block_reason(p: int) -> String:
+	var cost := ability_level_cost(p)
+	if cost.is_empty():
+		return "Höchste Stufe erreicht."
+	if phase != Phase.MAIN or p != active:
+		return "Nur im eigenen Zug nach dem Würfeln."
+	if not can_afford(p, cost):
+		return "Zu wenig Rohstoffe."
+	return ""
+
+
+## Nächste Stufe der Volksfähigkeit kaufen (wie ein Bau).
+func buy_ability_level() -> Dictionary:
+	var u := _undo_begin()
+	var r := _buy_ability_level()
+	if r.ok:
+		_undo_push(u, "ability_level")
+	return r
+
+
+func _buy_ability_level() -> Dictionary:
+	var e := _require_main()
+	if e != "":
+		return _fail(e)
+	var reason := ability_level_block_reason(active)
+	if reason != "":
+		return _fail(reason)
+	var cost := ability_level_cost(active)
+	_pay(active, cost)
+	players[active].ability_bought += 1
+	_emit("ability_level", {"player": active, "level": players[active].ability_level(), "paid": cost})
 	return _ok()
 
 

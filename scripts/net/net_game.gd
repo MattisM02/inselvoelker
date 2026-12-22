@@ -94,6 +94,9 @@ func build_city(v: int) -> Dictionary:
 func buy_dev() -> Dictionary:
 	return _request("buy_dev", [])
 
+func buy_ability_level() -> Dictionary:
+	return _request("buy_ability_level", [])
+
 func bank_trade(give: int, get_res: int) -> Dictionary:
 	return _request("bank_trade", [give, get_res])
 

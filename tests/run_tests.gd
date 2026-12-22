@@ -87,10 +87,10 @@ func _initialize() -> void:
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
-		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
+		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
@@ -1854,6 +1854,57 @@ func test_ability_deep_shaft() -> void:
 	check(conserved(g), "Erhaltung")
 
 
+func test_ability_levels() -> void:
+	var g = fresh(32)
+	g.active = BV
+	var pl = g.players[BV]
+	eq(pl.ability_level(), 1, "startet auf Stufe 1")
+	eq(pl.ability_max_level(), 3, "drei Stufen")
+	eq(g.ability_amount(BV), 1, "Stufe 1: 1 Erz")
+	var cd1: int = g.ability_cooldown(BV)
+	clear_hands(g)
+	eq(g.ability_level_block_reason(BV), "Zu wenig Rohstoffe.", "ohne Karten kein Kauf")
+	no(g.buy_ability_level(), "ohne Karten")
+	var c2: Array = g.ability_level_cost(BV)
+	eq(c2, arr(2, 1, 1, 1, 0), "Stufe 2 kostet 2 Holz, 1 Lehm, 1 Wolle, 1 Getreide")
+	give(g, BV, c2)
+	g.phase = Game.Phase.ROLL
+	no(g.buy_ability_level(), "nicht vor dem Würfeln")
+	g.phase = Game.Phase.MAIN
+	g.undo_enabled = true
+	ok(g.buy_ability_level(), "Stufe 2 gekauft")
+	eq(pl.res, Res.empty(), "bezahlt")
+	eq(pl.ability_level(), 2, "Stufe 2")
+	eq(g.undo_kind(), "ability_level", "Stufenkauf rücknehmbar")
+	ok(g.undo(), "zurück")
+	eq(pl.ability_level(), 1, "nach Zurück wieder Stufe 1")
+	eq(pl.res, c2, "Rohstoffe zurück")
+	ok(g.buy_ability_level(), "Stufe 2 erneut gekauft")
+	eq(g.ability_amount(BV), 2, "Stufe 2: 2 Erz")
+	eq(g.ability_cooldown(BV), cd1, "Stufe 2: Abklingzeit gleich")
+	check(str(pl.ability().text).begins_with("2 Erz"), "Text nennt 2 Erz")
+	var m := producing_hex(g, "mountains")
+	if m < 0:
+		m = g.board.land_hexes().filter(func(x): return g.board.hexes[x].terrain == "mountains")[0]
+	g.buildings[g.board.hexes[m].vertices[0]] = {"player": BV, "city": false}
+	pl.ability_charge = g.ability_cooldown(BV)
+	ok(g.use_ability(), "Stufe 2 nutzen")
+	eq(pl.res[Res.ORE], 2, "2 Erz erhalten")
+	clear_hands(g)
+	give(g, BV, g.ability_level_cost(BV))
+	ok(g.buy_ability_level(), "Stufe 3 gekauft")
+	eq(pl.ability_level(), 3, "Stufe 3")
+	eq(g.ability_cooldown(BV), cd1 - 1, "Stufe 3: 1 Zug kürzer")
+	eq(g.ability_level_cost(BV), [], "keine Stufe 4")
+	eq(g.ability_level_block_reason(BV), "Höchste Stufe erreicht.", "höchste Stufe")
+	check(conserved(g), "Erhaltung")
+	var items: Array = preload("res://scripts/game/turn_actions.gd").items(g, BV).filter(func(it): return it.id == "ability")
+	eq(items[0].level, 3, "Kachel zeigt Stufe 3")
+	# Stufe bleibt im Spielstand
+	var r: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+	eq(r.game.players[BV].ability_level(), 3, "Stufe im Spielstand")
+
+
 func test_ability_pathfinder() -> void:
 	var g = fresh(33)
 	g.active = WL
@@ -3364,6 +3415,30 @@ func test_die_rounded() -> void:
 	var mesh: ArrayMesh = bv._die_mesh()
 	eq(mesh.get_surface_count(), 3, "Körper, Augen, rote Eins")
 	bv.free()
+
+
+## Rohstoffsymbole (Mattis 22.12., K-11 bis K-13): ein Stil ohne schwarze Kontur, Motiv mittig, unter 32 px die
+## vereinfachte Fassung.
+func test_res_icons() -> void:
+	for r in Res.COUNT:
+		var tex: Texture2D = Res.icon(r)
+		eq(tex.pick(Vector2(24, 24)), Res.icon_small(r), "%s: klein gezeichnet die einfache Fassung" % Res.KEYS[r])
+		eq(tex.pick(Vector2(48, 48)), Res.icon_full(r), "%s: groß die volle Fassung" % Res.KEYS[r])
+		for suffix in ["", "_klein"]:
+			var src := FileAccess.get_file_as_string("res://assets/icons/res_%s%s.svg" % [Res.KEYS[r], suffix])
+			check(not src.contains("#2b1d12") and not src.contains("#000"), "%s%s: keine schwarze Kontur" % [Res.KEYS[r], suffix])
+			var img := Image.new()
+			img.load_svg_from_string(src, 2.0)
+			var mn := Vector2(9999, 9999)
+			var mx := Vector2(-1, -1)
+			for y in img.get_height():
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.2:
+						mn = mn.min(Vector2(x, y))
+						mx = mx.max(Vector2(x, y))
+			var c := (mn + mx) * 0.5 / 2.0
+			check(c.distance_to(Vector2(31.5, 31.5)) < 2.0, "%s%s: Motiv mittig (Mitte %s)" % [Res.KEYS[r], suffix, c])
+			check(maxf(mx.x - mn.x, mx.y - mn.y) / 2.0 > 48.0, "%s%s: Motiv füllt den Rahmen" % [Res.KEYS[r], suffix])
 
 
 ## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.
@@ -5367,6 +5442,7 @@ func test_save_versions() -> void:
 		"v1_ohne_namen": {"names": ["", "", "", ""], "res": [[1, 0, 1, 0, 0], [1, 2, 2, 3, 0], [0, 3, 3, 2, 1], [1, 0, 1, 2, 0]], "vp": [5, 4, 3, 2]},
 		"v1": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))

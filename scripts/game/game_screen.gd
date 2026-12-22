@@ -1580,6 +1580,10 @@ func bot_stage_info(events: Array) -> Dictionary:
 		var d: Dictionary = by.ability
 		var nm := str(game.players[int(d.player)].ability().get("name", "Fähigkeit"))
 		return {"actor": int(d.player), "items": ["nutzt", nm], "target": {"kind": "player", "id": int(d.player)}, "pace": "ability"}
+	if by.has("ability_level"):
+		var d: Dictionary = by.ability_level
+		var nm := str(game.players[int(d.player)].ability().get("name", "Fähigkeit"))
+		return {"actor": int(d.player), "items": ["verbessert", nm, "Stufe %d" % int(d.level)], "target": {"kind": "player", "id": int(d.player)}, "pace": "ability"}
 	if by.has("stolen"):
 		var d: Dictionary = by.stolen
 		var c := int(d.get("count", 1))
@@ -2106,7 +2110,31 @@ func _on_discovery_chosen(counts: Array) -> void:
 	_do(game.play_dev("discovery", {"res": picks}))
 
 
+## Fähigkeits-Kachel: ist eine höhere Stufe zu haben, erst die Wahl zwischen Nutzen und Stufe kaufen.
 func _ability_flow(p: int) -> void:
+	var pl = game.players[p]
+	var cost: Array = game.ability_level_cost(p)
+	if cost.is_empty():
+		_use_ability_flow(p)
+		return
+	var use_why: String = game.ability_block_reason(p)
+	var buy_why: String = game.ability_level_block_reason(p)
+	var name := str(pl.ability().get("name", ""))
+	var items: Array = [
+		{"id": "use", "text": "%s nutzen" % name, "enabled": use_why == "",
+			"hint": str(pl.ability().get("text", "")) if use_why == "" else use_why},
+		{"id": "level", "text": "Stufe %d kaufen" % (pl.ability_level() + 1), "enabled": buy_why == "",
+			"hint": "Kostet %s" % Res.describe(cost) if buy_why == "" else CostChip.missing_text(pl.res, cost)},
+	]
+	var m = _menu(name, items)
+	m.confirmed.connect(func(id: String):
+		if id == "level":
+			_do(game.buy_ability_level())
+		else:
+			_use_ability_flow(p))
+
+
+func _use_ability_flow(p: int) -> void:
 	var pl = game.players[p]
 	match pl.ability().get("id", ""):
 		"market_day":
@@ -2905,6 +2933,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				text = "%s lehnt das Angebot ab (%s)." % [_name(d.to), d.reason]
 		"ability":
 			text = "%s nutzt %s." % [_name(d.player), game.players[d.player].ability().get("name", "")]
+		"ability_level":
+			text = "%s bringt %s auf Stufe %d." % [_name(d.player), game.players[d.player].ability().get("name", ""), int(d.level)]
 		"longest_road":
 			text = ("%s hat jetzt den Längsten Handelsweg (%d)." % [_name(d.player), d.length]) if d.player >= 0 else "Niemand hat mehr den Längsten Handelsweg."
 		"largest_army":

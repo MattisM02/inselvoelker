@@ -20,7 +20,7 @@ const LOBBY_CMDS: Array = ["left", "right", "accept", "back", "pick"]
 const ACTIONS: Array[String] = [
 	"place_setup_settlement", "place_setup_road", "roll", "discard", "move_storm", "steal",
 	"build_road", "build_settlement", "build_city", "buy_dev", "bank_trade", "propose_trade",
-	"respond_trade", "play_dev", "build_free_road", "finish_free_roads", "use_ability", "end_turn", "undo",
+	"respond_trade", "play_dev", "build_free_road", "finish_free_roads", "use_ability", "buy_ability_level", "end_turn", "undo",
 ]
 const DEV_TYPES: Array[String] = ["guard", "road_building", "discovery", "monopoly"]
 
@@ -139,7 +139,7 @@ static func check_action(a: String, args: Array) -> String:
 		return "Unbekannte Aktion"
 	var ok := false
 	match a:
-		"roll", "buy_dev", "finish_free_roads", "end_turn", "undo":
+		"roll", "buy_dev", "buy_ability_level", "finish_free_roads", "end_turn", "undo":
 			ok = args.is_empty()
 		"place_setup_settlement", "place_setup_road", "move_storm", "build_road", "build_settlement", "build_city", "build_free_road":
 			ok = args.size() == 1 and _is_int(args[0], 0, 100000)

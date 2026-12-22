@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<g transform="translate(32 32) scale(1.0000) translate(-34.000 -35.500)">
+<polygon points="8.00,48.00 14.00,28.00 30.00,16.00 46.00,22.00 52.00,40.00 44.00,54.00 18.00,55.00" fill="#3f454c" stroke="#3f454c" stroke-width="4.5" stroke-linejoin="round"/>
+<polygon points="14.00,28.00 30.00,16.00 46.00,22.00 32.00,32.00" fill="#3f454c" stroke="#3f454c" stroke-width="4.5" stroke-linejoin="round"/>
+<polygon points="46.00,54.00 49.00,44.00 58.00,43.00 60.00,54.00" fill="#3f454c" stroke="#3f454c" stroke-width="4.5" stroke-linejoin="round"/>
+<polygon points="8.00,48.00 14.00,28.00 30.00,16.00 46.00,22.00 52.00,40.00 44.00,54.00 18.00,55.00" fill="#8b939b"/>
+<polygon points="14.00,28.00 30.00,16.00 46.00,22.00 32.00,32.00" fill="#b3bac0"/>
+<polygon points="46.00,54.00 49.00,44.00 58.00,43.00 60.00,54.00" fill="#7f868e"/>
+</g>
+</svg>

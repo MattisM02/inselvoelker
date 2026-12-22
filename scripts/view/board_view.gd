@@ -2562,7 +2562,7 @@ func _icon_mat(r: int) -> StandardMaterial3D:
 	var key := "icon_%d" % r
 	if not _mat_cache.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = Res.icon(r)
+		m.albedo_texture = Res.icon_small(r)  # klein auf dem Brett: klare Silhouette
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_mat_cache[key] = m
@@ -2677,7 +2677,7 @@ func _build_harbor(i: int) -> void:
 		# Rohstoff als Symbol rechts neben „2:1“.
 		lbl.offset = Vector2(-26, 0)
 		var ic := Sprite3D.new()
-		ic.texture = Res.icon(res)
+		ic.texture = Res.icon_small(res)  # Hafenschild: kleine Fassung
 		ic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		ic.fixed_size = true
 		ic.pixel_size = HARBOR_SIGN_PX * 44.0 / float(ic.texture.get_width())
