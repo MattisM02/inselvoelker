@@ -168,6 +168,28 @@ func test_lobby() -> void:
 	check(banner._code.text.contains(code), "Tafel zeigt den Code")
 	check(banner._info.text != "", "Tafel sagt, wo der Code gilt")
 	var before := banner.get_global_rect()
+	# Kopieren: Knopf fester Größe neben dem Code, kopiert nur den Code; LT, Strg+C und Klick auf den Code.
+	await frames(2)
+	var btn_rect: Rect2 = banner._copy.get_global_rect()
+	eq(banner.copy_label(), "Kopieren", "Knopf „Kopieren“ neben dem Code")
+	eq(banner.copy_text(), code, "kopiert wird nur der Code")
+	banner.last_copied = ""
+	press(&"lt")
+	eq(banner.last_copied, code, "LT kopiert den Code")
+	eq(banner.copy_label(), "Kopiert ✓", "Rückmeldung „Kopiert ✓“ am Knopf")
+	eq(banner._copy.get_global_rect(), btn_rect, "Knopf bewegt sich nicht")
+	banner.last_copied = ""
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_C
+	ev.ctrl_pressed = true
+	ev.pressed = true
+	lb._unhandled_input(ev)
+	eq(banner.last_copied, code, "Strg+C kopiert den Code")
+	check(banner.over_copy(banner._code.get_global_rect().get_center()) and banner.over_copy(btn_rect.get_center()), "Klick auf Code oder Knopf kopiert")
+	check(lb._footer.get_children().any(func(p): return p.get_meta("cmd", &"") == &"lt"), "Tastenzeile zeigt „Code kopieren“")
+	await get_tree().create_timer(OnlineBanner.COPIED_SECONDS + 0.2).timeout
+	eq(banner.copy_label(), "Kopieren", "nach kurzer Zeit wieder „Kopieren“")
+	eq(banner._copy.get_global_rect(), btn_rect, "Knopf steht weiter an derselben Stelle")
 
 	# Gast (zweite Sitzung im selben Prozess, eigene Spiegel-Lobby).
 	var gs := OnlineSession.new()
