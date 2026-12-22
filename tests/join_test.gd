@@ -5,6 +5,7 @@ extends Node
 
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const SetupScript = preload("res://scripts/ui/new_game_setup.gd")
 
 var passed := 0
 var failed := 0
@@ -14,6 +15,7 @@ func _ready() -> void:
 	var saves := TestSaves.isolate("join_test_saves")
 	test_lobby_join_flow()
 	test_lobby_goal()
+	test_setup_board()
 	TestSaves.clear(saves)
 	print("JOIN_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
@@ -147,7 +149,8 @@ func test_lobby_join_flow() -> void:
 	check(audio.auto_ui, "auto_ui nach der Lobby wieder an")
 
 
-## Siegpunkt-Ziel: Vorgabe je Brett, Platz 1 stellt es (LT/RT, 5–25), Brettwechsel setzt zurück, Start gibt es mit.
+## Siegpunkt-Ziel: Vorgabe je Brett, Platz 1 stellt es (LT/RT, 5–25), Start gibt es mit. Die Brettgröße kommt aus
+## „Neues Spiel“ (defaults.board): ⯇ ⯈ ändern sie in der Lobby nicht mehr.
 func test_lobby_goal() -> void:
 	var router = get_tree().root.get_node_or_null("InputRouter")
 	var lobby = LobbyScript.new()
@@ -174,19 +177,70 @@ func test_lobby_goal() -> void:
 	eq(lobby._goal_r.position.x, arrow_x, "Pfeil bleibt an seinem Platz")
 	eq(lobby.net_state().get("win"), 25, "Gäste bekommen das Ziel")
 	router.pressed.emit(0, &"right")
-	eq(lobby.get_options().board, "gross", "Brett: Groß")
-	eq(lobby.win_points, 15, "Brettwechsel: Vorgabe Groß")
+	eq(lobby.get_options().board, "standard", "⯈ ändert die Brettgröße in der Lobby nicht")
+	eq(lobby.win_points, 25, "Ziel bleibt")
+	var big = LobbyScript.new()
+	big.defaults = {"board": "gross"}
+	add_child(big)
+	eq(big.get_options().board, "gross", "Brett aus „Neues Spiel“: Groß")
+	eq(big.win_points, 15, "Ziel startet mit der Vorgabe von Groß")
 	var guest = LobbyScript.new()
 	add_child(guest)
 	guest.net_role = "guest"
-	guest.net_apply(lobby.net_state())
+	guest.net_apply(big.net_state())
+	big.free()
 	eq(guest.win_points, 15, "Gast übernimmt das Ziel")
+	eq(guest.get_options().board, "gross", "Gast sieht die Brettgröße des Hosts")
 	guest.net_apply({"seats": [], "win": 99})
 	eq(guest.win_points, 15, "ungültiges Ziel bleibt aus")
 	router.pressed.emit(0, &"lt")
 	router.pressed.emit(1, &"accept")
 	router.pressed.emit(0, &"start")
 	if eq(started.size(), 1, "Start"):
-		eq(int(started[0].get("win_points", 0)), 14, "Start gibt das Ziel mit")
+		eq(int(started[0].get("win_points", 0)), 24, "Start gibt das Ziel mit")
 	guest.queue_free()
 	lobby.queue_free()
+
+
+## „Neues Spiel“ / „Online hosten“: Die Brettgröße wird vor der Lobby gewählt; Archipel zeigt sie nur an.
+func test_setup_board() -> void:
+	SetupScript.last_values = {}
+	SetupScript.last_mode = "classic"
+	var t = SetupScript.new()
+	t.online = true
+	add_child(t)
+	t.setup(1, "riesig")
+	eq(t.rows, ["mode", "board", "start"], "Online hosten: Modus, Brett, Weiter")
+	eq(t.values.board, "riesig", "Vorbelegung aus den Einstellungen")
+	var got := []
+	t.start_requested.connect(func(v): got.append(v))
+	t.handle(&"up")
+	eq(t.current_row(), "board", "über Weiter: Brett")
+	t.handle(&"right")
+	eq(t.values.board, "standard", "⯈ nach Sehr groß wieder Normal")
+	t.handle(&"up")
+	t.handle(&"right")
+	eq(t.mode, "archipel", "Modus: Archipel")
+	t.handle(&"down")
+	t.handle(&"right")
+	eq(t.values.board, "standard", "Archipel: Brett lässt sich nicht ändern")
+	check(t.value_text("board") == "Inselwelt", "Archipel: eigene Inselwelt")
+	t.handle(&"up")
+	t.handle(&"left")
+	eq(t.mode, "classic", "online nur Klassisch und Archipel")
+	t.handle(&"down")
+	t.handle(&"right")
+	t.handle(&"accept")
+	t.handle(&"down")
+	t.handle(&"accept")
+	if eq(got.size(), 1, "Weiter"):
+		eq(str(got[0].get("board", "")), "riesig", "Weiter gibt die Brettgröße mit")
+	eq(SetupScript.last_values, {"board": "riesig"}, "online merkt sich nur das Brett")
+	t.free()
+	var local = SetupScript.new()
+	add_child(local)
+	local.setup(2)
+	eq(local.rows, ["mode", "controllers", "players", "board", "start"], "Neues Spiel: Brett über Weiter")
+	eq(local.values.board, "riesig", "zuletzt gewähltes Brett bleibt")
+	local.free()
+	SetupScript.last_values = {}

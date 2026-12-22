@@ -216,12 +216,22 @@ func test_stun_parse() -> void:
 func test_lobby() -> void:
 	menu()._on_main_choice("online")
 	press(&"accept")
+	# Erst die Tafel „Online hosten“: Modus und Brettgröße, Fokus auf Weiter.
+	eq(menu().page, "host", "„Online hosten“ zeigt zuerst Modus und Brett")
+	eq(menu()._widget.rows, ["mode", "board", "start"], "Tafel: Modus, Brett, Weiter")
+	press(&"up")
+	press(&"right")
+	var board: String = menu()._widget.values.board
+	press(&"down")
+	press(&"accept")
 	await frames(3)
 	var s: OnlineSession = main.online()
 	if not check(s != null and s.role == "host" and is_instance_valid(main._lobby_layer), "„Online hosten“ öffnet die Lobby"):
 		return
 	var lb: Lobby = lobby()
 	eq(lb.net_role, "host", "Lobby im Host-Modus")
+	eq(lb.get_options().board, board, "Lobby übernimmt die Brettgröße der Tafel")
+	eq(lb.net_state().get("board"), Lobby.BOARD_SIZES.map(func(b): return b[0]).find(board), "Gäste bekommen die Brettgröße")
 	eq(lb._seats.size(), 1, "der Host sitzt schon auf Platz 1")
 	var code: String = s.best_code()
 	var d: Dictionary = NetCode.decode(code)

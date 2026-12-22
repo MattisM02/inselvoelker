@@ -1259,7 +1259,7 @@ Der Gastgeber hat abgelehnt.,The host declined.
 Gerade fragen schon andere – gleich noch einmal versuchen.,Others are already asking – try again in a moment.
 Gast,Guest
 %s möchte mitspielen,%s would like to join
-"Nimm nur an, wen du kennst.","Only accept people you know."
+"Nimm nur an, wen du kennst.",Only accept people you know.
 Kopieren,Copy
 Kopiert ✓,Copied ✓
 Code kopieren,Copy code
@@ -1268,6 +1268,13 @@ Strg+C,Ctrl+C
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.
 Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choose a card · Up/Down: opponent · A: draw
 Gezogen: %s,Drawn: %s
-"Graue Tasten: Diese Zeichen kommen in Codes nie vor.","Grey keys: these characters never appear in codes."
-"Den Strich setzt das Spiel von selbst.","The game adds the dash by itself."
+Graue Tasten: Diese Zeichen kommen in Codes nie vor.,Grey keys: these characters never appear in codes.
+Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
 Strg+V,Ctrl+V
+"Spieler 1 wählt das Tempo, sobald bereit",Player 1 chooses the speed once ready
+Spieler 1: %s Tempo,Player 1: %s speed
+Brett,Board
+Inselwelt,Island world
+Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
+%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d fields · %d harbors · goal %d points (adjustable in the lobby).
+Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.

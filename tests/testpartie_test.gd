@@ -1237,7 +1237,7 @@ func test_duo_build_and_lobby() -> void:
 	check(lobby._seats[1].idx != idx_before, "Links/Rechts wählt danach das Volk des zweiten Platzes")
 	lobby.handle_pressed(0, &"accept")
 	check(lobby._seats[1].locked, "A meldet den zweiten Platz bereit")
-	# Bereit: Platz 1 stellt mit ⯅ das Tempo der Computer ein (reihum), mit ⯇ ⯈ die Brettgröße.
+	# Bereit: Platz 1 stellt mit ⯅ das Tempo der Computer ein (reihum); die Brettgröße kommt aus „Neues Spiel“.
 	var sp: String = lobby.get_options().speed
 	lobby.handle_pressed(0, &"up")
 	check(lobby.get_options().speed != sp, "⯅ ändert das Tempo der Computer")
@@ -1246,7 +1246,7 @@ func test_duo_build_and_lobby() -> void:
 	eq(lobby.get_options().speed, sp, "⯅ läuft reihum zurück")
 	var bd: String = lobby.get_options().board
 	lobby.handle_pressed(0, &"right")
-	check(lobby.get_options().board != bd, "⯈ ändert die Brettgröße")
+	eq(lobby.get_options().board, bd, "⯈ ändert die Brettgröße nicht (sie steht in „Neues Spiel“)")
 	lobby.handle_pressed(0, &"left")
 	lobby.handle_pressed(0, &"x")
 	lobby.handle_pressed(0, &"start")
@@ -1998,36 +1998,54 @@ func test_new_game_flow() -> void:
 	eq(menu._buttons[menu._index].id, "new", "Runter aus der unteren Zeile im Kreis: Neues Spiel")
 	press(&"accept")
 	var t = menu._widget
-	eq(t.values, {"controllers": 1, "players": 1}, "Vorbelegung ohne Controller: 1 Gerät, 1 Spieler")
+	eq(t.values, {"controllers": 1, "players": 1, "board": "standard"}, "Vorbelegung ohne Controller: 1 Gerät, 1 Spieler, Brett Normal")
 	eq(t.current_row(), "start", "Fokus auf Weiter")
+	# Brettgröße steht in „Neues Spiel“ (über Weiter), nicht mehr in der Lobby.
+	press(&"up")
+	eq(t.current_row(), "board", "über Weiter: Brett")
+	press(&"right")
+	eq(t.values.board, "gross", "⯈ Brett: Groß")
+	press(&"right")
+	press(&"right")
+	eq(t.values.board, "standard", "⯈ umlaufend wieder Normal")
+	press(&"left")
+	eq(t.values.board, "riesig", "⯇ Sehr groß")
+	press(&"left")
+	eq(t.values.board, "gross", "⯇ Groß")
+	check(t.note_text().contains("Felder"), "Hinweis zur Brettgröße: Felder, Häfen, Ziel")
 	press(&"up")
 	press(&"right")
 	eq(t.values.players, 2, "Spieler 2")
 	press(&"up")
 	press(&"right")
 	press(&"right")
-	eq(t.values, {"controllers": 3, "players": 3}, "Controller wachsen, Spieler ziehen mit")
+	eq(t.values, {"controllers": 3, "players": 3, "board": "gross"}, "Controller wachsen, Spieler ziehen mit")
 	press(&"down")
 	press(&"left")
 	eq(t.values.players, 4, "Spieler nie unter der Controllerzahl (umlaufend 4)")
-	t.values = {"controllers": 1, "players": 2}
-	t._index = t.ROWS.find("start")
+	t.values = {"controllers": 1, "players": 2, "board": "gross"}
+	t._index = t.rows.find("start")
 	press(&"accept")
 	if not check(await wait_screen("lobby"), "Weiter öffnet die Lobby"):
 		return
 	var lobby = _main.get("_lobby_layer").get_child(0)
 	eq(lobby._seats.size(), 2, "Gerät ist gleich mit 2 Plätzen beigetreten")
 	check(lobby._seats.all(func(st): return st.device == KB), "beide Plätze an der Tastatur")
+	eq(lobby.get_options().board, "gross", "Lobby übernimmt die Brettgröße aus „Neues Spiel“")
+	eq(lobby.win_points, 15, "Ziel startet mit der Vorgabe von Groß")
 	press(&"accept")
 	press(&"accept")
 	press(&"up")
 	eq(lobby.get_options().speed, "fast", "Platz 1: ⯅ = schneller")
+	press(&"right")
+	eq(lobby.get_options().board, "gross", "Lobby: ⯈ ändert die Brettgröße nicht mehr")
 	press(&"start")
 	if not check(await wait_screen("game"), "Partie startet aus der Lobby"):
 		return
 	var gs = _main.get("_game")
 	eq(gs.seats.size(), 3, "2 Menschen + 1 Computer aufgefüllt")
 	eq(gs.options.get("speed"), "fast", "Tempo aus der Lobby")
+	eq(gs.options.get("board"), "gross", "Brettgröße aus „Neues Spiel“")
 	eq(str(_main.settings.bot_speed), "fast", "Tempo wird als Vorbelegung gemerkt")
 	# Anleitung startet immer von vorne: auch nach Lektion 2.
 	_main._start_tutorial(2)
