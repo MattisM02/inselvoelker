@@ -539,6 +539,8 @@ func roll_with(a: int, b: int) -> bool:
 
 func _produce(sum: int) -> void:
 	var gains: Array = []
+	## Was der Sturm verhindert hat (nur zur Anzeige, A-03): [{player, hex, slot, good, n}].
+	var blocked: Array = []
 	var got := {}
 	var near := int(rules.get("level3_neighbor_yield", 1))
 	for hi in board.hexes.size():
@@ -554,10 +556,11 @@ func _produce(sum: int) -> void:
 			var b = slots[hi][s]
 			if b == null or b.kind != "prod":
 				continue
-			if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
-				continue
 			var n: int = int(b.level) if exact else (near if int(b.level) >= 3 else 0)
 			if n <= 0:
+				continue
+			if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
+				blocked.append({"player": b.owner, "hex": hi, "slot": s, "good": r, "n": n})
 				continue
 			var kept := _give(b.owner, int(h.island), r, n)
 			got[b.owner] = true
@@ -581,7 +584,7 @@ func _produce(sum: int) -> void:
 				kept = _add_stock(host, isl.strength, bonus)
 				got[host] = true
 				gains.append({"player": host, "hex": hi, "slot": -1, "good": isl.strength, "n": bonus, "kept": kept, "depot": false, "post": true})
-	event.emit("yield", {"sum": sum, "gains": gains})
+	event.emit("yield", {"sum": sum, "gains": gains, "blocked": blocked})
 	# Fleiß: wer leer ausgeht, sammelt; genug Fleiß gibt den knappsten Rohstoff.
 	var limit := int(rules.get("fleiss_for_resource", 3))
 	for p in players.size():

@@ -855,11 +855,22 @@ func test_gains_archipel() -> void:
 				recs[p].note(kind, d, g)
 				if (kind in AGains.FREE and kind != "ship_arrived") or (kind == "player_trade" and p in [int(d.player), int(d.other)]):
 					var sum := AGame.empty()
+					var port := AGame.empty()
 					for e in recs[p].ledger:
 						for i in AGame.GOODS:
-							sum[i] += int(e.plus[i]) - int(e.minus[i])
+							# Zeile „Hafen“ (A-05): wartet noch im fremden Hafen, nicht im Lager.
+							if e.why == "harbor":
+								port[i] += int(e.plus[i])
+							else:
+								sum[i] += int(e.plus[i]) - int(e.minus[i])
 					if sum != told:
 						bad.append("Partie %d %s: Merkliste %s statt %s" % [n, kind, sum, told])
+					var waits := AGame.empty()
+					for island in row.harbor:
+						for i in AGame.GOODS:
+							waits[i] += int(row.harbor[island][i])
+					if port != waits:
+						bad.append("Partie %d %s: Merkliste Hafen %s statt %s" % [n, kind, port, waits])
 			# Protokoll: die Zahlen der Zeile ergeben zusammen, was ankam.
 			if kind in ["yield", "fleiss", "ship_arrived", "revealed"]:
 				var want := 0
