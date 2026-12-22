@@ -235,7 +235,7 @@ func test_lobby_archipel() -> void:
 		lobby._started = false
 		press(&"back", 0)
 		lobby.open_detail(0)
-		eq(lobby._cards[0].d_texts.weakness.visible, not archipel, "Völker-Infos: klassische Schwäche nur im klassischen Spiel")
+		eq(str(lobby._cards[0].d_card.content.tile.kind), "monument" if archipel else "ability", "Völker-Infos: Fähigkeit klassisch, Monument im Archipel")
 		remove_child(lobby)
 		lobby.free()
 

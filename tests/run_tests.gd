@@ -35,9 +35,12 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const BoardSig = preload("res://tests/board_sig.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
+const VolkCard = preload("res://scripts/ui/volk_card.gd")
+const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const ButtonGlyphScript = preload("res://scripts/ui/button_glyph.gd")
@@ -80,7 +83,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
-		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
+		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_fan", "test_seven_single_victim_and_no_cards",
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
@@ -88,14 +91,14 @@ func _initialize() -> void:
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
-		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
+		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -856,11 +859,22 @@ func test_gains_archipel() -> void:
 				recs[p].note(kind, d, g)
 				if (kind in AGains.FREE and kind != "ship_arrived") or (kind == "player_trade" and p in [int(d.player), int(d.other)]):
 					var sum := AGame.empty()
+					var port := AGame.empty()
 					for e in recs[p].ledger:
 						for i in AGame.GOODS:
-							sum[i] += int(e.plus[i]) - int(e.minus[i])
+							# Zeile „Hafen“ (A-05): wartet noch im fremden Hafen, nicht im Lager.
+							if e.why == "harbor":
+								port[i] += int(e.plus[i])
+							else:
+								sum[i] += int(e.plus[i]) - int(e.minus[i])
 					if sum != told:
 						bad.append("Partie %d %s: Merkliste %s statt %s" % [n, kind, sum, told])
+					var waits := AGame.empty()
+					for island in row.harbor:
+						for i in AGame.GOODS:
+							waits[i] += int(row.harbor[island][i])
+					if port != waits:
+						bad.append("Partie %d %s: Merkliste Hafen %s statt %s" % [n, kind, port, waits])
 			# Protokoll: die Zahlen der Zeile ergeben zusammen, was ankam.
 			if kind in ["yield", "fleiss", "ship_arrived", "revealed"]:
 				var want := 0
@@ -987,6 +1001,66 @@ func test_seven_discard_storm_steal() -> void:
 	eq(Res.total(g.players[SF].res), sf_before + 1, "Dieb +1")
 	eq(g.phase, Game.Phase.MAIN, "danach MAIN")
 	check(conserved(g), "Erhaltung")
+
+
+## K-05: Menschen (steal_pick) ziehen auch bei nur einem Gegner selbst; Computer wie bisher sofort.
+func test_steal_pick() -> void:
+	for human in [true, false]:
+		var g = fresh(21)
+		g.active = HL
+		g.phase = Game.Phase.ROLL
+		if human:
+			g.steal_pick = [HL]
+		ok(g.roll(7), "7 würfeln")
+		# Ein Feld mit genau einem fremden Gebäude (mit Karten) suchen und dort bauen.
+		var target := -1
+		for hi in g.valid_storm_hexes():
+			var v: int = g.board.hexes[hi].vertices[0]
+			if v >= 0 and not g.buildings.has(v):
+				target = hi
+				break
+		var vt: int = g.board.hexes[target].vertices[0]
+		for v in g.board.hexes[target].vertices:
+			g.buildings.erase(v)
+		g.buildings[vt] = {"player": WL, "city": false}
+		give(g, WL, arr(1, 1, 0, 0, 0))
+		var before: int = Res.total(g.players[HL].res)
+		ok(g.move_storm(target), "Sturm versetzen")
+		if human:
+			eq(g.phase, Game.Phase.STEAL, "Mensch: ein Gegner, trotzdem selbst ziehen")
+			eq(g.steal_candidates, [WL], "der eine Gegner")
+			eq(Res.total(g.players[HL].res), before, "noch nichts gezogen")
+			ok(g.steal(WL), "ziehen")
+		else:
+			eq(g.phase, Game.Phase.MAIN, "Computer: sofort gezogen")
+		eq(Res.total(g.players[HL].res), before + 1, "eine Karte gezogen")
+		check(conserved(g), "Erhaltung")
+
+
+## K-05: Fächer der verdeckten Karten: wählen, ziehen (kurz animiert), dann picked.
+func test_steal_fan() -> void:
+	var F = load("res://scripts/ui/steal_fan.gd")
+	var f = F.new()
+	root.add_child(f)
+	f.setup("bergvolk", Color.RED, "Bergvolk", 5)
+	eq(f.count(), 5, "fünf Karten im Fächer")
+	eq(f.index(), 2, "Mitte angehoben")
+	f.handle(&"left")
+	f.handle(&"left")
+	f.handle(&"left")
+	eq(f.index(), 0, "links am Rand bleibt stehen")
+	var got := []
+	f.picked.connect(func(i): got.append(i))
+	var back := [0]
+	f.cancelled.connect(func(): back[0] += 1)
+	f.handle(&"back")
+	eq(back[0], 0, "ein Gegner: B führt nicht zurück")
+	f.handle(&"accept")
+	check(f.busy(), "Karte wird gezogen")
+	f.handle(&"right")
+	eq(f.index(), 0, "während des Ziehens keine Eingabe")
+	eq(got, [], "picked erst nach der Animation")
+	f.free()
 
 
 ## Bei einer 7 (und beim Wächter) muss der Sturm auf ein ANDERES Landfeld; vorher geht nichts anderes.
@@ -1797,17 +1871,19 @@ func test_ability_cooldown() -> void:
 	eq(g.players[1].ability_charge, 0, "andere zählen nicht mit")
 	no(g.use_ability({"give": 0, "get": 1}), "vor dem Würfeln und nicht geladen")
 	g.roll(8)
-	check(g.ability_block_reason(0).begins_with("Noch 3"), "Noch 3 Züge: " + g.ability_block_reason(0))
+	check(g.ability_block_reason(0).begins_with("Noch 4"), "Noch 4 Züge: " + g.ability_block_reason(0))
 	_cycle_to(g, 0)
 	eq(g.players[0].ability_charge, 2, "zweiter eigener Zug")
 	eq(g.players[1].ability_charge, 1, "Spieler 1 hatte einen Zug")
 	_cycle_to(g, 0)
 	eq(g.players[0].ability_charge, 3, "dritter eigener Zug")
-	check(not g.ability_ready(0), "Abklingzeit 4: noch nicht bereit")
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 4, "vierter eigener Zug: voll (Abklingzeit 4)")
-	check(g.ability_ready(0), "bereit")
+	eq(g.players[0].ability_charge, 4, "vierter eigener Zug")
+	check(not g.ability_ready(0), "Abklingzeit 5: noch nicht bereit")
 	eq(g.players[1].ability_charge, 3, "Bergvolk (4) noch nicht voll")
+	_cycle_to(g, 0)
+	eq(g.players[0].ability_charge, 5, "fünfter eigener Zug: voll (Abklingzeit 5)")
+	check(g.ability_ready(0), "bereit")
 	# Nur in MAIN
 	g.phase = Game.Phase.ROLL
 	check(g.ability_block_reason(0) != "", "nicht vor dem Würfeln")
@@ -1821,15 +1897,15 @@ func test_ability_cooldown() -> void:
 	eq(g.players[0].ability_charge, 1, "lädt wieder")
 	no(g.use_ability({"give": 0, "get": 4}), "noch nicht wieder")
 	# Volle Ladung bleibt bis zur Nutzung, wächst aber nicht darüber
-	g.players[0].ability_charge = 4
+	g.players[0].ability_charge = 5
 	_cycle_to(g, 0)
-	eq(g.players[0].ability_charge, 4, "Ladung gedeckelt")
+	eq(g.players[0].ability_charge, 5, "Ladung gedeckelt")
 	check(conserved(g), "Erhaltung")
 
 
 func test_ability_market_day() -> void:
 	var g = fresh(31)
-	g.players[HL].ability_charge = 4
+	g.players[HL].ability_charge = 5
 	check(g.ability_block_reason(HL).begins_with("Keine Rohstoffe"), "ohne Karten")
 	give(g, HL, arr(0, 1, 0, 0, 0))
 	no(g.use_ability({"give": 1, "get": 1}), "gleicher Rohstoff")
@@ -1853,6 +1929,57 @@ func test_ability_deep_shaft() -> void:
 	eq(g.players[BV].res, arr(0, 0, 0, 0, 1), "1 Erz")
 	eq(g.players[BV].ability_charge, 0, "geleert")
 	check(conserved(g), "Erhaltung")
+
+
+func test_ability_levels() -> void:
+	var g = fresh(32)
+	g.active = BV
+	var pl = g.players[BV]
+	eq(pl.ability_level(), 1, "startet auf Stufe 1")
+	eq(pl.ability_max_level(), 3, "drei Stufen")
+	eq(g.ability_amount(BV), 1, "Stufe 1: 1 Erz")
+	var cd1: int = g.ability_cooldown(BV)
+	clear_hands(g)
+	eq(g.ability_level_block_reason(BV), "Zu wenig Rohstoffe.", "ohne Karten kein Kauf")
+	no(g.buy_ability_level(), "ohne Karten")
+	var c2: Array = g.ability_level_cost(BV)
+	eq(c2, arr(2, 1, 1, 1, 0), "Stufe 2 kostet 2 Holz, 1 Lehm, 1 Wolle, 1 Getreide")
+	give(g, BV, c2)
+	g.phase = Game.Phase.ROLL
+	no(g.buy_ability_level(), "nicht vor dem Würfeln")
+	g.phase = Game.Phase.MAIN
+	g.undo_enabled = true
+	ok(g.buy_ability_level(), "Stufe 2 gekauft")
+	eq(pl.res, Res.empty(), "bezahlt")
+	eq(pl.ability_level(), 2, "Stufe 2")
+	eq(g.undo_kind(), "ability_level", "Stufenkauf rücknehmbar")
+	ok(g.undo(), "zurück")
+	eq(pl.ability_level(), 1, "nach Zurück wieder Stufe 1")
+	eq(pl.res, c2, "Rohstoffe zurück")
+	ok(g.buy_ability_level(), "Stufe 2 erneut gekauft")
+	eq(g.ability_amount(BV), 2, "Stufe 2: 2 Erz")
+	eq(g.ability_cooldown(BV), cd1, "Stufe 2: Abklingzeit gleich")
+	check(str(pl.ability().text).begins_with("2 Erz"), "Text nennt 2 Erz")
+	var m := producing_hex(g, "mountains")
+	if m < 0:
+		m = g.board.land_hexes().filter(func(x): return g.board.hexes[x].terrain == "mountains")[0]
+	g.buildings[g.board.hexes[m].vertices[0]] = {"player": BV, "city": false}
+	pl.ability_charge = g.ability_cooldown(BV)
+	ok(g.use_ability(), "Stufe 2 nutzen")
+	eq(pl.res[Res.ORE], 2, "2 Erz erhalten")
+	clear_hands(g)
+	give(g, BV, g.ability_level_cost(BV))
+	ok(g.buy_ability_level(), "Stufe 3 gekauft")
+	eq(pl.ability_level(), 3, "Stufe 3")
+	eq(g.ability_cooldown(BV), cd1 - 1, "Stufe 3: 1 Zug kürzer")
+	eq(g.ability_level_cost(BV), [], "keine Stufe 4")
+	eq(g.ability_level_block_reason(BV), "Höchste Stufe erreicht.", "höchste Stufe")
+	check(conserved(g), "Erhaltung")
+	var items: Array = preload("res://scripts/game/turn_actions.gd").items(g, BV).filter(func(it): return it.id == "ability")
+	eq(items[0].level, 3, "Kachel zeigt Stufe 3")
+	# Stufe bleibt im Spielstand
+	var r: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+	eq(r.game.players[BV].ability_level(), 3, "Stufe im Spielstand")
 
 
 func test_ability_pathfinder() -> void:
@@ -2756,6 +2883,18 @@ func test_board_fits_free_area() -> void:
 			check(not g.board.hexes[hx].land, "%s: Küstenplatz im Wasser" % preset)
 			for hb in g.board.harbors:
 				check(int(hb.sea_hex) != hx, "%s: Küstenplatz nicht auf einem Hafen" % preset)
+		for bp: Vector2 in cs.boat_pos:
+			for hb in g.board.harbors:
+				check(bp.distance_to(g.board.hexes[int(hb.sea_hex)].pos) >= 2.2, "%s: Fischerboot nicht neben einem Hafen" % preset)
+				for vi in hb.vertices:
+					check(bp.distance_to(g.board.vertices[int(vi)].pos) >= 2.2, "%s: Fischerboot weit weg vom Anleger" % preset)
+		if preset == "standard":
+			# Archipel: An jeder Küste kann ein Steg entstehen, also keine Deko-Fischerboote.
+			var ag = load("res://scripts/archipel/a_game.gd").new()
+			ag.setup(ag.load_config(), ["handelsliga", "bergvolk"], 5)
+			var avm = load("res://scripts/archipel/a_view_model.gd").new()
+			avm.setup(ag)
+			check(BoardView.coast_spots(avm.board).boats.is_empty(), "Archipel: keine Deko-Fischerboote")
 		var shape: Dictionary = bv.fit_shape()
 		eq(shape.signs.size(), g.board.harbors.size(), "%s: ein Schild je Hafen" % preset)
 		check(shape.points.size() < pts.size(), "%s: Fit rechnet nur mit dem Umriss" % preset)
@@ -3184,6 +3323,16 @@ func test_dice_throw() -> void:
 	check(t1.origin.distance_to(to.origin) < 0.001, "Wurf endet auf dem Ruheplatz")
 	eq(BoardView.face_on_top(t1.basis), 5, "Endlage zeigt die Augenzahl")
 	check(BoardView.face_on_top(t0.basis) == BoardView.face_on_top(from.basis), "Start in Schwebelage")
+	# Kräftig geworfen (Taste lange gehalten): gleiche Start- und Endlage, höhere Sprünge.
+	for f in [0.25, 0.5, 1.0]:
+		var e1: Transform3D = BoardView.throw_xf(from, to, 1.0, f)
+		check(e1.origin.distance_to(to.origin) < 0.001 and BoardView.face_on_top(e1.basis) == 5, "kräftiger Wurf endet gleich (%.2f)" % f)
+		check(BoardView.throw_xf(from, to, 0.0, f).basis.get_rotation_quaternion().angle_to(t0.basis.get_rotation_quaternion()) < 0.01, "kräftiger Wurf beginnt in Schwebelage (%.2f)" % f)
+	var mid := (BoardView.DICE_HITS[0][0] + BoardView.DICE_HITS[1][0]) * 0.5
+	check(BoardView.throw_xf(from, to, mid, 1.0).origin.y > BoardView.throw_xf(from, to, mid, 0.0).origin.y, "kräftiger Wurf springt höher")
+	eq(DiceInput.hold_force(0.0, 1.2), 0.0, "kurz gedrückt: normaler Wurf")
+	eq(DiceInput.hold_force(0.6, 1.2), 0.5, "halb gehalten: halbe Kraft")
+	eq(DiceInput.hold_force(9.0, 1.2), 1.0, "Kraft begrenzt")
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
 	var bv = BoardView.new()
@@ -3194,9 +3343,12 @@ func test_dice_throw() -> void:
 	bv.dice_landed.connect(func(): landed[0] += 1)
 	bv.await_dice()
 	eq(bv.dice_mode(), "await", "Würfel schweben")
+	bv.hold_dice(true, 0.5)
+	check(bv.dice_held(), "Würfel in der Hand")
 	eq(bv.get_node("Dice").get_child_count(), 2, "zwei Würfel")
-	bv.throw_dice(6, 2)
+	bv.throw_dice(6, 2, 1.0, 0.8)
 	eq(bv.dice_mode(), "throw", "Würfel fliegen")
+	check(not bv.dice_held(), "Wurf: aus der Hand")
 	var t := 0.0
 	while t < BoardView.THROW_SECONDS + 0.2:
 		bv._update_dice(0.05)
@@ -3220,6 +3372,27 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+	# Weniger empfindlich (Mattis 22.12.): ein Ruck (Hinlegen, Anstoßen) wirft nicht, erst mehrere kurz hintereinander.
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", "standard").get("dice", {})
+	check(float(cfg.get("shake_g", 0)) >= 2.0, "Schüttel-Schwelle hoch genug")
+	var hand = DiceHand.new(null, cfg)
+	var thrown := false
+	for i in 20:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i < 4) or thrown
+	check(not thrown, "ein langer Ruck wirft nicht")
+	hand.advance(2.0)
+	thrown = false
+	for i in 60:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 8 < 2 and i < 40) or thrown
+	check(thrown, "mehrmals kräftig geschüttelt: Wurf")
+	hand.advance(2.0)
+	thrown = false
+	for i in 6:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 2 == 0) or thrown
+	check(not thrown, "kurzes Klappern (unter der Mindestdauer) wirft nicht")
 
 
 ## Anzahl Paare (a, b) aus ids, bei denen b von a aus mit den Richtungen dirs nicht erreichbar ist.
@@ -3387,7 +3560,10 @@ func test_palette_contrast() -> void:
 		for t in land:
 			min_p = minf(min_p, _lab(Color(p.color)).distance_to(_lab(BoardView.TERRAIN_COLORS[t])))
 	check(min_p >= 20.0, "Volksfarben mindestens ΔE 20 zu jeder Landschaft (ist %.1f)" % min_p)
-	check(_lab(Color(data.peoples.handelsliga.color)).x >= 94.0, "Elfenbein hell genug")
+	# Handelsliga (Mattis 22.12.): kräftiges Kupferorange statt Weiß, klar von Lehm/Hügel getrennt.
+	var liga := _lab(Color(data.peoples.handelsliga.color))
+	check(liga.distance_to(_lab(Color("#a35a3a"))) >= 25.0 and liga.distance_to(_lab(BoardView.TERRAIN_COLORS.hills)) >= 25.0, "Handelsliga klar von Lehm getrennt")
+	check(liga.x >= 55.0 and Vector2(liga.y, liga.z).length() >= 50.0, "Handelsliga kräftig und gut sichtbar")
 	check(_lab(BoardView.BEACH_COLOR).x - _lab(BoardView.TERRAIN_COLORS.sea).x >= 15.0, "Sandrand hebt sich vom Meer ab")
 	eq(BoardView.BEACH_COLOR, BoardView.BOARD_SAND, "Fugen und Rand im Brett-Sand")
 	check(_lab(BoardView.TERRAIN_COLORS.desert).x > _lab(BoardView.BOARD_SAND).x, "Wüste heller als Fugen und Rand")
@@ -3425,6 +3601,48 @@ func test_people_colors_cvd() -> void:
 	# Wappenfeld der Waldläufer in Volksfarbe.
 	var img := (load("res://assets/ui/wappen_waldlaeufer.png") as Texture2D).get_image()
 	check(_lab(img.get_pixel(100, 80)).distance_to(_lab(Color(peoples.waldlaeufer.color))) < 8.0, "Wappen der Waldläufer in Volksfarbe")
+
+
+## Würfel mit leicht abgerundeten Kanten (Mattis 22.12., K-14); die Augen liegen ganz auf der flachen Fläche.
+func test_die_rounded() -> void:
+	var arr: Array = BoardView.rounded_die_arrays(BoardView.DIE_SIZE, BoardView.DIE_ROUND)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var aabb := AABB(verts[0], Vector3.ZERO)
+	var far := 0.0
+	for v in verts:
+		aabb = aabb.expand(v)
+		far = maxf(far, v.length())
+	check(aabb.size.is_equal_approx(Vector3.ONE * BoardView.DIE_SIZE), "Würfel behält seine Kantenlänge")
+	check(far < BoardView.DIE_SIZE * 0.5 * sqrt(3.0) - 0.01, "Ecken sind abgerundet")
+	check(BoardView.DIE_ROUND >= 0.05 and BoardView.DIE_ROUND <= 0.14, "Rundung leicht und Augen auf der flachen Fläche")
+	var bv := BoardView.new()
+	var mesh: ArrayMesh = bv._die_mesh()
+	eq(mesh.get_surface_count(), 3, "Körper, Augen, rote Eins")
+	bv.free()
+
+
+## Rohstoffsymbole (Mattis 22.12., K-11 bis K-13): ein Stil ohne schwarze Kontur, Motiv mittig, unter 32 px die
+## vereinfachte Fassung.
+func test_res_icons() -> void:
+	for r in Res.COUNT:
+		var tex: Texture2D = Res.icon(r)
+		eq(tex.pick(Vector2(24, 24)), Res.icon_small(r), "%s: klein gezeichnet die einfache Fassung" % Res.KEYS[r])
+		eq(tex.pick(Vector2(48, 48)), Res.icon_full(r), "%s: groß die volle Fassung" % Res.KEYS[r])
+		for suffix in ["", "_klein"]:
+			var src := FileAccess.get_file_as_string("res://assets/icons/res_%s%s.svg" % [Res.KEYS[r], suffix])
+			check(not src.contains("#2b1d12") and not src.contains("#000"), "%s%s: keine schwarze Kontur" % [Res.KEYS[r], suffix])
+			var img := Image.new()
+			img.load_svg_from_string(src, 2.0)
+			var mn := Vector2(9999, 9999)
+			var mx := Vector2(-1, -1)
+			for y in img.get_height():
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.2:
+						mn = mn.min(Vector2(x, y))
+						mx = mx.max(Vector2(x, y))
+			var c := (mn + mx) * 0.5 / 2.0
+			check(c.distance_to(Vector2(31.5, 31.5)) < 2.0, "%s%s: Motiv mittig (Mitte %s)" % [Res.KEYS[r], suffix, c])
+			check(maxf(mx.x - mn.x, mx.y - mn.y) / 2.0 > 48.0, "%s%s: Motiv füllt den Rahmen" % [Res.KEYS[r], suffix])
 
 
 ## Begrenzer auf dem Master-Bus: Würfel, Musik und Effekte zusammen übersteuern nicht.
@@ -4157,7 +4375,7 @@ func test_yield_display() -> void:
 				early = early or int(shown_now[p][k]) > int(shown_before[p][k])
 		check(not early, "%s: keine Zahl steigt vor der Ankunft" % names[i])
 		var t := 0.0
-		while t < 1.5:
+		while t < 1.5 + Fx.REST_SECONDS:
 			_yield_frame(env, 1.0 / 60.0, names[i])
 			t += 1.0 / 60.0
 		eq(_shown(hud, g), _res_of(g), "%s: nach der Animation Anzeige == Spielstand" % names[i])
@@ -4214,7 +4432,7 @@ func test_yield_display() -> void:
 							bad += 1
 							print("SIM Tafel: Wurf %d Modus %d" % [rolls, mode])
 						seq2.skip()
-				for j in 60:
+				for j in 60 + ceili(Fx.REST_SECONDS / dt):
 					_yield_frame(env2, dt, "Simulation %d danach" % rolls)
 				if _shown(hud2, g2) != _res_of(g2) or fx2.active_count() > 0:
 					bad += 1
@@ -4333,8 +4551,9 @@ func test_fx() -> void:
 	check(not fx.yield_seq.busy, "Ertrag sofort: keine Sequenz")
 	eq(int(fx.started.get("production", 0)), 1, "Ertrag: Flug gestartet")
 	check(fx.active_count() >= 1, "Ertrag: Symbol unterwegs")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s angekommen")
+	# Dazu ruht jedes Symbol kurz an der Münze, bevor die Zahl hochzählt (A-19).
+	_fx_run(fx, Fx.MAX_SECONDS + Fx.REST_SECONDS)
+	eq(fx.active_count(), 0, "Ertrag: nach 0,8 s und der Ruhe an der Münze angekommen")
 
 	# Würfel-Bühne: keine Summen-Tafel, Plakette sofort, Felder nacheinander, Flug über das Gebäude zum Spieler, Tafel bis zur Bestätigung.
 	fx.yield_seq.scale = 1.0
@@ -4498,8 +4717,8 @@ func test_fx() -> void:
 	for f in fx._flyers:
 		flying += 1 if f.active else 0
 	eq(flying, Fx.FLYER_POOL, "Handel: Pool begrenzt die Karten")
-	_fx_run(fx, Fx.MAX_SECONDS)
-	eq(fx.active_count(), 0, "Handel: nach 0,8 s fertig")
+	_fx_run(fx, Fx.MAX_SECONDS + Fx.REST_SECONDS)
+	eq(fx.active_count(), 0, "Handel: nach 0,8 s und der Ruhe an der Münze fertig")
 
 	# Sturm bei der 7 mit Abwurf-Hinweis (Bildfolge über dem Sturmfeld).
 	if int(g.storm_hex) < 0:
@@ -4933,6 +5152,39 @@ func test_qa2_readability() -> void:
 
 
 ## Low-Poly-Kartenbilder und Porträts: alle vorhanden, mit Mipmaps (klein ohne Flimmern), Karten nutzen sie.
+## K-09: Kartenansicht der Entwicklungskarten: groß, blätterbar, Text unverändert, ausspielen nur wenn erlaubt.
+func test_dev_cards_view() -> void:
+	var V = load("res://scripts/ui/dev_cards_view.gd")
+	var v = V.new()
+	var cards := [{"type": "victory_point", "turn": 1}, {"type": "monopoly", "turn": 5}, {"type": "guard", "turn": 2}]
+	v.setup(cards, 5, ["guard"])
+	eq(v.count(), 3, "alle Karten in der Ansicht")
+	eq(v.current().type, "guard", "beginnt bei einer spielbaren Karte")
+	eq(v._text.text, Res.DEV_TEXTS["guard"], "Text der Karte unverändert")
+	eq(v._name.text, Res.DEV_NAMES["guard"], "Name der Karte")
+	var got := []
+	v.confirmed.connect(func(t): got.append(t))
+	v.handle(&"accept")
+	eq(got, ["guard"], "A spielt die gezeigte Karte aus")
+	v.handle(&"right")
+	eq(v.current().type, "monopoly", "Rechts blättert weiter")
+	check(v.current().fresh and not v.can_play(v.index()), "neu gekauft: nicht spielbar")
+	check(v._status.text != "", "Grund steht unter der Karte")
+	v.handle(&"accept")
+	eq(got.size(), 1, "nicht spielbar: A tut nichts")
+	v.handle(&"right")
+	eq(v.current().type, "victory_point", "Siegpunkt am Ende")
+	v.handle(&"right")
+	eq(v.current().type, "victory_point", "am Ende bleibt es stehen")
+	var gone := [0]
+	v.cancelled.connect(func(): gone[0] += 1)
+	v.handle(&"back")
+	eq(gone[0], 1, "B schließt")
+	v.setup(cards, 5, ["guard"], "diesen Zug schon eine Karte ausgespielt")
+	check(not v.can_play(v.index()), "schon gespielt: keine Karte spielbar")
+	v.free()
+
+
 func test_card_images() -> void:
 	var GC = load("res://scripts/ui/game_card.gd")
 	for r in Res.COUNT:
@@ -5394,6 +5646,7 @@ func test_save_versions() -> void:
 		"v1_ohne_namen": {"names": ["", "", "", ""], "res": [[1, 0, 1, 0, 0], [1, 2, 2, 3, 0], [0, 3, 3, 2, 1], [1, 0, 1, 2, 0]], "vp": [5, 4, 3, 2]},
 		"v1": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))
@@ -5704,6 +5957,76 @@ func test_credits() -> void:
 
 ## Übersetzung: jeder Spielertext im Code hat einen englischen Eintrag, Vorlagen passen zusammen,
 ## zusammengesetzte Texte werden übersetzt, die Sprache lässt sich umschalten.
+## Volkskarte (Mattis 22.12.2026): alles aus den Daten, Vor-/Nachteil aus dem Vergleich mit den Grundregeln.
+func test_volk_card() -> void:
+	var bal := VolkCard.balance()
+	var arc := VolkCard.archipel_cfg()
+	# Jeder Wert der Daten hat ein Bild: kommt ein neuer hinzu, fällt es hier auf (sonst fehlte er still auf der Karte).
+	var classic_keys := ["bank_rate", "discard_more_than", "costs", "storm_yield_per_building", "harbor_via_road", "inland_settlement_extra"]
+	var arc_keys := ["playstyle", "bank_rate", "post_yield", "upgrade_discount", "storm_proof", "prod_per_hex", "start_harbor", "range", "cargo"]
+	for id in bal.peoples:
+		var p := Game.people_for(bal, id, 4)
+		for k in p.get("modifiers", {}):
+			check(k in classic_keys, "Volkskarte kennt den Wert %s (%s)" % [k, id])
+		var c := VolkCard.classic(p, bal, id)
+		eq(str(c.name), str(p.name), "Name aus balance.json")
+		eq(c.color, Color(str(p.color)), "Farbe aus balance.json")
+		eq(str(c.tile.name), str(p.ability.name), "Fähigkeit aus balance.json")
+		eq(int(c.tile.cooldown), int(p.ability.cooldown), "Abklingzeit aus balance.json")
+		check(c.rows.size() >= 2, "%s: mindestens zwei Punkte" % id)
+		check(c.rows.any(func(r): return not r.good), "%s: klassisch auch ein Nachteil" % id)
+		for r in c.rows:
+			check(I18n.english(str(r.text)) != "", "übersetzt: %s" % r.text)
+		for k in arc.peoples.get(id, {}):
+			check(k in arc_keys, "Volkskarte kennt den Archipel-Wert %s (%s)" % [k, id])
+		var a := VolkCard.archipel(p, arc.peoples[id], arc.rules, arc.monuments[id], id, 1)
+		eq(str(a.style), str(arc.peoples[id].playstyle), "Archipel: eigener Volkssatz")
+		eq(str(a.tile.kind), "monument", "Archipel: Kachel ist das Monument")
+		eq(int(a.tile.levels), arc.monuments[id].stages.size(), "Monument-Stufen aus archipel.json")
+		check(not a.rows.is_empty(), "%s: Archipel-Vorteile" % id)
+		for r in a.rows:
+			check(I18n.english(str(r.text)) != "", "übersetzt: %s" % r.text)
+	# Vorzeichen aus dem Vergleich: billiger tauschen = Vorteil, teurer = Nachteil; alter Wert daneben.
+	var liga := VolkCard.classic(Game.people_for(bal, "handelsliga", 4), bal, "handelsliga")
+	var bank: Dictionary = liga.rows.filter(func(r): return r.text == "Bankhandel")[0]
+	check(bank.good and bank.value == "3:1" and bank.was == "4:1", "Handelsliga: Bank 3:1 statt 4:1 ist ein Vorteil")
+	var berg := VolkCard.classic(Game.people_for(bal, "bergvolk", 4), bal, "bergvolk")
+	check(not berg.rows.filter(func(r): return r.text == "Bankhandel")[0].good, "Bergvolk: Bank 6:1 ist ein Nachteil")
+	check(berg.rows[0].good, "Vorteile stehen vor den Nachteilen")
+	# Anpassungen je Spielerzahl: Seefahrer zahlen zu dritt keinen Holzaufschlag (dann fehlt der Nachteil).
+	var see3 := VolkCard.classic(Game.people_for(bal, "seefahrerbund", 3), bal, "seefahrerbund")
+	check(not see3.rows.any(func(r): return r.text == "Siedlung abseits der Küste"), "Seefahrer zu dritt: kein Holzaufschlag")
+	# Stufen der Fähigkeit (K-07): erscheinen, sobald die Daten sie nennen.
+	var staged := Game.people_for(bal, "waldlaeufer", 4)
+	staged.ability["levels"] = [{}, {}, {}]
+	var st := VolkCard.classic(staged, bal, "waldlaeufer", 2, 2)
+	check(int(st.tile.levels) == 3 and int(st.tile.level) == 2, "Stufen der Fähigkeit aus den Daten")
+	# Zeichnen: Größe wächst mit der Schrift, schmale Karte (Lobby) bricht um statt abzuschneiden.
+	var card := VolkCard.new()
+	card.content = liga
+	root.add_child(card)
+	var normal := card.size
+	UiThemeScript.text_scale = 1.3
+	card.content = liga
+	check(card.size.x > normal.x and card.size.y > normal.y, "130 %: Karte wächst mit")
+	check(card.size.y <= 720.0 - 70.0, "130 %: passt mit Tastenhinweis in 720 px Höhe")
+	UiThemeScript.text_scale = 1.0
+	card.card_width = 280.0
+	eq(card.size.x, 280.0, "schmale Karte")
+	check(card._l.rows.all(func(h): return h >= VolkCard.ROW), "schmal: Zeilen brechen um statt abzuschneiden")
+	card.free()
+	# Im Spiel: gehört dem Gerät, das sie öffnete; dessen übrige Tasten ruhen, andere Geräte bleiben frei.
+	var host := VolkCardHost.new()
+	host.open(root, liga, 3, 0, "xbox")
+	check(host.is_open() and host.card() != null, "Karte offen")
+	check(host.handle(3, &"x"), "eigene Tasten ruhen")
+	check(not host.handle(5, &"accept"), "andere Geräte bleiben frei")
+	check(host.handle(3, &"volk") and not host.is_open(), "dieselbe Taste schließt")
+	host.open(root, liga, InputRouterScript.KEYBOARD, 0, "keyboard", true)
+	check(not host.handle(InputRouterScript.KEYBOARD, &"accept") and host.is_open(), "Maus: Tastatur spielt weiter")
+	check(host.handle(InputRouterScript.KEYBOARD, &"back") and not host.is_open(), "Maus: Zurück schließt")
+
+
 func test_i18n() -> void:
 	var table: Dictionary = I18n.table()
 	var found: Dictionary = I18nScan.scan()

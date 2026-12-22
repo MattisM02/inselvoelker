@@ -7,10 +7,14 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 
 ## Ereignisse, die Güter schenken (Schild an der Tafel). Tausch und Herstellung zeigt das Spiel als Kartenflug.
 const FREE: Array[String] = ["yield", "fleiss", "ship_arrived", "revealed"]
+## Kurze Namen der Zugänge, die nicht vom gewürfelten Feld kommen (eigene Zeile auf Schild und im Protokoll).
+const POST := "Posten"
+const FLEISS := "Fleiß"
 
 
 ## Je betroffenem Spieler {player, stock: [10] jetzt im Lager, lost: [10] verfallen (kein Platz),
-## harbor: {Insel: [10]} wartet im fremden Hafen, harbor_lost: {Insel: [10]}}.
+## harbor: {Insel: [10]} wartet im fremden Hafen, harbor_lost: {Insel: [10]}, extra: {kurzer Name: [10]}}.
+## extra ist ein Teil von stock, der nicht vom gewürfelten Feld kommt: „Posten“ (Handelsposten) und „Fleiß“.
 static func of(g: AGame, kind: String, d: Dictionary) -> Array:
 	var by := {}
 	var p := int(d.get("player", -1))
@@ -27,8 +31,11 @@ static func of(g: AGame, kind: String, d: Dictionary) -> Array:
 				else:
 					row.stock[int(e.good)] += kept
 					row.lost[int(e.good)] += lost
+					if bool(e.get("post", false)):
+						_harbor(row.extra, POST)[int(e.good)] += kept
 		"fleiss":
 			_row(by, p).stock[int(d.good)] += 1
+			_harbor(_row(by, p).extra, FLEISS)[int(d.good)] += 1
 		"ship_arrived":
 			_add(_row(by, p).stock, d.goods)
 		"revealed":
@@ -59,11 +66,12 @@ static func paid(kind: String, d: Dictionary, p: int) -> Array:
 
 static func _row(by: Dictionary, p: int) -> Dictionary:
 	if not by.has(p):
-		by[p] = {"player": p, "stock": AGame.empty(), "lost": AGame.empty(), "harbor": {}, "harbor_lost": {}}
+		by[p] = {"player": p, "stock": AGame.empty(), "lost": AGame.empty(), "harbor": {}, "harbor_lost": {}, "extra": {}}
 	return by[p]
 
 
-static func _harbor(d: Dictionary, island: int) -> Array:
+## key: Insel (Zahl) oder kurzer Name eines Zugangs (extra).
+static func _harbor(d: Dictionary, island) -> Array:
 	if not d.has(island):
 		d[island] = AGame.empty()
 	return d[island]

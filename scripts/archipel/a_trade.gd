@@ -59,7 +59,7 @@ func _show(waiting := -1) -> void:
 		_state.erase("net")
 	panel = TradePanel.new()
 	panel.kind = s._kind()
-	var opts := {"bank": bank_info(p), "names": AGame.NAMES, "waiting": waiting, "room": _room(p), "goods": AGame.GOODS if _wares_around() else AGame.RAW}
+	var opts := {"bank": bank_info(p), "names": AGame.NAMES, "waiting": waiting, "room": _room(p), "goods": AGame.GOODS if _wares_around() else AGame.RAW, "multi": true}
 	if g.merchant_left > 0:
 		opts["trader"] = trader_info(p)
 	panel.setup(g.players[p].stock.duplicate(), _partners(p), _state, opts)
@@ -113,14 +113,17 @@ func bank_info(p: int) -> Dictionary:
 	var rates := AGame.empty()
 	var from: Array = []
 	var plain := int(g.people_rule(p, "bank_rate", 4))
+	var usual := int(g.rules.get("bank_rate", 4))
 	for i in AGame.GOODS:
 		if i < AGame.RAW:
 			rates[i] = g.base_rate(p, i)
 		var source := ""
 		if i < AGame.RAW and rates[i] < plain:
 			source = "Hafen" if g.port_applies(p, i) and int(g.board.trade_port.rate) == rates[i] else "Markt"
+		elif i < AGame.RAW and plain < usual and rates[i] == plain:
+			source = "Volk"  # i18n: aus
 		from.append(source)
-	return {"rates": rates, "from": from, "stock": _raw_stock()}
+	return {"rates": rates, "from": from, "stock": _raw_stock(), "people": g.players[p].people, "color": s.color_of(p)}
 
 
 func trader_info(p: int) -> Dictionary:
@@ -133,14 +136,21 @@ func trader_info(p: int) -> Dictionary:
 
 
 func _raw_stock() -> Array:
-	return range(AGame.GOODS).map(func(i): return 1 if i < AGame.RAW else 0)
+	# Die Bank des Archipels geht nie leer: großer Vorrat statt echter Zahl.
+	return range(AGame.GOODS).map(func(i): return 99 if i < AGame.RAW else 0)
 
 
 func _on_banked(to: int, give: int, get_good: int) -> void:
 	var g: AGame = s.game
 	_last[g.current] = panel.state().last
 	_state = {}
-	if not g.bank_trade(g.current, give, get_good, to == TradePanel.TRADER):
+	# Mehrfachtausch (8:2 …): derselbe Tausch so oft wie gewählt, jeder einzeln vom Regelkern geprüft.
+	var done := 0
+	for i in panel.shop_times():
+		if not g.bank_trade(g.current, give, get_good, to == TradePanel.TRADER):
+			break
+		done += 1
+	if done == 0:
 		Audio.play("not_allowed", -8.0)
 	s._refresh()
 	# Der Händler bleibt, bis seine Tausche aufgebraucht sind: gleich der nächste.

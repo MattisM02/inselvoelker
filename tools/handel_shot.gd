@@ -135,8 +135,32 @@ func _archipel() -> void:
 	w._open_counter(-1)
 	w._update()
 	await _shot("archipel_4_gegenvorschlag")
-	# Fahrender Händler: Knopf mit Abzeichen, Fenster, ein Tausch verbraucht.
+	# Quelle des Bankkurses als Symbol (A-02): Dorf am Marktplatz, dann Handelsliga (Volk).
 	screen.trade.close()
+	var spot := -1
+	for v in g.board.hexes[g.board.market_hex].vertices:
+		if v >= 0 and g.village[v] < 0 and spot < 0:
+			spot = v
+	if spot >= 0:
+		g.village[spot] = 0
+	g.players[0].stock = [5, 2, 4, 0, 1, 0, 0, 0, 0, 0]
+	screen._refresh()
+	screen.show_main()
+	screen.trade._state = {}
+	screen.trade.open()
+	await _shot("archipel_5_quelle_markt")
+	screen.trade.close()
+	if spot >= 0:
+		g.village[spot] = -1
+	g.current = 1
+	g.players[1].stock = [5, 2, 4, 0, 1, 0, 0, 0, 0, 0]
+	screen._refresh()
+	screen.trade._state = {}
+	screen.trade.open()
+	await _shot("archipel_6_quelle_volk")
+	screen.trade.close()
+	g.current = 0
+	# Fahrender Händler: Knopf mit Abzeichen, Fenster, ein Tausch verbraucht.
 	g.players[0].stock = [5, 2, 4, 0, 1, 0, 0, 0, 0, 0]
 	g.players[2].stock = [1, 0, 1, 3, 1, 0, 0, 0, 0, 0]
 	g.merchant_left = 2

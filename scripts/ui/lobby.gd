@@ -16,7 +16,11 @@ extends Control
 ## F9 startet sofort eine Testpartie (test_requested).
 ## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
 ## gedrückt hat, ist gleich beigetreten. Mehrere Plätze an einem Gerät wählen nacheinander (erster offener Platz).
-## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Spielgeschwindigkeit (⯅ ⯆).
+## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Spielgeschwindigkeit (⯅, reihum).
+## Platz wechseln (K-02/K-03, Mattis 22.12.): ⯆ wechselt am eigenen Gerät reihum zwischen seinen Plätzen und
+## einem freien Platz; dort fügt A einen weiteren Spieler an diesem Gerät hinzu, B kehrt zurück. Teilen sich
+## mehrere Spieler ein Gerät, trägt der Platz, den es gerade einstellt, einen pulsierenden Goldrahmen und
+## „wählt gerade“; seine anderen, noch offenen Plätze sind gedimmt.
 ## Völker-Infos (Mattis 18.12.): Y (Tastatur I/F1/Y, Maus: i-Symbol) legt über die eigene Karte eine Tafel mit
 ## Porträt, Spielweise, Passiv, Aktiv mit Abklingzeit und Schwäche (aus balance.json); ⯇ ⯈ blättert durch alle
 ## Völker, A wählt das gezeigte (wenn frei), Zurück schließt. Jeder Platz für sich, niemand wird blockiert.
@@ -36,6 +40,7 @@ const ControllerType := preload("res://scripts/ui/controller_type.gd")
 const Pointer := preload("res://scripts/ui/pointer.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
 const Medallion := preload("res://scripts/ui/medallion.gd")
+const VolkCard := preload("res://scripts/ui/volk_card.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 const PlayerNames := preload("res://scripts/core/player_names.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
@@ -55,7 +60,7 @@ const HINT_SECONDS := 3.0
 ## „Los geht's“-Balken: so lange, bis die Partie von selbst startet.
 const COUNTDOWN := 1.5
 ## Befehle, mit denen ein freies Gerät beitritt (alles außer Zurück und Richtungen).
-const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start"]
+const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start", &"volk"]
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
 const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 const Settings := preload("res://scripts/core/settings.gd")
@@ -96,6 +101,9 @@ var _started := false
 var _editors := {}
 
 var _cards: Array = []
+## Gerät -> Platz (Dictionary aus _seats), den es gerade einstellt, oder "free" (freier Platz gewählt).
+## Ohne Eintrag gilt der erste noch nicht bereite Platz des Geräts.
+var _focus := {}
 ## Online: Der Gastgeber wählt in der Brett-Zeile auch den Modus (nach den Brettgrößen kommt „Archipel“).
 var mode_choice := false
 ## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
@@ -142,6 +150,7 @@ func _exit_tree() -> void:
 ## Leert alle Plätze und Optionen (z. B. nach einer beendeten Partie).
 func reset() -> void:
 	_seats.clear()
+	_focus.clear()
 	_started = false
 	countdown = -1.0
 	auto_cancelled = false
@@ -307,7 +316,7 @@ func _guest_pressed(cmd: StringName) -> void:
 			else:
 				Audio.play("ui_back", -6.0)
 				back_requested.emit()
-		&"y", &"info":
+		&"y", &"info", &"volk":
 			if seat >= 0:
 				open_detail(seat)
 				_refresh()
@@ -505,6 +514,106 @@ func _shares_device() -> bool:
 	return false
 
 
+## Menschliche Plätze dieses Geräts (Indizes in _seats).
+func _own_seats(device: int) -> Array:
+	var out: Array = []
+	for i in _seats.size():
+		if int(_seats[i].device) == device and not _seats[i].get("bot", false):
+			out.append(i)
+	return out
+
+
+## Selbst gewählter Platz dieses Geräts: Index, -2 = freier Platz, -1 = keiner (dann gilt der erste offene).
+func _focus_index(device: int) -> int:
+	if not _focus.has(device):
+		return -1
+	var f = _focus[device]
+	if f is String:
+		if _seats.size() < MAX_SEATS:
+			return -2
+	else:
+		for i in _seats.size():
+			if is_same(_seats[i], f):
+				return i
+	_focus.erase(device)
+	return -1
+
+
+## Platz, den dieses Gerät gerade einstellt: selbst gewählt, sonst der erste noch nicht bereite (-1 = keiner).
+func editing_seat(device: int) -> int:
+	var f := _focus_index(device)
+	if f != -1:
+		return f
+	for i in _own_seats(device):
+		if not _seats[i].locked:
+			return i
+	return -1
+
+
+## Zeigt die Lobby, welchen Platz dieses Gerät einstellt? Nur wenn es mehrere hat oder selbst gewechselt hat.
+func _marks_focus(device: int) -> bool:
+	return _own_seats(device).size() > 1 or _focus.has(device)
+
+
+const NO_FOCUS := -1000
+
+
+## Gerät, das gerade den (ersten) freien Platz gewählt hat, sonst NO_FOCUS.
+func _free_focus_device() -> int:
+	for d in _focus.keys():
+		if _focus_index(int(d)) == -2:
+			return int(d)
+	return NO_FOCUS
+
+
+func _set_focused(c: Dictionary, on: bool) -> void:
+	if c.focused != on:
+		c.focused = on
+		c.panel.queue_redraw()
+
+
+## ⯆ wechselt den Platz; auf einem freien Platz fügt A dort einen Spieler hinzu, B kehrt zurück.
+## true = Taste verbraucht.
+func _focus_input(device: int, cmd: StringName) -> bool:
+	if device == BOT_DEVICE or _is_net(device) or editing_bot(device) >= 0:
+		return false
+	var own := _own_seats(device)
+	if own.is_empty():
+		return false
+	var f := _focus_index(device)
+	if cmd == &"down":
+		var opts: Array = own.duplicate()
+		if _seats.size() < MAX_SEATS:
+			opts.append(-2)
+		if opts.size() < 2:
+			return false
+		var cur := f
+		if cur == -1:
+			cur = editing_seat(device)
+			if cur < 0:
+				cur = own[0]
+		var next = opts[(opts.find(cur) + 1) % opts.size()]
+		_focus[device] = "free" if next == -2 else _seats[next]
+		Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
+		if next >= 0:
+			_bump(next)
+		return true
+	if f != -2:
+		return false
+	match cmd:
+		&"accept":
+			_join_one(device)
+			_focus[device] = _seats[-1]
+			return true
+		&"back":
+			_focus.erase(device)
+			Audio.play("ui_back", -6.0)
+			return true
+		&"left", &"right", &"up", &"y", &"info":
+			return true
+	return false
+
+
 # --- Computergegner ------------------------------------------------------------
 
 ## Nächsten freien Platz mit einem Computer füllen: zufälliges Volk, das noch niemand hat, Stufe Mittel.
@@ -690,6 +799,9 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			_detail_input(k, cmd)
 			_refresh()
 			return
+	if _focus_input(device, cmd):
+		_refresh()
+		return
 	var seat := _seat_for(device, cmd)
 	if seat < 0:
 		# Tastatur: jede Taste außer Zurück tritt bei (auch Pfeile/WASD), wie ein Controllerknopf.
@@ -728,7 +840,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			elif _is_host(device):
 				_cycle_board(step)
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
-		&"y", &"info":
+		&"y", &"info", &"volk":
 			if _seats[seat].get("bot", false):
 				return
 			open_detail(seat)
@@ -742,7 +854,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 			open_name_entry(seat)
 			return
 		&"up", &"down":
-			# Bereit: Platz 1 stellt die Spielgeschwindigkeit ein.
+			# Bereit: Platz 1 stellt die Spielgeschwindigkeit ein (⯅ reihum; ⯆ wechselt sonst den Platz).
 			if _is_host(device):
 				cycle_speed(1 if cmd == &"up" else -1)
 				Audio.play("ui_move", -6.0)
@@ -827,6 +939,10 @@ func _seat_for(device: int, cmd: StringName) -> int:
 		var eb := editing_bot(device)
 		if eb >= 0:
 			return eb
+	# Selbst gewählter Platz (⯆): Er bekommt alle Tasten des Platzes.
+	var f := _focus_index(device)
+	if f >= 0 and cmd in [&"accept", &"back", &"left", &"right", &"up", &"y", &"info"]:
+		return f
 	var mine: Array = []
 	for i in _seats.size():
 		if _seats[i].device == device:
@@ -848,7 +964,7 @@ func _seat_for(device: int, cmd: StringName) -> int:
 			return first_unlocked  # -1 => neuen Platz belegen (nur Debug-Tastatur)
 		&"back":
 			return mine[-1]
-		&"left", &"right", &"up", &"y", &"info":
+		&"left", &"right", &"up", &"y", &"info", &"volk":
 			return first_unlocked if first_unlocked >= 0 else mine[0]
 	return mine[0]
 
@@ -910,6 +1026,10 @@ func _lock(seat: int) -> void:
 		return
 	_seats[seat].locked = true
 	auto_cancelled = false
+	# Bereit: Das Gerät geht von selbst zu seinem nächsten offenen Platz.
+	for d in _focus.keys():
+		if is_same(_focus[d], _seats[seat]):
+			_focus.erase(d)
 	Audio.play("ready", -3.0)
 	_pop(seat, 1.06)
 	# Andere, die dasselbe Volk ansehen, weiterschieben.
@@ -1087,7 +1207,11 @@ func _process(delta: float) -> void:
 	_pulse = fmod(_pulse + delta, 1.6)
 	var a := 0.55 + 0.45 * (0.5 + 0.5 * cos(_pulse / 1.6 * TAU))
 	for i in range(_seats.size(), _cards.size()):
-		_cards[i].join_box.modulate.a = a
+		_cards[i].join_box.modulate.a = 1.0 if _cards[i].focused else a
+	for c in _cards:
+		if c.focused:
+			c.ring_a = 0.65 + 0.35 * a
+			c.panel.queue_redraw()
 	if _started or _bar == null:
 		return
 	if all_ready() and not auto_cancelled:
@@ -1217,6 +1341,12 @@ func _build_card(i: int) -> Dictionary:
 	panel.custom_minimum_size.x = 200
 	panel.resized.connect(func(): panel.pivot_offset = panel.size * 0.5)
 	c.panel = panel
+	# Platz, den ein geteiltes Gerät gerade einstellt: pulsierender Goldrahmen um die Karte (K-03).
+	c.focused = false
+	c.ring_a = 1.0
+	panel.draw.connect(func():
+		if c.focused:
+			panel.draw_rect(Rect2(Vector2(-6, -6), panel.size + Vector2(12, 12)), Color(UITheme.GOLD, c.ring_a), false, 5.0))
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -1264,7 +1394,15 @@ func _build_card(i: int) -> Dictionary:
 	var plus := _label("+", 56, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	plus.add_theme_font_override("font", UITheme.font_title())
 	c.join_box.add_child(plus)
-	c.join_box.add_child(_label("Beliebige Taste\ndrücken", 24, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER))
+	c.join_text = _label("Beliebige Taste\ndrücken", 24, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	c.join_box.add_child(c.join_text)
+	# Freier Platz am eigenen Gerät gewählt (⯆): Taste zum Hinzufügen.
+	# Untereinander: Die Karte wird dadurch nicht breiter (nichts verschiebt sich).
+	c.join_keys = VBoxContainer.new()
+	c.join_keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.join_keys.visible = false
+	c.join_box.add_child(c.join_keys)
+	c.join_kind = ""
 
 	# Belegter Platz
 	c.info = VBoxContainer.new()
@@ -1452,6 +1590,8 @@ func _refresh_footer() -> void:
 		pairs = [[&"y", "Völker-Infos"], [&"back", "Lobby verlassen"]]
 	if can_bot:
 		pairs.append([&"x", "+ Computer"])
+	if shared and net_role != "guest" and not all_ready():
+		pairs.append([&"down", "Platz wechseln"])
 	if has_bot:
 		pairs.append([&"rb", "Computer ändern"])
 		pairs.append([&"lb", "− Computer"])
@@ -1476,13 +1616,13 @@ func _footer_kind() -> String:
 func _board_text() -> String:
 	if archipel:
 		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
-			return "%s  ·  %s" % [tr(ARCHIPEL_NOTE), tr("Spieler 1: %s %s Modus, %s %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U, UITheme.ARROW_D]]
+			return "%s  ·  %s" % [tr(ARCHIPEL_NOTE), tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U]]
 		return ARCHIPEL_NOTE
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Spieler 1: %s %s Brett, %s %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U, UITheme.ARROW_D] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
+	var who := "Spieler 1: %s %s Brett, %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 
@@ -1499,6 +1639,20 @@ func _refresh_card(i: int) -> void:
 		c.empty.visible = true
 		# Gast: Freie Plätze vergibt der Host (kein „Taste drücken“).
 		c.join_box.visible = net_role != "guest"
+		var by := _free_focus_device() if i == _seats.size() else NO_FOCUS
+		_set_focused(c, by != NO_FOCUS)
+		c.panel.modulate = Color.WHITE
+		c.join_text.text = "Spieler hinzufügen" if by != NO_FOCUS else "Beliebige Taste\ndrücken"
+		c.join_keys.visible = by != NO_FOCUS
+		var jk := InputRouter.device_kind(by) if by != NO_FOCUS else ""
+		if c.join_kind != jk:
+			c.join_kind = jk
+			for ch in c.join_keys.get_children():
+				ch.queue_free()
+			if jk != "":
+				for kp in [_key_pair(jk, &"accept", "Hinzufügen", UITheme.PARCHMENT), _key_pair(jk, &"back", "Zurück", UITheme.PARCHMENT_DIM)]:
+					kp.alignment = BoxContainer.ALIGNMENT_CENTER
+					c.join_keys.add_child(kp)
 		c.info.visible = false
 		close_detail(i)
 		c.keys.modulate.a = 0.0
@@ -1522,6 +1676,15 @@ func _refresh_card(i: int) -> void:
 	c.title.modulate = Color.WHITE
 	c.title.text = seat_name(i)
 	c.device.text = ("Stufe: %s" % Bot.level_name(str(seat.get("level", Bot.DEFAULT_LEVEL)))) if is_bot else ("Online" if kind == "online" else ControllerType.display_name(kind))
+	# Mehrere Spieler an einem Gerät: Wer gerade einstellt, ist eingerahmt; die anderen offenen warten gedimmt.
+	var dev := int(seat.device)
+	var shown := not is_bot and kind != "online" and _marks_focus(dev)
+	var current := shown and editing_seat(dev) == i
+	_set_focused(c, current)
+	c.panel.modulate = Color(1, 1, 1, 0.62) if shown and not current and not locked else Color.WHITE
+	if current:
+		c.device.text = "%s · %s" % [c.device.text, "wählt gerade"]
+	c.device.add_theme_color_override("font_color", UITheme.GOLD if current else UITheme.PARCHMENT_DIM)
 	c.kind = kind
 	c.device_icon.queue_redraw()
 	c.empty.visible = false
@@ -1686,57 +1849,44 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	v.offset_bottom = -4
 	v.add_theme_constant_override("separation", 2)
 	holder.add_child(v)
-	var top := HBoxContainer.new()
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 10)
-	v.add_child(top)
+	# Die Volkskarte (dieselbe wie im Spiel), so breit wie der Platz; ist sie zu hoch, wird sie verkleinert.
+	var slot := Control.new()
+	slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	slot.clip_contents = true
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(slot)
+	c.d_card = VolkCard.new()
+	slot.add_child(c.d_card)
+	slot.resized.connect(_fit_detail_card.bind(c))
+	# Unten: ⯇ Tasten ⯈ (Pfeile auch für die Maus).
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	v.add_child(foot)
 	c.d_arrow_l = _label(UITheme.ARROW_L, 28, UITheme.GOLD)
 	c.d_arrow_l.add_theme_font_override("font", UITheme.font_body())
 	c.d_arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top.add_child(c.d_arrow_l)
-	c.d_face = Medallion.make("", UITheme.BRASS, 60.0)
-	c.d_face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.d_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(c.d_face)
+	foot.add_child(c.d_arrow_l)
+	c.d_keys = HFlowContainer.new()
+	c.d_keys.alignment = FlowContainer.ALIGNMENT_CENTER
+	c.d_keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.d_keys.add_theme_constant_override("h_separation", 10)
+	foot.add_child(c.d_keys)
 	c.d_arrow_r = _label(UITheme.ARROW_R, 28, UITheme.GOLD)
 	c.d_arrow_r.add_theme_font_override("font", UITheme.font_body())
 	c.d_arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top.add_child(c.d_arrow_r)
-	var name_line := HBoxContainer.new()
-	name_line.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_line.add_theme_constant_override("separation", 6)
-	v.add_child(name_line)
-	c.d_sym = VolkSymbol.new()
-	c.d_sym.custom_minimum_size = Vector2(20, 20)
-	c.d_sym.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	name_line.add_child(c.d_sym)
-	c.d_name = _label("", 22, UITheme.PARCHMENT)
-	c.d_name.add_theme_font_override("font", UITheme.font_bold())
-	name_line.add_child(c.d_name)
-	c.d_style = _detail_text(v, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	c.d_texts = {}
-	c.d_classic = []
-	for key in ["passive", "ability", "weakness"]:
-		var head := _label({"passive": "Passiv", "ability": "Aktiv", "weakness": "Schwäche"}[key], 16, UITheme.GOLD)
-		head.add_theme_font_override("font", UITheme.font_bold())
-		v.add_child(head)
-		c.d_texts[key] = _detail_text(v, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT)
-		c.d_classic.append_array([head, c.d_texts[key]])
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(fill)
-	c.d_keys = HFlowContainer.new()
-	c.d_keys.alignment = FlowContainer.ALIGNMENT_CENTER
-	c.d_keys.add_theme_constant_override("h_separation", 10)
-	v.add_child(c.d_keys)
+	foot.add_child(c.d_arrow_r)
 
 
-func _detail_text(parent: Control, color: Color, align: HorizontalAlignment) -> Label:
-	var l := _label("", 16, color, align)
-	l.add_theme_constant_override("line_spacing", -3)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	parent.add_child(l)
-	return l
+## Karte an den Platz anpassen: volle Breite, bei Bedarf kleiner, damit sie ganz zu sehen ist.
+func _fit_detail_card(c: Dictionary) -> void:
+	var card: Control = c.d_card
+	var slot: Control = card.get_parent()
+	if slot.size.x <= 0.0:
+		return
+	card.card_width = slot.size.x
+	var f := minf(1.0, slot.size.y / maxf(1.0, card.size.y))
+	card.scale = Vector2(f, f)
+	card.position = Vector2((slot.size.x - card.size.x * f) * 0.5, 0.0).round()
 
 
 ## Ist die Völker-Tafel von Platz seat offen?
@@ -1782,7 +1932,7 @@ func _detail_input(seat: int, cmd: StringName) -> void:
 				_bump(seat)
 			close_detail(seat)
 			Audio.play("ui_confirm", -6.0)
-		&"back", &"y", &"info":
+		&"back", &"y", &"info", &"volk":
 			close_detail(seat)
 			Audio.play("ui_back", -6.0)
 
@@ -1795,21 +1945,13 @@ func _fill_detail(seat: int) -> void:
 	# Werte für die gewählte Brettgröße und die Spielerzahl (Anpassungen "tuning" in balance.json).
 	var board := {"preset": str(BOARD_SIZES[_board_idx][0]) if _board_idx < BOARD_SIZES.size() else "standard"}
 	var p := Game.people_for({"peoples": _peoples, "board": board}, pid, _seats.size(), _people(idx))
-	var col := _people_color(idx)
-	c.d_face.people_id = pid
-	c.d_face.color = col
-	c.d_sym.shape = str(p.get("symbol", "circle"))
-	c.d_sym.color = col
-	c.d_name.text = _people_name(idx)
-	c.d_name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
-	# Im Archipel zählen andere Stärken: Dort steht nur ihr einer Satz.
-	c.d_style.text = _playstyle(idx)
-	for n: Control in c.d_classic:
-		n.visible = not archipel
-	c.d_texts.passive.text = str(p.get("passive", ""))
-	var ab: Dictionary = p.get("ability", {})
-	c.d_texts.ability.text = "%s (Abklingzeit %d Züge): %s" % [str(ab.get("name", "")), int(ab.get("cooldown", 0)), str(ab.get("text", ""))]
-	c.d_texts.weakness.text = str(p.get("weakness", ""))
+	# Dieselbe Karte wie im Spiel; im Archipel mit den Werten des Archipels.
+	if archipel:
+		var arc := VolkCard.archipel_cfg()
+		c.d_card.content = VolkCard.archipel(p, arc.get("peoples", {}).get(pid, {}), arc.get("rules", {}), arc.get("monuments", {}).get(pid, {}), pid)
+	else:
+		c.d_card.content = VolkCard.classic(p, VolkCard.balance(), pid)
+	_fit_detail_card(c)
 	var kind := InputRouter.device_kind(int(c.detail_dev))
 	for ch in c.d_keys.get_children():
 		ch.queue_free()

@@ -1,7 +1,7 @@
 {
   "win_points": 10,
   "bot_pace": {"delay": 0.35, "build": 1.0, "road": 0.6, "bank": 0.7, "bundle_scale": 0.6, "trade": 1.8, "trade_bot": 0.7, "offer": 1.8, "decline": 0.6, "dev": 1.1, "ability": 1.2, "storm": 1.2, "steal": 1.3, "discard": 0.7, "end": 0.3, "turn": 0.5, "gap": 0.15, "min_show": 0.5, "human_show": 1.6, "human_min": 0.9},
-  "dice": {"shake_g": 1.2, "ai_delay": 0.9, "bot_throw": {"wait": 0.35, "speed": 1.8, "max_speed": 3.6}, "yield": {"who": 1.2, "sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5, "bot_confirm": 1.6, "bot_scale": 0.45, "own_short_scale": 0.45, "own_confirm": 2.0, "bot_short_scale": 0.35, "quiet_scale": 0.25, "read_seconds": 3.0, "read_fade": 0.3}, "start_roll": {"show": 1.0, "tie": 2.0, "order": 3.0, "order_min": 1.2}},
+  "dice": {"shake_g": 2.2, "shake_jerks": 3, "shake_window": 0.8, "shake_min": 0.2, "shake_force": 0.7, "hold_full": 1.2, "hold_max": 4.0, "ai_delay": 0.9, "bot_throw": {"wait": 0.35, "speed": 1.8, "max_speed": 3.6}, "yield": {"who": 1.2, "sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5, "bot_confirm": 1.6, "bot_scale": 0.45, "own_short_scale": 0.45, "own_confirm": 2.0, "bot_short_scale": 0.35, "quiet_scale": 0.25, "read_seconds": 3.0, "read_fade": 0.3}, "start_roll": {"show": 1.0, "tie": 2.0, "order": 3.0, "order_min": 1.2}},
   "bank_per_resource": 19,
   "board": {
     "preset": "standard",
@@ -29,17 +29,25 @@
   "longest_road_min": 5,
   "largest_army_min": 3,
   "bonus_points": 2,
+  "ability_levels": [
+    {},
+    { "amount_plus": 1 },
+    { "amount_plus": 1, "cooldown_minus": 1 }
+  ],
   "peoples": {
     "handelsliga": {
       "name": "Handelsliga",
-      "color": "#F6F1E3",
-      "color_name": "Elfenbein",
+      "color": "#E07A2E",
+      "color_name": "Kupferorange",
       "symbol": "circle",
       "playstyle": "Tauschen statt selbst produzieren",
       "passive": "Bankhandel 3:1 statt 4:1",
       "weakness": "Wirft bei einer 7 schon ab 7 Karten ab",
       "modifiers": { "bank_rate": 3, "discard_more_than": 6 },
-      "ability": { "id": "market_day", "name": "Markttag", "cooldown": 4, "amount": 1, "text": "1 Rohstoff 1:1 mit der Bank tauschen" }
+      "ability": { "id": "market_day", "name": "Markttag", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }], "text": "1 Rohstoff 1:1 mit der Bank tauschen", "text_more": "2 gleiche Rohstoffe 1:1 mit der Bank tauschen" },
+      "tuning": [
+        { "players": 3, "ability": { "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }, { "wood": 1, "brick": 1, "wool": 2, "grain": 2, "ore": 1 }] } }
+      ]
     },
     "bergvolk": {
       "name": "Bergvolk",
@@ -50,7 +58,7 @@
       "passive": "Städte kosten 2 Erz statt 3",
       "weakness": "Bankhandel 6:1 statt 4:1",
       "modifiers": { "bank_rate": 6, "costs": { "city": { "ore": 2, "grain": 2 } } },
-      "ability": { "id": "deep_shaft", "name": "Tiefer Stollen", "cooldown": 4, "amount": 1, "text": "1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt" },
+      "ability": { "id": "deep_shaft", "name": "Tiefer Stollen", "cooldown": 4, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "grain": 2, "ore": 3 }], "text": "1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt", "text_more": "2 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt" },
       "tuning": [
         { "board": "gross", "ability": { "cooldown": 5 } }
       ]
@@ -64,7 +72,7 @@
       "passive": "Ein Feld mit Sturm liefert trotzdem 1 Karte pro Gebäude",
       "weakness": "Städte kosten 5 Erz statt 3",
       "modifiers": { "storm_yield_per_building": 1, "costs": { "city": { "ore": 5, "grain": 2 } } },
-      "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "text": "1 Straße kostenlos bauen" },
+      "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1 }, { "wood": 2, "brick": 2, "grain": 1 }], "text": "1 Straße kostenlos bauen", "text_more": "2 Straßen kostenlos bauen" },
       "tuning": [
         { "board": "gross", "ability": { "cooldown": 4 } },
         { "players": 3, "ability": { "cooldown": 6 } },
@@ -80,7 +88,7 @@
       "passive": "Hafen zählt schon mit eigener Straße daran. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab",
       "weakness": "Siedlungen abseits der Küste kosten 1 Holz extra (nur zu viert auf dem normalen Brett)",
       "modifiers": { "harbor_via_road": true, "discard_more_than": 10, "inland_settlement_extra": { "wood": 1 } },
-      "ability": { "id": "privateer", "name": "Kaperfahrt", "cooldown": 4, "amount": 1, "text": "Einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen" },
+      "ability": { "id": "privateer", "name": "Kaperfahrt", "cooldown": 4, "amount": 1, "level_costs": [{ "wood": 2, "wool": 1, "grain": 1 }, { "wood": 2, "wool": 2, "ore": 1 }], "text": "Einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen", "text_more": "Einem Spieler mit mehr Siegpunkten 2 zufällige Rohstoffkarten ziehen" },
       "tuning": [
         { "board": "gross", "modifiers": { "inland_settlement_extra": null } },
         { "board": "riesig", "modifiers": { "inland_settlement_extra": null } },

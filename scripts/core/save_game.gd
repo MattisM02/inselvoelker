@@ -13,14 +13,15 @@ const Res = preload("res://scripts/core/res.gd")
 ## Neues oder geändertes Feld in GAME_FIELDS/PLAYER_FIELDS? VERSION erhöhen, Schritt in _STEPS ergänzen und
 ## einen Stand der neuen Version unter tests/spielstaende/ einfrieren (test_save_versions prüft alle).
 ##   1: 0.9 (16.12.2026), anfangs ohne player_name · 2: player_name immer vorhanden
-const VERSION := 2
+##   3: ability_bought (Stufen der Volksfähigkeit, 22.12.2026)
+const VERSION := 3
 
 ## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players); dieselben Listen
 ## nutzt Rückgängig (game.gd).
 const GAME_FIELDS: Array[String] = Game.STATE_FIELDS
 const PLAYER_FIELDS: Array[String] = Game.PLAYER_STATE_FIELDS
 ## Umwandlung je Version: Schritt N macht aus Version N die Version N + 1 (ändert das Wörterbuch).
-static var _STEPS := {1: _from_1}
+static var _STEPS := {1: _from_1, 2: _from_2}
 
 
 ## Zustand der Partie als Wörterbuch (nur Grundtypen).
@@ -70,6 +71,12 @@ static func _from_1(d: Dictionary) -> void:
 	for pd in d.get("players", []):
 		if pd is Dictionary and not pd.has("player_name"):
 			pd["player_name"] = ""
+
+
+static func _from_2(d: Dictionary) -> void:
+	for pd in d.get("players", []):
+		if pd is Dictionary and not pd.has("ability_bought"):
+			pd["ability_bought"] = 0
 
 
 ## Baut eine Partie aus einem Zustand (auch aus älteren Versionen). cfg = balance.json (mit aufgelöstem

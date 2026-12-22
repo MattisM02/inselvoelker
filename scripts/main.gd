@@ -586,7 +586,7 @@ func show_assign(slot: int) -> void:
 		var pn := ""
 		if i < players.size() and players[i] is Dictionary:
 			pn = str(players[i].get("player_name", ""))
-		s.name = "" if bool(s.get("bot", false)) or pn == "Computer" else pn
+		s.name = "" if (bool(s.get("bot", false)) and not bool(s.get("resigned", false))) or pn == "Computer" else pn
 		saved.append(s)
 	assign.setup(saved)
 	assign.cancelled.connect(_show_menu.call_deferred)

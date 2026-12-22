@@ -482,6 +482,8 @@ func _note_ability(p: int, old: Node, tile: Control) -> void:
 	var mark = tile.get_node_or_null("AbilityMark")
 	if was != null and mark != null and was.people == mark.people and was.state() == "loading" and mark.state() == "ready":
 		_ability_flash[p] = ABILITY_FLASH_DELAY
+	elif was != null and mark != null and was.people == mark.people and mark.level > was.level:
+		mark.flash()
 
 
 func _run_ability_flash(delta: float) -> void:
@@ -604,7 +606,7 @@ func strip_rect(i: int) -> Rect2:
 func _tile_sig(game, p) -> Array:
 	return [p.people_id, p.color(), p.display_name(), p.index == _active_of(game), game.public_vp(p.index),
 		p.dev_cards.size(), p.played_guards, game.longest_road_holder == p.index, game.largest_army_holder == p.index,
-		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you]
+		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you, p.ability_level()]
 
 
 ## Wer am Zug ist (Tafel hervorgehoben und eingerückt). Der Archipel-Modus überschreibt das (a_base_hud.gd).
@@ -678,6 +680,8 @@ func _tile_body(tile: Control, game, p) -> void:
 	if cd > 0:
 		tile.get_node("TileMedallion").glow = false
 		var mark = AbilityMark.make(p.people_id, p.color(), int(p.ability_charge), cd, MEDALLION_PX, true, true)
+		mark.level = p.ability_level()
+		mark.max_level = p.ability_max_level()
 		mark.position = MEDALLION_POS
 		tile.add_child(mark)
 	var card = GameCard.back(p.color(), shown_cards(p.index), CARD_PX)
@@ -840,6 +844,17 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 		return
 	_hint_sig = sig
 	KeyHints.fill(_hint_row, kind, base, 26.0, UITheme.FS_SMALL + 1, true)
+	# Auf der Aktionsleiste (beide Spiele) steht dazu die Taste der Volkskarte (K / rechter Stickdruck).
+	if base.begins_with("Links/Rechts: ") and base.contains("A: ausführen"):  # i18n: aus
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(16, 0)
+		_hint_row.add_child(gap)
+		var key := ButtonGlyph.make(kind, &"volk", 26.0)
+		key.set_meta("cmd", &"volk")
+		_hint_row.add_child(key)
+		var l := KeyHints._label("Volk", UITheme.FS_SMALL + 1, false, true)
+		l.set_meta("cmd", &"volk")
+		_hint_row.add_child(l)
 
 
 ## Neue Protokollzeile. player: wessen Wappen davor steht (-1 = keins); turn: Zugnummer für den Verlauf.

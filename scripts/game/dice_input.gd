@@ -22,3 +22,8 @@ static func can_shake(device: int) -> bool:
 ## Ist acc gegenüber dem geglätteten Wert avg ein Ruck über threshold_g (in Vielfachen von g)?
 static func is_shake(acc: Vector3, avg: Vector3, g: float, threshold_g: float) -> bool:
 	return (acc - avg).length() / maxf(g, 0.001) > threshold_g
+
+
+## Würfeln durch Gedrückthalten: Kraft 0..1 nach held Sekunden; voll nach full Sekunden (dice.hold_full).
+static func hold_force(held: float, full: float) -> float:
+	return clampf(held / maxf(full, 0.05), 0.0, 1.0)

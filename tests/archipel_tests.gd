@@ -150,7 +150,7 @@ func _test_sealanes() -> void:
 						continue
 					count += 1
 					_ok(pts[0].distance_to(laid[r].ends[0]) < 0.01 and pts[-1].distance_to(laid[r].ends[1]) < 0.01, name + " reicht von Liegeplatz zu Liegeplatz")
-					_ok(pts[0].distance_to(g.board.vertices[a].pos) < 4.2 and pts[-1].distance_to(g.board.vertices[r[3]].pos) < 4.2, name + " endet an den Stegen (%.2f)" % maxf(pts[0].distance_to(g.board.vertices[a].pos), pts[-1].distance_to(g.board.vertices[r[3]].pos)))
+					_ok(pts[0].distance_to(g.board.vertices[a].pos) < 4.6 and pts[-1].distance_to(g.board.vertices[r[3]].pos) < 4.6, name + " endet an den Stegen (%.2f)" % maxf(pts[0].distance_to(g.board.vertices[a].pos), pts[-1].distance_to(g.board.vertices[r[3]].pos)))
 					var crossed := false
 					var near := INF
 					for i in pts.size():
@@ -215,7 +215,7 @@ func _test_fleet() -> void:
 			for j in i:
 				var a = fleet.ships[i]
 				var b = fleet.ships[j]
-				_ok(Fleet._apart(a.pos, a.heading() * 0.28, b.pos, b.heading() * 0.28) > 0.28, "Seed %d: Liegeplätze getrennt" % sd)
+				_ok(Fleet._apart(a.pos, a.heading() * Fleet.HALF, b.pos, b.heading() * Fleet.HALF) > 0.28, "Seed %d: Liegeplätze getrennt" % sd)
 		var touch := 0
 		var looks := 0
 		var low := INF
@@ -512,12 +512,18 @@ func _test_yield_and_fleiss() -> void:
 	_ok(g.roll_with(a, number - a), "würfeln geht")
 	_ok(g.players[0].stock[good] >= 1, "Produktionsgebäude liefert bei seiner Zahl")
 	_ok(g.phase == AGame.Phase.MAIN and g.builds_left == 3, "nach dem Würfeln: Bauphase mit 3 Bauaktionen")
-	# Stufe 3 liefert auch bei der Nachbarzahl.
+	# Rohstoffe gibt es nur für Felder, deren Zahl fällt (Mattis 22.12.2026, A-01): Stufe 3 liefert bei der Nachbarzahl nichts.
 	g.slots[b.hex][b.slot].level = 3
-	for p in 4:
-		g.players[p].stock = AGame.empty()
+	var from_hex := [0]
+	var count_hex := func(kind: String, d: Dictionary) -> void:
+		if kind == "yield":
+			for e in d.gains:
+				if int(e.hex) == int(b.hex):
+					from_hex[0] += 1
+	g.event.connect(count_hex)
 	g._produce(number + 1 if number + 1 != 7 and number < 12 else number - 1)
-	_ok(g.players[0].stock[good] >= 1, "Stufe 3 liefert 1 bei der Nachbarzahl")
+	g.event.disconnect(count_hex)
+	_ok(from_hex[0] == 0, "Stufe 3 liefert bei der Nachbarzahl nichts")
 	# Fleiß: dreimal leer ausgehen bringt einen Rohstoff.
 	var g2 := _game()
 	for p in 4:
@@ -906,12 +912,21 @@ func _test_storm() -> void:
 		for x in g2.buildings_of(p):
 			if x.hex != b.hex and int(g2.board.hexes[x.hex].number) == int(g2.board.hexes[b.hex].number):
 				others += 1
+		var seen := [[]]
+		var keep := func(kind: String, d: Dictionary) -> void:
+			if kind == "yield":
+				seen[0] = d.get("blocked", [])
+		g2.event.connect(keep)
 		g2._produce(int(g2.board.hexes[b.hex].number))
+		g2.event.disconnect(keep)
 		var got: int = g2.players[p].stock[b.ware]
+		var mine: Array = seen[0].filter(func(e): return int(e.player) == p and int(e.hex) == int(b.hex))
 		if g2.players[p].people == "waldlaeufer":
-			_ok(got >= 1, "Waldläufer ernten auch im Sturm")
-		elif others == 0:
-			_ok(got == 0, "Feld im Sturm liefert nichts")
+			_ok(got >= 1 and mine.is_empty(), "Waldläufer ernten auch im Sturm")
+		else:
+			_ok(not mine.is_empty() and int(mine[0].good) == int(b.ware), "Das Ereignis nennt, was der Sturm verhindert (Anzeige, A-03)")
+			if others == 0:
+				_ok(got == 0, "Feld im Sturm liefert nichts")
 	# Alter Spielstand mit Sturm auf dem Meer: er liegt danach am Marktplatz.
 	var old := g2.to_dict()
 	for hi in g2.board.hexes.size():

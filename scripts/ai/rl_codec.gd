@@ -24,7 +24,8 @@ const A_ROAD_BUILDING := 4
 const A_ABILITY := 5  # Fähigkeit ohne Auswahl (Tiefer Stollen, Pfadfinder)
 const A_ACCEPT := 6
 const A_DECLINE := 7
-const FIXED := 8
+const A_BUY_LEVEL := 8  # nächste Stufe der Volksfähigkeit kaufen
+const FIXED := 9
 const PAIRS := 20  # (geben, bekommen) mit geben != bekommen
 const DISCOVERY := 15  # ungeordnete Paare mit Wiederholung aus 5 Rohstoffen
 
@@ -172,6 +173,8 @@ func _mask_main(p: int, m: PackedByteArray) -> void:
 			m[off_road + e] = 1
 	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
 		m[A_BUY_DEV] = 1
+	if g.ability_level_block_reason(p) == "":
+		m[A_BUY_LEVEL] = 1
 	var playable: Array = g.playable_dev_types(p)
 	if playable.has("guard"):
 		m[A_GUARD] = 1
@@ -282,6 +285,8 @@ func _apply_main(p: int, a: int) -> Dictionary:
 		return g.end_turn()
 	if a == A_BUY_DEV:
 		return g.buy_dev()
+	if a == A_BUY_LEVEL:
+		return g.buy_ability_level()
 	if a == A_GUARD:
 		return g.play_dev("guard")
 	if a == A_ROAD_BUILDING:

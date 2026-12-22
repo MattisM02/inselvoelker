@@ -24,8 +24,9 @@ const DEFAULTS := {
 }
 
 ## Abweichungen je Volk, damit bei vier Schweren jedes Volk gleich oft gewinnt (tests/ki_sim.gd
-## --levels=hard). Gelten nur für die Stufe Schwer, nicht für die Volkswerte.
-const PEOPLE := {"seefahrerbund": {"noise": 1.0}, "bergvolk": {"noise": 0.8}, "waldlaeufer": {"pip": 0.24, "wait": 1.0}, "handelsliga": {"wait": 1.0, "pip": 0.2}}
+## --levels=hard, 3 und 4 Spieler, Stand 22.12.2026 mit Markttag alle 5 Züge). Gelten nur für die Stufe
+## Schwer, nicht für die Volkswerte. noise: mehr = schwächer.
+const PEOPLE := {"seefahrerbund": {"noise": 1.4}, "bergvolk": {"noise": 1.0}, "waldlaeufer": {"pip": 0.24, "wait": 1.0, "noise": 0.4}, "handelsliga": {"wait": 1.0, "pip": 0.2, "noise": 0.2}}
 
 ## Stellschrauben für alle Völker; k = base mit den Abweichungen des Volks, das gerade entscheidet.
 var base := DEFAULTS.duplicate()

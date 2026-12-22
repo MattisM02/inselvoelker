@@ -52,26 +52,26 @@ Quelle im Code: `TERRAIN_COLORS` und `BUSH_COLORS` in `scripts/view/board_view.g
 
 | Rohstoff | Farbe | Symbol (`assets/icons/`) |
 | --- | --- | --- |
-| Holz | `#3f6b37` | gestapelte Stämme (`res_wood.svg`) |
-| Lehm | `#a35a3a` | Ziegelstapel (`res_brick.svg`) |
-| Wolle | `#a9c083` | Wollknäuel (`res_wool.svg`) |
-| Getreide | `#d8b96c` | Ähre (`res_grain.svg`) |
-| Erz | `#7f868e` | einfacher grauer Stein: großer runder Brocken mit kleinem daneben, Risse, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = weiße Wolke, Erz = runde graue Steine. |
+| Holz | `#3f6b37` | drei liegende Stämme mit dunkler Rinde und runden Jahresringen, Blatt (`res_wood.svg`) |
+| Lehm | `#a35a3a` | drei Ziegel, zwei unten, einer oben (`res_brick.svg`) |
+| Wolle | `#a9c083` | Wollknäuel mit Fadenlagen und losem Faden (`res_wool.svg`) |
+| Getreide | `#d8b96c` | Ähre mit Kornpaaren (`res_grain.svg`) |
+| Erz | `#7f868e` | facettierter grauer Steinbrocken mit kleinem Stein daneben, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = cremefarbenes Knäuel mit Faden, Erz = graue Steine. |
 
-Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`.
+Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`. Stil (Mattis 22.12.): Low Poly wie Münzen und Karten (`assets/cards/coin_*.webp`, dieselben Motive), ohne schwarze Kontur, nur eine Silhouettenkante in dunkler Eigenfarbe; jedes Motiv genau mittig und gleich groß (Erzeuger: Entwurf `entwuerfe/crs_2212/grafik`, Test `test_res_icons`). Unter etwa 32 px zeichnet `Res.icon` von selbst die vereinfachte Fassung `res_<key>_klein.svg` (wenige Flächen, klare Silhouette); Schilder auf dem Brett nehmen sie direkt (`Res.icon_small`).
 
 ### Völker
 
 | Volk | Farbe |
 | --- | --- |
-| Handelsliga | `#F6F1E3` (helles Elfenbein) |
+| Handelsliga | `#E07A2E` (warmes Kupferorange; bis 22.12. Elfenbein, auf dem Brett zu schwer zu erkennen) |
 | Bergvolk | `#76132F` (tiefes Weinrot) |
 | Waldläufer | `#6C2A92` (tiefes Purpur) |
 | Seefahrerbund | `#4A8CD2` (helles Königsblau) |
 
 Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in der Lobby. Im HUD trägt das Porträt-Medaillon (Avatar bzw. Volkswappen) diese Aufgabe, auf dem Brett Volksfarbe plus Form über jeder Figur (Option „Volkssymbole auf Figuren“, Standard an).
 
-Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Acker). Die Farben unterscheiden sich auch in der Helligkeit; auch bei simulierter Farbsehschwäche (Rot, Grün, Blau; Machado 2009, voll ausgeprägt) bleiben sie paarweise mindestens ΔE 20 auseinander (Test `test_people_colors_cvd`; im Spielbild unter warmem Licht sind es noch ΔE 15, deshalb zusätzlich die Formen). Deshalb ist das Königsblau hell und das Purpur tief: Beide dunkel lagen bei Rot-Grün-Schwäche nur ΔE 8 auseinander. Das Wappenfeld trägt die Volksfarbe (Waldläufer: Purpur). An Gebäuden und Straßen tragen nur Dach, Fahne und Belag die Volksfarbe (siehe „Figuren“); Gebäude stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
+Regeln: Keine Volksfarbe in Ziegelrot (Lehm), Grün (Wald, Weide) oder Gelb (Acker); das kräftige Kupferorange der Handelsliga (Mattis, 22.12.) liegt mindestens ΔE 30 von Lehm und Hügel entfernt und ist die am besten trennbare gedeckte Farbe zu den anderen drei Völkern, allen Feldern und dem Meer, auch bei Farbsehschwäche. Die Farben unterscheiden sich auch in der Helligkeit; auch bei simulierter Farbsehschwäche (Rot, Grün, Blau; Machado 2009, voll ausgeprägt) bleiben sie paarweise mindestens ΔE 20 auseinander (Test `test_people_colors_cvd`; im Spielbild unter warmem Licht sind es noch ΔE 15, deshalb zusätzlich die Formen). Deshalb ist das Königsblau hell und das Purpur tief: Beide dunkel lagen bei Rot-Grün-Schwäche nur ΔE 8 auseinander. Das Wappenfeld trägt die Volksfarbe (Waldläufer: Purpur). An Gebäuden und Straßen tragen nur Dach, Fahne und Belag die Volksfarbe (siehe „Figuren“); Gebäude stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
 
 ### UI-Kit (Spiel-HUD, Dialoge, Menüs)
 
@@ -102,6 +102,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | --- | --- | --- |
 | Spielertafeln | `hud.gd` (`_player_tile`, `_tile_body`) | links oben; Porträt, Rahmen, Zug-Hervorhebung, Plaketten. Archipel: Monument-Stufen, Schiffe, Seewege, Bauaktionen; daneben Rohstoffe und Waren (`res_strip.gd`). |
 | Protokoll und Verlauf | `hud.gd` (`add_log`, `open_history`) | oben rechts, ohne Fußzeile; V, Klick oder Pausemenü öffnen den Verlauf. Texte des Archipels: `a_log.gd`. |
+| Volkskarte | `volk_card.gd`, `volk_card_host.gd` | Mitte, über allem außer der Pause; K / rechter Stickdruck / Maus über der eigenen Tafel; Werte nur aus den Daten, Plus grün, Minus rot, Stufen als Punkte. Auch in der Lobby (Völker-Tafel). |
 | Meldungen und Hinweise | `event_ribbon.gd` über `hud.toast`, `hud.cue`, `a_base_hud.banner` | Stoffband unten mittig, Hinweis oben, großes Ereignis-Band (7, Monument-Stufe). Keine stehende Zeile. |
 | Würfel | `board_view.gd`, `hud.show_dice_call` | Aufforderung an den schwebenden Würfeln, kein Schild mit der Summe an den Würfeln (Mattis 20.12.2026), Ruheplatz links unter den Tafeln (`Hud.DICE_REST`), den ganzen Zug über. |
 | Zugwechsel | `bot_stage.turn_band`, `hud.show_overlay` | Computer: Farbband quer übers Bild. Mehrere Menschen: Abdeckbild mit Porträt, A deckt auf. Glocke bzw. Klacken. |
@@ -110,7 +111,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | Seit deinem Zug | `recap_board.gd` über `bot_stage.summary_panel` | vor dem eigenen Wurf, A schließt. Daten klassisch `recap.gd`, Archipel `a_recap.gd` (zehn Güter als kleine Karten). |
 | Tastenhinweise | `hud.set_hint_keys` (`key_hints.gd`) | unten rechts unter der Leiste. Esc öffnet immer die Pause, Zurück liegt auf der Rücktaste. |
 | Pause | `pause_menu.gd` | gleiches Menü, gleiche Töne. |
-| Sieg | `victory_fx.gd`, `victory_board.gd` | Siegfeier, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). |
+| Sieg | `victory_fx.gd`, `victory_stage.gd`, `victory_shot.gd`, `victory_board.gd` | Siegmoment (Mensch gewinnt: Abend, Feuerwerk, Standarte; Computer gewinnt: Laternenfest, Band), Blick mit freier Sicht auf Stadt oder Monument, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). Video: `tools/siegmoment_video.tscn`. |
 | Handel | `trade_panel.gd`, `offer_card.gd` | gleiches Fenster. |
 
 **Gewollter Unterschied: die Aktionsleiste** (Mattis 20.12.2026: „Gehe beim klassischen Spiel zurück zu dem alten Design vor den Bildern. Dies soll eine der wenigen Unterschiede der UIs von Archipelago und klassisch sein.“). Bitte nicht wieder angleichen, auch nicht in Maßen oder Höhe:

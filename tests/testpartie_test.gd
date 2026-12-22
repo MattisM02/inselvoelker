@@ -17,6 +17,8 @@ const TestSaves = preload("res://tests/test_saves.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
+const Settings = preload("res://scripts/core/settings.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const KB := -1
 const FRAME_CAP := 60000
 
@@ -39,6 +41,18 @@ func _ready() -> void:
 		TestSaves.clear(saves)
 		Audio.quit_game(0 if failed == 0 else 1)
 		return
+	if "--only-resign" in OS.get_cmdline_user_args():
+		await test_resign()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		Audio.quit_game(0 if failed == 0 else 1)
+		return
+	if "--only-lobby" in OS.get_cmdline_user_args():
+		await test_duo_build_and_lobby()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		Audio.quit_game(0 if failed == 0 else 1)
+		return
 	if "--only-seven" in OS.get_cmdline_user_args():
 		await _k01_tests()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -56,11 +70,13 @@ func _ready() -> void:
 	test_trade_counter_view()
 	await test_build_after_trade()
 	await test_undo_ui()
-	test_duo_build_and_lobby()
+	await test_duo_build_and_lobby()
 	await test_duo_full_game()
 	await test_duo_cover_summary()
 	await _k01_tests()
+	await test_resign()
 	await test_bar_shortcuts()
+	await test_volk_card_ingame()
 	await test_bot_speed_option()
 	await test_new_game_flow()
 	await test_intro_flight()
@@ -397,7 +413,7 @@ func test_full_game() -> void:
 	# Ab der zweiten Siedlung kommt jeder Siegpunkt mit kurzem Aufleuchten der Stern-Plakette.
 	check(gs.hud.vp_pulses >= 8, "Siegpunkt-Plakette leuchtet bei Punktgewinn auf (%d×)" % gs.hud.vp_pulses)
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
-	check(gs.in_finale() and gs.view.highlight_count() >= 2, "Siegpause hebt die Gebäude des Siegers hervor")
+	check(gs.in_finale() and gs._party != null and is_instance_valid(gs._party.stage), "Siegpause: Bühne des Siegmoments steht")
 	await frames(3)
 	check(gs._party != null and not gs.view.cam_override.is_empty(), "Siegfeier: Kamera fliegt zum Sieger")
 	check(gs.hud.modulate.a == 0.0 and not gs.view._dice.visible, "Siegfeier: Spieloberfläche und Würfel weg")
@@ -972,7 +988,7 @@ func test_build_after_trade() -> void:
 	check(g.valid_settlement_spots(p).has(spot), "Testplatz gültig")
 	var give_res := 4  # Erz
 	var rate: int = g.trade_rate(p, give_res)
-	g.players[p].res = [1, 1, 1, 0, rate]
+	g.players[p].res = [1, 1, 1, 0, rate * 2]
 	gs.revealed_for = p
 	gs._advance()
 	await frames(2)
@@ -998,9 +1014,14 @@ func test_build_after_trade() -> void:
 	check(w._info.text.begins_with("Du gibst"), "mit Auswahl steht die Zusammenfassung da: " + w._info.text)
 	eq(w._offer_btn.get_global_rect(), empty_rect, "Knopf springt nicht, wenn die Zeile sich füllt")
 	eq(gs._widget.give()[give_res], rate, "Gib-Menge passt sich dem Kurs an")
+	# Mehrfachtausch: noch einmal hoch = doppelt, ein drittes Mal reicht das Erz nicht.
+	press(&"up")
+	eq([w.give()[give_res], w.want()[3]], [rate * 2, 2], "zweimal hoch: doppelter Tausch")
+	press(&"up")
+	eq([w.give()[give_res], w.want()[3]], [rate * 2, 2], "dreimal geht nicht")
 	press(&"accept")
 	await frames(2)
-	eq(g.players[p].res, [1, 1, 1, 1, 0], "Bankhandel ausgeführt")
+	eq(g.players[p].res, [1, 1, 1, 2, 0], "Bankhandel ausgeführt (zweifach)")
 	it = _bar_item(gs, "settlement")
 	eq(it.get("enabled"), true, "nach dem Bankhandel: Siedlung baubar")
 	gs._widget.select("settlement")
@@ -1216,12 +1237,13 @@ func test_duo_build_and_lobby() -> void:
 	check(lobby._seats[1].idx != idx_before, "Links/Rechts wählt danach das Volk des zweiten Platzes")
 	lobby.handle_pressed(0, &"accept")
 	check(lobby._seats[1].locked, "A meldet den zweiten Platz bereit")
-	# Bereit: Platz 1 stellt mit ⯅ ⯆ das Tempo der Computer ein, mit ⯇ ⯈ die Brettgröße.
+	# Bereit: Platz 1 stellt mit ⯅ das Tempo der Computer ein (reihum), mit ⯇ ⯈ die Brettgröße.
 	var sp: String = lobby.get_options().speed
 	lobby.handle_pressed(0, &"up")
 	check(lobby.get_options().speed != sp, "⯅ ändert das Tempo der Computer")
-	lobby.handle_pressed(0, &"down")
-	eq(lobby.get_options().speed, sp, "⯆ stellt es zurück")
+	for k in Settings.BOT_SPEEDS.size() - 1:
+		lobby.handle_pressed(0, &"up")
+	eq(lobby.get_options().speed, sp, "⯅ läuft reihum zurück")
 	var bd: String = lobby.get_options().board
 	lobby.handle_pressed(0, &"right")
 	check(lobby.get_options().board != bd, "⯈ ändert die Brettgröße")
@@ -1248,6 +1270,70 @@ func test_duo_build_and_lobby() -> void:
 		per[st.device] = int(per.get(st.device, 0)) + 1
 	eq(per, {0: 2, 1: 1}, "3 Spieler auf 2 Controllern: 2 + 1")
 	l2.queue_free()
+	await test_lobby_seat_switch()
+
+
+## K-02/K-03: Mehrere Spieler an einem Controller wechseln mit ⯆ zwischen ihren Plätzen und einem freien Platz,
+## dort fügt A einen weiteren Spieler hinzu. Der Platz, der gerade einstellt, ist eingerahmt, die anderen gedimmt.
+func test_lobby_seat_switch() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	lobby.apply_plan(1, 2, 0)
+	await frames(2)
+	var cards: Array = lobby._cards
+	var framed := func() -> Array:
+		var out: Array = []
+		for i in cards.size():
+			if cards[i].focused:
+				out.append(i)
+		return out
+	eq(lobby.editing_seat(0), 0, "zuerst stellt Platz 1 ein")
+	eq(framed.call(), [0], "Platz 1 eingerahmt")
+	check(cards[0].device.text.contains("wählt gerade"), "Platz 1: „wählt gerade“")
+	check(cards[1].panel.modulate.a < 1.0, "Platz 2 wartet gedimmt")
+	lobby.handle_pressed(0, &"down")
+	eq([lobby.editing_seat(0), framed.call()], [1, [1]], "⯆: Platz 2 stellt ein, eingerahmt")
+	check(cards[0].panel.modulate.a < 1.0 and is_equal_approx(cards[1].panel.modulate.a, 1.0), "jetzt Platz 1 gedimmt")
+	var idx0: int = lobby._seats[0].idx
+	var idx1: int = lobby._seats[1].idx
+	lobby.handle_pressed(0, &"right")
+	check(lobby._seats[1].idx != idx1 and lobby._seats[0].idx == idx0, "⯈ wechselt das Volk des gewählten Platzes")
+	lobby.handle_pressed(0, &"accept")
+	check(lobby._seats[1].locked and not lobby._seats[0].locked, "A meldet den gewählten Platz bereit")
+	eq(lobby.editing_seat(0), 0, "danach geht es beim offenen Platz weiter")
+	# Freier Platz: ⯆ bis dorthin, A fügt einen Spieler an diesem Controller hinzu.
+	lobby.handle_pressed(0, &"down")
+	lobby.handle_pressed(0, &"down")
+	eq(lobby.editing_seat(0), -2, "⯆ erreicht den freien Platz")
+	eq(framed.call(), [2], "freier Platz eingerahmt")
+	eq(cards[2].join_text.text, "Spieler hinzufügen", "freier Platz: Spieler hinzufügen")
+	lobby.handle_pressed(0, &"right")
+	eq(lobby._seats.size(), 2, "auf dem freien Platz ändert ⯈ nichts")
+	lobby.handle_pressed(0, &"back")
+	eq([lobby._seats.size(), lobby.editing_seat(0)], [2, 0], "B kehrt zurück, nichts hinzugefügt")
+	lobby.handle_pressed(0, &"down")
+	lobby.handle_pressed(0, &"down")
+	lobby.handle_pressed(0, &"accept")
+	eq(lobby._seats.size(), 3, "A fügt den Spieler hinzu")
+	check(int(lobby._seats[2].device) == 0 and not lobby._seats[2].get("bot", false), "neuer Mensch am selben Controller")
+	eq([lobby.editing_seat(0), framed.call()], [2, [2]], "der neue Platz stellt gleich ein")
+	lobby.handle_pressed(0, &"accept")
+	lobby.handle_pressed(0, &"accept")
+	check(lobby._seats[0].locked and lobby._seats[2].locked, "alle drei bereit")
+	eq(framed.call(), [], "alle bereit: kein Rahmen mehr")
+	# Ein Gerät allein: kein Rahmen, ⯆ führt aber auch dort auf einen freien Platz.
+	var l3 = LobbyScript.new()
+	add_child(l3)
+	l3.apply_plan(1, 1, 0)
+	await frames(1)
+	var solo: bool = l3._cards[0].focused
+	check(not solo, "ein Spieler am Gerät: kein Rahmen")
+	l3.handle_pressed(0, &"down")
+	l3.handle_pressed(0, &"accept")
+	eq(l3._seats.size(), 2, "auch allein: ⯆ und A fügt einen zweiten Spieler hinzu")
+	l3.queue_free()
+	lobby.queue_free()
+	await frames(1)
 
 
 func test_duo_full_game() -> void:
@@ -1503,6 +1589,15 @@ func test_duo_cover_summary() -> void:
 	eq(gs.mode, "summary", "Rohstoffe verdeckt: Tafel nach dem Abdeckbild")
 	press(&"accept")
 	eq(gs.mode, "rolling", "danach würfeln")
+	# K-04: A halten schüttelt die Würfel in der Hand, Loslassen wirft (kräftiger, je länger gehalten).
+	InputRouter.pressed.emit(KB, &"accept")
+	await frames(6)
+	eq(gs.mode, "rolling", "A gehalten: noch nicht geworfen")
+	check(gs.view.dice_held(), "A gehalten: Würfel in der Hand")
+	check(gs._hand.held > 0.0, "Haltedauer zählt")
+	InputRouter.released.emit(KB, &"accept")
+	eq(gs.mode, "throwing", "Loslassen wirft")
+	check(not gs.view.dice_held(), "nach dem Wurf nicht mehr in der Hand")
 	_main.queue_free()
 	await frames(2)
 
@@ -1586,6 +1681,68 @@ func test_duo_seven(mode := "duo", opp := 2, res_all := false, open_res := true,
 	await frames(2)
 
 
+## K-06: Aufgeben im Pausemenü. Zu zweit an einem Gerät: Spieler 2 gibt mitten in seinem Zug auf, der Computer
+## spielt weiter (auch im Spielstand); gibt danach der letzte Mensch auf, endet die Partie.
+func test_resign() -> void:
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "duo", "opponents": 2, "speed": "fast"})
+	if not check(await wait_screen("game"), "Aufgeben: Partie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.ROLL
+	g.active = 1
+	gs.revealed_for = 1
+	gs._advance()
+	gs.open_pause(KB)
+	var texts: Array = gs.pause_menu._widget._items.map(func(it): return str(it.text))
+	check(texts.has("Aufgeben"), "Pausemenü zeigt „Aufgeben“ (%s)" % ", ".join(texts))
+	eq(gs.pause_menu.resign_seats.size(), 2, "zwei Menschen am Gerät: beide wählbar")
+	gs.pause_menu._on_main_choice("resign")
+	eq(gs.pause_menu.page, "resign", "erst wählen, wer aufgibt")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	eq(gs.pause_menu.page, "resign_confirm", "dann die Sicherheitsfrage")
+	gs.pause_menu.handle(&"accept")
+	check(not gs.is_cpu(1) and gs.pause_menu.page == "main", "„Nein“ steht vorn: nichts passiert")
+	gs.pause_menu._on_main_choice("resign")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	check(gs.is_cpu(1) and not gs.is_paused(), "Spieler 2 gibt auf: der Computer spielt den Platz")
+	eq(g.players[1].player_name, gs.seats[1].get("name", g.players[1].player_name), "Name bleibt in der Partie")
+	var n0: int = g.turn_number
+	for i in 3000:
+		if g.active != 1 or g.turn_number != n0:
+			break
+		await frames(1)
+	check(g.active != 1, "der Computer beendet den Zug von Spieler 2")
+	if gs.can_save():
+		gs.save_now()
+		var r: Dictionary = SaveSlots.read(gs.save_slot)
+		if check(r.status == "ok", "Spielstand lesbar (%s)" % r.status):
+			check(bool(r.data.seats[1].bot), "im Spielstand ist der Platz ein Computer")
+	gs.open_pause(KB)
+	eq(gs.pause_menu.resign_seats.size(), 1, "danach nur noch Spieler 1 am Gerät")
+	eq(gs.pause_menu.resign_note, "Die Partie endet.", "letzter Mensch: Partie endet")
+	var quit := [false]
+	gs.quit_to_menu.connect(func(): quit[0] = true)
+	var slot: int = gs.save_slot
+	gs.resign(0)
+	check(quit[0], "letzter Mensch gibt auf: zurück zum Hauptmenü")
+	if slot > 0:
+		eq(SaveSlots.read(slot).status, "empty", "Spielstand gelöscht")
+	_main.queue_free()
+	await frames(2)
+
+
 func _k01_tests() -> void:
 	await test_duo_seven()
 	await test_duo_seven("duo", 2, true)
@@ -1639,6 +1796,81 @@ func test_bar_shortcuts() -> void:
 	press(&"back")
 	await frames(1)
 	check(gs._widget_bar, "B führt zurück zur Aktionsleiste (mode %s, widget %s)" % [gs.mode, str(gs._widget)])
+	_main.queue_free()
+	await frames(2)
+
+
+## Volkskarte im Spiel (Mattis 22.12.2026): K öffnet sie für den eigenen Spieler, dessen übrige Tasten ruhen, K oder
+## Zurück schließt, die Pause schließt sie; Maus über der eigenen Tafel zeigt sie; die Tastenzeile nennt die Taste.
+## Zwei Menschen an einem Gerät: jeder sieht in seinem Zug sein Volk. Danach dasselbe im Archipel.
+func test_volk_card_ingame() -> void:
+	await _new_main()
+	_main._start_game([{"device": KB, "people": "handelsliga"}, {"device": KB, "people": "bergvolk"}, {"device": KB, "people": "waldlaeufer", "bot": true}], {"intro": false})
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(4)
+	while g.is_setup():
+		me.step(g)
+	g.active = 1
+	g.phase = Game.Phase.MAIN
+	gs.mode_player = 1
+	gs._main_menu()
+	await frames(2)
+	check(gs.hud._hint_row.get_children().any(func(c): return c.get_meta("cmd", &"") == &"volk"), "Tastenzeile zeigt die Volkskarte")
+	press(&"volk")
+	check(gs.volk.is_open(), "K öffnet die Volkskarte")
+	eq(gs.volk.player, 1, "zwei an einem Gerät: das Volk dessen, der am Zug ist")
+	eq(str(gs.volk.card().content.name), "Bergvolk", "Volkskarte zeigt das eigene Volk")
+	var sel = gs._widget.current().get("id")
+	press(&"right")
+	eq(gs._widget.current().get("id"), sel, "offen ruhen die übrigen Tasten")
+	press(&"volk")
+	check(not gs.volk.is_open(), "K schließt wieder")
+	# Gekaufte Stufe (K-07): Karte zeigt Stufe, Wirkung und Abklingzeit der Stufe.
+	var pl = g.players[1]
+	var tile: Dictionary = gs.volk_content(1).tile
+	eq(int(tile.levels), pl.ability_max_level(), "Volkskarte: so viele Stufen wie die Fähigkeit")
+	eq(int(tile.level), 1, "Volkskarte: Stufe 1 zu Beginn")
+	pl.ability_bought = pl.ability_max_level() - 1
+	tile = gs.volk_content(1).tile
+	eq(int(tile.level), pl.ability_max_level(), "Volkskarte: gekaufte Stufe")
+	eq(int(tile.cooldown), int(pl.ability().cooldown), "Volkskarte: Abklingzeit der Stufe")
+	eq(str(tile.text), str(pl.ability().text), "Volkskarte: Wirkung der Stufe")
+	pl.ability_bought = 0
+	press(&"volk")
+	press(&"back")
+	check(not gs.volk.is_open(), "Zurück schließt")
+	press(&"volk")
+	press(&"start")
+	check(not gs.volk.is_open() and gs.is_paused(), "Pause schließt die Karte")
+	gs.close_pause()
+	var r: Rect2 = gs.hud.player_rect(1)
+	gs._on_pointer(r.get_center())
+	check(gs.volk.is_open() and gs.volk.by_mouse, "Maus über der eigenen Tafel zeigt die Karte")
+	gs._on_pointer(Vector2(640, 400))
+	check(not gs.volk.is_open(), "Maus weg: Karte zu")
+	gs._on_pointer(gs.hud.player_rect(2).get_center())
+	check(not gs.volk.is_open(), "Tafel des Computers zeigt keine Karte")
+	_main.queue_free()
+	await frames(2)
+	# Archipel: eigene Werte, Monument als Kachel.
+	await _new_main()
+	var seats := [{"device": KB, "people": "seefahrerbund", "bot": false, "name": ""}, {"device": -10, "people": "bergvolk", "bot": true, "name": "", "level": "medium"}]
+	_main._start_game(seats, {"mode": "archipel", "speed": "fast", "test": true})
+	for i in 120:
+		await frames(1)
+		if _main.get("_game") != null and _main._game.get("game") != null:
+			break
+	var s = _main._game
+	await frames(5)
+	s._on_pressed(KB, &"volk")
+	check(s.volk.is_open(), "Archipel: K öffnet die Volkskarte")
+	if s.volk.is_open():
+		eq(str(s.volk.card().content.tile.kind), "monument", "Archipel: Monument statt Fähigkeit")
+		eq(str(s.volk.card().content.style), str(s.game.cfg.peoples.seefahrerbund.playstyle), "Archipel: eigener Volkssatz")
+	s._on_pressed(KB, &"volk")
+	check(not s.volk.is_open(), "Archipel: K schließt")
 	_main.queue_free()
 	await frames(2)
 
@@ -2017,17 +2249,20 @@ func test_people_info() -> void:
 	check(not lobby.detail_open(1), "nur für den eigenen Platz")
 	var c: Dictionary = lobby._cards[0]
 	var p: Dictionary = lobby._people(mine)
-	eq(c.d_name.text, lobby._people_name(mine), "Tafel zeigt zuerst das eigene Volk")
-	eq(c.d_texts.passive.text, str(p.passive), "Passiv aus balance.json")
-	eq(c.d_texts.weakness.text, str(p.weakness), "Schwäche aus balance.json")
-	check(c.d_texts.ability.text.contains(str(p.ability.name)) and c.d_texts.ability.text.contains("%d Züge" % int(p.ability.cooldown)), "Aktiv mit Abklingzeit aus balance.json")
-	eq(c.d_style.text, str(p.playstyle), "Spielweise")
+	var card: Dictionary = c.d_card.content
+	eq(str(card.name), lobby._people_name(mine), "Tafel zeigt zuerst das eigene Volk (als Volkskarte)")
+	eq(str(card.style), str(p.playstyle), "Spielweise")
+	eq(str(card.tile.name), str(p.ability.name), "Fähigkeit aus balance.json")
+	eq(int(card.tile.cooldown), int(p.ability.cooldown), "Abklingzeit aus balance.json")
+	check(card.rows.any(func(r): return r.good) and card.rows.any(func(r): return not r.good), "Vorteil und Nachteil")
+	await frames(2)
+	check(c.d_card.size.x <= c.d_card.get_parent().size.x + 1.0 and c.d_card.size.y * c.d_card.scale.y <= c.d_card.get_parent().size.y + 1.0, "Karte passt in den Platz")
 	# Anderes Gerät bleibt bedienbar.
 	lobby.handle_pressed(1, &"back")
 	check(not lobby._seats[1].locked, "anderes Gerät wird nicht blockiert")
 	var seen := {}
 	for k in lobby._people_ids.size():
-		seen[c.d_name.text] = true
+		seen[str(c.d_card.content.name)] = true
 		lobby.handle_pressed(0, &"right")
 	eq(seen.size(), lobby._people_ids.size(), "⯇ ⯈ blättert durch alle Völker")
 	eq(lobby._seats[0].idx, mine, "Blättern ändert die Wahl nicht")
@@ -2056,5 +2291,9 @@ func test_people_info() -> void:
 	check(not lobby.detail_open(0) and lobby._seats.size() == 1, "Esc schließt sie, Platz bleibt")
 	_key(KEY_F1)
 	check(lobby.detail_open(0), "F1 öffnet die Völker-Tafel")
+	_key(KEY_K)
+	check(not lobby.detail_open(0), "K schließt sie")
+	_key(KEY_K)
+	check(lobby.detail_open(0), "K (Volkskarte) öffnet sie ebenso")
 	lobby.queue_free()
 	await frames(2)

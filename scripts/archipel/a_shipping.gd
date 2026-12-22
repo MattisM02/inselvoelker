@@ -12,6 +12,16 @@ const SeamapMarks = preload("res://scripts/archipel/a_seamap_marks.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 
+## Bugwellen auf den Seewegen: Bildpunkte je Sekunde, Abstand in Bildpunkten (auf 1, 1/2 oder 1/4 Feld gerundet).
+## Deckkraft der Seewege (eigene, fremde) und Stärke der hellen Wellen auf der eigenen.
+const LINE_MINE := 0.6
+const LINE_OTHER := 0.45
+const LINE_WAVES := 0.35
+## Die Linie beginnt so weit vor der Ecke (Kopf des Stegs, Sealanes.PIER_END).
+const PIER_GAP := 0.9
+const WAKE_SPEED := 27.0
+const WAKE_GAP := 30.0
+
 ## So lange fliegt die Ladung vom Steg zur Spielertafel (Sekunden bei „Normal“).
 const FLY := 0.45
 const ICON := 24.0
@@ -24,6 +34,8 @@ var _lines: Array[MeshInstance3D] = []
 var _shown: Array = []
 var _fog_busy := false
 var _travel := 0.0
+## Weltmaß eines Bildpunkts beim letzten Bild: Die Bugwellen laufen damit auf dem Bildschirm immer gleich schnell.
+var _unit := 0.02
 ## Ladung auf dem Weg nach Hause: [{player, island, goods, extra, t}]; t = Sekunden seit dem Abheben, -1 = an Bord.
 var _loads: Array = []
 ## Je Spieler: Schiffe mit Ladung in dieser Ankunft und ihre Summe.
@@ -149,7 +161,9 @@ func _process(delta: float) -> void:
 				Audio.play("card_gain", -8.0 if s.is_bot(l.player) else -2.0)
 	if open:
 		if not s.instant() and not bool(s.settings.get("reduce_motion", false)):
-			_travel -= delta * ASeamap.DASH_SPEED  # nach Hause
+			# Nach Hause, in fester Geschwindigkeit auf dem Bildschirm, egal wie die Kamera fährt oder zoomt (A-06).
+			# Alle Wellenabstände teilen 1.0: So bleibt _travel klein und genau, ohne dass eine Welle springt.
+			_travel = fposmod(_travel - delta * WAKE_SPEED * _unit, 1.0)
 		_sync_lines()
 		marks.queue_redraw()
 
@@ -177,7 +191,8 @@ func _sync_lines() -> void:
 		_lines.clear()
 		for way in drawn:
 			var node := MeshInstance3D.new()
-			node.mesh = _band(way.pts, way.beside[0], way.beside[1])
+			var ends := _to_piers(way)
+			node.mesh = _band(ends[0], ends[1], ends[2])
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.material_override = ShaderMaterial.new()
 			node.material_override.shader = WAKE
@@ -193,6 +208,8 @@ func _sync_lines() -> void:
 	var goal: Dictionary = s.view.camera_goal()
 	var far: float = cam.global_position.distance_to(goal.target)
 	var unit: float = 2.0 * far * tan(deg_to_rad(cam.fov) * 0.5) / s.get_viewport().get_visible_rect().size.y
+	_unit = unit
+	var gap := wake_period(unit)
 	var me := viewer()
 	for node in _lines:
 		var p: int = node.get_meta("player")
@@ -202,11 +219,63 @@ func _sync_lines() -> void:
 		# Dunkle Farben decken stärker und leuchten etwas, helle bleiben zart: So heben sich die Wellen von beiden ab.
 		c.a = lerpf(0.85, 0.4, smoothstep(0.3, 0.8, c.get_luminance()))
 		m.set_shader_parameter("tint", Color.from_hsv(c.h, c.s, minf(1.0, c.v * 1.2), c.a))
-		m.set_shader_parameter("strength", 1.0 if mine else 0.5)
-		m.set_shader_parameter("radius", clampf((5.0 if mine else 2.2) * unit, 0.02, 0.15))
-		m.set_shader_parameter("period", clampf(30.0 * unit, 0.2, 1.0))
-		m.set_shader_parameter("waves", 1.0 if mine else 0.0)
+		# Dezent: weiche, halbdurchsichtige Bahn, die man vom Sofa aus noch erkennt; die eigene etwas deutlicher.
+		m.set_shader_parameter("strength", LINE_MINE if mine else LINE_OTHER)
+		m.set_shader_parameter("radius", clampf((3.4 if mine else 2.4) * unit, 0.02, 0.1))
+		m.set_shader_parameter("period", gap)
+		m.set_shader_parameter("waves", LINE_WAVES if mine else 0.0)
 		m.set_shader_parameter("travel", _travel)
+
+
+## Abstand der Bugwellen in Feldmaß: nur 1, 1/2 oder 1/4. Ein Zoom ändert ihn nie stufenlos (das schob die Wellen
+## früher rasend über die Linie); beim Wechsel der Stufe bleibt jede zweite Welle genau, wo sie war.
+static func wake_period(unit: float) -> float:
+	var n := clampi(roundi(log(1.0 / maxf(WAKE_GAP * unit, 0.001)) / log(2.0)), 0, 2)
+	return 1.0 / float(1 << n)
+
+
+## Linie samt Nachbar-Angaben, an beiden Enden in weichem Bogen bis an den Kopf des Stegs verlängert: So endet sie
+## sauber am Steg, auch wenn gerade kein Schiff davor liegt.
+func _to_piers(way: Dictionary) -> Array:
+	var pts: PackedVector2Array = way.pts
+	var other: PackedVector2Array = way.beside[0]
+	var across: PackedVector2Array = way.beside[1]
+	var route: Dictionary = s.game.players[int(way.player)].routes.get(int(way.island), {})
+	if pts.size() < 3 or int(route.get("home_v", -1)) < 0 or int(route.get("far_v", -1)) < 0:
+		return [pts, other, across]
+	var lanes = s.extras.fleet.lanes
+	var head := _lead_in(lanes.berth(int(route.home_v), PIER_GAP), lanes.sea_dir(int(route.home_v)), pts[0], pts[1] - pts[0])
+	var tail := _lead_in(lanes.berth(int(route.far_v), PIER_GAP), lanes.sea_dir(int(route.far_v)), pts[-1], pts[-2] - pts[-1])
+	tail.reverse()
+	var out := head + pts + tail
+	var o := PackedVector2Array()
+	var a := PackedVector2Array()
+	for i in head.size():
+		o.append(Vector2.INF)
+		a.append(Vector2.ZERO)
+	o.append_array(other)
+	a.append_array(across)
+	for i in tail.size():
+		o.append(Vector2.INF)
+		a.append(Vector2.ZERO)
+	return [out, o, a]
+
+
+## Punkte (alle gut 0,1) vom Steg p (hinaus in Richtung d) bis kurz vor q, wo die Linie in Richtung e weiterläuft.
+static func _lead_in(p: Vector2, d: Vector2, q: Vector2, e: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var dist := p.distance_to(q)
+	if dist < 0.05:
+		return out
+	var k := dist * 0.45
+	var c1 := p + d.normalized() * k
+	var c2 := q - e.normalized() * k
+	var n := maxi(2, ceili(dist / 0.1))
+	for i in n:
+		var t := float(i) / n
+		var u := 1.0 - t
+		out.append(p * u * u * u + c1 * 3.0 * u * u * t + c2 * 3.0 * u * t * t + q * t * t * t)
+	return out
 
 
 ## Band entlang der Linie pts (von zu Hause aus). UV = Länge und Abstand zur Mitte, UV2.x = Abstand zur Mitte einer
