@@ -1442,6 +1442,8 @@ func open_pause(device: int) -> void:
 	pause_menu.rules_override = "\n".join(rules)
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
+	_offer_resign(device)
+	pause_menu.resign_confirmed.connect(resign)
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -1466,6 +1468,60 @@ func open_pause(device: int) -> void:
 		close_pause()
 		quit_to_menu.emit())
 	Audio.play("pause", -8.0)
+
+
+## „Aufgeben“ im Pausemenü (K-06), wie im klassischen Spiel: die Menschen an diesem Gerät; der Computer spielt
+## den Platz weiter. Online-Gast: Partie verlassen (der Host übernimmt mit dem Computer). Letzter Mensch: Ende.
+func _offer_resign(device: int) -> void:
+	pause_menu.resign_seats = []
+	if game == null or game.phase == AGame.Phase.GAME_OVER:
+		return
+	if net_client != null:
+		var me := int(net_client.seat)
+		pause_menu.resign_seats = [{"seat": me, "name": shown_name(me)}]
+		pause_menu.resign_note = "Du verlässt die Partie, der Computer spielt deinen Platz weiter."
+		return
+	for i in seats.size():
+		if _is_local(i) and int(seats[i].device) == device:
+			pause_menu.resign_seats.append({"seat": i, "name": shown_name(i)})
+	if pause_menu.resign_seats.size() == 1 and _humans_besides(int(pause_menu.resign_seats[0].seat)) == 0:
+		pause_menu.resign_note = "Die Partie endet."
+
+
+## Menschen außer Platz p (am Tisch und online, auch getrennte Gäste).
+func _humans_besides(p: int) -> int:
+	var n := 0
+	for i in seats.size():
+		if i != p and not bool(seats[i].get("bot", false)):
+			n += 1
+	return n
+
+
+## Platz p gibt auf: Der Computer spielt ihn weiter (K-06).
+func resign(p: int) -> void:
+	if p < 0 or p >= seats.size() or game == null:
+		return
+	if net_client != null or _humans_besides(p) == 0:
+		close_pause()
+		if net_client == null and saves():
+			ASave.delete(online_save)
+		quit_to_menu.emit()
+		return
+	seats[p]["bot"] = true
+	seats[p]["resigned"] = true
+	var note := I18n.fill("%s gibt auf – der Computer spielt weiter.", [shown_name(p)])
+	hud.toast(note)
+	hud.base.add_log(note, p, game.turn)
+	close_pause()
+	_since.erase(p)
+	# Wartete ein Angebot auf seine Antwort: abgelehnt, der Handel geht weiter.
+	if mode == "offer" and trade.asked == p and net == null:
+		trade.answer(false)
+	if (game.current == p and mode in ["main", "cover", "list", "pick", "slot", "craft", "sea", "help", "summary"]) \
+			or (game.current == p and mode == "roll" and _throwing.is_empty()):
+		_advance()
+	if saves():
+		save_now()
 
 
 func close_pause() -> void:
