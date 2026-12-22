@@ -126,6 +126,12 @@ static func check_client(msg: Dictionary) -> String:
 			if not msg.get("args") is Array or msg.args.size() > 8:
 				return "Aktion fehlt"
 			return ""
+		"ptr":
+			# Zeiger des Spielers am Zug (NetPointer): Art der Auswahl und Stelle, sonst nichts.
+			var k = msg.get("k")
+			if msg.size() != 3 or not k is String or not k in ["", "vertex", "edge", "hex"] or not _is_int(msg.get("i"), -1, 100000):
+				return "Zeiger ungültig"
+			return ""
 		"ping":
 			return "" if _is_int(msg.get("n", 0), 0, 1 << 30) else "Ping ungültig"
 		"bye":

@@ -187,6 +187,13 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
 - **Speichern:** nur der Host (wie gewohnt automatisch nach jedem Zug). Ein geladener Online-Spielstand
   geht an einem Gerät weiter; Plätze der Gäste werden beim Laden Controllern zugeteilt.
 - **Nach dem Spiel:** „Zur Lobby“ beim Host holt alle Gäste zurück in die Lobby.
+- **Zeiger des Gegners** (Mattis 22.12.2026, klassisch und Archipel, `scripts/net/net_pointer.gd`): Wählt ein
+  Mensch am Zug einen Platz (Straße, Siedlung, Stadt, Sturm; im Archipel Feld, Werkstatt, Seeweg, Ausbau) oder
+  fährt mit der Maus darüber, sehen alle anderen Rechner dieselbe Markierung durchsichtig in seiner Volksfarbe
+  mit Namensschild; sie gleitet weich zur neuen Stelle. Über die Leitung geht nur `{"t": "ptr", "k": Art, "i":
+  Stelle}` – nur bei Änderung, höchstens 10 je Sekunde. Der Host leitet nur Zeiger des Platzes am Zug weiter
+  (höchstens alle 50 ms je Gast, das Neueste gewinnt). Der Zeiger verschwindet bei Abbruch der Wahl, beim
+  Zugwechsel und bei Verbindungsverlust; Computer zeigen ihre Züge ohnehin.
 
 ### Abbruch und Wiederverbinden
 
@@ -365,6 +372,7 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/net/net_view.gd` | Sicht eines Platzes (was verschickt werden darf) |
 | `scripts/net/net_rules.gd` | Wunsch prüfen und auf die echte Partie anwenden |
 | `scripts/net/net_host.gd` | Host: Gäste, Plätze, Ereignisse verteilen, Wiederverbinden |
+| `scripts/net/net_pointer.gd` | Zeiger des Spielers am Zug auf allen Rechnern (senden gedrosselt, weiterleiten, aufräumen) |
 | `scripts/game/recap.gd` | Merkliste „Seit deinem Zug“ je Platz; der Host schickt sie beim Wiederverbinden mit (nur dem eigenen Platz, gefiltert mit `net_view.gd`) |
 | `scripts/net/net_game.gd` | Partie beim Gast: Spiegel, jede Aktion wird zum Wunsch |
 | `scripts/net/net_client.gd` | Gast: verbinden, Spiegel aktuell halten |

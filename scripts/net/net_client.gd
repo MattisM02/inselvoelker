@@ -33,6 +33,8 @@ signal inbox_changed
 signal note(text: String, data: Dictionary)
 ## Ein Schritt des Hosts wurde angewandt (msg.re = Nummer des eigenen Wunschs, falls es die Antwort darauf ist).
 signal applied(msg: Dictionary)
+## Zeiger des Spielers am Zug auf dem Brett (NetPointer); kind "" = keine Auswahl mehr.
+signal pointer(seat: int, kind: String, id: int)
 
 const BALANCE := "res://data/balance.json"
 ## So lange wartet call_sync auf die Antwort des Hosts.
@@ -262,6 +264,11 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 			game = null
 			inbox.clear()
 			ended.emit(str(msg.get("note", "")))
+		"ptr":
+			var k = msg.get("k")
+			if game != null and msg.get("p") is int and msg.p >= 0 and msg.p < 8 and k is String and k in ["", "vertex", "edge", "hex"] \
+					and msg.get("i") is int and msg.i >= -1 and msg.i <= 100000:
+				pointer.emit(int(msg.p), k, int(msg.i))
 		"note":
 			var data = msg.get("data", {})
 			note.emit(str(msg.get("text", "")), data if data is Dictionary else {})
