@@ -18,6 +18,7 @@ const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const Res = preload("res://scripts/core/res.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const KB := -1
 const FRAME_CAP := 60000
 
@@ -36,6 +37,12 @@ func _ready() -> void:
 	load("res://scripts/core/player_names.gd").path = ""
 	if "--only-duo" in OS.get_cmdline_user_args():
 		await test_duo_full_game()
+		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+		TestSaves.clear(saves)
+		Audio.quit_game(0 if failed == 0 else 1)
+		return
+	if "--only-resign" in OS.get_cmdline_user_args():
+		await test_resign()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
 		Audio.quit_game(0 if failed == 0 else 1)
@@ -67,6 +74,7 @@ func _ready() -> void:
 	await test_duo_full_game()
 	await test_duo_cover_summary()
 	await _k01_tests()
+	await test_resign()
 	await test_bar_shortcuts()
 	await test_bot_speed_option()
 	await test_new_game_flow()
@@ -1668,6 +1676,68 @@ func test_duo_seven(mode := "duo", opp := 2, res_all := false, open_res := true,
 		check(not str(c).contains("ist am Zug"), what + ": Abdeckbild nach dem Abwerfen ist kein Zugwechsel (%s)" % c)
 	if open_res and not dev and discarders.has(1):
 		eq(back.filter(func(c): return str(c).begins_with(gs._name(0))), [], what + ": ohne Geheimes kein Abdeckbild zurück zu Spieler 1")
+	_main.queue_free()
+	await frames(2)
+
+
+## K-06: Aufgeben im Pausemenü. Zu zweit an einem Gerät: Spieler 2 gibt mitten in seinem Zug auf, der Computer
+## spielt weiter (auch im Spielstand); gibt danach der letzte Mensch auf, endet die Partie.
+func test_resign() -> void:
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "duo", "opponents": 2, "speed": "fast"})
+	if not check(await wait_screen("game"), "Aufgeben: Partie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var g = gs.game
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.ROLL
+	g.active = 1
+	gs.revealed_for = 1
+	gs._advance()
+	gs.open_pause(KB)
+	var texts: Array = gs.pause_menu._widget._items.map(func(it): return str(it.text))
+	check(texts.has("Aufgeben"), "Pausemenü zeigt „Aufgeben“ (%s)" % ", ".join(texts))
+	eq(gs.pause_menu.resign_seats.size(), 2, "zwei Menschen am Gerät: beide wählbar")
+	gs.pause_menu._on_main_choice("resign")
+	eq(gs.pause_menu.page, "resign", "erst wählen, wer aufgibt")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	eq(gs.pause_menu.page, "resign_confirm", "dann die Sicherheitsfrage")
+	gs.pause_menu.handle(&"accept")
+	check(not gs.is_cpu(1) and gs.pause_menu.page == "main", "„Nein“ steht vorn: nichts passiert")
+	gs.pause_menu._on_main_choice("resign")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	check(gs.is_cpu(1) and not gs.is_paused(), "Spieler 2 gibt auf: der Computer spielt den Platz")
+	eq(g.players[1].player_name, gs.seats[1].get("name", g.players[1].player_name), "Name bleibt in der Partie")
+	var n0: int = g.turn_number
+	for i in 3000:
+		if g.active != 1 or g.turn_number != n0:
+			break
+		await frames(1)
+	check(g.active != 1, "der Computer beendet den Zug von Spieler 2")
+	if gs.can_save():
+		gs.save_now()
+		var r: Dictionary = SaveSlots.read(gs.save_slot)
+		if check(r.status == "ok", "Spielstand lesbar (%s)" % r.status):
+			check(bool(r.data.seats[1].bot), "im Spielstand ist der Platz ein Computer")
+	gs.open_pause(KB)
+	eq(gs.pause_menu.resign_seats.size(), 1, "danach nur noch Spieler 1 am Gerät")
+	eq(gs.pause_menu.resign_note, "Die Partie endet.", "letzter Mensch: Partie endet")
+	var quit := [false]
+	gs.quit_to_menu.connect(func(): quit[0] = true)
+	var slot: int = gs.save_slot
+	gs.resign(0)
+	check(quit[0], "letzter Mensch gibt auf: zurück zum Hauptmenü")
+	if slot > 0:
+		eq(SaveSlots.read(slot).status, "empty", "Spielstand gelöscht")
 	_main.queue_free()
 	await frames(2)
 

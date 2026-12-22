@@ -1177,3 +1177,11 @@ neue Karten erst ab dem nächsten Zug,new cards only from next turn
 Links/Rechts: blättern · A: ausspielen · B: zurück,Left/Right: browse · A: play · B: back
 Links/Rechts: blättern · B: zurück,Left/Right: browse · B: back
 A: ausspielen · B: zurück,A: play · B: back
+"Du verlässt die Partie, der Computer spielt deinen Platz weiter.","You leave the game, the computer takes over your seat."
+Die Partie endet.,The game ends.
+%s gibt auf – der Computer spielt weiter.,%s {resigns|resign} – the computer plays on.
+Der Computer spielt den Platz weiter.,The computer takes over the seat.
+Aufgeben,Resign
+Wer gibt auf?,Who resigns?
+%s gibt auf?\n%s,%s {resigns|resign}?\n%s
+"Ja, aufgeben","Yes, resign"
