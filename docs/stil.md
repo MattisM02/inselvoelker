@@ -64,14 +64,14 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stelle
 
 | Volk | Farbe |
 | --- | --- |
-| Handelsliga | `#F6F1E3` (helles Elfenbein) |
+| Handelsliga | `#E07A2E` (warmes Kupferorange; bis 22.12. Elfenbein, auf dem Brett zu schwer zu erkennen) |
 | Bergvolk | `#76132F` (tiefes Weinrot) |
 | Waldläufer | `#6C2A92` (tiefes Purpur) |
 | Seefahrerbund | `#4A8CD2` (helles Königsblau) |
 
 Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in der Lobby. Im HUD trägt das Porträt-Medaillon (Avatar bzw. Volkswappen) diese Aufgabe, auf dem Brett Volksfarbe plus Form über jeder Figur (Option „Volkssymbole auf Figuren“, Standard an).
 
-Regeln: Keine Volksfarbe in Rot/Orange (Lehm), Grün (Wald, Weide) oder Gelb (Acker). Die Farben unterscheiden sich auch in der Helligkeit; auch bei simulierter Farbsehschwäche (Rot, Grün, Blau; Machado 2009, voll ausgeprägt) bleiben sie paarweise mindestens ΔE 20 auseinander (Test `test_people_colors_cvd`; im Spielbild unter warmem Licht sind es noch ΔE 15, deshalb zusätzlich die Formen). Deshalb ist das Königsblau hell und das Purpur tief: Beide dunkel lagen bei Rot-Grün-Schwäche nur ΔE 8 auseinander. Das Wappenfeld trägt die Volksfarbe (Waldläufer: Purpur). An Gebäuden und Straßen tragen nur Dach, Fahne und Belag die Volksfarbe (siehe „Figuren“); Gebäude stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
+Regeln: Keine Volksfarbe in Ziegelrot (Lehm), Grün (Wald, Weide) oder Gelb (Acker); das kräftige Kupferorange der Handelsliga (Mattis, 22.12.) liegt mindestens ΔE 30 von Lehm und Hügel entfernt und ist die am besten trennbare gedeckte Farbe zu den anderen drei Völkern, allen Feldern und dem Meer, auch bei Farbsehschwäche. Die Farben unterscheiden sich auch in der Helligkeit; auch bei simulierter Farbsehschwäche (Rot, Grün, Blau; Machado 2009, voll ausgeprägt) bleiben sie paarweise mindestens ΔE 20 auseinander (Test `test_people_colors_cvd`; im Spielbild unter warmem Licht sind es noch ΔE 15, deshalb zusätzlich die Formen). Deshalb ist das Königsblau hell und das Purpur tief: Beide dunkel lagen bei Rot-Grün-Schwäche nur ΔE 8 auseinander. Das Wappenfeld trägt die Volksfarbe (Waldläufer: Purpur). An Gebäuden und Straßen tragen nur Dach, Fahne und Belag die Volksfarbe (siehe „Figuren“); Gebäude stehen auf einem hellen Steinsockel mit weichem Schatten, damit sie sich vom Brett abheben.
 
 ### UI-Kit (Spiel-HUD, Dialoge, Menüs)
 
