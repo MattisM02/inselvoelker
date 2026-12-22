@@ -41,7 +41,7 @@ Eine Regel erzwingt es nicht. Wer nur handelt oder auf Eilande ausweicht, kann e
 - Jedes Feld hat **7 Bauplätze**. Der Platz vor dem eigenen Dorf ist reserviert, um die übrigen gibt es einen Wettlauf. Der Weg zum Dorf entsteht von selbst.
 - **Produktionsgebäude** (Sägemühle, Lehmgrube, Bauernhof, Mühle, Stollen) liefern, wenn die Zahl fällt: Stufe 1, 2, 3 = 1, 2, 3 Rohstoffe. Je Spieler höchstens 2 je Feld.
 - **Werkstätten** arbeiten in jedem eigenen Zug ohne Würfel: Zimmerei (2 Holz → 1 Bretter), Ziegelei (2 Lehm → 1 Ziegel), Weberei (2 Wolle → 1 Tuch), Backhaus (2 Getreide → 1 Brot), Steinmetz (2 Stein → 1 Quader). Neben dem passenden Produktionsgebäude 1 Ware mehr.
-- **Gegen Würfelpech:** Werkstätten ohne Würfel; Stufe 3 liefert auch 1 bei der Nachbarzahl; wer leer ausgeht, sammelt Fleiß (3 Fleiß = 1 Rohstoff).
+- **Gegen Würfelpech:** Werkstätten ohne Würfel; Stufe 3 liefert mehr (die Nachbarzahl bringt seit Mattis 22.12.2026 nichts mehr: Rohstoffe nur für Felder, deren Zahl fällt); wer leer ausgeht, sammelt Fleiß (3 Fleiß = 1 Rohstoff).
 
 | Bau | Kosten |
 | --- | --- |

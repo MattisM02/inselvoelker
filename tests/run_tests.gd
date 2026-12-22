@@ -95,7 +95,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
@@ -857,11 +857,22 @@ func test_gains_archipel() -> void:
 				recs[p].note(kind, d, g)
 				if (kind in AGains.FREE and kind != "ship_arrived") or (kind == "player_trade" and p in [int(d.player), int(d.other)]):
 					var sum := AGame.empty()
+					var port := AGame.empty()
 					for e in recs[p].ledger:
 						for i in AGame.GOODS:
-							sum[i] += int(e.plus[i]) - int(e.minus[i])
+							# Zeile „Hafen“ (A-05): wartet noch im fremden Hafen, nicht im Lager.
+							if e.why == "harbor":
+								port[i] += int(e.plus[i])
+							else:
+								sum[i] += int(e.plus[i]) - int(e.minus[i])
 					if sum != told:
 						bad.append("Partie %d %s: Merkliste %s statt %s" % [n, kind, sum, told])
+					var waits := AGame.empty()
+					for island in row.harbor:
+						for i in AGame.GOODS:
+							waits[i] += int(row.harbor[island][i])
+					if port != waits:
+						bad.append("Partie %d %s: Merkliste Hafen %s statt %s" % [n, kind, port, waits])
 			# Protokoll: die Zahlen der Zeile ergeben zusammen, was ankam.
 			if kind in ["yield", "fleiss", "ship_arrived", "revealed"]:
 				var want := 0
@@ -4962,6 +4973,39 @@ func test_qa2_readability() -> void:
 
 
 ## Low-Poly-Kartenbilder und Porträts: alle vorhanden, mit Mipmaps (klein ohne Flimmern), Karten nutzen sie.
+## K-09: Kartenansicht der Entwicklungskarten: groß, blätterbar, Text unverändert, ausspielen nur wenn erlaubt.
+func test_dev_cards_view() -> void:
+	var V = load("res://scripts/ui/dev_cards_view.gd")
+	var v = V.new()
+	var cards := [{"type": "victory_point", "turn": 1}, {"type": "monopoly", "turn": 5}, {"type": "guard", "turn": 2}]
+	v.setup(cards, 5, ["guard"])
+	eq(v.count(), 3, "alle Karten in der Ansicht")
+	eq(v.current().type, "guard", "beginnt bei einer spielbaren Karte")
+	eq(v._text.text, Res.DEV_TEXTS["guard"], "Text der Karte unverändert")
+	eq(v._name.text, Res.DEV_NAMES["guard"], "Name der Karte")
+	var got := []
+	v.confirmed.connect(func(t): got.append(t))
+	v.handle(&"accept")
+	eq(got, ["guard"], "A spielt die gezeigte Karte aus")
+	v.handle(&"right")
+	eq(v.current().type, "monopoly", "Rechts blättert weiter")
+	check(v.current().fresh and not v.can_play(v.index()), "neu gekauft: nicht spielbar")
+	check(v._status.text != "", "Grund steht unter der Karte")
+	v.handle(&"accept")
+	eq(got.size(), 1, "nicht spielbar: A tut nichts")
+	v.handle(&"right")
+	eq(v.current().type, "victory_point", "Siegpunkt am Ende")
+	v.handle(&"right")
+	eq(v.current().type, "victory_point", "am Ende bleibt es stehen")
+	var gone := [0]
+	v.cancelled.connect(func(): gone[0] += 1)
+	v.handle(&"back")
+	eq(gone[0], 1, "B schließt")
+	v.setup(cards, 5, ["guard"], "diesen Zug schon eine Karte ausgespielt")
+	check(not v.can_play(v.index()), "schon gespielt: keine Karte spielbar")
+	v.free()
+
+
 func test_card_images() -> void:
 	var GC = load("res://scripts/ui/game_card.gd")
 	for r in Res.COUNT:

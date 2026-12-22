@@ -46,6 +46,11 @@ func note(kind: String, d: Dictionary, g: AGame) -> void:
 			continue
 		if kind in AGains.FREE:
 			_book("yield" if kind == "yield" else "found", -1, e.stock, g.empty(), int(d.get("sum", 0)))
+			# Was im fremden Hafen auf das Schiff wartet, steht als eigene Zeile „Hafen“ da (A-05); im Lager ist es noch nicht.
+			var there := g.empty()
+			for island in e.harbor:
+				AGains._add(there, e.harbor[island])
+			_book("harbor", -1, there, g.empty())
 		elif kind == "player_trade":
 			_book("trade", int(d.other) if actor == me else actor, e.stock, AGains.paid(kind, d, me))
 	match kind:
@@ -89,12 +94,13 @@ func reasons(g: AGame) -> Array:
 	var all: Array = ledger.duplicate(true)
 	var rest := _minus(_seen(g, me), stock[me])
 	for e in all:
-		rest = _minus(rest, _minus(e.plus, e.minus))
+		if e.why != "harbor":
+			rest = _minus(rest, _minus(e.plus, e.minus))
 	if rest.any(func(x): return int(x) != 0):
 		all.append({"why": "other", "who": -1, "sum": 0, "hidden": 0,
 			"plus": rest.map(func(x): return maxi(x, 0)), "minus": rest.map(func(x): return maxi(-x, 0))})
 	var out: Array = []
-	for why in ["trade", "found", "other", "yield"]:
+	for why in ["trade", "found", "other", "yield", "harbor"]:
 		var groups := {}
 		for e in all:
 			if e.why != why:
