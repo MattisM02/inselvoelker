@@ -168,7 +168,7 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 			return "card_discard"
 		"bank_trade", "trade_done", "player_trade":
 			return "trade_ok"
-		"trade_declined":
+		"trade_declined", "trade_withdrawn":
 			return "trade_no"
 		"storm":
 			return "storm"

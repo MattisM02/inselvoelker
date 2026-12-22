@@ -103,8 +103,14 @@ func bank_trade(give: int, get_res: int) -> Dictionary:
 func propose_trade(to: int, give: Array, want: Array) -> Dictionary:
 	return _request("propose_trade", [to, give, want])
 
-func respond_trade(accept: bool, _reason := "") -> Dictionary:
-	return _request("respond_trade", [accept])
+## Mit der Nummer des gezeigten Angebots: Hat der Anbieter es inzwischen zurückgezogen oder geändert, gilt das Ja nicht.
+func respond_trade(accept: bool, _reason := "", n := -1) -> Dictionary:
+	if n < 0:
+		n = int(pending_trade.get("n", -1))
+	return _request("respond_trade", [accept] if n < 0 else [accept, n])
+
+func cancel_trade() -> Dictionary:
+	return _request("cancel_trade", [])
 
 func play_dev(type: String, args := {}) -> Dictionary:
 	return _request("play_dev", [type, args])

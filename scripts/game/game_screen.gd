@@ -345,6 +345,7 @@ func _begin() -> void:
 	add_child(_canvas)
 	hud = Hud.new()
 	hud.open_res = bool(options.get("open_res", true))
+	_sync_hands()
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
 	hud.ability_ready.connect(func(p): if not is_bot(p): Audio.play("bonus", -14.0))
@@ -2060,7 +2061,7 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		var cap: Array = o.res.duplicate() if hud.open_res else o.res.map(func(_n): return mini(9, o.card_count()))
 		var id: int = o.index
 		partners.append({"id": id, "name": o.people_name() if o.is_computer() else o.short_name(), "people": o.people_id,
-			"color": o.color(), "cap": cap, "can_pay": func(want: Array) -> bool: return game.can_afford(id, want)})
+			"color": o.color(), "cap": cap, "can_pay": func(want: Array) -> bool: return game.hidden_hands or game.can_afford(id, want)})
 	_trade.state["last"] = _trade_last.get(p, {})
 	var w = TradePanel.new()
 	w.kind = _kind_for(p)
@@ -2095,6 +2096,12 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		mode = "widget"
 		hud.set_hint("")
 		hud.set_prompt("%s: Was möchtest du tauschen, und mit wem?" % _name(p))
+
+
+## Verdeckte Rohstoffe: Angebote gehen an alle, auch an wen nicht zahlen kann (game.gd, hidden_hands).
+func _sync_hands() -> void:
+	if game != null:
+		game.hidden_hands = not hud.open_res
 
 
 func _all_res() -> Array:
@@ -2263,7 +2270,33 @@ func _show_offer() -> void:
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
 	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)))
-	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
+	# Antwortet der Gefragte nicht, zieht der Anbieter mit B (Rechtsklick) zurück – nur mit eigenem Gerät,
+	# sonst wäre B am geteilten Controller schon das Ablehnen.
+	if _can_withdraw_offer():
+		hud.set_prompt("Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to))
+		hud.set_hint_keys(_kind_for(int(t.from)), "B: Angebot zurückziehen")
+	else:
+		hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
+		hud.set_hint("")
+
+
+## Darf der Anbieter das offene Angebot mit seinem Gerät zurückziehen (eigenes Gerät, nicht das des Gefragten)?
+func _can_withdraw_offer(device := -1) -> bool:
+	if game.phase != P.TRADE_PENDING:
+		return false
+	var from := int(game.pending_trade.get("from", -1))
+	var to := int(game.pending_trade.get("to", -1))
+	if is_bot(from) or from < 0 or from >= seats.size():
+		return false
+	if device < 0:
+		device = int(seats[from].device)
+	return _device_owns(from, device) and not _device_owns(to, device)
+
+
+func _withdraw_offer() -> void:
+	_trade_queue = []
+	hud.hide_overlay()
+	_do(game.cancel_trade())
 
 
 # --- Spielende -----------------------------------------------------------------------
@@ -2595,6 +2628,7 @@ func apply_settings(values: Dictionary) -> void:
 	options["open_res"] = bool(values.get("open_res", true))
 	options["hold_to_show"] = bool(values.get("hold_to_show", false))
 	hud.open_res = options.open_res
+	_sync_hands()
 	_set_speed(str(values.get("bot_speed", Tempo.stage)))
 	if view:
 		view.set_piece_symbols(bool(values.get("piece_symbols", true)))
@@ -2740,6 +2774,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				elif cmd == &"back":
 					hud.hide_overlay()
 					_do(game.respond_trade(false))
+			elif cmd == &"back" and _can_withdraw_offer(device):
+				_withdraw_offer()
 		"board":
 			if _device_owns(mode_player, device):
 				_board_input(cmd, device)
@@ -2876,6 +2912,9 @@ func _on_pointer(pos: Vector2) -> void:
 			if _device_owns(mode_player, kb):
 				var hit: StringName = hud.offer_hover(pos)
 				InputRouter.claim_pointer(hit, &"back")
+			elif _can_withdraw_offer(kb):
+				# Anbieter an der Maus: Rechtsklick oder Klick auf den Tastenhinweis zieht zurück.
+				InputRouter.claim_pointer(hud.hint_hover(pos), &"back")
 		"cover", "rolling":
 			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
@@ -2972,7 +3011,7 @@ func _on_released(device: int, cmd: StringName) -> void:
 ## Wessen Wappen vor einer Protokollzeile steht.
 func _event_player(kind: String, d: Dictionary) -> int:
 	match kind:
-		"trade_offer", "trade_done":
+		"trade_offer", "trade_done", "trade_withdrawn":
 			return int(d.get("from", -1))
 		"trade_declined":
 			return int(d.get("to", -1))
@@ -3134,6 +3173,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "Handel: %s gibt %s, %s gibt %s." % [_name(d.from), Res.describe(d.give), _name(d.to), Res.describe(d.want)]
 			if str(d.get("reason", "")) != "":
 				text += " (%s %s)" % [_name(d.to), d.reason]
+		"trade_withdrawn":
+			text = "%s zieht das Angebot an %s zurück." % [_name(d.from), _name(d.to)]
 		"trade_declined":
 			text = "%s lehnt das Angebot ab." % _name(d.to)
 			if str(d.get("reason", "")) != "":
