@@ -36,6 +36,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const ButtonGlyphScript = preload("res://scripts/ui/button_glyph.gd")
@@ -3067,6 +3068,16 @@ func test_dice_throw() -> void:
 	check(t1.origin.distance_to(to.origin) < 0.001, "Wurf endet auf dem Ruheplatz")
 	eq(BoardView.face_on_top(t1.basis), 5, "Endlage zeigt die Augenzahl")
 	check(BoardView.face_on_top(t0.basis) == BoardView.face_on_top(from.basis), "Start in Schwebelage")
+	# Kräftig geworfen (Taste lange gehalten): gleiche Start- und Endlage, höhere Sprünge.
+	for f in [0.25, 0.5, 1.0]:
+		var e1: Transform3D = BoardView.throw_xf(from, to, 1.0, f)
+		check(e1.origin.distance_to(to.origin) < 0.001 and BoardView.face_on_top(e1.basis) == 5, "kräftiger Wurf endet gleich (%.2f)" % f)
+		check(BoardView.throw_xf(from, to, 0.0, f).basis.get_rotation_quaternion().angle_to(t0.basis.get_rotation_quaternion()) < 0.01, "kräftiger Wurf beginnt in Schwebelage (%.2f)" % f)
+	var mid := (BoardView.DICE_HITS[0][0] + BoardView.DICE_HITS[1][0]) * 0.5
+	check(BoardView.throw_xf(from, to, mid, 1.0).origin.y > BoardView.throw_xf(from, to, mid, 0.0).origin.y, "kräftiger Wurf springt höher")
+	eq(DiceInput.hold_force(0.0, 1.2), 0.0, "kurz gedrückt: normaler Wurf")
+	eq(DiceInput.hold_force(0.6, 1.2), 0.5, "halb gehalten: halbe Kraft")
+	eq(DiceInput.hold_force(9.0, 1.2), 1.0, "Kraft begrenzt")
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
 	var bv = BoardView.new()
@@ -3077,9 +3088,12 @@ func test_dice_throw() -> void:
 	bv.dice_landed.connect(func(): landed[0] += 1)
 	bv.await_dice()
 	eq(bv.dice_mode(), "await", "Würfel schweben")
+	bv.hold_dice(true, 0.5)
+	check(bv.dice_held(), "Würfel in der Hand")
 	eq(bv.get_node("Dice").get_child_count(), 2, "zwei Würfel")
-	bv.throw_dice(6, 2)
+	bv.throw_dice(6, 2, 1.0, 0.8)
 	eq(bv.dice_mode(), "throw", "Würfel fliegen")
+	check(not bv.dice_held(), "Wurf: aus der Hand")
 	var t := 0.0
 	while t < BoardView.THROW_SECONDS + 0.2:
 		bv._update_dice(0.05)
@@ -3103,6 +3117,27 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+	# Weniger empfindlich (Mattis 22.12.): ein Ruck (Hinlegen, Anstoßen) wirft nicht, erst mehrere kurz hintereinander.
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", "standard").get("dice", {})
+	check(float(cfg.get("shake_g", 0)) >= 2.0, "Schüttel-Schwelle hoch genug")
+	var hand = DiceHand.new(null, cfg)
+	var thrown := false
+	for i in 20:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i < 4) or thrown
+	check(not thrown, "ein langer Ruck wirft nicht")
+	hand.advance(2.0)
+	thrown = false
+	for i in 60:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 8 < 2 and i < 40) or thrown
+	check(thrown, "mehrmals kräftig geschüttelt: Wurf")
+	hand.advance(2.0)
+	thrown = false
+	for i in 6:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 2 == 0) or thrown
+	check(not thrown, "kurzes Klappern (unter der Mindestdauer) wirft nicht")
 
 
 ## Anzahl Paare (a, b) aus ids, bei denen b von a aus mit den Richtungen dirs nicht erreichbar ist.

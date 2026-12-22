@@ -1,7 +1,7 @@
 {
   "win_points": 10,
   "bot_pace": {"delay": 0.35, "build": 1.0, "road": 0.6, "bank": 0.7, "bundle_scale": 0.6, "trade": 1.8, "trade_bot": 0.7, "offer": 1.8, "decline": 0.6, "dev": 1.1, "ability": 1.2, "storm": 1.2, "steal": 1.3, "discard": 0.7, "end": 0.3, "turn": 0.5, "gap": 0.15, "min_show": 0.5, "human_show": 1.6, "human_min": 0.9},
-  "dice": {"shake_g": 1.2, "ai_delay": 0.9, "bot_throw": {"wait": 0.35, "speed": 1.8, "max_speed": 3.6}, "yield": {"who": 1.2, "sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5, "bot_confirm": 1.6, "bot_scale": 0.45, "own_short_scale": 0.45, "own_confirm": 2.0, "bot_short_scale": 0.35, "quiet_scale": 0.25, "read_seconds": 3.0, "read_fade": 0.3}, "start_roll": {"show": 1.0, "tie": 2.0, "order": 3.0, "order_min": 1.2}},
+  "dice": {"shake_g": 2.2, "shake_jerks": 3, "shake_window": 0.8, "shake_min": 0.2, "shake_force": 0.7, "hold_full": 1.2, "hold_max": 4.0, "ai_delay": 0.9, "bot_throw": {"wait": 0.35, "speed": 1.8, "max_speed": 3.6}, "yield": {"who": 1.2, "sum": 0.8, "to_pin": 0.0, "per_hex": 1.3, "settle": 0.5, "bot_confirm": 1.6, "bot_scale": 0.45, "own_short_scale": 0.45, "own_confirm": 2.0, "bot_short_scale": 0.35, "quiet_scale": 0.25, "read_seconds": 3.0, "read_fade": 0.3}, "start_roll": {"show": 1.0, "tie": 2.0, "order": 3.0, "order_min": 1.2}},
   "bank_per_resource": 19,
   "board": {
     "preset": "standard",
