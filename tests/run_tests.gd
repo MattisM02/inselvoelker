@@ -33,6 +33,8 @@ const SteamLayer = preload("res://scripts/platform/steam.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const VolkCard = preload("res://scripts/ui/volk_card.gd")
+const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
@@ -94,7 +96,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_i18n", "test_achievements", "test_victory_headline",
+		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
@@ -5776,6 +5778,76 @@ func test_credits() -> void:
 
 ## Übersetzung: jeder Spielertext im Code hat einen englischen Eintrag, Vorlagen passen zusammen,
 ## zusammengesetzte Texte werden übersetzt, die Sprache lässt sich umschalten.
+## Volkskarte (Mattis 22.12.2026): alles aus den Daten, Vor-/Nachteil aus dem Vergleich mit den Grundregeln.
+func test_volk_card() -> void:
+	var bal := VolkCard.balance()
+	var arc := VolkCard.archipel_cfg()
+	# Jeder Wert der Daten hat ein Bild: kommt ein neuer hinzu, fällt es hier auf (sonst fehlte er still auf der Karte).
+	var classic_keys := ["bank_rate", "discard_more_than", "costs", "storm_yield_per_building", "harbor_via_road", "inland_settlement_extra"]
+	var arc_keys := ["playstyle", "bank_rate", "post_yield", "upgrade_discount", "storm_proof", "prod_per_hex", "start_harbor", "range", "cargo"]
+	for id in bal.peoples:
+		var p := Game.people_for(bal, id, 4)
+		for k in p.get("modifiers", {}):
+			check(k in classic_keys, "Volkskarte kennt den Wert %s (%s)" % [k, id])
+		var c := VolkCard.classic(p, bal, id)
+		eq(str(c.name), str(p.name), "Name aus balance.json")
+		eq(c.color, Color(str(p.color)), "Farbe aus balance.json")
+		eq(str(c.tile.name), str(p.ability.name), "Fähigkeit aus balance.json")
+		eq(int(c.tile.cooldown), int(p.ability.cooldown), "Abklingzeit aus balance.json")
+		check(c.rows.size() >= 2, "%s: mindestens zwei Punkte" % id)
+		check(c.rows.any(func(r): return not r.good), "%s: klassisch auch ein Nachteil" % id)
+		for r in c.rows:
+			check(I18n.english(str(r.text)) != "", "übersetzt: %s" % r.text)
+		for k in arc.peoples.get(id, {}):
+			check(k in arc_keys, "Volkskarte kennt den Archipel-Wert %s (%s)" % [k, id])
+		var a := VolkCard.archipel(p, arc.peoples[id], arc.rules, arc.monuments[id], id, 1)
+		eq(str(a.style), str(arc.peoples[id].playstyle), "Archipel: eigener Volkssatz")
+		eq(str(a.tile.kind), "monument", "Archipel: Kachel ist das Monument")
+		eq(int(a.tile.levels), arc.monuments[id].stages.size(), "Monument-Stufen aus archipel.json")
+		check(not a.rows.is_empty(), "%s: Archipel-Vorteile" % id)
+		for r in a.rows:
+			check(I18n.english(str(r.text)) != "", "übersetzt: %s" % r.text)
+	# Vorzeichen aus dem Vergleich: billiger tauschen = Vorteil, teurer = Nachteil; alter Wert daneben.
+	var liga := VolkCard.classic(Game.people_for(bal, "handelsliga", 4), bal, "handelsliga")
+	var bank: Dictionary = liga.rows.filter(func(r): return r.text == "Bankhandel")[0]
+	check(bank.good and bank.value == "3:1" and bank.was == "4:1", "Handelsliga: Bank 3:1 statt 4:1 ist ein Vorteil")
+	var berg := VolkCard.classic(Game.people_for(bal, "bergvolk", 4), bal, "bergvolk")
+	check(not berg.rows.filter(func(r): return r.text == "Bankhandel")[0].good, "Bergvolk: Bank 6:1 ist ein Nachteil")
+	check(berg.rows[0].good, "Vorteile stehen vor den Nachteilen")
+	# Anpassungen je Spielerzahl: Seefahrer zahlen zu dritt keinen Holzaufschlag (dann fehlt der Nachteil).
+	var see3 := VolkCard.classic(Game.people_for(bal, "seefahrerbund", 3), bal, "seefahrerbund")
+	check(not see3.rows.any(func(r): return r.text == "Siedlung abseits der Küste"), "Seefahrer zu dritt: kein Holzaufschlag")
+	# Stufen der Fähigkeit (K-07): erscheinen, sobald die Daten sie nennen.
+	var staged := Game.people_for(bal, "waldlaeufer", 4)
+	staged.ability["levels"] = [{}, {}, {}]
+	var st := VolkCard.classic(staged, bal, "waldlaeufer", 2, 2)
+	check(int(st.tile.levels) == 3 and int(st.tile.level) == 2, "Stufen der Fähigkeit aus den Daten")
+	# Zeichnen: Größe wächst mit der Schrift, schmale Karte (Lobby) bricht um statt abzuschneiden.
+	var card := VolkCard.new()
+	card.content = liga
+	root.add_child(card)
+	var normal := card.size
+	UiThemeScript.text_scale = 1.3
+	card.content = liga
+	check(card.size.x > normal.x and card.size.y > normal.y, "130 %: Karte wächst mit")
+	check(card.size.y <= 720.0 - 70.0, "130 %: passt mit Tastenhinweis in 720 px Höhe")
+	UiThemeScript.text_scale = 1.0
+	card.card_width = 280.0
+	eq(card.size.x, 280.0, "schmale Karte")
+	check(card._l.rows.all(func(h): return h >= VolkCard.ROW), "schmal: Zeilen brechen um statt abzuschneiden")
+	card.free()
+	# Im Spiel: gehört dem Gerät, das sie öffnete; dessen übrige Tasten ruhen, andere Geräte bleiben frei.
+	var host := VolkCardHost.new()
+	host.open(root, liga, 3, 0, "xbox")
+	check(host.is_open() and host.card() != null, "Karte offen")
+	check(host.handle(3, &"x"), "eigene Tasten ruhen")
+	check(not host.handle(5, &"accept"), "andere Geräte bleiben frei")
+	check(host.handle(3, &"volk") and not host.is_open(), "dieselbe Taste schließt")
+	host.open(root, liga, InputRouterScript.KEYBOARD, 0, "keyboard", true)
+	check(not host.handle(InputRouterScript.KEYBOARD, &"accept") and host.is_open(), "Maus: Tastatur spielt weiter")
+	check(host.handle(InputRouterScript.KEYBOARD, &"back") and not host.is_open(), "Maus: Zurück schließt")
+
+
 func test_i18n() -> void:
 	var table: Dictionary = I18n.table()
 	var found: Dictionary = I18nScan.scan()
