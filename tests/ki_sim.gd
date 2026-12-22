@@ -97,7 +97,7 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 				_add(count, "Angebote")
 				if int(d.to) == 0:
 					_add(count, "Angebote an Platz 0")
-			"dev_bought", "bank_trade", "trade_done", "trade_declined", "largest_army", "longest_road", "ability", "turn":
+			"dev_bought", "bank_trade", "trade_done", "trade_declined", "largest_army", "longest_road", "ability", "ability_level", "turn":
 				_add(count, kind)
 	g.event.connect(on_event)
 	var steps := 0

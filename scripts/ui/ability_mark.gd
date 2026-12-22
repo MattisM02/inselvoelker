@@ -4,6 +4,7 @@ extends Control
 ##   bereit    geschlossener goldener Ring mit Schein und Stern, Wappen in Farbe; auf der Kachel wandert ein Glanz
 ##   gesperrt  geschlossener matter Ring mit Schloss (aufgeladen, aber die Bedingung fehlt gerade)
 ##   lädt      ein Ringstück je Zug, gefüllt = geschafft; Wappen grau, dazu die restlichen Züge als Zahl
+## Stufe der Fähigkeit: oben auf dem Ring eine Perle je Stufe, erreichte golden, offene als dunkle Mulde.
 ## Nichts ändert Lage oder Größe. „Bewegung reduzieren“ (still): kein Glanz, kein Atmen, Aufleuchten nur als Licht.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -23,6 +24,9 @@ var charge := 0
 var cooldown := 1
 ## Bedingungen der Fähigkeit erfüllt (nur auf der eigenen Kachel bekannt).
 var usable := true
+## Stufe (1 …) und höchste Stufe; ohne Stufen (max_level 1) keine Perlen.
+var level := 1
+var max_level := 1
 ## Nur der Ring, um das Porträt der Spielertafel.
 var portrait := false
 var _flash := 0.0
@@ -114,6 +118,23 @@ func _draw() -> void:
 	if _flash > 0.0:
 		var out := 0.0 if still else (1.0 - _flash) * r * 0.45
 		draw_arc(c, mid + out, 0.0, TAU, 48, Color(1, 0.95, 0.75, _flash), w * (0.6 + _flash), true)
+	if max_level > 1:
+		_draw_level(c, mid, w)
+
+
+## Perlen der Stufe oben auf dem Ring, mittig um 12 Uhr.
+func _draw_level(c: Vector2, mid: float, w: float) -> void:
+	var pr := maxf(3.5, w * 0.62)
+	var step := (pr * 2.6) / mid
+	for i in max_level:
+		var a := -PI * 0.5 + (i - (max_level - 1) * 0.5) * step
+		var at := c + Vector2.from_angle(a) * mid
+		draw_circle(at, pr + 1.5, UITheme.INK, true, -1.0, true)
+		if i < level:
+			draw_circle(at, pr, BRIGHT, true, -1.0, true)
+			draw_circle(at - Vector2(pr, pr) * 0.3, pr * 0.35, Color("#fff3c4"), true, -1.0, true)
+		else:
+			draw_circle(at, pr * 0.55, UITheme.WOOD_DARK, true, -1.0, true)
 
 
 func _draw_crest(c: Vector2, inner: float, st: String) -> void:

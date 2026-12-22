@@ -1588,6 +1588,15 @@ func test_duo_cover_summary() -> void:
 	eq(gs.mode, "summary", "Rohstoffe verdeckt: Tafel nach dem Abdeckbild")
 	press(&"accept")
 	eq(gs.mode, "rolling", "danach würfeln")
+	# K-04: A halten schüttelt die Würfel in der Hand, Loslassen wirft (kräftiger, je länger gehalten).
+	InputRouter.pressed.emit(KB, &"accept")
+	await frames(6)
+	eq(gs.mode, "rolling", "A gehalten: noch nicht geworfen")
+	check(gs.view.dice_held(), "A gehalten: Würfel in der Hand")
+	check(gs._hand.held > 0.0, "Haltedauer zählt")
+	InputRouter.released.emit(KB, &"accept")
+	eq(gs.mode, "throwing", "Loslassen wirft")
+	check(not gs.view.dice_held(), "nach dem Wurf nicht mehr in der Hand")
 	_main.queue_free()
 	await frames(2)
 

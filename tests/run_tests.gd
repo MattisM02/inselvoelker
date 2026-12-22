@@ -36,6 +36,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
+const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const ButtonGlyphScript = preload("res://scripts/ui/button_glyph.gd")
@@ -86,7 +87,7 @@ func _initialize() -> void:
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
-		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
+		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
@@ -1853,6 +1854,57 @@ func test_ability_deep_shaft() -> void:
 	check(conserved(g), "Erhaltung")
 
 
+func test_ability_levels() -> void:
+	var g = fresh(32)
+	g.active = BV
+	var pl = g.players[BV]
+	eq(pl.ability_level(), 1, "startet auf Stufe 1")
+	eq(pl.ability_max_level(), 3, "drei Stufen")
+	eq(g.ability_amount(BV), 1, "Stufe 1: 1 Erz")
+	var cd1: int = g.ability_cooldown(BV)
+	clear_hands(g)
+	eq(g.ability_level_block_reason(BV), "Zu wenig Rohstoffe.", "ohne Karten kein Kauf")
+	no(g.buy_ability_level(), "ohne Karten")
+	var c2: Array = g.ability_level_cost(BV)
+	eq(c2, arr(2, 1, 1, 1, 0), "Stufe 2 kostet 2 Holz, 1 Lehm, 1 Wolle, 1 Getreide")
+	give(g, BV, c2)
+	g.phase = Game.Phase.ROLL
+	no(g.buy_ability_level(), "nicht vor dem Würfeln")
+	g.phase = Game.Phase.MAIN
+	g.undo_enabled = true
+	ok(g.buy_ability_level(), "Stufe 2 gekauft")
+	eq(pl.res, Res.empty(), "bezahlt")
+	eq(pl.ability_level(), 2, "Stufe 2")
+	eq(g.undo_kind(), "ability_level", "Stufenkauf rücknehmbar")
+	ok(g.undo(), "zurück")
+	eq(pl.ability_level(), 1, "nach Zurück wieder Stufe 1")
+	eq(pl.res, c2, "Rohstoffe zurück")
+	ok(g.buy_ability_level(), "Stufe 2 erneut gekauft")
+	eq(g.ability_amount(BV), 2, "Stufe 2: 2 Erz")
+	eq(g.ability_cooldown(BV), cd1, "Stufe 2: Abklingzeit gleich")
+	check(str(pl.ability().text).begins_with("2 Erz"), "Text nennt 2 Erz")
+	var m := producing_hex(g, "mountains")
+	if m < 0:
+		m = g.board.land_hexes().filter(func(x): return g.board.hexes[x].terrain == "mountains")[0]
+	g.buildings[g.board.hexes[m].vertices[0]] = {"player": BV, "city": false}
+	pl.ability_charge = g.ability_cooldown(BV)
+	ok(g.use_ability(), "Stufe 2 nutzen")
+	eq(pl.res[Res.ORE], 2, "2 Erz erhalten")
+	clear_hands(g)
+	give(g, BV, g.ability_level_cost(BV))
+	ok(g.buy_ability_level(), "Stufe 3 gekauft")
+	eq(pl.ability_level(), 3, "Stufe 3")
+	eq(g.ability_cooldown(BV), cd1 - 1, "Stufe 3: 1 Zug kürzer")
+	eq(g.ability_level_cost(BV), [], "keine Stufe 4")
+	eq(g.ability_level_block_reason(BV), "Höchste Stufe erreicht.", "höchste Stufe")
+	check(conserved(g), "Erhaltung")
+	var items: Array = preload("res://scripts/game/turn_actions.gd").items(g, BV).filter(func(it): return it.id == "ability")
+	eq(items[0].level, 3, "Kachel zeigt Stufe 3")
+	# Stufe bleibt im Spielstand
+	var r: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+	eq(r.game.players[BV].ability_level(), 3, "Stufe im Spielstand")
+
+
 func test_ability_pathfinder() -> void:
 	var g = fresh(33)
 	g.active = WL
@@ -3067,6 +3119,16 @@ func test_dice_throw() -> void:
 	check(t1.origin.distance_to(to.origin) < 0.001, "Wurf endet auf dem Ruheplatz")
 	eq(BoardView.face_on_top(t1.basis), 5, "Endlage zeigt die Augenzahl")
 	check(BoardView.face_on_top(t0.basis) == BoardView.face_on_top(from.basis), "Start in Schwebelage")
+	# Kräftig geworfen (Taste lange gehalten): gleiche Start- und Endlage, höhere Sprünge.
+	for f in [0.25, 0.5, 1.0]:
+		var e1: Transform3D = BoardView.throw_xf(from, to, 1.0, f)
+		check(e1.origin.distance_to(to.origin) < 0.001 and BoardView.face_on_top(e1.basis) == 5, "kräftiger Wurf endet gleich (%.2f)" % f)
+		check(BoardView.throw_xf(from, to, 0.0, f).basis.get_rotation_quaternion().angle_to(t0.basis.get_rotation_quaternion()) < 0.01, "kräftiger Wurf beginnt in Schwebelage (%.2f)" % f)
+	var mid := (BoardView.DICE_HITS[0][0] + BoardView.DICE_HITS[1][0]) * 0.5
+	check(BoardView.throw_xf(from, to, mid, 1.0).origin.y > BoardView.throw_xf(from, to, mid, 0.0).origin.y, "kräftiger Wurf springt höher")
+	eq(DiceInput.hold_force(0.0, 1.2), 0.0, "kurz gedrückt: normaler Wurf")
+	eq(DiceInput.hold_force(0.6, 1.2), 0.5, "halb gehalten: halbe Kraft")
+	eq(DiceInput.hold_force(9.0, 1.2), 1.0, "Kraft begrenzt")
 	var g = Game.new()
 	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
 	var bv = BoardView.new()
@@ -3077,9 +3139,12 @@ func test_dice_throw() -> void:
 	bv.dice_landed.connect(func(): landed[0] += 1)
 	bv.await_dice()
 	eq(bv.dice_mode(), "await", "Würfel schweben")
+	bv.hold_dice(true, 0.5)
+	check(bv.dice_held(), "Würfel in der Hand")
 	eq(bv.get_node("Dice").get_child_count(), 2, "zwei Würfel")
-	bv.throw_dice(6, 2)
+	bv.throw_dice(6, 2, 1.0, 0.8)
 	eq(bv.dice_mode(), "throw", "Würfel fliegen")
+	check(not bv.dice_held(), "Wurf: aus der Hand")
 	var t := 0.0
 	while t < BoardView.THROW_SECONDS + 0.2:
 		bv._update_dice(0.05)
@@ -3103,6 +3168,27 @@ func test_dice_input() -> void:
 	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Hinweis Tastatur")
 	eq(DiceInput.roll_call(0, false), "A: Würfeln", "Hinweis Controller")
 	eq(DiceInput.roll_call(0, true), "A: Würfeln · oder schütteln", "Hinweis mit Bewegungssensor")
+	# Weniger empfindlich (Mattis 22.12.): ein Ruck (Hinlegen, Anstoßen) wirft nicht, erst mehrere kurz hintereinander.
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", "standard").get("dice", {})
+	check(float(cfg.get("shake_g", 0)) >= 2.0, "Schüttel-Schwelle hoch genug")
+	var hand = DiceHand.new(null, cfg)
+	var thrown := false
+	for i in 20:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i < 4) or thrown
+	check(not thrown, "ein langer Ruck wirft nicht")
+	hand.advance(2.0)
+	thrown = false
+	for i in 60:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 8 < 2 and i < 40) or thrown
+	check(thrown, "mehrmals kräftig geschüttelt: Wurf")
+	hand.advance(2.0)
+	thrown = false
+	for i in 6:
+		hand.advance(1.0 / 60.0)
+		thrown = hand.feed(i % 2 == 0) or thrown
+	check(not thrown, "kurzes Klappern (unter der Mindestdauer) wirft nicht")
 
 
 ## Anzahl Paare (a, b) aus ids, bei denen b von a aus mit den Richtungen dirs nicht erreichbar ist.
@@ -5299,6 +5385,7 @@ func test_save_versions() -> void:
 		"v1_ohne_namen": {"names": ["", "", "", ""], "res": [[1, 0, 1, 0, 0], [1, 2, 2, 3, 0], [0, 3, 3, 2, 1], [1, 0, 1, 2, 0]], "vp": [5, 4, 3, 2]},
 		"v1": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))

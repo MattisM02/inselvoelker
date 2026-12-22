@@ -10,7 +10,7 @@ const JSON_FILES := ["res://data/balance.json", "res://data/archipel.json"]
 ## Dateien nur mit Entwicklerausgaben (keine Spielertexte), z. B. die Release-Prüfung --qa-autoplay.
 const SKIP_FILES := ["res://scripts/platform/qa_autoplay.gd"]
 ## JSON-Felder mit Spielertext (Namen und Beschreibungen).
-const JSON_TEXT_KEYS := ["name", "title", "text", "desc", "description", "short", "strength", "weakness", "ability_name", "ability_desc", "label", "hint", "symbol_name", "style", "color_name", "playstyle", "passive"]
+const JSON_TEXT_KEYS := ["name", "title", "text", "text_more", "desc", "description", "short", "strength", "weakness", "ability_name", "ability_desc", "label", "hint", "symbol_name", "style", "color_name", "playstyle", "passive"]
 ## Kleingeschriebene Wörter und Hüllen, die als Spielertext angezeigt werden (sonst wie Kennungen übergangen).
 const EXTRA := ["an", "aus", "unbegrenzt", "nichts", "niemand", "erste", "zweite", "spielt", "nutzt", "gegen",
 	"bietet", "tauscht", "handelt", "bereit", "frei", "weiter", "⯇ %s ⯈", "%d %s", "Stick/Kreuz",
