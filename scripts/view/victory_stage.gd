@@ -416,9 +416,15 @@ static func burst(r: float, col: Color) -> CPUParticles3D:
 	p.scale_amount_max = r * 2.0
 	var fade := Gradient.new()
 	fade.set_color(0, Color(col.lightened(0.6), 1.0))
-	fade.set_color(1, Color(col.darkened(0.2), 0.0))
+	fade.set_color(1, Color(col, 0.0))
 	fade.add_point(0.12, Color(col.lightened(0.15), 1.0))
 	p.color_ramp = fade
+	# Verglimmen über die Größe: Funken werden zum Ende kleiner (Alpha allein ließe dunkle Punkte stehen).
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.6, 0.8))
+	shrink.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = shrink
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3.ONE * -r * 2.0, Vector3.ONE * r * 4.0)
 	return p
@@ -432,19 +438,22 @@ func _launch(i: int) -> void:
 	var folk := _col.lerp(Color("#ff8fd8"), 0.45) if _col.get_luminance() < 0.1 else _col.lightened(0.15)
 	var col: Color = [folk, gold, gold, Color("#ffe3b0")][i % 4]
 	var at: Vector3 = _target + _right * float(f[0]) + _back * (3.0 + 0.3 * (i % 3)) + Vector3(0, float(f[1]), 0)
-	var rocket := burst(0.12, Color("#ffc05a"))
-	rocket.amount = 10
-	rocket.lifetime = ROCKET
-	rocket.explosiveness = 0.0
-	rocket.spread = 4.0
-	rocket.initial_velocity_min = 0.1
-	rocket.initial_velocity_max = 0.2
-	rocket.damping_min = 0.0
-	rocket.damping_max = 0.0
-	rocket.gravity = Vector3.ZERO
-	rocket.position = at - Vector3(0, f[1] * 0.9, 0)
+	# Rakete: ein heller Funke, der aufsteigt und oben erlischt.
+	var rocket := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.11, 0.11)
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	rm.albedo_color = Color("#ffd27a")
+	rm.albedo_texture = _spark_texture()
+	rm.disable_fog = true
+	rocket.mesh = q
+	rocket.material_override = rm
+	rocket.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rocket.position = at - Vector3(0, float(f[1]) * 0.9, 0)
 	add_child(rocket)
-	rocket.emitting = true
 	var tw := create_tween()
 	tw.tween_property(rocket, "position", at, ROCKET).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	var p := burst(f[2], col)
@@ -454,8 +463,8 @@ func _launch(i: int) -> void:
 	tw.tween_callback(func():
 		p.emitting = true
 		Audio.play("vp", -9.0, randf_range(0.9, 1.15)))
+	tw.tween_callback(rocket.queue_free)
 	p.finished.connect(p.queue_free)
-	rocket.finished.connect(rocket.queue_free)
 
 
 ## Für warmup.gd: Shader der Feier einmal vorzeichnen, damit die erste Blüte nicht ruckelt.
