@@ -128,6 +128,8 @@ func _infer_main(c, g, p: int, hands: Array) -> int:
 				return c.off_road + int(built.edge)
 	if _event("dev_bought") != null:
 		return Codec.A_BUY_DEV
+	if _event("ability_level") != null:
+		return Codec.A_BUY_LEVEL
 	var bt = _event("bank_trade")
 	if bt != null:
 		return c.off_bank + Codec.pair_index(int(bt.give), int(bt.get))

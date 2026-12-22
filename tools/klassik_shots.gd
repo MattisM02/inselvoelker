@@ -2,7 +2,8 @@ extends Node
 ## Screenshots der klassischen Aktionsleiste und der Spielertafeln in immer derselben Lage (fester Spielstand, von
 ## Computern vorgespielt): zum Vergleichen vor und nach einer Änderung. Je Lage der Volksfähigkeit ein Bild.
 ## Aufruf (mit Fenster): godot --path . --resolution 1280x720 res://tools/klassik_shots.tscn --audio-driver Dummy --
-##   --out=<ordner> [--size=2560x1440] [--lang=en] [--text=130] [--people=handelsliga] [--only=bereit,gesperrt,laedt]
+##   --out=<ordner> [--size=2560x1440] [--lang=en] [--text=130] [--people=handelsliga] [--only=bereit,gesperrt,laedt,stufe]
+##   [--stufen=2,1,3,1] (Stufe der Volksfähigkeit je Platz). „stufe“: wie bereit, dazu die Auswahl Nutzen / Stufe kaufen.
 
 const Game = preload("res://scripts/core/game.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -10,7 +11,7 @@ const Bot = preload("res://scripts/ai/bot.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
-var _arg := {"out": "", "size": "1280x720", "lang": "", "text": "100", "people": "handelsliga", "only": "bereit,gesperrt,laedt"}
+var _arg := {"out": "", "size": "1280x720", "lang": "", "text": "100", "people": "handelsliga", "only": "bereit,gesperrt,laedt", "stufen": ""}
 var _main: Node
 
 
@@ -52,6 +53,14 @@ func _run() -> void:
 		g.players[0].res.assign([0, 0, 0, 0, 0] if state == "gesperrt" else [2, 1, 1, 2, 1])
 		g.players[0].ability_used_this_turn = false
 		g.players[0].ability_charge = 1 if state == "laedt" else cd
+		if _arg.stufen != "":
+			var lv: PackedStringArray = _arg.stufen.split(",")
+			for i in mini(4, lv.size()):
+				g.players[i].ability_bought = int(lv[i]) - 1
+			cd = g.ability_cooldown(0)
+			g.players[0].ability_charge = 1 if state == "laedt" else cd
+		if state == "stufe":
+			g.players[0].res.assign([2, 2, 2, 2, 2])
 		for i in [1, 2, 3]:
 			g.players[i].ability_charge = [0, g.ability_cooldown(i), 2, g.ability_cooldown(i) - 1][i]
 		_main._start_loaded(seats, {"state": SaveGame.to_dict(g).duplicate(true), "options": {"board": "", "open_res": true}, "extra": {}}, 0)
@@ -63,6 +72,9 @@ func _run() -> void:
 			InputRouter.released.emit(InputRouter.KEYBOARD, &"accept")
 			await _wait(30)
 		await _wait(240)
+		if state == "stufe":
+			_main.get("_game")._on_main_choice("ability")
+			await _wait(60)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_arg.out, state])
 		print("Bild ", state)
