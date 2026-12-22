@@ -120,6 +120,8 @@ var _hand := DiceHand.new()
 var _own_force := 0.0
 ## Würfel sind gelandet, während das Pausemenü offen war: Ergebnis beim Schließen übernehmen.
 var _landed_pending := false
+## A/Klick während des Würfelflugs: beschleunigt die folgende Ertragsanzeige (Eingabe nicht verwerfen).
+var _hurry_buffered := false
 var _ship_sounds: ShipSounds
 var view
 var hud
@@ -736,6 +738,7 @@ func _net_keep_ui() -> bool:
 func _net_throw(d: Array) -> void:
 	_roll_token += 1
 	mode = "throwing"
+	_hurry_buffered = false
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
@@ -1254,6 +1257,7 @@ func _throw(force := 0.0) -> void:
 		return
 	_roll_token += 1
 	mode = "throwing"
+	_hurry_buffered = false
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
@@ -1318,6 +1322,10 @@ func _land() -> void:
 		_hint(HINT_YIELD)
 		if not fx.yield_done.is_connected(_on_yield_done):
 			fx.yield_done.connect(_on_yield_done)
+		# Während des Würfelflugs geklickt bzw. A gedrückt: nicht verwerfen, die Ertragsanzeige läuft gleich schneller.
+		if _hurry_buffered:
+			_hurry_buffered = false
+			fx.yield_seq.skip()
 		return
 	if fx.stage != null:
 		fx.stage.clear_sequence()
@@ -2731,6 +2739,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"back" and mode in ["rolling", "throwing", "yielding", "bot", "bot_show"] and _device_in_use(device) and fx != null and fx.gains.dismiss():
 		return
 	match mode:
+		"throwing":
+			# Würfel fliegen noch: A/Klick merken (Eingabepuffer), die Ertragsanzeige danach beschleunigen.
+			if cmd == &"accept" and _device_in_use(device):
+				_hurry_buffered = true
 		"intro":
 			if cmd == &"accept":
 				_intro_confirm(device)
@@ -2920,6 +2932,10 @@ func _on_pointer(pos: Vector2) -> void:
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
 		"bot_show", "start_wait":
+			if _device_in_use(kb):
+				InputRouter.claim_pointer()
+		"throwing":
+			# Würfel im Flug: der Klick wird gemerkt und beschleunigt die Ertragsanzeige (nicht verworfen).
 			if _device_in_use(kb):
 				InputRouter.claim_pointer()
 		"intro":

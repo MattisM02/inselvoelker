@@ -13,6 +13,7 @@ signal achievements_requested(settings: Dictionary)
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const PressFlash = preload("res://scripts/ui/press_flash.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 ## Die Brettgröße steht in der Lobby (Mattis 18.12.), nicht hier.
@@ -299,6 +300,8 @@ func handle(cmd: StringName) -> void:
 		_:
 			return
 	_render()
+	if cmd in [&"accept", &"left", &"right"]:
+		PressFlash.row(_list, _index - _first)
 
 
 ## Maus: markiert die Zeile unter dem Zeiger. Klick auf die linke Hälfte des Werts (⯇) verringert,

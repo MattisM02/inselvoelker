@@ -34,8 +34,11 @@ var last_key := KEY_NONE
 ## Zuletzt gedrückter Gamepad-Knopf: Start und Zurück/Ansicht melden beide „start“, der Archipel unterscheidet sie.
 var last_button := JOY_BUTTON_INVALID
 
-const REPEAT_DELAY := 0.4
-const REPEAT_INTERVAL := 0.13
+## Halten einer Richtung (Steuerkreuz, Stick, Pfeiltasten/WASD): erster Schritt sofort, nach REPEAT_DELAY
+## wiederholt sie alle REPEAT_INTERVAL (~12 je Sekunde). Die Tastatur nutzt dieselbe Wiederholung statt der
+## des Betriebssystems (die je nach Rechner zu langsam oder zu schnell ist).
+const REPEAT_DELAY := 0.3
+const REPEAT_INTERVAL := 0.083
 const AXIS_PRESS := 0.5
 const AXIS_RELEASE := 0.35
 
@@ -190,6 +193,18 @@ var _mouse_held := {}
 const DRAG_PX := 8.0
 ## Mausknopf -> {start, last, active, cmd}: laufendes (mögliches) Ziehen; cmd = Rechtsklick-Befehl beim Loslassen.
 var _drag := {}
+## Gehaltene Richtungstasten der Tastatur (physischer Code -> Restzeit bis zur nächsten Wiederholung).
+var _key_repeat := {}
+## Maus zuletzt benutzt (Bewegung oder Klick, Zeiger im Fenster). Eine Taste oder ein Controller beendet das.
+var mouse_active := false
+## Letzte Zeigerposition (Viewport).
+var mouse_pos := Vector2.ZERO
+## Markierung unter dem ruhenden Zeiger nachführen (refresh_pointer alle POINTER_REFRESH Sekunden), solange die
+## Maus aktiv ist: Wechselt der Bildschirm, beginnt ein Zug oder zoomt das Brett, leuchtet ohne Mausbewegung
+## auf, was jetzt unter dem Zeiger liegt. Headless (Tests) aus, dort schalten Tests es gezielt ein.
+var pointer_refresh := DisplayServer.get_name() != "headless"
+const POINTER_REFRESH := 0.1
+var _refresh_left := 0.0
 
 
 func _ready() -> void:
@@ -297,6 +312,7 @@ func _input(event: InputEvent) -> void:
 		var b: int = event.button_index
 		if event.pressed:
 			last_button = b as JoyButton
+			mouse_active = false
 		if JOY_DPAD.has(b):
 			var st := _state(d)
 			if event.pressed:
@@ -381,15 +397,23 @@ func _input(event: InputEvent) -> void:
 			# Freigaben aber immer weiterleiten.
 			if event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
 				return
-			if not event.echo or cmd in DIRECTIONS:
+			# Wiederholung beim Halten macht _process selbst (gleichmäßig, wie am Controller).
+			if not event.echo:
+				mouse_active = false
 				_held.get_or_add(KEYBOARD, {})[code] = cmd
 				last_key = code
+				if cmd in DIRECTIONS:
+					_key_repeat[code] = REPEAT_DELAY
 				pressed.emit(KEYBOARD, cmd)
 		else:
 			_unhold(KEYBOARD, code)
+			_key_repeat.erase(code)
 			released.emit(KEYBOARD, cmd)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
+		mouse_active = true
+		mouse_pos = event.position
+		_refresh_left = POINTER_REFRESH
 		_pointer_cmd = &""
 		_pointer_alt = &""
 		pointer_moved.emit(event.position)
@@ -420,6 +444,8 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 		return
 	if b != MOUSE_BUTTON_LEFT and b != MOUSE_BUTTON_RIGHT:
 		return
+	mouse_active = true
+	mouse_pos = event.position
 	# Ein Mausklick ist keine Taste: Sonst gälte „Zurück“ per Maus nach einem Esc weiter als Esc und öffnete die Pause.
 	last_key = KEY_NONE
 	if event.pressed:
@@ -435,6 +461,7 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 			# Erst beim Loslassen: Rechtsziehen dreht die Kamera, ohne „Zurück“ auszulösen.
 			_drag[b] = {"start": event.position, "last": event.position, "active": false, "cmd": alt}
 		elif cmd != &"":
+			_pulse(event.position)
 			_mouse_held[b] = cmd
 			_held.get_or_add(KEYBOARD, {})[-1 - b] = cmd
 			pressed.emit(KEYBOARD, cmd)
@@ -467,6 +494,29 @@ func _drag_motion(pos: Vector2) -> void:
 		d.last = pos
 		if rel != Vector2.ZERO:
 			pointer_drag.emit(b, rel, pos)
+
+
+## Klick-Impuls (Ring am Zeiger) für jeden Linksklick, der etwas trifft; headless ohne Zeichnung.
+var click_pulse: Control
+
+
+func _pulse(pos: Vector2) -> void:
+	if not is_inside_tree():
+		return
+	if click_pulse == null or not is_instance_valid(click_pulse):
+		var layer := CanvasLayer.new()
+		layer.layer = 127
+		add_child(layer)
+		click_pulse = load("res://scripts/ui/click_pulse.gd").new()
+		layer.add_child(click_pulse)
+	click_pulse.pulse(pos)
+
+
+## Markierung unter dem (ruhenden) Zeiger neu bestimmen, als hätte sich die Maus bewegt.
+func refresh_pointer() -> void:
+	_pointer_cmd = &""
+	_pointer_alt = &""
+	pointer_moved.emit(mouse_pos)
 
 
 ## Unter dem Mauszeiger liegt etwas Wählbares (während pointer_moved aufrufen): ein Linksklick löst
@@ -507,10 +557,26 @@ func _update_dirs(device: int) -> void:
 	for dir in want:
 		if not active.has(dir):
 			active[dir] = REPEAT_DELAY
+			mouse_active = false
 			pressed.emit(device, dir)
 
 
 func _process(delta: float) -> void:
+	for code in _key_repeat.keys():
+		if not _key_repeat.has(code):
+			continue
+		_key_repeat[code] -= delta
+		if _key_repeat[code] <= 0.0:
+			# Nach einem Ruckler nicht mehrere Schritte auf einmal nachholen.
+			_key_repeat[code] = maxf(_key_repeat[code] + REPEAT_INTERVAL, 0.0)
+			var cmd: StringName = keys.get(code, &"")
+			if cmd != &"":
+				pressed.emit(KEYBOARD, cmd)
+	if pointer_refresh and mouse_active and _mouse_held.is_empty() and _drag.is_empty():
+		_refresh_left -= delta
+		if _refresh_left <= 0.0:
+			_refresh_left = POINTER_REFRESH
+			refresh_pointer()
 	for d in _joy.keys():
 		if not _joy.has(d):
 			continue
@@ -520,7 +586,7 @@ func _process(delta: float) -> void:
 				continue
 			active[dir] -= delta
 			if active[dir] <= 0.0:
-				active[dir] += REPEAT_INTERVAL
+				active[dir] = maxf(active[dir] + REPEAT_INTERVAL, 0.0)
 				pressed.emit(d, dir)
 
 
@@ -551,6 +617,8 @@ func _release_all(device: int) -> void:
 	if device == KEYBOARD:
 		_mouse_held.clear()
 		_drag.clear()
+		_key_repeat.clear()
+		mouse_active = false
 	if _held.has(device):
 		for c in _held[device].values():
 			if not cmds.has(c):
@@ -561,6 +629,9 @@ func _release_all(device: int) -> void:
 
 
 func _notification(what: int) -> void:
+	# Zeiger hat das Fenster verlassen: nichts mehr unter ihm nachführen.
+	if what == NOTIFICATION_WM_MOUSE_EXIT:
+		mouse_active = false
 	# Bei Fokusverlust kommen keine Loslass-Ereignisse mehr: gehaltene Richtungen und Tasten lösen.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		var devices: Array = _joy.keys()
