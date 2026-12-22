@@ -182,6 +182,10 @@ var _dice_mode := "rest"
 var _dice_t := 0.0
 ## Tempo des laufenden Wurfs (1 = normal; Computer werfen schneller).
 var _throw_speed := 1.0
+## Würfel in der Hand (Taste gehalten): geschüttelt, _hold = Kraft 0..1; _throw_force = Kraft des laufenden Wurfs.
+var _holding := false
+var _hold := 0.0
+var _throw_force := 0.0
 var _throw_vals := [1, 1]
 var _throw_from: Array[Transform3D] = []
 var _throw_hits := [0, 0]
@@ -955,16 +959,22 @@ func set_dice(d1: int, d2: int) -> void:
 func await_dice() -> void:
 	_dice_mode = "await"
 	_dice_t = 0.0
+	_holding = false
+	_hold = 0.0
 	_place_dice(5, 3)
 	_update_dice(0.0)
 
 
 ## Wurf: die Würfel fliegen vom Schwebeplatz auf ihren Platz, prallen ab, rollen aus und zeigen d1, d2 oben.
 ## dice_hit bei jedem Aufprall, dice_landed am Ende (nach THROW_SECONDS).
-func throw_dice(d1: int, d2: int, speed := 1.0) -> void:
+## force (0..1): wie lange die Taste gehalten wurde; ändert nur die Bahn (mehr Überschläge, höhere Sprünge), nie die Augen.
+func throw_dice(d1: int, d2: int, speed := 1.0, force := 0.0) -> void:
 	_throw_speed = maxf(speed, 0.1)
 	if _dice_mode != "await":
 		await_dice()
+	_holding = false
+	_hold = 0.0
+	_throw_force = clampf(force, 0.0, 1.0)
 	_throw_from.clear()
 	for k in _die_nodes().size():
 		_throw_from.append(_dice.transform * _die_nodes()[k].transform)
@@ -977,6 +987,16 @@ func throw_dice(d1: int, d2: int, speed := 1.0) -> void:
 
 func dice_mode() -> String:
 	return _dice_mode
+
+
+## Taste gehalten: die schwebenden Würfel rücken zusammen und werden geschüttelt, mit power (0..1) immer wilder.
+func hold_dice(on: bool, power := 0.0) -> void:
+	_holding = on and _dice_mode == "await"
+	_hold = clampf(power, 0.0, 1.0) if _holding else 0.0
+
+
+func dice_held() -> bool:
+	return _holding
 
 
 ## Bildpunkt unter den schwebenden Würfeln (für den Hinweis „A: Würfeln“).
@@ -1051,6 +1071,13 @@ func _hover_xf(k: int, t: float) -> Transform3D:
 	c += up * sin(t * 2.2 + k * 1.3) * 0.08 * DIE_SIZE * s
 	var wiggle := exp(-fposmod(t + k * 0.15, 2.4) * 5.0) * sin(t * 32.0) * 0.3
 	var rot := Basis.from_euler(Vector3(0.55 + 0.12 * sin(t * 1.7 + k), t * 0.9 + k * 1.9, 0.35 + 0.1 * sin(t * 2.3 + k * 2.0) + wiggle))
+	if _holding:
+		# In der Hand: enger beieinander, rütteln hin und her und kullern übereinander; mit der Kraft schneller und weiter.
+		var a := 0.45 + 0.55 * _hold
+		var ph := t * (20.0 + 16.0 * _hold)
+		c -= right * (k - 0.5) * 0.15 * DIE_SIZE * s
+		c += (right * sin(ph + k * 2.1) * 0.12 + up * absf(sin(ph * 0.5 + k * 1.7)) * 0.16) * a * DIE_SIZE * s
+		rot = rot * Basis.from_euler(Vector3(sin(ph * 0.7 + k) * 1.2 * a, t * 6.0 * a + k, cos(ph * 0.6 + k * 2.0) * 0.9 * a))
 	return Transform3D(rot.scaled(Vector3.ONE * s), c)
 
 
@@ -1073,14 +1100,16 @@ func _update_dice(delta: float) -> void:
 			_throw_hits[k] += 1
 		if can_place and k < _throw_from.size():
 			var to := _dice.transform * _rest_xf(k, _throw_vals[k])
-			nodes[k].transform = _dice.transform.affine_inverse() * throw_xf(_throw_from[k], to, tk)
+			nodes[k].transform = _dice.transform.affine_inverse() * throw_xf(_throw_from[k], to, tk, _throw_force)
 	if _dice_t >= THROW_SECONDS:
 		set_dice(_throw_vals[0], _throw_vals[1])
 		dice_landed.emit()
 
 
 ## Lage eines geworfenen Würfels zum Anteil t (0 = Start, 1 = Ruhelage to); Bahn in Welt-Koordinaten.
-static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3D:
+## force (0..1): kräftiger geworfen = höhere Sprünge und mehr Überschläge; Start und Endlage bleiben gleich.
+static func throw_xf(from: Transform3D, to: Transform3D, t: float, force := 0.0) -> Transform3D:
+	var jump := 1.0 + 0.9 * force
 	var h1: float = DICE_HITS[0][0]
 	var h2: float = DICE_HITS[1][0]
 	var h3: float = DICE_HITS[2][0]
@@ -1090,13 +1119,13 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3
 	var ground := to.origin.y
 	if t < h1:
 		var s := t / h1
-		p.y = lerpf(from.origin.y, ground, s * s) + 4.0 * s * (1.0 - s) * 0.4 * edge
+		p.y = lerpf(from.origin.y, ground, s * s) + 4.0 * s * (1.0 - s) * 0.4 * edge * jump
 	elif t < h2:
 		var s := (t - h1) / (h2 - h1)
-		p.y = ground + 4.0 * s * (1.0 - s) * 0.55 * edge
+		p.y = ground + 4.0 * s * (1.0 - s) * 0.55 * edge * jump
 	elif t < h3:
 		var s := (t - h2) / (h3 - h2)
-		p.y = ground + 4.0 * s * (1.0 - s) * 0.18 * edge
+		p.y = ground + 4.0 * s * (1.0 - s) * 0.18 * edge * jump
 	else:
 		p.y = ground
 	# Drehung: vom Schwebewinkel über zwei Überschläge zur Endlage, zum Ende hin immer langsamer.
@@ -1105,7 +1134,7 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3
 	var q_from := from.basis.get_rotation_quaternion()
 	var dir := Vector3(to.origin.x - from.origin.x, 0, to.origin.z - from.origin.z)
 	var axis := Vector3.UP.cross(dir).normalized() if dir.length() > 0.001 else Vector3.RIGHT
-	var spin := Quaternion((q_to.inverse() * axis).normalized(), TAU * 2.0 * w)
+	var spin := Quaternion((q_to.inverse() * axis).normalized(), TAU * float(2 + roundi(2.0 * force)) * w)  # ganze Umdrehungen: Start bleibt die Schwebelage
 	var q := q_to * spin * Quaternion.IDENTITY.slerp(q_to.inverse() * q_from, w)
 	# Gekippt steht eine Ecke tiefer als die Seitenmitte: anheben, solange er noch nicht flach liegt.
 	p.y += 0.36 * edge * minf(1.0, w * 3.0)
