@@ -29,6 +29,7 @@ const WHY := {
 	"found": ["fund", "Erhalten"],
 	"other": ["karten", "Sonstiges"],
 	"yield": ["wuerfel", "Wurf"],
+	"harbor": ["schiff", "Hafen"],
 }
 const TITLES := {"road": ["strasse", "Längster Handelsweg"], "army": ["schild", "Stärkste Wache"]}
 const ACTS := {"city": "stadt", "settlement": "siedlung", "road": "strasse", "ship": "schiff", "dev_played": "karte_spielen",

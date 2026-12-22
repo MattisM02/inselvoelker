@@ -1056,8 +1056,6 @@ func _test_signs_true() -> void:
 			s._flush_gains()
 			# Am Hafen: was nach dem Schritt dort mehr liegt (am eigenen Hafen zeigt es a_shipping.gd dauerhaft).
 			for p in n:
-				if p == s.shipping.viewer():
-					continue
 				for island in g.players[p].depots:
 					for k in AGame.GOODS:
 						var up := int(g.players[p].depots[island][k]) - int(depots[p].get(island, AGame.empty())[k])
@@ -1067,8 +1065,13 @@ func _test_signs_true() -> void:
 			for sign in s.hud.gains.signs:
 				if shown.has(sign.seat):
 					bad.append("zwei Schilder für einen Wurf")
-				if AGame.total(sign.counts) > 0:
-					shown[sign.seat] = sign.counts
+				# Fleiß und Posten stehen in eigener Zeile auf demselben Schild.
+				var all: Array = sign.counts.duplicate()
+				for sec in sign.sections:
+					for k in all.size():
+						all[k] += int(sign.sections[sec].counts[k])
+				if AGame.total(all) > 0:
+					shown[sign.seat] = all
 			if shown != real:
 				bad.append("%d Spieler, Schritt %d: Schilder %s, wirklich %s" % [n, i, shown, real])
 			for key in shown:
@@ -1707,7 +1710,8 @@ func _run() -> void:
 	ok(signs.is_empty(), "Danach weg")
 	s._on_event("fleiss", {"player": 0, "good": 4})
 	s._flush_gains()
-	ok(signs.size() == 1 and int(signs[0].counts[4]) == 1, "Rohstoff aus Fleiß wird gezeigt")
+	ok(signs.size() == 1 and int(signs[0].counts[4]) == 0 and signs[0].sections.has("Fleiß") and int(signs[0].sections["Fleiß"].counts[4]) == 1,
+		"Rohstoff aus Fleiß steht in eigener Zeile „Fleiß“")
 	ok(s.hud.gains.dismiss(), "Von Hand wegnehmen")
 	s.bot_delay = 0.0
 	# Pause öffnen und schließen.
