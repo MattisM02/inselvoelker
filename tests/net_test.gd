@@ -10,6 +10,7 @@ const Bot = preload("res://scripts/ai/bot.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
 const NetCrypto = preload("res://scripts/net/net_crypto.gd")
+const NetPake = preload("res://scripts/net/net_pake.gd")
 const NetProto = preload("res://scripts/net/net_proto.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
 const NetView = preload("res://scripts/net/net_view.gd")
@@ -29,8 +30,8 @@ var _port := PORT
 
 func _initialize() -> void:
 	cfg = Game.load_config()
-	for t in ["test_code", "test_crypto", "test_proto", "test_view", "test_rules", "test_wrong_code",
-			"test_bad_messages", "test_full_game", "test_reconnect"]:
+	for t in ["test_code", "test_crypto", "test_pake", "test_proto", "test_view", "test_rules", "test_wrong_code",
+			"test_bad_messages", "test_full_game", "test_reconnect", "test_ask"]:
 		var before := failed
 		call(t)
 		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
@@ -75,28 +76,34 @@ func _pump(nodes: Array, cond: Callable, ms := 4000) -> bool:
 
 
 func test_code() -> void:
-	var secret := NetCode.new_secret()
-	var code := NetCode.encode("192.168.178.23", 24680, secret)
-	eq(code.length(), 24 + 5, "24 Zeichen in sechs Vierergruppen")
-	var d := NetCode.decode(code)
-	check(d.ok and d.ip == "192.168.178.23" and d.port == 24680 and d.secret == secret, "Code hin und zurück")
-	check(NetCode.decode(code.to_lower().replace("-", " ")).ok, "Kleinbuchstaben und Leerzeichen sind erlaubt")
-	# Jeder einzelne Tippfehler fällt auf (jede Stelle, jedes andere Zeichen).
-	var clean := NetCode.normalize(code)
-	var slipped := 0
-	for i in clean.length():
-		for ch in NetCode.ALPHABET:
-			if ch != clean[i] and NetCode.decode(clean.left(i) + ch + clean.substr(i + 1)).ok:
-				slipped += 1
-	eq(slipped, 0, "kein einzelner Tippfehler rutscht durch")
+	var code := NetCode.new_code()
+	eq(code.length(), 6, "Code hat 6 Zeichen")
+	eq(NetCode.pretty(code).length(), 7, "angezeigt als zwei Dreiergruppen")
+	for ch in "01OILU":
+		check(not NetCode.ALPHABET.contains(ch), "kein verwechselbares Zeichen: %s" % ch)
+	eq(NetCode.ALPHABET.length(), 30, "30 Zeichen zur Auswahl")
+	var d := NetCode.decode(NetCode.pretty(code).to_lower())
+	check(d.ok and d.short and d.code == code, "kurzer Code hin und zurück (auch klein)")
+	eq(NetCode.room(code), code.left(3), "die ersten drei Zeichen nennen den Treffpunkt")
+	var long := NetCode.encode("192.168.178.23", 24681, code)
+	eq(NetCode.normalize(long).length(), 15, "langer Code: 15 Zeichen")
+	var dl := NetCode.decode(long)
+	check(dl.ok and not dl.short and dl.ip == "192.168.178.23" and dl.port == 24681 and dl.code == code, "langer Code hin und zurück")
+	check(NetCode.decode(long.replace("-", " ")).ok, "Leerzeichen sind erlaubt")
 	check(not NetCode.decode("ABCD").ok, "zu kurzer Code")
-	eq(NetCode.encode("300.1.1.1", 1, secret), "", "ungültige Adresse")
-	eq(NetCode.pretty("abcdefg"), "ABCD-EFG", "Eingabe wird gruppiert")
-	check(NetCode.new_secret() != NetCode.new_secret(), "jedes Geheimnis ist neu")
+	eq(NetCode.encode("300.1.1.1", 24680, code), "", "ungültige Adresse")
+	eq(NetCode.pretty("k7p2qx"), "K7P-2QX", "Eingabe wird gruppiert")
+	eq(NetCode.find_in("Hier der Code: k7p-2qx – bis gleich!"), "K7P2QX", "Code in einer Nachricht gefunden")
+	eq(NetCode.find_in("K7P2QX"), "K7P2QX", "nur der Code")
+	eq(NetCode.find_in("Hallo du"), "", "kein Code im Text")
+	var seen := {}
+	for i in 200:
+		seen[NetCode.new_code()] = true
+	check(seen.size() >= 199, "jeder Code ist neu")
 
 
 func test_crypto() -> void:
-	var master := NetCrypto.master_key(NetCode.new_secret())
+	var master := Crypto.new().generate_random_bytes(32)
 	var nc := NetCrypto.nonce()
 	var nh := NetCrypto.nonce()
 	var host := NetCrypto.Session.new(master, nc, nh, true)
@@ -115,11 +122,38 @@ func test_crypto() -> void:
 	var p3 := host.seal(text)
 	check(not host.open(p3).ok, "eigene Nachricht zurückgespielt wird abgelehnt")
 	check(guest.open(p3).ok, "Gast liest die Nachricht des Hosts")
-	var other := NetCrypto.Session.new(NetCrypto.master_key(NetCode.new_secret()), nc, nh, true)
-	check(not other.open(guest.seal(text)).ok, "falscher Code: Nachricht nicht lesbar")
+	var other := NetCrypto.Session.new(Crypto.new().generate_random_bytes(32), nc, nh, true)
+	check(not other.open(guest.seal(text)).ok, "falscher Schlüssel: Nachricht nicht lesbar")
 	var later := NetCrypto.Session.new(master, nc, NetCrypto.nonce(), true)
 	check(not later.open(guest.seal(text)).ok, "andere Sitzung: aufgezeichnete Nachrichten gelten nicht")
 	check(not host.open(PackedByteArray([1, 2, 3])).ok, "Datenmüll wird abgelehnt")
+
+
+func test_pake() -> void:
+	# X25519 nach RFC 7748 (Testvektor 1).
+	var r := NetPake.scalarmult("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4".hex_decode(),
+		"e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c".hex_decode())
+	eq(r.hex_encode(), "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552", "X25519 rechnet richtig (RFC 7748)")
+	var sid := NetCrypto.nonce()
+	var g = NetPake.new("K7P2QX", sid)
+	var h = NetPake.new("K7P2QX", sid)
+	var k1: PackedByteArray = g.shared(h.public, true)
+	var k2: PackedByteArray = h.shared(g.public, false)
+	check(k1.size() == 32 and k1 == k2, "gleicher Code: beide Seiten haben denselben Schlüssel")
+	var w = NetPake.new("K7P2QY", sid)
+	check(w.shared(g.public, false) != k1, "ein Zeichen anders: anderer Schlüssel")
+	var g2 = NetPake.new("K7P2QX", sid)
+	check(g2.public != g.public and g2.shared(h.public, true) != k1, "jeder Austausch hat frische Werte")
+	check(NetPake.generator("K7P2QX", sid) != NetPake.generator("K7P2QX", NetCrypto.nonce()), "Punkt hängt an der Sitzung")
+	check(g.shared(PackedByteArray(), true).is_empty(), "leerer Wert wird abgelehnt")
+	var zero := PackedByteArray()
+	zero.resize(32)
+	check(g.shared(zero, true).is_empty(), "Punkt kleiner Ordnung wird abgelehnt")
+	# Was ein Mithörer sieht, sind zwei Kurvenpunkte; ohne den geheimen Zufall einer Seite folgt daraus kein
+	# Schlüssel – auch nicht, wenn er alle Codes durchprobiert (nur ein Rateversuch je Austausch).
+	var t0 := Time.get_ticks_msec()
+	NetPake.new("ABCDEF", sid).shared(h.public, true)
+	check(Time.get_ticks_msec() - t0 < 2000, "ein Austausch dauert unter 2 s (%d ms)" % (Time.get_ticks_msec() - t0))
 
 
 func test_proto() -> void:
@@ -264,7 +298,7 @@ func test_rules() -> void:
 ## Host mit Partie und ein Gast; liefert {host, client, game, code}.
 func _session(seat_for_guest: int, seed_value := 11) -> Dictionary:
 	var port := _next_port()
-	var secret := NetCode.new_secret()
+	var secret := NetCode.new_code()
 	var host := NetHost.new()
 	eq(host.start(port, secret, "127.0.0.1"), OK, "Host gestartet")
 	var client := NetClient.new()
@@ -284,11 +318,11 @@ func _session(seat_for_guest: int, seed_value := 11) -> Dictionary:
 func test_wrong_code() -> void:
 	var port := _next_port()
 	var host := NetHost.new()
-	eq(host.start(port, NetCode.new_secret(), "127.0.0.1"), OK, "Host gestartet")
+	eq(host.start(port, NetCode.new_code(), "127.0.0.1"), OK, "Host gestartet")
 	var client := NetClient.new()
 	var why := [""]
 	client.closed.connect(func(w): why[0] = w)
-	eq(client.join(NetCode.encode("127.0.0.1", port, NetCode.new_secret()), "Eve"), "", "Verbindungsversuch mit falschem Code")
+	eq(client.join(NetCode.encode("127.0.0.1", port, NetCode.new_code()), "Eve"), "", "Verbindungsversuch mit falschem Code")
 	check(_pump([host, client], func(): return why[0] != ""), "Verbindung wird beendet")
 	eq(why[0], NetLink.WHY_BAD_CODE, "Grund: falscher Code")
 	check(host.guests.is_empty() and not client.is_up(), "niemand ist in der Lobby")
@@ -297,12 +331,12 @@ func test_wrong_code() -> void:
 		var c := NetClient.new()
 		var done := [false]
 		c.closed.connect(func(_w): done[0] = true)
-		c.join(NetCode.encode("127.0.0.1", port, NetCode.new_secret()), "Eve")
+		c.join(NetCode.encode("127.0.0.1", port, NetCode.new_code()), "Eve")
 		_pump([host, c], func(): return done[0])
 	var good := NetClient.new()
 	var w2 := [""]
 	good.closed.connect(func(w): w2[0] = w)
-	good.join(NetCode.encode("127.0.0.1", port, NetCode.new_secret()), "Eve")
+	good.join(NetCode.encode("127.0.0.1", port, NetCode.new_code()), "Eve")
 	check(_pump([host, good], func(): return w2[0] != ""), "nach vielen falschen Codes: abgewiesen")
 	eq(w2[0], NetLink.WHY_BUSY, "Adresse ist gesperrt")
 	host.close()
@@ -310,7 +344,7 @@ func test_wrong_code() -> void:
 	var lost := NetClient.new()
 	var w3 := [""]
 	lost.closed.connect(func(w): w3[0] = w)
-	lost.join(NetCode.encode("127.0.0.1", _next_port(), NetCode.new_secret()), "Niemand")
+	lost.join(NetCode.encode("127.0.0.1", _next_port(), NetCode.new_code()), "Niemand")
 	check(_pump([lost], func(): return w3[0] != "", NetLink.CONNECT_TIMEOUT_MS + 3000), "ohne Host: Fehlermeldung statt Hängen")
 
 
@@ -573,4 +607,54 @@ func test_reconnect() -> void:
 	eq(g.phase, Game.Phase.GAME_OVER, "Partie nach dem Wiederverbinden zu Ende gespielt")
 	check(not st.leak, "auch danach keine fremden Karten")
 	check(_same_public(g, client.game), "Endzustand stimmt überein")
+	host.close()
+
+
+## Der Gastgeber bestätigt jeden Neuen: Ablehnen trennt, Annehmen lässt in die Lobby; wer schon angenommen
+## war, kommt mit seiner Kennung ohne neue Nachfrage zurück.
+func test_ask() -> void:
+	var port := _next_port()
+	var code := NetCode.new_code()
+	var host := NetHost.new()
+	host.ask_first = true
+	eq(host.start(port, code, "127.0.0.1"), OK, "Host gestartet")
+	var asked := []
+	host.join_asked.connect(func(k, n): asked.append([k, n]))
+	var eve := NetClient.new()
+	var why := [""]
+	var waits := [0]
+	eve.closed.connect(func(w): why[0] = w)
+	eve.wait_host.connect(func(): waits[0] += 1)
+	eq(eve.join(NetCode.encode("127.0.0.1", port, code), "Eve"), "", "Fremde mit dem richtigen Code")
+	check(_pump([host, eve], func(): return asked.size() == 1 and waits[0] == 1), "Gastgeber wird gefragt, Gast wartet")
+	eq(str(asked[0][1]) if not asked.is_empty() else "", "Eve", "Name in der Anfrage")
+	check(host.guests.is_empty() and not eve.is_up(), "vor der Antwort ist niemand in der Lobby")
+	host.answer(int(asked[0][0]) if not asked.is_empty() else -1, false)
+	check(_pump([host, eve], func(): return why[0] != ""), "abgelehnt: Verbindung endet")
+	eq(why[0], NetHost.WHY_REFUSED, "Grund: der Gastgeber hat abgelehnt")
+	check(host.guests.is_empty() and host.asks.is_empty(), "abgelehnter Gast ist nirgends")
+	var anna := NetClient.new()
+	anna.join(NetCode.encode("127.0.0.1", port, code), "Anna")
+	check(_pump([host, anna], func(): return asked.size() == 2), "zweite Anfrage")
+	host.answer(int(asked[1][0]) if asked.size() > 1 else -1, true)
+	check(_pump([host, anna], func(): return anna.is_up()), "angenommen: Gast ist in der Lobby")
+	eq(host.guests.size(), 1, "ein Gast in der Lobby")
+	# Verbindung reißt in der Lobby ab: mit der Kennung zurück, ohne neue Nachfrage.
+	anna.link.close()
+	check(_pump([host], func(): return host.guests.is_empty()), "Lobby merkt den Abbruch")
+	eq(anna.rejoin(), "", "Gast verbindet sich neu")
+	check(_pump([host, anna], func(): return anna.is_up()), "zurück in der Lobby")
+	eq(asked.size(), 2, "keine neue Nachfrage für einen schon angenommenen Gast")
+	# Partie läuft: Neue kommen nicht hinein, auch nicht über eine Anfrage.
+	var g := _new_game()
+	var seats: Array = []
+	for i in 4:
+		seats.append({"people": P4[i], "name": "", "bot": i != 0, "level": "medium"})
+	host.begin_game(g, {host.guests.keys()[0]: 0}, {"seats": seats, "options": {"board": "standard"}})
+	var late := NetClient.new()
+	var w2 := [""]
+	late.closed.connect(func(w): w2[0] = w)
+	late.join(NetCode.encode("127.0.0.1", port, code), "Spät")
+	check(_pump([host, late, anna], func(): return w2[0] != ""), "während der Partie: abgewiesen")
+	eq(asked.size(), 2, "während der Partie keine Anfrage")
 	host.close()

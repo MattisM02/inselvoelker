@@ -1,8 +1,7 @@
 extends PanelContainer
 ## „Online beitreten“: Einladungscode eingeben. Mit Controller (Steuerkreuz + A), Maus und echter Tastatur
-## (tippen, Rücktaste, Strg+V einfügen, Enter). Der Code hat 16 Zeichen in vier Vierergruppen (der lange Code
-## mit 24 Zeichen gilt weiter); verwechselbare Zeichen (O/0, I/L/1) werden von selbst richtig gelesen.
-## Tippfehler fallen an der Prüfung im Code auf.
+## (tippen, Rücktaste, Strg+V einfügen, Enter). Der Code hat 6 Zeichen ("K7P-2QX"; der lange Ersatzcode 15).
+## Es gibt keine verwechselbaren Zeichen (kein 0/O, 1/I/L, U): 30 Tasten reichen.
 ## Der Besitzer leitet Befehle weiter: handle(cmd), hover(pos) -> Befehl für einen Klick.
 ## Signale: done(code) mit geprüftem Code, closed.
 
@@ -14,10 +13,10 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
 
 const KEY_ROWS: Array = [
-	["0", "1", "2", "3", "4", "5", "6", "7"],
-	["8", "9", "A", "B", "C", "D", "E", "F"],
-	["G", "H", "J", "K", "M", "N", "P", "Q"],
-	["R", "S", "T", "V", "W", "X", "Y", "Z"],
+	["2", "3", "4", "5", "6", "7", "8", "9"],
+	["A", "B", "C", "D", "E", "F", "G", "H"],
+	["J", "K", "M", "N", "P", "Q", "R", "S"],
+	["T", "V", "W", "X", "Y", "Z"],
 	["⌫", "Einfügen", "Verbinden"],
 ]
 const KEY_PX := Vector2(60, 52)
@@ -82,7 +81,8 @@ func _render() -> void:
 	if _text_l == null:
 		return
 	var shown := NetCode.pretty(text)
-	_text_l.text = (shown if shown != "" else "____-____-____-____") + ("▏" if text.length() < NetCode.LENGTH else "")
+	var open := text.length() < NetCode.SHORT_LENGTH or (text.length() > NetCode.SHORT_LENGTH and text.length() < NetCode.LONG_LENGTH)
+	_text_l.text = (shown if shown != "" else "___-___") + ("▏" if open else "")
 	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT if text != "" else UITheme.PARCHMENT_DIM)
 	for r in _rows.size():
 		for c in _rows[r].size():
@@ -146,14 +146,14 @@ func press(k: String) -> void:
 ## Zeichen anhängen (auch mehrere, z. B. aus der Zwischenablage); alles außer Code-Zeichen fällt weg.
 func type(s: String) -> void:
 	var add := NetCode.normalize(s)
-	if add == "" or text.length() >= NetCode.LENGTH:
+	if add == "" or text.length() >= NetCode.LONG_LENGTH:
 		_sound("trade_no", -12.0)
 		return
-	text = (text + add).left(NetCode.LENGTH)
+	text = (text + add).left(NetCode.LONG_LENGTH)
 	set_note("")
 	_sound("ui_move", -6.0, 1.1)
 	# Code vollständig: gleich auf „Verbinden“ springen.
-	if text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LENGTH:
+	if text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH:
 		row = KEY_ROWS.size() - 1
 		col = KEY_ROWS[row].size() - 1
 	_render()
@@ -161,12 +161,13 @@ func type(s: String) -> void:
 
 func paste() -> void:
 	var clip := DisplayServer.clipboard_get() if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) else ""
-	if NetCode.normalize(clip) == "":
+	var found := NetCode.find_in(clip)
+	if found == "":
 		set_note("In der Zwischenablage ist kein Code.")
 		_sound("trade_no", -10.0)
 		return
 	text = ""
-	type(clip)
+	type(found)
 
 
 func _backspace() -> void:

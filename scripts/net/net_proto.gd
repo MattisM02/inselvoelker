@@ -3,7 +3,7 @@ extends RefCounted
 ## Es wird nie ein Objekt oder Code aus dem Netz erzeugt (kein bytes_to_var, kein str_to_var). Jede Nachricht
 ## hat eine Größengrenze; Nachrichten der Gäste werden zusätzlich Feld für Feld geprüft (check_client).
 
-const VERSION := 1
+const VERSION := 2
 ## Kennung des unverschlüsselten ersten Pakets (danach ist alles verschlüsselt).
 const MAGIC := "IVO1"
 ## Größte Nachricht eines Gastes (Aktionen sind winzig) und des Hosts (Spielzustand, mehrere Schritte).

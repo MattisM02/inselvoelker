@@ -358,6 +358,9 @@ func _join_online(device: int, code: String) -> void:
 		return
 	if menu != null:
 		menu.join_note("Verbinde …", false)
+	s.guest_waiting.connect(func():
+		if is_instance_valid(menu):
+			menu.join_note("Verbunden – warte, bis der Gastgeber dich annimmt …", false))
 	s.guest_ready.connect(func():
 		_plan = {"mode": "online", "device": device}
 		_show_lobby.call_deferred())
