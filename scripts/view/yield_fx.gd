@@ -155,7 +155,16 @@ func _wants_table() -> bool:
 		return table_mode == "always"
 	if _sum == 7:
 		return watchers.has(_player) or watchers.any(func(p): return _discards.has(int(p)))
-	return _blocked >= 0 and _watcher_blocked()
+	# Auch bei knapper Bank, wenn einem Menschen dadurch Karten entgehen: die Tafel sagt warum.
+	return (_blocked >= 0 and _watcher_blocked()) or _watcher_lost()
+
+
+## Entgehen einem Menschen Karten, weil die Bank zu wenig hat?
+func _watcher_lost() -> bool:
+	for p in watchers:
+		if _lost_total(int(p)) > 0:
+			return true
+	return false
 
 ## Sperrt der Sturm ein Feld, an dem ein Mensch steht (und dort nichts erntet)?
 func _watcher_blocked() -> bool:
