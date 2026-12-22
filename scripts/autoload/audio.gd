@@ -42,11 +42,11 @@ const MUSIC := {
 ## danach zufällig, aber keines der zuletzt gespielten. Kein Stück läuft als harte Schleife: Es klingt
 ## vor seinem Ende aus, dann folgt eine ruhige Pause (nur Meer und Wind), dann das nächste.
 const PLAYLIST := {
-	"menu": [["1_aufbruch", "aufbruch", "menu"], ["7_hafenabend", "hafenabend"]],
-	"lobby": [["7_hafenabend", "hafenabend"], ["1_aufbruch", "aufbruch", "menu"]],
-	"game": [["2_erste_siedler", "erste_siedler", "game"], ["8_felder_im_wind", "felder_im_wind"]],
-	"midgame": [["3_bluehende_insel", "bluehende_insel"], ["8_felder_im_wind", "felder_im_wind"], ["2_erste_siedler", "erste_siedler", "game"]],
-	"endgame": [["4_um_die_krone", "um_die_krone", "endgame"]],
+	"menu": [["1_aufbruch", "aufbruch", "menu"], ["7_hafenabend", "hafenabend"], ["9_sternennacht_am_hafen"]],
+	"lobby": [["7_hafenabend", "hafenabend"], ["1_aufbruch", "aufbruch", "menu"], ["9_sternennacht_am_hafen"]],
+	"game": [["2_erste_siedler", "erste_siedler", "game"], ["8_felder_im_wind", "felder_im_wind"], ["10_morgennebel"], ["11_fischerboote"]],
+	"midgame": [["3_bluehende_insel", "bluehende_insel"], ["8_felder_im_wind", "felder_im_wind"], ["2_erste_siedler", "erste_siedler", "game"], ["12_markttag"], ["13_regen_auf_dem_strohdach"]],
+	"endgame": [["4_um_die_krone", "um_die_krone", "endgame"], ["14_wettstreit_der_voelker"]],
 	"victory": [["6_sieg", "sieg", "victory"]],
 }
 ## Nach dem Siegstück geht es mit den ruhigen Stücken dieses Anlasses weiter.
