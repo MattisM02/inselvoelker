@@ -4,6 +4,7 @@ extends Node
 ##   --vier = vier eigene Seewege, --volk=0..3 = Volk des Menschen, --kurz = nur das erste Bild
 ##   --perf [--quality=low]  nur Bildrate messen (24 Schiffe)
 ##   --film                  Ablauf fürs Video: dazu Godot mit --write-movie datei.avi --fixed-fps 30 starten
+##   --nah                   Kamera nah am Heimatsteg des Menschen (Anlegen ansehen)
 
 const Settings = preload("res://scripts/core/settings.gd")
 
@@ -65,6 +66,8 @@ func _run() -> void:
 	_fill()
 	_s._refresh()
 	await _wait(2.0)
+	if "--nah" in args:
+		_close()
 	if "--perf" in args:
 		await _perf()
 	elif "--film" in args:
@@ -72,6 +75,26 @@ func _run() -> void:
 	else:
 		await _round(true)
 	get_tree().quit()
+
+
+## Eigene Kamera schräg über dem Heimatsteg des Menschen, so nah, dass man das Anlegen sieht.
+func _close() -> void:
+	var fleet = _s.extras.fleet
+	var mine: Array = fleet.ships.filter(func(s): return s.player == 0 and not s.ways.is_empty())
+	if mine.is_empty():
+		return
+	var route: Dictionary = _g.players[0].routes[mine[0].island]
+	var vi := int(route.home_v)
+	var at: Vector3 = mine[0].node.global_position
+	var sea: Vector2 = fleet.lanes.sea_dir(vi)
+	var side := Vector2(sea.y, -sea.x)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 38.0
+	var eye := at + Vector3(sea.x, 0, sea.y) * 3.2 + Vector3(side.x, 0, side.y) * 1.2 + Vector3.UP * 2.6
+	cam.look_at_from_position(eye, at + Vector3(sea.x, 0, sea.y) * 0.8, Vector3.UP)
+	cam.make_current()
+	print("FILM NAH an Ecke ", vi)
 
 
 ## Jeder Spieler fährt zu zwei fremden Inseln.
@@ -147,6 +170,7 @@ func _round(shots: bool) -> void:
 			await _wait(1.5)
 			_s._since_done()
 		await get_tree().process_frame
+	print("FILM HEIM ", Engine.get_process_frames() / 30.0)
 	for i in 5:
 		await _wait(0.35)
 		if shots:

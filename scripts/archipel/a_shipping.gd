@@ -18,7 +18,6 @@ const LINE_MINE := 0.6
 const LINE_OTHER := 0.45
 const LINE_WAVES := 0.35
 ## Die Linie beginnt so weit vor der Ecke (Kopf des Stegs, Sealanes.PIER_END).
-const PIER_GAP := 0.9
 const WAKE_SPEED := 27.0
 const WAKE_GAP := 30.0
 
@@ -191,8 +190,8 @@ func _sync_lines() -> void:
 		_lines.clear()
 		for way in drawn:
 			var node := MeshInstance3D.new()
-			var ends := _to_piers(way)
-			node.mesh = _band(ends[0], ends[1], ends[2])
+			# Die Linie ist die Fahrt hinaus: vom Liegeplatz längsseits am Heimatsteg bis an den fernen Steg.
+			node.mesh = _band(way.pts, way.beside[0], way.beside[1])
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.material_override = ShaderMaterial.new()
 			node.material_override.shader = WAKE
@@ -234,39 +233,6 @@ static func wake_period(unit: float) -> float:
 	return 1.0 / float(1 << n)
 
 
-## Linie samt Nachbar-Angaben, an beiden Enden in weichem Bogen bis an den Kopf des Stegs verlängert: So endet sie
-## sauber am Steg, auch wenn gerade kein Schiff davor liegt.
-func _to_piers(way: Dictionary) -> Array:
-	var pts: PackedVector2Array = way.pts
-	var other: PackedVector2Array = way.beside[0]
-	var across: PackedVector2Array = way.beside[1]
-	var route: Dictionary = s.game.players[int(way.player)].routes.get(int(way.island), {})
-	if pts.size() < 3 or int(route.get("home_v", -1)) < 0 or int(route.get("far_v", -1)) < 0:
-		return [pts, other, across]
-	var lanes = s.extras.fleet.lanes
-	var head := _lead_in(lanes.berth(int(route.home_v), PIER_GAP), lanes.sea_dir(int(route.home_v)), pts[0], pts[1] - pts[0])
-	var tail := _lead_in(lanes.berth(int(route.far_v), PIER_GAP), lanes.sea_dir(int(route.far_v)), pts[-1], pts[-2] - pts[-1])
-	tail.reverse()
-	var out := head + pts + tail
-	var o := PackedVector2Array()
-	var a := PackedVector2Array()
-	for i in head.size():
-		o.append(Vector2.INF)
-		a.append(Vector2.ZERO)
-	o.append_array(other)
-	a.append_array(across)
-	for i in tail.size():
-		o.append(Vector2.INF)
-		a.append(Vector2.ZERO)
-	return [out, o, a]
-
-
-## Punkte (alle gut 0,1) vom Steg p (hinaus in Richtung d) bis kurz vor q, wo die Linie in Richtung e weiterläuft.
-static func _lead_in(p: Vector2, d: Vector2, q: Vector2, e: Vector2) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var dist := p.distance_to(q)
-	if dist < 0.05:
-		return out
 	var k := dist * 0.45
 	var c1 := p + d.normalized() * k
 	var c2 := q - e.normalized() * k
