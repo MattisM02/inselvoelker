@@ -25,6 +25,9 @@ static func may(game, seat: int, a: String) -> String:
 			return "" if game.phase == P.DISCARD and game.discard_queue.has(seat) else ERR_NOT_YOU
 		"respond_trade":
 			return "" if game.phase == P.TRADE_PENDING and int(game.pending_trade.get("to", -1)) == seat else ERR_NOT_YOU
+		"cancel_trade":
+			# Nur der Anbieter zieht zurück, jederzeit, auch wenn der Gefragte schweigt.
+			return "" if game.phase == P.TRADE_PENDING and int(game.pending_trade.get("from", -1)) == seat else ERR_NOT_YOU
 		"roll":
 			return "" if (game.phase == P.ROLL or game.phase == P.START_ROLL) and int(game.active) == seat else ERR_NOT_YOU
 	if int(game.active) != seat or game.phase in [P.DISCARD, P.TRADE_PENDING, P.START_ROLL, P.ROLL]:
@@ -48,5 +51,7 @@ static func apply(game, seat: int, a: String, args: Array) -> Dictionary:
 			return game.discard(seat, args[0])
 		"roll":
 			return game.roll_for_order() if game.phase == Game.Phase.START_ROLL else game.roll()
+		"respond_trade":
+			return game.respond_trade(args[0], "", int(args[1]) if args.size() > 1 else -1)
 	var r = game.callv(a, args)
 	return r if r is Dictionary and r.has("ok") else _fail("Das geht gerade nicht.")

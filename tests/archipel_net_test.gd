@@ -426,6 +426,17 @@ func test_desk() -> void:
 	eq(client.call_sync("trade_answer", [true]), true, "Gast nimmt an")
 	eq(g.players[1].stock[2], wool + 1, "der Gast hat die Wolle")
 	eq(client.call_sync("trade_answer", [true]), null, "zweite Antwort gilt nicht")
+	# Zurückgezogen und neu angeboten: Ein Ja mit der Nummer des alten Angebots gilt nicht fürs neue.
+	eq(desk.offer(2, [1], _goods({2: 1}), _goods({3: 1})), true, "Angebot A")
+	var old_n := int(desk.n)
+	eq(desk.cancel(2), true, "Platz 2 zieht zurück")
+	eq(desk.offer(2, [1], _goods({2: 1}), _goods({3: 2})), true, "Angebot B, teurer")
+	check(_pump([s.host, client], func(): return int(m.desk.n) == old_n + 1 and int(m.desk.asked) == 1), "Gast sieht Angebot B")
+	var grain: int = g.players[1].stock[3]
+	eq(client.call_sync("trade_answer", [true, old_n]), null, "Ja zu Angebot A gilt nicht für B")
+	eq(int(desk.from), 2, "Angebot B bleibt offen")
+	eq(client.call_sync("trade_answer", [false, old_n + 1]), true, "Nein zu Angebot B")
+	eq(g.players[1].stock[3], grain, "nichts getauscht")
 	# Ein Angebot verfällt mit dem Zugende.
 	eq(desk.offer(2, [1], _goods({2: 1}), _goods({3: 1})), true, "noch ein Angebot")
 	g.end_turn()
