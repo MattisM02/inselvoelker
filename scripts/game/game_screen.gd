@@ -126,6 +126,9 @@ var hud
 ## Kurze Effekte (Bauen, Ertrag, Sturm, Handel, Jubel, Zugwechsel).
 var fx
 var _canvas: CanvasLayer
+## Klau-Minispiel: Ebene der gezogenen Karte (bis sie umgedreht ist) und wer zieht.
+var _steal_show = null
+var _steal_thief := -1
 
 ## Wessen Handkarten gerade aufgedeckt sind (-1 = niemand).
 var revealed_for := -1
@@ -1092,17 +1095,8 @@ func _advance() -> void:
 			_pick_board("hex", game.valid_storm_hexes(), what, func(h): _do(game.move_storm(h)))
 			hud.cue(what, p)
 		P.STEAL:
-			# Ein Gegner: gleich der Fächer; mehrere: erst wählen, von wem (B führt aus dem Fächer zurück).
-			if game.steal_candidates.size() == 1:
-				_steal_fan(p, int(game.steal_candidates[0]), false)
-				return
-			var items: Array = []
-			for v in game.steal_candidates:
-				items.append(_player_item(v))
-			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
-			m.confirmed.connect(func(v): _steal_fan(p, int(v), true))
-			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
-			hud.cue(hud._prompt.text, p)
+			# Mehrere Gegner: im Fächer selbst wählbar (Hoch/Runter oder Klick aufs Medaillon).
+			_steal_fan(p, game.steal_candidates)
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
 			var what := "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads]
@@ -1943,21 +1937,51 @@ func _on_blocked(id, reason: String) -> void:
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
-## Klau-Minispiel (K-05): Die Karten von victim liegen verdeckt aufgefächert, p zieht selbst eine.
-## Gezogen wird erst nach der kurzen Animation; welche Karte, entscheidet game.steal (Zufall wie bisher).
-func _steal_fan(p: int, victim: int, back: bool) -> void:
+## Klau-Minispiel (K-05): Die Karten der Gegner liegen verdeckt aufgefächert auf weichem Blur, p zieht selbst eine.
+## Gezogen wird erst, wenn die Karte aus dem Fächer heraus ist; welche, entscheidet game.steal (Zufall wie bisher).
+## Das Ereignis „stolen“ dreht sie dann um (fx.steal_handoff -> _steal_reveal), sie fliegt zur Hand.
+func _steal_fan(p: int, victims: Array) -> void:
 	mode = "widget"
-	var o = game.players[victim]
+	var list: Array = []
+	for v in victims:
+		var o = game.players[int(v)]
+		list.append({"id": int(v), "people": o.people_id, "color": o.color(), "name": o.display_name(), "cards": o.card_count()})
 	var f = StealFan.new()
 	f.kind = _kind_for(p)
-	f.back_allowed = back
-	f.setup(o.people_id, o.color(), o.display_name(), o.card_count())
-	f.picked.connect(func(_i): _do(game.steal(victim)))
-	f.cancelled.connect(_advance)
+	f.reduced = bool(settings.get("reduce_motion", false))
+	f.setup_victims(list)
+	f.picked.connect(func(_i): _do(game.steal(f.victim())))
+	f.show_layer.victim_changed.connect(func(v): _steal_prompt(p, v))
+	_steal_show = f.show_layer
+	_steal_thief = p
+	if fx != null:
+		fx.steal_handoff = _steal_reveal
+	Audio.quiet_steal = _steal_revealing
 	_set_widget(f)
 	hud.set_hint("")
-	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), o.display_name()])
+	_steal_prompt(p, f.victim())
+
+
+func _steal_prompt(p: int, victim: int) -> void:
+	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), game.players[victim].display_name()])
 	hud.cue(hud._prompt.text, p)
+
+
+## Wartet die gezogene Karte des Klau-Minispiels auf diesen Diebstahl?
+func _steal_revealing(d: Dictionary) -> bool:
+	return _steal_show != null and is_instance_valid(_steal_show) and _steal_show.revealing() \
+		and int(d.get("player", -1)) == _steal_thief and str(d.get("by", "")) == ""
+
+
+## Diebstahl aus dem Klau-Minispiel: die gezogene Karte dreht sich um (der Rohstoff, wenn ihn der Bildschirm sehen
+## darf) und fliegt zur Hand. Gibt zurück, wann sie ankommt (fx lässt die Münze dann hochzählen), sonst -1.
+func _steal_reveal(d: Dictionary) -> float:
+	if not _steal_revealing(d):
+		return -1.0
+	var cards: Array = d.get("cards", [])
+	var thief := int(d.player)
+	var r := int(cards[0]) if not cards.is_empty() and (hud.open_res or can_see_cards(thief)) else -1
+	return _steal_show.reveal(r, fx.steal_target(thief, r))
 
 
 func _player_item(v: int) -> Dictionary:

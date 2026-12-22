@@ -1060,7 +1060,37 @@ func test_steal_fan() -> void:
 	f.handle(&"right")
 	eq(f.index(), 0, "während des Ziehens keine Eingabe")
 	eq(got, [], "picked erst nach der Animation")
+	var show = f.show_layer
+	eq(show.reveal(0), -1.0, "umdrehen erst, wenn die Karte heraus ist")
+	# Bis die Karte heraus ist (Animation von Hand weitergeschaltet).
+	for i in 40:
+		show._process(0.02)
+	eq(got, [0], "picked nach dem Herausziehen")
+	check(show.get_parent() == root, "Bühne wechselt an die Wurzel und spielt dort zu Ende")
+	check(show.revealing(), "Karte wartet verdeckt auf ihren Rohstoff")
+	var at: float = show.reveal(2)
+	check(at > 0.5 and at < 2.5, "Karte dreht sich um und fliegt zur Hand (%.2f s)" % at)
 	f.free()
+	check(is_instance_valid(show), "nach dem Ziehen spielt die Bühne zu Ende, auch ohne Fenster")
+	for i in 150:
+		if is_instance_valid(show) and not show.is_queued_for_deletion():
+			show._process(0.02)
+	check(show.finished(), "Animation endet, Blur ist aus")
+	show.free()
+	# Mehrere Gegner: Hoch/Runter wechselt, die Karten werden neu ausgeteilt.
+	var g = F.new()
+	root.add_child(g)
+	g.setup_victims([{"id": 1, "people": "bergvolk", "color": Color.RED, "name": "A", "cards": 3},
+		{"id": 3, "people": "bergvolk", "color": Color.BLUE, "name": "B", "cards": 7}])
+	eq(g.victim(), 1, "erster Gegner gewählt")
+	g.handle(&"down")
+	eq(g.victim(), 3, "Runter: nächster Gegner")
+	eq(g.count(), 7, "seine sieben Karten")
+	g.handle(&"down")
+	eq(g.victim(), 1, "Runter am Ende: wieder der erste")
+	var gs = g.show_layer
+	g.free()
+	check(not is_instance_valid(gs), "ohne Ziehen geht die Bühne mit dem Fenster")
 
 
 ## Bei einer 7 (und beim Wächter) muss der Sturm auf ein ANDERES Landfeld; vorher geht nichts anderes.

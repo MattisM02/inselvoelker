@@ -1264,3 +1264,5 @@ Code kopieren,Copy code
 Strg+C,Ctrl+C
 "0, O, 1, I, L und U kommen im Code nicht vor.","0, O, 1, I, L and U are not used in codes."
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.
+Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choose a card · Up/Down: opponent · A: draw
+Gezogen: %s,Drawn: %s
