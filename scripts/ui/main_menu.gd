@@ -413,7 +413,9 @@ func show_join(code := "", note := "") -> void:
 	_set_widget(e)
 	if note != "":
 		e.set_note(note)
-	_set_hints([[&"accept", "Taste"], [&"x", "Löschen"], [&"y", "Einfügen"], [&"start", "Verbinden"], [&"back", "Zurück"]])
+	# Echte Tastatur: X und Y tippen dort Buchstaben, Enter verbindet – eigene Hinweise (dritter Eintrag).
+	_set_hints([[&"accept", "Taste", null], [&"x", "Löschen", [&"backspace", "Löschen"]],
+		[&"y", "Einfügen", [&"paste", "Einfügen"]], [&"start", "Verbinden", [&"enter", "Verbinden"]], [&"back", "Zurück"]])
 
 
 ## Meldung in der offenen Code-Eingabe (z. B. „Verbinde …“).
@@ -497,7 +499,13 @@ func _set_hints(pairs: Array) -> void:
 	_hints.set_meta("pairs", pairs)
 	for c in _hints.get_children():
 		c.queue_free()
-	for pair in pairs:
+	for p in pairs:
+		# Optionaler dritter Eintrag: Hinweis für die echte Tastatur ([Befehl, Text]; null = dort keiner).
+		var pair: Array = p
+		if pair.size() > 2 and _kind == "keyboard":
+			if pair[2] == null:
+				continue
+			pair = pair[2]
 		_hints.add_child(ButtonGlyph.make(_kind, pair[0], 28.0))
 		var l := Label.new()
 		l.text = pair[1]
