@@ -41,7 +41,7 @@ static func text(m: Dictionary) -> String:
 ## Eine Computerpartie samt Flotte und Händler; Abstände in Feld-Einheiten (Rumpf 0,82 lang, 0,26 breit).
 static func measure(sd: int, players: int) -> Dictionary:
 	var m := {"maps": 1.0, "lines": 0.0, "sail": 0.0, "rest": 0.0, "move": 0.0, "looks": 0.0, "off_sail": 0.0, "off_rest": 0.0, "gap_rest": 0.0, "land_sail": 0.0, "land_rest": 0.0,
-		"touch": 0.0, "touch_guest": 0.0, "dry": 0.0, "max_off_sail": 0.0, "max_off_rest": 0.0, "max_gap_rest": 0.0, "max_ms": 0.0}
+		"touch": 0.0, "touch_guest": 0.0, "dry": 0.0, "max_off_sail": 0.0, "max_off_rest": 0.0, "max_gap_rest": 0.0, "max_ms": 0.0, "spin_over": 0.0, "spin_still": 0.0}
 	var g := AGame.new()
 	g.setup(AGame.load_config(), PEOPLES.slice(0, players), sd)
 	var bot := ABot.new(sd)
@@ -80,8 +80,24 @@ static func measure(sd: int, players: int) -> Dictionary:
 
 static func _run(m: Dictionary, g: AGame, ex: AExtras, trader: AMerchant, secs: float) -> void:
 	var fleet := ex.fleet
+	var last := {}  # Schiff -> [Bug, Tempo, Uhr]
 	for i in int(secs * 30.0):
 		fleet.advance(AFleet.DT)
+		# Kein Drehen auf der Stelle: höchstens so schnell, wie es die Fahrt vorher oder nachher erlaubt.
+		for s: AFleet.Ship in fleet.ships + fleet.guests:
+			if s.pos == Vector2.INF:
+				continue
+			var was: Array = last.get(s, [s.yaw, s.v, fleet._clock])
+			last[s] = [s.yaw, s.v, fleet._clock]
+			var secs_run: float = (fleet._clock - was[2]) * AFleet.Tempo.rate()
+			if secs_run <= 0.0:
+				continue
+			var turn := absf(angle_difference(was[0], s.yaw))
+			var v := maxf(was[1], s.v)
+			if turn > AFleet.spin_cap(v) * secs_run + 0.001:
+				m.spin_over += 1.0
+			if v < 0.02 and turn > AFleet.spin_cap(0.02) * secs_run + 0.001:
+				m.spin_still += 1.0
 		trader._process(AFleet.DT)
 		if i % 3 > 0:
 			continue

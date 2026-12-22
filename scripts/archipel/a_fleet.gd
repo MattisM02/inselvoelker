@@ -28,6 +28,9 @@ const BRAKE := Sealanes.BRAKE
 const JERK := 0.7
 const SPIN := 0.9
 const SPIN_UP := 2.2
+## Ein Schiff dreht nur in Fahrt: höchstens CURL rad je gefahrener Einheit, im Stand kaum (DRIFT rad/s, Wind und Strömung).
+const CURL := 8.0
+const DRIFT := 0.08
 const CREEP := 0.05
 ## Rumpf (a_ship_models.gd): halbe Länge der Mittellinie (0,35 breit); GAP = Abstand der Mittellinien, den ein Schiff zu anderen hält.
 const HALF := 0.31
@@ -276,7 +279,7 @@ func _search(order: Dictionary) -> Dictionary:
 		var pts: PackedVector2Array = laid[r].pts
 		if not pts.is_empty():
 			var same: Array = before.get_or_add(Vector2i(r[0], r[2]), [])
-			drawn.append({"player": r[0], "island": r[1], "pts": pts, "beside": _finder.beside(pts, same)})
+			drawn.append({"player": r[0], "island": r[1], "pts": pts, "extra": laid[r].extra, "beside": _finder.beside(pts, same)})
 			same.append(pts)
 	var lines := drawn.map(func(d): return d.pts)
 	var spots: Array = []
@@ -374,7 +377,13 @@ func _route_out(s: Ship) -> bool:
 ## Bringt ein Schiff an einen Platz: neue stehen gleich da, die anderen fahren hin.
 func _settle(s: Ship, at: Vector2, dir: Vector2) -> void:
 	if s.pos != Vector2.INF and not reduced and not _fresh:
-		var ride := lanes.detour(s.pos, at, Vector2.ZERO, _lying(s, at))
+		# Vorwärts los und längsseits an: nie auf der Stelle drehen. Nur wenn dafür kein Platz ist, wie früher.
+		var along := dir if not s.ways.is_empty() else Vector2.ZERO
+		var ride := lanes.detour(s.pos, at, along, _lying(s, at), 1.0, s.heading())
+		if ride == null or not lanes.afloat(ride):
+			ride = lanes.ride(s.pos, s.heading(), at, along)
+		if ride == null or not lanes.afloat(ride):
+			ride = lanes.detour(s.pos, at, Vector2.ZERO, _lying(s, at))
 		if ride == null:
 			ride = lanes.ride(s.pos, Vector2.ZERO, at)
 		if ride != null:
@@ -598,7 +607,8 @@ func _voyage(s: Ship) -> void:
 	s.pos = at
 	# Der Bug folgt der Spur; nach einem Wegwechsel dreht er weich ein.
 	var miss := angle_difference(s.yaw, atan2(pose[1].x, pose[1].y))
-	var turn := miss * (1.0 - exp(-step * (4.0 + 10.0 * v)))
+	var cap := (v * CURL + DRIFT * Tempo.rate()) * DT
+	var turn := clampf(miss * (1.0 - exp(-step * (4.0 + 10.0 * v))), -cap, cap)
 	s.spin = turn / DT
 	s.yaw = wrapf(s.yaw + turn, -PI, PI)
 	if s.t >= s.secs and absf(miss) < 0.03 and s.shift.length() < 0.01:
@@ -689,12 +699,19 @@ static func _side(d: Vector2) -> Vector2:
 	return Vector2(-d.y, d.x)
 
 
+## Größte Drehrate (rad/s) bei Tempo v: wie ein echtes Schiff nur in Fahrt.
+static func spin_cap(v: float) -> float:
+	return v * CURL + DRIFT
+
+
 ## Dreht den Bug träge nach dir.
 func _steer(s: Ship, dir: Vector2, haste: float) -> void:
 	var miss := angle_difference(s.yaw, atan2(dir.x, dir.y))
 	# So schnell, dass die Drehung vor dem Ziel noch sanft ausklingt.
 	var want := signf(miss) * minf(minf(absf(miss) * 6.0, sqrt(1.6 * SPIN_UP * haste * absf(miss))), SPIN * haste)
 	s.spin = move_toward(s.spin, want, SPIN_UP * haste * DT)
+	var cap := spin_cap(s.v)
+	s.spin = clampf(s.spin, -cap, cap)
 	var yaw := s.yaw
 	s.yaw = wrapf(s.yaw + s.spin * DT, -PI, PI)
 	if s.hit > 0.0 and s.v < 0.05:

@@ -284,6 +284,7 @@ func _test_ship_lines() -> void:
 	_ok(m.off_sail / m.sail < 0.02, "Schiffe fahren auf ihrer Linie (%.3f)" % (m.off_sail / m.sail))
 	_ok(m.max_gap_rest < 0.02, "Die Linie endet am liegenden Schiff (%.2f)" % m.max_gap_rest)
 	_ok(m.dry == 0.0, "Linien bleiben auf dem Wasser")
+	_ok(m.spin_over == 0.0 and m.spin_still == 0.0, "Schiffe drehen nur in Fahrt, nie auf der Stelle (%d, %d)" % [m.spin_over, m.spin_still])
 	_ok(m.land_sail < m.sail * 0.002 and m.land_rest == 0.0, "Kein Rumpf an Land oder Steg (%d, %d)" % [m.land_sail, m.land_rest])
 	_ok(m.touch < m.looks * 0.001 and m.touch_guest < m.looks * 0.004, "Schiffe fahren nicht durcheinander hindurch (%d, Händler %d)" % [m.touch, m.touch_guest])
 
