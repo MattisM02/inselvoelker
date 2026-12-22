@@ -233,17 +233,6 @@ static func wake_period(unit: float) -> float:
 	return 1.0 / float(1 << n)
 
 
-	var k := dist * 0.45
-	var c1 := p + d.normalized() * k
-	var c2 := q - e.normalized() * k
-	var n := maxi(2, ceili(dist / 0.1))
-	for i in n:
-		var t := float(i) / n
-		var u := 1.0 - t
-		out.append(p * u * u * u + c1 * 3.0 * u * u * t + c2 * 3.0 * u * t * t + q * t * t * t)
-	return out
-
-
 ## Band entlang der Linie pts (von zu Hause aus). UV = Länge und Abstand zur Mitte, UV2.x = Abstand zur Mitte einer
 ## früheren Linie (nächster Punkt other, Querrichtung across): Wo beide übereinander liegen, malt nur die frühere. Im Nebel durchsichtig.
 func _band(pts: PackedVector2Array, other: PackedVector2Array, across: PackedVector2Array) -> ArrayMesh:
