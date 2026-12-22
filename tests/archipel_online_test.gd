@@ -20,6 +20,7 @@ const NetCode = preload("res://scripts/net/net_code.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const BoardSig = preload("res://tests/board_sig.gd")
 
 const KEYBOARD := -1
 const TIME_SCALE := 6.0
@@ -403,6 +404,9 @@ func run_guest() -> void:
 	var ok := await drive_guest(c, seat)
 	check(ok, "Gast: Partie läuft bis zum Ende durch")
 	gs = main._game
+	# Beim Gast wurde Land entdeckt: Jedes Mal zeigte seine ergänzte Ansicht dasselbe Brett wie eine frisch gebaute.
+	check(_ext_seen > 0, "Gast: entdecktes Land hat das Brett ergänzt (%d-mal)" % _ext_seen)
+	check(_ext_bad == "", "Gast: ergänztes Brett gleicht einem frisch gebauten: %s" % _ext_bad.left(1500))
 	var g = c.game
 	check(gs != null and g != null and g.phase == AGame.Phase.GAME_OVER, "Gast: Spielende")
 	check(await wait_for(func(): return is_instance_valid(main._game) and main._game.mode == "over", 60000), "Gast: Siegtafel")
@@ -434,6 +438,11 @@ func _leaks(c) -> bool:
 	return not g.port_visible() and not g.board.trade_port.is_empty()
 
 
+## Gast: wie oft entdecktes Land das Brett ergänzt hat, und der letzte Unterschied zu einem frisch gebauten Brett.
+var _ext_seen := 0
+var _ext_bad := ""
+
+
 func drive_guest(c, seat: int) -> bool:
 	var gs = main._game
 	gs.view.dice_landed.connect(func(): _stats.landed += 1)
@@ -445,6 +454,7 @@ func drive_guest(c, seat: int) -> bool:
 			host_seat = i
 	var offered := {}
 	var cut := false
+	var ext_n := 0
 	var until := Time.get_ticks_msec() + LIMIT_MS
 	var i := 0
 	var sig := ""
@@ -461,12 +471,19 @@ func drive_guest(c, seat: int) -> bool:
 		if main.online() == null:
 			say("  Gast: Verbindung weg")
 			return false
+		if is_instance_valid(gs) and gs.view != null and gs.view.extended != ext_n:
+			ext_n = gs.view.extended
+			_ext_seen += 1
+			var board_diff: String = BoardSig.live_diff(gs)
+			if board_diff != "":
+				_ext_bad = board_diff
 		if main.online().is_reconnecting() or not c.is_up() or not is_instance_valid(gs) or c.game != g:
 			# Getrennt: warten, bis die Sitzung von selbst zurück ist und der Bildschirm neu steht.
 			if is_instance_valid(main._game) and main._game != gs and main._game.game != null and c.is_up():
 				gs = main._game
 				gs.bot_delay = 0.0
 				g = gs.game
+				ext_n = 0
 				_stats.reconnects += 1
 				check(gs._is_local(seat), "nach dem Wiederverbinden derselbe Platz")
 				check(not _leaks(c), "nach dem Wiederverbinden nichts aus dem Nebel")
