@@ -86,7 +86,7 @@ func _rebuild_board(g: AGame) -> void:
 		var h: Dictionary = g.board.hexes[hi].duplicate()
 		if h.land and g.visible.has(hi):
 			_shown[hi] = true
-			if h.terrain == "market":
+			if h.terrain == "market" or h.terrain == "homefield":
 				h.terrain = "desert"
 		else:
 			h.land = false

@@ -124,8 +124,6 @@ func update(delta := 0.0) -> void:
 	if _held >= 0.0 and is_open():
 		_held += delta
 		queue_redraw()
-		if _held >= HOLD:
-			_demolish()
 
 
 ## Steht das Gebäude eines gemerkten Ziels nicht mehr (abgerissen oder durch ein anderes ersetzt)?
@@ -136,38 +134,15 @@ func _gone(t: Dictionary) -> bool:
 	return b == null or b.owner != t.p or b.kind != t.id
 
 
-# ---------------------------------------------------------------- Abreißen
+# ---------------------------------------------------------------- Halten
+# Abreißen gibt es nicht mehr: Felder und Werkstätten bleiben. Die Karte hat darum keinen Knopf zum Halten.
 
-## Ist das gezeigte Gebäude ein eigenes, das der Spieler am Zug eindeutig gewählt hat (Maus oder Feld-Ansicht)?
-func _mine(t: Dictionary) -> bool:
-	var g: AGame = s.game
-	return t.has("slot") and g.phase == AGame.Phase.MAIN and int(t.p) == g.current and s._owns(device) \
-		and (s.mode == "slot" or (s.mode == "main" and bool(t.get("mouse", false))))
+func press(_dev: int) -> bool:
+	return false
 
 
-## X gedrückt: Halten beginnt. false, wenn es hier nichts abzureißen gibt.
-func press(dev: int) -> bool:
-	if not is_open() or dev != device or not _mine(target):
-		return false
-	if s.game.can_demolish(int(target.p), target.hex, target.slot):
-		_held = 0.0
-	else:
-		Audio.play("not_allowed", -8.0)
-	return true
-
-
-func release(dev: int) -> void:
-	if dev == device and _held >= 0.0:
-		_held = -1.0
-		queue_redraw()
-
-
-func _demolish() -> void:
-	var t := target
-	close()
-	hovered = {}
-	if s.game.demolish(int(t.p), t.hex, t.slot):
-		s.builder._done()
+func release(_dev: int) -> void:
+	_held = -1.0
 
 
 ## Zeiger über der Karte bzw. über ihrem Knopf „Abreißen“.
@@ -228,17 +203,8 @@ func selection(dev: int) -> Dictionary:
 			var i: int = s._slot_ids[s._slot_i]
 			if g.slots[s._slot_hex][i] != null:
 				return _building(s._slot_hex, i)
-			var t := _plan(s._bar_last, g.board.hex_res(s._slot_hex)).merged({"at": s.extras.slot_pos(s._slot_hex, i)})
+			var t := _plan(s._bar_last, i if s.extras.is_home_field(s._slot_hex) else g.board.hex_res(s._slot_hex)).merged({"at": s.extras.slot_pos(s._slot_hex, i)})
 			t.key += "_s%d" % i
-			return t
-		"sea":
-			var v: int = s.seamap.sel
-			if v < 0:
-				return {}
-			if g.village[v] >= 0:
-				return {"key": "v%d" % v, "id": "harbor", "p": g.village[v], "built": true, "v": v, "at": s.seamap.berth(v)}
-			var t := _plan("ships", -1).merged({"at": s.seamap.berth(v)})
-			t.key += "_%d" % v
 			return t
 	return {}
 
@@ -324,34 +290,36 @@ func info(t: Dictionary) -> Dictionary:
 	var out := {"title": tr(ABuild.TEXTS[t.id]), "text": "", "owner": p if built else -1, "level": level, "rows": []}
 	var rows: Array = out.rows
 	match str(t.id):
-		"prod", "work":
-			var prod: bool = t.id == "prod"
+		"prod":
+			# Ein erschlossenes Feld: Besitzer, Ertrag je Stufe, Kosten der nächsten Stufe.
 			if res >= 0:
-				out.title = tr(AGame.PROD_NAMES[res] if prod else AGame.WORKSHOP_NAMES[res])
-			if prod:
-				out.text = tr("Bringt Rohstoffe, wenn die Zahl seines Feldes fällt, auf Stufe III auch bei der Zahl daneben.") \
-					if int(g.rules.get("level3_neighbor_yield", 1)) > 0 else tr("Bringt Rohstoffe, wenn die Zahl seines Feldes fällt.")
-			else:
-				out.text = tr("Macht im eigenen Zug aus %d Rohstoffen seines Feldes %d Ware.") % [int(g.rules.get("workshop_in", 2)), int(g.rules.get("workshop_out", 1))]
-			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r if prod else AGame.RAW + r]), "field": prod})
-			rows.append({"kind": "levels", "cells": range(1, 4).map(func(l): return "+%d" % l if prod else "%d×" % g.workshop_capacity(l)), "level": level})
-			if not prod and res >= 0:
+				out.title = tr(AGame.PROD_NAMES[res])
+			out.text = tr("Dieses Feld gehört seinem Volk. Es bringt Rohstoffe, wenn seine Zahl fällt.")
+			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r]), "field": true})
+			rows.append({"kind": "levels", "cells": range(1, AGame.MAX_LEVEL + 1).map(func(l): return "+%d" % g.field_yield(p, t.hex, l)), "level": level})
+			if level < AGame.MAX_LEVEL:
+				rows.append(_cost_row(tr("Stufe %s") % ROMAN[level], g.upgrade_cost(p, t.hex, t.slot)))
+		"work":
+			if res >= 0:
+				out.title = tr(AGame.WORKSHOP_NAMES[res])
+			out.level = 0
+			out.text = tr("Steht auf dem Heimatfeld. Macht im eigenen Zug aus %d Rohstoffen %d Ware, so oft du willst.") % [int(g.rules.get("workshop_in", 2)), int(g.rules.get("workshop_out", 1))]
+			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, AGame.RAW + r]), "field": false})
+			if res >= 0:
 				rows.append_array(_uses(AGame.RAW + res))
 			if not built:
-				rows.append(_cost_row(tr("Bauen"), g.cost_of("prod" if prod else "workshop", p)))
-			elif level < 3:
-				rows.append(_cost_row(tr("Stufe %s") % ROMAN[level], g.upgrade_cost(p, t.hex, t.slot)))
-			if _mine(t):
-				rows.append({"kind": "demolish", "on": g.can_demolish(p, t.hex, t.slot)})
+				rows.append(_cost_row(tr("Bauen"), g.workshop_cost(p)))
 		"upgrade":
-			out.text = tr("Höhere Stufen bringen mehr Rohstoffe oder stellen öfter Waren her.")
+			out.text = tr("Höhere Stufen bringen mehr Rohstoffe, wenn die Zahl des Feldes fällt.")
+			var steps: Array = g.rules.get("level_yield", [1, 2, 4])
+			rows.append({"kind": "levels", "cells": range(1, AGame.MAX_LEVEL + 1).map(func(l): return "+%d" % (int(steps[l - 1]) + int(g.rules.get("yield_bonus", 0)))), "level": 0})
 			for l in [2, 3]:
 				rows.append(_cost_row(tr("Stufe %s") % ROMAN[l - 1], g.cost_of("upgrade%d" % l, p)))
 		"road":
 			out.text = tr("An deinen Wegen kannst du neue Dörfer bauen.")
 			rows.append(_cost_row(tr("Bauen"), g.cost_of("road", p)))
 		"village":
-			out.text = tr("Erlaubt Gebäude auf den Feldern ringsum.")
+			out.text = tr("Erschließt die freien Felder ringsum auf Stufe 1. Sie gehören dann dir.")
 			if built:
 				var near: Array = g.board.land_hexes_of_vertex(t.v).filter(func(hi): return g.visible.has(hi) and g.board.hex_res(hi) >= 0).map(func(hi): return g.board.hex_res(hi))
 				if not near.is_empty():
@@ -363,11 +331,10 @@ func info(t: Dictionary) -> Dictionary:
 			if not built:
 				rows.append(_cost_row(tr("Bauen"), g.cost_of("harbor", p)))
 		"ships":
-			out.title = tr("Schiff")
-			out.text = tr("Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.") % g.cargo_of(p)
-			rows.append_array(_uses(AGame.CLOTH) + _uses(AGame.BREAD))
-			if not built:
-				rows.append(_cost_row(tr("Bauen"), g.cost_of("ship", p)))
+			out.text = tr("Fährt auf deinem Seeweg. Was die Insel dort bringt, kommt sofort in dein Lager.")
+		"sealane":
+			out.text = tr("Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager.")
+			rows.append(_cost_row(tr("Bauen"), g.sealane_cost(p)))
 		"post":
 			out.text = tr("Bringt Besitzer und Gastgeber den stärksten Rohstoff der Insel, wenn seine Zahl fällt.")
 			var isl: Dictionary = g.board.islands[int(t.island)] if t.has("island") else {}
@@ -391,11 +358,9 @@ func info(t: Dictionary) -> Dictionary:
 	return out
 
 
-## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Tuch = Segel, Brot = Proviant, Quader = Bauaktion.
+## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Quader = Bauaktion.
 func _uses(good: int) -> Array:
-	var texts := {"sail": tr("Segel für ein Schiff: +%d Rohstoff je Ankunft"),
-		"provision": tr("Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft"),
-		"extra_build": tr("+%d Bauaktion, einmal je Zug")}
+	var texts := {"extra_build": tr("+%d Bauaktion, einmal je Zug")}
 	return Purpose.of(s.game, s.game.current, good).filter(func(u): return texts.has(u.kind)) \
 		.map(func(u): return {"kind": "use", "good": good, "text": texts[u.kind] % int(u.plus)})
 
@@ -493,13 +458,6 @@ func _layout() -> void:
 		h += r + 6.0
 	size.y = ceilf(h + PAD - 6.0)
 	_button = Rect2()
-	if not _rows.is_empty() and content.rows[-1].kind == "demolish":
-		_button = Rect2(PAD, size.y - PAD - _rows[-1], size.x - 2 * PAD, _rows[-1])
-		_glyph.glyph_size = 24.0 * _k()
-		_glyph.kind = InputRouter.device_kind(device)
-		_glyph.modulate.a = 1.0 if content.rows[-1].on else 0.45
-		_glyph.size = _glyph.custom_minimum_size
-		_glyph.position = _button.position + Vector2(8.0, (_button.size.y - _glyph.size.y) * 0.5)
 	_glyph.visible = _button.has_area()
 
 
@@ -513,8 +471,6 @@ func _row_h(r: Dictionary) -> float:
 			return 26.0 * _k() * r.list.size()
 		"use":
 			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(15)).y)
-		"demolish":
-			return 36.0 * _k()
 		"note":
 			return UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(15)).y
 	return 28.0 * _k()
@@ -619,19 +575,6 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 			var h := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs).y
 			AHud.draw_good(self, Rect2(area.position.x, mid - 12.0, 24, 24), int(r.good))
 			draw_multiline_string(font, Vector2(area.position.x + 32.0, mid - h * 0.5 + font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs, -1, UITheme.PARCHMENT_DIM)
-		"demolish":
-			# Knopf zum Halten: füllt sich beim Halten; der goldene Punkt ist die Bauaktion, die es kostet.
-			draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, UITheme.GOLD if r.on else UITheme.PANEL_BORDER, 2, 6), area)
-			if _held > 0.0:
-				var full := area.grow(-3.0)
-				draw_rect(Rect2(full.position, Vector2(full.size.x * minf(1.0, _held / HOLD), full.size.y)), Color("#b5432f", 0.85))
-			var tint := UITheme.PARCHMENT if r.on else UITheme.PARCHMENT_DIM
-			var dot := 5.0 * _k()
-			var left: float = _glyph.position.x + _glyph.size.x + 8.0
-			var room := area.end.x - 2 * dot - 18.0 - left
-			var label := tr("Abreißen (halten)")
-			draw_string(bold, Vector2(left, base), label, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, label, 16, room), tint)
-			draw_circle(Vector2(area.end.x - 10.0 - dot, mid), dot, UITheme.GOLD if r.on else UITheme.PANEL_BORDER)
 		"note":
 			var nfs := UITheme.fs(15)
 			var font := UITheme.font_body()

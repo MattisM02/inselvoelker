@@ -18,7 +18,7 @@ const TILE_H := PictureTile.H
 ## Breite der Kachel und Abstand dahinter: Land, Ferne, Monument, Werkbank und Handel, Zug beenden.
 const TILES: Dictionary = {
 	"prod": [90, 4], "work": [90, 4], "upgrade": [90, 4], "road": [90, 4], "village": [90, 4], "harbor": [90, 12],
-	"ships": [90, 4], "post": [90, 12], "monument": [124, 12], "craft": [90, 4], "trade": [90, 12], "end": [98, 0],
+	"ships": [90, 4], "sealane": [90, 4], "post": [90, 12], "monument": [124, 12], "craft": [90, 4], "trade": [90, 12], "end": [98, 0],
 }
 ## Schild über der Leiste: links die Bauaktionen, daneben Name und Grund der gewählten Kachel.
 const PLATE := Rect2(390, 540, 500, 30)

@@ -3,6 +3,8 @@ extends RefCounted
 ## (online = true), beide in einem eigenen Ordner, getrennt von den Speicherplätzen des heutigen Spiels (die bleiben
 ## unberührt und ladbar). Eine Online-Partie überschreibt so nie die Partie vom Tisch.
 
+const AGame = preload("res://scripts/archipel/a_game.gd")
+
 const FORMAT := "inselvoelker-archipel"
 const VERSION := 1
 const FILE := "partie.json"
@@ -55,6 +57,12 @@ static func read(online := false) -> Dictionary:
 	if not (doc.get("state") is Dictionary) or not (doc.get("seats") is Array):
 		return {}
 	return doc
+
+
+## Liegt ein Spielstand aus einer älteren Fassung der Regeln vor? Er lässt sich nicht mehr fortsetzen.
+static func outdated(online := false) -> bool:
+	var doc := read(online)
+	return not doc.is_empty() and int((doc.state as Dictionary).get("version", 1)) != AGame.SAVE_VERSION
 
 
 static func delete(online := false) -> void:

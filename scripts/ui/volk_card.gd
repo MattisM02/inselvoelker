@@ -153,6 +153,22 @@ static func archipel(people: Dictionary, own: Dictionary, rules: Dictionary, mon
 							var row := _row(n > 0, "pic:prod_4_2", "−%d" % n if n > 0 else "+%d" % -n, "Ausbauen kostet")
 							row.good_icon = g
 							rows.append(row)
+			"terrain_bonus":
+				if v is Dictionary:
+					for g in AGame.RAW:
+						var n := int(v.get(AGame.KEYS[g], 0))
+						if n != 0:
+							var row := _row(n > 0, "pic:prod_%d_1" % g, "+%d" % n if n > 0 else "−%d" % -n, "mehr je eigenem Feld")
+							row.good_icon = g
+							rows.append(row)
+			"sealane_discount":
+				if v is Dictionary:
+					for g in AGame.GOODS:
+						var n := int(v.get(AGame.KEYS[g], 0))
+						if n != 0:
+							var row := _row(n > 0, "pic:assign", "−%d" % n if n > 0 else "+%d" % -n, "Seeweg kostet")
+							row.good_icon = g
+							rows.append(row)
 			"storm_proof":
 				if bool(v):
 					var row := _row(true, "sturm", "", "Sturm schadet nicht")

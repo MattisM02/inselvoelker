@@ -8,7 +8,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const AGains = preload("res://scripts/archipel/a_gains.gd")
 
 ## Bauten der Mitspieler, die als Symbol auf der Tafel stehen (Schlüssel wie in recap_board.gd, ACTS).
-const ACT_OF := {"village": "settlement", "cross": "settlement", "road": "road", "ship": "ship", "harbor": "ship"}
+const ACT_OF := {"village": "settlement", "sealane": "ship", "road": "road", "ship": "ship", "harbor": "ship"}
 const ACTS: Array[String] = ["settlement", "road", "ship", "trade"]
 
 var me := -1

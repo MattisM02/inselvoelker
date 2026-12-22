@@ -15,7 +15,7 @@ const CELLS := Rect2(88, 8, 162, 100)
 const COLUMNS := 3
 ## Bilder der Zusatzbedingungen; %d = Stärke-Rohstoff der Heimatinsel. "hex": sechseckig (Felder), "symbol": Zeichen.
 const NEED_PICTURES := {
-	"level3": {"picture": "prod_%d_3"}, "built_hexes": {"picture": "prod_%d_1", "hex": true}, "main_village": {"picture": "village"},
+	"level3": {"picture": "prod_%d_3"}, "fields": {"picture": "prod_%d_1", "hex": true}, "main_village": {"picture": "village"},
 	"harbor_islands": {"picture": "harbor"}, "routes": {"symbol": "seeweg"},
 }
 

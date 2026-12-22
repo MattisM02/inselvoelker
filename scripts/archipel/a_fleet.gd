@@ -1,7 +1,7 @@
 extends Node3D
-## Alle Schiffe des Archipel-Modus. Reine Ansicht: Jedes Schiff zeigt den Stand seines Seewegs (routes[insel].out).
-## Am Ende des Zugs legt es ab, fährt hinüber und lädt dort; zu Beginn des nächsten Zugs kommt es heim. Dazwischen liegt
-## es still. Wege: a_sealanes.gd, a_track.gd; die Wegsuche läuft nebenher in einem eigenen Faden.
+## Alle Schiffe des Archipel-Modus. Reine Ansicht: Ein Seeweg verbindet dauerhaft (wie eine Straße), sein Schiff
+## pendelt ruhig zwischen beiden Häfen und ruht an jedem Ende kurz. Mit den Erträgen hat die Fahrt nichts zu tun, die
+## liegen sofort im Lager. Wege: a_sealanes.gd, a_track.gd; die Wegsuche läuft nebenher in einem eigenen Faden.
 ##
 ## Gefahren wird genau auf der gezeichneten Linie des Seewegs, hin wie zurück. An beiden Enden liegt das Schiff auf seinem
 ## eigenen Platz und wendet dort nach dem Anlegen auf der Stelle. Kämen sich zwei unterwegs zu nahe, legt das spätere
@@ -39,15 +39,16 @@ const GAP := 0.34
 const TOUCH := 0.27
 ## So weit schaut der Händler voraus.
 const LOOK := 1.8
-## Dauer der Fahrten bei „Normal“ in Sekunden je Feld-Einheit, dazu kürzeste und längste Dauer. Auf die Heimfahrt
-## wartet der Spieler: Sie ist kurz.
-const OUTWARD := Vector3(0.6, 2.5, 6.0)
-const HOMEWARD := Vector3(0.16, 1.0, 1.35)
+## Dauer einer Fahrt bei „Normal“ in Sekunden je Feld-Einheit, dazu kürzeste und längste Dauer: ruhig, in beide
+## Richtungen gleich.
+const CALM := Vector3(2.4, 7.0, 60.0)
+## So lange ruht ein Schiff am Steg, bevor es wieder ablegt (dazu je Schiff bis zu REST_MORE Sekunden).
+const REST := 5.0
+const REST_MORE := 4.0
 const SHIFT_PLACE := Vector3(0.8, 1.2, 4.0)
 ## So viel später legt das nächste Schiff an, und so lange wartet eins höchstens, bis der Weg frei ist.
 const STAGGER := 0.12
 const WAIT_OUT := 5.0
-const WAIT_HOME := 0.48
 ## So viel schneller als der Händler dreht sich ein Schiff am Liegeplatz um.
 const TURN := 1.8
 ## So weit nach dem Ablegen ist der Steg wieder frei.
@@ -72,6 +73,9 @@ class Ship:
 	var ways: Array[Track] = []
 	## Ist es drüben oder auf dem Weg dorthin?
 	var out := false
+	## Wohin es als Nächstes soll (pendelt von selbst) und wie lange es am Steg noch ruht.
+	var want := false
+	var rest := 1.0
 	var spot := Vector2.INF
 	## Laufende Fahrt: von s0 bis zum Ende von track, Zeitpunkte je Wegstück in times.
 	var track: Track
@@ -152,8 +156,6 @@ var veiled := Vector2i(-1, -1)
 var threaded := true
 ## Andere große Schiffe im Wasser (Händler).
 var guests: Array[Ship] = []
-## Heimfahrten dieses Spielers warten auf land() (der Bildschirm ruft es, wenn der Spieler hinschaut); -1 = keine.
-var hold := -1
 
 ## Linien der Seewege fürs Auge: [{player, pts, beside}], bei jeder Änderung eine neue Liste.
 var drawn: Array = []
@@ -244,9 +246,6 @@ func sync() -> void:
 			if int(r.home_v) < 0 or int(r.far_v) < 0:
 				continue
 			routes.append([p, int(island), int(r.home_v), int(r.far_v)])
-		var homes: Array = g.harbors_of(p)
-		if not homes.is_empty():
-			free.append([p, homes[0], int(pl.ships_free)])
 	# Wo der Händler liegt oder gleich anlegt.
 	var calls: Array = guests.filter(func(s): return s.track == null or not s.track.ports.is_empty()).map(func(s): return s.track.pts[-1] if s.track != null else s.pos)
 	_order = {"piers": piers, "port": g.port_visible(), "routes": routes, "free": free, "guests": calls}
@@ -344,11 +343,10 @@ func _adopt() -> void:
 	_draw(0.0)
 
 
-## Zeigt das zweite Segel an Schiffen, deren Seeweg eines hat.
+## Alle Schiffe fahren mit einem Segel (das zweite des Modells bleibt eingeholt).
 func rig() -> void:
 	for s in ships:
-		var route: Dictionary = _game.players[s.player].routes.get(s.island, {})
-		s.node.get_node("Segel").visible = int(route.get("sails", 0)) > 0
+		s.node.get_node("Segel").visible = false
 
 
 func _hire(pool: Array[Ship], p: int) -> Ship:
@@ -369,9 +367,9 @@ func _hire(pool: Array[Ship], p: int) -> Ship:
 	return s
 
 
-## Ist das Schiff laut Spielstand gerade drüben?
+## Soll das Schiff gerade drüben sein?
 func _route_out(s: Ship) -> bool:
-	return bool(_game.players[s.player].routes.get(s.island, {}).get("out", false))
+	return s.want
 
 
 ## Bringt ein Schiff an einen Platz: neue stehen gleich da, die anderen fahren hin.
@@ -445,32 +443,10 @@ func _relane(s: Ship, ways: Array[Track]) -> void:
 
 # ---------------------------------------------------------------- Fahrten
 
-## Wer laut Spielstand drüben sein soll, legt ab; wer daheim sein soll, kommt heim. Wer erst noch an seinen Platz fährt,
-## legt danach ab (_voyage).
+## Wer ans andere Ende soll, legt ab. Wer erst noch an seinen Platz fährt, legt danach ab (_voyage).
 func _dispatch() -> void:
-	_sail(ships.filter(func(s): return not s.ways.is_empty() and _route_out(s) and not s.out and (s.track == null or s.ways.has(s.track))), true)
-	for p in _game.players.size():
-		if p != hold:
-			land(p)
-
-
-## Schiffe des Spielers p laufen ein. Liefert die Sekunden, bis das letzte angelegt hat (0 = keins unterwegs).
-func land(p: int) -> float:
-	if hold == p:
-		hold = -1
-	var last := 0.0
-	var home := ships.filter(func(s): return s.player == p and not s.ways.is_empty() and s.out and not _route_out(s))
-	_sail(home, false)
-	for s: Ship in home:
-		last = maxf(last, s.secs - s.t if s.moving() else 0.0)
-	return last / Tempo.rate()
-
-
-## Alle Schiffe des Spielers sofort ans Ziel (der Spieler drückt die Ankunft weg).
-func finish(p: int) -> void:
-	for s in ships:
-		if s.player == p and s.moving() and not s.ways.is_empty() and not s.out:
-			s.t = maxf(s.t, s.secs - 0.12)
+	for out: bool in [true, false]:
+		_sail(ships.filter(func(s): return not s.ways.is_empty() and s.want == out and s.out != out and (s.track == null or s.ways.has(s.track))), out)
 
 
 ## Schickt Schiffe zum anderen Ende ihres Seewegs, jedes dann, wenn der Weg am freiesten ist.
@@ -481,7 +457,7 @@ func _sail(who: Array[Ship], out: bool) -> void:
 	# Wer zuerst an der Reihe war, kannte die Abfahrt der anderen noch nicht: noch einmal, bis alles passt.
 	var open := off
 	for round_no in 3:
-		open = open.filter(func(s): return _time(s, out, 0.0 if out else STAGGER * off.find(s)) > 0)
+		open = open.filter(func(s): return _time(s, STAGGER * off.find(s)) > 0)
 		if open.is_empty() or off.size() < 2:
 			break
 
@@ -499,12 +475,12 @@ func _set_off(s: Ship, out: bool) -> bool:
 	if s.track == back:
 		from = back.length - s.s0 - (back.length - s.s0) * s.part(s.t)
 	s.shift = s.pos - track.at(from)
-	_start(s, track, from, OUTWARD if out else HOMEWARD)
+	_start(s, track, from, CALM)
 	return true
 
 
 ## Sucht die Abfahrt ab wait mit den wenigsten Begegnungen; liefert, wie viele bleiben.
-func _time(s: Ship, out: bool, wait: float) -> int:
+func _time(s: Ship, wait: float) -> int:
 	var best := wait
 	var least := 9999
 	var tries := wait
@@ -514,13 +490,13 @@ func _time(s: Ship, out: bool, wait: float) -> int:
 		return 0
 	var gap := 0.06 if s.secs < 2.0 else 0.2
 	var poses := range(ceili(s.secs / gap)).map(func(i): return s.pose(i * gap))
-	while tries <= wait + (WAIT_OUT if out else WAIT_HOME) and least > 0:
+	while tries <= wait + WAIT_OUT and least > 0:
 		s.t = -tries
 		var hits := _conflicts(s, poses, gap, others)
 		if hits < least:
 			least = hits
 			best = tries
-		tries += 0.4 if out else 0.06
+		tries += 0.4
 	s.t = -best
 	return least
 
@@ -586,6 +562,13 @@ func _step() -> void:
 			_froth(s)
 		elif not s.ways.is_empty():
 			_steer(s, s.bow(), TURN)
+			# Ruhig pendeln: nach der Pause zum anderen Ende. Bei „weniger Bewegung“ bleibt es daheim liegen.
+			if not reduced and s.want == s.out:
+				s.rest -= DT * Tempo.rate()
+				if s.rest <= 0.0:
+					s.rest = REST + fposmod(s.beat * 7.0, REST_MORE)
+					s.want = not s.out
+					_dispatch()
 
 
 ## Ein Rechenschritt der laufenden Fahrt.

@@ -820,7 +820,7 @@ func test_gains_archipel() -> void:
 		if g.setup(c, people, 300 + n) != "":
 			bad.append("Partie %d: kein Aufbau" % n)
 			continue
-		var stocks := func(): return g.players.map(func(p): return [p.stock.duplicate(), p.depots.duplicate(true)])
+		var stocks := func(): return g.players.map(func(p): return [p.stock.duplicate(), {}])
 		var last := {"s": stocks.call()}
 		var recs: Array = range(count).map(func(p):
 			var r := ARecap.new()
@@ -896,7 +896,7 @@ func test_gains_archipel() -> void:
 				break
 			bot.step(g)
 	eq(bad.slice(0, 3), [], "Archipel: Anzeige = Lager (%d Abweichungen)" % bad.size())
-	for kind in ["yield", "fleiss", "ship_arrived", "revealed", "bank_trade", "crafted", "harbor", "lost"]:
+	for kind in ["yield", "fleiss", "revealed", "bank_trade", "crafted", "lost"]:
 		check(int(seen.get(kind, 0)) > 0, "kam vor: %s (%s)" % [kind, seen])
 	print("  Archipel geprüft: ", seen)
 
@@ -5963,7 +5963,7 @@ func test_volk_card() -> void:
 	var arc := VolkCard.archipel_cfg()
 	# Jeder Wert der Daten hat ein Bild: kommt ein neuer hinzu, fällt es hier auf (sonst fehlte er still auf der Karte).
 	var classic_keys := ["bank_rate", "discard_more_than", "costs", "storm_yield_per_building", "harbor_via_road", "inland_settlement_extra"]
-	var arc_keys := ["playstyle", "bank_rate", "post_yield", "upgrade_discount", "storm_proof", "prod_per_hex", "start_harbor", "range", "cargo"]
+	var arc_keys := ["playstyle", "bank_rate", "post_yield", "upgrade_discount", "storm_proof", "prod_per_hex", "start_harbor", "range", "cargo", "terrain_bonus", "sealane_discount"]
 	for id in bal.peoples:
 		var p := Game.people_for(bal, id, 4)
 		for k in p.get("modifiers", {}):

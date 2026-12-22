@@ -20,7 +20,6 @@ const AFieldMarks = preload("res://scripts/archipel/a_field_marks.gd")
 const AShipping = preload("res://scripts/archipel/a_shipping.gd")
 const ABuild = preload("res://scripts/archipel/a_build.gd")
 const AActionBar = preload("res://scripts/archipel/a_action_bar.gd")
-const ASeamap = preload("res://scripts/archipel/a_seamap.gd")
 const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
 const AMerchant = preload("res://scripts/archipel/a_merchant.gd")
 const ATrade = preload("res://scripts/archipel/a_trade.gd")
@@ -49,7 +48,6 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
 const TURN_ZOOM := 0.55
-const SEE_OFF := 1.1
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -66,14 +64,14 @@ const FINALE_SECONDS := 5.5
 ## Namen der Monumente (stehen in data/archipel.json; hier für die Übersetzung aufgeführt).
 const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuchtturm"]
 const HELP_LINES: Array = [
-	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.",
-	"Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.",
-	"Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware, immer die des Feldes, auf dem die Werkstatt steht. Das Monument braucht Waren.",
-	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.",
-	"1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.",
+	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.",
+	"Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",
+	"Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.",
+	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.",
+	"1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.",
 	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
-	"Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
-	"Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.",
+	"Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
+	"Die Ferne liegt anfangs im Nebel. Häfen und Seewege decken die Karte auf.",
 ]
 
 var settings := {}
@@ -94,7 +92,7 @@ var net_client = null
 ## Diese Partie gehört auf den Spielstandplatz für Online-Partien (als Host gestartet oder von dort geladen).
 var online_save := false
 var net: ANet = null
-## "arrive", "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
+## "roll", "dice", "yield", "pick", "slot", "list", "main", "trade", "trade_wait", "offer", "bot", "over"
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
@@ -119,7 +117,6 @@ var _marks: AFieldMarks
 ## Seewege, Hafenschilder und Ladung auf der Karte.
 var shipping: AShipping
 ## Gerade legen Schiffe eines Menschen ab: Die Kamera bleibt noch kurz bei ihnen.
-var _see_off := false
 var _sel := -1
 var _throwing: Array = []
 ## Würfel in der Hand: A halten schüttelt, Loslassen wirft; Schütteln des Controllers (wie im klassischen Spiel).
@@ -142,8 +139,6 @@ var workbench: AWorkbench
 var explain: AExplain
 ## Volkskarte (Taste K / rechter Stickdruck, Maus über dem eigenen Porträt), wie im klassischen Spiel.
 var volk := VolkCardHost.new()
-## Seekarte: Schiffe, Seewege und Überfahrten; seamap.open(zurück) öffnet sie.
-var seamap: ASeamap
 ## Eigene Werkstatt unter dem Mauszeiger ({hex, slot}), solange die Aktionsleiste offen ist.
 var _map_shop := {}
 ## Zeiger auf der eigenen Monument-Baustelle: Ein Klick springt zur Monument-Kachel, gebaut wird erst mit dem nächsten.
@@ -160,6 +155,8 @@ var _slot_ids: Array = []
 var _slot_i := 0
 var _slot_ghost := Callable()
 var _slot_allowed := Callable()
+## Text zum gewählten Platz (z. B. welche Werkstatt dort entsteht).
+var _slot_text := Callable()
 ## Feld-Ansicht: Kamera fährt auf ein Feld (-1 = Kartenansicht).
 var _field_hex := -1
 var _cam_p := Vector3.ZERO
@@ -180,7 +177,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		names.append(str(s.get("name", "")))
 	var sd: int = seed_value if seed_value >= 0 else int(randi() >> 1)
 	game = AGame.new()
-	var err := game.setup(AGame.load_config(), peoples, sd, names)
+	var err := game.setup(opts.get("config", AGame.load_config()), peoples, sd, names)
 	if err != "":
 		push_error("Archipel: " + err)
 		finished.emit.call_deferred()
@@ -270,7 +267,7 @@ func _begin() -> void:
 	view.dice_rest = AHud.ABaseHud.DICE_REST_ARCHIPEL
 	view.build(vm)
 	# Rechter Stick verschiebt die Kamera (nicht in der Nahansicht eines Felds).
-	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 and mode != "sea" else Vector2.ZERO
+	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if not is_paused() and _field_hex < 0 else Vector2.ZERO
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
@@ -293,12 +290,8 @@ func _begin() -> void:
 	_marks = AFieldMarks.new()
 	_marks.to_px = _world_px
 	_canvas.add_child(_marks)
-	seamap = ASeamap.new(self)
-	add_child(seamap)
-	_canvas.add_child(seamap.marks)
 	shipping = AShipping.new(self)
 	add_child(shipping)
-	_canvas.add_child(shipping.marks)
 	hud = AHud.new()
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
@@ -525,14 +518,6 @@ func _turn_camera() -> void:
 	if c == Vector3.INF:
 		return
 	_zoom_before = -1.0
-	if _see_off:
-		# Erst legen die eigenen Schiffe ab, dann zieht die Kamera weiter; das Spiel wartet darauf nicht.
-		_see_off = false
-		var p := game.current
-		get_tree().create_timer(SEE_OFF * Tempo.scale()).timeout.connect(func():
-			if is_inside_tree() and game.current == p and game.phase != AGame.Phase.GAME_OVER:
-				_turn_camera())
-		return
 	view.glide_to(c, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
 
 
@@ -595,23 +580,13 @@ func _cover() -> void:
 	hud.base.overlay_keys(_kind(), "A: weiter")
 
 
-## Vor dem Wurf laufen die Schiffe des Spielers ein. Ein Mensch sieht zu (A: weiter), Computer würfeln währenddessen.
 func _await_roll() -> void:
 	hud.base.hide_overlay()
-	var secs: float = 0.0 if instant() else shipping.land(game.current)
-	if secs <= 0.0 or is_bot(game.current):
-		_ask_roll()
-		return
-	mode = "arrive"
-	hud.set_info("")
-	hud.set_hints(_kind(), "A: weiter · +: Pause")
-	_after(secs, _ask_roll)
+	_ask_roll()
 
 
 func _ask_roll() -> void:
 	mode = "roll"
-	if not is_bot(game.current):
-		shipping.settle(game.current)
 	if not instant():
 		view.await_dice()
 	if is_bot(game.current):
@@ -656,7 +631,6 @@ func _land() -> void:
 	if mode != "dice":
 		return
 	mode = "yield"
-	shipping.settle(game.current)
 	if net != null and (net_client != null or net.holding()):
 		# Online: Der Wurf ist am Host schon gewertet; jetzt erscheint, was er gebracht hat.
 		net.release()
@@ -822,7 +796,6 @@ func show_main() -> void:
 	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
 	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
 		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)}, game.current)
-	seamap.prepare()
 
 
 ## Alles, was im eigenen Zug geht, immer dieselben Kacheln in derselben Reihenfolge: bauen, Werkbank, handeln, beenden.
@@ -830,10 +803,11 @@ func _main_actions() -> Array:
 	var p := game.current
 	var people := str(game.players[p].people)
 	var shops := game.workshops_of(p).size()
-	var free := game.crafts_free(p)
+	# Herstellen ist nicht begrenzt: Die Marke nennt, wie oft das Lager es gerade hergibt.
+	var free := game.crafts_possible(p)
 	return builder.items() + [
 		{"id": "craft", "text": "Werkbank", "picture": AActionBar.picture(people, "craft"), "enabled": shops > 0,
-			"reason": "" if shops > 0 else "erst Werkstatt bauen", "badge": str(free) if game.crafts_possible(p) > 0 else ""},
+			"reason": "" if shops > 0 else "erst Werkstatt bauen", "badge": str(free) if free > 0 else ""},
 		{"id": "trade", "text": "Handeln", "picture": AActionBar.picture(people, "trade"),
 			"badge": "%d:1 ×%d" % [game.bank_rate(p), game.merchant_left] if game.merchant_left > 0 else "", "badge_kind": "trader"},
 		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true},
@@ -895,7 +869,8 @@ func _workbench_changed() -> void:
 ## Eigene Werkstatt des aktiven Spielers nahe am Zeiger: {hex, slot} oder {}.
 func _shop_at(pos: Vector2) -> Dictionary:
 	var best := {}
-	var best_d := 44.0
+	# Das Monument steht mitten zwischen den Werkstätten: Was dem Zeiger näher ist, gewinnt.
+	var best_d := minf(44.0, _site_dist(pos))
 	for w in game.workshops_of(game.current):
 		var d := _world_px(extras.slot_pos(int(w.hex), int(w.slot)) + Vector3(0, 0.2, 0)).distance_to(pos)
 		if d < best_d:
@@ -906,21 +881,15 @@ func _shop_at(pos: Vector2) -> Dictionary:
 
 ## Liegt der Zeiger auf der Monument-Baustelle des aktiven Spielers?
 func _site_at(pos: Vector2) -> bool:
+	return _site_dist(pos) < INF
+
+
+## Abstand des Zeigers zur Mitte der Baustelle in Bildpunkten; INF, wenn er nicht auf ihr liegt.
+func _site_dist(pos: Vector2) -> float:
 	var at := extras.monument_pos(game.current) + Vector3(0, 0.3, 0)
 	var px := _world_px(at)
-	return px.distance_to(pos) < maxf(30.0, _world_px(at + Vector3(0.6, 0, 0)).distance_to(px))
-
-
-# ---------------------------------------------------------------- Seekarte
-
-## Räumt Liste, Leiste und Markierungen weg, bevor die Seekarte (a_seamap.gd) aufgeht.
-func prepare_map() -> void:
-	mode = "sea"
-	view.set_targets("", [], Color.WHITE)
-	bar.close()
-	_leave_field()
-	_restore_zoom()
-	hud.set_info("")
+	var d := px.distance_to(pos)
+	return d if d < maxf(30.0, _world_px(at + Vector3(0.45, 0, 0)).distance_to(px)) else INF
 
 
 # ---------------------------------------------------------------- Auswahl auf der Karte
@@ -1055,8 +1024,8 @@ func _restore_zoom() -> void:
 
 
 ## Feld-Ansicht: zeigt die Bauplätze von Feld hi; ids sind die wählbaren Plätze, ghost(slot) liefert die Vorschau.
-## allowed(slot) = false: ansehen ja (Erklärung, Abreißen), bestätigen nein.
-func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable, allowed := Callable()) -> void:
+## allowed(slot) = false: ansehen ja, bestätigen nein. text(slot) ersetzt den Hinweis je Auswahl.
+func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Callable, on_back: Callable, allowed := Callable(), text := Callable()) -> void:
 	if ids.is_empty():
 		on_back.call()
 		return
@@ -1066,6 +1035,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 	_slot_i = 0
 	_slot_ghost = ghost
 	_slot_allowed = allowed
+	_slot_text = text
 	_pick_fn = on_pick
 	_pick_back = on_back
 	view.set_targets("", [], Color.WHITE)
@@ -1080,6 +1050,8 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 func _slot_update() -> void:
 	var id: int = _slot_ids[_slot_i]
 	extras.select_pad(_slot_hex, id, _slot_ghost.call(id) if _slot_ghost.is_valid() else null)
+	if _slot_text.is_valid():
+		hud.set_info(str(_slot_text.call(id)))
 
 
 func _slot_input(cmd: StringName) -> void:
@@ -1216,11 +1188,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"yield":
 			_show_yield(d)
-		"ship_departed":
-			_see_off = _see_off or not is_bot(int(d.player))
-		"ship_arrived":
-			if not instant():
-				shipping.arrived(d)
 		"storm_pending":
 			Audio.play_storm_sting()
 			if not instant():
@@ -1235,11 +1202,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				hud.show_trader(tr("Pasch! Der Händler ist bei %s.") % shown_name(int(d.player)), 1.8, int(d.player))
 			else:
 				hud.show_trader(tr("Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1") % [int(d.trades), int(game.rules.get("merchant_rate", 2))], 4.0, int(d.player), int(d.trades))
-		"provisioned", "extra_build":
+		"extra_build":
 			Audio.play("bonus")
-		"sail_set":
-			Audio.play("bonus")
-			extras.fleet.rig()
 		"bank_trade":
 			Audio.play_trade()
 			hud.fly_trade(int(d.player), -1, range(int(d.rate)).map(func(_i): return int(d.give)), [int(d.get)])
@@ -1248,9 +1212,6 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			hud.fly_trade(int(d.player), int(d.other), _units(d.give), _units(d.get))
 		"built":
 			_show_built(d)
-		"demolished":
-			Audio.play("res_brick", 0.0, 0.6)
-			extras.dust(int(d.hex), int(d.slot))
 		"crafted":
 			_show_crafted(d)
 		"revealed":
@@ -1280,8 +1241,7 @@ func _collect_gains(kind: String, gains: Array) -> void:
 		return
 	for e in gains:
 		var sum := _fresh_of(int(e.player))
-		# Schiffsladung meldet a_shipping.gd erst beim Anlegen (_show_gain).
-		if kind in AGains.FREE and kind != "ship_arrived":
+		if kind in AGains.FREE:
 			# Posten und Fleiß stehen in eigener Zeile mit ihrem Namen, nicht beim Wurf.
 			var plain: Array = e.stock.duplicate()
 			for key in e.extra:
@@ -1607,7 +1567,7 @@ func resign(p: int) -> void:
 	# Wartete ein Angebot auf seine Antwort: abgelehnt, der Handel geht weiter.
 	if mode == "offer" and trade.asked == p and net == null:
 		trade.answer(false)
-	if (game.current == p and mode in ["main", "cover", "list", "pick", "slot", "craft", "sea", "help", "summary"]) \
+	if (game.current == p and mode in ["main", "cover", "list", "pick", "slot", "craft", "help", "summary"]) \
 			or (game.current == p and mode == "roll" and _throwing.is_empty()):
 		_advance()
 	if saves():
@@ -1704,11 +1664,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if _owns(device) and trade.panel != null:
 			trade.panel.handle(cmd)
 		return
-	if mode == "sea":
-		# Hier schalten LB/RB die Häfen durch.
-		if _owns(device):
-			seamap.handle(cmd, device)
-		return
 	if mode == "pick" and not _pick_islands.is_empty() and (cmd == &"lb" or cmd == &"rb"):
 		if _owns(device):
 			_jump_island(-1 if cmd == &"lb" else 1)
@@ -1730,10 +1685,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		"summary":
 			if cmd == &"accept" or cmd == &"back":
 				_since_done()
-		"arrive":
-			if cmd == &"accept":
-				_token += 1
-				_ask_roll()
 		"roll":
 			# A halten schüttelt die Würfel in der Hand, Loslassen wirft (sofort, wenn ohne Animation).
 			if cmd == &"accept":
@@ -1884,7 +1835,7 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(hud.offer_hover(pos), &"back")
 		"help":
 			InputRouter.claim_pointer()
-		"arrive", "roll", "cover", "summary":
+		"roll", "cover", "summary":
 			# Würfeln oder bestätigen: ein Klick irgendwo genügt.
 			if not is_bot(game.current):
 				InputRouter.claim_pointer()
@@ -1915,11 +1866,6 @@ func _on_pointer(pos: Vector2) -> void:
 			var wb_cmd: StringName = workbench.hover(pos)
 			if wb_cmd != &"":
 				InputRouter.claim_pointer(wb_cmd)
-		"sea":
-			if _owns(InputRouter.KEYBOARD):
-				var sea_cmd: StringName = seamap.hover(pos)
-				if sea_cmd != &"":
-					InputRouter.claim_pointer(sea_cmd)
 		"pick":
 			var id: int = view.target_at(pos)
 			if id >= 0:
@@ -1957,12 +1903,12 @@ func _on_wheel(step: int, pos: Vector2) -> void:
 	if hud != null and hud.base.is_history_open():
 		hud.base.scroll_history(step)
 		return
-	if view != null and not is_paused() and mode != "sea":
+	if view != null and not is_paused():
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
 
 
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if view == null or is_paused() or mode == "sea":
+	if view == null or is_paused():
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
@@ -1971,7 +1917,7 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 
 
 func _on_camera_home() -> void:
-	if view != null and mode != "sea":
+	if view != null:
 		view.reset_view()
 
 

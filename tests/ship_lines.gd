@@ -56,8 +56,6 @@ static func measure(sd: int, players: int) -> Dictionary:
 	while g.phase != AGame.Phase.GAME_OVER and g.round_no <= ROUNDS:
 		var was := g.current
 		bot.step(g)
-		if g.current != was:
-			fleet.hold = g.current
 		var t0 := Time.get_ticks_msec()
 		fleet.sync()
 		m.max_ms = maxf(m.max_ms, Time.get_ticks_msec() - t0)
@@ -69,7 +67,6 @@ static func measure(sd: int, players: int) -> Dictionary:
 					m.dry += 1.0 if fleet.lanes.land_dist(q) < 1.25 else 0.0
 		if g.current != was:
 			_run(m, g, ex, trader, rng.randf_range(0.2, 1.0))
-			fleet.land(g.current)
 			_run(m, g, ex, trader, 1.6)
 		_run(m, g, ex, trader, rng.randf_range(0.1, 1.2))
 	m.lines = float(shown.size())

@@ -1,5 +1,8 @@
 extends RefCounted
-## Regelkern des Testmodus Archipel (Inselvölker 2.0, Fassung 3). Reine Logik ohne Grafik.
+## Regelkern des Archipels. Reine Logik ohne Grafik.
+## Konzept vom 22.12.2026: Jede Heimatinsel hat ein Heimatfeld (Werkstätten, Monument). Ein Dorf erschließt seine
+## freien Felder auf Stufe 1; ein erschlossenes Feld gehört diesem Volk und lässt sich bis Stufe 3 ausbauen.
+## Feldbesitz und Stufe stehen als Eintrag "prod" auf dem Mittelplatz (CENTER_SLOT) des Felds.
 ## Eigener Kern neben scripts/core/game.gd: das heutige Spiel bleibt unberührt.
 ##
 ## Güter stehen überall als Array mit 10 Zahlen: 0–4 Rohstoffe (Holz, Lehm, Wolle, Getreide, Stein),
@@ -20,6 +23,13 @@ const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Stein", "Bre
 const WORKSHOP_NAMES: Array[String] = ["Zimmerei", "Ziegelei", "Weberei", "Backhaus", "Steinmetz"]
 const PROD_NAMES: Array[String] = ["Sägemühle", "Lehmgrube", "Schäferei", "Bauernhof", "Stollen"]
 const CENTER_SLOT := 6
+const SLOTS_PER_HEX := 7
+## Spielstände älterer Fassungen (vor dem Konzept vom 22.12.2026) passen nicht mehr zu den Regeln.
+const SAVE_VERSION := 2
+const OLD_SAVE := "Dieser Spielstand stammt aus einer älteren Fassung des Archipels und passt nicht mehr zu den Regeln."
+const MAX_LEVEL := 3
+## Herstellungen ohne Grenze (workshop_capacity).
+const UNLIMITED := 999
 ## Brot: Proviant für die Schiffe (siehe provision).
 const CLOTH := 7
 const BREAD := 8
@@ -30,7 +40,9 @@ var rules: Dictionary = {}
 var board: Board
 var rng := RandomNumberGenerator.new()
 var seed_value := 0
-## Spieler: {index, people, name, stock, depots, fleiss, ships_free, routes, posts, monument, home}
+## Spieler: {index, people, name, stock, fleiss, routes, posts, monument, home}.
+## routes: {Insel: {home_v, far_v, ships, sails, out}} = Seewege. Ein Seeweg ist wie eine Straße übers Meer: einmal
+## gebaut, verbindet er die Insel dauerhaft, und ihre Erträge kommen sofort ins Lager.
 var players: Array = []
 var current := 0
 var phase: int = Phase.ROLL
@@ -50,7 +62,8 @@ var stalled := false
 var village: Array[int] = []
 var harbor: Array[bool] = []
 var road: Array[int] = []
-## Bauplätze je Feld: 7 Einträge, null oder {owner, kind ("prod"/"work"), level, ware, paused}.
+## Plätze je Feld: 7 Einträge, null oder {owner, kind ("prod"/"work"), level, ware, paused}.
+## Zahlenfeld: nur CENTER_SLOT, "prod" = Besitzer und Stufe. Heimatfeld: Platz 0 bis 4 = Werkstatt für diese Ware.
 var slots: Array = []
 ## Aufgedeckte Felder (für alle gleich): Feldindex -> true.
 var visible := {}
@@ -152,7 +165,7 @@ func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = [])
 	slots.clear()
 	for hi in board.hexes.size():
 		var s: Array = []
-		s.resize(int(rules.get("slots_per_hex", 7)))
+		s.resize(SLOTS_PER_HEX)
 		slots.append(s)
 	players.clear()
 	for p in peoples.size():
@@ -162,8 +175,8 @@ func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = [])
 				home = isl.id
 		players.append({
 			"index": p, "people": str(peoples[p]), "name": str(names[p]) if p < names.size() else "",
-			"stock": from_cost(cfg.get("start", {}).get("stock", {})), "depots": {}, "fleiss": 0,
-			"ships_free": 0, "routes": {}, "posts": {}, "monument": 0, "home": home,
+			"stock": from_cost(cfg.get("start", {}).get("stock", {})), "fleiss": 0,
+			"routes": {}, "posts": {}, "monument": 0, "home": home,
 		})
 	# Vom Rohstoff, der zu Hause fehlt, gibt es einen kleinen Startvorrat.
 	var bonus := int(cfg.get("start", {}).get("missing_bonus", 0))
@@ -223,8 +236,6 @@ func _place_start(p: int) -> void:
 				best = score
 				best_a = a
 				best_b = b
-	var free := int(cfg.get("start", {}).get("free_buildings_per_village", 1))
-	var have := {}
 	for v in [best_a, best_b]:
 		village[v] = p
 		var road_edge := -1
@@ -239,26 +250,13 @@ func _place_start(p: int) -> void:
 				road_edge = ei
 		if road_edge >= 0:
 			road[road_edge] = p
-		for n in free:
-			# Zuerst Holz und Lehm (damit überhaupt gebaut werden kann), sonst das Feld mit der besten Zahl.
-			var pick := -1
-			var pick_score := -1.0
-			for hi in board.land_hexes_of_vertex(v):
-				var r := board.hex_res(hi)
-				if r < 0 or _free_slot(p, hi) < 0 or _prod_count(p, hi) >= prod_cap(p):
-					continue
-				var sc := float(Board.pips(int(board.hexes[hi].number))) - 30.0 * _prod_count(p, hi)
-				if not have.has(r):
-					sc += 20.0 if r <= 1 else 6.0
-				if sc > pick_score:
-					pick_score = sc
-					pick = hi
-			if pick >= 0:
-				have[board.hex_res(pick)] = true
-				var s: int = board.hexes[pick].vertices.find(v)
-				if slots[pick][s] != null:
-					s = _free_slot(p, pick)
-				slots[pick][s] = {"owner": p, "kind": "prod", "level": 1, "ware": board.hex_res(pick), "paused": false}
+	# Die ganze Heimatinsel gehört von Beginn an ihrem Volk: alle fünf Zahlenfelder auf Stufe 1.
+	for hi in isl.hexes:
+		if board.hex_res(hi) >= 0:
+			slots[hi][CENTER_SLOT] = _field(p, hi)
+	# Geschenkt: die Werkstatt für den starken Rohstoff der Insel.
+	if bool(cfg.get("start", {}).get("strength_workshop", false)) and int(isl.strength) >= 0:
+		slots[home_field(p)][int(isl.strength)] = _workshop_entry(p, int(isl.strength))
 	if bool(people_rule(p, "start_harbor", false)):
 		var hv := -1
 		var hd := 999
@@ -271,7 +269,6 @@ func _place_start(p: int) -> void:
 				hv = v
 		if hv >= 0:
 			harbor[hv] = true
-			players[p].ships_free = 1
 			# Zu Beginn liegt die Ferne noch im Nebel: der Starthafen zeigt nur die nahe See.
 			_reveal(p, hv, false, int(rules.get("start_reveal", 3)))
 
@@ -300,16 +297,91 @@ func can_afford(p: int, cost: Array) -> bool:
 	return covers(players[p].stock, cost)
 
 
-func prod_cap(p: int) -> int:
-	return int(people_rule(p, "prod_per_hex", 2))
+## Heimatfeld von p (Feldindex).
+func home_field(p: int) -> int:
+	return board.home_field(int(players[p].home))
+
+
+## Besitzer eines Zahlenfelds oder -1 (frei, Meer, Heimatfeld, Marktplatz).
+func field_owner(hi: int) -> int:
+	var b = slots[hi][CENTER_SLOT] if hi >= 0 and hi < slots.size() else null
+	return int(b.owner) if b != null and b.kind == "prod" else -1
+
+
+## Stufe eines erschlossenen Felds (0 = frei).
+func field_level(hi: int) -> int:
+	var b = slots[hi][CENTER_SLOT] if hi >= 0 and hi < slots.size() else null
+	return int(b.level) if b != null and b.kind == "prod" else 0
+
+
+## Was ein Feld der Stufe level seinem Besitzer p bringt, wenn seine Zahl fällt: Grundertrag der Stufe
+## (rules.level_yield), dazu rules.yield_bonus und der Vorteil des Volks auf seinem Gelände (peoples.x.terrain_bonus).
+func field_yield(p: int, hi: int, level := -1) -> int:
+	var lv := field_level(hi) if level < 0 else level
+	if lv <= 0:
+		return 0
+	var steps: Array = rules.get("level_yield", [1, 2, 4])
+	var n := int(steps[clampi(lv, 1, steps.size()) - 1]) + int(rules.get("yield_bonus", 0))
+	var extra = people_rule(p, "terrain_bonus", {})
+	if extra is Dictionary and board.hex_res(hi) >= 0:
+		n += int(extra.get(KEYS[board.hex_res(hi)], 0))
+	return n
+
+
+## Alle Felder, die p gehören.
+func fields_of(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for hi in slots.size():
+		if field_owner(hi) == p:
+			out.append(hi)
+	return out
+
+
+## Darf p auf dieser Insel bauen? Die eigene kleine Insel gehört nur ihrem Spieler.
+func island_open(p: int, island: int) -> bool:
+	if island < 0 or island >= board.islands.size():
+		return false
+	var owner := int(board.islands[island].get("owner", -1))
+	return owner < 0 or owner == p
+
+
+## Eigene kleine Insel von p (Insel-Nummer) oder -1.
+func own_islet(p: int) -> int:
+	for isl in board.islands:
+		if int(isl.get("owner", -1)) == p:
+			return isl.id
+	return -1
+
+
+func _field(p: int, hi: int) -> Dictionary:
+	return {"owner": p, "kind": "prod", "level": 1, "ware": board.hex_res(hi), "paused": false}
+
+
+func _workshop_entry(p: int, ware: int) -> Dictionary:
+	return {"owner": p, "kind": "work", "level": 1, "ware": ware, "paused": false, "used": 0, "bonus_used": false}
+
+
+## Ein Dorf an Ecke vi erschließt alle freien Zahlenfelder daran für p (Stufe 1). Liefert die neuen Felder.
+func _claim(p: int, vi: int) -> Array:
+	var got: Array = claimable(p, vi)
+	for hi in got:
+		slots[hi][CENTER_SLOT] = _field(p, hi)
+	if not got.is_empty():
+		event.emit("claimed", {"player": p, "vertex": vi, "hexes": got})
+	return got
+
+
+## Freie Zahlenfelder, die ein Dorf von p an Ecke vi erschließen würde.
+func claimable(p: int, vi: int) -> Array[int]:
+	var out: Array[int] = []
+	for hi in board.land_hexes_of_vertex(vi):
+		if board.hex_res(hi) >= 0 and slots[hi][CENTER_SLOT] == null and island_open(p, int(board.hexes[hi].island)):
+			out.append(hi)
+	return out
 
 
 func range_of(p: int) -> int:
 	return int(people_rule(p, "range", 4))
-
-
-func cargo_of(p: int) -> int:
-	return int(people_rule(p, "cargo", 4))
 
 
 func island_vertices(island: int) -> Array[int]:
@@ -325,43 +397,6 @@ func has_access(p: int, hi: int) -> bool:
 		if v >= 0 and village[v] == p:
 			return true
 	return false
-
-
-## Der Platz vor einem Dorf gehört dessen Besitzer; die Mitte und Plätze ohne Dorf sind frei.
-func slot_allowed(p: int, hi: int, s: int) -> bool:
-	if s < 0 or s >= slots[hi].size():
-		return false
-	if s >= 6:
-		return true
-	var v: int = board.hexes[hi].vertices[s]
-	return v < 0 or village[v] < 0 or village[v] == p
-
-
-func _free_slot(p: int, hi: int) -> int:
-	# Erst der Platz vor dem eigenen Dorf, dann andere freie Plätze.
-	for s in slots[hi].size():
-		if slots[hi][s] == null and s < 6 and village[board.hexes[hi].vertices[s]] == p:
-			return s
-	for s in slots[hi].size():
-		if slots[hi][s] == null and slot_allowed(p, hi, s):
-			return s
-	return -1
-
-
-func free_slot(p: int, hi: int) -> int:
-	return _free_slot(p, hi)
-
-
-func _prod_count(p: int, hi: int) -> int:
-	var n := 0
-	for b in slots[hi]:
-		if b != null and b.owner == p and b.kind == "prod":
-			n += 1
-	return n
-
-
-func prod_count(p: int, hi: int) -> int:
-	return _prod_count(p, hi)
 
 
 ## Alle Gebäude eines Spielers: [{hex, slot, kind, level, ware, paused}].
@@ -391,11 +426,9 @@ func harbors_of(p: int) -> Array[int]:
 	return out
 
 
+## Zahl der Seewege (jeder hat sein Schiff).
 func ship_count(p: int) -> int:
-	var n: int = players[p].ships_free
-	for isl in players[p].routes:
-		n += int(players[p].routes[isl].ships)
-	return n
+	return players[p].routes.size()
 
 
 func has_market_village(p: int) -> bool:
@@ -460,7 +493,7 @@ func vertex_visible(vi: int) -> bool:
 	return false
 
 
-## Prüft die Zusatzbedingungen einer Monument-Stufe ({level3, built_hexes, main_village, harbor_islands, routes}).
+## Prüft die Zusatzbedingungen einer Monument-Stufe ({level3, fields, main_village, harbor_islands, routes}).
 func need_ok(p: int, need: Dictionary) -> bool:
 	for k in need:
 		if need_value(p, str(k)) < int(need[k]):
@@ -476,11 +509,8 @@ func need_value(p: int, key: String) -> int:
 				if b.level >= 3:
 					n += 1
 			return n
-		"built_hexes":
-			var seen := {}
-			for b in buildings_of(p):
-				seen[b.hex] = true
-			return seen.size()
+		"fields", "built_hexes":
+			return fields_of(p).size()
 		"main_village":
 			var n := 0
 			for v in villages_of(p):
@@ -542,7 +572,7 @@ func _produce(sum: int) -> void:
 	## Was der Sturm verhindert hat (nur zur Anzeige, A-03): [{player, hex, slot, good, n}].
 	var blocked: Array = []
 	var got := {}
-	var near := int(rules.get("level3_neighbor_yield", 1))
+	var near := int(rules.get("level3_neighbor_yield", 0))
 	for hi in board.hexes.size():
 		var h: Dictionary = board.hexes[hi]
 		if not h.land or int(h.number) == 0:
@@ -552,19 +582,20 @@ func _produce(sum: int) -> void:
 		if not exact and not beside:
 			continue
 		var r := board.hex_res(hi)
-		for s in slots[hi].size():
-			var b = slots[hi][s]
-			if b == null or b.kind != "prod":
-				continue
-			var n: int = int(b.level) if exact else (near if int(b.level) >= 3 else 0)
-			if n <= 0:
-				continue
-			if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
-				blocked.append({"player": b.owner, "hex": hi, "slot": s, "good": r, "n": n})
-				continue
-			var kept := _give(b.owner, int(h.island), r, n)
-			got[b.owner] = true
-			gains.append({"player": b.owner, "hex": hi, "slot": s, "good": r, "n": n, "kept": kept, "depot": int(h.island) != players[b.owner].home})
+		var b = slots[hi][CENTER_SLOT]
+		if b == null or b.kind != "prod":
+			continue
+		var n: int = field_yield(b.owner, hi) if exact else (near if int(b.level) >= int(rules.get("near_from_level", 3)) else 0)
+		if n <= 0:
+			continue
+		if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
+			blocked.append({"player": b.owner, "hex": hi, "slot": CENTER_SLOT, "good": r, "n": n})
+			continue
+		var kept := _give(b.owner, int(h.island), r, n)
+		got[b.owner] = true
+		# sea: das Feld liegt auf einer anderen Insel, der Ertrag kam über den Seeweg dorthin (schon im Lager).
+		gains.append({"player": b.owner, "hex": hi, "slot": CENTER_SLOT, "good": r, "n": n, "kept": kept, "depot": false,
+			"sea": int(h.island) != players[b.owner].home, "island": int(h.island)})
 	# Handelsposten: Gast und Gastgeber bekommen je vom Stärke-Rohstoff.
 	for isl in board.islands:
 		if isl.kind != "home":
@@ -615,17 +646,9 @@ func _add_stock(p: int, good: int, n: int) -> int:
 	return players[p].stock[good] - before
 
 
-## Ertrag: auf der Heimatinsel ins Lager, sonst ins Hafenlager der Insel. Liefert, wie viel Platz fand.
-func _give(p: int, island: int, good: int, n: int) -> int:
-	if island == players[p].home:
-		return _add_stock(p, good, n)
-	if not players[p].depots.has(island):
-		players[p].depots[island] = empty()
-	var depot: Array = players[p].depots[island]
-	var room := maxi(0, int(rules.get("depot_limit", 6)) - total(depot))
-	var k := mini(room, n)
-	depot[good] += k
-	return k
+## Ertrag geht immer sofort ins Lager, auch von Inseln am Seeweg. Liefert, wie viel Platz fand.
+func _give(p: int, _island: int, good: int, n: int) -> int:
+	return _add_stock(p, good, n)
 
 
 ## Felder, auf die der Sturm jetzt wandern darf: alle Landfelder ohne Nebel, Heimatinseln immer. Meer nie.
@@ -635,6 +658,9 @@ func storm_targets() -> Array[int]:
 	var dist := int(rules.get("storm_range", 0))
 	for hi in board.hexes.size():
 		if hi == storm_hex or not board.hexes[hi].land or (dist > 0 and board.hex_dist(hi, storm_hex) > dist):
+			continue
+		# Nie aufs Heimatfeld und nie auf eine eigene kleine Insel (sonst Sackgasse).
+		if board.hexes[hi].terrain == Board.HOME_TERRAIN or int(board.islands[int(board.hexes[hi].island)].get("owner", -1)) >= 0:
 			continue
 		if visible.has(hi) or board.hexes[hi].kind == "home":
 			out.append(hi)
@@ -651,7 +677,7 @@ func storm_harm(hi: int) -> Dictionary:
 	var pips := float(Board.pips(int(h.number)))
 	for b in slots[hi]:
 		if b != null and b.kind == "prod" and not bool(people_rule(b.owner, "storm_proof", false)):
-			out[b.owner] = float(out.get(b.owner, 0.0)) + float(b.level) * pips
+			out[b.owner] = float(out.get(b.owner, 0.0)) + float(field_yield(b.owner, hi)) * pips
 	var isl: Dictionary = board.islands[int(h.island)]
 	if isl.kind == "home" and board.hex_res(hi) == isl.strength:
 		for q in players.size():
@@ -703,142 +729,7 @@ func _start_main() -> void:
 	event.emit("main_started", {"player": current})
 
 
-# ---------------------------------------------------------------- Seewege
-# Eine Rundreise je Runde: Am Ende des eigenen Zugs fährt jedes Schiff mit Seeweg los ("ship_departed"), zu Beginn
-# des nächsten eigenen Zugs legt es an und bringt seine Ladung ("ship_arrived"). Dazwischen kommt nichts über See.
-# routes[insel].out: Das Schiff ist gerade unterwegs.
-
-func _depart(p: int) -> void:
-	for island in _route_islands(p):
-		var route: Dictionary = players[p].routes[island]
-		route["out"] = true
-		event.emit("ship_departed", {"player": p, "island": island, "ships": int(route.ships), "sails": int(route.get("sails", 0)),
-			"provision": bool(players[p].get("provisioned", false))})
-
-
-## Ankunft: je Schiff ein Laderaum voll aus dem Hafenlager der Insel, dazu je Segel und mit Proviant je Schiff
-## 1 Rohstoff der Insel. Wofür daheim kein Platz ist, bleibt im Hafenlager. Das Ereignis nennt genau das, was ins
-## Lager kam: {player, island, ships, goods: alles zusammen, sail und provision: Anteile davon, left: Rest im
-## Hafenlager, full: Güter im Rest, für die daheim kein Platz war}; Güter immer als Liste mit 10 Mengen.
-func _arrive(p: int) -> void:
-	var fed := bool(players[p].get("provisioned", false))
-	players[p].provisioned = false
-	var stock: Array = players[p].stock
-	var limit := int(rules.get("stock_limit", 12))
-	for island in _route_islands(p):
-		var route: Dictionary = players[p].routes[island]
-		route["out"] = false
-		var depot: Array = players[p].depots.get(island, empty())
-		var goods := empty()
-		for n in cargo_of(p) * int(route.ships):
-			var g := -1
-			for i in GOODS:
-				if depot[i] > 0 and stock[i] < limit and (g < 0 or depot[i] > depot[g]):
-					g = i
-			if g < 0:
-				break
-			depot[g] -= 1
-			stock[g] += 1
-			goods[g] += 1
-		var sail := _island_raws(island, int(rules.get("sail_yield", 0)) * int(route.get("sails", 0)), stock)
-		var bread := _island_raws(island, int(rules.get("provision_bonus", 1)) * int(route.ships) if fed else 0, stock)
-		for i in GOODS:
-			goods[i] += sail[i] + bread[i]
-		event.emit("ship_arrived", {"player": p, "island": island, "ships": int(route.ships), "goods": goods, "sail": sail, "provision": bread,
-			"left": depot.duplicate(), "full": range(GOODS).filter(func(i): return depot[i] > 0 and stock[i] >= limit)})
-
-
-## Inseln mit eigenem Seeweg, in fester Reihenfolge (damit es nach dem Laden gleich weitergeht).
-func _route_islands(p: int) -> Array:
-	var out: Array = players[p].routes.keys()
-	out.sort()
-	return out
-
-
-## Was im Hafen der Insel auf das nächste Schiff wartet (10 Mengen).
-func waiting_at(p: int, island: int) -> Array:
-	return players[p].depots.get(island, empty()).duplicate()
-
-
-## Bis zu n Rohstoffe der Insel, jeweils den, von dem in stock am wenigsten liegt; legt sie gleich in stock.
-func _island_raws(island: int, n: int, stock: Array) -> Array:
-	var out := empty()
-	for k in n:
-		var r := -1
-		for hi in board.islands[island].hexes:
-			var res := board.hex_res(hi)
-			if res >= 0 and stock[res] < int(rules.get("stock_limit", 12)) and (r < 0 or stock[res] < stock[r]):
-				r = res
-		if r < 0:
-			break
-		stock[r] += 1
-		out[r] += 1
-	return out
-
-
-# ---------------------------------------------------------------- Proviant
-
-## Vorschau nach heutigem Lager, was Proviant bei der nächsten Ankunft zusätzlich brächte: {Insel: Güter}.
-## Je Schiff auf einem Seeweg provision_bonus Rohstoffe der angefahrenen Insel.
-func provision_gain(p: int) -> Dictionary:
-	var out := {}
-	var stock: Array = players[p].stock.duplicate()
-	for island in _route_islands(p):
-		var gain := _island_raws(island, int(rules.get("provision_bonus", 1)) * int(players[p].routes[island].ships), stock)
-		if total(gain) > 0:
-			out[island] = gain
-	return out
-
-
-## Warum Proviant nicht geht: "" (geht), "turn", "used" (die Schiffe haben ihn schon), "bread" (kein Brot), "empty" (kein Seeweg oder Lager voll).
-func provision_block(p: int) -> String:
-	if phase != Phase.MAIN or p != current:
-		return "turn"
-	if bool(players[p].get("provisioned", false)):
-		return "used"
-	if players[p].stock[BREAD] < 1:
-		return "bread"
-	return "empty" if provision_gain(p).is_empty() else ""
-
-
-func can_provision(p: int) -> bool:
-	return provision_block(p) == ""
-
-
-## 1 Brot ausgeben, einmal je Zug, keine Bauaktion. Wirkt bei der nächsten Ankunft; jetzt kommt nichts ins Lager.
-## Meldet "provisioned" {player}.
-func provision(p: int) -> bool:
-	if not can_provision(p):
-		return false
-	players[p].stock[BREAD] -= 1
-	players[p].provisioned = true
-	event.emit("provisioned", {"player": p})
-	return true
-
-
-# ---------------------------------------------------------------- Segel und Quader
-
-## Segel: 1 Tuch, einmal je Schiff auf einem Seeweg, keine Bauaktion. Bei jeder Ankunft bringt das Schiff
-## sail_yield Rohstoffe der Insel mehr, bei mehreren den knappsten. "" = geht, sonst "turn", "route", "done", "cloth".
-func sail_block(p: int, island: int) -> String:
-	if int(rules.get("sail_yield", 0)) <= 0 or not players[p].routes.has(island):
-		return "route"
-	if phase != Phase.MAIN or p != current:
-		return "turn"
-	var route: Dictionary = players[p].routes[island]
-	if int(route.get("sails", 0)) >= int(route.ships):
-		return "done"
-	return "" if players[p].stock[CLOTH] >= 1 else "cloth"
-
-
-func set_sail(p: int, island: int) -> bool:
-	if sail_block(p, island) != "":
-		return false
-	players[p].stock[CLOTH] -= 1
-	players[p].routes[island]["sails"] = int(players[p].routes[island].get("sails", 0)) + 1
-	event.emit("sail_set", {"player": p, "island": island})
-	return true
-
+# ---------------------------------------------------------------- Quader
 
 ## 1 Quader gibt einmal je Zug eine Bauaktion mehr. "" = geht, sonst "off", "turn", "used", "ashlar".
 func extra_build_block(p: int) -> String:
@@ -865,7 +756,6 @@ func end_turn() -> bool:
 	if phase != Phase.MAIN:
 		return false
 	event.emit("turn_ended", {"player": current})
-	_depart(current)
 	_storm_tick()
 	current = (current + 1) % players.size()
 	turn += 1
@@ -879,7 +769,6 @@ func end_turn() -> bool:
 	merchant_left = 0
 	phase = Phase.ROLL
 	event.emit("turn_started", {"player": current})
-	_arrive(current)
 	return true
 
 
@@ -890,12 +779,10 @@ func workshop_makes(w: Dictionary, ware: int) -> bool:
 	return int(w.ware) == ware
 
 
-## Herstellungen je Zug nach Ausbaustufe (rules.workshop_capacity, sonst die Stufe selbst).
-func workshop_capacity(level: int) -> int:
-	var caps: Array = rules.get("workshop_capacity", [])
-	if caps.is_empty():
-		return level
-	return int(caps[clampi(level, 1, caps.size()) - 1])
+## Herstellungen je Werkstatt und Zug: rules.craft_limit, 0 = so viele, wie das Lager hergibt.
+func workshop_capacity(_level: int) -> int:
+	var limit := int(rules.get("craft_limit", 0))
+	return limit if limit > 0 else UNLIMITED
 
 
 func _workshop(p: int, hi: int, s: int):
@@ -946,17 +833,9 @@ func crafts_for(p: int, ware: int) -> Vector2i:
 	return n
 
 
-## Kurze Wege: Werkstatt im selben Feld wie ein eigenes passendes Ertragsgebäude.
-func workshop_bonus(p: int, hi: int, raw: int) -> bool:
-	return board.hex_res(hi) == raw and _prod_count(p, hi) > 0
-
-
-## Zugabe, die diese Herstellung jetzt bringt: einmal je Werkstatt und Zug, wenn die Ware zum Feld passt.
-func craft_bonus(p: int, hi: int, s: int, ware: int) -> int:
-	var b = _workshop(p, hi, s)
-	if b == null or bool(b.get("bonus_used", false)) or not workshop_bonus(p, hi, ware):
-		return 0
-	return int(rules.get("workshop_neighbor_bonus", 1))
+## Zugabe gibt es im neuen Konzept nicht mehr; der Beleg einer Herstellung nennt sie weiter (immer 0).
+func craft_bonus(_p: int, _hi: int, _s: int, _ware: int) -> int:
+	return 0
 
 
 ## Warum eine Herstellung nicht geht: "" (geht), "turn", "none", "done", "ware", "raw", "full".
@@ -1126,6 +1005,8 @@ func village_spot_free(vi: int) -> bool:
 func can_build_village(p: int, vi: int) -> bool:
 	if not _can_build(p) or vi < 0 or vi >= village.size() or not village_spot_free(vi):
 		return false
+	if not island_open(p, board.vertex_island[vi]):
+		return false
 	if not can_afford(p, cost_of("village")):
 		return false
 	for ei in board.vertices[vi].edges:
@@ -1140,42 +1021,39 @@ func build_village(p: int, vi: int) -> bool:
 	_pay(p, cost_of("village"))
 	village[vi] = p
 	_built(p, "village", {"vertex": vi})
+	_claim(p, vi)
 	return true
 
 
-func can_build_prod(p: int, hi: int, s: int) -> bool:
-	if not _can_build(p) or hi < 0 or hi >= slots.size() or board.hex_res(hi) < 0:
-		return false
-	if not has_access(p, hi) or not slot_allowed(p, hi, s) or slots[hi][s] != null:
-		return false
-	return _prod_count(p, hi) < prod_cap(p) and can_afford(p, cost_of("prod"))
-
-
-func build_prod(p: int, hi: int, s: int) -> bool:
-	if not can_build_prod(p, hi, s):
-		return false
-	_pay(p, cost_of("prod"))
-	slots[hi][s] = {"owner": p, "kind": "prod", "level": 1, "ware": board.hex_res(hi), "paused": false}
-	_built(p, "prod", {"hex": hi, "slot": s})
-	return true
-
-
-## Eine Werkstatt stellt nur die Ware ihres Feldes her und braucht dort ein eigenes Dorf.
+## Werkstätten stehen nur auf dem eigenen Heimatfeld, eine je Ware in freier Reihenfolge; Platz s = Ware s.
+## Eine gebaute Werkstatt bleibt für den Rest der Partie.
 func can_build_workshop(p: int, hi: int, s: int) -> bool:
-	if not _can_build(p) or hi < 0 or hi >= slots.size() or board.hex_res(hi) < 0:
+	if not _can_build(p) or hi != home_field(p) or s < 0 or s >= RAW or slots[hi][s] != null:
 		return false
-	if not has_access(p, hi) or not slot_allowed(p, hi, s) or slots[hi][s] != null:
-		return false
-	return can_afford(p, cost_of("workshop"))
+	return can_afford(p, workshop_cost(p))
+
+
+## Kosten der nächsten Werkstatt: costs.workshop, je schon gebauter Werkstatt costs.workshop_more dazu.
+func workshop_cost(p: int) -> Array:
+	var c := cost_of("workshop")
+	var more := cost_of("workshop_more")
+	var n := workshops_of(p).size()
+	for i in GOODS:
+		c[i] += more[i] * n
+	return c
+
+
+## Hat p die Werkstatt für diese Ware?
+func has_workshop(p: int, ware: int) -> bool:
+	return ware >= 0 and ware < RAW and slots[home_field(p)][ware] != null
 
 
 func build_workshop(p: int, hi: int, s: int) -> bool:
 	if not can_build_workshop(p, hi, s):
 		return false
-	var raw := board.hex_res(hi)
-	_pay(p, cost_of("workshop"))
-	slots[hi][s] = {"owner": p, "kind": "work", "level": 1, "ware": raw, "paused": false, "used": 0, "bonus_used": false}
-	_built(p, "workshop", {"hex": hi, "slot": s, "ware": raw})
+	_pay(p, workshop_cost(p))
+	slots[hi][s] = _workshop_entry(p, s)
+	_built(p, "workshop", {"hex": hi, "slot": s, "ware": s})
 	return true
 
 
@@ -1190,7 +1068,7 @@ func can_upgrade(p: int, hi: int, s: int) -> bool:
 	if not _can_build(p) or hi < 0 or hi >= slots.size() or s < 0 or s >= slots[hi].size():
 		return false
 	var b = slots[hi][s]
-	if b == null or b.owner != p or int(b.level) >= 3:
+	if b == null or b.owner != p or b.kind != "prod" or int(b.level) >= MAX_LEVEL:
 		return false
 	return can_afford(p, upgrade_cost(p, hi, s))
 
@@ -1201,23 +1079,6 @@ func upgrade(p: int, hi: int, s: int) -> bool:
 	_pay(p, upgrade_cost(p, hi, s))
 	slots[hi][s].level += 1
 	_built(p, "upgrade", {"hex": hi, "slot": s, "level": slots[hi][s].level})
-	return true
-
-
-## Abreißen (Mattis 20.12.2026): eigenes Ertragsgebäude oder eigene Werkstatt, kostet eine Bauaktion, keine Erstattung.
-func can_demolish(p: int, hi: int, s: int) -> bool:
-	if not _can_build(p) or hi < 0 or hi >= slots.size() or s < 0 or s >= slots[hi].size():
-		return false
-	return slots[hi][s] != null and slots[hi][s].owner == p
-
-
-func demolish(p: int, hi: int, s: int) -> bool:
-	if not can_demolish(p, hi, s):
-		return false
-	var b: Dictionary = slots[hi][s]
-	slots[hi][s] = null
-	builds_left -= 1
-	event.emit("demolished", {"player": p, "hex": hi, "slot": s, "kind": b.kind, "ware": b.ware, "level": b.level})
 	return true
 
 
@@ -1233,35 +1094,9 @@ func build_harbor(p: int, vi: int) -> bool:
 	if not can_build_harbor(p, vi):
 		return false
 	_pay(p, cost_of("harbor"))
-	var first := harbors_of(p).is_empty()
 	harbor[vi] = true
-	if first:
-		players[p].ships_free += 1
-	_built(p, "harbor", {"vertex": vi, "ship": first})
+	_built(p, "harbor", {"vertex": vi, "ship": false})
 	_reveal(p, vi, true)
-	return true
-
-
-func can_buy_ship(p: int) -> bool:
-	return _can_build(p) and not harbors_of(p).is_empty() and can_afford(p, cost_of("ship"))
-
-
-func buy_ship(p: int) -> bool:
-	if not can_buy_ship(p):
-		return false
-	_pay(p, cost_of("ship"))
-	players[p].ships_free += 1
-	_built(p, "ship", {})
-	return true
-
-
-## Freies Schiff einem bestehenden Seeweg zuteilen (keine Bauaktion).
-func assign_ship(p: int, island: int) -> bool:
-	if phase != Phase.MAIN or p != current or players[p].ships_free <= 0 or not players[p].routes.has(island):
-		return false
-	players[p].ships_free -= 1
-	players[p].routes[island].ships += 1
-	event.emit("ship_assigned", {"player": p, "island": island})
 	return true
 
 
@@ -1272,40 +1107,53 @@ func _has_harbor_on(p: int, island: int) -> bool:
 	return false
 
 
-## Überfahrt: von einem eigenen Hafen zu einer sichtbaren Küste in Reichweite, dort entsteht ein Dorf mit Hafen.
-func can_cross(p: int, from_v: int, to_v: int) -> bool:
-	if not _can_build(p) or players[p].ships_free <= 0:
+## Seeweg: wie eine Straße übers Meer. Von einem eigenen Hafen zu einer sichtbaren Küste in Reichweite; dort
+## entsteht ein Dorf mit Hafen, und die Insel ist dauerhaft verbunden: Ihre Erträge kommen sofort ins Lager.
+func can_build_sealane(p: int, from_v: int, to_v: int) -> bool:
+	if not _can_build(p):
 		return false
 	if from_v < 0 or to_v < 0 or from_v >= village.size() or to_v >= village.size():
 		return false
 	if village[from_v] != p or not harbor[from_v]:
 		return false
-	return cross_spot_ok(p, from_v, to_v) and can_afford(p, cost_of("village"))
+	return cross_spot_ok(p, from_v, to_v) and can_afford(p, sealane_cost(p))
 
 
+## Kosten des nächsten Seewegs (Schiff und Dorf am Ziel in einem): costs.sealane, je schon gebautem Seeweg
+## costs.sealane_more dazu, abzüglich des Vorteils des Volks (peoples.x.sealane_discount).
+func sealane_cost(p: int) -> Array:
+	var c := cost_of("sealane")
+	var more := cost_of("sealane_more")
+	var n: int = players[p].routes.size()
+	var disc = people_rule(p, "sealane_discount", {})
+	var d := from_cost(disc) if disc is Dictionary else empty()
+	for i in GOODS:
+		c[i] = maxi(0, c[i] + more[i] * n - d[i])
+	return c
+
+
+## Wie can_build_sealane, aber ohne Bauaktion und Kosten (für Anzeige und Planung).
 ## Wie can_cross, aber ohne Bauaktion, Schiff und Kosten (für Anzeige und Planung).
 func cross_spot_ok(p: int, from_v: int, to_v: int) -> bool:
 	var island := board.vertex_island[to_v]
-	if island == board.vertex_island[from_v] or _has_harbor_on(p, island):
+	if island == board.vertex_island[from_v] or _has_harbor_on(p, island) or not island_open(p, island):
 		return false
 	if not board.vertices[to_v].coastal or not village_spot_free(to_v) or not vertex_visible(to_v):
 		return false
 	return board.sea_between(from_v, to_v) <= range_of(p)
 
 
-func cross(p: int, from_v: int, to_v: int) -> bool:
-	if not can_cross(p, from_v, to_v):
+func build_sealane(p: int, from_v: int, to_v: int) -> bool:
+	if not can_build_sealane(p, from_v, to_v):
 		return false
-	_pay(p, cost_of("village"))
+	_pay(p, sealane_cost(p))
 	var island := board.vertex_island[to_v]
 	village[to_v] = p
 	harbor[to_v] = true
-	players[p].ships_free -= 1
 	var home_v := _nearest_home_harbor(p, to_v)
-	players[p].routes[island] = {"ships": 1, "home_v": home_v, "far_v": to_v, "sails": 0, "out": false}
-	if not players[p].depots.has(island):
-		players[p].depots[island] = empty()
-	_built(p, "cross", {"from": from_v, "vertex": to_v, "island": island})
+	players[p].routes[island] = {"home_v": home_v, "far_v": to_v}
+	_built(p, "sealane", {"from": from_v, "vertex": to_v, "island": island})
+	_claim(p, to_v)
 	_reveal(p, to_v, true)
 	return true
 
@@ -1333,7 +1181,7 @@ func post_spot_ok(p: int, island: int) -> bool:
 	if island < 0 or island >= board.islands.size():
 		return false
 	var isl: Dictionary = board.islands[island]
-	if isl.kind != "home" or isl.home_of == p or players[p].posts.has(island) or ship_count(p) <= 0:
+	if isl.kind != "home" or isl.home_of == p or players[p].posts.has(island) or harbors_of(p).is_empty():
 		return false
 	var reach := range_of(p)
 	for v in harbors_of(p):
@@ -1458,7 +1306,7 @@ func legal_roads(p: int) -> Array[int]:
 func legal_villages(p: int) -> Array[int]:
 	var out: Array[int] = []
 	for vi in village.size():
-		if not village_spot_free(vi):
+		if not village_spot_free(vi) or not island_open(p, board.vertex_island[vi]):
 			continue
 		for ei in board.vertices[vi].edges:
 			if road[ei] == p:
@@ -1475,8 +1323,8 @@ func legal_harbors(p: int) -> Array[int]:
 	return out
 
 
-## Mögliche Überfahrten: Ziel-Ecke -> Start-Hafen (der nächste eigene Hafen in Reichweite).
-func cross_targets(p: int) -> Dictionary:
+## Mögliche Seewege: Ziel-Ecke -> Start-Hafen (der nächste eigene Hafen in Reichweite).
+func sealane_targets(p: int) -> Dictionary:
 	var out := {}
 	var harbors := harbors_of(p)
 	if harbors.is_empty():
@@ -1505,21 +1353,12 @@ func post_islands(p: int) -> Array[int]:
 	return out
 
 
-## Felder, in denen der Spieler bauen darf (eigenes Dorf an einer Ecke).
-func access_hexes(p: int) -> Array[int]:
-	var out: Array[int] = []
-	for hi in board.hexes.size():
-		if board.hex_res(hi) >= 0 and has_access(p, hi):
-			out.append(hi)
-	return out
-
-
 ## Erwarteter Ertrag je Runde (alle Würfe einer Runde) als Array mit 5 Zahlen.
 func income_of(p: int) -> Array:
 	var out: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 	for b in buildings_of(p):
 		if b.kind == "prod":
-			out[b.ware] += float(b.level) * Board.pips(int(board.hexes[b.hex].number)) / 36.0 * players.size()
+			out[b.ware] += float(field_yield(p, b.hex)) * Board.pips(int(board.hexes[b.hex].number)) / 36.0 * players.size()
 	return out
 
 
@@ -1558,13 +1397,13 @@ func to_dict() -> Dictionary:
 	var pl: Array = []
 	for p in players:
 		pl.append({
-			"people": p.people, "name": p.name, "stock": p.stock.duplicate(), "depots": _int_keys_out(p.depots),
-			"fleiss": p.fleiss, "ships_free": p.ships_free, "routes": _int_keys_out(p.routes),
+			"people": p.people, "name": p.name, "stock": p.stock.duplicate(),
+			"fleiss": p.fleiss, "routes": _int_keys_out(p.routes),
 			"posts": p.posts.keys(), "monument": p.monument,
-			"provisioned": bool(p.get("provisioned", false)), "extra_built": bool(p.get("extra_built", false)),
+			"extra_built": bool(p.get("extra_built", false)),
 		})
 	return {
-		"mode": "archipel", "version": 1, "seed": seed_value, "rng_state": str(rng.state),
+		"mode": "archipel", "version": SAVE_VERSION, "seed": seed_value, "rng_state": str(rng.state),
 		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(),
 		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "storm_turns": storm_turns, "winner": winner,
 		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
@@ -1592,6 +1431,8 @@ static func _ints(a: Array) -> Array:
 func from_dict(config: Dictionary, d: Dictionary) -> String:
 	if str(d.get("mode", "")) != "archipel":
 		return "Kein Archipel-Spielstand"
+	if int(d.get("version", 1)) != SAVE_VERSION:
+		return OLD_SAVE
 	var saved: Array = d.get("players", [])
 	var peoples: Array = []
 	var names: Array = []
@@ -1633,17 +1474,12 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		var pl: Dictionary = players[p]
 		pl.stock = _ints(sp.get("stock", empty()))
 		pl.fleiss = int(sp.get("fleiss", 0))
-		pl.ships_free = int(sp.get("ships_free", 0))
 		pl.monument = int(sp.get("monument", 0))
-		pl.provisioned = bool(sp.get("provisioned", false))
 		pl.extra_built = bool(sp.get("extra_built", false))
-		pl.depots = {}
-		for k in sp.get("depots", {}):
-			pl.depots[int(k)] = _ints(sp.depots[k])
 		pl.routes = {}
 		for k in sp.get("routes", {}):
 			var r: Dictionary = sp.routes[k]
-			pl.routes[int(k)] = {"ships": int(r.ships), "home_v": int(r.home_v), "far_v": int(r.far_v), "sails": int(r.get("sails", 0)), "out": bool(r.get("out", false))}
+			pl.routes[int(k)] = {"home_v": int(r.home_v), "far_v": int(r.far_v)}
 		pl.posts = {}
 		for k in sp.get("posts", []):
 			pl.posts[int(k)] = true

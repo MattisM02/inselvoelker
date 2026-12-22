@@ -82,8 +82,16 @@ static func sea_hex(board, isl: int) -> int:
 	return -1
 
 
+## Heimatfeld der Insel oder -1: dort steht das Monument (ältere Karten: auf der Landzunge).
+static func home_field(board, isl: int) -> int:
+	return board.home_field(isl)
+
+
 ## Mitte der Baustelle auf dem Brett.
 static func spot(board, isl: int) -> Vector2:
+	var hf := home_field(board, isl)
+	if hf >= 0:
+		return board.hexes[hf].pos + Vector2(0, 0.05)
 	var e := coast_edge(board, isl)
 	return board.hexes[e.hex].pos + e.dir * OUT
 
@@ -99,7 +107,7 @@ func sync() -> void:
 		var stage := int(_game.players[p].monument)
 		if p < _nodes.size() and _nodes[p].stage == stage:
 			continue
-		var node := build(str(_game.players[p].people), stage, _colors[p], coast_edge(_game.board, int(_game.players[p].home)).dir)
+		var node := build(str(_game.players[p].people), stage, _colors[p], coast_edge(_game.board, int(_game.players[p].home)).dir, home_field(_game.board, int(_game.players[p].home)) < 0)
 		node.position = pos(p)
 		add_child(node)
 		if p >= _nodes.size():
@@ -135,11 +143,12 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- Formen
 
 ## Fertige Figur einer Stufe (0 bis LAST); dir zeigt vom Küstenfeld aufs Meer.
-static func build(people: String, stage: int, color: Color, dir := Vector2(0.5, -0.866)) -> Node3D:
-	var key := "%s|%d|%s|%.2f" % [people, stage, color.to_html(), dir.angle()]
+static func build(people: String, stage: int, color: Color, dir := Vector2(0.5, -0.866), headland := true) -> Node3D:
+	var key := "%s|%d|%s|%.2f|%s" % [people, stage, color.to_html(), dir.angle(), headland]
 	if not _baked.has(key):
 		var n := Node3D.new()
-		_headland(n, dir)
+		if headland:
+			_headland(n, dir)
 		var body := Node3D.new()
 		body.scale = Vector3.ONE * SIZE
 		n.add_child(body)

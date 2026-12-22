@@ -6,7 +6,7 @@ extends RefCounted
 const AGame = preload("res://scripts/archipel/a_game.gd")
 
 ## Ereignisse, die Güter schenken (Schild an der Tafel). Tausch und Herstellung zeigt das Spiel als Kartenflug.
-const FREE: Array[String] = ["yield", "fleiss", "ship_arrived", "revealed"]
+const FREE: Array[String] = ["yield", "fleiss", "revealed"]
 ## Kurze Namen der Zugänge, die nicht vom gewürfelten Feld kommen (eigene Zeile auf Schild und im Protokoll).
 const POST := "Posten"
 const FLEISS := "Fleiß"

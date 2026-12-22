@@ -11,8 +11,6 @@ const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 
 ## Regeln, die 1 Ware ohne Bau verbrauchen: [Gut, Art, Schlüssel in "rules" (einer > 0 = Regel gilt), Symbol].
 const SPEND: Array = [
-	["bread", "provision", ["provision_bonus"], "schiff"],
-	["cloth", "sail", ["sail_yield"], "schiff"],
 	["ashlar", "extra_build", ["ashlar_builds"], "hammer"],
 ]
 
@@ -34,8 +32,10 @@ static func of(g: AGame, p: int, good: int) -> Array:
 		if str(id).begins_with("_"):
 			continue
 		var n: int = g.cost_of(id, p)[good]
-		if n > 0:
-			out.append({"kind": "build", "id": id, "need": n, "picture": _picture_key(id, raw), "up": str(id).begins_with("upgrade")})
+		# Aufpreise ("…_more": jede weitere Werkstatt, jeder weitere Seeweg) zählen zu ihrem Bau.
+		var base := str(id).trim_suffix("_more")
+		if n > 0 and not out.any(func(u): return u.kind == "build" and u.id == base):
+			out.append({"kind": "build", "id": base, "need": n, "picture": _picture_key(base, raw), "up": base.begins_with("upgrade")})
 	for rule in SPEND:
 		if AGame.KEYS[good] == rule[0]:
 			var plus := 0
@@ -53,7 +53,7 @@ static func of(g: AGame, p: int, good: int) -> Array:
 static func _picture_key(id: String, raw: int) -> String:
 	if id.begins_with("upgrade"):
 		return "prod_%d_%s" % [raw, id.trim_prefix("upgrade")]
-	return {"prod": "prod_%d_1" % raw, "workshop": "work_%d_1" % raw, "ship": "assign"}.get(id, id)
+	return {"workshop": "work_%d_1" % raw, "sealane": "assign"}.get(id, id)
 
 
 ## Nächste Monument-Stufe von p: {stage, goods: [{good, have, need}], needs: [{key, have, need}], ready}.

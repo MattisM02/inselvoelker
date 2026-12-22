@@ -5,8 +5,14 @@ extends "res://scripts/core/hex_board.gd"
 
 const KEYS: Array[String] = ["wood", "brick", "wool", "grain", "ore"]
 const RES_TERRAIN: Array[String] = ["forest", "hills", "pasture", "fields", "mountains"]
+## Gelände des Heimatfelds (Mitte der Heimatinsel).
+const HOME_TERRAIN := "homefield"
+## Zweiter Ring der Hauptinsel, im Kreis: gerade Plätze liegen an zwei Feldern des inneren Rings, ungerade sind die Spitzen.
+const OUTER_RING: Array[Vector2i] = [Vector2i(1, 1), Vector2i(0, 2), Vector2i(-1, 2), Vector2i(-2, 2), Vector2i(-2, 1), Vector2i(-2, 0),
+	Vector2i(-1, -1), Vector2i(0, -2), Vector2i(1, -2), Vector2i(2, -2), Vector2i(2, -1), Vector2i(2, 0)]
 
-## Inseln: {id, kind, home_of (Spielerindex oder -1), hexes: Array[int], anchor: Vector2i, strength, missing}
+## Inseln: {id, kind, home_of (Spielerindex oder -1), hexes: Array[int], anchor: Vector2i, strength, missing,
+## owner (nur die eigene kleine Insel: Spieler, der dort allein bauen darf, sonst -1)}
 var islands: Array = []
 ## Insel je Ecke (Ecken gibt es nur an Land).
 var vertex_island: Array[int] = []
@@ -27,12 +33,21 @@ func build(cfg: Dictionary, peoples: Array, rng: RandomNumberGenerator) -> Strin
 	# Hauptinsel: Marktplatz in der Mitte, sechs Felder mit allen fünf Rohstoffen.
 	var main_id := _add_island("main", -1, Vector2i.ZERO)
 	land[Vector2i.ZERO] = {"terrain": "market", "number": 0, "island": main_id, "kind": "market"}
-	var main_res: Array = [0, 1, 2, 3, 4, rng.randi_range(0, 4)]
-	shuffle(main_res, rng)
-	var main_numbers: Array = map.get("main_numbers", [6, 8, 6, 8, 5, 9]).duplicate()
-	_spread_numbers(main_numbers, rng)
+	# Dazu je nach Spielerzahl Felder des zweiten Rings (map.main_outer): alle Zahlen kommen vor, 6 und 8 nie nebeneinander.
+	var main_coords: Array = []
 	for i in 6:
-		land[DIRS[i]] = {"terrain": RES_TERRAIN[main_res[i]], "number": int(main_numbers[i]), "island": main_id, "kind": "main"}
+		main_coords.append(DIRS[i])
+	var outer_want: Array = map.get("main_outer", {}).get(str(peoples.size()), [])
+	for i in outer_want:
+		main_coords.append(OUTER_RING[int(i) % OUTER_RING.size()])
+	var main_numbers: Array = map.get("main_numbers_by_count", {}).get(str(peoples.size()), map.get("main_numbers", [6, 8, 6, 8, 5, 9])).duplicate()
+	var main_res: Array = []
+	for i in main_coords.size():
+		main_res.append(i % 5)
+	shuffle(main_res, rng)
+	_place_numbers(main_coords, main_numbers, rng)
+	for i in main_coords.size():
+		land[main_coords[i]] = {"terrain": RES_TERRAIN[main_res[i]], "number": int(main_numbers[i % main_numbers.size()]), "island": main_id, "kind": "main"}
 	# Heimatinseln: Stärke doppelt, ein Rohstoff fehlt.
 	var seats: Array = picks.duplicate()
 	shuffle(seats, rng)
@@ -55,20 +70,26 @@ func build(cfg: Dictionary, peoples: Array, rng: RandomNumberGenerator) -> Strin
 		shuffle(res_list, rng)
 		var numbers: Array = map.get("home_numbers", [3, 4, 5, 9, 10]).duplicate()
 		shuffle(numbers, rng)
+		# Das erste Feld der Form ist das Heimatfeld: keine Zahl, kein Ertrag; dort stehen Werkstätten und Monument.
 		for i in shape.size():
 			var c := anchor + Vector2i(int(shape[i][0]), int(shape[i][1]))
-			land[c] = {"terrain": RES_TERRAIN[res_list[i % res_list.size()]], "number": int(numbers[i % numbers.size()]), "island": id, "kind": "home"}
-	# Eilande: Eiland i liegt neben Heimatplatz i und trägt dessen fehlenden Rohstoff.
+			if i == 0:
+				land[c] = {"terrain": HOME_TERRAIN, "number": 0, "island": id, "kind": "home"}
+				continue
+			land[c] = {"terrain": RES_TERRAIN[res_list[(i - 1) % res_list.size()]], "number": int(numbers[(i - 1) % numbers.size()]), "island": id, "kind": "home"}
+	# Eigene kleine Insel je Spieler: Eiland i liegt neben Heimatplatz i und trägt dessen fehlenden Rohstoff.
+	# Nur dieser Spieler darf dort bauen (owner), der Sturm kommt nie hin.
 	var islets: Array = map.get("islets", [])
 	var islet_numbers: Array = map.get("islet_numbers", [5, 9, 4, 10]).duplicate()
 	shuffle(islet_numbers, rng)
-	var spare: Array = [0, 1, 2, 3, 4]
-	shuffle(spare, rng)
-	for i in islets.size():
-		var c := Vector2i(int(islets[i][0]), int(islets[i][1]))
+	for p in peoples.size():
+		var slot := int(seats[p])
+		if slot >= islets.size():
+			continue
+		var c := Vector2i(int(islets[slot][0]), int(islets[slot][1]))
 		var id := _add_island("islet", -1, c)
-		var r: int = missing_at.get(i, spare[i % spare.size()])
-		land[c] = {"terrain": RES_TERRAIN[r], "number": int(islet_numbers[i % islet_numbers.size()]), "island": id, "kind": "islet"}
+		islands[id]["owner"] = p
+		land[c] = {"terrain": RES_TERRAIN[int(missing_at[slot])], "number": int(islet_numbers[slot % islet_numbers.size()]), "island": id, "kind": "islet"}
 	# Alle Felder der Scheibe anlegen, Meer füllt den Rest.
 	for q in range(-radius, radius + 1):
 		for r in range(-radius, radius + 1):
@@ -100,25 +121,42 @@ func build(cfg: Dictionary, peoples: Array, rng: RandomNumberGenerator) -> Strin
 
 
 func _add_island(kind: String, home_of: int, anchor: Vector2i) -> int:
-	islands.append({"id": islands.size(), "kind": kind, "home_of": home_of, "hexes": [], "anchor": anchor, "strength": -1, "missing": -1})
+	islands.append({"id": islands.size(), "kind": kind, "home_of": home_of, "hexes": [], "anchor": anchor, "strength": -1, "missing": -1, "owner": -1})
 	return islands.size() - 1
 
 
-## Mischt die Zahlen und dreht sie so, dass möglichst wenige gleiche Zahlen nebeneinander im Ring liegen.
-func _spread_numbers(numbers: Array, rng: RandomNumberGenerator) -> void:
+## Mischt die Zahlen so auf die Felder, dass möglichst keine zwei roten Zahlen (6, 8) und keine gleichen Zahlen nebeneinander liegen.
+func _place_numbers(coords: Array, numbers: Array, rng: RandomNumberGenerator) -> void:
 	var best: Array = numbers.duplicate()
-	var best_pairs := 99
-	for attempt in 20:
+	var best_bad := 9999
+	for attempt in 60:
 		shuffle(numbers, rng)
-		var pairs := 0
-		for i in numbers.size():
-			if numbers[i] == numbers[(i + 1) % numbers.size()]:
-				pairs += 1
-		if pairs < best_pairs:
-			best_pairs = pairs
+		var bad := 0
+		for i in coords.size():
+			for j in range(i + 1, coords.size()):
+				if coord_distance(coords[i], coords[j]) != 1:
+					continue
+				var a := int(numbers[i % numbers.size()])
+				var b := int(numbers[j % numbers.size()])
+				if (a == 6 or a == 8) and (b == 6 or b == 8):
+					bad += 10
+				elif a == b:
+					bad += 1
+		if bad < best_bad:
+			best_bad = bad
 			best = numbers.duplicate()
+		if bad == 0:
+			break
 	for i in numbers.size():
 		numbers[i] = best[i]
+
+
+## Heimatfeld der Insel oder -1.
+func home_field(isl: int) -> int:
+	for hi in islands[isl].hexes:
+		if hexes[hi].terrain == HOME_TERRAIN:
+			return hi
+	return -1
 
 
 ## Küstenkanten der Hauptinsel: ein Feld der Hauptinsel auf der einen, Meer auf der anderen Seite.
