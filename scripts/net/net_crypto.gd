@@ -1,28 +1,14 @@
 extends RefCounted
-## Zweite Sicherung über der DTLS-Verbindung: Jede Nachricht wird mit Schlüsseln aus dem Einladungscode
-## verschlüsselt (AES-256-CBC) und signiert (HMAC-SHA-256, Encrypt-then-MAC). Wer den Code nicht kennt,
-## kann weder mitlesen noch Nachrichten fälschen oder wiederholen – auch nicht als Zwischenstation, die
-## die DTLS-Verbindung selbst aufbaut (das Zertifikat des Hosts ist selbst signiert und wird nicht geprüft).
-## Zähler je Richtung verhindern Wiederholen, Auslassen und Umsortieren.
+## Zweite Sicherung über der DTLS-Verbindung: Jede Nachricht wird mit Schlüsseln aus dem Schlüsselaustausch
+## (net_pake.gd, Passwort = Einladungscode) verschlüsselt (AES-256-CBC) und signiert (HMAC-SHA-256,
+## Encrypt-then-MAC). Wer den Code nicht kennt, kann weder mitlesen noch Nachrichten fälschen oder
+## wiederholen – auch nicht als Zwischenstation, die die DTLS-Verbindung selbst aufbaut (das Zertifikat des
+## Hosts ist für alle gleich und wird nicht geprüft). Zähler je Richtung verhindern Wiederholen, Auslassen
+## und Umsortieren.
 
-const STRETCH_ROUNDS := 20000
 const NONCE_BYTES := 16
 const IV_BYTES := 16
 const MAC_BYTES := 32
-const CONTEXT := "inselvoelker-online-v1"
-
-
-## Hauptschlüssel aus dem Geheimnis des Einladungscodes (gestreckt, damit Raten teuer ist).
-static func master_key(secret: PackedByteArray) -> PackedByteArray:
-	var h := CONTEXT.to_utf8_buffer()
-	h.append_array(secret)
-	for i in STRETCH_ROUNDS:
-		var hc := HashingContext.new()
-		hc.start(HashingContext.HASH_SHA256)
-		hc.update(h)
-		hc.update(secret)
-		h = hc.finish()
-	return h
 
 
 static func nonce() -> PackedByteArray:

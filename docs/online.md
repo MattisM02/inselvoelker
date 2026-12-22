@@ -13,15 +13,20 @@ Steam Remote Play Together funktioniert weiterhin (docs/steam.md); das eigene On
 | 3 | Ganzer Spielablauf mit Animationen bei allen | fertig |
 | 4 | Wiederverbinden im Spiel, Computer als Vertretung, Feinschliff | fertig; „Online spielen“ steht im Hauptmenü |
 | 5 | Kurzer Code, Verbindung ohne Router-Einstellung (Treffpunkt + Lochstanzen) | fertig |
+| 6 | Code aus 6 Zeichen, Schlüsselaustausch mit Passwort, Gastgeber bestätigt jeden Neuen (22.12.2026) | fertig |
 
 ## So läuft es für Spieler
 
 Mattis (19.12.2026): „Baue es so, dass Spieler nichts einstellen müssen und so, dass es einfach ist.“
 
-1. Der Gastgeber wählt „Online hosten“. Oben steht **ein** Code aus 16 Zeichen (z. B. `GPF3-F306-26XD-TNHR`);
+1. Der Gastgeber wählt „Online hosten“. Oben steht **ein** Code aus 6 Zeichen (z. B. `K7P-2QX`);
    er liegt schon in der Zwischenablage.
-2. Der Freund wählt „Online beitreten“ und gibt den Code ein (oder fügt ihn ein).
-3. „Verbinde …“ – nach ein bis zwei Sekunden sitzt er in der Lobby.
+2. Der Freund wählt „Online beitreten“ und gibt den Code ein (oder fügt ihn ein – auch mitten aus einer
+   Nachricht wie „Code: k7p-2qx“).
+3. „Verbinde …“, dann „Verbunden – warte, bis der Gastgeber dich annimmt …“.
+4. Beim Gastgeber erscheint unter dem Code eine Tafel „Anna möchte mitspielen“ mit **Annehmen** (A) und
+   **Ablehnen** (B), auch mit der Maus. Erst nach „Annehmen“ sitzt Anna in der Lobby. Computer und
+   Gäste, die nach einem Abbruch mit ihrer Kennung zurückkommen, werden nicht gefragt.
 
 Kein Antwort-Code, kein Router, keine Adresse, kein Konto. Derselbe Code gilt im eigenen WLAN und über das Internet.
 
@@ -71,10 +76,13 @@ Die Lösung in vier Schritten (alles im Hintergrund, der Spieler sieht nur „Ve
 1. **Eigene Adresse erfahren.** Jede Seite fragt zwei öffentliche STUN-Server, unter welcher Adresse und
    welchem Port das Internet sie gerade sieht (`scripts/net/net_punch.gd`). Dazu kommen die Adressen im
    eigenen Netz und, falls vorhanden, die IPv6-Adresse.
-2. **Adressen tauschen am Treffpunkt.** Aus dem Code folgt ein zufällig aussehender Name. Unter diesem Namen
-   legen beide Seiten bei einem öffentlichen Vermittlungsdienst eine kurze, verschlüsselte Nachricht mit ihren
-   Adressen ab (`scripts/net/net_meet.gd`, `scripts/net/net_board.gd`). Gleichzeitig ruft der Gast im
-   eigenen Netz nach dem Host (Rundruf); dort geht es auch ganz ohne Internet.
+2. **Adressen tauschen am Treffpunkt.** Aus den ersten drei Zeichen des Codes folgt ein zufällig aussehender
+   Name. Unter diesem Namen legen beide Seiten bei einem öffentlichen Vermittlungsdienst kurze Nachrichten ab
+   (`scripts/net/net_meet.gd`, `scripts/net/net_board.gd`): Der Gast ruft mit seinem Wert für den
+   Schlüsselaustausch, der Host antwortet mit seinem Wert und seinen Adressen – verschlüsselt mit dem
+   gemeinsamen Schlüssel, den nur bekommt, wer alle 6 Zeichen kennt. Dann schickt der Gast seine Adressen,
+   ebenso verschlüsselt. Gleichzeitig ruft der Gast im eigenen Netz nach dem Host (Rundruf); dort geht es auch
+   ganz ohne Internet.
 3. **Lochstanzen.** Beide schicken sich gleichzeitig kleine, signierte Pakete an alle Adressen der anderen
    Seite. Weil jede Seite zuerst selbst sendet, lassen beide Router die Pakete der anderen als „Antwort“
    herein. Der erste Weg, der in beide Richtungen steht, gewinnt (eigenes Netz, IPv4 oder IPv6).
@@ -104,7 +112,7 @@ Geprüft und **nicht** eingebaut:
 - NAT-PMP/PCP: brächte wie UPnP nur dort etwas, wo der Router es erlaubt; UPnP bleibt als Ersatzweg.
 
 Fällt `ntfy.sh` aus, gilt der Code nur noch im eigenen WLAN; die Tafel sagt das und zeigt, falls UPnP
-geklappt hat, den alten langen Code als Ersatz.
+geklappt hat, den langen Ersatzcode (15 Zeichen, mit Adresse).
 
 **Empfehlung vor dem Verkauf auf Steam** (nicht gebaut, braucht eine Entscheidung): Ein Spiel mit vielen
 Spielern sollte sich nicht auf einen fremden, kostenlosen Dienst ohne Zusage verlassen. Möglichkeiten:
@@ -205,7 +213,9 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
   öffentlichen Diensten an **einem** Anschluss; ein Test zwischen zwei verschiedenen Anschlüssen steht aus.
 - Es gibt keinen Server, der Daten weiterleitet: Bei den oben genannten strengen Anschlüssen klappt es nicht.
 - Der Treffpunkt hängt an einem fremden, kostenlosen Dienst (siehe Empfehlung oben).
-- Der äußere DTLS-Schlüssel ist fest im Spiel; die Echtheit kommt aus dem Einladungscode (siehe Sicherheit).
+- Der äußere DTLS-Schlüssel ist fest im Spiel; die Echtheit kommt aus dem Schlüsselaustausch mit dem Code (siehe Sicherheit).
+- Die Kurvenrechnung des Schlüsselaustauschs (X25519) ist in GDScript nachgebaut, weil Godot sie nicht anbietet;
+  sie ist gegen den Testvektor aus RFC 7748 geprüft, aber nicht unabhängig begutachtet.
 
 ## Archipel online
 
@@ -242,61 +252,97 @@ Handel in beide Richtungen, Abbruch mitten im Zug und Siegtafel auf beiden Seite
 
 ## Der Einladungscode
 
-**Der kurze Code:** 16 Zeichen in vier Vierergruppen, z. B. `GPF3-F306-26XD-TNHR`. Er enthält nur ein
-zufälliges Geheimnis (64 Bit, so viel wie bisher) und eine Prüfung gegen Tippfehler (16 Bit: Von 65.536
-Tippfehlern rutscht im Schnitt einer durch; ein einzelnes falsches Zeichen fällt praktisch immer sofort auf).
-Keine Adresse: Die tauschen beide Seiten am Treffpunkt. Zeichen, die man verwechselt (O/0, I/L/1), werden bei
-der Eingabe automatisch richtig gelesen; kein U. Eingabe auch per Controller.
+Mattis (22.12.2026): „Mache den Online-Code viel kürzer.“
 
-Zwölf Zeichen wären möglich, aber nur mit einem kleineren Geheimnis oder ohne brauchbare Tippfehler-Prüfung;
-darum 16.
+**Der Code:** 6 Zeichen in zwei Dreiergruppen, z. B. `K7P-2QX`. Zeichen: Ziffern 2–9 und Großbuchstaben ohne
+I, L, O und U – nichts, was man verwechselt (0/O, 1/I/L, U/V). Das sind 30 Tasten; am Controller wählt man
+sie mit dem Steuerkreuz. Kleinbuchstaben, Leerzeichen und Bindestriche sind beim Eintippen egal. Einfügen geht
+auch aus einer ganzen Nachricht („Hier der Code: k7p-2qx“).
 
-**Der lange Code** (24 Zeichen, mit Adresse und Port des Hosts) gilt weiter und wird bei der Eingabe an der
-Länge erkannt. Er dient als Ersatz, wenn der Treffpunkt ausfällt. Seine Prüfung hat jetzt ebenfalls 16 Bit
-(vorher 8: rund jeder 250. Tippfehler rutschte durch); dafür steht der Port als Abstand zu 24680 im Code.
+- Die **ersten drei Zeichen** nennen den Treffpunkt beim Vermittlungsdienst. Das ist bewusst kein Geheimnis
+  (es gibt nur 24.389 Treffpunkte); es trennt nur die Spiele voneinander.
+- **Alle sechs Zeichen** sind das Passwort für den Schlüsselaustausch (siehe unten). Wer nicht alle sechs hat,
+  kann nichts lesen und kommt nicht hinein.
+- Keine Prüfziffer: Ein Tippfehler zeigt sich nach rund zehn Sekunden als „Der Code stimmt nicht oder das
+  Spiel ist nicht mehr offen.“ – dieselbe Meldung wie bei einem Code, unter dem kein Spiel offen ist.
 
-Der Code ist das Passwort: Wer ihn nicht hat, kommt nicht hinein. Jede Lobby bekommt ein neues Geheimnis;
-schließt der Host die Lobby, gilt der Code nicht mehr. Ein gültig aussehender Code, unter dem kein Spiel
-offen ist, endet nach rund zehn Sekunden mit „Der Code stimmt nicht oder das Spiel ist nicht mehr offen.“
+**Gültigkeit:** Jede Lobby bekommt einen neuen Code. Er gilt, solange die Lobby offen ist; während der Partie
+nur noch zum Wiederverbinden (mit der geheimen Kennung des Gastes). Neue Mitspieler kommen während der Partie
+nicht hinein. Schließt der Host die Lobby, gilt der Code nicht mehr.
+
+**Der lange Ersatzcode** (15 Zeichen: die 6 Zeichen plus 9 Zeichen mit Adresse und Port des Hosts) gilt
+weiter und wird bei der Eingabe an der Länge erkannt. Die Tafel zeigt ihn nur, wenn der Treffpunkt ausfällt und
+der Port des Hosts offen ist.
 
 ## Sicherheit im Einzelnen
 
-1. **Zwei Schichten Verschlüsselung.**
+Warum 6 Zeichen reichen: Früher war der Code selbst der Schlüssel; dann muss er lang sein, sonst probiert ein
+Mithörer in Ruhe alle Codes durch. Jetzt trägt ein **Schlüsselaustausch mit Passwort** die Sicherheit, und den
+Rest erledigt der Gastgeber, der jeden Neuen sieht und bestätigt.
+
+1. **Schlüsselaustausch mit Passwort** (`scripts/net/net_pake.gd`, Verfahren CPace mit X25519, wie in
+   draft-irtf-cfrg-cpace): Aus Code und einer frischen Sitzungskennung wird ein Punkt auf der Kurve. Beide
+   Seiten schicken je einen Wert und kommen nur dann auf denselben Schlüssel, wenn sie denselben Code haben.
+   - Ein **Mithörer** (am Vermittlungsdienst, im WLAN, unterwegs im Internet) sieht nur Kurvenpunkte. Aus
+     ihnen kann er den Code **nicht** in Ruhe ausrechnen, auch nicht durch Ausprobieren aller 729 Millionen
+     Codes.
+   - Wer **raten** will, muss selbst mitreden: Jeder Versuch ist genau ein Tipp und kostet einen Ruf beim Host.
+   - Der Austausch läuft zweimal: am Treffpunkt (schützt die Adressen) und beim Verbinden (schützt die Partie).
+     Jedes Mal mit frischem Zufall: Eine aufgezeichnete Sitzung hilft für die nächste nicht.
+   - In GDScript dauert ein Austausch rund 100 ms je Seite (gemessen: 39 ms je Kurvenrechnung).
+2. **Der Gastgeber bestätigt jeden Neuen.** „Anna möchte mitspielen – Annehmen / Ablehnen“. Selbst wer den Code
+   errät (oder irgendwo mitliest, wo der Code weitergegeben wurde), sitzt erst nach „Annehmen“ in der Lobby.
+   Abgelehnt heißt: Verbindung zu, Meldung „Der Gastgeber hat abgelehnt.“ Höchstens drei Anfragen warten
+   gleichzeitig. Ohne Nachfrage kommen nur Gäste zurück, die der Gastgeber in dieser Lobby schon angenommen hat
+   (mit ihrer geheimen Kennung).
+3. **Ratebremse:**
+   - Am Treffpunkt beantwortet der Host höchstens 20 neue Rufe je Minute.
+   - Beim Verbinden: Nach 5 falschen Codes von einer Adresse nimmt der Host von dort 60 s nichts mehr an, nach
+     10 falschen Codes insgesamt (gleich von wo) ebenfalls 60 s lang niemanden.
+   - Der Vermittlungsdienst selbst lässt je Anschluss 250 Nachrichten am Tag zu.
+   Wer nur den Treffpunkt kennt, muss unter 24.389 Möglichkeiten raten; bei 20 Versuchen je Minute sind das im
+   Schnitt rund 10 Stunden – und danach fragt der Gastgeber trotzdem, ob er mitspielen darf.
+4. **Zwei Schichten Verschlüsselung** auf der Verbindung:
    - Außen DTLS (verschlüsseltes UDP) mit wechselnden Sitzungsschlüsseln.
-   - Innen eine eigene Sitzung aus dem Einladungscode (`scripts/net/net_crypto.gd`): Aus dem Geheimnis wird ein
-     Schlüssel gestreckt (20.000 Runden SHA-256), je Verbindung und Richtung mit frischen Zufallswerten
-     abgeleitet; jede Nachricht ist mit AES-256 verschlüsselt und mit HMAC-SHA-256 signiert, mit laufender
-     Nummer gegen Wiederholung und Vertauschen.
+   - Innen eine eigene Sitzung mit dem Schlüssel aus dem Austausch (`scripts/net/net_crypto.gd`): AES-256,
+     HMAC-SHA-256, je Verbindung und Richtung eigene Schlüssel, laufende Nummer gegen Wiederholen und Vertauschen.
    - Ehrlich gesagt: Das DTLS-Zertifikat ist für alle Spieler gleich und liegt offen im Code
-     (`scripts/net/net_transport.gd`), weil Godot ein frisch erzeugtes Zertifikat beim Gast nicht annimmt und
-     in den Code kein Zertifikat passt. DTLS allein beweist also nicht, wer der Host ist. Das beweist die innere
-     Schicht: Nur wer den Einladungscode kennt, kann Nachrichten lesen oder gültige erzeugen. Ein Angreifer
-     in der Leitung sieht nur Datenmüll und kann nichts einschleusen.
-2. **Keine Objekte, kein Code über das Netz.** Nachrichten sind schlichtes JSON aus Zahlen, Text, Listen und
+     (`scripts/net/net_transport.gd`), weil Godot ein frisch erzeugtes Zertifikat beim Gast nicht annimmt.
+     DTLS allein beweist also nicht, wer der Host ist; das beweist der Schlüsselaustausch.
+5. **Keine Objekte, kein Code über das Netz.** Nachrichten sind schlichtes JSON aus Zahlen, Text, Listen und
    Wörterbüchern. Kein `bytes_to_var`, kein `str_to_var`. Tiefe und Größe sind begrenzt.
-3. **Größenlimit:** Gast → Host höchstens 2 KB je Nachricht, Host → Gast höchstens 512 KB.
-4. **Ratenlimit:** je Gast 60 Nachrichten auf einmal, dauerhaft 30 je Sekunde; wer mehr schickt, wird getrennt.
-5. **Strenge Formprüfung** jeder Gast-Nachricht (`scripts/net/net_proto.gd`): nur bekannte Arten und Aktionen,
-   jedes Feld mit Typ und Bereich. Eine verformte Nachricht trennt die Verbindung sofort.
-6. **Zeitlimits:** 10 s für den Verbindungsaufbau, 8 s für die Anmeldung; ein Wunsch wartet höchstens 20 s.
-7. **Sperre:** Nach 5 falschen Codes von einer Adresse nimmt der Host von dort 60 s nichts mehr an.
-8. **Treffpunkt und Lochstanzen** (`net_meet.gd`, `net_punch.gd`):
-   - Name des Treffpunkts und alle Schlüssel dafür kommen aus dem Geheimnis des Codes, gestreckt mit rund
-     33.000 Runden SHA-256 (etwas mehr als bei der Sitzung selbst).
-   - Die Nachrichten mit den Adressen sind mit AES-256 verschlüsselt und mit HMAC-SHA-256 signiert, getrennt
-     nach Richtung. Der Dienst und jeder Mitleser sehen nur Datenmüll; eine fremde oder veränderte Nachricht
-     wird verworfen.
-   - Jedes Paket beim Lochstanzen trägt eine Signatur aus dem Code und der Kennung des Versuchs. Ohne Code
-     antwortet das Spiel auf nichts, und es reicht nur Pakete von genau der Gegenstelle weiter, mit der das
-     Lochstanzen geklappt hat.
-   - Danach gilt alles Bisherige unverändert: DTLS, Sitzung aus dem Code, Formprüfung, Größen- und Ratenlimit.
-     Wer am Treffpunkt mitliest oder stört, kann einen Beitritt höchstens verhindern, nie mitspielen oder mitlesen.
-   - Die Sperre nach falschen Codes zählt je Adresse; über den gestanzten Weg kommt ohnehin nur an, wer den
-     Code schon hat.
-9. **Wiederverbinden:** Jeder Gast bekommt beim Beitritt eine geheime Kennung. Reißt die Verbindung ab,
-   bleibt sein Platz reserviert; nur mit Code **und** Kennung kommt er auf seinen Platz zurück. Ein Fremder
-   mit dem Code allein kann den Platz nicht übernehmen.
-10. **Auch der Gast prüft:** Passt eine Nachricht des Hosts nicht zur Partie, trennt der Gast.
+6. **Größenlimit:** Gast → Host höchstens 2 KB je Nachricht, Host → Gast höchstens 512 KB.
+7. **Ratenlimit:** je Gast 60 Nachrichten auf einmal, dauerhaft 30 je Sekunde; wer mehr schickt, wird getrennt.
+8. **Strenge Formprüfung** jeder Gast-Nachricht (`scripts/net/net_proto.gd`) und jeder Nachricht am Treffpunkt
+   (`NetMeet.form_ok`): nur bekannte Arten und Felder, jedes mit Typ und Bereich.
+9. **Zeitlimits:** 10 s für den Verbindungsaufbau, 8 s für die Anmeldung; ein Wunsch wartet höchstens 20 s.
+10. **Lochstanzen** (`net_punch.gd`): Jedes Paket trägt eine Signatur mit dem Schlüssel aus dem Austausch am
+    Treffpunkt. Ohne ihn antwortet das Spiel auf nichts und reicht nur Pakete der Gegenstelle weiter, mit der
+    das Lochstanzen geklappt hat.
+11. **Wiederverbinden:** Jeder Gast bekommt beim Beitritt eine geheime Kennung. Reißt die Verbindung ab, bleibt
+    sein Platz reserviert; nur mit Code **und** Kennung kommt er auf seinen Platz zurück.
+12. **Auch der Gast prüft:** Passt eine Nachricht des Hosts nicht zur Partie (oder lässt sie sich nicht öffnen,
+    weil am anderen Ende jemand ohne den Code sitzt), trennt der Gast.
+
+**Was bleibt (ehrliche Einschätzung):**
+
+- Wer den Code kennt, weil er ihn gesehen hat (Bildschirm im Stream, weitergeleitete Nachricht), kann eine
+  Anfrage stellen. Er kommt nur hinein, wenn der Gastgeber auf „Annehmen“ drückt. Darum steht in der Tafel
+  „Nimm nur an, wen du kennst.“ Der Name in der Anfrage ist frei gewählt und beweist nichts.
+- Wer den Code kennt **und** die Leitung zwischen beiden umleiten kann, könnte sich dazwischenschalten. Das ist
+  derselbe Fall wie bei jedem Passwort, das man weitergibt.
+- Wer den Vermittlungsdienst betreibt oder im selben WLAN mithört, sieht, **dass** gerade jemand an einem der
+  24.389 Treffpunkte ein Spiel sucht, und kennt damit die ersten drei Zeichen. Adressen, Namen und Spiel sieht
+  er nicht. Die Internetadresse der Spieler sieht der Dienst wie jede Webseite.
+- Die Kurvenrechnung ist selbst geschrieben (Godot hat keine); geprüft gegen den Testvektor aus RFC 7748 und
+  mit Tests (gleicher Code → gleicher Schlüssel, ein Zeichen anders → anderer Schlüssel), aber nicht von
+  Fachleuten begutachtet.
+- Zum Vergleich der alte Code aus 16 Zeichen: Er war ohne Bestätigung durch den Gastgeber, aber mit 64 Bit
+  Geheimnis praktisch nicht zu raten. Der neue ist kürzer, beim Raten am Gesprächspartner gebremst und hat den
+  Gastgeber als letzte Tür. Gegen Mithörer ist er mindestens so gut wie vorher: Ein Mitschnitt verrät den Code
+  nicht, und wer den Code später erfährt, kann alte Mitschnitte trotzdem nicht lesen (früher hätte er es gekonnt).
+- Ein Störer, der den Host erreicht, kann mit vielen Fehlversuchen das Beitreten jeweils eine Minute lang
+  blockieren. Hinein kommt er dadurch nicht.
 
 Im Vergleich zu Steam Remote Play Together: Dort wird das Bild des Hosts gestreamt, jeder Mitspieler sieht
 denselben Bildschirm (also auch fremde Karten bei „Rohstoffe verdeckt“) und steuert den Rechner des Hosts
@@ -306,12 +352,13 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 
 | Datei | Aufgabe |
 | --- | --- |
-| `scripts/net/net_code.gd` | Einladungscode (kurz und lang) bauen und lesen |
-| `scripts/net/net_meet.gd` | Treffpunkt: Schlüssel aus dem Code, verschlüsselte Nachrichten mit den Adressen |
+| `scripts/net/net_code.gd` | Einladungscode (6 Zeichen; langer Ersatzcode) bauen, lesen, in Text finden |
+| `scripts/net/net_pake.gd` | Schlüsselaustausch mit dem Code als Passwort (CPace, X25519 in GDScript) |
+| `scripts/net/net_meet.gd` | Treffpunkt: Name aus den ersten drei Zeichen, Nachrichten mit Austausch und verschlüsselten Adressen |
 | `scripts/net/net_board.gd` | Anschluss an den Vermittlungsdienst (zuhören, ablegen) |
 | `scripts/net/net_punch.gd` | ein Verbindungsversuch: Adressen sammeln (STUN), Lochstanzen, Pakete durchreichen |
 | `scripts/net/net_wire.gd` | UDP-Anschluss dafür (IPv4 und IPv6, ohne festen Port) |
-| `scripts/net/net_crypto.gd` | Schlüssel aus dem Code, Verschlüsseln und Signieren |
+| `scripts/net/net_crypto.gd` | Verschlüsseln und Signieren mit dem Schlüssel aus dem Austausch |
 | `scripts/net/net_proto.gd` | Nachrichtenformat, Grenzen, Formprüfung |
 | `scripts/net/net_transport.gd` | festes DTLS-Schlüsselpaar (siehe oben) |
 | `scripts/net/net_link.gd` | Verbindung, Anmeldung, Limits, Sperre |
@@ -336,7 +383,7 @@ Anbieters, IPv6, ohne STUN, falscher Schlüssel, späte Antwort; dazu Code und N
 `godot --headless --audio-driver Dummy --path . -s res://tests/meet_test.gd` (Host und Gast finden sich mit dem
 kurzen Code über einen nachgebauten Vermittlungsdienst und STUN-Server auf 127.0.0.1, `tests/fake_services.gd`,
 und sprechen über den gestanzten Weg: Was der Dienst zu sehen bekommt, Ausfall eines Dienstes, Rundruf ohne
-Internet, langer Code, falscher Code, Wiederverbinden)
+Internet, langer Code, falscher Code – auch am selben Treffpunkt –, Wiederverbinden)
 
 `godot --headless --audio-driver Dummy --path . -s res://tests/meet_live.gd` (nur von Hand und sparsam: derselbe
 Ablauf mit den echten öffentlichen Diensten, beide Seiten an diesem Rechner)
@@ -350,10 +397,17 @@ Mit Fenster und `-- --shots=ORDNER` speichert der Test Bilder beider Seiten.)
 
 Host und Gast laufen über echte, verschlüsselte Verbindungen auf 127.0.0.1:
 
-- Code, Verschlüsselung (Wiederholung, Veränderung, falscher Code), Nachrichtenformat
+- Code (6 Zeichen, keine verwechselbaren Zeichen, langer Ersatzcode, Code in einer Nachricht finden),
+  Schlüsselaustausch (Testvektor RFC 7748, gleicher/anderer Code), Verschlüsselung (Wiederholung, Veränderung,
+  falscher Schlüssel), Nachrichtenformat
+- Bestätigung durch den Gastgeber: abgelehnt, angenommen, zurück mit Kennung ohne Nachfrage, keine Anfrage
+  während der Partie (`net_test.gd`, `test_ask`); in der echten Lobby mit A, B und der Maus (`online_test.tscn`)
 - Sicht: keine fremden Karten, kein Zufall
 - Regelprüfung: nicht am Zug, zu wenig Rohstoffe, fremdes Angebot annehmen, falsch abwerfen …
 - falscher Code, Sperre nach vielen Versuchen, kein Host erreichbar
 - verformte Nachrichten, Nachrichtenflut, zu große Pakete: getrennt, Zustand unverändert
 - **ganze Partie** über das Netz: drei Computer am Host, der Gast spielt über das Netz mit
 - **Abbruch und Wiederverbinden** mitten in der Partie, Fremder ohne Kennung wird abgewiesen
+- in `online_game_test.tscn` und `archipel_online_test.tscn` vor dem echten Gast: ein falscher Code am selben
+  Treffpunkt (niemand wird gefragt, Meldung beim Fremden) und ein Fremder mit dem richtigen Code, den der
+  Gastgeber mit B ablehnt; der echte Gast wird mit A angenommen

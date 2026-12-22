@@ -89,6 +89,8 @@ func _pair(code_of: Callable, ms := 8000) -> Array:
 	eq(h.start_host(), OK, "Host öffnet die Lobby")
 	var joined := [0]
 	h.host.guest_joined.connect(func(_gid): joined[0] += 1)
+	# Der Gastgeber nimmt jede Anfrage an (abgelehnt wird in tests/net_test.gd und online_game_test.gd).
+	h.join_asked.connect(func(k, _n): h.answer_join(k, true))
 	var g := session()
 	var why := [""]
 	g.guest_closed.connect(func(w): why[0] = w)
@@ -107,7 +109,7 @@ func test_board() -> void:
 	var r: Array = await _pair(func(h): return h.code())
 	var h: OnlineSession = r[0]
 	var g: OnlineSession = r[1]
-	eq(NetCode.normalize(h.code()).length(), 16, "der Host zeigt einen kurzen Code")
+	eq(NetCode.normalize(h.code()).length(), 6, "der Host zeigt einen Code aus 6 Zeichen")
 	eq(h.best_code(), h.code(), "und nur diesen")
 	if not check(_up(r), "Gast ist über den Treffpunkt beim Host angekommen (%s)" % r[2]):
 		return
@@ -116,7 +118,7 @@ func test_board() -> void:
 	eq(g._g_state, "linked", "der Gast spricht über den gestanzten Weg")
 	check(g._boards.is_empty(), "der Gast hat den Treffpunkt wieder verlassen")
 	# Was der Dienst zu sehen bekam: einen zufälligen Namen und Unlesbares.
-	var topic: String = NetMeet.keys(NetMeet.stretch(h.secret)).topic
+	var topic: String = NetMeet.keys(NetMeet.room_master(h.code_text)).topic
 	check(board.topics.size() >= 3 and board.topics.all(func(t): return t == topic), "ein Treffpunkt, dessen Name aus dem Code folgt")
 	check(not topic.contains(NetCode.normalize(h.code()).to_lower()) and not topic.to_upper().contains(NetCode.normalize(h.code())), "der Name verrät den Code nicht")
 	check(board.bodies.size() >= 2, "Gast und Host haben je eine Nachricht abgelegt")
@@ -165,11 +167,29 @@ func test_long_code() -> void:
 ## Gültig aussehender Code, aber kein Spiel darunter: sauberes Ende mit Meldung.
 func test_wrong_code() -> void:
 	_setup(true, true, ["http://127.0.0.1:%d" % BOARD_PORT])
-	var r: Array = await _pair(func(_h): return NetCode.encode_short(NetCode.new_secret()), 20000)
+	var r: Array = await _pair(func(h): return _other_room(h.code_text), 20000)
 	check(not _up(r), "falscher Code: keine Verbindung")
 	eq(r[2], OnlineSession.WHY_NOBODY, "Meldung: Code stimmt nicht oder Spiel nicht mehr offen")
 	eq(r[0].host.guests.size(), 0, "beim Host kommt niemand an")
 	eq(r[0]._pairs.size(), 0, "und er beginnt keinen Verbindungsversuch")
+	for s in _sessions:
+		s.close()
+	# Derselbe Treffpunkt (erste drei Zeichen gleich), Rest falsch: Der Host antwortet, aber der Gast kann die
+	# Antwort nicht öffnen – keine Adresse, kein Weg, dieselbe Meldung.
+	var r2: Array = await _pair(func(h): return h.code_text.left(3) + _other_room(h.code_text.substr(3) + "AAA").left(3), 20000)
+	check(not _up(r2), "falscher Code am selben Treffpunkt: keine Verbindung")
+	eq(r2[2], OnlineSession.WHY_NOBODY, "Meldung wie bei einem fremden Code")
+	eq(r2[0].host.guests.size(), 0, "beim Host kommt niemand an")
+	check(r2[0]._pairs.values().all(func(p): return not p.got_c), "der Host bekommt keine Adressen des Gastes")
+
+
+## Ein Code, der sich in den ersten drei Zeichen sicher unterscheidet.
+func _other_room(code: String) -> String:
+	var out := ""
+	for i in 3:
+		var k := NetCode.ALPHABET.find(code[i])
+		out += NetCode.ALPHABET[(k + 1) % NetCode.ALPHABET.length()]
+	return out + code.substr(3)
 
 
 ## Der Treffpunkt ist nicht erreichbar: Der Host merkt es, im eigenen Netz geht es weiter.
@@ -179,6 +199,7 @@ func test_board_down() -> void:
 	eq(h.start_host(), OK, "Host öffnet die Lobby")
 	check(not h.meet_online() and not h.meet_failed(), "zuerst: wird freigeschaltet")
 	check(await wait_for(func(): return h.meet_failed(), 15000), "dann: Treffpunkt nicht erreichbar")
+	h.join_asked.connect(func(k, _n): h.answer_join(k, true))
 	var g := session()
 	eq(g.join(h.code(), "Ben"), "", "Gast beginnt den Beitritt")
 	check(await wait_for(func(): return g.client.is_up()), "im eigenen Netz klappt es trotzdem")

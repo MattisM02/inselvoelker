@@ -15,6 +15,8 @@ const Lobby = preload("res://scripts/ui/lobby.gd")
 const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
+const NetHost = preload("res://scripts/net/net_host.gd")
+const NetCode = preload("res://scripts/net/net_code.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
@@ -212,6 +214,9 @@ func run_host() -> void:
 		return
 	s.host.link.rate_burst = 1000000.0
 	s.host.link.rate_per_sec = 1000000.0
+	if not await strangers(s):
+		return
+
 	var out := ProjectSettings.globalize_path("user://archipel_online_guest_%d.json" % OS.get_process_id())
 	var args: Array = ["--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
 		"res://tests/archipel_online_test.tscn", "--", "--guest=" + s.code(), "--out=" + out]
@@ -225,6 +230,11 @@ func run_host() -> void:
 	say("    Protokoll des Gastes: ", out, ".log")
 	if not check(pid > 0, "zweite Instanz (Gast) gestartet"):
 		return
+	# Der echte Gast: Der Gastgeber wird gefragt und nimmt an.
+	check(await wait_for(func(): return lobby() != null and lobby().asking() != "", 30000), "Anfrage des Gastes beim Gastgeber")
+	await frames(3)
+	await shot("host_lobby_anfrage")
+	press(&"accept")
 	var lb: Lobby = lobby()
 	check(await wait_for(func(): return lb._seats.size() == 2, 30000), "Gast sitzt in der Lobby des Hosts")
 	check(lb.mode_choice and not lb.archipel, "Host darf den Modus wählen; vorbelegt ist das klassische Spiel")
@@ -503,3 +513,43 @@ func drive_guest(c, seat: int) -> bool:
 		_drive(gs, g, me, seat, host_seat, offered, i)
 	say("  Gast hängt: Zug %d, Phase %d, Modus %s, Platz %d, Eingang %d, Handel %s" % [g.turn, g.phase, gs.mode, g.current, c.inbox.size(), str(g.desk)])
 	return false
+
+
+## Vor dem echten Gast: ein falscher Code (niemand wird gefragt) und ein Fremder mit dem richtigen Code, den der
+## Gastgeber ablehnt. Beide laufen als zweite Sitzung in diesem Prozess über den Rundruf im eigenen Netz.
+func strangers(s: OnlineSession) -> bool:
+	var lb = lobby()
+	var seats: int = lb._seats.size()
+	var wrong := OnlineSession.new()
+	add_child(wrong)
+	var w_why := [""]
+	wrong.guest_closed.connect(func(w): w_why[0] = w)
+	# Gleicher Treffpunkt (erste drei Zeichen), Rest falsch: Der Host antwortet, aber ohne den Code öffnet der
+	# Fremde die Antwort nicht.
+	var rest := ""
+	for ch in s.code_text.substr(3):
+		rest += NetCode.ALPHABET[(NetCode.ALPHABET.find(ch) + 1) % NetCode.ALPHABET.length()]
+	eq(wrong.join(s.code_text.left(3) + rest, "Rater"), "", "Fremder versucht einen falschen Code")
+	check(await wait_for(func(): return w_why[0] != "", 30000), "falscher Code: der Versuch endet")
+	eq(w_why[0], OnlineSession.WHY_NOBODY, "Meldung: Code stimmt nicht oder Spiel nicht mehr offen")
+	eq(lb.asking(), "", "beim falschen Code wird der Gastgeber nicht gefragt")
+	eq(lb._seats.size(), seats, "niemand Neues in der Lobby")
+	wrong.close()
+	wrong.queue_free()
+	var eve := OnlineSession.new()
+	add_child(eve)
+	var e_why := [""]
+	eve.guest_closed.connect(func(w): e_why[0] = w)
+	eve.join(s.code(), "Fremd")
+	if not check(await wait_for(func(): return lb.asking() == "Fremd", 30000), "Anfrage „Fremd möchte mitspielen“"):
+		return false
+	await frames(3)
+	await shot("host_lobby_fremd")
+	press(&"back")
+	check(await wait_for(func(): return e_why[0] != "", 15000), "abgelehnt: die Verbindung endet")
+	eq(e_why[0], NetHost.WHY_REFUSED, "der Fremde erfährt: der Gastgeber hat abgelehnt")
+	eq(lb._seats.size(), seats, "die Lobby bleibt, wie sie war")
+	eve.close()
+	eve.queue_free()
+	await frames(2)
+	return true

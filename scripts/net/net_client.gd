@@ -14,6 +14,8 @@ const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 
 ## In der Lobby angekommen (auch nach dem Wiederverbinden).
 signal joined
+## Verbunden; der Gastgeber muss den Beitritt noch bestätigen.
+signal wait_host
 ## Verbindung gescheitert oder beendet.
 signal closed(why: String)
 ## Lobby-Stand vom Host.
@@ -91,8 +93,8 @@ func prepare(name: String) -> void:
 
 
 ## Über einen gefundenen Weg verbinden (auch erneut nach einem Abbruch; die Kennung bleibt).
-func connect_route(ip: String, port: int, secret: PackedByteArray) -> String:
-	_code = {"ip": ip, "port": port, "secret": secret}
+func connect_route(ip: String, port: int, code: String) -> String:
+	_code = {"ip": ip, "port": port, "code": code}
 	return _connect()
 
 
@@ -107,7 +109,7 @@ func _connect() -> String:
 	_up = false
 	inbox.clear()
 	_open.clear()
-	if link.start_client(str(_code.ip), int(_code.port), _code.secret) != OK:
+	if link.start_client(str(_code.ip), int(_code.port), str(_code.code)) != OK:
 		return NetLink.WHY_UNREACHABLE
 	return ""
 
@@ -210,6 +212,8 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 			player_name = str(msg.get("name", player_name))
 			_up = true
 			joined.emit()
+		"wait":
+			wait_host.emit()
 		"lobby":
 			lobby.emit(msg)
 		"init":
