@@ -20,6 +20,8 @@ var edges: Array = []
 var harbors: Array = []
 ## Meerfelder, auf die keine Deko (Leuchtturm, Boote) kommt; im Archipel die Landzungen der Monumente.
 var no_deco: Array[int] = []
+## Fischerboote als Deko (im Archipel aus: dort kann an jeder Küste ein Steg entstehen).
+var deco_boats := true
 ## Startfeld des Sturms: eine zufällige Wüste (-1, wenn es keine gibt).
 var desert_hex := -1
 var desert_hexes: Array[int] = []

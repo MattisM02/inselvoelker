@@ -2754,6 +2754,18 @@ func test_board_fits_free_area() -> void:
 			check(not g.board.hexes[hx].land, "%s: Küstenplatz im Wasser" % preset)
 			for hb in g.board.harbors:
 				check(int(hb.sea_hex) != hx, "%s: Küstenplatz nicht auf einem Hafen" % preset)
+		for bp: Vector2 in cs.boat_pos:
+			for hb in g.board.harbors:
+				check(bp.distance_to(g.board.hexes[int(hb.sea_hex)].pos) >= 2.2, "%s: Fischerboot nicht neben einem Hafen" % preset)
+				for vi in hb.vertices:
+					check(bp.distance_to(g.board.vertices[int(vi)].pos) >= 2.2, "%s: Fischerboot weit weg vom Anleger" % preset)
+		if preset == "standard":
+			# Archipel: An jeder Küste kann ein Steg entstehen, also keine Deko-Fischerboote.
+			var ag = load("res://scripts/archipel/a_game.gd").new()
+			ag.setup(ag.load_config(), ["handelsliga", "bergvolk"], 5)
+			var avm = load("res://scripts/archipel/a_view_model.gd").new()
+			avm.setup(ag)
+			check(BoardView.coast_spots(avm.board).boats.is_empty(), "Archipel: keine Deko-Fischerboote")
 		var shape: Dictionary = bv.fit_shape()
 		eq(shape.signs.size(), g.board.harbors.size(), "%s: ein Schild je Hafen" % preset)
 		check(shape.points.size() < pts.size(), "%s: Fit rechnet nur mit dem Umriss" % preset)
