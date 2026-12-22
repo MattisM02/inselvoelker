@@ -1267,3 +1267,5 @@ Strg+C,Ctrl+C
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.
 Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choose a card · Up/Down: opponent · A: draw
 Gezogen: %s,Drawn: %s
+"Graue Tasten: Diese Zeichen kommen in Codes nie vor.","Grey keys: these characters never appear in codes."
+"Den Strich setzt das Spiel von selbst.","The game adds the dash by itself."
