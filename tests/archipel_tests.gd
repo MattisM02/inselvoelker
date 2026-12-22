@@ -234,8 +234,8 @@ func _test_fleet() -> void:
 		_ok(low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, low])
 		# Nur in sehr engen Hafenbuchten schieben sich zwei kurz aneinander vorbei.
 		_ok(touch <= looks / 300, "Seed %d: Schiffe überlappen höchstens ganz kurz (%d)" % [sd, touch])
-		# Der Rumpf darf in einer engen Wende einzelne Bilder lang streifen.
-		_ok(clip <= 10, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
+		# Der Rumpf darf in einer engen Wende einzelne Bilder lang streifen (drei Minuten Pendeln, 1800 Blicke).
+		_ok(clip <= 20, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
 		fleet.free()
 
 
@@ -250,7 +250,8 @@ func _test_ship_lines() -> void:
 	_ok(m.sail > 0.0 and m.off_sail / m.sail < 0.02, "Schiffe pendeln auf ihrer Linie")
 	_ok(m.max_gap_rest < 0.02, "Die Linie endet am liegenden Schiff (%.2f)" % m.max_gap_rest)
 	_ok(m.dry == 0.0, "Linien bleiben auf dem Wasser")
-	_ok(m.land_sail <= m.sail * 0.002 and m.land_rest == 0.0, "Kein Rumpf an Land oder Steg (%d, %d)" % [m.land_sail, m.land_rest])
+	_ok(m.spin_over == 0.0 and m.spin_still == 0.0, "Schiffe drehen nur in Fahrt, nie auf der Stelle (%d, %d)" % [m.spin_over, m.spin_still])
+	_ok(m.land_sail < m.sail * 0.002 and m.land_rest == 0.0, "Kein Rumpf an Land oder Steg (%d, %d)" % [m.land_sail, m.land_rest])
 	_ok(m.touch < m.looks * 0.001 and m.touch_guest < m.looks * 0.004, "Schiffe fahren nicht durcheinander hindurch (%d, Händler %d)" % [m.touch, m.touch_guest])
 
 

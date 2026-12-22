@@ -45,6 +45,9 @@ func _map(sd: int, players: int, path: String) -> Dictionary:
 	for hi in g.board.hexes.size():
 		g.visible[hi] = true
 	var lines: Array = fleet.drawn.map(func(w): return w.pts)
+	var loops: Array = []
+	for w in fleet.drawn:
+		loops.append_array(w.get("extra", []))
 	var m := {"lines": float(lines.size()), "len": 0.0, "bend": 0.0, "max_bend": 0.0, "flips": 0.0, "near": 0.0, "pts": 0.0, "min_land": INF}
 	var lo := Vector2(INF, INF)
 	var hi := -lo
@@ -106,6 +109,31 @@ func _map(sd: int, players: int, path: String) -> Dictionary:
 					var y := int(p.y) + dy
 					if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
 						img.set_pixel(x, y, col)
+	for pts: PackedVector2Array in loops:
+		for q in pts:
+			var p := (q - lo) * PX
+			if p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height():
+				img.set_pixel(int(p.x), int(p.y), Color(0.3, 0.3, 0.8))
+	# Stege (Ecke bis Querkopf) und Liegeplätze (Rumpf 0,9 lang in Bugrichtung).
+	for vi in g.board.vertices.size():
+		if g.harbor[vi] and g.village[vi] >= 0:
+			var a2: Vector2 = g.board.vertices[vi].pos
+			var b2: Vector2 = a2 + fleet.lanes.sea_dir(vi) * 0.92
+			for k in 20:
+				var p := (a2.lerp(b2, k / 19.0) - lo) * PX
+				img.set_pixel(int(p.x), int(p.y), Color(0.25, 0.15, 0.05))
+	for s in fleet.ships:
+		if s.ways.is_empty():
+			continue
+		for t in s.ways:
+			var at: Vector2 = t.pts[-1]
+			var h: Vector2 = t.dir(t.length)
+			for k in 30:
+				var p := (at + h * (k / 29.0 - 0.5) * 0.9 - lo) * PX
+				for d in range(-3, 4):
+					var q := p + Vector2(-h.y, h.x) * d
+					if q.x >= 0 and q.y >= 0 and q.x < img.get_width() and q.y < img.get_height():
+						img.set_pixel(int(q.x), int(q.y), Color(0.95, 0.95, 0.9))
 	img.save_png(path)
 	ex.free()
 	return m
