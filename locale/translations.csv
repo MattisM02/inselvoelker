@@ -1151,6 +1151,10 @@ Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft,Provisions: +%d resou
 Ausbauen kostet 1 Ziegel weniger,Upgrades cost 1 brick less
 "Mehr Erträge je Feld, Sturm schadet nicht","More yields per tile, storms do no harm"
 "Hafen zum Start, Schiffe laden mehr, fahren weiter","Harbor at start, ships carry more, go farther"
+Posten,Post
+Posten: ,Posts: 
+Fleiß,Diligence
+Sturm: ,Storm: 
 2 gleiche Rohstoffe 1:1 mit der Bank tauschen,Trade 2 matching resources 1:1 with the bank
 "2 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt",2 Ore from the bank if one of your buildings is next to mountains
 2 Straßen kostenlos bauen,Build 2 roads for free
@@ -1165,6 +1169,25 @@ verbessert,improves
 Stufe %d,Level %d
 %s wirft Karten ab …,%s {is|are} discarding …
 %s versetzt den Sturm,%s {moves|move} the storm
+R-Stick,R-Stick
+Volk,People
+Straße kostet,Road costs
+Siedlung kostet,Settlement costs
+Stadt kostet,City costs
+Karte kostet,Card costs
+Bankhandel,Bank trade
+Abwurfgrenze bei der 7,Discard limit on a 7
+Kostet,Costs
+Sturmfeld liefert je Gebäude,Storm tile still yields per building
+Hafen gilt schon mit Straße,Harbor counts with just a road
+Siedlung abseits der Küste,Settlement away from the coast
+Handelsposten bringt,Trading post yields
+Ausbauen kostet,Upgrading costs
+Sturm schadet nicht,Storm does no harm
+Betriebe je Feld,Producers per tile
+Hafen zum Start,Harbor at start
+Felder weit fahren,Tiles of sailing range
+Rohstoffe Laderaum,Resources of cargo
 Platz wechseln,Switch seat
 "Spieler 1: %s %s Modus, %s Tempo","Player 1: %s %s mode, %s speed"
 "Spieler 1: %s %s Brett, %s Tempo","Player 1: %s %s board, %s speed"
@@ -1173,6 +1196,10 @@ Hinzufügen,Add
 wählt gerade,choosing now
 Mehr %s hat die Bank nicht.,The bank has no more %s.
 Der Händler tauscht nur noch %d-mal.,The merchant only trades %d more times.
+neue Karten erst ab dem nächsten Zug,new cards only from next turn
+Links/Rechts: blättern · A: ausspielen · B: zurück,Left/Right: browse · A: play · B: back
+Links/Rechts: blättern · B: zurück,Left/Right: browse · B: back
+A: ausspielen · B: zurück,A: play · B: back
 "Du verlässt die Partie, der Computer spielt deinen Platz weiter.","You leave the game, the computer takes over your seat."
 Die Partie endet.,The game ends.
 %s gibt auf – der Computer spielt weiter.,%s {resigns|resign} – the computer plays on.
@@ -1181,3 +1208,7 @@ Aufgeben,Resign
 Wer gibt auf?,Who resigns?
 %s gibt auf?\n%s,%s {resigns|resign}?\n%s
 "Ja, aufgeben","Yes, resign"
+%s: Zieh eine Karte von %s.,%s: Draw a card from %s.
+Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
+Links/Rechts: Karte wählen · A: ziehen,Left/Right: choose a card · A: draw
+Sieg!,Victory!

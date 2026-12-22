@@ -46,12 +46,8 @@ func _fill(view, game) -> void:
 	if storm != null:
 		storm.position = view.world_pos("hex", h0) + below
 		add_child(storm)
-	# Konfetti der Siegfeier (CPUParticles3D mit Vertex-Farbe).
-	var confetti := CPUParticles3D.new()
-	confetti.mesh = load("res://scripts/view/victory_fx.gd").burst_mesh()
-	confetti.amount = 2
-	confetti.position = view.world_pos("hex", h0) + below
-	add_child(confetti)
+	# Feuerwerk und Laternen des Siegmoments (eigene Shader).
+	load("res://scripts/view/victory_stage.gd").warm(self, view.world_pos("hex", h0) + below)
 	# Platzwahl: Markierungen (Glas) und die hervorgehobene Auswahl je Art.
 	for kind in ["vertex", "edge", "hex"]:
 		var id: int = h0 if kind == "hex" else (v0 if kind == "vertex" else e0)

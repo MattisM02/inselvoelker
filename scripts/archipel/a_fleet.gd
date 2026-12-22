@@ -9,6 +9,7 @@ extends Node3D
 
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Models = preload("res://scripts/archipel/a_models.gd")
+const ShipModels = preload("res://scripts/archipel/a_ship_models.gd")
 const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
 const Track = preload("res://scripts/archipel/a_track.gd")
 const AMonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
@@ -28,8 +29,8 @@ const JERK := 0.7
 const SPIN := 0.9
 const SPIN_UP := 2.2
 const CREEP := 0.05
-## Rumpf: halbe Länge der Mittellinie (0,26 breit); GAP = Abstand der Mittellinien, den ein Schiff zu anderen hält.
-const HALF := 0.28
+## Rumpf (a_ship_models.gd): halbe Länge der Mittellinie (0,35 breit); GAP = Abstand der Mittellinien, den ein Schiff zu anderen hält.
+const HALF := 0.31
 const GAP := 0.34
 ## Näher dürfen sich zwei in Fahrt nicht kommen.
 const TOUCH := 0.27
@@ -353,7 +354,7 @@ func _hire(pool: Array[Ship], p: int) -> Ship:
 			pool.erase(s)
 			return s
 	var s := Ship.new()
-	s.node = Models.ship(_colors[p])
+	s.node = ShipModels.ship(_colors[p])
 	s.player = p
 	s.pos = Vector2.INF
 	_num += 1

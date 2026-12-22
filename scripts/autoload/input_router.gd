@@ -3,7 +3,7 @@ extends Node
 ## geräte-bezogene Befehle. Godots eingebauter GUI-Fokus ist zwischen allen
 ## Geräten geteilt, deshalb wird die gesamte UI über diese Signale gesteuert.
 ##
-## Befehle: up, down, left, right, accept, back, x, y, lb, rb, lt, rt, start
+## Befehle: up, down, left, right, accept, back, x, y, lb, rb, lt, rt, start, info, volk
 ## lt/rt = Trigger (Tastatur H/N): Schnelltasten „Handeln“ und „Zug beenden“.
 ## Ein einzelner quer gehaltener Joy-Con reicht: Stick/Steuerkreuz,
 ## A/B/X/Y, SL/SR (lb/rb) und +/- (start).
@@ -51,6 +51,8 @@ const JOY_BUTTONS := {
 	JOY_BUTTON_START: &"start",
 	# Ein linker Joy-Con hat nur "-": ebenfalls als Start werten.
 	JOY_BUTTON_BACK: &"start",
+	# Volkskarte (Vor- und Nachteile des eigenen Volks); Tastatur K.
+	JOY_BUTTON_RIGHT_STICK: &"volk",
 }
 
 const JOY_DPAD := {
@@ -78,6 +80,8 @@ const KEYS := {
 	KEY_N: &"rt",
 	# Völker-Infos in der Lobby (am Controller: Y).
 	KEY_I: &"info", KEY_F1: &"info",
+	# Volkskarte: Vor- und Nachteile des eigenen Volks (am Controller: rechter Stickdruck).
+	KEY_K: &"volk",
 }
 
 ## Tastenbelegung (Optionen „Tastenbelegung“): je Befehl eine Haupttaste, die der Spieler ändern kann.

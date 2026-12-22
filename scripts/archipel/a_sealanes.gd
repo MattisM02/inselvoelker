@@ -32,12 +32,12 @@ const JOIN := 0.42
 const LEAD := 14
 ## So stark darf eine gebündelte Linie auf 0,4 knicken (rad).
 const JOIN_BEND := 0.35
-## Abstand zweier Liegeplätze (das Schiff, 0,82 lang, wendet dort auf der Stelle) und so viel hält eine Linie von einem
+## Abstand zweier Liegeplätze (das Schiff, 0,9 lang, wendet dort auf der Stelle) und so viel hält eine Linie von einem
 ## fremden ab.
-const APART := 0.85
-const PASS := 0.56
+const APART := 1.0
+const PASS := 0.66
 ## Halbe Länge eines Schiffs mit etwas Luft.
-const TIP := 0.3
+const TIP := 0.37
 ## Zusätzlicher Abstand der Mittellinie zu Stegen.
 const LANE_W := 0.18
 ## Schiffe: Reisetempo (Feld-Einheiten/s), Drehung (rad/s), Bremsen.

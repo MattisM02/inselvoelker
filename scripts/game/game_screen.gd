@@ -37,6 +37,8 @@ const TradeCounter = preload("res://scripts/ai/trade_counter.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
+const DevCardsView = preload("res://scripts/ui/dev_cards_view.gd")
+const StealFan = preload("res://scripts/ui/steal_fan.gd")
 const Recap = preload("res://scripts/game/recap.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -44,6 +46,8 @@ const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const IntroBoard = preload("res://scripts/ui/intro_board.gd")
+const VolkCard = preload("res://scripts/ui/volk_card.gd")
+const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const NO_DEVICE := -2
 ## Gerätenummer eines Computerplatzes (kein echtes Gerät hat sie).
 const BOT_DEVICE := -10
@@ -83,6 +87,8 @@ const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
 var game
 var seats: Array = []  # [{device, people}]
+## Volkskarte (Taste K / rechter Stickdruck, Maus über dem eigenen Porträt).
+var volk := VolkCardHost.new()
 var options := {}
 var _yield_result := {}
 var _start_result := {}
@@ -189,7 +195,7 @@ var _victory = null
 var _victory_from := 0
 ## Siegpause: Ende (Ticks ms); vorher zeigt das Spielende nur das Brett mit den Gebäuden des Siegers.
 var _finale_until := 0
-## Siegfeier (victory_fx.gd): Kamerafahrt, Porträt, Konfetti; bleibt hinter der Siegtafel bestehen.
+## Siegmoment (victory_fx.gd): Kamerafahrt, Abendlicht, Feuerwerk oder Laternen; bleibt hinter der Siegtafel bestehen.
 var _party = null
 ## Gerät, das den Verlauf geöffnet hat (bedient ihn allein).
 var _history_device := NO_DEVICE
@@ -280,6 +286,12 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 func _begin() -> void:
 	# Rückgängig (B / Rechtsklick / Knopf „Zurück“) für Bauen und Bankhandel im eigenen Zug.
 	game.undo_enabled = true
+	# Klau-Minispiel (K-05): Menschen ziehen selbst eine Karte aus dem Fächer, Computer sofort.
+	# Online-Gäste ziehen auch selbst (ihr Platz ist hier „net“, kein Computer).
+	game.steal_pick = []
+	for i in seats.size():
+		if not _computer_seat(i) and not bool(seats[i].get("ai", false)):
+			game.steal_pick.append(i)
 	stats = {"rolls": [], "gained": [], "vp": []}
 	for k in 13:
 		stats.rolls.append(0)
@@ -337,6 +349,7 @@ func _begin() -> void:
 	InputRouter.released.connect(_on_released)
 	InputRouter.device_connection.connect(_on_device_connection)
 	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.any_button.connect(_on_any_button_volk)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
@@ -390,6 +403,7 @@ func _exit_tree() -> void:
 		InputRouter.released.disconnect(_on_released)
 		InputRouter.device_connection.disconnect(_on_device_connection)
 		InputRouter.pointer_moved.disconnect(_on_pointer)
+		InputRouter.any_button.disconnect(_on_any_button_volk)
 		InputRouter.wheel.disconnect(_on_wheel)
 		InputRouter.pointer_drag.disconnect(_on_drag)
 		InputRouter.camera_home.disconnect(_on_camera_home)
@@ -402,7 +416,9 @@ func _exit_tree() -> void:
 func _apply_names() -> void:
 	for i in mini(seats.size(), game.players.size()):
 		if is_cpu(i):
-			game.players[i].player_name = PlayerState.BOT_NAME
+			# Aufgegebener Platz: Name des Menschen bleibt („Anna (Computer)“ in „… ist am Zug“).
+			var kept := PlayerNames.clean(str(seats[i].get("name", ""))) if bool(seats[i].get("resigned", false)) else ""
+			game.players[i].player_name = kept if kept != "" else PlayerState.BOT_NAME
 		elif seats[i].has("name"):
 			var n := PlayerNames.clean(str(seats[i].name))
 			game.players[i].player_name = n if n != "" else PlayerNames.default_name(i)
@@ -460,7 +476,11 @@ func save_now() -> String:
 	for i in seats.size():
 		# Ein Platz, den der Computer nur vertritt (Gast getrennt), bleibt im Spielstand ein Mensch.
 		var cpu := is_cpu(i) and not bool(seats[i].get("away", false))
-		plain.append({"people": str(seats[i].people), "bot": cpu, "name": "" if cpu else game.players[i].player_name})
+		# Aufgegeben: Der Computer spielt, der Name des Menschen bleibt (K-06).
+		var resigned := cpu and bool(seats[i].get("resigned", false))
+		plain.append({"people": str(seats[i].people), "bot": cpu, "name": "" if cpu and not resigned else game.players[i].player_name})
+		if resigned:
+			plain[-1]["resigned"] = true
 		if cpu:
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
 	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted,
@@ -1060,11 +1080,15 @@ func _advance() -> void:
 			_pick_board("hex", game.valid_storm_hexes(), what, func(h): _do(game.move_storm(h)))
 			hud.cue(what, p)
 		P.STEAL:
+			# Ein Gegner: gleich der Fächer; mehrere: erst wählen, von wem (B führt aus dem Fächer zurück).
+			if game.steal_candidates.size() == 1:
+				_steal_fan(p, int(game.steal_candidates[0]), false)
+				return
 			var items: Array = []
 			for v in game.steal_candidates:
 				items.append(_player_item(v))
 			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
-			m.confirmed.connect(func(v): _do(game.steal(v)))
+			m.confirmed.connect(func(v): _steal_fan(p, int(v), true))
 			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
 			hud.cue(hud._prompt.text, p)
 		P.ROAD_BUILDING:
@@ -1905,6 +1929,23 @@ func _on_blocked(id, reason: String) -> void:
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
+## Klau-Minispiel (K-05): Die Karten von victim liegen verdeckt aufgefächert, p zieht selbst eine.
+## Gezogen wird erst nach der kurzen Animation; welche Karte, entscheidet game.steal (Zufall wie bisher).
+func _steal_fan(p: int, victim: int, back: bool) -> void:
+	mode = "widget"
+	var o = game.players[victim]
+	var f = StealFan.new()
+	f.kind = _kind_for(p)
+	f.back_allowed = back
+	f.setup(o.people_id, o.color(), o.display_name(), o.card_count())
+	f.picked.connect(func(_i): _do(game.steal(victim)))
+	f.cancelled.connect(_advance)
+	_set_widget(f)
+	hud.set_hint("")
+	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), o.display_name()])
+	hud.cue(hud._prompt.text, p)
+
+
 func _player_item(v: int) -> Dictionary:
 	var o = game.players[v]
 	return {"id": v, "text": o.display_name(), "people": o.people_id, "color": o.color(), "cards": o.card_count()}
@@ -2069,14 +2110,19 @@ func _note_answer(kind: String, d: Dictionary) -> void:
 	_trade.state["answers"] = answers
 
 
+## Kartenansicht (K-09): eigene Entwicklungskarten groß durchblättern, A spielt die gezeigte aus (wenn erlaubt).
 func _play_dev_flow(p: int) -> void:
-	var items: Array = []
-	for t in game.playable_dev_types(p):
-		items.append({"id": t, "text": Res.DEV_NAMES[t], "hint": Res.DEV_TEXTS[t], "icon": SymbolIcon.DEV[t], "dev": t})
-	var m = _menu("Welche Karte?", items)
-	_mark_private(m, true)
+	mode = "widget"
+	var pl = game.players[p]
+	var v = DevCardsView.new()
+	v.kind = _kind_for(p)
+	v.setup(pl.dev_cards, game.turn_number, game.playable_dev_types(p), "diesen Zug schon eine Karte ausgespielt" if pl.dev_played_this_turn else "")
+	v.cancelled.connect(_advance)
+	v.confirmed.connect(_on_dev_chosen)
+	_set_widget(v)
+	hud.set_hint("")
+	_mark_private(v, true)
 	hud.set_prompt("Entwicklungskarte ausspielen.")
-	m.confirmed.connect(_on_dev_chosen)
 
 
 func _on_dev_chosen(t: String) -> void:
@@ -2217,15 +2263,14 @@ func _show_game_over() -> void:
 	get_tree().create_timer(seconds).timeout.connect(_show_victory_board)
 
 
-## Siegfeier statt der Spieloberfläche: Kamera zu den Gebäuden des Siegers, Porträt mit Kranz, Konfetti.
+## Siegmoment statt der Spieloberfläche (victory_fx.gd): Feuerwerk, wenn ein Mensch gewinnt, sonst Laternenfest.
 func _start_party() -> void:
 	_end_party()
-	var humans := range(seats.size()).filter(func(i): return not is_bot(i))
 	_party = VictoryFx.new()
 	_canvas.add_child(_party)
 	_canvas.move_child(_party, 0)  # unter dem HUD, damit die Siegtafel davor liegt
 	_party.start(view, game, game.winner, {
-		"lost": not humans.is_empty() and not game.winner in humans,
+		"bot": is_bot(game.winner),
 		"reduced": bool(settings.get("reduce_motion", false)),
 		"kind": _kind_for(),
 		"theme": hud.theme,
@@ -2325,6 +2370,63 @@ func _device_in_use(device: int) -> bool:
 	return false
 
 
+# --- Volkskarte -----------------------------------------------------------------------
+
+## Spieler, dessen Volk die Karte für dieses Gerät zeigt: wer gerade dran ist, wenn das Gerät ihm gehört, sonst
+## der erste eigene Platz (mehrere Menschen an einem Gerät: jeder sieht in seinem Zug sein Volk). -1 = keiner.
+func volk_player(device: int) -> int:
+	if game == null:
+		return -1
+	for p in [mode_player, game.active]:
+		if _device_owns(int(p), device):
+			return int(p)
+	for i in seats.size():
+		if _device_owns(i, device):
+			return i
+	return -1
+
+
+## Inhalt der Karte für Spieler p: Werte des Spielers (mit Anpassungen für Brett und Spielerzahl), Ladestand.
+func volk_content(p: int) -> Dictionary:
+	var pl = game.players[p]
+	var c := VolkCard.classic(pl.people, game.cfg, str(pl.people_id), int(pl.ability_charge), pl.ability_level())
+	# Fähigkeit auf der gekauften Stufe (K-07): Wirkung und Abklingzeit wie im Spiel.
+	var ab: Dictionary = pl.ability()
+	c.tile.text = str(ab.get("text", c.tile.text))
+	c.tile.cooldown = int(ab.get("cooldown", c.tile.cooldown))
+	return c
+
+
+func toggle_volk(device: int, mouse := false) -> void:
+	if volk.is_open() and volk.device == device:
+		volk.close()
+		return
+	var p := volk_player(device)
+	if p < 0 or mode in ["lost", "flight"]:
+		return
+	volk.open(self, volk_content(p), device, p, InputRouter.device_kind(device), mouse)
+
+
+## Einzelner Joy-Con: sein Stickdruck öffnet und schließt die Volkskarte (er hat keinen zweiten Stick).
+func _on_any_button_volk(device: int) -> void:
+	if device != InputRouter.KEYBOARD and InputRouter.last_button == JOY_BUTTON_LEFT_STICK \
+			and ControllerType.is_sideways(InputRouter.device_kind(device)) and not is_paused() and game != null:
+		toggle_volk(device)
+
+
+## Maus über der eigenen Spielertafel zeigt die Karte, solange der Zeiger dort bleibt.
+func _volk_hover(pos: Vector2) -> void:
+	if hud == null or game == null:
+		return
+	var kb := InputRouter.KEYBOARD
+	var p := volk_player(kb)
+	var over: bool = p >= 0 and hud.player_rect(p).has_point(pos)
+	if over and not volk.is_open():
+		toggle_volk(kb, true)
+	elif not over and volk.is_open() and volk.by_mouse:
+		volk.close()
+
+
 # --- Pause ----------------------------------------------------------------------------
 
 func is_paused() -> bool:
@@ -2336,6 +2438,7 @@ func open_pause(device: int) -> void:
 	if is_paused():
 		return
 	ControllerType.on_board = false
+	volk.close()
 	_pause_device = device
 	Audio.play("pause", -8.0)
 	_pause_layer = CanvasLayer.new()
@@ -2506,6 +2609,12 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"history":
 		toggle_history(device)
+		return
+	# Volkskarte: offen ruhen die übrigen Tasten ihres Geräts; V öffnet sie für den eigenen Spieler.
+	if volk.handle(device, cmd):
+		return
+	if cmd == &"volk":
+		toggle_volk(device)
 		return
 	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, zählt nur die Pause-Taste.
 	if net_client != null and net_client.waiting() and cmd != &"start" and not InputRouter.is_escape(device, cmd):
@@ -2705,6 +2814,7 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud != null and (hud.is_history_open() or hud.log_rect().has_point(pos)):
 		InputRouter.claim_pointer(&"history")
 		return
+	_volk_hover(pos)
 	if hud != null:
 		var key: StringName = hud.hint_hover(pos)
 		if key != &"":
