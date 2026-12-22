@@ -44,7 +44,7 @@
       "passive": "Bankhandel 3:1 statt 4:1",
       "weakness": "Wirft bei einer 7 schon ab 7 Karten ab",
       "modifiers": { "bank_rate": 3, "discard_more_than": 6 },
-      "ability": { "id": "market_day", "name": "Markttag", "cooldown": 4, "amount": 1, "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }], "text": "1 Rohstoff 1:1 mit der Bank tauschen", "text_more": "2 gleiche Rohstoffe 1:1 mit der Bank tauschen" },
+      "ability": { "id": "market_day", "name": "Markttag", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }], "text": "1 Rohstoff 1:1 mit der Bank tauschen", "text_more": "2 gleiche Rohstoffe 1:1 mit der Bank tauschen" },
       "tuning": [
         { "players": 3, "ability": { "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }, { "wood": 1, "brick": 1, "wool": 2, "grain": 2, "ore": 1 }] } }
       ]

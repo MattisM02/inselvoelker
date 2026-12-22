@@ -458,11 +458,13 @@ func _world_px(pos: Vector3) -> Vector2:
 	return cam.unproject_position(pos)
 
 
-## Gleicht Karte, Figuren und HUD mit dem Spielstand ab; neu entdecktes Land baut die Karte neu.
+## Gleicht Karte, Figuren und HUD mit dem Spielstand ab; neu entdecktes Land kommt auf der Karte dazu
+## (BoardView.extend: nur die neuen Felder, über einige Bilder verteilt; das Ergebnis ist dasselbe Brett wie nach
+## einem vollen Neuaufbau).
 func _refresh() -> void:
 	if vm.refresh(game):
 		var z := view.zoom()
-		view.build(vm)
+		view.extend(vm, not instant())
 		view.zoom_by(z - view.zoom())
 	else:
 		view.sync(vm)
@@ -791,10 +793,17 @@ func _in_view(at: Vector3) -> bool:
 func _bot_step() -> void:
 	if mode != "bot" or game.phase != AGame.Phase.MAIN:
 		return
+	var seen := game.visible.size()
 	var what := bot.step(game)
 	if what == "end" or what == "over" or game.phase != AGame.Phase.MAIN:
 		_advance()
 		return
+	if game.visible.size() != seen and not instant():
+		# Der Computer hat Land entdeckt: Überlegen und Ziehen liefen in diesem Bild, Karte und Nebel folgen im
+		# nächsten, damit kein Bild beides trägt.
+		await get_tree().process_frame
+		if mode != "bot":
+			return
 	_refresh()
 	var slow := what != "trade" and what != "assign" and what != "craft"
 	_after((BOT_BUILD if slow else BOT_STEP) * bot_delay, _bot_step)
