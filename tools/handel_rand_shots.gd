@@ -77,7 +77,10 @@ func _run() -> void:
 	_press(&"back")
 	await _frames(40)
 	await _shot("nach_rueckzug")
-	# Handelsfenster: nur geben, nichts wünschen.
+	# Handelsfenster: nur geben, nichts wünschen (vorher das Abdeckbild des Anbieters bestätigen).
+	if gs.mode == "cover":
+		_press(&"accept")
+		await _frames(20)
 	gs._on_main_choice("trade")
 	await _frames(20)
 	var tp = gs._widget
