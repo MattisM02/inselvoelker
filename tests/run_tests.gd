@@ -81,7 +81,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
-		"test_seven_discard_storm_steal", "test_storm_must_move", "test_seven_single_victim_and_no_cards",
+		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_fan", "test_seven_single_victim_and_no_cards",
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
@@ -999,6 +999,66 @@ func test_seven_discard_storm_steal() -> void:
 	eq(Res.total(g.players[SF].res), sf_before + 1, "Dieb +1")
 	eq(g.phase, Game.Phase.MAIN, "danach MAIN")
 	check(conserved(g), "Erhaltung")
+
+
+## K-05: Menschen (steal_pick) ziehen auch bei nur einem Gegner selbst; Computer wie bisher sofort.
+func test_steal_pick() -> void:
+	for human in [true, false]:
+		var g = fresh(21)
+		g.active = HL
+		g.phase = Game.Phase.ROLL
+		if human:
+			g.steal_pick = [HL]
+		ok(g.roll(7), "7 würfeln")
+		# Ein Feld mit genau einem fremden Gebäude (mit Karten) suchen und dort bauen.
+		var target := -1
+		for hi in g.valid_storm_hexes():
+			var v: int = g.board.hexes[hi].vertices[0]
+			if v >= 0 and not g.buildings.has(v):
+				target = hi
+				break
+		var vt: int = g.board.hexes[target].vertices[0]
+		for v in g.board.hexes[target].vertices:
+			g.buildings.erase(v)
+		g.buildings[vt] = {"player": WL, "city": false}
+		give(g, WL, arr(1, 1, 0, 0, 0))
+		var before: int = Res.total(g.players[HL].res)
+		ok(g.move_storm(target), "Sturm versetzen")
+		if human:
+			eq(g.phase, Game.Phase.STEAL, "Mensch: ein Gegner, trotzdem selbst ziehen")
+			eq(g.steal_candidates, [WL], "der eine Gegner")
+			eq(Res.total(g.players[HL].res), before, "noch nichts gezogen")
+			ok(g.steal(WL), "ziehen")
+		else:
+			eq(g.phase, Game.Phase.MAIN, "Computer: sofort gezogen")
+		eq(Res.total(g.players[HL].res), before + 1, "eine Karte gezogen")
+		check(conserved(g), "Erhaltung")
+
+
+## K-05: Fächer der verdeckten Karten: wählen, ziehen (kurz animiert), dann picked.
+func test_steal_fan() -> void:
+	var F = load("res://scripts/ui/steal_fan.gd")
+	var f = F.new()
+	root.add_child(f)
+	f.setup("bergvolk", Color.RED, "Bergvolk", 5)
+	eq(f.count(), 5, "fünf Karten im Fächer")
+	eq(f.index(), 2, "Mitte angehoben")
+	f.handle(&"left")
+	f.handle(&"left")
+	f.handle(&"left")
+	eq(f.index(), 0, "links am Rand bleibt stehen")
+	var got := []
+	f.picked.connect(func(i): got.append(i))
+	var back := [0]
+	f.cancelled.connect(func(): back[0] += 1)
+	f.handle(&"back")
+	eq(back[0], 0, "ein Gegner: B führt nicht zurück")
+	f.handle(&"accept")
+	check(f.busy(), "Karte wird gezogen")
+	f.handle(&"right")
+	eq(f.index(), 0, "während des Ziehens keine Eingabe")
+	eq(got, [], "picked erst nach der Animation")
+	f.free()
 
 
 ## Bei einer 7 (und beim Wächter) muss der Sturm auf ein ANDERES Landfeld; vorher geht nichts anderes.

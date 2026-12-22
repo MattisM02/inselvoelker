@@ -41,6 +41,10 @@ var discard_queue: Array = []
 var discard_needed := {}
 var return_phase: int = Phase.MAIN
 var steal_candidates: Array = []
+## Plätze, die nach dem Sturm selbst eine Karte ziehen (Klau-Minispiel, K-05): Auch bei nur einem Gegner bleibt
+## die Partie in STEAL, bis steal() kommt. Wird vom Bildschirm gesetzt (Menschen), nicht gespeichert; leer =
+## wie bisher (ein Gegner: sofort ziehen), so bleiben Computer, Simulation und Tests unverändert.
+var steal_pick: Array = []
 var free_roads := 0
 var free_roads_source := ""
 var pending_trade := {}
@@ -756,7 +760,7 @@ func move_storm(hi: int) -> Dictionary:
 				steal_candidates.append(owner)
 	if steal_candidates.is_empty():
 		phase = return_phase
-	elif steal_candidates.size() == 1:
+	elif steal_candidates.size() == 1 and not steal_pick.has(active):
 		_steal_from(steal_candidates[0])
 		phase = return_phase
 	else:

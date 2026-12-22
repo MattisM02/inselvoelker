@@ -38,6 +38,7 @@ const Achievements = preload("res://scripts/platform/achievements.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const DevCardsView = preload("res://scripts/ui/dev_cards_view.gd")
+const StealFan = preload("res://scripts/ui/steal_fan.gd")
 const Recap = preload("res://scripts/game/recap.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -285,6 +286,12 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 func _begin() -> void:
 	# Rückgängig (B / Rechtsklick / Knopf „Zurück“) für Bauen und Bankhandel im eigenen Zug.
 	game.undo_enabled = true
+	# Klau-Minispiel (K-05): Menschen ziehen selbst eine Karte aus dem Fächer, Computer sofort.
+	# Online-Gäste ziehen auch selbst (ihr Platz ist hier „net“, kein Computer).
+	game.steal_pick = []
+	for i in seats.size():
+		if not _computer_seat(i) and not bool(seats[i].get("ai", false)):
+			game.steal_pick.append(i)
 	stats = {"rolls": [], "gained": [], "vp": []}
 	for k in 13:
 		stats.rolls.append(0)
@@ -1073,11 +1080,15 @@ func _advance() -> void:
 			_pick_board("hex", game.valid_storm_hexes(), what, func(h): _do(game.move_storm(h)))
 			hud.cue(what, p)
 		P.STEAL:
+			# Ein Gegner: gleich der Fächer; mehrere: erst wählen, von wem (B führt aus dem Fächer zurück).
+			if game.steal_candidates.size() == 1:
+				_steal_fan(p, int(game.steal_candidates[0]), false)
+				return
 			var items: Array = []
 			for v in game.steal_candidates:
 				items.append(_player_item(v))
 			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
-			m.confirmed.connect(func(v): _do(game.steal(v)))
+			m.confirmed.connect(func(v): _steal_fan(p, int(v), true))
 			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
 			hud.cue(hud._prompt.text, p)
 		P.ROAD_BUILDING:
@@ -1918,6 +1929,23 @@ func _on_blocked(id, reason: String) -> void:
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
+## Klau-Minispiel (K-05): Die Karten von victim liegen verdeckt aufgefächert, p zieht selbst eine.
+## Gezogen wird erst nach der kurzen Animation; welche Karte, entscheidet game.steal (Zufall wie bisher).
+func _steal_fan(p: int, victim: int, back: bool) -> void:
+	mode = "widget"
+	var o = game.players[victim]
+	var f = StealFan.new()
+	f.kind = _kind_for(p)
+	f.back_allowed = back
+	f.setup(o.people_id, o.color(), o.display_name(), o.card_count())
+	f.picked.connect(func(_i): _do(game.steal(victim)))
+	f.cancelled.connect(_advance)
+	_set_widget(f)
+	hud.set_hint("")
+	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), o.display_name()])
+	hud.cue(hud._prompt.text, p)
+
+
 func _player_item(v: int) -> Dictionary:
 	var o = game.players[v]
 	return {"id": v, "text": o.display_name(), "people": o.people_id, "color": o.color(), "cards": o.card_count()}
