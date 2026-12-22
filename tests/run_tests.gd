@@ -33,6 +33,8 @@ const SteamLayer = preload("res://scripts/platform/steam.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
+const BoardSig = preload("res://tests/board_sig.gd")
+const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const VolkSymbolScript = preload("res://scripts/ui/volk_symbol.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
@@ -89,7 +91,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_coins", "test_qa2_readability",
@@ -2943,6 +2945,121 @@ func test_board_batch_keeps_pieces() -> void:
 		g.roads[ei - 1] = 0
 		bv.sync(g)
 	bv.free()
+
+
+## Archipel: Entdecktes Land ergänzt das Brett (BoardView.extend). Das muss in jedem Schritt exakt das Brett ergeben,
+## das ein voller Neuaufbau (build) zeigt – über viele Karten, Spielerzahlen und Reihenfolgen des Aufdeckens, mit
+## Dörfern, Straßen, Sturm, gewichenen Requisiten und nach dem Laden eines Spielstands.
+func test_board_extend_matches_build() -> void:
+	var cfg := AGame.load_config()
+	var rng := RandomNumberGenerator.new()
+	var steps := 0
+	var bad: Array = []
+	for n in 30:
+		var count := 2 + n % 3
+		var g := AGame.new()
+		g.setup(cfg, range(count).map(func(i): return P4[(i + n) % 4]), 100 + n * 7)
+		rng.seed = 5 + n
+		var vm := AViewModel.new()
+		vm.setup(g)
+		var inc: BoardView = _archipel_view()
+		inc.build(vm)
+		var hidden: Array = range(g.board.hexes.size()).filter(func(hi): return g.board.hexes[hi].land and not g.visible.has(hi))
+		# Inselweise oder Feld für Feld, in zufälliger Folge.
+		for k in hidden.size():
+			var j := rng.randi_range(k, hidden.size() - 1)
+			var tmp = hidden[k]
+			hidden[k] = hidden[j]
+			hidden[j] = tmp
+		if n % 2 == 0:
+			hidden.sort_custom(func(a, b): return int(g.board.hexes[a].island) < int(g.board.hexes[b].island))
+		var blockers := {}
+		var at := 0
+		while at < hidden.size() and bad.size() < 3:
+			for _k in rng.randi_range(1, 7 if n % 2 == 0 else 3):
+				if at < hidden.size():
+					g.visible[hidden[at]] = true
+					at += 1
+			# Dazu, was im Spiel zwischen zwei Entdeckungen passiert: Dorf, Straße, Sturm, Gebäude verdrängt Requisiten.
+			var shown: Array = range(g.board.hexes.size()).filter(func(hi): return g.visible.has(hi) and g.board.hexes[hi].land)
+			var hx: int = shown[rng.randi() % shown.size()]
+			g.storm_hex = hx if rng.randf() < 0.5 else g.storm_hex
+			var vi: int = g.board.hexes[hx].vertices[rng.randi() % 6]
+			if g.village[vi] < 0:
+				g.village[vi] = rng.randi() % count
+			var spots: Array = [[Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.3)), 0.2]]
+			blockers[hx] = spots
+			inc.clear_props(hx, spots, true)
+			# Nach dem Laden: frische Ansicht aus dem gelesenen Spielstand, danach wird weiter ergänzt.
+			if steps % 5 == 4:
+				var g2 := AGame.new()
+				var err := g2.from_dict(cfg, g.to_dict())
+				if err != "":
+					bad.append("Karte %d: Laden scheitert (%s)" % [n, err])
+					break
+				g = g2
+				vm = AViewModel.new()
+				vm.setup(g)
+				inc.free()
+				inc = _archipel_view()
+				for b in blockers:
+					inc.clear_props(b, blockers[b], true)
+				inc.build(vm)
+				steps += 1
+				continue
+			if not vm.refresh(g):
+				bad.append("Karte %d: neues Land wurde nicht bemerkt" % n)
+				break
+			# Jede zweite Karte gestuft wie im Spiel: Schritt für Schritt, dazwischen weicht noch eine Requisite.
+			if n % 2 == 1:
+				inc.extend(vm, true)
+				# Manchmal kommt die nächste Entdeckung, bevor die letzte fertig gebaut ist.
+				if n % 4 == 3 and at < hidden.size():
+					inc._extend_step(0)
+					inc._extend_step(0)
+					g.visible[hidden[at]] = true
+					at += 1
+					vm.refresh(g)
+					inc.extend(vm, true)
+				var guard := 0
+				while inc.extending() and guard < 400:
+					inc._extend_step(0)
+					guard += 1
+					if guard == 2:
+						var hx2: int = shown[rng.randi() % shown.size()]
+						blockers[hx2] = [[Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.3)), 0.25]]
+						inc.clear_props(hx2, blockers[hx2], true)
+			else:
+				inc.extend(vm)
+			var full: BoardView = _archipel_view()
+			for b in blockers:
+				full.clear_props(b, blockers[b], true)
+			full.build(vm)
+			var d: String = BoardSig.diff(BoardSig.of(inc), BoardSig.of(full))
+			if d != "":
+				bad.append("Karte %d (%d Spieler), nach %d Feldern: %s" % [n, count, at, d])
+			full.free()
+			steps += 1
+		inc.free()
+	check(steps > 100, "viele Schritte geprüft (%d)" % steps)
+	check(bad.is_empty(), "Ergänzen ergibt dasselbe Brett wie ein Neuaufbau: %s" % str(bad).left(2400))
+	# Ein Brett anderer Größe oder ein erster Aufruf fällt auf den vollen Aufbau zurück.
+	var g3 = Game.new()
+	g3.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+	var bv: BoardView = BoardView.new()
+	bv.extend(g3)
+	var ref: BoardView = BoardView.new()
+	ref.build(g3)
+	eq(BoardSig.diff(BoardSig.of(bv), BoardSig.of(ref)), "", "extend ohne vorheriges Brett baut alles")
+	bv.free()
+	ref.free()
+
+
+func _archipel_view() -> BoardView:
+	var v: BoardView = BoardView.new()
+	v.fit_margins = [300, 56, 12, 150]
+	v.archipel_props = true
+	return v
 
 
 func test_board_sync_incremental() -> void:

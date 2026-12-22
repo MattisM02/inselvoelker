@@ -219,6 +219,9 @@ func camera() -> Camera3D:
 func build(game) -> void:
 	_game = game
 	_board = game.board
+	_ext_stage = ""
+	_ext_hexes.clear()
+	_ext_harbors = false
 	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
 	_sails.clear()
 	_hex_props.clear()
@@ -241,6 +244,7 @@ func build(game) -> void:
 	_sea_life = null
 	_sea_mat = null
 	_smoke_count = 0
+	_smoke_full = false
 	_fit = {}
 	_cam_ready = false
 	_focus = Vector3.INF
@@ -256,6 +260,8 @@ func build(game) -> void:
 	_build_sea_life()
 	_build_coast()
 	_warm_numbers()
+	if archipel_props:
+		_warm_land()
 	for i in _board.hexes.size():
 		_build_hex(i)
 	for i in _board.harbors.size():
@@ -266,7 +272,231 @@ func build(game) -> void:
 	_build_sails()
 	_build_smoke()
 	_build_camera()
+	_remember(_hex_sigs(), coast_spots(_board), _land_far())
 	sync(game)
+
+
+# --- Ergänzen (Archipel: entdecktes Land) ----------------------------------------------
+
+## Woraus das Brett zuletzt gebaut wurde: Merkmale je Feld und Hafen, Uferplätze, äußerstes Land.
+var _built := {}
+## Es gab mehr Rauchquellen als erlaubt: Welche Rauch bekommen, hängt dann von der Reihenfolge ab (nur build()).
+var _smoke_full := false
+
+
+## Alles, was das Aussehen eines Felds bestimmt.
+func _hex_sig(i: int) -> Array:
+	var h = _board.hexes[i]
+	if not h.land:
+		return []
+	return [str(h.terrain), int(h.number), i == _easter_egg_hex() and h.terrain == "forest"]
+
+
+func _harbor_sigs() -> Array:
+	var out: Array = []
+	for hb in _board.harbors:
+		out.append([int(hb.edge), int(hb.sea_hex), int(hb.resource), int(hb.rate)])
+	return out
+
+
+func _land_far() -> float:
+	var far := 0.0
+	for h in _board.hexes:
+		if h.land:
+			far = maxf(far, h.pos.length())
+	return far
+
+
+func _hex_sigs() -> Array:
+	var sigs: Array = []
+	for i in _board.hexes.size():
+		sigs.append(_hex_sig(i))
+	return sigs
+
+
+func _remember(sigs: Array, coast: Dictionary, far: float) -> void:
+	_built = {"hexes": sigs, "harbors": _harbor_sigs(), "coast": coast, "far": far,
+		"radius": int(_board.radius), "props": archipel_props, "scenery": scenery}
+
+
+## Wie build(), baut aber nur neu, was sich am Brett geändert hat (Archipel: neu entdecktes Land): die geänderten
+## Felder mit Chip und Requisiten, die Häfen und alles, was aus dem ganzen Land entsteht (Strand, Küste im
+## Meer-Shader, Uferdeko, Büsche, zusammengefasste Meshes). Das Ergebnis ist dasselbe Brett wie nach build();
+## Figuren bleiben stehen. Passt das alte Brett nicht (andere Größe, erster Aufbau), baut build() alles.
+## staged: Sofort entstehen nur Strand, Küste, Häfen und Figuren; Kamera, Felder, Uferdeko und das Zusammenfassen
+## folgen in den nächsten Bildern (_process), damit kein Bild lange steht. Das neue Land liegt so lange noch unter
+## dem Nebel, der sich erst auflöst. finish_extend() holt alles sofort nach.
+func extend(game, staged := false) -> void:
+	var nb = game.board
+	if _built.is_empty() or _static == null or not is_instance_valid(_static) or nb == null or _smoke_full \
+			or (_built.hexes as Array).size() != nb.hexes.size() or int(_built.radius) != int(nb.radius) \
+			or bool(_built.props) != archipel_props or bool(_built.scenery) != scenery:
+		build(game)
+		return
+	# Steht von der letzten Entdeckung noch etwas aus, kommt das Neue dazu: Die Schritte beginnen von vorn.
+	extended += 1
+	_game = game
+	_board = nb
+	_egg_hex = -2
+	# Zustand der Ansicht wie nach build(): Auswahl und Marken beginnen neu, die Kamera steht wieder gerade.
+	_clear(_markers)
+	_selected_node = null
+	_target_kind = ""
+	_target_ids = []
+	_selected = -1
+	_focus = Vector3.INF
+	_pan = Vector3.ZERO
+	_yaw = 0.0
+	_zoom = default_zoom(_board.radius)
+	var old: Array = _built.hexes
+	var sigs := _hex_sigs()
+	for i in _board.hexes.size():
+		if old[i] == sigs[i]:
+			continue
+		if not _ext_hexes.has(i):
+			_ext_hexes.append(i)
+		# Der Sturm steht je nach Landschaft anders auf dem Feld: sync() stellt ihn neu hin.
+		var storm := "s%d" % i
+		if _piece_nodes.has(storm):
+			if _piece_nodes[storm] == _storm_node:
+				_storm_node = null
+			_pieces.remove_child(_piece_nodes[storm])
+			_piece_nodes[storm].queue_free()
+			_piece_nodes.erase(storm)
+	_ext_harbors = _ext_harbors or _built.harbors != _harbor_sigs()
+	# Strand und Küste für das ganze Land.
+	_sea_coast(_sea_mat)
+	(_static.get_node("Beach") as MeshInstance3D).mesh = _beach_mesh()
+	var pending := _ext_stage != ""
+	var far := _land_far()
+	var coast := coast_spots(_board)
+	_ext_deco = [(pending and _ext_deco[0]) or not is_equal_approx(float(_built.far), far), (pending and _ext_deco[1]) or _built.coast != coast]
+	_remember(sigs, coast, far)
+	_ext_stage = "camera"
+	_ext_frame = Engine.get_process_frames()
+	sync(game)
+	if not staged:
+		finish_extend()
+
+
+## Was von extend(…, true) noch aussteht: "" nichts, sonst der nächste Schritt und die Felder, die noch fehlen.
+var _ext_stage := ""
+var _ext_hexes: Array[int] = []
+var _ext_deco: Array = [false, false]
+var _ext_frame := -1
+## Wie oft das Brett ergänzt statt neu gebaut wurde (für Tests).
+var extended := 0
+var _ext_harbors := false
+## So lange baut ein Bild höchstens an neuen Feldern (Mikrosekunden); ein Feld je Bild entsteht immer.
+const EXT_BUDGET := 3000
+
+
+## Holt alles nach, was ein gestuftes extend() noch nicht gebaut hat.
+func finish_extend() -> void:
+	while _ext_stage != "":
+		_extend_step(-1)
+
+
+## Steht von extend() noch etwas aus?
+func extending() -> bool:
+	return _ext_stage != ""
+
+
+## Ein Schritt des gestuften Ergänzens. budget: Mikrosekunden für Felder (< 0: alle auf einmal).
+func _extend_step(budget: int) -> void:
+	match _ext_stage:
+		"camera":
+			# Häfen: Steg und Schild; die Kamera rückt die Schilder danach zurecht.
+			if _ext_harbors:
+				for i in _sign_nodes:
+					var hn := _static.get_node_or_null("Harbor%d" % i)
+					if hn != null:
+						_drop(hn)
+				_sign_nodes = {}
+				for i in _board.harbors.size():
+					_build_harbor(i)
+				_ext_harbors = false
+				if budget >= 0:
+					return  # die Kamera im nächsten Bild
+			_sign_off = PackedVector3Array()
+			for i in _sign_nodes:
+				(_sign_nodes[i] as Node3D).position = (_sign_nodes[i] as Node3D).get_meta("base")
+			# Kamera und Würfelplatz wie nach build(): neu einpassen, die Kamera sitzt sofort richtig.
+			_clear(_dice)
+			_dice_anchor = Vector3.INF
+			_dice_px = Vector2.INF
+			_fit = {}
+			_cam_ready = false
+			_aim_camera(CAMERA_DIR * _scale(), Vector3(0, 0, 0.7 * _scale()))
+			fit_camera()
+			_ext_stage = "hexes"
+		"hexes":
+			var t0 := Time.get_ticks_usec()
+			while not _ext_hexes.is_empty():
+				var i: int = _ext_hexes.pop_front()
+				for nm in ["Hex%d" % i, "Chip%d" % i]:
+					var n := _static.get_node_or_null(nm)
+					if n != null:
+						_smoke_count -= n.find_children("Smoke", "Node3D", true, false).size()
+						_drop(n)
+				_hex_props.erase(i)
+				_build_hex(i)
+				if budget >= 0 and Time.get_ticks_usec() - t0 >= budget:
+					break
+			if _ext_hexes.is_empty():
+				_ext_stage = "deco"
+		"deco":
+			# Was aus dem ganzen Land entsteht: Leben im Meer, Leuchtturm und Boote, Büsche.
+			if _ext_deco[0]:
+				_static.remove_child(_sea_life)
+				_sea_life.queue_free()
+				_build_sea_life()
+			if _ext_deco[1]:
+				for c in _static.get_children():
+					if c.name == "Leuchtturm" or String(c.name).begins_with("Boat"):
+						_drop(c)
+				_build_coast()
+			for c in _static.get_children():
+				if c.has_meta("flora"):
+					_static.remove_child(c)
+					c.queue_free()
+			_build_flora()
+			_ext_stage = "batch"
+		"batch":
+			# Zusammengefasstes auflösen (die Einzelstücke stehen wieder da wie vor _batch) und neu zusammenfassen.
+			for c in _static.get_children():
+				if c is MultiMeshInstance3D and (c.name == "SailsBatch" or c.name == "SmokeBatch" or c.has_meta("batch")):
+					_static.remove_child(c)
+					c.queue_free()
+			for mi in _static.find_children("*", "MeshInstance3D", true, false):
+				if mi.has_meta("batched"):
+					mi.visible = true
+					mi.remove_meta("batched")
+					mi.remove_meta("mm")
+			# Requisiten, die einem Gebäude gewichen sind: klein und unsichtbar wie frisch gebaut (nicht ins MultiMesh).
+			for hi in _hex_props:
+				for e in _hex_props[hi]:
+					var p: Node3D = e[0]
+					var gone := bool(p.get_meta("gone", false))
+					p.scale = (e[2] as Vector3) * (0.001 if gone else 1.0)
+					p.visible = not gone
+			_sails.assign(_sails.filter(func(hub): return is_instance_valid(hub) and _static.is_ancestor_of(hub)))
+			_batch(_static, _static)
+			_build_sails()
+			_build_smoke()
+			_ext_stage = ""
+
+
+## Nimmt einen Knoten des Bretts sofort weg, auch seine Stücke in den zusammengefassten Meshes (bis _batch neu läuft).
+func _drop(n: Node3D) -> void:
+	var parts: Array = n.find_children("*", "MeshInstance3D", true, false)
+	parts.append(n)
+	for mi in parts:
+		if mi.has_meta("mm"):
+			var d: Array = mi.get_meta("mm")
+			(d[0] as MultiMesh).set_instance_transform(int(d[1]), Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+	n.get_parent().remove_child(n)
+	n.queue_free()
 
 
 ## Farbe einer Landschaft.
@@ -384,6 +614,7 @@ func _batch(root: Node3D, target: Node3D) -> void:
 			list[k].set_meta("mm", [mm, k, mm.get_instance_transform(k)])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Batch"
+		mmi.set_meta("batch", true)
 		mmi.multimesh = mm
 		mmi.cast_shadow = first.cast_shadow
 		if first.mesh.get_surface_count() == 1 and first.get_active_material(0) != null:
@@ -1114,6 +1345,9 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Nicht im Bild der Entdeckung selbst: Dort laufen schon Strand, Häfen, Nebel und Gebäude.
+	if _ext_stage != "" and Engine.get_process_frames() != _ext_frame:
+		_extend_step(EXT_BUDGET)
 	# Tempowechsel gleitet, damit Schiffe und Wellen nicht ruckartig langsamer werden; Stillstand gilt sofort.
 	_flow = 0.0 if _calm <= 0.0 else move_toward(_flow, _calm, delta)
 	_ambient += delta * _flow
@@ -1323,6 +1557,7 @@ func _build_flora() -> void:
 			mm.set_instance_transform(k, list[k])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = key.capitalize().replace(" ", "")
+		mmi.set_meta("flora", true)
 		mmi.multimesh = mm
 		mmi.material_override = groups[key][1]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1499,13 +1734,7 @@ func _build_sea() -> void:
 	sea.position = Vector3(0, SEA_H - 0.01, 0)
 	var m := ShaderMaterial.new()
 	m.shader = SEA_SHADER
-	# Küste für den Shader: Mitten der Landfelder (Abstandsfeld) und Lage der Wasserlinie am Strand.
-	var centers := PackedVector2Array()
-	for h in _board.hexes:
-		if h.land and centers.size() < 128:
-			centers.append(h.pos)
-	m.set_shader_parameter("land", centers)
-	m.set_shader_parameter("land_count", centers.size())
+	_sea_coast(m)
 	m.set_shader_parameter("shore_apothem", _shore_radius() * 0.866)
 	# Sandgrund im Flachwasser: heller, feiner Sand des Strands (unter Wasser türkis gefiltert, nicht braun).
 	m.set_shader_parameter("sand", BOARD_SAND.lightened(0.12))
@@ -1523,6 +1752,16 @@ func _build_sea() -> void:
 	_sea_mat = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static.add_child(sea)
+
+
+## Küste für den Meer-Shader: Mitten der Landfelder (Abstandsfeld).
+func _sea_coast(m: ShaderMaterial) -> void:
+	var centers := PackedVector2Array()
+	for h in _board.hexes:
+		if h.land and centers.size() < 128:
+			centers.append(h.pos)
+	m.set_shader_parameter("land", centers)
+	m.set_shader_parameter("land_count", centers.size())
 
 
 ## Wellengitter: Dreiecke mit versetzten Reihen und unregelmäßig verschobenen Ecken. Auf einem geraden Gitter aus
@@ -1564,9 +1803,13 @@ static func _sea_mesh(size: float) -> ArrayMesh:
 func _build_base() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Beach"
-	mi.mesh = _land_skirt_mesh(1.0 + BEACH_W, 1.0 + BEACH_W + BEACH_SLOPE_W, TILE_H - 0.02, BEACH_FOOT_H)
+	mi.mesh = _beach_mesh()
 	mi.material_override = _matte(BOARD_SAND, 0.95)
 	_static.add_child(mi)
+
+
+func _beach_mesh() -> ArrayMesh:
+	return _land_skirt_mesh(1.0 + BEACH_W, 1.0 + BEACH_W + BEACH_SLOPE_W, TILE_H - 0.02, BEACH_FOOT_H)
 
 
 ## Radius (Feldmitte -> Ecke) der Wasserlinie auf dem schrägen Strand.
@@ -2332,6 +2575,7 @@ static func _sheep_mesh() -> Mesh:
 ## Rauchquelle: drei Comic-Wölkchen als Billboards, ganz im Shader animiert (höchstens MAX_SMOKE Quellen).
 func _add_smoke(root: Node3D, pos: Vector3) -> void:
 	if _smoke_count >= MAX_SMOKE:
+		_smoke_full = true
 		return
 	_smoke_count += 1
 	var smoke := Node3D.new()
@@ -2496,6 +2740,25 @@ func _warm_numbers() -> void:
 		if num != 7 and not _meshes.has("chip_num_%d" % num):
 			var hot := num == 6 or num == 8
 			_shared("chip_num_%d" % num, _number_mesh.bind(str(num), UiTheme.font_bold(), 110 if hot else 96, 0.0036)).get_surface_count()
+
+
+## Archipel: Landschaften, die erst später entdeckt werden, kosten ihr Gelände-Mesh, ihre Modelle und den Steg sonst
+## in dem Bild, in dem das Land auftaucht (extend). Alles liegt in Zwischenspeichern, die sich die Bretter teilen.
+func _warm_land() -> void:
+	for terrain in PROP_LAYOUT:
+		for terrace in [true, false]:
+			_hill_mesh(terrain, terrace)
+		for entry in PROP_LAYOUT[terrain]:
+			var model: String = ARCHIPEL_SWAP.get(entry[0], entry[0])
+			if CODE_PROPS.has(model):
+				_code_prop(model).free()
+			else:
+				model_scene(model)
+	model_scene(EASTER_EGG)
+	_shared("pier", _pier_mesh)
+	_vertex_color_mat()
+	for roundel in [true, false]:
+		_sign_board_tex(roundel)
 
 
 func _number_mesh(text: String, font: Font, font_size: int, pixel_size: float) -> Mesh:
@@ -2951,12 +3214,33 @@ static func project(p: Vector3, pos: Vector3, target: Vector3, fov_deg: float, v
 ## sign_px groß sind (fixed_size), zählen mit ihrer ganzen Fläche.
 static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2,
 		signs := PackedVector3Array(), sign_px := Vector2.ZERO) -> Rect2:
-	var r := Rect2(project(points[0], pos, target, fov_deg, view), Vector2.ZERO)
+	var lens := _lens(pos, target, fov_deg)
+	var r := Rect2(_project(points[0], pos, lens, view), Vector2.ZERO)
+	# Dieselbe Rechnung wie _project(), ohne Funktionsaufruf je Punkt (läuft beim Einpassen zehntausendfach).
+	var inv: Basis = lens[0]
+	var fy: float = lens[1]
+	var aspect := view.x / view.y
 	for p in points:
-		r = r.expand(project(p, pos, target, fov_deg, view))
+		var local := inv * (p - pos)
+		var depth := maxf(-local.z, 0.001)
+		r = r.expand(Vector2((local.x / depth * fy / aspect + 1.0) * 0.5 * view.x, (1.0 - local.y / depth * fy) * 0.5 * view.y))
 	for s in signs:
-		r = r.merge(Rect2(project(s, pos, target, fov_deg, view) - sign_px * 0.5, sign_px))
+		r = r.merge(Rect2(_project(s, pos, lens, view) - sign_px * 0.5, sign_px))
 	return r
+
+
+## project() für viele Punkte derselben Kamera: Blickbasis und Brennweite nur einmal (_lens), dieselbe Rechnung.
+static func _lens(pos: Vector3, target: Vector3, fov_deg: float) -> Array:
+	return [Basis.looking_at(target - pos, Vector3.UP).inverse(), 1.0 / tan(deg_to_rad(fov_deg) * 0.5)]
+
+
+static func _project(p: Vector3, pos: Vector3, lens: Array, view: Vector2) -> Vector2:
+	var local: Vector3 = (lens[0] as Basis) * (p - pos)
+	var f: float = lens[1]
+	var depth := maxf(-local.z, 0.001)
+	var nx := local.x / depth * f / (view.x / view.y)
+	var ny := local.y / depth * f
+	return Vector2((nx + 1.0) * 0.5 * view.x, (1.0 - ny) * 0.5 * view.y)
 
 
 ## Kamera (Blickrichtung dir bleibt) so verschieben und annähern, dass die Punkte (und Schilder, siehe
@@ -3056,19 +3340,21 @@ static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view:
 	if blocks.is_empty():
 		return false
 	var sign_px := sign_pixels(fov_deg, view)
+	var lens := _lens(fit.position, fit.target, fov_deg)
+	var cam: Vector3 = fit.position
 	for b in blocks:
 		var r: Rect2 = b
 		var quad := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 		for p in shape.points:
-			if r.has_point(project(p, fit.position, fit.target, fov_deg, view)):
+			if r.has_point(_project(p, cam, lens, view)):
 				return true
 		for s in shape.signs:
-			if r.intersects(Rect2(project(s, fit.position, fit.target, fov_deg, view) - sign_px * 0.5, sign_px)):
+			if r.intersects(Rect2(_project(s, cam, lens, view) - sign_px * 0.5, sign_px)):
 				return true
 		for poly in shape.hexes:
 			var p2 := PackedVector2Array()
 			for c in poly:
-				p2.append(project(c, fit.position, fit.target, fov_deg, view))
+				p2.append(_project(c, cam, lens, view))
 			if not Geometry2D.intersect_polygons(p2, quad).is_empty():
 				return true
 	return false
