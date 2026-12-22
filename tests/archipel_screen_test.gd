@@ -3,6 +3,7 @@ extends Node
 ## kurze Partie mit einem Menschen an der Tastatur (würfeln, Sturm setzen, Zug beenden).
 ##   godot --headless --audio-driver Dummy --path . res://tests/archipel_screen_test.tscn
 
+const BoardSig = preload("res://tests/board_sig.gd")
 const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
@@ -1363,6 +1364,15 @@ func _run() -> void:
 		ok(s2.game.players[me].stock == s.game.players[me].stock, "Lager gleich")
 		ok(s2.mode == "main", "Geladene Partie ist im Hauptzug (Modus %s)" % s2.mode)
 		ok(s2._stats == s._stats, "Zahlen der Siegtafel überstehen Speichern und Laden (%s / %s)" % [s2._stats, s._stats])
+		# Nach dem Laden entdecktes Land ergänzt das Brett genauso.
+		var more: Array = range(s2.game.board.hexes.size()).filter(func(hi): return s2.game.board.hexes[hi].land and not s2.game.visible.has(hi))
+		if not more.is_empty():
+			for hi in more.slice(0, 5):
+				s2.game.visible[hi] = true
+			s2._refresh()
+			ok(s2.view.extended == 1, "Geladene Partie: neues Land ergänzt das Brett")
+			var loaded_diff: String = BoardSig.live_diff(s2)
+			ok(loaded_diff == "", "Geladene Partie: ergänztes Brett gleicht einem frisch gebauten: %s" % loaded_diff.left(1500))
 		s2.queue_free()
 		# Online-Partie des Hosts: eigener Platz, die Partie vom Tisch bleibt unberührt; geladen geht sie an einem Gerät weiter.
 		var table := FileAccess.get_file_as_string(ASave.path())

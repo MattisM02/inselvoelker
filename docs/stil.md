@@ -111,7 +111,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | Seit deinem Zug | `recap_board.gd` über `bot_stage.summary_panel` | vor dem eigenen Wurf, A schließt. Daten klassisch `recap.gd`, Archipel `a_recap.gd` (zehn Güter als kleine Karten). |
 | Tastenhinweise | `hud.set_hint_keys` (`key_hints.gd`) | unten rechts unter der Leiste. Esc öffnet immer die Pause, Zurück liegt auf der Rücktaste. |
 | Pause | `pause_menu.gd` | gleiches Menü, gleiche Töne. |
-| Sieg | `victory_fx.gd`, `victory_board.gd` | Siegfeier, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). |
+| Sieg | `victory_fx.gd`, `victory_stage.gd`, `victory_shot.gd`, `victory_board.gd` | Siegmoment (Mensch gewinnt: Abend, Feuerwerk, Standarte; Computer gewinnt: Laternenfest, Band), Blick mit freier Sicht auf Stadt oder Monument, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). Video: `tools/siegmoment_video.tscn`. |
 | Handel | `trade_panel.gd`, `offer_card.gd` | gleiches Fenster. |
 
 **Gewollter Unterschied: die Aktionsleiste** (Mattis 20.12.2026: „Gehe beim klassischen Spiel zurück zu dem alten Design vor den Bildern. Dies soll eine der wenigen Unterschiede der UIs von Archipelago und klassisch sein.“). Bitte nicht wieder angleichen, auch nicht in Maßen oder Höhe:

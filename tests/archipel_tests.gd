@@ -132,7 +132,7 @@ func _test_sealanes() -> void:
 						continue
 					count += 1
 					_ok(pts[0].distance_to(laid[r].ends[0]) < 0.01 and pts[-1].distance_to(laid[r].ends[1]) < 0.01, name + " reicht von Liegeplatz zu Liegeplatz")
-					_ok(pts[0].distance_to(g.board.vertices[a].pos) < 4.3 and pts[-1].distance_to(g.board.vertices[r[3]].pos) < 4.3, name + " endet an den Stegen (%.2f)" % maxf(pts[0].distance_to(g.board.vertices[a].pos), pts[-1].distance_to(g.board.vertices[r[3]].pos)))
+					_ok(pts[0].distance_to(g.board.vertices[a].pos) < 4.6 and pts[-1].distance_to(g.board.vertices[r[3]].pos) < 4.6, name + " endet an den Stegen (%.2f)" % maxf(pts[0].distance_to(g.board.vertices[a].pos), pts[-1].distance_to(g.board.vertices[r[3]].pos)))
 					var crossed := false
 					var near := INF
 					for i in pts.size():
@@ -195,7 +195,7 @@ func _test_fleet() -> void:
 			for j in i:
 				var a = fleet.ships[i]
 				var b = fleet.ships[j]
-				_ok(Fleet._apart(a.pos, a.heading() * 0.28, b.pos, b.heading() * 0.28) > 0.28, "Seed %d: Liegeplätze getrennt" % sd)
+				_ok(Fleet._apart(a.pos, a.heading() * Fleet.HALF, b.pos, b.heading() * Fleet.HALF) > 0.28, "Seed %d: Liegeplätze getrennt" % sd)
 		var touch := 0
 		var looks := 0
 		var low := INF

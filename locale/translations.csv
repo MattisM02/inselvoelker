@@ -1245,3 +1245,7 @@ Wer gibt auf?,Who resigns?
 "Ja, aufgeben","Yes, resign"
 mehr je eigenem Feld,more per field you own
 Seeweg kostet,Sea route costs
+%s: Zieh eine Karte von %s.,%s: Draw a card from %s.
+Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
+Links/Rechts: Karte wählen · A: ziehen,Left/Right: choose a card · A: draw
+Sieg!,Victory!
