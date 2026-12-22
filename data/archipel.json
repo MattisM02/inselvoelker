@@ -309,20 +309,20 @@
       "post_yield": 2
     },
     "bergvolk": {
-      "playstyle": "Felder ausbauen kostet 1 Ziegel weniger",
+      "playstyle": "Ausbauen kostet 1 Ziegel weniger",
       "upgrade_discount": {
         "tiles": 1
       }
     },
     "waldlaeufer": {
-      "playstyle": "Eigene Waldfelder bringen 1 Holz mehr, Sturm schadet nicht",
+      "playstyle": "Wald bringt 1 Holz mehr, Sturm schadet nicht",
       "storm_proof": true,
       "terrain_bonus": {
         "wood": 1
       }
     },
     "seefahrerbund": {
-      "playstyle": "Hafen zum Start, Seewege reichen weiter und kosten 1 Brett weniger",
+      "playstyle": "Hafen zum Start, Seewege günstiger und weiter",
       "start_harbor": true,
       "range": 6,
       "sealane_discount": {

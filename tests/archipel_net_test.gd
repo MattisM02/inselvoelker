@@ -154,12 +154,13 @@ func _play(s: Dictionary, until_turn := 100000, max_steps := 60000) -> int:
 
 func test_actions() -> void:
 	var all := NetArchipel.actions()
-	for a in ["roll", "move_storm", "end_turn", "build_road", "build_village", "build_prod", "build_workshop", "upgrade", "build_harbor",
-			"buy_ship", "assign_ship", "cross", "build_post", "build_monument", "bank_trade", "craft", "uncraft", "provision"]:
+	for a in ["roll", "move_storm", "end_turn", "build_road", "build_village", "build_sealane", "build_workshop", "upgrade", "build_harbor",
+			"build_post", "build_monument", "bank_trade", "craft", "uncraft"]:
 		check(all.has(a), "Aktion geht über die Leitung: %s" % a)
-	for a in ["player_trade", "roll_with", "setup", "from_dict", "to_dict", "can_build_road", "_give", "_add_stock", "_pay", "_reveal", "craft_best"]:
+	for a in ["player_trade", "roll_with", "setup", "from_dict", "to_dict", "can_build_road", "_give", "_add_stock", "_pay", "_reveal", "craft_best",
+			"buy_ship", "assign_ship", "set_sail", "provision", "cross", "demolish", "build_prod"]:
 		check(not all.has(a), "keine Aktion: %s" % a)
-	for a in ["set_sail", "extra_build", "demolish"]:
+	for a in ["extra_build"]:
 		check(all.has(a), "Aktion geht über die Leitung: %s" % a)
 	# Wächter für neue Regeln: Jede öffentliche Methode des Regelkerns, die selbst ein Ereignis meldet, ändert
 	# die Partie und muss deshalb über die Leitung gehen. Schlägt das fehl: der Methode eine Prüfung can_<name>
@@ -303,13 +304,13 @@ func test_bad_input() -> void:
 	before = s.kit.snap().hash()
 	var bad: Array = [
 		["build_road", [0, 0]], ["build_road", [1, -1]], ["build_road", [1, 999999]], ["build_road", [1, "3"]], ["build_road", [1]],
-		["build_road", [1, 2, 3]], ["build_road", [1, 2.5]], ["build_road", [1, [2]]], ["build_prod", [1, 0, 99]], ["build_prod", [1, 99999, 0]],
+		["build_road", [1, 2, 3]], ["build_road", [1, 2.5]], ["build_road", [1, [2]]], ["build_workshop", [1, 0, 99]], ["build_workshop", [1, 99999, 0]],
 		["bank_trade", [1, 0, 77]], ["bank_trade", [1, 0, 1, 5]], ["bank_trade", [0, 0, 1]], ["craft", [1, 0, 0, -3]],
 		["uncraft", [{"player": 1, "hex": 0, "slot": 0, "ware": 0, "made": 0, "used": 50, "bonus": 0}]], ["uncraft", [{}]], ["uncraft", ["x"]],
 		["player_trade", [1, [9, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]],
 		["roll_with", [6, 6]], ["setup", [{}, [], 1]], ["from_dict", [{}, {}]], ["_add_stock", [1, 0, 50]], ["_give", [1, 0, 0, 5]],
 		["can_build_road", [1, 0]], ["to_dict", []], ["free", []], ["set", ["winner", 1]], ["call", ["end_turn"]], ["callv", ["end_turn", []]],
-		["move_storm", [0]], ["roll", []], ["cross", [1, 0, 999999]], ["assign_ship", [1, 999]],
+		["move_storm", [0]], ["roll", []], ["build_sealane", [1, 0, 999999]], ["build_sealane", [1, 999999, 0]],
 		["trade_answer", [true]], ["trade_counter", [0, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]]], ["trade_cancel", []],
 		["trade_offer", [[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]]],
 		["trade_offer", [[0], [99, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]]],
@@ -331,10 +332,9 @@ func test_bad_input() -> void:
 	# Beleg: Eine Herstellung nimmt nur zurück, wer genau den Beleg des Hosts vorlegt.
 	var shops: Array = g.workshops_of(1)
 	if shops.is_empty():
-		for hi in g.access_hexes(1):
-			var sl := g.free_slot(1, hi)
-			if sl >= 0 and g.can_build_workshop(1, hi, sl):
-				m.build_workshop(1, hi, sl)
+		for ware in AGame.RAW:
+			if g.can_build_workshop(1, g.home_field(1), ware):
+				m.build_workshop(1, g.home_field(1), ware)
 				break
 		shops = g.workshops_of(1)
 	if check(not shops.is_empty(), "Gast hat eine Werkstatt"):

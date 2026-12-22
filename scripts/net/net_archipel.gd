@@ -14,9 +14,11 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const Board = preload("res://scripts/archipel/a_board.gd")
 
 ## Aktionen ohne „can_…“-Gegenstück.
-const EXTRA: Array[String] = ["roll", "move_storm", "end_turn", "assign_ship", "uncraft"]
+const EXTRA: Array[String] = ["roll", "move_storm", "end_turn", "uncraft"]
 ## Nie über die Leitung: Der Tausch zwischen Spielern braucht die Zustimmung des anderen (a_net_desk.gd).
-const DENY: Array[String] = ["player_trade", "roll_with", "setup", "from_dict"]
+const DENY: Array[String] = ["player_trade", "roll_with", "setup", "from_dict",
+	# Platzhalter der alten Schiffsverwaltung und des Abreißens (a_game.gd, Abschnitt „Übergang“): tun nichts.
+	"buy_ship", "assign_ship", "set_sail", "provision", "cross", "demolish"]
 ## Handel zwischen Spielern (a_net_desk.gd): Name -> darf nur der Spieler am Zug.
 const DESK := {"trade_offer": true, "trade_answer": false, "trade_counter": true, "trade_cancel": true}
 ## Felder des Regelkerns, die nie hinausgehen.
@@ -295,7 +297,7 @@ func full_for(_seat: int, _open: bool) -> Dictionary:
 	var isl: Array = []
 	for i in b.islands:
 		isl.append({"kind": str(i.kind), "home_of": int(i.home_of), "anchor": [int(i.anchor.x), int(i.anchor.y)],
-			"strength": int(i.strength), "missing": int(i.missing)})
+			"strength": int(i.strength), "missing": int(i.missing), "owner": int(i.get("owner", -1))})
 	return {"mode": "archipel", "board": {"radius": b.radius, "land": land, "islands": isl}, "state": pack(snap())}
 
 
@@ -313,7 +315,8 @@ static func board_from(d) -> Board:
 		if not i is Dictionary or not i.get("anchor") is Array or i.anchor.size() != 2 or not i.anchor[0] is int or not i.anchor[1] is int:
 			return null
 		b.islands.append({"id": b.islands.size(), "kind": str(i.get("kind", "")), "home_of": int(i.get("home_of", -1)), "hexes": [],
-			"anchor": Vector2i(i.anchor[0], i.anchor[1]), "strength": int(i.get("strength", -1)), "missing": int(i.get("missing", -1))})
+			"anchor": Vector2i(i.anchor[0], i.anchor[1]), "strength": int(i.get("strength", -1)), "missing": int(i.get("missing", -1)),
+			"owner": int(i.get("owner", -1))})
 	var land := {}
 	for e in d.land:
 		if not e is Array or e.size() != 4 or not e[0] is int or not e[1] is int or not e[2] is int or not e[3] is String:

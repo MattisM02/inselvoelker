@@ -881,7 +881,7 @@ func test_gains_archipel() -> void:
 				break
 			bot.step(g)
 	eq(bad.slice(0, 3), [], "Archipel: Anzeige = Lager (%d Abweichungen)" % bad.size())
-	for kind in ["yield", "fleiss", "ship_arrived", "revealed", "bank_trade", "crafted", "harbor", "lost"]:
+	for kind in ["yield", "fleiss", "revealed", "bank_trade", "crafted", "lost"]:
 		check(int(seen.get(kind, 0)) > 0, "kam vor: %s (%s)" % [kind, seen])
 	print("  Archipel geprüft: ", seen)
 

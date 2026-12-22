@@ -367,11 +367,9 @@ func info(t: Dictionary) -> Dictionary:
 	return out
 
 
-## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Tuch = Segel, Brot = Proviant, Quader = Bauaktion.
+## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Quader = Bauaktion.
 func _uses(good: int) -> Array:
-	var texts := {"sail": tr("Segel für ein Schiff: +%d Rohstoff je Ankunft"),
-		"provision": tr("Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft"),
-		"extra_build": tr("+%d Bauaktion, einmal je Zug")}
+	var texts := {"extra_build": tr("+%d Bauaktion, einmal je Zug")}
 	return Purpose.of(s.game, s.game.current, good).filter(func(u): return texts.has(u.kind)) \
 		.map(func(u): return {"kind": "use", "good": good, "text": texts[u.kind] % int(u.plus)})
 
@@ -469,13 +467,6 @@ func _layout() -> void:
 		h += r + 6.0
 	size.y = ceilf(h + PAD - 6.0)
 	_button = Rect2()
-	if not _rows.is_empty() and content.rows[-1].kind == "demolish":
-		_button = Rect2(PAD, size.y - PAD - _rows[-1], size.x - 2 * PAD, _rows[-1])
-		_glyph.glyph_size = 24.0 * _k()
-		_glyph.kind = InputRouter.device_kind(device)
-		_glyph.modulate.a = 1.0 if content.rows[-1].on else 0.45
-		_glyph.size = _glyph.custom_minimum_size
-		_glyph.position = _button.position + Vector2(8.0, (_button.size.y - _glyph.size.y) * 0.5)
 	_glyph.visible = _button.has_area()
 
 
@@ -489,8 +480,6 @@ func _row_h(r: Dictionary) -> float:
 			return 26.0 * _k() * r.list.size()
 		"use":
 			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(15)).y)
-		"demolish":
-			return 36.0 * _k()
 		"note":
 			return UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(15)).y
 	return 28.0 * _k()
@@ -595,19 +584,6 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 			var h := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs).y
 			AHud.draw_good(self, Rect2(area.position.x, mid - 12.0, 24, 24), int(r.good))
 			draw_multiline_string(font, Vector2(area.position.x + 32.0, mid - h * 0.5 + font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs, -1, UITheme.PARCHMENT_DIM)
-		"demolish":
-			# Knopf zum Halten: füllt sich beim Halten; der goldene Punkt ist die Bauaktion, die es kostet.
-			draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, UITheme.GOLD if r.on else UITheme.PANEL_BORDER, 2, 6), area)
-			if _held > 0.0:
-				var full := area.grow(-3.0)
-				draw_rect(Rect2(full.position, Vector2(full.size.x * minf(1.0, _held / HOLD), full.size.y)), Color("#b5432f", 0.85))
-			var tint := UITheme.PARCHMENT if r.on else UITheme.PARCHMENT_DIM
-			var dot := 5.0 * _k()
-			var left: float = _glyph.position.x + _glyph.size.x + 8.0
-			var room := area.end.x - 2 * dot - 18.0 - left
-			var label := tr("Abreißen (halten)")
-			draw_string(bold, Vector2(left, base), label, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, label, 16, room), tint)
-			draw_circle(Vector2(area.end.x - 10.0 - dot, mid), dot, UITheme.GOLD if r.on else UITheme.PANEL_BORDER)
 		"note":
 			var nfs := UITheme.fs(15)
 			var font := UITheme.font_body()
