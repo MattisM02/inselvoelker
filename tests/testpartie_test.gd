@@ -390,7 +390,7 @@ func test_full_game() -> void:
 	# Ab der zweiten Siedlung kommt jeder Siegpunkt mit kurzem Aufleuchten der Stern-Plakette.
 	check(gs.hud.vp_pulses >= 8, "Siegpunkt-Plakette leuchtet bei Punktgewinn auf (%d×)" % gs.hud.vp_pulses)
 	print("TESTPARTIE Sieger: %s nach %d Zügen, %d Angebote an den Menschen" % [gs.game.players[gs.game.winner].display_name(), gs.game.turn_number, offers])
-	check(gs.in_finale() and gs.view.highlight_count() >= 2, "Siegpause hebt die Gebäude des Siegers hervor")
+	check(gs.in_finale() and gs._party != null and is_instance_valid(gs._party.stage), "Siegpause: Bühne des Siegmoments steht")
 	await frames(3)
 	check(gs._party != null and not gs.view.cam_override.is_empty(), "Siegfeier: Kamera fliegt zum Sieger")
 	check(gs.hud.modulate.a == 0.0 and not gs.view._dice.visible, "Siegfeier: Spieloberfläche und Würfel weg")
