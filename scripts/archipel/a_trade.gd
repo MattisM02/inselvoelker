@@ -113,14 +113,17 @@ func bank_info(p: int) -> Dictionary:
 	var rates := AGame.empty()
 	var from: Array = []
 	var plain := int(g.people_rule(p, "bank_rate", 4))
+	var usual := int(g.rules.get("bank_rate", 4))
 	for i in AGame.GOODS:
 		if i < AGame.RAW:
 			rates[i] = g.base_rate(p, i)
 		var source := ""
 		if i < AGame.RAW and rates[i] < plain:
 			source = "Hafen" if g.port_applies(p, i) and int(g.board.trade_port.rate) == rates[i] else "Markt"
+		elif i < AGame.RAW and plain < usual and rates[i] == plain:
+			source = "Volk"  # i18n: aus
 		from.append(source)
-	return {"rates": rates, "from": from, "stock": _raw_stock()}
+	return {"rates": rates, "from": from, "stock": _raw_stock(), "people": g.players[p].people, "color": s.color_of(p)}
 
 
 func trader_info(p: int) -> Dictionary:

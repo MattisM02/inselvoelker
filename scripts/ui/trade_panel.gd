@@ -57,7 +57,8 @@ var _room: Array = []
 ## [{id, name, people, color, cap: Array (so viel kann er höchstens geben), can_pay: Callable(want) -> bool,
 ## room: Array (so viel passt noch in sein Lager), fehlt = ohne Grenze}]
 var _partners: Array = []
-## {rates: [Kurs je Gut, 0 = nimmt sie nicht], stock: [Vorrat je Gut], from: [woher der Kurs kommt]} oder {}.
+## {rates: [Kurs je Gut, 0 = nimmt sie nicht], stock: [Vorrat je Gut], from: [woher der Kurs kommt: "Hafen", "Markt",
+## "Volk" oder ""], people und color: Volk für das Symbol bei "Volk"} oder {}.
 var _bank: Dictionary = {}
 ## Wie _bank, dazu {normal: [Kurs ohne Händler], left, total} oder {}.
 var _trader: Dictionary = {}
@@ -191,6 +192,9 @@ class Tile extends PanelContainer:
 	var status: Label
 	var offer: Control
 	var counter := {}
+	## Bank: fester Platz für das Symbol der Kursquelle (Hafen, Marktplatz, Volk); leer = kein Sonderkurs.
+	var source: Control
+	var source_key := "-"
 
 
 ## state: {net, target, index, answers, last} vom letzten Mal (leer = neu).
@@ -362,6 +366,43 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 	return pc
 
 
+## Größe des Symbols der Kursquelle neben dem Bankkurs.
+const SOURCE_PX := 26.0
+
+
+## Woher der beste Bankkurs kommt: "Hafen", "Markt", "Volk" oder "" (gewöhnlicher Kurs).
+func _bank_source() -> String:
+	var best := 0
+	var from := ""
+	for g in _goods:
+		var r := int(_bank.rates[g])
+		if r > 0 and (best == 0 or r < best):
+			best = r
+			from = str(_bank.get("from", [])[g]) if _bank.has("from") else ""
+	return from
+
+
+## Symbol der Kursquelle auf der Bank-Kachel, ohne Text (Mattis 22.12.2026, A-02).
+func _show_source(t: Tile) -> void:
+	var key := _bank_source()
+	if key == t.source_key:
+		return
+	t.source_key = key
+	for c in t.source.get_children():
+		c.queue_free()
+	var icon: Control = null
+	match key:
+		"Hafen":
+			icon = SymbolIcon.make("schiff", SOURCE_PX)
+		"Markt":
+			icon = SymbolIcon.make("siedlung", SOURCE_PX)
+		"Volk":
+			icon = Medallion.make(str(_bank.get("people", "")), _bank.get("color", UITheme.BRASS), SOURCE_PX)
+	if icon != null:
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.source.add_child(icon)
+
+
 func _tile(id: int) -> Tile:
 	var t := Tile.new()
 	t.id = id
@@ -383,6 +424,12 @@ func _tile(id: int) -> Tile:
 		h.add_child(SymbolIcon.make("karte_kaufen" if id == BANK else "handel", 44))
 	else:
 		h.add_child(Medallion.make(str(p.people), p.color, 44.0))
+	if id == BANK:
+		# Immer reserviert, damit der Kurs daneben nie springt.
+		t.source = CenterContainer.new()
+		t.source.custom_minimum_size = Vector2(SOURCE_PX, 44)
+		t.source.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(t.source)
 	var area := Control.new()
 	area.custom_minimum_size.y = 44
 	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -507,6 +554,8 @@ func _update() -> void:
 		t.counter = _answers.get(t.id, {}).get("counter", {}) if _waiting < 0 else {}
 		t.offer.queue_redraw()
 		_fit_status(t.status, "" if not t.counter.is_empty() else _status(t.id))
+		if t.source != null:
+			_show_source(t)
 	if _sign != null:
 		_sign.set_active(target == TRADER, _given_good())
 		add_theme_stylebox_override("panel", TraderSign.frame() if target == TRADER else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12)))
@@ -565,14 +614,13 @@ func _status(id: int) -> String:
 	if id == TRADER:
 		return tr("noch %d") % _trader.left
 	if id == BANK:
+		# Woher der Kurs kommt, zeigt das Symbol daneben (_show_source).
 		var best := 0
-		var from := ""
 		for g in _goods:
 			var r := int(_bank.rates[g])
 			if r > 0 and (best == 0 or r < best):
 				best = r
-				from = str(_bank.get("from", [])[g]) if _bank.has("from") else ""
-		return "%s %d:1" % [tr(from), best] if from != "" else "%d:1" % best
+		return "%d:1" % best
 	if id == ALL:
 		return ""
 	if id == _waiting:
