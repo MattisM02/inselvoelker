@@ -198,20 +198,20 @@ static func dead_end_risks(g: AGame, p: int) -> Dictionary:
 	var lands := {}
 	for v in g.villages_of(p):
 		lands[g.board.vertex_island[v]] = true
-	# Je Ware: 2 = hier möglich, 1 = nur über See, 0 = nirgends mehr.
+	# Je Rohstoff (und damit Ware; die Werkstatt geht immer aufs Heimatfeld): 2 = eigenes Feld oder freies Feld auf
+	# einer Insel mit eigenem Dorf, 1 = freies Feld nur über See, 0 = nirgends mehr (nur noch Tausch).
 	var make: Array = [0, 0, 0, 0, 0]
-	for w in g.workshops_of(p):
-		make[w.ware] = 2
 	for hi in g.board.hexes.size():
 		var r := g.board.hex_res(hi)
-		if r < 0 or make[r] == 2 or not g.slots[hi].has(null):
+		if r < 0 or make[r] == 2:
 			continue
-		if g.has_access(p, hi):
-			make[r] = 2 if g.free_slot(p, hi) >= 0 else make[r]
-			continue
-		for vi in g.board.hexes[hi].vertices:
-			if g.village_spot_free(vi):
-				make[r] = maxi(make[r], 2 if lands.has(int(g.board.hexes[hi].island)) else 1)
+		var owner := g.field_owner(hi)
+		if owner == p:
+			make[r] = 2
+		elif owner < 0 and g.island_open(p, int(g.board.hexes[hi].island)):
+			for vi in g.board.hexes[hi].vertices:
+				if g.village_spot_free(vi):
+					make[r] = maxi(make[r], 2 if lands.has(int(g.board.hexes[hi].island)) else 1)
 	var ship: bool = g.players[p].ships_free > 0
 	if not ship:
 		ship = true

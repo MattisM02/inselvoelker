@@ -82,12 +82,9 @@ static func sea_hex(board, isl: int) -> int:
 	return -1
 
 
-## Heimatfeld der Insel (Konzept 22.12.) oder -1: dort steht dann das Monument statt auf der Landzunge.
+## Heimatfeld der Insel oder -1: dort steht das Monument (ältere Karten: auf der Landzunge).
 static func home_field(board, isl: int) -> int:
-	for hi in board.islands[isl].hexes:
-		if board.hexes[hi].terrain == "homefield":
-			return hi
-	return -1
+	return board.home_field(isl)
 
 
 ## Mitte der Baustelle auf dem Brett.

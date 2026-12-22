@@ -1,7 +1,8 @@
 extends RefCounted
-## Computergegner für den Testmodus Archipel: einfach, aber vollständig.
+## Computergegner fürs Archipel: einfach, aber vollständig.
 ## Er führt eine Wunschliste (Werkstätten für die nächste Monument-Stufe, Bedingungen der Stufe,
-## mehr Ertrag beim knappsten Rohstoff, Seewege) und baut den obersten Wunsch, den er bezahlen kann.
+## mehr Ertrag beim knappsten Rohstoff über neue Felder, Feldausbau und Seewege) und baut den obersten
+## Wunsch, den er bezahlen kann.
 ## step() führt genau eine Handlung aus, damit die Ansicht jede einzeln zeigen kann.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
@@ -15,7 +16,7 @@ const WAIT_OK := 3.0
 const WORK_OK := 7.0
 ## Ab so vielen Runden Wartezeit gilt ein Rohstoff als Engpass, dem alles andere nachsteht.
 const SEVERE_WAIT := 12.0
-## Bis zu so vielen Produktionsgebäuden geht Ertrag vor Werkstätten.
+## Bis zu so vielen eigenen Feldern geht Ertrag vor Werkstätten.
 const EARLY_PRODS := 4
 ## Dauert das Monument beim heutigen Ertrag noch länger als so viele Runden, geht Ertrag vor.
 const GROW_ROUNDS := 8.0
@@ -164,10 +165,10 @@ func _info(g: AGame, p: int) -> Dictionary:
 	for b in buildings:
 		if b.kind == "prod":
 			prods += 1
-			income[b.ware] += float(b.level) * Board.pips(int(g.board.hexes[b.hex].number)) / 36.0 * g.players.size()
+			income[b.ware] += float(g.field_yield(p, b.hex)) * Board.pips(int(g.board.hexes[b.hex].number)) / 36.0 * g.players.size()
 		else:
 			work_levels[b.ware] += g.workshop_capacity(int(b.level))
-			work_rate[b.ware] += float(g.workshop_capacity(int(b.level))) + (1.0 if g.workshop_bonus(p, b.hex, b.ware) else 0.0)
+			work_rate[b.ware] += float(g.workshop_capacity(int(b.level)))
 	# Waren, die für das Monument noch fehlen (alle Stufen) und für die nächste Stufe.
 	var ware_need: Array = [0, 0, 0, 0, 0]
 	var stage_need: Array = [0, 0, 0, 0, 0]
@@ -286,58 +287,11 @@ func _has_kind(out: Array, kind: String) -> bool:
 	return false
 
 
-## Eine Werkstatt für Ware raw braucht ein erschlossenes Feld mit diesem Rohstoff; sonst kommt erst das Dorf dorthin.
-func _wish_workshop(g: AGame, p: int, info: Dictionary, raw: int, out: Array) -> void:
-	if _has_kind(out, "workshop%d" % raw) or info.opening.has(raw):
+## Die Werkstatt für Ware raw steht auf dem Heimatfeld; jede weitere kostet etwas mehr.
+func _wish_workshop(g: AGame, p: int, _info_unused: Dictionary, raw: int, out: Array) -> void:
+	if _has_kind(out, "workshop%d" % raw) or g.has_workshop(p, raw):
 		return
-	var best := -1
-	var best_score := -999.0
-	for hi in _access_hexes(g, p):
-		if g.board.hex_res(hi) != raw or g.free_slot(p, hi) < 0:
-			continue
-		var score := 0.0
-		if g.workshop_bonus(p, hi, raw):
-			score += 50.0
-		# Plätze auf guten Zahlen lieber für Produktionsgebäude frei lassen.
-		if g.prod_count(p, hi) < g.prod_cap(p):
-			score -= Board.pips(int(g.board.hexes[hi].number))
-		if hi != -1 and int(g.board.hexes[hi].island) != g.players[p].home:
-			score -= 1.0
-		if score > best_score:
-			best_score = score
-			best = hi
-	if best < 0:
-		info.opening[raw] = true  # Ein Schiff kostet selbst Waren: nicht im Kreis wünschen.
-		if not _wish_open(g, p, info, raw, out):
-			_wish_cross(g, p, info, raw, "", out)
-			_wish_demolish(g, p, raw, out)
-		return
-	var hi2 := best
-	out.append({"kind": "workshop%d" % raw, "cost": g.cost_of("workshop"), "run": func(): return g.build_workshop(p, hi2, g.free_slot(p, hi2))})
-
-
-## Festgebaut: Die Werkstatt für raw hat keinen Platz, und es geht weder über Land noch übers Meer weiter (oder das
-## Schiff dorthin braucht selbst diese Ware). Dann weicht das schwächste eigene Gebäude auf einem solchen Feld, aber
-## nur, wenn die Werkstatt im selben Zug noch folgen kann.
-func _wish_demolish(g: AGame, p: int, raw: int, out: Array) -> void:
-	if g.builds_left < 2 or not g.can_afford(p, g.cost_of("workshop")):
-		return
-	for w in out:
-		if w.kind in ["cross", "harbor"] or (w.kind == "ship" and (w.cost[RAW + raw] == 0 or g.can_afford(p, w.cost))):
-			return
-	var best := {}
-	var best_worth := INF
-	for b in g.buildings_of(p):
-		if int(b.ware) != raw or not g.has_access(p, b.hex) or not g.slot_allowed(p, b.hex, b.slot):
-			continue
-		var worth := float(b.level) * Board.pips(int(g.board.hexes[b.hex].number))
-		if worth < best_worth:
-			best_worth = worth
-			best = b
-	if not best.is_empty():
-		var hi: int = best.hex
-		var s: int = best.slot
-		out.append({"kind": "demolish", "cost": AGame.empty(), "run": func(): return g.demolish(p, hi, s)})
+	out.append({"kind": "workshop%d" % raw, "cost": g.workshop_cost(p), "run": func(): return g.build_workshop(p, g.home_field(p), raw)})
 
 
 func _wish_needs(g: AGame, p: int, info: Dictionary, need: Dictionary, out: Array) -> void:
@@ -348,75 +302,36 @@ func _wish_needs(g: AGame, p: int, info: Dictionary, need: Dictionary, out: Arra
 			"level3":
 				var best := {}
 				for b in info.buildings:
-					if b.level < 3 and (best.is_empty() or b.level > best.level or (b.level == best.level and b.kind == "prod" and best.kind != "prod")):
+					if b.kind != "prod" or b.level >= AGame.MAX_LEVEL:
+						continue
+					if best.is_empty() or b.level > best.level or (b.level == best.level and Board.pips(int(g.board.hexes[b.hex].number)) > Board.pips(int(g.board.hexes[best.hex].number))):
 						best = b
 				if not best.is_empty():
 					var hi: int = best.hex
 					var s: int = best.slot
 					_add(g, p, info, out, "upgrade", g.upgrade_cost(p, hi, s), func(): return g.upgrade(p, hi, s))
-			"built_hexes":
-				var done := false
-				for hi in _access_hexes(g, p):
-					if _own_count(g, p, hi) == 0 and g.free_slot(p, hi) >= 0 and g.board.hex_res(hi) >= 0:
-						var h2: int = hi
-						_add(g, p, info, out, "prod", g.cost_of("prod"), func(): return g.build_prod(p, h2, g.free_slot(p, h2)))
-						done = true
-						break
-				if not done:
-					_wish_open(g, p, info, -1, out)
+			"fields", "built_hexes":
+				if not _wish_open(g, p, info, -1, out):
+					_wish_cross(g, p, info, -1, "", out)
 			"main_village":
 				_wish_cross(g, p, info, -1, "main", out)
 			"harbor_islands", "routes":
 				_wish_cross(g, p, info, -1, "", out)
 
 
-func _own_count(g: AGame, p: int, hi: int) -> int:
-	var n := 0
-	for b in g.slots[hi]:
-		if b != null and b.owner == p:
-			n += 1
-	return n
-
-
-func _access_hexes(g: AGame, p: int) -> Array:
-	var seen := {}
-	for v in g.villages_of(p):
-		for hi in g.board.land_hexes_of_vertex(v):
-			if g.board.hex_res(hi) >= 0:
-				seen[hi] = true
-	return seen.keys()
-
-
-## Mehr Ertrag für Rohstoff r: neues Gebäude, neues Dorf, Ausbau, Weg oder Überfahrt.
+## Mehr Ertrag für Rohstoff r: neues Dorf an einem freien Feld, Feldausbau, Weg oder Überfahrt.
 func _wish_more(g: AGame, p: int, info: Dictionary, r: int, out: Array) -> void:
-	# a) Neues Produktionsgebäude auf dem besten offenen Feld.
-	var best := -1
-	var best_pips := 0
-	for hi in _access_hexes(g, p):
-		if g.board.hex_res(hi) != r or g.free_slot(p, hi) < 0 or g.prod_count(p, hi) >= g.prod_cap(p):
-			continue
-		# Den letzten Platz für die Werkstatt lassen, die nur hier die Ware herstellen kann.
-		if info.work_levels[r] == 0 and info.ware_need[r] > 0 and g.slots[hi].count(null) <= 1:
-			continue
-		var pips := Board.pips(int(g.board.hexes[hi].number))
-		if pips > best_pips:
-			best_pips = pips
-			best = hi
-	if best >= 0:
-		var hi2 := best
-		_add(g, p, info, out, "prod", g.cost_of("prod"), func(): return g.build_prod(p, hi2, g.free_slot(p, hi2)))
-		return
 	# Teurere Wege zu mehr Ertrag nur, wenn die Partie noch lange genug dauert (oder der Rohstoff ganz fehlt).
 	if info.income[r] > 0.0 and info.remaining < EXPAND_ROUNDS:
 		return
-	# b) Dorf oder Weg zu einem Feld mit dem Rohstoff, das noch nicht offen ist.
+	# a) Dorf oder Weg zu einem freien Feld mit dem Rohstoff.
 	if _wish_open(g, p, info, r, out):
 		return
-	# c) Ausbau des besten Gebäudes.
+	# b) Ausbau des besten eigenen Felds.
 	var up := {}
 	var up_pips := 0
 	for b in info.buildings:
-		if b.kind != "prod" or b.ware != r or b.level >= 3:
+		if b.kind != "prod" or b.ware != r or b.level >= AGame.MAX_LEVEL:
 			continue
 		var pips: int = Board.pips(int(g.board.hexes[b.hex].number)) * 10 - int(b.level)
 		if pips > up_pips:
@@ -429,33 +344,32 @@ func _wish_more(g: AGame, p: int, info: Dictionary, r: int, out: Array) -> void:
 		for w in RAW:
 			if uc[RAW + w] > 0 and g.players[p].stock[RAW + w] < uc[RAW + w] + info.stage_need[w]:
 				spare = false
-	if not up.is_empty() and info.income[r] > 0.0 and spare:
+	if not up.is_empty() and info.income[r] > 0.0 and (spare or info.growing):
 		var hi3: int = up.hex
 		var s3: int = up.slot
 		_add(g, p, info, out, "upgrade", g.upgrade_cost(p, hi3, s3), func(): return g.upgrade(p, hi3, s3))
 		if info.income[r] > 0.3:
 			return
-	# d) Über das Meer zu einem Feld mit dem Rohstoff.
+	# c) Über das Meer zu einem freien Feld mit dem Rohstoff (zuerst die eigene kleine Insel).
 	_wish_cross(g, p, info, r, "", out)
 
 
-## Wunsch: Dorf (oder der nächste Weg dorthin) an einem Feld mit Rohstoff r, das noch nicht offen ist.
-## r = -1: irgendein noch nicht offenes Feld. Liefert true, wenn ein Wunsch entstand.
+## Wunsch: Dorf (oder der nächste Weg dorthin) an einem freien Feld mit Rohstoff r.
+## r = -1: irgendein freies Feld. Liefert true, wenn ein Wunsch entstand.
 func _wish_open(g: AGame, p: int, info: Dictionary, r: int, out: Array) -> bool:
-	var access := {}
-	for hi in _access_hexes(g, p):
-		access[hi] = true
 	var targets := {}
 	for vi in g.board.vertices.size():
 		if not g.village_spot_free(vi):
 			continue
 		var value := 0
-		for hi in g.board.land_hexes_of_vertex(vi):
-			if (access.has(hi) and g.free_slot(p, hi) >= 0) or g.board.hex_res(hi) < 0 or not g.slots[hi].has(null):
-				continue
+		var hit := r < 0
+		for hi in g.claimable(p, vi):
 			if r < 0 or g.board.hex_res(hi) == r:
-				value += Board.pips(int(g.board.hexes[hi].number))
-		if value > 0:
+				value += Board.pips(int(g.board.hexes[hi].number)) * 2
+				hit = true
+			else:
+				value += 1
+		if hit and value > 0:
 			targets[vi] = value
 	return _wish_path(g, p, info, targets, out)
 
@@ -546,7 +460,7 @@ func _island_has(g: AGame, island: int, r: int, kind: String) -> bool:
 	if r < 0:
 		return true
 	for hi in isl.hexes:
-		if g.board.hex_res(hi) == r:
+		if g.board.hex_res(hi) == r and g.field_owner(hi) < 0:
 			return true
 	return false
 
@@ -625,8 +539,8 @@ func _spot_value(g: AGame, p: int, vi: int, r: int, kind: String) -> float:
 	var fits := _island_has(g, island, r, kind)
 	if fits and r >= 0:
 		fits = false
-		for hi in g.board.land_hexes_of_vertex(vi):
-			if g.board.hex_res(hi) == r and g.free_slot(p, hi) >= 0:
+		for hi in g.claimable(p, vi):
+			if g.board.hex_res(hi) == r:
 				fits = true
 	if fits:
 		score += 100.0
@@ -635,7 +549,7 @@ func _spot_value(g: AGame, p: int, vi: int, r: int, kind: String) -> float:
 		score += pips * (3.0 if g.board.hex_res(hi) == r else 1.0)
 		if hi == g.board.market_hex:
 			score += 6.0
-		if g.board.hex_res(hi) >= 0 and g.free_slot(p, hi) < 0:
+		if g.board.hex_res(hi) >= 0 and g.field_owner(hi) >= 0:
 			score -= pips
 	# Ecke am Handelshafen: günstiger Tausch.
 	if g.board.trade_port.get("vertices", []).has(vi):
@@ -654,7 +568,7 @@ func _harbor_helps(g: AGame, p: int, r: int, kind: String, have: Dictionary) -> 
 func _harbor_value(g: AGame, p: int, vi: int, r: int, kind: String, have: Dictionary) -> float:
 	var score := 0.0
 	for island in _reach(g, vi, g.range_of(p)):
-		if have.has(island):
+		if have.has(island) or not g.island_open(p, island):
 			continue
 		score += 1.0
 		if _island_has(g, island, r, kind):
@@ -735,8 +649,6 @@ func _craft(g: AGame, p: int, info: Dictionary, final: bool) -> bool:
 			if w.left <= 0 or not g.can_craft(p, w.hex, w.slot, r):
 				continue
 			var score := (1000.0 if stage_open > 0 else 0.0) + 10.0 * mini(9, maxi(open, stage_open))
-			if g.craft_bonus(p, w.hex, w.slot, r) > 0:
-				score += 5.0
 			if score > best_score:
 				best_score = score
 				best = {"hex": w.hex, "slot": w.slot, "ware": r}
