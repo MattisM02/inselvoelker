@@ -979,7 +979,7 @@ func test_build_after_trade() -> void:
 	check(g.valid_settlement_spots(p).has(spot), "Testplatz gültig")
 	var give_res := 4  # Erz
 	var rate: int = g.trade_rate(p, give_res)
-	g.players[p].res = [1, 1, 1, 0, rate]
+	g.players[p].res = [1, 1, 1, 0, rate * 2]
 	gs.revealed_for = p
 	gs._advance()
 	await frames(2)
@@ -1005,9 +1005,14 @@ func test_build_after_trade() -> void:
 	check(w._info.text.begins_with("Du gibst"), "mit Auswahl steht die Zusammenfassung da: " + w._info.text)
 	eq(w._offer_btn.get_global_rect(), empty_rect, "Knopf springt nicht, wenn die Zeile sich füllt")
 	eq(gs._widget.give()[give_res], rate, "Gib-Menge passt sich dem Kurs an")
+	# Mehrfachtausch: noch einmal hoch = doppelt, ein drittes Mal reicht das Erz nicht.
+	press(&"up")
+	eq([w.give()[give_res], w.want()[3]], [rate * 2, 2], "zweimal hoch: doppelter Tausch")
+	press(&"up")
+	eq([w.give()[give_res], w.want()[3]], [rate * 2, 2], "dreimal geht nicht")
 	press(&"accept")
 	await frames(2)
-	eq(g.players[p].res, [1, 1, 1, 1, 0], "Bankhandel ausgeführt")
+	eq(g.players[p].res, [1, 1, 1, 2, 0], "Bankhandel ausgeführt (zweifach)")
 	it = _bar_item(gs, "settlement")
 	eq(it.get("enabled"), true, "nach dem Bankhandel: Siedlung baubar")
 	gs._widget.select("settlement")

@@ -255,7 +255,8 @@ func _begin() -> void:
 		vm.players[p].player_name = PlayerState.BOT_NAME if bool(seats[p].get("bot", false)) else str(seats[p].get("name", ""))
 	view = BoardView.new()
 	view.fit_margins = [AHud.LEFT_UI, 56, 12, 150]
-	view.piece_symbols = bool(settings.get("piece_symbols", true))
+	# Im Archipel tragen Straßen und Dörfer nie ein Volkssymbol (Mattis 22.12., A-20): Farbe und Modell genügen.
+	view.piece_symbols = false
 	view.archipel_props = true
 	add_child(view)
 	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.

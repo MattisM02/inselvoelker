@@ -13,6 +13,12 @@ const KEEP := 1.45
 const MID := 1.56
 const LANE := 1.4
 const WISH := 2.1  # bis hierhin kostet Küstennähe extra
+## Weite Bögen (_sweep): so viele Durchgänge weg vom Ufer, Breiten der Rundung (weiteste zuerst), gewünschter Abstand zum Land.
+const SWEEP := 30
+const SWEEP_SIGMA: Array[float] = [1.0, 0.7, 0.45, 0.25]
+const SEA := 1.75
+const BOW := 0.05
+const BOW_MAX := 0.6
 ## Steg (Models.harbor in a_extras.gd): reicht von der Ecke aus bis PIER_END, der Querkopf ist PIER_HEAD breit.
 ## Freizuhalten ist ein Kreis um PIER_MID; vor dem Kopf liegt ein Schiff BERTH vor der Ecke, das Heck zum Steg.
 const PIER_END := 0.92
@@ -24,6 +30,8 @@ const BERTH := 1.36
 ## Näher als JOIN laufen zwei Linien desselben Hafens zusammen; erst LEAD Punkte (je 0,1) nach dem Steg.
 const JOIN := 0.42
 const LEAD := 14
+## So stark darf eine gebündelte Linie auf 0,4 knicken (rad).
+const JOIN_BEND := 0.35
 ## Abstand zweier Liegeplätze (das Schiff, 0,82 lang, wendet dort auf der Stelle) und so viel hält eine Linie von einem
 ## fremden ab.
 const APART := 0.85
@@ -384,8 +392,112 @@ func _line(p: Vector2, q: Vector2, a: int, b: int) -> PackedVector2Array:
 		# Erst grob, dann fein: das spart den größten Teil der Rechenzeit.
 		pts = _calm(pts, 1, 1 << 30, 150, 0, 2)
 		pts = _calm(_even(pts, 0.1), 1, 1 << 30, 10, 24)
+		pts = _sweep(pts)
 	_piers = known
 	return pts
+
+
+## Weite Bögen wie bei einem echten Schiff: erst, wo Platz ist, bis SEA vom Ufer weg (in engen Durchfahrten zur Mitte),
+## dann über ein ganzes Feld hinweg gerundet, sodass kein Knick und kein Hin und Her bleibt. Käme der Bogen dem Land oder
+## einem Steg zu nahe, wird er enger.
+func _sweep(pts: PackedVector2Array) -> PackedVector2Array:
+	var n := pts.size() - 1
+	if n < 8:
+		return pts
+	pts = _bow(pts)
+	for pass_no in SWEEP:
+		for i in range(1, n):
+			var p := pts[i].lerp((pts[i - 1] + pts[i + 1]) * 0.5, 0.5)
+			var wide := smoothstep(0.4, 1.6, minf(i, n - i) * 0.1)
+			if wide > 0.0 and not _open(p):
+				var shove := Vector2.ZERO
+				for q in _lands(p):
+					var d := p.distance_to(q)
+					if d < SEA:
+						shove += (p - q) / maxf(d, 0.001) * (SEA - d)
+				p += shove * 0.3 * wide
+			pts[i] = _push(p, LANE, LANE_W)
+	# Je Stelle der weiteste Bogen, der dort und ringsum frei bleibt; dazwischen weich übergeblendet.
+	var levels: Array[PackedVector2Array] = []
+	for sigma: float in SWEEP_SIGMA:
+		levels.append(_gauss(pts, sigma))
+	levels.append(pts)
+	var pick := PackedFloat32Array()
+	pick.resize(n + 1)
+	pick.fill(levels.size() - 1)
+	for l in range(levels.size() - 2, -1, -1):
+		var bad := PackedInt32Array()
+		for i in n + 1:
+			if not _clear(levels[l][i]):
+				bad.append(i)
+		for i in n + 1:
+			if bad.is_empty() or Array(bad).all(func(b): return absi(b - i) > 15):
+				pick[i] = l
+	var soft := PackedFloat32Array(pick)
+	for i in n + 1:
+		var sum := 0.0
+		var w_all := 0.0
+		for k in range(maxi(0, i - 20), mini(n, i + 20) + 1):
+			var w := exp(-0.5 * (k - i) * (k - i) / 64.0)
+			sum += maxf(pick[k], pick[i]) * w if absi(k - i) <= 4 else pick[k] * w
+			w_all += w
+		soft[i] = maxf(pick[i], sum / w_all)
+	var out := pts.duplicate()
+	for i in range(1, n):
+		var l := mini(floori(soft[i]), levels.size() - 2)
+		out[i] = levels[l][i].lerp(levels[l + 1][i], soft[i] - l)
+	if Array(out).all(_clear):
+		return out
+	for round_ in levels:
+		if Array(round_).all(_clear):
+			return round_
+	return pts
+
+
+## Weit genug weg von Land und Stegen für eine fertige Linie?
+func _clear(p: Vector2) -> bool:
+	return _open(p) or (land_dist(p) >= LANE - 0.03 and _piers.all(func(k): return p.distance_to(k[0]) >= k[1] - 0.03))
+
+
+## Biegt die Linie zu einem flachen Bogen (Stich BOW der Länge, höchstens BOW_MAX), zu der Seite mit mehr Wasser.
+func _bow(pts: PackedVector2Array) -> PackedVector2Array:
+	var n := pts.size() - 1
+	var along := PackedFloat32Array([0.0])
+	for i in n:
+		along.append(along[i] + pts[i].distance_to(pts[i + 1]))
+	var total := along[n]
+	var side := (pts[n] - pts[0]).orthogonal().normalized()
+	var sag := minf(total * BOW, BOW_MAX)
+	var best := pts
+	var best_score := -INF
+	for dir: float in [1.0, -1.0, 0.0]:
+		var bent := pts.duplicate()
+		var score := 0.0
+		for i in range(1, n):
+			bent[i] += side * dir * sag * sin(PI * along[i] / total)
+			score += minf(land_dist(bent[i]), WISH + 0.4)
+		# Gleich viel Wasser: lieber gebogen als gerade (die gerade Linie kommt zuletzt).
+		if score > best_score:
+			best = bent
+			best_score = score
+	return best
+
+
+## Gauß-geglättet mit Breite sigma (Feld-Einheiten, Punkte je 0,1); zu den Enden hin schmaler, die Enden bleiben.
+static func _gauss(pts: PackedVector2Array, sigma: float) -> PackedVector2Array:
+	var n := pts.size() - 1
+	var out := pts.duplicate()
+	for i in range(1, n):
+		var s := minf(sigma * 10.0, minf(i, n - i) * 0.5)
+		var r := mini(ceili(s * 2.5), mini(i, n - i))
+		var sum := Vector2.ZERO
+		var w_all := 0.0
+		for k in range(-r, r + 1):
+			var w := exp(-0.5 * k * k / maxf(s * s, 0.01))
+			sum += pts[i + k] * w
+			w_all += w
+		out[i] = sum / w_all
+	return out
 
 
 ## Kommt die Linie own einer früheren aus demselben Hafen (trunks) nahe, läuft sie bis dort auf deren Bahn: Sie schert
@@ -424,7 +536,7 @@ func _join(trunks: Array, own: PackedVector2Array) -> PackedVector2Array:
 ## Hält die ganze Linie Abstand zu Land, Stegen und Schiffen, und ist sie ohne Knick?
 func _clean(pts: PackedVector2Array) -> bool:
 	for i in range(2, pts.size() - 2):
-		if absf((pts[i] - pts[i - 2]).angle_to(pts[i + 2] - pts[i])) > 0.7:
+		if absf((pts[i] - pts[i - 2]).angle_to(pts[i + 2] - pts[i])) > JOIN_BEND:
 			return false
 	return Array(pts).all(func(p): return _open(p) or (land_dist(p) >= LANE - 0.05 and _piers.all(func(k): return p.distance_to(k[0]) >= k[1] - 0.05)))
 

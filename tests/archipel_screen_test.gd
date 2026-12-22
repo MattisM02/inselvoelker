@@ -1440,6 +1440,23 @@ func _run() -> void:
 		ok(s.game.players[me].stock[4] == before + 1, "Tausch bringt 1 Stein")
 		ok(s.game.players[me].stock[0] == 8 - rate, "Tausch kostet %d Holz" % rate)
 		ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
+		# Mehrfachtausch: noch einmal hoch = doppelt (8:2), mehr als die Hand hergibt geht nicht.
+		s.game.players[me].stock[0] = rate * 2 + 1
+		s.game.players[me].stock[4] = 0
+		s._do_action("trade")
+		w = s.trade.panel
+		for k in 4:
+			_press(&"right")
+		_press(&"up")
+		_press(&"up")
+		ok(w.give()[0] == rate * 2 and w.want()[4] == 2, "Zweimal hoch: %d Holz gegen 2 Stein" % (rate * 2))
+		_press(&"up")
+		ok(w.give()[0] == rate * 2 and w.want()[4] == 2, "Dreimal geht nicht, so viel Holz fehlt")
+		_press(&"down")
+		_press(&"up")
+		ok(w.want()[4] == 2, "Runter und wieder hoch")
+		_press(&"accept")
+		ok(s.game.players[me].stock[4] == 2 and s.game.players[me].stock[0] == 1, "Doppelter Tausch bringt 2 Stein für %d Holz" % (rate * 2))
 		# Händler da: steht vorn, ist gewählt, und das Fenster bleibt für den zweiten Tausch offen.
 		s.game.merchant_left = 2
 		s.game.players[me].stock[0] = 5

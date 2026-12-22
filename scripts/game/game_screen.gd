@@ -1979,7 +1979,7 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 	_trade.state["last"] = _trade_last.get(p, {})
 	var w = TradePanel.new()
 	w.kind = _kind_for(p)
-	w.setup(game.players[p].res.duplicate(), partners, _trade.state, {"bank": _bank_info(p), "waiting": waiting})
+	w.setup(game.players[p].res.duplicate(), partners, _trade.state, {"bank": _bank_info(p), "waiting": waiting, "multi": true})
 	_trade.state = w.state()
 	w.offered.connect(func(to: Array, give: Array, want: Array):
 		_trade.state = w.state()
@@ -1989,7 +1989,13 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		_trade_last[p] = w.state().last
 		_trade_open = false
 		_trade.state = {}
-		_do(game.bank_trade(give, get_res)))
+		# Mehrfachtausch (8:2 …): derselbe Tausch so oft wie gewählt; online geht jeder einzeln an den Host.
+		var r: Dictionary = {}
+		for i in w.shop_times():
+			r = game.bank_trade(give, get_res)
+			if not r.ok:
+				break
+		_do(r))
 	w.counter_taken.connect(func(to: int, give: Array, want: Array):
 		_trade.state = w.state()
 		_take_counter(to, give, want))
