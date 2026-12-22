@@ -11,7 +11,7 @@ extends RefCounted
 const LEN := 0.26  # Kastenlänge in Modelleinheiten
 const D := 0.56  # Tiefe
 const H := 0.78  # Wandhöhe
-const Y0 := 0.15  # Unterkante der Wand
+const Y0 := 0.21  # Unterkante der Wand
 const T := Y0 + H  # Oberkante der Wand
 const RISE := 0.13  # Wölbung des Dachs
 const OVER := 0.03  # Dachüberstand
@@ -230,7 +230,7 @@ static func _pipe(st: SurfaceTool) -> void:
 static func _chassis(st: SurfaceTool) -> void:
 	var hz := D * 0.5
 	_box(st, Vector3(-0.46, Y0 - 0.05, -hz + 0.06), Vector3(0.46, Y0, hz - 0.06), CHASSIS)
-	const WR := 0.07
+	const WR := 0.105
 	const AX := -0.04
 	_cyl(st, Vector3(AX, WR, -hz + 0.04), Vector3(AX, WR, hz - 0.04), 0.014, CHASSIS)
 	for side in [-1.0, 1.0]:
