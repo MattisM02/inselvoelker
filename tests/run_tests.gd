@@ -3958,19 +3958,58 @@ func test_music_moods() -> void:
 	check(not a._music.playing and not a._music_old.playing, "headless: keine Musikwiedergabe")
 	a.play_storm_sting()
 	check(not a._sting.playing, "headless: kein Einwurf")
-	# Lobby hat ein eigenes ruhiges Stück; im frühen Spiel wechseln sich zwei Spielstücke ab.
+	# Lobby hat ein eigenes ruhiges Stück; jeder Anlass beginnt mit seinem Erkennungsstück.
 	check(AudioScript.music_path("lobby") != AudioScript.music_path("menu"), "Lobby-Stück eigenes Stück")
-	var alt := AudioScript._first_file(AudioScript.GAME_ALT)
-	check(alt != "" and alt != AudioScript.music_path("game"), "zweites Spielstück vorhanden")
-	eq(a._mood_path("game"), AudioScript.music_path("game"), "erst Stück 2")
-	a._rotate_game_piece()
-	eq(a.music_mood, "game", "nach dem Wechsel weiter Spielmusik")
-	check(a.game_alt and a._mood_path("game") == alt, "dann das zweite Spielstück")
-	a._rotate_game_piece()
-	check(not a.game_alt, "und wieder zurück")
+	for mood in AudioScript.PLAYLIST:
+		check(AudioScript.PAUSE.has(mood), "Pause für %s festgelegt" % mood)
+		var r: Vector2 = AudioScript.PAUSE[mood]
+		check(r.x >= 5.0 and r.y <= 60.0 and r.x < r.y, "Pause %s ruhig, aber nicht endlos" % mood)
+		for path in AudioScript.playlist_paths(mood):
+			check(ResourceLoader.exists(path), "Stück für %s vorhanden" % mood)
+	var game_pool: Array = AudioScript.playlist_paths("game")
+	check(game_pool.size() >= 2, "Spiel wählt aus mindestens zwei Stücken")
+	# Sechs neue Stücke (Storyboard crs_2212): Menü/Lobby 3, Aufbau 4, Mittelspiel 5, Endspiel 2.
+	for want in [["menu", 3], ["lobby", 3], ["game", 4], ["midgame", 5], ["endgame", 2]]:
+		eq(AudioScript.playlist_paths(want[0]).size(), want[1], "Stücke für %s" % want[0])
+	eq(a.piece_path, game_pool[0], "Spiel beginnt mit dem Erkennungsstück")
+	# Viele Stücke hintereinander (wie nach jeder Pause): nie zweimal dasselbe direkt nacheinander.
+	var seen := {}
+	var repeats := 0
+	for i in 40:
+		var before: String = a.piece_path
+		a._on_pause_end()
+		seen[a.piece_path] = true
+		if a.piece_path == before:
+			repeats += 1
+	eq(repeats, 0, "kein Stück zweimal direkt hintereinander")
+	eq(seen.size(), game_pool.size(), "alle Spielstücke kommen dran")
+	var mid_pool: Array = AudioScript.playlist_paths("midgame")
+	var mid_seen := {}
 	a.set_music("midgame")
-	a._rotate_game_piece()
-	eq(a.music_mood, "midgame", "Mittelspiel wird nicht gewechselt")
+	for i in 60:
+		var before2: String = a.piece_path
+		a._on_pause_end()
+		mid_seen[a.piece_path] = true
+		if mid_pool.size() >= 3:
+			var last3: Array = a.history.slice(a.history.size() - 3)
+			check(last3.size() == 3 and last3[0] != last3[1] and last3[1] != last3[2] and last3[0] != last3[2], "Mittelspiel: drei zuletzt gespielte verschieden")
+		check(a.piece_path != before2, "Mittelspiel ohne direkte Wiederholung")
+	eq(mid_seen.size(), mid_pool.size(), "alle Mittelspielstücke kommen dran")
+	# Spiel <-> Mittelspiel unterbricht kein Stück; Endspiel und Sieg kommen sofort.
+	var playing: String = a.piece_path
+	a.set_music("game")
+	eq(a.piece_path, playing, "Wechsel Mittelspiel -> Spiel lässt das Stück ausklingen")
+	check(AudioScript.gentle_step("game", "midgame") and not AudioScript.gentle_step("game", "endgame"), "nur Spiel/Mittelspiel ist ein sanfter Übergang")
+	a.set_music("endgame")
+	eq(a.piece_path, AudioScript.music_path("endgame"), "Endspiel: Spannungsstück sofort")
+	a.set_music("victory")
+	eq(a.piece_path, AudioScript.music_path("victory"), "Sieg: Siegstück sofort")
+	a._on_pause_end()
+	check(AudioScript.playlist_paths(AudioScript.AFTER_VICTORY).has(a.piece_path), "nach dem Siegstück ruhige Stücke")
+	check(a.piece_db >= AudioScript.VOLUME_VARIATION.x and a.piece_db <= AudioScript.VOLUME_VARIATION.y, "Lautstärke je Durchlauf nur leicht variiert")
+	a.set_music("midgame")
+	a.set_music("menu")
+	eq(a.piece_path, AudioScript.music_path("menu"), "Menü beginnt mit Aufbruch")
 	# Sturm-Absenkung auf eigenem Bus, unabhängig von der Überblendung der Abspieler.
 	var pieces := AudioServer.get_bus_index(AudioScript.PIECES_BUS)
 	check(pieces >= 0, "Bus Musikstuecke vorhanden")

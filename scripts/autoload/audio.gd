@@ -39,10 +39,33 @@ const MUSIC := {
 	"endgame": ["4_um_die_krone", "um_die_krone", "endgame"],
 	"victory": ["6_sieg", "sieg", "victory"],
 }
-## Zweites Spielstück für Abwechslung im frühen Spiel: Nach ROTATE_LOOPS Durchläufen blendet
-## „game“ zum jeweils anderen Stück über (Stück 2 <-> Stück 8).
-const GAME_ALT := ["8_felder_im_wind", "felder_im_wind"]
-const ROTATE_LOOPS := 2
+## Musiksystem für stundenlanges Hören: Je Anlass eine Auswahl an Stücken (je Stück: Dateinamen,
+## die erste vorhandene zählt). Beim Betreten eines Anlasses kommt sein erstes Stück (Erkennungsstück),
+## danach zufällig, aber keines der zuletzt gespielten. Kein Stück läuft als harte Schleife: Es klingt
+## vor seinem Ende aus, dann folgt eine ruhige Pause (nur Meer und Wind), dann das nächste.
+const PLAYLIST := {
+	"menu": [["1_aufbruch", "aufbruch", "menu"], ["7_hafenabend", "hafenabend"], ["9_sternennacht_am_hafen"]],
+	"lobby": [["7_hafenabend", "hafenabend"], ["1_aufbruch", "aufbruch", "menu"], ["9_sternennacht_am_hafen"]],
+	"game": [["2_erste_siedler", "erste_siedler", "game"], ["8_felder_im_wind", "felder_im_wind"], ["10_morgennebel"], ["11_fischerboote"]],
+	"midgame": [["3_bluehende_insel", "bluehende_insel"], ["8_felder_im_wind", "felder_im_wind"], ["2_erste_siedler", "erste_siedler", "game"], ["12_markttag"], ["13_regen_auf_dem_strohdach"]],
+	"endgame": [["4_um_die_krone", "um_die_krone", "endgame"], ["14_wettstreit_der_voelker"]],
+	"victory": [["6_sieg", "sieg", "victory"]],
+}
+## Nach dem Siegstück geht es mit den ruhigen Stücken dieses Anlasses weiter.
+const AFTER_VICTORY := "lobby"
+## So viele zuletzt gespielte Stücke kommen nicht gleich wieder (sofern die Auswahl es zulässt).
+const HISTORY := 3
+## Stille zwischen zwei Stücken je Anlass (Sekunden, von–bis). Die Umgebung (Meer, Möwen) läuft weiter.
+const PAUSE := {
+	"menu": Vector2(12.0, 30.0), "lobby": Vector2(12.0, 30.0), "game": Vector2(20.0, 60.0),
+	"midgame": Vector2(20.0, 50.0), "endgame": Vector2(10.0, 25.0), "victory": Vector2(15.0, 30.0),
+}
+## Einblenden eines Stücks nach einer Pause und Ausklingen vor seinem Ende (Sekunden).
+const FADE_IN := 3.0
+const TAIL_FADE := 6.0
+## Leichte Abwechslung je Durchlauf: Lautstärke (dB, von–bis) und Wärme (Tiefpass auf dem Stücke-Bus).
+const VOLUME_VARIATION := Vector2(-1.5, 0.0)
+const WARMTH_CUTOFF: Array[float] = [20000.0, 13000.0, 9000.0]
 ## Kurzer Einwurf bei einer 7 („Sturm zieht auf“, kein Loop); die laufende Musik wird solange leiser.
 const STORM_STING := ["5_sturm", "sturm"]
 const STING_DUCK_DB := -12.0
@@ -50,8 +73,8 @@ const STING_DUCK_DB := -12.0
 ## Überblendung auf den Abspielern. So stören sich beide nicht, und der Einwurf selbst (direkt auf
 ## „Musik“) bleibt laut. Die Musiklautstärke der Optionen gilt über „Musik“ für alles.
 const PIECES_BUS := "Musikstuecke"
-## Überblendung zwischen zwei Stücken (Sekunden).
-const CROSSFADE := 2.0
+## Überblendung zwischen zwei Stücken bei einem Anlasswechsel (Sekunden).
+const CROSSFADE := 4.0
 ## Ab so vielen Siegpunkten beim Führenden: Mittelspiel- bzw. Endspiel-Musik.
 const MIDGAME_VP := 5
 const ENDGAME_VP := 8
@@ -83,10 +106,19 @@ var duck_db := 0.0
 var _quitting := false
 ## Aktueller Musikanlass ("menu", "lobby", "game", "midgame", "endgame", "victory" oder "").
 var music_mood := ""
-## true: „game“ spielt gerade das zweite Spielstück (GAME_ALT).
-var game_alt := false
-## Wechselt im frühen Spiel nach ROTATE_LOOPS Durchläufen das Spielstück.
-var _rotate: Timer
+## Pfad des laufenden Stücks ("" = Pause, Ausklingen oder Stille).
+var piece_path := ""
+## Lautstärke des laufenden Durchlaufs (dB, aus VOLUME_VARIATION).
+var piece_db := 0.0
+## Zuletzt gespielte Stücke (Pfade, neuestes zuletzt).
+var history: Array[String] = []
+## Gestartete Stücke seit dem letzten Anlasswechsel.
+var _mood_plays := 0
+## Startet das Ausklingen kurz vor Stückende bzw. das nächste Stück nach der Pause.
+var _tail_timer: Timer
+var _pause_timer: Timer
+## Tiefpass auf dem Stücke-Bus (Wärme je Durchlauf).
+var _warmth: AudioEffectLowPassFilter
 ## Spielt Menütöne automatisch zu jeder Eingabe (UI_SOUNDS). Bildschirme mit eigenen Tönen
 ## (Lobby) schalten das ab und spielen selbst.
 var auto_ui := true
@@ -202,8 +234,9 @@ func _release_players() -> void:
 	for t in [_music_tween, _sting_tween]:
 		if t != null and t.is_valid():
 			t.kill()
-	if _rotate != null:
-		_rotate.stop()
+	for t in [_tail_timer, _pause_timer]:
+		if t != null:
+			t.stop()
 	if _gull_timer != null:
 		_gull_timer.stop()
 	for p in [_music, _music_old, _sting, _ambient, _gull]:
@@ -238,10 +271,22 @@ func _setup() -> void:
 	_sting.bus = MUSIC_BUS
 	add_child(_sting)
 	_sting.finished.connect(_unduck)
-	_rotate = Timer.new()
-	_rotate.one_shot = true
-	add_child(_rotate)
-	_rotate.timeout.connect(_rotate_game_piece)
+	_tail_timer = Timer.new()
+	_tail_timer.one_shot = true
+	add_child(_tail_timer)
+	_tail_timer.timeout.connect(_on_piece_tail)
+	_pause_timer = Timer.new()
+	_pause_timer.one_shot = true
+	add_child(_pause_timer)
+	_pause_timer.timeout.connect(_on_pause_end)
+	var bus := _ensure_pieces_bus()
+	for i in AudioServer.get_bus_effect_count(bus):
+		if AudioServer.get_bus_effect(bus, i) is AudioEffectLowPassFilter:
+			_warmth = AudioServer.get_bus_effect(bus, i)
+	if _warmth == null:
+		_warmth = AudioEffectLowPassFilter.new()
+		_warmth.cutoff_hz = WARMTH_CUTOFF[0]
+		AudioServer.add_bus_effect(bus, _warmth)
 	_ambient = AudioStreamPlayer.new()
 	_ambient.bus = Settings.BUS_AMBIENT
 	add_child(_ambient)
@@ -330,11 +375,16 @@ func play_music(path: String) -> void:
 
 
 func stop_music() -> void:
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_tail_timer.stop()
+	_pause_timer.stop()
 	_music.stop()
 	_music_old.stop()
 	_sting.stop()
 	_set_duck_db(0.0)
 	music_mood = ""
+	piece_path = ""
 
 
 ## Datei für einen Musikanlass ("" = keine vorhanden).
@@ -350,9 +400,9 @@ var _prefetched: Array = []
 
 ## Stößt das Laden aller Stimmungsstücke und des Sturm-Einwurfs im Hintergrund an (bei Partiestart).
 func prefetch_music() -> void:
-	var paths: Array = [_first_file(STORM_STING), _first_file(GAME_ALT)]
-	for mood in MUSIC:
-		paths.append(music_path(mood))
+	var paths: Array = [_first_file(STORM_STING)]
+	for mood in PLAYLIST:
+		paths.append_array(playlist_paths(mood))
 	for path in paths:
 		if path != "" and not _stream_cache.has(path) and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			if ResourceLoader.load_threaded_request(path) == OK:
@@ -373,24 +423,6 @@ func _stream_at(path: String) -> AudioStream:
 	return _stream_cache[path]
 
 
-## Datei für einen Anlass mit Wechselstück: „game“ nimmt bei game_alt das zweite Spielstück.
-func _mood_path(mood: String) -> String:
-	if mood == "game" and game_alt:
-		var alt := _first_file(GAME_ALT)
-		if alt != "":
-			return alt
-	return music_path(mood)
-
-
-## Nach ROTATE_LOOPS Durchläufen im frühen Spiel zum anderen Spielstück überblenden.
-func _rotate_game_piece() -> void:
-	if music_mood != "game":
-		return
-	game_alt = not game_alt
-	music_mood = ""
-	set_music("game")
-
-
 static func _first_file(names: Array) -> String:
 	for n in names:
 		for ext in [".ogg", ".mp3", ".wav"]:
@@ -400,21 +432,82 @@ static func _first_file(names: Array) -> String:
 	return ""
 
 
-## Wechselt die Musik zum Anlass mit Überblendung. Gleicher Anlass: nichts tun. Fehlt die Datei,
-## klingt das bisherige Stück aus (Platzhalter: Stille).
+## Vorhandene Stücke eines Anlasses (Pfade, Erkennungsstück zuerst).
+static func playlist_paths(mood: String) -> Array[String]:
+	var out: Array[String] = []
+	for names in PLAYLIST.get(mood, []):
+		var path := _first_file(names)
+		if path != "" and not out.has(path):
+			out.append(path)
+	return out
+
+
+## Stücke, aus denen jetzt gewählt wird: nach dem Siegstück die ruhigen Stücke.
+func _mood_pool(mood: String) -> Array[String]:
+	if mood == "victory" and _mood_plays > 0:
+		return playlist_paths(AFTER_VICTORY)
+	return playlist_paths(mood)
+
+
+## Nächstes Stück: beim Betreten des Anlasses sein Erkennungsstück, danach zufällig ohne die zuletzt
+## gespielten (bei kleiner Auswahl wenigstens nicht dasselbe zweimal hintereinander).
+func pick_piece(mood: String) -> String:
+	var pool := _mood_pool(mood)
+	if pool.is_empty():
+		return ""
+	var last: String = history[-1] if not history.is_empty() else ""
+	if _mood_plays == 0 and pool[0] != last:
+		return pool[0]
+	# Gesperrt: die zuletzt gespielten Stücke dieser Auswahl, höchstens so viele, dass eins frei bleibt.
+	var keep := mini(HISTORY, pool.size() - 1)
+	var recent: Array[String] = []
+	for i in range(history.size() - 1, -1, -1):
+		if recent.size() >= keep:
+			break
+		if pool.has(history[i]) and not recent.has(history[i]):
+			recent.append(history[i])
+	var fresh := pool.filter(func(p): return not recent.has(p) and p != last)
+	if fresh.is_empty():
+		fresh = pool
+	return fresh[randi() % fresh.size()]
+
+
+## Spiel und Mittelspiel gehen sanft ineinander über: Das laufende Stück spielt zu Ende (bzw. die
+## Pause läuft weiter), erst das nächste kommt aus der neuen Auswahl.
+static func gentle_step(from: String, to: String) -> bool:
+	return (from == "game" and to == "midgame") or (from == "midgame" and to == "game")
+
+
+## Wechselt die Musik zum Anlass. Gleicher Anlass: nichts tun. Läuft ein Stück, das auch zum neuen
+## Anlass gehört, spielt es weiter; sonst Überblendung zum Erkennungsstück. Fehlt jede Datei, klingt
+## das bisherige Stück aus (Platzhalter: Stille).
 func set_music(mood: String) -> void:
 	_setup()
 	if mood == music_mood:
 		return
+	var prev := music_mood
 	music_mood = mood
-	_rotate.stop()
-	var path := _mood_path(mood)
-	# Fällt der neue Anlass auf dasselbe Stück zurück (z. B. midgame ohne eigene Datei): weiterlaufen lassen.
-	if path != "" and _music.stream != null and _music.stream.resource_path == path and _music.playing:
+	_mood_plays = 0
+	if piece_path != "" and _mood_pool(mood).has(piece_path):
 		return
+	var resting := piece_path == "" and _pause_timer.time_left > 0.0
+	if gentle_step(prev, mood) and (piece_path != "" or resting):
+		return
+	_start_piece(pick_piece(mood))
+
+
+## Startet ein Stück ("" = Stille): überblendet vom laufenden, sonst sanft eingeblendet. Jeder
+## Durchlauf bekommt leicht andere Lautstärke und Wärme; kurz vor dem Ende klingt es aus.
+func _start_piece(path: String) -> void:
+	_tail_timer.stop()
+	_pause_timer.stop()
+	_mood_plays += 1
+	piece_path = path
+	if path != "":
+		history.append(path)
+		if history.size() > 8:
+			history.pop_front()
 	var stream: AudioStream = _stream_at(path)
-	if mood == "game" and stream != null and _first_file(GAME_ALT) != "" and _rotate.is_inside_tree():
-		_rotate.start(maxf(stream.get_length() * ROTATE_LOOPS, 1.0))
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
 	# Aktuelles Stück wird zum ausklingenden, der freie Abspieler übernimmt das neue.
@@ -423,18 +516,46 @@ func set_music(mood: String) -> void:
 	_music_old = old
 	_music.stop()
 	_music.stream = stream
-	_music.volume_db = SILENT_DB if _music_old.playing else 0.0
+	piece_db = randf_range(VOLUME_VARIATION.x, VOLUME_VARIATION.y)
+	_music.volume_db = SILENT_DB
 	if stream != null and should_play(_music.is_inside_tree()):
 		_music.play()
 	if not is_inside_tree():
 		_music_old.stop()
-		_music.volume_db = 0.0
+		_music.volume_db = piece_db
 		return
+	var crossing := _music_old.playing
 	_music_tween = create_tween().set_parallel(true)
-	if _music_old.playing:
+	if crossing:
 		_music_tween.tween_property(_music_old, "volume_db", SILENT_DB, CROSSFADE)
-		_music_tween.tween_property(_music, "volume_db", 0.0, CROSSFADE * 0.6).set_ease(Tween.EASE_OUT)
+	if _music.playing:
+		_music_tween.tween_property(_music, "volume_db", piece_db, CROSSFADE * 0.6 if crossing else FADE_IN).set_ease(Tween.EASE_OUT)
+		_music_tween.tween_property(_warmth, "cutoff_hz", WARMTH_CUTOFF[randi() % WARMTH_CUTOFF.size()], FADE_IN)
+		_tail_timer.start(maxf(stream.get_length() - TAIL_FADE, 1.0))
 	_music_tween.chain().tween_callback(_music_old.stop)
+
+
+## Kurz vor Stückende: ausklingen lassen, dann Pause.
+func _on_piece_tail() -> void:
+	piece_path = ""
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", SILENT_DB, TAIL_FADE).set_ease(Tween.EASE_IN)
+	_music_tween.tween_callback(_music.stop)
+	_music_tween.tween_callback(_begin_pause)
+
+
+## Ruhige Pause zwischen zwei Stücken (Länge aus PAUSE, zufällig).
+func _begin_pause() -> void:
+	var r: Vector2 = PAUSE.get(music_mood, Vector2(20.0, 60.0))
+	if music_mood != "" and _pause_timer.is_inside_tree():
+		_pause_timer.start(randf_range(r.x, r.y))
+
+
+func _on_pause_end() -> void:
+	if music_mood != "":
+		_start_piece(pick_piece(music_mood))
 
 
 ## Musikanlass passend zum Spielstand: Sieg, Endspiel (Führender ab ENDGAME_VP), Mittelspiel
