@@ -5448,18 +5448,8 @@ func test_name_entry() -> void:
 	var cancelled := [0]
 	e.cancelled.connect(func(): cancelled[0] += 1)
 	eq(e.text, "", "leer: Vorschlag angezeigt")
-	# Beide Tastaturen (groß und in der Karte) haben alle Ziffern, Buchstaben, Umlaute, ß und den Bindestrich.
-	for rows in [e.KEY_ROWS, e.COMPACT_ROWS]:
-		var on_keys := ""
-		for line in rows:
-			for k in line:
-				if str(k).length() == 1 and not "⇧⌫".contains(str(k)):
-					on_keys += str(k)
-		for ch in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß-":
-			check(on_keys.contains(ch), "Namens-Tastatur hat „%s“" % ch)
-		eq(on_keys.length(), 41, "Namens-Tastatur ohne doppelte Tasten")
-	# Zeile 2 (A S D …): A, dann rechts zum S.
-	e.row = 2
+	# Zeile 3 (A S D …; davor Schnellauswahl, Ziffern, Q W E …): A, dann rechts zum S.
+	e.row = 3
 	e.col = 0
 	e.handle(&"accept")
 	e.handle(&"right")

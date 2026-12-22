@@ -140,7 +140,7 @@ func test_menu() -> void:
 	e.text = "K7"
 	_key("o")
 	eq(e.text, "K7", "O wird nicht getippt")
-	eq(e._note.text, CodeEntry.NOT_IN_CODE, "Meldung: O gibt es im Code nicht")
+	check(e._note.text.contains("kommen im Code nicht vor"), "Meldung: O gibt es im Code nicht")
 	e.set_note("")
 	var good := NetCode.pretty(NetCode.new_code())
 	e.text = ""

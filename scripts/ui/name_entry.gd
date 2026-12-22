@@ -21,10 +21,10 @@ const HINTS := "A: Taste · B: löschen · Y: Leerzeichen · +: fertig"
 const HINTS_TYPING := "A: fertig · B: abbrechen"
 
 const KEY_ROWS: Array = [
+	["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "ß"],
 	["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
 	["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"],
-	["Y", "X", "C", "V", "B", "N", "M", "ß", "-"],
-	["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+	["Y", "X", "C", "V", "B", "N", "M", "-"],
 	["⇧", "Leer", "⌫", "Fertig"],
 ]
 ## Schmale Form für eine Karte: alphabetisch, sieben Tasten je Reihe.
@@ -33,8 +33,8 @@ const COMPACT_ROWS: Array = [
 	["H", "I", "J", "K", "L", "M", "N"],
 	["O", "P", "Q", "R", "S", "T", "U"],
 	["V", "W", "X", "Y", "Z", "Ä", "Ö"],
-	["Ü", "ß", "-", "1", "2", "3", "4"],
-	["5", "6", "7", "8", "9", "0", "⌫"],
+	["Ü", "ß", "-", "0", "1", "2", "3"],
+	["4", "5", "6", "7", "8", "9", "⌫"],
 	["⇧", "Leer", "Fertig"],
 ]
 const KEY_PX := Vector2(64, 60)
@@ -75,7 +75,7 @@ func setup(title: String, current: String, default_name: String) -> void:
 			quick.append(n)
 	if compact:
 		quick = quick.slice(0, COMPACT_QUICK)
-	row = quick_rows().size()
+	row = quick_rows().size() + (0 if compact else 1)  # große Tafel: auf Q, nicht auf den Ziffern
 	shift = text == ""
 
 
