@@ -1865,7 +1865,7 @@ func test_ability_levels() -> void:
 	eq(g.ability_level_block_reason(BV), "Zu wenig Rohstoffe.", "ohne Karten kein Kauf")
 	no(g.buy_ability_level(), "ohne Karten")
 	var c2: Array = g.ability_level_cost(BV)
-	eq(c2, arr(2, 1, 0, 1, 0), "Stufe 2 kostet 2 Holz, 1 Lehm, 1 Getreide")
+	eq(c2, arr(2, 1, 1, 1, 0), "Stufe 2 kostet 2 Holz, 1 Lehm, 1 Wolle, 1 Getreide")
 	give(g, BV, c2)
 	g.phase = Game.Phase.ROLL
 	no(g.buy_ability_level(), "nicht vor dem Würfeln")
