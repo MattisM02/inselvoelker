@@ -21,7 +21,7 @@ TERRAIN = {
 }
 VOLK = {
     "Bergvolk": "#76132F", "Waldläufer": "#6C2A92",
-    "Handelsliga": "#F6F1E3", "Seefahrerbund": "#4A8CD2",
+    "Handelsliga": "#E07A2E", "Seefahrerbund": "#4A8CD2",
 }
 
 

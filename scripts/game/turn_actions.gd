@@ -5,7 +5,7 @@ extends RefCounted
 const Res = preload("res://scripts/core/res.gd")
 const CostChip = preload("res://scripts/ui/cost_chip.gd")
 
-const UNDO_NAMES := {"road": "Straße", "settlement": "Siedlung", "city": "Stadt", "bank_trade": "Tausch"}
+const UNDO_NAMES := {"road": "Straße", "settlement": "Siedlung", "city": "Stadt", "bank_trade": "Tausch", "ability_level": "Stufenkauf"}
 
 
 static func items(game, p: int) -> Array:
@@ -83,9 +83,12 @@ static func items(game, p: int) -> Array:
 	var ab: Dictionary = pl.ability()
 	if not ab.is_empty():
 		var reason: String = game.ability_block_reason(p)
-		out.append({"id": "ability", "text": str(ab.get("name", "Fähigkeit")), "enabled": reason == "", "reason": reason,
+		# Die nächste Stufe wird über dieselbe Kachel gekauft (Auswahl nutzen / Stufe kaufen).
+		var buyable: bool = game.ability_level_block_reason(p) == ""
+		out.append({"id": "ability", "text": str(ab.get("name", "Fähigkeit")), "enabled": reason == "" or buyable, "reason": reason,
 			"hint": str(ab.get("text", "")), "people": pl.people_id, "color": pl.color(),
-			"charge": int(pl.ability_charge), "cooldown": game.ability_cooldown(p), "usable": reason == ""})
+			"charge": int(pl.ability_charge), "cooldown": game.ability_cooldown(p), "usable": reason == "",
+			"level": pl.ability_level(), "max_level": pl.ability_max_level()})
 	# Immer da (fester Platz, Knöpfe bewegen sich nie); nur aktiv, solange es etwas zurückzunehmen gibt.
 	var undo_kind: String = game.undo_kind()
 	out.append({"id": "undo", "text": "Zurück", "icon": "zurueck", "compact": true, "enabled": undo_kind != "",

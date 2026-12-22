@@ -9,6 +9,10 @@ const GRAIN := 3
 const ORE := 4
 const COUNT := 5
 
+const ResIcon = preload("res://scripts/core/res_icon.gd")
+
+static var _icons := {}
+
 const KEYS: Array[String] = ["wood", "brick", "wool", "grain", "ore"]
 const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Erz"]
 const COLORS: Array[Color] = [
@@ -35,9 +39,22 @@ const DEV_TEXTS := {
 }
 
 
-## Symbol des Rohstoffs (gleiches Bild in HUD, Karten und auf dem Brett).
+## Symbol des Rohstoffs (gleiches Motiv in HUD, Karten und auf dem Brett). Für die Oberfläche: unter etwa 32 px
+## gezeichnet nimmt es von selbst die vereinfachte kleine Fassung (Mattis 22.12., K-11 bis K-13; res_icon.gd).
 static func icon(r: int) -> Texture2D:
+	if not _icons.has(r):
+		_icons[r] = ResIcon.new(icon_full(r), icon_small(r))
+	return _icons[r]
+
+
+## Volle Fassung als gewöhnliche Textur (auch für 3D).
+static func icon_full(r: int) -> Texture2D:
 	return load("res://assets/icons/res_%s.svg" % KEYS[r])
+
+
+## Vereinfachte Fassung für kleine Größen (wenige Flächen, klare Silhouette), auch für Schilder auf dem Brett.
+static func icon_small(r: int) -> Texture2D:
+	return load("res://assets/icons/res_%s_klein.svg" % KEYS[r])
 
 
 static func empty() -> Array:
