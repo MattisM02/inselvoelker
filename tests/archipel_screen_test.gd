@@ -524,7 +524,7 @@ func _test_voyage() -> void:
 	var pl: Dictionary = g.players[0]
 	var ports: Array = range(g.board.vertices.size()).filter(func(v): return g.board.vertices[v].coastal and g.village[v] < 0 and not g.harbor[v])
 	var home: int = ports.filter(func(v): return g.board.vertex_island[v] == pl.home)[0]
-	var far: int = ports.filter(func(v): return g.board.vertex_island[v] != pl.home and s.extras.lanes.loop(home, v) != null)[0]
+	var far: int = ports.filter(func(v): return g.board.vertex_island[v] != pl.home and not s.extras.lanes.line(home, v).is_empty())[0]
 	var island: int = g.board.vertex_island[far]
 	for v in [home, far]:
 		g.village[v] = 0
@@ -546,7 +546,7 @@ func _test_voyage() -> void:
 	s.extras.fleet.finish(0)
 	for i in 400:
 		s.extras.fleet.advance(1.0 / 30.0)
-	ok(not ship.moving() and ship.pos.distance_to(ship.loop.at(ship.stops.y)) < 0.02, "Dann liegt es drüben")
+	ok(not ship.moving() and ship.pos.distance_to(ship.ways[1].pts[-1]) < 0.02, "Dann liegt es drüben")
 	var shown := func() -> int: return int(s.hud.base.shown_res(0)[3])
 	g._arrive(0)
 	s._refresh()

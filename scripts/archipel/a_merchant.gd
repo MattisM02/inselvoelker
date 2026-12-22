@@ -21,9 +21,8 @@ const WAY := 2.4
 ## Wie viel schneller als ein Frachtschiff er beschleunigt und bremst.
 const HASTE := 3.5
 const SHIP_SCALE := 2.2
-## Sein Liegeplatz vor der Ecke: Rahe 0,34 halb breit, der Steg endet bei 0,92. Neben einem Schiff am Steg weiter draußen.
+## Sein Liegeplatz vor der Ecke: Rahe 0,34 halb breit, der Steg endet bei 0,92. Liegt dort ein Schiff oder führt ein Seeweg vorbei, daneben.
 const BERTH := 1.5
-const BERTH_OUT := 1.85
 const STALL_SCALE := 2.3
 const BUNTING: Array[Color] = [Color("#c8463a"), Color("#f2c14e"), Color("#2f9c90"), Color("#f7e6c4")]
 
@@ -135,9 +134,7 @@ func _sail_in(v: int) -> AFleet.Ship:
 	var lanes := _extras.lanes
 	var out := lanes.sea_dir(v)
 	var taken: bool = _game.harbor[v] and fleet._holder(v, null) != null
-	var at := lanes.berth(v, BERTH_OUT if taken else BERTH)
-	if lanes.land_dist(at) < 1.5:
-		at = lanes.berth(v, BERTH)
+	var at := fleet.guest_berth(v, BERTH)
 	var s := AFleet.Ship.new()
 	s.num = -1  # hat Vorfahrt
 	s.beat = 1.7
@@ -147,13 +144,7 @@ func _sail_in(v: int) -> AFleet.Ship:
 	add_child(s.node)
 	var way: Track = null
 	if not reduced:
-		var blocks := PackedVector2Array()
-		for o in fleet.ships:
-			if o.pos != Vector2.INF and o.pos.distance_to(at) < WAY + 1.0:
-				blocks.append(o.pos)
-				if o.v > 0.1:
-					blocks.append(o.pos + o.heading() * o.v * 1.2)  # dort ist es, wenn er vorbeikommt
-		way = _way_in(at, out, blocks)
+		way = _way_in(at, out, _blocks(at))
 		if way == null:
 			way = _way_in(at, out, PackedVector2Array())
 	_from = at
@@ -178,6 +169,17 @@ func _sail_in(v: int) -> AFleet.Ship:
 	return s
 
 
+## Schiffe rings um at, fahrende auch dort, wo sie sind, wenn er vorbeikommt.
+func _blocks(at: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for o in _extras.fleet.ships:
+		if o.pos != Vector2.INF and o.pos.distance_to(at) < WAY + 1.0:
+			out.append(o.pos)
+			if o.v > 0.1:
+				out.append(o.pos + o.heading() * o.v * 1.2)
+	return out
+
+
 ## Kürzeste freie Anfahrt aus WAY Entfernung; null, wenn alles Land oder besetzt ist.
 func _way_in(at: Vector2, out: Vector2, blocks: PackedVector2Array) -> Track:
 	var lanes := _extras.lanes
@@ -187,9 +189,10 @@ func _way_in(at: Vector2, out: Vector2, blocks: PackedVector2Array) -> Track:
 			continue
 		# Kommt er von rechts, läuft er nach links ein, und umgekehrt.
 		var along := Vector2(-out.y, out.x) * (-1.0 if turn > 0.0 else 1.0)
-		var way := lanes.detour(from, at, along, blocks, HASTE)
-		if way != null and way.length < WAY * 1.4:
-			return way
+		for side: Vector2 in [along, -along]:
+			var way := lanes.detour(from, at, side, blocks, HASTE)
+			if way != null and way.length < WAY * 1.4:
+				return way
 	return null
 
 
@@ -205,16 +208,14 @@ func _clear() -> void:
 	if _ship != null:
 		var way: Track = null
 		if not reduced and _ship.pos.distance_to(_from) > 0.3:
-			way = _extras.lanes.leave(_ship.pos, _ship.heading(), _out, WAY, HASTE)
-		if way == null:
-			_sink(_ship)
-		else:
+			way = _extras.lanes.leave(_ship.pos, _ship.heading(), _out, WAY, _blocks(_ship.pos), HASTE)
+		if way != null:
 			way.ports = []
-			_ship.track = way
 			_ship.s = 0.0
 			_ship.docked = false
 			_ship.gone = 0.0
-			_gone.append(_ship)
+		_ship.track = way
+		_gone.append(_ship)
 	_ship = null
 
 
@@ -229,7 +230,10 @@ func _process(delta: float) -> void:
 	if _ship != null:
 		_ship.size = 1.0 if reduced else smoothstep(0.0, 0.8, _ship.pos.distance_to(_from) + 0.25 * _since)
 	for s in _gone.duplicate():
-		s.size = 0.0 if s.track == null else minf(s.size, smoothstep(0.0, 0.8, s.track.length - s.s))
+		if s.track != null and not s.docked:
+			s.size = minf(s.size, smoothstep(0.0, 0.8, s.track.length - s.s))
+		if s.track == null or s.docked or (s.v < 0.02 and s.clear < 0.1):  # kein freier Weg hinaus
+			s.size = 0.0 if reduced else s.size - delta * 1.5
 		if s.size <= 0.02:
 			_gone.erase(s)
 			_sink(s)

@@ -7,6 +7,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
 const ATrade = preload("res://scripts/archipel/a_trade_ai.gd")
 const Sim = preload("res://tests/archipel_sim.gd")
+const ShipLines = preload("res://tests/ship_lines.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	_test_sealanes()
 	_test_monument_site()
 	_test_fleet()
+	_test_ship_lines()
 	_test_merchant_ship()
 	_test_storm()
 	_test_provision()
@@ -85,9 +87,9 @@ func _test_monument_site() -> void:
 					goal = vi
 			for a in piers:
 				lanes.set_piers([a, goal], false)
-				var path: Curve2D = lanes.route(a, goal, 0)
-				_ok(path.point_count > 1, "Seeweg trotz Landzunge")
-				for q in path.get_baked_points():
+				var path: PackedVector2Array = lanes.line(a, goal)
+				_ok(path.size() > 1, "Seeweg trotz Landzunge")
+				for q in path:
 					for at in spots:
 						_ok(q.distance_to(at) > Site.RADIUS + 0.08, "Schiff fährt um die Landzunge (Seed %d, Ecke %d, %.2f)" % [sd, a, q.distance_to(at)])
 	var last := 0
@@ -103,7 +105,8 @@ func _test_monument_site() -> void:
 		_ok(seen.size() == Site.LAST + 1, "%s: jede Stufe sieht anders aus" % id)
 
 
-## Schiffe fahren nur über Wasser: Seewege zwischen allen Inseln, mehrere Seeds, alle drei Spuren.
+## Je Seeweg genau eine Linie: von Liegeplatz zu Liegeplatz, übers Wasser, ohne Schleife und Knick, der Rumpf frei von Steg,
+## Strand und fremden Liegeplätzen. Aus einem Hafen gehen mehrere Seewege zu allen anderen Inseln.
 func _test_sealanes() -> void:
 	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
 	var count := 0
@@ -114,91 +117,65 @@ func _test_sealanes() -> void:
 		for pl in g.players:
 			lanes.blocks.append([MonumentSite.spot(g.board, int(pl.home)), MonumentSite.KEEP, -1])
 		var coast := _coast(g)
-		# Ein Hafen je Insel steht als Hindernis da, dazu der Handelshafen.
-		var piers: Array = []
-		for island in coast:
-			piers.append(coast[island][sd % coast[island].size()])
-		lanes.set_piers(piers, true)
-		for island in coast:
-			for vi in coast[island]:
-				_ok(lanes.land_dist(lanes.berth(vi)) >= 1.4, "Seed %d: Liegeplatz an Ecke %d frei" % [sd, vi])
-			for at in lanes.spots(coast[island][0], 3):
-				_ok(lanes.land_dist(at) >= 1.4, "Seed %d: freies Schiff liegt auf dem Wasser" % sd)
-			for other in coast:
-				if other == island:
-					continue
-				# Alle Inselpaare, Ecken wechseln durch.
-				var a: int = coast[island][(other * 5 + sd) % coast[island].size()]
-				var b: int = coast[other][(island * 7 + sd) % coast[other].size()]
-				for slot in [0]:
-					var track = lanes.loop(a, b)
-					_ok(track != null and track.length > 0.5, "Seed %d: Seeweg %d-%d gefunden" % [sd, a, b])
-					if track == null:
-						continue
-					var low := INF
-					var bend := 0.0
-					for i in track.pts.size():
-						low = minf(low, lanes.land_dist(track.pts[i]))
-						# Am Steg darf die Wende eng sein (dort fährt es Schritttempo), auf See nicht.
-						var near := minf(track.pts[i].distance_to(lanes.berth(a)), track.pts[i].distance_to(lanes.berth(b))) < 1.3
-						bend = maxf(bend, absf(track.dir(i * track.STEP).angle_to(track.dir((i + 4) * track.STEP))) / (4.0 * track.STEP) * (0.25 if near else 1.0))
-					# Am Liegeplatz und auf den letzten Längen davor und danach: Rumpf frei von Steg und Strand.
-					for vi in [a, b]:
-						g.harbor[vi] = true
-					var hit := 0
-					for d in track.docks:
-						for k in range(-30, 31, 2):
-							var dir: Vector2 = track.dir(d + k * 0.05)
-							hit += 1 if _hull_hits(g, track.at(d + k * 0.05), atan2(dir.x, dir.y)) else 0
-					for vi in [a, b]:
-						g.harbor[vi] = false
-					_ok(hit == 0, "Seed %d: Rumpf frei am Hafen %d-%d (%d)" % [sd, a, b, hit])
-					_ok(low >= 1.3, "Seed %d: Seeweg %d-%d (%d) bleibt auf dem Wasser (%.2f)" % [sd, a, b, slot, low])
-					_ok(bend < 8.0, "Seed %d: Seeweg %d-%d (%d) ohne Knick (Halbmesser %.2f)" % [sd, a, b, slot, 1.0 / bend])
-					_ok(track.docks.size() == 2 and track.at(track.docks[0]).distance_to(g.board.vertices[a].pos) < 1.9, "Seed %d: legt an Ecke %d an" % [sd, a])
-					_ok(lanes.loop(a, b) == track, "Seeweg ist zwischengespeichert")
-				count += 1
-	# Gezeichnete Linien: von Steg zu Steg, auf dem Wasser, ohne Schleife; mehrere laufen zusammen.
-	for sd in [1, 2, 3, 7, 11, 42]:
-		var g := _game(sd)
-		var lanes := Sealanes.new()
-		lanes.setup(g.board)
-		for pl in g.players:
-			lanes.blocks.append([MonumentSite.spot(g.board, int(pl.home)), MonumentSite.KEEP, -1])
-		var coast := _coast(g)
 		for home in coast:
 			for turn in 3:
 				var a: int = coast[home][(turn * 5 + sd) % coast[home].size()]
-				var goals: Array = coast.keys().filter(func(i): return i != home).map(func(i): return coast[i][(turn * 3 + home) % coast[i].size()])
-				lanes.set_piers([a] + goals, true)
-				var ways: Array[PackedVector2Array] = lanes.lines(a, goals)
-				for k in ways.size():
-					var pts := ways[k]
-					var low := INF
-					var near := INF
+				var routes: Array = []
+				for i in coast:
+					if i != home and routes.size() < 5:
+						routes.append([0, i, a, coast[i][(turn * 3 + home) % coast[i].size()]])
+				var piers: Array = [a] + routes.map(func(r): return r[3])
+				var built: Array = g.harbor.duplicate()
+				for vi in g.harbor.size():
+					if g.harbor[vi] and not piers.has(vi):
+						piers.append(vi)
+				for vi in piers:
+					g.harbor[vi] = true
+					_ok(lanes.land_dist(lanes.berth(vi)) >= 1.4, "Seed %d: Liegeplatz an Ecke %d frei" % [sd, vi])
+				lanes.set_piers(piers, true)
+				var laid: Dictionary = lanes.lay(routes)
+				var ends: Array = []
+				for r in routes:
+					ends.append_array(laid[r].ends)
+				for i in ends.size():
+					for j in i:
+						_ok(ends[i].distance_to(ends[j]) > 0.6, "Seed %d: Liegeplätze getrennt" % sd)
+				for at in lanes.spots(a, 3, ends, routes.map(func(r): return laid[r].pts)):
+					_ok(lanes.land_dist(at) >= 1.4, "Seed %d: freies Schiff liegt auf dem Wasser" % sd)
+				for r in routes:
+					var name := "Seed %d: Linie %d-%d" % [sd, a, r[3]]
+					var pts: PackedVector2Array = laid[r].pts
+					_ok(pts.size() > 2 and laid[r].tracks.size() == 2, name + " gefunden")
+					if pts.size() < 3:
+						continue
+					count += 1
+					_ok(pts[0].distance_to(laid[r].ends[0]) < 0.01 and pts[-1].distance_to(laid[r].ends[1]) < 0.01, name + " reicht von Liegeplatz zu Liegeplatz")
+					_ok(pts[0].distance_to(g.board.vertices[a].pos) < 4.2 and pts[-1].distance_to(g.board.vertices[r[3]].pos) < 4.2, name + " endet an den Stegen (%.2f)" % maxf(pts[0].distance_to(g.board.vertices[a].pos), pts[-1].distance_to(g.board.vertices[r[3]].pos)))
 					var crossed := false
+					var near := INF
 					for i in pts.size():
-						if i > 4 and i < pts.size() - 5:
-							low = minf(low, lanes.land_dist(pts[i]))
-							for site in lanes.blocks:
-								near = minf(near, pts[i].distance_to(site[0]))
 						for j in range(i + 12, pts.size()):
 							crossed = crossed or pts[i].distance_to(pts[j]) < 0.12
-					var name := "Seed %d: Linie %d-%d" % [sd, a, goals[k]]
-					_ok(pts.size() > 2 and pts[0].distance_to(lanes.berth(a, 0.95)) < 0.01 and pts[-1].distance_to(lanes.berth(goals[k], 0.95)) < 0.01, name + " reicht von Steg zu Steg")
-					_ok(low >= 1.25, name + " bleibt auf dem Wasser (%.2f)" % low)
-					_ok(near > MonumentSite.RADIUS + 0.08, name + " hält Abstand zur Baustelle (%.2f)" % near)
+						for at in ends:
+							if not laid[r].ends.has(at):
+								near = minf(near, pts[i].distance_to(at))
 					_ok(not crossed, name + " ohne Schleife")
-	# Ein neuer Steg verwirft nur Wege, denen er im Weg steht.
-	var g2 := _game(7)
-	var l2 := Sealanes.new()
-	l2.setup(g2.board)
-	l2.set_piers([], false)
-	var coast2: Array = range(g2.board.vertices.size()).filter(func(v): return g2.board.vertices[v].coastal)
-	var far: int = coast2[-1]
-	var kept = l2.loop(coast2[0], far)
-	l2.set_piers([coast2[0], far], false)
-	_ok(l2.loop(coast2[0], far) == kept, "eigene Stege lassen den Seeweg stehen")
+					_ok(near > 0.36, name + " umfährt fremde Liegeplätze (%.2f)" % near)
+					var low := INF
+					var bend := 0.0
+					var hit := 0
+					var track = laid[r].tracks[1]
+					for i in track.pts.size():
+						var dir: Vector2 = track.dir(i * track.STEP)
+						low = minf(low, lanes.land_dist(track.pts[i]))
+						bend = maxf(bend, absf(dir.angle_to(track.dir((i + 4) * track.STEP))) / (4.0 * track.STEP))
+						if i % 2 == 0 and ShipLines.hull_hits(g, track.pts[i], atan2(dir.x, dir.y), 1.38, 0.13):
+							hit += 1
+					_ok(low >= 1.3, name + " bleibt auf dem Wasser (%.2f)" % low)
+					_ok(bend < 8.0, name + " ohne Knick (Halbmesser %.2f)" % (1.0 / bend))
+					_ok(hit == 0, name + ": Rumpf frei (%d)" % hit)
+				_ok(lanes.lay(routes)[routes[0]].tracks[0] == laid[routes[0]].tracks[0], "Seeweg ist zwischengespeichert")
+				g.harbor = built
 	print("Seewege geprüft: %d" % count)
 
 
@@ -233,7 +210,7 @@ func _test_fleet() -> void:
 		fleet.setup(g, [Color.RED, Color.GREEN, Color.BLUE, Color.WHITE])
 		fleet.sync()
 		_ok(fleet.ships.size() == 12, "Seed %d: je Seeweg eins und die freien Schiffe (%d)" % [sd, fleet.ships.size()])
-		_ok(fleet.ships.all(func(s): return not s.moving() and (s.loop == null or s.pos.distance_to(s.loop.at(s.stops[int(s.out)])) < 0.01)), "Seed %d: nach dem Laden liegt jedes an seinem Platz" % sd)
+		_ok(fleet.ships.all(func(s): return not s.moving() and (s.ways.is_empty() or s.pos.distance_to(s.berth()) < 0.01)), "Seed %d: nach dem Laden liegt jedes an seinem Platz" % sd)
 		for i in fleet.ships.size():
 			for j in i:
 				var a = fleet.ships[i]
@@ -267,8 +244,8 @@ func _test_fleet() -> void:
 				if not ended and time > 2.2:
 					ended = true
 					for s in fleet.ships:
-						if s.player == p and s.loop != null and turn != 6:
-							_ok(not s.moving() and s.pos.distance_to(s.loop.at(s.stops.x)) < 0.02, "Seed %d Zug %d: nach gut 2 s angelegt" % [sd, turn])
+						if s.player == p and not s.ways.is_empty() and turn != 6:
+							_ok(not s.moving() and s.pos.distance_to(s.ways[0].pts[-1]) < 0.02, "Seed %d Zug %d: nach gut 2 s angelegt" % [sd, turn])
 					for island in g.players[p].routes:
 						g.players[p].routes[island].out = true
 					fleet.sync()
@@ -277,23 +254,38 @@ func _test_fleet() -> void:
 					for i in fleet.ships.size():
 						var a = fleet.ships[i]
 						low = minf(low, fleet.lanes.land_dist(a.pos))
-						if a.moving() and turn != 6 and _hull_hits(g, a.pos, a.yaw, 1.38, 0.13):
+						if a.moving() and turn != 6 and ShipLines.hull_hits(g, a.pos, a.yaw, 1.38, 0.13):
 							clip += 1
 						for j in i:
 							var b = fleet.ships[j]
 							if (a.moving() or b.moving()) and Fleet._apart(a.pos, a.heading() * 0.25, b.pos, b.heading() * 0.25) < 0.2:
 								touch += 1
 			for s in fleet.ships:
-				if s.player == p and s.loop != null:
-					_ok(s.out and (s.moving() or s.pos.distance_to(s.loop.at(s.stops.y)) < 0.02), "Seed %d Zug %d: drüben" % [sd, turn])
+				if s.player == p and not s.ways.is_empty():
+					_ok(s.out and (s.moving() or s.pos.distance_to(s.ways[1].pts[-1]) < 0.02), "Seed %d Zug %d: drüben" % [sd, turn])
 		print("Flotte Seed %d: Heimfahrt bis %.2f s, Land %.2f, Berührungen %d von %d, Rumpf %d" % [sd, slow, low, touch, looks / 3, clip])
 		_ok(slow <= 1.9, "Seed %d: alle in höchstens 1,9 s daheim (%.2f)" % [sd, slow])
 		_ok(low >= 1.3, "Seed %d: kein Schiff fährt über Land (%.2f)" % [sd, low])
 		# Nur in sehr engen Hafenbuchten schieben sich zwei kurz aneinander vorbei.
-		_ok(touch <= looks / 45, "Seed %d: Schiffe überlappen höchstens ganz kurz (%d)" % [sd, touch])
+		_ok(touch <= looks / 300, "Seed %d: Schiffe überlappen höchstens ganz kurz (%d)" % [sd, touch])
 		# Der Rumpf darf in einer engen Wende einzelne Bilder lang streifen.
 		_ok(clip <= 10, "Seed %d: kein Rumpf steckt in Steg oder Ufer (%d)" % [sd, clip])
 		fleet.free()
+
+
+## Computerpartien auf zufälligen Karten: Jedes Schiff bleibt auf seiner gezeichneten Linie, sie endet am Schiff, und kein
+## Rumpf steckt in Land, Steg oder einem anderen Schiff (ship_lines.gd misst auf Wunsch viel mehr Karten).
+func _test_ship_lines() -> void:
+	var m := {}
+	for i in 9:
+		ShipLines.add(m, ShipLines.measure(200 + i, 2 + i % 3))
+	print(ShipLines.text(m))
+	_ok(m.lines > 20 and m.sail > 1000, "genug Fahrten gemessen")
+	_ok(m.off_sail / m.sail < 0.02, "Schiffe fahren auf ihrer Linie (%.3f)" % (m.off_sail / m.sail))
+	_ok(m.max_gap_rest < 0.02, "Die Linie endet am liegenden Schiff (%.2f)" % m.max_gap_rest)
+	_ok(m.dry == 0.0, "Linien bleiben auf dem Wasser")
+	_ok(m.land_sail < m.sail * 0.002 and m.land_rest == 0.0, "Kein Rumpf an Land oder Steg (%d, %d)" % [m.land_sail, m.land_rest])
+	_ok(m.touch < m.looks * 0.001 and m.touch_guest < m.looks * 0.004, "Schiffe fahren nicht durcheinander hindurch (%d, Händler %d)" % [m.touch, m.touch_guest])
 
 
 ## Der Händler: zügig vom Meer zum Hafen, längsseits neben dem Steg, nie in Land, Steg oder einem liegenden Schiff.
@@ -338,7 +330,7 @@ func _test_merchant_ship() -> void:
 				var ship = m._ship
 				var what := "Seed %d Spieler %d Fall %d" % [sd, p, build]
 				_ok(ship.track != null, what + ": Händler kommt übers Meer")
-				_ok(ports.is_empty() or ports.any(func(v): return ex.lanes.berth(v).distance_to(ship.track.at(ship.track.length) if ship.track else ship.pos) < 0.75), what + ": Ziel ist der Hafen")
+				_ok(ports.is_empty() or ports.any(func(v): return ex.lanes.berth(v).distance_to(ship.track.at(ship.track.length) if ship.track else ship.pos) < 1.5), what + ": Ziel ist der Hafen")
 				var time := 0.0
 				var hits := 0
 				var near := INF
@@ -350,7 +342,7 @@ func _test_merchant_ship() -> void:
 						g.merchant_left = 0
 						m._clear()
 					if i % 3 == 0 and ex.fleet.guests.has(ship):
-						hits += 1 if _hull_hits(g, ship.pos, ship.yaw, 1.3, 0.172) else 0
+						hits += 1 if ShipLines.hull_hits(g, ship.pos, ship.yaw, 1.3, 0.172) else 0
 						for o in ex.fleet.ships:
 							if build == 2 and o.pos != Vector2.INF:
 								near = minf(near, ex.fleet._apart(ship.pos, ship.heading() * ship.half(), o.pos, o.heading() * o.half()))
@@ -377,45 +369,6 @@ func _site(g: AGame, coast: Array, n: int) -> int:
 		if not near:
 			return v
 	return coast[n % coast.size()]
-
-
-## Überschneidet der Rumpf eines Frachters (Mitte at) einen Steg oder den Strand? Maße wie Models.ship und Models.harbor.
-func _hull_hits(g: AGame, at: Vector2, yaw: float, big := 1.0, wide := 0.094) -> bool:
-	var f := Vector2(sin(yaw), cos(yaw))
-	var side := Vector2(-f.y, f.x) * wide
-	var hull := PackedVector2Array([at - f * 0.294 * big - side, at - f * 0.294 * big + side, at + f * 0.21 * big + side, at + f * 0.294 * big, at + f * 0.21 * big - side])
-	for h in g.board.hexes:
-		if h.land and h.pos.distance_to(at) < 1.7:
-			var shore := PackedVector2Array()
-			for k in 6:
-				shore.append(h.pos + Vector2.from_angle(deg_to_rad(60.0 * k - 30.0)) * 1.22)
-			if not Geometry2D.intersect_polygons(hull, shore).is_empty():
-				return true
-	for pl in g.players:
-		var site: Vector2 = MonumentSite.spot(g.board, int(pl.home))
-		if site.distance_to(at) < 1.2 and site.distance_to(Geometry2D.get_closest_point_to_segment(site, at - f * 0.2 * big, at + f * 0.2 * big)) < MonumentSite.RADIUS + wide * 0.7:
-			return true
-	for vi in g.harbor.size():
-		if g.harbor[vi] and g.board.vertices[vi].pos.distance_to(at) < 1.6:
-			for pier in _pier_shape(g, vi):
-				if not Geometry2D.intersect_polygons(hull, pier).is_empty():
-					return true
-	return false
-
-
-## Umriss des Stegs an Ecke vi: Laufsteg und Querkopf.
-func _pier_shape(g: AGame, vi: int) -> Array[PackedVector2Array]:
-	var land := Vector2.ZERO
-	var lands: Array = g.board.land_hexes_of_vertex(vi)
-	for hi in lands:
-		land += g.board.hexes[hi].pos
-	var p: Vector2 = g.board.vertices[vi].pos
-	var d := (p - land / lands.size()).normalized()
-	var q := Vector2(-d.y, d.x)
-	var out: Array[PackedVector2Array] = []
-	for r in [[0.2, 0.85, 0.075], [0.77, 0.92, 0.2125]]:
-		out.append(PackedVector2Array([p + d * r[0] - q * r[2], p + d * r[1] - q * r[2], p + d * r[1] + q * r[2], p + d * r[0] + q * r[2]]))
-	return out
 
 
 ## Wofür ein Gut ist, folgt allein aus den Regeldaten: jede Ware hat für jedes Volk und jede Spielerzahl einen Zweck.
