@@ -124,7 +124,7 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 				if total[r] > 0 and (best < 0 or total[r] > total[best]):
 					best = r
 			return RES_SOUNDS[best] if best >= 0 else ""
-		"dev_bought":
+		"dev_bought", "ability_level":
 			return "dev_bought"
 		"dev_played":
 			return "card_draw"
