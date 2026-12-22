@@ -773,10 +773,17 @@ func _in_view(at: Vector3) -> bool:
 func _bot_step() -> void:
 	if mode != "bot" or game.phase != AGame.Phase.MAIN:
 		return
+	var seen := game.visible.size()
 	var what := bot.step(game)
 	if what == "end" or what == "over" or game.phase != AGame.Phase.MAIN:
 		_advance()
 		return
+	if game.visible.size() != seen and not instant():
+		# Der Computer hat Land entdeckt: Überlegen und Ziehen liefen in diesem Bild, Karte und Nebel folgen im
+		# nächsten, damit kein Bild beides trägt.
+		await get_tree().process_frame
+		if mode != "bot":
+			return
 	_refresh()
 	var slow := what != "trade" and what != "assign" and what != "craft"
 	_after((BOT_BUILD if slow else BOT_STEP) * bot_delay, _bot_step)

@@ -323,7 +323,7 @@ func _remember(sigs: Array, coast: Dictionary, far: float) -> void:
 ## Felder mit Chip und Requisiten, die Häfen und alles, was aus dem ganzen Land entsteht (Strand, Küste im
 ## Meer-Shader, Uferdeko, Büsche, zusammengefasste Meshes). Das Ergebnis ist dasselbe Brett wie nach build();
 ## Figuren bleiben stehen. Passt das alte Brett nicht (andere Größe, erster Aufbau), baut build() alles.
-## staged: Sofort entstehen nur Strand, Küste, Häfen und Figuren; Kamera, Felder, Uferdeko und das Zusammenfassen
+## staged: Sofort werden nur die Figuren abgeglichen; Häfen, Strand, Kamera, Felder, Uferdeko und das Zusammenfassen
 ## folgen in den nächsten Bildern (_process), damit kein Bild lange steht. Das neue Land liegt so lange noch unter
 ## dem Nebel, der sich erst auflöst. finish_extend() holt alles sofort nach.
 func extend(game, staged := false) -> void:
@@ -364,14 +364,8 @@ func extend(game, staged := false) -> void:
 			_piece_nodes[storm].queue_free()
 			_piece_nodes.erase(storm)
 	_ext_harbors = _ext_harbors or _built.harbors != _harbor_sigs()
-	# Strand und Küste für das ganze Land.
-	_sea_coast(_sea_mat)
-	(_static.get_node("Beach") as MeshInstance3D).mesh = _beach_mesh()
-	var pending := _ext_stage != ""
-	var far := _land_far()
-	var coast := coast_spots(_board)
-	_ext_deco = [(pending and _ext_deco[0]) or not is_equal_approx(float(_built.far), far), (pending and _ext_deco[1]) or _built.coast != coast]
-	_remember(sigs, coast, far)
+	# Strand, Küste und Uferdeko folgen in den nächsten Bildern; verglichen wird dort mit dem zuletzt Gebauten.
+	_remember(sigs, _built.coast, float(_built.far))
 	_ext_stage = "camera"
 	_ext_frame = Engine.get_process_frames()
 	sync(game)
@@ -382,7 +376,6 @@ func extend(game, staged := false) -> void:
 ## Was von extend(…, true) noch aussteht: "" nichts, sonst der nächste Schritt und die Felder, die noch fehlen.
 var _ext_stage := ""
 var _ext_hexes: Array[int] = []
-var _ext_deco: Array = [false, false]
 var _ext_frame := -1
 ## Wie oft das Brett ergänzt statt neu gebaut wurde (für Tests).
 var extended := 0
@@ -421,6 +414,9 @@ func _extend_step(budget: int) -> void:
 			_sign_off = PackedVector3Array()
 			for i in _sign_nodes:
 				(_sign_nodes[i] as Node3D).position = (_sign_nodes[i] as Node3D).get_meta("base")
+			# Strand und Küste für das ganze Land.
+			_sea_coast(_sea_mat)
+			(_static.get_node("Beach") as MeshInstance3D).mesh = _beach_mesh()
 			# Kamera und Würfelplatz wie nach build(): neu einpassen, die Kamera sitzt sofort richtig.
 			_clear(_dice)
 			_dice_anchor = Vector3.INF
@@ -447,11 +443,13 @@ func _extend_step(budget: int) -> void:
 				_ext_stage = "deco"
 		"deco":
 			# Was aus dem ganzen Land entsteht: Leben im Meer, Leuchtturm und Boote, Büsche.
-			if _ext_deco[0]:
+			var far := _land_far()
+			var coast := coast_spots(_board)
+			if not is_equal_approx(float(_built.far), far):
 				_static.remove_child(_sea_life)
 				_sea_life.queue_free()
 				_build_sea_life()
-			if _ext_deco[1]:
+			if _built.coast != coast:
 				for c in _static.get_children():
 					if c.name == "Leuchtturm" or String(c.name).begins_with("Boat"):
 						_drop(c)
@@ -461,6 +459,8 @@ func _extend_step(budget: int) -> void:
 					_static.remove_child(c)
 					c.queue_free()
 			_build_flora()
+			_built.far = far
+			_built.coast = coast
 			_ext_stage = "batch"
 		"batch":
 			# Zusammengefasstes auflösen (die Einzelstücke stehen wieder da wie vor _batch) und neu zusammenfassen.
@@ -1345,7 +1345,7 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float) -> Transform3
 
 func _process(delta: float) -> void:
 	_time += delta
-	# Nicht im Bild der Entdeckung selbst: Dort laufen schon Strand, Häfen, Nebel und Gebäude.
+	# Nicht im Bild der Entdeckung selbst: Dort laufen schon Nebel, Gebäude und Schiffe.
 	if _ext_stage != "" and Engine.get_process_frames() != _ext_frame:
 		_extend_step(EXT_BUDGET)
 	# Tempowechsel gleitet, damit Schiffe und Wellen nicht ruckartig langsamer werden; Stillstand gilt sofort.
