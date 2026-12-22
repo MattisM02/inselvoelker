@@ -124,8 +124,6 @@ func update(delta := 0.0) -> void:
 	if _held >= 0.0 and is_open():
 		_held += delta
 		queue_redraw()
-		if _held >= HOLD:
-			_demolish()
 
 
 ## Steht das Gebäude eines gemerkten Ziels nicht mehr (abgerissen oder durch ein anderes ersetzt)?
@@ -136,38 +134,15 @@ func _gone(t: Dictionary) -> bool:
 	return b == null or b.owner != t.p or b.kind != t.id
 
 
-# ---------------------------------------------------------------- Abreißen
+# ---------------------------------------------------------------- Halten
+# Abreißen gibt es nicht mehr: Felder und Werkstätten bleiben. Die Karte hat darum keinen Knopf zum Halten.
 
-## Ist das gezeigte Gebäude ein eigenes, das der Spieler am Zug eindeutig gewählt hat (Maus oder Feld-Ansicht)?
-func _mine(t: Dictionary) -> bool:
-	var g: AGame = s.game
-	return t.has("slot") and g.phase == AGame.Phase.MAIN and int(t.p) == g.current and s._owns(device) \
-		and (s.mode == "slot" or (s.mode == "main" and bool(t.get("mouse", false))))
+func press(_dev: int) -> bool:
+	return false
 
 
-## X gedrückt: Halten beginnt. false, wenn es hier nichts abzureißen gibt.
-func press(dev: int) -> bool:
-	if not is_open() or dev != device or not _mine(target):
-		return false
-	if s.game.can_demolish(int(target.p), target.hex, target.slot):
-		_held = 0.0
-	else:
-		Audio.play("not_allowed", -8.0)
-	return true
-
-
-func release(dev: int) -> void:
-	if dev == device and _held >= 0.0:
-		_held = -1.0
-		queue_redraw()
-
-
-func _demolish() -> void:
-	var t := target
-	close()
-	hovered = {}
-	if s.game.demolish(int(t.p), t.hex, t.slot):
-		s.builder._done()
+func release(_dev: int) -> void:
+	_held = -1.0
 
 
 ## Zeiger über der Karte bzw. über ihrem Knopf „Abreißen“.

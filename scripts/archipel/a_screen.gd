@@ -814,10 +814,11 @@ func _main_actions() -> Array:
 	var p := game.current
 	var people := str(game.players[p].people)
 	var shops := game.workshops_of(p).size()
-	var free := game.crafts_free(p)
+	# Herstellen ist nicht begrenzt: Die Marke nennt, wie oft das Lager es gerade hergibt.
+	var free := game.crafts_possible(p)
 	return builder.items() + [
 		{"id": "craft", "text": "Werkbank", "picture": AActionBar.picture(people, "craft"), "enabled": shops > 0,
-			"reason": "" if shops > 0 else "erst Werkstatt bauen", "badge": str(free) if game.crafts_possible(p) > 0 else ""},
+			"reason": "" if shops > 0 else "erst Werkstatt bauen", "badge": str(free) if free > 0 else ""},
 		{"id": "trade", "text": "Handeln", "picture": AActionBar.picture(people, "trade"),
 			"badge": "%d:1 ×%d" % [game.bank_rate(p), game.merchant_left] if game.merchant_left > 0 else "", "badge_kind": "trader"},
 		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true},

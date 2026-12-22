@@ -334,12 +334,19 @@ func _draw() -> void:
 		_draw_flight(a)
 
 
-## Eine Marke je Herstellung dieser Ware in diesem Zug; verbrauchte sind leer. Ohne passende Werkstatt: ihr Symbol.
+## Marke der Werkstatt dieser Ware. Mit rules.craft_limit eine Marke je Herstellung in diesem Zug (verbrauchte sind
+## leer). Ohne passende Werkstatt: ihr Symbol.
 func _draw_pips(r: int) -> void:
 	var n := game.crafts_for(player, r)
 	var mid := _o + _card_rect(r).position + Vector2(CARD.x * 0.5, STRIP * 0.5 + 1)
 	if n.y <= 0:
 		_draw_workshop(mid, UITheme.PARCHMENT_DIM)
+		return
+	if n.y >= game.UNLIMITED:
+		# Herstellen ist nicht begrenzt: ein goldener Hammer zeigt, dass die Werkstatt steht.
+		draw_circle(mid, 12.8, UITheme.GOLD, true, -1.0, true)
+		draw_arc(mid, 12.8, 0, TAU, 28, UITheme.PANEL_BORDER, 2.0, true)
+		_draw_hammer(mid, 12.8, UITheme.INK)
 		return
 	var step := minf(32.0, (CARD.x - 20.0) / n.y)
 	var px := step * 0.4

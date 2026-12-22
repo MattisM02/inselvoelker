@@ -52,54 +52,71 @@ func _reach(view, ids: Array, start: int) -> Dictionary:
 	return seen
 
 
+## Werkstatt: Heimatfeld mit den fünf Plätzen, nur fehlende wählbar. Ausbau: eigenes Feld auf der Karte wählen,
+## volle Felder nennen den Grund. Jedes Feld ist per Steuerkreuz erreichbar.
 func _test_field_pick(s) -> void:
 	var g: AGame = s.game
 	var me: int = g.current
 	var stock: Array = g.players[me].stock.duplicate()
 	var builds: int = g.builds_left
+	var hf := g.home_field(me)
+	var slots: Array = g.slots[hf].duplicate(true)
+	var levels := {}
+	for f in g.fields_of(me):
+		levels[f] = g.field_level(f)
 	g.builds_left = 3
+	g.players[me].stock.fill(12)
 	for i in AGame.RAW:
-		g.players[me].stock[i] = 12
-	# Ein eigenes Feld bis zur Grenze mit Ertragsgebäuden füllen.
-	var hi := -1
-	for h in g.access_hexes(me):
-		if g.slots[h].count(null) >= 3 and s.builder.work_slots(h).size() > g.prod_cap(me) - g.prod_count(me, h):
-			hi = h
-			break
-	ok(hi >= 0, "Eigenes Feld mit freien Plätzen gefunden")
-	if hi < 0:
-		return
-	var slots: Array = g.slots[hi].duplicate(true)
-	while g.prod_count(me, hi) < g.prod_cap(me):
-		g.slots[hi][s.builder.work_slots(hi)[0]] = {"owner": me, "kind": "prod", "level": 1, "ware": g.board.hex_res(hi), "paused": false}
+		g.slots[hf][i] = null
+	g.slots[hf][1] = g._workshop_entry(me, 1)
+	s._refresh()
+	s.show_main()
 	s.builder.choose({"id": "work"})
-	ok(s.mode == "pick" and s._pick_ids.has(hi) and not bool(s._pick_info[hi].blocked), "Werkstatt: Feld mit %d Ertragsgebäuden ist wählbar" % g.prod_cap(me))
+	ok(s.mode == "slot" and s._slot_hex == hf and s._field_hex == hf, "Werkstatt: Ansicht des Heimatfelds (Modus %s)" % s.mode)
+	ok(s._slot_ids == [0, 2, 3, 4], "nur die fehlenden Werkstätten sind wählbar: %s" % str(s._slot_ids))
+	ok(s.hud._info.text == s.builder.work_text(0), "Infozeile nennt die Werkstatt: " + s.hud._info.text)
+	_press(&"right")
+	ok(s._slot_ids[s._slot_i] == 2 and s.hud._info.text == s.builder.work_text(2), "Rechts wählt die nächste Werkstatt")
+	_press(&"back")
+	ok(s.mode == "main" and s.bar.visible, "Zurück zur Leiste")
+	s.builder.choose({"id": "work"})
+	_press(&"right")
+	_press(&"accept")
+	ok(g.has_workshop(me, 2) and g.slots[hf][2].kind == "work", "Werkstatt gebaut")
+	ok(s.mode == "main" and s.bar.visible and g.builds_left == 2, "Nach dem Bau steht die Leiste wieder da (Modus %s)" % s.mode)
+	# Ausbau: Felder auf Stufe 3 sind gesperrt und nennen den Grund.
+	var fields := g.fields_of(me)
+	for f in fields:
+		g.slots[f][AGame.CENTER_SLOT].level = 1
+	g.slots[fields[0]][AGame.CENTER_SLOT].level = 3
+	g.players[me].stock.fill(12)
+	s.show_main()
+	s.builder.choose({"id": "upgrade"})
+	ok(s.mode == "pick" and s._pick_ids.has(fields[0]) and bool(s._pick_info[fields[0]].blocked), "Ausbau: Feld auf Stufe 3 erscheint gesperrt")
+	ok(fields.all(func(f): return s._pick_ids.has(f)) and s._pick_ids.size() == fields.size(), "Ausbau: genau die eigenen Felder")
+	s._sel = fields[0]
+	s._pick_note()
+	ok(s.hud._info.text == s._pick_info[fields[0]].text and s.hud._info.text != "", "Der Grund steht in der Infozeile")
+	_press(&"accept")
+	ok(s.mode == "pick" and g.field_level(fields[0]) == 3, "Gesperrtes Feld lässt sich nicht ausbauen")
 	var found := false
 	for i in 40:
-		if s._sel == hi:
+		if s._sel == fields[1]:
 			found = true
 			break
-		# Echte Eingabe: Weiterschalten mit X.
 		_press(&"x")
-	ok(found, "Volles Feld mit X erreicht")
+	ok(found, "Jedes eigene Feld mit X erreicht")
+	s._pick_note()
+	ok(s.hud._info.text.contains(str(g.field_yield(me, fields[1], 2))), "Infozeile nennt den neuen Ertrag: " + s.hud._info.text)
 	_press(&"accept")
-	ok(s.mode == "slot" and s._slot_hex == hi, "Feld-Ansicht zeigt die Bauplätze (Modus %s)" % s.mode)
-	_press(&"accept")
-	ok(s.mode == "main" and s.bar.visible, "Nach dem Bau steht die Leiste wieder da (Modus %s)" % s.mode)
-	s.builder.choose({"id": "prod"})
-	if s.mode == "pick":
-		ok(s._pick_ids.has(hi) and bool(s._pick_info[hi].blocked), "Ertragsgebäude: volles Feld erscheint gesperrt")
-		s._sel = hi
-		s._pick_note()
-		ok(s.hud._info.text == s._pick_info[hi].text, "Der Grund steht in der Infozeile")
-		_press(&"accept")
-		ok(s.mode == "pick", "Gesperrtes Feld lässt sich nicht bebauen")
-		_press(&"back")
-	ok(s.mode == "main", "Zurück im Hauptzug (Modus %s)" % s.mode)
-	g.slots[hi] = slots
+	ok(g.field_level(fields[1]) == 2 and s.mode == "main", "Feld auf Stufe 2 ausgebaut (Modus %s)" % s.mode)
+	for f in levels:
+		g.slots[f][AGame.CENTER_SLOT].level = levels[f]
+	g.slots[hf] = slots
 	g.players[me].stock = stock
 	g.builds_left = builds
 	s._refresh()
+	s.show_main()
 	# Viele Lagen: von jedem Feld aus ist jedes andere nur mit Richtungen erreichbar.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -126,7 +143,7 @@ func _test_bar(s) -> void:
 	var g: AGame = s.game
 	var me: int = g.current
 	var pl: Dictionary = g.players[me]
-	var keep := [pl.stock.duplicate(), g.builds_left, pl.ships_free, pl.routes.duplicate(true)]
+	var keep := [pl.stock.duplicate(), g.builds_left, pl.routes.duplicate(true)]
 	var at := func(id: String) -> Dictionary:
 		for it in s._main_actions():
 			if it.id == id:
@@ -142,7 +159,7 @@ func _test_bar(s) -> void:
 		ok(it.picture != null, "%s hat ein Bild" % it.id)
 		if it.id != "monument":
 			ok(bool(it.enabled) == not s.builder.targets(it.id).is_empty(), "%s: machbar wie im Regelkern" % it.id)
-	ok(at.call("road").cost == g.cost_of("road") and at.call("work").cost == g.cost_of("workshop"), "Kosten wie im Regelkern")
+	ok(at.call("road").cost == g.cost_of("road") and at.call("work").cost == g.workshop_cost(me) and at.call("sealane").cost == g.sealane_cost(me), "Kosten wie im Regelkern")
 	ok(at.call("monument").cost == g.monument_cost(me) and at.call("monument").stages == 3, "Monument: Kosten der nächsten Stufe, drei Stufen")
 	var up: Dictionary = s.builder._upgrade_target()
 	if not up.is_empty():
@@ -151,7 +168,7 @@ func _test_bar(s) -> void:
 	s.bar.select("work")
 	if at.call("work").enabled:
 		_press(&"accept")
-		ok(s.mode == "pick" and not s.bar.visible, "Werkstatt: Feldwahl auf der Karte")
+		ok(s.mode == "slot" and not s.bar.visible, "Werkstatt: Plätze auf dem Heimatfeld")
 		_press(&"back")
 		ok(s.mode == "main" and s.bar.current() == "work", "Zurück zur selben Kachel (%s)" % s.bar.current())
 	# Arm: alles mit Platz ist zu teuer, gesperrte Kachel tut nichts.
@@ -164,31 +181,54 @@ func _test_bar(s) -> void:
 	# Keine Bauaktion mehr.
 	g.builds_left = 0
 	pl.stock.fill(12)
-	for id in ["prod", "work", "upgrade", "road", "village", "harbor", "post", "monument"]:
+	for id in ["work", "upgrade", "road", "village", "harbor", "sealane", "post", "monument"]:
 		ok(not at.call(id).enabled and at.call(id).reason == "keine Bauaktion", "%s ohne Bauaktion: %s" % [id, at.call(id).reason])
-	# „Schiffe“ öffnet die Seekarte auch ohne Bauaktion; Zurück führt auf dieselbe Kachel.
-	pl.ships_free = 2
-	ok(at.call("ships").badge == "2", "Schiffe: Marke zählt die freien")
-	pl.ships_free = 0
-	ok(at.call("ships").get("badge", "") == "", "Schiffe: keine Marke ohne freies Schiff")
+	# Seeweg: wie ein Weg, Ziel auf der Karte wählen; ohne Hafen nennt die Kachel den Grund.
+	g.builds_left = 3
 	var sail: bool = not g.harbors_of(me).is_empty()
-	ok(at.call("ships").enabled == sail and (sail or at.call("ships").reason == "kein Hafen"), "Schiffe geht mit eigenem Hafen")
+	ok(sail or at.call("sealane").reason == "erst Hafen bauen", "Seeweg ohne Hafen: %s" % at.call("sealane").reason)
+	ok(at.call("sealane").get("badge", "") == "", "Seeweg: keine Marke, es gibt keine freien Schiffe mehr")
+	ok(not s._main_actions().any(func(it): return it.id == "ships"), "kein Schiffsmenü in der Leiste")
+	if not sail:
+		var coast: Array = g.villages_of(me).filter(func(v): return g.board.vertices[v].coastal)
+		if not coast.is_empty():
+			g.harbor[coast[0]] = true
+			g._reveal(me, coast[0], true)
+			s._refresh()
 	s.show_main()
-	if sail:
-		s.bar.select("ships")
+	if at.call("sealane").enabled:
+		s.bar.select("sealane")
 		_press(&"accept")
-		ok(s.mode == "sea" and not s.bar.visible, "Schiffe öffnet die Seekarte")
+		ok(s.mode == "pick" and not s.bar.visible and s._pick_kind == "vertex", "Seeweg: Ziel auf der Karte wählen (Modus %s)" % s.mode)
+		var want: Dictionary = g.sealane_targets(me)
+		ok(s._pick_ids.size() == want.size() and s._pick_ids.all(func(v): return want.has(v)), "Seeweg: genau die Ziele des Regelkerns")
+		ok(s.mode != "sea", "keine Seekarte")
 		_press(&"back")
-		ok(s.mode == "main" and s.bar.current() == "ships", "Zurück von der Seekarte zur selben Kachel (%s, %s)" % [s.mode, s.bar.current()])
+		ok(s.mode == "main" and s.bar.current() == "sealane", "Zurück zur selben Kachel (%s, %s)" % [s.mode, s.bar.current()])
+		# Bauen: ein Druck, am Ziel stehen Dorf und Hafen, die Insel ist verbunden.
+		var routes: int = pl.routes.size()
+		_press(&"accept")
+		var to: int = s._sel
+		_press(&"accept")
+		ok(pl.routes.size() == routes + 1 and g.village[to] == me and g.harbor[to], "Seeweg gebaut: Dorf mit Hafen am Ziel")
+		ok(s.mode == "main" and s.bar.current() == "sealane", "nach dem Bau zurück auf der Kachel (Modus %s)" % s.mode)
+		g.village[to] = -1
+		g.harbor[to] = false
+		for hi in g.board.land_hexes_of_vertex(to):
+			if g.field_owner(hi) == me:
+				g.slots[hi][AGame.CENTER_SLOT] = null
+	if not sail:
+		for v in g.villages_of(me):
+			g.harbor[v] = false
 	pl.stock = keep[0]
 	g.builds_left = keep[1]
-	pl.ships_free = keep[2]
-	pl.routes = keep[3]
+	pl.routes = keep[2]
+	s._refresh()
 	# Kacheln liegen in der Leiste und überlappen nicht; Links/Rechts erreicht jede und läuft um; die Maus trifft jede.
 	s._bar_last = ""
 	s.show_main()
 	var n: int = s.bar.items.size()
-	ok(n == 12, "Zwölf Kacheln (%d)" % n)
+	ok(n == 11, "Elf Kacheln (%d)" % n)
 	for i in n:
 		ok(s.bar.BAR.encloses(s.bar.tile_rect(i)), "Kachel %d liegt in der Leiste" % i)
 		if i > 0:
@@ -249,9 +289,9 @@ func _test_storm_pick() -> void:
 			_press(&"rb")
 		for i in 30:
 			view._update_camera(0.1)
-		var other: int = g.board.islands[g.board.hexes[s._sel].island].hexes[0]
-		if other == s._sel or other == g.storm_hex:
-			other = g.board.islands[g.board.hexes[s._sel].island].hexes[1]
+		var there: Array = g.board.islands[g.board.hexes[s._sel].island].hexes.filter(func(hi): return s._pick_ids.has(hi) and hi != s._sel and hi != g.storm_hex)
+		ok(not s._pick_ids.has(g.home_field(1)) and not s._pick_ids.has(g.home_field(0)), "Heimatfelder sind keine Sturmziele")
+		var other: int = there[0]
 		s._on_pointer(s._world_px(view._hex_ring_pos(other)))
 		ok(s._sel == other, "Maus wählt das Feld unter dem Zeiger")
 		_press(&"accept")
@@ -312,272 +352,6 @@ func _dice_free() -> void:
 		ok(mesh.surface_get_material(i).render_priority > sym.render_priority, "Würfel zeichnen nach den Volkssymbolen")
 		ok(not mesh.surface_get_material(i).no_depth_test, "Würfel scheinen nirgends durch")
 	sym.free()
-	s.queue_free()
-	await get_tree().process_frame
-
-
-## Geht auf der Seekarte gerade etwas (Überfahrt oder freies Schiff auf einen Seeweg)?
-func _can_sail(s) -> bool:
-	var g: AGame = s.game
-	if g.players[g.current].ships_free <= 0:
-		return false
-	if not g.players[g.current].routes.is_empty():
-		return true
-	var cross: Dictionary = g.cross_targets(g.current)
-	return cross.keys().any(func(v): return g.can_cross(g.current, cross[v], v))
-
-
-## Seekarte: jedes Ziel per Steuerkreuz und Schultertasten, Linien nur über Wasser, nichts im Nebel verraten,
-## ein Druck führt aus, die Kamera kehrt genau zurück.
-func _test_seamap(people: String) -> void:
-	var s = AScreen.new()
-	s.bot_delay = 0.5
-	s.settings = {"reduce_motion": false}
-	add_child(s)
-	var seats := _seats(1)
-	for seat in seats:
-		if seat.people == people:
-			seat.people = seats[0].people
-	seats[0].people = people
-	s.start(seats, {"mode": "archipel", "test": true}, 7)
-	var g: AGame = s.game
-	var pl: Dictionary = g.players[0]
-	for vi in g.villages_of(0):
-		if g.board.vertices[vi].coastal and g.harbors_of(0).is_empty():
-			g.harbor[vi] = true
-	g._reveal(0, g.harbors_of(0)[0], false)
-	pl.ships_free = 1
-	for i in AGame.GOODS:
-		pl.stock[i] = 9
-	g._start_main()
-	s.show_main()
-	s.view.home_focus = s.home_center(0)
-	s.view.zoom_by(0.6 - s.view.zoom())
-	s.view.set_pan(Vector3(1.2, 0, -0.7))
-	s.view.rotate_by(0.3)
-	for i in 60:
-		s.view._update_camera(0.1)
-	var before: Transform3D = s.view.camera().transform
-	var map = s.seamap
-	var clock := Time.get_ticks_msec()
-	map.open(s.show_main)
-	print("Seekarte geöffnet (%s): %d Ziele auf %d Inseln, %d ms" % [people, map.targets.size(), map.shown.size(), Time.get_ticks_msec() - clock])
-	ok(s.mode == "sea" and map.is_open() and not map.targets.is_empty(), "Seekarte offen mit Zielen (%s)" % people)
-	for i in 20:
-		map._process(0.05)
-		s.view._update_camera(0.05)
-	var cam: Camera3D = s.view.camera()
-	ok(cam.global_basis.z.y > 0.99, "Kamera schaut senkrecht nach unten")
-	var screen := Rect2(Vector2.ZERO, s.get_viewport().get_visible_rect().size)
-	var panels := Rect2(0, 0, s.view.fit_margins[0], screen.size.y)
-	var ids: Array = map.targets.map(func(t): return int(t.v))
-	for t in map.targets:
-		ok(g.board.vertices[t.v].coastal and g.vertex_visible(t.v), "Ziel %d ist eine sichtbare Küste" % t.v)
-		var at: Vector2 = map.px(map.berth(t.v))
-		ok(screen.grow(-10).has_point(at) and not panels.has_point(at), "Ziel %d im freien Bild (%s)" % [t.v, at])
-		for b in map.BoardView.block_rects(s.view.fit_blocks, map._size):
-			ok(not (b as Rect2).grow(Marks.BIG - 1.0).has_point(at), "Ziel %d samt Marke nicht unter Protokoll oder Zieltafel (%s)" % [t.v, at])
-	for start in ids:
-		var seen := {start: true}
-		var todo: Array = [start]
-		while not todo.is_empty():
-			var from: int = todo.pop_back()
-			for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				var next: int = map.step_selection("", ids, from, dir)
-				if not seen.has(next):
-					seen[next] = true
-					todo.append(next)
-		if seen.size() < ids.size():
-			ok(false, "Ab Hafen %d nur %d von %d Zielen per Steuerkreuz" % [start, seen.size(), ids.size()])
-	# Schultertasten: jede Insel einmal, dann wieder am Anfang.
-	var first: int = map.sel
-	var islands := {}
-	for i in map.shown.size():
-		islands[int(map.target(map.sel).island)] = true
-		_press(&"rb")
-	ok(islands.size() == map.shown.size() and map.sel == first, "Schultertasten erreichen jede Insel")
-	# Linien entstehen über mehrere Bilder (Suche im Nebenfaden, wenige Bänder je Bild): bis alle da sind.
-	for i in 600:
-		if not map._open_lines:
-			break
-		await get_tree().process_frame
-	ok(map._lines.size() == map.shown.size(), "Eine Linie je Insel")
-	_sea_lines(s)
-	# Maus: ein Punkt auf der Marke wählt das Ziel.
-	for t in map.targets:
-		if int(map.shown[t.island]) == int(t.v):
-			ok(map.hover(map.px(map.berth(t.v))) == &"accept" and map.target(map.sel).island == t.island, "Maus wählt Hafen %d" % t.v)
-	ok(map.hover(map.marks.button_rect(&"x").get_center()) == &"x", "Maus trifft den Knopf „Schiff bauen“")
-	# Ein Druck: Überfahrt, die Karte bleibt offen, das Ziel ist jetzt ein Seeweg. Möglichst weit weg, damit neues
-	# Land auftaucht und das Brett neu gebaut wird.
-	var far := -1
-	for t in map.targets:
-		if far < 0 or g.board.sea_between(int(t.from), int(t.v)) > g.board.sea_between(int(map.target(far).from), far):
-			far = int(t.v)
-	map.select(far)
-	var seen_before: int = g.discovered.size()
-	var goal: Dictionary = map.target(map.sel)
-	var button: Rect2 = map.marks.button_rect(&"x")
-	_press(&"accept")
-	ok(g.village[goal.v] == 0 and pl.routes.has(goal.island) and pl.ships_free == 0, "Ein Druck setzt über")
-	ok(s.mode == "sea" and map.is_open() and map.target(goal.v).kind == "route" and map.sel == goal.v, "Karte bleibt offen, Ziel ist ein Seeweg")
-	ok(not map._trip.is_empty(), "Das Schiff fährt sichtbar los")
-	_press(&"accept")
-	ok(int(pl.routes[goal.island].ships) == 1, "Ohne freies Schiff passiert nichts")
-	_press(&"x")
-	ok(pl.ships_free == 1, "X baut ein Schiff")
-	_press(&"accept")
-	ok(int(pl.routes[goal.island].ships) == 2 and pl.ships_free == 0, "Ein Druck schickt das freie Schiff auf den Seeweg")
-	_sea_lines(s)
-	ok(map.marks.button_rect(&"x") == button, "Knopf bleibt an seinem Platz")
-	# Proviant: gleich großer Knopf, einmal je Zug, die Marke zeigt die zusätzlichen Güter.
-	var food: Rect2 = map.marks.button_rect(&"y")
-	ok(food.size == button.size and not food.intersects(button) and food.position.y == button.position.y, "Proviant: gleich groß neben „Schiff bauen“")
-	ok(map.hover(food.get_center()) == &"y", "Maus trifft den Knopf „Proviant“")
-	for i in AGame.RAW:
-		pl.stock[i] = 1
-	pl.stock[AGame.BREAD] = 0
-	_press(&"y")
-	ok(map.extra(goal.island) == 0 and not map.button_state(&"y").used, "Ohne Brot kein Proviant")
-	pl.stock[AGame.BREAD] = 2
-	_press(&"y")
-	ok(map.extra(goal.island) == 2 and AGame.total(pl.stock.slice(0, AGame.RAW)) == AGame.RAW, "Proviant: zwei Schiffe bringen bei der nächsten Ankunft 2 Güter mehr, jetzt noch nichts")
-	ok(pl.stock[AGame.BREAD] == 1 and map.button_state(&"y").used, "Proviant kostet 1 Brot, Knopf dunkel")
-	_press(&"y")
-	ok(pl.stock[AGame.BREAD] == 1 and map.extra(goal.island) == 2, "Proviant nur einmal je Zug")
-	# Segel: dritter Knopf, je Schiff eins, dauerhaft.
-	var sail: Rect2 = map.marks.button_rect(&"lt")
-	ok(sail.size == button.size and not sail.intersects(food) and sail.position.y == food.position.y and map.hover(sail.get_center()) == &"lt", "Segel: gleich groß neben „Proviant“, Maus trifft")
-	pl.stock[AGame.CLOTH] = 0
-	_press(&"lt")
-	ok(map.sails_on(goal.island) == 0, "Ohne Tuch kein Segel")
-	pl.stock[AGame.CLOTH] = 3
-	for i in 3:
-		_press(&"lt")
-	ok(map.sails_on(goal.island) == 2 and pl.stock[AGame.CLOTH] == 1 and map.extra(goal.island) == 4, "Segel: je Schiff eins für 1 Tuch, die Marke zählt sie dazu")
-	ok(map.marks.button_rect(&"lt") == sail and map.marks.button_rect(&"y") == food and map.marks.button_rect(&"x") == button, "Knöpfe bleiben an ihrem Platz")
-	# Mausrad und Ziehen ändern die Ansicht dahinter nicht; Zurück führt genau dorthin.
-	s._on_wheel(1, Vector2(600, 300))
-	s._on_drag(MOUSE_BUTTON_RIGHT, Vector2(40, 0), Vector2(600, 300))
-	_press(&"back")
-	ok(s.mode == "main" and not map.is_open() and not map.marks.visible, "Zurück schließt die Karte (Modus %s)" % s.mode)
-	# Quader: X gibt einmal je Zug eine Bauaktion mehr.
-	pl.stock[AGame.ASHLAR] = 2
-	var builds: int = s.game.builds_left
-	for i in 2:
-		_press(&"x")
-	ok(s.game.builds_left == builds + 1 and pl.stock[AGame.ASHLAR] == 1 and s.mode == "main", "Quader: einmal je Zug 1 Bauaktion mehr")
-	for i in 20:
-		map._process(0.05)
-		s.view._update_camera(0.05)
-	var after: Transform3D = s.view.camera().transform
-	ok(s.view.cam_override.is_empty() and after.origin.distance_to(before.origin) < 0.01 and after.basis.is_equal_approx(before.basis),
-		"Kamera kehrt genau zurück (%s, %d neue Inseln, Abweichung %.3f)" % [people, g.discovered.size() - seen_before, after.origin.distance_to(before.origin)])
-	print("  Rückkehr: %d neue Inseln, Abweichung %.4f" % [g.discovered.size() - seen_before, after.origin.distance_to(before.origin)])
-	ok(map._lines.is_empty() and map._trip.is_empty(), "Keine Linien übrig")
-	# Bewegung reduzieren: Schnitt statt Fahrt.
-	s.settings = {"reduce_motion": true}
-	map.open(s.show_main)
-	s.view._update_camera(0.0)
-	ok(s.view.camera().global_basis.z.y > 0.99, "Bewegung reduzieren: sofort oben")
-	map.close()
-	s.view._update_camera(0.0)
-	ok(s.view.camera().transform.origin.distance_to(before.origin) < 0.01, "Bewegung reduzieren: sofort zurück")
-	s.queue_free()
-	await get_tree().process_frame
-
-
-## Linien der Seekarte: jeder Punkt über Wasser, im dichten Nebel unsichtbar.
-func _sea_lines(s) -> void:
-	var dry := 0
-	var leak := 0
-	for key in s.seamap._lines:
-		var arr: Array = s.seamap._lines[key].mesh.surface_get_arrays(0)
-		var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
-		for i in range(0, pts.size(), 2):
-			var mid := (pts[i] + pts[i + 1]) * 0.5
-			var at := Vector2(mid.x, mid.z)
-			if s.extras.lanes.land_dist(at) < 1.2:
-				dry += 1
-			if s.extras.fog.density(at) > 0.7 and cols[i].a > 0.01:
-				leak += 1
-	ok(dry == 0, "Linien nur über Wasser (%d Punkte an Land)" % dry)
-	ok(leak == 0, "Linien verraten nichts im Nebel (%d Punkte)" % leak)
-
-
-## Schiffe in Runden: Am Zugende legen sie ab, vor dem eigenen Wurf laufen sie ein. Die Spielertafel zählt jede Ladung
-## genau dann und genau so viel, wie ihr Schiff bringt.
-func _test_voyage() -> void:
-	var s = AScreen.new()
-	add_child(s)
-	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
-	s.bot_delay = 1.0
-	s.extras.fleet.threaded = false
-	var g = s.game
-	var pl: Dictionary = g.players[0]
-	var ports: Array = range(g.board.vertices.size()).filter(func(v): return g.board.vertices[v].coastal and g.village[v] < 0 and not g.harbor[v])
-	var home: int = ports.filter(func(v): return g.board.vertex_island[v] == pl.home)[0]
-	var far: int = ports.filter(func(v): return g.board.vertex_island[v] != pl.home and not s.extras.lanes.line(home, v).is_empty())[0]
-	var island: int = g.board.vertex_island[far]
-	for v in [home, far]:
-		g.village[v] = 0
-		g.harbor[v] = true
-	for hi in g.board.hexes.size():
-		g.visible[hi] = true
-	pl.routes[island] = {"ships": 1, "home_v": home, "far_v": far, "out": false}
-	pl.depots[island] = g.empty()
-	pl.depots[island][3] = 1
-	s._refresh()
-	var ship = s.shipping._ship(0, island)
-	ok(ship != null and not ship.moving() and not ship.out, "Vor dem Zugende liegt das Schiff daheim")
-	await get_tree().process_frame
-	ok(s.shipping._lines.size() == 1, "Der Seeweg ist als Linie zu sehen")
-	var before: int = pl.stock[3]
-	g._depart(0)
-	s._refresh()
-	ok(ship.out and ship.moving(), "Am Zugende legt es ab")
-	s.extras.fleet.finish(0)
-	for i in 400:
-		s.extras.fleet.advance(1.0 / 30.0)
-	ok(not ship.moving() and ship.pos.distance_to(ship.ways[1].pts[-1]) < 0.02, "Dann liegt es drüben")
-	var shown := func() -> int: return int(s.hud.base.shown_res(0)[3])
-	g._arrive(0)
-	s._refresh()
-	ok(int(pl.stock[3]) == before + 1 and shown.call() == before, "Gutgeschrieben, aber auf der Tafel erst nach dem Anlegen")
-	ok(ship.out and not ship.moving(), "Das Schiff wartet, bis der Spieler hinschaut")
-	s._await_roll()
-	ok(s.mode == "arrive" and ship.moving() and not ship.out, "Vor dem Wurf läuft es ein (Modus %s)" % s.mode)
-	var frames := 0
-	var early := false
-	while s.mode == "arrive" and frames < 600:
-		frames += 1
-		early = early or (ship.moving() and shown.call() != before)
-		await get_tree().process_frame
-	ok(s.mode == "roll" and not early, "Danach wird gewürfelt, vorher kam nichts auf die Tafel (Modus %s)" % s.mode)
-	ok(shown.call() == before + 1 and s.shipping._loads.is_empty(), "Auf der Tafel steht genau die Ladung")
-	# Wegdrücken: sofort fertig, die Menge stimmt trotzdem. Volles Lager: Es wird nichts angekündigt, was nicht kommt.
-	g._depart(0)
-	s._refresh()
-	pl.depots[island][3] = 1
-	g._arrive(0)
-	s._refresh()
-	s._await_roll()
-	await get_tree().process_frame
-	_press(&"accept")
-	ok(s.mode == "roll" and shown.call() == before + 2, "A überspringt die Ankunft (Modus %s)" % s.mode)
-	pl.stock[3] = int(g.rules.stock_limit)
-	g._depart(0)
-	pl.depots[island][3] = 1
-	g._arrive(0)
-	ok(s.shipping._loads.is_empty() and int(pl.depots[island][3]) == 1, "Volles Lager: keine Ladung an Bord, sie wartet drüben")
-	# Ein Schild, das unter einer Spielertafel läge, rückt ins Freie.
-	var taken: Array[Rect2] = s.shipping._blocked()
-	var sign := Rect2(40, 60, 90, 32)
-	for i in 60:
-		s.shipping._make_room("probe", sign, taken, Vector2(1280, 720))
-	sign.position += s.shipping._moved.probe.at
-	ok(not taken.any(func(r): return r.intersects(sign)), "Hafenschild steht frei (%s)" % sign)
 	s.queue_free()
 	await get_tree().process_frame
 
@@ -680,7 +454,7 @@ func _test_explain() -> void:
 		# Tasten: PS5, Xbox und Switch. Options/Menü/+ erklärt, die zweite Mitteltaste ist immer Pause.
 		s.seats[0].device = PAD
 		for kind in ["playstation", "xbox", "pro", "joycon_pair", "steamdeck", "generic"]:
-			s.bar.select("prod")
+			s.bar.select("work")
 			_pad(PAD, kind, JOY_BUTTON_START)
 			ok(ex.is_open() and not s.is_paused(), "%s: Options erklärt die Kachel" % kind)
 			_pad(PAD, kind, JOY_BUTTON_START)
@@ -703,7 +477,7 @@ func _test_explain() -> void:
 			ok(CT.start_label(kind) != CT.explain_label(kind), "%s: zwei verschiedene Tastenbilder" % kind)
 		ok(CT.start_label("playstation") == "Create" and CT.explain_label("playstation") == "Options", "PS5: Create = Pause, Options = Erklärung")
 		for kind in ["joycon_l", "joycon_r"]:
-			s.bar.select("prod")
+			s.bar.select("work")
 			for b in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
 				_pad(PAD, kind, b)
 				ok(s.is_paused(), "%s: einzige Mitteltaste bleibt Pause" % kind)
@@ -713,7 +487,7 @@ func _test_explain() -> void:
 			_pad(PAD, kind, JOY_BUTTON_LEFT_STICK)
 			ok(not ex.is_open(), "%s: Stickdruck schließt" % kind)
 		# Wer nicht am Zug ist, bekommt mit beiden Tasten die Pause.
-		s.bar.select("prod")
+		s.bar.select("work")
 		for b in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
 			_pad(PAD + 1, "playstation", b)
 			ok(s.is_paused() and not ex.is_open(), "Anderer Spieler: Pause")
@@ -750,16 +524,17 @@ func _test_explain() -> void:
 		ok(not ex.is_open() and s.mode == "main", "I ohne Gebäude tut nichts")
 		# Inhalt jeder Kachel aus den Regeldaten; die Tastenzeile springt nicht; die Karte folgt der Auswahl.
 		var width: float = s.hud.base._hint_row.get_combined_minimum_size().x
-		s.bar.select("prod")
+		s.bar.select("work")
 		_key(KEY_I)
-		var costs := {"prod": "prod", "work": "workshop", "road": "road", "village": "village", "harbor": "harbor", "ships": "ship", "post": "post"}
+		var costs := {"work": g.workshop_cost(0), "road": g.cost_of("road", 0), "village": g.cost_of("village", 0), "harbor": g.cost_of("harbor", 0),
+			"sealane": g.sealane_cost(0), "post": g.cost_of("post", 0)}
 		for id in s.builder.ORDER:
 			s.bar.select(id)
 			ok(hint.call() == 1.0, "%s: Eintrag „Erklärung“" % id)
 			ok(ex.is_open() and ex.target.id == id and ex.content.title != "" and ex.content.text != "", "Karte zeigt %s" % id)
 			var shown: Array = ex.content.rows.filter(func(r): return r.kind == "cost")
 			if costs.has(id):
-				ok(shown.size() == 1 and shown[0].cost == g.cost_of(costs[id], 0), "%s: Kosten aus den Regeln" % id)
+				ok(shown.size() == 1 and shown[0].cost == costs[id], "%s: Kosten aus den Regeln" % id)
 			ok(Rect2(Vector2.ZERO, ex.get_viewport_rect().size).encloses(ex.get_rect()), "%s: ganz im Bild" % id)
 			ok(not ex.get_rect().intersects(ex.tile_screen_rect(id)), "%s: verdeckt die Kachel nicht" % id)
 			ok(not ex.get_rect().intersects(s.view.dice_screen_rect()) or not s.view.dice_screen_rect().has_area(), "%s: verdeckt die Würfel nicht" % id)
@@ -773,7 +548,7 @@ func _test_explain() -> void:
 		var home_v: int = g.villages_of(0)[0]
 		g.harbor[home_v] = true
 		g.players[0].posts[int(g.players[1].home)] = true
-		var own: Dictionary = g.buildings_of(0)[0]
+		var own: Dictionary = g.buildings_of(0).filter(func(x): return x.kind == "prod")[0]
 		g.slots[own.hex][own.slot].level = 2
 		for h2 in g.board.islands[g.players[1].home].hexes:
 			g.visible[h2] = true
@@ -788,28 +563,29 @@ func _test_explain() -> void:
 			_key(KEY_I)
 			ok(ex.is_open() and ex.target.key == t.key and int(ex.content.owner) == int(t.p), "Karte %s nennt den Besitzer" % t.key)
 			if t.has("slot"):
-				ok(int(ex.content.level) == int(g.slots[t.hex][t.slot].level), "%s: Stufe" % t.key)
+				ok(int(ex.content.level) == (int(g.slots[t.hex][t.slot].level) if t.id == "prod" else 0), "%s: Stufe (Werkstätten haben keine)" % t.key)
+				ok(not ex.content.rows.any(func(r): return r.kind == "demolish"), "%s: kein Abreißen" % t.key)
 			var px: Vector2 = s._world_px(t.at)
 			if Rect2(Vector2.ZERO, ex.get_viewport_rect().size).has_point(px):
 				ok(not ex.get_rect().has_point(px), "%s: verdeckt das Gebäude nicht" % t.key)
 			ok(Rect2(Vector2.ZERO, ex.get_viewport_rect().size).encloses(ex.get_rect()), "%s: ganz im Bild" % t.key)
-		ok(kinds.has_all(["village", "harbor", "post", "monument", "prod"]), "Alle Arten auf der Karte: %s" % str(kinds.keys()))
+		ok(kinds.has_all(["village", "harbor", "post", "monument", "prod", "work"]), "Alle Arten auf der Karte: %s" % str(kinds.keys()))
 		for t in ex.on_map():
 			if t.has("slot") and t.hex == own.hex and t.slot == own.slot:
 				var r: Array = ex.info(t).rows.filter(func(x): return x.kind == "cost")
 				ok(r[0].cost == g.cost_of("upgrade3", 0), "Stufe II nennt die Kosten von Stufe III")
 				g.slots[own.hex][own.slot].level = 3
 				ok(ex.info(t).rows.filter(func(x): return x.kind == "cost").is_empty(), "Stufe III: kein Ausbau mehr")
-		# Waren und ihr Zweck: Segel und Proviant am Schiff, Quader am Steinmetz, Werte aus den Regeln.
+		# Erschlossenes Feld: Ertrag je Stufe aus den Regeln. Waren und ihr Zweck: Quader am Steinmetz.
+		var field_t: Dictionary = ex.on_map().filter(func(t): return t.has("slot") and t.hex == own.hex and t.slot == own.slot)[0]
+		var cells: Array = ex.info(field_t).rows.filter(func(r): return r.kind == "levels")[0].cells
+		ok(cells == range(1, 4).map(func(l): return "+%d" % g.field_yield(0, own.hex, l)), "Feld nennt den Ertrag jeder Stufe: %s" % str(cells))
 		var uses := func(t: Dictionary) -> Array:
 			return ex.info(t).rows.filter(func(r): return r.kind == "use").map(func(r): return r.good)
-		ok(uses.call(ex._plan("ships", -1)) == [AGame.CLOTH, AGame.BREAD], "Schiff nennt Segel und Proviant")
-		ok(uses.call(ex._plan("work", 4)) == [AGame.ASHLAR] and uses.call(ex._plan("work", 2)) == [AGame.CLOTH], "Werkstatt nennt den Zweck ihrer Ware")
-		ok(uses.call(ex._plan("work", 0)).is_empty() and uses.call(ex._plan("prod", 4)).is_empty(), "Bretter und Rohstoffe ohne Sonderzweck")
-		var was_sail = g.rules.sail_yield
-		g.rules.sail_yield = 0
-		ok(uses.call(ex._plan("ships", -1)) == [AGame.BREAD], "Segel abgeschaltet: nicht erklärt")
-		g.rules.sail_yield = was_sail
+		ok(uses.call(ex._plan("work", 4)) == [AGame.ASHLAR], "Steinmetz nennt den Zweck der Quader")
+		ok(uses.call(ex._plan("work", 0)).is_empty() and uses.call(ex._plan("upgrade", -1)).is_empty(), "Bretter und Rohstoffe ohne Sonderzweck")
+		ok(not ex.info(ex._plan("work", 0)).rows.any(func(r): return r.kind == "levels"), "Werkstatt ohne Stufen")
+		ok(ex.info(ex._plan("sealane", -1)).text.contains(tr("sofort")), "Seeweg: Ertrag kommt sofort")
 		# Maus trifft das Gebäude; Pfeiltaste wechselt zurück zur Kachel; neuer Zug schließt.
 		ex.close()
 		s.show_main()
@@ -832,11 +608,22 @@ func _test_explain() -> void:
 		ok(not ex.is_open(), "Fenster schließt die Karte (Modus %s)" % s.mode)
 		s.trade.close() if s.trade.has_method("close") else null
 		s.show_main()
-		s._do_action("prod")
+		g.slots[own.hex][own.slot].level = 1
+		g.players[0].stock.fill(9)
+		g.builds_left = 3
+		s._do_action("upgrade")
+		ok(s.mode == "pick", "Ausbau öffnet die Feldwahl")
 		if s.mode == "pick":
 			_key(KEY_I)
-			ok(ex.is_open() and int(ex.target.res) == g.board.hex_res(s._sel), "Feldwahl: Ertrag dieses Felds")
+			ok(ex.is_open() and ex.target.id == "prod" and int(ex.target.res) == g.board.hex_res(s._sel), "Feldwahl: Ertrag dieses Felds")
 			_key(KEY_I)
+			_press(&"back")
+		s._do_action("work")
+		if s.mode == "slot":
+			_key(KEY_I)
+			ok(ex.is_open() and ex.target.id == "work" and int(ex.target.res) == int(s._slot_ids[s._slot_i]), "Heimatfeld: Karte der gewählten Werkstatt")
+			_key(KEY_I)
+			_press(&"back")
 		# Ertragsschilder ruhen unter der Werkbank und stehen danach für den Rest ihrer Zeit da.
 		s.show_main()
 		s.hud.gains.dismiss()
@@ -915,98 +702,34 @@ func _test_full_trade(s, me: int) -> void:
 	s.show_main()
 
 
-## Abreißen auf der Erklärungskarte: halten mit Controller, Tastatur und Maus; kurz drücken tut nichts.
+## Abreißen gibt es nicht mehr: Die Karte eines eigenen Gebäudes hat keinen Knopf, und X hält nichts.
 func _test_demolish() -> void:
-	const PAD := 7
-	for way in ["pad", "key", "mouse"]:
-		var s = AScreen.new()
-		s.bot_delay = 0.0
-		add_child(s)
-		s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
-		var g: AGame = s.game
-		g.current = 0
-		g.phase = AGame.Phase.MAIN
-		g.builds_left = 3
-		g.players[0].stock.fill(0)
-		s._token += 1
-		s.show_main()
-		var ex = s.explain
-		var dev := PAD if way == "pad" else InputRouter.KEYBOARD
-		s.seats[0].device = dev
-		InputRouter._kinds[PAD] = "playstation"
-		var b: Dictionary = g.buildings_of(0)[0]
-		var t: Dictionary
-		if way == "pad":
-			# Nichts bezahlbar, nichts ausbaubar: Die Kachel „Ausbauen“ führt trotzdem zu den eigenen Gebäuden.
-			s.bar.select("upgrade")
-			ok(bool(s.bar.item().enabled) and s.bar.item().reason != "", "Ausbauen offen, mit Grund")
-			s._on_pressed(dev, &"accept")
-			ok(s.mode == "pick" and s._sel >= 0, "Feldwahl offen")
-			s._on_pressed(dev, &"accept")
-			ok(s.mode == "slot", "Feld-Ansicht offen")
-			s._on_pressed(dev, &"accept")
-			ok(s.mode == "slot" and g.builds_left == 3, "Bestätigen ohne Ausbau tut nichts")
-			b = {"hex": s._slot_hex, "slot": s._slot_ids[s._slot_i]}
-			ex.toggle(dev)
-		else:
-			t = ex.on_map().filter(func(x): return x.has("slot") and x.hex == b.hex and x.slot == b.slot)[0]
-			t["mouse"] = true
-			ex.hovered = t
-			ex.toggle(dev)
-		ok(ex.is_open() and ex.content.rows[-1].kind == "demolish" and ex._button.has_area(), "%s: Karte zeigt Abreißen" % way)
-		ok(Rect2(Vector2.ZERO, ex.size).encloses(ex._button), "Knopf liegt in der Karte")
-		var at: Vector2 = ex.global_position + ex._button.get_center()
-		var down := func() -> void:
-			if way == "mouse":
-				_click(at, true)
-			else:
-				s._on_pressed(dev, &"x")
-		var up := func() -> void:
-			if way == "mouse":
-				_click(at, false)
-			else:
-				s._on_released(dev, &"x")
-		down.call()
-		ex.update(0.5)
-		up.call()
+	var s = AScreen.new()
+	s.bot_delay = 0.0
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	var g: AGame = s.game
+	g.current = 0
+	g.phase = AGame.Phase.MAIN
+	g.builds_left = 3
+	s._token += 1
+	s.show_main()
+	var ex = s.explain
+	var before := JSON.stringify(g.to_dict())
+	var seen := 0
+	for t in ex.on_map().filter(func(x): return x.has("slot") and int(x.p) == 0):
+		seen += 1
+		t["mouse"] = true
+		ex.close()
+		ex.hovered = t
+		ok(ex.toggle(InputRouter.KEYBOARD) and not ex.content.rows.any(func(r): return r.kind == "demolish"), "%s: Karte ohne Abreißen" % t.key)
+		ok(not ex._button.has_area() and not ex.press(InputRouter.KEYBOARD), "%s: X hält nichts" % t.key)
 		ex.update(2.0)
-		ok(g.slots[b.hex][b.slot] != null and g.builds_left == 3 and ex.is_open(), "%s: zu kurz gehalten" % way)
-		down.call()
-		ex.update(0.5)
-		ok(g.slots[b.hex][b.slot] != null, "%s: noch nicht" % way)
-		ex.update(0.5)
-		up.call()
-		ok(g.slots[b.hex][b.slot] == null and g.builds_left == 2, "%s: abgerissen" % way)
-		ok(not ex.is_open() and s.mode == "main", "%s: zurück zur Leiste" % way)
-		# Fremde Gebäude, Dörfer und Häfen haben den Knopf nicht; ohne Bauaktion ist er gesperrt.
-		for o in ex.on_map():
-			var can: bool = o.has("slot") and int(o.p) == 0
-			o["mouse"] = true
-			ex.close()
-			ex.hovered = o
-			if dev == InputRouter.KEYBOARD and ex.toggle(dev):
-				ok(ex.content.rows.any(func(r): return r.kind == "demolish") == can, "%s: Knopf nur am eigenen Gebäude" % o.key)
-				ok(ex.press(dev) == can, "%s: Halten nur am eigenen Gebäude" % o.key)
-				ex.release(dev)
-		g.builds_left = 0
-		var left: Array = g.buildings_of(0)
-		if dev == InputRouter.KEYBOARD and not left.is_empty():
-			ex.close()
-			ex.hovered = ex.on_map().filter(func(x): return x.has("slot") and int(x.p) == 0)[0]
-			ex.hovered["mouse"] = true
-			ex.toggle(dev)
-			ex.press(dev)
-			ex.update(2.0)
-			ok(g.buildings_of(0).size() == left.size() and not ex.content.rows[-1].on, "ohne Bauaktion gesperrt")
-			# Ein gemerktes Gebäude, das verschwindet, schließt die Karte.
-			g.slots[ex.target.hex][ex.target.slot] = null
-			ex.update(0.1)
-			ok(not ex.is_open() and ex.hovered.is_empty(), "Gebäude weg: Karte zu")
-		s.queue_free()
-		await get_tree().process_frame
-	InputRouter._kinds.erase(PAD)
-	InputRouter._held.clear()
-	InputRouter._mouse_held.clear()
+		ex.release(InputRouter.KEYBOARD)
+	ok(seen == 6, "fünf Felder und eine Werkstatt geprüft (%d)" % seen)
+	ok(JSON.stringify(g.to_dict()) == before, "nichts wurde abgerissen")
+	s.queue_free()
+	await get_tree().process_frame
 
 
 func _click(at: Vector2, down: bool) -> void:
@@ -1033,7 +756,7 @@ func _test_signs_true() -> void:
 		var real := {}
 		var measure := func(kind: String):
 			var now: Array = g.players.map(func(p): return p.stock.duplicate())
-			if kind in ["yield", "fleiss", "ship_arrived", "revealed"]:
+			if kind in ["yield", "fleiss", "revealed"]:
 				for p in n:
 					for i in AGame.GOODS:
 						var up := int(now[p][i]) - int(last.s[p][i])
@@ -1048,21 +771,9 @@ func _test_signs_true() -> void:
 				break
 			real.clear()
 			s.hud.gains.dismiss()
-			var depots: Array = g.players.map(func(p): return p.depots.duplicate(true))
 			bot.step(g)
-			# Schiffe legen an: Erst dann erscheint ihre Ladung an der Tafel.
-			for p in n:
-				s.shipping.settle(p)
+			# Auch der Ertrag ferner Inseln liegt sofort im Lager und steht an der Tafel.
 			s._flush_gains()
-			# Am Hafen: was nach dem Schritt dort mehr liegt (am eigenen Hafen zeigt es a_shipping.gd dauerhaft).
-			for p in n:
-				if p == s.shipping.viewer():
-					continue
-				for island in g.players[p].depots:
-					for k in AGame.GOODS:
-						var up := int(g.players[p].depots[island][k]) - int(depots[p].get(island, AGame.empty())[k])
-						if up > 0:
-							real.get_or_add(100 * (p + 1) + island, AGame.empty())[k] += up
 			var shown := {}
 			for sign in s.hud.gains.signs:
 				if shown.has(sign.seat):
@@ -1076,7 +787,7 @@ func _test_signs_true() -> void:
 		s.queue_free()
 		await get_tree().process_frame
 	ok(bad.is_empty(), "Schilder zeigen genau den Zuwachs (%d Abweichungen, %s)" % [bad.size(), bad.slice(0, 2)])
-	ok(seen[0] > 200 and seen[1] > 5, "Schilder an Tafel und Hafen geprüft: %s" % [seen])
+	ok(seen[0] > 200 and seen[1] == 0, "Schilder an der Tafel geprüft, keines wartet mehr im Hafen: %s" % [seen])
 	print("Ertragsschilder geprüft (Tafel, Hafen): ", seen)
 
 
@@ -1139,9 +850,6 @@ func _run() -> void:
 	await _test_turn_change()
 	await _test_signs_true()
 	await _test_since()
-	await _test_voyage()
-	for people in ["seefahrerbund", "handelsliga", "waldlaeufer"]:
-		await _test_seamap(people)
 	await _test_storm_pick()
 	# 1) Nur Computer bis zum Sieg.
 	var s = AScreen.new()
@@ -1203,11 +911,16 @@ func _run() -> void:
 				"yield":
 					_press(&"accept")
 				"main":
-					# Bauen, was geht; eine Sackgasse (Wahl ohne Ziel) gibt es nicht.
+					# Bauen, was geht, das Wertvolle zuerst; Wege nur, solange kein Dorf-Platz frei ist.
+					# Eine Sackgasse (Wahl ohne Ziel) gibt es nicht.
 					var id := "end"
+					var can := {}
 					for it in s._main_actions():
-						if bool(it.enabled if it.has("enabled") else true) and str(it.get("reason", "")) == "" and not ["craft", "trade", "end"].has(str(it.id)) and (str(it.id) != "ships" or _can_sail(s)):
-							id = str(it.id)
+						if bool(it.enabled if it.has("enabled") else true) and str(it.get("reason", "")) == "":
+							can[str(it.id)] = true
+					for want in ["monument", "sealane", "upgrade", "village", "harbor", "work", "post", "road"]:
+						if can.has(want) and (want != "road" or s.game.legal_villages(s.game.current).is_empty()):
+							id = want
 							break
 					s.bar.select(id)
 					ok(s.bar.current() == id, "Kachel %s steht in der Leiste" % id)
@@ -1216,8 +929,6 @@ func _run() -> void:
 					_press(&"accept")
 				"list":
 					_press(&"accept")
-				"sea":
-					_press(&"accept" if _can_sail(s) else &"back")
 				"slot":
 					ok(s._field_hex >= 0, "Feld-Ansicht aktiv")
 					_press(&"right")
@@ -1226,7 +937,7 @@ func _run() -> void:
 	ok(s.game.round_no >= 14 or s.mode == "over", "14 Runden mit Mensch gespielt (Runde %d, Modus %s)" % [s.game.round_no, s.mode])
 	print("Mensch hat gebaut: ", built)
 	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
-	ok(int(built.get("prod", 0)) > 0 and int(built.get("workshop", 0)) > 0, "Ertragsgebäude und Werkstatt über die Feld-Ansicht gebaut")
+	ok(int(built.get("workshop", 0)) > 0, "Werkstatt über das Heimatfeld gebaut")
 	ok(turns >= 5, "Mensch hat Züge beendet (%d)" % turns)
 	# Werkbank: Knopf in der Leiste, zwei Drücke bis zur ersten Ware, Rückgängig, Halten, Maus.
 	frames = 0
@@ -1241,7 +952,6 @@ func _run() -> void:
 		var wb = s.workbench
 		ok(not g.workshops_of(me).is_empty(), "Mensch hat eine Werkstatt für die Werkbank")
 		var first: Dictionary = g.workshops_of(me)[0]
-		g.slots[first.hex][first.slot].level = 3
 		# Zieltafel: fester Platz, golden, sobald Waren und Bedingungen reichen; die Kachel leuchtet einmal auf.
 		var goal = s.hud.base.goal
 		var goal_at: Rect2 = goal.get_global_rect()
@@ -1291,17 +1001,17 @@ func _run() -> void:
 				hb.hide_turn()
 		UIT.text_scale = 1.0
 		# Für jede Ware eine Werkstatt.
-		for hi in g.board.islands[g.players[me].home].hexes:
-			for r in AGame.RAW:
-				if not g.workshops_of(me).any(func(w): return int(w.ware) == r) and g.slots[hi].has(null):
-					g.slots[hi][g.slots[hi].find(null)] = {"owner": me, "kind": "work", "level": 3, "ware": r, "paused": false, "used": 0, "bonus_used": false}
+		for r in AGame.RAW:
+			if not g.has_workshop(me, r):
+				g.slots[g.home_field(me)][r] = g._workshop_entry(me, r)
+		s._refresh()
 		g.players[me].stock = [6, 6, 6, 6, 6, 0, 0, 0, 0, 0]
 		g._reset_workshops(me)
 		s.show_main()
 		var items: Array = s._main_actions()
 		var free: int = g.crafts_free(me)
 		var craft_item: Dictionary = items.filter(func(it): return it.id == "craft")[0]
-		ok(craft_item.enabled and craft_item.badge == str(free), "Werkbank-Kachel zeigt die freien Herstellungen")
+		ok(craft_item.enabled and craft_item.badge == str(g.crafts_possible(me)) and g.crafts_possible(me) == 15, "Werkbank-Kachel zeigt, wie viel das Lager hergibt (%s)" % craft_item.badge)
 		ok(items[-1].id == "end" and bool(items[-1].get("enabled", true)), "Zug beenden steht zuletzt und geht immer")
 		var rects: Array = []
 		for i in items.size():
@@ -1337,7 +1047,11 @@ func _run() -> void:
 			ok(wb.undo.size() == 1 and int(wb.undo[0].made) == promised, "Karte %d: ×%d versprochen und bekommen" % [r, promised])
 			_press(&"y")
 		wb.focus = (f0 + 1) % AGame.RAW
-		# Jede Werkstatt nur eine Ware: Marken je Karte, ohne passende Werkstatt ist die Karte gesperrt.
+		# Jede Werkstatt nur eine Ware; ohne passende Werkstatt ist die Karte gesperrt.
+		var gone: Dictionary = g.slots[g.home_field(me)][3]
+		g.slots[g.home_field(me)][3] = null
+		ok(wb.block(3) == "none", "ohne Schmiede keine Werkzeuge")
+		g.slots[g.home_field(me)][3] = gone
 		var sum := 0
 		for r in AGame.RAW:
 			var n: Vector2i = g.crafts_for(me, r)
@@ -1366,14 +1080,17 @@ func _run() -> void:
 		ok(wb.hover(o + wb._button_rect(0).get_center()) == &"y", "Zeiger auf Rückgängig")
 		ok(wb.hover(o + wb._button_rect(1).get_center()) == &"back", "Zeiger auf Fertig")
 		ok(wb.hover(o + wb.PANEL.position + Vector2(8, 8)) == &"wb_none", "Zeiger auf leerer Stelle: kein Befehl")
-		# Kraft ganz verbrauchen: danach geht nichts mehr, „Fertig“ schließt.
-		for i in 20:
-			for r in AGame.RAW:
-				g.players[me].stock[r] = 6
-				g.players[me].stock[AGame.RAW + r] = 0
-				wb.focus = r
-				_press(&"accept")
-		ok(g.crafts_free(me) == 0 and wb.block(0) == "done", "alle Kraft verbraucht (frei %d, Grund %s, Lager %s)" % [g.crafts_free(me), wb.block(0), str(g.players[me].stock)])
+		# Herstellen ist nicht begrenzt: es geht, bis Rohstoff oder Lagerplatz fehlt; „Fertig“ schließt.
+		g.players[me].stock = [12, 12, 12, 12, 12, 0, 0, 0, 0, 0]
+		wb.undo.clear()
+		wb.focus = 0
+		for i in 8:
+			_press(&"accept")
+		ok(g.players[me].stock[AGame.RAW] == 6 and g.players[me].stock[0] == 0 and wb.block(0) == "raw", "sechsmal hergestellt, dann fehlt der Rohstoff (%s)" % str(g.players[me].stock))
+		g.players[me].stock[0] = 12
+		g.players[me].stock[AGame.RAW] = 12
+		ok(wb.block(0) == "full", "volles Lager sperrt")
+		g.players[me].stock = AGame.empty()
 		_press(&"back")
 		ok(s.mode == "main" and not wb.is_open() and not s.is_paused(), "Zurück schließt die Werkbank (keine Pause)")
 		for i in rects.size():

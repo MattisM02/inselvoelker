@@ -10,7 +10,7 @@ const Bar = preload("res://scripts/archipel/a_action_bar.gd")
 ## Baukacheln der Leiste. Ein Seeweg wird wie ein Weg gebaut: Kachel wählen, Ziel auf der Karte wählen.
 const ORDER: Array = ["work", "upgrade", "road", "village", "harbor", "sealane", "post", "monument"]
 const TEXTS := {
-	"work": "Werkstatt", "upgrade": "Feld ausbauen", "road": "Weg", "village": "Dorf",
+	"work": "Werkstatt", "prod": "Feld", "upgrade": "Feld ausbauen", "road": "Weg", "village": "Dorf",
 	"harbor": "Hafen", "sealane": "Seeweg", "ships": "Schiff", "post": "Handelsposten", "monument": "Monument",
 }
 const NEED_TEXTS := {
@@ -261,7 +261,7 @@ func choose(item: Dictionary) -> void:
 			var info := {}
 			for hi in g.fields_of(p):
 				if not spots.has(hi):
-					info[hi] = {"text": s.tr("Dieses Feld ist schon auf Stufe 3.") if g.field_level(hi) >= AGame.MAX_LEVEL else s.tr("Hier geht gerade kein Ausbau."), "blocked": true, "open": true}
+					info[hi] = {"text": s.tr("Dieses Feld ist schon auf Stufe 3.") if g.field_level(hi) >= AGame.MAX_LEVEL else s.tr("Hier geht gerade kein Ausbau."), "blocked": true}
 				else:
 					info[hi] = {"text": s.tr("Stufe %d: bringt dann %d statt %d.") % [g.field_level(hi) + 1, g.field_yield(p, hi, g.field_level(hi) + 1), g.field_yield(p, hi)], "blocked": false}
 			s.pick_board("hex", spots, "Wähle ein eigenes Feld zum Ausbauen.", func(hi: int):
