@@ -414,6 +414,9 @@ func _show_lobby() -> void:
 		var banner := OnlineBanner.new()
 		banner.session = _online
 		_lobby_layer.add_child(banner)
+		lobby.copy_banner = banner
+		_online.status_changed.connect(lobby.refresh_footer)
+		lobby.refresh_footer()
 		# Die Tafel liegt an Stelle der Überschrift (unsichtbar, Platz bleibt): Die Karten stehen wie immer.
 		lobby.title_label.modulate.a = 0.0
 	if not _plan.is_empty() and not (net and _online.role == "guest"):

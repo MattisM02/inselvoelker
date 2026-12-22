@@ -114,6 +114,8 @@ var _archipel_styles := {}  # Volk -> Satz aus data/archipel.json
 const ARCHIPEL_NOTE := "Archipel (Test): Heimatinseln, Seewege, Monument"
 ## Überschrift; online liegt an ihrer Stelle die Tafel mit dem Einladungscode (online_banner.gd).
 var title_label: Label
+## Online-Tafel des Gastgebers (online_banner.gd): Klick auf Code/Knopf, LT oder Strg+C kopiert den Code.
+var copy_banner: Control
 var _board_label: Label
 var _option_label: Label
 var _hint_label: Label
@@ -737,6 +739,11 @@ func _push_viewers(idx: int, seat: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _started or _people_ids.is_empty() or is_naming():
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C \
+			and (event.ctrl_pressed or event.meta_pressed) and _can_copy():
+		get_viewport().set_input_as_handled()
+		copy_banner.copy_code()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
 		get_viewport().set_input_as_handled()
 		var device := KEYBOARD
@@ -902,6 +909,10 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 	if net_role == "guest":
 		_guest_pressed(cmd)
 		return
+	# LT (Tastatur H, Maus auf Code/Knopf): Einladungscode kopieren.
+	if cmd == &"lt" and not _is_net(device) and _can_copy():
+		copy_banner.copy_code()
+		return
 	# Beitrittsanfrage: A nimmt an, B lehnt ab (jedes Gerät am Rechner des Gastgebers).
 	if not _asks.is_empty() and not _is_net(device) and cmd in [&"accept", &"back"]:
 		answer_ask(cmd == &"accept")
@@ -994,6 +1005,12 @@ func handle_pointer(pos: Vector2) -> void:
 		if cmd != &"":
 			InputRouter.claim_pointer(cmd)
 		return
+	if copy_banner != null and is_instance_valid(copy_banner):
+		var on_copy: bool = copy_banner.over_copy(pos)
+		copy_banner.set_hover(on_copy)
+		if on_copy:
+			InputRouter.claim_pointer(&"lt")
+			return
 	if _ask_panel != null and _ask_panel.visible:
 		for chip in _ask_chips:
 			if Pointer.over(chip, pos):
@@ -1692,7 +1709,7 @@ func _refresh_footer() -> void:
 	var has_bot := human_count() < _seats.size() and net_role != "guest"
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats()]
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy()]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -1709,6 +1726,8 @@ func _refresh_footer() -> void:
 			pairs.push_front([&"start", "Mit Computern starten"])
 	if net_role == "guest":
 		pairs = [[&"y", "Völker-Infos"], [&"back", "Lobby verlassen"]]
+	if _can_copy():
+		pairs.push_front([&"lt", "Code kopieren"])
 	if can_bot:
 		pairs.append([&"x", "+ Computer"])
 	if shared and net_role != "guest" and not all_ready():
@@ -1717,12 +1736,23 @@ func _refresh_footer() -> void:
 		pairs.append([&"rb", "Computer ändern"])
 		pairs.append([&"lb", "− Computer"])
 	for pair in pairs:
-		for part in [ButtonGlyph.make(kind, pair[0], 30.0), _label(pair[1], 20, UITheme.PARCHMENT_DIM)]:
+		# Kopieren: auf der Tastatur „Strg+C“ (H geht auch), am Controller LT.
+		var glyph_cmd: StringName = &"copy" if pair[0] == &"lt" else pair[0]
+		for part in [ButtonGlyph.make(kind, glyph_cmd, 30.0), _label(pair[1], 20, UITheme.PARCHMENT_DIM)]:
 			part.set_meta("cmd", pair[0])
 			_footer.add_child(part)
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(14, 0)
 		_footer.add_child(gap)
+
+
+func _can_copy() -> bool:
+	return copy_banner != null and is_instance_valid(copy_banner) and net_role != "guest" and copy_banner.can_copy()
+
+
+func refresh_footer() -> void:
+	if _footer != null:
+		_refresh_footer()
 
 
 func _footer_kind() -> String:
