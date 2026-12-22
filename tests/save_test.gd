@@ -28,6 +28,7 @@ func _ready() -> void:
 	await test_save_continue_to_win()
 	await test_overwrite_and_broken()
 	await test_duo_after_load()
+	await test_resigned_after_load()
 	_clear()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	print("SAVE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -232,6 +233,41 @@ func test_overwrite_and_broken() -> void:
 	eq(SaveSlots.read(3).status, "empty", "beschädigter Platz gelöscht")
 	press(&"back")
 	eq(menu.page, "main", "zurück ins Hauptmenü")
+
+
+## K-06: Ein aufgegebener Platz behält nach dem Laden den Namen des Menschen; der Computer spielt ihn weiter.
+func test_resigned_after_load() -> void:
+	_clear()
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "duo", "opponents": 1, "speed": "fast", "name2": "Ben"})
+	await wait_screen("game")
+	await frames(2)
+	var gs = _main.get("_game")
+	var name: String = gs.game.players[1].player_name
+	check(name != "" and name != "Computer", "Spieler 2 hat einen Namen (%s)" % name)
+	gs.resign(1)
+	check(gs.is_cpu(1), "Spieler 2 gibt auf")
+	eq(gs.save_now(), "", "gespeichert")
+	_main._show_menu()
+	await frames(3)
+	_main.show_assign(1)
+	await frames(2)
+	var a = _main.get("_lobby_layer").get_child(0)
+	eq(a.humans().size(), 1, "nur noch ein Mensch zu verteilen")
+	eq(a.seat_name(1), "%s (Computer)" % name, "Platzwahl zeigt den Namen mit „(Computer)“")
+	for k in 3:
+		if _main.screen() == "game":
+			break
+		press(&"accept")
+		await frames(2)
+	if not check(await wait_screen("game"), "Partie geladen"):
+		return
+	gs = _main.get("_game")
+	check(gs.is_cpu(1), "geladen: der Computer spielt Platz 2")
+	eq(gs.game.players[1].player_name, name, "geladen: Name des Menschen bleibt")
+	check(gs._who(1).contains("(Computer)"), "„… ist am Zug“ mit „(Computer)“ (%s)" % gs._who(1))
+	_main.queue_free()
+	await frames(2)
 
 
 func test_duo_after_load() -> void:
