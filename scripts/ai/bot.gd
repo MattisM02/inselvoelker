@@ -228,8 +228,9 @@ func step(g) -> Dictionary:
 			actions_this_turn += 1
 			if actions_this_turn > MAX_ACTIONS_PER_TURN:
 				return g.end_turn()
-			# Absicht-Fehler: Zug früh beenden, obwohl vielleicht noch etwas ginge.
-			if _mistake(g.active):
+			# Absicht-Fehler: Zug früh beenden, obwohl vielleicht noch etwas ginge; nicht mit so vielen Karten,
+			# dass bei einer 7 Abwurf droht (sonst gewinnt bei Leicht vor allem, wer spät abwirft).
+			if Res.total(g.players[g.active].res) <= g.discard_limit(g.active) and _mistake(g.active):
 				return g.end_turn()
 			return _plan_action(g) if _plans(g.active) else _main_action(g)
 	return {"ok": false, "err": "Bot: nichts zu tun"}

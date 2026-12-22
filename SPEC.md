@@ -61,7 +61,7 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 
 | Volk | Spielweise | Passiv | Aktiv (Abklingzeit) | Schwäche |
 | --- | --- | --- | --- | --- |
-| Handelsliga | Tauschen statt selbst produzieren | Bankhandel 3:1 statt 4:1 | Markttag (4 Züge): 1 Rohstoff 1:1 mit der Bank tauschen | Muss bei einer 7 schon ab 7 Karten abwerfen statt ab 8 |
+| Handelsliga | Tauschen statt selbst produzieren | Bankhandel 3:1 statt 4:1 | Markttag (5 Züge): 1 Rohstoff 1:1 mit der Bank tauschen | Muss bei einer 7 schon ab 7 Karten abwerfen statt ab 8 |
 | Bergvolk | Früh auf Städte gehen | Städte kosten 2 Erz statt 3 | Tiefer Stollen (4 Züge): 1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt | Bankhandel 6:1 statt 4:1 |
 | Waldläufer | Breit ausdehnen, Sturm aushalten | Ein Feld mit Sturm liefert ihnen trotzdem 1 Karte pro Gebäude | Pfadfinder (5 Züge): 1 Straße kostenlos bauen | Städte kosten 5 Erz statt 3 |
 | Seefahrerbund | Küste und Häfen nutzen, Führende bremsen | Ein Hafen gilt schon, wenn eine eigene Straße an ihn grenzt. Großer Laderaum: wirft bei einer 7 erst ab 11 Karten ab | Kaperfahrt (4 Züge): einem Spieler mit mehr Siegpunkten 1 zufällige Rohstoffkarte ziehen | Siedlungen abseits der Küste kosten 1 Holz extra (nur zu viert auf dem normalen Brett) |
