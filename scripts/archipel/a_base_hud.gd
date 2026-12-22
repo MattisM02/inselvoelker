@@ -29,6 +29,8 @@ var goal: AGoal
 var goal_player := -1
 ## Spieler -> Güter, die schon gutgeschrieben, aber noch auf dem Schiff zu sehen sind: Die Tafel zählt sie erst danach.
 var at_sea := {}
+## Spieler -> Güter, die als Marke noch zur Tafel fliegen (a_hud.gd): Die Tafel zählt sie erst nach dem Warten.
+var held_of := Callable()
 ## Großes Ereignis-Band wie im klassischen Spiel (dort fx.gd): Sturm, Monument-Stufe.
 var _banner: EventRibbon
 ## Farbband „… ist am Zug“ beim Zugwechsel zu einem Computer (bot_stage.gd, turn_band).
@@ -318,7 +320,8 @@ func shown_res(i: int) -> Array:
 
 func _seen_stock(i: int) -> Array:
 	var away: Array = at_sea.get(i, AGame.empty())
-	return range(AGame.GOODS).map(func(g): return maxi(0, int(a.players[i].stock[g]) - int(away[g])))
+	var flying: Array = held_of.call(i) if held_of.is_valid() else AGame.empty()
+	return range(AGame.GOODS).map(func(g): return maxi(0, int(a.players[i].stock[g]) - int(away[g]) - int(flying[g])))
 
 
 func _update_card_counts() -> void:

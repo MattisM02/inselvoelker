@@ -111,6 +111,9 @@ class GoodFloat extends Control:
 	var good := 0
 	var amount := 1
 	var color := Color.WHITE
+	var player := -1
+	## Noch nicht auf der Tafel gezählt: Die Zahl dort steigt erst, wenn die Marke an ihr gewartet hat.
+	var held := true
 
 	func _draw() -> void:
 		draw_circle(Vector2(17, 17), 19, Color(UITheme.WOOD_DARK, 0.85))
@@ -132,6 +135,7 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	base = ABaseHud.new()
 	base.a = g
 	base.ware_icons = WARE_ICONS
+	base.held_of = _held_of
 	base.log_icon = good_icon
 	base.theme = theme
 	add_child(base)
@@ -228,19 +232,39 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0) -> void
 	f.good = good
 	f.amount = amount
 	f.color = colors[player]
+	f.player = player
 	f.size = Vector2(80, 36)
 	f.position = at - Vector2(30, 18)
+	f.pivot_offset = Vector2(17, 17)
 	f.modulate.a = 0.0
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_floats.add_child(f)
+	base.refresh_held()
 	var tw := f.create_tween()
 	tw.set_speed_scale(Tempo.rate())
 	tw.tween_interval(delay)
 	tw.tween_property(f, "modulate:a", 1.0, 0.12)
 	tw.tween_property(f, "position", f.position + Vector2(0, -26), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(f, "position", base.good_anchor(player, good) - Vector2(17, 17), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(f, "modulate:a", 0.0, 0.5)
+	# Neben der Anzeige kurz stehen bleiben (A-19), erst dann zählt die Zahl hoch und die Marke geht in der Münze auf.
+	tw.tween_interval(ABaseHud.Fx.REST_SECONDS)
+	tw.tween_callback(func():
+		f.held = false
+		base.refresh_held())
+	tw.tween_property(f, "scale", Vector2.ONE * 0.6, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(f, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(f.queue_free)
+
+
+## Güter, die als Marke noch zur Tafel von Spieler i unterwegs sind oder dort warten (die Tafel zählt sie noch nicht).
+func _held_of(i: int) -> Array:
+	var out := AGame.empty()
+	if _floats == null:
+		return out
+	for f in _floats.get_children():
+		if f is GoodFloat and f.held and f.player == i and not f.is_queued_for_deletion():
+			out[f.good] += f.amount
+	return out
 
 
 # ---------------------------------------------------------------- Handel
