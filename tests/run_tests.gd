@@ -87,7 +87,7 @@ func _initialize() -> void:
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
-		"test_ability_pathfinder", "test_ability_privateer", "test_people_tuning", "test_actions_need_main_phase",
+		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
@@ -1852,6 +1852,57 @@ func test_ability_deep_shaft() -> void:
 	eq(g.players[BV].res, arr(0, 0, 0, 0, 1), "1 Erz")
 	eq(g.players[BV].ability_charge, 0, "geleert")
 	check(conserved(g), "Erhaltung")
+
+
+func test_ability_levels() -> void:
+	var g = fresh(32)
+	g.active = BV
+	var pl = g.players[BV]
+	eq(pl.ability_level(), 1, "startet auf Stufe 1")
+	eq(pl.ability_max_level(), 3, "drei Stufen")
+	eq(g.ability_amount(BV), 1, "Stufe 1: 1 Erz")
+	var cd1: int = g.ability_cooldown(BV)
+	clear_hands(g)
+	eq(g.ability_level_block_reason(BV), "Zu wenig Rohstoffe.", "ohne Karten kein Kauf")
+	no(g.buy_ability_level(), "ohne Karten")
+	var c2: Array = g.ability_level_cost(BV)
+	eq(c2, arr(2, 1, 1, 1, 0), "Stufe 2 kostet 2 Holz, 1 Lehm, 1 Wolle, 1 Getreide")
+	give(g, BV, c2)
+	g.phase = Game.Phase.ROLL
+	no(g.buy_ability_level(), "nicht vor dem Würfeln")
+	g.phase = Game.Phase.MAIN
+	g.undo_enabled = true
+	ok(g.buy_ability_level(), "Stufe 2 gekauft")
+	eq(pl.res, Res.empty(), "bezahlt")
+	eq(pl.ability_level(), 2, "Stufe 2")
+	eq(g.undo_kind(), "ability_level", "Stufenkauf rücknehmbar")
+	ok(g.undo(), "zurück")
+	eq(pl.ability_level(), 1, "nach Zurück wieder Stufe 1")
+	eq(pl.res, c2, "Rohstoffe zurück")
+	ok(g.buy_ability_level(), "Stufe 2 erneut gekauft")
+	eq(g.ability_amount(BV), 2, "Stufe 2: 2 Erz")
+	eq(g.ability_cooldown(BV), cd1, "Stufe 2: Abklingzeit gleich")
+	check(str(pl.ability().text).begins_with("2 Erz"), "Text nennt 2 Erz")
+	var m := producing_hex(g, "mountains")
+	if m < 0:
+		m = g.board.land_hexes().filter(func(x): return g.board.hexes[x].terrain == "mountains")[0]
+	g.buildings[g.board.hexes[m].vertices[0]] = {"player": BV, "city": false}
+	pl.ability_charge = g.ability_cooldown(BV)
+	ok(g.use_ability(), "Stufe 2 nutzen")
+	eq(pl.res[Res.ORE], 2, "2 Erz erhalten")
+	clear_hands(g)
+	give(g, BV, g.ability_level_cost(BV))
+	ok(g.buy_ability_level(), "Stufe 3 gekauft")
+	eq(pl.ability_level(), 3, "Stufe 3")
+	eq(g.ability_cooldown(BV), cd1 - 1, "Stufe 3: 1 Zug kürzer")
+	eq(g.ability_level_cost(BV), [], "keine Stufe 4")
+	eq(g.ability_level_block_reason(BV), "Höchste Stufe erreicht.", "höchste Stufe")
+	check(conserved(g), "Erhaltung")
+	var items: Array = preload("res://scripts/game/turn_actions.gd").items(g, BV).filter(func(it): return it.id == "ability")
+	eq(items[0].level, 3, "Kachel zeigt Stufe 3")
+	# Stufe bleibt im Spielstand
+	var r: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), cfg)
+	eq(r.game.players[BV].ability_level(), 3, "Stufe im Spielstand")
 
 
 func test_ability_pathfinder() -> void:
@@ -5334,6 +5385,7 @@ func test_save_versions() -> void:
 		"v1_ohne_namen": {"names": ["", "", "", ""], "res": [[1, 0, 1, 0, 0], [1, 2, 2, 3, 0], [0, 3, 3, 2, 1], [1, 0, 1, 2, 0]], "vp": [5, 4, 3, 2]},
 		"v1": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))

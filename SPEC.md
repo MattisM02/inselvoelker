@@ -68,6 +68,7 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 
 - **Anpassung je Brett und Spielerzahl** (`tuning` je Volk in `data/balance.json`, Ziel 22–28 % Siegquote je Volk in der Simulation): Seefahrerbund zahlt den Holzaufschlag nur zu viert auf dem normalen Brett. Auf dem großen Brett: Tiefer Stollen 5 Züge, Pfadfinder 4 Züge (zu dritt 5). Sonst zu dritt: Pfadfinder 6 Züge; zu dritt auf dem sehr großen Brett Kaperfahrt 3 Züge. Die Völker-Tafel in der Lobby zeigt die Werte für Brett und Spielerzahl.
 - Aktive Fähigkeiten nur im eigenen Zug nach dem Würfeln, höchstens einmal pro Zug. Die Abklingzeit zählt eigene Züge und startet leer.
+- **Stufen der Fähigkeit** (nur klassisches Spiel, Mattis 22.12.2026): Jede Fähigkeit startet auf Stufe 1 und lässt sich zweimal verbessern, gekauft wie ein Bau über die Fähigkeits-Kachel (Auswahl „nutzen“ / „Stufe kaufen“, mit Zurück rücknehmbar). Stufe 2: doppelte Menge (2 Karten, 2 Erz, 2 Straßen). Stufe 3: dazu 1 Zug kürzere Abklingzeit (mindestens 2). Preise je Volk in `level_costs` (Stufe 2 etwa Siedlungs-, Stufe 3 etwa Stadt-Niveau), Stärke je Stufe in `ability_levels` in `data/balance.json`. Die Stufe zeigen drei Perlen oben auf dem Fähigkeit-Ring (erreichte golden). Computer kaufen, wenn es ihr nächstes Ziel nicht verzögert.
 - Jedes Volk hat eine Farbe und ein Symbol, damit es auch ohne Farbsehen erkennbar ist.
 - Balancing-Ziel: Jedes Volk gewinnt 22–28 % der 4er-Partien. Dafür eine Headless-Simulation mit Bots bauen. Dieselben Bots sind auch die spielbaren Computergegner.
 
