@@ -33,6 +33,22 @@ func build(cfg: Dictionary, peoples: Array, rng: RandomNumberGenerator) -> Strin
 	_spread_numbers(main_numbers, rng)
 	for i in 6:
 		land[DIRS[i]] = {"terrain": RES_TERRAIN[main_res[i]], "number": int(main_numbers[i]), "island": main_id, "kind": "main"}
+	# Konzept 22.12. (map.main_outer_numbers): zweiter Ring der Hauptinsel, damit dort alle Zahlen liegen.
+	var outer: Array = map.get("main_outer_numbers", []).duplicate()
+	if not outer.is_empty():
+		shuffle(outer, rng)
+		var outer_res: Array = []
+		for i in outer.size():
+			outer_res.append(i % 5)
+		shuffle(outer_res, rng)
+		var k := 0
+		for q in range(-2, 3):
+			for r in range(-2, 3):
+				var c := Vector2i(q, r)
+				if hex_distance(c) != 2 or k >= outer.size():
+					continue
+				land[c] = {"terrain": RES_TERRAIN[outer_res[k]], "number": int(outer[k]), "island": main_id, "kind": "main"}
+				k += 1
 	# Heimatinseln: Stärke doppelt, ein Rohstoff fehlt.
 	var seats: Array = picks.duplicate()
 	shuffle(seats, rng)
@@ -55,9 +71,15 @@ func build(cfg: Dictionary, peoples: Array, rng: RandomNumberGenerator) -> Strin
 		shuffle(res_list, rng)
 		var numbers: Array = map.get("home_numbers", [3, 4, 5, 9, 10]).duplicate()
 		shuffle(numbers, rng)
+		# Konzept 22.12. (map.home_field): Das erste Feld der Form ist das Heimatfeld ohne Zahl und Ertrag.
+		var home_field := bool(map.get("home_field", false))
 		for i in shape.size():
 			var c := anchor + Vector2i(int(shape[i][0]), int(shape[i][1]))
-			land[c] = {"terrain": RES_TERRAIN[res_list[i % res_list.size()]], "number": int(numbers[i % numbers.size()]), "island": id, "kind": "home"}
+			if home_field and i == 0:
+				land[c] = {"terrain": "homefield", "number": 0, "island": id, "kind": "home"}
+				continue
+			var k := i - 1 if home_field else i
+			land[c] = {"terrain": RES_TERRAIN[res_list[k % res_list.size()]], "number": int(numbers[k % numbers.size()]), "island": id, "kind": "home"}
 	# Eilande: Eiland i liegt neben Heimatplatz i und trägt dessen fehlenden Rohstoff.
 	var islets: Array = map.get("islets", [])
 	var islet_numbers: Array = map.get("islet_numbers", [5, 9, 4, 10]).duplicate()

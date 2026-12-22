@@ -556,7 +556,8 @@ func _produce(sum: int) -> void:
 				continue
 			if hi == storm_hex and not bool(people_rule(b.owner, "storm_proof", false)):
 				continue
-			var n: int = int(b.level) if exact else (near if int(b.level) >= 3 else 0)
+			# Tempo-Stellschrauben (Standard = heutige Regel): yield_bonus, near_from_level.
+			var n: int = int(b.level) + int(rules.get("yield_bonus", 0)) if exact else (near if int(b.level) >= int(rules.get("near_from_level", 3)) else 0)
 			if n <= 0:
 				continue
 			var kept := _give(b.owner, int(h.island), r, n)

@@ -157,7 +157,7 @@ func preview_size(hi: int, s: int, ghost: Node3D) -> float:
 func slot_pos(hi: int, s: int) -> Vector3:
 	var h: Dictionary = _game.board.hexes[hi]
 	var off: Vector2 = SLOTS[s]
-	var y := BoardView.TILE_H + BoardView.relief(str(h.terrain) if h.terrain != "market" else "desert", off.x, off.y, int(h.number) > 0)
+	var y := BoardView.TILE_H + BoardView.relief(str(h.terrain) if not h.terrain in ["market", "homefield"] else "desert", off.x, off.y, int(h.number) > 0)
 	return Vector3(h.pos.x + off.x, y, h.pos.y + off.y)
 
 

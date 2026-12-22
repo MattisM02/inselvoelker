@@ -173,7 +173,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		names.append(str(s.get("name", "")))
 	var sd: int = seed_value if seed_value >= 0 else int(randi() >> 1)
 	game = AGame.new()
-	var err := game.setup(AGame.load_config(), peoples, sd, names)
+	var err := game.setup(opts.get("config", AGame.load_config()), peoples, sd, names)
 	if err != "":
 		push_error("Archipel: " + err)
 		finished.emit.call_deferred()
