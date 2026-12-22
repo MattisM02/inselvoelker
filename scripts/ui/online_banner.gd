@@ -1,15 +1,27 @@
 extends PanelContainer
-## Tafel in der Online-Lobby: beim Host der kurze Einladungscode und ob er schon über das Internet gilt; beim Gast nur „Verbunden“. Feste Größe: nichts in der Lobby verschiebt sich.
+## Tafel in der Online-Lobby: beim Host der kurze Einladungscode mit Knopf „Kopieren“ und ob er schon über das
+## Internet gilt; beim Gast nur „Verbunden“. Feste Größe: nichts in der Lobby verschiebt sich, auch der Knopf nicht.
+## Kopieren: Klick auf Knopf oder Code, Controller LT, Tastatur Strg+C oder H (Lobby ruft copy_code()).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
 
-const SIZE := Vector2(1150, 70)
+const SIZE := Vector2(1150, 76)
+const CODE_W := 520.0
+const COPY_SIZE := Vector2(190, 42)
+## So lange steht „Kopiert ✓“ am Knopf.
+const COPIED_SECONDS := 1.6
 
 var session: OnlineSession
 var _code: Label
 var _info: Label
+var _row: HBoxContainer
+var _copy: Label
 var _copied := ""
+var _copied_time := 0.0
+var _hover := false
+## Zuletzt in die Zwischenablage gelegter Text (auch ohne Zwischenablage, für Tests).
+var last_copied := ""
 
 
 func _ready() -> void:
@@ -18,21 +30,43 @@ func _ready() -> void:
 	anchor_right = 0.5
 	offset_left = -SIZE.x * 0.5
 	offset_right = SIZE.x * 0.5
-	offset_top = 10
-	offset_bottom = 10 + SIZE.y
+	offset_top = 8
+	offset_bottom = 8 + SIZE.y
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS_DARK, Color(UITheme.WOOD_DARK, 0.92), 2, 10, Vector2(14, 3)))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 0)
+	box.add_theme_constant_override("separation", 2)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
+	# Code und Knopf in einer Zeile fester Breite: Der Code steht rechtsbündig direkt am Knopf.
+	_row = HBoxContainer.new()
+	_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_row.add_theme_constant_override("separation", 14)
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_row)
 	_code = Label.new()
-	_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_code.custom_minimum_size = Vector2(CODE_W, COPY_SIZE.y)
+	_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_code.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_code.add_theme_font_override("font", UITheme.font_bold())
 	_code.add_theme_font_size_override("font_size", UITheme.fs(24))
 	_code.add_theme_color_override("font_color", UITheme.GOLD)
 	_code.clip_text = true
-	box.add_child(_code)
+	_code.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_row.add_child(_code)
+	_copy = Label.new()
+	_copy.custom_minimum_size = COPY_SIZE
+	_copy.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_copy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_copy.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_copy.clip_text = true
+	_copy.add_theme_font_override("font", UITheme.font_bold())
+	_copy.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+	_copy.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_row.add_child(_copy)
 	_info = Label.new()
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Schrift des Spiels (ohne Angabe käme hier die Systemschrift), so groß wie Nebentext überall.
@@ -41,30 +75,110 @@ func _ready() -> void:
 	_info.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_info.custom_minimum_size = Vector2(SIZE.x - 28, 20)
 	_info.clip_text = true
+	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_info)
 	if session != null:
 		session.status_changed.connect(refresh)
+	_style_copy()
 	refresh()
+
+
+func _process(delta: float) -> void:
+	if _copied_time > 0.0:
+		_copied_time -= delta
+		if _copied_time <= 0.0:
+			_style_copy()
+
+
+## Gibt es etwas zu kopieren (Host mit Code)?
+func can_copy() -> bool:
+	return session != null and session.role == "host" and copy_text() != ""
+
+
+## Was „Kopieren“ in die Zwischenablage legt: nur der Code (Einfügen beim Beitreten klappt so sicher);
+## steht der lange Ersatzcode da, dieser.
+func copy_text() -> String:
+	if session == null or session.role != "host":
+		return ""
+	var spare := _spare()
+	return spare if spare != "" else session.best_code()
+
+
+## Knopf, Code-Klick, LT oder Strg+C: Code in die Zwischenablage, kurz „Kopiert ✓“ am Knopf.
+func copy_code() -> bool:
+	var text := copy_text()
+	if text == "":
+		return false
+	_put(text)
+	_copied_time = COPIED_SECONDS
+	_style_copy()
+	Audio.play("ui_confirm", -8.0)
+	return true
+
+
+## Liegt pos auf dem Knopf oder dem Code (beides kopiert)?
+func over_copy(pos: Vector2) -> bool:
+	if not is_visible_in_tree() or not can_copy():
+		return false
+	return _copy.get_global_rect().has_point(pos) or _code.get_global_rect().has_point(pos)
+
+
+## Maus über Knopf oder Code: Knopf leuchtet (Größe und Text bleiben gleich).
+func set_hover(on: bool) -> void:
+	if on != _hover:
+		_hover = on
+		_style_copy()
+
+
+func copy_label() -> String:
+	return _copy.text if _copy != null else ""
+
+
+func _style_copy() -> void:
+	if _copy == null:
+		return
+	var done := _copied_time > 0.0
+	_copy.text = "Kopiert ✓" if done else "Kopieren"
+	_copy.add_theme_stylebox_override("normal", UITheme.button_box("hover" if (_hover or done) else "normal"))
+	_copy.add_theme_color_override("font_color", UITheme.GOLD if done else UITheme.PARCHMENT)
+
+
+func _put(text: String) -> void:
+	last_copied = text
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) and DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(text)
+
+
+## Ersatzcode (lang, mit Adresse), nur wenn der Treffpunkt im Internet ausfällt und er angezeigt wird.
+func _spare() -> String:
+	if session.meet_failed() and session.reach == OnlineSession.Reach.OPEN:
+		return session.code_public()
+	return ""
 
 
 func refresh() -> void:
 	if session == null or _code == null:
 		return
 	if session.role == "guest":
+		_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_code.custom_minimum_size.x = SIZE.x - 28
+		_copy.visible = false
 		_code.text = "Online-Lobby"
 		_info.text = "Verbunden. Volk wählen und bereit melden – der Host startet die Partie."
 		return
 	var code: String = session.best_code()
-	_code.text = "Einladungscode:  %s" % code
+	_code.text = tr("Einladungscode:  %s") % code
 	# Der Code liegt gleich in der Zwischenablage (zum Einfügen in eine Nachricht an die Mitspieler).
-	if code != _copied and code != "" and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) and DisplayServer.get_name() != "headless":
-		_copied = code
-		DisplayServer.clipboard_set(code)
+	var text := copy_text()
+	if text != _copied and text != "":
+		_copied = text
+		_put(text)
 	# Eine Zeile, die sagt, wo der Code gerade gilt. Der Ersatzcode steht nur da, wenn der Treffpunkt ausfällt.
 	if session.meet_failed():
-		var spare: String = session.code_public() if session.reach == OnlineSession.Reach.OPEN else ""
+		var spare := _spare()
 		if spare != "":
-			_info.text = "Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s" % spare
+			_info.text = tr("Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s") % spare
 		else:
 			_info.text = "Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar."
 	elif not OnlineSession.internet_enabled:
