@@ -26,6 +26,7 @@ var _old := PackedFloat32Array()
 var _new := PackedFloat32Array()
 var _blend := 1.0
 var _key := -1
+var _stamps := {}
 var _clock := 0.0
 var _dice := Vector4(0, 0, 1, 0)
 
@@ -71,16 +72,19 @@ func sync(shown: Dictionary) -> void:
 	var next := PackedFloat32Array()
 	next.resize(_w * _h)
 	for hi in hidden:
-		_stamp(next, _board.hexes[hi].pos, HIDE, true)
+		_stamp(next, int(hi), 0)
 	for hi in shown:
-		_stamp(next, _board.hexes[hi].pos, CLEAR_LAND if _board.hexes[hi].land else CLEAR_SEA, false)
+		_stamp(next, int(hi), 1 if _board.hexes[hi].land else 2)
 	if first:
 		_old = next
 		_blend = 1.0
 	else:
-		# Läuft noch ein Auflösen, geht es vom gerade sichtbaren Stand aus weiter.
-		for i in _old.size():
-			_old[i] = lerpf(_old[i], _new[i], _blend)
+		# Läuft noch ein Auflösen, geht es vom gerade sichtbaren Stand aus weiter; sonst vom letzten Ziel.
+		if _blend >= 1.0:
+			_old = _new
+		else:
+			for i in _old.size():
+				_old[i] = lerpf(_old[i], _new[i], _blend)
 		_blend = 0.0
 	_new = next
 	var px := PackedByteArray()
@@ -93,14 +97,31 @@ func sync(shown: Dictionary) -> void:
 	visible = _blend < 1.0 or not hidden.is_empty()
 
 
-func _stamp(a: PackedFloat32Array, p: Vector2, r: Vector2, cover: bool) -> void:
-	var c := (p - _origin) / STEP - Vector2(0.5, 0.5)
-	var n := r.y / STEP
-	for y in range(maxi(0, ceili(c.y - n)), mini(_h - 1, floori(c.y + n)) + 1):
-		for x in range(maxi(0, ceili(c.x - n)), mini(_w - 1, floori(c.x + n)) + 1):
-			var k := smoothstep(r.x, r.y, Vector2(x, y).distance_to(c) * STEP)
-			var i := y * _w + x
-			a[i] = minf(1.0, a[i] + (1.0 - k) * 0.85) if cover else a[i] * k
+## Stempelt ein Feld in die Deckung: kind 0 verdeckt (HIDE), 1 und 2 räumen Land bzw. Meer frei. Welche Zellen ein
+## Feld trifft und wie stark, hängt nur von seiner Lage ab und wird je Feld einmal ausgerechnet (_stamps): sync()
+## läuft bei jedem aufgedeckten Feld über alle Felder.
+func _stamp(a: PackedFloat32Array, hi: int, kind: int) -> void:
+	var key := hi * 3 + kind
+	if not _stamps.has(key):
+		var r: Vector2 = [HIDE, CLEAR_LAND, CLEAR_SEA][kind]
+		var c: Vector2 = (_board.hexes[hi].pos - _origin) / STEP - Vector2(0.5, 0.5)
+		var n := r.y / STEP
+		var cells := PackedInt32Array()
+		var weights := PackedFloat64Array()
+		for y in range(maxi(0, ceili(c.y - n)), mini(_h - 1, floori(c.y + n)) + 1):
+			for x in range(maxi(0, ceili(c.x - n)), mini(_w - 1, floori(c.x + n)) + 1):
+				cells.append(y * _w + x)
+				weights.append(smoothstep(r.x, r.y, Vector2(x, y).distance_to(c) * STEP))
+		_stamps[key] = [cells, weights]
+	var cells2: PackedInt32Array = _stamps[key][0]
+	var weights2: PackedFloat64Array = _stamps[key][1]
+	if kind == 0:
+		for j in cells2.size():
+			var i := cells2[j]
+			a[i] = minf(1.0, a[i] + (1.0 - weights2[j]) * 0.85)
+	else:
+		for j in cells2.size():
+			a[cells2[j]] *= weights2[j]
 
 
 ## Würfelplatz (board_view.gd, dice_spot): x, z, Radius und 1, solange dort Würfel landen oder liegen.
