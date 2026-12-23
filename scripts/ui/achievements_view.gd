@@ -31,7 +31,7 @@ var _cols: Array[Control] = []
 func _init() -> void:
 	UITheme.menu_panel(self)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	add_child(box)
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -71,7 +71,7 @@ func _show(i: int) -> void:
 	page = i
 	for k in PAGES.size():
 		_pages[k].visible = k == i
-		_tabs[k].add_theme_stylebox_override("panel", UITheme.button_box("focus" if k == i else "normal", 10))
+		_tabs[k].add_theme_stylebox_override("panel", UITheme.button_box("focus" if k == i else "normal", UITheme.R_M))
 
 
 func _achievements_page() -> Control:
@@ -102,9 +102,9 @@ func _cell(a: Array, unlocked: bool) -> Control:
 	pc.name = a[0]
 	pc.custom_minimum_size = CELL
 	_cells.append(pc)
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if unlocked else UITheme.BRASS_DARK, 10))
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if unlocked else UITheme.BRASS_DARK, UITheme.R_M))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.add_theme_constant_override("separation", UITheme.GAP_L)
 	pc.add_child(h)
 	var t := TextureRect.new()
 	t.texture = Achievements.icon(a[0], not unlocked)
@@ -132,7 +132,7 @@ func _stats_page() -> Control:
 	grid.name = "Tabelle"
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("v_separation", UITheme.GAP_L)
 	center.add_child(grid)
 	grid.add_child(Control.new())
 	for t in ["Partien", "Siege", "Siegquote", "Schnellster Sieg"]:
@@ -180,7 +180,7 @@ func _number(grid: GridContainer, text: String, kind: String, color: Color) -> v
 ## Erfolgs-Kacheln und Statistik-Spalten schmaler bzw. niedriger, statt aus dem Bild zu ragen. Einmal beim Öffnen.
 func fit_room(room: Vector2) -> void:
 	var frame := get_theme_stylebox(&"panel").get_minimum_size()
-	var tabs_h: float = _tabs[0].get_combined_minimum_size().y + 10.0
+	var tabs_h: float = _tabs[0].get_combined_minimum_size().y + UITheme.GAP_L
 	var w := clampf(room.x - frame.x, 600.0, BODY.x)
 	var h := clampf(room.y - frame.y - tabs_h, 240.0, BODY.y)
 	_body.custom_minimum_size = Vector2(w, h)

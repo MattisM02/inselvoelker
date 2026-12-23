@@ -249,7 +249,7 @@ static func turn_band(game, p: int, who: String) -> PanelContainer:
 	band.add_theme_stylebox_override("panel", sb)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", UiTheme.GAP_L)
 	band.add_child(row)
 	row.add_child(RollStage._crest(game, p, 48.0))
 	row.add_child(_text(who + " ist am Zug", UiTheme.FS_HEADING, UiTheme.PARCHMENT, true))
@@ -322,7 +322,7 @@ static func summary_panel(game, data: Dictionary, names: Callable, kind: String,
 	panel.add_child(body)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", UiTheme.GAP_L)
 	body.add_child(col)
 	var fill := func() -> void:
 		var board := RecapBoard.new()
