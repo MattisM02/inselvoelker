@@ -7,7 +7,7 @@ const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 
 const TOP := 56.0
-const FADE := 0.25
+const FADE := UITheme.T_STD
 const SHOW_SECONDS := 3.2
 
 ## Liefert true, solange nichts erscheinen soll (die offene Siegtafel nennt die neuen Erfolge selbst).

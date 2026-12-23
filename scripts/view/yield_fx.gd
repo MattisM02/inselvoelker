@@ -155,7 +155,16 @@ func _wants_table() -> bool:
 		return table_mode == "always"
 	if _sum == 7:
 		return watchers.has(_player) or watchers.any(func(p): return _discards.has(int(p)))
-	return _blocked >= 0 and _watcher_blocked()
+	# Auch bei knapper Bank, wenn einem Menschen dadurch Karten entgehen: die Tafel sagt warum.
+	return (_blocked >= 0 and _watcher_blocked()) or _watcher_lost()
+
+
+## Entgehen einem Menschen Karten, weil die Bank zu wenig hat?
+func _watcher_lost() -> bool:
+	for p in watchers:
+		if _lost_total(int(p)) > 0:
+			return true
+	return false
 
 ## Sperrt der Sturm ein Feld, an dem ein Mensch steht (und dort nichts erntet)?
 func _watcher_blocked() -> bool:
@@ -289,6 +298,22 @@ func _count(kind: String) -> void:
 	started[kind] = int(started.get(kind, 0)) + 1
 
 
+## Hinweis, wenn die Bank einen Rohstoff nicht für alle hatte (gängige Regel: betrifft es mehrere, bekommt
+## keiner etwas davon; betrifft es nur einen, bekommt er den Rest). "" = kein Engpass.
+static func shortage_note(gains: Array, lost: Array) -> String:
+	for r in Res.COUNT:
+		var short := false
+		var partial := false
+		for p in lost.size():
+			if int(lost[p][r]) > 0:
+				short = true
+				if p < gains.size() and int(gains[p][r]) > 0:
+					partial = true
+		if short:
+			return ("Die Bank hat nicht genug %s – es gibt nur den Rest." if partial else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[r]
+	return ""
+
+
 func _any_gain() -> bool:
 	for g in _gains:
 		for n in g:
@@ -321,15 +346,17 @@ func _to_table() -> void:
 		_count("storm")
 		return
 	var note := ""
+	var short := shortage_note(_gains, _lost)
 	if not _any_gain():
 		note = "Kein Ertrag – der Sturm blockiert das Feld." if _blocked >= 0 and _hits.is_empty() else "Kein Ertrag – an den Feldern mit der %d steht kein Gebäude." % _sum
-		for p in _lost.size():
-			for r in Res.COUNT:
-				if int(_lost[p][r]) > 0:
-					note = "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[r]
+		if short != "":
+			note = short
 		if _hits.is_empty() and _blocked < 0:
 			note = "Kein Ertrag – kein Feld trägt die %d." % _sum
 		_count("none")
+	elif short != "":
+		# Engpass geht vor dem Sturm-Hinweis: sonst wundert sich der Spieler, warum ihm Karten fehlen.
+		note = short
 	elif _blocked >= 0:
 		note = "Das Feld unter dem Sturm bringt nichts."
 	stage().show_yield_table(_gains, note, confirm_kind, auto_confirm)

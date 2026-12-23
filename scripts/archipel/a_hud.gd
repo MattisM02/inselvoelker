@@ -123,7 +123,7 @@ class GoodFloat extends Control:
 		if blocked:
 			hud.draw_good(self, Rect2(5, 5, 24, 24), good, true)
 			draw_line(Vector2(6, 28), Vector2(28, 6), Color.WHITE, 6.0, true)
-			draw_line(Vector2(6, 28), Vector2(28, 6), Color("#b03a2a"), 3.5, true)
+			draw_line(Vector2(6, 28), Vector2(28, 6), UITheme.RED, 3.5, true)
 			return
 		hud.draw_good(self, Rect2(5, 5, 24, 24), good)
 		draw_string(UITheme.font_bold(), Vector2(40, 25), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.PARCHMENT)
@@ -258,26 +258,26 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0, to := V
 	var tw := f.create_tween()
 	tw.set_speed_scale(Tempo.rate())
 	tw.tween_interval(delay)
-	tw.tween_property(f, "modulate:a", 1.0, 0.12)
-	tw.tween_property(f, "position", f.position + Vector2(0, -26), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(f, "modulate:a", 1.0, UITheme.T_FAST)
+	tw.tween_property(f, "position", f.position + Vector2(0, -26), UITheme.T_SLOW).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if blocked or to != Vector2(-1, -1):
 		# Sturm (A-03) oder Hafen (A-05): nicht zur Tafel, die Tafel wartet also auch nicht auf diese Marke.
 		if blocked:
 			tw.tween_interval(0.7)
 			to = Vector2.INF
 		var goal: Vector2 = to if to.is_finite() else f.position + Vector2(17, -9)
-		tw.tween_property(f, "position", goal - Vector2(17, 17), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(f, "modulate:a", 0.0, 0.5)
+		tw.tween_property(f, "position", goal - Vector2(17, 17), UITheme.T_SLOW).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(f, "modulate:a", 0.0, UITheme.T_SLOW)
 		tw.tween_callback(f.queue_free)
 		return
-	tw.tween_property(f, "position", base.good_anchor(player, good) - Vector2(17, 17), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(f, "position", base.good_anchor(player, good) - Vector2(17, 17), UITheme.T_SLOW).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	# Neben der Anzeige kurz stehen bleiben (A-19), erst dann zählt die Zahl hoch und die Marke geht in der Münze auf.
 	tw.tween_interval(ABaseHud.Fx.REST_SECONDS)
 	tw.tween_callback(func():
 		f.held = false
 		base.refresh_held())
-	tw.tween_property(f, "scale", Vector2.ONE * 0.6, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(f, "modulate:a", 0.0, 0.2)
+	tw.tween_property(f, "scale", Vector2.ONE * 0.6, UITheme.T_STD).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(f, "modulate:a", 0.0, UITheme.T_STD)
 	tw.tween_callback(f.queue_free)
 
 
@@ -301,7 +301,7 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	_trader = PanelContainer.new()
 	_trader.name = "HaendlerBand"
 	_trader.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trader.add_theme_stylebox_override("panel", UITheme.frame_box(TraderSign.ORANGE, TraderSign.CREAM, 4, 14, Vector2(18, 6)))
+	_trader.add_theme_stylebox_override("panel", UITheme.frame_box(TraderSign.ORANGE, TraderSign.CREAM, 4, UITheme.R_L, Vector2(18, 6)))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
@@ -312,7 +312,7 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.fit_text(l, UITheme.fs(24), 14)
+	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD), 14)
 	row.add_child(l)
 	add_child(_trader)
 	_place(_trader, 0.5, 0.0, Rect2((LEFT_UI - RIGHT_UI - TRADER_W) * 0.5, TOP, TRADER_W, 0.0))
@@ -321,9 +321,9 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	tw.set_speed_scale(Tempo.text_rate())
 	if not reduced:
 		band.modulate.a = 0.0
-		tw.tween_property(band, "modulate:a", 1.0, 0.2)
+		tw.tween_property(band, "modulate:a", 1.0, UITheme.T_STD)
 	tw.tween_interval(seconds)
-	tw.tween_property(band, "modulate:a", 0.0, 0.0 if reduced else 0.3)
+	tw.tween_property(band, "modulate:a", 0.0, 0.0 if reduced else UITheme.T_STD)
 	tw.tween_callback(band.queue_free)
 
 
@@ -369,7 +369,7 @@ func hide_window() -> void:
 func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String) -> void:
 	hide_offer()
 	_offer_layer = ColorRect.new()
-	_offer_layer.color = Color(0.05, 0.035, 0.02, 0.8)
+	_offer_layer.color = UITheme.SCRIM
 	_offer_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_offer_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_offer_layer)
@@ -382,7 +382,7 @@ func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
-	v.add_child(UITheme.title_label("Handelsangebot", UITheme.fs(32)))
+	v.add_child(UITheme.title_label("Handelsangebot", UITheme.fs(UITheme.FS_HEADING)))
 	_offer = OfferCard.new()
 	_offer.setup(from_pl, to_pl, have, give, want, can_pay, kind)
 	v.add_child(_offer)
@@ -417,9 +417,9 @@ func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
 			var tw := f.create_tween()
 			tw.set_speed_scale(Tempo.rate())
 			tw.tween_interval(lane[3] + 0.06 * i)
-			tw.tween_property(f, "modulate:a", 1.0, 0.08)
-			tw.tween_property(f, "position", lane[2] - f.size * 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-			tw.tween_property(f, "modulate:a", 0.0, 0.15)
+			tw.tween_property(f, "modulate:a", 1.0, UITheme.T_FAST)
+			tw.tween_property(f, "position", lane[2] - f.size * 0.5, UITheme.T_SLOW).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(f, "modulate:a", 0.0, UITheme.T_FAST)
 			tw.tween_callback(f.queue_free)
 
 
@@ -440,7 +440,7 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help.add_child(box)
-	box.add_child(UITheme.title_label(title, 30))
+	box.add_child(UITheme.title_label(title, UITheme.FS_HEADING))
 	var labels: Array[Label] = []
 	for i in lines.size():
 		var l := UITheme.label(str(lines[i]), "body")
@@ -457,9 +457,9 @@ func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
-	box.add_child(KeyHints.make(kind, "A: weiter", 24.0, 17))
+	box.add_child(KeyHints.make(kind, "A: weiter"))
 	_help.custom_minimum_size = Vector2.ZERO
-	var fs := UITheme.fs(18)
+	var fs := UITheme.fs(UITheme.FS_BODY)
 	for l in labels:
 		l.add_theme_font_size_override("font_size", fs)
 	while fs > UITheme.MIN_FONT and _help.get_combined_minimum_size().y > area.y:

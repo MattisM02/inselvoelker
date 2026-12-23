@@ -32,7 +32,7 @@ const OnlineBanner = preload("res://scripts/ui/online_banner.gd")
 const Game = preload("res://scripts/core/game.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
-const FADE_TIME := 0.2
+const FADE_TIME := UiTheme.T_STD
 
 var _menu_layer: CanvasLayer
 var _lobby_layer: CanvasLayer
@@ -554,8 +554,9 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 ## Testmodus Archipel: gespeicherte Partie fortsetzen; alle Menschen spielen am Gerät, das sie geladen hat.
 func _load_archipel(device: int, online := false) -> void:
 	var doc: Dictionary = ASave.read(online)
-	# Ein Stand aus einer älteren Fassung passt nicht mehr: Es geht in die Aufstellung für eine neue Partie.
-	if doc.is_empty() or ASave.outdated(online):
+	# Beschädigt, neuere Version oder ältere Fassung der Regeln (die Moduswahl hat es gesagt): Es geht in die
+	# Aufstellung für eine neue Partie; die alte Datei wird beim ersten Speichern beiseitegelegt, nicht überschrieben.
+	if doc.is_empty():
 		_show_lobby()
 		return
 	_clear_screens()

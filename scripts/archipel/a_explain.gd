@@ -49,7 +49,7 @@ func _init(screen) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	visible = false
-	_glyph = ButtonGlyph.make("keyboard", &"x", 26.0)
+	_glyph = ButtonGlyph.make("keyboard", &"x", UITheme.KEY_GLYPH)
 	add_child(_glyph)
 
 
@@ -444,7 +444,7 @@ func _k() -> float:
 
 
 func _text_h() -> float:
-	return UITheme.font_body().get_multiline_string_size(content.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(16)).y
+	return UITheme.font_body().get_multiline_string_size(content.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).y
 
 
 ## Höhe je Zeile und der ganzen Karte.
@@ -470,9 +470,9 @@ func _row_h(r: Dictionary) -> float:
 		"gains":
 			return 26.0 * _k() * r.list.size()
 		"use":
-			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(15)).y)
+			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(UITheme.FS_SMALL)).y)
 		"note":
-			return UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(15)).y
+			return UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).y
 	return 28.0 * _k()
 
 
@@ -493,14 +493,14 @@ func _draw() -> void:
 		draw_circle(Vector2(PAD + r, y + 9.0 * k), r + 1.5, UITheme.PARCHMENT)
 		draw_circle(Vector2(PAD + r, y + 9.0 * k), r, s.color_of(content.owner))
 		var stage := tr("Stufe %s") % ROMAN[int(content.level) - 1] if int(content.level) > 0 else ""
-		var sw := bold.get_string_size(stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(16)).x
+		var sw := bold.get_string_size(stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL)).x
 		var who: String = tr(s.player_name(content.owner))
 		var room := w - sw - 2 * r - 18.0
 		draw_string(bold, Vector2(PAD + 2 * r + 8.0, y + 15.0 * k), who, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, who, 16, room), UITheme.PARCHMENT)
-		draw_string(bold, Vector2(size.x - PAD - sw, y + 15.0 * k), stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(16), UITheme.GOLD)
+		draw_string(bold, Vector2(size.x - PAD - sw, y + 15.0 * k), stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL), UITheme.GOLD)
 		y += 24.0 * k
 	var body := UITheme.font_body()
-	draw_multiline_string(body, Vector2(PAD, y + body.get_ascent(UITheme.fs(16))), content.text, HORIZONTAL_ALIGNMENT_LEFT, w, UITheme.fs(16), -1, UITheme.PARCHMENT)
+	draw_multiline_string(body, Vector2(PAD, y + body.get_ascent(UITheme.fs(UITheme.FS_SMALL))), content.text, HORIZONTAL_ALIGNMENT_LEFT, w, UITheme.fs(UITheme.FS_SMALL), -1, UITheme.PARCHMENT)
 	y += _text_h() + 6.0
 	for i in _rows.size():
 		_draw_row(content.rows[i], Rect2(PAD, y, w, _rows[i]))
@@ -509,7 +509,7 @@ func _draw() -> void:
 
 func _draw_row(r: Dictionary, area: Rect2) -> void:
 	var bold := UITheme.font_bold()
-	var fs := UITheme.fs(16)
+	var fs := UITheme.fs(UITheme.FS_SMALL)
 	var mid := area.get_center().y
 	var base := mid + fs * 0.34
 	match str(r.kind):
@@ -534,7 +534,7 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 			for i in r.cells.size():
 				var cell := Rect2(area.position.x + step * i, area.position.y, step - 6.0, area.size.y)
 				var here: bool = int(r.level) == i + 1
-				draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if i < int(r.level) else UITheme.WOOD_DARK, UITheme.GOLD if here else UITheme.PANEL_BORDER, 2, 6), cell)
+				draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if i < int(r.level) else UITheme.WOOD_DARK, UITheme.GOLD if here else UITheme.PANEL_BORDER, 2, UITheme.R_XS), cell)
 				var gap := 8.0 if r.cells[i] != "" else 0.0
 				var a := bold.get_string_size(ROMAN[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var b := bold.get_string_size(r.cells[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -570,12 +570,12 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 				draw_string(bold, Vector2(x + step - nw, mid + nfs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, UITheme.PARCHMENT)
 				x += step
 		"use":
-			var nfs := UITheme.fs(15)
+			var nfs := UITheme.fs(UITheme.FS_SMALL)
 			var font := UITheme.font_body()
 			var h := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs).y
 			AHud.draw_good(self, Rect2(area.position.x, mid - 12.0, 24, 24), int(r.good))
 			draw_multiline_string(font, Vector2(area.position.x + 32.0, mid - h * 0.5 + font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs, -1, UITheme.PARCHMENT_DIM)
 		"note":
-			var nfs := UITheme.fs(15)
+			var nfs := UITheme.fs(UITheme.FS_SMALL)
 			var font := UITheme.font_body()
 			draw_multiline_string(font, area.position + Vector2(0, font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x, nfs, -1, UITheme.PARCHMENT_DIM)

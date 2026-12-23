@@ -272,6 +272,11 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 		finished.emit.call_deferred()
 		return str(r.get("err", "Plätze passen nicht."))
 	game = r.game
+	# Gespeichert mit offenem Angebot (Pausemenü, Hauptmenü): Wer hätte geantwortet, sitzt jetzt vielleicht woanders;
+	# das Angebot ist zurückgezogen, die Karten lagen nie in der Mitte und bleiben, wo sie sind.
+	var offer_dropped: bool = game.phase == P.TRADE_PENDING
+	if offer_dropped:
+		game.cancel_trade()  # vor dem Verbinden der Ereignisse: kein Protokolleintrag, nur der Hinweis unten
 	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
@@ -289,6 +294,8 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 	# Testhilfen vor dem Speichern: zählt auch nach dem Laden nicht für Erfolge und Statistik.
 	achievements.tainted = bool(extra.get("tainted", false))
 	_begin()
+	if offer_dropped and hud != null:
+		hud.toast("Das offene Angebot wurde beim Laden zurückgezogen.", 4.0)
 	return ""
 
 
@@ -392,7 +399,7 @@ func _start_flight() -> void:
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	row.offset_top = -52.0
 	row.offset_bottom = -22.0
-	Hud.key_row(row, _kind_for(), "A: überspringen", 26.0, UiTheme.FS_SMALL)
+	Hud.key_row(row, _kind_for(), "A: überspringen", UiTheme.KEY_GLYPH, UiTheme.FS_BODY)
 	_canvas.add_child(row)
 
 
@@ -2171,7 +2178,13 @@ func _play_dev_flow(p: int) -> void:
 	var pl = game.players[p]
 	var v = DevCardsView.new()
 	v.kind = _kind_for(p)
-	v.setup(pl.dev_cards, game.turn_number, game.playable_dev_types(p), "diesen Zug schon eine Karte ausgespielt" if pl.dev_played_this_turn else "")
+	var playable: Array = game.playable_dev_types(p)
+	var blocked := {}
+	for t in playable:
+		var why: String = game.dev_block_reason(p, str(t))
+		if why != "":
+			blocked[t] = why
+	v.setup(pl.dev_cards, game.turn_number, playable, "diesen Zug schon eine Karte ausgespielt" if pl.dev_played_this_turn else "", blocked)
 	v.cancelled.connect(_advance)
 	v.confirmed.connect(_on_dev_chosen)
 	_set_widget(v)
@@ -3142,7 +3155,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			tally = {"head": "Ertrag: ", "gains": got}
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
-			text = ("Die Bank hat zu wenig %s." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
+			text = ("Die Bank hat nicht genug %s – es gibt nur den Rest." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
 		"undo":
 			text = "%s nimmt %s zurück." % [_name(d.player), {"road": "die Straße", "settlement": "die Siedlung", "city": "die Stadt", "bank_trade": "den Tausch mit der Bank"}.get(str(d.kind), "die letzte Aktion")]
 		"built":

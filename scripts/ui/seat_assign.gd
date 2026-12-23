@@ -45,14 +45,14 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label("Wer spielt welches Volk?", 34))
+	box.add_child(UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING))
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", 14)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_row)
 	# Feste Höhe und Breite: Ordnet sich jemand zu, stehen alle Karten still.
 	var hint_box := CenterContainer.new()
-	hint_box.custom_minimum_size = Vector2(900, UITheme.fs(20) * 2.4)
+	hint_box.custom_minimum_size = Vector2(900, UITheme.fs(UITheme.FS_BODY) * 2.4)
 	hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(hint_box)
 	_hint = HBoxContainer.new()
@@ -270,7 +270,7 @@ func _render() -> void:
 			e.reparent(cards[_editors[device].seat], false)
 	for c in old:
 		c.queue_free()
-	KeyHints.fill(_hint, _hint_kind(), hint_text(), 30.0, UITheme.fs(20))
+	KeyHints.fill(_hint, _hint_kind(), hint_text(), UITheme.KEY_GLYPH_LARGE, UITheme.fs(UITheme.FS_BODY))
 
 
 ## Tastenzeile in der Grundschreibweise (KeyHints macht daraus Tastenbilder).
@@ -318,19 +318,19 @@ func _card(i: int) -> Control:
 	name_l.text = seat_name(i)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.add_theme_font_override("font", UITheme.font_bold())
-	name_l.add_theme_font_size_override("font_size", UITheme.fs(22))
+	name_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	name_l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(name_l)
 	var volk := Label.new()
 	volk.text = str(_people_names.get(str(s.get("people", "")), s.get("people", "")))
 	volk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	volk.add_theme_font_size_override("font_size", UITheme.fs(18))
+	volk.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	volk.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(volk)
 	var who := Label.new()
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	who.add_theme_font_size_override("font_size", UITheme.fs(18))
+	who.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	if bot:
 		who.text = "Computer"
 		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)

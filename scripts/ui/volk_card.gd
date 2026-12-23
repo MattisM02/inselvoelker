@@ -29,8 +29,8 @@ const ROW := 50.0
 const GAP := 8.0
 const TILE := 96.0
 const STAGES := 40.0
-const PLUS := Color("#6f9e57")
-const MINUS := Color("#b5432f")
+const PLUS := UITheme.GREEN
+const MINUS := UITheme.RED
 const ROMAN: Array = ["I", "II", "III", "IV", "V"]
 ## Gebäude der klassischen Baukosten -> Bildsymbol.
 const BUILD_ICON := {"road": "strasse", "settlement": "siedlung", "city": "stadt", "dev": "karte_kaufen"}
@@ -244,21 +244,21 @@ func _refresh() -> void:
 	var left := pad + face + 12.0
 	var head_room := w - pad - crest_w - (8.0 if crest != null else 0.0) - left
 	var body := UITheme.font_body()
-	var style_h := body.get_multiline_string_size(tr(content.style), HORIZONTAL_ALIGNMENT_LEFT, head_room, UITheme.fs(17)).y
+	var style_h := body.get_multiline_string_size(tr(content.style), HORIZONTAL_ALIGNMENT_LEFT, head_room, UITheme.fs(UITheme.FS_SMALL)).y
 	var head := maxf(face, 40.0 * k + 12.0 * k + style_h)
 	# Schmal (Lobby): Wörter stehen unter Bild und Wert, die Wirkung der Kachel unter ihrem Namen.
 	var narrow := w < 380.0 * k
 	var rows: Array = []
 	for r in content.rows:
 		var room := inner - 20.0 if narrow else inner - _row_lead(r) - 10.0
-		var th := body.get_multiline_string_size(tr(r.text), HORIZONTAL_ALIGNMENT_LEFT, room, UITheme.fs(17)).y
+		var th := body.get_multiline_string_size(tr(r.text), HORIZONTAL_ALIGNMENT_LEFT, room, UITheme.fs(UITheme.FS_SMALL)).y
 		rows.append(ROW * 0.85 * k + th + 4.0 if narrow else maxf(ROW * k, th + 12.0))
 	var t: Dictionary = content.tile
 	var pic := (48.0 if narrow else 64.0) * k
 	var cd_w := _cooldown_w() if t.kind == "ability" and int(t.cooldown) > 0 else 0.0
 	var tile_room := inner - 20.0 if narrow else inner - 20.0 - pic - 12.0 - (cd_w + 12.0 if cd_w > 0.0 else 0.0)
 	var tile_text := tr(t.text) if t.kind == "ability" else tr("Wer zuerst alle %d Stufen vollendet, gewinnt.") % int(t.levels)
-	var tth := body.get_multiline_string_size(tile_text, HORIZONTAL_ALIGNMENT_LEFT, tile_room, UITheme.fs(16)).y
+	var tth := body.get_multiline_string_size(tile_text, HORIZONTAL_ALIGNMENT_LEFT, tile_room, UITheme.fs(UITheme.FS_SMALL)).y
 	var tile_top := pic + 16.0 + 28.0 * k + tth + 8.0 if narrow else maxf(TILE * k, 40.0 * k + tth + 10.0)
 	var tile_h := tile_top + (STAGES * k + 4.0 if int(t.levels) > 0 else 0.0)
 	var h := pad + head + GAP * 2
@@ -294,19 +294,19 @@ func _row_lead(r) -> float:
 		x += 38.0 * k * 0.8 + 4.0
 	var bold := UITheme.font_bold()
 	if str(r.value) != "":
-		x += bold.get_string_size(r.value, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(24)).x + 4.0
+		x += bold.get_string_size(r.value, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SUBHEAD)).x + 4.0
 	if int(r.res) >= 0 or int(r.good_icon) >= 0:
 		x += 26.0 * k + 4.0
 	if str(r.was) != "":
-		x += bold.get_string_size(r.was, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(16)).x + 8.0
+		x += bold.get_string_size(r.was, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL)).x + 8.0
 	return x + 8.0
 
 
 func _cooldown_w() -> float:
 	var k := _k()
 	var num := "%d" % int(content.tile.cooldown)
-	var nw := UITheme.font_bold().get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(26)).x
-	var lw := UITheme.font_body().get_string_size(tr("Züge"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(15)).x
+	var nw := UITheme.font_bold().get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_LEAD)).x
+	var lw := UITheme.font_body().get_string_size(tr("Züge"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL)).x
 	return maxf(34.0 * k + nw + 4.0, lw)
 
 
@@ -342,13 +342,13 @@ func _draw() -> void:
 	var name_s: String = tr(content.name)
 	var sym := 22.0 * k
 	var tfs := PictureTile.fit(title, name_s, 30, room - sym - 8.0)
-	var top := pad + (head - (40.0 * k + 12.0 * k + UITheme.font_body().get_multiline_string_size(tr(content.style), HORIZONTAL_ALIGNMENT_LEFT, room, UITheme.fs(17)).y)) * 0.5
+	var top := pad + (head - (40.0 * k + 12.0 * k + UITheme.font_body().get_multiline_string_size(tr(content.style), HORIZONTAL_ALIGNMENT_LEFT, room, UITheme.fs(UITheme.FS_SMALL)).y)) * 0.5
 	var ty := top + 36.0 * k
 	draw_colored_polygon(VolkSymbol.shape_points(str(content.symbol), Vector2(left + sym * 0.5, ty - tfs * 0.33), sym * 0.5 + 1.5), UITheme.INK)
 	draw_colored_polygon(VolkSymbol.shape_points(str(content.symbol), Vector2(left + sym * 0.5, ty - tfs * 0.33), sym * 0.5), col)
 	draw_string(title, Vector2(left + sym + 8.0, ty), name_s, HORIZONTAL_ALIGNMENT_LEFT, room - sym - 8.0, tfs, col.lerp(UITheme.PARCHMENT, 0.35))
 	var body := UITheme.font_body()
-	var sfs := UITheme.fs(17)
+	var sfs := UITheme.fs(UITheme.FS_SMALL)
 	draw_multiline_string(body, Vector2(left, ty + 12.0 * k + body.get_ascent(sfs)), tr(content.style), HORIZONTAL_ALIGNMENT_LEFT, room, sfs, -1, UITheme.PARCHMENT_DIM)
 	var crest: Texture2D = _l.crest
 	if crest != null:
@@ -395,7 +395,7 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 		x += ip * 0.8 + 4.0
 	x += 6.0
 	var bold := UITheme.font_bold()
-	var vfs := UITheme.fs(24)
+	var vfs := UITheme.fs(UITheme.FS_SUBHEAD)
 	if str(r.value) != "":
 		draw_string(bold, Vector2(x, mid + vfs * 0.34), r.value, HORIZONTAL_ALIGNMENT_LEFT, -1, vfs, UITheme.PARCHMENT)
 		x += bold.get_string_size(r.value, HORIZONTAL_ALIGNMENT_LEFT, -1, vfs).x + 4.0
@@ -408,7 +408,7 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 		x += rp + 4.0
 	if str(r.was) != "":
 		# Grundwert klein und durchgestrichen: „statt“ ohne Wort.
-		var wfs := UITheme.fs(16)
+		var wfs := UITheme.fs(UITheme.FS_SMALL)
 		var ww := bold.get_string_size(r.was, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x
 		draw_string(bold, Vector2(x + 2.0, mid + wfs * 0.34), r.was, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs, Color(UITheme.PARCHMENT_DIM, 0.8))
 		draw_line(Vector2(x, mid), Vector2(x + ww + 4.0, mid), Color(UITheme.PARCHMENT_DIM, 0.9), 2.0)
@@ -416,7 +416,7 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 	x += 8.0
 	var body := UITheme.font_body()
 	var text: String = tr(r.text)
-	var fs := UITheme.fs(17)
+	var fs := UITheme.fs(UITheme.FS_SMALL)
 	var ty := 0.0
 	if narrow:
 		x = area.position.x + 10.0
@@ -433,7 +433,7 @@ func _icon(icon_name: String, rect: Rect2) -> void:
 	if icon_name.begins_with("pic:"):
 		var tex := PictureTile.picture(str(content.id), icon_name.substr(4))
 		if tex != null:
-			draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 2, 6), rect.grow(1.0))
+			draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 2, UITheme.R_XS), rect.grow(1.0))
 			PictureTile.draw_picture(self, tex, rect, 1.0)
 			return
 		icon_name = {"pic:trade": "handel", "pic:harbor": "schiff", "pic:post": "handel"}.get(icon_name, "hammer")
@@ -466,9 +466,9 @@ func _draw_tile(t: Dictionary, area: Rect2) -> void:
 		# Abklingzeit als Sanduhr mit Zahl: „alle 4 Züge“.
 		var hs := 34.0 * k
 		var num := "%d" % int(t.cooldown)
-		var nfs := UITheme.fs(26)
+		var nfs := UITheme.fs(UITheme.FS_LEAD)
 		var lab := tr("Züge")
-		var lfs := UITheme.fs(15)
+		var lfs := UITheme.fs(UITheme.FS_SMALL)
 		var lw := UITheme.font_body().get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
 		var bx := right - cd_w
 		var hy := (pic_y + pic * 0.5 if narrow else top.get_center().y) - (hs + 6.0 + lfs) * 0.5
@@ -479,7 +479,7 @@ func _draw_tile(t: Dictionary, area: Rect2) -> void:
 	var room := right - x
 	var nm: String = tr(t.name)
 	var body := UITheme.font_body()
-	var fs := UITheme.fs(16)
+	var fs := UITheme.fs(UITheme.FS_SMALL)
 	if narrow:
 		# Name in eigener Zeile unter Zeichen und Sanduhr, Wirkung darunter, beides über die ganze Breite.
 		var nf := UITheme.font_title()
@@ -501,7 +501,7 @@ func _draw_tile(t: Dictionary, area: Rect2) -> void:
 	var x0 := row.position.x + row.size.x * 0.5 / cells
 	var step := row.size.x / cells
 	draw_line(Vector2(x0, cy), Vector2(x0 + step * (cells - 1), cy), Color(UITheme.BRASS, 0.45), 2.0 * k)
-	var sfs := UITheme.fs(15)
+	var sfs := UITheme.fs(UITheme.FS_SMALL)
 	for i in cells:
 		var c := Vector2(x0 + step * i, cy)
 		var done := i < int(t.level)
@@ -543,11 +543,11 @@ static func overlay(card_content: Dictionary, kind: String) -> CanvasLayer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	hint.add_child(row)
-	row.add_child(ButtonGlyph.make(kind, &"volk", 28.0 * UITheme.text_scale))
+	row.add_child(ButtonGlyph.make(kind, &"volk", UITheme.KEY_GLYPH * UITheme.text_scale))
 	var l := Label.new()
 	l.text = "Schließen"
 	l.add_theme_font_override("font", UITheme.font_bold())
-	l.add_theme_font_size_override("font_size", UITheme.fs(18))
+	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	row.add_child(l)
 	root.add_child(hint)
