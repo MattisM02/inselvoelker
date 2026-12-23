@@ -21,6 +21,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
+const DiceInput = preload("res://scripts/game/dice_input.gd")
 const BoardNav = preload("res://scripts/game/board_nav.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const ResPicker = preload("res://scripts/ui/res_picker.gd")
@@ -321,7 +322,7 @@ func _goto(id: String) -> void:
 			_say("Von wem ziehst du 1 zufällige Karte?")
 		"done":
 			SteamLayer.unlock("TUTORIAL")
-			_say("Geschafft! Du kennst jetzt einen ganzen Zug. Alle Regeln stehen in der Pause (+).")
+			_say("Geschafft! Du kennst jetzt einen ganzen Zug. Die Regeln stehen kurz in der Pause (+).")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
@@ -514,7 +515,7 @@ func _goto2(id: String) -> void:
 			_top_up(BOT, want)
 			_step_trade2()
 		"l2_bot":
-			_say("%s ist am Zug: Was er tut, steht oben rechts im Verlauf." % _name(BOT), _at_log)
+			_say("%s ist am Zug: Was er tut, steht oben rechts im Protokoll." % _name(BOT), _at_log)
 			_keys("Der Computer spielt … · +: Pause")
 			_bot_turn(func(): _goto("l2_seven"))
 		"l2_seven":
@@ -740,7 +741,7 @@ func _auto_roll(forced: int, then: Callable) -> void:
 
 
 func _show_dice_call() -> void:
-	hud.show_dice_call("Leertaste / Enter: Würfeln" if kind == "keyboard" else ControllerType.hint_text(kind, "A: Würfeln"), view.dice_call_pos, kind)
+	hud.show_dice_call(DiceInput.roll_call(InputRouter.KEYBOARD if kind == "keyboard" else device, false, kind), view.dice_call_pos, kind)
 
 
 func _throw_now(force := 0.0) -> void:
