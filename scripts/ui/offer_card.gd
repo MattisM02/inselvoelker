@@ -24,10 +24,10 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 14)
+	top.add_theme_constant_override("separation", UITheme.GAP_L)
 	top.add_child(_who(from_pl, from_pl.display_name()))
 	var lanes := VBoxContainer.new()
-	lanes.add_theme_constant_override("separation", 10)
+	lanes.add_theme_constant_override("separation", UITheme.GAP_L)
 	lanes.custom_minimum_size = Vector2(LANE_W, 0)
 	lanes.add_child(_lane(give, true))
 	lanes.add_child(_lane(want, false))
@@ -45,7 +45,7 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 		add_child(warn)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 28)
+	row.add_theme_constant_override("separation", UITheme.GAP_XXL)
 	buttons = {
 		&"accept": _button("haken_hell", "Annehmen", &"accept", can_pay, kind),
 		&"back": _button("kreuz_hell", "Ablehnen", &"back", true, kind),
@@ -61,7 +61,7 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 func _lane(amounts: Array, incoming: bool) -> Control:
 	var pc := PanelContainer.new()
 	pc.name = "Bekommen" if incoming else "Geben"
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, 14))
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, UITheme.R_L))
 	var clip := Control.new()
 	clip.custom_minimum_size = Vector2(LANE_W - 24, CARD.y + 4)
 	pc.add_child(clip)
@@ -99,8 +99,8 @@ func _lane(amounts: Array, incoming: bool) -> Control:
 		h.ready.connect(func():
 			var t := h.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			t.tween_interval(0.25)
-			t.tween_property(h, "position:x", home.x + shift, 0.45)
-			t.tween_property(h, "position:x", home.x, 0.4), CONNECT_ONE_SHOT)
+			t.tween_property(h, "position:x", home.x + shift, UITheme.T_SLOW)
+			t.tween_property(h, "position:x", home.x, UITheme.T_SLOW), CONNECT_ONE_SHOT)
 	return pc
 
 
@@ -151,12 +151,12 @@ func _button(sym: String, text: String, cmd: StringName, enabled: bool, kind: St
 	# 216 breit: Tastenbild, Symbol und Wort haben links und rechts gleich viel Luft (bei 170 stieß das Wort an den Rand).
 	pc.custom_minimum_size = Vector2(216, 64)
 	pc.set_meta("enabled", enabled)
-	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", 12))
+	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", UITheme.R_L))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
 	pc.add_child(h)
-	h.add_child(ButtonGlyph.make(kind, cmd, 30.0))
+	h.add_child(ButtonGlyph.make(kind, cmd, UITheme.KEY_GLYPH_LARGE))
 	var icon := SymbolIcon.make(sym, 34, not enabled)
 	h.add_child(icon)
 	var l := UITheme.label(text, "body", UITheme.PARCHMENT if enabled else UITheme.PARCHMENT_DIM)
@@ -181,7 +181,7 @@ func hover(pos: Vector2) -> StringName:
 			var b: Control = buttons[cmd]
 			if is_instance_valid(b):
 				var on: bool = b.get_meta("enabled", true)
-				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), 12))
+				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), UITheme.R_L))
 	return hit
 
 

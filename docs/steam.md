@@ -31,7 +31,7 @@ Englisch eintragen; Symbole je 256 × 256 px, farbig und grau (gesperrt), im Low
 | WIN_BERGVOLK | Aus dem Berg | Out of the Mountain | Mit dem Bergvolk gewinnen |
 | WIN_WALDLAEUFER | Pfad durch den Wald | Path Through the Woods | Mit den Waldläufern gewinnen |
 | WIN_SEEFAHRERBUND | Herr der Küsten | Lord of the Coasts | Mit dem Seefahrerbund gewinnen |
-| ALL_PEOPLES | Kenner aller Völker | Friend of All Peoples | Mit allen vier Völkern gewonnen |
+| ALL_PEOPLES | Kenner aller Völker | Friend of All Peoples | Mit jedem der vier Völker gewinnen |
 | FIRST_CITY | Stadtrecht | Town Charter | Erste Stadt bauen |
 | ALL_CITIES | Städtebund | League of Cities | Alle 4 eigenen Städte in einer Partie bauen |
 | LONGEST_ROAD | Lange Handelsstraße | Long Trade Road | Längsten Handelsweg erringen |

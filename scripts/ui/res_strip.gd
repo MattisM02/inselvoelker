@@ -14,9 +14,9 @@ const COIN := 15.0
 const SLOT := 17.6
 const PAD := Vector2(4, 3)
 const SIZE := Vector2(PAD.x * 2 + COIN + 24.0, PAD.y * 2 + SLOT * 5 - (SLOT - COIN))
-const FLASH_TIME := 0.9
+const FLASH_TIME := UITheme.T_FLASH
 ## Steigt eine Zahl, hüpft sie kurz und federt zurück (lebendiges Hochzählen, A-19).
-const POP_TIME := 0.55
+const POP_TIME := UITheme.T_SLOW
 ## Ziffernhöhe: so groß, wie der Zeilenabstand SLOT es zulässt (Versalziffern, keine Unterlängen).
 const DIGIT := 20
 ## Zeichen der Archipel-Waren (marks) und der Platz, um den ihre Spalte dafür breiter ist.
@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 10), Rect2(Vector2.ZERO, size))
+	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, UITheme.R_M), Rect2(Vector2.ZERO, size))
 	# Erst alle Münzen, dann alle Umrisse, dann alle Zahlen: Gleiches hintereinander ist je ein Draw Call.
 	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:
@@ -97,9 +97,12 @@ func _draw() -> void:
 			if flashing(r):
 				draw_circle(coin_center(r), COIN * 0.5 + COIN * 0.25 * _glow(r), Color(UITheme.LANTERN, 0.35 * _glow(r)))
 			draw_texture_rect(icons[r], Rect2(coin_center(r) - Vector2(COIN, COIN) * 0.55, Vector2(COIN, COIN) * 1.1), false,
-				Color(0.5, 0.5, 0.5, 0.6) if empty else Color.WHITE)
-		elif sheet != null and not flashing(r):
+				Color(UITheme.OFF_TINT, 0.6) if empty else Color.WHITE)
+		elif sheet != null:
+			# Aufleuchten: fertiges Münzbild aus dem Blatt, nur der Lichtring wird gezeichnet.
+			ResCoin.draw_flash_under(self, coin_center(r), COIN * 0.5, _glow(r))
 			_draw_from_sheet(sheet, r, empty)
+			ResCoin.draw_flash_over(self, coin_center(r), COIN * 0.5, _glow(r))
 		else:
 			ResCoin.draw_coin(self, coin_center(r), COIN * 0.5, r, empty, _glow(r))
 	var font := UITheme.font_bold()

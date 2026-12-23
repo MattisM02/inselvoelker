@@ -59,12 +59,12 @@ func _init() -> void:
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(UITheme.fixed_slot(_name, 40))
 	_text = Label.new()
-	_text.add_theme_font_size_override("font_size", UITheme.fs(22))
+	_text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(UITheme.fixed_slot(_text, 54))
 	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
+	_status.add_theme_font_size_override("font_size", UITheme.FS_BODY)
 	_status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -154,7 +154,7 @@ func _render() -> void:
 		hints = "Links/Rechts: blättern · B: zurück"
 	if hints != _hints:
 		_hints = hints
-		KeyHints.fill(_keys, kind, hints, 24.0, UITheme.FS_SMALL + 1)
+		KeyHints.fill(_keys, kind, hints)
 	_stage.queue_redraw()
 
 
@@ -199,7 +199,7 @@ func _move(d: int) -> void:
 	_tween = create_tween()
 	_tween.tween_method(func(v: float):
 		_slide = v
-		_stage.queue_redraw(), _slide, 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_stage.queue_redraw(), _slide, 0.0, UITheme.T_STD).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_render()
 
 
@@ -241,7 +241,7 @@ func _draw_stage() -> void:
 		sel.draw_center = false
 		sel.border_color = UITheme.GOLD
 		sel.set_border_width_all(3)
-		sel.set_corner_radius_all(12)
+		sel.set_corner_radius_all(UITheme.R_L)
 		sel.expand_margin_left = 3
 		sel.expand_margin_right = 3
 		sel.expand_margin_top = 3
@@ -255,7 +255,7 @@ func _draw_stage() -> void:
 func _card(c: Dictionary, r: Rect2, tint: Color) -> void:
 	var shadow := StyleBoxFlat.new()
 	shadow.bg_color = Color(0, 0, 0, 0.35 * tint.a)
-	shadow.set_corner_radius_all(12)
+	shadow.set_corner_radius_all(UITheme.R_L)
 	_stage.draw_style_box(shadow, Rect2(r.position + Vector2(3, 5), r.size))
 	var tex := GameCard.texture("dev_" + str(c.type))
 	if tex != null:
@@ -265,7 +265,7 @@ func _card(c: Dictionary, r: Rect2, tint: Color) -> void:
 		b.bg_color = UITheme.PARCHMENT * tint
 		b.border_color = UITheme.BRASS
 		b.set_border_width_all(3)
-		b.set_corner_radius_all(12)
+		b.set_corner_radius_all(UITheme.R_L)
 		_stage.draw_style_box(b, r)
 		var s := r.size.x * 0.7
 		SymbolIcon.draw_symbol(_stage, SymbolIcon.DEV.get(c.type, ""), Rect2(r.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)), tint)

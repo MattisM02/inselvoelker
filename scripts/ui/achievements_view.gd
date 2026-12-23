@@ -28,7 +28,7 @@ var _scroll: ScrollContainer
 func _init() -> void:
 	UITheme.menu_panel(self)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	add_child(box)
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -40,7 +40,7 @@ func _init() -> void:
 		var l := UITheme.label(t, "bold")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", UITheme.fs(22))
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		pc.add_child(l)
 		tabs.add_child(pc)
 		_tabs.append(pc)
@@ -67,7 +67,7 @@ func _show(i: int) -> void:
 	page = i
 	for k in PAGES.size():
 		_pages[k].visible = k == i
-		_tabs[k].add_theme_stylebox_override("panel", UITheme.button_box("focus" if k == i else "normal", 10))
+		_tabs[k].add_theme_stylebox_override("panel", UITheme.button_box("focus" if k == i else "normal", UITheme.R_M))
 
 
 func _achievements_page() -> Control:
@@ -97,9 +97,9 @@ func _cell(a: Array, unlocked: bool) -> Control:
 	var pc := PanelContainer.new()
 	pc.name = a[0]
 	pc.custom_minimum_size = CELL
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if unlocked else UITheme.BRASS_DARK, 10))
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if unlocked else UITheme.BRASS_DARK, UITheme.R_M))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.add_theme_constant_override("separation", UITheme.GAP_L)
 	pc.add_child(h)
 	var t := TextureRect.new()
 	t.texture = Achievements.icon(a[0], not unlocked)
@@ -116,7 +116,7 @@ func _cell(a: Array, unlocked: bool) -> Control:
 	texts.add_child(n)
 	var d := UITheme.label("", "small", UITheme.PARCHMENT if unlocked else UITheme.PARCHMENT_DIM)
 	texts.add_child(d)
-	UITheme.fit_text(d, UITheme.FS_SMALL, 13)
+	UITheme.fit_text(d, UITheme.FS_SMALL)
 	UITheme.set_fit_text(d, a[2])
 	return pc
 
@@ -127,7 +127,7 @@ func _stats_page() -> Control:
 	grid.name = "Tabelle"
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("v_separation", UITheme.GAP_L)
 	center.add_child(grid)
 	grid.add_child(Control.new())
 	for t in ["Partien", "Siege", "Siegquote", "Schnellster Sieg"]:

@@ -39,7 +39,7 @@ const GOOD_CARD := Vector2(46, 64)
 ## Einblenden: Abstand zwischen den Teilen (zusammen höchstens STAGGER_MAX) und Dauer je Teil.
 const STAGGER := 0.05
 const STAGGER_MAX := 0.5
-const FADE := 0.18
+const FADE := UITheme.T_STD
 
 var _game
 var _names: Callable
@@ -55,11 +55,11 @@ class GoodCard extends Control:
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		draw_style_box(UITheme.panel_style(UITheme.PARCHMENT.darkened(0.25 if dim else 0.04), UITheme.BRASS_DARK, 2, 7), r)
+		draw_style_box(UITheme.panel_style(UITheme.PARCHMENT.darkened(0.25 if dim else 0.04), UITheme.BRASS_DARK, 2, UITheme.R_S), r)
 		var px := size.x - 14.0
 		draw_texture_rect(tex, Rect2((size.x - px) * 0.5, 5, px, px), false, Color(1, 1, 1, 0.45 if dim else 1.0))
 		var font := UITheme.font_bold()
-		var fs := UITheme.fs(19)
+		var fs := UITheme.fs(UITheme.FS_BODY)
 		draw_string(font, Vector2(0, size.y - 7), str(count), HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(UITheme.INK, 0.5 if dim else 1.0))
 ## Teile in der Reihenfolge, in der sie erscheinen.
 var _parts: Array = []
@@ -156,7 +156,7 @@ static func _chip(edge: Color) -> Array:
 	sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.55)
 	sb.border_color = Color(edge, 0.8)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(9)
+	sb.set_corner_radius_all(UITheme.R_S)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 9
 	sb.content_margin_top = 3
@@ -280,7 +280,7 @@ func _reason(e: Dictionary) -> Control:
 		h.add_child(_text(str(int(e.sum)), 21, UITheme.PARCHMENT))
 	else:
 		h.add_child(_icon(WHY[e.why][0], 22))
-		h.add_child(_text(WHY[e.why][1], 16, UITheme.PARCHMENT))
+		h.add_child(_text(WHY[e.why][1], UITheme.FS_SMALL, UITheme.PARCHMENT))
 	if int(e.who) >= 0 and e.why != "yield":
 		h.add_child(_face(int(e.who), 30.0))
 	for r in e.minus.size():
@@ -314,7 +314,7 @@ func _other(r: Dictionary) -> Control:
 	h.add_child(_face(p, 42.0))
 	var nl := _text(str(_names.call(p)), 18, _game.players[p].color().lightened(0.4), true)
 	nl.custom_minimum_size = Vector2(150, 0)
-	UITheme.fit_text(nl, UITheme.fs(18), 11)
+	UITheme.fit_text(nl, UITheme.fs(UITheme.FS_BODY), 11)
 	h.add_child(nl)
 	if int(r.vp) != 0:
 		h.add_child(_vp_chip(int(r.vp)))

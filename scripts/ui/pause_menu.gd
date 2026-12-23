@@ -7,6 +7,8 @@ signal resumed
 signal quit_confirmed
 ## „Aufgeben“ bestätigt: Platz seat gibt auf (der Spielbildschirm lässt den Computer weiterspielen).
 signal resign_confirmed(seat: int)
+## „Spieler verlässt – ohne ihn weiter“: Platz seat scheidet aus, seine Figuren bleiben, die Karten gehen zurück.
+signal leave_confirmed(seat: int)
 signal save_requested
 ## „Verlauf“ gewählt: der Spielbildschirm schließt die Pause und zeigt den Verlauf der Ereignisse.
 signal history_requested
@@ -46,6 +48,10 @@ var show_history := true
 var resign_seats: Array = []
 ## Folge des Aufgebens in der Sicherheitsfrage (z. B. „Der Computer spielt den Platz weiter.“).
 var resign_note := "Der Computer spielt den Platz weiter."
+## Lokale Partie mit weiteren Menschen: statt Ja/Nein die Wahl Pausieren / Computer übernimmt / ohne ihn weiter.
+var leave_choice := false
+## Platz -> Grund, warum „ohne ihn weiter“ gerade nicht geht ("" = geht). Leer: Möglichkeit fehlt.
+var leave_block := Callable()
 ## Rückmeldung nach dem Speichern (steht als Hinweis unter „Speichern“).
 var _saved_text := ""
 var _center: CenterContainer
@@ -57,7 +63,7 @@ func _init() -> void:
 	theme = UITheme.make_theme()
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.04, 0.03, 0.02, 0.86)
+	dim.color = UITheme.SCRIM
 	add_child(dim)
 	_center = CenterContainer.new()
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -92,7 +98,7 @@ func show_main(select := "") -> void:
 	] + ([{"id": "history", "text": "Verlauf", "keys": "A: öffnen"}] if show_history else []) + [
 		{"id": "options", "text": "Optionen", "keys": "A: öffnen"},
 	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + (
-		[{"id": "resign", "text": "Aufgeben", "keys": "A: öffnen"}] if not resign_seats.is_empty() else []) + [
+		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben", "keys": "A: öffnen"}] if not resign_seats.is_empty() else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
 	])
 	if select != "":
@@ -128,7 +134,7 @@ func show_resign_choice() -> void:
 	var items: Array = []
 	for e in resign_seats:
 		items.append({"id": int(e.seat), "text": str(e.name)})
-	var m = _menu("Wer gibt auf?", items)
+	var m = _menu("Wer verlässt die Partie?" if leave_choice else "Wer gibt auf?", items)
 	m.confirmed.connect(func(seat): show_resign_confirm(int(seat)))
 	m.cancelled.connect(func(): show_main("resign"))
 
@@ -140,6 +146,9 @@ func show_resign_confirm(seat: int) -> void:
 	for e in resign_seats:
 		if int(e.seat) == seat:
 			who = str(e.name)
+	if leave_choice:
+		_show_leave_choice(seat, who)
+		return
 	var m = _menu("%s gibt auf?\n%s" % [who, tr(resign_note)], [
 		{"id": "no", "text": "Nein, weiterspielen"},
 		{"id": "yes", "text": "Ja, aufgeben"},
@@ -147,6 +156,29 @@ func show_resign_confirm(seat: int) -> void:
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			resign_confirmed.emit(seat)
+		else:
+			show_main("resign"))
+	m.cancelled.connect(func(): show_main("resign"))
+
+
+## Spieler verlässt (lokal, weitere Menschen am Tisch): Pausieren steht vorn, damit ein schneller Druck nichts
+## auslöst. Geht „ohne ihn weiter“ gerade nicht, steht der Grund in der Frage.
+func _show_leave_choice(seat: int, who: String) -> void:
+	var why: String = leave_block.call(seat) if leave_block.is_valid() else "–"
+	var items: Array = [
+		{"id": "no", "text": "Pausieren, kommt gleich wieder"},
+		{"id": "yes", "text": "Computer übernimmt den Platz", "hint": "Der Computer spielt den Platz weiter."},
+	]
+	if why != "–":
+		items.append({"id": "drop", "text": "Ohne ihn weiterspielen", "enabled": why == "",
+			"hint": "Figuren bleiben, Karten zurück in den Vorrat." if why == "" else why})
+	var title: String = tr("%s verlässt die Partie – wie weiter?") % who
+	var m = _menu(title, items)
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			resign_confirmed.emit(seat)
+		elif id == "drop":
+			leave_confirmed.emit(seat)
 		else:
 			show_main("resign"))
 	m.cancelled.connect(func(): show_main("resign"))
@@ -164,19 +196,19 @@ func show_rules() -> void:
 	UITheme.menu_panel(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
-	var title := UITheme.title_label("Regeln kurz", 30)
+	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
 	box.add_child(title)
 	var text := Label.new()
 	text.text = rules_override if rules_override != "" else rules_text(cfg)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = RULES_W
 	text.size.x = RULES_W
-	text.add_theme_font_size_override("font_size", UITheme.fs(19))
+	text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	box.add_child(text)
-	box.add_child(KeyHints.make(kind, "A oder B: zurück", 24.0, 18))
+	box.add_child(KeyHints.make(kind, "A oder B: zurück"))
 	_set_widget(panel)
 	# Große Schrift: so weit verkleinern, dass Überschrift und Tastenzeile im Bild bleiben.
-	var fs := UITheme.fs(19)
+	var fs := UITheme.fs(UITheme.FS_BODY)
 	while fs > UITheme.MIN_FONT and panel.get_combined_minimum_size().y > RULES_H:
 		fs -= 1
 		text.add_theme_font_size_override("font_size", fs)

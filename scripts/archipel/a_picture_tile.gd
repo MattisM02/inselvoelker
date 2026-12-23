@@ -15,7 +15,7 @@ const H := 96.0
 const W := 90.0
 const W_PRIMARY := 98.0
 const COST_H := 30.0
-const MISSING := Color("#b8402f")
+const MISSING := UITheme.RED
 const PICTURE_DIR := "res://assets/baubilder"
 
 static var _cache := {}
@@ -56,11 +56,11 @@ static func fit(font: Font, text: String, font_size: int, width: float) -> int:
 static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: Callable, deny := 0.0, press := 0.0) -> void:
 	var on := bool(it.get("enabled", true))
 	if sel:
-		ci.draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.4), Color.TRANSPARENT, 0, 12), rect.grow(4))
+		ci.draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.4), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(4))
 	if bool(it.get("primary", false)):
 		draw_primary(ci, it, rect, sel)
 	else:
-		ci.draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, 8), rect)
+		ci.draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, UITheme.R_S), rect)
 		var light := (1.0 if on else 0.5) * (1.0 + 0.25 * press if sel else 1.0)
 		var costs := has_cost(it)
 		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (COST_H if costs else 3.0) + 3.0))
@@ -76,7 +76,7 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: 
 		var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
 		if sel and deny > 0.0:
 			border = border.lerp(MISSING.lightened(0.15), deny)
-		var frame := UITheme.panel_style(Color.TRANSPARENT, border, 4 if sel else 2, 8)
+		var frame := UITheme.panel_style(Color.TRANSPARENT, border, UITheme.BORDER_SET if sel else UITheme.BORDER, UITheme.R_S)
 		frame.draw_center = false
 		frame.shadow_size = 0
 		ci.draw_style_box(frame, rect)
@@ -110,11 +110,11 @@ static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callab
 	var font := UITheme.font_bold()
 	var step := minf(36.0, (area.size.x - 5.0) / marks.size())
 	var px := minf(20.0, step - 8.0)
-	var fs := mini(UITheme.fs(16), int(step * 0.62))
+	var fs := mini(UITheme.fs(UITheme.FS_SMALL), int(step * 0.62))
 	var x := area.position.x + (area.size.x - step * marks.size()) * 0.5
 	for m in marks:
 		if int(m.missing) > 0:
-			ci.draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, 5), Rect2(x + 0.5, area.position.y + 3, step - 1.0, 22))
+			ci.draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, UITheme.R_XS), Rect2(x + 0.5, area.position.y + 3, step - 1.0, 22))
 		var num := str(int(m.need))
 		var w := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var left := x + (step - px - w) * 0.5
@@ -128,7 +128,7 @@ static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callab
 static func draw_stages(ci: CanvasItem, it: Dictionary, area: Rect2) -> void:
 	var n := int(it.stages)
 	var left := area.end.x - n * 13.0 - 6.0
-	ci.draw_style_box(UITheme.panel_style(Color(UITheme.WOOD_DARK, 0.8), Color.TRANSPARENT, 0, 5), Rect2(left - 2, area.position.y + 3, n * 13 + 5, 24))
+	ci.draw_style_box(UITheme.panel_style(Color(UITheme.WOOD_DARK, 0.8), Color.TRANSPARENT, 0, UITheme.R_XS), Rect2(left - 2, area.position.y + 3, n * 13 + 5, 24))
 	for k in n:
 		var h := 8.0 + k * 5.0
 		var r := Rect2(left + 1 + k * 13, area.position.y + 24 - h, 10, h)
@@ -153,5 +153,5 @@ static func draw_badge(ci: CanvasItem, it: Dictionary, rect: Rect2) -> void:
 	var trader := str(it.get("badge_kind", "")) == "trader"
 	var w := maxf(24.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0)
 	var r := Rect2(rect.end.x - w + 4, rect.position.y - 8, w, 24)
-	ci.draw_style_box(UITheme.plaque_box(TraderSign.ORANGE if trader else UITheme.GOLD, TraderSign.CREAM if trader else UITheme.WOOD_DARK, 12), r)
+	ci.draw_style_box(UITheme.plaque_box(TraderSign.ORANGE if trader else UITheme.GOLD, TraderSign.CREAM if trader else UITheme.WOOD_DARK, UITheme.R_L), r)
 	ci.draw_string(font, r.position + Vector2(0, 17.5), text, HORIZONTAL_ALIGNMENT_CENTER, w, 16, UITheme.INK)

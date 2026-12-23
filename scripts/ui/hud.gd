@@ -30,7 +30,7 @@ const VictoryBoard = preload("res://scripts/ui/victory_board.gd")
 ## Volksfähigkeit von Spieler p ist gerade bereit geworden, der Ring leuchtet auf (Ton: game_screen.gd).
 signal ability_ready(p)
 
-const ACCENT := Color(0.81, 0.68, 0.38)  # gedeckt (docs/stil.md)
+const ACCENT := UITheme.GOLD
 ## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
 ## nach rechts.
 const COLUMN_POS := Vector2(10, 10)
@@ -68,8 +68,8 @@ const DEV_CARD := Vector2(36, 50)
 ## So viele Kartenplätze zeigt die Hand mindestens (leere als gestrichelte Umrisse, scripts/ui/card_slot.gd).
 const DEV_SLOTS := 2
 ## Stofffarben der Meldungen: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun mit Messing sonst.
-const TOAST_ERROR := Color("#8a4630")
-const TOAST_INFO := Color("#7a5a32")
+const TOAST_ERROR := UITheme.CLOTH_ERROR
+const TOAST_INFO := UITheme.CLOTH_INFO
 
 ## Anleitung, Lektion 2: Dialoge rechts oben statt unten mittig.
 var dialogs_right := false
@@ -95,7 +95,7 @@ const LOG_ROW_H := 21.0
 const LOG_CREST := 16.0
 ## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
 const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 8)
-const LOG_FONT := 16
+const LOG_FONT := UITheme.FS_SMALL
 ## Protokoll oben rechts (Abstand zum rechten und oberen Rand).
 const LOG_RIGHT := 14.0
 const LOG_TOP := 50.0
@@ -172,7 +172,7 @@ static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0,
 
 ## Rahmen des Kits mit eigenen Innenrändern (Kopie: frame_box wird geteilt).
 static func frame(accent: Color = UITheme.BRASS, margin := Vector2(10, 6), width := 3) -> StyleBoxFlat:
-	return UITheme.frame_box(accent, UITheme.WOOD, width, 10, margin)
+	return UITheme.frame_box(accent, UITheme.WOOD, width, UITheme.R_M, margin)
 
 
 ## Messing-Beschläge an den Ecken eines Panels.
@@ -205,7 +205,7 @@ func _ready() -> void:
 	_log_panel.offset_top = LOG_TOP
 	_log_panel.offset_bottom = LOG_TOP + LOG_SIZE.y
 	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, 10).duplicate() as StyleBoxFlat
+	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, UITheme.R_M).duplicate() as StyleBoxFlat
 	log_style.content_margin_top = 4
 	log_style.content_margin_bottom = 2
 	_log_panel.add_theme_stylebox_override("panel", log_style)
@@ -284,7 +284,7 @@ func _ready() -> void:
 	_hint.offset_bottom = -4
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
+	_hint.add_theme_font_size_override("font_size", UITheme.FS_BODY)
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_hint.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
 	_hint.add_theme_constant_override("outline_size", 6)
@@ -321,28 +321,28 @@ func _ready() -> void:
 	_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dice_call.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_dice_call.add_theme_font_override("font", UITheme.font_bold())
-	_dice_call.add_theme_font_size_override("font_size", UITheme.fs(28))
+	_dice_call.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_LEAD))
 	_dice_call.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+	_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(18, 6)))
 	_dice_call.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dice_call.visible = false
 	add_child(_dice_call)
 
 	_overlay = ColorRect.new()
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.color = Color(0.05, 0.035, 0.02, 0.8)
+	_overlay.color = UITheme.SCRIM
 	_overlay.visible = false
 	add_child(_overlay)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
 	_overlay_panel = PanelContainer.new()
-	_overlay_panel.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 14, Vector2(30, 20)))
+	_overlay_panel.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(30, 20)))
 	add_studs(_overlay_panel)
 	center.add_child(_overlay_panel)
 	var ob := VBoxContainer.new()
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
-	ob.add_theme_constant_override("separation", 10)
+	ob.add_theme_constant_override("separation", UITheme.GAP_L)
 	ob.custom_minimum_size = Vector2(520, 0)
 	_overlay_panel.add_child(ob)
 	_overlay_medallion = Medallion.new()
@@ -357,7 +357,7 @@ func _ready() -> void:
 	_overlay_title = Label.new()
 	_overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(32))
+	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))
 	_overlay_title.add_theme_font_override("font", UITheme.font_title())
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_color_override("font_outline_color", UITheme.INK)
@@ -370,7 +370,7 @@ func _ready() -> void:
 	_overlay_text = Label.new()
 	_overlay_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_overlay_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_overlay_text.add_theme_font_size_override("font_size", UITheme.fs(20))
+	_overlay_text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_overlay_text.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	ob.add_child(_overlay_text)
 	_overlay_keys = HBoxContainer.new()
@@ -550,10 +550,10 @@ func _pulse_vp(tile: Control) -> void:
 		return
 	var tw := plaque.create_tween()
 	tw.tween_callback(func(): plaque.pivot_offset = plaque.size * 0.5)
-	tw.tween_property(plaque, "scale", Vector2.ONE * 1.3, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(plaque, "modulate", Color(1.35, 1.25, 0.9), 0.12)
-	tw.tween_property(plaque, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(plaque, "modulate", Color.WHITE, 0.38)
+	tw.tween_property(plaque, "scale", Vector2.ONE * 1.3, UITheme.T_FAST).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(plaque, "modulate", Color(1.35, 1.25, 0.9), UITheme.T_FAST)
+	tw.tween_property(plaque, "scale", Vector2.ONE, UITheme.T_SLOW).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(plaque, "modulate", Color.WHITE, UITheme.T_SLOW)
 	vp_pulses += 1
 
 
@@ -627,7 +627,7 @@ func _player_tile(game, p) -> Control:
 	tile.size = TILE
 	tile.custom_minimum_size = TILE
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, 10, Vector2(6, 4))
+	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
 	tile.add_theme_stylebox_override("panel", sb)
 	if is_active:
 		add_studs(tile)
@@ -658,11 +658,11 @@ func _player_tile(game, p) -> Control:
 		var du := PanelContainer.new()
 		du.name = "Du"
 		du.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 10))
+		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, UITheme.R_M))
 		var dl := Label.new()
 		dl.text = "Du"
 		dl.add_theme_font_override("font", UITheme.font_bold())
-		dl.add_theme_font_size_override("font_size", UITheme.fs(14))
+		dl.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 		dl.add_theme_color_override("font_color", UITheme.GOLD)
 		du.add_child(dl)
 		du.position = Vector2(TILE.x - 40, TILE.y - 28)
@@ -713,7 +713,7 @@ func _tile_body(tile: Control, game, p) -> void:
 func _plaque(sym: String, num: String, px: float, big := false, border: Color = UITheme.BRASS) -> Control:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, 12))
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, UITheme.R_L))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 3)
 	h.add_child(SymbolIcon.make(sym, px))
@@ -721,7 +721,7 @@ func _plaque(sym: String, num: String, px: float, big := false, border: Color = 
 		var l := Label.new()
 		l.text = num
 		l.add_theme_font_override("font", UITheme.font_bold())
-		l.add_theme_font_size_override("font_size", 20 if big else 16)
+		l.add_theme_font_size_override("font_size", UITheme.FS_BODY if big else UITheme.FS_SMALL)
 		l.add_theme_color_override("font_color", UITheme.GOLD if big else UITheme.PARCHMENT)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		h.add_child(l)
@@ -798,7 +798,7 @@ func _set_hand_owner(game, p: int) -> void:
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", UITheme.fs(12))
+	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	# Pergament statt aufgehellter Volksfarbe: Weinrot und Purpur waren auf Holz kaum lesbar; das Volk zeigt das Medaillon.
 	l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_hand_owner.add_child(l)
@@ -843,16 +843,16 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	if sig == _hint_sig:
 		return
 	_hint_sig = sig
-	KeyHints.fill(_hint_row, kind, base, 26.0, UITheme.FS_SMALL + 1, true)
+	KeyHints.fill(_hint_row, kind, base, UITheme.KEY_GLYPH, UITheme.FS_BODY, true)
 	# Auf der Aktionsleiste (beide Spiele) steht dazu die Taste der Volkskarte (K / rechter Stickdruck).
 	if base.begins_with("Links/Rechts: ") and base.contains("A: ausführen"):  # i18n: aus
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(16, 0)
 		_hint_row.add_child(gap)
-		var key := ButtonGlyph.make(kind, &"volk", 26.0)
+		var key := ButtonGlyph.make(kind, &"volk", UITheme.KEY_GLYPH)
 		key.set_meta("cmd", &"volk")
 		_hint_row.add_child(key)
-		var l := KeyHints._label("Volk", UITheme.FS_SMALL + 1, false, true)
+		var l := KeyHints._label("Volk", UITheme.FS_BODY, false, true)
 		l.set_meta("cmd", &"volk")
 		_hint_row.add_child(l)
 
@@ -1063,14 +1063,14 @@ func open_history(kind := "generic") -> void:
 	UITheme.menu_panel(panel)
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label("Verlauf", 30))
+	box.add_child(UITheme.title_label("Verlauf", UITheme.FS_HEADING))
 	_history_scroll = ScrollContainer.new()
 	_history_scroll.custom_minimum_size = HISTORY_SIZE
 	_history_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(_history_scroll)
-	var keys := KeyHints.make(kind, "Hoch/Runter: blättern · B: schließen", 26.0, 18)
+	var keys := KeyHints.make(kind, "Hoch/Runter: blättern · B: schließen")
 	box.add_child(keys)
 	_fill_history()
 
@@ -1137,10 +1137,10 @@ func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
 		_dice_call.text = text.substr(colon + 2)
 		# Links ausgerichtet: zentriert würde das Label den ungleichen Rand (Platz fürs Tastenbild) ignorieren.
 		_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var g := ButtonGlyph.make(kind, &"accept", 34.0)
+		var g := ButtonGlyph.make(kind, &"accept", UITheme.KEY_GLYPH_LARGE)
 		g.name = "Glyph"
 		_dice_call.add_child(g)
-		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(18, 6)))
 		var box := _dice_call.get_theme_stylebox("normal").duplicate() as StyleBox
 		var gw: float = g.custom_minimum_size.x
 		box.content_margin_left = 18 + gw + 10
@@ -1148,7 +1148,7 @@ func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
 	else:
 		_dice_call.text = text
 		_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(18, 6)))
 	_dice_call.size = Vector2.ZERO
 	_dice_call_anchor = anchor
 	_dice_call.visible = true
@@ -1314,7 +1314,7 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	_overlay.visible = true
 	_overlay_title.text = title
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
-	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(32))
+	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
 	_overlay_text.text = text
@@ -1333,7 +1333,7 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 		_overlay_symbol.color = symbol_color
 	# Zugwechsel: Schild in Volksfarbe eingefasst (statt eines Farbbalkens quer übers Bild), sonst Gold.
 	var edge := symbol_color if band and symbol_color != Color.WHITE else UITheme.GOLD
-	_overlay_panel.add_theme_stylebox_override("panel", UITheme.frame_box(edge, UITheme.WOOD, 4 if band else 3, 14, Vector2(30, 20)))
+	_overlay_panel.add_theme_stylebox_override("panel", UITheme.frame_box(edge, UITheme.WOOD, 4 if band else 3, UITheme.R_L, Vector2(30, 20)))
 	if band:
 		overlay_shown.emit(_overlay, _overlay_panel, symbol_color)
 	else:
@@ -1354,7 +1354,7 @@ func overlay_summary(fill: Callable) -> void:
 	_overlay_medallion.visible = false
 	# Titel einzeilig: auch bei großer Schrift bleibt der Platz für die Tafel.
 	var font: Font = UITheme.font_title()
-	var px := UITheme.fs(32)
+	var px := UITheme.fs(UITheme.FS_HEADING)
 	while px > 18 and font.get_string_size(_overlay_title.atr(_overlay_title.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 620.0:
 		px -= 1
 	_overlay_title.add_theme_font_size_override("font_size", px)
@@ -1440,12 +1440,12 @@ func overlay_keys(kind: String, base: String) -> void:
 	for c in _overlay_keys.get_children():
 		_overlay_keys.remove_child(c)
 		c.queue_free()
-	key_row(_overlay_keys, kind, base, 30.0, UITheme.FS_BODY)
+	key_row(_overlay_keys, kind, base, UITheme.KEY_GLYPH_LARGE, UITheme.FS_BODY)
 	_overlay_keys.visible = true
 
 
 ## Füllt row mit Tastenbildern und Texten zu base (Grundschreibweise).
-static func key_row(row: HBoxContainer, kind: String, base: String, glyph := 26.0, font := 18) -> void:
+static func key_row(row: HBoxContainer, kind: String, base: String, glyph := UITheme.KEY_GLYPH, font := UITheme.FS_BODY) -> void:
 	KeyHints.fill(row, kind, base, glyph, font)
 
 

@@ -67,12 +67,14 @@ var _pop := 1.0
 var _glint := -1.0
 var _rise := 0.0
 var _sparks: Array = []
+## Zustand beim letzten Zeichnen (_redraw_if_moved); leer = beim nächsten Mal sicher zeichnen.
+var _drawn_key: Array = []
 var _title_l: Label
 var _text_l: Label
 var _kick_l: Label
 var _band := Rect2()
 var _plank := Rect2()
-var _title_fs := 34
+var _title_fs := UITheme.FS_DISPLAY
 var _sym: Control = null
 var _kick_rect := Rect2()
 
@@ -80,9 +82,9 @@ var _kick_rect := Rect2()
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
-	_kick_l = _label(UITheme.font_bold(), UITheme.fs(16), UITheme.PARCHMENT)
-	_title_l = _label(UITheme.font_title(), UITheme.fs(34), UITheme.PARCHMENT)
-	_text_l = _label(UITheme.font_body(), UITheme.fs(19), UITheme.PARCHMENT)
+	_kick_l = _label(UITheme.font_bold(), UITheme.fs(UITheme.FS_SMALL), UITheme.PARCHMENT)
+	_title_l = _label(UITheme.font_title(), UITheme.fs(UITheme.FS_DISPLAY), UITheme.PARCHMENT)
+	_text_l = _label(UITheme.font_body(), UITheme.fs(UITheme.FS_BODY), UITheme.PARCHMENT)
 
 
 func _label(font: Font, size_px: int, col: Color) -> Label:
@@ -129,12 +131,12 @@ func _layout() -> void:
 	var emb_r := band_h * (0.56 if small else 0.62)
 	var has_emb := emblem != null or emblem_symbol != ""
 	# Titel einpassen: Schrift wird kleiner, bis er ins breiteste Band passt.
-	_title_fs = UITheme.fs(20 if small else 34)
+	_title_fs = UITheme.fs(UITheme.FS_BODY if small else UITheme.FS_DISPLAY)
 	_title_l.add_theme_font_size_override("font_size", _title_fs)
 	var pad := 30.0 + (emb_r * 1.6 if has_emb else 0.0)
 	var band_str := band_text()
 	var tw := _text_w(_title_l, band_str)
-	var least := UITheme.fs(15) if max_w >= MAX_W else UITheme.MIN_FONT
+	var least := UITheme.fs(UITheme.FS_SMALL) if max_w >= MAX_W else UITheme.MIN_FONT
 	while tw + pad + 30.0 > max_w and _title_fs > least:
 		_title_fs -= 1
 		_title_l.add_theme_font_size_override("font_size", _title_fs)
@@ -200,6 +202,7 @@ func _layout() -> void:
 		picture.position = Vector2(4, (size.y - picture.size.y) * 0.5)
 		picture.pivot_offset = picture.size * 0.5
 		picture.rotation = -0.07
+	_drawn_key = []
 	queue_redraw()
 
 
@@ -222,6 +225,7 @@ func play(hold := 2.0, t_in := 0.2, t_out := 0.2) -> void:
 	_out = maxf(t_out, 0.01)
 	_t = 0.0
 	_sparks.clear()
+	_drawn_key = []
 	visible = true
 	_pose()
 
@@ -263,7 +267,7 @@ func _pose() -> void:
 		_pop = 1.0
 		_glint = -1.0
 		_set_label_alpha(1.0)
-		queue_redraw()
+		_redraw_if_moved()
 		return
 	var u := clampf(t / UNFURL, 0.0, 1.0)
 	_open = _back_out(u)
@@ -272,7 +276,21 @@ func _pose() -> void:
 	_set_label_alpha(clampf((u - 0.45) / 0.4, 0.0, 1.0))
 	if _sparks.is_empty() and u >= 0.55:
 		_burst()
-	queue_redraw()
+	_redraw_if_moved()
+
+
+## Neu zeichnen nur, wenn sich Form, Glanz oder Funken ändern. Steht das Band still, ändert sich nur die
+## Deckkraft (modulate), dafür muss nichts neu gezeichnet werden.
+func _redraw_if_moved() -> void:
+	var live := false
+	for s in _sparks:
+		if s.age < s.life:
+			live = true
+			break
+	var key := [_open, _pop, _glint, _rise, _band, _plank, _kick_rect]
+	if live or key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
 
 
 func _set_label_alpha(a: float) -> void:

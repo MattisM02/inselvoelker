@@ -36,6 +36,14 @@ static func texture(key: String) -> Texture2D:
 	return _tex[key]
 
 
+## Alle Kartenbilder im Hintergrund laden (Hauptmenü), damit die erste Karte, Münze oder Ertragstafel in der
+## Partie nicht 10–17 ms auf das Entpacken wartet. texture() übernimmt sie dann fertig.
+static func warm_up() -> void:
+	for f in ResourceLoader.list_directory(CARD_DIR):
+		if f.ends_with(".webp") and not _tex.has(f.get_basename()):
+			ResourceLoader.load_threaded_request(CARD_DIR + f)
+
+
 static func res_texture(r: int) -> Texture2D:
 	return texture("res_" + Res.KEYS[r])
 
@@ -56,16 +64,16 @@ static func draw_good(ci: CanvasItem, rect: Rect2, good: int, faded := false) ->
 ## Warenkarte: Pergament mit Namen und Symbol (für Waren gibt es keine Kartenbilder).
 static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tint := Color.WHITE) -> void:
 	var b := StyleBoxFlat.new()
-	b.bg_color = Color("#e8d3a4") * tint
+	b.bg_color = UITheme.PAPER * tint
 	b.border_color = UITheme.BRASS * tint
 	b.set_border_width_all(2)
-	b.set_corner_radius_all(7)
+	b.set_corner_radius_all(UITheme.R_S)
 	b.anti_aliasing = true
 	ci.draw_style_box(b, rect)
 	var f := UITheme.font_bold()
 	var word := ci.tr(title)
-	var fs := 16
-	while fs > 12 and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
+	var fs := UITheme.FS_SMALL
+	while fs > UITheme.MIN_FONT and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
 		fs -= 1
 	ci.draw_string(f, rect.position + Vector2(3, 15), word, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6, fs, Color(UITheme.INK, tint.a))
 	var s := rect.size.x * 0.8
@@ -188,7 +196,7 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 		return
 	var tex := res_texture(res)
 	if tex != null:
-		draw_texture_rect(tex, rect, false, Color(0.42, 0.42, 0.42, 0.8) if dim else Color.WHITE)
+		draw_texture_rect(tex, rect, false, Color(UITheme.OFF_TINT, 0.8) if dim else Color.WHITE)
 		if caption == "-":
 			return
 		# Zahl (oder „4:1“) unten auf einer Plakette, unter dem Ring.
@@ -197,7 +205,7 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 		return
 	var col: Color = Res.COLORS[res]
 	var a := 0.55 if dim else 1.0
-	draw_style_box(_box(Color(UITheme.PARCHMENT.lerp(col, 0.12), a) if not dim else Color("#4a3726"), UITheme.BRASS if not dim else UITheme.BRASS_DARK, rad), rect)
+	draw_style_box(_box(Color(UITheme.PARCHMENT.lerp(col, 0.12), a) if not dim else UITheme.WOOD.lerp(UITheme.WOOD_LIGHT, 0.5), UITheme.BRASS if not dim else UITheme.BRASS_DARK, rad), rect)
 	var band := Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, rect.size.y * 0.58))
 	var bb := _box(col.darkened(0.15) if not dim else col.darkened(0.6), Color(0, 0, 0, 0), maxi(rad - 2, 2), 0)
 	draw_style_box(bb, band)

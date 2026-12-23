@@ -247,6 +247,9 @@ func build(game) -> void:
 	_peer_layer = _layer("Peers")
 	_peers = {}
 	_dice = _layer("Dice")
+	# Würfel jetzt bauen: Sein Material (durchscheinend, immer vorn) wird beim Zuweisen übersetzt, das kostete
+	# sonst beim ersten Wurf der Partie rund 20 ms.
+	_shared("die", _die_mesh)
 	_selected_node = null
 	_target_kind = ""
 	_target_ids = []
@@ -2233,6 +2236,8 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 		if model == "prop_windmuehle":
 			_add_sails(p)
 		tile.add_child(p)
+		# Rauchpunkt in voller Größe, bevor eine verdrängte Requisite schrumpft (wie beim späteren Verdrängen).
+		var smoke_at: Vector3 = p.transform * BauwagenMesh.smoke_point() if model == EASTER_EGG else p.position + Vector3(0, 0.42, 0)
 		if archipel_props and entry.size() < 5:
 			if not _hex_props.has(i):
 				_hex_props[i] = []
@@ -2244,7 +2249,7 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 				p.visible = false  # unsichtbar: kommt nicht ins MultiMesh
 		# Rauch aus Brennofen und Bauwagen-Ofenrohr.
 		if model == "prop_brennofen" or model == EASTER_EGG:
-			_add_smoke(tile, p.transform * BauwagenMesh.smoke_point() if model == EASTER_EGG else p.position + Vector3(0, 0.42, 0))
+			_add_smoke(tile, smoke_at)
 
 
 ## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel,

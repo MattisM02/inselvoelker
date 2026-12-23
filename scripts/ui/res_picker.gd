@@ -78,20 +78,20 @@ func _init() -> void:
 	title_col.add_child(_who)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD - 2)
+	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD)
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_col.add_child(_title)
 	# Gewählte Menge (z. B. „3 / 7“) als Plakette rechts neben der Überschrift.
 	var need_box := PanelContainer.new()
-	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 12))
+	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, UITheme.R_L))
 	_need = Label.new()
 	_need.add_theme_font_override("font", UITheme.font_bold())
-	_need.add_theme_font_size_override("font_size", UITheme.fs(20))
+	_need.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	# Feste Breite: die Plakette wächst nicht mit der Zahl (Knöpfe/Überschrift bleiben stehen).
 	need_box.custom_minimum_size = Vector2(88, 0)
 	_need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.fit_text(_need, 20, 14)
+	UITheme.fit_text(_need, UITheme.FS_BODY)
 	need_box.add_child(_need)
 	head.add_child(need_box)
 	_row = HBoxContainer.new()
@@ -181,7 +181,7 @@ func _render() -> void:
 		v.add_child(card)
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		val.add_theme_font_size_override("font_size", UITheme.fs(15))
+		val.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted else UITheme.PARCHMENT)
 		val.text = ("/ %d" % int(_max[i])) if mode == "counts" else str(_info[i])
 		v.add_child(val)
@@ -202,7 +202,7 @@ func _render() -> void:
 	_status.text = ControllerType.hint_text(kind, keys)
 	if _status_sig != kind + keys:
 		_status_sig = kind + keys
-		KeyHints.fill(_status_keys, kind, keys, 22.0, UITheme.FS_SMALL)
+		KeyHints.fill(_status_keys, kind, keys, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL)
 
 
 ## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Linksklick auf den

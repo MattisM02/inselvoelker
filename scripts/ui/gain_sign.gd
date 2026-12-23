@@ -3,8 +3,8 @@ extends PanelContainer
 ## Steht ab dem Aufbau fest an seinem Platz; gain_shelf.gd hält es nach dem Wurf lesbar und räumt es weg.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
-const POP_SECONDS := 0.28
-const RED := Color("#b03a2a")
+const POP_SECONDS := UITheme.T_STD
+const RED := UITheme.RED
 
 var seat := 0
 var lane := 0
@@ -32,7 +32,7 @@ func setup(seat_index: int, color: Color, icons: Array) -> void:
 	sb.bg_color = Color(UITheme.PARCHMENT, 0.96)
 	sb.border_color = color
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(UITheme.R_M)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
 	sb.content_margin_top = 2
@@ -76,7 +76,7 @@ func set_section(section: String, i: int, n: int) -> void:
 		var l := Label.new()
 		l.text = section
 		l.add_theme_font_override("font", UITheme.font_body())
-		l.add_theme_font_size_override("font_size", mini(UITheme.fs(16), 20))
+		l.add_theme_font_size_override("font_size", mini(UITheme.fs(UITheme.FS_SMALL), 20))
 		l.add_theme_color_override("font_color", UITheme.INK)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		box.add_child(l)
@@ -94,7 +94,7 @@ func set_section(section: String, i: int, n: int) -> void:
 func _slot(box: Control, tex: Texture2D, ink: Color) -> Array:
 	var l := Label.new()
 	l.add_theme_font_override("font", UITheme.font_title())
-	l.add_theme_font_size_override("font_size", mini(UITheme.fs(24), 28))
+	l.add_theme_font_size_override("font_size", mini(UITheme.fs(UITheme.FS_SUBHEAD), 28))
 	l.add_theme_color_override("font_color", ink)
 	l.visible = false
 	box.add_child(l)

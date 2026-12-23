@@ -31,6 +31,7 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
@@ -55,7 +56,7 @@ const ITEMS: Array = [
 const COLUMN_W := 420.0
 const PAIR_GAP := 28.0
 ## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
-const PAGE_TIME := 0.22
+const PAGE_TIME := UITheme.T_STD
 ## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
 const SIDE_PAGES := ["main", "new", "quit", "online"]
 const SIDE_LEFT := 48.0
@@ -129,6 +130,7 @@ func _ready() -> void:
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
+	GameCard.warm_up()
 
 
 func _exit_tree() -> void:
@@ -169,7 +171,7 @@ func _build_ui() -> void:
 	root.add_child(_center)
 
 	_main_box = VBoxContainer.new()
-	_main_box.add_theme_constant_override("separation", 14)
+	_main_box.add_theme_constant_override("separation", UITheme.GAP_L)
 	_fill_buttons()
 
 	var hint_row := CenterContainer.new()
@@ -177,7 +179,7 @@ func _build_ui() -> void:
 	# Versionsnummer klein unten rechts (außerhalb des Layouts: verschiebt nichts).
 	var ver := UITheme.label(CreditsView.version_text(), "body", UITheme.PARCHMENT_DIM)
 	ver.name = "Version"
-	ver.add_theme_font_size_override("font_size", UITheme.fs(15))
+	ver.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -187,7 +189,7 @@ func _build_ui() -> void:
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ver)
 	_hints = HBoxContainer.new()
-	_hints.add_theme_constant_override("separation", 10)
+	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
 	hint_row.add_child(_hints)
 
 
@@ -519,10 +521,10 @@ func _set_hints(pairs: Array) -> void:
 			if pair[2] == null:
 				continue
 			pair = pair[2]
-		_hints.add_child(ButtonGlyph.make(_kind, pair[0], 28.0))
+		_hints.add_child(ButtonGlyph.make(_kind, pair[0], UITheme.KEY_GLYPH_LARGE))
 		var l := Label.new()
 		l.text = pair[1]
-		l.add_theme_font_size_override("font_size", UITheme.fs(22))
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		_hints.add_child(l)
 		var gap := Control.new()

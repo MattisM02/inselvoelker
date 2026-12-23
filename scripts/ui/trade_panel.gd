@@ -37,7 +37,7 @@ const CELL_W := 65.0
 const TILE_H := 78.0
 const FOOT_H := 42.0
 ## Rot der Werkbank für „geht nicht“ (a_workbench.gd, MISSING).
-const MISSING := Color("#b8402f")
+const MISSING := UITheme.RED
 ## So lange nimmt X einen frisch erschienenen Gegenvorschlag nicht an (Tastendruck galt noch dem alten Bild).
 const FRESH_MS := 400
 const HINT := "Links/Rechts: Karte · Hoch/Runter: mehr, weniger"
@@ -138,7 +138,7 @@ class Card extends Control:
 			glow.shadow_color = Color(UITheme.GOLD, 0.45)
 			glow.shadow_size = 9 if mark == CHANGED else 6
 			draw_style_box(glow, rect.grow(3))
-		var tint := Color(0.5, 0.47, 0.44, 0.55) if (locked and count == 0) or mark == OUT else Color.WHITE
+		var tint := Color(UITheme.OFF_TINT, 0.55) if (locked and count == 0) or mark == OUT else Color.WHITE
 		if good < ROW:
 			draw_texture_rect(GameCard.res_texture(good), rect, false, tint)
 		else:
@@ -161,7 +161,7 @@ class Card extends Control:
 		if full:
 			draw_style_box(_box(MISSING, Color(0, 0, 0, 0), 0), Rect2(size.x * 0.5 - 18, size.y - 19, 36, 20))
 		var font := UITheme.font_bold() if moved else UITheme.font_body()
-		draw_string(font, Vector2(0, size.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, UITheme.fs(16),
+		draw_string(font, Vector2(0, size.y - 4), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, UITheme.fs(UITheme.FS_SMALL),
 			UITheme.PARCHMENT if moved else (UITheme.PARCHMENT_DIM if before > 0 else Color(UITheme.PARCHMENT_DIM, 0.5)))
 
 	func _box(fill: Color, border: Color, bw: int) -> StyleBoxFlat:
@@ -169,7 +169,7 @@ class Card extends Control:
 		b.bg_color = fill
 		b.border_color = border
 		b.set_border_width_all(bw)
-		b.set_corner_radius_all(8)
+		b.set_corner_radius_all(UITheme.R_S)
 		b.anti_aliasing = true
 		return b
 
@@ -286,7 +286,7 @@ func _build() -> void:
 	var table := HBoxContainer.new()
 	table.add_theme_constant_override("separation", 6)
 	box.add_child(table)
-	table.add_child(_tray("Du gibst", false, Color("#6b4630")))
+	table.add_child(_tray("Du gibst", false, UITheme.TRAY_GIVE))
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.custom_minimum_size.x = 44
@@ -297,7 +297,7 @@ func _build() -> void:
 	_rate_label = _fixed_label("", 44, HORIZONTAL_ALIGNMENT_CENTER, UITheme.GOLD)
 	mid.add_child(_rate_label)
 	table.add_child(mid)
-	table.add_child(_tray("Du bekommst", true, Color("#55603f")))
+	table.add_child(_tray("Du bekommst", true, UITheme.TRAY_GET))
 
 	_info = _fixed_label("", WIDTH - 40, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT)
 	box.add_child(UITheme.fixed_slot(_info, 24))
@@ -311,7 +311,7 @@ func _build() -> void:
 	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot.clip_contents = true
 	foot.add_child(slot)
-	KeyHints.fill(keys, kind, HINT_ROWS if _goods > ROW else HINT, 20.0, 16)
+	KeyHints.fill(keys, kind, HINT_ROWS if _goods > ROW else HINT, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL)
 	var x := _button("Letztes Angebot", &"x", 154.0)
 	_x_btn = x[0]
 	_x_label = x[1]
@@ -325,7 +325,7 @@ func _build() -> void:
 
 
 func _side_glyph(cmd: StringName) -> Control:
-	var g := ButtonGlyph.make(kind, cmd, 24.0)
+	var g := ButtonGlyph.make(kind, cmd, UITheme.KEY_GLYPH_SMALL)
 	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return g
 
@@ -337,7 +337,7 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 	sb.bg_color = color
 	sb.border_color = UITheme.BRASS_DARK
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(UITheme.R_M)
 	sb.content_margin_left = 6
 	sb.content_margin_right = 6
 	sb.content_margin_top = 4
@@ -346,7 +346,7 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	pc.add_child(v)
-	var head := _fixed_label(title, ROW * CELL_W, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT, 18)
+	var head := _fixed_label(title, ROW * CELL_W, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT, UITheme.FS_BODY)
 	head.add_theme_font_override("font", UITheme.font_bold())
 	v.add_child(head)
 	var cards := _want_cards if incoming else _give_cards
@@ -362,7 +362,7 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 			# Zwei Kartenreihen: etwas kleinere Karten, damit mehr vom Brett zu sehen bleibt.
 			if _goods > ROW:
 				c.px = Vector2(50, 69)
-			c.custom_minimum_size = Vector2(CELL_W, Card.TOP + c.px.y + 7 + UITheme.fs(16))
+			c.custom_minimum_size = Vector2(CELL_W, Card.TOP + c.px.y + 7 + UITheme.fs(UITheme.FS_SMALL))
 			c.tooltip_text = str(_names[start + i])
 			row.add_child(c)
 			cards.append(c)
@@ -460,10 +460,10 @@ func _draw_counter(t: Tile) -> void:
 		return
 	var y := 2.0
 	for line in [[t.counter.give, "−"], [t.counter.want, "+"]]:
-		t.offer.draw_string(UITheme.font_bold(), Vector2(0, y + 16), line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.GOLD)
+		t.offer.draw_string(UITheme.font_bold(), Vector2(0, y + 16), line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_BODY, UITheme.GOLD)
 		for it in counter_row(line[0], t.offer.size.x):
 			if it.n > 0:
-				t.offer.draw_string(UITheme.font_bold(), Vector2(it.x, y + 16), str(it.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UITheme.PARCHMENT)
+				t.offer.draw_string(UITheme.font_bold(), Vector2(it.x, y + 16), str(it.n), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SMALL, UITheme.PARCHMENT)
 			GameCard.draw_good(t.offer, Rect2(it.icon, y + (19.0 - it.px) * 0.5, it.px, it.px), it.good)
 		y += 21.0
 
@@ -494,7 +494,7 @@ func _fixed_label(text: String, width: float, align: HorizontalAlignment, color:
 	l.custom_minimum_size.x = width
 	l.horizontal_alignment = align
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	UITheme.fit_text(l, UITheme.fs(fs), 11)
+	UITheme.fit_text(l, UITheme.fs(fs))
 	return l
 
 
@@ -506,7 +506,7 @@ func _button(text: String, cmd: StringName, width: float) -> Array:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	pc.add_child(h)
-	h.add_child(ButtonGlyph.make(kind, cmd, 24.0))
+	h.add_child(ButtonGlyph.make(kind, cmd, UITheme.KEY_GLYPH_SMALL))
 	var l := _fixed_label(text, 60.0, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
@@ -561,7 +561,7 @@ func _update() -> void:
 			_show_source(t)
 	if _sign != null:
 		_sign.set_active(target == TRADER, _given_good())
-		add_theme_stylebox_override("panel", TraderSign.frame() if target == TRADER else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12)))
+		add_theme_stylebox_override("panel", TraderSign.frame() if target == TRADER else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, UITheme.R_M, Vector2(16, 12)))
 	_show_info()
 	UITheme.set_fit_text(_offer_label, _action_text())
 	UITheme.set_fit_text(_x_label, "Annehmen" if not counter().is_empty() else "Letztes Angebot")
@@ -571,7 +571,7 @@ func _update() -> void:
 ## Antworttext im Porträtfeld: höchstens zwei Zeilen, sonst kleinere Schrift.
 func _fit_status(l: Label, text: String) -> void:
 	l.text = text
-	var fs := UITheme.fs(16)
+	var fs := UITheme.fs(UITheme.FS_SMALL)
 	var w := maxf(l.get_parent().size.x, 62.0)
 	var shown := l.atr(text)
 	while fs > 10:

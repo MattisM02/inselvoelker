@@ -30,8 +30,8 @@ const LABELS := {
 }
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
-const ROW_H := 38.0
-const ROW_FONT := 19
+const ROW_H := UITheme.ROW_H
+const ROW_FONT := UITheme.FS_SUBHEAD
 const SPEEDS: Array = Settings.BOT_SPEEDS
 
 ## {mode, opponents, people ("" = Zufall), people2 (zweiter Mensch bei „duo“), speed, board}
@@ -50,7 +50,7 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
-	box.add_child(UITheme.title_label("Testpartie", 28))
+	box.add_child(UITheme.title_label("Testpartie", UITheme.FS_HEADING))
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
 	box.add_child(_list)

@@ -13,7 +13,7 @@ const NO_CLICK: Array[StringName] = [&"move", &"updown", &"leftright", &"zoom", 
 
 
 ## Füllt row (vorher geleert) mit Tastenbildern und Texten zu base.
-static func fill(row: HBoxContainer, kind: String, base: String, glyph := 26.0, font := 18, outline := false) -> void:
+static func fill(row: HBoxContainer, kind: String, base: String, glyph := UITheme.KEY_GLYPH, font := UITheme.FS_BODY, outline := false) -> void:
 	# Sofort freigeben: Zeilen außerhalb des Baums (z. B. in Tests) bekämen sonst kein queue_free mehr.
 	for c in row.get_children():
 		row.remove_child(c)
@@ -49,7 +49,7 @@ static func hover(row: Control, pos: Vector2) -> StringName:
 
 
 ## Neue, zentrierte Zeile.
-static func make(kind: String, base: String, glyph := 26.0, font := 18) -> HBoxContainer:
+static func make(kind: String, base: String, glyph := UITheme.KEY_GLYPH, font := UITheme.FS_BODY) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
@@ -61,6 +61,8 @@ static func make(kind: String, base: String, glyph := 26.0, font := 18) -> HBoxC
 static func _label(text: String, font: int, dim: bool, outline: bool) -> Label:
 	var l := Label.new()
 	l.text = text
+	# Schrift des Spiels ausdrücklich: Auf Ebenen ohne Thema (Klau-Minispiel) käme sonst die Systemschrift.
+	l.add_theme_font_override("font", UITheme.font_body())
 	l.add_theme_font_size_override("font_size", font)
 	l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if dim else UITheme.PARCHMENT)
 	if outline:

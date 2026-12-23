@@ -11,8 +11,8 @@ const Baked = preload("res://scripts/ui/baked.gd")
 ## Ab diesem Radius zeigt die Münze das Kartenbild (Symbol im Ring), darunter das gezeichnete Symbol.
 const COIN_IMAGE_MIN_RADIUS := 11.0
 
-const FLASH_TIME := 0.9
-const COUNT_TIME := 0.45
+const FLASH_TIME := UITheme.T_FLASH
+const COUNT_TIME := UITheme.T_SLOW
 
 var res := 0
 var count := 0
@@ -71,11 +71,13 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var c := Vector2(px * 0.5, px * 0.5)
-	var tex: Texture2D = null
-	if _flash <= 0.0:
-		tex = Baked.texture(self, "münze|%d|%.1f|%s" % [res, px, count <= 0], c * 2.0, _paint.bind(px, res, count <= 0))
+	# Auch beim Aufleuchten das fertige Münzbild: nur der Lichtring kommt dazu (sonst zeichnet jede Münze aller
+	# Spielertafeln nach einem Wurf ein halbe Sekunde lang Bild für Bild Kreise, Bögen und Symbol neu).
+	var tex: Texture2D = Baked.texture(self, "münze|%d|%.1f|%s" % [res, px, count <= 0], c * 2.0, _paint.bind(px, res, count <= 0))
 	if tex != null:
+		draw_flash_under(self, c, px * 0.5, _flash / FLASH_TIME)
 		Baked.blit(self, tex, Rect2(Vector2.ZERO, c * 2.0))
+		draw_flash_over(self, c, px * 0.5, _flash / FLASH_TIME)
 	else:
 		draw_coin(self, c, px * 0.5, res, count <= 0, _flash / FLASH_TIME)
 	# Anzahl auf Plakette unten rechts (bleibt immer sichtbar, auch bei 0).
@@ -95,6 +97,18 @@ static func _paint(ci: CanvasItem, side: float, r: int, empty: bool) -> void:
 	draw_coin(ci, Vector2(side, side) * 0.5, side * 0.5, r, empty)
 
 
+## Lichtschein hinter einer aufleuchtenden Münze (flash 0..1); wie in draw_coin.
+static func draw_flash_under(ci: CanvasItem, center: Vector2, radius: float, flash: float) -> void:
+	if flash > 0.0:
+		ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
+
+
+## Lichtring über einer aufleuchtenden Münze (flash 0..1); wie in draw_coin.
+static func draw_flash_over(ci: CanvasItem, center: Vector2, radius: float, flash: float) -> void:
+	if flash > 0.0:
+		ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
+
+
 ## Münze mit Rohstoff-Logo um center. empty: ausgegraut; flash 0..1: Lichtring beim Ändern.
 static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, empty: bool, flash := 0.0) -> void:
 	# Große Münzen (Hand, Flüge): Symbol im Ring der Low-Poly-Rohstoffkarte. Kleine (offene Leiste, 15 px) bleiben
@@ -107,7 +121,7 @@ static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, em
 			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		ci.draw_circle(center + Vector2(0, radius * 0.06), radius, Color(0, 0, 0, 0.35))
 		ci.draw_texture_rect(tex, Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false,
-			Color(0.4, 0.4, 0.4, 0.85) if empty else Color.WHITE)
+			Color(UITheme.OFF_TINT, 0.85) if empty else Color.WHITE)
 		ci.draw_arc(center, radius - 0.5, 0.0, TAU, 40, UITheme.INK, 1.5, true)
 		if flash > 0.0:
 			ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)

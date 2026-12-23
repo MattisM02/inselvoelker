@@ -45,7 +45,7 @@ var _kind := ""
 ## Was sich jeder Spieler zuletzt leisten konnte: {Spieler: {Kachel: bool}}; wird etwas neu bezahlbar, leuchtet es auf.
 var _could := {}
 var _flash := {}
-const FLASH_TIME := 1.1
+const FLASH_TIME := UITheme.T_FLASH
 
 
 func _init() -> void:
@@ -252,14 +252,14 @@ func _draw_extra() -> void:
 	var can: bool = str(extra.why) == ""
 	var rect := Rect2(_o + EXTRA.position, EXTRA.size)
 	var faint := 1.0 if can else 0.45
-	draw_style_box(UITheme.button_box("normal", 8), rect)
+	draw_style_box(UITheme.button_box("normal", UITheme.R_S), rect)
 	_extra_glyph.position = rect.position + Vector2(5, 15 - _extra_glyph.get_combined_minimum_size().y * 0.5)
 	_extra_glyph.modulate = Color(1, 1, 1, faint)
 	var mid := rect.get_center().y
-	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 33, mid + 6), "1", HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
+	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 33, mid + 6), "1", HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SMALL,
 		MISSING if int(extra.have) < 1 and str(extra.why) != "used" else Color(UITheme.PARCHMENT, faint))
 	draw_texture_rect(AHud.good_icon(AGame.ASHLAR), Rect2(rect.position.x + 43, mid - 10, 20, 20), false, Color(1, 1, 1, faint))
-	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 68, mid + 6), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(UITheme.PARCHMENT, faint))
+	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 68, mid + 6), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SMALL, Color(UITheme.PARCHMENT, faint))
 	draw_circle(Vector2(rect.position.x + 88, mid), 7.0, Color(UITheme.GOLD, faint))
 
 
@@ -270,10 +270,10 @@ func _draw_tile(i: int) -> void:
 	var rect := Rect2(_o + r.position, r.size)
 	var glow := sin(PI * float(_flash.get(it.id, 0.0)))
 	if glow > 0.0:
-		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.75 * glow), Color.TRANSPARENT, 0, 12), rect.grow(5))
+		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.75 * glow), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(5))
 	PictureTile.draw(self, rect, it, sel, AHud.good_icon, _deny, _press)
 	if glow > 0.0:
-		draw_style_box(UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD, 3, 8), rect)
+		draw_style_box(UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD, 3, UITheme.R_S), rect)
 	if sel and _glyph != null:
 		# Tastenbild wie klassisch oben links auf der gewählten Kachel.
 		_glyph.visible = bool(it.get("enabled", true))

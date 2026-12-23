@@ -8,9 +8,9 @@ extends PanelContainer
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 const PRESS_TIME := 0.06
-const RELEASE_TIME := 0.12
-const PRESS_SHADE := Color(0.82, 0.78, 0.74)
-const FONT_SIZE := 26
+const RELEASE_TIME := UITheme.T_FAST
+const PRESS_SHADE := UITheme.PRESS_SHADE
+const FONT_SIZE := UITheme.FS_LEAD
 
 var id := ""
 var focused := false:
@@ -29,14 +29,14 @@ func _init() -> void:
 	custom_minimum_size = Vector2(300, 56)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# UI-Kit: Holz mit Messingkante, Fokus mit Goldrand und warmem Schein (ui_theme.button_box).
-	_normal = UITheme.button_box("normal", 12)
-	_focus = UITheme.button_box("focus", 12)
+	_normal = UITheme.button_box("normal", UITheme.R_L)
+	_focus = UITheme.button_box("focus", UITheme.R_L)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.add_theme_font_override("font", UITheme.font_bold())
 	add_child(_label)
-	UITheme.fit_text(_label, FONT_SIZE, 18)
+	UITheme.fit_text(_label, FONT_SIZE, UITheme.FS_BODY)
 	_apply_focus(false)
 
 

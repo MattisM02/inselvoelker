@@ -30,8 +30,8 @@ const LABELS := {
 	"board": "Brett",
 	"start": "Weiter",
 }
-const ROW_H := 46.0
-const ROW_FONT := 22
+const ROW_H := UITheme.ROW_H
+const ROW_FONT := UITheme.FS_SUBHEAD
 
 ## {controllers, players, board}
 var values := {"controllers": 1, "players": 1, "board": "standard"}
@@ -57,9 +57,9 @@ func _init() -> void:
 	custom_minimum_size = Vector2(620, 0)
 	UITheme.menu_panel(self)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	add_child(box)
-	_title = UITheme.title_label("Neues Spiel", 32)
+	_title = UITheme.title_label("Neues Spiel", UITheme.FS_HEADING)
 	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
@@ -67,7 +67,7 @@ func _init() -> void:
 	_note = Label.new()
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.add_theme_font_size_override("font_size", UITheme.fs(19))
+	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	# Fester Platz für zwei Zeilen: wechselnder Text verschiebt nichts.
 	box.add_child(UITheme.fixed_slot(_note, 56))

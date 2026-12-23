@@ -21,6 +21,64 @@ const WARN := Color("#d98c63")
 const OK := Color("#97b980")
 ## Warmes Laternenlicht (docs/stil.md: Umgebungslicht).
 const LANTERN := Color("#ffe2c0")
+## Rot im Spiel, überall derselbe Ton (gedecktes Ziegelrot): fehlender Rohstoff, Minus, Verfallenes, volles Lager.
+## Nie für Text auf Holz (dafür WARN, heller).
+const RED := Color("#b8402f")
+## Grün für „Plus“ auf Pergament (dunkler als OK, das auf Holz steht).
+const GREEN := Color("#6f9e57")
+## Papier der Karten und Zettel (Warenkarte, Werkbank): etwas dunkler als PARCHMENT, damit Karten auf Tafeln stehen.
+const PAPER := Color("#e8d3a4")
+## Glanzlicht auf Gold (Ring „Fähigkeit bereit“, Stern): heller als GOLD, nie für Text.
+const GOLD_BRIGHT := Color("#ffd873")
+const GOLD_GLINT := Color("#fff3c4")
+## Abdunkelung hinter Tafeln, die über dem Spiel liegen (Pause, Angebot, Zugwechsel, Werkbank).
+const SCRIM := Color(0.05, 0.035, 0.02, 0.8)
+## Druck: Knopf, Zeile oder Kachel wird im selben Bild so abgedunkelt (modulate), dann in T_FAST wieder hell.
+const PRESS_SHADE := Color(0.8, 0.76, 0.72)
+## Nicht verfügbar (leerer Vorrat, gesperrte Karte): Bild so einfärben; Deckkraft je Stelle.
+const OFF_TINT := Color(0.5, 0.47, 0.44)
+## Schrift einer gesperrten Zeile auf Holz.
+const TEXT_OFF := Color(0.6, 0.58, 0.55)
+## Stoff der Meldungs-Bänder: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun sonst.
+const CLOTH_ERROR := Color("#8a4630")
+const CLOTH_INFO := Color("#7a5a32")
+## Ablagen im Handel: „Du gibst“ (warm) und „Du bekommst“ (grünlich).
+const TRAY_GIVE := Color("#6b4630")
+const TRAY_GET := Color("#55603f")
+
+# --- Bewegung -----------------------------------------------------------------------
+# Drei Dauern für alles, was die Oberfläche selbst bewegt (Sekunden). Kurve: TRANS_QUAD + EASE_OUT, außer eine
+# Bewegung läuft über eine Strecke hin und zurück (TRANS_SINE + EASE_IN_OUT). Einstellung „Bewegung reduzieren“
+# blendet nur. Eigene Dauern haben nur Abläufe mit Dramaturgie (Band, Klau-Minispiel, Werkbank, Siegtafel).
+## Druck, Loslassen, Aufblitzen eines Zustands.
+const T_FAST := 0.12
+## Ein- und Ausblenden, Seitenwechsel, Karte blättern.
+const T_STD := 0.2
+## Bewegung über eine Strecke (Flug zur Tafel, Hinweis-Wippen).
+const T_SLOW := 0.45
+## Aufleuchten nach einer Änderung (Rohstoffzahl, Fähigkeit bereit): klingt so lange ab.
+const T_FLASH := 0.9
+
+# --- Maße ---------------------------------------------------------------------------
+## Ecken: klein (Karten, Kacheln), mittel (Knöpfe, Rahmen, Zeilen), groß (Tafeln, Menüknöpfe).
+## Winzig: Marken und Schildchen unter 24 Pixel Höhe.
+const R_XS := 5
+const R_S := 8
+const R_M := 10
+const R_L := 12
+## Abstände (Pixel bei 720 Zeilen): Raster 2 · 4 · 6 · 8 · 12 · 16 · 24. Zwischen Zeilen 6, zwischen Teilen einer
+## Zeile 8, zwischen Gruppen 12 oder 16, um Tafeln 24.
+const GAP_XS := 4
+const GAP_S := 6
+const GAP_M := 8
+const GAP_L := 12
+const GAP_XL := 16
+const GAP_XXL := 24
+## Tastenhinweise: Tastenbild und Schrift. Standard überall; KLEIN nur in engen Tafeln im Spiel (Handel, Auswahl).
+const KEY_GLYPH := 26.0
+## Vollbild-Tafeln vom Sofa aus (Hauptmenü, Lobby, Platzwahl, Abdeckbild, Angebot).
+const KEY_GLYPH_LARGE := 30.0
+const KEY_GLYPH_SMALL := 22.0
 
 const FONT_SIZE := 20
 ## Kleinste Schriftgröße (bei 1280 × 720/800): vom Sofa aus 3 m und auf dem 7-Zoll-Bildschirm des Steam Deck
@@ -172,6 +230,12 @@ static func title_label(text: String, font_size: int = FONT_SIZE_TITLE) -> Label
 
 
 # --- Flächen ----------------------------------------------------------------------
+
+## Randbreiten: in Ruhe 2, im Fokus oder als Akzent 3, festgelegt (gewählte Kachel, Spieler bereit) 4.
+const BORDER := 2
+const BORDER_FOCUS := 3
+const BORDER_SET := 4
+
 
 ## Schlichtes Panel mit Rand und Innenabstand (flach, ohne Maserung).
 static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width: int = 2, radius: int = CORNER) -> StyleBoxFlat:
@@ -442,8 +506,14 @@ const BRASS := Color("#b08d4a")
 const BRASS_LIGHT := Color("#d9b978")
 const BRASS_DARK := Color("#6e5427")
 
-## Schrift-Hierarchie (Pixel bei 720 Zeilen; 1080p skaliert das Fenster mit).
+## Schrift-Hierarchie (Pixel bei 720 Zeilen; 1080p skaliert das Fenster mit). Es gibt nur diese sieben Größen
+## (DESIGN.md, „Typography“); Aufruf immer als fs(FS_…), damit die Option „Schriftgröße“ wirkt. Ausnahme: Schrift,
+## die in ein festes Feld eingepasst wird (fit_text, Zahlen auf Münzen), darf dazwischen liegen, nie unter MIN_FONT.
+## Großer Titel: FONT_SIZE_TITLE (46).
+const FS_DISPLAY := 36
 const FS_HEADING := 30
+## Knopftext, große Zahlen, Namen auf Tafeln.
+const FS_LEAD := 26
 const FS_SUBHEAD := 22
 const FS_BODY := 19
 const FS_SMALL := 16
@@ -455,7 +525,7 @@ static var _boxes := {}
 
 ## Verzierter Rahmen: dunkles Holz, doppelte Kante (außen Messing, innen dunkles Messing über den Schatten),
 ## runde Ecken, weicher brauner Schlagschatten. accent färbt die Außenkante (z. B. Volksfarbe, Gold).
-static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := 10, margin := Vector2(14, 10)) -> StyleBoxFlat:
+static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := R_M, margin := Vector2(14, 10)) -> StyleBoxFlat:
 	var key := "frame|%s|%s|%d|%d|%s" % [accent.to_html(), fill.to_html(), width, radius, margin]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -477,7 +547,7 @@ static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, rad
 
 
 ## Plakette (z. B. Siegpunkte, Kartenzahl): kleines rundes Schild mit Messingrand.
-static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := 12) -> StyleBoxFlat:
+static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := R_L) -> StyleBoxFlat:
 	var key := "plaque|%s|%s|%d" % [fill.to_html(), border.to_html(), radius]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -501,7 +571,7 @@ static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius :=
 ## Knopf im Kit: state = "normal", "hover", "focus", "pressed" oder "disabled".
 ## Normal Holz mit Messingkante, Fokus/Hover Goldkante und hellere Fläche, gedrückt dunkler und flacher,
 ## gesperrt matt ohne Schatten.
-static func button_box(state := "normal", radius := 10) -> StyleBoxFlat:
+static func button_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 	var key := "btn|%s|%d" % [state, radius]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -547,7 +617,8 @@ static func button_box(state := "normal", radius := 10) -> StyleBoxFlat:
 ## sonst mit „…“ gekürzt. Nach jeder Textänderung fit_text_now() aufrufen (oder set_fit_text benutzen).
 static func fit_text(l: Label, max_size: int, min_size := -1) -> void:
 	l.set_meta("fit_max", max_size)
-	l.set_meta("fit_min", min_size if min_size > 0 else maxi(10, int(round(max_size * 0.7))))
+	# Nie unter der Mindestschrift (Sofa-Regel): Was dann nicht passt, wird mit „…“ gekürzt.
+	l.set_meta("fit_min", mini(max_size, maxi(MIN_FONT, min_size if min_size > 0 else int(round(max_size * 0.7)))))
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -632,7 +703,7 @@ static func set_fit_text(l: Label, text: String) -> void:
 
 
 ## Hervorgehobener Hauptknopf (z. B. „Zug beenden“): Messingfläche, Tintenschrift.
-static func primary_box(state := "normal", radius := 10) -> StyleBoxFlat:
+static func primary_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 	var key := "prim|%s|%d" % [state, radius]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -685,7 +756,7 @@ static func draw_corner_studs(ci: CanvasItem, rect: Rect2, inset := 7.0, r := 3.
 ## Menü-Tafel im Kit (Hauptmenü, Optionen, Pause, Testpartie): Rahmen mit Goldkante und Messing-Beschlägen.
 ## Setzt den Rahmen auf panel und hängt die Beschläge an sein Zeichnen.
 static func menu_panel(panel: Control, accent: Color = GOLD, margin := Vector2(26, 18)) -> void:
-	panel.add_theme_stylebox_override("panel", frame_box(accent, WOOD, 3, 12, margin))
+	panel.add_theme_stylebox_override("panel", frame_box(accent, WOOD, 3, R_L, margin))
 	studs(panel)
 
 

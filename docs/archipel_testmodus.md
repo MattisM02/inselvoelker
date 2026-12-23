@@ -2,6 +2,28 @@
 
 18.12.2026 · Umsetzung von [inselvoelker_2_0.md](inselvoelker_2_0.md) (Fassung 3) als zusätzlicher Modus. Das heutige Spiel bleibt unverändert. Ziel: testen, ob es Spaß macht.
 
+## Stand 22.12.2026: neues Spielkonzept und Seeweg als Straße (#270)
+
+Seit #270 gelten diese Regeln; wo die älteren Abschnitte weiter unten (Seekarte, Proviant, Segel, Hafenlager,
+Ladung, Abreißen, Schiffe in Runden) etwas anderes sagen, sind sie überholt und bleiben nur als Verlauf stehen.
+
+- Heimatfeld in der Mitte der Heimatinsel: dort stehen die Werkstätten (eine je Ware) und das Monument.
+- Jedes Zahlenfeld hat einen Besitzer (auch in der Mitte). Ein Dorf erschließt die freien Felder ringsum auf
+  Stufe 1; Ausbau bis Stufe 3, Ertrag 1/2/4 plus 1.
+- Start: fünf eigene Felder auf Stufe 1 und die Werkstatt des stärksten Rohstoffs. Jeder hat eine eigene kleine
+  Insel mit dem fehlenden Rohstoff.
+- Mitte: 12/15/18 Zahlenfelder zu zweit/dritt/viert, alle Zahlen kommen vor.
+- Herstellen so oft, wie das Lager reicht. Abreißen gibt es nicht mehr.
+- Ein Seeweg wird wie eine Straße gebaut (Kachel in der Bauleiste, Ziel auf der Karte). Erträge verbundener
+  Inseln liegen sofort im Lager. Schiffsverwaltung, Seekarte, Hafenlager, Ladung, Proviant und Segel sind
+  entfernt. Jeder Seeweg hat ein Schiff, das ruhig auf ihm pendelt (reine Ansicht); die Spielertafel zählt
+  darum nur die Seewege.
+- Monumentkosten nutzen bei jedem Volk alle fünf Waren; Waldläufer: Wald bringt 1 Holz mehr.
+- Gewonnen hat, wer sein Monument fertig baut, und nur im eigenen Zug. Reihenfolge bei gleichzeitigen Erträgen
+  und faire Startbretter: [reihenfolge.md](reihenfolge.md).
+- Alte Archipel-Spielstände werden freundlich abgelehnt (neue Partie).
+- 2–4 Plätze, auch online (Gastgeber wählt den Modus unter „Online hosten“ und in der Lobby, [online.md](online.md)).
+
 ## Wo was liegt
 
 | Teil | Datei |
@@ -18,7 +40,7 @@
 | HUD (Spielertafeln, Knopfleiste, Listen, Anleitung) | `scripts/archipel/a_hud.gd` |
 | Karte für die heutige Brett-Ansicht | `scripts/archipel/a_view_model.gd` |
 | Gebäude, Häfen, Schiffe, Nebel | `scripts/archipel/a_extras.gd` (auch die Lage der sieben Bauplätze je Feld, `SLOTS`), Gebäude in `a_bauten.gd` mit Bewegungen in `a_bauten_leben.gd`, übrige Formen in `a_models.gd`; Kacheln der Leiste: `tools/baubilder.tscn` |
-| Seekarte (Schiffe, Seewege, Überfahrt von oben) | `scripts/archipel/a_seamap.gd` (`open(zurück)`), Marken in `a_seamap_marks.gd` |
+| Seewege und Schiffe (reine Ansicht) | Bahnen in `scripts/archipel/a_shipping.gd`, Wegsuche in `a_sealanes.gd` und `a_track.gd`, Schiffe in `a_fleet.gd` |
 | Spielstand | `scripts/archipel/a_save.gd` (Ordner `saves/archipel`) |
 | Test des Bildschirms | `tests/archipel_screen_test.tscn` |
 | Bilder | `tools/archipel_shots.tscn` (braucht ein Fenster) |
@@ -39,6 +61,8 @@ Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_
 - Auf der Hauptinsel liegt ein zufälliger Handelshafen (siehe unten).
 
 ## Vereinfachungen gegenüber dem Konzept
+
+Stand bis 21.12.2026; durch #270 teils überholt (siehe oben).
 
 - **Startaufstellung von selbst:** 2 Dörfer und 2 Wege stehen schon, eines davon an der Küste. Es gibt keine Setzrunde.
 - **Mehr Startgebäude:** an jedem Startdorf 3 Gratis-Gebäude statt 1. Mit 1 Gebäude brachte eine ganze Runde oft nichts.
@@ -134,6 +158,8 @@ Die Kosten sind der Stand vom 20.12. Stand 19.12., Siege je Teilnahme, je 400 Pa
 Keine Sackgasse. Zwei weitere Seeds (3 und 11) bleiben ebenfalls im Ziel: zu zweit 44–54 %, zu dritt 31–37 %. Die Tabelle darüber (19.12., 60 Partien) zeigt den Stand vor dieser Abstimmung und rechnet in Anteilen aller Partien.
 
 ## Schiffe in Runden, Segel und Quader (20.12.2026)
+
+Verlauf: Schiffe in Runden, Segel und Proviant gibt es seit #270 nicht mehr.
 
 Siege je Teilnahme in %, je 400 Partien; vorher = main nach #218.
 

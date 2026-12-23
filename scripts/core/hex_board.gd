@@ -37,6 +37,8 @@ const EDGE_NUMBERS_FROM := 10
 const MIN_RESOURCE_PIP_SHARE := 0.6
 ## Versuche für eine faire Zahlenverteilung je 19 Landfelder (skaliert mit der Brettgröße).
 const FAIR_ATTEMPTS_PER_19 := 400
+## Rohstoffklumpen: höchstens so viele gleiche Landschaften hängen zusammen (gängige Brettspiel-Konvention).
+const MAX_TERRAIN_CLUMP := 2
 var _min_pip_share := MIN_RESOURCE_PIP_SHARE
 
 
@@ -231,6 +233,7 @@ func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 		for n in int(terrain_cfg[t]):
 			terrains.append(t)
 	shuffle(terrains, rng)
+	_spread_terrain(land_coords, terrains, rng)
 
 	for i in land_coords.size():
 		var c := land_coords[i]
@@ -329,6 +332,8 @@ func _assign_numbers(rng: RandomNumberGenerator) -> void:
 		shuffle(cold, rng)
 		for k in rest.size():
 			hexes[rest[k]].number = cold[k]
+		if not _separate_equal_numbers(rest, rng):
+			continue
 		var score := fairness()
 		if score >= _min_pip_share:
 			return
@@ -336,10 +341,131 @@ func _assign_numbers(rng: RandomNumberGenerator) -> void:
 			best_score = score
 			best = producing.map(func(i): return hexes[i].number)
 	if best.is_empty():
-		push_error("Brett: 6 und 8 lassen sich nicht getrennt verteilen")
+		push_error("Brett: 6 und 8 bzw. gleiche Zahlen lassen sich nicht getrennt verteilen")
 		return
 	for k in producing.size():
 		hexes[producing[k]].number = best[k]
+
+
+## Gleiche Zahlen nie nebeneinander: Felder mit einem gleichen Nachbarn tauschen ihre Zahl mit einem
+## anderen Feld aus fields (nur kalte Zahlen), bis keins mehr übrig ist. Verbraucht nur dann Zufall,
+## wenn es etwas zu tauschen gibt. false, wenn es nicht klappt (dann neuer Versuch).
+func _separate_equal_numbers(fields: Array, rng: RandomNumberGenerator) -> bool:
+	for round_no in 4 * fields.size():
+		var bad := -1
+		for i in fields:
+			if _equal_neighbor(i):
+				bad = i
+				break
+		if bad < 0:
+			return true
+		var start := rng.randi_range(0, fields.size() - 1)
+		var swapped := false
+		for k in fields.size():
+			var j: int = fields[(start + k) % fields.size()]
+			if j == bad or hexes[j].number == hexes[bad].number:
+				continue
+			var a: int = hexes[bad].number
+			hexes[bad].number = hexes[j].number
+			hexes[j].number = a
+			if not _equal_neighbor(bad) and not _equal_neighbor(j):
+				swapped = true
+				break
+			hexes[j].number = hexes[bad].number
+			hexes[bad].number = a
+		if not swapped:
+			return false
+	return not fields.any(func(i): return _equal_neighbor(i))
+
+
+func _equal_neighbor(i: int) -> bool:
+	var n: int = hexes[i].number
+	if n == 0:
+		return false
+	for o in neighbors_of_hex(i):
+		if hexes[o].number == n:
+			return true
+	return false
+
+
+## Keine zwei gleichen Zahlen und keine zwei roten Zahlen (6, 8) nebeneinander (für Tests und Prüfungen).
+func numbers_spread() -> bool:
+	for i in hexes.size():
+		if _equal_neighbor(i):
+			return false
+	return _hot_numbers_apart()
+
+
+## Größte zusammenhängende Gruppe gleicher Landschaft (Rohstoffklumpen).
+func largest_terrain_clump() -> int:
+	var coords: Array = []
+	var terr: Array = []
+	for h in hexes:
+		if h.land:
+			coords.append(h.coord)
+			terr.append(h.terrain)
+	return _clump_sizes(coords, terr).max() if not coords.is_empty() else 0
+
+
+## Je Feld die Größe seiner Gruppe gleicher Landschaft.
+static func _clump_sizes(coords: Array, terrains: Array) -> Array:
+	var index := {}
+	for i in coords.size():
+		index[coords[i]] = i
+	var size: Array = []
+	size.resize(coords.size())
+	size.fill(0)
+	for i in coords.size():
+		if size[i] > 0:
+			continue
+		var group: Array = [i]
+		var seen := {i: true}
+		var k := 0
+		while k < group.size():
+			var c: Vector2i = coords[group[k]]
+			k += 1
+			for d in DIRS:
+				var o = index.get(c + d, -1)
+				if o >= 0 and not seen.has(o) and terrains[o] == terrains[i]:
+					seen[o] = true
+					group.append(o)
+		for g in group:
+			size[g] = group.size()
+	return size
+
+
+static func _clump_excess(coords: Array, terrains: Array) -> int:
+	var out := 0
+	for n in _clump_sizes(coords, terrains):
+		out += maxi(0, int(n) - MAX_TERRAIN_CLUMP)
+	return out
+
+
+## Rohstoffklumpen auflösen: Ein Feld aus einer zu großen Gruppe tauscht die Landschaft mit einem anderen,
+## wenn das die Klumpen verkleinert. Verbraucht nur Zufall, wenn ein Klumpen da ist.
+static func _spread_terrain(coords: Array, terrains: Array, rng: RandomNumberGenerator) -> void:
+	var excess := _clump_excess(coords, terrains)
+	var guard := 0
+	while excess > 0 and guard < 40 * coords.size():
+		guard += 1
+		var sizes := _clump_sizes(coords, terrains)
+		var big: Array = []
+		for i in coords.size():
+			if sizes[i] > MAX_TERRAIN_CLUMP:
+				big.append(i)
+		var a: int = big[rng.randi_range(0, big.size() - 1)]
+		var b := rng.randi_range(0, coords.size() - 1)
+		if terrains[a] == terrains[b]:
+			continue
+		var t = terrains[a]
+		terrains[a] = terrains[b]
+		terrains[b] = t
+		var after := _clump_excess(coords, terrains)
+		if after <= excess:
+			excess = after
+		else:
+			terrains[b] = terrains[a]
+			terrains[a] = t
 
 
 func _has_hot_neighbor(i: int) -> bool:
