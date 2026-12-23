@@ -327,11 +327,9 @@ func _input(event: InputEvent) -> void:
 			# Steuerkreuz ist ein echter Knopf (anders als der Stick): zählt auch als „beliebige Taste“.
 			if event.pressed:
 				any_button.emit(d)
-		elif b == JOY_BUTTON_RIGHT_STICK:
-			# Klick auf den rechten Stick: Kamera zurück zur Gesamtansicht (wie Pos1).
-			if event.pressed:
-				camera_home.emit()
 		elif JOY_BUTTONS.has(b):
+			# Rechter Stickdruck ist die Volkskarte (so steht er in allen Tastenzeilen); die Gesamtansicht
+			# liegt auf Maus (Doppelklick Mitte) und Pos1, am Controller zoomt LB heraus.
 			var cmd := button_command(device_kind(d), b)
 			if event.pressed:
 				_held.get_or_add(d, {})[b] = cmd
