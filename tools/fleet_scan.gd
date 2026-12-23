@@ -18,9 +18,9 @@ func _initialize() -> void:
 	for sd in range(from, to + 1):
 		var r := scan(sd)
 		worst = maxi(worst, r.touch)
-		if r.touch > r.looks / 300:
+		if r.touch > r.looks / 300 or r.fast > 1.0 or r.low < 1.3:
 			bad += 1
-			print("Seed %d: %d Berührungen (erlaubt %d) %s" % [sd, r.touch, r.looks / 300, r.kinds])
+			print("Seed %d: %d Berührungen (erlaubt %d) %s, schnellstes %.2f, Land %.2f %s" % [sd, r.touch, r.looks / 300, r.kinds, r.fast, r.low, r.jump])
 		for k in r.kinds:
 			kinds[k] = int(kinds.get(k, 0)) + int(r.kinds[k])
 	print("FLEET_SCAN Seeds %d-%d: %d über der Grenze, höchstens %d, Arten %s" % [from, to, bad, worst, kinds])
@@ -66,6 +66,10 @@ static func scan(sd: int) -> Dictionary:
 	var touch := 0
 	var looks := 0
 	var kinds := {}
+	var fast := 0.0
+	var low := INF
+	var jump := ""
+
 	for step in 180 * 30:
 		if step == 20 * 30:
 			var v2 := site(g, coast[g.players[3].home], sd + 1)
@@ -78,13 +82,15 @@ static func scan(sd: int) -> Dictionary:
 			continue
 		for i in fleet.ships.size():
 			var a = fleet.ships[i]
+			low = minf(low, fleet.lanes.land_dist(a.pos))
+			if a.v > 1.0 and jump == "":
+				jump = "Sprung: Schiff %d bei %.1f s, %.2f je s, t %.2f von %.1f" % [a.num, fleet._clock, a.v, a.t, a.secs]
+			fast = maxf(fast, a.v)
 			for j in i:
 				var b = fleet.ships[j]
 				if (a.moving() or b.moving()) and Fleet._apart(a.pos, a.heading() * 0.25, b.pos, b.heading() * 0.25) < 0.2:
 					touch += 1
-					if OS.has_environment("FLEET_DEBUG"):
-						print("DBG touch clock=%.1f a=%d b=%d at=%s ta=%.2f/%.1f tb=%.2f/%.1f shift=%.2f,%.2f" % [fleet._clock, a.num, b.num, a.pos, a.t, a.secs, b.t, b.secs, a.shift.length(), b.shift.length()])
 					var k := ("beide fahren" if a.moving() and b.moving() else "eins liegt") + (" wartet" if a.t < 0.0 or b.t < 0.0 else "")
 					kinds[k] = int(kinds.get(k, 0)) + 1
 	fleet.free()
-	return {"touch": touch, "looks": looks, "kinds": kinds}
+	return {"touch": touch, "looks": looks, "kinds": kinds, "fast": fast, "low": low, "jump": jump}

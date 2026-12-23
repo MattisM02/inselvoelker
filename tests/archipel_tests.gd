@@ -181,7 +181,8 @@ func _coast(g: AGame) -> Dictionary:
 ## Schiffe pendeln von selbst ruhig auf ihrem Seeweg: hinüber, kurze Rast, zurück, ohne Land, Steg oder einander zu berühren.
 func _test_fleet() -> void:
 	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
-	for sd in [1, 2, 3, 4, 5, 7, 11, 42]:
+	# 12, 13, 17, 63: enge Karten, auf denen sich Schiffe früher streiften (alle 200 Seeds: tools/fleet_scan.gd).
+	for sd in [1, 2, 3, 4, 5, 7, 11, 12, 13, 17, 42, 63]:
 		var g := _game(sd)
 		var coast := _coast(g)
 		var islands: Array = coast.keys()

@@ -30,8 +30,13 @@ static func install() -> void:
 
 
 ## Exit-Code der Reihe: 0 nur, wenn alles bestanden hat und kein Skriptfehler im Log steht.
+## Meldet den Logger wieder ab (sonst bleibt er über das Aufräumen beim Beenden hinaus bestehen: Leck-Warnung).
 static func code(passed: bool) -> int:
-	if _counter != null and _counter.count > 0:
-		print("FEHLER: %d Skriptfehler im Log, zuerst: %s" % [_counter.count, _counter.first])
-		return 1
-	return 0 if passed else 1
+	var errors := 0
+	if _counter != null:
+		errors = _counter.count
+		if errors > 0:
+			print("FEHLER: %d Skriptfehler im Log, zuerst: %s" % [errors, _counter.first])
+		OS.remove_logger(_counter)
+		_counter = null
+	return 0 if passed and errors == 0 else 1

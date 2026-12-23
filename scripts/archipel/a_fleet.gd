@@ -182,7 +182,6 @@ var _tick := 0
 var _wake: MultiMesh
 var _wake_mat: ShaderMaterial
 var _wake_at := 0
-var _dbg_us := 0
 
 
 func setup(game, colors: Array) -> void:
@@ -385,7 +384,7 @@ func _route_out(s: Ship) -> bool:
 
 
 ## Bringt ein Schiff an einen Platz: neue stehen gleich da, die anderen fahren hin.
-func _settle(s: Ship, at: Vector2, dir: Vector2) -> void:
+func _settle(s: Ship, at: Vector2, dir: Vector2, pace := SHIFT_PLACE) -> void:
 	if s.pos != Vector2.INF and not reduced and not _fresh:
 		# Vorwärts los und längsseits an: nie auf der Stelle drehen. Nur wenn dafür kein Platz ist, wie früher.
 		var along := dir if not s.ways.is_empty() else Vector2.ZERO
@@ -397,7 +396,7 @@ func _settle(s: Ship, at: Vector2, dir: Vector2) -> void:
 		if ride == null:
 			ride = lanes.ride(s.pos, Vector2.ZERO, at)
 		if ride != null:
-			_start(s, ride, 0.0, SHIFT_PLACE)
+			_start(s, ride, 0.0, pace)
 			return
 	_put(s, at, dir)
 
@@ -433,6 +432,12 @@ func _put(s: Ship, at: Vector2, dir: Vector2) -> void:
 	s.was_yaw = s.yaw
 
 
+## Weiter als so weit (Feld-Einheiten) von der neu gelegten Linie fährt ein Schiff nicht mit Versatz auf ihr weiter.
+const RELANE_FAR := 0.6
+## So schnell (Feld-Einheiten/s) verschwindet ein Versatz höchstens.
+const SHIFT_EASE := 0.3
+
+
 ## Derselbe Seeweg, vielleicht neu gelegt (ein Steg oder Schiff im Weg). Fährt das Schiff auf der neuen Linie weiter,
 ## liefert es [Schiff, Linie, Stelle, Restzeit] für _retime, sonst [].
 func _relane(s: Ship, ways: Array[Track]) -> Array:
@@ -450,6 +455,11 @@ func _relane(s: Ship, ways: Array[Track]) -> Array:
 		_put(s, s.berth(), s.bow())
 		return []
 	var left := maxf(0.3, s.secs - s.t)
+	if s.pos.distance_to(track.at(at)) > RELANE_FAR:
+		# Die neue Linie führt ganz woanders entlang (z. B. um die andere Seite der Insel): kein Sprung dorthin,
+		# sondern auf freiem Weg von hier zum Ziel (wie beim Umlegen eines liegenden Schiffs).
+		_settle(s, s.berth(), s.bow(), CALM)
+		return [s, s.track, 0.0, s.secs] if s.track != null else []
 	s.shift = s.pos - track.at(at)
 	_start(s, track, at, Vector3(0, left, left))
 	return [s, track, at, left]
@@ -478,8 +488,6 @@ func _retime(s: Ship, track: Track, at: float, left: float) -> void:
 		if least == 0:
 			break
 	_start(s, track, at, Vector3(0, left * best, left * best))
-	if OS.has_environment("FLEET_DEBUG"):
-		print("DBG retime num=%d clock=%.1f left=%.1f best=%.2f least=%d others=%d" % [s.num, _clock, left, best, least, others.size()])
 
 
 # ---------------------------------------------------------------- Fahrten
@@ -522,7 +530,6 @@ func _set_off(s: Ship, out: bool) -> bool:
 
 ## Sucht die Abfahrt ab wait mit den wenigsten Begegnungen; liefert, wie viele bleiben.
 func _time(s: Ship, wait: float) -> int:
-	_dbg_us = Time.get_ticks_usec()
 	var best := wait
 	var least := 9999
 	var tries := wait
@@ -542,8 +549,6 @@ func _time(s: Ship, wait: float) -> int:
 			best = tries
 		tries += 0.4 if tries < wait + WAIT_OUT else 0.8
 	s.t = -best
-	if OS.has_environment("FLEET_DEBUG"):
-		print("DBG ms=%d time" % ((Time.get_ticks_usec() - _dbg_us) / 1000), " num=%d clock=%.1f wait=%.2f best=%.2f least=%d others=%d secs=%.1f" % [s.num, _clock, wait, best, least, others.size(), s.secs])
 	return least
 
 
@@ -638,7 +643,8 @@ func _voyage(s: Ship) -> void:
 	if (waits or s.docked) and s.t < s.secs:
 		s.docked = false
 		_call("off", s)
-	s.shift *= exp(-step * 3.0)
+	# Weich, aber nie schneller als SHIFT_EASE: sonst schießt das Schiff nach dem Neulegen kurz los.
+	s.shift = s.shift.move_toward(s.shift * exp(-step * 3.0), SHIFT_EASE * step)
 	var pose := s.pose(s.t)
 	var at := pose[0] + s.shift
 	var v := s.pos.distance_to(at) / DT
