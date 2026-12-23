@@ -205,7 +205,7 @@ func _ready() -> void:
 	# _ready läuft erneut, wenn die Leiste neu eingehängt wird.
 	if not resized.is_connected(_fit_rooms):
 		resized.connect(_fit_rooms)
-	if not get_viewport().size_changed.is_connected(_apply_inset):
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_apply_inset):
 		get_viewport().size_changed.connect(_apply_inset)
 
 	_players_row = Control.new()
