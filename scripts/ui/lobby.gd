@@ -124,6 +124,7 @@ var title_label: Label
 ## Online-Tafel des Gastgebers (online_banner.gd): Klick auf Code/Knopf, LT oder Strg+C kopiert den Code.
 var copy_banner: Control
 var _board_label: Label
+var _who_label: Label
 var _option_label: Label
 ## Ziel neben dem Tempo: „Ziel: N Punkte“ (nur Anzeige, feste Breite).
 var _goal_label: Label
@@ -1068,7 +1069,7 @@ func handle_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(&"up")
 		elif Pointer.over(c.panel, pos):
 			InputRouter.claim_pointer()
-	elif mode_choice and _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
+	elif mode_choice and _is_host(KEYBOARD) and (Pointer.over(_board_label, pos) or Pointer.over(_who_label, pos)):
 		InputRouter.claim_pointer(&"right")
 
 
@@ -1455,14 +1456,23 @@ func _build_ui() -> void:
 	left.add_theme_constant_override("separation", 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(left)
+	# Eine Helligkeit je Rolle: was eingestellt ist (Brett, Tempo, Ziel) hell, der Hinweis, wer es stellt, matt.
+	var board_row := HBoxContainer.new()
+	board_row.add_theme_constant_override("separation", UITheme.GAP_XL)
+	left.add_child(board_row)
 	_board_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT)
 	# Feste Höhe: Mit Pfeilzeichen (bereit) wäre die Zeile höher, die Zielpfeile darunter wanderten.
 	_board_label.custom_minimum_size.y = 38
-	left.add_child(_board_label)
+	board_row.add_child(_board_label)
+	_who_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT_DIM)
+	_who_label.custom_minimum_size.y = 38
+	_who_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_who_label.clip_text = true
+	board_row.add_child(_who_label)
 	var opt_row := HBoxContainer.new()
 	opt_row.add_theme_constant_override("separation", 0)
 	left.add_child(opt_row)
-	_option_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT_DIM)
+	_option_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT)
 	_option_label.clip_text = true
 	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
 		func(e): return tr("Spielgeschwindigkeit: %s") % Settings.speed_name(e[0]))) + 28.0
@@ -1720,6 +1730,7 @@ func _refresh() -> void:
 	for i in MAX_SEATS:
 		_refresh_card(i)
 	_board_label.text = _board_text()
+	_who_label.text = _who_text()
 	_option_label.text = "Spielgeschwindigkeit: %s" % Settings.speed_name(speed)
 	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
 	_goal_label.modulate.a = 0.0 if archipel else 1.0
@@ -1811,17 +1822,20 @@ func _footer_kind() -> String:
 ## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen" (das Ziel steht darunter beim Tempo).
 func _board_text() -> String:
 	if archipel:
-		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
-			return "%s  ·  %s" % [tr(ARCHIPEL_NOTE), tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U]]
 		return ARCHIPEL_NOTE
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
-	var who := "Spieler 1 wählt das Tempo, sobald bereit"
-	if _host_seat() >= 0 and _seats[_host_seat()].locked:
-		who = tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if mode_choice else tr("Spieler 1: %s Tempo") % UITheme.ARROW_U
-	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
+	return "Brett: %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail]
+
+
+## Wer Modus und Tempo stellt (matter Hinweis neben den Einstellungen).
+func _who_text() -> String:
+	var locked: bool = _host_seat() >= 0 and _seats[_host_seat()].locked
+	if locked:
+		return tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if mode_choice else tr("Spieler 1: %s Tempo") % UITheme.ARROW_U
+	return "" if archipel else "Spieler 1 wählt das Tempo, sobald bereit"
 
 
 func _refresh_card(i: int) -> void:

@@ -296,7 +296,7 @@ func _draw_number(c: Vector2, n: int, px: float, big: bool) -> void:
 func _draw_tag(c: Vector2, txt: String, px: float, faded := false) -> void:
 	txt = tr(txt)
 	var f := UITheme.font_bold()
-	var fs := maxi(9, int(px))
+	var fs := maxi(UITheme.MIN_FONT, int(px))  # Sofa-Regel: auch auf kleinen Karten nie unter 16
 	var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var r := Rect2(c - Vector2(ts.x * 0.5 + fs * 0.35, fs * 0.55), Vector2(ts.x + fs * 0.7, fs * 1.1))
 	var b := _box(UITheme.PARCHMENT if not faded else UITheme.PARCHMENT_DIM, UITheme.BRASS if not faded else UITheme.BRASS_DARK,

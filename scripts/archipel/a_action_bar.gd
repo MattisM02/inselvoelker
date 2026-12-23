@@ -181,7 +181,7 @@ func press() -> void:
 
 func _process(delta: float) -> void:
 	_deny = maxf(0.0, _deny - delta * 2.5)
-	_press = maxf(0.0, _press - delta * 5.0)
+	_press = maxf(0.0, _press - delta / UITheme.T_FAST)
 	for id in _flash.keys():
 		_flash[id] -= delta / FLASH_TIME
 		if _flash[id] <= 0.0:
