@@ -1,6 +1,6 @@
 extends Control
 ## Spielkarte als Bild statt Text: Rückseite (Kartenzahl eines Spielers), Rohstoffkarte (Symbol + Zahl) oder
-## Entwicklungskarte (Bild + Anzahl). Bilder: Low-Poly-Karten aus assets/cards/ (tools/make_cards.py); Zahlen,
+## Entwicklungskarte (Bild + Anzahl). Bilder der Entwicklungskarten und der Rückseite aus assets/cards/; Zahlen,
 ## Auswahl und „neu“ zeichnet der Code darüber. Fehlt ein Bild, zeichnet der Code die Karte wie früher selbst.
 ## face = "back" | "res" | "dev".
 
@@ -29,7 +29,8 @@ const CARD_DIR := "res://assets/cards/"
 static var _tex := {}
 
 
-## Kartenbild (res_wood, dev_guard, back …) oder null.
+## Kartenbild (dev_guard, back …) oder null. Rohstoffe haben kein Kartenbild mehr: Ihr Bild ist überall die
+## gestochene Münze aus Res.icon (draw_res_card, res_coin.gd, fx.gd).
 static func texture(key: String) -> Texture2D:
 	if not _tex.has(key):
 		_tex[key] = LateLoad.fetch(CARD_DIR + key + ".webp") as Texture2D  # vorgeladen (warm_up) oder jetzt
@@ -44,15 +45,6 @@ static func warm_up() -> void:
 		if f.ends_with(".webp") and not _tex.has(f.get_basename()):
 			paths.append(CARD_DIR + f)
 	LateLoad.want(paths)
-
-
-static func res_texture(r: int) -> Texture2D:
-	return texture("res_" + Res.KEYS[r])
-
-
-## Münzbild: Symbol im Ring der Rohstoffkarte (coin_wood …).
-static func coin_texture(r: int) -> Texture2D:
-	return texture("coin_" + Res.KEYS[r])
 
 
 ## Rohstoffkarte des Kartentischs in rect: Pergamentkarte mit eingezogenen Ecken und der gestochenen Münze.
