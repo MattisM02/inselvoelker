@@ -94,7 +94,9 @@ try {
     New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
     if (Test-Path $Out) { Remove-Item $Out -Force }
     Write-Host "Exportiere nach $Out ..."
-    $r = Invoke-Godot @("--headless", "--path", ".", "--export-release", "Windows Desktop", $Out)
+    # Nicht headless: Nur mit Grafikgerät übersetzt der Shader Baker (export_presets.cfg) die Shader vorab, das spart
+    # beim allerersten Start ~0,6 s. Das Editorfenster geht dafür kurz auf dem Zweitbildschirm auf (--screen 1).
+    $r = Invoke-Godot @("--path", ".", "--screen", "1", "--audio-driver", "Dummy", "--export-release", "Windows Desktop", $Out)
     if ($r.Code -ne 0 -or -not (Test-Path $Out)) {
         $r.Lines | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
         throw "Export fehlgeschlagen (Exit-Code $($r.Code))."
