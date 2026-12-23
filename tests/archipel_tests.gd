@@ -806,6 +806,30 @@ func _test_sea() -> void:
 	g2.storm_hex = g2.board.market_hex
 	g2._produce(number)
 	_ok(g2.players[guest].stock[isl2.strength] >= 1, "Handelsposten liefert dem Gast")
+	# docs/reihenfolge.md: Handelsliga-Posten doppelt (nur ihre eigenen), Gastgeber je 1; Posten auf dem
+	# Sturmfeld bringen niemandem etwas, auch dem Waldläufer nicht.
+	var strength_hex := -1
+	for hi in isl2.hexes:
+		if g2.board.hex_res(hi) == isl2.strength:
+			strength_hex = hi
+	var wl := 2
+	for storm_on in [false, true]:
+		var g3 := _game()
+		g3.players[guest].posts[g3.players[host].home] = true
+		g3.players[wl].posts[g3.players[host].home] = true
+		g3.storm_hex = strength_hex if storm_on else g3.board.market_hex
+		var posts: Array = []
+		g3.event.connect(func(k, d): if k == "yield": posts.append_array(d.gains.filter(func(x): return x.get("post", false))))
+		g3._produce(number)
+		var by := {}
+		for x in posts:
+			by[int(x.player)] = int(by.get(int(x.player), 0)) + int(x.n)
+		if storm_on:
+			_ok(posts.is_empty(), "Handelsposten auf dem Sturmfeld bringen niemandem etwas (auch Waldläufer nicht)")
+		else:
+			_ok(int(by.get(guest, 0)) == 2, "Handelsliga-Posten bringt doppelt")
+			_ok(int(by.get(wl, 0)) == 1, "Waldläufer-Posten bringt einfach")
+			_ok(int(by.get(host, 0)) == 2, "Gastgeber bekommt je Posten 1")
 
 
 func _test_storm() -> void:
