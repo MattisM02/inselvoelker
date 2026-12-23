@@ -270,6 +270,12 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 		finished.emit.call_deferred()
 		return str(r.get("err", "Plätze passen nicht."))
 	game = r.game
+	# Gespeichert mit offenem Angebot (Pausemenü, Hauptmenü): Wer hätte geantwortet, sitzt jetzt vielleicht woanders;
+	# das Angebot ist zurückgezogen, die Karten lagen nie in der Mitte und bleiben, wo sie sind.
+	var offer_dropped: bool = game.phase == P.TRADE_PENDING
+	if offer_dropped:
+		game.pending_trade = {}
+		game.phase = P.MAIN
 	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
@@ -287,6 +293,8 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 	# Testhilfen vor dem Speichern: zählt auch nach dem Laden nicht für Erfolge und Statistik.
 	achievements.tainted = bool(extra.get("tainted", false))
 	_begin()
+	if offer_dropped and hud != null:
+		hud.toast("Das offene Angebot wurde beim Laden zurückgezogen.", 4.0)
 	return ""
 
 

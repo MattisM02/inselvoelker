@@ -5732,6 +5732,25 @@ func test_save_recovery() -> void:
 	eq(turn_of.call(SaveSlots.read(1)), 12, "neuer Stand lesbar")
 	_write_text(p, "")
 	eq(turn_of.call(SaveSlots.read(1)), 10, "Sicherung blieb heil")
+	# Leere (beschädigte) Datei wird beim nächsten Speichern beiseitegelegt, nicht gelöscht; die Sicherung bleibt.
+	_write_text(p, "{ Müll")
+	eq(SaveSlots.write(1, data.call(13)), "", "über beschädigter Datei speicherbar")
+	eq(FileAccess.get_file_as_string(p + ".broken"), "{ Müll", "beschädigte Datei als .broken aufgehoben")
+	eq(turn_of.call(SaveSlots.read(1)), 13, "neuer Stand nach beschädigter Datei")
+	DirAccess.remove_absolute(p)
+	eq(turn_of.call(SaveSlots.read(1)), 10, "Sicherung überlebt die beschädigte Datei")
+	# Aus einer neueren Spielversion: nicht ladbar, beim Speichern ebenfalls beiseitegelegt statt zur Sicherung.
+	var newer: Dictionary = JSON.parse_string(good)
+	newer.version = SaveGame.VERSION + 1
+	_write_text(p, JSON.stringify(newer))
+	eq(SaveSlots.read(1).status, "newer", "neuere Version erkannt")
+	eq(SaveSlots.write(1, data.call(14)), "", "über neuerer Version speicherbar")
+	eq(SaveSlots.read(1).status, "ok", "neuer Stand ok")
+	check(FileAccess.file_exists(p + ".broken") and FileAccess.get_file_as_string(p + ".broken").contains("\"version\""), "neuere Datei aufgehoben")
+	DirAccess.remove_absolute(p)
+	eq(turn_of.call(SaveSlots.read(1)), 10, "neuere Datei verdrängt die Sicherung nicht")
+	SaveSlots.write(1, data.call(11))
+	_write_text(p, "")
 	# Absturz zwischen den Umbenennungen: .json fehlt, .tmp (neu) und .bak (alt) sind da.
 	DirAccess.remove_absolute(p)
 	_write_text(p + ".tmp", good)

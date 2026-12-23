@@ -25,10 +25,15 @@ func _ready() -> void:
 	load("res://scripts/core/player_names.gd").path = ""
 	# Diese Prüfung zählt die Einträge des Hauptmenüs ohne „Online spielen“ (das prüft online_test).
 	load("res://scripts/ui/main_menu.gd").online_enabled = false
-	await test_save_continue_to_win()
-	await test_overwrite_and_broken()
-	await test_duo_after_load()
-	await test_resigned_after_load()
+	# Einzelne Prüfungen: godot … res://tests/save_test.tscn -- --only=reload (Teil des Namens).
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=")
+	for t in [test_save_continue_to_win, test_overwrite_and_broken, test_duo_after_load, test_resigned_after_load,
+			test_reload_same_luck, test_reload_mid_states]:
+		if only == "" or str(t.get_method()).contains(only):
+			await t.call()
 	_clear()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	print("SAVE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -295,3 +300,191 @@ func test_duo_after_load() -> void:
 	check(gs.is_bot(2), "Computer bleibt Computer")
 	_main.queue_free()
 	await frames(2)
+
+
+## Speichern, Hauptmenü, „Spiel laden“ (Platz 1), Zuordnung bestätigen. Liefert den neuen Spielbildschirm oder null.
+func _reload():
+	_main._show_menu()
+	await frames(3)
+	_main.show_assign(1)
+	await frames(2)
+	for k in 4:
+		if _main.screen() == "game":
+			break
+		press(&"accept")
+		await frames(2)
+	if not await wait_screen("game"):
+		return null
+	var gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	return gs
+
+
+## Wartet, bis der Mensch h würfeln darf (Tafel „Seit deinem Zug“ wird bestätigt); geprüft nach jedem Bild, bevor
+## _play den Wurf auslösen würde.
+func _to_own_roll(gs, h: int, me) -> bool:
+	for k in FRAME_CAP:
+		if gs.game.phase == Game.Phase.GAME_OVER:
+			break
+		if gs.game.phase == Game.Phase.ROLL and gs.game.active == h and gs.mode == "rolling":
+			return true
+		await _step(gs, me)
+	print("  (eigener Wurf nicht erreicht: Modus %s, Phase %d, am Zug %d, Mensch %d, Zug %d)" % [gs.mode, gs.game.phase, gs.game.active, h, gs.game.turn_number])
+	return false
+
+
+## Ein Schritt wie in _play, ohne den Wurf auszulösen.
+func _step(gs, me) -> void:
+	await get_tree().process_frame
+	var g = gs.game
+	match gs.mode:
+		"intro":
+			InputRouter.pressed.emit(gs.intro_device(), &"accept")
+			InputRouter.released.emit(gs.intro_device(), &"accept")
+		"cover", "summary":
+			press(&"accept")
+		"board":
+			if gs._board_sel >= 0:
+				press(&"accept")
+			else:
+				me.step(g)
+				gs._advance()
+		"offer":
+			press(&"back")
+		"widget":
+			me.step(g)
+			gs._advance()
+
+
+## Wirft und wartet auf die Landung (Phase verlässt ROLL).
+func _throw_and_land(gs) -> bool:
+	gs._throw()
+	for i in 1200:
+		if gs.game.phase != Game.Phase.ROLL:
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _cards(g) -> int:
+	var n: int = 0
+	for r in g.bank:
+		n += int(r)
+	for p in g.players:
+		n += p.card_count()
+	return n
+
+
+## Neuladen bringt keinen neuen Wurf: speichern → würfeln → laden → würfeln = gleich; auch mitten im Flug gespeichert.
+func test_reload_same_luck() -> void:
+	_clear()
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+	if not check(await wait_screen("game"), "Würfel: Partie gestartet"):
+		return
+	Engine.time_scale = 4.0
+	var gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	var h: int = gs.single_human()
+	var me := Bot.new(5)
+	await _play(gs, func(): return gs.game.turn_number >= 3, me)
+	if not check(await _to_own_roll(gs, h, me), "Würfel: eigener Wurf erreicht"):
+		Engine.time_scale = 1.0
+		return
+	eq(gs.save_now(), "", "Würfel: vor dem Wurf gespeichert")
+	var saved := SaveGame.state_hash(gs.game)
+	check(await _throw_and_land(gs), "Würfel: erster Wurf gelandet")
+	var first: Array = gs.game.last_roll.duplicate()
+	var after := SaveGame.state_hash(gs.game)
+	gs = await _reload()
+	if not check(gs != null, "Würfel: geladen"):
+		Engine.time_scale = 1.0
+		return
+	eq(SaveGame.state_hash(gs.game), saved, "Würfel: Stand vor dem Wurf geladen")
+	check(await _to_own_roll(gs, h, Bot.new(5)), "Würfel: nach dem Laden wieder am Wurf")
+	check(await _throw_and_land(gs), "Würfel: zweiter Wurf gelandet")
+	eq(gs.game.last_roll, first, "Würfel: nach dem Laden dieselben Augen")
+	eq(SaveGame.state_hash(gs.game), after, "Würfel: nach dem Laden derselbe Ertrag")
+	# Mitten im Flug gespeichert (Pausemenü, Hauptmenü): Die Augen stehen schon fest und bleiben.
+	gs = await _reload()
+	check(await _to_own_roll(gs, h, Bot.new(5)), "Würfel: dritter Anlauf am Wurf")
+	gs._throw()
+	await frames(1)
+	eq(gs.mode, "throwing", "Würfel: Würfel fliegen")
+	eq(gs.save_now(), "", "Würfel: im Flug gespeichert")
+	gs = await _reload()
+	check(await _to_own_roll(gs, h, Bot.new(5)), "Würfel: nach Laden im Flug am Wurf")
+	check(await _throw_and_land(gs), "Würfel: Wurf nach Laden im Flug gelandet")
+	eq(gs.game.last_roll, first, "Würfel: im Flug gespeichert → dieselben Augen")
+	Engine.time_scale = 1.0
+
+
+## Gespeichert mitten in Angebot, Abwerfen, Sturm und Klau: Laden geht, das Angebot ist zurückgezogen (Karten bleiben),
+## der Rest läuft weiter; zweimal geladen ergibt denselben Klau.
+func test_reload_mid_states() -> void:
+	_clear()
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "bots", "opponents": 2, "speed": "fast"})
+	if not check(await wait_screen("game"), "Zwischenstand: Partie gestartet"):
+		return
+	Engine.time_scale = 4.0
+	var gs = _main.get("_game")
+	gs.bot_delay = 0.0
+	var h: int = gs.single_human()
+	var me := Bot.new(5)
+	await _play(gs, func(): return gs.game.turn_number >= 3, me)
+	check(await _to_own_roll(gs, h, me), "Zwischenstand: eigener Zug")
+	await _throw_and_land(gs)
+	await _play(gs, func(): return gs.game.phase == Game.Phase.MAIN and gs.game.active == h, me)
+	var g = gs.game
+	# Offenes Angebot an einen Computer.
+	var to: int = (h + 1) % g.players.size()
+	var total := _cards(g)
+	for r in 5:
+		g.bank[r] += g.players[h].res[r] + g.players[to].res[r]
+		g.players[h].res[r] = 0
+		g.players[to].res[r] = 0
+	g.players[h].res[0] = 1
+	g.players[to].res[1] = 1
+	g.bank[0] -= 1
+	g.bank[1] -= 1
+	check(g.propose_trade(to, [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]).ok, "Angebot offen")
+	var res_h: Array = g.players[h].res.duplicate()
+	var res_to: Array = g.players[to].res.duplicate()
+	eq(gs.save_now(), "", "mit offenem Angebot gespeichert")
+	gs = await _reload()
+	if not check(gs != null, "Angebot: geladen"):
+		Engine.time_scale = 1.0
+		return
+	g = gs.game
+	eq(g.phase, Game.Phase.MAIN, "Angebot: nach dem Laden zurückgezogen")
+	eq(g.pending_trade, {}, "Angebot: nichts mehr offen")
+	eq([g.players[h].res, g.players[to].res], [res_h, res_to], "Angebot: Karten unverändert")
+	eq(_cards(g), total, "Angebot: keine Karte verloren")
+	# Die 7 mit Abwerfen (der Mensch hat 10 Karten), gespeichert vor dem Abwerfen.
+	g.players[h].res = [2, 2, 2, 2, 2]
+	for r in 5:
+		g.bank[r] -= 2
+	total = _cards(g)
+	g.phase = Game.Phase.ROLL
+	g.pending_dice = [3, 4]
+	g.roll()
+	eq(g.phase, Game.Phase.DISCARD, "Abwerfen offen")
+	eq(gs.save_now(), "", "vor dem Abwerfen gespeichert")
+	var ends: Array = []
+	for run in 2:
+		gs = await _reload()
+		if not check(gs != null, "Abwerfen: geladen (%d)" % run):
+			break
+		g = gs.game
+		eq(g.phase, Game.Phase.DISCARD, "Abwerfen: Phase bleibt (%d)" % run)
+		var bot_me := Bot.new(9)
+		await _play(gs, func(): return gs.game.phase == Game.Phase.MAIN, bot_me)
+		eq(g.phase, Game.Phase.MAIN, "Abwerfen, Sturm, Klau erledigt (%d)" % run)
+		check(g.players[h].card_count() <= 6, "abgeworfen (%d)" % run)
+		eq(_cards(g), total, "Abwerfen: Karten erhalten (%d)" % run)
+		ends.append(SaveGame.state_hash(g))
+	eq(ends.size(), 2, "zweimal geladen")
+	if ends.size() == 2:
+		eq(ends[0], ends[1], "zweimal geladen: derselbe Sturm und Klau")
+	Engine.time_scale = 1.0

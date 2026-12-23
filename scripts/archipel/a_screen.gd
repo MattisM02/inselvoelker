@@ -218,7 +218,12 @@ func start_loaded(doc: Dictionary, device: int, online := false) -> void:
 		finished.emit.call_deferred()
 		return
 	_bot_seed = int(doc.get("bot_seed", 1))
-	bot = ABot.new(_bot_seed + game.turn)
+	# Zufall des Computers wie beim Speichern (ältere Stände ohne ihn: wie bisher je Zug neu).
+	if str(doc.get("bot_state", "")).is_valid_int():
+		bot = ABot.new(_bot_seed)
+		bot.rng.state = int(str(doc.bot_state))
+	else:
+		bot = ABot.new(_bot_seed + game.turn)
 	_begin()
 	# Zahlen der Siegtafel (aus JSON kommen sie als Kommazahlen); ältere Stände haben keine.
 	var st = doc.get("stats")
@@ -240,7 +245,7 @@ func save_now() -> String:
 		for key in ["net", "gid", "away"]:
 			c.erase(key)
 		plain.append(c)
-	return ASave.write(game.to_dict(), plain, options, _bot_seed, _stats, online_save)
+	return ASave.write(game.to_dict(), plain, options, _bot_seed, _stats, online_save, str(bot.rng.state) if bot != null else "")
 
 
 ## Speichert diese Partie an diesem Gerät? Am Tisch immer, online nur beim Host.
@@ -631,7 +636,7 @@ func _throw(force := 0.0) -> void:
 	_hand.stop_shake()
 	hud.base.hide_dice_call()
 	hud.set_info("")
-	_throwing = game.dice.duplicate() if net_client != null else [game.rng.randi_range(1, 6), game.rng.randi_range(1, 6)]
+	_throwing = game.dice.duplicate() if net_client != null else game.draw_dice()
 	if instant():
 		_land()
 		return
