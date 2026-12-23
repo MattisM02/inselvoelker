@@ -23,7 +23,7 @@ const SOFT_BLUR := 1.7
 const SOFT_SHADE := 0.35
 const SHARP_SIDE_SHADE := 0.6
 ## Wechsel zwischen scharf und weich (Sekunden).
-const FOCUS_TIME := 0.45
+const FOCUS_TIME := UITheme.T_SLOW
 ## So weit rechts der Bildmitte steht die Insel neben dem Menü (Anteil der halben Bildbreite).
 const SHARP_SHIFT := 0.4
 ## Scharf etwas weiter weg, damit die ganze Insel neben das Menü passt.
@@ -42,7 +42,7 @@ const ROADS := {20: 0, 5: 1, 67: 2, 23: 3, 10: 3, 40: 2, 35: 1, 50: 0, 39: 2, 1:
 	9: 3, 8: 3, 33: 0, 44: 2, 49: 0}
 ## Rahmenstärke bei 720p (Pixel), wächst mit der Auflösung.
 const FRAME := 16.0
-const BRASS := Color("#b08d4a")
+const BRASS := UITheme.BRASS
 
 var _viewport: SubViewport
 var _view: Node3D

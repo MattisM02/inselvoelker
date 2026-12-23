@@ -221,7 +221,7 @@ func show_pin(sum: int, d1 := -1, d2 := -1) -> void:
 		die.custom_minimum_size = Vector2(PIN_DIE, PIN_DIE)
 		die.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(die)
-	_pin_label = _title_label("%d" % sum, 22, STORM_RED.lightened(0.45) if sum == 7 else UiTheme.PARCHMENT)
+	_pin_label = _title_label("%d" % sum, UiTheme.FS_SUBHEAD, STORM_RED.lightened(0.45) if sum == 7 else UiTheme.PARCHMENT)
 	_pin_label.add_theme_color_override("font_outline_color", UiTheme.INK)
 	_pin_label.add_theme_constant_override("outline_size", 6)
 	_pin_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -257,7 +257,7 @@ func clear_pin() -> void:
 ## Kurzer Hinweis direkt am Feld (z. B. „kein Ertrag – Sturm“).
 func hex_note(hi: int, text: String) -> void:
 	var panel := _panel(Color("#3a3f4c"), 3)
-	panel.add_child(_title_label(text, 20, UiTheme.PARCHMENT))
+	panel.add_child(_title_label(text, UiTheme.FS_SUBHEAD, UiTheme.PARCHMENT))
 	_root().add_child(panel)
 	_notes.append({"panel": panel, "hex": hi})
 	_count("note")
@@ -331,7 +331,7 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 			tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			line.add_child(tl)
 		elif row.items.is_empty():
-			var dash := _title_label("nichts", 22, UiTheme.PARCHMENT_DIM)
+			var dash := _title_label("nichts", UiTheme.FS_SUBHEAD, UiTheme.PARCHMENT_DIM)
 			dash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			line.add_child(dash)
 		else:
@@ -353,7 +353,7 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nl.custom_minimum_size = Vector2(420, 0)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nl.add_theme_font_size_override("font_size", 18)
+		nl.add_theme_font_size_override("font_size", UiTheme.FS_BODY)
 		nl.add_theme_color_override("font_color", UiTheme.PARCHMENT_DIM)
 		col.add_child(nl)
 	# Bestätigung: Tastenbild des aktiven Spielers (Kit KeyHints, sonst ButtonGlyph), auch wenn die Tafel
@@ -364,7 +364,7 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 	col.add_child(foot)
 	_table_hint = Label.new()
 	_table_hint.add_theme_font_override("font", UiTheme.font_bold())
-	_table_hint.add_theme_font_size_override("font_size", 20)
+	_table_hint.add_theme_font_size_override("font_size", UiTheme.FS_BODY)
 	_table_hint.add_theme_color_override("font_color", UiTheme.PARCHMENT)
 	if confirm_kind != "":
 		var kit_path := "res://scripts/ui/key_hints.gd"
@@ -374,7 +374,7 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 			_table_hint.free()
 			_table_hint = null
 		else:
-			foot.add_child(ButtonGlyph.make(confirm_kind, &"accept", 28.0))
+			foot.add_child(ButtonGlyph.make(confirm_kind, &"accept", UiTheme.KEY_GLYPH))
 			_table_hint.text = "weiter"
 			foot.add_child(_table_hint)
 	else:

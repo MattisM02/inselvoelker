@@ -37,7 +37,7 @@ func _init() -> void:
 	add_child(box)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD + 2)
+	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD)
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -48,7 +48,7 @@ func _init() -> void:
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
+	_hint.add_theme_font_size_override("font_size", UITheme.FS_BODY)
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(UITheme.fixed_slot(_hint, 0))
 	_keys = HBoxContainer.new()
@@ -104,7 +104,7 @@ func _render() -> void:
 			h.add_child(SymbolIcon.make(str(it.icon), 30, not enabled))
 		var l := Label.new()
 		l.text = str(it.get("text", ""))
-		l.add_theme_font_size_override("font_size", UITheme.fs(22))
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if centered:
@@ -112,7 +112,7 @@ func _render() -> void:
 		if i == _index:
 			l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if enabled else UITheme.PARCHMENT_DIM)
 		elif not enabled:
-			l.add_theme_color_override("font_color", Color(0.6, 0.58, 0.55))
+			l.add_theme_color_override("font_color", UITheme.TEXT_OFF)
 		h.add_child(l)
 		if int(it.get("vp", -1)) >= 0:
 			var vp := HBoxContainer.new()
@@ -133,9 +133,9 @@ func _render() -> void:
 	var keys := str(cur.get("keys", "")) if not cur.is_empty() else ""
 	var any_keys := _items.any(func(it): return str(it.get("keys", "")) != "")
 	if keys != "":
-		KeyHints.fill(_keys, kind, keys, 24.0, UITheme.FS_SMALL + 1)
+		KeyHints.fill(_keys, kind, keys)
 	else:
-		KeyHints.fill(_keys, kind, "", 24.0, UITheme.FS_SMALL + 1)
+		KeyHints.fill(_keys, kind, "")
 	_keys.get_parent().visible = any_keys
 
 

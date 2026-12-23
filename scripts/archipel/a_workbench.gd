@@ -34,8 +34,8 @@ const CRAFT_SECONDS := 0.5
 const HOLD_SECONDS := 0.3
 ## Ab hier (Anteil der Zeit) springt die Ware heraus.
 const POP_AT := 0.45
-const PAPER := Color("#e8d3a4")
-const MISSING := Color("#b8402f")
+const PAPER := UITheme.PAPER
+const MISSING := UITheme.RED
 
 var game: AGame
 var player := 0
@@ -80,8 +80,8 @@ func open(g: AGame, p: int, kind := "keyboard") -> void:
 		old.queue_free()
 	_glyphs.clear()
 	for b in BUTTONS:
-		_glyphs.append(ButtonGlyph.make(kind, b[0], 26.0))
-	_key = ButtonGlyph.make(kind, &"accept", 26.0)
+		_glyphs.append(ButtonGlyph.make(kind, b[0], UITheme.KEY_GLYPH))
+	_key = ButtonGlyph.make(kind, &"accept", UITheme.KEY_GLYPH)
 	_glyphs.append(_key)
 	for glyph in _glyphs:
 		add_child(glyph)
@@ -319,11 +319,11 @@ func _draw() -> void:
 	if game == null or not visible:
 		return
 	_o = _origin()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.02, 0.72))
+	draw_rect(Rect2(Vector2.ZERO, size), UITheme.SCRIM)
 	var panel := Rect2(_o + PANEL.position, PANEL.size)
 	draw_style_box(UITheme.wood_panel(UITheme.GOLD), panel)
 	UITheme.draw_corner_studs(self, panel)
-	var title_size := UITheme.fs(30)
+	var title_size := UITheme.fs(UITheme.FS_HEADING)
 	while title_size > 18 and UITheme.font_title().get_string_size(tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > 260.0:
 		title_size -= 1
 	draw_string(UITheme.font_title(), _o + Vector2(CARD_POS.x, 107), tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, 270, title_size, UITheme.GOLD)
@@ -412,7 +412,7 @@ func _draw_card(r: int) -> void:
 	var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
 	if sel and _deny > 0.0:
 		border = border.lerp(MISSING.lightened(0.15), _deny)
-	var frame := UITheme.panel_style(Color.TRANSPARENT, border, 4 if sel else 2, 9)
+	var frame := UITheme.panel_style(Color.TRANSPARENT, border, UITheme.BORDER_SET if sel else UITheme.BORDER, UITheme.R_S)
 	frame.draw_center = false
 	frame.shadow_size = 0
 	draw_style_box(frame, Rect2(_o + rect.position, rect.size))

@@ -862,7 +862,7 @@ func _test_resign() -> void:
 	var p: int = s.game.current
 	ok(not s.is_bot(p), "Aufgeben: ein Mensch ist dran")
 	s.open_pause(InputRouter.KEYBOARD)
-	eq_items(s, ["Aufgeben"], "Pausemenü zeigt „Aufgeben“")
+	eq_items(s, ["Spieler verlässt"], "Pausemenü zeigt „Spieler verlässt“")
 	ok(s.pause_menu.resign_seats.size() == 2, "zwei Menschen am Gerät: beide wählbar")
 	s.pause_menu._on_main_choice("resign")
 	ok(s.pause_menu.page == "resign", "erst wählen, wer aufgibt")
@@ -1364,6 +1364,7 @@ func _run() -> void:
 		ok(s2.game.players[me].stock == s.game.players[me].stock, "Lager gleich")
 		ok(s2.mode == "main", "Geladene Partie ist im Hauptzug (Modus %s)" % s2.mode)
 		ok(s2._stats == s._stats, "Zahlen der Siegtafel überstehen Speichern und Laden (%s / %s)" % [s2._stats, s._stats])
+		ok(s2.bot.rng.state == s.bot.rng.state and s2.bot.rng.seed == s.bot.rng.seed, "Zufall des Computers übersteht Speichern und Laden")
 		# Nach dem Laden entdecktes Land ergänzt das Brett genauso.
 		var more: Array = range(s2.game.board.hexes.size()).filter(func(hi): return s2.game.board.hexes[hi].land and not s2.game.visible.has(hi))
 		if not more.is_empty():
