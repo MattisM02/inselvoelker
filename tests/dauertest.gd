@@ -310,6 +310,8 @@ func _play_classic(gs, tag: String) -> bool:
 				return false
 			g = gs.game
 			me = Bot.new(_rng.randi())
+			# Das Verlassen der Partie stellt die Zeit auf 1 zurück (game_screen._exit_tree).
+			Engine.time_scale = _time
 			continue
 		var s := "%d|%d|%d|%s|%s|%s" % [g.turn_number, g.phase, g.active, gs.mode, str(g.players.map(func(p): return p.res)), str(g.buildings.size())]
 		if s != sig:
@@ -472,7 +474,7 @@ func _persist(now: Dictionary, state: String, where: String) -> void:
 	_hud_prev = now
 
 
-## Archipel: Tafeln zeigen Monument-Stufen, Schiffe und Seewege des Zustands, eingerückt ist, wer am Zug ist.
+## Archipel: Tafeln zeigen Monument-Stufen und Seewege (und Schiffe, falls angezeigt) des Zustands, eingerückt ist, wer am Zug ist.
 func _check_hud_archipel(s, tag: String) -> void:
 	if s.hud == null or s.mode == "over":
 		return
@@ -492,11 +494,13 @@ func _check_hud_archipel(s, tag: String) -> void:
 				now["stufe%d" % i] = "Tafel %d zeigt Monument %s, Zustand %s" % [i, label.text, want]
 			var labels: Array = plaque.get_parent().find_children("*", "Label", true, false) if plaque != null else []
 			var nums: Array = labels.map(func(l): return l.text)
-			if nums.size() < 3:
-				now["aufbau%d" % i] = "Tafel %d ohne Stufe/Schiffe/Seewege (%s)" % [i, str(nums)]
-			elif (nums[1] != str(a.ship_count(i)) or nums[2] != str(a.players[i].routes.size())):
-				now["flotte%d" % i] = "Tafel %d zeigt Schiffe/Seewege %s/%s, Zustand %d/%d" % [i, nums[1], nums[2], a.ship_count(i),
-					a.players[i].routes.size()]
+			# Stufe, dann Seewege (seit #303 ohne eigenes Schiffsschild; steht eins da, liegt es dazwischen).
+			if nums.size() < 2:
+				now["aufbau%d" % i] = "Tafel %d ohne Stufe/Seewege (%s)" % [i, str(nums)]
+			elif nums[-1] != str(a.players[i].routes.size()):
+				now["wege%d" % i] = "Tafel %d zeigt %s Seewege, Zustand %d" % [i, nums[-1], a.players[i].routes.size()]
+			elif nums.size() >= 3 and nums[1] != str(a.ship_count(i)):
+				now["flotte%d" % i] = "Tafel %d zeigt %s Schiffe, Zustand %d" % [i, nums[1], a.ship_count(i)]
 			if (tile.position.x > 0.0) != (i == base._active_of(a)):
 				now["zug%d" % i] = "Tafel %d eingerückt=%s, am Zug ist %d" % [i, str(tile.position.x > 0.0), a.current]
 	var state := "%d|%d|%d|%d" % [a.turn, a.phase, a.current, str(a.players).hash()]
