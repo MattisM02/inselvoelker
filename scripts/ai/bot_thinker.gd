@@ -25,7 +25,6 @@ var _game
 var _stale := false
 ## Schon auf den Thread gewartet (hold), Ergebnis aber noch offen.
 var _held := false
-var _on_event := func(_k, _d): _stale = true
 
 
 ## Startet das Nachdenken. Solange es läuft, darf niemand sonst den Bot benutzen.
@@ -181,3 +180,9 @@ static func recorder_script() -> GDScript:
 	_script.source_code = src
 	_script.reload()
 	return _script
+
+
+## Methode statt Lambda in einer Variablen: Ein Lambda, das self benutzt, hält dieses RefCounted fest (Ring
+## Denker → Lambda → Denker), dann blieb jeder Denker samt Spielkopie nach der Partie im Speicher.
+func _on_event(_k, _d) -> void:
+	_stale = true
