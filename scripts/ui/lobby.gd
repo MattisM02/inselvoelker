@@ -1641,6 +1641,9 @@ func _build_card(i: int) -> Dictionary:
 	while name_fs > UITheme.fs(UITheme.FS_BODY) and names.any(func(t): return title_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs).x > 180.0):
 		name_fs -= 1
 	UITheme.fit_text(c.name, name_fs, UITheme.FS_BODY)
+	# Zeile so hoch wie früher (Alegreya fett in Überschriftgröße): „i“, Spielstil und Leiste bleiben an ihrem Platz.
+	c.name.custom_minimum_size.y = UITheme.font_bold().get_height(UITheme.fs(UITheme.FS_HEADING))
+	c.name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_line.add_child(c.name)
 	# i-Symbol: Völker-Infos (Klick oder Y); steht immer da, damit der Name nicht springt.
 	c.info_btn = _label("i", UITheme.FS_BODY, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER)
