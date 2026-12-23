@@ -92,14 +92,15 @@ static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void
 	await RenderingServer.frame_post_draw
 	# Ohne Warten auf die Grafikkarte zurücklesen (get_image() hielt das Bild 3–6 ms an); geht das nicht,
 	# wie bisher direkt.
-	var rd := RenderingServer.get_rendering_device()
-	var rid := RenderingServer.texture_get_rd_texture(vp.get_texture().get_rid()) if rd != null else RID()
+	# Über call(): Im Web-Export (WebGL) gibt es RenderingDevice nicht, das Skript ließe sich dort sonst nicht laden.
+	var rd: Object = RenderingServer.call("get_rendering_device") if RenderingServer.has_method("get_rendering_device") else null
+	var rid: RID = RenderingServer.call("texture_get_rd_texture", vp.get_texture().get_rid()) if rd != null else RID()
 	if rid.is_valid():
-		var fmt: RDTextureFormat = rd.texture_get_format(rid)
-		if fmt.format in [RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB]:
-			var w := int(fmt.width)
-			var h := int(fmt.height)
-			var err := rd.texture_get_data_async(rid, 0, func(data: PackedByteArray):
+		var fmt: Object = rd.call("texture_get_format", rid)
+		if int(fmt.get("format")) in [ClassDB.class_get_integer_constant("RenderingDevice", "DATA_FORMAT_R8G8B8A8_UNORM"), ClassDB.class_get_integer_constant("RenderingDevice", "DATA_FORMAT_R8G8B8A8_SRGB")]:
+			var w := int(fmt.get("width"))
+			var h := int(fmt.get("height"))
+			var err: int = rd.call("texture_get_data_async", rid, 0, func(data: PackedByteArray):
 				vp.queue_free()
 				if data.size() != w * h * 4:
 					_cache.erase(full)
