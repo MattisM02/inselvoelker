@@ -2014,12 +2014,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		if _owns(device):
 			_jump_island(-1 if cmd == &"lb" else 1)
 		return
+	# Wie im klassischen Spiel: LB zoomt weg (halten: Gesamtansicht), RB heran.
 	if cmd == &"lb":
-		view.zoom_by(-BoardView.ZOOM_STEP)
+		view.zoom_by(BoardView.ZOOM_STEP)
 		_reclear_focus()
 		return
 	if cmd == &"rb":
-		view.zoom_by(BoardView.ZOOM_STEP)
+		view.zoom_by(-BoardView.ZOOM_STEP)
 		_reclear_focus()
 		return
 	# Angebot wartet auf einen Menschen an einem anderen Gerät: Der Anbieter zieht es mit B zurück.
@@ -2271,9 +2272,12 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 		view.pan_screen(pos - rel, pos)
 
 
-func _on_camera_home() -> void:
-	if view != null:
-		view.reset_view()
+## Gesamtansicht (LB halten, Pos1, Doppelklick Mitte): überall, wo LB/RB zoomen; im Handel und in der
+## Inselwahl springen sie stattdessen.
+func _on_camera_home(_device: int) -> void:
+	if view == null or is_paused() or mode == "trade" or (mode == "pick" and not _pick_islands.is_empty()):
+		return
+	view.reset_view()
 
 
 # ---------------------------------------------------------------- Online (a_net.gd)
