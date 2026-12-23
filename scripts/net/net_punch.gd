@@ -60,6 +60,10 @@ func setup(p_wire, probe_key: PackedByteArray, nonce: String, host: bool) -> voi
 
 
 func set_key(probe_key: PackedByteArray) -> void:
+	# Gast vor dem Austausch: noch kein Schlüssel (hmac_digest meldet sonst einen Fehler).
+	if probe_key.is_empty():
+		_key = PackedByteArray()
+		return
 	_key = _crypto.hmac_digest(HashingContext.HASH_SHA256, probe_key, _nonce.to_utf8_buffer())
 
 

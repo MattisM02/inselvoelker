@@ -209,6 +209,7 @@ func _ready() -> void:
 	log_style.content_margin_top = 4
 	log_style.content_margin_bottom = 2
 	_log_panel.add_theme_stylebox_override("panel", log_style)
+	_log_panel.self_modulate.a = 0.0
 	add_child(_log_panel)
 	var log_box := VBoxContainer.new()
 	log_box.add_theme_constant_override("separation", 0)
@@ -955,6 +956,8 @@ func _render_log() -> void:
 		var row := _log_row(_log_lines[i], int(_log_lines[i].get("fs", LOG_FONT)), true, int(need[i]))
 		row.modulate.a = 0.6 + 0.4 * float(i - first + 1) / (_log_lines.size() - first)
 		_log.add_child(row)
+	# Vor dem ersten Eintrag kein leerer Kasten; nur unsichtbar, damit Platz und Ausweichen der Tafeln gleich bleiben.
+	_log_panel.self_modulate.a = 0.0 if _log_lines.is_empty() else 1.0
 
 
 func _text_lines(font: Font, t: String, width: float, fs: int) -> int:
