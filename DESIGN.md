@@ -158,7 +158,7 @@ Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige S
 - **Pergament** (`PARCHMENT`): Schrift auf Holz, helle Flächen. **Pergament matt** (`PARCHMENT_DIM`): Nebentext.
 - **Papier** (`PAPER`): Karten und Zettel, damit sie sich von Pergament-Flächen abheben.
 - **Tinte** (`INK`): Schrift auf Pergament und Papier.
-- **Abdunkelung** (`SCRIM`, Holz dunkel mit 80 % Deckkraft): hinter jeder Tafel, die über dem Spiel liegt.
+- **Abdunkelung** (`SCRIM`, Holz dunkel mit 80 % Deckkraft): hinter jeder Tafel, die über dem Spiel liegt. Leichte Stufe (`SCRIM_LIGHT`, 58 %) für Tafeln, die man nur ansieht und gleich wieder schließt (Verlauf, Volkskarte, Namenseingabe). Nie reines Schwarz.
 - **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`. Leere Münze der Rohstoffspalte: `COIN_EMPTY` (#5c544c), für alle Rohstoffe dasselbe Grau mit 2,4:1 auf dunklem Holz.
 - **Stoff der Meldungen** (`CLOTH_INFO` #7a5a32, Fehler `CLOTH_ERROR` #8a4630) und **Ablagen im Handel** (`TRAY_GIVE` #6b4630, `TRAY_GET` #55603f).
 - Volks-, Rohstoff- und Landschaftsfarben kommen aus den Daten (`data/balance.json`, `Res`) und stehen in `docs/stil.md`.
@@ -195,6 +195,8 @@ Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt
 - Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen den Teilen einer Tafel und zwischen Karten einer Reihe 12, zwischen Gruppen 16, zwischen Knöpfen einer Entscheidung 24. Feste Kompositionen im Spiel (Spielertafel, Leiste, Hand) sind auf den Pixel eingepasst und behalten ihre Maße.
 - Listenzeilen sind 42 hoch (`ROW_H`), mit Bild 50 (`ROW_H_ICON`). Menüknöpfe 300 × 56.
 - Spiel: Spielertafeln links oben (236 × 94), Protokoll rechts oben (256 breit), Hand unten links, Aktionsleiste unten rechts, Tastenhinweise darunter. Maße in `scripts/ui/hud.gd`.
+- Am Zug: Die Tafel ist eingerückt, trägt Beschläge und einen Rahmen in Volksfarbe mit mindestens 3:1 auf Holz (`Hud._turn_frame`; dunkle Volksfarben werden dafür aufgehellt), der Name steht in Fokus-Text. Der Rahmen am Zug ist immer deutlicher als der matte Messingrand der wartenden Tafeln (2:1).
+- Schrift, die frei über dem Brett steht (Tastenzeile im Spiel), liegt auf einem weichen Verlauf aus dunklem Holz am unteren Bildrand (`UITheme.bottom_shade`, 64 hoch, unten 66 %), nie in einem Kasten.
 - Menüs (Hauptmenü und Pause gleich, 23.12.2026): Listen und Sicherheitsfragen stehen links in derselben Spalte (`MenuList.SIDE_LEFT`/`SIDE_W`), rechts bleibt die Insel bzw. das Brett sichtbar (in der Pause leichtere Abdunkelung rechts); große Tafeln (Optionen, Regeln, Spielstände, Code-Eingabe) stehen mittig. Jede Menütafel ist `MenuList.dialog()` (480 breit, Zeilen mittig). Sicherheitsfragen: die sichere Wahl („Nein, …“) zuerst und gewählt. Fußzeile unten mit `KeyHints.fill_pairs` (Auswählen · Zurück), anklickbar; B, Esc und Rechtsklick gehen überall eine Seite zurück, auf der ersten Pausenseite heißt das „Weiter“. Seitenwechsel: nur Einblenden (`UITheme.fade_in`, T_STD). Auf der Hauptseite fragt Zurück „Spiel beenden?“ (Fußzeile „Beenden“); „Nein“ oder ein zweites Zurück führt auf den Knopf zurück, auf dem man stand.
 - Was gerade nichts bewirkt, tritt zurück und wird beim Blättern übersprungen: freie Plätze unter „Spiel laden“ (Deckkraft 55 %, Links/Rechts und Maus gehen daran vorbei), Computer-Plätze bei „Wer spielt welches Volk?“ (Wappen `OFF_TINT`, Name matt). Die Fußzeile nennt nur Tasten, die auf dieser Seite etwas tun (Statistik ohne „Blättern“).
 - Tabellen (Siegtafel, Statistik): Kopfzeile matt und klein, Zahlen mittig in festen Spalten. Die Zeile, um die es geht (Sieger), liegt auf einem Band wie eine Listenzeile (`row_box(false)`); eine Summenzeile trennt ein Strich in `BRASS_DARK` (2).
@@ -221,7 +223,7 @@ Zwei Ebenen: das Spiel und Tafeln darüber. Tiefe entsteht durch weiche braune S
 ## Components
 
 ### Knopf (`UITheme.button_box`, Basisknopf `wood_button.gd`)
-Holz mit Messingkante. Zustände: Ruhe (Holz, Messingrand 2), Hover und Fokus gleich (Fläche `#6b4a2c`, Goldrand 3, goldener Schein, Schrift Fokus-Text, im Menü eine goldene Raute links), gedrückt (im selben Bild `PRESS_SHADE`, Schrift 2 tiefer, hellt in 0,12 s auf), gesperrt (Holz dunkel, matter Rand, kein Schatten, Schrift matt). Lage und Größe ändern sich in keinem Zustand.
+Holz mit Messingkante. Zustände: Ruhe (Holz, Messingrand 2), Hover und Fokus gleich (Fläche `#6b4a2c`, Goldrand 3, goldener Schein, Schrift Fokus-Text, im Menü eine goldene Raute links), gedrückt (im selben Bild `PRESS_SHADE`, Schrift 2 tiefer, hellt in 0,12 s auf; Bildkacheln des Archipels genauso), gesperrt (Holz dunkel, matter Rand, kein Schatten, Schrift matt). Lage und Größe ändern sich in keinem Zustand.
 
 ### Hauptknopf (`UITheme.primary_box`)
 Messingfläche mit Tintenschrift für den einen Schritt, der weiterführt („Zug beenden“). Fokus: helles Messing, Pergamentrand. Je Tafel höchstens einer. Fehlt noch eine Eingabe, ist er kein Hauptknopf, sondern grau (Deckkraft 45 %, Schrift matt) und bleibt erreichbar: Ein Druck sagt, was fehlt („Verbinden“ in der Code-Eingabe wird erst mit vollem Code zu Messing).
@@ -252,7 +254,7 @@ Klassisch Holzknöpfe mit gezeichnetem Symbol (`action_bar.gd`), im Archipel Bil
 
 ## Motion
 
-Drei Dauern für alles, was die Oberfläche selbst bewegt: 0,12 s (`T_FAST`: Druck, Loslassen, Aufblitzen), 0,2 s (`T_STD`: Ein- und Ausblenden, Seitenwechsel, Blättern), 0,45 s (`T_SLOW`: Bewegung über eine Strecke). Aufleuchten nach einer Änderung klingt 0,9 s ab (`T_FLASH`). Kurve: Quad, auslaufend; hin und zurück: Sinus, ein- und auslaufend. Eigene Dauern haben nur Abläufe mit Dramaturgie (Stoffband, Klau-Minispiel, Werkbank, Siegtafel, Würfel). „Bewegung reduzieren“ blendet nur. Bewegt werden Farbe, Helligkeit und Deckkraft; Lage und Größe von Bedienflächen nie.
+Drei Dauern für alles, was die Oberfläche selbst bewegt: 0,12 s (`T_FAST`: Druck, Loslassen, Aufblitzen), 0,2 s (`T_STD`: Ein- und Ausblenden, Seitenwechsel, Blättern), 0,45 s (`T_SLOW`: Bewegung über eine Strecke). Aufleuchten nach einer Änderung klingt 0,9 s ab (`T_FLASH`). Kurve: Quad, auslaufend; hin und zurück: Sinus, ein- und auslaufend. Tafeln öffnen nur mit Einblenden: Menüseiten und der Verlauf in `T_STD`, Fenster im Spiel (Handel, Karten, Abwurf, Rohstoffwahl) und die Volkskarte in `T_FAST` (`UITheme.fade_in`); löst ein Fenster ein anderes ab, steht es sofort da. Eingaben gelten vom ersten Bild an. Eigene Dauern haben nur Abläufe mit Dramaturgie (Stoffband, Klau-Minispiel, Werkbank, Siegtafel, Würfel). „Bewegung reduzieren“ blendet nur. Bewegt werden Farbe, Helligkeit und Deckkraft; Lage und Größe von Bedienflächen nie.
 
 ## Sound
 

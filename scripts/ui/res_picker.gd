@@ -182,8 +182,10 @@ func _render() -> void:
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		val.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted else UITheme.PARCHMENT)
-		val.text = ("/ %d" % int(_max[i])) if mode == "counts" else str(_info[i])
+		# Mengen: „gewählt / vorhanden“ als ganze Angabe; hell ist nur, wovon schon etwas gewählt ist.
+		var chosen: bool = mode == "counts" and int(_counts[i]) > 0
+		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted or (mode == "counts" and not chosen) else UITheme.PARCHMENT)
+		val.text = ("%d / %d" % [int(_counts[i]), int(_max[i])]) if mode == "counts" else str(_info[i])
 		v.add_child(val)
 		cell.add_child(v)
 		_row.add_child(cell)

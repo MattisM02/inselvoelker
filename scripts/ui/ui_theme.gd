@@ -33,6 +33,9 @@ const GOLD_BRIGHT := Color("#ffd873")
 const GOLD_GLINT := Color("#fff3c4")
 ## Abdunkelung hinter Tafeln, die über dem Spiel liegen (Pause, Angebot, Zugwechsel, Werkbank).
 const SCRIM := Color(0.05, 0.035, 0.02, 0.8)
+## Leichte Abdunkelung hinter Tafeln, die man nur ansieht und sofort wieder schließt (Verlauf, Volkskarte,
+## Namenseingabe): derselbe warme Ton, das Brett bleibt erkennbar.
+const SCRIM_LIGHT := Color(0.05, 0.035, 0.02, 0.58)
 ## Druck: Knopf, Zeile oder Kachel wird im selben Bild so abgedunkelt (modulate), dann in T_FAST wieder hell.
 const PRESS_SHADE := Color(0.8, 0.76, 0.72)
 ## Nicht verfügbar (leerer Vorrat, gesperrte Karte): Bild so einfärben; Deckkraft je Stelle.
@@ -873,12 +876,34 @@ static func cards(n: int) -> String:
 	return "%d Karte" % n if n == 1 else "%d Karten" % n
 
 
+## Weicher Verlauf aus dunklem Holz am unteren Bildrand (alpha unten, oben durchsichtig): Schrift, die frei über
+## dem Brett steht (Tastenzeile im Spiel), bleibt über hellem Sand und Wasser lesbar. Kein Kasten, feste Lage.
+static func bottom_shade(height: float, alpha: float) -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, Color(WOOD_DARK, alpha))
+	g.set_color(1, Color(WOOD_DARK, 0.0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 4
+	t.height = 64
+	t.fill_from = Vector2(0, 1)
+	t.fill_to = Vector2(0, 0)
+	var r := TextureRect.new()
+	r.texture = t
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	r.offset_top = -height
+	return r
+
+
 ## Seitenwechsel in Menüs (Hauptmenü und Pause gleich): die neue Tafel blendet in T_STD ein, ohne Lage oder
 ## Größe zu ändern (auch bei „Bewegung reduzieren“ passend). Liefert den Tween (null außerhalb des Baums).
-static func fade_in(w: Control) -> Tween:
+static func fade_in(w: Control, seconds := T_STD) -> Tween:
 	if not w.is_inside_tree():
 		return null
 	w.modulate.a = 0.0
 	var t := w.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	t.tween_property(w, "modulate:a", 1.0, T_STD)
+	t.tween_property(w, "modulate:a", 1.0, seconds)
 	return t

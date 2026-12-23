@@ -1903,7 +1903,8 @@ func _show_since(p: int) -> bool:
 	mode_player = p
 	fx.bot_stage.show_summary(data, _kind_for(p))
 	hud.set_prompt("%s: Das ist seit deinem letzten Zug passiert." % _short(p))
-	_hint("A: weiter · +: Pause")
+	# Die Tafel trägt „Weiter“ selbst; unten steht nur, was sie nicht zeigt (eine Tastenzeile je Taste).
+	_hint("+: Pause")
 	return true
 
 

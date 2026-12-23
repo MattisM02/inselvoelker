@@ -6860,6 +6860,10 @@ func test_bot_thinker_same_moves() -> void:
 			same = ra.ok == rb.ok and a.snapshot() == b.snapshot() and ea == eb
 		eq(b.phase, Game.Phase.GAME_OVER, "Partie mit Nachdenken im Hintergrund endet (%s)" % level)
 		check(same, "Hintergrund-Bot spielt Schritt für Schritt gleich wie bot.step (%s, Schritt %d)" % [level, steps])
+		# Ohne Verweis von außen muss der Denker samt Spielkopie freigegeben sein (kein Ring über ein Lambda).
+		var gone: WeakRef = weakref(th)
+		th = null
+		check(gone.get_ref() == null, "Denker wird nach der Partie freigegeben (%s)" % level)
 
 
 ## Fairer Handel: Computer nehmen gute Angebote an, lehnen schlechte ab und sagen warum.

@@ -529,7 +529,7 @@ static func overlay(card_content: Dictionary, kind: String) -> CanvasLayer:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.5)
+	dim.color = UITheme.SCRIM_LIGHT
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
@@ -552,6 +552,7 @@ static func overlay(card_content: Dictionary, kind: String) -> CanvasLayer:
 	row.add_child(l)
 	root.add_child(hint)
 	root.resized.connect(_center.bind(root, card, hint))
+	root.ready.connect(func(): UITheme.fade_in(root, UITheme.T_FAST))
 	_center.call_deferred(root, card, hint)
 	return layer
 
