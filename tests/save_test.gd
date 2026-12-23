@@ -261,7 +261,7 @@ func test_overwrite_and_broken() -> void:
 	press(&"down")
 	press(&"accept")
 	eq(SaveSlots.read(3).status, "empty", "beschädigter Platz nach „Ja, löschen“ gelöscht")
-	eq([menu.page, menu._widget.current_slot()], ["load", 3], "zurück zu den Karten, Auswahl bleibt")
+	eq([menu.page, menu._widget.current_slot()], ["load", 4], "zurück zu den Karten, Auswahl auf dem nächsten Spielstand (freie Plätze sind beim Laden kein Ziel)")
 	press(&"back")
 	eq(menu.page, "main", "zurück ins Hauptmenü")
 

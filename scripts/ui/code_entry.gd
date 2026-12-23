@@ -4,6 +4,8 @@ extends PanelContainer
 ## Die Tastatur ist vollständig (alle Ziffern, alle Buchstaben, Strich), damit niemand Tasten vermisst.
 ## Verwechselbare Zeichen (0, 1, I, L, O, U) kommen im Code nie vor: Ihre Tasten sind grau und geben einen Hinweis.
 ## Die Tafel passt sich der Bildschirmgröße an (UI-Größe, Textgröße, kleine Fenster): nie abgeschnitten.
+## Der kurze Code steht in sechs Feldern (drei, Strich, drei): getippte Zeichen auf Papier, das nächste Feld mit
+## Goldrand. „Verbinden“ ist erst mit vollständigem Code der Hauptknopf (Messing), vorher grau wie die toten Tasten.
 ## Der Besitzer leitet Befehle weiter: handle(cmd), hover(pos) -> Befehl für einen Klick.
 ## Signale: done(code) mit geprüftem Code, closed.
 
@@ -28,6 +30,9 @@ const DEAD_NOTE := "0, O, 1, I, L und U kommen im Code nicht vor."
 const HINT := "Graue Tasten: Diese Zeichen kommen in Codes nie vor."
 ## Platz, den Rahmen, Ränder und Tastenhinweise des Menüs unter- und neben der Tafel brauchen.
 const RESERVED := Vector2(128, 150)
+## Ein Feld des Codes und die ganze Zeile (feste Größe: nichts verschiebt sich beim Tippen).
+const SLOT_PX := Vector2(44, 50)
+const FIELD_PX := Vector2(620, 50)
 
 var text := ""
 ## Erste Code-Taste („2“), nicht die graue „1“.
@@ -36,6 +41,10 @@ var col := 1
 ## Größe der Tafel (1 = normal); kleiner, wenn sie sonst nicht ins Bild passt.
 var fit := 1.0
 var _text_l: Label
+## Sechs Felder des kurzen Codes und das eine Feld für den langen Ersatzcode (liegt an derselben Stelle).
+var _slots: Array = []
+var _slot_row: HBoxContainer
+var _long: PanelContainer
 var _note: Label
 var _note_text := ""
 var _note_warn := true
@@ -76,16 +85,47 @@ func _build(k: float) -> void:
 	_shrink(intro, k)
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(intro)
-	var field := PanelContainer.new()
-	field.add_theme_stylebox_override("panel", UITheme.plaque_box())
+	var field := Control.new()
+	field.custom_minimum_size = (FIELD_PX * k).round()
 	box.add_child(field)
+	_slot_row = HBoxContainer.new()
+	_slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_slot_row.add_theme_constant_override("separation", roundi(UITheme.GAP_M * k))
+	_slot_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field.add_child(_slot_row)
+	_slots = []
+	for i in NetCode.SHORT_LENGTH:
+		if i == NetCode.SHORT_LENGTH >> 1:
+			var dash := UITheme.label("–", "body", UITheme.PARCHMENT_DIM)
+			dash.add_theme_font_override("font", UITheme.font_bold())
+			dash.add_theme_font_size_override("font_size", roundi(UITheme.FS_HEADING * k))
+			dash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			dash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			dash.custom_minimum_size.x = roundi(UITheme.GAP_XXL * k)
+			_slot_row.add_child(dash)
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = (SLOT_PX * k).round()
+		var ch := Label.new()
+		ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ch.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ch.add_theme_font_override("font", UITheme.font_bold())
+		ch.add_theme_font_size_override("font_size", roundi(UITheme.FS_HEADING * k))
+		ch.add_theme_color_override("font_color", UITheme.INK)
+		slot.add_child(ch)
+		_slot_row.add_child(slot)
+		_slots.append(slot)
+	_long = PanelContainer.new()
+	_long.add_theme_stylebox_override("panel", UITheme.plaque_box())
+	_long.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field.add_child(_long)
 	_text_l = Label.new()
 	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_text_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_text_l.add_theme_font_override("font", UITheme.font_bold())
 	_text_l.add_theme_font_size_override("font_size", roundi(UITheme.FS_HEADING * k))
-	_text_l.custom_minimum_size = Vector2(620, 48) * k
+	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_text_l.clip_text = true
-	field.add_child(_text_l)
+	_long.add_child(_text_l)
 	for r in KEY_ROWS.size():
 		var line := HBoxContainer.new()
 		line.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -125,18 +165,38 @@ static func _shrink(l: Label, k: float) -> void:
 func _render() -> void:
 	if _text_l == null:
 		return
-	var shown := NetCode.pretty(text)
-	var open := text.length() < NetCode.SHORT_LENGTH or (text.length() > NetCode.SHORT_LENGTH and text.length() < NetCode.LONG_LENGTH)
-	_text_l.text = (shown if shown != "" else "___-___") + ("▏" if open else "")
-	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT if text != "" else UITheme.PARCHMENT_DIM)
+	# Kurzer Code: sechs Felder. Der lange Ersatzcode (ab dem siebten Zeichen) steht in einer Zeile an derselben Stelle.
+	var long_code := text.length() > NetCode.SHORT_LENGTH
+	_text_l.text = NetCode.pretty(text) + ("▏" if long_code and text.length() < NetCode.LONG_LENGTH else "")
+	_long.visible = long_code
+	_slot_row.visible = not long_code
+	for i in _slots.size():
+		var filled := i < text.length()
+		var slot: PanelContainer = _slots[i]
+		slot.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.PAPER, UITheme.BRASS, UITheme.R_S) if filled
+			else UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if i == text.length() else UITheme.BRASS_DARK, UITheme.R_S))
+		slot.get_child(0).text = text[i] if filled else ""
+	var full := complete()
 	for r in _rows.size():
 		for c in _rows[r].size():
 			var sel: bool = r == row and c == col
 			var b: PanelContainer = _rows[r][c]
-			var dead: bool = KEY_ROWS[r][c] in DEAD_KEYS
-			b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", UITheme.R_S))
-			b.get_child(0).add_theme_color_override("font_color", UITheme.FOCUS_TEXT if sel else (UITheme.PARCHMENT_DIM if dead else UITheme.PARCHMENT))
+			var key := str(KEY_ROWS[r][c])
+			var go := key == "Verbinden"
+			# Grau: Tasten ohne Code-Zeichen und „Verbinden“, solange der Code unvollständig ist.
+			var dead: bool = key in DEAD_KEYS or (go and not full)
+			if go and full:
+				b.add_theme_stylebox_override("panel", UITheme.primary_box("focus" if sel else "normal", UITheme.R_S))
+				b.get_child(0).add_theme_color_override("font_color", UITheme.INK)
+			else:
+				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", UITheme.R_S))
+				b.get_child(0).add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if dead else (UITheme.FOCUS_TEXT if sel else UITheme.PARCHMENT))
 			b.modulate.a = 0.45 if dead and not sel else 1.0
+
+
+## Vollständig getippt (kurzer Code oder langer Ersatzcode)? Erst dann ist „Verbinden“ der Hauptknopf.
+func complete() -> bool:
+	return text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH
 
 
 ## Meldung unter den Tasten (z. B. warum die Verbindung nicht klappt); leer = Hinweis zu den grauen Tasten.

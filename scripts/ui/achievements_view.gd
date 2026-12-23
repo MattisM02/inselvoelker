@@ -4,6 +4,8 @@ extends PanelContainer
 ## Siege und schnellster Sieg. A oder B schließt. Tafel und Reiter haben feste Größe.
 
 signal closed
+## Passende Tastenhinweise für die Fußzeile des Menüs (je Seite): [[Befehl, Text], ...].
+signal hints_changed(pairs: Array)
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
@@ -72,6 +74,17 @@ func _show(i: int) -> void:
 	for k in PAGES.size():
 		_pages[k].visible = k == i
 		_tabs[k].add_theme_stylebox_override("panel", UITheme.button_box("focus" if k == i else "normal", UITheme.R_M))
+		_tabs[k].get_child(0).add_theme_color_override("font_color", UITheme.row_text_color(k == i))
+	hints_changed.emit(key_hints())
+
+
+## Tastenhinweise zur Seite: Blättern nur bei den Erfolgen (die Statistik passt ganz auf die Tafel).
+func key_hints() -> Array:
+	var out: Array = [[&"leftright", "Seite wechseln"]]
+	if page == 0:
+		out.append([&"updown", "Blättern"])
+	out.append([&"back", "Zurück"])
+	return out
 
 
 func _achievements_page() -> Control:
@@ -149,6 +162,10 @@ func _stats_page() -> Control:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(52, 36)
 	_row(grid, gap, "Gesamt", sum, UITheme.GOLD)
+	# Summenstrich über „Gesamt“, über die ganze Tabelle.
+	grid.draw.connect(func():
+		var y: float = gap.get_parent().position.y - UITheme.GAP_S
+		grid.draw_line(Vector2(0, y), Vector2(grid.size.x, y), UITheme.BRASS_DARK, 2.0))
 	return center
 
 
