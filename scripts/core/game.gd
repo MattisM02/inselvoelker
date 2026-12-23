@@ -1103,6 +1103,21 @@ func playable_dev_types(p: int) -> Array:
 	return out
 
 
+## Warum eine spielbare Karte gerade nichts bewirken könnte ("" = geht): Wegebau ohne Straße oder Platz,
+## Fund bei fast leerer Bank. Die Kartenansicht graut sie damit aus, statt erst beim Ausspielen abzulehnen.
+func dev_block_reason(p: int, type: String) -> String:
+	match type:
+		"road_building":
+			if players[p].roads_left <= 0:
+				return "keine Straßen mehr übrig"
+			if valid_road_spots(p).is_empty():
+				return "kein freier Platz für eine Straße"
+		"discovery":
+			if Res.total(bank) < 2:
+				return "die Bank hat zu wenig Rohstoffe"
+	return ""
+
+
 ## args: discovery -> {"res": [r1, r2]}, monopoly -> {"res": r}
 func play_dev(type: String, args := {}) -> Dictionary:
 	if not playable_dev_types(active).has(type):
