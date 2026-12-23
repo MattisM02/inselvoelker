@@ -2,6 +2,7 @@ extends RefCounted
 ## Sucht sichtbare Texte, die abgeschnitten werden oder aus dem Bild bzw. ihrer Tafel ragen.
 ## Nutzung: TextFit.check(get_tree().root) -> Array[String] mit einer Zeile je Befund.
 ## Prüft Label, Button und RichTextLabel; selbst gezeichnete Texte (draw_string) sieht es nicht.
+## Gewollt gekürzte Labels (feste Breite mit „…“) tragen die Meta "trim_ok" und gelten nicht als abgeschnitten.
 
 const SLACK := 1.5
 
@@ -54,7 +55,9 @@ static func _problem(c: Control, view: Rect2) -> String:
 	var fs: int = c.get_theme_font_size(&"font_size") if not c is RichTextLabel else c.get_theme_font_size(&"normal_font_size")
 	if c is Label:
 		var l := c as Label
-		if l.autowrap_mode == TextServer.AUTOWRAP_OFF and (l.clip_text or l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
+		if l.has_meta("trim_ok"):
+			pass
+		elif l.autowrap_mode == TextServer.AUTOWRAP_OFF and (l.clip_text or l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
 			var w := 0.0
 			for line in l.text.split("\n"):
 				w = maxf(w, font.get_string_size(String(TranslationServer.translate(line)) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)

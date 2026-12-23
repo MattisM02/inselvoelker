@@ -9,6 +9,7 @@ const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const TextFit = preload("res://tools/text_fit.gd")
 const KB := -1
 const TOL := 0.5
 
@@ -22,6 +23,7 @@ func _ready() -> void:
 	router = get_tree().root.get_node("InputRouter")
 	await test_options_fit()
 	await test_join_keys_fit()
+	await test_ui_scales_fit()
 	await test_main_menu()
 	await test_lobby()
 	await test_game()
@@ -347,6 +349,86 @@ func test_join_keys_fit() -> void:
 			vp.queue_free()
 			await frames(2)
 	UITheme.text_scale = keep
+
+
+## UI-Größe 90/100/110/125 % ergibt logisch 1422×800, 1280×720, 1164×655 und 1024×576 (canvas_items skaliert schon
+## auf 1280×720). Bei jeder Größe liegt jeder Text jedes Bildschirms ganz im Bild und nirgends abgeschnitten:
+## Hauptmenü und seine Seiten, Lobby mit vier Plätzen, Spiel mit Aktionsleiste, Handel, Entwicklungskarten, Siegtafel.
+func test_ui_scales_fit() -> void:
+	for pct in [90, 100, 110, 125]:
+		var sz := Vector2i(roundi(1280.0 * 100.0 / pct), roundi(720.0 * 100.0 / pct))
+		var tag := "UI %d %% (%dx%d)" % [pct, sz.x, sz.y]
+		# Hauptmenü und Seiten.
+		var vp := SubViewport.new()
+		vp.size = sz
+		add_child(vp)
+		var menu = MainMenu.new()
+		menu.settings_path = ""
+		vp.add_child(menu)
+		await frames(4)
+		await _fits(vp, menu, tag + " Hauptmenü")
+		for page in ["new", "options"]:
+			menu._on_main_choice(page)
+			await _fits(vp, menu, "%s %s" % [tag, page])
+		menu._show_credits()
+		await _fits(vp, menu, tag + " Mitwirkende")
+		menu._show_achievements()
+		await _fits(vp, menu, tag + " Erfolge")
+		menu._widget.handle(&"right")
+		await _fits(vp, menu, tag + " Statistik")
+		menu._show_load()
+		await _fits(vp, menu, tag + " Laden")
+		vp.queue_free()
+		await frames(2)
+		# Lobby mit vier Plätzen.
+		vp = SubViewport.new()
+		vp.size = sz
+		add_child(vp)
+		var lobby = LobbyScript.new()
+		vp.add_child(lobby)
+		await frames(4)
+		for d in [0, 1, 2, KB]:
+			press(&"accept", d)
+		await _fits(vp, lobby, tag + " Lobby")
+		vp.queue_free()
+		await frames(2)
+		# Spiel: Aktionsleiste, Handel, Entwicklungskarten, Siegtafel.
+		vp = SubViewport.new()
+		vp.size = sz
+		vp.own_world_3d = true
+		add_child(vp)
+		var gs = GameScreen.new()
+		vp.add_child(gs)
+		gs.start([{"device": KB, "people": "handelsliga"}, {"device": 0, "people": "bergvolk"},
+			{"device": 1, "people": "waldlaeufer"}, {"device": 2, "people": "seefahrerbund"}], {"start_roll": false}, 5)
+		await frames(4)
+		var g = gs.game
+		g.setup_step = g.setup_order.size()
+		g.active = 0
+		g.turn_number = 3
+		g.phase = Game.Phase.MAIN
+		g.players[0].res = [3, 2, 1, 0, 4]
+		gs.revealed_for = 0
+		gs._advance()
+		await _fits(vp, gs, tag + " Aktionsleiste")
+		gs._player_trade_flow(0)
+		await _fits(vp, gs, tag + " Handel")
+		g.players[0].dev_cards = [{"type": "guard", "turn": 0}, {"type": "road_building", "turn": 0}, {"type": "victory_point", "turn": 0}]
+		gs._play_dev_flow(0)
+		await _fits(vp, gs, tag + " Entwicklungskarten")
+		var stats := {"rolls": range(13).map(func(i): return 7 - absi(7 - i)), "gained": [40, 30, 20, 10],
+			"vp": [[1, 2, 2, 2, 2], [10, 6, 8, 9, 7], [20, 10, 9, 9, 8]]}
+		gs.hud.show_victory(g, 0, "", stats, {"humans": [0], "choices": ["rematch", "lobby", "menu"], "unlocked": ["FIRST_WIN", "FINISH_GAME", "FAST_WIN"]})
+		gs.hud.overlay_keys("keyboard", "Links/Rechts: wählen · A: bestätigen")
+		await _fits(vp, gs, tag + " Siegtafel")
+		vp.queue_free()
+		await frames(2)
+
+
+func _fits(vp: SubViewport, root: Node, what: String) -> void:
+	await frames(8)
+	var bad := TextFit.check(root)
+	check(bad.is_empty(), "%s: alles im Bild %s" % [what, bad.slice(0, 3)])
 
 
 ## Alle Optionsseiten passen mit Fußzeile ins Bild, die gewählte Zeile ist immer ganz zu sehen und kein Text

@@ -90,11 +90,11 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
+		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_thinker_same_moves",
@@ -1269,6 +1269,8 @@ func test_seven_log_lines() -> void:
 	eq(I18n.english("Seefahrerbund: 9 Karten, wirft erst ab 11 ab."), "Seafarers: 9 cards, only discards from 11 cards.", "englisch: verschont")
 	eq(I18n.english("Bergvolk: 9 Karten, wirft 4 ab."), I18n.english("Bergvolk") + ": 9 cards, discards 4.", "englisch: wirft ab")
 	eq(GS.seven_line("X", {"player": 0, "cards": 1, "limit": 7, "discard": 0}), "X: 1 Karte, wirft erst ab 8 ab.", "Einzahl")
+	eq(GS.seven_line("X", {"player": 0, "cards": 4, "limit": 6, "discard": 0}), "X: 4 Karten, wirft schon ab 7 ab.", "früher abwerfen: schon")
+	eq(I18n.english("Handelsliga: 4 Karten, wirft schon ab 7 ab."), I18n.english("Handelsliga") + ": 4 cards, already discards from 7 cards.", "englisch: schon")
 
 
 func test_seven_single_victim_and_no_cards() -> void:
@@ -1964,6 +1966,51 @@ func test_win_points_by_board() -> void:
 	ok(g2.build_city(v), "Stadt -> 15")
 	eq(g2.winner, 0, "15 Punkte gewinnen auf Groß")
 	eq(PauseMenu.rules_text(big).contains("15 Siegpunkte"), true, "Regeltext nennt 15")
+
+
+## Kann niemand mehr Punkte holen (Stapel leer, keine Teile), endet die Partie: die meisten Punkte gewinnen,
+## bei Gleichstand wer sie zuletzt erreicht hat. Groß hat 7 Siedlungen, 6 Städte, 20 Straßen.
+func test_no_points_left() -> void:
+	var big := Game.load_config("res://data/balance.json", "gross")
+	eq([int(big.pieces.settlement), int(big.pieces.city), int(big.pieces.road)], [7, 6, 20], "Groß: Teile")
+	eq(Game.max_win_points(big), 23, "Groß: höchstens 23 sicher erreichbar")
+	eq(Game.max_win_points(cfg), 17, "Normal: höchstens 17")
+	var stuck := func(seed_value: int):
+		var g = fresh(seed_value)
+		g.dev_deck.clear()
+		for pl in g.players:
+			pl.settlements_left = 0
+			pl.cities_left = 0
+			pl.roads_left = 0
+		return g
+	var g = stuck.call(25)
+	check(g.no_points_left(), "keine Teile, Stapel leer: keine Punkte mehr")
+	g.dev_deck.append("guard")
+	check(not g.no_points_left(), "Stapel nicht leer: weiter")
+	g.dev_deck.clear()
+	g.players[2].dev_cards.append({"type": "guard", "turn": 0})
+	g.players[2].dev_cards.append({"type": "guard", "turn": 0})
+	g.players[2].dev_cards.append({"type": "guard", "turn": 0})
+	check(not g.no_points_left(), "Wächter auf der Hand reichen für die Wache: weiter")
+	g.players[2].dev_cards.clear()
+	g.players[2].dev_cards.append({"type": "victory_point", "turn": 0})
+	ok(g.end_turn(), "Zugende")
+	eq(g.phase, Game.Phase.GAME_OVER, "Partie endet ohne erreichtes Ziel")
+	eq(g.winner, 2, "die meisten Punkte gewinnen")
+	# Gleichstand: wer zuletzt Punkte gewann.
+	var t = stuck.call(26)
+	for p in [1, 3]:
+		t.players[p].dev_cards.append({"type": "victory_point", "turn": 0})
+		t.players[p].vp_seen = t.total_vp(p)
+	t.players[1].vp_turn = 7
+	t.players[3].vp_turn = 5
+	ok(t.end_turn(), "Zugende")
+	eq(t.winner, 1, "Gleichstand: wer die Punkte zuletzt erreichte")
+	# Mit Teilen und freiem Platz geht es weiter.
+	var free = fresh(27)
+	free.dev_deck.clear()
+	free.roads[0] = 0
+	check(not free.no_points_left(), "Teile übrig: weiter")
 
 
 func test_win_only_in_own_turn() -> void:
@@ -3251,6 +3298,46 @@ func test_board_fits_free_area() -> void:
 			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
 			check(BoardView.project(w, fit.position, fit.target, BoardView.CAMERA_FOV, view).distance_to(px) < 0.5, "%s %s: Würfelplatz" % [preset, view])
 		bv.free()
+
+
+## Brett mittig im freien Bereich (Regression 23.12.: neben dem Protokoll rückte die Insel bis an den linken Rand,
+## rechts nur Wasser), bei allen Brettgrößen und im Archipel; herangezoomt bleibt der Fokus in der Mitte des
+## freien Bereichs statt unter die Spielertafeln zu rutschen. 1920x1080 hat denselben sichtbaren Bereich.
+func test_board_centered() -> void:
+	var lage = load("res://tools/brett_lage.gd")
+	for preset in ["standard", "gross", "riesig", "archipel"]:
+		for sd in [1, 3, 6, 7, 11, 19]:
+			var r: Dictionary = lage.measure(preset, sd)
+			# Archipel-Gesamtansicht: Protokoll samt Zieltafel ist so hoch, dass mittig 12 % Größe nicht reichen;
+			# sie bleibt links daneben (gespielt wird im Zugbeginn-Zoom, der unten mittig geprüft wird).
+			var tol := 100.0 if preset == "archipel" else 20.0
+			check(absf(r.dx) <= tol, "%s Seed %d: Brett waagrecht mittig (%+.0f px)" % [preset, sd, r.dx])
+			check(r.fill >= 0.78, "%s Seed %d: Brett groß genug (%.2f)" % [preset, sd, r.fill])
+	# Heranzoomen: Brettmitte bzw. Heimatinsel (home_focus) mitten im freien Bereich.
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 3)
+	var bv = BoardView.new()
+	bv._board = g.board
+	bv.fit_margins = Hud.BOARD_MARGINS
+	bv.fit_blocks = Hud.BOARD_BLOCKS
+	bv._camera = Camera3D.new()
+	bv.fit_camera()
+	var view := Vector2(1280, 720)
+	var m: Array = Hud.BOARD_MARGINS
+	var free_c := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3]).get_center()
+	var at := func(p: Vector3) -> Vector2:
+		var goal: Dictionary = bv.camera_goal()
+		return BoardView.project(p, goal.position, goal.target, BoardView.CAMERA_FOV, view)
+	var mid: Vector3 = BoardView.unproject_to_plane(free_c, bv._fit.position, bv._fit.target, BoardView.CAMERA_FOV, view, 0.0)
+	bv.zoom_by(-1.0)
+	check(at.call(mid).distance_to(free_c) < 2.0, "ganz nah: Brettmitte bleibt mitten im freien Bereich (%s)" % at.call(mid))
+	var home := Vector3(g.board.hexes[2].pos.x, 0, g.board.hexes[2].pos.y)
+	bv.glide_to(home, 0.72, 0.0)
+	check(at.call(home).distance_to(free_c) < 2.0, "Zugbeginn-Zoom: Heimatinsel mitten im freien Bereich (%s)" % at.call(home))
+	bv.zoom_by(1.0)
+	check((bv.camera_goal().target as Vector3).distance_to(bv._fit.target) < 0.001, "Gesamtansicht bleibt trotz Ruhepunkt")
+	bv._camera.free()
+	bv.free()
 
 
 ## Hafenschilder (feste Bildgröße) überdecken sich in der Gesamtansicht nie, auch auf der sehr großen Insel:
@@ -6106,6 +6193,7 @@ func test_save_versions() -> void:
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v4": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v5": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))
@@ -6748,7 +6836,7 @@ func test_rand_shortage() -> void:
 	if check(produced.size() == 1, "Ertrag gemeldet"):
 		var d: Dictionary = produced[0][1]
 		eq(int(d.lost[0][r]) + int(d.lost[1][r]), 3, "entgangene Karten stehen in lost")
-		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[r], "Tafel: niemand bekommt es")
+		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt etwas." % Res.NAMES[r], "Tafel: niemand bekommt etwas")
 	# Genau so viel wie verlangt: alle bekommen alles.
 	g.bank[r] = 3
 	g.players[2].res[r] -= 1

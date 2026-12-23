@@ -42,6 +42,14 @@ var _pause := 0.0
 var _pos := 0.0
 
 
+## Platz für die Tafel (vom Hauptmenü): auf kleiner Fläche (1024×576) niedriger, der Abspann läuft dann
+## in einem kürzeren Fenster; die Fußzeile bleibt im Bild.
+func fit_room(room: Vector2) -> void:
+	var h := clampf(room.y, 320.0, 520.0)
+	custom_minimum_size.y = h
+	_scroll.custom_minimum_size.y = 400.0 - (520.0 - h)
+
+
 func _init() -> void:
 	custom_minimum_size = Vector2(760, 520)
 	UITheme.menu_panel(self)

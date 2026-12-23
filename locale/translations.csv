@@ -297,7 +297,7 @@ Gleichstand! %s würfeln noch einmal.,Tie! %s roll again.
 %s beginnt.,%s {starts|start}.
 Reihenfolge steht fest – %s setzt zuerst und beginnt.,Turn order is set – %s {places|place} first and {starts|start}.
 Ertrag: ,Yield: 
-Die Bank hat zu wenig %s – niemand bekommt es.,The bank has too little %s – nobody gets any.
+Die Bank hat zu wenig %s – niemand bekommt etwas.,The bank has too little %s – nobody gets any.
 %s nimmt %s zurück.,%s {takes|take} back %s.
 die Straße,the road
 die Siedlung,the settlement
@@ -319,6 +319,7 @@ eine Stadt,a city
 %s tauscht %d %s gegen 1 %s.,%s {trades|trade} %d %s for 1 %s.
 %s macht %s ein Angebot.,%s {makes|make} %s an offer.
 "Handel: %s gibt %s, %s gibt %s.","Trade: %s {gives|give} %s, %s {gives|give} %s."
+"Handel: %s gibt %s, %s gibt %s (%s %s).","Trade: %s {gives|give} %s, %s {gives|give} %s (%s %s)."
 %s lehnt das Angebot ab.,%s {declines|decline} the offer.
 %s nutzt %s.,%s {uses|use} %s.
 %s hat jetzt den Längsten Handelsweg (%d).,%s now {has|have} the Longest Trade Route (%d).
@@ -806,6 +807,7 @@ Wer an Inselvölker mitgewirkt hat.,Who helped make Island Peoples.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
+"%s: %s, wirft schon ab %d ab.","%s: %s, already discards from %d cards."
 Spielgeschwindigkeit: %s,Game speed: %s
 Völker-Infos,Peoples info
 Infos,Info
@@ -909,6 +911,7 @@ Archipel: keine Heimatplätze für %d Spieler,Archipelago: no home islands for %
 Archipel: Feld %s liegt außerhalb der Karte,Archipelago: hex %s is outside the map
 Stein,Stone
 Bretter,Planks
+Brett,Plank
 Ziegel,Bricks
 Tuch,Cloth
 Brot,Bread
@@ -1320,3 +1323,4 @@ Warte auf die Antwort von %s. B: Angebot zurückziehen.,Waiting for %s to answer
 Dieses Angebot gilt nicht mehr.,This offer is no longer valid.
 "Verschenken geht nicht – wähle auch, was du bekommst.",Gifting is not allowed – also choose what you get.
 B: Angebot zurückziehen,B: Withdraw offer
+Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten.,No points left to gain: %s wins with %d victory points.
