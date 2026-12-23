@@ -137,7 +137,7 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	_goto("l2_intro" if lesson == 2 else "intro")
 
 
-## Auf dem Brett: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board).
+## Auf dem Brett (ControllerType.on_board).
 func _enter_tree() -> void:
 	ControllerType.on_board = not is_paused()
 
@@ -963,8 +963,8 @@ func _on_pressed(dev: int, cmd: StringName) -> void:
 	if is_paused():
 		pause_menu.handle(cmd)
 		return
-	# Esc öffnet wie im Spiel immer die Pause (Mattis 18.12.).
-	if cmd == &"start" or InputRouter.is_escape(dev, cmd):
+	# Esc ist wie im Spiel Zurück; gibt es nichts abzubrechen oder zu schließen, öffnet es die Pause.
+	if cmd == &"start" or (InputRouter.is_escape(dev, cmd) and not _esc_backs()):
 		open_pause()
 		return
 	if _rolling.is_valid():
@@ -987,6 +987,15 @@ func _on_pressed(dev: int, cmd: StringName) -> void:
 		return
 	if is_instance_valid(_widget) and _widget.has_method("handle"):
 		_widget.handle(cmd)
+
+
+## Hätte „Zurück“ jetzt eine Wirkung (Auswahl abbrechen, Fenster schließen)? Sonst öffnet Esc die Pause.
+func _esc_backs() -> bool:
+	if _rolling.is_valid():
+		return false
+	if _board_kind != "":
+		return _board_back.is_valid()
+	return is_instance_valid(_widget) and ControllerType.widget_backs(_widget)
 
 
 ## Maus: wie im Spiel markieren und per Klick bestätigen (im Tutorial darf jedes Gerät bedienen).
