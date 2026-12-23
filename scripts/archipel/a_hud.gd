@@ -167,7 +167,7 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var back_box := StyleBoxFlat.new()
 	back_box.bg_color = Color(UITheme.WOOD_DARK, 0.8)
-	back_box.set_corner_radius_all(8)
+	back_box.set_corner_radius_all(UITheme.R_S)
 	back.add_theme_stylebox_override("panel", back_box)
 	_info.add_child(back)
 	_info.draw.connect(func():
@@ -312,7 +312,7 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD), 14)
+	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD))
 	row.add_child(l)
 	add_child(_trader)
 	_place(_trader, 0.5, 0.0, Rect2((LEFT_UI - RIGHT_UI - TRADER_W) * 0.5, TOP, TRADER_W, 0.0))
@@ -344,7 +344,7 @@ func _drop_trader() -> void:
 func show_window(w: Control) -> void:
 	hide_window()
 	_window = w
-	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12))
+	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, UITheme.R_M, Vector2(16, 12))
 	w.add_theme_stylebox_override("panel", style)
 	UITheme.studs(w)
 	add_child(w)
@@ -380,7 +380,7 @@ func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: 
 	UITheme.menu_panel(pc, UITheme.GOLD, Vector2(30, 20))
 	center.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", UITheme.GAP_L)
 	pc.add_child(v)
 	v.add_child(UITheme.title_label("Handelsangebot", UITheme.fs(UITheme.FS_HEADING)))
 	_offer = OfferCard.new()

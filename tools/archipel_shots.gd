@@ -43,7 +43,7 @@ func _run() -> void:
 		await _frames(4)
 	await _shot("01_neues_spiel")
 	var panel = menu._widget
-	panel._index = panel.ROWS.find("start")
+	panel._index = panel.rows.find("start")
 	_press(&"accept")
 	await _frames(30)
 	await _shot("02_lobby")
