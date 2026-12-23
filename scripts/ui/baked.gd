@@ -32,8 +32,29 @@ static func texture(ci: CanvasItem, key: String, size: Vector2, draw: Callable) 
 			if _cache[k] is Texture2D:
 				_cache.erase(k)
 	_cache[full] = [weakref(ci)]
-	_bake.call_deferred(full, size, s, draw)
+	_queue.append([full, size, s, draw])
+	if not _pumping:
+		_pumping = true
+		_pump.call_deferred()
 	return null
+
+
+## Höchstens so viele Bilder je Bild anfangen: Öffnet eine Tafel mit vielen neuen Kleinteilen, verteilt sich das
+## Backen (je Bild eine eigene Zeichenfläche) auf die nächsten Bilder, statt eins um bis zu 6 ms zu verlängern.
+const PER_FRAME := 3
+static var _queue: Array = []
+static var _pumping := false
+
+
+static func _pump() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	while not _queue.is_empty():
+		for i in mini(PER_FRAME, _queue.size()):
+			var job: Array = _queue.pop_front()
+			_bake(job[0], job[1], job[2], job[3])
+		if not _queue.is_empty():
+			await tree.process_frame
+	_pumping = false
 
 
 ## Zeichnet ein Bild aus texture() an die Stelle rect (ohne PAD gerechnet).

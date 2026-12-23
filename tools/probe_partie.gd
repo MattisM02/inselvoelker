@@ -3,7 +3,7 @@ extends Node
 ## Eingabe (Input.parse_input_event), nie über Regelaufrufe. Was zu tun ist, überlegt die Computer-Logik auf einer
 ## Kopie der Partie; hier wird nur bedient. Nebenbei: Menüs, Hilfe, Erklärung, Verlauf, Handel, Speichern und Laden
 ## mitten in Seewegen, dazu Wächter für Hänger, stehen gebliebene Bänder und Ruckler.
-## Start (braucht ein Fenster):
+## Start (mit Fenster für Bilder; mit --headless ohne Bilder):
 ##   Godot --audio-driver Dummy --screen 1 --path . --resolution 1280x720 res://tools/probe_partie.tscn --
 ##     --geraet=ps5|xbox|maus|tasten --out=<ordner> [--menschen=1] [--plaetze=4] [--volk=0..3] [--seed=N]
 ##     [--lang=en] [--text=130] [--tempo=3] [--runden=N]
@@ -18,6 +18,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
+const ErrorLog = preload("res://tests/error_log.gd")
 const DIRS := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
 const KEYS := {&"up": KEY_UP, &"down": KEY_DOWN, &"left": KEY_LEFT, &"right": KEY_RIGHT, &"accept": KEY_ENTER, &"back": KEY_BACKSPACE,
 	&"x": KEY_X, &"y": KEY_Y, &"lb": KEY_Q, &"rb": KEY_E, &"lt": KEY_H, &"rt": KEY_N, &"start": KEY_TAB, &"info": KEY_I, &"help": KEY_F1,
@@ -64,9 +65,12 @@ var _busy := false
 var _own_us := 0
 var _offers := 0
 var _loaded := 0
+## Skriptfehler und Warnungen der Engine zählen als Befund (sonst stand „PROBE OK“ trotz Abbruch im Menü).
+var _log := ErrorLog.new()
 
 
 func _ready() -> void:
+	OS.add_logger(_log)
 	for a in OS.get_cmdline_user_args():
 		var v := a.get_slice("=", 1)
 		match a.get_slice("=", 0):
@@ -199,6 +203,9 @@ func shot(name: String, limit := 1) -> void:
 	if n >= limit:
 		return
 	_shots[name] = n + 1
+	# Ohne Fenster (--headless, z. B. Dauertest bei schlafendem Zweitbildschirm) gibt es kein Bild zu speichern.
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var t := Time.get_ticks_usec()
 	get_viewport().get_texture().get_image().save_jpg(out.path_join("%s_%s%s.jpg" % [tag, name, "" if n == 0 else "_%d" % n]), 0.9)
@@ -320,7 +327,9 @@ func start_from_menu(mode: String) -> bool:
 				var r: Rect2 = t._list.get_child(row).get_global_rect()
 				await click(Vector2(r.end.x - 30.0, r.get_center().y))
 			else:
-				while t._index != row:
+				for k in 12:
+					if t._index == row:
+						break
 					await press(&"up" if t._index > row else &"down")
 				await press(&"right")
 		if (t.mode if key == "mode" else t.values[key]) != goal[key]:
@@ -330,7 +339,9 @@ func start_from_menu(mode: String) -> bool:
 	if mouse():
 		await click(center(t._list.get_child(t.rows.find("start"))))
 	else:
-		while t.current_row() != "start":
+		for k in 12:
+			if t.current_row() == "start":
+				break
 			await press(&"down")
 		await press(&"accept")
 	await secs(1.0)
@@ -374,7 +385,9 @@ func through_lobby() -> bool:
 	if l._humans_ready() == false:
 		await fail("Lobby: Mensch lässt sich nicht bereit melden")
 		return false
-	while l._seats.size() < places:
+	for k in places * 3:
+		if l._seats.size() >= places:
+			break
 		if mouse():
 			await footer(&"x")
 			await secs(0.2)
@@ -449,7 +462,9 @@ func start_online() -> bool:
 	if not l.archipel:
 		await fail("Host kann Archipel nicht wählen")
 	await shot("lobby_2")
-	while l._seats.size() < places:
+	for k in places * 3:
+		if l._seats.size() >= places:
+			break
 		await press(&"x")
 		await secs(0.4)
 		await press(&"accept")
@@ -661,15 +676,14 @@ func _think() -> void:
 	plan = {"kind": "end", "d": {}}
 	if what != "end" and what != "over":
 		for e in seen:
-			if e.kind in ["built", "crafted", "bank_trade", "ship_assigned", "provisioned", "sail_set", "extra_build", "demolished", "storm_moved"]:
+			if e.kind in ["built", "crafted", "bank_trade", "extra_build", "storm_moved"]:
 				plan = {"kind": str(e.d.what) if e.kind == "built" else e.kind, "d": e.d}
 				break
 
 
 ## Kachel der Leiste, mit der ein Plan beginnt.
 func tile_of(kind: String) -> String:
-	return {"workshop": "work", "ship": "ships", "cross": "ships", "ship_assigned": "ships", "provisioned": "ships", "sail_set": "ships",
-		"crafted": "craft", "bank_trade": "trade", "demolished": "upgrade", "offer": "trade"}.get(kind, kind)
+	return {"workshop": "work", "crafted": "craft", "bank_trade": "trade", "offer": "trade"}.get(kind, kind)
 
 
 func step() -> void:
@@ -713,8 +727,6 @@ func step() -> void:
 			await on_main()
 		"craft":
 			await on_craft()
-		"sea":
-			await on_sea()
 		"trade":
 			await on_trade()
 		"trade_wait":
@@ -797,8 +809,8 @@ func on_pick() -> void:
 	var want := -1
 	match p.kind:
 		"road": want = int(p.d.edge)
-		"village", "harbor": want = int(p.d.vertex)
-		"prod", "workshop", "upgrade", "demolished": want = int(p.d.hex)
+		"village", "harbor", "sealane": want = int(p.d.vertex)
+		"prod", "workshop", "upgrade": want = int(p.d.hex)
 		"storm_moved": want = int(p.d.to)
 		"post":
 			var map: Dictionary = gs.builder.post_hexes()
@@ -889,41 +901,16 @@ func on_slot() -> void:
 		return
 	var px: Vector2 = gs._world_px(gs.extras.slot_pos(gs._slot_hex, slot))
 	if mouse():
-		if p.kind == "demolished":
-			move(px)
-			await secs(1.2)
-			await hold_demolish()
-			return
 		await click(px)
 	else:
 		for k in 8:
 			if gs._slot_i == i:
 				break
 			await press(&"right")
-		if p.kind == "demolished":
-			await press(&"info")
-			await secs(0.3)
-			await hold_demolish()
-			return
 		await press(&"accept")
 
 
-func hold_demolish() -> void:
-	await shot("abreissen", 2)
-	if not gs.explain.is_open():
-		await fail("Erklärung zum Abreißen öffnet nicht")
-	if mouse():
-		for y in range(20, 700, 8):
-			for x in range(240, 1270, 16):
-				if gs.explain.covers(Vector2(x, y)) and gs.explain.on_button(Vector2(x, y)):
-					await click(Vector2(x, y), MOUSE_BUTTON_LEFT, 1.3)
-					return
-		await fail("Knopf „Abreißen“ nicht unter der Maus")
-	else:
-		await press(&"x", 1.3)
-
-
-# ---------------------------------------------------------------- Werkbank, Seekarte, Handel
+# ---------------------------------------------------------------- Werkbank, Handel
 
 func on_craft() -> void:
 	var p := think()
@@ -939,7 +926,9 @@ func on_craft() -> void:
 	if mouse():
 		await click(wb.global_position + wb._origin() + wb._card_rect(ware).get_center())
 	else:
-		while wb.focus != ware:
+		for k in 8:
+			if wb.focus == ware:
+				break
 			await press(&"right" if posmod(ware - wb.focus, 5) <= 2 else &"left")
 		await press(&"accept")
 	if plan == p:
@@ -955,76 +944,6 @@ func on_craft() -> void:
 			await press(&"y")
 		if g().players[me()].stock[5 + ware] >= before:
 			await fail("Werkbank: Rückgängig nimmt die Herstellung nicht zurück")
-
-
-func on_sea() -> void:
-	var p := think()
-	var sm = gs.seamap
-	await secs(0.9)
-	await shot("seekarte_" + str(p.kind), 2)
-	if not p.kind in ["ship", "cross", "ship_assigned", "provisioned", "sail_set"]:
-		await back()
-		return
-	if p.kind == "ship" or p.kind == "provisioned":
-		await sea_button(&"x" if p.kind == "ship" else &"y")
-	else:
-		var want := -1
-		for t in sm.targets:
-			if p.kind == "cross" and int(t.v) == int(p.d.vertex) or p.kind != "cross" and t.kind == "route" and int(t.island) == int(p.d.island):
-				want = int(t.v)
-		if want < 0:
-			await fail("Seekarte ohne Ziel für %s" % p)
-			plan = {"kind": "end", "d": {}}
-			return
-		if mouse():
-			var px: Vector2 = sm.px(sm.berth(want)) if int(sm.shown[sm.target(want).island]) == want else sm.px(gs.extras.vertex_pos(want))
-			if p.kind == "sail_set":
-				move(px)
-				await frames(3)
-				await sea_button(&"lt")
-			else:
-				await click(px)
-				if sm.sel != want and plan == p:
-					await fail("Seekarte: Klick auf Ziel %d trifft %d (%s)" % [want, sm.sel, px])
-		else:
-			for k in 40:
-				if sm.sel == want:
-					break
-				await press(sea_dir(want))
-				await secs(0.14 * Engine.time_scale)
-			if sm.sel != want:
-				await fail("Seekarte: Ziel %d nicht erreichbar" % want)
-			await press(&"lt" if p.kind == "sail_set" else &"accept")
-	if plan == p:
-		await fail("Seekarte: %s ohne Wirkung (%s)" % [p.kind, p.d])
-		plan = {"kind": "end", "d": {}}
-	else:
-		await secs(0.8)
-		await shot("seekarte_nach_" + str(p.kind), 2)
-
-
-func sea_button(cmd: StringName) -> void:
-	if mouse():
-		await click(gs.seamap.marks.global_position + gs.seamap.marks.button_rect(cmd).get_center())
-	else:
-		await press(cmd)
-
-
-func sea_dir(want: int) -> StringName:
-	var sm = gs.seamap
-	var ids: Array = sm.targets.map(func(t): return int(t.v))
-	var first := {sm.sel: &""}
-	var todo: Array = [sm.sel]
-	while not todo.is_empty():
-		var at: int = todo.pop_front()
-		for dir in DIRS:
-			var n: int = sm.step_selection("", ids, at, DIRS[dir])
-			if not first.has(n):
-				first[n] = first[at] if at != sm.sel else dir
-				if n == want:
-					return first[n]
-				todo.append(n)
-	return &"rb"
 
 
 func on_trade() -> void:
@@ -1134,13 +1053,21 @@ func extras() -> bool:
 	if round_no == 2 and not _done.has("explain"):
 		_done["explain"] = true
 		for id in ["prod", "work", "ships", "monument", "craft"]:
+			# Die Leiste ändert sich mit den Regeln (Archipel 2.0: kein „prod“ mehr): Was fehlt, wird übersprungen.
+			if tile_index(id) < 0:
+				continue
 			if mouse():
 				move(gs.bar.global_position + gs.bar._o + gs.bar.tile_rect(tile_index(id)).get_center())
 				await secs(1.5)
 			else:
 				gs.explain.close()
-				while gs.bar.current() != id:
+				for k in gs.bar.items.size() + 1:
+					if gs.bar.current() == id:
+						break
 					await press(&"right")
+				if gs.bar.current() != id:
+					await fail("Leiste: Kachel %s mit Rechts nicht erreichbar" % id)
+					continue
 				await press(&"info")
 			await secs(0.4)
 			await shot("erklaerung_" + id)
@@ -1173,12 +1100,11 @@ func extras() -> bool:
 			await press(&"back")
 		if gs.is_paused() or gs.hud.base.is_history_open() or gs.mode != "main":
 			await fail("Nach Pause und Verlauf nicht zurück im Zug (mode %s)" % gs.mode)
-	# Speichern und Laden, sobald Seewege laufen; später noch einmal mit Segel oder Proviant.
+	# Speichern und Laden, sobald ein Seeweg liegt; später noch einmal mit zwei Seewegen.
 	var pl: Dictionary = g().players[g().current]
-	var sails: bool = pl.routes.values().any(func(r): return int(r.get("sails", 0)) > 0)
 	if online != "":
 		return false
-	if _loaded == 0 and not pl.routes.is_empty() or _loaded == 1 and (sails or bool(pl.get("provisioned", false))):
+	if _loaded == 0 and not pl.routes.is_empty() or _loaded == 1 and pl.routes.size() >= 2:
 		_loaded += 1
 		return await save_and_load()
 	return false
@@ -1224,6 +1150,8 @@ func save_and_load() -> bool:
 
 func _finish() -> void:
 	Engine.time_scale = 1.0
+	for e in _log.take():
+		errors.append("Log: " + e)
 	_slow.sort_custom(func(a, b): return a[0] > b[0])
 	print("PROBE Ruckler über 120 ms: %d, größte [ms, mode, Zug, Spieler]: %s" % [_slow.size(), _slow.slice(0, 12)])
 	print("PROBE %s %s: %d Eingaben, %d Befunde, geladen %d×, Handelsangebote %d" % ["OK" if errors.is_empty() else "FEHLER", tag, presses, errors.size(), _loaded, _offers])

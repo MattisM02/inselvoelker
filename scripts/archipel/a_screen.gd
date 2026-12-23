@@ -13,6 +13,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
+const AThinker = preload("res://scripts/archipel/a_bot_thinker.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
@@ -90,6 +91,9 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
+## Computer denkt im Spieltempo im Hintergrund (a_bot_thinker.gd); _process führt den Schritt aus, wenn er da ist.
+var _thinker = AThinker.new()
+var _think := {}
 ## Online (a_net.gd): net_host setzt main.gd vor start(); der Gast startet mit start_net(). net = null: Partie am Tisch.
 var net_host = null
 var net_client = null
@@ -372,6 +376,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_thinker.cancel()
 	ControllerType.on_board = false
 	ControllerType.split_start = false
 	if net != null:
@@ -507,6 +512,10 @@ func _advance() -> void:
 	bar.close()
 	hud.hide_window()
 	_leave_field()
+	if net_client != null and net.pending():
+		# Gast: Ein eigener Wunsch ist beim Host unterwegs; seine Antwort ruft _advance wieder (a_net.after_step).
+		net.wait()
+		return
 	if net != null and game.phase != AGame.Phase.GAME_OVER and net.watching(game.current):
 		# Online: Ein Mitspieler an einem anderen Gerät ist dran. Der Host speichert auch zu Beginn seines Zugs.
 		if game.phase == AGame.Phase.ROLL and saves():
@@ -643,9 +652,13 @@ func _throw(force := 0.0) -> void:
 	_hand.drop()
 	if mode != "roll":
 		return
-	if net_client != null and not net.roll():
-		# Online als Gast würfelt der Host; ohne Antwort bleibt die Aufforderung stehen.
-		Audio.play("not_allowed", -8.0)
+	if net_client != null:
+		# Online als Gast würfelt der Host: Die Würfel wackeln sofort, seine Augen kommen mit der Antwort (a_net).
+		_hand.stop_shake()
+		hud.base.hide_dice_call()
+		if not net.roll():
+			Audio.play("not_allowed", -8.0)
+			_start_roll()
 		return
 	mode = "dice"
 	_hand.stop_shake()
@@ -800,7 +813,30 @@ func _bot_step() -> void:
 	if mode != "bot" or game.phase != AGame.Phase.MAIN:
 		return
 	var seen := game.visible.size()
-	var what := bot.step(game)
+	if not instant():
+		# Im Spieltempo rechnet der Computer auf einer Kopie im Arbeitsthread, das Bild läuft weiter (bis zu
+		# 13 ms je Schritt). Sofort-Modus (Tests, Simulation) bleibt direkt.
+		_thinker.start(bot, game)
+		_think = {"game": game, "token": _token, "seen": seen}
+		return
+	_bot_stepped(bot.step(game), seen)
+
+
+## Fertig gedachten Schritt ausführen, sobald er da ist und nichts anderes dazwischengekommen ist.
+func _bot_think_poll() -> void:
+	if not _thinker.done() or is_paused():
+		return
+	if mode != "bot" or game == null or game != _think.get("game") or _token != int(_think.get("token", -1)) \
+			or game.phase != AGame.Phase.MAIN:
+		_thinker.cancel()
+		return
+	if _thinker.stale():
+		_thinker.start(bot, game)
+		return
+	_bot_stepped(_thinker.finish(game), int(_think.seen))
+
+
+func _bot_stepped(what: String, seen: int) -> void:
 	if what == "end" or what == "over" or game.phase != AGame.Phase.MAIN:
 		_advance()
 		return
@@ -1028,18 +1064,6 @@ func color_of(p: int) -> Color:
 	return vm.players[p].color()
 
 
-## Kurze Wahl in der Leiste (z. B. welche Werkstatt): items wie in a_action_bar.gd.
-func open_choice(items: Array, on_pick: Callable, on_back: Callable, start := "") -> void:
-	mode = "list"
-	_list_pick = on_pick
-	_list_back = on_back
-	view.set_targets("", [], Color.WHITE)
-	_leave_field()
-	hud.set_info("")
-	hud.set_hints(_kind(), "")
-	bar.open(items, start, [], _kind())
-
-
 ## Nach jedem Bau: Karte und HUD abgleichen; bei Spielende weiter zur Siegtafel.
 func after_build() -> void:
 	_refresh()
@@ -1134,6 +1158,8 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if _thinker.busy():
+		_bot_think_poll()
 	if net != null and game != null and hud != null:
 		net.tick()
 	# Aussetzer der Verbindung: Die Meldung bleibt, bis er vorbei ist.
@@ -1292,12 +1318,6 @@ func _collect_gains(kind: String, gains: Array) -> void:
 		for key in ["harbor", "harbor_lost"]:
 			for island in e[key]:
 				AGains._add(AGains._harbor(sum[key], island), e[key][island])
-
-
-## Gerade angelegte Ladung oder anderer Zugang von Spieler p.
-func _show_gain(p: int, amounts: Array) -> void:
-	if not instant():
-		AGains._add(_fresh_of(p).stock, amounts)
 
 
 func _fresh_of(p: int) -> Dictionary:
@@ -1835,6 +1855,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		explain.hovered = {}
 	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
 	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
+		return
+	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, ruht die Bedienung (Zoom geht).
+	if net_client != null and net.pending() and not (mode != "trade" and (cmd == &"lb" or cmd == &"rb")):
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.

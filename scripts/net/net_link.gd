@@ -135,18 +135,6 @@ func close() -> void:
 	_state = ""
 
 
-func peer_ids() -> Array:
-	var out: Array = []
-	for id in _peers:
-		if _peers[id].state == "ready":
-			out.append(id)
-	return out
-
-
-func peer_address(id: int) -> String:
-	return str(_peers[id].ip) if _peers.has(id) else ""
-
-
 ## Nachricht senden (Host: an Gast id; Gast: an den Host, id egal). false, wenn nicht verbunden.
 func send(id: int, msg: Dictionary) -> bool:
 	var data := NetProto.encode(msg)

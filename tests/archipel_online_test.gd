@@ -217,6 +217,9 @@ func watch_pointer(gs, other: int, own: int) -> void:
 ## Eine Runde Bedienung für den Menschen auf Platz seat. true, wenn etwas getan wurde.
 func _drive(gs, g, me: ABot, seat: int, other: int, offered: Dictionary, i: int) -> void:
 	watch_pointer(gs, other, seat)
+	# Wie am Gerät: Solange ein eigener Wunsch unterwegs ist, ruht die Bedienung (der Bildschirm zeigt „wartet“).
+	if gs.net != null and gs.net.pending():
+		return
 	match gs.mode:
 		"cover", "summary", "yield", "arrive":
 			press(&"accept")

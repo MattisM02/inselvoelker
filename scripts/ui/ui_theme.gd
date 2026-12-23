@@ -302,15 +302,6 @@ static func _rel_luminance(c: Color) -> float:
 	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
 
 
-## Text auf einer Rohstoff-Kachel der Farbe color: kontrastreiche Farbe (res_text_color), ohne Schatten.
-static func res_text(l: Label, font_size: int, color: Color, muted := false) -> void:
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", res_text_color(color, muted))
-	l.add_theme_constant_override("outline_size", 0)
-	l.add_theme_constant_override("shadow_outline_size", 0)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-
-
 ## Holzpaneel im Comicstil: flache Holzfläche mit kaum sichtbarer Maserung, klare dunkle Außenkontur,
 ## farbiger Rand, runde Ecken, keine Verzierungen. border: Randfarbe (z. B. Volksfarbe), opacity: Deckkraft
 ## der Holzfläche, tint: Lasur (Farbe, Stärke = Alpha), z. B. ein Hauch Volksfarbe.
@@ -732,27 +723,6 @@ static func primary_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 			s.bg_color = BRASS
 			s.border_color = BRASS_LIGHT
 	_boxes[key] = s
-	return s
-
-
-## Pergamentband (Hinweise, Überschriften auf dem Brett): hell, Messingkante, Tintentext.
-static func ribbon_box() -> StyleBoxFlat:
-	if _boxes.has("ribbon"):
-		return _boxes["ribbon"]
-	var s := StyleBoxFlat.new()
-	s.bg_color = PARCHMENT
-	s.border_color = BRASS
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(16)
-	s.content_margin_left = 22
-	s.content_margin_right = 22
-	s.content_margin_top = 3
-	s.content_margin_bottom = 4
-	s.shadow_color = Color(0.1, 0.05, 0.02, 0.45)
-	s.shadow_size = 6
-	s.shadow_offset = Vector2(0, 3)
-	s.anti_aliasing = true
-	_boxes["ribbon"] = s
 	return s
 
 

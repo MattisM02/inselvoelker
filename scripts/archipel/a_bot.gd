@@ -33,16 +33,6 @@ func _init(seed_value := 1) -> void:
 	rng.seed = seed_value
 
 
-## Spielt den ganzen Zug des aktiven Spielers.
-func play_turn(g: AGame) -> void:
-	for i in 80:
-		var kind := step(g)
-		if kind == "end" or kind == "over":
-			return
-	if g.phase == AGame.Phase.MAIN:
-		g.end_turn()
-
-
 ## Eine Handlung. Liefert ihre Art ("roll", "storm", "trade", "end", "over" oder die Bauart).
 func step(g: AGame) -> String:
 	var p := g.current

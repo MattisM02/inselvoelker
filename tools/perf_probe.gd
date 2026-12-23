@@ -17,6 +17,8 @@ var _gs: Node
 var _last_event := ""
 ## Was seit dem letzten Bild passiert ist (nur für --spikes): Ereignisse des Spiels.
 var _marks: Array = []
+## Rechenzeit des Mess-Bots (er spielt den Menschen) im laufenden Bild: gehört nicht zum Spiel, wird abgezogen.
+var _probe_usec := 0
 
 
 func _ready() -> void:
@@ -118,6 +120,8 @@ func _uncap() -> void:
 func _measure(label: String, secs: float, each: Callable, stop := Callable()) -> void:
 	print("MESSUNG START ", label)
 	var times: Array[float] = []
+	## Bildzeit ohne die Rechenzeit des Mess-Bots (die Eingabe eines Menschen kostet nichts).
+	var game_times: Array[float] = []
 	var draws := 0.0
 	var procs := 0.0
 	var t0 := Time.get_ticks_usec()
@@ -132,9 +136,12 @@ func _measure(label: String, secs: float, each: Callable, stop := Callable()) ->
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		times.append((now - last) / 1000.0)
-		if times[-1] > 25.0 and times.size() > 2 and _gs != null and "--spikes" in OS.get_cmdline_user_args():
+		game_times.append(times[-1] - _probe_usec / 1000.0)
+		var probe_ms := _probe_usec / 1000.0
+		_probe_usec = 0
+		if game_times[-1] > 20.0 and times.size() > 2 and _gs != null and "--spikes" in OS.get_cmdline_user_args():
 			# Aufteilung: Skripte/Layout bis zum Zeichnen, Zeichnen (CPU), Rest (Warten, nächster Bildanfang).
-			print("    Skript %.1f ms, Zeichnen %.1f ms, Rest %.1f ms, zuletzt: %s" % [(rs_pre[0] - last) / 1000.0, (rs_post[0] - rs_pre[0]) / 1000.0, (now - rs_post[0]) / 1000.0, str(_marks)])
+			print("    Skript %.1f ms (davon Mess-Bot %.1f), Zeichnen %.1f ms, Rest %.1f ms, zuletzt: %s" % [(rs_pre[0] - last) / 1000.0, probe_ms, (rs_post[0] - rs_pre[0]) / 1000.0, (now - rs_post[0]) / 1000.0, str(_marks)])
 			print("  RUCKLER %.1f ms (%s): Modus %s, Phase %d, letztes Ereignis %s" % [times[-1], _pipelines(), _gs.mode, _gs.game.phase, _last_event])
 		_marks.clear()
 		last = now
@@ -157,6 +164,14 @@ func _measure(label: String, secs: float, each: Callable, stop := Callable()) ->
 		if t > 25.0:
 			late += 1
 	print("PERF %s: %d Bilder über 25 ms;" % [label, late])
+	var gs_sorted := game_times.duplicate()
+	gs_sorted.sort()
+	var over := [0, 0]
+	for t in game_times:
+		over[0] += 1 if t > 20.0 else 0
+		over[1] += 1 if t > 33.0 else 0
+	print("SPIEL %s (ohne Mess-Bot): über 20 ms %d, über 33 ms %d, 99 %% %.2f ms, 99,9 %% %.2f ms, max %.1f ms" % [label, over[0], over[1],
+		gs_sorted[int(n * 0.99)], gs_sorted[int(n * 0.999)], gs_sorted[n - 1]])
 	print("PERF %s: %d Bilder, Ø %.1f FPS, Median %.2f ms, 95 %% %.2f ms, 99 %% %.2f ms, max %.1f ms, Ø Draw Calls %d, Knoten %d" % [
 		label, n, n / (total / 1000.0), sorted[n / 2], sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[n - 1],
 		int(draws / n), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
