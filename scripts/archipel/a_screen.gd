@@ -48,8 +48,10 @@ const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
-## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
-const TURN_ZOOM := 0.55
+## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht): maßvoll, Nachbarinseln und Meer bleiben sichtbar.
+const TURN_ZOOM := 0.72
+## Zoom beim Wählen eines Bauplatzes (nur näher, nie weiter weg): Umgebung bleibt im Bild.
+const PICK_ZOOM := 0.72
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -930,11 +932,11 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	bar.close()
 	_leave_field()
 	# Automatische Kamerafahrt: näher heran, die Kamera folgt dann der Auswahl.
-	if view.zoom() > 0.66:
+	if view.zoom() > PICK_ZOOM + 0.04:
 		if _zoom_before < 0.0:
 			_zoom_before = view.zoom()
 			_pan_before = view.pan()
-		view.zoom_by(0.62 - view.zoom())
+		view.zoom_by(PICK_ZOOM - view.zoom())
 	_pick_islands = []
 	_pick_kind = kind
 	_pick_info = info
