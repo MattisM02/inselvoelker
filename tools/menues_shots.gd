@@ -2,7 +2,7 @@ extends Node
 ## Bilder aller Menüs und Bestätigungsdialoge nebeneinander (Hauptmenü, Willkommen, Neues Spiel, Online,
 ## Optionen, Laden, Beenden, Pause samt Unterseiten, Siegtafel), zum Vergleich vorher/nachher.
 ## Aufruf (mit Fenster): godot --path . --audio-driver Dummy --screen 1 --resolution 1280x720
-##   res://tools/menues_shots.tscn -- --out=<ordner>
+##   res://tools/menues_shots.tscn -- --out=<ordner>   (--kurz: nur bis zur Code-Eingabe, ohne Partie)
 
 ## Echte 1080er Bilder: nach „--“ zusätzlich --size=1920x1080 (siehe tools/shot_size.gd).
 const ShotSize = preload("res://tools/shot_size.gd")
@@ -62,6 +62,16 @@ func _run() -> void:
 	_menu().show_join()
 	await _frames(20)
 	await _shot("05b_online_beitreten")
+	# Code halb und ganz getippt: Felder, nächstes Feld, „Verbinden“ als Hauptknopf.
+	_menu()._widget.type("K7P")
+	await _frames(5)
+	await _shot("05c_online_beitreten_halb")
+	_menu()._widget.type("2QX")
+	await _frames(5)
+	await _shot("05d_online_beitreten_voll")
+	if "--kurz" in OS.get_cmdline_user_args():
+		get_tree().quit()
+		return
 	_menu()._show_main()
 	await _frames(10)
 	# Partie mit drei Computern: Pause und ihre Unterseiten.

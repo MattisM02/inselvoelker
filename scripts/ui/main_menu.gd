@@ -266,7 +266,7 @@ func _show_main(select := "") -> void:
 	_focus(sel)
 	_set_widget(_main_box)
 	_title_box.modulate.a = 1.0
-	_set_hints([[&"accept", "Auswählen"]])
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Beenden"]])
 
 
 func _on_main_choice(id: String) -> void:
@@ -510,7 +510,8 @@ func _show_achievements() -> void:
 	var v = AchievementsView.new()
 	v.closed.connect(func(): _show_options("achievements"))
 	_set_widget(v)
-	_set_hints([[&"left", "Seite wechseln"], [&"up", "Blättern"], [&"back", "Zurück"]])
+	v.hints_changed.connect(_set_hints)
+	_set_hints(v.key_hints())
 
 
 ## Sicherheitsfrage vor dem Löschen eines Spielstands; „Nein“ steht vorn und ist gewählt, damit ein schneller
@@ -557,7 +558,8 @@ func _ask_key_reset() -> void:
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
-func _show_quit() -> void:
+## back_to = Knopf, der danach wieder markiert ist (Zurück auf der Hauptseite merkt sich, wo man stand).
+func _show_quit(back_to := "quit") -> void:
 	page = "quit"
 	var m = MenuList.dialog(_kind)
 	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
@@ -565,8 +567,8 @@ func _show_quit() -> void:
 		if id == "yes":
 			quit_requested.emit()
 		else:
-			_show_main("quit"))
-	m.cancelled.connect(func(): _show_main("quit"))
+			_show_main(back_to))
+	m.cancelled.connect(func(): _show_main(back_to))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
@@ -628,3 +630,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"accept", &"start":
 			_buttons[_index].press()
 			_on_main_choice(_buttons[_index].id)
+		&"back":
+			# Zurück geht überall eine Seite zurück; auf der ersten Seite fragt es, ob das Spiel enden soll
+			# („Nein“ ist gewählt, ein zweites Zurück schließt die Frage wieder).
+			_show_quit(_buttons[_index].id)

@@ -335,8 +335,10 @@ func _card(i: int) -> Control:
 	who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	who.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	if bot:
-		who.text = "Computer"
-		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+		# Computer-Plätze treten zurück (Wappen matt, Name matt, keine dritte Zeile, die „Computer“ wiederholt):
+		# Was noch jemand nehmen muss, ist das Hellste.
+		tr.modulate = UITheme.OFF_TINT
+		name_l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	elif claim.is_empty():
 		who.text = "frei"
 		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
