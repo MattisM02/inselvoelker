@@ -128,6 +128,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	SteamLayer.on_unlock = Callable()
 	Crest.clear_cache()
+	# Freigabe im Router, die beim Verlassen der Online-Sitzung noch im Hintergrund entfernt wird: vor dem Ende abwarten.
+	OnlineSession.finish_cleanup(true)
 
 
 ## Aktueller Bildschirm: "menu", "lobby", "game" oder "tutorial".

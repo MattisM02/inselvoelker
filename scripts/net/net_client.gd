@@ -39,7 +39,7 @@ signal pointer(seat: int, kind: String, id: int)
 signal stall(active: bool)
 
 const BALANCE := "res://data/balance.json"
-## So lange wartet call_sync auf die Antwort des Hosts.
+## So lange wartet call_sync auf die Antwort des Hosts (nur Tests ohne Bildschirm; das Spiel wartet nie).
 const SYNC_MS := 3000
 ## In der Partie fragt der Gast so oft nach, ob der Host noch antwortet, und meldet „hakt“, wenn so lange gar
 ## nichts mehr kam (getrennt wird erst nach dem Zeitablauf von ENet, 4–12 s).
@@ -51,7 +51,7 @@ var link := NetLink.new()
 var game = null
 ## "classic" oder "archipel".
 var kind := "classic"
-## Archipel: Alles abfragen, was zur Verbindung gehört (OnlineSession.poll); call_sync wartet damit auf die Antwort.
+## Archipel: Alles abfragen, was zur Verbindung gehört (OnlineSession.poll); call_sync (Tests) wartet damit auf die Antwort.
 var pump := Callable()
 ## Grund, aus dem der letzte call_sync scheiterte.
 var sync_error := ""
@@ -70,7 +70,14 @@ var auto_apply := true
 var _code := {}
 ## Nummern der eigenen Wünsche, auf die der Host noch nicht geantwortet hat.
 var _open := {}
+## Archipel: Wünsche, deren Ergebnis der Spiegel schon selbst angewandt hat (Herstellen, Tausch mit der Bank):
+## Nummer -> vorhergesagte Rückgabe. Ein vorhergesagter Beleg wird beim Eintreffen durch den des Hosts ersetzt.
+var _guess := {}
+## Archipel: letzter Endzustand vom Host. Lehnt er eine Vorhersage ab, gilt wieder dieser Stand.
+var _confirmed := {}
 var _next_id := 1
+## Nummer des zuletzt geschickten Wunschs.
+var last_id := -1
 var _up := false
 var _sync_id := -1
 var _sync_ret = null
@@ -121,6 +128,8 @@ func _connect() -> String:
 	_up = false
 	inbox.clear()
 	_open.clear()
+	_guess.clear()
+	_confirmed = {}
 	if link.start_client(str(_code.ip), int(_code.port), str(_code.code)) != OK:
 		return NetLink.WHY_UNREACHABLE
 	return ""
@@ -160,13 +169,34 @@ func request(a: String, args: Array) -> int:
 	if not link.send(0, {"t": "do" if kind == "archipel" else "act", "id": id, "a": a, "args": args}):
 		return -1
 	_open[id] = Time.get_ticks_msec()
+	last_id = id
 	return id
 
 
-## Archipel: Wunsch schicken und die Antwort des Hosts abwarten (höchstens SYNC_MS). Liefert die Rückgabe des
-## Regelkerns am Host (true oder ein Beleg) oder null, wenn der Host ablehnt oder nicht antwortet (sync_error).
-## Alles, was bis dahin vom Host kommt, wird sofort angewandt: Danach ist der Spiegel auf dem Stand der Antwort.
-func call_sync(a: String, args: Array):
+## Archipel: Wunsch schicken, ohne auf die Antwort zu warten: Der Bildschirm bleibt flüssig, die Antwort kommt
+## wie jeder Schritt des Hosts über inbox. true = unterwegs. guess: Rückgabe, die der Spiegel schon selbst
+## vorhergesagt und angewandt hat; null = keine Vorhersage, der Bildschirm wartet auf die Antwort (busy).
+func call_async(a: String, args: Array, guess = null) -> bool:
+	var id := request(a, args)
+	if id < 0:
+		return false
+	if guess != null:
+		_guess[id] = guess
+	return true
+
+
+## Wartet der Bildschirm auf eine Antwort des Hosts (ein Wunsch ohne eigene Vorhersage ist unterwegs)?
+func busy() -> bool:
+	for id in _open:
+		if not _guess.has(id):
+			return true
+	return false
+
+
+## Archipel, nur Tests ohne Bildschirm: Wunsch schicken und die Antwort abwarten (höchstens SYNC_MS; der
+## Hauptthread steht so lange). Liefert die Rückgabe des Regelkerns am Host (true oder ein Beleg) oder null,
+## wenn der Host ablehnt oder nicht antwortet (sync_error). Danach ist der Spiegel auf dem Stand der Antwort.
+func call_sync(a: String, args: Array, _guess_unused = null):
 	sync_error = NetArchipel.NO_REPLY
 	if _sync_id >= 0 or game == null:
 		return null
@@ -252,6 +282,8 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 				return
 			inbox.clear()
 			_open.clear()
+			_guess.clear()
+			_confirmed = {}
 			started.emit()
 		"ev":
 			if game == null or not _batch_ok(msg):
@@ -283,6 +315,11 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 		"rej":
 			if msg.get("id") is int:
 				_open.erase(msg.id)
+				if _guess.has(msg.id):
+					# Vorhersage abgelehnt: zurück auf den letzten Stand des Hosts (spätere Antworten bringen ihn ohnehin mit).
+					_guess.erase(msg.id)
+					if game != null and kind == "archipel" and not _confirmed.is_empty():
+						game.apply_state(_confirmed)
 				if msg.id == _sync_id:
 					sync_error = str(msg.get("err", ""))
 					_sync_done = true
@@ -323,11 +360,19 @@ func apply_batch(msg: Dictionary) -> bool:
 		return false
 	if msg.get("re") is int:
 		_open.erase(msg.re)
+		var g = _guess.get(msg.re)
+		_guess.erase(msg.re)
+		var ret = msg.get("ret")
+		if g is Dictionary and ret is Dictionary:
+			# Der vorhergesagte Beleg (z. B. in der Rückgängig-Liste der Werkbank) gilt jetzt so, wie der Host ihn ausstellte.
+			g.clear()
+			g.merge(ret)
 	if kind == "archipel":
 		# Ein Zustand je Schritt: erst der neue Stand, dann die Ereignisse (Anzeige und Ton lesen ihn).
 		if not game.apply_state(msg.st[msg.fin]):
 			_fatal("Ungültiger Spielzustand vom Host.")
 			return false
+		_confirmed = msg.st[msg.fin]
 		for e in msg.ev:
 			game.emit_event(e[0], e[1])
 		applied.emit(msg)
@@ -359,7 +404,7 @@ func _init_game(msg: Dictionary) -> String:
 			return "Ungültige Nachricht vom Host."
 		kind = "archipel"
 		game = made[0]
-		game.rpc = call_sync
+		game.rpc = call_async
 		seat = msg.seat
 		info = inf
 		recap = msg.recap if msg.get("recap") is Dictionary else {}
