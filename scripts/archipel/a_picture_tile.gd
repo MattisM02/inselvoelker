@@ -15,7 +15,7 @@ const H := 96.0
 const W := 90.0
 const W_PRIMARY := 98.0
 const COST_H := 30.0
-const MISSING := Color("#b8402f")
+const MISSING := UITheme.RED
 const PICTURE_DIR := "res://assets/baubilder"
 
 static var _cache := {}
@@ -76,7 +76,7 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: 
 		var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
 		if sel and deny > 0.0:
 			border = border.lerp(MISSING.lightened(0.15), deny)
-		var frame := UITheme.panel_style(Color.TRANSPARENT, border, 4 if sel else 2, 8)
+		var frame := UITheme.panel_style(Color.TRANSPARENT, border, UITheme.BORDER_SET if sel else UITheme.BORDER, UITheme.R_S)
 		frame.draw_center = false
 		frame.shadow_size = 0
 		ci.draw_style_box(frame, rect)
@@ -110,11 +110,11 @@ static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callab
 	var font := UITheme.font_bold()
 	var step := minf(36.0, (area.size.x - 5.0) / marks.size())
 	var px := minf(20.0, step - 8.0)
-	var fs := mini(UITheme.fs(16), int(step * 0.62))
+	var fs := mini(UITheme.fs(UITheme.FS_SMALL), int(step * 0.62))
 	var x := area.position.x + (area.size.x - step * marks.size()) * 0.5
 	for m in marks:
 		if int(m.missing) > 0:
-			ci.draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, 5), Rect2(x + 0.5, area.position.y + 3, step - 1.0, 22))
+			ci.draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, UITheme.R_XS), Rect2(x + 0.5, area.position.y + 3, step - 1.0, 22))
 		var num := str(int(m.need))
 		var w := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var left := x + (step - px - w) * 0.5
@@ -128,7 +128,7 @@ static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callab
 static func draw_stages(ci: CanvasItem, it: Dictionary, area: Rect2) -> void:
 	var n := int(it.stages)
 	var left := area.end.x - n * 13.0 - 6.0
-	ci.draw_style_box(UITheme.panel_style(Color(UITheme.WOOD_DARK, 0.8), Color.TRANSPARENT, 0, 5), Rect2(left - 2, area.position.y + 3, n * 13 + 5, 24))
+	ci.draw_style_box(UITheme.panel_style(Color(UITheme.WOOD_DARK, 0.8), Color.TRANSPARENT, 0, UITheme.R_XS), Rect2(left - 2, area.position.y + 3, n * 13 + 5, 24))
 	for k in n:
 		var h := 8.0 + k * 5.0
 		var r := Rect2(left + 1 + k * 13, area.position.y + 24 - h, 10, h)

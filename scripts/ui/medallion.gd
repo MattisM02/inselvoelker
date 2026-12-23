@@ -92,7 +92,7 @@ static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Colo
 	ci.draw_circle(c, inner, bg)
 	# Leichter Lichtschein oben links im Medaillon.
 	ci.draw_circle(c - Vector2(inner, inner) * 0.25, inner * 0.7, Color(1, 0.9, 0.7, 0.07))
-	var mod := Color(0.55, 0.55, 0.55) if dim else Color.WHITE
+	var mod := UITheme.OFF_TINT if dim else Color.WHITE
 	var av := avatar(people_id)
 	if av != null:
 		var pts := PackedVector2Array()

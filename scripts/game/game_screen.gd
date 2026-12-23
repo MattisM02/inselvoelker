@@ -391,7 +391,7 @@ func _start_flight() -> void:
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	row.offset_top = -52.0
 	row.offset_bottom = -22.0
-	Hud.key_row(row, _kind_for(), "A: überspringen", 26.0, UiTheme.FS_SMALL)
+	Hud.key_row(row, _kind_for(), "A: überspringen", UiTheme.KEY_GLYPH, UiTheme.FS_BODY)
 	_canvas.add_child(row)
 
 

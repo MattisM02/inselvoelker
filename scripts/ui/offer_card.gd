@@ -61,7 +61,7 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 func _lane(amounts: Array, incoming: bool) -> Control:
 	var pc := PanelContainer.new()
 	pc.name = "Bekommen" if incoming else "Geben"
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, 14))
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, UITheme.R_L))
 	var clip := Control.new()
 	clip.custom_minimum_size = Vector2(LANE_W - 24, CARD.y + 4)
 	pc.add_child(clip)
@@ -99,8 +99,8 @@ func _lane(amounts: Array, incoming: bool) -> Control:
 		h.ready.connect(func():
 			var t := h.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			t.tween_interval(0.25)
-			t.tween_property(h, "position:x", home.x + shift, 0.45)
-			t.tween_property(h, "position:x", home.x, 0.4), CONNECT_ONE_SHOT)
+			t.tween_property(h, "position:x", home.x + shift, UITheme.T_SLOW)
+			t.tween_property(h, "position:x", home.x, UITheme.T_SLOW), CONNECT_ONE_SHOT)
 	return pc
 
 
@@ -156,7 +156,7 @@ func _button(sym: String, text: String, cmd: StringName, enabled: bool, kind: St
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
 	pc.add_child(h)
-	h.add_child(ButtonGlyph.make(kind, cmd, 30.0))
+	h.add_child(ButtonGlyph.make(kind, cmd, UITheme.KEY_GLYPH_LARGE))
 	var icon := SymbolIcon.make(sym, 34, not enabled)
 	h.add_child(icon)
 	var l := UITheme.label(text, "body", UITheme.PARCHMENT if enabled else UITheme.PARCHMENT_DIM)

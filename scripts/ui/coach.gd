@@ -46,12 +46,12 @@ func _init() -> void:
 	panel.add_child(box)
 	_progress = Label.new()
 	_progress.add_theme_font_override("font", UITheme.font_title())
-	_progress.add_theme_font_size_override("font_size", UITheme.fs(14))
+	_progress.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_progress.add_theme_color_override("font_color", UITheme.GOLD)
 	box.add_child(_progress)
 	_text = Label.new()
 	_text.add_theme_font_override("font", UITheme.font_body())
-	_text.add_theme_font_size_override("font_size", UITheme.fs(18))
+	_text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_text.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Größere Schrift: Tafel wächst mit, damit es nicht mehr Zeilen werden.
@@ -65,7 +65,7 @@ func _init() -> void:
 	_next.add_child(row)
 	_next_label = Label.new()
 	_next_label.add_theme_font_override("font", UITheme.font_bold())
-	_next_label.add_theme_font_size_override("font_size", UITheme.fs(17))
+	_next_label.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_next_label.add_theme_color_override("font_color", UITheme.INK)
 	row.add_child(_next_label)
 	box.add_child(_next)
@@ -98,7 +98,7 @@ func set_kind(kind: String) -> void:
 	if _glyph != null:
 		_glyph.get_parent().remove_child(_glyph)
 		_glyph.queue_free()
-	_glyph = ButtonGlyph.make(kind, &"accept", 22.0)
+	_glyph = ButtonGlyph.make(kind, &"accept", UITheme.KEY_GLYPH_SMALL)
 	_next_label.get_parent().add_child(_glyph)
 	_next_label.get_parent().move_child(_glyph, 0)
 
