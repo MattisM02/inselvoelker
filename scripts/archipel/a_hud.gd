@@ -14,6 +14,7 @@ const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
+const KtBox = preload("res://scripts/ui/kt_box.gd")
 
 ## Linker Rand, den die Karte frei lässt (Spielertafeln, Rohstoffe, Waren).
 const LEFT_UI := ABaseHud.LEFT_UI_ARCHIPEL
@@ -120,16 +121,16 @@ class GoodFloat extends Control:
 	var held := true
 
 	func _draw() -> void:
-		draw_circle(Vector2(17, 17), 19, Color(UITheme.WOOD_DARK, 0.85))
-		draw_arc(Vector2(17, 17), 19, 0, TAU, 28, color, 3.0, true)
+		# Das Symbol (Münze) steht für sich, ein feiner Ring in Volksfarbe sagt, wessen Ertrag es ist.
+		draw_arc(Vector2(17, 17), 18.5, 0, TAU, 32, color, 1.7, true)
 		if blocked:
-			hud.draw_good(self, Rect2(5, 5, 24, 24), good, true)
-			draw_line(Vector2(6, 28), Vector2(28, 6), Color.WHITE, 6.0, true)
-			draw_line(Vector2(6, 28), Vector2(28, 6), UITheme.RED, 3.5, true)
+			hud.draw_good(self, Rect2(3, 3, 28, 28), good, true)
+			draw_line(Vector2(6, 28), Vector2(28, 6), UITheme.INK_BAND, 5.0, true)
+			draw_line(Vector2(6, 28), Vector2(28, 6), UITheme.LACQUER_LINE, 2.6, true)
 			return
-		hud.draw_good(self, Rect2(5, 5, 24, 24), good)
-		draw_string(UITheme.font_bold(), Vector2(40, 25), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.PARCHMENT)
-		draw_string(UITheme.font_bold(), Vector2(39, 24), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.WOOD_DARK.lerp(UITheme.PARCHMENT, 0.92))
+		hud.draw_good(self, Rect2(3, 3, 28, 28), good)
+		draw_string(UITheme.font_bold(), Vector2(40, 26), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SUBHEAD, Color(UITheme.INK_BAND, 0.8))
+		draw_string(UITheme.font_bold(), Vector2(39, 25), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SUBHEAD, UITheme.PARCHMENT)
 
 
 ## vm: Brücke a_view_model.gd (Namen, Farben und Völker der Spieler für die gemeinsamen Bausteine).
@@ -163,15 +164,16 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	_info = UITheme.label("", "small", UITheme.PARCHMENT)
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.clip_text = true
-	_info.add_theme_color_override("font_outline_color", UITheme.WOOD_DARK)
+	_info.add_theme_color_override("font_outline_color", UITheme.INK_BAND)
 	_info.add_theme_constant_override("outline_size", 6)
 	# Dunkler Grund genau hinter dem Text, damit er auch über Feldmarken und Inseln lesbar bleibt.
 	var back := Panel.new()
 	back.show_behind_parent = true
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var back_box := StyleBoxFlat.new()
-	back_box.bg_color = Color(UITheme.WOOD_DARK, 0.8)
-	back_box.set_corner_radius_all(UITheme.R_S)
+	var back_box := UITheme.panel_style(Color(UITheme.INK_BAND, 0.8), Color(UITheme.GOLD_SHADE, 0.6), UITheme.BORDER, UITheme.R_S)
+	back_box.shadow_size = 0
+	back_box.content_margin_top = 0
+	back_box.content_margin_bottom = 0
 	back.add_theme_stylebox_override("panel", back_box)
 	_info.add_child(back)
 	_info.draw.connect(func():
@@ -324,13 +326,20 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	_trader = PanelContainer.new()
 	_trader.name = "HaendlerBand"
 	_trader.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trader.add_theme_stylebox_override("panel", UITheme.frame_box(TraderSign.ORANGE, TraderSign.CREAM, 4, UITheme.R_L, Vector2(18, 6)))
+	# Lesefläche: Pergament mit Tusche, die Außenlinie im Orange des Händlers.
+	var band_box: KtBox = UITheme.kt("perg").duplicate()
+	band_box.border_color = TraderSign.ORANGE.darkened(0.2)
+	band_box.content_margin_left = 18
+	band_box.content_margin_right = 18
+	band_box.content_margin_top = 6
+	band_box.content_margin_bottom = 6
+	_trader.add_theme_stylebox_override("panel", band_box)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	_trader.add_child(row)
 	row.add_child(TraderSign.face(54.0))
-	var l := UITheme.label(text, "body", UITheme.INK)
+	var l := UITheme.label(text, "body", UITheme.TUSCHE)
 	l.add_theme_font_override("font", UITheme.font_bold())
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -367,7 +376,7 @@ func _drop_trader() -> void:
 func show_window(w: Control) -> void:
 	hide_window()
 	_window = w
-	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, UITheme.R_M, Vector2(16, 12))
+	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.NIGHT, 3, UITheme.R_L, Vector2(16, 12))
 	w.add_theme_stylebox_override("panel", style)
 	UITheme.studs(w)
 	add_child(w)
