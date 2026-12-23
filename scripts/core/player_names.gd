@@ -2,6 +2,7 @@ extends RefCounted
 ## Spielernamen: Standardnamen, Bereinigung und die zuletzt benutzten Namen (Schnellauswahl, in user://).
 
 const PlayerState = preload("res://scripts/core/player_state.gd")
+const SafeFile = preload("res://scripts/core/safe_file.gd")
 
 const MAX_LEN := 12
 const MAX_RECENT := 6
@@ -46,10 +47,10 @@ static func is_default(name: String) -> bool:
 
 ## Zuletzt benutzte Namen, neuester zuerst.
 static func recent() -> Array:
-	if path == "" or not FileAccess.file_exists(path):
+	if path == "":
 		return []
 	var j := JSON.new()
-	if j.parse(FileAccess.get_file_as_string(path)) != OK or not j.data is Dictionary:
+	if j.parse(SafeFile.read_text(path, _readable)) != OK or not j.data is Dictionary:
 		return []
 	var out: Array = []
 	for n in j.data.get("recent", []):
@@ -67,8 +68,9 @@ static func remember(name: String) -> void:
 	var list := recent()
 	list.erase(c)
 	list.push_front(c)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify({"recent": list.slice(0, MAX_RECENT)}))
-	f.close()
+	SafeFile.write_text(path, JSON.stringify({"recent": list.slice(0, MAX_RECENT)}), _readable)
+
+
+static func _readable(text: String) -> bool:
+	var j := JSON.new()
+	return j.parse(text) == OK and j.data is Dictionary

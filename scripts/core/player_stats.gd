@@ -2,6 +2,8 @@ extends RefCounted
 ## Statistik je Volk über alle fertigen Partien: Partien, Siege, schnellster Sieg (Runden). Gezählt wird jedes
 ## Volk, das ein Mensch geführt hat; Partien mit Testhilfen zählen nicht (achievements.gd, Tracker).
 
+const SafeFile = preload("res://scripts/core/safe_file.gd")
+
 const LOCAL_PATH := "user://statistik.cfg"
 
 ## Pfad der Datei; leer = nichts speichern. main.gd setzt LOCAL_PATH, Tests lassen ihn leer.
@@ -43,7 +45,7 @@ static func _load() -> void:
 		return
 	_loaded = true
 	var cf := ConfigFile.new()
-	if path == "" or cf.load(path) != OK:
+	if path == "" or SafeFile.load_config(cf, path) != OK:
 		return
 	for people in cf.get_sections():
 		var s := {}
@@ -60,6 +62,6 @@ static func _save() -> void:
 	for people in _data:
 		for k in _data[people]:
 			cf.set_value(people, k, _data[people][k])
-	var err := cf.save(path)
+	var err := SafeFile.save_config(cf, path)
 	if err != OK:
 		push_warning("Statistik nicht gespeichert (%s)" % error_string(err))
