@@ -233,6 +233,14 @@ func _defer_build() -> bool:
 	return is_inside_tree() and not reduced()
 
 
+## Endet die Partie, gibt Fx den Bauton wieder frei: Sonst riefe Audio danach (etwa in der Anleitung) die
+## Prüfung einer gelöschten Fx auf (Skriptfehler „reduced“ auf fremdem Knoten).
+func _exit_tree() -> void:
+	var audio := _audio()
+	if audio != null and "defer_build" in audio and audio.defer_build == Callable(self, &"_defer_build"):
+		audio.defer_build = Callable()
+
+
 func reduced() -> bool:
 	return view != null and view.has_method("motion_reduced") and view.motion_reduced()
 
