@@ -33,7 +33,7 @@ Englisch eintragen; Symbole je 256 × 256 px, farbig und grau (gesperrt), im Low
 | WIN_SEEFAHRERBUND | Herr der Küsten | Lord of the Coasts | Mit dem Seefahrerbund gewinnen |
 | ALL_PEOPLES | Kenner aller Völker | Friend of All Peoples | Mit jedem der vier Völker gewinnen |
 | FIRST_CITY | Stadtrecht | Town Charter | Erste Stadt bauen |
-| ALL_CITIES | Städtebund | League of Cities | Alle 4 eigenen Städte in einer Partie bauen |
+| ALL_CITIES | Städtebund | League of Cities | Alle eigenen Städte in einer Partie bauen (4, auf großen Brettern 6 bzw. 8) |
 | LONGEST_ROAD | Lange Handelsstraße | Long Trade Road | Längsten Handelsweg erringen |
 | ROAD_10 | Endlose Wege | Endless Roads | Handelsweg aus 10 Straßen am Stück |
 | LARGEST_ARMY | Starke Wache | Strong Guard | Stärkste Wache erringen |

@@ -83,6 +83,8 @@ var view
 var hud
 ## Ebene über der Anzeige, unter dem Pausemenü (Ebene 10).
 var layer: CanvasLayer
+## Eigene Prüfung für Audio.defer_build (beim Verlassen wieder entfernt).
+var _defer_fn := Callable()
 var _root: Control
 ## Ertragsschilder nach dem Wurf: eigene Ebene über Bühne und Tafeln, verdeckt nur unter Abdeckbild und Pause.
 var gains: GainShelf
@@ -190,7 +192,8 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		# Der Bauton gehört zum Aufprall der Figur, nicht zum Ereignis (sonst 0,24 s zu früh).
 		var audio := _audio()
 		if audio != null and "defer_build" in audio:
-			audio.defer_build = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
+			_defer_fn = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
+			audio.defer_build = _defer_fn
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
 	if hud != null and "held_fn" in hud:
@@ -225,6 +228,14 @@ func _prewarm() -> void:
 		warm.queue_free()
 		_flyers[0].node.visible = false
 		_flyers[0].node.modulate.a = 1.0
+
+
+## Endet die Partie, gibt Fx den Bauton wieder frei: Sonst riefe Audio danach (etwa in der Anleitung) die
+## Prüfung einer gelöschten Fx auf (Skriptfehler „reduced“ auf fremdem Knoten).
+func _exit_tree() -> void:
+	var audio := _audio()
+	if audio != null and "defer_build" in audio and audio.defer_build == _defer_fn:
+		audio.defer_build = Callable()
 
 
 func reduced() -> bool:

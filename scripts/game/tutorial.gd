@@ -469,8 +469,8 @@ func _busy_rects() -> Array:
 		if is_instance_valid(c) and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	out.append(view.dice_screen_rect())
-	for s in view.sign_screen_rects():
-		out.append(s.grow(8.0))
+	# Den Abstand hält choose_place selbst ein (Coach.MARGIN).
+	out.append_array(view.sign_screen_rects())
 	for id in _board_ids:
 		out.append(_board_rect(id))
 	return out
