@@ -5,6 +5,10 @@ extends RefCounted
 ## Gewollt gekürzte Labels (feste Breite mit „…“) tragen die Meta "trim_ok" und gelten nicht als abgeschnitten.
 
 const SLACK := 1.5
+const I18n = preload("res://scripts/core/i18n.gd")
+static var _UMLAUT := RegEx.create_from_string("[äöüßÄÖÜ]")
+## Auch deutschen Text bei englischer Sprache melden (Bildwerkzeuge mit --lang=en schalten das ein).
+static var german_check := false
 
 
 static func check(root: Node) -> Array[String]:
@@ -36,6 +40,9 @@ static func _problem(c: Control, view: Rect2) -> String:
 		text = (c as RichTextLabel).get_parsed_text()
 	if text.strip_edges() == "" or c.modulate.a < 0.05 or c.size.x < 1.0:
 		return ""
+	var german := _german(c, text)
+	if german != "":
+		return german
 	var r := c.get_global_rect()
 	# In einer Bildlaufliste zählt nur der sichtbare Teil (der Rest ist weggescrollt, nicht abgeschnitten).
 	var vis := r
@@ -88,6 +95,25 @@ static func _problem(c: Control, view: Rect2) -> String:
 				return "ragt aus %s (%s in %s) – „%s“" % [pc.name, r, pr, _short(text)]
 			break
 		p = p.get_parent()
+	return ""
+
+
+## Englisch eingestellt, aber deutscher Text zu sehen (Umlaut oder ein deutscher Tabellenschlüssel).
+static func _german(c: Control, text: String) -> String:
+	if not german_check or TranslationServer.get_locale().substr(0, 2) != "en":
+		return ""
+	var shown := text
+	if c.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED and not c is RichTextLabel:
+		shown = String(TranslationServer.translate(text))
+		if shown == text and "\n" in text:
+			shown = "\n".join(Array(text.split("\n")).map(func(line): return String(TranslationServer.translate(line))))
+	for line in shown.split("\n"):
+		var s := line.strip_edges()
+		if s == "":
+			continue
+		var en := I18n.english(s)
+		if _UMLAUT.search(s) != null or (en != "" and en != s):
+			return "deutsch – „%s“" % _short(s)
 	return ""
 
 

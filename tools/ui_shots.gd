@@ -3,7 +3,8 @@ extends Node
 ## Spiel (Aktionsleiste), Pause, Handel (Rohstoffwahl), Abwerfen bei einer 7, Zugwechsel, Angebot, Sieg.
 ## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/ui_shots.tscn --audio-driver Dummy --
 ##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720] [--lang=en] [--text=130] [--ui=125]
-## Zu jedem Bild prüft tools/text_fit.gd die sichtbaren Texte; Befunde stehen in <ordner>/<prefix>_textfit.txt.
+## Zu jedem Bild prüft tools/text_fit.gd die sichtbaren Texte (mit --lang=en auch auf deutschen Rest); Befunde stehen in
+## <ordner>/<prefix>_textfit.txt.
 
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -68,6 +69,7 @@ func _run() -> void:
 		get_tree().root.content_scale_factor = _ui / 100.0
 	if _lang != "":
 		preload("res://scripts/core/i18n.gd").apply(_lang)
+		TextFit.german_check = _lang == "en"
 	await _frames(45)
 	await _shot("hauptmenue")
 	# Seiten des Hauptmenüs direkt über ihre Kennung öffnen (die Reihenfolge der Einträge ändert sich mit
@@ -246,7 +248,7 @@ func _run() -> void:
 	await _shot("karten_menue_ende")
 	_press(&"back")
 	await _frames(10)
-	gs.fx.showcase(0, "card", "Wächter", "Der Wächter vertreibt den Sturm.", "guard")
+	gs.fx.showcase(0, "card", Res.DEV_NAMES.guard, Res.DEV_TEXTS.guard, "guard")
 	await _frames(40)
 	await _shot("karte_ausgespielt")
 	await _frames(200)
