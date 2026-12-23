@@ -60,6 +60,15 @@ var _plan: Dictionary = {}
 var _online: OnlineSession = null
 
 
+func _notification(what: int) -> void:
+	# Rausgetabbt oder minimiert: weiter im festen Takt statt von Windows auf wenige Bilder gebremst,
+	# damit Netz, Bots und Animationen laufen und Gäste online weiterspielen können.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Settings.set_background(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Settings.set_background(false)
+
+
 func _ready() -> void:
 	var qa := QaAutoplay.wanted()
 	if qa:
