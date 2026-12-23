@@ -458,7 +458,7 @@ func _board_visible_error(gs) -> String:
 	# Samt Hafenschildern (feste Größe im Bild) und nichts unter dem Protokoll (fit_blocks).
 	var fov: float = gs.view.camera().fov
 	var shape: Dictionary = gs.view.fit_shape()
-	var sign_px: Vector2 = gs.view.sign_pixels(fov, size)
+	var sign_px: Vector2 = gs.view.sign_pixels(fov, size, float(shape.get("sign_k", 1.0)))
 	var bs: Rect2 = gs.view.projected_bounds(shape.points, ov.position, ov.target, fov, size, shape.signs, sign_px)
 	print("UI_FUZZ Brettausschnitt: Brett %s (mit Schildern %s) im freien Bereich %s (Bild %s)" % [b, bs, free, size])
 	if not free.grow(1.0).encloses(b) or not free.grow(1.0).encloses(bs):
