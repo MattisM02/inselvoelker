@@ -23,10 +23,11 @@ Beides braucht ein Fenster: auf diesem Rechner immer `--screen 1` (Dell).
 
 - Was den Rundgang ruhig hält: `--fixed-fps 60` (jeder Schritt genau 1/60 s), feste Seeds, Testpartie mit festem
   Zufall, Protokoll vor jedem Bild aufgefüllt (es gibt Zeilen sonst nach Wanduhr frei), Würfel-Hinweis und
-  Fähigkeitsringe für das Bild ruhig gestellt (pulsieren sonst nach Wanduhr). Einzige Restabweichung: Uhrzeit des
-  Spielstands auf „Laden“ (≤ 0,01 %).
-- Gemessen 24.12.2026: 10 Läufe hintereinander (je 2 parallel), 10 × 28 Bilder ohne Abweichung über der Grenze,
-  stärkste Abweichung 0,010 %. Gegenprobe (falsche Referenz) schlägt mit 20,7 % fehl. Lauf ≈ 32 s.
+  Fähigkeitsringe für das Bild ruhig gestellt (pulsieren sonst nach Wanduhr), Funken der Ereignis-Bänder entfernt
+  (globaler Zufall), feste Speicherzeit für „Spiel laden“.
+- Gemessen 24.12.2026: 10 Läufe hintereinander, 10 × 28 Bilder ohne Abweichung über der Grenze, stärkste
+  Abweichung 0,009 % (Kantenglättung der 3D-Szene), die meisten Bilder bitgenau. Gegenprobe (falsche Referenz)
+  schlägt mit 20,7 % fehl. Lauf ≈ 32 s.
 - Referenzen sind Windows-Bilder dieses Rechners; unter Linux (CI, xvfb) nur als Hinweis mit Differenzbildern.
 
 ## Layout-Matrix

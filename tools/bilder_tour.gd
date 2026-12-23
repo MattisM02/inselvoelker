@@ -22,6 +22,7 @@ const LayoutAudit = preload("res://tools/layout_audit.gd")
 const Golden = preload("res://tools/golden.gd")
 const ShotSize = preload("res://tools/shot_size.gd")
 const AbilityMark = preload("res://scripts/ui/ability_mark.gd")
+const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 
 ## Bildschirme, auf denen mehrere Spieler gleichzeitig wählen (je Platz ein Fokus) oder keiner wählt.
 const FOCUS_ANY := ["lobby", "spiel_zugwechsel", "erfolg_meldung", "angebot"]
@@ -425,6 +426,10 @@ func _shot(shot_name: String) -> void:
 		hud.set_process(false)
 		hud._dice_call.modulate = Color.WHITE
 	# Fähigkeitsringe atmen ebenfalls nach Wanduhr (ability_mark.gd): für das Bild ruhig.
+	# Funken der Ereignis-Bänder fliegen nach globalem Zufall (event_ribbon.gd): für das Bild weg.
+	for r in get_tree().get_nodes_in_group(EventRibbon.GROUP):
+		r._sparks.clear()
+		r.queue_redraw()
 	var was_still: bool = AbilityMark.still
 	AbilityMark.still = true
 	var marks: Array = []
