@@ -591,6 +591,9 @@ func save_now() -> String:
 			plain[-1]["resigned"] = true
 		if cpu:
 			plain[-1]["level"] = str(seats[i].get("level", Bot.DEFAULT_LEVEL))
+		elif seats[i].has("gid"):
+			# Platz eines Online-Gastes: „Online fortsetzen“ hält ihn für ihn frei.
+			plain[-1]["online"] = true
 	var extra := {"stats": stats.duplicate(true), "tainted": achievements.tainted,
 		"recap": range(seats.size()).map(recap_data)}
 	if bot != null:

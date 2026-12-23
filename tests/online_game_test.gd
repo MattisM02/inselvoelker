@@ -16,6 +16,8 @@ const NetCode = preload("res://scripts/net/net_code.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const SeatAssign = preload("res://scripts/ui/seat_assign.gd")
 
 const KEYBOARD := -1
 ## Animationen laufen im Test schneller (die Verbindung selbst misst echte Zeit).
@@ -34,7 +36,12 @@ var _saves := ""
 ## --shots=ORDNER (nur mit Fenster, ohne --headless): Bilder beider Seiten für die Abnahme.
 var _shots := ""
 var _shot_done := {}
-var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0, "summaries": 0}
+var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0, "summaries": 0, "resumed": 0}
+## Ab diesem Zug speichert der Host in seinem eigenen Zug, beendet die Sitzung und setzt den Spielstand unter
+## „Online fortsetzen“ mit neuem Code fort; der Gast kommt damit auf seinen alten Platz (Code über _out.code).
+const RESUME_TURN := 12
+## Host: Ergebnisdatei des Gastes (daneben .code mit dem neuen Code beim Fortsetzen).
+var _guest_out := ""
 ## Der Gast trennt in diesem Zug einmal die Verbindung und kommt nach ein paar Sekunden zurück.
 const CUT_TURN := 8
 ## Host tabbt in diesen Zügen raus (vor dem Abriss des Gastes).
@@ -169,6 +176,7 @@ func run_host() -> void:
 		return
 
 	var out := ProjectSettings.globalize_path("user://online_game_guest_%d.json" % OS.get_process_id())
+	_guest_out = out
 	var args: Array = ["--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
 		"res://tests/online_game_test.tscn", "--", "--guest=" + s.code(), "--out=" + out]
 	if _shots == "":
@@ -210,8 +218,15 @@ func run_host() -> void:
 	eq(range(gs.seats.size()).filter(func(i): return gs.is_cpu(i)).size(), 2, "zwei Computerplätze")
 	check(gs.can_save(), "der Host speichert die Partie")
 	var seen := {"net": false, "remote_roll": false, "away": false, "away_moves": 0, "host_away": false,
-		"host_back": false, "away_guest_steps": 0, "away_guest_roll": false}
+		"host_back": false, "away_guest_steps": 0, "away_guest_roll": false, "resumed": false}
 	var ok := await drive_host(gs, seen)
+	# Nach dem Fortsetzen laufen Partie und Sitzung neu.
+	check(seen.resumed, "Partie online gespeichert, mit neuem Code fortgesetzt und weitergespielt")
+	if is_instance_valid(main._game) and main._game.game != null:
+		gs = main._game
+		g = gs.game
+	if main.online() != null:
+		s = main.online()
 	check(ok, "Host: Partie läuft bis zum Ende durch")
 	if not ok:
 		OS.kill(pid)
@@ -238,6 +253,7 @@ func run_host() -> void:
 		check(int(data.dice) > 10, "beim Gast liefen die Würfel (%d Würfe)" % int(data.dice))
 		check(not bool(data.leak), "der Gast hat nie fremde Karten oder den Stapel gesehen")
 		eq(int(data.reconnects), 1, "der Gast war einmal getrennt und kam auf seinen Platz zurück")
+		eq(int(data.get("resumed", 0)), 1, "der Gast kam mit dem neuen Code in die fortgesetzte Partie")
 		var gp: Dictionary = data.get("ptr", {})
 		say("    Zeiger: Host %d Platzwahlen, sieht %d Bilder; Gast %d Platzwahlen, sieht %d Bilder" % [_ptr.picks, _ptr.seen, int(gp.get("picks", 0)), int(gp.get("seen", 0))])
 		check(_ptr.picks > 0 and int(gp.get("seen", 0)) > 0, "Gast sieht den Zeiger des Hosts (%d Bilder, %d Platzwahlen)" % [int(gp.get("seen", 0)), _ptr.picks])
@@ -247,6 +263,8 @@ func run_host() -> void:
 		say("    Partie: Zug %d, Sieger Platz %d; Gast: %d Wünsche, %d abgelehnt, %d Würfe, %d× abgeworfen" % [
 			g.turn_number, g.winner, int(data.requests), int(data.rejects), int(data.dice), int(data.discards)])
 		DirAccess.remove_absolute(out)
+		if FileAccess.file_exists(out + ".code"):
+			DirAccess.remove_absolute(out + ".code")
 	else:
 		check(false, "Ergebnis des Gastes lesbar")
 		OS.kill(pid)
@@ -325,6 +343,18 @@ func drive_host(gs, seen: Dictionary) -> bool:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			main.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
 			check(not Settings.background, "Host wieder im Vordergrund")
+		# Speichern → Laden → Hosten: in der Aktionsphase des eigenen Zugs, wenn der Gast verbunden ist.
+		if not seen.resumed and seen.host_back and g.turn_number >= RESUME_TURN and g.phase == Game.Phase.MAIN \
+				and gs.mode == "widget" and not gs.is_remote(g.active) and not gs.is_cpu(g.active) \
+				and not gs.seats.any(func(e): return bool(e.get("away", false))):
+			seen.resumed = true
+			if not await resume_host(gs):
+				return false
+			gs = main._game
+			gs.bot_delay = 0.0
+			g = gs.game
+			changed = Time.get_ticks_msec()
+			continue
 		if g.phase == Game.Phase.GAME_OVER:
 			return true
 		if not is_instance_valid(gs):
@@ -366,6 +396,52 @@ func drive_host(gs, seen: Dictionary) -> bool:
 	return false
 
 
+## Host speichert mitten in der Partie, beendet die Sitzung (die Gäste landen in der Code-Eingabe) und setzt den
+## Spielstand unter „Online fortsetzen“ fort: Der Platz des Gastes wartet, bis er mit dem neuen Code anfragt.
+func resume_host(gs) -> bool:
+	var before := summary(gs.game)
+	var slot: int = gs.save_slot
+	check(gs.save_now() == "", "Host speichert mitten in der Online-Partie (Zug %d)" % before.turn)
+	var info: Dictionary = SaveSlots.read(slot)
+	check(bool(info.meta.get("online", false)), "Spielstand ist als Online-Partie gekennzeichnet")
+	var marked: Array = range(info.data.seats.size()).filter(func(i): return bool(info.data.seats[i].get("online", false)))
+	eq(marked, [_remote], "im Spielstand ist nur der Platz des Gastes ein Online-Platz")
+	main._show_menu()
+	await frames(5)
+	check(MainMenu.resumable().has(slot), "„Online fortsetzen“ bietet den Spielstand an")
+	main._resume_online(KEYBOARD, slot)
+	await frames(5)
+	var assign = lobby()
+	if not check(assign is SeatAssign and assign.net and main.online() != null and main.online().role == "host", "Platzwahl zum Fortsetzen offen"):
+		return false
+	var s: OnlineSession = main.online()
+	s.host.link.rate_burst = 1000000.0
+	s.host.link.rate_per_sec = 1000000.0
+	eq(assign.net_seats(), [_remote], "der Platz des Gastes wartet auf ihn")
+	# Der Host nimmt seinen eigenen Platz; ohne den Gast geht es noch nicht los.
+	press(&"accept")
+	press(&"accept")
+	await frames(3)
+	check(not is_instance_valid(main._game), "ohne den Gast startet die fortgesetzte Partie nicht")
+	await shot("s5_01_host_fortsetzen_wartet")
+	var f := FileAccess.open(_guest_out + ".code", FileAccess.WRITE)
+	f.store_string(s.code())
+	f.close()
+	check(await wait_for(func(): return is_instance_valid(assign) and assign.asking() != "", 60000), "Gast fragt mit dem neuen Code an")
+	eq(assign.asked_seat(), _remote, "die Anfrage zeigt den alten Platz des Gastes")
+	await shot("s5_02_host_fortsetzen_anfrage")
+	press(&"accept")
+	check(await wait_for(func(): return is_instance_valid(main._game) and main._game.game != null, 30000), "fortgesetzte Partie läuft")
+	if not is_instance_valid(main._game):
+		return false
+	var g = main._game.game
+	eq(int(g.turn_number), int(before.turn), "es geht im gespeicherten Zug weiter")
+	eq(JSON.stringify(summary(g).vp), JSON.stringify(before.vp), "Siegpunkte wie beim Speichern")
+	check(main._game.is_remote(_remote) and not main._game.is_cpu(_remote), "der Platz gehört wieder dem Gast")
+	check(await wait_for(func(): return s.host.is_online(s.host.gid_of_seat(_remote)), 10000), "Gast ist in der fortgesetzten Partie verbunden")
+	return true
+
+
 # --- Gast -------------------------------------------------------------------------
 
 ## So oft leuchtete beim Gast eine Volksfähigkeit auf (auch nach dem Wiederverbinden, dann neuer Bildschirm).
@@ -395,15 +471,11 @@ func run_guest() -> void:
 	eq(gs.net_seat, int(c.seat), "Gast kennt seinen Platz")
 	check(gs.is_remote(0) and not gs.is_remote(gs.net_seat), "alle anderen Plätze sind entfernt")
 	check(not gs.can_save(), "der Gast speichert nicht (das macht der Host)")
-	c.applied.connect(func(_m):
-		if _leaks(c):
-			_stats.leak = true)
-	c.rejected.connect(func(_id, err):
-		_stats.rejects += 1
-		say("    abgelehnt: ", err))
-	c.dice.connect(func(_p, _d): _stats.dice += 1)
+	_watch_client(c)
 	gs.hud.ability_ready.connect(func(_p): _flashes += 1)
 	var ok := await drive_guest(c)
+	if main.online() != null:
+		c = main.online().client
 	check(_flashes > 0, "Gast: Volksfähigkeit leuchtet beim Bereitwerden auf (%d-mal)" % _flashes)
 	check(ok, "Gast: Partie läuft bis zum Ende durch")
 	gs = main._game
@@ -417,6 +489,39 @@ func run_guest() -> void:
 		await get_tree().create_timer(20.0).timeout
 		await shot("s3_04_gast_sieg")
 	_report(summary(g) if g != null else {})
+
+
+func _watch_client(c) -> void:
+	c.applied.connect(func(_m):
+		if _leaks(c):
+			_stats.leak = true)
+	c.rejected.connect(func(_id, err):
+		_stats.rejects += 1
+		say("    abgelehnt: ", err))
+	c.dice.connect(func(_p, _d): _stats.dice += 1)
+
+
+## Gast: Der Host hat die Partie beendet, um sie online fortzusetzen. Mit dem neuen Code (Datei vom Host) beitreten;
+## der Host nimmt an, und es geht auf dem alten Platz weiter. Liefert den neuen Client oder null.
+func guest_resume(seat: int):
+	_stats.resumed += 1
+	check(await wait_for(func(): return FileAccess.file_exists(_out + ".code"), 90000), "Gast: neuer Code vom Host")
+	if not FileAccess.file_exists(_out + ".code"):
+		return null
+	await frames(5)
+	main._join_online(KEYBOARD, FileAccess.get_file_as_string(_out + ".code").strip_edges())
+	var back := func() -> bool:
+		var o = main.online()
+		return o != null and o.client != null and o.client.game != null and is_instance_valid(main._game) \
+			and main._game.game != null and main._game.game == o.client.game
+	if not check(await wait_for(back, 90000), "Gast: mit dem neuen Code zurück in der Partie"):
+		return null
+	var c = main.online().client
+	check(main._game.net_seat == seat, "Gast sitzt in der fortgesetzten Partie auf seinem alten Platz")
+	_watch_client(c)
+	main._game.hud.ability_ready.connect(func(_p): _flashes += 1)
+	await shot("s5_03_gast_fortgesetzt")
+	return c
 
 
 ## Gast: Platz des Menschen am Host (kein Computer, nicht der eigene).
@@ -434,6 +539,7 @@ func _report(sum: Dictionary) -> void:
 	if f != null:
 		f.store_string(JSON.stringify({"summary": sum, "passed": passed, "failed": failed + (1 if sum.is_empty() else 0), "requests": _stats.requests,
 			"rejects": _stats.rejects, "leak": _stats.leak, "dice": _stats.dice, "discards": _stats.discards, "reconnects": _stats.reconnects,
+			"resumed": _stats.resumed,
 			"ptr": {"seen": _ptr.seen, "own": _ptr.own, "stale": _ptr.stale, "picks": _ptr.picks}}))
 		f.close()
 
@@ -471,6 +577,16 @@ func drive_guest(c) -> bool:
 			changed = Time.get_ticks_msec()
 		elif Time.get_ticks_msec() - changed > STUCK_MS:
 			break
+		if main.online() == null and _stats.resumed == 0 and g != null and g.turn_number >= RESUME_TURN:
+			# Der Host setzt die Partie online fort: mit dem neuen Code zurück.
+			c = await guest_resume(seat)
+			if c == null:
+				return false
+			gs = main._game
+			gs.bot_delay = 0.0
+			g = gs.game
+			changed = Time.get_ticks_msec()
+			continue
 		if main.online() == null:
 			say("  Gast: Verbindung weg")
 			return false

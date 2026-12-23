@@ -164,4 +164,7 @@ static func make_meta(g, seats: Array) -> Dictionary:
 	for h in g.board.hexes:
 		if h.land:
 			tiles.append([h.coord.x, h.coord.y, str(h.terrain)])
-	return {"players": pl, "turn": int(g.turn_number), "active": int(g.active), "radius": int(g.board.radius), "tiles": tiles}
+	# Online gespielt (ein Platz gehört einem Gast): „Online fortsetzen“ zeigt den Spielstand an.
+	var online := seats.any(func(st): return st is Dictionary and st.has("gid"))
+	return {"players": pl, "turn": int(g.turn_number), "active": int(g.active), "radius": int(g.board.radius), "tiles": tiles,
+		"online": online}
