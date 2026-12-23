@@ -987,6 +987,9 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				_finish_bot(seat)
 			elif not _seats[seat].locked:
 				_lock(seat)
+			elif _solo_start():
+				# Allein und schon bereit: ein zweites A startet (wie Start), statt still nichts zu tun.
+				_try_start()
 		&"back":
 			_cancel_countdown()
 			if _seats[seat].locked:
@@ -1297,6 +1300,11 @@ func _locked_by_other(idx: int, seat: int) -> bool:
 		if j != seat and _seats[j].locked and _seats[j].idx == idx:
 			return true
 	return false
+
+
+## Ein einzelner Mensch am Rechner (nicht online), bereit: dann startet auch A.
+func _solo_start() -> bool:
+	return net_role == "" and human_count() == 1 and _humans_ready()
 
 
 ## Start sofort (Start/+ oder Balken voll). Liefert, ob gestartet wurde.
