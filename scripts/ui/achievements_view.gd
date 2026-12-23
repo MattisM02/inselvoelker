@@ -23,6 +23,9 @@ var page := 0
 var _tabs: Array = []
 var _pages: Array = []
 var _scroll: ScrollContainer
+var _body: Control
+var _cells: Array[Control] = []
+var _cols: Array[Control] = []
 
 
 func _init() -> void:
@@ -47,6 +50,7 @@ func _init() -> void:
 	var body := Control.new()
 	body.custom_minimum_size = BODY
 	box.add_child(body)
+	_body = body
 	_pages = [_achievements_page(), _stats_page()]
 	for p in _pages:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -97,6 +101,7 @@ func _cell(a: Array, unlocked: bool) -> Control:
 	var pc := PanelContainer.new()
 	pc.name = a[0]
 	pc.custom_minimum_size = CELL
+	_cells.append(pc)
 	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if unlocked else UITheme.BRASS_DARK, UITheme.R_M))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", UITheme.GAP_L)
@@ -167,7 +172,26 @@ func _number(grid: GridContainer, text: String, kind: String, color: Color) -> v
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.custom_minimum_size.x = COL_W
+	_cols.append(l)
 	grid.add_child(l)
+
+
+## Platz für die Tafel (vom Hauptmenü): Bei kleiner Fläche (1024×576, z. B. UI-Größe 125 %) werden Seite,
+## Erfolgs-Kacheln und Statistik-Spalten schmaler bzw. niedriger, statt aus dem Bild zu ragen. Einmal beim Öffnen.
+func fit_room(room: Vector2) -> void:
+	var frame := get_theme_stylebox(&"panel").get_minimum_size()
+	var tabs_h: float = _tabs[0].get_combined_minimum_size().y + UITheme.GAP_L
+	var w := clampf(room.x - frame.x, 600.0, BODY.x)
+	var h := clampf(room.y - frame.y - tabs_h, 240.0, BODY.y)
+	_body.custom_minimum_size = Vector2(w, h)
+	# Zwei Spalten wie bisher, Rest (Bildlaufleiste) bleibt gleich.
+	var cell_w := floorf((w - (BODY.x - 2.0 * CELL.x)) / 2.0)
+	for c in _cells:
+		c.custom_minimum_size.x = cell_w
+	# Statistik: Volksspalte bleibt, die vier Zahlenspalten teilen sich den Rest.
+	var col := clampf(floorf((w - 234.0 - 4.0 * 12.0 - 12.0) / 4.0), 120.0, COL_W)
+	for l in _cols:
+		l.custom_minimum_size.x = col
 
 
 func handle(cmd: StringName) -> void:

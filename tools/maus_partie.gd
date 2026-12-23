@@ -2,8 +2,8 @@ extends Node
 ## Ganze Partie nur mit der Maus: Hauptmenü → Testpartie → Sieg, jeder Schritt als echter Mausklick
 ## (Input.parse_input_event, also über Fenster, Viewport und InputRouter wie beim Spieler).
 ## Start (immer ohne Ton):
-##   Godot --audio-driver Dummy --path . --resolution 1920x1080 res://tools/maus_partie.tscn --
-##     --out=<ordner> [--board=0|1|2] [--seed=N] [--speed=1.0]
+##   Godot --audio-driver Dummy --screen 1 --path . --resolution 1920x1080 res://tools/maus_partie.tscn --
+##     --out=<ordner> [--brett=0|1|2] [--seed=N] [--speed=1.0]
 ## Ausgabe: „MAUS_PARTIE OK: …“ oder „MAUS_PARTIE FEHLER: …“; Hänger (Eingabe des Menschen ohne Wirkung)
 ## werden mit Bild gemeldet und zählen als Fehler.
 
@@ -42,7 +42,7 @@ func _ready() -> void:
 		var v := a.get_slice("=", 1)
 		if a.begins_with("--out="):
 			_out = v
-		elif a.begins_with("--board="):
+		elif a.begins_with("--brett="):  # nicht --board: das liest game.gd als Brett-Preset
 			_board = int(v)
 		elif a.begins_with("--seed="):
 			_seed = int(v)
@@ -107,6 +107,8 @@ func _fail(msg: String) -> void:
 
 
 func _run() -> void:
+	# „Testpartie“ steht nur im Entwicklermodus im Hauptmenü (sonst träfe der Klick „Spiel beenden“).
+	load("res://scripts/ui/main_menu.gd").force_dev = true
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = _seed
 	_main.settings_path = ""

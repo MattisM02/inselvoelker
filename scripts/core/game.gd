@@ -71,6 +71,7 @@ const STATE_FIELDS: Array[String] = [
 const PLAYER_STATE_FIELDS: Array[String] = [
 	"index", "people_id", "res", "dev_cards", "played_guards", "roads_left", "settlements_left",
 	"cities_left", "ability_charge", "ability_used_this_turn", "ability_bought", "dev_played_this_turn", "player_name",
+	"vp_seen", "vp_turn",
 ]
 ## Rückgängig: nur diese Aktionen lassen sich zurücknehmen (Bauen, Bank-/Hafenhandel). Jedes andere Ereignis
 ## (Würfeln, Karte ziehen, Diebstahl, Spielerhandel, Titelvergabe, Zugwechsel …) deckt etwas auf und leert den Stapel.
@@ -362,9 +363,22 @@ func total_vp(p: int) -> int:
 	return public_vp(p) + players[p].dev_count("victory_point")
 
 
+## Höchstes sicher erreichbares Siegziel: alle Siedlungen und Städte gebaut, dazu beide Titel
+## (ohne Siegpunktkarten). Die Lobby lässt kein höheres Ziel zu.
+static func max_win_points(c: Dictionary) -> int:
+	var pieces: Dictionary = c.get("pieces", {})
+	var bonus := int(c.get("bonus_points", 2))
+	return 2 * int(pieces.get("city", 4)) + int(pieces.get("settlement", 5)) + 2 * bonus
+
+
 func _check_win() -> void:
 	if phase == Phase.GAME_OVER or is_setup():
 		return
+	for pl in players:
+		var vp := total_vp(pl.index)
+		if vp > pl.vp_seen:
+			pl.vp_seen = vp
+			pl.vp_turn = turn_number
 	var target := int(cfg.get("win_points", 10))
 	if total_vp(active) >= target:
 		winner = active
@@ -651,6 +665,64 @@ func _begin_turn() -> void:
 	phase = Phase.ROLL
 	_emit("turn", {"player": active, "turn": turn_number})
 	_check_win()
+	if phase != Phase.GAME_OVER and no_points_left():
+		_end_by_points()
+
+
+## Kann niemand mehr Punkte holen? Stapel leer, keine Siedlung und Stadt mehr baubar und kein Titel mehr
+## zu gewinnen (Straßen und Wächter auf der Hand reichen nicht mehr). Dann endet die Partie ohne Ziel.
+func no_points_left() -> bool:
+	if not dev_deck.is_empty():
+		return false
+	var free_spot := false
+	for v in board.vertices.size():
+		if _distance_ok(v):
+			free_spot = true
+			break
+	var road_min := int(cfg.get("longest_road_min", 5))
+	var army_min := int(cfg.get("largest_army_min", 3))
+	for pl in players:
+		var p: int = pl.index
+		if has_left(p):
+			continue
+		if pl.cities_left > 0 and not valid_city_spots(p).is_empty():
+			return false
+		var can_road: bool = pl.roads_left > 0 and not valid_road_spots(p).is_empty()
+		if pl.settlements_left > 0 and free_spot and (can_road or not valid_settlement_spots(p).is_empty()):
+			return false
+		if can_road and longest_road_holder != p:
+			var top := road_min - 1
+			for o in players:
+				if o.index != p:
+					top = maxi(top, road_length(o.index))
+			if road_length(p) + pl.roads_left > top:
+				return false
+		var guards: int = pl.dev_count("guard")
+		if guards > 0 and largest_army_holder != p:
+			var most := army_min - 1
+			for o in players:
+				if o.index != p:
+					most = maxi(most, o.played_guards)
+			if pl.played_guards + guards > most:
+				return false
+	return true
+
+
+## Partie ohne erreichbares Ziel beenden: es gewinnt, wer die meisten Punkte hat, bei Gleichstand wer
+## sie zuletzt erreicht hat.
+func _end_by_points() -> void:
+	var best := -1
+	for pl in players:
+		var p: int = pl.index
+		if has_left(p):
+			continue
+		if best < 0 or total_vp(p) > total_vp(best) or (total_vp(p) == total_vp(best) and pl.vp_turn > players[best].vp_turn):
+			best = p
+	if best < 0:
+		return
+	winner = best
+	phase = Phase.GAME_OVER
+	_emit("win", {"player": best, "vp": total_vp(best), "no_points_left": true})
 
 
 # --- Würfeln, Produktion, Sturm ---------------------------------------------

@@ -49,8 +49,10 @@ const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
-## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht).
-const TURN_ZOOM := 0.55
+## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht): maßvoll, Nachbarinseln und Meer bleiben sichtbar.
+const TURN_ZOOM := 0.72
+## Zoom beim Wählen eines Bauplatzes (nur näher, nie weiter weg): Umgebung bleibt im Bild.
+const PICK_ZOOM := 0.72
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -510,6 +512,10 @@ func _advance() -> void:
 	bar.close()
 	hud.hide_window()
 	_leave_field()
+	if net_client != null and net.pending():
+		# Gast: Ein eigener Wunsch ist beim Host unterwegs; seine Antwort ruft _advance wieder (a_net.after_step).
+		net.wait()
+		return
 	if net != null and game.phase != AGame.Phase.GAME_OVER and net.watching(game.current):
 		# Online: Ein Mitspieler an einem anderen Gerät ist dran. Der Host speichert auch zu Beginn seines Zugs.
 		if game.phase == AGame.Phase.ROLL and saves():
@@ -646,9 +652,13 @@ func _throw(force := 0.0) -> void:
 	_hand.drop()
 	if mode != "roll":
 		return
-	if net_client != null and not net.roll():
-		# Online als Gast würfelt der Host; ohne Antwort bleibt die Aufforderung stehen.
-		Audio.play("not_allowed", -8.0)
+	if net_client != null:
+		# Online als Gast würfelt der Host: Die Würfel wackeln sofort, seine Augen kommen mit der Antwort (a_net).
+		_hand.stop_shake()
+		hud.base.hide_dice_call()
+		if not net.roll():
+			Audio.play("not_allowed", -8.0)
+			_start_roll()
 		return
 	mode = "dice"
 	_hand.stop_shake()
@@ -958,11 +968,11 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	bar.close()
 	_leave_field()
 	# Automatische Kamerafahrt: näher heran, die Kamera folgt dann der Auswahl.
-	if view.zoom() > 0.66:
+	if view.zoom() > PICK_ZOOM + 0.04:
 		if _zoom_before < 0.0:
 			_zoom_before = view.zoom()
 			_pan_before = view.pan()
-		view.zoom_by(0.62 - view.zoom())
+		view.zoom_by(PICK_ZOOM - view.zoom())
 	_pick_islands = []
 	_pick_kind = kind
 	_pick_info = info
@@ -1863,6 +1873,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		explain.hovered = {}
 	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
 	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
+		return
+	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, ruht die Bedienung (Zoom geht).
+	if net_client != null and net.pending() and not (mode != "trade" and (cmd == &"lb" or cmd == &"rb")):
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.

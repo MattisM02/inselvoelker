@@ -45,6 +45,7 @@ const Crest := preload("res://scripts/ui/crest.gd")
 const Medallion := preload("res://scripts/ui/medallion.gd")
 const VolkCard := preload("res://scripts/ui/volk_card.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
+const GameRules := preload("res://scripts/core/game.gd")
 const PlayerNames := preload("res://scripts/core/player_names.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
 
@@ -94,6 +95,8 @@ var speed := "normal"
 var win_points := 10
 const WIN_MIN := 5
 const WIN_MAX := 25
+## Pfeil am Rand des Ziels (geht nicht weiter): ausgegraut.
+const ARROW_EDGE := Color(0.62, 0.6, 0.56, 0.55)
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
@@ -141,6 +144,10 @@ var _ask_chips: Array = []
 const ASK_SIZE := Vector2(660, 150)
 var _hint_time := 0.0
 var _pulse := 0.0
+## Inhalt der Lobby (Rand mit Titel, Karten, Fußzeile); bei kleiner Fläche verkleinert (siehe _fit_view).
+var _margin: MarginContainer
+## Kleinste Fläche, für die die Lobby gebaut ist (vier Karten nebeneinander).
+const DESIGN_SIZE := Vector2(1280, 720)
 
 
 func _ready() -> void:
@@ -148,6 +155,9 @@ func _ready() -> void:
 	theme = UITheme.make_theme()
 	_load_peoples()
 	_build_ui()
+	resized.connect(_fit_view)
+	_margin.minimum_size_changed.connect(_fit_view, CONNECT_DEFERRED)
+	_fit_view()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.any_button.connect(_on_any_button)
 	InputRouter.pointer_moved.connect(handle_pointer)
@@ -384,15 +394,21 @@ func _next_share() -> int:
 	return int(_shares[k]) if k < _shares.size() else 1
 
 
-## Siegpunkt-Ziel um step ändern (WIN_MIN bis WIN_MAX, umlaufend).
+## Siegpunkt-Ziel um step ändern (WIN_MIN bis zum Höchstwert des Bretts, am Rand bleibt es stehen).
 func cycle_win_points(step: int) -> void:
-	win_points = WIN_MIN + posmod(win_points - WIN_MIN + step, WIN_MAX - WIN_MIN + 1)
+	win_points = clampi(win_points + step, WIN_MIN, win_max())
+
+
+## Höchstes Ziel der gewählten Brettgröße: was mit allen Gebäuden und beiden Titeln sicher erreichbar ist.
+func win_max() -> int:
+	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
+	return clampi(int(info.get("win_max", WIN_MAX)), WIN_MIN, WIN_MAX)
 
 
 ## Vorgabe der gewählten Brettgröße (balance.json), in den Grenzen der Lobby.
 func _board_win_points() -> int:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
-	return clampi(int(info.get("win_points", 10)), WIN_MIN, WIN_MAX)
+	return clampi(int(info.get("win_points", 10)), WIN_MIN, win_max())
 
 
 ## Spielgeschwindigkeit wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
@@ -514,7 +530,7 @@ func _place_name_entries() -> void:
 func add_shared_human(device: int) -> bool:
 	for s in _seats:
 		if s.device == device and not s.locked:
-			_show_hint("Erst bereit melden (A), dann weiterer Mensch.")
+			_show_hint(ControllerType.hint_text(InputRouter.device_kind(device), "Erst bereit melden (A), dann weiterer Mensch."))
 			Audio.play("trade_no", -10.0)
 			return false
 	if _seats.size() >= MAX_SEATS:
@@ -917,8 +933,10 @@ static func board_infos(data: Dictionary = {}) -> Array:
 		if HexBoard.validate_config(bcfg) != "":
 			out.append({})
 		else:
+			var rules := {"pieces": data.get("pieces", {}).duplicate(), "bonus_points": data.get("bonus_points", 2)}
+			rules.pieces.merge(bcfg.get("pieces", {}), true)
 			out.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
-				"win_points": int(bcfg.get("win_points", data.get("win_points", 10)))})
+				"win_points": int(bcfg.get("win_points", data.get("win_points", 10))), "win_max": GameRules.max_win_points(rules)})
 	return out
 
 
@@ -1318,7 +1336,7 @@ func _try_start() -> bool:
 		while _seats.size() < min_seats() and add_bot():
 			pass
 	if _seats.size() < min_seats():
-		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats())
+		_show_hint(ControllerType.hint_text(_footer_kind(), "Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats()))
 		Audio.play("trade_no", -10.0)
 		return false
 	if not all_ready():
@@ -1433,6 +1451,24 @@ func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, alig
 	return l
 
 
+## Kleiner als 1280×720 (z. B. UI-Größe 125 % = 1024×576) oder Inhalt breiter als das Bild (vier Karten mit
+## langen Tastenzeilen): Die Lobby wird mindestens 1280×720 groß gebaut und als Ganzes verkleinert, statt dass
+## die vierte Karte, Titel und Fußzeile aus dem Bild ragen.
+func _fit_view() -> void:
+	if _margin == null or size.x <= 0.0 or size.y <= 0.0:
+		return
+	var base := DESIGN_SIZE.max(_margin.get_combined_minimum_size())
+	var f := minf(1.0, minf(size.x / base.x, size.y / base.y))
+	if f >= 0.999:
+		_margin.scale = Vector2.ONE
+		_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
+	_margin.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_margin.position = Vector2.ZERO
+	_margin.size = size / f
+	_margin.scale = Vector2(f, f)
+
+
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1441,6 +1477,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 16)
 	add_child(margin)
+	_margin = margin
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
@@ -1747,8 +1784,11 @@ func _refresh() -> void:
 	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
 	_goal_box.modulate.a = 0.0 if archipel else 1.0
 	_goal_label.text = "Ziel: %d Punkte" % win_points
+	# Am Rand (5 bzw. Höchstwert des Bretts) ist der Pfeil ausgegraut.
+	var edge := {_goal_l: win_points <= WIN_MIN, _goal_r: win_points >= win_max()}
 	for a in [_goal_l, _goal_r]:
-		a.modulate.a = 1.0 if _can_set_goal() else 0.0
+		a.modulate = ARROW_EDGE if edge[a] else Color.WHITE
+		a.modulate.a = (ARROW_EDGE.a if edge[a] else 1.0) if _can_set_goal() else 0.0
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:
