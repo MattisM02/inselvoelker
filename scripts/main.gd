@@ -580,6 +580,36 @@ func _load_archipel(device: int, online := false) -> void:
 	if doc.is_empty():
 		_show_lobby()
 		return
+	# Mehrere Menschen am Tisch: erst „Wer spielt welches Volk?“ wie im klassischen Spiel, sonst spielten alle
+	# am Gerät, das geladen hat, und die übrigen Controller blieben stumm.
+	var saved: Array = doc.get("seats", [])
+	if not online and saved.filter(func(st): return not bool(st.get("bot", false))).size() >= 2:
+		_assign_archipel(doc, device)
+		return
+	_start_archipel_loaded(doc, device, online)
+
+
+func _assign_archipel(doc: Dictionary, device: int) -> void:
+	_clear_screens()
+	_ensure_backdrop()
+	_soften_backdrop(true)
+	_fade_in(0.35)
+	_lobby_layer = CanvasLayer.new()
+	add_child(_lobby_layer)
+	var assign = SeatAssign.new()
+	_lobby_layer.add_child(assign)
+	var saved: Array = []
+	for st in doc.get("seats", []):
+		var c: Dictionary = (st as Dictionary).duplicate()
+		c["name"] = "" if bool(c.get("bot", false)) else str(c.get("name", ""))
+		saved.append(c)
+	assign.setup(saved)
+	assign.cancelled.connect(_show_menu.call_deferred)
+	assign.done.connect(func(seats: Array): _start_archipel_loaded.call_deferred(doc, device, false, seats))
+
+
+## assigned: Plätze aus der Platzwahl (Gerät je Mensch); leer = alle Menschen an device.
+func _start_archipel_loaded(doc: Dictionary, device: int, online := false, assigned: Array = []) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
@@ -591,7 +621,7 @@ func _load_archipel(device: int, online := false) -> void:
 	_game.settings = settings
 	_game.settings_path = settings_path
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
-	_game.start_loaded(doc, device, online)
+	_game.start_loaded(doc, device, online, assigned)
 
 
 ## Revanche von der Siegtafel: gleiche Plätze (Geräte, Namen, Völker, Computerstufen) und Optionen, neue Insel;

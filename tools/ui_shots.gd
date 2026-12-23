@@ -87,6 +87,15 @@ func _run() -> void:
 		ol.handle(&"down")
 	await _frames(10)
 	await _shot("optionen_tasten_unten")
+	# „Grundbelegung wiederherstellen“: Sicherheitsfrage wie beim Löschen; B führt zur Tastenbelegung zurück.
+	while ol.current_row() != "key_reset":
+		ol.handle(&"down")
+	ol.handle(&"accept")
+	await _frames(10)
+	await _shot("optionen_tasten_frage")
+	_press(&"back")
+	await _frames(10)
+	ol = m0._widget
 	ol.handle(&"back")
 	while ol.current_row() != "display":
 		ol.handle(&"down")

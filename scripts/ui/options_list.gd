@@ -9,6 +9,9 @@ signal closed(settings: Dictionary)
 signal credits_requested(settings: Dictionary)
 ## Nur mit show_credits: „Erfolge & Statistik“ gewählt (ebenso gespeichert).
 signal achievements_requested(settings: Dictionary)
+## „Grundbelegung wiederherstellen“ gewählt (Optionen sind schon gespeichert): Der Gastgeber zeigt die Sicherheitsfrage
+## (wie Löschen/Überschreiben) und öffnet danach show_keys(), bei „Ja“ mit reset_keys().
+signal key_reset_requested(settings: Dictionary)
 
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -259,6 +262,21 @@ func _back_to_main() -> void:
 	_render()
 
 
+## Nach der Sicherheitsfrage: Seite Tastenbelegung, Auswahl auf „Grundbelegung wiederherstellen“.
+func show_keys() -> void:
+	_open_page("keys")
+	_index = rows.find("key_reset")
+	_render()
+
+
+## „Ja, zurücksetzen“: alle Tasten wie beim ersten Start, sofort angewendet und gespeichert.
+func reset_keys() -> void:
+	values.keys = {}
+	_apply_keys()
+	_save()
+	_render()
+
+
 func current_row() -> String:
 	return rows[_index]
 
@@ -288,9 +306,8 @@ func handle(cmd: StringName) -> void:
 				_render()
 				return
 			if current_row() == "key_reset":
-				values.keys = {}
-				_apply_keys()
-				_render()
+				_save()
+				key_reset_requested.emit(values.duplicate())
 				return
 			if current_row() == "back":
 				if page != "main":
