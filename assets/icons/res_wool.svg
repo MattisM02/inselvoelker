@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<g transform="translate(32 32) scale(1.1107) translate(-34.091 -32.341)">
-<polygon points="49.32,35.18 44.14,44.14 35.18,49.32 24.82,49.32 15.86,44.14 10.68,35.18 10.68,24.82 15.86,15.86 24.82,10.68 35.18,10.68 44.14,15.86 49.32,24.82" fill="#5a4628" stroke="#5a4628" stroke-width="3.6" stroke-linejoin="round"/>
-<polygon points="49.32,24.82 49.32,35.18 44.14,44.14 35.18,49.32 24.82,49.32 15.86,44.14 30.00,30.00" fill="#5a4628" stroke="#5a4628" stroke-width="3.6" stroke-linejoin="round"/>
-<polygon points="10.68,24.82 15.86,15.86 24.82,10.68 35.18,10.68 30.00,30.00" fill="#5a4628" stroke="#5a4628" stroke-width="3.6" stroke-linejoin="round"/>
-<polygon points="49.32,35.18 44.14,44.14 35.18,49.32 24.82,49.32 15.86,44.14 10.68,35.18 10.68,24.82 15.86,15.86 24.82,10.68 35.18,10.68 44.14,15.86 49.32,24.82" fill="#e6dbbd"/>
-<polygon points="49.32,24.82 49.32,35.18 44.14,44.14 35.18,49.32 24.82,49.32 15.86,44.14 30.00,30.00" fill="#d3c39c"/>
-<polygon points="10.68,24.82 15.86,15.86 24.82,10.68 35.18,10.68 30.00,30.00" fill="#f7f1e0"/>
-<clipPath id="k"><polygon points="49.32,35.18 44.14,44.14 35.18,49.32 24.82,49.32 15.86,44.14 10.68,35.18 10.68,24.82 15.86,15.86 24.82,10.68 35.18,10.68 44.14,15.86 49.32,24.82"/></clipPath>
-<g clip-path="url(#k)" fill="none" stroke="#86693a" stroke-width="2.6" stroke-linecap="round">
-<ellipse cx="30" cy="30" rx="22" ry="7" transform="rotate(-25 30 30)"/>
-<ellipse cx="30" cy="30" rx="22" ry="15" transform="rotate(-25 30 30)"/>
-<ellipse cx="30" cy="30" rx="9" ry="22" transform="rotate(35 30 30)"/>
-</g>
-<path d="M44.0 44.0 C 44 50 50 56 56 51" fill="none" stroke="#8c7246" stroke-width="3.2" stroke-linecap="round"/>
-</g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64.00" height="64.00" ><defs><radialGradient id="g" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#f4eeda"/><stop offset="1" stop-color="#d6ccb0"/></radialGradient><clipPath id="c"><circle cx="32" cy="32" r="29"/></clipPath></defs><circle cx="32" cy="32" r="30" fill="url(#g)" stroke="#2a1f14" stroke-width="2.2"/><g clip-path="url(#c)" stroke="#2a1f14" stroke-width="1" opacity=".22"><path d="M30,64L64,30"/><path d="M36,64L64,36"/><path d="M42,64L64,42"/><path d="M48,64L64,48"/><path d="M54,64L64,54"/><path d="M60,64L64,60"/><path d="M66,64L64,66"/></g><circle cx="32" cy="32" r="25.5" fill="none" stroke="#2a1f14" stroke-width="1" opacity=".6"/><g transform="translate(10.5,10.5) scale(0.896)" fill="none" stroke="#2a1f14" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="24" r="15.5"/><path d="M10.500 17c9 1 19 8 23 19M8 25c8 0 16 6 19 13.500M16 10.500c9 1.500 18 9 21 19" stroke-width="1.6"/><path d="M29 10c-8 4-16 14-17 24M36 17c-7 2-15 11-17 21" stroke-width="1.6"/><path d="M35 35c4 1 7 4 8 8" stroke-width="2"/></g></svg>

@@ -13,6 +13,7 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const GROUP := &"event_ribbons"
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 
 ## Bandhöhe und Leistenhöhe (Bildpunkte bei 720 Zeilen), groß bzw. klein.
 const BAND_H := 60.0
@@ -348,37 +349,13 @@ func _draw() -> void:
 	var y1 := b.end.y
 	var h := b.size.y
 	var drop := h * 0.2
-	# Weicher Schatten (braun, nie schwarz).
-	var shadow := Color(UITheme.WOOD_DARK, 0.32)
-	draw_colored_polygon(PackedVector2Array([Vector2(x0 - TAIL + 6, y0 + drop + 7), Vector2(x1 + TAIL - 6, y0 + drop + 7),
-		Vector2(x1 + TAIL - 6, y1 + drop + 7), Vector2(x0 - TAIL + 6, y1 + drop + 7)]), shadow)
-	# Schwalbenschwanz-Enden hinter dem Band, eine Stufe tiefer, mit Falte.
-	var tail_c := cloth_c.darkened(0.3)
-	var fold_c := cloth_c.darkened(0.55)
-	for side in [-1.0, 1.0]:
-		var e: float = x0 if side < 0.0 else x1
-		var inner: float = e - side * 18.0
-		var outer: float = e + side * TAIL
-		draw_colored_polygon(PackedVector2Array([Vector2(inner, y0 + drop), Vector2(outer, y0 + drop),
-			Vector2(outer - side * 13.0, y0 + drop + h * 0.5), Vector2(outer, y1 + drop), Vector2(inner, y1 + drop)]), tail_c)
-		# Untere Facette des Endes etwas dunkler (Low-Poly).
-		draw_colored_polygon(PackedVector2Array([Vector2(inner, y0 + drop + h * 0.55), Vector2(outer - side * 13.0, y0 + drop + h * 0.5),
-			Vector2(outer, y1 + drop), Vector2(inner, y1 + drop)]), tail_c.darkened(0.12))
-		draw_colored_polygon(PackedVector2Array([Vector2(e, y1), Vector2(e - side * 18.0, y1), Vector2(e - side * 18.0, y1 + drop)]), fold_c)
-	# Band: obere Facette heller, untere Grundton, schräge Trennlinie.
-	draw_colored_polygon(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y0 + h * 0.44), Vector2(x0, y0 + h * 0.56)]),
-		cloth_c.lightened(0.1))
-	draw_colored_polygon(PackedVector2Array([Vector2(x0, y0 + h * 0.56), Vector2(x1, y0 + h * 0.44), Vector2(x1, y1), Vector2(x0, y1)]), cloth_c)
-	# Messingkanten oben und unten, dazu eine Ziernaht aus Pergament-Stichen.
-	var brass := UITheme.BRASS.lerp(cloth_c, 0.25)
-	draw_rect(Rect2(x0, y0, x1 - x0, 3.0), brass)
-	draw_rect(Rect2(x0, y1 - 3.0, x1 - x0, 3.0), brass.darkened(0.2))
-	var stitch := Color(UITheme.PARCHMENT, 0.32)
-	for yy in [y0 + 7.0, y1 - 7.0]:
-		var x := x0 + 8.0
-		while x < x1 - 12.0:
-			draw_line(Vector2(x, yy), Vector2(x + 6.0, yy), stitch, 1.2)
-			x += 11.0
+	# Kartentisch: statt des Stoffbands eine Plakette – dunkle Platte mit Doppellinie und eingezogenen Ecken; die
+	# Außenlinie trägt den Akzent (Volksfarbe aufgehellt, sonst Goldlicht).
+	var plate: StyleBox = UITheme.kt("plakette").duplicate()
+	plate.border_color = UITheme.GOLD_LIGHT if accent == UITheme.GOLD else UITheme.people_text(accent, UITheme.NIGHT, 0.0, 3.0)
+	plate.bg_color = UITheme.NIGHT.lerp(cloth_c, 0.16)
+	draw_style_box(plate, Rect2(x0 - TAIL * 0.5, y0, x1 - x0 + TAIL, h))
+	draw_texture_rect(KtArt.divider(minf(220.0, (x1 - x0) * 0.5), UITheme.GOLD_SHADE), Rect2(-minf(110.0, (x1 - x0) * 0.25), y1 - 9.0, minf(220.0, (x1 - x0) * 0.5), 8.0), false, Color(1, 1, 1, 0.0 if small else 0.9))
 	# Glanz: heller Streifen läuft einmal über das Band (nur innerhalb des Bands).
 	if _glint >= 0.0:
 		var gx := lerpf(x0 - 60.0, x1 + 60.0, _glint)
@@ -415,10 +392,11 @@ func _draw() -> void:
 		var ec := _emblem_center()
 		var r0 := _band.size.y * (0.56 if small else 0.62) * maxf(_pop, 0.0)
 		if r0 > 1.0:
-			draw_colored_polygon(_ngon(ec + Vector2(0, 4), r0 + 1.0, 12), Color(UITheme.WOOD_DARK, 0.35))
-			draw_colored_polygon(_ngon(ec, r0, 12), UITheme.BRASS)
-			draw_colored_polygon(_half_ngon(ec, r0, 12), UITheme.BRASS_LIGHT)
-			draw_colored_polygon(_ngon(ec, r0 * 0.84, 12), cloth_c.darkened(0.25))
+			# Kartentisch: runde dunkle Scheibe mit Goldring statt des zwölfeckigen Messing-Medaillons.
+			draw_circle(ec + Vector2(0, 3), r0, Color(UITheme.HOLLOW, 0.4))
+			draw_circle(ec, r0, UITheme.GOLD_LIGHT)
+			draw_circle(ec, r0 - 1.5, UITheme.HOLLOW)
+			draw_arc(ec, r0 * 0.84, 0.0, TAU, 40, UITheme.GOLD_SHADE, 1.0, true)
 			var ir := r0 * 0.66
 			if emblem != null:
 				draw_texture_rect(emblem, Rect2(ec - Vector2(ir, ir), Vector2(ir, ir) * 2.0), false)

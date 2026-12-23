@@ -113,16 +113,15 @@ static func draw_flash_over(ci: CanvasItem, center: Vector2, radius: float, flas
 static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, empty: bool, flash := 0.0) -> void:
 	# Große Münzen (Hand, Flüge): Symbol im Ring der Low-Poly-Rohstoffkarte. Kleine (offene Leiste, 15 px) bleiben
 	# beim klaren Symbol, dort wäre das Bild nur Matsch.
-	var tex: Texture2D = GameCard.coin_texture(r) if radius >= COIN_IMAGE_MIN_RADIUS else null
+	# Kartentisch: das Rohstoffsymbol ist selbst die gestochene Münze (klein die einfache Fassung, res_icon.gd).
+	var tex: Texture2D = Res.icon(r)
 	if tex != null:
 		if flash > 0.0:
 			ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
 		if ci.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
 			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		ci.draw_circle(center + Vector2(0, radius * 0.06), radius, Color(0, 0, 0, 0.35))
 		ci.draw_texture_rect(tex, Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false,
-			Color(UITheme.OFF_TINT, 0.85) if empty else Color.WHITE)
-		ci.draw_arc(center, radius - 0.5, 0.0, TAU, 40, UITheme.INK, 1.5, true)
+			Color(UITheme.OFF_TINT, UITheme.COIN_EMPTY_ALPHA) if empty else Color.WHITE)
 		if flash > 0.0:
 			ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
 		return
