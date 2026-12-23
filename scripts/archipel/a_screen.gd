@@ -1102,6 +1102,8 @@ func open_workbench() -> void:
 		return
 	mode = "craft"
 	_map_shop = {}
+	# Die Würfel-Aufforderung gehört zum Wurf; über der offenen Werkbank steht sie nie.
+	hud.base.hide_dice_call()
 	view.set_targets("", [], Color.WHITE)
 	bar.close()
 	_leave_field()

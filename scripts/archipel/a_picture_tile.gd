@@ -51,7 +51,8 @@ static func fit(font: Font, text: String, font_size: int, width: float) -> int:
 	return fs
 
 
-## Zeichnet die Kachel it in rect. sel: gewählt; deny/press: kurzes rotes bzw. helles Aufleuchten (1 → 0);
+## Zeichnet die Kachel it in rect. sel: gewählt; deny: kurzes rotes Aufleuchten; press: Druck wie auf jedem Knopf, im selben Bild
+## dunkler (PRESS_SHADE), dann wieder hell (beide 1 → 0);
 ## icons: Callable(gut) -> Texture2D für die Kostenreihe.
 static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: Callable, deny := 0.0, press := 0.0) -> void:
 	var on := bool(it.get("enabled", true))
@@ -61,7 +62,7 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: 
 		draw_primary(ci, it, rect, sel)
 	else:
 		ci.draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, UITheme.R_S), rect)
-		var light := (1.0 if on else 0.5) * (1.0 + 0.25 * press if sel else 1.0)
+		var light := (1.0 if on else 0.5) * (lerpf(1.0, UITheme.PRESS_SHADE.v, press) if sel else 1.0)
 		var costs := has_cost(it)
 		var band := cost_height(it)
 		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (band if costs else 3.0) + 3.0))
