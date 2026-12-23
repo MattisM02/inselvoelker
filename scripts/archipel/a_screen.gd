@@ -957,6 +957,7 @@ func _jump_island(step: int) -> void:
 func _bot_storm() -> void:
 	if mode != "bot" or game.phase != AGame.Phase.STORM:
 		return
+	bot.set_levels_from_seats(seats)
 	bot.step(game)
 	hud.set_info("")
 	var h: Dictionary = game.board.hexes[game.storm_hex]
@@ -993,6 +994,8 @@ func _bot_step() -> void:
 	if mode != "bot" or game.phase != AGame.Phase.MAIN:
 		return
 	var seen := game.visible.size()
+	# Stufen je Schritt aus den Plätzen: auch nach „Computer übernimmt“ oder einem geladenen Stand aktuell.
+	bot.set_levels_from_seats(seats)
 	if not instant():
 		# Im Spieltempo rechnet der Computer auf einer Kopie im Arbeitsthread, das Bild läuft weiter (bis zu
 		# 13 ms je Schritt). Sofort-Modus (Tests, Simulation) bleibt direkt.
