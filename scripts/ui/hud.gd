@@ -505,7 +505,8 @@ static func tile_name(p, width: float, px: int) -> Dictionary:
 		tries.append(["%s (PC)" % p.people_name(), px - d])
 	for t in tries:
 		# 8 Pixel Luft: Bei UI 125 % läuft die gesperrte Cinzel durch das Raster ein paar Pixel breiter als gemessen.
-		if font == null or font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, t[1]).x <= width - 8.0:
+		# Gemessen wird der Text, wie er erscheint: Das Schild übersetzt ihn (Englisch „Highlanders (PC)“ ist breiter).
+		if font == null or font.get_string_size(str(TranslationServer.translate(t[0])), HORIZONTAL_ALIGNMENT_LEFT, -1, t[1]).x <= width - 8.0:
 			return {"text": t[0], "px": t[1]}
 	return {"text": p.people_name(), "px": px}
 
