@@ -48,7 +48,9 @@ func eq(a, b, msg: String) -> bool:
 	return check(a == b, "%s (erwartet %s, ist %s)" % [msg, str(b), str(a)])
 
 
-func _pump(nodes: Array, cond: Callable, ms := 4000) -> bool:
+## Ereignis abwarten; die Grenze ist nur die Notbremse (Schlüsselaustausch beider Seiten im selben Prozess,
+## unter Last mit anderen Tests mehrere Sekunden; siehe net_test.gd).
+func _pump(nodes: Array, cond: Callable, ms := 30000) -> bool:
 	var until := Time.get_ticks_msec() + ms
 	while Time.get_ticks_msec() < until:
 		for n in nodes:
@@ -164,7 +166,7 @@ func _play(s: Dictionary, until_turn := 100000, max_steps := 60000) -> int:
 	while g.phase != AGame.Phase.GAME_OVER and g.turn < until_turn and steps < max_steps:
 		steps += 1
 		if g.current == int(s.seat):
-			if not _pump([s.host, s.client], func(): return _synced(s), 5000):
+			if not _pump([s.host, s.client], func(): return _synced(s)):
 				check(false, "Gast kommt nicht auf den Stand des Hosts (Feld %s, Zug %d)" % [_same(g, s.client.game), g.turn])
 				break
 			if _leaks(g, s.client.game):

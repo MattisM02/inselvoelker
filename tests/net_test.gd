@@ -79,8 +79,14 @@ func _new_game(seed_value := 11) -> Game:
 	return g
 
 
-## Beide Seiten abarbeiten, bis cond stimmt (höchstens ms Millisekunden).
-func _pump(nodes: Array, cond: Callable, ms := 4000) -> bool:
+## Beide Seiten abarbeiten, bis cond stimmt (höchstens ms Millisekunden). Gewartet wird auf das Ereignis, die
+## Grenze ist nur die Notbremse: Jede Anmeldung rechnet den Schlüsselaustausch für Host und Gast hier im selben
+## Prozess (allein ~0,7 s, unter Last mit anderen Tests gemessen bis über 2 s); feste 4 s ließen ganze Testreihen
+## an Zeitüberschreitungen scheitern. Wo der Test auf das Ausbleiben eines Ereignisses wartet, steht ms ausdrücklich.
+const WAIT_MS := 30000
+
+
+func _pump(nodes: Array, cond: Callable, ms := WAIT_MS) -> bool:
 	var until := Time.get_ticks_msec() + ms
 	while Time.get_ticks_msec() < until:
 		for n in nodes:
@@ -362,7 +368,7 @@ func test_stall() -> void:
 	client.stall.connect(func(a): ev.append(a))
 	check(_pump([host, client], func(): return false, 2200) == false and ev.is_empty(), "Host antwortet: kein Aussetzer")
 	# Nur der Gast arbeitet: Der Host schweigt.
-	check(_pump([client], func(): return client.stalled, 6000), "Gast meldet den Aussetzer")
+	check(_pump([client], func(): return client.stalled, NetProto.STALL_MS + WAIT_MS), "Gast meldet den Aussetzer")
 	check(client.is_up(), "dabei noch keine Trennung")
 	check(_pump([host, client], func(): return not client.stalled), "nächste Nachricht: Aussetzer vorbei")
 	eq(ev, [true, false], "je eine Meldung an und aus")
@@ -371,7 +377,7 @@ func test_stall() -> void:
 	host.guest_stall.connect(func(gid, a): hev.append([gid, a]))
 	check(host._quiet_until.has(int(s.gid)), "nach dem Anfangsstand darf der Gast kurz schweigen (Bildschirm bauen)")
 	host._quiet_until.clear()
-	check(_pump([host], func(): return host.stalled.has(int(s.gid)), 6000), "Host meldet den Aussetzer des Gastes")
+	check(_pump([host], func(): return host.stalled.has(int(s.gid)), NetProto.STALL_MS + WAIT_MS), "Host meldet den Aussetzer des Gastes")
 	check(host.is_online(int(s.gid)), "Gast gilt noch als verbunden")
 	check(_pump([host, client], func(): return host.stalled.is_empty()), "Gast meldet sich wieder: vorbei")
 	eq(hev, [[int(s.gid), true], [int(s.gid), false]], "Host: je eine Meldung an und aus")
@@ -575,7 +581,7 @@ func _play(s: Dictionary, gs: int, stop_turn := 0) -> Dictionary:
 		if r.get("pending", false):
 			st.waiting = true
 			st.requests += 1
-	_pump([host, client], func(): return _same_public(g, client.game), 2000)
+	_pump([host, client], func(): return _same_public(g, client.game))
 	client.applied.disconnect(on_applied)
 	client.closed.disconnect(on_closed)
 	host.link.rate_burst = NetLink.RATE_BURST
@@ -746,8 +752,8 @@ func test_pointer() -> void:
 	# Wie ein WLAN-Aussetzer: Leitung zu, die Sitzung des Gastes meldet den Abbruch.
 	client.link.close()
 	client._on_down("Die Verbindung wurde getrennt.")
-	check(_pump([host], func(): return not hv.marks.has(1), 20000), "Verbindung weg: Host räumt den Zeiger des Gastes")
-	check(_pump([host, client], func(): cp.tick(); return cv.marks.is_empty(), 20000), "Verbindung weg: Gast räumt alle Zeiger")
+	check(_pump([host], func(): return not hv.marks.has(1)), "Verbindung weg: Host räumt den Zeiger des Gastes")
+	check(_pump([host, client], func(): cp.tick(); return cv.marks.is_empty()), "Verbindung weg: Gast räumt alle Zeiger")
 	hp.close()
 	cp.close()
 	host.close()
@@ -767,7 +773,7 @@ func test_reconnect() -> void:
 	host.guest_back.connect(func(gid): back[0] = gid)
 	# Verbindung reißt ab (kein Abschied).
 	client.link.close()
-	check(_pump([host], func(): return left[0] == int(s.gid), 20000), "Host bemerkt den Abbruch")
+	check(_pump([host], func(): return left[0] == int(s.gid)), "Host bemerkt den Abbruch")
 	check(host.guests.has(int(s.gid)) and not host.is_online(int(s.gid)), "Platz bleibt reserviert")
 	eq(int(host.guests[int(s.gid)].seat), 1, "es ist derselbe Platz")
 	# Inzwischen geht die Partie weiter (hier: ein Computer übernimmt den Platz für zwei Züge).
