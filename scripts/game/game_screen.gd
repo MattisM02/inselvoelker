@@ -1840,6 +1840,10 @@ func _undo() -> void:
 
 func _do(r: Dictionary) -> void:
 	_result(r)
+	# Die Aufforderung ist erledigt: ihr Band verschwindet sofort, statt noch bis zu 3 s über den
+	# Bändern der nächsten Spieler zu stehen. Die nächste Aufforderung bringt _advance() selbst.
+	if r.ok and hud != null:
+		hud.hide_cue()
 	if r.ok and game.phase == P.MAIN and game.active != revealed_for:
 		revealed_for = -1
 	_advance()
