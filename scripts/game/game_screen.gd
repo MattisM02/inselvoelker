@@ -3067,11 +3067,6 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
 func _unhandled_input(event: InputEvent) -> void:
-	# Pos1: Gesamtansicht (Kamera zurück).
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and _mouse_camera():
-		view.reset_view()
-		get_viewport().set_input_as_handled()
-		return
 	# V: Verlauf auf/zu (Tastatur).
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and game != null and not is_paused():
 		toggle_history(InputRouter.KEYBOARD)
@@ -3263,8 +3258,9 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 		view.pan_screen(pos - rel, pos)
 
 
-func _on_camera_home() -> void:
-	if _mouse_camera():
+## Gesamtansicht (LB halten, Pos1, Doppelklick Mitte): überall, wo LB/RB zoomen; im Handel wechseln sie den Partner.
+func _on_camera_home(_device: int) -> void:
+	if _mouse_camera() and not (mode == "widget" and _widget is TradePanel):
 		view.reset_view()
 
 

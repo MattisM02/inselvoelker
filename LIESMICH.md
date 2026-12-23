@@ -35,7 +35,7 @@ Windows fragt beim ersten Start eventuell nach („Der Computer wurde durch Wind
 4. Joy-Con **quer** halten (Schiene zeigt zu dir hoch, SL/SR oben). Ein Joy-Con reicht pro Spieler:
    - Stick: bewegen und wählen
    - A/B/X/Y: die vier Knöpfe unter dem Daumen
-   - SL/SR: Schultertasten
+   - SL/SR: Schultertasten (SL zoomt weg, SR heran; SL halten zeigt wieder die ganze Insel)
    - + bzw. −: Start und Pause
 5. Erst die Joy-Cons verbinden, dann das Spiel starten. Trennt sich ein Joy-Con mitten in der Partie,
    pausiert das Spiel. Ein beliebiger freier Controller übernimmt den Platz mit A.
@@ -54,7 +54,7 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 | Esc (Menüs und Tafeln) oder Rücktaste | B (Zurück) |
 | X | X |
 | Y oder Z | Y |
-| Q / E | SL / SR |
+| Q / E | SL / SR (Zoom weg / heran; Q halten oder Pos1: ganze Insel) |
 | Esc (im Spiel und in der Anleitung) oder Tab | + (Pause öffnen und schließen) |
 | H | LT: Schnelltaste „Handeln“ |
 | N | RT: Schnelltaste zu „Zug beenden“ |
