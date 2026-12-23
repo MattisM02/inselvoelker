@@ -11,7 +11,7 @@ const ROW_H := 21.0
 var head := ""
 ## [{crest: Texture2D, items: [[Menge, Texture2D], …]}, …]
 var groups: Array = []
-var font_size := 16
+var font_size := UITheme.FS_SMALL
 var lines := 1
 ## Verkleinerung, wenn sonst nicht alles ins Band passt (1 = volle Größe).
 var shrink := 1.0

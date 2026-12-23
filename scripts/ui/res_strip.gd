@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 10), Rect2(Vector2.ZERO, size))
+	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, UITheme.R_M), Rect2(Vector2.ZERO, size))
 	# Erst alle Münzen, dann alle Umrisse, dann alle Zahlen: Gleiches hintereinander ist je ein Draw Call.
 	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:

@@ -496,7 +496,7 @@ func _draw() -> void:
 		var sw := bold.get_string_size(stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL)).x
 		var who: String = tr(s.player_name(content.owner))
 		var room := w - sw - 2 * r - 18.0
-		draw_string(bold, Vector2(PAD + 2 * r + 8.0, y + 15.0 * k), who, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, who, 16, room), UITheme.PARCHMENT)
+		draw_string(bold, Vector2(PAD + 2 * r + 8.0, y + 15.0 * k), who, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, who, UITheme.FS_SMALL, room), UITheme.PARCHMENT)
 		draw_string(bold, Vector2(size.x - PAD - sw, y + 15.0 * k), stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL), UITheme.GOLD)
 		y += 24.0 * k
 	var body := UITheme.font_body()

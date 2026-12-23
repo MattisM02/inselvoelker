@@ -64,8 +64,8 @@ static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tin
 	ci.draw_style_box(b, rect)
 	var f := UITheme.font_bold()
 	var word := ci.tr(title)
-	var fs := 16
-	while fs > 12 and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
+	var fs := UITheme.FS_SMALL
+	while fs > UITheme.MIN_FONT and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
 		fs -= 1
 	ci.draw_string(f, rect.position + Vector2(3, 15), word, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6, fs, Color(UITheme.INK, tint.a))
 	var s := rect.size.x * 0.8
