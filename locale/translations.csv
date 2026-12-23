@@ -137,6 +137,7 @@ Vollbild,Fullscreen
 Randloses Fenster,Borderless window
 Master,Master
 Leertaste / Enter: Würfeln,Space / Enter: Roll
+Würfeln,Roll
 A: Würfeln,A: Roll
  · oder schütteln, · or shake
 A: weiter · +: Pause,A: continue · +: Pause
@@ -842,7 +843,7 @@ Du hast kein %s.,You have no %s.
 Lektion 2: Erste Partie,Lesson 2: First Game
 Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug.,Development cards cost %s. Only you can see them. You may play them on your next turn at the earliest.
 "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.",Trading with players: You offer cards and say what you want for them. The other player accepts or declines.
-"%s ist am Zug: Was er tut, steht oben rechts im Verlauf.",%s {is|are} taking a turn: You can follow it in the log at the top right.
+"%s ist am Zug: Was er tut, steht oben rechts im Protokoll.",%s {is|are} taking a turn: You can follow it in the log at the top right.
 Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat.,Titles: Longest Trade Route (%d or more connected roads) and Strongest Guard (%d or more guards played) are worth %d points each – until someone has more.
 "Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d.",Victory: Whoever has %d points on their own turn wins at once. Point cards count automatically. You now have %d.
 "Aufbau: Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts weiter.","Setup: Now %s {places|place}. The last player places twice, then it goes back in reverse order."
@@ -897,7 +898,7 @@ Eine 7! Zieh den Sturm auf ein Feld der anderen: Es liefert dann nichts mehr.,A 
 "Du bist wieder dran. Bei einer 7 bekommt niemand etwas, dafür kommt der Sturm.","It is your turn again. On a 7 nobody gets anything, but the storm comes."
 Außerdem hast du einem Spieler an diesem Feld 1 zufällige Karte abgenommen.,You also took 1 random card from a player at this tile.
 Von wem ziehst du 1 zufällige Karte?,From whom do you draw 1 random card?
-Geschafft! Du kennst jetzt einen ganzen Zug. Alle Regeln stehen in der Pause (+).,Well done! You now know a whole turn. All the rules are in the pause menu (+).
+Geschafft! Du kennst jetzt einen ganzen Zug. Die Regeln stehen kurz in der Pause (+).,Well done! You now know a whole turn. The rules in short are in the pause menu (+).
 Bauen: Eine Straße kostet %s.,Building: A road costs %s.
 Wähle eine leuchtende Kante für deine Straße.,Choose a glowing edge for your road.
 Am Ende der Straße ist Platz: Eine Siedlung bringt 1 Siegpunkt.,There is room at the end of the road: A settlement brings 1 victory point.

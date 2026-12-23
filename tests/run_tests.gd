@@ -102,7 +102,7 @@ func _initialize() -> void:
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
-		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
+		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste", "test_regel_grenzen",
 	]
@@ -8159,3 +8159,132 @@ func test_regel_grenzen() -> void:
 	ga.players[BV].played_guards = 4
 	ga._update_largest_army()
 	eq(ga.largest_army_holder, BV, "mehr Wächter: Wechsel")
+
+
+## Genannte Tasten stimmen mit der Eingabebelegung überein (Anleitung, Tastenzeilen, Würfelruf, LIESMICH):
+## Jede Taste eines Hinweises im Code ist bekannt und hat auf jedem Gerät eine Beschriftung; auf der Tastatur
+## löst die angezeigte Taste genau den genannten Befehl aus, auch nach dem Umbelegen; die Tastentabelle der
+## LIESMICH nennt jede belegte Taste mit ihrer echten Wirkung.
+func test_hint_keys() -> void:
+	# 1. Alle Hinweistexte im Code (Tastenzeilen, Hinweistafeln): jede Taste vor „:“ ist bekannt.
+	var call_re := RegEx.create_from_string("(?:_keys|set_hints|set_hint_keys|KeyHints\\.make|hint_text|roll_call)\\(([^\\n]*)")
+	var lit_re := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")
+	var hints := {}
+	var dirs: Array = ["res://scripts"]
+	while not dirs.is_empty():
+		var dir: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(dir):
+			dirs.append(dir + "/" + sub)
+		for f in DirAccess.get_files_at(dir):
+			if not f.ends_with(".gd"):
+				continue
+			var lines := FileAccess.get_file_as_string(dir + "/" + f).split("\n")
+			for i in lines.size():
+				var m := call_re.search(lines[i])
+				if m == null:
+					continue
+				for lm in lit_re.search_all(m.get_string(1)):
+					if lm.get_string(1).contains(": "):
+						hints[lm.get_string(1)] = "%s:%d" % [f, i + 1]
+	check(hints.size() >= 25, "Hinweistexte im Code gefunden (%d)" % hints.size())
+	var named := {}
+	var unknown: Array = []
+	for h in hints:
+		for part in str(h).split(" · ", false):
+			var colon := part.find(": ")
+			if colon <= 0 or part.substr(0, colon).contains("%") or part.substr(0, colon).length() > 24:
+				continue
+			var pairs: Array = ControllerType.hint_pairs(part)
+			if pairs.is_empty() or pairs[0].keys.is_empty():
+				unknown.append("%s (%s)" % [part, hints[h]])
+				continue
+			for k in pairs[0].keys:
+				named[k] = true
+	eq(unknown, [], "jede Taste in einem Hinweis ist bekannt (sonst steht sie als Text da)")
+	# 2. Jedes Gerät hat für jede genannte Taste eine Beschriftung.
+	var no_label: Array = []
+	for kind in ["keyboard", "xbox", "playstation", "pro", "joycon_pair", "joycon_r", "joycon_l", "steamdeck", "generic"]:
+		for k in named:
+			if k in [&"updown", &"leftright", &"up", &"F1", &"F8"]:
+				continue
+			var t := ControllerType.button_text(kind, k)
+			if t == "" or t == "–":
+				no_label.append("%s/%s" % [kind, k])
+	eq(no_label, [], "jede genannte Taste hat auf jedem Gerät eine Beschriftung")
+	# 3. Tastatur: Die angezeigte Taste löst den genannten Befehl aus – Grundbelegung und umbelegt.
+	var router = root.get_node("InputRouter")
+	var wrong: Array = []
+	for bind in [{}, {"accept": KEY_J, "x": KEY_SPACE}, {"start": KEY_P, "lb": KEY_1, "back": KEY_M}]:
+		router.set_key_bindings(bind)
+		var km: Dictionary = InputRouterScript.keymap(bind)
+		for board in [false, true]:
+			ControllerType.on_board = board
+			for cmd in [&"accept", &"back", &"x", &"y", &"start", &"lb", &"rb", &"lt", &"rt"]:
+				var label := ControllerType.button_text("keyboard", cmd)
+				var hits: Array = km.keys().filter(func(code): return ControllerType.keycode_label(code) == label)
+				# Esc öffnet im Spiel und in der Anleitung immer die Pause (InputRouter.is_escape).
+				var ok := hits.any(func(code): return km[code] == cmd or (cmd == &"start" and board and code == KEY_ESCAPE))
+				if not ok:
+					wrong.append("%s %s: %s %s" % [bind, cmd, label, "auf dem Brett" if board else ""])
+		# Würfelruf: jede genannte Taste würfelt (wie A).
+		var call := DiceInput.roll_call(-1, false)
+		for name in call.substr(0, call.find(": ")).split(" / "):
+			var codes: Array = km.keys().filter(func(code): return ControllerType.keycode_label(code) == name)
+			if not codes.any(func(code): return km[code] == &"accept"):
+				wrong.append("%s Würfelruf „%s“" % [bind, call])
+	ControllerType.on_board = false
+	router.set_key_bindings({})
+	eq(wrong, [], "Tastatur: angezeigte Taste löst den genannten Befehl aus")
+	eq(DiceInput.roll_call(-1, false), "Leertaste / Enter: Würfeln", "Würfelruf Grundbelegung")
+	# 4. LIESMICH, Tabelle „Tastatur“: jede Zeile stimmt, und jede belegte Taste steht darin.
+	var md := FileAccess.get_file_as_string("res://LIESMICH.md")
+	var names := {"Enter": [KEY_ENTER], "Leertaste": [KEY_SPACE], "Esc": [KEY_ESCAPE], "Rücktaste": [KEY_BACKSPACE],
+		"Tab": [KEY_TAB], "Pfeiltasten": [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT], "W A S D": [KEY_W, KEY_A, KEY_S, KEY_D], "F1": [KEY_F1]}
+	var effect := {"Stick": [&"up", &"down", &"left", &"right"], "A": [&"accept"], "B": [&"back"], "X": [&"x"], "Y": [&"y", &"info"],
+		"+": [&"start", &"back"], "LT": [&"lt"], "RT": [&"rt"], "Rechter Stickdruck": [&"volk"], "Verlauf": [&"history"]}
+	var listed := {}
+	var bad_rows: Array = []
+	var in_table := false
+	for line in md.split("\n"):
+		if line.begins_with("| Taste |"):
+			in_table = true
+			continue
+		if not in_table or line.begins_with("| ---"):
+			continue
+		if not line.begins_with("|"):
+			if in_table and not listed.is_empty():
+				break
+			continue
+		var cols := line.split("|", false)
+		var left := cols[0].strip_edges()
+		var right := cols[1].strip_edges()
+		var keys: Array = []
+		for tok in RegEx.create_from_string("\\s*\\([^)]*\\)").sub(left, "", true).split(" oder "):
+			for t in (tok.strip_edges().split(" / ") if tok.contains(" / ") else [tok.strip_edges()]):
+				if names.has(t):
+					keys.append_array(names[t])
+				elif t.length() == 1:
+					keys.append(OS.find_keycode_from_string(t))
+				else:
+					bad_rows.append("unbekannte Taste „%s“" % t)
+		var want: Array = []
+		if right.begins_with("SL / SR"):
+			# Q / E: der Reihe nach SL (lb) und SR (rb).
+			for i in keys.size():
+				listed[keys[i]] = true
+				if InputRouterScript.KEYS.get(keys[i]) != [&"lb", &"rb"][i]:
+					bad_rows.append(line)
+			continue
+		for e in effect:
+			if right.begins_with(e) and (want.is_empty() or e.length() > 1):
+				want = effect[e]
+		for k in keys:
+			listed[k] = true
+			var cmd = &"history" if k == KEY_V else InputRouterScript.KEYS.get(k, &"")
+			if not want.has(cmd):
+				bad_rows.append("%s: %s wirkt als %s" % [line, OS.get_keycode_string(k), cmd])
+	eq(bad_rows, [], "LIESMICH-Tastentabelle stimmt mit der Belegung")
+	var missing: Array = InputRouterScript.KEYS.keys().filter(func(k): return k != KEY_KP_ENTER and not listed.has(k)) \
+		.map(func(k): return OS.get_keycode_string(k))
+	eq(missing, [], "LIESMICH-Tastentabelle nennt jede belegte Taste")
+	check(listed.has(KEY_V), "LIESMICH nennt V (Verlauf)")
