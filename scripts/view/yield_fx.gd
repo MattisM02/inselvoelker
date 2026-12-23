@@ -5,7 +5,8 @@ extends RefCounted
 ##      dann eine kurze Pause (sum + to_pin), in der man die gelandeten Würfel auf dem Brett sieht
 ##   2. FOLGEN: die getroffenen Felder leuchten nacheinander auf (per_hex je Feld); je Karte fliegt ein Rohstoff in
 ##      einem Bogen vom Feld über das begünstigte Gebäude zur Münze des Spielers (eigene Hand unten oder offene
-##      Leiste); dort zählt die Zahl genau beim Ankommen hoch, daneben steht „+N Symbol“. Das Sturmfeld bleibt
+##      Leiste); dort ruht es kurz und geht dann in der Münze auf, im selben Bild zählt die Zahl hoch (Bahn und
+##      Stapeln: coin_flight.gd, fx._update_flyers), daneben steht „+N Symbol“. Das Sturmfeld bleibt
 ##      dunkel mit dem Hinweis „kein Ertrag – Sturm“ (Waldläufer ernten dort trotzdem ihr Passiv).
 ##   2b. bei 7: STURM – die Sturmwolke zieht als Bildfolge über dem Sturmfeld auf (fx.STORM_FLIP_SECONDS · scale)
 ##   3. Tafel „Ertrag dieser Runde“ (bei 7: Sturm-Tafel mit allen, die abwerfen müssen). Sie bleibt stehen, bis
@@ -469,8 +470,8 @@ func _launch_flights(hi: int, per: float, instant: bool) -> void:
 	if jobs.is_empty():
 		return
 	_count("fly")
-	var view = fx.view
-	var step := minf(0.12, per * 0.6 / maxf(1.0, jobs.size()))
+	# Gleichmäßig gestaffelt: nie ein Klumpen (mindestens 0,07 s Abstand, solange der Takt reicht), nie eine Lücke.
+	var step := minf(0.11, per * 0.6 / maxf(1.0, jobs.size()))
 	for i in jobs.size():
 		var v := int(jobs[i][0])
 		var p := int(jobs[i][1])
@@ -478,14 +479,24 @@ func _launch_flights(hi: int, per: float, instant: bool) -> void:
 		if instant or fx.reduced():
 			_add_gain(p, r)
 			continue
-		var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.6)
-		if not fx._launch(r, from, fx._res_target(p, r), step * i, false, ""):
+		var twin := 0
+		var twins := 0
+		for k in jobs.size():
+			if int(jobs[k][0]) == v:
+				twins += 1
+				if k < i:
+					twin += 1
+		var from_fn: Callable = fx.field_source(hi, v, twin, twins)
+		if not fx._launch(r, from_fn.call(), fx._res_target(p, r), step * i, false, ""):
 			_add_gain(p, r)
 			continue
 		var f = fx._last_flyer
 		f.seq = true
+		f.from_fn = from_fn
+		f.rests = true
+		f.rest_d_fn = fx._res_target_d(p, r)
 		# Bei kurzer Anzeige fliegt die Karte schneller, damit sie vor dem Ende ankommt.
-		f.dur = clampf(per + float(_d.settle) - step * i, 0.2, fx.YIELD_FLY_SECONDS)
+		f.dur = clampf(per + float(_d.settle) - step * i, fx.FLY_MIN_REAL, fx.YIELD_FLY_SECONDS)
 		# Nach der Tafel (A hat übersprungen) zählt ein Nachzügler nicht mehr: dort steht schon alles.
 		f.arrive = func(): if busy and _phase != "table": _add_gain(p, r)
 

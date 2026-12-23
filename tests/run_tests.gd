@@ -99,7 +99,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
@@ -5359,6 +5359,44 @@ func test_stolen_toast() -> void:
 	check(gs.stolen_toast(0, 1, 1, [Res.WOOL]).contains(Res.NAMES[Res.WOOL]), "Mehrere Menschen: Dieb am Zug sieht seine Karte")
 	gs.hud.free()
 	gs.free()
+
+
+## Flug der Rohstoffmünzen (coin_flight.gd): ohne Ruck, ohne Sprung, Stapel nie deckungsgleich.
+func test_coin_flight() -> void:
+	var CF = load("res://scripts/view/coin_flight.gd")
+	eq(CF.glide(0.0), 0.0, "Münzflug: startet am Start")
+	eq(CF.glide(1.0), 1.0, "Münzflug: endet am Ziel")
+	var from := Vector2(900, 500)
+	var to := Vector2(120, 80)
+	var mono := true
+	var max_step := 0.0
+	var max_acc := 0.0
+	var last_v := 0.0
+	var n := 43  # 0,72 s bei 60 Bildern je Sekunde
+	for i in n:
+		var a: Vector2 = CF.pos(from, to, float(i) / n)
+		var b: Vector2 = CF.pos(from, to, float(i + 1) / n)
+		mono = mono and CF.glide(float(i + 1) / n) >= CF.glide(float(i) / n)
+		var v := a.distance_to(b)
+		max_step = maxf(max_step, v)
+		max_acc = maxf(max_acc, absf(v - last_v))
+		last_v = v
+	check(mono, "Münzflug: läuft nie rückwärts")
+	check(CF.pos(from, to, 0.0).is_equal_approx(from) and CF.pos(from, to, 1.0).is_equal_approx(to), "Münzflug: Bahn trifft Start und Ziel")
+	check(CF.pos(from, to, 1.0 / n).distance_to(from) < 1.0, "Münzflug: kein Sprung im ersten Bild")
+	check(CF.pos(from, to, 1.0 - 1.0 / n).distance_to(to) < 1.0, "Münzflug: kein Bremsstoß im letzten Bild")
+	check(max_acc < max_step * 0.2, "Münzflug: Tempo ändert sich von Bild zu Bild nur sanft")
+	check(absf(CF.size(1.0, 0.5) - 0.5) < 0.001, "Münzflug: am Ziel genau so groß wie die ruhende Münze")
+	check(absf(CF.rest(0.0).x) < 0.001 and absf(CF.rest(1.0).x) < 0.001 and absf(CF.rest(0.0).y - 1.0) < 0.001, "Münzflug: Ruhen schließt ohne Sprung an")
+	check(absf(CF.merge(0.0).y - 1.0) < 0.001 and CF.merge(0.0).z == 1.0 and CF.merge(1.0).z == 0.0, "Münzflug: geht weich in der Anzeige auf")
+	var apart := true
+	for r in 11:
+		apart = apart and CF.stack_offset(r + 1, 20.0).distance_to(CF.stack_offset(r, 20.0)) > 0.4
+	check(apart, "Münzflug: im Stapel liegen nie zwei Münzen genau aufeinander")
+	check(CF.stack_offset(40, 20.0).length() <= CF.STACK_MAX * CF.STACK_STEP * 20.0, "Münzflug: Stapel bleibt begrenzt")
+	# Schnelles Spieltempo kürzt den Flug nicht unter FLY_MIN_REAL (sonst ruckelt er).
+	var Fx = load("res://scripts/view/fx.gd")
+	check(Fx.FLY_MIN_REAL * 60.0 >= 15.0, "Münzflug: auch bei „Sehr schnell“ mindestens 15 Bilder")
 
 
 func test_fx() -> void:
