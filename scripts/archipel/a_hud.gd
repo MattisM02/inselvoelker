@@ -27,6 +27,8 @@ var colors: Array = []
 var names: Array = []
 ## Gemeinsame Bausteine des klassischen HUD (Spielertafeln, Rohstoffspalten).
 var base: ABaseHud
+## Sofa: liefert {people, color} des Menschen, dem die Tastenzeile gilt, oder {} (vom Bildschirm gesetzt).
+var hint_owner := Callable()
 var _info: Label
 var _floats: Control
 ## Ertragsschilder neben den Spielertafeln: bleiben nach dem Wurf lesbar stehen, während das Spiel weiterläuft.
@@ -366,7 +368,7 @@ func hide_window() -> void:
 
 
 ## Angebotstafel für einen Menschen (dieselbe wie im klassischen Spiel).
-func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String) -> void:
+func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String, by_name := false) -> void:
 	hide_offer()
 	_offer_layer = ColorRect.new()
 	_offer_layer.color = UITheme.SCRIM
@@ -384,7 +386,7 @@ func show_offer(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: 
 	pc.add_child(v)
 	v.add_child(UITheme.title_label("Handelsangebot", UITheme.fs(UITheme.FS_HEADING)))
 	_offer = OfferCard.new()
-	_offer.setup(from_pl, to_pl, have, give, want, can_pay, kind)
+	_offer.setup(from_pl, to_pl, have, give, want, can_pay, kind, to_pl.short_name() if by_name else "Du")
 	v.add_child(_offer)
 
 
@@ -502,4 +504,6 @@ static func help_hint(kind: String) -> String:
 func set_hints(kind: String, text: String, help := false) -> void:
 	if help and text != "":
 		text = tr(text) + " · " + help_hint(kind)
+	var who: Dictionary = hint_owner.call() if hint_owner.is_valid() else {}
+	base.set_hint_owner(str(who.get("people", "")), who.get("color", Color.WHITE))
 	base.set_hint_keys(kind, text)

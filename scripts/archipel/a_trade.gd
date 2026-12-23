@@ -210,7 +210,7 @@ func _ask_next() -> void:
 	asked = to
 	s.mode = "offer"
 	var can_pay := AGame.covers(s.game.players[to].stock, _offer.want)
-	s.hud.show_offer(s.vm.players[s.game.current], s.vm.players[to], s.game.players[to].stock, _offer.give, _offer.want, can_pay, s._kind())
+	s.hud.show_offer(s.vm.players[s.game.current], s.vm.players[to], s.game.players[to].stock, _offer.give, _offer.want, can_pay, s._kind(), s.sofa())
 	var dev := int(s.seats[s.game.current].get("device", -1))
 	if can_withdraw(dev):
 		s.hud.set_info(ControllerType.hint_text(InputRouter.device_kind(dev), "Warte auf die Antwort von %s. B: Angebot zurückziehen." % s.player_name(to)))
@@ -330,7 +330,7 @@ func net_sync() -> void:
 			asked = who
 			_offer = {"give": d.get("give", []), "want": d.get("want", [])}
 			s.mode = "offer"
-			s.hud.show_offer(s.vm.players[from], s.vm.players[who], s.game.players[who].stock, _offer.give, _offer.want, true, s._kind())
+			s.hud.show_offer(s.vm.players[from], s.vm.players[who], s.game.players[who].stock, _offer.give, _offer.want, true, s._kind(), s.sofa())
 		return
 	if s.mode == "offer" and not _net_shown.is_empty():
 		# Beantwortet, zurückgezogen oder verfallen: Tafel weg, zurück zu dem, was vorher war.
