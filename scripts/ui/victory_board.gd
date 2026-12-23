@@ -143,6 +143,14 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 	grid.columns = columns.size() + 1
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 3)
+	# Die Zeile des Siegers liegt auf einem hellen Band (wie eine Listenzeile): Sie ist auf einen Blick gefunden.
+	var win_row := order.find(game.players[winner])
+	grid.draw.connect(func():
+		var first: Control = grid.get_child((win_row + 1) * grid.columns)
+		var last: Control = grid.get_child((win_row + 2) * grid.columns - 1)
+		grid.draw_style_box(UITheme.row_box(false), Rect2(first.position.x - UITheme.GAP_M, first.position.y - 1.0,
+			last.position.x + last.size.x - first.position.x + 2.0 * UITheme.GAP_M, first.size.y + 2.0)))
+	grid.sort_children.connect(grid.queue_redraw)
 	grid.add_child(Control.new())
 	for c in columns:
 		var h := UITheme.label(c, "small", UITheme.PARCHMENT_DIM)

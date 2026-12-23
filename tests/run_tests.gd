@@ -4402,6 +4402,19 @@ func test_save_slots_hints() -> void:
 	v.overwrite_requested.connect(func(slot: int): ow.append(slot))
 	v.handle(&"accept")
 	eq([ow, chosen], [[2], []], "A fragt nach dem Überschreiben, nichts gewählt")
+	# Laden: Links/Rechts überspringt freie Plätze; beim Überschreiben ist jeder Platz ein Ziel.
+	v.mode = "load"
+	v.infos = [{"slot": 1, "status": "broken", "err": ""}, {"slot": 2, "status": "empty"}, {"slot": 3, "status": "empty"}, {"slot": 4, "status": "broken", "err": ""}]
+	v.index = 0
+	v.handle(&"right")
+	eq(v.index, 3, "Laden: Rechts springt über freie Plätze zum nächsten Spielstand")
+	v.handle(&"right")
+	eq(v.index, 0, "Laden: am Ende wieder vorn")
+	v.handle(&"left")
+	eq(v.index, 3, "Laden: Links ebenso")
+	v.mode = "overwrite"
+	v.handle(&"left")
+	eq(v.index, 2, "Überschreiben: jeder Platz wählbar")
 	v.free()
 
 
