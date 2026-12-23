@@ -507,6 +507,10 @@ func _advance() -> void:
 	bar.close()
 	hud.hide_window()
 	_leave_field()
+	if net_client != null and net.pending():
+		# Gast: Ein eigener Wunsch ist beim Host unterwegs; seine Antwort ruft _advance wieder (a_net.after_step).
+		net.wait()
+		return
 	if net != null and game.phase != AGame.Phase.GAME_OVER and net.watching(game.current):
 		# Online: Ein Mitspieler an einem anderen Gerät ist dran. Der Host speichert auch zu Beginn seines Zugs.
 		if game.phase == AGame.Phase.ROLL and saves():
@@ -643,9 +647,13 @@ func _throw(force := 0.0) -> void:
 	_hand.drop()
 	if mode != "roll":
 		return
-	if net_client != null and not net.roll():
-		# Online als Gast würfelt der Host; ohne Antwort bleibt die Aufforderung stehen.
-		Audio.play("not_allowed", -8.0)
+	if net_client != null:
+		# Online als Gast würfelt der Host: Die Würfel wackeln sofort, seine Augen kommen mit der Antwort (a_net).
+		_hand.stop_shake()
+		hud.base.hide_dice_call()
+		if not net.roll():
+			Audio.play("not_allowed", -8.0)
+			_start_roll()
 		return
 	mode = "dice"
 	_hand.stop_shake()
@@ -1835,6 +1843,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		explain.hovered = {}
 	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
 	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
+		return
+	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, ruht die Bedienung (Zoom geht).
+	if net_client != null and net.pending() and not (mode != "trade" and (cmd == &"lb" or cmd == &"rb")):
 		return
 	if mode == "trade":
 		# Hier wechseln LB/RB den Partner.

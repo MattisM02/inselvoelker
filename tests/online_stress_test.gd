@@ -52,7 +52,10 @@ var _second := false
 var _sent := {}
 var _links: Array = []
 var _stats := {"requests": 0, "rejects": 0, "reconnects": 0, "hashes": {}, "mirror_bad": 0, "mirror_first": "", "gaps": 0,
-	"last_n": -1, "inits": 0, "banner": 0, "gid": -1, "order_bad": 0, "stalls": 0, "stall_shown": 0, "frame_max": 0, "frames_slow": 0, "stall_events": 0}
+	"last_n": -1, "inits": 0, "banner": 0, "gid": -1, "order_bad": 0, "stalls": 0, "stall_shown": 0, "frame_max": 0, "frames_slow": 0, "stall_events": 0,
+	"input_max": 0, "input_n": 0, "answer_max": 0, "answer_sum": 0, "answer_n": 0}
+## Archipel-Gast: Nummer eigener Wunsch -> Zeitpunkt des Schickens (für die Antwortzeit des Hosts).
+var _asked := {}
 
 
 func _ready() -> void:
@@ -331,6 +334,14 @@ func run_host() -> void:
 		say("    Gast %d: %d Stände, %d Wünsche, %d abgelehnt, %d-mal neu verbunden, %d Anfangsstände, Anzeige getrennt %d Bilder, %d Aussetzer (Meldung %d/%d Bilder), längstes Bild %d ms, %d Bilder über 250 ms" % [
 			k, got.size(), int(data.requests), int(data.rejects), int(data.reconnects), int(data.inits), int(data.banner), int(data.get("stall_events", 0)), int(data.stall_shown), int(data.stalls),
 			int(data.get("frame_max", 0)), int(data.get("frames_slow", 0))])
+		if _archipel:
+			# Eingabe-Latenz am Gast: Eine eigene Aktion hält den Bildschirm nie auf die Antwort des Hosts an.
+			var an := maxi(1, int(data.get("answer_n", 0)))
+			say("    Gast %d: %d Eingaben, längste %.1f ms bis zur Rückmeldung; %d Antworten des Hosts, im Schnitt %d ms, längste %d ms" % [
+				k, int(data.get("input_n", 0)), float(data.get("input_max", 0)) / 1000.0, int(data.get("answer_n", 0)),
+				int(data.get("answer_sum", 0)) / an, int(data.get("answer_max", 0))])
+			check(int(data.get("input_n", 0)) > 20, "Gast %d: viele eigene Eingaben gemessen" % k)
+			check(int(data.get("input_max", 0)) < 100000, "Gast %d: keine Eingabe wartet auf den Host (längste %.1f ms)" % [k, float(data.get("input_max", 0)) / 1000.0])
 		DirAccess.remove_absolute(out)
 	for k in _links.size():
 		say("    Störer %d: %s" % [k, str(_links[k].stats)])
@@ -466,6 +477,22 @@ func _drive_c(gs, g, me, i: int, mine: Callable) -> Dictionary:
 
 ## Archipel: eine Bedienung für den Menschen auf Platz seat (wie tests/archipel_online_test.gd, ohne Zeiger).
 func _drive_a(gs, g, me, seat: int, other: int, offered: Dictionary, i: int) -> void:
+	# Wie am Gerät: Solange ein eigener Wunsch unterwegs ist, ruht die Bedienung (der Bildschirm zeigt „wartet“).
+	if gs.net != null and gs.net.pending():
+		return
+	var c = gs.net_client
+	var t0 := Time.get_ticks_usec()
+	var sent: int = c._next_id if c != null else 0
+	_drive_a_step(gs, g, me, seat, other, offered, i)
+	if c != null and c._next_id != sent:
+		# Eine Eingabe, die einen Wunsch schickte: so lange stand der Bildschirm bis zur Rückmeldung.
+		_stats.input_max = maxi(_stats.input_max, Time.get_ticks_usec() - t0)
+		_stats.input_n += 1
+		for id in range(sent, c._next_id):
+			_asked[id] = Time.get_ticks_msec()
+
+
+func _drive_a_step(gs, g, me, seat: int, other: int, offered: Dictionary, i: int) -> void:
 	match gs.mode:
 		"cover", "summary", "yield", "arrive":
 			press(&"accept")
@@ -539,6 +566,14 @@ func run_guest() -> void:
 			_stats.stall_events += 1
 		say("    Gast %d: %s (%.1f s)" % [_guest, "hakt" if a else "wieder da", clock()]))
 	c.started.connect(func(): _stats.inits += 1; _stats.last_n = -1)
+	c.applied.connect(func(msg):
+		# Antwortzeit des Hosts auf eigene Wünsche (vom Schicken bis zum Anwenden am Bildschirm).
+		if msg.get("re") is int and _asked.has(msg.re):
+			var ms := Time.get_ticks_msec() - int(_asked[msg.re])
+			_asked.erase(msg.re)
+			_stats.answer_max = maxi(_stats.answer_max, ms)
+			_stats.answer_sum += ms
+			_stats.answer_n += 1)
 	c.rejected.connect(func(_id, err):
 		_stats.rejects += 1
 		say("    abgelehnt: ", err))
@@ -584,7 +619,8 @@ func _report(sum: Dictionary) -> void:
 			"hashes": _stats.hashes, "last_n": _stats.last_n, "requests": _stats.requests, "rejects": _stats.rejects,
 			"reconnects": _stats.reconnects, "inits": _stats.inits, "banner": _stats.banner, "stalls": _stats.stalls,
 			"stall_shown": _stats.stall_shown, "frame_max": _stats.frame_max, "frames_slow": _stats.frames_slow,
-			"stall_events": _stats.stall_events}))
+			"stall_events": _stats.stall_events, "input_max": _stats.input_max, "input_n": _stats.input_n,
+			"answer_max": _stats.answer_max, "answer_sum": _stats.answer_sum, "answer_n": _stats.answer_n}))
 		f.close()
 
 
@@ -609,7 +645,7 @@ func drive_guest(c) -> bool:
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 		i += 1
-		# Wie lange stand das Bild? (Archipel: Jede eigene Aktion wartet blockierend auf den Host.)
+		# Wie lange stand das Bild? (Archipel: Eigene Aktionen warten nie auf den Host, siehe input_max.)
 		var gap := Time.get_ticks_msec() - last_frame
 		last_frame = Time.get_ticks_msec()
 		_stats.frame_max = maxi(_stats.frame_max, gap)
