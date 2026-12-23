@@ -23,6 +23,8 @@ signal layout_changed(side: bool)
 ## values: Modus und Brettgröße aus der Tafel „Online hosten“ (new_game_setup.gd, online = true).
 signal online_host_requested(device: int, values: Dictionary)
 signal online_join_requested(device: int, code: String)
+## „Online fortsetzen“: gespeicherte Online-Partie wieder hosten (klassisch: Platz 1–4; Archipel: 0).
+signal online_resume_requested(device: int, slot: int)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
@@ -41,6 +43,7 @@ const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
 ## „Neues Spiel“ braucht die Lobby (viel Code): übersetzt LateLoad nach dem ersten Bild im Hintergrund.
 const LateLoad = preload("res://scripts/core/late_load.gd")
 const CodeEntry = preload("res://scripts/ui/code_entry.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
 
 ## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
@@ -405,17 +408,69 @@ func _show_online(select := "") -> void:
 	page = "online"
 	var m = MenuList.dialog()
 	# Zurück wie in jeder Tafel über B/Esc/Rechtsklick oder die Fußzeile (keine eigene Zeile).
-	m.setup("Online spielen", [{"id": "host", "text": "Online hosten"}, {"id": "join", "text": "Online beitreten"}])
+	var entries: Array = [{"id": "host", "text": "Online hosten"}]
+	if not resumable().is_empty():
+		entries.append({"id": "resume", "text": "Online fortsetzen"})
+	entries.append({"id": "join", "text": "Online beitreten"})
+	m.setup("Online spielen", entries)
 	if select != "":
 		m.select(select)
 	m.confirmed.connect(func(id):
 		if id == "host":
 			_show_host()
+		elif id == "resume":
+			_show_resume()
 		else:
 			show_join())
 	m.cancelled.connect(func(): _show_main("online"))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
+## Spielstände, die sich online fortsetzen lassen: Plätze 1–4 mit Online-Mitspielern, 0 = Archipel online.
+static func resumable() -> Array:
+	var out: Array = []
+	for info in SaveSlots.read_all():
+		if info.status == "ok" and bool(info.meta.get("online", false)):
+			out.append(int(info.slot))
+	if ASave.exists(true) and _archipel_online(ASave.read(true)):
+		out.append(0)
+	return out
+
+
+static func _archipel_online(doc: Dictionary) -> bool:
+	for st in doc.get("seats", []):
+		if st is Dictionary and bool(st.get("online", false)) and not bool(st.get("bot", false)):
+			return true
+	return false
+
+
+## Online fortsetzen: klassisch aus den Spielständen wählen, Archipel direkt; gibt es beides, erst den Modus.
+func _show_resume(pick := "") -> void:
+	var slots := resumable()
+	var classic := slots.filter(func(n): return n > 0)
+	var archipel := slots.has(0)
+	if pick == "" and archipel and not classic.is_empty():
+		page = "resume"
+		var m = MenuList.dialog()
+		m.setup("Online fortsetzen", [{"id": "classic", "text": "Klassisch"}, {"id": "archipel", "text": "Archipel"}])
+		m.confirmed.connect(func(id): _show_resume(id))
+		m.cancelled.connect(func(): _show_online("resume"))
+		_set_widget(m)
+		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+		return
+	if pick == "archipel" or classic.is_empty():
+		online_resume_requested.emit(_last_device, 0)
+		return
+	page = "resume"
+	var v = SaveSlotsView.new()
+	v.only_online = true
+	v.setup("load", int(classic[0]))
+	v.chosen.connect(func(slot: int): online_resume_requested.emit(_last_device, slot))
+	v.closed.connect(func(): _show_online("resume"))
+	_set_widget(v)
+	v.hints_changed.connect(_set_hints)
+	_set_hints(v.key_hints())
 
 
 ## Online hosten: erst Modus und Brettgröße wählen (dieselbe Tafel wie „Neues Spiel“), dann die Lobby.

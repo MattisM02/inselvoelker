@@ -251,6 +251,11 @@ func start_loaded(doc: Dictionary, device: int, online := false, assigned: Array
 		var s: Dictionary = seats[i]
 		s["bot"] = bool(s.get("bot", false))
 		s["device"] = -10 if s.bot else (int(assigned[i].get("device", device)) if i < assigned.size() else device)
+		# Online fortsetzen (main.gd): Platz eines Gastes, der mit dem neuen Code zurückkommt.
+		if i < assigned.size() and assigned[i].has("gid") and not s.bot:
+			s["gid"] = int(assigned[i].gid)
+			s["net"] = true
+			s["device"] = -10
 	game = AGame.new()
 	var err := game.from_dict(AGame.load_config(), doc.get("state", {}))
 	if err != "":
@@ -264,6 +269,8 @@ func start_loaded(doc: Dictionary, device: int, online := false, assigned: Array
 		bot.rng.state = int(str(doc.bot_state))
 	else:
 		bot = ABot.new(_bot_seed + game.turn)
+	if net_host != null:
+		net = ANet.new(self, net_host, null)
 	_begin()
 	# Zahlen der Siegtafel (aus JSON kommen sie als Kommazahlen); ältere Stände haben keine.
 	var st = doc.get("stats")
@@ -277,11 +284,14 @@ func save_now() -> String:
 		return "Partie ist beendet"
 	if net_client != null:
 		return "Online-Partien werden nicht gespeichert"
-	# Online speichert nur der Host, auf einem eigenen Platz. Im Spielstand ist jeder Gast ein Mensch ohne Leitung:
-	# Geladen geht die Partie an einem Gerät weiter, wie im klassischen Online-Spiel.
+	# Online speichert nur der Host, auf einem eigenen Platz. Im Spielstand ist jeder Gast ein Mensch ohne Leitung
+	# ("online": Platz eines Gastes): Geladen geht die Partie an einem Gerät weiter oder unter „Online fortsetzen“
+	# wieder online, dann wartet der Platz auf seinen Gast.
 	var plain: Array = []
 	for st in seats:
 		var c: Dictionary = (st as Dictionary).duplicate(true)
+		if c.has("gid") and not bool(c.get("bot", false)):
+			c["online"] = true
 		for key in ["net", "gid", "away"]:
 			c.erase(key)
 		plain.append(c)

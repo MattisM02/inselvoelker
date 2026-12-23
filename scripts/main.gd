@@ -294,6 +294,9 @@ func _show_menu(keep_online := false) -> void:
 	menu.online_join_requested.connect(func(device: int, code: String):
 		settings = menu.settings
 		_join_online(device, code))
+	menu.online_resume_requested.connect(func(device: int, slot: int):
+		settings = menu.settings
+		_resume_online.call_deferred(device, slot))
 
 
 # --- Online -----------------------------------------------------------------------
@@ -400,6 +403,94 @@ func _host_online(device: int, values := {}) -> void:
 	_show_lobby()
 
 
+## „Online fortsetzen“: gespeicherte Online-Partie (klassisch: slot; Archipel: slot 0) wieder online hosten. Die
+## Plätze der früheren Gäste warten in der Platzwahl; wer mit dem neuen Code kommt, fragt an und bekommt nach dem
+## Annehmen seinen alten Platz. Fehlt jemand, kann der Computer übernehmen (der Platz bleibt seiner).
+func _resume_online(device: int, slot: int) -> void:
+	var archipel := slot <= 0
+	var doc: Dictionary = ASave.read(true) if archipel else {}
+	if not archipel:
+		var info: Dictionary = SaveSlots.read(slot)
+		doc = info.data if info.status == "ok" else {}
+	if doc.is_empty() or not saved_online(doc):
+		_show_menu()
+		return
+	var s = _new_online()
+	if s.start_host() != OK:
+		_close_online()
+		_show_menu()
+		return
+	var opts: Dictionary = doc.get("options", {})
+	_plan = {"mode": "online", "controllers": 1, "players": 1, "device": device,
+		"board": str(opts.get("board", settings.board)), "archipel": archipel}
+	_clear_screens()
+	_ensure_backdrop()
+	_soften_backdrop(true)
+	_fade_in(0.35)
+	_lobby_layer = CanvasLayer.new()
+	add_child(_lobby_layer)
+	var assign = SeatAssign.new()
+	assign.net = true
+	_lobby_layer.add_child(assign)
+	assign.setup(_saved_seats(doc, archipel))
+	var banner = LateLoad.script(LateLoad.ONLINE_BANNER).new()
+	banner.session = s
+	_lobby_layer.add_child(banner)
+	assign.copy_banner = banner
+	var gids: Dictionary = s.attach_resume(assign)
+	assign.cancelled.connect(func():
+		_close_online()
+		_show_menu.call_deferred())
+	assign.done.connect(func(seats: Array): _start_resumed.call_deferred(seats, doc, slot, gids))
+
+
+## Hat in diesem Spielstand jemand online mitgespielt (Plätze mit "online")?
+static func saved_online(doc: Dictionary) -> bool:
+	for st in doc.get("seats", []):
+		if st is Dictionary and bool(st.get("online", false)) and not bool(st.get("bot", false)):
+			return true
+	return false
+
+
+## Plätze eines Spielstands für die Platzwahl: Name des Menschen (klassisch aus dem Zustand), Computer ohne Namen.
+func _saved_seats(doc: Dictionary, archipel: bool) -> Array:
+	var players: Array = [] if archipel else doc.get("state", {}).get("players", [])
+	var out: Array = []
+	for i in doc.get("seats", []).size():
+		var c: Dictionary = (doc.seats[i] as Dictionary).duplicate()
+		var pn := str(c.get("name", ""))
+		if i < players.size() and players[i] is Dictionary:
+			pn = str(players[i].get("player_name", ""))
+		c["name"] = "" if (bool(c.get("bot", false)) and not bool(c.get("resigned", false))) or pn == "Computer" else pn
+		out.append(c)
+	return out
+
+
+## Platzwahl fertig: Partie laden, als Host führen; Plätze ohne Gast spielt bis zu seiner Rückkehr der Computer.
+func _start_resumed(seats: Array, doc: Dictionary, slot: int, gids: Dictionary) -> void:
+	if _online == null or _online.host == null:
+		_show_menu()
+		return
+	for i in seats.size():
+		if gids.has(i):
+			seats[i]["gid"] = int(gids[i])
+			seats[i]["net"] = true
+			seats[i]["device"] = TestSetup.BOT_DEVICE
+	if slot <= 0:
+		_start_archipel_loaded(doc, int(_plan.get("device", InputRouter.KEYBOARD)), true, seats, true)
+	else:
+		_start_loaded(seats, doc, slot, true)
+	if not is_instance_valid(_game) or _game.game == null:
+		return
+	var opts: Dictionary = _game.options.duplicate()
+	if slot <= 0:
+		opts["mode"] = "archipel"
+	_online.begin_game(_game, _game.seats, opts)
+	for i in gids:
+		if not _online.host.is_online(int(gids[i])):
+			_game.net_away(int(i))
+
+
 ## „Online beitreten“: verbinden; die Meldungen stehen in der Code-Eingabe, bis die Lobby des Hosts da ist.
 func _join_online(device: int, code: String) -> void:
 	var menu = _menu_layer.get_child(0) if is_instance_valid(_menu_layer) else null
@@ -416,6 +507,12 @@ func _join_online(device: int, code: String) -> void:
 	s.guest_waiting.connect(func():
 		if is_instance_valid(menu):
 			menu.join_note("Verbunden – warte, bis der Gastgeber dich annimmt …", false))
+	# Fortgesetzte Partie: Nach dem Annehmen kommt keine Lobby, sondern gleich der Spielstand.
+	s.client.joined.connect(func():
+		if _game == null and not is_instance_valid(_lobby_layer):
+			_plan = {"mode": "online", "device": device}
+		if is_instance_valid(menu) and menu.is_inside_tree():
+			menu.join_note("Angenommen – warte auf den Start …", false))
 	s.guest_ready.connect(func():
 		_plan = {"mode": "online", "device": device}
 		_show_lobby.call_deferred())
@@ -637,12 +734,14 @@ func _assign_archipel(doc: Dictionary, device: int) -> void:
 
 
 ## assigned: Plätze aus der Platzwahl (Gerät je Mensch); leer = alle Menschen an device.
-func _start_archipel_loaded(doc: Dictionary, device: int, online := false, assigned: Array = []) -> void:
+func _start_archipel_loaded(doc: Dictionary, device: int, online := false, assigned: Array = [], hosting := false) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
 	_game = LateLoad.script(LateLoad.A_SCREEN).new()
 	add_child(_game)
+	if hosting:
+		_game.net_host = _online.host
 	_game.finished.connect(_show_lobby.call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
 	_game.rematch_requested.connect(_rematch.call_deferred)
@@ -694,12 +793,14 @@ func show_assign(slot: int) -> void:
 		_start_loaded.call_deferred(assign.result(), info.data, slot)
 
 
-func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
+func _start_loaded(seats: Array, data: Dictionary, slot: int, hosting := false) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
 	_game = LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)
+	if hosting:
+		_game.net_host = _online.host
 	var opts: Dictionary = data.get("options", {})
 	_game.finished.connect((_show_menu if opts.get("test", false) or opts.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
