@@ -281,6 +281,9 @@ func begin_game(g, seat_of_gid: Dictionary, game_info: Dictionary, res_open := t
 	game = g
 	info = game_info.duplicate(true)
 	open_res = res_open
+	# Verdeckte Rohstoffe: Angebote gehen auch an wen nicht zahlen kann (sonst verriete das Anbieten die Hand).
+	if "hidden_hands" in game:
+		game.hidden_hands = not res_open
 	state = "game"
 	for gid in guests:
 		guests[gid].seat = int(seat_of_gid.get(gid, -1))

@@ -3,6 +3,8 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed] [--board=<preset>]
 ## Prüft pro Partie: Sieger innerhalb der Zuggrenze, keine negativen Rohstoffe,
 ## Bank + Handkarten je Rohstoff == bank_per_resource.
+## Die Computer spielen hier ohne Stufe (eigene Gewichte, kein Planer, keine Fehler) – das ist keine der
+## spielbaren Stufen. Siegquoten je Stufe (Leicht/Mittel/Schwer) misst tests/ki_sim.gd.
 
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -89,6 +91,8 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 				err = "Aktion fehlgeschlagen in Phase %d: %s" % [g.phase, r.err]
 				break
 			err = check_invariants(g, per)
+			if err == "":
+				err = check_pieces(g)
 			if err != "":
 				break
 		g.event.disconnect(on_event)
@@ -131,6 +135,25 @@ static func check_invariants(g, per: int) -> String:
 			sum += p.res[r]
 		if sum != per:
 			return "Erhaltung verletzt bei %s: %d" % [Res.KEYS[r], sum]
+	return ""
+
+
+## Figuren: was auf dem Brett steht und was übrig ist, ergibt immer den Vorrat (Stadt gibt die Siedlung zurück).
+static func check_pieces(g) -> String:
+	var pieces: Dictionary = g.cfg.get("pieces", {})
+	for p in g.players:
+		var on_board := {"road": 0, "settlement": 0, "city": 0}
+		for ei in g.roads:
+			if g.roads[ei] == p.index:
+				on_board.road += 1
+		for v in g.buildings:
+			if g.buildings[v].player == p.index:
+				on_board["city" if g.buildings[v].city else "settlement"] += 1
+		var left := {"road": p.roads_left, "settlement": p.settlements_left, "city": p.cities_left}
+		for kind in on_board:
+			var total: int = on_board[kind] + int(left[kind])
+			if int(left[kind]) < 0 or (pieces.has(kind) and total != int(pieces[kind])):
+				return "Figuren stimmen nicht: Spieler %d, %s %d gebaut + %d übrig" % [p.index, kind, on_board[kind], int(left[kind])]
 	return ""
 
 

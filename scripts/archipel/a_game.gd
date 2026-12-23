@@ -49,6 +49,8 @@ var phase: int = Phase.ROLL
 var turn := 1
 var round_no := 1
 var dice: Array = [0, 0]
+## Gezogener, noch nicht gelandeter Wurf (draw_dice), [] = keiner.
+var _pending_dice: Array = []
 var builds_left := 0
 var merchant_left := 0
 var storm_hex := -1
@@ -548,12 +550,23 @@ func monument_cost(p: int, stage := -1) -> Array:
 # ---------------------------------------------------------------- Zug
 
 func roll() -> bool:
-	return roll_with(rng.randi_range(1, 6), rng.randi_range(1, 6))
+	var d := draw_dice()
+	return roll_with(d[0], d[1])
+
+
+## Augen des nächsten Wurfs: einmal gezogen, bleiben sie bis zur Landung fest und stehen im Spielstand. So bringt
+## Speichern mitten im Würfelflug und Neuladen keinen neuen Wurf. Nie über die Leitung (Gäste sehen keinen Zufall im
+## Voraus): Das Feld beginnt mit _, die Methode steht in DENY (net_archipel.gd).
+func draw_dice() -> Array:
+	if _pending_dice.size() != 2:
+		_pending_dice = [rng.randi_range(1, 6), rng.randi_range(1, 6)]
+	return _pending_dice.duplicate()
 
 
 func roll_with(a: int, b: int) -> bool:
 	if phase != Phase.ROLL:
 		return false
+	_pending_dice = []
 	dice = [a, b]
 	var sum := a + b
 	event.emit("rolled", {"player": current, "a": a, "b": b, "sum": sum})
@@ -1368,6 +1381,9 @@ func income_of(p: int) -> Array:
 func can_player_trade(a: int, give: Array, b: int, get: Array) -> bool:
 	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size():
 		return false
+	# Nur ganze, nicht negative Mengen je Gut (eine negative Zahl machte aus „geben“ ein „bekommen“).
+	if give.size() != GOODS or get.size() != GOODS or give.min() < 0 or get.min() < 0:
+		return false
 	if total(give) == 0 or total(get) == 0:
 		return false
 	# Beide Seiten brauchen Platz für das, was sie unterm Strich dazubekommen.
@@ -1404,13 +1420,50 @@ func to_dict() -> Dictionary:
 		})
 	return {
 		"mode": "archipel", "version": SAVE_VERSION, "seed": seed_value, "rng_state": str(rng.state),
-		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(),
+		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(), "pending_dice": _pending_dice.duplicate(),
 		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "storm_turns": storm_turns, "winner": winner,
 		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
 		"visible": visible.keys(), "discovered": discovered.keys(), "players": pl,
 		"trade_port": {} if board.trade_port.is_empty() else {
 			"edge": board.trade_port.edge, "resource": board.trade_port.resource, "rate": board.trade_port.rate},
 	}
+
+
+## Grobe Form eines Spielstands (Typen), bevor etwas daraus gelesen wird: Eine beschädigte oder von Hand
+## veränderte Datei ergibt eine Meldung statt eines Skriptfehlers. "" = in Ordnung.
+static func _save_shape_error(d: Dictionary) -> String:
+	const BAD := "Spielstand beschädigt"
+	for k in ["players", "village", "harbor", "road", "slots"]:
+		if not (d.get(k) is Array):
+			return BAD
+	for k in ["visible", "discovered", "dice", "pending_dice"]:
+		if d.has(k) and not (d[k] is Array):
+			return BAD
+	for k in ["seed", "current", "phase", "turn", "round", "builds_left", "merchant_left", "storm_hex", "storm_turns", "winner"]:
+		if d.has(k) and not (d[k] is float or d[k] is int):
+			return BAD
+	if not (d.get("rng_state", "") is String):
+		return BAD
+	if int(d.get("phase", 0)) < 0 or int(d.get("phase", 0)) > Phase.GAME_OVER:
+		return BAD
+	if (d.players as Array).size() < 2 or (d.players as Array).size() > 4:
+		return BAD
+	for sp in d.players:
+		if not (sp is Dictionary) or not (sp.get("people") is String) or not (sp.get("stock", []) is Array) \
+				or not (sp.get("routes", {}) is Dictionary) or not (sp.get("posts", []) is Array):
+			return BAD
+		if sp.has("stock") and (sp.stock as Array).size() != KEYS.size():
+			return BAD
+		for r in (sp.get("routes", {}) as Dictionary).values():
+			if not (r is Dictionary) or not r.has("home_v") or not r.has("far_v"):
+				return BAD
+	for hs in d.slots:
+		if not (hs is Array):
+			return BAD
+		for b in hs:
+			if b != null and not (b is Dictionary and b.has("owner") and b.has("kind") and b.has("level") and b.has("ware")):
+				return BAD
+	return ""
 
 
 static func _int_keys_out(d: Dictionary) -> Dictionary:
@@ -1433,6 +1486,9 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		return "Kein Archipel-Spielstand"
 	if int(d.get("version", 1)) != SAVE_VERSION:
 		return OLD_SAVE
+	var shape := _save_shape_error(d)
+	if shape != "":
+		return shape
 	var saved: Array = d.get("players", [])
 	var peoples: Array = []
 	var names: Array = []
@@ -1488,10 +1544,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 	turn = int(d.get("turn", 1))
 	round_no = int(d.get("round", 1))
 	dice = _ints(d.get("dice", [0, 0]))
+	var pd = d.get("pending_dice", [])
+	_pending_dice = _ints(pd) if pd is Array and pd.size() == 2 else []
 	builds_left = int(d.get("builds_left", 0))
 	merchant_left = int(d.get("merchant_left", 0))
 	storm_hex = int(d.get("storm_hex", board.market_hex))
-	if not board.hexes[storm_hex].land:
+	if current < 0 or current >= players.size():
+		return "Spielstand beschädigt (am Zug)"
+	if storm_hex < 0 or storm_hex >= board.hexes.size() or not board.hexes[storm_hex].land:
 		storm_hex = board.market_hex  # Ältere Stände: Auf dem Meer liegt der Sturm nicht mehr.
 	storm_turns = int(d.get("storm_turns", 0))
 	winner = int(d.get("winner", -1))

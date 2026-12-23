@@ -57,7 +57,7 @@ func _init() -> void:
 	theme = UITheme.make_theme()
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.04, 0.03, 0.02, 0.86)
+	dim.color = UITheme.SCRIM
 	add_child(dim)
 	_center = CenterContainer.new()
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -164,19 +164,19 @@ func show_rules() -> void:
 	UITheme.menu_panel(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
-	var title := UITheme.title_label("Regeln kurz", 30)
+	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
 	box.add_child(title)
 	var text := Label.new()
 	text.text = rules_override if rules_override != "" else rules_text(cfg)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = RULES_W
 	text.size.x = RULES_W
-	text.add_theme_font_size_override("font_size", UITheme.fs(19))
+	text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	box.add_child(text)
-	box.add_child(KeyHints.make(kind, "A oder B: zurück", 24.0, 18))
+	box.add_child(KeyHints.make(kind, "A oder B: zurück"))
 	_set_widget(panel)
 	# Große Schrift: so weit verkleinern, dass Überschrift und Tastenzeile im Bild bleiben.
-	var fs := UITheme.fs(19)
+	var fs := UITheme.fs(UITheme.FS_BODY)
 	while fs > UITheme.MIN_FONT and panel.get_combined_minimum_size().y > RULES_H:
 		fs -= 1
 		text.add_theme_font_size_override("font_size", fs)

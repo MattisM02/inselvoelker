@@ -207,7 +207,7 @@ func _prewarm() -> void:
 	warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	warm.text = "+0123456789 SP Sturm! Eine 7 Abwerfen: Längster Handelsweg Stärkste Wache"
 	warm.add_theme_font_override("font", UiTheme.font_title())
-	warm.add_theme_font_size_override("font_size", 26)
+	warm.add_theme_font_size_override("font_size", UiTheme.FS_LEAD)
 	warm.add_theme_constant_override("outline_size", 6)
 	warm.modulate.a = 0.01
 	_root.add_child(warm)
@@ -716,7 +716,7 @@ func _bump_counter(key: String, at: Vector2, n := 1) -> void:
 		var l := Label.new()
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		l.add_theme_font_override("font", UiTheme.font_title())
-		l.add_theme_font_size_override("font_size", 26)
+		l.add_theme_font_size_override("font_size", UiTheme.FS_LEAD)
 		l.add_theme_color_override("font_color", UiTheme.GOLD)
 		l.add_theme_color_override("font_outline_color", UiTheme.INK)
 		l.add_theme_constant_override("outline_size", 6)

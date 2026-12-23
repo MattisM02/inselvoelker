@@ -185,7 +185,7 @@ static func actor(g) -> int:
 func step(g) -> Dictionary:
 	var who := actor(g)
 	if _plans(who):
-		plan.use_people(str(g.players[who].people_id))
+		plan.use_people(str(g.players[who].people_id), str(g.cfg.get("board", {}).get("preset", "standard")))
 	if g.turn_number != _turn_seen:
 		_turn_seen = g.turn_number
 		actions_this_turn = 0
@@ -522,7 +522,8 @@ func _missing(have: Array, need: Array) -> Array:
 func _accept_trade(g) -> bool:
 	var t: Dictionary = g.pending_trade
 	if not g.trade_target_can_pay():
-		last_reason = "kann das nicht bezahlen"
+		# Kein „kann nicht zahlen“: Das verriete bei verdeckten Rohstoffen etwas über die Hand.
+		last_reason = ""
 		return false
 	var me: int = t.to
 	if not levels.is_empty():
@@ -535,7 +536,8 @@ func _accept_trade(g) -> bool:
 		if not v.yes:
 			refusals[who] = int(refusals.get(who, 0)) + 1
 		return v.yes
-	if g.total_vp(t.from) >= _w(g, me, "accept_vp_limit"):
+	# Grenze gilt fürs Siegziel 10; auf größeren Brettern mitwachsen (15, 20).
+	if g.total_vp(t.from) >= _w(g, me, "accept_vp_limit") * float(g.cfg.get("win_points", 10)) / 10.0:
 		return false
 	var need := _missing(g.players[me].res, _target_cost(g, me))
 	for r in Res.COUNT:

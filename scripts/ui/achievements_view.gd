@@ -40,7 +40,7 @@ func _init() -> void:
 		var l := UITheme.label(t, "bold")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", UITheme.fs(22))
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		pc.add_child(l)
 		tabs.add_child(pc)
 		_tabs.append(pc)
@@ -116,7 +116,7 @@ func _cell(a: Array, unlocked: bool) -> Control:
 	texts.add_child(n)
 	var d := UITheme.label("", "small", UITheme.PARCHMENT if unlocked else UITheme.PARCHMENT_DIM)
 	texts.add_child(d)
-	UITheme.fit_text(d, UITheme.FS_SMALL, 13)
+	UITheme.fit_text(d, UITheme.FS_SMALL)
 	UITheme.set_fit_text(d, a[2])
 	return pc
 
