@@ -43,6 +43,7 @@ func _initialize() -> void:
 	_test_player_trade()
 	_test_trade_answers()
 	_test_bots()
+	_test_bot_thinker()
 	_test_rand_boxed_in()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
@@ -1069,6 +1070,35 @@ func _test_bots() -> void:
 	_ok(r3.errors.is_empty() and r3.finished == 4, "Partien zu dritt enden")
 	var r2 := Sim.run_games(4, 9, 2)
 	_ok(r2.errors.is_empty() and r2.finished == 4, "Partien zu zweit enden")
+
+
+## Nachdenken im Hintergrund (a_bot_thinker.gd): dieselben Schritte, Ereignisse und derselbe Spielstand wie bot.step
+## direkt, über ganze Partien zu viert und zu zweit.
+func _test_bot_thinker() -> void:
+	var Thinker = load("res://scripts/archipel/a_bot_thinker.gd")
+	var cfg := AGame.load_config()
+	for count in [4, 2]:
+		var a := AGame.new()
+		var b := AGame.new()
+		a.setup(cfg, PEOPLES.slice(0, count), 777 + count)
+		b.setup(cfg, PEOPLES.slice(0, count), 777 + count)
+		var ba := ABot.new(5)
+		var bb := ABot.new(5)
+		var ea: Array = []
+		var eb: Array = []
+		a.event.connect(func(k, _d): ea.append(k))
+		b.event.connect(func(k, _d): eb.append(k))
+		var th = Thinker.new()
+		var steps := 0
+		var same := true
+		while a.phase != AGame.Phase.GAME_OVER and steps < 20000 and same:
+			steps += 1
+			var ka := ba.step(a)
+			th.start(bb, b)
+			var kb: String = th.finish(b)
+			same = ka == kb and ea == eb and JSON.stringify(a.to_dict()) == JSON.stringify(b.to_dict())
+		_ok(b.phase == AGame.Phase.GAME_OVER, "Archipel-Partie mit Nachdenken im Hintergrund endet (%d Spieler)" % count)
+		_ok(same, "Hintergrund-Bot spielt im Archipel gleich wie bot.step (%d Spieler, Schritt %d)" % [count, steps])
 
 
 ## Quader: einmal je Zug 1 Bauaktion mehr. Die alte Schiffsverwaltung (Proviant, Segel, Laderaum) gibt es nicht mehr.
