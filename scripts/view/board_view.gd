@@ -247,6 +247,9 @@ func build(game) -> void:
 	_peer_layer = _layer("Peers")
 	_peers = {}
 	_dice = _layer("Dice")
+	# Würfel jetzt bauen: Sein Material (durchscheinend, immer vorn) wird beim Zuweisen übersetzt, das kostete
+	# sonst beim ersten Wurf der Partie rund 20 ms.
+	_shared("die", _die_mesh)
 	_selected_node = null
 	_target_kind = ""
 	_target_ids = []

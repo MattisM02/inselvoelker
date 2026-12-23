@@ -97,7 +97,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_bot_targeted_offers", "test_bot_planner_guard",
+		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
@@ -6256,6 +6256,38 @@ func test_bot_levels() -> void:
 	bot.set_levels_from_seats([{"bot": false}, {"bot": true, "level": "hard"}, {"bot": true, "level": "quatsch"}, {"bot": true}])
 	eq(bot.levels, {1: "hard", 2: "medium", 3: "medium"}, "Stufen aus den Plätzen, sonst Mittel")
 	eq(Bot.level_name("easy"), "Leicht", "Anzeigename Leicht")
+
+
+## Nachdenken im Hintergrund (bot_thinker.gd): Dieselben Züge und derselbe Spielzustand wie bot.step direkt,
+## über ganze Partien aller Stufen und auf dem sehr großen Brett.
+func test_bot_thinker_same_moves() -> void:
+	var Thinker = load("res://scripts/ai/bot_thinker.gd")
+	for level in ["easy", "hard"]:
+		var cfg: Dictionary = Game.load_config("res://data/balance.json", "riesig" if level == "hard" else "")
+		var a = Game.new()
+		var b = Game.new()
+		var peoples := ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+		a.setup(cfg, peoples, 4242)
+		b.setup(cfg, peoples, 4242)
+		var ba = Bot.new(9, Bot.load_weights())
+		var bb = Bot.new(9, Bot.load_weights())
+		ba.levels = {0: level, 1: level, 2: level, 3: level}
+		bb.levels = ba.levels.duplicate()
+		var ea: Array = []
+		var eb: Array = []
+		a.event.connect(func(k, _d): ea.append(k))
+		b.event.connect(func(k, _d): eb.append(k))
+		var th = Thinker.new()
+		var steps := 0
+		var same := true
+		while a.phase != Game.Phase.GAME_OVER and steps < 3000 and same:
+			steps += 1
+			var ra: Dictionary = ba.step(a)
+			th.start(bb, b)
+			var rb: Dictionary = th.finish(b)
+			same = ra.ok == rb.ok and a.snapshot() == b.snapshot() and ea == eb
+		eq(b.phase, Game.Phase.GAME_OVER, "Partie mit Nachdenken im Hintergrund endet (%s)" % level)
+		check(same, "Hintergrund-Bot spielt Schritt für Schritt gleich wie bot.step (%s, Schritt %d)" % [level, steps])
 
 
 ## Fairer Handel: Computer nehmen gute Angebote an, lehnen schlechte ab und sagen warum.

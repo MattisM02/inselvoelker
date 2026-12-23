@@ -36,6 +36,14 @@ static func texture(key: String) -> Texture2D:
 	return _tex[key]
 
 
+## Alle Kartenbilder im Hintergrund laden (Hauptmenü), damit die erste Karte, Münze oder Ertragstafel in der
+## Partie nicht 10–17 ms auf das Entpacken wartet. texture() übernimmt sie dann fertig.
+static func warm_up() -> void:
+	for f in ResourceLoader.list_directory(CARD_DIR):
+		if f.ends_with(".webp") and not _tex.has(f.get_basename()):
+			ResourceLoader.load_threaded_request(CARD_DIR + f)
+
+
 static func res_texture(r: int) -> Texture2D:
 	return texture("res_" + Res.KEYS[r])
 

@@ -120,6 +120,8 @@ func farewell(why: String) -> void:
 
 func close() -> void:
 	if _conn != null:
+		# Was noch wartet (z. B. der Abschied des Gastes), erst hinausschicken: Trennen verwirft sonst die Warteschlange.
+		_conn.flush()
 		for id in _peers:
 			_peers[id].peer.peer_disconnect_now()
 		if _server != null and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
