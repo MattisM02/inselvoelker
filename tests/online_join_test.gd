@@ -30,7 +30,11 @@ var _shots := ""
 var _archipel := false
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--guest="):
 			_code = a.get_slice("=", 1)
@@ -67,7 +71,7 @@ func _ready() -> void:
 		f.store_string(JSON.stringify({"passed": passed, "failed": failed}))
 		f.close()
 	say("ONLINE_JOIN_TEST%s Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [" (Gast)" if guest else (" Archipel" if _archipel else ""), passed, failed])
-	get_tree().quit(0 if failed == 0 else 1)
+	get_tree().quit(ErrorGuard.code(failed == 0))
 
 
 func say(a = "", b = "") -> void:

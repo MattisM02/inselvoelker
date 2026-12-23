@@ -192,7 +192,9 @@ static func add_studs(panel: Control) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	resized.connect(_fit_rooms)
+	# _ready läuft erneut, wenn die Leiste neu eingehängt wird.
+	if not resized.is_connected(_fit_rooms):
+		resized.connect(_fit_rooms)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"

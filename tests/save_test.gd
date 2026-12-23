@@ -19,7 +19,11 @@ var failed := 0
 var _main: Node
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	_clear()
 	# Zuletzt benutzte Namen des Nutzers weder lesen noch schreiben.
 	load("res://scripts/core/player_names.gd").path = ""
@@ -37,7 +41,7 @@ func _ready() -> void:
 	_clear()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	print("SAVE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	Audio.quit_game(0 if failed == 0 else 1)
+	Audio.quit_game(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:

@@ -872,6 +872,7 @@ func net_away(p: int) -> void:
 	seats[p].erase("back")
 	if bot == null:
 		bot = Bot.new(int(game.turn_number) * 31 + 7, Bot.load_weights())
+	_thinker.hold()  # Der Bot denkt evtl. gerade im Hintergrund: erst warten, dann Stufen ändern.
 	bot.set_levels_from_seats(seats)
 	if hud != null:
 		hud.toast("%s ist getrennt – der Computer übernimmt." % _name(p), 4.0)
@@ -2846,6 +2847,7 @@ func resign(p: int) -> void:
 	seats[p]["level"] = str(seats[p].get("level", Bot.DEFAULT_LEVEL))
 	if bot == null:
 		bot = Bot.new(int(game.turn_number) * 31 + 7, Bot.load_weights())
+	_thinker.hold()  # Der Bot denkt evtl. gerade im Hintergrund: erst warten, dann Stufen ändern.
 	bot.set_levels_from_seats(seats)
 	if revealed_for == p:
 		revealed_for = -1

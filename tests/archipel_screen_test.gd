@@ -16,7 +16,11 @@ var _checks := 0
 var _fails := 0
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	_run.call_deferred()
 
 
@@ -764,7 +768,9 @@ func _test_signs_true() -> void:
 							real.get_or_add(p, AGame.empty())[i] += up
 			last.s = now
 		measure.call("")
-		g.event.connect(func(kind: String, _d: Dictionary): measure.call(kind))
+		# Am Ende wieder gelöst: Der Lambda hält g, g hält den Lambda (sonst Leck beim Beenden).
+		var on_event := func(kind: String, _d: Dictionary): measure.call(kind)
+		g.event.connect(on_event)
 		var bot := ABot.new(7)
 		for i in 2500:
 			if g.phase == AGame.Phase.GAME_OVER:
@@ -789,6 +795,7 @@ func _test_signs_true() -> void:
 				bad.append("%d Spieler, Schritt %d: Schilder %s, wirklich %s" % [n, i, shown, real])
 			for key in shown:
 				seen[0 if key < 100 else 1] += 1
+		g.event.disconnect(on_event)
 		s.queue_free()
 		await get_tree().process_frame
 	ok(bad.is_empty(), "Schilder zeigen genau den Zuwachs (%d Abweichungen, %s)" % [bad.size(), bad.slice(0, 2)])
@@ -1451,4 +1458,4 @@ func _run() -> void:
 	s.queue_free()
 	await get_tree().process_frame
 	print("Archipel-Bildschirm: %d Prüfungen, %d Fehler" % [_checks, _fails])
-	get_tree().quit(1 if _fails > 0 else 0)
+	get_tree().quit(ErrorGuard.code(_fails == 0))

@@ -23,6 +23,8 @@ var _copy
 var _box: Array = []
 var _game
 var _stale := false
+## Schon auf den Thread gewartet (hold), Ergebnis aber noch offen.
+var _held := false
 var _on_event := func(_k, _d): _stale = true
 
 
@@ -33,6 +35,7 @@ func start(bot, g) -> void:
 	_copy.rec.clear()
 	_box = [{}]
 	_stale = false
+	_held = false
 	_game = g
 	g.event.connect(_on_event)
 	_task = WorkerThreadPool.add_task(_job(bot, _copy, _box))
@@ -43,7 +46,18 @@ func busy() -> bool:
 
 
 func done() -> bool:
-	return _task >= 0 and WorkerThreadPool.is_task_completed(_task)
+	return _task >= 0 and (_held or WorkerThreadPool.is_task_completed(_task))
+
+
+## Vor einer Änderung am Bot (z. B. Stufen nach Trennung): auf den Thread warten, damit er nichts halb
+## Geändertes liest, und den Schritt neu denken lassen.
+func hold() -> void:
+	if _task < 0:
+		return
+	if not _held:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_held = true
+	_stale = true
 
 
 ## Hat sich das echte Spiel seit dem Start geändert (z. B. ein Online-Gast hat abgeworfen)? Dann gilt der
@@ -74,7 +88,9 @@ func cancel() -> void:
 
 
 func _wait() -> void:
-	WorkerThreadPool.wait_for_task_completion(_task)
+	if not _held:
+		WorkerThreadPool.wait_for_task_completion(_task)
+	_held = false
 	_task = -1
 	if _game != null and _game.event.is_connected(_on_event):
 		_game.event.disconnect(_on_event)

@@ -221,6 +221,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quit_game()
+	elif what == NOTIFICATION_PREDELETE:
+		_collect_prefetched()
 
 
 ## Spiel beenden: Musik anhalten und dem Audio-Server zwei Frames geben, die Wiedergaben freizugeben;
@@ -230,6 +232,7 @@ func quit_game(code := 0) -> void:
 		return
 	_quitting = true
 	_release_players()
+	_collect_prefetched()
 	var tree := get_tree()
 	if tree == null:
 		return
@@ -243,12 +246,19 @@ func quit_game(code := 0) -> void:
 ## Speicherrest übrig („resources still in use at exit“).
 func _exit_tree() -> void:
 	_release_players()
-	# Vorgeladene, nie abgeholte Stücke abholen, sonst bleibt das Hintergrund-Laden als Rest übrig.
+	_collect_prefetched()
+	_stream_cache.clear()
+	# Auch wenn das Spiel (z. B. ein Test) ohne quit_game endet: Zwischenspeicher leeren, Ladeaufträge abholen.
+	load("res://scripts/ui/static_caches.gd").clear()
+
+
+## Vorgeladene, nie abgeholte Stücke abholen: Jede offene Anfrage bleibt sonst beim Beenden als Leck übrig
+## („ObjectDB instances were leaked“). Beim Beenden, beim Verlassen des Baums und beim Löschen des Knotens.
+func _collect_prefetched() -> void:
 	for path in _prefetched:
 		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_get(path)
 	_prefetched.clear()
-	_stream_cache.clear()
 
 
 func _release_players() -> void:

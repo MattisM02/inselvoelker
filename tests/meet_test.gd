@@ -21,7 +21,11 @@ var stun := Fake.Stun.new()
 var _sessions: Array = []
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _initialize() -> void:
+	ErrorGuard.install()
 	OnlineSession.bind_address = "127.0.0.1"
 	OnlineSession.upnp_enabled = false
 	check(board.start(BOARD_PORT), "nachgebauter Vermittlungsdienst läuft")
@@ -37,7 +41,7 @@ func _initialize() -> void:
 	board.stop()
 	stun.stop()
 	print("MEET_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	quit(0 if failed == 0 else 1)
+	quit(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:
