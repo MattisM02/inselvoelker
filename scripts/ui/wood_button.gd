@@ -137,6 +137,15 @@ func _kill() -> void:
 	modulate = Color.WHITE
 
 
+## Seitenwechsel (Mattis 23.12.2026: „Wenn man im Menü zurückgeht, sieht der Knopf noch ausgewählt aus“):
+## Das Hauptmenü nimmt seine Knöpfe direkt nach dem Druck aus dem Baum, das Aufhellen lief dann nie, der
+## Knopf blieb dunkel gedrückt. Beim Verlassen gilt wieder Grundzustand; gewählt ist nur, was focused hat.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		_kill()
+		hovered = false
+
+
 func _lock_px() -> float:
 	return clampf(custom_minimum_size.y * 0.42, 14.0, 22.0)
 
