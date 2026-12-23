@@ -144,7 +144,17 @@ func _ready() -> void:
 		&"right", &"left", &"down", &"down", &"accept", &"accept", &"down", &"right", &"left", &"back",
 		"check:options_closed",
 		&"up", &"accept", "wait:tutorial", "tutorial",
-		"wait:menu", &"accept", &"accept", "wait:lobby", &"back", &"back", "wait:menu", &"accept", &"accept", "wait:lobby",
+		"wait:menu", &"accept", &"accept", "wait:lobby", &"back", &"back", "wait:menu", &"accept",
+	])
+	# Brettgröße wählt die Tafel „Neues Spiel“ (Mattis 22.12.2026): sie steht auf „Weiter“, zwei Zeilen höher
+	# (über den Siegpunkten) liegt „Brett“.
+	if _board_size > 0:
+		_lobby_script.append_array([&"up", &"up"])
+		for k in _board_size:
+			_lobby_script.append(&"right")
+		_lobby_script.append_array([&"down", &"down"])
+	_lobby_script.append_array([
+		&"accept", "wait:lobby",
 		# Die Tastenfolge unten tritt selbst bei: den gleich belegten Platz wieder freigeben.
 		&"back",
 	])
@@ -158,12 +168,8 @@ func _ready() -> void:
 		# Controller: drei Computer mit X holen, Stufe mit ⯅ ändern, mit A fertig.
 		for k in 3:
 			_lobby_script.append_array([&"x", &"up", &"accept"])
-	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ⯇ ⯈. Ohne --board-size einmal hin und zurück.
-	if _board_size > 0:
-		for k in _board_size:
-			_lobby_script.append(&"right")
-	else:
-		_lobby_script.append_array([&"right", &"left"])
+	# Lobby: einmal ⯇ ⯈ (darf nichts verstellen; die Brettgröße kommt aus „Neues Spiel“).
+	_lobby_script.append_array([&"right", &"left"])
 	_lobby_script.append(&"start")
 
 
@@ -576,8 +582,13 @@ func _pause_step(gs) -> bool:
 		_finish("FEHLER: Kein Menüton im Pausemenü nach %s." % entry[0])
 		return true
 	var page: String = "closed" if not gs.is_paused() else gs.pause_menu.page
-	if page != entry[1]:
-		_finish("FEHLER: Pausemenü nach %s auf Seite %s statt %s." % [entry[0], page, entry[1]])
+	var want: String = entry[1]
+	# Nur ein Platz an diesem Gerät (z. B. ein Controller gegen Computer): „Wer gibt auf?“ entfällt,
+	# es folgt gleich die Sicherheitsfrage.
+	if want == "resign" and gs.pause_menu.resign_seats.size() == 1:
+		want = "resign_confirm"
+	if page != want:
+		_finish("FEHLER: Pausemenü nach %s auf Seite %s statt %s." % [entry[0], page, want])
 		return true
 	if entry[2] != "":
 		_pending_shot = entry[2]

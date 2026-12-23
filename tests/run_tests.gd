@@ -8600,6 +8600,8 @@ func test_kritik_reste() -> void:
 	eq(UIT.balanced_lines("Computer – Waldläufer ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0),
 		"Computer – Waldläufer\nist am Zug", "Zugwechsel: „ist am Zug“ bleibt beisammen")
 	eq(UIT.balanced_lines("Anna ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0), "Anna ist am Zug", "kurzer Titel bleibt einzeilig")
+	var lost: String = UIT.balanced_lines("Controller von Spieler 1 getrennt", title, fs, Hud.OVERLAY_TEXT_W - 12.0)
+	check("Spieler 1" in lost, "Abdeckbild: Name „Spieler 1“ wird nicht umbrochen (%s)" % lost.c_escape())
 	var tally = load("res://scripts/ui/log_tally.gd").new()
 	var icon := PlaceholderTexture2D.new()
 	tally.head = "Ertrag"
