@@ -231,10 +231,10 @@ func _prewarm() -> void:
 	_root.add_child(warm)
 	# Jedes Münzbild und die Kartenrückseite einmal zeichnen: Sonst lädt die erste fliegende Münze ihr Bild erst
 	# im Flug auf die Grafikkarte (Ruckler genau beim Abheben).
-	for i in mini(Res.COUNT + 1, _flyers.size()):
+	for i in mini(Res.COUNT * 2 + 1, _flyers.size()):
 		var f = _flyers[i]
-		var img: Texture2D = GameCard.coin_texture(i) if i < Res.COUNT else GameCard.texture("back")
-		f.icon.texture = img if img != null else (Res.icon(i) if i < Res.COUNT else null)
+		# Beide Fassungen jeder Münze (voll für die Hand, einfach für die Leiste) und die Kartenrückseite.
+		f.icon.texture = coin_image(i % Res.COUNT, 0.0 if i < Res.COUNT else 1.0) if i < Res.COUNT * 2 else GameCard.texture("back")
 		f.node.position = Vector2(-200, -200)
 		f.node.visible = true
 		f.node.modulate.a = 0.01
@@ -477,8 +477,9 @@ func _res_target(p: int, r: int) -> Callable:
 					return a
 		return banner.call()
 
-## Durchmesser der Münze der Anzeige, auf der eine Münze r für Spieler p landet (0 = keine Münze, nur die Tafel).
-func _res_target_d(p: int, r: int) -> Callable:
+## Größe, in der die Anzeige ihr Symbol für eine Münze r von Spieler p zeichnet (eigene Einheiten, vor einer
+## Verkleinerung der Hand): Danach wählt Res.icon die Fassung des Bilds (coin_image). 0 = kein Symbol, nur die Tafel.
+func _res_target_px(p: int, r: int) -> Callable:
 	return func() -> float:
 		if hud == null or r < 0:
 			return 0.0
@@ -487,6 +488,24 @@ func _res_target_d(p: int, r: int) -> Callable:
 		if open_res() and hud.has_method("res_anchor"):
 			return ResStrip.COIN
 		return 0.0
+
+
+## Durchmesser (Bildpunkte) des Symbols der Anzeige, auf dem eine Münze r für Spieler p landet (0 = kein Symbol, nur
+## die Tafel). Die Hand kann verkleinert sein (UI 125 %): gefragt wird die Anzeige selbst, jedes Bild neu.
+func _res_target_d(p: int, r: int) -> Callable:
+	var px := _res_target_px(p, r)
+	return func() -> float:
+		if hud == null or r < 0:
+			return 0.0
+		if hud.has_method("hand_coin_d"):
+			var d: float = hud.hand_coin_d(p, r)
+			if d > 0.0:
+				return d
+		if open_res() and hud.has_method("res_coin_d") and not (hud.has_method("hand_coin_anchor") and hud.hand_coin_anchor(p, r).is_finite()):
+			var d: float = hud.res_coin_d(p, r)
+			if d > 0.0:
+				return d
+		return px.call()
 
 
 ## Freier Platz (Bildpunkte) links neben der Münze der Anzeige, auf der eine Münze r für Spieler p landet: so weit
@@ -605,6 +624,16 @@ func _make_flyer() -> Dictionary:
 	return {"node": node, "bg": bg, "sb": sb, "icon": icon, "shadow": shadow, "ssb": ssb, "active": false, "idx": _flyers.size()}
 
 
+## Bild einer fliegenden Münze von Rohstoff r, die auf einem Symbol landet, das die Anzeige symbol_px groß zeichnet:
+## genau die Textur, die die Anzeige dort nimmt (Res.icon – in der Hand die volle, in der Leiste die einfache
+## Fassung). So wird die Münze am Ziel zum Symbol, ohne dass ein anderes Bild erscheint. symbol_px <= 0: kein Symbol.
+static func coin_image(r: int, symbol_px: float) -> Texture2D:
+	var tex: Texture2D = Res.icon(r)
+	if tex is Res.ResIcon:
+		return tex.pick(Vector2(symbol_px, symbol_px)) if symbol_px > 0.0 else tex.full
+	return tex
+
+
 func _free_flyer():
 	for f in _flyers:
 		if not f.active:
@@ -629,10 +658,12 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.merge = -1.0
 	f.stack = -1.0
 	f.from_fn = Callable()
+	f.px_fn = Callable()
 	# Offene Rohstoffe für einen Spieler ruhen am Ziel und stapeln sich dort; rest_d_fn: Größe der Münze am Ziel,
 	# room_fn: freier Platz daneben für den Stapel.
 	f.rests = r >= 0 and hold_p >= 0
 	f.rest_d_fn = _res_target_d(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
+	f.px_fn = _res_target_px(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
 	f.room_fn = _res_target_room(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
 	f.to_now = to_fn.call()
 	f.node.z_index = 0
@@ -656,25 +687,20 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.shadow.pivot_offset = sd * 0.5
 	f.shadow.position = (CARD_SIZE - sd) * 0.5
 	f.shadow.modulate.a = 0.0
-	f.sb.bg_color = Res.COLORS[r] if coin else UiTheme.WOOD_LIGHT
-	f.sb.border_color = Res.COLORS[r].darkened(0.45) if coin else UiTheme.INK
-	f.sb.set_border_width_all(3 if coin else 2)
-	f.sb.set_corner_radius_all(int(d) if coin else 5)
-	f.bg.size = Vector2(d, d) if coin else CARD_SIZE
-	f.bg.position = (CARD_SIZE - Vector2(d, d)) * 0.5 if coin else Vector2.ZERO
-	f.icon.position = (CARD_SIZE - Vector2(d, d) * 0.7) * 0.5 if coin else Vector2(3, 7)
-	f.icon.size = Vector2(d, d) * 0.7 if coin else Vector2(CARD_SIZE.x - 6, CARD_SIZE.x - 6)
-	f.icon.visible = r >= 0
-	if r >= 0:
-		f.icon.texture = Res.icon(r)
-	# Mit Kartenbildern: Münze = Symbol im Ring der Rohstoffkarte, verdeckt = Kartenrückseite.
-	var img: Texture2D = GameCard.coin_texture(r) if coin else GameCard.texture("back")
-	if img != null:
-		f.bg.visible = false
-		f.icon.visible = true
-		f.icon.texture = img
-		f.icon.position = (CARD_SIZE - Vector2(d, d)) * 0.5 if coin else Vector2.ZERO
-		f.icon.size = Vector2(d, d) if coin else CARD_SIZE
+	# Die Münze ist genau das Bild, das auch die Anzeige am Ziel zeichnet (coin_image): kein eigener Rahmen, keine
+	# eigene Fläche. Verdeckt = Kartenrückseite; nur ohne deren Bild bleibt die schlichte Holzkarte.
+	var img: Texture2D = coin_image(r, f.px_fn.call() if f.rests else 0.0) if coin else GameCard.texture("back")
+	f.sb.bg_color = UiTheme.WOOD_LIGHT
+	f.sb.border_color = UiTheme.INK
+	f.sb.set_border_width_all(2)
+	f.sb.set_corner_radius_all(UiTheme.R_XS)
+	f.bg.size = CARD_SIZE
+	f.bg.position = Vector2.ZERO
+	f.bg.visible = img == null
+	f.icon.visible = img != null
+	f.icon.texture = img
+	f.icon.position = (CARD_SIZE - Vector2(d, d)) * 0.5 if coin else Vector2.ZERO
+	f.icon.size = Vector2(d, d) if coin else CARD_SIZE
 	f.node.position = from - CARD_SIZE * 0.5
 	f.node.scale = Vector2.ONE * 0.3
 	f.node.visible = false
@@ -867,10 +893,19 @@ func _update_flyers(delta: float) -> void:
 		f.to_now = to
 		var rest_scale := REST_SCALE
 		var off := Vector2.ZERO
+		# Durchmesser des Symbols der Anzeige am Ziel (0 = dort ist keins, nur die Tafel).
+		var symbol_d := 0.0
+		var shade := 1.0
 		if bool(f.rests):
 			var td: float = f.rest_d_fn.call() if f.rest_d_fn.is_valid() else 0.0
+			symbol_d = td
 			if td > 0.0:
 				rest_scale = clampf(td * REST_OVER / COIN_D, 0.45, 1.0)
+				# Wechselt das Ziel im Flug (Hand statt Leiste), fliegt ab da das Bild des neuen Symbols.
+				var px_fn: Callable = f.get("px_fn", Callable())
+				var img := coin_image(int(f.r), px_fn.call() if px_fn.is_valid() else td)
+				if f.icon.texture != img:
+					f.icon.texture = img
 			# Warten schon Münzen am selben Ziel, legt sich diese obenauf (ein Stück zur Seite, nur so weit Platz ist);
 			# geht eine darunter auf, rückt sie weich nach.
 			if f.merge < 0.0:
@@ -902,8 +937,23 @@ func _update_flyers(delta: float) -> void:
 			# Das Nachfedern hebt kleine Münzen (Leiste) entsprechend weniger: Sie bleiben in ihrer Zeile.
 			at = to + off + Vector2(0.0, -rr.x * rest_scale)
 			size = rest_scale * rr.y
+		elif symbol_d > 0.0:
+			# Einsinken: Die Münze wird zum Symbol der Anzeige – deckend und mit demselben Bild sinkt sie auf seine
+			# Mitte und seine Größe. Deckungsgleich angekommen übernimmt im selben Bild das Symbol (es pulsiert, die
+			# Zahl springt) und die Münze ist weg: kein Überblenden, kein Doppelbild.
+			f.merge = 0.0 if f.merge < 0.0 else f.merge + step
+			if f.merge >= CoinFlight.MERGE_SECONDS:
+				_arrived(f, to)
+				f.active = false
+				f.node.visible = false
+				f.node.z_index = 0
+				continue
+			var s := CoinFlight.sink(f.merge / CoinFlight.MERGE_SECONDS)
+			at = (to + off).lerp(to, s)
+			size = lerpf(rest_scale, symbol_d / COIN_D, s)
+			shade = 1.0 - s
 		else:
-			# Aufgehen: Im selben Bild zählt die Zahl hoch, die Münze sinkt in die Anzeige und verblasst.
+			# Kein Symbol am Ziel (nur die Tafel): Im selben Bild zählt die Zahl hoch, die Münze verblasst in der Tafel.
 			if f.merge < 0.0:
 				f.merge = 0.0
 				_arrived(f, to)
@@ -924,9 +974,10 @@ func _update_flyers(delta: float) -> void:
 		f.node.modulate.a = alpha
 		f.node.rotation = rot
 		var sh := CoinFlight.shadow(high)
-		f.shadow.position = (CARD_SIZE - f.shadow.size) * 0.5 + Vector2(0.0, sh.x / maxf(size, 0.2)).rotated(-rot)
+		# Beim Einsinken zieht sich der Schatten unter die Münze zurück: Das Symbol der Anzeige wirft keinen.
+		f.shadow.position = (CARD_SIZE - f.shadow.size) * 0.5 + Vector2(0.0, sh.x * shade / maxf(size, 0.2)).rotated(-rot)
 		f.shadow.scale = Vector2.ONE * sh.y
-		f.shadow.modulate.a = sh.z
+		f.shadow.modulate.a = sh.z * shade
 
 
 ## Platz von f im Stapel an seinem Ziel: so viele Münzen kommen vor ihr dort an und warten noch.

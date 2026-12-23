@@ -73,6 +73,8 @@ def ring_box(card):
 
 DST.mkdir(parents=True, exist_ok=True)
 for out, name in CARDS.items():
+    if out.startswith("res_"):
+        continue  # Rohstoffe: überall die gestochene Münze (Res.icon), keine Kartenbilder und Münzen mehr
     im = Image.open(SRC / (name + ".png")).convert("RGB")
     card = im.crop(card_box(im)).resize(SIZE, Image.LANCZOS)
     card.putalpha(rounded_mask(SIZE, 16))

@@ -695,7 +695,7 @@ func res_anchor(i: int, r: int) -> Vector2:
 ## Nachbarmünze, in der offenen Leiste ihr Rand und der Abstand zur Tafel.
 func res_room(i: int, r: int) -> float:
 	if hand_coin_anchor(i, r).is_finite():
-		return float(HAND_RES_SEP)
+		return float(HAND_RES_SEP) * _hand_panel.get_global_transform_with_canvas().get_scale().x
 	return ResStrip.PAD.x + STRIP_GAP
 
 
@@ -709,6 +709,23 @@ func hand_coin_anchor(i: int, r: int) -> Vector2:
 		return Vector2.INF
 	# Mitte der Münze selbst (links oben im Feld), nicht des ganzen Felds mit der Zahl-Plakette.
 	return c.get_global_transform_with_canvas() * (Vector2(c.px, c.px) * 0.5 if "px" in c else c.size * 0.5)
+
+## Für Effekte: Durchmesser (Bildpunkte) der Münze von Rohstoff r in der Hand, wenn sie gerade Spieler i zeigt, sonst
+## 0. Die Hand kann verkleinert sein (enge Anzeige, UI 125 %): Eine fliegende Münze geht in genau dieser Größe auf.
+func hand_coin_d(i: int, r: int) -> float:
+	if not hand_coin_anchor(i, r).is_finite():
+		return 0.0
+	var c: Control = _hand_res.get_child(r)
+	return (float(c.px) if "px" in c else c.size.y) * _hand_panel.get_global_transform_with_canvas().get_scale().x
+
+
+## Für Effekte: Durchmesser (Bildpunkte) der offenen Münze von Rohstoff r bei Spieler i (0 = keine Leiste).
+func res_coin_d(i: int, _r: int) -> float:
+	if i < 0 or i >= _res_strips.size():
+		return 0.0
+	var strip: Control = _res_strips[i]
+	return strip.coin_px() * strip.get_global_transform_with_canvas().get_scale().x
+
 
 ## Für Effekte: Bildschirmrechteck der offenen Rohstoffleiste von Spieler i (leer, wenn es keine gibt).
 func strip_rect(i: int) -> Rect2:

@@ -114,9 +114,10 @@ class WareRow extends Control:
 ## Ertragsmarke: Aufsteigen am Feld und Flug zur Tafel (s); zusammen wie bisher, damit die Wartezeit der Computer passt.
 const POP_RISE := 0.34
 const POP_FLY := 0.56
-## Durchmesser einer Marke (Ring außen) und ihre Größe am Ziel: wie im klassischen Spiel etwas größer als die Münze
-## der Spalte, auf der sie landet – so bleibt sie in ihrer Zeile und deckt keine andere zu.
-const FLOAT_D := 38.7
+## Durchmesser der Münze einer Marke (ihr Ring in Volksfarbe blendet im Anflug aus) und ihre Größe am Ziel: wie im
+## klassischen Spiel etwas größer als die Münze der Spalte, auf der sie landet – so bleibt sie in ihrer Zeile und
+## deckt keine andere zu. Danach sinkt sie deckungsgleich in das Symbol der Spalte (CoinFlight.sink).
+const FLOAT_D := 28.0
 const FLOAT_LAND := ResStrip.COIN * ABaseHud.Fx.REST_OVER / FLOAT_D
 
 
@@ -136,10 +137,20 @@ class GoodFloat extends Control:
 			if v != label_a:
 				label_a = v
 				queue_redraw()
+	## Deckkraft des Rings in Volksfarbe: Im Anflug auf die Spalte blendet er aus – dort landet nur die Münze,
+	## dasselbe Bild wie das Symbol der Spalte.
+	var ring_a := 1.0:
+		set(v):
+			if v != ring_a:
+				ring_a = v
+				queue_redraw()
 
 	func _draw() -> void:
+		# Dieselbe Glättung wie die Spalte (res_coin.gd), damit Marke und Symbol am Ziel gleich aussehen.
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		# Das Symbol (Münze) steht für sich, ein feiner Ring in Volksfarbe sagt, wessen Ertrag es ist.
-		draw_arc(Vector2(17, 17), 18.5, 0, TAU, 32, color, 1.7, true)
+		if ring_a > 0.0:
+			draw_arc(Vector2(17, 17), 18.5, 0, TAU, 32, Color(color, color.a * ring_a), 1.7, true)
 		if blocked:
 			hud.draw_good(self, Rect2(3, 3, 28, 28), good, true)
 			draw_line(Vector2(6, 28), Vector2(28, 6), UITheme.INK_BAND, 5.0, true)
@@ -330,15 +341,22 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0, to := V
 		f.position = CoinFlight.pos(lifted, goal, k)
 		f.rotation = CoinFlight.lean(k, lifted, goal) * 0.6
 		f.scale = Vector2.ONE * lerpf(1.0 + 0.1 * CoinFlight.height(k), FLOAT_LAND, smoothstep(0.45, 1.0, k))
-		f.label_a = 1.0 - smoothstep(0.25, 0.7, k), 0.0, 1.0, POP_FLY)
-	# Neben der Anzeige kurz stehen bleiben (A-19), erst dann zählt die Zahl hoch und die Marke geht in der Münze auf.
-	tw.tween_interval(ABaseHud.Fx.REST_SECONDS)
+		f.label_a = 1.0 - smoothstep(0.25, 0.7, k)
+		f.ring_a = 1.0 - smoothstep(0.45, 0.9, k), 0.0, 1.0, POP_FLY)
+	# Auf der Anzeige kurz liegen bleiben (A-19), dann sinkt die Marke deckend in das Symbol der Spalte: auf seine
+	# Mitte und seine Größe. Deckungsgleich angekommen übernimmt im selben Bild das Symbol (es pulsiert, die Zahl
+	# springt) und die Marke ist weg – kein Überblenden, kein Doppelbild.
+	tw.tween_interval(ABaseHud.Fx.REST_SECONDS - CoinFlight.MERGE_SECONDS)
+	tw.tween_method(func(m: float):
+		var s := CoinFlight.sink(m)
+		var center: Vector2 = base.good_anchor(player, good)
+		f.position = (center + off).lerp(center - Vector2(17, 17), s)
+		f.scale = Vector2.ONE * lerpf(FLOAT_LAND, base.good_px(player, good) / FLOAT_D, s), 0.0, 1.0, CoinFlight.MERGE_SECONDS)
 	tw.tween_callback(func():
 		f.held = false
-		base.refresh_held())
-	tw.tween_property(f, "scale", Vector2.ONE * FLOAT_LAND * 0.6, UITheme.T_STD).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(f, "modulate:a", 0.0, UITheme.T_STD)
-	tw.tween_callback(f.queue_free)
+		f.visible = false
+		base.refresh_held()
+		f.queue_free())
 
 
 ## Güter, die als Marke noch zur Tafel von Spieler i unterwegs sind oder dort warten (die Tafel zählt sie noch nicht).

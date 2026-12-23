@@ -402,6 +402,13 @@ func good_anchor(i: int, good: int) -> Vector2:
 	return strip.get_global_transform_with_canvas() * strip.coin_center(good - AGame.RAW)
 
 
+## Durchmesser des Symbols des Guts good in den Spalten von Spieler i: so groß geht eine Ertragsmarke darin auf.
+func good_px(i: int, good: int) -> float:
+	if good < AGame.RAW or i < 0 or i >= _ware_strips.size():
+		return ResStrip.COIN
+	return _ware_strips[i].coin_px()
+
+
 ## Bezugspunkt der Ertragsschilder von Spieler i: rechts neben der Spalte seiner Waren.
 func gain_anchor(i: int) -> Vector2:
 	var strip: Control = _ware_strips[i]
