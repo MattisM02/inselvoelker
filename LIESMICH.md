@@ -78,3 +78,17 @@ powershell -ExecutionPolicy Bypass -File tools\export_windows.ps1
 Das Skript führt die Logiktests aus und legt dann `build\windows\Inselvoelker.exe` neu an.
 Fehlen die Godot-Exportvorlagen, startet `-InstallTemplates` den Download vom offiziellen Godot-Release
 mit Prüfung der SHA-512-Prüfsumme.
+
+## Automatische Tests auf GitHub (für die KI-Agenten)
+
+- **`tests`** (`.github/workflows/tests.yml`): bei jedem PR und jedem Push auf main, Ubuntu, Godot 4.8 headless,
+  vier Reihen parallel (Logik, Testpartie, Speichern, ui_fuzz), etwa 5 Minuten. Die Prüfung „tests“ muss grün sein,
+  bevor ein PR in main darf. Mergen mit `gh pr merge --squash --auto --delete-branch`: GitHub mergt von selbst,
+  sobald die Prüfung grün ist.
+- **`nacht`** (`.github/workflows/nacht.yml`): jede Nacht um 03:00 (Winterzeit) und von Hand mit `gh workflow run nacht`:
+  alle langen Reihen, Online, Dauertest, Layout-Test unter xvfb, Golden-Vergleich nur als Bericht.
+  Die Protokolle liegen als Artefakt `testberichte-<gruppe>` am Lauf (nur Texte und Bilder, nie eine exe).
+- Neue Reihe für die Nacht: eine Zeile `name|godot-argumente` in `nacht.yml` ergänzen. Fehlt die Testdatei noch,
+  wird die Zeile übersprungen.
+- Golden-Bilder stammen von Windows; unter Linux weichen Schrift und Kantenglättung ab. Pflicht ist der Vergleich
+  deshalb nur lokal.
