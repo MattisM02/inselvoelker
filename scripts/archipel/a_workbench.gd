@@ -8,7 +8,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const Purpose = preload("res://scripts/archipel/a_purpose.gd")
-const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 signal changed
@@ -34,7 +34,7 @@ const CRAFT_SECONDS := 0.5
 const HOLD_SECONDS := 0.3
 ## Ab hier (Anteil der Zeit) springt die Ware heraus.
 const POP_AT := 0.45
-const PAPER := UITheme.PAPER
+const KtBox = preload("res://scripts/ui/kt_box.gd")
 const MISSING := UITheme.RED
 
 var game: AGame
@@ -297,10 +297,15 @@ func _good(center: Vector2, px: float, good: int) -> void:
 	AHud.draw_good(self, Rect2(_o + center - Vector2(px, px) * 0.5, Vector2(px, px)), good)
 
 
-func _fill(rect: Rect2, col: Color, radius := 9) -> void:
-	var box := UITheme.panel_style(col, Color.TRANSPARENT, 0, radius)
+func _fill(rect: Rect2, col: Color, radius := UITheme.R_M, line := Color.TRANSPARENT) -> void:
+	var box := UITheme.panel_style(col, line, UITheme.BORDER if line.a > 0.0 else 0, radius)
 	box.shadow_size = 0
 	draw_style_box(box, Rect2(_o + rect.position, rect.size))
+
+
+## Pergament-Zettel oben auf der Karte (die Ware), innerhalb der Doppellinie.
+func _paper_rect(r: int) -> Rect2:
+	return Rect2(_card_rect(r).position + Vector2(8, STRIP), Vector2(CARD.x - 16, TOP_H - STRIP))
 
 
 func _ware_at(r: int) -> Vector2:
@@ -321,12 +326,13 @@ func _draw() -> void:
 	_o = _origin()
 	draw_rect(Rect2(Vector2.ZERO, size), UITheme.SCRIM)
 	var panel := Rect2(_o + PANEL.position, PANEL.size)
-	draw_style_box(UITheme.wood_panel(UITheme.GOLD), panel)
-	UITheme.draw_corner_studs(self, panel)
+	draw_style_box(UITheme.kt("tafel"), panel)
+	# Kopf der Tafel in Cinzel-Versalien, Goldlicht.
+	var title := UITheme.caps(tr("Werkbank"))
 	var title_size := UITheme.fs(UITheme.FS_HEADING)
-	while title_size > 18 and UITheme.font_title().get_string_size(tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > 260.0:
+	while title_size > 18 and UITheme.font_title().get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > 260.0:
 		title_size -= 1
-	draw_string(UITheme.font_title(), _o + Vector2(CARD_POS.x, 107), tr("Werkbank"), HORIZONTAL_ALIGNMENT_LEFT, 270, title_size, UITheme.GOLD)
+	draw_string(UITheme.font_title(), _o + Vector2(CARD_POS.x, 107), title, HORIZONTAL_ALIGNMENT_LEFT, 270, title_size, UITheme.GOLD_LIGHT)
 	for r in RAW:
 		_draw_card(r)
 	_draw_buttons()
@@ -340,31 +346,31 @@ func _draw_pips(r: int) -> void:
 	var n := game.crafts_for(player, r)
 	var mid := _o + _card_rect(r).position + Vector2(CARD.x * 0.5, STRIP * 0.5 + 1)
 	if n.y <= 0:
-		_draw_workshop(mid, UITheme.PARCHMENT_DIM)
+		_draw_workshop(mid, UITheme.LINEN)
 		return
 	if n.y >= game.UNLIMITED:
 		# Herstellen ist nicht begrenzt: ein goldener Hammer zeigt, dass die Werkstatt steht.
-		draw_circle(mid, 12.8, UITheme.GOLD, true, -1.0, true)
-		draw_arc(mid, 12.8, 0, TAU, 28, UITheme.PANEL_BORDER, 2.0, true)
-		_draw_hammer(mid, 12.8, UITheme.INK)
+		draw_circle(mid, 12.8, UITheme.GOLD_LIGHT, true, -1.0, true)
+		draw_arc(mid, 12.8, 0, TAU, 28, UITheme.GOLD_SHADE, 1.3, true)
+		_draw_hammer(mid, 12.8, UITheme.INK_ON_GOLD)
 		return
 	var step := minf(32.0, (CARD.x - 20.0) / n.y)
 	var px := step * 0.4
 	for i in n.y:
 		var c := mid + Vector2((i - (n.y - 1) * 0.5) * step, 0)
-		draw_arc(c, px, 0, TAU, 28, UITheme.PANEL_BORDER, 2.0, true)
+		draw_arc(c, px, 0, TAU, 28, UITheme.GOLD_SHADE, 1.3, true)
 		if i < n.x:
-			draw_circle(c, px, UITheme.GOLD, true, -1.0, true)
+			draw_circle(c, px, UITheme.GOLD_LIGHT, true, -1.0, true)
 		elif i == n.x and _pip > 0.0 and r == focus:
-			draw_circle(c, px * _pip, UITheme.GOLD, true, -1.0, true)
-		_draw_hammer(c, px, UITheme.INK if i < n.x else Color(UITheme.PANEL_BORDER, 0.6))
+			draw_circle(c, px * _pip, UITheme.GOLD_LIGHT, true, -1.0, true)
+		_draw_hammer(c, px, UITheme.INK_ON_GOLD if i < n.x else Color(UITheme.GOLD_SHADE, 0.8))
 
 
 ## Kleines Haus mit Hammer: hier fehlt die Werkstatt.
 func _draw_workshop(c: Vector2, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-18, -2), c + Vector2(0, -15), c + Vector2(18, -2), c + Vector2(13, -2),
 		c + Vector2(13, 14), c + Vector2(-13, 14), c + Vector2(-13, -2)]), col)
-	_draw_hammer(c + Vector2(0, 4), 10.0, UITheme.WOOD_DARK)
+	_draw_hammer(c + Vector2(0, 4), 10.0, UITheme.NIGHT)
 
 
 func _draw_hammer(c: Vector2, r: float, col: Color) -> void:
@@ -380,42 +386,43 @@ func _draw_card(r: int) -> void:
 	var ok := why == ""
 	var sel := r == focus
 	var need := int(game.rules.get("workshop_in", 2))
-	if sel:
-		_fill(rect.grow(6), Color(UITheme.GOLD, 0.4), 14)
-	_fill(rect, UITheme.WOOD_DARK)
-	_fill(Rect2(rect.position + Vector2(0, STRIP), Vector2(CARD.x, TOP_H - STRIP)), PAPER, 0)
-	# Oben die Ware mit der Menge, die herauskommt.
+	# Karte wie im Kit: dunkel mit Doppellinie, gewählt mit Goldlinie außen, Rauten und Schein.
+	var box: KtBox = UITheme.kt("karte", "focus" if sel else "")
+	if sel and _deny > 0.0:
+		box = box.duplicate()
+		box.focus_color = UITheme.GOLD_LIGHT.lerp(UITheme.LACQUER_LINE, _deny)
+		box.border_color = box.border_color.lerp(UITheme.LACQUER_LINE, _deny)
+	draw_style_box(box, Rect2(_o + rect.position, rect.size))
+	# Oben der Zettel aus Pergament: die Ware mit der Menge, die herauskommt.
+	draw_style_box(UITheme.kt("pergfeld"), Rect2(_o + _paper_rect(r).position, _paper_rect(r).size))
 	_good(_ware_at(r), 94.0 * (1.0 + 0.1 * float(_bump[RAW + r])), RAW + r)
 	var badge := rect.position + Vector2(CARD.x - 34, STRIP + 76)
-	draw_circle(_o + badge, 25.0, UITheme.WOOD_DARK, true, -1.0, true)
 	# Bis die Ware gelandet ist, bleibt ihre Menge stehen; erst dann gilt die nächste.
-	_txt(badge, "×%d" % (int(_pending[r]) if int(_pending[r]) > 0 else output(r)), 44, 28, UITheme.PARCHMENT)
+	_txt(badge, "×%d" % (int(_pending[r]) if int(_pending[r]) > 0 else output(r)), 44, UITheme.FS_LEAD, UITheme.TUSCHE)
 	# Unten die Rohstoffe, die es kostet; der Pfeil zeigt: daraus wird das oben.
 	var mid := _o + rect.position + Vector2(CARD.x * 0.5, TOP_H)
-	draw_circle(mid, 16.0, UITheme.WOOD_DARK, true, -1.0, true)
-	draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -11), mid + Vector2(11, 1), mid + Vector2(4, 1), mid + Vector2(4, 10),
-		mid + Vector2(-4, 10), mid + Vector2(-4, 1), mid + Vector2(-11, 1)]), UITheme.GOLD)
+	draw_circle(mid, 16.0, UITheme.HOLLOW, true, -1.0, true)
+	draw_arc(mid, 16.0, 0, TAU, 32, UITheme.GOLD_SHADE, 1.1, true)
+	draw_set_transform(mid, -PI * 0.5)
+	KtArt.draw(self, KtArt.icon("pfeil", 22.0, UITheme.GOLD_LIGHT, UITheme.HOLLOW), Rect2(-11, -11, 22, 22))
+	draw_set_transform(Vector2.ZERO)
 	for i in need:
 		_good(_raw_at(r, i, need), 66.0, r)
 	if not ok:
-		_fill(rect, Color(0.07, 0.045, 0.03, 0.62))
+		var dim := UITheme.panel_style(Color(UITheme.HOLLOW, 0.62), Color.TRANSPARENT, 0, UITheme.R_L)
+		dim.shadow_size = 0
+		dim.grain = 0.0
+		draw_style_box(dim, Rect2(_o + rect.position, rect.size).grow(-1))
 	_draw_pips(r)
-	# Fehlendes leuchtet rot auf der abgedunkelten Karte.
+	# Fehlendes steht auf Siegellack auf der abgedunkelten Karte.
 	if why == "raw":
 		for i in range(shown(r), need):
 			var c := _raw_at(r, i, need)
-			_fill(Rect2(c - Vector2(34, 34), Vector2(68, 68)), MISSING)
+			_fill(Rect2(c - Vector2(34, 34), Vector2(68, 68)), UITheme.LACQUER, UITheme.R_M, UITheme.LACQUER_LINE)
 			_good(c, 60.0, r)
 	_draw_plate(r, str(shown(r)), why == "raw", ok)
 	_draw_plate(RAW + r, str(shown(RAW + r)), why == "full", ok)
 	_draw_uses(r)
-	var border := UITheme.GOLD if sel else UITheme.PANEL_BORDER
-	if sel and _deny > 0.0:
-		border = border.lerp(MISSING.lightened(0.15), _deny)
-	var frame := UITheme.panel_style(Color.TRANSPARENT, border, UITheme.BORDER_SET if sel else UITheme.BORDER, UITheme.R_S)
-	frame.draw_center = false
-	frame.shadow_size = 0
-	draw_style_box(frame, Rect2(_o + rect.position, rect.size))
 	if sel:
 		_key.position = _o + rect.position + Vector2(12, STRIP + 10)
 		_key.modulate.a = 1.0 if ok else 0.0
@@ -429,13 +436,13 @@ func _draw_uses(r: int) -> void:
 	var have := shown(RAW + r)
 	for i in uses.size():
 		var mid := _card_rect(r).position + Vector2(CARD.x * 0.5 + (i - (uses.size() - 1) * 0.5) * step, USE_Y)
-		_fill(Rect2(mid + Vector2(-wide * 0.5, 2), Vector2(wide, USE.y + 20)), UITheme.WOOD_DARK, 6)
+		draw_style_box(UITheme.kt("feld"), Rect2(_o + mid + Vector2(-wide * 0.5, 2), Vector2(wide, USE.y + 20)))
 		Purpose.draw_picture(self, Rect2(_o + mid - Vector2(wide * 0.5, 0), Vector2(wide, USE.y)), uses[i], str(game.players[player].people))
 		var enough := have >= int(uses[i].need)
 		if enough:
 			var at := _o + mid + Vector2(-wide * 0.5 + 8.0, 7)
-			draw_circle(at, 10.0, UITheme.WOOD_DARK, true, -1.0, true)
-			SymbolIcon.draw_symbol(self, "haken", Rect2(at - Vector2(8, 8), Vector2(16, 16)))
+			draw_circle(at, 10.0, UITheme.HOLLOW, true, -1.0, true)
+			KtArt.draw(self, KtArt.icon("haken", 14.0, UITheme.MOSS_LINE, UITheme.HOLLOW), Rect2(at - Vector2(7, 7), Vector2(14, 14)))
 		_txt(mid + Vector2(0, USE.y + 10), "%d/%d" % [have, int(uses[i].need)], wide - 4.0, 17,
 			UITheme.OK if enough else (UITheme.GOLD if bool(uses[i].get("now", false)) else UITheme.PARCHMENT))
 
@@ -444,13 +451,15 @@ func _draw_uses(r: int) -> void:
 func _draw_plate(good: int, text: String, lack: bool, ok: bool) -> void:
 	var c := _plate_at(good)
 	var w := 50.0
-	var fill := MISSING if lack else (PAPER.darkened(0.14) if good >= RAW else UITheme.WOOD)
-	var ink := UITheme.INK if good >= RAW and not lack else UITheme.PARCHMENT
+	# Auf dem Zettel ein Pergamentfeld mit Tusche, im dunklen Fach ein Lederfeld; was fehlt, auf Siegellack.
+	var fill := UITheme.LACQUER if lack else (UITheme.PARCH_EDGE if good >= RAW else UITheme.LEATHER)
+	var line := UITheme.LACQUER_LINE if lack else (UITheme.SEPIA if good >= RAW else UITheme.GOLD_SHADE)
+	var ink := UITheme.TUSCHE if good >= RAW and not lack else UITheme.PARCHMENT
 	if not ok and not lack:
 		fill = fill.darkened(0.45)
-		ink = Color(ink, 0.7)
+		ink = UITheme.ASH_TEXT if good < RAW else UITheme.PARCHMENT
 	fill = fill.lerp(UITheme.PARCHMENT, 0.5 * float(_bump[good]))
-	_fill(Rect2(c - Vector2(w * 0.5, 15), Vector2(w, 30)), fill, 8)
+	_fill(Rect2(c - Vector2(w * 0.5, 15), Vector2(w, 30)), fill, UITheme.R_S, line)
 	_txt(c, text, w - 6, UITheme.FS_SUBHEAD, ink)
 
 
@@ -461,14 +470,19 @@ func _draw_buttons() -> void:
 	var texts: Array = [tr("Rückgängig"), tr("Fertig")]
 	for i in BUTTONS.size():
 		var rect := _button_rect(i)
-		var state := "focus" if (_hover_button == i or _press[i] > 0.0) and enabled[i] else "normal"
-		var primary: bool = i == 1 and nothing
-		draw_style_box(UITheme.primary_box(state) if primary else UITheme.button_box(state), Rect2(_o + rect.position, rect.size))
+		var state := "normal"
+		if not enabled[i]:
+			state = "disabled"
+		elif _press[i] > 0.5:
+			state = "pressed"
+		elif _hover_button == i or _press[i] > 0.0:
+			state = "hover"
+		var role := "haupt" if i == 1 and nothing else "neutral"
+		draw_style_box(UITheme.button_box(state, UITheme.R_M, role), Rect2(_o + rect.position, rect.size))
 		var glyph: Control = _glyphs[i]
 		glyph.position = _o + rect.position + Vector2(16, (BUTTON_H - glyph.size.y) * 0.5)
 		glyph.modulate.a = 1.0 if enabled[i] else 0.45
-		var col: Color = UITheme.INK if primary else (UITheme.PARCHMENT if enabled[i] else Color(UITheme.PARCHMENT_DIM, 0.45))
-		_txt(Vector2(rect.get_center().x + 22, rect.get_center().y), texts[i], rect.size.x - 76, 20, col)
+		_txt(Vector2(rect.get_center().x + 22, rect.get_center().y), texts[i], rect.size.x - 76, UITheme.FS_SUBHEAD, UITheme.button_text(state, role))
 
 
 ## Rohstoffe fliegen in die Ware, die Ware springt heraus und landet im Bestand.
