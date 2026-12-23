@@ -231,7 +231,7 @@ func show_resign_confirm(seat: int) -> void:
 		return
 	var m = _menu("%s gibt auf?\n%s" % [who, tr(resign_note)], [
 		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, aufgeben"},
+		{"id": "yes", "text": "Ja, aufgeben", "role": "nein"},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -277,6 +277,7 @@ func show_rules() -> void:
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
+	title.draw.connect(UITheme.draw_head_divider.bind(title))
 	box.add_child(title)
 	var text := Label.new()
 	text.text = rules_override if rules_override != "" else rules_text(cfg)
@@ -321,7 +322,7 @@ func show_key_reset_confirm() -> void:
 	page = "key_reset"
 	var m = _menu("Alle Tasten auf die Grundbelegung zurücksetzen?", [
 		{"id": "no", "text": "Nein, behalten"},
-		{"id": "yes", "text": "Ja, zurücksetzen"},
+		{"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"},
 	])
 	m.confirmed.connect(func(id): show_options(true, id == "yes"))
 	m.cancelled.connect(func(): show_options(true))
@@ -331,7 +332,7 @@ func show_confirm() -> void:
 	page = "confirm"
 	var m = _menu(quit_question, [
 		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, zum Hauptmenü"},
+		{"id": "yes", "text": "Ja, zum Hauptmenü", "role": "nein"},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":

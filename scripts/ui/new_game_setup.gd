@@ -67,6 +67,7 @@ func _init() -> void:
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	add_child(box)
 	_title = UITheme.title_label("Neues Spiel", UITheme.FS_HEADING)
+	_title.draw.connect(UITheme.draw_head_divider.bind(_title))
 	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)

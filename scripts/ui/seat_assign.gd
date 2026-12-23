@@ -64,6 +64,7 @@ func _init() -> void:
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
 	_title = UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING)
+	_title.draw.connect(UITheme.draw_head_divider.bind(_title))
 	box.add_child(_title)
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", UITheme.GAP_L)

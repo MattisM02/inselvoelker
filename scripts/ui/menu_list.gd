@@ -2,7 +2,8 @@ extends PanelContainer
 ## Auswahlliste, die nur über handle(cmd) bedient wird (kein Godot-Fokus, weil mehrere Controller).
 ## Einträge: {id, text, enabled := true, hint := "", keys := "" (Tastenhinweis in Grundschreibweise, als
 ## Tastenbilder nach kind), icon := "" (Symbol), people := "" (Volks-ID: Medaillon),
-## color := Volksfarbe, cards := -1 (Kartenrücken mit Zahl), vp := -1 (Siegpunkt-Plakette)}
+## color := Volksfarbe, cards := -1 (Kartenrücken mit Zahl), vp := -1 (Siegpunkt-Plakette),
+## role := "neutral" | "nein" (gefährliche Wahl, Siegellack) | "ja" (Bestätigen, Moos)}
 ## Aussehen wie die Optionen im Hauptmenü: Titel mittig in Titelschrift, Zeilen in 22 pt.
 
 signal confirmed(id)
@@ -38,9 +39,13 @@ func _init() -> void:
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
 	_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
-	_title.add_theme_color_override("font_color", UITheme.GOLD)
+	_title.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	_title.uppercase = true
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Kopf einer Tafel (Kartentisch): Cinzel-Versalien, darunter ein Trenner. Er liegt im Abstand zur ersten
+	# Zeile (Versalien haben keine Unterlängen), die Zeilen bleiben an ihrem Platz.
+	_title.draw.connect(UITheme.draw_head_divider.bind(_title))
 	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
@@ -78,6 +83,11 @@ static func dialog(kind_name := "generic"):
 func setup(title: String, items: Array, cancel := true) -> void:
 	_title.text = title
 	_title.visible = title != ""
+	# Versalien nur, wenn der Kopf so in eine Zeile passt; lange Fragen bleiben in normaler Schreibung (sonst
+	# würden sie eine Zeile höher und die Tafel wüchse).
+	var font := _title.get_theme_font("font")
+	var room := custom_minimum_size.x - 60.0
+	_title.uppercase = font.get_string_size(_title.atr(title).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _title.get_theme_font_size("font_size")).x <= room
 	_items = items
 	cancellable = cancel
 	_index = 0
@@ -96,10 +106,13 @@ func _render() -> void:
 		var row := PanelContainer.new()
 		row.custom_minimum_size.y = UITheme.ROW_H_ICON
 		var enabled: bool = it.get("enabled", true)
-		var sb: StyleBox = UITheme.button_box("focus" if i == _index else "normal").duplicate()
+		# role "nein" (Gefahr, Siegellack) bzw. "ja" (Bestätigen, Moos): Zeile wie ein Knopf dieser Rolle.
+		var role := str(it.get("role", "neutral"))
+		var sb: StyleBox = UITheme.button_box("focus" if i == _index else "normal", UITheme.R_M, role).duplicate()
 		if i != _index:
-			sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.45)
-			sb.border_color = Color(UITheme.BRASS_DARK, 0.8)
+			if role == "neutral":
+				sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.45)
+				sb.border_color = Color(UITheme.BRASS_DARK, 0.8)
 			sb.shadow_size = 0
 		sb.content_margin_top = 6
 		sb.content_margin_bottom = 6
@@ -126,7 +139,9 @@ func _render() -> void:
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if centered:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if i == _index:
+		if role != "neutral" and enabled:
+			l.add_theme_color_override("font_color", UITheme.button_text("focus" if i == _index else "normal", role))
+		elif i == _index:
 			l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if enabled else UITheme.PARCHMENT_DIM)
 		elif not enabled:
 			l.add_theme_color_override("font_color", UITheme.TEXT_OFF)

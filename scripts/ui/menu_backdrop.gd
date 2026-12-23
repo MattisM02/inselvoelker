@@ -1,6 +1,6 @@
 extends Control
 ## Hintergrund für Hauptmenü und Lobby: die echte Insel (BoardView) mit Siedlungen im Wasser, langsam
-## umkreist, davor ein Holzrahmen. Bleibt zwischen Menü und Lobby bestehen (kein Neuaufbau).
+## umkreist, davor ein Kartenrahmen aus zwei Goldlinien. Bleibt zwischen Menü und Lobby bestehen (kein Neuaufbau).
 ## Zwei Ansichten (set_soft): im Hauptmenü scharf und rechts neben dem Menü, hinter großen Tafeln und der
 ## Lobby unscharf, abgedunkelt und mittig.
 ##
@@ -21,7 +21,7 @@ const DOWNSCALE := 4
 ## Unschärfe der weichen Ansicht (Bildpunkte der kleinen Vorlage).
 const SOFT_BLUR := 1.7
 const SOFT_SHADE := 0.35
-const SHARP_SIDE_SHADE := 0.6
+const SHARP_SIDE_SHADE := 1.0
 ## Wechsel zwischen scharf und weich (Sekunden).
 const FOCUS_TIME := UITheme.T_SLOW
 ## So weit rechts der Bildmitte steht die Insel neben dem Menü (Anteil der halben Bildbreite).
@@ -40,9 +40,11 @@ const BUILDINGS := {14: [0, 1], 0: [1, 1], 43: [2, 0], 18: [3, 0], 6: [3, 0], 20
 	29: [0, 1], 41: [0, 1], 31: [2, 0], 2: [3, 0], 52: [2, 0], 33: [2, 0], 27: [1, 0], 38: [0, 0]}
 const ROADS := {20: 0, 5: 1, 67: 2, 23: 3, 10: 3, 40: 2, 35: 1, 50: 0, 39: 2, 1: 3, 55: 0, 71: 2, 34: 1,
 	9: 3, 8: 3, 33: 0, 44: 2, 49: 0}
-## Rahmenstärke bei 720p (Pixel), wächst mit der Auflösung.
-const FRAME := 16.0
-const BRASS := UITheme.BRASS
+## Abstand der beiden Rahmenlinien vom Bildrand bei 720p (Pixel), wächst mit der Auflösung.
+const FRAME_OUTER := 10.0
+const FRAME_INNER := 15.3
+## So weit reicht der Verlauf in Tinte hinter dem Menü (Pixel der Oberfläche, wie die Menüspalte).
+const SIDE_SHADE_W := 717.0
 
 var _viewport: SubViewport
 var _view: Node3D
@@ -83,6 +85,7 @@ func _ready() -> void:
 	_image.texture = _viewport.get_texture()
 	var mat := ShaderMaterial.new()
 	mat.shader = BLUR_SHADER
+	mat.set_shader_parameter("side_color", UITheme.HOLLOW)
 	_image.material = mat
 	add_child(_image)
 	_frame = Control.new()
@@ -107,6 +110,8 @@ func _resize() -> void:
 	# Gestreckte Oberfläche (canvas_items): scharf in echten Bildpunkten rendern, nicht in 1280 × 720.
 	var px := s * (get_viewport_transform().get_scale() if is_inside_tree() else Vector2.ONE)
 	_viewport.size = Vector2i(maxi(int(px.x / _downscale), 320), maxi(int(px.y / _downscale), 180))
+	if _image != null:
+		(_image.material as ShaderMaterial).set_shader_parameter("side_width", minf(1.0, SIDE_SHADE_W / s.x))
 	if _frame != null:
 		_frame.queue_redraw()
 
@@ -213,42 +218,18 @@ func _place_camera() -> void:
 	_camera.h_offset = -SHARP_SHIFT * (1.0 - k) * dist * tan(deg_to_rad(FOV) * 0.5) * aspect
 
 
-## Holzrahmen ums Bild: Leiste in Holz hell, innen Rand und Tintenkontur, Messingbeschläge in den Ecken.
+## Kartenrahmen ums Bild (Kartentisch): zwei feine Goldlinien, außen Goldschatten, innen Altgold, an den
+## Ecken der Innenlinie je eine kleine Raute in Tinte mit Goldlicht. Die Insel steht frei, keine Beschläge.
 func _draw_frame() -> void:
 	var s := _frame.size
 	var k := s.y / 720.0
-	var t := FRAME * k
-	var ink := UITheme.INK
-	# Schatten der Leiste nach innen
-	for i in 4:
-		var a := 0.22 - 0.05 * i
-		var o := t + i * 2.0 * k
-		_frame.draw_rect(Rect2(o, o, s.x - 2 * o, s.y - 2 * o), Color(0, 0, 0, a), false, 2.0 * k)
-	# Leiste
-	var wood := UITheme.WOOD_LIGHT
-	_frame.draw_rect(Rect2(0, 0, s.x, t), wood)
-	_frame.draw_rect(Rect2(0, s.y - t, s.x, t), wood)
-	_frame.draw_rect(Rect2(0, 0, t, s.y), wood)
-	_frame.draw_rect(Rect2(s.x - t, 0, t, s.y), wood)
-	# Maserung: feine dunklere Linien längs der Leiste
-	var grain := Color(UITheme.WOOD, 0.55)
-	for f in [0.3, 0.62]:
-		var y: float = t * f
-		_frame.draw_line(Vector2(0, y), Vector2(s.x, y), grain, maxf(1.0, k))
-		_frame.draw_line(Vector2(0, s.y - y), Vector2(s.x, s.y - y), grain, maxf(1.0, k))
-		_frame.draw_line(Vector2(y, 0), Vector2(y, s.y), grain, maxf(1.0, k))
-		_frame.draw_line(Vector2(s.x - y, 0), Vector2(s.x - y, s.y), grain, maxf(1.0, k))
-	# Innenrand und Kontur
-	var rim := 3.0 * k
-	_frame.draw_rect(Rect2(t - rim, t - rim, s.x - 2 * (t - rim), s.y - 2 * (t - rim)), UITheme.PANEL_BORDER, false, rim)
-	_frame.draw_rect(Rect2(t, t, s.x - 2 * t, s.y - 2 * t), ink, false, maxf(2.0, 2.0 * k))
-	_frame.draw_rect(Rect2(1, 1, s.x - 2, s.y - 2), ink, false, maxf(2.0, 2.0 * k))
-	# Messingbeschläge
-	var b := t * 2.2
-	for c in [Vector2(0, 0), Vector2(s.x - b, 0), Vector2(0, s.y - b), Vector2(s.x - b, s.y - b)]:
-		var r := Rect2(c, Vector2(b, b))
-		_frame.draw_rect(r, BRASS)
-		_frame.draw_rect(r.grow(-3.0 * k), BRASS.lightened(0.18), false, 2.0 * k)
-		_frame.draw_rect(r, ink, false, maxf(2.0, 2.0 * k))
-		_frame.draw_circle(r.get_center(), 3.2 * k, BRASS.darkened(0.45))
-		_frame.draw_circle(r.get_center() - Vector2(0.8, 0.8) * k, 1.4 * k, BRASS.lightened(0.35))
+	var o := FRAME_OUTER * k
+	var i := FRAME_INNER * k
+	_frame.draw_rect(Rect2(o, o, s.x - 2 * o, s.y - 2 * o), UITheme.GOLD_SHADE, false, maxf(1.0, 1.0 * k))
+	_frame.draw_rect(Rect2(i, i, s.x - 2 * i, s.y - 2 * i), UITheme.OLD_GOLD, false, maxf(1.0, 1.7 * k))
+	var d := 7.3 * k
+	for c in [Vector2(i, i), Vector2(s.x - i, i), Vector2(i, s.y - i), Vector2(s.x - i, s.y - i)]:
+		var p := PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)])
+		_frame.draw_colored_polygon(p, UITheme.INK_BAND)
+		p.append(p[0])
+		_frame.draw_polyline(p, UITheme.GOLD_LIGHT, maxf(1.0, 1.3 * k), true)

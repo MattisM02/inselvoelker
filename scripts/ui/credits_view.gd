@@ -56,7 +56,9 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
-	box.add_child(UITheme.title_label("Mitwirkende", UITheme.FS_HEADING))
+	var title := UITheme.title_label("Mitwirkende", UITheme.FS_HEADING)
+	title.draw.connect(UITheme.draw_head_divider.bind(title))
+	box.add_child(title)
 	_scroll = ScrollContainer.new()
 	_scroll.custom_minimum_size = Vector2(0, 400)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
