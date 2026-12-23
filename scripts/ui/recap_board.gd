@@ -152,16 +152,7 @@ static func _chip(edge: Color) -> Array:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.55)
-	sb.border_color = Color(edge, 0.8)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(UITheme.R_S)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 9
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_theme_stylebox_override("panel", UITheme.frame_box(Color(edge, 0.8), Color(UITheme.WOOD_LIGHT, 0.55), 2, UITheme.R_S, Vector2(8, 3)))
 	var h := _row(5)
 	pc.add_child(h)
 	return [pc, h]

@@ -44,6 +44,7 @@ const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
 const LateLoad = preload("res://scripts/core/late_load.gd")
 const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 
 ## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
@@ -58,6 +59,9 @@ const ITEMS: Array = [
 ]
 ## Breite der Knopfspalte; die beiden Knöpfe der unteren Zeile teilen sie sich (mit Lücke für den Zeiger).
 const COLUMN_W := 420.0
+## Spielname im Kopf: Schriftgröße heute und die frühere (bestimmt die Höhe des Titelblocks).
+const TITLE_SIZE := 64
+const TITLE_OLD_SIZE := 72
 const PAIR_GAP := 28.0
 ## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
 const SIDE_PAGES := ["main", "new", "quit", "online"]
@@ -165,8 +169,16 @@ func _build_ui() -> void:
 	_title_box = VBoxContainer.new()
 	_title_box.add_theme_constant_override("separation", 2)
 	root.add_child(_title_box)
-	var title := UITheme.title_label("Inselvölker", 72)
-	title.add_theme_constant_override("outline_size", 14)
+	# Titel wie auf einer Karte (Kartentisch): Kopfornament darüber, Trenner darunter, kein dicker Umriss.
+	# Der Block behält die Höhe des früheren Titels in 72, damit Knöpfe und Tafeln an ihrem Platz bleiben.
+	var title := UITheme.title_label("Inselvölker", TITLE_SIZE)
+	title.name = "Title"  # i18n: aus
+	title.add_theme_constant_override("outline_size", 0)
+	title.add_theme_constant_override("shadow_outline_size", 3)
+	title.add_theme_constant_override("shadow_offset_y", 2)
+	title.custom_minimum_size.y = UITheme.font_title().get_height(TITLE_OLD_SIZE)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	title.draw.connect(_draw_title_art.bind(title))
 	_title_box.add_child(title)
 
 	_center = CenterContainer.new()
@@ -195,6 +207,23 @@ func _build_ui() -> void:
 	_hints = HBoxContainer.new()
 	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
 	hint_row.add_child(_hints)
+
+
+## Kopfornament über dem Spielnamen, Trenner darunter (Breiten wie im Entwurf, gemessen an der Titelbreite).
+func _draw_title_art(title: Label) -> void:
+	var font := title.get_theme_font("font")
+	var fsz := title.get_theme_font_size("font_size")
+	var tw := font.get_string_size(title.text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+	var cx := title.size.x * 0.5
+	var bottom := title.size.y - font.get_descent(fsz)
+	var cap_top := bottom - fsz * 0.72
+	var ow := roundf(tw * 0.54)
+	var orn := KtArt.head_ornament(ow)
+	var oh := roundf(ow * 44.0 / 260.0)
+	KtArt.draw(title, orn, Rect2(cx - ow * 0.5, cap_top - oh - 8.0, ow, oh))
+	var dw := roundf(tw * 1.02)
+	var div := KtArt.divider(dw)
+	KtArt.draw(title, div, Rect2(cx - dw * 0.5, bottom + 12.0, dw, 13.33))
 
 
 func _set_widget(w: Control) -> void:
@@ -574,7 +603,7 @@ func _show_achievements() -> void:
 func _ask_delete(slot: int, back: Callable) -> void:
 	page = "delete"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Platz %d wirklich löschen?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, löschen"}])
+	m.setup(tr("Platz %d wirklich löschen?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, löschen", "role": "nein"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			SaveSlots.delete(slot)
@@ -590,7 +619,7 @@ func _ask_delete(slot: int, back: Callable) -> void:
 func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
 	page = "overwrite_confirm"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Platz %d wirklich überschreiben?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, überschreiben"}])
+	m.setup(tr("Platz %d wirklich überschreiben?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, überschreiben", "role": "nein"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			on_chosen.call(slot)
@@ -606,7 +635,7 @@ func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
 func _ask_key_reset() -> void:
 	page = "key_reset"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Alle Tasten auf die Grundbelegung zurücksetzen?"), [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, zurücksetzen"}])
+	m.setup(tr("Alle Tasten auf die Grundbelegung zurücksetzen?"), [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"}])
 	m.confirmed.connect(func(id): _show_options("key_reset", id == "yes"))
 	m.cancelled.connect(func(): _show_options("key_reset"))
 	_set_widget(m)
@@ -617,7 +646,7 @@ func _ask_key_reset() -> void:
 func _show_quit(back_to := "quit") -> void:
 	page = "quit"
 	var m = MenuList.dialog(_kind)
-	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
+	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden", "role": "nein"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			quit_requested.emit()

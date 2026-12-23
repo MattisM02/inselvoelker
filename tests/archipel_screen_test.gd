@@ -243,7 +243,7 @@ func _test_bar(s) -> void:
 		_press(&"right")
 	ok(seen.size() == n, "Links/Rechts erreicht jede Kachel")
 	for i in n:
-		s._on_pointer(s.bar._o + s.bar.tile_rect(i).get_center())
+		s._on_pointer(s.bar.screen_rect(s.bar.tile_rect(i)).get_center())
 		ok(s.bar.index == i, "Maus trifft Kachel %d" % i)
 	_press(&"rt")
 	ok(s.mode == "main" and s.bar.current() == "end", "RT springt auf Zug beenden, ohne zu beenden")

@@ -424,6 +424,7 @@ func _ready() -> void:
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
 	ob.add_theme_constant_override("separation", UITheme.GAP_L)
 	ob.custom_minimum_size = Vector2(OVERLAY_TEXT_W, 0)
+	ob.draw.connect(_draw_overlay_crown.bind(ob))
 	# Siegtafel & Co. passen auch bei UI-Größe 125 % (1024×576) ganz ins Bild (siehe _fit_rooms).
 	_overlay_fit = UITheme.fit_box(ob, Vector2.ZERO)
 	_overlay_panel.add_child(_overlay_fit)
@@ -444,6 +445,7 @@ func _ready() -> void:
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_color_override("font_outline_color", UITheme.INK)
 	_overlay_title.add_theme_constant_override("outline_size", 6)
+	_overlay_title.draw.connect(_draw_overlay_title_divider)
 	ob.add_child(_overlay_title)
 	_overlay_extra = VBoxContainer.new()
 	_overlay_extra.add_theme_constant_override("separation", 8)
@@ -1824,6 +1826,7 @@ func is_detached(widget: Control) -> bool:
 ## band = false (Angebot, Sieg): ohne das Zugwechsel-Band der Effekte, ein altes Band wird ausgeblendet.
 func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
 	_overlay.visible = true
+	_overlay_crown = false
 	_fit_rooms()
 	UITheme.fit_line_off(_overlay_title)
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
@@ -1925,10 +1928,48 @@ func show_victory(game, winner: int, hint: String, stats: Dictionary = {}, opts:
 	_overlay_medallion.custom_minimum_size = Vector2(72, 72)
 	if head.lost:
 		_overlay_title.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	# Kartentisch: Gewinner im Lichtkegel, Kopfornament hinter dem Porträt, Trenner unter dem Titel.
+	_overlay_crown = true
+	_overlay_title.queue_redraw()
+	(_overlay_medallion.get_parent() as CanvasItem).queue_redraw()
 	var board = VictoryBoard.new()
 	board.setup(game, winner, func(p): return vp_breakdown(game, p), stats, opts)
 	_overlay_extra.add_child(board)
 	return board
+
+
+## Siegtafel: Kopf mit Lichtkegel und Ornament (show_victory setzt es, show_overlay nimmt es zurück).
+var _overlay_crown := false
+## Lichtkegel von oben auf das Porträt: oben so breit, unten so breit (Pixel bei 720 Zeilen), Deckkraft oben.
+const CROWN_CONE := Vector2(40, 250)
+const CROWN_CONE_ALPHA := 0.3
+
+
+## Hinter dem Porträt der Siegtafel (aus dem draw-Signal der Spalte, also unter dem Porträt): Lichtkegel in Pergament,
+## der vom oberen Rand der Tafel auf den Gewinner fällt, und das Kopfornament, dessen Schnörkel links und rechts
+## neben dem Porträt herausstehen.
+func _draw_overlay_crown(ob: Control) -> void:
+	if not _overlay_crown or not _overlay_medallion.visible:
+		return
+	var m: Rect2 = _overlay_medallion.get_rect()
+	var cx: float = m.get_center().x
+	var top := -ob.position.y - 30.0
+	var bottom: float = m.end.y + m.size.y * 0.9
+	var lit := Color(UITheme.PARCHMENT, CROWN_CONE_ALPHA)
+	var off := Color(UITheme.PARCHMENT, 0.0)
+	ob.draw_polygon(PackedVector2Array([Vector2(cx - CROWN_CONE.x * 0.5, top), Vector2(cx + CROWN_CONE.x * 0.5, top),
+		Vector2(cx + CROWN_CONE.y * 0.5, bottom), Vector2(cx - CROWN_CONE.y * 0.5, bottom)]),
+		PackedColorArray([lit, lit, off, off]))
+	var ow := roundf(m.size.x * 3.6)
+	var orn: Texture2D = load("res://scripts/ui/kt_art.gd").head_ornament(ow)
+	var oh := roundf(ow * 44.0 / 260.0)
+	ob.draw_texture_rect(orn, Rect2(cx - ow * 0.5, m.get_center().y - oh * 0.5, ow, oh), false)
+
+
+## Trenner unter dem Titel der Siegtafel.
+func _draw_overlay_title_divider() -> void:
+	if _overlay_crown:
+		UITheme.draw_head_divider(_overlay_title)
 
 
 ## Siegpunkte von Spieler p nach Quelle: {settlements, cities, road, army, cards, total}.

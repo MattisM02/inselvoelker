@@ -104,6 +104,10 @@ func _run() -> void:
 		{"mode": "archipel", "speed": "normal"})
 	await _frames(120)
 	await _each("archipel")
+	# Gewürfelt: die Archipel-Leiste mit Bildkacheln (bei UI 110/125 % gemeinsam verkleinert).
+	_press(&"accept")
+	await _frames(400)
+	await _each("archipel_leiste")
 	var rep := FileAccess.open(_out.path_join("%s_textfit.txt" % _prefix), FileAccess.WRITE)
 	rep.store_string("\n".join(_fit) + "\n")
 	print("aufloesung_shots: fertig")
