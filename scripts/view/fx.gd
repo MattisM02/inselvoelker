@@ -499,17 +499,6 @@ func stolen_open(thief: int, victim: int) -> bool:
 	return open_res() or _sees(thief) or _sees(victim)
 
 
-## Mitte der Hand unten (wenn sie gerade zu sehen ist), sonst das Spielerbanner.
-func _hand_of(p: int) -> Callable:
-	var banner := _banner_of(p)
-	return func() -> Vector2:
-		if hud != null and hud.has_method("hand_rect"):
-			var r: Rect2 = hud.hand_rect()
-			if r.size != Vector2.ZERO:
-				return _rect_center(r)
-		return banner.call()
-
-
 func _bank_pos() -> Vector2:
 	var s := _root.size if _root.size != Vector2.ZERO else Vector2(1280, 720)
 	return Vector2(s.x - 70, s.y * 0.42)

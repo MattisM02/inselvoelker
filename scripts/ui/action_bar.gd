@@ -98,13 +98,65 @@ func _restyle() -> void:
 	_update_hint()
 
 
+## Baut nur die Schaltflächen neu, deren Eintrag sich geändert hat; gleiche bleiben stehen und werden nur
+## umgefärbt (ein voller Neuaufbau kostete nach jeder Eingabe rund 10 ms mit Layout und Zeichnen).
 func _render() -> void:
-	for c in _row.get_children():
-		_row.remove_child(c)
-		c.queue_free()
+	var old := _row.get_children()
 	for i in _items.size():
-		_row.add_child(_make_cell(_items[i], i == _index))
+		var it: Dictionary = _items[i]
+		if i < old.size():
+			var cell: PanelContainer = old[i]
+			var was: Dictionary = cell.get_meta("item", {})
+			if cell.get_meta("kind", "") == kind and (was == it or _patchable(was, it)):
+				if was != it:
+					_patch_cell(cell, it)
+				_style_cell(cell, it, i == _index)
+				continue
+			var fresh := _make_cell(it, i == _index)
+			cell.add_sibling(fresh)
+			_row.remove_child(cell)
+			cell.queue_free()
+		else:
+			_row.add_child(_make_cell(it, i == _index))
+	for i in range(_items.size(), old.size()):
+		_row.remove_child(old[i])
+		old[i].queue_free()
 	_update_hint()
+
+
+## Felder, die sich an einer stehenden Schaltfläche ändern lassen (nach einem Bau ändern sich die Bestände
+## aller Kostenreihen, sonst würde fast die ganze Leiste neu gebaut).
+const PATCHABLE := ["have", "enabled", "reason", "hint"]
+
+
+static func _patchable(was: Dictionary, it: Dictionary) -> bool:
+	for k in was.keys() + it.keys():
+		if not PATCHABLE.has(k) and was.get(k) != it.get(k):
+			return false
+	return _block_text(was) == _block_text(it)
+
+
+## Kurzgrund auf der Schaltfläche (nur gesperrt sichtbar).
+static func _block_text(it: Dictionary) -> String:
+	return "" if it.get("enabled", true) else str(it.get("block", ""))
+
+
+func _patch_cell(cell: PanelContainer, it: Dictionary) -> void:
+	cell.tooltip_text = _tooltip(it)
+	var cr := cell.find_child("Cost", true, false)
+	if cr != null:
+		var have: Array = it.get("have", [])
+		var cost: Array = it.get("cost", [])
+		var chips := cr.get_children()
+		var k := 0
+		for r in Res.COUNT:
+			if int(cost[r]) > 0 and k < chips.size():
+				var h := int(have[r]) if r < have.size() else -1
+				if chips[k].have != h:
+					chips[k].have = h
+					chips[k].queue_redraw()
+				k += 1
+	cell.set_meta("item", it.duplicate(true))
 
 
 func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
@@ -197,11 +249,18 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	g.position = Vector2(-10, -10)  # oben links, damit die Kostenreihe frei bleibt
 	stack.add_child(g)
 	_style_cell(cell, it, selected)
+	cell.set_meta("item", it.duplicate(true))
+	cell.set_meta("kind", kind)
 	return cell
 
 
 func _style_cell(cell: PanelContainer, it: Dictionary, selected: bool) -> void:
 	var enabled: bool = it.get("enabled", true)
+	# Unverändert: nichts neu setzen (jede neue Vorgabe ließe Rahmen und Schrift neu berechnen).
+	var key := [enabled, selected, it.get("primary", false)]
+	if cell.get_meta("style", []) == key:
+		return
+	cell.set_meta("style", key)
 	cell.add_theme_stylebox_override("panel", tile_style(enabled, selected, it.get("primary", false)))
 	cell.modulate = Color(1, 1, 1, 1) if enabled else Color(0.78, 0.74, 0.7, 1)
 	var stack: Control = cell.get_child(0)

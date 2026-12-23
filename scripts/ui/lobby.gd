@@ -525,34 +525,6 @@ func _place_name_entries() -> void:
 
 # --- Mehrere Menschen an einem Gerät -------------------------------------------
 
-## Weiteren menschlichen Platz für dasselbe Gerät anlegen (zu zweit an einem Controller). Nur wenn alle
-## Plätze dieses Geräts schon bereit sind, damit Links/Rechts eindeutig den neuen Platz betrifft.
-func add_shared_human(device: int) -> bool:
-	for s in _seats:
-		if s.device == device and not s.locked:
-			_show_hint(ControllerType.hint_text(InputRouter.device_kind(device), "Erst bereit melden (A), dann weiterer Mensch."))
-			Audio.play("trade_no", -10.0)
-			return false
-	if _seats.size() >= MAX_SEATS:
-		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
-		Audio.play("trade_no", -10.0)
-		return false
-	_join(device)
-	return true
-
-
-## Zuletzt hinzugefügten weiteren Menschenplatz dieses Geräts entfernen (der erste bleibt).
-func remove_shared_human(device: int) -> bool:
-	var mine: Array = []
-	for i in _seats.size():
-		if _seats[i].device == device and not _seats[i].get("bot", false):
-			mine.append(i)
-	if mine.size() < 2:
-		return false
-	_cancel_countdown()
-	_leave(mine[-1])
-	return true
-
 
 ## Hat ein Gerät mehr als einen Platz?
 func _shares_device() -> bool:
@@ -758,17 +730,6 @@ func edit_next_bot(device: int) -> void:
 	_seats[nxt]["edit_by"] = device
 	Audio.play("ui_move", -6.0)
 	_bump(nxt)
-
-
-## Volk des letzten Bots wechseln (nur auf freie Völker).
-func cycle_bot(step: int) -> void:
-	for i in range(_seats.size() - 1, -1, -1):
-		if _seats[i].get("bot", false):
-			_cycle(i, step)
-			_push_viewers(_seats[i].idx, i)
-			Audio.play("ui_move", -6.0)
-			_bump(i)
-			return
 
 
 ## Wer (noch nicht bereit) dasselbe Volk wie Platz seat ansieht, wird weitergeschoben.

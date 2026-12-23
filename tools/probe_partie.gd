@@ -676,15 +676,14 @@ func _think() -> void:
 	plan = {"kind": "end", "d": {}}
 	if what != "end" and what != "over":
 		for e in seen:
-			if e.kind in ["built", "crafted", "bank_trade", "ship_assigned", "provisioned", "sail_set", "extra_build", "demolished", "storm_moved"]:
+			if e.kind in ["built", "crafted", "bank_trade", "extra_build", "storm_moved"]:
 				plan = {"kind": str(e.d.what) if e.kind == "built" else e.kind, "d": e.d}
 				break
 
 
 ## Kachel der Leiste, mit der ein Plan beginnt.
 func tile_of(kind: String) -> String:
-	return {"workshop": "work", "ship": "ships", "cross": "ships", "ship_assigned": "ships", "provisioned": "ships", "sail_set": "ships",
-		"crafted": "craft", "bank_trade": "trade", "demolished": "upgrade", "offer": "trade"}.get(kind, kind)
+	return {"workshop": "work", "crafted": "craft", "bank_trade": "trade", "offer": "trade"}.get(kind, kind)
 
 
 func step() -> void:
@@ -728,8 +727,6 @@ func step() -> void:
 			await on_main()
 		"craft":
 			await on_craft()
-		"sea":
-			await on_sea()
 		"trade":
 			await on_trade()
 		"trade_wait":
@@ -813,7 +810,7 @@ func on_pick() -> void:
 	match p.kind:
 		"road": want = int(p.d.edge)
 		"village", "harbor", "sealane": want = int(p.d.vertex)
-		"prod", "workshop", "upgrade", "demolished": want = int(p.d.hex)
+		"prod", "workshop", "upgrade": want = int(p.d.hex)
 		"storm_moved": want = int(p.d.to)
 		"post":
 			var map: Dictionary = gs.builder.post_hexes()
@@ -904,41 +901,16 @@ func on_slot() -> void:
 		return
 	var px: Vector2 = gs._world_px(gs.extras.slot_pos(gs._slot_hex, slot))
 	if mouse():
-		if p.kind == "demolished":
-			move(px)
-			await secs(1.2)
-			await hold_demolish()
-			return
 		await click(px)
 	else:
 		for k in 8:
 			if gs._slot_i == i:
 				break
 			await press(&"right")
-		if p.kind == "demolished":
-			await press(&"info")
-			await secs(0.3)
-			await hold_demolish()
-			return
 		await press(&"accept")
 
 
-func hold_demolish() -> void:
-	await shot("abreissen", 2)
-	if not gs.explain.is_open():
-		await fail("Erklärung zum Abreißen öffnet nicht")
-	if mouse():
-		for y in range(20, 700, 8):
-			for x in range(240, 1270, 16):
-				if gs.explain.covers(Vector2(x, y)) and gs.explain.on_button(Vector2(x, y)):
-					await click(Vector2(x, y), MOUSE_BUTTON_LEFT, 1.3)
-					return
-		await fail("Knopf „Abreißen“ nicht unter der Maus")
-	else:
-		await press(&"x", 1.3)
-
-
-# ---------------------------------------------------------------- Werkbank, Seekarte, Handel
+# ---------------------------------------------------------------- Werkbank, Handel
 
 func on_craft() -> void:
 	var p := think()
@@ -972,76 +944,6 @@ func on_craft() -> void:
 			await press(&"y")
 		if g().players[me()].stock[5 + ware] >= before:
 			await fail("Werkbank: Rückgängig nimmt die Herstellung nicht zurück")
-
-
-func on_sea() -> void:
-	var p := think()
-	var sm = gs.seamap
-	await secs(0.9)
-	await shot("seekarte_" + str(p.kind), 2)
-	if not p.kind in ["ship", "cross", "ship_assigned", "provisioned", "sail_set"]:
-		await back()
-		return
-	if p.kind == "ship" or p.kind == "provisioned":
-		await sea_button(&"x" if p.kind == "ship" else &"y")
-	else:
-		var want := -1
-		for t in sm.targets:
-			if p.kind == "cross" and int(t.v) == int(p.d.vertex) or p.kind != "cross" and t.kind == "route" and int(t.island) == int(p.d.island):
-				want = int(t.v)
-		if want < 0:
-			await fail("Seekarte ohne Ziel für %s" % p)
-			plan = {"kind": "end", "d": {}}
-			return
-		if mouse():
-			var px: Vector2 = sm.px(sm.berth(want)) if int(sm.shown[sm.target(want).island]) == want else sm.px(gs.extras.vertex_pos(want))
-			if p.kind == "sail_set":
-				move(px)
-				await frames(3)
-				await sea_button(&"lt")
-			else:
-				await click(px)
-				if sm.sel != want and plan == p:
-					await fail("Seekarte: Klick auf Ziel %d trifft %d (%s)" % [want, sm.sel, px])
-		else:
-			for k in 40:
-				if sm.sel == want:
-					break
-				await press(sea_dir(want))
-				await secs(0.14 * Engine.time_scale)
-			if sm.sel != want:
-				await fail("Seekarte: Ziel %d nicht erreichbar" % want)
-			await press(&"lt" if p.kind == "sail_set" else &"accept")
-	if plan == p:
-		await fail("Seekarte: %s ohne Wirkung (%s)" % [p.kind, p.d])
-		plan = {"kind": "end", "d": {}}
-	else:
-		await secs(0.8)
-		await shot("seekarte_nach_" + str(p.kind), 2)
-
-
-func sea_button(cmd: StringName) -> void:
-	if mouse():
-		await click(gs.seamap.marks.global_position + gs.seamap.marks.button_rect(cmd).get_center())
-	else:
-		await press(cmd)
-
-
-func sea_dir(want: int) -> StringName:
-	var sm = gs.seamap
-	var ids: Array = sm.targets.map(func(t): return int(t.v))
-	var first := {sm.sel: &""}
-	var todo: Array = [sm.sel]
-	while not todo.is_empty():
-		var at: int = todo.pop_front()
-		for dir in DIRS:
-			var n: int = sm.step_selection("", ids, at, DIRS[dir])
-			if not first.has(n):
-				first[n] = first[at] if at != sm.sel else dir
-				if n == want:
-					return first[n]
-				todo.append(n)
-	return &"rb"
 
 
 func on_trade() -> void:
@@ -1198,12 +1100,11 @@ func extras() -> bool:
 			await press(&"back")
 		if gs.is_paused() or gs.hud.base.is_history_open() or gs.mode != "main":
 			await fail("Nach Pause und Verlauf nicht zurück im Zug (mode %s)" % gs.mode)
-	# Speichern und Laden, sobald Seewege laufen; später noch einmal mit Segel oder Proviant.
+	# Speichern und Laden, sobald ein Seeweg liegt; später noch einmal mit zwei Seewegen.
 	var pl: Dictionary = g().players[g().current]
-	var sails: bool = pl.routes.values().any(func(r): return int(r.get("sails", 0)) > 0)
 	if online != "":
 		return false
-	if _loaded == 0 and not pl.routes.is_empty() or _loaded == 1 and (sails or bool(pl.get("provisioned", false))):
+	if _loaded == 0 and not pl.routes.is_empty() or _loaded == 1 and pl.routes.size() >= 2:
 		_loaded += 1
 		return await save_and_load()
 	return false
