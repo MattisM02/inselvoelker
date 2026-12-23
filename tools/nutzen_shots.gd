@@ -90,6 +90,12 @@ func _stages(s, people: String) -> void:
 	s._on_event("merchant", {"player": 0, "trades": 2})
 	await _wait(0.6)
 	await _shot("%s_haendler" % people)
+	# Handelsfenster mit dem Angebot des Händlers (Pergament), danach wieder zu.
+	s._do_action("trade")
+	await _wait(0.6)
+	await _shot("%s_haendler_handel" % people)
+	_press(&"back")
+	await _wait(0.4)
 	s.hud._drop_trader()
 	s.hud.base.cue("%s: Versetze den Sturm auf ein anderes Feld." % s.player_name(0), 0)
 	s.hud.base.banner("Sturm! Eine 7", "", s.Fx.STORM_CLOTH, "sturm", -1, 3.0, 0.24)
