@@ -65,7 +65,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "delete" (Spielstand löschen?) oder "quit" (Sicherheitsfrage).
+## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "overwrite_confirm" (Platz überschreiben?), "delete" (Spielstand löschen?) oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -330,7 +330,7 @@ func show_overwrite(on_chosen: Callable, select := 0) -> void:
 	page = "overwrite"
 	var v = SaveSlotsView.new()
 	v.setup("overwrite", select)
-	v.chosen.connect(func(slot: int): on_chosen.call(slot))
+	v.overwrite_requested.connect(func(slot: int): _ask_overwrite(slot, on_chosen))
 	v.delete_requested.connect(func(slot: int): _ask_delete(slot, func(s: int): show_overwrite(on_chosen, s)))
 	v.closed.connect(func(): _rebuild_main())
 	_set_widget(v)
@@ -520,9 +520,25 @@ func _ask_delete(slot: int, back: Callable) -> void:
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
+## Sicherheitsfrage vor dem Überschreiben eines Platzes mit der neuen Partie; wie beim Löschen steht „Nein“ vorn
+## und ist gewählt (schnelles A, A überschreibt nichts). Nein und B führen zurück zu den Karten.
+func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
+	page = "overwrite_confirm"
+	var m = MenuList.dialog(_kind)
+	m.setup(tr("Platz %d wirklich überschreiben?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, überschreiben"}])
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			on_chosen.call(slot)
+		else:
+			show_overwrite(on_chosen, slot))
+	m.cancelled.connect(func(): show_overwrite(on_chosen, slot))
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
 func _show_quit() -> void:
 	page = "quit"
-	var m = MenuList.dialog()
+	var m = MenuList.dialog(_kind)
 	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
