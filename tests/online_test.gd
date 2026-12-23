@@ -406,7 +406,9 @@ func test_lobby() -> void:
 		await frames(2)
 	check(await wait_for(func(): return main.online() == null), "Host hat die Sitzung beendet")
 	check(is_instance_valid(main._menu_layer), "Host ist im Hauptmenü")
+	# Der Abschied kommt sofort an (auch über den gestanzten Weg); die 20 s sind nur die Notbremse.
 	check(await wait_for(func(): return gone[0] != "", 20000), "Gast merkt, dass der Host weg ist")
+	eq(gone[0], preload("res://scripts/net/net_link.gd").WHY_HOST_GONE, "mit der Meldung, dass der Host beendet hat")
 	for x in [gs, ge, g2, g3, g4]:
 		x.close()
 		x.queue_free()

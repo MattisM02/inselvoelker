@@ -74,6 +74,9 @@ const WHY_VERSION := "Host und Gast haben verschiedene Spielversionen."
 const WHY_BAD_CODE := "Der Code passt nicht zu diesem Spiel (abgelaufen oder falsch)."
 const WHY_HOST_GONE := "Der Host hat das Spiel beendet."
 const WHY_BUSY := "Der Host nimmt gerade keine Anmeldung an – gleich noch einmal versuchen."
+## Kennzahl in der Trennung von ENet: Der Host hat sich verabschiedet. Die Trennung verwirft beim Gast den
+## Abschied (kick), wenn beide im selben Paket ankommen; die Zahl kommt trotzdem an.
+const BYE_HOST_GONE := 1
 
 var is_host := false
 ## Ratenlimit (Tests mit Computern auf beiden Seiten spielen schneller als jeder Mensch und heben es an).
@@ -92,6 +95,8 @@ var _pake = null
 var _state := ""
 var _since := 0
 var _down_sent := false
+## Host: farewell() ist gelaufen, die Trennung trägt BYE_HOST_GONE.
+var _bye := false
 ## Gast: zuletzt gemessene Laufzeit hin und zurück (ms, 0 = unbekannt) und die Grenze des laufenden Aufbaus.
 var last_rtt := 0
 var _connect_ms := CONNECT_TIMEOUT_MS
@@ -164,6 +169,7 @@ func farewell(why: String) -> void:
 		if _peers[id].state == "ready":
 			send(id, {"t": "kick", "why": why})
 	_conn.flush()
+	_bye = why == WHY_HOST_GONE
 
 
 func close() -> void:
@@ -171,12 +177,13 @@ func close() -> void:
 		# Was noch wartet (z. B. der Abschied des Gastes), erst hinausschicken: Trennen verwirft sonst die Warteschlange.
 		_conn.flush()
 		for id in _peers:
-			_peers[id].peer.peer_disconnect_now()
+			_peers[id].peer.peer_disconnect_now(BYE_HOST_GONE if _bye else 0)
 		if _server != null and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
 			_server.peer_disconnect_now()
 		_conn.flush()
 		_conn.destroy()
 	_conn = null
+	_bye = false
 	_peers.clear()
 	_server = null
 	_session = null
@@ -420,6 +427,9 @@ func _client_event(ev: Array) -> void:
 			_server.send(0, hello, ENetPacketPeer.FLAG_RELIABLE)
 			_state = "hello"
 		ENetConnection.EVENT_DISCONNECT:
+			if _state == "ready" and int(ev[2]) == BYE_HOST_GONE:
+				_down(WHY_HOST_GONE)
+				return
 			_down(WHY_UNREACHABLE if _state == "connecting" else WHY_CLOSED)
 		ENetConnection.EVENT_RECEIVE:
 			var data := _server.get_packet()
