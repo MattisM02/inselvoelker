@@ -123,6 +123,11 @@ func _draw() -> void:
 			draw_circle(p, rad * 0.78, Color(UITheme.PARCHMENT_DIM, 0.55))
 
 
+## Deckkraft der nicht gemeinten Arme: bei 0,55 waren „links/rechts“ und „hoch/runter“ im 22er-Bild kaum zu
+## unterscheiden (Helligkeit 0,16 gegen 0,44); so liegt sie bei rund 0,08.
+const DPAD_OFF := 0.3
+
+
 ## Steuerkreuz: vier Arme, die gemeinten gefüllt (gold), die anderen blass.
 func _draw_dpad(s: Vector2, ink: Color) -> void:
 	var c := s * 0.5
@@ -140,4 +145,4 @@ func _draw_dpad(s: Vector2, ink: Color) -> void:
 		var d: Vector2 = dirs[i]
 		var center: Vector2 = c + d * (th * 0.5 + arm * 0.5)
 		var sz := Vector2(arm, th) if d.y == 0 else Vector2(th, arm)
-		draw_rect(Rect2(center - sz * 0.5, sz), fill if (DPAD[cmd] as Array).has(i) else Color(UITheme.PARCHMENT_DIM, 0.55))
+		draw_rect(Rect2(center - sz * 0.5, sz), fill if (DPAD[cmd] as Array).has(i) else Color(UITheme.PARCHMENT_DIM, DPAD_OFF))
