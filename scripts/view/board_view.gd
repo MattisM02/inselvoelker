@@ -4022,7 +4022,7 @@ func _player(p: int):
 
 func _player_color(p: int) -> Color:
 	var pl = _player(p)
-	return piece_color(pl.color()) if pl != null else Color.WHITE
+	return piece_color(pl.board_color()) if pl != null else Color.WHITE
 
 
 ## Volksfarbe für Figuren: im linearen Raum gegen das warme Licht ausgeglichen (PIECE_LIGHT), höchstens 1.

@@ -73,11 +73,11 @@ const CHARGE := {
 const PEOPLE := {
 	"handelsliga": {"color": "#E07A2E", "shape": "circle"},  # i18n: aus
 	"bergvolk": {"color": "#76132F", "shape": "triangle"},  # i18n: aus
-	"waldlaeufer": {"color": "#6C2A92", "shape": "diamond"},  # i18n: aus
+	"waldlaeufer": {"color": "#FFAEC9", "shape": "diamond"},  # i18n: aus
 	"seefahrerbund": {"color": "#6AA3E0", "shape": "square"},  # i18n: aus
 }
 ## Auf dunklem Grund aufgehellte Volksfarbe für Linien und Namen (Kontrast mindestens 4,5 : 1).
-const PEOPLE_LIGHT := {"handelsliga": "#eb9450", "bergvolk": "#dc7f93", "waldlaeufer": "#bd95dc", "seefahrerbund": "#8dbbe8"}  # i18n: aus
+const PEOPLE_LIGHT := {"handelsliga": "#eb9450", "bergvolk": "#dc7f93", "waldlaeufer": "#ffbcd3", "seefahrerbund": "#8dbbe8"}  # i18n: aus
 
 const _HEAD_SIDE := '<path d="M143 22h24c12 0 17-11 29-11c10 0 14 8 9 13.500c-4 4-10 1-8-3.500"/><path d="M167 22c10 0 14 9 24 9c6 0 9-3 7.500-6.500"/><path d="M214 22h34"/><circle cx="253" cy="22" r="2.200" fill="currentColor" stroke="none"/><path d="M148 22c4-7 11-7 15 0c-4 7-11 7-15 0Z" stroke-width="1.4"/>'  # i18n: aus
 

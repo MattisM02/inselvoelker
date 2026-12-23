@@ -338,14 +338,16 @@ func _begin() -> void:
 	view.dice_landed.connect(_land)
 	view.dice_hit.connect(func(strength: float): Audio.play_dice_hit(strength))
 	var colors: Array = []
+	var board_colors: Array = []
 	var names: Array = []
 	for ps in vm.players:
 		colors.append(ps.color())
+		board_colors.append(ps.board_color())
 		names.append(ps.people_name() if ps.is_computer() else ps.short_name())
 	extras = AExtras.new()
 	extras.reduced = bool(settings.get("reduce_motion", false))
 	extras.view = view
-	extras.setup(game, colors)
+	extras.setup(game, board_colors)
 	merchant = AMerchant.new()
 	merchant.reduced = extras.reduced
 	merchant.setup(game, extras)

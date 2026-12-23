@@ -4633,7 +4633,7 @@ func test_piece_color_balance() -> void:
 		var lit := Color(l.r * BoardView.PIECE_LIGHT.r, l.g * BoardView.PIECE_LIGHT.g, l.b * BoardView.PIECE_LIGHT.b).linear_to_srgb()
 		var dh := absf(fposmod(lit.h - c.h + 0.5, 1.0) - 0.5) * 360.0
 		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
-	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
+	check(BoardView.piece_color(Color("#FFAEC9")).b > Color("#FFAEC9").b, "Rosa bekommt mehr Blau gegen das warme Licht")
 	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
 	check(src.contains("mix(c, tint.rgb * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
 

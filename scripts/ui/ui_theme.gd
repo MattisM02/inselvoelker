@@ -1067,5 +1067,5 @@ static func draw_head_divider(l: Label) -> void:
 ## Volksfarben als Tusche auf Pergament (Punkteverlauf der Siegtafel): Blau und Orange abgedunkelt, damit sie auf
 ## dem hellen Grund stehen; dazu je Volk ein eigenes Strichmuster (Strich, Lücke, … in Pixeln bei 720 Zeilen; leer =
 ## durchgezogen), damit die Linien auch ohne Farbe unterscheidbar sind (Designkonzept 2).
-const PEOPLE_INK := {"handelsliga": Color("#b5540f"), "bergvolk": Color("#76132F"), "waldlaeufer": Color("#6C2A92"), "seefahrerbund": Color("#2f69a8")}  # i18n: aus
+const PEOPLE_INK := {"handelsliga": Color("#b5540f"), "bergvolk": Color("#76132F"), "waldlaeufer": Color("#A8365F"), "seefahrerbund": Color("#2f69a8")}  # i18n: aus
 const PEOPLE_DASH := {"handelsliga": [8.0, 2.7, 2.0, 2.7], "bergvolk": [6.0, 2.7], "waldlaeufer": [], "seefahrerbund": [2.0, 2.7]}  # i18n: aus
