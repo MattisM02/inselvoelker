@@ -72,8 +72,7 @@ func _run() -> void:
 			var to: int = g.players[(p + 1 + k) % 4].home if k == 0 else g.board.hexes[g.board.market_hex].island
 			for vi in g.board.vertices.size():
 				if g.board.vertex_island[vi] == to and g.board.vertices[vi].coastal and (vi + p) % 3 == 0:
-					g.players[p].routes[to] = {"ships": 3, "home_v": from_v, "far_v": vi, "line": []}
-		g.players[p].ships_free = 2
+					g.players[p].routes[to] = {"home_v": from_v, "far_v": vi}
 	s._refresh()
 	for p in g.players.size():
 		for to in g.players[p].routes:
@@ -113,7 +112,7 @@ func _start(seats: Array, opts: Dictionary) -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
 	_main.settings_path = ""
-	_main.saves_dir = "user://nebel_shots_saves"
+	_main.saves_dir = ""
 	add_child(_main)
 	await _wait(0.5)
 	_main._start_game(seats, opts)

@@ -186,10 +186,6 @@ func victim() -> int:
 	return int(_victims[_vi].id) if not _victims.is_empty() else -1
 
 
-func victim_index() -> int:
-	return _vi
-
-
 func index() -> int:
 	return _index
 

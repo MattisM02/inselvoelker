@@ -403,13 +403,6 @@ func island_vertices(island: int) -> Array[int]:
 	return out
 
 
-func has_access(p: int, hi: int) -> bool:
-	for v in board.hexes[hi].vertices:
-		if v >= 0 and village[v] == p:
-			return true
-	return false
-
-
 ## Alle Gebäude eines Spielers: [{hex, slot, kind, level, ware, paused}].
 func buildings_of(p: int) -> Array:
 	var out: Array = []
@@ -1414,15 +1407,6 @@ func post_islands(p: int) -> Array[int]:
 	for isl in board.islands:
 		if post_spot_ok(p, isl.id):
 			out.append(isl.id)
-	return out
-
-
-## Erwarteter Ertrag je Runde (alle Würfe einer Runde) als Array mit 5 Zahlen.
-func income_of(p: int) -> Array:
-	var out: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
-	for b in buildings_of(p):
-		if b.kind == "prod":
-			out[b.ware] += float(field_yield(p, b.hex)) * Board.pips(int(board.hexes[b.hex].number)) / 36.0 * players.size()
 	return out
 
 

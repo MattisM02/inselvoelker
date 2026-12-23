@@ -2,7 +2,7 @@ extends Node
 ## Schiffe ansehen (braucht ein Fenster): eine ganze Runde mit Seewegen als Bilder oder Film, Leistung.
 ##   godot --path . --resolution 1280x720 --audio-driver Dummy res://tools/schiffe_shots.tscn -- --out=entwuerfe/schiffe_1912
 ##   --vier = vier eigene Seewege, --volk=0..3 = Volk des Menschen, --kurz = nur das erste Bild
-##   --perf [--quality=low]  nur Bildrate messen (24 Schiffe)
+##   --perf [--quality=low]  nur Bildrate messen (ein Schiff je Seeweg)
 ##   --film                  Ablauf fürs Video: dazu Godot mit --write-movie datei.avi --fixed-fps 30 starten
 ##   --nah                   Kamera nah am Heimatsteg des Menschen (Anlegen ansehen)
 
@@ -62,8 +62,7 @@ func _run() -> void:
 			c.visible = false
 	for hi in _g.board.hexes.size():
 		_g.visible[hi] = true
-	_routes(3 if "--perf" in args else 1)
-	_fill()
+	_routes()
 	_s._refresh()
 	await _wait(2.0)
 	if "--nah" in args:
@@ -98,7 +97,7 @@ func _close() -> void:
 
 
 ## Jeder Spieler fährt zu zwei fremden Inseln.
-func _routes(n: int) -> void:
+func _routes() -> void:
 	for p in _g.players.size():
 		var home: int = _g.players[p].home
 		var from := _port(home, p)
@@ -110,7 +109,7 @@ func _routes(n: int) -> void:
 			_g.harbor[far] = true
 			if _g.village[far] < 0:
 				_g.village[far] = p
-			_g.players[p].routes[to] = {"ships": n, "home_v": from, "far_v": far, "out": p != 0}
+			_g.players[p].routes[to] = {"home_v": from, "far_v": far}
 
 
 func _port(isl: int, n: int) -> int:
@@ -122,22 +121,6 @@ func _port(isl: int, n: int) -> int:
 	return all[(n * 5) % all.size()]
 
 
-## In den fremden Häfen wartet schon Ladung; ein Seeweg hat ein Segel.
-func _fill() -> void:
-	for p in _g.players.size():
-		var k := 0
-		for island in _g.players[p].routes:
-			var depot: Array = _g.empty()
-			for hi in _g.board.islands[island].hexes:
-				var res: int = _g.board.hex_res(hi)
-				if res >= 0 and _g.total(depot) < 3:
-					depot[res] += 1 + k
-			_g.players[p].depots[island] = depot
-			k += 1
-	var mine: Dictionary = _g.players[0].routes
-	mine[mine.keys()[0]]["sails"] = 1
-
-
 ## Eine ganze Runde: Zugende, die anderen sind dran, Ankunft zu Beginn des nächsten Zugs, Wurf. shots = Bilder statt Film.
 func _round(shots: bool) -> void:
 	_s._throw()
@@ -146,8 +129,6 @@ func _round(shots: bool) -> void:
 			_g.move_storm(_g.storm_targets()[0])
 			_s._advance()
 		await get_tree().process_frame
-	_g.players[0].stock[_g.BREAD] += 1
-	_g.provision(0)
 	_s._refresh()
 	await _wait(0.5)
 	print("FILM AB ", Engine.get_process_frames() / 30.0)
