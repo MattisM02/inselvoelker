@@ -828,7 +828,7 @@ func _net_throw(d: Array) -> void:
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
-	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_roll(mode_player)), _own_force if mode_player == net_seat else 0.0)
+	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_throw(mode_player)), _own_force if mode_player == net_seat else 0.0)
 	_own_force = 0.0
 	Audio.play_dice_shake()
 
@@ -1361,6 +1361,13 @@ func _bot_quick_roll(p: int) -> bool:
 	return _computer_seat(p) and bot_delay > 0.0 and game != null and game.phase == P.ROLL and not _bot_throw_cfg().is_empty()
 
 
+## Schneller Würfelflug (dice.bot_throw.speed) für Computerplätze, auch beim Startwurf um die Reihenfolge:
+## Lesezeiten (Banner „würfelt“, Augen, Reihenfolge) bleiben wie sie sind, nur der Flug ist kürzer.
+func _bot_quick_throw(p: int) -> bool:
+	return _computer_seat(p) and bot_delay > 0.0 and game != null and (game.phase == P.ROLL or game.phase == P.START_ROLL) \
+		and not _bot_throw_cfg().is_empty()
+
+
 func _bot_throw_cfg() -> Dictionary:
 	return _dice_cfg().get("bot_throw", {})
 
@@ -1397,7 +1404,7 @@ func _throw(force := 0.0) -> void:
 	if net_host != null:
 		net_host.send_dice(mode_player, int(dd[0]), int(dd[1]))
 	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar).
-	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_roll(game.active)), force)
+	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_throw(game.active)), force)
 	Audio.play_dice_shake()
 
 
