@@ -160,10 +160,14 @@ func is_open() -> bool:
 
 
 func close() -> void:
-	_close_meet()
 	if client != null:
+		# Erst Abschied und Trennung hinausschicken, dann den Weg schließen: Über den gestanzten Weg (kurzer Code)
+		# gingen sie sonst verloren, und der Host merkte erst nach dem Zeitablauf von ENet (bis 20 s), dass man weg ist.
 		client.close()
+		if _g_punch != null:
+			_g_punch.poll(Time.get_ticks_msec())
 		client = null
+	_close_meet()
 	if host != null:
 		host.close()
 		host = null
