@@ -31,6 +31,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const ANet = preload("res://scripts/archipel/a_net.gd")
+const Achievements = preload("res://scripts/platform/achievements.gd")
 const NetPointer = preload("res://scripts/net/net_pointer.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
@@ -70,6 +71,15 @@ const STORM_LOOK_ZOOM := 0.62
 ## Farbband „… ist am Zug“ vor dem Zug eines Computers (s, mal Spielgeschwindigkeit), wie im klassischen Spiel.
 const TURN_BAND := 0.8
 const YIELD_SECONDS := 1.7
+## Computer am Zug: weiter, sobald die Ertragsmarken an der Tafel angekommen sind (Aufblenden und Flug, s, plus
+## YIELD_STAGGER je Marke); Rast und Ausblenden laufen neben dem nächsten Schritt weiter, die Schilder bleiben lesbar.
+const YIELD_BOT := 1.05
+const YIELD_STAGGER := 0.06
+## Wurf ohne sichtbare Marke (nichts gebracht oder alles im Nebel): nur kurz die Augen lesen.
+const YIELD_QUIET := 0.45
+## Computerwurf wie im klassischen Spiel (balance.json dice.bot_throw): kurz wackeln, schneller fliegen.
+const BOT_THROW_WAIT := 0.35
+const BOT_THROW_SPEED := 1.8
 ## Höchstes Wurftempo: Die Würfel bleiben erkennbar.
 const THROW_MAX := 3.6
 const BOT_STEP := 0.55
@@ -116,6 +126,8 @@ var pointer = null
 var mode := ""
 ## Tests setzen 0: dann läuft alles ohne Wartezeiten und ohne Würfel-Animation.
 var bot_delay := -1.0
+## Marken des letzten eigenen Wurfs (_show_yield); -1 = unbekannt (z. B. online gewertet).
+var _yield_marks := -1
 var pause_menu: PauseMenu
 var _pause_layer: CanvasLayer
 var _pause_device := 0
@@ -150,6 +162,8 @@ var _throwing: Array = []
 var _hand := DiceHand.new()
 ## Siegtafel (victory_board.gd) im Abdeckbild des gemeinsamen HUD.
 var _victory: Control
+## Erfolge dieser Partie (allgemeine Erfolge, nur für Menschen an diesem Gerät).
+var achievements
 ## Für die Siegtafel: wie oft jede Summe fiel und wie viele Güter jeder Spieler bekam.
 var _stats := {"rolls": [], "gained": []}
 ## „Seit deinem Zug“: Merkliste je Mensch am Tisch (ARecap), wie im klassischen Spiel.
@@ -281,6 +295,7 @@ func saves() -> bool:
 
 func _begin() -> void:
 	Tempo.catch_up = false
+	achievements = Achievements.ArchipelTracker.new(game, _is_local, bool(options.get("test", false)))
 	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	if bot_delay < 0.0:
 		bot_delay = Tempo.scale()
@@ -435,7 +450,12 @@ func victory_open() -> bool:
 
 
 func ending() -> bool:
-	return mode == "over"
+	return mode == "over" or (game != null and game.phase == AGame.Phase.GAME_OVER)
+
+
+## Eine Tafel mit Titelband ist offen: Erfolgsmeldungen warten (achievement_toast.gd).
+func toast_held() -> bool:
+	return is_paused() or mode in ["cover", "summary", "help"]
 
 
 func player_name(p: int) -> String:
@@ -775,7 +795,7 @@ func _ask_roll() -> void:
 	if is_bot(game.current):
 		hud.set_info("")
 		hud.set_hints(_kind(), "LB/RB: Zoom · +: Pause")
-		_after(0.5 * bot_delay, _throw)
+		_after(BOT_THROW_WAIT * bot_delay, _throw)
 	else:
 		# Aufforderung an den Würfeln, wie im klassischen Spiel.
 		hud.set_info("")
@@ -811,7 +831,8 @@ func _throw(force := 0.0) -> void:
 		_land()
 		return
 	Audio.play_dice_shake()
-	view.throw_dice(_throwing[0], _throwing[1], minf(Tempo.rate(), THROW_MAX), force)
+	var speed := Tempo.rate() * (BOT_THROW_SPEED if is_bot(game.current) else 1.0)
+	view.throw_dice(_throwing[0], _throwing[1], minf(speed, THROW_MAX), force)
 
 
 func _land() -> void:
@@ -822,14 +843,31 @@ func _land() -> void:
 		# Online: Der Wurf ist am Host schon gewertet; jetzt erscheint, was er gebracht hat.
 		net.release()
 	else:
+		_yield_marks = 0
 		game.roll_with(_throwing[0], _throwing[1])
 	hud.refresh()
 	if game.phase == AGame.Phase.STORM:
 		_advance()
 		return
 	hud.set_hints(_kind(), "A: weiter · LB/RB: Zoom · +: Pause")
-	# Den eigenen Ertrag liest der Mensch: nie kürzer als bei „Normal“.
-	_after(YIELD_SECONDS * (bot_delay if is_bot(game.current) or instant() else Tempo.read_scale()), _advance)
+	_after(_yield_wait(), _advance)
+
+
+## Pause nach dem Wurf bis zum Weiterspielen. Den eigenen Ertrag liest der Mensch: nie kürzer als bei „Normal“.
+## Ein Computer wartet nur den Flug der Marken ab; ohne Marke (oder online, Zahl unbekannt) gilt die volle Zeit bzw.
+## nur die kurze Lesezeit der Augen.
+func _yield_wait() -> float:
+	if instant():
+		return 0.0
+	var marks := _yield_marks
+	_yield_marks = -1
+	if marks == 0:
+		return YIELD_QUIET * (bot_delay if is_bot(game.current) else Tempo.read_scale())
+	if not is_bot(game.current):
+		return YIELD_SECONDS * Tempo.read_scale()
+	if marks < 0:
+		return YIELD_SECONDS * bot_delay
+	return minf(YIELD_BOT + YIELD_STAGGER * (marks - 1), YIELD_SECONDS) * bot_delay
 
 
 func _start_storm() -> void:
@@ -1524,6 +1562,7 @@ func _show_yield(d: Dictionary) -> void:
 		var pos := extras.slot_pos(hi, int(g.slot)) + Vector3(0, 0.25, 0)
 		hud.pop(_world_px(pos), int(g.good), int(g.n), int(g.player), 0.06 * shown, Vector2.INF, true)
 		shown += 1
+	_yield_marks = shown
 	if shown > 0:
 		Audio.play("card_gain")
 
@@ -1604,7 +1643,8 @@ func _show_over_panel() -> void:
 	if net_client != null:
 		# Als Gast: Eine neue Partie startet der Host.
 		choices = ["lobby", "menu"]
-	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices)
+	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices,
+		achievements.unlocked_now if achievements != null else [])
 	_victory.chosen.connect(_over_choose)
 	hud.base.overlay_keys(_kind(), "Links/Rechts: wählen · A: bestätigen")
 
@@ -1679,6 +1719,7 @@ func open_pause(device: int) -> void:
 		return
 	ControllerType.on_board = false
 	volk.close()
+	hud.base.cover_hints(true)
 	_pause_device = device
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
@@ -1815,6 +1856,7 @@ func close_pause() -> void:
 	_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	hud.base.cover_hints(false)
 	ControllerType.on_board = is_inside_tree()
 	_resume_pending()
 

@@ -311,7 +311,8 @@ func debug_win(p: int) -> Dictionary:
 		return _fail("Jetzt nicht möglich.")
 	winner = p
 	phase = Phase.GAME_OVER
-	_emit("win", {"player": p, "vp": total_vp(p)})
+	# debug: Testhilfe, zählt nicht für Erfolge und Statistik (achievements.gd).
+	_emit("win", {"player": p, "vp": total_vp(p), "debug": true})
 	return _ok()
 
 

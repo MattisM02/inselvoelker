@@ -712,8 +712,8 @@ func test_counts() -> void:
 			if l is Label and l.text.strip_edges() == t:
 				return center(l)
 		return Vector2(-1, -1)
-	var change_px: Vector2 = hint_px.call("ändern")
-	var back_px: Vector2 = hint_px.call("zurück")
+	var change_px: Vector2 = hint_px.call("Ändern")
+	var back_px: Vector2 = hint_px.call("Zurück")
 	check(change_px.x >= 0 and back_px.x >= 0, "Hinweise „ändern“ und „zurück“ sichtbar")
 	click(change_px)
 	check(gs._widget == pk and g.pending_trade.is_empty(), "Klick auf „ändern“: nichts passiert")

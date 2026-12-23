@@ -441,6 +441,9 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_thinker.cancel()
+	# Partie verlassen: Was nur noch rücknehmbar zurückgehalten war, gilt jetzt (nach dem Laden gibt es kein Rückgängig).
+	if achievements != null:
+		achievements.flush()
 	# Die Aktionsleiste wartet außerhalb des Baums auf ihren nächsten Einsatz (_main_menu): mit freigeben.
 	if is_instance_valid(_main_bar) and _main_bar.get_parent() == null:
 		_main_bar.free()
@@ -825,7 +828,7 @@ func _net_throw(d: Array) -> void:
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
-	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_roll(mode_player)), _own_force if mode_player == net_seat else 0.0)
+	view.throw_dice(int(d[0]), int(d[1]), _throw_speed(_bot_quick_throw(mode_player)), _own_force if mode_player == net_seat else 0.0)
 	_own_force = 0.0
 	Audio.play_dice_shake()
 
@@ -1358,6 +1361,13 @@ func _bot_quick_roll(p: int) -> bool:
 	return _computer_seat(p) and bot_delay > 0.0 and game != null and game.phase == P.ROLL and not _bot_throw_cfg().is_empty()
 
 
+## Schneller Würfelflug (dice.bot_throw.speed) für Computerplätze, auch beim Startwurf um die Reihenfolge:
+## Lesezeiten (Banner „würfelt“, Augen, Reihenfolge) bleiben wie sie sind, nur der Flug ist kürzer.
+func _bot_quick_throw(p: int) -> bool:
+	return _computer_seat(p) and bot_delay > 0.0 and game != null and (game.phase == P.ROLL or game.phase == P.START_ROLL) \
+		and not _bot_throw_cfg().is_empty()
+
+
 func _bot_throw_cfg() -> Dictionary:
 	return _dice_cfg().get("bot_throw", {})
 
@@ -1394,7 +1404,7 @@ func _throw(force := 0.0) -> void:
 	if net_host != null:
 		net_host.send_dice(mode_player, int(dd[0]), int(dd[1]))
 	# Computer werfen ohne Schweben schneller (Ergebnis sofort lesbar).
-	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_roll(game.active)), force)
+	view.throw_dice(dd[0], dd[1], _throw_speed(_bot_quick_throw(game.active)), force)
 	Audio.play_dice_shake()
 
 
@@ -2610,6 +2620,11 @@ func ending() -> bool:
 	return game != null and game.phase == P.GAME_OVER
 
 
+## Eine Tafel mit Titelband ist offen: Erfolgsmeldungen warten (achievement_toast.gd).
+func toast_held() -> bool:
+	return is_paused() or mode in ["intro", "cover", "summary", "offer", "lost"]
+
+
 func in_finale() -> bool:
 	return _finale_until > 0
 
@@ -2754,6 +2769,7 @@ func open_pause(device: int) -> void:
 		return
 	ControllerType.on_board = false
 	volk.close()
+	hud.cover_hints(true)
 	_pause_device = device
 	Audio.play("pause", -8.0)
 	_pause_layer = CanvasLayer.new()
@@ -2920,6 +2936,8 @@ func close_pause() -> void:
 		_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	if hud != null:
+		hud.cover_hints(false)
 	# Während der Pause gedrücktes/losgelassenes Y gilt sofort (Option „Karten nur beim Halten“).
 	if game != null and hud != null and mode != "lost":
 		_refresh()

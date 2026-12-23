@@ -159,7 +159,7 @@ Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige S
 - **Papier** (`PAPER`): Karten und Zettel, damit sie sich von Pergament-Flächen abheben.
 - **Tinte** (`INK`): Schrift auf Pergament und Papier.
 - **Abdunkelung** (`SCRIM`, Holz dunkel mit 80 % Deckkraft): hinter jeder Tafel, die über dem Spiel liegt.
-- **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`.
+- **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`. Leere Münze der Rohstoffspalte: `COIN_EMPTY` (#5c544c), für alle Rohstoffe dasselbe Grau mit 2,4:1 auf dunklem Holz.
 - **Stoff der Meldungen** (`CLOTH_INFO` #7a5a32, Fehler `CLOTH_ERROR` #8a4630) und **Ablagen im Handel** (`TRAY_GIVE` #6b4630, `TRAY_GET` #55603f).
 - Volks-, Rohstoff- und Landschaftsfarben kommen aus den Daten (`data/balance.json`, `Res`) und stehen in `docs/stil.md`.
 
@@ -182,6 +182,8 @@ Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige S
 - **Text** (19, `FS_BODY`): Fließtext, Hinweise, Tastenhinweise.
 - **Klein** (16, `FS_SMALL`): Nebentext, Beschriftungen, Protokoll. Kleinste Schrift im Spiel (`MIN_FONT`).
 
+Selbst gezeichneter Fließtext (`_draw`) bekommt 3 Pixel Zeilenabstand über `UITheme.para` (`LINE_GAP`), wie ihn Labels selbst mitbringen; ohne ihn steht die gekürzte Textschrift Zeile auf Zeile.
+
 Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt darüber. Ausnahme ist Schrift, die in ein festes Feld eingepasst wird (`fit_text`, Zahl auf einer Münze); sie darf zwischen den Stufen liegen, nie unter 16.
 
 ### Named Rules
@@ -193,7 +195,9 @@ Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt
 - Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen den Teilen einer Tafel und zwischen Karten einer Reihe 12, zwischen Gruppen 16, zwischen Knöpfen einer Entscheidung 24. Feste Kompositionen im Spiel (Spielertafel, Leiste, Hand) sind auf den Pixel eingepasst und behalten ihre Maße.
 - Listenzeilen sind 42 hoch (`ROW_H`), mit Bild 50 (`ROW_H_ICON`). Menüknöpfe 300 × 56.
 - Spiel: Spielertafeln links oben (236 × 94), Protokoll rechts oben (256 breit), Hand unten links, Aktionsleiste unten rechts, Tastenhinweise darunter. Maße in `scripts/ui/hud.gd`.
-- Menüs (Hauptmenü und Pause gleich, 23.12.2026): Listen und Sicherheitsfragen stehen links in derselben Spalte (`MenuList.SIDE_LEFT`/`SIDE_W`), rechts bleibt die Insel bzw. das Brett sichtbar (in der Pause leichtere Abdunkelung rechts); große Tafeln (Optionen, Regeln, Spielstände, Code-Eingabe) stehen mittig. Jede Menütafel ist `MenuList.dialog()` (480 breit, Zeilen mittig). Sicherheitsfragen: die sichere Wahl („Nein, …“) zuerst und gewählt. Fußzeile unten mit `KeyHints.fill_pairs` (Auswählen · Zurück), anklickbar; B, Esc und Rechtsklick gehen überall eine Seite zurück, auf der ersten Pausenseite heißt das „Weiter“. Seitenwechsel: nur Einblenden (`UITheme.fade_in`, T_STD).
+- Menüs (Hauptmenü und Pause gleich, 23.12.2026): Listen und Sicherheitsfragen stehen links in derselben Spalte (`MenuList.SIDE_LEFT`/`SIDE_W`), rechts bleibt die Insel bzw. das Brett sichtbar (in der Pause leichtere Abdunkelung rechts); große Tafeln (Optionen, Regeln, Spielstände, Code-Eingabe) stehen mittig. Jede Menütafel ist `MenuList.dialog()` (480 breit, Zeilen mittig). Sicherheitsfragen: die sichere Wahl („Nein, …“) zuerst und gewählt. Fußzeile unten mit `KeyHints.fill_pairs` (Auswählen · Zurück), anklickbar; B, Esc und Rechtsklick gehen überall eine Seite zurück, auf der ersten Pausenseite heißt das „Weiter“. Seitenwechsel: nur Einblenden (`UITheme.fade_in`, T_STD). Auf der Hauptseite fragt Zurück „Spiel beenden?“ (Fußzeile „Beenden“); „Nein“ oder ein zweites Zurück führt auf den Knopf zurück, auf dem man stand.
+- Was gerade nichts bewirkt, tritt zurück und wird beim Blättern übersprungen: freie Plätze unter „Spiel laden“ (Deckkraft 55 %, Links/Rechts und Maus gehen daran vorbei), Computer-Plätze bei „Wer spielt welches Volk?“ (Wappen `OFF_TINT`, Name matt). Die Fußzeile nennt nur Tasten, die auf dieser Seite etwas tun (Statistik ohne „Blättern“).
+- Tabellen (Siegtafel, Statistik): Kopfzeile matt und klein, Zahlen mittig in festen Spalten. Die Zeile, um die es geht (Sieger), liegt auf einem Band wie eine Listenzeile (`row_box(false)`); eine Summenzeile trennt ein Strich in `BRASS_DARK` (2).
 - Wechselnder Text steht in festen Zeilen (`fit_text`, `fixed_slot`, `reserve_lines`); etwas ausblenden heißt `modulate.a = 0`, nicht `visible = false`.
 
 ## Elevation & Depth
@@ -220,10 +224,13 @@ Zwei Ebenen: das Spiel und Tafeln darüber. Tiefe entsteht durch weiche braune S
 Holz mit Messingkante. Zustände: Ruhe (Holz, Messingrand 2), Hover und Fokus gleich (Fläche `#6b4a2c`, Goldrand 3, goldener Schein, Schrift Fokus-Text, im Menü eine goldene Raute links), gedrückt (im selben Bild `PRESS_SHADE`, Schrift 2 tiefer, hellt in 0,12 s auf), gesperrt (Holz dunkel, matter Rand, kein Schatten, Schrift matt). Lage und Größe ändern sich in keinem Zustand.
 
 ### Hauptknopf (`UITheme.primary_box`)
-Messingfläche mit Tintenschrift für den einen Schritt, der weiterführt („Zug beenden“). Fokus: helles Messing, Pergamentrand.
+Messingfläche mit Tintenschrift für den einen Schritt, der weiterführt („Zug beenden“). Fokus: helles Messing, Pergamentrand. Je Tafel höchstens einer. Fehlt noch eine Eingabe, ist er kein Hauptknopf, sondern grau (Deckkraft 45 %, Schrift matt) und bleibt erreichbar: Ein Druck sagt, was fehlt („Verbinden“ in der Code-Eingabe wird erst mit vollem Code zu Messing).
+
+### Code-Felder (`code_entry.gd`)
+Ein Code fester Länge steht in einzelnen Feldern (44 × 50, Abstand 8, Gruppen durch einen Strich getrennt): getippt Papier mit Tintenschrift (wie eine Karte), leer dunkles Holz mit mattem Rand, das nächste Feld mit Goldrand. Kein Platzhalter-Text aus Strichen. Die Zeile hat feste Größe; der lange Ersatzcode steht an derselben Stelle in einer Plakette.
 
 ### Listenzeile (`UITheme.row_box`, `row_button_box`, Listen `menu_list.gd`, `options_list.gd`)
-Feste Höhe, in Ruhe dezent (Holz hell 35 %, feiner Rand), gewählt wie ein Knopf im Fokus. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus. Druck: `press_flash.gd`.
+Feste Höhe, in Ruhe dezent (Holz hell 35 %, feiner Rand), gewählt wie ein Knopf im Fokus. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus. Druck: `press_flash.gd`. Ein Wert zum Umschalten steht in einem Feld fester Breite (`value_cell.gd`, 176, lange Werte 224): Pfeil links, Wert mittig, Pfeil rechts. Die Pfeile stehen in allen Zeilen einer Tafel untereinander und bleiben stehen, wenn der Wert wechselt; nur das Pfeilpaar der gewählten Zeile ist hell, die anderen matt.
 
 ### Tafel (`UITheme.menu_panel`, `frame_box`)
 Dunkles Holz, Rand in Messing, Gold oder Volksfarbe, Beschläge, weicher Schatten. Über dem Spiel immer mit Abdunkelung (`SCRIM`) dahinter.
@@ -232,13 +239,13 @@ Dunkles Holz, Rand in Messing, Gold oder Volksfarbe, Beschläge, weicher Schatte
 Symbol und Zahl auf dunklem Holz mit Messingrand (Siegpunkte: Goldrand), feste Breite.
 
 ### Stoffband (`event_ribbon.gd`)
-Meldungen, Hinweise, Ereignisse: Band mit Schwalbenschwanz, Medaillon, Titel in der Titelschrift, darunter eine Holzleiste mit Kurztext. Keine Kästen für Meldungen.
+Meldungen, Hinweise, Ereignisse: Band mit Schwalbenschwanz, Medaillon, Titel in der Titelschrift, darunter eine Holzleiste mit Kurztext. Keine Kästen für Meldungen. Das kleine Band über der Leiste weicht einem offenen Fenster (Handel, Karten, Auswahl) nach oben aus und liegt nie auf dessen Text.
 
 ### Karte und Münze (`game_card.gd`, `res_coin.gd`)
 Karten auf Papier mit Messingrand, Ecken 8; gewählt: Goldrand 3 außen herum. Leer oder gesperrt: `OFF_TINT`. Zahl auf heller Scheibe mit Goldrand.
 
 ### Tastenhinweise (`key_hints.gd`, `button_glyph.gd`)
-Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). Auf Vollbild-Tafeln (Hauptmenü, Lobby, Platzwahl, Abdeckbild, Angebot): Bild 30 (`KEY_GLYPH_LARGE`). In engen Tafeln im Spiel (Handel, Rohstoffwahl, Namenseingabe): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Die Schrift ist immer die des Spiels, auch auf Ebenen ohne Thema. Nie Tasten als Wort im Satz („A drücken“).
+Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). Auf Vollbild-Tafeln (Hauptmenü, Lobby, Platzwahl, Abdeckbild, Angebot): Bild 30 (`KEY_GLYPH_LARGE`). In engen Tafeln im Spiel (Handel, Rohstoffwahl, Namenseingabe): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Die Schrift ist immer die des Spiels, auch auf Ebenen ohne Thema. Nie Tasten als Wort im Satz („A drücken“). Die Beschriftung beginnt groß wie auf Knöpfen („Auswählen“, „Zurück“, „Mehr, weniger“); das setzt `ControllerType.hint_pairs` selbst, die Grundschreibweise im Code bleibt klein. Es steht immer nur eine Tastenzeile im Bild: Unter der Pause blendet das Spiel seine eigene aus (`hud.cover_hints`).
 
 ### Aktionsleiste: gewollter Unterschied
 Klassisch Holzknöpfe mit gezeichnetem Symbol (`action_bar.gd`), im Archipel Bildkacheln (`a_action_bar.gd`). Nicht angleichen, auch nicht in Maßen (Mattis, 20.12.2026).

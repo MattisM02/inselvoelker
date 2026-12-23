@@ -37,6 +37,9 @@ const SCRIM := Color(0.05, 0.035, 0.02, 0.8)
 const PRESS_SHADE := Color(0.8, 0.76, 0.72)
 ## Nicht verfügbar (leerer Vorrat, gesperrte Karte): Bild so einfärben; Deckkraft je Stelle.
 const OFF_TINT := Color(0.5, 0.47, 0.44)
+## Leere Münze in der Rohstoffspalte („0“): ein Grau für alle fünf Rohstoffe, 2,4:1 auf dunklem Holz. Aus der
+## Eigenfarbe gerechnet war Holz kaum zu sehen (1,3:1), Wolle und Getreide deutlich (2,6:1).
+const COIN_EMPTY := Color("#5c544c")
 ## Schrift einer gesperrten Zeile auf Holz.
 const TEXT_OFF := Color(0.6, 0.58, 0.55)
 ## Stoff der Meldungs-Bänder: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun sonst.
@@ -300,6 +303,21 @@ static func people_text(col: Color, bg: Color = WOOD, start := 0.3, min_ratio :=
 		t = minf(t + 0.05, 1.0)
 		c = col.lerp(PARCHMENT, t)
 	return c
+
+
+## Zeilenabstand für selbst gezeichneten Fließtext: Die Textschrift ist oben und unten gekürzt (LINE_TRIM_*), ohne
+## Zugabe stehen mehrzeilige Sätze Zeile auf Zeile (16 Pixel Schrift in 16 Pixel Zeilen). Labels bringen 3 selbst mit.
+const LINE_GAP := 3.0
+
+
+## Absatz für _draw(): Text in Breite width umbrochen, mit Zeilenabstand LINE_GAP. Höhe: para(...).get_size().y,
+## zeichnen: para(...).draw(get_canvas_item(), Ecke oben links, Farbe).
+static func para(text: String, width: float, font_size: int, font: Font = null) -> TextParagraph:
+	var tp := TextParagraph.new()
+	tp.width = width
+	tp.line_spacing = LINE_GAP
+	tp.add_string(text, font if font != null else font_body(), font_size)
+	return tp
 
 
 ## Kontrastverhältnis zweier Farben nach WCAG (1 bis 21; Text gut lesbar ab 4,5).

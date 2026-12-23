@@ -70,7 +70,7 @@ func _init() -> void:
 	head.add_child(title_col)
 	_who = Label.new()
 	_who.add_theme_font_override("font", UITheme.font_bold())
-	_who.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_who.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_who.add_theme_color_override("font_outline_color", UITheme.INK)
 	_who.add_theme_constant_override("outline_size", 4)
 	_who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -78,7 +78,7 @@ func _init() -> void:
 	title_col.add_child(_who)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD)
+	_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_col.add_child(_title)
@@ -100,7 +100,7 @@ func _init() -> void:
 	box.add_child(_row)
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_status.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(_status)
 	_status.visible = false  # Text bleibt für Tests/Vorlesen; sichtbar sind die Tastenbilder
@@ -214,9 +214,9 @@ func hover(pos: Vector2) -> StringName:
 		# Klick auf einen Tastenhinweis wirkt wie dieser: „zurück“ bricht ab, „ändern“ tut nichts
 		# (vorher bestätigte jeder Klick neben den Rohstoffen, auch der auf „zurück“).
 		var hint := _hint_at(pos)
-		if hint == "zurück":
+		if hint == &"back":
 			return &"back" if cancellable else &""
-		if hint == "ändern":
+		if hint == &"updown":
 			return &""
 		if mode == "counts" and Pointer.over(self, pos) and _valid():
 			return &"accept"
@@ -231,16 +231,13 @@ func hover(pos: Vector2) -> StringName:
 	return &"accept"
 
 
-## Text des Tastenhinweises unter pos („bestätigen“, „zurück“ …), "" = keiner.
-func _hint_at(pos: Vector2) -> String:
-	var kids := _status_keys.get_children()
-	for k in kids.size():
-		if not (kids[k] is Control and Pointer.over(kids[k], pos)):
-			continue
-		for j in range(k, kids.size()):
-			if kids[j] is Label and kids[j].text.strip_edges() not in ["", "/"]:
-				return kids[j].text.strip_edges()
-	return ""
+## Befehl des Tastenhinweises unter pos (&"back", &"updown", &"accept" …), &"" = keiner. Nach dem Befehl der
+## Taste, nicht nach ihrem Text: Der wechselt mit Sprache und Schreibweise.
+func _hint_at(pos: Vector2) -> StringName:
+	for k in _status_keys.get_children():
+		if k is Control and Pointer.over(k, pos):
+			return k.get_meta("cmd", &"")
+	return &""
 
 
 ## Rechtsklick an pos: über einem Rohstoff im Mengenmodus „verringern“ statt „Zurück“ (&"" = Zurück).

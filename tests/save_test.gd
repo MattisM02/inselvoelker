@@ -35,7 +35,7 @@ func _ready() -> void:
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
 	for t in [test_save_continue_to_win, test_overwrite_and_broken, test_duo_after_load, test_resigned_after_load,
-			test_reload_same_luck, test_reload_mid_states]:
+			test_reload_same_luck, test_reload_mid_states, test_old_builds]:
 		if only == "" or str(t.get_method()).contains(only):
 			await t.call()
 	_clear()
@@ -261,7 +261,7 @@ func test_overwrite_and_broken() -> void:
 	press(&"down")
 	press(&"accept")
 	eq(SaveSlots.read(3).status, "empty", "beschädigter Platz nach „Ja, löschen“ gelöscht")
-	eq([menu.page, menu._widget.current_slot()], ["load", 3], "zurück zu den Karten, Auswahl bleibt")
+	eq([menu.page, menu._widget.current_slot()], ["load", 4], "zurück zu den Karten, Auswahl auf dem nächsten Spielstand (freie Plätze sind beim Laden kein Ziel)")
 	press(&"back")
 	eq(menu.page, "main", "zurück ins Hauptmenü")
 
@@ -324,6 +324,39 @@ func test_duo_after_load() -> void:
 	var gs = _main.get("_game")
 	check(gs._shared_device(0) and gs._shared_device(1), "beide Menschen am selben Gerät")
 	check(gs.is_bot(2), "Computer bleibt Computer")
+	_main.queue_free()
+	await frames(2)
+
+
+## Eingefrorene Dateien älterer Spielversionen (tests/fixtures/altstaende) über „Spiel laden“ fortsetzen.
+func test_old_builds() -> void:
+	for c in [["vor307/gross_handel", 3, Game.Phase.MAIN], ["vor307/riesig_abwurf", 4, Game.Phase.DISCARD],
+			["vor339/standard_klau", 2, Game.Phase.STEAL]]:
+		_clear()
+		DirAccess.make_dir_recursive_absolute(DIR)
+		var f := FileAccess.open(SaveSlots.path(1), FileAccess.WRITE)
+		f.store_string(FileAccess.get_file_as_string("res://tests/fixtures/altstaende/%s.json" % c[0]))
+		f.close()
+		await _new_main()
+		var gs = await _reload()
+		if not check(gs != null, c[0] + ": geladen"):
+			continue
+		eq([gs.game.board.radius, gs.game.phase], [c[1], c[2]], c[0] + ": Brett und Phase")
+		eq(gs.game.cfg.pieces.city, gs.game.players[0].cities_left + gs.game.buildings.values().filter(
+			func(b): return int(b.player) == 0 and b.city).size(), c[0] + ": Städte nach heutiger Regel")
+		_main.queue_free()
+		await frames(2)
+	_clear()
+	var ASave = load("res://scripts/archipel/a_save.gd")
+	await _new_main()
+	DirAccess.make_dir_recursive_absolute(ASave.dir)
+	var af := FileAccess.open(ASave.path(false), FileAccess.WRITE)
+	af.store_string(FileAccess.get_file_as_string("res://tests/fixtures/altstaende/vor307/archipel.json"))
+	af.close()
+	_main._load_archipel(KB)
+	if check(await wait_screen("game"), "Archipel vor #307 geladen"):
+		eq(int(_main.get("_game").game.round_no), 4, "Archipel: Runde")
+	ASave.delete(false)
 	_main.queue_free()
 	await frames(2)
 

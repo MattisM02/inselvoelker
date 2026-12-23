@@ -93,17 +93,17 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_tempo", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
-		"test_kritik_reste",
+		"test_kritik_reste", "test_regel_grenzen",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -2781,12 +2781,37 @@ func test_hint_language() -> void:
 	KH.fill(row, "keyboard", "A: bestätigen · +: Pause")
 	var texts := func() -> Array:
 		return row.get_children().filter(func(c): return c is Label).map(func(l): return l.text)
-	eq(texts.call(), ["confirm", "Pause"], "englisch aufgebaut")
+	eq(texts.call(), ["Confirm", "Pause"], "englisch aufgebaut, Beschriftung beginnt groß")
 	I18n.apply("de")
 	KH.refresh_all(self)
-	eq(texts.call(), ["bestätigen", "Pause"], "nach dem Wechsel deutsch")
+	eq(texts.call(), ["Bestätigen", "Pause"], "nach dem Wechsel deutsch")
 	row.free()
 	TranslationServer.set_locale("de")
+
+
+## Wertzeilen (Optionen, Neues Spiel): Die Pfeile stehen in einem Feld fester Breite, egal wie lang der Wert ist;
+## unter der Pause verschwindet die Tastenzeile des Spiels.
+func test_value_cell_fixed() -> void:
+	var VC = load("res://scripts/ui/value_cell.gd")
+	var short: Control = VC.make("⯇ an ⯈", 22, UiThemeScript.PARCHMENT, false)
+	var long: Control = VC.make("⯇ nur bei Sturm ⯈", 22, UiThemeScript.PARCHMENT, true)
+	eq(short.custom_minimum_size.x, long.custom_minimum_size.x, "Feld gleich breit bei kurzem und langem Wert")
+	eq([short.get_child_count(), VC.text_of(short), VC.text_of(long)], [3, "an", "nur bei Sturm"], "Pfeil, Wert, Pfeil")
+	check(short.get_meta("value_arrows", false), "als Wert mit Pfeilen erkennbar (Maus: linke Hälfte verringert)")
+	var plain: Control = VC.make("Enter", 22, UiThemeScript.PARCHMENT, false)
+	check(plain is Label and not plain.has_meta("value_arrows"), "Text ohne Pfeile bleibt schlichter Text")
+	for c in [short, long, plain]:
+		c.free()
+	var hud = load("res://scripts/ui/hud.gd").new()
+	get_root().add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	hud.set_hint_keys("keyboard", "A: bestätigen · +: Pause")
+	hud.cover_hints(true)
+	check(not hud._hint_row.visible and hud.hint_hover(Vector2(1200, 700)) == &"", "Pause: Tastenzeile des Spiels weg, kein Klick darauf")
+	hud.cover_hints(false)
+	check(hud._hint_row.visible, "nach der Pause wieder da")
+	hud.free()
 
 
 ## Spielgeschwindigkeit: ein Faktor für alle Dauern; Texte gedeckelt, Lesezeiten nie kürzer als bei „Normal“.
@@ -4377,6 +4402,19 @@ func test_save_slots_hints() -> void:
 	v.overwrite_requested.connect(func(slot: int): ow.append(slot))
 	v.handle(&"accept")
 	eq([ow, chosen], [[2], []], "A fragt nach dem Überschreiben, nichts gewählt")
+	# Laden: Links/Rechts überspringt freie Plätze; beim Überschreiben ist jeder Platz ein Ziel.
+	v.mode = "load"
+	v.infos = [{"slot": 1, "status": "broken", "err": ""}, {"slot": 2, "status": "empty"}, {"slot": 3, "status": "empty"}, {"slot": 4, "status": "broken", "err": ""}]
+	v.index = 0
+	v.handle(&"right")
+	eq(v.index, 3, "Laden: Rechts springt über freie Plätze zum nächsten Spielstand")
+	v.handle(&"right")
+	eq(v.index, 0, "Laden: am Ende wieder vorn")
+	v.handle(&"left")
+	eq(v.index, 3, "Laden: Links ebenso")
+	v.mode = "overwrite"
+	v.handle(&"left")
+	eq(v.index, 2, "Überschreiben: jeder Platz wählbar")
 	v.free()
 
 
@@ -6100,7 +6138,7 @@ func test_hint_text() -> void:
 	eq(pairs.size(), 5, "fünf Hinweise")
 	eq(pairs[0].keys, [&"move"], "Stick/Kreuz -> Steuerkreuz-Bild")
 	eq(pairs[1].keys, [&"accept"], "A -> Bestätigen")
-	eq(pairs[1].text, "setzen", "Wort ohne Taste")
+	eq(pairs[1].text, "Setzen", "Wort ohne Taste, beginnt groß wie auf Knöpfen")
 	eq(pairs[3].keys, [&"zoom"], "LB/RB -> Zoom")
 	eq(pairs[4].keys, [&"start"], "+ -> Start")
 	eq(ControllerType.hint_pairs("+ oder B: weiter · X / F8: Testhilfen")[1].keys, [&"x", &"F8"], "mehrere Tasten")
@@ -6553,6 +6591,101 @@ func test_save_versions() -> void:
 		eq(have.board.keys(), want.board.keys(), "Brettfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+## Echte Dateien älterer Spielstände (tools/altstaende_erzeugen.gd im worktree des Commits vor #307 bzw. #339):
+## klassisch auf allen Brettern mitten im Zug, beim Abwurf, Räuber, Klau und offenen Angebot, dazu Archipel.
+## Alle laden mit Brett, Siegziel und Teilen der heutigen Regeln und lassen sich zu Ende spielen.
+func test_save_old_builds() -> void:
+	var old: String = SaveSlots.dir
+	TestSaves.isolate("test_saves_alt")
+	DirAccess.make_dir_recursive_absolute(SaveSlots.dir)
+	var radius := {"standard": 2, "gross": 3, "riesig": 4}
+	var goal := {"standard": 10, "gross": 15, "riesig": 20}
+	var phases := {"laufend": Game.Phase.MAIN, "handel": Game.Phase.TRADE_PENDING, "abwurf": Game.Phase.DISCARD,
+		"raeuber": Game.Phase.MOVE_STORM, "klau": Game.Phase.STEAL}
+	var count := 0
+	for build in ["vor307", "vor339"]:
+		var base: String = "res://tests/fixtures/altstaende/" + build
+		for f in DirAccess.get_files_at(base):
+			if not f.ends_with(".json"):
+				continue
+			var name: String = "%s/%s" % [build, f.get_basename()]
+			if f == "archipel.json":
+				var doc = JSON.parse_string(FileAccess.get_file_as_string(base.path_join(f)))
+				var ag = AGame.new()
+				if not eq(ag.from_dict(AGame.load_config(), doc.state), "", name + ": Archipel ladbar"):
+					continue
+				var abot = ABot.new(3)
+				for i in 20000:
+					if ag.phase == AGame.Phase.GAME_OVER:
+						break
+					abot.step(ag)
+				eq(ag.phase, AGame.Phase.GAME_OVER, name + ": Archipel bis zum Sieg spielbar")
+				count += 1
+				continue
+			var board := f.get_basename().get_slice("_", 0)
+			_write_text(SaveSlots.path(1), FileAccess.get_file_as_string(base.path_join(f)))
+			var info: Dictionary = SaveSlots.read(1)
+			if not check(info.status == "ok", "%s: lesbar (%s)" % [name, info.err]):
+				continue
+			eq(str(info.data.options.get("board", "")), board, name + ": Brettgröße in den Optionen")
+			var bcfg: Dictionary = Game.load_config("res://data/balance.json", board)
+			var r: Dictionary = SaveGame.from_dict(info.data.state, bcfg)
+			if not check(r.game != null, "%s: ladbar (%s)" % [name, r.err]):
+				continue
+			var g = r.game
+			count += 1
+			eq(g.board.radius, radius[board], name + ": Brett")
+			eq(int(g.cfg.win_points), goal[board], name + ": Siegziel")
+			eq(g.phase, phases[f.get_basename().get_slice("_", 1)], name + ": Phase")
+			# Teile: übrig + gebaut = Regel von heute (alte „Groß“-Stände hatten 15/5/4).
+			var pieces: Dictionary = g.cfg.pieces
+			for p in g.players:
+				var built := [0, 0, 0]
+				for v in g.buildings:
+					if int(g.buildings[v].player) == p.index:
+						built[1 if g.buildings[v].city else 0] += 1
+				for e in g.roads:
+					if int(g.roads[e]) == p.index:
+						built[2] += 1
+				eq([p.settlements_left + built[0], p.cities_left + built[1], p.roads_left + built[2]],
+					[int(pieces.settlement), int(pieces.city), int(pieces.road)], "%s: Teile Spieler %d" % [name, p.index + 1])
+			var b = Bot.new(3)
+			for i in 30000:
+				if g.phase == Game.Phase.GAME_OVER:
+					break
+				b.step(g)
+			eq(g.phase, Game.Phase.GAME_OVER, name + ": bis zum Sieg spielbar")
+	eq(count, 30, "alle Alt-Dateien geprüft")
+	TestSaves.clear(SaveSlots.dir)
+	SaveSlots.dir = old
+	# Optionsdateien: vor #337 (Lautstärke linear) klingen die Regler nach dem Umrechnen gleich laut,
+	# danach geschriebene (noch ohne Versionseintrag) bleiben, wie sie sind.
+	eq(range(11).map(func(lv): return Settings.level_from_linear(lv)), [0, 3, 5, 7, 7, 8, 9, 9, 9, 10, 10], "alte Stufe -> gleich laut")
+	for lv in range(1, 11):
+		check(absf(Settings.volume_db(Settings.level_from_linear(lv)) - linear_to_db(lv / 10.0)) <= 1.6,
+			"alte Stufe %d höchstens 1,6 dB anders" % lv)
+	for c in [["vor337/settings", Settings.LINEAR_UNTIL - 60, [9, 7, 10]], ["vor337/settings_leise", Settings.LINEAR_UNTIL - 60, [3, 8, 0]],
+			["vor339/settings", Settings.LINEAR_UNTIL + 60, [7, 3, 10]], ["vor339/settings_leise", Settings.LINEAR_UNTIL + 60, [1, 5, 0]]]:
+		var cf := ConfigFile.new()
+		eq(cf.load("res://tests/fixtures/altstaende/%s.cfg" % c[0]), OK, c[0] + ": lesbar")
+		var raw := {}
+		for key in Settings.DEFAULTS:
+			if cf.has_section_key(Settings.SECTION, key):
+				raw[key] = cf.get_value(Settings.SECTION, key)
+		check(not raw.has("version"), c[0] + ": alte Datei ohne Versionseintrag")
+		var s: Dictionary = Settings.sanitize(Settings.upgrade(raw, c[1]))
+		eq([s.music, s.sfx, s.ambient], c[2], c[0] + ": Lautstärken")
+		eq([s.board, s.ui_scale, s.bot_speed, s.welcomed], ["gross", 110, "fast", true] if not c[0].ends_with("leise") else ["standard", 100, "normal", false],
+			c[0] + ": übrige Werte")
+		eq(int(s.version), Settings.FILE_VERSION, c[0] + ": jetzt mit Versionseintrag")
+	# Ganz über die Datei: einmal umgerechnet, gespeichert und wieder geladen bleibt es dabei.
+	var tmp := "user://test_settings_alt_%d.cfg" % OS.get_process_id()
+	var up: Dictionary = Settings.sanitize(Settings.upgrade({"music": 7, "sfx": 3, "ambient": 10}, Settings.LINEAR_UNTIL - 1))
+	Settings.save_settings(up, tmp)
+	eq([Settings.load_settings(tmp).music, Settings.load_settings(tmp).sfx], [9, 7], "umgerechnete Datei bleibt beim Laden gleich")
+	DirAccess.remove_absolute(tmp)
 
 
 ## Umzug aus dem alten Speicherort: kopiert einmal, überschreibt und belebt hier nichts wieder.
@@ -7228,6 +7361,212 @@ const YieldFxScript = preload("res://scripts/view/yield_fx.gd")
 const TurnActionsScript = preload("res://scripts/game/turn_actions.gd")
 
 
+## Jeder Erfolg über echte Spielzüge (gesteuerter Spielstand): löst genau einmal aus, zum richtigen Zeitpunkt,
+## nicht für Computer, nicht nach Testhilfen, nicht durch Rückgängig, auch nach dem Laden nicht doppelt.
+func test_achievements_play() -> void:
+	SteamLayer.path = ""
+	SteamLayer.reset()
+	var old_hook: Callable = SteamLayer.on_unlock
+	var toasts := {}
+	SteamLayer.on_unlock = func(id: String): toasts[id] = int(toasts.get(id, 0)) + 1
+	var me := func(i): return i == 0
+	# Erste Stadt und alle Städte: rücknehmbar, also erst endgültig, wenn der Bau bleibt.
+	var g = fresh(41)
+	g.undo_enabled = true
+	var tr = Achievements.Tracker.new(g, me)
+	var v: int = vertex_where(g, func(x): return true)
+	g.buildings[v] = {"player": 0, "city": false}
+	g.players[0].cities_left = 1
+	give(g, 0, arr(0, 0, 0, 2, 3))
+	ok(g.build_city(v), "Stadt bauen")
+	check(not SteamLayer.is_unlocked("FIRST_CITY"), "Stadtrecht wartet, solange der Bau rücknehmbar ist")
+	ok(g.undo(), "Stadt zurücknehmen")
+	ok(g.end_turn(), "Zug beenden")
+	check(not SteamLayer.is_unlocked("FIRST_CITY") and not SteamLayer.is_unlocked("ALL_CITIES"), "zurückgenommene Stadt zählt nicht")
+	g = fresh(41)
+	g.undo_enabled = true
+	tr = Achievements.Tracker.new(g, me)
+	g.buildings[v] = {"player": 0, "city": false}
+	g.players[0].cities_left = 1
+	give(g, 0, arr(0, 0, 0, 2, 3))
+	ok(g.build_city(v), "Stadt bauen")
+	ok(g.end_turn(), "Zug beenden")
+	check(SteamLayer.is_unlocked("FIRST_CITY") and SteamLayer.is_unlocked("ALL_CITIES"), "Stadtrecht und Städtebund nach dem Zug")
+	eq([toasts.get("FIRST_CITY"), toasts.get("ALL_CITIES")], [1, 1], "je genau eine Meldung")
+	# Gespeichert und geladen: eine weitere Stadt meldet nichts mehr.
+	var loaded: Dictionary = SaveGame.from_dict(SaveGame.to_dict(g), cfg)
+	if check(loaded.game != null, "Spielstand lädt"):
+		var gl = loaded.game
+		var tl = Achievements.Tracker.new(gl, me)
+		gl.active = 0
+		gl.phase = Game.Phase.MAIN
+		var v2: int = vertex_where(gl, func(x): return not gl.buildings.has(x) and gl.board.vertices[x].neighbors.all(func(n): return not gl.buildings.has(n)))
+		gl.buildings[v2] = {"player": 0, "city": false}
+		gl.players[0].cities_left = 2
+		give(gl, 0, arr(0, 0, 0, 2, 3))
+		ok(gl.build_city(v2), "Stadt nach dem Laden")
+		gl._emit("turn", {})
+		eq(toasts.get("FIRST_CITY"), 1, "nach dem Laden keine zweite Meldung")
+		eq(tl.unlocked_now, [], "nach dem Laden nichts neu")
+	# Rohstoffhafen 2:1 (rücknehmbar wie das Bauen).
+	g = fresh(42)
+	g.undo_enabled = true
+	tr = Achievements.Tracker.new(g, me)
+	var h := -1
+	for i in g.board.harbors.size():
+		if int(g.board.harbors[i].rate) == 2:
+			h = i
+			break
+	if check(h >= 0, "Brett hat einen 2:1-Hafen"):
+		var r: int = int(g.board.harbors[h].resource)
+		g.buildings[g.board.harbors[h].vertices[0]] = {"player": 0, "city": false}
+		var two := Res.empty()
+		two[r] = 4
+		give(g, 0, two)
+		ok(g.bank_trade(r, (r + 1) % Res.COUNT), "2:1 tauschen")
+		ok(g.undo(), "Tausch zurücknehmen")
+		g._emit("turn", {})
+		check(not SteamLayer.is_unlocked("HARBOR_2"), "zurückgenommener Tausch zählt nicht")
+		ok(g.bank_trade(r, (r + 1) % Res.COUNT), "2:1 tauschen")
+		ok(g.end_turn(), "Zug beenden")
+		check(SteamLayer.is_unlocked("HARBOR_2"), "Hafenmeister")
+	# Handelsweg: Titel mit 9 Straßen, dann die 10. Straße ohne Titelwechsel.
+	g = fresh(43)
+	g.undo_enabled = true
+	tr = Achievements.Tracker.new(g, me)
+	var path := find_path(g, 10)
+	if check(not path.is_empty(), "Pfad aus 10 Kanten"):
+		g.buildings[path.vertices[0]] = {"player": 0, "city": false}
+		for i in 9:
+			g.roads[path.edges[i]] = 0
+		g._update_longest_road()
+		check(SteamLayer.is_unlocked("LONGEST_ROAD") and not SteamLayer.is_unlocked("ROAD_10"), "Längster Handelsweg mit 9 Straßen")
+		give(g, 0, arr(1, 1))
+		ok(g.build_road(path.edges[9]), "10. Straße")
+		ok(g.end_turn(), "Zug beenden")
+		check(SteamLayer.is_unlocked("ROAD_10"), "Endlose Wege auch ohne Titelwechsel")
+	# Würfeln: Reiche Ernte (3 Städte an einem Feld) und Sturm (7), Computer zählt nicht.
+	g = fresh(44)
+	tr = Achievements.Tracker.new(g, me)
+	var hi: int = producing_hex(g)
+	var hv: Array = g.board.hexes[hi].vertices
+	for k in [0, 2, 4]:
+		g.buildings[hv[k]] = {"player": 0, "city": true}
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(int(g.board.hexes[hi].number)), "Zahl würfeln")
+	check(SteamLayer.is_unlocked("BIG_HARVEST"), "Reiche Ernte")
+	g = fresh(45)
+	tr = Achievements.Tracker.new(g, me)
+	g.active = 1
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "Computer würfelt 7")
+	ok(g.move_storm(g.valid_storm_hexes()[0]), "Computer versetzt den Sturm")
+	check(not SteamLayer.is_unlocked("STORM"), "Sturm des Computers zählt nicht")
+	g = fresh(45)
+	tr = Achievements.Tracker.new(g, me)
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "7 würfeln")
+	ok(g.move_storm(g.valid_storm_hexes()[0]), "Sturm versetzen")
+	check(SteamLayer.is_unlocked("STORM"), "Sturmrufer")
+	# Wächter, Monopol, Fähigkeit, Handel mit Mitspielern.
+	g = fresh(46)
+	tr = Achievements.Tracker.new(g, me)
+	g.players[0].played_guards = 2
+	g.players[0].dev_cards.append({"type": "guard", "turn": -1})
+	ok(g.play_dev("guard"), "dritter Wächter")
+	check(SteamLayer.is_unlocked("LARGEST_ARMY"), "Starke Wache")
+	g = fresh(47)
+	tr = Achievements.Tracker.new(g, me)
+	give(g, 1, arr(3))
+	give(g, 2, arr(1))
+	g.players[0].dev_cards.append({"type": "monopoly", "turn": -1})
+	ok(g.play_dev("monopoly", {"res": 0}), "Monopol auf 4 Holz")
+	check(not SteamLayer.is_unlocked("MONOPOLY_BIG"), "4 Rohstoffe reichen nicht")
+	g = fresh(47)
+	tr = Achievements.Tracker.new(g, me)
+	give(g, 1, arr(3))
+	give(g, 3, arr(2))
+	g.players[0].dev_cards.append({"type": "monopoly", "turn": -1})
+	ok(g.play_dev("monopoly", {"res": 0}), "Monopol auf 5 Holz")
+	check(SteamLayer.is_unlocked("MONOPOLY_BIG"), "Marktschreier")
+	g = fresh(48)
+	tr = Achievements.Tracker.new(g, me)
+	g.players[HL].ability_charge = 5
+	give(g, 0, arr(0, 1))
+	ok(g.use_ability({"give": 1, "get": 3}), "Markttag")
+	check(SteamLayer.is_unlocked("ABILITY"), "Volksgeist")
+	g = fresh(49)
+	tr = Achievements.Tracker.new(g, me)
+	g.active = 1
+	give(g, 1, arr(1))
+	give(g, 0, arr(0, 1))
+	ok(g.propose_trade(0, arr(1), arr(0, 1)), "Computer bietet an")
+	ok(g.respond_trade(true), "Mensch nimmt an")
+	check(SteamLayer.is_unlocked("TRADE_PLAYERS"), "Handschlag auch als Empfänger")
+	# Sieg: genau einmal, mit Volk, sehr großem Brett und Blitzsieg; Online-Gast zählt nur den eigenen Platz.
+	var win_game := func(peoples: Array, human: Callable, opts: Dictionary, turn: int) -> Array:
+		var gw = fresh(50, peoples)
+		gw.cfg = gw.cfg.duplicate(true)
+		gw.cfg["win_points"] = 2
+		gw.turn_number = turn
+		var tw = Achievements.Tracker.new(gw, human, opts)
+		var vw: int = vertex_where(gw, func(x): return true)
+		gw.buildings[vw] = {"player": 0, "city": false}
+		give(gw, 0, arr(0, 0, 0, 2, 5))
+		ok(gw.build_city(vw), "Stadt zum Sieg")
+		return [gw, tw]
+	SteamLayer.reset()
+	toasts.clear()
+	var bot_only: Array = win_game.call(P4, func(_i): return false, {}, 1)
+	eq(bot_only[0].winner, 0, "Partie entschieden")
+	eq(SteamLayer.unlocked(), [], "nur Computer: keine Erfolge")
+	var guest: Array = win_game.call(P4, func(i): return i == 1, {}, 1)
+	eq(SteamLayer.unlocked(), ["FINISH_GAME"], "Gast auf Platz 2: nur die beendete Partie, nicht der Sieg des Hosts")
+	SteamLayer.reset()
+	toasts.clear()
+	var test_game: Array = win_game.call(P4, me, {"test": true}, 1)
+	eq(SteamLayer.unlocked(), [], "Testpartie zählt nicht")
+	check(test_game[1].tainted, "Testpartie gilt als Testhilfe")
+	var dg = fresh(51)
+	Achievements.Tracker.new(dg, me)
+	ok(dg.debug_win(0), "Sofortsieg (Testhilfe)")
+	eq(SteamLayer.unlocked(), [], "Sofortsieg zählt nicht")
+	var slow: Array = win_game.call(["waldlaeufer", "handelsliga", "bergvolk"], me, {}, 3 * 16 + 1)
+	for id in ["FINISH_GAME", "FIRST_WIN", "WIN_WALDLAEUFER", "FIRST_CITY"]:
+		check(SteamLayer.is_unlocked(id), "Sieg: %s" % id)
+	for id in ["FAST_WIN", "BIG_BOARD", "ALL_PEOPLES"]:
+		check(not SteamLayer.is_unlocked(id), "langsamer Sieg ohne %s" % id)
+	SteamLayer.unlock("WIN_HANDELSLIGA")
+	SteamLayer.unlock("WIN_SEEFAHRERBUND")
+	toasts.clear()
+	var fast: Array = win_game.call(["bergvolk", "handelsliga", "waldlaeufer"], me, {"board": "riesig"}, 3 * 15)
+	for id in ["WIN_BERGVOLK", "ALL_PEOPLES", "BIG_BOARD", "FAST_WIN"]:
+		check(SteamLayer.is_unlocked(id), "Sieg: %s" % id)
+	eq(toasts.get("FIRST_WIN"), null, "zweiter Sieg: keine zweite Meldung")
+	eq(fast[1].unlocked_now, ["WIN_BERGVOLK", "ALL_PEOPLES", "FAST_WIN", "BIG_BOARD"], "Siegtafel nennt nur die neuen")
+	# Archipel: allgemeine Erfolge beim Spielende.
+	SteamLayer.reset()
+	var ag := AGame.new()
+	eq(ag.setup(AGame.load_config(), ["seefahrerbund", "bergvolk", "waldlaeufer"], 5), "", "Archipel aufgebaut")
+	var at = Achievements.ArchipelTracker.new(ag, me)
+	ag.round_no = 14
+	ag.event.emit("game_over", {"winner": 0})
+	for id in ["FINISH_GAME", "FIRST_WIN", "WIN_SEEFAHRERBUND", "FAST_WIN"]:
+		check(SteamLayer.is_unlocked(id), "Archipel: %s" % id)
+	for c in [[me, false, 1, ["FINISH_GAME"], "Archipel verloren: nur die beendete Partie"],
+			[func(_i): return false, false, 0, [], "Archipel nur Computer: nichts"],
+			[me, true, 0, [], "Archipel-Testpartie: nichts"]]:
+		SteamLayer.reset()
+		var ac := AGame.new()
+		ac.setup(AGame.load_config(), ["seefahrerbund", "bergvolk", "waldlaeufer"], 5)
+		var _keep = Achievements.ArchipelTracker.new(ac, c[0], c[1])
+		ac.round_no = 30
+		ac.event.emit("game_over", {"winner": c[2]})
+		eq(SteamLayer.unlocked(), c[3], c[4])
+	SteamLayer.on_unlock = old_hook
+	SteamLayer.reset()
+
+
 func _item(g, p: int, id: String) -> Dictionary:
 	for it in TurnActionsScript.items(g, p):
 		if it.id == id:
@@ -7638,3 +7977,60 @@ func test_kritik_reste() -> void:
 	eq(rows, 2, "Ertragszeile: zwei Zeilen")
 	check(last >= 2, "Ertragszeile: kein Wappen allein in der letzten Zeile (%d)" % last)
 	tally.free()
+
+
+## Regelprüfung gegen SPEC.md / docs/reihenfolge.md: Grenzfälle, die die anderen Tests nicht genau treffen.
+func test_regel_grenzen() -> void:
+	# Abwurf bei einer 7: „mehr als“ die Grenze. Normal ab 8, Handelsliga ab 7, Seefahrerbund ab 11.
+	for c in [[BV, 7, 0], [BV, 8, 4], [HL, 6, 0], [HL, 7, 3], [SF, 10, 0], [SF, 11, 5]]:
+		var g = fresh(7)
+		g.active = WL
+		give(g, c[0], arr(c[1], 0, 0, 0, 0))
+		g.phase = Game.Phase.ROLL
+		ok(g.roll(7), "7 würfeln")
+		eq(int(g.discard_needed.get(c[0], 0)), c[2], "Volk %d mit %d Karten wirft %d ab" % [c[0], c[1], c[2]])
+	# Bester Kurs: Hafen 2:1 schlägt den 3:1 der Handelsliga.
+	var gh = fresh(14)
+	var specific := -1
+	for h in gh.board.harbors.size():
+		if gh.board.harbors[h].resource >= 0:
+			specific = h
+			break
+	var sh = gh.board.harbors[specific]
+	gh.buildings[sh.vertices[0]] = {"player": HL, "city": false}
+	eq(gh.trade_rate(HL, sh.resource), 2, "Handelsliga am 2:1-Hafen: 2:1")
+	eq(gh.trade_rate(HL, (sh.resource + 1) % Res.COUNT), 3, "Handelsliga sonst 3:1")
+	# Sturmfeld bei knapper Bank: Nur der Waldläufer hat dort einen Anspruch (1 je Gebäude, auch Stadt);
+	# der blockierte Nachbar zählt nicht mit, also bekommt der Waldläufer den Rest der Bank.
+	var g = fresh(6)
+	var hi := producing_hex(g)
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var vs := clean_vertices(g, hi)
+	var a: int = vs[0]
+	var b := -1
+	for y in vs:
+		if y != a and not g.board.vertices[a].neighbors.has(y):
+			b = y
+	g.buildings[a] = {"player": WL, "city": true}
+	g.buildings[b] = {"player": HL, "city": true}
+	g.storm_hex = hi
+	var take := Res.empty()
+	take[r] = g.bank[r] - 1
+	give(g, BV, take)
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[WL].res[r], 1, "Waldläufer im Sturm: 1 Karte für die Stadt aus der knappen Bank")
+	eq(g.players[HL].res[r], 0, "Nachbar im Sturm bekommt nichts")
+	check(conserved(g), "Erhaltung")
+	# Stärkste Wache: Gleichstand behält der Halter, erst mehr übernimmt.
+	var ga = fresh(8)
+	ga.players[HL].played_guards = 3
+	ga.largest_army_holder = HL
+	ga.active = BV
+	ga.players[BV].played_guards = 3
+	ga._update_largest_army()
+	eq(ga.largest_army_holder, HL, "Wache gleichauf: Halter behält")
+	ga.players[BV].played_guards = 4
+	ga._update_largest_army()
+	eq(ga.largest_army_holder, BV, "mehr Wächter: Wechsel")

@@ -390,7 +390,7 @@ Die Fähigkeit des eigenen Volks einsetzen.,Use your people's ability.
 Sturmrufer,Storm Caller
 Den Sturm auf ein anderes Feld versetzen.,Move the storm to another tile.
 Marktschreier,Market Crier
-Mit einer Monopolkarte mindestens 5 Rohstoffe einsammeln.,Collect at least 5 resources with a Monopoly card.
+Mit einem Handelsmonopol mindestens 5 Rohstoffe einsammeln.,Collect at least 5 resources with a Trade Monopoly.
 Reiche Ernte,Rich Harvest
 Bei einem Wurf mindestens 5 Rohstoffe erhalten.,Receive at least 5 resources from one roll.
 Weite See,Open Sea
@@ -1288,7 +1288,8 @@ Strg+V,Ctrl+V
 Spieler 1: %s Tempo,Player 1: %s speed
 Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
-%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d tiles · %d harbors · goal %d points (adjustable in the lobby).
+%d Felder · %d Häfen · Ziel %d Punkte.,%d tiles · %d harbors · goal %d points.
+Siegpunkte,Victory points
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
 Controller von %s getrennt,%s's controller disconnected
 Controller wieder verbinden oder mit einem anderen Gerät den Platz übernehmen. Bis dahin ruht die Partie.,Reconnect the controller or take over the seat with another device. The game waits until then.
@@ -1331,3 +1332,4 @@ Alle Tasten auf die Grundbelegung zurücksetzen?,Reset all keys to the defaults?
 "Ja, zurücksetzen","Yes, reset"
 Zoom weg (halten: Gesamtansicht),Zoom out (hold: whole board)
 Zoom heran,Zoom in
+Beenden,Quit

@@ -108,7 +108,8 @@ func _ribbon(col: Color, title: String, text: String) -> Control:
 ## weicher brauner Schatten, weil sie frei über dem Brett liegt.
 static func _soft_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(UiTheme.WOOD_DARK, 0.9)
+	# Deckend wie jede Tafel (wood_panel): Bei 0,9 schienen Hafenschilder und Zahlenchips durch den Text.
+	sb.bg_color = Color(UiTheme.WOOD_DARK, 0.96)
 	sb.border_color = UiTheme.BRASS_DARK
 	sb.set_border_width_all(UiTheme.BORDER)
 	sb.set_corner_radius_all(UiTheme.R_L)

@@ -109,6 +109,7 @@ const HINTS := {
 	"credits": ["Wer an Inselvölker mitgewirkt hat.", "A: öffnen"],
 }
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const ValueCell = preload("res://scripts/ui/value_cell.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 
@@ -513,17 +514,14 @@ func _render() -> void:
 		name_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val_l := Label.new()
-		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
-		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
-		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
+		var val_l := ValueCell.make(value_text(key), UITheme.fs(UITheme.FS_SUBHEAD), UITheme.row_text_color(i == _index), i == _index,
+			ValueCell.WIDTH_WIDE if page == "graphics" else ValueCell.WIDTH)
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
 		# Lange Namen (Englisch, große Schrift) werden kleiner statt über den Rahmen zu ragen.
-		UITheme.fit_text(name_l, UITheme.fs(UITheme.FS_SUBHEAD))
+		UITheme.fit_text(name_l, UITheme.fs(UITheme.FS_SUBHEAD), UITheme.MIN_FONT)
 	var hk := current_row()
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"

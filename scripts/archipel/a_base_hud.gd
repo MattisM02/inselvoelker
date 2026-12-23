@@ -298,8 +298,8 @@ func _step_turn(delta: float) -> void:
 
 ## Siegtafel des klassischen Spiels (victory_board.gd) im Abdeckbild: Porträt, Überschrift, Tabelle, Würfel-Statistik
 ## und die Knöpfe nebeneinander. Spalten: Dörfer, Schiffe, Seewege, Monument-Stufen. winner < 0: Unentschieden.
-## stats = {rolls, gained}; choices = Knopf-Kennungen. Liefert die Tafel (handle/hover/chosen).
-func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choices: Array) -> Control:
+## stats = {rolls, gained}; choices = Knopf-Kennungen; unlocked = neue Erfolge. Liefert die Tafel (handle/hover/chosen).
+func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choices: Array, unlocked: Array = []) -> Control:
 	var lost := winner >= 0 and not humans.is_empty() and not winner in humans
 	var sub := ""
 	if winner < 0:
@@ -317,7 +317,7 @@ func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choice
 	board.keys = ["villages", "routes", "total"]
 	board.setup(_game, winner, func(p: int) -> Dictionary:
 		return {"villages": a.village.count(p), "routes": a.players[p].routes.size(), "total": int(a.players[p].monument)},
-		stats, {"humans": humans, "choices": choices, "subtitle": sub})
+		stats, {"humans": humans, "choices": choices, "subtitle": sub, "unlocked": unlocked})
 	_overlay_extra.add_child(board)
 	return board
 

@@ -21,6 +21,9 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const HexBoard = preload("res://scripts/core/hex_board.gd")
 
+## Deckkraft eines freien Platzes beim Laden (nicht wählbar).
+const FREE_ALPHA := 0.55
+
 ## "load" oder "overwrite"
 var mode := "load"
 var infos: Array = []
@@ -54,6 +57,9 @@ func setup(view_mode := "load", select := 0) -> void:
 			if infos[i].status == "ok":
 				index = i
 				break
+	# Laden: nie auf einem freien Platz stehen (z. B. nach dem Löschen), solange es einen belegten gibt.
+	if mode == "load" and not infos.is_empty() and infos[index].status == "empty":
+		_step(1)
 	_title.text = "Spiel laden" if mode == "load" else "Alle Plätze belegt – welcher wird überschrieben?"
 	_render()
 
@@ -68,10 +74,10 @@ func handle(cmd: StringName) -> void:
 	var info: Dictionary = infos[index]
 	match cmd:
 		&"left", &"up":
-			index = wrapi(index - 1, 0, infos.size())
+			_step(-1)
 			Audio.play("ui_move", -6.0)
 		&"right", &"down":
-			index = wrapi(index + 1, 0, infos.size())
+			_step(1)
 			Audio.play("ui_move", -6.0)
 		&"accept", &"start":
 			if mode == "load":
@@ -94,9 +100,21 @@ func handle(cmd: StringName) -> void:
 	_render()
 
 
-## Maus: Karte unter dem Zeiger markieren; ein Klick wirkt wie A.
+## Nächste Karte in Richtung dir. Beim Laden werden freie Plätze übersprungen (dort gibt es nichts zu tun);
+## beim Überschreiben ist jeder Platz ein Ziel.
+func _step(dir: int) -> void:
+	for n in range(1, infos.size() + 1):
+		var i := wrapi(index + dir * n, 0, infos.size())
+		if mode != "load" or infos[i].status != "empty":
+			index = i
+			return
+
+
+## Maus: Karte unter dem Zeiger markieren; ein Klick wirkt wie A. Freie Plätze beim Laden reagieren nicht.
 func hover(pos: Vector2) -> StringName:
 	for i in _cards.size():
+		if mode == "load" and infos[i].status == "empty":
+			continue
 		if Pointer.over(_cards[i], pos):
 			if i != index:
 				index = i
@@ -147,6 +165,9 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	match str(info.status):
 		"empty":
 			box.add_child(_center_label("Frei", UITheme.PARCHMENT_DIM))
+			# Beim Laden treten freie Plätze zurück: Die Spielstände sind das Hellste auf der Tafel.
+			if mode == "load" and not selected:
+				card.modulate.a = FREE_ALPHA
 			return card
 		"broken", "newer":
 			box.add_child(_center_label("⚠ Beschädigt" if info.status == "broken" else "Neuere Version", UITheme.WARN))
@@ -180,6 +201,8 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		who.custom_minimum_size.x = 57
 		who.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+		# Große Schrift (130 %): Der Name wird kleiner statt abgeschnitten („Spieler 1“ in 57 Pixel).
+		UITheme.fit_text(who, UITheme.fs(UITheme.FS_SMALL), UITheme.MIN_FONT)
 		who.add_theme_color_override("font_color", UITheme.GOLD if not bot else UITheme.PARCHMENT_DIM)
 		cell.add_child(who)
 		var vp := Label.new()

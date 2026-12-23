@@ -41,7 +41,9 @@ static func value_row_cmd(row: Control, pos: Vector2) -> StringName:
 	if line.get_child_count() < 2:
 		return &"accept"
 	var val: Control = line.get_child(1)
-	if not (val is Label) or val.text == "" or not over(val, pos):
+	# Wert mit Pfeilen in festem Feld (ValueCell) oder schlichter Text.
+	var has_value: bool = val.get_meta("value_arrows", false) or (val is Label and val.text != "")
+	if not has_value or not over(val, pos):
 		return &"accept"
 	var mid := val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.5, 0)
 	return &"left" if pos.x < mid.x else &"accept"

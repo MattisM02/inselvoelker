@@ -444,7 +444,7 @@ func _k() -> float:
 
 
 func _text_h() -> float:
-	return UITheme.font_body().get_multiline_string_size(content.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).y
+	return UITheme.para(content.text, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).get_size().y
 
 
 ## Höhe je Zeile und der ganzen Karte.
@@ -479,9 +479,9 @@ func _row_h(r: Dictionary) -> float:
 		"gains":
 			return 26.0 * _k() * r.list.size()
 		"use":
-			return maxf(24.0, UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD - 32.0, UITheme.fs(UITheme.FS_SMALL)).y)
+			return maxf(24.0, UITheme.para(r.text, size.x - 2 * PAD - 32.0, UITheme.fs(UITheme.FS_SMALL)).get_size().y)
 		"note":
-			return UITheme.font_body().get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).y
+			return UITheme.para(r.text, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).get_size().y
 	return 28.0 * _k()
 
 
@@ -508,8 +508,7 @@ func _draw() -> void:
 		draw_string(bold, Vector2(PAD + 2 * r + 8.0, y + 15.0 * k), who, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, who, UITheme.FS_SMALL, room), UITheme.PARCHMENT)
 		draw_string(bold, Vector2(size.x - PAD - sw, y + 15.0 * k), stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL), UITheme.GOLD)
 		y += 24.0 * k
-	var body := UITheme.font_body()
-	draw_multiline_string(body, Vector2(PAD, y + body.get_ascent(UITheme.fs(UITheme.FS_SMALL))), content.text, HORIZONTAL_ALIGNMENT_LEFT, w, UITheme.fs(UITheme.FS_SMALL), -1, UITheme.PARCHMENT)
+	UITheme.para(content.text, w, UITheme.fs(UITheme.FS_SMALL)).draw(get_canvas_item(), Vector2(PAD, y), UITheme.PARCHMENT)
 	y += _text_h() + 6.0
 	for i in _rows.size():
 		_draw_row(content.rows[i], Rect2(PAD, y, w, _rows[i]))
@@ -586,11 +585,9 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 				x += step
 		"use":
 			var nfs := UITheme.fs(UITheme.FS_SMALL)
-			var font := UITheme.font_body()
-			var h := font.get_multiline_string_size(r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs).y
+			var tp := UITheme.para(r.text, area.size.x - 32.0, nfs)
 			AHud.draw_good(self, Rect2(area.position.x, mid - 12.0, 24, 24), int(r.good))
-			draw_multiline_string(font, Vector2(area.position.x + 32.0, mid - h * 0.5 + font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 32.0, nfs, -1, UITheme.PARCHMENT_DIM)
+			tp.draw(get_canvas_item(), Vector2(area.position.x + 32.0, mid - tp.get_size().y * 0.5), UITheme.PARCHMENT_DIM)
 		"note":
 			var nfs := UITheme.fs(UITheme.FS_SMALL)
-			var font := UITheme.font_body()
-			draw_multiline_string(font, area.position + Vector2(0, font.get_ascent(nfs)), r.text, HORIZONTAL_ALIGNMENT_LEFT, area.size.x, nfs, -1, UITheme.PARCHMENT_DIM)
+			UITheme.para(r.text, area.size.x, nfs).draw(get_canvas_item(), area.position, UITheme.PARCHMENT_DIM)

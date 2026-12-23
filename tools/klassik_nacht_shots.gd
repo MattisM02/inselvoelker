@@ -112,6 +112,9 @@ func _run() -> void:
 	await _until(func(): return _gs.game.phase == Game.Phase.GAME_OVER, 60000)
 	await _frames(90)
 	await _shot("06_sieg")
+	# Echtzeit abwarten: Bilder laufen schneller als 60 fps, die Standarte rollt erst nach 0,9 s aus.
+	await get_tree().create_timer(2.5).timeout
+	await _shot("06b_sieg_standarte")
 	for i in 400:
 		if _gs.hud._overlay.visible:
 			break
@@ -119,6 +122,8 @@ func _run() -> void:
 		await _frames(4)
 	await _frames(60)
 	await _shot("07_siegtafel")
+	await get_tree().create_timer(4.0).timeout
+	await _shot("07b_siegtafel_fertig")
 	_dump_log()
 	print("Fertig: ", _out)
 	get_tree().quit()

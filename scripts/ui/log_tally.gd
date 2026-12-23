@@ -5,7 +5,8 @@ extends Control
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-const ICON := 17.0
+## So groß wie das Wappen: Die Bilder haben Rand, bei 17 blieb vom Rohstoff nur etwa 10 Pixel (Lehm kaum erkennbar).
+const ICON := 20.0
 const ROW_H := 21.0
 ## Wappen vor den Gütern eines Spielers: etwas größer als die Symbole, damit man den Spieler vom Sofa aus erkennt.
 const CREST := 20.0
@@ -99,4 +100,4 @@ func _draw() -> void:
 		else:
 			draw_string(UITheme.font_bold(), Vector2(c.x, y + 16.0), c.num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.PARCHMENT)
 			if c.icon != null:
-				draw_texture_rect(c.icon, Rect2(c.x + float(c.nw) + 2.0, y + 2.0, ICON, ICON), false)
+				draw_texture_rect(c.icon, Rect2(c.x + float(c.nw) + 2.0, y + 0.5, ICON, ICON), false)

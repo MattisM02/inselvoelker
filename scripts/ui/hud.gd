@@ -979,6 +979,13 @@ func set_hint_keys(kind: String, base: String) -> void:
 	_fill_hint_row(kind + "|" + base + "|" + str(_hint_owner.get("people", "")), base, kind)
 
 
+## Pause offen: Die Tastenzeile des Spiels verschwindet, sonst stünden zwei Zeilen mit widersprüchlichen Tasten
+## untereinander („Esc Weiter“ über „Esc Pause“). Nur ausgeblendet; Inhalt und Lage bleiben.
+func cover_hints(on: bool) -> void:
+	_hint_row.visible = not on
+	_hint.modulate.a = 0.0 if on else 1.0
+
+
 ## Wem die nächste Tastenzeile gilt (Sofa): people = Volk des Menschen, leer = niemand Bestimmtes.
 ## Steht vor set_hint_keys; die Tasten selbst bleiben, wo sie sind (die Zeile wächst nach links).
 func set_hint_owner(people: String, col := Color.WHITE) -> void:
@@ -1366,7 +1373,34 @@ func toast(text: String, seconds := 2.5, quiet := false) -> void:
 
 func _place_toast() -> void:
 	var vp := _vp_size()
-	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP - 34.0), vp)
+	var at := Vector2(vp.x * 0.5, vp.y + BAR_TOP - TOAST_LIFT)
+	# Offenes Fenster unten rechts (Handel, Karten, Auswahl), das bis unter das Band reicht: Das Band steht dann
+	# über dem Fenster statt auf seinem Text.
+	var top := _action_window_top(vp.x * 0.5 + TOAST_HALF_W)
+	if top >= 0.0:
+		at.y = minf(at.y, maxf(top - TOAST_LIFT, TOAST_MIN_Y))
+	_toast.place_center(at, vp)
+
+
+## Abstand der Bandmitte zur Kante darunter (Leiste oder Fenster), halbe Breite des kleinen Bands und die
+## höchste Lage (darüber steht das Hinweis-Band).
+const TOAST_LIFT := 34.0
+const TOAST_HALF_W := 250.0
+const TOAST_MIN_Y := 118.0
+
+
+## Oberkante eines offenen Fensters im Aktionsbereich, das links von x beginnt (in HUD-Koordinaten); -1 = keins.
+func _action_window_top(x: float) -> float:
+	if _action_area == null or not _action_area.is_inside_tree():
+		return -1.0
+	var top := -1.0
+	for c in _action_area.get_children():
+		if not (c is Control) or not c.visible or _detached.has(c) or c.size.y < 1.0:
+			continue
+		var r: Rect2 = get_global_transform().affine_inverse() * (c as Control).get_global_rect()
+		if r.position.x < x:
+			top = r.position.y if top < 0.0 else minf(top, r.position.y)
+	return top
 
 
 ## Bildgröße (logisch); außerhalb des Baums (Skript-Tests) die Grundgröße 1280x720.
