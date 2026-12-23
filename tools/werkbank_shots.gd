@@ -65,7 +65,7 @@ func _run() -> void:
 	for b in g.buildings_of(0):
 		if b.kind != "prod" or made >= 3:
 			continue
-		var s := g.free_slot(0, b.hex)
+		var s: int = g.free_slot(0, b.hex)
 		if s >= 0:
 			g.slots[b.hex][s] = {"owner": 0, "kind": "work", "level": 2 if made == 1 else 1, "ware": b.ware, "paused": false, "used": 0, "bonus_used": false}
 			made += 1

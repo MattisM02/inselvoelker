@@ -30,8 +30,9 @@ Mattis (19.12.2026): „Baue es so, dass Spieler nichts einstellen müssen und s
 
 Kein Antwort-Code, kein Router, keine Adresse, kein Konto. Derselbe Code gilt im eigenen WLAN und über das Internet.
 
-Beide Spiele gehen online: Der Gastgeber wählt in der Lobby mit ◀ ▶ das Brett und – nach den Brettgrößen –
-den Modus **Archipel**. Die Gäste sehen die Wahl sofort. Wie das Archipel über die Leitung läuft, steht im
+Beide Spiele gehen online: Der Gastgeber wählt vorab unter „Online hosten“ Modus (Klassisch oder **Archipel**)
+und Brettgröße (#284); in der Lobby wechselt er mit ◀ ▶ nur noch zwischen Klassisch und Archipel, die Größe
+wird dort angezeigt. Die Gäste sehen die Wahl sofort. Wie das Archipel über die Leitung läuft, steht im
 Abschnitt „Archipel online“.
 
 ## Grundsatz: Der Host entscheidet alles
@@ -245,7 +246,7 @@ Leitung geht. Weil sich die Archipel-Regeln oft ändern, ist **keine Regel einze
   ist. Vorräte und Bauten sind im Archipel für alle offen, wie am Tisch.
 - **Der Gast** hat einen Spiegel des Regelkerns: dieselben Abfragen (was darf ich bauen, was kostet es), aber
   jede Aktion fragt den Host und wartet kurz auf dessen Antwort. So läuft der ganze Archipel-Bildschirm
-  (Werkbank, Seekarte, Sturm, „Seit deinem Zug“, Siegtafel, Spielgeschwindigkeit) unverändert auch beim Gast.
+  (Werkbank, Seewege, Sturm, „Seit deinem Zug“, Siegtafel, Spielgeschwindigkeit) unverändert auch beim Gast.
 - **Handel zwischen Spielern** läuft über einen Handelstisch am Host (`scripts/archipel/a_net_desk.gd`):
   Angebot, Antwort, Gegenangebot und Rückzug sind eigene Wünsche. Der Tisch fragt die Mitspieler der Reihe
   nach, Computer antworten selbst, ein Gegenangebot lässt sich nur annehmen, wenn es wirklich so gemacht wurde.

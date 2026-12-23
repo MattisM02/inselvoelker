@@ -280,7 +280,7 @@ func _reason(e: Dictionary) -> Control:
 		h.add_child(_text(str(int(e.sum)), 21, UITheme.PARCHMENT))
 	else:
 		h.add_child(_icon(WHY[e.why][0], 22))
-		h.add_child(_text(WHY[e.why][1], 16, UITheme.PARCHMENT))
+		h.add_child(_text(WHY[e.why][1], UITheme.FS_SMALL, UITheme.PARCHMENT))
 	if int(e.who) >= 0 and e.why != "yield":
 		h.add_child(_face(int(e.who), 30.0))
 	for r in e.minus.size():

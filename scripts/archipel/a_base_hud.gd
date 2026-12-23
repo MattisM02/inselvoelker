@@ -142,10 +142,11 @@ func _tile_sig(game, p) -> Array:
 	var builds := a.builds_left if p.index == _active_of(game) and a.phase == AGame.Phase.MAIN else -1
 	# Platz 4 wie im klassischen Spiel der Siegfortschritt: steigt er, leuchtet die Stern-Plakette auf.
 	return [p.people_id, p.color(), p.display_name(), p.index == _active_of(game), int(pl.monument),
-		a.ship_count(p.index), pl.routes.size(), builds, p.index == you]
+		pl.routes.size(), builds, p.index == you]
 
 
-## Zeile 1: Monument-Stufen (Stern wie die Siegpunkte), Schiffe, Seewege. Zeile 2: freie Bauaktionen, wenn man dran ist.
+## Zeile 1: Monument-Stufen (Stern wie die Siegpunkte), Seewege. Zeile 2: freie Bauaktionen, wenn man dran ist.
+## Schiffe zählt die Tafel nicht extra: Jeder Seeweg hat genau ein Schiff (AGame.ship_count), es wäre dieselbe Zahl.
 func _tile_body(tile: Control, _g, p) -> void:
 	var pl: Dictionary = a.players[p.index]
 	var row := HBoxContainer.new()
@@ -154,7 +155,6 @@ func _tile_body(tile: Control, _g, p) -> void:
 	var stages := _plaque("stern", "%d/%d" % [int(pl.monument), a.monument_stages(p.index)], 22, true)
 	stages.name = "VpPlaque"
 	row.add_child(stages)
-	row.add_child(_plaque("schiff", str(a.ship_count(p.index)), 16))
 	row.add_child(_plaque("seeweg", str(pl.routes.size()), 16))
 	tile.add_child(row)
 	if p.index == _active_of(_g) and a.phase == AGame.Phase.MAIN:
@@ -182,7 +182,7 @@ func show_turn(p: int, secs: float) -> void:
 	# Hier ein Schild in der Lücke statt eines Streifens über das ganze Bild; lange Namen werden kleiner.
 	var box: StyleBoxFlat = _turn_band.get_theme_stylebox("panel")
 	box.set_border_width_all(3)
-	box.set_corner_radius_all(10)
+	box.set_corner_radius_all(UITheme.R_M)
 	var l: Label = _turn_band.find_children("*", "Label", true, false)[0]
 	var room := _gap().size.x - 110.0
 	if l.get_combined_minimum_size().x > room:
@@ -304,10 +304,10 @@ func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choice
 		if lost:
 			_overlay_title.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	var board = VictoryBoard.new()
-	board.columns = ["Dörfer", "Schiffe", "Seewege", "Monument"]
-	board.keys = ["villages", "ships", "routes", "total"]
+	board.columns = ["Dörfer", "Seewege", "Monument"]
+	board.keys = ["villages", "routes", "total"]
 	board.setup(_game, winner, func(p: int) -> Dictionary:
-		return {"villages": a.village.count(p), "ships": a.ship_count(p), "routes": a.players[p].routes.size(), "total": int(a.players[p].monument)},
+		return {"villages": a.village.count(p), "routes": a.players[p].routes.size(), "total": int(a.players[p].monument)},
 		stats, {"humans": humans, "choices": choices, "subtitle": sub})
 	_overlay_extra.add_child(board)
 	return board

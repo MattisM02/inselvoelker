@@ -95,7 +95,7 @@ func _wares_around() -> bool:
 func _partners(p: int) -> Array:
 	var out: Array = []
 	for i in s.game.players.size():
-		if i != p:
+		if i != p and not s.game.has_left(i):
 			var stock: Array = s.game.players[i].stock.duplicate()
 			out.append({"id": i, "name": s.player_name(i), "people": s.game.players[i].people, "color": s.color_of(i), "cap": stock, "room": _room(i),
 				"can_pay": func(want: Array) -> bool: return AGame.covers(stock, want)})

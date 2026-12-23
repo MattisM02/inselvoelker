@@ -171,7 +171,7 @@ func _build_ui() -> void:
 	root.add_child(_center)
 
 	_main_box = VBoxContainer.new()
-	_main_box.add_theme_constant_override("separation", 14)
+	_main_box.add_theme_constant_override("separation", UITheme.GAP_L)
 	_fill_buttons()
 
 	var hint_row := CenterContainer.new()
@@ -189,7 +189,7 @@ func _build_ui() -> void:
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ver)
 	_hints = HBoxContainer.new()
-	_hints.add_theme_constant_override("separation", 10)
+	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
 	hint_row.add_child(_hints)
 
 

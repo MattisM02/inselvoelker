@@ -61,6 +61,8 @@ static func make(kind: String, base: String, glyph := UITheme.KEY_GLYPH, font :=
 static func _label(text: String, font: int, dim: bool, outline: bool) -> Label:
 	var l := Label.new()
 	l.text = text
+	# Schrift des Spiels ausdrücklich: Auf Ebenen ohne Thema (Klau-Minispiel) käme sonst die Systemschrift.
+	l.add_theme_font_override("font", UITheme.font_body())
 	l.add_theme_font_size_override("font_size", font)
 	l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if dim else UITheme.PARCHMENT)
 	if outline:

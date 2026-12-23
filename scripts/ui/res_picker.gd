@@ -84,7 +84,7 @@ func _init() -> void:
 	title_col.add_child(_title)
 	# Gewählte Menge (z. B. „3 / 7“) als Plakette rechts neben der Überschrift.
 	var need_box := PanelContainer.new()
-	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 12))
+	need_box.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, UITheme.R_L))
 	_need = Label.new()
 	_need.add_theme_font_override("font", UITheme.font_bold())
 	_need.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))

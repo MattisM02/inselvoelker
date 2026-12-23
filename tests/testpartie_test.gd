@@ -591,7 +591,9 @@ func test_debug_win_and_hotseat() -> void:
 	press(&"accept")
 	eq(gs.mode, "board", "Tastatur bestätigt den Platz")
 	press(&"accept")  # Siedlung
+	check(gs.hud.cue_text().contains("Straße"), "Band fordert jetzt die Straße")
 	press(&"accept")  # Straße
+	eq(gs.hud.cue_text(), "", "erledigte Aufforderung verschwindet sofort")
 	eq(gs.mode, "cover", "nächster Platz wieder mit Abdeckbild")
 	check(gs.mode_player != start_p, "Platz gewechselt")
 	press(&"accept")
@@ -1702,7 +1704,7 @@ func test_resign() -> void:
 	gs._advance()
 	gs.open_pause(KB)
 	var texts: Array = gs.pause_menu._widget._items.map(func(it): return str(it.text))
-	check(texts.has("Aufgeben"), "Pausemenü zeigt „Aufgeben“ (%s)" % ", ".join(texts))
+	check(texts.has("Spieler verlässt"), "Pausemenü zeigt „Spieler verlässt“ (%s)" % ", ".join(texts))
 	eq(gs.pause_menu.resign_seats.size(), 2, "zwei Menschen am Gerät: beide wählbar")
 	gs.pause_menu._on_main_choice("resign")
 	eq(gs.pause_menu.page, "resign", "erst wählen, wer aufgibt")

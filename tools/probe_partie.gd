@@ -315,7 +315,7 @@ func start_from_menu(mode: String) -> bool:
 		for i in 8:
 			if (t.mode if key == "mode" else t.values[key]) == goal[key]:
 				break
-			var row: int = t.ROWS.find(key)
+			var row: int = t.rows.find(key)
 			if mouse():
 				var r: Rect2 = t._list.get_child(row).get_global_rect()
 				await click(Vector2(r.end.x - 30.0, r.get_center().y))
@@ -328,7 +328,7 @@ func start_from_menu(mode: String) -> bool:
 			return false
 	await shot("menue_modus_" + mode)
 	if mouse():
-		await click(center(t._list.get_child(t.ROWS.find("start"))))
+		await click(center(t._list.get_child(t.rows.find("start"))))
 	else:
 		while t.current_row() != "start":
 			await press(&"down")

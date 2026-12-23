@@ -33,7 +33,7 @@ func _ready() -> void:
 	offset_top = 8
 	offset_bottom = 8 + SIZE.y
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS_DARK, Color(UITheme.WOOD_DARK, 0.92), 2, 10, Vector2(14, 3)))
+	add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS_DARK, Color(UITheme.WOOD_DARK, 0.92), 2, UITheme.R_M, Vector2(14, 3)))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -42,7 +42,7 @@ func _ready() -> void:
 	# Code und Knopf in einer Zeile fester Breite: Der Code steht rechtsbündig direkt am Knopf.
 	_row = HBoxContainer.new()
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_row.add_theme_constant_override("separation", 14)
+	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_row)
 	_code = Label.new()
@@ -63,7 +63,7 @@ func _ready() -> void:
 	_copy.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_copy.clip_text = true
 	_copy.add_theme_font_override("font", UITheme.font_bold())
-	_copy.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+	_copy.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_copy.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_row.add_child(_copy)
