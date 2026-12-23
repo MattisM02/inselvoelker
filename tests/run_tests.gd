@@ -95,7 +95,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
-		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
@@ -4323,6 +4323,31 @@ func test_people_colors_cvd() -> void:
 	# Wappenfeld der Waldläufer in Volksfarbe.
 	var img := (load("res://assets/ui/wappen_waldlaeufer.png") as Texture2D).get_image()
 	check(_lab(img.get_pixel(100, 80)).distance_to(_lab(Color(peoples.waldlaeufer.color))) < 8.0, "Wappen der Waldläufer in Volksfarbe")
+
+
+## Feldarten bleiben auch bei Farbsehschwäche trennbar, vor allem über die Helligkeit (23.12., tools/farbschwaeche.py:
+## vorher Wald–Lehm und Acker–Weide bei Rot-/Grünschwäche ΔE 7–8, Acker–Wüste bei Blauschwäche ΔE 9); die rote Zahl
+## auf 6/8 hebt sich bei Rotschwäche in der Helligkeit von der dunklen Schrift ab.
+func test_terrain_colors_cvd() -> void:
+	var kinds := {
+		"Rotschwäche": [Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)],
+		"Grünschwäche": [Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.01182, 0.04294, 0.968881)],
+		"Blauschwäche": [Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.3039)],
+	}
+	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
+	for k in kinds:
+		var worst := 999.0
+		var pair := ""
+		for i in land.size():
+			for j in range(i + 1, land.size()):
+				var de := _lab(_cvd(BoardView.TERRAIN_COLORS[land[i]], kinds[k])).distance_to(_lab(_cvd(BoardView.TERRAIN_COLORS[land[j]], kinds[k])))
+				if de < worst:
+					worst = de
+					pair = "%s/%s" % [land[i], land[j]]
+		check(worst >= 10.0, "%s: Feldarten mindestens ΔE 10 auseinander (%s ist %.1f)" % [k, pair, worst])
+	var red := _lab(_cvd(BoardView.HOT_INK, kinds["Rotschwäche"]))
+	check(red.distance_to(_lab(_cvd(Color("#2b2118"), kinds["Rotschwäche"]))) >= 32.0, "Rotschwäche: rote Zahl (6/8) hebt sich von der dunklen ab")
+	check(red.distance_to(_lab(_cvd(Color("#f1e4c6"), kinds["Rotschwäche"]))) >= 45.0, "Rotschwäche: rote Zahl gut lesbar auf dem Chip")
 
 
 ## Würfel mit leicht abgerundeten Kanten (Mattis 22.12., K-14); die Augen liegen ganz auf der flachen Fläche.
