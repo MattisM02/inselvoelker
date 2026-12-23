@@ -60,7 +60,9 @@ func act(seat: int, a: String, args: Array) -> bool:
 		"trade_offer":
 			return args.size() == 3 and args[0] is Array and _goods(args[1]) and _goods(args[2]) and offer(seat, args[0], args[1], args[2])
 		"trade_answer":
-			return args.size() == 1 and args[0] is bool and answer(seat, args[0])
+			# [ja/nein] oder [ja/nein, Nummer des Angebots]: dann gilt die Antwort nur für genau dieses.
+			return args.size() in [1, 2] and args[0] is bool and (args.size() == 1 or args[1] is int) \
+				and answer(seat, args[0], int(args[1]) if args.size() == 2 else -1)
 		"trade_counter":
 			return args.size() == 3 and args[0] is int and _goods(args[1]) and _goods(args[2]) and take_counter(seat, args[0], args[1], args[2])
 		"trade_cancel":
@@ -143,9 +145,9 @@ func _bot_answer(to: int) -> void:
 
 
 ## Antwort des gefragten Menschen.
-func answer(seat: int, yes: bool) -> bool:
+func answer(seat: int, yes: bool, offer_n := -1) -> bool:
 	_sync_turn()
-	if from < 0 or seat != asked:
+	if from < 0 or seat != asked or (offer_n >= 0 and offer_n != n):
 		return false
 	if yes:
 		_trade(seat, give, want)

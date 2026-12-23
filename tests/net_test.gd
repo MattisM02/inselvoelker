@@ -281,6 +281,19 @@ func test_rules() -> void:
 	check(not NetRules.apply(g, a, "end_turn", []).ok, "Zug beenden bei offenem Angebot: abgelehnt")
 	check(NetRules.apply(g, other, "respond_trade", [true]).ok, "Empfänger nimmt an")
 	eq([g.players[a].res, g.players[other].res], [[1, 1, 0, 0, 0], [1, 1, 0, 0, 0]], "Handel ausgeführt")
+	# Funkstille: Der Anbieter zieht zurück; nur er. Ein spätes Ja zum alten Angebot gilt nicht.
+	check(NetRules.apply(g, a, "propose_trade", [other, [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]).ok, "Angebot 2")
+	var old_n := int(g.pending_trade.n)
+	check(not NetRules.apply(g, other, "cancel_trade", []).ok, "Gefragter kann nicht zurückziehen")
+	check(not NetRules.apply(g, third, "cancel_trade", []).ok, "Dritter kann nicht zurückziehen")
+	check(NetRules.apply(g, a, "cancel_trade", []).ok, "Anbieter zieht zurück")
+	check(not NetRules.apply(g, other, "respond_trade", [true, old_n]).ok, "spätes Ja: kein Angebot mehr")
+	check(NetRules.apply(g, a, "propose_trade", [other, [1, 1, 0, 0, 0], [0, 1, 0, 0, 0]]).ok, "Angebot 3, anders")
+	check(not NetRules.apply(g, other, "respond_trade", [true, old_n]).ok, "Ja zum alten Angebot gilt nicht fürs neue")
+	eq(g.phase, Game.Phase.TRADE_PENDING, "neues Angebot noch offen")
+	check(not NetRules.apply(g, other, "respond_trade", [true, "x"]).ok, "Nummer muss eine Zahl sein")
+	check(NetRules.apply(g, other, "respond_trade", [false, int(g.pending_trade.n)]).ok, "Nein zum richtigen Angebot")
+	eq([g.players[a].res, g.players[other].res], [[1, 1, 0, 0, 0], [1, 1, 0, 0, 0]], "nichts doppelt getauscht")
 	# Abwerfen: gleichzeitig, in beliebiger Reihenfolge; nur wer muss, und nur die richtige Zahl.
 	check(NetRules.apply(g, a, "end_turn", []).ok, "Zug beenden")
 	var b: int = g.active
