@@ -105,6 +105,7 @@ func _initialize() -> void:
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats",
+		"test_one_coin_source", "test_coin_becomes_symbol",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -5521,6 +5522,163 @@ func test_coin_flight() -> void:
 	check(Fx.FLY_MIN_REAL * 60.0 >= 15.0, "Münzflug: auch bei „Sehr schnell“ mindestens 15 Bilder")
 
 
+## Eine Quelle für jedes Rohstoff- und Warenbild (Mattis 23.12.: „dass die Bilder aus den gleichen Generationen
+## sind“): Die Dateien in assets/icons sind genau die Münzen aus KtArt.COINS, alte Bilder gibt es nicht mehr, und die
+## fliegende Münze zeigt dieselbe Textur wie das Symbol, auf dem sie landet.
+func test_one_coin_source() -> void:
+	var KtArt = load("res://scripts/ui/kt_art.gd")
+	var ResStrip = load("res://scripts/ui/res_strip.gd")
+	var AHud = load("res://scripts/archipel/a_hud.gd")
+	var AGame = load("res://scripts/archipel/a_game.gd")
+	for r in Res.COUNT:
+		var key: String = Res.KEYS[r]
+		eq(FileAccess.get_file_as_string("res://assets/icons/res_%s.svg" % key).strip_edges(), KtArt.coin_svg(key, 64, false).strip_edges(), "Münze %s: Datei ist die aktuelle Zeichnung" % key)
+		eq(FileAccess.get_file_as_string("res://assets/icons/res_%s_klein.svg" % key).strip_edges(), KtArt.coin_svg(key, 64, true).strip_edges(), "Münze %s klein: Datei ist die aktuelle Zeichnung" % key)
+		# Flug: dieselbe Textur, die die Anzeige am Ziel in ihrer Größe zeichnet.
+		eq(Fx.coin_image(r, ResStrip.COIN), Res.icon(r).pick(Vector2(ResStrip.COIN, ResStrip.COIN)), "Flug zur Leiste %s: Bild der Leiste" % key)
+		eq(Fx.coin_image(r, Hud.RES_COIN), Res.icon(r).pick(Vector2(Hud.RES_COIN, Hud.RES_COIN)), "Flug zur Hand %s: Bild der Hand" % key)
+		eq(AHud.good_icon(r), Res.icon(r), "Archipel %s: dasselbe Bild" % key)
+	for i in KtArt.GOODS.size():
+		var key: String = KtArt.GOODS[i]
+		eq(FileAccess.get_file_as_string("res://assets/icons/ware_%s.svg" % key).strip_edges(), KtArt.coin_svg(key, 64, false).strip_edges(), "Ware %s: Datei ist die aktuelle Zeichnung" % key)
+		check(AHud.good_icon(AGame.RAW + i).resource_path.ends_with("ware_%s.svg" % key), "Ware %s: Reihenfolge wie im Spiel" % key)
+	# Kein Skript des Spiels greift mehr auf ein anderes Rohstoffbild zu oder malt einen eigenen Rahmen darum.
+	var bad := PackedStringArray()
+	var dirs := ["res://scripts"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d):
+			dirs.append(d + "/" + sub)
+		for f in DirAccess.get_files_at(d):
+			if not f.ends_with(".gd"):
+				continue
+			var src := FileAccess.get_file_as_string(d + "/" + f)
+			for word in ["coin_texture", "res_texture", "cards/res_", "cards/coin_", "\"coin_\"", "\"res_\" +"]:
+				if src.contains(word):
+					bad.append("%s: %s" % [f, word])
+	check(bad.is_empty(), "kein Skript nutzt alte Rohstoffbilder (%s)" % ", ".join(bad))
+	var chip := FileAccess.get_file_as_string("res://scripts/ui/cost_chip.gd")
+	check(chip.contains("Res.icon(") and not chip.contains("Res.COLORS") and not chip.contains("draw_circle"), "Kosten: die Münze selbst, kein eigener Kreis darum")
+
+
+## Die Münze wird zum Symbol (Mattis 23.12.): Sie sinkt deckend auf Mitte und Größe des Symbols der Anzeige; im Bild
+## davor ist sie deckungsgleich (Lage, Größe, Drehung, dasselbe Bild), im Bild der Übergabe ist sie weg, die Zahl
+## springt und das Symbol pulsiert – beginnend bei genau seiner Größe, ohne aufzublitzen. Leiste und Hand.
+func test_coin_becomes_symbol() -> void:
+	var CF = load("res://scripts/view/coin_flight.gd")
+	var ResStrip = load("res://scripts/ui/res_strip.gd")
+	check(CF.sink(0.0) == 0.0 and CF.sink(1.0) == 1.0, "Einsinken: von der ruhenden Münze genau bis zum Symbol")
+	check(CF.pulse(0.0) == 0.0 and absf(CF.pulse(1.0)) < 0.0001, "Puls: schließt ohne Sprung an und endet in Ruhe")
+	var top := 0.0
+	for i in 101:
+		top = maxf(top, CF.pulse(i / 100.0))
+	check(top > 0.06 and top <= CF.PULSE, "Puls: sichtbar, aber klein (%.3f)" % top)
+	check(CF.glow(0.0) == 0.0 and CF.glow(1.0) == 0.0 and CF.glow(0.05) < 0.5, "Glanz: steigt weich an, kein Aufblitzen")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	for p in g.players.size():
+		g.players[p].res = [3, 3, 3, 3, 3]
+	var bv = BoardView.new()
+	root.add_child(bv)
+	bv.build(g)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	var fx = Fx.new()
+	root.add_child(fx)
+	fx.attach(g, bv, hud)
+	hud.held_fn = fx.held
+	hud.update_players(g)
+	hud.show_hand(g, 0)
+	for n in hud._hand_res.get_child_count():
+		var field: Control = hud._hand_res.get_child(n)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+	# „Hand klein“: Bei enger Anzeige (UI 125 %) ist die Hand verkleinert – die Münze geht in der kleineren Größe
+	# auf, zeigt aber weiter die Fassung, die die Hand zeichnet (volle Fassung, in 38 Einheiten gezeichnet).
+	for job in [[1, 2, "Leiste", ResStrip.COIN, 1.0], [0, 3, "Hand", Hud.RES_COIN, 1.0], [0, 1, "Hand klein", Hud.RES_COIN, 0.8]]:
+		var p: int = job[0]
+		var r: int = job[1]
+		var px: float = job[3]
+		var d: float = px * float(job[4])
+		var name: String = job[2]
+		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert (hud._fit_bottom).
+		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert.
+		hud._fit_bottom(1280.0 * float(job[4]))
+		check(is_equal_approx(hud._hand_panel.scale.x, float(job[4])), "%s: Hand im Maßstab %.1f" % [name, float(job[4])])
+		var to: Callable = fx._res_target(p, r)
+		g.players[p].res[r] += 1
+		fx._launch(r, Vector2(640, 360), to, 0.0, false, "", p, r)
+		fx._sync_held()
+		var f = fx._last_flyer
+		eq(int(hud.shown_res(p)[r]), 3, "%s: Zahl wartet, solange die Münze fliegt" % name)
+		var same_image := true
+		var opaque_sink := true
+		var last := {}
+		var done := false
+		for step in 200:
+			fx._update_flyers(1.0 / 60.0)
+			fx._sync_held()
+			if not f.active:
+				done = true
+				break
+			same_image = same_image and f.icon.texture == Res.icon(r).pick(Vector2(px, px)) and f.icon.visible and not f.bg.visible
+			if f.merge >= 0.0:
+				opaque_sink = opaque_sink and is_equal_approx(f.node.modulate.a, 1.0)
+			last = {"c": f.node.position + Fx.CARD_SIZE * 0.5, "d": Fx.COIN_D * f.node.scale.x, "rot": f.node.rotation, "count": int(hud.shown_res(p)[r]),
+				"shadow": f.shadow.modulate.a}
+		check(done, "%s: Flug endet" % name)
+		check(same_image, "%s: im ganzen Flug das Bild des Symbols, ohne eigenen Rahmen" % name)
+		check(opaque_sink, "%s: sinkt deckend ein, kein Überblenden" % name)
+		if last.is_empty():
+			continue
+		var anchor: Vector2 = to.call()
+		check((last.c as Vector2).distance_to(anchor) < 0.6, "%s: im letzten Bild auf der Mitte des Symbols (%.2f px)" % [name, (last.c as Vector2).distance_to(anchor)])
+		check(absf(float(last.d) - d) < d * 0.04, "%s: im letzten Bild so groß wie das Symbol (%.2f statt %.1f px)" % [name, float(last.d), d])
+		check(absf(float(last.rot)) < 0.001, "%s: im letzten Bild gerade wie das Symbol" % name)
+		check(float(last.shadow) < 0.03, "%s: Schatten ist unter die Münze zurückgezogen" % name)
+		eq(int(last.count), 3, "%s: Zahl springt nicht vor der Übergabe" % name)
+		# Bild der Übergabe: Münze weg, Zahl gesprungen, Symbol pulsiert ab genau seiner Größe.
+		check(not f.node.visible, "%s: Münze im Bild der Übergabe weg (kein Doppelbild)" % name)
+		eq(int(hud.shown_res(p)[r]), 4, "%s: Zahl springt im Bild der Übergabe" % name)
+		if name == "Leiste":
+			var strip = hud._res_strips[p]
+			eq(int(strip.counts[r]), 4, "Leiste: zeigt die neue Zahl")
+			check(float(strip._pulse[r]) > 0.0 and float(strip._pop[r]) > 0.0, "Leiste: Symbol pulsiert, Zahl hüpft im selben Bild")
+			check(is_equal_approx(strip.pulse_scale(r), 1.0), "Leiste: Puls beginnt bei genau der Größe der Münze")
+			strip._process(CF.PULSE_SECONDS * 0.36)
+			check(strip.pulse_scale(r) > 1.05 and strip.pulse_scale(r) * strip.coin_px() <= ResStrip.SLOT + 0.01, "Leiste: Puls sichtbar und in der Zeile (%.3f)" % strip.pulse_scale(r))
+			strip._process(CF.PULSE_SECONDS)
+			check(is_equal_approx(strip.pulse_scale(r), 1.0), "Leiste: Puls endet in Ruhe")
+		else:
+			var coin = hud._hand_res.get_child(r)
+			eq(int(coin.count), 4, "Hand: zeigt die neue Zahl")
+			check(is_equal_approx(coin.pulse_scale(), 1.0), "Hand: Puls beginnt bei genau der Größe der Münze")
+			coin._process(CF.PULSE_SECONDS * 0.36)
+			check(coin.pulse_scale() > 1.05, "Hand: Symbol pulsiert (%.3f)" % coin.pulse_scale())
+			coin._process(CF.PULSE_SECONDS)
+			check(is_equal_approx(coin.pulse_scale(), 1.0), "Hand: Puls endet in Ruhe")
+		fx.cancel_flights()
+	hud._fit_bottom(1280.0)
+	# Archipel: Die Marke landet als reine Münze (Ring ausgeblendet) und sinkt auf die Größe des Symbols ihrer Spalte.
+	var AHud = load("res://scripts/archipel/a_hud.gd")
+	var fl = AHud.GoodFloat.new()
+	check("ring_a" in fl and AHud.FLOAT_D == 28.0, "Archipel-Marke: Maß ist die Münze, der Ring blendet aus")
+	fl.free()
+	var ware = ResStrip.new()
+	ware.icons = AHud.WARE_ICONS
+	check(is_equal_approx(ware.coin_px(), ResStrip.COIN * ResStrip.ICON_OVER), "Archipel: Warensymbol meldet seine Größe")
+	ware.set_counts([0, 0, 0, 0, 0])
+	ware.set_counts([0, 1, 0, 0, 0])
+	check(is_equal_approx(ware.pulse_scale(1), 1.0) and float(ware._pulse[1]) > 0.0, "Archipel: Warensymbol pulsiert ab seiner Größe")
+	ware._process(CF.PULSE_SECONDS * 0.36)
+	check(ware.pulse_scale(1) > 1.03 and ware.pulse_scale(1) * ware.coin_px() <= ResStrip.SLOT + 0.01, "Archipel: Puls bleibt in der Zeile")
+	ware.free()
+	fx.queue_free()
+	hud.queue_free()
+	bv.queue_free()
+
+
 ## Wie tief ein Kreis (Mitte c, Halbmesser rad) in ein Rechteck ragt (0 = berührt es nicht).
 func _circle_into_rect(c: Vector2, rad: float, rect: Rect2) -> float:
 	var q := Vector2(clampf(c.x, rect.position.x, rect.end.x), clampf(c.y, rect.position.y, rect.end.y))
@@ -6388,11 +6546,9 @@ func test_dev_cards_view() -> void:
 func test_card_images() -> void:
 	var GC = load("res://scripts/ui/game_card.gd")
 	for r in Res.COUNT:
-		var t: Texture2D = GC.res_texture(r)
-		check(t != null, "Rohstoffkarte %s" % Res.KEYS[r])
-		check(GC.coin_texture(r) != null, "Münze %s" % Res.KEYS[r])
-		if t != null:
-			check(t.get_image().has_mipmaps(), "Rohstoffkarte %s mit Mipmaps" % Res.KEYS[r])
+		# Rohstoffe haben keine Kartenbilder mehr: überall die gestochene Münze (test_one_coin_source).
+		for old in ["res_", "coin_"]:
+			check(not ResourceLoader.exists("res://assets/cards/%s%s.webp" % [old, Res.KEYS[r]]), "altes Bild %s%s entfernt" % [old, Res.KEYS[r]])
 	for d in ["guard", "road_building", "discovery", "monopoly", "victory_point"]:
 		check(GC.texture("dev_" + d) != null, "Entwicklungskarte %s" % d)
 		check(Res.DEV_NAMES.has(d), "Kartenart %s gibt es im Spiel" % d)

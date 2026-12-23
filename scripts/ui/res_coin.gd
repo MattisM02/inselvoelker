@@ -1,15 +1,16 @@
 extends Control
 ## Rohstoff als Münze: runde Münze in Rohstofffarbe mit Logo, Anzahl auf einer kleinen Plakette unten rechts.
-## 0 = ausgegraut und abgedunkelt. Ändert sich die Anzahl, klimpert die Münze optisch (kurzer Lichtring,
-## die Zahl zählt hoch/runter) – Größe und Lage bleiben fest. draw_coin() nutzt auch die offene Leiste.
+## 0 = ausgegraut und abgedunkelt. Ändert sich die Anzahl, klimpert die Münze optisch (weicher Lichtring,
+## die Zahl zählt hoch/runter). Steigt sie, pulsiert das Münzbild kurz um seine Mitte (CoinFlight.pulse): Eine
+## fliegende Münze, die deckungsgleich darin aufgeht, und das Symbol sind dann ein Objekt. Das Feld selbst behält
+## Größe und Lage. draw_coin() nutzt auch die offene Leiste.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const Baked = preload("res://scripts/ui/baked.gd")
-## Ab diesem Radius zeigt die Münze das Kartenbild (Symbol im Ring), darunter das gezeichnete Symbol.
-const COIN_IMAGE_MIN_RADIUS := 11.0
+const CoinFlight = preload("res://scripts/view/coin_flight.gd")
 
 const FLASH_TIME := UITheme.T_FLASH
 const COUNT_TIME := UITheme.T_SLOW
@@ -59,6 +60,13 @@ func flashing() -> bool:
 	return _flash > 0.0
 
 
+## Größenfaktor des Münzbilds: 1, außer kurz nachdem die Anzahl gestiegen ist (Puls, beginnt bei genau 1).
+func pulse_scale() -> float:
+	if not _known or count <= _from or _t >= CoinFlight.PULSE_SECONDS:
+		return 1.0
+	return 1.0 + CoinFlight.pulse(_t / CoinFlight.PULSE_SECONDS)
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_flash = maxf(0.0, _flash - delta)
@@ -72,15 +80,21 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var c := Vector2(px * 0.5, px * 0.5)
+	var glow := CoinFlight.glow(1.0 - _flash / FLASH_TIME) if _flash > 0.0 else 0.0
+	var grow := pulse_scale()
+	if grow != 1.0:
+		draw_set_transform(c * (1.0 - grow), 0.0, Vector2(grow, grow))
 	# Auch beim Aufleuchten das fertige Münzbild: nur der Lichtring kommt dazu (sonst zeichnet jede Münze aller
 	# Spielertafeln nach einem Wurf ein halbe Sekunde lang Bild für Bild Kreise, Bögen und Symbol neu).
 	var tex: Texture2D = Baked.texture(self, "münze|%d|%.1f|%s" % [res, px, count <= 0], c * 2.0, _paint.bind(px, res, count <= 0))
 	if tex != null:
-		draw_flash_under(self, c, px * 0.5, _flash / FLASH_TIME)
+		draw_flash_under(self, c, px * 0.5, glow)
 		Baked.blit(self, tex, Rect2(Vector2.ZERO, c * 2.0))
-		draw_flash_over(self, c, px * 0.5, _flash / FLASH_TIME)
+		draw_flash_over(self, c, px * 0.5, glow)
 	else:
-		draw_coin(self, c, px * 0.5, res, count <= 0, _flash / FLASH_TIME)
+		draw_coin(self, c, px * 0.5, res, count <= 0, glow)
+	if grow != 1.0:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Anzahl auf Plakette unten rechts (bleibt immer sichtbar, auch bei 0).
 	# Steigt die Zahl, springt sie im selben Bild um den ersten Schritt (ceil): genau dann, wenn die Münze ankommt.
 	var text := str(int(ceil(_shown - 0.001)) if count >= _from else int(floor(_shown + 0.001)))
@@ -94,7 +108,7 @@ func _draw() -> void:
 	var pw := maxf(ph, tw + 10.0)
 	var rect := Rect2(Vector2(size.x - pw, size.y - ph), Vector2(pw, ph))
 	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS if count > 0 else UITheme.BRASS_DARK, int(ph * 0.5)), rect)
-	var col: Color = UITheme.PARCHMENT_DIM.darkened(0.3) if count <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, _flash / FLASH_TIME)
+	var col: Color = UITheme.PARCHMENT_DIM.darkened(0.3) if count <= 0 else UITheme.PARCHMENT.lerp(UITheme.LANTERN, glow)
 	draw_string(font, Vector2(rect.position.x + (pw - tw) * 0.5, rect.end.y - ph * 0.24), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
@@ -116,31 +130,12 @@ static func draw_flash_over(ci: CanvasItem, center: Vector2, radius: float, flas
 
 ## Münze mit Rohstoff-Logo um center. empty: ausgegraut; flash 0..1: Lichtring beim Ändern.
 static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, empty: bool, flash := 0.0) -> void:
-	# Große Münzen (Hand, Flüge): Symbol im Ring der Low-Poly-Rohstoffkarte. Kleine (offene Leiste, 15 px) bleiben
-	# beim klaren Symbol, dort wäre das Bild nur Matsch.
-	# Kartentisch: das Rohstoffsymbol ist selbst die gestochene Münze (klein die einfache Fassung, res_icon.gd).
+	# Kartentisch: Das Rohstoffsymbol ist selbst die gestochene Münze (Res.icon: klein die einfache Fassung,
+	# res_icon.gd) – die eine Quelle für Hand, Leiste, Karten, Kosten und die fliegenden Münzen (fx.gd, coin_image).
 	var tex: Texture2D = Res.icon(r)
-	if tex != null:
-		if flash > 0.0:
-			ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
-		if ci.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
-			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		ci.draw_texture_rect(tex, Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false,
-			Color(UITheme.OFF_TINT, UITheme.COIN_EMPTY_ALPHA) if empty else Color.WHITE)
-		if flash > 0.0:
-			ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
-		return
-	var col: Color = Res.COLORS[r]
-	if empty:
-		col = UITheme.COIN_EMPTY
-	if flash > 0.0:
-		ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
-	# Rand wie geprägt: dunkler Außenring, Fläche, heller Innenring oben links.
-	ci.draw_circle(center, radius, col.darkened(0.35))
-	ci.draw_circle(center, radius * 0.86, col)
-	ci.draw_arc(center, radius * 0.86, PI * 0.9, PI * 1.6, 16, col.lightened(0.35), maxf(1.0, radius * 0.08), true)
-	ci.draw_arc(center, radius - 0.75, 0.0, TAU, 32, UITheme.INK, 1.5, true)
-	if flash > 0.0:
-		ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
-	var icon := Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0).grow(-radius * 0.3)
-	SymbolIcon.draw_symbol(ci, "res:%d" % r, icon, Color(1, 1, 1, 0.6) if empty else Color.WHITE)
+	draw_flash_under(ci, center, radius, flash)
+	if ci.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+		ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	ci.draw_texture_rect(tex, Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false,
+		Color(UITheme.OFF_TINT, UITheme.COIN_EMPTY_ALPHA) if empty else Color.WHITE)
+	draw_flash_over(ci, center, radius, flash)
