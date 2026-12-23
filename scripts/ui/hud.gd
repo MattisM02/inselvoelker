@@ -92,7 +92,7 @@ var _prompt: Label
 ## Kleiner seit Mattis 18.12. (vorher 5 Zeilen à 26 px, 310 breit, Schrift 15); Schrift = Mindestgröße bei 720p.
 const LOG_LINES := 4
 const LOG_ROW_H := 21.0
-const LOG_CREST := 16.0
+const LOG_CREST := 20.0
 ## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
 const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 8)
 const LOG_FONT := UITheme.FS_SMALL
