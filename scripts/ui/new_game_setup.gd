@@ -29,7 +29,7 @@ const LABELS := {
 	"mode": "Modus",
 	"controllers": "Controller",
 	"players": "Spieler",
-	"board": "Brett",
+	"board": "Brettgröße",
 	"win": "Siegpunkte",
 	"start": "Weiter",
 }

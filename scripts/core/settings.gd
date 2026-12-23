@@ -47,9 +47,9 @@ const TEXT_SIZES: Array = [100, 115, 130]
 const LANGUAGES: Array = [["auto", "Systemsprache"], ["de", "Deutsch"], ["en", "English"]]
 
 const DEFAULTS := {
-	"music": 7,
-	"sfx": 8,
-	"ambient": 6,
+	"music": 8,
+	"sfx": 9,
+	"ambient": 8,
 	## Controller-Vibration bei eigenem Zug, einer 7 und beim Sieg (game_screen.gd).
 	"vibration": true,
 	"hold_to_show": false,
@@ -422,11 +422,16 @@ static func apply_display(s: Dictionary) -> void:
 			_place_window(keep, resolution_size(c.resolution))
 
 
+## Abstand zweier Lautstärkestufen (dB): Jede Stufe klingt gleich viel leiser, Stufe 1 liegt 27 dB unter voll.
+## Vorher linear in der Amplitude: oben kaum hörbare Schritte (10→9: 0,9 dB), unten Sprünge (2→1: 6 dB).
+const VOLUME_STEP_DB := 3.0
+
+
 ## Lautstärkestufe -> Dezibel (0 = stumm).
 static func volume_db(level: int) -> float:
 	if level <= 0:
 		return -80.0
-	return linear_to_db(float(clampi(level, 0, VOLUME_MAX)) / VOLUME_MAX)
+	return (clampi(level, 0, VOLUME_MAX) - VOLUME_MAX) * VOLUME_STEP_DB
 
 
 ## Legt die Busse "Musik", "Effekte" und "Umgebung" an, falls nötig, und setzt ihre Lautstärke.

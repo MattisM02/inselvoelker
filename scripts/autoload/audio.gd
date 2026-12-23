@@ -10,6 +10,9 @@ const Settings = preload("res://scripts/core/settings.gd")
 const SFX_BUS: String = Settings.BUS_SFX
 const MUSIC_BUS: String = Settings.BUS_MUSIC
 const POOL_SIZE := 8
+## Höchstens so viele gleichzeitige Wiedergaben desselben Tons: Schnelles Klicken startet die älteste neu,
+## statt bis zu acht Kopien übereinander zu legen (gemessen: Kartenton alle 40 ms +9,9 dB Spitze, jetzt +5,2).
+const MAX_SAME := 2
 const NAMES: Array[String] = [
 	"dice", "dice_shake", "dice_roll", "dice_settle", "build_road", "build_settlement", "build_city",
 	"card_gain", "card_draw", "card_discard", "trade_ok", "trade_no",
@@ -97,7 +100,8 @@ const TRIM_DB := {
 ## (ability_*) zählen wie ABILITY_DUCK_DB.
 const DUCK_DB := {
 	"build_road": -3.0, "build_settlement": -4.0, "build_city": -5.0, "your_turn": -4.0,
-	"vp": -5.0, "win": -9.0, "dev_bought": -3.0, "steal": -3.0, "bonus": -3.0,
+	"vp": -5.0, "win": -9.0, "dev_bought": -3.0, "steal": -4.0, "card_flip": -4.0, "bonus": -3.0,
+	"dice": -3.0, "dice_roll": -2.0,
 }
 const ABILITY_DUCK_DB := -4.0
 ## Ausweichen: in 80 ms abwärts, nach dem Ton in 450 ms zurück.
@@ -112,10 +116,13 @@ const UI_SOUNDS := {
 
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
-var _next := 0
+## Startzeit je Abspieler im Pool (ms), für MAX_SAME und das Ablösen der ältesten Wiedergabe.
+var _started: Array[int] = []
 var _music: AudioStreamPlayer
-## Zweiter Abspieler für die Überblendung; _music ist immer der aktuelle.
+## Zweiter und dritter Abspieler für Überblendungen; _music ist immer der aktuelle. Der dritte fängt einen
+## Wechsel mitten in einer Überblendung ab: Sonst würde das noch hörbare ausklingende Stück hart abgebrochen (Knacks).
 var _music_old: AudioStreamPlayer
+var _music_spare: AudioStreamPlayer
 var _music_tween: Tween
 ## Einwurf (Sturm) auf dem Musik-Bus.
 var _sting: AudioStreamPlayer
@@ -270,7 +277,7 @@ func _release_players() -> void:
 			t.stop()
 	if _gull_timer != null:
 		_gull_timer.stop()
-	for p in [_music, _music_old, _sting, _ambient, _gull]:
+	for p in [_music, _music_old, _music_spare, _sting, _ambient, _gull]:
 		if p != null:
 			p.stop()
 			p.stream = null
@@ -291,6 +298,7 @@ func _setup() -> void:
 		p.bus = SFX_BUS
 		add_child(p)
 		_pool.append(p)
+		_started.append(-100000)
 	_ensure_pieces_bus()
 	_music = AudioStreamPlayer.new()
 	_music.bus = PIECES_BUS
@@ -298,6 +306,9 @@ func _setup() -> void:
 	_music_old = AudioStreamPlayer.new()
 	_music_old.bus = PIECES_BUS
 	add_child(_music_old)
+	_music_spare = AudioStreamPlayer.new()
+	_music_spare.bus = PIECES_BUS
+	add_child(_music_spare)
 	_sting = AudioStreamPlayer.new()
 	_sting.bus = MUSIC_BUS
 	add_child(_sting)
@@ -373,8 +384,15 @@ func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	if stream == null:
 		return
 	played[sound] = int(played.get(sound, 0)) + 1
-	var p := _pool[_next]
-	_next = (_next + 1) % _pool.size()
+	var busy: Array = []
+	var same: Array = []
+	for q in _pool:
+		busy.append(q.playing)
+		same.append(q.playing and q.stream == stream)
+	var i := pick_voice(busy, same, _started, MAX_SAME)
+	var p := _pool[i]
+	_started[i] = Time.get_ticks_msec()
+	p.stop()
 	p.stream = stream
 	p.volume_db = volume_db + float(TRIM_DB.get(sound, 0.0))
 	p.pitch_scale = pitch
@@ -386,6 +404,29 @@ func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	# Leise gestellte Töne (z. B. ferne Ereignisse) lassen die Musik in Ruhe.
 	if duck < 0.0 and volume_db > -8.0:
 		_event_duck(duck, stream.get_length() / maxf(pitch, 0.1))
+
+
+## Welcher Abspieler des Pools spielt den nächsten Ton? Läuft derselbe Ton schon max_same-mal, löst er
+## dessen älteste Wiedergabe ab; sonst ein freier Abspieler, sonst der am längsten laufende.
+static func pick_voice(busy: Array, same: Array, started: Array, max_same: int) -> int:
+	var same_idx: Array[int] = []
+	for i in busy.size():
+		if same[i]:
+			same_idx.append(i)
+	if same_idx.size() >= max_same:
+		return _oldest(same_idx, started)
+	for i in busy.size():
+		if not busy[i]:
+			return i
+	return _oldest(range(busy.size()), started)
+
+
+static func _oldest(idx: Array, started: Array) -> int:
+	var best: int = idx[0]
+	for i in idx:
+		if int(started[i]) < int(started[best]):
+			best = i
+	return best
 
 
 ## Wie weit die Musik unter einem Ton ausweicht (dB, 0 = gar nicht).
@@ -423,6 +464,7 @@ func stop_music() -> void:
 	_pause_timer.stop()
 	_music.stop()
 	_music_old.stop()
+	_music_spare.stop()
 	_sting.stop()
 	_set_duck_db(0.0)
 	music_mood = ""
@@ -552,10 +594,16 @@ func _start_piece(path: String) -> void:
 	var stream: AudioStream = _stream_at(path)
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
-	# Aktuelles Stück wird zum ausklingenden, der freie Abspieler übernimmt das neue.
-	var old := _music
-	_music = _music_old
-	_music_old = old
+	# Aktuelles Stück wird zum ausklingenden, ein freier Abspieler übernimmt das neue. Ist keiner frei
+	# (Wechsel mitten in einer Überblendung), nimmt es den leisesten; alle anderen klingen weiter aus.
+	var fresh := next_music_player(_music_old, _music_spare)
+	var fading: Array[AudioStreamPlayer] = []
+	for p in [_music, _music_old, _music_spare]:
+		if p != fresh and p.playing:
+			fading.append(p)
+	_music_spare = _music_old if fresh == _music_spare else _music_spare
+	_music_old = _music
+	_music = fresh
 	_music.stop()
 	_music.stream = stream
 	piece_db = randf_range(VOLUME_VARIATION.x, VOLUME_VARIATION.y)
@@ -563,18 +611,30 @@ func _start_piece(path: String) -> void:
 	if stream != null and should_play(_music.is_inside_tree()):
 		_music.play()
 	if not is_inside_tree():
-		_music_old.stop()
+		for p in fading:
+			p.stop()
 		_music.volume_db = piece_db
 		return
-	var crossing := _music_old.playing
+	var crossing := not fading.is_empty()
 	_music_tween = create_tween().set_parallel(true)
-	if crossing:
-		_music_tween.tween_property(_music_old, "volume_db", SILENT_DB, CROSSFADE)
+	for p in fading:
+		_music_tween.tween_property(p, "volume_db", SILENT_DB, CROSSFADE)
 	if _music.playing:
 		_music_tween.tween_property(_music, "volume_db", piece_db, CROSSFADE * 0.6 if crossing else FADE_IN).set_ease(Tween.EASE_OUT)
 		_music_tween.tween_property(_warmth, "cutoff_hz", WARMTH_CUTOFF[randi() % WARMTH_CUTOFF.size()], FADE_IN)
 		_tail_timer.start(maxf(stream.get_length() - TAIL_FADE, 1.0))
-	_music_tween.chain().tween_callback(_music_old.stop)
+	_music_tween.chain().tween_callback(func():
+		for p in fading:
+			p.stop())
+
+
+## Abspieler für das nächste Stück: ein freier, sonst der leisere der beiden ausklingenden.
+static func next_music_player(a: AudioStreamPlayer, b: AudioStreamPlayer) -> AudioStreamPlayer:
+	if not a.playing:
+		return a
+	if not b.playing:
+		return b
+	return a if a.volume_db <= b.volume_db else b
 
 
 ## Kurz vor Stückende: ausklingen lassen, dann Pause.
