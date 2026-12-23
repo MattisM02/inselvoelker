@@ -53,6 +53,9 @@ var _lost: Array = []  # [Spieler][Rohstoff]: stünde zu, aber die Bank ist leer
 var _discards := {}  # bei 7: Spieler -> abzuwerfende Karten
 var _hits: Array = []  # Feldindizes mit Ertrag
 var _order: Array = []  # Abfolge der Felder (Treffer, zuletzt das Sturmfeld)
+## Die ersten _idle_n Felder in _order bringen niemandem etwas (kein Gebäude): Sie leuchten zusammen im ersten Takt
+## auf, statt je einen eigenen per_hex-Takt ohne Flug zu belegen (großes Brett: viele leere Felder je Zahl).
+var _idle_n := 0
 var _blocked := -1  # Sturmfeld mit gewürfelter Zahl
 var _marks: Array = []  # {node, mat, ring_mat, base_y, hit, color, t0}
 var _chips: Array = []  # {label, scale, modulate}
@@ -115,6 +118,7 @@ func start(d: Dictionary) -> void:
 	_order = _hits.duplicate()
 	if _blocked >= 0:
 		_order.append(_blocked)
+	_idle_n = 0
 	_d = durations()
 	_quiet = false
 	busy = true
@@ -136,6 +140,11 @@ func set_gains(gains: Array, lost: Array = []) -> void:
 		if not _jobs.has(int(j[0])):
 			_jobs[int(j[0])] = []
 		_jobs[int(j[0])].append([int(j[1]), int(j[2]), int(j[3])])
+	var idle: Array = _hits.filter(func(hi): return not _jobs.has(hi))
+	_order = idle + _hits.filter(func(hi): return _jobs.has(hi))
+	if _blocked >= 0:
+		_order.append(_blocked)
+	_idle_n = idle.size()
 	_quiet = table_mode != "always" and not _watcher_gains()
 	if _quiet:
 		_d = durations(minf(scale, quiet_scale))
@@ -246,10 +255,10 @@ func update(delta: float, auto := false) -> void:
 			var per: float = maxf(0.05, float(_d.per_hex))
 			# Ohne Ertrag für Menschen leuchten alle Felder zugleich.
 			var step := 0.0 if _quiet else per
-			while _next_hex < _order.size() and t >= _t_hexes + step * _next_hex:
+			while _next_hex < _order.size() and t >= _t_hexes + step * _slot(_next_hex):
 				_start_hex(_order[_next_hex], per)
 				_next_hex += 1
-			if t >= _t_hexes + (per if _quiet else per * _order.size()) + float(_d.settle):
+			if t >= _t_hexes + (per if _quiet else per * _slots()) + float(_d.settle):
 				_to_table()
 		"storm":
 			if t >= _t_storm + fx.STORM_FLIP_SECONDS * scale or not fx.storm_cloud.active():
@@ -259,6 +268,16 @@ func update(delta: float, auto := false) -> void:
 				confirm()
 	_update_glow(per_hex_now())
 	_update_signs(delta)
+
+
+## Takt, in dem Feld i von _order aufleuchtet: leere Felder alle im ersten.
+func _slot(i: int) -> int:
+	return maxi(0, i - _idle_n)
+
+
+## Takte der ganzen Folge (mindestens einer, auch wenn nur leere Felder leuchten).
+func _slots() -> int:
+	return maxi(1, _order.size() - _idle_n)
 
 
 func per_hex_now() -> float:
