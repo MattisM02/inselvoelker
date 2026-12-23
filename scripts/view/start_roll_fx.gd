@@ -135,7 +135,8 @@ func _show_note(text: String) -> void:
 	panel.add_child(l)
 	fx._root.add_child(panel)
 	_note = panel
-	_center(panel, 0.16, BOARD_LEFT)
+	# Unter dem Band „… würfelt um die Reihenfolge“ (roll_stage.gd), das beim Nachwurf oben erscheint.
+	_center(panel, 0.235, BOARD_LEFT)
 
 
 ## Mittig über dem Spielbrett (rechts der Spielerleiste und des Protokolls).

@@ -72,6 +72,12 @@ func _process(_delta: float) -> void:
 				print("neuling_tour: Bild ", p[1])
 			"d":
 				_dump(" ".join(p.slice(1)))
+			"x":
+				# Gleichstand im Startwurf nachstellen (Band „würfelt um die Reihenfolge“ + Schild „noch einmal“).
+				var gs := _find(get_tree().root, "game_screen.gd")
+				if gs:
+					gs.fx.start_seq.on_event("start_tie", {"groups": [[0, 1]]})
+					gs.fx.stage.show_who(0, false, true)
 			"q":
 				_brief(p[1] if p.size() > 1 else "coach.gd")
 	print("neuling_tour: fertig")
@@ -143,6 +149,16 @@ func _brief(script_name: String) -> void:
 		if a:
 			texts.append(str(n.get("text")).strip_edges().replace("\n", " ").left(140))
 	print("-- [%d] Fokus %s | %s" % [_i, (str(f.name) + " '" + str(f.get("text")) + "'") if f else "-", " | ".join(texts)])
+
+
+func _find(n: Node, script_name: String) -> Node:
+	if n.get_script() and str(n.get_script().resource_path).ends_with(script_name):
+		return n
+	for c in n.get_children():
+		var f := _find(c, script_name)
+		if f:
+			return f
+	return null
 
 
 func _visible(n: Node, acc: Array) -> Array:
