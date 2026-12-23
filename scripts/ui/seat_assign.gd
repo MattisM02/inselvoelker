@@ -45,6 +45,7 @@ var _cpu := {}
 var _asks: Array = []
 ## Tafel mit dem Einladungscode (online_banner.gd): LT / H kopiert ihn wie in der Lobby.
 var copy_banner = null
+var _title: Label
 
 
 func _init() -> void:
@@ -62,7 +63,8 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING))
+	_title = UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING)
+	box.add_child(_title)
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -159,6 +161,8 @@ func setup(saved_seats: Array) -> void:
 	seats = saved_seats
 	claims.clear()
 	_finished = false
+	# Online liegt die Tafel mit dem Code an Stelle der Überschrift (unsichtbar, Platz bleibt): wie in der Lobby.
+	_title.modulate.a = 0.0 if net else 1.0
 	_render()
 
 
