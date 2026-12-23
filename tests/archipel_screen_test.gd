@@ -360,6 +360,33 @@ func _dice_free() -> void:
 	await get_tree().process_frame
 
 
+## Zugbeginn: kein sichtbares fremdes Feld schaut halb unter den Spielertafeln hervor oder stößt an ihre Unterkante,
+## die Heimatinsel liegt ganz frei (nicht unter den Würfeln). Schultertasten suchen den Ruhepunkt neu.
+func _test_clear_focus() -> void:
+	for players in [2, 3, 4]:
+		var s = AScreen.new()
+		s.bot_delay = 0.0
+		add_child(s)
+		s.start(_seats(1).slice(0, players), {"mode": "archipel"}, 7)
+		s.set_process(false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		ok(s.panels_rect().size != Vector2.ZERO, "Spielertafeln stehen (%d Spieler)" % players)
+		for p in players:
+			var goal: Dictionary = s.view.goal_for(s.clear_focus(p, s.home_center(p)), s.TURN_ZOOM)
+			var half: Array = s.panel_straddles(p, goal)
+			ok(half.is_empty(), "%d Spieler, Platz %d: kein Feld halb unter den Tafeln %s" % [players, p, half])
+			ok(s.focus_trouble(p, goal) < 1.0, "%d Spieler, Platz %d: Heimatinsel ganz frei" % [players, p])
+		s._turn_home = s.home_center(s.game.current)
+		s._turn_focus = s.clear_focus(s.game.current, s._turn_home)
+		s.view.glide_to(s._turn_focus, s.TURN_ZOOM, 0.0)
+		s.view.zoom_by(-s.BoardView.ZOOM_STEP)
+		s._reclear_focus()
+		ok(s.view.home_focus == s.clear_focus(s.game.current, s._turn_home, s.view.zoom()), "Schultertaste: Ruhepunkt für die neue Zoomstufe")
+		s.queue_free()
+		await get_tree().process_frame
+
+
 ## Zugwechsel wie im klassischen Spiel: Abdeckbild zwischen Menschen, Farbband vor dem Zug eines Computers.
 ## „Seit deinem Zug“: dieselbe Tafel wie im klassischen Spiel, mit den zehn Gütern.
 func _test_since() -> void:
@@ -918,6 +945,7 @@ func _run() -> void:
 	await _test_demolish()
 	await _test_explain()
 	await _dice_free()
+	await _test_clear_focus()
 	await _test_turn_change()
 	await _test_signs_true()
 	await _test_since()
