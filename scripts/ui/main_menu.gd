@@ -31,6 +31,7 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
@@ -129,6 +130,7 @@ func _ready() -> void:
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
+	GameCard.warm_up()
 
 
 func _exit_tree() -> void:
@@ -169,7 +171,7 @@ func _build_ui() -> void:
 	root.add_child(_center)
 
 	_main_box = VBoxContainer.new()
-	_main_box.add_theme_constant_override("separation", 14)
+	_main_box.add_theme_constant_override("separation", UITheme.GAP_L)
 	_fill_buttons()
 
 	var hint_row := CenterContainer.new()
@@ -187,7 +189,7 @@ func _build_ui() -> void:
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ver)
 	_hints = HBoxContainer.new()
-	_hints.add_theme_constant_override("separation", 10)
+	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
 	hint_row.add_child(_hints)
 
 

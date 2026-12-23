@@ -36,6 +36,14 @@ static func texture(key: String) -> Texture2D:
 	return _tex[key]
 
 
+## Alle Kartenbilder im Hintergrund laden (Hauptmenü), damit die erste Karte, Münze oder Ertragstafel in der
+## Partie nicht 10–17 ms auf das Entpacken wartet. texture() übernimmt sie dann fertig.
+static func warm_up() -> void:
+	for f in ResourceLoader.list_directory(CARD_DIR):
+		if f.ends_with(".webp") and not _tex.has(f.get_basename()):
+			ResourceLoader.load_threaded_request(CARD_DIR + f)
+
+
 static func res_texture(r: int) -> Texture2D:
 	return texture("res_" + Res.KEYS[r])
 
@@ -64,8 +72,8 @@ static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tin
 	ci.draw_style_box(b, rect)
 	var f := UITheme.font_bold()
 	var word := ci.tr(title)
-	var fs := 16
-	while fs > 12 and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
+	var fs := UITheme.FS_SMALL
+	while fs > UITheme.MIN_FONT and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
 		fs -= 1
 	ci.draw_string(f, rect.position + Vector2(3, 15), word, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6, fs, Color(UITheme.INK, tint.a))
 	var s := rect.size.x * 0.8

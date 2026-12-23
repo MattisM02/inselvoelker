@@ -6,6 +6,7 @@ extends RefCounted
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ATradeAI = preload("res://scripts/archipel/a_trade_ai.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 ## So lange prüft ein Computer ein Angebot (Sekunden bei normalem Tempo).
 const THINK := 0.9
@@ -95,7 +96,7 @@ func _wares_around() -> bool:
 func _partners(p: int) -> Array:
 	var out: Array = []
 	for i in s.game.players.size():
-		if i != p:
+		if i != p and not s.game.has_left(i):
 			var stock: Array = s.game.players[i].stock.duplicate()
 			out.append({"id": i, "name": s.player_name(i), "people": s.game.players[i].people, "color": s.color_of(i), "cap": stock, "room": _room(i),
 				"can_pay": func(want: Array) -> bool: return AGame.covers(stock, want)})
@@ -210,7 +211,7 @@ func _ask_next() -> void:
 	s.hud.show_offer(s.vm.players[s.game.current], s.vm.players[to], s.game.players[to].stock, _offer.give, _offer.want, can_pay, s._kind())
 	var dev := int(s.seats[s.game.current].get("device", -1))
 	if can_withdraw(dev):
-		s.hud.set_info("Warte auf die Antwort von %s. B: Angebot zurückziehen." % s.player_name(to))
+		s.hud.set_info(ControllerType.hint_text(InputRouter.device_kind(dev), "Warte auf die Antwort von %s. B: Angebot zurückziehen." % s.player_name(to)))
 		s.hud.set_hints(InputRouter.device_kind(dev), "B: Angebot zurückziehen")
 
 

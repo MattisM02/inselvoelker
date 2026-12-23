@@ -36,7 +36,7 @@ func _initialize() -> void:
 	ErrorGuard.install()
 	cfg = Game.load_config()
 	for t in ["test_code", "test_crypto", "test_pake", "test_proto", "test_view", "test_rules", "test_wrong_code",
-			"test_bad_messages", "test_pointer", "test_full_game", "test_reconnect", "test_ask"]:
+			"test_bad_messages", "test_pointer", "test_full_game", "test_reconnect", "test_ask", "test_stall", "test_rejoin_token"]:
 		var before := failed
 		call(t)
 		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
@@ -350,6 +350,61 @@ func _session(seat_for_guest: int, seed_value := 11) -> Dictionary:
 	host.begin_game(g, {gid: seat_for_guest}, {"seats": seats, "options": {"board": "standard"}})
 	check(_pump([host, client], func(): return client.game != null), "Gast hat die Partie")
 	return {"host": host, "client": client, "game": g, "code": code, "secret": secret, "port": port, "gid": gid}
+
+
+## Kommt vom Host eine Weile nichts (Leitung hängt, noch keine Trennung), meldet der Gast „hakt“; mit der
+## nächsten Nachricht ist es vorbei. Der Gast fragt dafür in der Partie jede Sekunde nach (ping/pong).
+func test_stall() -> void:
+	var s := _session(1, 41)
+	var host: NetHost = s.host
+	var client: NetClient = s.client
+	var ev: Array = []
+	client.stall.connect(func(a): ev.append(a))
+	check(_pump([host, client], func(): return false, 2200) == false and ev.is_empty(), "Host antwortet: kein Aussetzer")
+	# Nur der Gast arbeitet: Der Host schweigt.
+	check(_pump([client], func(): return client.stalled, 6000), "Gast meldet den Aussetzer")
+	check(client.is_up(), "dabei noch keine Trennung")
+	check(_pump([host, client], func(): return not client.stalled), "nächste Nachricht: Aussetzer vorbei")
+	eq(ev, [true, false], "je eine Meldung an und aus")
+	# Umgekehrt: Der Gast schweigt, der Host merkt es.
+	var hev: Array = []
+	host.guest_stall.connect(func(gid, a): hev.append([gid, a]))
+	check(host._quiet_until.has(int(s.gid)), "nach dem Anfangsstand darf der Gast kurz schweigen (Bildschirm bauen)")
+	host._quiet_until.clear()
+	check(_pump([host], func(): return host.stalled.has(int(s.gid)), 6000), "Host meldet den Aussetzer des Gastes")
+	check(host.is_online(int(s.gid)), "Gast gilt noch als verbunden")
+	check(_pump([host, client], func(): return host.stalled.is_empty()), "Gast meldet sich wieder: vorbei")
+	eq(hev, [[int(s.gid), true], [int(s.gid), false]], "Host: je eine Meldung an und aus")
+	client.close()
+	host.close()
+
+
+## Gemerkte Kennung je Code: Wer das Spiel neu startet und denselben Code eingibt, kommt auf seinen Platz zurück.
+func test_rejoin_token() -> void:
+	var OnlineSession = load("res://scripts/net/online_session.gd")
+	var old: String = OnlineSession.rejoin_path
+	OnlineSession.rejoin_path = "user://net_test_rejoin_%d.json" % OS.get_process_id()
+	eq(OnlineSession.token_for("ABCDEF"), "", "anfangs nichts gemerkt")
+	OnlineSession.remember_token("ABCDEF", "t1")
+	OnlineSession.remember_token("GHJKMN", "t2")
+	eq(OnlineSession.token_for("ABCDEF"), "t1", "Kennung zum Code")
+	eq(OnlineSession.token_for("GHJKMN"), "t2", "zweiter Code eigene Kennung")
+	OnlineSession.remember_token("ABCDEF", "t3")
+	eq(OnlineSession.token_for("ABCDEF"), "t3", "neue Kennung ersetzt die alte")
+	# Alte Einträge und kaputte Dateien verfallen.
+	var f := FileAccess.open(OnlineSession.rejoin_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"ABCDEF": {"token": "alt", "at": 0}, "X": "kaputt"}))
+	f.close()
+	eq(OnlineSession.token_for("ABCDEF"), "", "abgelaufene Kennung gilt nicht")
+	f = FileAccess.open(OnlineSession.rejoin_path, FileAccess.WRITE)
+	f.store_string("{kein json")
+	f.close()
+	eq(OnlineSession.token_for("ABCDEF"), "", "kaputte Datei: nichts gemerkt")
+	DirAccess.remove_absolute(OnlineSession.rejoin_path)
+	OnlineSession.rejoin_path = ""
+	OnlineSession.remember_token("ABCDEF", "t4")
+	eq(OnlineSession.token_for("ABCDEF"), "", "ohne Pfad wird nichts gespeichert")
+	OnlineSession.rejoin_path = old
 
 
 func test_wrong_code() -> void:

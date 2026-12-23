@@ -20,6 +20,7 @@ const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const KB := -1
+const GameScreen = preload("res://scripts/game/game_screen.gd")
 const FRAME_CAP := 60000
 
 var passed := 0
@@ -65,6 +66,7 @@ func _ready() -> void:
 		return
 	test_build_seats()
 	test_lobby_bots()
+	test_neuling_start()
 	await test_full_game()
 	await test_debug_win_and_hotseat()
 	await test_storm_ui()
@@ -305,6 +307,50 @@ func _test_bots_keep_human_people(lobby) -> void:
 
 
 # --- Komplette Testpartie ----------------------------------------------------------------
+
+## Erster Start, allein: A meldet bereit, ein zweites A startet mit Computern; im Aufbau steht die Vorauswahl
+## auf dem ertragreichsten Bauplatz.
+func test_neuling_start() -> void:
+	var lobby = LobbyScript.new()
+	add_child(lobby)
+	var started := []
+	lobby.start_requested.connect(func(seats, _opts): started.append(seats))
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(0, &"accept")
+	check(lobby._seats.size() == 1 and lobby._seats[0].locked and started.is_empty(), "Neuling: beigetreten und bereit, noch kein Start")
+	InputRouter.pressed.emit(0, &"accept")
+	eq(started.size(), 1, "Neuling: allein bereit, zweites A startet")
+	if not started.is_empty():
+		eq(started[0].size(), 3, "Neuling: mit 2 Computern aufgefüllt")
+	lobby.queue_free()
+	# Zwei Menschen: A startet nicht vorzeitig, solange jemand fehlen könnte.
+	var duo = LobbyScript.new()
+	add_child(duo)
+	var duo_started := []
+	duo.start_requested.connect(func(seats, _opts): duo_started.append(seats))
+	for d in [0, 1]:
+		InputRouter.pressed.emit(d, &"accept")
+		InputRouter.pressed.emit(d, &"accept")
+	InputRouter.pressed.emit(0, &"accept")
+	check(duo_started.is_empty(), "zu zweit: weiteres A startet nicht (Start bleibt dafür)")
+	duo.queue_free()
+	var g := Game.new()
+	g.setup(Game.load_config("res://data/balance.json"), ["handelsliga", "bergvolk", "waldlaeufer"], 77)
+	var spots: Array = g.valid_settlement_spots(0)
+	var best: int = GameScreen.best_setup_spot(g, spots)
+	var top := 0
+	for v in spots:
+		var pips := 0
+		for hi in g.board.vertices[int(v)].hexes:
+			if g.board.hexes[hi].land and Res.TERRAIN_RES.has(g.board.hexes[hi].terrain):
+				pips += g.board.pips(int(g.board.hexes[hi].number))
+		top = maxi(top, pips)
+	var mine := 0
+	for hi in g.board.vertices[best].hexes:
+		if g.board.hexes[hi].land and Res.TERRAIN_RES.has(g.board.hexes[hi].terrain):
+			mine += g.board.pips(int(g.board.hexes[hi].number))
+	check(spots.has(best) and mine >= top - 2, "Aufbau: Vorauswahl auf einem der ertragreichsten Plätze (%d von %d Punkten)" % [mine, top])
+
 
 func test_full_game() -> void:
 	await _new_main()
@@ -595,7 +641,9 @@ func test_debug_win_and_hotseat() -> void:
 	press(&"accept")
 	eq(gs.mode, "board", "Tastatur bestätigt den Platz")
 	press(&"accept")  # Siedlung
+	check(gs.hud.cue_text().contains("Straße"), "Band fordert jetzt die Straße")
 	press(&"accept")  # Straße
+	eq(gs.hud.cue_text(), "", "erledigte Aufforderung verschwindet sofort")
 	eq(gs.mode, "cover", "nächster Platz wieder mit Abdeckbild")
 	check(gs.mode_player != start_p, "Platz gewechselt")
 	press(&"accept")
@@ -1706,7 +1754,7 @@ func test_resign() -> void:
 	gs._advance()
 	gs.open_pause(KB)
 	var texts: Array = gs.pause_menu._widget._items.map(func(it): return str(it.text))
-	check(texts.has("Aufgeben"), "Pausemenü zeigt „Aufgeben“ (%s)" % ", ".join(texts))
+	check(texts.has("Spieler verlässt"), "Pausemenü zeigt „Spieler verlässt“ (%s)" % ", ".join(texts))
 	eq(gs.pause_menu.resign_seats.size(), 2, "zwei Menschen am Gerät: beide wählbar")
 	gs.pause_menu._on_main_choice("resign")
 	eq(gs.pause_menu.page, "resign", "erst wählen, wer aufgibt")

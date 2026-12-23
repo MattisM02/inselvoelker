@@ -388,7 +388,8 @@ func test_lobby() -> void:
 
 	# Gast geht: Platz wird frei.
 	g3.close()
-	check(await wait_for(func(): return lb._seats.size() == 3, 20000), "Gast weg: Platz frei")
+	# Der Abschied geht noch über den gestanzten Weg hinaus: Der Host merkt es sofort, nicht erst nach dem Zeitablauf.
+	check(await wait_for(func(): return lb._seats.size() == 3, 3000), "Gast weg: Platz sofort frei")
 	check(await wait_for(func(): return gl._seats.size() == 3), "die anderen Gäste sehen es")
 
 	# Host schließt die Lobby: Gäste fliegen mit Meldung raus.
