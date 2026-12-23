@@ -89,6 +89,10 @@ func _key(code: Key) -> void:
 		var ev := InputEventKey.new()
 		ev.keycode = code
 		ev.physical_keycode = code
+		# Buchstaben und Ziffern tragen ein Zeichen wie echte Tasten (Codeeingabe, Namen).
+		var s := OS.get_keycode_string(code)
+		if s.length() == 1:
+			ev.unicode = s.unicode_at(0)
 		ev.pressed = down
 		Input.parse_input_event(ev)
 

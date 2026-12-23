@@ -90,6 +90,11 @@ func open(list: Array, start: String, marks: Array, kind: String, more := {}, wh
 	for i in items.size():
 		if str(items[i].id) == start:
 			index = i
+	# Zugbeginn: die erste Kachel, die jetzt wirklich geht (frei und bezahlbar), sonst die erste freie.
+	for i in items.size():
+		if index < 0 and bool(items[i].get("enabled", true)) and str(items[i].get("reason", "")) == "" \
+				and (not PictureTile.has_cost(items[i]) or PictureTile.cost_marks(items[i]).all(func(m): return int(m.missing) == 0)):
+			index = i
 	for i in items.size():
 		if index < 0 and bool(items[i].get("enabled", true)):
 			index = i

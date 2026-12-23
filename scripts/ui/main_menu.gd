@@ -78,6 +78,8 @@ var _title_box: VBoxContainer
 var _center: CenterContainer
 var _margin: MarginContainer
 var _main_box: VBoxContainer
+## Hülle um die Knopfliste: verkleinert sie, wenn sie samt Titel nicht ins Bild passt (UI-Größe 125 %).
+var _main_fit: Container
 var _widget: Control
 var _hints: HBoxContainer
 ## Geräteart des zuletzt benutzten Geräts: bestimmt die Tastenbilder.
@@ -142,8 +144,8 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	# Die Knopfliste des Hauptmenüs hängt aus, solange eine andere Tafel offen ist: dann selbst freigeben.
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(_main_box) and _main_box.get_parent() == null:
-		_main_box.free()
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_main_fit) and _main_fit.get_parent() == null:
+		_main_fit.free()
 
 
 func _build_ui() -> void:
@@ -172,6 +174,7 @@ func _build_ui() -> void:
 
 	_main_box = VBoxContainer.new()
 	_main_box.add_theme_constant_override("separation", UITheme.GAP_L)
+	_main_fit = UITheme.fit_box(_main_box, Vector2.ZERO)
 	_fill_buttons()
 
 	var hint_row := CenterContainer.new()
@@ -201,13 +204,34 @@ func _set_widget(w: Control) -> void:
 	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
-			_center.remove_child(_main_box)
+			_center.remove_child(_main_fit)
+		elif _widget.get_parent() != null and _widget.get_parent().has_method("factor"):
+			_widget.get_parent().queue_free()
 		else:
 			_widget.queue_free()
 	_widget = w
+	var room := page_room()
+	if w.has_method("fit_room"):
+		w.fit_room(room)
+	var shown := w
 	if w.get_parent() == null:
-		_center.add_child(w)
-	_animate_in(w)
+		# Jede Tafel passt ganz ins Bild: was größer ist als der Platz (UI-Größe 125 %), wird verkleinert.
+		shown = UITheme.fit_box(w, room)
+		_center.add_child(shown)
+	elif w.get_parent().has_method("factor"):
+		shown = w.get_parent()
+		shown.max_size = room
+		if shown.get_parent() == null:
+			_center.add_child(shown)
+	_animate_in(shown)
+
+
+## Platz für eine Tafel ohne Titelblock: Bild minus Ränder und Tastenzeile (bei UI-Größe 125 % nur 1024×576).
+func page_room() -> Vector2:
+	var vp := get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var hints := maxf(_hints.get_combined_minimum_size().y, UITheme.KEY_GLYPH_LARGE + 4.0) if _hints != null else 44.0
+	var title := (_title_box.get_combined_minimum_size().y + 6.0) if _title_box != null and _title_box.visible else 0.0
+	return Vector2(vp.x - 128.0, vp.y - 40.0 - 36.0 - 6.0 - hints - title)
 
 
 ## Steht die aktuelle Seite links neben der Insel?
