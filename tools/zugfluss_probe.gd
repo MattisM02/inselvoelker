@@ -45,7 +45,10 @@ func _run():
 		var g = gs.game
 		if g.phase == Game.Phase.GAME_OVER: break
 		var st: bool = g.is_setup() or g.phase == Game.Phase.START_ROLL or gs.mode == "intro"
-		if st: setup += dt
+		if st:
+			setup += dt
+			var sk := "Aufbau %s %s" % ["Mensch" if g.active == 0 else "Computer", gs.mode]
+			buckets[sk] = buckets.get(sk, 0.0) + dt
 		else:
 			var key := ("Mensch " if g.active == 0 else "Computer ") + str(gs.mode)
 			buckets[key] = buckets.get(key, 0.0) + dt
