@@ -2,17 +2,21 @@ extends Node
 ## Screenshots der Spiel-UI für Vorher/Nachher-Vergleiche: Hauptmenü, Optionen, Testpartie-Seite, Lobby,
 ## Spiel (Aktionsleiste), Pause, Handel (Rohstoffwahl), Abwerfen bei einer 7, Zugwechsel, Angebot, Sieg.
 ## Aufruf (mit Fenster): godot --path . --resolution 1920x1080 res://tools/ui_shots.tscn --audio-driver Dummy --
-##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720] [--lang=en] [--text=130]
+##   --out=<ordner> [--prefix=ui_fertig_vorher] [--size=1280x720] [--lang=en] [--text=130] [--ui=125]
+## Zu jedem Bild prüft tools/text_fit.gd die sichtbaren Texte; Befunde stehen in <ordner>/<prefix>_textfit.txt.
 
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
+const TextFit = preload("res://tools/text_fit.gd")
 
 var _out := ""
 var _prefix := "ui"
 var _size := Vector2i.ZERO
 var _lang := ""
 var _text := 0
+var _ui := 0
+var _fit: Array[String] = []
 var _main: Node
 
 
@@ -27,6 +31,8 @@ func _ready() -> void:
 			_lang = v
 		elif a.begins_with("--text="):
 			_text = int(v)
+		elif a.begins_with("--ui="):
+			_ui = int(v)
 		elif a.begins_with("--size="):
 			_size = Vector2i(int(v.get_slice("x", 0)), int(v.get_slice("x", 1)))
 	if _out == "" or DisplayServer.get_name() == "headless":
@@ -58,6 +64,8 @@ func _run() -> void:
 	_apply_size()
 	if _text > 0:
 		preload("res://scripts/ui/ui_theme.gd").text_scale = _text / 100.0
+	if _ui > 0:
+		get_tree().root.content_scale_factor = _ui / 100.0
 	if _lang != "":
 		preload("res://scripts/core/i18n.gd").apply(_lang)
 	await _frames(45)
@@ -422,3 +430,7 @@ func _shot(name: String) -> void:
 	var path := _out.path_join("%s_%s_%dx%d.png" % [_prefix, name, img.get_width(), img.get_height()])
 	img.save_png(path)
 	print("ui_shots: ", path)
+	for f in TextFit.check(get_tree().root):
+		_fit.append("%s | %s" % [name, f])
+	var rep := FileAccess.open(_out.path_join("%s_textfit.txt" % _prefix), FileAccess.WRITE)
+	rep.store_string("\n".join(_fit) + "\n")
