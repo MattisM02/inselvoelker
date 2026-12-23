@@ -83,6 +83,8 @@ var view
 var hud
 ## Ebene über der Anzeige, unter dem Pausemenü (Ebene 10).
 var layer: CanvasLayer
+## Eigene Prüfung für Audio.defer_build (beim Verlassen wieder entfernt).
+var _defer_fn := Callable()
 var _root: Control
 ## Ertragsschilder nach dem Wurf: eigene Ebene über Bühne und Tafeln, verdeckt nur unter Abdeckbild und Pause.
 var gains: GainShelf
@@ -190,7 +192,8 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		# Der Bauton gehört zum Aufprall der Figur, nicht zum Ereignis (sonst 0,24 s zu früh).
 		var audio := _audio()
 		if audio != null and "defer_build" in audio:
-			audio.defer_build = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
+			_defer_fn = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
+			audio.defer_build = _defer_fn
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
 	if hud != null and "held_fn" in hud:
@@ -225,6 +228,14 @@ func _prewarm() -> void:
 		warm.queue_free()
 		_flyers[0].node.visible = false
 		_flyers[0].node.modulate.a = 1.0
+
+
+## Endet die Partie, gibt Fx den Bauton wieder frei: Sonst riefe Audio danach (etwa in der Anleitung) die
+## Prüfung einer gelöschten Fx auf (Skriptfehler „reduced“ auf fremdem Knoten).
+func _exit_tree() -> void:
+	var audio := _audio()
+	if audio != null and "defer_build" in audio and audio.defer_build == _defer_fn:
+		audio.defer_build = Callable()
 
 
 func reduced() -> bool:
@@ -497,17 +508,6 @@ func open_res() -> bool:
 
 func stolen_open(thief: int, victim: int) -> bool:
 	return open_res() or _sees(thief) or _sees(victim)
-
-
-## Mitte der Hand unten (wenn sie gerade zu sehen ist), sonst das Spielerbanner.
-func _hand_of(p: int) -> Callable:
-	var banner := _banner_of(p)
-	return func() -> Vector2:
-		if hud != null and hud.has_method("hand_rect"):
-			var r: Rect2 = hud.hand_rect()
-			if r.size != Vector2.ZERO:
-				return _rect_center(r)
-		return banner.call()
 
 
 func _bank_pos() -> Vector2:

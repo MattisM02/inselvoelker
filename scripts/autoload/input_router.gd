@@ -25,6 +25,8 @@ signal wheel(step: int, pos: Vector2)
 signal pointer_drag(button: int, rel: Vector2, pos: Vector2)
 ## Gesamtansicht gewünscht: Doppelklick mit der mittleren Maustaste.
 signal camera_home
+## F11 oder Alt+Enter hat den Fenstermodus gewechselt (Optionen zeigen ihn sofort an).
+signal window_mode_changed(mode: String)
 
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
@@ -379,10 +381,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			cb.call(KEY_NONE if code in FIXED_KEYS else code)
 			return
-		if code == KEY_F11:
-			# Vollbild umschalten: keine Aktion, kein Lobby-Beitritt, Tastenwiederholung ignorieren.
-			if event.pressed and not event.echo and is_inside_tree():
-				load("res://scripts/core/settings.gd").toggle_fullscreen()
+		if code == KEY_F11 or (event.alt_pressed and code in [KEY_ENTER, KEY_KP_ENTER]):
+			# Vollbild umschalten (F11 oder Alt+Enter): keine Aktion, kein Lobby-Beitritt, Wiederholung ignorieren.
+			if event.pressed and not event.echo:
+				window_mode_changed.emit(load("res://scripts/core/settings.gd").toggle_fullscreen())
 			if is_inside_tree():
 				get_viewport().set_input_as_handled()
 			return

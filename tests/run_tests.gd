@@ -93,11 +93,11 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_thinker_same_moves",
+		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
@@ -2686,6 +2686,73 @@ func test_settings() -> void:
 		check(Game.load_config("res://data/balance.json", b[0]).size() > 0, "Brettgröße %s in balance.json" % b[0])
 
 
+## Fenster (Nachtschicht 23.12.): Lage, Größe und Bildschirm bleiben, nur sichtbare Lagen gelten, Alt+Enter wie F11.
+func test_window_options() -> void:
+	var s := Settings.sanitize({"window_rect": [100, 80, 1280, 720], "screen": 1})
+	eq([s.window_rect, s.screen], [[100, 80, 1280, 720], 1], "Fensterlage und Bildschirm bleiben")
+	eq(Settings.sanitize({"window_rect": [0, 0, 20, 10]}).window_rect, [], "winziges Fenster -> mittig")
+	eq(Settings.sanitize({"window_rect": "groß", "screen": "zwei"}).window_rect, [], "Unsinn -> mittig")
+	eq(Settings.sanitize({"window_rect": [1, 2, 3]}).window_rect, [], "zu wenig Werte -> mittig")
+	eq(Settings.sanitize({"window_rect": [1e12, 0, 800, 600]}).window_rect, [], "unmögliche Lage -> mittig")
+	eq(Settings.sanitize({"screen": 999}).screen, -1, "unbekannter Bildschirm -> Standard")
+	eq(Settings.defaults().window_rect, [], "erster Start: mittig")
+	var screens := [Rect2i(0, 0, 2560, 1400), Rect2i(2560, 0, 1920, 1040)]
+	eq(Settings.rect_screen(Rect2i(200, 100, 1280, 720), 32, screens), 0, "auf dem Hauptbildschirm")
+	eq(Settings.rect_screen(Rect2i(3000, 200, 1280, 720), 32, screens), 1, "auf dem zweiten Monitor")
+	eq(Settings.rect_screen(Rect2i(5000, 200, 1280, 720), 32, screens), -1, "Monitor abgesteckt -> mittig neu")
+	eq(Settings.rect_screen(Rect2i(200, 10, 1280, 720), 32, screens), -1, "Titelleiste über dem Rand -> mittig neu")
+	eq(Settings.rect_screen(Rect2i(-1200, 100, 1280, 720), 32, screens), -1, "großteils links draußen -> mittig neu")
+	var saved := Settings.defaults()
+	saved.merge({"window_mode": "window", "window_rect": [2700, 60, 1600, 900], "screen": 1}, true)
+	eq(Settings.save_settings(saved, TEST_SETTINGS), OK, "Fensterlage speichern")
+	eq(Settings.load_settings(TEST_SETTINGS), saved, "Fensterlage laden = gespeichert")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	# Alt+Enter und Alt+Ziffernblock-Enter schalten um wie F11 und lösen kein Bestätigen aus.
+	Settings.live_path = ""
+	var router = root.get_node("InputRouter")
+	var modes := []
+	var cmds := []
+	var on_mode := func(m: String): modes.append(m)
+	var on_cmd := func(_d: int, c: StringName): cmds.append(c)
+	router.window_mode_changed.connect(on_mode)
+	router.pressed.connect(on_cmd)
+	for code in [KEY_ENTER, KEY_KP_ENTER, KEY_F11]:
+		for down in [true, false]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code
+			ev.alt_pressed = code != KEY_F11
+			ev.pressed = down
+			router._input(ev)
+	router.window_mode_changed.disconnect(on_mode)
+	router.pressed.disconnect(on_cmd)
+	eq(modes.size(), 3, "Alt+Enter, Alt+Ziffernblock-Enter und F11 schalten den Fenstermodus um")
+	eq(cmds, [], "Alt+Enter bestätigt nichts")
+	# Wechsel bei offenen Optionen: Anzeige und Speicherstand folgen.
+	var o = OptionsList.new()
+	o.save_path = ""
+	o.setup(Settings.defaults())
+	o._on_window_mode("window")
+	eq([o.values.window_mode, o.value_text("window_mode")], ["window", "⯇ Fenster ⯈"], "F11 bei offenen Optionen: angezeigter Modus folgt")
+	o.free()
+
+
+## Sprachwechsel ohne Neustart: Tastenzeilen (beim Aufbau übersetzt) kommen in der neuen Sprache neu.
+func test_hint_language() -> void:
+	var row := HBoxContainer.new()
+	get_root().add_child(row)
+	var KH = load("res://scripts/ui/key_hints.gd")
+	I18n.apply("en")
+	KH.fill(row, "keyboard", "A: bestätigen · +: Pause")
+	var texts := func() -> Array:
+		return row.get_children().filter(func(c): return c is Label).map(func(l): return l.text)
+	eq(texts.call(), ["confirm", "Pause"], "englisch aufgebaut")
+	I18n.apply("de")
+	KH.refresh_all(self)
+	eq(texts.call(), ["bestätigen", "Pause"], "nach dem Wechsel deutsch")
+	row.free()
+	TranslationServer.set_locale("de")
+
+
 ## Spielgeschwindigkeit: ein Faktor für alle Dauern; Texte gedeckelt, Lesezeiten nie kürzer als bei „Normal“.
 func test_tempo() -> void:
 	eq(Settings.BOT_SPEEDS.map(func(x): return x[0]), Tempo.SCALES.keys(), "je Stufe ein Faktor")
@@ -3090,20 +3157,39 @@ func test_hud_kit() -> void:
 	var after: Array = hud._players_row.get_children()
 	check(after[3] == tiles[3] and after[0] == tiles[0], "andere Kartenzahl: Tafel bleibt stehen")
 	eq(int(after[3].get_node("CardBack").count), 1, "andere Kartenzahl: Zahl auf dem Kartenrücken neu")
-	# Andere Anzeige (Siegpunkte durch eine Siedlung): nur diese Tafel wird neu gebaut.
+	# Mehr Siegpunkte (eine Siedlung): die Tafel bleibt stehen, nur die Zahl der Stern-Plakette ändert sich.
 	var free_spot: int = g.valid_settlement_spots(3)[0] if not g.valid_settlement_spots(3).is_empty() else g.board.vertices.size() - 1
 	g.buildings[free_spot] = {"player": 3, "city": false}
 	hud.update_players(g)
 	var after2: Array = hud._players_row.get_children()
-	check(after2[3] != tiles[3] and after2[0] == tiles[0], "nur die geänderte Tafel wird neu gebaut")
+	check(after2[3] == tiles[3] and after2[0] == tiles[0], "mehr Siegpunkte: Tafel bleibt stehen")
+	var vp_label: Label = after2[3].find_child("VpPlaque", true, false).find_children("*", "Label", true, false)[0]
+	eq(vp_label.text, str(g.public_vp(3)), "mehr Siegpunkte: Zahl auf der Stern-Plakette neu")
+	# Neuer Marker (Handelsweg): nur diese Tafel wird neu gebaut.
+	var road_was: int = g.longest_road_holder
+	g.longest_road_holder = 3
+	hud.update_players(g)
+	var after3: Array = hud._players_row.get_children()
+	check(after3[3] != tiles[3] and after3[0] == tiles[0], "nur die Tafel mit neuem Marker wird neu gebaut")
+	g.longest_road_holder = road_was
 	g.buildings.erase(free_spot)
 	hud.update_players(g)
+	after = hud._players_row.get_children()
 	eq(after.size(), 4, "weiterhin eine Tafel je Spieler")
 	tiles = after
 	var a1: Vector2 = hud.player_anchor(1)
 	var r1: Rect2 = hud.player_rect(1)
 	check(r1.has_point(a1), "Anker liegt in der Tafel")
 	check(hud.player_rect(2).position.x > r1.position.x, "Tafel am Zug rückt ein")
+	# Zugwechsel: alle Tafeln bleiben stehen (nur Rahmen, Name und Einrückung ändern sich), die neue rückt ein.
+	var act_was: int = g.active
+	g.active = (act_was + 1) % 4
+	hud.update_players(g)
+	check(hud._players_row.get_children() == tiles, "Zugwechsel: Tafeln bleiben stehen")
+	check(hud.player_rect(g.active).position.x > hud.player_rect(act_was).position.x, "Zugwechsel: neue Tafel am Zug rückt ein")
+	check(tiles[g.active].has_meta("studs") and not tiles[act_was].has_meta("studs"), "Zugwechsel: Beschläge wandern mit")
+	g.active = act_was
+	hud.update_players(g)
 	check(hud.player_rect(3).position.y > r1.end.y, "Tafeln untereinander")
 	eq(hud.player_anchor(9), Vector2.INF, "kein Anker ohne Spieler")
 	check(r1.end.x <= Hud.BOARD_MARGINS[0] + 0.5, "Spalte links vom Brett")
@@ -3125,6 +3211,20 @@ func test_hud_kit() -> void:
 	eq(bar._row.get_child(0).custom_minimum_size, ActionBar.TILE, "klassische Kachel in den eigenen Maßen")
 	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
+	# Neue Einträge nach einer Eingabe: Schaltflächen bleiben stehen, wenn sich nur Bestand/Freigabe ändern;
+	# nur eine geänderte Schaltfläche wird neu gebaut.
+	var cells: Array = bar._row.get_children()
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 3], "enabled": true},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	check(bar._row.get_children() == cells, "nur Bestand und Freigabe anders: Schaltflächen bleiben stehen")
+	var chip_city = bar._row.get_child(0).find_child("Cost", true, false).get_child(1)
+	eq(chip_city.missing(), 0, "Bestand an der stehenden Schaltfläche nachgezogen")
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 3], "enabled": true},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true, "hint": "neu"}, {"id": "x", "text": "Mehr", "icon": "stadt"}])
+	var cells2: Array = bar._row.get_children()
+	check(cells2.size() == 3 and cells2[0] == cells[0] and cells2[1] == cells[1], "neue Schaltfläche am Ende, die anderen bleiben")
+	bar.setup("", [{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	check(bar._row.get_child_count() == 1 and bar._row.get_child(0) != cells[1] and bool(bar._row.get_child(0).get_meta("item").get("primary")), "anderer Eintrag an der Stelle: neu gebaut")
 	bar.free()
 	hud.free()
 
@@ -6435,6 +6535,48 @@ func test_bot_fair_trade() -> void:
 ## Computer fragen gezielt: nur wer den Wunsch übrig hat und das Angebotene braucht, nie den Führenden,
 ## nach einer Absage eine Runde lang nicht wieder.
 ## Schwer zählt die Stärkste Wache als Ziel: fehlende Wächter, auch gegen einen Halter.
+## Menschlichere Computer: Sturm nie aufs eigene Feld und dorthin, wo es etwas zu ziehen gibt; ein Bau
+## zum Sieg geht auch bei Leicht immer vor; Schwer schätzt andere mit deren eigenen Planwerten.
+func test_bot_feinschliff() -> void:
+	var g = fresh(31)
+	var bot = Bot.new(5)
+	var v0 := vertex_where(g, func(x): return g._distance_ok(x))
+	g.buildings[v0] = {"player": 0, "city": true}
+	var v1 := vertex_where(g, func(x): return g._distance_ok(x) and g.board.vertices[x].hexes.size() == 3)
+	g.buildings[v1] = {"player": 1, "city": true}
+	give(g, 1, arr(1, 1, 0, 0, 0))
+	var v2 := vertex_where(g, func(x): return g._distance_ok(x))
+	g.buildings[v2] = {"player": 2, "city": true}  # Spieler 2 hat keine Karten
+	g.active = 0
+	g.phase = Game.Phase.MOVE_STORM
+	for s in 10:
+		bot.rng.seed = s
+		var hi: int = bot._storm_target(g)
+		eq(bot._storm_hits(g, hi, 0), 2, "Sturm: Feld mit Gegner, der Karten hat, ohne eigenes Gebäude (Seed %d)" % s)
+	# Sieg geht vor Absicht-Fehlern (Leicht macht oft welche).
+	for s in 20:
+		var w = fresh(32)
+		var vw := vertex_where(w, func(x): return w._distance_ok(x))
+		w.buildings[vw] = {"player": 0, "city": false}
+		for k in 8:
+			w.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+		give(w, 0, arr(0, 0, 0, 3, 4))
+		var b = Bot.new(s)
+		b.set_levels_from_seats([{"bot": true, "level": "easy"}, {"bot": true}, {"bot": true}, {"bot": true}])
+		b.step(w)
+		eq(w.phase, Game.Phase.GAME_OVER, "Leicht baut die Stadt zum Sieg (Seed %d)" % s)
+	# Schwer schätzt einen Mitspieler mit dessen Planwerten und behält die eigenen.
+	var h = fresh(33)
+	var hb = Bot.new(1)
+	hb.set_levels_from_seats([{"bot": true, "level": "hard"}, {"bot": true, "level": "hard"}, {"bot": true}, {"bot": true}])
+	hb.plan.use_people(str(h.players[0].people_id))
+	var other: Array = hb._goals(h, 1)
+	eq(hb.plan._people.get_slice("@", 0), str(h.players[0].people_id), "eigene Planwerte bleiben eingestellt")
+	hb.plan.use_people(str(h.players[1].people_id))
+	var direct: Array = hb.plan.goals(h, 1, hb)
+	eq(other.map(func(x): return x.score), direct.map(func(x): return x.score), "Ziele des Mitspielers mit seinen Werten")
+
+
 func test_bot_planner_guard() -> void:
 	var Planner = preload("res://scripts/ai/planner.gd")
 	var g = fresh(24)

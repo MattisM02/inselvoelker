@@ -6,6 +6,7 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
+const Baked = preload("res://scripts/ui/baked.gd")
 
 var res := 0
 var need := 1
@@ -42,24 +43,37 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	var px := size.y
-	var r := Rect2(Vector2.ZERO, Vector2(px, px))
+	# Einmal als Bild gerechnet (baked.gd): Die Leiste zeichnet ihre Münzen bei jedem Einhängen neu, sonst je
+	# Münze Kreis, Ring, Symbol und Zahl.
 	var short := missing() > 0
+	var key := "chip|%d|%d|%d|%.1f|%.1f" % [res, int(short), need, size.x, size.y]
+	# Die Menge steht unten rechts etwas über den Rand hinaus (mit Kontur): Bildfläche dafür größer.
+	var area := size + Vector2(4, 6)
+	var tex := Baked.texture(self, key, area, func(ci: CanvasItem): _paint(ci, size, res, need, short))
+	if tex != null:
+		Baked.blit(self, tex, Rect2(Vector2.ZERO, area))
+	else:
+		_paint(self, size, res, need, short)
+
+
+static func _paint(ci: CanvasItem, sz: Vector2, r_id: int, need_n: int, short: bool) -> void:
+	var px := sz.y
+	var r := Rect2(Vector2.ZERO, Vector2(px, px))
 	# Münze in Rohstofffarbe (wie die Handkarten), damit das Symbol auf dunklem Holz lesbar bleibt.
-	var coin: Color = Res.COLORS[res]
+	var coin: Color = Res.COLORS[r_id]
 	if short:
 		# Entsättigt und abgedunkelt: fehlt, ohne Rot-Grün-Gegensatz. Nur so dunkel, dass man auf dem gesperrten
 		# (dunklen) Knopf noch erkennt, WELCHER Rohstoff fehlt.
 		var grey := coin.get_luminance()
 		coin = Color(grey, grey, grey).darkened(0.25)
-	draw_circle(r.get_center(), px * 0.5, coin)
-	draw_arc(r.get_center(), px * 0.5 - 0.75, 0.0, TAU, 24, UITheme.INK, 1.5, true)
-	SymbolIcon.draw_symbol(self, "res:%d" % res, r.grow(-px * 0.14), Color(1, 1, 1, 0.7) if short else Color.WHITE)
+	ci.draw_circle(r.get_center(), px * 0.5, coin)
+	ci.draw_arc(r.get_center(), px * 0.5 - 0.75, 0.0, TAU, 24, UITheme.INK, 1.5, true)
+	SymbolIcon.draw_symbol(ci, "res:%d" % r_id, r.grow(-px * 0.14), Color(1, 1, 1, 0.7) if short else Color.WHITE)
 	var font := UITheme.font_bold()
 	var fs := maxi(UITheme.MIN_FONT, int(px * 0.72))  # Ziffern nie unter der Mindestgröße
-	var text := str(need) if need > 1 else ""
+	var text := str(need_n) if need_n > 1 else ""
 	var col := UITheme.PARCHMENT.darkened(0.15) if short else UITheme.PARCHMENT
 	if text != "":
 		var pos := Vector2(px * 0.55, px + 2.0)
-		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		ci.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, UITheme.INK)
+		ci.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

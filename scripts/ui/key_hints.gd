@@ -35,6 +35,51 @@ static func fill(row: HBoxContainer, kind: String, base: String, glyph := UIThem
 		if pair.keys.size() == 1:
 			text.set_meta("cmd", pair.keys[0])
 		row.add_child(text)
+	# Der Text wird hier schon übersetzt: beim Sprachwechsel baut refresh_all die Zeile aus base neu.
+	row.set_meta("key_hints", [kind, base, glyph, font, outline])
+
+
+## Sprache gewechselt (Optionen): alle Tastenzeilen im Baum in der neuen Sprache neu aufbauen. Eine Zeile mit
+## Meta "refill" (Callable) baut ihr Besitzer selbst (HUD: Zeile mit Zusatz „Volk“).
+static func refresh_all(tree: SceneTree) -> void:
+	if tree == null or tree.root == null:
+		return
+	for row in tree.root.find_children("*", "HBoxContainer", true, false):
+		if not row.has_meta("key_hints"):
+			continue
+		if row.has_meta("refill"):
+			(row.get_meta("refill") as Callable).call()
+			continue
+		var a: Array = row.get_meta("key_hints", [])
+		if a.size() == 5:
+			fill(row, a[0], a[1], a[2], a[3], a[4])
+
+
+## Fußzeile der Menüs (Hauptmenü und Pause gleich): [[Befehl, Text], …] als große Tastenbilder mit Text in
+## Zwischenüberschrift. Optionaler dritter Eintrag: Hinweis nur für die echte Tastatur ([Befehl, Text];
+## null = dort keiner). Jede Taste ist anklickbar (hover), so hat jede Tafel ein sichtbares „Zurück“.
+static func fill_pairs(row: HBoxContainer, kind: String, pairs: Array) -> void:
+	row.set_meta("pairs", pairs)
+	for c in row.get_children():
+		c.queue_free()
+	for p in pairs:
+		var pair: Array = p
+		if pair.size() > 2 and kind == "keyboard":
+			if pair[2] == null:
+				continue
+			pair = pair[2]
+		var key := ButtonGlyph.make(kind, pair[0], UITheme.KEY_GLYPH_LARGE)
+		key.set_meta("cmd", pair[0])
+		row.add_child(key)
+		var l := Label.new()
+		l.text = pair[1]
+		l.set_meta("cmd", pair[0])
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
+		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		row.add_child(l)
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(18, 0)
+		row.add_child(gap)
 
 
 ## Maus: Befehl der Taste unter pos (wie ein Druck auf sie), leer = keine.
