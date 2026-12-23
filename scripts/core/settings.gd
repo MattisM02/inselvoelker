@@ -5,6 +5,7 @@ extends RefCounted
 ##          Settings.save_settings(s)
 
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
+const SafeFile = preload("res://scripts/core/safe_file.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const UIThemeScript = preload("res://scripts/ui/ui_theme.gd")
 
@@ -149,7 +150,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 
 static func load_settings(path := PATH) -> Dictionary:
 	var cf := ConfigFile.new()
-	if cf.load(path) != OK:
+	if SafeFile.load_config(cf, path) != OK:
 		var first := defaults()
 		if OS.get_environment("SteamDeck") == "1":  # setzt Steam auf dem Deck: dort Mittel als Vorgabe
 			set_quality(first, "medium")
@@ -201,7 +202,7 @@ static func save_settings(s: Dictionary, path := PATH) -> int:
 	var cf := ConfigFile.new()
 	for key in clean:
 		cf.set_value(SECTION, key, clean[key])
-	return cf.save(path)
+	return SafeFile.save_config(cf, path)
 
 
 static func board_index(preset: String) -> int:
