@@ -71,8 +71,9 @@
     },
     "waldlaeufer": {
       "name": "Waldläufer",
-      "color": "#6C2A92",
-      "color_name": "Purpur",
+      "color": "#FFAEC9",
+      "board_color": "#F88AB0",
+      "color_name": "Rosa",
       "symbol": "diamond",
       "playstyle": "Breit ausdehnen, Sturm aushalten",
       "passive": "Ein Feld mit Sturm liefert trotzdem 1 Karte pro Gebäude",
