@@ -1839,6 +1839,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"rb":
 		view.zoom_by(BoardView.ZOOM_STEP)
 		return
+	# Angebot wartet auf einen Menschen an einem anderen Gerät: Der Anbieter zieht es mit B zurück.
+	if mode == "offer" and cmd == &"back" and trade.can_withdraw(device):
+		trade.withdraw()
+		return
 	if not _owns(device):
 		return
 	if cmd == (&"info" if device == InputRouter.KEYBOARD else &"y") and _toggle_help():

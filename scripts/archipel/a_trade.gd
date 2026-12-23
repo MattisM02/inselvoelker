@@ -206,7 +206,34 @@ func _ask_next() -> void:
 	# Mensch: dieselbe Angebotstafel wie im klassischen Spiel, beantwortet mit dem eigenen Gerät.
 	asked = to
 	s.mode = "offer"
-	s.hud.show_offer(s.vm.players[s.game.current], s.vm.players[to], s.game.players[to].stock, _offer.give, _offer.want, true, s._kind())
+	var can_pay := AGame.covers(s.game.players[to].stock, _offer.want)
+	s.hud.show_offer(s.vm.players[s.game.current], s.vm.players[to], s.game.players[to].stock, _offer.give, _offer.want, can_pay, s._kind())
+	var dev := int(s.seats[s.game.current].get("device", -1))
+	if can_withdraw(dev):
+		s.hud.set_info("Warte auf die Antwort von %s. B: Angebot zurückziehen." % s.player_name(to))
+		s.hud.set_hints(InputRouter.device_kind(dev), "B: Angebot zurückziehen")
+
+
+## Darf device das Angebot zurückziehen? Nur lokal, nur das Gerät des Anbieters und nicht das des Gefragten
+## (am geteilten Controller ist B schon das Ablehnen).
+func can_withdraw(device: int) -> bool:
+	if s.net != null or asked < 0 or s.mode != "offer":
+		return false
+	var from: int = s.game.current
+	if s.is_bot(from) or not s._is_local(from) or int(s.seats[from].device) != device:
+		return false
+	return not (s._is_local(asked) and int(s.seats[asked].device) == device)
+
+
+## Angebot zurückziehen: niemand wird mehr gefragt, das Fenster steht mit dem Angebot wieder da.
+func withdraw() -> void:
+	_queue = []
+	asked = -1
+	s.hud.hide_offer()
+	s.hud.set_info("")
+	s.hud.set_hints("", "")
+	Audio.play("trade_no", -4.0)
+	_show()
 
 
 func _bot_answer(to: int) -> void:
@@ -227,13 +254,22 @@ func _bot_answer(to: int) -> void:
 ## Antwort des gefragten Menschen (Angebotstafel).
 func answer(yes: bool) -> void:
 	if s.net != null:
-		if not s.net.desk_call(asked, "trade_answer", [yes]):
+		# Mit der Nummer des gezeigten Angebots: Ein Ja zu einem inzwischen zurückgezogenen gilt nicht.
+		var args: Array = [yes, int(_net_shown[0])] if not _net_shown.is_empty() else [yes]
+		if not s.net.desk_call(asked, "trade_answer", args):
 			Audio.play("not_allowed", -8.0)
 		net_sync()
 		return
 	var to := asked
+	if to < 0:
+		return
 	asked = -1
 	s.hud.hide_offer()
+	s.hud.set_info("")
+	if yes and not AGame.covers(s.game.players[to].stock, _offer.want):
+		# Kann nicht zahlen: wie ein Nein, ohne Grund (verrät nichts über die Hand).
+		s.hud.toast("Du kannst das nicht bezahlen.")
+		yes = false
 	if yes:
 		_trade(to, _offer.give, _offer.want)
 	else:

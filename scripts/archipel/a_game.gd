@@ -1410,6 +1410,9 @@ func income_of(p: int) -> Array:
 func can_player_trade(a: int, give: Array, b: int, get: Array) -> bool:
 	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size() or has_left(b):
 		return false
+	# Nur ganze, nicht negative Mengen je Gut (eine negative Zahl machte aus „geben“ ein „bekommen“).
+	if give.size() != GOODS or get.size() != GOODS or give.min() < 0 or get.min() < 0:
+		return false
 	if total(give) == 0 or total(get) == 0:
 		return false
 	# Beide Seiten brauchen Platz für das, was sie unterm Strich dazubekommen.
