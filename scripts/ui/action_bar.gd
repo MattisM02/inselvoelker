@@ -180,7 +180,8 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 	v.add_child(top)
 	var people: String = str(it.get("people", ""))
 	if not it.has("cooldown"):
-		top.add_child(SymbolIcon.make(str(it.get("icon", "")), ICON_PX))
+		# Auf der Hauptaktion (Blattgold) steht das Symbol in Tinte.
+		top.add_child(SymbolIcon.make(("tinte:" if primary else "") + str(it.get("icon", "")), ICON_PX))
 	if primary:
 		var l := Label.new()
 		l.text = str(it.get("text", ""))

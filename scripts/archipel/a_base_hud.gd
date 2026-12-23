@@ -382,3 +382,8 @@ func good_anchor(i: int, good: int) -> Vector2:
 func gain_anchor(i: int) -> Vector2:
 	var strip: Control = _ware_strips[i]
 	return strip.position + Vector2(strip.size.x + 8.0, ResStrip.SIZE.y * 0.5)
+
+
+## Das Kopfband des Kartentischs gehört vorerst nur zur klassischen Partie; oben stehen hier eigene Anzeigen.
+func _head_band() -> bool:
+	return false

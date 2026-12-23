@@ -130,20 +130,24 @@ class Card extends Control:
 
 	func _draw() -> void:
 		var rect := card_rect()
-		draw_style_box(_box(Color(0, 0, 0, 0.3), Color(0, 0, 0, 0), 0), Rect2(rect.position + Vector2(1, 3 if count == 0 else 6), rect.size))
+		var raw := good < ROW  # Rohstoff: Pergamentkarte des Kartentischs, Rahmen und Schatten zeichnet KtBox
+		if not raw:
+			draw_style_box(_box(Color(0, 0, 0, 0.3), Color(0, 0, 0, 0), 0), Rect2(rect.position + Vector2(1, 3 if count == 0 else 6), rect.size))
 		if mark == CHANGED:
 			rect = rect.grow(2)
-		if focused or mark == CHANGED:
+		if (focused and not raw) or mark == CHANGED:
 			var glow := _box(Color(UITheme.GOLD, 0.45), Color(0, 0, 0, 0), 0)
 			glow.shadow_color = Color(UITheme.GOLD, 0.45)
 			glow.shadow_size = 9 if mark == CHANGED else 6
 			draw_style_box(glow, rect.grow(3))
 		var tint := Color(UITheme.OFF_TINT, 0.55) if (locked and count == 0) or mark == OUT else Color.WHITE
 		if good < ROW:
-			draw_texture_rect(GameCard.res_texture(good), rect, false, tint)
+			GameCard.draw_res_card(self, rect, good, tint != Color.WHITE, focused)
 		else:
 			GameCard.draw_ware(self, rect, good, str(panel._names[good]), tint)
-		if focused:
+		if raw:
+			pass
+		elif focused:
 			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.LANTERN, 3), rect.grow(3))
 		elif mark == CHANGED:
 			draw_style_box(_box(Color(0, 0, 0, 0), UITheme.GOLD, 4), rect.grow(1))
@@ -333,11 +337,7 @@ func _side_glyph(cmd: StringName) -> Control:
 ## Eine Tischseite: Überschrift und je Kartenreihe fünf Karten in festen Zellen.
 func _tray(title: String, incoming: bool, color: Color) -> Control:
 	var pc := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.border_color = UITheme.BRASS_DARK
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(UITheme.R_M)
+	var sb: StyleBox = UITheme.kt("feldmoos" if color == UITheme.TRAY_GET else "feld").duplicate()
 	sb.content_margin_left = 6
 	sb.content_margin_right = 6
 	sb.content_margin_top = 4
@@ -347,7 +347,8 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 	v.add_theme_constant_override("separation", 0)
 	pc.add_child(v)
 	var head := _fixed_label(title, ROW * CELL_W, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT, UITheme.FS_BODY)
-	head.add_theme_font_override("font", UITheme.font_bold())
+	head.add_theme_font_override("font", UITheme.font_title())
+	head.uppercase = true
 	v.add_child(head)
 	var cards := _want_cards if incoming else _give_cards
 	for start in range(0, _goods, ROW):

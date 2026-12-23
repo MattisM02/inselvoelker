@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<g transform="translate(32 32) scale(1.0612) translate(-31.000 -32.500)">
-<polygon points="50.00,29.00 48.40,37.04 43.85,43.85 37.04,48.40 29.00,50.00 20.96,48.40 14.15,43.85 9.60,37.04 8.00,29.00 9.60,20.96 14.15,14.15 20.96,9.60 29.00,8.00 37.04,9.60 43.85,14.15 48.40,20.96" fill="#5a4628" stroke="#5a4628" stroke-width="5.0" stroke-linejoin="round"/>
-<polygon points="50.00,29.00 48.40,37.04 43.85,43.85 37.04,48.40 29.00,50.00 20.96,48.40 14.15,43.85 9.60,37.04 8.00,29.00 9.60,20.96 14.15,14.15 20.96,9.60 29.00,8.00 37.04,9.60 43.85,14.15 48.40,20.96" fill="#ece2c6"/>
-<clipPath id="kk"><polygon points="50.00,29.00 48.40,37.04 43.85,43.85 37.04,48.40 29.00,50.00 20.96,48.40 14.15,43.85 9.60,37.04 8.00,29.00 9.60,20.96 14.15,14.15 20.96,9.60 29.00,8.00 37.04,9.60 43.85,14.15 48.40,20.96"/></clipPath>
-<g clip-path="url(#kk)" fill="none" stroke="#86693a" stroke-width="3.4" stroke-linecap="round"><path d="M6 22 Q 29 6 50 18"/><path d="M5 34 Q 29 16 54 30"/><path d="M9 46 Q 31 28 53 42"/><path d="M20 6 Q 40 28 24 54"/></g>
-<path d="M30 50 q 5 7 11 3 t 12 1" fill="none" stroke="#5a4628" stroke-width="4.4" stroke-linecap="round"/>
-</g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64.00" height="64.00" ><defs><radialGradient id="g" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#f4eeda"/><stop offset="1" stop-color="#d6ccb0"/></radialGradient><clipPath id="c"><circle cx="32" cy="32" r="29"/></clipPath></defs><circle cx="32" cy="32" r="30" fill="url(#g)" stroke="#2a1f14" stroke-width="3"/><g transform="translate(9.0,9.0) scale(0.958)" fill="none" stroke="#2a1f14" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="24" r="15.5"/><path d="M10.500 17c9 1 19 8 23 19M8 25c8 0 16 6 19 13.500M16 10.500c9 1.500 18 9 21 19" stroke-width="1.6"/><path d="M29 10c-8 4-16 14-17 24M36 17c-7 2-15 11-17 21" stroke-width="1.6"/><path d="M35 35c4 1 7 4 8 8" stroke-width="2"/></g></svg>

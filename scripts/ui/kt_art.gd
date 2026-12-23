@@ -135,9 +135,13 @@ static func coin(key: String, px: float) -> Texture2D:
 	var ck := "mz|%s|%.1f" % [key, px]  # i18n: aus
 	if _cache.has(ck):
 		return _cache[ck]
+	return _raster(ck, coin_svg(key, px, px * 1.5 <= 56.0))
+
+
+## SVG-Text der Münze (auch für die Dateien in assets/icons, tools/kt_assets.gd). small: ohne Schraffur und Innenring.
+static func coin_svg(key: String, px: float, small: bool) -> String:
 	var r: Dictionary = COINS.get(key, COINS["wood"])  # i18n: aus
 	var good := GOODS.has(key)
-	var small := px * 1.5 <= 56.0
 	var rim := _notched(64, 64, 9, 2) if good else ""  # i18n: aus
 	var outline := ('<path d="%s"' % rim) if good else '<circle cx="32" cy="32" r="30"'  # i18n: aus
 	var svg := _head("0 0 64 64", px, px)  # i18n: aus
@@ -154,7 +158,7 @@ static func coin(key: String, px: float) -> Texture2D:
 	var t := 9.0 if small else 10.5
 	svg += '<g transform="translate(%s,%s) scale(%s)" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round">%s</g></svg>' % [  # i18n: aus
 		t, t, 0.958 if small else 0.896, TUSCHE, "3.1" if small else "2.3", str(r.z).replace("currentColor", TUSCHE)]  # i18n: aus
-	return _raster(ck, svg)
+	return svg
 
 
 ## Farbe zu Weiß (t > 0) oder Schwarz (t < 0) mischen.
@@ -172,7 +176,11 @@ static func shield(people_id: String, px: float, color = null, shape := "") -> T
 	var ck := "schild|%s|%.1f|%s|%s" % [people_id, px, col.to_html(false), form]  # i18n: aus
 	if _cache.has(ck):
 		return _cache[ck]
-	var small := px * 1.5 < 44.0
+	return _raster(ck, shield_svg(people_id, px, col, form, px * 1.5 < 44.0))
+
+
+## SVG-Text des Wappenschilds (auch für die Dateien in assets/ui, tools/kt_assets.gd).
+static func shield_svg(people_id: String, px: float, col: Color, form: String, small: bool) -> String:
 	var svg := _head("0 0 100 123", px, roundf(px * 1.2))  # i18n: aus
 	svg += '<defs><clipPath id="c"><path d="%s"/></clipPath><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs>' % [  # i18n: aus
 		SHIELD, _hex(_shift(col, 0.14)), _hex(_shift(col, -0.2))]
@@ -187,7 +195,7 @@ static func shield(people_id: String, px: float, color = null, shape := "") -> T
 	if not small and CHARGE.has(people_id):
 		svg += '<g fill="none" stroke="%s" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">%s</g>' % [TUSCHE, CHARGE[people_id]]  # i18n: aus
 	svg += "</svg>"  # i18n: aus
-	return _raster(ck, svg)
+	return svg
 
 
 ## Siegel für Siegpunkte (ohne Zahl): dunkle Scheibe mit Goldring, Punktkranz und Stern oben.

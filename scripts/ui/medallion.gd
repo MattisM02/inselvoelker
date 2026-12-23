@@ -9,6 +9,10 @@ const Crest = preload("res://scripts/ui/crest.gd")
 
 const AVATAR_DIR := "res://assets/portraits/"
 const SEGMENTS := 40
+const KtArt = preload("res://scripts/ui/kt_art.gd")
+## Wappenschild am Porträt: ab dieser Seitenlänge, mit diesem Anteil der Seite als Breite.
+const SHIELD_MIN := 40.0
+const SHIELD_PART := 0.4
 const Baked = preload("res://scripts/ui/baked.gd")
 
 static var _avatars := {}
@@ -81,13 +85,15 @@ static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Colo
 	var side := minf(size.x, size.y)
 	var c := size * 0.5
 	var r := side * 0.5
+	# Kartentisch: Porträt im Goldring (am Zug Goldlicht mit Schein); die Volksfarbe steht nur im Wappenschild
+	# unten rechts.
 	if glow:
-		ci.draw_circle(c, r + 1.0, Color(UITheme.GOLD, 0.35))
-	ci.draw_circle(c + Vector2(0, 2), r - 0.5, Color(0, 0, 0, 0.4))  # Schatten
-	ci.draw_circle(c, r - 1.5, UITheme.GOLD if glow else UITheme.BRASS)  # Messing außen
-	ci.draw_circle(c, r - 3.5, UITheme.BRASS_DARK)
-	ci.draw_circle(c, r - 4.5, color)  # Ring in Volksfarbe
-	var inner := r - 8.0
+		ci.draw_circle(c, r + 1.0, Color(UITheme.GOLD_LIGHT, 0.3))
+	ci.draw_circle(c + Vector2(0, 2), r - 0.5, Color(UITheme.HOLLOW, 0.5))  # Schatten
+	ci.draw_circle(c, r - 1.5, UITheme.GOLD_LIGHT if glow else UITheme.BRASS)  # Goldring außen
+	ci.draw_circle(c, r - 3.0, UITheme.HOLLOW)
+	ci.draw_circle(c, r - 4.5, UITheme.GOLD_SHADE)
+	var inner := r - 5.5
 	var bg := UITheme.WOOD.lerp(color, 0.22)
 	ci.draw_circle(c, inner, bg)
 	# Leichter Lichtschein oben links im Medaillon.
@@ -106,6 +112,7 @@ static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Colo
 		# Dunkle Fuge zwischen Porträt und Volksring: helle Porträtgründe (Handelsliga, Elfenbein) heben sich sonst
 		# kaum vom hellen Ring ab.
 		ci.draw_arc(c, inner, 0.0, TAU, SEGMENTS, UITheme.INK, maxf(1.5, side / 36.0), true)
+		_shield(ci, size, people_id, color, mod)
 		return
 	var crest := Crest.texture(people_id) if people_id != "" else null
 	if crest != null:
@@ -117,3 +124,13 @@ static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Colo
 		var fs := int(inner * 1.1)
 		var tw := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		ci.draw_string(f, c + Vector2(-tw * 0.5, fs * 0.36), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT * mod)
+
+
+## Kleines Wappenschild am Porträt unten rechts (ab 40 Pixel; darunter wäre es nur ein Fleck).
+static func _shield(ci: CanvasItem, size: Vector2, people_id: String, color: Color, mod: Color) -> void:
+	var side := minf(size.x, size.y)
+	if side < SHIELD_MIN or people_id == "":
+		return
+	var w := roundf(side * SHIELD_PART)
+	var tex: Texture2D = KtArt.shield(people_id, w, color)
+	ci.draw_texture_rect(tex, Rect2(size * 0.5 + Vector2(side * 0.5 - w, side * 0.5 - w * 1.2 + 1.0), Vector2(w, w * 1.2)), false, mod)

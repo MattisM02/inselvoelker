@@ -93,11 +93,11 @@ func _draw() -> void:
 	for c in _cells:
 		var y: float = int(c.line) * ROW_H
 		if c.has("text"):
-			draw_string(UITheme.font_body(), Vector2(c.x, y + 16.0), c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.PARCHMENT)
+			draw_string(UITheme.font_body(), Vector2(c.x, y + 16.0), c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.INK)
 		elif c.has("crest"):
 			if c.crest != null:
 				draw_texture_rect(c.crest, Rect2(c.x, y + 0.5, CREST, CREST), false)
 		else:
-			draw_string(UITheme.font_bold(), Vector2(c.x, y + 16.0), c.num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.PARCHMENT)
+			draw_string(UITheme.font_bold(), Vector2(c.x, y + 16.0), c.num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.INK)
 			if c.icon != null:
 				draw_texture_rect(c.icon, Rect2(c.x + float(c.nw) + 2.0, y + 0.5, ICON, ICON), false)

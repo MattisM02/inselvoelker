@@ -18,6 +18,16 @@ const DEV := {
 	"guard": "schild", "road_building": "strasse", "discovery": "fund", "monopoly": "handel", "victory_point": "stern",
 }
 
+## Kartentisch: Linien-Symbole aus kt_art.gd statt der bunten Bildsymbole (Name hier -> Name in KtArt.ICONS).
+const KtArt = preload("res://scripts/ui/kt_art.gd")
+const LINE := {
+	"strasse": "strasse", "siedlung": "siedlung", "stadt": "stadt", "karte_kaufen": "kaufen", "karte_spielen": "spielen",
+	"handel": "handel", "sanduhr": "sanduhr", "schild": "waechter", "stern": "stern", "karten": "karten",
+	"zurueck": "zurueck", "haken": "haken", "kreuz": "kreuzx", "wuerfel": "wuerfel", "schloss": "schloss",
+}
+## Rastergröße der Linien-Symbole (bei 720 Zeilen; KtArt rastert doppelt so fein).
+const LINE_PX := 48.0
+
 static var _tex := {}
 
 var symbol := "":
@@ -65,6 +75,11 @@ static func texture(name: String) -> Texture2D:
 	var t: Texture2D = null
 	if name.begins_with("res:"):
 		t = Res.icon(int(name.substr(4)))
+	elif LINE.has(name):
+		t = KtArt.icon(LINE[name], LINE_PX, UITheme.OLD_GOLD, UITheme.NIGHT)
+	elif name.begins_with("tinte:") and LINE.has(name.substr(6)):
+		# Dasselbe Symbol in Tinte, für Blattgold und Pergament.
+		t = KtArt.icon(LINE[name.substr(6)], LINE_PX, UITheme.INK_ON_GOLD, UITheme.LEAF_GOLD)
 	else:
 		var path := "res://assets/ui/symbol_%s.png" % name
 		if ResourceLoader.exists(path):

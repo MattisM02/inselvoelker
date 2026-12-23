@@ -152,7 +152,9 @@ func _button(sym: String, text: String, cmd: StringName, enabled: bool, kind: St
 	# 216 breit: Tastenbild, Symbol und Wort haben links und rechts gleich viel Luft (bei 170 stieß das Wort an den Rand).
 	pc.custom_minimum_size = Vector2(216, 64)
 	pc.set_meta("enabled", enabled)
-	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", UITheme.R_L))
+	# Kartentisch: Annehmen in Moos, Ablehnen in Siegellack.
+	pc.set_meta("role", "ja" if cmd == &"accept" else "nein")
+	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", UITheme.R_L, str(pc.get_meta("role"))))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
@@ -182,7 +184,7 @@ func hover(pos: Vector2) -> StringName:
 			var b: Control = buttons[cmd]
 			if is_instance_valid(b):
 				var on: bool = b.get_meta("enabled", true)
-				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), UITheme.R_L))
+				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), UITheme.R_L, str(b.get_meta("role", "neutral"))))
 	return hit
 
 
