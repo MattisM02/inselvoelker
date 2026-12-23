@@ -495,6 +495,7 @@ func _launch_flights(hi: int, per: float, instant: bool) -> void:
 		f.from_fn = from_fn
 		f.rests = true
 		f.rest_d_fn = fx._res_target_d(p, r)
+		f.room_fn = fx._res_target_room(p, r)
 		# Bei kurzer Anzeige fliegt die Karte schneller, damit sie vor dem Ende ankommt.
 		f.dur = clampf(per + float(_d.settle) - step * i, fx.FLY_MIN_REAL, fx.YIELD_FLY_SECONDS)
 		# Nach der Tafel (A hat übersprungen) zählt ein Nachzügler nicht mehr: dort steht schon alles.

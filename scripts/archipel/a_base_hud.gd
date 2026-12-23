@@ -359,7 +359,7 @@ func _update_res_strips(game) -> void:
 		_players_row.add_sibling(strip)
 		_ware_strips.append(strip)
 	for i in _ware_strips.size():
-		_ware_strips[i].position = _res_strips[i].position + Vector2(ResStrip.SIZE.x + 2.0, 0)
+		_ware_strips[i].position = _res_strips[i].position + Vector2(ResStrip.SIZE.x + WARE_GAP, 0)
 		_ware_strips[i].set_counts(_seen_stock(i).slice(AGame.RAW, AGame.GOODS))
 		_ware_strips[i].marks = Purpose.marks(a, i) if i == goal_player else []
 
@@ -376,6 +376,18 @@ func _update_goal() -> void:
 			if goal_player < 0 and human.call(p):
 				goal_player = p
 	goal.show_goal(a, goal_player)
+
+
+## Abstand der Warenspalte zur Rohstoffspalte.
+const WARE_GAP := 2.0
+
+
+## Freier Platz (Bildpunkte) links neben der Münze des Guts good bei Spieler i: so weit darf der Stapel wartender
+## Marken dorthin rücken (Rand der Spalte und Abstand zur Nachbarspalte).
+func good_room(i: int, good: int) -> float:
+	if good < AGame.RAW:
+		return res_room(i, good)
+	return ResStrip.PAD.x + WARE_GAP
 
 
 ## Bildpunkt des Guts (0–4 Rohstoffe, 5–9 Waren) in den Spalten von Spieler i: Ziel für Ertrag und Handel.

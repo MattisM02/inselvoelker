@@ -9,9 +9,10 @@ const MERGE_SECONDS := 0.13
 const ARC_SHARE := 0.22
 const ARC_MIN := 36.0
 const ARC_MAX := 110.0
-## Wartende Münzen am selben Ziel liegen als kleiner Stapel übereinander: Versatz je Münze (Anteil ihres Durchmessers).
-const STACK_STEP := 0.28
-const STACK_MAX := 4.0
+## Wartende Münzen am selben Ziel liegen als kleiner, flacher Stapel: jede weitere ein Stück zur Seite (Anteil ihres
+## Durchmessers), höchstens STACK_SHOWN versetzt sichtbar – weitere liegen genau auf der obersten und verschmelzen.
+const STACK_STEP := 0.14
+const STACK_SHOWN := 3
 
 
 ## Weg-Anteil zum Fortschritt k: startet und landet ohne Ruck (Tempo und Beschleunigung 0 an beiden Enden), am
@@ -52,13 +53,17 @@ static func lean(k: float, from: Vector2, to: Vector2) -> float:
 	return height(k) * 0.18 * (1.0 if to.x >= from.x else -1.0)
 
 
+## Nachfedern nach der Landung: so viel größer wird die Münze dabei höchstens.
+const REST_PULSE := 0.1
+
+
 ## Ruhen am Ziel, x = Anteil der Ruhezeit: (Versatz nach oben in Bildpunkten, Größenfaktor). Kurzes Nachfedern
 ## nach der Landung, dann ruhig.
 static func rest(x: float) -> Vector2:
 	x = clampf(x, 0.0, 1.0)
 	var s := sin(x * PI)
 	var settle := sin(minf(1.0, x * 3.0) * PI) * (1.0 - minf(1.0, x * 3.0))
-	return Vector2(2.0 * s * s, 1.0 + 0.1 * settle)
+	return Vector2(2.0 * s * s, 1.0 + REST_PULSE * settle)
 
 
 ## Aufgehen in der Anzeige, m = 0..1: (Weg-Anteil zur Mitte der Münze, Größenfaktor, Deckkraft).
@@ -74,8 +79,10 @@ static func shadow(h: float) -> Vector3:
 	return Vector3(3.0 + 13.0 * h, 1.0 - 0.18 * h, 0.3 - 0.14 * h)
 
 
-## Versatz der Münze auf Platz rank eines Stapels (0 = unten), d = Durchmesser der ruhenden Münze. Der Stapel wächst
-## nach oben immer langsamer (höchstens STACK_MAX Schritte hoch): Auch bei sehr vielen Münzen liegen nie zwei genau
-## aufeinander, und der Stapel verdeckt nie mehr als ein Stück der Anzeige.
-static func stack_offset(rank: float, d: float) -> Vector2:
-	return Vector2(0.0, -STACK_MAX * (1.0 - exp(-rank / STACK_MAX)) * STACK_STEP * d)
+## Versatz der Münze auf Platz rank eines Stapels (0 = unten, Kommazahlen beim Nachrücken), d = Durchmesser der
+## ruhenden Münze, room = freier Platz (Bildpunkte) links neben der ruhenden Münze. Der Stapel wächst nur zur Seite, weg
+## von der Zahl rechts daneben, und nie weiter als room: Er deckt nie die Zeile darüber oder darunter, die eigene Zahl
+## oder die Nachbarmünze in der Hand zu. Ab Platz STACK_SHOWN − 1 liegen alle weiteren auf der obersten.
+static func stack_offset(rank: float, d: float, room := INF) -> Vector2:
+	var step := minf(STACK_STEP * d, maxf(room, 0.0) / (STACK_SHOWN - 1))
+	return Vector2(-clampf(rank, 0.0, STACK_SHOWN - 1) * step, 0.0)
