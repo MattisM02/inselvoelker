@@ -22,6 +22,7 @@ signal selection_changed(kind: String, id: int)
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const LateLoad = preload("res://scripts/core/late_load.gd")
 
 const MODEL_DIR := "res://assets/models/"
 
@@ -4403,31 +4404,35 @@ func _load_model(n: String) -> Node3D:
 
 
 ## Modell <n> aus assets/models, einmal geladen und von allen Brettern geteilt (null, wenn es fehlt).
-## Läuft für den Pfad ein Hintergrund-Laden (preload_models), wird dessen Ergebnis abgeholt (wartet bei Bedarf).
+## Vorgeladen über die Warteschlange in late_load.gd (preload_models); fetch wartet bei Bedarf darauf.
 static func model_scene(n: String) -> PackedScene:
 	var path := MODEL_DIR + n + ".glb"
 	if not _scenes.has(path):
-		var scene = null
-		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			scene = ResourceLoader.load_threaded_get(path)  # wartet, falls noch nicht fertig
-		elif ResourceLoader.exists(path):
-			scene = load(path)
-		_scenes[path] = scene if scene is PackedScene else null
+		_scenes[path] = LateLoad.fetch(path) as PackedScene
 	return _scenes[path]
 
 
-## Startet das Laden aller Modelle im Hintergrund (beim Programmstart), damit der Aufbau des Bretts zu
-## Spielbeginn nicht auf die Dateien wartet. Gibt die Zahl der angestoßenen Modelle zurück.
+## Meldet alle Modelle zum Laden im Hintergrund an (beim Programmstart, eins nach dem anderen; siehe late_load.gd),
+## damit Menü-Hintergrund und Brett zu Spielbeginn nicht auf die Dateien warten. Zuerst die des Menü-Hintergrunds in
+## der Reihenfolge, in der er sie abfragt (gemessen mit tools/ladereihe.gd -- --vorab): So ist meist schon fertig, was
+## er gerade braucht. Stimmt die Liste nicht mehr, wird nur der Start etwas langsamer. Gibt die Zahl zurück.
+const MENU_MODELS := ["deco_leuchtturm", "deco_fischerboot", "prop_windmuehle", "prop_garbe", "prop_vogelscheuche",
+	"prop_brennofen", "prop_ziegelstapel", "prop_zaun_trog", "prop_schaf", "prop_tanne_gross", "prop_tanne_klein",
+	"prop_laubbaum", "prop_holzstapel", "prop_felsbogen", "prop_kaktusgruppe", "prop_oase", "road_handelsliga",
+	"road_bergvolk", "road_waldlaeufer", "road_seefahrerbund", "city_handelsliga", "city_bergvolk",
+	"settlement_waldlaeufer", "settlement_seefahrerbund", "settlement_bergvolk", "settlement_handelsliga"]
+
+
 static func preload_models() -> int:
-	var n := 0
+	var paths: Array = []
+	for n in MENU_MODELS:
+		paths.append(MODEL_DIR + n + ".glb")
 	for f in ResourceLoader.list_directory(MODEL_DIR):
-		# Schon angefordert und noch nicht abgeholt: nicht noch einmal anfordern (jeder Auftrag muss
-		# einzeln abgeholt werden, sonst bleibt er beim Beenden als Speicherrest übrig).
-		if f.ends_with(".glb") and not _scenes.has(MODEL_DIR + f) \
-				and ResourceLoader.load_threaded_get_status(MODEL_DIR + f) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			if ResourceLoader.load_threaded_request(MODEL_DIR + f) == OK:
-				n += 1
-	return n
+		if f.ends_with(".glb") and not paths.has(MODEL_DIR + f):
+			paths.append(MODEL_DIR + f)
+	paths = paths.filter(func(p: String): return not _scenes.has(p))
+	LateLoad.want(paths)
+	return paths.size()
 
 
 func _instance(n: String, fallback: Callable) -> Node3D:
