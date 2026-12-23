@@ -54,7 +54,7 @@ func _init() -> void:
 	box.add_child(_stage)
 	_name = Label.new()
 	_name.add_theme_font_override("font", UITheme.font_title())
-	_name.add_theme_font_size_override("font_size", UITheme.FS_HEADING)
+	_name.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))
 	_name.add_theme_color_override("font_color", UITheme.GOLD)
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(UITheme.fixed_slot(_name, 40))
@@ -64,7 +64,7 @@ func _init() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(UITheme.fixed_slot(_text, 54))
 	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", UITheme.FS_BODY)
+	_status.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_status.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
