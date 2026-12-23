@@ -42,9 +42,16 @@ const BALANCE := "res://data/balance.json"
 ## So lange wartet call_sync auf die Antwort des Hosts (nur Tests ohne Bildschirm; das Spiel wartet nie).
 const SYNC_MS := 3000
 ## In der Partie fragt der Gast so oft nach, ob der Host noch antwortet, und meldet „hakt“, wenn so lange gar
-## nichts mehr kam (getrennt wird erst nach dem Zeitablauf von ENet, 4–12 s).
+## nichts mehr kam (getrennt wird erst nach DEAD_MS oder dem Zeitablauf von ENet).
 const PING_MS := NetProto.PING_MS
 const STALL_MS := NetProto.STALL_MS
+## Kommt so lange gar nichts (der Host antwortet sonst jede Sekunde), gilt die Verbindung als tot, auch wenn ENet
+## noch nicht getrennt hat: Nach Verlusten wartet ENet mit jeder Wiederholung doppelt so lange und eine Richtung
+## kann minutenlang stumm bleiben (gemessen in tests/net_lag_test.gd). Der Gast trennt dann selbst; OnlineSession
+## verbindet neu, der Host ersetzt die alte Verbindung und schickt den aktuellen Stand.
+const DEAD_MS := 10000
+## Nach dem Anfangsstand baut auch der Host seinen Spielbildschirm und antwortet so lange nicht: so viel länger warten.
+const DEAD_GRACE_MS := 10000
 
 var link := NetLink.new()
 ## Spiegel der Partie: NetGame (klassisch) oder der Archipel-Spiegel (NetArchipel.mirror_script).
@@ -86,6 +93,7 @@ var stalled := false
 var _rx_at := 0
 var _ping_at := 0
 var _ping_n := 0
+var _grace_until := 0
 
 
 func _init() -> void:
@@ -158,6 +166,9 @@ func poll() -> void:
 	if not stalled and _rx_at > 0 and now - _rx_at > STALL_MS:
 		stalled = true
 		stall.emit(true)
+	if _rx_at > 0 and now - _rx_at > DEAD_MS and now > _grace_until:
+		link.close()
+		_on_down(NetLink.WHY_CLOSED)
 
 
 ## Aktionswunsch an den Host. Liefert die Nummer des Wunschs oder -1 ohne Verbindung.
@@ -284,6 +295,7 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 			_open.clear()
 			_guess.clear()
 			_confirmed = {}
+			_grace_until = Time.get_ticks_msec() + DEAD_MS + DEAD_GRACE_MS
 			started.emit()
 		"ev":
 			if game == null or not _batch_ok(msg):
