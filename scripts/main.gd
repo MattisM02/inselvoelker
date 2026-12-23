@@ -101,8 +101,9 @@ func _ready() -> void:
 	InputRouter.set_key_bindings(settings.keys)
 	# Sprache: Tests ohne Optionsdatei laufen immer auf Deutsch.
 	I18n.apply(settings.language if settings_path != "" else "de")
-	# Figurenmodelle schon im Hauptmenü im Hintergrund laden, damit der Spielstart nicht darauf wartet.
+	# Figurenmodelle ab sofort im Hintergrund laden (eins nach dem anderen), damit Menü und Spielstart nicht warten.
 	BoardView.preload_models()
+	LateLoad.begin()
 	_fade_layer = CanvasLayer.new()
 	_fade_layer.layer = 100
 	add_child(_fade_layer)
