@@ -32,13 +32,16 @@ const PEOPLE := {"seefahrerbund": {"noise": 1.25}, "bergvolk": {"noise": 1.0}, "
 ## Siegziel 15 / 20 und den Volkswerten je Brett aus data/balance.json (tests/ki_sim.gd --levels=hard).
 const PEOPLE_BOARD := {"gross": {"seefahrerbund": {"noise": 1.2}, "bergvolk": {"noise": 0.85}, "handelsliga": {"noise": 0.3}, "waldlaeufer": {"noise": 0.6}}, "riesig": {"waldlaeufer": {"noise": 0.6}, "seefahrerbund": {"noise": 1.2}, "handelsliga": {"noise": 0.5}, "bergvolk": {"noise": 1.2}}}
 
+## Zu dritt zusätzlich (nach PEOPLE_BOARD, Schlüssel "Brett:3"): Messung 23.12.2026 zu dritt je Brett.
+const PEOPLE_PLAYERS := {"standard:3": {"waldlaeufer": {"noise": 0.8}, "seefahrerbund": {"noise": 0.9}}, "gross:3": {"seefahrerbund": {"noise": 1.0}, "handelsliga": {"noise": 0.5}}, "riesig:3": {"waldlaeufer": {"noise": 1.0}, "seefahrerbund": {"noise": 0.9}, "handelsliga": {"noise": 0.3}}}
+
 ## Stellschrauben für alle Völker; k = base mit den Abweichungen des Volks, das gerade entscheidet.
 var base := DEFAULTS.duplicate()
 var k := DEFAULTS.duplicate()
 var _people := ""
 
 
-## Stellt k auf das Volk id auf dem Brett board ein (bot.gd vor jeder Entscheidung eines Schweren).
+## Stellt k auf das Volk id auf dem Brett board ("Brett" oder "Brett:Spielerzahl") ein (bot.gd vor jeder Entscheidung eines Schweren).
 func use_people(id: String, board := "standard") -> void:
 	var key := id + "@" + board
 	if key == _people:
@@ -46,7 +49,8 @@ func use_people(id: String, board := "standard") -> void:
 	_people = key
 	k = base.duplicate()
 	k.merge(PEOPLE.get(id, {}), true)
-	k.merge(PEOPLE_BOARD.get(board, {}).get(id, {}), true)
+	k.merge(PEOPLE_BOARD.get(board.get_slice(":", 0), {}).get(id, {}), true)
+	k.merge(PEOPLE_PLAYERS.get(board, {}).get(id, {}), true)
 
 
 ## Alle sinnvollen Ziele von p, bestes zuerst.
