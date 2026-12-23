@@ -904,9 +904,14 @@ static func bottom_shade(height: float, alpha: float) -> TextureRect:
 const HUD_MAX_ASPECT := 16.0 / 9.0
 
 
+## Schmalste eingerückte Oberfläche (logisch): Aktionsleiste und Hand brauchen 1280 nebeneinander; schmaler wird
+## sie nur, wenn das ganze Bild schmaler ist (UI-Größe 125 % bei 16:9).
+const HUD_MIN_W := 1280.0
+
+
 ## Abstand der Spieloberfläche zum linken und rechten Bildrand bei Bildgröße view (0 bis 16:9).
 static func hud_inset(view: Vector2) -> float:
-	return floorf(maxf(0.0, (view.x - view.y * HUD_MAX_ASPECT) * 0.5))
+	return floorf(maxf(0.0, (view.x - maxf(view.y * HUD_MAX_ASPECT, HUD_MIN_W)) * 0.5))
 
 
 ## Seitenwechsel in Menüs (Hauptmenü und Pause gleich): die neue Tafel blendet in T_STD ein, ohne Lage oder

@@ -458,11 +458,11 @@ func test_odd_screens() -> void:
 			var view := Rect2(Vector2.ZERO, Vector2(sz))
 			var inset := UITheme.hud_inset(Vector2(sz))
 			var ui := Rect2(inset, 0.0, sz.x - 2.0 * inset, sz.y)
-			check(ui.size.x <= sz.y * UITheme.HUD_MAX_ASPECT + 1.0, "%s: Oberfläche höchstens 16:9 breit (%.0f)" % [tag, ui.size.x])
+			check(ui.size.x <= maxf(sz.y * UITheme.HUD_MAX_ASPECT, UITheme.HUD_MIN_W) + 1.0, "%s: Oberfläche höchstens 16:9 breit (%.0f)" % [tag, ui.size.x])
 			var hud = gs.hud
 			var parts := {"Spielertafel 1": hud.player_rect(0), "Spielertafel 4": hud.player_rect(3),
 				"Protokoll": hud._log_panel.get_global_rect(), "Hand": hud._hand_panel.get_global_rect(),
-				"Aktionsleiste": hud._bar_area.get_global_rect(), "Tastenhinweise": hud._hint_row.get_global_rect()}
+				"Aktionsleiste": gs._widget._row.get_global_rect(), "Tastenhinweise": hud._hint_row.get_global_rect()}
 			for p in parts:
 				check(ui.grow(TOL).encloses(parts[p]), "%s: %s im Bild und in der Oberfläche (%s)" % [tag, p, parts[p]])
 			check(not parts["Hand"].intersects(parts["Aktionsleiste"]), "%s: Hand und Aktionsleiste getrennt" % tag)

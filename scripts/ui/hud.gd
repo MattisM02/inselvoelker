@@ -965,7 +965,8 @@ func _place_hand_plate() -> void:
 		return
 	_hand_plate.visible = _hand_panel.visible and _hand_name.text != ""
 	_hand_plate.reset_size()
-	_hand_plate.position = Vector2(_hand_panel.position.x + 14.0, _hand_panel.position.y - _hand_plate.size.y * 0.5)
+	var k := _hand_panel.scale.x
+	_hand_plate.position = Vector2(_hand_panel.position.x + 14.0 * k, _hand_panel.position.y - _hand_plate.size.y * 0.5 * k)
 
 
 func hide_hand() -> void:
@@ -1434,6 +1435,7 @@ func _action_window_top(x: float) -> float:
 ## abgeschnitten (UI-Größe 110/125 % = 1164×655 / 1024×576).
 func _fit_rooms() -> void:
 	var vp := _vp_size()
+	_fit_bottom(vp.x)
 	if _overlay_fit != null:
 		var frame := _overlay_panel.get_theme_stylebox(&"panel").get_minimum_size()
 		_overlay_fit.max_size = vp - frame - Vector2(24, 16)
@@ -1446,6 +1448,30 @@ func _fit_rooms() -> void:
 	for c in area.get_children():
 		if c.has_method("factor"):
 			c.max_size = Vector2(w, h)
+
+
+## Hand und Aktionsleiste brauchen nebeneinander 1280 (UITheme.HUD_MIN_W). Ist die Oberfläche schmaler (UI-Größe
+## 110/125 % bei 16:9, 16:10, 4:3), werden beide zusammen verkleinert, statt dass „Zug beenden“ rechts aus dem Bild
+## ragt. Feste Lage je Bildgröße; Hover und Fokus ändern daran nichts.
+func _fit_bottom(w: float) -> void:
+	if _hand_panel == null or _bar_area == null:
+		return
+	var k := minf(1.0, w / UITheme.HUD_MIN_W)
+	var h := BAR_BOTTOM - BAR_TOP
+	_hand_panel.scale = Vector2(k, k)
+	_hand_panel.offset_left = 12.0 * k
+	_hand_panel.offset_right = 12.0 * k + HAND_W
+	# Unterkante bleibt bei BAR_BOTTOM: die (unskalierte) Fläche beginnt um h · k darüber.
+	_hand_panel.offset_top = BAR_BOTTOM - h * k
+	_hand_panel.offset_bottom = _hand_panel.offset_top + h
+	_bar_area.scale = Vector2(k, k)
+	_bar_area.offset_left = (22.0 + HAND_W) * k
+	_bar_area.offset_right = _bar_area.offset_left + (w - 12.0 - _bar_area.offset_left) / k - w
+	_bar_area.offset_bottom = _hand_panel.offset_bottom
+	_bar_area.offset_top = _hand_panel.offset_top
+	if _hand_plate != null:
+		_hand_plate.scale = Vector2(k, k)
+	_place_hand_plate()
 
 
 func _vp_size() -> Vector2:
