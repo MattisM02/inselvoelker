@@ -30,7 +30,7 @@ const PEOPLE := {"seefahrerbund": {"noise": 1.4}, "bergvolk": {"noise": 1.0}, "w
 
 ## Zusätzliche Abweichungen je Brett-Preset (nach PEOPLE angewandt, auch zu dritt): Messung 23.12.2026 mit
 ## Siegziel 15 / 20 und den Volkswerten je Brett aus data/balance.json (tests/ki_sim.gd --levels=hard).
-const PEOPLE_BOARD := {"gross": {"bergvolk": {"noise": 0.85}, "handelsliga": {"noise": 0.3}, "waldlaeufer": {"noise": 0.6}}, "riesig": {"waldlaeufer": {"noise": 0.6}, "seefahrerbund": {"noise": 1.2}, "handelsliga": {"noise": 0.5}, "bergvolk": {"noise": 1.2}}}
+const PEOPLE_BOARD := {"gross": {"seefahrerbund": {"noise": 1.2}, "bergvolk": {"noise": 0.85}, "handelsliga": {"noise": 0.3}, "waldlaeufer": {"noise": 0.6}}, "riesig": {"waldlaeufer": {"noise": 0.6}, "seefahrerbund": {"noise": 1.2}, "handelsliga": {"noise": 0.5}, "bergvolk": {"noise": 1.2}}}
 
 ## Stellschrauben für alle Völker; k = base mit den Abweichungen des Volks, das gerade entscheidet.
 var base := DEFAULTS.duplicate()
