@@ -59,7 +59,7 @@ func _run() -> void:
 	_mark("new")
 	if menu.page == "new":
 		var page = menu._widget
-		await click(center(page._list.get_child(page.ROWS.find("start"))))
+		await click(center(page._list.get_child(page.rows.find("start"))))
 	for i in 120:
 		if _main.get("_lobby_layer") != null and is_instance_valid(_main.get("_lobby_layer")):
 			break

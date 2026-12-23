@@ -4867,6 +4867,9 @@ func test_fx() -> void:
 	g.event.emit("start_tie", {"groups": [[0, 1]]})
 	eq(int(st.started.get("tie", 0)), 1, "Startwurf: Gleichstand angezeigt")
 	check(st._signs[0].sb.border_color == st.TIE, "Startwurf: Gleichstehende rot")
+	# Der Hinweis steht unter dem Band des nächsten Werfers (Oberkante PIN_Y + 4, Band + Planke), nicht dahinter.
+	var ribbon_bottom: float = load("res://scripts/view/roll_stage.gd").PIN_Y + 4.0 + load("res://scripts/ui/event_ribbon.gd").BAND_H + load("res://scripts/ui/event_ribbon.gd").PLANK_H
+	check(st._note.position.y >= ribbon_bottom, "Startwurf: Gleichstand-Hinweis unter dem Band (%.0f ≥ %.0f)" % [st._note.position.y, ribbon_bottom])
 	g.event.emit("start_rolled", {"player": 0, "dice": [6, 6], "sum": 12, "round": 2})
 	eq(st.sign_text(0), "12", "Startwurf: Nachwurf ersetzt die Summe")
 	g.event.emit("start_order", {"order": [0, 1, 2, 3]})

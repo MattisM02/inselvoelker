@@ -9,6 +9,9 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 const TIE := Color("#c0392b")
 const BOARD_LEFT := 350.0
+## Oberkante des Gleichstand-Hinweises: unter dem Band „… würfelt um die Reihenfolge“ (RollStage.PIN_Y,
+## unterste Zeile bei ca. 152 px), sonst verdeckt das Band des nächsten Werfers den Hinweis.
+const NOTE_Y := 160.0
 
 var fx  # fx.gd
 var started := {}  # Zähler für Tests: art -> Anzahl
@@ -135,7 +138,8 @@ func _show_note(text: String) -> void:
 	panel.add_child(l)
 	fx._root.add_child(panel)
 	_note = panel
-	_center(panel, 0.16, BOARD_LEFT)
+	_center(panel, 0.0, BOARD_LEFT)
+	panel.position.y = NOTE_Y
 
 
 ## Mittig über dem Spielbrett (rechts der Spielerleiste und des Protokolls).
