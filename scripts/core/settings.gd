@@ -76,6 +76,10 @@ const DEFAULTS := {
 	"welcomed": false,
 	## Geänderte Tastaturbelegung {Befehl: Keycode}; leer = Grundbelegung.
 	"keys": {},
+	## Fenster beim letzten Beenden im Fenstermodus: [x, y, Breite, Höhe]; leer = mittig in Auflösungsgröße.
+	"window_rect": [],
+	## Bildschirm beim letzten Beenden (zweiter Monitor); -1 = wo das System das Fenster öffnet.
+	"screen": -1,
 }
 
 
@@ -121,6 +125,12 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 					and int(code) > 0 and not int(code) in InputRouterScript.FIXED_KEYS and not used.has(int(code)):
 				used[int(code)] = true
 				s.keys[str(cmd)] = int(code)
+	var wr = raw.get("window_rect")
+	if typeof(wr) == TYPE_ARRAY and wr.size() == 4 and wr.all(func(v): return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) \
+			and int(wr[2]) >= MIN_WINDOW.x and int(wr[3]) >= MIN_WINDOW.y and absi(int(wr[0])) < 100000 and absi(int(wr[1])) < 100000:
+		s.window_rect = [int(wr[0]), int(wr[1]), int(wr[2]), int(wr[3])]
+	if (typeof(raw.get("screen")) == TYPE_INT or typeof(raw.get("screen")) == TYPE_FLOAT) and int(raw.screen) >= -1 and int(raw.screen) < 64:
+		s.screen = int(raw.screen)
 	var lists := {"fps_limit": FPS_LIMITS, "msaa": MSAA_LEVELS, "ui_scale": UI_SCALES, "text_size": TEXT_SIZES}
 	for key in lists:
 		var v = raw.get(key)
@@ -148,8 +158,16 @@ static func load_settings(path := PATH) -> Dictionary:
 
 
 ## Speichert die (geprüften) Einstellungen. Liefert den Godot-Fehlercode.
+## Im echten Fenster gilt für Fenstermodus, -lage und Bildschirm immer, was gerade zu sehen ist: so überschreibt
+## eine ältere Kopie der Einstellungen (Menü, Partie) nie einen Wechsel per F11 oder ein verschobenes Fenster.
 static func save_settings(s: Dictionary, path := PATH) -> int:
 	var clean := sanitize(s)
+	if not _shown.is_empty():
+		_remember_window()
+		clean.window_mode = _shown.window_mode
+		if _window_rect.size.x > 0:
+			clean.window_rect = [_window_rect.position.x, _window_rect.position.y, _window_rect.size.x, _window_rect.size.y]
+		clean.screen = DisplayServer.window_get_current_screen()
 	var cf := ConfigFile.new()
 	for key in clean:
 		cf.set_value(SECTION, key, clean[key])
@@ -263,12 +281,86 @@ static func toggled_window_mode(mode: String) -> String:
 	return "window" if mode != "window" else "borderless"
 
 
-## Schaltet den Fenstermodus um und merkt ihn sich in der Optionsdatei.
-static func toggle_fullscreen() -> void:
-	var s := load_settings()
+## Schaltet den Fenstermodus um (F11, Alt+Enter) und merkt ihn sich in der Optionsdatei des Spiels (live_path).
+## Liefert den neuen Modus.
+static func toggle_fullscreen() -> String:
+	var s: Dictionary = _shown.duplicate() if not _shown.is_empty() else load_settings(live_path if live_path != "" else PATH)
 	s.window_mode = toggled_window_mode(s.window_mode)
-	save_settings(s)
 	apply_display(s)
+	if live_path != "":
+		# Nur der Modus ändert sich in der Datei; andere, noch offene Änderungen speichern die Optionen selbst.
+		var stored := load_settings(live_path)
+		stored.window_mode = s.window_mode
+		save_settings(stored, live_path)
+	return s.window_mode
+
+
+## Fenstermodus, der gerade zu sehen ist ("" ohne echtes Fenster, z. B. headless).
+static func shown_mode() -> String:
+	return str(_shown.get("window_mode", ""))
+
+
+## Optionsdatei der laufenden Partie (main.gd); "" = Tests und Werkzeuge ohne Datei: F11 speichert nichts.
+static var live_path := ""
+## Zuletzt angewandte Einstellungen im echten Fenster (leer bis zum ersten apply_display, headless immer leer).
+static var _shown := {}
+## Lage und Größe des Fensters im Fenstermodus (beim Verlassen und beim Speichern gemerkt).
+static var _window_rect := Rect2i()
+## Kleinste Fenstergröße, die als gemerkte Lage gilt.
+const MIN_WINDOW := Vector2i(640, 360)
+
+
+## Index des Bildschirms (usable: nutzbare Flächen), auf dem die Titelleiste des Fensters liegt, sonst -1.
+## rect ist die Innenfläche (wie window_get_position/-size), title die Höhe der Titelleiste darüber.
+static func rect_screen(rect: Rect2i, title: int, usable: Array) -> int:
+	var grip := Vector2i(rect.position.x + rect.size.x / 2, rect.position.y - maxi(title, 0) / 2 - 1)
+	for i in usable.size():
+		var u: Rect2i = usable[i]
+		if u.has_point(grip) and rect.position.y - title >= u.position.y:
+			return i
+	return -1
+
+
+## Start mit --screen N (Tests, Probespiele auf dem Zweitbildschirm): dann keinen gemerkten Bildschirm und keine
+## gemerkte Lage erzwingen. Godot reicht --screen nicht an OS.get_cmdline_args() weiter; ohne die Angabe öffnet das
+## Fenster aber immer auf dem Hauptbildschirm. -1 = noch nicht bestimmt, 1 = Startbildschirm vorgegeben, 0 = frei.
+static var start_screen_given := -1
+
+
+static func _screen_from_cmdline() -> bool:
+	if start_screen_given < 0:
+		start_screen_given = 1 if DisplayServer.window_get_current_screen() != DisplayServer.get_primary_screen() else 0
+	return start_screen_given == 1
+
+
+static func _remember_window() -> void:
+	if _shown.get("window_mode", "") == "window" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		_window_rect = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+
+
+## Setzt das Fenster auf keep (falls sichtbar auf einem Bildschirm), sonst mittig in Größe want.
+static func _place_window(keep: Rect2i, want: Vector2i) -> void:
+	var title := maxi(0, DisplayServer.window_get_size_with_decorations().y - DisplayServer.window_get_size().y)
+	if title == 0:
+		title = 32  # vor dem ersten Bild meldet Windows noch keinen Rahmen
+	if keep.size.x > 0 and not _screen_from_cmdline():
+		var usable := []
+		for i in DisplayServer.get_screen_count():
+			usable.append(DisplayServer.screen_get_usable_rect(i))
+		var on := rect_screen(keep, title, usable)
+		if on >= 0:
+			var u: Rect2i = usable[on]
+			var size := Vector2i(mini(keep.size.x, u.size.x), mini(keep.size.y, u.size.y - title))
+			DisplayServer.window_set_size(size)
+			DisplayServer.window_set_position(keep.position)
+			return
+	var screen := DisplayServer.window_get_current_screen()
+	var area := DisplayServer.screen_get_usable_rect(screen)
+	# Nie größer als der Bildschirm, Titelleiste immer sichtbar.
+	var room := area.size - Vector2i(0, title)
+	want = Vector2i(mini(want.x, room.x), mini(want.y, room.y))
+	DisplayServer.window_set_size(want)
+	DisplayServer.window_set_position(area.position + Vector2i(0, title) + (room - want) / 2)
 
 
 ## Bildtakt, solange das Fenster im Hintergrund ist (rausgetabbt, verdeckt, minimiert).
@@ -298,6 +390,14 @@ static func apply_display(s: Dictionary) -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(q[5])
 	if DisplayServer.get_name() == "headless":
 		return
+	var before: Dictionary = _shown
+	if before.get("window_mode", "") == "window":
+		_remember_window()
+	_shown = c.duplicate(true)
+	if before.is_empty() and c.screen >= 0 and c.screen < DisplayServer.get_screen_count() and not _screen_from_cmdline() \
+			and c.window_mode != "window":
+		# Vollbild auf dem Bildschirm vom letzten Mal (zweiter Monitor); im Fenster entscheidet die gemerkte Lage.
+		DisplayServer.window_set_current_screen(c.screen)
 	match c.window_mode:
 		"fullscreen":
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
@@ -309,13 +409,17 @@ static func apply_display(s: Dictionary) -> void:
 			if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-			var screen := DisplayServer.window_get_current_screen()
-			var usable := DisplayServer.screen_get_usable_rect(screen)
-			var want := resolution_size(c.resolution)
-			# Nie größer als der Bildschirm.
-			want = Vector2i(mini(want.x, usable.size.x), mini(want.y, usable.size.y))
-			DisplayServer.window_set_size(want)
-			DisplayServer.window_set_position(usable.position + (usable.size - want) / 2)
+			var same_res: bool = before.get("resolution", "") == c.resolution
+			if before.get("window_mode", "") == "window" and same_res:
+				return  # schon im Fenster (z. B. VSync geändert): Fenster bleibt, wo und wie groß es ist
+			var keep := Rect2i()
+			if before.is_empty():
+				var r: Array = c.window_rect
+				if r.size() == 4:
+					keep = Rect2i(r[0], r[1], r[2], r[3])
+			elif same_res:
+				keep = _window_rect  # aus dem Vollbild zurück: dieselbe Lage wie vorher
+			_place_window(keep, resolution_size(c.resolution))
 
 
 ## Lautstärkestufe -> Dezibel (0 = stumm).

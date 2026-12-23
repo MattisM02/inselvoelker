@@ -27,7 +27,7 @@ signal online_join_requested(device: int, code: String)
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
-const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
@@ -55,13 +55,10 @@ const ITEMS: Array = [
 ## Breite der Knopfspalte; die beiden Knöpfe der unteren Zeile teilen sie sich (mit Lücke für den Zeiger).
 const COLUMN_W := 420.0
 const PAIR_GAP := 28.0
-## Bildschirm-/Seitenwechsel: Tafel schiebt 40 px und blendet ein.
-const PAGE_TIME := UITheme.T_STD
 ## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
 const SIDE_PAGES := ["main", "new", "quit", "online"]
-const SIDE_LEFT := 48.0
-const SIDE_W := 624.0
-const PAGE_SHIFT := 40.0
+const SIDE_LEFT := MenuList.SIDE_LEFT
+const SIDE_W := MenuList.SIDE_W
 
 var settings: Dictionary = Settings.defaults()
 ## Pfad für die Optionen; leer = nicht speichern (Tests).
@@ -250,20 +247,13 @@ func _place_column() -> void:
 	layout_changed.emit(side)
 
 
-## Neue Tafel: 40 px von unten einschieben und einblenden (220 ms). Eingaben gehen sofort.
+## Neue Tafel: blendet in T_STD ein (wie die Pause, UITheme.fade_in). Lage und Größe bleiben fest; Eingaben gehen sofort.
 func _animate_in(w: Control) -> void:
 	if _page_tween != null and _page_tween.is_valid():
 		_page_tween.kill()
 	if not is_inside_tree():
 		return
-	w.modulate.a = 0.0
-	# CenterContainer setzt die Position erst beim nächsten Sortieren: Versatz über eine Hülle wäre
-	# aufwendiger, daher genügt hier Einblenden plus kurzes Hochfedern der Skala.
-	w.pivot_offset = w.size * 0.5
-	w.scale = Vector2.ONE * 0.97
-	_page_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_page_tween.tween_property(w, "modulate:a", 1.0, PAGE_TIME)
-	_page_tween.tween_property(w, "scale", Vector2.ONE, PAGE_TIME)
+	_page_tween = UITheme.fade_in(w)
 
 
 func _show_main(select := "") -> void:
@@ -300,9 +290,7 @@ func _on_main_choice(id: String) -> void:
 ## Zurück, wird sofort gemerkt.
 func _show_welcome() -> void:
 	page = "welcome"
-	var m = MenuList.new()
-	m.custom_minimum_size = Vector2(420, 0)
-	UITheme.menu_panel(m)
+	var m = MenuList.dialog()
 	m.setup("Zum ersten Mal hier?", [
 		{"id": "tutorial", "text": "Anleitung", "hint": "Eine Runde zum Ausprobieren, Schritt für Schritt."},
 		{"id": "new", "text": "Losspielen", "hint": "Die Anleitung findest du später im Hauptmenü."}])
@@ -412,19 +400,16 @@ func _show_new() -> void:
 ## Online spielen: hosten oder mit einem Einladungscode beitreten.
 func _show_online(select := "") -> void:
 	page = "online"
-	var m = MenuList.new()
-	m.custom_minimum_size = Vector2(420, 0)
-	UITheme.menu_panel(m)
-	m.setup("Online spielen", [{"id": "host", "text": "Online hosten"}, {"id": "join", "text": "Online beitreten"}, {"id": "back", "text": "Zurück"}])
+	var m = MenuList.dialog()
+	# Zurück wie in jeder Tafel über B/Esc/Rechtsklick oder die Fußzeile (keine eigene Zeile).
+	m.setup("Online spielen", [{"id": "host", "text": "Online hosten"}, {"id": "join", "text": "Online beitreten"}])
 	if select != "":
 		m.select(select)
 	m.confirmed.connect(func(id):
 		if id == "host":
 			_show_host()
-		elif id == "join":
-			show_join()
 		else:
-			_show_main("online"))
+			show_join())
 	m.cancelled.connect(func(): _show_main("online"))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
@@ -519,9 +504,7 @@ func _show_achievements() -> void:
 
 func _show_quit() -> void:
 	page = "quit"
-	var m = MenuList.new()
-	m.custom_minimum_size = Vector2(420, 0)
-	UITheme.menu_panel(m)
+	var m = MenuList.dialog()
 	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -533,32 +516,19 @@ func _show_quit() -> void:
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
-## Fußzeile mit Tastenbildern des zuletzt benutzten Geräts: [[cmd, Text], ...].
+## Fußzeile mit Tastenbildern des zuletzt benutzten Geräts: [[cmd, Text], ...] (KeyHints.fill_pairs, wie in der Pause).
 func _set_hints(pairs: Array) -> void:
-	_hints.set_meta("pairs", pairs)
-	for c in _hints.get_children():
-		c.queue_free()
-	for p in pairs:
-		# Optionaler dritter Eintrag: Hinweis für die echte Tastatur ([Befehl, Text]; null = dort keiner).
-		var pair: Array = p
-		if pair.size() > 2 and _kind == "keyboard":
-			if pair[2] == null:
-				continue
-			pair = pair[2]
-		_hints.add_child(ButtonGlyph.make(_kind, pair[0], UITheme.KEY_GLYPH_LARGE))
-		var l := Label.new()
-		l.text = pair[1]
-		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
-		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
-		_hints.add_child(l)
-		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(18, 0)
-		_hints.add_child(gap)
+	KeyHints.fill_pairs(_hints, _kind, pairs)
 
 
 ## Maus: Knopf bzw. Zeile unter dem Zeiger markieren; ein Klick bestätigt sie.
 func handle_pointer(pos: Vector2) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(_widget):
+		return
+	# Tasten der Fußzeile sind anklickbar (etwa „Zurück“): gilt vor der Tafel darüber.
+	var key := KeyHints.hover(_hints, pos)
+	if key != &"":
+		_claim(key)
 		return
 	if page != "main":
 		if _widget.has_method("hover"):

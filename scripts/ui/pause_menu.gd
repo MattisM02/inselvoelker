@@ -2,6 +2,9 @@ extends Control
 ## Pausemenü über dem Spiel: Weiter, Regeln kurz, Verlauf, Optionen, Speichern (wenn möglich), Aufgeben (K-06,
 ## mit Bestätigung; bei mehreren Spielern an diesem Gerät erst wählen, wer), Zurück zum Hauptmenü (mit Bestätigung).
 ## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
+## Lage wie im Hauptmenü (DESIGN.md): Listen und Sicherheitsfragen stehen links in derselben Spalte wie die
+## Hauptmenü-Seiten, rechts bleibt das Brett unter leichterer Abdunkelung sichtbar; große Tafeln (Regeln,
+## Optionen) stehen mittig vor voller Abdunkelung. Fußzeile mit Tastenhinweisen wie im Hauptmenü.
 
 signal resumed
 signal quit_confirmed
@@ -24,7 +27,11 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 
 ## Breite des Regeltexts und größte Höhe der ganzen Tafel bei 1280 × 720.
 const RULES_W := 1000.0
-const RULES_H := 700.0
+const RULES_H := 590.0
+## Seiten in der linken Spalte (wie SIDE_PAGES im Hauptmenü); die übrigen stehen mittig.
+const SIDE_PAGES := ["main", "resign", "resign_confirm", "confirm"]
+## Deckkraft der Abdunkelung am rechten Rand neben der Spalte (links volle SCRIM).
+const SIDE_SCRIM_RIGHT := 0.45
 
 ## "main", "rules", "options" oder "confirm"
 var page := "main"
@@ -55,35 +62,102 @@ var leave_block := Callable()
 ## Rückmeldung nach dem Speichern (steht als Hinweis unter „Speichern“).
 var _saved_text := ""
 var _center: CenterContainer
+var _margin: MarginContainer
+var _hints: HBoxContainer
+var _dim: ColorRect
+var _dim_side: TextureRect
 var _widget: Control
 
 
 func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UITheme.make_theme()
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = UITheme.SCRIM
-	add_child(dim)
+	_dim = ColorRect.new()
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim.color = UITheme.SCRIM
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dim)
+	# Neben der Spalte: links volle Abdunkelung, nach rechts leichter, damit das Brett zu sehen bleibt.
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, (MenuList.SIDE_LEFT + MenuList.SIDE_W) / 1280.0, 1.0])
+	g.colors = PackedColorArray([UITheme.SCRIM, UITheme.SCRIM, Color(UITheme.SCRIM, SIDE_SCRIM_RIGHT)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	_dim_side = TextureRect.new()
+	_dim_side.texture = gt
+	_dim_side.stretch_mode = TextureRect.STRETCH_SCALE
+	_dim_side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_dim_side.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dim_side)
+	# Ränder wie im Hauptmenü (oben 40, unten 36); die Tastenzeile steht unten unter der Tafel.
+	_margin = MarginContainer.new()
+	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_margin.add_theme_constant_override("margin_top", 40)
+	_margin.add_theme_constant_override("margin_bottom", 36)
+	add_child(_margin)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 6)
+	_margin.add_child(root)
 	_center = CenterContainer.new()
-	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_center)
+	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_center)
+	var hint_row := CenterContainer.new()
+	hint_row.custom_minimum_size.y = UITheme.KEY_GLYPH_LARGE + 4.0
+	root.add_child(hint_row)
+	_hints = HBoxContainer.new()
+	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
+	hint_row.add_child(_hints)
 	show_main()
+
+
+func _ready() -> void:
+	# Öffnen blendet wie ein Seitenwechsel im Hauptmenü ein.
+	UITheme.fade_in(self)
+
+
+## Linke Spalte (Listen, Sicherheitsfragen) oder ganze Breite (Regeln, Optionen), wie im Hauptmenü.
+func _place() -> void:
+	var side := is_side()
+	_margin.anchor_right = 0.0 if side else 1.0
+	_margin.offset_left = MenuList.SIDE_LEFT if side else 0.0
+	_margin.offset_right = MenuList.SIDE_LEFT + MenuList.SIDE_W if side else 0.0
+	for m in ["margin_left", "margin_right"]:
+		_margin.add_theme_constant_override(m, 0 if side else 64)
+	_dim.visible = not side
+	_dim_side.visible = side
+
+
+## Steht die aktuelle Seite links in der Spalte?
+func is_side() -> bool:
+	return page in SIDE_PAGES
+
+
+func _set_hints(pairs: Array) -> void:
+	KeyHints.fill_pairs(_hints, kind, pairs)
 
 
 func _set_widget(w: Control) -> void:
 	if is_instance_valid(_widget):
 		_widget.queue_free()
 	_widget = w
+	_place()
 	_center.add_child(w)
+	UITheme.fade_in(w)
+	if page == "main":
+		_set_hints([[&"accept", "Auswählen"], [&"back", "Weiter"]])
+	elif page == "rules":
+		_set_hints([[&"back", "Zurück"]])
+	elif page == "options":
+		_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
+	else:
+		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 func _menu(title: String, items: Array, cancel := true):
-	var m = MenuList.new()
-	m.custom_minimum_size = Vector2(480, 0)
-	m.kind = kind
-	m.centered = true
-	UITheme.menu_panel(m)
+	var m = MenuList.dialog(kind)
 	m.setup(title, items, cancel)
 	_set_widget(m)
 	return m
@@ -93,13 +167,13 @@ func show_main(select := "") -> void:
 	page = "main"
 	var title := "Pause" + ((" – " + owner_name) if owner_name != "" else "")
 	var m = _menu(title, [
-		{"id": "resume", "text": "Weiter", "keys": "+ oder B: ebenfalls weiter"},
-		{"id": "rules", "text": "Regeln kurz", "keys": "A: öffnen"},
-	] + ([{"id": "history", "text": "Verlauf", "keys": "A: öffnen"}] if show_history else []) + [
-		{"id": "options", "text": "Optionen", "keys": "A: öffnen"},
-	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text, "keys": "A: speichern"}] if can_save else []) + (
-		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben", "keys": "A: öffnen"}] if not resign_seats.is_empty() else []) + [
-		{"id": "quit", "text": "Zurück zum Hauptmenü", "keys": "A: öffnen"},
+		{"id": "resume", "text": "Weiter"},
+		{"id": "rules", "text": "Regeln kurz"},
+	] + ([{"id": "history", "text": "Verlauf"}] if show_history else []) + [
+		{"id": "options", "text": "Optionen"},
+	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text}] if can_save else []) + (
+		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + [
+		{"id": "quit", "text": "Zurück zum Hauptmenü"},
 	])
 	if select != "":
 		m.select(select)
@@ -205,7 +279,6 @@ func show_rules() -> void:
 	text.size.x = RULES_W
 	text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	box.add_child(text)
-	box.add_child(KeyHints.make(kind, "A oder B: zurück"))
 	_set_widget(panel)
 	# Große Schrift: so weit verkleinern, dass Überschrift und Tastenzeile im Bild bleiben.
 	var fs := UITheme.fs(UITheme.FS_BODY)
@@ -259,6 +332,10 @@ func handle(cmd: StringName) -> void:
 ## Maus: Regelseite schließt jeder Klick, sonst gilt der Klick der Zeile unter dem Zeiger.
 ## Liefert den Befehl, den ein Linksklick auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
+	# Tasten der Fußzeile sind anklickbar (wie im Hauptmenü).
+	var key := KeyHints.hover(_hints, pos)
+	if key != &"":
+		return key
 	if page == "rules":
 		return &"accept"
 	if is_instance_valid(_widget) and _widget.has_method("hover"):
