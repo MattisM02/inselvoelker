@@ -103,7 +103,7 @@ func _initialize() -> void:
 		"test_audio_mix",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
-		"test_kritik_reste",
+		"test_kritik_reste", "test_regel_grenzen",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -7973,3 +7973,60 @@ func test_kritik_reste() -> void:
 	eq(rows, 2, "Ertragszeile: zwei Zeilen")
 	check(last >= 2, "Ertragszeile: kein Wappen allein in der letzten Zeile (%d)" % last)
 	tally.free()
+
+
+## Regelprüfung gegen SPEC.md / docs/reihenfolge.md: Grenzfälle, die die anderen Tests nicht genau treffen.
+func test_regel_grenzen() -> void:
+	# Abwurf bei einer 7: „mehr als“ die Grenze. Normal ab 8, Handelsliga ab 7, Seefahrerbund ab 11.
+	for c in [[BV, 7, 0], [BV, 8, 4], [HL, 6, 0], [HL, 7, 3], [SF, 10, 0], [SF, 11, 5]]:
+		var g = fresh(7)
+		g.active = WL
+		give(g, c[0], arr(c[1], 0, 0, 0, 0))
+		g.phase = Game.Phase.ROLL
+		ok(g.roll(7), "7 würfeln")
+		eq(int(g.discard_needed.get(c[0], 0)), c[2], "Volk %d mit %d Karten wirft %d ab" % [c[0], c[1], c[2]])
+	# Bester Kurs: Hafen 2:1 schlägt den 3:1 der Handelsliga.
+	var gh = fresh(14)
+	var specific := -1
+	for h in gh.board.harbors.size():
+		if gh.board.harbors[h].resource >= 0:
+			specific = h
+			break
+	var sh = gh.board.harbors[specific]
+	gh.buildings[sh.vertices[0]] = {"player": HL, "city": false}
+	eq(gh.trade_rate(HL, sh.resource), 2, "Handelsliga am 2:1-Hafen: 2:1")
+	eq(gh.trade_rate(HL, (sh.resource + 1) % Res.COUNT), 3, "Handelsliga sonst 3:1")
+	# Sturmfeld bei knapper Bank: Nur der Waldläufer hat dort einen Anspruch (1 je Gebäude, auch Stadt);
+	# der blockierte Nachbar zählt nicht mit, also bekommt der Waldläufer den Rest der Bank.
+	var g = fresh(6)
+	var hi := producing_hex(g)
+	var h = g.board.hexes[hi]
+	var r: int = Res.TERRAIN_RES[h.terrain]
+	var vs := clean_vertices(g, hi)
+	var a: int = vs[0]
+	var b := -1
+	for y in vs:
+		if y != a and not g.board.vertices[a].neighbors.has(y):
+			b = y
+	g.buildings[a] = {"player": WL, "city": true}
+	g.buildings[b] = {"player": HL, "city": true}
+	g.storm_hex = hi
+	var take := Res.empty()
+	take[r] = g.bank[r] - 1
+	give(g, BV, take)
+	g.phase = Game.Phase.ROLL
+	g.roll(h.number)
+	eq(g.players[WL].res[r], 1, "Waldläufer im Sturm: 1 Karte für die Stadt aus der knappen Bank")
+	eq(g.players[HL].res[r], 0, "Nachbar im Sturm bekommt nichts")
+	check(conserved(g), "Erhaltung")
+	# Stärkste Wache: Gleichstand behält der Halter, erst mehr übernimmt.
+	var ga = fresh(8)
+	ga.players[HL].played_guards = 3
+	ga.largest_army_holder = HL
+	ga.active = BV
+	ga.players[BV].played_guards = 3
+	ga._update_largest_army()
+	eq(ga.largest_army_holder, HL, "Wache gleichauf: Halter behält")
+	ga.players[BV].played_guards = 4
+	ga._update_largest_army()
+	eq(ga.largest_army_holder, BV, "mehr Wächter: Wechsel")
