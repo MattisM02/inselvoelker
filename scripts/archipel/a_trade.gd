@@ -79,6 +79,17 @@ func _show(waiting := -1) -> void:
 	s.hud.show_window(panel)
 
 
+## Ein anderes Gerät hat einen getrennten Platz übernommen: Fenster bzw. Angebot mit dessen Tastenbildern neu
+## zeigen; Entwurf, Partner und Auswahl bleiben.
+func reshow() -> void:
+	if s.mode == "trade" and panel != null:
+		_state = panel.state()
+		_show()
+	elif s.mode == "offer" and asked >= 0:
+		_queue.push_front(asked)
+		_ask_next()
+
+
 ## Fenster zu, zurück zur Knopfleiste.
 func close() -> void:
 	_queue = []

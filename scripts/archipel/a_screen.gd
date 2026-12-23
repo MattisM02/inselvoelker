@@ -1932,6 +1932,8 @@ func _lost_input(device: int, cmd: StringName) -> void:
 		_cover()
 	elif mode == "main":
 		show_main()
+	elif mode == "trade" or mode == "offer":
+		trade.reshow()
 	_refresh()
 	_resume_pending()
 

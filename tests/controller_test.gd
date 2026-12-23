@@ -2,7 +2,8 @@ extends Node
 ## Randfälle Controller und Gerät, klassisch und Archipel, mit den echten Spielbildschirmen (ohne Fenster):
 ## Controller getrennt (Pause, Hinweis mit Namen, nichts wird ausgelöst, anderes Gerät übernimmt), mehrere
 ## getrennt („Wer bist du?“), gehaltene Würfel beim Trennen/Fokusverlust, Pause bei Fokusverlust und Standby
-## (nur am eigenen Tisch), Hämmern auf A.
+## (nur am eigenen Tisch), Hämmern auf A; mitten in Handel, Abwurf und Angebot (Entwurf bleibt, Tastenbilder des
+## neuen Geräts), neue Controller stören nicht, Online-Gast.
 ##   godot --headless --audio-driver Dummy --path . res://tests/controller_test.tscn
 
 const GameScreen = preload("res://scripts/game/game_screen.gd")
@@ -13,6 +14,7 @@ const TestSaves = preload("res://tests/test_saves.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 var passed := 0
 var failed := 0
@@ -39,6 +41,9 @@ func _run() -> void:
 	await test_leave_classic()
 	await test_leave_archipel()
 	await test_hammer_archipel()
+	await test_mid_action_classic()
+	await test_mid_action_archipel()
+	await test_online_guest()
 	Router.force_blur_pause = false
 	Engine.time_scale = 1.0
 	TestSaves.clear(saves)
@@ -428,4 +433,285 @@ func test_leave_archipel() -> void:
 	check(bool(g.to_dict().players[1].left), "Archipel: Ausstieg steht im Spielstand")
 	check(g.leave_block(0) != "", "Archipel: der vorletzte kann nicht ohne Ersatz gehen")
 	s.queue_free()
+	await frames(2)
+
+
+# ---------------------------------------------------------------- mitten in Handel, Abwurf, Angebot
+
+## Klassische Partie nach dem Aufbau, Spieler 0 am Zug (Hauptphase).
+func _classic_after_setup(seed_no: int):
+	var gs = GameScreen.new()
+	gs.bot_delay = 0.0
+	add_child(gs)
+	gs.start(_classic_seats(), {}, seed_no)
+	await frames(2)
+	var g = gs.game
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	g.active = 0
+	return gs
+
+
+## Bestätigt ein Abdeckbild mit dem Gerät des Spielers, falls eines steht.
+func _pass_cover(gs, device: int) -> void:
+	for k in 3:
+		if gs.mode == "cover":
+			press(device, &"accept")
+
+
+## Handel offen, Controller fällt weg, Tastatur übernimmt: Entwurf, Partner und Auswahl bleiben, Tastenbilder wechseln.
+func test_mid_action_classic() -> void:
+	var gs = await _classic_after_setup(41)
+	var g = gs.game
+	g.players[0].res = [3, 3, 3, 3, 3]
+	g.players[1].res = [2, 2, 2, 2, 2]
+	gs.revealed_for = 0
+	gs._advance()
+	_pass_cover(gs, 0)
+	gs._player_trade_flow(0)
+	var w = gs._widget
+	check(w is GameScreen.TradePanel and gs.mode == "widget", "klassisch Handel: Fenster offen (%s)" % gs.mode)
+	for c in [&"up", &"right", &"down", &"right", &"right"]:
+		press(0, c)
+	var st: Dictionary = w.state()
+	print("  Handel vorher: net=%s target=%s index=%s kind=%s" % [st.net, st.target, st.index, w.kind])
+	var snap := var_to_str(g.snapshot())
+	# Neuer, unbekannter Controller mitten im Handel: stört nicht.
+	InputRouter.device_connection.emit(9, true)
+	for c in [&"accept", &"back", &"up", &"start", &"lt", &"rt"]:
+		press(9, c)
+	check(gs.mode == "widget" and gs._widget == w and w.state().net == st.net and not gs.is_paused(), "klassisch: neuer Controller stört nicht (%s)" % gs.mode)
+	check(var_to_str(g.snapshot()) == snap, "klassisch: neuer Controller löst nichts aus")
+	InputRouter.device_connection.emit(0, false)
+	check(gs.mode == "lost", "klassisch Handel: Trennung hält an (%s)" % gs.mode)
+	InputRouter.device_connection.emit(0, true)
+	check(gs.mode == "lost", "klassisch Handel: Wiederverbinden allein übernimmt nicht")
+	press(9, &"accept")  # fremder, neuer Controller in der Schutzzeit
+	await guard()
+	press(InputRouter.KEYBOARD, &"accept")
+	_pass_cover(gs, InputRouter.KEYBOARD)
+	check(var_to_str(g.snapshot()) == snap, "klassisch Handel: nichts ausgelöst")
+	var w2 = gs._widget
+	var ok: bool = w2 is GameScreen.TradePanel
+	check(ok, "klassisch Handel: Fenster wieder offen (%s, %s)" % [gs.mode, w2])
+	if ok:
+		var st2: Dictionary = w2.state()
+		print("  Handel nachher: net=%s target=%s index=%s kind=%s" % [st2.net, st2.target, st2.index, w2.kind])
+		check(st2.net == st.net and st2.target == st.target, "klassisch Handel: Entwurf bleibt (%s / %s)" % [st.net, st2.net])
+		check(int(st2.index) == int(st.index), "klassisch Handel: Auswahl bleibt (%s / %s)" % [st.index, st2.index])
+		check(w2.kind == "keyboard", "klassisch Handel: Tastenbilder der Tastatur (%s)" % w2.kind)
+		check(_glyph_kinds(gs.hud).keys() == ["keyboard"], "klassisch Handel: alle Tastenbilder gewechselt (%s)" % _glyph_kinds(gs.hud))
+
+	# Abwurf bei 7: Ben wirft ab, sein Controller fällt mitten in der Auswahl weg, Controller 3 übernimmt.
+	g.players[1].res = [3, 3, 2, 0, 0]
+	g.phase = Game.Phase.DISCARD
+	g.discard_needed = {1: 4}
+	g.discard_queue = [1]
+	g.return_phase = Game.Phase.MAIN
+	gs._set_widget(null)
+	gs._trade_open = false
+	gs._advance()
+	_pass_cover(gs, 1)
+	var pk = gs._widget
+	check(pk is GameScreen.ResPicker and gs.mode_player == 1, "klassisch Abwurf: Auswahl offen für Ben (%s)" % gs.mode)
+	for c in [&"up", &"up", &"right", &"up"]:
+		press(1, c)
+	var counts: Array = pk._counts.duplicate() if pk is GameScreen.ResPicker else []
+	var idx: int = pk._index if pk is GameScreen.ResPicker else -1
+	print("  Abwurf vorher: counts=%s index=%d kind=%s" % [counts, idx, pk.kind if pk is GameScreen.ResPicker else "-"])
+	snap = var_to_str(g.snapshot())
+	InputRouter.device_connection.emit(1, false)
+	check(gs.mode == "lost", "klassisch Abwurf: Trennung hält an")
+	await guard()
+	press(3, &"accept")
+	_pass_cover(gs, 3)
+	check(var_to_str(g.snapshot()) == snap, "klassisch Abwurf: nichts abgeworfen")
+	var pk2 = gs._widget
+	ok = pk2 is GameScreen.ResPicker
+	check(ok and gs.mode_player == 1, "klassisch Abwurf: Auswahl wieder offen (%s)" % gs.mode)
+	if ok:
+		print("  Abwurf nachher: counts=%s index=%d kind=%s" % [pk2._counts, pk2._index, pk2.kind])
+		check(pk2._counts == counts, "klassisch Abwurf: gewählte Karten bleiben (%s / %s)" % [counts, pk2._counts])
+		check(pk2._index == idx, "klassisch Abwurf: Auswahl bleibt (%d / %d)" % [idx, pk2._index])
+
+	# Angebot an Ben: sein Controller fällt weg, Hämmern auf A danach nimmt nichts an.
+	g.phase = Game.Phase.MAIN
+	g.discard_needed = {}
+	g.discard_queue = []
+	g.players[1].res = [2, 2, 2, 2, 2]
+	gs._set_widget(null)
+	gs.revealed_for = -1
+	gs._offer_to([1], [1, 0, 0, 0, 0], [0, 1, 0, 0, 0])
+	_pass_cover(gs, 3)
+	check(gs.mode == "offer", "klassisch Angebot: Ben sieht das Angebot (%s)" % gs.mode)
+	snap = var_to_str(g.snapshot())
+	InputRouter.device_connection.emit(3, false)
+	for k in 4:
+		press(3, &"accept")
+		press(InputRouter.KEYBOARD, &"accept")
+	check(gs.mode == "lost" and var_to_str(g.snapshot()) == snap, "klassisch Angebot: nichts angenommen (%s)" % gs.mode)
+	await guard()
+	InputRouter._kinds[2] = "xbox"
+	press(2, &"accept")
+	_pass_cover(gs, 2)
+	check(_glyph_kinds(gs.hud).has("xbox") and not _glyph_kinds(gs.hud).has("generic"), "klassisch Angebot: Tastenbilder des neuen Controllers (%s)" % _glyph_kinds(gs.hud))
+	InputRouter._kinds.erase(2)
+	check(gs.mode == "offer" and int(gs.seats[1].device) == 2 and var_to_str(g.snapshot()) == snap, "klassisch Angebot: steht wieder da (%s)" % gs.mode)
+	gs.queue_free()
+	await frames(2)
+
+
+## Arten der sichtbaren Tastenbilder unter root {Art: Anzahl}.
+func _glyph_kinds(root: Node) -> Dictionary:
+	var out := {}
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		# Vorgemerkte Knoten verschwinden noch in diesem Bild.
+		if n.is_queued_for_deletion() or (n is CanvasItem and not (n as CanvasItem).is_visible_in_tree()):
+			continue
+		if n.get_script() == ButtonGlyph:
+			out[n.kind] = int(out.get(n.kind, 0)) + 1
+		stack.append_array(n.get_children())
+	return out
+
+
+## Archipel: Handel offen bzw. Angebot an Ben, Controller weg, ein Gerät anderer Art übernimmt: Entwurf bleibt,
+## alle Tastenbilder wechseln sofort auf das neue Gerät.
+func test_mid_action_archipel() -> void:
+	InputRouter._kinds[5] = "playstation"
+	var s = AScreen.new()
+	s.bot_delay = 0.0
+	add_child(s)
+	s.start(_archipel_seats(), {"mode": "archipel"}, 17)
+	await frames(3)
+	var g = s.game
+	g.current = 0
+	g.phase = g.Phase.MAIN
+	for p in 2:
+		for i in AScreen.AGame.RAW:
+			g.players[p].stock[i] = 3
+	s.show_main()
+	s.trade.open()
+	check(s.mode == "trade" and s.trade.panel != null, "Archipel Handel: Fenster offen (%s)" % s.mode)
+	for c in [&"up", &"right", &"down", &"right"]:
+		press(0, c)
+	var st: Dictionary = s.trade.panel.state()
+	var snap := var_to_str(g.to_dict())
+	InputRouter.device_connection.emit(0, false)
+	check(s.is_paused() and s._lost == [0], "Archipel Handel: Trennung hält an")
+	await guard()
+	press(5, &"accept")
+	check(not s.is_paused() and int(s.seats[0].device) == 5, "Archipel Handel: Controller 5 übernimmt")
+	check(var_to_str(g.to_dict()) == snap, "Archipel Handel: nichts ausgelöst")
+	var ok: bool = s.mode == "trade" and s.trade.panel != null
+	check(ok, "Archipel Handel: Fenster wieder offen (%s)" % s.mode)
+	if ok:
+		var st2: Dictionary = s.trade.panel.state()
+		print("  Archipel Handel: vorher %s/%s nachher %s/%s, kind %s, Tasten %s" % [st.net, st.index, st2.net, st2.index, s.trade.panel.kind, _glyph_kinds(s.hud)])
+		check(st2.net == st.net and int(st2.index) == int(st.index), "Archipel Handel: Entwurf und Auswahl bleiben")
+		check(s.trade.panel.kind == "playstation", "Archipel Handel: Tastenbilder des neuen Controllers (%s)" % s.trade.panel.kind)
+		check(_glyph_kinds(s.hud).keys() == ["playstation"], "Archipel Handel: alle Tastenbilder gewechselt (%s)" % _glyph_kinds(s.hud))
+
+	# Angebot an Ben, Bens Controller fällt weg, die Tastatur übernimmt.
+	var give: Array = []
+	var want: Array = []
+	give.resize(s.trade.panel.net.size())
+	give.fill(0)
+	want.resize(give.size())
+	want.fill(0)
+	give[0] = 1
+	want[1] = 1
+	s.trade.panel.offered.emit([1], give, want)
+	check(s.mode == "offer" and s.trade.asked == 1, "Archipel Angebot: Ben wird gefragt (%s)" % s.mode)
+	snap = var_to_str(g.to_dict())
+	InputRouter.device_connection.emit(1, false)
+	for k in 4:
+		press(1, &"accept")
+		press(InputRouter.KEYBOARD, &"accept")
+	check(s.is_paused() and var_to_str(g.to_dict()) == snap, "Archipel Angebot: nichts angenommen")
+	await guard()
+	press(InputRouter.KEYBOARD, &"accept")
+	check(not s.is_paused() and s.mode == "offer" and int(s.seats[1].device) == InputRouter.KEYBOARD, "Archipel Angebot: steht wieder da (%s)" % s.mode)
+	print("  Archipel Angebot: Tasten %s" % _glyph_kinds(s.hud))
+	check(_glyph_kinds(s.hud).has("keyboard") and not _glyph_kinds(s.hud).has("generic"), "Archipel Angebot: Tastenbilder der Tastatur (%s)" % _glyph_kinds(s.hud))
+	press(InputRouter.KEYBOARD, &"back")
+	check(s.mode != "offer" and var_to_str(g.to_dict()) == snap, "Archipel Angebot: Tastatur lehnt ab (%s)" % s.mode)
+	InputRouter._kinds.erase(5)
+	s.queue_free()
+	await frames(2)
+
+
+## Schein-Verbindung eines Gasts: zählt, was vom Host übernommen wird; Wünsche gehen nirgendwohin.
+class FakeClient extends RefCounted:
+	signal rejected(why)
+	signal note(text)
+	signal pointer(seat: int, kind: String, id: int)
+	var seat := 1
+	var game
+	var recap := {}
+	var inbox: Array = []
+	var applied := 0
+
+	func waiting() -> bool:
+		return false
+
+	## Verbindung steht nicht (Zeiger werden dann nicht gesendet).
+	func is_up() -> bool:
+		return false
+
+	func apply_batch(_item: Dictionary) -> bool:
+		applied += 1
+		return true
+
+
+## Online-Gast mit Controller: Akku leer mitten im eigenen Handel. Am eigenen Bildschirm hält alles an (auch die
+## Schritte des Hosts werden erst danach gezeigt), ein anderer Controller übernimmt, der Entwurf bleibt.
+func test_online_guest() -> void:
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", ""), ["handelsliga", "bergvolk", "waldlaeufer"], 51)
+	var me := Bot.new(6)
+	while g.phase == Game.Phase.START_ROLL:
+		g.roll_for_order()
+	while g.is_setup():
+		me.step(g)
+	g.phase = Game.Phase.MAIN
+	g.active = 1
+	g.players[1].res = [3, 3, 3, 3, 3]
+	var c := FakeClient.new()
+	c.game = g
+	var gs = GameScreen.new()
+	gs.bot_delay = 0.0
+	add_child(gs)
+	var seats := [{"device": -20, "people": "handelsliga", "name": "Host", "net": true}, {"device": 0, "people": "bergvolk", "name": "Gast"},
+		{"device": -21, "people": "waldlaeufer", "net": true}]
+	gs.start_net(seats, {}, c)
+	await frames(3)
+	gs._player_trade_flow(1)
+	for cmd in [&"up", &"right", &"right"]:
+		press(0, cmd)
+	var st: Dictionary = gs._widget.state() if gs._widget is GameScreen.TradePanel else {}
+	check(not st.is_empty(), "Gast: Handel offen (%s)" % gs.mode)
+	InputRouter.device_connection.emit(0, false)
+	check(gs.mode == "lost" and gs._lost_seats == [1], "Gast: eigener Controller getrennt hält an (%s)" % gs.mode)
+	# Andere Geräte am Host (negative Platzhalter) gelten nie als getrennt.
+	InputRouter.device_connection.emit(-20, false)
+	check(gs._lost_seats == [1], "Gast: Plätze der Mitspieler bleiben (%s)" % str(gs._lost_seats))
+	c.inbox.append({"t": "batch", "re": 0})
+	await frames(4)
+	check(c.applied == 0, "Gast: Host-Schritte warten, solange der Hinweis steht (%d)" % c.applied)
+	for k in 4:
+		press(0, &"accept")
+		press(3, &"accept")
+	check(gs.mode == "lost", "Gast: Hämmern in der Schutzzeit übernimmt nicht")
+	await guard()
+	press(3, &"accept")
+	check(gs.mode != "lost" and int(gs.seats[1].device) == 3, "Gast: Controller 3 übernimmt (%s)" % gs.mode)
+	var w = gs._widget
+	check(w is GameScreen.TradePanel and w.state().net == st.get("net"), "Gast: Handelsentwurf bleibt (%s)" % gs.mode)
+	gs.queue_free()
 	await frames(2)
