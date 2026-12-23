@@ -294,7 +294,7 @@ Dunkle Platte mit Rand in Goldlicht, Schild oder Symbol links, Versalien: Titel 
 Bett in Mulde, der gewählte Reiter als Blattgold-Platte (`reiteran`) mit Tintenschrift, nicht wählbare matt mit Kreuz; Schultertasten links und rechts. Schrift Cinzel klein.
 
 ### Kopf- und Fußband (`UITheme.band`, `hud.gd`)
-38 und 34 hoch (`HEAD_BAND_H`, `FOOT_BAND_H`; knapper als im Entwurf, damit die Spielertafeln bei UI 125 % über der Leiste bleiben), Tinte mit 90 % Deckkraft, goldene Haarlinie. Oben links Zug und wer am Zug ist (Schild, Name), mittig das Kopfornament (weicht einem langen Namen), rechts das Ziel und links davon die kleine Würfelanzeige; unten die Tastenhinweise. Im Archipel gibt es vorerst kein Kopfband.
+38 und 34 hoch (`HEAD_BAND_H`, `FOOT_BAND_H`; knapper als im Entwurf, damit die Spielertafeln bei UI 125 % über der Leiste bleiben), Tinte mit 90 % Deckkraft, goldene Haarlinie. Oben links Zug und wer am Zug ist (Schild, Name), mittig das Kopfornament (weicht einem langen Namen), rechts das Ziel und links davon die kleine Würfelanzeige; unten die Tastenhinweise. Das Ziel wächst nach links; das Ornament weicht auch ihm. Im Archipel steht dasselbe Band mit „Ziel: 3 Monumentstufen“, aber nur, wenn die Spielertafeln darunter noch über die Leiste passen (UI 125 % mit vier Spielern: kein Band, `a_base_hud._update_head`).
 
 ### Meldung (`event_ribbon.gd`)
 Ereignisse, Hinweise und Titelwechsel erscheinen als Plakette: dunkle Platte mit Doppellinie und eingezogenen Ecken, Außenlinie in aufgehellter Volksfarbe oder Goldlicht, links eine dunkle Scheibe mit Goldring und Wappenschild oder Symbol, Titel in Cinzel. Kein Stoffband mehr.
