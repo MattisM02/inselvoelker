@@ -37,6 +37,9 @@ const SCRIM := Color(0.05, 0.035, 0.02, 0.8)
 const PRESS_SHADE := Color(0.8, 0.76, 0.72)
 ## Nicht verfügbar (leerer Vorrat, gesperrte Karte): Bild so einfärben; Deckkraft je Stelle.
 const OFF_TINT := Color(0.5, 0.47, 0.44)
+## Leere Münze in der Rohstoffspalte („0“): ein Grau für alle fünf Rohstoffe, 2,4:1 auf dunklem Holz. Aus der
+## Eigenfarbe gerechnet war Holz kaum zu sehen (1,3:1), Wolle und Getreide deutlich (2,6:1).
+const COIN_EMPTY := Color("#5c544c")
 ## Schrift einer gesperrten Zeile auf Holz.
 const TEXT_OFF := Color(0.6, 0.58, 0.55)
 ## Stoff der Meldungs-Bänder: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun sonst.

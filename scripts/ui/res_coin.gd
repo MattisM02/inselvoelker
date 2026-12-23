@@ -128,8 +128,7 @@ static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, em
 		return
 	var col: Color = Res.COLORS[r]
 	if empty:
-		var g := col.get_luminance()
-		col = Color(g, g, g).darkened(0.5)
+		col = UITheme.COIN_EMPTY
 	if flash > 0.0:
 		ci.draw_circle(center, radius + radius * 0.25 * flash, Color(UITheme.LANTERN, 0.35 * flash))
 	# Rand wie geprägt: dunkler Außenring, Fläche, heller Innenring oben links.
@@ -140,4 +139,4 @@ static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, em
 	if flash > 0.0:
 		ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)
 	var icon := Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0).grow(-radius * 0.3)
-	SymbolIcon.draw_symbol(ci, "res:%d" % r, icon, Color(1, 1, 1, 0.4) if empty else Color.WHITE)
+	SymbolIcon.draw_symbol(ci, "res:%d" % r, icon, Color(1, 1, 1, 0.6) if empty else Color.WHITE)
