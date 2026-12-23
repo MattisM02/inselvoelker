@@ -86,9 +86,28 @@ func _ready() -> void:
 	await test_tutorial_lesson2()
 	await test_first_start()
 	await test_tutorial_fit_and_keys()
+	await test_press_flash_quiet()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
 	Audio.quit_game(0 if failed == 0 else 1)
+
+
+## Dauertest-Fund: Jeder erste Druck auf eine Menüzeile (z. B. im Pausemenü) schrieb „object does not have any
+## 'meta' values with the key 'press_tween'“ ins Log (get_meta mit null als Vorgabe). Drücken bleibt still.
+func test_press_flash_quiet() -> void:
+	var log = load("res://tests/error_log.gd").new()
+	OS.add_logger(log)
+	var c := Control.new()
+	add_child(c)
+	load("res://scripts/ui/press_flash.gd").flash(c)
+	check(c.modulate != Color.WHITE and c.has_meta("press_tween"), "Druck dunkelt die Zeile kurz ab")
+	await frames(30)
+	check(c.modulate == Color.WHITE and not c.has_meta("press_tween"), "danach wieder hell")
+	load("res://scripts/ui/press_flash.gd").flash(c)
+	await frames(2)
+	OS.remove_logger(log)
+	eq(log.take(), [], "Drücken schreibt nichts ins Fehlerprotokoll")
+	c.queue_free()
 
 
 func check(cond: bool, msg: String) -> bool:

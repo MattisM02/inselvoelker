@@ -255,17 +255,6 @@ func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 	return err
 
 
-## Pips je Rohstoff (Summe über alle Felder dieses Rohstoffs; Sturm-Startfeld zählt mit).
-func resource_pips() -> Dictionary:
-	var out := {}
-	for t in Res.TERRAIN_RES:
-		out[Res.TERRAIN_RES[t]] = 0
-	for h in hexes:
-		if h.land and Res.TERRAIN_RES.has(h.terrain):
-			out[Res.TERRAIN_RES[h.terrain]] += pips(int(h.number))
-	return out
-
-
 ## Fairness-Wert der aktuellen Zahlen: kleinster Anteil eines Rohstoffs an den durchschnittlichen Pips
 ## (vorhandene Rohstoffe); 0, wenn ein Rohstoff nur auf 2/3/11/12 liegt (nie mehr als 2 Pips je Feld).
 func fairness() -> float:
@@ -289,10 +278,6 @@ func fairness() -> float:
 	for r in sums:
 		low = minf(low, sums[r] / mean)
 	return low
-
-
-func is_fair() -> bool:
-	return fairness() >= _min_pip_share
 
 
 ## Zahlen auf alle produzierenden Landfelder; 6 und 8 nie nebeneinander.

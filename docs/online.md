@@ -253,8 +253,15 @@ Leitung geht. Weil sich die Archipel-Regeln oft ändern, ist **keine Regel einze
   Gelände und Zahl eines Feldes kommen erst, wenn es aufgedeckt ist; der Handelshafen erst, wenn er entdeckt
   ist. Vorräte und Bauten sind im Archipel für alle offen, wie am Tisch.
 - **Der Gast** hat einen Spiegel des Regelkerns: dieselben Abfragen (was darf ich bauen, was kostet es), aber
-  jede Aktion fragt den Host und wartet kurz auf dessen Antwort. So läuft der ganze Archipel-Bildschirm
+  jede Aktion geht als Wunsch an den Host, ohne dass der Gast blockierend wartet (`call_async`; der Bildschirm
+  bleibt flüssig). Bis die Antwort da ist, ruht die Bedienung (Zoom und Pause gehen), nach 150 ms steht
+  „Wartet auf den Host“ in den Tastenhinweisen; beim Würfeln schütteln die Würfel sofort in der Hand und fliegen
+  mit den Augen des Hosts. Herstellen, Rückgängig und Tausch mit der Bank rechnet der Spiegel sofort selbst vor
+  (`NetArchipel.PREDICT`, reine Lagerrechnung ohne Zufall und Nebel); lehnt der Host ab, gilt wieder sein letzter
+  Stand, und der vorhergesagte Beleg wird durch den des Hosts ersetzt. So läuft der ganze Archipel-Bildschirm
   (Werkbank, Seewege, Sturm, „Seit deinem Zug“, Siegtafel, Spielgeschwindigkeit) unverändert auch beim Gast.
+  Gemessen im Stresstest (`-- --archipel`, 25–70 ms Verzögerung mit Schwankung und Verlust): längste Eingabe bis
+  zur Rückmeldung 8 ms (vorher bis 3054 ms), bei Antwortzeiten des Hosts von im Schnitt 0,2–0,6 s.
 - **Handel zwischen Spielern** läuft über einen Handelstisch am Host (`scripts/archipel/a_net_desk.gd`):
   Angebot, Antwort, Gegenangebot und Rückzug sind eigene Wünsche. Der Tisch fragt die Mitspieler der Reihe
   nach, Computer antworten selbst, ein Gegenangebot lässt sich nur annehmen, wenn es wirklich so gemacht wurde.
