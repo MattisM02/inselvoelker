@@ -128,6 +128,7 @@ func _initialize() -> void:
 		print("  - ", f)
 	TestSaves.clear(saves)
 	print("Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	OS.remove_logger(_errlog)  # selbst abmelden, nicht erst beim Abbau der Skriptsprache (error_log.gd)
 	quit(0 if failed == 0 else 1)
 
 
@@ -2673,6 +2674,14 @@ func test_key_bindings() -> void:
 	# Speichern/Laden prüft: unbekannte Befehle, Esc und Doppelbelegungen fallen weg.
 	var s := Settings.sanitize({"keys": {"accept": KEY_J, "fly": KEY_K, "back": KEY_ESCAPE, "x": KEY_J}})
 	eq(s.keys, {"accept": KEY_J}, "Tastenbelegung geprüft")
+	# Rücktaste ist kein Zurück mehr (Mattis 23.12.): nicht in der Grundbelegung, alte Belegungen damit fallen weg.
+	check(not InputRouterScript.KEYS.has(KEY_BACKSPACE), "Rücktaste ist kein Befehl")
+	eq(Settings.sanitize({"keys": {"back": KEY_BACKSPACE, "x": KEY_J}}).keys, {"x": KEY_J}, "alte Belegung mit Rücktaste lädt ohne sie")
+	eq(ControllerType.button_text("keyboard", &"back"), "Esc", "Tastenbild Zurück: Esc")
+	ControllerType.on_board = true
+	eq(ControllerType.button_text("keyboard", &"back"), "Esc", "auf dem Brett: Zurück ist Esc")
+	eq(ControllerType.button_text("keyboard", &"start"), "Tab", "auf dem Brett: Pause ist Tab")
+	ControllerType.on_board = false
 	# Anzeige: Hinweise und Tastenbilder zeigen die neue Taste.
 	var router = root.get_node("InputRouter")
 	router.set_key_bindings({"accept": KEY_J})
@@ -8735,8 +8744,8 @@ func test_hint_keys() -> void:
 			for cmd in [&"accept", &"back", &"x", &"y", &"start", &"lb", &"rb", &"lt", &"rt"]:
 				var label := ControllerType.button_text("keyboard", cmd)
 				var hits: Array = km.keys().filter(func(code): return ControllerType.keycode_label(code) == label)
-				# Esc öffnet im Spiel und in der Anleitung immer die Pause (InputRouter.is_escape).
-				var ok := hits.any(func(code): return km[code] == cmd or (cmd == &"start" and board and code == KEY_ESCAPE))
+				# Esc ist überall Zurück, auch auf dem Brett (Mattis 23.12.); die Pause zeigt Tab.
+				var ok := hits.any(func(code): return km[code] == cmd)
 				if not ok:
 					wrong.append("%s %s: %s %s" % [bind, cmd, label, "auf dem Brett" if board else ""])
 		# Würfelruf: jede genannte Taste würfelt (wie A).

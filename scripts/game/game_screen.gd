@@ -438,7 +438,7 @@ func _end_flight() -> void:
 	create_tween().tween_property(hud, "modulate:a", 1.0, HUD_FADE)
 
 
-## Auf dem Brett: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board).
+## Auf dem Brett (ControllerType.on_board).
 func _enter_tree() -> void:
 	ControllerType.on_board = not is_paused()
 
@@ -3024,11 +3024,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		toggle_volk(device)
 		return
 	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, zählt nur die Pause-Taste.
-	if net_client != null and net_client.waiting() and cmd != &"start" and not InputRouter.is_escape(device, cmd):
-		return
-	# Esc öffnet im Spiel immer die Pause (wie Tab/+; Mattis 18.12.). Zurück auf der Tastatur: Rücktaste.
-	if InputRouter.is_escape(device, cmd) and mode != "lost" and mode != "gameover":
+	var host_busy: bool = net_client != null and net_client.waiting()
+	# Esc ist Zurück (Mattis 23.12.): bricht die laufende Auswahl ab bzw. schließt das oberste Fenster.
+	# Gibt es nichts zurückzunehmen, öffnet Esc die Pause (wie Tab/+).
+	if InputRouter.is_escape(device, cmd) and mode != "lost" and mode != "gameover" and (host_busy or not _esc_backs(device)):
 		cmd = &"start"
+	if host_busy and cmd != &"start":
+		return
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
 		return
@@ -3122,6 +3124,22 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			# Nur der aktive Spieler würfelt: A halten schüttelt die Würfel in der Hand, Loslassen wirft.
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				_hand.grab(device)
+
+
+## Hätte „Zurück“ von device jetzt eine Wirkung (abbrechen, schließen, zurücknehmen)? Sonst öffnet Esc die Pause.
+func _esc_backs(device: int) -> bool:
+	match mode:
+		"offer":
+			return _device_owns(mode_player, device) or _can_withdraw_offer(device)
+		"board":
+			return _device_owns(mode_player, device) and _board_back.is_valid()
+		"debug":
+			return device == _debug_device and is_instance_valid(_widget)
+		"widget":
+			if not _device_owns(mode_player, device) or not is_instance_valid(_widget):
+				return false
+			return (_widget == _main_bar and game.can_undo()) or ControllerType.widget_backs(_widget)
+	return false
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.

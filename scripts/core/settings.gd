@@ -135,7 +135,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		for cmd in raw.keys:
 			var code = raw.keys[cmd]
 			if InputRouterScript.PRIMARY.has(StringName(str(cmd))) and (typeof(code) == TYPE_INT or typeof(code) == TYPE_FLOAT) \
-					and int(code) > 0 and not int(code) in InputRouterScript.FIXED_KEYS and not used.has(int(code)):
+					and int(code) > 0 and not int(code) in InputRouterScript.FIXED_KEYS and not int(code) in InputRouterScript.UNBINDABLE_KEYS and not used.has(int(code)):
 				used[int(code)] = true
 				s.keys[str(cmd)] = int(code)
 	var wr = raw.get("window_rect")

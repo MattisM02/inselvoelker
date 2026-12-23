@@ -1,0 +1,55 @@
+# Schnelle Testreihen bei jedem PR und jedem Push auf main.
+# Pflicht-Prüfung für den Merge ist der Job "tests" (fasst die Reihen zusammen).
+# Kein Export, keine Artefakte mit Spieldateien, keine Secrets.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT: ${{ github.workspace }}/../godot/godot
+
+jobs:
+  reihe:
+    name: ${{ matrix.reihe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        reihe: [logik, testpartie, speichern, ui_fuzz]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/godot
+
+      - name: Reihe ${{ matrix.reihe }}
+        run: |
+          case "${{ matrix.reihe }}" in
+            logik)      "$GODOT" --headless --audio-driver Dummy --path . -s res://tests/run_tests.gd ;;
+            testpartie) "$GODOT" --headless --audio-driver Dummy --path . res://tests/testpartie_test.tscn ;;
+            speichern)  "$GODOT" --headless --audio-driver Dummy --path . res://tests/save_test.tscn ;;
+            ui_fuzz)    "$GODOT" --headless --audio-driver Dummy --path . res://tests/ui_fuzz.tscn ;;
+          esac
+
+  tests:
+    # Diesen Namen verlangt der Branch-Schutz von main.
+    if: always()
+    needs: reihe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Alle Reihen grün?
+        run: |
+          echo "Ergebnis der Reihen: ${{ needs.reihe.result }}"
+          test "${{ needs.reihe.result }}" = "success"

@@ -153,6 +153,11 @@ func monument_need(r: int) -> int:
 
 # ---------------------------------------------------------------- Eingabe
 
+## Zurück schließt die Werkbank immer.
+func backs() -> bool:
+	return true
+
+
 func handle(cmd: StringName) -> void:
 	match cmd:
 		&"left", &"right":
