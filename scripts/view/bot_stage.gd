@@ -67,17 +67,6 @@ static func icon_tex(key: String) -> Texture2D:
 	return null
 
 
-static func _icon_rect(tex: Texture2D, px: float) -> TextureRect:
-	var tr := TextureRect.new()
-	tr.texture = tex
-	tr.custom_minimum_size = Vector2(px, px)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return tr
-
-
 static func _text(t: String, px: int, col: Color, title := false) -> Label:
 	var l := Label.new()
 	l.text = t

@@ -302,15 +302,6 @@ static func _rel_luminance(c: Color) -> float:
 	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
 
 
-## Text auf einer Rohstoff-Kachel der Farbe color: kontrastreiche Farbe (res_text_color), ohne Schatten.
-static func res_text(l: Label, font_size: int, color: Color, muted := false) -> void:
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", res_text_color(color, muted))
-	l.add_theme_constant_override("outline_size", 0)
-	l.add_theme_constant_override("shadow_outline_size", 0)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-
-
 ## Holzpaneel im Comicstil: flache Holzfläche mit kaum sichtbarer Maserung, klare dunkle Außenkontur,
 ## farbiger Rand, runde Ecken, keine Verzierungen. border: Randfarbe (z. B. Volksfarbe), opacity: Deckkraft
 ## der Holzfläche, tint: Lasur (Farbe, Stärke = Alpha), z. B. ein Hauch Volksfarbe.
@@ -735,27 +726,6 @@ static func primary_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 	return s
 
 
-## Pergamentband (Hinweise, Überschriften auf dem Brett): hell, Messingkante, Tintentext.
-static func ribbon_box() -> StyleBoxFlat:
-	if _boxes.has("ribbon"):
-		return _boxes["ribbon"]
-	var s := StyleBoxFlat.new()
-	s.bg_color = PARCHMENT
-	s.border_color = BRASS
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(16)
-	s.content_margin_left = 22
-	s.content_margin_right = 22
-	s.content_margin_top = 3
-	s.content_margin_bottom = 4
-	s.shadow_color = Color(0.1, 0.05, 0.02, 0.45)
-	s.shadow_size = 6
-	s.shadow_offset = Vector2(0, 3)
-	s.anti_aliasing = true
-	_boxes["ribbon"] = s
-	return s
-
-
 ## Messing-Beschläge an den vier Ecken eines Rahmens (Aufruf aus _draw eines Panels).
 static func draw_corner_studs(ci: CanvasItem, rect: Rect2, inset := 7.0, r := 3.2) -> void:
 	for p in [rect.position + Vector2(inset, inset), Vector2(rect.end.x - inset, rect.position.y + inset),
@@ -850,3 +820,14 @@ static func label(text: String, kind := "body", color: Color = PARCHMENT) -> Lab
 ## „1 Karte“, „3 Karten“ – Kartenzahl mit passender Einzahl/Mehrzahl.
 static func cards(n: int) -> String:
 	return "%d Karte" % n if n == 1 else "%d Karten" % n
+
+
+## Seitenwechsel in Menüs (Hauptmenü und Pause gleich): die neue Tafel blendet in T_STD ein, ohne Lage oder
+## Größe zu ändern (auch bei „Bewegung reduzieren“ passend). Liefert den Tween (null außerhalb des Baums).
+static func fade_in(w: Control) -> Tween:
+	if not w.is_inside_tree():
+		return null
+	w.modulate.a = 0.0
+	var t := w.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(w, "modulate:a", 1.0, T_STD)
+	return t

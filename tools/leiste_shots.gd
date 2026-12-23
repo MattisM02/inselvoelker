@@ -83,13 +83,13 @@ func _run() -> void:
 	g.players[0].monument = 1
 	g.builds_left = 3
 	g.merchant_left = 2
-	for b in g.buildings_of(0):
-		var slot: int = g.free_slot(0, b.hex)
-		if slot >= 0:
-			g.slots[b.hex][slot] = {"owner": 0, "kind": "work", "level": 2, "ware": b.ware, "paused": false, "used": 0, "bonus_used": false}
+	# Werkstätten stehen auf dem Heimatfeld, Platz = Ware (seit #270): eine weitere auf Stufe 2.
+	var hf: int = g.home_field(0)
+	for w in AGame.RAW:
+		if g.slots[hf][w] == null:
+			g.slots[hf][w] = {"owner": 0, "kind": "work", "level": 2, "ware": w, "paused": false, "used": 0, "bonus_used": false}
 			break
-	g.players[0].routes = {1: {"home_v": -1, "far_v": -1, "ships": 2}}
-	g.players[0].ships_free = 1
+	g.players[0].routes = {1: {"home_v": -1, "far_v": -1}}
 	screen._bar_last = "monument"
 	screen.show_main()
 	await _frames(6)

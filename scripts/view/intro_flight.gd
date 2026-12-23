@@ -93,10 +93,6 @@ static func length() -> float:
 	return maxf(CAMERA_SECONDS, maxf(TILE_AT + CHIP_DELAY + TILE_SPREAD, PIECE_AT + PIECE_SPREAD) + FALL + BOUNCE)
 
 
-func is_running() -> bool:
-	return _running
-
-
 func stop() -> void:
 	if not _running:
 		return

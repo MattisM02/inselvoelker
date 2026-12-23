@@ -1921,7 +1921,6 @@ func _process(delta: float) -> void:
 		_throw(f)
 
 
-
 ## Abdeckbild: Karten verstecken, bis der richtige Controller A drückt.
 func _cover(p: int) -> void:
 	revealed_for = -1
@@ -2061,10 +2060,6 @@ func _picker():
 	_set_widget(pk)
 	hud.set_hint("")
 	return pk
-
-
-func _cost_text(c: Array) -> String:
-	return Res.describe(c)
 
 
 ## Aktionsleiste des Zugs: alle Aktionen nebeneinander; gesperrte grau mit Grund.
