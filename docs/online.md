@@ -209,16 +209,42 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
   Code, aber ohne Kennung bekommt den Platz nicht.
 - Der Gast merkt sich seine Kennung je Code 12 Stunden auf der Platte (`user://online_rejoin.json`). Schließt er
   das Spiel (oder stürzt es ab) und tritt mit demselben Code wieder bei, sitzt er sofort wieder auf seinem Platz.
-- Aussetzer, bevor getrennt wird (ENet trennt erst nach 4–12 Sekunden ohne Antwort): Der Gast fragt in der
-  Partie jede Sekunde nach (`ping`). Kommt 3 Sekunden lang nichts, zeigt der Gast „Verbindung hakt – warte auf
-  den Host …“ und der Host „Verbindung zu … hakt …“, bis wieder etwas kommt („Verbindung wieder da.“). Direkt
-  nach dem Anfangsstand darf ein Gast 8 Sekunden schweigen (er baut den Spielbildschirm).
+- Aussetzer, bevor getrennt wird: Der Gast fragt in der Partie jede Sekunde nach (`ping`). Kommt 3 Sekunden lang
+  nichts, zeigt der Gast „Verbindung hakt – warte auf den Host …“ und der Host „Verbindung zu … hakt …“, bis wieder
+  etwas kommt („Verbindung wieder da.“). Direkt nach dem Anfangsstand darf ein Gast 8 Sekunden schweigen (er baut
+  den Spielbildschirm).
+- Kommt beim Gast 10 Sekunden lang gar nichts vom Host, trennt der Gast selbst und verbindet neu
+  (`NetClient.DEAD_MS`), auch wenn ENet noch nicht getrennt hat: Nach Paketverlust wartet ENet mit jeder
+  Wiederholung doppelt so lange, ohne Obergrenze; nach einem Ausfall blieb so die Richtung zum Gast bis über eine
+  Minute stumm, obwohl die Leitung längst wieder ging. Der Host ersetzt die alte Verbindung beim Wiederverbinden
+  (kein „Computer übernimmt“). ENet selbst trennt beim Gast nach 12 s ohne Antwort, beim Host nach 15 s
+  (`NetLink.GUEST_TIMEOUT_MAX_MS`, `HOST_TIMEOUT_MAX_MS`): Der Gast gibt zuerst auf und kommt selbst zurück.
 - Archipel: Kommt die Antwort auf einen eigenen Wunsch erst nach Ablauf der Wartezeit (3 Sekunden), hat der Host
   ihn trotzdem ausgeführt; der Bildschirm des Gastes ordnet sich dann neu ein (`ANet._stale_mode`).
 - Beendet der Host das Spiel, erfahren die Gäste den Grund sofort („Der Host hat das Spiel beendet.“)
   und landen in der Code-Eingabe. Fällt der Host ohne Abschied aus, endet die Partie für die Gäste nach
   den 90 Sekunden; der Host hat den Spielstand.
 - Im Spielstand bleibt ein vertretener Platz ein Mensch.
+
+### Schlechte Leitung (`tests/net_lag_test.gd`, 23.12.2026)
+
+Gemessen mit Verzögerung 100/300/800 ms, Verlust 5/15 % und Ausfällen von 2–10 s, klassisch und Archipel,
+Ausfall während ein Wunsch des Gastes unterwegs ist und während der Host verschickt. Befunde und was geändert ist:
+
+| Fall | vorher | jetzt |
+| --- | --- | --- |
+| Größe eines Schritts (klassisch) | 3,9 KB, 3–5 UDP-Teile; ein verlorener Teil hält die ganze Nachricht auf | gepackt 0,65 KB, ein Paket (`NetLink._pack`, Deflate ab 200 Bytes, Version 3) |
+| Verbindungsaufbau bei 800 ms | nie (Grenze 10 s, der Aufbau braucht gut 12 s) | gut 12 s; Grenze 20 s, beim Wiederverbinden nach der gemessenen Laufzeit, mindestens 12 s |
+| Verbindungsaufbau bei 300 ms | 6–10 s bei 10 s Grenze: oft knapp gescheitert | sicher innerhalb der Grenze |
+| Ausfall 5–10 s | ENet trennte oft schon nach 5–8 s (Grenze 32 Wiederholungen), der Host meist zuerst: „Computer übernimmt“ | Gast gibt zuerst auf und verbindet selbst neu oder die Leitung erholt sich; zurück bei 100 ms nach 3–12 s |
+| Nach Ausfall bei 15 % Verlust | Richtung zum Gast minutenlang stumm, ohne Trennung (Partie stand) | nach 10 s Stille verbindet der Gast neu; zurück nach 20–40 s |
+| ENet-Drossel | nach Laufzeitsprüngen ein Paket je Laufzeit | Drossel wird nie langsamer (`THROTTLE_DECEL`) |
+| doppelte Antworten, Lücken, Spiegel ≠ Host | – | in keinem Fall |
+
+Grenzen: Archipel-Stände sind schon im Regelkern gepackt (Base64) und bleiben 1,6 KB (zwei Teile). Bei 800 ms und
+15 % Verlust ist das Spiel zäh (Antwort im Mittel 3–5 s) und die Verbindung reißt gelegentlich, kommt aber zurück.
+Scheitert der DTLS-Handschlag am Verlust, wird er nie fertig (Godot); erst der nächste Versuch nach Ablauf der
+Grenze hilft.
 
 ## Offene Punkte
 
@@ -418,6 +444,13 @@ Ablauf mit den echten öffentlichen Diensten, beide Seiten an diesem Rechner)
 Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie.
 Der Gast tritt mit dem kurzen Code bei. Er verliert unterwegs einmal die Verbindung, der Computer vertritt ihn, er kommt von selbst zurück.
 Mit Fenster und `-- --shots=ORDNER` speichert der Test Bilder beider Seiten.)
+
+`godot --headless --audio-driver Dummy --path . -s res://tests/net_lag_test.gd` (unter einer Minute: Host und Gast
+im selben Prozess über den Störer `tests/lossy_link.gd`, sieben Leitungen von 100 ms/5 % bis 800 ms/15 % mit Ausfällen
+von 2–10 s, klassisch und Archipel, jeder Fall in einem eigenen Prozess, alle zugleich. Geprüft: nichts hängt, jeder
+Wunsch genau einmal beantwortet, Schritte des Hosts lückenlos und in Reihenfolge, Spiegel = Host bei jeder
+Entscheidung und am Ende, beide Seiten zeigen den Ausfall, danach geht es von selbst weiter. Tabelle mit Antwortzeit,
+Trennungen, Rückkehr und Nachrichtengröße; einzeln `-- --case=N`, mit Ablauf `-- --log`.)
 
 `godot --headless --audio-driver Dummy --path . res://tests/online_stress_test.tscn [-- --archipel]` (lang, von
 Hand: Host und zwei Gäste als echte Instanzen, jeder Gast über einen Störer `tests/lossy_link.gd` mit

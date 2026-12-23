@@ -461,10 +461,19 @@ func _layout() -> void:
 	_glyph.visible = _button.has_area()
 
 
+## Zeilen der Kette „Feld → Ware“: bis drei Paare eine, sonst zwei.
+func _flow_rows(r: Dictionary) -> int:
+	return 2 if r.pairs.size() > 3 else 1
+
+
+const FLOW_LINE := 30.0
+const FLOW_PX := 24.0
+
+
 func _row_h(r: Dictionary) -> float:
 	match str(r.kind):
 		"flow":
-			return 30.0
+			return FLOW_LINE * _flow_rows(r)
 		"levels":
 			return 30.0 * _k()
 		"gains":
@@ -514,12 +523,18 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 	var base := mid + fs * 0.34
 	match str(r.kind):
 		"flow":
-			# Feld (oder Rohstoff) → was daraus wird.
-			var step: float = area.size.x / r.pairs.size()
-			var one: float = minf(48.0 * _k(), step - 6.0) if r.pairs.size() > 3 else 80.0
-			var px := 17.0 * _k() if r.pairs.size() > 3 else 28.0
-			for i in r.pairs.size():
-				var x: float = area.position.x + step * (i + 0.5) - minf(one, step) * 0.5
+			# Feld (oder Rohstoff) → was daraus wird. Mehr als drei Paare stehen in zwei Reihen (3 + 2): In einer
+			# Reihe wären die Symbole nur 17 px groß, kleiner als die Kosten auf der Leiste (Kritik 23.12.).
+			var rows := _flow_rows(r)
+			var per_row := ceili(r.pairs.size() / float(rows))
+			var step: float = area.size.x / per_row
+			var one: float = minf(80.0, step - 6.0)
+			var px := FLOW_PX if rows > 1 else 28.0
+			for i: int in r.pairs.size():
+				var row: int = i / per_row
+				var in_row: int = mini(per_row, r.pairs.size() - row * per_row)
+				mid = area.position.y + FLOW_LINE * (row + 0.5)
+				var x: float = area.position.x + (area.size.x - step * in_row) * 0.5 + step * (i % per_row + 0.5) - minf(one, step) * 0.5
 				if bool(r.field):
 					var hex := PackedVector2Array()
 					for c in 6:

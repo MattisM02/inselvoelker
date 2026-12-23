@@ -3,7 +3,8 @@ extends RefCounted
 ## Es wird nie ein Objekt oder Code aus dem Netz erzeugt (kein bytes_to_var, kein str_to_var). Jede Nachricht
 ## hat eine Größengrenze; Nachrichten der Gäste werden zusätzlich Feld für Feld geprüft (check_client).
 
-const VERSION := 2
+## 3: Nachrichten ab 200 Bytes gepackt (NetLink._pack).
+const VERSION := 3
 ## Partie: So oft fragt der Gast nach (ping), und so lange darf von der Gegenseite nichts kommen, bevor es „hakt“.
 const PING_MS := 1000
 const STALL_MS := 3000

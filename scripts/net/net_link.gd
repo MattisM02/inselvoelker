@@ -23,8 +23,31 @@ signal link_down(why: String)
 const MAX_PEERS := 16
 ## Gäste, die gleichzeitig noch in der Anmeldung stecken dürfen.
 const MAX_PENDING := 6
-const HELLO_TIMEOUT_MS := 8000
-const CONNECT_TIMEOUT_MS := 10000
+## Anmeldung und Verbindungsaufbau dürfen so lange dauern. Der Aufbau braucht etwa acht Wege über die Leitung
+## (DTLS, ENet, Schlüsselaustausch): bei 300 ms Verzögerung 6–10 s, bei 800 ms gut 12 s (tests/net_lag_test.gd).
+## Ohne bekannte Laufzeit (erster Beitritt) gilt die längste Grenze; beim Wiederverbinden richtet sie sich nach der
+## zuletzt gemessenen Laufzeit (connect_timeout), damit ein gescheiterter Versuch nicht unnötig lange wartet:
+## Scheitert der DTLS-Handschlag einmal (Paketverlust), wird er nie fertig, erst ein neuer Versuch hilft.
+const HELLO_TIMEOUT_MS := 20000
+const CONNECT_TIMEOUT_MS := 20000
+const CONNECT_TIMEOUT_MIN_MS := 12000
+## Zeitablauf von ENet ohne Antwort der Gegenseite (Grenze für Wiederholungen, mindestens, höchstens; ms).
+## Die Grenze für Wiederholungen ist so hoch, dass nur die Höchstzeit zählt (mit 32 trennte ENet bei kurzer
+## Leitung schon nach 5–8 s Ausfall). Der Gast gibt vor dem Host auf: Er verbindet sich dann selbst neu, und der Host
+## ersetzt die alte Verbindung (kein „Computer übernimmt“). In der Partie trennt der Gast schon nach 10 s Stille
+## (NetClient.DEAD_MS): ENet wartet nach Verlusten mit jeder Wiederholung doppelt so lange, ohne zu trennen, und eine
+## Richtung kann minutenlang stumm bleiben.
+const PEER_TIMEOUT_LIMIT := 256
+const PEER_TIMEOUT_MIN_MS := 4000
+const GUEST_TIMEOUT_MAX_MS := 12000
+const HOST_TIMEOUT_MAX_MS := 15000
+## ENet-Drossel (Abstand ms, schneller, langsamer): ENet verkleinert nach Laufzeitsprüngen (jede Wiederholung bei
+## Paketverlust ist einer) das Sendefenster bis auf ein Paket; dann geht nur noch eines je Laufzeit hinaus, und nach
+## einem Aussetzer schaffte die Richtung zum Gast ein Paket je Sekunde (tests/net_lag_test.gd). Das Spiel schickt
+## nur wenige kleine Nachrichten, es gibt nichts zu stauen: nie langsamer werden.
+const THROTTLE_INTERVAL_MS := 5000
+const THROTTLE_ACCEL := 2
+const THROTTLE_DECEL := 0
 ## Ratenlimit je Gast: so viele Nachrichten auf einmal, so viele je Sekunde dauerhaft.
 const RATE_BURST := 60.0
 const RATE_PER_SEC := 30.0
@@ -34,7 +57,14 @@ const MAX_FAILS := 5
 const MAX_FAILS_ALL := 10
 const FAIL_BLOCK_MS := 60000
 const SID_BYTES := 16
-const SEAL_OVERHEAD := 16 + 32 + 16
+## Verschlüsselung plus ein Byte, ob gepackt (_pack).
+const SEAL_OVERHEAD := 16 + 32 + 16 + 1
+## Ab dieser Länge wird eine Nachricht vor dem Verschlüsseln gepackt (Deflate): Ein Spielstand passt dann meist in
+## ein einziges UDP-Paket statt in drei bis fünf Teile. Bei Paketverlust zählt das doppelt: Geht ein Teil verloren,
+## wartet die ganze Nachricht auf seine Wiederholung (ENet verdoppelt die Wartezeit jedes Mal), gemessen in
+## tests/net_lag_test.gd.
+const PACK_FROM := 200
+enum Pack { PLAIN, DEFLATE }
 ## Antworten auf die Anmeldung (unverschlüsselt, ein Byte nach der Kennung).
 enum Hello { OK, VERSION, BAD_CODE, BUSY }
 
@@ -62,6 +92,9 @@ var _pake = null
 var _state := ""
 var _since := 0
 var _down_sent := false
+## Gast: zuletzt gemessene Laufzeit hin und zurück (ms, 0 = unbekannt) und die Grenze des laufenden Aufbaus.
+var last_rtt := 0
+var _connect_ms := CONNECT_TIMEOUT_MS
 
 
 func is_open() -> bool:
@@ -110,8 +143,17 @@ func start_client(ip: String, port: int, code: String) -> int:
 		return ERR_CANT_CONNECT
 	_state = "connecting"
 	_since = Time.get_ticks_msec()
+	_connect_ms = connect_timeout(last_rtt)
 	_down_sent = false
 	return OK
+
+
+## Grenze für den Verbindungsaufbau bei dieser Laufzeit (ms; 0 = unbekannt): gut acht Wege über die Leitung
+## (gemessen: 300 ms je Richtung bis 10 s, 800 ms gut 12 s) plus Rechenzeit, mindestens 12 s, höchstens 20 s.
+static func connect_timeout(rtt_ms: int) -> int:
+	if rtt_ms <= 0:
+		return CONNECT_TIMEOUT_MS
+	return clampi(8 * rtt_ms + 5000, CONNECT_TIMEOUT_MIN_MS, CONNECT_TIMEOUT_MS)
 
 
 ## Host: allen Verbundenen den Grund sagen, bevor die Verbindung endet (sonst versuchen Gäste es weiter).
@@ -147,10 +189,38 @@ func send(id: int, msg: Dictionary) -> bool:
 	if is_host:
 		if not _peers.has(id) or _peers[id].state != "ready" or data.size() > NetProto.MAX_HOST_BYTES:
 			return false
-		return _peers[id].peer.send(0, _peers[id].session.seal(data), ENetPacketPeer.FLAG_RELIABLE) == OK
+		return _peers[id].peer.send(0, _peers[id].session.seal(_pack(data)), ENetPacketPeer.FLAG_RELIABLE) == OK
 	if _state != "ready" or data.size() > NetProto.MAX_CLIENT_BYTES:
 		return false
-	return _server.send(0, _session.seal(data), ENetPacketPeer.FLAG_RELIABLE) == OK
+	return _server.send(0, _session.seal(_pack(data)), ENetPacketPeer.FLAG_RELIABLE) == OK
+
+
+## Nachricht für die Leitung: ein Byte Art (Pack), dann der Text, ab PACK_FROM Bytes gepackt, wenn das kürzer ist.
+static func _pack(data: PackedByteArray) -> PackedByteArray:
+	if data.size() >= PACK_FROM:
+		var z := data.compress(FileAccess.COMPRESSION_DEFLATE)
+		if z.size() < data.size():
+			z.insert(0, Pack.DEFLATE)
+			return z
+	var out := data.duplicate()
+	out.insert(0, Pack.PLAIN)
+	return out
+
+
+## Gegenstück zu _pack; entpackt höchstens max_bytes (keine Bombe aus winzigen Paketen). Leer = unbrauchbar.
+static func _unpack(data: PackedByteArray, max_bytes: int) -> PackedByteArray:
+	if data.is_empty():
+		return PackedByteArray()
+	var body := data.slice(1)
+	match int(data[0]):
+		Pack.PLAIN:
+			return body
+		Pack.DEFLATE:
+			if body.is_empty():
+				return PackedByteArray()
+			var out := body.decompress_dynamic(max_bytes, FileAccess.COMPRESSION_DEFLATE)
+			return out if out.size() <= max_bytes else PackedByteArray()
+	return PackedByteArray()
 
 
 ## Host: Gast mit Begründung trennen.
@@ -189,7 +259,7 @@ func poll() -> void:
 				_peers[id].peer.peer_disconnect_now()
 				_peers.erase(id)
 	elif _state == "connecting" or _state == "hello":
-		if now - _since > CONNECT_TIMEOUT_MS:
+		if now - _since > _connect_ms:
 			_down(WHY_UNREACHABLE)
 
 
@@ -243,7 +313,8 @@ func _host_event(ev: Array) -> void:
 				peer.send(0, _plain(Hello.BUSY), ENetPacketPeer.FLAG_RELIABLE)
 				peer.peer_disconnect_later()
 				return
-			peer.set_timeout(32, 4000, 12000)
+			peer.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MS, HOST_TIMEOUT_MAX_MS)
+			peer.throttle_configure(THROTTLE_INTERVAL_MS, THROTTLE_ACCEL, THROTTLE_DECEL)
 			_peers[_next_id] = {"peer": peer, "state": "hello", "session": null, "since": Time.get_ticks_msec(),
 				"tokens": rate_burst, "stamp": Time.get_ticks_msec(), "ip": ip}
 			_next_id += 1
@@ -309,7 +380,7 @@ func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 		else:
 			kick(id, "Ungültige Nachricht.")
 		return
-	var msg := NetProto.decode(opened.data, NetProto.MAX_CLIENT_BYTES)
+	var msg := NetProto.decode(_unpack(opened.data, NetProto.MAX_CLIENT_BYTES), NetProto.MAX_CLIENT_BYTES)
 	var err := NetProto.check_client(msg) if not msg.is_empty() else "Unlesbare Nachricht"
 	if err == "" and rec.state == "auth" and str(msg.t) != "join":
 		err = "Anmeldung fehlt"
@@ -338,7 +409,8 @@ func _down(why: String) -> void:
 func _client_event(ev: Array) -> void:
 	match ev[0]:
 		ENetConnection.EVENT_CONNECT:
-			_server.set_timeout(32, 4000, 12000)
+			_server.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MS, GUEST_TIMEOUT_MAX_MS)
+			_server.throttle_configure(THROTTLE_INTERVAL_MS, THROTTLE_ACCEL, THROTTLE_DECEL)
 			var sid := Crypto.new().generate_random_bytes(SID_BYTES)
 			_pake = NetPake.new(_code, sid)
 			var hello := NetProto.MAGIC.to_ascii_buffer()
@@ -362,7 +434,7 @@ func _client_event(ev: Array) -> void:
 				_down(WHY_CLOSED)
 				return
 			var opened: Dictionary = _session.open(data)
-			var msg := NetProto.decode(opened.data, NetProto.MAX_HOST_BYTES) if opened.ok else {}
+			var msg := NetProto.decode(_unpack(opened.data, NetProto.MAX_HOST_BYTES), NetProto.MAX_HOST_BYTES) if opened.ok else {}
 			if msg.is_empty():
 				_down("Ungültige Nachricht vom Host.")
 				return
