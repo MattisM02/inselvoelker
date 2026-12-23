@@ -43,6 +43,7 @@ func _initialize() -> void:
 	_test_player_trade()
 	_test_trade_answers()
 	_test_bots()
+	_test_rand_boxed_in()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
 
@@ -1326,3 +1327,39 @@ func _put(file: String, text: String) -> void:
 	var f := FileAccess.open(file, FileAccess.WRITE)
 	f.store_string(text)
 	f.close()
+
+
+## Randfall: eingebaut (kein Wegstück und kein Dorfplatz frei). Die Kacheln sagen warum, der Computer beendet
+## seinen Zug ohne Endlos-Versuch. Einen gemeinsamen Vorrat und Figurenlimits gibt es im Archipel nicht (jeder hat
+## sein eigenes Lager mit Obergrenze), einen Längsten Handelsweg auch nicht.
+func _test_rand_boxed_in() -> void:
+	const ABuild = preload("res://scripts/archipel/a_build.gd")
+	for p in [0, 2]:
+		var g := _game(13)
+		_to_main(g, p)
+		_rich(g, p)
+		var other: int = (p + 1) % 4
+		for _r in 12:
+			var roads := g.legal_roads(p)
+			var spots := g.legal_villages(p)
+			if roads.is_empty() and spots.is_empty():
+				break
+			for ei in roads:
+				g.road[ei] = other
+			for vi in spots:
+				g.village[vi] = other
+		_ok(g.legal_roads(p).is_empty() and g.legal_villages(p).is_empty(), "Spieler %d eingebaut" % p)
+		var build = ABuild.new({"game": g})
+		_ok(build.reason("road") == "kein Wegstück frei", "Weg-Kachel: kein Wegstück frei (%s)" % build.reason("road"))
+		_ok(build.reason("village") == "kein freier Platz", "Dorf-Kachel: kein freier Platz statt „erst Weg bauen“ (%s)" % build.reason("village"))
+		var bot := ABot.new(3)
+		var steps := 0
+		var kind := ""
+		while steps < 80:
+			steps += 1
+			kind = bot.step(g)
+			if kind == "end" or kind == "over":
+				break
+			_ok(kind != "road" and kind != "village", "eingebaut: kein Weg/Dorf gebaut")
+		_ok(kind == "end" or kind == "over", "Computer eingebaut beendet den Zug selbst (%d Schritte)" % steps)
+		_ok(g.current != p or g.phase != AGame.Phase.MAIN, "Zug ist weitergegangen")
