@@ -1556,10 +1556,12 @@ func show_overlay(title: String, text: String, symbol_shape := "", symbol_color 
 	_fit_rooms()
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))
-	# Ausgewogen umbrechen (Kritik 23.12. F8: „AM ZUG“ stand allein in Zeile 2); erst übersetzen, dann umbrechen.
-	_overlay_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_overlay_title.text = UITheme.balanced_lines(atr(title), UITheme.font_title(), UITheme.fs(UITheme.FS_HEADING),
-		OVERLAY_TEXT_W - 12.0)
+	# Ausgewogen umbrechen (Kritik 23.12. F8: „AM ZUG“ stand allein in Zeile 2). Nur auf Deutsch: Übersetzte Titel
+	# sind anders gebaut („Turn: …“) und brechen von selbst um; der Text bleibt der deutsche Schlüssel.
+	_overlay_title.text = title
+	if atr(title) == title:
+		_overlay_title.text = UITheme.balanced_lines(title, UITheme.font_title(), UITheme.fs(UITheme.FS_HEADING),
+			OVERLAY_TEXT_W - 12.0)
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
 	_overlay_text.text = text
