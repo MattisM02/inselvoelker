@@ -26,7 +26,7 @@ const SECTIONS: Array = [
 	["Schriften", [
 		"Alegreya – The Alegreya Project Authors, SIL Open Font License 1.1",
 		"Cinzel Decorative – Natanael Gama, SIL Open Font License 1.1",
-		"Noto Sans Symbols 2 – Google, SIL Open Font License 1.1",
+		"Noto Sans Symbols 2 – The Noto Project Authors, SIL Open Font License 1.1",
 	]],
 	["Engine", [
 		"Godot Engine – godotengine.org",

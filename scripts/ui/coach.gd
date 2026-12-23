@@ -14,6 +14,8 @@ const WIDTH := 320.0
 ## Abstand zwischen Tafel und Stelle (Platz für den Pfeil) und zum Bildrand.
 const GAP := 18.0
 const EDGE := 10.0
+## Gewünschter Abstand zu belegten Flächen (choose_place).
+const MARGIN := 8.0
 const ARROW := Vector2(13, 14)
 
 var panel: PanelContainer
@@ -148,6 +150,10 @@ static func choose_place(sz: Vector2, at: Rect2, blocks: Array, soft: Array, scr
 		options.append(Vector2(at.end.x + GAP, c.y - sz.y * 0.5))
 		options.append(Vector2(at.position.x - GAP - sz.x, c.y - sz.y * 0.5))
 		options.append(Vector2(c.x - sz.x * 0.5, at.end.y + GAP))
+		# Seitlich versetzt über bzw. unter der Stelle: Der Pfeil zeigt noch auf sie, ein Schild daneben bleibt frei.
+		for f in [-0.35, 0.35, -0.2, 0.2]:
+			options.append(Vector2(c.x - sz.x * (0.5 + f), at.position.y - GAP - sz.y))
+			options.append(Vector2(c.x - sz.x * (0.5 + f), at.end.y + GAP))
 	else:
 		c = Vector2(screen.x * 0.5, 0)
 	# Ausweichplätze im Raster, falls neben der Stelle nichts frei ist.
@@ -162,8 +168,11 @@ static func choose_place(sz: Vector2, at: Rect2, blocks: Array, soft: Array, scr
 		var cost := r.get_center().distance_to(c) + i * 0.01
 		if at.has_area() and r.intersects(at.grow(GAP * 0.5)):
 			cost += 100000.0
+		# Echte Überdeckung wiegt schwer, der Sicherheitsrand nur leicht: Ein knapp anliegendes Hafenschild darf
+		# die Tafel nicht 600 px von ihrem Knopf wegschieben.
 		for b in blocks:
-			cost += r.grow(4.0).intersection(b).get_area() * 10.0
+			var hard: float = r.intersection(b).get_area()
+			cost += hard * 10.0 + (r.grow(MARGIN).intersection(b).get_area() - hard) * 0.5
 		for b in soft:
 			cost += r.intersection(b).get_area() * 0.05
 		if cost < best_cost:
