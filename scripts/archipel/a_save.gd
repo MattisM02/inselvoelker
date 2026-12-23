@@ -18,7 +18,7 @@ const FILE_ONLINE := "partie_online.json"
 ## Meldungen für die Moduswahl (Deutsch, Übersetzung in locale/translations.csv).
 const MSG := {
 	"broken": "Dieser Spielstand ist beschädigt und lässt sich nicht laden. Weiter startet eine neue Partie; die Datei bleibt als Sicherung erhalten.",
-	"newer": "Dieser Spielstand stammt aus einer neueren Version des Spiels. Bitte das Spiel aktualisieren. Weiter startet eine neue Partie; die Datei bleibt erhalten.",
+	"newer": "Dieser Spielstand stammt aus einer neueren Spielversion. Weiter startet eine neue Partie; die Datei bleibt erhalten.",
 	"outdated": "Dieser Spielstand passt nicht mehr zu den neuen Regeln. Weiter startet eine neue Partie.",
 }
 
