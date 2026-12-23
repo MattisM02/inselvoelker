@@ -55,6 +55,25 @@ static func coin_texture(r: int) -> Texture2D:
 	return texture("coin_" + Res.KEYS[r])
 
 
+## Rohstoffkarte des Kartentischs in rect: Pergamentkarte mit eingezogenen Ecken und der gestochenen Münze.
+## off: ausgegraut (nichts davon da, gesperrt); focused: gewählt (zweite Linie in Goldlicht, Rauten).
+static func draw_res_card(ci: CanvasItem, rect: Rect2, r: int, off := false, focused := false) -> void:
+	var box: StyleBox = UITheme.kt("karteperg").duplicate()
+	box.shadow_size = 2.0
+	box.shadow_offset = Vector2(0, 1.5)
+	if focused:
+		box.border_color = UITheme.GOLD_LIGHT
+		box.focus = true
+	if off:
+		box.bg_color = UITheme.ASH
+		box.border_color = UITheme.BRASS_DARK
+		box.inner_color = Color(UITheme.BRASS_DARK, 0.6)
+	ci.draw_style_box(box, rect)
+	var side := minf(rect.size.x * 0.74, rect.size.y * 0.56)
+	ci.draw_texture_rect(Res.icon(r), Rect2(Vector2(rect.get_center().x - side * 0.5, rect.position.y + rect.size.y * 0.42 - side * 0.5), Vector2(side, side)), false,
+		Color(1, 1, 1, UITheme.COIN_EMPTY_ALPHA) if off else Color.WHITE)
+
+
 ## Symbol eines Guts: Rohstoffe (0–4) und Waren des Archipels (ab 5), Waren aus ihrer zentralen Zeichenfunktion.
 static func draw_good(ci: CanvasItem, rect: Rect2, good: int, faded := false) -> void:
 	if good < Res.COUNT:
@@ -136,6 +155,10 @@ func _draw() -> void:
 	if selected:
 		rect.position.y -= 4
 	var rad := int(clampf(size.x * 0.14, 3, 8))
+	if face == "res" and res < Res.COUNT:
+		# Kartentisch: Rohstoffkarte als Pergamentkarte mit der gestochenen Münze; Rahmen und Schatten zeichnet KtBox.
+		_draw_res(rect, rad)
+		return
 	var shadow := StyleBoxFlat.new()
 	shadow.bg_color = Color(0, 0, 0, 0.35)
 	shadow.set_corner_radius_all(rad)
@@ -206,9 +229,24 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 		draw_ware(self, rect, res, load("res://scripts/archipel/a_game.gd").NAMES[res], Color(1, 1, 1, 0.5) if dim else Color.WHITE)
 		_draw_tag(Vector2(rect.get_center().x, rect.end.y - rect.size.y * 0.1), str(count), rect.size.y * 0.22, dim)
 		return
-	var tex := res_texture(res)
+	var tex := Res.icon(res)
 	if tex != null:
-		draw_texture_rect(tex, rect, false, Color(UITheme.OFF_TINT, 0.8) if dim else Color.WHITE)
+		var box: StyleBox = UITheme.kt("karteperg").duplicate()
+		box.shadow_size = 2.0
+		box.shadow_offset = Vector2(0, 1.5)
+		if selected:
+			box.border_color = UITheme.GOLD_LIGHT
+			box.focus = true
+		if dim:
+			box.bg_color = UITheme.ASH
+			box.border_color = UITheme.BRASS_DARK
+			box.inner_color = Color(UITheme.BRASS_DARK, 0.6)
+		draw_style_box(box, rect)
+		# Münze oben mittig; darunter bleibt Platz für die Zahl.
+		var side := minf(rect.size.x * 0.74, rect.size.y * 0.56)
+		var cy := rect.position.y + (rect.size.y * 0.5 if caption == "-" else rect.size.y * 0.1 + side * 0.5)
+		draw_texture_rect(tex, Rect2(Vector2(rect.get_center().x - side * 0.5, cy - side * 0.5), Vector2(side, side)), false,
+			Color(1, 1, 1, UITheme.COIN_EMPTY_ALPHA) if dim else Color.WHITE)
 		if caption == "-":
 			return
 		# Zahl (oder „4:1“) unten auf einer Plakette, unter dem Ring.

@@ -21,6 +21,8 @@ const PIN_Y := 52.0
 const PIN_DIE := 30.0
 const PIN_MARGIN := 14.0
 const PIN_TOP := 10.0
+## Abstand der Anzeige zum Ziel im Kopfband.
+const PIN_GAP := 22.0
 
 var fx  # fx.gd
 var started := {}  # Zähler für Tests
@@ -237,6 +239,12 @@ func show_pin(sum: int, d1 := -1, d2 := -1) -> void:
 
 
 func _pin_pos(sz: Vector2) -> Vector2:
+	# Kartentisch: Mit Kopfband steht die Anzeige im Band, links neben dem Ziel.
+	var r: Control = _root()
+	var goal := r.get_tree().root.find_child("KopfZiel", true, false) as Label if r != null and r.is_inside_tree() else null  # i18n: aus
+	if goal != null and goal.is_visible_in_tree():
+		var band: Control = goal.get_parent()
+		return Vector2(_vp().x - PIN_MARGIN - goal.get_minimum_size().x - PIN_GAP - sz.x, (band.size.y - sz.y) * 0.5)
 	return Vector2(_vp().x - PIN_MARGIN - sz.x, PIN_TOP)
 
 

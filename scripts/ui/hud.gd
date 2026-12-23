@@ -25,6 +25,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const CardSlot = preload("res://scripts/ui/card_slot.gd")
 const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 const VictoryBoard = preload("res://scripts/ui/victory_board.gd")
 
 ## Volksfähigkeit von Spieler p ist gerade bereit geworden, der Ring leuchtet auf (Ton: game_screen.gd).
@@ -34,15 +35,19 @@ const ACCENT := UITheme.GOLD
 ## Spielerspalte links: Lage, Tafelgröße und Abstand (Pixel bei 720 Zeilen). Am Zug rückt die Tafel ACTIVE_SHIFT
 ## nach rechts.
 const COLUMN_POS := Vector2(10, 10)
+## Mit Kopfband rückt die Spalte unter das Band.
+const COLUMN_POS_HEAD := Vector2(10, UITheme.HEAD_BAND_H + 6.0)
 const TILE := Vector2(236, 94)
 const TILE_GAP := 6.0
 const ACTIVE_SHIFT := 8.0
 ## Medaillon und darunter der Kartenrücken (relativ zur Tafel).
 const MEDALLION_POS := Vector2(6, 3)
 const MEDALLION_PX := 58.0
+## Siegel der Siegpunkte auf der Spielertafel.
+const SEAL_PX := 30.0
 ## Aufleuchten der Fähigkeit kurz nach der Glocke des Zugwechsels, nicht gleichzeitig.
 const ABILITY_FLASH_DELAY := 0.4
-const CARD_POS := Vector2(20, 52)
+const CARD_POS := Vector2(6, 52)
 const CARD_PX := Vector2(30, 38)
 ## Breite links: Spielerspalte (10 + 236 + 8 am Zug) und offene Rohstoffe (4 + Spalte + Abstand).
 const LEFT_UI := 10.0 + 236.0 + 8.0 + 4.0 + 47.0 + 8.0
@@ -142,7 +147,14 @@ var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
 var _hint_row: HBoxContainer
-var _hint_shade: TextureRect
+var _hint_shade: Control
+## Kopfband (Kartentisch): Zug, wer am Zug ist, Ziel.
+var _head: Panel
+var _head_turn: Label
+var _head_shield: TextureRect
+var _head_name: Label
+var _head_goal: Label
+var _head_sig := []
 ## Verlauf hinter der Tastenzeile: Höhe und Deckkraft am unteren Rand.
 const TURN_FRAME_CONTRAST := 3.0
 const HINT_SHADE_H := 64.0
@@ -210,7 +222,7 @@ func _ready() -> void:
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
-	_players_row.position = COLUMN_POS
+	_players_row.position = COLUMN_POS_HEAD if _head_band() else COLUMN_POS
 	_players_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_players_row)
 
@@ -229,9 +241,16 @@ func _ready() -> void:
 	_log_panel.offset_top = LOG_TOP
 	_log_panel.offset_bottom = LOG_TOP + LOG_SIZE.y
 	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, UITheme.R_M).duplicate()
+	# Kartentisch: Das Protokoll wird gelesen, also Pergament mit Tusche.
+	var old_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, UITheme.R_M)
+	var log_style := UITheme.kt("perg").duplicate()
+	log_style.shadow_size = 3.0
+	for side in [SIDE_LEFT, SIDE_RIGHT]:
+		log_style.set_content_margin(side, old_style.get_margin(side))
+	log_style.corner = UITheme.R_S
+	log_style.inner_color = Color(0, 0, 0, 0)  # vier Zeilen füllen das Band bis an den Rand: nur die Außenlinie
 	log_style.content_margin_top = 4
-	log_style.content_margin_bottom = 2
+	log_style.content_margin_bottom = 4
 	_log_panel.add_theme_stylebox_override("panel", log_style)
 	_log_panel.self_modulate.a = 0.0
 	add_child(_log_panel)
@@ -350,10 +369,12 @@ func _ready() -> void:
 		_fill_hint_row(sig, _hint_base, _hint_kind))
 	add_child(_hint_row)
 	# Hinter allem: Verlauf am unteren Rand, damit die Tastenzeile über Sand und Wasser lesbar bleibt.
-	_hint_shade = UITheme.bottom_shade(HINT_SHADE_H, HINT_SHADE_A)
+	_hint_shade = UITheme.band(false, UITheme.FOOT_BAND_H)
 	_hint_shade.name = "TastenSchatten"  # i18n: aus
 	add_child(_hint_shade)
 	move_child(_hint_shade, 0)
+	if _head_band():
+		_build_head()
 
 	# Ereignis-Meldung über der Aktionsleiste: kleines Stoffband statt Textkasten (EventRibbon, Mattis 18.12.).
 	_toast = EventRibbon.new()
@@ -509,6 +530,7 @@ func update_players(game) -> void:
 			_players_row.add_child(Control.new())
 	_player_count = n
 	_active = _active_of(game)
+	_update_head(game)
 	_update_res_strips(game)
 	for p in game.players:
 		var sig := _tile_sig(game, p)
@@ -619,11 +641,9 @@ func _pulse_vp(tile: Control) -> void:
 	if plaque == null or not is_inside_tree():
 		return
 	var tw := plaque.create_tween()
-	tw.tween_callback(func(): plaque.pivot_offset = plaque.size * 0.5)
-	tw.tween_property(plaque, "scale", Vector2.ONE * 1.3, UITheme.T_FAST).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(plaque, "modulate", Color(1.35, 1.25, 0.9), UITheme.T_FAST)
-	tw.tween_property(plaque, "scale", Vector2.ONE, UITheme.T_SLOW).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(plaque, "modulate", Color.WHITE, UITheme.T_SLOW)
+	# Kartentisch: Die Zahl wechselt, das Siegel leuchtet golden auf und klingt aus; die Größe bleibt.
+	tw.tween_property(plaque, "modulate", Color(1.5, 1.4, 1.0), UITheme.T_FAST)
+	tw.tween_property(plaque, "modulate", Color.WHITE, UITheme.T_SLOW)
 	vp_pulses += 1
 
 
@@ -752,6 +772,73 @@ func _set_studs(tile: Control, on: bool) -> void:
 		tile.remove_meta("studs")
 
 
+## Kopfband über dem Spiel (Kartentisch): links Zug und wer am Zug ist, mittig das Ornament, rechts das Ziel.
+## Der Archipel-Modus hat oben eigene Anzeigen und schaltet es ab (a_base_hud.gd).
+func _head_band() -> bool:
+	return true
+
+
+func _build_head() -> void:
+	_head = UITheme.band(true, UITheme.HEAD_BAND_H)
+	_head.name = "Kopfband"  # i18n: aus
+	add_child(_head)
+	move_child(_head, 0)
+	var left := HBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	left.offset_left = 14
+	left.add_child(KtArt.rect(KtArt.icon("wuerfel", 20.0), Vector2(20, 20)))
+	_head_turn = UITheme.label("", "mark")
+	_head_turn.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	left.add_child(_head_turn)
+	var dot := Label.new()
+	dot.text = "◆"
+	dot.add_theme_font_size_override("font_size", UITheme.MIN_FONT)
+	dot.add_theme_color_override("font_color", UITheme.GOLD_SHADE)
+	left.add_child(dot)
+	_head_shield = KtArt.rect(KtArt.shield("", 17.0), Vector2(17, 21))
+	left.add_child(_head_shield)
+	_head_name = UITheme.label("", "mark")
+	_head_name.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	left.add_child(_head_name)
+	for c in left.get_children():
+		(c as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_head.add_child(left)
+	var orn := KtArt.rect(KtArt.head_ornament(130.0, UITheme.OLD_GOLD), Vector2(130, 22))
+	orn.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	orn.offset_left = -65
+	orn.offset_right = 65
+	orn.offset_top = -11
+	orn.offset_bottom = 11
+	_head.add_child(orn)
+	_head_goal = UITheme.label("", "mark")
+	_head_goal.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	_head_goal.name = "KopfZiel"  # i18n: aus
+	_head_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_head_goal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_head_goal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_head_goal.offset_right = -16
+	_head_goal.offset_left = 700
+	_head.add_child(_head_goal)
+
+
+func _update_head(game) -> void:
+	if _head == null or game == null:
+		return
+	var act := _active_of(game)
+	var p = game.players[act] if act >= 0 and act < game.players.size() else null
+	var sig := [int(game.turn_number), act, p.people_id if p != null else "", p.display_name() if p != null else "", int(game.cfg.get("win_points", 10)), TranslationServer.get_locale()]
+	if sig == _head_sig:
+		return
+	_head_sig = sig
+	_head_turn.text = tr("Aufbau") if int(game.turn_number) <= 0 else tr("Zug %d") % int(game.turn_number)
+	_head_name.text = str(sig[3])
+	_head_shield.texture = KtArt.shield(str(sig[2]), 17.0, p.color() if p != null else null)
+	_head_shield.visible = p != null
+	_head_goal.text = tr("Ziel: %d Punkte") % int(sig[4])
+
+
 ## Wer am Zug ist (Tafel hervorgehoben und eingerückt). Der Archipel-Modus überschreibt das (a_base_hud.gd).
 func _active_of(game) -> int:
 	return int(game.active)
@@ -862,10 +949,33 @@ func _tile_body(tile: Control, game, p) -> void:
 func _plaque(sym: String, num: String, px: float, big := false, border: Color = UITheme.BRASS) -> Control:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, UITheme.R_L))
+	if big and sym == "stern":
+		# Siegpunkte: Siegel mit der Zahl in Goldlicht (KtArt.seal), feste Größe.
+		pc.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		pc.custom_minimum_size = Vector2(SEAL_PX, SEAL_PX)
+		var seal := KtArt.rect(KtArt.seal(SEAL_PX), Vector2(SEAL_PX, SEAL_PX))
+		pc.add_child(seal)
+		var n := Label.new()
+		n.text = num
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		n.add_theme_font_override("font", UITheme.font_bold())
+		n.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+		n.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+		n.add_theme_constant_override("line_spacing", 0)
+		pc.add_child(n)
+		return pc
+	# Zähler: Linien-Symbol und Zahl ohne Kasten; ein Titel (eigene Randfarbe) bleibt eine kleine Plakette.
+	var plain := not big and border == UITheme.BRASS
+	if plain:
+		var none := StyleBoxEmpty.new()
+		none.set_content_margin_all(2)
+		pc.add_theme_stylebox_override("panel", none)
+	else:
+		pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, UITheme.R_L))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 3)
-	h.add_child(SymbolIcon.make(sym, px))
+	h.add_child(SymbolIcon.make(sym, px + 4.0 if plain else px))
 	if num != "":
 		var l := Label.new()
 		l.text = num
@@ -1225,7 +1335,9 @@ func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 	else:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", font)
-	l.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	l.add_theme_color_override("font_color", UITheme.INK if clip else UITheme.PARCHMENT)
+	if clip:
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(l)
 	return row
@@ -1489,7 +1601,7 @@ func _apply_inset() -> void:
 	var inset := UITheme.hud_inset(get_viewport_rect().size)
 	offset_left = inset
 	offset_right = -inset
-	for c in [_overlay, _hint_shade]:
+	for c in [_overlay, _hint_shade, _head]:
 		if c != null:
 			c.offset_left = -inset
 			c.offset_right = inset
@@ -1530,7 +1642,7 @@ func _place_cue() -> void:
 	# Zwischen Spielerspalte und Protokoll mittig, damit das Band das Protokoll nicht verdeckt.
 	var left := BOARD_MARGINS[0] as float
 	var right := vp.x - (LOG_SIZE.x + LOG_RIGHT + 8.0 if _log_panel != null and _log_panel.visible else 12.0)
-	_cue.place_center(Vector2((left + right) * 0.5, 30.0), vp)
+	_cue.place_center(Vector2((left + right) * 0.5, 30.0 + (UITheme.HEAD_BAND_H if _head_band() else 0.0)), vp)
 
 
 ## Option „Bewegung reduzieren“ auch für die Bänder der HUD (setzt game_screen.apply_settings).

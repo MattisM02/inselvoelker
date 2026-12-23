@@ -88,6 +88,8 @@ const OFF_TINT := Color(0.5, 0.47, 0.44)
 ## Leere Münze in der Rohstoffspalte („0“): ein Grau für alle fünf Rohstoffe, 2,4:1 auf dunklem Holz. Aus der
 ## Eigenfarbe gerechnet war Holz kaum zu sehen (1,3:1), Wolle und Getreide deutlich (2,6:1).
 const COIN_EMPTY := Color("#5c544c")
+## Deckkraft einer leeren Münze (Anzahl 0).
+const COIN_EMPTY_ALPHA := 0.5
 ## Schrift einer gesperrten Zeile auf Holz.
 const TEXT_OFF := ASH_TEXT
 ## Stoff der Meldungs-Bänder: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun sonst.
@@ -922,6 +924,33 @@ static func cards(n: int) -> String:
 
 ## Weicher Verlauf aus dunklem Holz am unteren Bildrand (alpha unten, oben durchsichtig): Schrift, die frei über
 ## dem Brett steht (Tastenzeile im Spiel), bleibt über hellem Sand und Wasser lesbar. Kein Kasten, feste Lage.
+## Höhe von Kopf- und Fußband im Spiel (Kartentisch: 66 und 56 bei 1080 Zeilen; hier etwas knapper, damit die
+## Spielertafeln auch bei UI 125 % über der Leiste bleiben).
+const HEAD_BAND_H := 38.0
+const FOOT_BAND_H := 34.0
+const BAND_ALPHA := 0.9
+
+
+## Kopf- (top) oder Fußband: Tinte mit 90 % Deckkraft und goldener Haarlinie zur Bildmitte hin, über die ganze Breite.
+static func band(top: bool, height: float) -> Panel:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(INK_BAND, BAND_ALPHA)
+	sb.border_color = GOLD_SHADE
+	if top:
+		sb.border_width_bottom = 1
+	else:
+		sb.border_width_top = 1
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+	if top:
+		p.offset_bottom = height
+	else:
+		p.offset_top = -height
+	return p
+
+
 static func bottom_shade(height: float, alpha: float) -> TextureRect:
 	var g := Gradient.new()
 	g.set_color(0, Color(WOOD_DARK, alpha))

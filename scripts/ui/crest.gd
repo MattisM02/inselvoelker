@@ -1,5 +1,7 @@
 extends RefCounted
-## Volkswappen für die Oberfläche: res://assets/ui/wappen_<volk-id>.png (vom Grafik-Worker).
+## Volkswappen für die Oberfläche. Seit dem Kartentisch (23.12.2026) das Wappenschild
+## res://assets/ui/schild_<volk-id>.svg (gezeichnet in kt_art.gd, geschrieben von tools/kt_assets.gd), mittig auf
+## einem quadratischen Bild. Gibt es für ein Volk kein Schild, gilt das frühere Bild wappen_<volk-id>.png:
 ## Die Bilder haben einen hellen Hintergrund ohne Transparenz. Der wird hier einmalig freigestellt:
 ## Füllung vom Bildrand aus über alle Pixel, die der Randfarbe ähneln (die Wappenkontur stoppt sie,
 ## helle Flächen innen bleiben). Ergebnis wird je Volk zwischengespeichert. Fehlt die Datei: null.
@@ -23,7 +25,16 @@ static func texture(people_id: String) -> Texture2D:
 		return _cache[people_id]
 	var tex: Texture2D = null
 	var path := path_for(people_id)
-	if ResourceLoader.exists(path):
+	var shield := DIR + "schild_%s.svg" % people_id
+	if ResourceLoader.exists(shield):
+		var img: Image = (load(shield) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		img = centered(img, 0.0)
+		img.generate_mipmaps()
+		tex = ImageTexture.create_from_image(img)
+	elif ResourceLoader.exists(path):
 		var src = load(path)
 		if src is Texture2D:
 			var img: Image = src.get_image()

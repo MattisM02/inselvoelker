@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<g stroke="#2b1d12" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-<path d="M4 32 h18.6 v17 a9.3 9.3 0 0 1 -18.6 0 Z" fill="#b23a2a"/>
-<path d="M22.6 32 h18.8 v17 a9.4 9.4 0 0 1 -18.8 0 Z" fill="#c4452f"/>
-<path d="M41.4 32 h18.6 v17 a9.3 9.3 0 0 1 -18.6 0 Z" fill="#b23a2a"/>
-<path d="M13 14 h19 v18 a9.5 9.5 0 0 1 -19 0 Z" fill="#d95a3f"/>
-<path d="M32 14 h19 v18 a9.5 9.5 0 0 1 -19 0 Z" fill="#cc4c34"/>
-<rect x="8" y="6" width="48" height="11" rx="5.5" fill="#8f2c22"/>
-</g>
-<path d="M19 23 v8 M38 23 v8 M10 44 v5 M28.5 46 v4 M47.5 44 v5" fill="none" stroke="#f3a08a" stroke-width="2.4" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64.00" height="64.00" ><defs><radialGradient id="g" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#d58a66"/><stop offset="1" stop-color="#ad5c3e"/></radialGradient><clipPath id="c"><path d="M11.0,2.0H53.0A9.0,9.0 0 0 0 62.0,11.0V53.0A9.0,9.0 0 0 0 53.0,62.0H11.0A9.0,9.0 0 0 0 2.0,53.0V11.0A9.0,9.0 0 0 0 11.0,2.0Z"/></clipPath></defs><path d="M11.0,2.0H53.0A9.0,9.0 0 0 0 62.0,11.0V53.0A9.0,9.0 0 0 0 53.0,62.0H11.0A9.0,9.0 0 0 0 2.0,53.0V11.0A9.0,9.0 0 0 0 11.0,2.0Z" fill="url(#g)" stroke="#2a1f14" stroke-width="2.2"/><g clip-path="url(#c)" stroke="#2a1f14" stroke-width="1" opacity=".22"><path d="M30,64L64,30"/><path d="M36,64L64,36"/><path d="M42,64L64,42"/><path d="M48,64L64,48"/><path d="M54,64L64,54"/><path d="M60,64L64,60"/><path d="M66,64L64,66"/></g><path d="M15.5,6.5H48.5A9.0,9.0 0 0 0 57.5,15.5V48.5A9.0,9.0 0 0 0 48.5,57.5H15.5A9.0,9.0 0 0 0 6.5,48.5V15.5A9.0,9.0 0 0 0 15.5,6.5Z" fill="none" stroke="#2a1f14" stroke-width="1" opacity=".6"/><g transform="translate(10.5,10.5) scale(0.896)" fill="none" stroke="#2a1f14" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h36"/><path d="M6 9v6a6 6 0 0 0 12 0V9M18 15a6 6 0 0 0 12 0V9M30 15a6 6 0 0 0 12 0V9"/><path d="M12 21v4a6 6 0 0 0 12 0v-4M24 25a6 6 0 0 0 12 0v-4"/><path d="M6 27v6a6 6 0 0 0 12 0v-2M18 33a6 6 0 0 0 12 0v-2M30 33a6 6 0 0 0 12 0v-6"/></g></svg>
