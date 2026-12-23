@@ -7,7 +7,8 @@ extends Control
 ## (victory_shot.gd); die Standarte hängt auf der Seite, auf der sie kein Haus des Siegers verdeckt. Die Wahl
 ## hängt nur vom Brett ab und ist online bei allen gleich.
 ## „Bewegung reduzieren“: sofort das fertige Bild, nichts fliegt, steigt oder blüht.
-## Liegt unter dem HUD; A zeigt jederzeit die Siegtafel (end_title), die Bühne bleibt dahinter stehen.
+## Liegt unter dem HUD; A zeigt jederzeit die Siegtafel (end_title), die Bühne bleibt dahinter stehen. Mit der
+## Siegtafel gleitet die Kamera aus der Nähe in eine ruhige, weite Aufsicht auf das Gebiet des Siegers und steht dann.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
@@ -36,6 +37,13 @@ const MAX_STEP := 1.0 / 30.0
 ## Gebäude in diesem Umkreis zählen zum selben Ort.
 const CLUSTER_R := 2.2
 const MAX_CANDIDATES := 4
+## Hinter der Siegtafel: Gleitzeit in die weite Aufsicht, Abstand als Anteil der Spielkamera fürs ganze Brett
+## (Blickwinkel wie im Spiel) und wie weit die Mitte vom Brett zu den Gebäuden des Siegers rückt. Auf großen
+## Karten (Archipel) höchstens BOARD_NEAR weit weg, damit die Insel des Siegers nicht winzig wird.
+const BOARD_SECONDS := 2.4
+const BOARD_DIST := 0.7
+const BOARD_PULL := 0.6
+const BOARD_NEAR := 14.0
 
 var variant := "fest"
 var shot := {}
@@ -49,6 +57,12 @@ var _title: Control
 var _flag: Standarte
 var _ribbon: EventRibbon
 var _symbols := false
+var _near: Array = []
+var _big := false
+## Weite Aufsicht hinter der Siegtafel: {position, target}; leer, solange die Feier läuft.
+var board_cam := {}
+var _board_t := 0.0
+var _board_from := {}
 
 
 ## opts = {bot: bool (ein Computer hat gewonnen), reduced: bool, kind: String (Tastenbilder), theme: Theme,
@@ -75,6 +89,8 @@ func start(view, game, winner: int, opts: Dictionary) -> void:
 				roads.append(view.world_pos("edge", int(e)))
 	var near: Array = spots.map(func(s): return s[0])
 	near.sort_custom(func(a: Vector3, b: Vector3): return a.distance_squared_to(shot.at) < b.distance_squared_to(shot.at))
+	_near = near
+	_big = bool(opts.get("big", false))
 	stage = VictoryStage.new()
 	stage.variant = variant
 	stage.reduced = reduced
@@ -99,6 +115,30 @@ func start(view, game, winner: int, opts: Dictionary) -> void:
 func end_title() -> void:
 	if _title != null:
 		create_tween().tween_property(_title, "modulate:a", 0.0, 0.2)
+	if shot.is_empty() or not is_instance_valid(_view) or _view.cam_override.is_empty():
+		return
+	board_cam = wide_camera(_view._fit, shot.at, [] if _big else _near, 1.0 if _big else BOARD_PULL)
+	_board_from = _view.cam_override.duplicate()
+	_board_t = BOARD_SECONDS if bool(stage != null and stage.reduced) else 0.0
+	_moving = true
+	_aim()
+
+
+## Ruhige, weite Aufsicht: Blickrichtung und Neigung der Spielkamera (fit = {position, target} fürs ganze Brett),
+## näher dran und um pull zur Mitte der Gebäude des Siegers (near; sonst at) gerückt.
+static func wide_camera(fit: Dictionary, at: Vector3, near: Array, pull := BOARD_PULL) -> Dictionary:
+	if fit.is_empty():
+		return {}
+	var c := at
+	if not near.is_empty():
+		c = Vector3.ZERO
+		for p: Vector3 in near:
+			c += p
+		c /= near.size()
+	var ft: Vector3 = fit.target
+	var target := ft.lerp(Vector3(c.x, ft.y, c.z), pull)
+	var back: Vector3 = ((fit.position as Vector3) - ft) * BOARD_DIST
+	return {"position": target + back.limit_length(BOARD_NEAR), "target": target}
 
 
 func _exit_tree() -> void:
@@ -218,11 +258,19 @@ func _process(delta: float) -> void:
 	if not _moving or not is_instance_valid(_view):
 		return
 	_t += minf(delta, MAX_STEP)
+	if not board_cam.is_empty():
+		_board_t += minf(delta, MAX_STEP)
 	_aim()
 
 
 ## Anflug von der Spielkamera (FLY_SECONDS), danach schiebt sie sich langsam etwas näher.
 func _aim() -> void:
+	if not board_cam.is_empty():
+		var b := smoothstep(0.0, 1.0, clampf(_board_t / BOARD_SECONDS, 0.0, 1.0))
+		_view.cam_override = {"position": (_board_from.position as Vector3).lerp(board_cam.position, b),
+			"target": (_board_from.target as Vector3).lerp(board_cam.target, b)}
+		_moving = b < 1.0
+		return
 	var drift := clampf((_t - FLY_SECONDS) / DRIFT_SECONDS, 0.0, 1.0)
 	var cam := camera_for(shot.at, shot.yaw + 4.0 * (1.0 - drift), variant, shot.left, lerpf(1.1, 1.0, smoothstep(0.0, 1.0, drift)))
 	var k := clampf(_t / FLY_SECONDS, 0.0, 1.0)

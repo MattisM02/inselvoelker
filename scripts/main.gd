@@ -4,14 +4,10 @@ extends Node
 ## Aus dem Hauptmenü auch Tutorial und Optionen; aus der Partie über das Pausemenü zurück ins Hauptmenü.
 ## Jeder Bildschirm wird neu erzeugt, damit nie zwei gleichzeitig auf Controller reagieren.
 
-const Lobby = preload("res://scripts/ui/lobby.gd")
 const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const SteamLayer = preload("res://scripts/platform/steam.gd")
-const GameScreen = preload("res://scripts/game/game_screen.gd")
-const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
-const Tutorial = preload("res://scripts/game/tutorial.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -27,8 +23,8 @@ const UserFiles = preload("res://scripts/platform/user_files.gd")
 const QaAutoplay = preload("res://scripts/platform/qa_autoplay.gd")
 const PlayerStats = preload("res://scripts/core/player_stats.gd")
 const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
-const OnlineSession = preload("res://scripts/net/online_session.gd")
-const OnlineBanner = preload("res://scripts/ui/online_banner.gd")
+## Lobby, Partie, Archipel, Anleitung und Online übersetzt LateLoad erst nach dem ersten Bild des Menüs.
+const LateLoad = preload("res://scripts/core/late_load.gd")
 const Game = preload("res://scripts/core/game.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
@@ -57,7 +53,7 @@ var fly_in := -1
 ## Letzter Plan aus „Neues Spiel“ {controllers, players, device}: gilt auch für die Lobby nach einer Partie.
 var _plan: Dictionary = {}
 ## Laufende Online-Sitzung (Host oder Gast); null = lokales Spiel.
-var _online: OnlineSession = null
+var _online = null  # online_session.gd (über LateLoad)
 
 
 func _notification(what: int) -> void:
@@ -124,10 +120,19 @@ func _ready() -> void:
 	add_child(toast)
 	SteamLayer.on_unlock = toast.push
 	_show_menu()
+	_late_load.call_deferred()
 	if "--ladezeit" in OS.get_cmdline_user_args():
 		_print_start_time.call_deferred()
 	if qa:
 		add_child(QaAutoplay.new())
+
+
+## Nach dem ersten Bild des Menüs: Lobby, Partie und Archipel im Hintergrund übersetzen.
+func _late_load() -> void:
+	if DisplayServer.get_name() == "headless":
+		return  # ohne Fenster übersetzt LateLoad bei Bedarf (siehe late_load.gd)
+	await RenderingServer.frame_post_draw
+	LateLoad.start()
 
 
 ## Messung (`-- --ladezeit`): Zeit seit Programmstart, bis das Hauptmenü sein erstes Bild gezeigt hat.
@@ -137,6 +142,21 @@ var _ready_ms := 0
 func _print_start_time() -> void:
 	await RenderingServer.frame_post_draw
 	print("LADEZEIT Hauptmenü nach %d ms (Engine und Skripte bis main._ready %d ms)" % [Time.get_ticks_msec(), _ready_ms])  # i18n: aus
+	# Bildzeiten im Menü, bis der Hintergrund fertig ist (mindestens 3 s): längstes Bild und Bilder über 33 ms.
+	var t := Time.get_ticks_msec()
+	var last := Time.get_ticks_usec()
+	var worst := 0.0
+	var slow := 0
+	var done := -1
+	while done < 0 or Time.get_ticks_msec() - t < 3000:
+		await RenderingServer.frame_post_draw
+		if done < 0 and LateLoad.idle():
+			done = Time.get_ticks_msec() - t
+		var dt := (Time.get_ticks_usec() - last) / 1000.0
+		last = Time.get_ticks_usec()
+		worst = maxf(worst, dt)
+		slow += 1 if dt > 33.4 else 0
+	print("LADEZEIT Hintergrund (Lobby, Partie, Archipel) fertig nach %d ms; Menü %d ms: längstes Bild %d ms, %d Bilder über 33 ms" % [done, Time.get_ticks_msec() - t, worst, slow])  # i18n: aus
 
 
 func _exit_tree() -> void:
@@ -146,7 +166,9 @@ func _exit_tree() -> void:
 	SteamLayer.on_unlock = Callable()
 	Crest.clear_cache()
 	# Freigabe im Router, die beim Verlassen der Online-Sitzung noch im Hintergrund entfernt wird: vor dem Ende abwarten.
-	OnlineSession.finish_cleanup(true)
+	# Nur falls die Online-Sitzung überhaupt übersetzt ist (sonst gibt es nichts aufzuräumen).
+	if ResourceLoader.has_cached(LateLoad.ONLINE):
+		load(LateLoad.ONLINE).finish_cleanup(true)
 
 
 ## Aktueller Bildschirm: "menu", "lobby", "game" oder "tutorial".
@@ -292,7 +314,7 @@ func _launch_guest() -> void:
 	for i in c.game.players.size():
 		var e: Dictionary = list[i] if i < list.size() and list[i] is Dictionary else {}
 		var mine: bool = i == int(c.seat)
-		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else Lobby.BOT_DEVICE,
+		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else TestSetup.BOT_DEVICE,
 			"people": str(c.game.players[i].people_id), "bot": false, "net": not mine,
 			"cpu": bool(e.get("bot", false)), "name": str(c.game.players[i].player_name)})
 	var opts: Dictionary = {}
@@ -305,7 +327,7 @@ func _launch_guest() -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = GameScreen.new()
+	_game = LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)
 	_game.finished.connect(_show_lobby.call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
@@ -324,14 +346,14 @@ func _launch_guest_archipel(c) -> void:
 	for i in c.game.players.size():
 		var e: Dictionary = list[i] if i < list.size() and list[i] is Dictionary else {}
 		var mine: bool = i == int(c.seat)
-		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else Lobby.BOT_DEVICE,
+		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else TestSetup.BOT_DEVICE,
 			"people": str(c.game.players[i].people), "bot": bool(e.get("bot", false)) and not mine, "net": not mine,
 			"name": PlayerNames.clean(str(c.game.players[i].name))})
 	var opts: Dictionary = _with_speed({"mode": "archipel"})
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = AScreen.new()
+	_game = LateLoad.script(LateLoad.A_SCREEN).new()
 	add_child(_game)
 	_game.finished.connect(_show_lobby.call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
@@ -355,9 +377,9 @@ func _close_online() -> void:
 		_online = null
 
 
-func _new_online() -> OnlineSession:
+func _new_online():
 	_close_online()
-	_online = OnlineSession.new()
+	_online = LateLoad.script(LateLoad.ONLINE).new()
 	add_child(_online)
 	return _online
 
@@ -365,7 +387,7 @@ func _new_online() -> OnlineSession:
 ## „Online hosten“: Lobby öffnen, Gäste kommen mit dem Einladungscode dazu. values: Modus und Brettgröße
 ## aus der Tafel davor (leer: klassisch, Brett aus den Einstellungen).
 func _host_online(device: int, values := {}) -> void:
-	var s := _new_online()
+	var s = _new_online()
 	if s.start_host() != OK:
 		_close_online()
 		_show_menu()
@@ -378,9 +400,9 @@ func _host_online(device: int, values := {}) -> void:
 ## „Online beitreten“: verbinden; die Meldungen stehen in der Code-Eingabe, bis die Lobby des Hosts da ist.
 func _join_online(device: int, code: String) -> void:
 	var menu = _menu_layer.get_child(0) if is_instance_valid(_menu_layer) else null
-	var s := _new_online()
+	var s = _new_online()
 	var names: Array = PlayerNames.recent()
-	var err := s.join(code, str(names[0]) if not names.is_empty() else "")
+	var err: String = s.join(code, str(names[0]) if not names.is_empty() else "")
 	if err != "":
 		_close_online()
 		if menu != null:
@@ -424,12 +446,12 @@ func _show_lobby() -> void:
 	_fade_in(0.35)
 	_lobby_layer = CanvasLayer.new()
 	add_child(_lobby_layer)
-	var lobby = Lobby.new()
+	var lobby = LateLoad.script(LateLoad.LOBBY).new()
 	lobby.theme = UiTheme.make_theme()
 	# Brettgröße aus „Neues Spiel“ (bzw. „Online hosten“); die Lobby zeigt sie nur an.
 	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": str(_plan.get("board", settings.board)), "speed": settings.bot_speed}
 	var archipel := str(_plan.get("mode", "")) == "archipel"
-	var net := _online != null and _online.is_open()
+	var net: bool = _online != null and _online.is_open()
 	if not net:
 		_close_online()
 	elif _online.role == "host":
@@ -445,7 +467,7 @@ func _show_lobby() -> void:
 	if net:
 		lobby.net_device = int(_plan.get("device", InputRouter.KEYBOARD))
 		_online.attach_lobby(lobby)
-		var banner := OnlineBanner.new()
+		var banner = LateLoad.script(LateLoad.ONLINE_BANNER).new()
 		banner.session = _online
 		_lobby_layer.add_child(banner)
 		lobby.copy_banner = banner
@@ -546,7 +568,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = AScreen.new() if str(options.get("mode", "")) == "archipel" else GameScreen.new()
+	_game = LateLoad.script(LateLoad.A_SCREEN).new() if str(options.get("mode", "")) == "archipel" else LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
@@ -556,7 +578,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_game.settings_changed.connect(func(v: Dictionary): settings = v)
 	_game.save_slot = slot
 	_game.fly_in = fly_in == 1
-	var hosting := _online != null and _online.role == "host"
+	var hosting: bool = _online != null and _online.role == "host"
 	if hosting:
 		# Online: Plätze der Gäste spielt niemand an diesem Rechner (Gerät wie ein Computerplatz).
 		for s in seats:
@@ -566,7 +588,7 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 				if not s.has("gid"):
 					s["gid"] = int(s.net)
 				s["net"] = true
-				s["device"] = Lobby.BOT_DEVICE
+				s["device"] = TestSetup.BOT_DEVICE
 		_game.net_host = _online.host
 	_game.start(seats, options, game_seed)
 	if hosting and _game.game != null:
@@ -614,7 +636,7 @@ func _start_archipel_loaded(doc: Dictionary, device: int, online := false, assig
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = AScreen.new()
+	_game = LateLoad.script(LateLoad.A_SCREEN).new()
 	add_child(_game)
 	_game.finished.connect(_show_lobby.call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
@@ -671,7 +693,7 @@ func _start_loaded(seats: Array, data: Dictionary, slot: int) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = GameScreen.new()
+	_game = LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)
 	var opts: Dictionary = data.get("options", {})
 	_game.finished.connect((_show_menu if opts.get("test", false) or opts.get("menu_return", false) else _show_lobby).call_deferred)
@@ -694,6 +716,7 @@ func _start_tutorial(lesson := 1, device := InputRouter.KEYBOARD) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
+	var Tutorial = LateLoad.script(LateLoad.TUTORIAL)
 	_tutorial = Tutorial.new()
 	_tutorial.device = device
 	add_child(_tutorial)
