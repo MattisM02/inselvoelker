@@ -38,6 +38,8 @@ const COMPACT_ROWS: Array = [
 	["⇧", "Leer", "Fertig"],
 ]
 const KEY_PX := Vector2(64, 60)
+## Mindesthöhe jeder Taste in der kompakten Tafel (Lobby-Karte).
+const KEY_MIN_H := 28.0
 ## Schmale Form: so viele Namen der Schnellauswahl, zwei je Zeile.
 const COMPACT_QUICK := 4
 
@@ -232,6 +234,8 @@ func _build_rows() -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.size_flags_vertical = Control.SIZE_FILL
 				b.clip_contents = true
+				# Kurzwahl-Tasten nie flacher als 28 px, auch wenn große Schrift die Buchstabenreihen höher macht.
+				b.custom_minimum_size.y = KEY_MIN_H
 			elif r < quick_n:
 				b.custom_minimum_size = Vector2(0, 46)
 			elif str(k).length() > 1:

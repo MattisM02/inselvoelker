@@ -1420,7 +1420,8 @@ func _fit_view() -> void:
 		return
 	var base := DESIGN_SIZE.max(_margin.get_combined_minimum_size())
 	var f := minf(1.0, minf(size.x / base.x, size.y / base.y))
-	if f >= 0.999:
+	# Nur wenn der Inhalt wirklich ganz passt, ungeskaliert; schon 1 px zu viel ragte sonst aus dem Bild.
+	if base.x <= size.x + 0.5 and base.y <= size.y + 0.5:
 		_margin.scale = Vector2.ONE
 		_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		return
@@ -1435,8 +1436,8 @@ func _build_ui() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 52)
 	margin.add_theme_constant_override("margin_right", 52)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
 	add_child(margin)
 	_margin = margin
 
