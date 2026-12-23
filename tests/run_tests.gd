@@ -128,6 +128,7 @@ func _initialize() -> void:
 		print("  - ", f)
 	TestSaves.clear(saves)
 	print("Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	OS.remove_logger(_errlog)  # selbst abmelden, nicht erst beim Abbau der Skriptsprache (error_log.gd)
 	quit(0 if failed == 0 else 1)
 
 

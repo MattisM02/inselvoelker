@@ -81,7 +81,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# Zufallstasten sollen keinen Host im Netz öffnen; das Online-Spiel prüfen online_test und online_game_test.
 	load("res://scripts/ui/main_menu.gd").online_enabled = false
@@ -710,6 +710,7 @@ func _finish(msg: String) -> void:
 	print("UI_FUZZ ", msg)
 	_remove_save_dir()
 	set_process(false)
+	preload("res://tests/error_log.gd").release_all()
 	Audio.quit_game(0 if msg.begins_with("OK") else 1)
 
 

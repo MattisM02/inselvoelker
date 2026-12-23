@@ -31,7 +31,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -93,6 +93,7 @@ func _ready() -> void:
 	_check_no_script_errors()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
+	preload("res://tests/error_log.gd").release_all()
 	Audio.quit_game(0 if failed == 0 else 1)
 
 
