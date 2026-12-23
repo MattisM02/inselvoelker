@@ -425,11 +425,21 @@ func _focus(i: int) -> void:
 func _show_new() -> void:
 	page = "new"
 	var t = LateLoad.script(LateLoad.NEW_GAME).new()
+	t.recall(settings.get("last_game", {}))
 	t.setup(InputRouter.connected_joypads().size(), str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_main("new"))
-	t.start_requested.connect(func(values: Dictionary): new_game_requested.emit(_last_device, values))
+	t.start_requested.connect(func(values: Dictionary):
+		_keep_last_game(t)
+		new_game_requested.emit(_last_device, values))
 	_set_widget(t)
 	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
+
+
+## Wahl aus „Neues Spiel“ / „Online hosten“ dauerhaft merken: Beim nächsten Start steht die Tafel wieder so.
+func _keep_last_game(setup_panel) -> void:
+	settings["last_game"] = setup_panel.remembered()
+	if settings_path != "":
+		Settings.save_settings(settings, settings_path)
 
 
 ## Online spielen: hosten oder mit einem Einladungscode beitreten.
@@ -507,9 +517,12 @@ func _show_host() -> void:
 	page = "host"
 	var t = LateLoad.script(LateLoad.NEW_GAME).new()
 	t.online = true
+	t.recall(settings.get("last_game", {}))
 	t.setup(1, str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_online("host"))
-	t.start_requested.connect(func(values: Dictionary): online_host_requested.emit(_last_device, values))
+	t.start_requested.connect(func(values: Dictionary):
+		_keep_last_game(t)
+		online_host_requested.emit(_last_device, values))
 	_set_widget(t)
 	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
 

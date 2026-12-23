@@ -291,3 +291,22 @@ func test_setup_board() -> void:
 	fresh.setup(1, "gross")
 	eq(fresh.values.win, 15, "ohne Wahl: Vorgabe von Groß")
 	fresh.free()
+	# Wie zuletzt (QoL): Die Wahl vom letzten Spielstart kommt aus der Optionsdatei zurück.
+	SetupScript.recall({"mode": "archipel", "controllers": 3, "players": 4, "board": "gross", "win": 12, "win_touched": true})
+	var again = SetupScript.new()
+	add_child(again)
+	again.setup(1, "standard")
+	eq(again.mode, "archipel", "Modus vom letzten Mal")
+	eq(again.values.controllers, 2, "nie mehr Geräte als jetzt da sind (1 Controller + Tastatur)")
+	eq(again.values.players, 4, "Spielerzahl vom letzten Mal")
+	eq(again.values.board, "gross", "Brett vom letzten Mal")
+	eq(again.values.win, 12, "verstellte Siegpunkte vom letzten Mal")
+	eq(again.current_row(), "start", "Fokus auf Weiter: ein Druck genügt")
+	again.handle(&"accept")
+	eq(SetupScript.remembered(), {"mode": "archipel", "controllers": 2, "players": 4, "board": "gross", "win": 12, "win_touched": true}, "gemerkt wird, was gestartet wurde")
+	SetupScript.recall({"mode": "classic", "players": 1})
+	eq(SetupScript.last_mode, "archipel", "in der Sitzung Gewähltes geht vor")
+	again.free()
+	SetupScript.last_values = {}
+	SetupScript.last_win_touched = false
+	SetupScript.last_mode = "classic"

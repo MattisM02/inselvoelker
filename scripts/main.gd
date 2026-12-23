@@ -554,6 +554,8 @@ func _show_lobby() -> void:
 		lobby.defaults["win_points"] = int(_plan.win)
 	var archipel := str(_plan.get("mode", "")) == "archipel"
 	var net: bool = _online != null and _online.is_open()
+	# Wie zuletzt: Volk je Mensch, Zahl und Stufe der Computer aus der letzten Runde dieses Modus.
+	lobby.defaults["last_seats"] = settings.get("last_seats", {}).get("archipel" if archipel else "classic", [])
 	if not net:
 		_close_online()
 	elif _online.role == "host":
@@ -586,6 +588,7 @@ func _show_lobby() -> void:
 			options["mode"] = "archipel"
 			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
+		_keep_seats(seats, str(options.get("mode", "")) == "archipel")
 		_keep_speed(str(options.get("speed", "")))
 		_start_game(seats, options))
 	lobby.back_requested.connect(func():
@@ -645,6 +648,22 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	menu.show_overwrite(func(chosen: int):
 		SaveSlots.delete(chosen)
 		_launch.call_deferred(seats, options, chosen))
+
+
+## Runde aus der Lobby merken (Volk je Platz, Computer mit Stufe): Vorbelegung der nächsten Lobby dieses Modus.
+## Gäste am anderen Rechner zählen nicht mit; online merkt sich so jeder nur die eigene Wahl.
+func _keep_seats(seats: Array, archipel: bool) -> void:
+	var kept: Array = []
+	for st in seats:
+		if st.has("net"):
+			continue
+		var e := {"people": str(st.get("people", "")), "bot": bool(st.get("bot", false))}
+		if e.bot:
+			e["level"] = str(st.get("level", ""))
+		kept.append(e)
+	var all: Dictionary = settings.get("last_seats", {}).duplicate()
+	all["archipel" if archipel else "classic"] = kept
+	settings["last_seats"] = all
 
 
 ## In der Lobby gewählte Spielgeschwindigkeit: dieselbe Einstellung wie in den Optionen, dauerhaft gespeichert.

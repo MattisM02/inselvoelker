@@ -2794,6 +2794,17 @@ func test_settings() -> void:
 	f.close()
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "kaputte Datei -> Standard")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	# Wie zuletzt: Wahl aus „Neues Spiel“ und die letzte Runde je Modus überstehen Speichern und Laden.
+	var s2 := Settings.defaults()
+	s2.last_game = {"mode": "archipel", "controllers": 2, "players": 3, "board": "gross", "win": 12, "win_touched": true}
+	s2.last_seats = {"classic": [{"people": "bergvolk", "bot": false}, {"people": "handelsliga", "bot": true, "level": "hard"}]}
+	eq(Settings.save_settings(s2, TEST_SETTINGS), OK, "speichern mit letzter Runde")
+	eq(Settings.load_settings(TEST_SETTINGS), s2, "letzte Wahl und letzte Runde bleiben")
+	var odd := Settings.sanitize({"last_game": {"mode": "quatsch", "controllers": 9, "board": "winzig", "fremd": 1},
+		"last_seats": {"classic": [{"people": 3}, "x", {"people": "bergvolk", "bot": "ja"}], "fremd": [{"people": "a"}]}})
+	eq(odd.last_game, {"controllers": 4}, "letzte Wahl: nur gültige Felder, begrenzt")
+	eq(odd.last_seats, {"classic": [{"people": "bergvolk", "bot": false}]}, "letzte Runde: nur gültige Plätze bekannter Modi")
+	SafeFile.delete(TEST_SETTINGS)
 	check(Settings.volume_db(0) <= -60.0, "Stufe 0 = stumm")
 	check(is_equal_approx(Settings.volume_db(Settings.VOLUME_MAX), 0.0), "volle Stufe = 0 dB")
 	# Regler hörbar gleichmäßig: jede Stufe gleich viele Dezibel.

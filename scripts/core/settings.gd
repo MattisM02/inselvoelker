@@ -88,6 +88,11 @@ const DEFAULTS := {
 	"window_rect": [],
 	## Bildschirm beim letzten Beenden (zweiter Monitor); -1 = wo das System das Fenster öffnet.
 	"screen": -1,
+	## Zuletzt in „Neues Spiel“ gewählt: {mode, controllers, players, board, win, win_touched}; leer = Vorgaben.
+	"last_game": {},
+	## Zuletzt gestartete Runde je Modus ("classic", "archipel"): Plätze [{people, bot, level}] in Sitzreihenfolge.
+	## Die Lobby schlägt damit dasselbe Volk und dieselben Computer vor (lobby.gd, defaults.last_seats).
+	"last_seats": {},
 }
 
 
@@ -139,6 +144,13 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		s.window_rect = [int(wr[0]), int(wr[1]), int(wr[2]), int(wr[3])]
 	if (typeof(raw.get("screen")) == TYPE_INT or typeof(raw.get("screen")) == TYPE_FLOAT) and int(raw.screen) >= -1 and int(raw.screen) < 64:
 		s.screen = int(raw.screen)
+	if typeof(raw.get("last_game")) == TYPE_DICTIONARY:
+		s.last_game = clean_last_game(raw.last_game)
+	if typeof(raw.get("last_seats")) == TYPE_DICTIONARY:
+		for m in ["classic", "archipel"]:
+			var seats := clean_last_seats(raw.last_seats.get(m))
+			if not seats.is_empty():
+				s.last_seats[m] = seats
 	var lists := {"fps_limit": FPS_LIMITS, "msaa": MSAA_LEVELS, "ui_scale": UI_SCALES, "text_size": TEXT_SIZES}
 	for key in lists:
 		var v = raw.get(key)
@@ -146,6 +158,37 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) in allowed:
 			s[key] = int(v)
 	return s
+
+
+## Gemerkte Wahl aus „Neues Spiel“: nur bekannte Felder mit gültigen Werten (sonst fehlt das Feld).
+static func clean_last_game(raw: Dictionary) -> Dictionary:
+	var out := {}
+	if str(raw.get("mode", "")) in ["classic", "archipel"]:
+		out["mode"] = str(raw.mode)
+	for key in ["controllers", "players", "win"]:
+		var v = raw.get(key)
+		if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+			out[key] = clampi(int(v), 1, 4 if key != "win" else 99)
+	if typeof(raw.get("board")) == TYPE_STRING and board_index(raw.board) >= 0:
+		out["board"] = raw.board
+	if typeof(raw.get("win_touched")) == TYPE_BOOL:
+		out["win_touched"] = raw.win_touched
+	return out
+
+
+## Gemerkte Plätze einer Runde: höchstens 4 Einträge {people, bot, level}; alles andere fällt weg.
+static func clean_last_seats(raw) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for st in raw:
+		if out.size() >= 4 or typeof(st) != TYPE_DICTIONARY or typeof(st.get("people")) != TYPE_STRING:
+			continue
+		var e := {"people": str(st.people), "bot": typeof(st.get("bot")) == TYPE_BOOL and st.bot}
+		if e.bot:
+			e["level"] = str(st.get("level", ""))
+		out.append(e)
+	return out
 
 
 static func load_settings(path := PATH) -> Dictionary:
