@@ -1328,3 +1328,5 @@ Dieses Angebot gilt nicht mehr.,This offer is no longer valid.
 B: Angebot zurückziehen,B: Withdraw offer
 Wartet auf den Host · LB/RB: Zoom · +: Pause,Waiting for the host · LB/RB: Zoom · +: Pause
 Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten.,No points left to gain: %s wins with %d victory points.
+Alle Tasten auf die Grundbelegung zurücksetzen?,Reset all keys to the defaults?
+"Ja, zurücksetzen","Yes, reset"
