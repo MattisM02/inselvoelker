@@ -2084,7 +2084,7 @@ func test_ability_market_day() -> void:
 func test_ability_deep_shaft() -> void:
 	var g = fresh(32)
 	g.active = BV
-	g.players[BV].ability_charge = 4
+	g.players[BV].ability_charge = g.ability_cooldown(BV)
 	check(g.ability_block_reason(BV).begins_with("Kein eigenes"), "ohne Gebirge")
 	no(g.use_ability(), "ohne Gebirge")
 	var m := producing_hex(g, "mountains")

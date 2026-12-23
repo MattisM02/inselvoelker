@@ -378,7 +378,9 @@ func observe(p: int) -> PackedFloat32Array:
 		o.append(1.0 if playable.has(t) else 0.0)
 	for r in Res.COUNT:
 		o.append(float(g.trade_rate(p, r)) / 4.0)
-	o.append(float(g.total_vp(p)) / 10.0)
+	# Punkte relativ zum Siegziel des Bretts (10 / 15 / 20), damit 1.0 überall „gewonnen“ heißt.
+	var goal := float(maxi(1, int(g.cfg.get("win_points", 10))))
+	o.append(float(g.total_vp(p)) / goal)
 	o.append(1.0 if me.dev_played_this_turn else 0.0)
 	o.append(1.0 if g.ability_block_reason(p) == "" else 0.0)
 	o.append(float(_main_actions) / float(MAX_MAIN_ACTIONS))
@@ -396,7 +398,7 @@ func observe(p: int) -> PackedFloat32Array:
 		var pl = g.players[q]
 		for id in peoples:
 			o.append(1.0 if pl.people_id == id else 0.0)
-		o.append(float(g.public_vp(q)) / 10.0)
+		o.append(float(g.public_vp(q)) / goal)
 		o.append(float(pl.card_count()) / 10.0)
 		o.append(float(pl.dev_cards.size()) / 5.0)
 		o.append(float(pl.played_guards) / 5.0)

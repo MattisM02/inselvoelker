@@ -46,7 +46,9 @@
       "modifiers": { "bank_rate": 3, "discard_more_than": 6 },
       "ability": { "id": "market_day", "name": "Markttag", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }], "text": "1 Rohstoff 1:1 mit der Bank tauschen", "text_more": "2 gleiche Rohstoffe 1:1 mit der Bank tauschen" },
       "tuning": [
-        { "players": 3, "ability": { "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }, { "wood": 1, "brick": 1, "wool": 2, "grain": 2, "ore": 1 }] } }
+        { "players": 3, "ability": { "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }, { "wood": 1, "brick": 1, "wool": 2, "grain": 2, "ore": 1 }] } },
+        { "board": "gross", "ability": { "cooldown": 6 } },
+        { "board": "riesig", "players": 4, "ability": { "cooldown": 7 } }
       ]
     },
     "bergvolk": {
@@ -60,7 +62,10 @@
       "modifiers": { "bank_rate": 6, "costs": { "city": { "ore": 2, "grain": 2 } } },
       "ability": { "id": "deep_shaft", "name": "Tiefer Stollen", "cooldown": 4, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "grain": 2, "ore": 3 }], "text": "1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt", "text_more": "2 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt" },
       "tuning": [
-        { "board": "gross", "ability": { "cooldown": 5 } }
+        { "board": "standard", "players": 4, "ability": { "cooldown": 5 } },
+        { "board": "gross", "players": 3, "ability": { "cooldown": 5 } },
+        { "board": "gross", "players": 4, "modifiers": { "bank_rate": 5 } },
+        { "board": "riesig", "players": 4, "modifiers": { "bank_rate": 5 }, "ability": { "cooldown": 3 } }
       ]
     },
     "waldlaeufer": {
@@ -75,6 +80,8 @@
       "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1 }, { "wood": 2, "brick": 2, "grain": 1 }], "text": "1 Straße kostenlos bauen", "text_more": "2 Straßen kostenlos bauen" },
       "tuning": [
         { "board": "gross", "ability": { "cooldown": 4 } },
+        { "board": "gross", "players": 4, "ability": { "cooldown": 3 } },
+        { "board": "riesig", "players": 4, "ability": { "cooldown": 4 } },
         { "players": 3, "ability": { "cooldown": 6 } },
         { "board": "gross", "players": 3, "ability": { "cooldown": 5 } }
       ]
@@ -93,7 +100,7 @@
         { "board": "gross", "modifiers": { "inland_settlement_extra": null } },
         { "board": "riesig", "modifiers": { "inland_settlement_extra": null } },
         { "players": 3, "modifiers": { "inland_settlement_extra": null } },
-        { "board": "riesig", "players": 3, "ability": { "cooldown": 3 } }
+        { "board": "gross", "players": 4, "ability": { "cooldown": 5 } }
       ]
     }
   }
