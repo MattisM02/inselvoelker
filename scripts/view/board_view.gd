@@ -202,6 +202,9 @@ var _throw_from: Array[Transform3D] = []
 var _throw_hits := [0, 0]
 ## Bildmitte des freien Bereichs (Schwebeplatz der Würfel), INF bis fit_camera.
 var _dice_center_px := Vector2.INF
+## Schwebeplatz der Würfel unter der Bildmitte (Bildzeilen bezogen auf 720): Das Archipel zoomt zu Zugbeginn auf
+## die Heimatinsel, dort sollen die Würfel unter der Insel schweben statt auf ihr.
+var dice_hover_drop := 0.0
 ## Umgebungsuhr: läuft mit _calm (halb so schnell bei Eingaben, steht bei 0) – ohne Phasensprung.
 var _ambient := 0.0
 var _flow := 1.0
@@ -1072,6 +1075,31 @@ func camera_goal() -> Dictionary:
 	return {"position": goal + dir * _zoom, "target": goal}
 
 
+## Kamera, die glide_to(f, zoom_to) am Ende erreicht (ohne Verschiebung); ändert nichts.
+func goal_for(f: Vector3, zoom_to: float) -> Dictionary:
+	var keep := [home_focus, _focus, _pan, _zoom]
+	home_focus = f
+	_focus = Vector3.INF
+	_pan = Vector3.ZERO
+	_zoom = clampf(zoom_to, ZOOM_MIN, 1.0)
+	var g := camera_goal()
+	home_focus = keep[0]
+	_focus = keep[1]
+	_pan = keep[2]
+	_zoom = keep[3]
+	return g
+
+
+## Bildpunkt von p für eine Kamera aus goal_for.
+func project_goal(p: Vector3, goal: Dictionary) -> Vector2:
+	return project(p, goal.position, goal.target, CAMERA_FOV, _view_size)
+
+
+## Sichtbare Bildgröße (Grundmaß 1280 × 720 bei canvas_items).
+func view_size() -> Vector2:
+	return _view_size
+
+
 ## 0 = Gesamtansicht, 1 = ganz nah.
 func _zoom_t() -> float:
 	return (1.0 - _zoom) / (1.0 - ZOOM_MIN)
@@ -1393,7 +1421,11 @@ func dice_held() -> bool:
 func dice_call_pos() -> Vector2:
 	if _dice_center_px == Vector2.INF:
 		return Vector2.INF
-	return _dice_center_px + Vector2(0, HOVER_PX * _view_size.y / 720.0 * 0.95)
+	return _hover_px() + Vector2(0, HOVER_PX * _view_size.y / 720.0 * 0.95)
+
+
+func _hover_px() -> Vector2:
+	return _dice_center_px + Vector2(0, dice_hover_drop * _view_size.y / 720.0)
 
 
 func _die_nodes() -> Array[Node]:
@@ -1451,7 +1483,7 @@ static func face_on_top(b: Basis) -> int:
 
 ## Schwebelage eines Würfels (Welt): vor der Kamera über der Bildmitte, langsam drehend, ab und zu ein Wackler.
 func _hover_xf(k: int, t: float) -> Transform3D:
-	var ground := unproject_to_plane(_dice_center_px, _cam_pos, _cam_target, CAMERA_FOV, _view_size, 0.0)
+	var ground := unproject_to_plane(_hover_px(), _cam_pos, _cam_target, CAMERA_FOV, _view_size, 0.0)
 	var dist := _cam_pos.distance_to(ground) * 0.55
 	var c := _cam_pos + (ground - _cam_pos).normalized() * dist
 	var s := HOVER_PX / 720.0 * 2.0 * dist * tan(deg_to_rad(CAMERA_FOV) * 0.5) / DIE_SIZE

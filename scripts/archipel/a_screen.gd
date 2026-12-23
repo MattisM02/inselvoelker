@@ -53,6 +53,10 @@ const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const TURN_ZOOM := 0.72
 ## Zoom beim Wählen eines Bauplatzes (nur näher, nie weiter weg): Umgebung bleibt im Bild.
 const PICK_ZOOM := 0.72
+## Schwebeplatz der Würfel so weit unter der Bildmitte (Zeilen bei 720), dass die Heimatinsel bei TURN_ZOOM frei bleibt.
+const DICE_HOVER_DROP := 180.0
+## Suchraster für den Zugbeginn-Fokus (Welteinheiten, Feldradius 1), 7 × 7 Punkte um die Inselmitte.
+const FOCUS_STEP := 0.5
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -287,6 +291,8 @@ func _begin() -> void:
 	# Protokoll oben rechts freihalten; die Würfel ruhen wie im klassischen Spiel links unter den Spielertafeln.
 	view.fit_blocks = [AHud.ABaseHud.BLOCK]
 	view.dice_rest = AHud.ABaseHud.DICE_REST_ARCHIPEL
+	# Zu Zugbeginn steht die Heimatinsel in der Mitte: die Würfel schweben darunter, nicht auf ihr.
+	view.dice_hover_drop = DICE_HOVER_DROP
 	view.build(vm)
 	if net_host != null or net_client != null:
 		pointer = NetPointer.new(view, net_host, net_client)
@@ -560,7 +566,52 @@ func _turn_camera() -> void:
 	if c == Vector3.INF:
 		return
 	_zoom_before = -1.0
-	view.glide_to(c, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
+	view.glide_to(clear_focus(game.current, c), TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
+
+
+## Zugbeginn-Fokus nahe der Heimatinsel, bei dem keine andere Insel halb unter den Spielertafeln hervorschaut
+## (ganz darunter oder ganz daneben ist ruhig). Die Heimatinsel bleibt ganz im freien Bereich.
+func clear_focus(p: int, c: Vector3) -> Vector3:
+	var panels := Rect2()
+	for i in game.players.size():
+		var r: Rect2 = hud.base.player_rect(i)
+		if r.size != Vector2.ZERO:
+			panels = r if panels.size == Vector2.ZERO else panels.merge(r)
+	var home: int = int(game.players[p].home) if p < game.players.size() else -1
+	if panels.size == Vector2.ZERO or home < 0 or home >= game.board.islands.size():
+		return c
+	panels = Rect2(0.0, 0.0, maxf(panels.end.x, AHud.LEFT_UI), panels.end.y)
+	var size := view.view_size()
+	var m: Array = view.fit_margins
+	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
+	var mine: Array = game.board.islands[home].hexes
+	var best := c
+	var best_score := INF
+	var step := FOCUS_STEP
+	for dx in range(-3, 4):
+		for dz in range(-3, 4):
+			var f := c + Vector3(dx * step, 0.0, dz * step)
+			var goal := view.goal_for(f, TURN_ZOOM)
+			if goal.is_empty():
+				return c
+			var score := Vector2(dx, dz).length() * 0.1
+			for hi in game.board.hexes.size():
+				var h = game.board.hexes[hi]
+				if not bool(h.land):
+					continue
+				var w := Vector3(h.pos.x, 0.0, h.pos.y)
+				var s := view.project_goal(w, goal)
+				var rr := (view.project_goal(w + Vector3(0.9, 0.0, 0.0), goal) - s).length()
+				var disc := Rect2(s - Vector2(rr, rr), Vector2(rr, rr) * 2.0)
+				if mine.has(hi):
+					if not free.encloses(disc):
+						score += 100.0
+				elif panels.intersects(disc) and not panels.encloses(disc) and Rect2(Vector2.ZERO, size).intersects(disc):
+					score += 1.0
+			if score < best_score:
+				best_score = score
+				best = f
+	return best
 
 
 func _start_roll() -> void:

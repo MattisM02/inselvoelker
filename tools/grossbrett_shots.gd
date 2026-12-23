@@ -6,6 +6,9 @@ extends Node
 ## Je Bild eine Zeile MESS: Ecken unter Hafenschildern, Gebäude unter Schildern, Schilder unter Spielertafeln,
 ## überlappende Schilder, kleinster Zahlenchip in Pixeln (Durchmesser).
 
+## Echte 1080er Bilder: nach „--“ zusätzlich --size=1920x1080 (siehe tools/shot_size.gd).
+const ShotSize = preload("res://tools/shot_size.gd")
+
 const Game = preload("res://scripts/core/game.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -45,6 +48,7 @@ func _run() -> void:
 	# Eigener leerer Ordner je Lauf: volle Speicherplätze würden nach dem Überschreiben fragen.
 	_main.saves_dir = OS.get_user_data_dir().path_join("grossbrett_saves_%d" % int(Time.get_unix_time_from_system() * 1000.0))
 	add_child(_main)
+	ShotSize.apply(get_window(), ShotSize.wanted())
 	await _frames(40)
 	var seats := [{"device": InputRouter.KEYBOARD, "people": PEOPLE[0], "bot": false, "name": "Mattis"}]
 	for i in range(1, _players):
@@ -185,6 +189,9 @@ func _frames(n: int) -> void:
 
 
 func _shot(shot_name: String, cb := false) -> void:
+	if ShotSize.apply(get_window(), ShotSize.wanted()):
+		for i in 3:
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var base := _out.path_join("%s_%dp_%s" % [_board, _players, shot_name])
