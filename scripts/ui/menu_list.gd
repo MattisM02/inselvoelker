@@ -58,6 +58,23 @@ func _init() -> void:
 	box.add_child(UITheme.fixed_slot(_keys, 30))
 
 
+## Breite der Menütafeln (Hauptmenü-Seiten, Pause, Sicherheitsfragen): überall gleich.
+const DIALOG_W := 480.0
+## Linke Menüspalte (Pixel bei 720p): Hauptmenü-Seiten und Pause stehen gleich darin (main_menu.gd, pause_menu.gd).
+const SIDE_LEFT := 48.0
+const SIDE_W := 624.0
+
+
+## Menütafel wie überall in Hauptmenü und Pause: feste Breite, Zeilen mittig, Holztafel mit Goldrand.
+static func dialog(kind_name := "generic"):
+	var m = load("res://scripts/ui/menu_list.gd").new()
+	m.custom_minimum_size = Vector2(DIALOG_W, 0)
+	m.kind = kind_name
+	m.centered = true
+	UITheme.menu_panel(m)
+	return m
+
+
 func setup(title: String, items: Array, cancel := true) -> void:
 	_title.text = title
 	_title.visible = title != ""
