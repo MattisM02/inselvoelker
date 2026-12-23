@@ -57,7 +57,7 @@ static func coin_texture(r: int) -> Texture2D:
 
 ## Rohstoffkarte des Kartentischs in rect: Pergamentkarte mit eingezogenen Ecken und der gestochenen Münze.
 ## off: ausgegraut (nichts davon da, gesperrt); focused: gewählt (zweite Linie in Goldlicht, Rauten).
-static func draw_res_card(ci: CanvasItem, rect: Rect2, r: int, off := false, focused := false) -> void:
+static func draw_res_card(ci: CanvasItem, rect: Rect2, r: int, off := false, focused := false, alpha := 1.0) -> void:
 	var box: StyleBox = UITheme.kt("karteperg").duplicate()
 	box.shadow_size = 2.0
 	box.shadow_offset = Vector2(0, 1.5)
@@ -68,10 +68,18 @@ static func draw_res_card(ci: CanvasItem, rect: Rect2, r: int, off := false, foc
 		box.bg_color = UITheme.ASH
 		box.border_color = UITheme.BRASS_DARK
 		box.inner_color = Color(UITheme.BRASS_DARK, 0.6)
+	if alpha < 1.0:
+		# Ein- und Ausblenden (Flug beim Stehlen): alle Farben des Rahmens mit derselben Deckkraft.
+		var edge: Color = box.bg_edge  # bg_color setzt den Rand zurück: merken und wieder setzen
+		box.bg_color = Color(box.bg_color, box.bg_color.a * alpha)
+		box.bg_edge = edge
+		box.border_color.a *= alpha
+		box.inner_color.a *= alpha
+		box.shadow_color.a *= alpha
 	ci.draw_style_box(box, rect)
 	var side := minf(rect.size.x * 0.74, rect.size.y * 0.56)
 	ci.draw_texture_rect(Res.icon(r), Rect2(Vector2(rect.get_center().x - side * 0.5, rect.position.y + rect.size.y * 0.42 - side * 0.5), Vector2(side, side)), false,
-		Color(1, 1, 1, UITheme.COIN_EMPTY_ALPHA) if off else Color.WHITE)
+		Color(1, 1, 1, (UITheme.COIN_EMPTY_ALPHA if off else 1.0) * alpha))
 
 
 ## Symbol eines Guts: Rohstoffe (0–4) und Waren des Archipels (ab 5), Waren aus ihrer zentralen Zeichenfunktion.
@@ -84,12 +92,15 @@ static func draw_good(ci: CanvasItem, rect: Rect2, good: int, faded := false) ->
 
 ## Warenkarte: Pergament mit Namen und Symbol (für Waren gibt es keine Kartenbilder).
 static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tint := Color.WHITE) -> void:
-	var b := StyleBoxFlat.new()
-	b.bg_color = UITheme.PAPER * tint
-	b.border_color = UITheme.BRASS * tint
-	b.set_border_width_all(2)
-	b.set_corner_radius_all(UITheme.R_S)
-	b.anti_aliasing = true
+	# Kartentisch: Pergamentkarte mit eingezogenen Ecken wie die Rohstoffkarte.
+	var b: StyleBox = UITheme.kt("karteperg").duplicate()
+	b.shadow_size = 0.0
+	var edge: Color = b.bg_edge  # bg_color setzt den Rand zurück: merken und wieder setzen
+	b.bg_color = b.bg_color * tint
+	if edge.a > 0.0:
+		b.bg_edge = edge * tint
+	b.border_color = b.border_color * tint
+	b.inner_color = b.inner_color * tint
 	ci.draw_style_box(b, rect)
 	var f := UITheme.font_bold()
 	var word := ci.tr(title)
