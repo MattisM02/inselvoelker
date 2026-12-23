@@ -82,7 +82,7 @@ class FlyCard extends Control:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var rect := Rect2(Vector2.ZERO, size)
 		if good < AGame.RAW:
-			draw_texture_rect(GameCard.res_texture(good), rect, false)
+			GameCard.draw_res_card(self, rect, good)
 		else:
 			GameCard.draw_ware(self, rect, good, AGame.NAMES[good])
 
