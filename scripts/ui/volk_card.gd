@@ -346,7 +346,7 @@ func _draw() -> void:
 	var ty := top + 36.0 * k
 	draw_colored_polygon(VolkSymbol.shape_points(str(content.symbol), Vector2(left + sym * 0.5, ty - tfs * 0.33), sym * 0.5 + 1.5), UITheme.INK)
 	draw_colored_polygon(VolkSymbol.shape_points(str(content.symbol), Vector2(left + sym * 0.5, ty - tfs * 0.33), sym * 0.5), col)
-	draw_string(title, Vector2(left + sym + 8.0, ty), name_s, HORIZONTAL_ALIGNMENT_LEFT, room - sym - 8.0, tfs, col.lerp(UITheme.PARCHMENT, 0.35))
+	draw_string(title, Vector2(left + sym + 8.0, ty), name_s, HORIZONTAL_ALIGNMENT_LEFT, room - sym - 8.0, tfs, UITheme.people_text(col, UITheme.WOOD, 0.35))
 	var body := UITheme.font_body()
 	var sfs := UITheme.fs(UITheme.FS_SMALL)
 	draw_multiline_string(body, Vector2(left, ty + 12.0 * k + body.get_ascent(sfs)), tr(content.style), HORIZONTAL_ALIGNMENT_LEFT, room, sfs, -1, UITheme.PARCHMENT_DIM)

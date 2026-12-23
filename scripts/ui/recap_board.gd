@@ -312,7 +312,7 @@ func _other(r: Dictionary) -> Control:
 	# Zweite Zeile unter dem Namen: Titel; dazu die Rohstoffe, wenn sie oben nicht mehr hinpassen.
 	var below := _row(6)
 	h.add_child(_face(p, 42.0))
-	var nl := _text(str(_names.call(p)), 18, _game.players[p].color().lightened(0.4), true)
+	var nl := _text(str(_names.call(p)), 18, UITheme.people_text(_game.players[p].color(), UITheme.WOOD, 0.4), true)
 	nl.custom_minimum_size = Vector2(150, 0)
 	UITheme.fit_text(nl, UITheme.fs(UITheme.FS_BODY), 11)
 	h.add_child(nl)
