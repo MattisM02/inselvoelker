@@ -1,6 +1,6 @@
 extends SceneTree
 ## Empfänger für Godots eingebauten Profiler (wie der Editor): Start mit
-##   godot --headless --path . --script res://tools/prof_server.gd -- [--port=6008] [--secs=120] [--spike=25]
+##   godot --headless --path . --script res://tools/prof_server.gd -- [--port=6008] [--secs=120] [--spike=25] [--incl]
 ## und dann das Spiel mit --remote-debug tcp://127.0.0.1:6008 starten. Gibt am Ende die teuersten
 ## Skriptfunktionen aus (gesamt und in Bildern über --spike ms).
 
@@ -9,6 +9,8 @@ var _secs := 120.0
 var _spike := 25.0
 ## Bilder mit mehr Skriptzeit als das einzeln auflisten (--detail=ms).
 var _detail := 20.0
+## --incl: je Ruckler-Bild auch die Funktionen nach Gesamtzeit (Aufrufpfad).
+var _incl := false
 var _server := TCPServer.new()
 var _peer: StreamPeerTCP
 var _t0 := 0
@@ -30,6 +32,8 @@ func _initialize() -> void:
 			_secs = float(a.get_slice("=", 1))
 		elif a.begins_with("--detail="):
 			_detail = float(a.get_slice("=", 1))
+		elif a == "--incl":
+			_incl = true
 		elif a.begins_with("--spike="):
 			_spike = float(a.get_slice("=", 1))
 	_server.listen(_port, "127.0.0.1")
@@ -129,6 +133,13 @@ func _frame(d: Array) -> void:
 		for r in rows.slice(0, 7):
 			top.append("%s %.1f/%.1f" % [str(r[0]).get_file().replace(".gd::", ":"), r[1] * 1000.0, r[3] * 1000.0])
 		print("BILD %.1f ms Skript, %.1f ms eingebaut [%s]: %s" % [sum * 1000.0, native * 1000.0, _phase, ", ".join(top)])
+		if _incl:
+			# Nach Gesamtzeit inkl. Aufrufe: zeigt den Aufrufpfad (äußere Funktionen zuerst).
+			rows.sort_custom(func(a, b): return a[2] > b[2])
+			var path: Array = []
+			for r in rows.slice(0, 16):
+				path.append("%s %.1f" % [str(r[0]).get_file().replace(".gd::", ":"), r[2] * 1000.0])
+			print("  INKL ", ", ".join(path))
 	for r in rows:
 		var a: Array = _total.get(r[0], [0.0, 0.0, 0])
 		a[0] += r[1]

@@ -13,6 +13,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
+const AThinker = preload("res://scripts/archipel/a_bot_thinker.gd")
 const AViewModel = preload("res://scripts/archipel/a_view_model.gd")
 const AExtras = preload("res://scripts/archipel/a_extras.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
@@ -88,6 +89,9 @@ var view: BoardView
 var extras: AExtras
 var hud: AHud
 var bot: ABot
+## Computer denkt im Spieltempo im Hintergrund (a_bot_thinker.gd); _process führt den Schritt aus, wenn er da ist.
+var _thinker = AThinker.new()
+var _think := {}
 ## Online (a_net.gd): net_host setzt main.gd vor start(); der Gast startet mit start_net(). net = null: Partie am Tisch.
 var net_host = null
 var net_client = null
@@ -370,6 +374,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_thinker.cancel()
 	ControllerType.on_board = false
 	ControllerType.split_start = false
 	if net != null:
@@ -798,7 +803,30 @@ func _bot_step() -> void:
 	if mode != "bot" or game.phase != AGame.Phase.MAIN:
 		return
 	var seen := game.visible.size()
-	var what := bot.step(game)
+	if not instant():
+		# Im Spieltempo rechnet der Computer auf einer Kopie im Arbeitsthread, das Bild läuft weiter (bis zu
+		# 13 ms je Schritt). Sofort-Modus (Tests, Simulation) bleibt direkt.
+		_thinker.start(bot, game)
+		_think = {"game": game, "token": _token, "seen": seen}
+		return
+	_bot_stepped(bot.step(game), seen)
+
+
+## Fertig gedachten Schritt ausführen, sobald er da ist und nichts anderes dazwischengekommen ist.
+func _bot_think_poll() -> void:
+	if not _thinker.done() or is_paused():
+		return
+	if mode != "bot" or game == null or game != _think.get("game") or _token != int(_think.get("token", -1)) \
+			or game.phase != AGame.Phase.MAIN:
+		_thinker.cancel()
+		return
+	if _thinker.stale():
+		_thinker.start(bot, game)
+		return
+	_bot_stepped(_thinker.finish(game), int(_think.seen))
+
+
+func _bot_stepped(what: String, seen: int) -> void:
 	if what == "end" or what == "over" or game.phase != AGame.Phase.MAIN:
 		_advance()
 		return
@@ -1132,6 +1160,8 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	if _thinker.busy():
+		_bot_think_poll()
 	if net != null and game != null and hud != null:
 		net.tick()
 	# Aussetzer der Verbindung: Die Meldung bleibt, bis er vorbei ist.

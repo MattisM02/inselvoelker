@@ -441,6 +441,10 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_thinker.cancel()
+	# Die Aktionsleiste wartet außerhalb des Baums auf ihren nächsten Einsatz (_main_menu): mit freigeben.
+	if is_instance_valid(_main_bar) and _main_bar.get_parent() == null:
+		_main_bar.free()
+	_main_bar = null
 	if pointer != null:
 		pointer.close()
 		pointer = null
@@ -2066,11 +2070,21 @@ func _main_menu() -> void:
 	var items: Array = TurnActions.items(game, p)
 	var undo_kind: String = game.undo_kind()
 	mode = "widget"
-	var bar = ActionBar.new()
-	bar.kind = _kind_for(p)
+	# Dieselbe Leiste wie eben (nach einer Eingabe im Zug): nur geänderte Knöpfe neu, statt alles (rund 10 ms).
+	var bar = _main_bar if is_instance_valid(_main_bar) and (hud.is_detached(_main_bar) or _main_bar.get_parent() == null) \
+		and _main_bar.kind == _kind_for(p) else null
+	if bar == null:
+		if is_instance_valid(_main_bar):
+			_main_bar.remove_meta("hud_keep")  # liegt sie noch zum Freigeben bereit, gibt hud sie frei
+			if _main_bar.get_parent() == null:
+				_main_bar.free()
+		bar = ActionBar.new()
+		bar.kind = _kind_for(p)
+		# Nach einer Brett-Auswahl oder einem Fenster kommt dieselbe Leiste zurück: nicht freigeben, nur abhängen.
+		bar.set_meta("hud_keep", true)
+		bar.confirmed.connect(_on_main_choice)
+		bar.blocked.connect(_on_blocked)
 	bar.setup("", items, false)
-	bar.confirmed.connect(_on_main_choice)
-	bar.blocked.connect(_on_blocked)
 	_set_widget(bar, true)
 	_main_bar = bar
 	if ControllerType.is_sideways(_kind_for(p)):

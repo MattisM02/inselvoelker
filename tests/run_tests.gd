@@ -3043,20 +3043,39 @@ func test_hud_kit() -> void:
 	var after: Array = hud._players_row.get_children()
 	check(after[3] == tiles[3] and after[0] == tiles[0], "andere Kartenzahl: Tafel bleibt stehen")
 	eq(int(after[3].get_node("CardBack").count), 1, "andere Kartenzahl: Zahl auf dem Kartenrücken neu")
-	# Andere Anzeige (Siegpunkte durch eine Siedlung): nur diese Tafel wird neu gebaut.
+	# Mehr Siegpunkte (eine Siedlung): die Tafel bleibt stehen, nur die Zahl der Stern-Plakette ändert sich.
 	var free_spot: int = g.valid_settlement_spots(3)[0] if not g.valid_settlement_spots(3).is_empty() else g.board.vertices.size() - 1
 	g.buildings[free_spot] = {"player": 3, "city": false}
 	hud.update_players(g)
 	var after2: Array = hud._players_row.get_children()
-	check(after2[3] != tiles[3] and after2[0] == tiles[0], "nur die geänderte Tafel wird neu gebaut")
+	check(after2[3] == tiles[3] and after2[0] == tiles[0], "mehr Siegpunkte: Tafel bleibt stehen")
+	var vp_label: Label = after2[3].find_child("VpPlaque", true, false).find_children("*", "Label", true, false)[0]
+	eq(vp_label.text, str(g.public_vp(3)), "mehr Siegpunkte: Zahl auf der Stern-Plakette neu")
+	# Neuer Marker (Handelsweg): nur diese Tafel wird neu gebaut.
+	var road_was: int = g.longest_road_holder
+	g.longest_road_holder = 3
+	hud.update_players(g)
+	var after3: Array = hud._players_row.get_children()
+	check(after3[3] != tiles[3] and after3[0] == tiles[0], "nur die Tafel mit neuem Marker wird neu gebaut")
+	g.longest_road_holder = road_was
 	g.buildings.erase(free_spot)
 	hud.update_players(g)
+	after = hud._players_row.get_children()
 	eq(after.size(), 4, "weiterhin eine Tafel je Spieler")
 	tiles = after
 	var a1: Vector2 = hud.player_anchor(1)
 	var r1: Rect2 = hud.player_rect(1)
 	check(r1.has_point(a1), "Anker liegt in der Tafel")
 	check(hud.player_rect(2).position.x > r1.position.x, "Tafel am Zug rückt ein")
+	# Zugwechsel: alle Tafeln bleiben stehen (nur Rahmen, Name und Einrückung ändern sich), die neue rückt ein.
+	var act_was: int = g.active
+	g.active = (act_was + 1) % 4
+	hud.update_players(g)
+	check(hud._players_row.get_children() == tiles, "Zugwechsel: Tafeln bleiben stehen")
+	check(hud.player_rect(g.active).position.x > hud.player_rect(act_was).position.x, "Zugwechsel: neue Tafel am Zug rückt ein")
+	check(tiles[g.active].has_meta("studs") and not tiles[act_was].has_meta("studs"), "Zugwechsel: Beschläge wandern mit")
+	g.active = act_was
+	hud.update_players(g)
 	check(hud.player_rect(3).position.y > r1.end.y, "Tafeln untereinander")
 	eq(hud.player_anchor(9), Vector2.INF, "kein Anker ohne Spieler")
 	check(r1.end.x <= Hud.BOARD_MARGINS[0] + 0.5, "Spalte links vom Brett")
@@ -3078,6 +3097,20 @@ func test_hud_kit() -> void:
 	eq(bar._row.get_child(0).custom_minimum_size, ActionBar.TILE, "klassische Kachel in den eigenen Maßen")
 	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
+	# Neue Einträge nach einer Eingabe: Schaltflächen bleiben stehen, wenn sich nur Bestand/Freigabe ändern;
+	# nur eine geänderte Schaltfläche wird neu gebaut.
+	var cells: Array = bar._row.get_children()
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 3], "enabled": true},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	check(bar._row.get_children() == cells, "nur Bestand und Freigabe anders: Schaltflächen bleiben stehen")
+	var chip_city = bar._row.get_child(0).find_child("Cost", true, false).get_child(1)
+	eq(chip_city.missing(), 0, "Bestand an der stehenden Schaltfläche nachgezogen")
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 3], "enabled": true},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true, "hint": "neu"}, {"id": "x", "text": "Mehr", "icon": "stadt"}])
+	var cells2: Array = bar._row.get_children()
+	check(cells2.size() == 3 and cells2[0] == cells[0] and cells2[1] == cells[1], "neue Schaltfläche am Ende, die anderen bleiben")
+	bar.setup("", [{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	check(bar._row.get_child_count() == 1 and bar._row.get_child(0) != cells[1] and bool(bar._row.get_child(0).get_meta("item").get("primary")), "anderer Eintrag an der Stelle: neu gebaut")
 	bar.free()
 	hud.free()
 

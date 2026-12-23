@@ -464,6 +464,16 @@ func update_players(game) -> void:
 		var before: Array = _tile_sigs[p.index] if _tile_sigs[p.index] is Array else []
 		_tile_sigs[p.index] = sig
 		var old: Node = _players_row.get_child(p.index)
+		# Nur Zahlen, Ladering oder „am Zug“ anders: die Tafel bleibt stehen und wird angepasst. Ein Neuaufbau
+		# kostete mit Layout und Zeichnen rund 5 ms je Tafel, beim Zugwechsel also zwei Mal.
+		var was_mark = old.get_node_or_null("AbilityMark")
+		var was := [was_mark.people, was_mark.state(), was_mark.level] if was_mark != null else []
+		if not before.is_empty() and _tile_update(old, game, p, before, sig):
+			old.position = _tile_pos(p.index)
+			_note_ability_was(p.index, was, old)
+			if before.size() > 4 and int(sig[4]) > int(before[4]):
+				_pulse_vp(old)
+			continue
 		var tile := _player_tile(game, p)
 		tile.position = _tile_pos(p.index)
 		old.add_sibling(tile)
@@ -478,11 +488,18 @@ func update_players(game) -> void:
 
 ## Volksfähigkeit gerade bereit geworden: Ring leuchtet einmal auf. Wartet, bis kein Abdeckbild davor liegt.
 func _note_ability(p: int, old: Node, tile: Control) -> void:
-	var was = old.get_node_or_null("AbilityMark")
+	var m = old.get_node_or_null("AbilityMark")
+	_note_ability_was(p, [m.people, m.state(), m.level] if m != null else [], tile)
+
+
+## was = [Volk, Zustand, Stufe] des Ladekreises vorher (leer = keiner).
+func _note_ability_was(p: int, was: Array, tile: Control) -> void:
 	var mark = tile.get_node_or_null("AbilityMark")
-	if was != null and mark != null and was.people == mark.people and was.state() == "loading" and mark.state() == "ready":
+	if was.is_empty() or mark == null or was[0] != mark.people:
+		return
+	if was[1] == "loading" and mark.state() == "ready":
 		_ability_flash[p] = ABILITY_FLASH_DELAY
-	elif was != null and mark != null and was.people == mark.people and mark.level > was.level:
+	elif mark.level > int(was[2]):
 		mark.flash()
 
 
@@ -609,6 +626,73 @@ func _tile_sig(game, p) -> Array:
 		game.ability_cooldown(p.index), int(p.ability_charge), p.index == you, p.ability_level()]
 
 
+## Signaturfelder, die _tile_body_update ohne Neuaufbau setzen kann (Platz 3, „am Zug“, kann immer jede Tafel).
+## Klassisch: Siegpunkte, Entwicklungskarten, Wächter, Abklingzeit, Ladung, Stufe der Volksfähigkeit.
+func _tile_live_fields() -> Array:
+	return [4, 5, 6, 9, 10, 12]
+
+
+## Passt eine stehende Tafel an die neue Signatur an; false = geht nicht, dann wird sie neu gebaut.
+func _tile_update(tile: Control, game, p, before: Array, sig: Array) -> bool:
+	if before.size() != sig.size():
+		return false
+	var live := _tile_live_fields()
+	for k in sig.size():
+		if k != 3 and not live.has(k) and sig[k] != before[k]:
+			return false
+	if not _tile_body_update(tile, game, p, before, sig):
+		return false
+	if bool(before[3]) != bool(sig[3]):
+		_tile_set_active(tile, p, bool(sig[3]))
+	return true
+
+
+## Inhalt (Zahlen, Ladering) der klassischen Tafel ohne Neuaufbau nachziehen.
+func _tile_body_update(tile: Control, game, p, before: Array, sig: Array) -> bool:
+	var mark = tile.get_node_or_null("AbilityMark")
+	if (int(sig[9]) > 0) != (mark != null):
+		return false  # Ladering kommt oder geht: neu bauen
+	var labels := [["VpPlaque", str(game.public_vp(p.index))], ["DevPlaque", str(p.dev_cards.size())], ["GuardPlaque", str(p.played_guards)]]
+	for pair in labels:
+		var pl := tile.find_child(pair[0], true, false)
+		var ls: Array = pl.find_children("*", "Label", true, false) if pl != null else []
+		if ls.is_empty():
+			return false
+		(ls[0] as Label).text = pair[1]
+	if mark != null and (before[9] != sig[9] or before[10] != sig[10] or before[12] != sig[12]):
+		mark.cooldown = maxi(1, int(sig[9]))
+		mark.charge = int(p.ability_charge)
+		mark.level = p.ability_level()
+		mark.max_level = p.ability_max_level()
+		mark.queue_redraw()
+	return true
+
+
+## Rahmen, Beschläge, Namensfarbe und Schein des Porträts für „am Zug“ oder nicht.
+func _tile_set_active(tile: Control, p, is_active: bool) -> void:
+	var col: Color = p.color()
+	tile.add_theme_stylebox_override("panel", UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4)))
+	_set_studs(tile, is_active)
+	var med = tile.get_node_or_null("TileMedallion")
+	if med != null:
+		med.glow = is_active and tile.get_node_or_null("AbilityMark") == null
+	var name_l := tile.get_node_or_null("TileName") as Label
+	if name_l != null:
+		name_l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if is_active else UITheme.PARCHMENT)
+	tile.queue_redraw()
+
+
+## Beschläge in den Ecken (am Zug) an- oder abschalten.
+func _set_studs(tile: Control, on: bool) -> void:
+	if on and not tile.has_meta("studs"):
+		var cb := func(): UITheme.draw_corner_studs(tile, Rect2(Vector2.ZERO, tile.size))
+		tile.draw.connect(cb)
+		tile.set_meta("studs", cb)
+	elif not on and tile.has_meta("studs"):
+		tile.draw.disconnect(tile.get_meta("studs"))
+		tile.remove_meta("studs")
+
+
 ## Wer am Zug ist (Tafel hervorgehoben und eingerückt). Der Archipel-Modus überschreibt das (a_base_hud.gd).
 func _active_of(game) -> int:
 	return int(game.active)
@@ -629,8 +713,7 @@ func _player_tile(game, p) -> Control:
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
 	tile.add_theme_stylebox_override("panel", sb)
-	if is_active:
-		add_studs(tile)
+	_set_studs(tile, is_active)
 
 	var med = Medallion.make(p.people_id, col, MEDALLION_PX)
 	med.position = MEDALLION_POS
@@ -640,6 +723,7 @@ func _player_tile(game, p) -> Control:
 	tile.add_child(med)
 
 	var name_l := Label.new()
+	name_l.name = "TileName"
 	# Spielername; Computer heißen wie im Protokoll „Computer – Bergvolk“, passt das nicht, kurz „Bergvolk (PC)“.
 	var tn := tile_name(p, TILE.x - 78, 15)
 	name_l.text = tn.text
@@ -695,8 +779,12 @@ func _tile_body(tile: Control, game, p) -> void:
 	var vp_plaque := _plaque("stern", str(game.public_vp(p.index)), 22, true)
 	vp_plaque.name = "VpPlaque"
 	row.add_child(vp_plaque)
-	row.add_child(_plaque("karten", str(p.dev_cards.size()), 16))
-	row.add_child(_plaque("schild", str(p.played_guards), 16))
+	var dev_plaque := _plaque("karten", str(p.dev_cards.size()), 16)
+	dev_plaque.name = "DevPlaque"
+	row.add_child(dev_plaque)
+	var guard_plaque := _plaque("schild", str(p.played_guards), 16)
+	guard_plaque.name = "GuardPlaque"
+	row.add_child(guard_plaque)
 	tile.add_child(row)
 
 	var marks := HBoxContainer.new()
@@ -1283,12 +1371,29 @@ func _place_action_area() -> void:
 ## null räumt beide Plätze. Gibt zurück, ob ein Fenster (keine Leiste) offen ist.
 func set_action(widget: Control, bar := false) -> bool:
 	_place_action_area()
+	var target: Control = _bar_area if bar else _action_area
 	for area in [_action_area, _bar_area]:
 		for c in area.get_children():
-			area.remove_child(c)
-			c.queue_free()
+			if c == widget and area == target:
+				continue
+			# Erst am Ende des Bilds abhängen und freigeben: Kommt im selben Durchlauf dieselbe Leiste wieder
+			# (Aktionsleiste nach jeder Eingabe, game_screen._main_menu), bleibt sie einfach stehen. Abhängen und
+			# wieder Einhängen zeichnete und ordnete jeden Knopf neu (rund 8 ms). Bis dahin ruht sie.
+			if not _detached.has(c):
+				_detached.append(c)
+				c.set_meta("hud_process_mode", c.process_mode)
+				c.process_mode = Node.PROCESS_MODE_DISABLED
+	if not _detached.is_empty() and not _free_queued:
+		_free_queued = true
+		_free_detached.call_deferred()
 	if widget == null:
 		return false
+	if _detached.has(widget):
+		_detached.erase(widget)
+		widget.process_mode = widget.get_meta("hud_process_mode", Node.PROCESS_MODE_INHERIT)
+		widget.remove_meta("hud_process_mode")
+		if widget.get_parent() == target:
+			return not bar
 	if widget is PanelContainer:
 		widget.add_theme_stylebox_override("panel", frame(UITheme.BRASS, Vector2(10, 6) if bar else Vector2(16, 12)))
 		if not bar:
@@ -1296,13 +1401,40 @@ func set_action(widget: Control, bar := false) -> bool:
 	if not bar:
 		# Unten rechts: dort liegt meist Meer, die Inselmitte bleibt frei.
 		widget.size_flags_horizontal = Control.SIZE_SHRINK_END if not dialogs_right else Control.SIZE_FILL
-	(_bar_area if bar else _action_area).add_child(widget)
+	if widget.get_parent() != null:
+		widget.get_parent().remove_child(widget)
+	target.add_child(widget)
 	# Noch einmal mit Inhalt: Folgt im selben Bild ein gleich großes Fenster, meldet der Container keine neue
 	# Mindestgröße, und das Fenster läge unter dem Bildrand.
 	_place_action_area()
 	# Manche Fenster kennen ihre Höhe erst nach der Größenberechnung am Ende des Bilds.
 	_place_action_area.call_deferred()
 	return not bar
+
+
+## Abgehängte Fenster und Leisten, die am Ende des Bilds freigegeben werden (set_action).
+var _detached: Array = []
+var _free_queued := false
+
+
+func _free_detached() -> void:
+	_free_queued = false
+	for c in _detached:
+		if is_instance_valid(c):
+			if c.get_parent() != null:
+				c.get_parent().remove_child(c)
+			if c.get_meta("hud_keep", false):
+				# Wird wiederverwendet (Aktionsleiste); wer es aufhebt, gibt es frei.
+				c.process_mode = c.get_meta("hud_process_mode", Node.PROCESS_MODE_INHERIT)
+				c.remove_meta("hud_process_mode")
+			else:
+				c.queue_free()
+	_detached.clear()
+
+
+## Leiste oder Fenster ist weggeräumt und wird am Ende des Bilds freigegeben (kann mit set_action zurückkommen).
+func is_detached(widget: Control) -> bool:
+	return is_instance_valid(widget) and _detached.has(widget)
 
 
 # --- Überblendungen ---------------------------------------------------------------
