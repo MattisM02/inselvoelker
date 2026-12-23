@@ -90,13 +90,11 @@ var defaults: Dictionary = {}
 var _board_idx := 0
 ## Spielgeschwindigkeit (Settings.BOT_SPEEDS).
 var speed := "normal"
-## Siegpunkt-Ziel der klassischen Partie (Platz 1 stellt es, WIN_MIN–WIN_MAX); es startet mit der
-## Vorgabe der Brettgröße (balance.json, "win_points" im Preset).
+## Siegpunkt-Ziel der klassischen Partie (WIN_MIN–WIN_MAX). Gewählt wird es in „Neues Spiel“ bzw. „Online
+## hosten“ (defaults.win_points, Mattis 23.12.2026); die Lobby zeigt es nur an, Gäste übernehmen den Wert des Hosts.
 var win_points := 10
 const WIN_MIN := 5
 const WIN_MAX := 25
-## Pfeil am Rand des Ziels (geht nicht weiter): ausgegraut.
-const ARROW_EDGE := Color(0.62, 0.6, 0.56, 0.55)
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
@@ -127,11 +125,8 @@ var title_label: Label
 var copy_banner: Control
 var _board_label: Label
 var _option_label: Label
-## Ziel neben dem Tempo: Pfeile um „Ziel: N Punkte“ (feste Breiten, Mausklick auf die Pfeile).
-var _goal_box: HBoxContainer
+## Ziel neben dem Tempo: „Ziel: N Punkte“ (nur Anzeige, feste Breite).
 var _goal_label: Label
-var _goal_l: Label
-var _goal_r: Label
 var _hint_label: Label
 var _bar: ProgressBar
 var _bar_label: Label
@@ -392,11 +387,6 @@ func _next_share() -> int:
 			devices[s.device] = true
 	var k := devices.size()
 	return int(_shares[k]) if k < _shares.size() else 1
-
-
-## Siegpunkt-Ziel um step ändern (WIN_MIN bis zum Höchstwert des Bretts, am Rand bleibt es stehen).
-func cycle_win_points(step: int) -> void:
-	win_points = clampi(win_points + step, WIN_MIN, win_max())
 
 
 ## Höchstes Ziel der gewählten Brettgröße: was mit allen Gebäuden und beiden Titeln sicher erreichbar ist.
@@ -913,6 +903,8 @@ func _apply_defaults() -> void:
 		if BOARD_SIZES[i][0] == want and _board_valid(i):
 			_board_idx = i
 	win_points = _board_win_points()
+	if defaults.get("win_points") is int:
+		win_points = clampi(int(defaults.win_points), WIN_MIN, win_max())
 
 
 # --- Eingabe -----------------------------------------------------------------
@@ -1005,14 +997,6 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				Audio.play("ui_move", -6.0)
 			else:
 				return
-		&"lt", &"rt":
-			# Platz 1 stellt das Siegpunkt-Ziel ein, auch vor dem Bereit (LT weniger, RT mehr; LT kopiert
-			# online den Code).
-			if _goal_device(device):
-				cycle_win_points(1 if cmd == &"rt" else -1)
-				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
-			else:
-				return
 		&"lb":
 			remove_bot()
 		&"rb":
@@ -1073,13 +1057,6 @@ func handle_pointer(pos: Vector2) -> void:
 		return
 	if Pointer.over(c.info_btn, pos):
 		InputRouter.claim_pointer(&"info")
-		return
-	# Pfeile neben „Ziel: N Punkte“ (nur Platz 1 an der Tastatur).
-	if _goal_device(KEYBOARD) and Pointer.over(_goal_l, pos):
-		InputRouter.claim_pointer(&"lt")
-		return
-	if _goal_device(KEYBOARD) and Pointer.over(_goal_r, pos):
-		InputRouter.claim_pointer(&"rt")
 		return
 	if not _seats[seat].locked:
 		if Pointer.over(c.arrow_l, pos):
@@ -1490,17 +1467,10 @@ func _build_ui() -> void:
 	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
 		func(e): return tr("Spielgeschwindigkeit: %s") % Settings.speed_name(e[0]))) + 28.0
 	opt_row.add_child(_option_label)
-	# Ziel: Pfeile um „Ziel: N Punkte“ – feste Breiten, damit die Pfeile nie wandern.
-	_goal_box = HBoxContainer.new()
-	_goal_box.add_theme_constant_override("separation", 8)
-	opt_row.add_child(_goal_box)
-	_goal_l = _label(UITheme.ARROW_L, UITheme.FS_BODY, UITheme.GOLD)
-	_goal_box.add_child(_goal_l)
+	# Ziel: „Ziel: N Punkte“ – feste Breite, damit nichts wandert.
 	_goal_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	_goal_label.custom_minimum_size.x = _widest(_goal_label, [tr("Ziel: %d Punkte") % 88]) + 4.0
-	_goal_box.add_child(_goal_label)
-	_goal_r = _label(UITheme.ARROW_R, UITheme.FS_BODY, UITheme.GOLD)
-	_goal_box.add_child(_goal_r)
+	opt_row.add_child(_goal_label)
 
 	var start_box := VBoxContainer.new()
 	start_box.custom_minimum_size = Vector2(330, 0)
@@ -1752,13 +1722,8 @@ func _refresh() -> void:
 	_board_label.text = _board_text()
 	_option_label.text = "Spielgeschwindigkeit: %s" % Settings.speed_name(speed)
 	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
-	_goal_box.modulate.a = 0.0 if archipel else 1.0
+	_goal_label.modulate.a = 0.0 if archipel else 1.0
 	_goal_label.text = "Ziel: %d Punkte" % win_points
-	# Am Rand (5 bzw. Höchstwert des Bretts) ist der Pfeil ausgegraut.
-	var edge := {_goal_l: win_points <= WIN_MIN, _goal_r: win_points >= win_max()}
-	for a in [_goal_l, _goal_r]:
-		a.modulate = ARROW_EDGE if edge[a] else Color.WHITE
-		a.modulate.a = (ARROW_EDGE.a if edge[a] else 1.0) if _can_set_goal() else 0.0
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:
@@ -1789,8 +1754,7 @@ func _refresh_footer() -> void:
 	var has_bot := human_count() < _seats.size() and net_role != "guest"
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
-	var goal := _can_set_goal()
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy(), goal]
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy()]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -1813,8 +1777,6 @@ func _refresh_footer() -> void:
 		pairs.append([&"x", "+ Computer"])
 	if shared and net_role != "guest" and not all_ready():
 		pairs.append([&"down", "Platz wechseln"])
-	if goal:
-		pairs.append([&"rt", "Ziel ändern"])
 	if has_bot:
 		pairs.append([&"rb", "Computer ändern"])
 		pairs.append([&"lb", "− Computer"])
@@ -1827,16 +1789,6 @@ func _refresh_footer() -> void:
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(14, 0)
 		_footer.add_child(gap)
-
-
-## Stellt hier jemand das Ziel? (klassisch, Platz 1 belegt, nicht als Gast)
-func _can_set_goal() -> bool:
-	return net_role != "guest" and not archipel and _host_seat() >= 0
-
-
-## Gehört Platz 1 diesem Gerät, darf es das Ziel stellen?
-func _goal_device(device: int) -> bool:
-	return _can_set_goal() and _seats[_host_seat()].device == device
 
 
 func _can_copy() -> bool:

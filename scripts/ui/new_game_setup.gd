@@ -8,6 +8,8 @@ extends PanelContainer
 ## Brettgröße (Mattis 22.12.2026): wird hier gewählt, nicht mehr in der Lobby (values.board, Preset aus
 ## Lobby.BOARD_SIZES). Online hosten (online = true) zeigt nur Modus, Brett und Weiter: Online spielt jeder an
 ## seinem eigenen Rechner. Archipel spielt auf seiner eigenen Inselwelt; die Zeile zeigt das nur an.
+## Siegpunkte (Mattis 23.12.2026): ebenfalls hier statt in der Lobby (values.win, Lobby.WIN_MIN bis zum
+## Höchstwert des Bretts). Unverändert folgt der Wert der Vorgabe der Brettgröße, sonst wird er begrenzt.
 
 signal start_requested(values: Dictionary)
 signal closed
@@ -18,8 +20,8 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const MAX_PLAYERS := 4
 const Lobby = preload("res://scripts/ui/lobby.gd")
-const ROWS_LOCAL: Array = ["mode", "controllers", "players", "board", "start"]
-const ROWS_ONLINE: Array = ["mode", "board", "start"]
+const ROWS_LOCAL: Array = ["mode", "controllers", "players", "board", "win", "start"]
+const ROWS_ONLINE: Array = ["mode", "board", "win", "start"]
 const MODES: Array = ["classic", "archipel"]
 const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen",
 	"archipel_online_load": "Online-Archipel fortsetzen"}
@@ -28,13 +30,17 @@ const LABELS := {
 	"controllers": "Controller",
 	"players": "Spieler",
 	"board": "Brettgröße",
+	"win": "Siegpunkte",
 	"start": "Weiter",
 }
 const ROW_H := UITheme.ROW_H
 const ROW_FONT := UITheme.FS_SUBHEAD
 
-## {controllers, players, board}
-var values := {"controllers": 1, "players": 1, "board": "standard"}
+## {controllers, players, board, win}
+var values := {"controllers": 1, "players": 1, "board": "standard", "win": 10}
+## Siegpunkte von Hand verändert? Dann bleiben sie beim Wechsel der Brettgröße (nur begrenzt).
+var win_touched := false
+static var last_win_touched := false
 ## Zuletzt gewählte Werte (bleiben bis zum Beenden erhalten).
 static var last_values: Dictionary = {}
 ## Spielmodus: "classic" (heutiges Spiel) oder "archipel" (Testmodus Inselvölker 2.0). Steht bewusst
@@ -81,7 +87,8 @@ func setup(connected_pads: int, board := "standard") -> void:
 	_title.text = "Online hosten" if online else "Neues Spiel"
 	_boards = Lobby.board_infos()
 	var c := clampi(connected_pads, 1, MAX_PLAYERS)
-	values = {"controllers": c, "players": c, "board": board}
+	values = {"controllers": c, "players": c, "board": board, "win": 10}
+	win_touched = last_win_touched and last_values.has("win")
 	if not last_values.is_empty():
 		values.controllers = clampi(int(last_values.get("controllers", c)), 1, MAX_PLAYERS)
 		values.players = clampi(int(last_values.get("players", c)), values.controllers, MAX_PLAYERS)
@@ -91,6 +98,8 @@ func setup(connected_pads: int, board := "standard") -> void:
 		values.players = 1
 	if not _board_ok(_board_index()):
 		values.board = _first_board()
+	values.win = int(last_values.get("win", 0)) if win_touched else _board_win()
+	_fit_win()
 	mode = last_mode if MODES.has(last_mode) else "classic"
 	_index = rows.find("start")
 	_render()
@@ -114,8 +123,10 @@ func handle(cmd: StringName) -> void:
 			if cmd == &"start" or current_row() == "start":
 				if online:
 					last_values["board"] = values.board
+					last_values["win"] = values.win
 				else:
 					last_values = values.duplicate()
+				last_win_touched = win_touched
 				last_mode = "archipel" if mode in ["archipel_load", "archipel_online_load"] else mode
 				var out := values.duplicate()
 				if mode != "classic":
@@ -168,7 +179,18 @@ func _change(step: int) -> void:
 				idx = posmod(idx + step, n)
 				if _board_ok(idx):
 					values.board = Lobby.BOARD_SIZES[idx][0]
+					if not win_touched:
+						values.win = _board_win()
+					_fit_win()
 					return
+		"win":
+			if _archipel():
+				return
+			# Wie bisher in der Lobby: am Rand bleibt der Wert stehen.
+			var w := clampi(int(values.win) + step, Lobby.WIN_MIN, win_max())
+			if w != int(values.win):
+				values.win = w
+				win_touched = true
 
 
 ## Archipel (neu oder fortgesetzt): eigene Inselwelt, die Brettgröße gilt dort nicht.
@@ -181,6 +203,24 @@ func _board_index() -> int:
 		if Lobby.BOARD_SIZES[i][0] == str(values.get("board", "")):
 			return i
 	return -1
+
+
+## Höchstes Siegpunkt-Ziel der gewählten Brettgröße (mit allen Gebäuden und beiden Titeln erreichbar).
+func win_max() -> int:
+	var i := _board_index()
+	var info: Dictionary = _boards[i] if _board_ok(i) else {}
+	return clampi(int(info.get("win_max", Lobby.WIN_MAX)), Lobby.WIN_MIN, Lobby.WIN_MAX)
+
+
+## Vorgabe der gewählten Brettgröße (balance.json).
+func _board_win() -> int:
+	var i := _board_index()
+	var info: Dictionary = _boards[i] if _board_ok(i) else {}
+	return clampi(int(info.get("win_points", 10)), Lobby.WIN_MIN, win_max())
+
+
+func _fit_win() -> void:
+	values.win = clampi(int(values.win), Lobby.WIN_MIN, win_max())
 
 
 func _board_ok(idx: int) -> bool:
@@ -205,6 +245,11 @@ func value_text(key: String) -> String:
 				return tr("Inselwelt")
 			var i := _board_index()
 			return "⯇ %s ⯈" % tr(Lobby.BOARD_SIZES[i][1] if i >= 0 else "Normal")
+		"win":
+			# Archipel: Ziel ist das Monument, die Zeile bleibt (ausgegraut) stehen, damit nichts rutscht.
+			if _archipel():
+				return "–"
+			return "⯇ %d ⯈" % int(values.win)
 	return ""
 
 
@@ -229,7 +274,7 @@ func note_text() -> String:
 		var i := _board_index()
 		var info: Dictionary = _boards[i] if _board_ok(i) else {}
 		if not info.is_empty():
-			return tr("%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).") % [int(info.fields), int(info.harbors), int(info.win_points)]
+			return tr("%d Felder · %d Häfen · Ziel %d Punkte.") % [int(info.fields), int(info.harbors), int(values.win)]
 	if online:
 		return tr("Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.")
 	if p > c:
@@ -269,7 +314,7 @@ func _render() -> void:
 		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
-		if key == "board" and _archipel():
+		if key in ["board", "win"] and _archipel():
 			val_l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 		line.add_child(name_l)
 		line.add_child(val_l)
