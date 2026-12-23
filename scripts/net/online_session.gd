@@ -87,6 +87,9 @@ var reach := Reach.LAN_ONLY
 ## Letzter Stand der Lobby vom Host (Gast).
 var lobby_state := {}
 var _lobby = null
+## Host, gespeicherte Online-Partie fortsetzen: Platzwahl (seat_assign.gd) und {Platz: gid} der reservierten Gäste.
+var _resume = null
+var resume_gids := {}
 var _lobby_dirty := false
 var _lobby_sent := ""
 var _thread: Thread = null
@@ -188,6 +191,8 @@ func close() -> void:
 	finish_cleanup()
 	role = ""
 	_lobby = null
+	_resume = null
+	resume_gids = {}
 	_screen = null
 	_in_game = false
 	_retry_until = 0
@@ -681,6 +686,36 @@ func attach_lobby(lobby) -> void:
 		lobby.net_apply(lobby_state)
 
 
+## Host: gespeicherte Online-Partie fortsetzen. Jeder Platz eines früheren Gastes wartet als reservierter Gast;
+## Neue fragen an (wie in der Lobby), der Gastgeber nimmt sie auf einen dieser Plätze an. Liefert {Platz: gid}.
+func attach_resume(assign) -> Dictionary:
+	_lobby = null
+	_resume = assign
+	resume_gids = {}
+	for i in assign.net_seats():
+		resume_gids[i] = host.reserve(assign.seat_name(i))
+	join_asked.connect(assign.net_ask)
+	join_gone.connect(assign.net_ask_gone)
+	assign.net_answer.connect(_answer_resume)
+	for key in host.asks:
+		assign.net_ask(key, str(host.asks[key].name))
+	return resume_gids
+
+
+func _answer_resume(key: int, yes: bool, seat: int) -> void:
+	if host != null:
+		host.answer(key, yes, int(resume_gids.get(seat, -1)))
+
+
+## Platzwahl beim Fortsetzen: Gast gid ist da (name) bzw. wieder weg ("").
+func _resume_guest(gid: int, guest_name: String) -> void:
+	if not is_instance_valid(_resume) or host.state != "lobby":
+		return
+	for seat in resume_gids:
+		if int(resume_gids[seat]) == gid:
+			_resume.net_guest(int(seat), guest_name)
+
+
 func _on_guest_joined(gid: int) -> void:
 	if is_instance_valid(_lobby) and host.state == "lobby":
 		if not _lobby.net_add(gid, str(host.guests[gid].name)):
@@ -691,6 +726,7 @@ func _on_guest_joined(gid: int) -> void:
 
 
 func _on_guest_left(gid: int, _why: String) -> void:
+	_resume_guest(gid, "")
 	if is_instance_valid(_lobby) and host.state == "lobby":
 		_lobby.net_remove(gid)
 	var seat := _game_seat(gid)
@@ -701,6 +737,8 @@ func _on_guest_left(gid: int, _why: String) -> void:
 
 
 func _on_guest_back(gid: int) -> void:
+	if host.guests.has(gid):
+		_resume_guest(gid, str(host.guests[gid].name))
 	_lobby_sent = ""
 	_lobby_dirty = true
 	var seat := _game_seat(gid)
@@ -752,6 +790,7 @@ func begin_game(screen, seats: Array, options: Dictionary) -> void:
 		if options.has(k):
 			opts[k] = options[k]
 	_lobby = null
+	_resume = null
 	_screen = screen
 	host.gate = screen.net_gate
 	host.apply_fn = screen.net_apply

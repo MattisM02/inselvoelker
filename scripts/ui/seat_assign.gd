@@ -6,9 +6,15 @@ extends Control
 ## Sind alle Menschen-Völker bestätigt, startet die Partie (done). B ohne eigenes Volk: zurück (cancelled).
 ## Y ändert den Namen des eigenen (zuletzt genommenen) Volks über die Bildschirmtastatur auf seiner Karte; alle
 ## anderen ordnen sich derweil weiter zu. Die Partie startet erst, wenn niemand mehr tippt.
+## Online fortsetzen (net = true): Plätze früherer Gäste ("online") nimmt kein Gerät; sie warten auf ihren Gast.
+## Fragt jemand an (net_ask), zeigt die Karte des passenden Platzes (gleicher Name, sonst der erste freie) die
+## Anfrage: A nimmt an, B lehnt ab, ⯇ ⯈ wählt einen anderen freien Platz. X lässt für alle, die noch fehlen, den
+## Computer übernehmen (noch einmal X: wieder warten).
 
 signal done(seats: Array)
 signal cancelled
+## Online fortsetzen: Antwort auf die Anfrage key; seat = Platz, den der Gast bekommt.
+signal net_answer(key: int, yes: bool, seat: int)
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
@@ -31,6 +37,15 @@ var _finished := false
 var _people_names := {}
 ## Offene Namenseingaben: Gerät -> {entry (NameEntry), seat (Platznummer)}.
 var _editors := {}
+## Online fortsetzen (siehe oben): Platz -> Name des Gastes, der dort sitzt; Platz -> true (Computer übernimmt);
+## wartende Anfragen [[key, Name, Platz]] (die erste ist offen).
+var net := false
+var _guests := {}
+var _cpu := {}
+var _asks: Array = []
+## Tafel mit dem Einladungscode (online_banner.gd): LT / H kopiert ihn wie in der Lobby.
+var copy_banner = null
+var _title: Label
 
 
 func _init() -> void:
@@ -48,7 +63,8 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING))
+	_title = UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING)
+	box.add_child(_title)
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -145,15 +161,110 @@ func setup(saved_seats: Array) -> void:
 	seats = saved_seats
 	claims.clear()
 	_finished = false
+	# Online liegt die Tafel mit dem Code an Stelle der Überschrift (unsichtbar, Platz bleibt): wie in der Lobby.
+	_title.modulate.a = 0.0 if net else 1.0
 	_render()
 
 
+## Menschen-Plätze an diesem Tisch (online fortsetzen: ohne die Plätze der Gäste).
 func humans() -> Array:
 	var out: Array = []
 	for i in seats.size():
-		if not bool(seats[i].get("bot", false)):
+		if not bool(seats[i].get("bot", false)) and not is_net_seat(i):
 			out.append(i)
 	return out
+
+
+## Platz eines früheren Gastes (nur online fortsetzen).
+func is_net_seat(i: int) -> bool:
+	return net and i >= 0 and i < seats.size() and bool(seats[i].get("online", false)) and not bool(seats[i].get("bot", false))
+
+
+func net_seats() -> Array:
+	return range(seats.size()).filter(is_net_seat)
+
+
+## Plätze der Gäste, auf denen noch niemand sitzt (auch wenn der Computer übernehmen soll).
+func _open_net_seats() -> Array:
+	return net_seats().filter(func(i): return not _guests.has(i))
+
+
+## Jemand möchte online mitspielen: Anfrage auf der Karte des passenden freien Platzes zeigen.
+func net_ask(key: int, guest_name: String) -> void:
+	for a in _asks:
+		if int(a[0]) == key:
+			return
+	var open := _open_net_seats()
+	if open.is_empty():
+		net_answer.emit(key, false, -1)
+		return
+	var seat: int = open[0]
+	for i in open:
+		if seat_name(i).to_lower() == guest_name.strip_edges().to_lower():
+			seat = i
+			break
+	_asks.append([key, guest_name, seat])
+	Audio.play("join", -4.0)
+	_render()
+
+
+func net_ask_gone(key: int) -> void:
+	_asks = _asks.filter(func(a): return int(a[0]) != key)
+	_render()
+	_check_done()
+
+
+## Gast sitzt auf Platz seat (angenommen) bzw. ist wieder weg (guest_name = "").
+func net_guest(seat: int, guest_name: String) -> void:
+	if guest_name == "":
+		_guests.erase(seat)
+	else:
+		_guests[seat] = guest_name
+		_cpu.erase(seat)
+	_render()
+	_check_done()
+
+
+## Name der offenen Anfrage ("" = keine).
+func asking() -> String:
+	return str(_asks[0][1]) if not _asks.is_empty() else ""
+
+
+## Platz, den die offene Anfrage bekäme (-1 = keine).
+func asked_seat() -> int:
+	return int(_asks[0][2]) if not _asks.is_empty() else -1
+
+
+func _handle_ask(cmd: StringName) -> void:
+	var a: Array = _asks[0]
+	match cmd:
+		&"accept", &"start", &"back":
+			var yes: bool = cmd != &"back"
+			_asks.pop_front()
+			Audio.play("ui_confirm" if yes else "ui_back", -6.0)
+			# Der Platz gilt erst als besetzt, wenn der Gast wirklich drin ist (net_guest).
+			net_answer.emit(int(a[0]), yes, int(a[2]))
+		&"left", &"right":
+			var open := _open_net_seats()
+			var k := open.find(int(a[2]))
+			if open.size() > 1:
+				a[2] = open[posmod(k + (1 if cmd == &"right" else -1), open.size())]
+				Audio.play("ui_move", -6.0)
+		_:
+			return
+	_render()
+	_check_done()
+
+
+## X: Computer übernimmt alle fehlenden Gäste (sind schon alle übergeben: wieder warten).
+func _toggle_cpu() -> void:
+	var waiting := _open_net_seats().filter(func(i): return not _cpu.has(i))
+	if waiting.is_empty():
+		_cpu.clear()
+	else:
+		for i in waiting:
+			_cpu[i] = true
+	Audio.play("ui_confirm", -6.0)
 
 
 func _free_humans() -> Array:
@@ -175,6 +286,19 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 	if _editors.has(device):
 		_editors[device].entry.handle(cmd)
 		return
+	if net:
+		if not _asks.is_empty():
+			_handle_ask(cmd)
+			return
+		if cmd in [&"lt", &"copy"]:
+			if copy_banner != null and is_instance_valid(copy_banner):
+				copy_banner.copy_code()
+			return
+		if cmd == &"x" and not net_seats().is_empty():
+			_toggle_cpu()
+			_render()
+			_check_done()
+			return
 	var mine := _mine(device)
 	var pending := -1
 	for i in mine:
@@ -208,6 +332,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"back":
 			if mine.is_empty():
 				if claims.is_empty():
+					_finished = true
 					cancelled.emit()
 					return
 			else:
@@ -225,7 +350,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 
 ## Alle bestätigt und niemand tippt mehr: Partie starten.
 func _check_done() -> void:
-	if not _finished and not is_naming() and all_assigned():
+	if not _finished and not is_naming() and _asks.is_empty() and all_assigned():
 		_finished = true
 		done.emit(result())
 
@@ -243,7 +368,10 @@ func all_assigned() -> bool:
 	for i in humans():
 		if not claims.has(i) or not claims[i].locked:
 			return false
-	return not humans().is_empty()
+	for i in net_seats():
+		if not _guests.has(i) and not _cpu.has(i):
+			return false
+	return not humans().is_empty() or not net_seats().is_empty()
 
 
 ## Plätze im Format von GameScreen.start: Geräte der Menschen, Computer mit BOT_DEVICE.
@@ -253,6 +381,8 @@ func result() -> Array:
 		var s: Dictionary = seats[i].duplicate()
 		s.device = int(claims[i].device) if claims.has(i) else BOT_DEVICE
 		s.name = str(s.get("name", "")) if bool(s.get("resigned", false)) else ("" if bool(s.get("bot", false)) else seat_name(i))
+		if is_net_seat(i):
+			s["online"] = true
 		out.append(s)
 	return out
 
@@ -278,9 +408,17 @@ func _render() -> void:
 
 ## Tastenzeile in der Grundschreibweise (KeyHints macht daraus Tastenbilder).
 func hint_text() -> String:
-	if humans().is_empty():
+	if not _asks.is_empty():
+		var ask: Array[String] = [tr("A: Annehmen"), tr("B: Ablehnen")]
+		if _open_net_seats().size() > 1:
+			ask.append(tr("Links/Rechts: Volk wählen"))
+		return " · ".join(ask)
+	if humans().is_empty() and net_seats().is_empty():
 		return tr("Nur Computer – geht gleich los.")
 	var parts: Array[String] = []
+	if not _open_net_seats().is_empty():
+		var all_cpu := _open_net_seats().all(func(i): return _cpu.has(i))
+		parts.append(tr("X: auf Gäste warten") if all_cpu else tr("X: Computer übernimmt"))
 	if _free_humans().size() > 0:
 		parts.append(tr("A: mitspielen, bestätigen"))
 		parts.append(tr("Links/Rechts: Volk wählen"))
@@ -339,6 +477,16 @@ func _card(i: int) -> Control:
 		# Was noch jemand nehmen muss, ist das Hellste.
 		tr.modulate = UITheme.OFF_TINT
 		name_l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	elif is_net_seat(i):
+		if asked_seat() == i:
+			who.text = TranslationServer.translate("%s fragt an") % asking()
+			who.add_theme_color_override("font_color", UITheme.GOLD)
+		elif _guests.has(i):
+			who.text = "Online ✓"
+			who.add_theme_color_override("font_color", UITheme.OK)
+		else:
+			who.text = "Computer übernimmt" if _cpu.has(i) else "Online – wartet"
+			who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	elif claim.is_empty():
 		who.text = "frei"
 		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)

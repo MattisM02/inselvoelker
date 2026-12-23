@@ -26,6 +26,8 @@ const FREE_ALPHA := 0.55
 
 ## "load" oder "overwrite"
 var mode := "load"
+## „Online fortsetzen“: nur Spielstände, in denen jemand online mitgespielt hat (die übrigen wie frei, ohne Löschen).
+var only_online := false
 var infos: Array = []
 var index := 0
 var _row: HBoxContainer
@@ -58,9 +60,9 @@ func setup(view_mode := "load", select := 0) -> void:
 				index = i
 				break
 	# Laden: nie auf einem freien Platz stehen (z. B. nach dem Löschen), solange es einen belegten gibt.
-	if mode == "load" and not infos.is_empty() and infos[index].status == "empty":
+	if mode == "load" and not infos.is_empty() and _skip(index):
 		_step(1)
-	_title.text = "Spiel laden" if mode == "load" else "Alle Plätze belegt – welcher wird überschrieben?"
+	_title.text = ("Online fortsetzen" if only_online else "Spiel laden") if mode == "load" else "Alle Plätze belegt – welcher wird überschrieben?"
 	_render()
 
 
@@ -81,7 +83,7 @@ func handle(cmd: StringName) -> void:
 			Audio.play("ui_move", -6.0)
 		&"accept", &"start":
 			if mode == "load":
-				if info.status == "ok":
+				if info.status == "ok" and not _skip(index):
 					chosen.emit(current_slot())
 					return
 				Audio.play("trade_no", -10.0)
@@ -89,7 +91,7 @@ func handle(cmd: StringName) -> void:
 				overwrite_requested.emit(current_slot())
 				return
 		&"x":
-			if info.status != "empty":
+			if info.status != "empty" and not only_online:
 				delete_requested.emit(current_slot())
 				return
 		&"back":
@@ -105,15 +107,20 @@ func handle(cmd: StringName) -> void:
 func _step(dir: int) -> void:
 	for n in range(1, infos.size() + 1):
 		var i := wrapi(index + dir * n, 0, infos.size())
-		if mode != "load" or infos[i].status != "empty":
+		if mode != "load" or not _skip(i):
 			index = i
 			return
+
+
+## Beim Laden nicht wählbar: frei bzw. (online fortsetzen) ohne Online-Mitspieler.
+func _skip(i: int) -> bool:
+	return infos[i].status == "empty" or (only_online and not (infos[i].status == "ok" and bool(infos[i].meta.get("online", false))))
 
 
 ## Maus: Karte unter dem Zeiger markieren; ein Klick wirkt wie A. Freie Plätze beim Laden reagieren nicht.
 func hover(pos: Vector2) -> StringName:
 	for i in _cards.size():
-		if mode == "load" and infos[i].status == "empty":
+		if mode == "load" and _skip(i):
 			continue
 		if Pointer.over(_cards[i], pos):
 			if i != index:
@@ -140,9 +147,9 @@ func key_hints() -> Array:
 	var out: Array = []
 	if mode != "load":
 		out.append([&"accept", "Überschreiben"])
-	elif status == "ok":
+	elif status == "ok" and not _skip(index):
 		out.append([&"accept", "Laden"])
-	if status != "empty":
+	if status != "empty" and not only_online:
 		out.append([&"x", "Löschen"])
 	out.append([&"back", "Zurück" if mode == "load" else "Abbrechen"])
 	return out
@@ -177,6 +184,9 @@ func _card(info: Dictionary, selected: bool) -> Control:
 			box.add_child(why)
 			return card
 	var meta: Dictionary = info.meta
+	# Online fortsetzen: Spielstände ohne Online-Mitspieler treten zurück wie freie Plätze.
+	if only_online and not bool(meta.get("online", false)) and not selected:
+		card.modulate.a = FREE_ALPHA
 	var crests := GridContainer.new()
 	crests.columns = 4
 	crests.add_theme_constant_override("h_separation", 1)

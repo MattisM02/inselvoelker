@@ -104,7 +104,7 @@ func _initialize() -> void:
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
-		"test_kritik_reste", "test_regel_grenzen",
+		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -8356,3 +8356,52 @@ func test_hint_keys() -> void:
 		.map(func(k): return OS.get_keycode_string(k))
 	eq(missing, [], "LIESMICH-Tastentabelle nennt jede belegte Taste")
 	check(listed.has(KEY_V), "LIESMICH nennt V (Verlauf)")
+
+
+## Online fortsetzen: Platzwahl mit den Plätzen früherer Gäste (Anfrage, Platzwechsel, Computer übernimmt) und
+## reservierte Gäste am Host (ohne Leitung).
+func test_online_resume_seats() -> void:
+	var sa = load("res://scripts/ui/seat_assign.gd").new()
+	sa.net = true
+	root.add_child(sa)
+	sa.setup([{"people": "handelsliga", "bot": false, "name": "Host"}, {"people": "bergvolk", "bot": false, "name": "Anna", "online": true},
+		{"people": "waldlaeufer", "bot": true, "name": ""}, {"people": "seefahrerbund", "bot": false, "name": "Ben", "online": true}])
+	check(sa.humans() == [0] and sa.net_seats() == [1, 3], "Fortsetzen: Plätze der Gäste nimmt kein Gerät")
+	var answers: Array = []
+	var done: Array = []
+	sa.net_answer.connect(func(k, y, seat): answers.append([k, y, seat]))
+	sa.done.connect(func(seats): done.append(seats))
+	# Im Testlauf ohne Fenster gilt die Tafel als unsichtbar (handle_pressed ruht): die Schritte direkt.
+	sa.claims[0] = {"device": -1, "locked": true}
+	sa._check_done()
+	check(done.is_empty(), "Fortsetzen: ohne die Gäste startet nichts")
+	sa.net_ask(7, " ben ")
+	check(sa.asked_seat() == 3 and sa.asking() == " ben ", "Fortsetzen: Anfrage landet auf dem Platz mit gleichem Namen")
+	sa._handle_ask(&"left")
+	check(sa.asked_seat() == 1, "Fortsetzen: Links/Rechts wählt einen anderen freien Platz")
+	sa._handle_ask(&"right")
+	sa._handle_ask(&"accept")
+	check(answers == [[7, true, 3]], "Fortsetzen: Annehmen nennt den Platz (%s)" % str(answers))
+	check(done.is_empty(), "Fortsetzen: angenommen ist erst besetzt, wenn der Gast da ist")
+	sa.net_guest(3, "Ben")
+	sa.net_ask(8, "Fremd")
+	check(sa.asked_seat() == 1, "Fortsetzen: nächste Anfrage auf dem letzten freien Platz")
+	sa._handle_ask(&"back")
+	check(answers.back() == [8, false, 1], "Fortsetzen: Ablehnen")
+	check(done.is_empty(), "Fortsetzen: Anna fehlt noch")
+	sa._toggle_cpu()
+	sa._check_done()
+	check(done.size() == 1, "Fortsetzen: X – der Computer übernimmt, die Partie startet")
+	if done.size() == 1:
+		var seats: Array = done[0]
+		check(bool(seats[1].get("online", false)) and bool(seats[3].get("online", false)) and int(seats[1].device) == -10 and int(seats[0].device) == -1,
+			"Fortsetzen: Gäste-Plätze ohne Gerät, eigener Platz an der Tastatur")
+	sa.free()
+	var h = load("res://scripts/net/net_host.gd").new()
+	var g1: int = h.reserve("Anna")
+	var g2: int = h.reserve("Ben")
+	check(h.resume and h.free_reserved() == [g1, g2] and not h.is_online(g1) and str(h.guests[g1].token).length() == 32,
+		"Fortsetzen: reservierte Gäste ohne Leitung, mit eigener Kennung")
+	h.end_game()
+	check(not h.resume and h.guests.is_empty(), "Fortsetzen: nach der Partie zählt nur, wer verbunden ist")
+	h.close()

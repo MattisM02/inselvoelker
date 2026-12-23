@@ -185,8 +185,20 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
   Banner überall in derselben Reihenfolge.
 - **Abwerfen nach einer 7:** alle gleichzeitig. Wer am Host sitzt, wirft zuerst ab, dann die Computer;
   Gäste können jederzeit abwerfen.
-- **Speichern:** nur der Host (wie gewohnt automatisch nach jedem Zug). Ein geladener Online-Spielstand
-  geht an einem Gerät weiter; Plätze der Gäste werden beim Laden Controllern zugeteilt.
+- **Speichern:** nur der Host (wie gewohnt automatisch nach jedem Zug). Im Spielstand trägt jeder Platz eines
+  Gastes `"online": true` (auch wenn gerade der Computer für ihn spielt), die Karte im Menü `meta.online`. Unter
+  „Spiel laden“ geht ein Online-Spielstand an einem Gerät weiter; Plätze der Gäste werden Controllern zugeteilt.
+- **Online fortsetzen** (23.12.2026, klassisch und Archipel): „Online spielen“ → „Online fortsetzen“ (nur mit
+  solchen Spielständen; gibt es beides, erst „Klassisch“ oder „Archipel“, klassisch dann die Spielstände mit
+  Online-Mitspielern). Der Host bekommt einen neuen Code und die Platzwahl „Wer spielt welches Volk?“ mit
+  Codetafel (`main._resume_online`, `seat_assign.gd` mit `net`): Seine eigenen Plätze nimmt er wie beim Laden,
+  jeder Platz eines Gastes wartet als reservierter Gast ohne Verbindung (`NetHost.reserve`). Fragt jemand mit dem
+  neuen Code an, zeigt die Karte des Platzes mit gleichem Namen (sonst des ersten freien) die Anfrage; A nimmt an,
+  B lehnt ab, ⯇ ⯈ wählt einen anderen freien Platz. Der Angenommene kommt wie ein Zurückkehrender mit der
+  Kennung des Platzes hinein (`NetHost.answer(key, yes, gid)`). Neue ohne freien Platz sind abgewiesen. Fehlt
+  jemand, lässt X den Computer übernehmen; die Partie startet, sobald alle Plätze besetzt oder übergeben sind,
+  und der Computer spielt diese Plätze wie bei einem getrennten Gast (`net_away`, im Spielstand bleiben sie
+  Online-Plätze). Gäste sehen bis zum Start „Angenommen – warte auf den Start …“ in der Code-Eingabe.
 - **Nach dem Spiel:** „Zur Lobby“ beim Host holt alle Gäste zurück in die Lobby.
 - **Zeiger des Gegners** (Mattis 22.12.2026, klassisch und Archipel, `scripts/net/net_pointer.gd`): Wählt ein
   Mensch am Zug einen Platz (Straße, Siedlung, Stadt, Sturm; im Archipel Feld, Werkstatt, Seeweg, Ausbau) oder
@@ -249,7 +261,9 @@ Grenze hilft.
 ## Offene Punkte
 
 - Archipel online: Der Host speichert auf einem eigenen Platz (`partie_online.json`), der Spielstand vom Tisch bleibt unberührt. Fortsetzen über „Online-Archipel fortsetzen“ in der Moduswahl, an einem Gerät; Gäste speichern nicht.
-- Ein gespeicherter Online-Spielstand lässt sich noch nicht wieder online fortsetzen (nur an einem Gerät).
+- Online fortsetzen: Wer fehlt, kann erst wieder dazu, wenn die Partie neu fortgesetzt wird (mitten in der Partie
+  kommt niemand Neues hinein, auch nicht auf einen vom Computer übernommenen Platz). Archipel-Spielstände von vor
+  dem 23.12.2026 kennen die Online-Plätze nicht und gehen nur an einem Gerät weiter.
 - Ein Rechner eines Gastes stellt einen Spieler.
 - Über das Internet ist nur der Ablauf mit nachgebauten Routern getestet und ein Echtlauf mit den
   öffentlichen Diensten an **einem** Anschluss; ein Test zwischen zwei verschiedenen Anschlüssen steht aus.
@@ -455,6 +469,9 @@ Ablauf mit den echten öffentlichen Diensten, beide Seiten an diesem Rechner)
 `godot --headless --audio-driver Dummy --path . res://tests/online_game_test.tscn` (zwei Instanzen des Spiels:
 Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie.
 Der Gast tritt mit dem kurzen Code bei. Er verliert unterwegs einmal die Verbindung, der Computer vertritt ihn, er kommt von selbst zurück.
+Ab Zug 12 speichert der Host in seinem Zug, beendet die Sitzung und setzt den Spielstand unter „Online fortsetzen“
+mit neuem Code fort; der Gast tritt damit bei, der Host nimmt ihn an, er sitzt auf seinem alten Platz, und die Partie
+geht bis zum Sieg weiter. `tests/archipel_online_test.tscn` prüft dasselbe im Archipel.
 Mit Fenster und `-- --shots=ORDNER` speichert der Test Bilder beider Seiten.)
 
 `godot --headless --audio-driver Dummy --path . -s res://tests/net_lag_test.gd` (unter einer Minute: Host und Gast
