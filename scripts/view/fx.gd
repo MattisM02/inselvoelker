@@ -489,6 +489,19 @@ func _res_target_d(p: int, r: int) -> Callable:
 		return 0.0
 
 
+## Freier Platz (Bildpunkte) links neben der Münze der Anzeige, auf der eine Münze r für Spieler p landet: so weit
+## darf ihr Stapel dorthin rücken. INF = keine Münze, nur die Tafel (dort ist Platz).
+func _res_target_room(p: int, r: int) -> Callable:
+	return func() -> float:
+		if hud == null or r < 0 or not hud.has_method("res_room"):
+			return INF
+		if hud.has_method("hand_coin_anchor") and hud.hand_coin_anchor(p, r).is_finite():
+			return hud.res_room(p, r)
+		if open_res() and hud.has_method("res_anchor"):
+			return hud.res_room(p, r)
+		return INF
+
+
 ## Start einer Karte, die Spieler p abgibt: seine Hand unten (wenn sie ihn zeigt), sonst seine Tafel.
 func _res_source(p: int) -> Callable:
 	var banner := _banner_of(p)
@@ -616,9 +629,11 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.merge = -1.0
 	f.stack = -1.0
 	f.from_fn = Callable()
-	# Offene Rohstoffe für einen Spieler ruhen am Ziel und stapeln sich dort; rest_d_fn: Größe der Münze am Ziel.
+	# Offene Rohstoffe für einen Spieler ruhen am Ziel und stapeln sich dort; rest_d_fn: Größe der Münze am Ziel,
+	# room_fn: freier Platz daneben für den Stapel.
 	f.rests = r >= 0 and hold_p >= 0
 	f.rest_d_fn = _res_target_d(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
+	f.room_fn = _res_target_room(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
 	f.to_now = to_fn.call()
 	f.node.z_index = 0
 	f.hold_p = hold_p
@@ -856,11 +871,17 @@ func _update_flyers(delta: float) -> void:
 			var td: float = f.rest_d_fn.call() if f.rest_d_fn.is_valid() else 0.0
 			if td > 0.0:
 				rest_scale = clampf(td * REST_OVER / COIN_D, 0.45, 1.0)
-			# Warten schon Münzen am selben Ziel, legt sich diese obenauf; geht eine darunter auf, rückt sie weich nach.
+			# Warten schon Münzen am selben Ziel, legt sich diese obenauf (ein Stück zur Seite, nur so weit Platz ist);
+			# geht eine darunter auf, rückt sie weich nach.
 			if f.merge < 0.0:
 				var rank := float(_stack_rank(f))
 				f.stack = rank if f.stack < 0.0 else lerpf(f.stack, rank, 1.0 - exp(-step * 14.0))
-			off = CoinFlight.stack_offset(f.stack, COIN_D * rest_scale)
+			var room: float = f.room_fn.call() if f.room_fn.is_valid() else INF
+			if td > 0.0:
+				# Die ruhende Münze ist etwas größer als die der Anzeige (beim Nachfedern noch ein wenig mehr): Um so viel
+				# ist links schon weniger frei.
+				room -= (COIN_D * rest_scale * (1.0 + CoinFlight.REST_PULSE) - td) * 0.5
+			off = CoinFlight.stack_offset(f.stack, COIN_D * rest_scale, room)
 			f.node.z_index = int(round(f.stack))
 		var k := clampf(t / f.dur, 0.0, 1.0)
 		var at: Vector2
@@ -878,7 +899,8 @@ func _update_flyers(delta: float) -> void:
 			# Angekommen: Ein offener Rohstoff ruht kurz an seiner Münze, erst danach zählt die Zahl hoch (A-19).
 			f.rest += step
 			var rr := CoinFlight.rest(f.rest / REST_WAIT)
-			at = to + off + Vector2(0.0, -rr.x)
+			# Das Nachfedern hebt kleine Münzen (Leiste) entsprechend weniger: Sie bleiben in ihrer Zeile.
+			at = to + off + Vector2(0.0, -rr.x * rest_scale)
 			size = rest_scale * rr.y
 		else:
 			# Aufgehen: Im selben Bild zählt die Zahl hoch, die Münze sinkt in die Anzeige und verblasst.
