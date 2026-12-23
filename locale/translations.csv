@@ -65,6 +65,7 @@ Keine Straße möglich.,No road possible.
 Niemand mit mehr Siegpunkten und Karten.,Nobody with more victory points and cards.
 Du hast zu wenig %s.,You have too little %s.
 Die Bank hat zu wenig %s.,The bank has too little %s.
+Die Bank hat nicht genug %s – es gibt nur den Rest.,The bank doesn't have enough %s – only what is left is handed out.
 Unbekannte Fähigkeit.,Unknown ability.
 Brett-Preset fehlt: ,Board preset missing: 
 Brett: harbor_ratio.coast_edges muss größer als 0 sein,Board: harbor_ratio.coast_edges must be greater than 0
@@ -222,6 +223,8 @@ Hoch/Runter: wählen · A: bestätigen · +: Pause,Up/Down: choose · A: confirm
 keine Straßen mehr übrig,no roads left
 alle gebaut,all built
 kein freier Platz,no free spot
+kein freier Platz für eine Straße,no free spot for a road
+die Bank hat zu wenig Rohstoffe,the bank has too few resources
 kein Platz,no spot
 abseits der Küste +1 Holz,away from the coast +1 Wood
 keine Siedlungen mehr übrig – baue eine Stadt daraus,no settlements left – upgrade one to a city
