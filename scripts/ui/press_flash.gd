@@ -12,7 +12,8 @@ static func flash(c: CanvasItem) -> void:
 		return
 	var base: Color = c.get_meta("press_base", c.modulate)
 	c.set_meta("press_base", base)
-	var old: Tween = c.get_meta("press_tween", null)
+	# get_meta mit null als Vorgabe meldet bei fehlendem Eintrag einen Fehler im Log: erst nachsehen.
+	var old: Tween = c.get_meta("press_tween") if c.has_meta("press_tween") else null
 	if old != null and old.is_valid():
 		old.kill()
 	c.modulate = base * SHADE
