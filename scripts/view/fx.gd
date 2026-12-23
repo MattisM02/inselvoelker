@@ -190,7 +190,9 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		# Der Bauton gehört zum Aufprall der Figur, nicht zum Ereignis (sonst 0,24 s zu früh).
 		var audio := _audio()
 		if audio != null and "defer_build" in audio:
-			audio.defer_build = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
+			# Methoden-Callable statt Lambda: Das Lambda hielt nach dem Freigeben einen alten Zeiger auf self
+			# (Speicher neu vergeben → „Nonexistent function reduced“); ein Methoden-Callable wird dann ungültig.
+			audio.defer_build = _defer_build
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
 	if hud != null and "held_fn" in hud:
@@ -225,6 +227,10 @@ func _prewarm() -> void:
 		warm.queue_free()
 		_flyers[0].node.visible = false
 		_flyers[0].node.modulate.a = 1.0
+
+
+func _defer_build() -> bool:
+	return is_inside_tree() and not reduced()
 
 
 func reduced() -> bool:

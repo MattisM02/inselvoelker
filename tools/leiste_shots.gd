@@ -84,7 +84,7 @@ func _run() -> void:
 	g.builds_left = 3
 	g.merchant_left = 2
 	for b in g.buildings_of(0):
-		var slot := g.free_slot(0, b.hex)
+		var slot: int = g.free_slot(0, b.hex)
 		if slot >= 0:
 			g.slots[b.hex][slot] = {"owner": 0, "kind": "work", "level": 2, "ware": b.ware, "paused": false, "used": 0, "bonus_used": false}
 			break

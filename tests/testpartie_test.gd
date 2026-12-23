@@ -26,9 +26,12 @@ const FRAME_CAP := 60000
 var passed := 0
 var failed := 0
 var _main: Node
+## Sammelt alle Engine-Meldungen der ganzen Partie; am Ende darf kein SCRIPT ERROR dabei sein.
+var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
+	OS.add_logger(_script_log)
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -87,9 +90,16 @@ func _ready() -> void:
 	await test_first_start()
 	await test_tutorial_fit_and_keys()
 	await test_press_flash_quiet()
+	_check_no_script_errors()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
 	Audio.quit_game(0 if failed == 0 else 1)
+
+
+## Kein SCRIPT ERROR im ganzen Lauf (z. B. „Nonexistent function reduced“ aus fx.gd mit Fenster).
+func _check_no_script_errors() -> void:
+	var errs := _script_log.take().filter(func(l: String) -> bool: return l.begins_with("SCRIPT ERROR"))
+	eq(errs, [], "kein SCRIPT ERROR im Log")
 
 
 ## Dauertest-Fund: Jeder erste Druck auf eine Menüzeile (z. B. im Pausemenü) schrieb „object does not have any
