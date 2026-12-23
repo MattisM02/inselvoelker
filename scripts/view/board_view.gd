@@ -84,7 +84,9 @@ const DIE_ROUND := 0.1
 ## Augenseite -> Flächennormale (Gegenseiten ergeben 7).
 const DIE_FACES := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
 ## Aufprall-Zeitpunkte (Anteil der Wurfzeit) und Stärke des Klangs.
-const DICE_HITS := [[0.42, 1.0], [0.64, 0.55], [0.79, 0.3]]
+const DICE_HITS := [[0.26, 1.0], [0.5, 0.55], [0.7, 0.3]]
+## Der zweite Würfel startet so viel später (Sekunden): zwei Würfel, kein Block, aber beide schnell aus der Bildmitte.
+const DIE_LAG := 0.045
 
 ## Ein Würfel prallt auf (Stärke 1 = erster Aufprall); für den Würfelklang.
 signal dice_hit(strength: float)
@@ -1014,6 +1016,11 @@ func glide_to(p: Vector3, zoom_to: float, seconds := 1.6) -> void:
 	_glide_left = seconds
 
 
+## Kamera ruht auf home_focus: weder verschoben noch einem Fokus (Auswahl) folgend.
+func resting() -> bool:
+	return _pan == Vector3.ZERO and _focus == Vector3.INF
+
+
 ## Nächste Kamerafahrt (z. B. ein Sprung zu einer anderen Insel) einige Zeit langsam gleiten lassen.
 func soften(seconds: float) -> void:
 	_glide_left = seconds
@@ -1424,6 +1431,15 @@ func dice_call_pos() -> Vector2:
 	return _hover_px() + Vector2(0, HOVER_PX * _view_size.y / 720.0 * 0.95)
 
 
+## Fläche der schwebenden Würfel samt Ruf „Würfeln“ darunter (Bildpunkte); leer, solange kein Würfelplatz steht.
+func dice_hover_rect() -> Rect2:
+	if _dice_center_px == Vector2.INF:
+		return Rect2()
+	var k := _view_size.y / 720.0
+	var c := _hover_px()
+	return Rect2(c.x - HOVER_PX * 1.6 * k, c.y - HOVER_PX * 0.85 * k, HOVER_PX * 3.2 * k, HOVER_PX * 2.3 * k)
+
+
 func _hover_px() -> Vector2:
 	return _dice_center_px + Vector2(0, dice_hover_drop * _view_size.y / 720.0)
 
@@ -1516,7 +1532,7 @@ func _update_dice(delta: float) -> void:
 		return
 	# Wurf: je Würfel eine vorberechnete Bahn (Fall, zwei Abpraller, Ausrollen), Augenzahl landet oben.
 	for k in nodes.size():
-		var tk := clampf((_dice_t - 0.07 * k) / (THROW_SECONDS - 0.07), 0.0, 1.0)
+		var tk := clampf((_dice_t - DIE_LAG * k) / (THROW_SECONDS - DIE_LAG), 0.0, 1.0)
 		while _throw_hits[k] < DICE_HITS.size() and tk >= DICE_HITS[_throw_hits[k]][0]:
 			dice_hit.emit(float(DICE_HITS[_throw_hits[k]][1]))
 			_throw_hits[k] += 1
@@ -1536,7 +1552,7 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float, force := 0.0)
 	var h2: float = DICE_HITS[1][0]
 	var h3: float = DICE_HITS[2][0]
 	var edge := to.basis.get_scale().x * DIE_SIZE
-	var e := 1.0 - pow(1.0 - t, 2.4)
+	var e := 1.0 - pow(1.0 - t, 4.0)
 	var p := from.origin.lerp(to.origin, e)
 	var ground := to.origin.y
 	if t < h1:
@@ -1560,7 +1576,7 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float, force := 0.0)
 	var q := q_to * spin * Quaternion.IDENTITY.slerp(q_to.inverse() * q_from, w)
 	# Gekippt steht eine Ecke tiefer als die Seitenmitte: anheben, solange er noch nicht flach liegt.
 	p.y += 0.36 * edge * minf(1.0, w * 3.0)
-	var sc := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, smoothstep(0.0, h1, t))
+	var sc := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, smoothstep(0.0, h1 * 0.7, t))
 	return Transform3D(Basis(q).scaled(Vector3.ONE * sc), p)
 
 
@@ -3550,6 +3566,17 @@ static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: V
 	return r
 
 
+## [projected_bounds ohne Schilder, projected_bounds mit Schildern]: die Punkte nur einmal projiziert.
+static func _bounds_pair(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2,
+		signs: PackedVector3Array, sign_px: Vector2) -> Array:
+	var bare := projected_bounds(points, pos, target, fov_deg, view)
+	var lens := _lens(pos, target, fov_deg)
+	var r := bare
+	for s in signs:
+		r = r.merge(Rect2(_project(s, pos, lens, view) - sign_px * 0.5, sign_px))
+	return [bare, r]
+
+
 ## project() für viele Punkte derselben Kamera: Blickbasis und Brennweite nur einmal (_lens), dieselbe Rechnung.
 static func _lens(pos: Vector3, target: Vector3, fov_deg: float) -> Array:
 	return [Basis.looking_at(target - pos, Vector3.UP).inverse(), 1.0 / tan(deg_to_rad(fov_deg) * 0.5)]
@@ -3577,8 +3604,10 @@ static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, v
 	var sin_elev := maxf(d.y, 0.1)
 	# Schilder haben eine feste Größe im Bild: das Brett selbst muss in den Rest passen.
 	for i in 60:
-		var bp := projected_bounds(points, target + d * dist, target, fov_deg, view)
-		var b := projected_bounds(points, target + d * dist, target, fov_deg, view, signs, sign_px)
+		# Ohne und mit Schildern in einem Durchgang (dasselbe Ergebnis wie zweimal projected_bounds).
+		var both := _bounds_pair(points, target + d * dist, target, fov_deg, view, signs, sign_px)
+		var bp: Rect2 = both[0]
+		var b: Rect2 = both[1]
 		var extra := b.size - bp.size
 		var k := maxf(bp.size.x / maxf(1.0, rect.size.x - extra.x), bp.size.y / maxf(1.0, rect.size.y - extra.y))
 		dist *= maxf(k, 0.05)
@@ -3685,20 +3714,44 @@ static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view:
 	var sign_px := sign_pixels(fov_deg, view, float(shape.get("sign_k", 1.0)))
 	var lens := _lens(fit.position, fit.target, fov_deg)
 	var cam: Vector3 = fit.position
+	# Feldecken nur einmal projizieren (nicht je Fläche) und nur, wenn Punkte und Schilder nichts treffen; dieselbe
+	# Rechnung wie _project(). Läuft beim Einpassen über hundertmal: das hielt den Start auf „Sehr groß“ auf.
+	var polys: Array = []
+	var boxes: Array = []
 	for b in blocks:
 		var r: Rect2 = b
-		var quad := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 		for p in shape.points:
 			if r.has_point(_project(p, cam, lens, view)):
 				return true
 		for s in shape.signs:
 			if r.intersects(Rect2(_project(s, cam, lens, view) - sign_px * 0.5, sign_px)):
 				return true
-		for poly in shape.hexes:
-			var p2 := PackedVector2Array()
-			for c in poly:
-				p2.append(_project(c, cam, lens, view))
-			if not Geometry2D.intersect_polygons(p2, quad).is_empty():
+	if shape.hexes.is_empty():
+		return false
+	var inv: Basis = lens[0]
+	var fy: float = lens[1]
+	var aspect := view.x / view.y
+	for poly in shape.hexes:
+		var p2 := PackedVector2Array()
+		p2.resize(poly.size())
+		var box := Rect2()
+		for i in poly.size():
+			var c: Vector3 = poly[i]
+			var local := inv * (c - cam)
+			var depth := maxf(-local.z, 0.001)
+			var px := Vector2((local.x / depth * fy / aspect + 1.0) * 0.5 * view.x, (1.0 - local.y / depth * fy) * 0.5 * view.y)
+			p2[i] = px
+			box = Rect2(px, Vector2.ZERO) if i == 0 else box.expand(px)
+		polys.append(p2)
+		boxes.append(box)
+	for b in blocks:
+		var r: Rect2 = b
+		var quad := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		for i in polys.size():
+			# Weit auseinander (Umrisse berühren sich nicht einmal): kann nicht überlappen.
+			if not r.grow(1.0).intersects(boxes[i], true):
+				continue
+			if not Geometry2D.intersect_polygons(polys[i], quad).is_empty():
 				return true
 	return false
 

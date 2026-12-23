@@ -99,7 +99,8 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
+		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_audio_mix",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste",
@@ -2496,7 +2497,7 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c != a._ambient and c != a._gull and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._music_spare and c != a._sting and c != a._ambient and c != a._gull and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
 	eq(a._ambient.bus, Settings.BUS_AMBIENT, "Meer und Wind auf dem Umgebungs-Bus")
@@ -2703,6 +2704,12 @@ func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	check(Settings.volume_db(0) <= -60.0, "Stufe 0 = stumm")
 	check(is_equal_approx(Settings.volume_db(Settings.VOLUME_MAX), 0.0), "volle Stufe = 0 dB")
+	# Regler hörbar gleichmäßig: jede Stufe gleich viele Dezibel.
+	var steps := []
+	for lv in range(1, Settings.VOLUME_MAX):
+		steps.append(snappedf(Settings.volume_db(lv + 1) - Settings.volume_db(lv), 0.01))
+	eq(steps, [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0], "jede Lautstärkestufe 3 dB")
+	check(Settings.volume_db(1) < -20.0, "Stufe 1 deutlich leise")
 	Settings.apply_audio({"music": 0, "sfx": 5})
 	var mi := AudioServer.get_bus_index(Settings.BUS_MUSIC)
 	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
@@ -2818,7 +2825,7 @@ func test_options_list() -> void:
 	o.handle(&"down")
 	o.handle(&"down")
 	eq(o.current_row(), "ambient", "dritte Zeile: Umgebung")
-	eq(o.value_text("ambient"), "⯇ 6 / 10 ⯈", "Umgebung Standard 6")
+	eq(o.value_text("ambient"), "⯇ 8 / 10 ⯈", "Umgebung Standard 8")
 	o.handle(&"down")
 	eq(o.current_row(), "vibration", "vierte Zeile: Vibration")
 	eq(o.value_text("vibration"), "⯇ an ⯈", "Vibration Standard an")
@@ -4584,6 +4591,33 @@ class FakeGame:
 
 	func total_vp(p: int) -> int:
 		return vps[p] + hidden[p]
+
+
+## Tonmischung: gleiche Töne stapeln sich nicht, Musikwechsel mitten in der Überblendung bricht nichts hart ab.
+func test_audio_mix() -> void:
+	var busy := [true, true, false, false]
+	var same := [true, false, false, false]
+	var started := [100, 50, 0, 0]
+	eq(AudioScript.pick_voice(busy, same, started, 2), 2, "derselbe Ton einmal: freier Abspieler")
+	same = [true, true, false, false]
+	eq(AudioScript.pick_voice(busy, same, started, 2), 1, "derselbe Ton schon zweimal: dessen älteste Wiedergabe neu")
+	eq(AudioScript.pick_voice([true, true], [false, false], [100, 50], 2), 1, "alles belegt: der am längsten laufende")
+	eq(AudioScript.pick_voice([false, false], [false, false], [0, 0], 2), 0, "alles frei: der erste")
+	var a := AudioStreamPlayer.new()
+	var b := AudioStreamPlayer.new()
+	check(AudioScript.next_music_player(a, b) == a, "freier Musik-Abspieler zuerst")
+	a.free()
+	b.free()
+	for s in ["dice", "steal", "card_flip", "win"]:
+		check(AudioScript.duck_for(s) < 0.0, "Musik weicht aus unter " + s)
+	check(AudioScript.duck_for("ui_move") == 0.0, "Menütick lässt die Musik in Ruhe")
+	var au = AudioScript.new()
+	au._setup()
+	for i in 6:
+		au.play("ui_move")
+	eq(au._pool.size(), AudioScript.POOL_SIZE, "Pool bleibt gleich groß")
+	check(au._music_spare != null and au._music_spare.bus == AudioScript.PIECES_BUS, "dritter Musik-Abspieler auf dem Stücke-Bus")
+	au.free()
 
 
 func test_music_moods() -> void:
@@ -7075,6 +7109,25 @@ func test_victory_stage_warm() -> void:
 	# Eintritt in den Baum (ready) selbst einschalten.
 	check(parts.all(func(c): return not c.ready.get_connections().is_empty()), "schalten sich beim Eintritt in den Baum ein")
 	holder.free()
+
+
+## Hinter der Siegtafel: ruhige, weite Aufsicht im Blickwinkel der Spielkamera, näher als das ganze Brett und zum
+## Gebiet des Siegers gerückt; auf großen Karten nie so weit weg, dass die Insel des Siegers winzig wird.
+func test_victory_wide_camera() -> void:
+	var VFx = load("res://scripts/view/victory_fx.gd")
+	var fit := {"position": Vector3(0, 17.0, 9.0), "target": Vector3.ZERO}
+	var near := [Vector3(4, 0.2, 0), Vector3(6, 0.2, 2)]
+	var cam: Dictionary = VFx.wide_camera(fit, Vector3(5, 0, 1), near)
+	var dir: Vector3 = (cam.position - cam.target).normalized()
+	check(dir.angle_to((fit.position - fit.target).normalized()) < 0.001, "Blickwinkel wie die Spielkamera")
+	var d: float = cam.position.distance_to(cam.target)
+	check(d < fit.position.distance_to(fit.target) and d > 8.0, "näher als das ganze Brett, aber weit (%.1f)" % d)
+	check(cam.target.x > 2.0 and cam.target.x < 5.0 and is_equal_approx(cam.target.y, 0.0), "zum Gebiet des Siegers gerückt")
+	var big := {"position": Vector3(0, 38.0, 20.0), "target": Vector3.ZERO}
+	var far: Dictionary = VFx.wide_camera(big, Vector3(10, 0, 3), [], 1.0)
+	check(far.position.distance_to(far.target) <= VFx.BOARD_NEAR + 0.001, "große Karte: höchstens BOARD_NEAR entfernt")
+	check(far.target.is_equal_approx(Vector3(10, 0, 3)), "Archipel: genau aufs Monument")
+	eq(VFx.wide_camera({}, Vector3.ZERO, []), {}, "ohne Spielkamera keine Fahrt")
 
 
 func test_victory_headline() -> void:

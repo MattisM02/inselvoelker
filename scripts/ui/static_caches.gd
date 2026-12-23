@@ -10,9 +10,11 @@ const _SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const _UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const _BoardView = preload("res://scripts/view/board_view.gd")
 const _ControllerType = preload("res://scripts/ui/controller_type.gd")
+const _LateLoad = preload("res://scripts/core/late_load.gd")
 
 
 static func clear() -> void:
+	_LateLoad.clear()
 	# Hintergrund-Ladeaufträge der Figurenmodelle (BoardView.preload_models) abholen: nicht abgeholte
 	# Aufträge bleiben sonst als Speicherrest übrig.
 	for f in ResourceLoader.list_directory(_BoardView.MODEL_DIR):

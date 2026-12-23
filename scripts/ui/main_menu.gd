@@ -38,7 +38,8 @@ const SaveSlots = preload("res://scripts/core/save_slots.gd")
 const SaveSlotsView = preload("res://scripts/ui/save_slots_view.gd")
 const CreditsView = preload("res://scripts/ui/credits_view.gd")
 const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
-const NewGameSetup = preload("res://scripts/ui/new_game_setup.gd")
+## „Neues Spiel“ braucht die Lobby (viel Code): übersetzt LateLoad nach dem ersten Bild im Hintergrund.
+const LateLoad = preload("res://scripts/core/late_load.gd")
 const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 
 ## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
@@ -391,7 +392,7 @@ func _focus(i: int) -> void:
 ## Neues Spiel: Controller- und Spielerzahl wählen, dann weiter in die Lobby.
 func _show_new() -> void:
 	page = "new"
-	var t = NewGameSetup.new()
+	var t = LateLoad.script(LateLoad.NEW_GAME).new()
 	t.setup(InputRouter.connected_joypads().size(), str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_main("new"))
 	t.start_requested.connect(func(values: Dictionary): new_game_requested.emit(_last_device, values))
@@ -420,7 +421,7 @@ func _show_online(select := "") -> void:
 ## Online hosten: erst Modus und Brettgröße wählen (dieselbe Tafel wie „Neues Spiel“), dann die Lobby.
 func _show_host() -> void:
 	page = "host"
-	var t = NewGameSetup.new()
+	var t = LateLoad.script(LateLoad.NEW_GAME).new()
 	t.online = true
 	t.setup(1, str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_online("host"))
