@@ -2,8 +2,10 @@ extends RefCounted
 ## Druck-Rückmeldung für Listenzeilen und Leistenknöpfe: im selben Bild kurz dunkler, dann wieder hell
 ## (nur modulate, Lage und Größe bleiben: feste Knöpfe, docs/stil.md). Für Tastatur, Controller und Maus gleich.
 
-const SHADE := Color(0.78, 0.74, 0.70)
-const BACK_TIME := 0.14
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+
+const SHADE := UITheme.PRESS_SHADE
+const BACK_TIME := UITheme.T_FAST
 
 
 ## Lässt c kurz gedrückt aussehen. Mehrere Drücke hintereinander gehen immer von der Grundfarbe aus.

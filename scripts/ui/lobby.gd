@@ -824,7 +824,7 @@ func _show_ask() -> void:
 	var kind := _footer_kind()
 	for chip in _ask_chips:
 		var glyph: Control = chip.get_child(0)
-		var fresh: Control = ButtonGlyph.make(kind, chip.get_meta("cmd"), 30.0)
+		var fresh: Control = ButtonGlyph.make(kind, chip.get_meta("cmd"), UITheme.KEY_GLYPH_LARGE)
 		if glyph.get_meta("kind", "") != kind:
 			chip.remove_child(glyph)
 			glyph.queue_free()
@@ -853,13 +853,13 @@ func _build_ask() -> void:
 	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ask_panel.add_child(box)
-	_ask_title = _label("", 26, UITheme.GOLD)
+	_ask_title = _label("", UITheme.FS_LEAD, UITheme.GOLD)
 	_ask_title.add_theme_font_override("font", UITheme.font_bold())
 	_ask_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ask_title.clip_text = true
 	_ask_title.custom_minimum_size = Vector2(ASK_SIZE.x - 40, 34)
 	box.add_child(_ask_title)
-	var sub := _label("Nimm nur an, wen du kennst.", 18, UITheme.PARCHMENT_DIM)
+	var sub := _label("Nimm nur an, wen du kennst.", UITheme.FS_BODY, UITheme.PARCHMENT_DIM)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
 	var row := HBoxContainer.new()
@@ -875,10 +875,10 @@ func _build_ask() -> void:
 		chip.add_theme_constant_override("separation", 8)
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.set_meta("cmd", pair[0])
-		var glyph: Control = ButtonGlyph.make(_footer_kind(), pair[0], 30.0)
+		var glyph: Control = ButtonGlyph.make(_footer_kind(), pair[0], UITheme.KEY_GLYPH_LARGE)
 		glyph.set_meta("kind", _footer_kind())
 		chip.add_child(glyph)
-		chip.add_child(_label(pair[1], 22, UITheme.PARCHMENT))
+		chip.add_child(_label(pair[1], UITheme.FS_SUBHEAD, UITheme.PARCHMENT))
 		row.add_child(chip)
 		_ask_chips.append(chip)
 	add_child(_ask_panel)
@@ -1438,7 +1438,7 @@ func _build_ui() -> void:
 	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
-	title_label = UITheme.title_label("Wer spielt mit?", 36)
+	title_label = UITheme.title_label("Wer spielt mit?", UITheme.FS_DISPLAY)
 	root.add_child(title_label)
 
 	var row := HBoxContainer.new()
@@ -1467,14 +1467,14 @@ func _build_ui() -> void:
 	left.add_theme_constant_override("separation", 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(left)
-	_board_label = _label("", 20, UITheme.PARCHMENT)
+	_board_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT)
 	# Feste Höhe: Mit Pfeilzeichen (bereit) wäre die Zeile höher, die Zielpfeile darunter wanderten.
 	_board_label.custom_minimum_size.y = 38
 	left.add_child(_board_label)
 	var opt_row := HBoxContainer.new()
 	opt_row.add_theme_constant_override("separation", 0)
 	left.add_child(opt_row)
-	_option_label = _label("", 20, UITheme.PARCHMENT_DIM)
+	_option_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT_DIM)
 	_option_label.clip_text = true
 	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
 		func(e): return tr("Spielgeschwindigkeit: %s") % Settings.speed_name(e[0]))) + 28.0
@@ -1483,19 +1483,19 @@ func _build_ui() -> void:
 	_goal_box = HBoxContainer.new()
 	_goal_box.add_theme_constant_override("separation", 8)
 	opt_row.add_child(_goal_box)
-	_goal_l = _label(UITheme.ARROW_L, 20, UITheme.GOLD)
+	_goal_l = _label(UITheme.ARROW_L, UITheme.FS_BODY, UITheme.GOLD)
 	_goal_box.add_child(_goal_l)
-	_goal_label = _label("", 20, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_goal_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	_goal_label.custom_minimum_size.x = _widest(_goal_label, [tr("Ziel: %d Punkte") % 88]) + 4.0
 	_goal_box.add_child(_goal_label)
-	_goal_r = _label(UITheme.ARROW_R, 20, UITheme.GOLD)
+	_goal_r = _label(UITheme.ARROW_R, UITheme.FS_BODY, UITheme.GOLD)
 	_goal_box.add_child(_goal_r)
 
 	var start_box := VBoxContainer.new()
 	start_box.custom_minimum_size = Vector2(330, 0)
 	start_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.add_child(start_box)
-	_bar_label = _label("", 22, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_bar_label = _label("", UITheme.FS_SUBHEAD, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	_bar_label.add_theme_font_override("font", UITheme.font_bold())
 	start_box.add_child(_bar_label)
 	_bar = ProgressBar.new()
@@ -1508,15 +1508,15 @@ func _build_ui() -> void:
 	bg.bg_color = UITheme.WOOD_DARK
 	bg.border_color = UITheme.BRASS
 	bg.set_border_width_all(2)
-	bg.set_corner_radius_all(7)
+	bg.set_corner_radius_all(UITheme.R_S)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = UITheme.GOLD
-	fg.set_corner_radius_all(7)
+	fg.set_corner_radius_all(UITheme.R_S)
 	_bar.add_theme_stylebox_override("background", bg)
 	_bar.add_theme_stylebox_override("fill", fg)
 	start_box.add_child(_bar)
 
-	_hint_label = _label("", 20, UITheme.WARN, HORIZONTAL_ALIGNMENT_CENTER)
+	_hint_label = _label("", UITheme.FS_BODY, UITheme.WARN, HORIZONTAL_ALIGNMENT_CENTER)
 	_hint_label.visible = false
 	_hint_label.custom_minimum_size.y = 32
 	info_box.add_child(_hint_label)
@@ -1550,7 +1550,7 @@ func _build_card(i: int) -> Dictionary:
 	var head := HBoxContainer.new()
 	head.custom_minimum_size.y = 40  # feste Kopfzeile: „Bereit ✓“ ändert die Höhe nicht
 	box.add_child(head)
-	c.title = _label("Spieler %d" % (i + 1), 24, UITheme.GOLD)
+	c.title = _label("Spieler %d" % (i + 1), UITheme.FS_SUBHEAD, UITheme.GOLD)
 	c.title.add_theme_font_override("font", UITheme.font_bold())
 	c.title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Spielername wechselt: feste Breite, zu lange Namen werden gekürzt (nichts verschiebt sich).
@@ -1558,7 +1558,7 @@ func _build_card(i: int) -> Dictionary:
 	c.title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	c.title.custom_minimum_size.x = 60
 	head.add_child(c.title)
-	c.badge = _label("Bereit ✓", 20, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	c.badge = _label("Bereit ✓", UITheme.FS_BODY, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	c.badge.add_theme_stylebox_override("normal", _badge_style(UITheme.OK))
 	c.badge.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	head.add_child(c.badge)
@@ -1571,7 +1571,7 @@ func _build_card(i: int) -> Dictionary:
 	c.device_icon.draw.connect(_draw_device.bind(c))
 	c.device_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dev_row.add_child(c.device_icon)
-	c.device = _label("", 20, UITheme.PARCHMENT_DIM)
+	c.device = _label("", UITheme.FS_BODY, UITheme.PARCHMENT_DIM)
 	c.device.clip_text = true
 	c.device.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	c.device.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1589,7 +1589,7 @@ func _build_card(i: int) -> Dictionary:
 	var plus := _label("+", 56, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	plus.add_theme_font_override("font", UITheme.font_title())
 	c.join_box.add_child(plus)
-	c.join_text = _label("Beliebige Taste\ndrücken", 24, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	c.join_text = _label("Beliebige Taste\ndrücken", UITheme.FS_SUBHEAD, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.join_box.add_child(c.join_text)
 	# Freier Platz am eigenen Gerät gewählt (⯆): Taste zum Hinzufügen.
 	# Untereinander: Die Karte wird dadurch nicht breiter (nichts verschiebt sich).
@@ -1610,7 +1610,7 @@ func _build_card(i: int) -> Dictionary:
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_row.add_theme_constant_override("separation", 14)
 	c.info.add_child(name_row)
-	c.arrow_l = _label(UITheme.ARROW_L, 34, UITheme.GOLD)
+	c.arrow_l = _label(UITheme.ARROW_L, UITheme.FS_HEADING, UITheme.GOLD)
 	c.arrow_l.add_theme_font_override("font", UITheme.font_body())
 	c.arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_l)
@@ -1624,7 +1624,7 @@ func _build_card(i: int) -> Dictionary:
 	c.symbol.custom_minimum_size = Vector2(84, 84)
 	c.symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(c.symbol)
-	c.arrow_r = _label(UITheme.ARROW_R, 34, UITheme.GOLD)
+	c.arrow_r = _label(UITheme.ARROW_R, UITheme.FS_HEADING, UITheme.GOLD)
 	c.arrow_r.add_theme_font_override("font", UITheme.font_body())
 	c.arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(c.arrow_r)
@@ -1638,14 +1638,14 @@ func _build_card(i: int) -> Dictionary:
 	c.mini.custom_minimum_size = Vector2(24, 24)
 	c.mini.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_line.add_child(c.mini)
-	c.name = _label("", 30, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	c.name = _label("", UITheme.FS_HEADING, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.name.add_theme_font_override("font", UITheme.font_bold())
 	# Feste Breite: die Form davor bleibt stehen, lange Namen werden kleiner geschrieben.
 	c.name.custom_minimum_size.x = 180  # reicht auch für „Highlanders“, „Trade League“
-	UITheme.fit_text(c.name, 30, 18)
+	UITheme.fit_text(c.name, UITheme.FS_HEADING, UITheme.FS_BODY)
 	name_line.add_child(c.name)
 	# i-Symbol: Völker-Infos (Klick oder Y); steht immer da, damit der Name nicht springt.
-	c.info_btn = _label("i", 20, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	c.info_btn = _label("i", UITheme.FS_BODY, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	c.info_btn.add_theme_font_override("font", UITheme.font_bold())
 	c.info_btn.add_theme_stylebox_override("normal", _badge_style(UITheme.GOLD))
 	c.info_btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
@@ -1654,7 +1654,7 @@ func _build_card(i: int) -> Dictionary:
 	c.info_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_line.add_child(c.info_btn)
 
-	c.playstyle = _label("", 22, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	c.playstyle = _label("", UITheme.FS_SUBHEAD, UITheme.PARCHMENT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	c.playstyle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Feste Höhe für den Spielstil (längster aller Völker): der Volkswechsel verschiebt nichts.
 	c.info.add_child(UITheme.fixed_slot(c.playstyle, 0))
@@ -1698,7 +1698,7 @@ func _build_card(i: int) -> Dictionary:
 func _badge_style(col: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
-	s.set_corner_radius_all(8)
+	s.set_corner_radius_all(UITheme.R_S)
 	s.border_color = UITheme.INK
 	s.set_border_width_all(2)
 	s.content_margin_left = 8
@@ -1715,7 +1715,7 @@ func _pop(seat: int, from: float) -> void:
 	# Feste Tafeln: kurzes Aufleuchten statt Größenänderung.
 	var p: Control = _cards[seat].panel
 	p.modulate = Color(1.25, 1.2, 1.1) if from >= 1.0 else Color(0.8, 0.8, 0.8)
-	create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(p, "modulate", Color.WHITE, 0.18)
+	create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(p, "modulate", Color.WHITE, UITheme.T_STD)
 
 
 ## Volkswechsel: Wappen kurz aufspringen lassen.
@@ -1725,7 +1725,7 @@ func _bump(seat: int) -> void:
 	# Feste Lage: Wappen leuchtet kurz auf statt zu springen.
 	for s: Control in [_cards[seat].symbol, _cards[seat].crest]:
 		s.modulate = Color(1.35, 1.3, 1.2)
-		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(s, "modulate", Color.WHITE, 0.16)
+		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(s, "modulate", Color.WHITE, UITheme.T_STD)
 
 
 func _refresh() -> void:
@@ -1803,7 +1803,7 @@ func _refresh_footer() -> void:
 	for pair in pairs:
 		# Kopieren: auf der Tastatur „Strg+C“ (H geht auch), am Controller LT.
 		var glyph_cmd: StringName = &"copy" if pair[0] == &"lt" else pair[0]
-		for part in [ButtonGlyph.make(kind, glyph_cmd, 30.0), _label(pair[1], 20, UITheme.PARCHMENT_DIM)]:
+		for part in [ButtonGlyph.make(kind, glyph_cmd, UITheme.KEY_GLYPH_LARGE), _label(pair[1], UITheme.FS_BODY, UITheme.PARCHMENT_DIM)]:
 			part.set_meta("cmd", pair[0])
 			_footer.add_child(part)
 		var gap := Control.new()
@@ -1898,7 +1898,7 @@ func _refresh_card(i: int) -> void:
 	var kind := "bot" if is_bot else _kind(int(seat.device))
 
 	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert (UI-Kit, Messing-Beschläge).
-	var style := UITheme.frame_box(col if locked else Color(col, 0.75), UITheme.WOOD.lerp(col, 0.18 if locked else 0.06), 5 if locked else 3, 12, Vector2(16, 12))
+	var style := UITheme.frame_box(col if locked else Color(col, 0.75), UITheme.WOOD.lerp(col, 0.18 if locked else 0.06), UITheme.BORDER_SET if locked else UITheme.BORDER_FOCUS, UITheme.R_L, Vector2(16, 12))
 	c.panel.add_theme_stylebox_override("panel", style)
 	UITheme.studs(c.panel)
 	c.title.modulate = Color.WHITE
@@ -1961,13 +1961,13 @@ func _refresh_card(i: int) -> void:
 			c.keys.add_child(_key_pair(editor_kind, &"accept", "Fertig", UITheme.PARCHMENT))
 			c.keys.add_child(_key_pair(editor_kind, &"back", "Entfernen", UITheme.PARCHMENT_DIM))
 		elif is_bot:
-			c.keys.add_child(_label("Computergegner", 20, UITheme.GOLD))
+			c.keys.add_child(_label("Computergegner", UITheme.FS_BODY, UITheme.GOLD))
 		elif kind == "online":
-			c.keys.add_child(_label("Bereit" if locked else "Wählt noch …", 20, UITheme.GOLD if locked else UITheme.PARCHMENT_DIM))
+			c.keys.add_child(_label("Bereit" if locked else "Wählt noch …", UITheme.FS_BODY, UITheme.GOLD if locked else UITheme.PARCHMENT_DIM))
 		elif locked:
 			c.keys.add_child(_key_pair(kind, &"back", "Ändern", UITheme.PARCHMENT_DIM))
 		elif taken:
-			c.keys.add_child(_label("Schon vergeben – %s %s wählen" % [UITheme.ARROW_L, UITheme.ARROW_R], 20, UITheme.WARN))
+			c.keys.add_child(_label("Schon vergeben – %s %s wählen" % [UITheme.ARROW_L, UITheme.ARROW_R], UITheme.FS_BODY, UITheme.WARN))
 		else:
 			c.keys.add_child(_key_pair(kind, &"accept", "Bereit", UITheme.PARCHMENT))
 			c.keys.add_child(_key_pair(kind, &"back", "Verlassen", UITheme.PARCHMENT_DIM))
@@ -1977,7 +1977,7 @@ func _refresh_card(i: int) -> void:
 
 
 ## Tastenbild und Wort als untrennbares Paar: beim Umbruch wandern beide gemeinsam in die nächste Zeile.
-func _key_pair(kind: String, cmd: StringName, text: String, color: Color, glyph := 30.0, font := 20) -> HBoxContainer:
+func _key_pair(kind: String, cmd: StringName, text: String, color: Color, glyph := UITheme.KEY_GLYPH_LARGE, font := UITheme.FS_BODY) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2025,7 +2025,7 @@ func _draw_device(c: Dictionary) -> void:
 			sb.bg_color = Color("#3fa7d6") if kind == "joycon_l" else Color("#e0533e")
 			sb.border_color = ink
 			sb.set_border_width_all(2)
-			sb.set_corner_radius_all(6)
+			sb.set_corner_radius_all(UITheme.R_XS)
 			ci.draw_style_box(sb, r)
 			ci.draw_circle(Vector2(r.position.x + 8, r.get_center().y), 3.0, ink)
 			ci.draw_circle(Vector2(r.end.x - 8, r.get_center().y), 2.0, ink)
@@ -2036,7 +2036,7 @@ func _draw_device(c: Dictionary) -> void:
 				sb.bg_color = Color("#3fa7d6") if k == 0 else Color("#e0533e")
 				sb.border_color = ink
 				sb.set_border_width_all(2)
-				sb.set_corner_radius_all(5)
+				sb.set_corner_radius_all(UITheme.R_XS)
 				ci.draw_style_box(sb, r)
 		_:
 			var pts := PackedVector2Array([Vector2(4, 6), Vector2(s.x - 4, 6), Vector2(s.x - 1, s.y - 3), Vector2(s.x * 0.65, s.y - 6), Vector2(s.x * 0.35, s.y - 6), Vector2(1, s.y - 3)])
@@ -2066,7 +2066,7 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = UITheme.WOOD_DARK
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(UITheme.R_S)
 	bg.add_theme_stylebox_override("panel", sb)
 	holder.add_child(bg)
 	var v := VBoxContainer.new()
@@ -2090,7 +2090,7 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 6)
 	v.add_child(foot)
-	c.d_arrow_l = _label(UITheme.ARROW_L, 28, UITheme.GOLD)
+	c.d_arrow_l = _label(UITheme.ARROW_L, UITheme.FS_LEAD, UITheme.GOLD)
 	c.d_arrow_l.add_theme_font_override("font", UITheme.font_body())
 	c.d_arrow_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	foot.add_child(c.d_arrow_l)
@@ -2099,7 +2099,7 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	c.d_keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.d_keys.add_theme_constant_override("h_separation", 10)
 	foot.add_child(c.d_keys)
-	c.d_arrow_r = _label(UITheme.ARROW_R, 28, UITheme.GOLD)
+	c.d_arrow_r = _label(UITheme.ARROW_R, UITheme.FS_LEAD, UITheme.GOLD)
 	c.d_arrow_r.add_theme_font_override("font", UITheme.font_body())
 	c.d_arrow_r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	foot.add_child(c.d_arrow_r)
@@ -2183,7 +2183,7 @@ func _fill_detail(seat: int) -> void:
 	var kind := InputRouter.device_kind(int(c.detail_dev))
 	for ch in c.d_keys.get_children():
 		ch.queue_free()
-	c.d_keys.add_child(_key_pair(kind, &"left", "Blättern", UITheme.PARCHMENT_DIM, 24.0, 16))
+	c.d_keys.add_child(_key_pair(kind, &"left", "Blättern", UITheme.PARCHMENT_DIM, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL))
 	if not _seats[seat].locked:
-		c.d_keys.add_child(_key_pair(kind, &"accept", "Wählen", UITheme.PARCHMENT, 24.0, 16))
-	c.d_keys.add_child(_key_pair(kind, &"back", "Schließen", UITheme.PARCHMENT_DIM, 24.0, 16))
+		c.d_keys.add_child(_key_pair(kind, &"accept", "Wählen", UITheme.PARCHMENT, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL))
+	c.d_keys.add_child(_key_pair(kind, &"back", "Schließen", UITheme.PARCHMENT_DIM, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL))

@@ -16,7 +16,7 @@ const Board = preload("res://scripts/archipel/a_board.gd")
 ## Aktionen ohne „can_…“-Gegenstück.
 const EXTRA: Array[String] = ["roll", "move_storm", "end_turn", "uncraft"]
 ## Nie über die Leitung: Der Tausch zwischen Spielern braucht die Zustimmung des anderen (a_net_desk.gd).
-const DENY: Array[String] = ["player_trade", "roll_with", "setup", "from_dict"]
+const DENY: Array[String] = ["player_trade", "roll_with", "draw_dice", "setup", "from_dict"]
 ## Handel zwischen Spielern (a_net_desk.gd): Name -> darf nur der Spieler am Zug.
 const DESK := {"trade_offer": true, "trade_answer": false, "trade_counter": true, "trade_cancel": true}
 ## Felder des Regelkerns, die nie hinausgehen.

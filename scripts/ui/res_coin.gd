@@ -11,8 +11,8 @@ const Baked = preload("res://scripts/ui/baked.gd")
 ## Ab diesem Radius zeigt die Münze das Kartenbild (Symbol im Ring), darunter das gezeichnete Symbol.
 const COIN_IMAGE_MIN_RADIUS := 11.0
 
-const FLASH_TIME := 0.9
-const COUNT_TIME := 0.45
+const FLASH_TIME := UITheme.T_FLASH
+const COUNT_TIME := UITheme.T_SLOW
 
 var res := 0
 var count := 0
@@ -107,7 +107,7 @@ static func draw_coin(ci: CanvasItem, center: Vector2, radius: float, r: int, em
 			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		ci.draw_circle(center + Vector2(0, radius * 0.06), radius, Color(0, 0, 0, 0.35))
 		ci.draw_texture_rect(tex, Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false,
-			Color(0.4, 0.4, 0.4, 0.85) if empty else Color.WHITE)
+			Color(UITheme.OFF_TINT, 0.85) if empty else Color.WHITE)
 		ci.draw_arc(center, radius - 0.5, 0.0, TAU, 40, UITheme.INK, 1.5, true)
 		if flash > 0.0:
 			ci.draw_arc(center, radius + 1.0, 0.0, TAU, 32, Color(UITheme.LANTERN, flash), 2.0, true)

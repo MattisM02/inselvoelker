@@ -1,0 +1,268 @@
+---
+name: Inselvölker
+description: Oberfläche eines gemütlichen Brettspiels am Fernseher – Holz, Messing und Pergament im warmen Licht.
+colors:
+  holz-dunkel: "#24170f"
+  holz: "#3b2718"
+  holz-hell: "#5a3d26"
+  holz-fokus: "#6b4a2c"
+  panelrand: "#8a6a3f"
+  messing: "#b08d4a"
+  messing-hell: "#d9b978"
+  messing-dunkel: "#6e5427"
+  pergament: "#f1e4c6"
+  pergament-matt: "#cdb991"
+  papier: "#e8d3a4"
+  tinte: "#1b120b"
+  gold: "#cfae62"
+  fokus-text: "#ffeeb8"
+  gold-glanz: "#ffd873"
+  laterne: "#ffe2c0"
+  warnung: "#d98c63"
+  bestaetigung: "#97b980"
+  rot: "#b8402f"
+  gruen: "#6f9e57"
+typography:
+  titel:
+    fontFamily: "InselTitel (Cinzel Decorative Bold, Ziffern aus Alegreya)"
+    fontSize: "46px"
+    fontWeight: 700
+  display:
+    fontFamily: "InselTitel"
+    fontSize: "36px"
+    fontWeight: 700
+  ueberschrift:
+    fontFamily: "InselTitel"
+    fontSize: "30px"
+    fontWeight: 700
+  gross:
+    fontFamily: "Alegreya"
+    fontSize: "26px"
+    fontWeight: 760
+  zwischenueberschrift:
+    fontFamily: "Alegreya"
+    fontSize: "22px"
+    fontWeight: 560
+  text:
+    fontFamily: "Alegreya"
+    fontSize: "19px"
+    fontWeight: 560
+    fontFeature: "lnum"
+  klein:
+    fontFamily: "Alegreya"
+    fontSize: "16px"
+    fontWeight: 560
+    fontFeature: "lnum"
+rounded:
+  s: "8px"
+  m: "10px"
+  l: "12px"
+spacing:
+  xs: "4px"
+  s: "6px"
+  m: "8px"
+  l: "12px"
+  xl: "16px"
+  xxl: "24px"
+components:
+  knopf:
+    backgroundColor: "#4f3621"
+    textColor: "{colors.pergament}"
+    rounded: "{rounded.m}"
+    padding: "6px 8px"
+  knopf-fokus:
+    backgroundColor: "{colors.holz-fokus}"
+    textColor: "{colors.fokus-text}"
+  knopf-gedrueckt:
+    backgroundColor: "{colors.holz-dunkel}"
+  knopf-gesperrt:
+    backgroundColor: "{colors.holz-dunkel}"
+    textColor: "{colors.pergament-matt}"
+  menueknopf:
+    backgroundColor: "#4f3621"
+    textColor: "{colors.pergament}"
+    typography: "{typography.gross}"
+    rounded: "{rounded.l}"
+    size: "300px 56px"
+  hauptknopf:
+    backgroundColor: "{colors.messing}"
+    textColor: "{colors.tinte}"
+    rounded: "{rounded.m}"
+  listenzeile:
+    backgroundColor: "{colors.holz-hell}"
+    textColor: "{colors.pergament}"
+    typography: "{typography.zwischenueberschrift}"
+    rounded: "{rounded.m}"
+    height: "42px"
+    padding: "4px 12px"
+  listenzeile-gewaehlt:
+    backgroundColor: "{colors.holz-fokus}"
+    textColor: "{colors.fokus-text}"
+  tafel:
+    backgroundColor: "{colors.holz}"
+    textColor: "{colors.pergament}"
+    rounded: "{rounded.l}"
+    padding: "18px 26px"
+  plakette:
+    backgroundColor: "{colors.holz-dunkel}"
+    textColor: "{colors.pergament}"
+    typography: "{typography.zwischenueberschrift}"
+    rounded: "{rounded.l}"
+    padding: "1px 6px"
+  karte:
+    backgroundColor: "{colors.papier}"
+    textColor: "{colors.tinte}"
+    rounded: "{rounded.s}"
+---
+
+# Design System: Inselvölker
+
+Quelle im Code: `scripts/ui/ui_theme.gd` (alle Werte dieser Datei stehen dort als Konstanten). Diese Datei beschreibt die Oberfläche (2D); Brett, Figuren, Licht und Wasser stehen in `docs/stil.md`. Alle Maße in Pixel bei 720 Zeilen; größere Fenster skalieren das Bild mit.
+
+## Overview
+
+**Leitbild: „Die Spielschachtel am Kamin“**
+
+Die Oberfläche ist das Zubehör eines handgemachten Brettspiels: Tafeln aus dunklem Holz mit Messingkante und Beschlägen, Karten und Zettel aus Pergament, Meldungen als Stoffband. Das Brett ist die Bühne; die Oberfläche liegt am Rand, ist klein, fest und ruhig. Vier Leute sitzen drei Meter vor dem Fernseher und halten Controller: alles Gewählte ist das Hellste im Bild, nichts steht unter 16 Punkt, Bilder ersetzen Sätze.
+
+Stil des Spiels (fest, keine Stil-Schalter): Low Poly, warmes Licht, Pastell und gedeckt, mittelalterlich-gemütlich, keine schwarzen Konturen. Nicht gewollt: Neon, reine Primärfarben, Glas, Chrom, kühle Schatten, Comic-Konturen, Text-Wüsten, springende oder wachsende Knöpfe.
+
+**Merkmale:**
+- Holz trägt, Pergament zeigt, Messing rahmt, Gold wählt.
+- Jede Fläche hat feste Lage und Größe; Zustand ändert nur Farbe, Rand, Schein.
+- Ein Baustein je Aufgabe, in beiden Spielen (klassisch und Archipel) derselbe.
+- Sieben Schriftgrößen, drei Eckradien, drei Dauern.
+
+## Colors
+
+Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige Schmuckfarben; Rot und Grün nur als Auskunft.
+
+### Primary
+- **Gold** (`GOLD`): Rand und Schein des Gewählten, Titel, Zeiger. Sparsam: nie als Fläche, nie für Fließtext.
+- **Fokus-Text** (`FOCUS_TEXT`): Schrift auf einer gewählten Fläche (Knopf, Zeile, Spieler am Zug, Sieger).
+- **Gold-Glanz** (`GOLD_BRIGHT`, Glanzpunkt `GOLD_GLINT` #fff3c4): Ring „Fähigkeit bereit“, Stern. Nie Text.
+
+### Secondary
+- **Messing** (`BRASS`, hell `BRASS_LIGHT`, dunkel `BRASS_DARK`): Kanten von Tafeln, Knöpfen, Plaketten, Karten; Eckbeschläge; Fläche des Hauptknopfs.
+
+### Tertiary
+- **Rot** (`RED`): fehlender Rohstoff, Minus, Verfallenes, volles Lager. Überall derselbe Ton.
+- **Grün** (`GREEN`): Plus auf Pergament.
+- **Warnung** (`WARN`) und **Bestätigung** (`OK`): dieselbe Auskunft als Schrift auf Holz (heller, damit lesbar).
+- **Laterne** (`LANTERN`): Lichtschein hinter Menüs, Fokusrand auf Karten im Handel, Aufleuchten nach einer Änderung.
+
+### Neutral
+- **Holz dunkel / Holz / Holz hell** (`WOOD_DARK`, `WOOD`, `WOOD_LIGHT`): Grund, Tafel, Knopf. Fokusfläche `#6b4a2c`.
+- **Panelrand** (`PANEL_BORDER`): Rand schlichter Tafeln, Trennlinien.
+- **Pergament** (`PARCHMENT`): Schrift auf Holz, helle Flächen. **Pergament matt** (`PARCHMENT_DIM`): Nebentext.
+- **Papier** (`PAPER`): Karten und Zettel, damit sie sich von Pergament-Flächen abheben.
+- **Tinte** (`INK`): Schrift auf Pergament und Papier.
+- **Abdunkelung** (`SCRIM`, Holz dunkel mit 80 % Deckkraft): hinter jeder Tafel, die über dem Spiel liegt.
+- **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`.
+- Volks-, Rohstoff- und Landschaftsfarben kommen aus den Daten (`data/balance.json`, `Res`) und stehen in `docs/stil.md`.
+
+### Named Rules
+**Die Regel vom hellsten Gewählten.** Was gewählt ist, hat den höchsten Kontrast im Bild (Fokus-Text 6,7:1), nie mattes Gold auf hellem Holz.
+
+**Die Regel vom einen Rot.** Rot heißt „fehlt“ oder „weniger“ und ist immer `RED`. Dazu kommt immer ein Zeichen (Menge, Strich, Haken); Farbe allein trägt nie eine Auskunft.
+
+## Typography
+
+**Titelschrift:** InselTitel (Cinzel Decorative Bold ohne Ziffern; Ziffern aus Alegreya fett).
+**Textschrift:** Alegreya variabel, Gewicht 560, fett 760, Versalziffern. Symbole aus Noto Sans Symbols 2.
+
+### Hierarchy
+- **Titel** (46, `FONT_SIZE_TITLE`, Gold mit Tintenumriss): Spielname, Kopf eines Menüs.
+- **Display** (36, `FS_DISPLAY`): Titel eines großen Ereignis-Bands, Eingabefeld für Namen.
+- **Überschrift** (30, `FS_HEADING`): Kopf einer Tafel, Abdeckbild beim Zugwechsel.
+- **Groß** (26, `FS_LEAD`, fett): Text auf Menüknöpfen, große Zahlen, Namen auf Tafeln.
+- **Zwischenüberschrift** (22, `FS_SUBHEAD`; Zahlen fett `FS_NUMBER`): Listenzeilen, Kopf einer Gruppe, Zahlen auf Plaketten.
+- **Text** (19, `FS_BODY`): Fließtext, Hinweise, Tastenhinweise.
+- **Klein** (16, `FS_SMALL`): Nebentext, Beschriftungen, Protokoll. Kleinste Schrift im Spiel (`MIN_FONT`).
+
+Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt darüber. Ausnahme ist Schrift, die in ein festes Feld eingepasst wird (`fit_text`, Zahl auf einer Münze); sie darf zwischen den Stufen liegen, nie unter 16.
+
+### Named Rules
+**Die Sofa-Regel.** Nichts steht unter 16 Punkt bei 720 Zeilen.
+
+## Layout
+
+- Bezugsgröße 1280 × 720; das Fenster skaliert. Geprüft wird in 1280 × 720 und 1920 × 1080, dazu Schrift 130 %.
+- Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen Gruppen 12 oder 16, um Tafeln 24.
+- Listenzeilen sind 42 hoch (`ROW_H`), mit Bild 50 (`ROW_H_ICON`). Menüknöpfe 300 × 56.
+- Spiel: Spielertafeln links oben (236 × 94), Protokoll rechts oben (256 breit), Hand unten links, Aktionsleiste unten rechts, Tastenhinweise darunter. Maße in `scripts/ui/hud.gd`.
+- Menüs und Tafeln stehen mittig; die Pause steht links, damit das Brett sichtbar bleibt.
+- Wechselnder Text steht in festen Zeilen (`fit_text`, `fixed_slot`, `reserve_lines`); etwas ausblenden heißt `modulate.a = 0`, nicht `visible = false`.
+
+## Elevation & Depth
+
+Zwei Ebenen: das Spiel und Tafeln darüber. Tiefe entsteht durch weiche braune Schatten und die Abdunkelung, nie durch Unschärfe oder Glas.
+
+**Schatten:**
+- Tafel (`frame_box`): 8 weich, 4 nach unten, Braun mit 55 % Deckkraft.
+- Knopf (`button_box`): 4 weich, 3 nach unten, Braun mit 50 %. Gedrückt: 1 weich, 1 nach unten. Gesperrt: kein Schatten.
+- Fokus: statt Schatten ein goldener Schein (8 weich, ohne Versatz, Gold mit 35 %).
+- Plakette: 3 weich, 2 nach unten, Schwarz mit 35 %.
+- Schrift auf Holz: 1 Pixel Schatten nach rechts unten, Schwarz mit 35 %.
+
+## Shapes
+
+- Ecken: 8 (`R_S`: Karten, Kacheln, Marken), 10 (`R_M`: Knöpfe, Rahmen, Zeilen), 12 (`R_L`: Tafeln, Menüknöpfe, Plaketten). Rund sind nur Medaillons, Münzen und Tastenbilder.
+- Ränder: 2 in Ruhe, 3 im Fokus; der Rand wächst nach innen, die Fläche bleibt gleich groß.
+- Tafeln tragen vier Messing-Beschläge in den Ecken (`studs`).
+- Bilder ohne schwarze Kontur; Symbole der Oberfläche dürfen eine feine dunkle Linie in Eigenfarbe tragen.
+
+## Components
+
+### Knopf (`UITheme.button_box`, Basisknopf `wood_button.gd`)
+Holz mit Messingkante. Zustände: Ruhe (Holz, Messingrand 2), Hover und Fokus gleich (Fläche `#6b4a2c`, Goldrand 3, goldener Schein, Schrift Fokus-Text, im Menü eine goldene Raute links), gedrückt (im selben Bild `PRESS_SHADE`, Schrift 2 tiefer, hellt in 0,12 s auf), gesperrt (Holz dunkel, matter Rand, kein Schatten, Schrift matt). Lage und Größe ändern sich in keinem Zustand.
+
+### Hauptknopf (`UITheme.primary_box`)
+Messingfläche mit Tintenschrift für den einen Schritt, der weiterführt („Zug beenden“). Fokus: helles Messing, Pergamentrand.
+
+### Listenzeile (`UITheme.row_box`, `row_button_box`, Listen `menu_list.gd`, `options_list.gd`)
+Feste Höhe, in Ruhe dezent (Holz hell 35 %, feiner Rand), gewählt wie ein Knopf im Fokus. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus. Druck: `press_flash.gd`.
+
+### Tafel (`UITheme.menu_panel`, `frame_box`)
+Dunkles Holz, Rand in Messing, Gold oder Volksfarbe, Beschläge, weicher Schatten. Über dem Spiel immer mit Abdunkelung (`SCRIM`) dahinter.
+
+### Plakette (`UITheme.plaque_box`)
+Symbol und Zahl auf dunklem Holz mit Messingrand (Siegpunkte: Goldrand), feste Breite.
+
+### Stoffband (`event_ribbon.gd`)
+Meldungen, Hinweise, Ereignisse: Band mit Schwalbenschwanz, Medaillon, Titel in der Titelschrift, darunter eine Holzleiste mit Kurztext. Keine Kästen für Meldungen.
+
+### Karte und Münze (`game_card.gd`, `res_coin.gd`)
+Karten auf Papier mit Messingrand, Ecken 8; gewählt: Goldrand 3 außen herum. Leer oder gesperrt: `OFF_TINT`. Zahl auf heller Scheibe mit Goldrand.
+
+### Tastenhinweise (`key_hints.gd`, `button_glyph.gd`)
+Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). In engen Tafeln im Spiel (Handel, Rohstoffwahl): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Nie Tasten als Wort im Satz („A drücken“).
+
+### Aktionsleiste: gewollter Unterschied
+Klassisch Holzknöpfe mit gezeichnetem Symbol (`action_bar.gd`), im Archipel Bildkacheln (`a_action_bar.gd`). Nicht angleichen, auch nicht in Maßen (Mattis, 20.12.2026).
+
+## Motion
+
+Drei Dauern für alles, was die Oberfläche selbst bewegt: 0,12 s (`T_FAST`: Druck, Loslassen, Aufblitzen), 0,2 s (`T_STD`: Ein- und Ausblenden, Seitenwechsel, Blättern), 0,45 s (`T_SLOW`: Bewegung über eine Strecke). Aufleuchten nach einer Änderung klingt 0,9 s ab (`T_FLASH`). Kurve: Quad, auslaufend; hin und zurück: Sinus, ein- und auslaufend. Eigene Dauern haben nur Abläufe mit Dramaturgie (Stoffband, Klau-Minispiel, Werkbank, Siegtafel, Würfel). „Bewegung reduzieren“ blendet nur. Bewegt werden Farbe, Helligkeit und Deckkraft; Lage und Größe von Bedienflächen nie.
+
+## Sound
+
+Menütöne spielt `Audio` selbst zu jedem Eingabebefehl (`UI_SOUNDS`): Bewegen `ui_move` (leicht variiert), Bestätigen `ui_confirm`, Zurück `ui_back`, alle 6 dB leiser. Nicht erlaubt: `not_allowed`; abgelehnt im Handel: `trade_no`. Bildschirme rufen diese Töne nicht selbst auf, außer sie schalten `auto_ui` ab (Lobby: Beitritt `join`, Austritt `leave`, bereit `ready`, Start `start`).
+
+## Do's and Don'ts
+
+### Do:
+- **Do** Farben, Größen, Ecken und Dauern aus `UITheme` nehmen; ein neuer Wert kommt zuerst dorthin.
+- **Do** Schrift als `UITheme.fs(UITheme.FS_…)` setzen.
+- **Do** für Fehlendes `RED` nehmen und ein Zeichen dazu.
+- **Do** Tafeln über dem Spiel mit `SCRIM` hinterlegen.
+- **Do** Tastenhinweise mit `KeyHints` bauen.
+- **Do** neue Bausteine für beide Spiele in `scripts/ui` anlegen.
+
+### Don't:
+- **Don't** Knöpfe, Zeilen oder Kacheln durch Fokus, Hover, Druck oder Text bewegen oder vergrößern.
+- **Don't** Schrift unter 16 setzen.
+- **Don't** `Color("#…")` in einer Oberflächen-Datei schreiben, außer in gezeichneten Bildern (Symbole, Schilder).
+- **Don't** die klassische Aktionsleiste an die Bildkacheln des Archipels angleichen.
+- **Don't** schwarze Konturen, Glas, Unschärfe oder kühle Schatten einführen.
+- **Don't** einen Stil-Schalter anbieten.

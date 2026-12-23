@@ -278,6 +278,11 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 		finished.emit.call_deferred()
 		return str(r.get("err", "Plätze passen nicht."))
 	game = r.game
+	# Gespeichert mit offenem Angebot (Pausemenü, Hauptmenü): Wer hätte geantwortet, sitzt jetzt vielleicht woanders;
+	# das Angebot ist zurückgezogen, die Karten lagen nie in der Mitte und bleiben, wo sie sind.
+	var offer_dropped: bool = game.phase == P.TRADE_PENDING
+	if offer_dropped:
+		game.cancel_trade()  # vor dem Verbinden der Ereignisse: kein Protokolleintrag, nur der Hinweis unten
 	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
@@ -295,6 +300,8 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 	# Testhilfen vor dem Speichern: zählt auch nach dem Laden nicht für Erfolge und Statistik.
 	achievements.tainted = bool(extra.get("tainted", false))
 	_begin()
+	if offer_dropped and hud != null:
+		hud.toast("Das offene Angebot wurde beim Laden zurückgezogen.", 4.0)
 	return ""
 
 
@@ -398,7 +405,7 @@ func _start_flight() -> void:
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	row.offset_top = -52.0
 	row.offset_bottom = -22.0
-	Hud.key_row(row, _kind_for(), "A: überspringen", 26.0, UiTheme.FS_SMALL)
+	Hud.key_row(row, _kind_for(), "A: überspringen", UiTheme.KEY_GLYPH, UiTheme.FS_BODY)
 	_canvas.add_child(row)
 
 
@@ -3245,6 +3252,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"win":
 			_note_vp()
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
+		"win_waiting":
+			text = "%s hat %d Siegpunkte – Sieg erst zu Beginn des eigenen Zugs." % [_name(d.player), d.vp]
 		"debug_give":
 			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
 	_rumble_for(kind, d)

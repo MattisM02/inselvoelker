@@ -57,6 +57,7 @@ Noch %d %s.,%d more %s.
 Zug,turn
 Züge,turns
 Nur im eigenen Zug nach dem Würfeln.,Only on your own turn after rolling.
+Erst die Gratis-Straßen bauen.,Build the free roads first.
 Keine Rohstoffe zum Tauschen.,No resources to trade.
 Von keinem Rohstoff %d Karten zum Tauschen.,You don't have %d cards of any resource to trade.
 Kein eigenes Gebäude am Gebirge.,No building of yours next to mountains.
@@ -324,6 +325,7 @@ eine Stadt,a city
 Niemand hat mehr den Längsten Handelsweg.,Nobody holds the Longest Trade Route anymore.
 %s hat jetzt die Stärkste Wache (%d).,%s now {has|have} the Strongest Guard (%d).
 %s erreicht %d Siegpunkte!,%s {reaches|reach} %d victory points!
+%s hat %d Siegpunkte – Sieg erst zu Beginn des eigenen Zugs.,%s {has|have} %d victory points – victory only counts at the start of one's own turn.
 Testhilfe: %s erhält %s.,Test tool: %s {receives|receive} %s.
 Erste Partie %d/%d,First game %d/%d
 Tutorial %d/%d,Tutorial %d/%d
@@ -1284,6 +1286,17 @@ Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
 %d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d fields · %d harbors · goal %d points (adjustable in the lobby).
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
+Das offene Angebot wurde beim Laden zurückgezogen.,The open offer was withdrawn when the game was loaded.
+Dieser Spielstand ist beschädigt und lässt sich nicht laden. Weiter startet eine neue Partie; die Datei bleibt als Sicherung erhalten.,This save is damaged and cannot be loaded. Continue starts a new game; the file is kept as a backup.
+Dieser Spielstand stammt aus einer neueren Spielversion. Weiter startet eine neue Partie; die Datei bleibt erhalten.,This save comes from a newer game version. Continue starts a new game; the file is kept.
+Spielstand beschädigt,Save damaged
+Spielstand beschädigt (am Zug),Save damaged (current player)
+Datei lässt sich nicht umbenennen,File cannot be renamed
+Datei unlesbar,File unreadable
+Neuere Spielversion,Newer game version
+Spielstand unvollständig,Save incomplete
+Plätze fehlerhaft,Seats invalid
+Plätze passen nicht,Seats do not match
 "Warte auf die Antwort von %s. B: Angebot zurückziehen.","Waiting for %s to answer. B: withdraw the offer."
 %s zieht das Angebot an %s zurück.,%s {withdraws|withdraw} the offer to %s.
 Dieses Angebot gilt nicht mehr.,This offer is no longer valid.

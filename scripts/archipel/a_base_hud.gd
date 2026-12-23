@@ -98,8 +98,8 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	_explain_hint.name = "explain_hint"
 	_explain_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_explain_hint.add_theme_constant_override("separation", 6)
-	_explain_hint.add_child(ButtonGlyph.make(kind, &"explain", 26.0))
-	_explain_hint.add_child(KeyHints._label("Erklärung", UITheme.FS_SMALL + 1, false, true))
+	_explain_hint.add_child(ButtonGlyph.make(kind, &"explain", UITheme.KEY_GLYPH))
+	_explain_hint.add_child(KeyHints._label("Erklärung", UITheme.FS_BODY, false, true))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(16, 0)
 	_explain_hint.add_child(gap)
