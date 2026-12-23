@@ -98,6 +98,7 @@ func _ready() -> void:
 	PlayerNames.path = PlayerNames.DEFAULT_PATH if settings_path != "" else ""
 	if qa:
 		QaAutoplay.redirect_files()
+	Settings.live_path = settings_path if settings_path != "" and not qa else ""
 	Settings.apply_audio(settings)
 	Settings.apply_display(settings)
 	Settings.apply_speed(settings)
@@ -138,6 +139,9 @@ func _print_start_time() -> void:
 
 
 func _exit_tree() -> void:
+	# Beim Beenden Fensterlage, -größe und Bildschirm merken (save_settings nimmt sie vom echten Fenster).
+	if Settings.live_path != "" and Settings.live_path == settings_path:
+		Settings.save_settings(settings, settings_path)
 	SteamLayer.on_unlock = Callable()
 	Crest.clear_cache()
 

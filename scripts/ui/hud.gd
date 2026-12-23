@@ -138,6 +138,9 @@ var _bar_area: MarginContainer
 var _hint: Label
 var _hint_row: HBoxContainer
 var _hint_sig := ""
+## Grundtext und Gerät der Tastenzeile (Neuaufbau beim Sprachwechsel).
+var _hint_base := ""
+var _hint_kind := "generic"
 var _toast  # EventRibbon (scripts/ui/event_ribbon.gd); .text und .visible wie früher beim Label
 var _cue  # EventRibbon: kurzer Hinweis oben statt der Aufforderungszeile
 var _cue_text := ""
@@ -307,6 +310,11 @@ func _ready() -> void:
 	_hint_row.alignment = BoxContainer.ALIGNMENT_END
 	_hint_row.add_theme_constant_override("separation", 6)
 	_hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Sprachwechsel: dieselbe Zeile in der neuen Sprache (mit Zusatz „Volk“), nicht nur die Grundzeile.
+	_hint_row.set_meta("refill", func():
+		var sig := _hint_sig
+		_hint_sig = ""
+		_fill_hint_row(sig, _hint_base, _hint_kind))
 	add_child(_hint_row)
 
 	# Ereignis-Meldung über der Aktionsleiste: kleines Stoffband statt Textkasten (EventRibbon, Mattis 18.12.).
@@ -850,6 +858,8 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	if sig == _hint_sig:
 		return
 	_hint_sig = sig
+	_hint_base = base
+	_hint_kind = kind
 	KeyHints.fill(_hint_row, kind, base, UITheme.KEY_GLYPH, UITheme.FS_BODY, true)
 	# Auf der Aktionsleiste (beide Spiele) steht dazu die Taste der Volkskarte (K / rechter Stickdruck).
 	if base.begins_with("Links/Rechts: ") and base.contains("A: ausführen"):  # i18n: aus

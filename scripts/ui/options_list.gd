@@ -168,7 +168,15 @@ func _enter_tree() -> void:
 	var r := get_node_or_null("/root/InputRouter")
 	if r != null:
 		r.wheel.connect(_on_wheel)
+		r.window_mode_changed.connect(_on_window_mode)
 	_render.call_deferred()
+
+
+## F11/Alt+Enter bei offenen Optionen: angezeigten (und beim Schließen gespeicherten) Modus nachziehen.
+func _on_window_mode(mode: String) -> void:
+	values.window_mode = mode
+	if is_visible_in_tree():
+		_render()
 
 
 ## Mausrad blättert zeilenweise (ohne Umlauf).
@@ -186,7 +194,12 @@ func visible_rows(view_h: float) -> int:
 	for c in box.get_children():
 		if c != _list and c.visible:
 			rest += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
-	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (UITheme.ROW_H + ROW_GAP)), MIN_VISIBLE, MAX_VISIBLE)
+	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (row_h() + ROW_GAP)), MIN_VISIBLE, MAX_VISIBLE)
+
+
+## Zeilenhöhe: bei größerer Schrift (115/130 %) höher, sonst ragt der Text unten aus dem Kasten. Fest je Einstellung.
+static func row_h() -> float:
+	return UITheme.ROW_H + float(UITheme.fs(UITheme.FS_SUBHEAD) - UITheme.FS_SUBHEAD)
 
 
 ## Kleine Pfeile über und unter der Liste, wenn dort weitere Zeilen folgen (verschieben nichts).
@@ -201,6 +214,9 @@ func _draw_more() -> void:
 
 func setup(current: Dictionary) -> void:
 	values = Settings.sanitize(current)
+	# Per F11 gewechselt, seit die Kopie entstand: angezeigt wird der echte Modus.
+	if Settings.shown_mode() != "":
+		values.window_mode = Settings.shown_mode()
 	page = "main"
 	_set_rows()
 	_index = 0
@@ -340,6 +356,9 @@ func _change(step: int) -> void:
 			var li := posmod(Settings.language_index(values.language) + step, Settings.LANGUAGES.size())
 			values.language = Settings.LANGUAGES[li][0]
 			I18n.apply(values.language)
+			# Tastenzeilen (HUD, Pause, Menüs) wurden beim Aufbau übersetzt: in der neuen Sprache neu füllen.
+			if is_inside_tree():
+				KeyHints.refresh_all(get_tree())
 		"window_mode":
 			var w := posmod(Settings.window_mode_index(values.window_mode) + step, Settings.WINDOW_MODES.size())
 			values.window_mode = Settings.WINDOW_MODES[w][0]
@@ -404,6 +423,7 @@ func _exit_tree() -> void:
 	var r := get_node_or_null("/root/InputRouter")
 	if r != null:
 		r.wheel.disconnect(_on_wheel)
+		r.window_mode_changed.disconnect(_on_window_mode)
 
 
 func _close() -> void:
@@ -470,7 +490,7 @@ func _render() -> void:
 		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
 		# Inhalt in festem Platzhalter: Schriftzeichen aus Ersatzschriften (⯇ ✎) ändern die Zeilenhöhe nicht.
-		row.add_child(UITheme.fixed_slot(line, UITheme.ROW_H - 8.0))
+		row.add_child(UITheme.fixed_slot(line, row_h() - 8.0))
 		var name_l := Label.new()
 		name_l.text = LABELS[key]
 		name_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
