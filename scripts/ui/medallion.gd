@@ -40,6 +40,11 @@ var dim := false:
 	set(v):
 		dim = v
 		queue_redraw()
+## Kleines Wappenschild unten rechts am Porträt (aus z. B. in der Lobby, wo das Schild vor dem Namen steht).
+var shield := true:
+	set(v):
+		shield = v
+		queue_redraw()
 
 
 static func make(id: String, col: Color, px := 56.0) -> Control:
@@ -72,16 +77,16 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	var tex: Texture2D = Baked.texture(self, "medaillon|%s|%s|%s|%s|%s|%s" % [people_id, color.to_html(), letter, glow, dim, size],
-		size, _paint.bind(size, people_id, color, letter, glow, dim))
+	var tex: Texture2D = Baked.texture(self, "medaillon|%s|%s|%s|%s|%s|%s|%s" % [people_id, color.to_html(), letter, glow, dim, size, shield],
+		size, _paint.bind(size, people_id, color, letter, glow, dim, shield))
 	if tex != null:
 		Baked.blit(self, tex, Rect2(Vector2.ZERO, size))
 	else:
-		_paint(self, size, people_id, color, letter, glow, dim)
+		_paint(self, size, people_id, color, letter, glow, dim, shield)
 
 
 ## Alle Werte als Parameter: das Medaillon kann schon fort oder geändert sein, wenn das Bild gerechnet wird.
-static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Color, letter: String, glow: bool, dim: bool) -> void:
+static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Color, letter: String, glow: bool, dim: bool, with_shield := true) -> void:
 	var side := minf(size.x, size.y)
 	var c := size * 0.5
 	var r := side * 0.5
@@ -112,7 +117,8 @@ static func _paint(ci: CanvasItem, size: Vector2, people_id: String, color: Colo
 		# Dunkle Fuge zwischen Porträt und Volksring: helle Porträtgründe (Handelsliga, Elfenbein) heben sich sonst
 		# kaum vom hellen Ring ab.
 		ci.draw_arc(c, inner, 0.0, TAU, SEGMENTS, UITheme.INK, maxf(1.5, side / 36.0), true)
-		_shield(ci, size, people_id, color, mod)
+		if with_shield:
+			_shield(ci, size, people_id, color, mod)
 		return
 	var crest := Crest.texture(people_id) if people_id != "" else null
 	if crest != null:
