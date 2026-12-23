@@ -310,7 +310,7 @@ static func shortage_note(gains: Array, lost: Array) -> String:
 				if p < gains.size() and int(gains[p][r]) > 0:
 					partial = true
 		if short:
-			return ("Die Bank hat nicht genug %s – es gibt nur den Rest." if partial else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[r]
+			return ("Die Bank hat nicht genug %s – es gibt nur den Rest." if partial else "Die Bank hat zu wenig %s – niemand bekommt etwas.") % Res.NAMES[r]
 	return ""
 
 

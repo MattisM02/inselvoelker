@@ -1269,6 +1269,8 @@ func test_seven_log_lines() -> void:
 	eq(I18n.english("Seefahrerbund: 9 Karten, wirft erst ab 11 ab."), "Seafarers: 9 cards, only discards from 11 cards.", "englisch: verschont")
 	eq(I18n.english("Bergvolk: 9 Karten, wirft 4 ab."), I18n.english("Bergvolk") + ": 9 cards, discards 4.", "englisch: wirft ab")
 	eq(GS.seven_line("X", {"player": 0, "cards": 1, "limit": 7, "discard": 0}), "X: 1 Karte, wirft erst ab 8 ab.", "Einzahl")
+	eq(GS.seven_line("X", {"player": 0, "cards": 4, "limit": 6, "discard": 0}), "X: 4 Karten, wirft schon ab 7 ab.", "früher abwerfen: schon")
+	eq(I18n.english("Handelsliga: 4 Karten, wirft schon ab 7 ab."), I18n.english("Handelsliga") + ": 4 cards, already discards from 7 cards.", "englisch: schon")
 
 
 func test_seven_single_victim_and_no_cards() -> void:
@@ -6794,7 +6796,7 @@ func test_rand_shortage() -> void:
 	if check(produced.size() == 1, "Ertrag gemeldet"):
 		var d: Dictionary = produced[0][1]
 		eq(int(d.lost[0][r]) + int(d.lost[1][r]), 3, "entgangene Karten stehen in lost")
-		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[r], "Tafel: niemand bekommt es")
+		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt etwas." % Res.NAMES[r], "Tafel: niemand bekommt etwas")
 	# Genau so viel wie verlangt: alle bekommen alles.
 	g.bank[r] = 3
 	g.players[2].res[r] -= 1
