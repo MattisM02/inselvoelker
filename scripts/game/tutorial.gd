@@ -932,6 +932,9 @@ func open_pause() -> void:
 	pause_menu.cfg = game.cfg
 	pause_menu.owner_name = "Tutorial"
 	pause_menu.quit_question = "Tutorial verlassen und zum Hauptmenü?"
+	# Titel „Pause – Tutorial“ und Tastenbilder des benutzten Geräts (wie im Spiel).
+	pause_menu.kind = kind
+	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
 	pause_menu.quit_confirmed.connect(func():

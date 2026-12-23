@@ -820,3 +820,14 @@ static func label(text: String, kind := "body", color: Color = PARCHMENT) -> Lab
 ## „1 Karte“, „3 Karten“ – Kartenzahl mit passender Einzahl/Mehrzahl.
 static func cards(n: int) -> String:
 	return "%d Karte" % n if n == 1 else "%d Karten" % n
+
+
+## Seitenwechsel in Menüs (Hauptmenü und Pause gleich): die neue Tafel blendet in T_STD ein, ohne Lage oder
+## Größe zu ändern (auch bei „Bewegung reduzieren“ passend). Liefert den Tween (null außerhalb des Baums).
+static func fade_in(w: Control) -> Tween:
+	if not w.is_inside_tree():
+		return null
+	w.modulate.a = 0.0
+	var t := w.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(w, "modulate:a", 1.0, T_STD)
+	return t
