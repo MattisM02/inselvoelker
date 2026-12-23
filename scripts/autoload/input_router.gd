@@ -23,8 +23,9 @@ signal wheel(step: int, pos: Vector2)
 ## Maus gezogen (Kamera): Linksziehen auf freier Fläche und Rechtsziehen erst ab DRAG_PX, mittlere Taste
 ## sofort. rel = Bewegung seit dem letzten Ereignis, pos = Zeiger jetzt.
 signal pointer_drag(button: int, rel: Vector2, pos: Vector2)
-## Gesamtansicht gewünscht: Doppelklick mit der mittleren Maustaste.
-signal camera_home
+## Gesamtansicht gewünscht: Doppelklick mit der mittleren Maustaste, Pos1 oder LB (Tastatur Q) halten,
+## in beiden Spielen gleich. device = wer sie wünscht (Maus und Pos1: KEYBOARD).
+signal camera_home(device: int)
 ## F11 oder Alt+Enter hat den Fenstermodus gewechselt (Optionen zeigen ihn sofort an).
 signal window_mode_changed(mode: String)
 
@@ -197,6 +198,10 @@ const DRAG_PX := 8.0
 var _drag := {}
 ## Gehaltene Richtungstasten der Tastatur (physischer Code -> Restzeit bis zur nächsten Wiederholung).
 var _key_repeat := {}
+## LB (wegzoomen) so lange gehalten (s) wird zur Gesamtansicht: kurz drücken zoomt einen Schritt weg wie bisher.
+const HOME_HOLD := 0.5
+## device -> Sekunden, die LB schon gehalten wird (-1 = Gesamtansicht für diesen Druck schon gemeldet).
+var _home_hold := {}
 ## Maus zuletzt benutzt (Bewegung oder Klick, Zeiger im Fenster). Eine Taste oder ein Controller beendet das.
 var mouse_active := false
 ## Letzte Zeigerposition (Viewport).
@@ -327,11 +332,9 @@ func _input(event: InputEvent) -> void:
 			# Steuerkreuz ist ein echter Knopf (anders als der Stick): zählt auch als „beliebige Taste“.
 			if event.pressed:
 				any_button.emit(d)
-		elif b == JOY_BUTTON_RIGHT_STICK:
-			# Klick auf den rechten Stick: Kamera zurück zur Gesamtansicht (wie Pos1).
-			if event.pressed:
-				camera_home.emit()
 		elif JOY_BUTTONS.has(b):
+			# Rechter Stickdruck ist die Volkskarte (so steht er in allen Tastenzeilen); die Gesamtansicht
+			# liegt auf LB halten (_process), Maus (Doppelklick Mitte) und Pos1.
 			var cmd := button_command(device_kind(d), b)
 			if event.pressed:
 				_held.get_or_add(d, {})[b] = cmd
@@ -389,6 +392,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 		if not keys.has(code):
+			# Pos1: Gesamtansicht (in beiden Spielen; zählt weiter auch als „beliebige Taste“).
+			if code == KEY_HOME and event.pressed and not event.echo:
+				camera_home.emit(KEYBOARD)
 			# Taste ohne Befehl (Buchstabe, F-Taste …): zählt wie beim Controller als „beliebige Taste“
 			# (Lobby-Beitritt). Reine Umschalt-/Strg-/Alt-Tasten und Kombinationen (Alt+Tab) nicht.
 			if event.pressed and not event.echo and not (event.alt_pressed or event.ctrl_pressed or event.meta_pressed) \
@@ -439,7 +445,7 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 	if b == MOUSE_BUTTON_MIDDLE:
 		if event.pressed and event.double_click:
 			_drag.erase(b)
-			camera_home.emit()
+			camera_home.emit(KEYBOARD)
 		elif event.pressed:
 			_drag[b] = {"start": event.position, "last": event.position, "active": true, "cmd": &""}
 		else:
@@ -582,6 +588,7 @@ func _process(delta: float) -> void:
 		if _refresh_left <= 0.0:
 			_refresh_left = POINTER_REFRESH
 			refresh_pointer()
+	_watch_home_hold(delta)
 	for d in _joy.keys():
 		if not _joy.has(d):
 			continue
@@ -593,6 +600,24 @@ func _process(delta: float) -> void:
 			if active[dir] <= 0.0:
 				active[dir] = maxf(active[dir] + REPEAT_INTERVAL, 0.0)
 				pressed.emit(d, dir)
+
+
+## LB (bzw. seine Taste) HOME_HOLD lang gehalten: einmal je Druck die Gesamtansicht melden.
+func _watch_home_hold(delta: float) -> void:
+	for d in _home_hold.keys():
+		if not _held.has(d) or not (_held[d] as Dictionary).values().has(&"lb"):
+			_home_hold.erase(d)
+	for d in _held:
+		if not (_held[d] as Dictionary).values().has(&"lb"):
+			continue
+		var t: float = _home_hold.get(d, 0.0)
+		if t < 0.0:
+			continue
+		t += delta
+		if t >= HOME_HOLD:
+			t = -1.0
+			camera_home.emit(d)
+		_home_hold[d] = t
 
 
 ## Trigger mit Hysterese: ein Druck je Durchziehen, Loslassen erst deutlich unterhalb.

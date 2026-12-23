@@ -1028,7 +1028,7 @@ func _claim_widget(w: Control, pos: Vector2) -> void:
 
 
 ## Kamera per Maus wie im Spiel: Rad zoomt zum Zeiger, Ziehen verschiebt bzw. dreht, Pos1/Doppelklick
-## mittlere Taste = Gesamtansicht.
+## mittlere Taste/LB halten = Gesamtansicht (InputRouter.camera_home).
 func _on_wheel(step: int, pos: Vector2) -> void:
 	if view != null and not is_paused():
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
@@ -1043,15 +1043,9 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 		view.pan_screen(pos - rel, pos)
 
 
-func _on_camera_home() -> void:
+func _on_camera_home(_device: int) -> void:
 	if view != null and not is_paused():
 		view.reset_view()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_HOME and view != null and not is_paused():
-		view.reset_view()
-		get_viewport().set_input_as_handled()
 
 
 func _on_event(kind: String, d: Dictionary) -> void:

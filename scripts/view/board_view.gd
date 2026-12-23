@@ -1016,6 +1016,11 @@ func glide_to(p: Vector3, zoom_to: float, seconds := 1.6) -> void:
 	_glide_left = seconds
 
 
+## Kamera ruht auf home_focus: weder verschoben noch einem Fokus (Auswahl) folgend.
+func resting() -> bool:
+	return _pan == Vector3.ZERO and _focus == Vector3.INF
+
+
 ## Nächste Kamerafahrt (z. B. ein Sprung zu einer anderen Insel) einige Zeit langsam gleiten lassen.
 func soften(seconds: float) -> void:
 	_glide_left = seconds
@@ -1424,6 +1429,15 @@ func dice_call_pos() -> Vector2:
 	if _dice_center_px == Vector2.INF:
 		return Vector2.INF
 	return _hover_px() + Vector2(0, HOVER_PX * _view_size.y / 720.0 * 0.95)
+
+
+## Fläche der schwebenden Würfel samt Ruf „Würfeln“ darunter (Bildpunkte); leer, solange kein Würfelplatz steht.
+func dice_hover_rect() -> Rect2:
+	if _dice_center_px == Vector2.INF:
+		return Rect2()
+	var k := _view_size.y / 720.0
+	var c := _hover_px()
+	return Rect2(c.x - HOVER_PX * 1.6 * k, c.y - HOVER_PX * 0.85 * k, HOVER_PX * 3.2 * k, HOVER_PX * 2.3 * k)
 
 
 func _hover_px() -> Vector2:
