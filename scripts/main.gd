@@ -70,6 +70,7 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
+	_ready_ms = Time.get_ticks_msec()
 	var qa := QaAutoplay.wanted()
 	if qa:
 		QaAutoplay.isolate(self)
@@ -121,8 +122,19 @@ func _ready() -> void:
 	add_child(toast)
 	SteamLayer.on_unlock = toast.push
 	_show_menu()
+	if "--ladezeit" in OS.get_cmdline_user_args():
+		_print_start_time.call_deferred()
 	if qa:
 		add_child(QaAutoplay.new())
+
+
+## Messung (`-- --ladezeit`): Zeit seit Programmstart, bis das Hauptmenü sein erstes Bild gezeigt hat.
+var _ready_ms := 0
+
+
+func _print_start_time() -> void:
+	await RenderingServer.frame_post_draw
+	print("LADEZEIT Hauptmenü nach %d ms (Engine und Skripte bis main._ready %d ms)" % [Time.get_ticks_msec(), _ready_ms])  # i18n: aus
 
 
 func _exit_tree() -> void:

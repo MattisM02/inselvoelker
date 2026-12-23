@@ -36,6 +36,14 @@ static func texture(key: String) -> Texture2D:
 	return _tex[key]
 
 
+## Alle Kartenbilder im Hintergrund laden (Hauptmenü), damit die erste Karte, Münze oder Ertragstafel in der
+## Partie nicht 10–17 ms auf das Entpacken wartet. texture() übernimmt sie dann fertig.
+static func warm_up() -> void:
+	for f in ResourceLoader.list_directory(CARD_DIR):
+		if f.ends_with(".webp") and not _tex.has(f.get_basename()):
+			ResourceLoader.load_threaded_request(CARD_DIR + f)
+
+
 static func res_texture(r: int) -> Texture2D:
 	return texture("res_" + Res.KEYS[r])
 
@@ -65,9 +73,17 @@ static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tin
 	var f := UITheme.font_bold()
 	var word := ci.tr(title)
 	var fs := UITheme.FS_SMALL
-	while fs > UITheme.MIN_FONT and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6:
+	var room := rect.size.x - 6
+	while fs > UITheme.MIN_FONT and f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 		fs -= 1
-	ci.draw_string(f, rect.position + Vector2(3, 15), word, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6, fs, Color(UITheme.INK, tint.a))
+	# Passt das Wort auch in der kleinsten Schrift nicht („Quader“, „Bretter“), wird es leicht schmaler gesetzt statt
+	# abgeschnitten.
+	var w := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var squeeze := minf(1.0, room / maxf(w, 1.0))
+	var mid := rect.position.x + rect.size.x * 0.5
+	ci.draw_set_transform(Vector2(mid * (1.0 - squeeze), 0), 0.0, Vector2(squeeze, 1.0))
+	ci.draw_string(f, Vector2(mid - w * 0.5, rect.position.y + 15), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UITheme.INK, tint.a))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var s := rect.size.x * 0.8
 	draw_good(ci, Rect2(rect.position + Vector2((rect.size.x - s) * 0.5, 16), Vector2(s, s)), good, tint.a < 1.0)
 
