@@ -134,7 +134,11 @@ func test_save_continue_to_win() -> void:
 	eq(gs.save_slot, 1, "neue Partie belegt Platz 1")
 	eq(SaveSlots.read(1).status, "ok", "Platz 1 sofort gespeichert")
 	var me := Bot.new(5)
-	await _play(gs, func(): return gs.game.turn_number >= 4, me)
+	# Gespeichert wird zu Beginn eines Zugs des Menschen, wenn seit seinem letzten Zug etwas passiert ist: Nach dem
+	# Laden erscheint dann die Tafel „Seit deinem Zug“ (unabhängig von Brett und Startwurf; ab Zug 4 = schon gesichert).
+	var human: int = gs.single_human()
+	await _play(gs, func(): return gs.game.turn_number >= 4 and gs.game.active == human and gs.game.phase == Game.Phase.ROLL \
+			and not gs._since[human].board(gs.game).is_empty(), me)
 	await frames(2)
 	var info: Dictionary = SaveSlots.read(1)
 	check(int(info.meta.get("turn", 0)) >= 3, "automatisch gespeichert nach Zügen (Zug %d)" % int(info.meta.get("turn", 0)))
