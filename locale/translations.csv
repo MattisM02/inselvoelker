@@ -1289,7 +1289,8 @@ Spieler 1: %s Tempo,Player 1: %s speed
 Brett,Board
 Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
-%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d tiles · %d harbors · goal %d points (adjustable in the lobby).
+%d Felder · %d Häfen · Ziel %d Punkte.,%d tiles · %d harbors · goal %d points.
+Siegpunkte,Victory points
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
 Controller von %s getrennt,%s's controller disconnected
 Controller wieder verbinden oder mit einem anderen Gerät den Platz übernehmen. Bis dahin ruht die Partie.,Reconnect the controller or take over the seat with another device. The game waits until then.

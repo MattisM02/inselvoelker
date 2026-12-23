@@ -2075,11 +2075,13 @@ func test_new_game_flow() -> void:
 	eq(menu._buttons[menu._index].id, "new", "Runter aus der unteren Zeile im Kreis: Neues Spiel")
 	press(&"accept")
 	var t = menu._widget
-	eq(t.values, {"controllers": 1, "players": 1, "board": "standard"}, "Vorbelegung ohne Controller: 1 Gerät, 1 Spieler, Brett Normal")
+	eq(t.values, {"controllers": 1, "players": 1, "board": "standard", "win": 10}, "Vorbelegung ohne Controller: 1 Gerät, 1 Spieler, Brett Normal, 10 Siegpunkte")
 	eq(t.current_row(), "start", "Fokus auf Weiter")
-	# Brettgröße steht in „Neues Spiel“ (über Weiter), nicht mehr in der Lobby.
+	# Brettgröße und Siegpunkte stehen in „Neues Spiel“ (über Weiter), nicht mehr in der Lobby.
 	press(&"up")
-	eq(t.current_row(), "board", "über Weiter: Brett")
+	eq(t.current_row(), "win", "über Weiter: Siegpunkte")
+	press(&"up")
+	eq(t.current_row(), "board", "darüber: Brett")
 	press(&"right")
 	eq(t.values.board, "gross", "⯈ Brett: Groß")
 	press(&"right")
@@ -2090,17 +2092,22 @@ func test_new_game_flow() -> void:
 	press(&"left")
 	eq(t.values.board, "gross", "⯇ Groß")
 	check(t.note_text().contains("Felder"), "Hinweis zur Brettgröße: Felder, Häfen, Ziel")
+	eq(t.values.win, 15, "Siegpunkte: Vorgabe von Groß")
+	press(&"down")
+	press(&"right")
+	eq(t.values.win, 16, "⯈ Siegpunkte + 1")
+	press(&"up")
 	press(&"up")
 	press(&"right")
 	eq(t.values.players, 2, "Spieler 2")
 	press(&"up")
 	press(&"right")
 	press(&"right")
-	eq(t.values, {"controllers": 3, "players": 3, "board": "gross"}, "Controller wachsen, Spieler ziehen mit")
+	eq(t.values, {"controllers": 3, "players": 3, "board": "gross", "win": 16}, "Controller wachsen, Spieler ziehen mit")
 	press(&"down")
 	press(&"left")
 	eq(t.values.players, 4, "Spieler nie unter der Controllerzahl (umlaufend 4)")
-	t.values = {"controllers": 1, "players": 2, "board": "gross"}
+	t.values = {"controllers": 1, "players": 2, "board": "gross", "win": 16}
 	t._index = t.rows.find("start")
 	press(&"accept")
 	if not check(await wait_screen("lobby"), "Weiter öffnet die Lobby"):
@@ -2109,7 +2116,7 @@ func test_new_game_flow() -> void:
 	eq(lobby._seats.size(), 2, "Gerät ist gleich mit 2 Plätzen beigetreten")
 	check(lobby._seats.all(func(st): return st.device == KB), "beide Plätze an der Tastatur")
 	eq(lobby.get_options().board, "gross", "Lobby übernimmt die Brettgröße aus „Neues Spiel“")
-	eq(lobby.win_points, 15, "Ziel startet mit der Vorgabe von Groß")
+	eq(lobby.win_points, 16, "Lobby übernimmt die Siegpunkte aus „Neues Spiel“")
 	press(&"accept")
 	press(&"accept")
 	press(&"up")
@@ -2123,6 +2130,7 @@ func test_new_game_flow() -> void:
 	eq(gs.seats.size(), 3, "2 Menschen + 1 Computer aufgefüllt")
 	eq(gs.options.get("speed"), "fast", "Tempo aus der Lobby")
 	eq(gs.options.get("board"), "gross", "Brettgröße aus „Neues Spiel“")
+	eq(int(gs.options.get("win_points", 0)), 16, "Siegpunkte aus „Neues Spiel“")
 	eq(str(_main.settings.bot_speed), "fast", "Tempo wird als Vorbelegung gemerkt")
 	# Anleitung startet immer von vorne: auch nach Lektion 2.
 	_main._start_tutorial(2)

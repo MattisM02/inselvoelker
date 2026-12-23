@@ -222,10 +222,14 @@ func test_lobby() -> void:
 	press(&"accept")
 	# Erst die Tafel „Online hosten“: Modus und Brettgröße, Fokus auf Weiter.
 	eq(menu().page, "host", "„Online hosten“ zeigt zuerst Modus und Brett")
-	eq(menu()._widget.rows, ["mode", "board", "start"], "Tafel: Modus, Brett, Weiter")
+	eq(menu()._widget.rows, ["mode", "board", "win", "start"], "Tafel: Modus, Brett, Siegpunkte, Weiter")
+	press(&"up")
+	press(&"right")
 	press(&"up")
 	press(&"right")
 	var board: String = menu()._widget.values.board
+	var win: int = menu()._widget.values.win
+	press(&"down")
 	press(&"down")
 	press(&"accept")
 	await frames(3)
@@ -236,6 +240,8 @@ func test_lobby() -> void:
 	eq(lb.net_role, "host", "Lobby im Host-Modus")
 	eq(lb.get_options().board, board, "Lobby übernimmt die Brettgröße der Tafel")
 	eq(lb.net_state().get("board"), Lobby.BOARD_SIZES.map(func(b): return b[0]).find(board), "Gäste bekommen die Brettgröße")
+	eq(lb.win_points, win, "Lobby übernimmt die Siegpunkte der Tafel")
+	eq(lb.net_state().get("win"), win, "Gäste bekommen die Siegpunkte")
 	eq(lb._seats.size(), 1, "der Host sitzt schon auf Platz 1")
 	var code: String = s.best_code()
 	var d: Dictionary = NetCode.decode(code)
