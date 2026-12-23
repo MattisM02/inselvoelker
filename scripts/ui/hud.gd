@@ -702,10 +702,12 @@ func _tile_body(tile: Control, game, p) -> void:
 	var marks := HBoxContainer.new()
 	marks.position = Vector2(72, 60)
 	marks.add_theme_constant_override("separation", 5)
+	# Titel als „+2“ in Gold: nicht mit dem Wächter-Zähler (Schild + Anzahl) zu verwechseln.
+	var bonus := "+%d" % int(game.cfg.get("bonus_points", 2))
 	if game.longest_road_holder == p.index:
-		marks.add_child(_plaque("strasse", "2", 16, false, UITheme.GOLD))
+		marks.add_child(_title_plaque("strasse", bonus, "Längster Handelsweg"))
 	if game.largest_army_holder == p.index:
-		marks.add_child(_plaque("schild", "2", 16, false, UITheme.GOLD))
+		marks.add_child(_title_plaque("schild", bonus, "Stärkste Wache"))
 	tile.add_child(marks)
 
 
@@ -726,6 +728,15 @@ func _plaque(sym: String, num: String, px: float, big := false, border: Color = 
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		h.add_child(l)
 	pc.add_child(h)
+	return pc
+
+
+## Titel (Längster Handelsweg, Stärkste Wache): Symbol und „+2“ in Gold, Goldrand.
+func _title_plaque(sym: String, num: String, _title: String) -> Control:
+	var pc := _plaque(sym, num, 16, false, UITheme.GOLD)
+	pc.name = "Title_" + sym
+	var h: HBoxContainer = pc.get_child(0)
+	(h.get_child(1) as Label).add_theme_color_override("font_color", UITheme.GOLD)
 	return pc
 
 
