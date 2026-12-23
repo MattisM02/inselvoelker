@@ -932,6 +932,11 @@ func _tile_body(tile: Control, game, p) -> void:
 		mark.max_level = p.ability_max_level()
 		mark.position = MEDALLION_POS
 		tile.add_child(mark)
+		# Das Wappenschild unten rechts am Porträt liegt dort, wo der Ring verläuft: als eigene Lage über dem Ring,
+		# sonst schneidet der Ring quer durch das Wappen.
+		var med = tile.get_node("TileMedallion")
+		if Medallion.avatar(p.people_id) != null:
+			_shield_over_ring(tile, med, p)
 	var card = GameCard.back(p.color(), shown_cards(p.index), CARD_PX)
 	card.name = "CardBack"
 	card.position = CARD_POS
@@ -961,6 +966,21 @@ func _tile_body(tile: Control, game, p) -> void:
 	if game.largest_army_holder == p.index:
 		marks.add_child(_title_plaque("schild", bonus, "Stärkste Wache"))
 	tile.add_child(marks)
+
+
+## Wappenschild des Porträts als eigene Lage über dem Ladering (Medaillon zeichnet es dann nicht selbst).
+func _shield_over_ring(tile: Control, med, p) -> void:
+	med.shield = false
+	var crest := Control.new()
+	crest.name = "TileShield"
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crest.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	crest.position = MEDALLION_POS
+	crest.size = Vector2(MEDALLION_PX, MEDALLION_PX)
+	var pid: String = p.people_id
+	var pcol: Color = p.color()
+	crest.draw.connect(func(): Medallion._shield(crest, crest.size, pid, pcol, UITheme.OFF_TINT if med.dim else Color.WHITE))
+	tile.add_child(crest)
 
 
 ## Plakette: Symbol + Zahl auf dunklem Holz mit Messingrand. big: Siegpunkte (größer, Goldrand).
