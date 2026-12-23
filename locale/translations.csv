@@ -593,7 +593,8 @@ zurück,back
 ändern,change
 Alle Plätze belegt – welcher wird überschrieben?,All slots are taken – which one should be overwritten?
 Platz %d wirklich löschen?,Really delete slot %d?
-Platz %d überschreiben? Die Partie dort geht verloren.,Overwrite slot %d? The game stored there will be lost.
+Platz %d wirklich überschreiben?,Really overwrite slot %d?
+"Ja, überschreiben","Yes, overwrite"
 B: zurück,B: back
 Platz %d,Slot %d
 Frei,Empty

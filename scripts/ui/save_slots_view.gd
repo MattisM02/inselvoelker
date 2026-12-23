@@ -1,14 +1,16 @@
 extends PanelContainer
 ## Spielstände als vier Karten (Hauptmenü „Spiel laden“ bzw. Auswahl „Welcher Platz wird überschrieben?“).
 ## Je Karte: Wappen der Völker mit offenen Siegpunkten, Zugnummer, Datum/Uhrzeit, Brett-Miniatur.
-## Bedienung nur über handle(cmd): ⯇ ⯈ wählt, A lädt bzw. überschreibt (mit Rückfrage), X fragt nach dem Löschen
-## (delete_requested: das Menü zeigt eine eigene Sicherheitsfrage mit vorausgewähltem „Nein“), B schließt bzw. bricht
-## die Rückfrage ab.
+## Bedienung nur über handle(cmd): ⯇ ⯈ wählt, A lädt bzw. fragt nach dem Überschreiben (overwrite_requested),
+## X fragt nach dem Löschen (delete_requested), B schließt. Beide Sicherheitsfragen zeigt das Menü als eigene Tafel
+## mit vorausgewähltem „Nein“ (main_menu.gd).
 
 signal chosen(slot: int)
 signal closed
 ## X auf einem belegten Platz: Löschen erst nach der Sicherheitsfrage im Menü (main_menu.gd).
 signal delete_requested(slot: int)
+## A auf einem Platz in der Auswahl „welcher wird überschrieben?“: Überschreiben erst nach der Sicherheitsfrage im Menü.
+signal overwrite_requested(slot: int)
 ## Passende Tastenhinweise für die Fußzeile des Menüs: [[Befehl, Text], ...].
 signal hints_changed(pairs: Array)
 
@@ -23,11 +25,8 @@ const HexBoard = preload("res://scripts/core/hex_board.gd")
 var mode := "load"
 var infos: Array = []
 var index := 0
-## "" | "overwrite": offene Rückfrage zur gewählten Karte.
-var confirm := ""
 var _row: HBoxContainer
 var _title: Label
-var _hint: Label
 var _cards: Array = []
 
 
@@ -41,19 +40,12 @@ func _init() -> void:
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	box.add_child(_row)
-	_hint = Label.new()
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
-	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	# Nur für Rückfragen; feste Zeile, damit die Karten stehen bleiben. Tasten stehen in der Fußzeile des Menüs.
-	box.add_child(UITheme.fixed_slot(_hint, UITheme.fs(UITheme.FS_BODY) * 1.5))
 
 
 ## Karten neu einlesen. select = Platz, der markiert sein soll (0 = erster sinnvoller).
 func setup(view_mode := "load", select := 0) -> void:
 	mode = view_mode
 	infos = SaveSlots.read_all()
-	confirm = ""
 	index = 0
 	if select > 0:
 		index = select - 1
@@ -74,16 +66,6 @@ func handle(cmd: StringName) -> void:
 	if infos.is_empty():
 		return
 	var info: Dictionary = infos[index]
-	if confirm != "":
-		match cmd:
-			&"accept":
-				confirm = ""
-				chosen.emit(current_slot())
-				return
-			&"back":
-				confirm = ""
-		_render()
-		return
 	match cmd:
 		&"left", &"up":
 			index = wrapi(index - 1, 0, infos.size())
@@ -98,7 +80,8 @@ func handle(cmd: StringName) -> void:
 					return
 				Audio.play("trade_no", -10.0)
 			else:
-				confirm = "overwrite"
+				overwrite_requested.emit(current_slot())
+				return
 		&"x":
 			if info.status != "empty":
 				delete_requested.emit(current_slot())
@@ -115,7 +98,7 @@ func handle(cmd: StringName) -> void:
 func hover(pos: Vector2) -> StringName:
 	for i in _cards.size():
 		if Pointer.over(_cards[i], pos):
-			if i != index and confirm == "":
+			if i != index:
 				index = i
 				_render()
 			return &"accept"
@@ -130,19 +113,11 @@ func _render() -> void:
 		var card := _card(infos[i], i == index)
 		_row.add_child(card)
 		_cards.append(card)
-	match confirm:
-		"overwrite":
-			_hint.text = "Platz %d überschreiben? Die Partie dort geht verloren." % current_slot()
-		_:
-			_hint.text = ""
 	hints_changed.emit(key_hints())
 
 
 ## Tastenhinweise zum aktuellen Zustand: nur Tasten, die gerade etwas bewirken.
 func key_hints() -> Array:
-	match confirm:
-		"overwrite":
-			return [[&"accept", "Überschreiben"], [&"back", "Abbrechen"]]
 	var status: String = infos[index].status if not infos.is_empty() else "empty"
 	var out: Array = []
 	if mode != "load":
