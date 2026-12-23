@@ -8,6 +8,7 @@ extends RefCounted
 ## Zwischendatei bzw. die Sicherung.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const SafeFile = preload("res://scripts/core/safe_file.gd")
 
 const FORMAT := "inselvoelker-archipel"
 ## Version der Datei (Hülle). Der Zustand darin hat seine eigene (AGame.SAVE_VERSION).
@@ -59,27 +60,14 @@ static func write(state: Dictionary, seats: Array, options: Dictionary, bot_seed
 		doc["bot_state"] = bot_state
 	var p := path(online)
 	var tmp := p + ".tmp"
-	var bytes := JSON.stringify(doc).to_utf8_buffer()
-	var f := FileAccess.open(tmp, FileAccess.WRITE_READ)
-	if f == null:
+	var err := SafeFile.write_tmp(tmp, JSON.stringify(doc).to_utf8_buffer())
+	if err == ERR_CANT_OPEN:
 		return "Datei lässt sich nicht schreiben"
-	f.store_buffer(bytes)
-	f.flush()
-	f.seek(0)
-	var complete := f.get_buffer(bytes.size()) == bytes
-	f.close()
-	if not complete:
-		DirAccess.remove_absolute(tmp)
+	if err != OK:
 		return "Datei unvollständig geschrieben. Ist der Datenträger voll?"
-	if FileAccess.file_exists(p):
-		var old := _read_file(p)
-		# Gut: wird zur Sicherung. Unlesbar: beiseitelegen statt überschreiben, die Sicherung bleibt.
-		var aside := p + (".bak" if old.status in ["ok", "outdated"] else ".broken")
-		if FileAccess.file_exists(aside):
-			DirAccess.remove_absolute(aside)
-		if DirAccess.rename_absolute(p, aside) != OK:
-			return "Datei lässt sich nicht umbenennen"
-	if DirAccess.rename_absolute(tmp, p) != OK:
+	# Gut: wird zur Sicherung. Unlesbar: beiseitelegen statt überschreiben, die Sicherung bleibt.
+	var old_ok: bool = FileAccess.file_exists(p) and _read_file(p).status in ["ok", "outdated"]
+	if SafeFile.commit(tmp, p, old_ok) != OK:
 		return "Datei lässt sich nicht umbenennen"
 	_cache.clear()
 	return ""

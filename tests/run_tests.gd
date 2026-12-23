@@ -48,6 +48,7 @@ const Crest = preload("res://scripts/ui/crest.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const SafeFile = preload("res://scripts/core/safe_file.gd")
 const RandEnde = preload("res://tests/rand_ende.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
@@ -93,7 +94,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_safe_file", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -6418,7 +6419,7 @@ func test_player_names() -> void:
 	var old_path: String = PN.path
 	PN.path = "user://test_spielernamen_%d.json" % OS.get_process_id()
 	if FileAccess.file_exists(PN.path):
-		DirAccess.remove_absolute(PN.path)
+		SafeFile.delete(PN.path)
 	PN.remember("Anna")
 	PN.remember("Spieler 2")
 	PN.remember("Ben")
@@ -6430,8 +6431,13 @@ func test_player_names() -> void:
 	var f := FileAccess.open(PN.path, FileAccess.WRITE)
 	f.store_string("{ kaputt")
 	f.close()
-	eq(PN.recent(), [], "kaputte Datei: leere Schnellauswahl")
-	DirAccess.remove_absolute(PN.path)
+	eq(PN.recent(), ["N8", "N7", "N6", "N5", "N4", "N3"], "kaputte Datei: Sicherung (vorletzter Stand)")
+	SafeFile.delete(PN.path)
+	f = FileAccess.open(PN.path, FileAccess.WRITE)
+	f.store_string("{ kaputt")
+	f.close()
+	eq(PN.recent(), [], "kaputte Datei ohne Sicherung: leere Schnellauswahl")
+	SafeFile.delete(PN.path)
 	PN.path = old_path
 
 
@@ -6750,6 +6756,100 @@ func test_user_files() -> void:
 			"/neu/settings.cfg", "/neu/saves/slot_1.json", "/neu/saves/slot_1.json.bak", "/neu/saves/slot_2.json", "/neu/saves", "/neu/umzug.cfg", "/neu", ""]:
 		DirAccess.remove_absolute(base + f)
 	check(not DirAccess.dir_exists_absolute(base), "Testordner aufgeräumt")
+
+
+## Optionen, Statistik, Erfolge, Namen: abgeschnitten, Zufallsbytes, leer, schreibgeschützt, Absturz zwischen den
+## Umbenennungen, Datei einer älteren Version: Es gilt immer der letzte vollständige Stand, nie die Vorgabe.
+func test_safe_file() -> void:
+	var PS = load("res://scripts/core/player_stats.gd")
+	var PN = load("res://scripts/core/player_names.gd")
+	var dir := "user://test_safe_file_%d" % OS.get_process_id()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var sp := dir + "/settings.cfg"
+	var music := func(v: int) -> void:
+		var s := Settings.defaults()
+		s.music = v
+		Settings.save_settings(s, sp)
+	var loaded := func() -> int: return int(Settings.load_settings(sp).music)
+	music.call(3)
+	music.call(7)
+	eq(loaded.call(), 7, "Optionen: neuester Stand")
+	var good := FileAccess.get_file_as_string(sp)
+	_write_text(sp, good.left(good.length() - 10))
+	eq(loaded.call(), 3, "Optionen abgeschnitten: Sicherung")
+	var junk := PackedByteArray()
+	for i in 300:
+		junk.append((i * 73 + 41) % 256)
+	var f := FileAccess.open(sp, FileAccess.WRITE)
+	f.store_buffer(junk)
+	f.close()
+	eq(loaded.call(), 3, "Optionen Zufallsbytes: Sicherung")
+	_write_text(sp, "")
+	eq(loaded.call(), 3, "Optionen leer: Sicherung")
+	music.call(8)
+	eq(loaded.call(), 8, "über kaputter Datei speicherbar")
+	check(FileAccess.file_exists(sp + ".broken"), "kaputte Optionen beiseitegelegt")
+	eq(int(SafeFile.text_of(sp + ".bak").contains("music=3")), 1, "Sicherung blieb die gute Fassung")
+	# Absturz zwischen den Umbenennungen: Datei fehlt, .tmp ist der neueste Stand.
+	music.call(9)
+	DirAccess.rename_absolute(sp, sp + ".tmp")
+	eq(loaded.call(), 9, "Absturz beim Umbenennen: Zwischendatei")
+	music.call(4)
+	eq(loaded.call(), 4, "nach Absturz speicherbar")
+	# Schreibgeschützt (auch die Sicherung): Speichern klappt trotzdem.
+	FileAccess.set_read_only_attribute(sp, true)
+	FileAccess.set_read_only_attribute(sp + ".bak", true)
+	music.call(5)
+	music.call(6)
+	eq(loaded.call(), 6, "schreibgeschützte Optionen überschrieben")
+	# Ältere Version ohne Endmarke, ohne Sicherung: wird weiter gelesen.
+	for suffix in ["", ".tmp", ".bak", ".broken"]:
+		SafeFile.remove(sp + suffix)
+	var cf := ConfigFile.new()
+	var s := Settings.defaults()
+	s.music = 2
+	for key in s:
+		cf.set_value(Settings.SECTION, key, s[key])
+	cf.save(sp)
+	eq(loaded.call(), 2, "Optionen einer älteren Version")
+	music.call(1)
+	eq(loaded.call(), 1, "über älterer Version gespeichert")
+	# Statistik
+	var old_ps: String = PS.path
+	PS.path = dir + "/statistik.cfg"
+	PS.reset()
+	PS.record(["moewen"], "moewen", 30)
+	PS.record(["moewen"], "", 30)
+	_write_text(PS.path, "[moewen]\ngames=")
+	PS.reset()
+	eq(PS.of("moewen").games, 1, "Statistik kaputt: Sicherung")
+	PS.path = old_ps
+	PS.reset()
+	# Erfolge
+	var old_sl: String = SteamLayer.path
+	SteamLayer.path = dir + "/achievements.cfg"
+	SteamLayer.reset()
+	SteamLayer.unlock("FIRST_CITY")
+	SteamLayer.unlock("BIG_HARVEST")
+	_write_text(SteamLayer.path, "[erf")
+	SteamLayer.reset()
+	check(SteamLayer.is_unlocked("FIRST_CITY"), "Erfolge kaputt: Sicherung")
+	SteamLayer.unlock("HARBOR_2")
+	SteamLayer.reset()
+	check(SteamLayer.is_unlocked("FIRST_CITY") and SteamLayer.is_unlocked("HARBOR_2"), "Erfolge nach Wiederherstellung")
+	SteamLayer.path = old_sl
+	SteamLayer.reset()
+	# Namen
+	var old_pn: String = PN.path
+	PN.path = dir + "/spielernamen.json"
+	PN.remember("Anna")
+	PN.remember("Bert")
+	_write_text(PN.path, "{\"recent\": [\"Be")
+	eq(PN.recent(), ["Anna"], "Namen kaputt: Sicherung")
+	PN.path = old_pn
+	for file in DirAccess.get_files_at(dir):
+		SafeFile.remove(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
 
 
 func _write_text(file: String, text: String) -> void:
@@ -7355,14 +7455,14 @@ func test_achievements() -> void:
 	eq(PS.of("waldlaeufer").games, 0, "Statistik: Computer zählen nicht")
 	PS.path = "user://statistik_test.cfg"
 	PS.reset()
-	DirAccess.remove_absolute(PS.path)
+	SafeFile.delete(PS.path)
 	PS.record(["bergvolk", "waldlaeufer"], "waldlaeufer", 18)
 	PS.record(["waldlaeufer"], "waldlaeufer", 14)
 	PS.record(["waldlaeufer"], "bergvolk", 9)
 	PS.reset()
 	eq(PS.of("waldlaeufer"), {"games": 3, "wins": 2, "fastest": 14}, "Statistik nach Neuladen")
 	eq(PS.of("bergvolk"), {"games": 1, "wins": 0, "fastest": 0}, "Statistik: Niederlage ohne schnellsten Sieg")
-	DirAccess.remove_absolute(PS.path)
+	SafeFile.delete(PS.path)
 	PS.path = ""
 	PS.reset()
 	for id in ids:

@@ -5,6 +5,7 @@ extends RefCounted
 ## slot_N.json.broken), dann umbenennen.
 ## Ist slot_N.json kaputt oder fehlt sie, lädt read() den letzten vollständigen Stand aus .tmp bzw. .bak.
 
+const SafeFile = preload("res://scripts/core/safe_file.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 
 const SLOTS := 4
@@ -39,31 +40,16 @@ static func write(slot: int, data: Dictionary) -> String:
 	}
 	var p := path(slot)
 	var tmp := p + ".tmp"
-	var bak := p + ".bak"
-	var text := JSON.stringify(doc, "\t")
-	var f := FileAccess.open(tmp, FileAccess.WRITE_READ)
-	if f == null:
+	# Zurücklesen erkennt eine volle Platte, bevor der alte Stand angefasst wird.
+	var err := SafeFile.write_tmp(tmp, JSON.stringify(doc, "\t").to_utf8_buffer())
+	if err == ERR_CANT_OPEN:
 		return "Datei lässt sich nicht schreiben."
-	# Zurücklesen: erkennt eine volle Platte, bevor der alte Stand angefasst wird. Über dieselbe geöffnete
-	# Datei, denn neu öffnen kostet durch den Virenscanner rund 7 ms.
-	var bytes := text.to_utf8_buffer()
-	f.store_buffer(bytes)
-	f.flush()
-	f.seek(0)
-	var complete := f.get_buffer(bytes.size()) == bytes
-	f.close()
-	if not complete:
-		DirAccess.remove_absolute(tmp)
+	if err != OK:
 		return "Datei unvollständig geschrieben. Ist der Datenträger voll?"
-	if FileAccess.file_exists(p):
-		# Eine unlesbare Datei (beschädigt, neuere Spielversion) darf die gute Sicherung nicht verdrängen; sie wird
-		# auch nicht gelöscht, sondern als slot_N.json.broken beiseitegelegt.
-		var aside := bak if _read_file(p).status == "ok" else p + ".broken"
-		if FileAccess.file_exists(aside):
-			DirAccess.remove_absolute(aside)
-		if DirAccess.rename_absolute(p, aside) != OK:
-			return "Datei lässt sich nicht umbenennen."
-	if DirAccess.rename_absolute(tmp, p) != OK:
+	# Eine unlesbare Datei (beschädigt, neuere Spielversion) darf die gute Sicherung nicht verdrängen; sie wird
+	# auch nicht gelöscht, sondern als slot_N.json.broken beiseitegelegt.
+	var old_ok: bool = FileAccess.file_exists(p) and _read_file(p).status == "ok"
+	if SafeFile.commit(tmp, p, old_ok) != OK:
 		return "Datei lässt sich nicht umbenennen."
 	return ""
 
