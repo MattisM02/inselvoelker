@@ -332,5 +332,11 @@ static func hint_pairs(text: String) -> Array:
 		if keys.is_empty():
 			out.append({"keys": [], "text": part})
 		else:
-			out.append({"keys": keys, "text": part.substr(colon + 2)})
+			out.append({"keys": keys, "text": _cap(part.substr(colon + 2))})
 	return out
+
+
+## Beschriftung einer Taste beginnt groß, wie auf Knöpfen und in den Menüs („Auswählen“, „Zurück“): Die
+## Grundschreibweise nennt sie klein („A: bestätigen“), weil sie auch als Satz vorgelesen wird.
+static func _cap(text: String) -> String:
+	return text.substr(0, 1).to_upper() + text.substr(1)
