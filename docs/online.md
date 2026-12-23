@@ -206,6 +206,14 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
   geheimen Kennung). Klappt es, bekommt er den aktuellen Stand und sitzt wieder auf seinem Platz; der
   Computer gibt ab, sobald sein laufender Schritt fertig ist (`net_back`). Ein Fremder mit dem richtigen
   Code, aber ohne Kennung bekommt den Platz nicht.
+- Der Gast merkt sich seine Kennung je Code 12 Stunden auf der Platte (`user://online_rejoin.json`). Schließt er
+  das Spiel (oder stürzt es ab) und tritt mit demselben Code wieder bei, sitzt er sofort wieder auf seinem Platz.
+- Aussetzer, bevor getrennt wird (ENet trennt erst nach 4–12 Sekunden ohne Antwort): Der Gast fragt in der
+  Partie jede Sekunde nach (`ping`). Kommt 3 Sekunden lang nichts, zeigt der Gast „Verbindung hakt – warte auf
+  den Host …“ und der Host „Verbindung zu … hakt …“, bis wieder etwas kommt („Verbindung wieder da.“). Direkt
+  nach dem Anfangsstand darf ein Gast 8 Sekunden schweigen (er baut den Spielbildschirm).
+- Archipel: Kommt die Antwort auf einen eigenen Wunsch erst nach Ablauf der Wartezeit (3 Sekunden), hat der Host
+  ihn trotzdem ausgeführt; der Bildschirm des Gastes ordnet sich dann neu ein (`ANet._stale_mode`).
 - Beendet der Host das Spiel, erfahren die Gäste den Grund sofort („Der Host hat das Spiel beendet.“)
   und landen in der Code-Eingabe. Fällt der Host ohne Abschied aus, endet die Partie für die Gäste nach
   den 90 Sekunden; der Host hat den Spielstand.
@@ -402,6 +410,13 @@ Ablauf mit den echten öffentlichen Diensten, beide Seiten an diesem Rechner)
 Der Test startet einen zweiten Prozess als Gast; beide spielen mit Lobby und Spielbildschirm eine ganze Partie.
 Der Gast tritt mit dem kurzen Code bei. Er verliert unterwegs einmal die Verbindung, der Computer vertritt ihn, er kommt von selbst zurück.
 Mit Fenster und `-- --shots=ORDNER` speichert der Test Bilder beider Seiten.)
+
+`godot --headless --audio-driver Dummy --path . res://tests/online_stress_test.tscn [-- --archipel]` (lang, von
+Hand: Host und zwei Gäste als echte Instanzen, jeder Gast über einen Störer `tests/lossy_link.gd` mit
+Verzögerung, Schwankung und Paketverlust; unterwegs ein kurzer und ein langer Ausfall, ein Gast geht und kommt
+wieder, eine Zeit hoher Verlust, ein Gast schließt das Spiel und tritt mit demselben Code neu bei, das Host-Fenster
+verliert den Fokus und läuft gedrosselt. Ganze Partie bis zum Sieg; jeder Stand, den der Host einem Gast schickt,
+muss dort mit gleicher Prüfsumme und in Reihenfolge ankommen, und der Spiegel des Gastes muss ihm gleichen.)
 
 Host und Gast laufen über echte, verschlüsselte Verbindungen auf 127.0.0.1:
 

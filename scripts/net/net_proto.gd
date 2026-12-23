@@ -6,7 +6,7 @@ extends RefCounted
 const VERSION := 2
 ## Partie: So oft fragt der Gast nach (ping), und so lange darf von der Gegenseite nichts kommen, bevor es „hakt“.
 const PING_MS := 1000
-const STALL_MS := 2500
+const STALL_MS := 3000
 ## Kennung des unverschlüsselten ersten Pakets (danach ist alles verschlüsselt).
 const MAGIC := "IVO1"
 ## Größte Nachricht eines Gastes (Aktionen sind winzig) und des Hosts (Spielzustand, mehrere Schritte).
