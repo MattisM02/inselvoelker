@@ -142,6 +142,11 @@ var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
 var _hint_row: HBoxContainer
+var _hint_shade: TextureRect
+## Verlauf hinter der Tastenzeile: Höhe und Deckkraft am unteren Rand.
+const TURN_FRAME_CONTRAST := 3.0
+const HINT_SHADE_H := 64.0
+const HINT_SHADE_A := 0.66
 var _hint_sig := ""
 ## Grundtext und Gerät der Tastenzeile (Neuaufbau beim Sprachwechsel).
 var _hint_base := ""
@@ -342,6 +347,11 @@ func _ready() -> void:
 		_hint_sig = ""
 		_fill_hint_row(sig, _hint_base, _hint_kind))
 	add_child(_hint_row)
+	# Hinter allem: Verlauf am unteren Rand, damit die Tastenzeile über Sand und Wasser lesbar bleibt.
+	_hint_shade = UITheme.bottom_shade(HINT_SHADE_H, HINT_SHADE_A)
+	_hint_shade.name = "TastenSchatten"  # i18n: aus
+	add_child(_hint_shade)
+	move_child(_hint_shade, 0)
 
 	# Ereignis-Meldung über der Aktionsleiste: kleines Stoffband statt Textkasten (EventRibbon, Mattis 18.12.).
 	_toast = EventRibbon.new()
@@ -711,7 +721,7 @@ func _tile_body_update(tile: Control, game, p, before: Array, sig: Array) -> boo
 ## Rahmen, Beschläge, Namensfarbe und Schein des Porträts für „am Zug“ oder nicht.
 func _tile_set_active(tile: Control, p, is_active: bool) -> void:
 	var col: Color = p.color()
-	tile.add_theme_stylebox_override("panel", UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4)))
+	tile.add_theme_stylebox_override("panel", UITheme.frame_box(_turn_frame(col) if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4)))
 	_set_studs(tile, is_active)
 	var med = tile.get_node_or_null("TileMedallion")
 	if med != null:
@@ -720,6 +730,12 @@ func _tile_set_active(tile: Control, p, is_active: bool) -> void:
 	if name_l != null:
 		name_l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if is_active else UITheme.PARCHMENT)
 	tile.queue_redraw()
+
+
+## Rahmenfarbe der Tafel am Zug: die Volksfarbe, bei dunklen Völkern (Bergvolk 1,3:1, Waldläufer 1,6:1 auf Holz)
+## so weit aufgehellt, dass der Rahmen deutlicher ist als der matte Messingrand der anderen Tafeln (2,0:1).
+static func _turn_frame(col: Color) -> Color:
+	return UITheme.people_text(col, UITheme.WOOD, 0.0, TURN_FRAME_CONTRAST)
 
 
 ## Beschläge in den Ecken (am Zug) an- oder abschalten.
@@ -751,7 +767,7 @@ func _player_tile(game, p) -> Control:
 	tile.size = TILE
 	tile.custom_minimum_size = TILE
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
+	var sb: StyleBoxFlat = UITheme.frame_box(_turn_frame(col) if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
 	tile.add_theme_stylebox_override("panel", sb)
 	_set_studs(tile, is_active)
 
@@ -969,6 +985,7 @@ func set_hint(text: String) -> void:
 	_hint.text = text
 	_hint.visible = true
 	_fill_hint_row("", "")
+	_hint_shade.modulate.a = 0.0 if text == "" else 1.0
 
 
 ## Hinweiszeile als Tastenbilder: base in der Grundschreibweise („A: setzen · +: Pause“), kind = Controller.
@@ -983,6 +1000,7 @@ func set_hint_keys(kind: String, base: String) -> void:
 ## untereinander („Esc Weiter“ über „Esc Pause“). Nur ausgeblendet; Inhalt und Lage bleiben.
 func cover_hints(on: bool) -> void:
 	_hint_row.visible = not on
+	_hint_shade.visible = not on
 	_hint.modulate.a = 0.0 if on else 1.0
 
 
@@ -1010,6 +1028,8 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	_hint_base = base
 	_hint_kind = kind
 	KeyHints.fill(_hint_row, kind, base, UITheme.KEY_GLYPH, UITheme.FS_BODY, true)
+	# Der Verlauf gehört zur Zeile: ohne Tasten (Fenster mit eigenen Tasten offen) bleibt der Rand frei.
+	_hint_shade.modulate.a = 0.0 if base == "" else 1.0
 	if base != "" and not _hint_owner.is_empty():
 		# Sofa: Wappen in Spielerfarbe vorn, damit jeder sieht, wessen Gerät diese Tasten meint.
 		var gap := Control.new()
@@ -1231,7 +1251,7 @@ func open_history(kind := "generic") -> void:
 	top.theme = UITheme.make_theme()
 	_history.add_child(top)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = UITheme.SCRIM_LIGHT
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(dim)
@@ -1253,6 +1273,7 @@ func open_history(kind := "generic") -> void:
 	var keys := KeyHints.make(kind, "Hoch/Runter: blättern · B: schließen")
 	box.add_child(keys)
 	_fill_history()
+	UITheme.fade_in(top)
 
 
 func _fill_history() -> void:
@@ -1509,6 +1530,9 @@ func _place_action_area() -> void:
 func set_action(widget: Control, bar := false) -> bool:
 	_place_action_area()
 	var target: Control = _bar_area if bar else _action_area
+	var now := Time.get_ticks_msec()
+	if _action_area.get_child_count() > 0:
+		_window_seen_ms = now
 	for c in _action_area.get_children():
 		_action_area.remove_child(c)
 		c.queue_free()
@@ -1545,8 +1569,14 @@ func set_action(widget: Control, bar := false) -> bool:
 	if bar:
 		_bar_area.add_child(widget)
 	else:
-		_action_area.add_child(UITheme.fit_box(widget, Vector2.ZERO))
+		var box := UITheme.fit_box(widget, Vector2.ZERO)
+		_action_area.add_child(box)
 		_fit_rooms()
+		# Ein Fenster, das neu aufgeht, blendet kurz ein (Lage und Größe fest, Eingaben sofort). Löst ein Fenster
+		# ein anderes ab oder baut sich neu (jede Eingabe im Handel), steht es sofort da, sonst flackerte es.
+		if now - _window_seen_ms > WINDOW_FADE_GAP_MS:
+			UITheme.fade_in(box, UITheme.T_FAST)
+		_window_seen_ms = now
 	# Noch einmal mit Inhalt: Folgt im selben Bild ein gleich großes Fenster, meldet der Container keine neue
 	# Mindestgröße, und das Fenster läge unter dem Bildrand.
 	_place_action_area()
@@ -1554,6 +1584,10 @@ func set_action(widget: Control, bar := false) -> bool:
 	_place_action_area.call_deferred()
 	return not bar
 
+
+## Wann zuletzt ein Auswahlfenster offen war; kurz danach blendet ein neues nicht ein (set_action).
+const WINDOW_FADE_GAP_MS := 300
+var _window_seen_ms := -100000
 
 ## Abgehängte Fenster und Leisten, die am Ende des Bilds freigegeben werden (set_action).
 var _detached: Array = []
