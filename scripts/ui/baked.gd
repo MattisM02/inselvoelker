@@ -32,8 +32,29 @@ static func texture(ci: CanvasItem, key: String, size: Vector2, draw: Callable) 
 			if _cache[k] is Texture2D:
 				_cache.erase(k)
 	_cache[full] = [weakref(ci)]
-	_bake.call_deferred(full, size, s, draw)
+	_queue.append([full, size, s, draw])
+	if not _pumping:
+		_pumping = true
+		_pump.call_deferred()
 	return null
+
+
+## Höchstens so viele Bilder je Bild anfangen: Öffnet eine Tafel mit vielen neuen Kleinteilen, verteilt sich das
+## Backen (je Bild eine eigene Zeichenfläche) auf die nächsten Bilder, statt eins um bis zu 6 ms zu verlängern.
+const PER_FRAME := 3
+static var _queue: Array = []
+static var _pumping := false
+
+
+static func _pump() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	while not _queue.is_empty():
+		for i in mini(PER_FRAME, _queue.size()):
+			var job: Array = _queue.pop_front()
+			_bake(job[0], job[1], job[2], job[3])
+		if not _queue.is_empty():
+			await tree.process_frame
+	_pumping = false
 
 
 ## Zeichnet ein Bild aus texture() an die Stelle rect (ohne PAD gerechnet).
@@ -42,6 +63,17 @@ static func blit(ci: CanvasItem, tex: Texture2D, rect: Rect2, mod := Color.WHITE
 
 
 static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void:
+	# Auftraggeber schon freigegeben: nichts backen (sonst ein leeres Bild im Speicher); wer noch wartet,
+	# zeichnet neu und fragt selbst wieder an.
+	if not draw.is_valid():
+		var waiting = _cache.get(full)
+		_cache.erase(full)
+		if waiting is Array:
+			for w in waiting:
+				var ci = w.get_ref()
+				if ci != null:
+					ci.queue_redraw()
+		return
 	var tree := Engine.get_main_loop() as SceneTree
 	var vp := SubViewport.new()
 	vp.transparent_bg = true
@@ -53,7 +85,8 @@ static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void
 	painter.size = size
 	painter.scale = Vector2(s, s)
 	painter.position = Vector2(PAD, PAD) * s
-	painter.draw.connect(func(): draw.call(painter))
+	# Ist der Auftraggeber schon weg (Lambda ohne Objekt), nichts zeichnen statt SCRIPT ERROR.
+	painter.draw.connect(func(): if draw.is_valid(): draw.call(painter))
 	vp.add_child(painter)
 	tree.root.add_child(vp)
 	await RenderingServer.frame_post_draw

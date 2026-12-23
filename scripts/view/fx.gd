@@ -190,12 +190,8 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		# Der Bauton gehört zum Aufprall der Figur, nicht zum Ereignis (sonst 0,24 s zu früh).
 		var audio := _audio()
 		if audio != null and "defer_build" in audio:
-			# Nur schwach gehalten: Das Autoload lebt länger als diese Ansicht (sonst trifft der Aufruf nach dem Ende
-			# der Partie einen anderen Knoten: „Nonexistent function 'reduced'“).
-			var me: WeakRef = weakref(self)
-			_defer_build = func() -> bool:
-				var fx = me.get_ref()
-				return fx != null and fx.is_inside_tree() and not fx.reduced()
+			# Methoden-Callable statt Lambda: Das Lambda hielt nach dem Freigeben einen alten Zeiger auf self
+			# (Speicher neu vergeben → „Nonexistent function reduced“); ein Methoden-Callable wird dann ungültig.
 			audio.defer_build = _defer_build
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
@@ -233,13 +229,15 @@ func _prewarm() -> void:
 		_flyers[0].node.modulate.a = 1.0
 
 
-## An Audio übergeben (Bauton erst beim Aufprall); beim Verlassen nur zurückgenommen, wenn es noch unseres ist.
-var _defer_build := Callable()
+func _defer_build() -> bool:
+	return is_inside_tree() and not reduced()
 
 
+## Endet die Partie, gibt Fx den Bauton wieder frei: Sonst riefe Audio danach (etwa in der Anleitung) die
+## Prüfung einer gelöschten Fx auf (Skriptfehler „reduced“ auf fremdem Knoten).
 func _exit_tree() -> void:
 	var audio := _audio()
-	if audio != null and "defer_build" in audio and audio.defer_build == _defer_build:
+	if audio != null and "defer_build" in audio and audio.defer_build == Callable(self, &"_defer_build"):
 		audio.defer_build = Callable()
 
 
@@ -513,17 +511,6 @@ func open_res() -> bool:
 
 func stolen_open(thief: int, victim: int) -> bool:
 	return open_res() or _sees(thief) or _sees(victim)
-
-
-## Mitte der Hand unten (wenn sie gerade zu sehen ist), sonst das Spielerbanner.
-func _hand_of(p: int) -> Callable:
-	var banner := _banner_of(p)
-	return func() -> Vector2:
-		if hud != null and hud.has_method("hand_rect"):
-			var r: Rect2 = hud.hand_rect()
-			if r.size != Vector2.ZERO:
-				return _rect_center(r)
-		return banner.call()
 
 
 func _bank_pos() -> Vector2:

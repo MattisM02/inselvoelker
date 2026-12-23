@@ -173,21 +173,28 @@ func test_lobby_goal() -> void:
 	check(lobby._seats[0].locked, "Platz 1 bereit")
 	for k in 16:
 		router.pressed.emit(0, &"rt")
-	eq(lobby.win_points, 6, "RT über 25 läuft auf 5 um")
-	router.pressed.emit(0, &"lt")
-	router.pressed.emit(0, &"lt")
-	eq(lobby.win_points, 25, "LT unter 5 läuft auf 25 um")
-	eq(lobby._goal_label.text, "Ziel: 25 Punkte", "Anzeige")
+	eq(lobby.win_points, lobby.win_max(), "RT bleibt am Höchstwert des Bretts stehen")
+	eq(lobby.win_max(), 17, "Normal: höchstens 17 (alle Gebäude und beide Titel)")
+	check(lobby._goal_r.modulate.a < 1.0 and lobby._goal_l.modulate.a == 1.0, "Pfeil am Rand ausgegraut")
+	for k in 20:
+		router.pressed.emit(0, &"lt")
+	eq(lobby.win_points, 5, "LT bleibt bei 5 stehen")
+	check(lobby._goal_l.modulate.a < 1.0, "linker Pfeil am Rand ausgegraut")
+	for k in 4:
+		router.pressed.emit(0, &"rt")
+	eq(lobby.win_points, 9, "RT wieder hoch")
+	eq(lobby._goal_label.text, "Ziel: 9 Punkte", "Anzeige")
 	eq(lobby._goal_r.position.x, arrow_x, "Pfeil bleibt an seinem Platz")
-	eq(lobby.net_state().get("win"), 25, "Gäste bekommen das Ziel")
+	eq(lobby.net_state().get("win"), 9, "Gäste bekommen das Ziel")
 	router.pressed.emit(0, &"right")
 	eq(lobby.get_options().board, "standard", "⯈ ändert die Brettgröße in der Lobby nicht")
-	eq(lobby.win_points, 25, "Ziel bleibt")
+	eq(lobby.win_points, 9, "Ziel bleibt")
 	var big = LobbyScript.new()
 	big.defaults = {"board": "gross"}
 	add_child(big)
 	eq(big.get_options().board, "gross", "Brett aus „Neues Spiel“: Groß")
 	eq(big.win_points, 15, "Ziel startet mit der Vorgabe von Groß")
+	eq(big.win_max(), 23, "Groß: höchstens 23 (7 Siedlungen, 6 Städte, beide Titel)")
 	var guest = LobbyScript.new()
 	add_child(guest)
 	guest.net_role = "guest"
@@ -201,7 +208,7 @@ func test_lobby_goal() -> void:
 	router.pressed.emit(1, &"accept")
 	router.pressed.emit(0, &"start")
 	if eq(started.size(), 1, "Start"):
-		eq(int(started[0].get("win_points", 0)), 24, "Start gibt das Ziel mit")
+		eq(int(started[0].get("win_points", 0)), 8, "Start gibt das Ziel mit")
 	guest.queue_free()
 	lobby.queue_free()
 

@@ -45,6 +45,7 @@ const Crest := preload("res://scripts/ui/crest.gd")
 const Medallion := preload("res://scripts/ui/medallion.gd")
 const VolkCard := preload("res://scripts/ui/volk_card.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
+const GameRules := preload("res://scripts/core/game.gd")
 const PlayerNames := preload("res://scripts/core/player_names.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
 
@@ -94,6 +95,8 @@ var speed := "normal"
 var win_points := 10
 const WIN_MIN := 5
 const WIN_MAX := 25
+## Pfeil am Rand des Ziels (geht nicht weiter): ausgegraut.
+const ARROW_EDGE := Color(0.62, 0.6, 0.56, 0.55)
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
@@ -391,15 +394,21 @@ func _next_share() -> int:
 	return int(_shares[k]) if k < _shares.size() else 1
 
 
-## Siegpunkt-Ziel um step ändern (WIN_MIN bis WIN_MAX, umlaufend).
+## Siegpunkt-Ziel um step ändern (WIN_MIN bis zum Höchstwert des Bretts, am Rand bleibt es stehen).
 func cycle_win_points(step: int) -> void:
-	win_points = WIN_MIN + posmod(win_points - WIN_MIN + step, WIN_MAX - WIN_MIN + 1)
+	win_points = clampi(win_points + step, WIN_MIN, win_max())
+
+
+## Höchstes Ziel der gewählten Brettgröße: was mit allen Gebäuden und beiden Titeln sicher erreichbar ist.
+func win_max() -> int:
+	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
+	return clampi(int(info.get("win_max", WIN_MAX)), WIN_MIN, WIN_MAX)
 
 
 ## Vorgabe der gewählten Brettgröße (balance.json), in den Grenzen der Lobby.
 func _board_win_points() -> int:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
-	return clampi(int(info.get("win_points", 10)), WIN_MIN, WIN_MAX)
+	return clampi(int(info.get("win_points", 10)), WIN_MIN, win_max())
 
 
 ## Spielgeschwindigkeit wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
@@ -515,34 +524,6 @@ func _place_name_entries() -> void:
 
 
 # --- Mehrere Menschen an einem Gerät -------------------------------------------
-
-## Weiteren menschlichen Platz für dasselbe Gerät anlegen (zu zweit an einem Controller). Nur wenn alle
-## Plätze dieses Geräts schon bereit sind, damit Links/Rechts eindeutig den neuen Platz betrifft.
-func add_shared_human(device: int) -> bool:
-	for s in _seats:
-		if s.device == device and not s.locked:
-			_show_hint(ControllerType.hint_text(InputRouter.device_kind(device), "Erst bereit melden (A), dann weiterer Mensch."))
-			Audio.play("trade_no", -10.0)
-			return false
-	if _seats.size() >= MAX_SEATS:
-		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
-		Audio.play("trade_no", -10.0)
-		return false
-	_join(device)
-	return true
-
-
-## Zuletzt hinzugefügten weiteren Menschenplatz dieses Geräts entfernen (der erste bleibt).
-func remove_shared_human(device: int) -> bool:
-	var mine: Array = []
-	for i in _seats.size():
-		if _seats[i].device == device and not _seats[i].get("bot", false):
-			mine.append(i)
-	if mine.size() < 2:
-		return false
-	_cancel_countdown()
-	_leave(mine[-1])
-	return true
 
 
 ## Hat ein Gerät mehr als einen Platz?
@@ -751,17 +732,6 @@ func edit_next_bot(device: int) -> void:
 	_bump(nxt)
 
 
-## Volk des letzten Bots wechseln (nur auf freie Völker).
-func cycle_bot(step: int) -> void:
-	for i in range(_seats.size() - 1, -1, -1):
-		if _seats[i].get("bot", false):
-			_cycle(i, step)
-			_push_viewers(_seats[i].idx, i)
-			Audio.play("ui_move", -6.0)
-			_bump(i)
-			return
-
-
 ## Wer (noch nicht bereit) dasselbe Volk wie Platz seat ansieht, wird weitergeschoben.
 func _push_viewers(idx: int, seat: int) -> void:
 	for i in _seats.size():
@@ -924,8 +894,10 @@ static func board_infos(data: Dictionary = {}) -> Array:
 		if HexBoard.validate_config(bcfg) != "":
 			out.append({})
 		else:
+			var rules := {"pieces": data.get("pieces", {}).duplicate(), "bonus_points": data.get("bonus_points", 2)}
+			rules.pieces.merge(bcfg.get("pieces", {}), true)
 			out.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
-				"win_points": int(bcfg.get("win_points", data.get("win_points", 10)))})
+				"win_points": int(bcfg.get("win_points", data.get("win_points", 10))), "win_max": GameRules.max_win_points(rules)})
 	return out
 
 
@@ -1773,8 +1745,11 @@ func _refresh() -> void:
 	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
 	_goal_box.modulate.a = 0.0 if archipel else 1.0
 	_goal_label.text = "Ziel: %d Punkte" % win_points
+	# Am Rand (5 bzw. Höchstwert des Bretts) ist der Pfeil ausgegraut.
+	var edge := {_goal_l: win_points <= WIN_MIN, _goal_r: win_points >= win_max()}
 	for a in [_goal_l, _goal_r]:
-		a.modulate.a = 1.0 if _can_set_goal() else 0.0
+		a.modulate = ARROW_EDGE if edge[a] else Color.WHITE
+		a.modulate.a = (ARROW_EDGE.a if edge[a] else 1.0) if _can_set_goal() else 0.0
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:

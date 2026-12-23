@@ -1,8 +1,9 @@
 extends RefCounted
 ## Online-Schicht des Archipel-Bildschirms (a_screen.gd), für Host und Gast.
 ## Host: führt die echte Partie; Wünsche der Gäste prüft und führt NetArchipel aus, den Handel zwischen
-## Spielern führt a_net_desk.gd. Gast: Die Partie ist ein Spiegel, jede eigene Aktion wartet die Antwort des
-## Hosts ab (der Bildschirm läuft dadurch wie am Tisch), alles andere kommt als Schritt des Hosts herein.
+## Spielern führt a_net_desk.gd. Gast: Die Partie ist ein Spiegel. Eigene Aktionen gehen ohne Warten an den Host
+## (der Bildschirm bleibt flüssig); bis seine Antwort da ist, ruht die Bedienung („wartet“, siehe pending), die
+## Antwort kommt wie alles andere als Schritt des Hosts herein. Werkbank und Bank sagt der Spiegel selbst voraus.
 ## Plätze mit "net" spielt ein Mensch an einem anderen Gerät (beim Gast: alle fremden Plätze). Ist ein Gast
 ## getrennt ("away"), spielt am Host der Computer für ihn, bis er wieder da ist.
 
@@ -21,6 +22,16 @@ var desk: ANetDesk = null
 var _hold := false
 var _held: Array = []
 var _turn_seen := -1
+## Gast: seit wann der Bildschirm auf eine Antwort wartet (wait) und ob „wartet“ schon zu sehen ist.
+var _wait_at := -1
+var _wait_shown := false
+## Gast: Die eigenen Würfel wackeln schon (der Ton lief beim Drücken), bis die Augen vom Host da sind.
+var _shaking := false
+## Gast: Nummer des letzten Wunschs an den Handelstisch (lehnt der Host ihn ab, steht das Handelsfenster wieder da).
+var _desk_id := -1
+
+## Erst nach so langer Wartezeit erscheint „wartet“ (im eigenen Netz kommt die Antwort meist im nächsten Bild).
+const WAIT_HINT_MS := 150
 
 
 func _init(screen, net_host, net_client) -> void:
@@ -37,6 +48,7 @@ func _init(screen, net_host, net_client) -> void:
 		host.remote_action.connect(_on_remote)
 	if client != null:
 		client.note.connect(_on_note)
+		client.rejected.connect(_on_rejected)
 
 
 func close() -> void:
@@ -44,6 +56,8 @@ func close() -> void:
 		host.remote_action.disconnect(_on_remote)
 	if client != null and client.note.is_connected(_on_note):
 		client.note.disconnect(_on_note)
+	if client != null and client.rejected.is_connected(_on_rejected):
+		client.rejected.disconnect(_on_rejected)
 
 
 func is_host() -> bool:
@@ -60,12 +74,49 @@ func desk_state() -> Dictionary:
 	return desk.state() if desk != null else s.game.desk
 
 
-## Wunsch an den Handel: seat ist der eigene Platz, der ihn stellt.
+## Wunsch an den Handel: seat ist der eigene Platz, der ihn stellt. Beim Gast: true = unterwegs (die Antwort
+## kommt mit dem nächsten Stand des Handelstischs, net_sync).
 func desk_call(seat: int, a: String, args: Array) -> bool:
 	if host != null:
 		return bool(kit.apply(seat, a, args).ok)
-	var r = client.call_sync(a, args)
-	return r is bool and r
+	if not client.call_async(a, args):
+		return false
+	_desk_id = client.last_id
+	return true
+
+
+## Gast: Ist ein eigener Wunsch unterwegs, dessen Antwort der Bildschirm abwartet? Solange ruht die Bedienung.
+func pending() -> bool:
+	return client != null and client.busy()
+
+
+## Gast: auf die Antwort des Hosts warten (Würfeln, Sturm, Zugende). Die Antwort ruft _advance über after_step.
+func wait() -> void:
+	if s.mode != "net" or _wait_at < 0:
+		_wait_at = Time.get_ticks_msec()
+		_wait_shown = false
+	s.mode = "net"
+	s.hud.set_info("")
+
+
+## Gast: Der Host lehnt einen eigenen Wunsch ab. Der Bildschirm ordnet sich neu ein (der Stand blieb, wie er war).
+func _on_rejected(id: int, err: String) -> void:
+	if not is_instance_valid(s) or s.game == null or client.game != s.game:
+		return
+	Audio.play("not_allowed", -8.0)
+	if err != "" and err != NetArchipel.NO_REPLY and s.hud != null:
+		s.hud.toast(s.tr(err))
+	if _shaking:
+		_shaking = false
+		s.view.hold_dice(false)
+	# Was vor der Ablehnung vom Host kam, erst anwenden: Danach ordnet sich der Bildschirm nach dem neuesten Stand.
+	pump()
+	s._refresh()
+	if id == _desk_id:
+		s.trade.net_failed()
+	s.trade.net_sync()
+	if s.mode == "net" and not pending():
+		s._advance()
 
 
 func _on_note(text: String, _data: Dictionary) -> void:
@@ -95,12 +146,19 @@ func release() -> void:
 		s._on_event(e[0], e[1])
 
 
-## Eigener Wurf am Gast: Der Host würfelt; die Würfel fliegen hier mit seinen Augen. false = abgelehnt.
+## Eigener Wurf am Gast: Der Host würfelt. Bis seine Augen da sind, wackeln die Würfel hier schon (sofortige
+## Rückmeldung); dann fliegen sie mit seinen Augen (_show_roll). false = ohne Verbindung.
 func roll() -> bool:
-	_hold = not s.instant()
 	if not s.game.roll():
-		release()
 		return false
+	wait()
+	if not s.instant():
+		_shaking = true
+		Audio.play_dice_shake()
+		if s.view.dice_mode() != "await":
+			s.view.await_dice()
+		# Die Würfel bleiben in der Hand und werden geschüttelt, bis die Augen vom Host da sind.
+		s.view.hold_dice(true, 0.6)
 	return true
 
 
@@ -112,7 +170,9 @@ func _show_roll() -> void:
 	s.mode = "dice"
 	s.hud.base.hide_dice_call()
 	s._throwing = s.game.dice.duplicate()
-	Audio.play_dice_shake()
+	if not _shaking:
+		Audio.play_dice_shake()
+	_shaking = false
 	s.view.throw_dice(int(s._throwing[0]), int(s._throwing[1]), minf(s.Tempo.rate(), s.THROW_MAX))
 
 
@@ -167,6 +227,7 @@ func _stale_mode() -> bool:
 func tick() -> void:
 	if client != null:
 		pump()
+		_wait_hint()
 	elif desk != null:
 		desk.poll()
 	s.trade.net_sync()
@@ -187,6 +248,18 @@ func pump() -> void:
 			_hold = false
 			return
 		after_step(rolled)
+
+
+## Gast: Dauert die Antwort spürbar, steht „wartet“ in den Tastenhinweisen (Zoom und Pause gehen weiter).
+func _wait_hint() -> void:
+	if s.mode != "net" or _wait_at < 0 or _wait_shown:
+		return
+	if not pending() or s.game.current != client.seat:
+		_wait_at = -1
+		return
+	if Time.get_ticks_msec() - _wait_at >= WAIT_HINT_MS:
+		_wait_shown = true
+		s.hud.set_hints(s._kind(), "Wartet auf den Host · LB/RB: Zoom · +: Pause")
 
 
 # ---------------------------------------------------------------- Host

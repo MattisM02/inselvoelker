@@ -2,8 +2,8 @@ extends Node
 ## Ganze Partie nur mit der Maus: Hauptmenü → Testpartie → Sieg, jeder Schritt als echter Mausklick
 ## (Input.parse_input_event, also über Fenster, Viewport und InputRouter wie beim Spieler).
 ## Start (immer ohne Ton):
-##   Godot --audio-driver Dummy --path . --resolution 1920x1080 res://tools/maus_partie.tscn --
-##     --out=<ordner> [--board=0|1|2] [--seed=N] [--speed=1.0]
+##   Godot --audio-driver Dummy --screen 1 --path . --resolution 1920x1080 res://tools/maus_partie.tscn --
+##     --out=<ordner> [--brett=0|1|2] [--seed=N] [--speed=1.0]
 ## Ausgabe: „MAUS_PARTIE OK: …“ oder „MAUS_PARTIE FEHLER: …“; Hänger (Eingabe des Menschen ohne Wirkung)
 ## werden mit Bild gemeldet und zählen als Fehler.
 
@@ -42,7 +42,7 @@ func _ready() -> void:
 		var v := a.get_slice("=", 1)
 		if a.begins_with("--out="):
 			_out = v
-		elif a.begins_with("--board="):
+		elif a.begins_with("--brett="):  # nicht --board: das liest game.gd als Brett-Preset
 			_board = int(v)
 		elif a.begins_with("--seed="):
 			_seed = int(v)
@@ -107,6 +107,8 @@ func _fail(msg: String) -> void:
 
 
 func _run() -> void:
+	# „Testpartie“ steht nur im Entwicklermodus im Hauptmenü (sonst träfe der Klick „Spiel beenden“).
+	load("res://scripts/ui/main_menu.gd").force_dev = true
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = _seed
 	_main.settings_path = ""
@@ -172,15 +174,22 @@ func _mine() -> bool:
 	return _gs.mode_player >= 0 and not _gs.is_ai(_gs.mode_player)
 
 
-## Hängt die Eingabe des Menschen? Gleicher Zustand über ~6 s, obwohl er dran ist.
+## Hängt die Eingabe des Menschen? Gleicher Zustand über 6 s, obwohl er dran ist. Ein neues Fenster und jede Karte
+## im Handelsfenster zählen als Wirkung. Die 6 s gelten bei jedem --speed: Der Mensch klickt nicht schneller.
 func _watch() -> bool:
 	var g = _gs.game
-	var sig := "%s|%d|%d|%d|%d" % [_gs.mode, g.phase, g.active, g.turn_number, _clicks / 6]
+	var w = _gs._widget if is_instance_valid(_gs._widget) else null
+	var inner := ""
+	if w != null:
+		inner = str(w.get_instance_id())
+		if w.get_script().resource_path.get_file() == "trade_panel.gd":
+			inner += str(w.give()) + str(w.want()) + str(w.target)
+	var sig := "%s|%d|%d|%d|%d|%s" % [_gs.mode, g.phase, g.active, g.turn_number, _clicks / 6, inner]
 	if sig != _last_sig:
 		_last_sig = sig
 		_same_since = Time.get_ticks_msec()
 		return false
-	if _mine() and Time.get_ticks_msec() - _same_since > int(6000 / _speed) and _gs.mode in ["board", "widget", "offer", "cover"]:
+	if _mine() and Time.get_ticks_msec() - _same_since > 6000 and _gs.mode in ["board", "widget", "offer", "cover"]:
 		_same_since = Time.get_ticks_msec()
 		return true
 	return false
@@ -311,6 +320,8 @@ func _widget_click() -> void:
 			await _picker(w)
 		"trade_panel.gd":
 			await _trade(w)
+		"steal_fan.gd":
+			await _steal(w)
 		_:
 			await _back()
 
@@ -373,8 +384,8 @@ func _picker(w) -> void:
 		return
 	if w._valid():
 		# Freie Stelle der Tafel (Überschrift) bestätigt.
-		var r: Rect2 = w.get_global_rect()
-		await click(r.position + Vector2(r.size.x * 0.5, 14))
+		# Bildpunkte über die Canvas-Transformation wie center(): Die Oberfläche kann skaliert sein.
+		await click(w.get_global_transform_with_canvas() * Vector2(w.size.x * 0.5, 14))
 		return
 	if _turn_actions > 30:
 		await _back()
@@ -386,6 +397,10 @@ func _picker(w) -> void:
 	await _back()
 
 
+var _trade_panel := 0
+var _trade_skip := {}
+
+
 ## Handelsfenster: je eine Karte geben und wünschen, anbieten; nach einer Absage Gegenvorschlag oder Zurück.
 func _trade(w) -> void:
 	_turn_actions += 1
@@ -393,15 +408,34 @@ func _trade(w) -> void:
 	if not w.counter().is_empty():
 		await click(center(w._x_btn))
 		return
+	# Reicht ein Rohstoff nicht für den Kurs (Klick zeigt „Dafür brauchst du 3 …“), nimmt der Mensch den nächsten.
+	if _trade_panel != w.get_instance_id():
+		_trade_panel = w.get_instance_id()
+		_trade_skip.clear()
 	for r in 5:
-		if Res.total(w.give()) == 0 and int(w._hand[r]) > 0:
+		if Res.total(w.give()) == 0 and int(w._hand[r]) > 0 and not _trade_skip.has(r):
 			await click(center(w._give_cards[r]))
+			if is_instance_valid(w) and Res.total(w.give()) == 0:
+				_trade_skip[r] = true
 			return
 	for r in 5:
 		if Res.total(w.want()) == 0 and int(w._cap(w.target)[r]) > 0 and w.net[r] == 0:
 			await click(center(w._want_cards[r]))
 			return
 	await click(center(w._offer_btn if w.can_offer() else w._back_btn))
+
+
+## Klau-Fächer (K-05): eine Karte anklicken zieht sie heraus. Ohne Klick auf eine Karte geht es nicht weiter
+## (Zurück ist meist nicht erlaubt).
+func _steal(w) -> void:
+	_turn_actions += 1
+	var s = w.show_layer
+	if s.busy() or s._cards.is_empty():
+		await frames(10)
+		return
+	await _shot("klau_faecher", 3)
+	var c: Dictionary = s._cards[s._cards.size() / 2]
+	await click(s._stage.global_position + c.pos)
 
 
 ## Rechtsklick auf eine freie Stelle = Zurück (auf einem Rohstoff hieße Rechtsklick „−1“).

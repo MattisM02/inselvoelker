@@ -469,8 +469,8 @@ func _busy_rects() -> Array:
 		if is_instance_valid(c) and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
 	out.append(view.dice_screen_rect())
-	for s in view.sign_screen_rects():
-		out.append(s.grow(8.0))
+	# Den Abstand hält choose_place selbst ein (Coach.MARGIN).
+	out.append_array(view.sign_screen_rects())
 	for id in _board_ids:
 		out.append(_board_rect(id))
 	return out
@@ -932,6 +932,9 @@ func open_pause() -> void:
 	pause_menu.cfg = game.cfg
 	pause_menu.owner_name = "Tutorial"
 	pause_menu.quit_question = "Tutorial verlassen und zum Hauptmenü?"
+	# Titel „Pause – Tutorial“ und Tastenbilder des benutzten Geräts (wie im Spiel).
+	pause_menu.kind = kind
+	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
 	pause_menu.quit_confirmed.connect(func():

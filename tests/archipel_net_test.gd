@@ -135,10 +135,24 @@ func _leaks(g: AGame, m) -> bool:
 	return false
 
 
+## Aktion über den Spiegel des Gastes: Er schickt sie ohne zu warten; hier bis zur Antwort des Hosts pumpen.
+## true = geschickt und vom Host angenommen.
+func _by_host(s: Dictionary, act: Callable) -> bool:
+	var c: NetClient = s.client
+	var rej := [false]
+	var f := func(_id, _err): rej[0] = true
+	c.rejected.connect(f)
+	var sent = act.call()
+	var answered := _pump([s.host, c], func(): return not c.waiting())
+	c.rejected.disconnect(f)
+	return (sent is bool and sent or sent is Dictionary and not sent.is_empty()) and answered and not rej[0]
+
+
 func _synced(s: Dictionary) -> bool:
 	var g: AGame = s.game
 	var m = s.client.game
-	return m != null and m.turn == g.turn and m.phase == g.phase and m.current == g.current and _same(g, m) == ""
+	# Der Spiegel schickt Wünsche, ohne zu warten: Erst wenn alle beantwortet sind, gilt sein Stand als der des Hosts.
+	return m != null and not s.client.waiting() and m.turn == g.turn and m.phase == g.phase and m.current == g.current and _same(g, m) == ""
 
 
 ## Spielt weiter, bis die Partie endet oder until_turn erreicht ist. Der Gast spielt über seinen Spiegel.
@@ -297,9 +311,9 @@ func test_bad_input() -> void:
 	# Nicht am Zug: alles wird abgelehnt.
 	eq(g.current, 0, "Platz 0 beginnt")
 	var before: int = s.kit.snap().hash()
-	eq(m.roll(), false, "würfeln, wenn ein anderer dran ist")
-	eq(m.end_turn(), false, "fremden Zug beenden")
-	eq(m.build_road(1, 0), false, "bauen, wenn ein anderer dran ist")
+	eq(_by_host(s, m.roll), false, "würfeln, wenn ein anderer dran ist")
+	eq(_by_host(s, m.end_turn), false, "fremden Zug beenden")
+	eq(_by_host(s, func(): return m.build_road(1, 0)), false, "bauen, wenn ein anderer dran ist")
 	eq(s.kit.snap().hash(), before, "Zustand unverändert")
 	# Zum Zug des Gastes vorspielen (bis er würfeln darf).
 	var hbot: ABot = s.hbot
@@ -308,9 +322,9 @@ func test_bad_input() -> void:
 			break
 		hbot.step(g)
 	check(_pump([s.host, client], func(): return _synced(s)), "Gast ist auf dem Stand")
-	eq(m.roll(), true, "eigener Wurf")
+	eq(_by_host(s, m.roll), true, "eigener Wurf")
 	if g.phase == AGame.Phase.STORM:
-		eq(m.move_storm(g.storm_targets()[0]), true, "Sturm versetzen")
+		eq(_by_host(s, func(): return m.move_storm(g.storm_targets()[0])), true, "Sturm versetzen")
 	eq(g.phase, AGame.Phase.MAIN, "Gast ist im Zug")
 	for i in AGame.GOODS:
 		g.players[1].stock[i] = 9
@@ -341,7 +355,7 @@ func test_bad_input() -> void:
 	# Danach geht alles Erlaubte weiter.
 	var roads: Array = m.legal_roads(1)
 	if check(not roads.is_empty(), "Gast sieht Bauplätze"):
-		eq(m.build_road(1, roads[0]), true, "gültiger Bau wird ausgeführt")
+		eq(_by_host(s, func(): return m.build_road(1, roads[0])), true, "gültiger Bau wird ausgeführt")
 		eq(g.road[roads[0]], 1, "der Weg steht am Host")
 		eq(m.road[roads[0]], 1, "und im Spiegel")
 	# Beleg: Eine Herstellung nimmt nur zurück, wer genau den Beleg des Hosts vorlegt.
@@ -349,18 +363,38 @@ func test_bad_input() -> void:
 	if shops.is_empty():
 		for ware in AGame.RAW:
 			if g.can_build_workshop(1, g.home_field(1), ware):
-				m.build_workshop(1, g.home_field(1), ware)
+				_by_host(s, func(): return m.build_workshop(1, g.home_field(1), ware))
 				break
 		shops = g.workshops_of(1)
 	if check(not shops.is_empty(), "Gast hat eine Werkstatt"):
 		var w: Dictionary = shops[0]
+		# Der Spiegel sagt die Herstellung sofort selbst voraus; die Antwort ersetzt den Beleg durch den des Hosts.
 		var rec: Dictionary = m.craft(1, w.hex, w.slot, w.ware)
-		if check(not rec.is_empty(), "Herstellung über die Leitung liefert den Beleg"):
+		var guess := rec.duplicate()
+		check(not rec.is_empty() and m.players[1].stock[AGame.RAW + int(w.ware)] > 0, "Herstellung erscheint beim Gast sofort")
+		_pump([s.host, client], func(): return not client.waiting())
+		if check(not rec.is_empty() and s.kit._receipts.has(rec), "Herstellung über die Leitung liefert den Beleg"):
+			eq(rec, guess, "die Vorhersage stimmt mit dem Beleg des Hosts überein")
 			var forged := rec.duplicate()
 			forged.used = 40
-			eq(m.uncraft(forged), false, "gefälschter Beleg wird abgelehnt")
-			eq(m.uncraft(rec), true, "echter Beleg nimmt die Herstellung zurück")
-			eq(m.uncraft(rec), false, "derselbe Beleg gilt nur einmal")
+			eq(_by_host(s, func(): return m.uncraft(forged)), false, "gefälschter Beleg wird abgelehnt")
+			eq(_by_host(s, func(): return m.uncraft(rec)), true, "echter Beleg nimmt die Herstellung zurück")
+			eq(_by_host(s, func(): return m.uncraft(rec)), false, "derselbe Beleg gilt nur einmal")
+	# Tausch mit der Bank: Der Spiegel sagt ihn sofort voraus; lehnt der Host ab (sein Stand ist ein anderer, als
+	# der Gast glaubt), fällt der Gast auf den letzten Stand des Hosts zurück.
+	var give := 0
+	var get_good := 1
+	g.players[1].stock[give] = 9
+	s.host.flush()
+	_pump([s.host, client], func(): return _same(g, m) == "")
+	eq(_by_host(s, func(): return m.bank_trade(1, give, get_good, false)), true, "Tausch mit der Bank geht durch")
+	eq(_same(g, m), "", "Spiegel stimmt nach dem Tausch")
+	g.players[1].stock[give] = 0
+	s.host.flush()
+	_pump([s.host, client], func(): return m.players[1].stock[give] == 0)
+	m.players[1].stock[give] = 9
+	eq(_by_host(s, func(): return m.bank_trade(1, give, get_good, false)), false, "der Host lehnt den vorhergesagten Tausch ab")
+	eq(m.players[1].stock[give], 0, "der Gast fällt auf den Stand des Hosts zurück")
 	eq(_same(g, m), "", "Spiegel stimmt am Ende")
 	s.host.close()
 

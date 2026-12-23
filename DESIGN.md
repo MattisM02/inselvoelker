@@ -193,7 +193,7 @@ Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt
 - Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen den Teilen einer Tafel und zwischen Karten einer Reihe 12, zwischen Gruppen 16, zwischen Knöpfen einer Entscheidung 24. Feste Kompositionen im Spiel (Spielertafel, Leiste, Hand) sind auf den Pixel eingepasst und behalten ihre Maße.
 - Listenzeilen sind 42 hoch (`ROW_H`), mit Bild 50 (`ROW_H_ICON`). Menüknöpfe 300 × 56.
 - Spiel: Spielertafeln links oben (236 × 94), Protokoll rechts oben (256 breit), Hand unten links, Aktionsleiste unten rechts, Tastenhinweise darunter. Maße in `scripts/ui/hud.gd`.
-- Menüs und Tafeln stehen mittig; die Pause steht links, damit das Brett sichtbar bleibt.
+- Menüs (Hauptmenü und Pause gleich, 23.12.2026): Listen und Sicherheitsfragen stehen links in derselben Spalte (`MenuList.SIDE_LEFT`/`SIDE_W`), rechts bleibt die Insel bzw. das Brett sichtbar (in der Pause leichtere Abdunkelung rechts); große Tafeln (Optionen, Regeln, Spielstände, Code-Eingabe) stehen mittig. Jede Menütafel ist `MenuList.dialog()` (480 breit, Zeilen mittig). Sicherheitsfragen: die sichere Wahl („Nein, …“) zuerst und gewählt. Fußzeile unten mit `KeyHints.fill_pairs` (Auswählen · Zurück), anklickbar; B, Esc und Rechtsklick gehen überall eine Seite zurück, auf der ersten Pausenseite heißt das „Weiter“. Seitenwechsel: nur Einblenden (`UITheme.fade_in`, T_STD).
 - Wechselnder Text steht in festen Zeilen (`fit_text`, `fixed_slot`, `reserve_lines`); etwas ausblenden heißt `modulate.a = 0`, nicht `visible = false`.
 
 ## Elevation & Depth

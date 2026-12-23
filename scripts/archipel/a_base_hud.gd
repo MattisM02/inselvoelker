@@ -145,6 +145,15 @@ func _tile_sig(game, p) -> Array:
 		pl.routes.size(), builds, p.index == you]
 
 
+## Im Archipel ändert die Tafel ohne Neuaufbau nur „am Zug“; alles andere baut sie neu.
+func _tile_live_fields() -> Array:
+	return []
+
+
+func _tile_body_update(_tile: Control, _g, _p, _before: Array, _sig: Array) -> bool:
+	return true
+
+
 ## Zeile 1: Monument-Stufen (Stern wie die Siegpunkte), Seewege. Zeile 2: freie Bauaktionen, wenn man dran ist.
 ## Schiffe zählt die Tafel nicht extra: Jeder Seeweg hat genau ein Schiff (AGame.ship_count), es wäre dieselbe Zahl.
 func _tile_body(tile: Control, _g, p) -> void:

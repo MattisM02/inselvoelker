@@ -26,13 +26,12 @@ const FRAME_CAP := 60000
 var passed := 0
 var failed := 0
 var _main: Node
-
-
-const ErrorGuard = preload("res://tests/error_guard.gd")
+## Sammelt alle Engine-Meldungen der ganzen Partie; am Ende darf kein SCRIPT ERROR dabei sein.
+var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	ErrorGuard.install()
+	OS.add_logger(_script_log)
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -44,25 +43,25 @@ func _ready() -> void:
 		await test_duo_full_game()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(ErrorGuard.code(failed == 0))
+		Audio.quit_game(0 if failed == 0 else 1)
 		return
 	if "--only-resign" in OS.get_cmdline_user_args():
 		await test_resign()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(ErrorGuard.code(failed == 0))
+		Audio.quit_game(0 if failed == 0 else 1)
 		return
 	if "--only-lobby" in OS.get_cmdline_user_args():
 		await test_duo_build_and_lobby()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(ErrorGuard.code(failed == 0))
+		Audio.quit_game(0 if failed == 0 else 1)
 		return
 	if "--only-seven" in OS.get_cmdline_user_args():
 		await _k01_tests()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(ErrorGuard.code(failed == 0))
+		Audio.quit_game(0 if failed == 0 else 1)
 		return
 	test_build_seats()
 	test_lobby_bots()
@@ -90,9 +89,35 @@ func _ready() -> void:
 	await test_tutorial_lesson2()
 	await test_first_start()
 	await test_tutorial_fit_and_keys()
+	await test_press_flash_quiet()
+	_check_no_script_errors()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
-	Audio.quit_game(ErrorGuard.code(failed == 0))
+	Audio.quit_game(0 if failed == 0 else 1)
+
+
+## Kein SCRIPT ERROR im ganzen Lauf (z. B. „Nonexistent function reduced“ aus fx.gd mit Fenster).
+func _check_no_script_errors() -> void:
+	var errs := _script_log.take().filter(func(l: String) -> bool: return l.begins_with("SCRIPT ERROR"))
+	eq(errs, [], "kein SCRIPT ERROR im Log")
+
+
+## Dauertest-Fund: Jeder erste Druck auf eine Menüzeile (z. B. im Pausemenü) schrieb „object does not have any
+## 'meta' values with the key 'press_tween'“ ins Log (get_meta mit null als Vorgabe). Drücken bleibt still.
+func test_press_flash_quiet() -> void:
+	var log = load("res://tests/error_log.gd").new()
+	OS.add_logger(log)
+	var c := Control.new()
+	add_child(c)
+	load("res://scripts/ui/press_flash.gd").flash(c)
+	check(c.modulate != Color.WHITE and c.has_meta("press_tween"), "Druck dunkelt die Zeile kurz ab")
+	await frames(30)
+	check(c.modulate == Color.WHITE and not c.has_meta("press_tween"), "danach wieder hell")
+	load("res://scripts/ui/press_flash.gd").flash(c)
+	await frames(2)
+	OS.remove_logger(log)
+	eq(log.take(), [], "Drücken schreibt nichts ins Fehlerprotokoll")
+	c.queue_free()
 
 
 func check(cond: bool, msg: String) -> bool:
@@ -2227,6 +2252,8 @@ func test_first_start() -> void:
 ## Anleitung, Lektion 1: alles bleibt im Bild, und die Hinweise nennen immer die Tasten des benutzten Geräts.
 func test_tutorial_fit_and_keys() -> void:
 	await _new_main()
+	# Die Partie davor ist weg: Ihr Bauton-Aufschub darf nicht mehr greifen (sonst Skriptfehler beim Bauen).
+	check(not Audio.defer_build.is_valid(), "nach der Partie kein alter Bauton-Aufschub")
 	_main._start_tutorial()
 	await frames(3)
 	var tut = _main.get("_tutorial")
@@ -2246,6 +2273,9 @@ func test_tutorial_fit_and_keys() -> void:
 			buttons[tut.step] = on
 			check(tut._widget._items.size() == 9, "alle Knöpfe der Partie sind da (%s)" % tut.step)
 			check(tut._widget.cell_rect(on[0]).has_area() and tut.coach._ring, "passender Knopf leuchtet (%s)" % tut.step)
+			# Die Tafel steht neben ihrem Knopf, nicht quer über dem Bild (Hafenschilder schoben sie bis 600 px weg).
+			var gap: float = tut.coach.panel.get_global_rect().get_center().distance_to(tut._widget.cell_rect(on[0]).get_center())
+			check(gap < 260.0, "Hinweis neben seinem Knopf (%s: %d px)" % [tut.step, gap])
 		if tut._widget != null or tut._board_kind != "" or tut._rolling.is_valid():
 			press(&"accept")
 		await frames(2)
