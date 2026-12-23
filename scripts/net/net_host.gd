@@ -5,6 +5,8 @@ extends RefCounted
 ## Ein Gast, dessen Verbindung abreißt, behält seinen Platz und kommt mit seiner Kennung zurück.
 ## Mit ask_first bestätigt der Gastgeber jeden Neuen (join_asked → answer); wer mit gültiger Kennung
 ## zurückkommt, braucht keine Bestätigung.
+## Fortgesetzter Spielstand (reserve): Die Plätze der früheren Gäste warten als Gäste ohne Verbindung; ein Neuer
+## kommt nur nach Bestätigung auf einen davon (answer mit gid), sonst ist die Partie voll.
 
 const Game = preload("res://scripts/core/game.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
@@ -63,6 +65,8 @@ var kit = null
 ## Rückgabe des Regelkerns zum Wunsch eines Gastes (Archipel), geht mit der Antwort hinaus.
 var _ret := {}
 var max_guests := MAX_GUESTS
+## Fortgesetzter Spielstand: Neue Gäste gibt es nur für die reservierten Plätze (reserve).
+var resume := false
 ## Neue Gäste erst nach Bestätigung durch den Gastgeber (OnlineSession: an; Tests ohne Bildschirm: aus).
 var ask_first := false
 ## Wartende Anfragen: Verbindung (peer) -> {name}
@@ -103,6 +107,7 @@ func close() -> void:
 	_gid_of_peer.clear()
 	_queue.clear()
 	state = "lobby"
+	resume = false
 
 
 func poll() -> void:
@@ -174,7 +179,7 @@ func _on_peer_left(peer: int, why: String) -> void:
 	_drop_queue(gid)
 	_rx.erase(gid)
 	stalled.erase(gid)
-	if state == "lobby":
+	if state == "lobby" and not bool(guests[gid].get("saved", false)):
 		guests.erase(gid)
 	guest_left.emit(gid, why)
 
@@ -235,7 +240,11 @@ func _join(peer: int, msg: Dictionary) -> void:
 	var back := gid >= 0
 	if asks.has(peer):
 		return
-	if not back and state == "lobby" and guests.size() < max_guests and ask_first and not _known.has(token):
+	if not back and resume and (state != "lobby" or free_reserved().is_empty()):
+		link.kick(peer, "Die Partie läuft schon." if state != "lobby" else "Die Lobby ist voll.")
+		return
+	var room: bool = not free_reserved().is_empty() if resume else guests.size() < max_guests
+	if not back and state == "lobby" and room and (ask_first or resume) and not _known.has(token):
 		# Neu: Der Gastgeber entscheidet. Bis dahin wartet der Gast (eine Nachricht, keine Lobby).
 		if asks.size() >= MAX_ASKS:
 			link.kick(peer, "Gerade fragen schon andere – gleich noch einmal versuchen.")
@@ -248,8 +257,9 @@ func _join(peer: int, msg: Dictionary) -> void:
 	_admit(peer, msg, gid)
 
 
-## Gastgeber: Anfrage annehmen (true) oder ablehnen.
-func answer(key: int, yes: bool) -> void:
+## Gastgeber: Anfrage annehmen (true) oder ablehnen. Fortgesetzter Spielstand: gid = reservierter Platz, den der
+## Neue bekommt (er kommt dann wie ein Zurückkehrender mit dessen Kennung hinein).
+func answer(key: int, yes: bool, gid := -1) -> void:
 	if not asks.has(key):
 		return
 	var a: Dictionary = asks[key]
@@ -258,10 +268,35 @@ func answer(key: int, yes: bool) -> void:
 	if not yes:
 		link.kick(key, WHY_REFUSED)
 		return
+	if resume:
+		if state != "lobby" or not free_reserved().has(gid):
+			link.kick(key, "Die Partie läuft schon." if state != "lobby" else "Die Lobby ist voll.")
+			return
+		_admit(key, {"name": a.name, "token": ""}, gid)
+		return
 	if state != "lobby" or guests.size() >= max_guests:
 		link.kick(key, "Die Partie läuft schon." if state != "lobby" else "Die Lobby ist voll.")
 		return
 	_admit(key, {"name": a.name, "token": ""}, -1)
+
+
+## Fortgesetzter Spielstand: Platz eines früheren Gastes freihalten (ohne Verbindung, mit neuer Kennung).
+func reserve(guest_name: String) -> int:
+	resume = true
+	var gid := _next_gid
+	_next_gid += 1
+	guests[gid] = {"name": PlayerNames.clean(guest_name), "seat": -1, "peer": -1, "saved": true,
+		"token": Crypto.new().generate_random_bytes(16).hex_encode()}
+	return gid
+
+
+## Reservierte Plätze, auf denen noch niemand sitzt.
+func free_reserved() -> Array:
+	var out: Array = []
+	for gid in guests:
+		if bool(guests[gid].get("saved", false)) and not is_online(gid):
+			out.append(gid)
+	return out
 
 
 func _admit(peer: int, msg: Dictionary, gid: int) -> void:
@@ -328,11 +363,13 @@ func begin_game(g, seat_of_gid: Dictionary, game_info: Dictionary, res_open := t
 func end_game(note := "") -> void:
 	_detach_game()
 	state = "lobby"
+	resume = false
 	for gid in guests.keys():
 		if not is_online(gid):
 			guests.erase(gid)
 		else:
 			guests[gid].seat = -1
+			guests[gid].erase("saved")
 	broadcast({"t": "end", "note": note})
 
 
