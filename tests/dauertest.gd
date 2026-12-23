@@ -7,6 +7,7 @@ extends Node
 ## Speicher und Fehler auf Siegtafel und Neustart (Revanche oder zurück ins Hauptmenü).
 ## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/dauertest.tscn -- [--partien=N] [--seed=N]
 ##   [--modus=klassisch|archipel|alle] [--groesse=0|1|2] [--spieler=2..4] [--fuzz=0..1] [--zeit=4]
+##   [--tempo=very_fast|fast|normal|slow] (sonst je Partie zufällig, ebenso Ertragstafel, offene Rohstoffe, ruhige Bewegung)
 ## Ohne Angaben: je Kombination eine Partie (kurz, für die Testreihe). Ausgabe: „DAUERTEST Ergebnis: …“.
 
 const Game = preload("res://scripts/core/game.gd")
@@ -36,6 +37,8 @@ var _findings: Array = []
 var _log := ErrorLog.new()
 ## Spielbildschirm am Ende von _play_classic (nach Speichern/Fortsetzen ist es ein neuer).
 var _cur = null
+## Bilder je Ansicht der laufenden Partie („*“ = ein Computer ist am Zug): zeigt, wo die Zeit hingeht.
+var _mode_frames := {}
 
 
 func _ready() -> void:
@@ -58,6 +61,7 @@ func _ready() -> void:
 			"--spieler": only_players = int(v)
 			"--fuzz": _fuzz = float(v)
 			"--zeit": _time = float(v)
+			"--tempo": _force_speed = v
 	_rng.seed = seed_value
 	var runs: Array = []
 	if modes in ["alle", "klassisch"]:
@@ -167,6 +171,8 @@ func _report_memory(mem: Array) -> void:
 
 
 var _opts_text := ""
+## --tempo=very_fast|fast|normal|slow: Spielgeschwindigkeit für alle Partien statt zufällig.
+var _force_speed := ""
 
 
 ## Zufällige Optionen je Partie, wie Spieler sie einstellen: Tempo, Ertragstafel, offene Rohstoffe, ruhige Bewegung.
@@ -174,6 +180,8 @@ var _opts_text := ""
 func _random_options() -> String:
 	var speeds: Array = ["very_fast", "very_fast", "fast", "normal"]
 	var speed: String = speeds[_rng.randi() % speeds.size()]
+	if _force_speed != "":
+		speed = _force_speed
 	var yields: Array = ["storm", "always", "never"]
 	var st: Dictionary = _main.settings
 	st["yield_table"] = yields[_rng.randi() % yields.size()]
@@ -283,6 +291,7 @@ func _play_classic(gs, tag: String) -> bool:
 	var sig := ""
 	var sig_at := 0
 	var t0 := Time.get_ticks_msec()
+	_mode_frames = {}
 	# Einmal je Partie speichern und fortsetzen, in einem zufälligen eigenen Zug.
 	var resume_at := _rng.randi_range(8, 30)
 	while is_instance_valid(gs) and gs.game.phase != Game.Phase.GAME_OVER and frame < GAME_CAP:
@@ -291,6 +300,8 @@ func _play_classic(gs, tag: String) -> bool:
 		if not is_instance_valid(gs):
 			break
 		g = gs.game
+		var mk := "%s%s" % [gs.mode, "*" if gs.is_bot(int(g.active)) else ""]
+		_mode_frames[mk] = int(_mode_frames.get(mk, 0)) + 1
 		if resume_at > 0 and g.turn_number >= resume_at and gs.mode == "widget" and g.phase == Game.Phase.MAIN and int(g.active) == 0 \
 				and not gs.is_paused():
 			resume_at = 0
@@ -353,6 +364,7 @@ func _play_classic(gs, tag: String) -> bool:
 	print("DAUERTEST %s: Sieger %s nach %d Zügen, %d Frames, %.1f s" % [tag, gs.game.players[gs.game.winner].display_name(),
 		gs.game.turn_number, frame, secs])
 	_cur = gs
+	print("DAUERTEST %s: Bilder je Ansicht %s" % [tag, str(_mode_frames)])
 	await _check_victory(gs, tag)
 	return true
 
@@ -596,9 +608,15 @@ func _play_archipel(s, tag: String) -> bool:
 
 
 func _check_victory(gs, tag: String) -> void:
-	for i in 30:
+	# Die letzte Aktion des Siegers wird noch gezeigt (bot_show), dann kommt das Spielende.
+	var waited := 0
+	for i in 900:
+		if gs.mode == "gameover":
+			break
+		waited += 1
 		await get_tree().process_frame
-	check(gs.mode == "gameover", "%s: Spielende angezeigt (Ansicht %s)" % [tag, gs.mode])
+	if not check(gs.mode == "gameover", "%s: Spielende angezeigt (Ansicht %s nach %d Bildern)" % [tag, gs.mode, waited]):
+		return
 	press(&"accept")  # Siegpause überspringen
 	await frames(5)
 	check(gs.hud._overlay.visible, "%s: Siegtafel sichtbar" % tag)
