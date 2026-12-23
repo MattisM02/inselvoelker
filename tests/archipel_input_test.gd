@@ -68,6 +68,8 @@ var _offers := 0
 var _actions := {}
 ## --verbose: Fortschritt alle 1000 Bilder.
 var _verbose := false
+## Beginn des laufenden Laufs (ms), für die Dauer je Lauf in der Ausgabe.
+var _t0 := 0
 var _script_log = preload("res://tests/error_log.gd").new()
 
 
@@ -174,6 +176,7 @@ func stick(device: int, dir: Vector2) -> void:
 func _variant(name: String, devices: Array, kinds: Dictionary) -> void:
 	_name = name
 	_devices = devices
+	_t0 = Time.get_ticks_msec()
 	_done = {}
 	_bad = {}
 	_offers = 0
@@ -234,7 +237,7 @@ func _end_variant() -> void:
 		if k == "offer" and _devices.size() < 2:
 			continue
 		check(_done.has(k) or _actions.has(k), "einmal geprüft: %s" % k)
-	print("  %s: Handlungen %s, Angebote %d" % [_name, str(_actions), _offers])
+	print("  %s: Handlungen %s, Angebote %d, %.1f s" % [_name, str(_actions), _offers, (Time.get_ticks_msec() - _t0) / 1000.0])
 	if is_instance_valid(_main):
 		_main.queue_free()
 	_main = null
@@ -762,9 +765,24 @@ func _extras(s, dev: int) -> void:
 		var z: float = s.view.zoom()
 		press(dev, &"rb")
 		await frames(2)
-		check(not is_equal_approx(s.view.zoom(), z), "Zoom per RB/E")
+		check(s.view.zoom() < z, "RB/E zoomt heran")
+		z = s.view.zoom()
 		press(dev, &"lb")
 		await frames(2)
+		check(s.view.zoom() > z and s.view.zoom() < 1.0, "LB/Q kurz zoomt nur einen Schritt weg")
+		# LB/Q halten: Gesamtansicht (wie im klassischen Spiel).
+		s.view.zoom_by(-1.0)
+		for e in _events(dev, &"lb", true):
+			get_viewport().push_input(e)
+		var home: float = s.view.default_zoom(s.view._board.radius if s.view._board != null else 2)
+		var until := Time.get_ticks_msec() + 2000
+		while Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+			if is_equal_approx(s.view.zoom(), home) and s.view.pan() == Vector3.ZERO:
+				break
+		for e in _events(dev, &"lb", false):
+			get_viewport().push_input(e)
+		check(is_equal_approx(s.view.zoom(), home) and s.view.pan() == Vector3.ZERO, "LB/Q halten: Gesamtansicht (%s)" % _kind(dev))
 		return
 	if not _done.has("volk") and s.mode == "main":
 		_done["volk"] = true

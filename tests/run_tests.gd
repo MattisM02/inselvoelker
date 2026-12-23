@@ -95,11 +95,11 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
-		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_audio_mix", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
+		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste",
@@ -4126,6 +4126,33 @@ func test_board_nav_input() -> void:
 	bv.free()
 
 
+## Gesamtansicht am Controller: LB kurz zoomt nur weg, LB halten meldet einmal je Druck die Gesamtansicht
+## (Tastatur: Q bzw. ihre Taste); andere gehaltene Tasten tun das nie.
+func test_camera_home_hold() -> void:
+	var ir = InputRouterScript.new()
+	var got: Array = []
+	ir.camera_home.connect(func(d: int) -> void: got.append(d))
+	ir._held[3] = {JOY_BUTTON_LEFT_SHOULDER: &"lb"}
+	ir._watch_home_hold(ir.HOME_HOLD * 0.6)
+	eq(got, [], "LB kurz: noch keine Gesamtansicht")
+	ir._watch_home_hold(ir.HOME_HOLD * 0.6)
+	eq(got, [3], "LB gehalten: Gesamtansicht für diesen Controller")
+	ir._watch_home_hold(ir.HOME_HOLD * 2.0)
+	eq(got, [3], "weiter gehalten: nur einmal je Druck")
+	ir._held[3] = {}
+	ir._watch_home_hold(0.1)
+	ir._held[3] = {JOY_BUTTON_LEFT_SHOULDER: &"lb"}
+	ir._watch_home_hold(ir.HOME_HOLD * 1.1)
+	eq(got, [3, 3], "neuer Druck: wieder")
+	ir._held[ir.KEYBOARD] = {KEY_E: &"rb", KEY_X: &"x"}
+	ir._watch_home_hold(ir.HOME_HOLD * 3.0)
+	eq(got, [3, 3], "RB oder X halten: keine Gesamtansicht")
+	ir._held[ir.KEYBOARD] = {KEY_Q: &"lb"}
+	ir._watch_home_hold(ir.HOME_HOLD * 1.1)
+	eq(got, [3, 3, ir.KEYBOARD], "Q halten: Gesamtansicht auch per Tastatur")
+	ir.free()
+
+
 ## Cursorstart beim Siedlungsbau: das Ende der eigenen Straßenkette (weitester Platz über eigene Straßen),
 ## nicht ein Platz mitten in der Kette; Kettenende ist gültig (Abstandsregel), Platz neben der Siedlung nicht.
 func test_settlement_start_spot() -> void:
@@ -6120,6 +6147,20 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+## Archipel ganz ohne Maus in eigenem Prozess: je eine Partie nur mit Controllern und nur mit der Tastatur,
+## vom Hauptmenü bis zur Siegtafel (tests/archipel_input_test.gd, etwa 10 s je Lauf).
+func test_archipel_input_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/archipel_input_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("ARCHIPEL_INPUT_TEST Ergebnis"), "Archipel-Eingabetest lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "archipel_input_test: " + line.strip_edges())
+	eq(code, 0, "archipel_input_test.tscn Exit-Code")
 
 
 ## Sofa-Mehrspieler (vier Menschen, Tastatur geteilt, zwei Controller) in eigenem Prozess: ganze Partien klassisch und

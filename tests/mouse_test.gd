@@ -960,9 +960,13 @@ func test_camera() -> void:
 	click(mid, MOUSE_BUTTON_WHEEL_UP)
 	var home := InputEventKey.new()
 	home.keycode = KEY_HOME
+	home.physical_keycode = KEY_HOME
 	home.pressed = true
-	gs._unhandled_input(home)
+	router._input(home)
 	eq(view.zoom(), 1.0, "Pos1: Gesamtansicht")
+	click(mid, MOUSE_BUTTON_WHEEL_UP)
+	router.camera_home.emit(0)
+	eq(view.zoom(), 1.0, "LB halten (Controller): Gesamtansicht")
 	remove_child(gs)
 	gs.free()
 
