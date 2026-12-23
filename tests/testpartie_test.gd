@@ -276,8 +276,6 @@ func _test_keyboard_join_any_key(lobby) -> void:
 	eq(lobby._seats.size(), 0, "Umschalttaste allein tritt nicht bei")
 	_key(KEY_ESCAPE)
 	eq(lobby._seats.size(), 0, "Esc (Zurück) tritt nicht bei")
-	_key(KEY_BACKSPACE)
-	eq(lobby._seats.size(), 0, "Rücktaste (Zurück) tritt nicht bei")
 	_key(KEY_K)
 	_key(KEY_L)
 	eq(lobby._seats.size(), 1, "weitere Taste belegt keinen zweiten Platz")
@@ -545,21 +543,21 @@ func test_debug_win_and_hotseat() -> void:
 	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
 	press(&"accept")
 	check(not gs.hud.is_history_open(), "A schließt den Verlauf")
-	# Esc öffnet im Spiel immer die Pause (Mattis 18.12.) und schließt sie wieder; Zurück = Rücktaste.
+	# Esc ist überall Zurück (Mattis 23.12.); gibt es auf dem Brett nichts abzubrechen, öffnet es die Pause.
 	var CT = load("res://scripts/ui/controller_type.gd")
-	check(CT.on_board, "auf dem Brett: Tastenbilder Esc = Pause")
-	eq(CT.key_label(&"start"), "Esc", "Tastenbild Pause auf dem Brett: Esc")
-	eq(CT.key_label(&"back"), "⌫", "Tastenbild Zurück auf dem Brett: Rücktaste")
+	check(CT.on_board, "auf dem Brett")
+	eq(CT.key_label(&"start"), "Tab", "Tastenbild Pause auf dem Brett: Tab")
+	eq(CT.key_label(&"back"), "Esc", "Tastenbild Zurück auf dem Brett: Esc")
+	check(not gs._esc_backs(KB), "nichts abzubrechen")
 	InputRouter.last_key = KEY_ESCAPE
 	press(&"back")
-	check(gs.is_paused(), "Esc öffnet die Pause")
+	check(gs.is_paused(), "Esc öffnet die Pause, wenn es nichts abzubrechen gibt")
 	check(not CT.on_board, "in der Pause: Esc = Zurück")
 	eq(CT.key_label(&"back"), "Esc", "Tastenbild Zurück in der Pause: Esc")
 	press(&"back")
 	check(not gs.is_paused(), "Esc in der Pause: weiter")
 	check(CT.on_board, "nach der Pause wieder auf dem Brett")
-	InputRouter.last_key = KEY_BACKSPACE
-	press(&"back")
+	_key(KEY_BACKSPACE)
 	check(not gs.is_paused(), "Rücktaste öffnet keine Pause")
 	InputRouter.last_key = KEY_NONE
 	# Optionen aus dem Pausemenü wirken sofort.
@@ -965,6 +963,11 @@ func test_trade_panel() -> void:
 		eq(g.players[1].res, [1, 1, 0, 2, 0], "der Computer hat getauscht")
 		check(gs._widget == gs._main_bar, "nach dem Tausch: Aktionsleiste")
 		check(gs._trade.state.is_empty(), "nach dem Tausch ist das Angebot leer")
+		# Esc schließt das Handelsfenster (wie Zurück) und öffnet dabei keine Pause.
+		gs._on_main_choice("trade")
+		check(gs._widget is TradePanel and gs._esc_backs(KB), "Handelsfenster offen: Esc hat ein Ziel")
+		_key(KEY_ESCAPE)
+		check(gs._widget == gs._main_bar and not gs.is_paused(), "Esc schließt das Handelsfenster, keine Pause")
 	_main.queue_free()
 	await frames(2)
 
@@ -1020,6 +1023,17 @@ func test_trade_counter_view() -> void:
 	w._update()
 	w.handle(&"x")
 	eq(taken, [[1, [2, 0, 2, 0, 0], [0, 1, 0, 0, 0]]], "X nimmt genau das Angezeigte an")
+	w.free()
+	# Esc/Zurück (Mattis 24.12.): zuerst den Gegenvorschlag weglegen, dann schließt es das Handelsfenster.
+	w = TradePanel.new()
+	w.setup(hand, partners, st.duplicate(true))
+	var closed := [0]
+	w.cancelled.connect(func(): closed[0] += 1)
+	check(not w.counter().is_empty() and w.backs(), "Gegenvorschlag liegt da, Zurück wirkt")
+	w.handle(&"back")
+	eq([w.give(), w.counter(), closed[0]], [[2, 0, 0, 0, 0], {}, 0], "Zurück legt den Gegenvorschlag weg: mein Angebot")
+	w.handle(&"back")
+	eq(closed[0], 1, "noch einmal Zurück schließt das Handelsfenster")
 	w.free()
 
 
