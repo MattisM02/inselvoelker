@@ -113,7 +113,7 @@ func _classic(speed: String, roller: int) -> void:
 		var out: Array = []
 		for c in gs.fx.layer.find_children("*", "PanelContainer", true, false):
 			var sb = c.get_theme_stylebox("panel")
-			if c.is_visible_in_tree() and sb is StyleBoxFlat and sb.border_color == gs.fx._color(0) and not c.find_children("*", "Label", true, false).filter(func(l): return l.visible and l.text.begins_with("+")).is_empty():
+			if c.is_visible_in_tree() and sb != null and "border_color" in sb and sb.border_color == gs.fx._color(0) and not c.find_children("*", "Label", true, false).filter(func(l): return l.visible and l.text.begins_with("+")).is_empty():
 				out.append(c)
 		return out)
 

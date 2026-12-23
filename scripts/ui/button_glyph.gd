@@ -20,7 +20,26 @@ var glyph_size := 30.0:
 	set(v):
 		glyph_size = v
 		_refit()
-var fill := UITheme.GOLD
+var fill := UITheme.GOLD_LIGHT
+## Tastenkappe (Pergament) mit dunklerer Unterkante und Linie; nicht gemeinte Tasten der Raute.
+const CAP := Color("#eadbb6")
+const CAP_EDGE := Color("#a8946a")
+const CAP_LINE := Color("#6f5c3a")
+const DOT_OFF := Color("#7d7259")
+static var _caps := {}
+
+
+static func _cap_box(col: Color, px: float) -> StyleBoxFlat:
+	var key := "%s|%d" % [col.to_html(), int(px)]
+	if not _caps.has(key):
+		var box := StyleBoxFlat.new()
+		box.bg_color = col
+		box.border_color = CAP_LINE
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(maxi(3, int(px * 0.17)))
+		box.anti_aliasing = true
+		_caps[key] = box
+	return _caps[key]
 
 
 static func make(device_kind: String, command: StringName, px := 30.0) -> Control:
@@ -88,15 +107,10 @@ func _draw() -> void:
 	var s := Vector2(custom_minimum_size.x, glyph_size)
 	var ink := UITheme.INK
 	if _uses_cap():
+		# Tastenkappe aus Pergament: feine Tuschelinie, unten eine dunklere Kante (Kartentisch, DESIGN.md).
 		var r := Rect2(Vector2(1, 1), s - Vector2(2, 2))
-		var box := StyleBoxFlat.new()
-		box.bg_color = UITheme.PARCHMENT
-		box.border_color = ink
-		box.set_border_width_all(2)
-		box.border_width_bottom = 4
-		box.set_corner_radius_all(int(glyph_size * 0.22))
-		box.anti_aliasing = true
-		draw_style_box(box, r)
+		draw_style_box(_cap_box(CAP_EDGE, glyph_size), r)
+		draw_style_box(_cap_box(CAP, glyph_size), Rect2(r.position, r.size - Vector2(0, 2)))
 		var f := UITheme.font_bold()
 		var fs := int(glyph_size * 0.55)
 		var txt := tr(_label())
@@ -116,11 +130,11 @@ func _draw() -> void:
 	for i in 4:
 		var p: Vector2 = c + offsets[i]
 		if i == want:
-			draw_circle(p, rad + 2.0, ink)
-			draw_circle(p, rad, fill)
+			draw_circle(p, rad + 1.6, UITheme.INK_BAND, true, -1.0, true)
+			draw_circle(p, rad, fill, true, -1.0, true)
 		else:
-			draw_circle(p, rad * 0.78 + 1.5, Color(ink, 0.85))
-			draw_circle(p, rad * 0.78, Color(UITheme.PARCHMENT_DIM, 0.55))
+			draw_circle(p, rad * 0.78 + 1.2, Color(UITheme.INK_BAND, 0.85), true, -1.0, true)
+			draw_circle(p, rad * 0.78, DOT_OFF, true, -1.0, true)
 
 
 ## Deckkraft der nicht gemeinten Arme: bei 0,55 waren „links/rechts“ und „hoch/runter“ im 22er-Bild kaum zu
@@ -140,9 +154,9 @@ func _draw_dpad(s: Vector2, ink: Color) -> void:
 		var center: Vector2 = c + d * (th * 0.5 + arm * 0.5)
 		var sz := Vector2(arm, th) if d.y == 0 else Vector2(th, arm)
 		draw_rect(Rect2(center - sz * 0.5 - Vector2(2, 2), sz + Vector2(4, 4)), ink)
-	draw_rect(Rect2(c - Vector2(th, th) * 0.5, Vector2(th, th)), Color(UITheme.PARCHMENT_DIM, 0.9))
+	draw_rect(Rect2(c - Vector2(th, th) * 0.5, Vector2(th, th)), Color("#6b5f47"))
 	for i in 4:
 		var d: Vector2 = dirs[i]
 		var center: Vector2 = c + d * (th * 0.5 + arm * 0.5)
 		var sz := Vector2(arm, th) if d.y == 0 else Vector2(th, arm)
-		draw_rect(Rect2(center - sz * 0.5, sz), fill if (DPAD[cmd] as Array).has(i) else Color(UITheme.PARCHMENT_DIM, DPAD_OFF))
+		draw_rect(Rect2(center - sz * 0.5, sz), fill if (DPAD[cmd] as Array).has(i) else Color("#6b5f47"))

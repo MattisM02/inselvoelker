@@ -1,24 +1,69 @@
 extends RefCounted
-## Gemeinsames UI-Theme im Brettspiel-Look: mittelalterlich und gemütlich, Holz und Pergament im
-## Laternenlicht (Palette und Grundsätze: docs/stil.md).
+## Gemeinsames UI-Theme „Kartentisch“ (DESIGN.md): Die Insel liegt auf dem Tisch eines Kartenzeichners. Was man
+## bedient, ist dunkles, gealtertes Papier mit feinen Goldlinien; was man liest, ist Pergament mit Tusche.
 ## Nutzung: const UITheme := preload("res://scripts/ui/ui_theme.gd")
 ##          theme = UITheme.make_theme()
-## Holz- und Pergamentflächen entstehen im Code (keine Bilddateien) und werden einmal erzeugt.
+## Rahmen mit eingezogenen Ecken zeichnet scripts/ui/kt_box.gd als Vektor (keine Bilddateien).
+## Die Namen WOOD…, BRASS… stammen aus dem früheren Holz-Stil und bleiben als Rollen erhalten:
+## WOOD = Tafel (Nachtpapier), WOOD_DARK = Tafelrand, WOOD_LIGHT = Leder (Feld, neutraler Knopf), BRASS = Rahmenlinie.
 
-const WOOD_DARK := Color("#24170f")
-const WOOD := Color("#3b2718")
-const WOOD_LIGHT := Color("#5a3d26")
-const PANEL_BG := Color(0.13, 0.085, 0.055, 0.88)
-const PANEL_BORDER := Color("#8a6a3f")
-const PARCHMENT := Color("#f1e4c6")
-const PARCHMENT_DIM := Color("#cdb991")
-const GOLD := Color("#cfae62")
+const KtBox := preload("res://scripts/ui/kt_box.gd")
+
+# --- Palette Kartentisch (DESIGN.md) ---------------------------------------------------
+## Tinte: Kopf- und Fußband, Hintergrund der Menüs.
+const INK_BAND := Color("#1b150e")
+## Nachtpapier: Tafel in der Mitte und am Rand.
+const NIGHT := Color("#30261a")
+const NIGHT_EDGE := Color("#221a11")
+## Mulde: Vertiefung (Reiterbett, Balkenbett, Siegel).
+const HOLLOW := Color("#16110b")
+## Leder: Feld in der Tafel, neutraler Knopf.
+const LEATHER := Color("#40331f")
+const LEATHER_EDGE := Color("#2f2618")
+## Altgold (Linien, Marken, Ornamente), Goldlicht (Zahlen, Gewähltes, Titel), Goldschatten (leise Linien).
+const OLD_GOLD := Color("#c9a45c")
+const GOLD_LIGHT := Color("#ecd08f")
+const GOLD_SHADE := Color("#8f7340")
+## Blattgold: Fläche der einen Hauptaktion; Schrift darauf INK_ON_GOLD.
+const LEAF_GOLD := Color("#e0bf78")
+const LEAF_GOLD_EDGE := Color("#bd974e")
+const INK_ON_GOLD := Color("#2a1c08")
+## Nebentext auf dunkel.
+const LINEN := Color("#c4b494")
+## Lesefläche Pergament (Mitte, Rand); Text darauf TUSCHE, Nebentext SEPIA.
+const PARCH := Color("#f3e9cd")
+const PARCH_EDGE := Color("#d8c594")
+const TUSCHE := Color("#2a1f14")
+const SEPIA := Color("#4a3826")
+## Bestätigen (Moos) und Abbrechen/Gefahr (Siegellack): Fläche, Rand, Linie.
+const MOSS := Color("#4a5e32")
+const MOSS_EDGE := Color("#3a4a27")
+const MOSS_LINE := Color("#a3b578")
+const LACQUER := Color("#923827")
+const LACQUER_EDGE := Color("#72281c")
+const LACQUER_LINE := Color("#dc9a84")
+## „Du bekommst“.
+const MOSS_FIELD := Color("#38452c")
+## Gesperrt: Fläche und Schrift.
+const ASH := Color("#332d24")
+const ASH_TEXT := Color("#b3a58a")
+## Auskunft, Wasser (Reserve).
+const GREY_BLUE := Color("#6b8a92")
+
+const WOOD_DARK := NIGHT_EDGE
+const WOOD := NIGHT
+const WOOD_LIGHT := LEATHER
+const PANEL_BG := Color(0.133, 0.102, 0.067, 0.9)
+const PANEL_BORDER := GOLD_SHADE
+const PARCHMENT := Color("#f1e6c8")
+const PARCHMENT_DIM := LINEN
+const GOLD := OLD_GOLD
 ## Text auf einer gewählten Fläche (Fokus-Knopf, gewählte Zeile): helles, warmes Gold. Gewähltes muss am besten
 ## lesbar sein (6,7:1 auf der Fokusfläche; GOLD käme dort nur auf 3,7:1).
-const FOCUS_TEXT := Color("#ffeeb8")
-const INK := Color("#1b120b")
-const WARN := Color("#d98c63")
-const OK := Color("#97b980")
+const FOCUS_TEXT := GOLD_LIGHT
+const INK := TUSCHE
+const WARN := LACQUER_LINE
+const OK := MOSS_LINE
 ## Warmes Laternenlicht (docs/stil.md: Umgebungslicht).
 const LANTERN := Color("#ffe2c0")
 ## Rot im Spiel, überall derselbe Ton (gedecktes Ziegelrot): fehlender Rohstoff, Minus, Verfallenes, volles Lager.
@@ -27,15 +72,15 @@ const RED := Color("#b8402f")
 ## Grün für „Plus“ auf Pergament (dunkler als OK, das auf Holz steht).
 const GREEN := Color("#6f9e57")
 ## Papier der Karten und Zettel (Warenkarte, Werkbank): etwas dunkler als PARCHMENT, damit Karten auf Tafeln stehen.
-const PAPER := Color("#e8d3a4")
+const PAPER := Color("#e6d6ae")
 ## Glanzlicht auf Gold (Ring „Fähigkeit bereit“, Stern): heller als GOLD, nie für Text.
-const GOLD_BRIGHT := Color("#ffd873")
-const GOLD_GLINT := Color("#fff3c4")
+const GOLD_BRIGHT := Color("#f2d999")
+const GOLD_GLINT := Color("#f8ecc6")
 ## Abdunkelung hinter Tafeln, die über dem Spiel liegen (Pause, Angebot, Zugwechsel, Werkbank).
-const SCRIM := Color(0.05, 0.035, 0.02, 0.8)
+const SCRIM := Color(0.086, 0.067, 0.043, 0.78)
 ## Leichte Abdunkelung hinter Tafeln, die man nur ansieht und sofort wieder schließt (Verlauf, Volkskarte,
 ## Namenseingabe): derselbe warme Ton, das Brett bleibt erkennbar.
-const SCRIM_LIGHT := Color(0.05, 0.035, 0.02, 0.58)
+const SCRIM_LIGHT := Color(0.086, 0.067, 0.043, 0.58)
 ## Druck: Knopf, Zeile oder Kachel wird im selben Bild so abgedunkelt (modulate), dann in T_FAST wieder hell.
 const PRESS_SHADE := Color(0.8, 0.76, 0.72)
 ## Nicht verfügbar (leerer Vorrat, gesperrte Karte): Bild so einfärben; Deckkraft je Stelle.
@@ -44,13 +89,13 @@ const OFF_TINT := Color(0.5, 0.47, 0.44)
 ## Eigenfarbe gerechnet war Holz kaum zu sehen (1,3:1), Wolle und Getreide deutlich (2,6:1).
 const COIN_EMPTY := Color("#5c544c")
 ## Schrift einer gesperrten Zeile auf Holz.
-const TEXT_OFF := Color(0.6, 0.58, 0.55)
+const TEXT_OFF := ASH_TEXT
 ## Stoff der Meldungs-Bänder: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun sonst.
-const CLOTH_ERROR := Color("#8a4630")
-const CLOTH_INFO := Color("#7a5a32")
+const CLOTH_ERROR := LACQUER
+const CLOTH_INFO := LEATHER
 ## Ablagen im Handel: „Du gibst“ (warm) und „Du bekommst“ (grünlich).
-const TRAY_GIVE := Color("#6b4630")
-const TRAY_GET := Color("#55603f")
+const TRAY_GIVE := Color("#3a2f20")
+const TRAY_GET := MOSS_FIELD
 
 # --- Bewegung -----------------------------------------------------------------------
 # Drei Dauern für alles, was die Oberfläche selbst bewegt (Sekunden). Kurve: TRANS_QUAD + EASE_OUT, außer eine
@@ -68,10 +113,13 @@ const T_FLASH := 0.9
 # --- Maße ---------------------------------------------------------------------------
 ## Ecken: klein (Karten, Kacheln), mittel (Knöpfe, Rahmen, Zeilen), groß (Tafeln, Menüknöpfe).
 ## Winzig: Marken und Schildchen unter 24 Pixel Höhe.
-const R_XS := 5
-const R_S := 8
-const R_M := 10
-const R_L := 12
+const R_XS := 3
+const R_S := 5
+const R_M := 6
+const R_L := 13
+## Feld in der Tafel und große Tafel.
+const R_FIELD := 7
+const R_XL := 17
 ## Abstände (Pixel bei 720 Zeilen): Raster 2 · 4 · 6 · 8 · 12 · 16 · 24. Zwischen Zeilen 6, zwischen Teilen einer
 ## Zeile 8, zwischen Gruppen 12 oder 16, um Tafeln 24.
 const GAP_XS := 4
@@ -100,11 +148,14 @@ static func fs(n: int) -> int:
 const FONT_SIZE_SMALL := 18
 const FONT_SIZE_TITLE := 46
 
-## Schriften (SIL OFL, Lizenzen in assets/fonts/): Alegreya für Text, Cinzel Decorative für Titel.
-## Die Titelschrift ist Cinzel Decorative ohne Ziffern (tools/make_title_font.py): Deren 1 sieht aus wie ein I
-## („I + I = 2“); Ziffern kommen deshalb aus dem ersten Rückfall font_bold().
+## Schriften (SIL OFL, Lizenzen in assets/fonts/): Alegreya für Text, Knöpfe und Zahlen, Cinzel für Titel,
+## Überschriften, Marken und Namen (nur Versalien, gesperrt), Alegreya kursiv für Kartennotizen.
 const FONT_BODY_PATH := "res://assets/fonts/Alegreya-Variable.ttf"
-const FONT_TITLE_PATH := "res://assets/fonts/InselTitel-Bold.ttf"
+const FONT_TITLE_PATH := "res://assets/fonts/Cinzel-Variable.ttf"
+const FONT_ITALIC_PATH := "res://assets/fonts/Alegreya-Italic-Variable.ttf"
+## Gewicht der Titelschrift (Cinzel variabel 400–900) und Sperrung in Pixeln.
+const TITLE_WEIGHT := 750
+const TITLE_SPACING := 1
 ## Symbole, die Alegreya nicht hat (z. B. die Stick-Pfeile ⯇ ⯈), kommen aus Noto Sans Symbols 2.
 const FONT_SYMBOLS_PATH := "res://assets/fonts/NotoSansSymbols2-Regular.ttf"
 ## Stick-Pfeile für Texte („⯇ Normal ⯈“). Nicht ◀ ▶: Die hat Alegreya selbst, aber winzig.
@@ -119,11 +170,8 @@ const BOLD_WEIGHT := 760
 const LINE_TRIM_TOP := -4
 const LINE_TRIM_BOTTOM := -3
 
-## Holzpaneel-Textur: Kantenlänge und 9-Patch-Rand (Kontur, Rand und runde Ecken bleiben unverzerrt).
-const WOOD_TEX := 192
-const WOOD_MARGIN := 22
-## Comicstil: runde Ecken und eine klare dunkle Kontur (Tinte) um Flächen und Kacheln.
-const CORNER := 12
+## Ecke einer Tafel und Kontur der Rohstoff-Kacheln.
+const CORNER := 13
 const OUTLINE := 3
 
 static var _fonts := {}
@@ -142,9 +190,14 @@ static func font_bold() -> Font:
 	return _font("bold")
 
 
-## Titel und Überschriften (Cinzel Decorative).
+## Titel, Überschriften, Marken, Namen (Cinzel; immer in Versalien setzen, siehe title_label und label).
 static func font_title() -> Font:
 	return _font("title")
+
+
+## Kartennotiz (Alegreya kursiv), z. B. „Ertrag“.
+static func font_italic() -> Font:
+	return _font("italic")
 
 
 static func _font(kind: String) -> Font:
@@ -153,10 +206,20 @@ static func _font(kind: String) -> Font:
 	var fv := FontVariation.new()
 	if kind == "title":
 		fv.base_font = load(FONT_TITLE_PATH)
+		# Cinzel hat kein ẞ und keine Pfeile: Die kommen aus Alegreya fett bzw. der Symbolschrift.
 		fv.fallbacks = [font_bold(), load(FONT_SYMBOLS_PATH), ThemeDB.fallback_font]
-		# Die Ziffern kommen aus dem Rückfall; dessen eigene Merkmale gelten dort nicht, darum hier Versalziffern.
 		var tst := TextServerManager.get_primary_interface()
+		fv.variation_opentype = {tst.name_to_tag("wght"): TITLE_WEIGHT}
 		fv.opentype_features = {tst.name_to_tag("lnum"): 1}
+		fv.spacing_glyph = TITLE_SPACING
+	elif kind == "italic":
+		fv.base_font = load(FONT_ITALIC_PATH)
+		var tsi := TextServerManager.get_primary_interface()
+		fv.variation_opentype = {tsi.name_to_tag("wght"): BODY_WEIGHT}
+		fv.opentype_features = {tsi.name_to_tag("lnum"): 1}
+		fv.spacing_top = LINE_TRIM_TOP
+		fv.spacing_bottom = LINE_TRIM_BOTTOM
+		fv.fallbacks = [font_body()]
 	else:
 		fv.base_font = load(FONT_BODY_PATH)
 		var ts := TextServerManager.get_primary_interface()
@@ -180,16 +243,17 @@ static func make_theme() -> Theme:
 	t.default_font_size = fs(FONT_SIZE)
 
 	t.set_color("font_color", "Label", PARCHMENT)
-	t.set_color("font_outline_color", "Label", INK)
+	t.set_color("font_outline_color", "Label", INK_BAND)
 	t.set_constant("outline_size", "Label", 0)
-	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.35))
-	t.set_constant("shadow_offset_x", "Label", 1)
+	t.set_color("font_shadow_color", "Label", Color(0.06, 0.04, 0.02, 0.4))
+	t.set_constant("shadow_offset_x", "Label", 0)
 	t.set_constant("shadow_offset_y", "Label", 1)
 
 	t.set_color("default_color", "RichTextLabel", PARCHMENT)
 	t.set_font_size("normal_font_size", "RichTextLabel", fs(FONT_SIZE_SMALL))
 	t.set_font("normal_font", "RichTextLabel", font_body())
 	t.set_font("bold_font", "RichTextLabel", font_bold())
+	t.set_font("italics_font", "RichTextLabel", font_italic())
 	t.set_constant("line_separation", "RichTextLabel", 5)
 
 	var panel := wood_panel()
@@ -197,8 +261,8 @@ static func make_theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", panel)
 
 	var sep := StyleBoxLine.new()
-	sep.color = Color(PANEL_BORDER, 0.6)
-	sep.thickness = 2
+	sep.color = Color(GOLD_SHADE, 0.7)
+	sep.thickness = 1
 	t.set_stylebox("separator", "HSeparator", sep)
 	t.set_constant("separation", "HSeparator", 8)
 
@@ -206,32 +270,34 @@ static func make_theme() -> Theme:
 	t.set_constant("separation", "HBoxContainer", 8)
 
 	# Knöpfe (werden nur angezeigt, nicht per Fokus bedient)
-	var btn := panel_style(WOOD_LIGHT, PANEL_BORDER, 2, 8)
-	var btn_hi := panel_style(Color("#7a5534"), GOLD, 3, 8)
-	t.set_stylebox("normal", "Button", btn)
-	t.set_stylebox("hover", "Button", btn_hi)
-	t.set_stylebox("pressed", "Button", btn_hi)
+	t.set_stylebox("normal", "Button", button_box("normal"))
+	t.set_stylebox("hover", "Button", button_box("hover"))
+	t.set_stylebox("pressed", "Button", button_box("pressed"))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_stylebox("disabled", "Button", panel_style(Color(WOOD, 0.6), Color(PANEL_BORDER, 0.4), 2, 8))
+	t.set_stylebox("disabled", "Button", button_box("disabled"))
+	t.set_font("font", "Button", font_bold())
 	t.set_color("font_color", "Button", PARCHMENT)
-	t.set_color("font_hover_color", "Button", GOLD)
-	t.set_color("font_pressed_color", "Button", GOLD)
-	t.set_color("font_disabled_color", "Button", Color(PARCHMENT, 0.4))
+	t.set_color("font_hover_color", "Button", PARCHMENT)
+	t.set_color("font_pressed_color", "Button", PARCHMENT)
+	t.set_color("font_disabled_color", "Button", ASH_TEXT)
 	return t
 
 
-## Titelzeile in Cinzel Decorative: Gold mit Tintenumriss.
+## Titelzeile in Cinzel: Goldlicht, Versalien, dunkler Schatten statt Umriss (steht auch frei über dem Brett).
 static func title_label(text: String, font_size: int = FONT_SIZE_TITLE) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.uppercase = true
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_override("font", font_title())
 	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", GOLD)
-	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", maxi(6, font_size / 6))
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	l.add_theme_constant_override("shadow_offset_y", 3)
+	l.add_theme_color_override("font_color", GOLD_LIGHT)
+	l.add_theme_color_override("font_outline_color", Color(INK_BAND, 0.9))
+	l.add_theme_constant_override("outline_size", maxi(3, font_size / 10))
+	l.add_theme_color_override("font_shadow_color", Color(INK_BAND, 0.6))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", maxi(6, font_size / 5))
 	return l
 
 
@@ -243,22 +309,29 @@ const BORDER_FOCUS := 3
 const BORDER_SET := 4
 
 
-## Schlichtes Panel mit Rand und Innenabstand (flach, ohne Maserung).
-static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width: int = 2, radius: int = CORNER) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
+## Schlichte Fläche mit einer Linie und Innenabstand (Feld, Kärtchen): eingezogene Ecken, keine Innenlinie.
+static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width: int = 2, radius: int = CORNER) -> StyleBox:
+	var s := KtBox.new()
 	s.bg_color = color
+	s.edge_shade = 0.2
 	s.border_color = border
-	s.set_border_width_all(border_width)
-	s.set_corner_radius_all(radius)
+	s.border_width = line_width(border_width)
+	s.corner = minf(radius, R_L)
+	s.grain = 0.4
 	s.content_margin_left = 14
 	s.content_margin_right = 14
 	s.content_margin_top = 10
 	s.content_margin_bottom = 10
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 6
-	s.shadow_offset = Vector2(0, 3)
-	s.anti_aliasing = true
 	return s
+
+
+## Linienstärke aus der früheren Randbreite (2 Ruhe, 3 Akzent, 4 festgelegt): 1,1 · 1,3 · 1,7 Pixel bei 720 Zeilen.
+static func line_width(border_width: int) -> float:
+	if border_width <= 0:
+		return 0.0
+	if border_width <= 2:
+		return 1.07
+	return 1.33 if border_width == 3 else 1.73
 
 
 ## Rohstoff-Kachel (Hand, Handel, Auswahl), Comicstil: kräftige flache Rohstofffarbe, klare dunkle Kontur,
@@ -270,7 +343,7 @@ static func panel_style(color: Color, border: Color = PANEL_BORDER, border_width
 static func res_tile(color: Color, selected := false, margin := 4, muted := false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = res_tile_bg(color, muted)
-	s.border_color = GOLD if selected else INK
+	s.border_color = GOLD if selected else INK_BAND
 	s.set_border_width_all(4 if selected else OUTLINE)
 	s.set_corner_radius_all(8)
 	s.content_margin_left = margin + 2
@@ -293,7 +366,7 @@ static func res_text_color(color: Color, muted := false) -> Color:
 	var bg := res_tile_bg(color, muted)
 	if muted and contrast(PARCHMENT_DIM, bg) >= 4.5:
 		return PARCHMENT_DIM
-	return INK if contrast(INK, bg) >= contrast(PARCHMENT, bg) else PARCHMENT
+	return INK_BAND if contrast(INK_BAND, bg) >= contrast(PARCHMENT, bg) else PARCHMENT
 
 
 ## Schrift in Volksfarbe auf Holz: mischt mindestens `start` Pergament dazu und so viel mehr, bis der Text
@@ -335,170 +408,45 @@ static func _rel_luminance(c: Color) -> float:
 	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
 
 
-## Holzpaneel im Comicstil: flache Holzfläche mit kaum sichtbarer Maserung, klare dunkle Außenkontur,
-## farbiger Rand, runde Ecken, keine Verzierungen. border: Randfarbe (z. B. Volksfarbe), opacity: Deckkraft
-## der Holzfläche, tint: Lasur (Farbe, Stärke = Alpha), z. B. ein Hauch Volksfarbe.
-static func wood_panel(border: Color = PANEL_BORDER, opacity := 0.96, border_width := 3, tint := Color(0, 0, 0, 0)) -> StyleBoxTexture:
+## Tafel: Nachtpapier mit Doppellinie. border: Linienfarbe (z. B. aufgehellte Volksfarbe), opacity: Deckkraft der
+## Fläche, tint: Lasur (Farbe, Stärke = Alpha), z. B. ein Hauch Volksfarbe.
+static func wood_panel(border: Color = PANEL_BORDER, opacity := 0.96, border_width := 3, tint := Color(0, 0, 0, 0)) -> StyleBox:
 	var key := "wood|%s|%.2f|%d|%s" % [border.to_html(), opacity, border_width, tint.to_html()]
-	if not _textures.has(key):
-		_textures[key] = ImageTexture.create_from_image(_wood_image(border, opacity, border_width, tint))
-	return _texture_box(_textures[key], 16, 12)
+	if not _boxes.has(key):
+		var s: KtBox = kt("tafel").duplicate()
+		var line := BRASS if border == PANEL_BORDER else border
+		var tint_rgb := Color(tint.r, tint.g, tint.b)
+		s.bg_color = Color(NIGHT.lerp(tint_rgb, tint.a), opacity)
+		s.bg_edge = Color(NIGHT_EDGE.lerp(tint_rgb, tint.a), opacity)
+		s.border_color = line
+		s.border_width = line_width(border_width)
+		s.inner_color = line.lerp(NIGHT_EDGE, 0.42)
+		s.content_margin_left = 16
+		s.content_margin_right = 16
+		s.content_margin_top = 12
+		s.content_margin_bottom = 12
+		_boxes[key] = s
+	return _boxes[key]
 
 
-## Pergamentfläche im Comicstil: flaches Creme, klare Tintenkontur, runde Ecken. Text darauf in INK.
-static func parchment_panel() -> StyleBoxTexture:
-	if not _textures.has("parchment"):
-		_textures["parchment"] = ImageTexture.create_from_image(_parchment_image())
-	return _texture_box(_textures["parchment"], 18, 10)
+## Lesefläche: Pergament mit Tuschelinien. Text darauf in INK (Tusche), Nebentext in SEPIA.
+static func parchment_panel() -> StyleBox:
+	if not _boxes.has("parchment"):
+		var s: KtBox = kt("perg").duplicate()
+		s.content_margin_left = 18
+		s.content_margin_right = 18
+		s.content_margin_top = 10
+		s.content_margin_bottom = 10
+		_boxes["parchment"] = s
+	return _boxes["parchment"]
 
 
-static func _texture_box(tex: Texture2D, margin_x: int, margin_y: int) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = tex
-	s.texture_margin_left = WOOD_MARGIN
-	s.texture_margin_right = WOOD_MARGIN
-	s.texture_margin_top = WOOD_MARGIN
-	s.texture_margin_bottom = WOOD_MARGIN
-	s.content_margin_left = margin_x
-	s.content_margin_right = margin_x
-	s.content_margin_top = margin_y
-	s.content_margin_bottom = margin_y
-	return s
-
-
-## Abstand eines Punkts zum Rand eines abgerundeten Quadrats (Kantenlänge n, Eckradius r); > 0 innen.
-static func _inside_dist(x: float, y: float, n: float, r: float) -> float:
-	var h := n * 0.5
-	var qx := absf(x - h) - (h - r)
-	var qy := absf(y - h) - (h - r)
-	return -(Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - r)
-
-
-## Gemeinsamer Rand für Holz und Pergament: außen die Tintenkontur (OUTLINE), weich gegen den Hintergrund.
-static func _outline(col: Color, d: float) -> Color:
-	if d < OUTLINE:
-		col = Color(INK, 1.0)
-	if d < 0.5:
-		col.a *= maxf(d + 0.5, 0.0)
-	return col
-
-
-## Die Pixelschleife läuft nur einmal je Form (Deckkraft, Randbreite, Lasur); jede weitere Randfarbe wird
-## über eine Maske eingesetzt (unter 1 ms statt rund 16 ms, sonst Ruckler beim Banner jedes Volks).
-static func _wood_image(border: Color, opacity: float, bw: int, tint: Color) -> Image:
-	var shape := "shape|%.2f|%d|%s" % [opacity, bw, tint.to_html()]
-	if not _wood_shapes.has(shape):
-		_wood_shapes[shape] = _wood_shape(opacity, bw, tint)
-	var img: Image = _wood_shapes[shape][0].duplicate()
-	var edge := Image.create(WOOD_TEX, WOOD_TEX, false, Image.FORMAT_RGBA8)
-	edge.fill(Color(border, 1.0))
-	img.blit_rect_mask(edge, _wood_shapes[shape][1], Rect2i(0, 0, WOOD_TEX, WOOD_TEX), Vector2i.ZERO)
-	return img
-
-
-## Formen der Holztafel: Schlüssel -> [Bild ohne Randfarbe, Maske des Rands].
-static var _wood_shapes := {}
-
-
-static func _wood_shape(opacity: float, bw: int, tint: Color) -> Array:
-	var n := WOOD_TEX
-	_wood_base()
-	var d_arr: PackedFloat32Array = _wood_cache.d
-	var g_arr: PackedFloat32Array = _wood_cache.g
-	var bytes := PackedByteArray()
-	bytes.resize(n * n * 4)
-	var mask := PackedByteArray()
-	mask.resize(n * n * 4)
-	var tint_rgb := Color(tint.r, tint.g, tint.b)
-	for i in n * n:
-		var d: float = d_arr[i]
-		if d <= -0.5:
-			continue  # bleibt durchsichtig (Bytes sind 0)
-		var k := i * 4
-		if d >= OUTLINE and d < OUTLINE + bw:
-			mask[k + 3] = 255
-			continue
-		# Flaches Holz, nur ein Hauch Maserung (lange waagrechte Fasern).
-		var col := WOOD.lerp(WOOD_DARK, 0.35 + 0.12 * g_arr[i]).lerp(tint_rgb, tint.a)
-		col.a = opacity
-		col = _outline(col, d)
-		bytes[k] = col.r8
-		bytes[k + 1] = col.g8
-		bytes[k + 2] = col.b8
-		bytes[k + 3] = col.a8
-	return [Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes), Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, mask)]
-
-
-## Randabstand und Maserung je Pixel, einmal berechnet und von allen Holztafeln geteilt.
-static var _wood_cache := {}
-
-
-static func _wood_base() -> void:
-	if not _wood_cache.is_empty():
-		return
-	var n := WOOD_TEX
-	var noise := FastNoiseLite.new()
-	noise.seed = 11
-	noise.frequency = 0.05
-	var d_arr := PackedFloat32Array()
-	var g_arr := PackedFloat32Array()
-	d_arr.resize(n * n)
-	g_arr.resize(n * n)
-	for y in n:
-		for x in n:
-			var i := y * n + x
-			d_arr[i] = _inside_dist(x + 0.5, y + 0.5, n, CORNER)
-			g_arr[i] = noise.get_noise_2d(x * 0.18, y * 2.4) if d_arr[i] > -0.5 else 0.0
-	_wood_cache = {"d": d_arr, "g": g_arr}
-
-
-static func _parchment_image() -> Image:
-	var n := WOOD_TEX
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	for y in n:
-		for x in n:
-			var d := _inside_dist(x + 0.5, y + 0.5, n, CORNER)
-			if d <= -0.5:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
-				continue
-			img.set_pixel(x, y, _outline(PARCHMENT, d))
-	return img
-
-
-## Tischplatte aus Holzdielen im Laternenlicht als Hintergrund (Lobby, Menüs). Aufruf aus _draw().
+## Tisch des Kartenzeichners als Hintergrund (Lobby, Menüs): Tinte mit Papierkorn, in der Mitte ein warmer
+## Lichtschein, zum Rand dunkler. Aufruf aus _draw().
 static func draw_table(ci: CanvasItem, size: Vector2) -> void:
-	ci.draw_rect(Rect2(Vector2.ZERO, size), WOOD_DARK)
-	ci.draw_texture_rect(_table_texture(), Rect2(Vector2.ZERO, size), true)
+	ci.draw_rect(Rect2(Vector2.ZERO, size), NIGHT_EDGE)
+	ci.draw_texture_rect(KtBox.grain_texture(), Rect2(Vector2.ZERO, size), true, Color(1, 1, 1, 0.6))
 	ci.draw_texture_rect(_lantern_texture(), Rect2(Vector2.ZERO, size), false)
-
-
-## Dielen mit Maserung, nahtlos kachelbar (Stoßfuge am Kachelrand verdeckt die Naht).
-static func _table_texture() -> Texture2D:
-	if _textures.has("table"):
-		return _textures["table"]
-	var w := 512
-	var plank := 64
-	var h := plank * 4
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var noise := FastNoiseLite.new()
-	noise.seed = 5
-	noise.frequency = 0.03
-	for y in h:
-		var row := y / plank
-		var in_plank := y % plank
-		var joint := (row * 197) % w  # Stoßfuge je Diele versetzt
-		for x in w:
-			var g := noise.get_noise_2d(x * 0.12 + row * 900.0, y * 1.8)
-			var ring := sin((in_plank + g * 18.0) * 0.45) * 0.5 + 0.5
-			var shade := 0.06 * float((row * 7) % 3)
-			var col := WOOD.lerp(WOOD_DARK, 0.3 + shade + 0.25 * g).lerp(WOOD_LIGHT, 0.12 * ring)
-			if in_plank >= plank - 2:
-				col = col.darkened(0.55)  # Fuge zwischen den Dielen
-			elif x == 0 or x == joint or x == joint + 1:
-				col = col.darkened(0.4)
-			img.set_pixel(x, y, col)
-	_textures["table"] = ImageTexture.create_from_image(img)
-	return _textures["table"]
 
 
 ## Warmer Lichtschein in der Mitte, dunklere Ecken.
@@ -506,8 +454,8 @@ static func _lantern_texture() -> Texture2D:
 	if _textures.has("lantern"):
 		return _textures["lantern"]
 	var grad := Gradient.new()
-	grad.set_color(0, Color(LANTERN, 0.16))
-	grad.set_color(1, Color(0, 0, 0, 0.5))
+	grad.set_color(0, Color(LANTERN, 0.09))
+	grad.set_color(1, Color(0.04, 0.03, 0.015, 0.55))
 	grad.add_point(0.55, Color(LANTERN, 0.0))
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
@@ -521,14 +469,14 @@ static func _lantern_texture() -> Texture2D:
 
 
 # --- UI-Kit: Rahmen, Plaketten, Knöpfe -------------------------------------------------
-# Gemeinsame Bausteine für HUD, Dialoge und Menüs (fertiges Spiel statt Prototyp): verzierte Rahmen aus
-# dunklem Holz mit Messingkante, runde Plaketten mit Zahlen, Knöpfe in fünf Zuständen. Alles als
-# StyleBoxFlat (kein Pixelmalen, kostet keine Ladezeit) und zwischengespeichert.
+# Gemeinsame Bausteine für HUD, Dialoge und Menüs: Rahmen aus dunklem Papier mit Doppellinie in Gold und
+# eingezogenen Ecken, Plaketten, Knöpfe in vier Rollen und fünf Zuständen. Alles als KtBox (Vektor, kostet keine
+# Ladezeit) und zwischengespeichert.
 
-## Messing für Rahmenkanten, Beschläge und Plaketten (Designkonzept: Eckbeschläge #b08d4a).
-const BRASS := Color("#b08d4a")
-const BRASS_LIGHT := Color("#d9b978")
-const BRASS_DARK := Color("#6e5427")
+## Linienfarben der Rahmen: Tafel (BRASS), hell = Goldlicht, leise (BRASS_DARK).
+const BRASS := Color("#b8975a")
+const BRASS_LIGHT := GOLD_LIGHT
+const BRASS_DARK := Color("#7d6539")
 
 ## Schrift-Hierarchie (Pixel bei 720 Zeilen; 1080p skaliert das Fenster mit). Es gibt nur diese sieben Größen
 ## (DESIGN.md, „Typography“); Aufruf immer als fs(FS_…), damit die Option „Schriftgröße“ wirkt. Ausnahme: Schrift,
@@ -547,93 +495,153 @@ const FS_NUMBER := 22
 static var _boxes := {}
 
 
-## Verzierter Rahmen: dunkles Holz, doppelte Kante (außen Messing, innen dunkles Messing über den Schatten),
-## runde Ecken, weicher brauner Schlagschatten. accent färbt die Außenkante (z. B. Volksfarbe, Gold).
-static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := R_M, margin := Vector2(14, 10)) -> StyleBoxFlat:
+## Vorlagen der Rahmen (Maße bei 720 Zeilen): a/b Fläche Mitte/Rand, r Ecke, s Stufe, line/lw Außenlinie,
+## inner/il/ilw Innenlinie, sh Schatten, korn, deck Deckkraft.
+const KT := {
+	"tafel": {"a": "#30261a", "b": "#221a11", "r": 13.3, "line": "#b8975a", "lw": 1.33, "inner": 5.33, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.55},
+	"still": {"a": "#2c2318", "b": "#211a11", "r": 10.7, "line": "#7d6539", "lw": 1.07, "sh": true, "korn": 0.5, "deck": 0.93},
+	"aktiv": {"a": "#382c1b", "b": "#261d12", "r": 10.7, "line": "#ecd08f", "lw": 1.6, "inner": 4.67, "il": "#b8975a", "ilw": 0.8, "sh": true, "korn": 0.5},
+	"mulde": {"a": "#15100a", "b": "#1a140d", "r": 5.3, "line": "#5d4c2e", "lw": 0.93, "korn": 0.3},
+	"feld": {"a": "#3a2f20", "b": "#2e2519", "r": 6.7, "line": "#7d6539", "lw": 1.0, "korn": 0.4},
+	"perg": {"a": "#f3e9cd", "b": "#d8c594", "r": 10.7, "line": "#4a3826", "lw": 1.33, "inner": 4.67, "il": "#8a7350", "ilw": 0.73, "sh": true, "korn": 0.42},
+	"pergfeld": {"a": "#efe3c2", "b": "#dccb9f", "r": 6.7, "line": "#6b563a", "lw": 1.0, "korn": 0.36},
+	"karte": {"a": "#352a1c", "b": "#231b12", "r": 14.7, "s": 6.0, "line": "#b8975a", "lw": 1.33, "inner": 5.33, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.55},
+	"kartewahl": {"a": "#44351f", "b": "#2a2014", "r": 14.7, "s": 6.0, "line": "#ecd08f", "lw": 1.73, "inner": 5.33, "il": "#c9a45c", "ilw": 0.87, "sh": true, "korn": 0.5, "schein": true},
+	"karteperg": {"a": "#f3e9cd", "b": "#d8c594", "r": 9.3, "s": 4.0, "line": "#4a3826", "lw": 1.2, "inner": 4.0, "il": "#8a7350", "ilw": 0.67, "sh": true, "korn": 0.42},
+	"plakette": {"a": "#33281a", "b": "#1f180f", "r": 6.0, "line": "#ecd08f", "lw": 1.73, "inner": 4.0, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.5},
+	"neutral": {"a": "#40331f", "b": "#2f2618", "r": 6.0, "line": "#a08350", "lw": 1.2, "inner": 3.33, "il": "#6a5632", "ilw": 0.67, "sh": true, "korn": 0.45},
+	"haupt": {"a": "#e0bf78", "b": "#bd974e", "r": 6.0, "line": "#5f4819", "lw": 1.2, "inner": 3.33, "il": "#8a6a2c", "ilw": 0.67, "sh": true, "korn": 0.5},
+	"ja": {"a": "#4a5e32", "b": "#3a4a27", "r": 6.0, "line": "#a3b578", "lw": 1.2, "inner": 3.33, "il": "#73875a", "ilw": 0.67, "sh": true, "korn": 0.45},
+	"nein": {"a": "#923827", "b": "#72281c", "r": 6.0, "line": "#dc9a84", "lw": 1.2, "inner": 3.33, "il": "#b0604c", "ilw": 0.67, "sh": true, "korn": 0.45},
+	"reiteran": {"a": "#e0bf78", "b": "#c29c53", "r": 4.7, "line": "#5f4819", "lw": 1.07, "korn": 0.45},
+	"feldmoos": {"a": "#38452c", "b": "#2b3522", "r": 6.7, "line": "#73875a", "lw": 1.0, "korn": 0.4},
+}
+
+
+## Rahmen aus einer Vorlage (KT) in einem Zustand: "" / "normal", "hover", "focus", "pressed", "disabled",
+## "selected" (festgelegt: helle Linie). Geteilt und zwischengespeichert: zum Anpassen duplicate() nehmen.
+static func kt(preset: String, state := "") -> KtBox:
+	var key := "kt|%s|%s" % [preset, state]
+	if _boxes.has(key):
+		return _boxes[key]
+	var p: Dictionary = KT.get(preset, KT["tafel"])
+	var s := KtBox.new()
+	var a := Color(str(p.a))
+	var b := Color(str(p.b))
+	var line := Color(str(p.line))
+	var il := Color(str(p.get("il", "#000000")))
+	var shadow: bool = p.get("sh", false)
+	match state:
+		"hover":
+			# Moos bleibt etwas dunkler, damit heller Text darauf bei 4,5 : 1 und mehr steht.
+			var up := 0.07 if preset == "ja" else 0.10
+			a = a.lightened(up)
+			b = b.lightened(up)
+			line = line.lightened(0.25)
+		"focus":
+			a = a.lightened(0.06)
+			s.focus = true
+		"pressed":
+			# Blattgold wird weniger abgedunkelt: Die dunkle Schrift darauf bleibt lesbar (5 : 1).
+			var a0 := a
+			a = b.darkened(0.10 if preset == "haupt" else 0.22)
+			b = a0.darkened(0.20 if preset == "haupt" else 0.30)
+			s.pressed = true
+			shadow = false
+		"disabled":
+			a = ASH
+			b = Color("#2c271f")
+			line = Color("#665c4a")
+			il = Color("#4a4336")
+			shadow = false
+		"selected":
+			line = GOLD_LIGHT
+			a = a.lightened(0.05)
+	var deck: float = p.get("deck", 1.0)
+	s.bg_color = Color(a, deck)
+	s.bg_edge = Color(b, deck)
+	s.border_color = line
+	s.border_width = maxf(float(p.lw), 1.73) if state == "selected" else float(p.lw)
+	s.inner_gap = p.get("inner", 0.0)
+	s.inner_color = il
+	s.inner_width = p.get("ilw", 0.8)
+	s.corner = p.r
+	s.step = p.get("s", 0.0)
+	s.glow = p.get("schein", false)
+	s.grain = p.get("korn", 0.5)
+	if not shadow:
+		s.shadow_size = 0.0
+	_boxes[key] = s
+	return s
+
+
+## Rahmen einer Tafel oder eines Felds: Fläche fill (zum Rand dunkler), Außenlinie accent (z. B. aufgehellte
+## Volksfarbe, Gold), eingezogene Ecken, weicher warmer Schatten. width 3 und mehr: zweite Linie innen.
+static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := R_M, margin := Vector2(14, 10)) -> StyleBox:
 	var key := "frame|%s|%s|%d|%d|%s" % [accent.to_html(), fill.to_html(), width, radius, margin]
 	if _boxes.has(key):
 		return _boxes[key]
-	var s := StyleBoxFlat.new()
+	var s := KtBox.new()
 	s.bg_color = fill
 	s.border_color = accent
-	s.set_border_width_all(width)
-	s.set_corner_radius_all(radius)
+	s.border_width = line_width(width)
+	s.corner = minf(radius, R_XL)
+	if width >= 3:
+		s.inner_gap = 5.33 if radius >= R_L else 4.0
+		s.inner_color = Color(accent.lerp(NIGHT_EDGE, 0.42), accent.a)
 	s.content_margin_left = margin.x
 	s.content_margin_right = margin.x
 	s.content_margin_top = margin.y
 	s.content_margin_bottom = margin.y
-	s.shadow_color = Color(0.1, 0.05, 0.02, 0.55)
-	s.shadow_size = 8
-	s.shadow_offset = Vector2(0, 4)
-	s.anti_aliasing = true
 	_boxes[key] = s
 	return s
 
 
-## Plakette (z. B. Siegpunkte, Kartenzahl): kleines rundes Schild mit Messingrand.
-static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := R_L) -> StyleBoxFlat:
+## Plakette (z. B. Kartenzahl, Marke): kleines dunkles Schild mit einer Linie.
+static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := R_L) -> StyleBox:
 	var key := "plaque|%s|%s|%d" % [fill.to_html(), border.to_html(), radius]
 	if _boxes.has(key):
 		return _boxes[key]
-	var s := StyleBoxFlat.new()
+	var s := KtBox.new()
 	s.bg_color = fill
+	s.edge_shade = 0.15
 	s.border_color = border
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(radius)
+	s.border_width = 1.07
+	s.corner = minf(radius, 4.0)
+	s.grain = 0.3
+	s.shadow_size = 2.0
+	s.shadow_offset = Vector2(0, 1.5)
 	s.content_margin_left = 6
 	s.content_margin_right = 7
 	s.content_margin_top = 1
 	s.content_margin_bottom = 1
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 3
-	s.shadow_offset = Vector2(0, 2)
-	s.anti_aliasing = true
 	_boxes[key] = s
 	return s
 
 
-## Knopf im Kit: state = "normal", "hover", "focus", "pressed" oder "disabled".
-## Normal Holz mit Messingkante, Fokus/Hover Goldkante und hellere Fläche, gedrückt dunkler und flacher,
-## gesperrt matt ohne Schatten.
-static func button_box(state := "normal", radius := R_M) -> StyleBoxFlat:
-	var key := "btn|%s|%d" % [state, radius]
+## Knopf im Kit: state = "normal", "hover", "focus", "pressed" oder "disabled"; role = "neutral", "haupt"
+## (die eine Hauptaktion, Schrift INK_ON_GOLD), "ja" (Bestätigen) oder "nein" (Abbrechen, Gefahr).
+## Lage und Größe sind in jedem Zustand gleich: Zustände ändern nur Farbe und Linien; die Linien des gewählten
+## Zustands liegen außerhalb der Fläche.
+static func button_box(state := "normal", radius := R_M, role := "neutral") -> StyleBox:
+	var key := "btn|%s|%d|%s" % [state, radius, role]
 	if _boxes.has(key):
 		return _boxes[key]
-	var s := StyleBoxFlat.new()
-	s.set_corner_radius_all(radius)
-	s.anti_aliasing = true
+	var s: KtBox = kt(role, state).duplicate()
+	s.corner = minf(radius, R_M)
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 6
 	s.content_margin_bottom = 6
-	s.shadow_color = Color(0.1, 0.05, 0.02, 0.5)
-	s.shadow_size = 4
-	s.shadow_offset = Vector2(0, 3)
-	match state:
-		"hover", "focus":
-			s.bg_color = Color("#6b4a2c")
-			s.border_color = GOLD
-			s.set_border_width_all(3)
-			s.shadow_color = Color(GOLD, 0.35)
-			s.shadow_size = 8
-			s.shadow_offset = Vector2.ZERO
-		"pressed":
-			s.bg_color = WOOD_DARK
-			s.border_color = GOLD
-			s.set_border_width_all(3)
-			s.shadow_size = 1
-			s.shadow_offset = Vector2(0, 1)
-		"disabled":
-			s.bg_color = Color(WOOD_DARK, 0.92)
-			s.border_color = Color(BRASS_DARK, 0.7)
-			s.set_border_width_all(2)
-			s.shadow_size = 0
-		_:
-			s.bg_color = WOOD_LIGHT.lerp(WOOD, 0.35)
-			s.border_color = BRASS
-			s.set_border_width_all(2)
 	_boxes[key] = s
 	return s
+
+
+## Textfarbe eines Knopfs je Rolle und Zustand.
+static func button_text(state := "normal", role := "neutral") -> Color:
+	if state == "disabled":
+		return ASH_TEXT
+	return INK_ON_GOLD if role == "haupt" else PARCHMENT
 
 
 ## Ausgewogener Umbruch für Titel: Passt text nicht in width, bricht er an dem Leerzeichen um, das die längere Zeile
@@ -698,6 +706,8 @@ static func fit_text_now(l: Label) -> void:
 	var fs := hi
 	# Gemessen wird der angezeigte Text: Labels übersetzen ihn selbst (z. B. Volksnamen), atr() tut dasselbe.
 	var shown := l.atr(l.text)
+	if l.uppercase:
+		shown = TextServerManager.get_primary_interface().string_to_upper(shown, TranslationServer.get_locale())
 	if font != null and w > 1.0:
 		while fs > lo and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
 			fs -= 1
@@ -759,66 +769,43 @@ static func set_fit_text(l: Label, text: String) -> void:
 	fit_text_now(l)
 
 
-## Hervorgehobener Hauptknopf (z. B. „Zug beenden“): Messingfläche, Tintenschrift.
-static func primary_box(state := "normal", radius := R_M) -> StyleBoxFlat:
-	var key := "prim|%s|%d" % [state, radius]
-	if _boxes.has(key):
-		return _boxes[key]
-	var s: StyleBoxFlat = button_box(state, radius).duplicate()
-	match state:
-		"hover", "focus":
-			s.bg_color = BRASS_LIGHT
-			s.border_color = PARCHMENT
-		"pressed":
-			s.bg_color = BRASS.darkened(0.15)
-		"disabled":
-			s.bg_color = Color(BRASS_DARK, 0.6)
-		_:
-			s.bg_color = BRASS
-			s.border_color = BRASS_LIGHT
-	_boxes[key] = s
-	return s
+## Die eine Hauptaktion (z. B. „Zug beenden“): Blattgold, Schrift INK_ON_GOLD.
+static func primary_box(state := "normal", radius := R_M) -> StyleBox:
+	return button_box(state, radius, "haupt")
 
 
-## Messing-Beschläge an den vier Ecken eines Rahmens (Aufruf aus _draw eines Panels).
-static func draw_corner_studs(ci: CanvasItem, rect: Rect2, inset := 7.0, r := 3.2) -> void:
-	for p in [rect.position + Vector2(inset, inset), Vector2(rect.end.x - inset, rect.position.y + inset),
-			Vector2(rect.position.x + inset, rect.end.y - inset), rect.end - Vector2(inset, inset)]:
-		ci.draw_circle(p + Vector2(0, 1), r + 0.8, Color(0, 0, 0, 0.35))
-		ci.draw_circle(p, r, BRASS)
-		ci.draw_circle(p - Vector2(r, r) * 0.3, r * 0.4, BRASS_LIGHT)
+## Früher Messing-Beschläge an den Ecken; der Kartentisch hat keine Nieten. Bleibt als leerer Aufruf bestehen.
+static func draw_corner_studs(_ci: CanvasItem, _rect: Rect2, _inset := 7.0, _r := 3.2) -> void:
+	pass
 
 
-## Menü-Tafel im Kit (Hauptmenü, Optionen, Pause, Testpartie): Rahmen mit Goldkante und Messing-Beschlägen.
-## Setzt den Rahmen auf panel und hängt die Beschläge an sein Zeichnen.
+## Menü-Tafel im Kit (Hauptmenü, Optionen, Pause, Testpartie): Tafel mit Doppellinie.
 static func menu_panel(panel: Control, accent: Color = GOLD, margin := Vector2(26, 18)) -> void:
-	panel.add_theme_stylebox_override("panel", frame_box(accent, WOOD, 3, R_L, margin))
-	studs(panel)
+	panel.add_theme_stylebox_override("panel", frame_box(BRASS if accent == GOLD else accent, WOOD, 3, R_L, margin))
 
 
-## Messing-Beschläge an den Ecken von panel (einmal je Panel).
-static func studs(panel: Control) -> void:
-	if panel.has_meta("studs"):
-		return
-	panel.set_meta("studs", true)
-	panel.draw.connect(func(): draw_corner_studs(panel, Rect2(Vector2.ZERO, panel.size)))
+## Früher Beschläge an den Ecken von panel; ohne Wirkung (siehe draw_corner_studs).
+static func studs(_panel: Control) -> void:
+	pass
 
 
-## Zeile einer Liste (Optionen, Testpartie): gewählt wie ein fokussierter Knopf, sonst dezent.
-static func row_box(selected: bool) -> StyleBoxFlat:
+## Zeile einer Liste (Optionen, Testpartie): gewählt wie ein gewählter Knopf, sonst ein leises Feld.
+static func row_box(selected: bool) -> StyleBox:
 	var key := "row|%s" % selected
 	if _boxes.has(key):
 		return _boxes[key]
-	var s: StyleBoxFlat
+	var s: KtBox
 	if selected:
 		s = button_box("focus").duplicate()
 	else:
-		s = StyleBoxFlat.new()
-		s.bg_color = Color(WOOD_LIGHT, 0.35)
+		s = KtBox.new()
+		s.bg_color = Color(LEATHER, 0.35)
+		s.edge_shade = 0.0
 		s.border_color = Color(BRASS_DARK, 0.6)
-		s.set_border_width_all(1)
-		s.set_corner_radius_all(10)
-		s.anti_aliasing = true
+		s.border_width = 0.8
+		s.corner = R_M
+		s.shadow_size = 0.0
+		s.grain = 0.0
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 4
@@ -829,13 +816,13 @@ static func row_box(selected: bool) -> StyleBoxFlat:
 
 ## Zeile, die die Tafel abschließt und weiterführt („Weiter“): sieht auch ungewählt wie ein Knopf aus, damit der
 ## Hauptschritt nicht die blasseste Zeile ist. Gleiche Innenabstände wie row_box, also gleiche Zeilenhöhe.
-static func row_button_box(selected: bool) -> StyleBoxFlat:
+static func row_button_box(selected: bool) -> StyleBox:
 	if selected:
 		return row_box(true)
 	if _boxes.has("rowbtn"):
 		return _boxes["rowbtn"]
-	var s: StyleBoxFlat = button_box("normal").duplicate()
-	s.shadow_size = 0
+	var s: KtBox = button_box("normal").duplicate()
+	s.shadow_size = 0.0
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 4
@@ -849,21 +836,31 @@ static func row_text_color(selected: bool) -> Color:
 	return FOCUS_TEXT if selected else PARCHMENT
 
 
-## Label im Kit: Größe, Farbe und Schrift nach Hierarchie (kind = "heading", "subhead", "body", "small", "number").
+## Label im Kit: Größe, Farbe und Schrift nach Hierarchie (kind = "heading", "subhead", "mark", "body", "small",
+## "number", "note"). Überschriften und Marken stehen in Cinzel-Versalien, Notizen in Alegreya kursiv.
 static func label(text: String, kind := "body", color: Color = PARCHMENT) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_color_override("font_color", color)
 	match kind:
 		"heading":
+			l.uppercase = true
 			l.add_theme_font_override("font", font_title())
 			l.add_theme_font_size_override("font_size", fs(FS_HEADING))
 		"subhead":
+			l.uppercase = true
 			l.add_theme_font_override("font", font_title())
 			l.add_theme_font_size_override("font_size", fs(FS_SUBHEAD))
+		"mark":
+			l.uppercase = true
+			l.add_theme_font_override("font", font_title())
+			l.add_theme_font_size_override("font_size", fs(FS_SMALL))
 		"number":
 			l.add_theme_font_override("font", font_bold())
 			l.add_theme_font_size_override("font_size", fs(FS_NUMBER))
+		"note":
+			l.add_theme_font_override("font", font_italic())
+			l.add_theme_font_size_override("font_size", fs(FS_SMALL))
 		"small":
 			l.add_theme_font_size_override("font_size", fs(FS_SMALL))
 		_:

@@ -275,7 +275,7 @@ func _card(c: Dictionary, r: Rect2, tint: Color) -> void:
 
 ## Pfeil im Holzknopf; ohne Nachbarn blass (bleibt aber stehen, damit nichts springt).
 func _arrow(r: Rect2, d: int, on: bool) -> void:
-	var b: StyleBoxFlat = UITheme.button_box("normal", int(ARROW * 0.5)).duplicate()
+	var b: StyleBox = UITheme.button_box("normal", int(ARROW * 0.5)).duplicate()
 	if not on:
 		b.bg_color = Color(b.bg_color, 0.35)
 		b.border_color = Color(b.border_color, 0.35)

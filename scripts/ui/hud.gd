@@ -180,8 +180,8 @@ var _overlay_extra: VBoxContainer
 
 ## Holzpaneel (ui_theme) mit knappen Innenrändern. Kopie, weil wood_panel() Styleboxen zwischenspeichert
 ## und teilt. (Für Effekt-Banner in fx.gd; das HUD selbst nutzt die Kit-Rahmen aus ui_theme.)
-static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0, 0, 0, 0), margin_x := 12, margin_y := 8) -> StyleBoxTexture:
-	var sb: StyleBoxTexture = UITheme.wood_panel(border, opacity, width, tint).duplicate()
+static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0, 0, 0, 0), margin_x := 12, margin_y := 8) -> StyleBox:
+	var sb: StyleBox = UITheme.wood_panel(border, opacity, width, tint).duplicate()
 	sb.content_margin_left = margin_x
 	sb.content_margin_right = margin_x
 	sb.content_margin_top = margin_y
@@ -190,7 +190,7 @@ static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0,
 
 
 ## Rahmen des Kits mit eigenen Innenrändern (Kopie: frame_box wird geteilt).
-static func frame(accent: Color = UITheme.BRASS, margin := Vector2(10, 6), width := 3) -> StyleBoxFlat:
+static func frame(accent: Color = UITheme.BRASS, margin := Vector2(10, 6), width := 3) -> StyleBox:
 	return UITheme.frame_box(accent, UITheme.WOOD, width, UITheme.R_M, margin)
 
 
@@ -229,7 +229,7 @@ func _ready() -> void:
 	_log_panel.offset_top = LOG_TOP
 	_log_panel.offset_bottom = LOG_TOP + LOG_SIZE.y
 	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, UITheme.R_M).duplicate() as StyleBoxFlat
+	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, UITheme.R_M).duplicate()
 	log_style.content_margin_top = 4
 	log_style.content_margin_bottom = 2
 	_log_panel.add_theme_stylebox_override("panel", log_style)
@@ -770,7 +770,7 @@ func _player_tile(game, p) -> Control:
 	tile.size = TILE
 	tile.custom_minimum_size = TILE
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = UITheme.frame_box(_turn_frame(col) if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
+	var sb: StyleBox = UITheme.frame_box(_turn_frame(col) if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
 	tile.add_theme_stylebox_override("panel", sb)
 	_set_studs(tile, is_active)
 

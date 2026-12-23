@@ -539,7 +539,7 @@ func _update() -> void:
 	_rate_label.text = "%d : %d" % [gn, wn] if gn + wn > 0 else ""
 	for t in _tiles:
 		var on: bool = t.id == target
-		var sb: StyleBoxFlat = UITheme.row_box(on).duplicate()
+		var sb: StyleBox = UITheme.row_box(on).duplicate()
 		if t.id == TRADER:
 			sb.bg_color = TraderSign.CLOTH if on else TraderSign.CLOTH_DARK
 			sb.border_color = TraderSign.CREAM if on else TraderSign.ORANGE

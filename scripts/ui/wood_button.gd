@@ -1,11 +1,14 @@
 extends PanelContainer
-## Holzknopf für Menüs (Designkonzept v2, Abschnitt 6 „Knopf“) – Basisknopf des UI-Kits. Kein Godot-Fokus:
-## der Besitzer setzt focused und ruft press() auf.
+## Knopf für Menüs und Tafeln (DESIGN.md „Knopf“) – Basisknopf des UI-Kits in vier Rollen (role) und fünf
+## Zuständen. Kein Godot-Fokus: der Besitzer setzt focused (gewählt), hovered (Maus darüber), disabled (gesperrt)
+## und ruft press() auf.
 ## Feste Knöpfe (Regel von Mattis, docs/stil.md): Lage und Größe ändern sich nie – weder durch Fokus/Hover
-## noch durch Druck oder Text. Fokus: Goldrand mit Schein und Zeiger links (gezeichnet, ohne Layout);
-## Druck: kurz dunkler, Schrift 2 px tiefer (nur innerhalb der Fläche). Text wird verkleinert/gekürzt.
+## noch durch Druck oder Text; auch die Schrift steht still. Gewählt: zweite Außenlinie in Goldlicht, Rauten links
+## und rechts, weicher Schein (außerhalb der Fläche gezeichnet, ohne Layout). Gedrückt: Fläche dunkler, Schatten
+## von oben nach innen. Gesperrt: Asche und ein Schloss vor dem Text. Text wird verkleinert/gekürzt.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 
 const PRESS_TIME := 0.06
 const RELEASE_TIME := UITheme.T_FAST
@@ -19,18 +22,37 @@ var focused := false:
 			return
 		focused = v
 		_apply_focus(true)
+## Rolle: "neutral", "haupt" (die eine Hauptaktion), "ja" (Bestätigen), "nein" (Abbrechen, Gefahr).
+var role := "neutral":
+	set(v):
+		role = v
+		_apply_focus(false)
+var hovered := false:
+	set(v):
+		if v == hovered:
+			return
+		hovered = v
+		_apply_focus(false)
+var disabled := false:
+	set(v):
+		if v == disabled:
+			return
+		disabled = v
+		_apply_focus(false)
+## Größte Schriftgröße des Texts (wird bei langem Text verkleinert). Klein 19 (Höhe 40), normal 22 (48), groß 26 (56+).
+var font_size := FONT_SIZE:
+	set(v):
+		font_size = v
+		if _label != null:
+			UITheme.fit_text(_label, UITheme.fs(v), UITheme.fs(UITheme.FS_SMALL))
 var _label: Label
 var _tween: Tween
-var _normal: StyleBox
-var _focus: StyleBox
+var _down := false
 
 
 func _init() -> void:
 	custom_minimum_size = Vector2(300, 56)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# UI-Kit: Holz mit Messingkante, Fokus mit Goldrand und warmem Schein (ui_theme.button_box).
-	_normal = UITheme.button_box("normal", UITheme.R_L)
-	_focus = UITheme.button_box("focus", UITheme.R_L)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -49,22 +71,41 @@ func text() -> String:
 	return _label.text
 
 
-func _apply_focus(animate: bool) -> void:
-	add_theme_stylebox_override("panel", _focus if focused else _normal)
-	_label.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if focused else UITheme.PARCHMENT)
+## Zustand für ui_theme.button_box: gesperrt vor gedrückt vor gewählt vor Maus darüber.
+func state() -> String:
+	if disabled:
+		return "disabled"
+	if _down:
+		return "pressed"
+	if focused:
+		return "focus"
+	return "hover" if hovered else "normal"
+
+
+func _apply_focus(_animate: bool) -> void:
+	if _label == null:
+		return
+	var st := state()
+	var box: StyleBox = UITheme.button_box(st, UITheme.R_M, role)
+	if disabled:
+		# Platz für das Schloss: Der Text rückt nach rechts, der Knopf bleibt gleich groß.
+		box = box.duplicate()
+		box.content_margin_left += _lock_px() + 4.0
+	add_theme_stylebox_override("panel", box)
+	_label.add_theme_color_override("font_color", UITheme.button_text(st, role))
+	_label.add_theme_color_override("font_shadow_color", Color(1, 1, 1, 0.18) if role == "haupt" and not disabled else Color(0.06, 0.04, 0.02, 0.4))
 	queue_redraw()
 
 
-## Kurze Druck-Animation (Bestätigen). Sofort sichtbar: schon im selben Bild dunkel und die Schrift 2 px tiefer,
-## dann hellt der Knopf auf. Schnelle Klicks hintereinander starten von der Ruhelage (die Schrift wandert nie weg).
+## Kurze Druck-Animation (Bestätigen). Sofort sichtbar: schon im selben Bild dunkel mit Schatten von oben,
+## dann hellt der Knopf auf. Die Schrift bleibt stehen.
 func press() -> void:
 	_kill()
 	if not is_inside_tree():
 		return
-	var rest := _label.position.y
-	_press_rest = rest
 	modulate = PRESS_SHADE
-	_label.position.y = rest + 2.0
+	_down = true
+	_apply_focus(false)
 	# Aufhellen erst ab dem nächsten Bild: Ein langes Bild (Ruckler) würde den Druck sonst schon vor dem
 	# Zeichnen wieder auflösen, und er wäre nie zu sehen.
 	var gen := _press_gen
@@ -73,13 +114,15 @@ func press() -> void:
 		return
 	_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_tween.tween_interval(PRESS_TIME)
+	_tween.tween_callback(_release)
 	_tween.tween_property(self, "modulate", Color.WHITE, RELEASE_TIME)
-	_tween.parallel().tween_property(_label, "position:y", rest, RELEASE_TIME)
-	_tween.tween_callback(func(): _press_rest = NAN)
 
 
-## Ruhelage der Schrift während einer Druck-Animation (NAN = keine läuft).
-var _press_rest := NAN
+func _release() -> void:
+	_down = false
+	_apply_focus(false)
+
+
 ## Zählt Drücke; ein noch wartender Druck startet sein Aufhellen nicht, wenn inzwischen neu gedrückt wurde.
 var _press_gen := 0
 
@@ -88,20 +131,23 @@ func _kill() -> void:
 	_press_gen += 1
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
-	if not is_nan(_press_rest):
-		_label.position.y = _press_rest
-		_press_rest = NAN
+	if _down:
+		_down = false
+		_apply_focus(false)
 	modulate = Color.WHITE
 
 
+func _lock_px() -> float:
+	return clampf(custom_minimum_size.y * 0.42, 14.0, 22.0)
+
+
+## Gesperrt ist nie nur Farbe: ein Schloss vor dem Text.
 func _draw() -> void:
-	UITheme.draw_corner_studs(self, Rect2(Vector2.ZERO, size), 8.0, 2.6)
-	if not focused:
+	if not disabled:
 		return
-	# Zeiger: kleine goldene Raute links vor dem Knopf.
-	var c := Vector2(-16, size.y * 0.5)
-	var r := 8.0
-	var pts := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
-	draw_colored_polygon(pts, UITheme.GOLD)
-	pts.append(pts[0])
-	draw_polyline(pts, UITheme.INK, 2.0, true)
+	var font := _label.get_theme_font("font")
+	var fs := _label.get_theme_font_size("font_size")
+	var tw := font.get_string_size(_label.atr(_label.text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var px := _lock_px()
+	var x := maxf(6.0, _label.position.x + (_label.size.x - minf(tw, _label.size.x)) * 0.5 - px - 4.0)
+	draw_texture_rect(KtArt.icon("schloss", px, UITheme.ASH_TEXT, UITheme.ASH), Rect2(x, (size.y - px) * 0.5, px, px), false)

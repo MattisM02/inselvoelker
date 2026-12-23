@@ -71,7 +71,7 @@ static func face(px: float) -> Control:
 
 
 ## Rahmen des Fensters, solange der Händler gewählt ist.
-static func frame() -> StyleBoxFlat:
+static func frame() -> StyleBox:
 	return UITheme.frame_box(ORANGE, Color("#4a2812"), 4, UITheme.R_M, Vector2(16, 12))
 
 
