@@ -43,11 +43,14 @@ static func run(n: int, players: int, levels: Array, board := "standard", seed_v
 		games[gi] = one
 		lock.unlock(), n)
 	WorkerThreadPool.wait_for_group_task_completion(task)
-	var out := {"games": n, "finished": 0, "wins": {}, "played": {}, "lv_wins": {}, "lv_played": {}, "rounds": [], "count": {}, "errors": []}
+	var out := {"games": n, "finished": 0, "wins": {}, "played": {}, "lv_wins": {}, "lv_played": {}, "lv_stat": {}, "rounds": [], "count": {}, "errors": []}
 	for o in games:
 		for i in players:
 			_add(out.played, o.peoples[i])
 			_add(out.lv_played, o.levels[i])
+			var st: Dictionary = out.lv_stat.get_or_add(o.levels[i], {})
+			for k in o.seat[i]:
+				_add(st, k, o.seat[i][k])
 		for k in o.count:
 			_add(out.count, k, o.count[k])
 		if o.err != "":
@@ -87,7 +90,19 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 	bot.plan.base.merge(plan_over, true)
 	bot.plan.k.merge(plan_over, true)
 	var count := {}
+	# Je Platz: abgeworfene Karten, Bankhandel, Handel mit Computern (für den Vergleich der Stufen).
+	var seat: Array = []
+	for i in players:
+		seat.append({"abgeworfen": 0, "Bankhandel": 0, "Handel": 0, "Punkte": 0, "Zugende über Grenze": 0, "Züge": 0})
 	var on_event := func(kind: String, d: Dictionary):
+		match kind:
+			"discarded":
+				seat[int(d.player)].abgeworfen += int(d.count)
+			"bank_trade":
+				seat[int(d.player)].Bankhandel += 1
+			"trade_done":
+				seat[int(d.from)].Handel += 1
+				seat[int(d.to)].Handel += 1
 		match kind:
 			"built":
 				_add(count, "gebaut " + str(d.kind))
@@ -112,7 +127,17 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 			seen = g.turn_number
 			_add(count, "geprüfte Züge")
 			_probe(g, bot, count)
+		var was: int = g.active
+		var main: bool = g.phase == Game.Phase.MAIN
+		var tn: int = g.turn_number
 		var r: Dictionary = bot.step(g)
+		if main and g.turn_number != tn:
+			seat[was]["Züge"] += 1
+			if Res.total(g.players[was].res) > g.discard_limit(was):
+				seat[was]["Zugende über Grenze"] += 1
+			# Siedlung bezahlbar und noch Häuser übrig, aber kein Platz erreichbar: der Plan läuft ins Leere.
+			if g.players[was].settlements_left > 0 and g.can_afford(was, g.cost_of(was, "settlement")) and g.valid_settlement_spots(was).is_empty():
+				seat[was]["ohne Bauplatz"] = int(seat[was].get("ohne Bauplatz", 0)) + 1
 		if not r.ok and g.phase != Game.Phase.MAIN:
 			err = "Phase %d: %s" % [g.phase, r.err]
 		if err == "":
@@ -122,7 +147,9 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 		_add(count, "Ende mit Wache")
 	if g.longest_road_holder >= 0:
 		_add(count, "Ende mit Handelsweg")
-	return {"peoples": peoples, "levels": lv, "winner": g.winner, "rounds": ceili(float(g.turn_number) / players),
+	for i in players:
+		seat[i].Punkte = g.total_vp(i)
+	return {"peoples": peoples, "levels": lv, "seat": seat, "winner": g.winner, "rounds": ceili(float(g.turn_number) / players),
 		"count": count, "err": "" if err == "" else "Partie %d: %s" % [gi, err]}
 
 
@@ -161,7 +188,10 @@ static func format(r: Dictionary, title := "") -> String:
 	for id in r.played:
 		lines.append("  %-14s %5.1f %%" % [id, 100.0 * r.wins.get(id, 0) / r.played[id]])
 	for lv in r.lv_played:
-		lines.append("  Stufe %-8s %5.1f %% je Platz" % [lv, 100.0 * r.lv_wins.get(lv, 0) / r.lv_played[lv]])
+		var st: Dictionary = r.lv_stat.get(lv, {})
+		var per := "  ".join(["Punkte", "abgeworfen", "Bankhandel", "Handel"].map(func(k): return "%s %.2f" % [k, float(st.get(k, 0)) / r.lv_played[lv]]))
+		per += "  Zugende über Abwurfgrenze %.1f %%, mit Siedlung bezahlbar ohne Bauplatz %.1f %%" % [100.0 * st.get("Zugende über Grenze", 0) / maxi(1, st.get("Züge", 0)), 100.0 * st.get("ohne Bauplatz", 0) / maxi(1, st.get("Züge", 0))]
+		lines.append("  Stufe %-8s %5.1f %% je Platz, Ø je Platz: %s" % [lv, 100.0 * r.lv_wins.get(lv, 0) / r.lv_played[lv], per])
 	var keys: Array = r.count.keys()
 	keys.sort()
 	lines.append("  Ø je Partie: " + "  ".join(keys.map(func(k): return "%s=%.2f" % [k, float(r.count[k]) / r.games])))

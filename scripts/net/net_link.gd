@@ -56,6 +56,15 @@ const MAX_FAILS := 5
 ## Falsche Codes insgesamt (alle Adressen; über den Treffpunkt kommen alle Gäste von 127.0.0.1).
 const MAX_FAILS_ALL := 10
 const FAIL_BLOCK_MS := 60000
+## Anmeldungen, die der Host durchrechnet (Schlüsselaustausch, je ~0,1 s Rechenzeit): je Adresse so viele auf einmal
+## und so viele je Sekunde dauerhaft, dazu eine Grenze für alle Adressen zusammen. Darüber antwortet er „gerade keine
+## Anmeldung“ (BUSY), ohne zu rechnen; sonst hielte eine Flut von Anmeldungen ohne Code das Spiel des Hosts an
+## (tests/net_fuzz_test.gd). Über den Treffpunkt kommen alle Gäste von 127.0.0.1: Sieben Gäste, die nach einem
+## Aussetzer gleichzeitig zurückkommen, passen weit unter die Grenze.
+const HELLO_BURST := 12.0
+const HELLO_PER_SEC := 0.5
+const HELLO_BURST_ALL := 24.0
+const HELLO_PER_SEC_ALL := 1.0
 const SID_BYTES := 16
 ## Verschlüsselung plus ein Byte, ob gepackt (_pack).
 const SEAL_OVERHEAD := 16 + 32 + 16 + 1
@@ -88,6 +97,9 @@ var _code := ""
 var _peers := {}
 var _next_id := 1
 var _fails := {}
+## Host: Marken für Anmeldungen je Adresse und "*" (alle): key -> [Marken, Zeitpunkt ms].
+var _hellos := {}
+var _swept := 0
 ## Gast
 var _server: ENetPacketPeer
 var _session
@@ -223,11 +235,39 @@ static func _unpack(data: PackedByteArray, max_bytes: int) -> PackedByteArray:
 		Pack.PLAIN:
 			return body
 		Pack.DEFLATE:
-			if body.is_empty():
-				return PackedByteArray()
-			var out := body.decompress_dynamic(max_bytes, FileAccess.COMPRESSION_DEFLATE)
-			return out if out.size() <= max_bytes else PackedByteArray()
+			return _inflate(body, max_bytes)
 	return PackedByteArray()
+
+
+## Entpacken in Schritten: hört auf, sobald mehr als max_bytes herauskämen (decompress_dynamic packt dagegen erst
+## alles aus und schreibt bei Überlänge oder abgeschnittenen Daten eine Fehlerzeile der Engine ins Log). Den Kopf des
+## zlib-Stroms prüft es vorab (Verfahren 8, Prüfsumme, kein Wörterbuch); kaputter Inhalt hinter einem gültigen Kopf
+## schreibt weiterhin eine Zeile, trennt den Gast aber sofort (tests/net_fuzz_test.gd).
+static func _inflate(body: PackedByteArray, max_bytes: int) -> PackedByteArray:
+	if body.size() < 6 or (body[0] & 0x0f) != 8 or (body[0] >> 4) > 7 or (body[1] & 0x20) != 0 or (body[0] * 256 + body[1]) % 31 != 0:
+		return PackedByteArray()
+	var z := StreamPeerGZIP.new()
+	if z.start_decompression(true, 16384) != OK:
+		return PackedByteArray()
+	var out := PackedByteArray()
+	var pos := 0
+	var idle := 0
+	while idle < 2:
+		var moved := false
+		if pos < body.size():
+			var r: Array = z.put_partial_data(body.slice(pos))
+			if int(r[0]) != OK:
+				return PackedByteArray()
+			pos += int(r[1])
+			moved = int(r[1]) > 0
+		var n := z.get_available_bytes()
+		if n > 0:
+			out.append_array(z.get_partial_data(n)[1])
+			moved = true
+			if out.size() > max_bytes:
+				return PackedByteArray()
+		idle = 0 if moved else idle + 1
+	return out if pos == body.size() else PackedByteArray()
 
 
 ## Host: Gast mit Begründung trennen.
@@ -261,6 +301,8 @@ func poll() -> void:
 			return
 	var now := Time.get_ticks_msec()
 	if is_host:
+		if now - _swept > 5000:
+			_sweep(now)
 		for id in _peers.keys():
 			if _peers[id].state != "ready" and now - int(_peers[id].since) > HELLO_TIMEOUT_MS:
 				_peers[id].peer.peer_disconnect_now()
@@ -292,6 +334,38 @@ func _over(key: String, limit: int) -> bool:
 		_fails.erase(key)
 		return false
 	return int(f[0]) >= limit
+
+
+## Darf von dieser Adresse jetzt eine Anmeldung durchgerechnet werden? Zieht dann je eine Marke ab.
+func _hello_ok(ip: String) -> bool:
+	var now := Time.get_ticks_msec()
+	var mine := _refill(ip, HELLO_BURST, HELLO_PER_SEC, now)
+	var all := _refill("*", HELLO_BURST_ALL, HELLO_PER_SEC_ALL, now)
+	if mine < 1.0 or all < 1.0:
+		return false
+	_hellos[ip][0] = mine - 1.0
+	_hellos["*"][0] = all - 1.0
+	return true
+
+
+func _refill(key: String, burst: float, per_sec: float, now: int) -> float:
+	var b: Array = _hellos.get(key, [burst, now])
+	var tokens := minf(burst, float(b[0]) + float(now - int(b[1])) * per_sec / 1000.0)
+	_hellos[key] = [tokens, now]
+	return tokens
+
+
+## Abgelaufene Sperren und volle Marken-Eimer vergessen: Die Listen wachsen nicht mit jeder fremden Adresse.
+func _sweep(now: int) -> void:
+	_swept = now
+	for key in _fails.keys():
+		if now >= int(_fails[key][1]):
+			_fails.erase(key)
+	for key in _hellos.keys():
+		var burst := HELLO_BURST_ALL if key == "*" else HELLO_BURST
+		var per := HELLO_PER_SEC_ALL if key == "*" else HELLO_PER_SEC
+		if float(_hellos[key][0]) + float(now - int(_hellos[key][1])) * per / 1000.0 >= burst:
+			_hellos.erase(key)
 
 
 func _note_fail(ip: String) -> void:
@@ -360,6 +434,11 @@ func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 			return
 		if int(data[magic.size()]) != NetProto.VERSION:
 			rec.peer.send(0, _plain(Hello.VERSION), ENetPacketPeer.FLAG_RELIABLE)
+			rec.peer.peer_disconnect_later()
+			_peers.erase(id)
+			return
+		if not _hello_ok(str(rec.ip)):
+			rec.peer.send(0, _plain(Hello.BUSY), ENetPacketPeer.FLAG_RELIABLE)
 			rec.peer.peer_disconnect_later()
 			_peers.erase(id)
 			return
