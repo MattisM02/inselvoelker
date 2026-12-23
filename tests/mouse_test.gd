@@ -30,6 +30,7 @@ func _ready() -> void:
 		await test_lobby_names()
 		await test_seat_assign_names()
 		await test_main_menu()
+		await test_menu_back_state()
 		await test_board()
 		await test_settlement_chain()
 		await test_counts()
@@ -461,6 +462,57 @@ func test_main_menu() -> void:
 	eq(int(o.values.sfx), louder - 1, "Klick links auf den Wert: leiser")
 	click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
 	eq(menu.page, "main", "Rechtsklick: zurück ins Hauptmenü")
+	remove_child(menu)
+	menu.free()
+	SaveSlots.dir = old_dir
+	await frames(1)
+
+
+## Mattis 23.12.2026: „Wenn man im Menü zurückgeht, sieht der Knopf noch ausgewählt aus.“ Nach Zurück (Maus,
+## Controller, Tastatur) sieht genau ein Knopf gewählt aus: der mit Fokus; keiner bleibt dunkel gedrückt.
+func test_menu_back_state() -> void:
+	var SaveSlots = load("res://scripts/core/save_slots.gd")
+	var old_dir: String = SaveSlots.dir
+	SaveSlots.dir = ""
+	var menu = MainMenu.new()
+	menu.settings_path = ""
+	add_child(menu)
+	await frames(5)
+	var lit := func() -> Array:
+		var out := []
+		for j in menu._buttons.size():
+			if menu._buttons[j].state() != "normal" or menu._buttons[j].modulate != Color.WHITE:
+				out.append(j)
+		return out
+	var ids: Array = MainMenu.items().map(func(it): return it.id)
+	# Maus: Klick auf den Knopf, Rechtsklick zurück; Controller (A/B) und Tastatur (Enter/Esc) über den Router.
+	var ways := [["new", "maus"], ["online", "controller"], ["options", "tastatur"], ["new", "controller"]]
+	for w in ways:
+		var i: int = ids.find(w[0])
+		if i < 0:
+			continue
+		if w[1] == "maus":
+			click(center(menu._buttons[i]))
+		else:
+			menu._focus(i)
+			menu.handle_pressed(0 if w[1] == "controller" else router.KEYBOARD, &"accept")
+		await frames(3)
+		check(menu.page != "main", "%s (%s): Unterseite offen" % w)
+		for k in 3:
+			if menu.page != "main":
+				if w[1] == "maus":
+					click(Vector2(5, 5), MOUSE_BUTTON_RIGHT)
+				else:
+					menu.handle_pressed(0 if w[1] == "controller" else router.KEYBOARD, &"back")
+				await frames(2)
+		await frames(20)
+		eq(menu.page, "main", "%s (%s): zurück im Hauptmenü" % w)
+		eq(lit.call(), [menu._index], "%s (%s): nur der Knopf mit Fokus sieht gewählt aus" % w)
+		eq(menu._buttons[menu._index].state(), "focus", "%s (%s): Fokus, nicht gedrückt" % w)
+		var other: int = (int(menu._index) + 1) % menu._buttons.size()
+		move(center(menu._buttons[other]))
+		await frames(2)
+		eq(lit.call(), [other], "%s (%s): Zeiger auf einen anderen Knopf, der alte ist wieder normal" % w)
 	remove_child(menu)
 	menu.free()
 	SaveSlots.dir = old_dir
