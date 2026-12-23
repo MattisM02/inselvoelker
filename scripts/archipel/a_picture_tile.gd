@@ -63,12 +63,13 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: 
 		ci.draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, UITheme.R_S), rect)
 		var light := (1.0 if on else 0.5) * (1.0 + 0.25 * press if sel else 1.0)
 		var costs := has_cost(it)
-		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (COST_H if costs else 3.0) + 3.0))
+		var band := cost_height(it)
+		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (band if costs else 3.0) + 3.0))
 		var tex: Texture2D = it.get("picture")
 		if tex != null:
 			draw_picture(ci, tex, area, light)
 		if costs:
-			draw_cost(ci, it, Rect2(rect.position.x, rect.end.y - COST_H, rect.size.x, COST_H), icons)
+			draw_cost(ci, it, Rect2(rect.position.x, rect.end.y - band, rect.size.x, band), icons)
 		if it.has("stages"):
 			draw_stages(ci, it, area)
 		elif bool(it.get("up", false)):
@@ -104,24 +105,42 @@ static func draw_picture(ci: CanvasItem, tex: Texture2D, area: Rect2, light: flo
 	ci.draw_texture_rect_region(tex, area, Rect2((s - cut) * 0.5, cut), Color(light, light, light))
 
 
+## Höhe des Kostenstreifens: eine Reihe für bis zu drei Kosten, zwei Reihen ab vier. In einer Reihe wären vier
+## Kosten auf 90 px nur 13 px groß, unter der kleinsten Schrift (UITheme.MIN_FONT); so bleiben alle wie auf den
+## Nachbarkacheln. Die Kachel selbst bleibt gleich groß, nur das Bild wird flacher.
+static func cost_height(it: Dictionary) -> float:
+	return COST_H2 if cost_marks(it).size() > COST_ROW else COST_H
+
+
+const COST_ROW := 3
+const COST_H2 := 48.0
+## Abstand zweier Kostenreihen.
+const COST_LINE := 23.0
+
+
 ## Kosten als Symbole mit Zahl; was fehlt, steht auf rotem Grund.
 static func draw_cost(ci: CanvasItem, it: Dictionary, area: Rect2, icons: Callable) -> void:
 	var marks := cost_marks(it)
+	var rows := 2 if marks.size() > COST_ROW else 1
+	var per_row := ceili(marks.size() / float(rows))
 	var font := UITheme.font_bold()
-	var step := minf(36.0, (area.size.x - 5.0) / marks.size())
+	var step := minf(36.0, (area.size.x - 5.0) / per_row)
 	var px := minf(20.0, step - 8.0)
 	var fs := mini(UITheme.fs(UITheme.FS_SMALL), int(step * 0.62))
-	var x := area.position.x + (area.size.x - step * marks.size()) * 0.5
-	for m in marks:
+	for k in marks.size():
+		var m: Dictionary = marks[k]
+		var row := k / per_row
+		var in_row := mini(per_row, marks.size() - row * per_row)
+		var x := area.position.x + (area.size.x - step * in_row) * 0.5 + (k % per_row) * step
+		var mid := area.position.y + (14.0 if rows == 1 else 12.0 + row * COST_LINE)
 		if int(m.missing) > 0:
-			ci.draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, UITheme.R_XS), Rect2(x + 0.5, area.position.y + 3, step - 1.0, 22))
+			ci.draw_style_box(UITheme.panel_style(MISSING, Color.TRANSPARENT, 0, UITheme.R_XS), Rect2(x + 0.5, mid - 11, step - 1.0, 22))
 		var num := str(int(m.need))
 		var w := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var left := x + (step - px - w) * 0.5
 		var tex: Texture2D = icons.call(int(m.res))
-		ci.draw_texture_rect(tex, Rect2(left, area.position.y + 14 - px * 0.5, px, px), false)
-		ci.draw_string(font, Vector2(left + px, area.position.y + 14 + fs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT)
-		x += step
+		ci.draw_texture_rect(tex, Rect2(left, mid - px * 0.5, px, px), false)
+		ci.draw_string(font, Vector2(left + px, mid + fs * 0.34), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT)
 
 
 ## Drei Türmchen wie auf der Spielertafel: golden = fertig, hell umrandet = die nächste Stufe.
