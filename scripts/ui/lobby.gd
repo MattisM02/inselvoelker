@@ -43,6 +43,7 @@ const ControllerType := preload("res://scripts/ui/controller_type.gd")
 const Pointer := preload("res://scripts/ui/pointer.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
 const Medallion := preload("res://scripts/ui/medallion.gd")
+const KtArt := preload("res://scripts/ui/kt_art.gd")
 const VolkCard := preload("res://scripts/ui/volk_card.gd")
 const HexBoard := preload("res://scripts/core/hex_board.gd")
 const GameRules := preload("res://scripts/core/game.gd")
@@ -1495,14 +1496,9 @@ func _build_ui() -> void:
 	_bar.step = 0.0
 	_bar.show_percentage = false
 	_bar.custom_minimum_size = Vector2(0, 14)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = UITheme.WOOD_DARK
-	bg.border_color = UITheme.BRASS
-	bg.set_border_width_all(2)
-	bg.set_corner_radius_all(UITheme.R_S)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = UITheme.GOLD
-	fg.set_corner_radius_all(UITheme.R_S)
+	# Balkenbett in Mulde, Füllung in Blattgold (Kartentisch).
+	var bg := UITheme.frame_box(UITheme.GOLD_SHADE, UITheme.HOLLOW, 2, UITheme.R_XS, Vector2.ZERO)
+	var fg := UITheme.frame_box(UITheme.LEAF_GOLD_EDGE, UITheme.LEAF_GOLD, 2, UITheme.R_XS, Vector2.ZERO)
 	_bar.add_theme_stylebox_override("background", bg)
 	_bar.add_theme_stylebox_override("fill", fg)
 	start_box.add_child(_bar)
@@ -1530,9 +1526,8 @@ func _build_card(i: int) -> Dictionary:
 	# Platz, den ein geteiltes Gerät gerade einstellt: pulsierender Goldrahmen um die Karte (K-03).
 	c.focused = false
 	c.ring_a = 1.0
-	panel.draw.connect(func():
-		if c.focused:
-			panel.draw_rect(Rect2(Vector2(-6, -6), panel.size + Vector2(12, 12)), Color(UITheme.GOLD, c.ring_a), false, 5.0))
+	c.cone = false
+	panel.draw.connect(_draw_card_light.bind(c))
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -1542,15 +1537,16 @@ func _build_card(i: int) -> Dictionary:
 	head.custom_minimum_size.y = 40  # feste Kopfzeile: „Bereit ✓“ ändert die Höhe nicht
 	box.add_child(head)
 	c.title = _label("Spieler %d" % (i + 1), UITheme.FS_SUBHEAD, UITheme.GOLD)
-	c.title.add_theme_font_override("font", UITheme.font_bold())
+	c.title.add_theme_font_override("font", UITheme.font_title())
+	c.title.uppercase = true
 	c.title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Spielername wechselt: feste Breite, zu lange Namen werden gekürzt (nichts verschiebt sich).
 	c.title.clip_text = true
 	c.title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	c.title.custom_minimum_size.x = 60
 	head.add_child(c.title)
-	c.badge = _label("Bereit ✓", UITheme.FS_BODY, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	c.badge.add_theme_stylebox_override("normal", _badge_style(UITheme.OK))
+	c.badge = _label("Bereit ✓", UITheme.FS_BODY, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	c.badge.add_theme_stylebox_override("normal", _badge_style("ja"))
 	c.badge.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	head.add_child(c.badge)
 
@@ -1610,6 +1606,8 @@ func _build_card(i: int) -> Dictionary:
 	c.crest = Medallion.make("", UITheme.BRASS, 120.0)
 	c.crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Das Wappenschild steht vor dem Namen (Entwurf Lobby), nicht noch einmal am Porträt.
+	c.crest.shield = false
 	name_row.add_child(c.crest)
 	c.symbol = VolkSymbol.new()
 	c.symbol.custom_minimum_size = Vector2(84, 84)
@@ -1625,20 +1623,29 @@ func _build_card(i: int) -> Dictionary:
 	name_line.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_line.add_theme_constant_override("separation", 8)
 	c.info.add_child(name_line)
-	c.mini = VolkSymbol.new()
-	c.mini.custom_minimum_size = Vector2(24, 24)
+	# Wappenschild des Volks vor dem Namen (Form und Farbe: auch ohne Farbsehen erkennbar).
+	c.mini = KtArt.rect(null, Vector2(MINI_SHIELD, roundf(MINI_SHIELD * 1.2)))
 	c.mini.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_line.add_child(c.mini)
 	c.name = _label("", UITheme.FS_HEADING, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
-	c.name.add_theme_font_override("font", UITheme.font_bold())
+	c.name.add_theme_font_override("font", UITheme.font_title())
+	c.name.uppercase = true
 	# Feste Breite: die Form davor bleibt stehen, lange Namen werden kleiner geschrieben.
 	c.name.custom_minimum_size.x = 180  # reicht auch für „Highlanders“, „Trade League“
-	UITheme.fit_text(c.name, UITheme.FS_HEADING, UITheme.FS_BODY)
+	# Alle Völker in derselben Größe (Cinzel-Versalien): die größte, in der auch der längste Name passt.
+	var names: Array = []
+	for k in _people_ids.size():
+		names.append(c.name.atr(_people_name(k)).to_upper())
+	var name_fs := UITheme.fs(UITheme.FS_LEAD)
+	var title_font := UITheme.font_title()
+	while name_fs > UITheme.fs(UITheme.FS_BODY) and names.any(func(t): return title_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs).x > 180.0):
+		name_fs -= 1
+	UITheme.fit_text(c.name, name_fs, UITheme.FS_BODY)
 	name_line.add_child(c.name)
 	# i-Symbol: Völker-Infos (Klick oder Y); steht immer da, damit der Name nicht springt.
-	c.info_btn = _label("i", UITheme.FS_BODY, UITheme.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	c.info_btn = _label("i", UITheme.FS_BODY, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.info_btn.add_theme_font_override("font", UITheme.font_bold())
-	c.info_btn.add_theme_stylebox_override("normal", _badge_style(UITheme.GOLD))
+	c.info_btn.add_theme_stylebox_override("normal", _badge_style("plakette"))
 	c.info_btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	c.info_btn.custom_minimum_size = Vector2(26, 26)
 	c.info_btn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1661,16 +1668,16 @@ func _build_card(i: int) -> Dictionary:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	c.info.add_child(fill)
 
-	# Völker-Leiste: alle Völker als kleine Formen, vergebene ausgegraut, eigenes größer.
+	# Völker-Leiste: alle Völker als kleine Wappenschilde, vergebene matt; das gewählte golden gerahmt, nicht größer.
 	c.strip = HBoxContainer.new()
 	c.strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	c.strip.add_theme_constant_override("separation", 12)
 	c.info.add_child(c.strip)
 	c.strip_syms = []
 	for k in _people_ids.size():
-		var s := VolkSymbol.new()
-		s.custom_minimum_size = Vector2(28, 28)
+		var s := KtArt.rect(null, Vector2(STRIP_SHIELD, roundf(STRIP_SHIELD * 1.2)))
 		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		s.draw.connect(_draw_strip_pick.bind(s))
 		c.strip.add_child(s)
 		c.strip_syms.append(s)
 
@@ -1686,12 +1693,10 @@ func _build_card(i: int) -> Dictionary:
 	return c
 
 
-func _badge_style(col: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = col
-	s.set_corner_radius_all(UITheme.R_S)
-	s.border_color = UITheme.INK
-	s.set_border_width_all(2)
+## Kleine Marke im Kopf der Karte („Bereit ✓“: Moos, „i“: Plakette) aus den Kartentisch-Vorlagen.
+func _badge_style(preset: String) -> StyleBox:
+	var s: StyleBox = UITheme.kt(preset).duplicate()
+	s.shadow_size = 0.0
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 0
@@ -1841,7 +1846,8 @@ func _who_text() -> String:
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.frame_box(Color(UITheme.BRASS_DARK, 0.7), Color(UITheme.WOOD, 0.72), 2, UITheme.R_L, Vector2(16, 12)))
+		c.panel.add_theme_stylebox_override("panel", _card_style("frei"))
+		_set_cone(c, false)
 		c.title.modulate = Color(1, 1, 1, 0.6)
 		c.title.text = "Spieler %d" % (i + 1)
 		c.device.text = "frei"
@@ -1881,10 +1887,8 @@ func _refresh_card(i: int) -> void:
 	var is_bot: bool = seat.get("bot", false)
 	var kind := "bot" if is_bot else _kind(int(seat.device))
 
-	# Gewählt: Rand in Volksfarbe, Holz mit einem Hauch Volksfarbe lasiert (UI-Kit, Messing-Beschläge).
-	var style := UITheme.frame_box(col if locked else Color(col, 0.75), UITheme.WOOD.lerp(col, 0.18 if locked else 0.06), UITheme.BORDER_SET if locked else UITheme.BORDER_FOCUS, UITheme.R_L, Vector2(16, 12))
-	c.panel.add_theme_stylebox_override("panel", style)
-	UITheme.studs(c.panel)
+	# Kartentisch: Völkerkarte mit eingezogenen Ecken und Stufe; wer gerade wählt, hat die helle Karte (kartewahl)
+	# und steht im Lichtkegel. Die Volksfarbe steht nur im Wappenschild.
 	c.title.modulate = Color.WHITE
 	c.title.text = seat_name(i)
 	c.device.text = ("Stufe: %s" % Bot.level_name(str(seat.get("level", Bot.DEFAULT_LEVEL)))) if is_bot else ("Online" if kind == "online" else ControllerType.display_name(kind))
@@ -1893,6 +1897,9 @@ func _refresh_card(i: int) -> void:
 	var shown := not is_bot and kind != "online" and _marks_focus(dev)
 	var current := shown and editing_seat(dev) == i
 	_set_focused(c, current)
+	var choosing := not is_bot and not locked and (current or not shown)
+	c.panel.add_theme_stylebox_override("panel", _card_style("kartewahl" if choosing else "karte"))
+	_set_cone(c, choosing)
 	c.panel.modulate = Color(1, 1, 1, 0.62) if shown and not current and not locked else Color.WHITE
 	if current:
 		c.device.text = "%s · %s" % [c.device.text, "wählt gerade"]
@@ -1904,8 +1911,7 @@ func _refresh_card(i: int) -> void:
 
 	c.symbol.shape = str(p.get("symbol", "circle"))
 	c.symbol.color = col
-	c.mini.shape = c.symbol.shape
-	c.mini.color = col
+	c.mini.texture = KtArt.shield(str(_people_ids[idx]), MINI_SHIELD, col, c.symbol.shape)
 	var pid := str(_people_ids[idx])
 	var has_face: bool = Medallion.avatar(pid) != null or Crest.texture(pid) != null
 	c.crest.people_id = pid
@@ -1913,19 +1919,19 @@ func _refresh_card(i: int) -> void:
 	c.crest.visible = has_face
 	c.symbol.visible = not has_face
 	UITheme.set_fit_text(c.name, _people_name(idx))
-	c.name.add_theme_color_override("font_color", UITheme.people_text(col))
+	c.name.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	# Pfeile nur ausblenden (unsichtbar, Platz bleibt): Wappen und Karte stehen fest.
 	c.arrow_l.modulate.a = 0.0 if locked else 1.0
 	c.arrow_r.modulate.a = 0.0 if locked else 1.0
 	c.playstyle.text = _playstyle(idx)
 	for k in c.strip_syms.size():
-		var s = c.strip_syms[k]
+		var s: TextureRect = c.strip_syms[k]
 		var pk: Dictionary = _people(k)
-		s.shape = str(pk.get("symbol", "circle"))
+		s.texture = KtArt.shield(str(_people_ids[k]), STRIP_SHIELD, _people_color(k), str(pk.get("symbol", "circle")))
 		var other := _locked_by_other(k, i)
-		var pc := _people_color(k)
-		s.color = Color(pc.lerp(UITheme.WOOD_DARK, 0.65), 0.6) if other else pc
-		s.fill = 1.0 if k == idx else 0.72
+		s.modulate = Color(UITheme.OFF_TINT, 0.6) if other else (Color.WHITE if k == idx else Color(1, 1, 1, 0.8))
+		s.set_meta("picked", k == idx)
+		s.queue_redraw()
 
 	c.badge.modulate.a = 1.0 if locked else 0.0
 
@@ -1958,6 +1964,89 @@ func _refresh_card(i: int) -> void:
 			if net_role != "guest":
 				c.keys.add_child(_key_pair(kind, &"up", "Name", UITheme.PARCHMENT_DIM))
 			c.keys.add_child(_key_pair(kind, &"y", "Infos", UITheme.PARCHMENT_DIM))
+
+
+## Wappenschilde in der Lobby: vor dem Namen und in der Leiste der Völker (Breite in Pixeln bei 720 Zeilen).
+const MINI_SHIELD := 22.0
+const STRIP_SHIELD := 22.0
+## Lichtkegel auf das Porträt des Wählenden: oben so breit, unten so breit, Deckkraft oben.
+const CONE_W := Vector2(44, 200)
+const CONE_ALPHA := 0.26
+
+
+## Rahmen der Völkerkarte: "karte", "kartewahl" (wählt gerade) oder "frei" (leerer Platz, leise).
+func _card_style(kind: String) -> StyleBox:
+	var key := "lobby|" + kind
+	if _card_styles.has(key):
+		return _card_styles[key]
+	var s: StyleBox = UITheme.kt("karte" if kind == "frei" else kind).duplicate()
+	if kind == "frei":
+		s.bg_color = Color(UITheme.NIGHT, 0.72)
+		s.border_color = Color(UITheme.BRASS_DARK, 0.8)
+		s.inner_gap = 0.0
+		s.shadow_size = 0.0
+	s.content_margin_left = 16
+	s.content_margin_right = 16
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
+	_card_styles[key] = s
+	return s
+
+
+func _set_cone(c: Dictionary, on: bool) -> void:
+	if c.cone != on:
+		c.cone = on
+		c.panel.queue_redraw()
+
+
+## Über der Kartenfläche, unter dem Inhalt: Lichtkegel vom oberen Rand auf das Porträt (mit hellem Fleck darunter)
+## und der Rahmen, der bei geteiltem Gerät den Platz zeigt, der gerade einstellt (pulsiert über ring_a).
+func _draw_card_light(c: Dictionary) -> void:
+	var panel: Control = c.panel
+	if c.cone and c.crest.visible and c.info.visible:
+		var m := Rect2(c.crest.global_position - panel.global_position, c.crest.size)
+		var cx := m.get_center().x
+		var lit := Color(UITheme.PARCHMENT, CONE_ALPHA)
+		var off := Color(UITheme.PARCHMENT, 0.0)
+		var bottom := m.end.y + 8.0
+		panel.draw_polygon(PackedVector2Array([Vector2(cx - CONE_W.x * 0.5, 2.0), Vector2(cx + CONE_W.x * 0.5, 2.0),
+			Vector2(cx + CONE_W.y * 0.5, bottom), Vector2(cx - CONE_W.y * 0.5, bottom)]), PackedColorArray([lit, lit, off, off]))
+		# Lichtfleck unter dem Porträt: flache Ellipse, nach außen weich.
+		for k in 4:
+			var rx := CONE_W.y * 0.5 * (1.0 - k * 0.12)
+			var pts := PackedVector2Array()
+			for a in 24:
+				pts.append(Vector2(cx, bottom) + Vector2(cos(a * TAU / 24.0) * rx, sin(a * TAU / 24.0) * 9.0 * (1.0 - k * 0.12)))
+			panel.draw_colored_polygon(pts, Color(UITheme.PARCHMENT, 0.07))
+	if c.focused:
+		if _ring_box == null:
+			_ring_box = UITheme.kt("kartewahl").duplicate()
+			_ring_box.draw_center = false
+			_ring_box.shadow_size = 0.0
+			_ring_box.inner_gap = 0.0
+		_ring_box.border_color = Color(UITheme.GOLD_LIGHT, c.ring_a)
+		_ring_box.border_width = 2.0
+		panel.draw_style_box(_ring_box, Rect2(Vector2(-6, -6), panel.size + Vector2(12, 12)))
+
+
+## Gewähltes Volk in der Leiste: feiner Goldrahmen um das Schild (gleiche Größe wie die anderen).
+func _draw_strip_pick(s: TextureRect) -> void:
+	if s.get_meta("picked", false):
+		s.draw_style_box(_pick_box(), Rect2(Vector2(-4, -4), s.size + Vector2(8, 8)))
+
+
+func _pick_box() -> StyleBox:
+	if not _card_styles.has("pick"):
+		var b: StyleBox = UITheme.kt("plakette").duplicate()
+		b.bg_color = Color(UITheme.HOLLOW, 0.0)
+		b.draw_center = false
+		b.shadow_size = 0.0
+		_card_styles["pick"] = b
+	return _card_styles["pick"]
+
+
+var _card_styles := {}
+var _ring_box = null
 
 
 ## Tastenbild und Wort als untrennbares Paar: beim Umbruch wandern beide gemeinsam in die nächste Zeile.
@@ -2048,10 +2137,7 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	var bg := Panel.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = UITheme.WOOD_DARK
-	sb.set_corner_radius_all(UITheme.R_S)
-	bg.add_theme_stylebox_override("panel", sb)
+	bg.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS_DARK, UITheme.WOOD_DARK, 2, UITheme.R_S, Vector2.ZERO))
 	holder.add_child(bg)
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
