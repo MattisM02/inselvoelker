@@ -3,6 +3,8 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/sim.gd -- [Partien] [Startseed] [--board=<preset>]
 ## Prüft pro Partie: Sieger innerhalb der Zuggrenze, keine negativen Rohstoffe,
 ## Bank + Handkarten je Rohstoff == bank_per_resource.
+## Die Computer spielen hier ohne Stufe (eigene Gewichte, kein Planer, keine Fehler) – das ist keine der
+## spielbaren Stufen. Siegquoten je Stufe (Leicht/Mittel/Schwer) misst tests/ki_sim.gd.
 
 const Res = preload("res://scripts/core/res.gd")
 const Game = preload("res://scripts/core/game.gd")
