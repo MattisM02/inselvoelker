@@ -757,18 +757,60 @@ func end_turn() -> bool:
 		return false
 	event.emit("turn_ended", {"player": current})
 	_storm_tick()
+	_pass_turn()
+	return true
+
+
+## Der Nächste, der noch mitspielt, ist dran; eine neue Runde beginnt, wenn die Reihe wieder vorn anfängt.
+func _pass_turn() -> void:
+	var before := current
 	current = (current + 1) % players.size()
+	while has_left(current) and current != before:
+		current = (current + 1) % players.size()
 	turn += 1
-	if current == 0:
+	if current <= before:
 		round_no += 1
 		if round_no > int(rules.get("round_cap", 150)):
 			stalled = true
 			phase = Phase.GAME_OVER
 			event.emit("game_over", {"winner": -1})
-			return true
+			return
 	merchant_left = 0
 	phase = Phase.ROLL
 	event.emit("turn_started", {"player": current})
+
+
+## Hat Spieler p die Partie verlassen („ohne ihn weiter“)? Seine Dörfer und Bauten bleiben, er ist nie mehr dran.
+func has_left(p: int) -> bool:
+	return p >= 0 and p < players.size() and bool(players[p].get("left", false))
+
+
+## Warum p jetzt nicht ohne Ersatz aussteigen kann; "" = es geht.
+func leave_block(p: int) -> String:
+	if p < 0 or p >= players.size() or has_left(p) or phase == Phase.GAME_OVER:
+		return "Das geht gerade nicht."
+	var staying := 0
+	for i in players.size():
+		if not has_left(i):
+			staying += 1
+	if staying <= 2:
+		return "Mindestens zwei Spieler müssen weiterspielen."
+	if p == current and phase != Phase.ROLL and phase != Phase.MAIN:
+		return "Erst nach diesem Schritt möglich."
+	return ""
+
+
+## Spieler p steigt aus, ohne dass jemand übernimmt: Bauten bleiben, seine Waren gehen zurück in den Vorrat.
+## War er dran, ist der Nächste dran.
+func leave(p: int) -> bool:
+	if leave_block(p) != "":
+		return false
+	var back: Array = players[p].stock.duplicate()
+	players[p].stock = empty()
+	players[p].left = true
+	event.emit("left", {"player": p, "stock": back})
+	if p == current:
+		_pass_turn()
 	return true
 
 
@@ -1366,7 +1408,7 @@ func income_of(p: int) -> Array:
 
 ## Tausch im Zug des aktiven Spielers a mit b: a gibt give, bekommt get (Arrays mit 10 Zahlen).
 func can_player_trade(a: int, give: Array, b: int, get: Array) -> bool:
-	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size():
+	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size() or has_left(b):
 		return false
 	if total(give) == 0 or total(get) == 0:
 		return false
@@ -1400,7 +1442,7 @@ func to_dict() -> Dictionary:
 			"people": p.people, "name": p.name, "stock": p.stock.duplicate(),
 			"fleiss": p.fleiss, "routes": _int_keys_out(p.routes),
 			"posts": p.posts.keys(), "monument": p.monument,
-			"extra_built": bool(p.get("extra_built", false)),
+			"extra_built": bool(p.get("extra_built", false)), "left": bool(p.get("left", false)),
 		})
 	return {
 		"mode": "archipel", "version": SAVE_VERSION, "seed": seed_value, "rng_state": str(rng.state),
@@ -1476,6 +1518,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		pl.fleiss = int(sp.get("fleiss", 0))
 		pl.monument = int(sp.get("monument", 0))
 		pl.extra_built = bool(sp.get("extra_built", false))
+		pl.left = bool(sp.get("left", false))
 		pl.routes = {}
 		for k in sp.get("routes", {}):
 			var r: Dictionary = sp.routes[k]

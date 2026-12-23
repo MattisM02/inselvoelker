@@ -67,6 +67,7 @@ var _last_game: Object = null
 var _load_steps := 0
 ## 0 = offen, >0 = Frame der Trennung, -1 = wieder übernommen.
 var _lost_frame := 0
+var _lost_ms := 0
 var _tutorial_steps := {}
 var _tutorial_paused := false
 ## Pausemenü-Test in der Partie: 0 = offen, >0 = Schritt, -1 = bestanden.
@@ -511,15 +512,16 @@ func _lose_step(gs) -> bool:
 		if gs.mode != "lost":
 			_finish("FEHLER: Controller-Verlust zeigt keine Pause (Modus %s)." % gs.mode)
 			return true
-		if gs.hud._hint.text != gs.HINT_LOST:
-			_finish("FEHLER: Falscher Tastenhinweis bei Controller-Verlust: %s" % gs.hud._hint.text)
+		if not gs.hud._overlay.visible or not gs.hud._overlay_title.text.contains(gs._name(gs._lost_seats[0])):
+			_finish("FEHLER: Controller-Verlust nennt den Spieler nicht: %s" % gs.hud._overlay_title.text)
 			return true
 		_lost_frame = _step
+		_lost_ms = Time.get_ticks_msec()
 		_shot("controller_lost")
 		return true
 	if gs.mode != "lost":
-		if gs.hud._hint.text == gs.HINT_LOST:
-			_finish("FEHLER: Tastenhinweis „Platz übernehmen“ bleibt nach der Übernahme stehen.")
+		if gs.hud._overlay.visible and gs.hud._overlay_extra.has_node("lost_keys"):
+			_finish("FEHLER: Hinweis „Platz übernehmen“ bleibt nach der Übernahme stehen.")
 			return true
 		_lost_frame = -1
 		print("UI_FUZZ Controller-Verlust bestanden (Schritt %d)." % _step)

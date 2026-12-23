@@ -11,6 +11,7 @@ signal rematch_requested
 signal settings_changed(values: Dictionary)
 
 const Tempo = preload("res://scripts/core/tempo.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -28,6 +29,7 @@ const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ShipSounds = preload("res://scripts/view/ship_sounds.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const LostSeats = preload("res://scripts/ui/lost_seats.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
@@ -83,8 +85,6 @@ const HINT_BAR_SIDEWAYS := "Links/Rechts: Aktion wählen · A: ausführen · LB/
 const HINT_BAR_SIDEWAYS_UNDO := "Links/Rechts: Aktion wählen · A: ausführen · B: zurück · LB/RB: Zoom · +: Pause"
 ## Rückgängig: was zurückgenommen wird (Knopf-Hinweis).
 const HINT_ROLL := "A: Würfeln · LB/RB: Zoom · +: Pause"
-## Bei getrenntem Controller wirkt nur A auf einem freien Controller (kein Pausemenü, kein Zurück).
-const HINT_LOST := "A auf einem freien Controller: Platz übernehmen"
 
 var game
 var seats: Array = []  # [{device, people}]
@@ -159,6 +159,9 @@ var _nav = BoardNav.new()
 var _private_toast := false
 ## Sitzplätze, deren Controller getrennt wurde.
 var _lost_seats: Array = []
+## Im Abdeckbild gewählter Platz (Index in _lost_seats) und Zeitpunkt der letzten Trennung.
+var _lost_pick := 0
+var _lost_since := 0
 ## Pausemenü (nur das Gerät, das pausiert hat, bedient es).
 var pause_menu: Control
 var _pause_device := NO_DEVICE
@@ -367,6 +370,8 @@ func _begin() -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
+	InputRouter.focus_changed.connect(_on_focus_changed)
+	InputRouter.woke.connect(_on_woke)
 	if fly_in and not bool(settings.get("reduce_motion", false)):
 		_start_flight()
 	else:
@@ -424,6 +429,52 @@ func _exit_tree() -> void:
 		InputRouter.wheel.disconnect(_on_wheel)
 		InputRouter.pointer_drag.disconnect(_on_drag)
 		InputRouter.camera_home.disconnect(_on_camera_home)
+		InputRouter.focus_changed.disconnect(_on_focus_changed)
+		InputRouter.woke.disconnect(_on_woke)
+	Engine.time_scale = 1.0
+
+
+# --- Fokusverlust, Minimieren, Standby ---------------------------------------------------
+
+## Fenster verliert den Fokus oder wird minimiert: Die Partie pausiert (Pausemenü), alles Bewegte steht still,
+## bis das Fenster zurück ist; weiter geht es erst mit „Fortsetzen“. Online laufen die anderen weiter.
+func _on_focus_changed(focused: bool) -> void:
+	if not focused:
+		_hand.drop()  # gehaltene Würfel nicht durch das Loslassen beim Fokusverlust werfen
+	if not _blur_pauses():
+		Engine.time_scale = 1.0
+		return
+	Engine.time_scale = 1.0 if focused else 0.0
+	if not focused:
+		_pause_for_blur()
+
+
+## Nach Standby/Ruhezustand: pausieren, damit niemand mitten im Zug überrascht wird.
+func _on_woke() -> void:
+	_hand.drop()
+	if _blur_pauses():
+		_pause_for_blur()
+
+
+func _blur_pauses() -> bool:
+	return InputRouter.pause_on_blur() and game != null and net_host == null and net_client == null
+
+
+func _pause_for_blur() -> void:
+	if is_paused() or mode in ["lost", "flight", "gameover"]:
+		return
+	open_pause(_blur_device())
+
+
+## Wer bedient das Pausemenü nach Fokusverlust: der Mensch am Zug, sonst der erste Mensch, sonst die Tastatur.
+func _blur_device() -> int:
+	for p in [mode_player, game.active]:
+		if int(p) >= 0 and int(p) < seats.size() and not is_bot(int(p)) and not _lost_seats.has(int(p)):
+			return int(seats[int(p)].device)
+	for i in seats.size():
+		if not is_bot(i) and not _lost_seats.has(i):
+			return int(seats[i].device)
+	return InputRouter.KEYBOARD
 
 
 # --- Hilfen ---------------------------------------------------------------------
@@ -1143,6 +1194,7 @@ func _show_intro() -> void:
 	if intro == null:
 		intro = IntroBoard.new()
 		_canvas.add_child(intro)
+	intro.visible = true
 	intro.setup(list)
 	# Tastenbilder des gefragten Geräts (Tastatur: Enter), nicht fest „A“.
 	hud.set_prompt(ControllerType.hint_text(_kind_for(-1), "Wer spielt mit? Jeder bestätigt mit A."))
@@ -2054,7 +2106,7 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 	_trade_open = true
 	var partners: Array = []
 	for o in game.players:
-		if o.index == p:
+		if o.index == p or game.has_left(o.index):
 			continue
 		# Offene Rohstoffe: höchstens, was einer wirklich hat; verdeckt nur die Kartenzahl als Grenze.
 		var cap: Array = o.res.duplicate() if hud.open_res else o.res.map(func(_n): return mini(9, o.card_count()))
@@ -2383,24 +2435,60 @@ func _on_device_connection(device: int, connected: bool) -> void:
 	_y_devices.erase(device)
 	if device == _pause_device:
 		close_pause()
+	var added := false
 	for i in seats.size():
-		if int(seats[i].device) == device and not _lost_seats.has(i):
+		if int(seats[i].device) == device and not is_bot(i) and not _lost_seats.has(i):
 			_lost_seats.append(i)
-	if not _lost_seats.is_empty():
-		_advance()
+			added = true
+	if added:
+		_hand.drop()
+		_lost_since = Time.get_ticks_msec()
+		if mode == "lost":
+			_show_lost()  # schon angehalten: nur die Liste wächst
+		else:
+			_advance()
 
 
+## Abdeckbild „Controller von X getrennt“; mehrere getrennt: „Wer bist du?“, Links/Rechts wählt den Platz.
 func _show_lost() -> void:
 	_end_party()
 	_finale_until = 0  # sonst öffnet sich die Siegtafel über dem Hinweis
 	hud.hide_toast()
 	mode = "lost"
-	var i: int = _lost_seats[0]
+	if intro != null:
+		intro.visible = false  # die Tafel „Wer spielt mit?“ läge sonst über dem Hinweis
+	_lost_pick = clampi(_lost_pick, 0, _lost_seats.size() - 1)
+	var i: int = _lost_seats[_lost_pick]
 	var pl = game.players[i]
 	hud.hide_hand()
-	hud.set_hint(HINT_LOST)
-	hud.show_overlay("Controller getrennt", "A auf einem freien Controller drücken, um den Platz zu übernehmen.",
-		str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
+	hud.set_hint("")
+	LostSeats.show(hud, _name(i), pl.color(), pl.people_id, _lost_seats.size())
+
+
+## Eingabe im Abdeckbild: Links/Rechts wählt den Platz, A übernimmt ihn mit diesem Gerät (auch einem schon
+## benutzten: mehrere Spieler dürfen sich einen Controller teilen).
+func _lost_input(device: int, cmd: StringName) -> void:
+	if Time.get_ticks_msec() - _lost_since < LostSeats.GUARD_MS:
+		return
+	if (cmd == &"left" or cmd == &"right") and _lost_seats.size() > 1:
+		_lost_pick = posmod(_lost_pick + (1 if cmd == &"right" else -1), _lost_seats.size())
+		Audio.play("ui_move")
+		_show_lost()
+		return
+	if cmd != &"accept":
+		return
+	var i: int = _lost_seats.pop_at(_lost_pick)
+	seats[i].device = device
+	Audio.play("ui_confirm")
+	hud.add_log(I18n.fill(LostSeats.TAKEN, [_name(i), tr(InputRouter.device_name(device))]), i, int(game.turn_number))
+	_lost_pick = 0
+	if not _lost_seats.is_empty():
+		_lost_since = Time.get_ticks_msec()
+		_show_lost()
+		return
+	hud.hide_overlay()
+	revealed_for = -1
+	_advance()
 
 
 func _device_in_use(device: int) -> bool:
@@ -2539,6 +2627,11 @@ func _offer_resign(device: int) -> void:
 			pause_menu.resign_seats.append({"seat": i, "name": _name(i)})
 	if pause_menu.resign_seats.size() == 1 and _humans_besides(int(pause_menu.resign_seats[0].seat)) == 0:
 		pause_menu.resign_note = "Die Partie endet."
+	elif net_host == null:
+		# Am eigenen Tisch: Pausieren / Computer übernimmt / ohne ihn weiter.
+		pause_menu.leave_choice = true
+		pause_menu.leave_block = func(seat: int) -> String: return game.leave_block(seat)
+		pause_menu.leave_confirmed.connect(leave)
 
 
 ## Menschen außer Platz p (hier und online).
@@ -2578,6 +2671,32 @@ func resign(p: int) -> void:
 	close_pause()
 	if mode in ["widget", "board", "cover", "offer", "rolling", "summary", ""]:
 		_advance()
+	_autosave()
+
+
+## Platz p verlässt die Partie, ohne dass jemand übernimmt: Er ist nie mehr am Zug, seine Figuren bleiben,
+## seine Karten gehen zurück in den Vorrat (Game.leave).
+func leave(p: int) -> void:
+	if p < 0 or p >= seats.size() or game == null:
+		return
+	var was_active: bool = game.active == p
+	var r: Dictionary = game.leave(p)
+	if not r.ok:
+		if pause_menu != null:
+			pause_menu.show_saved("✗ " + tr(str(r.err)))
+		return
+	seats[p]["bot"] = true
+	seats[p]["left"] = true
+	seats[p]["level"] = str(seats[p].get("level", Bot.DEFAULT_LEVEL))
+	if revealed_for == p:
+		revealed_for = -1
+	var note := I18n.fill("%s verlässt die Partie – es geht ohne ihn weiter.", [_name(p)])
+	hud.toast(note, 4.0)
+	hud.add_log(note, p, int(game.turn_number))
+	close_pause()
+	if was_active or mode in ["widget", "board", "cover", "offer", "rolling", "summary", ""]:
+		_advance()
+	_refresh()
 	_autosave()
 
 
@@ -2675,15 +2794,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		open_debug(device)
 		return
 	if mode == "lost":
-		if cmd == &"accept" and (not _device_in_use(device) or device == InputRouter.KEYBOARD):
-			var i: int = _lost_seats.pop_front()
-			seats[i].device = device
-			hud.hide_overlay()
-			# Der Hinweis „Platz übernehmen“ gilt nur im Verlust-Fenster; das nächste setzt ggf. seinen eigenen.
-			hud.set_hint("")
-			if _lost_seats.is_empty():
-				revealed_for = -1
-			_advance()
+		_lost_input(device, cmd)
 		return
 	if cmd == &"y" and revealed_for >= 0 and _device_owns(revealed_for, device):
 		_refresh()
@@ -2956,6 +3067,9 @@ func _on_camera_home() -> void:
 
 
 func _on_released(device: int, cmd: StringName) -> void:
+	# Pause, getrennter Controller: Wer die Würfel hielt, legt sie ab statt zu werfen.
+	if is_paused() or mode == "lost":
+		_hand.drop()
 	var f := _hand.release(device, cmd)
 	if f >= 0.0:
 		_throw(f)
