@@ -109,7 +109,7 @@ func _build_compact() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = UITheme.WOOD_DARK
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(UITheme.R_S)
 	bg.add_theme_stylebox_override("panel", sb)
 	add_child(bg)
 	var box := VBoxContainer.new()
@@ -136,7 +136,7 @@ func _build_compact() -> void:
 	box.add_child(foot)
 	var flow := HFlowContainer.new()
 	flow.alignment = FlowContainer.ALIGNMENT_CENTER
-	flow.add_theme_constant_override("h_separation", 10)
+	flow.add_theme_constant_override("h_separation", UITheme.GAP_L)
 	flow.add_theme_constant_override("v_separation", 2)
 	flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for part in tr(HINTS_TYPING if typing else HINTS).split(" · ", false):
@@ -167,7 +167,7 @@ func _build_wide() -> void:
 	UITheme.menu_panel(panel)
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
 	box.add_child(UITheme.title_label(_title, UITheme.FS_HEADING))
 	var field := PanelContainer.new()
@@ -258,7 +258,7 @@ func _render() -> void:
 		for c in _rows[r].size():
 			var sel: bool = r == row and c == col
 			var b: PanelContainer = _rows[r][c]
-			var sb := UITheme.button_box("focus" if sel else "normal", 8)
+			var sb := UITheme.button_box("focus" if sel else "normal", UITheme.R_S)
 			if compact:
 				sb.set_content_margin_all(2)
 			b.add_theme_stylebox_override("panel", sb)

@@ -3866,8 +3866,10 @@ func test_design_tokens() -> void:
 	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd"]
 	var raw_size := RegEx.create_from_string("\\bfs\\(\\d|font_size\", \\d")
 	var raw_color := RegEx.create_from_string("Color\\(\"#")
+	var raw_radius := RegEx.create_from_string("set_corner_radius_all\\(\\d")
 	var bad_size: Array[String] = []
 	var bad_color: Array[String] = []
+	var bad_radius: Array[String] = []
 	for dir in ["res://scripts/ui", "res://scripts/archipel", "res://scripts/view", "res://scripts/game"]:
 		for f in DirAccess.get_files_at(dir):
 			if not f.ends_with(".gd") or f == "ui_theme.gd":
@@ -3878,8 +3880,13 @@ func test_design_tokens() -> void:
 					bad_size.append("%s:%d" % [f, n + 1])
 				if dir == "res://scripts/ui" and not pictures.has(f) and raw_color.search(lines[n]) != null:
 					bad_color.append("%s:%d" % [f, n + 1])
+				if not pictures.has(f) and raw_radius.search(lines[n]) != null:
+					bad_radius.append("%s:%d" % [f, n + 1])
 	check(bad_size.is_empty(), "Schriftgrößen nur als UITheme.FS_… (DESIGN.md), nicht als Zahl: %s" % ", ".join(bad_size))
 	check(bad_color.is_empty(), "Farben der Oberfläche nur aus UITheme, nicht als Color(\"#…\"): %s" % ", ".join(bad_color))
+	check(bad_radius.is_empty(), "Ecken nur als UITheme.R_… (DESIGN.md), nicht als Zahl: %s" % ", ".join(bad_radius))
+	check(T.R_XS < T.R_S and T.R_S < T.R_M and T.R_M < T.R_L, "Ecken steigen")
+	eq([T.GAP_XS, T.GAP_S, T.GAP_M, T.GAP_L, T.GAP_XL, T.GAP_XXL], [4, 6, 8, 12, 16, 24], "Abstands-Raster")
 	# Eingepasster Text geht nie unter die Mindestschrift.
 	var l := Label.new()
 	T.fit_text(l, T.FS_LEAD, 10)

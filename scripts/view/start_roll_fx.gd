@@ -78,7 +78,7 @@ func _set_sign(p: int, sum: int, tie: bool) -> void:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(UiTheme.PARCHMENT, 0.96)
 		sb.set_border_width_all(3)
-		sb.set_corner_radius_all(10)
+		sb.set_corner_radius_all(UiTheme.R_M)
 		sb.content_margin_left = 8
 		sb.content_margin_right = 10
 		sb.content_margin_top = 2
