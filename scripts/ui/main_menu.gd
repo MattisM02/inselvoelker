@@ -65,7 +65,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "overwrite_confirm" (Platz überschreiben?), "delete" (Spielstand löschen?) oder "quit" (Sicherheitsfrage).
+## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "overwrite_confirm" (Platz überschreiben?), "delete" (Spielstand löschen?), "key_reset" (Grundbelegung wiederherstellen?) oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -463,16 +463,24 @@ func _show_test() -> void:
 	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
 
 
-func _show_options(select := "") -> void:
+func _show_options(select := "", reset_keys := false) -> void:
 	page = "options"
 	var o = OptionsList.new()
 	o.show_credits = true
 	o.kind = _kind
 	o.save_path = settings_path
 	o.setup(settings)
-	if select != "":
+	if select == "key_reset":
+		o.show_keys()
+		if reset_keys:
+			o.reset_keys()
+			settings = o.values.duplicate()
+	elif select != "":
 		o._index = maxi(0, o.rows.find(select))
 		o._render()
+	o.key_reset_requested.connect(func(values: Dictionary):
+		settings = values
+		_ask_key_reset())
 	o.closed.connect(func(values: Dictionary):
 		settings = values
 		_show_main("options"))
@@ -532,6 +540,18 @@ func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
 		else:
 			show_overwrite(on_chosen, slot))
 	m.cancelled.connect(func(): show_overwrite(on_chosen, slot))
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
+## Sicherheitsfrage vor „Grundbelegung wiederherstellen“ (wie Löschen): „Nein“ vorn und gewählt; beide Antworten
+## und B führen zurück auf die Seite Tastenbelegung.
+func _ask_key_reset() -> void:
+	page = "key_reset"
+	var m = MenuList.dialog(_kind)
+	m.setup(tr("Alle Tasten auf die Grundbelegung zurücksetzen?"), [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, zurücksetzen"}])
+	m.confirmed.connect(func(id): _show_options("key_reset", id == "yes"))
+	m.cancelled.connect(func(): _show_options("key_reset"))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 

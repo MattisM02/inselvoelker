@@ -294,17 +294,37 @@ func show_rules() -> void:
 
 
 ## Dieselbe Optionsliste wie im Hauptmenü (ohne „Spiel beenden“); B oder „Zurück“ speichert und kehrt zurück.
-func show_options() -> void:
+func show_options(keys_page := false, reset_keys := false) -> void:
 	page = "options"
 	var o = OptionsList.new()
 	o.kind = kind
 	o.save_path = settings_path
 	o.setup(settings if not settings.is_empty() else o.values)
+	if keys_page:
+		o.show_keys()
+		if reset_keys:
+			o.reset_keys()
+			settings = o.values.duplicate()
 	o.closed.connect(func(values: Dictionary):
 		settings = values
 		options_changed.emit(values)
 		show_main("options"))
+	o.key_reset_requested.connect(func(values: Dictionary):
+		settings = values
+		options_changed.emit(values)
+		show_key_reset_confirm())
 	_set_widget(o)
+
+
+## Sicherheitsfrage vor „Grundbelegung wiederherstellen“; „Nein“ vorn und gewählt, alles führt zur Tastenbelegung zurück.
+func show_key_reset_confirm() -> void:
+	page = "key_reset"
+	var m = _menu("Alle Tasten auf die Grundbelegung zurücksetzen?", [
+		{"id": "no", "text": "Nein, behalten"},
+		{"id": "yes", "text": "Ja, zurücksetzen"},
+	])
+	m.confirmed.connect(func(id): show_options(true, id == "yes"))
+	m.cancelled.connect(func(): show_options(true))
 
 
 func show_confirm() -> void:

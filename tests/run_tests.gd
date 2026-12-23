@@ -2610,13 +2610,41 @@ func test_key_bindings() -> void:
 		o.handle(&"down")
 		rows_seen += 1
 	check(o._first > 0, "lange Seite blättert mit der Auswahl")
+	var asked := [0]
+	o.key_reset_requested.connect(func(_v): asked[0] += 1)
 	o.handle(&"accept")
+	eq([asked[0], o.values.keys], [1, {"accept": KEY_J}], "Grundbelegung erst nach der Sicherheitsfrage (A fragt nur)")
+	o.reset_keys()
 	eq(o.values.keys, {}, "Grundbelegung wiederhergestellt")
+	eq(o.current_row(), "key_reset", "Auswahl bleibt auf „Grundbelegung wiederherstellen“")
 	o.handle(&"back")
 	eq(o.page, "main", "B: zurück zur Hauptseite")
 	eq(o.current_row(), "keys", "Auswahl steht auf Tastenbelegung")
 	router.set_key_bindings({})
 	o.free()
+	# Pause (wie Hauptmenü): Sicherheitsfrage mit „Nein, behalten“ vorgewählt; Nein, B und Ja führen zur Tastenbelegung.
+	var pm = PauseMenu.new()
+	pm.settings_path = ""
+	pm.settings = Settings.sanitize({"keys": {"accept": KEY_J}})
+	root.add_child(pm)
+	pm.show_options(true)
+	eq([pm._widget.page, pm._widget.current_row()], ["keys", "key_reset"], "Tastenbelegung, Auswahl auf Zurücksetzen")
+	pm.handle(&"accept")
+	eq(pm.page, "key_reset", "Pause: Sicherheitsfrage vor dem Zurücksetzen")
+	eq(pm._widget.current().get("id"), "no", "„Nein, behalten“ vorgewählt")
+	pm.handle(&"accept")
+	eq([pm.page, pm._widget.page, pm._widget.current_row(), pm.settings.keys], ["options", "keys", "key_reset", {"accept": KEY_J}],
+		"Nein: zurück zur Tastenbelegung, nichts zurückgesetzt")
+	pm.handle(&"accept")
+	pm.handle(&"back")
+	eq([pm.page, pm._widget.values.keys], ["options", {"accept": KEY_J}], "B bricht die Sicherheitsfrage ab")
+	pm.handle(&"accept")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq([pm.page, pm._widget.current_row(), pm._widget.values.keys, pm.settings.keys], ["options", "key_reset", {}, {}],
+		"Ja, zurücksetzen: Grundbelegung, Auswahl bleibt")
+	router.set_key_bindings({})
+	pm.free()
 
 
 func test_accessibility_options() -> void:
