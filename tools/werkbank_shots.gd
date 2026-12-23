@@ -57,17 +57,20 @@ func _run() -> void:
 	await _frames(60)
 	var screen = _main._game
 	var g: AGame = screen.game
-	# Feste Lage: eigener Zug, drei Werkstätten (eine neben dem passenden Ertragsgebäude, eine auf Stufe 2).
+	# Feste Lage: eigener Zug, drei Werkstätten für Waren, die eigene Felder liefern (eine auf Stufe 2).
+	# Gebäude v2: Werkstätten stehen auf dem Heimatfeld, Platz = Ware (siehe AGame.build_workshop).
 	g.current = 0
 	g.phase = AGame.Phase.MAIN
 	g.builds_left = 3
 	var made := 0
+	var home: int = g.home_field(0)
 	for b in g.buildings_of(0):
 		if b.kind != "prod" or made >= 3:
 			continue
-		var s: int = g.free_slot(0, b.hex)
-		if s >= 0:
-			g.slots[b.hex][s] = {"owner": 0, "kind": "work", "level": 2 if made == 1 else 1, "ware": b.ware, "paused": false, "used": 0, "bonus_used": false}
+		var s: int = int(b.ware)
+		if home >= 0 and s >= 0 and s < AGame.RAW and g.slots[home][s] == null:
+			g.slots[home][s] = g._workshop_entry(0, s)
+			g.slots[home][s].level = 2 if made == 1 else 1
 			made += 1
 	g.players[0].stock = [6, 3, 1, 4, 2, 1, 0, 0, 0, 0]
 	screen._token += 1
