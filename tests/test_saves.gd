@@ -9,6 +9,8 @@ const SaveSlots = preload("res://scripts/core/save_slots.gd")
 static func isolate(name: String) -> String:
 	var d := "user://%s_%d" % [name, OS.get_process_id()]
 	SaveSlots.dir = d
+	# Gemerkte Online-Kennungen nicht teilen: Mehrere Gäste in einem Prozess oder auf diesem Rechner sind sonst einer.
+	load("res://scripts/net/online_session.gd").rejoin_path = ""
 	clear(d)
 	return d
 

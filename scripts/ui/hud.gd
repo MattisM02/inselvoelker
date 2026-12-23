@@ -92,7 +92,7 @@ var _prompt: Label
 ## Kleiner seit Mattis 18.12. (vorher 5 Zeilen à 26 px, 310 breit, Schrift 15); Schrift = Mindestgröße bei 720p.
 const LOG_LINES := 4
 const LOG_ROW_H := 21.0
-const LOG_CREST := 16.0
+const LOG_CREST := 20.0
 ## Schmal genug, dass auch große Inseln bei 1280x720 daneben Platz haben (Fit weicht dem Protokoll aus).
 const LOG_SIZE := Vector2(256, LOG_LINES * LOG_ROW_H + 8)
 const LOG_FONT := UITheme.FS_SMALL
@@ -150,6 +150,8 @@ var _dice_call: Label
 var _dice_call_anchor := Callable()
 var _overlay: ColorRect
 var _overlay_panel: PanelContainer
+## Hülle um den Inhalt der Überblendung (verkleinert ihn auf kleiner Fläche, siehe _fit_rooms).
+var _overlay_fit: Container
 var _overlay_symbol
 var _overlay_medallion
 var _overlay_title: Label
@@ -183,6 +185,7 @@ static func add_studs(panel: Control) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(_fit_rooms)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
@@ -345,7 +348,9 @@ func _ready() -> void:
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
 	ob.add_theme_constant_override("separation", UITheme.GAP_L)
 	ob.custom_minimum_size = Vector2(520, 0)
-	_overlay_panel.add_child(ob)
+	# Siegtafel & Co. passen auch bei UI-Größe 125 % (1024×576) ganz ins Bild (siehe _fit_rooms).
+	_overlay_fit = UITheme.fit_box(ob, Vector2.ZERO)
+	_overlay_panel.add_child(_overlay_fit)
 	_overlay_medallion = Medallion.new()
 	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
 	_overlay_medallion.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -798,6 +803,7 @@ func _set_hand_owner(game, p: int) -> void:
 	l.custom_minimum_size = Vector2(56, 0)
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.set_meta("trim_ok", true)  # gewollt gekürzt (tools/text_fit.gd prüft es nicht)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	# Pergament statt aufgehellter Volksfarbe: Weinrot und Purpur waren auf Holz kaum lesbar; das Volk zeigt das Medaillon.
@@ -1200,6 +1206,24 @@ func _place_toast() -> void:
 
 
 ## Bildgröße (logisch); außerhalb des Baums (Skript-Tests) die Grundgröße 1280x720.
+## Platz für Überblendung und Auswahlfenster nach der Bildgröße: Was größer ist, wird verkleinert statt
+## abgeschnitten (UI-Größe 110/125 % = 1164×655 / 1024×576).
+func _fit_rooms() -> void:
+	var vp := _vp_size()
+	if _overlay_fit != null:
+		var frame := _overlay_panel.get_theme_stylebox(&"panel").get_minimum_size()
+		_overlay_fit.max_size = vp - frame - Vector2(24, 16)
+	var area := _action_area
+	if area == null:
+		return
+	var w := 360.0 if dialogs_right else vp.x - (22.0 + HAND_W) - 12.0
+	var top := (LOG_TOP + LOG_SIZE.y + 8.0) if dialogs_right else 12.0
+	var h := vp.y - top - absf(BAR_BOTTOM) - 8.0
+	for c in area.get_children():
+		if c.has_method("factor"):
+			c.max_size = Vector2(w, h)
+
+
 func _vp_size() -> Vector2:
 	return get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
 
@@ -1299,7 +1323,11 @@ func set_action(widget: Control, bar := false) -> bool:
 	if not bar:
 		# Unten rechts: dort liegt meist Meer, die Inselmitte bleibt frei.
 		widget.size_flags_horizontal = Control.SIZE_SHRINK_END if not dialogs_right else Control.SIZE_FILL
-	(_bar_area if bar else _action_area).add_child(widget)
+	if bar:
+		_bar_area.add_child(widget)
+	else:
+		_action_area.add_child(UITheme.fit_box(widget, Vector2.ZERO))
+		_fit_rooms()
 	# Noch einmal mit Inhalt: Folgt im selben Bild ein gleich großes Fenster, meldet der Container keine neue
 	# Mindestgröße, und das Fenster läge unter dem Bildrand.
 	_place_action_area()
@@ -1315,6 +1343,7 @@ func set_action(widget: Control, bar := false) -> bool:
 ## band = false (Angebot, Sieg): ohne das Zugwechsel-Band der Effekte, ein altes Band wird ausgeblendet.
 func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
 	_overlay.visible = true
+	_fit_rooms()
 	_overlay_title.text = title
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))

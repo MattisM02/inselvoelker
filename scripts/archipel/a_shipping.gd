@@ -10,8 +10,8 @@ const Tempo = preload("res://scripts/core/tempo.gd")
 
 ## Bugwellen auf den Seewegen: Bildpunkte je Sekunde, Abstand in Bildpunkten (auf 1, 1/2 oder 1/4 Feld gerundet).
 ## Deckkraft der Seewege (eigene, fremde) und Stärke der hellen Wellen auf der eigenen.
-const LINE_MINE := 0.6
-const LINE_OTHER := 0.45
+const LINE_MINE := 0.75
+const LINE_OTHER := 0.62
 const LINE_WAVES := 0.35
 ## Die Linie beginnt so weit vor der Ecke (Kopf des Stegs, Sealanes.PIER_END).
 const WAKE_SPEED := 27.0
@@ -95,7 +95,7 @@ func _sync_lines() -> void:
 		m.set_shader_parameter("tint", Color.from_hsv(c.h, c.s, minf(1.0, c.v * 1.2), c.a))
 		# Dezent: weiche, halbdurchsichtige Bahn, die man vom Sofa aus noch erkennt; die eigene etwas deutlicher.
 		m.set_shader_parameter("strength", LINE_MINE if mine else LINE_OTHER)
-		m.set_shader_parameter("radius", clampf((3.4 if mine else 2.4) * unit, 0.02, 0.1))
+		m.set_shader_parameter("radius", clampf((4.2 if mine else 3.4) * unit, 0.02, 0.12))
 		m.set_shader_parameter("period", gap)
 		m.set_shader_parameter("waves", LINE_WAVES if mine else 0.0)
 		m.set_shader_parameter("travel", _travel)

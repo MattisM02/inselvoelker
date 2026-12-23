@@ -33,6 +33,7 @@ const LostSeats = preload("res://scripts/ui/lost_seats.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const Warmup = preload("res://scripts/view/warmup.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
+const BotThinker = preload("res://scripts/ai/bot_thinker.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const NetPointer = preload("res://scripts/net/net_pointer.gd")
 const NetRules = preload("res://scripts/net/net_rules.gd")
@@ -42,6 +43,7 @@ const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
 const DevCardsView = preload("res://scripts/ui/dev_cards_view.gd")
 const StealFan = preload("res://scripts/ui/steal_fan.gd")
+const StealShow = preload("res://scripts/ui/steal_show.gd")
 const Recap = preload("res://scripts/game/recap.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -72,6 +74,12 @@ const HINT_BOT := "Der Computer spielt … · +: Pause"
 const HINT_NET := "Warten auf den Mitspieler … · +: Pause"
 ## Gast: In diesen Zuständen darf der nächste Schritt des Hosts übernommen werden.
 const NET_PUMP_MODES: Array = ["net", "board", "widget", "offer", "rolling"]
+## Gast: Meldungen bei einem Aussetzer der Verbindung (siehe NetClient.stall).
+const NET_STALL := "Verbindung hakt – warte auf den Host …"
+const NET_BACK := "Verbindung wieder da."
+const NET_SEAT_STALL := "Verbindung zu %s hakt …"
+## Laufende Meldung zu einem Aussetzer ("" = keiner).
+var _stall_text := ""
 const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
@@ -178,6 +186,10 @@ var bot_delay := -1.0
 var _speed_used := "normal"
 ## Zählt geplante Bot-Aktionen, damit ein alter Timer nichts mehr auslöst.
 var _bot_token := 0
+## Nachdenken des Computers im Hintergrund und der Zug, zu dem es gehört.
+var _thinker = BotThinker.new()
+var _think_token := -1
+var _think_game = null
 var _bot_fails := 0
 ## Testpartie: erzwungene Augenzahl für den nächsten Wurf (0 = Zufall).
 var forced_roll := 0
@@ -306,6 +318,11 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 func _begin() -> void:
 	# Rückgängig (B / Rechtsklick / Knopf „Zurück“) für Bauen und Bankhandel im eigenen Zug.
 	game.undo_enabled = true
+	# Aufzeichnende Spielklasse fürs Nachdenken im Hintergrund jetzt übersetzen (sonst ruckelt der erste Computerzug).
+	BotThinker.recorder_script()
+	# Weichzeichner des Klau-Minispiels einmal unsichtbar zeichnen (sonst ruckelt der erste Klau).
+	if DisplayServer.get_name() != "headless":
+		(func(): if is_instance_valid(hud): StealShow.warm(hud)).call_deferred()
 	# Klau-Minispiel (K-05): Menschen ziehen selbst eine Karte aus dem Fächer, Computer sofort.
 	# Online-Gäste ziehen auch selbst (ihr Platz ist hier „net“, kein Computer).
 	game.steal_pick = []
@@ -423,6 +440,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_thinker.cancel()
 	if pointer != null:
 		pointer.close()
 		pointer = null
@@ -767,7 +785,7 @@ func _net_pump() -> void:
 			if str(e[0]) == "dev_bought" and int(e[1].get("player", -1)) == net_seat and not game.players[net_seat].dev_cards.is_empty():
 				var t: String = game.players[net_seat].dev_cards[-1].type
 				if _cards_hidden():
-					hud.toast("Entwicklungskarte gekauft – Y halten, um sie zu sehen.", 3.5)
+					hud.toast(ControllerType.hint_text(_kind_for(net_seat), "Entwicklungskarte gekauft – Y halten, um sie zu sehen."), 3.5)
 				elif Res.DEV_NAMES.has(t):
 					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
 					_private_toast = true
@@ -843,6 +861,7 @@ func net_away(p: int) -> void:
 	seats[p]["net"] = false
 	seats[p]["bot"] = true
 	seats[p]["away"] = true
+	_stall_text = ""  # getrennt: Ab hier gilt die Meldung dazu
 	seats[p].erase("back")
 	if bot == null:
 		bot = Bot.new(int(game.turn_number) * 31 + 7, Bot.load_weights())
@@ -881,10 +900,33 @@ func _net_note(text: String, _data: Dictionary) -> void:
 
 ## Gast: Die Verbindung ist abgerissen; die Sitzung versucht es von selbst weiter.
 func net_reconnecting() -> void:
+	_stall_text = ""
 	if hud == null:
 		return
 	hud.set_prompt("Verbindung verloren – neuer Versuch läuft …")
 	hud.toast("Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.", 8.0)
+
+
+## Gast: Vom Host kommt gerade nichts (Aussetzer, noch keine Trennung) bzw. wieder etwas.
+func net_stalled(active: bool) -> void:
+	_show_stall(NET_STALL, active)
+
+
+## Host: Von einem Gast kommt gerade nichts (Aussetzer) bzw. wieder etwas.
+func net_seat_stalled(_p: int, active: bool, who: String) -> void:
+	_show_stall(NET_SEAT_STALL % who, active)
+
+
+## Meldung zum Aussetzer an (bleibt stehen, siehe _process) bzw. aus mit „Verbindung wieder da.“
+func _show_stall(text: String, active: bool) -> void:
+	if active:
+		_stall_text = text
+	elif _stall_text == text:
+		_stall_text = ""
+	else:
+		return
+	if hud != null:
+		hud.toast(text if active else NET_BACK, 4.0 if active else 1.5, true)
 
 
 func _net_rejected(_id: int, err: String) -> void:
@@ -1165,7 +1207,7 @@ func _advance() -> void:
 			_steal_fan(p, game.steal_candidates)
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
-			var what := "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads]
+			var what := ControllerType.hint_text(_kind_for(p), "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads])
 			_pick_board("edge", game.valid_road_spots(p), what,
 				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
 			hud.cue(what, p)
@@ -1521,10 +1563,38 @@ func _bot_step(token: int) -> void:
 	if token != _bot_token or mode != "bot" or game == null or bot == null or is_paused():
 		return
 	_bot_token += 1
+	if bot_delay > 0.0:
+		# Im Spieltempo denkt der Computer im Hintergrund (bot_thinker.gd), das Bild läuft weiter;
+		# _process führt den gewählten Schritt aus. Sofort-Modus (Tests, Simulation) bleibt direkt.
+		_thinker.start(bot, game)
+		_think_token = _bot_token
+		_think_game = game
+		return
 	_bot_events.clear()
 	_bot_stepping = true
 	var r: Dictionary = bot.step(game)
 	_bot_stepping = false
+	_bot_stepped(r)
+
+
+## Fertig gedachten Schritt aus dem Hintergrund ausführen, sobald er da ist und das Spiel weiterläuft.
+func _bot_think_poll() -> void:
+	if not _thinker.done() or is_paused():
+		return
+	if _think_token != _bot_token or mode != "bot" or game == null or game != _think_game:
+		_thinker.cancel()
+		return
+	if _thinker.stale():
+		_thinker.start(bot, game)
+		return
+	_bot_events.clear()
+	_bot_stepping = true
+	var r: Dictionary = _thinker.finish(game)
+	_bot_stepping = false
+	_bot_stepped(r)
+
+
+func _bot_stepped(r: Dictionary) -> void:
 	if r.ok:
 		_bot_fails = 0
 	else:
@@ -1814,6 +1884,8 @@ func _since_done() -> void:
 ## Schütteln erkennen: Ruck = Abweichung der Beschleunigung von ihrem geglätteten Wert, in g
 ## (Schwelle dice.shake_g in balance.json).
 func _process(delta: float) -> void:
+	if _thinker.busy():
+		_bot_think_poll()
 	if _ship_sounds != null and view != null:
 		_ship_sounds.quiet = is_paused()
 		_ship_sounds.advance(delta, view.camera(), view.sail_voices())
@@ -1821,6 +1893,9 @@ func _process(delta: float) -> void:
 		# Steht hier eine langsamere Stufe als beim Host, staut es sich: dann im schnellsten Tempo aufholen.
 		Tempo.catch_up = net_client.inbox.size() >= CATCH_UP_STEPS
 		_net_pump()
+	# Aussetzer der Verbindung: Die Meldung bleibt, bis er vorbei ist.
+	if _stall_text != "" and hud != null and not hud._toast.visible:
+		hud.toast(_stall_text, 4.0, true)
 	if pointer != null:
 		pointer.tick()
 	if mode == "bot_show" and not is_paused() and not _fx_covered():
@@ -2110,7 +2185,7 @@ func _on_main_choice(id) -> void:
 			if r.ok and game.players[p].dev_cards.size() > before:
 				var t: String = game.players[p].dev_cards[-1].type
 				if _cards_hidden():
-					hud.toast("Entwicklungskarte gekauft – Y halten, um sie zu sehen.", 3.5)
+					hud.toast(ControllerType.hint_text(_kind_for(p), "Entwicklungskarte gekauft – Y halten, um sie zu sehen."), 3.5)
 				else:
 					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
 					_private_toast = true
@@ -2372,7 +2447,7 @@ func _show_offer() -> void:
 	# Antwortet der Gefragte nicht, zieht der Anbieter mit B (Rechtsklick) zurück – nur mit eigenem Gerät,
 	# sonst wäre B am geteilten Controller schon das Ablehnen.
 	if _can_withdraw_offer():
-		hud.set_prompt("Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to))
+		hud.set_prompt(ControllerType.hint_text(_kind_for(int(t.from)), "Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to)))
 		hud.set_hint_keys(_kind_for(int(t.from)), "B: Angebot zurückziehen")
 	else:
 		hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
@@ -3278,7 +3353,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			for g in d.groups:
 				for q in g:
 					names.append(_name(int(q)))
-			text = "Gleichstand: %s nochmal." % " und ".join(names)
+			text = "Gleichstand: %s würfeln neu." % " und ".join(names)
 			if hud:
 				hud.set_prompt("Gleichstand! %s würfeln noch einmal." % " und ".join(names))
 		"start_order":
