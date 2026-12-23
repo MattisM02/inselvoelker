@@ -101,7 +101,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 
 | Baustein | Datei | Ort und Verhalten |
 | --- | --- | --- |
-| Spielertafeln | `hud.gd` (`_player_tile`, `_tile_body`) | links oben; Porträt, Rahmen, Zug-Hervorhebung, Plaketten. Archipel: Monument-Stufen, Schiffe, Seewege, Bauaktionen; daneben Rohstoffe und Waren (`res_strip.gd`). |
+| Spielertafeln | `hud.gd` (`_player_tile`, `_tile_body`) | links oben; Porträt, Rahmen, Zug-Hervorhebung, Plaketten. Archipel: Monument-Stufen, Seewege (jeder mit einem Schiff, darum keine eigene Schiffe-Plakette), Bauaktionen; daneben Rohstoffe und Waren (`res_strip.gd`). |
 | Protokoll und Verlauf | `hud.gd` (`add_log`, `open_history`) | oben rechts, ohne Fußzeile; V, Klick oder Pausemenü öffnen den Verlauf. Texte des Archipels: `a_log.gd`. |
 | Volkskarte | `volk_card.gd`, `volk_card_host.gd` | Mitte, über allem außer der Pause; K / rechter Stickdruck / Maus über der eigenen Tafel; Werte nur aus den Daten, Plus grün, Minus rot, Stufen als Punkte. Auch in der Lobby (Völker-Tafel). |
 | Meldungen und Hinweise | `event_ribbon.gd` über `hud.toast`, `hud.cue`, `a_base_hud.banner` | Stoffband unten mittig, Hinweis oben, großes Ereignis-Band (7, Monument-Stufe). Keine stehende Zeile. |

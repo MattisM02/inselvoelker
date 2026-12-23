@@ -57,8 +57,29 @@ static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void
 	vp.add_child(painter)
 	tree.root.add_child(vp)
 	await RenderingServer.frame_post_draw
+	# Ohne Warten auf die Grafikkarte zurücklesen (get_image() hielt das Bild 3–6 ms an); geht das nicht,
+	# wie bisher direkt.
+	var rd := RenderingServer.get_rendering_device()
+	var rid := RenderingServer.texture_get_rd_texture(vp.get_texture().get_rid()) if rd != null else RID()
+	if rid.is_valid():
+		var fmt: RDTextureFormat = rd.texture_get_format(rid)
+		if fmt.format in [RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB]:
+			var w := int(fmt.width)
+			var h := int(fmt.height)
+			var err := rd.texture_get_data_async(rid, 0, func(data: PackedByteArray):
+				vp.queue_free()
+				if data.size() != w * h * 4:
+					_cache.erase(full)
+					return
+				_got(full, Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)))
+			if err == OK:
+				return
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
+	_got(full, img)
+
+
+static func _got(full: String, img: Image) -> void:
 	if img == null or img.is_empty():
 		_cache.erase(full)
 		return
