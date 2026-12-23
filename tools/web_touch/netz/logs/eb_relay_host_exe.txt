@@ -1,0 +1,16 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROTO      0 host start Windows godot=4.8-stable (official) nothreads=false threads=true args={"role":"host","room":"room-eb_relay","tr":"relay"}
+PROTO      1 host sig connect ws://127.0.0.1:8378/ws -> OK
+PROTO      9 host sig open
+PROTO   6233 host sig peer present
+PROTO   6233 host pipe OPEN relay after 6233 ms (seit Start)
+PROTO   6499 host host hello ok version=3 (CPace 115 ms)
+PROTO   6575 host host join from 'Proto-Gast' (verschlüsselt geprüft)
+PROTO   7693 host host blob 1000 B Klartext -> 656 B auf der Leitung, send=OK
+PROTO   7695 host host blob 16000 B Klartext -> 9376 B auf der Leitung, send=OK
+PROTO   7697 host host blob 60000 B Klartext -> 34816 B auf der Leitung, send=OK
+PROTO   7706 host host blob 200000 B Klartext -> 114464 B auf der Leitung, send=OK
+PROTO   7730 host host blob 500000 B Klartext -> 285408 B auf der Leitung, send=OK
+PROTO   7758 host host got bye -> DONE
+PROTO   7758 host DONE

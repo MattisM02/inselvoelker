@@ -1,0 +1,4 @@
+SIG     13 listen http://127.0.0.1:8378/ (ws /ws), root <repo>\tools\web_touch\netz\proto\build\web
+SIG   5246 join room-bb_relay/host von 127.0.0.1
+SIG  10102 join room-bb_relay/guest von 127.0.0.1
+SIG  10102 pair room-bb_relay

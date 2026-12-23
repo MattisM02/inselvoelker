@@ -1,0 +1,13 @@
+0.2s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.8s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+4.5s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+4.8s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4.8s [log] PROTO      2 - start web godot=4.8-stable (official) nothreads=true threads=false args={"stun":"1"}
+5.5s [log] PROTO    650 - stun create_offer -> OK
+5.5s [log] PROTO    667 - stun local offer -> OK
+6.2s [log:error] Access to fetch at 'https://ntfy.sh/ivproto4b642713032fdbfe980890bade' from origin 'http://127.0.0.1:8378' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. http://127.0.0.1:8378/index.html?stun
+6.2s [log:error] Failed to load resource: net::ERR_FAILED https://ntfy.sh/ivproto4b642713032fdbfe980890bade
+6.5s [log:error] Access to fetch at 'https://ntfy.sh/ivproto4b642713032fdbfe980890bade?cache=no&firebase=no' from origin 'http://127.0.0.1:8378' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. http://127.0.0.1:8378/index.html?stun
+6.5s [log:error] Failed to load resource: net::ERR_FAILED https://ntfy.sh/ivproto4b642713032fdbfe980890bade?cache=no&firebase=no
+13.5s [log] PROTO   8650 - stun init=OK candidates={} (srflx = öffentliche Adresse über STUN) after 8000 ms
+13.5s [log] PROTO   8652 - DONE

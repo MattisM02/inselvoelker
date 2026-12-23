@@ -1,0 +1,13 @@
+SIG     20 listen http://127.0.0.1:8378/ (ws /ws), root <repo>\tools\web_touch\netz\proto\build\web
+SIG    652 join room-eb_stun/host von 127.0.0.1
+SIG   7674 join room-eb_stun/guest von 127.0.0.1
+SIG   7674 pair room-eb_stun
+SIG   7690 sig room-eb_stun host -> sdp offer
+SIG   7691 sig room-eb_stun host -> ice <öffentliche-IPv6> 61401 typ host
+SIG   7691 sig room-eb_stun host -> ice <ULA-IPv6> 61401 typ host
+SIG   7691 sig room-eb_stun host -> ice <LAN-IPv4> 61401 typ host
+SIG   7699 sig room-eb_stun host -> ice <öffentliche-IPv6> 61401 typ srflx
+SIG   7747 sig room-eb_stun host -> ice <öffentliche-IPv4> 61401 typ srflx
+SIG   8467 sig room-eb_stun guest -> sdp answer
+SIG   8471 sig room-eb_stun guest -> ice <LAN-IPv4> 56592 typ host
+SIG   8471 sig room-eb_stun guest -> ice <öffentliche-IPv6> 56593 typ host

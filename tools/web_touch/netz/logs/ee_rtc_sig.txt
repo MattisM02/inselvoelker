@@ -1,0 +1,12 @@
+SIG     17 listen http://127.0.0.1:8378/ (ws /ws), root <repo>\tools\web_touch\netz\proto\build\web
+SIG    639 join room-ee_rtc/host von 127.0.0.1
+SIG   2146 join room-ee_rtc/guest von 127.0.0.1
+SIG   2147 pair room-ee_rtc
+SIG   2158 sig room-ee_rtc host -> sdp offer
+SIG   2158 sig room-ee_rtc host -> ice <öffentliche-IPv6> 63838 typ host
+SIG   2159 sig room-ee_rtc host -> ice <ULA-IPv6> 63838 typ host
+SIG   2159 sig room-ee_rtc host -> ice <LAN-IPv4> 63838 typ host
+SIG   2164 sig room-ee_rtc guest -> sdp answer
+SIG   2180 sig room-ee_rtc guest -> ice <öffentliche-IPv6> 63840 typ host
+SIG   2180 sig room-ee_rtc guest -> ice <ULA-IPv6> 63840 typ host
+SIG   2181 sig room-ee_rtc guest -> ice <LAN-IPv4> 63840 typ host

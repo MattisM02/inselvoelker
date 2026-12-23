@@ -1,0 +1,30 @@
+0.2s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.8s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+5.3s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+5.6s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+5.7s [log] PROTO      2 host start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"host","room":"room-bb_rtc","tr":"rtc"}
+5.7s [log] PROTO      5 host sig connect ws://127.0.0.1:8378/ws -> OK
+5.7s [log] PROTO     34 host sig open
+11.4s [log] PROTO   5693 host sig peer present
+12.4s [log] PROTO   6707 host rtc initialize -> OK
+12.4s [log] PROTO   6713 host rtc local offer (458 Zeichen SDP)
+12.4s [log] PROTO   6720 host rtc ice out: candidate:549787584 1 udp 2113937151 <LAN-IPv4> 49709 typ host generation 0 ufrag axks
+12.4s [log] PROTO   6721 host rtc ice out: candidate:1951153398 1 udp 2113939711 <öffentliche-IPv6> 49710 typ host
+12.4s [log] PROTO   6741 host pipe OPEN rtc after 6741 ms (seit Start)
+12.8s [log] PROTO   7161 host host hello ok version=3 (CPace 266 ms)
+13s [log] PROTO   7294 host host join from 'Proto-Gast' (verschlüsselt geprüft)
+14.3s [log] PROTO   8569 host host blob 1000 B Klartext -> 656 B auf der Leitung, send=OK
+14.3s [log] PROTO   8570 host host blob 16000 B Klartext -> 9376 B auf der Leitung, send=OK
+14.3s [log] PROTO   8576 host host blob 60000 B Klartext -> 34816 B auf der Leitung, send=OK
+14.3s [log] PROTO   8594 host host blob 200000 B Klartext -> 114496 B auf der Leitung, send=OK
+14.3s [exception] TypeError: Failed to execute 'send' on 'RTCDataChannel': Trying to send message larger than max-message-size
+    at _godot_js_rtc_datachannel_send (http://127.0.0.1:8378/index.js:1:197517)
+    at wasm://wasm/07a1e1fe:wasm-function[66542]:0x194c48c
+    at wasm://wasm/07a1e1fe:wasm-function[37273]:0x134dc93
+    at wasm://wasm/07a1e1fe:wasm-function[37269]:0x134da16
+    at wasm://wasm/07a1e1fe:wasm-function[66339]:0x1940a17
+    at wasm://wasm/07a1e1fe:wasm-function[2172]:0x13b422
+    at wasm://wasm/07a1e1fe:wasm-function[42578]:0x14c3b81
+    at wasm://wasm/07a1e1fe:wasm-function[8182]:0x42e052
+    at wasm://wasm/07a1e1fe:wasm-function[6777]:0x3836eb
+    at wasm://wasm/07a1e1fe:wasm-function[2172]:0x13aca7

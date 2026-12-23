@@ -1,0 +1,18 @@
+0.7s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+1s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+4.4s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+4.6s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4.7s [log] PROTO      1 host start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"host","room":"room-be_relay","tr":"relay"}
+4.7s [log] PROTO      3 host sig connect ws://127.0.0.1:8378/ws -> OK
+4.7s [log] PROTO     22 host sig open
+4.8s [log] PROTO     77 host sig peer present
+4.8s [log] PROTO     77 host pipe OPEN relay after 77 ms (seit Start)
+5.1s [log] PROTO    416 host host hello ok version=3 (CPace 254 ms)
+5.2s [log] PROTO    481 host host join from 'Proto-Gast' (verschlüsselt geprüft)
+6.4s [log] PROTO   1727 host host blob 1000 B Klartext -> 656 B auf der Leitung, send=OK
+6.4s [log] PROTO   1729 host host blob 16000 B Klartext -> 9376 B auf der Leitung, send=OK
+6.4s [log] PROTO   1732 host host blob 60000 B Klartext -> 34848 B auf der Leitung, send=OK
+6.4s [log] PROTO   1747 host host blob 200000 B Klartext -> 114480 B auf der Leitung, send=OK
+6.4s [log] PROTO   1776 host host blob 500000 B Klartext -> 285424 B auf der Leitung, send=OK
+6.5s [log] PROTO   1799 host host got bye -> DONE
+6.5s [log] PROTO   1799 host DONE

@@ -1,0 +1,7 @@
+# Prototyp: Downloads, entpackte Erweiterung, Exporte und Godot-Zwischenstände nicht einchecken.
+dl/
+proto_desk_addons_tmp/
+proto/addons/
+proto/.godot/
+proto/build/
+logs/*.png

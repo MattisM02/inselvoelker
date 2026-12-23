@@ -1,0 +1,10 @@
+SIG     17 listen http://127.0.0.1:8378/ (ws /ws), root <repo>\tools\web_touch\netz\proto\build\web
+SIG   5608 join room-bb_stun/host von 127.0.0.1
+SIG  10494 join room-bb_stun/guest von 127.0.0.1
+SIG  10495 pair room-bb_stun
+SIG  11504 sig room-bb_stun host -> sdp offer
+SIG  11508 sig room-bb_stun guest -> sdp answer
+SIG  11510 sig room-bb_stun guest -> ice <LAN-IPv4> 59133 typ host
+SIG  11510 sig room-bb_stun host -> ice <LAN-IPv4> 59135 typ host
+SIG  11510 sig room-bb_stun guest -> ice <öffentliche-IPv6> 59134 typ host
+SIG  11511 sig room-bb_stun host -> ice <öffentliche-IPv6> 59136 typ host

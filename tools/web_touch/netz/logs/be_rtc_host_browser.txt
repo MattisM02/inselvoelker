@@ -1,0 +1,22 @@
+0.2s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.6s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+3.9s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+4.1s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4.2s [log] PROTO      2 host start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"host","room":"room-be_rtc","tr":"rtc"}
+4.2s [log] PROTO      4 host sig connect ws://127.0.0.1:8378/ws -> OK
+4.2s [log] PROTO     26 host sig open
+4.4s [log] PROTO    241 host sig peer present
+5.1s [log] PROTO    920 host rtc initialize -> OK
+5.1s [log] PROTO    921 host rtc local offer (456 Zeichen SDP)
+5.1s [log] PROTO    925 host rtc ice out: candidate:1191105515 1 udp 2113937151 <LAN-IPv4> 51549 typ host generation 0 ufrag KeL
+5.1s [log] PROTO    926 host rtc ice out: candidate:2622965165 1 udp 2113939711 <öffentliche-IPv6> 51550 typ host
+5.2s [log] PROTO    950 host pipe OPEN rtc after 950 ms (seit Start)
+5.5s [log] PROTO   1296 host host hello ok version=3 (CPace 217 ms)
+5.5s [log] PROTO   1365 host host join from 'Proto-Gast' (verschlüsselt geprüft)
+6.8s [log] PROTO   2601 host host blob 1000 B Klartext -> 656 B auf der Leitung, send=OK
+6.8s [log] PROTO   2602 host host blob 16000 B Klartext -> 9360 B auf der Leitung, send=OK
+6.8s [log] PROTO   2607 host host blob 60000 B Klartext -> 34784 B auf der Leitung, send=OK
+6.8s [log] PROTO   2620 host host blob 200000 B Klartext -> 114592 B auf der Leitung, send=OK
+6.8s [log] PROTO   2648 host host blob 500000 B Klartext -> 285376 B auf der Leitung, send=OK
+6.9s [log] PROTO   2752 host host got bye -> DONE
+6.9s [log] PROTO   2753 host DONE

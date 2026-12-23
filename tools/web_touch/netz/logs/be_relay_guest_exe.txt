@@ -1,0 +1,20 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROTO      0 guest start Windows godot=4.8-stable (official) nothreads=false threads=true args={"role":"guest","room":"room-be_relay","tr":"relay"}
+PROTO      1 guest sig connect ws://127.0.0.1:8378/ws -> OK
+PROTO      9 guest sig open
+PROTO     16 guest sig peer present
+PROTO     16 guest pipe OPEN relay after 16 ms (seit Start)
+PROTO     97 guest guest hello sent (53 B, CPace 80 ms)
+PROTO    410 guest guest key exchange done, sending sealed join
+PROTO    424 guest guest welcome v=3 -> Sitzung steht
+PROTO    652 guest RTT zuverlässig+verschlüsselt n=30 min=6.81 median=6.89 mittel=7.59 max=13.95 ms
+PROTO   1659 guest RTT unzuverlässig (ohne Wiederholung, ungeordnet) n=30 verloren=0 min=6.51 median=6.92 mittel=7.13 max=13.83 ms
+PROTO   1660 guest guest asks for big messages (1 KB .. 500 KB)
+PROTO   1666 guest guest blob 1000 B ok (Inhalt 1000 Zeichen)
+PROTO   1674 guest guest blob 16000 B ok (Inhalt 16000 Zeichen)
+PROTO   1675 guest guest blob 60000 B ok (Inhalt 60000 Zeichen)
+PROTO   1691 guest guest blob 200000 B ok (Inhalt 200000 Zeichen)
+PROTO   1733 guest guest blob 500000 B ok (Inhalt 500000 Zeichen)
+PROTO   1734 guest guest sizes received=[1000, 16000, 60000, 200000, 500000]
+PROTO   1734 guest DONE

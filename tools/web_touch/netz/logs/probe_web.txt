@@ -1,0 +1,34 @@
+0.1s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.6s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+5s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+5.3s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+5.4s [log] PROTO      3 - start web godot=4.8-stable (official) nothreads=true threads=false args={"probe":"1"}
+5.4s [log] PROTO      4 - probe classes have=ENetConnection,ENetPacketPeer,ENetMultiplayerPeer,PacketPeerUDP,PacketPeerDTLS,DTLSServer,UDPServer,TCPServer,StreamPeerTCP,StreamPeerTLS,HTTPClient,HTTPRequest,WebSocketPeer,WebSocketMultiplayerPeer,WebRTCPeerConnection,WebRTCDataChannel,WebRTCMultiplayerPeer,Crypto,CryptoKey,X509Certificate,TLSOptions,AESContext,HashingContext,HMACContext,StreamPeerGZIP,Thread,Mutex,Semaphore,WorkerThreadPool,UPNP,IP,JavaScriptBridge
+5.4s [log] PROTO      4 - probe classes MISSING=
+5.4s [log] PROTO     28 - probe script net_link load=ok
+5.4s [log] PROTO     30 - probe script net_wire load=ok
+5.4s [log] PROTO     51 - probe script net_punch load=ok
+5.4s [log] PROTO     59 - probe script net_board load=ok
+5.4s [log] PROTO     60 - probe script net_meet load=ok
+5.4s [log] PROTO     60 - probe script net_code load=ok
+5.4s [log] PROTO     61 - probe script net_proto load=ok
+5.4s [log] PROTO     61 - probe script net_crypto load=ok
+5.4s [log] PROTO     61 - probe script net_pake load=ok
+5.4s [log] PROTO     62 - probe script net_transport load=ok
+5.4s [log] PROTO     62 - probe ENetConnection.create_host -> OK
+5.4s [log] PROTO     63 - probe PacketPeerUDP.bind(0) -> Can't create
+5.4s [error] ERROR: Condition "err != OK" is true. Returning: ERR_CANT_CREATE
+5.4s [error]    at: listen (core/io/tcp_server.cpp:56)
+5.4s [log] PROTO     65 - probe TCPServer.listen(24999,127.0.0.1) -> Can't create
+5.4s [log] PROTO     66 - probe HTTPClient.connect_to_host(127.0.0.1:8378) -> OK
+6.3s [log] PROTO    951 - probe WebRTCPeerConnection.initialize -> OK
+6.3s [log] PROTO    953 - probe UPNP instance=false
+6.3s [log] PROTO    953 - probe IP.get_local_addresses=[]
+6.3s [log] PROTO    955 - probe crypto random=32 hmac=32 aes_roundtrip=true ct_compare=true
+6.3s [log] PROTO    956 - probe deflate=12 bytes
+6.4s [log] PROTO   1057 - probe x25519 rfc7748=true 100.9 ms
+6.9s [log] PROTO   1520 - probe cpace same_code_same_key=true full_exchange_both_sides=462 ms
+7.3s [log] PROTO   1880 - probe Thread.start -> OK ran_after_500ms=false is_started=false
+7.3s [log] PROTO   1881 - probe WorkerThreadPool task ran_after_500ms=true completed=true
+7.3s [log] PROTO   1881 - probe WorkerThreadPool after wait ran=true
+7.3s [log] PROTO   1881 - DONE

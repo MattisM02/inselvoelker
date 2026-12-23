@@ -1,0 +1,22 @@
+0.2s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.7s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+5.1s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+5.4s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+5.6s [log] PROTO      2 - start web godot=4.8-stable (official) nothreads=true threads=false args={"stun":"1"}
+5.6s [log] HOOK config {}
+6.4s [log] HOOK config {"iceServers":[{"urls":["stun:stun.cloudflare.com:3478"]}]}
+6.4s [log] PROTO    843 - stun create_offer -> OK
+6.4s [log] HOOK setLocal offer sdp_has_application=true
+6.4s [log] PROTO    865 - stun local offer -> OK
+6.4s [log] HOOK setLocal ok
+6.4s [log] HOOK gathering gathering
+6.4s [log] HOOK cand host
+6.4s [log] PROTO    884 - stun cand candidate:1853412274 1 udp 2113937151 3bcd1fa4-38bd-4d15-a67e-083fca55
+6.4s [log] HOOK cand host
+6.4s [log] PROTO    885 - stun cand candidate:2700102968 1 udp 2113939711 9dfe3e0b-04c3-4126-bd2c-f401a64d
+6.4s [log] HOOK cand srflx
+6.4s [log] PROTO    894 - stun cand candidate:1102103914 1 udp 1677729535 <öffentliche-IPv4> 56145 typ srflx r
+6.4s [log] HOOK cand srflx
+6.4s [log] PROTO    896 - stun cand candidate:3541188648 1 udp 1677732095 <öffentliche-IPv6>
+6.5s [log] PROTO    899 - stun init=OK candidates={"host":2,"srflx":2} (srflx = öffentliche Adresse über STUN) after 55 ms
+6.5s [log] PROTO    901 - DONE

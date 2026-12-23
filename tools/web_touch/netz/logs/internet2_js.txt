@@ -1,0 +1,5 @@
+JS im Browser: {"ws_open":true,"post_headers":"FEHLER Failed to fetch","post_params":"FEHLER Failed to fetch","ws_received":[],"js_stun_candidates":{"host":2,"srflx":2}}
+Godot-Web: PROTO      2 - start web godot=4.8-stable (official) nothreads=true threads=false args={"stun":"1"}
+Godot-Web: PROTO    650 - stun create_offer -> OK
+Godot-Web: PROTO    667 - stun local offer -> OK
+Godot-Web: PROTO   8650 - stun init=OK candidates={} (srflx = öffentliche Adresse über STUN) after 8000 ms

@@ -1,0 +1,30 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROTO      0 - start Windows godot=4.8-stable (official) nothreads=false threads=true args={"probe":"1"}
+PROTO     21 - probe classes have=ENetConnection,ENetPacketPeer,ENetMultiplayerPeer,PacketPeerUDP,PacketPeerDTLS,DTLSServer,UDPServer,TCPServer,StreamPeerTCP,StreamPeerTLS,HTTPClient,HTTPRequest,WebSocketPeer,WebSocketMultiplayerPeer,WebRTCPeerConnection,WebRTCDataChannel,WebRTCMultiplayerPeer,Crypto,CryptoKey,X509Certificate,TLSOptions,AESContext,HashingContext,HMACContext,StreamPeerGZIP,Thread,Mutex,Semaphore,WorkerThreadPool,UPNP,IP,JavaScriptBridge
+PROTO     22 - probe classes MISSING=
+PROTO     63 - probe script net_link load=ok
+PROTO     92 - probe script net_wire load=ok
+PROTO    135 - probe script net_punch load=ok
+PROTO    146 - probe script net_board load=ok
+PROTO    146 - probe script net_meet load=ok
+PROTO    147 - probe script net_code load=ok
+PROTO    148 - probe script net_proto load=ok
+PROTO    149 - probe script net_crypto load=ok
+PROTO    149 - probe script net_pake load=ok
+PROTO    150 - probe script net_transport load=ok
+PROTO    152 - probe ENetConnection.create_host -> OK
+PROTO    153 - probe PacketPeerUDP.bind(0) -> OK
+PROTO    154 - probe TCPServer.listen(24999,127.0.0.1) -> OK
+PROTO    155 - probe HTTPClient.connect_to_host(127.0.0.1:8378) -> OK
+PROTO    159 - probe WebRTCPeerConnection.initialize -> OK
+PROTO    160 - probe UPNP instance=true
+PROTO    169 - probe IP.get_local_addresses=["<lokale-IPv6>", "127.0.0.1", "<lokale-IPv6>", "<LAN-IPv4>", "<lokale-IPv6>", "16
+PROTO    170 - probe crypto random=32 hmac=32 aes_roundtrip=true ct_compare=true
+PROTO    170 - probe deflate=12 bytes
+PROTO    231 - probe x25519 rfc7748=true 60.2 ms
+PROTO    452 - probe cpace same_code_same_key=true full_exchange_both_sides=220 ms
+PROTO    838 - probe Thread.start -> OK ran_after_500ms=true is_started=true
+PROTO    858 - probe WorkerThreadPool task ran_after_500ms=true completed=true
+PROTO    858 - probe WorkerThreadPool after wait ran=true
+PROTO    859 - DONE

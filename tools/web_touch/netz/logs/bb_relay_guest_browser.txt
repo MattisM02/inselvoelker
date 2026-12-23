@@ -1,0 +1,22 @@
+0.3s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.7s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+4.3s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+4.5s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4.6s [log] PROTO      3 guest start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"guest","room":"room-bb_relay","tr":"relay"}
+4.6s [log] PROTO      5 guest sig connect ws://127.0.0.1:8378/ws -> OK
+4.7s [log] PROTO     27 guest sig open
+4.7s [log] PROTO     31 guest sig peer present
+4.7s [log] PROTO     32 guest pipe OPEN relay after 32 ms (seit Start)
+4.8s [log] PROTO    164 guest guest hello sent (53 B, CPace 132 ms)
+5.1s [log] PROTO    442 guest guest key exchange done, sending sealed join
+5.1s [log] PROTO    454 guest guest welcome v=3 -> Sitzung steht
+5.4s [log] PROTO    818 guest RTT zuverlässig+verschlüsselt n=30 min=11.20 median=12.10 mittel=12.11 max=13.10 ms
+6.3s [log] PROTO   1710 guest RTT unzuverlässig (ohne Wiederholung, ungeordnet) n=30 verloren=0 min=11.40 median=12.20 mittel=12.13 max=12.30 ms
+6.3s [log] PROTO   1710 guest guest asks for big messages (1 KB .. 500 KB)
+6.4s [log] PROTO   1722 guest guest blob 1000 B ok (Inhalt 1000 Zeichen)
+6.4s [log] PROTO   1723 guest guest blob 16000 B ok (Inhalt 16000 Zeichen)
+6.4s [log] PROTO   1730 guest guest blob 60000 B ok (Inhalt 60000 Zeichen)
+6.4s [log] PROTO   1745 guest guest blob 200000 B ok (Inhalt 200000 Zeichen)
+6.4s [log] PROTO   1785 guest guest blob 500000 B ok (Inhalt 500000 Zeichen)
+6.4s [log] PROTO   1785 guest guest sizes received=[1000, 16000, 60000, 200000, 500000]
+6.4s [log] PROTO   1786 guest DONE

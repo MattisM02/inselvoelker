@@ -1,0 +1,11 @@
+SIG     13 listen http://127.0.0.1:8378/ (ws /ws), root <repo>\tools\web_touch\netz\proto\build\web
+SIG    680 join room-badcode/host von 127.0.0.1
+SIG   6813 join room-badcode/guest von 127.0.0.1
+SIG   6813 pair room-badcode
+SIG   6826 sig room-badcode host -> sdp offer
+SIG   6827 sig room-badcode host -> ice <öffentliche-IPv6> 64545 typ host
+SIG   6828 sig room-badcode host -> ice <ULA-IPv6> 64545 typ host
+SIG   6828 sig room-badcode host -> ice <LAN-IPv4> 64545 typ host
+SIG   7564 sig room-badcode guest -> sdp answer
+SIG   7568 sig room-badcode guest -> ice <LAN-IPv4> 57597 typ host
+SIG   7568 sig room-badcode guest -> ice <öffentliche-IPv6> 57598 typ host

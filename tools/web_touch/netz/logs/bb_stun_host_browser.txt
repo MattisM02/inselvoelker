@@ -1,0 +1,22 @@
+0.2s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.7s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+4.2s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+4.6s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4.7s [log] PROTO      2 host start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"host","room":"room-bb_stun","stunsrv":"stun:stun.cloudflare.com:3478","tr":"rtc"}
+4.7s [log] PROTO      5 host sig connect ws://127.0.0.1:8378/ws -> OK
+4.7s [log] PROTO     29 host sig open
+9.6s [log] PROTO   4923 host sig peer present
+10.6s [log] PROTO   5922 host rtc initialize -> OK
+10.6s [log] PROTO   5926 host rtc local offer (458 Zeichen SDP)
+10.6s [log] PROTO   5933 host rtc ice out: candidate:834813973 1 udp 2113937151 <LAN-IPv4> 59135 typ host generation 0 ufrag T0HX
+10.6s [log] PROTO   5934 host rtc ice out: candidate:4103446273 1 udp 2113939711 <öffentliche-IPv6> 59136 typ host
+10.6s [log] PROTO   5946 host pipe OPEN rtc after 5946 ms (seit Start)
+11s [log] PROTO   6308 host host hello ok version=3 (CPace 221 ms)
+11.1s [log] PROTO   6410 host host join from 'Proto-Gast' (verschlüsselt geprüft)
+12.4s [log] PROTO   7683 host host blob 1000 B Klartext -> 656 B auf der Leitung, send=OK
+12.4s [log] PROTO   7684 host host blob 16000 B Klartext -> 9392 B auf der Leitung, send=OK
+12.4s [log] PROTO   7689 host host blob 60000 B Klartext -> 34816 B auf der Leitung, send=OK
+12.4s [log] PROTO   7705 host host blob 200000 B Klartext -> 114496 B auf der Leitung, send=OK
+12.4s [log] PROTO   7740 host host blob 500000 B Klartext -> 285360 B auf der Leitung, send=OK
+12.5s [log] PROTO   7870 host host got bye -> DONE
+12.5s [log] PROTO   7870 host DONE

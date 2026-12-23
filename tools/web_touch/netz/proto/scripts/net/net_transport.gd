@@ -1,0 +1,68 @@
+extends RefCounted
+## Festes Schlüsselpaar der Transportschicht (DTLS). Es ist absichtlich öffentlich und für alle gleich:
+## Godot kann ein frisch erzeugtes Host-Zertifikat beim Gast nicht annehmen, und in den Einladungscode
+## passt kein Zertifikat. DTLS liefert damit die Verschlüsselung des Datenstroms mit wechselnden
+## Sitzungsschlüsseln; WER am anderen Ende sitzt, beweist allein die Sitzung aus dem Einladungscode
+## (net_crypto.gd), die jede Nachricht zusätzlich verschlüsselt und signiert. Siehe docs/online.md.
+
+const KEY := """-----BEGIN RSA PRIVATE KEY-----
+MIIEowIBAAKCAQEArdcvM3Ka/QoCb8fmZi3Ps81P3pVRNhtu0pWAYsbszrwYuN+c
+nNqqAbLfxfllpeUINKwYdrYZD+7KHeiufTpSPfgGUAaPrEMxU/7RoC+QddqUux7q
+Es2b5r85M/FYMNCB6dErn3P0G9p1prv3skgRpoikTXljiJlFb2GWyRl80W2riaAq
+E7u23mWJLlrf/mmbx/NLY80rupU5bHwWDtTJdSHlJXZNe4IiEAZM25mI0WTmVDBX
+D6ykIUk2T6WdFmxvdVdwu5A4K0F/dXQUE4JlcGGJ5jTTNVC9dNaTDb/GZ/Cm6UhK
+WUN0YYRPoOhQEfjBtvIokvdw2MzUFsM3qMFh1QIDAQABAoIBAD3wmRHUuOKGCX44
+lKA9nG7tLZMaUthbh+4idJ89T60NmiVtD0lYJBD84fyRMyWb6IOT+hd6JI3nwD5N
+5LYb7KfF0sH6xIBVZKMP/TL9H5TOcAYIKtDOT8k0wzX9vTWPZWqhK9DhqM2v1hG1
+kbkFMrzKnPg50zwdmH7qH6bBnRalTY+Cgu1eErjTHnR79fCw2T7EyHhccfPMsHvS
+yTxLwSKSy8vKNMIbiQ60fxbsqcbvDXsEJjdE53E+l63Cr0qT5NK2m6GznIebclI8
+BgxS6dckBiItZ7oAm7Qkq9wbWuEkwU2MjPK8qgE++iRAdSHGVv8t6n/2+VNoOcZ7
+jjqgVzUCgYEA0wFde4phWGN5UBp6Io6s793bvu3fnvLd/UevgNfKrLkQ0ukKpvjT
+lib26kPnuXXRSBEjKiZyyLHWFnKtUJdhjf6ucn3lv5jlTessVXei4O0I4VGodRpl
+7s76JAxja9BS8M8fYioLWg4oswmPHKfOxPpV7uSi4c9XkAIeoIYtGy8CgYEA0ukF
+L0+OLgkEgNMgBoU/vIcbCEbR/wNkWb/hbyDRPeT+J+G7xh/sOSh2+lyKTVm0LJWh
+OtzNr+j8jx/Dpz8EC9ntMOMbmNKl7qsnpwMt2O22SqVe7S4ym6OhpjfSvq4dzLRv
+Pa7HhnpU/Fc1I485pSWKEBwvxjXPEBuOmfvGQjsCgYEAiKhQsCtuYn2CW0PaqDj5
+fhyVLnIHK32mElz0KKEZzYXKhJ6T3JI5Dv1LW2wBTxckJOWcfbcLDjpHKqC46QIy
+F3HD77jkLJPMpwtR2kSyg7Rg1PU7AiTHscPxM5mmZnQ002uBquUKFxgmedYODwQL
+oX10XFVNvKu5zTXiOhrMadcCgYBgdj7u0n3+xBURLn6ZPNxXx5svf+SPs+dzvPTI
+NMQ+gLtVVkLhbLxHsCAqhaSjmAF12sGxAEf6yp6ofyinF4UsPnHjSBvZG47Ux+cM
+1cFkU+Rp45S0+cofsQk/0oxKtavfci7mkUekU9MGzoP5TYpZ4/9vOtUG3JlljpT8
+DFEy/QKBgEFTVUfyzrz/X+Gh26V/IusfphfsWD8WF0cRafyvxO+u+gWV/AHzmm+F
+ycngRlJRNA1kIKojFkNEuT06FLI5qpNgYVscc2mwEEfORGL/hZDn9OYQ4OX9RAqH
+Upm2w4mzBmU5Lq3CjlYRkwZn/c8rk9OGkIqBkKNjjS+CshMKsmYZ
+-----END RSA PRIVATE KEY-----
+"""
+
+const CERT := """-----BEGIN CERTIFICATE-----
+MIIDHTCCAgWgAwIBAgIVAKVY1250WLcLSo6KZhrQTO/Z8A/sMA0GCSqGSIb3DQEB
+CwUAMDsxFTATBgNVBAMMDGluc2Vsdm9lbGtlcjEVMBMGA1UECgwMSW5zZWx2b2Vs
+a2VyMQswCQYDVQQGEwJERTAgFw0yNTAxMDEwMDAwMDBaGA8yMDk5MTIzMTIzNTk1
+OVowOzEVMBMGA1UEAwwMaW5zZWx2b2Vsa2VyMRUwEwYDVQQKDAxJbnNlbHZvZWxr
+ZXIxCzAJBgNVBAYTAkRFMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+rdcvM3Ka/QoCb8fmZi3Ps81P3pVRNhtu0pWAYsbszrwYuN+cnNqqAbLfxfllpeUI
+NKwYdrYZD+7KHeiufTpSPfgGUAaPrEMxU/7RoC+QddqUux7qEs2b5r85M/FYMNCB
+6dErn3P0G9p1prv3skgRpoikTXljiJlFb2GWyRl80W2riaAqE7u23mWJLlrf/mmb
+x/NLY80rupU5bHwWDtTJdSHlJXZNe4IiEAZM25mI0WTmVDBXD6ykIUk2T6WdFmxv
+dVdwu5A4K0F/dXQUE4JlcGGJ5jTTNVC9dNaTDb/GZ/Cm6UhKWUN0YYRPoOhQEfjB
+tvIokvdw2MzUFsM3qMFh1QIDAQABoxYwFDASBgNVHRMBAf8ECDAGAQH/AgEAMA0G
+CSqGSIb3DQEBCwUAA4IBAQCOpL5tkE21xYZKR9TInKnSEGb4cL+80BBruwutR4In
+62wVq/9rFEDogx5/uYyDleq1IPUU8YXvsFIcffbr4/JAolrC6w7iNqu984KAdGVT
+hntjtVQish8inREUTAZmGSqDbNLaTae8LJ6Ujo0UUXXZupMomk3teRXE1Vnmerwv
+CytRVskTxZzTooKb84gDkgCXR4Xc69nsTw6OQ6pTu7cVTlS3DnJjfz0CtwW3rZ/h
+iVDS/WmzeXjyH5zFw5f4ieKU7x+3Tk5S65FHr5qZETdoHj2PnToVBiD6je4Btbu7
+450S3vpAOPgBXzlCr3UWuOmbWP0LH8tQIOCo18jWTo/4
+-----END CERTIFICATE-----
+"""
+
+
+static func key() -> CryptoKey:
+	var k := CryptoKey.new()
+	k.load_from_string(KEY)
+	return k
+
+
+static func cert() -> X509Certificate:
+	var c := X509Certificate.new()
+	c.load_from_string(CERT)
+	return c

@@ -1,0 +1,22 @@
+0.2s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.8s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+4.2s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+4.4s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4.5s [log] PROTO      3 - start web godot=4.8-stable (official) nothreads=true threads=false args={"ntfy":"1","stun":"1"}
+4.9s [log] PROTO    335 - ntfy subscribe online after 327 ms
+5.1s [log:error] Access to fetch at 'https://ntfy.sh/ivproto09ef1ce308b3a7e019f5' from origin 'http://127.0.0.1:8378' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. http://127.0.0.1:8378/index.html?ntfy&stun
+5.1s [log:error] Failed to load resource: net::ERR_FAILED https://ntfy.sh/ivproto09ef1ce308b3a7e019f5
+5.1s [error] TypeError: Failed to fetch
+    at Object.create (http://127.0.0.1:8378/index.js:1:183740)
+    at _godot_js_fetch_create (http://127.0.0.1:8378/index.js:1:184753)
+    at wasm://wasm/07a1e1fe:wasm-function[57551]:0x17a62da
+    at wasm://wasm/07a1e1fe:wasm-function[37552]:0x135f2e7
+    at wasm://wasm/07a1e1fe:wasm-function[37532]:0x135dddd
+    at wasm://wasm/07a1e1fe:wasm-function[2172]:0x13ae3a
+    at wasm://wasm/07a1e1fe:wasm-function[42578]:0x14c3b81
+    at wasm://wasm/07a1e1fe:wasm-function[8182]:0x42e052
+    at wasm://wasm/07a1e1fe:wasm-function[6777]:0x3836eb
+    at wasm://wasm/07a1e1fe:wasm-function[2172]:0x13acc6
+19.5s [log] PROTO  15009 - ntfy online=true published=true echo_received=false fails=0 after 15001 ms
+25.3s [log] PROTO  20781 - stun init=OK candidates={} (srflx = öffentliche Adresse über STUN) after 5001 ms
+25.3s [log] PROTO  20782 - DONE

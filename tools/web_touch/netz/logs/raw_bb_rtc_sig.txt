@@ -1,0 +1,10 @@
+SIG     15 listen http://127.0.0.1:8378/ (ws /ws), root <repo>\tools\web_touch\netz\proto\build\web
+SIG   6708 join room-bb_rtc/host von 127.0.0.1
+SIG  12356 join room-bb_rtc/guest von 127.0.0.1
+SIG  12357 pair room-bb_rtc
+SIG  13386 sig room-bb_rtc host -> sdp offer
+SIG  13393 sig room-bb_rtc host -> ice <LAN-IPv4> 49709 typ host
+SIG  13393 sig room-bb_rtc host -> ice <öffentliche-IPv6> 49710 typ host
+SIG  13398 sig room-bb_rtc guest -> sdp answer
+SIG  13404 sig room-bb_rtc guest -> ice <LAN-IPv4> 49711 typ host
+SIG  13405 sig room-bb_rtc guest -> ice <öffentliche-IPv6> 49712 typ host

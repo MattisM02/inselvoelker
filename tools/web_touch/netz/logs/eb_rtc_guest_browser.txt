@@ -1,0 +1,26 @@
+0.1s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+0.6s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+3.7s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+3.9s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+4s [log] PROTO      2 guest start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"guest","room":"room-eb_rtc","tr":"rtc"}
+4s [log] PROTO      3 guest sig connect ws://127.0.0.1:8378/ws -> OK
+4s [log] PROTO     22 guest sig open
+4s [log] PROTO     29 guest sig peer present
+4.7s [log] PROTO    659 guest rtc initialize -> OK
+4.7s [log] PROTO    664 guest rtc local answer (435 Zeichen SDP)
+4.7s [log] PROTO    668 guest rtc ice out: candidate:1271833764 1 udp 2113937151 <LAN-IPv4> 55099 typ host generation 0 ufrag Ueg
+4.7s [log] PROTO    668 guest rtc ice out: candidate:1906027238 1 udp 2113939711 <öffentliche-IPv6> 55100 typ host
+4.7s [log] PROTO    678 guest pipe OPEN rtc after 678 ms (seit Start)
+4.8s [log] PROTO    789 guest guest hello sent (53 B, CPace 111 ms)
+5s [log] PROTO    991 guest guest key exchange done, sending sealed join
+5s [log] PROTO   1001 guest guest welcome v=3 -> Sitzung steht
+5.2s [log] PROTO   1224 guest RTT zuverlässig+verschlüsselt n=30 min=5.90 median=6.10 mittel=7.39 max=12.60 ms
+6.1s [log] PROTO   2110 guest RTT unzuverlässig (ohne Wiederholung, ungeordnet) n=30 verloren=0 min=5.60 median=6.10 mittel=7.48 max=12.30 ms
+6.1s [log] PROTO   2111 guest guest asks for big messages (1 KB .. 500 KB)
+6.2s [log] PROTO   2153 guest guest blob 1000 B ok (Inhalt 1000 Zeichen)
+6.2s [log] PROTO   2160 guest guest blob 16000 B ok (Inhalt 16000 Zeichen)
+6.2s [log] PROTO   2167 guest guest blob 60000 B ok (Inhalt 60000 Zeichen)
+6.2s [log] PROTO   2194 guest guest blob 200000 B ok (Inhalt 200000 Zeichen)
+6.3s [log] PROTO   2256 guest guest blob 500000 B ok (Inhalt 500000 Zeichen)
+6.3s [log] PROTO   2256 guest guest sizes received=[1000, 16000, 60000, 200000, 500000]
+6.3s [log] PROTO   2257 guest DONE

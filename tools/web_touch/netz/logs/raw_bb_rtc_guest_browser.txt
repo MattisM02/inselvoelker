@@ -1,0 +1,27 @@
+1s [log:error] Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8378/favicon.ico
+1.3s [log] Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+6.4s [log] OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+6.7s [log] Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+6.8s [log] PROTO      3 guest start web godot=4.8-stable (official) nothreads=true threads=false args={"role":"guest","room":"room-bb_rtc","tr":"rtc"}
+6.8s [log] PROTO      4 guest sig connect ws://127.0.0.1:8378/ws -> OK
+6.8s [log] PROTO     33 guest sig open
+6.8s [log] PROTO     41 guest sig peer present
+7.8s [log] PROTO   1056 guest rtc initialize -> OK
+7.8s [log] PROTO   1076 guest rtc local answer (457 Zeichen SDP)
+7.8s [log] PROTO   1081 guest rtc ice out: candidate:3639460753 1 udp 2113937151 <LAN-IPv4> 49711 typ host generation 0 ufrag 4pp
+7.8s [log] PROTO   1082 guest rtc ice out: candidate:2972434272 1 udp 2113939711 <öffentliche-IPv6> 49712 typ host
+7.8s [log] PROTO   1090 guest pipe OPEN rtc after 1090 ms (seit Start)
+8s [log] PROTO   1240 guest guest hello sent (53 B, CPace 149 ms)
+8.4s [log] PROTO   1630 guest guest key exchange done, sending sealed join
+8.4s [log] PROTO   1651 guest guest welcome v=3 -> Sitzung steht
+8.8s [log] PROTO   2015 guest RTT zuverlässig+verschlüsselt n=30 min=10.00 median=12.10 mittel=12.09 max=13.20 ms
+9.7s [log] PROTO   2911 guest RTT unzuverlässig (ohne Wiederholung, ungeordnet) n=30 verloren=0 min=9.80 median=12.10 mittel=12.04 max=12.50 ms
+9.7s [log] PROTO   2911 guest guest asks for big messages (1 KB .. 500 KB)
+9.7s [log] PROTO   2924 guest guest blob 1000 B ok (Inhalt 1000 Zeichen)
+9.7s [log] PROTO   2930 guest guest blob 16000 B ok (Inhalt 16000 Zeichen)
+9.7s [log] PROTO   2946 guest guest blob 60000 B ok (Inhalt 60000 Zeichen)
+9.7s [error] ERROR: Buffer full! Dropping data.
+9.7s [error]    at: _on_message (modules/webrtc/webrtc_data_channel_js.cpp:77)
+24.7s [log] PROTO  17913 guest guest sizes TIMEOUT got=[1000, 16000, 60000]
+24.7s [log] PROTO  17914 guest guest sizes received=[1000, 16000, 60000]
+24.7s [log] PROTO  17914 guest DONE

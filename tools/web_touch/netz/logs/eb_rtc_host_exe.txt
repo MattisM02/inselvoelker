@@ -1,0 +1,21 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROTO      0 host start Windows godot=4.8-stable (official) nothreads=false threads=true args={"role":"host","room":"room-eb_rtc","tr":"rtc"}
+PROTO      1 host sig connect ws://127.0.0.1:8378/ws -> OK
+PROTO      9 host sig open
+PROTO   5722 host sig peer present
+PROTO   5731 host rtc initialize -> OK
+PROTO   5732 host rtc local offer (445 Zeichen SDP)
+PROTO   5732 host rtc ice out: candidate:1 1 UDP 2116026367 <öffentliche-IPv6> 62423 typ host
+PROTO   5733 host rtc ice out: candidate:2 1 UDP 2116026111 <ULA-IPv6> 62423 typ host
+PROTO   5734 host rtc ice out: candidate:3 1 UDP 2114977279 <LAN-IPv4> 62423 typ host
+PROTO   6371 host pipe OPEN rtc after 6371 ms (seit Start)
+PROTO   6590 host host hello ok version=3 (CPace 102 ms)
+PROTO   6687 host host join from 'Proto-Gast' (verschlüsselt geprüft)
+PROTO   7805 host host blob 1000 B Klartext -> 656 B auf der Leitung, send=OK
+PROTO   7806 host host blob 16000 B Klartext -> 9392 B auf der Leitung, send=OK
+PROTO   7809 host host blob 60000 B Klartext -> 34768 B auf der Leitung, send=OK
+PROTO   7819 host host blob 200000 B Klartext -> 114400 B auf der Leitung, send=OK
+PROTO   7844 host host blob 500000 B Klartext -> 285312 B auf der Leitung, send=OK
+PROTO   7955 host host got bye -> DONE
+PROTO   7955 host DONE

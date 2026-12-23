@@ -1,0 +1,5 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PROTO      0 - start Windows godot=4.8-stable (official) nothreads=false threads=true args={"stun":"1"}
+PROTO     30 - stun init=OK candidates={"host":3,"srflx":1} (srflx = öffentliche Adresse über STUN) after 21 ms
+PROTO     30 - DONE
