@@ -518,7 +518,7 @@ func _make_flyer() -> Dictionary:
 	sb.bg_color = UiTheme.PARCHMENT
 	sb.border_color = UiTheme.INK
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(5)
+	sb.set_corner_radius_all(UiTheme.R_XS)
 	bg.add_theme_stylebox_override("panel", sb)
 	node.add_child(bg)
 	var icon := TextureRect.new()
@@ -1101,7 +1101,7 @@ func _cheer(p: int, gained: int) -> void:
 		sb.bg_color = Color(UiTheme.INK, 0.88)
 		sb.border_color = UiTheme.GOLD
 		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(8)
+		sb.set_corner_radius_all(UiTheme.R_S)
 		sb.content_margin_left = 8
 		sb.content_margin_right = 8
 		c.label.add_theme_stylebox_override("normal", sb)

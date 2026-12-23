@@ -54,6 +54,7 @@ typography:
     fontWeight: 560
     fontFeature: "lnum"
 rounded:
+  xs: "5px"
   s: "8px"
   m: "10px"
   l: "12px"
@@ -159,6 +160,7 @@ Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige S
 - **Tinte** (`INK`): Schrift auf Pergament und Papier.
 - **Abdunkelung** (`SCRIM`, Holz dunkel mit 80 % Deckkraft): hinter jeder Tafel, die über dem Spiel liegt.
 - **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`.
+- **Stoff der Meldungen** (`CLOTH_INFO` #7a5a32, Fehler `CLOTH_ERROR` #8a4630) und **Ablagen im Handel** (`TRAY_GIVE` #6b4630, `TRAY_GET` #55603f).
 - Volks-, Rohstoff- und Landschaftsfarben kommen aus den Daten (`data/balance.json`, `Res`) und stehen in `docs/stil.md`.
 
 ### Named Rules
@@ -188,7 +190,7 @@ Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt
 ## Layout
 
 - Bezugsgröße 1280 × 720; das Fenster skaliert. Geprüft wird in 1280 × 720 und 1920 × 1080, dazu Schrift 130 %.
-- Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen Gruppen 12 oder 16, um Tafeln 24.
+- Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen den Teilen einer Tafel und zwischen Karten einer Reihe 12, zwischen Gruppen 16, zwischen Knöpfen einer Entscheidung 24. Feste Kompositionen im Spiel (Spielertafel, Leiste, Hand) sind auf den Pixel eingepasst und behalten ihre Maße.
 - Listenzeilen sind 42 hoch (`ROW_H`), mit Bild 50 (`ROW_H_ICON`). Menüknöpfe 300 × 56.
 - Spiel: Spielertafeln links oben (236 × 94), Protokoll rechts oben (256 breit), Hand unten links, Aktionsleiste unten rechts, Tastenhinweise darunter. Maße in `scripts/ui/hud.gd`.
 - Menüs und Tafeln stehen mittig; die Pause steht links, damit das Brett sichtbar bleibt.
@@ -207,8 +209,8 @@ Zwei Ebenen: das Spiel und Tafeln darüber. Tiefe entsteht durch weiche braune S
 
 ## Shapes
 
-- Ecken: 8 (`R_S`: Karten, Kacheln, Marken), 10 (`R_M`: Knöpfe, Rahmen, Zeilen), 12 (`R_L`: Tafeln, Menüknöpfe, Plaketten). Rund sind nur Medaillons, Münzen und Tastenbilder.
-- Ränder: 2 in Ruhe, 3 im Fokus; der Rand wächst nach innen, die Fläche bleibt gleich groß.
+- Ecken: 5 (`R_XS`: Marken und Schildchen unter 24 Höhe), 8 (`R_S`: Karten, Kacheln, Tasten der Bildschirmtastatur), 10 (`R_M`: Knöpfe, Rahmen, Zeilen), 12 (`R_L`: Tafeln, Menüknöpfe, Plaketten). Rund sind nur Medaillons, Münzen und Tastenbilder.
+- Ränder: 2 in Ruhe (`BORDER`), 3 im Fokus oder als Akzent (`BORDER_FOCUS`), 4 für Festgelegtes (`BORDER_SET`: gewählte Kachel, Spieler bereit); der Rand wächst nach innen, die Fläche bleibt gleich groß.
 - Tafeln tragen vier Messing-Beschläge in den Ecken (`studs`).
 - Bilder ohne schwarze Kontur; Symbole der Oberfläche dürfen eine feine dunkle Linie in Eigenfarbe tragen.
 
@@ -236,7 +238,7 @@ Meldungen, Hinweise, Ereignisse: Band mit Schwalbenschwanz, Medaillon, Titel in 
 Karten auf Papier mit Messingrand, Ecken 8; gewählt: Goldrand 3 außen herum. Leer oder gesperrt: `OFF_TINT`. Zahl auf heller Scheibe mit Goldrand.
 
 ### Tastenhinweise (`key_hints.gd`, `button_glyph.gd`)
-Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). In engen Tafeln im Spiel (Handel, Rohstoffwahl): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Nie Tasten als Wort im Satz („A drücken“).
+Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). Auf Vollbild-Tafeln (Hauptmenü, Lobby, Platzwahl, Abdeckbild, Angebot): Bild 30 (`KEY_GLYPH_LARGE`). In engen Tafeln im Spiel (Handel, Rohstoffwahl, Namenseingabe): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Die Schrift ist immer die des Spiels, auch auf Ebenen ohne Thema. Nie Tasten als Wort im Satz („A drücken“).
 
 ### Aktionsleiste: gewollter Unterschied
 Klassisch Holzknöpfe mit gezeichnetem Symbol (`action_bar.gd`), im Archipel Bildkacheln (`a_action_bar.gd`). Nicht angleichen, auch nicht in Maßen (Mattis, 20.12.2026).

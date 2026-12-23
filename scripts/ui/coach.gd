@@ -183,7 +183,7 @@ func _draw() -> void:
 			sb.draw_center = false
 			sb.border_color = Color(UITheme.GOLD.lightened(0.25), glow * [1.0, 0.45, 0.2][k])
 			sb.set_border_width_all(3)
-			sb.set_corner_radius_all(10 + k * 3)
+			sb.set_corner_radius_all(UITheme.R_M + k * 3)
 			draw_style_box(sb, at.grow(3.0 + k * 3.0))
 	var r := panel.get_rect()
 	var tip := at.get_center().clamp(r.position, r.end)

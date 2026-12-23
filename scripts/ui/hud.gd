@@ -172,7 +172,7 @@ static func wood(border := ACCENT, width := 2, opacity := 0.94, tint := Color(0,
 
 ## Rahmen des Kits mit eigenen Innenrändern (Kopie: frame_box wird geteilt).
 static func frame(accent: Color = UITheme.BRASS, margin := Vector2(10, 6), width := 3) -> StyleBoxFlat:
-	return UITheme.frame_box(accent, UITheme.WOOD, width, 10, margin)
+	return UITheme.frame_box(accent, UITheme.WOOD, width, UITheme.R_M, margin)
 
 
 ## Messing-Beschläge an den Ecken eines Panels.
@@ -205,7 +205,7 @@ func _ready() -> void:
 	_log_panel.offset_top = LOG_TOP
 	_log_panel.offset_bottom = LOG_TOP + LOG_SIZE.y
 	_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, 10).duplicate() as StyleBoxFlat
+	var log_style := UITheme.plaque_box(Color(UITheme.WOOD_DARK, 0.78), UITheme.BRASS_DARK, UITheme.R_M).duplicate() as StyleBoxFlat
 	log_style.content_margin_top = 4
 	log_style.content_margin_bottom = 2
 	_log_panel.add_theme_stylebox_override("panel", log_style)
@@ -323,7 +323,7 @@ func _ready() -> void:
 	_dice_call.add_theme_font_override("font", UITheme.font_bold())
 	_dice_call.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_LEAD))
 	_dice_call.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+	_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(18, 6)))
 	_dice_call.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dice_call.visible = false
 	add_child(_dice_call)
@@ -342,7 +342,7 @@ func _ready() -> void:
 	center.add_child(_overlay_panel)
 	var ob := VBoxContainer.new()
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
-	ob.add_theme_constant_override("separation", 10)
+	ob.add_theme_constant_override("separation", UITheme.GAP_L)
 	ob.custom_minimum_size = Vector2(520, 0)
 	_overlay_panel.add_child(ob)
 	_overlay_medallion = Medallion.new()
@@ -627,7 +627,7 @@ func _player_tile(game, p) -> Control:
 	tile.size = TILE
 	tile.custom_minimum_size = TILE
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, 10, Vector2(6, 4))
+	var sb: StyleBoxFlat = UITheme.frame_box(col if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
 	tile.add_theme_stylebox_override("panel", sb)
 	if is_active:
 		add_studs(tile)
@@ -658,7 +658,7 @@ func _player_tile(game, p) -> Control:
 		var du := PanelContainer.new()
 		du.name = "Du"
 		du.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, 10))
+		du.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD, UITheme.R_M))
 		var dl := Label.new()
 		dl.text = "Du"
 		dl.add_theme_font_override("font", UITheme.font_bold())
@@ -713,7 +713,7 @@ func _tile_body(tile: Control, game, p) -> void:
 func _plaque(sym: String, num: String, px: float, big := false, border: Color = UITheme.BRASS) -> Control:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, 12))
+	pc.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.GOLD if big else border, UITheme.R_L))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 3)
 	h.add_child(SymbolIcon.make(sym, px))
@@ -1063,7 +1063,7 @@ func open_history(kind := "generic") -> void:
 	UITheme.menu_panel(panel)
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
 	box.add_child(UITheme.title_label("Verlauf", UITheme.FS_HEADING))
 	_history_scroll = ScrollContainer.new()
@@ -1140,7 +1140,7 @@ func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
 		var g := ButtonGlyph.make(kind, &"accept", UITheme.KEY_GLYPH_LARGE)
 		g.name = "Glyph"
 		_dice_call.add_child(g)
-		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(18, 6)))
 		var box := _dice_call.get_theme_stylebox("normal").duplicate() as StyleBox
 		var gw: float = g.custom_minimum_size.x
 		box.content_margin_left = 18 + gw + 10
@@ -1148,7 +1148,7 @@ func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
 	else:
 		_dice_call.text = text
 		_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, 12, Vector2(18, 6)))
+		_dice_call.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.GOLD, UITheme.WOOD, 3, UITheme.R_L, Vector2(18, 6)))
 	_dice_call.size = Vector2.ZERO
 	_dice_call_anchor = anchor
 	_dice_call.visible = true
