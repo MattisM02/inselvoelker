@@ -11,7 +11,7 @@
     "harbor_ratio": { "coast_edges": 30, "generic": 4, "per_resource": 1 },
     "presets": {
       "standard": { "radius": 2, "win_points": 10 },
-      "gross": { "radius": 3, "win_points": 15 },
+      "gross": { "radius": 3, "win_points": 15, "pieces": { "road": 20, "settlement": 7, "city": 6 } },
       "riesig": { "radius": 4, "win_points": 20, "pieces": { "road": 25, "settlement": 9, "city": 8 } }
     }
   },
@@ -64,7 +64,7 @@
       "tuning": [
         { "board": "standard", "players": 4, "ability": { "cooldown": 5 } },
         { "board": "gross", "players": 3, "ability": { "cooldown": 5 } },
-        { "board": "gross", "players": 4, "modifiers": { "bank_rate": 5 } },
+        { "board": "gross", "players": 4, "modifiers": { "bank_rate": 5 }, "ability": { "cooldown": 5 } },
         { "board": "riesig", "players": 4, "modifiers": { "bank_rate": 5 }, "ability": { "cooldown": 3 } }
       ]
     },
@@ -80,7 +80,7 @@
       "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1 }, { "wood": 2, "brick": 2, "grain": 1 }], "text": "1 Straße kostenlos bauen", "text_more": "2 Straßen kostenlos bauen" },
       "tuning": [
         { "board": "gross", "ability": { "cooldown": 4 } },
-        { "board": "gross", "players": 4, "ability": { "cooldown": 3 } },
+        { "board": "gross", "players": 4, "ability": { "cooldown": 4 } },
         { "board": "riesig", "players": 4, "ability": { "cooldown": 4 } },
         { "players": 3, "ability": { "cooldown": 6 } },
         { "board": "gross", "players": 3, "ability": { "cooldown": 5 } }

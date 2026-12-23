@@ -90,7 +90,7 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
@@ -1964,6 +1964,51 @@ func test_win_points_by_board() -> void:
 	ok(g2.build_city(v), "Stadt -> 15")
 	eq(g2.winner, 0, "15 Punkte gewinnen auf Groß")
 	eq(PauseMenu.rules_text(big).contains("15 Siegpunkte"), true, "Regeltext nennt 15")
+
+
+## Kann niemand mehr Punkte holen (Stapel leer, keine Teile), endet die Partie: die meisten Punkte gewinnen,
+## bei Gleichstand wer sie zuletzt erreicht hat. Groß hat 7 Siedlungen, 6 Städte, 20 Straßen.
+func test_no_points_left() -> void:
+	var big := Game.load_config("res://data/balance.json", "gross")
+	eq([int(big.pieces.settlement), int(big.pieces.city), int(big.pieces.road)], [7, 6, 20], "Groß: Teile")
+	eq(Game.max_win_points(big), 23, "Groß: höchstens 23 sicher erreichbar")
+	eq(Game.max_win_points(cfg), 17, "Normal: höchstens 17")
+	var stuck := func(seed_value: int):
+		var g = fresh(seed_value)
+		g.dev_deck.clear()
+		for pl in g.players:
+			pl.settlements_left = 0
+			pl.cities_left = 0
+			pl.roads_left = 0
+		return g
+	var g = stuck.call(25)
+	check(g.no_points_left(), "keine Teile, Stapel leer: keine Punkte mehr")
+	g.dev_deck.append("guard")
+	check(not g.no_points_left(), "Stapel nicht leer: weiter")
+	g.dev_deck.clear()
+	g.players[2].dev_cards.append({"type": "guard", "turn": 0})
+	g.players[2].dev_cards.append({"type": "guard", "turn": 0})
+	g.players[2].dev_cards.append({"type": "guard", "turn": 0})
+	check(not g.no_points_left(), "Wächter auf der Hand reichen für die Wache: weiter")
+	g.players[2].dev_cards.clear()
+	g.players[2].dev_cards.append({"type": "victory_point", "turn": 0})
+	ok(g.end_turn(), "Zugende")
+	eq(g.phase, Game.Phase.GAME_OVER, "Partie endet ohne erreichtes Ziel")
+	eq(g.winner, 2, "die meisten Punkte gewinnen")
+	# Gleichstand: wer zuletzt Punkte gewann.
+	var t = stuck.call(26)
+	for p in [1, 3]:
+		t.players[p].dev_cards.append({"type": "victory_point", "turn": 0})
+		t.players[p].vp_seen = t.total_vp(p)
+	t.players[1].vp_turn = 7
+	t.players[3].vp_turn = 5
+	ok(t.end_turn(), "Zugende")
+	eq(t.winner, 1, "Gleichstand: wer die Punkte zuletzt erreichte")
+	# Mit Teilen und freiem Platz geht es weiter.
+	var free = fresh(27)
+	free.dev_deck.clear()
+	free.roads[0] = 0
+	check(not free.no_points_left(), "Teile übrig: weiter")
 
 
 func test_win_only_in_own_turn() -> void:
@@ -6106,6 +6151,7 @@ func test_save_versions() -> void:
 		"v2": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v4": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v5": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))
