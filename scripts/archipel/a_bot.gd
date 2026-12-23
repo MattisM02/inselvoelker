@@ -29,8 +29,8 @@ const SPARE_RAW := 8
 ## nachvollziehbare Lücken, die kein Volk stärker treffen als ein anderes (weniger Bankhandel kostete die
 ## Handelsliga doppelt, liegen gelassene Werkstattkraft das Bergvolk, eine andere Reihenfolge der Wünsche half
 ## manchen Völkern sogar, ein Zugende vor jedem Bau traf die Völker mit vielen kleinen Bauten): Mit HESITATE_CHANCE
-## zögert er einen ganzen Zug lang und baut nichts (Herstellen und Handel wie sonst), und den Sturm zielt er
-## grober (Streuung der Bewertung).
+## zögert er einen Zug: Sobald ein Bau bezahlbar wäre, beendet er den Zug stattdessen (was er vorher für die
+## nächste Stufe hergestellt oder getauscht hat, bleibt). Den Sturm zielt er grober (Streuung der Bewertung).
 const HESITATE_CHANCE := {"easy": 0.75, "medium": 0.5, "hard": 0.0}
 ## Langsamere Partien nützen der Handelsliga und schaden dem Seefahrerbund (Messung 23.12.2026 mit
 ## tests/a_level_sim.gd): je Stufe und Volk ein Zuschlag auf HESITATE_CHANCE, damit auch bei vier Leichten oder
@@ -66,7 +66,6 @@ func _level(p: int) -> String:
 	return str(levels.get(p, "hard"))
 
 
-## Würfelt, ob Platz p diese Gelegenheit nutzt (Schwer immer, ohne Zufall zu verbrauchen).
 ## Zögert Platz p in diesem Zug? Einmal je Zug gewürfelt (Schwer nie, ohne Zufall zu verbrauchen).
 func _hesitates(g: AGame, p: int) -> bool:
 	var lv := _level(p)
