@@ -19,6 +19,14 @@ static func clear() -> void:
 		var path: String = _BoardView.MODEL_DIR + f
 		if f.ends_with(".glb") and ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_get(path)
+	# Ebenso die Kartenbilder (GameCard.warm_up), falls das Spiel endet, bevor alle abgeholt sind.
+	for f in ResourceLoader.list_directory(_GameCard.CARD_DIR):
+		var path: String = _GameCard.CARD_DIR + f
+		if f.ends_with(".webp") and ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			ResourceLoader.load_threaded_get(path)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.process_frame.is_connected(_GameCard._collect):
+		tree.process_frame.disconnect(_GameCard._collect)
 	_Crest._cache.clear()
 	_GameCard._tex.clear()
 	_Medallion._avatars.clear()

@@ -190,7 +190,13 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 		# Der Bauton gehört zum Aufprall der Figur, nicht zum Ereignis (sonst 0,24 s zu früh).
 		var audio := _audio()
 		if audio != null and "defer_build" in audio:
-			audio.defer_build = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
+			# Nur schwach gehalten: Das Autoload lebt länger als diese Ansicht (sonst trifft der Aufruf nach dem Ende
+			# der Partie einen anderen Knoten: „Nonexistent function 'reduced'“).
+			var me: WeakRef = weakref(self)
+			_defer_build = func() -> bool:
+				var fx = me.get_ref()
+				return fx != null and fx.is_inside_tree() and not fx.reduced()
+			audio.defer_build = _defer_build
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
 	if hud != null and "held_fn" in hud:
@@ -225,6 +231,16 @@ func _prewarm() -> void:
 		warm.queue_free()
 		_flyers[0].node.visible = false
 		_flyers[0].node.modulate.a = 1.0
+
+
+## An Audio übergeben (Bauton erst beim Aufprall); beim Verlassen nur zurückgenommen, wenn es noch unseres ist.
+var _defer_build := Callable()
+
+
+func _exit_tree() -> void:
+	var audio := _audio()
+	if audio != null and "defer_build" in audio and audio.defer_build == _defer_build:
+		audio.defer_build = Callable()
 
 
 func reduced() -> bool:

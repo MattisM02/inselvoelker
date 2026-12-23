@@ -248,6 +248,8 @@ func _exit_tree() -> void:
 	_release_players()
 	_collect_prefetched()
 	_stream_cache.clear()
+	# Auch wenn das Spiel (z. B. ein Test) ohne quit_game endet: Zwischenspeicher leeren, Ladeaufträge abholen.
+	load("res://scripts/ui/static_caches.gd").clear()
 
 
 ## Vorgeladene, nie abgeholte Stücke abholen: Jede offene Anfrage bleibt sonst beim Beenden als Leck übrig
