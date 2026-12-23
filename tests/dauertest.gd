@@ -623,7 +623,9 @@ func _check_victory(gs, tag: String) -> void:
 	check(not gs.is_paused() and not gs.hud.is_history_open(), "%s: keine Tafel offen über der Siegtafel" % tag)
 	check(gs._victory != null and gs._victory.buttons.size() >= 2, "%s: Siegtafel mit Knöpfen" % tag)
 	var g = gs.game
-	check(g.total_vp(g.winner) >= int(g.cfg.get("win_points", 10)), "%s: Sieger hat %d Punkte, Ziel %d" % [tag, g.total_vp(g.winner), int(g.cfg.get("win_points", 10))])
+	# Sieg mit dem Ziel oder (sehr selten) Ende, weil niemand mehr Punkte holen kann (dann der Punktbeste).
+	var goal := int(g.cfg.get("win_points", 10))
+	check(g.total_vp(g.winner) >= goal or g.no_points_left(), "%s: Sieger hat %d Punkte, Ziel %d" % [tag, g.total_vp(g.winner), goal])
 	for i in g.players.size():
 		check(int(Hud.vp_breakdown(g, i).total) == g.total_vp(i), "%s: Siegtafel-Aufschlüsselung Spieler %d ergibt %d statt %d" % [tag, i,
 			int(Hud.vp_breakdown(g, i).total), g.total_vp(i)])
