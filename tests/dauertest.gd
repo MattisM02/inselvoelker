@@ -9,6 +9,8 @@ extends Node
 ##   [--modus=klassisch|archipel|alle] [--groesse=0|1|2] [--spieler=2..4] [--fuzz=0..1] [--zeit=4]
 ##   [--tempo=very_fast|fast|normal|slow] (sonst je Partie zufällig, ebenso Ertragstafel, offene Rohstoffe, ruhige Bewegung)
 ##   [--sprache=de|en|wechsel] (wechsel: Deutsch und Englisch abwechselnd je Partie)
+##   [--siegpunkte=N] (3..99, klassisch: kurze Partien, um Siegtafel und Neustart oft zu durchlaufen)
+##   [--weg=lobby|menu|revanche] (klassisch: immer dieser Weg ab der Siegtafel statt je Partie wechselnd)
 ## Ohne Angaben: je Kombination eine Partie (kurz, für die Testreihe). Ausgabe: „DAUERTEST Ergebnis: …“.
 
 const Game = preload("res://scripts/core/game.gd")
@@ -42,6 +44,9 @@ var _cur = null
 ## Bilder je Ansicht der laufenden Partie („*“ = ein Computer ist am Zug): zeigt, wo die Zeit hingeht.
 var _mode_frames := {}
 var _lang := "de"
+## --siegpunkte=N (0 = Vorgabe des Bretts) und --weg=lobby|menu|revanche (leer = je Partie wechselnd).
+var _win_points := 0
+var _path := ""
 ## Schwache Verweise auf Spielzustand, Denker und Bot jeder Partie: Im Hauptmenü muss jeder freigegeben sein (sonst hält
 ## etwa ein Ringverweis die ganze alte Partie fest).
 var _old_games: Array = []
@@ -69,6 +74,8 @@ func _ready() -> void:
 			"--zeit": _time = float(v)
 			"--tempo": _force_speed = v
 			"--sprache": _lang = v
+			"--siegpunkte": _win_points = int(v)
+			"--weg": _path = v
 	_rng.seed = seed_value
 	var runs: Array = []
 	if modes in ["alle", "klassisch"]:
@@ -92,7 +99,8 @@ func _ready() -> void:
 			var lang := ("en" if games % 2 == 1 else "de") if _lang == "wechsel" else _lang
 			I18n.apply(lang)
 			if r.mode == "klassisch":
-				await _classic(r.size, r.players, s, k % 2 == 1, k % 3 == 2)
+				var rematch := k % 2 == 1 if _path == "" else _path == "revanche"
+				await _classic(r.size, r.players, s, rematch, k % 3 == 2 if _path == "" else _path == "lobby")
 			else:
 				await _archipel(r.players, s, k % 2 == 1, k % 3 == 2)
 			var errs := _log.take()
@@ -228,8 +236,10 @@ func _classic(size: int, n: int, seed_value: int, via_rematch: bool, to_lobby :=
 	var speed := _random_options()
 	tag += " " + _opts_text
 	# to_lobby: echte Partie wie aus der Lobby (ohne Testkennung), Siegtafel mit „Revanche · Lobby · Hauptmenü“.
-	_main._start_game(_seats(n, false), {"test": not to_lobby, "menu_return": not to_lobby, "hold_to_show": false, "board": BOARDS[size],
-		"speed": speed})
+	var opts := {"test": not to_lobby, "menu_return": not to_lobby, "hold_to_show": false, "board": BOARDS[size], "speed": speed}
+	if _win_points > 0:
+		opts["win_points"] = _win_points
+	_main._start_game(_seats(n, false), opts)
 	if not check(await wait_screen("game"), "%s: Partie startet" % tag):
 		return
 	var gs = _main.get("_game")

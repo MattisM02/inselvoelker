@@ -10,8 +10,30 @@ const KEYBOARD := -1  # wie InputRouter.KEYBOARD
 ## kind: Controller-Typ (ControllerType), bestimmt die Beschriftung der Bestätigen-Taste.
 static func roll_call(device: int, shake: bool, kind := "generic") -> String:
 	if device == KEYBOARD:
-		return "Leertaste / Enter: Würfeln"
+		var keys := keyboard_roll_keys()
+		if keys == [KEY_SPACE, KEY_ENTER]:
+			return "Leertaste / Enter: Würfeln"
+		# Umbelegt (Optionen „Tastenbelegung“): die Tasten nennen, die jetzt würfeln.
+		var names: Array[String] = []
+		for k in keys:
+			names.append(TranslationServer.translate(ControllerType.keycode_label(k)))
+		return " / ".join(names) + ": " + TranslationServer.translate("Würfeln")
 	return ControllerType.hint_text(kind, "A: Würfeln") + (" · oder schütteln" if shake else "")
+
+
+## Tasten der Tastatur, die würfeln (wie A): die Leertaste, solange sie keine andere Haupttaste ist, und die
+## Haupttaste von „Bestätigen“ (Grundbelegung Enter; siehe InputRouter.keymap).
+static func keyboard_roll_keys() -> Array:
+	var accept := int(ControllerType.key_overrides.get(&"accept", KEY_ENTER))
+	var out: Array = []
+	var space_taken := false
+	for cmd in ControllerType.key_overrides:
+		if cmd != &"accept" and int(ControllerType.key_overrides[cmd]) == KEY_SPACE:
+			space_taken = true
+	if not space_taken and accept != KEY_SPACE:
+		out.append(KEY_SPACE)
+	out.append(accept)
+	return out
 
 
 ## Kann dieses Gerät per Schütteln würfeln (Controller mit Bewegungssensor, z. B. Joy-Con)?

@@ -117,10 +117,25 @@ static func _got(full: String, img: Image) -> void:
 		_cache.erase(full)
 		return
 	img.convert(Image.FORMAT_RGBA8)
-	# Farben sind mit der Deckkraft verrechnet; zurückrechnen im Hintergrund (Pixelschleife).
-	WorkerThreadPool.add_task(func():
+	# Farben sind mit der Deckkraft verrechnet; zurückrechnen im Hintergrund (Pixelschleife). Jede Aufgabe wird
+	# abgeholt (WorkerThreadPool verlangt das, sonst bleibt sie offen, auch beim Beenden): in _finish bzw. wait_all.
+	var id := WorkerThreadPool.add_task(func():
 		_unpremultiply(img)
 		_finish.call_deferred(full, img))
+	_tasks[full] = id
+
+
+## Offene Hintergrund-Aufgaben (Schlüssel -> Aufgaben-ID).
+static var _tasks := {}
+
+
+## Beim Beenden (static_caches.gd): auf alle offenen Aufgaben warten, dann die Bilder loslassen.
+static func wait_all() -> void:
+	for full in _tasks:
+		WorkerThreadPool.wait_for_task_completion(_tasks[full])
+	_tasks.clear()
+	_queue.clear()
+	_cache.clear()
 
 
 static func _unpremultiply(img: Image) -> void:
@@ -135,6 +150,10 @@ static func _unpremultiply(img: Image) -> void:
 
 
 static func _finish(full: String, img: Image) -> void:
+	# Die Aufgabe hat _finish als Letztes angestoßen: Warten dauert höchstens einen Augenblick.
+	if _tasks.has(full):
+		WorkerThreadPool.wait_for_task_completion(_tasks[full])
+		_tasks.erase(full)
 	var waiting = _cache.get(full)
 	_cache[full] = ImageTexture.create_from_image(img)
 	if waiting is Array:

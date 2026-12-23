@@ -194,10 +194,17 @@ func close() -> void:
 	lobby_state = {}
 
 
+## Wird die Sitzung ohne close() freigegeben (Programmende, Hauptszene weg), läuft der Faden sonst auf einem
+## freigegebenen Knoten weiter (Speicherzugriffsfehler): vorher auf ihn warten.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_join_thread()
+
+
 func _join_thread() -> void:
-	if _thread != null:
+	if _thread != null and _thread.is_started():
 		_thread.wait_to_finish()
-		_thread = null
+	_thread = null
 
 
 # --- Host -------------------------------------------------------------------------
