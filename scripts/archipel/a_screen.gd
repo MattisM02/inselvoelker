@@ -31,6 +31,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const ANet = preload("res://scripts/archipel/a_net.gd")
+const Achievements = preload("res://scripts/platform/achievements.gd")
 const NetPointer = preload("res://scripts/net/net_pointer.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const DiceHand = preload("res://scripts/game/dice_hand.gd")
@@ -161,6 +162,8 @@ var _throwing: Array = []
 var _hand := DiceHand.new()
 ## Siegtafel (victory_board.gd) im Abdeckbild des gemeinsamen HUD.
 var _victory: Control
+## Erfolge dieser Partie (allgemeine Erfolge, nur für Menschen an diesem Gerät).
+var achievements
 ## Für die Siegtafel: wie oft jede Summe fiel und wie viele Güter jeder Spieler bekam.
 var _stats := {"rolls": [], "gained": []}
 ## „Seit deinem Zug“: Merkliste je Mensch am Tisch (ARecap), wie im klassischen Spiel.
@@ -292,6 +295,7 @@ func saves() -> bool:
 
 func _begin() -> void:
 	Tempo.catch_up = false
+	achievements = Achievements.ArchipelTracker.new(game, _is_local, bool(options.get("test", false)))
 	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	if bot_delay < 0.0:
 		bot_delay = Tempo.scale()
@@ -446,7 +450,12 @@ func victory_open() -> bool:
 
 
 func ending() -> bool:
-	return mode == "over"
+	return mode == "over" or (game != null and game.phase == AGame.Phase.GAME_OVER)
+
+
+## Eine Tafel mit Titelband ist offen: Erfolgsmeldungen warten (achievement_toast.gd).
+func toast_held() -> bool:
+	return is_paused() or mode in ["cover", "summary", "help"]
 
 
 func player_name(p: int) -> String:
@@ -1634,7 +1643,8 @@ func _show_over_panel() -> void:
 	if net_client != null:
 		# Als Gast: Eine neue Partie startet der Host.
 		choices = ["lobby", "menu"]
-	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices)
+	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices,
+		achievements.unlocked_now if achievements != null else [])
 	_victory.chosen.connect(_over_choose)
 	hud.base.overlay_keys(_kind(), "Links/Rechts: wählen · A: bestätigen")
 

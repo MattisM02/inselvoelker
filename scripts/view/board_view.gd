@@ -3566,6 +3566,17 @@ static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: V
 	return r
 
 
+## [projected_bounds ohne Schilder, projected_bounds mit Schildern]: die Punkte nur einmal projiziert.
+static func _bounds_pair(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2,
+		signs: PackedVector3Array, sign_px: Vector2) -> Array:
+	var bare := projected_bounds(points, pos, target, fov_deg, view)
+	var lens := _lens(pos, target, fov_deg)
+	var r := bare
+	for s in signs:
+		r = r.merge(Rect2(_project(s, pos, lens, view) - sign_px * 0.5, sign_px))
+	return [bare, r]
+
+
 ## project() für viele Punkte derselben Kamera: Blickbasis und Brennweite nur einmal (_lens), dieselbe Rechnung.
 static func _lens(pos: Vector3, target: Vector3, fov_deg: float) -> Array:
 	return [Basis.looking_at(target - pos, Vector3.UP).inverse(), 1.0 / tan(deg_to_rad(fov_deg) * 0.5)]
@@ -3593,8 +3604,10 @@ static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, v
 	var sin_elev := maxf(d.y, 0.1)
 	# Schilder haben eine feste Größe im Bild: das Brett selbst muss in den Rest passen.
 	for i in 60:
-		var bp := projected_bounds(points, target + d * dist, target, fov_deg, view)
-		var b := projected_bounds(points, target + d * dist, target, fov_deg, view, signs, sign_px)
+		# Ohne und mit Schildern in einem Durchgang (dasselbe Ergebnis wie zweimal projected_bounds).
+		var both := _bounds_pair(points, target + d * dist, target, fov_deg, view, signs, sign_px)
+		var bp: Rect2 = both[0]
+		var b: Rect2 = both[1]
 		var extra := b.size - bp.size
 		var k := maxf(bp.size.x / maxf(1.0, rect.size.x - extra.x), bp.size.y / maxf(1.0, rect.size.y - extra.y))
 		dist *= maxf(k, 0.05)
@@ -3701,20 +3714,44 @@ static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view:
 	var sign_px := sign_pixels(fov_deg, view, float(shape.get("sign_k", 1.0)))
 	var lens := _lens(fit.position, fit.target, fov_deg)
 	var cam: Vector3 = fit.position
+	# Feldecken nur einmal projizieren (nicht je Fläche) und nur, wenn Punkte und Schilder nichts treffen; dieselbe
+	# Rechnung wie _project(). Läuft beim Einpassen über hundertmal: das hielt den Start auf „Sehr groß“ auf.
+	var polys: Array = []
+	var boxes: Array = []
 	for b in blocks:
 		var r: Rect2 = b
-		var quad := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 		for p in shape.points:
 			if r.has_point(_project(p, cam, lens, view)):
 				return true
 		for s in shape.signs:
 			if r.intersects(Rect2(_project(s, cam, lens, view) - sign_px * 0.5, sign_px)):
 				return true
-		for poly in shape.hexes:
-			var p2 := PackedVector2Array()
-			for c in poly:
-				p2.append(_project(c, cam, lens, view))
-			if not Geometry2D.intersect_polygons(p2, quad).is_empty():
+	if shape.hexes.is_empty():
+		return false
+	var inv: Basis = lens[0]
+	var fy: float = lens[1]
+	var aspect := view.x / view.y
+	for poly in shape.hexes:
+		var p2 := PackedVector2Array()
+		p2.resize(poly.size())
+		var box := Rect2()
+		for i in poly.size():
+			var c: Vector3 = poly[i]
+			var local := inv * (c - cam)
+			var depth := maxf(-local.z, 0.001)
+			var px := Vector2((local.x / depth * fy / aspect + 1.0) * 0.5 * view.x, (1.0 - local.y / depth * fy) * 0.5 * view.y)
+			p2[i] = px
+			box = Rect2(px, Vector2.ZERO) if i == 0 else box.expand(px)
+		polys.append(p2)
+		boxes.append(box)
+	for b in blocks:
+		var r: Rect2 = b
+		var quad := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		for i in polys.size():
+			# Weit auseinander (Umrisse berühren sich nicht einmal): kann nicht überlappen.
+			if not r.grow(1.0).intersects(boxes[i], true):
+				continue
+			if not Geometry2D.intersect_polygons(polys[i], quad).is_empty():
 				return true
 	return false
 

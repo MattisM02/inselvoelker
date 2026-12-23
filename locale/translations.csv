@@ -390,7 +390,7 @@ Die Fähigkeit des eigenen Volks einsetzen.,Use your people's ability.
 Sturmrufer,Storm Caller
 Den Sturm auf ein anderes Feld versetzen.,Move the storm to another tile.
 Marktschreier,Market Crier
-Mit einer Monopolkarte mindestens 5 Rohstoffe einsammeln.,Collect at least 5 resources with a Monopoly card.
+Mit einem Handelsmonopol mindestens 5 Rohstoffe einsammeln.,Collect at least 5 resources with a Trade Monopoly.
 Reiche Ernte,Rich Harvest
 Bei einem Wurf mindestens 5 Rohstoffe erhalten.,Receive at least 5 resources from one roll.
 Weite See,Open Sea
@@ -665,8 +665,8 @@ Edge,Edge
 Sturm! Eine 7,Storm! A 7
 Niemand muss abwerfen.,Nobody has to discard.
 +%d SP,+%d VP
-%s spielt aus,%s plays
-%s nutzt die Volksfähigkeit,%s uses the people's ability
+%s spielt aus,%s {plays|play}
+%s nutzt die Volksfähigkeit,%s {uses|use} the people's ability
 würfelt um die Reihenfolge,rolls for turn order
 würfelt,rolls
 Computer ,Computer 
@@ -685,7 +685,7 @@ Kein Ertrag – an den Feldern mit der %d steht kein Gebäude.,No yield – no b
 Kein Ertrag – kein Feld trägt die %d.,No yield – no tile shows %d.
 Das Feld unter dem Sturm bringt nichts.,The tile under the storm yields nothing.
 kein Ertrag – Sturm,no yield – storm
-Sturm – nur Waldläufer ernten,storm – only Rangers harvest
+Sturm – nur Waldläufer ernten,Storm – only Rangers harvest
 Handelsliga,Trade League
 Wirft bei einer 7 schon ab 7 Karten ab,Discards on a 7 already at 7 cards
 Markttag,Market Day
@@ -812,7 +812,7 @@ Wer an Inselvölker mitgewirkt hat.,Who helped make Island Peoples.
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
 "%s: %s, wirft schon ab %d ab.","%s: %s, already discards from %d cards."
 Spielgeschwindigkeit: %s,Game speed: %s
-Völker-Infos,Peoples info
+Völker-Infos,Peoples' info
 Infos,Info
 Passiv,Passive
 Aktiv,Active
@@ -856,11 +856,11 @@ Revanche,Rematch
 Lobby,Lobby
 1 Punkt Vorsprung vor %s,1 point ahead of %s
 %d Punkte Vorsprung vor %s,%d points ahead of %s
-%s gewinnt.,%s wins.
-%s gewinnt. Dir fehlte 1 Punkt.,%s wins. You were 1 point short.
-%s gewinnt. Dir fehlten %d Punkte.,%s wins. You were %d points short.
-"%s gewinnt. Am nächsten dran: %s, es fehlte 1 Punkt.","%s wins. Closest: %s, 1 point short."
-"%s gewinnt. Am nächsten dran: %s, es fehlten %d Punkte.","%s wins. Closest: %s, %d points short."
+%s gewinnt.,%s {wins|win}.
+%s gewinnt. Dir fehlte 1 Punkt.,%s {wins|win}. You were 1 point short.
+%s gewinnt. Dir fehlten %d Punkte.,%s {wins|win}. You were %d points short.
+"%s gewinnt. Am nächsten dran: %s, es fehlte 1 Punkt.","%s {wins|win}. Closest: %s, 1 point short."
+"%s gewinnt. Am nächsten dran: %s, es fehlten %d Punkte.","%s {wins|win}. Closest: %s, %d points short."
 Niederlage,Defeat
 Untertitel,Subtitle
 Knoepfe,Buttons
@@ -909,7 +909,7 @@ Links/Rechts: wählen · A: bestätigen · +: Pause,Left/Right: choose · A: con
 Du hast %s – wähle %d zum Abwerfen.,You have %s – choose %d to discard.
 Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · B: zurück · +: Pause,Stick/D-pad: choose spot · X: next spot · A: place · B: back · +: Pause
 1 Wolle gegen 1 Erz ist schon eingestellt. Biete es an.,1 Wool for 1 Ore is already set. Offer it.
-%s nimmt an: %s gegen %s.,%s accepts: %s for %s.
+%s nimmt an: %s gegen %s.,%s {accepts|accept}: %s for %s.
 Archipel: keine Heimatplätze für %d Spieler,Archipelago: no home islands for %d players
 Archipel: Feld %s liegt außerhalb der Karte,Archipelago: hex %s is outside the map
 Stein,Stone
@@ -971,7 +971,7 @@ Braucht %d Seewege.,Needs %d sea routes.
 zu teuer,too expensive
 kein Hafen,no harbor
 Wähle ein Feld für das Ertragsgebäude.,Choose a tile for the production building.
-Wähle einen Bauplatz.,Choose a building spot.
+Wähle einen Bauplatz.,Choose a building site.
 Wähle ein Feld für die Werkstatt.,Choose a tile for the workshop.
 Wähle ein Feld mit einem Gebäude zum Ausbauen.,Choose a tile with a building to upgrade.
 Wähle das Gebäude.,Choose the building.
@@ -1001,7 +1001,7 @@ Kein Code.,No code.
 Ungültige Nachricht vom Host.,Invalid message from the host.
 Ungültiger Spielzustand vom Host.,Invalid game state from the host.
 Der Code hat %d Zeichen.,The code has %d characters.
-Der Code stimmt nicht – bitte Tippfehler prüfen.,The code is not right – please check for typos.
+Der Code stimmt nicht – bitte Tippfehler prüfen.,The code is wrong – please check for typos.
 Keine Verbindung zum Host.,No connection to the host.
 Online nicht möglich.,Not possible online.
 Es läuft keine Partie.,No game is running.
@@ -1070,25 +1070,25 @@ Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe,Left/Right: card · Up/Down: 
 Letztes Angebot,Last offer
 Händler,Merchant
 Wartet auf Antwort,Waiting for an answer
-Beim Händler tauschen,Trade with merchant
+Beim Händler tauschen,Trade with the merchant
 Mit der Bank tauschen,Trade with the bank
 %s anbieten,Offer to %s
 noch %d,%d left
-%s prüft dein Angebot.,%s considers your offer.
+%s prüft dein Angebot.,%s {considers|consider} your offer.
 Du gibst %s und bekommst %s.,You give %s and get %s.
 ✗ Dafür hast du von keiner Karte genug.,✗ You do not have enough of any card for that.
-Mehr %s hat %s nicht.,No more %s: that is all %s has.
-Kein %s bei %s.,No %s: %s has none.
+Mehr %s hat %s nicht.,No more %s: that is all %s {has|have}.
+Kein %s bei %s.,No %s: %s {has|have} none.
 Waren gibt es nur bei Mitspielern.,Only other players trade goods.
 ✗ Dafür hast du von keiner anderen Karte genug.,✗ You do not have enough of any other card for that.
 Waren nehmen nur Mitspieler.,Only other players take goods.
 Dafür brauchst du %d %s.,You need %d %s for that.
 Fahrender Händler,Traveling Merchant
 nur in diesem Zug,this turn only
-kein Feld frei,no tile free
+kein Feld frei,no free tile
 nichts auszubauen,nothing to upgrade
-kein Wegstück frei,no free road spot
-erst Weg bauen,build a road first
+kein Wegstück frei,no free path segment
+erst Weg bauen,build a path first
 schon ein Hafen,harbor already built
 kein Küstendorf,no coastal village
 kein Ziel,no target
@@ -1105,10 +1105,10 @@ Pasch! Der Händler ist da: %d Tausche zum Kurs %d:1,Doubles! The merchant is he
 Schiffe,Ships
 keine Bauaktion,no build actions
 erst Werkstatt bauen,build a workshop first
-A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: Deploy ship · LB/RB: Harbor · B: back
-A: Überfahrt · LB/RB: Hafen · B: zurück,A: Crossing · LB/RB: Harbor · B: back
+A: Schiff einsetzen · LB/RB: Hafen · B: zurück,A: deploy ship · LB/RB: harbor · B: back
+A: Überfahrt · LB/RB: Hafen · B: zurück,A: crossing · LB/RB: harbor · B: back
 Schiff bauen,Build ship
-Der Code stimmt nicht oder das Spiel ist nicht mehr offen.,The code is not right or the game is no longer open.
+Der Code stimmt nicht oder das Spiel ist nicht mehr offen.,The code is wrong or the game is no longer open.
 Zwischen euren Internetanschlüssen klappt die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together.,A direct connection between your two internet connections is not possible – try a different connection or Steam Remote Play Together.
 Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s,Copied. The online meeting point cannot be reached – backup code: %s
 Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar.,Copied. Currently works on the same Wi-Fi only – the online meeting point cannot be reached.
@@ -1141,9 +1141,9 @@ Ansicht,View
 Select,Select
 Stickdruck,Stick press
 Verbindung unterbrochen – verbinde neu …,Connection lost – reconnecting …
-Verbindung hakt – warte auf den Host …,Connection stalling – waiting for the host …
+Verbindung hakt – warte auf den Host …,Connection is stalling – waiting for the host …
 Verbindung wieder da.,Connection is back.
-Verbindung zu %s hakt …,Connection to %s stalling …
+Verbindung zu %s hakt …,Connection to %s is stalling …
 Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
@@ -1157,20 +1157,20 @@ Wartet im Hafen: ,Waiting in harbor:
 Segel,Sail
 %s lädt Proviant auf die Schiffe.,%s {loads|load} provisions onto the ships.
 %s setzt ein Segel.,%s {sets|set} a sail.
-%s: 1 Quader gibt eine Bauaktion mehr.,%s: 1 ashlar gives one more build action.
+%s: 1 Quader gibt eine Bauaktion mehr.,%s: 1 Ashlar gives one more build action.
 "Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen, setze mit dem Schiff über und gründe ein Dorf auf einer anderen Insel. Am Ende deines Zugs fahren deine Schiffe los, zu Beginn deines nächsten Zugs bringen sie die Güter von dort heim.","Your home island lacks one resource. Build a harbor, cross over by ship and found a village on another island. At the end of your turn your ships set sail, at the start of your next turn they bring the goods from there home."
-"1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.","1 bread: each ship brings 1 more resource next time. 1 cloth: one ship brings 1 more resource every time. 1 ashlar: 1 more build action, once per turn."
+"1 Brot: Jedes Schiff bringt beim nächsten Mal 1 Rohstoff mehr. 1 Tuch: Ein Schiff bringt jedes Mal 1 Rohstoff mehr. 1 Quader: 1 Bauaktion mehr, einmal je Zug.","1 Bread: each ship brings 1 more resource next time. 1 Cloth: one ship brings 1 more resource every time. 1 Ashlar: 1 more build action, once per turn."
 ✗ Lager voll,✗ storage full
 Legt zu Beginn deines Zugs mit bis zu %d Rohstoffen einer Insel an oder gründet dort ein Dorf.,"Lands at the start of your turn with up to %d resources from an island, or founds a village there."
 Segel für ein Schiff: +%d Rohstoff je Ankunft,Sail for one ship: +%d resource per arrival
 Proviant: +%d Rohstoff je Schiff bei der nächsten Ankunft,Provisions: +%d resource per ship at the next arrival
 "+%d Bauaktion, einmal je Zug","+%d build action, once per turn"
-"Bank tauscht 2:1, Posten bringen doppelt","Bank trades 2:1, posts yield double"
-Ausbauen kostet 1 Ziegel weniger,Upgrades cost 1 brick less
+"Bank tauscht 2:1, Posten bringen doppelt","Bank trades 2:1, trading posts yield double"
+Ausbauen kostet 1 Ziegel weniger,Upgrades cost 1 Brick less
 "Mehr Erträge je Feld, Sturm schadet nicht","More yields per tile, storms do no harm"
 "Hafen zum Start, Schiffe laden mehr, fahren weiter","Harbor at start, ships carry more, go farther"
-Posten,Post
-Posten: ,Posts: 
+Posten,Trading post
+Posten: ,Trading posts: 
 Fleiß,Diligence
 Sturm: ,Storm: 
 2 gleiche Rohstoffe 1:1 mit der Bank tauschen,Trade 2 matching resources 1:1 with the bank
@@ -1232,18 +1232,18 @@ Wähle ein eigenes Feld zum Ausbauen.,Choose one of your tiles to upgrade.
 "Steht auf dem Heimatfeld. Macht im eigenen Zug aus %d Rohstoffen %d Ware, so oft du willst.","Stands on the home tile. On your turn it turns %d resources into %d good, as often as you like."
 "Höhere Stufen bringen mehr Rohstoffe, wenn die Zahl des Feldes fällt.",Higher levels yield more resources when the tile's number is rolled.
 Erschließt die freien Felder ringsum auf Stufe 1. Sie gehören dann dir.,Claims the free tiles around it at level 1. They are yours from then on.
-"Fährt auf deinem Seeweg. Was die Insel dort bringt, kommt sofort in dein Lager.",Sails on your sea route. Whatever the island yields goes straight into your stock.
-"Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager.",Like a path across the sea: a village with a harbor is built at the far end. Whatever the island yields goes straight into your stock.
+"Fährt auf deinem Seeweg. Was die Insel dort bringt, kommt sofort in dein Lager.",Sails on your sea route. Whatever the island yields goes straight into your storage.
+"Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager.",Like a path across the sea: a village with a harbor is built at the far end. Whatever the island yields goes straight into your storage.
 Dieser Spielstand stammt aus einer älteren Fassung des Archipels und passt nicht mehr zu den Regeln.,This saved game comes from an older version of Archipelago and no longer fits the rules.
 ein Feld aus,a tile upgrade
 einen Seeweg,a sea route
-%s erschließt %d Felder.,%s claims %d tiles.
-%s erschließt ein Feld.,%s claims a tile.
+%s erschließt %d Felder.,%s {claims|claim} %d tiles.
+%s erschließt ein Feld.,%s {claims|claim} a tile.
 Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.,Goal: Be the first to complete the three stages of your monument. It stands on your home tile.
 "Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",Rolling: Each of your tiles with the rolled number yields its resource. A new village claims the free tiles around it; they are yours from then on.
 "Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.","Building: at most 3 build actions per turn. Upgrade tiles up to level 3 and they yield more. Workshops stand on the home tile: 2 resources become 1 good, as often as you like. The monument needs goods."
-"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.","Your home island lacks one resource. Build a harbor and a sea route to another island: a village is built there, and its yield goes straight into your stock. The small island with your missing resource is yours alone."
-"1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.","1 ashlar: 1 more build action, once per turn. You need cloth and bread for further sea routes."
+"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.","Your home island lacks one resource. Build a harbor and a sea route to another island: a village is built there, and its yield goes straight into your storage. The small island with your missing resource is yours alone."
+"1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.","1 Ashlar: 1 more build action, once per turn. You need Cloth and Bread for further sea routes."
 "Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: Move the storm to a land tile without fog, but never to a home tile or a small island. Its tile yields nothing. After 2 rounds on the same home island it moves to the marketplace."
 Die Ferne liegt anfangs im Nebel. Häfen und Seewege decken die Karte auf.,Distant waters start in fog. Harbors and sea routes reveal the map.
 "Wald bringt 1 Holz mehr, Sturm schadet nicht","Forests give +1 Wood, storms do no harm"
@@ -1286,17 +1286,17 @@ Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
 Strg+V,Ctrl+V
 "Spieler 1 wählt das Tempo, sobald bereit",Player 1 chooses the speed once ready
 Spieler 1: %s Tempo,Player 1: %s speed
-Brett,Board
 Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
-%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d tiles · %d harbors · goal %d points (adjustable in the lobby).
+%d Felder · %d Häfen · Ziel %d Punkte.,%d tiles · %d harbors · goal %d points.
+Siegpunkte,Victory points
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
 Controller von %s getrennt,%s's controller disconnected
 Controller wieder verbinden oder mit einem anderen Gerät den Platz übernehmen. Bis dahin ruht die Partie.,Reconnect the controller or take over the seat with another device. The game waits until then.
 Wer bist du? %d Plätze sind getrennt – wähle deinen eigenen.,Who are you? %d seats are disconnected – pick your own.
 A: Platz übernehmen,A: take over the seat
 Links/Rechts: Platz wählen · A: Platz übernehmen,Left/Right: choose seat · A: take over the seat
-%s spielt jetzt mit %s weiter.,%s now plays with %s.
+%s spielt jetzt mit %s weiter.,%s now {plays|play} with %s.
 Erst nach dem Aufbau möglich.,Only possible after the setup.
 Mindestens zwei Spieler müssen weiterspielen.,At least two players must keep playing.
 Erst nach diesem Schritt möglich.,Only possible after this step.
@@ -1307,9 +1307,9 @@ Wer verlässt die Partie?,Who is leaving the game?
 "Pausieren, kommt gleich wieder","Pause, back in a moment"
 Computer übernimmt den Platz,Computer takes over the seat
 Ohne ihn weiterspielen,Continue without them
-%s verlässt die Partie – wie weiter?,%s is leaving the game – how to continue?
+%s verlässt die Partie – wie weiter?,%s {is|are} leaving the game – how to continue?
 "Figuren bleiben, Karten zurück in den Vorrat.","Pieces stay, cards go back to the supply."
-%s verlässt die Partie – es geht ohne ihn weiter.,%s leaves the game – play continues without them.
+%s verlässt die Partie – es geht ohne ihn weiter.,%s {leaves|leave} the game – play continues without them.
 Das offene Angebot wurde beim Laden zurückgezogen.,The open offer was withdrawn when the game was loaded.
 Dieser Spielstand ist beschädigt und lässt sich nicht laden. Weiter startet eine neue Partie; die Datei bleibt als Sicherung erhalten.,This save is damaged and cannot be loaded. Continue starts a new game; the file is kept as a backup.
 Dieser Spielstand stammt aus einer neueren Spielversion. Weiter startet eine neue Partie; die Datei bleibt erhalten.,This save comes from a newer game version. Continue starts a new game; the file is kept.
@@ -1327,7 +1327,7 @@ Dieses Angebot gilt nicht mehr.,This offer is no longer valid.
 "Verschenken geht nicht – wähle auch, was du bekommst.",Gifting is not allowed – also choose what you get.
 B: Angebot zurückziehen,B: Withdraw offer
 Wartet auf den Host · LB/RB: Zoom · +: Pause,Waiting for the host · LB/RB: Zoom · +: Pause
-Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten.,No points left to gain: %s wins with %d victory points.
+Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten.,No points left to gain: %s {wins|win} with %d victory points.
 Alle Tasten auf die Grundbelegung zurücksetzen?,Reset all keys to the defaults?
 "Ja, zurücksetzen","Yes, reset"
 Zoom weg (halten: Gesamtansicht),Zoom out (hold: whole board)

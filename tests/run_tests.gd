@@ -99,7 +99,8 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_audio_mix",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste",
@@ -2496,7 +2497,7 @@ func test_audio_sounds() -> void:
 	check(not a._music.playing, "headless: Musik läuft nicht")
 	var on_sfx := true
 	for c in a.get_children():
-		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._sting and c != a._ambient and c != a._gull and c.bus != Settings.BUS_SFX:
+		if c is AudioStreamPlayer and c != a._music and c != a._music_old and c != a._music_spare and c != a._sting and c != a._ambient and c != a._gull and c.bus != Settings.BUS_SFX:
 			on_sfx = false
 	check(on_sfx, "Effekte laufen auf dem Effekte-Bus")
 	eq(a._ambient.bus, Settings.BUS_AMBIENT, "Meer und Wind auf dem Umgebungs-Bus")
@@ -2703,6 +2704,12 @@ func test_settings() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 	check(Settings.volume_db(0) <= -60.0, "Stufe 0 = stumm")
 	check(is_equal_approx(Settings.volume_db(Settings.VOLUME_MAX), 0.0), "volle Stufe = 0 dB")
+	# Regler hörbar gleichmäßig: jede Stufe gleich viele Dezibel.
+	var steps := []
+	for lv in range(1, Settings.VOLUME_MAX):
+		steps.append(snappedf(Settings.volume_db(lv + 1) - Settings.volume_db(lv), 0.01))
+	eq(steps, [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0], "jede Lautstärkestufe 3 dB")
+	check(Settings.volume_db(1) < -20.0, "Stufe 1 deutlich leise")
 	Settings.apply_audio({"music": 0, "sfx": 5})
 	var mi := AudioServer.get_bus_index(Settings.BUS_MUSIC)
 	var si := AudioServer.get_bus_index(Settings.BUS_SFX)
@@ -2818,7 +2825,7 @@ func test_options_list() -> void:
 	o.handle(&"down")
 	o.handle(&"down")
 	eq(o.current_row(), "ambient", "dritte Zeile: Umgebung")
-	eq(o.value_text("ambient"), "⯇ 6 / 10 ⯈", "Umgebung Standard 6")
+	eq(o.value_text("ambient"), "⯇ 8 / 10 ⯈", "Umgebung Standard 8")
 	o.handle(&"down")
 	eq(o.current_row(), "vibration", "vierte Zeile: Vibration")
 	eq(o.value_text("vibration"), "⯇ an ⯈", "Vibration Standard an")
@@ -4584,6 +4591,33 @@ class FakeGame:
 
 	func total_vp(p: int) -> int:
 		return vps[p] + hidden[p]
+
+
+## Tonmischung: gleiche Töne stapeln sich nicht, Musikwechsel mitten in der Überblendung bricht nichts hart ab.
+func test_audio_mix() -> void:
+	var busy := [true, true, false, false]
+	var same := [true, false, false, false]
+	var started := [100, 50, 0, 0]
+	eq(AudioScript.pick_voice(busy, same, started, 2), 2, "derselbe Ton einmal: freier Abspieler")
+	same = [true, true, false, false]
+	eq(AudioScript.pick_voice(busy, same, started, 2), 1, "derselbe Ton schon zweimal: dessen älteste Wiedergabe neu")
+	eq(AudioScript.pick_voice([true, true], [false, false], [100, 50], 2), 1, "alles belegt: der am längsten laufende")
+	eq(AudioScript.pick_voice([false, false], [false, false], [0, 0], 2), 0, "alles frei: der erste")
+	var a := AudioStreamPlayer.new()
+	var b := AudioStreamPlayer.new()
+	check(AudioScript.next_music_player(a, b) == a, "freier Musik-Abspieler zuerst")
+	a.free()
+	b.free()
+	for s in ["dice", "steal", "card_flip", "win"]:
+		check(AudioScript.duck_for(s) < 0.0, "Musik weicht aus unter " + s)
+	check(AudioScript.duck_for("ui_move") == 0.0, "Menütick lässt die Musik in Ruhe")
+	var au = AudioScript.new()
+	au._setup()
+	for i in 6:
+		au.play("ui_move")
+	eq(au._pool.size(), AudioScript.POOL_SIZE, "Pool bleibt gleich groß")
+	check(au._music_spare != null and au._music_spare.bus == AudioScript.PIECES_BUS, "dritter Musik-Abspieler auf dem Stücke-Bus")
+	au.free()
 
 
 func test_music_moods() -> void:
@@ -6992,6 +7026,73 @@ func test_i18n() -> void:
 	TranslationServer.set_locale("de")
 
 
+## Übersetzungstabelle roh gelesen (I18n.table() lässt leere Einträge stillschweigend weg): jede Zeile hat Englisch,
+## jeder Schlüssel steht nur einmal, und Platzhalter (%s, %d, %%, {0}), BBCode-Marken, Zeilenumbrüche und Leerraum am
+## Rand sind in beiden Sprachen gleich.
+func test_i18n_table() -> void:
+	var f := FileAccess.open(I18n.CSV_PATH, FileAccess.READ)
+	check(f != null, "Tabelle lesbar")
+	if f == null:
+		return
+	var header := f.get_csv_line()
+	eq(Array(header), ["keys", "en"], "Spalten keys,en")
+	var spec := RegEx.create_from_string("%(%|[-+ 0]*\\d*(?:\\.\\d+)?[sdfxXc])")
+	var brace := RegEx.create_from_string("\\{\\d*\\}")
+	var bb := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
+	var seen := {}
+	var empty: Array = []
+	var dup: Array = []
+	var bad: Array = []
+	var rows := 0
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() == 1 and row[0] == "":
+			continue
+		rows += 1
+		var de: String = row[0]
+		var en: String = row[1] if row.size() > 1 else ""
+		if en.strip_edges() == "":
+			empty.append(de)
+		if seen.has(de):
+			dup.append(de)
+		seen[de] = true
+		var why := ""
+		var marks := func(rx: RegEx, s: String) -> Array: return rx.search_all(s).map(func(m): return m.get_string(0))
+		if marks.call(spec, de) != marks.call(spec, en):
+			why = "%-Platzhalter"
+		elif marks.call(brace, de) != marks.call(brace, en):
+			why = "{n}-Platzhalter"
+		elif _sorted(marks.call(bb, de)) != _sorted(marks.call(bb, en)):
+			why = "BBCode"
+		elif de.count("\\n") != en.count("\\n"):
+			why = "Zeilenumbrüche"
+		elif en != "" and (de.begins_with(" ") != en.begins_with(" ") or de.ends_with(" ") != en.ends_with(" ")):
+			why = "Leerraum am Rand"
+		if why != "":
+			bad.append("%s (%s)" % [de, why])
+	check(rows > 500, "Tabelle hat Zeilen (%d)" % rows)
+	eq(empty.slice(0, 5), [], "jede Zeile hat Englisch (%d leer)" % empty.size())
+	eq(dup.slice(0, 5), [], "jeder Schlüssel einmal (%d doppelt)" % dup.size())
+	eq(bad.slice(0, 5), [], "Platzhalter, Marken und Umbrüche gleich (%d Abweichungen)" % bad.size())
+	# Einzahl der Archipel-Waren auf Englisch: „1 Plank“, „1 Brick“ (nicht „1 Board“, „1 Bricks“).
+	var AG = load("res://scripts/archipel/a_game.gd")
+	I18n.apply("en")
+	var one: Array = [5, 6].map(func(i): return String(TranslationServer.translate(AG.one_name(i))))
+	I18n.apply("de")
+	eq(one, ["Plank", "Brick"], "englische Einzahl der Waren")
+	eq(AG.one_name(6), "Ziegel", "deutsch bleibt „1 Ziegel“")
+	# Verben nach Volksnamen in der Mehrzahl (Archipel nennt Völker ohne Spielernamen).
+	for pair in [["Bergvolk erschließt 2 Felder.", "Highlanders claim 2 tiles."], ["Seefahrerbund gewinnt.", "Seafarers win."],
+			["Waldläufer prüft dein Angebot.", "Rangers consider your offer."]]:
+		eq(I18n.english(pair[0]), pair[1], "fertiger Satz")
+
+
+static func _sorted(a: Array) -> Array:
+	var b := a.duplicate()
+	b.sort()
+	return b
+
+
 ## Siegtafel: eigene Überschrift bei Niederlage, fehlende Punkte bzw. Vorsprung.
 ## Siegmoment vorwärmen, solange das Brett noch nicht im Baum hängt (Laden einer Partie): kein Fehler
 ## „!is_inside_tree()“ (ein Fehler lässt den Test scheitern), die Funken starten erst im Baum.
@@ -7121,6 +7222,212 @@ func test_achievements() -> void:
 
 const YieldFxScript = preload("res://scripts/view/yield_fx.gd")
 const TurnActionsScript = preload("res://scripts/game/turn_actions.gd")
+
+
+## Jeder Erfolg über echte Spielzüge (gesteuerter Spielstand): löst genau einmal aus, zum richtigen Zeitpunkt,
+## nicht für Computer, nicht nach Testhilfen, nicht durch Rückgängig, auch nach dem Laden nicht doppelt.
+func test_achievements_play() -> void:
+	SteamLayer.path = ""
+	SteamLayer.reset()
+	var old_hook: Callable = SteamLayer.on_unlock
+	var toasts := {}
+	SteamLayer.on_unlock = func(id: String): toasts[id] = int(toasts.get(id, 0)) + 1
+	var me := func(i): return i == 0
+	# Erste Stadt und alle Städte: rücknehmbar, also erst endgültig, wenn der Bau bleibt.
+	var g = fresh(41)
+	g.undo_enabled = true
+	var tr = Achievements.Tracker.new(g, me)
+	var v: int = vertex_where(g, func(x): return true)
+	g.buildings[v] = {"player": 0, "city": false}
+	g.players[0].cities_left = 1
+	give(g, 0, arr(0, 0, 0, 2, 3))
+	ok(g.build_city(v), "Stadt bauen")
+	check(not SteamLayer.is_unlocked("FIRST_CITY"), "Stadtrecht wartet, solange der Bau rücknehmbar ist")
+	ok(g.undo(), "Stadt zurücknehmen")
+	ok(g.end_turn(), "Zug beenden")
+	check(not SteamLayer.is_unlocked("FIRST_CITY") and not SteamLayer.is_unlocked("ALL_CITIES"), "zurückgenommene Stadt zählt nicht")
+	g = fresh(41)
+	g.undo_enabled = true
+	tr = Achievements.Tracker.new(g, me)
+	g.buildings[v] = {"player": 0, "city": false}
+	g.players[0].cities_left = 1
+	give(g, 0, arr(0, 0, 0, 2, 3))
+	ok(g.build_city(v), "Stadt bauen")
+	ok(g.end_turn(), "Zug beenden")
+	check(SteamLayer.is_unlocked("FIRST_CITY") and SteamLayer.is_unlocked("ALL_CITIES"), "Stadtrecht und Städtebund nach dem Zug")
+	eq([toasts.get("FIRST_CITY"), toasts.get("ALL_CITIES")], [1, 1], "je genau eine Meldung")
+	# Gespeichert und geladen: eine weitere Stadt meldet nichts mehr.
+	var loaded: Dictionary = SaveGame.from_dict(SaveGame.to_dict(g), cfg)
+	if check(loaded.game != null, "Spielstand lädt"):
+		var gl = loaded.game
+		var tl = Achievements.Tracker.new(gl, me)
+		gl.active = 0
+		gl.phase = Game.Phase.MAIN
+		var v2: int = vertex_where(gl, func(x): return not gl.buildings.has(x) and gl.board.vertices[x].neighbors.all(func(n): return not gl.buildings.has(n)))
+		gl.buildings[v2] = {"player": 0, "city": false}
+		gl.players[0].cities_left = 2
+		give(gl, 0, arr(0, 0, 0, 2, 3))
+		ok(gl.build_city(v2), "Stadt nach dem Laden")
+		gl._emit("turn", {})
+		eq(toasts.get("FIRST_CITY"), 1, "nach dem Laden keine zweite Meldung")
+		eq(tl.unlocked_now, [], "nach dem Laden nichts neu")
+	# Rohstoffhafen 2:1 (rücknehmbar wie das Bauen).
+	g = fresh(42)
+	g.undo_enabled = true
+	tr = Achievements.Tracker.new(g, me)
+	var h := -1
+	for i in g.board.harbors.size():
+		if int(g.board.harbors[i].rate) == 2:
+			h = i
+			break
+	if check(h >= 0, "Brett hat einen 2:1-Hafen"):
+		var r: int = int(g.board.harbors[h].resource)
+		g.buildings[g.board.harbors[h].vertices[0]] = {"player": 0, "city": false}
+		var two := Res.empty()
+		two[r] = 4
+		give(g, 0, two)
+		ok(g.bank_trade(r, (r + 1) % Res.COUNT), "2:1 tauschen")
+		ok(g.undo(), "Tausch zurücknehmen")
+		g._emit("turn", {})
+		check(not SteamLayer.is_unlocked("HARBOR_2"), "zurückgenommener Tausch zählt nicht")
+		ok(g.bank_trade(r, (r + 1) % Res.COUNT), "2:1 tauschen")
+		ok(g.end_turn(), "Zug beenden")
+		check(SteamLayer.is_unlocked("HARBOR_2"), "Hafenmeister")
+	# Handelsweg: Titel mit 9 Straßen, dann die 10. Straße ohne Titelwechsel.
+	g = fresh(43)
+	g.undo_enabled = true
+	tr = Achievements.Tracker.new(g, me)
+	var path := find_path(g, 10)
+	if check(not path.is_empty(), "Pfad aus 10 Kanten"):
+		g.buildings[path.vertices[0]] = {"player": 0, "city": false}
+		for i in 9:
+			g.roads[path.edges[i]] = 0
+		g._update_longest_road()
+		check(SteamLayer.is_unlocked("LONGEST_ROAD") and not SteamLayer.is_unlocked("ROAD_10"), "Längster Handelsweg mit 9 Straßen")
+		give(g, 0, arr(1, 1))
+		ok(g.build_road(path.edges[9]), "10. Straße")
+		ok(g.end_turn(), "Zug beenden")
+		check(SteamLayer.is_unlocked("ROAD_10"), "Endlose Wege auch ohne Titelwechsel")
+	# Würfeln: Reiche Ernte (3 Städte an einem Feld) und Sturm (7), Computer zählt nicht.
+	g = fresh(44)
+	tr = Achievements.Tracker.new(g, me)
+	var hi: int = producing_hex(g)
+	var hv: Array = g.board.hexes[hi].vertices
+	for k in [0, 2, 4]:
+		g.buildings[hv[k]] = {"player": 0, "city": true}
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(int(g.board.hexes[hi].number)), "Zahl würfeln")
+	check(SteamLayer.is_unlocked("BIG_HARVEST"), "Reiche Ernte")
+	g = fresh(45)
+	tr = Achievements.Tracker.new(g, me)
+	g.active = 1
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "Computer würfelt 7")
+	ok(g.move_storm(g.valid_storm_hexes()[0]), "Computer versetzt den Sturm")
+	check(not SteamLayer.is_unlocked("STORM"), "Sturm des Computers zählt nicht")
+	g = fresh(45)
+	tr = Achievements.Tracker.new(g, me)
+	g.phase = Game.Phase.ROLL
+	ok(g.roll(7), "7 würfeln")
+	ok(g.move_storm(g.valid_storm_hexes()[0]), "Sturm versetzen")
+	check(SteamLayer.is_unlocked("STORM"), "Sturmrufer")
+	# Wächter, Monopol, Fähigkeit, Handel mit Mitspielern.
+	g = fresh(46)
+	tr = Achievements.Tracker.new(g, me)
+	g.players[0].played_guards = 2
+	g.players[0].dev_cards.append({"type": "guard", "turn": -1})
+	ok(g.play_dev("guard"), "dritter Wächter")
+	check(SteamLayer.is_unlocked("LARGEST_ARMY"), "Starke Wache")
+	g = fresh(47)
+	tr = Achievements.Tracker.new(g, me)
+	give(g, 1, arr(3))
+	give(g, 2, arr(1))
+	g.players[0].dev_cards.append({"type": "monopoly", "turn": -1})
+	ok(g.play_dev("monopoly", {"res": 0}), "Monopol auf 4 Holz")
+	check(not SteamLayer.is_unlocked("MONOPOLY_BIG"), "4 Rohstoffe reichen nicht")
+	g = fresh(47)
+	tr = Achievements.Tracker.new(g, me)
+	give(g, 1, arr(3))
+	give(g, 3, arr(2))
+	g.players[0].dev_cards.append({"type": "monopoly", "turn": -1})
+	ok(g.play_dev("monopoly", {"res": 0}), "Monopol auf 5 Holz")
+	check(SteamLayer.is_unlocked("MONOPOLY_BIG"), "Marktschreier")
+	g = fresh(48)
+	tr = Achievements.Tracker.new(g, me)
+	g.players[HL].ability_charge = 5
+	give(g, 0, arr(0, 1))
+	ok(g.use_ability({"give": 1, "get": 3}), "Markttag")
+	check(SteamLayer.is_unlocked("ABILITY"), "Volksgeist")
+	g = fresh(49)
+	tr = Achievements.Tracker.new(g, me)
+	g.active = 1
+	give(g, 1, arr(1))
+	give(g, 0, arr(0, 1))
+	ok(g.propose_trade(0, arr(1), arr(0, 1)), "Computer bietet an")
+	ok(g.respond_trade(true), "Mensch nimmt an")
+	check(SteamLayer.is_unlocked("TRADE_PLAYERS"), "Handschlag auch als Empfänger")
+	# Sieg: genau einmal, mit Volk, sehr großem Brett und Blitzsieg; Online-Gast zählt nur den eigenen Platz.
+	var win_game := func(peoples: Array, human: Callable, opts: Dictionary, turn: int) -> Array:
+		var gw = fresh(50, peoples)
+		gw.cfg = gw.cfg.duplicate(true)
+		gw.cfg["win_points"] = 2
+		gw.turn_number = turn
+		var tw = Achievements.Tracker.new(gw, human, opts)
+		var vw: int = vertex_where(gw, func(x): return true)
+		gw.buildings[vw] = {"player": 0, "city": false}
+		give(gw, 0, arr(0, 0, 0, 2, 5))
+		ok(gw.build_city(vw), "Stadt zum Sieg")
+		return [gw, tw]
+	SteamLayer.reset()
+	toasts.clear()
+	var bot_only: Array = win_game.call(P4, func(_i): return false, {}, 1)
+	eq(bot_only[0].winner, 0, "Partie entschieden")
+	eq(SteamLayer.unlocked(), [], "nur Computer: keine Erfolge")
+	var guest: Array = win_game.call(P4, func(i): return i == 1, {}, 1)
+	eq(SteamLayer.unlocked(), ["FINISH_GAME"], "Gast auf Platz 2: nur die beendete Partie, nicht der Sieg des Hosts")
+	SteamLayer.reset()
+	toasts.clear()
+	var test_game: Array = win_game.call(P4, me, {"test": true}, 1)
+	eq(SteamLayer.unlocked(), [], "Testpartie zählt nicht")
+	check(test_game[1].tainted, "Testpartie gilt als Testhilfe")
+	var dg = fresh(51)
+	Achievements.Tracker.new(dg, me)
+	ok(dg.debug_win(0), "Sofortsieg (Testhilfe)")
+	eq(SteamLayer.unlocked(), [], "Sofortsieg zählt nicht")
+	var slow: Array = win_game.call(["waldlaeufer", "handelsliga", "bergvolk"], me, {}, 3 * 16 + 1)
+	for id in ["FINISH_GAME", "FIRST_WIN", "WIN_WALDLAEUFER", "FIRST_CITY"]:
+		check(SteamLayer.is_unlocked(id), "Sieg: %s" % id)
+	for id in ["FAST_WIN", "BIG_BOARD", "ALL_PEOPLES"]:
+		check(not SteamLayer.is_unlocked(id), "langsamer Sieg ohne %s" % id)
+	SteamLayer.unlock("WIN_HANDELSLIGA")
+	SteamLayer.unlock("WIN_SEEFAHRERBUND")
+	toasts.clear()
+	var fast: Array = win_game.call(["bergvolk", "handelsliga", "waldlaeufer"], me, {"board": "riesig"}, 3 * 15)
+	for id in ["WIN_BERGVOLK", "ALL_PEOPLES", "BIG_BOARD", "FAST_WIN"]:
+		check(SteamLayer.is_unlocked(id), "Sieg: %s" % id)
+	eq(toasts.get("FIRST_WIN"), null, "zweiter Sieg: keine zweite Meldung")
+	eq(fast[1].unlocked_now, ["WIN_BERGVOLK", "ALL_PEOPLES", "FAST_WIN", "BIG_BOARD"], "Siegtafel nennt nur die neuen")
+	# Archipel: allgemeine Erfolge beim Spielende.
+	SteamLayer.reset()
+	var ag := AGame.new()
+	eq(ag.setup(AGame.load_config(), ["seefahrerbund", "bergvolk", "waldlaeufer"], 5), "", "Archipel aufgebaut")
+	var at = Achievements.ArchipelTracker.new(ag, me)
+	ag.round_no = 14
+	ag.event.emit("game_over", {"winner": 0})
+	for id in ["FINISH_GAME", "FIRST_WIN", "WIN_SEEFAHRERBUND", "FAST_WIN"]:
+		check(SteamLayer.is_unlocked(id), "Archipel: %s" % id)
+	for c in [[me, false, 1, ["FINISH_GAME"], "Archipel verloren: nur die beendete Partie"],
+			[func(_i): return false, false, 0, [], "Archipel nur Computer: nichts"],
+			[me, true, 0, [], "Archipel-Testpartie: nichts"]]:
+		SteamLayer.reset()
+		var ac := AGame.new()
+		ac.setup(AGame.load_config(), ["seefahrerbund", "bergvolk", "waldlaeufer"], 5)
+		var _keep = Achievements.ArchipelTracker.new(ac, c[0], c[1])
+		ac.round_no = 30
+		ac.event.emit("game_over", {"winner": c[2]})
+		eq(SteamLayer.unlocked(), c[3], c[4])
+	SteamLayer.on_unlock = old_hook
+	SteamLayer.reset()
 
 
 func _item(g, p: int, id: String) -> Dictionary:

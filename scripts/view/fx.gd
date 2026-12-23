@@ -1127,9 +1127,15 @@ func _check_vp() -> void:
 			_vp.append(now)
 			continue
 		# Im Aufbau bringt jede Startsiedlung einen Punkt: dort kein Jubel, sonst jubelt es reihum.
-		if now > int(_vp[p.index]) and not game.is_setup():
+		# Nach dem Sieg übernimmt die Siegfeier; ein „+1 SP“ neben der ausgeblendeten Tafel stünde verloren im Meer.
+		if now > int(_vp[p.index]) and not game.is_setup() and not _won():
 			_cheer(p.index, now - int(_vp[p.index]))
 		_vp[p.index] = now
+
+
+func _won() -> bool:
+	var w = game.get("winner")
+	return w != null and int(w) >= 0
 
 
 func _cheer(p: int, gained: int) -> void:
@@ -1300,6 +1306,28 @@ func showcase(p: int, kind: String, title: String, text: String, id := "") -> vo
 func clear_showcase() -> void:
 	_show_queue.clear()
 	_next_show()
+	clear_floats()
+
+
+## Spielende: „+n“-Zähler und Siegpunkt-Jubel weg. Sonst blieb „+1 SP“ des Siegpunkts im Siegmoment über dem
+## Meer stehen (die Tafel daneben ist ausgeblendet) und lag danach über der Siegtafel (Kritik Runde 3).
+func clear_floats() -> void:
+	for key in _counters:
+		var c = _counters[key]
+		c.t = -1.0
+		c.label.visible = false
+	_cheers.clear()
+	if _cheer_canvas != null:
+		_cheer_canvas.queue_redraw()
+
+
+## Sichtbare „+n“-Zähler (für Tests).
+func visible_counters() -> int:
+	var n := 0
+	for key in _counters:
+		if _counters[key].label.visible:
+			n += 1
+	return n
 
 
 ## Läuft gerade eine Einblendung (für Tests)?
