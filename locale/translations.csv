@@ -1286,6 +1286,25 @@ Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
 %d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d fields · %d harbors · goal %d points (adjustable in the lobby).
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
+Controller von %s getrennt,%s's controller disconnected
+"Controller wieder verbinden oder mit einem anderen Gerät den Platz übernehmen. Bis dahin ruht die Partie.","Reconnect the controller or take over the seat with another device. The game waits until then."
+Wer bist du? %d Plätze sind getrennt – wähle deinen eigenen.,Who are you? %d seats are disconnected – pick your own.
+A: Platz übernehmen,A: take over the seat
+Links/Rechts: Platz wählen · A: Platz übernehmen,Left/Right: choose seat · A: take over the seat
+%s spielt jetzt mit %s weiter.,%s now plays with %s.
+Erst nach dem Aufbau möglich.,Only possible after the setup.
+Mindestens zwei Spieler müssen weiterspielen.,At least two players must keep playing.
+Erst nach diesem Schritt möglich.,Only possible after this step.
+Erst nach dem Abwerfen möglich.,Only possible after discarding.
+Erst nach dem Handelsangebot möglich.,Only possible after the trade offer.
+Spieler verlässt,Player leaves
+Wer verlässt die Partie?,Who is leaving the game?
+"Pausieren, kommt gleich wieder","Pause, back in a moment"
+Computer übernimmt den Platz,Computer takes over the seat
+Ohne ihn weiterspielen,Continue without them
+%s verlässt die Partie – wie weiter?,%s is leaving the game – how to continue?
+"Figuren bleiben, Karten zurück in den Vorrat.","Pieces stay, cards go back to the supply."
+%s verlässt die Partie – es geht ohne ihn weiter.,%s leaves the game – play continues without them.
 Das offene Angebot wurde beim Laden zurückgezogen.,The open offer was withdrawn when the game was loaded.
 Dieser Spielstand ist beschädigt und lässt sich nicht laden. Weiter startet eine neue Partie; die Datei bleibt als Sicherung erhalten.,This save is damaged and cannot be loaded. Continue starts a new game; the file is kept as a backup.
 Dieser Spielstand stammt aus einer neueren Spielversion. Weiter startet eine neue Partie; die Datei bleibt erhalten.,This save comes from a newer game version. Continue starts a new game; the file is kept.

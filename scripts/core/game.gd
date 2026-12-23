@@ -1020,7 +1020,7 @@ func propose_trade(to: int, give: Array, want: Array) -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)
-	if to == active or to < 0 or to >= players.size():
+	if to == active or to < 0 or to >= players.size() or has_left(to):
 		return _fail("Ungültiger Handelspartner.")
 	if give.size() != Res.COUNT or want.size() != Res.COUNT or give.min() < 0 or want.min() < 0:
 		return _fail("Ungültige Mengen.")
@@ -1365,6 +1365,57 @@ func end_turn() -> Dictionary:
 	active = _next_in_turn(active)
 	turn_number += 1
 	_begin_turn()
+	return _ok()
+
+
+## Hat Spieler p die Partie verlassen („ohne ihn weiter“)? Seine Figuren bleiben, er ist nie mehr am Zug.
+func has_left(p: int) -> bool:
+	return phase != Phase.SETUP_SETTLEMENT and phase != Phase.SETUP_ROAD and phase != Phase.START_ROLL \
+		and not turn_order.is_empty() and not turn_order.has(p)
+
+
+## Warum Spieler p jetzt nicht ohne Ersatz aussteigen kann; "" = es geht.
+func leave_block(p: int) -> String:
+	if p < 0 or p >= players.size() or has_left(p):
+		return "Das geht gerade nicht."
+	if phase in [Phase.SETUP_SETTLEMENT, Phase.SETUP_ROAD, Phase.START_ROLL] or turn_order.is_empty():
+		return "Erst nach dem Aufbau möglich."
+	if turn_order.size() <= 2:
+		return "Mindestens zwei Spieler müssen weiterspielen."
+	if phase == Phase.GAME_OVER:
+		return "Die Partie ist vorbei."
+	if p == active and phase != Phase.ROLL and phase != Phase.MAIN:
+		return "Erst nach diesem Schritt möglich."
+	if phase == Phase.DISCARD and discard_queue.has(p):
+		return "Erst nach dem Abwerfen möglich."
+	if phase == Phase.TRADE_PENDING:
+		return "Erst nach dem Handelsangebot möglich."
+	return ""
+
+
+## Spieler p steigt aus, ohne dass jemand übernimmt (Brettspiel-Konvention): Figuren und Siegpunkte bleiben auf
+## dem Brett, Rohstoffe gehen zurück in die Bank, nicht ausgespielte Entwicklungskarten unter den Stapel. War er
+## am Zug, ist der Nächste dran.
+func leave(p: int) -> Dictionary:
+	var e := leave_block(p)
+	if e != "":
+		return _fail(e)
+	var pl = players[p]
+	var back: Array = pl.res.duplicate()
+	for r in pl.res.size():
+		bank[r] += int(pl.res[r])
+		pl.res[r] = 0
+	for c in pl.dev_cards:
+		dev_deck.insert(0, str(c.type))
+	pl.dev_cards.clear()
+	var was_active := p == active
+	var next := _next_in_turn(p)
+	turn_order.erase(p)
+	_emit("left", {"player": p, "res": back})
+	if was_active:
+		active = next
+		turn_number += 1
+		_begin_turn()
 	return _ok()
 
 

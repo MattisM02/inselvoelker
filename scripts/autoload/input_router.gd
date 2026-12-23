@@ -250,9 +250,11 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	_kinds.erase(device)
 	if connected:
 		device_kind(device)
-	else:
-		_release_all(device)
+		device_connection.emit(device, connected)
+		return
+	# Erst melden, dann loslassen: Die Partie hält vorher an, ein gehaltenes A wirft dann keine Würfel mehr.
 	device_connection.emit(device, connected)
+	_release_all(device)
 
 
 func _state(device: int) -> Dictionary:
@@ -562,6 +564,7 @@ func _update_dirs(device: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_watch_sleep()
 	for code in _key_repeat.keys():
 		if not _key_repeat.has(code):
 			continue
@@ -628,15 +631,64 @@ func _release_all(device: int) -> void:
 		released.emit(device, c)
 
 
+## Fenster verliert/bekommt den Fokus (auch Minimieren); die Partie pausiert dann (game_screen, a_screen).
+signal focus_changed(focused: bool)
+## Nach einer langen Lücke zwischen zwei Bildern (Standby, Ruhezustand): die Partie pausiert.
+signal woke
+## Ab dieser Lücke zwischen zwei Bildern gilt der PC als aufgewacht (Laden dauert nie so lange).
+const WAKE_GAP_MS := 10000
+var _last_frame_ms := 0
+var focused := true
+
+
+## Tests: Fokus-Pause trotz headless prüfen.
+static var force_blur_pause := false
+
+
+## Pausiert eine Partie bei Fokusverlust und Standby? Nicht in Tests und Werkzeugen (die laufen oft im Hintergrund).
+static func pause_on_blur() -> bool:
+	if force_blur_pause:
+		return true
+	if DisplayServer.get_name() == "headless":
+		return false
+	for a in OS.get_cmdline_args():
+		if str(a).begins_with("res://tests") or str(a).begins_with("res://tools"):
+			return false
+	return true
+
+
+## Merkt eine lange Lücke zwischen zwei Bildern (Standby) und meldet sie einmal.
+func _watch_sleep() -> void:
+	var now := Time.get_ticks_msec()
+	if _last_frame_ms > 0 and now - _last_frame_ms > WAKE_GAP_MS:
+		woke.emit()  # erst pausieren, dann loslassen (siehe focus_changed)
+		release_everything()
+	_last_frame_ms = now
+
+
+## Löst alle gehaltenen Tasten aller Geräte (Fokusverlust, Standby, Controllerwechsel).
+func release_everything() -> void:
+	var devices: Array = _joy.keys()
+	for d in _held.keys():
+		if not devices.has(d):
+			devices.append(d)
+	if not devices.has(KEYBOARD):
+		devices.append(KEYBOARD)
+	for d in devices:
+		_release_all(d)
+
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		focused = true
+		_last_frame_ms = 0  # die Zeit ohne Fokus ist kein Standby
+		focus_changed.emit(true)
 	# Zeiger hat das Fenster verlassen: nichts mehr unter ihm nachführen.
 	if what == NOTIFICATION_WM_MOUSE_EXIT:
 		mouse_active = false
 	# Bei Fokusverlust kommen keine Loslass-Ereignisse mehr: gehaltene Richtungen und Tasten lösen.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		var devices: Array = _joy.keys()
-		for d in _held.keys():
-			if not devices.has(d):
-				devices.append(d)
-		for d in devices:
-			_release_all(d)
+		focused = false
+		# Erst melden (die Partie pausiert, die Würfelhand legt ab), dann alles loslassen.
+		focus_changed.emit(false)
+		release_everything()
