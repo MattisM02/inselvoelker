@@ -166,9 +166,11 @@ func _on_offered(to: Array, give: Array, want: Array) -> void:
 	_state = panel.state()
 	_last[s.game.current] = _state.last
 	if s.net != null:
-		# Online fragt der Host reihum; net_sync zeigt, wer überlegt und was herauskam.
+		# Online fragt der Host reihum; net_sync zeigt, wer überlegt und was herauskam. Jedes Angebot zählt die
+		# Nummer des Handelstischs um eins weiter (beim Gast kommt der neue Stand erst mit der Antwort).
+		var n0 := int(s.net.desk_state().get("n", 0))
 		if s.net.desk_call(s.game.current, "trade_offer", [to, give, want]):
-			_net_n = int(s.net.desk_state().get("n", 0))
+			_net_n = n0 + 1
 			_net_asked = -2
 			net_sync()
 		else:
@@ -295,6 +297,14 @@ func _trade(to: int, give: Array, want: Array) -> void:
 
 
 # ---------------------------------------------------------------- Online
+
+## Gast: Der Host lehnt das eigene Angebot ab (z. B. inzwischen nicht mehr bezahlbar): Fenster wieder zeigen.
+func net_failed() -> void:
+	if _net_n < 0 or not (s.mode == "trade_wait" or s.mode == "trade"):
+		return
+	_net_n = -1
+	_show()
+
 
 ## Zieht das eigene Angebot zurück, solange noch jemand überlegt.
 func net_cancel() -> void:

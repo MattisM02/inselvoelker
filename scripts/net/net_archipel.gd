@@ -7,8 +7,9 @@ extends RefCounted
 ## „can_…“ läuft damit von selbst online.
 ## Zustand: alle Felder des Regelkerns außer Karte, Zufall und Seed (SKIP). Die Karte geht einmal zum Start
 ## hinaus; was im Nebel liegt, kennt der Gast nicht (Gelände und Zahl erst, wenn das Feld aufgedeckt ist).
-## Der Gast rechnet nie selbst: Sein Spiegel (mirror_script) schickt jede Aktion an den Host und wartet die
-## Antwort ab.
+## Der Gast entscheidet nie selbst: Sein Spiegel (mirror_script) schickt jede Aktion an den Host, ohne auf die
+## Antwort zu warten; der Zustand des Hosts gilt. Nur reine Lagerrechnungen ohne Zufall und Nebel (PREDICT) rechnet
+## der Spiegel sofort selbst vor, damit Werkbank und Bank ohne Verzögerung antworten.
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const Board = preload("res://scripts/archipel/a_board.gd")
@@ -19,6 +20,10 @@ const EXTRA: Array[String] = ["roll", "move_storm", "end_turn", "uncraft"]
 const DENY: Array[String] = ["player_trade", "roll_with", "draw_dice", "setup", "from_dict"]
 ## Handel zwischen Spielern (a_net_desk.gd): Name -> darf nur der Spieler am Zug.
 const DESK := {"trade_offer": true, "trade_answer": false, "trade_counter": true, "trade_cancel": true}
+## Aktionen, die der Spiegel des Gastes sofort selbst vorhersagt (still, ohne Ereignisse): Sie verschieben nur
+## Waren im eigenen Lager nach Regeln, die der Gast vollständig kennt. Der Host prüft und bestätigt sie wie jede
+## andere; lehnt er ab, gilt wieder sein letzter Stand.
+const PREDICT: Array[String] = ["craft", "uncraft", "bank_trade"]
 ## Felder des Regelkerns, die nie hinausgehen.
 const SKIP: Array[String] = ["cfg", "rules", "board", "rng", "seed_value"]
 ## Gelände eines Felds im Nebel beim Gast.
@@ -374,7 +379,13 @@ static func mirror_script() -> GDScript:
 		var ret := int(info.ret)
 		var tail: String = (" -> " + str(names[ret])) if names.has(ret) else ""  # i18n: aus
 		src += "func %s(%s)%s:\n" % [n, ", ".join(parts), tail]  # i18n: aus
-		src += "\tvar r = rpc.call(\"%s\", [%s]) if rpc.is_valid() else null\n" % [n, ", ".join(use)]  # i18n: aus
+		if PREDICT.has(n):
+			# Vorhersage: erst selbst rechnen (ohne Ereignisse, die kommen mit der Antwort), nur Machbares schicken.
+			src += "\tif not rpc.is_valid():\n\t\treturn %s\n" % ("{}" if ret == TYPE_DICTIONARY else "false")  # i18n: aus
+			src += "\tset_block_signals(true)\n\tvar mine = super(%s)\n\tset_block_signals(false)\n" % ", ".join(use)  # i18n: aus
+			src += "\tif mine:\n\t\trpc.call(\"%s\", [%s], mine)\n\treturn mine\n" % [n, ", ".join(use)]  # i18n: aus
+			continue
+		src += "\tvar r = rpc.call(\"%s\", [%s], null) if rpc.is_valid() else null\n" % [n, ", ".join(use)]  # i18n: aus
 		match ret:
 			TYPE_BOOL:
 				src += "\treturn r is bool and r\n"  # i18n: aus

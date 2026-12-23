@@ -90,6 +90,9 @@ var _lobby = null
 var _lobby_dirty := false
 var _lobby_sent := ""
 var _thread: Thread = null
+## Freigaben, die nach dem Schließen im Hintergrund aus dem Router entfernt werden (UPnP braucht bis zu 2 s): Der
+## Hauptthread wartet nicht darauf. Fertige sammelt das nächste Schließen ein, den Rest finish_cleanup beim Beenden.
+static var _cleanup: Array[Thread] = []
 var _mapped := false
 var _got_lobby := false
 var _screen = null
@@ -173,11 +176,13 @@ func close() -> void:
 		host = null
 	_join_thread()
 	if _mapped and port > 0:
-		# Freigabe im Router wieder entfernen (kurz, im Hintergrund).
+		# Freigabe im Router wieder entfernen, im Hintergrund und ohne darauf zu warten (das Menü bleibt flüssig).
+		# Statisch: Der Faden hängt an keiner Sitzung, die inzwischen freigegeben sein könnte.
 		_mapped = false
-		_thread = Thread.new()
-		_thread.start(_upnp_remove.bind(port))
-		_join_thread()
+		var t := Thread.new()
+		if t.start(Callable(get_script(), "_upnp_remove").bind(port)) == OK:
+			_cleanup.append(t)
+	finish_cleanup()
 	role = ""
 	_lobby = null
 	_screen = null
@@ -319,7 +324,15 @@ func _route_found(ip: String, mapped: bool) -> void:
 	status_changed.emit()
 
 
-func _upnp_remove(p: int) -> void:
+## Fertige Aufräum-Fäden einsammeln; all = auf alle warten (beim Beenden des Spiels).
+static func finish_cleanup(all := false) -> void:
+	for t in _cleanup.duplicate():
+		if all or not t.is_alive():
+			t.wait_to_finish()
+			_cleanup.erase(t)
+
+
+static func _upnp_remove(p: int) -> void:
 	var upnp := UPNP.new()
 	if upnp.discover(1500, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS:
 		upnp.delete_port_mapping(p, "UDP")

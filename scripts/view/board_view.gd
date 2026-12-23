@@ -951,6 +951,9 @@ const CAMERA_FOLLOW := 12.0  # ~250 ms bis fast am Ziel, weich auslaufend
 ## In der Gesamtansicht steht die Kamera still (0): schon 6 % Folgen schoben große Inseln bis 16 px unter
 ## Protokoll oder Leisten. Herangezoomt folgt sie der Auswahl (siehe camera_goal).
 const FOLLOW_OVERVIEW := 0.0
+## Ab diesem Zoomanteil (0 = Gesamtansicht, 1 = ganz nah) steht der Ruhepunkt home_focus ganz in der Mitte des
+## freien Bereichs (Archipel: Zugbeginn mit Zoom 0.72 ergibt 0.51).
+const HOME_FOLLOW_T := 0.5
 ## Maus: höchste Drehung um die Insel (±30°).
 const YAW_MAX := PI / 6.0
 ## Maus: Drehung je Pixel Rechtsziehen (30° nach etwa 90 px).
@@ -1031,15 +1034,22 @@ func camera_goal() -> Dictionary:
 		return {}
 	var t := _zoom_t()
 	var center: Vector3 = _fit.target
-	var goal := center
+	# Die Gesamtansicht schaut auf die Bildmitte, das Brett liegt aber in der Mitte des freien Bereichs (neben den
+	# Spielertafeln). Beim Heranzoomen bleibt der Fokus (sonst die Brettmitte) dort, statt zur Bildmitte zu rutschen
+	# (Archipel: die Heimatinsel lag halb unter den Tafeln).
+	var free_off := _free_off.rotated(Vector3.UP, _yaw)
+	var board_c := center + free_off
+	var goal := board_c - free_off * _zoom
 	var r := _pan_radius()
 	var fp := _focus if _focus != Vector3.INF else home_focus
 	if fp != Vector3.INF:
 		var f := Vector3(fp.x, 0, fp.z)
-		var off := f - center
+		var off := f - board_c
 		if off.length() > r:
 			off = off.normalized() * r
-		goal = center + off * lerpf(FOLLOW_OVERVIEW, 1.0, t)
+		# Ruhepunkt (Heimatinsel am Zug) schon beim Zugbeginn-Zoom ganz in der Mitte, die Gesamtansicht bleibt.
+		var w := t if _focus != Vector3.INF else minf(1.0, t / HOME_FOLLOW_T)
+		goal += off * lerpf(FOLLOW_OVERVIEW, 1.0, w)
 	if _pan != Vector3.ZERO:
 		# Verschiebung: je näher herangezoomt, desto weiter; herausgezoomt ein kleiner Spielraum (Insel bleibt im Bild).
 		var lim := maxf(_pan_limit(), (goal - center).length())
@@ -1113,7 +1123,11 @@ func zoom_at(px: Vector2, d: float) -> void:
 	var p := ground_at(px)
 	if p != Vector3.INF:
 		var tgt: Vector3 = before.target
-		_pan += Vector3(p.x - tgt.x, 0.0, p.z - tgt.z) * (1.0 - _zoom / old)
+		# Ziel so, dass p am Platz bleibt; was camera_goal beim Zoomen selbst verschiebt (Mitte des freien
+		# Bereichs), gleicht die Verschiebung aus.
+		var want := tgt + Vector3(p.x - tgt.x, 0.0, p.z - tgt.z) * (1.0 - _zoom / old)
+		var now: Vector3 = camera_goal().target
+		_pan += Vector3(want.x - now.x, 0.0, want.z - now.z)
 	_clamp_pan()
 
 
@@ -3286,6 +3300,8 @@ var fit_margins: Array = []
 ## Weitere Flächen der Oberfläche im freien Bereich (Rect2 in Pixeln, z. B. das Protokoll oben rechts);
 ## x < 0 zählt vom rechten Rand. Kein Feld und kein Hafenschild liegt darunter (fit_view_free).
 var fit_blocks: Array = []
+## Auf der Brettebene: von der Bildmitte der Gesamtansicht (_fit.target) zur Mitte des freien Bereichs.
+var _free_off := Vector3.ZERO
 ## Ruheplatz der Würfel im Bild, außerhalb der Insel (vom HUD vorgegeben, siehe Hud.DICE_REST):
 ## x >= 0 vom linken Rand, x < 0 vom rechten Rand, y vom unteren Rand. INF = unten rechts im freien Bereich.
 var dice_rest := Vector2.INF
@@ -3311,6 +3327,8 @@ func fit_camera() -> void:
 	var res := fit_spread(fit_shape(false), CAMERA_DIR, CAMERA_FOV, size, rect, block_rects(fit_blocks, size))
 	var fit: Dictionary = res.fit
 	_fit = fit
+	var free_c := unproject_to_plane(rect.get_center(), fit.position, fit.target, CAMERA_FOV, size, (fit.target as Vector3).y)
+	_free_off = Vector3(free_c.x - fit.target.x, 0.0, free_c.z - fit.target.z)
 	_apply_sign_offsets(res.offsets)
 	# Die Kamera gleitet in _process hin; vor dem ersten Bild sitzt sie sofort richtig.
 	if not _cam_ready:
@@ -3542,6 +3560,11 @@ static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view:
 ## Wie fit_view in rect, aber ohne dass etwas vom Brett unter den Flächen blocks liegt (z. B. das Protokoll
 ## oben rechts). Das Brett wird so groß wie möglich: erst mittig, sonst von den Flächen weg an den Rand von
 ## rect gerückt (seine Meer-Ecken dürfen neben eine Fläche ragen); die Größe sucht eine Bisektion.
+## Größe des Bretts neben einer Sperrfläche als Anteil der größtmöglichen: dafür bleibt es mittig (gemessen mit
+## tools/brett_lage.gd: 0.96 statt 1.0 holt die Insel aus bis zu 168 px Abstand auf höchstens 12 px zur Mitte).
+const FREE_SHRINK := 0.96
+
+
 static func fit_view_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array) -> Dictionary:
 	var sign_px := sign_pixels(fov_deg, view)
 	var full := fit_view(shape.points, dir, fov_deg, view, rect, shape.signs, sign_px)
@@ -3571,17 +3594,32 @@ static func fit_view_free(shape: Dictionary, dir: Vector3, fov_deg: float, view:
 			best = fit
 			lo = s
 	if best.is_empty():
-		best = fit_view(shape.points, dir, fov_deg, view, Rect2(rect.position, rect.size * 0.3), shape.signs, sign_px)
+		return fit_view(shape.points, dir, fov_deg, view, Rect2(rect.position, rect.size * 0.3), shape.signs, sign_px)
+	# Lieber etwas kleiner und mittig als ganz groß am Rand (sonst lag die Insel bei manchen Brettern 150 px
+	# links neben der Mitte, rechts nur Wasser): bei FREE_SHRINK der größten Größe nur so weit von der Mitte weg
+	# wie nötig.
+	var size := size0 * lo * FREE_SHRINK
+	var t_lo := 0.0
+	var t_hi := 1.0
+	for step in 7:
+		var t := (t_lo + t_hi) * 0.5
+		var fit := _place_free(shape, dir, fov_deg, view, rect, inside, size, sx, sy, sign_px, t)
+		if fit.is_empty():
+			t_lo = t
+		else:
+			best = fit
+			t_hi = t
 	return best
 
 
 ## Kamera für ein Brett der Größe size (Pixel) in rect: mittig, nach unten/oben (sy), zur Seite (sx) oder in die
-## Ecke gerückt; die erste Lage, in der nichts unter blocks liegt, sonst {}.
+## Ecke gerückt, um den Anteil t des Wegs bis an den Rand von rect; die erste Lage, in der nichts unter blocks
+## liegt, sonst {}.
 static func _place_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array,
-		size: Vector2, sx: float, sy: float, sign_px: Vector2) -> Dictionary:
+		size: Vector2, sx: float, sy: float, sign_px: Vector2, t := 1.0) -> Dictionary:
 	var slack := rect.size - size
 	var c := rect.position + slack * 0.5
-	var moved := rect.position + Vector2(slack.x * (0.5 + 0.5 * sx), slack.y * (0.5 + 0.5 * sy))
+	var moved := rect.position + Vector2(slack.x * (0.5 + 0.5 * sx * t), slack.y * (0.5 + 0.5 * sy * t))
 	for pos in [c, Vector2(c.x, moved.y), Vector2(moved.x, c.y), moved]:
 		var fit := fit_view(shape.points, dir, fov_deg, view, Rect2(pos, size), shape.signs, sign_px)
 		if not shape_hits(shape, fit, fov_deg, view, blocks):
