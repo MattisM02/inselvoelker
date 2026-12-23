@@ -1,9 +1,10 @@
 extends RefCounted
 ## Eine einzige Warteschlange für alles, was beim Start im Hintergrund lädt: die Figurenmodelle (BoardView), die
-## Kartenbilder (GameCard) und die Skripte, die das Hauptmenü nicht braucht (Lobby, Partie, Archipel, Anleitung,
-## Online). Immer nur EIN Ladevorgang im Hintergrund zur Zeit: Godot 4.8 stürzt selten ab oder hängt, wenn mehrere
-## Fäden gleichzeitig laden, besonders wenn sie dieselben Unterressourcen oder Skripte berühren (Godot-Issues #118085,
-## #118824, #111202, #122539, #125989). Messung: tools/ladereihe.gd.
+## Kartenbilder (GameCard), die Skripte, die das Hauptmenü nicht braucht (Lobby, Partie, Archipel, Anleitung,
+## Online), ab Partiestart auch die übrigen Musikstücke (Audio.prefetch_music). Immer nur EIN Ladevorgang im
+## Hintergrund zur Zeit: Godot 4.8 stürzt selten ab oder hängt, wenn mehrere Fäden gleichzeitig laden, besonders wenn
+## sie dieselben Unterressourcen oder Skripte berühren (Godot-Issues #118085, #118824, #111202, #122539, #125989).
+## Messung: tools/ladereihe.gd (Programmstart), tools/musikreihe.gd (Partiestart).
 ## Ablauf: begin() (main._ready) lädt die bis dahin angemeldeten Modelle in einem Ladefaden der Reihe nach,
 ## während der Hauptfaden das Menü aufbaut. start() (nach dem ersten Menübild) stellt die Skripte nach vorn; danach
 ## lädt jeweils ein load_threaded_request nach dem anderen.
@@ -106,6 +107,11 @@ static func fetch(path: String) -> Resource:
 	if _started:
 		_next()
 	return _done[path]
+
+
+## Kennt die Reihe path (geladen, wartend oder gerade im Hintergrund)?
+static func has(path: String) -> bool:
+	return _done.has(path) or path == _running or _batch.has(path) or _queue.has(path) or _wanted.has(path)
 
 
 ## Das Skript zum Pfad (fertig übersetzt).

@@ -4692,6 +4692,13 @@ func test_music_moods() -> void:
 	if mid != "":
 		var s1 = au._stream_at(mid)
 		check(s1 != null and au._stream_at(mid) == s1, "Musikstück kommt beim zweiten Mal aus dem Cache")
+	# Vorladen nur über die Ladereihe (late_load.gd), nie eigene gleichzeitige Hintergrund-Anforderungen.
+	au.prefetch_music()
+	var own := 0
+	for p in au._all_playlist_paths():
+		if ResourceLoader.load_threaded_get_status(p) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			own += 1
+	eq(own, 0, "Musik-Vorladen stellt keine eigenen Hintergrund-Anforderungen")
 	au.free()
 	# Brett-Geometrie (Hügel, Prismen) teilen sich alle Bretter.
 	var BV = load("res://scripts/view/board_view.gd")
