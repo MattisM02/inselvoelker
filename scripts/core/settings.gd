@@ -46,7 +46,14 @@ const TEXT_SIZES: Array = [100, 115, 130]
 ## Sprache: [Wert, Anzeigename]; "auto" = Systemsprache (Deutsch, sonst Englisch).
 const LANGUAGES: Array = [["auto", "Systemsprache"], ["de", "Deutsch"], ["en", "English"]]
 
+## Version der Optionsdatei. Ältere wandelt load_settings um:
+##   1 (ohne Eintrag): Lautstärke linear in der Amplitude (bis 23.12.2026, #337) · 2: Stufen zu je 3 dB
+const FILE_VERSION := 2
+## Unix-Zeit, ab der die 3-dB-Stufen galten (#337, 23.12.2026 10:35 MEZ).
+const LINEAR_UNTIL := 1798018516
+
 const DEFAULTS := {
+	"version": FILE_VERSION,
 	"music": 8,
 	"sfx": 9,
 	"ambient": 8,
@@ -154,7 +161,30 @@ static func load_settings(path := PATH) -> Dictionary:
 	# Optionsdatei aus einer älteren Version: kein erster Start mehr, die Frage entfällt.
 	if not raw.is_empty() and not raw.has("welcomed"):
 		raw["welcomed"] = true
+	if not raw.is_empty() and not raw.has("version"):
+		raw = upgrade(raw, FileAccess.get_modified_time(path))
 	return sanitize(raw)
+
+
+## Optionsdatei ohne Versionseintrag, zuletzt geschrieben zum Zeitpunkt written_at (Unix-Zeit): Bis #337
+## (LINEAR_UNTIL) galt die alte Lautstärkekurve, die Regler werden auf gleich laut umgerechnet. Danach
+## geschrieben (noch ohne Eintrag) gelten sie schon in 3-dB-Stufen.
+static func upgrade(raw: Dictionary, written_at: int) -> Dictionary:
+	var out := raw.duplicate()
+	if written_at < LINEAR_UNTIL:
+		for key in ["music", "sfx", "ambient"]:
+			if typeof(out.get(key)) == TYPE_INT or typeof(out.get(key)) == TYPE_FLOAT:
+				out[key] = level_from_linear(int(out[key]))
+	out["version"] = FILE_VERSION
+	return out
+
+
+## Stufe der alten Lautstärkekurve (Amplitude Stufe/10) -> Stufe, die jetzt gleich laut klingt.
+static func level_from_linear(old: int) -> int:
+	if old <= 0:
+		return 0
+	var db := linear_to_db(float(mini(old, VOLUME_MAX)) / VOLUME_MAX)
+	return clampi(roundi(VOLUME_MAX + db / VOLUME_STEP_DB), 1, VOLUME_MAX)
 
 
 ## Speichert die (geprüften) Einstellungen. Liefert den Godot-Fehlercode.

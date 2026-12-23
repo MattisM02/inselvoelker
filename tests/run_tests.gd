@@ -93,7 +93,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -6578,6 +6578,101 @@ func test_save_versions() -> void:
 		eq(have.board.keys(), want.board.keys(), "Brettfelder wie in Version %d (sonst siehe SaveGame.VERSION)" % SaveGame.VERSION)
 	TestSaves.clear(SaveSlots.dir)
 	SaveSlots.dir = old
+
+
+## Echte Dateien älterer Spielstände (tools/altstaende_erzeugen.gd im worktree des Commits vor #307 bzw. #339):
+## klassisch auf allen Brettern mitten im Zug, beim Abwurf, Räuber, Klau und offenen Angebot, dazu Archipel.
+## Alle laden mit Brett, Siegziel und Teilen der heutigen Regeln und lassen sich zu Ende spielen.
+func test_save_old_builds() -> void:
+	var old: String = SaveSlots.dir
+	TestSaves.isolate("test_saves_alt")
+	DirAccess.make_dir_recursive_absolute(SaveSlots.dir)
+	var radius := {"standard": 2, "gross": 3, "riesig": 4}
+	var goal := {"standard": 10, "gross": 15, "riesig": 20}
+	var phases := {"laufend": Game.Phase.MAIN, "handel": Game.Phase.TRADE_PENDING, "abwurf": Game.Phase.DISCARD,
+		"raeuber": Game.Phase.MOVE_STORM, "klau": Game.Phase.STEAL}
+	var count := 0
+	for build in ["vor307", "vor339"]:
+		var base: String = "res://tests/fixtures/altstaende/" + build
+		for f in DirAccess.get_files_at(base):
+			if not f.ends_with(".json"):
+				continue
+			var name: String = "%s/%s" % [build, f.get_basename()]
+			if f == "archipel.json":
+				var doc = JSON.parse_string(FileAccess.get_file_as_string(base.path_join(f)))
+				var ag = AGame.new()
+				if not eq(ag.from_dict(AGame.load_config(), doc.state), "", name + ": Archipel ladbar"):
+					continue
+				var abot = ABot.new(3)
+				for i in 20000:
+					if ag.phase == AGame.Phase.GAME_OVER:
+						break
+					abot.step(ag)
+				eq(ag.phase, AGame.Phase.GAME_OVER, name + ": Archipel bis zum Sieg spielbar")
+				count += 1
+				continue
+			var board := f.get_basename().get_slice("_", 0)
+			_write_text(SaveSlots.path(1), FileAccess.get_file_as_string(base.path_join(f)))
+			var info: Dictionary = SaveSlots.read(1)
+			if not check(info.status == "ok", "%s: lesbar (%s)" % [name, info.err]):
+				continue
+			eq(str(info.data.options.get("board", "")), board, name + ": Brettgröße in den Optionen")
+			var bcfg: Dictionary = Game.load_config("res://data/balance.json", board)
+			var r: Dictionary = SaveGame.from_dict(info.data.state, bcfg)
+			if not check(r.game != null, "%s: ladbar (%s)" % [name, r.err]):
+				continue
+			var g = r.game
+			count += 1
+			eq(g.board.radius, radius[board], name + ": Brett")
+			eq(int(g.cfg.win_points), goal[board], name + ": Siegziel")
+			eq(g.phase, phases[f.get_basename().get_slice("_", 1)], name + ": Phase")
+			# Teile: übrig + gebaut = Regel von heute (alte „Groß“-Stände hatten 15/5/4).
+			var pieces: Dictionary = g.cfg.pieces
+			for p in g.players:
+				var built := [0, 0, 0]
+				for v in g.buildings:
+					if int(g.buildings[v].player) == p.index:
+						built[1 if g.buildings[v].city else 0] += 1
+				for e in g.roads:
+					if int(g.roads[e]) == p.index:
+						built[2] += 1
+				eq([p.settlements_left + built[0], p.cities_left + built[1], p.roads_left + built[2]],
+					[int(pieces.settlement), int(pieces.city), int(pieces.road)], "%s: Teile Spieler %d" % [name, p.index + 1])
+			var b = Bot.new(3)
+			for i in 30000:
+				if g.phase == Game.Phase.GAME_OVER:
+					break
+				b.step(g)
+			eq(g.phase, Game.Phase.GAME_OVER, name + ": bis zum Sieg spielbar")
+	eq(count, 30, "alle Alt-Dateien geprüft")
+	TestSaves.clear(SaveSlots.dir)
+	SaveSlots.dir = old
+	# Optionsdateien: vor #337 (Lautstärke linear) klingen die Regler nach dem Umrechnen gleich laut,
+	# danach geschriebene (noch ohne Versionseintrag) bleiben, wie sie sind.
+	eq(range(11).map(func(lv): return Settings.level_from_linear(lv)), [0, 3, 5, 7, 7, 8, 9, 9, 9, 10, 10], "alte Stufe -> gleich laut")
+	for lv in range(1, 11):
+		check(absf(Settings.volume_db(Settings.level_from_linear(lv)) - linear_to_db(lv / 10.0)) <= 1.6,
+			"alte Stufe %d höchstens 1,6 dB anders" % lv)
+	for c in [["vor337/settings", Settings.LINEAR_UNTIL - 60, [9, 7, 10]], ["vor337/settings_leise", Settings.LINEAR_UNTIL - 60, [3, 8, 0]],
+			["vor339/settings", Settings.LINEAR_UNTIL + 60, [7, 3, 10]], ["vor339/settings_leise", Settings.LINEAR_UNTIL + 60, [1, 5, 0]]]:
+		var cf := ConfigFile.new()
+		eq(cf.load("res://tests/fixtures/altstaende/%s.cfg" % c[0]), OK, c[0] + ": lesbar")
+		var raw := {}
+		for key in Settings.DEFAULTS:
+			if cf.has_section_key(Settings.SECTION, key):
+				raw[key] = cf.get_value(Settings.SECTION, key)
+		check(not raw.has("version"), c[0] + ": alte Datei ohne Versionseintrag")
+		var s: Dictionary = Settings.sanitize(Settings.upgrade(raw, c[1]))
+		eq([s.music, s.sfx, s.ambient], c[2], c[0] + ": Lautstärken")
+		eq([s.board, s.ui_scale, s.bot_speed, s.welcomed], ["gross", 110, "fast", true] if not c[0].ends_with("leise") else ["standard", 100, "normal", false],
+			c[0] + ": übrige Werte")
+		eq(int(s.version), Settings.FILE_VERSION, c[0] + ": jetzt mit Versionseintrag")
+	# Ganz über die Datei: einmal umgerechnet, gespeichert und wieder geladen bleibt es dabei.
+	var tmp := "user://test_settings_alt_%d.cfg" % OS.get_process_id()
+	var up: Dictionary = Settings.sanitize(Settings.upgrade({"music": 7, "sfx": 3, "ambient": 10}, Settings.LINEAR_UNTIL - 1))
+	Settings.save_settings(up, tmp)
+	eq([Settings.load_settings(tmp).music, Settings.load_settings(tmp).sfx], [9, 7], "umgerechnete Datei bleibt beim Laden gleich")
+	DirAccess.remove_absolute(tmp)
 
 
 ## Umzug aus dem alten Speicherort: kopiert einmal, überschreibt und belebt hier nichts wieder.
