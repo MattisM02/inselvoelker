@@ -3,6 +3,9 @@ extends RefCounted
 ## der aus den Spielereignissen (Game.event) Erfolge freischaltet. Die Liste steht auch in docs/steam.md;
 ## die Kennungen müssen dort und in Steamworks gleich heißen.
 ## Erfolge zählen nur für Menschen; nach Testhilfen (Rohstoffe geben, Sofortsieg) zählt die Partie nicht mehr.
+## Sieg-Erfolge (Sieg, Volk, alle Völker, Blitzsieg, sehr großes Brett) gibt es im klassischen Spiel nur, wenn das
+## Siegziel mindestens die Vorgabe des Bretts ist (10/15/20; Mattis 23.12.2026). Das Archipel hat kein
+## einstellbares Ziel und spielt immer auf seine Vorgabe.
 ## Das Archipel zählt für die allgemeinen Erfolge (Partie beenden, Sieg, Sieg mit Volk, alle Völker, Blitzsieg),
 ## die übrigen gibt es nur im klassischen Spiel.
 
@@ -72,6 +75,11 @@ static func all_texts() -> Array:
 
 ## Erfolge eines Siegs, die beide Spiele teilen: Sieg, Sieg mit dem Volk, alle Völker, Blitzsieg.
 class Wins:
+	## Spielt die Partie mindestens auf die Vorgabe des Bretts (win_points_board aus Game.load_config)?
+	static func full_goal(cfg: Dictionary) -> bool:
+		var wp := int(cfg.get("win_points", 10))
+		return wp >= int(cfg.get("win_points_board", wp))
+
 	static func give(give_id: Callable, people: String, rounds: int) -> void:
 		give_id.call("FIRST_WIN")
 		if WIN_BY_PEOPLE.has(people):
@@ -207,7 +215,7 @@ class Tracker:
 			if not tainted:
 				var mine: Array = game.players.filter(func(q): return _human(q.index)).map(func(q): return str(q.people_id))
 				PlayerStats.record(mine, str(game.players[p].people_id), rounds)
-		if not _human(p):
+		if not _human(p) or not Wins.full_goal(game.cfg):
 			return
 		Wins.give(_give, str(game.players[p].people_id), rounds if game.turn_number > 0 else 0)
 		if str(_options.get("board", "")) == "riesig":
