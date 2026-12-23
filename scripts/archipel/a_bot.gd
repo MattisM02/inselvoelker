@@ -25,12 +25,59 @@ const EXPAND_ROUNDS := 12.0
 ## Ab so vielen Stück wird ein Rohstoff auch dann verarbeitet, wenn der nächsten Stufe noch anderes fehlt.
 const SPARE_RAW := 8
 
+## Stufen wie im klassischen Spiel (scripts/ai/bot.gd, LEVELS). Schwer spielt den vollen Plan; darunter bleiben
+## nachvollziehbare Lücken, die kein Volk stärker treffen als ein anderes (weniger Bankhandel kostete die
+## Handelsliga doppelt, liegen gelassene Werkstattkraft das Bergvolk, eine andere Reihenfolge der Wünsche half
+## manchen Völkern sogar, ein Zugende vor jedem Bau traf die Völker mit vielen kleinen Bauten): Mit HESITATE_CHANCE
+## zögert er einen ganzen Zug lang und baut nichts (Herstellen und Handel wie sonst), und den Sturm zielt er
+## grober (Streuung der Bewertung).
+const HESITATE_CHANCE := {"easy": 0.75, "medium": 0.5, "hard": 0.0}
+## Langsamere Partien nützen der Handelsliga und schaden dem Seefahrerbund (Messung 23.12.2026 mit
+## tests/a_level_sim.gd): je Stufe und Volk ein Zuschlag auf HESITATE_CHANCE, damit auch bei vier Leichten oder
+## Mittleren jedes Volk etwa gleich oft gewinnt.
+const HESITATE_PEOPLE := {
+	"easy": {"handelsliga": 0.06, "waldlaeufer": -0.08, "seefahrerbund": -0.1},
+	"medium": {"handelsliga": 0.11, "waldlaeufer": -0.05, "seefahrerbund": -0.125},
+}
+const STORM_NOISE := {"easy": 1.0, "medium": 0.5, "hard": 0.25}
+
 var rng := RandomNumberGenerator.new()
 var _reach_cache := {}
+## Platz → Stufe ("easy", "medium", "hard"); ohne Eintrag spielt der Computer wie Schwer (Simulation, Tests).
+var levels := {}
+var _hesitate_turn := -1
+var _hesitate := false
 
 
 func _init(seed_value := 1) -> void:
 	rng.seed = seed_value
+
+
+## Stufen aus den Plätzen übernehmen ({"bot": bool, "level": String}); Computer ohne Stufe: Mittel.
+func set_levels_from_seats(seats: Array) -> void:
+	levels = {}
+	for i in seats.size():
+		if bool(seats[i].get("bot", false)):
+			var lv := str(seats[i].get("level", "medium"))
+			levels[i] = lv if HESITATE_CHANCE.has(lv) else "medium"
+
+
+func _level(p: int) -> String:
+	return str(levels.get(p, "hard"))
+
+
+## Würfelt, ob Platz p diese Gelegenheit nutzt (Schwer immer, ohne Zufall zu verbrauchen).
+## Zögert Platz p in diesem Zug? Einmal je Zug gewürfelt (Schwer nie, ohne Zufall zu verbrauchen).
+func _hesitates(g: AGame, p: int) -> bool:
+	var lv := _level(p)
+	var q := float(HESITATE_CHANCE.get(lv, 0.0))
+	if q <= 0.0:
+		return false
+	if _hesitate_turn != g.turn:
+		_hesitate_turn = g.turn
+		q += float(HESITATE_PEOPLE.get(lv, {}).get(str(g.players[p].people), 0.0))
+		_hesitate = rng.randf() < q
+	return _hesitate
 
 
 ## Eine Handlung. Liefert ihre Art ("roll", "storm", "trade", "end", "over" oder die Bauart).
@@ -74,6 +121,9 @@ func _main_step(g: AGame, p: int) -> String:
 			for i in GOODS:
 				if cost[i] > maxi(0, stock[i] - reserved[i]):
 					ok = false
+			if ok and _hesitates(g, p):
+				g.end_turn()
+				return "end"
 			if ok and g.builds_left <= 0:
 				# Alle Bauaktionen verbraucht, aber noch ein Bau bezahlbar: 1 Quader gibt eine mehr.
 				if g.extra_build(p):
@@ -626,7 +676,8 @@ func _storm_target(g: AGame, p: int) -> int:
 		var score := 0.0
 		for q in harm:
 			score += harm[q] * weight[q] if q != p else 0.0
-		score = score * rng.randf_range(0.75, 1.25) + rng.randf()
+		var noise := float(STORM_NOISE.get(_level(p), 0.25))
+		score = score * rng.randf_range(1.0 - noise, 1.0 + noise) + rng.randf()
 		if harm.has(p):
 			score -= 1000.0 + harm[p]
 		if score > best_score:
