@@ -106,11 +106,13 @@ static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tin
 	var w := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var squeeze := minf(1.0, room / maxf(w, 1.0))
 	var mid := rect.position.x + rect.size.x * 0.5
+	# Grundlinie aus der Oberlänge der Schrift: Das Wort steht ganz innerhalb der Karte, nicht auf dem Rand.
+	var base := rect.position.y + 3.0 + f.get_ascent(fs)
 	ci.draw_set_transform(Vector2(mid * (1.0 - squeeze), 0), 0.0, Vector2(squeeze, 1.0))
-	ci.draw_string(f, Vector2(mid - w * 0.5, rect.position.y + 15), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UITheme.INK, tint.a))
+	ci.draw_string(f, Vector2(mid - w * 0.5, base), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UITheme.INK, tint.a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var s := rect.size.x * 0.8
-	draw_good(ci, Rect2(rect.position + Vector2((rect.size.x - s) * 0.5, 16), Vector2(s, s)), good, tint.a < 1.0)
+	var s := minf(rect.size.x * 0.8, rect.end.y - base - 4.0)
+	draw_good(ci, Rect2(Vector2(mid - s * 0.5, base + 2.0), Vector2(s, s)), good, tint.a < 1.0)
 
 
 static func back(col: Color, n: int, px := Vector2(30, 40)) -> Control:
