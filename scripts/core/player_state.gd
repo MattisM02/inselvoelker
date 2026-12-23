@@ -23,6 +23,10 @@ var ability_used_this_turn := false
 ## Gekaufte Stufen der Volksfähigkeit (Stufen in ability.levels, Preise in ability.level_costs).
 var ability_bought := 0
 var dev_played_this_turn := false
+## Höchste bisher erreichte Punktzahl und der Zug, in dem sie erreicht wurde (Gleichstand, wenn die
+## Partie ohne Sieger endet: wer zuletzt Punkte gewann, liegt vorn).
+var vp_seen := 0
+var vp_turn := -1
 
 
 ## Name des Volks („Seefahrerbund“).

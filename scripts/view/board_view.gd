@@ -2893,6 +2893,15 @@ func _build_chip(i: int) -> void:
 		pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pip.position = Vector3((k - (n_pips - 1) * 0.5) * 0.045, 0.043, 0.19)
 		chip.add_child(pip)
+	# 6 und 8 tragen zusätzlich einen feinen Ring am Rand: Rot allein verschwindet bei Rot-Grün-Schwäche.
+	if hot:
+		var ring := MeshInstance3D.new()
+		ring.name = "HotRing"
+		ring.mesh = _shared("chip_hot_ring", _ring_mesh.bind(CHIP_R - 0.022, 0.02))
+		ring.material_override = _matte(ink)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position.y = 0.04
+		chip.add_child(ring)
 	# Rohstoffsymbol oben am Chip.
 	if Res.TERRAIN_RES.has(h.terrain):
 		var ic := MeshInstance3D.new()

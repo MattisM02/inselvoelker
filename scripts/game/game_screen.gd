@@ -538,10 +538,13 @@ func _name(p: int) -> String:
 
 
 ## Protokollzeile zu einem Spieler bei einer 7 (h aus dem Ereignis „seven“: player, cards, limit, discard).
-static func seven_line(who: String, h: Dictionary) -> String:
+## base: Grenze der Regel; wer früher abwerfen muss (Handelsliga), wirft „schon“ ab, wer später muss „erst“.
+static func seven_line(who: String, h: Dictionary, base := 7) -> String:
 	var cards := UiTheme.cards(int(h.cards))
 	if int(h.discard) > 0:
 		return "%s: %s, wirft %d ab." % [who, cards, int(h.discard)]
+	if int(h.limit) < base:
+		return "%s: %s, wirft schon ab %d ab." % [who, cards, int(h.limit) + 1]
 	return "%s: %s, wirft erst ab %d ab." % [who, cards, int(h.limit) + 1]
 
 
@@ -3365,7 +3368,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			tally = {"head": "Ertrag: ", "gains": got}
 			text = "Ertrag: " + ("; ".join(parts) if not parts.is_empty() else "nichts")
 		"shortage":
-			text = ("Die Bank hat nicht genug %s – es gibt nur den Rest." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt es.") % Res.NAMES[d.resource]
+			text = ("Die Bank hat nicht genug %s – es gibt nur den Rest." if d.get("part", false) else "Die Bank hat zu wenig %s – niemand bekommt etwas.") % Res.NAMES[d.resource]
 		"undo":
 			text = "%s nimmt %s zurück." % [_name(d.player), {"road": "die Straße", "settlement": "die Siedlung", "city": "die Stadt", "bank_trade": "den Tausch mit der Bank"}.get(str(d.kind), "die letzte Aktion")]
 		"built":
@@ -3379,7 +3382,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				var turn_no := int(game.turn_number)
 				hud.add_log("Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.", int(game.active), turn_no, kind)
 				for h in d.hands:
-					hud.add_log(seven_line(_name(int(h.player)), h), int(h.player), turn_no, kind)
+					hud.add_log(seven_line(_name(int(h.player)), h, int(game.cfg.get("discard_more_than", 7))), int(h.player), turn_no, kind)
 		"discarded":
 			text = "%s wirft %d Karten ab." % [_name(d.player), d.count]
 		"storm":
@@ -3411,7 +3414,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"trade_done":
 			text = "Handel: %s gibt %s, %s gibt %s." % [_name(d.from), Res.describe(d.give), _name(d.to), Res.describe(d.want)]
 			if str(d.get("reason", "")) != "":
-				text += " (%s %s)" % [_name(d.to), d.reason]
+				text = "Handel: %s gibt %s, %s gibt %s (%s %s)." % [_name(d.from), Res.describe(d.give), _name(d.to), Res.describe(d.want), _name(d.to), d.reason]
 		"trade_withdrawn":
 			text = "%s zieht das Angebot an %s zurück." % [_name(d.from), _name(d.to)]
 		"trade_declined":
@@ -3428,7 +3431,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s hat jetzt die Stärkste Wache (%d)." % [_name(d.player), d.count]
 		"win":
 			_note_vp()
-			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
+			if d.get("no_points_left", false):
+				text = "Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten." % [_name(d.player), d.vp]
+			else:
+				text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
 		"win_waiting":
 			text = "%s hat %d Siegpunkte – Sieg erst zu Beginn des eigenen Zugs." % [_name(d.player), d.vp]
 		"debug_give":
