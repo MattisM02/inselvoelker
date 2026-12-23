@@ -22,13 +22,17 @@ var failed := 0
 var _port := PORT
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _initialize() -> void:
+	ErrorGuard.install()
 	for t in ["test_actions", "test_state", "test_fog", "test_bad_input", "test_desk", "test_full_game", "test_reconnect"]:
 		var before := failed
 		call(t)
 		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
 	print("ARCHIPEL_NET_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	quit(0 if failed == 0 else 1)
+	quit(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:
@@ -62,9 +66,20 @@ func _new_game(seed_value: int, count := 4) -> AGame:
 	return g
 
 
+## Nächster freier Port: belegte (paralleler Testlauf, anderes Programm) still überspringen.
+static func _free_port_after(p: int) -> int:
+	while true:
+		p += 1
+		var probe := PacketPeerUDP.new()
+		if probe.bind(p, "127.0.0.1") == OK:
+			probe.close()
+			return p
+	return p
+
+
 ## Host mit echter Partie, ein Gast auf Platz seat. bots: Plätze, die am Handelstisch ein Computer beantwortet.
 func _session(seat: int, seed_value := 11, count := 4) -> Dictionary:
-	_port += 1
+	_port = _free_port_after(_port)
 	var secret := NetCode.new_code()
 	var host := NetHost.new()
 	eq(host.start(_port, secret, "127.0.0.1"), OK, "Host gestartet")

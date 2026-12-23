@@ -71,6 +71,12 @@ func is_open() -> bool:
 ## Host starten. Liefert OK oder einen Fehler (Port belegt).
 func start_host(port: int, code: String, bind := "*") -> int:
 	close()
+	# Belegten Port vorher still prüfen: ENet meldet sonst bei jedem Fehlversuch einen Engine-Fehler ins Log
+	# (OnlineSession probiert mehrere Ports der Reihe nach).
+	var probe := PacketPeerUDP.new()
+	if probe.bind(port, bind) != OK:
+		return ERR_ALREADY_IN_USE
+	probe.close()
 	_conn = ENetConnection.new()
 	var err := _conn.create_host_bound(bind, port, MAX_PEERS, 1)
 	if err == OK:

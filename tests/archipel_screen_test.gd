@@ -16,7 +16,11 @@ var _checks := 0
 var _fails := 0
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	_run.call_deferred()
 
 
@@ -1451,4 +1455,4 @@ func _run() -> void:
 	s.queue_free()
 	await get_tree().process_frame
 	print("Archipel-Bildschirm: %d Prüfungen, %d Fehler" % [_checks, _fails])
-	get_tree().quit(1 if _fails > 0 else 0)
+	get_tree().quit(ErrorGuard.code(_fails == 0))

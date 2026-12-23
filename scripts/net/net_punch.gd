@@ -60,7 +60,8 @@ func setup(p_wire, probe_key: PackedByteArray, nonce: String, host: bool) -> voi
 
 
 func set_key(probe_key: PackedByteArray) -> void:
-	_key = _crypto.hmac_digest(HashingContext.HASH_SHA256, probe_key, _nonce.to_utf8_buffer())
+	# Noch kein Schlüssel (Gast vor dem Austausch): leer lassen, statt HMAC mit leerem Schlüssel (Engine-Fehler).
+	_key = PackedByteArray() if probe_key.is_empty() else _crypto.hmac_digest(HashingContext.HASH_SHA256, probe_key, _nonce.to_utf8_buffer())
 
 
 ## Eigene Adressen sammeln. stun: [[ip, port], …] (schon aufgelöst), local_ips: Adressen im eigenen Netz.

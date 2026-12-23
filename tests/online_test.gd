@@ -20,7 +20,11 @@ var router: Node
 var main
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	var saves := TestSaves.isolate("online_test_saves")
 	OnlineSession.internet_enabled = false
 	OnlineSession.bind_address = "127.0.0.1"
@@ -39,7 +43,7 @@ func _ready() -> void:
 	await frames(3)
 	TestSaves.clear(saves)
 	print("ONLINE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	get_tree().quit(0 if failed == 0 else 1)
+	get_tree().quit(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:

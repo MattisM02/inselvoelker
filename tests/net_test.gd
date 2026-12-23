@@ -29,7 +29,11 @@ var failed := 0
 var _port := PORT
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _initialize() -> void:
+	ErrorGuard.install()
 	cfg = Game.load_config()
 	for t in ["test_code", "test_crypto", "test_pake", "test_proto", "test_view", "test_rules", "test_wrong_code",
 			"test_bad_messages", "test_pointer", "test_full_game", "test_reconnect", "test_ask"]:
@@ -37,7 +41,7 @@ func _initialize() -> void:
 		call(t)
 		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
 	print("NET_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	quit(0 if failed == 0 else 1)
+	quit(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:
@@ -54,8 +58,19 @@ func eq(a, b, msg: String) -> bool:
 
 
 func _next_port() -> int:
-	_port += 1
+	_port = _free_port_after(_port)
 	return _port
+
+
+## Nächster freier Port: belegte (paralleler Testlauf, anderes Programm) still überspringen.
+static func _free_port_after(p: int) -> int:
+	while true:
+		p += 1
+		var probe := PacketPeerUDP.new()
+		if probe.bind(p, "127.0.0.1") == OK:
+			probe.close()
+			return p
+	return p
 
 
 func _new_game(seed_value := 11) -> Game:

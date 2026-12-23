@@ -77,7 +77,11 @@ var _save_dir := ""
 var _expected_hash := ""
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# Zufallstasten sollen keinen Host im Netz öffnen; das Online-Spiel prüfen online_test und online_game_test.
 	load("res://scripts/ui/main_menu.gd").online_enabled = false
@@ -700,7 +704,7 @@ func _finish(msg: String) -> void:
 	print("UI_FUZZ ", msg)
 	_remove_save_dir()
 	set_process(false)
-	Audio.quit_game(0 if msg.begins_with("OK") else 1)
+	Audio.quit_game(ErrorGuard.code(msg.begins_with("OK")))
 
 
 ## Löscht die Spielstände dieses Laufs samt Ordner.

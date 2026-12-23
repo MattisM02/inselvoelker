@@ -2159,6 +2159,15 @@ func _prop_size(e: Array, f: float) -> void:
 	var p: Node3D = e[0]
 	p.scale = (e[2] as Vector3) * maxf(f, 0.001)
 	p.visible = f > 0.001
+	var smoke: Variant = p.get_meta("smoke") if p.has_meta("smoke") else null
+	if smoke != null and is_instance_valid(smoke) and smoke.has_meta("smoke_at"):
+		var at: Array = smoke.get_meta("smoke_at")
+		var smm := at[0] as MultiMesh
+		smoke.set_meta("hidden", 1.0 - clampf(f, 0.0, 1.0))
+		for k in 3:
+			var c: Color = smm.get_instance_custom_data(int(at[1]) + k)
+			c.g = 1.0 - clampf(f, 0.0, 1.0)
+			smm.set_instance_custom_data(int(at[1]) + k, c)
 	var parts: Array = p.find_children("*", "MeshInstance3D", true, false)
 	parts.append(p)
 	var pivot: Vector3 = _relative_transform(p, _static).origin
@@ -2246,7 +2255,11 @@ func _add_props(tile: Node3D, terrain: String, i: int, terrace := true) -> void:
 				p.visible = false  # unsichtbar: kommt nicht ins MultiMesh
 		# Rauch aus Brennofen und Bauwagen-Ofenrohr.
 		if model == "prop_brennofen" or model == EASTER_EGG:
-			_add_smoke(tile, smoke_at)
+			var smoke := _add_smoke(tile, smoke_at)
+			if smoke != null and archipel_props and entry.size() < 5:
+				# Weicht die Requisite einem Gebäude, verschwindet ihr Rauch mit (_prop_size, _build_smoke).
+				smoke.set_meta("prop", p)
+				p.set_meta("smoke", smoke)
 
 
 ## Flügelkreuz der Windmühle (das Modell hat nur die Nabe): 4 Flügel mit Holm und Segel,
@@ -2770,16 +2783,17 @@ static func _sheep_mesh() -> Mesh:
 
 
 ## Rauchquelle: drei Comic-Wölkchen als Billboards, ganz im Shader animiert (höchstens MAX_SMOKE Quellen).
-func _add_smoke(root: Node3D, pos: Vector3) -> void:
+func _add_smoke(root: Node3D, pos: Vector3) -> Node3D:
 	if _smoke_count >= MAX_SMOKE:
 		_smoke_full = true
-		return
+		return null
 	_smoke_count += 1
 	var smoke := Node3D.new()
 	smoke.name = "Smoke"
 	smoke.position = pos
 	# Nur eine Markierung; _build_smoke() macht aus allen Quellen ein einziges MultiMesh.
 	root.add_child(smoke)
+	return smoke
 
 
 ## Alle Rauchquellen des Bretts als ein MultiMesh (3 Wölkchen je Quelle, Phase in INSTANCE_CUSTOM).
@@ -2801,9 +2815,14 @@ func _build_smoke() -> void:
 	for si in sources.size():
 		var t := _relative_transform(sources[si], _static)
 		t.basis = Basis()
+		# INSTANCE_CUSTOM.y: 1 = ausgeblendet (Requisite ist einem Gebäude gewichen).
+		var prop: Variant = sources[si].get_meta("prop") if sources[si].has_meta("prop") else null
+		var hidden := 1.0 if prop != null and is_instance_valid(prop) and bool(prop.get_meta("gone", false)) else 0.0
+		sources[si].set_meta("smoke_at", [mm, si * 3])
+		sources[si].set_meta("hidden", hidden)
 		for k in 3:
 			mm.set_instance_transform(si * 3 + k, t)
-			mm.set_instance_custom_data(si * 3 + k, Color(k / 3.0 + randf() * 0.1, 0, 0, 0))
+			mm.set_instance_custom_data(si * 3 + k, Color(k / 3.0 + randf() * 0.1, hidden, 0, 0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "SmokeBatch"
 	mmi.multimesh = mm

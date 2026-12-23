@@ -27,7 +27,11 @@ var failed := 0
 var _main: Node
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -39,25 +43,25 @@ func _ready() -> void:
 		await test_duo_full_game()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(0 if failed == 0 else 1)
+		Audio.quit_game(ErrorGuard.code(failed == 0))
 		return
 	if "--only-resign" in OS.get_cmdline_user_args():
 		await test_resign()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(0 if failed == 0 else 1)
+		Audio.quit_game(ErrorGuard.code(failed == 0))
 		return
 	if "--only-lobby" in OS.get_cmdline_user_args():
 		await test_duo_build_and_lobby()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(0 if failed == 0 else 1)
+		Audio.quit_game(ErrorGuard.code(failed == 0))
 		return
 	if "--only-seven" in OS.get_cmdline_user_args():
 		await _k01_tests()
 		print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 		TestSaves.clear(saves)
-		Audio.quit_game(0 if failed == 0 else 1)
+		Audio.quit_game(ErrorGuard.code(failed == 0))
 		return
 	test_build_seats()
 	test_lobby_bots()
@@ -86,7 +90,7 @@ func _ready() -> void:
 	await test_tutorial_fit_and_keys()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
-	Audio.quit_game(0 if failed == 0 else 1)
+	Audio.quit_game(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:

@@ -20,7 +20,11 @@ var _checks := 0
 const MonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _initialize() -> void:
+	ErrorGuard.install()
 	_test_map()
 	_test_start()
 	_test_yield_and_fleiss()
@@ -45,7 +49,7 @@ func _initialize() -> void:
 	_test_bots()
 	_test_rand_boxed_in()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
-	quit(0 if _fails == 0 else 1)
+	quit(ErrorGuard.code(_fails == 0))
 
 
 func _ok(cond: bool, text: String) -> void:
