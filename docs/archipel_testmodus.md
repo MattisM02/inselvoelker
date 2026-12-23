@@ -48,7 +48,7 @@ Ladung, Abreißen, Schiffe in Runden) etwas anderes sagen, sind sie überholt un
 
 ## So startet man
 
-Hauptmenü → „Neues Spiel“ → Zeile „Modus“ auf „Archipel (Test)“ → Weiter → Lobby wie gewohnt. Voreingestellt bleibt „Klassisch“. Liegt eine gespeicherte Archipel-Partie vor, bietet die Zeile „Modus“ zusätzlich „Archipel fortsetzen“.
+Hauptmenü → „Neues Spiel“ → Zeile „Modus“ auf „Archipel“ (bis 23.12.2026 „Archipel (Test)“) → Weiter → Lobby wie gewohnt. Voreingestellt bleibt „Klassisch“. Liegt eine gespeicherte Archipel-Partie vor, bietet die Zeile „Modus“ zusätzlich „Archipel fortsetzen“.
 
 Aufruf: `godot --headless --audio-driver Dummy --path . -s res://tests/archipel_sim.gd -- 200 1 4`
 

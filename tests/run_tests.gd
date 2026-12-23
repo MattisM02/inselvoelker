@@ -91,7 +91,7 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_bank_per_board", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_safe_file", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
@@ -1971,6 +1971,17 @@ func test_win_points_by_board() -> void:
 	eq(PauseMenu.rules_text(big).contains("15 Siegpunkte"), true, "Regeltext nennt 15")
 
 
+## Bank je Brettgröße (Mattis 23.12.2026): Normal 19, Groß 24, Sehr groß 29 Karten je Rohstoff.
+func test_bank_per_board() -> void:
+	for pair in [["standard", 19], ["gross", 24], ["riesig", 29]]:
+		var c := Game.load_config("res://data/balance.json", pair[0])
+		eq(int(c.bank_per_resource), pair[1], "%s: Bank je Rohstoff" % pair[0])
+		var g = Game.new()
+		g.setup(c, ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+		eq(Array(g.bank), [pair[1], pair[1], pair[1], pair[1], pair[1]], "%s: Bank zu Beginn" % pair[0])
+		check(not c.board.has("bank_per_resource"), "%s: Bankwert nicht im Brett" % pair[0])
+
+
 ## Kann niemand mehr Punkte holen (Stapel leer, keine Teile), endet die Partie: die meisten Punkte gewinnen,
 ## bei Gleichstand wer sie zuletzt erreicht hat. Groß hat 7 Siedlungen, 6 Städte, 20 Straßen.
 func test_no_points_left() -> void:
@@ -3183,8 +3194,15 @@ func test_hud_kit() -> void:
 		eq(Medallion.avatar_path(id), "res://assets/portraits/%s.webp" % id, "%s: Porträt austauschbar über eine Datei" % id)
 		check(Medallion.avatar(id) != null, "%s: Low-Poly-Porträt vorhanden" % id)
 	for st in ["normal", "hover", "focus", "pressed", "disabled"]:
-		check(UiThemeScript.button_box(st) is StyleBoxFlat, "Knopfzustand %s" % st)
-	check(UiThemeScript.button_box("focus").border_color == UiThemeScript.GOLD, "Fokus mit Goldrand")
+		for role in ["neutral", "haupt", "ja", "nein"]:
+			var kb = UiThemeScript.button_box(st, UiThemeScript.R_M, role)
+			check(kb is StyleBox and kb.get_script() == UiThemeScript.KtBox, "Knopfzustand %s (%s)" % [st, role])
+			eq(kb.get_minimum_size(), UiThemeScript.button_box("normal").get_minimum_size(), "Knopf %s/%s: Zustand ändert die Größe nicht" % [st, role])
+			var kt_text: Color = UiThemeScript.button_text(st, role)
+			for kt_bg in [kb.bg_color, kb._edge()]:
+				check(UiThemeScript.contrast(kt_text, kt_bg) >= 4.5, "Knopf %s/%s: Text lesbar (%.1f)" % [st, role, UiThemeScript.contrast(kt_text, kt_bg)])
+	check(UiThemeScript.button_box("focus").focus and not UiThemeScript.button_box("normal").focus, "Gewählt: zweite Außenlinie mit Rauten")
+	check(UiThemeScript.button_box("pressed").pressed and UiThemeScript.button_box("pressed").shadow_size == 0.0, "Gedrückt: Schatten innen, außen keiner")
 	check(UiThemeScript.frame_box() == UiThemeScript.frame_box(), "Rahmen wird zwischengespeichert")
 
 	var g = Game.new()
@@ -3619,24 +3637,34 @@ func test_theme_fonts_and_panels() -> void:
 	for path in ["res://scripts/ui/lobby.gd", "res://scripts/ui/options_list.gd", "res://scripts/ui/main_menu.gd", "res://scripts/ui/hud.gd", "res://scripts/game/game_screen.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(not src.contains("◀") and not src.contains("▶"), "%s: keine winzigen ◀ ▶" % path)
-	for f in ["OFL-Alegreya.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
+	for f in ["OFL-Alegreya.txt", "OFL-Cinzel.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
 		check(FileAccess.file_exists("res://assets/fonts/" + f), "Lizenz %s liegt bei" % f)
-	# Holzpaneel: runde (durchsichtige) Ecke, Tintenkontur am Rand, deckende Mitte, Textur aus dem Zwischenspeicher.
-	var wp: StyleBoxTexture = UiThemeScript.wood_panel(UiThemeScript.GOLD)
-	var img: Image = wp.texture.get_image()
-	eq(img.get_width(), UiThemeScript.WOOD_TEX, "Holztextur-Größe")
-	check(img.get_pixel(0, 0).a < 0.05, "Ecke abgerundet")
-	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, 1).is_equal_approx(Color(UiThemeScript.INK, 1.0)), "Comic-Kontur in Tinte")
-	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
-	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
-	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")
+	# Tafel (Kartentisch): eingezogene Ecken, Doppellinie, als Vektor gezeichnet und zwischengespeichert.
+	var wp = UiThemeScript.wood_panel(UiThemeScript.GOLD)
+	check(wp.get_script() == UiThemeScript.KtBox, "Tafel ist ein Kartentisch-Rahmen")
+	check(wp.corner > 0.0 and wp.inner_gap > 0.0, "Tafel: eingezogene Ecken und Doppellinie")
+	eq(wp.border_color, UiThemeScript.GOLD, "Tafel: Linie in der gewünschten Farbe")
+	check(wp.bg_color.a > 0.9, "Mitte deckend")
+	check(UiThemeScript.wood_panel(UiThemeScript.GOLD) == wp, "Tafel wird wiederverwendet")
+	check(UiThemeScript.parchment_panel().bg_color.get_luminance() > 0.7, "Pergament ist hell")
+	check(UiThemeScript.contrast(UiThemeScript.INK, UiThemeScript.parchment_panel()._edge()) >= 4.5 and UiThemeScript.contrast(UiThemeScript.SEPIA, UiThemeScript.parchment_panel()._edge()) >= 4.5, "Tusche und Sepia auf Pergament lesbar")
+	# Umriss: geschlossen, die Ecke ist nach innen gezogen (der Eckpunkt selbst liegt außerhalb der Fläche).
+	var kt_path: PackedVector2Array = UiThemeScript.KtBox.path(Vector2(100, 60), 10.0, 0.0, 0.0)
+	eq(kt_path[0], kt_path[kt_path.size() - 1], "Umriss geschlossen")
+	check(not Geometry2D.is_point_in_polygon(Vector2(2, 2), kt_path) and Geometry2D.is_point_in_polygon(Vector2(12, 12), kt_path), "Ecke eingezogen")
+	check(Geometry2D.is_point_in_polygon(Vector2(50, 1), kt_path), "Kante bleibt gerade")
+	# Palette (DESIGN.md): gemessene Kontraste der Texte auf den Flächen.
+	for pair in [[UiThemeScript.PARCHMENT, UiThemeScript.NIGHT, 11.0], [UiThemeScript.LINEN, UiThemeScript.NIGHT, 7.0], [UiThemeScript.GOLD_LIGHT, UiThemeScript.NIGHT, 9.0],
+			[UiThemeScript.GOLD, UiThemeScript.NIGHT, 6.0], [UiThemeScript.INK_ON_GOLD, UiThemeScript.LEAF_GOLD_EDGE, 5.0], [UiThemeScript.ASH_TEXT, UiThemeScript.ASH, 5.0],
+			[UiThemeScript.LINEN, UiThemeScript.MOSS_FIELD, 4.5], [UiThemeScript.PARCHMENT, UiThemeScript.INK_BAND, 14.0]]:
+		check(UiThemeScript.contrast(pair[0], pair[1]) >= pair[2], "Kontrast %s auf %s mindestens %.1f (ist %.1f)" % [pair[0].to_html(false), pair[1].to_html(false), pair[2], UiThemeScript.contrast(pair[0], pair[1])])
 	# HUD-Holz: eigene Kopie mit knappen Innenrändern (Leistenhöhen und BOARD_MARGINS bleiben gleich),
 	# der Zwischenspeicher von wood_panel() wird dabei nicht verändert.
-	var hw: StyleBoxTexture = Hud.wood()
+	var hw = Hud.wood()
 	eq([hw.content_margin_left, hw.content_margin_top], [12.0, 8.0], "HUD-Holz: knappe Innenränder")
 	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2), "HUD-Holz ist eine Kopie")
 	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
-	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).texture, "HUD-Holz teilt die Textur")
+	eq(hw.border_color, UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).border_color, "HUD-Tafel: gleiche Linie wie die Vorlage")
 	# Rohstoff-Kacheln: überall dieselbe Gestaltung, Auswahl eindeutig (Goldrand nur bei der gewählten).
 	for r in Res.COUNT:
 		var plain: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r])
@@ -3658,9 +3686,9 @@ func test_theme_fonts_and_panels() -> void:
 		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
 	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
 	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
-	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
-	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
-	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK_BAND, "Rohstoff-Kachel mit Tintenkontur")
+	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner, float(UiThemeScript.CORNER), "Feld mit eingezogener Ecke")
+	check(UiThemeScript.parchment_panel().corner > 0.0, "Pergament mit eingezogener Ecke")
 
 
 ## Leistung: sync() baut nur Geändertes neu, Modelle werden einmal geladen und geteilt.
@@ -4236,7 +4264,7 @@ func test_design_tokens() -> void:
 	eq(T.FS_SMALL, T.MIN_FONT, "kleinste Stufe ist die Mindestschrift")
 	check(T.T_FAST < T.T_STD and T.T_STD < T.T_SLOW and T.T_SLOW < T.T_FLASH, "Dauern steigen")
 	# Gezeichnete Bilder (Symbole, Schilder, Controller-Bildchen) dürfen eigene Farben tragen.
-	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd"]
+	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd", "kt_art.gd", "kt_box.gd", "button_glyph.gd"]
 	var raw_size := RegEx.create_from_string("\\bfs\\(\\d|font_size\", \\d")
 	var raw_color := RegEx.create_from_string("Color\\(\"#")
 	var raw_radius := RegEx.create_from_string("set_corner_radius_all\\(\\d")
@@ -5721,7 +5749,7 @@ func test_fx() -> void:
 	hud.show_overlay("X ist am Zug", "A drücken", "circle", Color.RED)
 	eq(int(fx.started.get("turn", 0)), 1, "Zugwechsel: Einblendung")
 	check(not hud._overlay.has_node("Volksband"), "Zugwechsel: kein Farbbalken quer übers Bild")
-	check((hud._overlay_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color.r > 0.9, "Zugwechsel: Schild in Volksfarbe eingefasst")
+	check(hud._overlay_panel.get_theme_stylebox("panel").border_color.r > 0.9, "Zugwechsel: Schild in Volksfarbe eingefasst")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Zugwechsel: nach 0,8 s fertig")
 
@@ -6037,13 +6065,12 @@ func test_qa2_readability() -> void:
 		var tn: Dictionary = Hud.tile_name(p, Hud.TILE.x - 78, 15)
 		check(font.get_string_size(tn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tn.px).x <= Hud.TILE.x - 78, "Name passt auf die Tafel: " + tn.text)
 		check(int(tn.px) >= 13, "Name nicht kleiner als 13 px: " + tn.text)
-	# Titelschrift ohne Ziffern: Die 1 kommt aus der Rückfallschrift (Alegreya Bold), nicht als „I“ aus Cinzel.
+	# Titelschrift Cinzel (Kartentisch): eigene Ziffern und Umlaute; ẞ und Pfeile kommen aus dem Rückfall.
 	var title_file: Font = load(UiThemeScript.FONT_TITLE_PATH)
-	for d in "0123456789":
-		check(not title_file.has_char(d.unicode_at(0)), "Titelschrift ohne Ziffer " + d)
-	check(title_file.has_char("A".unicode_at(0)), "Titelschrift hat Buchstaben")
-	check(UiThemeScript.font_bold().has_char("1".unicode_at(0)), "Rückfall hat die 1")
-	check(font.get_string_size("1").x < font.get_string_size("I").x * 1.5 and font.get_string_size("1").x > 0.0, "1 wird gezeichnet")
+	for d in "0123456789ÄÖÜäöüß":
+		check(title_file.has_char(d.unicode_at(0)), "Titelschrift hat " + d)
+	check(UiThemeScript.font_bold().has_char("→".unicode_at(0)), "Rückfall hat den Pfeil")
+	check(font.get_string_size("1").x > 0.0, "1 wird gezeichnet")
 
 
 ## Low-Poly-Kartenbilder und Porträts: alle vorhanden, mit Mipmaps (klein ohne Flimmern), Karten nutzen sie.
@@ -6612,6 +6639,7 @@ func test_save_versions() -> void:
 		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v4": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v5": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v6": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))
@@ -6705,6 +6733,8 @@ func test_save_old_builds() -> void:
 						built[2] += 1
 				eq([p.settlements_left + built[0], p.cities_left + built[1], p.roads_left + built[2]],
 					[int(pieces.settlement), int(pieces.city), int(pieces.road)], "%s: Teile Spieler %d" % [name, p.index + 1])
+			# Bank: Bank + Handkarten = Bank des Bretts von heute (bis 23.12.2026 überall 19 je Rohstoff).
+			eq(Sim.check_invariants(g, int(g.cfg.bank_per_resource)), "", name + ": Bank")
 			var b = Bot.new(3)
 			for i in 30000:
 				if g.phase == Game.Phase.GAME_OVER:
@@ -7656,6 +7686,8 @@ func test_achievements_play() -> void:
 		var gw = fresh(50, peoples)
 		gw.cfg = gw.cfg.duplicate(true)
 		gw.cfg["win_points"] = 2
+		# Vorgabe des Bretts (sonst die des geladenen Bretts): Sieg-Erfolge nur ab dieser Vorgabe.
+		gw.cfg["win_points_board"] = int(opts.get("goal_board", 2))
 		gw.turn_number = turn
 		var tw = Achievements.Tracker.new(gw, human, opts)
 		var vw: int = vertex_where(gw, func(x): return true)
@@ -7675,6 +7707,18 @@ func test_achievements_play() -> void:
 	var test_game: Array = win_game.call(P4, me, {"test": true}, 1)
 	eq(SteamLayer.unlocked(), [], "Testpartie zählt nicht")
 	check(test_game[1].tainted, "Testpartie gilt als Testhilfe")
+	# Ziel unter der Vorgabe des Bretts (Mattis 23.12.2026): Partie beendet zählt, Sieg-Erfolge nicht.
+	var short: Array = win_game.call(["seefahrerbund", "handelsliga", "bergvolk"], me, {"board": "riesig", "goal_board": 3}, 3)
+	eq(short[0].winner, 0, "Sieg mit kleinerem Ziel")
+	var got_short: Array = SteamLayer.unlocked().duplicate()
+	got_short.sort()
+	eq(got_short, ["FINISH_GAME", "FIRST_CITY"], "Ziel unter der Vorgabe: keine Sieg-Erfolge")
+	check(not Achievements.Wins.full_goal({"win_points": 9, "win_points_board": 10}), "9 von 10: zu wenig")
+	check(Achievements.Wins.full_goal({"win_points": 12, "win_points_board": 10}), "höheres Ziel zählt")
+	for pair in [["standard", 10], ["gross", 15], ["riesig", 20]]:
+		eq(int(Game.load_config("res://data/balance.json", pair[0]).win_points_board), pair[1], "%s: Vorgabe" % pair[0])
+	SteamLayer.reset()
+	toasts.clear()
 	var dg = fresh(51)
 	Achievements.Tracker.new(dg, me)
 	ok(dg.debug_win(0), "Sofortsieg (Testhilfe)")
@@ -7746,13 +7790,14 @@ func free_edge_at(g, v: int, skip: Array) -> int:
 	return -1
 
 
-## Vorrat: 19 je Rohstoff auf jedem Brett; reicht er nicht für alle, bekommt bei mehreren keiner etwas,
+## Vorrat: 19 je Rohstoff, Groß 24, Sehr groß 29 (Mattis 23.12.2026); reicht er nicht für alle, bekommt bei mehreren keiner etwas,
 ## ein einzelner bekommt den Rest. Die Ertragstafel erklärt beides.
 func test_rand_shortage() -> void:
-	for preset in ["standard", "gross", "riesig"]:
+	for pair in [["standard", 19], ["gross", 24], ["riesig", 29]]:
 		var gp = Game.new()
-		gp.setup(Game.load_config("res://data/balance.json", preset), P4, 3)
-		eq(gp.bank, [19, 19, 19, 19, 19], "Vorrat 19 je Rohstoff (%s)" % preset)
+		gp.setup(Game.load_config("res://data/balance.json", pair[0]), P4, 3)
+		var n: int = pair[1]
+		eq(gp.bank, [n, n, n, n, n], "Vorrat %d je Rohstoff (%s)" % [n, pair[0]])
 	var g = fresh(6)
 	var hi := producing_hex(g)
 	var h = g.board.hexes[hi]

@@ -112,7 +112,7 @@ static func draw_picture(ci: CanvasItem, rect: Rect2, use: Dictionary, people: S
 	ci.draw_style_box(_box(Color.TRANSPARENT, UITheme.GOLD if bool(use.get("now", false)) else UITheme.PANEL_BORDER, 2), rect)
 
 
-static func _box(fill: Color, border: Color, width: int) -> StyleBoxFlat:
+static func _box(fill: Color, border: Color, width: int) -> StyleBox:
 	var box := UITheme.panel_style(fill, border, width, UITheme.R_XS)
 	box.shadow_size = 0
 	box.draw_center = fill.a > 0.0

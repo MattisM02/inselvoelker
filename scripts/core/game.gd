@@ -105,16 +105,18 @@ static func load_config(path := "res://data/balance.json", board_preset := "") -
 	if err != "":
 		push_error(err)
 		return {}
-	# Ziel und Figurenvorrat je Brettgröße: Werte im Preset überschreiben die allgemeinen.
+	# Ziel, Figurenvorrat und Bank je Brettgröße: Werte im Preset überschreiben die allgemeinen.
 	for k in PRESET_RULES:
 		if data.board.has(k):
 			data[k] = _merged(data.get(k), data.board[k])
 			data.board.erase(k)
+	# Vorgabe des Bretts: Lobby und Spielstand dürfen win_points ändern, dieser Wert bleibt (Erfolge).
+	data["win_points_board"] = int(data.get("win_points", 10))
 	return data
 
 
 ## Regelwerte, die ein Brett-Preset in balance.json selbst festlegen darf (z. B. "win_points": 15).
-const PRESET_RULES: Array[String] = ["win_points", "pieces"]
+const PRESET_RULES: Array[String] = ["win_points", "pieces", "bank_per_resource"]
 
 
 ## Volkswerte für eine Partie: der Eintrag aus "peoples", dazu jede passende Anpassung aus seiner

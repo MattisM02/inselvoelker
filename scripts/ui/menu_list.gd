@@ -96,7 +96,7 @@ func _render() -> void:
 		var row := PanelContainer.new()
 		row.custom_minimum_size.y = UITheme.ROW_H_ICON
 		var enabled: bool = it.get("enabled", true)
-		var sb: StyleBoxFlat = UITheme.button_box("focus" if i == _index else "normal").duplicate()
+		var sb: StyleBox = UITheme.button_box("focus" if i == _index else "normal").duplicate()
 		if i != _index:
 			sb.bg_color = Color(UITheme.WOOD_LIGHT, 0.45)
 			sb.border_color = Color(UITheme.BRASS_DARK, 0.8)

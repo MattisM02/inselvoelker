@@ -12,6 +12,8 @@ const _BoardView = preload("res://scripts/view/board_view.gd")
 const _ControllerType = preload("res://scripts/ui/controller_type.gd")
 const _LateLoad = preload("res://scripts/core/late_load.gd")
 const _Baked = preload("res://scripts/ui/baked.gd")
+const _KtArt = preload("res://scripts/ui/kt_art.gd")
+const _ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 
 
 static func clear() -> void:
@@ -24,7 +26,10 @@ static func clear() -> void:
 	_SymbolIcon._tex.clear()
 	_UiTheme._fonts.clear()
 	_UiTheme._textures.clear()
-	_UiTheme._wood_cache.clear()
+	_UiTheme.KtBox._paths.clear()
+	_UiTheme.KtBox._tex.clear()
+	_KtArt._cache.clear()
+	_ButtonGlyph._caps.clear()
 	_UiTheme._boxes.clear()
 	_BoardView._scenes.clear()
 	_BoardView._meshes.clear()

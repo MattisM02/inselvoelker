@@ -118,7 +118,7 @@ var mode_choice := false
 ## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
 var archipel := false
 var _archipel_styles := {}  # Volk -> Satz aus data/archipel.json
-const ARCHIPEL_NOTE := "Archipel (Test): Heimatinseln, Seewege, Monument"
+const ARCHIPEL_NOTE := "Archipel: Heimatinseln, Seewege, Monument"
 ## Überschrift; online liegt an ihrer Stelle die Tafel mit dem Einladungscode (online_banner.gd).
 var title_label: Label
 ## Online-Tafel des Gastgebers (online_banner.gd): Klick auf Code/Knopf, LT oder Strg+C kopiert den Code.

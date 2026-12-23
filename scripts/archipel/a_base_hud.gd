@@ -189,7 +189,7 @@ func show_turn(p: int, secs: float) -> void:
 	_turn_band.modulate.a = 0.0
 	add_child(_turn_band)
 	# Hier ein Schild in der Lücke statt eines Streifens über das ganze Bild; lange Namen werden kleiner.
-	var box: StyleBoxFlat = _turn_band.get_theme_stylebox("panel")
+	var box: StyleBox = _turn_band.get_theme_stylebox("panel")
 	box.set_border_width_all(3)
 	box.set_corner_radius_all(UITheme.R_M)
 	var l: Label = _turn_band.find_children("*", "Label", true, false)[0]
