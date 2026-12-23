@@ -1018,6 +1018,11 @@ static func fade_out_free(node: Node, seen: CanvasItem = null, seconds := T_FAST
 	t.tween_callback(node.queue_free)
 
 
+## Text in Versalien für Cinzel, die selbst gezeichnet wird (_draw): nach Sprache, ß wird SS (Cinzel hat kein ẞ).
+static func caps(text: String) -> String:
+	return TextServerManager.get_primary_interface().string_to_upper(text, TranslationServer.get_locale()).replace("ß", "SS").replace("ẞ", "SS")  # i18n: aus
+
+
 ## Trenner (KtArt.divider) unter dem Kopf einer Tafel: aus dem draw-Signal eines Labels in Cinzel-Versalien.
 ## Er steht mittig unter der letzten Zeile, im Raum der fehlenden Unterlängen, und ändert keine Größe.
 static func draw_head_divider(l: Label) -> void:
