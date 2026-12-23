@@ -94,7 +94,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
+		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
@@ -1269,6 +1269,8 @@ func test_seven_log_lines() -> void:
 	eq(I18n.english("Seefahrerbund: 9 Karten, wirft erst ab 11 ab."), "Seafarers: 9 cards, only discards from 11 cards.", "englisch: verschont")
 	eq(I18n.english("Bergvolk: 9 Karten, wirft 4 ab."), I18n.english("Bergvolk") + ": 9 cards, discards 4.", "englisch: wirft ab")
 	eq(GS.seven_line("X", {"player": 0, "cards": 1, "limit": 7, "discard": 0}), "X: 1 Karte, wirft erst ab 8 ab.", "Einzahl")
+	eq(GS.seven_line("X", {"player": 0, "cards": 4, "limit": 6, "discard": 0}), "X: 4 Karten, wirft schon ab 7 ab.", "früher abwerfen: schon")
+	eq(I18n.english("Handelsliga: 4 Karten, wirft schon ab 7 ab."), I18n.english("Handelsliga") + ": 4 cards, already discards from 7 cards.", "englisch: schon")
 
 
 func test_seven_single_victim_and_no_cards() -> void:
@@ -3088,20 +3090,39 @@ func test_hud_kit() -> void:
 	var after: Array = hud._players_row.get_children()
 	check(after[3] == tiles[3] and after[0] == tiles[0], "andere Kartenzahl: Tafel bleibt stehen")
 	eq(int(after[3].get_node("CardBack").count), 1, "andere Kartenzahl: Zahl auf dem Kartenrücken neu")
-	# Andere Anzeige (Siegpunkte durch eine Siedlung): nur diese Tafel wird neu gebaut.
+	# Mehr Siegpunkte (eine Siedlung): die Tafel bleibt stehen, nur die Zahl der Stern-Plakette ändert sich.
 	var free_spot: int = g.valid_settlement_spots(3)[0] if not g.valid_settlement_spots(3).is_empty() else g.board.vertices.size() - 1
 	g.buildings[free_spot] = {"player": 3, "city": false}
 	hud.update_players(g)
 	var after2: Array = hud._players_row.get_children()
-	check(after2[3] != tiles[3] and after2[0] == tiles[0], "nur die geänderte Tafel wird neu gebaut")
+	check(after2[3] == tiles[3] and after2[0] == tiles[0], "mehr Siegpunkte: Tafel bleibt stehen")
+	var vp_label: Label = after2[3].find_child("VpPlaque", true, false).find_children("*", "Label", true, false)[0]
+	eq(vp_label.text, str(g.public_vp(3)), "mehr Siegpunkte: Zahl auf der Stern-Plakette neu")
+	# Neuer Marker (Handelsweg): nur diese Tafel wird neu gebaut.
+	var road_was: int = g.longest_road_holder
+	g.longest_road_holder = 3
+	hud.update_players(g)
+	var after3: Array = hud._players_row.get_children()
+	check(after3[3] != tiles[3] and after3[0] == tiles[0], "nur die Tafel mit neuem Marker wird neu gebaut")
+	g.longest_road_holder = road_was
 	g.buildings.erase(free_spot)
 	hud.update_players(g)
+	after = hud._players_row.get_children()
 	eq(after.size(), 4, "weiterhin eine Tafel je Spieler")
 	tiles = after
 	var a1: Vector2 = hud.player_anchor(1)
 	var r1: Rect2 = hud.player_rect(1)
 	check(r1.has_point(a1), "Anker liegt in der Tafel")
 	check(hud.player_rect(2).position.x > r1.position.x, "Tafel am Zug rückt ein")
+	# Zugwechsel: alle Tafeln bleiben stehen (nur Rahmen, Name und Einrückung ändern sich), die neue rückt ein.
+	var act_was: int = g.active
+	g.active = (act_was + 1) % 4
+	hud.update_players(g)
+	check(hud._players_row.get_children() == tiles, "Zugwechsel: Tafeln bleiben stehen")
+	check(hud.player_rect(g.active).position.x > hud.player_rect(act_was).position.x, "Zugwechsel: neue Tafel am Zug rückt ein")
+	check(tiles[g.active].has_meta("studs") and not tiles[act_was].has_meta("studs"), "Zugwechsel: Beschläge wandern mit")
+	g.active = act_was
+	hud.update_players(g)
 	check(hud.player_rect(3).position.y > r1.end.y, "Tafeln untereinander")
 	eq(hud.player_anchor(9), Vector2.INF, "kein Anker ohne Spieler")
 	check(r1.end.x <= Hud.BOARD_MARGINS[0] + 0.5, "Spalte links vom Brett")
@@ -3123,6 +3144,20 @@ func test_hud_kit() -> void:
 	eq(bar._row.get_child(0).custom_minimum_size, ActionBar.TILE, "klassische Kachel in den eigenen Maßen")
 	eq(preload("res://scripts/ui/cost_chip.gd").missing_text([0, 0, 0, 2, 1], [0, 0, 0, 2, 3]), "fehlt: 2 Erz", "Grund nennt die Fehlmenge")
 	check(bar._row.get_child(1).custom_minimum_size.x > bar._row.get_child(0).custom_minimum_size.x, "Zug beenden ist der große Knopf")
+	# Neue Einträge nach einer Eingabe: Schaltflächen bleiben stehen, wenn sich nur Bestand/Freigabe ändern;
+	# nur eine geänderte Schaltfläche wird neu gebaut.
+	var cells: Array = bar._row.get_children()
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 3], "enabled": true},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	check(bar._row.get_children() == cells, "nur Bestand und Freigabe anders: Schaltflächen bleiben stehen")
+	var chip_city = bar._row.get_child(0).find_child("Cost", true, false).get_child(1)
+	eq(chip_city.missing(), 0, "Bestand an der stehenden Schaltfläche nachgezogen")
+	bar.setup("", [{"id": "city", "text": "Stadt", "icon": "stadt", "cost": [0, 0, 0, 2, 3], "have": [0, 0, 0, 2, 3], "enabled": true},
+		{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true, "hint": "neu"}, {"id": "x", "text": "Mehr", "icon": "stadt"}])
+	var cells2: Array = bar._row.get_children()
+	check(cells2.size() == 3 and cells2[0] == cells[0] and cells2[1] == cells[1], "neue Schaltfläche am Ende, die anderen bleiben")
+	bar.setup("", [{"id": "end", "text": "Zug beenden", "icon": "sanduhr", "primary": true}])
+	check(bar._row.get_child_count() == 1 and bar._row.get_child(0) != cells[1] and bool(bar._row.get_child(0).get_meta("item").get("primary")), "anderer Eintrag an der Stelle: neu gebaut")
 	bar.free()
 	hud.free()
 
@@ -3296,6 +3331,46 @@ func test_board_fits_free_area() -> void:
 			var w: Vector3 = BoardView.unproject_to_plane(px, fit.position, fit.target, BoardView.CAMERA_FOV, view, -0.32)
 			check(BoardView.project(w, fit.position, fit.target, BoardView.CAMERA_FOV, view).distance_to(px) < 0.5, "%s %s: Würfelplatz" % [preset, view])
 		bv.free()
+
+
+## Brett mittig im freien Bereich (Regression 23.12.: neben dem Protokoll rückte die Insel bis an den linken Rand,
+## rechts nur Wasser), bei allen Brettgrößen und im Archipel; herangezoomt bleibt der Fokus in der Mitte des
+## freien Bereichs statt unter die Spielertafeln zu rutschen. 1920x1080 hat denselben sichtbaren Bereich.
+func test_board_centered() -> void:
+	var lage = load("res://tools/brett_lage.gd")
+	for preset in ["standard", "gross", "riesig", "archipel"]:
+		for sd in [1, 3, 6, 7, 11, 19]:
+			var r: Dictionary = lage.measure(preset, sd)
+			# Archipel-Gesamtansicht: Protokoll samt Zieltafel ist so hoch, dass mittig 12 % Größe nicht reichen;
+			# sie bleibt links daneben (gespielt wird im Zugbeginn-Zoom, der unten mittig geprüft wird).
+			var tol := 100.0 if preset == "archipel" else 20.0
+			check(absf(r.dx) <= tol, "%s Seed %d: Brett waagrecht mittig (%+.0f px)" % [preset, sd, r.dx])
+			check(r.fill >= 0.78, "%s Seed %d: Brett groß genug (%.2f)" % [preset, sd, r.fill])
+	# Heranzoomen: Brettmitte bzw. Heimatinsel (home_focus) mitten im freien Bereich.
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), ["handelsliga", "bergvolk", "waldlaeufer"], 3)
+	var bv = BoardView.new()
+	bv._board = g.board
+	bv.fit_margins = Hud.BOARD_MARGINS
+	bv.fit_blocks = Hud.BOARD_BLOCKS
+	bv._camera = Camera3D.new()
+	bv.fit_camera()
+	var view := Vector2(1280, 720)
+	var m: Array = Hud.BOARD_MARGINS
+	var free_c := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3]).get_center()
+	var at := func(p: Vector3) -> Vector2:
+		var goal: Dictionary = bv.camera_goal()
+		return BoardView.project(p, goal.position, goal.target, BoardView.CAMERA_FOV, view)
+	var mid: Vector3 = BoardView.unproject_to_plane(free_c, bv._fit.position, bv._fit.target, BoardView.CAMERA_FOV, view, 0.0)
+	bv.zoom_by(-1.0)
+	check(at.call(mid).distance_to(free_c) < 2.0, "ganz nah: Brettmitte bleibt mitten im freien Bereich (%s)" % at.call(mid))
+	var home := Vector3(g.board.hexes[2].pos.x, 0, g.board.hexes[2].pos.y)
+	bv.glide_to(home, 0.72, 0.0)
+	check(at.call(home).distance_to(free_c) < 2.0, "Zugbeginn-Zoom: Heimatinsel mitten im freien Bereich (%s)" % at.call(home))
+	bv.zoom_by(1.0)
+	check((bv.camera_goal().target as Vector3).distance_to(bv._fit.target) < 0.001, "Gesamtansicht bleibt trotz Ruhepunkt")
+	bv._camera.free()
+	bv.free()
 
 
 ## Hafenschilder (feste Bildgröße) überdecken sich in der Gesamtansicht nie, auch auf der sehr großen Insel:
@@ -6836,7 +6911,7 @@ func test_rand_shortage() -> void:
 	if check(produced.size() == 1, "Ertrag gemeldet"):
 		var d: Dictionary = produced[0][1]
 		eq(int(d.lost[0][r]) + int(d.lost[1][r]), 3, "entgangene Karten stehen in lost")
-		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt es." % Res.NAMES[r], "Tafel: niemand bekommt es")
+		eq(YieldFxScript.shortage_note(d.gains, d.lost), "Die Bank hat zu wenig %s – niemand bekommt etwas." % Res.NAMES[r], "Tafel: niemand bekommt etwas")
 	# Genau so viel wie verlangt: alle bekommen alles.
 	g.bank[r] = 3
 	g.players[2].res[r] -= 1
