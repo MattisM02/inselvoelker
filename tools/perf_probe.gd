@@ -116,6 +116,7 @@ func _uncap() -> void:
 
 
 func _measure(label: String, secs: float, each: Callable, stop := Callable()) -> void:
+	print("MESSUNG START ", label)
 	var times: Array[float] = []
 	var draws := 0.0
 	var procs := 0.0

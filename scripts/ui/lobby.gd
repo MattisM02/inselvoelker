@@ -144,6 +144,10 @@ var _ask_chips: Array = []
 const ASK_SIZE := Vector2(660, 150)
 var _hint_time := 0.0
 var _pulse := 0.0
+## Inhalt der Lobby (Rand mit Titel, Karten, Fußzeile); bei kleiner Fläche verkleinert (siehe _fit_view).
+var _margin: MarginContainer
+## Kleinste Fläche, für die die Lobby gebaut ist (vier Karten nebeneinander).
+const DESIGN_SIZE := Vector2(1280, 720)
 
 
 func _ready() -> void:
@@ -151,6 +155,9 @@ func _ready() -> void:
 	theme = UITheme.make_theme()
 	_load_peoples()
 	_build_ui()
+	resized.connect(_fit_view)
+	_margin.minimum_size_changed.connect(_fit_view, CONNECT_DEFERRED)
+	_fit_view()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.any_button.connect(_on_any_button)
 	InputRouter.pointer_moved.connect(handle_pointer)
@@ -523,7 +530,7 @@ func _place_name_entries() -> void:
 func add_shared_human(device: int) -> bool:
 	for s in _seats:
 		if s.device == device and not s.locked:
-			_show_hint("Erst bereit melden (A), dann weiterer Mensch.")
+			_show_hint(ControllerType.hint_text(InputRouter.device_kind(device), "Erst bereit melden (A), dann weiterer Mensch."))
 			Audio.play("trade_no", -10.0)
 			return false
 	if _seats.size() >= MAX_SEATS:
@@ -856,7 +863,7 @@ func _build_ask() -> void:
 	_ask_panel.offset_top = 92
 	_ask_panel.offset_bottom = 92 + ASK_SIZE.y
 	_ask_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ask_panel.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD, Color(UITheme.WOOD_DARK, 0.97), 3, 12, Vector2(18, 10)))
+	_ask_panel.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.GOLD, Color(UITheme.WOOD_DARK, 0.97), 3, UITheme.R_L, Vector2(18, 10)))
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 6)
@@ -873,7 +880,7 @@ func _build_ask() -> void:
 	box.add_child(sub)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 40)
+	row.add_theme_constant_override("separation", UITheme.GAP_XXL)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(row)
 	_ask_chips.clear()
@@ -998,6 +1005,9 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				_finish_bot(seat)
 			elif not _seats[seat].locked:
 				_lock(seat)
+			elif _solo_start():
+				# Allein und schon bereit: ein zweites A startet (wie Start), statt still nichts zu tun.
+				_try_start()
 		&"back":
 			_cancel_countdown()
 			if _seats[seat].locked:
@@ -1310,6 +1320,11 @@ func _locked_by_other(idx: int, seat: int) -> bool:
 	return false
 
 
+## Ein einzelner Mensch am Rechner (nicht online), bereit: dann startet auch A.
+func _solo_start() -> bool:
+	return net_role == "" and human_count() == 1 and _humans_ready()
+
+
 ## Start sofort (Start/+ oder Balken voll). Liefert, ob gestartet wurde.
 func _try_start() -> bool:
 	# Computer, die gerade eingestellt werden, gelten mit Start als fertig.
@@ -1321,7 +1336,7 @@ func _try_start() -> bool:
 		while _seats.size() < min_seats() and add_bot():
 			pass
 	if _seats.size() < min_seats():
-		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats())
+		_show_hint(ControllerType.hint_text(_footer_kind(), "Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats()))
 		Audio.play("trade_no", -10.0)
 		return false
 	if not all_ready():
@@ -1436,6 +1451,24 @@ func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, alig
 	return l
 
 
+## Kleiner als 1280×720 (z. B. UI-Größe 125 % = 1024×576) oder Inhalt breiter als das Bild (vier Karten mit
+## langen Tastenzeilen): Die Lobby wird mindestens 1280×720 groß gebaut und als Ganzes verkleinert, statt dass
+## die vierte Karte, Titel und Fußzeile aus dem Bild ragen.
+func _fit_view() -> void:
+	if _margin == null or size.x <= 0.0 or size.y <= 0.0:
+		return
+	var base := DESIGN_SIZE.max(_margin.get_combined_minimum_size())
+	var f := minf(1.0, minf(size.x / base.x, size.y / base.y))
+	if f >= 0.999:
+		_margin.scale = Vector2.ONE
+		_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
+	_margin.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_margin.position = Vector2.ZERO
+	_margin.size = size / f
+	_margin.scale = Vector2(f, f)
+
+
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1444,6 +1477,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 16)
 	add_child(margin)
+	_margin = margin
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
@@ -1453,7 +1487,7 @@ func _build_ui() -> void:
 	root.add_child(title_label)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", UITheme.GAP_L)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(row)
 	for i in MAX_SEATS:
@@ -1463,7 +1497,7 @@ func _build_ui() -> void:
 
 	# Unten: Brett und Option links, Start-Balken rechts, darunter Hinweise.
 	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 12, Vector2(16, 6)))
+	info.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, UITheme.R_L, Vector2(16, 6)))
 	UITheme.studs(info)
 	root.add_child(info)
 	var info_box := VBoxContainer.new()
@@ -1471,7 +1505,7 @@ func _build_ui() -> void:
 	info.add_child(info_box)
 
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 18)
+	line.add_theme_constant_override("separation", UITheme.GAP_XL)
 	line.custom_minimum_size.y = 74  # feste Höhe: Startbalken/Hinweise ändern die Kartenhöhe darüber nicht
 	info_box.add_child(line)
 	var left := VBoxContainer.new()
@@ -1595,7 +1629,7 @@ func _build_card(i: int) -> Dictionary:
 	c.empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(c.empty)
 	c.join_box = VBoxContainer.new()
-	c.join_box.add_theme_constant_override("separation", 10)
+	c.join_box.add_theme_constant_override("separation", UITheme.GAP_L)
 	c.empty.add_child(c.join_box)
 	var plus := _label("+", 56, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	plus.add_theme_font_override("font", UITheme.font_title())
@@ -1619,7 +1653,7 @@ func _build_card(i: int) -> Dictionary:
 	# Wappen groß in der Mitte, links/rechts die Wahlpfeile.
 	var name_row := HBoxContainer.new()
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_row.add_theme_constant_override("separation", 14)
+	name_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	c.info.add_child(name_row)
 	c.arrow_l = _label(UITheme.ARROW_L, UITheme.FS_HEADING, UITheme.GOLD)
 	c.arrow_l.add_theme_font_override("font", UITheme.font_body())
@@ -1699,7 +1733,7 @@ func _build_card(i: int) -> Dictionary:
 	_build_detail(c, panel)
 	c.keys = HFlowContainer.new()
 	c.keys.alignment = FlowContainer.ALIGNMENT_CENTER
-	c.keys.add_theme_constant_override("h_separation", 14)
+	c.keys.add_theme_constant_override("h_separation", UITheme.GAP_L)
 	c.keys.add_theme_constant_override("v_separation", 2)
 	box.add_child(UITheme.fixed_slot(c.keys, 72))
 	c.keys_state = ""
@@ -1871,7 +1905,7 @@ func _board_text() -> String:
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
-		c.panel.add_theme_stylebox_override("panel", UITheme.frame_box(Color(UITheme.BRASS_DARK, 0.7), Color(UITheme.WOOD, 0.72), 2, 12, Vector2(16, 12)))
+		c.panel.add_theme_stylebox_override("panel", UITheme.frame_box(Color(UITheme.BRASS_DARK, 0.7), Color(UITheme.WOOD, 0.72), 2, UITheme.R_L, Vector2(16, 12)))
 		c.title.modulate = Color(1, 1, 1, 0.6)
 		c.title.text = "Spieler %d" % (i + 1)
 		c.device.text = "frei"
@@ -2111,7 +2145,7 @@ func _build_detail(c: Dictionary, panel: PanelContainer) -> void:
 	c.d_keys = HFlowContainer.new()
 	c.d_keys.alignment = FlowContainer.ALIGNMENT_CENTER
 	c.d_keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.d_keys.add_theme_constant_override("h_separation", 10)
+	c.d_keys.add_theme_constant_override("h_separation", UITheme.GAP_L)
 	foot.add_child(c.d_keys)
 	c.d_arrow_r = _label(UITheme.ARROW_R, UITheme.FS_LEAD, UITheme.GOLD)
 	c.d_arrow_r.add_theme_font_override("font", UITheme.font_body())

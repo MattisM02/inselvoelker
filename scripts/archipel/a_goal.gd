@@ -54,8 +54,8 @@ func _draw() -> void:
 		return
 	var rect := Rect2(Vector2.ZERO, SIZE)
 	if bool(_goal.ready):
-		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.5), Color.TRANSPARENT, 0, 14), rect.grow(6))
-	draw_style_box(UITheme.plaque_box(UITheme.WOOD_LIGHT if _goal.ready else UITheme.WOOD_DARK, UITheme.GOLD if _goal.ready else UITheme.BRASS_DARK, 10), rect)
+		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.5), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(6))
+	draw_style_box(UITheme.plaque_box(UITheme.WOOD_LIGHT if _goal.ready else UITheme.WOOD_DARK, UITheme.GOLD if _goal.ready else UITheme.BRASS_DARK, UITheme.R_M), rect)
 	Purpose.draw_picture(self, PICTURE, {"picture": "monument_%d" % (int(_goal.stage) + 1), "now": true}, _people)
 	PictureTile.draw_stages(self, {"stage": _goal.stage, "stages": 3}, PICTURE)
 	var cells: Array = _goal.goods + _goal.needs
@@ -71,7 +71,7 @@ func _draw_cell(r: Rect2, e: Dictionary, big: bool) -> void:
 	var done := int(e.have) >= int(e.need)
 	var px := (36.0 if r.size.x > 70.0 else 30.0) if big else 27.0
 	var top := r.position.y + (14.0 if big else 0.0)
-	var fs := 20 if big else 16
+	var fs := UITheme.FS_BODY if big else UITheme.FS_SMALL
 	var x := r.position.x + (r.size.x - px) * 0.5
 	if e.has("good"):
 		var good := int(e.good)

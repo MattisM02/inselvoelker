@@ -376,7 +376,7 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 	var narrow: bool = _l.narrow
 	var mid := area.position.y + ROW * 0.85 * k * 0.5 + 2.0 if narrow else area.get_center().y
 	var tint := PLUS if r.good else MINUS
-	draw_style_box(UITheme.panel_style(Color(tint, 0.16), Color(tint, 0.55), 2, 8), area)
+	draw_style_box(UITheme.panel_style(Color(tint, 0.16), Color(tint, 0.55), 2, UITheme.R_S), area)
 	# Vorzeichen: Kreis in Grün mit Plus, in Rot mit Minus (auch ohne Farbe lesbar).
 	var rad := 13.0 * k
 	var c := Vector2(area.position.x + 10.0 + rad, mid)
@@ -445,7 +445,7 @@ func _icon(icon_name: String, rect: Rect2) -> void:
 func _draw_tile(t: Dictionary, area: Rect2) -> void:
 	var k := _k()
 	var col: Color = content.color
-	draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, col.lerp(UITheme.GOLD, 0.5), 3, 10), area)
+	draw_style_box(UITheme.panel_style(UITheme.WOOD_DARK, col.lerp(UITheme.GOLD, 0.5), 3, UITheme.R_M), area)
 	var top := Rect2(area.position, Vector2(area.size.x, _l.tile_top))
 	var narrow: bool = _l.narrow
 	var x := area.position.x + 10.0
@@ -539,7 +539,7 @@ static func overlay(card_content: Dictionary, kind: String) -> CanvasLayer:
 	var hint := PanelContainer.new()
 	hint.name = "Hint"  # i18n: aus
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD_DARK, 2, 8, Vector2(10, 4)))
+	hint.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD_DARK, 2, UITheme.R_S, Vector2(10, 4)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	hint.add_child(row)

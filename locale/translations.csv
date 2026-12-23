@@ -61,7 +61,7 @@ Erst die Gratis-Straßen bauen.,Build the free roads first.
 Keine Rohstoffe zum Tauschen.,No resources to trade.
 Von keinem Rohstoff %d Karten zum Tauschen.,You don't have %d cards of any resource to trade.
 Kein eigenes Gebäude am Gebirge.,No building of yours next to mountains.
-Die Bank hat kein Erz mehr.,The bank has no ore left.
+Die Bank hat kein Erz mehr.,The bank has no Ore left.
 Keine Straße möglich.,No road possible.
 Niemand mit mehr Siegpunkten und Karten.,Nobody with more victory points and cards.
 Du hast zu wenig %s.,You have too little %s.
@@ -89,7 +89,7 @@ Erz,Ore
 Wald,Forest
 Hügel,Hills
 Weideland,Pasture
-Ackerland,Fields
+Ackerland,Farmland
 Gebirge,Mountains
 Wüste,Desert
 Meer,Sea
@@ -229,7 +229,7 @@ die Bank hat zu wenig Rohstoffe,the bank has too few resources
 kein Platz,no spot
 abseits der Küste +1 Holz,away from the coast +1 Wood
 keine Siedlungen mehr übrig – baue eine Stadt daraus,no settlements left – upgrade one to a city
-"kein freier Platz – erst eine Straße bauen (2 Felder Abstand, an eigener Straße)","no free spot – build a road first (2 edges apart, next to your road)"
+"kein freier Platz – erst eine Straße bauen (2 Kanten Abstand, an eigener Straße)","no free spot – build a road first (2 edges apart, next to your road)"
 alle %d Städte sind gebaut,all %d cities are built
 keine Siedlung zum Ausbauen,no settlement to upgrade
 keine Siedlung,no settlement
@@ -291,7 +291,7 @@ Nächster Wurf,Next roll
 Zug %d: %s,Turn %d: %s
 %s würfelt %d + %d = %d.,%s {rolls|roll} %d + %d = %d.
 Startwurf %s: %d,Starting roll %s: %d
-Gleichstand: %s nochmal.,Tie: %s again.
+Gleichstand: %s würfeln neu.,Tie: %s roll again.
  und , and 
 Gleichstand! %s würfeln noch einmal.,Tie! %s roll again.
 %s beginnt.,%s {starts|start}.
@@ -372,7 +372,7 @@ Mit den Waldläufern gewinnen.,Win with the Rangers.
 Herr der Küsten,Lord of the Coasts
 Mit dem Seefahrerbund gewinnen.,Win with the Seafarers.
 Kenner aller Völker,Friend of All Peoples
-Mit jedem der vier Völker gewonnen.,Won with each of the four peoples.
+Mit jedem der vier Völker gewinnen.,Win with each of the four peoples.
 Stadtrecht,Town Charter
 Die erste Stadt bauen.,Build your first city.
 Städtebund,League of Cities
@@ -605,8 +605,7 @@ Links/Rechts: Volk wählen,Left/Right: choose people
 Hoch: weiteres Volk,Up: another people
 Up,Up
 Y: Name ändern,Y: change name
-frei – A drücken,free – press A
-%s – A bestätigen,%s – A confirm
+%s – noch bestätigen,%s – confirm to join
 Modus,Mode
 Dein Name,Your name
 Name Spieler 2,Name player 2
@@ -910,6 +909,7 @@ Archipel: keine Heimatplätze für %d Spieler,Archipelago: no home islands for %
 Archipel: Feld %s liegt außerhalb der Karte,Archipelago: hex %s is outside the map
 Stein,Stone
 Bretter,Planks
+Brett,Plank
 Ziegel,Bricks
 Tuch,Cloth
 Brot,Bread
@@ -1078,9 +1078,9 @@ Waren gibt es nur bei Mitspielern.,Only other players trade goods.
 ✗ Dafür hast du von keiner anderen Karte genug.,✗ You do not have enough of any other card for that.
 Waren nehmen nur Mitspieler.,Only other players take goods.
 Dafür brauchst du %d %s.,You need %d %s for that.
-Fahrender Händler,Travelling Merchant
+Fahrender Händler,Traveling Merchant
 nur in diesem Zug,this turn only
-kein Feld frei,no field free
+kein Feld frei,no tile free
 nichts auszubauen,nothing to upgrade
 kein Wegstück frei,no free road spot
 erst Weg bauen,build a road first
@@ -1136,6 +1136,9 @@ Ansicht,View
 Select,Select
 Stickdruck,Stick press
 Verbindung unterbrochen – verbinde neu …,Connection lost – reconnecting …
+Verbindung hakt – warte auf den Host …,Connection stalling – waiting for the host …
+Verbindung wieder da.,Connection is back.
+Verbindung zu %s hakt …,Connection to %s stalling …
 Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
@@ -1206,39 +1209,39 @@ Hinzufügen,Add
 wählt gerade,choosing now
 Mehr %s hat die Bank nicht.,The bank has no more %s.
 Der Händler tauscht nur noch %d-mal.,The merchant only trades %d more times.
-Feld,Field
-Feld ausbauen,Upgrade field
+Feld,Tile
+Feld ausbauen,Upgrade tile
 Seeweg,Sea route
-Braucht ein Feld auf Stufe 3.,Needs a field at level 3.
-Braucht %d eigene Felder.,Needs %d fields of your own.
+Braucht ein Feld auf Stufe 3.,Needs a tile at level 3.
+Braucht %d eigene Felder.,Needs %d tiles of your own.
 %s: macht aus %d %s 1 %s.,%s: turns %d %s into 1 %s.
 alle fünf gebaut,all five built
 erst Hafen bauen,build a harbor first
 kein Ziel in Reichweite,no target in range
 Wähle eine Küste für den Seeweg. Dort entsteht ein Dorf mit Hafen.,Choose a coast for the sea route. A village with a harbor is built there.
 Wähle die Werkstatt.,Choose the workshop.
-Dieses Feld ist schon auf Stufe 3.,This field is already at level 3.
+Dieses Feld ist schon auf Stufe 3.,This tile is already at level 3.
 Stufe %d: bringt dann %d statt %d.,Level %d: then yields %d instead of %d.
-Wähle ein eigenes Feld zum Ausbauen.,Choose one of your fields to upgrade.
-"Dieses Feld gehört seinem Volk. Es bringt Rohstoffe, wenn seine Zahl fällt.",This field belongs to its people. It yields resources when its number is rolled.
-"Steht auf dem Heimatfeld. Macht im eigenen Zug aus %d Rohstoffen %d Ware, so oft du willst.","Stands on the home field. On your turn it turns %d resources into %d good, as often as you like."
-"Höhere Stufen bringen mehr Rohstoffe, wenn die Zahl des Feldes fällt.",Higher levels yield more resources when the field's number is rolled.
-Erschließt die freien Felder ringsum auf Stufe 1. Sie gehören dann dir.,Claims the free fields around it at level 1. They are yours from then on.
+Wähle ein eigenes Feld zum Ausbauen.,Choose one of your tiles to upgrade.
+"Dieses Feld gehört seinem Volk. Es bringt Rohstoffe, wenn seine Zahl fällt.",This tile belongs to its people. It yields resources when its number is rolled.
+"Steht auf dem Heimatfeld. Macht im eigenen Zug aus %d Rohstoffen %d Ware, so oft du willst.","Stands on the home tile. On your turn it turns %d resources into %d good, as often as you like."
+"Höhere Stufen bringen mehr Rohstoffe, wenn die Zahl des Feldes fällt.",Higher levels yield more resources when the tile's number is rolled.
+Erschließt die freien Felder ringsum auf Stufe 1. Sie gehören dann dir.,Claims the free tiles around it at level 1. They are yours from then on.
 "Fährt auf deinem Seeweg. Was die Insel dort bringt, kommt sofort in dein Lager.",Sails on your sea route. Whatever the island yields goes straight into your stock.
 "Wie ein Weg übers Meer: Am Ziel entsteht ein Dorf mit Hafen. Was die Insel bringt, kommt sofort in dein Lager.",Like a path across the sea: a village with a harbor is built at the far end. Whatever the island yields goes straight into your stock.
 Dieser Spielstand stammt aus einer älteren Fassung des Archipels und passt nicht mehr zu den Regeln.,This saved game comes from an older version of Archipelago and no longer fits the rules.
-ein Feld aus,a field upgrade
+ein Feld aus,a tile upgrade
 einen Seeweg,a sea route
-%s erschließt %d Felder.,%s claims %d fields.
-%s erschließt ein Feld.,%s claims a field.
-Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.,Goal: Be the first to complete the three stages of your monument. It stands on your home field.
-"Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",Rolling: Each of your fields with the rolled number yields its resource. A new village claims the free fields around it; they are yours from then on.
-"Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.","Building: at most 3 build actions per turn. Upgrade fields up to level 3 and they yield more. Workshops stand on the home field: 2 resources become 1 good, as often as you like. The monument needs goods."
+%s erschließt %d Felder.,%s claims %d tiles.
+%s erschließt ein Feld.,%s claims a tile.
+Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.,Goal: Be the first to complete the three stages of your monument. It stands on your home tile.
+"Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",Rolling: Each of your tiles with the rolled number yields its resource. A new village claims the free tiles around it; they are yours from then on.
+"Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.","Building: at most 3 build actions per turn. Upgrade tiles up to level 3 and they yield more. Workshops stand on the home tile: 2 resources become 1 good, as often as you like. The monument needs goods."
 "Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.","Your home island lacks one resource. Build a harbor and a sea route to another island: a village is built there, and its yield goes straight into your stock. The small island with your missing resource is yours alone."
 "1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.","1 ashlar: 1 more build action, once per turn. You need cloth and bread for further sea routes."
-"Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: Move the storm to a land field without fog, but never to a home field or a small island. Its field yields nothing. After 2 rounds on the same home island it moves to the marketplace."
+"Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: Move the storm to a land tile without fog, but never to a home tile or a small island. Its tile yields nothing. After 2 rounds on the same home island it moves to the marketplace."
 Die Ferne liegt anfangs im Nebel. Häfen und Seewege decken die Karte auf.,Distant waters start in fog. Harbors and sea routes reveal the map.
-"Wald bringt 1 Holz mehr, Sturm schadet nicht","Forests give +1 wood, storms do no harm"
+"Wald bringt 1 Holz mehr, Sturm schadet nicht","Forests give +1 Wood, storms do no harm"
 "Starthafen, Seewege günstiger und weiter","Start harbor, cheaper and longer sea routes"
 Dieser Spielstand passt nicht mehr zu den neuen Regeln. Weiter startet eine neue Partie.,This saved game no longer fits the new rules. Continue starts a new game.
 neue Karten erst ab dem nächsten Zug,new cards only from next turn
@@ -1253,7 +1256,7 @@ Aufgeben,Resign
 Wer gibt auf?,Who resigns?
 %s gibt auf?\n%s,%s {resigns|resign}?\n%s
 "Ja, aufgeben","Yes, resign"
-mehr je eigenem Feld,more per field you own
+mehr je eigenem Feld,more per tile you own
 Seeweg kostet,Sea route costs
 %s: Zieh eine Karte von %s.,%s: Draw a card from %s.
 Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
@@ -1273,7 +1276,7 @@ Strg+C,Ctrl+C
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.
 Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choose a card · Up/Down: opponent · A: draw
 Gezogen: %s,Drawn: %s
-Graue Tasten: Diese Zeichen kommen in Codes nie vor.,Grey keys: these characters never appear in codes.
+Graue Tasten: Diese Zeichen kommen in Codes nie vor.,Gray keys: these characters never appear in codes.
 Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
 Strg+V,Ctrl+V
 "Spieler 1 wählt das Tempo, sobald bereit",Player 1 chooses the speed once ready
@@ -1281,7 +1284,7 @@ Spieler 1: %s Tempo,Player 1: %s speed
 Brett,Board
 Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
-%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d fields · %d harbors · goal %d points (adjustable in the lobby).
+%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d tiles · %d harbors · goal %d points (adjustable in the lobby).
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
 Controller von %s getrennt,%s's controller disconnected
 "Controller wieder verbinden oder mit einem anderen Gerät den Platz übernehmen. Bis dahin ruht die Partie.","Reconnect the controller or take over the seat with another device. The game waits until then."
@@ -1313,7 +1316,7 @@ Neuere Spielversion,Newer game version
 Spielstand unvollständig,Save incomplete
 Plätze fehlerhaft,Seats invalid
 Plätze passen nicht,Seats do not match
-"Warte auf die Antwort von %s. B: Angebot zurückziehen.","Waiting for %s to answer. B: withdraw the offer."
+Warte auf die Antwort von %s. B: Angebot zurückziehen.,Waiting for %s to answer. B: withdraw the offer.
 %s zieht das Angebot an %s zurück.,%s {withdraws|withdraw} the offer to %s.
 Dieses Angebot gilt nicht mehr.,This offer is no longer valid.
 "Verschenken geht nicht – wähle auch, was du bekommst.",Gifting is not allowed – also choose what you get.

@@ -90,6 +90,11 @@ func open(list: Array, start: String, marks: Array, kind: String, more := {}, wh
 	for i in items.size():
 		if str(items[i].id) == start:
 			index = i
+	# Zugbeginn: die erste Kachel, die jetzt wirklich geht (frei und bezahlbar), sonst die erste freie.
+	for i in items.size():
+		if index < 0 and bool(items[i].get("enabled", true)) and str(items[i].get("reason", "")) == "" \
+				and (not PictureTile.has_cost(items[i]) or PictureTile.cost_marks(items[i]).all(func(m): return int(m.missing) == 0)):
+			index = i
 	for i in items.size():
 		if index < 0 and bool(items[i].get("enabled", true)):
 			index = i
@@ -252,7 +257,7 @@ func _draw_extra() -> void:
 	var can: bool = str(extra.why) == ""
 	var rect := Rect2(_o + EXTRA.position, EXTRA.size)
 	var faint := 1.0 if can else 0.45
-	draw_style_box(UITheme.button_box("normal", 8), rect)
+	draw_style_box(UITheme.button_box("normal", UITheme.R_S), rect)
 	_extra_glyph.position = rect.position + Vector2(5, 15 - _extra_glyph.get_combined_minimum_size().y * 0.5)
 	_extra_glyph.modulate = Color(1, 1, 1, faint)
 	var mid := rect.get_center().y
@@ -270,10 +275,10 @@ func _draw_tile(i: int) -> void:
 	var rect := Rect2(_o + r.position, r.size)
 	var glow := sin(PI * float(_flash.get(it.id, 0.0)))
 	if glow > 0.0:
-		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.75 * glow), Color.TRANSPARENT, 0, 12), rect.grow(5))
+		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.75 * glow), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(5))
 	PictureTile.draw(self, rect, it, sel, AHud.good_icon, _deny, _press)
 	if glow > 0.0:
-		draw_style_box(UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD, 3, 8), rect)
+		draw_style_box(UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD, 3, UITheme.R_S), rect)
 	if sel and _glyph != null:
 		# Tastenbild wie klassisch oben links auf der gewählten Kachel.
 		_glyph.visible = bool(it.get("enabled", true))

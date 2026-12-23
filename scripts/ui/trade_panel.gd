@@ -169,7 +169,7 @@ class Card extends Control:
 		b.bg_color = fill
 		b.border_color = border
 		b.set_border_width_all(bw)
-		b.set_corner_radius_all(8)
+		b.set_corner_radius_all(UITheme.R_S)
 		b.anti_aliasing = true
 		return b
 
@@ -337,7 +337,7 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 	sb.bg_color = color
 	sb.border_color = UITheme.BRASS_DARK
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(UITheme.R_M)
 	sb.content_margin_left = 6
 	sb.content_margin_right = 6
 	sb.content_margin_top = 4
@@ -494,7 +494,7 @@ func _fixed_label(text: String, width: float, align: HorizontalAlignment, color:
 	l.custom_minimum_size.x = width
 	l.horizontal_alignment = align
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	UITheme.fit_text(l, UITheme.fs(fs), 11)
+	UITheme.fit_text(l, UITheme.fs(fs))
 	return l
 
 
@@ -561,7 +561,7 @@ func _update() -> void:
 			_show_source(t)
 	if _sign != null:
 		_sign.set_active(target == TRADER, _given_good())
-		add_theme_stylebox_override("panel", TraderSign.frame() if target == TRADER else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, 10, Vector2(16, 12)))
+		add_theme_stylebox_override("panel", TraderSign.frame() if target == TRADER else UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 3, UITheme.R_M, Vector2(16, 12)))
 	_show_info()
 	UITheme.set_fit_text(_offer_label, _action_text())
 	UITheme.set_fit_text(_x_label, "Annehmen" if not counter().is_empty() else "Letztes Angebot")

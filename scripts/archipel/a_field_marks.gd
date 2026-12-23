@@ -42,7 +42,7 @@ func _draw() -> void:
 		box.bg_color = Color(UITheme.WOOD_DARK, 0.85 * a)
 		box.border_color = Color(UITheme.BRASS, a)
 		box.set_border_width_all(1)
-		box.set_corner_radius_all(8)
+		box.set_corner_radius_all(UITheme.R_S)
 		draw_style_box(box, Rect2(at - Vector2(w * 0.5, 8), Vector2(w, 16)))
 		for i in total:
 			var c := at + Vector2((i - (total - 1) * 0.5) * STEP, 0)

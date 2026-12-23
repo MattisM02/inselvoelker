@@ -525,7 +525,7 @@ static var _boxes := {}
 
 ## Verzierter Rahmen: dunkles Holz, doppelte Kante (außen Messing, innen dunkles Messing über den Schatten),
 ## runde Ecken, weicher brauner Schlagschatten. accent färbt die Außenkante (z. B. Volksfarbe, Gold).
-static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := 10, margin := Vector2(14, 10)) -> StyleBoxFlat:
+static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, radius := R_M, margin := Vector2(14, 10)) -> StyleBoxFlat:
 	var key := "frame|%s|%s|%d|%d|%s" % [accent.to_html(), fill.to_html(), width, radius, margin]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -547,7 +547,7 @@ static func frame_box(accent: Color = BRASS, fill: Color = WOOD, width := 3, rad
 
 
 ## Plakette (z. B. Siegpunkte, Kartenzahl): kleines rundes Schild mit Messingrand.
-static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := 12) -> StyleBoxFlat:
+static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius := R_L) -> StyleBoxFlat:
 	var key := "plaque|%s|%s|%d" % [fill.to_html(), border.to_html(), radius]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -571,7 +571,7 @@ static func plaque_box(fill: Color = WOOD_DARK, border: Color = BRASS, radius :=
 ## Knopf im Kit: state = "normal", "hover", "focus", "pressed" oder "disabled".
 ## Normal Holz mit Messingkante, Fokus/Hover Goldkante und hellere Fläche, gedrückt dunkler und flacher,
 ## gesperrt matt ohne Schatten.
-static func button_box(state := "normal", radius := 10) -> StyleBoxFlat:
+static func button_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 	var key := "btn|%s|%d" % [state, radius]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -615,6 +615,18 @@ static func button_box(state := "normal", radius := 10) -> StyleBoxFlat:
 ## Feste Knöpfe (Regel, docs/stil.md): Text darf einen Knopf nie größer machen oder verschieben. Das Label
 ## meldet keine Mindestbreite mehr (clip), die Schrift wird bis min_size verkleinert, bis der Text passt,
 ## sonst mit „…“ gekürzt. Nach jeder Textänderung fit_text_now() aufrufen (oder set_fit_text benutzen).
+## Hülle, die panel nur dann als Ganzes verkleinert, wenn es nicht in max_size passt (z. B. UI-Größe 125 % =
+## 1024×576); sonst bleibt es unverändert. Nach außen meldet sie höchstens max_size. Siehe scripts/ui/fit_box.gd.
+static func fit_box(panel: Control, max_size: Vector2) -> Container:
+	var box: Container = load("res://scripts/ui/fit_box.gd").new()
+	box.name = "Einpassen"  # i18n: aus
+	box.max_size = max_size
+	box.size_flags_horizontal = panel.size_flags_horizontal
+	box.size_flags_vertical = panel.size_flags_vertical
+	box.add_child(panel)
+	return box
+
+
 static func fit_text(l: Label, max_size: int, min_size := -1) -> void:
 	l.set_meta("fit_max", max_size)
 	# Nie unter der Mindestschrift (Sofa-Regel): Was dann nicht passt, wird mit „…“ gekürzt.
@@ -703,7 +715,7 @@ static func set_fit_text(l: Label, text: String) -> void:
 
 
 ## Hervorgehobener Hauptknopf (z. B. „Zug beenden“): Messingfläche, Tintenschrift.
-static func primary_box(state := "normal", radius := 10) -> StyleBoxFlat:
+static func primary_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 	var key := "prim|%s|%d" % [state, radius]
 	if _boxes.has(key):
 		return _boxes[key]
@@ -756,7 +768,7 @@ static func draw_corner_studs(ci: CanvasItem, rect: Rect2, inset := 7.0, r := 3.
 ## Menü-Tafel im Kit (Hauptmenü, Optionen, Pause, Testpartie): Rahmen mit Goldkante und Messing-Beschlägen.
 ## Setzt den Rahmen auf panel und hängt die Beschläge an sein Zeichnen.
 static func menu_panel(panel: Control, accent: Color = GOLD, margin := Vector2(26, 18)) -> void:
-	panel.add_theme_stylebox_override("panel", frame_box(accent, WOOD, 3, 12, margin))
+	panel.add_theme_stylebox_override("panel", frame_box(accent, WOOD, 3, R_L, margin))
 	studs(panel)
 
 

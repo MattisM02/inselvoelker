@@ -26,6 +26,8 @@ signal join_gone(key: int)
 signal remote_action(seat: int, action: String, events: Array)
 ## Zeiger eines Gastes in der Partie (geprüfte Form; ob er am Zug ist und wie oft, prüft NetPointer).
 signal remote_pointer(gid: int, seat: int, kind: String, id: int)
+## Leitung eines Gastes hakt (true: seit NetProto.STALL_MS nichts von ihm) bzw. läuft wieder; getrennt ist er erst mit guest_left.
+signal guest_stall(gid: int, active: bool)
 
 ## Antworten des Bildschirms auf „Darf der Wunsch jetzt ausgeführt werden?“ (gate).
 enum Gate { APPLY, HOLD, REJECT, TAKEN }
@@ -33,6 +35,8 @@ const MAX_GUESTS := 7
 ## So viele Wünsche darf ein Gast höchstens offen haben; so lange wartet ein Wunsch auf den Bildschirm.
 const MAX_QUEUE := 16
 const HOLD_MS := 20000
+## Nach dem Anfangsstand darf ein Gast so lange schweigen (er baut den Spielbildschirm), bevor es „hakt“.
+const INIT_GRACE_MS := 8000
 ## So viele Anfragen dürfen gleichzeitig warten.
 const MAX_ASKS := 3
 const WHY_REFUSED := "Der Gastgeber hat abgelehnt."
@@ -65,6 +69,13 @@ var ask_first := false
 var asks := {}
 ## Kennungen der Gäste, die der Gastgeber in dieser Lobby schon angenommen hat (kommen ohne Nachfrage zurück).
 var _known := {}
+## Partie: wann von welchem Gast zuletzt etwas kam (gid -> ms) und wessen Leitung gerade hakt (gid -> true).
+var _rx := {}
+var stalled := {}
+## gid -> bis wann er nach dem Anfangsstand schweigen darf (ms).
+var _quiet_until := {}
+## Nur für Tests: sieht jede Nachricht an einen Gast (gid, msg), z. B. um Prüfsummen mit dem Gast zu vergleichen.
+var tap := Callable()
 var _gid_of_peer := {}
 var _next_gid := 1
 var _events: Array = []
@@ -98,6 +109,14 @@ func poll() -> void:
 	link.poll()
 	_process_queue()
 	flush()
+	if state != "game":
+		return
+	# Gäste fragen in der Partie jede Sekunde nach (ping): Bleibt das aus, hakt ihre Leitung.
+	var now := Time.get_ticks_msec()
+	for gid in _rx:
+		if not stalled.has(gid) and is_online(gid) and now - int(_rx[gid]) > NetProto.STALL_MS and now > int(_quiet_until.get(gid, 0)):
+			stalled[gid] = true
+			guest_stall.emit(gid, true)
 
 
 # --- Gäste ------------------------------------------------------------------------
@@ -114,6 +133,8 @@ func is_online(gid: int) -> bool:
 
 
 func _send(gid: int, msg: Dictionary) -> void:
+	if tap.is_valid():
+		tap.call(gid, msg)
 	if is_online(gid):
 		link.send(int(guests[gid].peer), msg)
 
@@ -151,12 +172,20 @@ func _on_peer_left(peer: int, why: String) -> void:
 		return
 	guests[gid].peer = -1
 	_drop_queue(gid)
+	_rx.erase(gid)
+	stalled.erase(gid)
 	if state == "lobby":
 		guests.erase(gid)
 	guest_left.emit(gid, why)
 
 
 func _on_received(peer: int, msg: Dictionary) -> void:
+	var from: int = _gid_of_peer.get(peer, -1)
+	if from >= 0 and state == "game":
+		_rx[from] = Time.get_ticks_msec()
+		if stalled.has(from):
+			stalled.erase(from)
+			guest_stall.emit(from, false)
 	match str(msg.t):
 		"join":
 			_join(peer, msg)
@@ -312,6 +341,9 @@ func _detach_game() -> void:
 		game.event.disconnect(_on_event)
 	game = null
 	_events.clear()
+	_rx.clear()
+	stalled.clear()
+	_quiet_until.clear()
 
 
 func _snap() -> Dictionary:
@@ -338,6 +370,9 @@ func _send_init(gid: int) -> void:
 	var full: Dictionary = kit.full_for(seat, open_res) if kit != null else NetView.full_for(game, seat, open_res)
 	if kit == null:
 		full["undo"] = game.undo_kind()
+	# Der Gast baut jetzt den Spielbildschirm und schweigt dabei ein paar Sekunden: kein Aussetzer.
+	_rx[gid] = Time.get_ticks_msec()
+	_quiet_until[gid] = Time.get_ticks_msec() + INIT_GRACE_MS
 	_send(gid, {"t": "init", "seat": seat, "info": info, "state": full, "n": _n, "open_res": open_res,
 		"recap": recap_fn.call(seat) if recap_fn.is_valid() and seat >= 0 else {}})
 

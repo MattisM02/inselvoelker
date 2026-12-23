@@ -41,6 +41,8 @@ const DROP_HEIGHT := 1.1
 const DROP_FALL := 0.24
 const DROP_SQUASH := 0.09
 const DROP_SETTLE := 0.2
+## So lange wartet ein Bauton höchstens auf den Aufprall seiner Figur (Sekunden Spielzeit).
+const BUILD_SOUND_WAIT := DROP_FALL + 0.12
 ## Ertrag und Handel: Flugzeit einer Karte und größter Versatz zwischen den Karten.
 const FLY_SECONDS := 0.46
 const FLY_STAGGER := 0.2
@@ -91,6 +93,9 @@ var _counters := {}  # Ziel-Schlüssel -> {label, n, t}
 var _dust: Array = []  # CPUParticles3D
 var _dust_next := 0
 var _drops: Array = []  # {node, base_y, base_scale, t}
+## Bautöne, die auf den Aufprall ihrer Figur warten: {s: Tonname, t: Sekunden seit dem Bau}. Ohne Aufprall
+## (keine Fallanimation) klingt der Ton spätestens nach BUILD_SOUND_WAIT.
+var _build_sounds: Array = []
 var _cheers: Array = []  # {player, t, center}
 var _cheer_canvas: Control
 var _banner: Control
@@ -182,6 +187,10 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 			_vp.append(game.public_vp(p.index))
 	if view != null and view.has_signal("piece_added"):
 		view.piece_added.connect(_on_piece_added)
+		# Der Bauton gehört zum Aufprall der Figur, nicht zum Ereignis (sonst 0,24 s zu früh).
+		var audio := _audio()
+		if audio != null and "defer_build" in audio:
+			audio.defer_build = func() -> bool: return is_instance_valid(self) and is_inside_tree() and not reduced()
 	if hud != null and hud.has_signal("overlay_shown"):
 		hud.overlay_shown.connect(_on_overlay_shown)
 	if hud != null and "held_fn" in hud:
@@ -284,6 +293,9 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var lost := _res_list(d.get("amounts", []))
 			_fly_cards(lost.slice(0, 6), _res_source(int(d.player)), _bank_pos, -1)
 		"built":
+			var audio := _audio()
+			if audio != null and audio.defer_build.is_valid() and bool(audio.defer_build.call()):
+				_build_sounds.append({"s": audio.sound_for("built", d), "t": 0.0})
 			var gained: Array = d.get("gained", [])
 			if Res.total(gained) > 0 and d.has("vertex"):
 				_start_yield(int(d.player), int(d.vertex), gained)
@@ -518,7 +530,7 @@ func _make_flyer() -> Dictionary:
 	sb.bg_color = UiTheme.PARCHMENT
 	sb.border_color = UiTheme.INK
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(5)
+	sb.set_corner_radius_all(UiTheme.R_XS)
 	bg.add_theme_stylebox_override("panel", sb)
 	node.add_child(bg)
 	var icon := TextureRect.new()
@@ -815,6 +827,8 @@ func _apply_drop(d: Dictionary) -> void:
 		n.scale = Vector3(s.x / sqrt(sq), s.y * sq, s.z / sqrt(sq))
 		if not d.dusted:
 			d.dusted = true
+			if d.kind != "storm":
+				_play_build_sound()
 			if n.is_inside_tree():
 				_puff(n.global_position, d.kind)
 	else:
@@ -843,6 +857,33 @@ func _update_drops(delta: float) -> void:
 			_apply_drop(d)
 	if done and view != null and view.has_method("rebatch"):
 		view.rebatch()
+
+
+## Ton-Autoload (Tests setzen audio_node selbst).
+var audio_node: Node = null
+
+
+func _audio() -> Node:
+	if audio_node != null:
+		return audio_node
+	return get_node_or_null("/root/Audio") if is_inside_tree() else null
+
+
+## Nächster wartender Bauton (beim Aufprall oder wenn er zu lange gewartet hat).
+func _play_build_sound() -> void:
+	if _build_sounds.is_empty():
+		return
+	var s: String = _build_sounds.pop_front().s
+	var audio := _audio()
+	if audio != null and s != "":
+		audio.play(s)
+
+
+func _age_build_sounds(delta: float) -> void:
+	for b in _build_sounds:
+		b.t += delta
+	while not _build_sounds.is_empty() and float(_build_sounds[0].t) > BUILD_SOUND_WAIT:
+		_play_build_sound()
 
 
 static func make_dust() -> CPUParticles3D:
@@ -1101,7 +1142,7 @@ func _cheer(p: int, gained: int) -> void:
 		sb.bg_color = Color(UiTheme.INK, 0.88)
 		sb.border_color = UiTheme.GOLD
 		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(8)
+		sb.set_corner_radius_all(UiTheme.R_S)
 		sb.content_margin_left = 8
 		sb.content_margin_right = 8
 		c.label.add_theme_stylebox_override("normal", sb)
@@ -1206,6 +1247,7 @@ func _process(delta: float) -> void:
 	if _root == null:
 		return
 	_update_turn(delta)
+	_age_build_sounds(delta * Tempo.rate())
 	var hide := covered()
 	_root.visible = not hide
 	gains.visible = not (bool(gains_hidden_fn.call()) if gains_hidden_fn.is_valid() else hide)

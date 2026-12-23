@@ -106,6 +106,8 @@ var _pause_device := 0
 var _history_device := -1000
 var _canvas: CanvasLayer
 var _token := 0
+## Laufende Meldung zu einem Aussetzer der Verbindung ("" = keiner).
+var _stall_text := ""
 var _pending := Callable()
 ## Plätze, deren Controller getrennt wurde; bis ein Gerät übernimmt, ruht die Partie.
 var _lost: Array = []
@@ -1132,6 +1134,9 @@ func _leave_field() -> void:
 func _process(delta: float) -> void:
 	if net != null and game != null and hud != null:
 		net.tick()
+	# Aussetzer der Verbindung: Die Meldung bleibt, bis er vorbei ist.
+	if _stall_text != "" and hud != null and not hud.base._toast.visible:
+		hud.toast(_stall_text, 4.0)
 	if pointer != null:
 		pointer.tick()
 	# Würfel in der Hand schütteln; zu lange gehalten oder Controller geschüttelt: werfen.
@@ -2114,6 +2119,7 @@ func net_apply(seat: int, a: String, args: Array) -> Dictionary:
 
 
 func net_away(p: int) -> void:
+	_stall_text = ""  # getrennt: Ab hier gilt die Meldung dazu
 	if net != null:
 		net.away(p)
 
@@ -2125,8 +2131,31 @@ func net_back(p: int) -> void:
 
 ## Gast: Die Verbindung ist abgerissen und wird neu aufgebaut.
 func net_reconnecting() -> void:
+	_stall_text = ""
 	if hud != null:
 		hud.toast(tr("Verbindung unterbrochen – verbinde neu …"))
+
+
+## Gast: Vom Host kommt gerade nichts (Aussetzer, noch keine Trennung) bzw. wieder etwas.
+func net_stalled(active: bool) -> void:
+	_show_stall(tr("Verbindung hakt – warte auf den Host …"), active)
+
+
+## Host: Von einem Gast kommt gerade nichts (Aussetzer) bzw. wieder etwas.
+func net_seat_stalled(_p: int, active: bool, who: String) -> void:
+	_show_stall(tr("Verbindung zu %s hakt …") % who, active)
+
+
+## Meldung zum Aussetzer an (bleibt stehen, siehe _process) bzw. aus mit „Verbindung wieder da.“
+func _show_stall(text: String, active: bool) -> void:
+	if active:
+		_stall_text = text
+	elif _stall_text == text:
+		_stall_text = ""
+	else:
+		return
+	if hud != null:
+		hud.toast(text if active else tr("Verbindung wieder da."), 4.0 if active else 1.5)
 
 
 ## Host: was ein Gast nach dem Wiederverbinden zurückbekommt (Merkliste „Seit deinem Zug“, Zahlen der Siegtafel).

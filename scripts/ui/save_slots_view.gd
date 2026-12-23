@@ -36,7 +36,7 @@ func _init() -> void:
 	_title = UITheme.title_label("Spiel laden", UITheme.FS_HEADING)
 	box.add_child(_title)
 	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 14)
+	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	box.add_child(_row)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
