@@ -1769,10 +1769,11 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color("#f6e4cc")
 	env.ambient_light_energy = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	# Kartentisch (Mattis 23.12.): die Spielwelt leicht gedämpft, damit die Oberfläche ruhig davor steht – nur leicht.
+	env.tonemap_exposure = 0.97
 	env.tonemap_white = 5.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.9
+	env.adjustment_saturation = 0.82
 	env.adjustment_contrast = 1.06
 	env.glow_enabled = true
 	env.glow_intensity = 0.6

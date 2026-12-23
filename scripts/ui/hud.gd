@@ -155,6 +155,10 @@ var _head_shield: TextureRect
 var _head_name: Label
 var _head_goal: Label
 var _head_sig := []
+var _head_orn: Control
+var _head_left: HBoxContainer
+## Kartenrand (Vignette) hinter der ganzen Oberfläche.
+var _vignette: TextureRect
 ## Verlauf hinter der Tastenzeile: Höhe und Deckkraft am unteren Rand.
 const TURN_FRAME_CONTRAST := 3.0
 const HINT_SHADE_H := 64.0
@@ -375,6 +379,10 @@ func _ready() -> void:
 	move_child(_hint_shade, 0)
 	if _head_band():
 		_build_head()
+	_vignette = UITheme.vignette()
+	_vignette.name = "Kartenrand"  # i18n: aus
+	add_child(_vignette)
+	move_child(_vignette, 0)
 
 	# Ereignis-Meldung über der Aktionsleiste: kleines Stoffband statt Textkasten (EventRibbon, Mattis 18.12.).
 	_toast = EventRibbon.new()
@@ -496,7 +504,8 @@ static func tile_name(p, width: float, px: int) -> Dictionary:
 	for d in [1, 2]:
 		tries.append(["%s (PC)" % p.people_name(), px - d])
 	for t in tries:
-		if font == null or font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, t[1]).x <= width:
+		# 8 Pixel Luft: Bei UI 125 % läuft die gesperrte Cinzel durch das Raster ein paar Pixel breiter als gemessen.
+		if font == null or font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, t[1]).x <= width - 8.0:
 			return {"text": t[0], "px": t[1]}
 	return {"text": p.people_name(), "px": px}
 
@@ -814,6 +823,8 @@ func _build_head() -> void:
 	orn.offset_top = -11
 	orn.offset_bottom = 11
 	_head.add_child(orn)
+	_head_orn = orn
+	_head_left = left
 	_head_goal = UITheme.label("", "mark")
 	_head_goal.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
 	_head_goal.name = "KopfZiel"  # i18n: aus
@@ -839,6 +850,8 @@ func _update_head(game) -> void:
 	_head_shield.texture = KtArt.shield(str(sig[2]), 17.0, p.color() if p != null else null)
 	_head_shield.visible = p != null
 	_head_goal.text = tr("Ziel: %d Punkte") % int(sig[4])
+	# Lange Namen, große Schrift: Das Ornament weicht, bevor der Text hineinläuft.
+	_head_orn.visible = _head_left.offset_left + _head_left.get_combined_minimum_size().x + 16.0 < _vp_size().x * 0.5 - _head_orn.size.x * 0.5
 
 
 ## Wer am Zug ist (Tafel hervorgehoben und eingerückt). Der Archipel-Modus überschreibt das (a_base_hud.gd).
@@ -897,7 +910,9 @@ func _player_tile(game, p) -> Control:
 		dl.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 		dl.add_theme_color_override("font_color", UITheme.GOLD)
 		du.add_child(dl)
-		du.position = Vector2(TILE.x - 40, TILE.y - 28)
+		# An der rechten unteren Ecke ausgerichtet: bei großer Schrift wächst das Schild nach innen, nie aus der Tafel.
+		var du_size := du.get_combined_minimum_size()
+		du.position = Vector2(minf(TILE.x - 40.0, TILE.x - du_size.x - 6.0), minf(TILE.y - 28.0, TILE.y - du_size.y - 6.0))
 		tile.add_child(du)
 	return tile
 
@@ -1603,7 +1618,7 @@ func _apply_inset() -> void:
 	var inset := UITheme.hud_inset(get_viewport_rect().size)
 	offset_left = inset
 	offset_right = -inset
-	for c in [_overlay, _hint_shade, _head]:
+	for c in [_overlay, _hint_shade, _head, _vignette]:
 		if c != null:
 			c.offset_left = -inset
 			c.offset_right = inset

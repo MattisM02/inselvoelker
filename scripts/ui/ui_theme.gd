@@ -951,6 +951,31 @@ static func band(top: bool, height: float) -> Panel:
 	return p
 
 
+## Deckkraft des Kartenrands in den Bildecken (Kartentisch: Spielwelt leicht gedämpft).
+const VIGNETTE_ALPHA := 0.3
+
+
+## Kartenrand: weiche dunkle Vignette in Tinte über dem Spielbild, in der Mitte klar. Ein Bild, kein Shader.
+static func vignette() -> TextureRect:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
+	g.colors = PackedColorArray([Color(INK_BAND, 0.0), Color(INK_BAND, 0.0), Color(INK_BAND, VIGNETTE_ALPHA)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 128
+	t.height = 128
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 1.0)
+	var r := TextureRect.new()
+	r.texture = t
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return r
+
+
 static func bottom_shade(height: float, alpha: float) -> TextureRect:
 	var g := Gradient.new()
 	g.set_color(0, Color(WOOD_DARK, alpha))
