@@ -13,6 +13,7 @@ const COIN_IMAGE_MIN_RADIUS := 11.0
 
 const FLASH_TIME := UITheme.T_FLASH
 const COUNT_TIME := UITheme.T_SLOW
+const POP_TIME := 0.3
 
 var res := 0
 var count := 0
@@ -81,9 +82,13 @@ func _draw() -> void:
 	else:
 		draw_coin(self, c, px * 0.5, res, count <= 0, _flash / FLASH_TIME)
 	# Anzahl auf Plakette unten rechts (bleibt immer sichtbar, auch bei 0).
-	var text := str(int(round(_shown)))
+	# Steigt die Zahl, springt sie im selben Bild um den ersten Schritt (ceil): genau dann, wenn die Münze ankommt.
+	var text := str(int(ceil(_shown - 0.001)) if count >= _from else int(floor(_shown + 0.001)))
 	var font := UITheme.font_bold()
 	var fs := maxi(UITheme.MIN_FONT, int(px * 0.42))
+	if _known and count > _from and _t < POP_TIME:
+		# Kleiner Hüpfer der Zahl beim Hochzählen (A-19); die Münze selbst bleibt, wo sie ist.
+		fs += int(round(fs * 0.3 * sin(_t / POP_TIME * PI) * (1.0 - _t / POP_TIME)))
 	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var ph := fs + 4.0
 	var pw := maxf(ph, tw + 10.0)

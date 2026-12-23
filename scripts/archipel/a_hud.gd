@@ -14,6 +14,8 @@ const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
+const CoinFlight = preload("res://scripts/view/coin_flight.gd")
+const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const KtBox = preload("res://scripts/ui/kt_box.gd")
 
 ## Linker Rand, den die Karte frei lässt (Spielertafeln, Rohstoffe, Waren).
@@ -109,6 +111,15 @@ class WareRow extends Control:
 				ABaseHud.Purpose.draw_picture(self, Rect2(step * (raw + 0.5) + (i - uses.size() * 0.5) * 44.0 + 2.0, 40, 40, 32), uses[i], str(hud.game.players[player].people))
 
 
+## Ertragsmarke: Aufsteigen am Feld und Flug zur Tafel (s); zusammen wie bisher, damit die Wartezeit der Computer passt.
+const POP_RISE := 0.34
+const POP_FLY := 0.56
+## Durchmesser einer Marke (Ring außen) und ihre Größe am Ziel: wie im klassischen Spiel etwas größer als die Münze
+## der Spalte, auf der sie landet – so bleibt sie in ihrer Zeile und deckt keine andere zu.
+const FLOAT_D := 38.7
+const FLOAT_LAND := ResStrip.COIN * ABaseHud.Fx.REST_OVER / FLOAT_D
+
+
 class GoodFloat extends Control:
 	var hud
 	var good := 0
@@ -119,6 +130,12 @@ class GoodFloat extends Control:
 	var player := -1
 	## Noch nicht auf der Tafel gezählt: Die Zahl dort steigt erst, wenn die Marke an ihr gewartet hat.
 	var held := true
+	## Deckkraft von „+n“: Beim Landen blendet die Zahl aus, die Marke wird zur Münze in der Spalte.
+	var label_a := 1.0:
+		set(v):
+			if v != label_a:
+				label_a = v
+				queue_redraw()
 
 	func _draw() -> void:
 		# Das Symbol (Münze) steht für sich, ein feiner Ring in Volksfarbe sagt, wessen Ertrag es ist.
@@ -129,8 +146,10 @@ class GoodFloat extends Control:
 			draw_line(Vector2(6, 28), Vector2(28, 6), UITheme.LACQUER_LINE, 2.6, true)
 			return
 		hud.draw_good(self, Rect2(3, 3, 28, 28), good)
-		draw_string(UITheme.font_bold(), Vector2(40, 26), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SUBHEAD, Color(UITheme.INK_BAND, 0.8))
-		draw_string(UITheme.font_bold(), Vector2(39, 25), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SUBHEAD, UITheme.PARCHMENT)
+		if label_a <= 0.0:
+			return
+		draw_string(UITheme.font_bold(), Vector2(40, 26), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SUBHEAD, Color(UITheme.INK_BAND, 0.8 * label_a))
+		draw_string(UITheme.font_bold(), Vector2(39, 25), "+%d" % amount, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SUBHEAD, Color(UITheme.PARCHMENT, label_a))
 
 
 ## vm: Brücke a_view_model.gd (Namen, Farben und Völker der Spieler für die gemeinsamen Bausteine).
@@ -284,7 +303,8 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0, to := V
 	tw.set_speed_scale(Tempo.rate())
 	tw.tween_interval(delay)
 	tw.tween_property(f, "modulate:a", 1.0, UITheme.T_FAST)
-	tw.tween_property(f, "position", f.position + Vector2(0, -26), UITheme.T_SLOW).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var lifted := f.position + Vector2(0, -26)
+	tw.tween_property(f, "position", lifted, POP_RISE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if blocked or to != Vector2(-1, -1):
 		# Sturm (A-03) oder Hafen (A-05): nicht zur Tafel, die Tafel wartet also auch nicht auf diese Marke.
 		if blocked:
@@ -295,13 +315,28 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0, to := V
 		tw.parallel().tween_property(f, "modulate:a", 0.0, UITheme.T_SLOW)
 		tw.tween_callback(f.queue_free)
 		return
-	tw.tween_property(f, "position", base.good_anchor(player, good) - Vector2(17, 17), UITheme.T_SLOW).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	# Flug zur Münze der Tafel: dieselbe Bahn wie im klassischen Spiel (CoinFlight) – im Bogen, ohne Ruck am Start
+	# und ohne hartes Abbremsen, zum Ende weich auf Münzgröße, „+n“ blendet aus. Das Ziel wird jedes Bild neu gefragt;
+	# warten dort schon Marken desselben Guts, legt sich diese ein Stück zur Seite (flacher Stapel, nur so weit Platz ist).
+	var rank := 0
+	for o in _floats.get_children():
+		if o is GoodFloat and o != f and o.held and o.player == player and o.good == good:
+			rank += 1
+	var land_d := FLOAT_D * FLOAT_LAND
+	var room := base.good_room(player, good) - (land_d - ResStrip.COIN) * 0.5
+	var off := CoinFlight.stack_offset(rank, land_d, room) - Vector2(17, 17)
+	tw.tween_method(func(k: float):
+		var goal: Vector2 = base.good_anchor(player, good) + off
+		f.position = CoinFlight.pos(lifted, goal, k)
+		f.rotation = CoinFlight.lean(k, lifted, goal) * 0.6
+		f.scale = Vector2.ONE * lerpf(1.0 + 0.1 * CoinFlight.height(k), FLOAT_LAND, smoothstep(0.45, 1.0, k))
+		f.label_a = 1.0 - smoothstep(0.25, 0.7, k), 0.0, 1.0, POP_FLY)
 	# Neben der Anzeige kurz stehen bleiben (A-19), erst dann zählt die Zahl hoch und die Marke geht in der Münze auf.
 	tw.tween_interval(ABaseHud.Fx.REST_SECONDS)
 	tw.tween_callback(func():
 		f.held = false
 		base.refresh_held())
-	tw.tween_property(f, "scale", Vector2.ONE * 0.6, UITheme.T_STD).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_property(f, "scale", Vector2.ONE * FLOAT_LAND * 0.6, UITheme.T_STD).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(f, "modulate:a", 0.0, UITheme.T_STD)
 	tw.tween_callback(f.queue_free)
 
@@ -450,8 +485,14 @@ func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
 			tw.set_speed_scale(Tempo.rate())
 			tw.tween_interval(lane[3] + 0.06 * i)
 			tw.tween_property(f, "modulate:a", 1.0, UITheme.T_FAST)
-			tw.tween_property(f, "position", lane[2] - f.size * 0.5, UITheme.T_SLOW).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			# Im Bogen wie jede Münze (CoinFlight), am Ziel weich kleiner und blasser statt schlagartig weg.
+			var from: Vector2 = f.position
+			var to: Vector2 = lane[2] - f.size * 0.5
+			tw.tween_method(func(k: float):
+				f.position = CoinFlight.pos(from, to, k)
+				f.rotation = CoinFlight.lean(k, from, to), 0.0, 1.0, UITheme.T_SLOW + 0.1)
 			tw.tween_property(f, "modulate:a", 0.0, UITheme.T_FAST)
+			tw.parallel().tween_property(f, "scale", Vector2.ONE * 0.7, UITheme.T_FAST).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			tw.tween_callback(f.queue_free)
 
 

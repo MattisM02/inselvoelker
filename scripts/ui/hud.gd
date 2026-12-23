@@ -71,6 +71,10 @@ const HAND_W := 414.0
 const OVERLAY_TEXT_W := 520.0
 const RES_CARD := Vector2(44, 60)
 const RES_COIN := 38.0
+## Abstand der Münzen in der Hand und der offenen Leiste zur Spielertafel: Dorthin (links neben eine Münze) rückt der
+## Stapel wartender Münzen beim Ertrag (res_room).
+const HAND_RES_SEP := 4
+const STRIP_GAP := 4.0
 const DEV_CARD := Vector2(36, 50)
 ## So viele Kartenplätze zeigt die Hand mindestens (leere als gestrichelte Umrisse, scripts/ui/card_slot.gd).
 const DEV_SLOTS := 2
@@ -300,7 +304,7 @@ func _ready() -> void:
 	_hand_owner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_box.add_child(_hand_owner)
 	_hand_res = HBoxContainer.new()
-	_hand_res.add_theme_constant_override("separation", 4)
+	_hand_res.add_theme_constant_override("separation", HAND_RES_SEP)
 	_hand_res.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hand_box.add_child(_hand_res)
 	_hand_dev = HBoxContainer.new()
@@ -674,7 +678,7 @@ func _update_res_strips(game) -> void:
 		_res_strips.append(strip)
 	for i in n:
 		var strip: Control = _res_strips[i]
-		strip.position = _players_row.position + _tile_pos(i) + Vector2(TILE.x + 4.0, (TILE.y - strip.size.y) * 0.5)
+		strip.position = _players_row.position + _tile_pos(i) + Vector2(TILE.x + STRIP_GAP, (TILE.y - strip.size.y) * 0.5)
 		strip.set_counts(shown_res(i))
 
 
@@ -686,6 +690,15 @@ func res_anchor(i: int, r: int) -> Vector2:
 	return player_anchor(i)
 
 
+## Für Effekte: freier Platz (Bildpunkte) links neben der Münze, auf der eine Münze r für Spieler i landet – so weit
+## darf der Stapel wartender Münzen dorthin rücken, ohne etwas anderes zu verdecken. In der Hand der Abstand zur
+## Nachbarmünze, in der offenen Leiste ihr Rand und der Abstand zur Tafel.
+func res_room(i: int, r: int) -> float:
+	if hand_coin_anchor(i, r).is_finite():
+		return float(HAND_RES_SEP)
+	return ResStrip.PAD.x + STRIP_GAP
+
+
 ## Für Effekte: Bildpunkt der Münze von Rohstoff r in der eigenen Hand unten, wenn sie gerade Spieler i zeigt;
 ## sonst Vector2.INF.
 func hand_coin_anchor(i: int, r: int) -> Vector2:
@@ -694,7 +707,8 @@ func hand_coin_anchor(i: int, r: int) -> Vector2:
 	var c: Control = _hand_res.get_child(r)
 	if c.size == Vector2.ZERO:
 		return Vector2.INF
-	return c.get_global_transform_with_canvas() * (c.size * 0.5)
+	# Mitte der Münze selbst (links oben im Feld), nicht des ganzen Felds mit der Zahl-Plakette.
+	return c.get_global_transform_with_canvas() * (Vector2(c.px, c.px) * 0.5 if "px" in c else c.size * 0.5)
 
 ## Für Effekte: Bildschirmrechteck der offenen Rohstoffleiste von Spieler i (leer, wenn es keine gibt).
 func strip_rect(i: int) -> Rect2:

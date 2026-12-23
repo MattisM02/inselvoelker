@@ -99,7 +99,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
@@ -5479,6 +5479,165 @@ func test_stolen_toast() -> void:
 	check(gs.stolen_toast(0, 1, 1, [Res.WOOL]).contains(Res.NAMES[Res.WOOL]), "Mehrere Menschen: Dieb am Zug sieht seine Karte")
 	gs.hud.free()
 	gs.free()
+
+
+## Flug der Rohstoffmünzen (coin_flight.gd): ohne Ruck, ohne Sprung, Stapel nie deckungsgleich.
+func test_coin_flight() -> void:
+	var CF = load("res://scripts/view/coin_flight.gd")
+	eq(CF.glide(0.0), 0.0, "Münzflug: startet am Start")
+	eq(CF.glide(1.0), 1.0, "Münzflug: endet am Ziel")
+	var from := Vector2(900, 500)
+	var to := Vector2(120, 80)
+	var mono := true
+	var max_step := 0.0
+	var max_acc := 0.0
+	var last_v := 0.0
+	var n := 43  # 0,72 s bei 60 Bildern je Sekunde
+	for i in n:
+		var a: Vector2 = CF.pos(from, to, float(i) / n)
+		var b: Vector2 = CF.pos(from, to, float(i + 1) / n)
+		mono = mono and CF.glide(float(i + 1) / n) >= CF.glide(float(i) / n)
+		var v := a.distance_to(b)
+		max_step = maxf(max_step, v)
+		max_acc = maxf(max_acc, absf(v - last_v))
+		last_v = v
+	check(mono, "Münzflug: läuft nie rückwärts")
+	check(CF.pos(from, to, 0.0).is_equal_approx(from) and CF.pos(from, to, 1.0).is_equal_approx(to), "Münzflug: Bahn trifft Start und Ziel")
+	check(CF.pos(from, to, 1.0 / n).distance_to(from) < 1.0, "Münzflug: kein Sprung im ersten Bild")
+	check(CF.pos(from, to, 1.0 - 1.0 / n).distance_to(to) < 1.0, "Münzflug: kein Bremsstoß im letzten Bild")
+	check(max_acc < max_step * 0.2, "Münzflug: Tempo ändert sich von Bild zu Bild nur sanft")
+	check(absf(CF.size(1.0, 0.5) - 0.5) < 0.001, "Münzflug: am Ziel genau so groß wie die ruhende Münze")
+	check(absf(CF.rest(0.0).x) < 0.001 and absf(CF.rest(1.0).x) < 0.001 and absf(CF.rest(0.0).y - 1.0) < 0.001, "Münzflug: Ruhen schließt ohne Sprung an")
+	check(absf(CF.merge(0.0).y - 1.0) < 0.001 and CF.merge(0.0).z == 1.0 and CF.merge(1.0).z == 0.0, "Münzflug: geht weich in der Anzeige auf")
+	var apart := true
+	for r in CF.STACK_SHOWN - 1:
+		apart = apart and CF.stack_offset(r + 1, 20.0).distance_to(CF.stack_offset(r, 20.0)) > 0.4
+	check(apart, "Münzflug: die obersten Münzen im Stapel liegen sichtbar versetzt")
+	check(CF.stack_offset(40, 20.0) == CF.stack_offset(CF.STACK_SHOWN - 1, 20.0), "Münzflug: weitere Münzen verschmelzen mit der obersten")
+	check(CF.stack_offset(40, 20.0, 3.0).length() <= 3.0 + 0.001, "Münzflug: Stapel rückt nie weiter als der freie Platz")
+	check(absf(CF.stack_offset(40, 20.0).y) < 0.001, "Münzflug: Stapel wächst nicht nach oben in die Zeile darüber")
+	check(CF.stack_offset(1.5, 20.0).x < CF.stack_offset(1.0, 20.0).x and CF.stack_offset(1.0, 20.0).x < 0.0, "Münzflug: Nachrücken ohne Sprung")
+	# Schnelles Spieltempo kürzt den Flug nicht unter FLY_MIN_REAL (sonst ruckelt er).
+	var Fx = load("res://scripts/view/fx.gd")
+	check(Fx.FLY_MIN_REAL * 60.0 >= 15.0, "Münzflug: auch bei „Sehr schnell“ mindestens 15 Bilder")
+
+
+## Wie tief ein Kreis (Mitte c, Halbmesser rad) in ein Rechteck ragt (0 = berührt es nicht).
+func _circle_into_rect(c: Vector2, rad: float, rect: Rect2) -> float:
+	var q := Vector2(clampf(c.x, rect.position.x, rect.end.x), clampf(c.y, rect.position.y, rect.end.y))
+	return maxf(0.0, rad - c.distance_to(q))
+
+
+## Wie tief zwei Kreise ineinander ragen (0 = berühren sich nicht).
+func _circle_into_circle(c: Vector2, rad: float, c2: Vector2, rad2: float) -> float:
+	return maxf(0.0, rad + rad2 - c.distance_to(c2))
+
+
+## Münzstapel am Ziel (fx.gd, coin_flight.gd): 14 Münzen fliegen an dieselbe Münze und warten dort. Der Stapel bleibt
+## in seiner Zeile – er deckt weder die Zeile darüber oder darunter (Münze, Zahl), noch die eigene Zahl, die Tafel
+## daneben, die Nachbarmünze in der Hand oder etwas über der Hand zu. Klassisch mit echtem HUD und echten Flügen,
+## Archipel über die Lage der Spalten (dort fliegen die Marken mit Tweens).
+func test_coin_stack_cover() -> void:
+	const TOL := 1.0  # Kantenglättung: ein Bildpunkt Berührung ist keine Überdeckung
+	var CF = load("res://scripts/view/coin_flight.gd")
+	var ResStrip = load("res://scripts/ui/res_strip.gd")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	for p in g.players.size():
+		g.players[p].res = [3, 3, 3, 3, 3]
+	var bv = BoardView.new()
+	root.add_child(bv)
+	bv.build(g)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	hud.update_players(g)
+	hud.show_hand(g, 0)
+	# Im Testlauf ordnen Container erst im nächsten Bild: die Münzen der Hand hier so nebeneinander wie im Spiel.
+	for n in hud._hand_res.get_child_count():
+		var field: Control = hud._hand_res.get_child(n)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+	var fx = Fx.new()
+	root.add_child(fx)
+	fx.attach(g, bv, hud)
+	var half_c: float = ResStrip.COIN * 0.5
+	var digit := func(a: Vector2) -> Rect2:  # Zahl der Leiste rechts neben der Münze (Versalziffer)
+		return Rect2(a + Vector2(half_c + 3.0, -8.0), Vector2(14.0, 15.0))
+	for job in [[1, 2, "Leiste"], [0, 2, "Hand"], [2, 0, "Leiste oben"], [3, 4, "Leiste unten"]]:
+		var p: int = job[0]
+		var r: int = job[1]
+		var hand := String(job[2]) == "Hand"
+		check(hud.hand_coin_anchor(p, r).is_finite() == hand, "Münzstapel %s: Ziel ist %s" % [job[2], "die Hand" if hand else "die Leiste"])
+		var to: Callable = fx._res_target(p, r)
+		for i in 14:
+			fx._launch(r, Vector2(640, 360), to, i * 0.03, false, "", p, r)
+		var most := 0
+		var worst := 0.0
+		var what := ""
+		for step in 160:
+			fx._update_flyers(1.0 / 60.0)
+			var waiting := 0
+			for f in fx._flyers:
+				if not f.active or not f.node.visible or f.t - f.delay < f.dur:
+					continue
+				waiting += 1
+				var c: Vector2 = f.node.position + Fx.CARD_SIZE * 0.5
+				var rad: float = Fx.COIN_D * f.node.scale.x * 0.5
+				var hits := {}
+				if hand:
+					var a: Vector2 = hud.hand_coin_anchor(p, r)
+					for n in [r - 1, r + 1]:
+						if n >= 0 and n < Res.COUNT:
+							var field: Control = hud._hand_res.get_child(n)
+							hits["Nachbarfeld %d" % n] = _circle_into_rect(c, rad, field.get_global_rect())
+					hits["über der Hand"] = maxf(0.0, hud._hand_panel.get_global_rect().position.y - (c.y - rad))
+					hits["unter der Hand"] = maxf(0.0, c.y + rad - hud._hand_panel.get_global_rect().end.y)
+					hits["Stapel weg von der eigenen Münze"] = maxf(0.0, a.x - c.x - (Hud.HAND_RES_SEP + 2.0))
+				else:
+					var a: Vector2 = hud.res_anchor(p, r)
+					for n in [r - 1, r + 1]:
+						if n >= 0 and n < Res.COUNT:
+							var b: Vector2 = hud.res_anchor(p, n)
+							hits["Münze Zeile %d" % n] = maxf(0.0, _circle_into_circle(c, rad, b, half_c))
+							hits["Zahl Zeile %d" % n] = _circle_into_rect(c, rad, digit.call(b))
+					hits["eigene Zahl"] = _circle_into_rect(c, rad, digit.call(a))
+					hits["Tafel daneben"] = maxf(0.0, hud.strip_rect(p).position.x - Hud.STRIP_GAP - (c.x - rad))
+				for k in hits:
+					if float(hits[k]) > worst:
+						worst = hits[k]
+						what = k
+			most = maxi(most, waiting)
+		check(most >= 12, "Münzstapel %s: 12+ Münzen warten gleichzeitig am Ziel (%d)" % [job[2], most])
+		check(worst <= TOL, "Münzstapel %s: deckt nichts zu (%.1f px: %s)" % [job[2], worst, what])
+		fx.cancel_flights()
+	# Archipel: Marken landen in Münzgröße auf der Rohstoff- oder Warenspalte (gleiche Leiste, ResStrip) und rücken
+	# höchstens um den freien Platz links (Spaltenrand und Abstand zur Nachbarspalte) – nie in eine andere Zeile.
+	var AHud = load("res://scripts/archipel/a_hud.gd")
+	var ABaseHud = load("res://scripts/archipel/a_base_hud.gd")
+	var land_d: float = AHud.FLOAT_D * AHud.FLOAT_LAND
+	check(land_d <= ResStrip.COIN * Fx.REST_OVER + 0.01, "Archipel-Marke: landet in Münzgröße der Spalte")
+	var strip = ResStrip.new()
+	for col in [["Rohstoff", ResStrip.PAD.x + Hud.STRIP_GAP], ["Ware", ResStrip.PAD.x + ABaseHud.WARE_GAP]]:
+		var gap: float = float(col[1]) - ResStrip.PAD.x
+		var room: float = float(col[1]) - (land_d - ResStrip.COIN) * 0.5
+		var worst := 0.0
+		for row in Res.COUNT:
+			var a: Vector2 = strip.coin_center(row)
+			for rank in 15:
+				var c: Vector2 = a + CF.stack_offset(rank, land_d, room)
+				for n in [row - 1, row + 1]:
+					if n >= 0 and n < Res.COUNT:
+						var b: Vector2 = a + Vector2(0, (n - row) * ResStrip.SLOT)
+						worst = maxf(worst, _circle_into_circle(c, land_d * 0.5, b, half_c))
+						if col[0] == "Rohstoff":
+							worst = maxf(worst, _circle_into_rect(c, land_d * 0.5, digit.call(b)))
+				worst = maxf(worst, -gap - (c.x - land_d * 0.5))
+		check(worst <= TOL, "Archipel-Marke %s: Stapel deckt keine andere Zeile und nicht die Nachbarspalte zu (%.1f px)" % [col[0], worst])
+	strip.free()
+	fx.free()
+	hud.free()
+	bv.free()
 
 
 func test_fx() -> void:
