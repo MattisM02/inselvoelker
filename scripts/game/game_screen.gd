@@ -365,7 +365,7 @@ func _begin() -> void:
 		pointer.local = func(p: int) -> bool: return p >= 0 and p < seats.size() and not is_bot(p) and (net_client == null or p == net_seat)
 		pointer.turn = func() -> int: return int(game.active) if game != null else -1
 		pointer.look = func(p: int) -> Array: return [game.players[p].color(), _name(p)]
-	# Rechter Stick verschiebt die Kamera (wie Ziehen mit der Maus), Klick auf den Stick: Gesamtansicht.
+	# Rechter Stick verschiebt die Kamera (wie Ziehen mit der Maus); Klick auf den Stick öffnet die Volkskarte.
 	view.stick_vector = func() -> Vector2: return InputRouter.camera_vector_all() if _mouse_camera() else Vector2.ZERO
 	view.dice_hit.connect(_on_dice_hit)
 	view.dice_landed.connect(_on_dice_landed)

@@ -227,14 +227,16 @@ func start_net(seat_list: Array, opts: Dictionary, client) -> void:
 	_begin()
 
 
-## Setzt eine gespeicherte Partie fort (doc aus a_save.gd). Alle Menschen spielen an device.
-func start_loaded(doc: Dictionary, device: int, online := false) -> void:
+## Setzt eine gespeicherte Partie fort (doc aus a_save.gd). Alle Menschen spielen an device, außer die Platzwahl
+## (assigned, Plätze in Sitzreihenfolge) hat jedem sein Gerät gegeben.
+func start_loaded(doc: Dictionary, device: int, online := false, assigned: Array = []) -> void:
 	online_save = online
 	seats = (doc.get("seats", []) as Array).duplicate(true)
 	options = (doc.get("options", {}) as Dictionary).duplicate(true)
-	for s in seats:
+	for i in seats.size():
+		var s: Dictionary = seats[i]
 		s["bot"] = bool(s.get("bot", false))
-		s["device"] = -10 if s.bot else device
+		s["device"] = -10 if s.bot else (int(assigned[i].get("device", device)) if i < assigned.size() else device)
 	game = AGame.new()
 	var err := game.from_dict(AGame.load_config(), doc.get("state", {}))
 	if err != "":
