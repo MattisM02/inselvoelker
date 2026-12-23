@@ -9,6 +9,8 @@ extends RefCounted
 ##          SteamLayer.unlock("FIRST_WIN")
 
 ## Steam-App-ID; 0 = noch keine (dann nimmt GodotSteam die steam_appid.txt bzw. den Steam-Client).
+const SafeFile = preload("res://scripts/core/safe_file.gd")
+
 const APP_ID := 0
 const LOCAL_PATH := "user://achievements.cfg"
 const SECTION := "erfolge"
@@ -114,7 +116,7 @@ static func _load() -> void:
 	if path == "":
 		return
 	var cf := ConfigFile.new()
-	if cf.load(path) != OK:
+	if SafeFile.load_config(cf, path) != OK:
 		return
 	if cf.has_section(SECTION):
 		for key in cf.get_section_keys(SECTION):
@@ -127,6 +129,6 @@ static func _save() -> void:
 	var cf := ConfigFile.new()
 	for id in _local:
 		cf.set_value(SECTION, id, _local[id])
-	var err := cf.save(path)
+	var err := SafeFile.save_config(cf, path)
 	if err != OK:
 		push_warning("Erfolge nicht gespeichert (%s)" % error_string(err))
