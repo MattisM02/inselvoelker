@@ -86,7 +86,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_random", "test_steal_fan", "test_seven_single_victim_and_no_cards",
-		"test_seven_discard_long_sim", "test_seven_log_lines",
+		"test_seven_discard_long_sim", "test_seven_log_lines", "test_discard_suggestion",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -8850,3 +8850,20 @@ func test_online_resume_seats() -> void:
 	h.end_game()
 	check(not h.resume and h.guests.is_empty(), "Fortsetzen: nach der Partie zählt nur, wer verbunden ist")
 	h.close()
+
+
+## Abwurf-Vorschlag (QoL): genau need Karten, immer vom größten Stapel, nie mehr als vorhanden.
+func test_discard_suggestion() -> void:
+	eq(TurnActionsScript.discard_suggestion([5, 1, 1, 1, 0], 4), [4, 0, 0, 0, 0], "erst der große Stapel, bis er so klein ist wie die anderen")
+	eq(TurnActionsScript.discard_suggestion([3, 3, 2, 0, 0], 4), [2, 2, 0, 0, 0], "gleich große Stapel abwechselnd")
+	eq(TurnActionsScript.discard_suggestion([1, 0, 0, 0, 0], 3), [1, 0, 0, 0, 0], "nie mehr als auf der Hand")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for k in 200:
+		var hand: Array = []
+		for r in Res.COUNT:
+			hand.append(rng.randi_range(0, 6))
+		var need := Res.total(hand) / 2
+		var plan: Array = TurnActionsScript.discard_suggestion(hand, need)
+		check(Res.total(plan) == need and range(Res.COUNT).all(func(r): return plan[r] >= 0 and plan[r] <= hand[r]),
+			"Vorschlag gültig für %s (%s)" % [str(hand), str(plan)])

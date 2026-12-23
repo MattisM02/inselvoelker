@@ -285,9 +285,9 @@ func _show_menu(keep_online := false) -> void:
 	menu.test_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
 		start_test_game.call_deferred(device, values))
-	menu.load_requested.connect(func(slot: int):
+	menu.load_requested.connect(func(slot: int, device: int):
 		settings = menu.settings
-		show_assign.call_deferred(slot))
+		show_assign.call_deferred(slot, device))
 	menu.online_host_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
 		_host_online.call_deferred(device, values))
@@ -782,7 +782,12 @@ func _rematch() -> void:
 
 
 ## Spielstand laden: erst „Wer spielt welches Volk?“, dann die Partie fortsetzen.
-func show_assign(slot: int) -> void:
+## device = Gerät, das den Spielstand gewählt hat: Sitzt nur ein Mensch am Tisch, ist es seins und die Tafel
+## entfällt (wie beim Archipel); NO_DEVICE = unbekannt, die Tafel fragt immer.
+const NO_DEVICE := -999
+
+
+func show_assign(slot: int, device := NO_DEVICE) -> void:
 	var info: Dictionary = SaveSlots.read(slot)
 	if info.status != "ok":
 		_show_menu()
@@ -808,6 +813,8 @@ func show_assign(slot: int) -> void:
 	assign.setup(saved)
 	assign.cancelled.connect(_show_menu.call_deferred)
 	assign.done.connect(func(seats: Array): _start_loaded.call_deferred(seats, info.data, slot))
+	if device != NO_DEVICE:
+		assign.take_single(device)
 	if assign.all_assigned() or assign.humans().is_empty():
 		_start_loaded.call_deferred(assign.result(), info.data, slot)
 

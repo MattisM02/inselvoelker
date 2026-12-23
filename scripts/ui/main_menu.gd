@@ -16,7 +16,7 @@ signal quit_requested
 ## Testpartie starten: Gerät, das „starten“ gedrückt hat, und die gewählten Werte (test_setup.gd).
 signal test_requested(device: int, values: Dictionary)
 ## Spielstand laden (Platz 1..4): Auswahl unter „Spiel laden“.
-signal load_requested(slot: int)
+signal load_requested(slot: int, device: int)
 ## Andere Seite: side = Menü steht links neben der scharfen Insel, sonst große Tafel in der Mitte.
 signal layout_changed(side: bool)
 ## Online: Lobby als Host öffnen / mit einem Einladungscode beitreten.
@@ -46,9 +46,10 @@ const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 
-## Alle Einträge; „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
+## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
 const ITEMS: Array = [
+	{"id": "continue", "text": "Fortsetzen"},
 	{"id": "new", "text": "Neues Spiel"},
 	{"id": "online", "text": "Online spielen"},
 	{"id": "load", "text": "Spiel laden"},
@@ -113,7 +114,10 @@ static func dev_mode() -> bool:
 static func items() -> Array:
 	var has_saves := SaveSlots.any()
 	var dev := dev_mode()
+	var resume := not continue_target().is_empty()
 	return ITEMS.filter(func(it):
+		if it.id == "continue":
+			return resume
 		if it.id == "test":
 			return dev
 		if it.id == "load":
@@ -121,6 +125,22 @@ static func items() -> Array:
 		if it.id == "online":
 			return online_enabled or "--online" in OS.get_cmdline_user_args()
 		return true)
+
+
+## Jüngste Partie am eigenen Tisch: {"slot": Platz 1–4} (klassisch) oder {"archipel": true}; leer = keine.
+static func continue_target() -> Dictionary:
+	var out := {}
+	var best_t := -1
+	if SaveSlots.enabled():
+		for info in SaveSlots.read_all():
+			if info.status == "ok" and int(info.saved_at) > best_t:
+				best_t = int(info.saved_at)
+				out = {"slot": int(info.slot)}
+	if ASave.exists():
+		var doc: Dictionary = ASave.read()
+		if not doc.is_empty() and int(doc.get("saved_at", 0)) > best_t:
+			out = {"archipel": true}
+	return out
 
 
 func _ready() -> void:
@@ -303,6 +323,14 @@ func _show_main(select := "") -> void:
 
 func _on_main_choice(id: String) -> void:
 	match id:
+		"continue":
+			var target := continue_target()
+			if target.has("slot"):
+				load_requested.emit(int(target.slot), _last_device)
+			elif target.has("archipel"):
+				new_game_requested.emit(_last_device, {"mode": "archipel_load"})
+			else:
+				_rebuild_main()
 		"new":
 			_show_new()
 		"online":
@@ -350,7 +378,7 @@ func _show_load(select := 0) -> void:
 	var v = SaveSlotsView.new()
 	# Auswahl auf dem jüngsten Spielstand (ersetzt das frühere „Fortsetzen“).
 	v.setup("load", select if select > 0 else SaveSlots.latest())
-	v.chosen.connect(func(slot: int): load_requested.emit(slot))
+	v.chosen.connect(func(slot: int): load_requested.emit(slot, _last_device))
 	v.delete_requested.connect(func(slot: int): _ask_delete(slot, _show_load))
 	v.closed.connect(func(): _rebuild_main("load"))
 	_set_widget(v)
@@ -532,6 +560,10 @@ func show_join(code := "", note := "") -> void:
 	page = "join"
 	var e = CodeEntry.new()
 	e.text = code
+	if code == "" and note == "":
+		# Wiederbeitritt nach einem Neustart: Der Code vom letzten Mal steht schon da, Verbinden genügt.
+		e.text = str(LateLoad.script(LateLoad.ONLINE).last_room()) if online_enabled else ""
+		e.suggested = e.text != ""
 	e.closed.connect(func(): _show_online("join"))
 	e.done.connect(func(c: String): online_join_requested.emit(_last_device, c))
 	_set_widget(e)

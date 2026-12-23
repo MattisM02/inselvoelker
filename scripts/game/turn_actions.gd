@@ -8,6 +8,23 @@ const CostChip = preload("res://scripts/ui/cost_chip.gd")
 const UNDO_NAMES := {"road": "Straße", "settlement": "Siedlung", "city": "Stadt", "bank_trade": "Tausch", "ability_level": "Stufenkauf"}
 
 
+## Vorschlag für den Abwurf bei einer 7: need Karten, immer vom größten Stapel (so bleibt die Hand gemischt).
+## Nur eine Vorauswahl in der Tafel; der Spieler ändert sie frei.
+static func discard_suggestion(hand: Array, need: int) -> Array:
+	var left: Array = hand.duplicate()
+	var out := Res.empty()
+	for k in need:
+		var top := 0
+		for r in Res.COUNT:
+			if int(left[r]) > int(left[top]):
+				top = r
+		if int(left[top]) <= 0:
+			break
+		left[top] -= 1
+		out[top] += 1
+	return out
+
+
 static func items(game, p: int) -> Array:
 	var pl = game.players[p]
 	var out: Array = []

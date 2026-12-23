@@ -412,7 +412,10 @@ func _step_body() -> void:
 		# Speichern und Fortsetzen: Pause -> Hauptmenü (speichert) -> Fortsetzen -> jedes Volk der Tastatur zuordnen.
 		_load_test = 1
 		_lobby_script.append_array([&"start", &"up", &"accept", &"down", &"accept", "wait:menu",
-			"remember_save", "shot:menu_saved", &"down", &"accept", &"accept", "wait:lobby", "shot:assign", &"accept", &"accept"])
+			"remember_save", "shot:menu_saved", &"accept"])  # „Fortsetzen“ steht ganz oben und ist vorgewählt
+		# Ein Mensch allein sitzt sofort wieder in der Partie; mehrere ordnen sich erst zu.
+		if _players > 1:
+			_lobby_script.append_array(["wait:lobby", "shot:assign", &"accept", &"accept"])
 		for k in _players - 1:
 			_lobby_script.append_array([&"up", &"accept"])
 		_lobby_script.append_array(["wait:game", "check_loaded"])

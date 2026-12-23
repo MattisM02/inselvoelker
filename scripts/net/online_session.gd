@@ -868,6 +868,16 @@ static func _rejoin_list() -> Dictionary:
 	return out
 
 
+## Code, mit dem dieser Rechner zuletzt als Gast dabei war (höchstens REJOIN_S alt), "" = keiner.
+static func last_room() -> String:
+	var d := _rejoin_list()
+	var best := ""
+	for k in d:
+		if best == "" or int(d[k].get("at", 0)) > int(d[best].get("at", 0)):
+			best = str(k)
+	return best
+
+
 ## Gemerkte Kennung für diesen Code ("" = keine).
 static func token_for(room: String) -> String:
 	return str(_rejoin_list().get(room, {}).get("token", ""))
