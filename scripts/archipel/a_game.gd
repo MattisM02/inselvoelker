@@ -20,6 +20,16 @@ const GOODS := 10
 const RAW := 5
 const KEYS: Array[String] = ["wood", "brick", "wool", "grain", "ore", "planks", "tiles", "cloth", "bread", "ashlar"]
 const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Stein", "Bretter", "Ziegel", "Tuch", "Brot", "Quader"]
+## Name für genau ein Stück („1 Brett“, nicht „1 Bretter“).
+static func one_name(i: int) -> String:
+	return "Brett" if NAMES[i] == "Bretter" else NAMES[i]
+
+
+## Name passend zur Menge n.
+static func count_name(i: int, n: int) -> String:
+	return one_name(i) if n == 1 else NAMES[i]
+
+
 const WORKSHOP_NAMES: Array[String] = ["Zimmerei", "Ziegelei", "Weberei", "Backhaus", "Steinmetz"]
 const PROD_NAMES: Array[String] = ["Sägemühle", "Lehmgrube", "Schäferei", "Bauernhof", "Stollen"]
 const CENTER_SLOT := 6
@@ -143,7 +153,7 @@ static func describe(a: Array) -> String:
 	var parts: Array[String] = []
 	for i in GOODS:
 		if a[i] > 0:
-			parts.append("%d %s" % [a[i], NAMES[i]])
+			parts.append("%d %s" % [a[i], count_name(i, a[i])])
 	return "nichts" if parts.is_empty() else ", ".join(parts)
 
 
