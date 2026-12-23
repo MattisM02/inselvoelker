@@ -8,6 +8,7 @@ extends Node
 ## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/dauertest.tscn -- [--partien=N] [--seed=N]
 ##   [--modus=klassisch|archipel|alle] [--groesse=0|1|2] [--spieler=2..4] [--fuzz=0..1] [--zeit=4]
 ##   [--tempo=very_fast|fast|normal|slow] (sonst je Partie zufällig, ebenso Ertragstafel, offene Rohstoffe, ruhige Bewegung)
+##   [--sprache=de|en|wechsel] (wechsel: Deutsch und Englisch abwechselnd je Partie)
 ## Ohne Angaben: je Kombination eine Partie (kurz, für die Testreihe). Ausgabe: „DAUERTEST Ergebnis: …“.
 
 const Game = preload("res://scripts/core/game.gd")
@@ -17,6 +18,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const ErrorLog = preload("res://tests/error_log.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
 const KB := -1
 const BOT_DEVICE := -10
 const BOARDS: Array = ["standard", "gross", "riesig"]
@@ -39,6 +41,10 @@ var _log := ErrorLog.new()
 var _cur = null
 ## Bilder je Ansicht der laufenden Partie („*“ = ein Computer ist am Zug): zeigt, wo die Zeit hingeht.
 var _mode_frames := {}
+var _lang := "de"
+## Schwache Verweise auf Spielzustand, Denker und Bot jeder Partie: Im Hauptmenü muss jeder freigegeben sein (sonst hält
+## etwa ein Ringverweis die ganze alte Partie fest).
+var _old_games: Array = []
 
 
 func _ready() -> void:
@@ -62,6 +68,7 @@ func _ready() -> void:
 			"--fuzz": _fuzz = float(v)
 			"--zeit": _time = float(v)
 			"--tempo": _force_speed = v
+			"--sprache": _lang = v
 	_rng.seed = seed_value
 	var runs: Array = []
 	if modes in ["alle", "klassisch"]:
@@ -81,19 +88,23 @@ func _ready() -> void:
 		for r in runs:
 			var s := _rng.randi()
 			_main.game_seed = s
+			# Sprache im Hauptmenü wechseln wie in den Optionen (die Hauptszene setzt ohne Optionsdatei Deutsch).
+			var lang := ("en" if games % 2 == 1 else "de") if _lang == "wechsel" else _lang
+			I18n.apply(lang)
 			if r.mode == "klassisch":
 				await _classic(r.size, r.players, s, k % 2 == 1, k % 3 == 2)
 			else:
 				await _archipel(r.players, s, k % 2 == 1, k % 3 == 2)
 			var errs := _log.take()
 			for e in errs.slice(0, 10):
-				check(false, "%s %d Spieler Größe %d (Seed %d): %s" % [r.mode, r.players, r.size, s, e])
+				check(false, "%s %d Spieler Größe %d (Seed %d, %s): %s" % [r.mode, r.players, r.size, s, lang, e])
 			if errs.size() > 10:
 				check(false, "… und %d weitere Meldungen" % (errs.size() - 10))
 			if not is_instance_valid(_main) or _main.screen() != "menu":
 				check(false, "nach der Partie nicht im Hauptmenü (%s) – neue Hauptszene" % (_main.screen() if is_instance_valid(_main) else "-"))
 				await _new_main(s)
 			await frames(5)
+			_check_old_games("%s %d Spieler Größe %d (Seed %d)" % [r.mode, r.players, r.size, s])
 			mem.append([int(Performance.get_monitor(Performance.OBJECT_COUNT)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 				int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])
 			print("DAUERTEST Speicher im Hauptmenü nach Partie %d: %d Objekte, %d Knoten, %d verwaiste Knoten, %.1f MB" % [games, mem[-1][0],
@@ -283,6 +294,7 @@ func _victory_choose(gs, id: String) -> void:
 
 
 func _play_classic(gs, tag: String) -> bool:
+	_track(gs)
 	games += 1
 	Engine.time_scale = _time
 	var me := Bot.new(_rng.randi())
@@ -306,6 +318,7 @@ func _play_classic(gs, tag: String) -> bool:
 				and not gs.is_paused():
 			resume_at = 0
 			gs = await _save_resume(gs, tag)
+			_track(gs)
 			if gs == null:
 				return false
 			g = gs.game
@@ -566,6 +579,7 @@ func _archipel(n: int, seed_value: int, via_rematch: bool, to_lobby := false) ->
 
 
 func _play_archipel(s, tag: String) -> bool:
+	_track(s)
 	games += 1
 	Engine.time_scale = _time
 	var frame := 0
@@ -638,3 +652,18 @@ func _check_victory(gs, tag: String) -> void:
 	var sums: Array = gs._victory._rows.map(func(r): return int(r.labels[-1].text))
 	check(sums == shown, "%s: Siegtafel zählt bis zur Summe hoch (%s, erwartet %s)" % [tag, str(sums), str(shown)])
 	await frames(5)
+
+
+func _track(gs) -> void:
+	if not is_instance_valid(gs):
+		return
+	for key in ["game", "_thinker", "bot"]:
+		if gs.get(key) is Object:
+			_old_games.append([key, weakref(gs.get(key))])
+
+
+func _check_old_games(tag: String) -> void:
+	var alive := _old_games.filter(func(e): return e[1].get_ref() != null).map(func(e): return e[0])
+	check(alive.is_empty(), "%s: %s bleiben nach der Partie im Speicher (von %d)" % [tag, ", ".join(alive), _old_games.size()])
+	_old_games.clear()
+

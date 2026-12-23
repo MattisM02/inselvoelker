@@ -1104,6 +1104,9 @@ func _test_bot_thinker() -> void:
 			same = ka == kb and ea == eb and JSON.stringify(a.to_dict()) == JSON.stringify(b.to_dict())
 		_ok(b.phase == AGame.Phase.GAME_OVER, "Archipel-Partie mit Nachdenken im Hintergrund endet (%d Spieler)" % count)
 		_ok(same, "Hintergrund-Bot spielt im Archipel gleich wie bot.step (%d Spieler, Schritt %d)" % [count, steps])
+		var gone := weakref(th)
+		th = null
+		_ok(gone.get_ref() == null, "Archipel-Denker wird nach der Partie freigegeben (%d Spieler)" % count)
 
 
 ## Quader: einmal je Zug 1 Bauaktion mehr. Die alte Schiffsverwaltung (Proviant, Segel, Laderaum) gibt es nicht mehr.
