@@ -1076,7 +1076,9 @@ func _advance() -> void:
 		P.SETUP_SETTLEMENT:
 			var round_no := 1 if game.setup_step < game.players.size() else 2
 			var what := "%s: Setze deine %s Siedlung." % [_name(p), "erste" if round_no == 1 else "zweite"]
-			_pick_board("vertex", game.valid_settlement_spots(p), what, func(v): _do(game.place_setup_settlement(v)))
+			var spots: Array = game.valid_settlement_spots(p)
+			_pick_board("vertex", spots, what, func(v): _do(game.place_setup_settlement(v)), Callable(),
+				best_setup_spot(game, spots))
 			hud.cue(what, p)
 		P.SETUP_ROAD:
 			var what := "%s: Setze eine Straße an die neue Siedlung." % _name(p)
@@ -1841,6 +1843,26 @@ func _do(r: Dictionary) -> void:
 # --- Brettauswahl ------------------------------------------------------------------
 
 ## start: Platz, auf dem der Cursor beginnt (sonst der Platz nahe der Bildmitte); dim: blass markierte Plätze.
+## Vorauswahl im Aufbau: der Bauplatz mit dem meisten Ertrag (Summe der Zahlenpunkte, je verschiedenem
+## Rohstoff 1 dazu). Wer nur bestätigt, bekommt so einen brauchbaren Start statt des Platzes in der Bildmitte.
+static func best_setup_spot(g, ids: Array) -> int:
+	var best := -1
+	var best_score := -1
+	for v in ids:
+		var score := 0
+		var kinds := {}
+		for hi in g.board.vertices[int(v)].hexes:
+			var h = g.board.hexes[hi]
+			if h.land and Res.TERRAIN_RES.has(h.terrain):
+				score += g.board.pips(int(h.number))
+				kinds[h.terrain] = true
+		score += kinds.size()
+		if score > best_score:
+			best_score = score
+			best = int(v)
+	return best
+
+
 func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), start := -1, dim: Array = []) -> void:
 	mode = "board"
 	_set_widget(null)
