@@ -82,7 +82,7 @@ func _build(k: float) -> void:
 	_text_l = Label.new()
 	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text_l.add_theme_font_override("font", UITheme.font_bold())
-	_text_l.add_theme_font_size_override("font_size", roundi(30 * k))
+	_text_l.add_theme_font_size_override("font_size", roundi(UITheme.FS_HEADING * k))
 	_text_l.custom_minimum_size = Vector2(620, 48) * k
 	_text_l.clip_text = true
 	field.add_child(_text_l)
@@ -99,7 +99,7 @@ func _build(k: float) -> void:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			l.add_theme_font_override("font", UITheme.font_bold())
-			l.add_theme_font_size_override("font_size", roundi(24 * k))
+			l.add_theme_font_size_override("font_size", roundi(UITheme.FS_LEAD * k))
 			var px := Vector2(KEY_PX.x * (1.6 if key == "⌫" else 3.6), KEY_PX.y) if r == KEY_ROWS.size() - 1 else KEY_PX
 			b.custom_minimum_size = (px * k).round()
 			b.add_child(l)
@@ -134,7 +134,7 @@ func _render() -> void:
 			var sel: bool = r == row and c == col
 			var b: PanelContainer = _rows[r][c]
 			var dead: bool = KEY_ROWS[r][c] in DEAD_KEYS
-			b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", 8))
+			b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", UITheme.R_S))
 			b.get_child(0).add_theme_color_override("font_color", UITheme.FOCUS_TEXT if sel else (UITheme.PARCHMENT_DIM if dead else UITheme.PARCHMENT))
 			b.modulate.a = 0.45 if dead and not sel else 1.0
 

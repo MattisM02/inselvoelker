@@ -94,7 +94,7 @@ func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dict
 		row.name = "Knoepfe"
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		# Platz für den Zeiger links neben dem markierten Knopf.
-		row.add_theme_constant_override("separation", 30)
+		row.add_theme_constant_override("separation", UITheme.GAP_XXL)
 		for id in choices:
 			var b = WoodButton.new()
 			b.setup(id, BUTTONS[id])
@@ -213,7 +213,7 @@ func show_points(at: float) -> void:
 func _charts(game, stats: Dictionary) -> Control:
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_theme_constant_override("separation", 22)
+	line.add_theme_constant_override("separation", UITheme.GAP_XXL)
 	var vp: Array = stats.get("vp", [])
 	if vp.size() >= 2:
 		var course := VpChart.new()

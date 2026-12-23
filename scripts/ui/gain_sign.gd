@@ -32,7 +32,7 @@ func setup(seat_index: int, color: Color, icons: Array) -> void:
 	sb.bg_color = Color(UITheme.PARCHMENT, 0.96)
 	sb.border_color = color
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(UITheme.R_M)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
 	sb.content_margin_top = 2
