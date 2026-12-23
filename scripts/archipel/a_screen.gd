@@ -842,8 +842,13 @@ func _throw(force := 0.0) -> void:
 		_land()
 		return
 	Audio.play_dice_shake()
-	var speed := Tempo.rate() * (BOT_THROW_SPEED if is_bot(game.current) else 1.0)
-	view.throw_dice(_throwing[0], _throwing[1], minf(speed, THROW_MAX), force)
+	view.throw_dice(_throwing[0], _throwing[1], throw_speed(), force)
+
+
+## Wurftempo: Computer werfen schneller als Menschen, nie abhängig von der Spielgeschwindigkeit
+## (Mattis 23.12.2026: Würfel immer gleich schnell; online werfen Host und Gast dadurch gleich lang).
+func throw_speed() -> float:
+	return minf(BOT_THROW_SPEED if is_bot(game.current) else 1.0, THROW_MAX)
 
 
 func _land() -> void:

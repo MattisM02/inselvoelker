@@ -173,7 +173,7 @@ func _show_roll() -> void:
 	if not _shaking:
 		Audio.play_dice_shake()
 	_shaking = false
-	s.view.throw_dice(int(s._throwing[0]), int(s._throwing[1]), minf(s.Tempo.rate(), s.THROW_MAX))
+	s.view.throw_dice(int(s._throwing[0]), int(s._throwing[1]), s.throw_speed())
 
 
 # ---------------------------------------------------------------- Zusehen
