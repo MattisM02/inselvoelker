@@ -517,7 +517,7 @@ func _render() -> void:
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		var val_l := ValueCell.make(value_text(key), UITheme.fs(UITheme.FS_SUBHEAD), UITheme.row_text_color(i == _index), i == _index,
-			ValueCell.WIDTH_WIDE if page == "graphics" else ValueCell.WIDTH)
+			ValueCell.WIDTH_WIDE if page in ["graphics", "display"] else ValueCell.WIDTH)
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)

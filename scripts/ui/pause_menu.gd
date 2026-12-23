@@ -122,6 +122,24 @@ func _init() -> void:
 func _ready() -> void:
 	# Öffnen blendet wie ein Seitenwechsel im Hauptmenü ein.
 	UITheme.fade_in(self)
+	_fit_margins()
+
+
+## Ränder oben 40 und unten 36 wie im Hauptmenü; ist die Tafel dafür zu hoch (Englisch, Schrift 130 % bei UI 125 %:
+## sieben Zeilen), werden die Ränder schmaler, bevor die Tastenzeile aus dem Bild ragt.
+func _fit_margins() -> void:
+	if not is_inside_tree():
+		return
+	var root: Control = _margin.get_child(0)
+	var need := root.get_combined_minimum_size().y
+	var spare := get_viewport().get_visible_rect().size.y - need
+	var top := 40.0
+	var bottom := 36.0
+	if spare < top + bottom:
+		top = clampf(spare * 0.5, 4.0, top)
+		bottom = clampf(spare * 0.5, 4.0, bottom)
+	_margin.add_theme_constant_override("margin_top", int(top))
+	_margin.add_theme_constant_override("margin_bottom", int(bottom))
 
 
 ## Linke Spalte (Listen, Sicherheitsfragen) oder ganze Breite (Regeln, Optionen), wie im Hauptmenü.
@@ -160,6 +178,7 @@ func _set_widget(w: Control) -> void:
 		_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
 	else:
 		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+	_fit_margins()
 
 
 func _menu(title: String, items: Array, cancel := true):
@@ -181,6 +200,8 @@ func show_main(select := "") -> void:
 		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü"},
 	])
+	m.fit_title()
+	_fit_margins()
 	if select != "":
 		m.select(select)
 	m.confirmed.connect(_on_main_choice)
