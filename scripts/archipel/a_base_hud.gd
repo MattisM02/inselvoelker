@@ -129,6 +129,10 @@ func _place_banner() -> void:
 	_banner.place_center(Vector2(_gap().get_center().x, vp.y * _banner_y), vp)
 
 
+func _cue_room() -> float:
+	return _gap().size.x - 2.0 * EventRibbon.TAIL
+
+
 func _place_cue() -> void:
 	_cue.place_center(Vector2(_gap().get_center().x, 30.0 + (UITheme.HEAD_BAND_H if _head != null and _head.visible else 0.0)), _vp_size())
 

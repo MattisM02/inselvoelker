@@ -57,6 +57,7 @@ var rows: Array = ROWS_LOCAL
 var _boards: Array = []
 var _list: VBoxContainer
 var _note: Label
+const NOTE_H := 56.0
 var _title: Label
 
 
@@ -78,7 +79,8 @@ func _init() -> void:
 	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	# Fester Platz für zwei Zeilen: wechselnder Text verschiebt nichts.
-	box.add_child(UITheme.fixed_slot(_note, 56))
+	box.add_child(UITheme.fixed_slot(_note, NOTE_H))
+	_note.resized.connect(_fit_note)
 
 
 ## Vorbelegung: zuletzt gewählte Werte, sonst so viele Controller wie angeschlossen (mindestens 1) und je
@@ -318,3 +320,18 @@ func _render() -> void:
 		line.add_child(val_l)
 		_list.add_child(row)
 	_note.text = note_text()
+	_fit_note()
+
+
+## Hinweis in seinen festen Platz einpassen: Schrift kleiner (nie unter UITheme.MIN_FONT), bis er in die
+## Höhe passt; bei großer Schrift (130 %) liefe er sonst in die dritte Zeile über die Tafel hinaus.
+func _fit_note() -> void:
+	var font: Font = _note.get_theme_font("font")
+	var w := _note.size.x
+	if font == null or w < 10.0 or _note.text == "":
+		return
+	var fs := UITheme.fs(UITheme.FS_BODY)
+	while fs > UITheme.MIN_FONT and font.get_multiline_string_size(tr(_note.text), HORIZONTAL_ALIGNMENT_LEFT, w, fs).y > NOTE_H + 0.5:
+		fs -= 1
+	if _note.get_theme_font_size("font_size") != fs:
+		_note.add_theme_font_size_override("font_size", fs)
