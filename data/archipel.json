@@ -225,8 +225,8 @@
     "seat_bonus": [
       0,
       1,
-      2,
-      2
+      1,
+      1
     ],
     "strength_workshop": true
   },
@@ -455,7 +455,7 @@
   },
   "tuning": [
     {
-      "_hinweis": "Anpassungen je Spielerzahl, tief über die Werte oben gelegt. In Listen nennt der Schlüssel den Eintrag (stages: 0 = Stufe 1). Ohne Eintrag gelten die Werte oben, so zu viert.",
+      "_hinweis": "Anpassungen je Spielerzahl, tief über die Werte oben gelegt. In Listen nennt der Schlüssel den Eintrag (stages: 0 = Stufe 1). Ohne Eintrag gelten die Werte oben; zu viert ändert nur ein kleiner Eintrag etwas.",
       "players": 2,
       "start": {
         "stock": {
@@ -464,7 +464,11 @@
           "wool": 6,
           "grain": 6,
           "ore": 6
-        }
+        },
+        "seat_bonus": [
+          0,
+          0
+        ]
       },
       "rules": {
         "fleiss_for_resource": 1
@@ -492,7 +496,7 @@
               "cost": {
                 "ashlar": 5,
                 "bread": 2,
-                "cloth": 1
+                "cloth": 2
               }
             }
           }
@@ -534,7 +538,7 @@
             },
             "1": {
               "cost": {
-                "planks": 2,
+                "planks": 1,
                 "tiles": 2,
                 "cloth": 1,
                 "bread": 1
@@ -588,6 +592,13 @@
     },
     {
       "players": 3,
+      "start": {
+        "seat_bonus": [
+          0,
+          0,
+          2
+        ]
+      },
       "rules": {
         "fleiss_for_resource": 1
       },
@@ -702,6 +713,20 @@
                 "cloth": 1,
                 "bread": 2,
                 "ashlar": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "players": 4,
+      "monuments": {
+        "handelsliga": {
+          "stages": {
+            "2": {
+              "cost": {
+                "cloth": 1
               }
             }
           }
