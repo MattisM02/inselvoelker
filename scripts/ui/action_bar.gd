@@ -59,11 +59,11 @@ func _init() -> void:
 	box.add_child(top)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", UITheme.fs(15))
+	_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	top.add_child(_title)
 	_hint = Label.new()
-	_hint.add_theme_font_size_override("font_size", UITheme.fs(16))
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint.clip_text = true
@@ -136,7 +136,7 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		l.custom_minimum_size = Vector2(70, 0)
 		l.add_theme_font_override("font", UITheme.font_bold())
 		# Bei großer Schrift kleiner, bis das längste Wort neben das Symbol passt.
-		var fs := UITheme.fs(16)
+		var fs := UITheme.fs(UITheme.FS_SMALL)
 		for word in tr(l.text).split(" "):
 			while fs > 12 and UITheme.font_bold().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 70.0:
 				fs -= 1
@@ -171,9 +171,9 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bl.add_theme_font_override("font", UITheme.font_bold())
-		bl.add_theme_font_size_override("font_size", UITheme.fs(13))
+		bl.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 		bl.add_theme_color_override("font_color", UITheme.PARCHMENT)
-		bl.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, 5))
+		bl.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, UITheme.R_XS))
 		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bl.clip_text = true
 		var w := cell.custom_minimum_size.x - 8.0

@@ -90,7 +90,7 @@ func _set_sign(p: int, sum: int, tie: bool) -> void:
 		row.add_child(die)
 		var l := Label.new()
 		l.add_theme_font_override("font", UiTheme.font_title())
-		l.add_theme_font_size_override("font_size", 26)
+		l.add_theme_font_size_override("font_size", UiTheme.FS_LEAD)
 		l.add_theme_color_override("font_color", UiTheme.INK)
 		row.add_child(l)
 		fx._root.add_child(panel)
@@ -131,7 +131,7 @@ func _show_note(text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", UiTheme.font_title())
-	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_font_size_override("font_size", UiTheme.FS_SUBHEAD)
 	panel.add_child(l)
 	fx._root.add_child(panel)
 	_note = panel
@@ -161,7 +161,7 @@ func _show_order(order: Array) -> void:
 	title.text = "Reihenfolge"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UiTheme.font_title())
-	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_font_size_override("font_size", UiTheme.FS_DISPLAY)
 	title.add_theme_color_override("font_color", UiTheme.GOLD)
 	col.add_child(title)
 	for k in order.size():
@@ -173,7 +173,7 @@ func _show_order(order: Array) -> void:
 		rank.custom_minimum_size = Vector2(40, 0)
 		rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rank.add_theme_font_override("font", UiTheme.font_title())
-		rank.add_theme_font_size_override("font_size", 30)
+		rank.add_theme_font_size_override("font_size", UiTheme.FS_HEADING)
 		row.add_child(rank)
 		var pl = fx.game.players[p]
 		# Porträt im Medaillon statt nur des Volkssymbols.
@@ -183,13 +183,13 @@ func _show_order(order: Array) -> void:
 		var name_l := Label.new()
 		name_l.text = fx._name(p) + ("  – beginnt" if k == 0 else "")
 		name_l.add_theme_font_override("font", UiTheme.font_title())
-		name_l.add_theme_font_size_override("font_size", 28)
+		name_l.add_theme_font_size_override("font_size", UiTheme.FS_LEAD)
 		row.add_child(name_l)
 		col.add_child(row)
 	var sub := Label.new()
 	sub.text = "Startaufstellung: %s" % _snake_text(order.size())
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 20)
+	sub.add_theme_font_size_override("font_size", UiTheme.FS_BODY)
 	col.add_child(sub)
 	fx._root.add_child(panel)
 	_order = panel

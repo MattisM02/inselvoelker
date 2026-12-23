@@ -33,14 +33,14 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label("Wer spielt mit?", 34))
+	box.add_child(UITheme.title_label("Wer spielt mit?", UITheme.FS_HEADING))
 	_row = HBoxContainer.new()
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.add_theme_constant_override("separation", 14)
 	box.add_child(_row)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", UITheme.fs(22))
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	box.add_child(_hint)
 
@@ -91,13 +91,13 @@ func _card(i: int) -> Control:
 	var ok: bool = confirmed[i]
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(230, 300)
-	card.add_theme_stylebox_override("panel", UITheme.frame_box(col if ok else Color(col, 0.6), UITheme.WOOD.lerp(col, 0.18 if ok else 0.06), 5 if ok else 3, 12, Vector2(14, 12)))
+	card.add_theme_stylebox_override("panel", UITheme.frame_box(col if ok else Color(col, 0.6), UITheme.WOOD.lerp(col, 0.18 if ok else 0.06), UITheme.BORDER_SET if ok else UITheme.BORDER_FOCUS, UITheme.R_L, Vector2(14, 12)))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
 	var name_l := UITheme.label(str(e.name), "body", UITheme.GOLD)
 	name_l.add_theme_font_override("font", UITheme.font_bold())
-	name_l.add_theme_font_size_override("font_size", UITheme.fs(28))
+	name_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_LEAD))
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(name_l)
 	# Porträt des Volks im Medaillon (Rand in Volksfarbe).
@@ -105,7 +105,7 @@ func _card(i: int) -> Control:
 	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(med)
 	var volk := UITheme.label(str(e.people_name), "body", col.lerp(UITheme.PARCHMENT, 0.3))
-	volk.add_theme_font_size_override("font_size", UITheme.fs(22))
+	volk.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	volk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(volk)
 	var bar := ColorRect.new()
@@ -114,13 +114,13 @@ func _card(i: int) -> Control:
 	box.add_child(bar)
 	var dev := UITheme.label(str(e.device_text), "body",
 		UITheme.WARN if bool(e.get("shared", false)) else UITheme.PARCHMENT)
-	dev.add_theme_font_size_override("font_size", UITheme.fs(20))
+	dev.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	dev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(dev)
 	var state := UITheme.label("Bereit ✓" if ok else "%s drücken" % str(e.get("accept_key", "A")), "body",
 		UITheme.OK if ok else UITheme.GOLD)
-	state.add_theme_font_size_override("font_size", UITheme.fs(22))
+	state.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(state)
 	return card

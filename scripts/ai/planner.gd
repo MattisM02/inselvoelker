@@ -28,19 +28,25 @@ const DEFAULTS := {
 ## Schwer, nicht für die Volkswerte. noise: mehr = schwächer.
 const PEOPLE := {"seefahrerbund": {"noise": 1.4}, "bergvolk": {"noise": 1.0}, "waldlaeufer": {"pip": 0.24, "wait": 1.0, "noise": 0.4}, "handelsliga": {"wait": 1.0, "pip": 0.2, "noise": 0.2}}
 
+## Zusätzliche Abweichungen je Brett-Preset (nach PEOPLE angewandt, auch zu dritt): Messung 23.12.2026 mit
+## Siegziel 15 / 20 und den Volkswerten je Brett aus data/balance.json (tests/ki_sim.gd --levels=hard).
+const PEOPLE_BOARD := {"gross": {"bergvolk": {"noise": 0.85}, "handelsliga": {"noise": 0.3}, "waldlaeufer": {"noise": 0.6}}, "riesig": {"waldlaeufer": {"noise": 0.6}, "seefahrerbund": {"noise": 1.2}, "handelsliga": {"noise": 0.5}, "bergvolk": {"noise": 1.2}}}
+
 ## Stellschrauben für alle Völker; k = base mit den Abweichungen des Volks, das gerade entscheidet.
 var base := DEFAULTS.duplicate()
 var k := DEFAULTS.duplicate()
 var _people := ""
 
 
-## Stellt k auf das Volk id ein (bot.gd vor jeder Entscheidung eines Schweren).
-func use_people(id: String) -> void:
-	if id == _people:
+## Stellt k auf das Volk id auf dem Brett board ein (bot.gd vor jeder Entscheidung eines Schweren).
+func use_people(id: String, board := "standard") -> void:
+	var key := id + "@" + board
+	if key == _people:
 		return
-	_people = id
+	_people = key
 	k = base.duplicate()
 	k.merge(PEOPLE.get(id, {}), true)
+	k.merge(PEOPLE_BOARD.get(board, {}).get(id, {}), true)
 
 
 ## Alle sinnvollen Ziele von p, bestes zuerst.

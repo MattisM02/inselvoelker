@@ -94,7 +94,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
-		"test_theme_fonts_and_panels", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
@@ -2084,7 +2084,7 @@ func test_ability_market_day() -> void:
 func test_ability_deep_shaft() -> void:
 	var g = fresh(32)
 	g.active = BV
-	g.players[BV].ability_charge = 4
+	g.players[BV].ability_charge = g.ability_cooldown(BV)
 	check(g.ability_block_reason(BV).begins_with("Kein eigenes"), "ohne Gebirge")
 	no(g.use_ability(), "ohne Gebirge")
 	var m := producing_hex(g, "mountains")
@@ -3708,6 +3708,40 @@ func _lab(c: Color) -> Vector3:
 
 ## Kontrast der Palette (Low-Poly, Pastell; Mattis, 16.12.): Landschaften klar trennbar, Volksfarben heben sich
 ## vom Brett ab, Strand trennt Insel und Meer (Werte als CIE-L*a*b*, ΔE = Abstand).
+## Design-System (DESIGN.md): Oberflächen-Dateien nehmen Schriftgrößen und Farben aus UITheme. Neue Abweichungen
+## fallen hier auf, statt sich wieder zu verstreuen.
+func test_design_tokens() -> void:
+	var T = load("res://scripts/ui/ui_theme.gd")
+	var scale := [T.FS_SMALL, T.FS_BODY, T.FS_SUBHEAD, T.FS_LEAD, T.FS_HEADING, T.FS_DISPLAY, T.FONT_SIZE_TITLE]
+	for i in range(1, scale.size()):
+		check(scale[i] > scale[i - 1], "Schriftstufen steigen: %s" % str(scale))
+	eq(T.FS_SMALL, T.MIN_FONT, "kleinste Stufe ist die Mindestschrift")
+	check(T.T_FAST < T.T_STD and T.T_STD < T.T_SLOW and T.T_SLOW < T.T_FLASH, "Dauern steigen")
+	# Gezeichnete Bilder (Symbole, Schilder, Controller-Bildchen) dürfen eigene Farben tragen.
+	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd"]
+	var raw_size := RegEx.create_from_string("\\bfs\\(\\d|font_size\", \\d")
+	var raw_color := RegEx.create_from_string("Color\\(\"#")
+	var bad_size: Array[String] = []
+	var bad_color: Array[String] = []
+	for dir in ["res://scripts/ui", "res://scripts/archipel", "res://scripts/view", "res://scripts/game"]:
+		for f in DirAccess.get_files_at(dir):
+			if not f.ends_with(".gd") or f == "ui_theme.gd":
+				continue
+			var lines := FileAccess.get_file_as_string(dir + "/" + f).split("\n")
+			for n in lines.size():
+				if raw_size.search(lines[n]) != null:
+					bad_size.append("%s:%d" % [f, n + 1])
+				if dir == "res://scripts/ui" and not pictures.has(f) and raw_color.search(lines[n]) != null:
+					bad_color.append("%s:%d" % [f, n + 1])
+	check(bad_size.is_empty(), "Schriftgrößen nur als UITheme.FS_… (DESIGN.md), nicht als Zahl: %s" % ", ".join(bad_size))
+	check(bad_color.is_empty(), "Farben der Oberfläche nur aus UITheme, nicht als Color(\"#…\"): %s" % ", ".join(bad_color))
+	# Eingepasster Text geht nie unter die Mindestschrift.
+	var l := Label.new()
+	T.fit_text(l, T.FS_LEAD, 10)
+	eq(int(l.get_meta("fit_min")), T.MIN_FONT, "fit_text unterschreitet MIN_FONT nicht")
+	l.free()
+
+
 func test_palette_contrast() -> void:
 	var land := ["forest", "hills", "pasture", "fields", "mountains", "desert"]
 	var min_de := 999.0
@@ -5811,6 +5845,25 @@ func test_save_recovery() -> void:
 	eq(turn_of.call(SaveSlots.read(1)), 12, "neuer Stand lesbar")
 	_write_text(p, "")
 	eq(turn_of.call(SaveSlots.read(1)), 10, "Sicherung blieb heil")
+	# Leere (beschädigte) Datei wird beim nächsten Speichern beiseitegelegt, nicht gelöscht; die Sicherung bleibt.
+	_write_text(p, "{ Müll")
+	eq(SaveSlots.write(1, data.call(13)), "", "über beschädigter Datei speicherbar")
+	eq(FileAccess.get_file_as_string(p + ".broken"), "{ Müll", "beschädigte Datei als .broken aufgehoben")
+	eq(turn_of.call(SaveSlots.read(1)), 13, "neuer Stand nach beschädigter Datei")
+	DirAccess.remove_absolute(p)
+	eq(turn_of.call(SaveSlots.read(1)), 10, "Sicherung überlebt die beschädigte Datei")
+	# Aus einer neueren Spielversion: nicht ladbar, beim Speichern ebenfalls beiseitegelegt statt zur Sicherung.
+	var newer: Dictionary = JSON.parse_string(good)
+	newer.version = SaveGame.VERSION + 1
+	_write_text(p, JSON.stringify(newer))
+	eq(SaveSlots.read(1).status, "newer", "neuere Version erkannt")
+	eq(SaveSlots.write(1, data.call(14)), "", "über neuerer Version speicherbar")
+	eq(SaveSlots.read(1).status, "ok", "neuer Stand ok")
+	check(FileAccess.file_exists(p + ".broken") and FileAccess.get_file_as_string(p + ".broken").contains("\"version\""), "neuere Datei aufgehoben")
+	DirAccess.remove_absolute(p)
+	eq(turn_of.call(SaveSlots.read(1)), 10, "neuere Datei verdrängt die Sicherung nicht")
+	SaveSlots.write(1, data.call(11))
+	_write_text(p, "")
 	# Absturz zwischen den Umbenennungen: .json fehlt, .tmp (neu) und .bak (alt) sind da.
 	DirAccess.remove_absolute(p)
 	_write_text(p + ".tmp", good)

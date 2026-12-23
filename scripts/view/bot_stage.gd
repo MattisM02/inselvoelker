@@ -252,7 +252,7 @@ static func turn_band(game, p: int, who: String) -> PanelContainer:
 	row.add_theme_constant_override("separation", 14)
 	band.add_child(row)
 	row.add_child(RollStage._crest(game, p, 48.0))
-	row.add_child(_text(who + " ist am Zug", 30, UiTheme.PARCHMENT, true))
+	row.add_child(_text(who + " ist am Zug", UiTheme.FS_HEADING, UiTheme.PARCHMENT, true))
 	return band
 
 
@@ -353,7 +353,7 @@ func cover_summary(data: Dictionary, host: Callable, max_size: Vector2) -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 8)
 	slot.add_child(col)
-	var title := _text("Seit deinem Zug", 24, UiTheme.GOLD.lightened(0.25), true)
+	var title := _text("Seit deinem Zug", UiTheme.FS_LEAD, UiTheme.GOLD.lightened(0.25), true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	var board := RecapBoard.new()

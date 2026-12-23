@@ -50,7 +50,7 @@ func _ready() -> void:
 	_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_code.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_code.add_theme_font_override("font", UITheme.font_bold())
-	_code.add_theme_font_size_override("font_size", UITheme.fs(24))
+	_code.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_LEAD))
 	_code.add_theme_color_override("font_color", UITheme.GOLD)
 	_code.clip_text = true
 	_code.mouse_filter = Control.MOUSE_FILTER_IGNORE

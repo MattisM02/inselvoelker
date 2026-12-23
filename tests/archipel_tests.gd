@@ -5,6 +5,8 @@ extends SceneTree
 
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const ABot = preload("res://scripts/archipel/a_bot.gd")
+const ASave = preload("res://scripts/archipel/a_save.gd")
+const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 const ATrade = preload("res://scripts/archipel/a_trade_ai.gd")
 const Sim = preload("res://tests/archipel_sim.gd")
 const ShipLines = preload("res://tests/ship_lines.gd")
@@ -37,6 +39,7 @@ func _initialize() -> void:
 	_test_monument()
 	_test_tuning()
 	_test_save()
+	_test_save_edges()
 	_test_player_trade()
 	_test_trade_answers()
 	_test_bots()
@@ -1214,6 +1217,116 @@ func _test_trade_answers() -> void:
 	var stock: int = g.players[0].stock[0]
 	_ok(g.bank_trade(0, 0, 1, false) and g.merchant_left == 2, "normaler Kurs verbraucht keinen Händler-Tausch")
 	_ok(stock - int(g.players[0].stock[0]) == g.base_rate(0, 0), "normaler Kurs bezahlt")
+
+
+## Randfälle beim Speichern: gleicher Wurf nach dem Laden (auch im Flug gespeichert), Sicherung, Wiederherstellung
+## nach Absturz, beschädigte, leere, abgeschnittene und neuere Dateien (kein Skriptfehler, Datei bleibt erhalten).
+func _test_save_edges() -> void:
+	var cfg := AGame.load_config()
+	var g := _game(33)
+	var bot := ABot.new(6)
+	while g.turn < 12 and g.phase != AGame.Phase.GAME_OVER:
+		bot.step(g)
+	while g.phase != AGame.Phase.ROLL:
+		bot.step(g)
+	# speichern → würfeln → laden → würfeln = gleich.
+	var saved := JSON.stringify(g.to_dict())
+	g.roll()
+	var first: Array = g.dice.duplicate()
+	var after := JSON.stringify(g.to_dict())
+	var g2 := AGame.new()
+	_ok(g2.from_dict(cfg, JSON.parse_string(saved)) == "", "Würfel: Stand vor dem Wurf lädt")
+	g2.roll()
+	_ok(g2.dice == first and JSON.stringify(g2.to_dict()) == after, "Würfel: nach dem Laden derselbe Wurf und Ertrag")
+	# Im Flug gespeichert: Die Augen stehen fest und gelten auch nach dem Laden.
+	var g3 := AGame.new()
+	g3.from_dict(cfg, JSON.parse_string(saved))
+	var flying: Array = g3.draw_dice()
+	_ok(g3.draw_dice() == flying, "Würfel: gezogener Wurf bleibt bis zur Landung")
+	var g4 := AGame.new()
+	_ok(g4.from_dict(cfg, JSON.parse_string(JSON.stringify(g3.to_dict()))) == "" and g4.draw_dice() == flying,
+		"Würfel: im Flug gespeichert, nach dem Laden dieselben Augen")
+	g4.roll()
+	_ok(g4.dice == first and g4.to_dict().pending_dice.is_empty(), "Würfel: Landung verbraucht den gezogenen Wurf")
+	_ok(not NetArchipel.fields().has("_pending_dice") and not NetArchipel.actions().has("draw_dice"),
+		"Würfel: der gezogene Wurf geht nie an Gäste")
+	# Dateien: Sicherung, Wiederherstellung, Beschädigungen.
+	var old_dir: String = ASave.dir
+	ASave.dir = "user://archipel_save_edges_%d" % OS.get_process_id()
+	ASave.delete()
+	var p: String = ASave.path()
+	var seats: Array = []
+	for i in g.players.size():
+		seats.append({"people": g.players[i].people, "bot": i > 0})
+	var state_a := g.to_dict()
+	_ok(ASave.write(state_a, seats, {}, 5, {}, false, "123") == "", "Datei: gespeichert")
+	_ok(ASave.info().status == "ok" and str(ASave.read().get("bot_state", "")) == "123", "Datei: lesbar, Zufall des Computers dabei")
+	g.roll()
+	var state_b := g.to_dict()
+	ASave.write(state_b, seats, {}, 5)
+	_ok(FileAccess.file_exists(p + ".bak"), "Datei: Sicherung des vorherigen Stands")
+	var good := FileAccess.get_file_as_string(p)
+	var turn_of := func() -> String: return str((ASave.read().get("state", {}).get("dice", []) as Array).map(func(v): return int(v)))
+	for bad in ["", "{ Müll", good.left(good.length() / 2), "[1, 2, 3]"]:
+		_put(p, bad)
+		var inf := ASave.info()
+		_ok(inf.status == "ok" and inf.recovered and turn_of.call() == str(state_a.dice), "Datei: beschädigt (%d Zeichen) → Sicherung" % bad.length())
+	DirAccess.remove_absolute(p + ".bak")
+	_put(p, "{ Müll")
+	_ok(ASave.info().status == "broken" and ASave.read().is_empty() and ASave.message() != "" and ASave.exists(),
+		"Datei: ohne Sicherung beschädigt gemeldet, nicht stumm leer")
+	_ok(ASave.write(state_b, seats, {}, 5) == "" and FileAccess.get_file_as_string(p + ".broken") == "{ Müll", "Datei: beschädigte Datei beiseitegelegt, nicht überschrieben")
+	_ok(not FileAccess.file_exists(p + ".bak"), "Datei: beschädigte Datei wird keine Sicherung")
+	# Absturz zwischen den Umbenennungen: nur die Zwischendatei.
+	DirAccess.rename_absolute(p, p + ".tmp")
+	_ok(ASave.info().status == "ok" and not ASave.info().recovered, "Datei: Zwischendatei nach Absturz geladen")
+	DirAccess.rename_absolute(p + ".tmp", p)
+	# Neuere Fassung (Hülle oder Zustand), ältere Regeln.
+	var doc: Dictionary = JSON.parse_string(good)
+	doc.version = ASave.VERSION + 1
+	_put(p, JSON.stringify(doc))
+	_ok(ASave.info().status == "newer" and ASave.message() != "", "Datei: neuere Spielversion gemeldet")
+	doc = JSON.parse_string(good)
+	doc.state.version = AGame.SAVE_VERSION + 1
+	_put(p, JSON.stringify(doc))
+	_ok(ASave.info().status == "newer", "Datei: Zustand aus neuerer Version gemeldet")
+	doc.state.version = AGame.SAVE_VERSION - 1
+	_put(p, JSON.stringify(doc))
+	_ok(ASave.outdated() and ASave.message() != "", "Datei: alte Regeln gemeldet")
+	# Sturm außerhalb des Bretts: zieht zum Marktplatz (wie bei älteren Ständen auf dem Meer).
+	doc = JSON.parse_string(good)
+	doc.state.storm_hex = 99999
+	_put(p, JSON.stringify(doc))
+	_ok(ASave.info().status == "ok", "Datei: Sturm außerhalb des Bretts wird geheilt")
+	# Von Hand verändert: falsche Typen, Werte außerhalb des Bretts.
+	var breaks := [
+		func(d): d.state.players[0] = 5,
+		func(d): d.state.players = [d.state.players[0]],
+		func(d): d.state.current = 7,
+		func(d): d.state.slots[0] = "x",
+		func(d): d.state.slots[0][0] = {"owner": 0},
+		func(d): d.state.players[0].stock = [1, 2],
+		func(d): d.state.players[0].routes = {"3": 4},
+		func(d): d.state.rng_state = 5,
+		func(d): d.seats = [1, 2],
+		func(d): d.state.village = "x",
+	]
+	for i in breaks.size():
+		doc = JSON.parse_string(good)
+		breaks[i].call(doc)
+		_put(p, JSON.stringify(doc))
+		_ok(ASave.info().status == "broken", "Datei: verändert (%d) → beschädigt" % i)
+	ASave.delete()
+	_ok(not ASave.exists() and FileAccess.file_exists(p + ".broken"), "Datei: Partie zu Ende löscht den Stand, die beiseitegelegte Datei bleibt")
+	DirAccess.remove_absolute(p + ".broken")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ASave.dir))
+	ASave.dir = old_dir
+
+
+func _put(file: String, text: String) -> void:
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
 
 
 ## Randfall: eingebaut (kein Wegstück und kein Dorfplatz frei). Die Kacheln sagen warum, der Computer beendet
