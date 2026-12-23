@@ -461,10 +461,10 @@ func test_reload_mid_states() -> void:
 	eq(g.pending_trade, {}, "Angebot: nichts mehr offen")
 	eq([g.players[h].res, g.players[to].res], [res_h, res_to], "Angebot: Karten unverändert")
 	eq(_cards(g), total, "Angebot: keine Karte verloren")
-	# Die 7 mit Abwerfen (der Mensch hat 10 Karten), gespeichert vor dem Abwerfen.
-	g.players[h].res = [2, 2, 2, 2, 2]
+	# Die 7 mit Abwerfen (der Mensch hat 15 Karten, mehr als jedes Volk halten darf), gespeichert vor dem Abwerfen.
+	g.players[h].res = [3, 3, 3, 3, 3]
 	for r in 5:
-		g.bank[r] -= 2
+		g.bank[r] -= 3
 	total = _cards(g)
 	g.phase = Game.Phase.ROLL
 	g.pending_dice = [3, 4]
@@ -481,7 +481,7 @@ func test_reload_mid_states() -> void:
 		var bot_me := Bot.new(9)
 		await _play(gs, func(): return gs.game.phase == Game.Phase.MAIN, bot_me)
 		eq(g.phase, Game.Phase.MAIN, "Abwerfen, Sturm, Klau erledigt (%d)" % run)
-		check(g.players[h].card_count() <= 6, "abgeworfen (%d)" % run)
+		check(g.players[h].card_count() <= 9, "abgeworfen (%d, %d Karten)" % [run, g.players[h].card_count()])
 		eq(_cards(g), total, "Abwerfen: Karten erhalten (%d)" % run)
 		ends.append(SaveGame.state_hash(g))
 	eq(ends.size(), 2, "zweimal geladen")
