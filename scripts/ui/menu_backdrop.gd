@@ -119,10 +119,6 @@ func set_soft(soft: bool, instant := false) -> void:
 	_apply_soft()
 
 
-func is_soft() -> bool:
-	return _soft_goal > 0.5
-
-
 ## Schärfe, Abdunklung und Auflösung zum Stand des Übergangs. Klein gerendert wird erst, wenn die Unschärfe
 ## voll da ist (gleicher Radius im Bild): der Wechsel der Auflösung ist dann nicht zu sehen.
 func _apply_soft() -> void:
