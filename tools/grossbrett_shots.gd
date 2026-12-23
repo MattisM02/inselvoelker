@@ -42,7 +42,8 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = _seed
 	_main.settings_path = ""
-	_main.saves_dir = OS.get_user_data_dir().path_join("grossbrett_saves")
+	# Eigener leerer Ordner je Lauf: volle Speicherplätze würden nach dem Überschreiben fragen.
+	_main.saves_dir = OS.get_user_data_dir().path_join("grossbrett_saves_%d" % int(Time.get_unix_time_from_system() * 1000.0))
 	add_child(_main)
 	await _frames(40)
 	var seats := [{"device": InputRouter.KEYBOARD, "people": PEOPLE[0], "bot": false, "name": "Mattis"}]
@@ -66,6 +67,16 @@ func _run() -> void:
 	await _until(func(): return _gs.game.phase == Game.Phase.MAIN and _gs.game.active == 0 and _gs.mode == "widget")
 	await _frames(90)
 	await _shot("02_mitte", true)
+	# Herangezoomt am linken Rand (unter der Spielerspalte): dort lag ein 3:1-Schild unter der Tafel.
+	var v = _gs.view
+	var left := Vector3.INF
+	for h in _gs.game.board.hexes:
+		if h.land and (left == Vector3.INF or h.pos.x < left.x):
+			left = Vector3(h.pos.x, 0.0, h.pos.y)
+	v.zoom_by(0.6 - v.zoom())
+	v.set_focus(left + Vector3(1.6, 0, 0))
+	await _frames(120)
+	await _shot("03_nah_links")
 	get_tree().quit()
 
 
