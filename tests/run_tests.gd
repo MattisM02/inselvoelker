@@ -4299,15 +4299,22 @@ func test_save_slots_hints() -> void:
 	eq(cmds.call(), [&"back"], "freier Platz: nur Zurück")
 	v.handle(&"right")
 	eq(cmds.call(), [&"x", &"back"], "beschädigter Platz: löschen, nicht laden")
-	eq(v._hint.text, "", "keine zweite Tastenzeile auf der Tafel")
 	var asked: Array = []
 	v.delete_requested.connect(func(slot: int): asked.append(slot))
 	v.handle(&"x")
 	eq(asked, [2], "X fragt das Menü nach dem Löschen (eigene Sicherheitsfrage)")
+	var chosen: Array = []
+	v.chosen.connect(func(slot: int): chosen.append(slot))
 	v.handle(&"accept")
-	eq(v.confirm, "", "A danach löscht nichts in der Kartenansicht")
+	eq(chosen, [], "A auf beschädigtem Platz lädt nichts")
 	v.infos[1] = {"slot": 2, "status": "ok"}
 	eq(cmds.call(), [&"accept", &"x", &"back"], "Spielstand: laden, löschen, zurück")
+	# Überschreiben-Auswahl: A wählt nicht sofort, sondern fragt das Menü (eigene Sicherheitsfrage wie beim Löschen).
+	v.mode = "overwrite"
+	var ow: Array = []
+	v.overwrite_requested.connect(func(slot: int): ow.append(slot))
+	v.handle(&"accept")
+	eq([ow, chosen], [[2], []], "A fragt nach dem Überschreiben, nichts gewählt")
 	v.free()
 
 

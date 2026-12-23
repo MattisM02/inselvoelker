@@ -223,10 +223,17 @@ func test_overwrite_and_broken() -> void:
 	eq(v.infos[2].status, "broken", "kaputte Datei als beschädigt gezeigt")
 	v.index = 1
 	press(&"accept")
-	eq(v.confirm, "overwrite", "Rückfrage vor dem Überschreiben")
-	press(&"back")
-	eq(v.confirm, "", "B bricht die Rückfrage ab")
+	eq(menu.page, "overwrite_confirm", "Sicherheitsfrage vor dem Überschreiben")
+	eq(menu._widget.current().get("id"), "no", "„Nein, behalten“ ist vorausgewählt")
 	press(&"accept")
+	eq(menu.page, "overwrite", "schnelles A, A überschreibt nichts: zurück zu den Karten")
+	eq(menu._widget.current_slot(), 2, "Auswahl bleibt auf dem Platz")
+	press(&"accept")
+	press(&"back")
+	eq(menu.page, "overwrite", "B bricht die Rückfrage ab")
+	press(&"accept")
+	press(&"down")
+	eq(menu._widget.current().get("id"), "yes", "„Ja, überschreiben“ erst nach bewusstem Wechsel")
 	press(&"accept")
 	if not check(await wait_screen("game"), "neue Partie auf überschriebenem Platz"):
 		return
