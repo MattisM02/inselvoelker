@@ -337,8 +337,9 @@ static var live_path := ""
 static var _shown := {}
 ## Lage und Größe des Fensters im Fenstermodus (beim Verlassen und beim Speichern gemerkt).
 static var _window_rect := Rect2i()
-## Kleinste Fenstergröße, die als gemerkte Lage gilt.
-const MIN_WINDOW := Vector2i(640, 360)
+## Kleinste Fenstergröße (Bildpunkte, auch die kleinste gemerkte Lage): 3/4 der Grundgröße 1280 × 720, kleiner
+## gezogen würde die Schrift unlesbar.
+const MIN_WINDOW := Vector2i(960, 540)
 
 
 ## Index des Bildschirms (usable: nutzbare Flächen), auf dem die Titelleiste des Fensters liegt, sonst -1.
@@ -421,6 +422,8 @@ static func apply_display(s: Dictionary) -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(q[5])
 	if DisplayServer.get_name() == "headless":
 		return
+	# Kleiner gezogen würde die Schrift unlesbar (das Bild skaliert mit, siehe canvas_items).
+	DisplayServer.window_set_min_size(MIN_WINDOW)
 	var before: Dictionary = _shown
 	if before.get("window_mode", "") == "window":
 		_remember_window()

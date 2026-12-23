@@ -988,7 +988,8 @@ func _bot_storm() -> void:
 func _in_view(at: Vector3) -> bool:
 	var size := get_viewport().get_visible_rect().size
 	var px := _world_px(at)
-	return px.x > AHud.LEFT_UI + 30.0 and px.x < size.x - 60.0 and px.y > 70.0 and px.y < size.y - 170.0
+	var inset := UITheme.hud_inset(size)
+	return px.x > AHud.LEFT_UI + inset + 30.0 and px.x < size.x - inset - 60.0 and px.y > 70.0 and px.y < size.y - 170.0
 
 
 func _bot_step() -> void:
@@ -1538,7 +1539,9 @@ func _harbor_px(p: int, island: int) -> Vector2:
 			spot = v
 	var px := _world_px(extras.vertex_pos(spot)) if spot >= 0 else Vector2.INF
 	# Nur am Hafen selbst: Am Bildrand oder bei den Spielertafeln sähe es aus, als gehörte es dorthin.
-	var free := get_viewport().get_visible_rect().grow_side(SIDE_LEFT, -AHud.LEFT_UI)
+	var area := get_viewport().get_visible_rect()
+	var inset := UITheme.hud_inset(area.size)
+	var free := area.grow_side(SIDE_LEFT, -AHud.LEFT_UI - inset).grow_side(SIDE_RIGHT, -inset)
 	return px + Vector2(26, 0) if free.has_point(px) else Vector2.INF
 
 

@@ -205,6 +205,8 @@ func _ready() -> void:
 	# _ready läuft erneut, wenn die Leiste neu eingehängt wird.
 	if not resized.is_connected(_fit_rooms):
 		resized.connect(_fit_rooms)
+	if not get_viewport().size_changed.is_connected(_apply_inset):
+		get_viewport().size_changed.connect(_apply_inset)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
@@ -381,6 +383,7 @@ func _ready() -> void:
 	_overlay.color = UITheme.SCRIM
 	_overlay.visible = false
 	add_child(_overlay)
+	_apply_inset()
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -1365,10 +1368,12 @@ func dice_call_text() -> String:
 
 
 func _place_dice_call() -> void:
-	var vp := get_viewport_rect().size
+	var vp := _vp_size()
 	var at: Vector2 = _dice_call_anchor.call() if _dice_call_anchor.is_valid() else Vector2.INF
 	if at == Vector2.INF:
 		at = vp * 0.5 + Vector2(0, 90)
+	else:
+		at.x -= UITheme.hud_inset(get_viewport_rect().size)  # Anker in Bildkoordinaten, die Oberfläche ist eingerückt
 	var sz := _dice_call.get_combined_minimum_size()
 	_dice_call.size = sz
 	var g := _dice_call.get_node_or_null("Glyph") as Control
@@ -1444,7 +1449,24 @@ func _fit_rooms() -> void:
 
 
 func _vp_size() -> Vector2:
-	return get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+	if not is_inside_tree():
+		return Vector2(1280, 720)
+	var v := get_viewport_rect().size
+	return v - Vector2(2.0 * UITheme.hud_inset(v), 0.0)
+
+
+## Breite Bildschirme (über 16:9): Die Oberfläche steht mittig in 16:9 (UITheme.hud_inset); Abdunkelung und
+## Schatten unter der Tastenzeile reichen trotzdem über das ganze Bild.
+func _apply_inset() -> void:
+	if not is_inside_tree():
+		return
+	var inset := UITheme.hud_inset(get_viewport_rect().size)
+	offset_left = inset
+	offset_right = -inset
+	for c in [_overlay, _hint_shade]:
+		if c != null:
+			c.offset_left = -inset
+			c.offset_right = inset
 
 
 ## Kurzer Hinweis oben über dem Brett, was jetzt zu tun ist (Aufbau, Sturm versetzen, Abwerfen …), im Stil
