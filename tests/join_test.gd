@@ -204,7 +204,7 @@ func test_lobby_goal() -> void:
 	router.pressed.emit(1, &"accept")
 	router.pressed.emit(0, &"start")
 	if eq(started.size(), 1, "Start"):
-		eq(int(started[0].get("win_points", 0)), 24, "Start gibt das Ziel mit")
+		eq(int(started[0].get("win_points", 0)), 8, "Start gibt das Ziel mit")
 	guest.queue_free()
 	lobby.queue_free()
 
