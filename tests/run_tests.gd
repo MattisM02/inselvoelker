@@ -95,7 +95,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_safe_file", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
+		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_tile_shield_above_ring", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
@@ -3357,6 +3357,46 @@ func test_ability_mark() -> void:
 	eq(heard, [1], "genau einmal, nur wer bereit wurde")
 	hud.free()
 
+
+
+## Wappenschild am Porträt der Spielertafel: liegt über dem Ladering der Volksfähigkeit (sonst schnitt der Ring quer
+## durchs Wappen) und wird von nichts danach Gezeichnetem überdeckt; bei 2, 3 und 4 Spielern, mit und ohne Ring.
+func test_tile_shield_above_ring() -> void:
+	var Medallion = preload("res://scripts/ui/medallion.gd")
+	for n in [2, 3, 4]:
+		for charged in [0, 99]:
+			var g = Game.new()
+			g.setup(Game.load_config("res://data/balance.json"), P4.slice(0, n), 5)
+			g.phase = Game.Phase.MAIN
+			for pl in g.players:
+				pl.ability_charge = mini(charged, g.ability_cooldown(pl.index))
+			var hud = Hud.new()
+			root.add_child(hud)
+			if hud._players_row == null:
+				hud._ready()
+			hud.update_players(g)
+			for i in n:
+				var tile: Control = hud._players_row.get_child(i)
+				var med = tile.get_node("TileMedallion")
+				var mark = tile.get_node_or_null("AbilityMark")
+				var crest = tile.get_node_or_null("TileShield")
+				var tag := "%d Spieler, Tafel %d, Ladung %d" % [n, i, charged]
+				if mark == null:
+					check(crest == null and med.shield, "ohne Ring zeichnet das Medaillon das Schild (%s)" % tag)
+					continue
+				check(crest != null and not med.shield, "Schild als eigene Lage (%s)" % tag)
+				if crest == null:
+					continue
+				check(crest.get_index() > mark.get_index(), "Schild über dem Ring (%s)" % tag)
+				eq(crest.position, med.position, "Schild an der Stelle des Medaillons (%s)" % tag)
+				var r: Rect2 = Medallion.shield_rect(crest.size)
+				r.position += crest.position
+				check(Rect2(Vector2.ZERO, tile.size).encloses(r), "Schild ganz in der Tafel (%s)" % tag)
+				for k in range(crest.get_index() + 1, tile.get_child_count()):
+					var c = tile.get_child(k)
+					if c is Control and c.visible:
+						check(not Rect2(c.position, c.size).intersects(r), "%s überdeckt das Schild nicht (%s)" % [c.name, tag])
+			hud.free()
 
 ## Handelsangebot: Bekommen/Geben als Spuren, Hand vorher -> nachher, Annehmen gesperrt, wenn nicht bezahlbar.
 func test_offer_view() -> void:

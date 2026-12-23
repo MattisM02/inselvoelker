@@ -137,6 +137,13 @@ static func _shield(ci: CanvasItem, size: Vector2, people_id: String, color: Col
 	var side := minf(size.x, size.y)
 	if side < SHIELD_MIN or people_id == "":
 		return
+	var at := shield_rect(size)
+	var tex: Texture2D = KtArt.shield(people_id, at.size.x, color)
+	ci.draw_texture_rect(tex, at, false, mod)
+
+
+## Lage des Wappenschilds im Medaillon dieser Größe (unten rechts, am Goldring).
+static func shield_rect(size: Vector2) -> Rect2:
+	var side := minf(size.x, size.y)
 	var w := roundf(side * SHIELD_PART)
-	var tex: Texture2D = KtArt.shield(people_id, w, color)
-	ci.draw_texture_rect(tex, Rect2(size * 0.5 + Vector2(side * 0.5 - w, side * 0.5 - w * 1.2 + 1.0), Vector2(w, w * 1.2)), false, mod)
+	return Rect2(size * 0.5 + Vector2(side * 0.5 - w, side * 0.5 - w * 1.2 + 1.0), Vector2(w, w * 1.2))
