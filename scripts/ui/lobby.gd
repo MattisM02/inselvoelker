@@ -153,6 +153,7 @@ func _ready() -> void:
 	_load_peoples()
 	_build_ui()
 	resized.connect(_fit_view)
+	_margin.minimum_size_changed.connect(_fit_view, CONNECT_DEFERRED)
 	_fit_view()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.any_button.connect(_on_any_button)
@@ -1431,13 +1432,14 @@ func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, alig
 	return l
 
 
-## Kleiner als 1280×720 (z. B. UI-Größe 125 % = 1024×576): Die Lobby wird für 1280×720 gebaut und als
-## Ganzes verkleinert, statt dass die vierte Karte und der Titel aus dem Bild ragen. Fester Faktor je
-## Bildgröße, damit nichts springt, wenn sich Inhalte ändern.
+## Kleiner als 1280×720 (z. B. UI-Größe 125 % = 1024×576) oder Inhalt breiter als das Bild (vier Karten mit
+## langen Tastenzeilen): Die Lobby wird mindestens 1280×720 groß gebaut und als Ganzes verkleinert, statt dass
+## die vierte Karte, Titel und Fußzeile aus dem Bild ragen.
 func _fit_view() -> void:
 	if _margin == null or size.x <= 0.0 or size.y <= 0.0:
 		return
-	var f := minf(1.0, minf(size.x / DESIGN_SIZE.x, size.y / DESIGN_SIZE.y))
+	var base := DESIGN_SIZE.max(_margin.get_combined_minimum_size())
+	var f := minf(1.0, minf(size.x / base.x, size.y / base.y))
 	if f >= 0.999:
 		_margin.scale = Vector2.ONE
 		_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

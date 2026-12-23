@@ -615,6 +615,18 @@ static func button_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 ## Feste Knöpfe (Regel, docs/stil.md): Text darf einen Knopf nie größer machen oder verschieben. Das Label
 ## meldet keine Mindestbreite mehr (clip), die Schrift wird bis min_size verkleinert, bis der Text passt,
 ## sonst mit „…“ gekürzt. Nach jeder Textänderung fit_text_now() aufrufen (oder set_fit_text benutzen).
+## Hülle, die panel nur dann als Ganzes verkleinert, wenn es nicht in max_size passt (z. B. UI-Größe 125 % =
+## 1024×576); sonst bleibt es unverändert. Nach außen meldet sie höchstens max_size. Siehe scripts/ui/fit_box.gd.
+static func fit_box(panel: Control, max_size: Vector2) -> Container:
+	var box: Container = load("res://scripts/ui/fit_box.gd").new()
+	box.name = "Einpassen"
+	box.max_size = max_size
+	box.size_flags_horizontal = panel.size_flags_horizontal
+	box.size_flags_vertical = panel.size_flags_vertical
+	box.add_child(panel)
+	return box
+
+
 static func fit_text(l: Label, max_size: int, min_size := -1) -> void:
 	l.set_meta("fit_max", max_size)
 	# Nie unter der Mindestschrift (Sofa-Regel): Was dann nicht passt, wird mit „…“ gekürzt.
