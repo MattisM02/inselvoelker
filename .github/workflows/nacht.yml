@@ -6,6 +6,9 @@ on:
   schedule:
     - cron: "0 2 * * *"   # 02:00 UTC = 03:00 Berlin (Winterzeit), 04:00 im Sommer
   workflow_dispatch:
+  pull_request:
+    # Änderungen am Nachtlauf selbst gleich prüfen.
+    paths: [".github/workflows/nacht.yml", ".github/scripts/**"]
 
 permissions:
   contents: read
@@ -69,6 +72,12 @@ jobs:
             xvfb: true
             reihen: >-
               "layout|res://tests/layout_test.tscn"
+          - gruppe: golden
+            xvfb: true
+            # Referenzbilder stammen von Windows: Abweichungen nur als Artefakt, nie rot.
+            nur_bericht: true
+            reihen: >-
+              "golden|--fixed-fps 60 --resolution 1280x720 res://tests/golden_test.tscn -- --out=testberichte/golden_diff"
     steps:
       - uses: actions/checkout@v4
 
@@ -79,7 +88,11 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq xvfb mesa-vulkan-drivers libgl1-mesa-dri
 
       - name: Reihen
+        continue-on-error: ${{ matrix.nur_bericht == true }}
         run: |
+          if [ "${{ matrix.gruppe }}" = "golden" ] && [ ! -f tests/golden_test.tscn ]; then
+            echo "tests/golden_test.tscn fehlt noch, übersprungen."; exit 0
+          fi
           eval "set -- ${{ matrix.reihen }}"
           if [ "${{ matrix.xvfb }}" = "true" ]; then
             xvfb-run -a -s "-screen 0 1920x1080x24" .github/scripts/reihen.sh "$@"
