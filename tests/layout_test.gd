@@ -24,6 +24,7 @@ func _ready() -> void:
 	await test_options_fit()
 	await test_join_keys_fit()
 	await test_ui_scales_fit()
+	await test_odd_screens()
 	await test_main_menu()
 	await test_lobby()
 	await test_game()
@@ -423,6 +424,88 @@ func test_ui_scales_fit() -> void:
 		await _fits(vp, gs, tag + " Siegtafel")
 		vp.queue_free()
 		await frames(2)
+
+
+## Ungewöhnliche Bildschirme als logische Bildgröße (canvas_items skaliert auf 720 Zeilen bzw. 1280 Spalten):
+## 21:9 (2560×1080, 3440×1440), 32:9 (5120×1440), 16:10 (1280×800, 1920×1200), 4:3 (1024×768), dazu dieselben mit
+## UI-Größe 125 %. Über 16:9 steht die Oberfläche mittig in 16:9 (UITheme.hud_inset), die Insel in derselben Lage
+## wie bei 16:9; nichts liegt außerhalb des Bildes, Hand und Leiste, Spielertafeln und Protokoll überlappen nicht.
+func test_odd_screens() -> void:
+	var ref_center := -1.0
+	var shots := [[1280, 720], [2560, 1080], [3440, 1440], [5120, 1440], [1280, 800], [1920, 1200], [1024, 768]]
+	for pct in [100, 125]:
+		for s in shots:
+			var k: float = minf(s[0] / 1280.0, s[1] / 720.0) * pct / 100.0
+			var sz := Vector2i(floori(float(s[0]) / k), floori(float(s[1]) / k))
+			var tag := "%dx%d UI %d %% (%dx%d)" % [s[0], s[1], pct, sz.x, sz.y]
+			var vp := SubViewport.new()
+			vp.size = sz
+			vp.own_world_3d = true
+			add_child(vp)
+			var gs = GameScreen.new()
+			vp.add_child(gs)
+			gs.start([{"device": KB, "people": "handelsliga"}, {"device": 0, "people": "bergvolk"},
+				{"device": 1, "people": "waldlaeufer"}, {"device": 2, "people": "seefahrerbund"}], {"start_roll": false}, 5)
+			await frames(4)
+			var g = gs.game
+			g.setup_step = g.setup_order.size()
+			g.active = 0
+			g.turn_number = 3
+			g.phase = Game.Phase.MAIN
+			gs.revealed_for = 0
+			gs._advance()
+			await frames(8)
+			var view := Rect2(Vector2.ZERO, Vector2(sz))
+			var inset := UITheme.hud_inset(Vector2(sz))
+			var ui := Rect2(inset, 0.0, sz.x - 2.0 * inset, sz.y)
+			check(ui.size.x <= maxf(sz.y * UITheme.HUD_MAX_ASPECT, UITheme.HUD_MIN_W) + 1.0, "%s: Oberfläche höchstens 16:9 breit (%.0f)" % [tag, ui.size.x])
+			var hud = gs.hud
+			var parts := {"Spielertafel 1": hud.player_rect(0), "Spielertafel 4": hud.player_rect(3),
+				"Protokoll": hud._log_panel.get_global_rect(), "Hand": hud._hand_panel.get_global_rect(),
+				"Aktionsleiste": gs._widget._row.get_global_rect(), "Tastenhinweise": hud._hint_row.get_global_rect()}
+			for p in parts:
+				check(ui.grow(TOL).encloses(parts[p]), "%s: %s im Bild und in der Oberfläche (%s)" % [tag, p, parts[p]])
+			check(not parts["Hand"].intersects(parts["Aktionsleiste"]), "%s: Hand und Aktionsleiste getrennt" % tag)
+			check(not parts["Spielertafel 1"].intersects(parts["Protokoll"]), "%s: Spielertafeln und Protokoll getrennt" % tag)
+			# Insel: Mitte der freien Fläche relativ zur Oberfläche wie bei 1280×720.
+			var c: float = gs.view._dice_center_px.x - inset
+			if ref_center < 0.0:
+				ref_center = c
+			elif pct == 100:
+				check(absf(c - ref_center) <= 2.0, "%s: Insel mittig wie bei 16:9 (%.0f statt %.0f)" % [tag, c, ref_center])
+			# Brett-Ziele treffen: Bildpunkt eines Felds zeigt wieder auf dasselbe Feld.
+			var hc: Vector2 = gs.view.screen_pos("hex", 9)
+			check(view.has_point(hc), "%s: Mittelfeld im Bild (%s)" % [tag, hc])
+			await _fits(vp, gs, tag + " Spiel")
+			gs._player_trade_flow(0)
+			await frames(6)
+			var tw = gs._widget
+			check(tw != null and view.encloses(tw.get_global_rect()), "%s: Handelsfenster im Bild" % tag)
+			await _fits(vp, gs, tag + " Handel")
+			vp.queue_free()
+			await frames(2)
+			# Hauptmenü und Lobby.
+			vp = SubViewport.new()
+			vp.size = sz
+			add_child(vp)
+			var menu = MainMenu.new()
+			menu.settings_path = ""
+			vp.add_child(menu)
+			await frames(4)
+			await _fits(vp, menu, tag + " Hauptmenü")
+			vp.queue_free()
+			await frames(2)
+			vp = SubViewport.new()
+			vp.size = sz
+			add_child(vp)
+			var lobby = LobbyScript.new()
+			vp.add_child(lobby)
+			await frames(4)
+			for d in [0, 1, 2, KB]:
+				press(&"accept", d)
+			await _fits(vp, lobby, tag + " Lobby")
+			vp.queue_free()
+			await frames(2)
 
 
 func _fits(vp: SubViewport, root: Node, what: String) -> void:

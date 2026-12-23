@@ -1659,7 +1659,7 @@ func _hide_covered_signs() -> void:
 	var size := get_viewport().get_visible_rect().size
 	# Tafeln: links die Spielerspalte, unten Hand und Aktionsleiste, dazu die Sperrflächen (Protokoll, Leiste).
 	var blocks := block_rects(fit_blocks, size)
-	blocks.append(Rect2(0, 0, fit_margins[0], size.y))
+	blocks.append(Rect2(0, 0, fit_margins[0] + UiTheme.hud_inset(size), size.y))
 	blocks.append(Rect2(0, size.y - fit_margins[3], size.x, fit_margins[3]))
 	var sz := sign_pixels(_camera.fov, size, _sign_k)
 	for i in _sign_nodes:
@@ -3466,8 +3466,10 @@ func fit_camera() -> void:
 	if _camera == null or _board == null or fit_margins.size() != 4:
 		return
 	var size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
-	var rect := Rect2(fit_margins[0], fit_margins[1],
-		size.x - fit_margins[0] - fit_margins[2], size.y - fit_margins[1] - fit_margins[3])
+	# Über 16:9 steht die Oberfläche mittig eingerückt (UITheme.hud_inset): die Ränder wandern mit.
+	var inset := UiTheme.hud_inset(size)
+	var rect := Rect2(fit_margins[0] + inset, fit_margins[1],
+		size.x - fit_margins[0] - fit_margins[2] - 2.0 * inset, size.y - fit_margins[1] - fit_margins[3])
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		return
 	# Etwas Luft zum Rand (FIT_PAD der Bildhöhe).
@@ -3485,7 +3487,7 @@ func fit_camera() -> void:
 	# Brettgröße.
 	var dice_px := Vector2(rect.end.x - 100.0, rect.end.y - 30.0)
 	if dice_rest != Vector2.INF:
-		dice_px = Vector2(dice_rest.x if dice_rest.x >= 0.0 else size.x + dice_rest.x, size.y - dice_rest.y)
+		dice_px = Vector2(dice_rest.x + inset if dice_rest.x >= 0.0 else size.x - inset + dice_rest.x, size.y - dice_rest.y)
 	_dice_center_px = rect.get_center()
 	_dice_px = dice_px
 	_view_size = size
@@ -3499,7 +3501,7 @@ func fit_camera() -> void:
 		var c := _dice_anchor + Vector3(k * 0.85, 0, -k * 0.35) * _dice_scale
 		for corner in [Vector3(0.45, 0.5, 0.45), Vector3(0.45, 0.5, -0.45), Vector3(0.45, 0, 0.45)]:
 			right = maxf(right, project(c + corner * _dice_scale, fit.position, fit.target, CAMERA_FOV, size).x)
-	var right_edge := rect.end.x if dice_rest == Vector2.INF else size.x - 12.0
+	var right_edge := rect.end.x if dice_rest == Vector2.INF else size.x - inset - 12.0
 	if right > right_edge:
 		_dice_px.x -= right - right_edge
 		_dice_anchor = unproject_to_plane(_dice_px, fit.position, fit.target, CAMERA_FOV, size, DICE_Y)
@@ -3643,10 +3645,13 @@ static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, v
 ## Sperrflächen in Bildpixeln (x < 0 zählt vom rechten Rand, y < 0 vom unteren, siehe fit_blocks).
 static func block_rects(blocks: Array, view: Vector2) -> Array:
 	var out := []
+	var inset := UiTheme.hud_inset(view)
 	for b in blocks:
 		var r: Rect2 = b
 		if r.position.x < 0.0:
-			r.position.x += view.x
+			r.position.x += view.x - inset
+		else:
+			r.position.x += inset
 		if r.position.y < 0.0:
 			r.position.y += view.y
 		out.append(r)

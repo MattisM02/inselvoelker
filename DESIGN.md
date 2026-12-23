@@ -192,6 +192,7 @@ Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt
 ## Layout
 
 - Bezugsgröße 1280 × 720; das Fenster skaliert. Geprüft wird in 1280 × 720 und 1920 × 1080, dazu Schrift 130 %.
+- Breiter als 16:9 (21:9, 32:9): Die Spieloberfläche steht mittig in 16:9, mindestens 1280 breit (`UITheme.hud_inset`), die Insel in derselben Lage wie bei 16:9, links und rechts nur Meer. Ist die Oberfläche schmaler als 1280 (UI-Größe 110/125 %), werden Hand und Aktionsleiste gemeinsam verkleinert. Kleinstes Fenster 960 × 540. Geprüft in `layout_test` (`test_odd_screens`) und mit `tools/aufloesung_shots.tscn`.
 - Abstände im Raster 4 · 6 · 8 · 12 · 16 · 24 (`GAP_XS` bis `GAP_XXL`): zwischen Zeilen 6, zwischen Teilen einer Zeile 8, zwischen den Teilen einer Tafel und zwischen Karten einer Reihe 12, zwischen Gruppen 16, zwischen Knöpfen einer Entscheidung 24. Feste Kompositionen im Spiel (Spielertafel, Leiste, Hand) sind auf den Pixel eingepasst und behalten ihre Maße.
 - Listenzeilen sind 42 hoch (`ROW_H`), mit Bild 50 (`ROW_H_ICON`). Menüknöpfe 300 × 56.
 - Spiel: Spielertafeln links oben (236 × 94), Protokoll rechts oben (256 breit), Hand unten links, Aktionsleiste unten rechts, Tastenhinweise darunter. Maße in `scripts/ui/hud.gd`.

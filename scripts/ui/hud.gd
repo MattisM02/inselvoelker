@@ -205,6 +205,8 @@ func _ready() -> void:
 	# _ready läuft erneut, wenn die Leiste neu eingehängt wird.
 	if not resized.is_connected(_fit_rooms):
 		resized.connect(_fit_rooms)
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_apply_inset):
+		get_viewport().size_changed.connect(_apply_inset)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
@@ -381,6 +383,7 @@ func _ready() -> void:
 	_overlay.color = UITheme.SCRIM
 	_overlay.visible = false
 	add_child(_overlay)
+	_apply_inset()
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -962,7 +965,8 @@ func _place_hand_plate() -> void:
 		return
 	_hand_plate.visible = _hand_panel.visible and _hand_name.text != ""
 	_hand_plate.reset_size()
-	_hand_plate.position = Vector2(_hand_panel.position.x + 14.0, _hand_panel.position.y - _hand_plate.size.y * 0.5)
+	var k := _hand_panel.scale.x
+	_hand_plate.position = Vector2(_hand_panel.position.x + 14.0 * k, _hand_panel.position.y - _hand_plate.size.y * 0.5 * k)
 
 
 func hide_hand() -> void:
@@ -1365,10 +1369,12 @@ func dice_call_text() -> String:
 
 
 func _place_dice_call() -> void:
-	var vp := get_viewport_rect().size
+	var vp := _vp_size()
 	var at: Vector2 = _dice_call_anchor.call() if _dice_call_anchor.is_valid() else Vector2.INF
 	if at == Vector2.INF:
 		at = vp * 0.5 + Vector2(0, 90)
+	else:
+		at.x -= UITheme.hud_inset(get_viewport_rect().size)  # Anker in Bildkoordinaten, die Oberfläche ist eingerückt
 	var sz := _dice_call.get_combined_minimum_size()
 	_dice_call.size = sz
 	var g := _dice_call.get_node_or_null("Glyph") as Control
@@ -1429,6 +1435,7 @@ func _action_window_top(x: float) -> float:
 ## abgeschnitten (UI-Größe 110/125 % = 1164×655 / 1024×576).
 func _fit_rooms() -> void:
 	var vp := _vp_size()
+	_fit_bottom(vp.x)
 	if _overlay_fit != null:
 		var frame := _overlay_panel.get_theme_stylebox(&"panel").get_minimum_size()
 		_overlay_fit.max_size = vp - frame - Vector2(24, 16)
@@ -1443,8 +1450,49 @@ func _fit_rooms() -> void:
 			c.max_size = Vector2(w, h)
 
 
+## Hand und Aktionsleiste brauchen nebeneinander 1280 (UITheme.HUD_MIN_W). Ist die Oberfläche schmaler (UI-Größe
+## 110/125 % bei 16:9, 16:10, 4:3), werden beide zusammen verkleinert, statt dass „Zug beenden“ rechts aus dem Bild
+## ragt. Feste Lage je Bildgröße; Hover und Fokus ändern daran nichts.
+func _fit_bottom(w: float) -> void:
+	if _hand_panel == null or _bar_area == null:
+		return
+	var k := minf(1.0, w / UITheme.HUD_MIN_W)
+	var h := BAR_BOTTOM - BAR_TOP
+	_hand_panel.scale = Vector2(k, k)
+	_hand_panel.offset_left = 12.0 * k
+	_hand_panel.offset_right = 12.0 * k + HAND_W
+	# Unterkante bleibt bei BAR_BOTTOM: die (unskalierte) Fläche beginnt um h · k darüber.
+	_hand_panel.offset_top = BAR_BOTTOM - h * k
+	_hand_panel.offset_bottom = _hand_panel.offset_top + h
+	_bar_area.scale = Vector2(k, k)
+	_bar_area.offset_left = (22.0 + HAND_W) * k
+	_bar_area.offset_right = _bar_area.offset_left + (w - 12.0 - _bar_area.offset_left) / k - w
+	_bar_area.offset_bottom = _hand_panel.offset_bottom
+	_bar_area.offset_top = _hand_panel.offset_top
+	if _hand_plate != null:
+		_hand_plate.scale = Vector2(k, k)
+	_place_hand_plate()
+
+
 func _vp_size() -> Vector2:
-	return get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+	if not is_inside_tree():
+		return Vector2(1280, 720)
+	var v := get_viewport_rect().size
+	return v - Vector2(2.0 * UITheme.hud_inset(v), 0.0)
+
+
+## Breite Bildschirme (über 16:9): Die Oberfläche steht mittig in 16:9 (UITheme.hud_inset); Abdunkelung und
+## Schatten unter der Tastenzeile reichen trotzdem über das ganze Bild.
+func _apply_inset() -> void:
+	if not is_inside_tree():
+		return
+	var inset := UITheme.hud_inset(get_viewport_rect().size)
+	offset_left = inset
+	offset_right = -inset
+	for c in [_overlay, _hint_shade]:
+		if c != null:
+			c.offset_left = -inset
+			c.offset_right = inset
 
 
 ## Kurzer Hinweis oben über dem Brett, was jetzt zu tun ist (Aufbau, Sturm versetzen, Abwerfen …), im Stil

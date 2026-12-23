@@ -3420,13 +3420,15 @@ func test_board_fits_free_area() -> void:
 		check(shape.points.size() < pts.size(), "%s: Fit rechnet nur mit dem Umriss" % preset)
 		# 1280x720 (auch 1920x1080: gleicher sichtbarer Bereich) und ein breiteres Bild (aspect expand).
 		for view in [Vector2(1280, 720), Vector2(1600, 720)]:
-			var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
+			# Über 16:9 steht die Oberfläche mittig eingerückt (UITheme.hud_inset).
+			var inset: float = UiThemeScript.hud_inset(view)
+			var free := Rect2(m[0] + inset, m[1], view.x - m[0] - m[2] - 2.0 * inset, view.y - m[1] - m[3])
 			var blocks: Array = BoardView.block_rects(Hud.BOARD_BLOCKS, view)
 			eq(blocks.size(), 2, "%s %s: Protokoll und Aktionsleiste als Sperrflächen" % [preset, view])
 			# Aktionsleiste samt Titelzeile unten rechts (QA3 S1: Hafenschilder lagen darunter).
-			var bar_rect := Rect2(22.0 + Hud.HAND_W, view.y + Hud.BAR_TOP - 22.0, view.x - 34.0 - 22.0 - Hud.HAND_W, -Hud.BAR_TOP + 22.0 + Hud.BAR_BOTTOM)
+			var bar_rect := Rect2(inset + 22.0 + Hud.HAND_W, view.y + Hud.BAR_TOP - 22.0, view.x - 2.0 * inset - 34.0 - 22.0 - Hud.HAND_W, -Hud.BAR_TOP + 22.0 + Hud.BAR_BOTTOM)
 			check((blocks[1] as Rect2).encloses(bar_rect), "%s %s: Sperrfläche deckt die Aktionsleiste %s" % [preset, view, bar_rect])
-			var log_rect := Rect2(view.x - Hud.LOG_RIGHT - Hud.LOG_SIZE.x, Hud.LOG_TOP, Hud.LOG_SIZE.x, Hud.LOG_SIZE.y)
+			var log_rect := Rect2(view.x - inset - Hud.LOG_RIGHT - Hud.LOG_SIZE.x, Hud.LOG_TOP, Hud.LOG_SIZE.x, Hud.LOG_SIZE.y)
 			check((blocks[0] as Rect2).encloses(log_rect), "%s %s: Sperrfläche deckt das Protokoll" % [preset, view])
 			var sign_px := BoardView.sign_pixels(BoardView.CAMERA_FOV, view, shape.sign_k)
 			var t0 := Time.get_ticks_msec()

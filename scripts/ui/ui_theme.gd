@@ -898,6 +898,22 @@ static func bottom_shade(height: float, alpha: float) -> TextureRect:
 	return r
 
 
+## Breitestes Seitenverhältnis der Spieloberfläche (Tafeln, Leiste, Protokoll). Auf breiteren Bildschirmen (21:9,
+## 32:9) steht sie mittig in einem 16:9-Bereich, links und rechts liegt nur das Meer: Spielertafeln und Protokoll
+## stehen dann nicht am äußersten Rand, die Insel bleibt in der Mitte.
+const HUD_MAX_ASPECT := 16.0 / 9.0
+
+
+## Schmalste eingerückte Oberfläche (logisch): Aktionsleiste und Hand brauchen 1280 nebeneinander; schmaler wird
+## sie nur, wenn das ganze Bild schmaler ist (UI-Größe 125 % bei 16:9).
+const HUD_MIN_W := 1280.0
+
+
+## Abstand der Spieloberfläche zum linken und rechten Bildrand bei Bildgröße view (0 bis 16:9).
+static func hud_inset(view: Vector2) -> float:
+	return floorf(maxf(0.0, (view.x - maxf(view.y * HUD_MAX_ASPECT, HUD_MIN_W)) * 0.5))
+
+
 ## Seitenwechsel in Menüs (Hauptmenü und Pause gleich): die neue Tafel blendet in T_STD ein, ohne Lage oder
 ## Größe zu ändern (auch bei „Bewegung reduzieren“ passend). Liefert den Tween (null außerhalb des Baums).
 static func fade_in(w: Control, seconds := T_STD) -> Tween:
