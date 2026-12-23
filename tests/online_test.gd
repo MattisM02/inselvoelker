@@ -79,6 +79,14 @@ func _key(ch: String) -> void:
 	menu()._widget._input(ev)
 
 
+func _hint_cmds(m) -> Array:
+	return m._hints.get_children().filter(func(c): return not c.is_queued_for_deletion() and c.get("cmd") != null).map(func(c): return c.cmd)
+
+
+func _hint_texts(m) -> Array:
+	return m._hints.get_children().filter(func(c): return not c.is_queued_for_deletion() and c is Label).map(func(c): return c.text)
+
+
 func press(cmd: StringName, device := KEYBOARD) -> void:
 	router.pressed.emit(device, cmd)
 
@@ -100,6 +108,16 @@ func test_menu() -> void:
 	press(&"accept")
 	eq(m.page, "join", "„Online beitreten“ öffnet die Code-Eingabe")
 	var e: CodeEntry = m._widget
+	# Tastenhinweise: echte Tastatur zeigt Rücktaste/Strg+V/Enter/Esc, der Controller X/Y/Start.
+	eq(_hint_cmds(m), [&"backspace", &"paste", &"enter", &"back"], "Tastatur-Hinweise bei der Code-Eingabe")
+	eq(_hint_texts(m), ["Löschen", "Einfügen", "Verbinden", "Zurück"], "Tastatur-Hinweise: Texte")
+	press(&"left", 0)
+	press(&"right", 0)
+	eq(_hint_cmds(m), [&"accept", &"x", &"y", &"start", &"back"], "Controller-Hinweise bei der Code-Eingabe")
+	eq(e.text, "", "Steuerkreuz tippt nichts")
+	press(&"left")
+	press(&"right")
+	eq(_hint_cmds(m), [&"backspace", &"paste", &"enter", &"back"], "zurück zur Tastatur: Tastatur-Hinweise")
 	# Controller: Taste wählen und drücken.
 	press(&"accept")
 	eq(e.text, "2", "A tippt die gewählte Taste")
@@ -112,18 +130,29 @@ func test_menu() -> void:
 	eq(e.text, "2", "verwechselbare Zeichen (0, O, 1, I, L) kommen im Code nicht vor")
 	press(&"start")
 	check(e._note.text != "" and m.page == "join", "unvollständiger Code: Meldung, Tafel bleibt")
-	var keys := 0
-	for r in CodeEntry.KEY_ROWS.size() - 1:
-		keys += CodeEntry.KEY_ROWS[r].size()
-	eq(keys, 30, "30 Zeichentasten")
-	# Jedes Zeichen des Code-Alphabets hat eine Taste, und jede Zeichentaste tippt genau ihr Zeichen.
+	# Vollständige Tastatur: alle Ziffern, alle Buchstaben und der Strich, ohne Umschalten.
 	var on_keys := ""
 	for r in CodeEntry.KEY_ROWS.size() - 1:
 		for k in CodeEntry.KEY_ROWS[r]:
 			on_keys += str(k)
-	for ch in NetCode.ALPHABET:
+	for ch in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-":
 		check(on_keys.contains(ch), "Taste für „%s“" % ch)
-	eq(on_keys.length(), NetCode.ALPHABET.length(), "keine Taste ohne Zeichen im Code")
+	eq(on_keys.length(), 37, "37 Zeichentasten (36 + Strich)")
+	for ch in NetCode.ALPHABET:
+		check(not ch in CodeEntry.DEAD_KEYS, "Code-Zeichen „%s“ ist keine graue Taste" % ch)
+	for ch in CodeEntry.DEAD_KEYS:
+		check(not NetCode.ALPHABET.contains(ch), "graue Taste „%s“ kommt im Code nie vor" % ch)
+	# Graue Taste und Strich: nichts getippt, nur ein Hinweis.
+	e.text = "K7"
+	for ch in CodeEntry.DEAD_KEYS + ["-"]:
+		e.press(ch)
+	eq(e.text, "K7", "graue Tasten und Strich tippen nichts")
+	check(e._note.text.contains("Strich"), "Hinweis zum Strich")
+	e.press("O")
+	check(e._note.text.contains("kommen im Code nicht vor"), "Hinweis zu grauen Tasten")
+	e.text = ""
+	e.set_note("")
+	eq(e._note.text, CodeEntry.HINT, "ohne Meldung steht der Hinweis zu den grauen Tasten da")
 	var long_typed := NetCode.normalize(NetCode.encode("203.0.113.7", 24690, NetCode.new_code()))
 	e.text = ""
 	for ch in long_typed:
@@ -187,12 +216,22 @@ func test_stun_parse() -> void:
 func test_lobby() -> void:
 	menu()._on_main_choice("online")
 	press(&"accept")
+	# Erst die Tafel „Online hosten“: Modus und Brettgröße, Fokus auf Weiter.
+	eq(menu().page, "host", "„Online hosten“ zeigt zuerst Modus und Brett")
+	eq(menu()._widget.rows, ["mode", "board", "start"], "Tafel: Modus, Brett, Weiter")
+	press(&"up")
+	press(&"right")
+	var board: String = menu()._widget.values.board
+	press(&"down")
+	press(&"accept")
 	await frames(3)
 	var s: OnlineSession = main.online()
 	if not check(s != null and s.role == "host" and is_instance_valid(main._lobby_layer), "„Online hosten“ öffnet die Lobby"):
 		return
 	var lb: Lobby = lobby()
 	eq(lb.net_role, "host", "Lobby im Host-Modus")
+	eq(lb.get_options().board, board, "Lobby übernimmt die Brettgröße der Tafel")
+	eq(lb.net_state().get("board"), Lobby.BOARD_SIZES.map(func(b): return b[0]).find(board), "Gäste bekommen die Brettgröße")
 	eq(lb._seats.size(), 1, "der Host sitzt schon auf Platz 1")
 	var code: String = s.best_code()
 	var d: Dictionary = NetCode.decode(code)

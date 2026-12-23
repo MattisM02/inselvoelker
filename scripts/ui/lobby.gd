@@ -16,7 +16,8 @@ extends Control
 ## F9 startet sofort eine Testpartie (test_requested).
 ## Plan aus „Neues Spiel“ (apply_plan): so viele Menschen auf so viele Geräte verteilt; das Gerät, das „Weiter“
 ## gedrückt hat, ist gleich beigetreten. Mehrere Plätze an einem Gerät wählen nacheinander (erster offener Platz).
-## Platz 1 wählt, sobald bereit, Brettgröße (⯇ ⯈) und Spielgeschwindigkeit (⯅, reihum).
+## Die Brettgröße steht schon in „Neues Spiel“ fest (defaults.board, Mattis 22.12.): Die Lobby zeigt sie nur an.
+## Platz 1 wählt, sobald bereit, die Spielgeschwindigkeit (⯅, reihum); online wechselt ⯇ ⯈ den Modus.
 ## Platz wechseln (K-02/K-03, Mattis 22.12.): ⯆ wechselt am eigenen Gerät reihum zwischen seinen Plätzen und
 ## einem freien Platz; dort fügt A einen weiteren Spieler an diesem Gerät hinzu, B kehrt zurück. Teilen sich
 ## mehrere Spieler ein Gerät, trägt der Platz, den es gerade einstellt, einen pulsierenden Goldrahmen und
@@ -88,6 +89,11 @@ var defaults: Dictionary = {}
 var _board_idx := 0
 ## Spielgeschwindigkeit (Settings.BOT_SPEEDS).
 var speed := "normal"
+## Siegpunkt-Ziel der klassischen Partie (Platz 1 stellt es, WIN_MIN–WIN_MAX); es startet mit der
+## Vorgabe der Brettgröße (balance.json, "win_points" im Preset).
+var win_points := 10
+const WIN_MIN := 5
+const WIN_MAX := 25
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
 ## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer, wenn das Preset fehlt oder fehlerhaft ist.
@@ -106,7 +112,7 @@ var _cards: Array = []
 ## Gerät -> Platz (Dictionary aus _seats), den es gerade einstellt, oder "free" (freier Platz gewählt).
 ## Ohne Eintrag gilt der erste noch nicht bereite Platz des Geräts.
 var _focus := {}
-## Online: Der Gastgeber wählt in der Brett-Zeile auch den Modus (nach den Brettgrößen kommt „Archipel“).
+## Online: Der Gastgeber wechselt bereit mit ⯇ ⯈ den Modus (Klassisch / Archipel); die Brettgröße bleibt.
 var mode_choice := false
 ## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
 var archipel := false
@@ -118,6 +124,11 @@ var title_label: Label
 var copy_banner: Control
 var _board_label: Label
 var _option_label: Label
+## Ziel neben dem Tempo: Pfeile um „Ziel: N Punkte“ (feste Breiten, Mausklick auf die Pfeile).
+var _goal_box: HBoxContainer
+var _goal_label: Label
+var _goal_l: Label
+var _goal_r: Label
 var _hint_label: Label
 var _bar: ProgressBar
 var _bar_label: Label
@@ -262,7 +273,7 @@ func net_state() -> Dictionary:
 		var bot: bool = st.get("bot", false)
 		seats.append({"i": int(st.idx), "l": bool(st.locked), "b": bot, "lv": str(st.get("level", "")),
 			"n": seat_name(i), "g": -1 if bot else (NET_DEVICE - int(st.device) if _is_net(int(st.device)) else 0)})
-	return {"seats": seats, "board": _board_idx, "speed": speed, "cancel": auto_cancelled, "mode": "archipel" if archipel else ""}
+	return {"seats": seats, "board": _board_idx, "speed": speed, "win": win_points, "cancel": auto_cancelled, "mode": "archipel" if archipel else ""}
 
 
 ## Gast: Stand der Lobby vom Host übernehmen. Ungültiges wird ausgelassen.
@@ -294,6 +305,8 @@ func net_apply(d: Dictionary) -> void:
 	archipel = str(d.get("mode", "")) == "archipel"
 	if Settings.speed_index(str(d.get("speed", speed))) >= 0:
 		speed = str(d.get("speed", speed))
+	if d.get("win") is int and int(d.win) >= WIN_MIN and int(d.win) <= WIN_MAX:
+		win_points = int(d.win)
 	auto_cancelled = bool(d.get("cancel", false))
 	if _seats.size() > was:
 		Audio.play("join", -6.0)
@@ -343,6 +356,8 @@ func get_options() -> Dictionary:
 	var out := {"hold_to_show": _hold_to_show, "board": BOARD_SIZES[_board_idx][0], "speed": speed}
 	if archipel:
 		out["mode"] = "archipel"
+	else:
+		out["win_points"] = win_points
 	return out
 
 
@@ -367,6 +382,17 @@ func _next_share() -> int:
 			devices[s.device] = true
 	var k := devices.size()
 	return int(_shares[k]) if k < _shares.size() else 1
+
+
+## Siegpunkt-Ziel um step ändern (WIN_MIN bis WIN_MAX, umlaufend).
+func cycle_win_points(step: int) -> void:
+	win_points = WIN_MIN + posmod(win_points - WIN_MIN + step, WIN_MAX - WIN_MIN + 1)
+
+
+## Vorgabe der gewählten Brettgröße (balance.json), in den Grenzen der Lobby.
+func _board_win_points() -> int:
+	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
+	return clampi(int(info.get("win_points", 10)), WIN_MIN, WIN_MAX)
 
 
 ## Spielgeschwindigkeit wechseln (Langsam, Normal, Schnell, Sehr schnell; umlaufend).
@@ -874,15 +900,26 @@ func _load_peoples() -> void:
 	var own: Dictionary = AGame.load_config().get("peoples", {})
 	for id in own:
 		_archipel_styles[id] = str(own[id].get("playstyle", ""))
-	_board_info.clear()
+	_board_info = board_infos(data)
+	_apply_defaults()
+
+
+## Je Eintrag aus BOARD_SIZES: {fields, harbors, win_points} oder leer (Preset fehlt oder ist fehlerhaft).
+## data = balance.json; leer liest die Datei selbst (für „Neues Spiel“).
+static func board_infos(data: Dictionary = {}) -> Array:
+	if data.is_empty():
+		var f := FileAccess.open(BALANCE_PATH, FileAccess.READ)
+		var parsed = JSON.parse_string(f.get_as_text()) if f != null else null
+		data = parsed if parsed is Dictionary else {}
+	var out: Array = []
 	for size in BOARD_SIZES:
 		var bcfg := HexBoard.resolve_config(data.get("board", {}), size[0])
 		if HexBoard.validate_config(bcfg) != "":
-			_board_info.append({})
+			out.append({})
 		else:
-			_board_info.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
+			out.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
 				"win_points": int(bcfg.get("win_points", data.get("win_points", 10)))})
-	_apply_defaults()
+	return out
 
 
 ## Option „Karten nur beim Halten“ und Brettgröße aus den Vorgaben (sonst aus / erste gültige Größe).
@@ -896,6 +933,7 @@ func _apply_defaults() -> void:
 	for i in BOARD_SIZES.size():
 		if BOARD_SIZES[i][0] == want and _board_valid(i):
 			_board_idx = i
+	win_points = _board_win_points()
 
 
 # --- Eingabe -----------------------------------------------------------------
@@ -962,8 +1000,8 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				_cycle(seat, step)
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
 				_bump(seat)
-			elif _is_host(device):
-				_cycle_board(step)
+			elif _is_host(device) and mode_choice:
+				_toggle_mode()
 				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
 		&"y", &"info", &"volk":
 			if _seats[seat].get("bot", false):
@@ -985,6 +1023,14 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 				Audio.play("ui_move", -6.0)
 			else:
 				return
+		&"lt", &"rt":
+			# Platz 1 stellt das Siegpunkt-Ziel ein, auch vor dem Bereit (LT weniger, RT mehr; LT kopiert
+			# online den Code).
+			if _goal_device(device):
+				cycle_win_points(1 if cmd == &"rt" else -1)
+				Audio.play("ui_move", -6.0, randf_range(0.97, 1.03))
+			else:
+				return
 		&"lb":
 			remove_bot()
 		&"rb":
@@ -997,7 +1043,7 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 
 
 ## Maus (gehört zur Tastatur): ohne Platz tritt ein Klick bei. Mit Platz wechselt ein Klick auf ⯇/⯈ das
-## Volk, ein Klick auf die eigene Karte meldet bereit; bereit wechselt der Gastgeber per Klick die Brettgröße.
+## Volk, ein Klick auf die eigene Karte meldet bereit; online wechselt der Gastgeber bereit per Klick den Modus.
 func handle_pointer(pos: Vector2) -> void:
 	if not is_visible_in_tree() or _people_ids.is_empty() or _started:
 		return
@@ -1046,6 +1092,13 @@ func handle_pointer(pos: Vector2) -> void:
 	if Pointer.over(c.info_btn, pos):
 		InputRouter.claim_pointer(&"info")
 		return
+	# Pfeile neben „Ziel: N Punkte“ (nur Platz 1 an der Tastatur).
+	if _goal_device(KEYBOARD) and Pointer.over(_goal_l, pos):
+		InputRouter.claim_pointer(&"lt")
+		return
+	if _goal_device(KEYBOARD) and Pointer.over(_goal_r, pos):
+		InputRouter.claim_pointer(&"rt")
+		return
 	if not _seats[seat].locked:
 		if Pointer.over(c.arrow_l, pos):
 			InputRouter.claim_pointer(&"left")
@@ -1056,7 +1109,7 @@ func handle_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(&"up")
 		elif Pointer.over(c.panel, pos):
 			InputRouter.claim_pointer()
-	elif _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
+	elif mode_choice and _is_host(KEYBOARD) and Pointer.over(_board_label, pos):
 		InputRouter.claim_pointer(&"right")
 
 
@@ -1188,7 +1241,7 @@ func _cycle(seat: int, step: int) -> void:
 	_seats[seat].idx = start
 
 
-## Platz 1 (wer zuerst beigetreten ist) wählt die Brettgröße, sobald er bereit ist.
+## Platz 1 (wer zuerst beigetreten ist) stellt, sobald er bereit ist, Tempo (online auch den Modus) ein.
 func _is_host(device: int) -> bool:
 	var h := _host_seat()
 	return h >= 0 and _seats[h].device == device and _seats[h].locked
@@ -1214,36 +1267,10 @@ func _first_valid_board() -> int:
 	return 0
 
 
-## Nächste verfügbare Brettgröße; fehlende oder fehlerhafte Presets werden übersprungen.
-func _cycle_board(step: int) -> void:
-	var n := BOARD_SIZES.size()
-	var idx := _board_idx
-	if mode_choice:
-		# Reihenfolge: die Brettgrößen des klassischen Spiels, danach Archipel.
-		if archipel:
-			archipel = false
-			idx = -1 if step > 0 else n
-		else:
-			var last := true
-			var probe := idx
-			for k in n:
-				probe += step
-				if probe < 0 or probe >= n:
-					break
-				if _board_valid(probe):
-					last = false
-					break
-			if last:
-				archipel = true
-				net_changed.emit()
-				return
-	for k in n:
-		idx = posmod(idx + step, n)
-		if _board_valid(idx):
-			_board_idx = idx
-			break
-	if mode_choice:
-		net_changed.emit()
+## Online (Gastgeber, bereit): Klassisch <-> Archipel. Die Brettgröße aus „Neues Spiel“ bleibt.
+func _toggle_mode() -> void:
+	archipel = not archipel
+	net_changed.emit()
 
 
 ## Hat oder sieht ein anderer Platz dieses Volk an (egal ob bereit)?
@@ -1379,6 +1406,16 @@ func _people_color(idx: int) -> Color:
 	return Color.from_string(str(_people(idx).get("color", "#ffffff")), Color.WHITE)
 
 
+## Breite des längsten Texts in der Schrift von l (für feste Spaltenbreiten).
+func _widest(l: Label, texts: Array) -> float:
+	var font: Font = l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var w := 0.0
+	for t in texts:
+		w = maxf(w, font.get_string_size(str(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	return w
+
+
 func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -1424,16 +1461,35 @@ func _build_ui() -> void:
 
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 18)
-	line.custom_minimum_size.y = 68  # feste Höhe: Startbalken/Hinweise ändern die Kartenhöhe darüber nicht
+	line.custom_minimum_size.y = 74  # feste Höhe: Startbalken/Hinweise ändern die Kartenhöhe darüber nicht
 	info_box.add_child(line)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(left)
 	_board_label = _label("", 20, UITheme.PARCHMENT)
+	# Feste Höhe: Mit Pfeilzeichen (bereit) wäre die Zeile höher, die Zielpfeile darunter wanderten.
+	_board_label.custom_minimum_size.y = 38
 	left.add_child(_board_label)
+	var opt_row := HBoxContainer.new()
+	opt_row.add_theme_constant_override("separation", 0)
+	left.add_child(opt_row)
 	_option_label = _label("", 20, UITheme.PARCHMENT_DIM)
-	left.add_child(_option_label)
+	_option_label.clip_text = true
+	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
+		func(e): return tr("Spielgeschwindigkeit: %s") % Settings.speed_name(e[0]))) + 28.0
+	opt_row.add_child(_option_label)
+	# Ziel: Pfeile um „Ziel: N Punkte“ – feste Breiten, damit die Pfeile nie wandern.
+	_goal_box = HBoxContainer.new()
+	_goal_box.add_theme_constant_override("separation", 8)
+	opt_row.add_child(_goal_box)
+	_goal_l = _label(UITheme.ARROW_L, 20, UITheme.GOLD)
+	_goal_box.add_child(_goal_l)
+	_goal_label = _label("", 20, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_goal_label.custom_minimum_size.x = _widest(_goal_label, [tr("Ziel: %d Punkte") % 88]) + 4.0
+	_goal_box.add_child(_goal_label)
+	_goal_r = _label(UITheme.ARROW_R, 20, UITheme.GOLD)
+	_goal_box.add_child(_goal_r)
 
 	var start_box := VBoxContainer.new()
 	start_box.custom_minimum_size = Vector2(330, 0)
@@ -1680,6 +1736,11 @@ func _refresh() -> void:
 		_refresh_card(i)
 	_board_label.text = _board_text()
 	_option_label.text = "Spielgeschwindigkeit: %s" % Settings.speed_name(speed)
+	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
+	_goal_box.modulate.a = 0.0 if archipel else 1.0
+	_goal_label.text = "Ziel: %d Punkte" % win_points
+	for a in [_goal_l, _goal_r]:
+		a.modulate.a = 1.0 if _can_set_goal() else 0.0
 	var ready_n := 0
 	for s in _seats:
 		if s.locked:
@@ -1710,7 +1771,8 @@ func _refresh_footer() -> void:
 	var has_bot := human_count() < _seats.size() and net_role != "guest"
 	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
 	var shared := _shares_device()
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy()]
+	var goal := _can_set_goal()
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy(), goal]
 	if _footer.get_meta("key", "") == key:
 		return
 	_footer.set_meta("key", key)
@@ -1733,6 +1795,8 @@ func _refresh_footer() -> void:
 		pairs.append([&"x", "+ Computer"])
 	if shared and net_role != "guest" and not all_ready():
 		pairs.append([&"down", "Platz wechseln"])
+	if goal:
+		pairs.append([&"rt", "Ziel ändern"])
 	if has_bot:
 		pairs.append([&"rb", "Computer ändern"])
 		pairs.append([&"lb", "− Computer"])
@@ -1745,6 +1809,16 @@ func _refresh_footer() -> void:
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(14, 0)
 		_footer.add_child(gap)
+
+
+## Stellt hier jemand das Ziel? (klassisch, Platz 1 belegt, nicht als Gast)
+func _can_set_goal() -> bool:
+	return net_role != "guest" and not archipel and _host_seat() >= 0
+
+
+## Gehört Platz 1 diesem Gerät, darf es das Ziel stellen?
+func _goal_device(device: int) -> bool:
+	return _can_set_goal() and _seats[_host_seat()].device == device
 
 
 func _can_copy() -> bool:
@@ -1764,7 +1838,7 @@ func _footer_kind() -> String:
 	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
 
 
-## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen · Ziel: 10 Punkte".
+## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen" (das Ziel steht darunter beim Tempo).
 func _board_text() -> String:
 	if archipel:
 		if mode_choice and _host_seat() >= 0 and _seats[_host_seat()].locked:
@@ -1773,8 +1847,10 @@ func _board_text() -> String:
 	var info: Dictionary = _board_info[_board_idx] if _board_idx < _board_info.size() else {}
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
-		detail = "%d Felder · %d Häfen · Ziel: %d Punkte" % [info.fields, info.harbors, info.win_points]
-	var who := "Spieler 1: %s %s Brett, %s Tempo" % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if _host_seat() >= 0 and _seats[_host_seat()].locked else "Spieler 1 wählt, sobald bereit"
+		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
+	var who := "Spieler 1 wählt das Tempo, sobald bereit"
+	if _host_seat() >= 0 and _seats[_host_seat()].locked:
+		who = tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if mode_choice else tr("Spieler 1: %s Tempo") % UITheme.ARROW_U
 	return "Brett: %s  ·  %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail, who]
 
 

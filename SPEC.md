@@ -18,7 +18,7 @@ Spezifikation für die KI, die das Spiel umsetzt. Hier steht nur, was festgelegt
 
 ## Spielregeln
 
-Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen, auf dem großen Brett 15, auf dem sehr großen 20 (Mattis 22.12.2026: „je größer das Feld, desto mehr Punkte“; `win_points` je Brett-Preset in `data/balance.json`). Auf dem sehr großen Brett hat jeder 9 Siedlungen, 8 Städte und 25 Straßen statt 5, 4 und 15, sonst wäre 20 nicht erreichbar.
+Ziel: als Erster im eigenen Zug 10 Siegpunkte erreichen, auf dem großen Brett 15, auf dem sehr großen 20 (Mattis 22.12.2026: „je größer das Feld, desto mehr Punkte“; `win_points` je Brett-Preset in `data/balance.json`). Auf dem sehr großen Brett hat jeder 9 Siedlungen, 8 Städte und 25 Straßen statt 5, 4 und 15, sonst wäre 20 nicht erreichbar. Das Ziel ist nur die Vorgabe: Spieler 1 (online der Host) stellt es in der Lobby von 5 bis 25 ein (LT/RT bzw. H/N, Mauspfeile neben „Ziel: N Punkte“; Mattis 22.12.2026). Ein Wechsel der Brettgröße setzt es auf deren Vorgabe zurück; Spielstand und Online-Gäste übernehmen den eingestellten Wert. Im Archipel gibt es kein Punkteziel.
 
 **Spielfeld:** zufällig erzeugte Insel aus Sechseckfeldern, umgeben von Meer. Jedes Landfeld außer der Wüste trägt eine Zahl von 2 bis 12 außer 7. Häfen an der Küste tauschen 3:1 (beliebiger Rohstoff) oder 2:1 (ein bestimmter Rohstoff).
 

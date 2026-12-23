@@ -85,6 +85,14 @@ Projekts. Keine Aufnahmen, keine Downloads, keine Higgsfield-Credits, nichts aus
 
 Die Schiffstöne laufen auf dem Bus „Umgebung“, die Melodie auf „Effekte“.
 
+## Klau-Minispiel (selbst gemischt, 22.12.2026)
+
+| Datei | Klang | verwendete Dateien |
+|---|---|---|
+| `card_flip.ogg` | gezogene Karte gleitet heraus und dreht sich um: Kartenrascheln, nach 0,17 s ein weiches Plopp mit warmem Glöckchen; Tiefpass 7,5 kHz, auf etwa −27 LUFS wie `trade_ok.ogg` (ffmpeg loudnorm) | `card_draw.ogg`, `ui_confirm.ogg` (beide Higgsfield, siehe oben) |
+
+Keine neuen Quellen und keine Higgsfield-Credits: nur die beiden vorhandenen Dateien, gemischt mit ffmpeg.
+
 ## Umgebungsgeräusche (CC0, Freesound)
 
 | Datei | Quelle | Lizenz |

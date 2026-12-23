@@ -22,6 +22,8 @@ const NAMES: Array[String] = [
 	"ability_market_day", "ability_deep_shaft", "ability_pathfinder", "ability_privateer",
 	# Erkennungsmelodie des Händlers (tools/make_ship_sfx.py).
 	"merchant",
+	# Klau-Minispiel: gezogene Karte dreht sich um (aus card_draw und ui_confirm gemischt).
+	"card_flip",
 ]
 ## Ertragston je Rohstoff (Reihenfolge wie Res.KEYS).
 const RES_SOUNDS: Array[String] = ["res_wood", "res_brick", "res_wool", "res_grain", "res_ore"]
@@ -123,6 +125,8 @@ var auto_ui := true
 ## Liefert true, solange A die Würfel wirft (Spiel oder Tutorial): dann kein Bestätigungston, der Wurf
 ## hat seinen eigenen Klang (dice_shake, dann je Aufprall dice/dice_roll/dice_settle).
 var quiet_accept := Callable()
+## Klau-Minispiel: dreht sich die gezogene Karte gerade um, klingt nur ihr eigener Ton (card_flip), nicht „steal“.
+var quiet_steal := Callable()
 var _last_dice_sound := ""
 var _last_dice_ms := -1000
 var _game = null
@@ -164,7 +168,7 @@ static func sound_for(kind: String, data: Dictionary) -> String:
 			return "card_discard"
 		"bank_trade", "trade_done", "player_trade":
 			return "trade_ok"
-		"trade_declined":
+		"trade_declined", "trade_withdrawn":
 			return "trade_no"
 		"storm":
 			return "storm"
@@ -604,6 +608,8 @@ func _unduck() -> void:
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
+	if kind == "stolen" and quiet_steal.is_valid() and bool(quiet_steal.call(data)):
+		s = ""
 	if s == "trade_ok":
 		play_trade()
 	elif s == "trade_no" and _between_computers(data):

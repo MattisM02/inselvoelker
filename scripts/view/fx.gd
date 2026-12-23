@@ -138,6 +138,8 @@ var bot_stage
 var _last_flyer
 ## Zuletzt an die Anzeige gemeldete Mengen „unterwegs“ (held()); ändert sich etwas, zieht die Anzeige nach.
 var _held_last: Array = []
+## Klau-Minispiel (game_screen): func(d) -> Sekunden, bis die gezogene Karte bei der Hand ankommt; -1 = kein Minispiel.
+var steal_handoff := Callable()
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
 ## und sind ausgeblendet, laufen danach weiter. Nur der Zugwechsel-Wischer selbst läuft durch.
 var covered_fn: Callable
@@ -293,8 +295,13 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var open := stolen_open(thief, victim)
 			var got: Array = d.get("cards", [])
 			var n := mini(int(d.get("count", got.size())), 4)
+			# Klau-Minispiel: Die gezogene Karte dreht sich dort um und fliegt selbst zur Hand (arrive Sekunden).
+			var arrive := float(steal_handoff.call(d)) if steal_handoff.is_valid() else -1.0
 			if n <= 0:
 				return  # nichts zu holen: keine Karte fliegt
+			if arrive >= 0.0:
+				_steal_arrival(thief, int(got[0]) if not got.is_empty() and open else -1, arrive)
+				return
 			if open:
 				_fly_res(got.slice(0, n), _res_source(victim), thief)
 			else:
@@ -387,6 +394,22 @@ func _hand_or_banner(p: int) -> Callable:
 			if r.size != Vector2.ZERO:
 				return _rect_center(r)
 		return banner.call()
+
+
+## Klau-Minispiel: Zielpunkt der gezogenen Karte (Münze von r in Hand oder Leiste, verdeckt die Hand oder Tafel).
+func steal_target(p: int, r: int) -> Callable:
+	return _res_target(p, r) if r >= 0 else _hand_or_banner(p)
+
+
+## Die Karte des Klau-Minispiels kommt nach delay Sekunden an: Dort ruht die Münze kurz, dann zählt die Zahl hoch
+## (bis dahin hält die Anzeige den Rohstoff zurück wie bei jedem Flug). Ohne Bewegung oder verdeckt: sofort.
+func _steal_arrival(p: int, r: int, delay: float) -> void:
+	_count("trade")
+	if r < 0 or reduced():
+		return
+	var to := _res_target(p, r)
+	if _launch(r, to.call(), to, delay, false, "", p, r):
+		_last_flyer.dur = 0.05
 
 
 ## Ziel einer Rohstoffmünze r für Spieler p: die Münze in der eigenen Hand unten (wenn sie p zeigt), sonst die

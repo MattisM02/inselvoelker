@@ -20,7 +20,8 @@ signal load_requested(slot: int)
 ## Andere Seite: side = Menü steht links neben der scharfen Insel, sonst große Tafel in der Mitte.
 signal layout_changed(side: bool)
 ## Online: Lobby als Host öffnen / mit einem Einladungscode beitreten.
-signal online_host_requested(device: int)
+## values: Modus und Brettgröße aus der Tafel „Online hosten“ (new_game_setup.gd, online = true).
+signal online_host_requested(device: int, values: Dictionary)
 signal online_join_requested(device: int, code: String)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
@@ -375,7 +376,7 @@ func _focus(i: int) -> void:
 func _show_new() -> void:
 	page = "new"
 	var t = NewGameSetup.new()
-	t.setup(InputRouter.connected_joypads().size())
+	t.setup(InputRouter.connected_joypads().size(), str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_main("new"))
 	t.start_requested.connect(func(values: Dictionary): new_game_requested.emit(_last_device, values))
 	_set_widget(t)
@@ -393,7 +394,7 @@ func _show_online(select := "") -> void:
 		m.select(select)
 	m.confirmed.connect(func(id):
 		if id == "host":
-			online_host_requested.emit(_last_device)
+			_show_host()
 		elif id == "join":
 			show_join()
 		else:
@@ -401,6 +402,18 @@ func _show_online(select := "") -> void:
 	m.cancelled.connect(func(): _show_main("online"))
 	_set_widget(m)
 	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
+## Online hosten: erst Modus und Brettgröße wählen (dieselbe Tafel wie „Neues Spiel“), dann die Lobby.
+func _show_host() -> void:
+	page = "host"
+	var t = NewGameSetup.new()
+	t.online = true
+	t.setup(1, str(settings.get("board", "standard")))
+	t.closed.connect(func(): _show_online("host"))
+	t.start_requested.connect(func(values: Dictionary): online_host_requested.emit(_last_device, values))
+	_set_widget(t)
+	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
 
 
 ## Code-Eingabe für „Online beitreten“; note = Meldung (z. B. warum der letzte Versuch scheiterte).
@@ -413,7 +426,9 @@ func show_join(code := "", note := "") -> void:
 	_set_widget(e)
 	if note != "":
 		e.set_note(note)
-	_set_hints([[&"accept", "Taste"], [&"x", "Löschen"], [&"y", "Einfügen"], [&"start", "Verbinden"], [&"back", "Zurück"]])
+	# Echte Tastatur: X und Y tippen dort Buchstaben, Enter verbindet – eigene Hinweise (dritter Eintrag).
+	_set_hints([[&"accept", "Taste", null], [&"x", "Löschen", [&"backspace", "Löschen"]],
+		[&"y", "Einfügen", [&"paste", "Einfügen"]], [&"start", "Verbinden", [&"enter", "Verbinden"]], [&"back", "Zurück"]])
 
 
 ## Meldung in der offenen Code-Eingabe (z. B. „Verbinde …“).
@@ -497,7 +512,13 @@ func _set_hints(pairs: Array) -> void:
 	_hints.set_meta("pairs", pairs)
 	for c in _hints.get_children():
 		c.queue_free()
-	for pair in pairs:
+	for p in pairs:
+		# Optionaler dritter Eintrag: Hinweis für die echte Tastatur ([Befehl, Text]; null = dort keiner).
+		var pair: Array = p
+		if pair.size() > 2 and _kind == "keyboard":
+			if pair[2] == null:
+				continue
+			pair = pair[2]
 		_hints.add_child(ButtonGlyph.make(_kind, pair[0], 28.0))
 		var l := Label.new()
 		l.text = pair[1]

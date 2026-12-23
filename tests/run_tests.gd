@@ -87,7 +87,7 @@ func _initialize() -> void:
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
-		"test_player_trade", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
+		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
@@ -1060,7 +1060,37 @@ func test_steal_fan() -> void:
 	f.handle(&"right")
 	eq(f.index(), 0, "während des Ziehens keine Eingabe")
 	eq(got, [], "picked erst nach der Animation")
+	var show = f.show_layer
+	eq(show.reveal(0), -1.0, "umdrehen erst, wenn die Karte heraus ist")
+	# Bis die Karte heraus ist (Animation von Hand weitergeschaltet).
+	for i in 40:
+		show._process(0.02)
+	eq(got, [0], "picked nach dem Herausziehen")
+	check(show.get_parent() == root, "Bühne wechselt an die Wurzel und spielt dort zu Ende")
+	check(show.revealing(), "Karte wartet verdeckt auf ihren Rohstoff")
+	var at: float = show.reveal(2)
+	check(at > 0.5 and at < 2.5, "Karte dreht sich um und fliegt zur Hand (%.2f s)" % at)
 	f.free()
+	check(is_instance_valid(show), "nach dem Ziehen spielt die Bühne zu Ende, auch ohne Fenster")
+	for i in 150:
+		if is_instance_valid(show) and not show.is_queued_for_deletion():
+			show._process(0.02)
+	check(show.finished(), "Animation endet, Blur ist aus")
+	show.free()
+	# Mehrere Gegner: Hoch/Runter wechselt, die Karten werden neu ausgeteilt.
+	var g = F.new()
+	root.add_child(g)
+	g.setup_victims([{"id": 1, "people": "bergvolk", "color": Color.RED, "name": "A", "cards": 3},
+		{"id": 3, "people": "bergvolk", "color": Color.BLUE, "name": "B", "cards": 7}])
+	eq(g.victim(), 1, "erster Gegner gewählt")
+	g.handle(&"down")
+	eq(g.victim(), 3, "Runter: nächster Gegner")
+	eq(g.count(), 7, "seine sieben Karten")
+	g.handle(&"down")
+	eq(g.victim(), 1, "Runter am Ende: wieder der erste")
+	var gs = g.show_layer
+	g.free()
+	check(not is_instance_valid(gs), "ohne Ziehen geht die Bühne mit dem Fenster")
 
 
 ## Bei einer 7 (und beim Wächter) muss der Sturm auf ein ANDERES Landfeld; vorher geht nichts anderes.
@@ -1550,6 +1580,84 @@ func test_debug_helpers() -> void:
 	no(g.debug_give(0, 1), "nach Spielende keine Rohstoffe")
 
 
+## Randfälle des Handels (rand_handel): Schenken, zurückziehen, alte Antworten, verdeckte Hände, Bank, Klau.
+func test_trade_edge_cases() -> void:
+	var g = fresh(17)
+	give(g, 0, arr(2, 0, 0, 0, 0))
+	give(g, 1, arr(0, 0, 0, 0, 1))
+	# Verschenken (nur geben) und Betteln (nur wünschen) sind kein Handel.
+	no(g.propose_trade(1, arr(1), Res.empty()), "schenken geht nicht")
+	no(g.propose_trade(1, Res.empty(), arr(0, 0, 0, 0, 1)), "betteln geht nicht")
+	no(g.propose_trade(1, arr(0, 0, 0, 0, 1), arr(0, 0, 0, 0, 1)), "Karten, die man nicht hat, bietet man nicht an")
+	eq(g.phase, Game.Phase.MAIN, "kein Angebot offen")
+	# Zurückziehen: jederzeit, auch wenn der Gefragte schweigt; danach gilt keine Antwort mehr.
+	ok(g.propose_trade(1, arr(1), arr(0, 0, 0, 0, 1)), "Angebot")
+	var first := int(g.pending_trade.n)
+	no(g.end_turn(), "Zugende erst nach dem Angebot")
+	var seen := []
+	g.event.connect(func(k, _d): seen.append(k))
+	ok(g.cancel_trade(), "Anbieter zieht zurück")
+	check(seen.has("trade_withdrawn"), "Ereignis fürs Protokoll")
+	eq(g.phase, Game.Phase.MAIN, "wieder im Zug")
+	no(g.respond_trade(true), "zurückgezogen: Annahme geht ins Leere")
+	no(g.cancel_trade(), "zweimal zurückziehen geht nicht")
+	eq([g.players[0].res, g.players[1].res], [arr(2), arr(0, 0, 0, 0, 1)], "nichts getauscht")
+	# Neues Angebot an denselben: Ein Ja mit der Nummer des alten gilt nicht (online: Ja kam zu spät).
+	ok(g.propose_trade(1, arr(2), arr(0, 0, 0, 0, 1)), "neues, anderes Angebot")
+	check(int(g.pending_trade.n) != first, "neue Nummer")
+	no(g.respond_trade(true, "", first), "Ja zum alten Angebot gilt nicht")
+	eq(g.phase, Game.Phase.TRADE_PENDING, "das neue Angebot bleibt offen")
+	ok(g.respond_trade(false, "", int(g.pending_trade.n)), "Antwort zum richtigen Angebot")
+	# Wer zuerst antwortet, entscheidet; eine zweite Antwort findet kein Angebot mehr.
+	ok(g.propose_trade(1, arr(1), arr(0, 0, 0, 0, 1)), "Angebot 3")
+	ok(g.respond_trade(true), "angenommen")
+	no(g.respond_trade(true), "zweites Ja: kein Angebot mehr")
+	eq([g.players[0].res, g.players[1].res], [arr(1, 0, 0, 0, 1), arr(1)], "genau einmal getauscht")
+	check(conserved(g), "Erhaltung nach dem Handel")
+	# Verdeckte Rohstoffe: Angebot auch an wen nicht zahlen kann; er lehnt nur ab, ohne Grund.
+	no(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "offen: kein Angebot an Habenichts")
+	g.hidden_hands = true
+	ok(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "verdeckt: Angebot geht raus")
+	check(not g.trade_target_can_pay(), "der Gefragte sieht: kann nicht zahlen")
+	no(g.respond_trade(true), "Annahme ohne Deckung scheitert")
+	eq(g.players[2].res, Res.empty(), "nichts verschoben")
+	g.hidden_hands = false
+	var b := Bot.new(3)
+	g.hidden_hands = true
+	give(g, 2, arr(0, 1, 0, 0, 0))
+	ok(g.propose_trade(2, arr(1), arr(0, 0, 0, 0, 1)), "Angebot an einen Computer ohne Erz")
+	check(not b._accept_trade(g), "Computer lehnt ab")
+	eq(b.last_reason, "", "Begründung verrät nichts über die Hand")
+	ok(g.respond_trade(false, b.last_reason), "abgelehnt")
+	g.hidden_hands = false
+	check(conserved(g), "Erhaltung mit verdeckten Händen")
+	# Bank und Hafen: nie mehr abgeben als vorhanden, nie aus leerer Bank.
+	clear_hands(g)
+	give(g, 0, arr(3))
+	var rate: int = g.trade_rate(0, 0)
+	if rate > 3:
+		no(g.bank_trade(0, 1), "zu wenig für die Bank")
+	var stock: int = g.bank[1]
+	g.bank[1] = 0
+	give(g, 0, arr(5))
+	no(g.bank_trade(0, 1), "Bank ohne Lehm")
+	g.bank[1] = stock
+	no(g.bank_trade(0, 0), "gleicher Rohstoff")
+	ok(g.bank_trade(0, 1), "Bankhandel")
+	check(conserved(g), "Erhaltung nach dem Bankhandel")
+	# Klau: nur von Spielern mit Karten, genau eine Karte, eine zweite Wahl geht ins Leere.
+	clear_hands(g)
+	give(g, 1, arr(0, 0, 1, 0, 0))
+	g.phase = Game.Phase.STEAL
+	g.return_phase = Game.Phase.MAIN
+	g.steal_candidates = [1]
+	no(g.steal(2), "von Unbeteiligten nicht")
+	ok(g.steal(1), "ziehen")
+	no(g.steal(1), "zweites Ziehen (Doppelklick) geht ins Leere")
+	eq([g.players[0].res, g.players[1].res], [arr(0, 0, 1, 0, 0), Res.empty()], "genau eine Karte")
+	check(conserved(g), "Erhaltung nach dem Klau")
+
+
 func test_player_trade() -> void:
 	var g = fresh(16)
 	give(g, 0, arr(2, 0, 0, 0, 0))
@@ -1825,6 +1933,13 @@ func test_win_points_by_board() -> void:
 	var r: Dictionary = SaveGame.from_dict(old, big)
 	eq(int(r.game.cfg.win_points), 10, "alter Spielstand: Ziel 10")
 	eq(int(big.win_points), 15, "geladene Konfiguration bleibt unverändert")
+	# In der Lobby eingestelltes Ziel (Optionen der Partie, game_screen.start): gilt und wird gespeichert.
+	var set7: Dictionary = SaveGame.with_win_points(big, {"board": "gross", "win_points": 7})
+	eq(int(set7.win_points), 7, "Ziel aus der Lobby")
+	var g7 = Game.new()
+	g7.setup(set7, P4, 3, 0)
+	eq(int(SaveGame.to_dict(g7).win_points), 7, "Spielstand trägt das eingestellte Ziel")
+	eq(int(SaveGame.with_win_points(big, {"board": "gross"}).win_points), 15, "ohne Einstellung: Vorgabe")
 	# Sieg erst mit 15: Stadt bringt 14 -> 15.
 	var g2 = Game.new()
 	g2.setup(big, P4, 4, 0)

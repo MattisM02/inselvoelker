@@ -60,6 +60,15 @@ var _plan: Dictionary = {}
 var _online: OnlineSession = null
 
 
+func _notification(what: int) -> void:
+	# Rausgetabbt oder minimiert: weiter im festen Takt statt von Windows auf wenige Bilder gebremst,
+	# damit Netz, Bots und Animationen laufen und Gäste online weiterspielen können.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Settings.set_background(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Settings.set_background(false)
+
+
 func _ready() -> void:
 	var qa := QaAutoplay.wanted()
 	if qa:
@@ -237,9 +246,9 @@ func _show_menu(keep_online := false) -> void:
 	menu.load_requested.connect(func(slot: int):
 		settings = menu.settings
 		show_assign.call_deferred(slot))
-	menu.online_host_requested.connect(func(device: int):
+	menu.online_host_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
-		_host_online.call_deferred(device))
+		_host_online.call_deferred(device, values))
 	menu.online_join_requested.connect(func(device: int, code: String):
 		settings = menu.settings
 		_join_online(device, code))
@@ -334,14 +343,16 @@ func _new_online() -> OnlineSession:
 	return _online
 
 
-## „Online hosten“: Lobby öffnen, Gäste kommen mit dem Einladungscode dazu.
-func _host_online(device: int) -> void:
+## „Online hosten“: Lobby öffnen, Gäste kommen mit dem Einladungscode dazu. values: Modus und Brettgröße
+## aus der Tafel davor (leer: klassisch, Brett aus den Einstellungen).
+func _host_online(device: int, values := {}) -> void:
 	var s := _new_online()
 	if s.start_host() != OK:
 		_close_online()
 		_show_menu()
 		return
-	_plan = {"mode": "online", "controllers": 1, "players": 1, "device": device}
+	_plan = {"mode": "online", "controllers": 1, "players": 1, "device": device,
+		"board": str(values.get("board", settings.board)), "archipel": str(values.get("mode", "")) == "archipel"}
 	_show_lobby()
 
 
@@ -393,7 +404,8 @@ func _show_lobby() -> void:
 	add_child(_lobby_layer)
 	var lobby = Lobby.new()
 	lobby.theme = UiTheme.make_theme()
-	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": settings.board, "speed": settings.bot_speed}
+	# Brettgröße aus „Neues Spiel“ (bzw. „Online hosten“); die Lobby zeigt sie nur an.
+	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": str(_plan.get("board", settings.board)), "speed": settings.bot_speed}
 	var archipel := str(_plan.get("mode", "")) == "archipel"
 	var net := _online != null and _online.is_open()
 	if not net:

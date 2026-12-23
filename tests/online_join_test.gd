@@ -157,7 +157,11 @@ func clear_entry(e) -> void:
 
 
 func paste_keys(clip: String) -> void:
-	DisplayServer.clipboard_set(clip)
+	# Ohne Fenster gibt es keine Zwischenablage: dort die Ersatz-Ablage der Code-Eingabe füllen.
+	if DisplayServer.get_name() == "headless":
+		CodeEntry.test_clipboard = clip
+	else:
+		DisplayServer.clipboard_set(clip)
 	await _key(KEY_V, "v".unicode_at(0), true)
 
 

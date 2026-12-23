@@ -120,12 +120,17 @@ var _hand := DiceHand.new()
 var _own_force := 0.0
 ## Würfel sind gelandet, während das Pausemenü offen war: Ergebnis beim Schließen übernehmen.
 var _landed_pending := false
+## A/Klick während des Würfelflugs: beschleunigt die folgende Ertragsanzeige (Eingabe nicht verwerfen).
+var _hurry_buffered := false
 var _ship_sounds: ShipSounds
 var view
 var hud
 ## Kurze Effekte (Bauen, Ertrag, Sturm, Handel, Jubel, Zugwechsel).
 var fx
 var _canvas: CanvasLayer
+## Klau-Minispiel: Ebene der gezogenen Karte (bis sie umgedreht ist) und wer zieht.
+var _steal_show = null
+var _steal_thief := -1
 
 ## Wessen Handkarten gerade aufgedeckt sind (-1 = niemand).
 var revealed_for := -1
@@ -229,6 +234,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		push_error("Partie nicht gestartet: Konfiguration fehlerhaft")
 		finished.emit.call_deferred()
 		return
+	# Siegpunkt-Ziel aus der Lobby (sonst die Vorgabe der Brettgröße).
+	cfg = SaveGame.with_win_points(cfg, opts)
 	game = Game.new()
 	game.event.connect(_on_event)
 	Audio.attach(game)
@@ -340,6 +347,7 @@ func _begin() -> void:
 	add_child(_canvas)
 	hud = Hud.new()
 	hud.open_res = bool(options.get("open_res", true))
+	_sync_hands()
 	hud.theme = UiTheme.make_theme()
 	_canvas.add_child(hud)
 	hud.ability_ready.connect(func(p): if not is_bot(p): Audio.play("bonus", -14.0))
@@ -730,6 +738,7 @@ func _net_keep_ui() -> bool:
 func _net_throw(d: Array) -> void:
 	_roll_token += 1
 	mode = "throwing"
+	_hurry_buffered = false
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
@@ -1092,17 +1101,8 @@ func _advance() -> void:
 			_pick_board("hex", game.valid_storm_hexes(), what, func(h): _do(game.move_storm(h)))
 			hud.cue(what, p)
 		P.STEAL:
-			# Ein Gegner: gleich der Fächer; mehrere: erst wählen, von wem (B führt aus dem Fächer zurück).
-			if game.steal_candidates.size() == 1:
-				_steal_fan(p, int(game.steal_candidates[0]), false)
-				return
-			var items: Array = []
-			for v in game.steal_candidates:
-				items.append(_player_item(v))
-			var m = _menu("Von wem ziehst du 1 Karte?", items, false)
-			m.confirmed.connect(func(v): _steal_fan(p, int(v), true))
-			hud.set_prompt("%s: Wähle, von wem du ziehst." % _name(p))
-			hud.cue(hud._prompt.text, p)
+			# Mehrere Gegner: im Fächer selbst wählbar (Hoch/Runter oder Klick aufs Medaillon).
+			_steal_fan(p, game.steal_candidates)
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
 			var what := "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads]
@@ -1257,6 +1257,7 @@ func _throw(force := 0.0) -> void:
 		return
 	_roll_token += 1
 	mode = "throwing"
+	_hurry_buffered = false
 	_stop_shake()
 	hud.hide_dice_call()
 	hud.set_hint("")
@@ -1321,6 +1322,10 @@ func _land() -> void:
 		_hint(HINT_YIELD)
 		if not fx.yield_done.is_connected(_on_yield_done):
 			fx.yield_done.connect(_on_yield_done)
+		# Während des Würfelflugs geklickt bzw. A gedrückt: nicht verwerfen, die Ertragsanzeige läuft gleich schneller.
+		if _hurry_buffered:
+			_hurry_buffered = false
+			fx.yield_seq.skip()
 		return
 	if fx.stage != null:
 		fx.stage.clear_sequence()
@@ -1943,21 +1948,51 @@ func _on_blocked(id, reason: String) -> void:
 
 
 ## Menüeintrag für einen Mitspieler: Medaillon, Name, Kartenrücken mit Kartenzahl.
-## Klau-Minispiel (K-05): Die Karten von victim liegen verdeckt aufgefächert, p zieht selbst eine.
-## Gezogen wird erst nach der kurzen Animation; welche Karte, entscheidet game.steal (Zufall wie bisher).
-func _steal_fan(p: int, victim: int, back: bool) -> void:
+## Klau-Minispiel (K-05): Die Karten der Gegner liegen verdeckt aufgefächert auf weichem Blur, p zieht selbst eine.
+## Gezogen wird erst, wenn die Karte aus dem Fächer heraus ist; welche, entscheidet game.steal (Zufall wie bisher).
+## Das Ereignis „stolen“ dreht sie dann um (fx.steal_handoff -> _steal_reveal), sie fliegt zur Hand.
+func _steal_fan(p: int, victims: Array) -> void:
 	mode = "widget"
-	var o = game.players[victim]
+	var list: Array = []
+	for v in victims:
+		var o = game.players[int(v)]
+		list.append({"id": int(v), "people": o.people_id, "color": o.color(), "name": o.display_name(), "cards": o.card_count()})
 	var f = StealFan.new()
 	f.kind = _kind_for(p)
-	f.back_allowed = back
-	f.setup(o.people_id, o.color(), o.display_name(), o.card_count())
-	f.picked.connect(func(_i): _do(game.steal(victim)))
-	f.cancelled.connect(_advance)
+	f.reduced = bool(settings.get("reduce_motion", false))
+	f.setup_victims(list)
+	f.picked.connect(func(_i): _do(game.steal(f.victim())))
+	f.show_layer.victim_changed.connect(func(v): _steal_prompt(p, v))
+	_steal_show = f.show_layer
+	_steal_thief = p
+	if fx != null:
+		fx.steal_handoff = _steal_reveal
+	Audio.quiet_steal = _steal_revealing
 	_set_widget(f)
 	hud.set_hint("")
-	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), o.display_name()])
+	_steal_prompt(p, f.victim())
+
+
+func _steal_prompt(p: int, victim: int) -> void:
+	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), game.players[victim].display_name()])
 	hud.cue(hud._prompt.text, p)
+
+
+## Wartet die gezogene Karte des Klau-Minispiels auf diesen Diebstahl?
+func _steal_revealing(d: Dictionary) -> bool:
+	return _steal_show != null and is_instance_valid(_steal_show) and _steal_show.revealing() \
+		and int(d.get("player", -1)) == _steal_thief and str(d.get("by", "")) == ""
+
+
+## Diebstahl aus dem Klau-Minispiel: die gezogene Karte dreht sich um (der Rohstoff, wenn ihn der Bildschirm sehen
+## darf) und fliegt zur Hand. Gibt zurück, wann sie ankommt (fx lässt die Münze dann hochzählen), sonst -1.
+func _steal_reveal(d: Dictionary) -> float:
+	if not _steal_revealing(d):
+		return -1.0
+	var cards: Array = d.get("cards", [])
+	var thief := int(d.player)
+	var r := int(cards[0]) if not cards.is_empty() and (hud.open_res or can_see_cards(thief)) else -1
+	return _steal_show.reveal(r, fx.steal_target(thief, r))
 
 
 func _player_item(v: int) -> Dictionary:
@@ -2034,7 +2069,7 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		var cap: Array = o.res.duplicate() if hud.open_res else o.res.map(func(_n): return mini(9, o.card_count()))
 		var id: int = o.index
 		partners.append({"id": id, "name": o.people_name() if o.is_computer() else o.short_name(), "people": o.people_id,
-			"color": o.color(), "cap": cap, "can_pay": func(want: Array) -> bool: return game.can_afford(id, want)})
+			"color": o.color(), "cap": cap, "can_pay": func(want: Array) -> bool: return game.hidden_hands or game.can_afford(id, want)})
 	_trade.state["last"] = _trade_last.get(p, {})
 	var w = TradePanel.new()
 	w.kind = _kind_for(p)
@@ -2069,6 +2104,12 @@ func _player_trade_flow(p: int, waiting := -1) -> void:
 		mode = "widget"
 		hud.set_hint("")
 		hud.set_prompt("%s: Was möchtest du tauschen, und mit wem?" % _name(p))
+
+
+## Verdeckte Rohstoffe: Angebote gehen an alle, auch an wen nicht zahlen kann (game.gd, hidden_hands).
+func _sync_hands() -> void:
+	if game != null:
+		game.hidden_hands = not hud.open_res
 
 
 func _all_res() -> Array:
@@ -2237,7 +2278,33 @@ func _show_offer() -> void:
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
 	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)))
-	hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
+	# Antwortet der Gefragte nicht, zieht der Anbieter mit B (Rechtsklick) zurück – nur mit eigenem Gerät,
+	# sonst wäre B am geteilten Controller schon das Ablehnen.
+	if _can_withdraw_offer():
+		hud.set_prompt("Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to))
+		hud.set_hint_keys(_kind_for(int(t.from)), "B: Angebot zurückziehen")
+	else:
+		hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
+		hud.set_hint("")
+
+
+## Darf der Anbieter das offene Angebot mit seinem Gerät zurückziehen (eigenes Gerät, nicht das des Gefragten)?
+func _can_withdraw_offer(device := -1) -> bool:
+	if game.phase != P.TRADE_PENDING:
+		return false
+	var from := int(game.pending_trade.get("from", -1))
+	var to := int(game.pending_trade.get("to", -1))
+	if is_bot(from) or from < 0 or from >= seats.size():
+		return false
+	if device < 0:
+		device = int(seats[from].device)
+	return _device_owns(from, device) and not _device_owns(to, device)
+
+
+func _withdraw_offer() -> void:
+	_trade_queue = []
+	hud.hide_overlay()
+	_do(game.cancel_trade())
 
 
 # --- Spielende -----------------------------------------------------------------------
@@ -2569,6 +2636,7 @@ func apply_settings(values: Dictionary) -> void:
 	options["open_res"] = bool(values.get("open_res", true))
 	options["hold_to_show"] = bool(values.get("hold_to_show", false))
 	hud.open_res = options.open_res
+	_sync_hands()
 	_set_speed(str(values.get("bot_speed", Tempo.stage)))
 	if view:
 		view.set_piece_symbols(bool(values.get("piece_symbols", true)))
@@ -2671,6 +2739,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"back" and mode in ["rolling", "throwing", "yielding", "bot", "bot_show"] and _device_in_use(device) and fx != null and fx.gains.dismiss():
 		return
 	match mode:
+		"throwing":
+			# Würfel fliegen noch: A/Klick merken (Eingabepuffer), die Ertragsanzeige danach beschleunigen.
+			if cmd == &"accept" and _device_in_use(device):
+				_hurry_buffered = true
 		"intro":
 			if cmd == &"accept":
 				_intro_confirm(device)
@@ -2714,6 +2786,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				elif cmd == &"back":
 					hud.hide_overlay()
 					_do(game.respond_trade(false))
+			elif cmd == &"back" and _can_withdraw_offer(device):
+				_withdraw_offer()
 		"board":
 			if _device_owns(mode_player, device):
 				_board_input(cmd, device)
@@ -2850,11 +2924,18 @@ func _on_pointer(pos: Vector2) -> void:
 			if _device_owns(mode_player, kb):
 				var hit: StringName = hud.offer_hover(pos)
 				InputRouter.claim_pointer(hit, &"back")
+			elif _can_withdraw_offer(kb):
+				# Anbieter an der Maus: Rechtsklick oder Klick auf den Tastenhinweis zieht zurück.
+				InputRouter.claim_pointer(hud.hint_hover(pos), &"back")
 		"cover", "rolling":
 			# Bestätigen oder würfeln: ein Klick irgendwo genügt.
 			if _device_owns(mode_player, kb):
 				InputRouter.claim_pointer()
 		"bot_show", "start_wait":
+			if _device_in_use(kb):
+				InputRouter.claim_pointer()
+		"throwing":
+			# Würfel im Flug: der Klick wird gemerkt und beschleunigt die Ertragsanzeige (nicht verworfen).
 			if _device_in_use(kb):
 				InputRouter.claim_pointer()
 		"intro":
@@ -2946,7 +3027,7 @@ func _on_released(device: int, cmd: StringName) -> void:
 ## Wessen Wappen vor einer Protokollzeile steht.
 func _event_player(kind: String, d: Dictionary) -> int:
 	match kind:
-		"trade_offer", "trade_done":
+		"trade_offer", "trade_done", "trade_withdrawn":
 			return int(d.get("from", -1))
 		"trade_declined":
 			return int(d.get("to", -1))
@@ -3108,6 +3189,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "Handel: %s gibt %s, %s gibt %s." % [_name(d.from), Res.describe(d.give), _name(d.to), Res.describe(d.want)]
 			if str(d.get("reason", "")) != "":
 				text += " (%s %s)" % [_name(d.to), d.reason]
+		"trade_withdrawn":
+			text = "%s zieht das Angebot an %s zurück." % [_name(d.from), _name(d.to)]
 		"trade_declined":
 			text = "%s lehnt das Angebot ab." % _name(d.to)
 			if str(d.get("reason", "")) != "":

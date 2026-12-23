@@ -5,6 +5,9 @@ extends PanelContainer
 ## Freie Plätze bis 3 (Archipel: bis 2) füllen in der Lobby wie bisher Computergegner auf.
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A auf „Weiter“ öffnet die Lobby,
 ## B schließt. Alles mit einem Gerät bedienbar.
+## Brettgröße (Mattis 22.12.2026): wird hier gewählt, nicht mehr in der Lobby (values.board, Preset aus
+## Lobby.BOARD_SIZES). Online hosten (online = true) zeigt nur Modus, Brett und Weiter: Online spielt jeder an
+## seinem eigenen Rechner. Archipel spielt auf seiner eigenen Inselwelt; die Zeile zeigt das nur an.
 
 signal start_requested(values: Dictionary)
 signal closed
@@ -15,7 +18,8 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const MAX_PLAYERS := 4
 const Lobby = preload("res://scripts/ui/lobby.gd")
-const ROWS: Array = ["mode", "controllers", "players", "start"]
+const ROWS_LOCAL: Array = ["mode", "controllers", "players", "board", "start"]
+const ROWS_ONLINE: Array = ["mode", "board", "start"]
 const MODES: Array = ["classic", "archipel"]
 const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen",
 	"archipel_online_load": "Online-Archipel fortsetzen"}
@@ -23,13 +27,14 @@ const LABELS := {
 	"mode": "Modus",
 	"controllers": "Controller",
 	"players": "Spieler",
+	"board": "Brett",
 	"start": "Weiter",
 }
 const ROW_H := 46.0
 const ROW_FONT := 22
 
-## {controllers, players}
-var values := {"controllers": 1, "players": 1}
+## {controllers, players, board}
+var values := {"controllers": 1, "players": 1, "board": "standard"}
 ## Zuletzt gewählte Werte (bleiben bis zum Beenden erhalten).
 static var last_values: Dictionary = {}
 ## Spielmodus: "classic" (heutiges Spiel) oder "archipel" (Testmodus Inselvölker 2.0). Steht bewusst
@@ -37,8 +42,15 @@ static var last_values: Dictionary = {}
 var mode := "classic"
 static var last_mode := "classic"
 var _index := 0
+## Tafel für „Online hosten“ (vor setup() setzen): nur Modus, Brett, Weiter.
+var online := false
+## Zeilen dieser Tafel (ROWS_LOCAL oder ROWS_ONLINE).
+var rows: Array = ROWS_LOCAL
+## Je Brettgröße {fields, harbors, win_points} oder leer (ungültig: wird übersprungen).
+var _boards: Array = []
 var _list: VBoxContainer
 var _note: Label
+var _title: Label
 
 
 func _init() -> void:
@@ -47,7 +59,8 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
-	box.add_child(UITheme.title_label("Neues Spiel", 32))
+	_title = UITheme.title_label("Neues Spiel", 32)
+	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
 	box.add_child(_list)
@@ -62,34 +75,47 @@ func _init() -> void:
 
 ## Vorbelegung: zuletzt gewählte Werte, sonst so viele Controller wie angeschlossen (mindestens 1) und je
 ## Controller ein Spieler. Fokus auf „Weiter“: ein Gerät allein startet mit einem Druck.
-func setup(connected_pads: int) -> void:
+## board = Brettgröße aus den Einstellungen (gilt, solange hier noch nichts gewählt wurde).
+func setup(connected_pads: int, board := "standard") -> void:
+	rows = ROWS_ONLINE if online else ROWS_LOCAL
+	_title.text = "Online hosten" if online else "Neues Spiel"
+	_boards = Lobby.board_infos()
 	var c := clampi(connected_pads, 1, MAX_PLAYERS)
-	values = {"controllers": c, "players": c}
+	values = {"controllers": c, "players": c, "board": board}
 	if not last_values.is_empty():
 		values.controllers = clampi(int(last_values.get("controllers", c)), 1, MAX_PLAYERS)
 		values.players = clampi(int(last_values.get("players", c)), values.controllers, MAX_PLAYERS)
+		values.board = str(last_values.get("board", board))
+	if online:
+		values.controllers = 1
+		values.players = 1
+	if not _board_ok(_board_index()):
+		values.board = _first_board()
 	mode = last_mode if MODES.has(last_mode) else "classic"
-	_index = ROWS.find("start")
+	_index = rows.find("start")
 	_render()
 
 
 func current_row() -> String:
-	return ROWS[clampi(_index, 0, ROWS.size() - 1)]
+	return rows[clampi(_index, 0, rows.size() - 1)]
 
 
 func handle(cmd: StringName) -> void:
 	match cmd:
 		&"up":
-			_index = wrapi(_index - 1, 0, ROWS.size())
+			_index = wrapi(_index - 1, 0, rows.size())
 		&"down":
-			_index = wrapi(_index + 1, 0, ROWS.size())
+			_index = wrapi(_index + 1, 0, rows.size())
 		&"left":
 			_change(-1)
 		&"right":
 			_change(1)
 		&"accept", &"start":
 			if cmd == &"start" or current_row() == "start":
-				last_values = values.duplicate()
+				if online:
+					last_values["board"] = values.board
+				else:
+					last_values = values.duplicate()
 				last_mode = "archipel" if mode in ["archipel_load", "archipel_online_load"] else mode
 				var out := values.duplicate()
 				if mode != "classic":
@@ -108,7 +134,7 @@ func handle(cmd: StringName) -> void:
 ## Maus: markiert die Zeile unter dem Zeiger; Klick auf die linke Hälfte des Werts (⯇) verringert, sonst wie A.
 func hover(pos: Vector2) -> StringName:
 	var i := Pointer.index_at(_list, pos)
-	if i < 0 or i >= ROWS.size():
+	if i < 0 or i >= rows.size():
 		return &""
 	if i != _index:
 		_index = i
@@ -123,6 +149,8 @@ func _change(step: int) -> void:
 			# Liegt eine gespeicherte Archipel-Partie vor, gibt es als weitere Wahl „Archipel fortsetzen“; die Partie,
 			# die der Host online gespeichert hat, liegt auf einem eigenen Platz („Online-Archipel fortsetzen“).
 			var modes: Array = MODES + (["archipel_load"] if ASave.exists() else []) + (["archipel_online_load"] if ASave.exists(true) else [])
+			if online:
+				modes = MODES
 			mode = modes[posmod(modes.find(mode) + step, modes.size())]
 		"controllers":
 			values.controllers = posmod(int(values.controllers) - 1 + step, MAX_PLAYERS) + 1
@@ -131,6 +159,39 @@ func _change(step: int) -> void:
 			var lo := int(values.controllers)
 			var span := MAX_PLAYERS - lo + 1
 			values.players = lo + posmod(int(values.players) - lo + step, span)
+		"board":
+			if _archipel():
+				return
+			var n := Lobby.BOARD_SIZES.size()
+			var idx := _board_index()
+			for k in n:
+				idx = posmod(idx + step, n)
+				if _board_ok(idx):
+					values.board = Lobby.BOARD_SIZES[idx][0]
+					return
+
+
+## Archipel (neu oder fortgesetzt): eigene Inselwelt, die Brettgröße gilt dort nicht.
+func _archipel() -> bool:
+	return mode != "classic"
+
+
+func _board_index() -> int:
+	for i in Lobby.BOARD_SIZES.size():
+		if Lobby.BOARD_SIZES[i][0] == str(values.get("board", "")):
+			return i
+	return -1
+
+
+func _board_ok(idx: int) -> bool:
+	return idx >= 0 and idx < _boards.size() and not _boards[idx].is_empty()
+
+
+func _first_board() -> String:
+	for i in Lobby.BOARD_SIZES.size():
+		if _board_ok(i):
+			return Lobby.BOARD_SIZES[i][0]
+	return "standard"
 
 
 func value_text(key: String) -> String:
@@ -139,6 +200,11 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % MODE_NAMES.get(mode, "Klassisch")
 		"controllers", "players":
 			return "⯇ %d ⯈" % int(values[key])
+		"board":
+			if _archipel():
+				return tr("Inselwelt")
+			var i := _board_index()
+			return "⯇ %s ⯈" % tr(Lobby.BOARD_SIZES[i][1] if i >= 0 else "Normal")
 	return ""
 
 
@@ -156,6 +222,15 @@ func note_text() -> String:
 		return tr("Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel" and current_row() == "mode":
 		return tr("Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.")
+	if current_row() == "board":
+		if _archipel():
+			return tr("Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.")
+		var i := _board_index()
+		var info: Dictionary = _boards[i] if _board_ok(i) else {}
+		if not info.is_empty():
+			return tr("%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).") % [int(info.fields), int(info.harbors), int(info.win_points)]
+	if online:
+		return tr("Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.")
 	if p > c:
 		if c == 1:
 			parts.append(tr("Alle %d Spieler teilen sich einen Controller.") % p)
@@ -173,8 +248,8 @@ func _render() -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
-	for i in ROWS.size():
-		var key: String = ROWS[i]
+	for i in rows.size():
+		var key: String = rows[i]
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_button_box(i == _index) if key == "start" else UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
@@ -193,6 +268,8 @@ func _render() -> void:
 		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
+		if key == "board" and _archipel():
+			val_l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)

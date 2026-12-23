@@ -21,6 +21,7 @@ func _ready() -> void:
 	var saves := TestSaves.isolate("layout_test_saves")
 	router = get_tree().root.get_node("InputRouter")
 	await test_options_fit()
+	await test_join_keys_fit()
 	await test_main_menu()
 	await test_lobby()
 	await test_game()
@@ -305,6 +306,47 @@ func test_game() -> void:
 	remove_child(gs)
 	gs.free()
 	await frames(2)
+
+
+## Bildschirmtastatur „Online beitreten“: Jede Taste, das Code-Feld und die Tastenhinweise liegen ganz im Bild,
+## bei vielen Bildgrößen (auch 1024×576 = 1280×720 mit UI-Größe 125 %, 4:3, sehr klein) und Textgröße 100/130 %.
+func test_join_keys_fit() -> void:
+	const UITheme = preload("res://scripts/ui/ui_theme.gd")
+	var keep := UITheme.text_scale
+	for scale in [1.0, 1.3]:
+		UITheme.text_scale = scale
+		for sz in [Vector2i(1280, 720), Vector2i(1024, 576), Vector2i(1093, 614), Vector2i(1366, 768), Vector2i(1600, 900),
+				Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(1024, 768), Vector2i(800, 450)]:
+			var vp := SubViewport.new()
+			vp.size = sz
+			add_child(vp)
+			var menu = MainMenu.new()
+			menu.settings_path = ""
+			vp.add_child(menu)
+			await frames(4)
+			menu.show_join("K7P")
+			await frames(30)
+			var e = menu._widget
+			var view := Rect2(Vector2.ZERO, Vector2(sz))
+			var cut: Array = []
+			var keys := 0
+			for line in e._rows:
+				for b in line:
+					keys += 1
+					if not view.encloses(b.get_global_rect()):
+						cut.append(b.get_child(0).text)
+			var tag := "%dx%d Schrift %.1f" % [sz.x, sz.y, scale]
+			check(keys == 40, "Code-Tastatur %s: 40 Tasten (%d)" % [tag, keys])
+			check(cut.is_empty(), "Code-Tastatur %s: alle Tasten ganz im Bild %s" % [tag, cut])
+			check(view.encloses(e._text_l.get_global_rect()), "Code-Tastatur %s: Code-Feld im Bild" % tag)
+			check(view.encloses(e.get_global_rect()), "Code-Tastatur %s: Tafel im Bild" % tag)
+			# Kleinste einstellbare Fläche ist 1024×576; darunter prüfen wir nur Tasten und Tafel.
+			if sz.x >= 1024:
+				check(view.encloses(menu._hints.get_global_rect()), "Code-Tastatur %s: Tastenhinweise im Bild" % tag)
+			check(not e.get_global_rect().intersects(menu._hints.get_global_rect()), "Code-Tastatur %s: Hinweise nicht verdeckt" % tag)
+			vp.queue_free()
+			await frames(2)
+	UITheme.text_scale = keep
 
 
 ## Alle Optionsseiten passen mit Fußzeile ins Bild, die gewählte Zeile ist immer ganz zu sehen und kein Text

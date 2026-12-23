@@ -498,7 +498,8 @@ Hauptmenü,Main menu
 + Computer,+ Computer
 nicht verfügbar,not available
 %d Felder · %d Häfen,%d tiles · %d harbors
-%d Felder · %d Häfen · Ziel: %d Punkte,%d tiles · %d harbors · goal: %d points
+Ziel: %d Punkte,Goal: %d points
+Ziel ändern,Change goal
 "Spieler 1 wählt, sobald bereit",Player 1 chooses once ready
 Brett: %s  ·  %s  ·  %s,Board: %s  ·  %s  ·  %s
 Computergegner,Computer opponents
@@ -1258,10 +1259,27 @@ Der Gastgeber hat abgelehnt.,The host declined.
 Gerade fragen schon andere – gleich noch einmal versuchen.,Others are already asking – try again in a moment.
 Gast,Guest
 %s möchte mitspielen,%s would like to join
-"Nimm nur an, wen du kennst.","Only accept people you know."
+"Nimm nur an, wen du kennst.",Only accept people you know.
 Kopieren,Copy
 Kopiert ✓,Copied ✓
 Code kopieren,Copy code
 Strg+C,Ctrl+C
 "0, O, 1, I, L und U kommen im Code nicht vor.","0, O, 1, I, L and U are not used in codes."
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.
+Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choose a card · Up/Down: opponent · A: draw
+Gezogen: %s,Drawn: %s
+Graue Tasten: Diese Zeichen kommen in Codes nie vor.,Grey keys: these characters never appear in codes.
+Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
+Strg+V,Ctrl+V
+"Spieler 1 wählt das Tempo, sobald bereit",Player 1 chooses the speed once ready
+Spieler 1: %s Tempo,Player 1: %s speed
+Brett,Board
+Inselwelt,Island world
+Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
+%d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d fields · %d harbors · goal %d points (adjustable in the lobby).
+Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
+"Warte auf die Antwort von %s. B: Angebot zurückziehen.","Waiting for %s to answer. B: withdraw the offer."
+%s zieht das Angebot an %s zurück.,%s {withdraws|withdraw} the offer to %s.
+Dieses Angebot gilt nicht mehr.,This offer is no longer valid.
+"Verschenken geht nicht – wähle auch, was du bekommst.",Gifting is not allowed – also choose what you get.
+B: Angebot zurückziehen,B: Withdraw offer
