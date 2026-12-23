@@ -96,7 +96,7 @@ func _initialize() -> void:
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_bot_targeted_offers", "test_bot_planner_guard",
+		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
@@ -6115,6 +6115,48 @@ func test_bot_fair_trade() -> void:
 ## Computer fragen gezielt: nur wer den Wunsch übrig hat und das Angebotene braucht, nie den Führenden,
 ## nach einer Absage eine Runde lang nicht wieder.
 ## Schwer zählt die Stärkste Wache als Ziel: fehlende Wächter, auch gegen einen Halter.
+## Menschlichere Computer: Sturm nie aufs eigene Feld und dorthin, wo es etwas zu ziehen gibt; ein Bau
+## zum Sieg geht auch bei Leicht immer vor; Schwer schätzt andere mit deren eigenen Planwerten.
+func test_bot_feinschliff() -> void:
+	var g = fresh(31)
+	var bot = Bot.new(5)
+	var v0 := vertex_where(g, func(x): return g._distance_ok(x))
+	g.buildings[v0] = {"player": 0, "city": true}
+	var v1 := vertex_where(g, func(x): return g._distance_ok(x) and g.board.vertices[x].hexes.size() == 3)
+	g.buildings[v1] = {"player": 1, "city": true}
+	give(g, 1, arr(1, 1, 0, 0, 0))
+	var v2 := vertex_where(g, func(x): return g._distance_ok(x))
+	g.buildings[v2] = {"player": 2, "city": true}  # Spieler 2 hat keine Karten
+	g.active = 0
+	g.phase = Game.Phase.MOVE_STORM
+	for s in 10:
+		bot.rng.seed = s
+		var hi: int = bot._storm_target(g)
+		eq(bot._storm_hits(g, hi, 0), 2, "Sturm: Feld mit Gegner, der Karten hat, ohne eigenes Gebäude (Seed %d)" % s)
+	# Sieg geht vor Absicht-Fehlern (Leicht macht oft welche).
+	for s in 20:
+		var w = fresh(32)
+		var vw := vertex_where(w, func(x): return w._distance_ok(x))
+		w.buildings[vw] = {"player": 0, "city": false}
+		for k in 8:
+			w.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
+		give(w, 0, arr(0, 0, 0, 3, 4))
+		var b = Bot.new(s)
+		b.set_levels_from_seats([{"bot": true, "level": "easy"}, {"bot": true}, {"bot": true}, {"bot": true}])
+		b.step(w)
+		eq(w.phase, Game.Phase.GAME_OVER, "Leicht baut die Stadt zum Sieg (Seed %d)" % s)
+	# Schwer schätzt einen Mitspieler mit dessen Planwerten und behält die eigenen.
+	var h = fresh(33)
+	var hb = Bot.new(1)
+	hb.set_levels_from_seats([{"bot": true, "level": "hard"}, {"bot": true, "level": "hard"}, {"bot": true}, {"bot": true}])
+	hb.plan.use_people(str(h.players[0].people_id))
+	var other: Array = hb._goals(h, 1)
+	eq(hb.plan._people.get_slice("@", 0), str(h.players[0].people_id), "eigene Planwerte bleiben eingestellt")
+	hb.plan.use_people(str(h.players[1].people_id))
+	var direct: Array = hb.plan.goals(h, 1, hb)
+	eq(other.map(func(x): return x.score), direct.map(func(x): return x.score), "Ziele des Mitspielers mit seinen Werten")
+
+
 func test_bot_planner_guard() -> void:
 	var Planner = preload("res://scripts/ai/planner.gd")
 	var g = fresh(24)

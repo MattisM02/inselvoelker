@@ -41,7 +41,7 @@ static func run(n: int, players: int, levels: Array, board := "standard", seed_v
 		games[gi] = one
 		lock.unlock(), n)
 	WorkerThreadPool.wait_for_group_task_completion(task)
-	var out := {"games": n, "finished": 0, "wins": {}, "played": {}, "lv_seats": {}, "dumb": {}, "max_step_us": 0,
+	var out := {"games": n, "finished": 0, "wins": {}, "played": {}, "lv_seats": {}, "dumb": {}, "max_step_us": 0, "max_where": "",
 		"max_turn_us": 0, "rounds": [], "errors": []}
 	for o in games:
 		for i in players:
@@ -49,7 +49,9 @@ static func run(n: int, players: int, levels: Array, board := "standard", seed_v
 			_add(out.lv_seats, o.levels[i])
 		for k in o.dumb:
 			_add(out.dumb, k, o.dumb[k])
-		out.max_step_us = maxi(out.max_step_us, o.max_step_us)
+		if o.max_step_us > out.max_step_us:
+			out.max_step_us = o.max_step_us
+			out.max_where = o.max_where
 		out.max_turn_us = maxi(out.max_turn_us, o.max_turn_us)
 		if o.err != "":
 			out.errors.append(o.err)
@@ -179,6 +181,7 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 	var steps := 0
 	var err := ""
 	var max_step := 0
+	var max_where := ""
 	var max_turn := 0
 	var turn_us := 0
 	var turn_seen: int = g.turn_number
@@ -201,10 +204,13 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 			over = Res.total(g.players[p].res) > g.discard_limit(p)
 			could_build = over and _can_build(g, p)
 			could_win = _can_win(g, p)
+		var ph: int = g.phase
 		var t0 := Time.get_ticks_usec()
 		var r: Dictionary = bot.step(g)
 		var dt := Time.get_ticks_usec() - t0
-		max_step = maxi(max_step, dt)
+		if dt > max_step:
+			max_step = dt
+			max_where = "Phase %d" % ph
 		turn_us += dt
 		if main:
 			turn_actions += 1
@@ -223,15 +229,15 @@ static func _play(cfg: Dictionary, weights: Dictionary, players: int, levels: Ar
 			err = "Phase %d: %s" % [g.phase, r.err]
 	g.event.disconnect(on_event)
 	return {"peoples": peoples, "levels": lv, "winner": g.winner, "rounds": ceili(float(g.turn_number) / players),
-		"dumb": dumb, "max_step_us": max_step, "max_turn_us": max_turn, "err": "" if err == "" else "Partie %d: %s" % [gi, err]}
+		"dumb": dumb, "max_step_us": max_step, "max_where": max_where, "max_turn_us": max_turn, "err": "" if err == "" else "Partie %d: %s" % [gi, err]}
 
 
 static func format(r: Dictionary, title := "") -> String:
 	var lines: Array[String] = ["== " + title]
 	var rs: Array = r.rounds
 	if not rs.is_empty():
-		lines.append("  Partien %d/%d, Runden Median %d, längster Schritt %.1f ms, längster Zug %.1f ms" % [r.finished, r.games,
-			rs[rs.size() / 2], r.max_step_us / 1000.0, r.max_turn_us / 1000.0])
+		lines.append("  Partien %d/%d, Runden Median %d, längster Schritt %.1f ms, längster Zug %.1f ms (%s)" % [r.finished, r.games,
+			rs[rs.size() / 2], r.max_step_us / 1000.0, r.max_turn_us / 1000.0, r.max_where])
 	var ids: Array = r.played.keys()
 	ids.sort()
 	lines.append("  Siege: " + "  ".join(ids.map(func(id): return "%s %.1f %%" % [id, 100.0 * r.wins.get(id, 0) / r.played[id]])))
