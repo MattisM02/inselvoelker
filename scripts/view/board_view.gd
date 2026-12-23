@@ -84,7 +84,9 @@ const DIE_ROUND := 0.1
 ## Augenseite -> Flächennormale (Gegenseiten ergeben 7).
 const DIE_FACES := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
 ## Aufprall-Zeitpunkte (Anteil der Wurfzeit) und Stärke des Klangs.
-const DICE_HITS := [[0.42, 1.0], [0.64, 0.55], [0.79, 0.3]]
+const DICE_HITS := [[0.26, 1.0], [0.5, 0.55], [0.7, 0.3]]
+## Der zweite Würfel startet so viel später (Sekunden): zwei Würfel, kein Block, aber beide schnell aus der Bildmitte.
+const DIE_LAG := 0.045
 
 ## Ein Würfel prallt auf (Stärke 1 = erster Aufprall); für den Würfelklang.
 signal dice_hit(strength: float)
@@ -1530,7 +1532,7 @@ func _update_dice(delta: float) -> void:
 		return
 	# Wurf: je Würfel eine vorberechnete Bahn (Fall, zwei Abpraller, Ausrollen), Augenzahl landet oben.
 	for k in nodes.size():
-		var tk := clampf((_dice_t - 0.07 * k) / (THROW_SECONDS - 0.07), 0.0, 1.0)
+		var tk := clampf((_dice_t - DIE_LAG * k) / (THROW_SECONDS - DIE_LAG), 0.0, 1.0)
 		while _throw_hits[k] < DICE_HITS.size() and tk >= DICE_HITS[_throw_hits[k]][0]:
 			dice_hit.emit(float(DICE_HITS[_throw_hits[k]][1]))
 			_throw_hits[k] += 1
@@ -1550,7 +1552,7 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float, force := 0.0)
 	var h2: float = DICE_HITS[1][0]
 	var h3: float = DICE_HITS[2][0]
 	var edge := to.basis.get_scale().x * DIE_SIZE
-	var e := 1.0 - pow(1.0 - t, 2.4)
+	var e := 1.0 - pow(1.0 - t, 4.0)
 	var p := from.origin.lerp(to.origin, e)
 	var ground := to.origin.y
 	if t < h1:
@@ -1574,7 +1576,7 @@ static func throw_xf(from: Transform3D, to: Transform3D, t: float, force := 0.0)
 	var q := q_to * spin * Quaternion.IDENTITY.slerp(q_to.inverse() * q_from, w)
 	# Gekippt steht eine Ecke tiefer als die Seitenmitte: anheben, solange er noch nicht flach liegt.
 	p.y += 0.36 * edge * minf(1.0, w * 3.0)
-	var sc := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, smoothstep(0.0, h1, t))
+	var sc := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, smoothstep(0.0, h1 * 0.7, t))
 	return Transform3D(Basis(q).scaled(Vector3.ONE * sc), p)
 
 
