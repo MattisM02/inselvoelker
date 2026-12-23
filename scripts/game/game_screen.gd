@@ -3066,7 +3066,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				fx.bot_stage.show_turn(int(d.player), float(_pace().get("turn", 0.8)) * _pace_scale())
 			# Zugwechsel hörbar: Glocke, wenn ein Mensch dran ist, sonst leises Sanduhr-Klacken.
 			if is_bot(int(d.player)):
-				Audio.play("end_turn", -10.0)
+				Audio.play("end_turn", -7.0)
 			else:
 				Audio.play("your_turn", -6.0)
 			if fx != null and fx.stage != null:
