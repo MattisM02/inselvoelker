@@ -118,7 +118,7 @@ func set_chooser(people_id: String, color: Color, name_text: String) -> void:
 	_medal.visible = true
 	_icon.visible = false
 	_who.text = name_text
-	_who.add_theme_color_override("font_color", color.lightened(0.25))
+	_who.add_theme_color_override("font_color", UITheme.people_text(color, UITheme.WOOD, 0.25))
 	_who.visible = true
 
 

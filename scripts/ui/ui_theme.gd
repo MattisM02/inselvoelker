@@ -290,6 +290,18 @@ static func res_text_color(color: Color, muted := false) -> Color:
 	return INK if contrast(INK, bg) >= contrast(PARCHMENT, bg) else PARCHMENT
 
 
+## Schrift in Volksfarbe auf Holz: mischt mindestens `start` Pergament dazu und so viel mehr, bis der Text
+## lesbar ist (Kontrast `min_ratio`). Helle Farben (Handelsliga, Seefahrerbund) bleiben wie bisher, dunkle
+## (Bergvolk, Waldläufer) werden heller statt im Holz zu versinken.
+static func people_text(col: Color, bg: Color = WOOD, start := 0.3, min_ratio := 4.5) -> Color:
+	var t := start
+	var c := col.lerp(PARCHMENT, t)
+	while contrast(c, bg) < min_ratio and t < 1.0:
+		t = minf(t + 0.05, 1.0)
+		c = col.lerp(PARCHMENT, t)
+	return c
+
+
 ## Kontrastverhältnis zweier Farben nach WCAG (1 bis 21; Text gut lesbar ab 4,5).
 static func contrast(a: Color, b: Color) -> float:
 	var la := _rel_luminance(a)

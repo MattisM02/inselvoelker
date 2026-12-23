@@ -107,9 +107,15 @@ func _init() -> void:
 	var hint_row := CenterContainer.new()
 	hint_row.custom_minimum_size.y = UITheme.KEY_GLYPH_LARGE + 4.0
 	root.add_child(hint_row)
+	# Unten liegen Hand und Aktionsleiste: die Tastenzeile bekommt eine eigene Holzleiste, sonst steht sie
+	# mitten auf den Münzen und Kacheln des Spiels.
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.PANEL_BORDER, UITheme.WOOD_DARK, UITheme.BORDER, UITheme.R_L, Vector2(UITheme.GAP_XL, 2)))
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_row.add_child(plate)
 	_hints = HBoxContainer.new()
 	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
-	hint_row.add_child(_hints)
+	plate.add_child(_hints)
 	show_main()
 
 
