@@ -786,7 +786,7 @@ func _set_studs(tile: Control, on: bool) -> void:
 
 
 ## Kopfband über dem Spiel (Kartentisch): links Zug und wer am Zug ist, mittig das Ornament, rechts das Ziel.
-## Der Archipel-Modus hat oben eigene Anzeigen und schaltet es ab (a_base_hud.gd).
+## Der Archipel-Modus füllt es mit Monumentstufen als Ziel (a_base_hud.gd).
 func _head_band() -> bool:
 	return true
 
@@ -832,9 +832,11 @@ func _build_head() -> void:
 	_head_goal.name = "KopfZiel"  # i18n: aus
 	_head_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_head_goal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_head_goal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Rechtsbündig und nach links wachsend: Ein langes Ziel („Goal: 3 monument stages“ bei UI 125 %) bleibt im Bild.
+	_head_goal.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	_head_goal.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_head_goal.offset_right = -16
-	_head_goal.offset_left = 700
+	_head_goal.offset_left = -16
 	_head.add_child(_head_goal)
 
 
@@ -843,17 +845,25 @@ func _update_head(game) -> void:
 		return
 	var act := _active_of(game)
 	var p = game.players[act] if act >= 0 and act < game.players.size() else null
-	var sig := [int(game.turn_number), act, p.people_id if p != null else "", p.display_name() if p != null else "", int(game.cfg.get("win_points", 10)), TranslationServer.get_locale()]
+	_set_head(int(game.turn_number), act, p, tr("Ziel: %d Punkte") % int(game.cfg.get("win_points", 10)))
+
+
+## Inhalt des Kopfbands: Zug (0 = Aufbau), wer am Zug ist (Spieler p, Index act) und das Ziel als fertiger Text.
+## Klassisch und Archipel (a_base_hud.gd) füllen es gleich; neu gesetzt wird nur, wenn sich etwas ändert.
+func _set_head(turn: int, act: int, p, goal_text: String) -> void:
+	var sig := [turn, act, p.people_id if p != null else "", p.display_name() if p != null else "", goal_text, TranslationServer.get_locale()]
 	if sig == _head_sig:
 		return
 	_head_sig = sig
-	_head_turn.text = tr("Aufbau") if int(game.turn_number) <= 0 else tr("Zug %d") % int(game.turn_number)
+	_head_turn.text = tr("Aufbau") if turn <= 0 else tr("Zug %d") % turn
 	_head_name.text = str(sig[3])
 	_head_shield.texture = KtArt.shield(str(sig[2]), 17.0, p.color() if p != null else null)
 	_head_shield.visible = p != null
-	_head_goal.text = tr("Ziel: %d Punkte") % int(sig[4])
+	_head_goal.text = goal_text
 	# Lange Namen, große Schrift: Das Ornament weicht, bevor der Text hineinläuft.
-	_head_orn.visible = _head_left.offset_left + _head_left.get_combined_minimum_size().x + 16.0 < _vp_size().x * 0.5 - _head_orn.size.x * 0.5
+	var half := _head_orn.size.x * 0.5 + 16.0
+	_head_orn.visible = _head_left.offset_left + _head_left.get_combined_minimum_size().x < _vp_size().x * 0.5 - half \
+		and _vp_size().x - 16.0 - _head_goal.get_minimum_size().x > _vp_size().x * 0.5 + half
 
 
 ## Wer am Zug ist (Tafel hervorgehoben und eingerückt). Der Archipel-Modus überschreibt das (a_base_hud.gd).
@@ -933,6 +943,11 @@ func _tile_body(tile: Control, game, p) -> void:
 		mark.max_level = p.ability_max_level()
 		mark.position = MEDALLION_POS
 		tile.add_child(mark)
+		# Das Wappenschild unten rechts am Porträt liegt dort, wo der Ring verläuft: als eigene Lage über dem Ring,
+		# sonst schneidet der Ring quer durch das Wappen.
+		var med = tile.get_node("TileMedallion")
+		if Medallion.avatar(p.people_id) != null:
+			_shield_over_ring(tile, med, p)
 	var card = GameCard.back(p.color(), shown_cards(p.index), CARD_PX)
 	card.name = "CardBack"
 	card.position = CARD_POS
@@ -962,6 +977,21 @@ func _tile_body(tile: Control, game, p) -> void:
 	if game.largest_army_holder == p.index:
 		marks.add_child(_title_plaque("schild", bonus, "Stärkste Wache"))
 	tile.add_child(marks)
+
+
+## Wappenschild des Porträts als eigene Lage über dem Ladering (Medaillon zeichnet es dann nicht selbst).
+func _shield_over_ring(tile: Control, med, p) -> void:
+	med.shield = false
+	var crest := Control.new()
+	crest.name = "TileShield"
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crest.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	crest.position = MEDALLION_POS
+	crest.size = Vector2(MEDALLION_PX, MEDALLION_PX)
+	var pid: String = p.people_id
+	var pcol: Color = p.color()
+	crest.draw.connect(func(): Medallion._shield(crest, crest.size, pid, pcol, UITheme.OFF_TINT if med.dim else Color.WHITE))
+	tile.add_child(crest)
 
 
 ## Plakette: Symbol + Zahl auf dunklem Holz mit Messingrand. big: Siegpunkte (größer, Goldrand).

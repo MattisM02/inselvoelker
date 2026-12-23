@@ -87,6 +87,7 @@ func setup(title: String, items: Array, cancel := true) -> void:
 	# würden sie eine Zeile höher und die Tafel wüchse).
 	var font := _title.get_theme_font("font")
 	var room := custom_minimum_size.x - 60.0
+	_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	_title.uppercase = font.get_string_size(_title.atr(title).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _title.get_theme_font_size("font_size")).x <= room
 	_items = items
 	cancellable = cancel
@@ -96,6 +97,20 @@ func setup(title: String, items: Array, cancel := true) -> void:
 			_index = i
 			break
 	_render()
+
+
+## Kopf in einer Zeile halten (Pause mit Name und Volk): Passt er knapp nicht, wird er bis 70 % kleiner statt
+## umzubrechen, sonst schiebt die zweite Zeile die Liste aus dem Bild (Englisch, Schrift 130 %). Nach setup() aufrufen.
+func fit_title() -> void:
+	var font := _title.get_theme_font("font")
+	var room := custom_minimum_size.x - 60.0
+	var px := UITheme.fs(UITheme.FS_SUBHEAD)
+	var shown: String = _title.atr(_title.text).to_upper() if _title.uppercase else _title.atr(_title.text)
+	var fit := px
+	while fit > maxi(UITheme.MIN_FONT, roundi(px * 0.7)) and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fit).x > room:
+		fit -= 1
+	if font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fit).x <= room:
+		_title.add_theme_font_size_override("font_size", fit)
 
 
 func _render() -> void:

@@ -130,7 +130,7 @@ func _place_banner() -> void:
 
 
 func _place_cue() -> void:
-	_cue.place_center(Vector2(_gap().get_center().x, 30.0), _vp_size())
+	_cue.place_center(Vector2(_gap().get_center().x, 30.0 + (UITheme.HEAD_BAND_H if _head != null and _head.visible else 0.0)), _vp_size())
 
 
 func _active_of(_g) -> int:
@@ -196,7 +196,15 @@ func show_turn(p: int, secs: float) -> void:
 	var room := _gap().size.x - 110.0
 	if l.get_combined_minimum_size().x > room:
 		l.custom_minimum_size.x = room
-		UITheme.fit_text(l, l.get_theme_font_size("font_size"), 14)
+		var px := l.get_theme_font_size("font_size")
+		var font := l.get_theme_font("font")
+		var shown := l.atr(l.text).to_upper() if l.uppercase else l.atr(l.text)
+		if font != null and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.MIN_FONT).x > room:
+			# Passt nicht einmal in der kleinsten Schrift (Englisch, Schrift 130 %): zwei Zeilen statt „…“.
+			l.add_theme_font_size_override("font_size", maxi(UITheme.MIN_FONT, roundi(px * 0.8)))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		else:
+			UITheme.fit_text(l, px, UITheme.MIN_FONT)
 	_turn_left = maxf(secs, 0.3)
 	_place_turn()
 
@@ -384,6 +392,25 @@ func gain_anchor(i: int) -> Vector2:
 	return strip.position + Vector2(strip.size.x + 8.0, ResStrip.SIZE.y * 0.5)
 
 
-## Das Kopfband des Kartentischs gehört vorerst nur zur klassischen Partie; oben stehen hier eigene Anzeigen.
-func _head_band() -> bool:
-	return false
+## Abstand der Spielerspalte zur Leiste darunter (über der Leiste liegen noch Werkbank-Marken).
+const HEAD_FIT_GAP := 16.0
+
+
+## Kopfband wie in der klassischen Partie: Zug, wer am Zug ist, rechts das Ziel in Monumentstufen. Es steht nur,
+## wenn die Spielerspalte darunter noch über die Leiste passt (UI 125 % mit vier Spielern: kein Band, Spalte wie bisher).
+func _update_head(_g) -> void:
+	if _head == null or a == null or _game == null:
+		return
+	var n: int = _game.players.size()
+	var fits: bool = COLUMN_POS_HEAD.y + n * TILE.y + (n - 1) * TILE_GAP <= _vp_size().y + BAR_TOP_ARCHIPEL - HEAD_FIT_GAP
+	if _head.visible != fits:
+		_head.visible = fits
+		_head_sig = []
+		_players_row.position = COLUMN_POS_HEAD if fits else COLUMN_POS
+		_place_cue()
+	if not fits:
+		return
+	var act := _active_of(null)
+	var p = _game.players[act] if act >= 0 and act < _game.players.size() else null
+	var stages := a.monument_stages(act) if act >= 0 else a.monument_stages(0)
+	_set_head(maxi(1, int(a.turn)), act, p, tr("Ziel: %d Monumentstufen") % stages)

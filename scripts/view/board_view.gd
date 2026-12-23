@@ -3138,6 +3138,9 @@ func _icon_mat(r: int) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = Res.icon_small(r)  # klein auf dem Brett: klare Silhouette
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		# Weiche Schnittkante über MSAA (sonst Treppchen am Symbolrand, MSAA greift bei Alpha-Schnitt nicht).
+		m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE_AND_TO_ONE
+		m.alpha_antialiasing_edge = 0.3
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_mat_cache[key] = m
 	return _mat_cache[key]
@@ -3226,7 +3229,8 @@ func _build_harbor(i: int) -> void:
 	board.texture = _sign_board_tex(res >= 0)
 	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	board.fixed_size = true
-	board.pixel_size = HARBOR_SIGN_PX * _sign_k
+	board.pixel_size = HARBOR_SIGN_PX * _sign_k / SIGN_SS
+	board.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	board.no_depth_test = true
 	board.render_priority = 1
 	# Alles am Schild im transparenten Durchgang, damit render_priority die Reihenfolge Tafel < Schrift < Symbol festlegt.
@@ -3265,37 +3269,57 @@ func _build_harbor(i: int) -> void:
 
 ## Holztafel fürs Hafenschild (einmal je Variante erzeugt): dunkler Rahmen, Maserung, runde Ecken.
 ## roundel: heller Pergament-Kreis unter dem Rohstoffsymbol, damit auch Holz und Erz auf Holz lesbar sind.
+## Gezeichnet in SIGN_SS-facher Auflösung mit weichen Kanten (Abdeckung je Bildpunkt statt drin/draußen) und mit
+## Mipmaps: so bleiben runde Ecken und Kreis bei 720p, 1080p und jedem Zoom glatt (vorher Treppchen).
 func _sign_board_tex(roundel: bool) -> Texture2D:
-	var key := "sign_board_tex_%d" % int(roundel)
-	if _mat_cache.has(key):
-		return _mat_cache[key]
-	var w := int(SIGN_TEX.x)
-	var h := int(SIGN_TEX.y)
+	var key := int(roundel)
+	if not _sign_tex_cache.has(key):
+		_sign_tex_cache[key] = sign_board_image(roundel)
+	return _sign_tex_cache[key]
+
+
+## Auflösungsfaktor der Schildtafel gegenüber SIGN_TEX (pixel_size der Tafel teilt durch ihn).
+const SIGN_SS := 3
+## Einmal je Prozess: die Tafel hängt nur von roundel ab.
+static var _sign_tex_cache := {}
+
+
+static func sign_board_image(roundel: bool) -> ImageTexture:
+	var ss := float(SIGN_SS)
+	var w := int(SIGN_TEX.x) * SIGN_SS
+	var h := int(SIGN_TEX.y) * SIGN_SS
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var r := 10.0
+	var frame := Color("#2e1d10")
+	var parch := Color("#f1e4c6")
+	var wood := Color("#7a5230")
+	# Maße in Bildpunkten der Grundgröße (SIGN_TEX), Abstände unten in diesen Einheiten.
+	var half := SIGN_TEX * 0.5
+	var r := 10.5
+	var rc := Vector2(SIGN_TEX.x * 0.5 + 27.0, SIGN_TEX.y * 0.5)  # Symbol sitzt 27 px rechts der Mitte
+	var aa := 0.5 / ss  # halbe Breite eines Bildpunkts der Textur in Grundeinheiten: weiche Kante über ~1 px
 	for y in h:
 		for x in w:
-			var cx := clampf(float(x), r, w - 1 - r)
-			var cy := clampf(float(y), r, h - 1 - r)
-			var d := Vector2(x - cx, y - cy).length()
-			if d > r:
+			var p := Vector2((x + 0.5) / ss, (y + 0.5) / ss)
+			# Abstand zur abgerundeten Außenkante (negativ = innen).
+			var q := (p - half).abs() - (half - Vector2(r, r))
+			var sd := Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - r
+			var cover := clampf(0.5 - sd / (2.0 * aa), 0.0, 1.0)
+			if cover <= 0.0:
+				img.set_pixel(x, y, Color(frame, 0.0))  # Farbe des Rands, damit die Filterung keinen Saum zieht
 				continue
-			var edge := minf(minf(x, w - 1 - x), minf(y, h - 1 - y))
-			var col := Color("#7a5230")
-			# Maserung: leicht wellige Längsstreifen.
-			var g := sin(y * 0.9 + sin(x * 0.05) * 2.0) * 0.5 + 0.5
-			col = col.darkened(0.12 * g)
-			if edge < 4 or d > r - 4.0:
-				col = Color("#2e1d10")
+			# Maserung: leicht wellige Längsstreifen (in Grundeinheiten, wie bisher).
+			var g := sin(p.y * 0.9 + sin(p.x * 0.05) * 2.0) * 0.5 + 0.5
+			var col := wood.darkened(0.12 * g)
+			# Rahmen 4 px breit, weich ins Holz übergehend.
+			col = col.lerp(frame, clampf(0.5 + (sd + 4.0) / (2.0 * aa), 0.0, 1.0))
 			if roundel:
-				# Symbol sitzt 27 px rechts der Mitte (siehe Sprite-Versatz), 44 px breit.
-				var rd := Vector2(x - (w * 0.5 + 27.0), y - h * 0.5).length()
-				if rd <= 24.0:
-					col = Color("#2e1d10") if rd > 21.5 else Color("#f1e4c6")
+				var rd := p.distance_to(rc)
+				col = col.lerp(frame, clampf(0.5 - (rd - 24.0) / (2.0 * aa), 0.0, 1.0))
+				col = col.lerp(parch, clampf(0.5 - (rd - 21.5) / (2.0 * aa), 0.0, 1.0))
+			col.a = cover
 			img.set_pixel(x, y, col)
-	var tex := ImageTexture.create_from_image(img)
-	_mat_cache[key] = tex
-	return tex
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 func _vertex_color_mat() -> StandardMaterial3D:
@@ -4054,6 +4078,10 @@ func _building_symbol(p: int, city: bool) -> Sprite3D:
 	return _symbol_sprite(p, 0.62 if city else 0.5, 0.3 if city else 0.26)
 
 
+## Kantenlänge der Volkssymbol-Textur (Bildpunkte).
+const SYMBOL_TEX := 128
+
+
 ## Symbol des Volks von Spieler p als Bild über einer Figur (Höhe in Figur-Einheiten).
 func _symbol_sprite(p: int, height: float, px: float) -> Sprite3D:
 	var pl = _player(p)
@@ -4061,7 +4089,10 @@ func _symbol_sprite(p: int, height: float, px: float) -> Sprite3D:
 	var col: Color = pl.color() if pl != null else Color.WHITE
 	var key := shape + col.to_html()
 	if not _symbol_tex.has(key):
-		_symbol_tex[key] = ImageTexture.create_from_image(VolkSymbol.make_image(shape, col, 64))
+		# Doppelte Auflösung mit Mipmaps: die harten Kanten von make_image werden beim Verkleinern gemittelt (glatt).
+		var img: Image = VolkSymbol.make_image(shape, col, SYMBOL_TEX)
+		img.generate_mipmaps()
+		_symbol_tex[key] = ImageTexture.create_from_image(img)
 	var sp := Sprite3D.new()
 	sp.name = "VolkSymbol"
 	sp.texture = _symbol_tex[key]
@@ -4069,7 +4100,7 @@ func _symbol_sprite(p: int, height: float, px: float) -> Sprite3D:
 	sp.shaded = false
 	sp.no_depth_test = true
 	sp.render_priority = 2
-	sp.pixel_size = px / 64.0
+	sp.pixel_size = px / float(SYMBOL_TEX)
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
