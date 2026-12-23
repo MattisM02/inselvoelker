@@ -117,7 +117,7 @@ static func cut_out(src: Image) -> Image:
 	return img
 
 
-## Bereitet alle Wappen aus balance.json vor, eins pro Frame (kein Ruckeln beim Beitritt).
+## Bereitet alle Wappen aus balance.json vor (farbig und grau), eins pro Frame (kein Ruckeln beim Beitritt).
 static func warm_up(node: Node) -> void:
 	var f := FileAccess.open("res://data/balance.json", FileAccess.READ)
 	if f == null:
@@ -133,6 +133,10 @@ static func warm_up(node: Node) -> void:
 		if not is_instance_valid(node):
 			return
 		texture(str(id))
+		await tree.process_frame
+		if not is_instance_valid(node):
+			return
+		gray(str(id))  # graue Fassung für die ladende Fähigkeit (ability_mark.gd)
 
 
 ## Zwischenspeicher leeren (beim Beenden, sonst bleiben die Texturen als Speicherrest übrig).

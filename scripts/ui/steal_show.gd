@@ -72,6 +72,33 @@ var _t := 0.0
 var _deal_t := 0.0
 var _blur := 0.0
 var _blur_shader: ShaderMaterial
+## Einmal übersetzter Weichzeichner für alle Klau-Szenen (neu übersetzt kostete jeder Klau rund 5 ms).
+static var _shader: Shader
+
+
+static func blur_shader() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	return _shader
+
+
+## Weichzeichner einmal unsichtbar zeichnen lassen (Partiebeginn), damit der erste Klau nicht ruckelt.
+static func warm(parent: Node) -> void:
+	var r := ColorRect.new()
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.size = Vector2(2, 2)
+	r.modulate.a = 0.01
+	var m := ShaderMaterial.new()
+	m.shader = blur_shader()
+	r.material = m
+	parent.add_child(r)
+	for i in 3:
+		if not is_instance_valid(r) or not r.is_inside_tree():
+			return
+		await r.get_tree().process_frame
+	if is_instance_valid(r):
+		r.queue_free()
 ## Je Karte die aktuelle Lage {pos, ang} (Mitte der Karte, im Fächer).
 var _cards: Array = []
 var _from_pos := Vector2.ZERO
@@ -98,10 +125,8 @@ func _init() -> void:
 	_fade.name = &"Weichzeichner"
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var sh := Shader.new()
-	sh.code = SHADER
 	_blur_shader = ShaderMaterial.new()
-	_blur_shader.shader = sh
+	_blur_shader.shader = blur_shader()
 	_fade.material = _blur_shader
 	add_child(_fade)
 	var center := CenterContainer.new()
