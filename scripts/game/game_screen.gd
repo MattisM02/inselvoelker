@@ -276,8 +276,7 @@ func start_loaded(seat_list: Array, data: Dictionary, slot: int) -> String:
 	# das Angebot ist zurückgezogen, die Karten lagen nie in der Mitte und bleiben, wo sie sind.
 	var offer_dropped: bool = game.phase == P.TRADE_PENDING
 	if offer_dropped:
-		game.pending_trade = {}
-		game.phase = P.MAIN
+		game.cancel_trade()  # vor dem Verbinden der Ereignisse: kein Protokolleintrag, nur der Hinweis unten
 	_apply_names()
 	game.event.connect(_on_event)
 	Audio.attach(game)
