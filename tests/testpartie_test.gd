@@ -968,6 +968,7 @@ func test_trade_panel() -> void:
 		check(gs._widget is TradePanel and gs._esc_backs(KB), "Handelsfenster offen: Esc hat ein Ziel")
 		_key(KEY_ESCAPE)
 		check(gs._widget == gs._main_bar and not gs.is_paused(), "Esc schließt das Handelsfenster, keine Pause")
+		InputRouter.last_key = KEY_NONE
 	_main.queue_free()
 	await frames(2)
 
@@ -2317,7 +2318,7 @@ func test_tutorial_fit_and_keys() -> void:
 		for s in tips:
 			check(s.length() <= 120, "kurzer Hinweis (%d Zeichen): %s" % [s.length(), s])
 		eq(bad.keys(), [], "Lektion 1: Menü und Text immer ganz im Bild, Text nie über der Hand")
-		check(tut._shown_text().contains("Esc") and not tut._shown_text().contains("+"), "Tastatur: Pause heißt Esc")
+		check(tut._shown_text().contains("Tab") and not tut._shown_text().contains("+"), "Tastatur: Pause heißt Tab")
 		InputRouter._kinds[5] = "playstation"
 		press(&"x", 5)
 		check(tut._shown_text().contains("Options") and not tut._shown_text().contains("Esc"), "Gerätewechsel: sofort die Taste des neuen Geräts")
