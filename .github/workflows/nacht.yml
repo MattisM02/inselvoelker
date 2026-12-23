@@ -10,6 +10,10 @@ on:
     # Änderungen am Nachtlauf selbst gleich prüfen.
     paths: [".github/workflows/nacht.yml", ".github/scripts/**"]
 
+concurrency:
+  group: nacht-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
