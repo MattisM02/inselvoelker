@@ -11,6 +11,7 @@ signal closed
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const ValueCell = preload("res://scripts/ui/value_cell.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const NameEntry = preload("res://scripts/ui/name_entry.gd")
 const BOT_DEVICE := -10
@@ -240,12 +241,8 @@ func _render() -> void:
 		name_l.add_theme_font_size_override("font_size", ROW_FONT)
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val_l := Label.new()
-		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", ROW_FONT)
-		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
-		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
+		var val_l := ValueCell.make(value_text(key), ROW_FONT, UITheme.row_text_color(i == _index), i == _index, ValueCell.WIDTH_WIDE)
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)

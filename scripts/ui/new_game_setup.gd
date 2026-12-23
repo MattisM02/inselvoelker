@@ -17,6 +17,7 @@ signal closed
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
+const ValueCell = preload("res://scripts/ui/value_cell.gd")
 
 const MAX_PLAYERS := 4
 const Lobby = preload("res://scripts/ui/lobby.gd")
@@ -308,14 +309,9 @@ func _render() -> void:
 		if key == "start":
 			name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			name_l.add_theme_font_override("font", UITheme.font_bold())
-		var val_l := Label.new()
-		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", ROW_FONT)
-		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
-		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
-		if key in ["board", "win"] and _archipel():
-			val_l.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+		var val_col := UITheme.PARCHMENT_DIM if key in ["board", "win"] and _archipel() else UITheme.row_text_color(i == _index)
+		var val_l := ValueCell.make(value_text(key), ROW_FONT, val_col, i == _index)
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
