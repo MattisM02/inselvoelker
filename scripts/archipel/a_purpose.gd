@@ -7,6 +7,7 @@ extends RefCounted
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 
 ## Regeln, die 1 Ware ohne Bau verbrauchen: [Gut, Art, Schlüssel in "rules" (einer > 0 = Regel gilt), Symbol].
@@ -85,7 +86,7 @@ static func marks(g: AGame, p: int) -> Array:
 
 ## Bild einer Verwendung in rect; light < 1 dunkelt ab.
 static func draw_picture(ci: CanvasItem, rect: Rect2, use: Dictionary, people: String, light := 1.0) -> void:
-	ci.draw_style_box(_box(UITheme.WOOD, Color.TRANSPARENT, 0), rect)
+	ci.draw_style_box(_box(UITheme.LEATHER, Color.TRANSPARENT, 0), rect)
 	var tex: Texture2D = PictureTile.picture(people, str(use.picture)) if use.has("picture") else null
 	if tex != null:
 		# Monumente näher heran als auf den großen Kacheln: Das Gebäude steht etwas unter der Bildmitte.
@@ -98,18 +99,19 @@ static func draw_picture(ci: CanvasItem, rect: Rect2, use: Dictionary, people: S
 		ci.draw_texture_rect_region(tex, area, Rect2((tex.get_size() - cut) * Vector2(0.5, 0.75), cut), Color(k, k, k))
 		if star:
 			var s := rect.size.y * 0.86 if tiny else 26.0
-			SymbolIcon.draw_symbol(ci, "stern", Rect2(rect.get_center() - Vector2(s, s) * 0.5 if tiny else rect.position + Vector2(2, 2), Vector2(s, s)))
+			KtArt.draw(ci, KtArt.icon("stern", s, UITheme.GOLD_LIGHT), Rect2(rect.get_center() - Vector2(s, s) * 0.5 if tiny else rect.position + Vector2(2, 2), Vector2(s, s)))
 	elif use.has("symbol"):
 		var px := minf(rect.size.x, rect.size.y) * 0.8
 		SymbolIcon.draw_symbol(ci, str(use.symbol), Rect2(rect.position + Vector2(2, (rect.size.y - px) * 0.5), Vector2(px, px)), Color(light, light, light))
 		var fs := int(rect.size.y * 0.46)
-		ci.draw_string_outline(UITheme.font_bold(), rect.position + Vector2(0, fs), "+%d" % int(use.plus), HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 3, fs, 4, UITheme.INK)
-		ci.draw_string(UITheme.font_bold(), rect.position + Vector2(0, fs), "+%d" % int(use.plus), HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 3, fs, UITheme.GOLD)
+		ci.draw_string_outline(UITheme.font_bold(), rect.position + Vector2(0, fs), "+%d" % int(use.plus), HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 3, fs, 4, UITheme.INK_BAND)
+		ci.draw_string(UITheme.font_bold(), rect.position + Vector2(0, fs), "+%d" % int(use.plus), HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 3, fs, UITheme.GOLD_LIGHT)
 	if bool(use.get("up", false)):
 		var c := Vector2(rect.end.x - 8, rect.position.y + 8)
-		ci.draw_circle(c, 7.0, Color(UITheme.WOOD_DARK, 0.85))
-		ci.draw_polyline(PackedVector2Array([c + Vector2(-4, 2), c + Vector2(0, -3), c + Vector2(4, 2)]), UITheme.GOLD, 2.0, true)
-	ci.draw_style_box(_box(Color.TRANSPARENT, UITheme.GOLD if bool(use.get("now", false)) else UITheme.PANEL_BORDER, 2), rect)
+		ci.draw_circle(c, 7.0, Color(UITheme.HOLLOW, 0.85))
+		ci.draw_polyline(PackedVector2Array([c + Vector2(-4, 2), c + Vector2(0, -3), c + Vector2(4, 2)]), UITheme.GOLD_LIGHT, 2.0, true)
+	# Was die nächste Monument-Stufe braucht, hat die helle Linie des Gewählten; sonst die leise Linie.
+	ci.draw_style_box(_box(Color.TRANSPARENT, UITheme.GOLD_LIGHT if bool(use.get("now", false)) else UITheme.GOLD_SHADE, 2), rect)
 
 
 static func _box(fill: Color, border: Color, width: int) -> StyleBox:

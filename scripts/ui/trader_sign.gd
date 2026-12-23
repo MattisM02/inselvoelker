@@ -1,6 +1,7 @@
 extends Control
-## Kopfbereich des Fahrenden Händlers im Handelsfenster: gestreifte Markise, großes Gesicht, sein Kurs neben dem
-## durchgestrichenen normalen und eine große Marke je übrigem Tausch. Alles gezeichnet (keine Bilddateien).
+## Kopfbereich des Fahrenden Händlers im Handelsfenster: ein Angebot auf Pergament (Lesefläche, Tusche) mit
+## gestreifter Markise, großem Gesicht, seinem Kurs neben dem durchgestrichenen normalen und einer Marke je übrigem
+## Tausch. Alles gezeichnet (keine Bilddateien).
 ## Eigene Farben, die kein Volk hat: Orange und Creme.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -72,7 +73,7 @@ static func face(px: float) -> Control:
 
 ## Rahmen des Fensters, solange der Händler gewählt ist.
 static func frame() -> StyleBox:
-	return UITheme.frame_box(ORANGE, Color("#4a2812"), 4, UITheme.R_M, Vector2(16, 12))
+	return UITheme.frame_box(ORANGE, UITheme.NIGHT, 3, UITheme.R_L, Vector2(16, 12))
 
 
 func _init() -> void:
@@ -97,42 +98,39 @@ func set_active(on: bool, good: int) -> void:
 
 func _draw() -> void:
 	modulate = Color.WHITE if _active else Color(0.72, 0.68, 0.64)
-	var back := StyleBoxFlat.new()
-	back.bg_color = CLOTH
-	back.border_color = ORANGE
-	back.set_border_width_all(2)
-	back.set_corner_radius_all(8)
-	draw_style_box(back, Rect2(Vector2.ZERO, size))
-	# Markise: Streifen mit runden Zipfeln.
-	var n := int(size.x / STRIPE)
-	var w := size.x / n
+	# Das Angebot ist eine Lesefläche: Pergament mit Tuschelinie, oben die Markise des Händlers.
+	draw_style_box(UITheme.kt("perg"), Rect2(Vector2.ZERO, size))
+	var inset := 7.0
+	var room := size.x - inset * 2.0
+	var n := maxi(1, int(room / STRIPE))
+	var w := room / n
 	for i in n:
 		var col := ORANGE if i % 2 == 0 else CREAM
-		draw_circle(Vector2((i + 0.5) * w, 15), w * 0.5, col.darkened(0.14), true, -1.0, true)
-		draw_rect(Rect2(i * w, 0, w + 0.5, 15), col)
-	draw_rect(Rect2(0, 0, size.x, 3), Color(1, 1, 1, 0.25))
+		draw_circle(Vector2(inset + (i + 0.5) * w, 15), w * 0.5, col.darkened(0.14), true, -1.0, true)
+		draw_rect(Rect2(inset + i * w, 5, w + 0.5, 10), col)
+	draw_line(Vector2(inset, 5), Vector2(size.x - inset, 5), UITheme.SEPIA, 1.0, true)
 	Face.draw_face(self, Rect2(10, 1, 82, 82))
 	var title := UITheme.font_title()
-	var word := tr("Fahrender Händler")
-	var fs := 24
-	while fs > 14 and title.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x * 0.5 - 108:
+	var word := UITheme.caps(tr("Fahrender Händler"))
+	var fs := UITheme.fs(UITheme.FS_SUBHEAD)
+	while fs > UITheme.MIN_FONT and title.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x * 0.5 - 108:
 		fs -= 1
-	draw_string(title, Vector2(104, 58), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, CREAM)
-	draw_string(UITheme.font_body(), Vector2(104, 76), tr("nur in diesem Zug"), HORIZONTAL_ALIGNMENT_LEFT, 250, 16, Color("#f0c48c"))
+	draw_string(title, Vector2(104, 58), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.TUSCHE)
+	draw_string(UITheme.font_italic(), Vector2(104, 77), tr("nur in diesem Zug"), HORIZONTAL_ALIGNMENT_LEFT, 250, UITheme.fs(UITheme.FS_SMALL), UITheme.SEPIA)
 	# Kurs: der normale klein und durchgestrichen, seiner groß.
 	var bold := UITheme.font_bold()
 	var normal := int(_normal[_good]) if _good >= 0 and _good < _normal.size() and int(_normal[_good]) > 0 else int(_normal.slice(0, 5).max())
 	if normal > _rate:
-		draw_string(bold, Vector2(size.x * 0.5 + 14, 66), "%d:1" % normal, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(CREAM, 0.75))
-		draw_line(Vector2(size.x * 0.5 + 9, 63), Vector2(size.x * 0.5 + 55, 53), Color("#ff9a70"), 3.0, true)
-	draw_string(bold, Vector2(size.x * 0.5 + 72, 72), "%d:1" % _rate, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, CREAM)
-	# Eine Marke je Tausch: übrige golden, verbrauchte nur noch als leerer Umriss.
+		draw_string(bold, Vector2(size.x * 0.5 + 14, 66), "%d:1" % normal, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_LEAD, UITheme.SEPIA)
+		draw_line(Vector2(size.x * 0.5 + 9, 63), Vector2(size.x * 0.5 + 55, 53), UITheme.LACQUER, 2.4, true)
+	draw_string(bold, Vector2(size.x * 0.5 + 72, 72), "%d:1" % _rate, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FONT_SIZE_TITLE, UITheme.TUSCHE)
+	# Eine Marke je Tausch: übrige in Orange mit Tuscherand, verbrauchte nur noch als leerer Umriss.
 	for i in _total:
 		var c := Vector2(size.x - 40 - (_total - 1 - i) * 56, 55)
 		if i < _left:
-			draw_circle(c + Vector2(0, 2), 24, Color(0, 0, 0, 0.35), true, -1.0, true)
-			draw_circle(c, 23, CREAM, true, -1.0, true)
-			draw_circle(c, 20, ORANGE, true, -1.0, true)
-			draw_string(bold, c + Vector2(-20, 7), "%d:1" % _rate, HORIZONTAL_ALIGNMENT_CENTER, 40, 20, UITheme.INK)
+			draw_circle(c, 22, ORANGE, true, -1.0, true)
+			draw_arc(c, 22, 0, TAU, 40, UITheme.TUSCHE, 1.6, true)
+			draw_arc(c, 18.5, 0, TAU, 40, Color(UITheme.TUSCHE, 0.45), 0.8, true)
+			draw_string(bold, c + Vector2(-20, 7), "%d:1" % _rate, HORIZONTAL_ALIGNMENT_CENTER, 40, UITheme.FS_BODY, UITheme.TUSCHE)
 		else:
-			draw_arc(c, 21, 0, TAU, 32, Color(CREAM, 0.35), 2.0, true)
+			draw_arc(c, 21, 0, TAU, 32, Color(UITheme.SEPIA, 0.45), 1.3, true)

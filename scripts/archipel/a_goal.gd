@@ -5,6 +5,8 @@ extends Control
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
+const KtBox = preload("res://scripts/ui/kt_box.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
 const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 const Purpose = preload("res://scripts/archipel/a_purpose.gd")
@@ -53,9 +55,13 @@ func _draw() -> void:
 	if _goal.is_empty():
 		return
 	var rect := Rect2(Vector2.ZERO, SIZE)
+	# Tafel wie im Kit; ist die Stufe baubar, trägt sie die helle Linie und den Schein des Gewählten.
+	draw_style_box(UITheme.kt("aktiv") if _goal.ready else UITheme.kt("still"), rect)
 	if bool(_goal.ready):
-		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.5), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(6))
-	draw_style_box(UITheme.plaque_box(UITheme.WOOD_LIGHT if _goal.ready else UITheme.WOOD_DARK, UITheme.GOLD if _goal.ready else UITheme.BRASS_DARK, UITheme.R_M), rect)
+		var glow: KtBox = UITheme.kt("aktiv").duplicate()
+		glow.draw_center = false
+		glow.glow = true
+		draw_style_box(glow, rect)
 	Purpose.draw_picture(self, PICTURE, {"picture": "monument_%d" % (int(_goal.stage) + 1), "now": true}, _people)
 	PictureTile.draw_stages(self, {"stage": _goal.stage, "stages": 3}, PICTURE)
 	var cells: Array = _goal.goods + _goal.needs
@@ -83,7 +89,7 @@ func _draw_cell(r: Rect2, e: Dictionary, big: bool) -> void:
 			draw_texture_rect(icons.call(good - AGame.RAW), Rect2(x - arrow - small - 1.0, top + px - small, small, small), false)
 			if arrow > 0.0:
 				var tip := Vector2(x - 1.0, top + px - small * 0.5)
-				draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-7, -6), tip + Vector2(-7, 6)]), UITheme.GOLD)
+				draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-7, -6), tip + Vector2(-7, 6)]), UITheme.GOLD_LIGHT)
 		draw_texture_rect(icons.call(good), Rect2(x, top, px, px), false)
 	else:
 		_draw_need(Rect2(r.position.x + (r.size.x - px * 1.2) * 0.5, top, px * 1.2, px), NEED_PICTURES.get(str(e.key), {}))
@@ -93,7 +99,7 @@ func _draw_cell(r: Rect2, e: Dictionary, big: bool) -> void:
 	draw_string(font, Vector2(r.position.x, top + px + size_px * 0.5 + (12.0 if big else 8.0)), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, size_px,
 		UITheme.OK if done else UITheme.PARCHMENT)
 	if done:
-		SymbolIcon.draw_symbol(self, "haken", Rect2(minf(x + px - 8.0, r.end.x - 18.0), top - 4, 18, 18))
+		KtArt.draw(self, KtArt.icon("haken", 18.0, UITheme.MOSS_LINE), Rect2(minf(x + px - 8.0, r.end.x - 18.0), top - 4, 18, 18))
 
 
 func _draw_need(r: Rect2, look: Dictionary) -> void:
@@ -114,4 +120,4 @@ func _draw_need(r: Rect2, look: Dictionary) -> void:
 		uvs.append(Vector2(0.5, 0.5) + d * 0.46)
 	draw_colored_polygon(pts, Color.WHITE, uvs, tex)
 	pts.append(pts[0])
-	draw_polyline(pts, UITheme.PANEL_BORDER, 2.0, true)
+	draw_polyline(pts, UITheme.GOLD_SHADE, 1.3, true)
