@@ -182,6 +182,8 @@ Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige S
 - **Text** (19, `FS_BODY`): Fließtext, Hinweise, Tastenhinweise.
 - **Klein** (16, `FS_SMALL`): Nebentext, Beschriftungen, Protokoll. Kleinste Schrift im Spiel (`MIN_FONT`).
 
+Selbst gezeichneter Fließtext (`_draw`) bekommt 3 Pixel Zeilenabstand über `UITheme.para` (`LINE_GAP`), wie ihn Labels selbst mitbringen; ohne ihn steht die gekürzte Textschrift Zeile auf Zeile.
+
 Aufruf immer `UITheme.fs(UITheme.FS_…)`: Die Option „Schriftgröße“ wirkt darüber. Ausnahme ist Schrift, die in ein festes Feld eingepasst wird (`fit_text`, Zahl auf einer Münze); sie darf zwischen den Stufen liegen, nie unter 16.
 
 ### Named Rules

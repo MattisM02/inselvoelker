@@ -180,6 +180,8 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		who.custom_minimum_size.x = 57
 		who.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+		# Große Schrift (130 %): Der Name wird kleiner statt abgeschnitten („Spieler 1“ in 57 Pixel).
+		UITheme.fit_text(who, UITheme.fs(UITheme.FS_SMALL), UITheme.MIN_FONT)
 		who.add_theme_color_override("font_color", UITheme.GOLD if not bot else UITheme.PARCHMENT_DIM)
 		cell.add_child(who)
 		var vp := Label.new()
