@@ -144,8 +144,17 @@ func _victory(prefix: String, winner: int) -> void:
 	gs._show_victory_board()
 	await _wait(0.9)
 	await _shot("%s_6" % prefix)
-	await _wait(1.6)
+	# Bis die Kamera in der weiten Aufsicht steht (Gleitzeit zählt in Spielzeit, auf langsamen Rechnern länger).
+	for i in 600:
+		if not is_instance_valid(gs._party) or not gs._party._moving:
+			break
+		await get_tree().process_frame
+	await _wait(0.3)
 	await _shot("%s_7_tafel" % prefix)
+	# Ohne Tafel: was dahinter liegt.
+	gs.hud.modulate.a = 0.0
+	await _shot("%s_8_dahinter" % prefix)
+	gs.hud.modulate.a = 1.0
 
 
 ## Gebäude und Straßen der Titelinsel, dazu Werte für Verlauf und Würfel.
