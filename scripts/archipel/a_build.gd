@@ -203,7 +203,8 @@ func _blocked(id: String) -> String:
 				return "kein Wegstück frei"
 		"village":
 			if g.legal_villages(p).is_empty():
-				return "erst Weg bauen"
+				# Eingebaut (kein Wegstück und kein Dorfplatz frei): „erst Weg bauen“ wäre eine falsche Spur.
+				return "kein freier Platz" if g.legal_roads(p).is_empty() else "erst Weg bauen"
 		"harbor":
 			if g.legal_harbors(p).is_empty():
 				return "schon ein Hafen" if g.villages_of(p).any(func(vi: int): return g.board.vertices[vi].coastal) else "kein Küstendorf"
