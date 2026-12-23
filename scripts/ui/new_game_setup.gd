@@ -9,7 +9,7 @@ extends PanelContainer
 ## Lobby.BOARD_SIZES). Online hosten (online = true) zeigt nur Modus, Brett und Weiter: Online spielt jeder an
 ## seinem eigenen Rechner. Archipel spielt auf seiner eigenen Inselwelt; die Zeile zeigt das nur an.
 ## Siegpunkte (Mattis 23.12.2026): ebenfalls hier statt in der Lobby (values.win, Lobby.WIN_MIN bis zum
-## Höchstwert des Bretts). Unverändert folgt der Wert der Vorgabe der Brettgröße, sonst wird er begrenzt.
+## Höchstwert des Bretts). Jeder Wechsel der Brettgröße setzt den Wert auf deren Vorgabe, danach frei verstellbar.
 
 signal start_requested(values: Dictionary)
 signal closed
@@ -39,7 +39,7 @@ const ROW_FONT := UITheme.FS_SUBHEAD
 
 ## {controllers, players, board, win}
 var values := {"controllers": 1, "players": 1, "board": "standard", "win": 10}
-## Siegpunkte von Hand verändert? Dann bleiben sie beim Wechsel der Brettgröße (nur begrenzt).
+## Siegpunkte von Hand verändert? Dann bleiben sie beim erneuten Öffnen der Tafel (ein Brettwechsel setzt zurück).
 var win_touched := false
 static var last_win_touched := false
 ## Zuletzt gewählte Werte (bleiben bis zum Beenden erhalten).
@@ -181,8 +181,9 @@ func _change(step: int) -> void:
 				idx = posmod(idx + step, n)
 				if _board_ok(idx):
 					values.board = Lobby.BOARD_SIZES[idx][0]
-					if not win_touched:
-						values.win = _board_win()
+					# Mattis 23.12.2026: Jeder Wechsel der Brettgröße springt auf deren Vorgabe, auch nach Verstellen.
+					values.win = _board_win()
+					win_touched = false
 					_fit_win()
 					return
 		"win":
