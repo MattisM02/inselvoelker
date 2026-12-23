@@ -22,6 +22,9 @@ const DIGIT := 20
 ## Zeichen der Archipel-Waren (marks) und der Platz, um den ihre Spalte dafür breiter ist.
 const STAR := 17.0
 const MARK_W := 17.0
+## Tönung eines Warenbilds mit 0 (Archipel): ausgegraut, aber noch erkennbar. Mit OFF_TINT bei Deckkraft 0,6 lagen
+## die Bilder nur bei Kontrast 2:1 auf dem dunklen Holz (Kritik 23.12.), jetzt bei etwa 3:1.
+const EMPTY_ICON_TINT := Color(0.56, 0.53, 0.51)
 
 var counts: Array = [0, 0, 0, 0, 0]
 ## Eigene Bilder statt der Rohstoffmünzen (Archipel: die fünf Waren in derselben Reihenfolge); leer = Rohstoffe.
@@ -97,7 +100,7 @@ func _draw() -> void:
 			if flashing(r):
 				draw_circle(coin_center(r), COIN * 0.5 + COIN * 0.25 * _glow(r), Color(UITheme.LANTERN, 0.35 * _glow(r)))
 			draw_texture_rect(icons[r], Rect2(coin_center(r) - Vector2(COIN, COIN) * 0.55, Vector2(COIN, COIN) * 1.1), false,
-				Color(UITheme.OFF_TINT, 0.6) if empty else Color.WHITE)
+				EMPTY_ICON_TINT if empty else Color.WHITE)
 		elif sheet != null:
 			# Aufleuchten: fertiges Münzbild aus dem Blatt, nur der Lichtring wird gezeichnet.
 			ResCoin.draw_flash_under(self, coin_center(r), COIN * 0.5, _glow(r))

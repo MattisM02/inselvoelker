@@ -24,6 +24,11 @@ const SLOTS: Array[Vector2] = [Vector2(0.5, -0.36), Vector2(0.63, 0.1), Vector2(
 ## Heimatfeld: die fünf Werkstätten (Platz = Ware) stehen im Kreis ums Monument, in fester Größe.
 const HOME_SLOTS: Array[Vector2] = [Vector2(0.54, -0.31), Vector2(0.54, 0.31), Vector2(0.0, 0.62), Vector2(-0.54, 0.31), Vector2(-0.54, -0.31)]
 const HOME_SIZE := 1.4
+## Goldring um den gewählten Bauplatz der Feld-Ansicht: Außenmaß auf dem Heimatfeld und auf einem Zahlenfeld, Breite.
+const RING_HOME := 0.31
+const RING_FIELD := 0.42
+const RING_WIDTH := 0.08
+const RING_GLOW := 0.12
 ## Größe in den Kacheln der Leiste; auf dem Brett bestimmt _fit() die Größe (Vorschau: preview_size).
 const BUILDING_SCALE := 1.55
 ## Höchste Größe je Bauplatz: hinten und in der Mitte ist Luft, seitlich weniger, vorn neben dem Chip am wenigsten.
@@ -339,10 +344,17 @@ func select_pad(hi: int, s: int, ghost: Node3D) -> void:
 		m.albedo_color = Color("#cfae62")
 		m.emission_enabled = true
 		m.emission = Color("#cfae62")
-		m.emission_energy_multiplier = 0.6
+		# Wenig Eigenleuchten: Mit 0,6 wurde das Gold im warmen Licht fast so hell wie der Sand des Heimatfelds.
+		m.emission_energy_multiplier = RING_GLOW
 		_ring.material_override = m
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_pads.add_child(_ring)
+	# Der Ring liegt sichtbar außen um die Vorschau (Kritik 23.12.: mit 0,25 verschwand er ganz unter dem Gebäude).
+	# Auf dem Heimatfeld stehen die Plätze 0,62 auseinander: Der Ring bleibt innerhalb des halben Abstands.
+	var torus := _ring.mesh as TorusMesh
+	var outer := RING_HOME if is_home_field(hi) else RING_FIELD
+	torus.outer_radius = outer
+	torus.inner_radius = outer - RING_WIDTH
 	_ring.position = pos + Vector3(0, 0.03, 0)
 	if ghost == null:
 		return
