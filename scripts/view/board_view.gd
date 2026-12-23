@@ -2011,7 +2011,7 @@ static func _shore_radius() -> float:
 	return 1.0 + BEACH_W + BEACH_SLOPE_W * k
 
 
-## Wie _land_union_mesh, aber mit schrägen Seiten (Kegelstumpf je Feld): r_top auf y1, r_bot auf y0.
+## Vereinigte Landfläche mit schrägen Seiten (Kegelstumpf je Feld): r_top auf y1, r_bot auf y0.
 func _land_skirt_mesh(r_top: float, r_bot: float, y1: float, y0: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
