@@ -172,9 +172,16 @@ static func choose_place(sz: Vector2, at: Rect2, blocks: Array, soft: Array, scr
 		# die Tafel nicht 600 px von ihrem Knopf wegschieben.
 		for b in blocks:
 			var hard: float = r.intersection(b).get_area()
-			cost += hard * 10.0 + (r.grow(MARGIN).intersection(b).get_area() - hard) * 0.5
+			cost += hard * 10.0
+			# Der Rand zur Fläche, die die Stelle selbst trägt (etwa die Aktionsleiste um den Knopf), ist gewollt:
+			# Die Tafel steht direkt darüber.
+			if not (at.has_area() and b.intersects(at)):
+				cost += (r.grow(MARGIN).intersection(b).get_area() - hard) * 0.5
+		# Weiche Flächen (Insel) überlappen sich; jede Stelle der Tafel zählt höchstens einmal.
+		var soft_area := 0.0
 		for b in soft:
-			cost += r.intersection(b).get_area() * 0.05
+			soft_area += r.intersection(b).get_area()
+		cost += minf(soft_area, r.get_area()) * 0.05
 		if cost < best_cost:
 			best_cost = cost
 			best = p

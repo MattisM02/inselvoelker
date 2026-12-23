@@ -1721,8 +1721,12 @@ func _pop(seat: int, from: float) -> void:
 		return
 	# Feste Tafeln: kurzes Aufleuchten statt Größenänderung.
 	var p: Control = _cards[seat].panel
-	p.modulate = Color(1.25, 1.2, 1.1) if from >= 1.0 else Color(0.8, 0.8, 0.8)
-	create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(p, "modulate", Color.WHITE, UITheme.T_STD)
+	# Nur die Farbe leuchtet auf; die Deckkraft gehört der Dimmung wartender Plätze (_refresh_card) und bleibt.
+	var a := p.modulate.a
+	p.modulate = Color(1.25, 1.2, 1.1, a) if from >= 1.0 else Color(0.8, 0.8, 0.8, a)
+	var t := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_parallel()
+	for ch in ["r", "g", "b"]:
+		t.tween_property(p, "modulate:" + ch, 1.0, UITheme.T_STD)
 
 
 ## Volkswechsel: Wappen kurz aufspringen lassen.
