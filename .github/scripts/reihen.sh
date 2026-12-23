@@ -8,6 +8,11 @@ rot=()
 for eintrag in "$@"; do
   name="${eintrag%%|*}"
   args="${eintrag#*|}"
+  datei=$(grep -o 'res://[^ ]*' <<< "$args" | head -1)
+  if [ -n "$datei" ] && [ ! -f "${datei#res://}" ]; then
+    echo "--   $name (${datei} fehlt noch, übersprungen)" | tee -a testberichte/zusammenfassung.txt
+    continue
+  fi
   echo "::group::$name"
   start=$(date +%s)
   # shellcheck disable=SC2086
