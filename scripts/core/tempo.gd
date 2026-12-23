@@ -1,7 +1,8 @@
 extends RefCounted
 ## Spielgeschwindigkeit: die eine Stelle, an der aus der Einstellung (Settings „bot_speed“) ein Zeitfaktor wird.
-## Wirkt auf alles, worauf man wartet (Computerzüge, Würfel, Flüge, Einblendungen, Kamerafahrten), nicht auf Musik,
+## Wirkt auf alles, worauf man wartet (Computerzüge, Flüge, Einblendungen, Kamerafahrten), nicht auf Musik,
 ## Meer und Umgebung, Menüs, Eingaben und Online-Zeitlimits – deshalb kein Engine.time_scale.
+## Der Würfelflug selbst dauert immer wie bei „Normal“ (Mattis 23.12.2026), nur die Pausen drumherum werden kürzer.
 ## Gilt für diesen Rechner. Online führt der Host die Computer, also bestimmt seine Stufe ihren Takt.
 
 ## Dauer im Verhältnis zu „Normal“ (Stufen wie Settings.BOT_SPEEDS).

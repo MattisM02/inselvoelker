@@ -985,6 +985,9 @@ func _run() -> void:
 		s.pause_menu.options_changed.emit({"bot_speed": pair[0]})
 		s.close_pause()
 		ok(is_equal_approx(s.bot_delay, pair[1]) and s.options.speed == pair[0], "Pausemenü: %s wirkt sofort" % pair[0])
+		# Würfel immer gleich schnell (Mattis 23.12.2026): der Flug hängt nie am Tempo.
+		var want: float = minf(AScreen.BOT_THROW_SPEED if s.is_bot(s.game.current) else 1.0, AScreen.THROW_MAX)
+		ok(is_equal_approx(s.throw_speed(), want), "%s: Würfelflug wie bei Normal" % pair[0])
 	s.queue_free()
 	await get_tree().process_frame
 	# 2) Ein Mensch: würfeln, gegebenenfalls Sturm setzen, Zug beenden – einige Runden lang.
