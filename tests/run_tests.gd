@@ -93,7 +93,7 @@ func _initialize() -> void:
 		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
-		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
+		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
@@ -2684,6 +2684,73 @@ func test_settings() -> void:
 	eq(AudioServer.get_bus_index(Settings.BUS_MUSIC), mi, "kein doppelter Bus")
 	for b in Settings.BOARD_SIZES:
 		check(Game.load_config("res://data/balance.json", b[0]).size() > 0, "Brettgröße %s in balance.json" % b[0])
+
+
+## Fenster (Nachtschicht 23.12.): Lage, Größe und Bildschirm bleiben, nur sichtbare Lagen gelten, Alt+Enter wie F11.
+func test_window_options() -> void:
+	var s := Settings.sanitize({"window_rect": [100, 80, 1280, 720], "screen": 1})
+	eq([s.window_rect, s.screen], [[100, 80, 1280, 720], 1], "Fensterlage und Bildschirm bleiben")
+	eq(Settings.sanitize({"window_rect": [0, 0, 20, 10]}).window_rect, [], "winziges Fenster -> mittig")
+	eq(Settings.sanitize({"window_rect": "groß", "screen": "zwei"}).window_rect, [], "Unsinn -> mittig")
+	eq(Settings.sanitize({"window_rect": [1, 2, 3]}).window_rect, [], "zu wenig Werte -> mittig")
+	eq(Settings.sanitize({"window_rect": [1e12, 0, 800, 600]}).window_rect, [], "unmögliche Lage -> mittig")
+	eq(Settings.sanitize({"screen": 999}).screen, -1, "unbekannter Bildschirm -> Standard")
+	eq(Settings.defaults().window_rect, [], "erster Start: mittig")
+	var screens := [Rect2i(0, 0, 2560, 1400), Rect2i(2560, 0, 1920, 1040)]
+	eq(Settings.rect_screen(Rect2i(200, 100, 1280, 720), 32, screens), 0, "auf dem Hauptbildschirm")
+	eq(Settings.rect_screen(Rect2i(3000, 200, 1280, 720), 32, screens), 1, "auf dem zweiten Monitor")
+	eq(Settings.rect_screen(Rect2i(5000, 200, 1280, 720), 32, screens), -1, "Monitor abgesteckt -> mittig neu")
+	eq(Settings.rect_screen(Rect2i(200, 10, 1280, 720), 32, screens), -1, "Titelleiste über dem Rand -> mittig neu")
+	eq(Settings.rect_screen(Rect2i(-1200, 100, 1280, 720), 32, screens), -1, "großteils links draußen -> mittig neu")
+	var saved := Settings.defaults()
+	saved.merge({"window_mode": "window", "window_rect": [2700, 60, 1600, 900], "screen": 1}, true)
+	eq(Settings.save_settings(saved, TEST_SETTINGS), OK, "Fensterlage speichern")
+	eq(Settings.load_settings(TEST_SETTINGS), saved, "Fensterlage laden = gespeichert")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	# Alt+Enter und Alt+Ziffernblock-Enter schalten um wie F11 und lösen kein Bestätigen aus.
+	Settings.live_path = ""
+	var router = root.get_node("InputRouter")
+	var modes := []
+	var cmds := []
+	var on_mode := func(m: String): modes.append(m)
+	var on_cmd := func(_d: int, c: StringName): cmds.append(c)
+	router.window_mode_changed.connect(on_mode)
+	router.pressed.connect(on_cmd)
+	for code in [KEY_ENTER, KEY_KP_ENTER, KEY_F11]:
+		for down in [true, false]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code
+			ev.alt_pressed = code != KEY_F11
+			ev.pressed = down
+			router._input(ev)
+	router.window_mode_changed.disconnect(on_mode)
+	router.pressed.disconnect(on_cmd)
+	eq(modes.size(), 3, "Alt+Enter, Alt+Ziffernblock-Enter und F11 schalten den Fenstermodus um")
+	eq(cmds, [], "Alt+Enter bestätigt nichts")
+	# Wechsel bei offenen Optionen: Anzeige und Speicherstand folgen.
+	var o = OptionsList.new()
+	o.save_path = ""
+	o.setup(Settings.defaults())
+	o._on_window_mode("window")
+	eq([o.values.window_mode, o.value_text("window_mode")], ["window", "⯇ Fenster ⯈"], "F11 bei offenen Optionen: angezeigter Modus folgt")
+	o.free()
+
+
+## Sprachwechsel ohne Neustart: Tastenzeilen (beim Aufbau übersetzt) kommen in der neuen Sprache neu.
+func test_hint_language() -> void:
+	var row := HBoxContainer.new()
+	get_root().add_child(row)
+	var KH = load("res://scripts/ui/key_hints.gd")
+	I18n.apply("en")
+	KH.fill(row, "keyboard", "A: bestätigen · +: Pause")
+	var texts := func() -> Array:
+		return row.get_children().filter(func(c): return c is Label).map(func(l): return l.text)
+	eq(texts.call(), ["confirm", "Pause"], "englisch aufgebaut")
+	I18n.apply("de")
+	KH.refresh_all(self)
+	eq(texts.call(), ["bestätigen", "Pause"], "nach dem Wechsel deutsch")
+	row.free()
+	TranslationServer.set_locale("de")
 
 
 ## Spielgeschwindigkeit: ein Faktor für alle Dauern; Texte gedeckelt, Lesezeiten nie kürzer als bei „Normal“.

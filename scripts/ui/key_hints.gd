@@ -35,6 +35,24 @@ static func fill(row: HBoxContainer, kind: String, base: String, glyph := UIThem
 		if pair.keys.size() == 1:
 			text.set_meta("cmd", pair.keys[0])
 		row.add_child(text)
+	# Der Text wird hier schon übersetzt: beim Sprachwechsel baut refresh_all die Zeile aus base neu.
+	row.set_meta("key_hints", [kind, base, glyph, font, outline])
+
+
+## Sprache gewechselt (Optionen): alle Tastenzeilen im Baum in der neuen Sprache neu aufbauen. Eine Zeile mit
+## Meta "refill" (Callable) baut ihr Besitzer selbst (HUD: Zeile mit Zusatz „Volk“).
+static func refresh_all(tree: SceneTree) -> void:
+	if tree == null or tree.root == null:
+		return
+	for row in tree.root.find_children("*", "HBoxContainer", true, false):
+		if not row.has_meta("key_hints"):
+			continue
+		if row.has_meta("refill"):
+			(row.get_meta("refill") as Callable).call()
+			continue
+		var a: Array = row.get_meta("key_hints", [])
+		if a.size() == 5:
+			fill(row, a[0], a[1], a[2], a[3], a[4])
 
 
 ## Maus: Befehl der Taste unter pos (wie ein Druck auf sie), leer = keine.
