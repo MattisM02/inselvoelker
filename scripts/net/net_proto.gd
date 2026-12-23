@@ -20,7 +20,7 @@ const LOBBY_CMDS: Array = ["left", "right", "accept", "back", "pick"]
 const ACTIONS: Array[String] = [
 	"place_setup_settlement", "place_setup_road", "roll", "discard", "move_storm", "steal",
 	"build_road", "build_settlement", "build_city", "buy_dev", "bank_trade", "propose_trade",
-	"respond_trade", "play_dev", "build_free_road", "finish_free_roads", "use_ability", "buy_ability_level", "end_turn", "undo",
+	"respond_trade", "cancel_trade", "play_dev", "build_free_road", "finish_free_roads", "use_ability", "buy_ability_level", "end_turn", "undo",
 ]
 const DEV_TYPES: Array[String] = ["guard", "road_building", "discovery", "monopoly"]
 
@@ -145,7 +145,7 @@ static func check_action(a: String, args: Array) -> String:
 		return "Unbekannte Aktion"
 	var ok := false
 	match a:
-		"roll", "buy_dev", "buy_ability_level", "finish_free_roads", "end_turn", "undo":
+		"roll", "buy_dev", "buy_ability_level", "finish_free_roads", "end_turn", "undo", "cancel_trade":
 			ok = args.is_empty()
 		"place_setup_settlement", "place_setup_road", "move_storm", "build_road", "build_settlement", "build_city", "build_free_road":
 			ok = args.size() == 1 and _is_int(args[0], 0, 100000)
@@ -158,7 +158,8 @@ static func check_action(a: String, args: Array) -> String:
 		"propose_trade":
 			ok = args.size() == 3 and _is_int(args[0], 0, 7) and _is_res_list(args[1]) and _is_res_list(args[2])
 		"respond_trade":
-			ok = args.size() == 1 and args[0] is bool
+			# [annehmen] oder [annehmen, Nummer des Angebots] (dann gilt die Antwort nur für genau dieses).
+			ok = args.size() in [1, 2] and args[0] is bool and (args.size() == 1 or _is_int(args[1], 0, 1 << 30))
 		"play_dev":
 			ok = args.size() == 2 and args[0] is String and args[0] in DEV_TYPES and args[1] is Dictionary and _dev_args_ok(args[0], args[1])
 		"use_ability":

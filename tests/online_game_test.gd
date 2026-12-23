@@ -15,6 +15,7 @@ const NetHost = preload("res://scripts/net/net_host.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
 const PlayerNames = preload("res://scripts/core/player_names.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 
 const KEYBOARD := -1
 ## Animationen laufen im Test schneller (die Verbindung selbst misst echte Zeit).
@@ -36,6 +37,9 @@ var _shot_done := {}
 var _stats := {"requests": 0, "rejects": 0, "leak": false, "dice": 0, "discards": 0, "reconnects": 0, "summaries": 0}
 ## Der Gast trennt in diesem Zug einmal die Verbindung und kommt nach ein paar Sekunden zurück.
 const CUT_TURN := 8
+## Host tabbt in diesen Zügen raus (vor dem Abriss des Gastes).
+const AWAY_FROM := 3
+const AWAY_TO := 6
 ## Online-Zeiger: So viele Platzwahlen je Seite fahren sichtbar über ein paar Plätze, bevor gewählt wird.
 const POINT_PICKS := 6
 ## Zeiger beider Seiten: gesehen (Bilder mit Zeiger des anderen), eigener Platz gezeigt (Fehler), längste Zeit
@@ -201,7 +205,8 @@ func run_host() -> void:
 	_remote = remote
 	eq(range(gs.seats.size()).filter(func(i): return gs.is_cpu(i)).size(), 2, "zwei Computerplätze")
 	check(gs.can_save(), "der Host speichert die Partie")
-	var seen := {"net": false, "remote_roll": false, "away": false, "away_moves": 0}
+	var seen := {"net": false, "remote_roll": false, "away": false, "away_moves": 0, "host_away": false,
+		"host_back": false, "away_guest_steps": 0, "away_guest_roll": false}
 	var ok := await drive_host(gs, seen)
 	check(ok, "Host: Partie läuft bis zum Ende durch")
 	if not ok:
@@ -210,6 +215,9 @@ func run_host() -> void:
 	eq(g.phase, Game.Phase.GAME_OVER, "Host: Spielende (Zug %d)" % g.turn_number)
 	check(seen.net, "der Host hat auf Züge des Gastes gewartet")
 	check(seen.remote_roll, "der Gast hat am Host gewürfelt")
+	check(seen.host_back, "Host war rausgetabbt und ist zurück")
+	check(seen.away_guest_roll, "Gast würfelt, während der Host rausgetabbt ist")
+	check(seen.away_guest_steps >= 3, "Gast spielt weiter, während der Host rausgetabbt ist (%d Schritte)" % seen.away_guest_steps)
 	check(seen.away, "Verbindung des Gastes riss ab: Der Computer hat den Platz vertreten")
 	check(gs.is_remote(remote) and not gs.is_cpu(remote), "danach gehört der Platz wieder dem Gast")
 	check(s.host.is_online(s.host.gid_of_seat(remote)), "Verbindung hält die ganze Partie")
@@ -291,8 +299,28 @@ func drive_host(gs, seen: Dictionary) -> bool:
 		if now_sig != sig:
 			sig = now_sig
 			changed = Time.get_ticks_msec()
+			if seen.host_away and g.active == _remote:
+				seen.away_guest_steps += 1
 		elif Time.get_ticks_msec() - changed > STUCK_MS:
 			break
+		# Host tabbt raus (Züge AWAY_FROM bis AWAY_TO): Fokusverlust wie vom Betriebssystem, mit Fenster
+		# zusätzlich echt minimiert. Der Gast muss in der Zeit weiter würfeln, bauen und handeln können.
+		if not seen.host_away and not seen.host_back and g.turn_number >= AWAY_FROM:
+			seen.host_away = true
+			main.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+			check(Settings.background, "Host im Hintergrund: Fokusverlust erkannt")
+			check(not get_tree().paused, "Host im Hintergrund: Online nie pausiert")
+			check(Engine.max_fps >= 30, "Host im Hintergrund: Takt mindestens 30 Bilder (ist %d)" % Engine.max_fps)
+			if DisplayServer.get_name() != "headless":
+				check(DisplayServer.window_get_vsync_mode() == DisplayServer.VSYNC_DISABLED, "Host im Hintergrund: ohne Vsync")
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+		elif seen.host_away and g.turn_number >= AWAY_TO:
+			seen.host_away = false
+			seen.host_back = true
+			if DisplayServer.get_name() != "headless":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			main.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+			check(not Settings.background, "Host wieder im Vordergrund")
 		if g.phase == Game.Phase.GAME_OVER:
 			return true
 		if not is_instance_valid(gs):
@@ -302,6 +330,8 @@ func drive_host(gs, seen: Dictionary) -> bool:
 			seen.net = true
 		if gs.mode == "throwing" and gs.is_remote(gs.mode_player):
 			seen.remote_roll = true
+			if seen.host_away:
+				seen.away_guest_roll = true
 		if gs.seats.any(func(e): return bool(e.get("away", false))):
 			if not seen.away:
 				shot("s4_01_host_gast_getrennt")
