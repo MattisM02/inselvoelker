@@ -360,8 +360,14 @@ Rest erledigt der Gastgeber, der jeden Neuen sieht und bestätigt.
      DTLS allein beweist also nicht, wer der Host ist; das beweist der Schlüsselaustausch.
 5. **Keine Objekte, kein Code über das Netz.** Nachrichten sind schlichtes JSON aus Zahlen, Text, Listen und
    Wörterbüchern. Kein `bytes_to_var`, kein `str_to_var`. Tiefe und Größe sind begrenzt.
-6. **Größenlimit:** Gast → Host höchstens 2 KB je Nachricht, Host → Gast höchstens 512 KB.
+6. **Größenlimit:** Gast → Host höchstens 2 KB je Nachricht, Host → Gast höchstens 512 KB. Gepackte Nachrichten
+   werden in Schritten entpackt und bei Überschreiten der Grenze abgebrochen (keine Packbombe). Gast-Nachrichten
+   müssen gültiges UTF-8 ohne Nullzeichen sein.
 7. **Ratenlimit:** je Gast 60 Nachrichten auf einmal, dauerhaft 30 je Sekunde; wer mehr schickt, wird getrennt.
+   Höchstens 16 offene Wünsche je Gast. Anmeldungen (jede kostet den Host ~0,1 s Rechenzeit für den
+   Schlüsselaustausch): je Adresse 12 auf einmal, dann eine je 2 s, alle zusammen 24 auf einmal, dann eine je
+   Sekunde; darüber antwortet der Host „gerade keine Anmeldung“, ohne zu rechnen.
+   Namen verlieren Steuer- und unsichtbare Zeichen (Zeilenumbrüche werden zu Leerzeichen).
 8. **Strenge Formprüfung** jeder Gast-Nachricht (`scripts/net/net_proto.gd`) und jeder Nachricht am Treffpunkt
    (`NetMeet.form_ok`): nur bekannte Arten und Felder, jedes mit Typ und Bereich.
 9. **Zeitlimits:** 10 s für den Verbindungsaufbau, 8 s für die Anmeldung; ein Wunsch wartet höchstens 20 s.
@@ -425,6 +431,12 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 ## Tests
 
 `godot --headless --audio-driver Dummy --path . -s res://tests/net_test.gd`
+
+`godot --headless --audio-driver Dummy --path . -s res://tests/net_fuzz_test.gd` (unter 2 Minuten: ein Test-Gast
+schickt dem eigenen Host zufällige, zu große, abgeschnittene und falsch gepackte Nachrichten, alte Versionen,
+Wünsche außerhalb seines Zugs, Fluten von Nachrichten und Anmeldungen; Host bleibt stabil, Zustand gültig,
+Speicher wächst nicht. Engine-Meldungen bei abgebrochenen DTLS-Handschlägen und bei kaputtem Packinhalt hinter
+gültigem Kopf lassen sich aus dem Spiel nicht unterdrücken: höchstens eine Zeile je Verbindung, die dabei getrennt wird.)
 
 `godot --headless --audio-driver Dummy --path . -s res://tests/punch_test.gd` (Lochstanzen in einem nachgebauten
 Internet, `tests/sim_net.gd`: alle Paarungen von Router-Arten, gleiches WLAN, Anschluss hinter dem Netz des

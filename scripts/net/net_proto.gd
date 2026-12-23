@@ -34,8 +34,12 @@ static func encode(msg: Dictionary) -> PackedByteArray:
 
 
 ## Bytes -> Nachricht ({} bei allem, was nicht passt: zu groß, kein JSON, kein Wörterbuch, zu tief, ohne "t").
+## Nachrichten bis zur Größe einer Gast-Nachricht müssen gültiges UTF-8 ohne Nullzeichen sein: Sonst ersetzt die
+## Engine Zeichen still und schreibt je Nachricht eine Fehlerzeile ins Log (große Spielstände des Hosts: ohne Prüfung).
 static func decode(data: PackedByteArray, max_bytes: int) -> Dictionary:
 	if data.is_empty() or data.size() > max_bytes:
+		return {}
+	if data.size() <= MAX_CLIENT_BYTES and not utf8_ok(data):
 		return {}
 	var text := data.get_string_from_utf8()
 	if text == "":
@@ -48,6 +52,46 @@ static func decode(data: PackedByteArray, max_bytes: int) -> Dictionary:
 	if not out is Dictionary or not out.get("t") is String:
 		return {}
 	return out
+
+
+## Gültiges UTF-8 ohne Nullzeichen (kürzeste Form, keine Ersatzhälften, höchstens U+10FFFF).
+static func utf8_ok(data: PackedByteArray) -> bool:
+	var i := 0
+	var n := data.size()
+	while i < n:
+		var b := data[i]
+		if b < 0x80:
+			if b == 0:
+				return false
+			i += 1
+			continue
+		var more := 0
+		var lo := 0x80
+		var hi := 0xbf
+		if b >= 0xc2 and b <= 0xdf:
+			more = 1
+		elif b >= 0xe0 and b <= 0xef:
+			more = 2
+			if b == 0xe0:
+				lo = 0xa0
+			elif b == 0xed:
+				hi = 0x9f
+		elif b >= 0xf0 and b <= 0xf4:
+			more = 3
+			if b == 0xf0:
+				lo = 0x90
+			elif b == 0xf4:
+				hi = 0x8f
+		else:
+			return false
+		if i + more >= n:
+			return false
+		for k in more:
+			var c := data[i + 1 + k]
+			if c < (lo if k == 0 else 0x80) or c > (hi if k == 0 else 0xbf):
+				return false
+		i += more + 1
+	return true
 
 
 ## JSON kennt nur Kommazahlen und Text-Schlüssel: ganze Zahlen und Zahl-Schlüssel wiederherstellen.
