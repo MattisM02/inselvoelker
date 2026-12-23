@@ -1372,11 +1372,15 @@ func _process(delta: float) -> void:
 			countdown = COUNTDOWN
 		countdown -= delta
 		_bar.value = clampf(1.0 - countdown / COUNTDOWN, 0.0, 1.0)
+		_bar.modulate.a = 1.0
 		if countdown <= 0.0 and net_role != "guest":
 			_try_start()
 	else:
 		countdown = -1.0
 		_bar.value = 0.0
+		# Der Balken zählt nur den Start herunter; leer sähe er aus wie ein Fortschritt, der hängt.
+		# Ausgeblendet bleibt sein Platz (die Zeile darüber springt nicht).
+		_bar.modulate.a = 0.0
 
 
 # --- Darstellung -------------------------------------------------------------
@@ -1943,7 +1947,7 @@ func _refresh_card(i: int) -> void:
 	c.crest.visible = has_face
 	c.symbol.visible = not has_face
 	UITheme.set_fit_text(c.name, _people_name(idx))
-	c.name.add_theme_color_override("font_color", col.lerp(UITheme.PARCHMENT, 0.3))
+	c.name.add_theme_color_override("font_color", UITheme.people_text(col))
 	# Pfeile nur ausblenden (unsichtbar, Platz bleibt): Wappen und Karte stehen fest.
 	c.arrow_l.modulate.a = 0.0 if locked else 1.0
 	c.arrow_r.modulate.a = 0.0 if locked else 1.0

@@ -19,7 +19,8 @@ var _hovered := &""
 
 
 ## from_pl/to_pl: PlayerState. have: Hand des Empfängers; er bekommt give und gibt want.
-func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String) -> void:
+## you: Beschriftung des Empfängers („Du“; auf dem Sofa sein Name, damit klar ist, wer gefragt ist).
+func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool, kind: String, you := "Du") -> void:
 	add_theme_constant_override("separation", 8)
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	var top := HBoxContainer.new()
@@ -32,7 +33,7 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 	lanes.add_child(_lane(give, true))
 	lanes.add_child(_lane(want, false))
 	top.add_child(lanes)
-	top.add_child(_who(to_pl, "Du"))
+	top.add_child(_who(to_pl, you))
 	add_child(top)
 	add_child(_hand(have, give, want))
 	if not can_pay:

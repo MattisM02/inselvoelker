@@ -104,7 +104,7 @@ func _card(i: int) -> Control:
 	var med = load("res://scripts/ui/medallion.gd").make(str(e.people), col, 120.0)
 	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(med)
-	var volk := UITheme.label(str(e.people_name), "body", col.lerp(UITheme.PARCHMENT, 0.3))
+	var volk := UITheme.label(str(e.people_name), "body", UITheme.people_text(col))
 	volk.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	volk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(volk)

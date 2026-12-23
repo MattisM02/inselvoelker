@@ -32,16 +32,41 @@ static var _tex := {}
 static func texture(key: String) -> Texture2D:
 	if not _tex.has(key):
 		var path := CARD_DIR + key + ".webp"
-		_tex[key] = load(path) if ResourceLoader.exists(path) else null
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_tex[key] = ResourceLoader.load_threaded_get(path)  # von warm_up angestoßen: abholen
+		else:
+			_tex[key] = load(path) if ResourceLoader.exists(path) else null
 	return _tex[key]
 
 
 ## Alle Kartenbilder im Hintergrund laden (Hauptmenü), damit die erste Karte, Münze oder Ertragstafel in der
 ## Partie nicht 10–17 ms auf das Entpacken wartet. texture() übernimmt sie dann fertig.
+## Fertige Bilder holt _collect Bild für Bild ab: Jede nie abgeholte Anfrage bliebe beim Beenden als Leck übrig.
 static func warm_up() -> void:
+	var any := false
 	for f in ResourceLoader.list_directory(CARD_DIR):
-		if f.ends_with(".webp") and not _tex.has(f.get_basename()):
-			ResourceLoader.load_threaded_request(CARD_DIR + f)
+		if f.ends_with(".webp") and not _tex.has(f.get_basename()) \
+				and ResourceLoader.load_threaded_get_status(CARD_DIR + f) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			any = ResourceLoader.load_threaded_request(CARD_DIR + f) == OK or any
+	var tree := Engine.get_main_loop() as SceneTree
+	if any and tree != null and not tree.process_frame.is_connected(_collect):
+		tree.process_frame.connect(_collect)
+
+
+static func _collect() -> void:
+	var open := false
+	for f in ResourceLoader.list_directory(CARD_DIR):
+		var key := f.get_basename()
+		if not f.ends_with(".webp") or _tex.has(key):
+			continue
+		var st := ResourceLoader.load_threaded_get_status(CARD_DIR + f)
+		if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_FAILED:
+			_tex[key] = ResourceLoader.load_threaded_get(CARD_DIR + f)
+		elif st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			open = true
+	var tree := Engine.get_main_loop() as SceneTree
+	if not open and tree != null and tree.process_frame.is_connected(_collect):
+		tree.process_frame.disconnect(_collect)
 
 
 static func res_texture(r: int) -> Texture2D:

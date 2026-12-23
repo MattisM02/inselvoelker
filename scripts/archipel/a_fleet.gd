@@ -49,6 +49,9 @@ const SHIFT_PLACE := Vector3(0.8, 1.2, 4.0)
 ## So viel später legt das nächste Schiff an, und so lange wartet eins höchstens, bis der Weg frei ist.
 const STAGGER := 0.12
 const WAIT_OUT := 5.0
+## Bleibt in WAIT_OUT jede Abfahrt eine Begegnung (lange Fahrt quer über die Seewege anderer), wartet es lieber länger
+## am Steg (gröber gesucht, bis WAIT_LONG), als einen anderen Rumpf zu streifen.
+const WAIT_LONG := 30.0
 ## So viel schneller als der Händler dreht sich ein Schiff am Liegeplatz um.
 const TURN := 1.8
 ## So weit nach dem Ablegen ist der Steg wieder frei.
@@ -296,6 +299,7 @@ func _adopt() -> void:
 	var pool: Array[Ship] = ships.duplicate()
 	var kept: Array[Ship] = []
 	var jobs: Array = []
+	var retimes: Array = []
 	for i in order.routes.size():
 		if not _result.ways[i].is_empty():
 			var r: Array = order.routes[i]
@@ -308,7 +312,9 @@ func _adopt() -> void:
 		var s: Ship = job[1]
 		if s != null:
 			kept.append(s)
-			_relane(s, _result.ways[job[0]])
+			var rt := _relane(s, _result.ways[job[0]])
+			if not rt.is_empty():
+				retimes.append(rt)
 			continue
 		s = _hire(pool, r[0])
 		kept.append(s)
@@ -337,6 +343,11 @@ func _adopt() -> void:
 	for s in pool:
 		s.node.queue_free()
 	ships = kept
+	# Neu gelegte Fahrten abstimmen: erst jede für sich, dann noch einmal mit den neuen Plänen der anderen.
+	for pass_no in 2:
+		for rt: Array in retimes:
+			if (rt[0] as Ship).track == rt[1]:
+				_retime(rt[0], rt[1], rt[2], rt[3])
 	_fresh = false
 	_dispatch()
 	rig()
@@ -373,7 +384,7 @@ func _route_out(s: Ship) -> bool:
 
 
 ## Bringt ein Schiff an einen Platz: neue stehen gleich da, die anderen fahren hin.
-func _settle(s: Ship, at: Vector2, dir: Vector2) -> void:
+func _settle(s: Ship, at: Vector2, dir: Vector2, pace := SHIFT_PLACE) -> void:
 	if s.pos != Vector2.INF and not reduced and not _fresh:
 		# Vorwärts los und längsseits an: nie auf der Stelle drehen. Nur wenn dafür kein Platz ist, wie früher.
 		var along := dir if not s.ways.is_empty() else Vector2.ZERO
@@ -385,7 +396,7 @@ func _settle(s: Ship, at: Vector2, dir: Vector2) -> void:
 		if ride == null:
 			ride = lanes.ride(s.pos, Vector2.ZERO, at)
 		if ride != null:
-			_start(s, ride, 0.0, SHIFT_PLACE)
+			_start(s, ride, 0.0, pace)
 			return
 	_put(s, at, dir)
 
@@ -421,24 +432,62 @@ func _put(s: Ship, at: Vector2, dir: Vector2) -> void:
 	s.was_yaw = s.yaw
 
 
-## Derselbe Seeweg, vielleicht neu gelegt (ein Steg oder Schiff im Weg).
-func _relane(s: Ship, ways: Array[Track]) -> void:
+## Weiter als so weit (Feld-Einheiten) von der neu gelegten Linie fährt ein Schiff nicht mit Versatz auf ihr weiter.
+const RELANE_FAR := 0.6
+## So schnell (Feld-Einheiten/s) verschwindet ein Versatz höchstens.
+const SHIFT_EASE := 0.3
+
+
+## Derselbe Seeweg, vielleicht neu gelegt (ein Steg oder Schiff im Weg). Fährt das Schiff auf der neuen Linie weiter,
+## liefert es [Schiff, Linie, Stelle, Restzeit] für _retime, sonst [].
+func _relane(s: Ship, ways: Array[Track]) -> Array:
 	var old := s.ways
 	s.ways = ways
 	if ways[0] == old[0]:
-		return
+		return []
 	if not old.has(s.track):
 		if s.track != null or s.pos.distance_to(s.berth()) > 0.02:
 			_settle(s, s.berth(), s.bow())
-		return
+		return []
 	var track := ways[int(s.out)]
 	var at := track.near(s.pos, s.heading())
 	if at < 0.0 or at > track.length - 0.4:
 		_put(s, s.berth(), s.bow())
-		return
+		return []
 	var left := maxf(0.3, s.secs - s.t)
+	if s.pos.distance_to(track.at(at)) > RELANE_FAR:
+		# Die neue Linie führt ganz woanders entlang (z. B. um die andere Seite der Insel): kein Sprung dorthin,
+		# sondern auf freiem Weg von hier zum Ziel (wie beim Umlegen eines liegenden Schiffs).
+		_settle(s, s.berth(), s.bow(), CALM)
+		return [s, s.track, 0.0, s.secs] if s.track != null else []
 	s.shift = s.pos - track.at(at)
 	_start(s, track, at, Vector3(0, left, left))
+	return [s, track, at, left]
+
+
+## Nach dem Neulegen fährt das Schiff sofort weiter, ohne Abfahrt, die _time wählen könnte: Kreuzt die neue Linie
+## jetzt die eines anderen, nimmt es sich dafür etwas mehr oder weniger Zeit, so dass es niemanden streift.
+const RETIME := [1.0, 1.15, 0.9, 1.3, 0.8, 1.5, 1.75, 2.0]
+
+
+func _retime(s: Ship, track: Track, at: float, left: float) -> void:
+	var others: Array[Ship] = ships.filter(func(o): return o.moving() and o != s) + guests
+	if others.is_empty():
+		return
+	var gap := 0.06 if left < 2.0 else 0.2
+	var seen: Array = others.map(func(_o): return {})
+	var best := 1.0
+	var least := 9999
+	for f: float in RETIME:
+		_start(s, track, at, Vector3(0, left * f, left * f))
+		var poses := range(ceili(s.secs / gap)).map(func(i): return s.pose(i * gap))
+		var hits := _conflicts(s, poses, gap, others, least, seen)
+		if hits < least:
+			least = hits
+			best = f
+		if least == 0:
+			break
+	_start(s, track, at, Vector3(0, left * best, left * best))
 
 
 # ---------------------------------------------------------------- Fahrten
@@ -490,13 +539,15 @@ func _time(s: Ship, wait: float) -> int:
 		return 0
 	var gap := 0.06 if s.secs < 2.0 else 0.2
 	var poses := range(ceili(s.secs / gap)).map(func(i): return s.pose(i * gap))
-	while tries <= wait + WAIT_OUT and least > 0:
+	# Lagen der anderen je Zeitpunkt ab jetzt: hängen nicht von der eigenen Abfahrt ab, einmal je Aufruf gerechnet.
+	var seen: Array = others.map(func(_o): return {})
+	while tries <= wait + WAIT_LONG and least > 0:
 		s.t = -tries
-		var hits := _conflicts(s, poses, gap, others)
+		var hits := _conflicts(s, poses, gap, others, least, seen)
 		if hits < least:
 			least = hits
 			best = tries
-		tries += 0.4
+		tries += 0.4 if tries < wait + WAIT_OUT else 0.8
 	s.t = -best
 	return least
 
@@ -520,13 +571,24 @@ func _start(s: Ship, track: Track, from: float, pace: Vector3) -> void:
 
 
 ## Wie oft kämen sich das Schiff und andere fahrende zu nahe? poses = seine Lage alle gap Sekunden ab dem Ablegen.
-func _conflicts(s: Ship, poses: Array, gap: float, others: Array[Ship]) -> int:
+## Ab limit Treffern wird nicht weiter gezählt (die Abfahrt ist dann ohnehin nicht besser).
+## seen: je anderem Schiff schon gerechnete Lagen (Zeit in Hundertstelsekunden -> Lage), wird hier ergänzt.
+func _conflicts(s: Ship, poses: Array, gap: float, others: Array[Ship], limit := 9999, seen: Array = []) -> int:
 	var hits := 0
-	for o in others:
+	for k in others.size():
+		var o := others[k]
+		var memo: Dictionary = seen[k] if k < seen.size() else {}
 		for i in poses.size():
-			var his := o.pose(o.t + i * gap - s.t)
+			var when := i * gap - s.t
+			var key := roundi(when * 100.0)
+			var his: Array = memo.get(key, [])
+			if his.is_empty():
+				his = o.pose(o.t + when)
+				memo[key] = his
 			if poses[i][0].distance_squared_to(his[0]) < 0.8 and _apart(poses[i][0], poses[i][1] * HALF, his[0], his[1] * HALF) < TOUCH:
 				hits += 1
+				if hits >= limit:
+					return hits
 	return hits
 
 
@@ -581,7 +643,8 @@ func _voyage(s: Ship) -> void:
 	if (waits or s.docked) and s.t < s.secs:
 		s.docked = false
 		_call("off", s)
-	s.shift *= exp(-step * 3.0)
+	# Weich, aber nie schneller als SHIFT_EASE: sonst schießt das Schiff nach dem Neulegen kurz los.
+	s.shift = s.shift.move_toward(s.shift * exp(-step * 3.0), SHIFT_EASE * step)
 	var pose := s.pose(s.t)
 	var at := pose[0] + s.shift
 	var v := s.pos.distance_to(at) / DT

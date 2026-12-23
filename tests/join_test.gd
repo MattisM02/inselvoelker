@@ -11,14 +11,18 @@ var passed := 0
 var failed := 0
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	var saves := TestSaves.isolate("join_test_saves")
 	test_lobby_join_flow()
 	test_lobby_goal()
 	test_setup_board()
 	TestSaves.clear(saves)
 	print("JOIN_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	get_tree().quit(0 if failed == 0 else 1)
+	get_tree().quit(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:

@@ -17,7 +17,8 @@ void vertex() {
 	age = fract(clock / period + phase);
 	vec3 off = vec3((sin(age * 5.0 + phase * 9.0) * 0.03 + age * 0.05) * calm, age * rise * calm, 0.0);
 	vec3 center = (MODEL_MATRIX * vec4(off, 1.0)).xyz;
-	float s = size * (0.55 + 0.6 * age);
+	// INSTANCE_CUSTOM.y: 1 = Quelle ausgeblendet (Bauwagen hinter einem Gebäude), Wölkchen schrumpfen auf 0.
+	float s = size * (0.55 + 0.6 * age) * (1.0 - INSTANCE_CUSTOM.y);
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
 	vec3 up = INV_VIEW_MATRIX[1].xyz;
 	vec3 world = center + (right * VERTEX.x + up * VERTEX.y) * s;

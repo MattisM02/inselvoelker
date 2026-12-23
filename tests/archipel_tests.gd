@@ -20,7 +20,11 @@ var _checks := 0
 const MonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _initialize() -> void:
+	ErrorGuard.install()
 	_test_map()
 	_test_start()
 	_test_yield_and_fleiss()
@@ -46,7 +50,7 @@ func _initialize() -> void:
 	_test_bot_thinker()
 	_test_rand_boxed_in()
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
-	quit(0 if _fails == 0 else 1)
+	quit(ErrorGuard.code(_fails == 0))
 
 
 func _ok(cond: bool, text: String) -> void:
@@ -178,7 +182,8 @@ func _coast(g: AGame) -> Dictionary:
 ## Schiffe pendeln von selbst ruhig auf ihrem Seeweg: hinüber, kurze Rast, zurück, ohne Land, Steg oder einander zu berühren.
 func _test_fleet() -> void:
 	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
-	for sd in [1, 2, 3, 4, 5, 7, 11, 42]:
+	# 12, 13, 17, 63: enge Karten, auf denen sich Schiffe früher streiften (alle 200 Seeds: tools/fleet_scan.gd).
+	for sd in [1, 2, 3, 4, 5, 7, 11, 12, 13, 17, 42, 63]:
 		var g := _game(sd)
 		var coast := _coast(g)
 		var islands: Array = coast.keys()

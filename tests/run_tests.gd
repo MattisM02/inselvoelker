@@ -94,12 +94,12 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_tempo", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest",
+		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
+		"test_mouse_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 	]
@@ -3748,6 +3748,45 @@ func test_board_extend_matches_build() -> void:
 	ref.free()
 
 
+## Archipel: Verschwindet der Bauwagen hinter einem Gebäude, verschwindet auch sein Rauch (INSTANCE_CUSTOM.y = 1);
+## wird der Platz frei, raucht er wieder.
+func test_bauwagen_smoke_hides() -> void:
+	var cfg := AGame.load_config()
+	var g := AGame.new()
+	g.setup(cfg, ["handelsliga", "bergvolk", "waldlaeufer"], 11)
+	for hi in g.board.hexes.size():
+		g.visible[hi] = true
+	var vm := AViewModel.new()
+	vm.setup(g)
+	var v: BoardView = _archipel_view()
+	v.build(vm)
+	var hx: int = v._easter_egg_hex()
+	var wagon: Array = []
+	for e in v._hex_props.get(hx, []):
+		if e[0].has_meta("smoke"):
+			wagon = e
+	check(not wagon.is_empty(), "Bauwagen mit Rauch auf Feld %d" % hx)
+	if wagon.is_empty():
+		v.free()
+		return
+	var shade := func() -> float:
+		# Headless liefert der Dummy-Renderer keine MultiMesh-Daten zurück: die Ansicht merkt sich denselben Wert.
+		return float(wagon[0].get_meta("smoke").get_meta("hidden"))
+	eq(shade.call(), 0.0, "Bauwagen frei: Rauch sichtbar (INSTANCE_CUSTOM.y = 0)")
+	v.clear_props(hx, [[wagon[1], 0.3]], true)
+	check(bool(wagon[0].get_meta("gone", false)), "Gebäude verdrängt den Bauwagen")
+	eq(shade.call(), 1.0, "Bauwagen verdeckt: Rauch ausgeblendet")
+	v.clear_props(hx, [], true)
+	eq(shade.call(), 0.0, "Platz wieder frei: Rauch wieder da")
+	# Voller Neuaufbau mit verdrängtem Bauwagen: Rauch gleich ausgeblendet.
+	v.clear_props(hx, [[wagon[1], 0.3]], true)
+	v.build(vm)
+	for e in v._hex_props.get(hx, []):
+		if e[0].has_meta("smoke"):
+			eq(float(e[0].get_meta("smoke").get_meta("hidden")), 1.0, "Neuaufbau: verdeckter Bauwagen raucht nicht")
+	v.free()
+
+
 func _archipel_view() -> BoardView:
 	var v: BoardView = BoardView.new()
 	v.fit_margins = [300, 56, 12, 150]
@@ -5701,7 +5740,8 @@ func test_recap_sums() -> void:
 		g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 900 + n)
 		g.undo_enabled = true
 		var recs: Array = []
-		g.event.connect(func(kind: String, d: Dictionary):
+		# Gemerkt, damit die Verbindung am Ende gelöst wird: der Lambda hält g, g hält den Lambda (sonst Leck).
+		var on_event := func(kind: String, d: Dictionary):
 			for r in recs:
 				r.note(kind, d, g)
 			if kind != "turn":
@@ -5746,12 +5786,13 @@ func test_recap_sums() -> void:
 				bad.append("nach dem Laden anders")
 			var prev: int = g.prev_in_turn(p)
 			recs[prev].begin(g, prev, open)
-		)
+		g.event.connect(on_event)
 		var me := Bot.new(50 + n)
 		for i in 6000:
 			if g.phase == Game.Phase.GAME_OVER:
 				break
 			me.step(g)
+		g.event.disconnect(on_event)
 	eq(bad.slice(0, 3), [], "Gründe passen immer zur Hand (%d Abweichungen)" % bad.size())
 	check(shown[0] > 500, "viele Tafeln geprüft (%d)" % shown[0])
 	for why in ["yield", "stolen", "raid", "discard", "monopoly", "trade"]:
@@ -6008,6 +6049,20 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+## Sofa-Mehrspieler (vier Menschen, Tastatur geteilt, zwei Controller) in eigenem Prozess: ganze Partien klassisch und
+## Archipel, fremde Geräte bewirken nichts, Wappen vor den Tasten und Name im Angebot (tests/sofa_test.gd).
+func test_sofa_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/sofa_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("SOFA_TEST Ergebnis"), "Sofa-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "sofa_test: " + line.strip_edges())
+	eq(code, 0, "sofa_test.tscn Exit-Code")
 
 
 ## Feste Knöpfe (Regel von Mattis): tests/layout_test.tscn prüft alle Bildschirme auf 0 px Verschiebung bei

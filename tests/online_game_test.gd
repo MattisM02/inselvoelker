@@ -47,7 +47,11 @@ const POINT_PICKS := 6
 var _ptr := {"seen": 0, "own": 0, "stale": 0, "run": 0, "picks": 0, "kinds": {}}
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _ready() -> void:
+	ErrorGuard.install()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--guest="):
 			_code = a.get_slice("=", 1)
@@ -78,7 +82,7 @@ func _ready() -> void:
 	await frames(3)
 	TestSaves.clear(_saves)
 	say("ONLINE_GAME_TEST%s Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [" (Gast)" if guest else "", passed, failed])
-	get_tree().quit(0 if failed == 0 else 1)
+	get_tree().quit(ErrorGuard.code(failed == 0))
 
 
 ## Ausgabe; die zweite Instanz schreibt zusätzlich in eine Datei neben ihrem Ergebnis (ihr Fenster sieht niemand).

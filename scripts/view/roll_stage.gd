@@ -326,7 +326,7 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", UiTheme.GAP_L)
 		line.add_child(_crest(fx.game, p, 40.0))
-		var name_l := _title_label(fx._name(p), 24, fx._color(p).lightened(0.35))
+		var name_l := _title_label(fx._name(p), 24, UiTheme.people_text(fx._color(p), UiTheme.WOOD, 0.35))
 		name_l.custom_minimum_size = Vector2(190, 0)
 		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(name_l)

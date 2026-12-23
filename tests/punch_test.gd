@@ -15,14 +15,18 @@ var passed := 0
 var failed := 0
 
 
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+
 func _initialize() -> void:
+	ErrorGuard.install()
 	for t in ["test_code", "test_meet", "test_stun", "test_matrix", "test_same_lan", "test_carrier", "test_ipv6",
 			"test_no_stun", "test_wrong_key", "test_late_reply"]:
 		var before := failed
 		call(t)
 		print("%s  %s" % ["PASS" if failed == before else "FAIL", t])
 	print("PUNCH_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
-	quit(0 if failed == 0 else 1)
+	quit(ErrorGuard.code(failed == 0))
 
 
 func check(cond: bool, msg: String) -> bool:

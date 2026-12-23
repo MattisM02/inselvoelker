@@ -141,6 +141,10 @@ var _hint_sig := ""
 ## Grundtext und Gerät der Tastenzeile (Neuaufbau beim Sprachwechsel).
 var _hint_base := ""
 var _hint_kind := "generic"
+## Sofa (mehrere Menschen an diesem Rechner): Wappen des Menschen, dem die Tastenzeile gilt, vor den Tasten.
+## {people, color}; leer = keins (ein Mensch, Computer am Zug).
+var _hint_owner := {}
+const HINT_OWNER_PX := 30.0
 var _toast  # EventRibbon (scripts/ui/event_ribbon.gd); .text und .visible wie früher beim Label
 var _cue  # EventRibbon: kurzer Hinweis oben statt der Aufforderungszeile
 var _cue_text := ""
@@ -188,7 +192,9 @@ static func add_studs(panel: Control) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	resized.connect(_fit_rooms)
+	# _ready läuft erneut, wenn die Leiste neu eingehängt wird.
+	if not resized.is_connected(_fit_rooms):
+		resized.connect(_fit_rooms)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
@@ -945,7 +951,19 @@ func set_hint(text: String) -> void:
 func set_hint_keys(kind: String, base: String) -> void:
 	_hint.text = ControllerType.hint_text(kind, base)
 	_hint.visible = false
-	_fill_hint_row(kind + "|" + base, base, kind)
+	_fill_hint_row(kind + "|" + base + "|" + str(_hint_owner.get("people", "")), base, kind)
+
+
+## Wem die nächste Tastenzeile gilt (Sofa): people = Volk des Menschen, leer = niemand Bestimmtes.
+## Steht vor set_hint_keys; die Tasten selbst bleiben, wo sie sind (die Zeile wächst nach links).
+func set_hint_owner(people: String, col := Color.WHITE) -> void:
+	_hint_owner = {} if people == "" else {"people": people, "color": col}
+
+
+## Volk des Wappens, das gerade vor der Tastenzeile steht (Sofa), sonst leer.
+func hint_owner() -> String:
+	var med := _hint_row.get_node_or_null("HintOwner")
+	return str(med.people_id) if med != null else ""
 
 
 ## Maus: Befehl der Tastenzeile unten rechts unter pos, leer = keiner.
@@ -960,6 +978,18 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 	_hint_base = base
 	_hint_kind = kind
 	KeyHints.fill(_hint_row, kind, base, UITheme.KEY_GLYPH, UITheme.FS_BODY, true)
+	if base != "" and not _hint_owner.is_empty():
+		# Sofa: Wappen in Spielerfarbe vorn, damit jeder sieht, wessen Gerät diese Tasten meint.
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(4, 0)
+		_hint_row.add_child(gap)
+		_hint_row.move_child(gap, 0)
+		var med = Medallion.make(str(_hint_owner.people), _hint_owner.color, HINT_OWNER_PX)
+		med.name = "HintOwner"
+		med.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		med.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hint_row.add_child(med)
+		_hint_row.move_child(med, 0)
 	# Auf der Aktionsleiste (beide Spiele) steht dazu die Taste der Volkskarte (K / rechter Stickdruck).
 	if base.begins_with("Links/Rechts: ") and base.contains("A: ausführen"):  # i18n: aus
 		var gap := Control.new()
@@ -1565,11 +1595,12 @@ func overlay_extra_text() -> String:
 ## Pfeil zu dir; unten die Karten, die du gibst, auf deiner Seite mit Pfeil zu ihm. Beim Öffnen gleiten beide
 ## Reihen einmal in ihre Richtung. Darunter deine Karten „jetzt → danach“; fehlt etwas, ist die Karte
 ## ausgegraut mit Warnzeichen. Unten große Knöpfe Annehmen / Ablehnen (Maus über offer_hover()).
-func show_offer(from_pl, to_pl, give: Array, want: Array, can_pay: bool, kind := "generic") -> void:
+## by_name: Sofa (mehrere Menschen hier) – der Empfänger steht mit Namen statt „Du“ da.
+func show_offer(from_pl, to_pl, give: Array, want: Array, can_pay: bool, kind := "generic", by_name := false) -> void:
 	show_overlay("Handelsangebot", "", "", to_pl.color(), to_pl.people_id, false)
 	_overlay_medallion.visible = false
 	_offer = OfferCard.new()
-	_offer.setup(from_pl, to_pl, to_pl.res, give, want, can_pay, kind)
+	_offer.setup(from_pl, to_pl, to_pl.res, give, want, can_pay, kind, to_pl.short_name() if by_name else "Du")
 	_offer_buttons = _offer.buttons
 	_overlay_extra.add_child(_offer)
 

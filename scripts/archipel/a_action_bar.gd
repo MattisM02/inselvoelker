@@ -153,13 +153,21 @@ func handle(cmd: StringName) -> void:
 	if items.is_empty():
 		return
 	index = wrapi(index + (1 if cmd == &"right" or cmd == &"down" else -1), 0, items.size())
-	Audio.play("ui_move")
+	_sound("ui_move")
 	queue_redraw()
+
+
+## Ton über das Autoload Audio, zur Laufzeit gesucht: Testskripte (-s) laden diese Datei, bevor Autoloads
+## als Bezeichner bekannt sind; ein direkter Aufruf ließe sie dort nicht kompilieren.
+func _sound(sound: String, volume_db := 0.0) -> void:
+	var audio := get_node_or_null(^"/root/Audio")
+	if audio != null:
+		audio.play(sound, volume_db)
 
 
 ## Auswahl geht nicht: Rand leuchtet kurz rot, nichts bewegt sich.
 func deny() -> void:
-	Audio.play("not_allowed", -8.0)
+	_sound("not_allowed", -8.0)
 	_deny = 1.0
 	set_process(true)
 	queue_redraw()
