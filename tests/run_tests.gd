@@ -85,7 +85,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
-		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_fan", "test_seven_single_victim_and_no_cards",
+		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_random", "test_steal_fan", "test_seven_single_victim_and_no_cards",
 		"test_seven_discard_long_sim", "test_seven_log_lines",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
@@ -95,7 +95,7 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_safe_file", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
+		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_tile_shield_above_ring", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
@@ -1040,6 +1040,85 @@ func test_steal_pick() -> void:
 			eq(g.phase, Game.Phase.MAIN, "Computer: sofort gezogen")
 		eq(Res.total(g.players[HL].res), before + 1, "eine Karte gezogen")
 		check(conserved(g), "Erhaltung")
+
+
+## Klau-Minispiel: Die gewählte Position im Fächer verrät nichts. Gezogen wird über den gespeicherten Zufall der
+## Partie, jede Position liefert jeden Rohstoff so oft, wie er in der Hand liegt (Chi-Quadrat), auch bei zwei Sorten,
+## unabhängig von der vorigen Ziehung; Neuladen ändert das Ergebnis nicht.
+func test_steal_random() -> void:
+	check(game_method_args("steal") == 1, "steal nimmt nur das Opfer, keine Position im Fächer")
+	var g = fresh(31)
+	clear_hands(g)
+	# Chi-Quadrat-Grenzen (p = 0,001) nach Freiheitsgraden.
+	var limit := {1: 10.83, 2: 13.82, 3: 16.27, 4: 18.47}
+	for hand in [arr(1, 1, 1, 1, 1), arr(2, 0, 0, 0, 2), arr(3, 0, 0, 1, 0), arr(0, 4, 2, 0, 0), arr(5, 0, 0, 0, 0)]:
+		var n: int = Res.total(hand)
+		var sorts: int = hand.filter(func(c): return c > 0).size()
+		var per_pos: Array = []
+		for k in n:
+			per_pos.append(Res.empty())
+		var pairs := {}
+		var prev := -1
+		for t in 600 * n:
+			var r := _steal_once(g, hand)
+			per_pos[t % n][r] += 1
+			if prev >= 0:
+				pairs[prev * 10 + r] = int(pairs.get(prev * 10 + r, 0)) + 1
+			prev = r
+		var worst := 0.0
+		for k in n:
+			var obs: Array = per_pos[k]
+			var chi := 0.0
+			for r in Res.COUNT:
+				check(hand[r] > 0 or obs[r] == 0, "nur Karten aus der Hand")
+				if hand[r] > 0:
+					var e: float = 600.0 * hand[r] / n
+					chi += pow(obs[r] - e, 2) / e
+			worst = maxf(worst, chi)
+			if sorts > 1:
+				check(chi < limit[sorts - 1], "Hand %s, Position %d: Verteilung %s, Chi² %.2f" % [hand, k, obs, chi])
+		# Folge: nach jedem Rohstoff kommt jeder andere so oft wie erwartet (kein Muster über die Runden).
+		var total := 0
+		for v in pairs.values():
+			total += v
+		var chi2 := 0.0
+		for a in Res.COUNT:
+			for b in Res.COUNT:
+				if hand[a] > 0 and hand[b] > 0:
+					var e2: float = float(total) * hand[a] * hand[b] / (n * n)
+					chi2 += pow(int(pairs.get(a * 10 + b, 0)) - e2, 2) / e2
+		var df := sorts * sorts - 1
+		if sorts > 1:
+			check(chi2 < 3.0 * df + 10.0, "Hand %s: Folge zweier Ziehungen unabhängig (Chi² %.2f)" % [hand, chi2])
+		print("  Klau-Zufall Hand %s: schlechteste Position Chi² %.2f, Folge Chi² %.2f" % [hand, worst, chi2])
+	# Neuladen: gleicher Zustand -> gleiche Karte, verrät also nichts Neues.
+	for t in 20:
+		var snap: Dictionary = g.snapshot()
+		var r1 := _steal_once(g, arr(1, 1, 1, 1, 1))
+		g.restore(snap)
+		eq(_steal_once(g, arr(1, 1, 1, 1, 1)), r1, "nach Neuladen dieselbe Karte")
+
+
+## Ein Diebstahl von Waldläufer (Hand hand) durch Seefahrer; gibt den gezogenen Rohstoff zurück.
+func _steal_once(g, hand: Array) -> int:
+	g.players[WL].res = hand.duplicate()
+	g.players[SF].res = Res.empty()
+	g.active = SF
+	g.phase = Game.Phase.STEAL
+	g.return_phase = Game.Phase.MAIN
+	g.steal_candidates = [WL]
+	ok(g.steal(WL), "ziehen")
+	for r in Res.COUNT:
+		if g.players[SF].res[r] == 1:
+			return r
+	return -1
+
+
+func game_method_args(m: String) -> int:
+	for d in Game.new().get_method_list():
+		if d.name == m:
+			return d.args.size()
+	return -1
 
 
 ## K-05: Fächer der verdeckten Karten: wählen, ziehen (kurz animiert), dann picked.
@@ -3357,6 +3436,46 @@ func test_ability_mark() -> void:
 	eq(heard, [1], "genau einmal, nur wer bereit wurde")
 	hud.free()
 
+
+
+## Wappenschild am Porträt der Spielertafel: liegt über dem Ladering der Volksfähigkeit (sonst schnitt der Ring quer
+## durchs Wappen) und wird von nichts danach Gezeichnetem überdeckt; bei 2, 3 und 4 Spielern, mit und ohne Ring.
+func test_tile_shield_above_ring() -> void:
+	var Medallion = preload("res://scripts/ui/medallion.gd")
+	for n in [2, 3, 4]:
+		for charged in [0, 99]:
+			var g = Game.new()
+			g.setup(Game.load_config("res://data/balance.json"), P4.slice(0, n), 5)
+			g.phase = Game.Phase.MAIN
+			for pl in g.players:
+				pl.ability_charge = mini(charged, g.ability_cooldown(pl.index))
+			var hud = Hud.new()
+			root.add_child(hud)
+			if hud._players_row == null:
+				hud._ready()
+			hud.update_players(g)
+			for i in n:
+				var tile: Control = hud._players_row.get_child(i)
+				var med = tile.get_node("TileMedallion")
+				var mark = tile.get_node_or_null("AbilityMark")
+				var crest = tile.get_node_or_null("TileShield")
+				var tag := "%d Spieler, Tafel %d, Ladung %d" % [n, i, charged]
+				if mark == null:
+					check(crest == null and med.shield, "ohne Ring zeichnet das Medaillon das Schild (%s)" % tag)
+					continue
+				check(crest != null and not med.shield, "Schild als eigene Lage (%s)" % tag)
+				if crest == null:
+					continue
+				check(crest.get_index() > mark.get_index(), "Schild über dem Ring (%s)" % tag)
+				eq(crest.position, med.position, "Schild an der Stelle des Medaillons (%s)" % tag)
+				var r: Rect2 = Medallion.shield_rect(crest.size)
+				r.position += crest.position
+				check(Rect2(Vector2.ZERO, tile.size).encloses(r), "Schild ganz in der Tafel (%s)" % tag)
+				for k in range(crest.get_index() + 1, tile.get_child_count()):
+					var c = tile.get_child(k)
+					if c is Control and c.visible:
+						check(not Rect2(c.position, c.size).intersects(r), "%s überdeckt das Schild nicht (%s)" % [c.name, tag])
+			hud.free()
 
 ## Handelsangebot: Bekommen/Geben als Spuren, Hand vorher -> nachher, Annehmen gesperrt, wenn nicht bezahlbar.
 func test_offer_view() -> void:
