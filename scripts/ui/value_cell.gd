@@ -29,7 +29,9 @@ static func make(text: String, font_size: int, color: Color, selected: bool, wid
 		return plain
 	var cell := HBoxContainer.new()
 	cell.set_meta("value_arrows", true)
-	cell.custom_minimum_size.x = roundf(width * UITheme.text_scale)
+	# Nicht mit der Schriftgröße breiter: Die Tafel bleibt gleich breit, der Name links braucht den Platz
+	# (bei 130 % wurde „Entwicklungskarten nur beim Halten zeigen“ sonst abgeschnitten). Der Wert passt sich ein.
+	cell.custom_minimum_size.x = width
 	cell.add_theme_constant_override("separation", 0)
 	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Pfeile ungewählter Zeilen treten zurück: Im Bild leuchtet nur das Pfeilpaar der gewählten Zeile.

@@ -170,10 +170,13 @@ func close() -> void:
 		if _g_punch != null:
 			_g_punch.poll(Time.get_ticks_msec())
 		client = null
-	_close_meet()
 	if host != null:
+		# Ebenso beim Host: Abschied und Trennung erst über die gestanzten Wege der Gäste weiterreichen, dann diese schließen.
 		host.close()
 		host = null
+		for n in _pairs:
+			_pairs[n].punch.poll(Time.get_ticks_msec())
+	_close_meet()
 	_join_thread()
 	if _mapped and port > 0:
 		# Freigabe im Router wieder entfernen, im Hintergrund und ohne darauf zu warten (das Menü bleibt flüssig).

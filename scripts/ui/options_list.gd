@@ -521,7 +521,7 @@ func _render() -> void:
 		line.add_child(val_l)
 		_list.add_child(row)
 		# Lange Namen (Englisch, große Schrift) werden kleiner statt über den Rahmen zu ragen.
-		UITheme.fit_text(name_l, UITheme.fs(UITheme.FS_SUBHEAD))
+		UITheme.fit_text(name_l, UITheme.fs(UITheme.FS_SUBHEAD), UITheme.MIN_FONT)
 	var hk := current_row()
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"
