@@ -40,9 +40,9 @@ static func line(g: AGame, kind: String, d: Dictionary, name: Callable, tr_obj: 
 			elif BUILT.has(what):
 				text = I18n.fill("%s baut %s.", [who, tr_obj.tr(BUILT[what])])
 		"crafted":
-			text = I18n.fill("%s stellt %d %s her.", [who, int(d.made), tr_obj.tr(AGame.NAMES[AGame.RAW + int(d.ware)])])
+			text = I18n.fill("%s stellt %d %s her.", [who, int(d.made), tr_obj.tr(AGame.count_name(AGame.RAW + int(d.ware), int(d.made)))])
 		"bank_trade":
-			text = I18n.fill("%s tauscht %d %s gegen 1 %s.", [who, int(d.rate), tr_obj.tr(AGame.NAMES[int(d.give)]), tr_obj.tr(AGame.NAMES[int(d.get)])])
+			text = I18n.fill("%s tauscht %d %s gegen 1 %s.", [who, int(d.rate), tr_obj.tr(AGame.count_name(int(d.give), int(d.rate))), tr_obj.tr(AGame.one_name(int(d.get)))])
 		"player_trade":
 			text = I18n.fill("%s tauscht mit %s.", [who, name.call(int(d.other))])
 		"revealed":

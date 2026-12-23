@@ -7,6 +7,8 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 const ICON := 17.0
 const ROW_H := 21.0
+## Wappen vor den Gütern eines Spielers: etwas größer als die Symbole, damit man den Spieler vom Sofa aus erkennt.
+const CREST := 20.0
 
 var head := ""
 ## [{crest: Texture2D, items: [[Menge, Texture2D], …]}, …]
@@ -47,7 +49,7 @@ func _place(shown: Array, width: float) -> void:
 		x = UITheme.font_body().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 8.0
 	for g in shown:
 		# Die Güter eines Spielers bleiben beisammen, wenn sie zusammen in eine Zeile passen.
-		var gw := ICON + 3.0
+		var gw := CREST + 3.0
 		for it in g.items:
 			gw += bold.get_string_size(str(int(it[0])), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 2.0 + ICON + 5.0
 		if x > 0.0 and x + gw - 5.0 > width and gw - 5.0 <= width:
@@ -56,7 +58,7 @@ func _place(shown: Array, width: float) -> void:
 		for k in g.items.size():
 			var num := str(int(g.items[k][0]))
 			var nw := bold.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-			var lead := ICON + 3.0 if k == 0 else 0.0
+			var lead := CREST + 3.0 if k == 0 else 0.0
 			if x > 0.0 and x + lead + nw + 2.0 + ICON > width:
 				line += 1
 				x = 0.0
@@ -77,7 +79,7 @@ func _draw() -> void:
 			draw_string(UITheme.font_body(), Vector2(c.x, y + 16.0), c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.PARCHMENT)
 		elif c.has("crest"):
 			if c.crest != null:
-				draw_texture_rect(c.crest, Rect2(c.x, y + 2.0, ICON, ICON), false)
+				draw_texture_rect(c.crest, Rect2(c.x, y + 0.5, CREST, CREST), false)
 		else:
 			draw_string(UITheme.font_bold(), Vector2(c.x, y + 16.0), c.num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.PARCHMENT)
 			if c.icon != null:
