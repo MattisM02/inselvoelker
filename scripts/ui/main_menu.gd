@@ -31,6 +31,7 @@ const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
+const GameCard = preload("res://scripts/ui/game_card.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const SaveSlots = preload("res://scripts/core/save_slots.gd")
@@ -131,6 +132,7 @@ func _ready() -> void:
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
+	GameCard.warm_up()
 
 
 func _exit_tree() -> void:
