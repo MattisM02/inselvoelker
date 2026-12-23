@@ -82,20 +82,38 @@ static func _from_2(d: Dictionary) -> void:
 			pd["ability_bought"] = 0
 
 
-## Vor Version 4 galt auf jedem Brett das Ziel 10.
+## Vor Version 4 galt auf jedem Brett das Ziel 10. „Sehr groß“ (Radius 4) hatte noch 15 Straßen, 5 Siedlungen und
+## 4 Städte statt 25/9/8: Die fehlenden Teile kommen in den Vorrat, sonst nennte das Spiel falsche Grenzen.
 static func _from_3(d: Dictionary) -> void:
 	if not d.has("win_points"):
 		d["win_points"] = 10
+	_add_pieces(d, 4, 10, 4, 4)
 
 
-## Vor Version 5: Punkte-Verlauf unbekannt, er beginnt beim Laden neu.
+## Vor Version 5: Punkte-Verlauf unbekannt, er beginnt beim Laden neu. „Groß“ (Radius 3) hatte noch 15/5/4 Teile
+## statt 20/7/6.
 static func _from_4(d: Dictionary) -> void:
+	_add_pieces(d, 3, 5, 2, 2)
 	for pd in d.get("players", []):
 		if pd is Dictionary:
 			if not pd.has("vp_seen"):
 				pd["vp_seen"] = 0
 			if not pd.has("vp_turn"):
 				pd["vp_turn"] = -1
+
+
+## Mehr Teile je Spieler auf einem Brett mit diesem Radius (Teile im Vorrat; gebaute bleiben, wo sie sind).
+static func _add_pieces(d: Dictionary, radius: int, roads: int, settlements: int, cities: int) -> void:
+	var bd = d.get("board")
+	if not bd is Dictionary or int(bd.get("radius", -1)) != radius:
+		return
+	for pd in d.get("players", []):
+		if not pd is Dictionary:
+			continue
+		for pair in [["roads_left", roads], ["settlements_left", settlements], ["cities_left", cities]]:
+			var v = pd.get(pair[0])
+			if v is int or v is float:
+				pd[pair[0]] = int(v) + int(pair[1])
 
 
 ## Baut eine Partie aus einem Zustand (auch aus älteren Versionen). cfg = balance.json (mit aufgelöstem
