@@ -5,6 +5,7 @@ extends RefCounted
 ## sie offen ist, ruhen die übrigen Eingaben dieses Geräts; das Spiel der anderen läuft weiter.
 
 const VolkCard = preload("res://scripts/ui/volk_card.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 var layer: CanvasLayer
 ## Gerät, dem die offene Karte gehört; Spieler, dessen Volk sie zeigt.
@@ -20,7 +21,7 @@ func is_open() -> bool:
 
 ## Öffnet die Karte (eine offene wird ersetzt). parent: der Bildschirm, kind: Tastenbilder dieses Geräts.
 func open(parent: Node, content: Dictionary, dev: int, p: int, kind: String, mouse := false) -> void:
-	close()
+	close(true)
 	if content.is_empty():
 		return
 	layer = VolkCard.overlay(content, kind)
@@ -31,9 +32,15 @@ func open(parent: Node, content: Dictionary, dev: int, p: int, kind: String, mou
 	_sound("ui_confirm")
 
 
-func close() -> void:
+## Blendet kurz aus (UITheme.fade_out_free), Eingaben gehen sofort wieder ans Spiel. instant: eine neue Karte
+## löst sie ab, dann verschwindet sie sofort.
+func close(instant := false) -> void:
 	if is_instance_valid(layer):
-		layer.queue_free()
+		var root := layer.get_node_or_null("Root") as Control  # i18n: aus
+		if instant or root == null:
+			layer.queue_free()
+		else:
+			UITheme.fade_out_free(layer, root)
 		_sound("ui_back")
 	layer = null
 	device = -99

@@ -704,6 +704,53 @@ static func fit_text_now(l: Label) -> void:
 	l.add_theme_font_size_override("font_size", fs)
 
 
+## Überschrift in einer Zeile: die größte Stufe aus steps (FS_*-Werte, über fs()), bei der der Text in die Breite
+## des Labels passt. Nie abgeschnitten: Passt er nicht einmal in der kleinsten Stufe, bricht er dort um. Die Höhe
+## der größten Stufe bleibt reserviert, damit nichts darunter verrutscht. fit_line_off nimmt es zurück.
+const LINE_STEPS := [FS_HEADING, FS_LEAD, FS_SUBHEAD, FS_BODY]
+
+
+static func fit_line(l: Label, steps: Array = LINE_STEPS) -> void:
+	l.text = l.text.replace("\n", " ")
+	l.set_meta("line_steps", steps)
+	l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	var font := l.get_theme_font("font")
+	if font != null:
+		l.custom_minimum_size.y = ceilf(font.get_height(fs(int(steps[0]))))
+	if not l.resized.is_connected(fit_line_now.bind(l)):
+		l.resized.connect(fit_line_now.bind(l))
+	fit_line_now(l)
+
+
+static func fit_line_now(l: Label) -> void:
+	if not l.has_meta("line_steps"):
+		return
+	var steps: Array = l.get_meta("line_steps")
+	var font := l.get_theme_font("font")
+	var shown := l.atr(l.text)
+	# Gemessen wird gegen die Breite, die der Rest der Tafel vorgibt (clip_text: der Text selbst verbreitert nichts).
+	l.clip_text = true
+	for s in steps:
+		var px := fs(int(s))
+		if font == null or l.size.x <= 1.0 or font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= l.size.x:
+			l.add_theme_font_size_override("font_size", px)
+			l.autowrap_mode = TextServer.AUTOWRAP_OFF
+			return
+	l.add_theme_font_size_override("font_size", fs(int(steps[-1])))
+	l.clip_text = false
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+static func fit_line_off(l: Label) -> void:
+	if not l.has_meta("line_steps"):
+		return
+	l.remove_meta("line_steps")
+	if l.resized.is_connected(fit_line_now.bind(l)):
+		l.resized.disconnect(fit_line_now.bind(l))
+	l.clip_text = false
+	l.custom_minimum_size.y = 0.0
+
+
 ## Wechselnder Hinweistext in fester Höhe: reserviert so viele Zeilen, wie der längste der möglichen Texte
 ## bei Breite width braucht (höchstens max_lines; längere werden mit „…“ gekürzt). So wächst die Tafel nicht,
 ## wenn die Auswahl wechselt, und nichts darunter oder daneben verrutscht.
@@ -923,3 +970,23 @@ static func fade_in(w: Control, seconds := T_STD) -> Tween:
 	var t := w.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.tween_property(w, "modulate:a", 1.0, seconds)
 	return t
+
+
+## Gegenstück zu fade_in beim Schließen: node (Fenster oder CanvasLayer) nimmt ab sofort keine Eingabe mehr an
+## (ruht), seen (das sichtbare Control, Standard node selbst) blendet in seconds aus, dann wird node freigegeben.
+## Lage und Größe bleiben fest. Außerhalb des Baums sofort frei.
+static func fade_out_free(node: Node, seen: CanvasItem = null, seconds := T_FAST) -> void:
+	if seen == null:
+		seen = node as CanvasItem
+	if not node.is_inside_tree() or seen == null:
+		node.queue_free()
+		return
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	node.set_meta("fading_out", true)
+	if seen is Control:
+		(seen as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Eigener Takt, damit der Tween trotz ruhendem Knoten läuft; endet mit dem Knoten, falls ihn vorher jemand freigibt.
+	var t := node.get_tree().create_tween().bind_node(node).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	t.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(seen, "modulate:a", 0.0, seconds * seen.modulate.a)
+	t.tween_callback(node.queue_free)
