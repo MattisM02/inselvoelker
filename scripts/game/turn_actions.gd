@@ -25,6 +25,26 @@ static func discard_suggestion(hand: Array, need: int) -> Array:
 	return out
 
 
+## Wo die Straßenwahl beginnt: am offenen Ende der zuletzt gebauten eigenen Straße last (Strecke fortsetzen,
+## statt jedes Mal von der Bildmitte aus hinzusteuern). -1 = keine Vorgabe (Platz nahe der Bildmitte).
+static func road_start_spot(g, p: int, spots: Array, last: int) -> int:
+	if last < 0 or last >= g.board.edges.size() or g.roads.get(last, -1) != p:
+		return -1
+	var e = g.board.edges[last]
+	var best := -1
+	var best_own := 99
+	for v in [e.a, e.b]:
+		var own := 0
+		for ei in g.board.vertices[v].edges:
+			if g.roads.get(ei, -1) == p:
+				own += 1
+		for ei in g.board.vertices[v].edges:
+			if own < best_own and spots.has(ei):
+				best = int(ei)
+				best_own = own
+	return best
+
+
 static func items(game, p: int) -> Array:
 	var pl = game.players[p]
 	var out: Array = []

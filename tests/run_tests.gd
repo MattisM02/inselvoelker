@@ -86,7 +86,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_random", "test_steal_fan", "test_seven_single_victim_and_no_cards",
-		"test_seven_discard_long_sim", "test_seven_log_lines", "test_discard_suggestion",
+		"test_seven_discard_long_sim", "test_seven_log_lines", "test_discard_suggestion", "test_road_start_spot",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -8867,3 +8867,25 @@ func test_discard_suggestion() -> void:
 		var plan: Array = TurnActionsScript.discard_suggestion(hand, need)
 		check(Res.total(plan) == need and range(Res.COUNT).all(func(r): return plan[r] >= 0 and plan[r] <= hand[r]),
 			"Vorschlag gültig für %s (%s)" % [str(hand), str(plan)])
+
+
+## Straßenwahl (QoL): Der Cursor beginnt am offenen Ende der zuletzt gebauten eigenen Straße.
+func test_road_start_spot() -> void:
+	var g = fresh()
+	var e0: int = 0
+	var a: int = g.board.edges[e0].a
+	var b: int = g.board.edges[e0].b
+	g.roads[e0] = 0
+	var at_a: Array = g.board.vertices[a].edges.filter(func(ei): return ei != e0)
+	var at_b: Array = g.board.vertices[b].edges.filter(func(ei): return ei != e0)
+	var spots: Array = at_a + at_b
+	eq(TurnActionsScript.road_start_spot(g, 0, spots, -1), -1, "noch keine Straße gebaut: keine Vorgabe")
+	eq(TurnActionsScript.road_start_spot(g, 1, spots, e0), -1, "fremde Straße: keine Vorgabe")
+	check(spots.has(TurnActionsScript.road_start_spot(g, 0, spots, e0)), "Vorgabe grenzt an die letzte Straße")
+	# An einem Ende geht es schon weiter: Die Vorgabe liegt am anderen, offenen Ende.
+	g.roads[at_a[0]] = 0
+	var open_end: Array = at_b
+	check(open_end.has(TurnActionsScript.road_start_spot(g, 0, at_a.slice(1) + at_b, e0)), "Vorgabe am offenen Ende der Strecke")
+	eq(TurnActionsScript.road_start_spot(g, 0, [], e0), -1, "kein Platz an der letzten Straße: keine Vorgabe")
+	g.roads.erase(e0)
+	eq(TurnActionsScript.road_start_spot(g, 0, spots, e0), -1, "zurückgenommene Straße: keine Vorgabe")

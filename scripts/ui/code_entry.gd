@@ -291,9 +291,14 @@ func type(s: String) -> void:
 static var test_clipboard = null
 
 
-func paste() -> void:
+## Einladungscode in der Zwischenablage ("" = keiner).
+static func clipboard_code() -> String:
 	var clip: String = str(test_clipboard) if test_clipboard != null else (DisplayServer.clipboard_get() if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) else "")
-	var found := NetCode.find_in(clip)
+	return NetCode.find_in(clip)
+
+
+func paste() -> void:
+	var found := clipboard_code()
 	if found == "":
 		set_note("In der Zwischenablage ist kein Code.")
 		_sound("trade_no", -10.0)

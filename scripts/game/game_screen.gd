@@ -159,6 +159,8 @@ var _widget_bar := false
 var _board_kind := ""
 var _board_ids: Array = []
 var _board_sel := -1
+## Spieler -> zuletzt selbst gebaute Straße (Kante): Die nächste Straßenwahl beginnt an ihrem offenen Ende.
+var _road_last := {}
 var _board_pick: Callable
 var _board_back: Callable
 ## Geräte, die Y gerade halten (pro Gerät, damit ein Loslassen nie verloren geht).
@@ -1253,8 +1255,12 @@ func _advance() -> void:
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
 			var what := ControllerType.hint_text(_kind_for(p), "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads])
-			_pick_board("edge", game.valid_road_spots(p), what,
-				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
+			var free_spots: Array = game.valid_road_spots(p)
+			var on_free := func(e):
+				_road_last[p] = int(e)
+				_do(game.build_free_road(e))
+			_pick_board("edge", free_spots, what, on_free, func(): _do(game.finish_free_roads()),
+				TurnActions.road_start_spot(game, p, free_spots, int(_road_last.get(p, -1))))
 			hud.cue(what, p)
 		P.MAIN:
 			# Nach einer Absage steht das Handelsfenster mit dem letzten Angebot wieder da.
@@ -2227,7 +2233,11 @@ func _on_main_choice(id) -> void:
 			_undo()
 		"road":
 			var spots: Array = game.valid_road_spots(p)
-			_pick_board("edge", spots, "Wo soll die Straße hin?", func(e): _do(game.build_road(e)), _advance)
+			var on_road := func(e):
+				_road_last[p] = int(e)
+				_do(game.build_road(e))
+			_pick_board("edge", spots, "Wo soll die Straße hin?", on_road, _advance,
+				TurnActions.road_start_spot(game, p, spots, int(_road_last.get(p, -1))))
 		"settlement":
 			# Alle gültigen Plätze zeigen; nicht bezahlbare (Aufpreis abseits der Küste) blass, mit Hinweis beim
 			# Wählen. Der Cursor beginnt am Ende der Straßenkette (nicht mitten in der Kette).

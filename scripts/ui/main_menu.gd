@@ -561,8 +561,11 @@ func show_join(code := "", note := "") -> void:
 	var e = CodeEntry.new()
 	e.text = code
 	if code == "" and note == "":
-		# Wiederbeitritt nach einem Neustart: Der Code vom letzten Mal steht schon da, Verbinden genügt.
-		e.text = str(LateLoad.script(LateLoad.ONLINE).last_room()) if online_enabled else ""
+		# Kopierter Code (aus dem Chat) steht schon da; sonst nach einem Neustart der Code vom letzten Mal.
+		# Verbinden genügt, Tippen ersetzt ihn.
+		e.text = CodeEntry.clipboard_code()
+		if e.text == "" and online_enabled:
+			e.text = str(LateLoad.script(LateLoad.ONLINE).last_room())
 		e.suggested = e.text != ""
 	e.closed.connect(func(): _show_online("join"))
 	e.done.connect(func(c: String): online_join_requested.emit(_last_device, c))
