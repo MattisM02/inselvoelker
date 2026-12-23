@@ -153,11 +153,13 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	# Unten: Infozeile. Die Tastenhinweise stehen unten rechts (gemeinsame Zeile von hud.gd), die Aktionen des
 	# Zugs in a_action_bar.gd.
 	var bar := VBoxContainer.new()
-	_place(bar, 0.5, 1.0, Rect2(-372, -70, 996, 62))
+	_place(bar, 0.5, 1.0, INFO_RECT)
 	bar.add_theme_constant_override("separation", 4)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
 	_bar = bar
+	resized.connect(_fit_info)
+	_fit_info()
 	_info = UITheme.label("", "small", UITheme.PARCHMENT)
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.clip_text = true
@@ -186,6 +188,25 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	gains = GainShelf.new()
 	add_child(gains)
 	refresh()
+
+
+## Infozeile im 1280er-Entwurf, relativ zur unteren Bildmitte.
+const INFO_RECT := Rect2(-372, -70, 996, 62)
+
+
+## Ist das Bild schmaler als der Entwurf (UI-Größe 125 % bei 16:9 und 16:10: 1024 breit), endet die Infozeile
+## 12 px vor dem Rand statt außerhalb; links bleibt sie, wo sie ist. Fest je Bildgröße.
+func _fit_info() -> void:
+	if _bar == null:
+		return
+	var half := 640.0
+	if size.x > 1.0:
+		half = size.x * 0.5 - UITheme.hud_inset(size)
+	var left := maxf(INFO_RECT.position.x, -half + 12.0)
+	var right := minf(INFO_RECT.end.x, half - 12.0)
+	_bar.custom_minimum_size.x = right - left
+	_bar.offset_left = left
+	_bar.offset_right = right
 
 
 ## Feste Lage: Ankerpunkt (ax, ay) im Bild, rect relativ dazu.
