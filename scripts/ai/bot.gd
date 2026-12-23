@@ -89,6 +89,9 @@ var _rejected := {}
 var _turn_seen := -1
 ## Zielbewertung der Stufe Schwer.
 var plan := Planner.new()
+## Ziele je Spieler, nur innerhalb eines Schritts gültig (step leert ihn).
+var _goal_cache := {}
+var _in_step := false
 
 
 func _init(seed_value := 0, weights_by_people := {}) -> void:
@@ -183,6 +186,32 @@ static func actor(g) -> int:
 
 
 func step(g) -> Dictionary:
+	# Ziele gelten nur für den Stand dieses Schritts (danach ändert die Aktion das Spiel).
+	_goal_cache.clear()
+	_in_step = true
+	var r := _step(g)
+	_in_step = false
+	_goal_cache.clear()
+	return r
+
+
+## Ziele von p nach Plan, mit den Planwerten seines Volks (auch wenn ein anderer gerade entscheidet,
+## etwa beim Abschätzen einer Handelsantwort). Je Schritt nur einmal berechnet.
+func _goals(g, p: int) -> Array:
+	var key := "%d:%d" % [p, g.turn_number]
+	if _goal_cache.has(key):
+		return _goal_cache[key]
+	var before: String = plan._people
+	plan.use_people(str(g.players[p].people_id))
+	var gs: Array = plan.goals(g, p, self)
+	if before != "":
+		plan.use_people(before)
+	if _in_step:
+		_goal_cache[key] = gs
+	return gs
+
+
+func _step(g) -> Dictionary:
 	var who := actor(g)
 	if _plans(who):
 		plan.use_people(str(g.players[who].people_id))
@@ -228,6 +257,10 @@ func step(g) -> Dictionary:
 			actions_this_turn += 1
 			if actions_this_turn > MAX_ACTIONS_PER_TURN:
 				return g.end_turn()
+			# Ein Bau zum Sieg geht vor allem anderen, auch vor Absicht-Fehlern.
+			var win := _winning_build(g, g.active)
+			if not win.is_empty():
+				return win
 			# Absicht-Fehler: Zug früh beenden, obwohl vielleicht noch etwas ginge; nicht mit so vielen Karten,
 			# dass bei einer 7 Abwurf droht (sonst gewinnt bei Leicht vor allem, wer spät abwirft).
 			if Res.total(g.players[g.active].res) <= g.discard_limit(g.active) and _mistake(g.active):
@@ -338,7 +371,7 @@ func _best_road(g, p: int) -> int:
 	if spots.size() > 1 and _mistake(p):
 		return spots[rng.randi_range(0, spots.size() - 1)]
 	if _plans(p) and not g.is_setup():
-		for goal in plan.goals(g, p, self):
+		for goal in _goals(g, p):
 			if goal.kind == "road":
 				return goal.spot
 	var best: int = spots[0] if not spots.is_empty() else -1
@@ -395,9 +428,16 @@ func _storm_target(g) -> int:
 	var hexes: Array = g.valid_storm_hexes()
 	if hexes.size() > 1 and _mistake(me):
 		return hexes[rng.randi_range(0, hexes.size() - 1)]
+	# Wie ein Mensch: nie aufs eigene Feld und möglichst dorthin, wo es eine Karte zu ziehen gibt, solange
+	# ein solches Feld frei ist.
+	var fair: Array = hexes.filter(func(hi): return _storm_hits(g, hi, me) == 2)
+	if fair.is_empty():
+		fair = hexes.filter(func(hi): return _storm_hits(g, hi, me) == 1)
+	if not fair.is_empty():
+		hexes = fair
 	var best: int = hexes[0]
 	var best_s := -1000.0
-	for hi in g.valid_storm_hexes():
+	for hi in hexes:
 		var h = g.board.hexes[hi]
 		var s := 0.0
 		for v in h.vertices:
@@ -418,6 +458,20 @@ func _storm_target(g) -> int:
 			best_s = s
 			best = hi
 	return best
+
+
+## Sturm auf Feld hi für me: 0 = eigenes Gebäude dort oder kein Gegner, 1 = nur Gegner, aber keiner mit
+## Karten, 2 = nur Gegner, mindestens einer mit Karten.
+func _storm_hits(g, hi: int, me: int) -> int:
+	var out := 0
+	for v in g.board.hexes[hi].vertices:
+		if v < 0 or not g.buildings.has(v):
+			continue
+		var o: int = g.buildings[v].player
+		if o == me:
+			return 0
+		out = maxi(out, 2 if g.players[o].card_count() > 0 else 1)
+	return out
 
 
 func _discard_choice(g, p: int, n: int) -> Array:
@@ -447,7 +501,7 @@ func _discard_choice(g, p: int, n: int) -> Array:
 ## Was der Spieler als Nächstes bauen will (Kosten-Array) oder leer.
 func _target_cost(g, p: int) -> Array:
 	if _plans(p):
-		var gs: Array = plan.goals(g, p, self)
+		var gs: Array = _goals(g, p)
 		return gs[0].cost if not gs.is_empty() else Res.empty()
 	var pl = g.players[p]
 	var settle := _cheapest_settlement_cost(g, p)
@@ -715,12 +769,7 @@ func _main_action(g) -> Dictionary:
 						var to: int = partners[rng.randi_range(0, partners.size() - 1)]
 						return g.propose_trade(to, give, get_arr)
 	# Vor dem Zugende: Wer bei einer 7 abwerfen müsste, gibt die Karten lieber aus.
-	if Res.total(pl.res) > g.discard_limit(p):
-		if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
-			return g.build_road(_best_road(g, p))
-		if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
-			return g.buy_dev()
-	return g.end_turn()
+	return _end_turn(g, p)
 
 
 ## Zug der Stufe Schwer: bestes Ziel bauen; Zweitbestes nur, wenn es das beste nicht verzögert; sonst
@@ -735,9 +784,9 @@ func _plan_action(g) -> Dictionary:
 		r = _try_ability(g, p)
 		if r.ok:
 			return r
-	var gs: Array = plan.goals(g, p, self)
+	var gs: Array = _goals(g, p)
 	if gs.is_empty():
-		return g.end_turn()
+		return _end_turn(g, p)
 	# Fehlt nur noch ein Bau zum Sieg, zählt nichts anderes.
 	var left: int = int(g.cfg.get("win_points", 10)) - g.total_vp(p)
 	for goal in gs:
@@ -765,7 +814,7 @@ func _plan_action(g) -> Dictionary:
 	var target: Array = best.cost
 	var need := _missing(pl.res, target)
 	if Res.total(need) == 0:
-		return g.end_turn()
+		return _end_turn(g, p)
 	if offers_this_turn < MAX_OFFERS.hard:
 		offers_this_turn += 1
 		var t := _find_offer(g, p, target)
@@ -784,7 +833,40 @@ func _plan_action(g) -> Dictionary:
 			give = x
 	if want >= 0 and give >= 0:
 		return g.bank_trade(give, want)
-	return g.end_turn()
+	return _end_turn(g, p)
+
+
+## Siedlung oder Stadt, die p sofort zum Sieg bringt (bester Platz), sonst {}.
+func _winning_build(g, p: int) -> Dictionary:
+	var gain: int = int(g.cfg.get("win_points", 10)) - g.total_vp(p)
+	if gain > 1:
+		return {}
+	var aff: Array = g.affordable_settlement_spots(p)
+	if not aff.is_empty():
+		return g.build_settlement(aff[0])
+	if g.players[p].cities_left > 0 and g.can_afford(p, g.cost_of(p, "city")):
+		var cs: Array = g.valid_city_spots(p)
+		if not cs.is_empty():
+			return g.build_city(cs[0])
+	return {}
+
+
+## Vor dem Zugende mit mehr Karten als der Abwurfgrenze: lieber eine Straße oder Entwicklungskarte als
+## bei einer 7 die Hälfte verlieren. {} = nichts zu bauen.
+func _spend_before_end(g, p: int) -> Dictionary:
+	var pl = g.players[p]
+	if Res.total(pl.res) <= g.discard_limit(p):
+		return {}
+	if pl.roads_left > 0 and g.can_afford(p, g.cost_of(p, "road")) and not g.valid_road_spots(p).is_empty():
+		return g.build_road(_best_road(g, p))
+	if not g.dev_deck.is_empty() and g.can_afford(p, g.cost_of(p, "dev")):
+		return g.buy_dev()
+	return {}
+
+
+func _end_turn(g, p: int) -> Dictionary:
+	var spend := _spend_before_end(g, p)
+	return spend if not spend.is_empty() else g.end_turn()
 
 
 func _do_goal(g, goal: Dictionary) -> Dictionary:
@@ -821,7 +903,7 @@ func _plan_dev(g, p: int) -> Dictionary:
 	var playable: Array = g.playable_dev_types(p)
 	if playable.is_empty():
 		return {}
-	var gs: Array = plan.goals(g, p, self)
+	var gs: Array = _goals(g, p)
 	var target: Array = gs[0].cost if not gs.is_empty() else Res.empty()
 	var need := _missing(g.players[p].res, target)
 	var lack := Res.total(need)
