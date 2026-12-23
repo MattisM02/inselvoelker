@@ -1021,13 +1021,13 @@ static func fade_out_free(node: Node, seen: CanvasItem = null, seconds := T_FAST
 ## Trenner (KtArt.divider) unter dem Kopf einer Tafel: aus dem draw-Signal eines Labels in Cinzel-Versalien.
 ## Er steht mittig unter der letzten Zeile, im Raum der fehlenden Unterlängen, und ändert keine Größe.
 static func draw_head_divider(l: Label) -> void:
-	if l.text == "" or not l.visible:
+	# Mehrzeilige Köpfe (lange Fragen) bekommen keinen Trenner: unter der letzten Zeile ist kein freier Raum.
+	if l.text == "" or not l.visible or l.get_line_count() > 1:
 		return
 	var font := l.get_theme_font("font")
 	var fsz := l.get_theme_font_size("font_size")
-	var tw := l.size.x * 0.8
-	if l.get_line_count() <= 1:
-		tw = font.get_string_size(l.text.to_upper() if l.uppercase else l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+	var shown := l.atr(l.text)
+	var tw := font.get_string_size(shown.to_upper() if l.uppercase else shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 	var w := roundf(clampf(tw + 48.0, 160.0, l.size.x))
 	var tex: Texture2D = load("res://scripts/ui/kt_art.gd").divider(w)
 	var y := l.size.y - font.get_descent(fsz) + 1.0
