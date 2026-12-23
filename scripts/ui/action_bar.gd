@@ -300,7 +300,7 @@ static func _tooltip(it: Dictionary) -> String:
 
 ## Schaltfläche einer Aktion (UI-Kit): gewählt Goldrand mit Schein, gesperrt matt, sonst Holz mit Messing.
 ## Hauptknopf (Zug beenden) in Messing.
-static func tile_style(enabled: bool, selected: bool, primary := false) -> StyleBoxFlat:
+static func tile_style(enabled: bool, selected: bool, primary := false) -> StyleBox:
 	var state := "normal"
 	if not enabled:
 		state = "focus" if selected else "disabled"
@@ -309,7 +309,7 @@ static func tile_style(enabled: bool, selected: bool, primary := false) -> Style
 	if primary and enabled:
 		return UITheme.primary_box(state)
 	if not enabled and selected:
-		var s: StyleBoxFlat = UITheme.button_box("disabled").duplicate()
+		var s: StyleBox = UITheme.button_box("disabled").duplicate()
 		s.border_color = UITheme.PARCHMENT_DIM
 		s.set_border_width_all(3)
 		return s

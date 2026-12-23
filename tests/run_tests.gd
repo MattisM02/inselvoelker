@@ -3194,8 +3194,15 @@ func test_hud_kit() -> void:
 		eq(Medallion.avatar_path(id), "res://assets/portraits/%s.webp" % id, "%s: Porträt austauschbar über eine Datei" % id)
 		check(Medallion.avatar(id) != null, "%s: Low-Poly-Porträt vorhanden" % id)
 	for st in ["normal", "hover", "focus", "pressed", "disabled"]:
-		check(UiThemeScript.button_box(st) is StyleBoxFlat, "Knopfzustand %s" % st)
-	check(UiThemeScript.button_box("focus").border_color == UiThemeScript.GOLD, "Fokus mit Goldrand")
+		for role in ["neutral", "haupt", "ja", "nein"]:
+			var kb = UiThemeScript.button_box(st, UiThemeScript.R_M, role)
+			check(kb is StyleBox and kb.get_script() == UiThemeScript.KtBox, "Knopfzustand %s (%s)" % [st, role])
+			eq(kb.get_minimum_size(), UiThemeScript.button_box("normal").get_minimum_size(), "Knopf %s/%s: Zustand ändert die Größe nicht" % [st, role])
+			var kt_text: Color = UiThemeScript.button_text(st, role)
+			for kt_bg in [kb.bg_color, kb._edge()]:
+				check(UiThemeScript.contrast(kt_text, kt_bg) >= 4.5, "Knopf %s/%s: Text lesbar (%.1f)" % [st, role, UiThemeScript.contrast(kt_text, kt_bg)])
+	check(UiThemeScript.button_box("focus").focus and not UiThemeScript.button_box("normal").focus, "Gewählt: zweite Außenlinie mit Rauten")
+	check(UiThemeScript.button_box("pressed").pressed and UiThemeScript.button_box("pressed").shadow_size == 0.0, "Gedrückt: Schatten innen, außen keiner")
 	check(UiThemeScript.frame_box() == UiThemeScript.frame_box(), "Rahmen wird zwischengespeichert")
 
 	var g = Game.new()
@@ -3630,24 +3637,34 @@ func test_theme_fonts_and_panels() -> void:
 	for path in ["res://scripts/ui/lobby.gd", "res://scripts/ui/options_list.gd", "res://scripts/ui/main_menu.gd", "res://scripts/ui/hud.gd", "res://scripts/game/game_screen.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(not src.contains("◀") and not src.contains("▶"), "%s: keine winzigen ◀ ▶" % path)
-	for f in ["OFL-Alegreya.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
+	for f in ["OFL-Alegreya.txt", "OFL-Cinzel.txt", "OFL-CinzelDecorative.txt", "OFL-NotoSansSymbols2.txt"]:
 		check(FileAccess.file_exists("res://assets/fonts/" + f), "Lizenz %s liegt bei" % f)
-	# Holzpaneel: runde (durchsichtige) Ecke, Tintenkontur am Rand, deckende Mitte, Textur aus dem Zwischenspeicher.
-	var wp: StyleBoxTexture = UiThemeScript.wood_panel(UiThemeScript.GOLD)
-	var img: Image = wp.texture.get_image()
-	eq(img.get_width(), UiThemeScript.WOOD_TEX, "Holztextur-Größe")
-	check(img.get_pixel(0, 0).a < 0.05, "Ecke abgerundet")
-	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, 1).is_equal_approx(Color(UiThemeScript.INK, 1.0)), "Comic-Kontur in Tinte")
-	check(img.get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).a > 0.9, "Mitte deckend")
-	check(UiThemeScript.wood_panel(UiThemeScript.GOLD).texture == wp.texture, "Holztextur wird wiederverwendet")
-	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(UiThemeScript.WOOD_TEX / 2, UiThemeScript.WOOD_TEX / 2).get_luminance() > 0.7, "Pergament ist hell")
+	# Tafel (Kartentisch): eingezogene Ecken, Doppellinie, als Vektor gezeichnet und zwischengespeichert.
+	var wp = UiThemeScript.wood_panel(UiThemeScript.GOLD)
+	check(wp.get_script() == UiThemeScript.KtBox, "Tafel ist ein Kartentisch-Rahmen")
+	check(wp.corner > 0.0 and wp.inner_gap > 0.0, "Tafel: eingezogene Ecken und Doppellinie")
+	eq(wp.border_color, UiThemeScript.GOLD, "Tafel: Linie in der gewünschten Farbe")
+	check(wp.bg_color.a > 0.9, "Mitte deckend")
+	check(UiThemeScript.wood_panel(UiThemeScript.GOLD) == wp, "Tafel wird wiederverwendet")
+	check(UiThemeScript.parchment_panel().bg_color.get_luminance() > 0.7, "Pergament ist hell")
+	check(UiThemeScript.contrast(UiThemeScript.INK, UiThemeScript.parchment_panel()._edge()) >= 4.5 and UiThemeScript.contrast(UiThemeScript.SEPIA, UiThemeScript.parchment_panel()._edge()) >= 4.5, "Tusche und Sepia auf Pergament lesbar")
+	# Umriss: geschlossen, die Ecke ist nach innen gezogen (der Eckpunkt selbst liegt außerhalb der Fläche).
+	var kt_path: PackedVector2Array = UiThemeScript.KtBox.path(Vector2(100, 60), 10.0, 0.0, 0.0)
+	eq(kt_path[0], kt_path[kt_path.size() - 1], "Umriss geschlossen")
+	check(not Geometry2D.is_point_in_polygon(Vector2(2, 2), kt_path) and Geometry2D.is_point_in_polygon(Vector2(12, 12), kt_path), "Ecke eingezogen")
+	check(Geometry2D.is_point_in_polygon(Vector2(50, 1), kt_path), "Kante bleibt gerade")
+	# Palette (DESIGN.md): gemessene Kontraste der Texte auf den Flächen.
+	for pair in [[UiThemeScript.PARCHMENT, UiThemeScript.NIGHT, 11.0], [UiThemeScript.LINEN, UiThemeScript.NIGHT, 7.0], [UiThemeScript.GOLD_LIGHT, UiThemeScript.NIGHT, 9.0],
+			[UiThemeScript.GOLD, UiThemeScript.NIGHT, 6.0], [UiThemeScript.INK_ON_GOLD, UiThemeScript.LEAF_GOLD_EDGE, 5.0], [UiThemeScript.ASH_TEXT, UiThemeScript.ASH, 5.0],
+			[UiThemeScript.LINEN, UiThemeScript.MOSS_FIELD, 4.5], [UiThemeScript.PARCHMENT, UiThemeScript.INK_BAND, 14.0]]:
+		check(UiThemeScript.contrast(pair[0], pair[1]) >= pair[2], "Kontrast %s auf %s mindestens %.1f (ist %.1f)" % [pair[0].to_html(false), pair[1].to_html(false), pair[2], UiThemeScript.contrast(pair[0], pair[1])])
 	# HUD-Holz: eigene Kopie mit knappen Innenrändern (Leistenhöhen und BOARD_MARGINS bleiben gleich),
 	# der Zwischenspeicher von wood_panel() wird dabei nicht verändert.
-	var hw: StyleBoxTexture = Hud.wood()
+	var hw = Hud.wood()
 	eq([hw.content_margin_left, hw.content_margin_top], [12.0, 8.0], "HUD-Holz: knappe Innenränder")
 	check(hw != UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2), "HUD-Holz ist eine Kopie")
 	eq(UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).content_margin_left, 16.0, "Zwischengespeichertes Holz unverändert")
-	check(hw.texture == UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).texture, "HUD-Holz teilt die Textur")
+	eq(hw.border_color, UiThemeScript.wood_panel(Hud.ACCENT, 0.94, 2).border_color, "HUD-Tafel: gleiche Linie wie die Vorlage")
 	# Rohstoff-Kacheln: überall dieselbe Gestaltung, Auswahl eindeutig (Goldrand nur bei der gewählten).
 	for r in Res.COUNT:
 		var plain: StyleBoxFlat = UiThemeScript.res_tile(Res.COLORS[r])
@@ -3669,9 +3686,9 @@ func test_theme_fonts_and_panels() -> void:
 		check(not src.contains("cell.modulate"), "%s: Kachel nicht durchsichtig (Text bleibt lesbar)" % path)
 	# Comicstil: runde Ecken und dunkle Kontur an Kacheln, Panels und Pergament.
 	check(UiThemeScript.res_tile(Res.COLORS[0]).corner_radius_top_left > 0, "Rohstoff-Kachel rund")
-	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK, "Rohstoff-Kachel mit Tintenkontur")
-	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner_radius_top_left, UiThemeScript.CORNER, "Panel rund")
-	check(UiThemeScript.parchment_panel().texture.get_image().get_pixel(0, 0).a < 0.05, "Pergament rund")
+	eq(UiThemeScript.res_tile(Res.COLORS[0]).border_color, UiThemeScript.INK_BAND, "Rohstoff-Kachel mit Tintenkontur")
+	eq(UiThemeScript.panel_style(UiThemeScript.WOOD).corner, float(UiThemeScript.CORNER), "Feld mit eingezogener Ecke")
+	check(UiThemeScript.parchment_panel().corner > 0.0, "Pergament mit eingezogener Ecke")
 
 
 ## Leistung: sync() baut nur Geändertes neu, Modelle werden einmal geladen und geteilt.
@@ -4247,7 +4264,7 @@ func test_design_tokens() -> void:
 	eq(T.FS_SMALL, T.MIN_FONT, "kleinste Stufe ist die Mindestschrift")
 	check(T.T_FAST < T.T_STD and T.T_STD < T.T_SLOW and T.T_SLOW < T.T_FLASH, "Dauern steigen")
 	# Gezeichnete Bilder (Symbole, Schilder, Controller-Bildchen) dürfen eigene Farben tragen.
-	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd"]
+	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd", "kt_art.gd", "kt_box.gd", "button_glyph.gd"]
 	var raw_size := RegEx.create_from_string("\\bfs\\(\\d|font_size\", \\d")
 	var raw_color := RegEx.create_from_string("Color\\(\"#")
 	var raw_radius := RegEx.create_from_string("set_corner_radius_all\\(\\d")
@@ -5732,7 +5749,7 @@ func test_fx() -> void:
 	hud.show_overlay("X ist am Zug", "A drücken", "circle", Color.RED)
 	eq(int(fx.started.get("turn", 0)), 1, "Zugwechsel: Einblendung")
 	check(not hud._overlay.has_node("Volksband"), "Zugwechsel: kein Farbbalken quer übers Bild")
-	check((hud._overlay_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color.r > 0.9, "Zugwechsel: Schild in Volksfarbe eingefasst")
+	check(hud._overlay_panel.get_theme_stylebox("panel").border_color.r > 0.9, "Zugwechsel: Schild in Volksfarbe eingefasst")
 	_fx_run(fx, Fx.MAX_SECONDS)
 	eq(fx.active_count(), 0, "Zugwechsel: nach 0,8 s fertig")
 
@@ -6048,13 +6065,12 @@ func test_qa2_readability() -> void:
 		var tn: Dictionary = Hud.tile_name(p, Hud.TILE.x - 78, 15)
 		check(font.get_string_size(tn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tn.px).x <= Hud.TILE.x - 78, "Name passt auf die Tafel: " + tn.text)
 		check(int(tn.px) >= 13, "Name nicht kleiner als 13 px: " + tn.text)
-	# Titelschrift ohne Ziffern: Die 1 kommt aus der Rückfallschrift (Alegreya Bold), nicht als „I“ aus Cinzel.
+	# Titelschrift Cinzel (Kartentisch): eigene Ziffern und Umlaute; ẞ und Pfeile kommen aus dem Rückfall.
 	var title_file: Font = load(UiThemeScript.FONT_TITLE_PATH)
-	for d in "0123456789":
-		check(not title_file.has_char(d.unicode_at(0)), "Titelschrift ohne Ziffer " + d)
-	check(title_file.has_char("A".unicode_at(0)), "Titelschrift hat Buchstaben")
-	check(UiThemeScript.font_bold().has_char("1".unicode_at(0)), "Rückfall hat die 1")
-	check(font.get_string_size("1").x < font.get_string_size("I").x * 1.5 and font.get_string_size("1").x > 0.0, "1 wird gezeichnet")
+	for d in "0123456789ÄÖÜäöüß":
+		check(title_file.has_char(d.unicode_at(0)), "Titelschrift hat " + d)
+	check(UiThemeScript.font_bold().has_char("→".unicode_at(0)), "Rückfall hat den Pfeil")
+	check(font.get_string_size("1").x > 0.0, "1 wird gezeichnet")
 
 
 ## Low-Poly-Kartenbilder und Porträts: alle vorhanden, mit Mipmaps (klein ohne Flimmern), Karten nutzen sie.

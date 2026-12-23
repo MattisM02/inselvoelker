@@ -1,36 +1,33 @@
 # Stilrichtlinie Inselvölker
 
-Gilt für alle Grafik, UI und erzeugten Assets. Ziel: **mittelalterlich und gemütlich**, wie ein handgemachtes Brettspiel: eine Insel aus Feldern im offenen Meer, kein Tisch. Ausführliche Vorgaben (Kamera, Brett, Bewegung, Ton, Prüfliste) stehen im Designkonzept `docs/designkonzept.md`; bei Widerspruch gilt das Konzept, außer beim Look: Stil (Low Poly), Licht, Farben, Wasser und Schattierung stehen hier; die älteren Angaben im Konzept (Comic mit Kontur, Wasser und Licht in Abschnitt 1 und 2) sind dadurch überholt.
+Gilt für alle Grafik und erzeugten Assets der Spielwelt (3D). Die Oberfläche (2D) folgt seit dem 23.12.2026 dem Stil „Kartentisch“ in `DESIGN.md` (Wurzel): dunkles Papier mit Goldlinien, Pergament mit Tusche, Cinzel und Alegreya, gestochene Münzen, Wappenschilde; bei Widerspruch zur Oberfläche gilt `DESIGN.md`. Die Regel „Low Poly + warmes Licht“ gilt unverändert für die 3D-Welt. Ziel: **mittelalterlich und gemütlich**, wie ein handgemachtes Brettspiel: eine Insel aus Feldern im offenen Meer, kein Tisch. Ausführliche Vorgaben (Kamera, Brett, Bewegung, Ton, Prüfliste) stehen im Designkonzept `docs/designkonzept.md`; bei Widerspruch gilt das Konzept, außer beim Look: Stil (Low Poly), Licht, Farben, Wasser und Schattierung stehen hier; die älteren Angaben im Konzept (Comic mit Kontur, Wasser und Licht in Abschnitt 1 und 2) sind dadurch überholt.
 
 ## Grundsätze
 
 - **Low Poly + warmes Licht + Pastell (Mattis, 16.12., gewählt aus dem Prototyp lowpoly).** Grundform Low-Poly: sichtbare Facetten (eine Normale je Fläche) an Gelände, Figuren, Bäumen, Bergen, Felsen und Wasser, klare einfache Geometrie, Figuren wie bemaltes Holz. Dazu Licht und Stimmung einer tief stehenden Sonne: warm, weiche Schatten, Pastell-Palette leicht entsättigt, ein Hauch Dunst. Wenig Kleinkram: nur wenige facettierte Büsche, keine ausgefransten Ränder, keine Tiefenunschärfe.
 - **Warm statt kühl.** Licht wie später Nachmittag bis früher Abend, warm; Schatten sind weich und braun, nicht schwarz oder blau.
 - **Gedeckt und ernst statt grell (Mattis, 17.12.).** Natürliche, geerdete Töne, entsättigt; kein Neon, keine reinen Primärfarben. Akzentfarben sparsam.
-- **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung, Pergament. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
+- **Handgemacht statt glatt.** Leichte Unregelmäßigkeiten, sichtbare Kanten, Holzmaserung in der Welt, Papierkorn und Pergament in der Oberfläche. Nichts Glänzendes, kein Chrom, kein Glas außer bei Markierungen.
 - **Ohne Konturen (Mattis, 17.12.).** Keine schwarzen Umrandungen (weder an Figuren, Requisiten, Symbolen noch Chips). Weiches Licht mit echten Schatten statt harter Toon-Stufen. Die Formen bleiben einfach und leicht übertrieben (dicke Dächer, große Türen), freundlich und lesbar, nicht fotorealistisch.
 - **Lesbar vor schön.** Jede Landschaft und jeder Rohstoff ist an Form *und* Farbe erkennbar, auch ohne Farbsehen.
 
 ## Farbpalette
 
-### Rahmen und UI (Holz und Pergament)
+### Rahmen und UI (Kartentisch)
+
+Die Palette der Oberfläche steht vollständig in `DESIGN.md`, Abschnitt „Colors“, und als Konstanten in `scripts/ui/ui_theme.gd`. Kurz:
 
 | Name | Wert | Einsatz |
 | --- | --- | --- |
-| Holz dunkel | `#24170f` | Panel-Hintergrund, Schatten |
-| Holz | `#3b2718` | Panels, Buttons |
-| Holz hell | `#5a3d26` | Hervorhebung, Rahmen innen |
-| Brettrahmen | `#4e3624` | Rahmen um die Insel |
-| Panelrand | `#8a6a3f` | Ränder |
-| Pergament | `#f1e4c6` | Text auf Holz, Zahlenchips |
-| Pergament matt | `#cdb991` | Nebentext |
-| Gold | `#cfae62` | Auswahl, Fokus, wichtige Hinweise (sparsam) |
-| Fokus-Text | `#ffeeb8` | Schrift auf einer gewählten Fläche (Fokus-Knopf, gewählte Zeile, Spieler am Zug, Sieger): Gewähltes ist am besten lesbar, nie matter als der Rest (`UITheme.FOCUS_TEXT`) |
-| Warnung | `#d98c63` | Fehler, fehlende Rohstoffe |
-| Bestätigung | `#97b980` | möglich, erledigt |
-| Tinte | `#1b120b` | Umrisse, Text auf Pergament |
-
-Quelle im Code: `scripts/ui/ui_theme.gd`.
+| Nachtpapier | `#30261a` / `#221a11` | Tafeln (Mitte / Rand) |
+| Tinte | `#1b150e` | Kopf- und Fußband, Menügrund |
+| Leder | `#40331f` | Feld in der Tafel, neutraler Knopf |
+| Altgold / Goldlicht / Goldschatten | `#c9a45c` / `#ecd08f` / `#8f7340` | Linien und Marken / Zahlen, Gewähltes, Titel / leise Linien |
+| Blattgold | `#e0bf78` | Fläche der einen Hauptaktion |
+| Pergament hell / Leinen | `#f1e6c8` / `#c4b494` | Text / Nebentext auf dunkel |
+| Pergament, Tusche, Sepia | `#f3e9cd`, `#2a1f14`, `#4a3826` | Lesefläche, Text und Nebentext darauf |
+| Moos / Siegellack | `#4a5e32` / `#923827` | Bestätigen / Abbrechen, Gefahr |
+| Brettrahmen | `#4e3624` | Rahmen um die Insel (3D) |
 
 ### Landschaften (Feldplatten)
 
@@ -77,18 +74,18 @@ Regeln: Keine Volksfarbe in Ziegelrot (Lehm), Grün (Wald, Weide) oder Gelb (Ack
 
 Ziel: wie ein fertiges Spiel, nicht wie ein Prototyp. Stimmung angelehnt an große Strategiespiele (verzierte Rahmen, runde Porträts, Plaketten mit Zahlen), umgesetzt in unserer Palette; nichts übernommen.
 
-- **Rahmen:** dunkles Holz mit Messingkante (`BRASS #b08d4a`), Messing-Beschläge an den Ecken, weicher brauner Schatten (`UITheme.frame_box`, `draw_corner_studs`).
-- **Plaketten:** Symbol + Zahl auf dunklem Holz, Messing- bzw. Goldrand (Siegpunkte) (`UITheme.plaque_box`).
-- **Knöpfe:** normal, Hover/Fokus (Goldrand mit Schein), gedrückt, gesperrt; Hauptknopf in Messing (`UITheme.button_box`, `primary_box`) Die Schrift auf Fokus ist helles Gold (`FOCUS_TEXT`), nicht das matte Gold des Rands. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus (`UITheme.row_button_box`).
+- **Rahmen:** dunkles Papier mit Doppellinie in Gold und eingezogenen Ecken, weicher warmer Schatten; als Vektor gezeichnet (`scripts/ui/kt_box.gd`, Vorlagen `UITheme.KT`, `UITheme.kt`, `frame_box`). Keine Nieten.
+- **Plaketten:** dunkle Platte mit Rand in Goldlicht, Schild oder Symbol links, Versalien (`UITheme.kt("plakette")`, klein `plaque_box`).
+- **Knöpfe:** vier Rollen (Neutral, Hauptaktion in Blattgold, Bestätigen in Moos, Abbrechen in Siegellack) und fünf Zustände (normal, Maus darüber, gewählt, gedrückt, gesperrt mit Schloss) (`UITheme.button_box`, `primary_box`, `wood_button.gd`). Gewählt heißt: zweite Außenlinie in Goldlicht, Rauten, Schein. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus (`UITheme.row_button_box`).
 - **Feste Knöpfe (feste Regel von Mattis):** „Knöpfe sollen sich nicht bewegen, schon gar nicht durchs Hovern.“ Alle Knöpfe, Leisten, Listen, Dialoge und Karten haben feste Größe und Lage.
-  - Hover, Fokus und Druck ändern nur Farbe, Rand, Schein oder Helligkeit innerhalb der Fläche – nie Skalierung, Rahmenbreite mit Layout-Folgen oder Abstände. Kurzes Aufleuchten (`modulate`) statt Aufspringen.
+  - Hover, Fokus und Druck ändern nur Farbe, Linien, Schein oder Helligkeit – nie Skalierung, Rahmenbreite mit Layout-Folgen oder Abstände; auch die Schrift steht still. Die Linien des gewählten Zustands liegen außerhalb der Fläche, ohne das Layout zu ändern. Kurzes Aufleuchten (`modulate`) statt Aufspringen.
   - Kleinste Schrift: 16 Punkt bei 720 Zeilen (`UITheme.MIN_FONT`), damit man vom Sofa aus 3 m alles liest. Die Rohstoffzahlen neben den Spielertafeln (`res_strip.gd`) stehen in 20 Punkt; eine Null zeigt nur die graue Münze, keine Ziffer.
   - Protokoll-Band (`hud.gd`, `_render_log`): nie „…“. Text bricht um; Erträge stehen als Bildzeile (`log_tally.gd`: Wappen, Menge, Symbol), dafür gibt der Aufrufer `add_log` die Zahlen mit (`tally`). Der Verlauf zeigt weiter den ganzen Satz.
   - Wechselnder Text steht in festen Zeilen: Beschriftungen mit `UITheme.fit_text` / `set_fit_text` (Schrift wird kleiner, sonst „…“); Hinweise in festen Platzhaltern (`UITheme.fixed_slot`) mit Höhe für den längsten möglichen Text (`UITheme.reserve_lines`); Zahlen-Plaketten mit fester Breite.
   - Listenzeilen haben feste Höhe (`UITheme.ROW_H`, `ROW_H_ICON`); Zeilen, die je nach Einstellung erscheinen, bekommen einen Platzhalter, damit die Tafel gleich groß bleibt. Etwas ausblenden, ohne dass Nachbarn rutschen: `modulate.a = 0` statt `visible = false`.
   - Basisknopf des UI-Kits ist `scripts/ui/wood_button.gd`: er erzwingt das (keine Skalierung, Text eingepasst).
   - Geprüft durch `tests/layout_test.tscn` (läuft in `run_tests`): Lage und Größe aller Bedienflächen vor/nach Hover, Fokuswechsel und Textänderung auf allen Bildschirmen – 0 px Abweichung.
-- **Design-System (23.12.):** Alle Werte der Oberfläche stehen in `DESIGN.md` (Wurzel) und als Konstanten in `scripts/ui/ui_theme.gd`: Farben, sieben Schriftgrößen, Ecken 5/8/10/12, Randbreiten 2/3/4, Abstände, drei Dauern, Tastenhinweise. Neue Werte kommen zuerst dorthin; `test_design_tokens` meldet Zahlen und `Color("#…")` in Oberflächen-Dateien.
+- **Design-System (23.12.):** Alle Werte der Oberfläche stehen in `DESIGN.md` (Wurzel) und als Konstanten in `scripts/ui/ui_theme.gd`: Farben, sieben Schriftgrößen, eingezogene Ecken 3/5/6/7/13/17, Linien 1,1/1,3/1,7, Abstände, drei Dauern, Tastenhinweise. Neue Werte kommen zuerst dorthin; `test_design_tokens` meldet Zahlen und `Color("#…")` in Oberflächen-Dateien.
 - **Schrift-Hierarchie:** Titel 46, Display 36, Überschrift 30, groß 26, Zwischenüberschrift und Zahlen 22, Text 19, klein 16 (bei 720 Zeilen; `UITheme.fs(UITheme.FS_*)`). Tastenhinweise: Tastenbild 26 mit Text 19, auf Vollbild-Tafeln Bild 30, in engen Tafeln im Spiel Bild 22 mit Text 16.
 - **Bilder statt Text:** Aktionen als Symbole (`assets/ui/symbol_*.png`, Ausschnitte aus `aktionen_bogen.png`, `tools/cut_icons.gd`), Kosten als Rohstoffsymbole, Karten als gezeichnete Karten (`scripts/ui/game_card.gd`), einfache Zeichen im Code (`scripts/ui/symbol_icon.gd`).
 - **Ereignisse statt Kästen (Mattis 18.12.):** Meldungen, Hinweise, Titelwechsel, Sturm, ausgespielte Karten und Fähigkeiten erscheinen als Stoffband (`scripts/ui/event_ribbon.gd`): zwei Facetten, Schwalbenschwanz-Enden mit Falte, Messingkante und Ziernaht, zwölfeckiges Medaillon mit Wappen oder Symbol, Titel in Cinzel mit weichem braunem Schatten, darunter eine Holzleiste mit dem Kurztext (nicht bei Volksfähigkeiten: dort nur Wappen, Spieler und Name, dazu ein eigener Ton, Mattis 19.12.). Entrollt sich mit leichtem Überschwingen, Glanz und Funken; „Bewegung reduzieren“ blendet nur. Tafeln (Ertrag, Sturm) tragen das Band als Kopf über einer randlosen Holzfläche. Die feste Aufforderungszeile oben gibt es nicht mehr; nötige Hinweise (Aufbau, Sturm versetzen, Abwerfen) kommen kurz als kleines Band (`hud.cue`).
@@ -132,7 +129,8 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 ## Materialien
 
 - **Holz:** warmes Mittelbraun, Maserung angedeutet, matt. Tisch, Rahmen, Häfen, Figuren-Grundkörper.
-- **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Textflächen.
+- **Pergament:** helles Creme, leicht fleckig. Zahlenchips, Karten, Leseflächen der Oberfläche.
+- **Papier der Oberfläche:** dunkles, gealtertes Papier mit feinem Korn und wenigen Flecken, feine Goldlinien; kein Glanz, kein Glas, keine Unschärfe (`DESIGN.md`).
 - **Bemalte Oberflächen:** Pastell, leicht entsättigt (Modelle Sättigung 0,72–0,8 im Shader, dunkle Töne leicht angehoben, matt; Bild 0,9 bei Kontrast 1,06), keine Neonfarben, keine reinen Primärfarben.
 - **Wasser:** einziges Material mit Glanz (Rauheit 0,32, Schaum 0,75), facettierte sanfte Wellen; empfängt keine Schatten (`assets/shaders/sea.gdshader`).
 - **Licht:** tief stehende Sonne am Nachmittag, warm (`#ffd3a3`, 30° hoch, Stärke 2,15) mit langen, sehr weichen Schatten (nie schwarz, Deckkraft 0,9), kühles Fülllicht von der Gegenseite, helles Umgebungslicht vom pastelligen Himmel (0,45), Filmic-Tonemapping, sanftes Bloom (Softlight) und ein Hauch warmer Dunst. Umgebungsverdeckung zeichnet der Gelände-Shader (Kontaktschatten unter Requisiten, dunklere Fugen), weil der Mobile-Renderer kein SSAO hat. Figuren auf hellem Sockel mit deutlichem Bodenschatten. Figurenfarben werden im linearen Raum gegen das warme Licht ausgeglichen (`PIECE_LIGHT`, 1 / 0,86 / 0,7) und die Modelltextur vor dem Einfärben entsättigt, damit die Volksfarbe aus balance.json im Bild ankommt (Purpur nicht magenta). Glühen nur für Markierungen.
@@ -147,7 +145,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 - **Objekte:** Sturmwolke 0,70 E breit, Hafen = Holzsteg im Code (kein Boot): Laufsteg 0,88 E vom Ufer ins Meer, Querkopf 0,56 E breit mit hohen Pollern, Fass, Seilrolle und Wimpel in Rohstofffarbe; Holztafel-Schild mit „2:1“ + Symbol auf Pergament-Kreis bzw. „3:1 ?“, immer gleich groß im Bild, Bauwagen (Osterei) 0,34 E lang. Maße und Regeln: Designkonzept Abschnitt 5 und 8.
 - **Figuren (Vorschlag B, Mattis 17.12.):** Nur Dach, Fahne, Markisenstreifen und Straßenbelag tragen die Volksfarbe; Holz, Stein und Putz behalten ihre natürliche Farbe. Je Volk eigene Bauart: Handelsliga Fachwerk mit Marktstand, Straße aus Platten im Holzrahmen; Bergvolk Steinhaus mit Minentor und Burg mit Rundturm, Straße mit Steinrand; Waldläufer Blockhaus und Waldhaus mit Hochsitz, Bohlenweg; Seefahrerbund Fischerhaus auf dem Steg und Haus mit Leuchtturm, Steg mit Tau. Die Stadt ist immer klar größer als die Siedlung (mindestens 1,5-mal so hoch und breit) und trägt eine Fahne. Siedlung und Straße ≤ 1.500 Flächen, Stadt ≤ 3.000, ein Mesh, ein Material.
 - **Schlüsselfarbe:** Im Modell ist alles, was die Volksfarbe tragen soll, reines Blau `#3F78FF`; `assets/shaders/toon.gdshader` färbt nur dieses Blau um. Sonst darf am Modell nichts Blaues sein.
-- **Symbole und Icons:** auf dem Brett ohne Umriss (3D-Symbole über den Gebäuden). In der Oberfläche (2D) dürfen Icons eine feine dunkle Linie behalten, damit sie auf Holz lesbar bleiben.
+- **Symbole und Icons:** auf dem Brett ohne Umriss (3D-Symbole über den Gebäuden). In der Oberfläche (2D) sind Symbole Linien in einer Strichstärke, Rohstoffe und Waren gestochene Münzen, Völker Wappenschilde (`scripts/ui/kt_art.gd`, `DESIGN.md`).
 
 ## Erzeugte Assets (Higgsfield)
 
