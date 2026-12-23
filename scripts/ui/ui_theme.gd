@@ -615,6 +615,27 @@ static func button_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 	return s
 
 
+## Ausgewogener Umbruch für Titel: Passt text nicht in width, bricht er an dem Leerzeichen um, das die längere Zeile
+## am kürzesten macht (statt „AM ZUG“ allein in Zeile 2). Passt es in einer Zeile oder hat es schon Umbrüche, bleibt es.
+static func balanced_lines(text: String, font: Font, size: int, width: float) -> String:
+	if font == null or "\n" in text or font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width:
+		return text
+	var best := text
+	var best_w := INF
+	var i := text.find(" ")
+	while i > 0:
+		var a := text.left(i)
+		var b := text.substr(i + 1)
+		var w := maxf(font.get_string_size(a, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x,
+			font.get_string_size(b, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+		# „Computer – Volk“: nie am Gedankenstrich umbrechen.
+		if w < best_w and not a.ends_with("–") and not b.begins_with("–") and w <= width:
+			best_w = w
+			best = a + "\n" + b
+		i = text.find(" ", i + 1)
+	return best
+
+
 ## Feste Knöpfe (Regel, docs/stil.md): Text darf einen Knopf nie größer machen oder verschieben. Das Label
 ## meldet keine Mindestbreite mehr (clip), die Schrift wird bis min_size verkleinert, bis der Text passt,
 ## sonst mit „…“ gekürzt. Nach jeder Textänderung fit_text_now() aufrufen (oder set_fit_text benutzen).

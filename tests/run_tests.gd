@@ -102,6 +102,7 @@ func _initialize() -> void:
 		"test_mouse_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
+		"test_kritik_reste",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	for arg in OS.get_cmdline_user_args():
@@ -5972,7 +5973,9 @@ func test_open_resources() -> void:
 	check(hud._players_row.get_child(1).get_node_or_null("Du") == null, "kein Du-Schild bei anderen")
 	check(hud.find_child("Wuerfelspalte", true, false) == null, "keine Würfelzahl-Spalte (gestrichen, Mattis 16.12.)")
 	hud.show_hand(g, 2)
-	eq(hud._hand_owner.get_child_count(), 2, "Hand mit Medaillon und Name")
+	eq(hud._hand_owner.get_child_count(), 1, "Hand mit Medaillon")
+	eq(hud._hand_name.text, g.players[2].short_name(), "Name der Hand ganz, nicht gekürzt")
+	check(hud._hand_plate.visible and hud._hand_plate.position.y < hud._hand_panel.position.y, "Namensschild auf der oberen Kante der Hand")
 	hud.free()
 	var hidden = Hud.new()
 	hidden.open_res = false
@@ -7416,3 +7419,29 @@ func test_rand_longest_road() -> void:
 			# Ein Titelwechsel ist öffentlich und gilt wie Würfeln als aufgedeckt: nicht mehr rücknehmbar.
 			check(not gt.can_undo(), "Titelwechsel ist nicht rücknehmbar %s" % str(case))
 		check(conserved(gt), "Erhaltung %s" % str(case))
+
+
+## Kritik 23.12. (F6, F8, F9): Titelschrift ohne kaputte Unterschneidung, ausgewogene Umbrüche.
+func test_kritik_reste() -> void:
+	var UIT = load("res://scripts/ui/ui_theme.gd")
+	var title: Font = UIT.font_title()
+	for pair in ["he", "oo", "iE"]:
+		var w: float = title.get_string_size(pair, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		var apart: float = title.get_string_size(pair[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + title.get_string_size(pair[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		check(w > apart * 0.85, "Titelschrift: „%s“ läuft nicht ineinander (%.0f von %.0f px)" % [pair, w, apart])
+	var fs: int = UIT.FS_HEADING
+	eq(UIT.balanced_lines("Computer – Waldläufer ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0),
+		"Computer – Waldläufer\nist am Zug", "Zugwechsel: „ist am Zug“ bleibt beisammen")
+	eq(UIT.balanced_lines("Anna ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0), "Anna ist am Zug", "kurzer Titel bleibt einzeilig")
+	var tally = load("res://scripts/ui/log_tally.gd").new()
+	var icon := PlaceholderTexture2D.new()
+	tally.head = "Ertrag"
+	tally.groups = [{"crest": icon, "items": [[1, icon]]}, {"crest": icon, "items": [[1, icon], [1, icon]]}, {"crest": icon, "items": [[1, icon]]}]
+	var rows: int = tally.arrange(220.0)
+	var last := 0
+	for c in tally._cells:
+		if c.has("crest") and int(c.line) == rows - 1:
+			last += 1
+	eq(rows, 2, "Ertragszeile: zwei Zeilen")
+	check(last >= 2, "Ertragszeile: kein Wappen allein in der letzten Zeile (%d)" % last)
+	tally.free()

@@ -4,6 +4,9 @@ extends Node
 ## Aufruf (mit Fenster): godot --path . --audio-driver Dummy --screen 1 --resolution 1280x720
 ##   res://tools/menues_shots.tscn -- --out=<ordner>
 
+## Echte 1080er Bilder: nach „--“ zusätzlich --size=1920x1080 (siehe tools/shot_size.gd).
+const ShotSize = preload("res://tools/shot_size.gd")
+
 const Game = preload("res://scripts/core/game.gd")
 const Bot = preload("res://scripts/ai/bot.gd")
 
@@ -37,6 +40,7 @@ func _run() -> void:
 	_clear_dir(saves)
 	_main.saves_dir = saves
 	add_child(_main)
+	ShotSize.apply(get_window(), ShotSize.wanted())
 	await _frames(45)
 	await _shot("01_hauptmenue")
 	_menu()._show_welcome()
@@ -168,6 +172,9 @@ func _frames(n: int) -> void:
 
 
 func _shot(name: String) -> void:
+	if ShotSize.apply(get_window(), ShotSize.wanted()):
+		for i in 3:
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var path := _out.path_join("%s.png" % name)

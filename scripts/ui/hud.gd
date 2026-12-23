@@ -62,6 +62,8 @@ const DICE_REST := Vector2(130.0, 150.0)
 const BAR_TOP := -126.0
 const BAR_BOTTOM := -34.0
 const HAND_W := 414.0
+## Textbreite der Mitteltafel (Zugwechsel, Abwurf, Sieg …).
+const OVERLAY_TEXT_W := 520.0
 const RES_CARD := Vector2(44, 60)
 const RES_COIN := 38.0
 const DEV_CARD := Vector2(36, 50)
@@ -133,6 +135,9 @@ var you := -1
 ## Kartenzahl) zeigt Spielstand minus Unterwegs: eine Zahl zählt erst hoch, wenn ihr Symbol ankommt.
 var held_fn: Callable
 var _hand_owner: Control
+## Name des Besitzers als Schild auf der oberen Kante der Hand (ganz, nie gekürzt).
+var _hand_plate: PanelContainer
+var _hand_name: Label
 var _action_area: VBoxContainer
 var _bar_area: MarginContainer
 var _hint: Label
@@ -255,10 +260,11 @@ func _ready() -> void:
 	var hand_box := HBoxContainer.new()
 	hand_box.add_theme_constant_override("separation", 8)
 	hand_box.alignment = BoxContainer.ALIGNMENT_BEGIN
-	# Wem die Hand gehört: Medaillon mit Name (feste Breite, Name gekürzt).
+	# Wem die Hand gehört: Medaillon (feste Breite); der Name steht ganz auf einem Schild an der oberen Kante
+	# (Kritik 23.12. F7: unter dem Medaillon war nur Platz für „Waldlä…“).
 	_hand_owner = VBoxContainer.new()
 	_hand_owner.name = "Besitzer"
-	_hand_owner.custom_minimum_size = Vector2(56, 0)
+	_hand_owner.custom_minimum_size = Vector2(44, 0)
 	_hand_owner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hand_owner.add_theme_constant_override("separation", 0)
 	_hand_owner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -273,6 +279,20 @@ func _ready() -> void:
 	hand_box.add_child(_hand_dev)
 	_hand_panel.add_child(hand_box)
 	add_child(_hand_panel)
+	_hand_plate = PanelContainer.new()
+	_hand_plate.name = "HandPlate"
+	_hand_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_plate.visible = false
+	_hand_plate.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, UITheme.R_M))
+	_hand_name = Label.new()
+	_hand_name.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+	# Pergament statt aufgehellter Volksfarbe: Weinrot und Purpur waren auf Holz kaum lesbar; das Volk zeigt das Medaillon.
+	_hand_name.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_hand_plate.add_child(_hand_name)
+	add_child(_hand_plate)
+	_hand_panel.item_rect_changed.connect(_place_hand_plate)
+	_hand_panel.visibility_changed.connect(_place_hand_plate)
+	_hand_plate.resized.connect(_place_hand_plate)
 
 	# Aktionsleiste (ActionBar) rechts neben der Hand.
 	_bar_area = MarginContainer.new()
@@ -361,7 +381,7 @@ func _ready() -> void:
 	var ob := VBoxContainer.new()
 	ob.alignment = BoxContainer.ALIGNMENT_CENTER
 	ob.add_theme_constant_override("separation", UITheme.GAP_L)
-	ob.custom_minimum_size = Vector2(520, 0)
+	ob.custom_minimum_size = Vector2(OVERLAY_TEXT_W, 0)
 	# Siegtafel & Co. passen auch bei UI-Größe 125 % (1024×576) ganz ins Bild (siehe _fit_rooms).
 	_overlay_fit = UITheme.fit_box(ob, Vector2.ZERO)
 	_overlay_panel.add_child(_overlay_fit)
@@ -883,7 +903,12 @@ func show_hand(game, p: int, show_dev := true) -> void:
 		counts[t] = counts.get(t, 0) + 1
 		if int(c.turn) >= game.turn_number and t != "victory_point":
 			fresh[t] = fresh.get(t, 0) + 1
-	_hand_dev.add_theme_constant_override("separation", 3 if counts.size() <= 3 else -8)
+	# Abstand aus dem gemessenen Rest der Hand: Karten fächern sich so eng auf, dass keine unter die Aktionsleiste
+	# ragt (vorher lag bei drei Arten die dritte halb unter der Leiste).
+	var n := maxi(1, counts.size() if show_dev else 1)
+	var room := HAND_W - 20.0 - _hand_owner.get_combined_minimum_size().x - _hand_res.get_combined_minimum_size().x - 16.0
+	var sep := 3 if n <= 1 else clampi(floori((room - n * DEV_CARD.x) / (n - 1)), -26, 3)
+	_hand_dev.add_theme_constant_override("separation", sep)
 	if not show_dev and not counts.is_empty():
 		# Verdeckt: nur Kartenrücken mit der Anzahl, Arten bleiben geheim.
 		_hand_dev.add_child(GameCard.back(UITheme.BRASS, pl.dev_cards.size(), DEV_CARD))
@@ -911,17 +936,17 @@ func _set_hand_owner(game, p: int) -> void:
 	med.custom_minimum_size = Vector2(40, 40)
 	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_hand_owner.add_child(med)
-	var l := Label.new()
-	l.text = pl.short_name()  # „Anna“ statt „Anna – Bergvolk“ (Wappen zeigt das Volk)
-	l.custom_minimum_size = Vector2(56, 0)
-	l.clip_text = true
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	l.set_meta("trim_ok", true)  # gewollt gekürzt (tools/text_fit.gd prüft es nicht)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-	# Pergament statt aufgehellter Volksfarbe: Weinrot und Purpur waren auf Holz kaum lesbar; das Volk zeigt das Medaillon.
-	l.add_theme_color_override("font_color", UITheme.PARCHMENT)
-	_hand_owner.add_child(l)
+	_hand_name.text = pl.short_name()  # „Anna“ statt „Anna – Bergvolk“ (Wappen zeigt das Volk)
+	_place_hand_plate()
+
+
+## Namensschild links auf der oberen Kante der Hand, halb über dem Rahmen.
+func _place_hand_plate() -> void:
+	if _hand_plate == null:
+		return
+	_hand_plate.visible = _hand_panel.visible and _hand_name.text != ""
+	_hand_plate.reset_size()
+	_hand_plate.position = Vector2(_hand_panel.position.x + 14.0, _hand_panel.position.y - _hand_plate.size.y * 0.5)
 
 
 func hide_hand() -> void:
@@ -1529,9 +1554,14 @@ func is_detached(widget: Control) -> bool:
 func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
 	_overlay.visible = true
 	_fit_rooms()
-	_overlay_title.text = title
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))
+	# Ausgewogen umbrechen (Kritik 23.12. F8: „AM ZUG“ stand allein in Zeile 2). Nur auf Deutsch: Übersetzte Titel
+	# sind anders gebaut („Turn: …“) und brechen von selbst um; der Text bleibt der deutsche Schlüssel.
+	_overlay_title.text = title
+	if atr(title) == title:
+		_overlay_title.text = UITheme.balanced_lines(title, UITheme.font_title(), UITheme.fs(UITheme.FS_HEADING),
+			OVERLAY_TEXT_W - 12.0)
 	_overlay_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overlay_medallion.custom_minimum_size = Vector2(108, 108)
 	_overlay_text.text = text
@@ -1572,6 +1602,7 @@ func overlay_summary(fill: Callable) -> void:
 	# Titel einzeilig: auch bei großer Schrift bleibt der Platz für die Tafel.
 	var font: Font = UITheme.font_title()
 	var px := UITheme.fs(UITheme.FS_HEADING)
+	_overlay_title.text = _overlay_title.text.replace("\n", " ")  # Umbruch aus show_overlay zurücknehmen
 	while px > 18 and font.get_string_size(_overlay_title.atr(_overlay_title.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 620.0:
 		px -= 1
 	_overlay_title.add_theme_font_size_override("font_size", px)

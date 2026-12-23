@@ -32,6 +32,22 @@ func arrange(width: float, max_lines := 4) -> int:
 	while lines * ROW_H * shrink > max_lines * ROW_H + 0.5 and shrink > 0.3:
 		shrink -= 0.05
 		_place(groups, width / shrink)
+	# Ausgewogen (Kritik 23.12. F9): Bei mehreren Zeilen die schmalste Breite mit gleich vielen Zeilen nehmen,
+	# damit kein einzelnes Wappen mit Symbol allein in der letzten Zeile steht.
+	if lines > 1 and shrink == 1.0:
+		var n := lines
+		var lo := width * 0.3
+		var hi := width
+		for i in 12:
+			var mid := (lo + hi) * 0.5
+			_place(groups, mid)
+			if lines > n:
+				lo = mid
+			else:
+				hi = mid
+		_place(groups, hi)
+		if lines > n:
+			_place(groups, width)
 	var rows := mini(max_lines, ceili(lines * shrink - 0.01))
 	lines = rows
 	custom_minimum_size = Vector2(width, ROW_H * rows)

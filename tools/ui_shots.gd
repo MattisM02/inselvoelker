@@ -396,12 +396,7 @@ func _clear_dir(path: String) -> void:
 func _apply_size() -> void:
 	if _size == Vector2i.ZERO:
 		return
-	var w := get_window()
-	w.mode = Window.MODE_WINDOWED
-	w.borderless = true
-	w.max_size = Vector2i.ZERO
-	w.size = _size
-	w.position = Vector2i.ZERO
+	load("res://tools/shot_size.gd").apply(get_window(), _size)
 
 
 ## Hauptmenü-Seite öffnen, aufnehmen, mit „Zurück“ verlassen.

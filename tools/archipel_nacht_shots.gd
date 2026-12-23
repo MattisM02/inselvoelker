@@ -3,6 +3,9 @@ extends Node
 ## (braucht ein Fenster, nicht --headless):
 ##   godot --path . --resolution 1280x720 --audio-driver Dummy --screen 1 res://tools/archipel_nacht_shots.tscn -- --out=entwuerfe/x --players=3
 
+## Echte 1080er Bilder: nach „--“ zusätzlich --size=1920x1080 (siehe tools/shot_size.gd).
+const ShotSize = preload("res://tools/shot_size.gd")
+
 const AGame = preload("res://scripts/archipel/a_game.gd")
 
 const PEOPLE := ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
@@ -31,8 +34,10 @@ func _run() -> void:
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = _seed
 	_main.settings_path = ""
-	_main.saves_dir = "user://archipel_nacht_saves"
+	# Eigener, neuer Speicherordner je Lauf (user:// teilen sich alle Worker; volle Plätze halten sonst an).
+	_main.saves_dir = OS.get_user_data_dir().path_join("archipel_nacht_saves_%d" % int(Time.get_unix_time_from_system() * 1000.0))
 	add_child(_main)
+	ShotSize.apply(get_window(), ShotSize.wanted())
 	await _frames(40)
 	var seats := [{"device": InputRouter.KEYBOARD, "people": PEOPLE[0], "bot": false, "name": "Mattis"}]
 	for i in range(1, _players):
@@ -146,6 +151,9 @@ func _frames(n: int) -> void:
 
 
 func _shot(shot_name: String) -> void:
+	if ShotSize.apply(get_window(), ShotSize.wanted()):
+		for i in 3:
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var path := _out.path_join("%dp_%s.png" % [_players, shot_name])
