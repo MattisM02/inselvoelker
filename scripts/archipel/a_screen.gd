@@ -744,7 +744,8 @@ func _show_since(p: int) -> bool:
 	hud.base.hide_overlay()
 	hud.set_info("")
 	hud.base.show_summary(data, _kind(), AHud.good_icon)
-	hud.set_hints(_kind(), "A: weiter · +: Pause")
+	# Die Tafel trägt „Weiter“ selbst; unten steht nur, was sie nicht zeigt.
+	hud.set_hints(_kind(), "+: Pause")
 	return true
 
 
