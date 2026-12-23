@@ -533,7 +533,8 @@ func _test_explain() -> void:
 			ok(s.is_paused() != ex.is_open(), "Options wirkt in „%s“" % m)
 			s.close_pause()
 			ex.close()
-		# Tastatur: I erklärt, Esc und Tab bleiben Pause, F1 bleibt die Anleitung.
+		# Tastatur: I erklärt, Esc schließt erst die Erklärung (Zurück) und öffnet dann die Pause, Tab bleibt Pause,
+		# F1 bleibt die Anleitung.
 		s.seats[0].device = InputRouter.KEYBOARD
 		s.mode = "main"
 		s.show_main()
@@ -542,7 +543,10 @@ func _test_explain() -> void:
 		ok(ex.is_open() and s.mode == "main", "I erklärt")
 		_key(KEY_ESCAPE)
 		s._process(0.0)
-		ok(s.is_paused() and not ex.is_open(), "Esc: Pause")
+		ok(not s.is_paused() and not ex.is_open(), "Esc schließt die Erklärung")
+		_key(KEY_ESCAPE)
+		s._process(0.0)
+		ok(s.is_paused(), "Esc ohne Ziel: Pause")
 		_key(KEY_ESCAPE)
 		_key(KEY_TAB)
 		ok(s.is_paused(), "Tab: Pause")

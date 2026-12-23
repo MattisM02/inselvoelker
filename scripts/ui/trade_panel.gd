@@ -320,9 +320,9 @@ func _build() -> void:
 	_x_btn = x[0]
 	_x_label = x[1]
 	foot.add_child(_x_btn)
-	_back_btn = _button("Zurück", &"back", 108.0)[0]
+	_back_btn = _button("Zurück", &"back", 120.0)[0]
 	foot.add_child(_back_btn)
-	var b := _button("Anbieten", &"accept", 236.0)
+	var b := _button("Anbieten", &"accept", 220.0)
 	_offer_btn = b[0]
 	_offer_label = b[1]
 	foot.add_child(_offer_btn)
@@ -937,6 +937,11 @@ func _index_of(good: int, incoming: bool) -> int:
 	return (good / ROW) * 2 * ROW + good % ROW + (ROW if incoming else 0)
 
 
+## Esc schließt das Fenster (wie Zurück), solange kein eigenes Angebot auf Antwort wartet.
+func backs() -> bool:
+	return _waiting < 0
+
+
 func handle(cmd: StringName) -> void:
 	if _waiting >= 0:
 		return
@@ -981,8 +986,14 @@ func handle(cmd: StringName) -> void:
 				return
 			refused.emit(_msg)
 		&"back":
-			cancelled.emit()
-			return
+			# Zuerst den inneren Schritt: Gegenvorschlag weglegen, das eigene Angebot steht wieder da.
+			if _shown >= 0:
+				net = _mine.duplicate()
+				_shown = -1
+				_tick()
+			else:
+				cancelled.emit()
+				return
 	_update()
 
 

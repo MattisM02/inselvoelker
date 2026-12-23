@@ -411,7 +411,7 @@ func _begin() -> void:
 	_advance()
 
 
-## Auf der Karte: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board), wie klassisch.
+## Auf der Karte (ControllerType.on_board), wie klassisch.
 func _enter_tree() -> void:
 	ControllerType.on_board = not is_paused()
 	ControllerType.split_start = true
@@ -2052,8 +2052,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if _is_explain(device, cmd):
 		if explain.toggle(device) or device == InputRouter.KEYBOARD:
 			return
-	# Esc öffnet im Spiel immer die Pause, Zurück liegt auf der Rücktaste (wie im klassischen Spiel).
-	if cmd == &"start" or (InputRouter.is_escape(device, cmd) and mode != "over"):
+	# Esc ist Zurück (wie im klassischen Spiel); gibt es nichts abzubrechen oder zu schließen, öffnet es die Pause.
+	if cmd == &"start" or (InputRouter.is_escape(device, cmd) and mode != "over" and not _esc_backs(device)):
 		open_pause(device)
 		return
 	if cmd == &"back" and explain.is_open() and device == explain.device:
@@ -2179,6 +2179,30 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_victory.handle(cmd)
 			elif cmd == &"accept":
 				_show_over_panel()
+
+
+## Hätte „Zurück“ von device jetzt eine Wirkung (abbrechen, schließen)? Sonst öffnet Esc die Pause.
+func _esc_backs(device: int) -> bool:
+	if explain.is_open() and device == explain.device:
+		return true
+	if net_client != null and net.pending():
+		return false
+	if mode == "offer" and trade.can_withdraw(device):
+		return true
+	if not _owns(device):
+		return false
+	match mode:
+		"trade":
+			return trade.panel != null and trade.panel.backs()
+		"summary", "help", "offer", "craft", "slot":
+			return true
+		"trade_wait":
+			return net != null
+		"pick":
+			return _pick_back.is_valid()
+		"list":
+			return _list_back.is_valid()
+	return false
 
 
 ## Ist das die Taste für die Erklärung? Options/Menü (Create/Ansicht bleibt immer Pause), Tastatur I. In der Anleitung
