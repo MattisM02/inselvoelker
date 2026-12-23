@@ -716,7 +716,7 @@ func _net_pump() -> void:
 			if str(e[0]) == "dev_bought" and int(e[1].get("player", -1)) == net_seat and not game.players[net_seat].dev_cards.is_empty():
 				var t: String = game.players[net_seat].dev_cards[-1].type
 				if _cards_hidden():
-					hud.toast("Entwicklungskarte gekauft – Y halten, um sie zu sehen.", 3.5)
+					hud.toast(ControllerType.hint_text(_kind_for(net_seat), "Entwicklungskarte gekauft – Y halten, um sie zu sehen."), 3.5)
 				elif Res.DEV_NAMES.has(t):
 					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
 					_private_toast = true
@@ -1112,7 +1112,7 @@ func _advance() -> void:
 			_steal_fan(p, game.steal_candidates)
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
-			var what := "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads]
+			var what := ControllerType.hint_text(_kind_for(p), "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads])
 			_pick_board("edge", game.valid_road_spots(p), what,
 				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
 			hud.cue(what, p)
@@ -2032,7 +2032,7 @@ func _on_main_choice(id) -> void:
 			if r.ok and game.players[p].dev_cards.size() > before:
 				var t: String = game.players[p].dev_cards[-1].type
 				if _cards_hidden():
-					hud.toast("Entwicklungskarte gekauft – Y halten, um sie zu sehen.", 3.5)
+					hud.toast(ControllerType.hint_text(_kind_for(p), "Entwicklungskarte gekauft – Y halten, um sie zu sehen."), 3.5)
 				else:
 					hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 3.5)
 					_private_toast = true
@@ -2294,7 +2294,7 @@ func _show_offer() -> void:
 	# Antwortet der Gefragte nicht, zieht der Anbieter mit B (Rechtsklick) zurück – nur mit eigenem Gerät,
 	# sonst wäre B am geteilten Controller schon das Ablehnen.
 	if _can_withdraw_offer():
-		hud.set_prompt("Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to))
+		hud.set_prompt(ControllerType.hint_text(_kind_for(int(t.from)), "Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to)))
 		hud.set_hint_keys(_kind_for(int(t.from)), "B: Angebot zurückziehen")
 	else:
 		hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))
@@ -3138,7 +3138,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			for g in d.groups:
 				for q in g:
 					names.append(_name(int(q)))
-			text = "Gleichstand: %s nochmal." % " und ".join(names)
+			text = "Gleichstand: %s würfeln neu." % " und ".join(names)
 			if hud:
 				hud.set_prompt("Gleichstand! %s würfeln noch einmal." % " und ".join(names))
 		"start_order":
