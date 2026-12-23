@@ -28,7 +28,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	_run.call_deferred()
 
 
@@ -42,6 +42,7 @@ func _run() -> void:
 	var errs: Array = _script_log.take().filter(func(l: String) -> bool: return l.begins_with("SCRIPT ERROR"))
 	check(errs.is_empty(), "kein SCRIPT ERROR (%s)" % str(errs.slice(0, 3)))
 	print("SOFA_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	preload("res://tests/error_log.gd").release_all()
 	get_tree().quit(0 if failed == 0 else 1)
 
 
