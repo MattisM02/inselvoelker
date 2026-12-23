@@ -83,7 +83,26 @@ const SILENT_DB := -60.0
 const JOIN_PITCH: Array[float] = [1.0, 1.122, 1.26, 1.498]
 ## Menütöne je Eingabebefehl (InputRouter).
 ## Lautstärke einzelner Spielereignis-Töne (dB, sonst 0).
-const EVENT_DB := {"card_gain": -5.0, "res_wood": -6.0, "res_brick": -6.0, "res_wool": -8.0, "res_grain": -6.0, "res_ore": -6.0, "vp": -4.0}
+const EVENT_DB := {"card_gain": -5.0, "res_wood": -4.0, "res_brick": -4.0, "res_wool": -4.0, "res_grain": -4.0, "res_ore": -4.0, "vp": -4.0}
+## Ausgleich je Datei (dB), gilt bei jedem Abspielen: gleicht die gemessene Lautheit der Aufnahmen an
+## (K-gewichtet, lautestes 100-ms-Fenster, tools/sfx_loudness.py). Ohne Ausgleich lag Holz-Ertrag 15 dB
+## unter Erz und die Siedlung 7 dB unter der Stadt. Die Werte an den Aufrufstellen bleiben die gewollte Mischung.
+const TRIM_DB := {
+	"res_wood": 7.5, "res_brick": 2.5, "res_wool": 0.5, "res_grain": -3.0, "res_ore": -6.5,
+	"build_road": 2.0, "build_settlement": 5.5, "build_city": -1.0,
+	"card_draw": -3.0, "card_discard": -3.0, "vp": -2.0, "win": -5.0, "start": -5.0,
+	"your_turn": 3.0, "end_turn": 6.0, "card_gain": 4.0, "ready": 3.0,
+}
+## Wichtige Töne: Die Musikstücke weichen für die Dauer des Tons kurz aus (dB). Fähigkeiten
+## (ability_*) zählen wie ABILITY_DUCK_DB.
+const DUCK_DB := {
+	"build_road": -3.0, "build_settlement": -4.0, "build_city": -5.0, "your_turn": -4.0,
+	"vp": -5.0, "win": -9.0, "dev_bought": -3.0, "steal": -3.0, "bonus": -3.0,
+}
+const ABILITY_DUCK_DB := -4.0
+## Ausweichen: in 80 ms abwärts, nach dem Ton in 450 ms zurück.
+const DUCK_ATTACK := 0.08
+const DUCK_RELEASE := 0.45
 const TRADE_DB := -3.0
 const UI_SOUNDS := {
 	&"up": "ui_move", &"down": "ui_move", &"left": "ui_move", &"right": "ui_move",
@@ -127,6 +146,8 @@ var auto_ui := true
 var quiet_accept := Callable()
 ## Klau-Minispiel: dreht sich die gezogene Karte gerade um, klingt nur ihr eigener Ton (card_flip), nicht „steal“.
 var quiet_steal := Callable()
+## Liefert true, wenn die Brettanzeige den Bauton selbst beim Aufprall der Figur spielt (fx.gd).
+var defer_build := Callable()
 var _last_dice_sound := ""
 var _last_dice_ms := -1000
 var _game = null
@@ -231,7 +252,7 @@ func _exit_tree() -> void:
 
 
 func _release_players() -> void:
-	for t in [_music_tween, _sting_tween]:
+	for t in [_music_tween, _sting_tween, _event_tween]:
 		if t != null and t.is_valid():
 			t.kill()
 	for t in [_tail_timer, _pause_timer]:
@@ -345,12 +366,23 @@ func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = stream
-	p.volume_db = volume_db
+	p.volume_db = volume_db + float(TRIM_DB.get(sound, 0.0))
 	p.pitch_scale = pitch
 	# Headless (Tests, Dummy-Audiotreiber) wird nichts ausgegeben: Wiedergaben dort enden nie und
 	# blieben beim Beenden als Speicherrest übrig („ObjectDB instances were leaked“).
 	if should_play(p.is_inside_tree()):
 		p.play()
+	var duck := duck_for(sound)
+	# Leise gestellte Töne (z. B. ferne Ereignisse) lassen die Musik in Ruhe.
+	if duck < 0.0 and volume_db > -8.0:
+		_event_duck(duck, stream.get_length() / maxf(pitch, 0.1))
+
+
+## Wie weit die Musik unter einem Ton ausweicht (dB, 0 = gar nicht).
+static func duck_for(sound: String) -> float:
+	if sound.begins_with("ability_"):
+		return ABILITY_DUCK_DB
+	return float(DUCK_DB.get(sound, 0.0))
 
 
 ## Verbindet die Effekte mit den Ereignissen einer Partie (die vorherige wird getrennt).
@@ -591,15 +623,57 @@ func _duck(db: float) -> void:
 	if _sting_tween != null and _sting_tween.is_valid():
 		_sting_tween.kill()
 	if not is_inside_tree():
-		_set_duck_db(db)
+		_set_sting_db(db)
 		return
 	_sting_tween = create_tween()
-	_sting_tween.tween_method(_set_duck_db, duck_db, db, 0.3)
+	_sting_tween.tween_method(_set_sting_db, _sting_db, db, 0.3)
 
 
+## Absenkung durch den Sturm-Einwurf und durch wichtige Töne; der Bus folgt der tieferen.
+var _sting_db := 0.0
+var _event_db := 0.0
+var _event_tween: Tween
+
+
+func _set_sting_db(db: float) -> void:
+	_sting_db = db
+	_apply_duck()
+
+
+func _set_event_db(db: float) -> void:
+	_event_db = db
+	_apply_duck()
+
+
+func _apply_duck() -> void:
+	duck_db = minf(_sting_db, _event_db)
+	AudioServer.set_bus_volume_db(_ensure_pieces_bus(), duck_db)
+
+
+## Alle Absenkungen auf einmal setzen (Musik gestoppt).
 func _set_duck_db(db: float) -> void:
-	duck_db = db
-	AudioServer.set_bus_volume_db(_ensure_pieces_bus(), db)
+	if _event_tween != null and _event_tween.is_valid():
+		_event_tween.kill()
+	_sting_db = db
+	_event_db = db
+	_apply_duck()
+
+
+## Musik weicht einem wichtigen Ton aus: schnell abwärts, hält für die Tondauer, dann sanft zurück.
+## Ein zweiter Ton währenddessen verlängert bzw. vertieft die Absenkung, nie stapelt sie sich.
+func _event_duck(db: float, hold: float) -> void:
+	if music_mood == "":
+		return
+	var target := minf(db, _event_db) if _event_tween != null and _event_tween.is_valid() else db
+	if _event_tween != null and _event_tween.is_valid():
+		_event_tween.kill()
+	if not is_inside_tree():
+		_set_event_db(target)
+		return
+	_event_tween = create_tween()
+	_event_tween.tween_method(_set_event_db, _event_db, target, DUCK_ATTACK)
+	_event_tween.tween_interval(clampf(hold - DUCK_ATTACK, 0.1, 2.0))
+	_event_tween.tween_method(_set_event_db, target, 0.0, DUCK_RELEASE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _unduck() -> void:
@@ -609,6 +683,8 @@ func _unduck() -> void:
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	var s := sound_for(kind, data)
 	if kind == "stolen" and quiet_steal.is_valid() and bool(quiet_steal.call(data)):
+		s = ""
+	if kind == "built" and defer_build.is_valid() and bool(defer_build.call()):
 		s = ""
 	if s == "trade_ok":
 		play_trade()

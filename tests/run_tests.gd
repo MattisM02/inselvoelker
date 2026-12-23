@@ -4347,6 +4347,22 @@ func test_music_moods() -> void:
 	eq(AudioServer.get_bus_volume_db(pieces), AudioScript.STING_DUCK_DB, "Überblendung hebt die Absenkung nicht auf")
 	a._unduck()
 	eq(AudioServer.get_bus_volume_db(pieces), 0.0, "nach dem Einwurf wieder volle Lautstärke")
+	# Wichtige Töne: Musik weicht kurz aus; liegt der Sturm-Einwurf darüber, zählt die tiefere Absenkung.
+	a._event_duck(AudioScript.duck_for("build_city"), 0.4)
+	eq(a.duck_db, float(AudioScript.DUCK_DB.build_city), "Stadt: Musik weicht aus")
+	a._duck(AudioScript.STING_DUCK_DB)
+	eq(a.duck_db, AudioScript.STING_DUCK_DB, "Sturm tiefer als Bauton")
+	a._unduck()
+	eq(a.duck_db, float(AudioScript.DUCK_DB.build_city), "Sturm vorbei, Bauton noch aktiv")
+	a._set_event_db(0.0)
+	eq(AudioServer.get_bus_volume_db(pieces), 0.0, "danach wieder volle Lautstärke")
+	eq(AudioScript.duck_for("ability_market_day"), AudioScript.ABILITY_DUCK_DB, "Fähigkeiten weichen aus")
+	eq(AudioScript.duck_for("ui_move"), 0.0, "Menütöne nicht")
+	for n in AudioScript.TRIM_DB:
+		check(AudioScript.NAMES.has(n), "Ausgleich %s gehört zu einem Ton" % n)
+		check(absf(float(AudioScript.TRIM_DB[n])) <= 8.0, "Ausgleich %s höchstens 8 dB" % n)
+	for n in AudioScript.DUCK_DB:
+		check(AudioScript.NAMES.has(n) and float(AudioScript.DUCK_DB[n]) < 0.0, "Ausweichen %s gültig" % n)
 	a.stop_music()
 	eq(a.music_mood, "", "Musik gestoppt")
 	a.free()
@@ -4905,6 +4921,35 @@ func test_fx() -> void:
 		if c is CPUParticles3D:
 			dust += 1
 	check(dust <= Fx.DUST_POOL, "Bauen: Staubwolken nur aus dem Pool")
+	# Bauton beim Aufprall der Figur, nicht schon beim Ereignis (sonst 0,24 s zu früh).
+	var audio = AudioScript.new()
+	fx.audio_node = audio
+	audio.defer_build = func() -> bool: return true
+	if true:
+		var road_before := int(audio.played.get("build_road", 0))
+		g.event.emit("built", {"player": 0, "kind": "road"})
+		eq(int(audio.played.get("build_road", 0)), road_before, "Bauton: noch nicht beim Ereignis")
+		var e2: int = int(g.board.vertices[spots[0]].edges[0])
+		g.roads[e2] = 0
+		bv.sync(g)
+		_fx_run(fx, Fx.DROP_FALL * 0.8)
+		eq(int(audio.played.get("build_road", 0)), road_before, "Bauton: Figur fällt noch")
+		_fx_run(fx, Fx.DROP_SQUASH + 0.05)
+		eq(int(audio.played.get("build_road", 0)), road_before + 1, "Bauton: genau beim Aufprall")
+		_fx_run(fx, Fx.MAX_SECONDS)
+		eq(int(audio.played.get("build_road", 0)), road_before + 1, "Bauton: nur einmal")
+		# Ohne Fallanimation (z. B. keine neue Figur) klingt er spätestens kurz danach.
+		g.event.emit("built", {"player": 0, "kind": "city"})
+		var city_before := int(audio.played.get("build_city", 0))
+		_fx_run(fx, Fx.BUILD_SOUND_WAIT + 0.05)
+		eq(int(audio.played.get("build_city", 0)), city_before + 1, "Bauton: ohne Aufprall trotzdem")
+		audio._on_game_event("built", {"player": 0, "kind": "road"})
+		eq(int(audio.played.get("build_road", 0)), road_before + 1, "Bauton: Ereignis allein spielt nichts")
+		audio.defer_build = Callable()
+		audio._on_game_event("built", {"player": 0, "kind": "road"})
+		eq(int(audio.played.get("build_road", 0)), road_before + 2, "Bauton: ohne Anzeige sofort")
+		fx.audio_node = null
+		audio.free()
 
 	# Abdeckbild offen: Effekte ruhen und sind ausgeblendet, danach laufen sie weiter.
 	var spot2: int = g.valid_settlement_spots(1)[0]
@@ -5087,6 +5132,9 @@ func test_fx() -> void:
 	g.event.emit("start_tie", {"groups": [[0, 1]]})
 	eq(int(st.started.get("tie", 0)), 1, "Startwurf: Gleichstand angezeigt")
 	check(st._signs[0].sb.border_color == st.TIE, "Startwurf: Gleichstehende rot")
+	# Der Hinweis steht unter dem Band des nächsten Werfers (Oberkante PIN_Y + 4, Band + Planke), nicht dahinter.
+	var ribbon_bottom: float = load("res://scripts/view/roll_stage.gd").PIN_Y + 4.0 + load("res://scripts/ui/event_ribbon.gd").BAND_H + load("res://scripts/ui/event_ribbon.gd").PLANK_H
+	check(st._note.position.y >= ribbon_bottom, "Startwurf: Gleichstand-Hinweis unter dem Band (%.0f ≥ %.0f)" % [st._note.position.y, ribbon_bottom])
 	g.event.emit("start_rolled", {"player": 0, "dice": [6, 6], "sum": 12, "round": 2})
 	eq(st.sign_text(0), "12", "Startwurf: Nachwurf ersetzt die Summe")
 	g.event.emit("start_order", {"order": [0, 1, 2, 3]})

@@ -637,7 +637,9 @@ func test_debug_win_and_hotseat() -> void:
 	press(&"accept")
 	eq(gs.mode, "board", "Tastatur bestätigt den Platz")
 	press(&"accept")  # Siedlung
+	check(gs.hud.cue_text().contains("Straße"), "Band fordert jetzt die Straße")
 	press(&"accept")  # Straße
+	eq(gs.hud.cue_text(), "", "erledigte Aufforderung verschwindet sofort")
 	eq(gs.mode, "cover", "nächster Platz wieder mit Abdeckbild")
 	check(gs.mode_player != start_p, "Platz gewechselt")
 	press(&"accept")
