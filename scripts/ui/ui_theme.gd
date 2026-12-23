@@ -1016,3 +1016,26 @@ static func fade_out_free(node: Node, seen: CanvasItem = null, seconds := T_FAST
 	t.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_property(seen, "modulate:a", 0.0, seconds * seen.modulate.a)
 	t.tween_callback(node.queue_free)
+
+
+## Trenner (KtArt.divider) unter dem Kopf einer Tafel: aus dem draw-Signal eines Labels in Cinzel-Versalien.
+## Er steht mittig unter der letzten Zeile, im Raum der fehlenden Unterlängen, und ändert keine Größe.
+static func draw_head_divider(l: Label) -> void:
+	if l.text == "" or not l.visible:
+		return
+	var font := l.get_theme_font("font")
+	var fsz := l.get_theme_font_size("font_size")
+	var tw := l.size.x * 0.8
+	if l.get_line_count() <= 1:
+		tw = font.get_string_size(l.text.to_upper() if l.uppercase else l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+	var w := roundf(clampf(tw + 48.0, 160.0, l.size.x))
+	var tex: Texture2D = load("res://scripts/ui/kt_art.gd").divider(w)
+	var y := l.size.y - font.get_descent(fsz) + 1.0
+	l.draw_texture_rect(tex, Rect2((l.size.x - w) * 0.5, y, w, 13.33), false)
+
+
+## Volksfarben als Tusche auf Pergament (Punkteverlauf der Siegtafel): Blau und Orange abgedunkelt, damit sie auf
+## dem hellen Grund stehen; dazu je Volk ein eigenes Strichmuster (Strich, Lücke, … in Pixeln bei 720 Zeilen; leer =
+## durchgezogen), damit die Linien auch ohne Farbe unterscheidbar sind (Designkonzept 2).
+const PEOPLE_INK := {"handelsliga": Color("#b5540f"), "bergvolk": Color("#76132F"), "waldlaeufer": Color("#6C2A92"), "seefahrerbund": Color("#2f69a8")}  # i18n: aus
+const PEOPLE_DASH := {"handelsliga": [8.0, 2.7, 2.0, 2.7], "bergvolk": [6.0, 2.7], "waldlaeufer": [], "seefahrerbund": [2.0, 2.7]}  # i18n: aus

@@ -109,10 +109,7 @@ func _build_compact() -> void:
 	var bg := Panel.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = UITheme.WOOD_DARK
-	sb.set_corner_radius_all(UITheme.R_S)
-	bg.add_theme_stylebox_override("panel", sb)
+	bg.add_theme_stylebox_override("panel", UITheme.frame_box(UITheme.BRASS_DARK, UITheme.WOOD_DARK, 2, UITheme.R_S, Vector2.ZERO))
 	add_child(bg)
 	var box := VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
@@ -171,7 +168,9 @@ func _build_wide() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label(_title, UITheme.FS_HEADING))
+	var head := UITheme.title_label(_title, UITheme.FS_HEADING)
+	head.draw.connect(UITheme.draw_head_divider.bind(head))
+	box.add_child(head)
 	var field := PanelContainer.new()
 	field.add_theme_stylebox_override("panel", UITheme.plaque_box())
 	box.add_child(field)

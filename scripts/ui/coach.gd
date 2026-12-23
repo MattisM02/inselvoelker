@@ -29,6 +29,8 @@ var _kind := "generic"
 ## Stelle (-> Rect2, leer = keine) und Flächen, die frei bleiben sollen (-> Array[Rect2]).
 var _anchor := Callable()
 var _blocks := Callable()
+## Leuchtrahmen um das Ziel (drei Linien, nach außen schwächer), einmal angelegt.
+var _ring_boxes: Array = []
 ## Flächen, die nur möglichst frei bleiben (Insel).
 var _soft := Callable()
 var _ring := false
@@ -195,11 +197,14 @@ func _draw() -> void:
 	var glow := 0.75 if reduced_motion else 0.6 + 0.4 * sin(_time * 4.0)
 	if _ring:
 		for k in 3:
-			var sb := StyleBoxFlat.new()
-			sb.draw_center = false
-			sb.border_color = Color(UITheme.GOLD.lightened(0.25), glow * [1.0, 0.45, 0.2][k])
-			sb.set_border_width_all(3)
-			sb.set_corner_radius_all(UITheme.R_M + k * 3)
+			# Rahmen im Kartentisch (eingezogene Ecken, feine Linie), nach außen schwächer.
+			if _ring_boxes.size() <= k:
+				var nb = UITheme.frame_box(UITheme.GOLD_LIGHT, UITheme.WOOD, 2, UITheme.R_M + k * 3, Vector2.ZERO).duplicate()
+				nb.draw_center = false
+				nb.shadow_size = 0.0
+				_ring_boxes.append(nb)
+			var sb: StyleBox = _ring_boxes[k]
+			sb.border_color = Color(UITheme.GOLD_LIGHT, glow * [1.0, 0.45, 0.2][k])
 			draw_style_box(sb, at.grow(3.0 + k * 3.0))
 	var r := panel.get_rect()
 	var tip := at.get_center().clamp(r.position, r.end)

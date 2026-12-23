@@ -80,7 +80,9 @@ func _build(k: float) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", roundi(10 * k))
 	add_child(box)
-	box.add_child(UITheme.title_label("Online beitreten", roundi(28 * k)))
+	var head := UITheme.title_label("Online beitreten", roundi(28 * k))
+	head.draw.connect(UITheme.draw_head_divider.bind(head))
+	box.add_child(head)
 	var intro := UITheme.label("Einladungscode vom Host eingeben:", "small", UITheme.PARCHMENT_DIM)
 	_shrink(intro, k)
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
