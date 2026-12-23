@@ -3332,7 +3332,10 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			text = "%s hat jetzt die Stärkste Wache (%d)." % [_name(d.player), d.count]
 		"win":
 			_note_vp()
-			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
+			if d.get("no_points_left", false):
+				text = "Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten." % [_name(d.player), d.vp]
+			else:
+				text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
 		"win_waiting":
 			text = "%s hat %d Siegpunkte – Sieg erst zu Beginn des eigenen Zugs." % [_name(d.player), d.vp]
 		"debug_give":
