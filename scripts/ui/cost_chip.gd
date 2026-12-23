@@ -49,7 +49,8 @@ func _draw() -> void:
 	var key := "chip|%d|%d|%d|%.1f|%.1f" % [res, int(short), need, size.x, size.y]
 	# Die Menge steht unten rechts etwas über den Rand hinaus (mit Kontur): Bildfläche dafür größer.
 	var area := size + Vector2(4, 6)
-	var tex := Baked.texture(self, key, area, func(ci: CanvasItem): _paint(ci, size, res, need, short))
+	# bind statt Lambda: Ein Lambda hielt nach dem Freigeben einen alten Zeiger auf self (SCRIPT ERROR).
+	var tex := Baked.texture(self, key, area, _paint.bind(size, res, need, short))
 	if tex != null:
 		Baked.blit(self, tex, Rect2(Vector2.ZERO, area))
 	else:

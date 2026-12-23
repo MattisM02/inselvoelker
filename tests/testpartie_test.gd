@@ -26,9 +26,12 @@ const FRAME_CAP := 60000
 var passed := 0
 var failed := 0
 var _main: Node
+## Sammelt alle Engine-Meldungen der ganzen Partie; am Ende darf kein SCRIPT ERROR dabei sein.
+var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
+	OS.add_logger(_script_log)
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -87,9 +90,16 @@ func _ready() -> void:
 	await test_first_start()
 	await test_tutorial_fit_and_keys()
 	await test_press_flash_quiet()
+	_check_no_script_errors()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
 	Audio.quit_game(0 if failed == 0 else 1)
+
+
+## Kein SCRIPT ERROR im ganzen Lauf (z. B. „Nonexistent function reduced“ aus fx.gd mit Fenster).
+func _check_no_script_errors() -> void:
+	var errs := _script_log.take().filter(func(l: String) -> bool: return l.begins_with("SCRIPT ERROR"))
+	eq(errs, [], "kein SCRIPT ERROR im Log")
 
 
 ## Dauertest-Fund: Jeder erste Druck auf eine Menüzeile (z. B. im Pausemenü) schrieb „object does not have any
@@ -2242,6 +2252,8 @@ func test_first_start() -> void:
 ## Anleitung, Lektion 1: alles bleibt im Bild, und die Hinweise nennen immer die Tasten des benutzten Geräts.
 func test_tutorial_fit_and_keys() -> void:
 	await _new_main()
+	# Die Partie davor ist weg: Ihr Bauton-Aufschub darf nicht mehr greifen (sonst Skriptfehler beim Bauen).
+	check(not Audio.defer_build.is_valid(), "nach der Partie kein alter Bauton-Aufschub")
 	_main._start_tutorial()
 	await frames(3)
 	var tut = _main.get("_tutorial")
@@ -2261,6 +2273,9 @@ func test_tutorial_fit_and_keys() -> void:
 			buttons[tut.step] = on
 			check(tut._widget._items.size() == 9, "alle Knöpfe der Partie sind da (%s)" % tut.step)
 			check(tut._widget.cell_rect(on[0]).has_area() and tut.coach._ring, "passender Knopf leuchtet (%s)" % tut.step)
+			# Die Tafel steht neben ihrem Knopf, nicht quer über dem Bild (Hafenschilder schoben sie bis 600 px weg).
+			var gap: float = tut.coach.panel.get_global_rect().get_center().distance_to(tut._widget.cell_rect(on[0]).get_center())
+			check(gap < 260.0, "Hinweis neben seinem Knopf (%s: %d px)" % [tut.step, gap])
 		if tut._widget != null or tut._board_kind != "" or tut._rolling.is_valid():
 			press(&"accept")
 		await frames(2)

@@ -63,6 +63,17 @@ static func blit(ci: CanvasItem, tex: Texture2D, rect: Rect2, mod := Color.WHITE
 
 
 static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void:
+	# Auftraggeber schon freigegeben: nichts backen (sonst ein leeres Bild im Speicher); wer noch wartet,
+	# zeichnet neu und fragt selbst wieder an.
+	if not draw.is_valid():
+		var waiting = _cache.get(full)
+		_cache.erase(full)
+		if waiting is Array:
+			for w in waiting:
+				var ci = w.get_ref()
+				if ci != null:
+					ci.queue_redraw()
+		return
 	var tree := Engine.get_main_loop() as SceneTree
 	var vp := SubViewport.new()
 	vp.transparent_bg = true
@@ -74,7 +85,8 @@ static func _bake(full: String, size: Vector2, s: float, draw: Callable) -> void
 	painter.size = size
 	painter.scale = Vector2(s, s)
 	painter.position = Vector2(PAD, PAD) * s
-	painter.draw.connect(func(): draw.call(painter))
+	# Ist der Auftraggeber schon weg (Lambda ohne Objekt), nichts zeichnen statt SCRIPT ERROR.
+	painter.draw.connect(func(): if draw.is_valid(): draw.call(painter))
 	vp.add_child(painter)
 	tree.root.add_child(vp)
 	await RenderingServer.frame_post_draw

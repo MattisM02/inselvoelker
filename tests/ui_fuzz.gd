@@ -76,9 +76,12 @@ var _pause_test := 0
 var _load_test := 0
 var _save_dir := ""
 var _expected_hash := ""
+## Sammelt Engine-Meldungen; ein SCRIPT ERROR irgendwo im Lauf macht den Fuzz rot.
+var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
+	OS.add_logger(_script_log)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# Zufallstasten sollen keinen Host im Netz öffnen; das Online-Spiel prüfen online_test und online_game_test.
 	load("res://scripts/ui/main_menu.gd").online_enabled = false
@@ -698,6 +701,10 @@ func _finish(msg: String) -> void:
 			if c is AudioStreamPlayer and c.is_inside_tree() and c.playing:
 				msg = "FEHLER: Headless läuft ein Abspieler (%s), Audio.play muss should_play beachten." % c.name
 				break
+	if msg.begins_with("OK"):
+		var errs := _script_log.take().filter(func(l: String) -> bool: return l.begins_with("SCRIPT ERROR"))
+		if not errs.is_empty():
+			msg = "FEHLER: %d SCRIPT ERROR im Log, zuerst: %s" % [errs.size(), errs[0]]
 	print("UI_FUZZ Töne: ", played, " · Würfe per A: %d, davon mit Bestätigungston: %d" % [_dice_presses, _dice_beeps])
 	print("UI_FUZZ Leistung: Speicher max %.1f MB, längster Schritt %d ms (Partiestart/Laden %d ms)" % [OS.get_static_memory_peak_usage() / 1048576.0, _slowest_ms, _slowest_load_ms])
 	print("UI_FUZZ ", msg)
