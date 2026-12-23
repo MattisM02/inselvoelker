@@ -932,7 +932,7 @@ Schäferei,Sheep farm
 Bauernhof,Farm
 Stollen,Mine
 Monument,Monument
-"Archipel (Test): Heimatinseln, Seewege, Monument","Archipelago (test): home islands, sea routes, monument"
+"Archipel: Heimatinseln, Seewege, Monument","Archipelago: home islands, sea routes, monument"
 Kein Archipel-Spielstand,Not an Archipelago save
 Spielstand passt nicht zur Karte,Save does not match the map
 einen Weg,a path
@@ -953,8 +953,8 @@ A: wählen · LB/RB: nächste Insel · +: Pause,A: choose · LB/RB: next island 
 %s entdeckt neues Land!,%s {discovers|discover} new land!
 Unentschieden,Draw
 Klassisch,Classic
-Archipel (Test),Archipelago (test)
-"Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.","Test mode: your own home island, sea routes and a monument as the goal. A game takes about 40 minutes."
+Archipel,Archipelago
+"Archipel: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.","Archipelago: your own home island, sea routes and a monument as the goal. A game takes about 40 minutes."
 Bergfried,Keep
 Baumhalle,Tree Hall
 Großes Kontor,Great Trading House
