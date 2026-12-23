@@ -862,7 +862,7 @@ func _test_resign() -> void:
 	var p: int = s.game.current
 	ok(not s.is_bot(p), "Aufgeben: ein Mensch ist dran")
 	s.open_pause(InputRouter.KEYBOARD)
-	eq_items(s, ["Aufgeben"], "Pausemenü zeigt „Aufgeben“")
+	eq_items(s, ["Spieler verlässt"], "Pausemenü zeigt „Spieler verlässt“")
 	ok(s.pause_menu.resign_seats.size() == 2, "zwei Menschen am Gerät: beide wählbar")
 	s.pause_menu._on_main_choice("resign")
 	ok(s.pause_menu.page == "resign", "erst wählen, wer aufgibt")
