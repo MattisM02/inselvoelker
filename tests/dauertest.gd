@@ -53,7 +53,7 @@ var _old_games: Array = []
 
 
 func _ready() -> void:
-	OS.add_logger(_log)
+	ErrorLog.add(_log)
 	var saves := TestSaves.isolate("dauertest_saves")
 	load("res://scripts/ui/main_menu.gd").force_dev = true
 	load("res://scripts/core/player_names.gd").path = ""
@@ -125,6 +125,7 @@ func _ready() -> void:
 		(Time.get_ticks_msec() - t0) / 1000, passed, failed])
 	TestSaves.clear(saves)
 	Engine.time_scale = 1.0
+	ErrorLog.release_all()
 	Audio.quit_game(0 if failed == 0 else 1)
 
 

@@ -65,7 +65,13 @@ static func begin() -> void:
 	_started = true
 	_batch = _wanted.duplicate()
 	_wanted.clear()
-	if not _batch.is_empty():
+	if not _batch.is_empty() and OS.has_feature("nothreads"):
+		# Web ohne Fäden: Ein Thread liefe dort nie los, das Warten auf ihn hinge für immer. Die Modelle kommen
+		# stattdessen vorn in die Reihe und laden eines je Bild (_poll).
+		_queue = _batch + _queue
+		_batch = []
+		_next()
+	elif not _batch.is_empty():
 		var list := _batch.duplicate()
 		_thread = Thread.new()
 		_thread.start(func(): _load_batch(list))
