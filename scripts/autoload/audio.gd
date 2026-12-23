@@ -7,6 +7,7 @@ extends Node
 
 const SFX_DIR := "res://assets/sfx/"
 const Settings = preload("res://scripts/core/settings.gd")
+const LateLoad = preload("res://scripts/core/late_load.gd")
 const SFX_BUS: String = Settings.BUS_SFX
 const MUSIC_BUS: String = Settings.BUS_MUSIC
 const POOL_SIZE := 8
@@ -228,8 +229,6 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quit_game()
-	elif what == NOTIFICATION_PREDELETE:
-		_collect_prefetched()
 
 
 ## Spiel beenden: Musik anhalten und dem Audio-Server zwei Frames geben, die Wiedergaben freizugeben;
@@ -239,7 +238,6 @@ func quit_game(code := 0) -> void:
 		return
 	_quitting = true
 	_release_players()
-	_collect_prefetched()
 	var tree := get_tree()
 	if tree == null:
 		return
@@ -253,19 +251,9 @@ func quit_game(code := 0) -> void:
 ## Speicherrest übrig („resources still in use at exit“).
 func _exit_tree() -> void:
 	_release_players()
-	_collect_prefetched()
 	_stream_cache.clear()
 	# Auch wenn das Spiel (z. B. ein Test) ohne quit_game endet: Zwischenspeicher leeren, Ladeaufträge abholen.
 	load("res://scripts/ui/static_caches.gd").clear()
-
-
-## Vorgeladene, nie abgeholte Stücke abholen: Jede offene Anfrage bleibt sonst beim Beenden als Leck übrig
-## („ObjectDB instances were leaked“). Beim Beenden, beim Verlassen des Baums und beim Löschen des Knotens.
-func _collect_prefetched() -> void:
-	for path in _prefetched:
-		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			ResourceLoader.load_threaded_get(path)
-	_prefetched.clear()
 
 
 func _release_players() -> void:
@@ -479,31 +467,33 @@ static func music_path(mood: String) -> String:
 ## Geladene Musikstücke und Einwürfe (Pfad -> Stream): ein Stimmungswechsel mitten in der Partie
 ## (z. B. Längster Handelsweg -> Mittelspiel) lädt nicht mehr synchron von der Platte (~10 ms Ruckler).
 var _stream_cache := {}
-var _prefetched: Array = []
 
 
-## Stößt das Laden aller Stimmungsstücke und des Sturm-Einwurfs im Hintergrund an (bei Partiestart).
+## Meldet alle Stimmungsstücke und den Sturm-Einwurf bei der Ladereihe an (bei Partiestart): Sie laden im
+## Hintergrund eins nach dem anderen, nie neben einem anderen Ladeauftrag (siehe late_load.gd).
 func prefetch_music() -> void:
-	var paths: Array = [_first_file(STORM_STING)]
+	var paths: Array = []
+	for path in [_first_file(STORM_STING)] + _all_playlist_paths():
+		if path != "" and not _stream_cache.has(path) and not paths.has(path):
+			paths.append(path)
+	LateLoad.want(paths)
+
+
+func _all_playlist_paths() -> Array:
+	var out: Array = []
 	for mood in PLAYLIST:
-		paths.append_array(playlist_paths(mood))
-	for path in paths:
-		if path != "" and not _stream_cache.has(path) and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			if ResourceLoader.load_threaded_request(path) == OK:
-				_prefetched.append(path)
+		out.append_array(playlist_paths(mood))
+	return out
 
 
-## Stream zu path: aus dem Cache, aus dem Hintergrund-Laden (wartet bei Bedarf) oder direkt geladen.
+## Stream zu path: aus dem Cache; bei der Ladereihe angemeldet von dort (fertig vorgeladen oder es wartet genau
+## darauf); sonst direkt geladen wie bisher (Menü, Lobby und erstes Partiestück starten sofort, ohne auf den
+## Hintergrund zu warten).
 func _stream_at(path: String) -> AudioStream:
 	if path == "":
 		return null
 	if not _stream_cache.has(path):
-		var st = null
-		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			st = ResourceLoader.load_threaded_get(path)
-		else:
-			st = load(path)
-		_stream_cache[path] = st
+		_stream_cache[path] = LateLoad.fetch(path) if LateLoad.has(path) else load(path)
 	return _stream_cache[path]
 
 
