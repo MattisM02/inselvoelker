@@ -27,7 +27,7 @@ const LABELS := {
 	"mode": "Modus",
 	"controllers": "Controller",
 	"players": "Spieler",
-	"board": "Brett",
+	"board": "Brettgröße",
 	"start": "Weiter",
 }
 const ROW_H := UITheme.ROW_H

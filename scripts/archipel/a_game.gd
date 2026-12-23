@@ -20,8 +20,11 @@ const GOODS := 10
 const RAW := 5
 const KEYS: Array[String] = ["wood", "brick", "wool", "grain", "ore", "planks", "tiles", "cloth", "bread", "ashlar"]
 const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Stein", "Bretter", "Ziegel", "Tuch", "Brot", "Quader"]
-## Name für genau ein Stück („1 Brett“, nicht „1 Bretter“).
+## Name für genau ein Stück („1 Brett“, nicht „1 Bretter“). „Ziegel“ ist im Deutschen Einzahl und Mehrzahl,
+## im Englischen nicht: dort gleich „Brick“ (steht nicht in der Tabelle und bleibt beim Übersetzen, wie es ist).
 static func one_name(i: int) -> String:
+	if NAMES[i] == "Ziegel" and TranslationServer.get_locale().begins_with("en"):
+		return "Brick"  # i18n: aus
 	return "Brett" if NAMES[i] == "Bretter" else NAMES[i]
 
 
