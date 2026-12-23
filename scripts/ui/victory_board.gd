@@ -94,7 +94,7 @@ func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dict
 		row.name = "Knoepfe"
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		# Platz für den Zeiger links neben dem markierten Knopf.
-		row.add_theme_constant_override("separation", 30)
+		row.add_theme_constant_override("separation", UITheme.GAP_XXL)
 		for id in choices:
 			var b = WoodButton.new()
 			b.setup(id, BUTTONS[id])
@@ -157,8 +157,8 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		var n := UITheme.label(p.display_name(), "body", UITheme.FOCUS_TEXT if p.index == winner else UITheme.PARCHMENT)
 		if p.index == winner:
 			n.add_theme_font_override("font", UITheme.font_bold())
-		# Wächst mit der Schriftgröße, damit auch „Computer – Handelsliga“ ganz dasteht.
-		n.custom_minimum_size = Vector2(230 * UITheme.text_scale, 0)
+		# Wächst mit der Schriftgröße, damit auch „Computer – Seefahrerbund“ in voller Größe dasteht (keine kleinere Zeile).
+		n.custom_minimum_size = Vector2(262 * UITheme.text_scale, 0)
 		UITheme.fit_text(n, n.get_theme_font_size("font_size"))
 		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		who.add_child(n)
@@ -213,7 +213,7 @@ func show_points(at: float) -> void:
 func _charts(game, stats: Dictionary) -> Control:
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_theme_constant_override("separation", 22)
+	line.add_theme_constant_override("separation", UITheme.GAP_XXL)
 	var vp: Array = stats.get("vp", [])
 	if vp.size() >= 2:
 		var course := VpChart.new()

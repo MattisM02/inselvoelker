@@ -69,6 +69,11 @@ static var stun_servers: Array = [["stun.cloudflare.com", 3478], ["stun.l.google
 static var wire_factory := Callable()
 ## Adresse, an die der Host bindet ("*" = alle; Tests: "127.0.0.1").
 static var bind_address := "*"
+## Gast: Kennung beim Host je Einladungscode, auf der Platte. Wer das Spiel schließt (oder es abstürzt) und mit
+## demselben Code wieder beitritt, bekommt seinen Platz zurück. "" = nicht speichern (Tests).
+static var rejoin_path := "user://online_rejoin.json"
+## So lange gilt eine gemerkte Kennung; ältere werden beim Speichern verworfen.
+const REJOIN_S := 12 * 3600
 
 var role := ""
 var host: NetHost = null
@@ -155,10 +160,14 @@ func is_open() -> bool:
 
 
 func close() -> void:
-	_close_meet()
 	if client != null:
+		# Erst Abschied und Trennung hinausschicken, dann den Weg schließen: Über den gestanzten Weg (kurzer Code)
+		# gingen sie sonst verloren, und der Host merkte erst nach dem Zeitablauf von ENet (bis 20 s), dass man weg ist.
 		client.close()
+		if _g_punch != null:
+			_g_punch.poll(Time.get_ticks_msec())
 		client = null
+	_close_meet()
 	if host != null:
 		host.close()
 		host = null
@@ -205,6 +214,7 @@ func start_host() -> int:
 	host.guest_joined.connect(_on_guest_joined)
 	host.guest_left.connect(_on_guest_left)
 	host.guest_back.connect(_on_guest_back)
+	host.guest_stall.connect(_on_guest_stall)
 	host.guest_lobby.connect(_on_guest_lobby)
 	host.join_asked.connect(func(k: int, n: String): join_asked.emit(k, n))
 	host.join_gone.connect(func(k: int): join_gone.emit(k))
@@ -676,6 +686,13 @@ func _on_guest_back(gid: int) -> void:
 		_screen.net_back(seat)
 
 
+## Leitung eines Gastes hakt (noch keine Trennung) bzw. läuft wieder: kurz am Host anzeigen.
+func _on_guest_stall(gid: int, active: bool) -> void:
+	var seat := _game_seat(gid)
+	if seat >= 0 and _screen.has_method("net_seat_stalled"):
+		_screen.net_seat_stalled(seat, active, _seat_name(seat))
+
+
 ## Name des Spielers auf einem Platz (klassisch: PlayerState; Archipel: der Bildschirm kennt ihn).
 func _seat_name(seat: int) -> String:
 	if _screen.has_method("net_kit"):
@@ -761,12 +778,48 @@ func join(code: String, player_name: String) -> String:
 			return err
 	role = "guest"
 	_got_lobby = false
+	# Schon einmal mit diesem Code dabei gewesen: mit der alten Kennung zurück auf den eigenen Platz.
+	var room := str(d.code)
+	client.token = token_for(room)
+	client.joined.connect(func(): remember_token(room, client.token))
 	client.lobby.connect(_on_lobby)
 	client.wait_host.connect(func(): guest_waiting.emit())
 	client.closed.connect(_on_client_closed)
 	client.started.connect(_on_client_started)
 	client.ended.connect(func(_note: String): _in_game = false)
 	return ""
+
+
+static func _rejoin_list() -> Dictionary:
+	if rejoin_path == "" or not FileAccess.file_exists(rejoin_path):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(rejoin_path)) != OK or not json.data is Dictionary:
+		return {}
+	var d: Dictionary = json.data
+	var now := int(Time.get_unix_time_from_system())
+	var out := {}
+	for k in d:
+		var e = d[k]
+		if e is Dictionary and e.get("token") is String and str(e.token).length() <= 64 and now - int(e.get("at", 0)) < REJOIN_S:
+			out[str(k)] = e
+	return out
+
+
+## Gemerkte Kennung für diesen Code ("" = keine).
+static func token_for(room: String) -> String:
+	return str(_rejoin_list().get(room, {}).get("token", ""))
+
+
+static func remember_token(room: String, token: String) -> void:
+	if rejoin_path == "" or room == "" or token == "":
+		return
+	var d := _rejoin_list()
+	d[room] = {"token": token, "at": int(Time.get_unix_time_from_system())}
+	var f := FileAccess.open(rejoin_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(d))
+		f.close()
 
 
 func _on_lobby(msg: Dictionary) -> void:

@@ -122,7 +122,7 @@ func need_text(p := -1) -> String:
 ## Hinweis zur Werkstatt für Ware i: Name und was sie herstellt.
 func work_text(i: int) -> String:
 	var g: AGame = s.game
-	return s.tr("%s: macht aus %d %s 1 %s.") % [s.tr(AGame.WORKSHOP_NAMES[i]), int(g.rules.get("workshop_in", 2)), s.tr(AGame.NAMES[i]), s.tr(AGame.NAMES[AGame.RAW + i])]
+	return s.tr("%s: macht aus %d %s 1 %s.") % [s.tr(AGame.WORKSHOP_NAMES[i]), int(g.rules.get("workshop_in", 2)), s.tr(AGame.NAMES[i]), s.tr(AGame.one_name(AGame.RAW + i))]
 
 
 # ---------------------------------------------------------------- Aktionsleiste

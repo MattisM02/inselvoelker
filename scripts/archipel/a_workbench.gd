@@ -451,7 +451,7 @@ func _draw_plate(good: int, text: String, lack: bool, ok: bool) -> void:
 		ink = Color(ink, 0.7)
 	fill = fill.lerp(UITheme.PARCHMENT, 0.5 * float(_bump[good]))
 	_fill(Rect2(c - Vector2(w * 0.5, 15), Vector2(w, 30)), fill, 8)
-	_txt(c, text, w - 6, 22, ink)
+	_txt(c, text, w - 6, UITheme.FS_SUBHEAD, ink)
 
 
 func _draw_buttons() -> void:

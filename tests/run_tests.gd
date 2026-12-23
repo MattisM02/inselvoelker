@@ -48,6 +48,7 @@ const Crest = preload("res://scripts/ui/crest.gd")
 const Fx = preload("res://scripts/view/fx.gd")
 const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const RandEnde = preload("res://tests/rand_ende.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -89,14 +90,14 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_win_points_by_board",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_easter_egg_one_forest",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
-		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff",
+		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
@@ -946,20 +947,20 @@ func test_seven_discard_storm_steal() -> void:
 	g.phase = Game.Phase.ROLL
 	ok(g.roll(7), "7 würfeln")
 	eq(g.phase, Game.Phase.DISCARD, "Abwerfen")
-	eq(g.discard_queue, [HL, WL, SF], "Abwerfende")
+	eq(g.discard_queue, [SF, HL, WL], "Abwerfende: der Würfelnde zuerst, dann in Zugreihenfolge")
 	eq(g.discard_needed.get(HL), 3, "Handelsliga wirft 3")
 	eq(g.discard_needed.get(WL), 4, "9 Karten -> 4")
 	eq(g.discard_needed.get(SF), 5, "Seefahrer: 11 Karten -> 5")
 	eq(g.discard_limit(SF), 10, "Seefahrer behalten bis 10 Karten")
-	eq(g.discarding_player(), HL, "zuerst Handelsliga")
+	eq(g.discarding_player(), SF, "zuerst der Würfelnde")
+	ok(g.discard(SF, arr(0, 0, 0, 0, 5)), "Seefahrer wirft ab")
 	no(g.discard(WL, arr(1, 1, 1, 1, 0)), "falscher Spieler")
 	no(g.discard(HL, arr(2, 0, 0, 0, 0)), "zu wenig")
 	no(g.discard(HL, arr(0, 3, 0, 0, 0)), "nicht vorhanden")
 	no(g.end_turn(), "Zug beenden beim Abwerfen")
 	ok(g.discard(HL, arr(3, 0, 0, 0, 0)), "Handelsliga wirft ab")
-	ok(g.discard(WL, arr(1, 1, 1, 1, 0)), "Waldläufer wirft ab")
 	eq(g.phase, Game.Phase.DISCARD, "noch einer")
-	ok(g.discard(SF, arr(0, 0, 0, 0, 5)), "Seefahrer wirft ab")
+	ok(g.discard(WL, arr(1, 1, 1, 1, 0)), "Waldläufer wirft ab")
 	eq(g.phase, Game.Phase.MOVE_STORM, "Sturm versetzen")
 	eq(Res.total(g.players[HL].res), 4, "Handelsliga hat 4")
 	eq(Res.total(g.players[BV].res), 7, "Bergvolk behält 7")
@@ -2009,6 +2010,150 @@ func test_win_only_in_own_turn() -> void:
 		g4.players[0].dev_cards.append({"type": "victory_point", "turn": 0})
 	g4.place_setup_settlement(g4.valid_settlement_spots(0)[0])
 	eq(g4.winner, -1, "kein Sieg im Aufbau")
+
+
+## Siegziel außerhalb des eigenen Zugs (Titelwechsel o. Ä.): Hinweis im Protokoll, Sieg erst zu Beginn
+## des eigenen Zugs; verdeckte Siegpunktkarten werden dabei nie verraten. Gilt auch fürs einstellbare Ziel.
+func test_win_waiting_out_of_turn() -> void:
+	var g = fresh(41)
+	g.cfg = cfg.duplicate(true)
+	g.cfg.win_points = 5
+	var log: Array = []
+	g.event.connect(func(k, d): log.append([k, d]))
+	var placed := 0
+	for v in g.board.vertices.size():
+		if placed < 5 and g._distance_ok(v):
+			g.buildings[v] = {"player": 1, "city": false}
+			placed += 1
+	for k in 6:
+		g.players[2].dev_cards.append({"type": "victory_point", "turn": 0})
+	eq(g.public_vp(1), 5, "Spieler 1 hat sichtbar 5")
+	give(g, 0, arr(0, 0, 1, 1, 1))
+	ok(g.buy_dev(), "Spieler 0 handelt in seinem Zug")
+	eq(g.winner, -1, "niemand gewinnt im fremden Zug")
+	var waiting: Array = log.filter(func(e): return e[0] == "win_waiting").map(func(e): return int(e[1].player))
+	eq(waiting, [1], "Hinweis nur für sichtbare Punkte (Spieler 1), nicht für verdeckte Karten (Spieler 2)")
+	give(g, 0, arr(0, 0, 1, 1, 1))
+	g.buy_dev()
+	eq(log.filter(func(e): return e[0] == "win_waiting").size(), 1, "Hinweis nur einmal")
+	ok(g.end_turn(), "Zugende")
+	eq(g.winner, 1, "Spieler 1 gewinnt zu Beginn seines Zugs, vor Spieler 2 mit verdeckten Punkten")
+	eq(g.phase, Game.Phase.GAME_OVER, "Spielende")
+
+
+## Feste Reihenfolge, wenn mehrere gleichzeitig betroffen sind (docs/reihenfolge.md).
+func test_simultaneous_order() -> void:
+	# 1) Abwerfen bei einer 7: der Würfelnde zuerst, dann in Zugreihenfolge; Grenzen je Volk.
+	var g = fresh(42)
+	g.turn_order = [2, 0, 3, 1]
+	g.active = 3
+	g.phase = Game.Phase.ROLL
+	give(g, HL, arr(2, 2, 2, 1, 0))  # 7 Karten: Handelsliga wirft schon ab 7 ab
+	give(g, BV, arr(2, 2, 2, 1, 0))  # 7 Karten: Bergvolk noch nicht
+	give(g, WL, arr(2, 2, 2, 2, 0))  # 8 Karten
+	give(g, SF, arr(3, 3, 3, 1, 0))  # 10 Karten: Seefahrerbund noch nicht
+	g.roll(7)
+	eq(g.discard_queue, [WL, HL], "Abwerfen: ab dem Würfelnden in Zugreihenfolge")
+	eq(g.players_from(3), [3, 1, 2, 0], "Reihenfolge ab Spieler 3")
+	give(g, SF, arr(1, 0, 0, 0, 0))
+	g.phase = Game.Phase.ROLL
+	g.roll(7)
+	eq(g.discard_queue, [SF, WL, HL], "11 Karten: Seefahrerbund wirft zuerst ab, er hat gewürfelt")
+	# 2) Bank reicht nicht für alle (Waldläufer bekommt auch vom Sturmfeld): niemand bekommt diesen Rohstoff.
+	var g2 = fresh(43)
+	var forests: Array = []
+	for hi in g2.board.hexes.size():
+		if g2.board.hexes[hi].terrain == "forest":
+			forests.append(hi)
+	var a: int = forests[0]
+	var b := -1
+	for hi in forests:
+		if hi != a and not g2.board.hexes[hi].vertices.any(func(v): return g2.board.hexes[a].vertices.has(v)):
+			b = hi
+			break
+	for hi in g2.board.hexes.size():
+		if g2.board.hexes[hi].number == 5:
+			g2.board.hexes[hi].number = 9
+	g2.board.hexes[a].number = 5
+	g2.board.hexes[b].number = 5
+	g2.storm_hex = a
+	g2.buildings[g2.board.hexes[a].vertices[0]] = {"player": WL, "city": false}
+	g2.buildings[g2.board.hexes[b].vertices[0]] = {"player": HL, "city": false}
+	g2.players[WL].res[Res.WOOD] = 0
+	g2.players[HL].res[Res.WOOD] = 0
+	g2.bank[Res.WOOD] = 1
+	g2.phase = Game.Phase.ROLL
+	g2.roll(5)
+	eq([g2.players[WL].res[Res.WOOD], g2.players[HL].res[Res.WOOD], g2.bank[Res.WOOD]], [0, 0, 1], "Bank knapp: keiner bekommt Holz")
+	g2.bank[Res.WOOD] = 2
+	g2.phase = Game.Phase.ROLL
+	g2.active = 0
+	g2.roll(5)
+	eq([g2.players[WL].res[Res.WOOD], g2.players[HL].res[Res.WOOD]], [1, 1], "Bank reicht: Waldläufer auch vom Sturmfeld")
+	# 3) Kaperfahrt zählt nur sichtbare Punkte: verdeckte Siegpunktkarten machen niemanden zum Ziel.
+	var g3 = fresh(44)
+	g3.active = SF
+	g3.players[SF].ability_charge = g3.ability_cooldown(SF)
+	for k in 3:
+		g3.players[BV].dev_cards.append({"type": "victory_point", "turn": 0})
+	give(g3, BV, arr(1, 1, 0, 0, 0))
+	eq(g3.privateer_targets(SF), [], "verdeckte Punkte zählen nicht")
+	g3.buildings[vertex_where(g3, func(x): return g3._distance_ok(x))] = {"player": BV, "city": false}
+	eq(g3.privateer_targets(SF), [BV], "sichtbarer Vorsprung zählt")
+	# 4) Volksfähigkeit und Entwicklungskarte im selben Zug: beides erlaubt, aber nicht ineinander.
+	var g4 = fresh(45)
+	g4.active = WL
+	g4.players[WL].ability_charge = g4.ability_cooldown(WL)
+	g4.players[WL].dev_cards.append({"type": "road_building", "turn": 0})
+	var v4 := vertex_where(g4, func(x): return g4._distance_ok(x))
+	g4.buildings[v4] = {"player": WL, "city": false}
+	ok(g4.play_dev("road_building", {}), "Wegebau")
+	eq(g4.ability_block_reason(WL), "Erst die Gratis-Straßen bauen.", "Fähigkeit erklärt, warum nicht während der Gratis-Straßen")
+	ok(g4.finish_free_roads(), "Gratis-Straßen beenden")
+	ok(g4.use_ability({}), "danach Pfadfinder im selben Zug")
+	# 5) Stärkste Wache im eigenen Zug bringt das Siegziel: sofort gewonnen, auch vor dem Sturmversetzen.
+	var g5 = fresh(46)
+	g5.cfg = cfg.duplicate(true)
+	g5.cfg.win_points = 5
+	var n5 := 0
+	for v in g5.board.vertices.size():
+		if n5 < 3 and g5._distance_ok(v):
+			g5.buildings[v] = {"player": 0, "city": false}
+			n5 += 1
+	g5.players[0].played_guards = 2
+	g5.players[0].dev_cards.append({"type": "guard", "turn": 0})
+	ok(g5.play_dev("guard", {}), "Wächter")
+	eq(g5.winner, 0, "Sieg durch Stärkste Wache im eigenen Zug")
+	eq(g5.phase, Game.Phase.GAME_OVER, "kein Sturmversetzen mehr nach dem Sieg")
+
+
+## Faires Startbrett über viele Seeds: 6/8 und gleiche Zahlen nie benachbart, keine Rohstoffklumpen.
+func test_board_fair_many_seeds() -> void:
+	var counts := {"standard": 10000, "gross": 1500, "riesig": 800}
+	for preset in counts:
+		var r: Dictionary = RandEnde.classic_boards(_raw_board(), cfg.trade, preset, counts[preset])
+		eq(r.fails.size(), 0, r.info + " " + str(r.fails.slice(0, 3)))
+
+
+func test_archipel_board_fair_many_seeds() -> void:
+	var r: Dictionary = RandEnde.archipel_boards(AGame.load_config(), P4, 600)
+	eq(r.fails.size(), 0, r.info + " " + str(r.fails.slice(0, 3)))
+
+
+## Archipel: Das Monument (Siegbedingung) lässt sich nur im eigenen Zug fertigstellen.
+func test_archipel_win_only_own_turn() -> void:
+	var g := AGame.new()
+	g.setup(AGame.load_config(), P4.slice(0, 3), 47)
+	g.phase = AGame.Phase.MAIN
+	g.current = 0
+	g.builds_left = 5
+	for p in 3:
+		g.players[p].monument = g.monument_stages(p) - 1
+		for i in g.players[p].stock.size():
+			g.players[p].stock[i] = 99
+	check(not g.can_build_monument(1), "fremdes Monument nicht im Zug von Spieler 0")
+	check(not g.build_monument(1), "kein Sieg außerhalb des eigenen Zugs")
+	eq(g.winner, -1, "noch kein Sieger")
 
 
 # --- Volksfähigkeiten ------------------------------------------------------------
@@ -3119,7 +3264,7 @@ func test_harbor_signs_apart() -> void:
 	var gap: float = absf((0.01 + two[1].x) - two[0].x)
 	check(two[0].x < 0.0 and two[1].x > 0.0 and gap >= BoardView.SIGN_TEX.x * BoardView.HARBOR_SIGN_PX * 20.0, "gleicher Platz: Schilder rücken seitlich auseinander (%.3f)" % gap)
 	for preset in ["standard", "gross", "riesig"]:
-		for sd in [5, 11, 23]:
+		for sd in [3, 11, 27]:
 			var g = Game.new()
 			g.setup(Game.load_config("res://data/balance.json", preset), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], sd)
 			var bv = BoardView.new()
@@ -3721,8 +3866,10 @@ func test_design_tokens() -> void:
 	var pictures := ["ui_theme.gd", "symbol_icon.gd", "trader_sign.gd", "volk_symbol.gd", "lobby.gd"]
 	var raw_size := RegEx.create_from_string("\\bfs\\(\\d|font_size\", \\d")
 	var raw_color := RegEx.create_from_string("Color\\(\"#")
+	var raw_radius := RegEx.create_from_string("set_corner_radius_all\\(\\d")
 	var bad_size: Array[String] = []
 	var bad_color: Array[String] = []
+	var bad_radius: Array[String] = []
 	for dir in ["res://scripts/ui", "res://scripts/archipel", "res://scripts/view", "res://scripts/game"]:
 		for f in DirAccess.get_files_at(dir):
 			if not f.ends_with(".gd") or f == "ui_theme.gd":
@@ -3733,8 +3880,13 @@ func test_design_tokens() -> void:
 					bad_size.append("%s:%d" % [f, n + 1])
 				if dir == "res://scripts/ui" and not pictures.has(f) and raw_color.search(lines[n]) != null:
 					bad_color.append("%s:%d" % [f, n + 1])
+				if not pictures.has(f) and raw_radius.search(lines[n]) != null:
+					bad_radius.append("%s:%d" % [f, n + 1])
 	check(bad_size.is_empty(), "Schriftgrößen nur als UITheme.FS_… (DESIGN.md), nicht als Zahl: %s" % ", ".join(bad_size))
 	check(bad_color.is_empty(), "Farben der Oberfläche nur aus UITheme, nicht als Color(\"#…\"): %s" % ", ".join(bad_color))
+	check(bad_radius.is_empty(), "Ecken nur als UITheme.R_… (DESIGN.md), nicht als Zahl: %s" % ", ".join(bad_radius))
+	check(T.R_XS < T.R_S and T.R_S < T.R_M and T.R_M < T.R_L, "Ecken steigen")
+	eq([T.GAP_XS, T.GAP_S, T.GAP_M, T.GAP_L, T.GAP_XL, T.GAP_XXL], [4, 6, 8, 12, 16, 24], "Abstands-Raster")
 	# Eingepasster Text geht nie unter die Mindestschrift.
 	var l := Label.new()
 	T.fit_text(l, T.FS_LEAD, 10)
@@ -4195,6 +4347,22 @@ func test_music_moods() -> void:
 	eq(AudioServer.get_bus_volume_db(pieces), AudioScript.STING_DUCK_DB, "Überblendung hebt die Absenkung nicht auf")
 	a._unduck()
 	eq(AudioServer.get_bus_volume_db(pieces), 0.0, "nach dem Einwurf wieder volle Lautstärke")
+	# Wichtige Töne: Musik weicht kurz aus; liegt der Sturm-Einwurf darüber, zählt die tiefere Absenkung.
+	a._event_duck(AudioScript.duck_for("build_city"), 0.4)
+	eq(a.duck_db, float(AudioScript.DUCK_DB.build_city), "Stadt: Musik weicht aus")
+	a._duck(AudioScript.STING_DUCK_DB)
+	eq(a.duck_db, AudioScript.STING_DUCK_DB, "Sturm tiefer als Bauton")
+	a._unduck()
+	eq(a.duck_db, float(AudioScript.DUCK_DB.build_city), "Sturm vorbei, Bauton noch aktiv")
+	a._set_event_db(0.0)
+	eq(AudioServer.get_bus_volume_db(pieces), 0.0, "danach wieder volle Lautstärke")
+	eq(AudioScript.duck_for("ability_market_day"), AudioScript.ABILITY_DUCK_DB, "Fähigkeiten weichen aus")
+	eq(AudioScript.duck_for("ui_move"), 0.0, "Menütöne nicht")
+	for n in AudioScript.TRIM_DB:
+		check(AudioScript.NAMES.has(n), "Ausgleich %s gehört zu einem Ton" % n)
+		check(absf(float(AudioScript.TRIM_DB[n])) <= 8.0, "Ausgleich %s höchstens 8 dB" % n)
+	for n in AudioScript.DUCK_DB:
+		check(AudioScript.NAMES.has(n) and float(AudioScript.DUCK_DB[n]) < 0.0, "Ausweichen %s gültig" % n)
 	a.stop_music()
 	eq(a.music_mood, "", "Musik gestoppt")
 	a.free()
@@ -4753,6 +4921,35 @@ func test_fx() -> void:
 		if c is CPUParticles3D:
 			dust += 1
 	check(dust <= Fx.DUST_POOL, "Bauen: Staubwolken nur aus dem Pool")
+	# Bauton beim Aufprall der Figur, nicht schon beim Ereignis (sonst 0,24 s zu früh).
+	var audio = AudioScript.new()
+	fx.audio_node = audio
+	audio.defer_build = func() -> bool: return true
+	if true:
+		var road_before := int(audio.played.get("build_road", 0))
+		g.event.emit("built", {"player": 0, "kind": "road"})
+		eq(int(audio.played.get("build_road", 0)), road_before, "Bauton: noch nicht beim Ereignis")
+		var e2: int = int(g.board.vertices[spots[0]].edges[0])
+		g.roads[e2] = 0
+		bv.sync(g)
+		_fx_run(fx, Fx.DROP_FALL * 0.8)
+		eq(int(audio.played.get("build_road", 0)), road_before, "Bauton: Figur fällt noch")
+		_fx_run(fx, Fx.DROP_SQUASH + 0.05)
+		eq(int(audio.played.get("build_road", 0)), road_before + 1, "Bauton: genau beim Aufprall")
+		_fx_run(fx, Fx.MAX_SECONDS)
+		eq(int(audio.played.get("build_road", 0)), road_before + 1, "Bauton: nur einmal")
+		# Ohne Fallanimation (z. B. keine neue Figur) klingt er spätestens kurz danach.
+		g.event.emit("built", {"player": 0, "kind": "city"})
+		var city_before := int(audio.played.get("build_city", 0))
+		_fx_run(fx, Fx.BUILD_SOUND_WAIT + 0.05)
+		eq(int(audio.played.get("build_city", 0)), city_before + 1, "Bauton: ohne Aufprall trotzdem")
+		audio._on_game_event("built", {"player": 0, "kind": "road"})
+		eq(int(audio.played.get("build_road", 0)), road_before + 1, "Bauton: Ereignis allein spielt nichts")
+		audio.defer_build = Callable()
+		audio._on_game_event("built", {"player": 0, "kind": "road"})
+		eq(int(audio.played.get("build_road", 0)), road_before + 2, "Bauton: ohne Anzeige sofort")
+		fx.audio_node = null
+		audio.free()
 
 	# Abdeckbild offen: Effekte ruhen und sind ausgeblendet, danach laufen sie weiter.
 	var spot2: int = g.valid_settlement_spots(1)[0]
@@ -4935,6 +5132,9 @@ func test_fx() -> void:
 	g.event.emit("start_tie", {"groups": [[0, 1]]})
 	eq(int(st.started.get("tie", 0)), 1, "Startwurf: Gleichstand angezeigt")
 	check(st._signs[0].sb.border_color == st.TIE, "Startwurf: Gleichstehende rot")
+	# Der Hinweis steht unter dem Band des nächsten Werfers (Oberkante PIN_Y + 4, Band + Planke), nicht dahinter.
+	var ribbon_bottom: float = load("res://scripts/view/roll_stage.gd").PIN_Y + 4.0 + load("res://scripts/ui/event_ribbon.gd").BAND_H + load("res://scripts/ui/event_ribbon.gd").PLANK_H
+	check(st._note.position.y >= ribbon_bottom, "Startwurf: Gleichstand-Hinweis unter dem Band (%.0f ≥ %.0f)" % [st._note.position.y, ribbon_bottom])
 	g.event.emit("start_rolled", {"player": 0, "dice": [6, 6], "sum": 12, "round": 2})
 	eq(st.sign_text(0), "12", "Startwurf: Nachwurf ersetzt die Summe")
 	g.event.emit("start_order", {"order": [0, 1, 2, 3]})
@@ -6056,6 +6256,38 @@ func test_bot_levels() -> void:
 	bot.set_levels_from_seats([{"bot": false}, {"bot": true, "level": "hard"}, {"bot": true, "level": "quatsch"}, {"bot": true}])
 	eq(bot.levels, {1: "hard", 2: "medium", 3: "medium"}, "Stufen aus den Plätzen, sonst Mittel")
 	eq(Bot.level_name("easy"), "Leicht", "Anzeigename Leicht")
+
+
+## Nachdenken im Hintergrund (bot_thinker.gd): Dieselben Züge und derselbe Spielzustand wie bot.step direkt,
+## über ganze Partien aller Stufen und auf dem sehr großen Brett.
+func test_bot_thinker_same_moves() -> void:
+	var Thinker = load("res://scripts/ai/bot_thinker.gd")
+	for level in ["easy", "hard"]:
+		var cfg: Dictionary = Game.load_config("res://data/balance.json", "riesig" if level == "hard" else "")
+		var a = Game.new()
+		var b = Game.new()
+		var peoples := ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+		a.setup(cfg, peoples, 4242)
+		b.setup(cfg, peoples, 4242)
+		var ba = Bot.new(9, Bot.load_weights())
+		var bb = Bot.new(9, Bot.load_weights())
+		ba.levels = {0: level, 1: level, 2: level, 3: level}
+		bb.levels = ba.levels.duplicate()
+		var ea: Array = []
+		var eb: Array = []
+		a.event.connect(func(k, _d): ea.append(k))
+		b.event.connect(func(k, _d): eb.append(k))
+		var th = Thinker.new()
+		var steps := 0
+		var same := true
+		while a.phase != Game.Phase.GAME_OVER and steps < 3000 and same:
+			steps += 1
+			var ra: Dictionary = ba.step(a)
+			th.start(bb, b)
+			var rb: Dictionary = th.finish(b)
+			same = ra.ok == rb.ok and a.snapshot() == b.snapshot() and ea == eb
+		eq(b.phase, Game.Phase.GAME_OVER, "Partie mit Nachdenken im Hintergrund endet (%s)" % level)
+		check(same, "Hintergrund-Bot spielt Schritt für Schritt gleich wie bot.step (%s, Schritt %d)" % [level, steps])
 
 
 ## Fairer Handel: Computer nehmen gute Angebote an, lehnen schlechte ab und sagen warum.

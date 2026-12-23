@@ -20,12 +20,27 @@ const GOODS := 10
 const RAW := 5
 const KEYS: Array[String] = ["wood", "brick", "wool", "grain", "ore", "planks", "tiles", "cloth", "bread", "ashlar"]
 const NAMES: Array[String] = ["Holz", "Lehm", "Wolle", "Getreide", "Stein", "Bretter", "Ziegel", "Tuch", "Brot", "Quader"]
+## Name für genau ein Stück („1 Brett“, nicht „1 Bretter“).
+static func one_name(i: int) -> String:
+	return "Brett" if NAMES[i] == "Bretter" else NAMES[i]
+
+
+## Name passend zur Menge n.
+static func count_name(i: int, n: int) -> String:
+	return one_name(i) if n == 1 else NAMES[i]
+
+
 const WORKSHOP_NAMES: Array[String] = ["Zimmerei", "Ziegelei", "Weberei", "Backhaus", "Steinmetz"]
 const PROD_NAMES: Array[String] = ["Sägemühle", "Lehmgrube", "Schäferei", "Bauernhof", "Stollen"]
 const CENTER_SLOT := 6
 const SLOTS_PER_HEX := 7
 ## Spielstände älterer Fassungen (vor dem Konzept vom 22.12.2026) passen nicht mehr zu den Regeln.
 const SAVE_VERSION := 2
+## Stand des Kartengenerators: 2 = Hauptinsel ohne gleiche Nachbarzahlen (23.12.2026). Ältere Spielstände
+## (ohne „map_rev“) bauen ihre Karte mit dem alten Generator nach, sonst lägen die Zahlen nach dem Laden anders.
+const MAP_REV := 2
+var map_rev := MAP_REV
+var _load_map_rev := 0
 const OLD_SAVE := "Dieser Spielstand stammt aus einer älteren Fassung des Archipels und passt nicht mehr zu den Regeln."
 const MAX_LEVEL := 3
 ## Herstellungen ohne Grenze (workshop_capacity).
@@ -138,7 +153,7 @@ static func describe(a: Array) -> String:
 	var parts: Array[String] = []
 	for i in GOODS:
 		if a[i] > 0:
-			parts.append("%d %s" % [a[i], NAMES[i]])
+			parts.append("%d %s" % [a[i], count_name(i, a[i])])
 	return "nichts" if parts.is_empty() else ", ".join(parts)
 
 
@@ -151,6 +166,10 @@ func setup(config: Dictionary, peoples: Array, seed_val: int, names: Array = [])
 	seed_value = seed_val
 	rng.seed = seed_val
 	board = Board.new()
+	map_rev = _load_map_rev if _load_map_rev > 0 else MAP_REV
+	_load_map_rev = 0
+	if map_rev < 2:
+		board.main_number_attempts = 60
 	var err := board.build(cfg, peoples, rng)
 	if err != "":
 		return err
@@ -770,18 +789,60 @@ func end_turn() -> bool:
 		return false
 	event.emit("turn_ended", {"player": current})
 	_storm_tick()
+	_pass_turn()
+	return true
+
+
+## Der Nächste, der noch mitspielt, ist dran; eine neue Runde beginnt, wenn die Reihe wieder vorn anfängt.
+func _pass_turn() -> void:
+	var before := current
 	current = (current + 1) % players.size()
+	while has_left(current) and current != before:
+		current = (current + 1) % players.size()
 	turn += 1
-	if current == 0:
+	if current <= before:
 		round_no += 1
 		if round_no > int(rules.get("round_cap", 150)):
 			stalled = true
 			phase = Phase.GAME_OVER
 			event.emit("game_over", {"winner": -1})
-			return true
+			return
 	merchant_left = 0
 	phase = Phase.ROLL
 	event.emit("turn_started", {"player": current})
+
+
+## Hat Spieler p die Partie verlassen („ohne ihn weiter“)? Seine Dörfer und Bauten bleiben, er ist nie mehr dran.
+func has_left(p: int) -> bool:
+	return p >= 0 and p < players.size() and bool(players[p].get("left", false))
+
+
+## Warum p jetzt nicht ohne Ersatz aussteigen kann; "" = es geht.
+func leave_block(p: int) -> String:
+	if p < 0 or p >= players.size() or has_left(p) or phase == Phase.GAME_OVER:
+		return "Das geht gerade nicht."
+	var staying := 0
+	for i in players.size():
+		if not has_left(i):
+			staying += 1
+	if staying <= 2:
+		return "Mindestens zwei Spieler müssen weiterspielen."
+	if p == current and phase != Phase.ROLL and phase != Phase.MAIN:
+		return "Erst nach diesem Schritt möglich."
+	return ""
+
+
+## Spieler p steigt aus, ohne dass jemand übernimmt: Bauten bleiben, seine Waren gehen zurück in den Vorrat.
+## War er dran, ist der Nächste dran.
+func leave(p: int) -> bool:
+	if leave_block(p) != "":
+		return false
+	var back: Array = players[p].stock.duplicate()
+	players[p].stock = empty()
+	players[p].left = true
+	event.emit("left", {"player": p, "stock": back})
+	if p == current:
+		_pass_turn()
 	return true
 
 
@@ -1379,7 +1440,7 @@ func income_of(p: int) -> Array:
 
 ## Tausch im Zug des aktiven Spielers a mit b: a gibt give, bekommt get (Arrays mit 10 Zahlen).
 func can_player_trade(a: int, give: Array, b: int, get: Array) -> bool:
-	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size():
+	if phase != Phase.MAIN or a != current or a == b or b < 0 or b >= players.size() or has_left(b):
 		return false
 	# Nur ganze, nicht negative Mengen je Gut (eine negative Zahl machte aus „geben“ ein „bekommen“).
 	if give.size() != GOODS or get.size() != GOODS or give.min() < 0 or get.min() < 0:
@@ -1416,10 +1477,10 @@ func to_dict() -> Dictionary:
 			"people": p.people, "name": p.name, "stock": p.stock.duplicate(),
 			"fleiss": p.fleiss, "routes": _int_keys_out(p.routes),
 			"posts": p.posts.keys(), "monument": p.monument,
-			"extra_built": bool(p.get("extra_built", false)),
+			"extra_built": bool(p.get("extra_built", false)), "left": bool(p.get("left", false)),
 		})
 	return {
-		"mode": "archipel", "version": SAVE_VERSION, "seed": seed_value, "rng_state": str(rng.state),
+		"mode": "archipel", "version": SAVE_VERSION, "map_rev": map_rev, "seed": seed_value, "rng_state": str(rng.state),
 		"current": current, "phase": phase, "turn": turn, "round": round_no, "dice": dice.duplicate(), "pending_dice": _pending_dice.duplicate(),
 		"builds_left": builds_left, "merchant_left": merchant_left, "storm_hex": storm_hex, "storm_turns": storm_turns, "winner": winner,
 		"village": Array(village), "harbor": Array(harbor), "road": Array(road), "slots": slots.duplicate(true),
@@ -1495,6 +1556,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 	for sp in saved:
 		peoples.append(str(sp.get("people", "")))
 		names.append(str(sp.get("name", "")))
+	_load_map_rev = maxi(1, int(d.get("map_rev", 1)))
 	var err := setup(config, peoples, int(d.get("seed", 0)), names)
 	if err != "":
 		return err
@@ -1532,6 +1594,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> String:
 		pl.fleiss = int(sp.get("fleiss", 0))
 		pl.monument = int(sp.get("monument", 0))
 		pl.extra_built = bool(sp.get("extra_built", false))
+		pl.left = bool(sp.get("left", false))
 		pl.routes = {}
 		for k in sp.get("routes", {}):
 			var r: Dictionary = sp.routes[k]

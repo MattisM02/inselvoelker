@@ -57,6 +57,8 @@ var roads := {}  # Kante -> Spieler
 var longest_road_holder := -1
 var largest_army_holder := -1
 var winner := -1
+## Wer das Siegziel mit sichtbaren Punkten außerhalb seines Zugs schon erreicht hat (Hinweis nur einmal; nicht gespeichert).
+var win_waiting := {}
 
 ## Felder des Spielzustands (alles außer cfg, rng, board, players) – für Spielstand und Rückgängig.
 const STATE_FIELDS: Array[String] = [
@@ -187,6 +189,7 @@ func setup(config: Dictionary, people_ids: Array, seed_value: int, start := -1) 
 	longest_road_holder = -1
 	largest_army_holder = -1
 	winner = -1
+	win_waiting.clear()
 	pending_trade = {}
 	_emit("start", {"player": active})
 
@@ -362,10 +365,24 @@ func total_vp(p: int) -> int:
 func _check_win() -> void:
 	if phase == Phase.GAME_OVER or is_setup():
 		return
-	if total_vp(active) >= int(cfg.get("win_points", 10)):
+	var target := int(cfg.get("win_points", 10))
+	if total_vp(active) >= target:
 		winner = active
 		phase = Phase.GAME_OVER
 		_emit("win", {"player": active, "vp": total_vp(active)})
+		return
+	# Sieg nur im eigenen Zug: wer das Ziel jetzt (z. B. durch einen Titelwechsel) außerhalb seines Zugs
+	# erreicht, gewinnt erst zu Beginn seines Zugs. Gemeldet nur mit sichtbaren Punkten, damit keine
+	# verdeckte Siegpunktkarte verraten wird.
+	for pi in players.size():
+		if pi == active:
+			continue
+		if public_vp(pi) >= target:
+			if not win_waiting.has(pi):
+				win_waiting[pi] = true
+				_emit("win_waiting", {"player": pi, "vp": public_vp(pi)})
+		else:
+			win_waiting.erase(pi)
 
 
 # --- Bauplätze ---------------------------------------------------------------
@@ -603,6 +620,19 @@ func _next_in_turn(p: int) -> int:
 	return int(turn_order[(k + 1) % turn_order.size()])
 
 
+## Alle Spieler ab p in Zugreihenfolge (p zuerst). Feste Reihenfolge, wenn mehrere gleichzeitig dran sind.
+func players_from(p: int) -> Array:
+	var out: Array = [p]
+	var q := _next_in_turn(p)
+	while q != p and out.size() < players.size():
+		out.append(q)
+		q = _next_in_turn(q)
+	for i in players.size():
+		if not out.has(i):
+			out.append(i)
+	return out
+
+
 ## Wer vor p am Zug war (Zugreihenfolge nach dem Startwurf, nicht die Sitzreihenfolge).
 func prev_in_turn(p: int) -> int:
 	var k := turn_order.find(p)
@@ -717,9 +747,12 @@ func _start_seven() -> void:
 		var lim := discard_limit(pi)
 		var must := n / 2 if n > lim else 0
 		if must > 0:
-			discard_queue.append(pi)
 			discard_needed[pi] = must
 		hands.append({"player": pi, "cards": n, "limit": lim, "discard": must})
+	# Feste Reihenfolge (docs/reihenfolge.md): wer würfelt zuerst, dann in Zugreihenfolge weiter.
+	for pi in players_from(active):
+		if discard_needed.has(pi):
+			discard_queue.append(pi)
 	# Für Protokoll und Tests: wer bei dieser 7 wie viele Karten hat, ab wann er abwirft und wie viele.
 	_emit("seven", {"hands": hands})
 	return_phase = Phase.MAIN
@@ -987,7 +1020,7 @@ func propose_trade(to: int, give: Array, want: Array) -> Dictionary:
 	var e := _require_main()
 	if e != "":
 		return _fail(e)
-	if to == active or to < 0 or to >= players.size():
+	if to == active or to < 0 or to >= players.size() or has_left(to):
 		return _fail("Ungültiger Handelspartner.")
 	if give.size() != Res.COUNT or want.size() != Res.COUNT or give.min() < 0 or want.min() < 0:
 		return _fail("Ungültige Mengen.")
@@ -1189,6 +1222,8 @@ func ability_block_reason(p: int) -> String:
 	var left := ability_cooldown(p) - int(pl.ability_charge)
 	if left > 0:
 		return "Noch %d %s." % [left, "Zug" if left == 1 else "Züge"]
+	if p == active and phase == Phase.ROAD_BUILDING:
+		return "Erst die Gratis-Straßen bauen."
 	if phase != Phase.MAIN or p != active:
 		return "Nur im eigenen Zug nach dem Würfeln."
 	match pl.ability().get("id", ""):
@@ -1330,6 +1365,57 @@ func end_turn() -> Dictionary:
 	active = _next_in_turn(active)
 	turn_number += 1
 	_begin_turn()
+	return _ok()
+
+
+## Hat Spieler p die Partie verlassen („ohne ihn weiter“)? Seine Figuren bleiben, er ist nie mehr am Zug.
+func has_left(p: int) -> bool:
+	return phase != Phase.SETUP_SETTLEMENT and phase != Phase.SETUP_ROAD and phase != Phase.START_ROLL \
+		and not turn_order.is_empty() and not turn_order.has(p)
+
+
+## Warum Spieler p jetzt nicht ohne Ersatz aussteigen kann; "" = es geht.
+func leave_block(p: int) -> String:
+	if p < 0 or p >= players.size() or has_left(p):
+		return "Das geht gerade nicht."
+	if phase in [Phase.SETUP_SETTLEMENT, Phase.SETUP_ROAD, Phase.START_ROLL] or turn_order.is_empty():
+		return "Erst nach dem Aufbau möglich."
+	if turn_order.size() <= 2:
+		return "Mindestens zwei Spieler müssen weiterspielen."
+	if phase == Phase.GAME_OVER:
+		return "Die Partie ist vorbei."
+	if p == active and phase != Phase.ROLL and phase != Phase.MAIN:
+		return "Erst nach diesem Schritt möglich."
+	if phase == Phase.DISCARD and discard_queue.has(p):
+		return "Erst nach dem Abwerfen möglich."
+	if phase == Phase.TRADE_PENDING:
+		return "Erst nach dem Handelsangebot möglich."
+	return ""
+
+
+## Spieler p steigt aus, ohne dass jemand übernimmt (Brettspiel-Konvention): Figuren und Siegpunkte bleiben auf
+## dem Brett, Rohstoffe gehen zurück in die Bank, nicht ausgespielte Entwicklungskarten unter den Stapel. War er
+## am Zug, ist der Nächste dran.
+func leave(p: int) -> Dictionary:
+	var e := leave_block(p)
+	if e != "":
+		return _fail(e)
+	var pl = players[p]
+	var back: Array = pl.res.duplicate()
+	for r in pl.res.size():
+		bank[r] += int(pl.res[r])
+		pl.res[r] = 0
+	for c in pl.dev_cards:
+		dev_deck.insert(0, str(c.type))
+	pl.dev_cards.clear()
+	var was_active := p == active
+	var next := _next_in_turn(p)
+	turn_order.erase(p)
+	_emit("left", {"player": p, "res": back})
+	if was_active:
+		active = next
+		turn_number += 1
+		_begin_turn()
 	return _ok()
 
 

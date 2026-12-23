@@ -125,11 +125,16 @@ func _add_island(kind: String, home_of: int, anchor: Vector2i) -> int:
 	return islands.size() - 1
 
 
+## Versuche, bis keine roten und keine gleichen Zahlen nebeneinanderliegen (bricht beim ersten Treffer ab).
+const MAIN_NUMBER_ATTEMPTS := 3000
+## Alte Spielstände setzen hier 60 (Generator vor dem 23.12.2026), damit ihre Karte gleich bleibt.
+var main_number_attempts := MAIN_NUMBER_ATTEMPTS
+
 ## Mischt die Zahlen so auf die Felder, dass möglichst keine zwei roten Zahlen (6, 8) und keine gleichen Zahlen nebeneinander liegen.
 func _place_numbers(coords: Array, numbers: Array, rng: RandomNumberGenerator) -> void:
 	var best: Array = numbers.duplicate()
 	var best_bad := 9999
-	for attempt in 60:
+	for attempt in main_number_attempts:
 		shuffle(numbers, rng)
 		var bad := 0
 		for i in coords.size():

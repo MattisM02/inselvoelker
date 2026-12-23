@@ -17,7 +17,7 @@ const LIST: Array = [
 	["WIN_BERGVOLK", "Aus dem Berg", "Mit dem Bergvolk gewinnen."],
 	["WIN_WALDLAEUFER", "Pfad durch den Wald", "Mit den Waldläufern gewinnen."],
 	["WIN_SEEFAHRERBUND", "Herr der Küsten", "Mit dem Seefahrerbund gewinnen."],
-	["ALL_PEOPLES", "Kenner aller Völker", "Mit jedem der vier Völker gewonnen."],
+	["ALL_PEOPLES", "Kenner aller Völker", "Mit jedem der vier Völker gewinnen."],
 	["FIRST_CITY", "Stadtrecht", "Die erste Stadt bauen."],
 	["ALL_CITIES", "Städtebund", "Alle vier eigenen Städte in einer Partie bauen."],
 	["LONGEST_ROAD", "Lange Handelsstraße", "Den Längsten Handelsweg erringen."],

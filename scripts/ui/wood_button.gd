@@ -29,8 +29,8 @@ func _init() -> void:
 	custom_minimum_size = Vector2(300, 56)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# UI-Kit: Holz mit Messingkante, Fokus mit Goldrand und warmem Schein (ui_theme.button_box).
-	_normal = UITheme.button_box("normal", 12)
-	_focus = UITheme.button_box("focus", 12)
+	_normal = UITheme.button_box("normal", UITheme.R_L)
+	_focus = UITheme.button_box("focus", UITheme.R_L)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

@@ -56,11 +56,11 @@ static func fit(font: Font, text: String, font_size: int, width: float) -> int:
 static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: Callable, deny := 0.0, press := 0.0) -> void:
 	var on := bool(it.get("enabled", true))
 	if sel:
-		ci.draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.4), Color.TRANSPARENT, 0, 12), rect.grow(4))
+		ci.draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.4), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(4))
 	if bool(it.get("primary", false)):
 		draw_primary(ci, it, rect, sel)
 	else:
-		ci.draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, 8), rect)
+		ci.draw_style_box(UITheme.panel_style(UITheme.WOOD_LIGHT if sel else UITheme.WOOD_DARK, Color.TRANSPARENT, 0, UITheme.R_S), rect)
 		var light := (1.0 if on else 0.5) * (1.0 + 0.25 * press if sel else 1.0)
 		var costs := has_cost(it)
 		var area := Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, (COST_H if costs else 3.0) + 3.0))
@@ -153,5 +153,5 @@ static func draw_badge(ci: CanvasItem, it: Dictionary, rect: Rect2) -> void:
 	var trader := str(it.get("badge_kind", "")) == "trader"
 	var w := maxf(24.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0)
 	var r := Rect2(rect.end.x - w + 4, rect.position.y - 8, w, 24)
-	ci.draw_style_box(UITheme.plaque_box(TraderSign.ORANGE if trader else UITheme.GOLD, TraderSign.CREAM if trader else UITheme.WOOD_DARK, 12), r)
+	ci.draw_style_box(UITheme.plaque_box(TraderSign.ORANGE if trader else UITheme.GOLD, TraderSign.CREAM if trader else UITheme.WOOD_DARK, UITheme.R_L), r)
 	ci.draw_string(font, r.position + Vector2(0, 17.5), text, HORIZONTAL_ALIGNMENT_CENTER, w, 16, UITheme.INK)

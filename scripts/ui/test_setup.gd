@@ -30,7 +30,7 @@ const LABELS := {
 }
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
-const ROW_H := 38.0
+const ROW_H := UITheme.ROW_H
 const ROW_FONT := UITheme.FS_SUBHEAD
 const SPEEDS: Array = Settings.BOT_SPEEDS
 

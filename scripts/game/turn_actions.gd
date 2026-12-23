@@ -39,7 +39,7 @@ static func items(game, p: int) -> Array:
 			# Gültige Plätze gibt es, aber keiner ist bezahlbar (z. B. Aufpreis abseits der Küste).
 			set_why = CostChip.missing_text(pl.res, set_cost)
 		else:
-			set_why = "kein freier Platz – erst eine Straße bauen (2 Felder Abstand, an eigener Straße)"
+			set_why = "kein freier Platz – erst eine Straße bauen (2 Kanten Abstand, an eigener Straße)"
 			set_block = "kein Platz"
 	out.append({"id": "settlement", "text": "Siedlung", "enabled": set_why == "", "reason": set_why, "block": set_block, "hint": set_hint, "icon": "siedlung", "cost": set_cost, "have": pl.res})
 	var city_cost: Array = game.cost_of(p, "city")

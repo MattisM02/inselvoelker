@@ -31,12 +31,12 @@ func _init() -> void:
 	UITheme.menu_panel(panel)
 	center.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
 	box.add_child(UITheme.title_label("Wer spielt mit?", UITheme.FS_HEADING))
 	_row = HBoxContainer.new()
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_row.add_theme_constant_override("separation", 14)
+	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	box.add_child(_row)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

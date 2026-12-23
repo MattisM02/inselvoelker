@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, 10), Rect2(Vector2.ZERO, size))
+	draw_style_box(UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS_DARK, UITheme.R_M), Rect2(Vector2.ZERO, size))
 	# Erst alle Münzen, dann alle Umrisse, dann alle Zahlen: Gleiches hintereinander ist je ein Draw Call.
 	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:
@@ -98,8 +98,11 @@ func _draw() -> void:
 				draw_circle(coin_center(r), COIN * 0.5 + COIN * 0.25 * _glow(r), Color(UITheme.LANTERN, 0.35 * _glow(r)))
 			draw_texture_rect(icons[r], Rect2(coin_center(r) - Vector2(COIN, COIN) * 0.55, Vector2(COIN, COIN) * 1.1), false,
 				Color(UITheme.OFF_TINT, 0.6) if empty else Color.WHITE)
-		elif sheet != null and not flashing(r):
+		elif sheet != null:
+			# Aufleuchten: fertiges Münzbild aus dem Blatt, nur der Lichtring wird gezeichnet.
+			ResCoin.draw_flash_under(self, coin_center(r), COIN * 0.5, _glow(r))
 			_draw_from_sheet(sheet, r, empty)
+			ResCoin.draw_flash_over(self, coin_center(r), COIN * 0.5, _glow(r))
 		else:
 			ResCoin.draw_coin(self, coin_center(r), COIN * 0.5, r, empty, _glow(r))
 	var font := UITheme.font_bold()

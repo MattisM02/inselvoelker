@@ -41,13 +41,16 @@ func _init() -> void:
 	add_child(center)
 	var panel := PanelContainer.new()
 	UITheme.menu_panel(panel)
-	center.add_child(panel)
+	# Vier Karten passen auch bei UI-Größe 125 % (1024×576): die Tafel wird dann als Ganzes verkleinert.
+	var fit := UITheme.fit_box(panel, Vector2(1280, 720) - Vector2(32, 32))
+	center.add_child(fit)
+	resized.connect(func(): fit.max_size = size - Vector2(32, 32))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
 	box.add_child(UITheme.title_label("Wer spielt welches Volk?", UITheme.FS_HEADING))
 	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 14)
+	_row.add_theme_constant_override("separation", UITheme.GAP_L)
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_row)
 	# Feste Höhe und Breite: Ordnet sich jemand zu, stehen alle Karten still.
@@ -335,11 +338,11 @@ func _card(i: int) -> Control:
 		who.text = "Computer"
 		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	elif claim.is_empty():
-		who.text = "frei – A drücken"
+		who.text = "frei"
 		who.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	else:
 		var dev := ControllerType.display_name(InputRouter.device_kind(int(claim.device)))
-		who.text = ("%s ✓" if claim.locked else "%s – A bestätigen") % dev
+		who.text = ("%s ✓" if claim.locked else "%s – noch bestätigen") % dev
 		who.add_theme_color_override("font_color", UITheme.OK if claim.locked else UITheme.GOLD)
 	box.add_child(who)
 	return card
