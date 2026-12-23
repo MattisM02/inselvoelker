@@ -99,7 +99,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
+		"test_mouse_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste",
@@ -6939,6 +6939,25 @@ func test_victory_stage_warm() -> void:
 	# Eintritt in den Baum (ready) selbst einschalten.
 	check(parts.all(func(c): return not c.ready.get_connections().is_empty()), "schalten sich beim Eintritt in den Baum ein")
 	holder.free()
+
+
+## Hinter der Siegtafel: ruhige, weite Aufsicht im Blickwinkel der Spielkamera, näher als das ganze Brett und zum
+## Gebiet des Siegers gerückt; auf großen Karten nie so weit weg, dass die Insel des Siegers winzig wird.
+func test_victory_wide_camera() -> void:
+	var VFx = load("res://scripts/view/victory_fx.gd")
+	var fit := {"position": Vector3(0, 17.0, 9.0), "target": Vector3.ZERO}
+	var near := [Vector3(4, 0.2, 0), Vector3(6, 0.2, 2)]
+	var cam: Dictionary = VFx.wide_camera(fit, Vector3(5, 0, 1), near)
+	var dir: Vector3 = (cam.position - cam.target).normalized()
+	check(dir.angle_to((fit.position - fit.target).normalized()) < 0.001, "Blickwinkel wie die Spielkamera")
+	var d: float = cam.position.distance_to(cam.target)
+	check(d < fit.position.distance_to(fit.target) and d > 8.0, "näher als das ganze Brett, aber weit (%.1f)" % d)
+	check(cam.target.x > 2.0 and cam.target.x < 5.0 and is_equal_approx(cam.target.y, 0.0), "zum Gebiet des Siegers gerückt")
+	var big := {"position": Vector3(0, 38.0, 20.0), "target": Vector3.ZERO}
+	var far: Dictionary = VFx.wide_camera(big, Vector3(10, 0, 3), [], 1.0)
+	check(far.position.distance_to(far.target) <= VFx.BOARD_NEAR + 0.001, "große Karte: höchstens BOARD_NEAR entfernt")
+	check(far.target.is_equal_approx(Vector3(10, 0, 3)), "Archipel: genau aufs Monument")
+	eq(VFx.wide_camera({}, Vector3.ZERO, []), {}, "ohne Spielkamera keine Fahrt")
 
 
 func test_victory_headline() -> void:
