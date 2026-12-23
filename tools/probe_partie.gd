@@ -3,7 +3,7 @@ extends Node
 ## Eingabe (Input.parse_input_event), nie über Regelaufrufe. Was zu tun ist, überlegt die Computer-Logik auf einer
 ## Kopie der Partie; hier wird nur bedient. Nebenbei: Menüs, Hilfe, Erklärung, Verlauf, Handel, Speichern und Laden
 ## mitten in Seewegen, dazu Wächter für Hänger, stehen gebliebene Bänder und Ruckler.
-## Start (braucht ein Fenster):
+## Start (mit Fenster für Bilder; mit --headless ohne Bilder):
 ##   Godot --audio-driver Dummy --screen 1 --path . --resolution 1280x720 res://tools/probe_partie.tscn --
 ##     --geraet=ps5|xbox|maus|tasten --out=<ordner> [--menschen=1] [--plaetze=4] [--volk=0..3] [--seed=N]
 ##     [--lang=en] [--text=130] [--tempo=3] [--runden=N]
@@ -18,6 +18,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
+const ErrorLog = preload("res://tests/error_log.gd")
 const DIRS := {&"up": Vector2.UP, &"down": Vector2.DOWN, &"left": Vector2.LEFT, &"right": Vector2.RIGHT}
 const KEYS := {&"up": KEY_UP, &"down": KEY_DOWN, &"left": KEY_LEFT, &"right": KEY_RIGHT, &"accept": KEY_ENTER, &"back": KEY_BACKSPACE,
 	&"x": KEY_X, &"y": KEY_Y, &"lb": KEY_Q, &"rb": KEY_E, &"lt": KEY_H, &"rt": KEY_N, &"start": KEY_TAB, &"info": KEY_I, &"help": KEY_F1,
@@ -64,9 +65,12 @@ var _busy := false
 var _own_us := 0
 var _offers := 0
 var _loaded := 0
+## Skriptfehler und Warnungen der Engine zählen als Befund (sonst stand „PROBE OK“ trotz Abbruch im Menü).
+var _log := ErrorLog.new()
 
 
 func _ready() -> void:
+	OS.add_logger(_log)
 	for a in OS.get_cmdline_user_args():
 		var v := a.get_slice("=", 1)
 		match a.get_slice("=", 0):
@@ -199,6 +203,9 @@ func shot(name: String, limit := 1) -> void:
 	if n >= limit:
 		return
 	_shots[name] = n + 1
+	# Ohne Fenster (--headless, z. B. Dauertest bei schlafendem Zweitbildschirm) gibt es kein Bild zu speichern.
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var t := Time.get_ticks_usec()
 	get_viewport().get_texture().get_image().save_jpg(out.path_join("%s_%s%s.jpg" % [tag, name, "" if n == 0 else "_%d" % n]), 0.9)
@@ -320,7 +327,9 @@ func start_from_menu(mode: String) -> bool:
 				var r: Rect2 = t._list.get_child(row).get_global_rect()
 				await click(Vector2(r.end.x - 30.0, r.get_center().y))
 			else:
-				while t._index != row:
+				for k in 12:
+					if t._index == row:
+						break
 					await press(&"up" if t._index > row else &"down")
 				await press(&"right")
 		if (t.mode if key == "mode" else t.values[key]) != goal[key]:
@@ -330,7 +339,9 @@ func start_from_menu(mode: String) -> bool:
 	if mouse():
 		await click(center(t._list.get_child(t.rows.find("start"))))
 	else:
-		while t.current_row() != "start":
+		for k in 12:
+			if t.current_row() == "start":
+				break
 			await press(&"down")
 		await press(&"accept")
 	await secs(1.0)
@@ -374,7 +385,9 @@ func through_lobby() -> bool:
 	if l._humans_ready() == false:
 		await fail("Lobby: Mensch lässt sich nicht bereit melden")
 		return false
-	while l._seats.size() < places:
+	for k in places * 3:
+		if l._seats.size() >= places:
+			break
 		if mouse():
 			await footer(&"x")
 			await secs(0.2)
@@ -449,7 +462,9 @@ func start_online() -> bool:
 	if not l.archipel:
 		await fail("Host kann Archipel nicht wählen")
 	await shot("lobby_2")
-	while l._seats.size() < places:
+	for k in places * 3:
+		if l._seats.size() >= places:
+			break
 		await press(&"x")
 		await secs(0.4)
 		await press(&"accept")
@@ -794,7 +809,7 @@ func on_pick() -> void:
 	var want := -1
 	match p.kind:
 		"road": want = int(p.d.edge)
-		"village", "harbor": want = int(p.d.vertex)
+		"village", "harbor", "sealane": want = int(p.d.vertex)
 		"prod", "workshop", "upgrade": want = int(p.d.hex)
 		"storm_moved": want = int(p.d.to)
 		"post":
@@ -911,7 +926,9 @@ func on_craft() -> void:
 	if mouse():
 		await click(wb.global_position + wb._origin() + wb._card_rect(ware).get_center())
 	else:
-		while wb.focus != ware:
+		for k in 8:
+			if wb.focus == ware:
+				break
 			await press(&"right" if posmod(ware - wb.focus, 5) <= 2 else &"left")
 		await press(&"accept")
 	if plan == p:
@@ -1036,13 +1053,21 @@ func extras() -> bool:
 	if round_no == 2 and not _done.has("explain"):
 		_done["explain"] = true
 		for id in ["prod", "work", "ships", "monument", "craft"]:
+			# Die Leiste ändert sich mit den Regeln (Archipel 2.0: kein „prod“ mehr): Was fehlt, wird übersprungen.
+			if tile_index(id) < 0:
+				continue
 			if mouse():
 				move(gs.bar.global_position + gs.bar._o + gs.bar.tile_rect(tile_index(id)).get_center())
 				await secs(1.5)
 			else:
 				gs.explain.close()
-				while gs.bar.current() != id:
+				for k in gs.bar.items.size() + 1:
+					if gs.bar.current() == id:
+						break
 					await press(&"right")
+				if gs.bar.current() != id:
+					await fail("Leiste: Kachel %s mit Rechts nicht erreichbar" % id)
+					continue
 				await press(&"info")
 			await secs(0.4)
 			await shot("erklaerung_" + id)
@@ -1125,6 +1150,8 @@ func save_and_load() -> bool:
 
 func _finish() -> void:
 	Engine.time_scale = 1.0
+	for e in _log.take():
+		errors.append("Log: " + e)
 	_slow.sort_custom(func(a, b): return a[0] > b[0])
 	print("PROBE Ruckler über 120 ms: %d, größte [ms, mode, Zug, Spieler]: %s" % [_slow.size(), _slow.slice(0, 12)])
 	print("PROBE %s %s: %d Eingaben, %d Befunde, geladen %d×, Handelsangebote %d" % ["OK" if errors.is_empty() else "FEHLER", tag, presses, errors.size(), _loaded, _offers])
