@@ -159,7 +159,7 @@ Warmes Braun als Grund, helles Creme als Schrift, Messing und Gold als einzige S
 - **Papier** (`PAPER`): Karten und Zettel, damit sie sich von Pergament-Flächen abheben.
 - **Tinte** (`INK`): Schrift auf Pergament und Papier.
 - **Abdunkelung** (`SCRIM`, Holz dunkel mit 80 % Deckkraft): hinter jeder Tafel, die über dem Spiel liegt.
-- **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`.
+- **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `TEXT_OFF`. Leere Münze der Rohstoffspalte: `COIN_EMPTY` (#5c544c), für alle Rohstoffe dasselbe Grau mit 2,4:1 auf dunklem Holz.
 - **Stoff der Meldungen** (`CLOTH_INFO` #7a5a32, Fehler `CLOTH_ERROR` #8a4630) und **Ablagen im Handel** (`TRAY_GIVE` #6b4630, `TRAY_GET` #55603f).
 - Volks-, Rohstoff- und Landschaftsfarben kommen aus den Daten (`data/balance.json`, `Res`) und stehen in `docs/stil.md`.
 
@@ -223,7 +223,7 @@ Holz mit Messingkante. Zustände: Ruhe (Holz, Messingrand 2), Hover und Fokus gl
 Messingfläche mit Tintenschrift für den einen Schritt, der weiterführt („Zug beenden“). Fokus: helles Messing, Pergamentrand.
 
 ### Listenzeile (`UITheme.row_box`, `row_button_box`, Listen `menu_list.gd`, `options_list.gd`)
-Feste Höhe, in Ruhe dezent (Holz hell 35 %, feiner Rand), gewählt wie ein Knopf im Fokus. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus. Druck: `press_flash.gd`.
+Feste Höhe, in Ruhe dezent (Holz hell 35 %, feiner Rand), gewählt wie ein Knopf im Fokus. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus. Druck: `press_flash.gd`. Ein Wert zum Umschalten steht in einem Feld fester Breite (`value_cell.gd`, 176, lange Werte 224): Pfeil links, Wert mittig, Pfeil rechts. Die Pfeile stehen in allen Zeilen einer Tafel untereinander und bleiben stehen, wenn der Wert wechselt; nur das Pfeilpaar der gewählten Zeile ist hell, die anderen matt.
 
 ### Tafel (`UITheme.menu_panel`, `frame_box`)
 Dunkles Holz, Rand in Messing, Gold oder Volksfarbe, Beschläge, weicher Schatten. Über dem Spiel immer mit Abdunkelung (`SCRIM`) dahinter.
@@ -232,13 +232,13 @@ Dunkles Holz, Rand in Messing, Gold oder Volksfarbe, Beschläge, weicher Schatte
 Symbol und Zahl auf dunklem Holz mit Messingrand (Siegpunkte: Goldrand), feste Breite.
 
 ### Stoffband (`event_ribbon.gd`)
-Meldungen, Hinweise, Ereignisse: Band mit Schwalbenschwanz, Medaillon, Titel in der Titelschrift, darunter eine Holzleiste mit Kurztext. Keine Kästen für Meldungen.
+Meldungen, Hinweise, Ereignisse: Band mit Schwalbenschwanz, Medaillon, Titel in der Titelschrift, darunter eine Holzleiste mit Kurztext. Keine Kästen für Meldungen. Das kleine Band über der Leiste weicht einem offenen Fenster (Handel, Karten, Auswahl) nach oben aus und liegt nie auf dessen Text.
 
 ### Karte und Münze (`game_card.gd`, `res_coin.gd`)
 Karten auf Papier mit Messingrand, Ecken 8; gewählt: Goldrand 3 außen herum. Leer oder gesperrt: `OFF_TINT`. Zahl auf heller Scheibe mit Goldrand.
 
 ### Tastenhinweise (`key_hints.gd`, `button_glyph.gd`)
-Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). Auf Vollbild-Tafeln (Hauptmenü, Lobby, Platzwahl, Abdeckbild, Angebot): Bild 30 (`KEY_GLYPH_LARGE`). In engen Tafeln im Spiel (Handel, Rohstoffwahl, Namenseingabe): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Die Schrift ist immer die des Spiels, auch auf Ebenen ohne Thema. Nie Tasten als Wort im Satz („A drücken“).
+Tastenbild passend zum Controller, daneben kurzer Text. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). Auf Vollbild-Tafeln (Hauptmenü, Lobby, Platzwahl, Abdeckbild, Angebot): Bild 30 (`KEY_GLYPH_LARGE`). In engen Tafeln im Spiel (Handel, Rohstoffwahl, Namenseingabe): Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Die Schrift ist immer die des Spiels, auch auf Ebenen ohne Thema. Nie Tasten als Wort im Satz („A drücken“). Die Beschriftung beginnt groß wie auf Knöpfen („Auswählen“, „Zurück“, „Mehr, weniger“); das setzt `ControllerType.hint_pairs` selbst, die Grundschreibweise im Code bleibt klein. Es steht immer nur eine Tastenzeile im Bild: Unter der Pause blendet das Spiel seine eigene aus (`hud.cover_hints`).
 
 ### Aktionsleiste: gewollter Unterschied
 Klassisch Holzknöpfe mit gezeichnetem Symbol (`action_bar.gd`), im Archipel Bildkacheln (`a_action_bar.gd`). Nicht angleichen, auch nicht in Maßen (Mattis, 20.12.2026).
