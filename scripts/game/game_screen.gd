@@ -172,6 +172,8 @@ var _lost_seats: Array = []
 ## Im Abdeckbild gewählter Platz (Index in _lost_seats) und Zeitpunkt der letzten Trennung.
 var _lost_pick := 0
 var _lost_since := 0
+## Abwurfauswahl beim Trennen {player, turn, counts, index}: nach dem Übernehmen geht es dort weiter.
+var _discard_draft := {}
 ## Pausemenü (nur das Gerät, das pausiert hat, bedient es).
 var pause_menu: Control
 var _pause_device := NO_DEVICE
@@ -1225,6 +1227,9 @@ func _advance() -> void:
 			# Immer klar, wer gerade abwirft: Porträt des Volks und Name (K-08).
 			picker.set_chooser(pl.people_id, pl.color(), _name(p))
 			picker.confirmed.connect(func(counts): _do(_discard(p, counts)))
+			if int(_discard_draft.get("player", -1)) == p and int(_discard_draft.get("turn", -1)) == int(game.turn_number):
+				picker.restore(_discard_draft.counts, int(_discard_draft.index))
+			_discard_draft = {}
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
 			hud.cue(hud._prompt.text, p)
 		P.MOVE_STORM:
@@ -2645,11 +2650,23 @@ func _on_device_connection(device: int, connected: bool) -> void:
 			added = true
 	if added:
 		_hand.drop()
+		_keep_drafts()
 		_lost_since = Time.get_ticks_msec()
 		if mode == "lost":
 			_show_lost()  # schon angehalten: nur die Liste wächst
 		else:
 			_advance()
+
+
+## Merkt halb ausgefüllte Eingaben (Handelsentwurf, Abwurfauswahl), bevor das Abdeckbild sie schließt.
+func _keep_drafts() -> void:
+	if mode != "widget" or not is_instance_valid(_widget):
+		return
+	if _widget is TradePanel and _trade_open:
+		_trade.state = _widget.state()
+	elif _widget is ResPicker and game.phase == P.DISCARD:
+		_discard_draft = {"player": mode_player, "turn": int(game.turn_number), "counts": _widget._counts.duplicate(),
+			"index": _widget._index}
 
 
 ## Abdeckbild „Controller von X getrennt“; mehrere getrennt: „Wer bist du?“, Links/Rechts wählt den Platz.

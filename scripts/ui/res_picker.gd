@@ -153,6 +153,18 @@ func setup_counts(title: String, max_each: Array, required := -1, cancel := true
 	_render()
 
 
+## Gewählte Mengen und Auswahl wieder einsetzen (Controller getrennt und übernommen: weiter, wo es war).
+func restore(counts: Array, index: int) -> void:
+	for i in mini(counts.size(), Res.COUNT):
+		_counts[i] = clampi(int(counts[i]), 0, int(_max[i]))
+	if _required >= 0:
+		for i in range(Res.COUNT - 1, -1, -1):
+			while Res.total(_counts) > _required and _counts[i] > 0:
+				_counts[i] -= 1
+	_index = clampi(index, 0, Res.COUNT - 1)
+	_render()
+
+
 func _valid() -> bool:
 	if mode == "single":
 		return _enabled[_index]
