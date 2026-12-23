@@ -37,7 +37,7 @@ func _init() -> void:
 	add_child(box)
 	_title = Label.new()
 	_title.add_theme_font_override("font", UITheme.font_title())
-	_title.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD)
+	_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -48,7 +48,7 @@ func _init() -> void:
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", UITheme.FS_BODY)
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	box.add_child(UITheme.fixed_slot(_hint, 0))
 	_keys = HBoxContainer.new()

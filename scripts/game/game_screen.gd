@@ -2762,6 +2762,7 @@ func open_pause(device: int) -> void:
 		return
 	ControllerType.on_board = false
 	volk.close()
+	hud.cover_hints(true)
 	_pause_device = device
 	Audio.play("pause", -8.0)
 	_pause_layer = CanvasLayer.new()
@@ -2928,6 +2929,8 @@ func close_pause() -> void:
 		_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	if hud != null:
+		hud.cover_hints(false)
 	# Während der Pause gedrücktes/losgelassenes Y gilt sofort (Option „Karten nur beim Halten“).
 	if game != null and hud != null and mode != "lost":
 		_refresh()

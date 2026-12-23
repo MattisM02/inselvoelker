@@ -1689,6 +1689,7 @@ func open_pause(device: int) -> void:
 		return
 	ControllerType.on_board = false
 	volk.close()
+	hud.base.cover_hints(true)
 	_pause_device = device
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
@@ -1825,6 +1826,7 @@ func close_pause() -> void:
 	_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+	hud.base.cover_hints(false)
 	ControllerType.on_board = is_inside_tree()
 	_resume_pending()
 

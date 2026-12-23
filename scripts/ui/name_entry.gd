@@ -146,7 +146,7 @@ func _build_compact() -> void:
 	foot.add_child(flow)
 	_hints = flow
 	_note = UITheme.label("", "small", UITheme.WARN)
-	_note.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

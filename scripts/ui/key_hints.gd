@@ -23,7 +23,7 @@ static func fill(row: HBoxContainer, kind: String, base: String, glyph := UIThem
 		var pair: Dictionary = pairs[i]
 		if i > 0:
 			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(16, 0)
+			gap.custom_minimum_size = Vector2(UITheme.GAP_XL, 0)
 			row.add_child(gap)
 		for k in pair.keys.size():
 			if k > 0:
@@ -74,11 +74,12 @@ static func fill_pairs(row: HBoxContainer, kind: String, pairs: Array) -> void:
 		var l := Label.new()
 		l.text = pair[1]
 		l.set_meta("cmd", pair[0])
+		l.add_theme_font_override("font", UITheme.font_body())
 		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		row.add_child(l)
 		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(18, 0)
+		gap.custom_minimum_size = Vector2(UITheme.GAP_XL, 0)
 		row.add_child(gap)
 
 
