@@ -99,7 +99,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
+		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste",
@@ -6990,6 +6990,73 @@ func test_i18n() -> void:
 	eq(I18n.resolve("auto") in ["de", "en"], true, "Systemsprache wird de oder en")
 	l.free()
 	TranslationServer.set_locale("de")
+
+
+## Übersetzungstabelle roh gelesen (I18n.table() lässt leere Einträge stillschweigend weg): jede Zeile hat Englisch,
+## jeder Schlüssel steht nur einmal, und Platzhalter (%s, %d, %%, {0}), BBCode-Marken, Zeilenumbrüche und Leerraum am
+## Rand sind in beiden Sprachen gleich.
+func test_i18n_table() -> void:
+	var f := FileAccess.open(I18n.CSV_PATH, FileAccess.READ)
+	check(f != null, "Tabelle lesbar")
+	if f == null:
+		return
+	var header := f.get_csv_line()
+	eq(Array(header), ["keys", "en"], "Spalten keys,en")
+	var spec := RegEx.create_from_string("%(%|[-+ 0]*\\d*(?:\\.\\d+)?[sdfxXc])")
+	var brace := RegEx.create_from_string("\\{\\d*\\}")
+	var bb := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
+	var seen := {}
+	var empty: Array = []
+	var dup: Array = []
+	var bad: Array = []
+	var rows := 0
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() == 1 and row[0] == "":
+			continue
+		rows += 1
+		var de: String = row[0]
+		var en: String = row[1] if row.size() > 1 else ""
+		if en.strip_edges() == "":
+			empty.append(de)
+		if seen.has(de):
+			dup.append(de)
+		seen[de] = true
+		var why := ""
+		var marks := func(rx: RegEx, s: String) -> Array: return rx.search_all(s).map(func(m): return m.get_string(0))
+		if marks.call(spec, de) != marks.call(spec, en):
+			why = "%-Platzhalter"
+		elif marks.call(brace, de) != marks.call(brace, en):
+			why = "{n}-Platzhalter"
+		elif _sorted(marks.call(bb, de)) != _sorted(marks.call(bb, en)):
+			why = "BBCode"
+		elif de.count("\\n") != en.count("\\n"):
+			why = "Zeilenumbrüche"
+		elif en != "" and (de.begins_with(" ") != en.begins_with(" ") or de.ends_with(" ") != en.ends_with(" ")):
+			why = "Leerraum am Rand"
+		if why != "":
+			bad.append("%s (%s)" % [de, why])
+	check(rows > 500, "Tabelle hat Zeilen (%d)" % rows)
+	eq(empty.slice(0, 5), [], "jede Zeile hat Englisch (%d leer)" % empty.size())
+	eq(dup.slice(0, 5), [], "jeder Schlüssel einmal (%d doppelt)" % dup.size())
+	eq(bad.slice(0, 5), [], "Platzhalter, Marken und Umbrüche gleich (%d Abweichungen)" % bad.size())
+	# Einzahl der Archipel-Waren auf Englisch: „1 Plank“, „1 Brick“ (nicht „1 Board“, „1 Bricks“).
+	var AG = load("res://scripts/archipel/a_game.gd")
+	I18n.apply("en")
+	var one: Array = [5, 6].map(func(i): return String(TranslationServer.translate(AG.one_name(i))))
+	I18n.apply("de")
+	eq(one, ["Plank", "Brick"], "englische Einzahl der Waren")
+	eq(AG.one_name(6), "Ziegel", "deutsch bleibt „1 Ziegel“")
+	# Verben nach Volksnamen in der Mehrzahl (Archipel nennt Völker ohne Spielernamen).
+	for pair in [["Bergvolk erschließt 2 Felder.", "Highlanders claim 2 tiles."], ["Seefahrerbund gewinnt.", "Seafarers win."],
+			["Waldläufer prüft dein Angebot.", "Rangers consider your offer."]]:
+		eq(I18n.english(pair[0]), pair[1], "fertiger Satz")
+
+
+static func _sorted(a: Array) -> Array:
+	var b := a.duplicate()
+	b.sort()
+	return b
 
 
 ## Siegtafel: eigene Überschrift bei Niederlage, fehlende Punkte bzw. Vorsprung.

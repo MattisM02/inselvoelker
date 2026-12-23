@@ -1,7 +1,7 @@
 extends Node
 ## Archipel-Feinschliff: eine ganze Partie gegen Computer mit 2, 3 oder 4 Spielern, Bilder an festen Stellen
 ## (braucht ein Fenster, nicht --headless):
-##   godot --path . --resolution 1280x720 --audio-driver Dummy --screen 1 res://tools/archipel_nacht_shots.tscn -- --out=entwuerfe/x --players=3
+##   godot --path . --resolution 1280x720 --audio-driver Dummy --screen 1 res://tools/archipel_nacht_shots.tscn -- --out=entwuerfe/x --players=3 [--lang=en]
 
 ## Echte 1080er Bilder: nach „--“ zusätzlich --size=1920x1080 (siehe tools/shot_size.gd).
 const ShotSize = preload("res://tools/shot_size.gd")
@@ -13,6 +13,7 @@ const PEOPLE := ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 var _out := "entwuerfe/archipel_nacht"
 var _players := 4
 var _seed := 7
+var _lang := ""
 var _main: Node
 
 
@@ -24,6 +25,8 @@ func _ready() -> void:
 			_players = clampi(int(a.trim_prefix("--players=")), 2, 4)
 		elif a.begins_with("--seed="):
 			_seed = int(a.trim_prefix("--seed="))
+		elif a.begins_with("--lang="):
+			_lang = a.trim_prefix("--lang=")
 	DirAccess.make_dir_recursive_absolute(_out)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -38,6 +41,8 @@ func _run() -> void:
 	_main.saves_dir = OS.get_user_data_dir().path_join("archipel_nacht_saves_%d" % int(Time.get_unix_time_from_system() * 1000.0))
 	add_child(_main)
 	ShotSize.apply(get_window(), ShotSize.wanted())
+	if _lang != "":
+		preload("res://scripts/core/i18n.gd").apply(_lang)
 	await _frames(40)
 	var seats := [{"device": InputRouter.KEYBOARD, "people": PEOPLE[0], "bot": false, "name": "Mattis"}]
 	for i in range(1, _players):
