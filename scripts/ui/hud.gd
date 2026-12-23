@@ -1582,8 +1582,7 @@ func set_action(widget: Control, bar := false) -> bool:
 	if _action_area.get_child_count() > 0:
 		_window_seen_ms = now
 	for c in _action_area.get_children():
-		_action_area.remove_child(c)
-		c.queue_free()
+		_window_out(c)
 	for c in _bar_area.get_children():
 		if c == widget and bar:
 			continue
@@ -1618,6 +1617,9 @@ func set_action(widget: Control, bar := false) -> bool:
 		_bar_area.add_child(widget)
 	else:
 		var box := UITheme.fit_box(widget, Vector2.ZERO)
+		# Löst es ein Fenster ab, das gerade ausblendet, verschwindet das alte sofort (nie zwei übereinander).
+		for g in _window_ghosts.get_children() if _window_ghosts != null else []:
+			g.queue_free()
 		_action_area.add_child(box)
 		_fit_rooms()
 		# Ein Fenster, das neu aufgeht, blendet kurz ein (Lage und Größe fest, Eingaben sofort). Löst ein Fenster
@@ -1636,6 +1638,32 @@ func set_action(widget: Control, bar := false) -> bool:
 ## Wann zuletzt ein Auswahlfenster offen war; kurz danach blendet ein neues nicht ein (set_action).
 const WINDOW_FADE_GAP_MS := 300
 var _window_seen_ms := -100000
+
+## Geschlossene Fenster, die noch ausblenden (UITheme.fade_out_free): am selben Platz, ohne Eingabe.
+var _window_ghosts: Control
+
+
+## Fenster c ist zu: sofort aus dem Fensterplatz (Eingaben gelten gleich wieder dem Spiel), dort, wo es stand,
+## blendet es in T_FAST aus.
+func _window_out(c: Control) -> void:
+	var at := c.global_position
+	var sz := c.size
+	_action_area.remove_child(c)
+	if not is_inside_tree() or sz == Vector2.ZERO:
+		c.queue_free()
+		return
+	if _window_ghosts == null:
+		_window_ghosts = Control.new()
+		_window_ghosts.name = "WindowGhosts"
+		_window_ghosts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_window_ghosts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_action_area.get_parent().add_child(_window_ghosts)
+		_action_area.get_parent().move_child(_window_ghosts, _action_area.get_index())
+	_window_ghosts.add_child(c)
+	c.global_position = at
+	c.size = sz
+	UITheme.fade_out_free(c)
+
 
 ## Abgehängte Fenster und Leisten, die am Ende des Bilds freigegeben werden (set_action).
 var _detached: Array = []
@@ -1670,6 +1698,7 @@ func is_detached(widget: Control) -> bool:
 func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
 	_overlay.visible = true
 	_fit_rooms()
+	UITheme.fit_line_off(_overlay_title)
 	_overlay_title.add_theme_color_override("font_color", UITheme.GOLD)
 	_overlay_title.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_HEADING))
 	# Ausgewogen umbrechen (Kritik 23.12. F8: „AM ZUG“ stand allein in Zeile 2). Nur auf Deutsch: Übersetzte Titel
@@ -1763,6 +1792,8 @@ func show_victory(game, winner: int, hint: String, stats: Dictionary = {}, opts:
 	var w = game.players[winner]
 	var head: Dictionary = VictoryBoard.headline(game, winner, opts.get("humans", []))
 	show_overlay(head.title, hint, "", w.color(), w.people_id, false)
+	# Der Titel steht in einer Zeile (Schriftstufen statt Umbruch, auch auf Englisch und bei 720 Zeilen).
+	UITheme.fit_line(_overlay_title)
 	# Kleiner als beim Zugwechsel: die Tafel soll auch bei 720 Zeilen ganz ins Bild passen.
 	_overlay_medallion.custom_minimum_size = Vector2(72, 72)
 	if head.lost:

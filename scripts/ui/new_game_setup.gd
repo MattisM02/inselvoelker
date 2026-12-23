@@ -24,7 +24,7 @@ const Lobby = preload("res://scripts/ui/lobby.gd")
 const ROWS_LOCAL: Array = ["mode", "controllers", "players", "board", "win", "start"]
 const ROWS_ONLINE: Array = ["mode", "board", "win", "start"]
 const MODES: Array = ["classic", "archipel"]
-const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel (Test)", "archipel_load": "Archipel fortsetzen",
+const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel", "archipel_load": "Archipel fortsetzen",
 	"archipel_online_load": "Online-Archipel fortsetzen"}
 const LABELS := {
 	"mode": "Modus",
@@ -268,7 +268,7 @@ func note_text() -> String:
 	if mode == "archipel_online_load":
 		return tr("Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel" and current_row() == "mode":
-		return tr("Testmodus: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.")
+		return tr("Archipel: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.")
 	if current_row() == "board":
 		if _archipel():
 			return tr("Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.")

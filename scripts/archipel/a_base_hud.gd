@@ -312,6 +312,7 @@ func show_victory_archipel(winner: int, humans: Array, stats: Dictionary, choice
 		sub = won if lost else ""
 		if lost:
 			_overlay_title.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	UITheme.fit_line(_overlay_title)
 	var board = VictoryBoard.new()
 	board.columns = ["Dörfer", "Seewege", "Monument"]
 	board.keys = ["villages", "routes", "total"]

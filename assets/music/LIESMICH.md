@@ -15,6 +15,9 @@ den Bus „Musikstuecke“ (sendet in „Musik“, Lautstärke aus den Optionen)
   unterbricht nie (das nächste Stück kommt aus der neuen Auswahl). Menü, Lobby, Spielstart, Endspiel und
   Sieg blenden in 4 s über.
 - Lautheit: alle Stücke auf −16 LUFS (gemessen 22.12.: −15,9 bis −16,1 LUFS), daher kein Pegelsprung.
+- Format (23.12.2026, Spielgröße): Ogg Vorbis Qualität 4 (ca. 128 kbit/s, 44,1 kHz Stereo), neu kodiert aus den
+  160-kbit/s-Fassungen: Musik 31 → 24 MB, Lautheit danach unverändert (±0,1 LU, Spitze ±0,5 dB). Neue Stücke so
+  kodieren: `ffmpeg -i quelle -c:a libvorbis -q:a 4 ziel.ogg`.
 
 | Anlass | Stücke (Erkennungsstück zuerst) | Wann |
 | --- | --- | --- |

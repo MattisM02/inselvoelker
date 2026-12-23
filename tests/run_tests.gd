@@ -91,7 +91,7 @@ func _initialize() -> void:
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
 		"test_dev_discovery", "test_dev_monopoly", "test_dev_victory_point",
-		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
+		"test_longest_road", "test_undo", "test_undo_blocked", "test_largest_army", "test_win_only_in_own_turn", "test_no_points_left", "test_bank_per_board", "test_win_waiting_out_of_turn", "test_simultaneous_order", "test_board_fair_many_seeds", "test_archipel_board_fair_many_seeds", "test_archipel_win_only_own_turn", "test_win_points_by_board",
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_safe_file", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
@@ -1969,6 +1969,17 @@ func test_win_points_by_board() -> void:
 	ok(g2.build_city(v), "Stadt -> 15")
 	eq(g2.winner, 0, "15 Punkte gewinnen auf Groß")
 	eq(PauseMenu.rules_text(big).contains("15 Siegpunkte"), true, "Regeltext nennt 15")
+
+
+## Bank je Brettgröße (Mattis 23.12.2026): Normal 19, Groß 24, Sehr groß 29 Karten je Rohstoff.
+func test_bank_per_board() -> void:
+	for pair in [["standard", 19], ["gross", 24], ["riesig", 29]]:
+		var c := Game.load_config("res://data/balance.json", pair[0])
+		eq(int(c.bank_per_resource), pair[1], "%s: Bank je Rohstoff" % pair[0])
+		var g = Game.new()
+		g.setup(c, ["handelsliga", "bergvolk", "waldlaeufer"], 5)
+		eq(Array(g.bank), [pair[1], pair[1], pair[1], pair[1], pair[1]], "%s: Bank zu Beginn" % pair[0])
+		check(not c.board.has("bank_per_resource"), "%s: Bankwert nicht im Brett" % pair[0])
 
 
 ## Kann niemand mehr Punkte holen (Stapel leer, keine Teile), endet die Partie: die meisten Punkte gewinnen,
@@ -6628,6 +6639,7 @@ func test_save_versions() -> void:
 		"v3": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v4": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 		"v5": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
+		"v6": {"names": ["Anna", "Computer", "Computer", "Computer"], "res": [[1, 2, 0, 0, 0], [1, 3, 0, 0, 0], [0, 3, 1, 1, 1], [1, 0, 0, 1, 2]], "vp": [5, 4, 3, 3]},
 	}
 	for name in frozen:
 		_write_text(SaveSlots.path(1), FileAccess.get_file_as_string("res://tests/spielstaende/%s.json" % name))
@@ -6721,6 +6733,8 @@ func test_save_old_builds() -> void:
 						built[2] += 1
 				eq([p.settlements_left + built[0], p.cities_left + built[1], p.roads_left + built[2]],
 					[int(pieces.settlement), int(pieces.city), int(pieces.road)], "%s: Teile Spieler %d" % [name, p.index + 1])
+			# Bank: Bank + Handkarten = Bank des Bretts von heute (bis 23.12.2026 überall 19 je Rohstoff).
+			eq(Sim.check_invariants(g, int(g.cfg.bank_per_resource)), "", name + ": Bank")
 			var b = Bot.new(3)
 			for i in 30000:
 				if g.phase == Game.Phase.GAME_OVER:
@@ -7672,6 +7686,8 @@ func test_achievements_play() -> void:
 		var gw = fresh(50, peoples)
 		gw.cfg = gw.cfg.duplicate(true)
 		gw.cfg["win_points"] = 2
+		# Vorgabe des Bretts (sonst die des geladenen Bretts): Sieg-Erfolge nur ab dieser Vorgabe.
+		gw.cfg["win_points_board"] = int(opts.get("goal_board", 2))
 		gw.turn_number = turn
 		var tw = Achievements.Tracker.new(gw, human, opts)
 		var vw: int = vertex_where(gw, func(x): return true)
@@ -7691,6 +7707,18 @@ func test_achievements_play() -> void:
 	var test_game: Array = win_game.call(P4, me, {"test": true}, 1)
 	eq(SteamLayer.unlocked(), [], "Testpartie zählt nicht")
 	check(test_game[1].tainted, "Testpartie gilt als Testhilfe")
+	# Ziel unter der Vorgabe des Bretts (Mattis 23.12.2026): Partie beendet zählt, Sieg-Erfolge nicht.
+	var short: Array = win_game.call(["seefahrerbund", "handelsliga", "bergvolk"], me, {"board": "riesig", "goal_board": 3}, 3)
+	eq(short[0].winner, 0, "Sieg mit kleinerem Ziel")
+	var got_short: Array = SteamLayer.unlocked().duplicate()
+	got_short.sort()
+	eq(got_short, ["FINISH_GAME", "FIRST_CITY"], "Ziel unter der Vorgabe: keine Sieg-Erfolge")
+	check(not Achievements.Wins.full_goal({"win_points": 9, "win_points_board": 10}), "9 von 10: zu wenig")
+	check(Achievements.Wins.full_goal({"win_points": 12, "win_points_board": 10}), "höheres Ziel zählt")
+	for pair in [["standard", 10], ["gross", 15], ["riesig", 20]]:
+		eq(int(Game.load_config("res://data/balance.json", pair[0]).win_points_board), pair[1], "%s: Vorgabe" % pair[0])
+	SteamLayer.reset()
+	toasts.clear()
 	var dg = fresh(51)
 	Achievements.Tracker.new(dg, me)
 	ok(dg.debug_win(0), "Sofortsieg (Testhilfe)")
@@ -7762,13 +7790,14 @@ func free_edge_at(g, v: int, skip: Array) -> int:
 	return -1
 
 
-## Vorrat: 19 je Rohstoff auf jedem Brett; reicht er nicht für alle, bekommt bei mehreren keiner etwas,
+## Vorrat: 19 je Rohstoff, Groß 24, Sehr groß 29 (Mattis 23.12.2026); reicht er nicht für alle, bekommt bei mehreren keiner etwas,
 ## ein einzelner bekommt den Rest. Die Ertragstafel erklärt beides.
 func test_rand_shortage() -> void:
-	for preset in ["standard", "gross", "riesig"]:
+	for pair in [["standard", 19], ["gross", 24], ["riesig", 29]]:
 		var gp = Game.new()
-		gp.setup(Game.load_config("res://data/balance.json", preset), P4, 3)
-		eq(gp.bank, [19, 19, 19, 19, 19], "Vorrat 19 je Rohstoff (%s)" % preset)
+		gp.setup(Game.load_config("res://data/balance.json", pair[0]), P4, 3)
+		var n: int = pair[1]
+		eq(gp.bank, [n, n, n, n, n], "Vorrat %d je Rohstoff (%s)" % [n, pair[0]])
 	var g = fresh(6)
 	var hi := producing_hex(g)
 	var h = g.board.hexes[hi]

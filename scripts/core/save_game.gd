@@ -16,14 +16,15 @@ const Res = preload("res://scripts/core/res.gd")
 ##   3: ability_bought (Stufen der Volksfähigkeit, 22.12.2026)
 ##   4: win_points (Siegziel je Brettgröße, 22.12.2026; ältere Stände spielen auf 10)
 ##   5: vp_seen, vp_turn (Gleichstand, wenn keine Punkte mehr zu holen sind, 23.12.2026)
-const VERSION := 5
+##   6: Bank je Brettgröße (Groß 24, Sehr groß 29 je Rohstoff statt 19, 23.12.2026)
+const VERSION := 6
 
 ## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players); dieselben Listen
 ## nutzt Rückgängig (game.gd).
 const GAME_FIELDS: Array[String] = Game.STATE_FIELDS
 const PLAYER_FIELDS: Array[String] = Game.PLAYER_STATE_FIELDS
 ## Umwandlung je Version: Schritt N macht aus Version N die Version N + 1 (ändert das Wörterbuch).
-static var _STEPS := {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
+static var _STEPS := {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5}
 
 
 ## Zustand der Partie als Wörterbuch (nur Grundtypen).
@@ -100,6 +101,19 @@ static func _from_4(d: Dictionary) -> void:
 				pd["vp_seen"] = 0
 			if not pd.has("vp_turn"):
 				pd["vp_turn"] = -1
+
+
+## Vor Version 6 hatte die Bank auf jedem Brett 19 Karten je Rohstoff; „Groß“ (Radius 3) hat jetzt 24,
+## „Sehr groß“ (Radius 4) 29. Die zusätzlichen Karten kommen in die Bank.
+static func _from_5(d: Dictionary) -> void:
+	var bd = d.get("board")
+	var bank = d.get("bank")
+	if not bd is Dictionary or not bank is Array:
+		return
+	var extra: int = {3: 5, 4: 10}.get(int(bd.get("radius", -1)), 0)
+	for r in bank.size():
+		if bank[r] is int or bank[r] is float:
+			bank[r] = int(bank[r]) + extra
 
 
 ## Mehr Teile je Spieler auf einem Brett mit diesem Radius (Teile im Vorrat; gebaute bleiben, wo sie sind).
