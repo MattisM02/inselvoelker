@@ -32,7 +32,7 @@ signal window_mode_changed(mode: String)
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const KEYBOARD := -1
-## Taste des zuletzt gemeldeten Tastatur-Befehls (Esc und Rücktaste melden beide „back“; das Spiel unterscheidet).
+## Taste des zuletzt gemeldeten Tastatur-Befehls (Esc meldet „back“; das Spiel unterscheidet Esc von Maus/B).
 var last_key := KEY_NONE
 ## Zuletzt gedrückter Gamepad-Knopf: Start und Zurück/Ansicht melden beide „start“, der Archipel unterscheidet sie.
 var last_button := JOY_BUTTON_INVALID
@@ -76,7 +76,7 @@ const KEYS := {
 	KEY_LEFT: &"left", KEY_A: &"left",
 	KEY_RIGHT: &"right", KEY_D: &"right",
 	KEY_ENTER: &"accept", KEY_KP_ENTER: &"accept", KEY_SPACE: &"accept",
-	KEY_ESCAPE: &"back", KEY_BACKSPACE: &"back",
+	KEY_ESCAPE: &"back",
 	KEY_X: &"x",
 	KEY_Y: &"y", KEY_Z: &"y",
 	KEY_Q: &"lb",
@@ -91,8 +91,9 @@ const KEYS := {
 }
 
 ## Tastenbelegung (Optionen „Tastenbelegung“): je Befehl eine Haupttaste, die der Spieler ändern kann.
-## Die Nebentasten (WASD, Leertaste, Rücktaste, Z, Ziffernblock-Enter) bleiben, solange keine Haupttaste
-## sie übernimmt. Esc bleibt immer „Zurück“ (Pause, Abbrechen), damit man sich nicht aussperren kann.
+## Die Nebentasten (WASD, Leertaste, Z, Ziffernblock-Enter) bleiben, solange keine Haupttaste sie übernimmt.
+## Esc bleibt immer „Zurück“ (Abbrechen, Schließen; auf dem Brett ohne Ziel die Pause), damit man sich nicht
+## aussperren kann. Die Rücktaste ist kein Zurück mehr (Mattis 23.12.2026), sie löscht nur in Namen und Code.
 const PRIMARY := {
 	&"up": KEY_UP, &"down": KEY_DOWN, &"left": KEY_LEFT, &"right": KEY_RIGHT,
 	&"accept": KEY_ENTER, &"back": KEY_ESCAPE, &"x": KEY_X, &"y": KEY_Y, &"start": KEY_TAB,
@@ -102,6 +103,8 @@ const PRIMARY := {
 const MODIFIER_KEYS: Array = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK]
 ## Tasten, die nie neu belegt werden können.
 const FIXED_KEYS: Array = [KEY_ESCAPE]
+## Tasten, die kein Befehl werden: Die Rücktaste löscht nur in Namen und Code (alte Belegungen damit fallen weg).
+const UNBINDABLE_KEYS: Array = [KEY_BACKSPACE]
 ## Gültige Belegung: Taste -> Befehl (Grundbelegung KEYS plus geänderte Haupttasten).
 var keys: Dictionary = KEYS.duplicate()
 ## Nächster Tastendruck geht an diesen Aufruf (Keycode) statt als Befehl ins Spiel; Esc bricht ab (KEY_NONE).
@@ -109,8 +112,8 @@ var _capture := Callable()
 
 
 ## Geänderte Haupttasten {Befehl (String): Keycode} anwenden (aus den Optionen; leer = Grundbelegung).
-## Kam dieses „Zurück“ von der Esc-Taste? Im Spiel öffnet Esc immer die Pause (Mattis 18.12.2026);
-## in Menüs und Tafeln bleibt Esc „Zurück“.
+## Kam dieses „Zurück“ von der Esc-Taste? Auf dem Brett öffnet Esc die Pause, wenn Zurück dort nichts
+## abbricht oder schließt; sonst ist Esc überall „Zurück“.
 func is_escape(device: int, cmd: StringName) -> bool:
 	return device == KEYBOARD and cmd == &"back" and last_key == KEY_ESCAPE
 
@@ -378,6 +381,10 @@ func _input(event: InputEvent) -> void:
 		if code == KEY_NONE:
 			code = event.keycode
 		if _capture.is_valid() and event.pressed and not event.echo:
+			if code in UNBINDABLE_KEYS:
+				if is_inside_tree():
+					get_viewport().set_input_as_handled()
+				return
 			var cb := _capture
 			_capture = Callable()
 			if is_inside_tree():

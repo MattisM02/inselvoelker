@@ -28,8 +28,8 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 ## Breite des Regeltexts und größte Höhe der ganzen Tafel bei 1280 × 720.
 const RULES_W := 1000.0
 const RULES_H := 590.0
-## Seiten in der linken Spalte (wie SIDE_PAGES im Hauptmenü); die übrigen stehen mittig.
-const SIDE_PAGES := ["main", "resign", "resign_confirm", "confirm"]
+## Seiten in der linken Spalte: keine mehr. Die Pause steht immer mittig im Bild (Mattis 24.12.2026).
+const SIDE_PAGES: Array = []
 ## Deckkraft der Abdunkelung am rechten Rand neben der Spalte (links volle SCRIM).
 const SIDE_SCRIM_RIGHT := 0.45
 
