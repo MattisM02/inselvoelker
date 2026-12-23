@@ -116,18 +116,20 @@ const ICON_SIZE := 0.15  # Kantenlänge des Rohstoffsymbols oben auf dem Chip
 
 ## Low-Poly-Brett mit warmem, tiefem Licht und Pastell-Palette (docs/stil.md; Mattis, 16.12.): Moosgrün,
 ## Sandbeige, weiches Steingrau, gedämpftes Ziegelrot; leicht entsättigt, klare Helligkeitsstufen (Wald dunkel,
-## Lehm und Gebirge mittel, Weide/Acker/Wüste hell).
+## Lehm und Gebirge mittel, Weide/Acker/Wüste hell). Die Stufen liegen weit genug auseinander, dass die Felder auch
+## bei Farbsehschwäche unterscheidbar bleiben (23.12., tools/farbschwaeche.py: Wald–Lehm und Acker–Weide lagen bei
+## Rot-/Grünschwäche bei ΔE 6–8, Acker–Wüste bei Blauschwäche bei 6); Farbton und Buntheit wie zuvor.
 const TERRAIN_COLORS := {
-	"forest": Color("#5b7446"),  # Moosgrün (dunkelste Stufe)
-	"hills": Color("#b0705a"),  # gedämpftes Ziegelrot
-	"pasture": Color("#a8c27e"),  # helles Wiesengrün
-	"fields": Color("#dbbd72"),  # weiches Weizengold
-	"mountains": Color("#9b9a95"),  # weiches Steingrau
-	"desert": Color("#dcc7a1"),  # Sandbeige (heller als der Strand)
+	"forest": Color("#4c6538"),  # Moosgrün (dunkelste Stufe; bis 23.12. #5b7446)
+	"hills": Color("#ad6d57"),  # gedämpftes Ziegelrot (#b0705a)
+	"pasture": Color("#90a967"),  # Wiesengrün (#a8c27e)
+	"fields": Color("#edce83"),  # weiches, helles Weizengold (#dbbd72)
+	"mountains": Color("#908f8a"),  # weiches Steingrau (#9b9a95)
+	"desert": Color("#f8e3bc"),  # helles Sandbeige, hellste Stufe (#dcc7a1)
 	"sea": Color("#4f9aa0"),
 }
-## Wenige facettierte Büsche auf Weide und Wald (Low-Poly, kein dichtes Gras).
-const BUSH_COLORS := {"pasture": Color("#a3c274"), "forest": Color("#6f8d4c")}
+## Wenige facettierte Büsche auf Weide und Wald (Low-Poly, kein dichtes Gras), in derselben Helligkeitsstufe.
+const BUSH_COLORS := {"pasture": Color("#86a559"), "forest": Color("#607e3e")}
 
 var _game = null
 var _board = null
@@ -3007,6 +3009,11 @@ const BOAT_HARBOR_GAP := 2.2
 const LIGHTHOUSE_H := 0.75
 
 
+## Rote Zahl auf 6 und 8: etwas heller als Warnrot, damit sie sich bei Rotschwäche (dort wird Rot dunkel) auch in
+## der Helligkeit von der dunklen Schrift abhebt; dazu Ring und größere Ziffern als Form.
+const HOT_INK := Color("#cc3e30")
+
+
 func _build_chip(i: int) -> void:
 	var h = _board.hexes[i]
 	var num := int(h.number)
@@ -3015,7 +3022,7 @@ func _build_chip(i: int) -> void:
 	chip.position = _v3(h.pos + TERRACE_C, TILE_H + TERRACE_H)
 	chip.name = "Chip%d" % i
 	_static.add_child(chip)
-	var ink := Color("#b3261e") if hot else Color("#2b2118")
+	var ink := HOT_INK if hot else Color("#2b2118")
 	var lbl := Label3D.new()
 	lbl.text = str(num)
 	lbl.font = UiTheme.font_bold()  # Alegreya fett
