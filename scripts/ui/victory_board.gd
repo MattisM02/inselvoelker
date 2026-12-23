@@ -7,7 +7,7 @@ extends VBoxContainer
 signal chosen(id: String)
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
-const Medallion = preload("res://scripts/ui/medallion.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
@@ -98,6 +98,9 @@ func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dict
 		for id in choices:
 			var b = WoodButton.new()
 			b.setup(id, BUTTONS[id])
+			# Die eine Hauptaktion der Tafel (Blattgold): Revanche.
+			if id == "rematch":
+				b.role = "haupt"
 			b.custom_minimum_size = BUTTON_SIZE
 			buttons.append(b)
 			row.add_child(b)
@@ -160,7 +163,7 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 	for p in order:
 		var who := HBoxContainer.new()
 		who.add_theme_constant_override("separation", 8)
-		who.add_child(Medallion.make(p.people_id, p.color(), 34))
+		who.add_child(_shield(p, 34))
 		# Der Sieger ist die am besten lesbare Zeile: helles Gold und fett (mattes Gold war dunkler als die anderen).
 		var n := UITheme.label(p.display_name(), "body", UITheme.FOCUS_TEXT if p.index == winner else UITheme.PARCHMENT)
 		if p.index == winner:
@@ -242,10 +245,10 @@ func _charts(game, stats: Dictionary) -> Control:
 	if best >= 0 and best < game.players.size() and int(gained[best]) > 0:
 		var most := VBoxContainer.new()
 		most.alignment = BoxContainer.ALIGNMENT_CENTER
-		most.add_child(UITheme.label("Meiste Rohstoffe", "small", UITheme.PARCHMENT_DIM))
+		most.add_child(UITheme.label("Meiste Rohstoffe", "mark", UITheme.GOLD))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		row.add_child(Medallion.make(game.players[best].people_id, game.players[best].color(), 30))
+		row.add_child(_shield(game.players[best], 30))
 		row.add_child(UITheme.label("%s: %d" % [game.players[best].short_name(), int(gained[best])], "body", UITheme.PARCHMENT))
 		most.add_child(row)
 		line.add_child(most)
@@ -253,6 +256,14 @@ func _charts(game, stats: Dictionary) -> Control:
 		line.free()
 		return null
 	return line
+
+
+## Wappenschild des Volks in einer Zeile der Höhe h (Schild h / 1,2 breit, mittig).
+func _shield(p, h: float) -> Control:
+	var w := roundf(h / 1.2)
+	var t := KtArt.rect(KtArt.shield(str(p.people_id), w, p.color()), Vector2(w, roundf(w * 1.2)))
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return t
 
 
 ## Zeile „Neue Erfolge: …“ mit den Symbolen.
@@ -276,17 +287,24 @@ func _unlocked(ids: Array) -> Control:
 	return row
 
 
-## Siegpunkte aller Spieler über die Runden: je Spieler eine Stufenlinie in (aufgehellter) Volksfarbe, am Ende
-## das Medaillon, damit die Zuordnung auch ohne Farbe klappt. Gestrichelt: das Ziel.
+## Siegpunkte aller Spieler über die Runden, auf Pergament in Tusche (Kartentisch): je Spieler eine Stufenlinie in
+## der Volksfarbe für Pergament (UITheme.PEOPLE_INK) mit eigenem Strichmuster, am Ende das Volkszeichen, damit die
+## Zuordnung auch ohne Farbe klappt. Gestrichelt in Sepia: das Ziel. Darüber die Marke in Cinzel.
 class VpChart extends Control:
 	const SIZE := Vector2(300, 116)
 	## Beschriftung in der kleinsten erlaubten Schrift (16), nie darunter: Die Siegtafel liest man vom Sofa aus.
 	const FS := 16
-	const TOP := 22.0
+	## Höhe der Marke über dem Pergament.
+	const HEAD := 20.0
+	const TOP := 30.0
 	const BOTTOM := 22.0
 	const MARK := 20.0
+	const PAD := 8.0
 	var rows: Array = []
 	var colors: Array = []
+	var dashes: Array = []
+	var shapes: Array = []
+	var mark_y: Array = []
 	var goal := 10
 	var rounds := 1
 	var first_round := 1
@@ -301,24 +319,24 @@ class VpChart extends Control:
 		rounds = maxi(1, ceili(float(vp[-1][0]) / n))
 		var ends: Array = []
 		for i in n:
-			var c: Color = game.players[i].color()
-			# Dunkle Volksfarben (Weinrot, Königsblau) auf dem dunklen Holz anheben.
-			colors.append(Color.from_hsv(c.h, minf(c.s, 0.72), maxf(c.v, 0.88)))
+			var p = game.players[i]
+			var id := str(p.people_id)
+			colors.append(UITheme.PEOPLE_INK.get(id, p.color().darkened(0.35)))
+			dashes.append(UITheme.PEOPLE_DASH.get(id, []))
+			shapes.append(str(KtArt.PEOPLE.get(id, {"shape": "circle"}).shape))
 			ends.append([_y(int(vp[-1][i + 1])), i])
-		# Medaillons am Linienende von oben nach unten, ohne Überlappung.
+			mark_y.append(0.0)
+		# Volkszeichen am Linienende von oben nach unten, ohne Überlappung.
 		ends.sort_custom(func(a, b): return a[0] < b[0])
-		var last := -MARK
+		var step := 14.0
+		var last := -step
 		var ys: Array = []
 		for e in ends:
-			last = maxf(float(e[0]) - MARK * 0.5, last + MARK)
+			last = maxf(float(e[0]), last + step)
 			ys.append(last)
-		var over := maxf(0.0, last + MARK - SIZE.y)
+		var over := maxf(0.0, last + step * 0.5 - (SIZE.y - BOTTOM + 6.0))
 		for k in ends.size():
-			var p = game.players[ends[k][1]]
-			var m = Medallion.make(p.people_id, p.color(), MARK)
-			m.position = Vector2(SIZE.x - MARK, ys[k] - over)
-			m.size = Vector2(MARK, MARK)
-			add_child(m)
+			mark_y[ends[k][1]] = ys[k] - over
 
 	func _y(points: int) -> float:
 		var h := SIZE.y - TOP - BOTTOM
@@ -326,26 +344,75 @@ class VpChart extends Control:
 
 	func _draw() -> void:
 		var font := UITheme.font_bold()
-		var w := SIZE.x - MARK - 8.0
-		draw_string(font, Vector2(0, 15), tr("Punkteverlauf"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(FS), UITheme.PARCHMENT_DIM)
-		draw_dashed_line(Vector2(0, _y(goal)), Vector2(w, _y(goal)), Color(UITheme.GOLD, 0.6), 1.0, 5.0)
-		draw_line(Vector2(0, _y(0)), Vector2(w, _y(0)), UITheme.BRASS_DARK, 1.0)
-		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % first_round, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(FS), UITheme.PARCHMENT_DIM)
-		draw_string(font, Vector2(0, SIZE.y - 2), tr("Runde %d") % rounds, HORIZONTAL_ALIGNMENT_RIGHT, w, UITheme.fs(FS), UITheme.PARCHMENT_DIM)
-		for i in colors.size():
+		VpChart.paper(self, tr("Punkteverlauf"), size)
+		var x0 := PAD
+		var w := SIZE.x - MARK - PAD - 4.0
+		draw_dashed_line(Vector2(x0, _y(goal)), Vector2(x0 + w, _y(goal)), UITheme.SEPIA, 1.0, 3.3)
+		draw_line(Vector2(x0, _y(0)), Vector2(x0 + w, _y(0)), Color(UITheme.SEPIA, 0.55), 1.0)
+		var base := SIZE.y - 5.0
+		draw_string(font, Vector2(x0, base), tr("Runde %d") % first_round, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(FS), UITheme.TUSCHE)
+		draw_string(font, Vector2(x0, base), tr("Runde %d") % rounds, HORIZONTAL_ALIGNMENT_RIGHT, w, UITheme.fs(FS), UITheme.TUSCHE)
+		# Von hinten nach vorn: der erste Spieler liegt oben.
+		for i in range(colors.size() - 1, -1, -1):
 			# Gleichstand: Linien leicht versetzt, damit keine ganz verschwindet.
 			var off := (float(i) - (colors.size() - 1) * 0.5) * 1.5
 			var pts := PackedVector2Array()
 			for k in rows.size():
-				var x := w * float(k) / float(rows.size() - 1)
+				var x := x0 + w * float(k) / float(rows.size() - 1)
 				var y := _y(int(rows[k][i + 1])) + off
 				if k > 0:
 					pts.append(Vector2(x, pts[-1].y))
 				pts.append(Vector2(x, y))
-			draw_polyline(pts, colors[i], 2.0, true)
+			VpChart.dashed_polyline(self, pts, colors[i], 2.3, dashes[i])
+			VpChart.herald(self, shapes[i], Vector2(SIZE.x - PAD - 5.0, mark_y[i]), 5.5, colors[i])
+
+	## Marke in Cinzel-Versalien über einem Pergamentfeld (Diagramme der Siegtafel).
+	static func paper(ci: Control, title: String, sz: Vector2) -> void:
+		ci.draw_string(UITheme.font_title(), Vector2(0, 14), title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(FS), UITheme.GOLD)
+		ci.draw_style_box(UITheme.kt("pergfeld"), Rect2(0, HEAD, sz.x, sz.y - HEAD))
+
+	## Linienzug mit Strichmuster pattern (Strich, Lücke, …), das über die Ecken weiterläuft; leer = durchgezogen.
+	static func dashed_polyline(ci: CanvasItem, pts: PackedVector2Array, color: Color, width: float, pattern: Array) -> void:
+		if pattern.is_empty():
+			ci.draw_polyline(pts, color, width, true)
+			return
+		var idx := 0
+		var left: float = pattern[0]
+		for k in range(1, pts.size()):
+			var a := pts[k - 1]
+			var b := pts[k]
+			var seg := a.distance_to(b)
+			var pos := 0.0
+			while pos < seg:
+				var take := minf(left, seg - pos)
+				if idx % 2 == 0:
+					ci.draw_line(a.lerp(b, pos / seg), a.lerp(b, (pos + take) / seg), color, width, true)
+				pos += take
+				left -= take
+				if left <= 0.001:
+					idx = (idx + 1) % pattern.size()
+					left = pattern[idx]
+
+	## Volkszeichen (Kreis, Dreieck, Raute, Quadrat) als kleine Fläche mit Mittelpunkt c und Halbmaß r.
+	static func herald(ci: CanvasItem, shape: String, c: Vector2, r: float, color: Color) -> void:
+		var p := PackedVector2Array()
+		match shape:
+			"triangle":
+				p = [c + Vector2(0, -r * 1.1), c + Vector2(r * 1.1, r * 0.8), c + Vector2(-r * 1.1, r * 0.8)]
+			"diamond":
+				p = [c + Vector2(0, -r * 1.25), c + Vector2(r, 0), c + Vector2(0, r * 1.25), c + Vector2(-r, 0)]
+			"square":
+				p = [c + Vector2(-r, -r), c + Vector2(r, -r), c + Vector2(r, r), c + Vector2(-r, r)]
+			_:
+				ci.draw_circle(c, r, color)
+				ci.draw_arc(c, r, 0.0, TAU, 24, UITheme.TUSCHE, 1.0, true)
+				return
+		ci.draw_colored_polygon(p, color)
+		p.append(p[0])
+		ci.draw_polyline(p, UITheme.TUSCHE, 1.0, true)
 
 
-## Säulen der gewürfelten Summen 2–12.
+## Säulen der gewürfelten Summen 2–12 auf Pergament: Sepia, die 7 in Siegellack mit heller Kante.
 class RollChart extends Control:
 	var counts: Array = []
 
@@ -354,12 +421,16 @@ class RollChart extends Control:
 		for k in range(2, 13):
 			top = maxi(top, int(counts[k]))
 		var font := UITheme.font_bold()
-		var w := size.x / 11.0
+		VpChart.paper(self, tr("Gewürfelt"), size)
+		var pad := VpChart.PAD
+		var w := (size.x - 2.0 * pad) / 11.0
 		var base := size.y - VpChart.BOTTOM
-		draw_string(font, Vector2(0, 15), tr("Gewürfelt"), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(VpChart.FS), UITheme.PARCHMENT_DIM)
 		for k in range(2, 13):
-			var x := (k - 2) * w
+			var x := pad + (k - 2) * w
 			var hgt := (base - VpChart.TOP) * float(counts[k]) / float(maxi(top, 1))
-			var col := UITheme.WARN if k == 7 else UITheme.GOLD
-			draw_rect(Rect2(x + 4, base - hgt, w - 8, hgt), Color(col, 0.85))
-			draw_string(font, Vector2(x, size.y - 2), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, UITheme.fs(VpChart.FS), UITheme.PARCHMENT)
+			var col := UITheme.LACQUER if k == 7 else UITheme.SEPIA
+			draw_rect(Rect2(x + 3, base - hgt, w - 6, hgt), col)
+			if k == 7 and hgt > 3.0:
+				draw_line(Vector2(x + 3, base - hgt + 0.5), Vector2(x + w - 3, base - hgt + 0.5), UITheme.PARCHMENT, 1.0)
+			draw_string(font, Vector2(x, size.y - 5.0), str(k), HORIZONTAL_ALIGNMENT_CENTER, w, UITheme.fs(VpChart.FS), UITheme.TUSCHE)
+		draw_line(Vector2(pad * 0.5, base), Vector2(size.x - pad * 0.5, base), UITheme.TUSCHE, 1.1)
