@@ -1981,9 +1981,12 @@ func test_bot_speed_option() -> void:
 			eq([_main.settings.bot_speed, gs.options.speed, Tempo.stage], [sp[0], sp[0], sp[0]], "Pausemenü: überall %s" % sp[0])
 			check(is_equal_approx(gs._bot_show_left, gs.bot_delay / was), "laufende Wartezeit zieht mit (%s)" % sp[0])
 			check(gs._yield_auto(0) >= float(gs._dice_cfg().yield.own_confirm), "%s: eigene Tafel nie kürzer" % sp[0])
-			scales.append([gs.bot_delay, gs._yield_scale(1), gs._yield_auto(1), 1.0 / gs._throw_speed(false)])
+			scales.append([gs.bot_delay, gs._yield_scale(1), gs._yield_auto(1)])
+			# Würfel immer gleich schnell (Mattis 23.12.2026): Mensch wie Normal, Computer wie Normal mit seinem Wurftempo.
+			eq([gs._throw_speed(false), gs._throw_speed(true)], [1.0, minf(float(gs._bot_throw_cfg().get("speed", 1.0)),
+				float(gs._bot_throw_cfg().get("max_speed", 3.6)))], "%s: Würfelflug wie bei Normal" % sp[0])
 		for i in range(1, scales.size()):
-			for k in 4:
+			for k in 3:
 				check(scales[i][k] < scales[i - 1][k], "Tempo %s ist schneller als %s (%d)" % [Settings.BOT_SPEEDS[i][0], Settings.BOT_SPEEDS[i - 1][0], k])
 		# Ertragstafel: schließt von selbst (Tempo kürzt die Lesezeit nicht), „immer“ wartet auf A.
 		check(gs._yield_auto(0) >= 1.0, "nur bei Sturm: eigene Tafel schließt von selbst")

@@ -1381,9 +1381,11 @@ func _bot_throw_cfg() -> Dictionary:
 
 
 ## Wurftempo: Computer werfen schneller als Menschen; nach oben begrenzt (Würfel bleiben erkennbar).
+## Unabhängig von der Spielgeschwindigkeit (Mattis 23.12.2026: „Die Würfel sollen sich immer gleich schnell würfeln“):
+## Der Flug dauert immer wie bei „Normal“, Host und Gast werfen gleich lang. Das Tempo kürzt nur Pausen davor und danach.
 func _throw_speed(quick: bool) -> float:
 	var c := _bot_throw_cfg()
-	return minf((float(c.get("speed", 1.0)) if quick else 1.0) * Tempo.rate(), float(c.get("max_speed", 3.6)))
+	return minf(float(c.get("speed", 1.0)) if quick else 1.0, float(c.get("max_speed", 3.6)))
 
 func _dice_cfg() -> Dictionary:
 	return game.cfg.get("dice", {}) if game != null else {}
