@@ -1892,6 +1892,10 @@ func _undo() -> void:
 
 func _do(r: Dictionary) -> void:
 	_result(r)
+	# Die Aufforderung ist erledigt: ihr Band verschwindet sofort, statt noch bis zu 3 s über den
+	# Bändern der nächsten Spieler zu stehen. Die nächste Aufforderung bringt _advance() selbst.
+	if r.ok and hud != null:
+		hud.hide_cue()
 	if r.ok and game.phase == P.MAIN and game.active != revealed_for:
 		revealed_for = -1
 	_advance()
@@ -3232,7 +3236,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				fx.bot_stage.show_turn(int(d.player), float(_pace().get("turn", 0.8)) * _pace_scale())
 			# Zugwechsel hörbar: Glocke, wenn ein Mensch dran ist, sonst leises Sanduhr-Klacken.
 			if is_bot(int(d.player)):
-				Audio.play("end_turn", -10.0)
+				Audio.play("end_turn", -7.0)
 			else:
 				Audio.play("your_turn", -6.0)
 			if fx != null and fx.stage != null:
