@@ -526,7 +526,8 @@ func _lose_step(gs) -> bool:
 		_lost_frame = -1
 		print("UI_FUZZ Controller-Verlust bestanden (Schritt %d)." % _step)
 		return false
-	if _step - _lost_frame > 20:
+	# Je getrenntem Platz wartet die Übernahme die Schutzzeit ab (LostSeats.GUARD_MS).
+	if _step - _lost_frame > 20 and Time.get_ticks_msec() - _lost_ms > 1000 + 800 * 4:
 		_finish("FEHLER: Nach Controller-Verlust nicht wieder übernommen (%d Plätze offen)." % gs._lost_seats.size())
 		return true
 	_press(&"accept")
