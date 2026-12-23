@@ -67,7 +67,7 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stelle
 | Handelsliga | `#E07A2E` (warmes Kupferorange; bis 22.12. Elfenbein, auf dem Brett zu schwer zu erkennen) |
 | Bergvolk | `#76132F` (tiefes Weinrot) |
 | Waldläufer | `#6C2A92` (tiefes Purpur) |
-| Seefahrerbund | `#4A8CD2` (helles Königsblau) |
+| Seefahrerbund | `#6AA3E0` (helles Königsblau; bis 23.12. `#4A8CD2`, bei Grünschwäche nur ΔE 23 vom Purpur, jetzt 32) |
 
 Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in der Lobby. Im HUD trägt das Porträt-Medaillon (Avatar bzw. Volkswappen) diese Aufgabe, auf dem Brett Volksfarbe plus Form über jeder Figur (Option „Volkssymbole auf Figuren“, Standard an).
 

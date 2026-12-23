@@ -156,6 +156,12 @@ var _fit := {}
 ## Schilder benachbarter Häfen im Bild nicht überdecken.
 var _sign_nodes := {}
 var _sign_off := PackedVector3Array()
+## Bildgröße der Hafenschilder relativ zu HARBOR_SIGN_PX (sign_scale: große Bretter kleiner).
+var _sign_k := 1.0
+## Hafenschilder, die gerade unter einer Tafel der Oberfläche lägen (ausgeblendet, siehe _hide_covered_signs).
+var _sign_covered := {}
+## Zahlenchips: aktuelle Vergrößerung (_scale_chips), damit sie bei weitem Zoom lesbar bleiben.
+var _chip_k := 1.0
 var _zoom := 1.0
 var _focus := Vector3.INF
 ## Maus-Kamera: Verschiebung auf dem Brett (Welt, xz) und Drehung um die Insel (Bogenmaß).
@@ -258,6 +264,9 @@ func build(game) -> void:
 	_piece_nodes = {}
 	_sign_nodes = {}
 	_sign_off = PackedVector3Array()
+	_sign_covered = {}
+	_sign_k = 1.0 if archipel_props else sign_scale(_board.radius if _board != null else 2)
+	_chip_k = 1.0
 	_sea_life = null
 	_sea_mat = null
 	_smoke_count = 0
@@ -423,6 +432,7 @@ func _extend_step(budget: int) -> void:
 					if hn != null:
 						_drop(hn)
 				_sign_nodes = {}
+				_sign_covered = {}
 				for i in _board.harbors.size():
 					_build_harbor(i)
 				_ext_harbors = false
@@ -704,7 +714,7 @@ func sign_screen_rects() -> Array:
 	var out: Array = []
 	if _camera == null or not _camera.is_inside_tree():
 		return out
-	var sz := sign_pixels(_camera.fov, get_viewport().get_visible_rect().size)
+	var sz := sign_pixels(_camera.fov, get_viewport().get_visible_rect().size, _sign_k)
 	for i in _sign_nodes:
 		var s: Node3D = _sign_nodes[i]
 		if s.is_visible_in_tree() and not _camera.is_position_behind(s.global_position):
@@ -1528,6 +1538,8 @@ func _process(delta: float) -> void:
 		pan_stick(stick_vector.call(), delta)
 	_update_camera(delta)
 	_update_dice(delta)
+	_scale_chips()
+	_hide_covered_signs()
 	if _selected_node != null and is_instance_valid(_selected_node):
 		var s := 1.0 + 0.1 * sin(_time * 5.0)
 		_selected_node.scale = Vector3(s, s, s)
@@ -1544,6 +1556,67 @@ func _process(delta: float) -> void:
 		if c != null:
 			c.position.y = 1.0 + 0.05 * sin(_time * 1.6)
 			c.rotation.y = _time * 0.2
+
+
+## Zahlenchips bei weitem Zoom (große Bretter, Gesamtansicht): mindestens CHIP_MIN_PX im Bild (bezogen auf 720
+## Zeilen), höchstens CHIP_MAX_K-fach. Nah dran bleibt alles in Originalgröße.
+const CHIP_MIN_PX := 33.0
+const CHIP_MAX_K := 1.45
+
+
+## Vergrößerung der Chips für die Kamera bei pos mit Blick auf target (Bildhöhe zählt nicht: Maß ist 720 Zeilen).
+static func chip_scale(pos: Vector3, target: Vector3, fov_deg: float) -> float:
+	var dist := maxf(pos.distance_to(target), 0.01)
+	var px := 2.0 * CHIP_R * 720.0 / (2.0 * dist * tan(deg_to_rad(fov_deg) * 0.5))
+	return clampf(CHIP_MIN_PX / px, 1.0, CHIP_MAX_K)
+
+
+## Setzt die Chipgröße nach dem Kameraabstand; zusammengefasste Teile (MultiMesh) bekommen ihre neue Lage.
+func _scale_chips() -> void:
+	if _static == null or archipel_props or not _cam_ready:
+		return
+	var k := chip_scale(_cam_pos, _cam_target, CAMERA_FOV)
+	if absf(k - _chip_k) < 0.004:
+		return
+	_chip_k = k
+	for i in _board.hexes.size():
+		var chip := _static.get_node_or_null("Chip%d" % i) as Node3D
+		if chip == null:
+			continue
+		chip.scale = Vector3.ONE * k
+		for mi in chip.find_children("*", "MeshInstance3D", true, false):
+			if mi.has_meta("mm"):
+				var d: Array = mi.get_meta("mm")
+				(d[0] as MultiMesh).set_instance_transform(int(d[1]), _relative_transform(mi, _static))
+
+
+## Hafenschilder, die (herangezoomt) unter einer Tafel der Oberfläche lägen (fit_margins, fit_blocks), werden
+## ausgeblendet statt halb verdeckt; in der Gesamtansicht liegt ohnehin keines darunter (fit_camera).
+func _hide_covered_signs() -> void:
+	if _camera == null or _sign_nodes.is_empty() or scenery or fit_margins.size() != 4 or not _camera.is_inside_tree():
+		return
+	var size := get_viewport().get_visible_rect().size
+	# Tafeln: links die Spielerspalte, unten Hand und Aktionsleiste, dazu die Sperrflächen (Protokoll, Leiste).
+	var blocks := block_rects(fit_blocks, size)
+	blocks.append(Rect2(0, 0, fit_margins[0], size.y))
+	blocks.append(Rect2(0, size.y - fit_margins[3], size.x, fit_margins[3]))
+	var sz := sign_pixels(_camera.fov, size, _sign_k)
+	for i in _sign_nodes:
+		var s: Node3D = _sign_nodes[i]
+		var covered := _camera.is_position_behind(s.global_position)
+		# Knapp anstoßen zählt nicht (3 px).
+		var r := Rect2(_camera.unproject_position(s.global_position) - sz * 0.5, sz).grow(-3.0)
+		if not covered:
+			for b in blocks:
+				if (b as Rect2).intersects(r):
+					covered = true
+					break
+		if covered != _sign_covered.has(i):
+			if covered:
+				_sign_covered[i] = true
+			else:
+				_sign_covered.erase(i)
+			s.visible = not covered
 
 
 ## Lebendiges Brett: Tempo über die Umgebungsuhr, Ausschlag mal _calm (bei Eingaben halb so stark).
@@ -3094,7 +3167,7 @@ func _build_harbor(i: int) -> void:
 	board.texture = _sign_board_tex(res >= 0)
 	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	board.fixed_size = true
-	board.pixel_size = HARBOR_SIGN_PX
+	board.pixel_size = HARBOR_SIGN_PX * _sign_k
 	board.no_depth_test = true
 	board.render_priority = 1
 	# Alles am Schild im transparenten Durchgang, damit render_priority die Reihenfolge Tafel < Schrift < Symbol festlegt.
@@ -3107,7 +3180,7 @@ func _build_harbor(i: int) -> void:
 	lbl.fixed_size = true
 	lbl.font = UiTheme.font_bold()
 	lbl.font_size = 40
-	lbl.pixel_size = HARBOR_SIGN_PX
+	lbl.pixel_size = HARBOR_SIGN_PX * _sign_k
 	lbl.no_depth_test = true
 	lbl.render_priority = 2
 	lbl.outline_size = 10
@@ -3122,7 +3195,7 @@ func _build_harbor(i: int) -> void:
 		ic.texture = Res.icon_small(res)  # Hafenschild: kleine Fassung
 		ic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		ic.fixed_size = true
-		ic.pixel_size = HARBOR_SIGN_PX * 44.0 / float(ic.texture.get_width())
+		ic.pixel_size = HARBOR_SIGN_PX * _sign_k * 44.0 / float(ic.texture.get_width())
 		ic.offset = Vector2(float(ic.texture.get_width()) * 0.62, 0)
 		ic.no_depth_test = true
 		ic.render_priority = 3
@@ -3507,8 +3580,18 @@ static func block_rects(blocks: Array, view: Vector2) -> Array:
 
 
 ## Schildgröße im Bild (Pixel) für Höhe view.y: fixed_size hält sie unabhängig vom Abstand.
-static func sign_pixels(fov_deg: float, view: Vector2) -> Vector2:
-	return SIGN_TEX * HARBOR_SIGN_PX / (2.0 * tan(deg_to_rad(fov_deg) * 0.5)) * view.y
+static func sign_pixels(fov_deg: float, view: Vector2, k := 1.0) -> Vector2:
+	return SIGN_TEX * HARBOR_SIGN_PX * k / (2.0 * tan(deg_to_rad(fov_deg) * 0.5)) * view.y
+
+
+## Schildgröße je Brett (Faktor auf HARBOR_SIGN_PX): auf großen Brettern liegen die Häfen enger und die Felder
+## kleiner im Bild, darum kleinere Schilder; die Schrift bleibt bei 720p über UITheme.FS_SMALL (40 · k · 0,57 px).
+static func sign_scale(radius: int) -> float:
+	if radius >= 4:
+		return 0.74
+	if radius >= 3:
+		return 0.82
+	return 1.0
 
 
 ## Was in den freien Bereich muss: points (Umriss der Landecken, Gipfel, Anleger, Leuchtturm), hexes (je
@@ -3534,6 +3617,7 @@ func fit_shape(spread := true) -> Dictionary:
 		if not is_equal_approx(p.y, TILE_H):
 			pts.append(p)
 	var signs := PackedVector3Array()
+	var outs := PackedVector3Array()
 	for hb in _board.harbors:
 		var e = _board.edges[hb.edge]
 		var mid: Vector2 = (_board.vertices[e.a].pos + _board.vertices[e.b].pos) * 0.5
@@ -3543,14 +3627,25 @@ func fit_shape(spread := true) -> Dictionary:
 		if spread and signs.size() < _sign_off.size():
 			sp += _sign_off[signs.size()]
 		signs.append(sp)
-	return {"points": pts, "hexes": hexes, "signs": signs}
+		outs.append(Vector3(out.x, 0.0, out.y))
+	# Bauplätze an der Küste: kein Schild soll darüber liegen (push_signs).
+	var coast := PackedVector3Array()
+	for v in _board.vertices:
+		if not v.get("coastal", false):
+			continue
+		for hi in v.hexes:
+			if _board.hexes[hi].land:
+				coast.append(_v3(v.pos, TILE_H))
+				break
+	return {"points": pts, "hexes": hexes, "signs": signs, "outs": outs, "coast": coast,
+		"sign_k": 1.0 if archipel_props else sign_scale(int(_board.radius))}
 
 
 ## Liegt etwas vom Brett (Feld, Gipfel, Anleger, Schild) bei Kamera fit unter einer der Flächen blocks?
 static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view: Vector2, blocks: Array) -> bool:
 	if blocks.is_empty():
 		return false
-	var sign_px := sign_pixels(fov_deg, view)
+	var sign_px := sign_pixels(fov_deg, view, float(shape.get("sign_k", 1.0)))
 	var lens := _lens(fit.position, fit.target, fov_deg)
 	var cam: Vector3 = fit.position
 	for b in blocks:
@@ -3575,7 +3670,7 @@ static func shape_hits(shape: Dictionary, fit: Dictionary, fov_deg: float, view:
 ## oben rechts). Das Brett wird so groß wie möglich: erst mittig, sonst von den Flächen weg an den Rand von
 ## rect gerückt (seine Meer-Ecken dürfen neben eine Fläche ragen); die Größe sucht eine Bisektion.
 static func fit_view_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array) -> Dictionary:
-	var sign_px := sign_pixels(fov_deg, view)
+	var sign_px := sign_pixels(fov_deg, view, float(shape.get("sign_k", 1.0)))
 	var full := fit_view(shape.points, dir, fov_deg, view, rect, shape.signs, sign_px)
 	var inside := []
 	for b in blocks:
@@ -3628,7 +3723,7 @@ const SIGN_GAP := 0.08
 ## Verschiebung je Hafenschild (Welt, waagrecht), damit sich keine zwei Schilder im Bild der Kamera bei cam
 ## (Blickrichtung dir) überdecken: überlappende Paare weichen entlang der kürzeren Achse auseinander (meist an der
 ## Küste entlang). Schilder haben eine feste Bildgröße (fixed_size): in der Welt SIGN_TEX · HARBOR_SIGN_PX · Tiefe.
-static func spread_signs(base: PackedVector3Array, cam: Vector3, dir: Vector3) -> PackedVector3Array:
+static func spread_signs(base: PackedVector3Array, cam: Vector3, dir: Vector3, sign_k := 1.0, gap := SIGN_GAP) -> PackedVector3Array:
 	var d := dir.normalized()
 	var sin_e := maxf(d.y, 0.1)
 	var n := base.size()
@@ -3640,7 +3735,7 @@ static func spread_signs(base: PackedVector3Array, cam: Vector3, dir: Vector3) -
 		u.append(p.x)
 		v.append(p.z * sin_e)
 		depth.append(maxf((cam - p).dot(d), 0.1))
-	var tex := SIGN_TEX * HARBOR_SIGN_PX * (1.0 + SIGN_GAP)
+	var tex := SIGN_TEX * HARBOR_SIGN_PX * sign_k * (1.0 + gap)
 	for it in 60:
 		var moved := false
 		for i in n:
@@ -3670,16 +3765,74 @@ static func spread_signs(base: PackedVector3Array, cam: Vector3, dir: Vector3) -
 	return off
 
 
+## Wie weit ein Hafenschild höchstens vom Steg weg aufs Wasser rückt (Feldmaß) und in welchen Schritten.
+const SIGN_PUSH_MAX := 0.45
+const SIGN_PUSH_STEP := 0.035
+## Rand um einen Bauplatz, den kein Schild überdecken soll (Anteil der Schildhöhe; etwa ein Gebäude).
+const SIGN_SPOT := 0.3
+
+
+## Verschiebung je Hafenschild (Welt, waagrecht) entlang outs (vom Ufer aufs Meer), bis es im Bild der Kamera
+## bei cam keinen Bauplatz der Küste (coast) mehr überdeckt; höchstens SIGN_PUSH_MAX. Bildebene genähert wie in
+## spread_signs, dazu die Höhe: höher liegende Punkte erscheinen weiter oben.
+static func push_signs(base: PackedVector3Array, outs: PackedVector3Array, coast: PackedVector3Array,
+		cam: Vector3, dir: Vector3, sign_k := 1.0) -> PackedVector3Array:
+	var d := dir.normalized()
+	var sin_e := maxf(d.y, 0.1)
+	var cos_e := sqrt(maxf(0.0, 1.0 - sin_e * sin_e))
+	var tex := SIGN_TEX * HARBOR_SIGN_PX * sign_k
+	var off := PackedVector3Array()
+	for i in base.size():
+		var o := outs[i] if i < outs.size() else Vector3.ZERO
+		var t := 0.0
+		while o != Vector3.ZERO and t < SIGN_PUSH_MAX:
+			var p := base[i] + o * t
+			var s := tex * maxf((cam - p).dot(d), 0.1)
+			var half := s * 0.5 + Vector2.ONE * s.y * SIGN_SPOT
+			var u := p.x
+			var v := p.z * sin_e - p.y * cos_e
+			var hit := false
+			for c in coast:
+				if absf(c.x - u) < half.x and absf(c.z * sin_e - c.y * cos_e - v) < half.y:
+					hit = true
+					break
+			if not hit:
+				break
+			t += SIGN_PUSH_STEP
+		off.append(o * minf(t, SIGN_PUSH_MAX))
+	return off
+
+
 ## fit_view_free samt entzerrten Hafenschildern: Fit, Schilder auseinanderziehen, mit den neuen Schildplätzen neu
 ## einpassen (die Insel wird dabei etwas kleiner, die Schilder relativ größer, darum mehrere Runden).
 ## Liefert {fit, offsets} (offsets je Hafen, siehe spread_signs).
 static func fit_spread(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array) -> Dictionary:
 	var base: PackedVector3Array = shape.signs
+	var k := float(shape.get("sign_k", 1.0))
+	var outs: PackedVector3Array = shape.get("outs", PackedVector3Array())
+	var coast: PackedVector3Array = shape.get("coast", PackedVector3Array())
+	# Große Bretter: etwas mehr Luft, weil die Schilder dort weiter draußen liegen (die Bildebene ist genähert).
+	var gap := SIGN_GAP + (0.06 if k < 1.0 else 0.0)
 	var fit := fit_view_free(shape, dir, fov_deg, view, rect, blocks)
 	var off := PackedVector3Array()
 	off.resize(base.size())
 	for r in 3:
-		var next := spread_signs(base, fit.position, dir)
+		# Große Bretter: erst vom Land weg aufs Wasser, dann auseinander (zweimal, da das Ausweichen entlang der
+		# Küste ein Schild wieder über einen Bauplatz schieben kann). Zuletzt immer auseinander: keine Überdeckung.
+		var next := PackedVector3Array()
+		next.resize(base.size())
+		for pass_i in (2 if k < 1.0 else 1):
+			var cur := PackedVector3Array()
+			for i in base.size():
+				cur.append(base[i] + next[i])
+			if k < 1.0:
+				var push := push_signs(cur, outs, coast, fit.position, dir, k)
+				for i in base.size():
+					next[i] += push[i]
+					cur[i] += push[i]
+			var sp := spread_signs(cur, fit.position, dir, k, gap)
+			for i in base.size():
+				next[i] += sp[i]
 		var same := true
 		for i in next.size():
 			if next[i].distance_to(off[i]) > 0.0005:
@@ -3693,6 +3846,13 @@ static func fit_spread(shape: Dictionary, dir: Vector3, fov_deg: float, view: Ve
 			signs.append(base[i] + off[i])
 		moved.signs = signs
 		fit = fit_view_free(moved, dir, fov_deg, view, rect, blocks)
+	# Letzter Feinschliff für die endgültige Kamera (die Tiefe und damit die Schildgröße hat sich verschoben).
+	var cur := PackedVector3Array()
+	for i in base.size():
+		cur.append(base[i] + off[i])
+	var last := spread_signs(cur, fit.position, dir, k, gap)
+	for i in base.size():
+		off[i] += last[i]
 	return {"fit": fit, "offsets": off}
 
 
