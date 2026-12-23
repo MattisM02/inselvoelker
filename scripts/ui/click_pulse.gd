@@ -4,7 +4,7 @@ extends Control
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
-const TIME := 0.22
+const TIME := UITheme.T_STD
 const R_FROM := 5.0
 const R_TO := 20.0
 

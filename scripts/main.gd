@@ -32,7 +32,7 @@ const OnlineBanner = preload("res://scripts/ui/online_banner.gd")
 const Game = preload("res://scripts/core/game.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
-const FADE_TIME := 0.2
+const FADE_TIME := UiTheme.T_STD
 
 var _menu_layer: CanvasLayer
 var _lobby_layer: CanvasLayer

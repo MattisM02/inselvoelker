@@ -143,7 +143,7 @@ func _init() -> void:
 	# 14 statt 8: Die Blätter-Pfeile (_draw_more, 9 px hoch) stehen frei im Abstand und berühren weder Titel noch Erklärung.
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
-	_title = UITheme.title_label("Optionen", 32)
+	_title = UITheme.title_label("Optionen", UITheme.FS_HEADING)
 	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", ROW_GAP)
@@ -151,7 +151,7 @@ func _init() -> void:
 	box.add_child(_list)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", UITheme.fs(18))
+	_hint.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(UITheme.fixed_slot(_hint, 0))
@@ -473,12 +473,12 @@ func _render() -> void:
 		row.add_child(UITheme.fixed_slot(line, UITheme.ROW_H - 8.0))
 		var name_l := Label.new()
 		name_l.text = LABELS[key]
-		name_l.add_theme_font_size_override("font_size", UITheme.fs(21))
+		name_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var val_l := Label.new()
 		val_l.text = value_text(key)
-		val_l.add_theme_font_size_override("font_size", UITheme.fs(21))
+		val_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		val_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		val_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
@@ -486,12 +486,12 @@ func _render() -> void:
 		line.add_child(val_l)
 		_list.add_child(row)
 		# Lange Namen (Englisch, große Schrift) werden kleiner statt über den Rahmen zu ragen.
-		UITheme.fit_text(name_l, UITheme.fs(21))
+		UITheme.fit_text(name_l, UITheme.fs(UITheme.FS_SUBHEAD))
 	var hk := current_row()
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"
 	var h: Array = HINTS[hk]
 	_hint.text = ControllerType.hint_text(kind, h[0])
 
-	KeyHints.fill(_keys, kind, h[1], 24.0, 18)
+	KeyHints.fill(_keys, kind, h[1])
 	_list.queue_redraw()
