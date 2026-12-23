@@ -2242,6 +2242,8 @@ func test_first_start() -> void:
 ## Anleitung, Lektion 1: alles bleibt im Bild, und die Hinweise nennen immer die Tasten des benutzten Geräts.
 func test_tutorial_fit_and_keys() -> void:
 	await _new_main()
+	# Die Partie davor ist weg: Ihr Bauton-Aufschub darf nicht mehr greifen (sonst Skriptfehler beim Bauen).
+	check(not Audio.defer_build.is_valid(), "nach der Partie kein alter Bauton-Aufschub")
 	_main._start_tutorial()
 	await frames(3)
 	var tut = _main.get("_tutorial")
@@ -2261,6 +2263,9 @@ func test_tutorial_fit_and_keys() -> void:
 			buttons[tut.step] = on
 			check(tut._widget._items.size() == 9, "alle Knöpfe der Partie sind da (%s)" % tut.step)
 			check(tut._widget.cell_rect(on[0]).has_area() and tut.coach._ring, "passender Knopf leuchtet (%s)" % tut.step)
+			# Die Tafel steht neben ihrem Knopf, nicht quer über dem Bild (Hafenschilder schoben sie bis 600 px weg).
+			var gap: float = tut.coach.panel.get_global_rect().get_center().distance_to(tut._widget.cell_rect(on[0]).get_center())
+			check(gap < 260.0, "Hinweis neben seinem Knopf (%s: %d px)" % [tut.step, gap])
 		if tut._widget != null or tut._board_kind != "" or tut._rolling.is_valid():
 			press(&"accept")
 		await frames(2)
