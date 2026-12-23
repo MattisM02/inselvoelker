@@ -25,6 +25,7 @@ var cancellable := true
 ## Je Karte {type, fresh}; fresh = erst ab dem nächsten Zug spielbar.
 var _cards: Array = []
 var _playable: Array = []
+var _blocked: Dictionary = {}
 ## Grund, warum gerade keine Karte ausgespielt werden kann (leer = je Karte entscheiden).
 var _block := ""
 var _index := 0
@@ -83,8 +84,9 @@ func _init() -> void:
 
 
 ## cards: PlayerState.dev_cards ({type, turn}); turn: aktuelle Zugnummer (in diesem Zug gekauft = neu);
-## playable: spielbare Arten; block: Grund, warum gerade gar keine Karte geht (leer = je Karte).
-func setup(cards: Array, turn: int, playable: Array, block := "") -> void:
+## playable: spielbare Arten; block: Grund, warum gerade gar keine Karte geht (leer = je Karte);
+## blocked: Art -> Grund, warum genau diese Karte gerade nichts bewirken könnte (z. B. Wegebau ohne Platz).
+func setup(cards: Array, turn: int, playable: Array, block := "", blocked := {}) -> void:
 	_cards = []
 	for c in cards:
 		_cards.append({"type": str(c.get("type", "")), "fresh": int(c.get("turn", -1)) == turn})
@@ -94,6 +96,7 @@ func setup(cards: Array, turn: int, playable: Array, block := "") -> void:
 		return ia < ib or (ia == ib and not a.fresh and b.fresh))
 	_playable = playable
 	_block = block
+	_blocked = blocked
 	_hints = "-"
 	_index = 0
 	for i in _cards.size():
@@ -119,7 +122,7 @@ func index() -> int:
 func can_play(i: int) -> bool:
 	if i < 0 or i >= _cards.size() or _block != "":
 		return false
-	return _playable.has(_cards[i].type)
+	return _playable.has(_cards[i].type) and not _blocked.has(_cards[i].type)
 
 
 func _reason(i: int) -> String:
@@ -128,6 +131,8 @@ func _reason(i: int) -> String:
 	var c: Dictionary = _cards[i]
 	if c.type == "victory_point":
 		return ""
+	if _blocked.has(c.type):
+		return str(_blocked[c.type])
 	if c.fresh:
 		return "neue Karten erst ab dem nächsten Zug"
 	return ""

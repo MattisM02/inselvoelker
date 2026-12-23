@@ -751,7 +751,8 @@ func block_reason() -> String:
 	if shop and not _shop_possible(target):
 		return "✗ Dafür hast du von keiner Karte genug."
 	if w == 0:
-		return ""
+		# Nur geben, nichts wünschen: Verschenken gibt es nicht (wie am Brettspieltisch üblich: Handel ist ein Tausch).
+		return "Verschenken geht nicht – wähle auch, was du bekommst." if g > 0 and not shop else ""
 	if g == 0:
 		return "Du musst auch etwas geben."
 	if shop:

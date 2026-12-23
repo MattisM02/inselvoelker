@@ -214,8 +214,12 @@ func type(s: String) -> void:
 	_render()
 
 
+## Nur für Tests ohne Fenster: Der Headless-Treiber hat keine Zwischenablage (clipboard_set verpufft).
+static var test_clipboard = null
+
+
 func paste() -> void:
-	var clip := DisplayServer.clipboard_get() if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) else ""
+	var clip: String = str(test_clipboard) if test_clipboard != null else (DisplayServer.clipboard_get() if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) else "")
 	var found := NetCode.find_in(clip)
 	if found == "":
 		set_note("In der Zwischenablage ist kein Code.")
