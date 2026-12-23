@@ -203,9 +203,18 @@ func _set_widget(w: Control) -> void:
 		else:
 			_widget.queue_free()
 	_widget = w
+	if w.has_method("fit_room"):
+		w.fit_room(page_room())
 	if w.get_parent() == null:
 		_center.add_child(w)
 	_animate_in(w)
+
+
+## Platz für eine Tafel ohne Titelblock: Bild minus Ränder und Tastenzeile (bei UI-Größe 125 % nur 1024×576).
+func page_room() -> Vector2:
+	var vp := get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var hints := maxf(_hints.get_combined_minimum_size().y, UITheme.KEY_GLYPH_LARGE + 4.0) if _hints != null else 44.0
+	return Vector2(vp.x - 128.0, vp.y - 40.0 - 36.0 - 6.0 - hints)
 
 
 ## Steht die aktuelle Seite links neben der Insel?

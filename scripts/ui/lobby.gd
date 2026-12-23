@@ -141,6 +141,10 @@ var _ask_chips: Array = []
 const ASK_SIZE := Vector2(660, 150)
 var _hint_time := 0.0
 var _pulse := 0.0
+## Inhalt der Lobby (Rand mit Titel, Karten, Fußzeile); bei kleiner Fläche verkleinert (siehe _fit_view).
+var _margin: MarginContainer
+## Kleinste Fläche, für die die Lobby gebaut ist (vier Karten nebeneinander).
+const DESIGN_SIZE := Vector2(1280, 720)
 
 
 func _ready() -> void:
@@ -148,6 +152,8 @@ func _ready() -> void:
 	theme = UITheme.make_theme()
 	_load_peoples()
 	_build_ui()
+	resized.connect(_fit_view)
+	_fit_view()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.any_button.connect(_on_any_button)
 	InputRouter.pointer_moved.connect(handle_pointer)
@@ -514,7 +520,7 @@ func _place_name_entries() -> void:
 func add_shared_human(device: int) -> bool:
 	for s in _seats:
 		if s.device == device and not s.locked:
-			_show_hint("Erst bereit melden (A), dann weiterer Mensch.")
+			_show_hint(ControllerType.hint_text(InputRouter.device_kind(device), "Erst bereit melden (A), dann weiterer Mensch."))
 			Audio.play("trade_no", -10.0)
 			return false
 	if _seats.size() >= MAX_SEATS:
@@ -1310,7 +1316,7 @@ func _try_start() -> bool:
 		while _seats.size() < min_seats() and add_bot():
 			pass
 	if _seats.size() < min_seats():
-		_show_hint("Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats())
+		_show_hint(ControllerType.hint_text(_footer_kind(), "Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats()))
 		Audio.play("trade_no", -10.0)
 		return false
 	if not all_ready():
@@ -1425,6 +1431,23 @@ func _label(text: String, font_size: int, color: Color = UITheme.PARCHMENT, alig
 	return l
 
 
+## Kleiner als 1280×720 (z. B. UI-Größe 125 % = 1024×576): Die Lobby wird für 1280×720 gebaut und als
+## Ganzes verkleinert, statt dass die vierte Karte und der Titel aus dem Bild ragen. Fester Faktor je
+## Bildgröße, damit nichts springt, wenn sich Inhalte ändern.
+func _fit_view() -> void:
+	if _margin == null or size.x <= 0.0 or size.y <= 0.0:
+		return
+	var f := minf(1.0, minf(size.x / DESIGN_SIZE.x, size.y / DESIGN_SIZE.y))
+	if f >= 0.999:
+		_margin.scale = Vector2.ONE
+		_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
+	_margin.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_margin.position = Vector2.ZERO
+	_margin.size = size / f
+	_margin.scale = Vector2(f, f)
+
+
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1433,6 +1456,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 16)
 	add_child(margin)
+	_margin = margin
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
