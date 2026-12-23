@@ -202,7 +202,7 @@ func _goals(g, p: int) -> Array:
 	if _goal_cache.has(key):
 		return _goal_cache[key]
 	var before: String = plan._people
-	plan.use_people(str(g.players[p].people_id), _board_preset(g))
+	plan.use_people(str(g.players[p].people_id), _plan_key(g))
 	var gs: Array = plan.goals(g, p, self)
 	if before != "":
 		plan.use_people(before.get_slice("@", 0), before.get_slice("@", 1))
@@ -215,10 +215,15 @@ static func _board_preset(g) -> String:
 	return str(g.cfg.get("board", {}).get("preset", "standard"))
 
 
+## Schlüssel für die Planwerte: Brett und Spielerzahl, etwa "gross:3".
+static func _plan_key(g) -> String:
+	return "%s:%d" % [_board_preset(g), g.players.size()]
+
+
 func _step(g) -> Dictionary:
 	var who := actor(g)
 	if _plans(who):
-		plan.use_people(str(g.players[who].people_id), _board_preset(g))
+		plan.use_people(str(g.players[who].people_id), _plan_key(g))
 	if g.turn_number != _turn_seen:
 		_turn_seen = g.turn_number
 		actions_this_turn = 0

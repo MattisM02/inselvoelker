@@ -992,7 +992,25 @@ func _first_human() -> int:
 
 ## Hinweiszeile in der Beschriftung des Controllers, der gerade gefragt ist.
 func _hint(text: String) -> void:
+	_hint_owner(mode_player)
 	hud.set_hint_keys(_kind_for(mode_player), text)
+
+
+## Sofa: Mehrere Menschen an diesem Rechner?
+func sofa() -> bool:
+	var n := 0
+	for i in seats.size():
+		if not is_bot(i):
+			n += 1
+	return n >= 2
+
+
+## Wappen vor der Tastenzeile: Sofa und ein Mensch an diesem Rechner ist gefragt (sonst keins).
+func _hint_owner(p: int) -> void:
+	if sofa() and p >= 0 and p < seats.size() and not is_bot(p) and game != null:
+		hud.set_hint_owner(game.players[p].people_id, game.players[p].color())
+	else:
+		hud.set_hint_owner("")
 
 
 func is_test() -> bool:
@@ -2456,11 +2474,12 @@ func _show_offer() -> void:
 	_set_widget(null)  # nie eine zweite Leiste (z. B. Abwurf) neben dem Angebot
 	_refresh()
 	var can_pay: bool = game.trade_target_can_pay()
-	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)))
+	hud.show_offer(game.players[t.from], game.players[t.to], t.give, t.want, can_pay, _kind_for(int(t.to)), sofa())
 	# Antwortet der Gefragte nicht, zieht der Anbieter mit B (Rechtsklick) zurück – nur mit eigenem Gerät,
 	# sonst wäre B am geteilten Controller schon das Ablehnen.
 	if _can_withdraw_offer():
 		hud.set_prompt(ControllerType.hint_text(_kind_for(int(t.from)), "Warte auf die Antwort von %s. B: Angebot zurückziehen." % _name(t.to)))
+		_hint_owner(int(t.from))
 		hud.set_hint_keys(_kind_for(int(t.from)), "B: Angebot zurückziehen")
 	else:
 		hud.set_prompt("Warte auf die Antwort von %s." % _name(t.to))

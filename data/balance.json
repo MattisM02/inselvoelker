@@ -48,7 +48,8 @@
       "tuning": [
         { "players": 3, "ability": { "level_costs": [{ "wood": 1, "brick": 1, "wool": 1, "grain": 1, "ore": 1 }, { "wood": 1, "brick": 1, "wool": 2, "grain": 2, "ore": 1 }] } },
         { "board": "gross", "ability": { "cooldown": 6 } },
-        { "board": "riesig", "players": 4, "ability": { "cooldown": 7 } }
+        { "board": "riesig", "players": 4, "ability": { "cooldown": 7 } },
+        { "board": "riesig", "players": 3, "ability": { "cooldown": 7 } }
       ]
     },
     "bergvolk": {
@@ -63,9 +64,9 @@
       "ability": { "id": "deep_shaft", "name": "Tiefer Stollen", "cooldown": 4, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1, "grain": 1 }, { "wood": 1, "grain": 2, "ore": 3 }], "text": "1 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt", "text_more": "2 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt" },
       "tuning": [
         { "board": "standard", "players": 4, "ability": { "cooldown": 5 } },
-        { "board": "gross", "players": 3, "ability": { "cooldown": 5 } },
         { "board": "gross", "players": 4, "modifiers": { "bank_rate": 5 }, "ability": { "cooldown": 5 } },
-        { "board": "riesig", "players": 4, "modifiers": { "bank_rate": 5 }, "ability": { "cooldown": 3 } }
+        { "board": "riesig", "players": 4, "modifiers": { "bank_rate": 5 }, "ability": { "cooldown": 3 } },
+        { "board": "riesig", "players": 3, "ability": { "cooldown": 3 } }
       ]
     },
     "waldlaeufer": {
@@ -83,12 +84,12 @@
         { "board": "gross", "players": 4, "ability": { "cooldown": 4 } },
         { "board": "riesig", "players": 4, "ability": { "cooldown": 4 } },
         { "players": 3, "ability": { "cooldown": 6 } },
-        { "board": "gross", "players": 3, "ability": { "cooldown": 5 } }
+        { "board": "riesig", "players": 3, "ability": { "cooldown": 5 } }
       ]
     },
     "seefahrerbund": {
       "name": "Seefahrerbund",
-      "color": "#4A8CD2",
+      "color": "#6AA3E0",
       "color_name": "Königsblau",
       "symbol": "square",
       "playstyle": "Küste und Häfen nutzen, Führende bremsen",

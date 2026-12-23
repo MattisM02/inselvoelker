@@ -94,12 +94,12 @@ func _initialize() -> void:
 		"test_ability_cooldown", "test_ability_market_day", "test_ability_deep_shaft",
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_save_versions", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_tempo", "test_options_list", "test_pause_menu",
-		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
+		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
+		"test_mouse_scene", "test_sofa_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_achievements", "test_victory_headline", "test_victory_stage_warm",
 		"test_key_bindings", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 	]
@@ -3366,7 +3366,7 @@ func test_board_fits_free_area() -> void:
 			check((blocks[1] as Rect2).encloses(bar_rect), "%s %s: Sperrfläche deckt die Aktionsleiste %s" % [preset, view, bar_rect])
 			var log_rect := Rect2(view.x - Hud.LOG_RIGHT - Hud.LOG_SIZE.x, Hud.LOG_TOP, Hud.LOG_SIZE.x, Hud.LOG_SIZE.y)
 			check((blocks[0] as Rect2).encloses(log_rect), "%s %s: Sperrfläche deckt das Protokoll" % [preset, view])
-			var sign_px := BoardView.sign_pixels(BoardView.CAMERA_FOV, view)
+			var sign_px := BoardView.sign_pixels(BoardView.CAMERA_FOV, view, shape.sign_k)
 			var t0 := Time.get_ticks_msec()
 			var spread: Dictionary = BoardView.fit_spread(shape, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, view, free, blocks)
 			var fit: Dictionary = spread.fit
@@ -3461,7 +3461,7 @@ func test_harbor_signs_apart() -> void:
 				var free := Rect2(m[0], m[1], view.x - m[0] - m[2], view.y - m[1] - m[3])
 				var res: Dictionary = BoardView.fit_spread(shape, dir, fov, view, free, BoardView.block_rects(Hud.BOARD_BLOCKS, view))
 				var fit: Dictionary = res.fit
-				var sp := BoardView.sign_pixels(fov, view)
+				var sp := BoardView.sign_pixels(fov, view, shape.sign_k)
 				var rects: Array = []
 				var far := 0.0
 				for i in shape.signs.size():
@@ -3475,9 +3475,65 @@ func test_harbor_signs_apart() -> void:
 							hits += 1
 				eq(hits, 0, "%s Seed %d %s: keine Hafenschilder übereinander" % [preset, sd, view])
 				check(far < 1.0, "%s Seed %d %s: Schild höchstens eine Feldbreite vom Steg (%.2f)" % [preset, sd, view, far])
-				if preset != "riesig":
+				if preset == "standard":
 					check(far < 0.001, "%s Seed %d %s: Schilder bleiben über dem Steg" % [preset, sd, view])
+				else:
+					# Große Bretter (Nacht 23.12.): Schilder kleiner und vom Land weg, kein Bauplatz an der Küste darunter.
+					check(shape.sign_k < 1.0, "%s: kleinere Hafenschilder" % preset)
+					var spots := 0
+					for c in shape.coast:
+						var cp := BoardView.project(c, fit.position, fit.target, fov, view)
+						for r in rects:
+							if (r as Rect2).grow(-0.5).intersects(Rect2(cp - Vector2(6, 6), Vector2(12, 12))):
+								spots += 1
+								break
+					check(spots <= 1, "%s Seed %d %s: höchstens ein Bauplatz unter einem Hafenschild (%d)" % [preset, sd, view, spots])
 			bv.free()
+
+
+## Große Bretter lesbar (Nacht 23.12.): kleinere Hafenschilder mit noch lesbarer Schrift, Zahlenchips bei weitem
+## Zoom größer (bildschirmkonstant mit Ober- und Untergrenze), Schilder unter Tafeln ausgeblendet.
+func test_large_board_readable() -> void:
+	eq(BoardView.sign_scale(2), 1.0, "Standardbrett: Schilder wie bisher")
+	check(BoardView.sign_scale(3) < 1.0 and BoardView.sign_scale(4) < BoardView.sign_scale(3), "größere Bretter, kleinere Schilder")
+	# Schrift (40 px Textur) bei 720p: mindestens die kleinste Schrift der Oberfläche.
+	var text_px: float = 40.0 * BoardView.HARBOR_SIGN_PX * BoardView.sign_scale(4) / (2.0 * tan(deg_to_rad(BoardView.CAMERA_FOV) * 0.5)) * 720.0
+	check(text_px >= UiThemeScript.FS_SMALL, "Hafenschrift lesbar (%.1f px)" % text_px)
+	var dir := BoardView.CAMERA_DIR.normalized()
+	var near := BoardView.chip_scale(dir * 6.0, Vector3.ZERO, BoardView.CAMERA_FOV)
+	var far := BoardView.chip_scale(dir * 25.0, Vector3.ZERO, BoardView.CAMERA_FOV)
+	var very_far := BoardView.chip_scale(dir * 200.0, Vector3.ZERO, BoardView.CAMERA_FOV)
+	eq(near, 1.0, "nah dran: Chips in Originalgröße")
+	check(far > 1.0, "weit weg: Chips größer (%.2f)" % far)
+	eq(very_far, BoardView.CHIP_MAX_K, "Obergrenze der Vergrößerung")
+	# Im Bild dann mindestens CHIP_MIN_PX (bei 720 Zeilen), solange die Obergrenze nicht greift.
+	var px := 2.0 * BoardView.CHIP_R * far * 720.0 / (2.0 * 25.0 * tan(deg_to_rad(BoardView.CAMERA_FOV) * 0.5))
+	check(absf(px - BoardView.CHIP_MIN_PX) < 0.5, "Chip im Bild %.1f px" % px)
+	# Ein Brett bauen: Chips wachsen mit der Kamera, zusammengefasste Teile ziehen mit.
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "riesig"), ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"], 5)
+	var bv = BoardView.new()
+	get_root().add_child(bv)
+	bv.build(g)
+	bv._cam_ready = true
+	bv._cam_pos = dir * 40.0
+	bv._cam_target = Vector3.ZERO
+	bv._scale_chips()
+	# (Die Lage im MultiMesh speichert der Dummy-Renderer ohne Fenster nicht; das zeigt tools/grossbrett_shots.)
+	var chips := 0
+	var grown := 0
+	for i in g.board.hexes.size():
+		var chip: Node3D = bv._static.get_node_or_null("Chip%d" % i)
+		if chip != null:
+			chips += 1
+			if is_equal_approx(chip.scale.x, BoardView.CHIP_MAX_K):
+				grown += 1
+	check(chips > 30 and grown == chips, "alle Chips vergrößert (%d von %d)" % [grown, chips])
+	bv._cam_pos = dir * 6.0
+	bv._scale_chips()
+	var first: Node3D = bv._static.get_node_or_null("Chip%d" % g.board.hexes.find_custom(func(h): return int(h.number) > 0))
+	check(first != null and is_equal_approx(first.scale.x, 1.0), "nah dran wieder Originalgröße")
+	bv.queue_free()
 
 
 ## Mittelalterliche Oberfläche: Schriften, Ziffern, Pfeile und Holzflächen.
@@ -5991,6 +6047,20 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+## Sofa-Mehrspieler (vier Menschen, Tastatur geteilt, zwei Controller) in eigenem Prozess: ganze Partien klassisch und
+## Archipel, fremde Geräte bewirken nichts, Wappen vor den Tasten und Name im Angebot (tests/sofa_test.gd).
+func test_sofa_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/sofa_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("SOFA_TEST Ergebnis"), "Sofa-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "sofa_test: " + line.strip_edges())
+	eq(code, 0, "sofa_test.tscn Exit-Code")
 
 
 ## Feste Knöpfe (Regel von Mattis): tests/layout_test.tscn prüft alle Bildschirme auf 0 px Verschiebung bei
