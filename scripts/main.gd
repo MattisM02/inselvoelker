@@ -381,6 +381,9 @@ func _join_online(device: int, code: String) -> void:
 	s.reconnecting.connect(func(active: bool):
 		if active and is_instance_valid(_game):
 			_game.net_reconnecting())
+	s.client.stall.connect(func(active: bool):
+		if is_instance_valid(_game) and _game.has_method("net_stalled"):
+			_game.net_stalled(active))
 
 
 ## Gast: Verbindung gescheitert oder beendet – zurück zur Code-Eingabe mit dem Grund.

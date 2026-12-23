@@ -35,10 +35,16 @@ signal note(text: String, data: Dictionary)
 signal applied(msg: Dictionary)
 ## Zeiger des Spielers am Zug auf dem Brett (NetPointer); kind "" = keine Auswahl mehr.
 signal pointer(seat: int, kind: String, id: int)
+## Verbindung hakt (true: seit STALL_MS nichts vom Host) bzw. läuft wieder (false).
+signal stall(active: bool)
 
 const BALANCE := "res://data/balance.json"
 ## So lange wartet call_sync auf die Antwort des Hosts.
 const SYNC_MS := 3000
+## In der Partie fragt der Gast so oft nach, ob der Host noch antwortet, und meldet „hakt“, wenn so lange gar
+## nichts mehr kam (getrennt wird erst nach dem Zeitablauf von ENet, 4–12 s).
+const PING_MS := NetProto.PING_MS
+const STALL_MS := NetProto.STALL_MS
 
 var link := NetLink.new()
 ## Spiegel der Partie: NetGame (klassisch) oder der Archipel-Spiegel (NetArchipel.mirror_script).
@@ -69,6 +75,10 @@ var _up := false
 var _sync_id := -1
 var _sync_ret = null
 var _sync_done := false
+var stalled := false
+var _rx_at := 0
+var _ping_at := 0
+var _ping_n := 0
 
 
 func _init() -> void:
@@ -129,6 +139,16 @@ func close() -> void:
 
 func poll() -> void:
 	link.poll()
+	if not _up or game == null:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _ping_at >= PING_MS:
+		_ping_at = now
+		_ping_n += 1
+		link.send(0, {"t": "ping", "n": _ping_n})
+	if not stalled and _rx_at > 0 and now - _rx_at > STALL_MS:
+		stalled = true
+		stall.emit(true)
 
 
 ## Aktionswunsch an den Host. Liefert die Nummer des Wunschs oder -1 ohne Verbindung.
@@ -194,6 +214,9 @@ func _on_up() -> void:
 
 func _on_down(why: String) -> void:
 	_up = false
+	# Ab hier zeigt das Neuverbinden an, was los ist.
+	stalled = false
+	_rx_at = 0
 	closed.emit(why)
 
 
@@ -204,6 +227,10 @@ func _fatal(why: String) -> void:
 
 
 func _on_received(_id: int, msg: Dictionary) -> void:
+	_rx_at = Time.get_ticks_msec()
+	if stalled:
+		stalled = false
+		stall.emit(false)
 	match str(msg.t):
 		"welcome":
 			if not msg.get("token") is String or not msg.get("gid") is int:

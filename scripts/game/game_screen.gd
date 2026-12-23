@@ -72,6 +72,12 @@ const HINT_BOT := "Der Computer spielt … · +: Pause"
 const HINT_NET := "Warten auf den Mitspieler … · +: Pause"
 ## Gast: In diesen Zuständen darf der nächste Schritt des Hosts übernommen werden.
 const NET_PUMP_MODES: Array = ["net", "board", "widget", "offer", "rolling"]
+## Gast: Meldungen bei einem Aussetzer der Verbindung (siehe NetClient.stall).
+const NET_STALL := "Verbindung hakt – warte auf den Host …"
+const NET_BACK := "Verbindung wieder da."
+const NET_SEAT_STALL := "Verbindung zu %s hakt …"
+## Laufende Meldung zu einem Aussetzer ("" = keiner).
+var _stall_text := ""
 const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
@@ -843,6 +849,7 @@ func net_away(p: int) -> void:
 	seats[p]["net"] = false
 	seats[p]["bot"] = true
 	seats[p]["away"] = true
+	_stall_text = ""  # getrennt: Ab hier gilt die Meldung dazu
 	seats[p].erase("back")
 	if bot == null:
 		bot = Bot.new(int(game.turn_number) * 31 + 7, Bot.load_weights())
@@ -881,10 +888,33 @@ func _net_note(text: String, _data: Dictionary) -> void:
 
 ## Gast: Die Verbindung ist abgerissen; die Sitzung versucht es von selbst weiter.
 func net_reconnecting() -> void:
+	_stall_text = ""
 	if hud == null:
 		return
 	hud.set_prompt("Verbindung verloren – neuer Versuch läuft …")
 	hud.toast("Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.", 8.0)
+
+
+## Gast: Vom Host kommt gerade nichts (Aussetzer, noch keine Trennung) bzw. wieder etwas.
+func net_stalled(active: bool) -> void:
+	_show_stall(NET_STALL, active)
+
+
+## Host: Von einem Gast kommt gerade nichts (Aussetzer) bzw. wieder etwas.
+func net_seat_stalled(_p: int, active: bool, who: String) -> void:
+	_show_stall(NET_SEAT_STALL % who, active)
+
+
+## Meldung zum Aussetzer an (bleibt stehen, siehe _process) bzw. aus mit „Verbindung wieder da.“
+func _show_stall(text: String, active: bool) -> void:
+	if active:
+		_stall_text = text
+	elif _stall_text == text:
+		_stall_text = ""
+	else:
+		return
+	if hud != null:
+		hud.toast(text if active else NET_BACK, 4.0 if active else 1.5, true)
 
 
 func _net_rejected(_id: int, err: String) -> void:
@@ -1134,7 +1164,9 @@ func _advance() -> void:
 		P.SETUP_SETTLEMENT:
 			var round_no := 1 if game.setup_step < game.players.size() else 2
 			var what := "%s: Setze deine %s Siedlung." % [_name(p), "erste" if round_no == 1 else "zweite"]
-			_pick_board("vertex", game.valid_settlement_spots(p), what, func(v): _do(game.place_setup_settlement(v)))
+			var spots: Array = game.valid_settlement_spots(p)
+			_pick_board("vertex", spots, what, func(v): _do(game.place_setup_settlement(v)), Callable(),
+				best_setup_spot(game, spots))
 			hud.cue(what, p)
 		P.SETUP_ROAD:
 			var what := "%s: Setze eine Straße an die neue Siedlung." % _name(p)
@@ -1819,6 +1851,9 @@ func _process(delta: float) -> void:
 		# Steht hier eine langsamere Stufe als beim Host, staut es sich: dann im schnellsten Tempo aufholen.
 		Tempo.catch_up = net_client.inbox.size() >= CATCH_UP_STEPS
 		_net_pump()
+	# Aussetzer der Verbindung: Die Meldung bleibt, bis er vorbei ist.
+	if _stall_text != "" and hud != null and not hud._toast.visible:
+		hud.toast(_stall_text, 4.0, true)
 	if pointer != null:
 		pointer.tick()
 	if mode == "bot_show" and not is_paused() and not _fx_covered():
@@ -1892,6 +1927,10 @@ func _undo() -> void:
 
 func _do(r: Dictionary) -> void:
 	_result(r)
+	# Die Aufforderung ist erledigt: ihr Band verschwindet sofort, statt noch bis zu 3 s über den
+	# Bändern der nächsten Spieler zu stehen. Die nächste Aufforderung bringt _advance() selbst.
+	if r.ok and hud != null:
+		hud.hide_cue()
 	if r.ok and game.phase == P.MAIN and game.active != revealed_for:
 		revealed_for = -1
 	_advance()
@@ -1900,6 +1939,26 @@ func _do(r: Dictionary) -> void:
 # --- Brettauswahl ------------------------------------------------------------------
 
 ## start: Platz, auf dem der Cursor beginnt (sonst der Platz nahe der Bildmitte); dim: blass markierte Plätze.
+## Vorauswahl im Aufbau: der Bauplatz mit dem meisten Ertrag (Summe der Zahlenpunkte, je verschiedenem
+## Rohstoff 1 dazu). Wer nur bestätigt, bekommt so einen brauchbaren Start statt des Platzes in der Bildmitte.
+static func best_setup_spot(g, ids: Array) -> int:
+	var best := -1
+	var best_score := -1
+	for v in ids:
+		var score := 0
+		var kinds := {}
+		for hi in g.board.vertices[int(v)].hexes:
+			var h = g.board.hexes[hi]
+			if h.land and Res.TERRAIN_RES.has(h.terrain):
+				score += g.board.pips(int(h.number))
+				kinds[h.terrain] = true
+		score += kinds.size()
+		if score > best_score:
+			best_score = score
+			best = int(v)
+	return best
+
+
 func _pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), start := -1, dim: Array = []) -> void:
 	mode = "board"
 	_set_widget(null)
@@ -3232,7 +3291,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				fx.bot_stage.show_turn(int(d.player), float(_pace().get("turn", 0.8)) * _pace_scale())
 			# Zugwechsel hörbar: Glocke, wenn ein Mensch dran ist, sonst leises Sanduhr-Klacken.
 			if is_bot(int(d.player)):
-				Audio.play("end_turn", -10.0)
+				Audio.play("end_turn", -7.0)
 			else:
 				Audio.play("your_turn", -6.0)
 			if fx != null and fx.stage != null:

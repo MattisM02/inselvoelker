@@ -143,8 +143,24 @@ func after_step(rolled: bool) -> void:
 		return
 	s._refresh()
 	s.trade.net_sync()
-	if s.mode == "net":
+	if s.mode == "net" or (client != null and _stale_mode()):
 		s._advance()
+
+
+## Gast: Kam die Antwort auf einen eigenen Wunsch zu spät (call_sync gab schon auf), hat der Host ihn trotzdem
+## ausgeführt, und der Bildschirm wartet noch beim alten Schritt (Würfeln, Zug, Sturm). Passt er nicht mehr zum
+## Stand, ordnet er sich neu ein; sonst nähme der Host keinen Wunsch mehr an und die Partie stünde.
+func _stale_mode() -> bool:
+	var g: AGame = s.game
+	var mine: bool = s._is_local(g.current)
+	match s.mode:
+		"roll":
+			return g.phase != AGame.Phase.ROLL or not mine
+		"main":
+			return g.phase != AGame.Phase.MAIN or not mine
+		"pick":
+			return g.phase == AGame.Phase.GAME_OVER or not mine
+	return false
 
 
 ## Einmal je Bild: Schritte des Hosts abholen (Gast), Computer am Handelstisch antworten lassen (Host).
