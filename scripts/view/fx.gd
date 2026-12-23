@@ -9,6 +9,8 @@ extends Node
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
+const CoinFlight = preload("res://scripts/view/coin_flight.gd")
+const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
 const BotStage = preload("res://scripts/view/bot_stage.gd")
@@ -48,6 +50,10 @@ const FLY_SECONDS := 0.46
 const FLY_STAGGER := 0.2
 ## Ein erhaltener Rohstoff bleibt so lange an seiner Münze stehen, bevor die Zahl hochzählt (Mattis 22.12., A-19).
 const REST_SECONDS := 0.45
+## So lange dauert ein Flug in echter Zeit mindestens, auch bei „Sehr schnell“ (16 Bilder bei 60 Bildern je Sekunde).
+const FLY_MIN_REAL := 0.27
+## Davon ruht sie REST_WAIT still; im Rest geht sie in der Anzeige auf, während die Zahl schon hochzählt.
+const REST_WAIT := REST_SECONDS - CoinFlight.MERGE_SECONDS
 ## Ertrag nach dem Würfeln: ein Flug vom Feld über das Gebäude bis zur Münze des Spielers (ein Bogen, kein Halt).
 const YIELD_FLY_SECONDS := 0.72
 ## Bogenhöhe eines Flugs (logische Bildpunkte, bei jeder Auflösung gleich): Anteil der Strecke, mit Grenzen.
@@ -73,10 +79,18 @@ const CHEER_SECONDS := 0.7
 ## Zugwechsel: Farbband und Aufploppen der Abdeckung.
 const TURN_SECONDS := 0.34
 ## Pools: so viele Karten fliegen höchstens gleichzeitig, so viele Staubwolken gleichzeitig.
-const FLYER_POOL := 32
+const FLYER_POOL := 48
 const DUST_POOL := 3
 const STAR_COUNT := 8
 const CARD_SIZE := Vector2(30, 40)
+## Durchmesser einer fliegenden Münze und ihre Größe am Ziel: etwas größer als die Münze der Anzeige, auf der sie
+## landet (REST_OVER), ohne Münze der Anzeige REST_SCALE.
+const COIN_D := CARD_SIZE.x + 6.0
+const REST_OVER := 1.3
+const REST_SCALE := 0.66
+## Leiser Ton je ankommender Münze: Mindestabstand (ms) und Zeit, nach der die Tonfolge wieder unten beginnt.
+const TICK_GAP_MS := 45
+const TICK_RUN_MS := 450
 
 var game
 var view
@@ -141,6 +155,8 @@ var stage
 ## Bühne der Computerzüge und Tafel „Seit deinem Zug“ (bot_stage.gd).
 var bot_stage
 var _last_flyer
+var _tick_ms := 0
+var _tick_run := 0
 ## Zuletzt an die Anzeige gemeldete Mengen „unterwegs“ (held()); ändert sich etwas, zieht die Anzeige nach.
 var _held_last: Array = []
 ## Klau-Minispiel (game_screen): func(d) -> Sekunden, bis die gezogene Karte bei der Hand ankommt; -1 = kein Minispiel.
@@ -213,7 +229,13 @@ func _prewarm() -> void:
 	warm.add_theme_constant_override("outline_size", 6)
 	warm.modulate.a = 0.01
 	_root.add_child(warm)
-	for f in _flyers.slice(0, 1):
+	# Jedes Münzbild und die Kartenrückseite einmal zeichnen: Sonst lädt die erste fliegende Münze ihr Bild erst
+	# im Flug auf die Grafikkarte (Ruckler genau beim Abheben).
+	for i in mini(Res.COUNT + 1, _flyers.size()):
+		var f = _flyers[i]
+		var img: Texture2D = GameCard.coin_texture(i) if i < Res.COUNT else GameCard.texture("back")
+		f.icon.texture = img if img != null else (Res.icon(i) if i < Res.COUNT else null)
+		f.node.position = Vector2(-200, -200)
 		f.node.visible = true
 		f.node.modulate.a = 0.01
 	if is_inside_tree():
@@ -225,8 +247,9 @@ func _prewarm() -> void:
 				f.node.modulate.a = 1.0)
 	else:
 		warm.queue_free()
-		_flyers[0].node.visible = false
-		_flyers[0].node.modulate.a = 1.0
+		for f in _flyers:
+			f.node.visible = false
+			f.node.modulate.a = 1.0
 
 
 func _defer_build() -> bool:
@@ -454,6 +477,18 @@ func _res_target(p: int, r: int) -> Callable:
 					return a
 		return banner.call()
 
+## Durchmesser der Münze der Anzeige, auf der eine Münze r für Spieler p landet (0 = keine Münze, nur die Tafel).
+func _res_target_d(p: int, r: int) -> Callable:
+	return func() -> float:
+		if hud == null or r < 0:
+			return 0.0
+		if hud.has_method("hand_coin_anchor") and hud.hand_coin_anchor(p, r).is_finite():
+			return float(hud.RES_COIN) if "RES_COIN" in hud else 0.0
+		if open_res() and hud.has_method("res_anchor"):
+			return ResStrip.COIN
+		return 0.0
+
+
 ## Start einer Karte, die Spieler p abgibt: seine Hand unten (wenn sie ihn zeigt), sonst seine Tafel.
 func _res_source(p: int) -> Callable:
 	var banner := _banner_of(p)
@@ -495,6 +530,7 @@ func cancel_flights() -> void:
 	for f in _flyers:
 		f.active = false
 		f.node.visible = false
+		f.node.z_index = 0
 	if yield_seq != null:
 		yield_seq.finish()
 		gains.dismiss()
@@ -526,6 +562,14 @@ func _make_flyer() -> Dictionary:
 	node.size = CARD_SIZE
 	node.pivot_offset = CARD_SIZE * 0.5
 	node.visible = false
+	# Weicher Schatten unter der Münze: wandert mit der Flughöhe nach unten weg.
+	var shadow := Panel.new()
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = UiTheme.INK
+	ssb.anti_aliasing_size = 2.5
+	shadow.add_theme_stylebox_override("panel", ssb)
+	node.add_child(shadow)
 	var bg := Panel.new()
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.size = CARD_SIZE
@@ -545,7 +589,7 @@ func _make_flyer() -> Dictionary:
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.add_child(icon)
 	_root.add_child(node)
-	return {"node": node, "bg": bg, "sb": sb, "icon": icon, "active": false}
+	return {"node": node, "bg": bg, "sb": sb, "icon": icon, "shadow": shadow, "ssb": ssb, "active": false, "idx": _flyers.size()}
 
 
 func _free_flyer():
@@ -569,6 +613,14 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.arrive = Callable()
 	f.seq = false
 	f.rest = 0.0
+	f.merge = -1.0
+	f.stack = -1.0
+	f.from_fn = Callable()
+	# Offene Rohstoffe für einen Spieler ruhen am Ziel und stapeln sich dort; rest_d_fn: Größe der Münze am Ziel.
+	f.rests = r >= 0 and hold_p >= 0
+	f.rest_d_fn = _res_target_d(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
+	f.to_now = to_fn.call()
+	f.node.z_index = 0
 	f.hold_p = hold_p
 	f.hold_r = hold_r if hold_r >= 0 else r
 	f.hold_n = hold_n
@@ -582,7 +634,13 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	# verdeckte Karten (r < 0) bleiben ein Kartenrücken. card ist nur noch für Verdecktes von Bedeutung.
 	f.bg.visible = true
 	var coin := r >= 0
-	var d := CARD_SIZE.x + 6.0
+	var d := COIN_D
+	var sd := Vector2(d, d) if coin else CARD_SIZE
+	f.ssb.set_corner_radius_all(int(d) if coin else 5)
+	f.shadow.size = sd
+	f.shadow.pivot_offset = sd * 0.5
+	f.shadow.position = (CARD_SIZE - sd) * 0.5
+	f.shadow.modulate.a = 0.0
 	f.sb.bg_color = Res.COLORS[r] if coin else UiTheme.WOOD_LIGHT
 	f.sb.border_color = Res.COLORS[r].darkened(0.45) if coin else UiTheme.INK
 	f.sb.set_border_width_all(3 if coin else 2)
@@ -640,6 +698,34 @@ func _fly_res(list: Array, from_fn: Callable, receiver: int, extra_delay := 0.0,
 		var n := 1 + (rest if i == list.size() - 1 else 0)
 		_launch(r, from + Vector2(6 * i, 0), _res_target(receiver, r), extra_delay + step * i, false, "", receiver, r, n)
 
+## Startpunkt einer Ertragsmünze: zwischen Feldmitte und Gebäude, jedes Bild neu aus der Brettlage (die Kamera darf
+## sich bewegen). Mehrere Münzen für dasselbe Gebäude (Stadt: 2) starten nebeneinander statt aufeinander:
+## i = wievielte von n.
+func field_source(hi: int, v: int, i: int, n: int) -> Callable:
+	var side := (float(i) - float(n - 1) * 0.5) * 16.0
+	return func() -> Vector2:
+		if view == null or not is_instance_valid(view):
+			return Vector2.INF
+		return (view.screen_pos("hex", hi) as Vector2).lerp(view.screen_pos("vertex", v), 0.6) + Vector2(side, 0.0)
+
+
+## Wievielte Münze für dasselbe Gebäude ist jobs[i] (jobs: [Feld, Ecke, …]) und wie viele sind es?
+func _twin(jobs: Array, i: int) -> int:
+	var n := 0
+	for k in i:
+		if int(jobs[k][0]) == int(jobs[i][0]) and int(jobs[k][1]) == int(jobs[i][1]):
+			n += 1
+	return n
+
+
+func _twins(jobs: Array, i: int) -> int:
+	var n := 0
+	for j in jobs:
+		if int(j[0]) == int(jobs[i][0]) and int(j[1]) == int(jobs[i][1]):
+			n += 1
+	return n
+
+
 ## Ertrag der zweiten Siedlung: je angrenzendem Feld fliegt sein Rohstoff vom Feld über die Siedlung zum Spieler.
 func _start_yield(p: int, v: int, gained: Array) -> void:
 	if game == null or view == null or reduced():
@@ -654,9 +740,10 @@ func _start_yield(p: int, v: int, gained: Array) -> void:
 		if int(left[r]) <= 0:
 			continue
 		left[r] = int(left[r]) - 1
-		var from: Vector2 = view.screen_pos("hex", hi).lerp(view.screen_pos("vertex", v), 0.6)
-		if _launch(r, from, _res_target(p, r), 0.25 + 0.14 * i, false, "", p, r):
+		var from_fn := field_source(hi, v, 0, 1)
+		if _launch(r, from_fn.call(), _res_target(p, r), 0.25 + 0.14 * i, false, "", p, r):
 			_last_flyer.dur = YIELD_FLY_SECONDS
+			_last_flyer.from_fn = from_fn
 		i += 1
 	if i > 0:
 		_count("production")
@@ -708,8 +795,9 @@ func _production(gains: Array) -> void:
 		var job: Array = jobs[i]
 		var r := int(job[3])
 		var p := int(job[2])
-		var from: Vector2 = view.screen_pos("hex", int(job[0])).lerp(view.screen_pos("vertex", int(job[1])), 0.5)
-		_launch(r, from, _res_target(p, r), step * i, false, "", p, r)
+		var from_fn := field_source(int(job[0]), int(job[1]), _twin(jobs, i), _twins(jobs, i))
+		if _launch(r, from_fn.call(), _res_target(p, r), step * i, false, "", p, r):
+			_last_flyer.from_fn = from_fn
 
 
 ## Zähler „+n“ am Ziel: zählt bei jeder ankommenden Karte hoch.
@@ -743,43 +831,118 @@ func _update_flyers(delta: float) -> void:
 		if not f.active:
 			continue
 		# Flüge der Würfel-Sequenz laufen in deren Tempo (A beschleunigt), alle anderen mit der Spielgeschwindigkeit.
-		f.t += delta * (seq_speed if bool(f.get("seq", false)) else Tempo.rate())
+		# Das Tempo ändert nur, wie schnell die Zeit des Flugs läuft: Die Bahn bleibt in jedem Tempo gleich weich.
+		var step: float = delta * (seq_speed if bool(f.seq) else Tempo.rate())
+		if not bool(f.seq) and f.t >= f.delay and f.t < f.delay + f.dur:
+			# Schnelles Spieltempo kürzt Warten und Ruhen, den Flug selbst nur bis FLY_MIN_REAL: Darunter bleiben zu
+			# wenige Bilder für eine weiche Bahn (bei „Sehr schnell“ sonst 9 Bilder für den ganzen Bildschirm).
+			step = minf(step, delta * maxf(1.0, f.dur / FLY_MIN_REAL))
+		f.t += step
 		var t: float = f.t - f.delay
 		if t < 0.0:
 			continue
-		f.node.visible = true
+		# Start und Ziel jedes Bild neu: Schwenkt die Kamera oder wandert die Tafel, zieht der Bogen ohne Sprung mit.
+		if f.from_fn.is_valid():
+			var fr: Vector2 = f.from_fn.call()
+			if fr.is_finite():
+				f.from = fr
 		var to: Vector2 = f.to_fn.call()
 		if not to.is_finite():
 			to = f.from
+		f.to_now = to
+		var rest_scale := REST_SCALE
+		var off := Vector2.ZERO
+		if bool(f.rests):
+			var td: float = f.rest_d_fn.call() if f.rest_d_fn.is_valid() else 0.0
+			if td > 0.0:
+				rest_scale = clampf(td * REST_OVER / COIN_D, 0.45, 1.0)
+			# Warten schon Münzen am selben Ziel, legt sich diese obenauf; geht eine darunter auf, rückt sie weich nach.
+			if f.merge < 0.0:
+				var rank := float(_stack_rank(f))
+				f.stack = rank if f.stack < 0.0 else lerpf(f.stack, rank, 1.0 - exp(-step * 14.0))
+			off = CoinFlight.stack_offset(f.stack, COIN_D * rest_scale)
+			f.node.z_index = int(round(f.stack))
 		var k := clampf(t / f.dur, 0.0, 1.0)
-		# Im Bogen zum Ziel: weich an- und auslaufen (smoothstep), Bogenhöhe nach Strecke.
-		var e := k * k * (3.0 - 2.0 * k)
-		var lift := clampf(f.from.distance_to(to) * 0.22, ARC_MIN, ARC_MAX)
-		var ctrl: Vector2 = f.from + Vector2((to.x - f.from.x) * 0.2, -lift)
-		var a: Vector2 = f.from.lerp(ctrl, e)
-		var b: Vector2 = ctrl.lerp(to, e)
-		f.node.position = a.lerp(b, e) - CARD_SIZE * 0.5
-		# Aufploppen mit weichem Auslauf, zum Ziel hin sanft kleiner (passt dann in die Münze).
-		var pop := 1.0 - pow(1.0 - minf(1.0, k / 0.22), 3.0)
-		var shrink := smoothstep(0.62, 1.0, k)
-		f.node.scale = Vector2.ONE * lerpf(0.35, 1.2, pop) * lerpf(1.0, 0.66, shrink)
-		f.node.modulate.a = minf(1.0, k / 0.08)
-		f.node.rotation = sin(k * PI) * 0.2 * (1.0 if int(f.from.x) % 2 == 0 else -1.0)
-		# Angekommen: Ein offener Rohstoff ruht kurz an seiner Münze, erst danach zählt die Zahl hoch.
-		if k >= 1.0 and f.r >= 0 and (int(f.hold_p) >= 0 or bool(f.seq)) and f.rest < REST_SECONDS:
-			f.rest += delta * (seq_speed if bool(f.seq) else Tempo.rate())
-			var bob := sin(clampf(f.rest / REST_SECONDS, 0.0, 1.0) * PI)
-			f.node.position = to - CARD_SIZE * 0.5 + Vector2(0, -3.0 * bob)
-			f.node.scale = Vector2.ONE * 0.66 * (1.0 + 0.08 * bob)
-			f.node.rotation = 0.0
+		var at: Vector2
+		var size := rest_scale
+		var alpha := 1.0
+		var rot := 0.0
+		var high := 0.0
+		if k < 1.0:
+			at = CoinFlight.pos(f.from, to + off, k)
+			size = CoinFlight.size(k, rest_scale)
+			alpha = CoinFlight.alpha(k)
+			rot = CoinFlight.lean(k, f.from, to)
+			high = CoinFlight.height(k)
+		elif bool(f.rests) and f.rest < REST_WAIT:
+			# Angekommen: Ein offener Rohstoff ruht kurz an seiner Münze, erst danach zählt die Zahl hoch (A-19).
+			f.rest += step
+			var rr := CoinFlight.rest(f.rest / REST_WAIT)
+			at = to + off + Vector2(0.0, -rr.x)
+			size = rest_scale * rr.y
+		else:
+			# Aufgehen: Im selben Bild zählt die Zahl hoch, die Münze sinkt in die Anzeige und verblasst.
+			if f.merge < 0.0:
+				f.merge = 0.0
+				_arrived(f, to)
+			else:
+				f.merge += step
+			if f.merge >= CoinFlight.MERGE_SECONDS:
+				f.active = false
+				f.node.visible = false
+				f.node.z_index = 0
+				continue
+			var m := CoinFlight.merge(f.merge / CoinFlight.MERGE_SECONDS)
+			at = (to + off).lerp(to, m.x)
+			size = rest_scale * m.y
+			alpha = m.z
+		f.node.visible = true
+		f.node.position = at - CARD_SIZE * 0.5
+		f.node.scale = Vector2.ONE * size
+		f.node.modulate.a = alpha
+		f.node.rotation = rot
+		var sh := CoinFlight.shadow(high)
+		f.shadow.position = (CARD_SIZE - f.shadow.size) * 0.5 + Vector2(0.0, sh.x / maxf(size, 0.2)).rotated(-rot)
+		f.shadow.scale = Vector2.ONE * sh.y
+		f.shadow.modulate.a = sh.z
+
+
+## Platz von f im Stapel an seinem Ziel: so viele Münzen kommen vor ihr dort an und warten noch.
+func _stack_rank(f: Dictionary) -> int:
+	var eta: float = f.delay + f.dur - f.t
+	var n := 0
+	for g in _flyers:
+		if not g.active or not bool(g.rests) or g.merge >= 0.0 or int(g.idx) == int(f.idx):
 			continue
-		if k >= 1.0:
-			f.active = false
-			f.node.visible = false
-			if f.key != "":
-				_bump_counter(f.key, to)
-			if f.arrive.is_valid():
-				f.arrive.call()
+		var geta: float = g.delay + g.dur - g.t
+		if (geta < eta or (geta == eta and int(g.idx) < int(f.idx))) and (g.to_now as Vector2).distance_squared_to(f.to_now) < 4.0:
+			n += 1
+	return n
+
+
+## Die Münze geht in der Anzeige auf: Ab jetzt zählt sie dort mit (hold), der Zähler springt, ein leiser Ton klingt.
+func _arrived(f: Dictionary, to: Vector2) -> void:
+	var rested: bool = f.rests
+	f.hold_p = -1
+	if f.key != "":
+		_bump_counter(f.key, to)
+	if f.arrive.is_valid():
+		f.arrive.call()
+	if rested:
+		_tick()
+
+
+## Leiser Ton je ankommender Münze; kommen mehrere kurz nacheinander, steigt die Tonhöhe wie beim Zählen.
+func _tick() -> void:
+	var audio := _audio()
+	if audio == null or not audio.has_method("play"):
+		return
+	var now := Time.get_ticks_msec()
+	if now - _tick_ms < TICK_GAP_MS:
+		return
+	_tick_run = _tick_run + 1 if now - _tick_ms < TICK_RUN_MS else 0
+	_tick_ms = now
+	audio.play("card_gain", -13.0, 0.92 + 0.045 * mini(_tick_run, 8))
 
 
 func _update_counters(delta: float) -> void:

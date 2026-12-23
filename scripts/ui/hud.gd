@@ -694,7 +694,8 @@ func hand_coin_anchor(i: int, r: int) -> Vector2:
 	var c: Control = _hand_res.get_child(r)
 	if c.size == Vector2.ZERO:
 		return Vector2.INF
-	return c.get_global_transform_with_canvas() * (c.size * 0.5)
+	# Mitte der Münze selbst (links oben im Feld), nicht des ganzen Felds mit der Zahl-Plakette.
+	return c.get_global_transform_with_canvas() * (Vector2(c.px, c.px) * 0.5 if "px" in c else c.size * 0.5)
 
 ## Für Effekte: Bildschirmrechteck der offenen Rohstoffleiste von Spieler i (leer, wenn es keine gibt).
 func strip_rect(i: int) -> Rect2:
