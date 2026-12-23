@@ -104,11 +104,15 @@ func _ribbon(col: Color, title: String, text: String) -> Control:
 	return r
 
 
-## Randlose Fläche unter Tafeln: dunkles Holz, große Rundung, weicher brauner Schatten (keine Kontur).
+## Fläche unter Tafeln: dunkles Holz mit der Messingkante und Rundung aller Plaketten (DESIGN.md), dazu ein
+## weicher brauner Schatten, weil sie frei über dem Brett liegt.
 static func _soft_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(UiTheme.WOOD_DARK, 0.9)
-	sb.set_corner_radius_all(22)
+	sb.border_color = UiTheme.BRASS_DARK
+	sb.set_border_width_all(UiTheme.BORDER)
+	sb.set_corner_radius_all(UiTheme.R_L)
+	sb.anti_aliasing = true
 	sb.shadow_color = Color(UiTheme.WOOD_DARK, 0.35)
 	sb.shadow_size = 18
 	sb.shadow_offset = Vector2(0, 6)
