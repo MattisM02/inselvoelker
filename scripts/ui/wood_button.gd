@@ -65,6 +65,12 @@ func press() -> void:
 	_press_rest = rest
 	modulate = PRESS_SHADE
 	_label.position.y = rest + 2.0
+	# Aufhellen erst ab dem nächsten Bild: Ein langes Bild (Ruckler) würde den Druck sonst schon vor dem
+	# Zeichnen wieder auflösen, und er wäre nie zu sehen.
+	var gen := _press_gen
+	await get_tree().process_frame
+	if gen != _press_gen or not is_inside_tree():
+		return
 	_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_tween.tween_interval(PRESS_TIME)
 	_tween.tween_property(self, "modulate", Color.WHITE, RELEASE_TIME)
@@ -74,9 +80,12 @@ func press() -> void:
 
 ## Ruhelage der Schrift während einer Druck-Animation (NAN = keine läuft).
 var _press_rest := NAN
+## Zählt Drücke; ein noch wartender Druck startet sein Aufhellen nicht, wenn inzwischen neu gedrückt wurde.
+var _press_gen := 0
 
 
 func _kill() -> void:
+	_press_gen += 1
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	if not is_nan(_press_rest):

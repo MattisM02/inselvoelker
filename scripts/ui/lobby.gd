@@ -1424,7 +1424,8 @@ func _fit_view() -> void:
 		return
 	var base := DESIGN_SIZE.max(_margin.get_combined_minimum_size())
 	var f := minf(1.0, minf(size.x / base.x, size.y / base.y))
-	if f >= 0.999:
+	# Nur wenn der Inhalt wirklich ganz passt, ungeskaliert; schon 1 px zu viel ragte sonst aus dem Bild.
+	if base.x <= size.x + 0.5 and base.y <= size.y + 0.5:
 		_margin.scale = Vector2.ONE
 		_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		return
@@ -1439,8 +1440,8 @@ func _build_ui() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 52)
 	margin.add_theme_constant_override("margin_right", 52)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
 	add_child(margin)
 	_margin = margin
 
@@ -1724,8 +1725,12 @@ func _pop(seat: int, from: float) -> void:
 		return
 	# Feste Tafeln: kurzes Aufleuchten statt Größenänderung.
 	var p: Control = _cards[seat].panel
-	p.modulate = Color(1.25, 1.2, 1.1) if from >= 1.0 else Color(0.8, 0.8, 0.8)
-	create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(p, "modulate", Color.WHITE, UITheme.T_STD)
+	# Nur die Farbe leuchtet auf; die Deckkraft gehört der Dimmung wartender Plätze (_refresh_card) und bleibt.
+	var a := p.modulate.a
+	p.modulate = Color(1.25, 1.2, 1.1, a) if from >= 1.0 else Color(0.8, 0.8, 0.8, a)
+	var t := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_parallel()
+	for ch in ["r", "g", "b"]:
+		t.tween_property(p, "modulate:" + ch, 1.0, UITheme.T_STD)
 
 
 ## Volkswechsel: Wappen kurz aufspringen lassen.

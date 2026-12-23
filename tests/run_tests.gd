@@ -4299,10 +4299,12 @@ func test_save_slots_hints() -> void:
 	v.handle(&"right")
 	eq(cmds.call(), [&"x", &"back"], "beschädigter Platz: löschen, nicht laden")
 	eq(v._hint.text, "", "keine zweite Tastenzeile auf der Tafel")
+	var asked: Array = []
+	v.delete_requested.connect(func(slot: int): asked.append(slot))
 	v.handle(&"x")
-	eq(v._hint.text, "Platz 2 wirklich löschen?", "Rückfrage ohne Tastennamen")
-	eq(cmds.call(), [&"accept", &"back"], "Rückfrage: Löschen oder Abbrechen")
-	v.handle(&"back")
+	eq(asked, [2], "X fragt das Menü nach dem Löschen (eigene Sicherheitsfrage)")
+	v.handle(&"accept")
+	eq(v.confirm, "", "A danach löscht nichts in der Kartenansicht")
 	v.infos[1] = {"slot": 2, "status": "ok"}
 	eq(cmds.call(), [&"accept", &"x", &"back"], "Spielstand: laden, löschen, zurück")
 	v.free()

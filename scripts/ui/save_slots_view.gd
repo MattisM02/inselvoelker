@@ -1,11 +1,14 @@
 extends PanelContainer
 ## Spielstände als vier Karten (Hauptmenü „Spiel laden“ bzw. Auswahl „Welcher Platz wird überschrieben?“).
 ## Je Karte: Wappen der Völker mit offenen Siegpunkten, Zugnummer, Datum/Uhrzeit, Brett-Miniatur.
-## Bedienung nur über handle(cmd): ⯇ ⯈ wählt, A lädt bzw. überschreibt (mit Rückfrage), X löscht (mit Rückfrage),
-## B schließt bzw. bricht die Rückfrage ab.
+## Bedienung nur über handle(cmd): ⯇ ⯈ wählt, A lädt bzw. überschreibt (mit Rückfrage), X fragt nach dem Löschen
+## (delete_requested: das Menü zeigt eine eigene Sicherheitsfrage mit vorausgewähltem „Nein“), B schließt bzw. bricht
+## die Rückfrage ab.
 
 signal chosen(slot: int)
 signal closed
+## X auf einem belegten Platz: Löschen erst nach der Sicherheitsfrage im Menü (main_menu.gd).
+signal delete_requested(slot: int)
 ## Passende Tastenhinweise für die Fußzeile des Menüs: [[Befehl, Text], ...].
 signal hints_changed(pairs: Array)
 
@@ -20,7 +23,7 @@ const HexBoard = preload("res://scripts/core/hex_board.gd")
 var mode := "load"
 var infos: Array = []
 var index := 0
-## "" | "delete" | "overwrite": offene Rückfrage zur gewählten Karte.
+## "" | "overwrite": offene Rückfrage zur gewählten Karte.
 var confirm := ""
 var _row: HBoxContainer
 var _title: Label
@@ -74,13 +77,7 @@ func handle(cmd: StringName) -> void:
 	if confirm != "":
 		match cmd:
 			&"accept":
-				var what := confirm
 				confirm = ""
-				if what == "delete":
-					SaveSlots.delete(current_slot())
-					Audio.play("leave", -6.0)
-					setup(mode, current_slot())
-					return
 				chosen.emit(current_slot())
 				return
 			&"back":
@@ -104,7 +101,8 @@ func handle(cmd: StringName) -> void:
 				confirm = "overwrite"
 		&"x":
 			if info.status != "empty":
-				confirm = "delete"
+				delete_requested.emit(current_slot())
+				return
 		&"back":
 			closed.emit()
 			return
@@ -133,8 +131,6 @@ func _render() -> void:
 		_row.add_child(card)
 		_cards.append(card)
 	match confirm:
-		"delete":
-			_hint.text = "Platz %d wirklich löschen?" % current_slot()
 		"overwrite":
 			_hint.text = "Platz %d überschreiben? Die Partie dort geht verloren." % current_slot()
 		_:
@@ -145,8 +141,6 @@ func _render() -> void:
 ## Tastenhinweise zum aktuellen Zustand: nur Tasten, die gerade etwas bewirken.
 func key_hints() -> Array:
 	match confirm:
-		"delete":
-			return [[&"accept", "Löschen"], [&"back", "Abbrechen"]]
 		"overwrite":
 			return [[&"accept", "Überschreiben"], [&"back", "Abbrechen"]]
 	var status: String = infos[index].status if not infos.is_empty() else "empty"
