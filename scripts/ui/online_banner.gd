@@ -16,7 +16,8 @@ var session: OnlineSession
 var _code: Label
 var _info: Label
 var _row: HBoxContainer
-var _copy: Label
+var _copy: Panel
+var _copy_text: Label
 var _copied := ""
 var _copied_time := 0.0
 var _hover := false
@@ -55,18 +56,27 @@ func _ready() -> void:
 	_code.clip_text = true
 	_code.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_row.add_child(_code)
-	_copy = Label.new()
+	# Der Knopf ist eine Fläche fester Größe, die Schrift liegt mittig darin und wird beschnitten: Das Häkchen in
+	# „Kopiert ✓“ kommt aus einer Ersatzschrift und ist höher als die Buchstaben. Hinge die Größe am Text,
+	# wüchse der Knopf beim Kopieren und bei großer Schrift.
+	_copy = Panel.new()
 	_copy.custom_minimum_size = COPY_SIZE
 	_copy.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_copy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_copy.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_copy.clip_text = true
-	_copy.add_theme_font_override("font", UITheme.font_bold())
-	_copy.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
-	_copy.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_copy.clip_contents = true
 	_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_row.add_child(_copy)
+	_copy_text = Label.new()
+	_copy_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_copy_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_copy_text.clip_text = true
+	_copy_text.add_theme_font_override("font", UITheme.font_bold())
+	_copy_text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
+	_copy_text.add_theme_color_override("font_color", UITheme.PARCHMENT)
+	_copy_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_copy.add_child(_copy_text)
+	_copy_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_copy_text.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_info = Label.new()
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Schrift des Spiels (ohne Angabe käme hier die Systemschrift), so groß wie Nebentext überall.
@@ -131,16 +141,16 @@ func set_hover(on: bool) -> void:
 
 
 func copy_label() -> String:
-	return _copy.text if _copy != null else ""
+	return _copy_text.text if _copy_text != null else ""
 
 
 func _style_copy() -> void:
 	if _copy == null:
 		return
 	var done := _copied_time > 0.0
-	_copy.text = "Kopiert ✓" if done else "Kopieren"
-	_copy.add_theme_stylebox_override("normal", UITheme.button_box("hover" if (_hover or done) else "normal"))
-	_copy.add_theme_color_override("font_color", UITheme.GOLD if done else UITheme.PARCHMENT)
+	_copy_text.text = "Kopiert ✓" if done else "Kopieren"
+	_copy.add_theme_stylebox_override("panel", UITheme.button_box("hover" if (_hover or done) else "normal"))
+	_copy_text.add_theme_color_override("font_color", UITheme.GOLD if done else UITheme.PARCHMENT)
 
 
 func _put(text: String) -> void:
