@@ -11,6 +11,7 @@ extends Control
 ## unsichtbar). place_center(punkt) setzt die Mitte. Variante small: einzeilig (Meldungen, Hinweise).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const GROUP := &"event_ribbons"
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 
 ## Bandhöhe und Leistenhöhe (Bildpunkte bei 720 Zeilen), groß bzw. klein.
@@ -82,6 +83,8 @@ var _kick_rect := Rect2()
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	# Alle Bänder in einer Gruppe: Die Erfolgsmeldung wartet, solange oben schon eins läuft (achievement_toast.gd).
+	add_to_group(GROUP)
 	_kick_l = _label(UITheme.font_bold(), UITheme.fs(UITheme.FS_SMALL), UITheme.PARCHMENT)
 	_title_l = _label(UITheme.font_title(), UITheme.fs(UITheme.FS_DISPLAY), UITheme.PARCHMENT)
 	_text_l = _label(UITheme.font_body(), UITheme.fs(UITheme.FS_BODY), UITheme.PARCHMENT)

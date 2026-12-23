@@ -10,8 +10,12 @@ Stand 17.12.2026. Das Spiel läuft ohne Steam vollständig; die Steam-Anbindung 
   lokalen Vermerk in `user://achievements.cfg`. Mit Steam werden lokal schon freigeschaltete Erfolge beim
   Start nachgereicht.
 - `scripts/platform/achievements.gd`: Liste der Erfolge und der Beobachter einer Partie (`Tracker`), der die
-  Spielereignisse auswertet. Erfolge zählen nur für menschliche Spieler; nach Testhilfen (Rohstoffe geben,
-  Sofortsieg) zählt die Partie nicht mehr.
+  Spielereignisse auswertet. Erfolge zählen nur für menschliche Spieler an diesem Rechner (online zählt jeder
+  Rechner nur seine eigenen Plätze); nach Testhilfen (Rohstoffe geben, Sofortsieg) und in der Testpartie (`--dev`)
+  zählt die Partie nicht. Erfolge aus rücknehmbaren Aktionen (Bauen, Bankhandel) gelten erst, wenn die Aktion
+  bleibt (Rückgängig verwirft sie). Das Archipel (`ArchipelTracker`) zählt für Erste Überfahrt, Inselherrschaft,
+  Sieg mit einem Volk, Kenner aller Völker (Siege aus beiden Modi zusammen) und Blitzsieg (Runden des Archipels);
+  alle anderen Erfolge gibt es nur im klassischen Spiel. Test je Erfolg: `test_achievements_play` in run_tests.gd.
 - Einbau von GodotSteam später: GodotSteam als GDExtension (Godot 4.8) nach `addons/godotsteam/` legen,
   `steam_appid.txt` mit der App-ID neben die exe (nur zum Testen, nicht ausliefern), `APP_ID` in steam.gd setzen.
   Sonst ist kein Code nötig.
@@ -41,7 +45,7 @@ Englisch eintragen; Symbole je 256 × 256 px, farbig und grau (gesperrt), im Low
 | HARBOR_2 | Hafenmeister | Harbor Master | Über einen Rohstoffhafen 2:1 tauschen |
 | ABILITY | Volksgeist | Spirit of the People | Volksfähigkeit einsetzen |
 | STORM | Sturmrufer | Storm Caller | Den Sturm versetzen |
-| MONOPOLY_BIG | Marktschreier | Market Crier | Mit einer Monopolkarte mind. 5 Rohstoffe einsammeln |
+| MONOPOLY_BIG | Marktschreier | Market Crier | Mit einem Handelsmonopol mind. 5 Rohstoffe einsammeln |
 | BIG_HARVEST | Reiche Ernte | Rich Harvest | Bei einem Wurf mind. 5 Rohstoffe erhalten |
 | BIG_BOARD | Weite See | Open Sea | Auf dem sehr großen Brett gewinnen |
 | FAST_WIN | Blitzsieg | Lightning Victory | In höchstens 15 Runden gewinnen |

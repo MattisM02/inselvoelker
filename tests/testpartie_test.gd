@@ -2178,6 +2178,7 @@ func test_tutorial_lesson2() -> void:
 		for s in tut.steps_seen:
 			seen[s] = true
 		eq(tut.step, "l2_done", "Lektion 2 bis zum Ende")
+		check(load("res://scripts/platform/steam.gd").is_unlocked("TUTORIAL_2"), "Erfolg Meisterschüler nach Lektion 2")
 		eq(bad.keys(), [], "Lektion 2: Menü und Text immer ganz im Bild, Text nie über der Hand")
 		for s in tut.STEPS2:
 			check(seen.has(s), "Schritt %s gesehen" % s)
@@ -2283,6 +2284,7 @@ func test_tutorial_fit_and_keys() -> void:
 		await frames(2)
 		_tutorial_fit(tut, bad)
 		eq(tut.step, "done", "Lektion 1 bis zum Ende")
+		check(load("res://scripts/platform/steam.gd").is_unlocked("TUTORIAL"), "Erfolg Gelehrig nach Lektion 1")
 		eq(tut.steps_seen, tut.STEPS, "jeder Schritt einmal, in Reihenfolge")
 		eq(buttons, {"build": ["road"], "settlement": ["settlement"], "city": ["city"], "trade": ["trade_menu"],
 			"ability": ["ability"], "end": ["end"]}, "Lektion 1 übt die echte Aktionsleiste")
