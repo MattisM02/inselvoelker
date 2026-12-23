@@ -4,7 +4,6 @@ extends Control
 ## Gilt für Controller und Maus gleich (reine Anzeige im Aktionsknopf).
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
-const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
 const Baked = preload("res://scripts/ui/baked.gd")
 
@@ -60,16 +59,12 @@ func _draw() -> void:
 static func _paint(ci: CanvasItem, sz: Vector2, r_id: int, need_n: int, short: bool) -> void:
 	var px := sz.y
 	var r := Rect2(Vector2.ZERO, Vector2(px, px))
-	# Münze in Rohstofffarbe (wie die Handkarten), damit das Symbol auf dunklem Holz lesbar bleibt.
-	var coin: Color = Res.COLORS[r_id]
-	if short:
-		# Entsättigt und abgedunkelt: fehlt, ohne Rot-Grün-Gegensatz. Nur so dunkel, dass man auf dem gesperrten
-		# (dunklen) Knopf noch erkennt, WELCHER Rohstoff fehlt.
-		var grey := coin.get_luminance()
-		coin = Color(grey, grey, grey).darkened(0.25)
-	ci.draw_circle(r.get_center(), px * 0.5, coin)
-	ci.draw_arc(r.get_center(), px * 0.5 - 0.75, 0.0, TAU, 24, UITheme.INK, 1.5, true)
-	SymbolIcon.draw_symbol(ci, "res:%d" % r_id, r.grow(-px * 0.14), Color(1, 1, 1, 0.7) if short else Color.WHITE)
+	# Dieselbe gestochene Münze wie in Hand, Leiste und Flug (Res.icon), ohne eigenen Kreis und Rand darum.
+	# Fehlt etwas: ausgegraut wie eine leere Münze der Leiste – nur so blass, dass man auf dem gesperrten (dunklen)
+	# Knopf noch erkennt, WELCHER Rohstoff fehlt.
+	if ci.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+		ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	ci.draw_texture_rect(Res.icon(r_id), r, false, Color(UITheme.OFF_TINT, 0.8) if short else Color.WHITE)
 	var font := UITheme.font_bold()
 	var fs := maxi(UITheme.MIN_FONT, int(px * 0.72))  # Ziffern nie unter der Mindestgröße
 	var text := str(need_n) if need_n > 1 else ""

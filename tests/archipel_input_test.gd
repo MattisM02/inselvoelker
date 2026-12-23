@@ -36,7 +36,7 @@ const STALL_FRAMES := 3000
 
 const KEYS := {
 	&"up": [KEY_UP, KEY_W], &"down": [KEY_DOWN, KEY_S], &"left": [KEY_LEFT, KEY_A], &"right": [KEY_RIGHT, KEY_D],
-	&"accept": [KEY_ENTER, KEY_SPACE], &"back": [KEY_BACKSPACE], &"esc": [KEY_ESCAPE], &"x": [KEY_X], &"y": [KEY_Y, KEY_Z],
+	&"accept": [KEY_ENTER, KEY_SPACE], &"back": [KEY_ESCAPE], &"esc": [KEY_ESCAPE], &"x": [KEY_X], &"y": [KEY_Y, KEY_Z],
 	&"lb": [KEY_Q], &"rb": [KEY_E], &"lt": [KEY_H], &"rt": [KEY_N], &"start": [KEY_TAB], &"explain": [KEY_I],
 	&"volk": [KEY_K], &"history": [KEY_V],
 }

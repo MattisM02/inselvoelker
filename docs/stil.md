@@ -55,7 +55,7 @@ Quelle im Code: `TERRAIN_COLORS` und `BUSH_COLORS` in `scripts/view/board_view.g
 | Getreide | `#d8b96c` | Ähre mit Kornpaaren (`res_grain.svg`) |
 | Erz | `#7f868e` | facettierter grauer Steinbrocken mit kleinem Stein daneben, ohne Kristalle oder Glitzer (`res_ore.svg`). Unterscheidung: Lehm = eckige rote Ziegel, Wolle = cremefarbenes Knäuel mit Faden, Erz = graue Steine. |
 
-Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, auf dem Feld. Neue Stellen nutzen `Res.icon(r)`. Stil (Mattis 22.12.): Low Poly wie Münzen und Karten (`assets/cards/coin_*.webp`, dieselben Motive), ohne schwarze Kontur, nur eine Silhouettenkante in dunkler Eigenfarbe; jedes Motiv genau mittig und gleich groß (Erzeuger: Entwurf `entwuerfe/crs_2212/grafik`, Test `test_res_icons`). Unter etwa 32 px zeichnet `Res.icon` von selbst die vereinfachte Fassung `res_<key>_klein.svg` (wenige Flächen, klare Silhouette); Schilder auf dem Brett nehmen sie direkt (`Res.icon_small`).
+Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, Leiste, Kosten, auf dem Feld und im Flug. Neue Stellen nutzen `Res.icon(r)` – die gestochene Münze des Kartentischs (`assets/icons/res_*.svg`, erzeugt aus `KtArt.COINS` mit `tools/kt_assets.gd`). Andere Rohstoffbilder gibt es nicht mehr (die Low-Poly-Karten und -Münzen `assets/cards/res_*.webp`/`coin_*.webp` sind seit 23.12. entfernt; Test `test_one_coin_source`). Fliegende Münzen zeigen genau die Fassung ihres Ziels und werden dort zum Symbol: deckungsgleich einsinken, dann pulsiert das Symbol, die Zahl springt im selben Bild (`coin_flight.gd`: `sink`, `pulse`). Unter etwa 32 px zeichnet `Res.icon` von selbst die vereinfachte Fassung `res_<key>_klein.svg` (wenige Flächen, klare Silhouette); Schilder auf dem Brett nehmen sie direkt (`Res.icon_small`).
 
 ### Völker
 
@@ -108,7 +108,7 @@ Beide Spiele sind ein Spiel: gleiche Bausteine am gleichen Ort mit gleichem Verh
 | Sturm | Band „Sturm! Eine 7“, Hinweis-Band, `board_view.glide_to` | Versetzt ein Computer den Sturm außerhalb des Bilds, fährt die Kamera weich hin und genau zurück. |
 | Ertrag | `gain_shelf.gd`, `gain_sign.gd` | Schilder neben den Spielertafeln, gleiche Maße und Lesezeit. |
 | Seit deinem Zug | `recap_board.gd` über `bot_stage.summary_panel` | vor dem eigenen Wurf, A schließt. Daten klassisch `recap.gd`, Archipel `a_recap.gd` (zehn Güter als kleine Karten). |
-| Tastenhinweise | `hud.set_hint_keys` (`key_hints.gd`) | unten rechts unter der Leiste. Esc öffnet immer die Pause, Zurück liegt auf der Rücktaste. |
+| Tastenhinweise | `hud.set_hint_keys` (`key_hints.gd`) | unten rechts unter der Leiste. Esc ist überall Zurück (Tastenbild „Esc“), Tab die Pause; auf dem Brett öffnet Esc die Pause nur, wenn es nichts abzubrechen gibt. |
 | Pause | `pause_menu.gd` | gleiches Menü, gleiche Töne. |
 | Sieg | `victory_fx.gd`, `victory_stage.gd`, `victory_shot.gd`, `victory_board.gd` | Siegmoment (Mensch gewinnt: Abend, Feuerwerk, Standarte; Computer gewinnt: Laternenfest, Band), Blick mit freier Sicht auf Stadt oder Monument, dann Siegtafel im Abdeckbild; Spalten je Spiel (`columns`, `keys`). Video: `tools/siegmoment_video.tscn`. |
 | Handel | `trade_panel.gd`, `offer_card.gd` | gleiches Fenster. |

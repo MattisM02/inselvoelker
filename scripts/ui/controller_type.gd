@@ -49,10 +49,23 @@ const KEY_LABELS := {
 static var key_overrides := {}
 
 
-## Auf dem Brett (Spiel/Anleitung, ohne Pause) öffnet Esc die Pause und Zurück liegt auf der Rücktaste
-## (Mattis 18.12.2026): dann zeigen die Tastenbilder „Esc“ für Pause und „⌫“ für Zurück. Setzen
-## GameScreen und Tutorial; in Menüs, Tafeln und der Pause ist es aus (Esc = Zurück).
+## Auf dem Brett (Spiel/Anleitung, ohne Pause)? Setzen GameScreen und Tutorial. Die Tastenbilder hängen nicht
+## mehr davon ab: Esc ist überall Zurück (Mattis 23.12.2026), auf dem Brett öffnet es die Pause nur, wenn es
+## nichts abzubrechen gibt; die Pause zeigt Tab.
 static var on_board := false
+
+
+## Hat „Zurück“ in diesem Fenster eine Wirkung (abbrechen/schließen)? Sonst öffnet Esc auf dem Brett die Pause.
+static func widget_backs(w: Object) -> bool:
+	if w == null:
+		return false
+	if w.has_method("backs"):
+		return w.backs()
+	if "back_allowed" in w:
+		return bool(w.back_allowed)
+	if "cancellable" in w:
+		return bool(w.cancellable)
+	return false
 
 ## Archipel: Start (Options/Menü) erklärt Gebäude, die Pause liegt auf der zweiten Mitteltaste (Create/Ansicht). Dann
 ## zeigen die Tastenbilder für Pause diese Taste. Das klassische Spiel lässt es aus: dort pausieren beide.
@@ -61,10 +74,6 @@ static var split_start := false
 
 ## Beschriftung der Tastaturtaste für einen Befehl (geänderte Belegung berücksichtigt).
 static func key_label(cmd: StringName) -> String:
-	if on_board and cmd == &"start":
-		return "Esc"
-	if on_board and cmd == &"back" and int(key_overrides.get(cmd, KEY_ESCAPE)) == KEY_ESCAPE:
-		return keycode_label(KEY_BACKSPACE)
 	if key_overrides.has(cmd):
 		return keycode_label(int(key_overrides[cmd]))
 	return KEY_LABELS.get(cmd, str(cmd))
