@@ -1135,6 +1135,9 @@ Ansicht,View
 Select,Select
 Stickdruck,Stick press
 Verbindung unterbrochen – verbinde neu …,Connection lost – reconnecting …
+Verbindung hakt – warte auf den Host …,Connection stalling – waiting for the host …
+Verbindung wieder da.,Connection is back.
+Verbindung zu %s hakt …,Connection to %s stalling …
 Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
