@@ -441,6 +441,9 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_thinker.cancel()
+	# Partie verlassen: Was nur noch rücknehmbar zurückgehalten war, gilt jetzt (nach dem Laden gibt es kein Rückgängig).
+	if achievements != null:
+		achievements.flush()
 	# Die Aktionsleiste wartet außerhalb des Baums auf ihren nächsten Einsatz (_main_menu): mit freigeben.
 	if is_instance_valid(_main_bar) and _main_bar.get_parent() == null:
 		_main_bar.free()
@@ -2608,6 +2611,11 @@ func victory_open() -> bool:
 ## Partie entschieden (Siegfeier oder Siegtafel)? Neue Erfolge nennt dann die Siegtafel.
 func ending() -> bool:
 	return game != null and game.phase == P.GAME_OVER
+
+
+## Eine Tafel mit Titelband ist offen: Erfolgsmeldungen warten (achievement_toast.gd).
+func toast_held() -> bool:
+	return is_paused() or mode in ["intro", "cover", "summary", "offer", "lost"]
 
 
 func in_finale() -> bool:
