@@ -394,6 +394,8 @@ func _host_online(device: int, values := {}) -> void:
 		return
 	_plan = {"mode": "online", "controllers": 1, "players": 1, "device": device,
 		"board": str(values.get("board", settings.board)), "archipel": str(values.get("mode", "")) == "archipel"}
+	if values.get("win") is int:
+		_plan["win"] = int(values.win)
 	_show_lobby()
 
 
@@ -448,8 +450,10 @@ func _show_lobby() -> void:
 	add_child(_lobby_layer)
 	var lobby = LateLoad.script(LateLoad.LOBBY).new()
 	lobby.theme = UiTheme.make_theme()
-	# Brettgröße aus „Neues Spiel“ (bzw. „Online hosten“); die Lobby zeigt sie nur an.
+	# Brettgröße und Siegpunkte aus „Neues Spiel“ (bzw. „Online hosten“); die Lobby zeigt sie nur an.
 	lobby.defaults = {"hold_to_show": settings.hold_to_show, "board": str(_plan.get("board", settings.board)), "speed": settings.bot_speed}
+	if _plan.get("win") is int:
+		lobby.defaults["win_points"] = int(_plan.win)
 	var archipel := str(_plan.get("mode", "")) == "archipel"
 	var net: bool = _online != null and _online.is_open()
 	if not net:
