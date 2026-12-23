@@ -15,14 +15,15 @@ const Res = preload("res://scripts/core/res.gd")
 ##   1: 0.9 (16.12.2026), anfangs ohne player_name · 2: player_name immer vorhanden
 ##   3: ability_bought (Stufen der Volksfähigkeit, 22.12.2026)
 ##   4: win_points (Siegziel je Brettgröße, 22.12.2026; ältere Stände spielen auf 10)
-const VERSION := 4
+##   5: vp_seen, vp_turn (Gleichstand, wenn keine Punkte mehr zu holen sind, 23.12.2026)
+const VERSION := 5
 
 ## Felder der Spiellogik, die 1:1 gesichert werden (alles außer cfg, rng, board, players); dieselben Listen
 ## nutzt Rückgängig (game.gd).
 const GAME_FIELDS: Array[String] = Game.STATE_FIELDS
 const PLAYER_FIELDS: Array[String] = Game.PLAYER_STATE_FIELDS
 ## Umwandlung je Version: Schritt N macht aus Version N die Version N + 1 (ändert das Wörterbuch).
-static var _STEPS := {1: _from_1, 2: _from_2, 3: _from_3}
+static var _STEPS := {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
 
 
 ## Zustand der Partie als Wörterbuch (nur Grundtypen).
@@ -85,6 +86,16 @@ static func _from_2(d: Dictionary) -> void:
 static func _from_3(d: Dictionary) -> void:
 	if not d.has("win_points"):
 		d["win_points"] = 10
+
+
+## Vor Version 5: Punkte-Verlauf unbekannt, er beginnt beim Laden neu.
+static func _from_4(d: Dictionary) -> void:
+	for pd in d.get("players", []):
+		if pd is Dictionary:
+			if not pd.has("vp_seen"):
+				pd["vp_seen"] = 0
+			if not pd.has("vp_turn"):
+				pd["vp_turn"] = -1
 
 
 ## Baut eine Partie aus einem Zustand (auch aus älteren Versionen). cfg = balance.json (mit aufgelöstem
