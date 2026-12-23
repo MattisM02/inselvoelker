@@ -556,7 +556,10 @@ func _draw_card(pos: Vector2, ang: float, sc: Vector2, alpha: float, face: int, 
 	shadow.shadow_size = 8
 	_stage.draw_style_box(shadow, Rect2(r.position + Vector2(3, 6 if lifted else 4), r.size))
 	var tex: Texture2D = GameCard.texture("back") if face < 0 else GameCard.res_texture(face)
-	if tex != null:
+	if face >= 0 and face < Res.COUNT:
+		# Kartentisch: offene Rohstoffkarte als Pergamentkarte mit Münze.
+		GameCard.draw_res_card(_stage, r, face, false, false, alpha)
+	elif tex != null:
 		_stage.draw_texture_rect(tex, r, false, Color(1, 1, 1, alpha))
 		if face < 0:
 			var frame := StyleBoxFlat.new()

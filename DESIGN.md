@@ -293,8 +293,17 @@ Dunkle Platte mit Rand in Goldlicht, Schild oder Symbol links, Versalien: Titel 
 ### Reiter
 Bett in Mulde, der gewählte Reiter als Blattgold-Platte (`reiteran`) mit Tintenschrift, nicht wählbare matt mit Kreuz; Schultertasten links und rechts. Schrift Cinzel klein.
 
-### Kopf- und Fußband
-44 und 37 hoch, Tinte mit 90 % Deckkraft, goldene Haarlinie; oben Zug, Spieler am Zug und Ziel, unten die Tastenhinweise.
+### Kopf- und Fußband (`UITheme.band`, `hud.gd`)
+38 und 34 hoch (`HEAD_BAND_H`, `FOOT_BAND_H`; knapper als im Entwurf, damit die Spielertafeln bei UI 125 % über der Leiste bleiben), Tinte mit 90 % Deckkraft, goldene Haarlinie. Oben links Zug und wer am Zug ist (Schild, Name), mittig das Kopfornament (weicht einem langen Namen), rechts das Ziel und links davon die kleine Würfelanzeige; unten die Tastenhinweise. Im Archipel gibt es vorerst kein Kopfband.
+
+### Meldung (`event_ribbon.gd`)
+Ereignisse, Hinweise und Titelwechsel erscheinen als Plakette: dunkle Platte mit Doppellinie und eingezogenen Ecken, Außenlinie in aufgehellter Volksfarbe oder Goldlicht, links eine dunkle Scheibe mit Goldring und Wappenschild oder Symbol, Titel in Cinzel. Kein Stoffband mehr.
+
+### Kartenrand (`UITheme.vignette`)
+Weiche dunkle Vignette in Tinte hinter der ganzen Oberfläche (30 % in den Ecken, Mitte klar); zusammen mit der leicht gedämpften Spielwelt (`docs/stil.md`) steht die Oberfläche ruhig vor dem Brett.
+
+### Bilder als Dateien
+Münzen und Wappenschilde liegen als SVG in `assets/icons` (`res_<rohstoff>.svg`, `res_<rohstoff>_klein.svg`, `ware_<ware>.svg`) und `assets/ui` (`schild_<volk>.svg`). Quelle der Zeichnung ist `scripts/ui/kt_art.gd`; `tools/kt_assets.gd` schreibt die Dateien neu. `Res.icon`, `Crest.texture` und `SymbolIcon` liefern sie an alle Stellen, auch an Hafenschilder und Ertrag auf dem Brett.
 
 ### Karte, Münze, Schild, Siegel (`game_card.gd`, `kt_art.gd`)
 Siehe „Shapes“. Zähler: Münze, daneben die Zahl in Goldlicht (fett); 0 ist ausgegraut; eine Änderung lässt einen Goldring aufleuchten, die Größe bleibt.
