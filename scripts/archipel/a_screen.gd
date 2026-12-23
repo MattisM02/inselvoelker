@@ -321,6 +321,7 @@ func _begin() -> void:
 	shipping = AShipping.new(self)
 	add_child(shipping)
 	hud = AHud.new()
+	hud.hint_owner = _hint_owner
 	_canvas.add_child(hud)
 	hud.setup(game, colors, names, vm)
 	_stats.rolls.resize(13)
@@ -609,6 +610,21 @@ func _since_done() -> void:
 
 func _humans() -> int:
 	return range(seats.size()).filter(_is_local).size()
+
+
+## Sofa: mehrere Menschen an diesem Rechner.
+func sofa() -> bool:
+	return _humans() >= 2
+
+
+## Wappen vor der Tastenzeile: auf dem Sofa der Mensch, der gerade gefragt ist (sonst keins).
+func _hint_owner() -> Dictionary:
+	if game == null or vm == null or not sofa():
+		return {}
+	var p := _acting()
+	if not _is_local(p):
+		return {}
+	return {"people": str(vm.players[p].people_id), "color": color_of(p)}
 
 
 ## Abdeckbild „… ist am Zug“ (Übergabe zwischen Menschen), bis der Spieler A drückt.
