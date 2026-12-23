@@ -987,3 +987,8 @@ static func fade_out_free(node: Node, seen: CanvasItem = null, seconds := T_FAST
 	t.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_property(seen, "modulate:a", 0.0, seconds * seen.modulate.a)
 	t.tween_callback(node.queue_free)
+
+
+## Text in Versalien für Cinzel, die selbst gezeichnet wird (_draw): nach Sprache, ß wird SS (Cinzel hat kein ẞ).
+static func caps(text: String) -> String:
+	return TextServerManager.get_primary_interface().string_to_upper(text, TranslationServer.get_locale()).replace("ß", "SS").replace("ẞ", "SS")  # i18n: aus

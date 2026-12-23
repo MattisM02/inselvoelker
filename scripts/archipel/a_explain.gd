@@ -432,8 +432,7 @@ func _free(at: Vector2, avoid: Array) -> bool:
 func tile_screen_rect(id: String) -> Rect2:
 	for i in s.bar.items.size():
 		if str(s.bar.items[i].id) == id:
-			var r: Rect2 = s.bar.tile_rect(i)
-			return Rect2(s.bar.global_position + s.bar._o + r.position, r.size)
+			return s.bar.screen_rect(s.bar.tile_rect(i))
 	return Rect2()
 
 
@@ -490,11 +489,12 @@ func _draw() -> void:
 		return
 	var k := _k()
 	var w := size.x - 2 * PAD
-	draw_style_box(UITheme.wood_panel(UITheme.BRASS), Rect2(Vector2.ZERO, size))
+	draw_style_box(UITheme.kt("tafel"), Rect2(Vector2.ZERO, size))
 	var y := PAD
 	var title := UITheme.font_title()
-	var fs := PictureTile.fit(title, content.title, 20, w)
-	draw_string(title, Vector2(PAD, y + 20.0 * k), content.title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD)
+	var head := UITheme.caps(str(content.title))
+	var fs := PictureTile.fit(title, head, 20, w)
+	draw_string(title, Vector2(PAD, y + 20.0 * k), head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD_LIGHT)
 	y += 28.0 * k
 	var bold := UITheme.font_bold()
 	if int(content.owner) >= 0:
@@ -506,7 +506,7 @@ func _draw() -> void:
 		var who: String = tr(s.player_name(content.owner))
 		var room := w - sw - 2 * r - 18.0
 		draw_string(bold, Vector2(PAD + 2 * r + 8.0, y + 15.0 * k), who, HORIZONTAL_ALIGNMENT_LEFT, room, PictureTile.fit(bold, who, UITheme.FS_SMALL, room), UITheme.PARCHMENT)
-		draw_string(bold, Vector2(size.x - PAD - sw, y + 15.0 * k), stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL), UITheme.GOLD)
+		draw_string(bold, Vector2(size.x - PAD - sw, y + 15.0 * k), stage, HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL), UITheme.GOLD_LIGHT)
 		y += 24.0 * k
 	UITheme.para(content.text, w, UITheme.fs(UITheme.FS_SMALL)).draw(get_canvas_item(), Vector2(PAD, y), UITheme.PARCHMENT)
 	y += _text_h() + 6.0

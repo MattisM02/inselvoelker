@@ -36,7 +36,9 @@ var pips: Array = []
 ## Zustand des Quader-Knopfs: {have: Quader im Lager, why: AGame.extra_build_block}; leer = kein Knopf.
 var extra := {}
 
+## Ursprung des Entwurfsmaßes im Bild und Verkleinerung (1 bei mindestens 1280 Breite, sonst Breite / 1280).
 var _o := Vector2.ZERO
+var _k := 1.0
 var _deny := 0.0
 var _press := 0.0
 var _glyph: Control
@@ -197,7 +199,7 @@ func hover(pos: Vector2) -> bool:
 		return false
 	_place()
 	for i in items.size():
-		if tile_rect(i).has_point(pos - global_position - _o):
+		if tile_rect(i).has_point(_design(pos)):
 			if i != index:
 				index = i
 				queue_redraw()
@@ -208,17 +210,32 @@ func hover(pos: Vector2) -> bool:
 ## Liegt der Zeiger auf dem Quader-Knopf?
 func on_extra(pos: Vector2) -> bool:
 	_place()
-	return visible and not extra.is_empty() and EXTRA.has_point(pos - global_position - _o)
+	return visible and not extra.is_empty() and EXTRA.has_point(_design(pos))
 
 
 ## Liegt der Zeiger auf der Leiste? Dann soll ein Klick nichts auf der Karte dahinter treffen.
 func covers(pos: Vector2) -> bool:
 	_place()
-	return visible and BAR.has_point(pos - global_position - _o)
+	return visible and BAR.has_point(_design(pos))
 
 
+## Ist die Oberfläche schmaler als der Entwurf (UI-Größe 110/125 %), wird die ganze Leiste wie die klassische
+## gemeinsam verkleinert; Mitte und Unterkante bleiben. Fest je Bildgröße; Hover und Fokus ändern daran nichts.
 func _place() -> void:
-	_o = Vector2((size.x - 1280.0) * 0.5, size.y - 720.0)
+	_k = minf(1.0, size.x / UITheme.HUD_MIN_W)
+	# Der Rand unter der Leiste (Tastenzeile) bleibt unverkleinert, nur die Leiste selbst wird kleiner.
+	_o = Vector2((size.x - 1280.0 * _k) * 0.5, size.y - (720.0 - BAR.end.y) - BAR.end.y * _k)
+
+
+## Bildpunkt (global) im Entwurfsmaß der Leiste.
+func _design(pos: Vector2) -> Vector2:
+	return (pos - global_position - _o) / _k
+
+
+## Rechteck im Entwurfsmaß als globales Bildrechteck (für Erklärungen an einer Kachel).
+func screen_rect(r: Rect2) -> Rect2:
+	_place()
+	return Rect2(global_position + _o + r.position * _k, r.size * _k)
 
 
 ## Fester Platz einer Kachel im Entwurfsmaß; die ganze Reihe steht mittig in der Leiste.
@@ -246,8 +263,9 @@ func _draw() -> void:
 	if not visible:
 		return
 	_place()
-	var box := Rect2(_o + BAR.position, BAR.size)
-	draw_style_box(UITheme.wood_panel(UITheme.BRASS), box)
+	# Gezeichnet wird im Entwurfsmaß; die Verkleinerung übernimmt die Zeichen-Transformation.
+	draw_set_transform(_o, 0.0, Vector2(_k, _k))
+	draw_style_box(UITheme.kt("tafel"), Rect2(BAR.position, BAR.size))
 	for i in items.size():
 		if i != index:
 			_draw_tile(i)
@@ -255,6 +273,7 @@ func _draw() -> void:
 		_draw_tile(index)
 	_draw_plate()
 	_draw_extra()
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Quader-Knopf: Taste, 1 Quader, Pfeil, Marke einer Bauaktion. Fehlt der Quader, ist die Zahl rot; sonst blass.
@@ -263,34 +282,40 @@ func _draw_extra() -> void:
 	if extra.is_empty():
 		return
 	var can: bool = str(extra.why) == ""
-	var rect := Rect2(_o + EXTRA.position, EXTRA.size)
+	var rect := Rect2(EXTRA.position, EXTRA.size)
 	var faint := 1.0 if can else 0.45
-	draw_style_box(UITheme.button_box("normal", UITheme.R_S), rect)
-	_extra_glyph.position = rect.position + Vector2(5, 15 - _extra_glyph.get_combined_minimum_size().y * 0.5)
+	draw_style_box(UITheme.button_box("normal" if can else "disabled", UITheme.R_M), rect)
+	_extra_glyph.scale = Vector2(_k, _k)
+	_extra_glyph.position = _o + (rect.position + Vector2(5, 15 - _extra_glyph.get_combined_minimum_size().y * 0.5)) * _k
 	_extra_glyph.modulate = Color(1, 1, 1, faint)
 	var mid := rect.get_center().y
+	var text := UITheme.button_text("normal" if can else "disabled")
 	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 33, mid + 6), "1", HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SMALL,
-		MISSING if int(extra.have) < 1 and str(extra.why) != "used" else Color(UITheme.PARCHMENT, faint))
+		UITheme.WARN if int(extra.have) < 1 and str(extra.why) != "used" else text)
 	draw_texture_rect(AHud.good_icon(AGame.ASHLAR), Rect2(rect.position.x + 43, mid - 10, 20, 20), false, Color(1, 1, 1, faint))
-	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 68, mid + 6), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SMALL, Color(UITheme.PARCHMENT, faint))
-	draw_circle(Vector2(rect.position.x + 88, mid), 7.0, Color(UITheme.GOLD, faint))
+	draw_string(UITheme.font_bold(), Vector2(rect.position.x + 68, mid + 6), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.FS_SMALL, text)
+	draw_circle(Vector2(rect.position.x + 88, mid), 7.0, Color(UITheme.GOLD_LIGHT, faint))
 
 
 func _draw_tile(i: int) -> void:
 	var it: Dictionary = items[i]
 	var r := tile_rect(i)
 	var sel := i == index
-	var rect := Rect2(_o + r.position, r.size)
+	var rect := r
 	var glow := sin(PI * float(_flash.get(it.id, 0.0)))
 	if glow > 0.0:
-		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD, 0.75 * glow), Color.TRANSPARENT, 0, UITheme.R_L), rect.grow(5))
+		# Neu bezahlbar: weicher Schein in Goldlicht um die Kachel, Lage und Größe bleiben.
+		draw_style_box(UITheme.panel_style(Color(UITheme.GOLD_LIGHT, 0.55 * glow), Color.TRANSPARENT, 0, UITheme.R_M), rect.grow(5))
 	PictureTile.draw(self, rect, it, sel, AHud.good_icon, _deny, _press)
 	if glow > 0.0:
-		draw_style_box(UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD, 3, UITheme.R_S), rect)
+		var ring := UITheme.panel_style(Color(UITheme.LANTERN, 0.14 * glow), UITheme.GOLD_LIGHT, UITheme.BORDER_FOCUS, UITheme.R_M)
+		ring.shadow_size = 0
+		draw_style_box(ring, rect)
 	if sel and _glyph != null:
 		# Tastenbild wie klassisch oben links auf der gewählten Kachel.
 		_glyph.visible = bool(it.get("enabled", true))
-		_glyph.position = rect.position + Vector2(-8, -10)
+		_glyph.scale = Vector2(_k, _k)
+		_glyph.position = _o + (rect.position + Vector2(-8, -10)) * _k
 
 
 ## Schild an festem Platz: Bauaktionen als Marken, dann Name und kurzer Grund der gewählten Kachel.
@@ -298,27 +323,36 @@ func _draw_plate() -> void:
 	var it := item()
 	if it.is_empty():
 		return
-	var box := UITheme.plaque_box()
+	var box := UITheme.kt("plakette")
 	if _deny > 0.0:
 		box = box.duplicate()
-		box.border_color = box.border_color.lerp(MISSING.lightened(0.15), _deny)
-	draw_style_box(box, Rect2(_o + PLATE.position, PLATE.size))
+		box.border_color = box.border_color.lerp(UITheme.LACQUER_LINE, _deny)
+	draw_style_box(box, Rect2(PLATE.position, PLATE.size))
 	var x := PLATE.position.x + 12.0
 	if pips.size() == 2:
 		for i in int(pips[1]):
-			var c := _o + Vector2(x + 8 + i * 21.0, PLATE.get_center().y)
+			var c := Vector2(x + 8 + i * 21.0, PLATE.get_center().y)
 			if i < int(pips[0]):
-				draw_circle(c, 7.0, UITheme.GOLD)
+				draw_circle(c, 7.0, UITheme.GOLD_LIGHT)
 			else:
-				draw_arc(c, 6.0, 0, TAU, 24, Color(UITheme.PARCHMENT_DIM, 0.6), 2.0, true)
+				draw_arc(c, 6.0, 0, TAU, 24, UITheme.GOLD_SHADE, 1.3, true)
 	# Der Text steht mittig im ganzen Schild; links und rechts bleibt gleich viel Platz für die Marken.
+	# Name als Marke in Cinzel-Versalien, der Grund dahinter in Alegreya.
+	var title := UITheme.font_title()
 	var font := UITheme.font_bold()
-	var text := tr(str(it.text))
+	var text := UITheme.caps(tr(str(it.text)))
 	var reason := tr(str(it.get("reason", "")))
-	var full := text if reason == "" else "%s  ·  %s" % [text, reason]
-	var fs := _fit(font, full, 18, PLATE.size.x - 164.0)
-	var w := font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var at := _o + Vector2(PLATE.get_center().x - w * 0.5, PLATE.get_center().y + fs * 0.34)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD if bool(it.get("enabled", true)) else UITheme.PARCHMENT_DIM)
-	if reason != "":
-		draw_string(font, at + Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 0), full.trim_prefix(text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.PARCHMENT)
+	var rest := "" if reason == "" else "  ·  %s" % reason  # i18n: aus
+	var room := PLATE.size.x - 164.0
+	var fs := UITheme.fs(UITheme.FS_SMALL + 1)
+	while fs > UITheme.MIN_FONT and title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + font.get_string_size(rest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		fs -= 1
+	var tw := title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	# Passt es auch in der kleinsten Schrift nicht, wird der Grund gekürzt (nie unter die Mindestschrift).
+	while rest.length() > 4 and tw + font.get_string_size(rest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		rest = rest.left(-2) + "…"  # i18n: aus
+	var w := tw + font.get_string_size(rest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var at := Vector2(PLATE.get_center().x - w * 0.5, PLATE.get_center().y + fs * 0.36)
+	draw_string(title, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD_LIGHT if bool(it.get("enabled", true)) else UITheme.LINEN)
+	if rest != "":
+		draw_string(font, at + Vector2(tw, 0), rest, HORIZONTAL_ALIGNMENT_LEFT, room - tw, fs, UITheme.PARCHMENT)
