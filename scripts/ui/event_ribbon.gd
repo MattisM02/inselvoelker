@@ -72,7 +72,7 @@ var _text_l: Label
 var _kick_l: Label
 var _band := Rect2()
 var _plank := Rect2()
-var _title_fs := 34
+var _title_fs := UITheme.FS_DISPLAY
 var _sym: Control = null
 var _kick_rect := Rect2()
 

@@ -24,10 +24,10 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 14)
+	top.add_theme_constant_override("separation", UITheme.GAP_L)
 	top.add_child(_who(from_pl, from_pl.display_name()))
 	var lanes := VBoxContainer.new()
-	lanes.add_theme_constant_override("separation", 10)
+	lanes.add_theme_constant_override("separation", UITheme.GAP_L)
 	lanes.custom_minimum_size = Vector2(LANE_W, 0)
 	lanes.add_child(_lane(give, true))
 	lanes.add_child(_lane(want, false))
@@ -45,7 +45,7 @@ func setup(from_pl, to_pl, have: Array, give: Array, want: Array, can_pay: bool,
 		add_child(warn)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 28)
+	row.add_theme_constant_override("separation", UITheme.GAP_XXL)
 	buttons = {
 		&"accept": _button("haken_hell", "Annehmen", &"accept", can_pay, kind),
 		&"back": _button("kreuz_hell", "Ablehnen", &"back", true, kind),
@@ -151,7 +151,7 @@ func _button(sym: String, text: String, cmd: StringName, enabled: bool, kind: St
 	# 216 breit: Tastenbild, Symbol und Wort haben links und rechts gleich viel Luft (bei 170 stieß das Wort an den Rand).
 	pc.custom_minimum_size = Vector2(216, 64)
 	pc.set_meta("enabled", enabled)
-	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", 12))
+	pc.add_theme_stylebox_override("panel", UITheme.button_box("normal" if enabled else "disabled", UITheme.R_L))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
@@ -181,7 +181,7 @@ func hover(pos: Vector2) -> StringName:
 			var b: Control = buttons[cmd]
 			if is_instance_valid(b):
 				var on: bool = b.get_meta("enabled", true)
-				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), 12))
+				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if cmd == hit else ("normal" if on else "disabled"), UITheme.R_L))
 	return hit
 
 

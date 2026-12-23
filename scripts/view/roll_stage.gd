@@ -104,11 +104,15 @@ func _ribbon(col: Color, title: String, text: String) -> Control:
 	return r
 
 
-## Randlose Fläche unter Tafeln: dunkles Holz, große Rundung, weicher brauner Schatten (keine Kontur).
+## Fläche unter Tafeln: dunkles Holz mit der Messingkante und Rundung aller Plaketten (DESIGN.md), dazu ein
+## weicher brauner Schatten, weil sie frei über dem Brett liegt.
 static func _soft_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(UiTheme.WOOD_DARK, 0.9)
-	sb.set_corner_radius_all(22)
+	sb.border_color = UiTheme.BRASS_DARK
+	sb.set_border_width_all(UiTheme.BORDER)
+	sb.set_corner_radius_all(UiTheme.R_L)
+	sb.anti_aliasing = true
 	sb.shadow_color = Color(UiTheme.WOOD_DARK, 0.35)
 	sb.shadow_size = 18
 	sb.shadow_offset = Vector2(0, 6)
@@ -320,14 +324,14 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 	for row in rows:
 		var p := int(row.player)
 		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 10)
+		line.add_theme_constant_override("separation", UiTheme.GAP_L)
 		line.add_child(_crest(fx.game, p, 40.0))
 		var name_l := _title_label(fx._name(p), 24, fx._color(p).lightened(0.35))
 		name_l.custom_minimum_size = Vector2(190, 0)
 		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(name_l)
 		if row.has("text"):
-			var tl := _title_label(str(row.text), 22, UiTheme.PARCHMENT)
+			var tl := _title_label(str(row.text), UiTheme.FS_SUBHEAD, UiTheme.PARCHMENT)
 			tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			line.add_child(tl)
 		elif row.items.is_empty():
