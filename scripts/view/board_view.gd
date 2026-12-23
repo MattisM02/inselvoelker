@@ -853,10 +853,6 @@ func peer_marks() -> Dictionary:
 	return out
 
 
-func peer_node(seat: int) -> Node3D:
-	return _peers[seat].node if _peers.has(seat) and is_instance_valid(_peers[seat].node) else null
-
-
 func _peer_ok(kind: String, id: int) -> bool:
 	if id < 0:
 		return false
@@ -2029,7 +2025,7 @@ static func _shore_radius() -> float:
 	return 1.0 + BEACH_W + BEACH_SLOPE_W * k
 
 
-## Wie _land_union_mesh, aber mit schrägen Seiten (Kegelstumpf je Feld): r_top auf y1, r_bot auf y0.
+## Vereinigte Landfläche mit schrägen Seiten (Kegelstumpf je Feld): r_top auf y1, r_bot auf y0.
 func _land_skirt_mesh(r_top: float, r_bot: float, y1: float, y0: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -2052,26 +2048,6 @@ func _land_skirt_mesh(r_top: float, r_bot: float, y1: float, y0: float) -> Array
 			var qb := o + d1 * r_bot + Vector3(0, y0, 0)
 			_tri(st, pb, pt, qt, n)
 			_tri(st, pb, qt, qb, n)
-	return st.commit()
-
-
-## Alle Landfelder als Sechseck-Prismen (Eckradius r) in einem Mesh; die Vereinigung ergibt den Inselumriss.
-func _land_union_mesh(r: float, y0: float, y1: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for h in _board.hexes:
-		if not h.land:
-			continue
-		var o := Vector3(h.pos.x, 0, h.pos.y)
-		for i in 6:
-			var a0 := deg_to_rad(60.0 * i - 30.0)
-			var a1 := deg_to_rad(60.0 * (i + 1) - 30.0)
-			var p := o + Vector3(cos(a0), 0, sin(a0)) * r
-			var q := o + Vector3(cos(a1), 0, sin(a1)) * r
-			_tri(st, o + Vector3(0, y1, 0), p + Vector3(0, y1, 0), q + Vector3(0, y1, 0), Vector3.UP)
-			var n := Vector3(cos(deg_to_rad(60.0 * i)), 0, sin(deg_to_rad(60.0 * i)))
-			_tri(st, p + Vector3(0, y0, 0), p + Vector3(0, y1, 0), q + Vector3(0, y1, 0), n)
-			_tri(st, p + Vector3(0, y0, 0), q + Vector3(0, y1, 0), q + Vector3(0, y0, 0), n)
 	return st.commit()
 
 
@@ -2350,13 +2326,6 @@ func _easter_egg_hex() -> int:
 			forests.append(k)
 	_egg_hex = forests[absi(key.hash()) % forests.size()] if not forests.is_empty() else -1
 	return _egg_hex
-
-
-func _touches_land(i: int) -> bool:
-	for n in _board.neighbors_of_hex(i):
-		if _board.hexes[n].land:
-			return true
-	return false
 
 
 func _make_tile(terrain: String, terrace := true) -> Node3D:
@@ -3344,7 +3313,6 @@ func fit_pad() -> float:
 	return FIT_PAD
 
 
-
 ## Setzt die Kamera so, dass alle Felder in den freien Bereich passen (siehe fit_margins).
 func fit_camera() -> void:
 	if _camera == null or _board == null or fit_margins.size() != 4:
@@ -3862,18 +3830,6 @@ func _make_building(p: int, city: bool) -> Node3D:
 	node.add_child(_ground_shadow(0.25 if city else 0.18))
 	node.scale = Vector3.ONE * PIECE_SCALE
 	return node
-
-
-## Material in einer Farbe, weich beleuchtet, ohne Kontur (gecacht, damit gleiche Symbole zusammengefasst
-## werden).
-func _toon_flat(col: Color) -> ShaderMaterial:
-	var key := "tf%s" % col.to_html()
-	if not _mat_cache.has(key):
-		var t := ShaderMaterial.new()
-		t.shader = TOON_SHADER
-		t.set_shader_parameter("albedo", col)
-		_mat_cache[key] = t
-	return _mat_cache[key]
 
 
 ## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).

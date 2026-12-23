@@ -1064,18 +1064,6 @@ func color_of(p: int) -> Color:
 	return vm.players[p].color()
 
 
-## Kurze Wahl in der Leiste (z. B. welche Werkstatt): items wie in a_action_bar.gd.
-func open_choice(items: Array, on_pick: Callable, on_back: Callable, start := "") -> void:
-	mode = "list"
-	_list_pick = on_pick
-	_list_back = on_back
-	view.set_targets("", [], Color.WHITE)
-	_leave_field()
-	hud.set_info("")
-	hud.set_hints(_kind(), "")
-	bar.open(items, start, [], _kind())
-
-
 ## Nach jedem Bau: Karte und HUD abgleichen; bei Spielende weiter zur Siegtafel.
 func after_build() -> void:
 	_refresh()
@@ -1330,12 +1318,6 @@ func _collect_gains(kind: String, gains: Array) -> void:
 		for key in ["harbor", "harbor_lost"]:
 			for island in e[key]:
 				AGains._add(AGains._harbor(sum[key], island), e[key][island])
-
-
-## Gerade angelegte Ladung oder anderer Zugang von Spieler p.
-func _show_gain(p: int, amounts: Array) -> void:
-	if not instant():
-		AGains._add(_fresh_of(p).stock, amounts)
 
 
 func _fresh_of(p: int) -> Dictionary:

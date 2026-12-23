@@ -183,7 +183,3 @@ func clear_all() -> void:
 		for seat in _shown.keys():
 			view.clear_peer_mark(seat)
 	_shown.clear()
-
-
-func showing() -> Array:
-	return _shown.keys()
