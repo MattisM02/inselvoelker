@@ -271,9 +271,21 @@ static func toggle_fullscreen() -> void:
 	apply_display(s)
 
 
+## Bildtakt, solange das Fenster im Hintergrund ist (rausgetabbt, verdeckt, minimiert).
+const BACKGROUND_FPS := 60
+## Fenster hat den Fokus verloren. Windows bremst verdeckte oder minimierte Fenster mit Vsync auf wenige
+## Bilder pro Sekunde; dann liefen Netz, Bots und Spiellogik kaum noch und Gäste online hingen fest.
+## Im Hintergrund daher ohne Vsync mit festem Takt (BACKGROUND_FPS) weiterlaufen.
+static var background := false
+static var _fps_limit := 0
+static var _vsync := true
+
+
 static func apply_display(s: Dictionary) -> void:
 	var c := sanitize(s)
-	Engine.max_fps = int(c.fps_limit)
+	_fps_limit = int(c.fps_limit)
+	_vsync = bool(c.vsync)
+	_apply_pacing()
 	UIThemeScript.text_scale = float(c.text_size) / 100.0
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:
@@ -286,7 +298,6 @@ static func apply_display(s: Dictionary) -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(q[5])
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if c.vsync else DisplayServer.VSYNC_DISABLED)
 	match c.window_mode:
 		"fullscreen":
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
@@ -327,3 +338,22 @@ static func apply_audio(s: Dictionary) -> void:
 			AudioServer.set_bus_send(idx, "Master")
 		AudioServer.set_bus_volume_db(idx, volume_db(pair[1]))
 		AudioServer.set_bus_mute(idx, pair[1] <= 0)
+
+
+## Fokus verloren/zurück (main.gd): Takt und Vsync passend setzen.
+static func set_background(on: bool) -> void:
+	background = on
+	_apply_pacing()
+
+
+## Im Vordergrund gilt die Einstellung; im Hintergrund kein Vsync und höchstens BACKGROUND_FPS
+## (nie weniger als 30, damit Netz und Bots flüssig weiterlaufen).
+static func _apply_pacing() -> void:
+	if background:
+		Engine.max_fps = maxi(30, mini(_fps_limit, BACKGROUND_FPS)) if _fps_limit > 0 else BACKGROUND_FPS
+	else:
+		Engine.max_fps = _fps_limit
+	if DisplayServer.get_name() == "headless":
+		return
+	var vsync := _vsync and not background
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)

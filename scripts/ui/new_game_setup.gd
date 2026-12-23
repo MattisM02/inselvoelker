@@ -31,7 +31,7 @@ const LABELS := {
 	"start": "Weiter",
 }
 const ROW_H := 46.0
-const ROW_FONT := 22
+const ROW_FONT := UITheme.FS_SUBHEAD
 
 ## {controllers, players, board}
 var values := {"controllers": 1, "players": 1, "board": "standard"}
@@ -59,7 +59,7 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
-	_title = UITheme.title_label("Neues Spiel", 32)
+	_title = UITheme.title_label("Neues Spiel", UITheme.FS_HEADING)
 	box.add_child(_title)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
@@ -67,7 +67,7 @@ func _init() -> void:
 	_note = Label.new()
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.add_theme_font_size_override("font_size", UITheme.fs(19))
+	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	# Fester Platz für zwei Zeilen: wechselnder Text verschiebt nichts.
 	box.add_child(UITheme.fixed_slot(_note, 56))
@@ -214,8 +214,9 @@ func note_text() -> String:
 	var c := int(values.controllers)
 	var p := int(values.players)
 	var parts: Array = []
-	if mode in ["archipel_load", "archipel_online_load"] and ASave.outdated(mode == "archipel_online_load"):
-		return tr("Dieser Spielstand passt nicht mehr zu den neuen Regeln. Weiter startet eine neue Partie.")
+	# Beschädigt, aus einer neueren Version oder nach alten Regeln: Weiter startet eine neue Partie (die Datei bleibt).
+	if mode in ["archipel_load", "archipel_online_load"] and ASave.message(mode == "archipel_online_load") != "":
+		return tr(ASave.message(mode == "archipel_online_load"))
 	if mode == "archipel_load":
 		return tr("Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel_online_load":

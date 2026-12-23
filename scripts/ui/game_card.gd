@@ -64,10 +64,10 @@ static func draw_good(ci: CanvasItem, rect: Rect2, good: int, faded := false) ->
 ## Warenkarte: Pergament mit Namen und Symbol (für Waren gibt es keine Kartenbilder).
 static func draw_ware(ci: CanvasItem, rect: Rect2, good: int, title: String, tint := Color.WHITE) -> void:
 	var b := StyleBoxFlat.new()
-	b.bg_color = Color("#e8d3a4") * tint
+	b.bg_color = UITheme.PAPER * tint
 	b.border_color = UITheme.BRASS * tint
 	b.set_border_width_all(2)
-	b.set_corner_radius_all(7)
+	b.set_corner_radius_all(UITheme.R_S)
 	b.anti_aliasing = true
 	ci.draw_style_box(b, rect)
 	var f := UITheme.font_bold()
@@ -196,7 +196,7 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 		return
 	var tex := res_texture(res)
 	if tex != null:
-		draw_texture_rect(tex, rect, false, Color(0.42, 0.42, 0.42, 0.8) if dim else Color.WHITE)
+		draw_texture_rect(tex, rect, false, Color(UITheme.OFF_TINT, 0.8) if dim else Color.WHITE)
 		if caption == "-":
 			return
 		# Zahl (oder „4:1“) unten auf einer Plakette, unter dem Ring.
@@ -205,7 +205,7 @@ func _draw_res(rect: Rect2, rad: int) -> void:
 		return
 	var col: Color = Res.COLORS[res]
 	var a := 0.55 if dim else 1.0
-	draw_style_box(_box(Color(UITheme.PARCHMENT.lerp(col, 0.12), a) if not dim else Color("#4a3726"), UITheme.BRASS if not dim else UITheme.BRASS_DARK, rad), rect)
+	draw_style_box(_box(Color(UITheme.PARCHMENT.lerp(col, 0.12), a) if not dim else UITheme.WOOD.lerp(UITheme.WOOD_LIGHT, 0.5), UITheme.BRASS if not dim else UITheme.BRASS_DARK, rad), rect)
 	var band := Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, rect.size.y * 0.58))
 	var bb := _box(col.darkened(0.15) if not dim else col.darkened(0.6), Color(0, 0, 0, 0), maxi(rad - 2, 2), 0)
 	draw_style_box(bb, band)

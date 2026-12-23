@@ -82,9 +82,9 @@ var _kick_rect := Rect2()
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
-	_kick_l = _label(UITheme.font_bold(), UITheme.fs(16), UITheme.PARCHMENT)
-	_title_l = _label(UITheme.font_title(), UITheme.fs(34), UITheme.PARCHMENT)
-	_text_l = _label(UITheme.font_body(), UITheme.fs(19), UITheme.PARCHMENT)
+	_kick_l = _label(UITheme.font_bold(), UITheme.fs(UITheme.FS_SMALL), UITheme.PARCHMENT)
+	_title_l = _label(UITheme.font_title(), UITheme.fs(UITheme.FS_DISPLAY), UITheme.PARCHMENT)
+	_text_l = _label(UITheme.font_body(), UITheme.fs(UITheme.FS_BODY), UITheme.PARCHMENT)
 
 
 func _label(font: Font, size_px: int, col: Color) -> Label:
@@ -131,12 +131,12 @@ func _layout() -> void:
 	var emb_r := band_h * (0.56 if small else 0.62)
 	var has_emb := emblem != null or emblem_symbol != ""
 	# Titel einpassen: Schrift wird kleiner, bis er ins breiteste Band passt.
-	_title_fs = UITheme.fs(20 if small else 34)
+	_title_fs = UITheme.fs(UITheme.FS_BODY if small else UITheme.FS_DISPLAY)
 	_title_l.add_theme_font_size_override("font_size", _title_fs)
 	var pad := 30.0 + (emb_r * 1.6 if has_emb else 0.0)
 	var band_str := band_text()
 	var tw := _text_w(_title_l, band_str)
-	var least := UITheme.fs(15) if max_w >= MAX_W else UITheme.MIN_FONT
+	var least := UITheme.fs(UITheme.FS_SMALL) if max_w >= MAX_W else UITheme.MIN_FONT
 	while tw + pad + 30.0 > max_w and _title_fs > least:
 		_title_fs -= 1
 		_title_l.add_theme_font_size_override("font_size", _title_fs)

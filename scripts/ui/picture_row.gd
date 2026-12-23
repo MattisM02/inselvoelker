@@ -44,13 +44,13 @@ func _tile(t: Dictionary) -> Control:
 		var big := Label.new()
 		big.text = str(t.big)
 		big.add_theme_font_override("font", UITheme.font_bold())
-		big.add_theme_font_size_override("font_size", UITheme.fs(22))
+		big.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 		big.add_theme_color_override("font_color", UITheme.GOLD)
 		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(big)
 	var cap := Label.new()
 	cap.text = str(t.get("text", ""))
-	cap.add_theme_font_size_override("font_size", UITheme.fs(14))
+	cap.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
 	cap.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

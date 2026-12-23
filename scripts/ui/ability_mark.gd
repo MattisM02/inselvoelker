@@ -10,8 +10,8 @@ extends Control
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 
-const BRIGHT := Color("#ffd873")
-const FLASH_SECS := 0.9
+const BRIGHT := UITheme.GOLD_BRIGHT
+const FLASH_SECS := UITheme.T_FLASH
 ## Ring ums Porträt: unten offen (halber Winkel), dort liegt der Kartenrücken.
 const PORTRAIT_GAP := 0.78
 
@@ -132,7 +132,7 @@ func _draw_level(c: Vector2, mid: float, w: float) -> void:
 		draw_circle(at, pr + 1.5, UITheme.INK, true, -1.0, true)
 		if i < level:
 			draw_circle(at, pr, BRIGHT, true, -1.0, true)
-			draw_circle(at - Vector2(pr, pr) * 0.3, pr * 0.35, Color("#fff3c4"), true, -1.0, true)
+			draw_circle(at - Vector2(pr, pr) * 0.3, pr * 0.35, UITheme.GOLD_GLINT, true, -1.0, true)
 		else:
 			draw_circle(at, pr * 0.55, UITheme.WOOD_DARK, true, -1.0, true)
 
@@ -152,7 +152,7 @@ func _draw_star(c: Vector2, r: float) -> void:
 	var pts := PackedVector2Array()
 	for i in 8:
 		pts.append(c + Vector2.from_angle(i * TAU / 8.0 - PI * 0.5) * (r * 0.92 if i % 2 == 0 else r * 0.36))
-	draw_colored_polygon(pts, Color("#fff3c4"))
+	draw_colored_polygon(pts, UITheme.GOLD_GLINT)
 
 
 func _draw_lock(c: Vector2, r: float) -> void:

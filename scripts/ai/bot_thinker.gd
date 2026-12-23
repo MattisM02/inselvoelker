@@ -86,15 +86,15 @@ static func _job(bot, copy, box: Array) -> Callable:
 	return func(): box[0] = bot.step(copy)
 
 
-## Tiefe Kopie des Spielzustands in eine aufzeichnende Spiel-Instanz (wird wiederverwendet).
-## Brett und Einstellungen ändern sich in der Partie nicht und werden nur gelesen: geteilt statt kopiert.
+## Tiefe Kopie des Spielzustands in eine aufzeichnende Spiel-Instanz (wird wiederverwendet). Kopiert werden alle
+## Variablen von game.gd und player_state.gd (auch künftige, z. B. hidden_hands), nicht nur die des Spielstands.
+## Brett, Einstellungen und Volksdaten ändern sich in der Partie nicht und werden nur gelesen: geteilt.
 static func _copy_of(g, into):
 	var c = into if into != null else recorder_script().new()
 	c.cfg = g.cfg
 	c.board = g.board
-	for f in Game.STATE_FIELDS:
+	for f in _vars(Game, GAME_SHARED):
 		c.set(f, Game._deep(g.get(f)))
-	c.steal_pick = g.steal_pick.duplicate()
 	c.rng.state = g.rng.state
 	c.undo_enabled = false
 	c.undo_stack.clear()
@@ -106,9 +106,25 @@ static func _copy_of(g, into):
 		var p = g.players[i]
 		var q = c.players[i]
 		q.people = p.people
-		for f in Game.PLAYER_STATE_FIELDS:
+		for f in _vars(PlayerState, ["people"]):
 			q.set(f, Game._deep(p.get(f)))
 	return c
+
+
+## Nicht (tief) kopiert: geteilt, eigens behandelt oder nur für Rückgängig.
+const GAME_SHARED: Array[String] = ["cfg", "rng", "board", "players", "undo_stack", "undo_enabled"]
+static var _var_names := {}
+
+
+static func _vars(script: Script, skip: Array) -> Array:
+	var key := script.resource_path
+	if not _var_names.has(key):
+		var out: Array = []
+		for prop in script.get_script_property_list():
+			if prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not prop.name in skip:
+				out.append(prop.name)
+		_var_names[key] = out
+	return _var_names[key]
 
 
 ## Unterklasse des Regelkerns, die jede Bot-Aktion vor der Ausführung mitschreibt.

@@ -48,6 +48,10 @@ var steal_pick: Array = []
 var free_roads := 0
 var free_roads_source := ""
 var pending_trade := {}
+## Rohstoffe verdeckt (Option „Rohstoffe offen“ aus): Ein Angebot geht dann auch an Mitspieler, die es nicht
+## bezahlen könnten, sonst verriete schon das Anbieten (oder „kann nicht zahlen“) etwas über ihre Hand. Sie lehnen
+## dann einfach ab. Vom Bildschirm bzw. Host gesetzt, nicht gespeichert.
+var hidden_hands := false
 var buildings := {}  # Ecke -> {player, city}
 var roads := {}  # Kante -> Spieler
 var longest_road_holder := -1
@@ -991,9 +995,13 @@ func propose_trade(to: int, give: Array, want: Array) -> Dictionary:
 		return _fail("Beide Seiten müssen etwas geben.")
 	if not can_afford(active, give):
 		return _fail("So viel hast du nicht.")
-	if not can_afford(to, want):
+	if not hidden_hands and not can_afford(to, want):
 		return _fail("%s kann das nicht bezahlen." % players[to].display_name())
-	pending_trade = {"from": active, "to": to, "give": give.duplicate(), "want": want.duplicate()}
+	# Kennung "n" des Angebots: Eine Antwort, die sie nennt, gilt nur für genau dieses Angebot – online kommt so
+	# kein „Ja“ zu einem zurückgezogenen, inzwischen anderen Angebot an. Aus dem Inhalt abgeleitet (Zug, Partner,
+	# Mengen), damit sie mit dem Spielstand übereinstimmt; ein gleiches Angebot neu gestellt ist dasselbe Angebot.
+	var n := hash([turn_number, active, to, give, want]) & 0x3fffffff
+	pending_trade = {"from": active, "to": to, "give": give.duplicate(), "want": want.duplicate(), "n": n}
 	phase = Phase.TRADE_PENDING
 	_emit("trade_offer", {"from": active, "to": to, "give": give, "want": want})
 	return _ok()
@@ -1013,9 +1021,12 @@ func trade_target_can_pay() -> bool:
 
 
 ## reason: kurze Begründung des Empfängers (Computer), steht im Ereignis fürs Protokoll.
-func respond_trade(accept: bool, reason := "") -> Dictionary:
+## n: Nummer des Angebots, auf das geantwortet wird (-1 = das offene, wie es ist).
+func respond_trade(accept: bool, reason := "", n := -1) -> Dictionary:
 	if phase != Phase.TRADE_PENDING:
 		return _fail("Es gibt kein offenes Angebot.")
+	if n >= 0 and n != int(pending_trade.get("n", -1)):
+		return _fail("Dieses Angebot gilt nicht mehr.")
 	var t := pending_trade
 	phase = Phase.MAIN
 	pending_trade = {}
@@ -1029,6 +1040,17 @@ func respond_trade(accept: bool, reason := "") -> Dictionary:
 		_emit("trade_done", {"from": t.from, "to": t.to, "give": t.give, "want": t.want, "reason": reason})
 	else:
 		_emit("trade_declined", {"from": t.from, "to": t.to, "reason": reason})
+	return _ok()
+
+
+## Der Anbieter zieht sein offenes Angebot zurück (der Gefragte antwortet nicht, ist weg oder überlegt zu lange).
+func cancel_trade() -> Dictionary:
+	if phase != Phase.TRADE_PENDING:
+		return _fail("Es gibt kein offenes Angebot.")
+	var t := pending_trade
+	phase = Phase.MAIN
+	pending_trade = {}
+	_emit("trade_withdrawn", {"from": t.from, "to": t.to})
 	return _ok()
 
 
@@ -1046,6 +1068,21 @@ func playable_dev_types(p: int) -> Array:
 			continue
 		out.append(c.type)
 	return out
+
+
+## Warum eine spielbare Karte gerade nichts bewirken könnte ("" = geht): Wegebau ohne Straße oder Platz,
+## Fund bei fast leerer Bank. Die Kartenansicht graut sie damit aus, statt erst beim Ausspielen abzulehnen.
+func dev_block_reason(p: int, type: String) -> String:
+	match type:
+		"road_building":
+			if players[p].roads_left <= 0:
+				return "keine Straßen mehr übrig"
+			if valid_road_spots(p).is_empty():
+				return "kein freier Platz für eine Straße"
+		"discovery":
+			if Res.total(bank) < 2:
+				return "die Bank hat zu wenig Rohstoffe"
+	return ""
 
 
 ## args: discovery -> {"res": [r1, r2]}, monopoly -> {"res": r}

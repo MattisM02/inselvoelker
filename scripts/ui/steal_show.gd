@@ -200,7 +200,7 @@ func setup_victims(list: Array, start := 0) -> void:
 		base = "Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen"
 	if back_allowed:
 		base += " · B: zurück"
-	KeyHints.fill(_keys, kind, base, 24.0, UITheme.FS_SMALL + 1)
+	KeyHints.fill(_keys, kind, base)
 	for c in _keys.get_children():
 		if c is Label:
 			_soft_shadow(c)
@@ -555,7 +555,7 @@ func _draw_card(pos: Vector2, ang: float, sc: Vector2, alpha: float, face: int, 
 	var r := Rect2(-CARD * 0.5, CARD)
 	var shadow := StyleBoxFlat.new()
 	shadow.bg_color = Color(0, 0, 0, (0.4 if lifted else 0.3) * alpha)
-	shadow.set_corner_radius_all(12)
+	shadow.set_corner_radius_all(UITheme.R_L)
 	shadow.shadow_color = Color(0, 0, 0, 0.22 * alpha)
 	shadow.shadow_size = 8
 	_stage.draw_style_box(shadow, Rect2(r.position + Vector2(3, 6 if lifted else 4), r.size))
@@ -567,7 +567,7 @@ func _draw_card(pos: Vector2, ang: float, sc: Vector2, alpha: float, face: int, 
 			frame.draw_center = false
 			frame.border_color = Color(_color, 0.95 * alpha)
 			frame.set_border_width_all(4)
-			frame.set_corner_radius_all(9)
+			frame.set_corner_radius_all(UITheme.R_S)
 			frame.anti_aliasing = true
 			_stage.draw_style_box(frame, r)
 	else:
@@ -575,19 +575,19 @@ func _draw_card(pos: Vector2, ang: float, sc: Vector2, alpha: float, face: int, 
 		b.bg_color = Color((Res.COLORS[face] if face >= 0 else UITheme.WOOD.lerp(_color, 0.28)), alpha)
 		b.border_color = Color(UITheme.BRASS, alpha)
 		b.set_border_width_all(3)
-		b.set_corner_radius_all(9)
+		b.set_corner_radius_all(UITheme.R_S)
 		_stage.draw_style_box(b, r)
 	if shade > 0.0:
 		var s := StyleBoxFlat.new()
 		s.bg_color = Color(0.1, 0.06, 0.03, shade * alpha)
-		s.set_corner_radius_all(9)
+		s.set_corner_radius_all(UITheme.R_S)
 		_stage.draw_style_box(s, r)
 	if lifted:
 		var sel := StyleBoxFlat.new()
 		sel.draw_center = false
 		sel.border_color = Color(UITheme.GOLD, alpha)
 		sel.set_border_width_all(3)
-		sel.set_corner_radius_all(10)
+		sel.set_corner_radius_all(UITheme.R_M)
 		sel.expand_margin_left = 3
 		sel.expand_margin_right = 3
 		sel.expand_margin_top = 3

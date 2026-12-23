@@ -123,7 +123,7 @@ func _build_compact() -> void:
 	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text_l.add_theme_font_override("font", UITheme.font_bold())
 	_text_l.clip_text = true
-	UITheme.fit_text(_text_l, 26, 14)
+	UITheme.fit_text(_text_l, UITheme.FS_LEAD)
 	field.add_child(_text_l)
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 3)
@@ -140,11 +140,11 @@ func _build_compact() -> void:
 	flow.add_theme_constant_override("v_separation", 2)
 	flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for part in tr(HINTS_TYPING if typing else HINTS).split(" · ", false):
-		flow.add_child(KeyHints.make(kind if kind != "" else "generic", part, 24.0, 16))
+		flow.add_child(KeyHints.make(kind if kind != "" else "generic", part, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL))
 	foot.add_child(flow)
 	_hints = flow
 	_note = UITheme.label("", "small", UITheme.WARN)
-	_note.add_theme_font_size_override("font_size", 16)
+	_note.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -169,14 +169,14 @@ func _build_wide() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
-	box.add_child(UITheme.title_label(_title, 28))
+	box.add_child(UITheme.title_label(_title, UITheme.FS_HEADING))
 	var field := PanelContainer.new()
 	field.add_theme_stylebox_override("panel", UITheme.plaque_box())
 	box.add_child(field)
 	_text_l = Label.new()
 	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text_l.add_theme_font_override("font", UITheme.font_bold())
-	_text_l.add_theme_font_size_override("font_size", UITheme.fs(38))
+	_text_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_DISPLAY))
 	_text_l.custom_minimum_size = Vector2(520, 54)
 	field.add_child(_text_l)
 	_rows_box = VBoxContainer.new()
@@ -185,7 +185,7 @@ func _build_wide() -> void:
 	_note = UITheme.label("", "small", UITheme.PARCHMENT_DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_note)
-	var hints := KeyHints.make(kind if kind != "" else "generic", HINTS, 26.0, 18)
+	var hints := KeyHints.make(kind if kind != "" else "generic", HINTS)
 	hints.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(hints)
 
@@ -223,12 +223,12 @@ func _build_rows() -> void:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			l.add_theme_font_override("font", UITheme.font_bold())
-			l.add_theme_font_size_override("font_size", 24 if r < quick_n else 28)
+			l.add_theme_font_size_override("font_size", UITheme.FS_SUBHEAD if r < quick_n else UITheme.FS_LEAD)
 			if compact:
 				# Alle Tasten einer Zeile gleich breit; Text macht sie nie breiter.
 				l.clip_text = true
 				l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if r < quick_n else TextServer.OVERRUN_NO_TRIMMING
-				l.add_theme_font_size_override("font_size", 16 if r < quick_n else mini(UITheme.fs(20), 24))
+				l.add_theme_font_size_override("font_size", UITheme.FS_SMALL if r < quick_n else mini(UITheme.fs(UITheme.FS_BODY), 24))
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.size_flags_vertical = Control.SIZE_FILL
 				b.clip_contents = true
