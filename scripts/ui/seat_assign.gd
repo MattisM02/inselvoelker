@@ -41,7 +41,10 @@ func _init() -> void:
 	add_child(center)
 	var panel := PanelContainer.new()
 	UITheme.menu_panel(panel)
-	center.add_child(panel)
+	# Vier Karten passen auch bei UI-Größe 125 % (1024×576): die Tafel wird dann als Ganzes verkleinert.
+	var fit := UITheme.fit_box(panel, Vector2(1280, 720) - Vector2(32, 32))
+	center.add_child(fit)
+	resized.connect(func(): fit.max_size = size - Vector2(32, 32))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
