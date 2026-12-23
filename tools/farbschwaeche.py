@@ -10,7 +10,8 @@ Je Aufnahme <name>_voll.png / _leer.png / _symbole.png / .json:
   ohne fast graue Pixel (Steinsockel, Putz); Farbe je Volk = Median der Volksfläche (Pixel im Farbton der Volksfarbe),
 - ΔE zwischen den Feldarten (Median der Stichproben je Feld, dann Median je Art),
 - Zahlenchips: ΔE zwischen roter Schrift (6/8) und dunkler Schrift (übrige) und Kontrast zum Chip.
-Ergebnis: <ordner>/messung.json und eine Markdown-Tabelle auf der Konsole (mit vorher, falls angegeben).
+Ergebnis: <ordner>/messung.json und eine Markdown-Tabelle auf der Konsole; mit <ordner_vorher> dazu vorher → jetzt
+und je Aufnahme eine Bildtafel tafel_<name>.png (oben vorher, unten jetzt; normal, Rot-, Grün-, Blauschwäche).
 """
 import json
 import sys
@@ -218,7 +219,36 @@ def table(now, before=None):
     return "\n".join(lines)
 
 
+def sheet(now_dir: Path, before_dir: Path):
+    """Je Aufnahme eine Tafel tafel_<name>.png im neuen Ordner: oben vorher, unten jetzt; normal, Rot, Grün, Blau."""
+    for js in sorted(now_dir.glob("*.json")):
+        name = js.stem
+        if name == "messung" or not (before_dir / f"{name}_symbole.png").exists():
+            continue
+        layout = json.loads(js.read_text(encoding="utf-8"))
+        rows = []
+        for d in (before_dir, now_dir):
+            img = Image.open(d / f"{name}_symbole.png").convert("RGB")
+            k = img.width / layout.get("visible", [1280, 720])[0]
+            pts = np.array([p for hx in layout["hexes"] for p in hx["samples"]]) * k
+            x0, y0 = np.maximum(pts.min(0) - 60, 0).astype(int)
+            x1, y1 = np.minimum(pts.max(0) + 60, [img.width, img.height]).astype(int)
+            row = [img.crop((x0, y0, x1, y1))]
+            for c in ("rot", "gruen", "blau"):
+                row.append(Image.open(d / f"{name}_symbole_{c}.png").crop((x0, y0, x1, y1)))
+            rows.append(row)
+        w, h = rows[0][0].size
+        out = Image.new("RGB", (w * 4 + 30, h * 2 + 10), (40, 30, 20))
+        for r, row in enumerate(rows):
+            for c, im in enumerate(row):
+                out.paste(im.resize((w, h)), (c * (w + 10), r * (h + 10)))
+        scale = min(1.0, 2400 / out.width)
+        out.resize((int(out.width * scale), int(out.height * scale)), Image.LANCZOS).save(now_dir / f"tafel_{name}.png")
+
+
 if __name__ == "__main__":
     now = measure(Path(sys.argv[1]))
     before = json.loads((Path(sys.argv[2]) / "messung.json").read_text(encoding="utf-8")) if len(sys.argv) > 2 else None
+    if before:
+        sheet(Path(sys.argv[1]), Path(sys.argv[2]))
     print(table(now, before))
