@@ -65,7 +65,7 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
-## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite" oder "quit" (Sicherheitsfrage).
+## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "delete" (Spielstand löschen?) oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -311,13 +311,14 @@ func _welcome_done() -> void:
 		Settings.save_settings(settings, settings_path)
 
 
-## „Spiel laden“: vier Karten; A lädt, X löscht (mit Rückfrage).
-func _show_load() -> void:
+## „Spiel laden“: vier Karten; A lädt, X löscht (mit Sicherheitsfrage). select = markierter Platz (0 = jüngster).
+func _show_load(select := 0) -> void:
 	page = "load"
 	var v = SaveSlotsView.new()
 	# Auswahl auf dem jüngsten Spielstand (ersetzt das frühere „Fortsetzen“).
-	v.setup("load", SaveSlots.latest())
+	v.setup("load", select if select > 0 else SaveSlots.latest())
 	v.chosen.connect(func(slot: int): load_requested.emit(slot))
+	v.delete_requested.connect(func(slot: int): _ask_delete(slot, _show_load))
 	v.closed.connect(func(): _rebuild_main("load"))
 	_set_widget(v)
 	v.hints_changed.connect(_set_hints)
@@ -325,11 +326,12 @@ func _show_load() -> void:
 
 
 ## Neue Partie, aber alle 4 Plätze belegt: Platz zum Überschreiben wählen (mit Rückfrage).
-func show_overwrite(on_chosen: Callable) -> void:
+func show_overwrite(on_chosen: Callable, select := 0) -> void:
 	page = "overwrite"
 	var v = SaveSlotsView.new()
-	v.setup("overwrite")
+	v.setup("overwrite", select)
 	v.chosen.connect(func(slot: int): on_chosen.call(slot))
+	v.delete_requested.connect(func(slot: int): _ask_delete(slot, func(s: int): show_overwrite(on_chosen, s)))
 	v.closed.connect(func(): _rebuild_main())
 	_set_widget(v)
 	v.hints_changed.connect(_set_hints)
@@ -500,6 +502,22 @@ func _show_achievements() -> void:
 	v.closed.connect(func(): _show_options("achievements"))
 	_set_widget(v)
 	_set_hints([[&"left", "Seite wechseln"], [&"up", "Blättern"], [&"back", "Zurück"]])
+
+
+## Sicherheitsfrage vor dem Löschen eines Spielstands; „Nein“ steht vorn und ist gewählt, damit ein schneller
+## Doppeldruck (X, A) oder ein Klick nichts löscht. back(slot) führt zurück zu den Karten.
+func _ask_delete(slot: int, back: Callable) -> void:
+	page = "delete"
+	var m = MenuList.dialog(_kind)
+	m.setup(tr("Platz %d wirklich löschen?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, löschen"}])
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			SaveSlots.delete(slot)
+			Audio.play("leave", -6.0)
+		back.call(slot))
+	m.cancelled.connect(func(): back.call(slot))
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 func _show_quit() -> void:

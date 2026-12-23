@@ -531,6 +531,8 @@ Blättern,Scroll
 Spiel beenden?,Quit game?
 "Nein, weiterspielen","No, keep playing"
 "Ja, beenden","Yes, quit"
+"Nein, behalten","No, keep it"
+"Ja, löschen","Yes, delete"
 A: fertig · B: abbrechen,A: done · B: cancel
 A: Taste · B: löschen · Y: Leerzeichen · +: fertig,A: key · B: delete · Y: space · +: done
 Leer,Space

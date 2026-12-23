@@ -1920,6 +1920,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Steuerkreuz oder Stick der Tastatur gehen vor: der ruhende Zeiger zählt nicht mehr.
 	if device == InputRouter.KEYBOARD and BoardNav.is_dir(cmd):
 		explain.hovered = {}
+		# Auch die Werkstatt bzw. Baustelle unter dem Zeiger gilt nicht mehr: Die Leiste wandert von der leuchtenden
+		# Werkbank weiter, Karte und A folgen ihr (statt weiter die Werkbank zu öffnen).
+		_map_shop = {}
+		_map_site = false
 	# B nimmt stehende Ertragsschilder weg, solange B sonst nichts tut.
 	if cmd == &"back" and mode in ["roll", "dice", "yield", "bot", "main"] and hud.gains.dismiss():
 		return

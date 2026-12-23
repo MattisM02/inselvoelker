@@ -1133,11 +1133,15 @@ func _test_provision() -> void:
 func _test_tuning() -> void:
 	var base := AGame.load_config()
 	var before := JSON.stringify(base)
-	_ok(is_same(AGame.config_for(base, 4), base), "zu viert gelten die Grundwerte")
+	# Ohne eigenen Eintrag gelten die Grundwerte unverändert (seit #324 hat auch „zu viert“ einen kleinen Eintrag).
+	for n in [2, 3, 4]:
+		if not base.tuning.any(func(t): return int(t.players) == n):
+			_ok(is_same(AGame.config_for(base, n), base), "zu %d ohne Eintrag: Grundwerte" % n)
 	for t in base.tuning:
 		var n := int(t.players)
 		var g := _game(5, PEOPLES.slice(0, n))
-		_ok(not g.cfg.has("players") and g.rules.fleiss_for_resource == t.rules.fleiss_for_resource, "zu %d: angepasste Regelwerte" % n)
+		var fleiss: int = int(t.get("rules", {}).get("fleiss_for_resource", base.rules.fleiss_for_resource))
+		_ok(not g.cfg.has("players") and int(g.rules.fleiss_for_resource) == fleiss, "zu %d: angepasste Regelwerte" % n)
 		_ok(g.rules.stock_limit == base.rules.stock_limit and g.cfg.costs == base.costs, "zu %d: übrige Werte bleiben" % n)
 		for id in base.monuments:
 			_ok(g.cfg.monuments[id].stages.size() == 3 and g.cfg.monuments[id].stages[1].need == base.monuments[id].stages[1].need, "zu %d: Monument-Bedingungen bleiben" % n)
