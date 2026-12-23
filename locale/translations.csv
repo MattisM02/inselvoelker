@@ -57,6 +57,7 @@ Noch %d %s.,%d more %s.
 Zug,turn
 Züge,turns
 Nur im eigenen Zug nach dem Würfeln.,Only on your own turn after rolling.
+Erst die Gratis-Straßen bauen.,Build the free roads first.
 Keine Rohstoffe zum Tauschen.,No resources to trade.
 Von keinem Rohstoff %d Karten zum Tauschen.,You don't have %d cards of any resource to trade.
 Kein eigenes Gebäude am Gebirge.,No building of yours next to mountains.
@@ -324,6 +325,7 @@ eine Stadt,a city
 Niemand hat mehr den Längsten Handelsweg.,Nobody holds the Longest Trade Route anymore.
 %s hat jetzt die Stärkste Wache (%d).,%s now {has|have} the Strongest Guard (%d).
 %s erreicht %d Siegpunkte!,%s {reaches|reach} %d victory points!
+%s hat %d Siegpunkte – Sieg erst zu Beginn des eigenen Zugs.,%s {has|have} %d victory points – victory only counts at the start of one's own turn.
 Testhilfe: %s erhält %s.,Test tool: %s {receives|receive} %s.
 Erste Partie %d/%d,First game %d/%d
 Tutorial %d/%d,Tutorial %d/%d

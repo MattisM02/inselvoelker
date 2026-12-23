@@ -3219,6 +3219,8 @@ func _on_event(kind: String, d: Dictionary) -> void:
 		"win":
 			_note_vp()
 			text = "%s erreicht %d Siegpunkte!" % [_name(d.player), d.vp]
+		"win_waiting":
+			text = "%s hat %d Siegpunkte – Sieg erst zu Beginn des eigenen Zugs." % [_name(d.player), d.vp]
 		"debug_give":
 			text = "Testhilfe: %s erhält %s." % [_name(d.player), Res.describe(d.gained)]
 	_rumble_for(kind, d)
