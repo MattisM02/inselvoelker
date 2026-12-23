@@ -1,7 +1,8 @@
 extends RefCounted
 ## Vier Speicherplätze unter user://saves/slot_1..4.json.
 ## Datei: JSON mit {format, version, saved_at, meta (für die Karten im Menü), state (SaveGame, var_to_str)}.
-## Schreiben ist atomar: erst slot_N.json.tmp, die alte Datei wird zu slot_N.json.bak, dann umbenennen.
+## Schreiben ist atomar: erst slot_N.json.tmp, die alte Datei wird zu slot_N.json.bak (eine unlesbare zu
+## slot_N.json.broken), dann umbenennen.
 ## Ist slot_N.json kaputt oder fehlt sie, lädt read() den letzten vollständigen Stand aus .tmp bzw. .bak.
 
 const SaveGame = preload("res://scripts/core/save_game.gd")
@@ -55,14 +56,13 @@ static func write(slot: int, data: Dictionary) -> String:
 		DirAccess.remove_absolute(tmp)
 		return "Datei unvollständig geschrieben. Ist der Datenträger voll?"
 	if FileAccess.file_exists(p):
-		# Eine kaputte Datei darf die gute Sicherung nicht verdrängen.
-		if _read_file(p).status == "broken":
-			DirAccess.remove_absolute(p)
-		else:
-			if FileAccess.file_exists(bak):
-				DirAccess.remove_absolute(bak)
-			if DirAccess.rename_absolute(p, bak) != OK:
-				return "Datei lässt sich nicht umbenennen."
+		# Eine unlesbare Datei (beschädigt, neuere Spielversion) darf die gute Sicherung nicht verdrängen; sie wird
+		# auch nicht gelöscht, sondern als slot_N.json.broken beiseitegelegt.
+		var aside := bak if _read_file(p).status == "ok" else p + ".broken"
+		if FileAccess.file_exists(aside):
+			DirAccess.remove_absolute(aside)
+		if DirAccess.rename_absolute(p, aside) != OK:
+			return "Datei lässt sich nicht umbenennen."
 	if DirAccess.rename_absolute(tmp, p) != OK:
 		return "Datei lässt sich nicht umbenennen."
 	return ""
@@ -162,7 +162,7 @@ static func any() -> bool:
 static func delete(slot: int) -> void:
 	if not enabled():
 		return
-	for suffix in [".tmp", ".bak", ""]:
+	for suffix in [".tmp", ".bak", ".broken", ""]:
 		var p: String = path(slot) + str(suffix)
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
