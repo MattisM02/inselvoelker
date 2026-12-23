@@ -619,7 +619,7 @@ static func button_box(state := "normal", radius := R_M) -> StyleBoxFlat:
 ## 1024×576); sonst bleibt es unverändert. Nach außen meldet sie höchstens max_size. Siehe scripts/ui/fit_box.gd.
 static func fit_box(panel: Control, max_size: Vector2) -> Container:
 	var box: Container = load("res://scripts/ui/fit_box.gd").new()
-	box.name = "Einpassen"
+	box.name = "Einpassen"  # i18n: aus
 	box.max_size = max_size
 	box.size_flags_horizontal = panel.size_flags_horizontal
 	box.size_flags_vertical = panel.size_flags_vertical
