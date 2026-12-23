@@ -1281,3 +1281,8 @@ Inselwelt,Island world
 Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
 %d Felder · %d Häfen · Ziel %d Punkte (in der Lobby änderbar).,%d fields · %d harbors · goal %d points (adjustable in the lobby).
 Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
+"Warte auf die Antwort von %s. B: Angebot zurückziehen.","Waiting for %s to answer. B: withdraw the offer."
+%s zieht das Angebot an %s zurück.,%s {withdraws|withdraw} the offer to %s.
+Dieses Angebot gilt nicht mehr.,This offer is no longer valid.
+"Verschenken geht nicht – wähle auch, was du bekommst.",Gifting is not allowed – also choose what you get.
+B: Angebot zurückziehen,B: Withdraw offer

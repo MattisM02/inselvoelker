@@ -522,7 +522,8 @@ func _missing(have: Array, need: Array) -> Array:
 func _accept_trade(g) -> bool:
 	var t: Dictionary = g.pending_trade
 	if not g.trade_target_can_pay():
-		last_reason = "kann das nicht bezahlen"
+		# Kein „kann nicht zahlen“: Das verriete bei verdeckten Rohstoffen etwas über die Hand.
+		last_reason = ""
 		return false
 	var me: int = t.to
 	if not levels.is_empty():

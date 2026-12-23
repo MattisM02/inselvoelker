@@ -55,22 +55,34 @@ func _apply_focus(animate: bool) -> void:
 	queue_redraw()
 
 
-## Kurze Druck-Animation (Bestätigen).
+## Kurze Druck-Animation (Bestätigen). Sofort sichtbar: schon im selben Bild dunkel und die Schrift 2 px tiefer,
+## dann hellt der Knopf auf. Schnelle Klicks hintereinander starten von der Ruhelage (die Schrift wandert nie weg).
 func press() -> void:
 	_kill()
 	if not is_inside_tree():
 		return
-	modulate = Color.WHITE
+	var rest := _label.position.y
+	_press_rest = rest
+	modulate = PRESS_SHADE
+	_label.position.y = rest + 2.0
 	_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "modulate", PRESS_SHADE, PRESS_TIME)
-	_tween.parallel().tween_property(_label, "position:y", _label.position.y + 2.0, PRESS_TIME)
+	_tween.tween_interval(PRESS_TIME)
 	_tween.tween_property(self, "modulate", Color.WHITE, RELEASE_TIME)
-	_tween.parallel().tween_property(_label, "position:y", _label.position.y, RELEASE_TIME)
+	_tween.parallel().tween_property(_label, "position:y", rest, RELEASE_TIME)
+	_tween.tween_callback(func(): _press_rest = NAN)
+
+
+## Ruhelage der Schrift während einer Druck-Animation (NAN = keine läuft).
+var _press_rest := NAN
 
 
 func _kill() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+	if not is_nan(_press_rest):
+		_label.position.y = _press_rest
+		_press_rest = NAN
+	modulate = Color.WHITE
 
 
 func _draw() -> void:
