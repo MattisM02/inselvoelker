@@ -47,6 +47,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const VolkCard = preload("res://scripts/ui/volk_card.gd")
 const VolkCardHost = preload("res://scripts/ui/volk_card_host.gd")
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
+const HexBoard = preload("res://scripts/core/hex_board.gd")
 
 ## Sekunden, die der Ertrag nach dem Wurf stehen bleibt.
 ## Zoom der Kamerafahrt zu Zugbeginn (1 = Gesamtansicht): maßvoll, Nachbarinseln und Meer bleiben sichtbar.
@@ -55,8 +56,13 @@ const TURN_ZOOM := 0.72
 const PICK_ZOOM := 0.72
 ## Schwebeplatz der Würfel so weit unter der Bildmitte (Zeilen bei 720), dass die Heimatinsel bei TURN_ZOOM frei bleibt.
 const DICE_HOVER_DROP := 180.0
-## Suchraster für den Zugbeginn-Fokus (Welteinheiten, Feldradius 1), 7 × 7 Punkte um die Inselmitte.
+## Suchraster für den Zugbeginn-Fokus (Welteinheiten, Feldradius 1): 19 × 19 Punkte um die Inselmitte.
 const FOCUS_STEP := 0.5
+const FOCUS_REACH := 9
+## So nah (px) darf ein fremdes Feld der Tafelunterkante kommen, ohne sie zu berühren.
+const TOUCH_GAP := 6.0
+## Eckradius bis zur Wasserlinie: Der Strand reicht über die Feldecken hinaus (BoardView.BEACH_FOOT_H).
+const SHORE_R := 1.25
 ## Computer versetzt den Sturm außerhalb des Bilds: Kamerafahrt (s), Blick aufs Feld (s) und Zoom dabei.
 const STORM_GLIDE := 0.9
 const STORM_LOOK := 0.9
@@ -568,52 +574,119 @@ func _turn_camera() -> void:
 	if c == Vector3.INF:
 		return
 	_zoom_before = -1.0
-	view.glide_to(clear_focus(game.current, c), TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
+	_turn_home = c
+	_turn_focus = clear_focus(game.current, c)
+	view.glide_to(_turn_focus, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
 
 
-## Zugbeginn-Fokus nahe der Heimatinsel, bei dem keine andere Insel halb unter den Spielertafeln hervorschaut
-## (ganz darunter oder ganz daneben ist ruhig). Die Heimatinsel bleibt ganz im freien Bereich.
-func clear_focus(p: int, c: Vector3) -> Vector3:
+## Mitte der Heimatinsel und Ruhepunkt der Kamera seit dem letzten Zugbeginn (INF = keiner).
+var _turn_home := Vector3.INF
+var _turn_focus := Vector3.INF
+
+
+## Schultertasten, solange die Kamera noch auf dem Zugbeginn-Punkt ruht: Der Ruhepunkt weicht auch in der neuen
+## Zoomstufe den Spielertafeln aus (wie zu Zugbeginn). Verschoben, mit Auswahl oder nach einer anderen Fahrt: nichts.
+func _reclear_focus() -> void:
+	if _turn_home == Vector3.INF or view.home_focus != _turn_focus or not view.resting():
+		return
+	_turn_focus = clear_focus(game.current, _turn_home, view.zoom())
+	view.home_focus = _turn_focus
+	view.soften(0.0 if bool(settings.get("reduce_motion", false)) else 0.5)
+
+
+## Fläche der Spielertafeln links oben (bis zur linken Leiste breit); leer, solange keine Tafel steht.
+func panels_rect() -> Rect2:
 	var panels := Rect2()
 	for i in game.players.size():
 		var r: Rect2 = hud.base.player_rect(i)
 		if r.size != Vector2.ZERO:
 			panels = r if panels.size == Vector2.ZERO else panels.merge(r)
+	if panels.size == Vector2.ZERO:
+		return panels
+	return Rect2(0.0, 0.0, maxf(panels.end.x, AHud.LEFT_UI), panels.end.y)
+
+
+## Zugbeginn-Fokus nahe der Heimatinsel, bei dem kein Feld einer anderen Insel halb unter den Spielertafeln
+## hervorschaut oder mit einer Kante an ihre Unterkante stößt (ganz darunter oder ganz daneben ist ruhig).
+## Die Heimatinsel bleibt ganz im freien Bereich. Gesucht wird auf einem Raster um die Inselmitte c; die nächste
+## ruhige Lage gewinnt.
+func clear_focus(p: int, c: Vector3, zoom_to := TURN_ZOOM) -> Vector3:
 	var home: int = int(game.players[p].home) if p < game.players.size() else -1
-	if panels.size == Vector2.ZERO or home < 0 or home >= game.board.islands.size():
+	if panels_rect().size == Vector2.ZERO or home < 0 or home >= game.board.islands.size():
 		return c
-	panels = Rect2(0.0, 0.0, maxf(panels.end.x, AHud.LEFT_UI), panels.end.y)
-	var size := view.view_size()
-	var m: Array = view.fit_margins
-	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
-	var mine: Array = game.board.islands[home].hexes
 	var best := c
 	var best_score := INF
-	var step := FOCUS_STEP
-	for dx in range(-3, 4):
-		for dz in range(-3, 4):
-			var f := c + Vector3(dx * step, 0.0, dz * step)
-			var goal := view.goal_for(f, TURN_ZOOM)
+	# Weg von c kostet wenig (bis zum Rasterrand 0,9), jedes halb verdeckte Feld 1, ein Heimatfeld am Bildrand 100.
+	var per_step := 0.9 / (FOCUS_REACH * sqrt(2.0))
+	for dx in range(-FOCUS_REACH, FOCUS_REACH + 1):
+		for dz in range(-FOCUS_REACH, FOCUS_REACH + 1):
+			var f := c + Vector3(dx * FOCUS_STEP, 0.0, dz * FOCUS_STEP)
+			var goal := view.goal_for(f, zoom_to)
 			if goal.is_empty():
 				return c
-			var score := Vector2(dx, dz).length() * 0.1
-			for hi in game.board.hexes.size():
-				var h = game.board.hexes[hi]
-				if not bool(h.land):
-					continue
-				var w := Vector3(h.pos.x, 0.0, h.pos.y)
-				var s := view.project_goal(w, goal)
-				var rr := (view.project_goal(w + Vector3(0.9, 0.0, 0.0), goal) - s).length()
-				var disc := Rect2(s - Vector2(rr, rr), Vector2(rr, rr) * 2.0)
-				if mine.has(hi):
-					if not free.encloses(disc):
-						score += 100.0
-				elif panels.intersects(disc) and not panels.encloses(disc) and Rect2(Vector2.ZERO, size).intersects(disc):
-					score += 1.0
+			var score := Vector2(dx, dz).length() * per_step
+			if score >= best_score:
+				continue
+			score += focus_trouble(p, goal, best_score - score)
 			if score < best_score:
 				best_score = score
 				best = f
 	return best
+
+
+## Wie unruhig die Kamera goal zu Zugbeginn von p ist: 100 je Heimatfeld, das nicht ganz im freien Bereich liegt
+## oder unter den schwebenden Würfeln, 1 je fremdem Feld halb unter den Tafeln (panel_straddles). Hört auf, sobald
+## limit erreicht ist.
+func focus_trouble(p: int, goal: Dictionary, limit := INF) -> float:
+	var size := view.view_size()
+	var m: Array = view.fit_margins
+	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
+	var dice := view.dice_hover_rect()
+	var trouble := 0.0
+	for hi in game.board.islands[int(game.players[p].home)].hexes:
+		var pts := _hex_on_screen(hi, goal, 1.0)
+		var r := Rect2(pts[0], Vector2.ZERO)
+		for q in pts:
+			r = r.expand(q)
+		if not free.encloses(r) or dice.intersects(r):
+			trouble += 100.0
+		if trouble >= limit:
+			return trouble
+	return trouble + panel_straddles(p, goal, limit - trouble).size()
+
+
+## Sichtbare Landfelder fremder Inseln (nicht die von p), die im Bild liegen und die Tafeln, um TOUCH_GAP vergrößert, nur zum
+## Teil überdecken: Sie schauen halb hervor oder stoßen mit einer Kante an die Tafelunterkante.
+func panel_straddles(p: int, goal: Dictionary, limit := INF) -> Array:
+	var panels := panels_rect().grow(TOUCH_GAP)
+	var screen := Rect2(Vector2.ZERO, view.view_size())
+	var mine: Array = game.board.islands[int(game.players[p].home)].hexes
+	var out: Array = []
+	for hi in game.board.hexes.size():
+		# Felder im Nebel sieht man nicht: Sie dürfen halb unter den Tafeln liegen.
+		if not bool(game.board.hexes[hi].land) or mine.has(hi) or not game.visible.has(hi):
+			continue
+		var inside := 0
+		var seen := false
+		for q in _hex_on_screen(hi, goal):
+			seen = seen or screen.has_point(q)
+			if panels.has_point(q):
+				inside += 1
+		if seen and inside > 0 and inside < 6:
+			out.append(hi)
+			if out.size() >= limit:
+				break
+	return out
+
+
+## Bildpunkte der sechs Ecken von Feld hi für die Kamera goal, mit Strand bis zur Wasserlinie (Eckradius SHORE_R).
+func _hex_on_screen(hi: int, goal: Dictionary, radius := SHORE_R) -> PackedVector2Array:
+	var pos: Vector2 = game.board.hexes[hi].pos
+	var out := PackedVector2Array()
+	for k in 6:
+		var cp := pos + (HexBoard.corner(pos, k) - pos) * radius
+		out.append(view.project_goal(Vector3(cp.x, 0.0, cp.y), goal))
+	return out
 
 
 func _start_roll() -> void:
@@ -1944,9 +2017,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Wie im klassischen Spiel: LB zoomt weg (halten: Gesamtansicht), RB heran.
 	if cmd == &"lb":
 		view.zoom_by(BoardView.ZOOM_STEP)
+		_reclear_focus()
 		return
 	if cmd == &"rb":
 		view.zoom_by(-BoardView.ZOOM_STEP)
+		_reclear_focus()
 		return
 	# Angebot wartet auf einen Menschen an einem anderen Gerät: Der Anbieter zieht es mit B zurück.
 	if mode == "offer" and cmd == &"back" and trade.can_withdraw(device):
