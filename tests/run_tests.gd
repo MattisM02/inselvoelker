@@ -7917,9 +7917,23 @@ func test_web_shell() -> void:
 	check(shell != "", "tools/web/shell.html vorhanden")
 	for mark in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_THREADS_ENABLED", "$GODOT_PROJECT_NAME", "$GODOT_HEAD_INCLUDE"]:
 		check(mark in shell, "Seite enthält den Platzhalter %s" % mark)
-	check("window.ivBereit" in shell, "Seite wartet auf das erste Bild des Spiels")
-	check("shader_vorrat.bin" in shell and "KHR_parallel_shader_compile" in shell, "Seite wärmt die Shader vor")
-	check("ivBereit" in FileAccess.get_file_as_string("res://scripts/platform/web_env.gd"), "Spiel meldet das erste Bild")
+	var start := FileAccess.get_file_as_string("res://tools/web/iv_start.js")
+	var web := FileAccess.get_file_as_string("res://tools/web/iv_web.js")
+	check("window.ivBereit" in start and "window.ivBereit" in web, "Seite wartet auf das erste Bild des Spiels")
+	check("shader_vorrat.bin" in start and "KHR_parallel_shader_compile" in start, "Seite wärmt die Shader vor")
+	var env := FileAccess.get_file_as_string("res://scripts/platform/web_env.gd")
+	check("ivBereit" in env and "_web.bereit()" in env, "Spiel meldet das erste Bild")
+	# Sicherheit (docs/security.md, Teil 2): Inhaltsrichtlinie ohne eingebettete Skripte/Stile und ohne eval.
+	check("Content-Security-Policy" in shell and not ("'unsafe-inline'" in shell) and not ("'unsafe-eval'" in shell) and "'wasm-unsafe-eval'" in shell, "Seite hat eine strenge Inhaltsrichtlinie")
+	check(not ("<style" in shell) and not (" style=" in shell), "Seite ohne eingebettete Stile")
+	var inline := RegEx.create_from_string("<script(?![^>]*\\b(src=|type=\"application/json\"))[^>]*>")
+	check(inline.search(shell) == null, "Seite ohne eingebettete Skripte")
+	for f in ["iv_start.js", "iv_web.js", "iv_seite.css", "datenschutz.html", "seite_sichern.mjs"]:
+		check(FileAccess.file_exists("res://tools/web/" + f), "Seitendatei %s vorhanden" % f)
+	check("seite_sichern.mjs" in FileAccess.get_file_as_string("res://tools/export_web.sh"), "Export setzt Prüfsummen und prüft die Seite")
+	check('href="datenschutz.html"' in shell, "Ladebild verweist auf den Datenschutz")
+	for path in ["res://scripts/platform/web_env.gd", "res://scripts/platform/web_musik.gd"]:
+		check(not ("JavaScriptBridge.eval" in FileAccess.get_file_as_string(path)), "%s führt kein JavaScript-Text aus" % path.get_file())
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
 	check('html/custom_html_shell="res://tools/web/shell.html"' in presets, "Vorgabe „Web“ nutzt die eigene Seite")
 	check("variant/thread_support=false" in presets, "Web-Export bleibt bei einem Faden (läuft ohne besondere Kopfzeilen)")

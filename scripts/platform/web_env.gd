@@ -13,7 +13,7 @@ signal storage_note_changed
 
 ## Tests: 1 = so tun, als liefe das Spiel im Browser; 0 = nie; -1 = echt.
 static var force := -1
-## Privates Fenster erkannt (Browser-Auskunft, siehe _PRIVATE_JS).
+## Privates Fenster erkannt (Auskunft der Seite, tools/web/iv_web.js).
 static var private_window := false
 
 ## Vollbild wie es die Optionen gerade zeigen (true = Vollbild) und Rückmeldung, wenn der Browser etwas
@@ -33,30 +33,11 @@ var _vis_cb: JavaScriptObject
 var _private_known := false
 var _notice: CanvasLayer
 
-## Privates Fenster: Chrome/Edge geben dort weniger Speicherplatz frei als der Skriptspeicher groß ist;
-## Firefox kennt dort keine Service Worker; Safari verweigert das Dateisystem der Seite.
-const _PRIVATE_JS := """
-(function () {
-	window.__iv_privat = null;
-	var fertig = function (v) { if (window.__iv_privat === null) { window.__iv_privat = v; } };
-	try {
-		if (navigator.storage && navigator.storage.persist) { navigator.storage.persist().catch(function () {}); }
-		var ua = navigator.userAgent;
-		if (/Firefox/.test(ua)) { fertig(navigator.serviceWorker === undefined); return; }
-		if (window.performance && performance.memory && navigator.storage && navigator.storage.estimate) {
-			navigator.storage.estimate().then(function (e) {
-				fertig(e.quota < performance.memory.jsHeapSizeLimit);
-			}, function () { fertig(false); });
-			return;
-		}
-		if (navigator.storage && navigator.storage.getDirectory) {
-			navigator.storage.getDirectory().then(function () { fertig(false); }, function () { fertig(true); });
-			return;
-		}
-		fertig(false);
-	} catch (e) { fertig(false); }
-})();
-"""  # i18n: aus
+## Seite des Web-Exports (tools/web/iv_web.js, window.ivWeb): feste Funktionen statt JavaScript-Text, denn die
+## Inhaltsrichtlinie der Seite verbietet eval. Fehlt ivWeb (ältere Seite), bleibt alles still aus.
+var _web: JavaScriptObject
+
+  # i18n: aus
 
 
 static func is_web() -> bool:
@@ -111,7 +92,7 @@ func _ready() -> void:
 	if not OS.has_feature("web"):
 		return
 	_full = _is_full()
-	JavaScriptBridge.eval(_PRIVATE_JS, true)
+	_web = JavaScriptBridge.get_interface("ivWeb")
 	_vis_cb = JavaScriptBridge.create_callback(_on_visibility)
 	var doc := JavaScriptBridge.get_interface("document")
 	if doc != null:
@@ -123,7 +104,8 @@ func _ready() -> void:
 func _report_first_frame() -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	JavaScriptBridge.eval("if (window.ivBereit) { window.ivBereit(); }", true)  # i18n: aus
+	if _web != null:
+		_web.bereit()  # ruft window.ivBereit der Seite
 
 
 func _process(delta: float) -> void:
@@ -152,21 +134,20 @@ static func _is_full() -> bool:
 ## Im Vollbild gehört Esc sonst dem Browser (verlässt das Vollbild); mit Keyboard Lock kommt Esc im Spiel an
 ## (Pause/Zurück), langes Halten verlässt das Vollbild weiterhin. Am Handy das Querformat festhalten.
 func _lock_keys(on: bool) -> void:
+	if _web == null:
+		return
 	if on:
-		JavaScriptBridge.eval("""
-			try { if (navigator.keyboard && navigator.keyboard.lock) { navigator.keyboard.lock(['Escape']).catch(function () {}); } } catch (e) {}
-			try { if (screen.orientation && screen.orientation.lock) { screen.orientation.lock('landscape').catch(function () {}); } } catch (e) {}
-		""", true)  # i18n: aus
+		_web.sperren()
 	else:
-		JavaScriptBridge.eval("""
-			try { if (navigator.keyboard && navigator.keyboard.unlock) { navigator.keyboard.unlock(); } } catch (e) {}
-		""", true)  # i18n: aus
+		_web.freigeben()
 
 
 func _poll_private() -> void:
 	if _private_known:
 		return
-	var v = JavaScriptBridge.eval("window.__iv_privat === null ? -1 : (window.__iv_privat ? 1 : 0)", true)  # i18n: aus
+	if _web == null:
+		return
+	var v = _web.privatStand()
 	if v == null or int(v) < 0:
 		return
 	_private_known = true
@@ -177,8 +158,8 @@ func _poll_private() -> void:
 
 ## Tab verdeckt oder wieder vorn. Läuft direkt im Ereignis des Browsers, auch wenn das Spiel gerade steht.
 func _on_visibility(_args: Array) -> void:
-	var hidden := str(JavaScriptBridge.eval("document.visibilityState", true)) == "hidden"  # i18n: aus
-	set_hidden(hidden)
+	if _web != null:
+		set_hidden(bool(_web.verdeckt()))
 
 
 ## Verdeckt: Fokusverlust melden (die Partie pausiert, gehaltene Tasten lösen sich) und Ton aus.

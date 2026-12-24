@@ -49,6 +49,7 @@ controller und layout als Unterprozesse; der Läufer startet sie als eigene Reih
 | archipel_netz | `tests/archipel_net_test.gd` | Archipel-Regelkern über die Leitung, Host und Gast in einem Prozess |
 | netz | `tests/net_test.gd` | Netzwerkschicht, Protokoll, Regelprüfung am Host |
 | netz_fuzz | `tests/net_fuzz_test.gd` | kaputte, zu große, fremde Nachrichten an den Host |
+| netz_browserweg | `tests/web_weg_test.gd` | Spielprotokoll über einen Relay-Dienst wie `web/dienst` (Browser-Weg): Mitschnitt, falscher Code, Wiederholung, veränderte Pakete, Müll, Flut, gefälschte Züge, Kartenleck |
 | netz_lag | `tests/net_lag_test.gd` | Verzögerung, Verlust, Ausfall; jeder Fall in eigenem Prozess |
 | treffen | `tests/meet_test.gd` | kurzer Code: nachgebaute Vermittlung, STUN, Rundruf |
 | lochstanzen | `tests/punch_test.gd` | Lochstanzen durch nachgebaute Heimrouter |
