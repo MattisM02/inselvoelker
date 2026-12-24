@@ -15,6 +15,7 @@ const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
 const Zivil = preload("res://scripts/aufbau/inhalt/gebaeude/g_zivil.gd")
 const Militaer = preload("res://scripts/aufbau/inhalt/gebaeude/g_militaer.gd")
 const Wahrzeichen = preload("res://scripts/aufbau/inhalt/gebaeude/g_wahrzeichen.gd")
+const Neu = preload("res://scripts/aufbau/inhalt/gebaeude/g_neu.gd")
 
 const GRUNDRISS := 0
 const HALBFERTIG := 1
@@ -39,6 +40,14 @@ const ARTEN := {
 	"lehmhuette": {"name": "Lehmhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
 	"palisade": {"name": "Palisade", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
 	"palisadentor": {"name": "Palisadentor", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"steinmauer": {"name": "Steinmauer", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"steinmauertor": {"name": "Steinmauertor", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"steinturm": {"name": "Steinwachturm", "r": 1.8, "gruppe": "militaer"},  # i18n: aus
+	"eckturm": {"name": "Eckbastion", "r": 2.2, "gruppe": "militaer"},  # i18n: aus
+	"markt": {"name": "Markt", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
+	"brunnen": {"name": "Brunnen", "r": 1.6, "gruppe": "dorf"},  # i18n: aus
+	"werkstatt": {"name": "Werkstatt", "r": 2.4, "gruppe": "arbeit"},  # i18n: aus
+	"taverne": {"name": "Taverne", "r": 2.6, "gruppe": "dorf"},  # i18n: aus
 	"wahrzeichen_handelsliga": {"name": "Kontor der Handelsliga", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
@@ -155,6 +164,22 @@ static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
 			Militaer.palisade(b)
 		"palisadentor":
 			Militaer.palisadentor(b)
+		"steinmauer":
+			Neu.steinmauer(b)
+		"steinmauertor":
+			Neu.steinmauertor(b)
+		"steinturm":
+			Neu.steinturm(b)
+		"eckturm":
+			Neu.eckturm(b)
+		"markt":
+			Neu.markt(b)
+		"brunnen":
+			Neu.brunnen(b)
+		"werkstatt":
+			Neu.werkstatt(b)
+		"taverne":
+			Neu.taverne(b)
 		"wahrzeichen":
 			Wahrzeichen.bauen(b, b.s.volk)
 		_:

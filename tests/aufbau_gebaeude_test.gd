@@ -24,7 +24,7 @@ func _ready() -> void:
 	add_child(demo)
 	for i in 4:
 		await get_tree().process_frame
-	check(demo.ansichten.size() == 6, "Demo hat 6 Ansichten (ist %d)" % demo.ansichten.size())
+	check(demo.ansichten.size() == 8, "Demo hat 8 Ansichten (ist %d)" % demo.ansichten.size())
 	for i in demo.ansichten.size():
 		demo.zeige(i)
 		await get_tree().process_frame

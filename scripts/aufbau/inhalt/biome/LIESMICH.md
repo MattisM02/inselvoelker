@@ -6,6 +6,7 @@ keine Bilder. Nichts hier hängt an der laufenden Aufbau-Szene; der Einbau gesch
 Maßstab: 1 Einheit ≈ 1 m, Ursprung jedes Props am Boden in der Mitte, Blick nach +Z.
 Biom-Namen: `wiese`, `wald`, `fels`, `lehm`, `korn`, `heide`.
 
+Kontaktbögen aller Varianten: `tools/aufbau_umgebung_bogen.tscn` (`-- --ordner=<Ordner>`).
 Vorschau: `scenes/aufbau/demo_biome.tscn` (Tasten 1–6 Biom, 7 Katalog, 0 Übersicht, Leertaste Abbau anhalten).
 Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_biome_inhalt_test.tscn`
 
@@ -28,13 +29,13 @@ Rohstoffe mit drei Stufen (`VOLL` 0, `HALB` 1, `LEER` 2):
 
 | Art | Biom | Varianten | voll → halb → leer |
 | --- | --- | --- | --- |
-| `tree` | wald | 0 Tanne, 1 Laubbaum, 2 Birke, 3 junge Tanne | Baum → Stumpf und liegender Stamm (längs +X) → Stumpf |
-| `rock` | fels | 0 rostwarmes Erz, 1 dunkles Erz | Felsgruppe mit Adern → angebrochen mit Geröll → Geröllrest |
+| `tree` | wald | 0 Tanne, 1 Laubbaum, 2 Birke, 3 junge Tanne, 4 Kiefer, 5 Eiche, 6 schlanke Fichte, 7 goldgrüner Ahorn | Baum → Stumpf und liegender Stamm (längs +X) → Stumpf |
+| `rock` | fels | 0 breite Gruppe mit rostwarmem Erz, 1 aufragende Platten mit dunklem Erz | Felsgruppe mit Adern → angebrochen mit Geröll → Geröllrest |
 | `clay` | lehm | 0 groß, 1 kleiner | Lehmhügel → halbe Grube → leere Grube |
 | `grain` | korn | 0, 1 | reifes Korn → halb gemäht mit Garbe → Stoppeln |
 | `schaf` | heide | 0 dunkles Gesicht, 1 helles | volle Wolle → halb geschoren → geschoren |
 
-Deko (nur Varianten): `busch` 3, `blume` 3, `stein` 3, `heidekraut` 3, `gras` 2, `farn`, `stumpf`, `stamm`,
+Deko (nur Varianten): `busch` 3, `blume` 3, `stein` 4 (3 = bemooster Findling), `heidekraut` 3, `gras` 2, `farn`, `stumpf`, `stamm`,
 `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an `BiProps.schlot_muendung()`), `saat` 3
 (wachsendes Korn: Keimling, grün, fast reif).
 
