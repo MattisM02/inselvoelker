@@ -7830,6 +7830,15 @@ func test_web_env() -> void:
 	var Web = load("res://scripts/platform/web_env.gd")
 	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
 	check(not Web.is_web(), "Tests laufen nicht als Browser")
+	# 3D-Auflösung am Handy: PC nie begrenzt, Handy auf höchstens 1600 × 900 Bildpunkte, nie unter die Hälfte.
+	eq(Web.cap_3d(Vector2i(3840, 2160), false), 1.0, "PC im Browser: volle 3D-Auflösung")
+	eq(Web.cap_3d(Vector2i(1280, 720), true), 1.0, "kleines Handybild: volle 3D-Auflösung")
+	var cap: float = Web.cap_3d(Vector2i(2532, 1170), true)
+	check(cap < 1.0 and absf(2532.0 * 1170.0 * cap * cap - float(Web.MAX_3D_PIXELS)) < 2000.0, "Handy 2532 × 1170: 3D auf 1600 × 900 Bildpunkte begrenzt (%.2f)" % cap)
+	eq(Web.cap_3d(Vector2i(7680, 4320), true), Web.MIN_3D_SCALE, "nie unter die halbe Auflösung")
+	var root_scale := root.scaling_3d_scale
+	Settings.apply_3d_scale(root)
+	eq(root.scaling_3d_scale, root_scale, "Windows: 3D-Auflösung unverändert")
 	check("quit" in ids.call(), "Windows: „Spiel beenden“ im Menü")
 	eq(Web.storage_note(), "", "Windows: kein Speicherhinweis")
 	var o = OptionsList.new()
