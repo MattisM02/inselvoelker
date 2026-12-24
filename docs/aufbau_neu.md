@@ -119,7 +119,29 @@ Mattis: „vielfältige Animationen“ – Insulaner und Welt sollen leben, Low 
   Fels, Hasen, Rebhühner, Bienen auf Wiese und Korn, Kaninchen und Krähen auf der Heide. Sie weichen den Insulanern
   und fliehen, wenn ein Baum fällt. Am fertigen Acker picken Hühner, am Pferch steht ein Esel.
 - Dorfbild (Dekor-Bibliothek): Der Vorrat liegt hinter dem Dorfplatz, je Ware ein Stapel in drei Größen.
-  Trampelpfade führen vom Dorfplatz zu jedem Gebäude und liegen auf Bodenhöhe (Zierde; gelaufen wird frei).
+
+## Selbst setzen: Wege, Zäune, Zierde
+
+Die Leiste hat drei Seiten mit je neun festen Plätzen: **Bauen**, **Wege und Zäune**, **Zierde**. Blättern mit
+Hoch/Runter bei offener Leiste oder mit dem Seitenwähler links daneben (Maus, Finger). Die Plätze bleiben, wo sie sind.
+
+| Seite | Plätze |
+| --- | --- |
+| Wege und Zäune | Trampelpfad (frei), Pflaster (1 Lehm), Holzzaun, Zauntor, Flechtzaun (je 1 Holz), Steinmauer (2 Lehm), Mauertor (2 Lehm, 1 Holz), Mauerpfeiler (1 Lehm), Abräumen |
+| Zierde | Fackel, Brunnen, Bank, Blumenbeet, Pflanzkübel, Fahne, Marktstand, Vogelscheuche, Abräumen |
+
+- **Wege** sind Kacheln von 4 × 4 und rasten ein; das passende Stück (gerade, Kurve, Abzweig, Kreuzung) wählt sich
+  aus den Nachbarn. Auf Wegen laufen Insulaner schneller (Trampelpfad 15 %, Pflaster 35 %) – der Nutzen des Wegs.
+- **Zäune, Mauern, Tore** sind Abschnitte von 4 an den Kachelkanten, mit LB/RB (Q/E) längs oder quer. Sie sind
+  bisher Dorfbild und halten niemanden auf (Kampf ist offen).
+- **Zierde** steht frei, in acht Drehungen. Die Fackel brennt von selbst, wenn es dunkel wird.
+- Alles liegt bündig: Wege, Zäune und Mauern folgen Ecke für Ecke dem Boden, Einzelstücke stehen auf Bodenhöhe.
+  Zu steile Stellen, Gebäude, Quellen und belegte Plätze färben den Geist rot.
+- Gesetztes bleibt am Zeiger, solange der Vorrat reicht (einen Weg Kachel für Kachel legen). **Abräumen** nimmt
+  eigenes Gesetztes wieder weg (ohne Erstattung). Ein Gebäude auf einem Weg räumt ihn darunter weg.
+- Befehle im Regelkern: `deco [typ, x, z, rot]`, `clear [x, z]`; Werte in `data/dorf.json` (`decor`, `decor_pages`).
+- Die Trampelpfade, die bis Stufe 2f von allein entstanden, gibt es nicht mehr: Sie sahen aus wie gesetzte Wege,
+  wirkten aber nicht.
 - Alles aus dem Code (Vertex-Shader, MultiMesh), nichts vorgerendert; „Bewegung reduzieren“ in den Optionen
   beruhigt es.
 
@@ -208,8 +230,8 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
    Speichern, Schmiede, Kaserne, Wächter, Banner. Ein Dorf, ein Mensch.
 2. **Inhalt aus den Bibliotheken (erledigt):** Gebäude je Volk, Quellen mit Abbau-Stufen, weites Land, Gebäude
    bündig auf Fundamenten, Figuren, Tageszeit und Wetter, Tiere, Vorräte und Pfade.
-3. **Ziviler Kreislauf rund machen:** Ziel der Partie (Wahrzeichen), Forsthaus und Nachwachsen, Ziegelei und
-   Werkzeug als Ketten, Markt, Zäune und Wege zum Selbersetzen, wortlose Einführung in Bildern, Ton.
+3. **Ziviler Kreislauf rund machen:** Wege, Zäune und Zierde selbst setzen (erledigt); Ziel der Partie
+   (Wahrzeichen), Forsthaus und Nachwachsen, Ziegelei und Werkzeug als Ketten, Markt, wortlose Einführung, Ton.
 4. **Militär:** Wachturm, zwei bis drei Truppenarten aus Waffen plus einer zweiten Ware, Gegner und Kampf nach
    Mattis' Entscheidung, mehrere Trupps mit je eigenem Banner.
 5. **Völker:** die Züge aus der Tabelle oben, je Volk eine eigene Truppe, vielleicht ein Anführer.

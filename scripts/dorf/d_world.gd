@@ -49,7 +49,6 @@ const STOCK_WARES: Array = ["holz", "lehm", "wolle", "getreide", "erz"]
 ## Ab so viel von einer Ware ist ihr Stapel am Dorfplatz voll.
 const STOCK_FULL := 60.0
 const STOCK_SPOTS: Array = [Vector3(-3.3, 0, -3.6), Vector3(-1.65, 0, -4.1), Vector3(0, 0, -4.3), Vector3(1.65, 0, -4.1), Vector3(3.3, 0, -3.6)]
-const PATH_CELL := 4.0
 ## Wild in Wald und Fels, Kleintiere auf Wiese, Korn und Heide, Hoftiere am Acker: Tier-Bibliothek
 ## (scripts/aufbau/inhalt/tiere). Die Tiere leben von selbst und weichen den Insulanern.
 const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
@@ -57,8 +56,8 @@ const WILD_SPOTS := 9
 var leben
 var _farm := {}
 var _stock := {}
-var _paths: Node3D
-var _path_key := ""
+var _props: Node3D
+var _props_rev := -1
 ## Tag von 6 bis 21 Uhr in zehn Minuten, die Nacht in anderthalb.
 const DAWN := 6.0
 const DUSK := 21.0
@@ -848,76 +847,82 @@ func stock_type(p: int, r: int) -> String:
 	return str(_stock.get("%d|%d" % [p, r], {}).get("type", ""))
 
 
-func _path_cell(at: Vector2) -> Vector2i:
-	return Vector2i(int(floor(at.x / PATH_CELL)), int(floor(at.y / PATH_CELL)))
+## Legt ein Mesh auf das Gelände: Jede Ecke rückt um die Bodenhöhe an ihrem Ort (Wege und Zäune folgen dem Boden).
+func drape(mesh: Mesh, xf: Transform3D) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for n in verts.size():
+		var w := xf * verts[n]
+		verts[n].y += ground(w.x, w.z) - xf.origin.y
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
 
 
-## Trampelpfade vom Dorfplatz zu jedem Gebäude (Zierde: Die Insulaner laufen weiter frei). Kacheln von 4 × 4, die
-## Stücke wählt die Bibliothek aus den Anschlüssen der Nachbarn.
-func _sync_paths() -> void:
-	var key := ""
-	for b in game.buildings:
-		key += "%d," % int(b.id)
-	if key == _path_key:
-		return
-	_path_key = key
-	if _paths != null:
-		_paths.queue_free()
-	_paths = Node3D.new()
-	_paths.name = "Pfade"  # i18n: aus
-	add_child(_paths)
-	var cells := {}
-	for b in game.buildings:
-		if str(b.type) == "dorfplatz":
-			continue
-		var hall: Vector2 = game.players[int(b.p)].start
-		var from := _path_cell(Vector2(b.x, b.z))
-		var to := _path_cell(hall)
-		var c := from
-		cells[c] = true
-		while c.x != to.x:
-			c.x += signi(to.x - c.x)
-			cells[c] = true
-		while c.y != to.y:
-			c.y += signi(to.y - c.y)
-			cells[c] = true
-	# Keine Kachel unter Gebäuden, an Quellen oder am Hang.
-	for c in cells.keys():
-		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
-		var bad := false
-		for b in game.buildings:
-			if mid.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.4:
-				bad = true
-		for nd in game.nodes:
-			if int(nd.left) > 0 and mid.distance_to(Vector2(nd.x, nd.z)) < 2.4:
-				bad = true
-		var lo := 1e9
-		var hi := -1e9
-		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
-			var h := ground(mid.x + o.x, mid.y + o.y)
-			lo = minf(lo, h)
-			hi = maxf(hi, h)
-		if bad or hi - lo > 0.35:
-			cells.erase(c)
-	for c in cells:
-		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
-		var k: Dictionary = Dekor.weg_kachel("pfad", cells.has(c + Vector2i(-1, 0)), cells.has(c + Vector2i(0, 1)),
+## Lage eines gesetzten Teils: Ort auf Bodenhöhe, Drehung nach Art.
+func prop_xf(type: String, x: float, z: float, rot: int) -> Transform3D:
+	var yaw := rot * PI * 0.5 if game.deco_kind(type) == "zaun" else rot * PI * 0.25
+	return Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), Vector3(x, ground(x, z), z))
+
+
+## Mesh eines Teils, wie es am Ort liegt (Wege wählen ihr Stück nach den Nachbarn; Wege und Zäune folgen dem Boden).
+## Gibt [mesh, transform] zurück.
+func prop_mesh(type: String, x: float, z: float, rot: int, p: int, cells := {}) -> Array:
+	var kind := game.deco_kind(type)
+	var xf := prop_xf(type, x, z, rot)
+	var mesh: Mesh
+	if kind == "weg":
+		var c := Vector2i(int(floor(x / 4.0)), int(floor(z / 4.0)))
+		var piece: Dictionary = Dekor.weg_kachel(type, cells.has(c + Vector2i(-1, 0)), cells.has(c + Vector2i(0, 1)),
 			cells.has(c + Vector2i(1, 0)), cells.has(c + Vector2i(0, -1)))
-		var mi := MeshInstance3D.new()
-		mi.mesh = Dekor.dekor_mesh(str(k.typ))
-		mi.material_override = Dekor.material()
-		mi.rotation.y = float(k.dreh)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var top := -1e9
-		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
-			top = maxf(top, ground(mid.x + o.x, mid.y + o.y))
-		mi.position = Vector3(mid.x, top - 0.02, mid.y)
-		_paths.add_child(mi)
+		xf.basis = Basis.from_euler(Vector3(0, float(piece.dreh), 0))
+		mesh = Dekor.dekor_mesh(str(piece.typ))
+	else:
+		mesh = Dekor.dekor_mesh(type, _colors[p])
+	if kind != "teil":
+		xf.origin.y += 0.03
+		mesh = drape(mesh, xf)
+	return [mesh, xf]
 
 
-## Anzahl der Pfadkacheln (Test).
-func path_tiles() -> int:
-	return 0 if _paths == null else _paths.get_child_count()
+## Alles, was Spieler gesetzt haben (Wege, Zäune, Zierde). Baut neu, sobald sich etwas ändert.
+func _sync_props() -> void:
+	if _props_rev == game.props_rev and _props != null:
+		return
+	_props_rev = game.props_rev
+	if _props != null:
+		_props.queue_free()
+	_props = Node3D.new()
+	_props.name = "Gesetztes"  # i18n: aus
+	add_child(_props)
+	var cells := {}
+	for pr in game.props:
+		if game.deco_kind(str(pr.type)) == "weg":
+			cells[Vector2i(int(floor(float(pr.x) / 4.0)), int(floor(float(pr.z) / 4.0)))] = true
+	for pr in game.props:
+		var type := str(pr.type)
+		var node: Node3D
+		if type == "fackel":
+			# Die Fackel des Wetters brennt von selbst, wenn es dunkel wird.
+			node = wetter.lichter.fackel()
+			node.transform = prop_xf(type, float(pr.x), float(pr.z), int(pr.rot))
+		else:
+			var got := prop_mesh(type, float(pr.x), float(pr.z), int(pr.rot), int(pr.p), cells)
+			var mi := MeshInstance3D.new()
+			mi.mesh = got[0]
+			mi.material_override = Dekor.material()
+			mi.transform = got[1]
+			if game.deco_kind(type) == "weg":
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node = mi
+		node.set_meta("prop", int(pr.id))
+		_props.add_child(node)
+
+
+## Gesetzte Teile in der Ansicht (Test).
+func prop_nodes() -> Array:
+	return [] if _props == null else _props.get_children()
 
 
 func _walkable(x: float, z: float) -> bool:
@@ -1127,18 +1132,47 @@ func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0) -> vo
 		_ghost.visible = false
 		return
 	_ghost.visible = true
+	(_ghost_ring.material_override as StandardMaterial3D).albedo_color = Color("#cfe6a6") if ok else Color("#e5927c")
+	(_ghost_ring.material_override as StandardMaterial3D).emission = Color("#cfe6a6") if ok else Color("#e5927c")
+	_ghost_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
+	if _ghost_ring.mesh == null:
+		_ghost_ring.mesh = DMesh.ring(1.0, 0.1)
+	_ghost_mesh.position = Vector3.ZERO
+	if type == "abreissen" or game.deco_kind(type) != "":
+		# Gesetztes aus der Dekor-Bibliothek: liegt schon als Geist so, wie es später liegt. Abräumen zeigt nur den Ring.
+		_ghost.position = Vector3(at.x, ground(at.x, at.y), at.y)
+		_ghost_mesh.visible = type != "abreissen"
+		var ring_r := 1.3
+		if type != "abreissen":
+			var got := prop_mesh(type, at.x, at.y, rot, p, _ghost_cells(type, at))
+			var xf: Transform3D = got[1]
+			_ghost_mesh.mesh = got[0]
+			_ghost_mesh.rotation = xf.basis.get_euler()
+			_ghost_mesh.position = Vector3(0, xf.origin.y - _ghost.position.y + 0.03, 0)
+			ring_r = 2.6 if game.deco_kind(type) != "teil" else maxf(0.8, Dekor.radius(type) + 0.3)
+		_ghost_ring.scale = Vector3(ring_r, 1, ring_r)
+		_ghost_ring.position.y = 0.2
+		return
+	_ghost_mesh.visible = true
 	var top := ground(at.x, at.y) if type == "banner" else site_span(type, at.x, at.y, rot).y
 	_ghost.position = Vector3(at.x, top + 0.03, at.y)
 	_ghost_mesh.mesh = building_mesh(type, _colors[p])
 	_ghost_mesh.rotation.y = rot * PI * 0.25
-	_ghost_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
 	var r := float(game.cfg.guard.ring) + 0.8 if type == "banner" else float(game.cfg.buildings[type].radius)
-	if _ghost_ring.mesh == null:
-		_ghost_ring.mesh = DMesh.ring(1.0, 0.1)
 	_ghost_ring.scale = Vector3(r, 1, r)
 	_ghost_ring.position.y = 0.2
-	(_ghost_ring.material_override as StandardMaterial3D).albedo_color = Color("#cfe6a6") if ok else Color("#e5927c")
-	(_ghost_ring.material_override as StandardMaterial3D).emission = Color("#cfe6a6") if ok else Color("#e5927c")
+
+
+## Nachbarn eines Wegs am Zeiger, damit der Geist schon das passende Stück zeigt.
+func _ghost_cells(type: String, at: Vector2) -> Dictionary:
+	var cells := {}
+	if game.deco_kind(type) != "weg":
+		return cells
+	for pr in game.props:
+		if game.deco_kind(str(pr.type)) == "weg":
+			cells[Vector2i(int(floor(float(pr.x) / 4.0)), int(floor(float(pr.z) / 4.0)))] = true
+	cells[Vector2i(int(floor(at.x / 4.0)), int(floor(at.y / 4.0)))] = true
+	return cells
 
 
 # --- Kamera -----------------------------------------------------------------------
@@ -1238,7 +1272,7 @@ func screen_of(at: Vector2, up := 0.0) -> Vector2:
 func sync() -> void:
 	_sync_buildings()
 	_sync_stock()
-	_sync_paths()
+	_sync_props()
 	_sync_farm()
 	_refresh_nodes()
 
@@ -1256,6 +1290,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_graze()
 	_fly()
 	BiMesh.setze_wind(0.0 if reduced else 1.0)
+	_sync_props()
 	if running:
 		_weather(delta)
 	leben.set_process(running)

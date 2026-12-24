@@ -15,8 +15,14 @@ const STOCK := Rect2(14, 12, 372, 46)
 const FOLK := Rect2(394, 12, 168, 46)
 ## Wehr: Waffen im Vorrat und Wächter.
 const WEHR := Rect2(570, 12, 150, 46)
+## Seitenwähler links neben der Leiste (fest): Bauen, Wege und Zäune, Zierde.
+const TAB_W := 40.0
 ## Plätze der Bauleiste: Gebäude aus dorf.json, dann Insulaner, Wächter und Sammelbanner.
 var slots: Array = []
+## Alle Seiten der Leiste, jede mit gleich vielen Plätzen (die Plätze bleiben, wo sie sind).
+var pages: Array = []
+var page := 0
+var tab_hover := false
 
 var game: DGame
 var me := 0
@@ -47,6 +53,10 @@ func _ready() -> void:
 	slots.append("insulaner")
 	slots.append("waechter")
 	slots.append("banner")
+	pages = [slots]
+	for pg in game.cfg.get("decor_pages", []):
+		if (pg as Array).size() == slots.size():
+			pages.append((pg as Array).duplicate())
 	_shown = (game.players[me].res as Array).duplicate()
 
 
@@ -66,6 +76,21 @@ func bar_rect(i: int) -> Rect2:
 	return Rect2(Vector2((size.x - width) * 0.5 + i * (SLOT.x + SLOT_GAP), size.y - SLOT.y - 14.0), SLOT)
 
 
+func tab_rect() -> Rect2:
+	var first := bar_rect(0)
+	return Rect2(first.position.x - TAB_W - SLOT_GAP, first.position.y, TAB_W, SLOT.y)
+
+
+## Wechselt die Seite der Leiste (reihum).
+func set_page(n: int) -> void:
+	page = posmod(n, pages.size())
+	slots = pages[page]
+
+
+func is_deco(kind: String) -> bool:
+	return kind == "abreissen" or game.deco_kind(kind) != ""
+
+
 ## Platz der Bauleiste unter einem Bildpunkt (-1 = keiner).
 func hit(pos: Vector2) -> int:
 	for i in slots.size():
@@ -76,15 +101,17 @@ func hit(pos: Vector2) -> int:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos)
+	return hit(pos) >= 0 or tab_rect().has_point(pos) or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos)
 
 
 func slot_cost(i: int) -> Array:
 	match str(slots[i]):
 		"insulaner":
 			return game.islander_cost()
-		"waechter", "banner":
+		"waechter", "banner", "abreissen":
 			return Res.empty()
+	if is_deco(str(slots[i])):
+		return game.deco_cost(str(slots[i]))
 	return game.cost_of(str(slots[i]))
 
 
@@ -99,6 +126,8 @@ func slot_locked(i: int) -> bool:
 			return game.why_not(me, "enlist", []) != ""
 		"banner":
 			return game.guards(me).is_empty()
+		"abreissen":
+			return not game.props.any(func(pr): return int(pr.p) == me)
 	if not Res.covers(game.players[me].res, slot_cost(i)):
 		return true
 	return str(slots[i]) == "insulaner" and game.pop(me) >= game.beds(me)
@@ -177,6 +206,79 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 		"banner":
 			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
+		"pfad":
+			# Geschwungener Trampelpfad.
+			_line([c + Vector2(-12, 13), c + Vector2(-6, 3), c + Vector2(-9, -5), c + Vector2(-2, -15)], col, 2.0)
+			_line([c + Vector2(4, 13), c + Vector2(9, 3), c + Vector2(6, -5), c + Vector2(11, -15)], col, 2.0)
+		"pflaster":
+			for row in 3:
+				for k in 3:
+					draw_rect(Rect2(c + Vector2(-15 + k * 10 + (4 if row == 1 else 0), -12 + row * 8), Vector2(8, 6)), col, false, 1.6)
+		"holzzaun", "zauntor", "flechtzaun":
+			for k in 3:
+				_line([c + Vector2(-14 + k * 14, -10), c + Vector2(-14 + k * 14, 12)], col, 2.4)
+			if kind == "zauntor":
+				_line([c + Vector2(-14, -4), c + Vector2(0, 8), c + Vector2(14, -4)], col, 1.8)
+				_line([c + Vector2(-14, 8), c + Vector2(14, 8)], col, 1.8)
+			elif kind == "flechtzaun":
+				for y in [-5.0, 1.0, 7.0]:
+					_line([c + Vector2(-17, y + 2), c + Vector2(-7, y - 2), c + Vector2(0, y + 2), c + Vector2(7, y - 2), c + Vector2(17, y + 2)], col, 1.5)
+			else:
+				_line([c + Vector2(-17, -4), c + Vector2(17, -4)], col, 1.8)
+				_line([c + Vector2(-17, 5), c + Vector2(17, 5)], col, 1.8)
+		"steinmauer", "mauertor", "mauerpfeiler":
+			if kind == "mauerpfeiler":
+				draw_rect(Rect2(c + Vector2(-7, -8), Vector2(14, 20)), col, false, 1.8)
+				draw_rect(Rect2(c + Vector2(-10, -13), Vector2(20, 5)), col)
+			else:
+				draw_rect(Rect2(c + Vector2(-17, -8), Vector2(34, 20)), col, false, 1.8)
+				_line([c + Vector2(-17, 2), c + Vector2(17, 2)], col, 1.4)
+				_line([c + Vector2(-6, -8), c + Vector2(-6, 2)], col, 1.4)
+				_line([c + Vector2(7, -8), c + Vector2(7, 2)], col, 1.4)
+				if kind == "mauertor":
+					draw_rect(Rect2(c + Vector2(-6, 0), Vector2(12, 12)), col)
+					draw_circle(c + Vector2(0, 0), 6.0, col, true, -1.0, true)
+				else:
+					_line([c + Vector2(0, 2), c + Vector2(0, 12)], col, 1.4)
+		"fackel":
+			_line([c + Vector2(0, 13), c + Vector2(0, -3)], col, 2.4)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -4), c + Vector2(0, -17), c + Vector2(5, -4), c + Vector2(0, 0)]), col)
+		"brunnen":
+			draw_rect(Rect2(c + Vector2(-12, 2), Vector2(24, 10)), col, false, 1.8)
+			_line([c + Vector2(-10, 2), c + Vector2(-10, -10)], col, 1.8)
+			_line([c + Vector2(10, 2), c + Vector2(10, -10)], col, 1.8)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -9), c + Vector2(0, -17), c + Vector2(15, -9)]), col)
+		"bank":
+			_line([c + Vector2(-15, 2), c + Vector2(15, 2)], col, 2.6)
+			_line([c + Vector2(-15, -7), c + Vector2(15, -7)], col, 2.0)
+			_line([c + Vector2(-11, -7), c + Vector2(-11, 11)], col, 1.8)
+			_line([c + Vector2(11, -7), c + Vector2(11, 11)], col, 1.8)
+		"blumenbeet", "pflanzkuebel":
+			for k in 3:
+				var fc := c + Vector2(-10 + k * 10, -6 - (4 if k == 1 else 0))
+				draw_circle(fc, 4.0, col, false, 1.6, true)
+				_line([fc + Vector2(0, 4), Vector2(fc.x, c.y + 5)], col, 1.5)
+			if kind == "pflanzkuebel":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 5), c + Vector2(12, 5), c + Vector2(8, 13), c + Vector2(-8, 13)]), col)
+			else:
+				_line([c + Vector2(-16, 6), c + Vector2(16, 6), c + Vector2(16, 12), c + Vector2(-16, 12), c + Vector2(-16, 6)], col, 1.6)
+		"fahne":
+			_line([c + Vector2(-8, 13), c + Vector2(-8, -16)], col, 2.2)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -15), c + Vector2(13, -9), c + Vector2(-6, -3)]), col)
+		"marktstand":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -4), c + Vector2(-11, -14), c + Vector2(11, -14), c + Vector2(17, -4)]), col)
+			_line([c + Vector2(-13, -4), c + Vector2(-13, 12)], col, 1.8)
+			_line([c + Vector2(13, -4), c + Vector2(13, 12)], col, 1.8)
+			_line([c + Vector2(-13, 5), c + Vector2(13, 5)], col, 2.2)
+		"vogelscheuche":
+			_line([c + Vector2(0, 13), c + Vector2(0, -8)], col, 2.2)
+			_line([c + Vector2(-14, -3), c + Vector2(14, -3)], col, 2.2)
+			draw_circle(c + Vector2(0, -12), 4.5, col, true, -1.0, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -16), c + Vector2(9, -16), c + Vector2(0, -21)]), col)
+		"abreissen":
+			# Durchgestrichener Ring: Gesetztes wieder wegnehmen.
+			draw_circle(c, 12.0, col, false, 2.0, true)
+			_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.4)
 		_:
 			_person(c + Vector2(0, 2), 30.0, col)
 
@@ -257,7 +359,29 @@ func _folk() -> void:
 	_txt(fb, c2 + Vector2(14, 5), str(idle), 19, UITheme.GOLD_LIGHT if idle > 0 else UITheme.ASH_TEXT)
 
 
+## Seitenwähler: drei Marken übereinander, die gewählte Seite leuchtet.
+func _tab() -> void:
+	var rect := tab_rect()
+	_box("neutral", rect, "focus" if tab_hover else "")
+	for n in pages.size():
+		var c := rect.position + Vector2(TAB_W * 0.5, 18.0 + n * 24.0)
+		var col := UITheme.GOLD_LIGHT if n == page else UITheme.GOLD_SHADE
+		match n:
+			0:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(0, -7), c + Vector2(8, 0)]), col)
+				draw_rect(Rect2(c + Vector2(-6, 0), Vector2(12, 7)), col, n == page, -1.0 if n == page else 1.4)
+			1:
+				for k in 3:
+					_line([c + Vector2(-7 + k * 7, -6), c + Vector2(-7 + k * 7, 7)], col, 1.8)
+				_line([c + Vector2(-10, 0), c + Vector2(10, 0)], col, 1.4)
+			_:
+				draw_circle(c + Vector2(0, -2), 4.0, col, n == page, -1.0 if n == page else 1.4, true)
+				_line([c + Vector2(0, 2), c + Vector2(0, 8)], col, 1.5)
+
+
 func _bar() -> void:
+	if pages.size() > 1:
+		_tab()
 	for i in slots.size():
 		var rect := bar_rect(i)
 		var kind := str(slots[i])
@@ -319,7 +443,8 @@ func _hover() -> void:
 
 func _keys(pairs: Array) -> void:
 	var x := size.x - 20.0
-	var y := size.y - 14.0
+	# Fest über der Leiste, rechts: So liegt kein Hinweis auf einem Platz, egal wie lang er ist.
+	var y := size.y - SLOT.y - 26.0
 	var f := UITheme.font_body()
 	var fb := UITheme.font_bold()
 	var fsz := UITheme.fs(15)
@@ -338,10 +463,12 @@ func _hints() -> void:
 	var pad := device_kind != "keyboard"
 	var ok := "A" if pad else "Enter"
 	var back := "B" if pad else "Esc"
-	if ghost != "":
+	if ghost == "abreissen":
+		_keys([[ok, tr("Abräumen")], [back, tr("Zurück")]])
+	elif ghost != "":
 		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
 	elif bar_sel >= 0:
-		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
+		_keys([["▲▼", tr("Seite")], [ok, tr("Wählen")], [back, tr("Zurück")]])
 	elif not hover.is_empty():
 		_keys([[ok, tr("Schicken")], ["X", tr("Abrufen")], ["Y", tr("Bauen")]])
 	else:
@@ -370,6 +497,8 @@ func _draw() -> void:
 func layout_findings() -> Array[String]:
 	var out: Array[String] = []
 	var rects: Array = [STOCK, FOLK, WEHR]
+	if pages.size() > 1:
+		rects.append(tab_rect())
 	for i in slots.size():
 		rects.append(bar_rect(i))
 	var screen := Rect2(Vector2.ZERO, size)

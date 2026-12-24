@@ -36,6 +36,16 @@ var islanders: Array = []
 ## Landschaften außer Wiese und Wald: {"kind": "fels"/"lehm"/"korn"/"heide", "x", "z", "r"}. Jede hat ihren Rohstoff.
 var patches: Array = []
 var _next_b := 0
+## Vom Spieler Gesetztes aus der Dekor-Bibliothek: {"id", "p", "type", "x", "z", "rot"}. Arten in cfg.decor:
+## "weg" (Kachel von 4 × 4, Insulaner laufen darauf schneller), "zaun" (Abschnitt von 4, entlang X oder Z, am Raster),
+## "teil" (Einzelstück, frei gesetzt, acht Drehungen).
+var props: Array = []
+var _next_d := 0
+## Zählt jede Änderung an props (die Ansicht baut dann neu).
+var props_rev := 0
+## Wegkacheln: Vector2i -> Tempo-Faktor.
+var _ways := {}
+const DECO_CELL := 4.0
 var _next_i := 0
 
 # Gelände: Höhen an den Gitterpunkten, n × n, Mitte der Welt im Ursprung.
@@ -437,6 +447,91 @@ func slots_at(tk: String, t: int) -> int:
 	return 3 if not bool(b.done) else int(btype(b).get("slots", 0))
 
 
+func deco_cost(type: String) -> Array:
+	return Res.from_dict(cfg.get("decor", {}).get(type, {}).get("cost", {}))
+
+
+func deco_kind(type: String) -> String:
+	return str(cfg.get("decor", {}).get(type, {}).get("kind", ""))
+
+
+## Rastet Gesetztes ein: Wege auf die Kachelmitte, Zäune auf die Kachelkanten (rot 0 entlang X, 1 entlang Z).
+func deco_snap(type: String, x: float, z: float, rot: int) -> Array:
+	match deco_kind(type):
+		"weg":
+			return [(floorf(x / DECO_CELL) + 0.5) * DECO_CELL, (floorf(z / DECO_CELL) + 0.5) * DECO_CELL, 0]
+		"zaun":
+			if posmod(rot, 2) == 0:
+				return [roundf((x - 2.0) / DECO_CELL) * DECO_CELL + 2.0, roundf(z / DECO_CELL) * DECO_CELL, 0]
+			return [roundf(x / DECO_CELL) * DECO_CELL, roundf((z - 2.0) / DECO_CELL) * DECO_CELL + 2.0, 1]
+	return [x, z, posmod(rot, 8)]
+
+
+## Tempo-Faktor an einem Ort (1 = kein Weg).
+func way_speed(x: float, z: float) -> float:
+	return float(_ways.get(Vector2i(int(floor(x / DECO_CELL)), int(floor(z / DECO_CELL))), 1.0))
+
+
+func _index_ways() -> void:
+	_ways.clear()
+	for pr in props:
+		if deco_kind(str(pr.type)) == "weg":
+			_ways[Vector2i(int(floor(float(pr.x) / DECO_CELL)), int(floor(float(pr.z) / DECO_CELL)))] = float(cfg.decor[pr.type].get("speed", 1.0))
+
+
+## Eigenes Gesetztes am Ort (für "clear"): zuerst, was am nächsten liegt; {} = nichts.
+func prop_at(p: int, x: float, z: float) -> Dictionary:
+	var best := {}
+	var best_d := 2.6
+	for pr in props:
+		if int(pr.p) != p:
+			continue
+		var d := Vector2(x, z).distance_to(Vector2(pr.x, pr.z))
+		if d < best_d:
+			best_d = d
+			best = pr
+	return best
+
+
+## Warum etwas aus cfg.decor hier nicht stehen kann: "" = geht, sonst "args", "edge", "blocked" (Gebäude), "tree"
+## (Quelle), "taken" (schon belegt), "steep", "cost". x, z, rot müssen eingerastet sein (deco_snap).
+func why_not_deco(p: int, type: String, x: float, z: float, rot: int, check_cost := true) -> String:
+	var kind := deco_kind(type)
+	if kind == "":
+		return "args"
+	if Vector2(x, z).length() > play_r - 4.0:
+		return "edge"
+	var at := Vector2(x, z)
+	for b in buildings:
+		if at.distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) * (0.75 if kind == "weg" else 1.0) + (0.0 if kind == "weg" else 0.4):
+			return "blocked"
+	for nd in nodes:
+		if int(nd.left) > 0 and at.distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + (1.2 if kind == "weg" else 0.5):
+			return "tree"
+	for pr in props:
+		var other := deco_kind(str(pr.type))
+		var d := at.distance_to(Vector2(pr.x, pr.z))
+		if other == kind and d < (0.9 if kind == "teil" else 0.5) and (kind != "zaun" or int(pr.rot) == rot):
+			return "taken"
+	var pts: Array = [Vector2.ZERO]
+	match kind:
+		"weg":
+			pts = [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]
+		"zaun":
+			pts = [Vector2(-2, 0), Vector2(2, 0)] if rot == 0 else [Vector2(0, -2), Vector2(0, 2)]
+	var lo := 1e9
+	var hi := -1e9
+	for o in pts:
+		var hgt := height(x + o.x, z + o.y)
+		lo = minf(lo, hgt)
+		hi = maxf(hi, hgt)
+	if hi - lo > (1.0 if kind == "weg" else 1.6):
+		return "steep"
+	if check_cost and not Res.covers(players[p].res, deco_cost(type)):
+		return "cost"
+	return ""
+
+
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
 ## "tree" (Baum, Fels, Grube im Weg).
 func why_not_place(p: int, type: String, x: float, z: float, check_cost := true) -> String:
@@ -523,6 +618,19 @@ func why_not(p: int, name: String, args: Array) -> String:
 			var site := building(int(args[0]))
 			if site.is_empty() or int(site.p) != p or bool(site.done):
 				return "nothing"
+		"deco":
+			if args.size() != 4 or not (args[0] is String):
+				return "args"
+			for k in [1, 2, 3]:
+				if not (args[k] is float or args[k] is int):
+					return "args"
+			var sn := deco_snap(str(args[0]), float(args[1]), float(args[2]), int(args[3]))
+			return why_not_deco(p, str(args[0]), float(sn[0]), float(sn[1]), int(sn[2]))
+		"clear":
+			if args.size() != 2 or not (args[0] is float or args[0] is int) or not (args[1] is float or args[1] is int):
+				return "args"
+			if prop_at(p, float(args[0]), float(args[1])).is_empty():
+				return "nothing"
 		_:
 			return "args"
 	return ""
@@ -541,6 +649,13 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"build":
 			_pay(p, cost_of(str(args[0])))
 			var b := _add_building(str(args[0]), p, float(args[1]), float(args[2]), posmod(int(args[3]), 8), false)
+			# Was unter dem neuen Gebäude lag, weicht.
+			var under := props.filter(func(pr): return Vector2(pr.x, pr.z).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) * 0.75)
+			if not under.is_empty():
+				for pr in under:
+					props.erase(pr)
+				props_rev += 1
+				_index_ways()
 			event.emit("placed", {"b": int(b.id), "p": p})
 			if idle_count(p) > 0:
 				_send(p, "b", int(b.id))
@@ -583,6 +698,21 @@ func cmd(p: int, name: String, args: Array) -> bool:
 					_idle(isl)
 			buildings.erase(site)
 			event.emit("canceled", {"b": int(site.id), "p": p})
+		"deco":
+			var sn := deco_snap(str(args[0]), float(args[1]), float(args[2]), int(args[3]))
+			_pay(p, deco_cost(str(args[0])))
+			var pr := {"id": _next_d, "p": p, "type": str(args[0]), "x": float(sn[0]), "z": float(sn[1]), "rot": int(sn[2])}
+			_next_d += 1
+			props.append(pr)
+			props_rev += 1
+			_index_ways()
+			event.emit("deco", {"id": int(pr.id), "p": p})
+		"clear":
+			var gone := prop_at(p, float(args[0]), float(args[1]))
+			props.erase(gone)
+			props_rev += 1
+			_index_ways()
+			event.emit("cleared", {"id": int(gone.id), "p": p})
 	return true
 
 
@@ -874,7 +1004,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var d := at.distance_to(to)
 	if d < 0.05:
 		return d
-	var pace := minf(float(cfg.islander.speed) / TICKS_PER_SECOND, d)
+	var pace := minf(float(cfg.islander.speed) * way_speed(at.x, at.y) / TICKS_PER_SECOND, d)
 	var dir := (to - at) / d
 	at += dir * pace
 	for b in buildings:
@@ -906,7 +1036,8 @@ func to_dict() -> Dictionary:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
 			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz)})
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
-		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i}
+		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
+		"props": props.duplicate(true), "next_d": _next_d}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -954,6 +1085,15 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": str(i.task), "tk": str(i.tk),
 			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
 			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz)})
+	props = []
+	if d.get("props") is Array:
+		for pr in d.props:
+			if not (pr is Dictionary) or deco_kind(str(pr.get("type", ""))) == "" or int(pr.get("p", -1)) < 0 or int(pr.p) >= players.size():
+				return false
+			props.append({"id": int(pr.id), "p": int(pr.p), "type": str(pr.type), "x": float(pr.x), "z": float(pr.z), "rot": posmod(int(pr.rot), 8)})
+	_next_d = int(d.get("next_d", props.size()))
+	props_rev += 1
+	_index_ways()
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
 	_build_ground()

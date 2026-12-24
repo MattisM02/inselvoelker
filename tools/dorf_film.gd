@@ -171,6 +171,12 @@ func choose(kind: String) -> void:
 	if scr.hud.bar_sel < 0:
 		press(&"y")
 		await wait(0.5)
+	# Zur Seite blättern, auf der der Platz liegt (Bauen, Wege und Zäune, Zierde).
+	for k in scr.hud.pages.size():
+		if scr.hud.slots.has(kind):
+			break
+		press(&"down")
+		await wait(0.5)
 	# Nach „Insulaner“ und „Wächter“ bleibt die Leiste offen: von dort weiter.
 	for k in posmod(scr.hud.slots.find(kind) - scr.hud.bar_sel, scr.hud.slots.size()):
 		press(&"right")
@@ -414,8 +420,25 @@ func _run() -> void:
 
 	# Pfade, Hoftiere, Wild.
 	cap("pfade")
-	await glide(s + Vector2(0, 5), 2.0, 40.0, 62.0)
-	await wait(3.0)
+	await _lay("pflaster", s + Vector2(8, 12), Vector2(4, 0), 5, 0)
+	cap("zaun")
+	await _lay("holzzaun", s + Vector2(8, 8), Vector2(4, 0), 2, 0)
+	await _lay("zauntor", s + Vector2(16, 8), Vector2(4, 0), 1, 0)
+	await _lay("holzzaun", s + Vector2(20, 8), Vector2(4, 0), 2, 0)
+	cap("zierde")
+	await _lay("fackel", s + Vector2(7, 14.5), Vector2(4, 0), 1, 0)
+	await _lay("brunnen", s + Vector2(14, 16), Vector2(4, 0), 1, 0)
+	await _lay("bank", s + Vector2(18, 15.5), Vector2(4, 0), 1, 0)
+	cap("abraeumen")
+	await choose("abreissen")
+	await glide(s + Vector2(18, 15.5), 1.2, 26.0, 50.0)
+	await wait(1.0)
+	press(&"accept")
+	await wait(1.2)
+	press(&"back")
+	await choose("huette")
+	press(&"back")
+	await wait(0.4)
 	cap("hof")
 	# Blick von außen zum Dorf hin, damit kein Dach davor steht.
 	var out_f := Vector2(farm.x, farm.z) - s
@@ -541,6 +564,21 @@ func _run() -> void:
 	await glide(home(), 6.0, 150.0, 60.0, scr.world.cam_yaw + 1.6)
 	await wait(2.0)
 	_finish()
+
+
+## Wählt ein Teil der Wege- oder Zierde-Seite und setzt es n-mal in einer Reihe (mit echten Eingaben).
+func _lay(kind: String, from: Vector2, step: Vector2, n: int, turns: int) -> void:
+	await choose(kind)
+	for k in turns:
+		press(&"rb")
+		await wait(0.2)
+	for k in n:
+		await glide(from + step * k, 0.9 if k > 0 else 1.5, 28.0, 52.0)
+		await wait(0.5)
+		press(&"accept")
+		await wait(0.5)
+	press(&"back")
+	await wait(0.3)
 
 
 func _flat(v: Vector3) -> Vector2:

@@ -181,5 +181,130 @@
     "arms": 1,
     "drill_ticks": 50,
     "ring": 2.2
-  }
+  },
+  "decor": {
+    "pfad": {
+      "kind": "weg",
+      "speed": 1.15,
+      "cost": {}
+    },
+    "pflaster": {
+      "kind": "weg",
+      "speed": 1.35,
+      "cost": {
+        "brick": 1
+      }
+    },
+    "holzzaun": {
+      "kind": "zaun",
+      "cost": {
+        "wood": 1
+      }
+    },
+    "zauntor": {
+      "kind": "zaun",
+      "cost": {
+        "wood": 1
+      }
+    },
+    "flechtzaun": {
+      "kind": "zaun",
+      "cost": {
+        "wood": 1
+      }
+    },
+    "steinmauer": {
+      "kind": "zaun",
+      "cost": {
+        "brick": 2
+      }
+    },
+    "mauertor": {
+      "kind": "zaun",
+      "cost": {
+        "brick": 2,
+        "wood": 1
+      }
+    },
+    "mauerpfeiler": {
+      "kind": "teil",
+      "cost": {
+        "brick": 1
+      }
+    },
+    "fackel": {
+      "kind": "teil",
+      "cost": {
+        "wood": 1
+      }
+    },
+    "brunnen": {
+      "kind": "teil",
+      "cost": {
+        "brick": 3
+      }
+    },
+    "bank": {
+      "kind": "teil",
+      "cost": {
+        "wood": 1
+      }
+    },
+    "blumenbeet": {
+      "kind": "teil",
+      "cost": {
+        "grain": 1
+      }
+    },
+    "pflanzkuebel": {
+      "kind": "teil",
+      "cost": {
+        "brick": 1
+      }
+    },
+    "fahne": {
+      "kind": "teil",
+      "cost": {
+        "wool": 1
+      }
+    },
+    "marktstand": {
+      "kind": "teil",
+      "cost": {
+        "wood": 2,
+        "wool": 1
+      }
+    },
+    "vogelscheuche": {
+      "kind": "teil",
+      "cost": {
+        "grain": 1,
+        "wool": 1
+      }
+    }
+  },
+  "decor_pages": [
+    [
+      "pfad",
+      "pflaster",
+      "holzzaun",
+      "zauntor",
+      "flechtzaun",
+      "steinmauer",
+      "mauertor",
+      "mauerpfeiler",
+      "abreissen"
+    ],
+    [
+      "fackel",
+      "brunnen",
+      "bank",
+      "blumenbeet",
+      "pflanzkuebel",
+      "fahne",
+      "marktstand",
+      "vogelscheuche",
+      "abreissen"
+    ]
+  ]
 }

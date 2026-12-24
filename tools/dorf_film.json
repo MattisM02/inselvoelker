@@ -37,20 +37,23 @@
     "Ziel und Wahrzeichen: Das Dorf hat noch kein Spielende",
     "Mitspieler: Sofa, Online und Computer-Dörfer",
     "Völker unterscheiden sich bisher nur in Farbe, Form und Bauart",
-    "Wege und Zäune selbst setzen, Markt, Handel, Abreißen fertiger Gebäude",
     "Tag, Nacht, Wetter und Tiere sind Stimmung und wirken noch nicht auf die Regeln",
     "Mühlenflügel drehen sich nicht",
     "Wortlose Einführung für den ersten Start",
-    "Der Mitschnitt ist ohne Ton aufgenommen"
+    "Der Mitschnitt ist ohne Ton aufgenommen",
+    "Markt, Handel, Abreißen fertiger Gebäude"
   ],
   "weit": "Weites Land: große Wiese am Dorfplatz, dazu freie Wiesen als Bauland zwischen Wald und Rohstoffen.",
   "boden": "Gebäude stehen bündig: Jedes Haus sitzt auf einem Fundament, auch am Hang. Nichts schwebt, nichts steckt im Boden.",
   "baustelle": "Auf die Baustelle zeigen und Enter: Ein Insulaner kommt zum Bauen.",
   "stapel": "Sichtbarer Vorrat: Hinter dem Dorfplatz liegt je Ware ein Stapel, der mit dem Bestand wächst.",
-  "pfade": "Trampelpfade: Vom Dorfplatz führt zu jedem Gebäude ein Pfad auf Bodenhöhe (Zierde, gelaufen wird frei).",
+  "pfade": "Wege setzen: zweite Seite der Leiste, Pflaster Kachel für Kachel. Das passende Stück wählt sich selbst; auf Wegen laufen Insulaner schneller.",
   "hof": "Hoftiere: Am fertigen Kornspeicher picken Hühner, am Schafstall steht ein Esel.",
   "wild": "Wild: Rehe und Hirsche im Wald, Ziegen und ein Adler am Fels. Sie weichen den Insulanern.",
   "abend": "Tageszeit (Zeitraffer): Die Sonne wandert, das Licht wird warm, die Schatten lang.",
   "nacht": "Nacht: blau, nie schwarz. Fackeln am Dorfplatz und an den großen Häusern brennen von selbst.",
-  "regen": "Wetter: Wolken ziehen auf, Regen fällt, Boden und Dächer werden dunkel. Danach klart es auf."
+  "regen": "Wetter: Wolken ziehen auf, Regen fällt, Boden und Dächer werden dunkel. Danach klart es auf.",
+  "zaun": "Zäune und Tore: Abschnitte rasten an den Kachelkanten ein und folgen dem Boden.",
+  "zierde": "Zierde: Fackel, Brunnen, Bank und mehr, frei gesetzt und gedreht.",
+  "abraeumen": "Abräumen: Eigenes Gesetztes wieder wegnehmen."
 }

@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_cfg = DGame.load_config()
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_deco",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -383,6 +383,73 @@ func _test_smithy() -> void:
 	eq(g.arms(0), 3, "mit Erz geht es weiter")
 	check(g.cmd(0, "recall", ["b", int(b.id)]), "Schmied abrufen")
 	eq(str(smith.task), "idle", "er ist wieder frei")
+
+
+## Wege, Zäune und Zierde setzt der Spieler selbst: Sie rasten ein, kosten, lassen sich abräumen und stehen im Stand.
+## Auf Wegen laufen Insulaner schneller.
+func _test_deco() -> void:
+	var g := _new()
+	var s: Vector2 = g.players[0].start
+	g.players[0].res = [20, 20, 20, 20, 20]
+	eq(g.why_not(0, "deco", ["nix", 0.0, 0.0, 0]), "args", "unbekanntes Teil")
+	eq(g.why_not(0, "deco", ["pfad", 0.0]), "args", "zu wenige Angaben")
+	eq(g.deco_snap("pfad", 9.3, -6.1, 3), [10.0, -6.0, 0], "Weg rastet auf die Kachelmitte")
+	eq(g.deco_snap("holzzaun", 9.3, -6.1, 0), [10.0, -8.0, 0], "Zaun entlang X rastet auf die Kante")
+	eq(g.deco_snap("holzzaun", 9.3, -6.1, 3), [8.0, -6.0, 1], "Zaun entlang Z rastet auf die Kante")
+	# Eine freie Kachel neben dem Dorfplatz.
+	var at := Vector2(999, 999)
+	for k in 40:
+		var c := s + Vector2(8.0 + 4.0 * k, 12.0)
+		var sn0 := g.deco_snap("pflaster", c.x, c.y, 0)
+		if at.x > 900 and g.why_not_deco(0, "pflaster", float(sn0[0]), float(sn0[1]), 0) == "" \
+				and g.why_not_deco(0, "holzzaun", float(g.deco_snap("holzzaun", c.x, c.y, 0)[0]), float(g.deco_snap("holzzaun", c.x, c.y, 0)[1]), 0) == "":
+			at = Vector2(float(sn0[0]), float(sn0[1]))
+	check(at.x < 900, "freie Kachel gefunden")
+	var brick := int(g.players[0].res[Res.BRICK])
+	check(g.cmd(0, "deco", ["pflaster", at.x, at.y, 0]), "Pflaster gesetzt")
+	eq(int(g.players[0].res[Res.BRICK]), brick - 1, "kostet 1 Lehm")
+	eq(g.props.size(), 1, "ein Teil liegt")
+	eq(g.why_not(0, "deco", ["pfad", at.x, at.y, 0]), "taken", "dieselbe Kachel ist belegt")
+	check(g.way_speed(at.x, at.y) > 1.2, "auf Pflaster geht es schneller")
+	eq(g.way_speed(at.x + 40.0, at.y), 1.0, "daneben nicht")
+	check(g.cmd(0, "deco", ["holzzaun", at.x, at.y, 0]), "Zaun an der Kante")
+	eq(g.why_not(0, "deco", ["zauntor", at.x, at.y, 0]), "taken", "Kante belegt")
+	check(g.cmd(0, "deco", ["holzzaun", at.x, at.y, 1]), "quer dazu geht")
+	check(g.cmd(0, "deco", ["fackel", at.x + 1.0, at.y + 1.0, 5]), "Fackel frei gesetzt")
+	eq(g.why_not(0, "deco", ["bank", at.x + 1.2, at.y + 1.0, 0]), "taken", "Einzelstücke nicht ineinander")
+	eq(g.why_not(0, "deco", ["brunnen", s.x, s.y, 0]), "blocked", "nicht im Dorfplatz")
+	eq(g.why_not(0, "deco", ["pfad", g.play_r, 0.0, 0]), "edge", "nicht am Rand")
+	g.players[0].res = [0, 0, 0, 0, 0]
+	eq(g.why_not(0, "deco", ["pflaster", at.x + 4.0, at.y, 0]), "cost", "ohne Lehm kein Pflaster")
+	eq(g.why_not(0, "deco", ["pfad", at.x + 4.0, at.y, 0]) in ["", "tree", "steep"], true, "der Trampelpfad kostet nichts")
+	# Tempo: derselbe Weg mit und ohne Pflaster.
+	var isl: Dictionary = g.islanders[0]
+	isl.x = at.x - 1.5
+	isl.z = at.y
+	g._move(isl, Vector2(at.x + 1.5, at.y), -1)
+	var fast := float(isl.x) - (at.x - 1.5)
+	isl.x = at.x + 40.0
+	g._move(isl, Vector2(at.x + 43.0, at.y), -1)
+	check(fast > (float(isl.x) - (at.x + 40.0)) * 1.2, "Schritt auf Pflaster ist länger")
+	# Stand und Abräumen.
+	var d := g.to_dict()
+	var g2 := DGame.new()
+	check(g2.from_dict(_cfg, d), "Stand mit Gesetztem lädt")
+	eq(g2.props.size(), g.props.size(), "alles wieder da")
+	check(g2.way_speed(at.x, at.y) > 1.2, "der Weg wirkt nach dem Laden")
+	eq(JSON.stringify(g2.to_dict()), JSON.stringify(d), "gleicher Stand")
+	var bad := d.duplicate(true)
+	bad.props[0].type = "nix"
+	check(not DGame.new().from_dict(_cfg, bad), "unbekanntes Teil im Stand wird abgelehnt")
+	eq(g.why_not(0, "clear", [at.x + 60.0, at.y]), "nothing", "nichts zum Abräumen")
+	var n := g.props.size()
+	check(g.cmd(0, "clear", [at.x + 1.0, at.y + 1.0]), "Fackel abgeräumt")
+	eq(g.props.size(), n - 1, "ein Teil weniger")
+	# Ein Gebäude auf dem Weg räumt ihn weg.
+	g.players[0].res = [30, 30, 0, 0, 0]
+	if g.why_not_place(0, "huette", at.x, at.y) == "":
+		check(g.cmd(0, "build", ["huette", at.x, at.y, 0]), "Hütte auf das Pflaster")
+		eq(g.way_speed(at.x, at.y), 1.0, "das Pflaster darunter ist weg")
 
 
 ## Kaserne: Aus einem freien Insulaner und einer Waffe wird ein Wächter. Wächter sammeln nicht, stehen an der

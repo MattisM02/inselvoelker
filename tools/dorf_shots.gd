@@ -187,6 +187,31 @@ func _run() -> void:
 	await _shot("11_wehr", true)
 	_cam(s + Vector2(1, -12), 2.4, 40.0, 24.0)
 	await _shot("12_waechter", false)
+	# Selbst gesetzt: gepflasterter Weg, Zaun mit Tor, Mauer, Zierde.
+	game.players[0].res = [200, 200, 200, 200, 200]
+	var org := s + Vector2(10, 10)
+	for k in 7:
+		game.cmd(0, "deco", ["pflaster", org.x + k * 4.0, org.y, 0])
+	for k in 4:
+		game.cmd(0, "deco", ["pfad", org.x + 12.0, org.y + 4.0 + k * 4.0, 0])
+	for k in 5:
+		game.cmd(0, "deco", ["zauntor" if k == 2 else "holzzaun", org.x + k * 4.0, org.y - 4.0, 0])
+	for k in 3:
+		game.cmd(0, "deco", ["holzzaun", org.x, org.y - 8.0 - k * 4.0, 1])
+	for k in 4:
+		game.cmd(0, "deco", ["mauertor" if k == 1 else "steinmauer", org.x + 4.0 + k * 4.0, org.y + 8.0, 0])
+	var nth := 0
+	for kind in ["fackel", "brunnen", "bank", "blumenbeet", "pflanzkuebel", "fahne", "marktstand", "vogelscheuche", "mauerpfeiler"]:
+		game.cmd(0, "deco", [kind, org.x + 3.0 + (nth % 5) * 3.2, org.y + 3.2 + (nth / 5) * 2.6, nth])
+		nth += 1
+	print("DORF_GESETZT ", game.props.size())
+	scr.hud.set_page(1)
+	_cam(org + Vector2(10, 2), 0.5, 46.0, 34.0)
+	await _shot("18_gesetzt", true)
+	scr.hud.set_page(2)
+	_cam(org + Vector2(10, 4), 2.2, 34.0, 22.0)
+	await _shot("19_gesetzt_nah", true)
+	scr.hud.set_page(0)
 	# Tageszeit und Wetter (aus der Wetter-Bibliothek): Abend, Nacht mit Fackeln, Regen.
 	var wd = scr.world
 	_cam(s, 0.6, 50.0, 46.0)

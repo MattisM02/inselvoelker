@@ -271,6 +271,7 @@ func _run() -> void:
 	_animations()
 	await _military()
 	await _living_world()
+	await _placing()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -448,7 +449,6 @@ func _living_world() -> void:
 		kinds[w.leben.art_von(id)] = true
 	check(kinds.has("reh") and kinds.has("ziege"), "Wild im Wald und am Fels")
 	check(not kinds.has("huhn"), "ohne Acker keine Hühner")
-	eq(w.path_tiles(), 0, "ohne Gebäude keine Pfade")
 	g.players[0].res = [60, 60, 60, 60, 60]
 	var s: Vector2 = g.players[0].start
 	var at := Vector2(999, 999)
@@ -463,13 +463,6 @@ func _living_world() -> void:
 		if g.buildings.any(func(b): return str(b.type) == "acker" and bool(b.done)):
 			break
 	w.sync()
-	check(w.path_tiles() > 0, "ein Pfad führt zum Acker (%d Kacheln)" % w.path_tiles())
-	var flat := true
-	for tile in w._paths.get_children():
-		var t := tile as Node3D
-		if absf(t.position.y - w.ground(t.position.x, t.position.z)) > 0.4:
-			flat = false
-	check(flat, "Pfade liegen auf dem Boden")
 	kinds.clear()
 	for id in w.leben.ids():
 		kinds[w.leben.art_von(id)] = true
@@ -478,6 +471,102 @@ func _living_world() -> void:
 	w.update(1.0, 0.05, true)
 	check(w.leben.ruhig and w.wetter.blitz_hell == 0.0, "Bewegung reduzieren: ruhige Tiere, kein Aufblitzen")
 	w.reduced = false
+
+
+## Wege, Zäune und Zierde selbst setzen: Seiten der Leiste, Geist am Zeiger, Teile liegen auf dem Boden.
+func _placing() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var hud = scr.hud
+	eq(hud.pages.size(), 3, "drei Seiten: Bauen, Wege und Zäune, Zierde")
+	var before := bar_rects()
+	var tab: Rect2 = hud.tab_rect()
+	press(&"y")
+	press(&"down")
+	eq(hud.page, 1, "Runter blättert zur zweiten Seite")
+	eq(bar_rects(), before, "die Plätze bleiben, wo sie sind")
+	eq(hud.tab_rect(), tab, "der Seitenwähler auch")
+	check(hud.layout_findings().is_empty(), "Flächen sauber: %s" % str(hud.layout_findings()))
+	check(hud.slots.has("pflaster") and hud.slots.has("holzzaun") and hud.slots.has("abreissen"), "Wege, Zäune, Abräumen")
+	check(hud.slot_locked(hud.slots.find("abreissen")), "nichts gesetzt: Abräumen gesperrt")
+	g.players[0].res = [40, 40, 40, 40, 40]
+	# Pflaster an einer freien Stelle.
+	var s: Vector2 = g.players[0].start
+	var at := Vector2(999, 999)
+	for k in 30:
+		var c := s + Vector2(8.0 + 4.0 * k, 12.0)
+		var sn := g.deco_snap("pflaster", c.x, c.y, 0)
+		if at.x > 900 and g.why_not_deco(0, "pflaster", float(sn[0]), float(sn[1]), 0) == "" \
+				and g.why_not_deco(0, "pflaster", float(sn[0]) + 4.0, float(sn[1]), 0) == "":
+			at = Vector2(float(sn[0]), float(sn[1]))
+	check(at.x < 900, "freie Kacheln gefunden")
+	hud.bar_sel = hud.slots.find("pflaster")
+	press(&"accept")
+	eq(hud.ghost, "pflaster", "Pflaster am Zeiger")
+	look_at(at)
+	await frames(2)
+	check(w._ghost.visible and scr._ghost_valid, "der Geist liegt gültig auf dem Boden")
+	press(&"accept")
+	eq(g.props.size(), 1, "eine Kachel gesetzt")
+	eq(hud.ghost, "pflaster", "es bleibt am Zeiger (weiterlegen)")
+	look_at(at + Vector2(4, 0))
+	await frames(2)
+	press(&"accept")
+	eq(g.props.size(), 2, "zweite Kachel daneben")
+	await frames(2)
+	eq(w.prop_nodes().size(), 2, "beide sind zu sehen")
+	var on_ground := true
+	for node in w.prop_nodes():
+		var mi := node as MeshInstance3D
+		var aabb := mi.mesh.get_aabb()
+		var mid := mi.transform * aabb.get_center()
+		if absf(mid.y - w.ground(mid.x, mid.z)) > 0.35:
+			on_ground = false
+	check(on_ground, "die Kacheln folgen dem Boden")
+	look_at(at)
+	await frames(2)
+	check(not scr._ghost_valid, "auf belegter Kachel wird der Geist rot")
+	press(&"accept")
+	eq(g.props.size(), 2, "und nichts gesetzt")
+	press(&"back")
+	eq(hud.ghost, "", "Zurück legt es weg")
+	# Zaun, dann dritte Seite und Abräumen.
+	hud.bar_sel = hud.slots.find("holzzaun")
+	press(&"accept")
+	press(&"rb")
+	look_at(at + Vector2(9, 5))
+	await frames(2)
+	press(&"accept")
+	eq(g.props.size(), 3, "ein Zaunstück")
+	eq(int(g.props[2].rot), 1, "mit RB quer gestellt")
+	press(&"back")
+	press(&"y")
+	press(&"down")
+	eq(hud.page, 2, "dritte Seite")
+	check(hud.slots.has("fackel") and hud.slots.has("brunnen"), "Zierde")
+	hud.bar_sel = hud.slots.find("fackel")
+	press(&"accept")
+	look_at(at + Vector2(2, 6))
+	await frames(2)
+	press(&"accept")
+	eq(g.props.size(), 4, "eine Fackel")
+	press(&"back")
+	await frames(2)
+	eq(w.prop_nodes().size(), 4, "vier Teile zu sehen")
+	hud.bar_sel = hud.slots.find("abreissen")
+	check(not hud.slot_locked(hud.bar_sel), "Abräumen ist frei")
+	press(&"accept")
+	look_at(at + Vector2(2, 6))
+	await frames(2)
+	press(&"accept")
+	eq(g.props.size(), 3, "die Fackel ist wieder weg")
+	press(&"back")
+	press(&"y")
+	press(&"down")
+	eq(hud.page, 0, "weiter blättern führt zurück zum Bauen")
+	press(&"back")
+	check(hud.slots.has("huette"), "die Bauseite ist wieder da")
 
 
 func free_spot_in(g: DGame, type: String) -> Vector2:

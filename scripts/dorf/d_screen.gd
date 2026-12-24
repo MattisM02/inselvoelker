@@ -16,6 +16,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const DSave = preload("res://scripts/dorf/d_save.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
+const Res = preload("res://scripts/core/res.gd")
 
 const STEP := 1.0 / DGame.TICKS_PER_SECOND
 ## Kamera: Welteinheiten je Sekunde beim Schwenken (bei Abstand 30), Drehung und Zoom je Sekunde am Stick.
@@ -26,6 +27,7 @@ const HELP_LINES: Array = [
 	"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.",
 	"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.",
 	"Hütten geben Schlafplätze. Ein weiterer Insulaner kostet 1 Getreide und 1 Wolle. Acker und Pferch liefern Getreide und Wolle ohne Ende.",
+	"Wege, Zäune und Zierde: Hoch und Runter blättern in der Leiste. Auf Wegen laufen Insulaner schneller; Abräumen nimmt eigenes Gesetztes wieder weg.",
 ]
 
 var settings := {}
@@ -215,7 +217,19 @@ func _aim() -> void:
 			world.ghost("")
 			return
 		_ghost_at = at
-		if hud.ghost == "banner":
+		if hud.ghost == "abreissen":
+			var mine := game.prop_at(me, _ghost_at.x, _ghost_at.y)
+			_ghost_valid = not mine.is_empty()
+			if _ghost_valid:
+				_ghost_at = Vector2(mine.x, mine.z)
+		elif hud.is_deco(hud.ghost):
+			var sn := game.deco_snap(hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot)
+			_ghost_at = Vector2(float(sn[0]), float(sn[1]))
+			_ghost_valid = game.why_not_deco(me, hud.ghost, _ghost_at.x, _ghost_at.y, int(sn[2])) == ""
+			hud.ghost_ok = _ghost_valid
+			world.ghost(hud.ghost, _ghost_at, int(sn[2]), _ghost_valid, me)
+			return
+		elif hud.ghost == "banner":
 			_ghost_valid = game.why_not(me, "rally", [_ghost_at.x, _ghost_at.y]) == ""
 		else:
 			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
@@ -248,6 +262,10 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	_mouse = true
 	hud.bar_hover = hud.hit(pos)
+	hud.tab_hover = hud.pages.size() > 1 and hud.tab_rect().has_point(pos)
+	if hud.tab_hover:
+		InputRouter.claim_pointer(&"d_tab")
+		return
 	if hud.bar_hover >= 0:
 		hud.bar_sel = -1
 		InputRouter.claim_pointer(&"d_slot")
@@ -294,7 +312,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb"])
-	if cmd != &"d_slot" and cmd != &"d_none" and not by_mouse:
+	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_tab" and not by_mouse:
 		_mouse = false
 		hud.bar_hover = -1
 	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
@@ -303,6 +321,15 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_choose(hud.bar_hover)
 		&"d_none":
 			pass
+		&"d_tab":
+			_stop_ghost()
+			hud.set_page(hud.page + 1)
+			Audio.play("ui_move")
+		&"up", &"down":
+			# Bei offener Leiste blättern Hoch/Runter durch die Seiten (Bauen, Wege und Zäune, Zierde).
+			if hud.bar_sel >= 0 and hud.pages.size() > 1:
+				hud.set_page(hud.page + (1 if cmd == &"down" else -1))
+				Audio.play("ui_move")
 		&"y":
 			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
 			if hud.ghost != "":
@@ -370,6 +397,24 @@ func _stop_ghost() -> void:
 
 
 func _place() -> void:
+	if hud.ghost == "abreissen":
+		if game.cmd(me, "clear", [_ghost_at.x, _ghost_at.y]):
+			Audio.play("ui_back")
+			if hud.slot_locked(hud.slots.find("abreissen")):
+				_stop_ghost()
+		else:
+			Audio.play("not_allowed")
+		return
+	if hud.is_deco(hud.ghost):
+		# Gesetztes bleibt am Zeiger, solange der Vorrat reicht (einen Weg Kachel für Kachel legen).
+		if _ghost_valid and game.cmd(me, "deco", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
+			Audio.play("build_road")
+			if not Res.covers(game.players[me].res, game.deco_cost(hud.ghost)):
+				_stop_ghost()
+		else:
+			hud.deny(hud.slots.find(hud.ghost))
+			Audio.play("not_allowed")
+		return
 	if hud.ghost == "banner":
 		# Sammelbanner: Alle Wächter ziehen dorthin.
 		if _ghost_valid and game.cmd(me, "rally", [_ghost_at.x, _ghost_at.y]):
