@@ -32,6 +32,7 @@ const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &
 ## niedriger (UI-Größe 125 %, große Schrift), sind es weniger: so viele, wie ganz hineinpassen (visible_rows).
 const MAX_VISIBLE := 10
 const MIN_VISIBLE := 4
+const MIN_VISIBLE_FINGER := 3
 const ROW_GAP := 4
 ## Platz über und unter der Tafel: Bildrand oben und unten plus Fußzeile mit Tastenhinweisen (Hauptmenü).
 const OUTER_SPACE := 128.0
@@ -223,7 +224,9 @@ func visible_rows(view_h: float) -> int:
 	for c in box.get_children():
 		if c != _list and c.visible:
 			rest += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
-	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (row_h() + ROW_GAP)), MIN_VISIBLE, MAX_VISIBLE)
+	# Mit Finger lieber eine Zeile weniger als eine verkleinerte Tafel (die Zeilen blieben sonst unter 44 Punkten).
+	var least := MIN_VISIBLE_FINGER if TouchScale.finger() else MIN_VISIBLE
+	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (row_h() + ROW_GAP)), least, MAX_VISIBLE)
 
 
 ## Zeilenhöhe: bei größerer Schrift (115/130 %) höher, sonst ragt der Text unten aus dem Kasten. Fest je Einstellung.
@@ -232,6 +235,31 @@ static func row_h() -> float:
 	var h := UITheme.ROW_H + float(UITheme.fs(UITheme.FS_SUBHEAD) - UITheme.FS_SUBHEAD)
 	var tree := Engine.get_main_loop() as SceneTree
 	return maxf(h, TouchScale.pitch_px(tree.root if tree != null else null) - ROW_GAP)
+
+
+## Finger: Ein Tippen auf den Pfeil über bzw. unter der Liste (eine Zeilenhöhe breit) blättert eine Zeile weiter
+## (ein Mausrad gibt es am Handy nicht). Liefert &"up"/&"down" und stellt die Auswahl an den Rand des Fensters,
+## damit der Befehl das Fenster schiebt; sonst &"".
+func _more_at(pos: Vector2) -> StringName:
+	if not TouchScale.finger():
+		return &""
+	var r := _list.get_global_rect()
+	if pos.x < r.position.x or pos.x > r.end.x:
+		return &""
+	var zone := TouchScale.pitch_px(get_tree().root) * _list.get_global_transform().get_scale().y
+	# Ein Viertel Zeile Abstand zur Liste: Die Fingerkuppe trifft am Rand noch die Zeile, nicht das Blättern.
+	var gap := zone * 0.25
+	if pos.y >= r.end.y + gap and pos.y < r.end.y + gap + zone and _first + _shown < rows.size():
+		if _index != _first + _shown - 1:
+			_index = _first + _shown - 1
+			_render()
+		return &"down"
+	if pos.y < r.position.y - gap and pos.y >= r.position.y - gap - zone and _first > 0:
+		if _index != _first:
+			_index = _first
+			_render()
+		return &"up"
+	return &""
 
 
 ## Kleine Pfeile über und unter der Liste, wenn dort weitere Zeilen folgen (verschieben nichts).
@@ -377,6 +405,9 @@ func handle(cmd: StringName) -> void:
 func hover(pos: Vector2) -> StringName:
 	if _capturing != &"":
 		return &""
+	var more := _more_at(pos)
+	if more != &"":
+		return more
 	var i := Pointer.index_at(_list, pos)
 	if i >= 0:
 		i += _first
