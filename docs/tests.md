@@ -47,6 +47,9 @@ controller und layout als Unterprozesse; der Läufer startet sie als eigene Reih
 | logik_1/2 | `tests/run_tests.gd` | Spiellogik, Regeln, Bots, Speichern, Ansichten |
 | archipel_regeln_1/2 | `tests/archipel_tests.gd` | Regeln des Archipels |
 | archipel_netz | `tests/archipel_net_test.gd` | Archipel-Regelkern über die Leitung, Host und Gast in einem Prozess |
+| aufbau_regeln | `tests/aufbau_tests.gd` | Aufbau (dritter Modus): Regelkern und Computergegner |
+| aufbau_bildschirm | `tests/aufbau_screen_test.tscn` | Aufbau: Bildschirm und Bedienung |
+| aufbau_netz | `tests/aufbau_net_test.gd` | Aufbau über die Leitung, Host und Gast in einem Prozess: Mitschrift nachspielen, kein Zufall beim Gast, falsche Wünsche, Abbruch, Neuabgleich |
 | netz | `tests/net_test.gd` | Netzwerkschicht, Protokoll, Regelprüfung am Host |
 | netz_fuzz | `tests/net_fuzz_test.gd` | kaputte, zu große, fremde Nachrichten an den Host |
 | netz_browserweg | `tests/web_weg_test.gd` | Spielprotokoll über einen Relay-Dienst wie `web/dienst` (Browser-Weg): Mitschnitt, falscher Code, Wiederholung, veränderte Pakete, Müll, Flut, gefälschte Züge, Kartenleck |
@@ -68,6 +71,7 @@ controller und layout als Unterprozesse; der Läufer startet sie als eigene Reih
 | online_beitritt(_archipel) | `tests/online_join_test.tscn` | Gast tippt den Code wie ein Mensch (zwei Instanzen) |
 | online_partie | `tests/online_game_test.tscn` | zwei Instanzen spielen online eine ganze Partie |
 | archipel_online | `tests/archipel_online_test.tscn` | dasselbe im Archipel |
+| aufbau_online | `tests/aufbau_online_test.tscn` | dasselbe im Aufbau: Modus in der Lobby, Startplätze, Menü ohne Pause, Abbruch und Rückkehr, zurück in die Lobby |
 | online_stress(_archipel) | `tests/online_stress_test.tscn` | Host und zwei Gäste unter schlechter Leitung bis zum Sieg |
 | online_mehrprozess | `tests/online_multi_test.gd` | Online in 2–4 Prozessen, Zustandsvergleich nach jedem Schritt |
 | invarianten_klassisch/_archipel | `tests/invarianten.gd` | Regel-Invarianten über 200 Zufallspartien (wie der Nachtlauf) |

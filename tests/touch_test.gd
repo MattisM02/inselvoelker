@@ -622,4 +622,3 @@ func test_touch_keyboards() -> void:
 		await frames(2)
 	TouchScale.force = 0
 	preload("res://scripts/ui/ui_theme.gd").text_scale = keep_text
-

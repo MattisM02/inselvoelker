@@ -648,6 +648,17 @@ func test_hello_fuzz() -> void:
 			raw[1].peer_disconnect_now()
 		raw[0].flush()
 		raw[0].destroy()
+	# Eine Leitung, die Pakete verdoppelt (Relay): Die alte Anmeldung kommt nach der Anmeldung noch einmal an.
+	# Das trennte den Gast; jetzt bleibt es ohne Folgen.
+	_pump([host, client], func(): return host.link._peers.size() == 1, 3000)
+	for id in host.link._peers.keys():
+		var late := magic.duplicate()
+		late.append(NetProto.VERSION)
+		late.append_array(sid)
+		late.append_array(pake.public)
+		host.link._host_frame(id, host.link._peers[id], late)
+	_pump([host, client], func(): return false, 300)
+	check(client.is_up() and host.link._peers.size() == 1, "verdoppelte alte Anmeldung trennt den angemeldeten Gast nicht")
 	eq(SaveGame.state_hash(g), before, "Zustand unverändert")
 	check(client.is_up(), "der echte Gast ist noch verbunden")
 	_pump([host, client], func(): return host.link._peers.size() == 1, 3000)

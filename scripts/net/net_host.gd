@@ -415,6 +415,8 @@ func _send_init(gid: int) -> void:
 
 
 func _on_event(kind: String, data: Dictionary) -> void:
+	if kit != null and kit.has_method("wants_events") and not kit.wants_events():
+		return  # Aufbau: Der Gast spielt die Mitschrift nach, die Ereignisse entstehen bei ihm selbst
 	# Archipel: ein Zustand je Schritt (der Endstand), nicht einer je Ereignis.
 	_events.append([kind, data.duplicate(true), null if kit != null else _snap()])
 

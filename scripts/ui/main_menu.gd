@@ -490,6 +490,7 @@ func _focus(i: int) -> void:
 func _show_new() -> void:
 	page = "new"
 	var t = LateLoad.script(LateLoad.NEW_GAME).new()
+	t.aufbau_choice = dev_mode()
 	t.recall(settings.get("last_game", {}))
 	t.setup(InputRouter.connected_joypads().size(), str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_main("new"))
@@ -591,6 +592,7 @@ func _show_host() -> void:
 	page = "host"
 	var t = LateLoad.script(LateLoad.NEW_GAME).new()
 	t.online = true
+	t.aufbau_choice = dev_mode()
 	t.recall(settings.get("last_game", {}))
 	t.setup(1, str(settings.get("board", "standard")))
 	t.closed.connect(func(): _show_online("host"))

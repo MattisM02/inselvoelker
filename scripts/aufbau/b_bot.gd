@@ -10,6 +10,8 @@ var game: BGame
 var player := 0
 var level := "medium"
 var _next := 0
+## Online am Gast (Tests): (Befehl, Angaben) geht als Wunsch an den Host statt direkt in die Partie.
+var act := Callable()
 
 
 func _init(g: BGame, p: int, lv := "medium") -> void:
@@ -134,8 +136,18 @@ func _hops(v: int, goals: Array) -> Dictionary:
 	return out
 
 
+## Befehl geben; true = ausgeführt (online: als Wunsch unterwegs, nur wenn er hier erlaubt aussieht).
+func _do(a: String, args: Array) -> bool:
+	if act.is_valid():
+		if game.why_not(player, a, args) != "":
+			return false
+		act.call(a, args)
+		return true
+	return bool(game.command(player, a, args).ok)
+
+
 func _try(kind: String, at: int) -> bool:
-	return at >= 0 and bool(game.order(player, kind, at).ok)
+	return at >= 0 and _do("order", [kind, at])
 
 
 ## Tauscht für cost: gibt, wovon nach Abzug des Bedarfs am meisten übrig ist, und nimmt, was am meisten fehlt.
@@ -157,7 +169,7 @@ func _trade_for(cost: Array) -> bool:
 		if r != want and extra > spare:
 			spare = extra
 			give = r
-	return give >= 0 and bool(game.trade(player, give, want).ok)
+	return give >= 0 and _do("trade", [give, want])
 
 
 func _storm_threat() -> int:
@@ -180,19 +192,19 @@ func think() -> void:
 		var id := game.ability_id(player)
 		if id == "pathfinder":
 			if _road_choice() >= 0 and game.valid_spots(player, "settlement").is_empty():
-				game.use_ability(player)
+				_do("use_ability", [])
 				_try("road", _road_choice())
 		elif id != "market_day" or pl.card_count() >= 5:
-			game.use_ability(player)
+			_do("use_ability", [])
 	# Wachsen ist billig und lohnt immer.
 	for v in _own(-1):
 		if game.can_grow(player, v) == "":
-			game.grow(player, v)
+			_do("grow", [v])
 			return
 	if level != "easy":
 		var threat := _storm_threat()
 		if threat >= 0 and (level == "hard" or game.guards_of(player) < 3):
-			game.make_guard(player, threat)
+			_do("make_guard", [threat])
 			return
 	var cities: Array = _own(1)
 	var villages: Array = _own(0)

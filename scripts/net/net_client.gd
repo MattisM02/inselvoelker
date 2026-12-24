@@ -11,6 +11,7 @@ const NetCode = preload("res://scripts/net/net_code.gd")
 const SaveGame = preload("res://scripts/core/save_game.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const NetArchipel = preload("res://scripts/net/net_archipel.gd")
+const NetAufbau = preload("res://scripts/net/net_aufbau.gd")
 
 ## In der Lobby angekommen (auch nach dem Wiederverbinden).
 signal joined
@@ -94,6 +95,8 @@ var _rx_at := 0
 var _ping_at := 0
 var _ping_n := 0
 var _grace_until := 0
+## Seit dem (Wieder-)Verbinden kam noch kein Anfangsstand: Schritte davor gehören zur alten Verbindung.
+var _fresh := true
 
 
 func _init() -> void:
@@ -134,6 +137,7 @@ func rejoin() -> String:
 
 func _connect() -> String:
 	_up = false
+	_fresh = true
 	inbox.clear()
 	_open.clear()
 	_guess.clear()
@@ -177,7 +181,7 @@ func request(a: String, args: Array) -> int:
 		return -1
 	var id := _next_id
 	_next_id += 1
-	if not link.send(0, {"t": "do" if kind == "archipel" else "act", "id": id, "a": a, "args": args}):
+	if not link.send(0, {"t": "do" if kind != "classic" else "act", "id": id, "a": a, "args": args}):
 		return -1
 	_open[id] = Time.get_ticks_msec()
 	last_id = id
@@ -291,6 +295,7 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 			if err != "":
 				_fatal(err)
 				return
+			_fresh = false
 			inbox.clear()
 			_open.clear()
 			_guess.clear()
@@ -298,6 +303,8 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 			_grace_until = Time.get_ticks_msec() + DEAD_MS + DEAD_GRACE_MS
 			started.emit()
 		"ev":
+			if _fresh:
+				return  # vor dem Anfangsstand dieser Verbindung: Der bringt alles Bisherige mit
 			if game == null or not _batch_ok(msg):
 				_fatal("Ungültige Nachricht vom Host.")
 				return
@@ -379,8 +386,9 @@ func apply_batch(msg: Dictionary) -> bool:
 			# Der vorhergesagte Beleg (z. B. in der Rückgängig-Liste der Werkbank) gilt jetzt so, wie der Host ihn ausstellte.
 			g.clear()
 			g.merge(ret)
-	if kind == "archipel":
+	if kind != "classic":
 		# Ein Zustand je Schritt: erst der neue Stand, dann die Ereignisse (Anzeige und Ton lesen ihn).
+		# Aufbau: Der „Zustand“ ist die Mitschrift des Hosts seit dem letzten Schritt (b_replica.gd).
 		if not game.apply_state(msg.st[msg.fin]):
 			_fatal("Ungültiger Spielzustand vom Host.")
 			return false
@@ -407,6 +415,19 @@ func _init_game(msg: Dictionary) -> String:
 	var inf = msg.get("info")
 	if not st is Dictionary or not inf is Dictionary or not msg.get("seat") is int:
 		return "Ungültige Nachricht vom Host."
+	if str(st.get("mode", "")) == "aufbau":
+		var made: Array = NetAufbau.mirror_from(st)
+		if made[0] == null:
+			return str(made[1])
+		var count: int = made[0].players.size()
+		if not inf.get("seats") is Array or inf.seats.size() != count or msg.seat < -1 or msg.seat >= count:
+			return "Ungültige Nachricht vom Host."
+		kind = "aufbau"
+		game = made[0]
+		seat = msg.seat
+		info = inf
+		recap = {}
+		return ""
 	if str(st.get("mode", "")) == "archipel":
 		var made: Array = NetArchipel.mirror_from(st)
 		if made[0] == null:

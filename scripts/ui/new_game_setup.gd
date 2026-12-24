@@ -24,7 +24,7 @@ const Lobby = preload("res://scripts/ui/lobby.gd")
 const ROWS_LOCAL: Array = ["mode", "controllers", "players", "board", "win", "start"]
 const ROWS_ONLINE: Array = ["mode", "board", "win", "start"]
 const MODES: Array = ["classic", "archipel"]
-const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel", "archipel_load": "Archipel fortsetzen",
+const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel", "aufbau": "Aufbau (Vorschau)", "archipel_load": "Archipel fortsetzen",
 	"archipel_online_load": "Online-Archipel fortsetzen"}
 const LABELS := {
 	"mode": "Modus",
@@ -53,6 +53,8 @@ static var _recalled := false
 var _index := 0
 ## Tafel für „Online hosten“ (vor setup() setzen): nur Modus, Brett, Weiter.
 var online := false
+## Der dritte Modus „Aufbau“ steht zur Wahl (Vorschau: nur mit --dev, main_menu.gd).
+var aufbau_choice := false
 ## Zeilen dieser Tafel (ROWS_LOCAL oder ROWS_ONLINE).
 var rows: Array = ROWS_LOCAL
 ## Je Brettgröße {fields, harbors, win_points} oder leer (ungültig: wird übersprungen).
@@ -190,9 +192,10 @@ func _change(step: int) -> void:
 		"mode":
 			# Liegt eine gespeicherte Archipel-Partie vor, gibt es als weitere Wahl „Archipel fortsetzen“; die Partie,
 			# die der Host online gespeichert hat, liegt auf einem eigenen Platz („Online-Archipel fortsetzen“).
-			var modes: Array = MODES + (["archipel_load"] if ASave.exists() else []) + (["archipel_online_load"] if ASave.exists(true) else [])
+			var base: Array = MODES + (["aufbau"] if aufbau_choice else [])
+			var modes: Array = base + (["archipel_load"] if ASave.exists() else []) + (["archipel_online_load"] if ASave.exists(true) else [])
 			if online:
-				modes = MODES
+				modes = base
 			mode = modes[posmod(modes.find(mode) + step, modes.size())]
 		"controllers":
 			values.controllers = posmod(int(values.controllers) - 1 + step, MAX_PLAYERS) + 1
@@ -227,7 +230,7 @@ func _change(step: int) -> void:
 
 ## Archipel (neu oder fortgesetzt): eigene Inselwelt, die Brettgröße gilt dort nicht.
 func _archipel() -> bool:
-	return mode != "classic"
+	return mode != "classic" and mode != "aufbau"
 
 
 func _board_index() -> int:
@@ -298,6 +301,8 @@ func note_text() -> String:
 		return tr("Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.")
 	if mode == "archipel_online_load":
 		return tr("Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.")
+	if mode == "aufbau" and current_row() == "mode":
+		return tr("Aufbau: Insulaner ernten in Echtzeit, alle bauen gleichzeitig. Eine Partie dauert etwa 20 Minuten.")
 	if mode == "archipel" and current_row() == "mode":
 		return tr("Archipel: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.")
 	if current_row() == "board":
@@ -316,7 +321,7 @@ func note_text() -> String:
 			parts.append(tr("%d Spieler teilen sich %d Controller.") % [p, c])
 	else:
 		parts.append(tr("Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer."))
-	var least := Lobby.MIN_SEATS_ARCHIPEL if mode == "archipel" else Lobby.MIN_SEATS
+	var least := Lobby.MIN_SEATS_ARCHIPEL if mode in ["archipel", "aufbau"] else Lobby.MIN_SEATS
 	if p < least:
 		parts.append(tr("Computergegner füllen auf %d Plätze auf.") % least)
 	return " ".join(parts)

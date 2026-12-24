@@ -1,5 +1,7 @@
 extends Node
-## Aufbau (dritter Modus, Vorschau): eine laufende Partie – ein Mensch gegen Computer.
+## Aufbau (dritter Modus, Vorschau): eine laufende Partie – ein Mensch gegen Computer, am Tisch oder online.
+## Online führt der Host die Partie; Gäste spielen seine Mitschrift nach (scripts/net/net_aufbau.gd), ihre Befehle
+## gehen als Wünsche an ihn. Die Uhr läuft online für alle weiter, auch wenn jemand das Menü offen hat.
 ## Verbindet den Regelkern (b_game.gd) mit dem Brett (BoardView), den Insulanern (b_people.gd), den Baustellen
 ## (b_sites.gd) und der Oberfläche (b_hud.gd). Die Uhr läuft in festen Schritten; die Spielgeschwindigkeit
 ## dehnt und kürzt sie. Bedienung: Cursor rastet auf Ecken, Kanten und Feldern, an denen etwas geht;
@@ -21,10 +23,16 @@ const Res = preload("res://scripts/core/res.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
+const NetAufbau = preload("res://scripts/net/net_aufbau.gd")
+const NetHost = preload("res://scripts/net/net_host.gd")
 
 const STEP := 1.0 / BGame.TICKS_PER_SECOND
 ## So lange zeigt ein Computer seinen Startplatz, bevor der nächste setzt.
 const SETUP_PAUSE := 0.7
+## Online: Setzt ein Gast seinen Startplatz so lange nicht, setzt der Computer für ihn (Sekunden).
+const SETUP_AFK := 45.0
+## Gast: Liegen mehr Zeitschritte des Hosts an, holt er sie ohne Anzeige nach (nach einem Aussetzer).
+const CATCH_UP := 15
 ## Reichweite des Mauszeigers um einen Bauplatz (Bildpunkte bei 720 Zeilen).
 const POINTER_REACH := 34.0
 const MORNING := Color("#ffe6c2")
@@ -36,6 +44,12 @@ var settings_path := ""
 var save_slot := 0
 var fly_in := false
 var net_host = null
+## Gast: Verbindung zum Host (net_client.gd); game ist dann das Abbild (b_replica.gd).
+var net_client = null
+## Host: Übertragung der Partie (net_aufbau.gd).
+var kit: NetAufbau = null
+## Host: Plätze, deren Gast gerade getrennt ist (der Computer vertritt sie).
+var away := {}
 var seats: Array = []
 var options := {}
 var game: BGame
@@ -58,13 +72,22 @@ var _setup_wait := SETUP_PAUSE
 var _spots_dirty := true
 var _view_dirty := false
 var _sun: DirectionalLight3D = null
+## Startplatz gewünscht, die Antwort des Hosts steht noch aus (Gast).
+var _setup_sent := false
+var _setup_dirty := false
+var _afk := 0.0
+var _afk_step := -1
+var _resync_sent := false
 var _canvas: CanvasLayer
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
 	options = opts
-	var cfg := Game.load_config("res://data/balance.json", str(opts.get("board", "standard")))
+	var preset := str(opts.get("board", "standard"))
+	var cfg: Dictionary = Game.load_config("res://data/balance.json", preset).duplicate()
+	if opts.get("win_points") is int:
+		cfg["win_points"] = int(opts.win_points)
 	var ids: Array = seats.map(func(s): return str(s.people))
 	game = BGame.new()
 	game.setup(cfg, BGame.load_aufbau(), ids, seed_value if seed_value >= 0 else int(randi()))
@@ -74,11 +97,35 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		game.players[p].player_name = PlayerState.BOT_NAME if bot else str(seats[p].get("name", ""))
 		if bot:
 			bots[p] = BBot.new(game, p, str(seats[p].get("level", "medium")))
+		elif bool(seats[p].get("net", false)):
+			pass  # Gast: spielt an seinem Rechner
 		elif me < 0:
 			me = p
 		else:
 			bots[p] = BBot.new(game, p, "medium")  # Vorschau: ein Mensch; weitere Plätze spielt der Computer
+	if net_host != null:
+		kit = NetAufbau.new(game, preset)
 	_begin()
+
+
+## Gast einer Online-Partie: client.game ist das Abbild, das die Mitschrift des Hosts nachspielt.
+func start_net(seat_list: Array, opts: Dictionary, client) -> void:
+	seats = seat_list
+	options = opts
+	net_client = client
+	game = client.game
+	me = int(client.seat)
+	mode = "setup" if game.phase == "setup" else "play"
+	_begin()
+	client.inbox_changed.connect(_drain_inbox)
+	client.rejected.connect(_on_rejected)
+	_drain_inbox()
+	if game.phase == "over":
+		_on_game_event("win", {"player": game.winner, "vp": game.vp(game.winner) if game.winner >= 0 else 0})
+
+
+func online() -> bool:
+	return net_host != null or net_client != null
 
 
 func _begin() -> void:
@@ -114,6 +161,11 @@ func _begin() -> void:
 	hud.me = maxi(me, 0)
 	hud.names = names
 	hud.reduced = people.reduced
+	if net_client != null:
+		hud.over_rows = ["Hauptmenü"]
+	elif not bool(options.get("test", false)):
+		hud.over_rows = ["Revanche", "Lobby"]
+	hud.menu_only = online()
 	_canvas.add_child(hud)
 	game.event.connect(_on_game_event)
 	InputRouter.pressed.connect(_on_pressed)
@@ -133,6 +185,11 @@ func _exit_tree() -> void:
 			[InputRouter.pointer_drag, _on_drag]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
+	if net_client != null:
+		if net_client.inbox_changed.is_connected(_drain_inbox):
+			net_client.inbox_changed.disconnect(_drain_inbox)
+		if net_client.rejected.is_connected(_on_rejected):
+			net_client.rejected.disconnect(_on_rejected)
 
 
 ## Für main.gd (Meldungen am Bildrand schweigen über der Siegtafel).
@@ -157,10 +214,13 @@ func _color() -> Color:
 func _process(delta: float) -> void:
 	if game == null or view == null:
 		return
-	var running := mode == "play" and not is_paused()
+	# Online läuft die Uhr für alle weiter, auch mit offenem Menü.
+	var running := mode == "play" and (online() or not is_paused())
+	if net_client != null:
+		_guest_time(delta)
 	if mode == "setup":
 		_setup_tick(delta)
-	elif running:
+	elif running and net_client == null:
 		_acc += delta * Tempo.rate()
 		var steps := 0
 		while _acc >= STEP and steps < 20 and game.phase == "run":
@@ -170,6 +230,9 @@ func _process(delta: float) -> void:
 			for p in bots:
 				bots[p].think()
 		_acc = minf(_acc, STEP)
+	if _setup_dirty:
+		_setup_dirty = false
+		_setup_targets()
 	if _view_dirty:
 		_view_dirty = false
 		view.sync(game)
@@ -198,7 +261,7 @@ func _daylight() -> void:
 func _setup_targets() -> void:
 	if game.phase != "setup":
 		return
-	if game.setup_player() != me:
+	if game.setup_player() != me or _setup_sent:
 		view.set_targets("", [], _color())
 		spots = []
 		cursor_kind = ""
@@ -221,13 +284,24 @@ func _setup_tick(delta: float) -> void:
 		_start_play()
 		return
 	var p := game.setup_player()
-	if p == me:
+	if p == me or net_client != null:
 		return
-	_setup_wait -= delta * Tempo.rate()
-	if _setup_wait > 0.0:
-		return
+	var bot = bots.get(p)
+	if bot == null:
+		# Gast am Zug: Er setzt selbst. Tut er lange nichts, setzt der Computer für ihn.
+		if _afk_step != game.setup_step:
+			_afk_step = game.setup_step
+			_afk = 0.0
+		_afk += delta
+		if _afk < SETUP_AFK:
+			return
+		bot = BBot.new(game, p, "medium")
+	else:
+		_setup_wait -= delta * Tempo.rate()
+		if _setup_wait > 0.0:
+			return
 	_setup_wait = SETUP_PAUSE
-	var c: Array = bots[p].setup_choice()
+	var c: Array = bot.setup_choice()
 	game.setup_place(p, int(c[0]), int(c[1]))
 	_view_dirty = true
 	if game.phase == "setup":
@@ -402,14 +476,21 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	var dir := _dir(cmd)
 	if mode == "over":
 		if dir.x != 0.0:
-			hud.over_sel = posmod(hud.over_sel + int(dir.x), BHud.OVER_ROWS.size())
+			hud.over_sel = posmod(hud.over_sel + int(dir.x), hud.over_rows.size())
 			Audio.play("ui_move")
 		elif cmd == &"accept":
 			Audio.play("ui_confirm")
-			if hud.over_sel == 0:
-				rematch_requested.emit()
-			else:
-				finished.emit()
+			match str(hud.over_rows[hud.over_sel]):
+				"Revanche":
+					rematch_requested.emit()
+				"Hauptmenü":
+					# Gast: verlässt die Runde. Sonst nimmt ihn die Wahl des Gastgebers mit (Revanche oder Lobby).
+					if net_client != null:
+						quit_to_menu.emit()
+					else:
+						finished.emit()
+				_:
+					finished.emit()
 		return
 	if hud.paused:
 		if dir.y != 0.0:
@@ -443,11 +524,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_act()
 		&"x":
 			if mode == "play" and cursor_kind == "hex":
-				_sound(game.recall(me, cursor_id), "ui_back")
+				_cmd("recall", [cursor_id], "ui_back")
 				_spots_dirty = true
 		&"y":
 			if mode == "play":
-				_sound(game.use_ability(me), "")
+				_cmd("use_ability", [], "")
 		&"lt":
 			if mode == "play":
 				hud.trade_open = true
@@ -474,13 +555,19 @@ func _pause() -> void:
 	Audio.play("pause")
 
 
-func _sound(r: Dictionary, ok_sound: String) -> bool:
-	if bool(r.ok):
-		if ok_sound != "":
-			Audio.play(ok_sound)
-	else:
+## Befehl des Menschen an diesem Gerät: am Tisch und am Host sofort, beim Gast als Wunsch an den Host (das Ergebnis
+## kommt mit dessen Mitschrift zurück). true = ausgeführt bzw. unterwegs; false = geht nicht (mit Ton).
+func _cmd(a: String, args: Array, ok_sound := "ui_confirm") -> bool:
+	var ok := game.why_not(me, a, args) == ""
+	if ok and net_client != null:
+		ok = net_client.request(a, args) >= 0
+	elif ok:
+		ok = bool(game.command(me, a, args).ok)
+	if not ok:
 		Audio.play("not_allowed")
-	return bool(r.ok)
+	elif ok_sound != "":
+		Audio.play(ok_sound)
+	return ok
 
 
 func _act() -> void:
@@ -494,7 +581,8 @@ func _act() -> void:
 			Audio.play("ui_confirm")
 			_setup_targets()
 		elif cursor_kind == "edge" and _setup_vertex >= 0:
-			if _sound(game.setup_place(me, _setup_vertex, cursor_id), ""):
+			if _cmd("setup_place", [_setup_vertex, cursor_id], ""):
+				_setup_sent = net_client != null
 				_setup_vertex = -1
 				_setup_wait = SETUP_PAUSE
 				_view_dirty = true
@@ -503,10 +591,10 @@ func _act() -> void:
 	match cursor_kind:
 		"edge":
 			var cost: Array = game.cost_of(me, "road", cursor_id)
-			if not _sound(game.order(me, "road", cursor_id), "ui_confirm"):
+			if not _cmd("order", ["road", cursor_id]):
 				hud.deny(view.screen_pos("edge", cursor_id), cost)
 		"hex":
-			_sound(game.assign(me, cursor_id), "ui_confirm")
+			_cmd("assign", [cursor_id])
 		"vertex":
 			_open_ring(cursor_id)
 	_spots_dirty = true
@@ -569,15 +657,13 @@ func _ring_input(cmd: StringName, dir: Vector2) -> void:
 	if it.state != "ok":
 		Audio.play("not_allowed")
 		return
-	var r := {}
 	match str(BHud.RING[hud.ring_sel].id):
 		"grow":
-			r = game.grow(me, v)
+			_cmd("grow", [v])
 		"guard":
-			r = game.make_guard(me, v)
+			_cmd("make_guard", [v])
 		var kind:
-			r = game.order(me, kind, v)
-	_sound(r, "ui_confirm")
+			_cmd("order", [kind, v])
 	hud.ring_open = false
 	_spots_dirty = true
 
@@ -603,7 +689,7 @@ func _trade_input(cmd: StringName, dir: Vector2) -> void:
 				hud.trade_get = (hud.trade_give + 1) % Res.COUNT
 			Audio.play("ui_move")
 		else:
-			_sound(game.trade(me, hud.trade_give, hud.trade_get), "")
+			_cmd("trade", [hud.trade_give, hud.trade_get], "")
 	elif cmd in [&"back", &"lt"]:
 		hud.trade_open = false
 		Audio.play("ui_back")
@@ -622,6 +708,9 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 		"built":
 			_view_dirty = true
 			_spots_dirty = true
+			if bool(d.get("setup", false)):
+				_setup_sent = false
+				_setup_dirty = true
 			Audio.play({"road": "build_road", "settlement": "build_settlement", "city": "build_city"}.get(str(d.kind), "bonus"),
 				0.0 if int(d.player) == me else -8.0)
 		"site", "grown", "guard", "assigned", "recalled":
@@ -649,3 +738,103 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 			hud.trade_open = false
 			_view_dirty = true
 			Audio.play("win" if int(d.player) == me else "notify")
+
+
+# --- Online -----------------------------------------------------------------------
+
+## Gast: Schritte des Hosts aus dem Postfach ins Abbild (dort warten sie auf ihren Takt).
+func _drain_inbox() -> void:
+	while net_client != null and net_client.game == game and not net_client.inbox.is_empty():
+		var item: Dictionary = net_client.inbox.pop_front()
+		if str(item.get("t", "")) == "ev" and not net_client.apply_batch(item):
+			return
+
+
+## Gast: die Mitschrift des Hosts nachspielen – Befehle sofort, Zeitschritte im Takt des Hosts. Liegt er zurück,
+## läuft die Uhr etwas schneller; nach einem Aussetzer holt er ohne Anzeige auf.
+func _guest_time(delta: float) -> void:
+	var waiting: int = game.steps_waiting()
+	if waiting > CATCH_UP:
+		while game.steps_waiting() > 2 and game.play_next():
+			pass
+		_acc = 0.0
+		waiting = game.steps_waiting()
+		_view_dirty = true
+		_spots_dirty = true
+	_acc += delta * float(game.host_rate) * (1.0 + 0.3 * maxf(0.0, waiting - 1.0))
+	var n := 0
+	while not game.ops.is_empty() and n < 60:
+		if game.step_next():
+			if _acc < STEP:
+				break
+			_acc -= STEP
+		if not game.play_next():
+			break
+		n += 1
+	if not game.step_next():
+		_acc = minf(_acc, STEP)  # der nächste Zeitschritt ist noch unterwegs: so lange steht die Uhr
+	if game.desync and not _resync_sent:
+		# Das Abbild weicht ab (Prüfsumme): den ganzen Stand neu holen. Der Host schickt ihn wie nach einem Abbruch.
+		_resync_sent = true
+		net_client.request(NetAufbau.RESYNC, [])
+
+
+## Gast: Der Host hat einen Wunsch abgelehnt (z. B. war ein anderer schneller am Bauplatz).
+func _on_rejected(_id: int, _err: String) -> void:
+	Audio.play("not_allowed")
+	if _setup_sent:
+		_setup_sent = false
+		_setup_dirty = true
+	_spots_dirty = true
+
+
+## Host (online_session.gd): Wünsche der Gäste kommen sofort dran, die Regeln prüft net_apply.
+func net_gate(_seat: int, _a: String) -> int:
+	return NetHost.Gate.APPLY
+
+
+func net_apply(seat: int, a: String, args: Array) -> Dictionary:
+	var r: Dictionary = kit.apply(seat, a, args)
+	if bool(r.get("resync", false)) and net_host != null:
+		net_host._send_init(net_host.gid_of_seat(seat))
+	_spots_dirty = true
+	return r
+
+
+func net_kit() -> NetAufbau:
+	return kit
+
+
+func recap_data(_seat: int) -> Dictionary:
+	return {}
+
+
+func player_name(seat: int) -> String:
+	return str(hud.names[seat]) if hud != null and seat >= 0 and seat < hud.names.size() else ""
+
+
+## Host: Der Gast auf diesem Platz ist getrennt – bis er zurück ist, spielt der Computer für ihn.
+func net_away(seat: int) -> void:
+	away[seat] = true
+	bots[seat] = BBot.new(game, seat, "medium")
+	if hud != null:
+		hud.away = away
+
+
+func net_back(seat: int) -> void:
+	away.erase(seat)
+	if not bool(seats[seat].get("bot", false)):
+		bots.erase(seat)
+	if hud != null:
+		hud.away = away
+
+
+## Gast: Die Verbindung ist abgerissen und wird neu aufgebaut bzw. vom Host kommt gerade nichts.
+func net_reconnecting() -> void:
+	if hud != null:
+		hud.net_wait = true
+
+
+func net_stalled(active: bool) -> void:
+	if hud != null:
+		hud.net_wait = active

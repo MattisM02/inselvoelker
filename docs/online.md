@@ -262,6 +262,9 @@ stumm, und ENet trennte kurz nach der Rückkehr der Leitung, weil seine eigenen 
 Schicht passt später auf jeden anderen Transport (WebRTC, Relay), der nur einzelne Pakete trägt.
 Die ENet-Aufrufe selbst stecken seit dem 24.12. in `scripts/net/net_pipe_enet.gd`; `net_link.gd` spricht nur noch
 mit dieser Leitung (öffnen, Ereignisse, Paket senden, Ende trennen).
+Eine andere Leitung hängt man mit `start_host_on(pipe, code)` / `start_client_on(pipe, ende, code)` ein. Die Anmeldung
+im alten Format (Protokoll 3) schickt der Gast nur, wenn die Leitung `has_legacy()` meldet (ENet: ja); kommt sie
+nach der Anmeldung noch einmal an (verdoppelndes Relay), wird sie übergangen.
 `tests/net_sicher_test.gd` prüft sie ohne Netz (Verlust bis 40 %, Verdoppeln, Vertauschen, Ausfall 10 s, 300 KB,
 unsinnige Pakete).
 
@@ -468,6 +471,7 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/game/recap.gd` | Merkliste „Seit deinem Zug“ je Platz; der Host schickt sie beim Wiederverbinden mit (nur dem eigenen Platz, gefiltert mit `net_view.gd`) |
 | `scripts/net/net_game.gd` | Partie beim Gast: Spiegel, jede Aktion wird zum Wunsch |
 | `scripts/net/net_client.gd` | Gast: verbinden, Spiegel aktuell halten |
+| `scripts/net/net_aufbau.gd` | Aufbau (dritter Modus): Mitschrift des Hosts statt einzelner Sichten, Abbild beim Gast (`scripts/aufbau/b_replica.gd`); siehe `docs/aufbau.md` |
 | `scripts/net/online_session.gd` | Sitzung von Lobby bis Ende: Treffpunkt, Verbindungsversuche, Portfreigabe, Codes, Lobby-Abgleich |
 | `scripts/ui/code_entry.gd` | Code-Eingabe (Controller, Maus, Tastatur, Einfügen) |
 | `scripts/ui/online_banner.gd` | Tafel mit Code und Erreichbarkeit in der Lobby |
