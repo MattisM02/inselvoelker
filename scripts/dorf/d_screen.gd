@@ -79,6 +79,8 @@ var _saved_tick := 0
 var resumed := false
 ## Zuletzt gewähltes Schmuckteil (dort steht die Wahl, wenn die Tafel wieder aufgeht).
 var _last_decor := ""
+## Zuletzt aus dem Bau-Panel gewähltes Gebäude (dort steht die Wahl beim nächsten Öffnen mit Tasten).
+var _last_house := ""
 
 # --- Geteilter Bildschirm (zwei Menschen an einem Rechner) --------------------------
 # Die zweite Bildhälfte ist ein eigener DScreen („pane“), der Partie, Welt und Ton dieses Bildschirms mitbenutzt:
@@ -315,7 +317,9 @@ func _split() -> void:
 	var n := hud.slots.size()
 	var bar := n * DHud.SLOT.x + (n - 1) * DHud.SLOT_GAP + 40.0
 	var top := DHud.WAPPEN.end.x + 8.0 + (game.players.size() - 1) * (DHud.NACHBAR.x + 8.0) + 14.0
-	var need := maxf(bar, top)
+	# Die Tafeln über der Leiste stehen mittig und lassen rechts die Fingerknöpfe frei.
+	var panels := maxf(hud.bm_panel().size.x, hud.pal_panel().size.x) + 2.0 * (20.0 + 3.0 * DHud.FINGER_BTN.x + 2.0 * 10.0)
+	var need := maxf(maxf(bar, top), panels)
 	var scale := minf(1.0, w / need)
 	_split_layer = CanvasLayer.new()
 	_split_layer.layer = -1
@@ -482,7 +486,7 @@ func _cmd(name: String, args: Array) -> bool:
 
 ## Kamerafahrt je Bild (d_steuerung.gd). Die Leiste hält die Richtungstasten fest.
 func _camera_input(delta: float) -> void:
-	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0) and not (hud.tr_open and hud.tr_sel >= 0))
+	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0) and not (hud.tr_open and hud.tr_sel >= 0) and not (hud.bm_open and hud.bm_sel >= 0))
 
 
 ## Gilt ein Klick an dieser Stelle nicht dem freien Boden? (Oberfläche, Bauteil am Zeiger, Ziel, Pause.)
@@ -593,6 +597,12 @@ func _on_pointer(pos: Vector2) -> void:
 		hud.tr_sel = -1
 		hud.bar_hover = -1
 		InputRouter.claim_pointer(&"d_tr")
+		return
+	hud.bm_hover = hud.bm_hit(pos)
+	if hud.bm_hover >= 0:
+		hud.bm_sel = -1
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_bm")
 		return
 	hud.pal_hover = hud.pal_hit(pos)
 	if hud.pal_hover >= 0:
@@ -709,8 +719,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and cmd != &"d_tr" and not by_mouse:
+	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and cmd != &"d_tr" and cmd != &"d_bm" and not by_mouse:
 		_mouse = false
+		hud.bm_hover = -1
 		hud.bar_hover = -1
 		hud.pal_hover = -1
 		hud.tr_hover = -1
@@ -725,13 +736,16 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_choose_pal(hud.pal_hover)
 		&"d_tr":
 			_choose_tr(hud.tr_hover)
+		&"d_bm":
+			_choose_bm(hud.bm_hover)
 		&"y":
 			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
 			if hud.ghost != "":
 				_stop_ghost()
-			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open or hud.tr_open
+			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open or hud.tr_open or hud.bm_open
 			hud.pal_open = false
 			hud.pal_sel = -1
+			_close_menu()
 			_close_trade()
 			hud.bar_sel = -1 if was_open else 0
 			Audio.play("ui_move")
@@ -741,6 +755,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				Audio.play("ui_move")
 			elif hud.pal_open and hud.pal_sel >= 0:
 				hud.pal_move(int(cmd == &"right") - int(cmd == &"left"), int(cmd == &"down") - int(cmd == &"up"))
+				Audio.play("ui_move")
+			elif hud.bm_open and hud.bm_sel >= 0:
+				hud.bm_move(int(cmd == &"right") - int(cmd == &"left"), int(cmd == &"down") - int(cmd == &"up"))
 				Audio.play("ui_move")
 			elif cmd in [&"up", &"down"]:
 				pass
@@ -752,6 +769,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_choose_tr(hud.tr_sel)
 			elif hud.pal_open and hud.pal_sel >= 0:
 				_choose_pal(hud.pal_sel)
+			elif hud.bm_open and hud.bm_sel >= 0:
+				_choose_bm(hud.bm_sel)
 			elif hud.bar_sel >= 0:
 				_choose(hud.bar_sel)
 			elif hud.ghost != "":
@@ -776,10 +795,15 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			if hud.ghost != "":
 				# Schmuck kommt aus der Tafel: Zurück führt wieder dorthin.
 				var from_pal := hud.ghost_decor()
+				var from_menu := hud.ghost_house()
 				_stop_ghost()
 				if from_pal:
 					hud.pal_open = true
 					hud.pal_sel = -1 if _mouse else _pal_home()
+				elif from_menu:
+					# Gebäude kommen aus dem Bau-Panel: Zurück führt wieder dorthin.
+					hud.bm_open = true
+					hud.bm_sel = -1 if _mouse else _bm_home()
 				Audio.play("ui_back")
 			elif hud.tr_open:
 				# Erst die gewählte Gabe zurücknehmen, dann die Tafel schließen.
@@ -793,6 +817,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				hud.pal_open = false
 				hud.pal_sel = -1
 				hud.bar_sel = -1 if _mouse else hud.slots.find("schmuck")
+				Audio.play("ui_back")
+			elif hud.bm_open:
+				_close_menu()
+				hud.bar_sel = -1 if _mouse else hud.slots.find("bauen")
 				Audio.play("ui_back")
 			elif hud.bar_sel >= 0:
 				hud.bar_sel = -1
@@ -818,6 +846,20 @@ func _choose(i: int) -> void:
 		# Klingt über den Bus (enlisted → ausbildung_start).
 		_cmd("enlist", [])
 		return
+	if kind == "bauen":
+		# Öffnet das Bau-Panel (noch einmal: schließt es). Mit Tasten steht die Wahl gleich im Raster.
+		_stop_ghost()
+		_close_trade()
+		hud.pal_open = false
+		hud.pal_sel = -1
+		var showing: bool = not hud.bm_open
+		_close_menu()
+		hud.bm_open = showing
+		hud.bm_sel = -1 if _mouse or not showing else _bm_home()
+		hud.bar_sel = -1
+		Audio.play("ui_confirm" if showing else "ui_back")
+		return
+	_close_menu()
 	if kind == "handel":
 		# Öffnet die Handelstafel (noch einmal: schließt sie). Mit Tasten steht die Wahl auf der ersten Gabe.
 		_stop_ghost()
@@ -866,6 +908,35 @@ func _choose_pal(i: int) -> void:
 	_ghost_rot = 0
 	_painted = Vector2(1e9, 1e9)
 	Audio.play("ui_confirm")
+
+
+## Platz des Bau-Panels gewählt: das Gebäude an den Zeiger nehmen (das Panel schließt und gibt den Blick frei).
+func _choose_bm(i: int) -> void:
+	var type := hud.bm_kind(i)
+	if type == "":
+		return
+	if hud.bm_locked(i):
+		hud.deny_bm(i)
+		Audio.play("not_allowed")
+		return
+	_last_house = type
+	_close_menu()
+	hud.ghost = type
+	_ghost_start()
+	_ghost_rot = 0
+	Audio.play("ui_confirm")
+
+
+func _close_menu() -> void:
+	hud.bm_open = false
+	hud.bm_sel = -1
+	hud.bm_hover = -1
+
+
+## Wo die Wahl steht, wenn das Bau-Panel mit Tasten aufgeht: beim zuletzt gewählten Gebäude, sonst vorn.
+func _bm_home() -> int:
+	var i := hud.bm_index(_last_house)
+	return i if i >= 0 else hud.bm_first()
 
 
 func _close_trade() -> void:
@@ -981,12 +1052,12 @@ func _place() -> void:
 			_stop_ghost()
 		return
 	if not _ghost_valid or not _cmd("build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
-		hud.deny(hud.slots.find(hud.ghost))
+		hud.deny_bm(hud.bm_index(hud.ghost))
 		Audio.play("not_allowed")
 		return
 	world.sync()
 	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
-	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or not hud.slots.has(hud.ghost) or hud.slot_locked(hud.slots.find(hud.ghost)):
+	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):
 		_stop_ghost()
 
 
@@ -1025,6 +1096,7 @@ func _show_won(p: int) -> void:
 		scr.hud.bar_sel = -1
 		scr.hud.pal_open = false
 		scr.hud.pal_sel = -1
+		scr._close_menu()
 		scr.hud.names = _names()
 		scr.hud.won = p
 		scr.hud.won_sel = -1 if scr._mouse else 0
@@ -1126,11 +1198,13 @@ func open_pause(device: int) -> void:
 		pane.hud.pal_open = false
 		pane.hud.pal_sel = -1
 		pane._close_trade()
+		pane._close_menu()
 	_stop_ghost()
 	hud.bar_sel = -1
 	hud.pal_open = false
 	hud.pal_sel = -1
 	_close_trade()
+	_close_menu()
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
