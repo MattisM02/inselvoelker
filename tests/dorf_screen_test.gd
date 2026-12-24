@@ -1593,8 +1593,11 @@ func _units() -> void:
 	await _tap(hud.finger_rect(li).get_center())
 	check(not hud.lasso, "noch einmal: aus")
 	w.update(1.0, 0.05, true)
-	var a: Dictionary = mine[1]
-	var b: Dictionary = mine[2]
+	# Zwei, die stehen (am Ort warten), damit das Tippen sie sicher trifft.
+	var still: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and str(i.st) == "idle" and not bool(i.hero))
+	check(still.size() >= 2, "zwei stehen (%d)" % still.size())
+	var a: Dictionary = still[0]
+	var b: Dictionary = still[1]
 	look_at(Vector2(a.x, a.z))
 	w.update(1.0, 0.05, true)
 	var pa: Vector3 = w.isl_pos(a, 1.0)

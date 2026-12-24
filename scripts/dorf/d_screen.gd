@@ -649,15 +649,17 @@ func _on_pointer(pos: Vector2) -> void:
 				_finger_at = at
 			return
 		else:
-			if not InputRouter.touch_probe:
-				# Einheiten: Tippen auf eine Figur nimmt sie dazu (oder wieder heraus); mit Auswahl befiehlt das Tippen.
-				var u := _unit_under(at, UNIT_REACH_TOUCH)
-				if u >= 0:
-					_toggle_unit(u)
-					return
-				if not hud.units.is_empty():
-					_command(at)
-					return
+			# Einheiten: Tippen auf eine Figur nimmt sie dazu (oder wieder heraus); mit Auswahl befiehlt das Tippen.
+			# Ausgelöst wird beim Loslassen (genau einmal), nicht beim Abtasten der Fingerkuppe.
+			var u := _unit_under(at, UNIT_REACH_TOUCH)
+			if u >= 0:
+				_ptr_unit = u
+				InputRouter.claim_pointer(&"d_unit")
+				return
+			if not hud.units.is_empty():
+				_go_at = at
+				InputRouter.claim_pointer(&"d_go")
+				return
 			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
@@ -686,6 +688,7 @@ func _on_pointer(pos: Vector2) -> void:
 		InputRouter.claim_pointer(&"d_unit")
 		return
 	if at != null and not hud.units.is_empty():
+		_go_at = at
 		InputRouter.claim_pointer(&"d_go", &"back")
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
@@ -799,15 +802,14 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			Audio.play("ui_back")
 		&"d_unit":
 			# Klick auf eine Figur: allein wählen; mit Umschalt dazunehmen oder herausnehmen.
-			if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
+			if InputRouter.touch_mode or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
 				_toggle_unit(_ptr_unit)
 			else:
 				_clear_units()
 				_toggle_unit(_ptr_unit)
 		&"d_go":
-			var to = world.ground_at(_cursor(), blick)
-			if to != null:
-				_command(to)
+			if _go_at != null:
+				_command(_go_at)
 		&"lasso":
 			hud.lasso = not hud.lasso
 			Audio.play("ui_move")
@@ -1047,6 +1049,7 @@ func _choose_bm(i: int) -> void:
 const UNIT_REACH_TOUCH := 1.3
 const CIRCLE_R := 9.0
 var _ptr_unit := -1
+var _go_at = null
 
 
 ## Figur im Fadenkreuz (Tasten, Controller): nur, wenn dort kein anderes Ziel ist (sonst schickt A wie gewohnt).
