@@ -49,11 +49,17 @@ Figuren-Bibliothek (`scripts/aufbau/inhalt/figuren/LIESMICH.md`). Für den Held 
 | `Held.TAETIGKEITEN` | Name → Nummer der Tätigkeiten, die der Held beherrscht |
 
 Maße im Mesh: 1 Einheit = 1 m, Ursprung am Boden in der Mitte, Blick +Z, Waffe in der rechten Hand (nach +Z in der
-Ruhepose), Schild am linken Unterarm, Umhang hinter dem Rücken. Zwischen 1100 und 1300 Flächen je Held.
+Ruhepose), Schild am linken Unterarm, Umhang hinter dem Rücken. Zwischen 1700 und 2300 Flächen je Held (ein Wächter hat rund 1300, der Test verlangt mindestens das 1,1-Fache).
 
 ## Die vier Helden
 
-Gemeinsam: Wächter-Körper mit eigenem Wams, Umhang, Schulterschmuck, goldene Beschläge, Stabwaffe mit Volkszeichen.
+Gemeinsam: derselbe Körper wie bei den Insulanern und Wächtern (Figuren 2: `_beine2`, `_rumpf`, `_arme2`, `_kopf2` mit
+Gesicht, Händen und Stiefeln), dazu eigene Tracht, ein Umhang mit dem **großen Volkszeichen auf dem Rücken**, Zeichen
+auf Schild und Brust, Schulterschmuck, goldene Beschläge und eine Stabwaffe. Haare und Bart sind fest (Gruppe 0), sie
+hängen nicht vom Keim ab: ein Held sieht immer gleich aus. Das Dreieck des Bergvolks ist ein echtes Dreieck (eigenes
+Prisma): der Zylinder mit drei Segmenten wird von Godot zu vier Ecken aufgeweitet und ergäbe eine Raute. Das
+Schildzeichen ist für die bewaffneten Haltungen aufrecht (Schildarm ~85° vorgebeugt, `SCHILD_KIPP`); mit hängendem
+Arm (warten, gehen) zeigt seine Spitze nach vorn.
 Alle Tätigkeiten der Wächter (wache, marsch, waffe_tragen, ueben, angriff, block) und die zivilen (warten, gehen,
 laufen, jubeln, winken, umsehen) laufen ohne Änderung.
 

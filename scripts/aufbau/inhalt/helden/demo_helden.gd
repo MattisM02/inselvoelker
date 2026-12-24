@@ -5,7 +5,8 @@ extends Control
 ## Aufruf (mit Fenster): godot --audio-driver Dummy --screen 1 --path . res://scenes/aufbau/demo_helden.tscn
 ## Tasten: Pfeil links/rechts = Tätigkeit wechseln, Leertaste = anhalten, Esc = beenden.
 ## Standbilder: … res://scenes/aufbau/demo_helden.tscn -- --bilder=<ordner>
-##   legt Bildnisse (vorn, hinten, im Vergleich) und Kontaktbögen mit allen Tätigkeiten in sechs Phasen ab.
+##   legt Bildnisse (vorn, hinten, im Vergleich), Nahaufnahmen und Kontaktbögen mit allen Tätigkeiten in sechs
+##   Phasen ab. Mit --nur=nah nur die Nahaufnahmen.
 
 const Held = preload("res://scripts/aufbau/inhalt/helden/held.gd")
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
@@ -37,6 +38,10 @@ var _nr := -1
 var _zeit := 0.0
 var _halt := false
 var _bilder := ""
+var _nur := ""
+var _nah_y := 1.0
+var _nah_abstand := 4.4
+var _nah_gier := -0.8
 var _takt: Array = []
 var _stand: Array = []
 
@@ -45,6 +50,13 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bilder="):
 			_bilder = a.get_slice("=", 1)
+		elif a.begins_with("--nahblick="):
+			var t := a.get_slice("=", 1).split(",")
+			_nah_y = float(t[0])
+			_nah_abstand = float(t[1])
+			_nah_gier = float(t[2])
+		elif a.begins_with("--nur="):
+			_nur = a.get_slice("=", 1)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_baue_rahmen()
 	_baue_welt()
@@ -265,11 +277,25 @@ func _fotos() -> void:
 	# Bildnisse: vorn, hinten, schräg
 	var ansichten := [["vorn", 0.0, "Vorn"], ["hinten", PI, "Hinten"], ["seite", PI * 0.5, "Seite"]]  # i18n: aus
 	for a in ansichten:
+		if _nur == "nah":
+			break
 		_reihe_helden(float(a[1]), P.WACHE, 0.0)
 		_blick(Vector3(0, 1.05, 0), 8.4, 9.0, 0.0)
 		_text.text = "%s  ·  %s" % [a[2], namen]  # i18n: aus
 		await _warte(0.5)
 		await _foto("bildnis_" + str(a[0]))
+	# Nahaufnahmen: je Held vorn und von schräg hinten
+	for volk in Held.VOELKER:
+		for a in [["nah", _nah_gier, "Nah"], ["nah_hinten", PI - 0.6, "Nah, von hinten"]]:  # i18n: aus
+			_leere()
+			_setze(volk, 0, Vector3.ZERO, float(a[1]), P.WACHE, 0.0, Held.GROESSE)
+			_blick(Vector3(0, _nah_y, 0), _nah_abstand, 8.0, 0.0)
+			_text.text = "%s  ·  %s (%s)" % [a[2], Held.name_vorschlag(volk), VOLK_TITEL[volk]]  # i18n: aus
+			await _warte(0.4)
+			await _foto("%s_%s" % [a[0], volk])
+	if _nur == "nah":
+		get_tree().quit()
+		return
 	# Vergleich: Held, Wächter, Insulaner je Volk-Mesh nebeneinander (Bergvolk-Maßstab)
 	_leere()
 	_setze("bergvolk", 0, Vector3(-1.8, 0, 0), 0.3, P.WACHE, 0.0, Held.GROESSE)
