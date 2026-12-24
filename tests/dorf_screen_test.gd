@@ -318,12 +318,28 @@ func _animations() -> void:
 	eq(w._tools[0].visible_instance_count, 1, "eine Axt ist zu sehen")
 	check(w._shaken.has(int(tree.id)), "der Baum zittert unter der Axt")
 	eq(w._birds.visible_instance_count, w.BIRDS, "Vögel kreisen")
-	eq(float(w._sway_tree.get_shader_parameter("amp")), 1.0, "Bäume wiegen sich")
+	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
+	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
+	eq(BiMesh.wind(), 1.0, "Bäume wiegen sich")
 	w.reduced = true
 	w.update(1.0, 0.05, true)
 	check(w._shaken.is_empty(), "Bewegung reduzieren: der Baum steht still")
 	eq(w._birds.visible_instance_count, 0, "Bewegung reduzieren: keine Vögel")
-	eq(float(w._sway_tree.get_shader_parameter("amp")), 0.0, "Bewegung reduzieren: kein Wind")
+	eq(BiMesh.wind(), 0.0, "Bewegung reduzieren: kein Wind")
+	# Abbau-Stufen aus der Biom-Bibliothek: voll, ab der Hälfte halb (der Baum liegt), am Ende leer (Stumpf).
+	eq(w.node_stage(tree), BiProps.VOLL, "frischer Baum: voll")
+	eq(int(w._stage[int(tree.id)]), BiProps.VOLL, "so wird er gezeigt")
+	tree.left = int(g.cfg.nodes.tree.amount) / 2
+	eq(w.node_stage(tree), BiProps.HALB, "halb abgebaut: Stamm liegt am Stumpf")
+	w.sync()
+	eq(int(w._stage[int(tree.id)]), BiProps.HALB, "die Ansicht folgt")
+	tree.left = 0
+	w.sync()
+	eq(int(w._stage[int(tree.id)]), BiProps.LEER, "leer: nur der Stumpf")
+	var slot: Array = w._node_slot[int(tree.id)]
+	eq((w._node_mm[slot[0]] as Array).size(), BiProps.STUFEN, "je Stufe ein eigenes Modell")
+	for kind in ["tree", "rock", "clay", "grain", "schaf"]:
+		check(BiProps.mesh(kind, BiProps.VOLL, w.node_variant(nearest(kind))) != null, "%s kommt aus der Biom-Bibliothek" % kind)
 	w.reduced = false
 
 
