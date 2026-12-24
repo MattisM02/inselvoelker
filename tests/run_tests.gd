@@ -9055,7 +9055,7 @@ func test_hint_keys() -> void:
 	var names := {"Enter": [KEY_ENTER], "Leertaste": [KEY_SPACE], "Esc": [KEY_ESCAPE], "Rücktaste": [KEY_BACKSPACE],
 		"Tab": [KEY_TAB], "Pfeiltasten": [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT], "W A S D": [KEY_W, KEY_A, KEY_S, KEY_D], "F1": [KEY_F1]}
 	var effect := {"Stick": [&"up", &"down", &"left", &"right"], "A": [&"accept"], "B": [&"back"], "X": [&"x"], "Y": [&"y", &"info"],
-		"+": [&"start", &"back"], "LT": [&"lt"], "RT": [&"rt"], "Rechter Stickdruck": [&"volk"], "Verlauf": [&"history"]}
+		"+": [&"start", &"back"], "LT": [&"lt"], "RT": [&"rt"], "Rechter Stickdruck": [&"volk"], "Linker Stickdruck": [&"look"], "Verlauf": [&"history"]}
 	var listed := {}
 	var bad_rows: Array = []
 	var in_table := false

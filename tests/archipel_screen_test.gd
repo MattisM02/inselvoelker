@@ -1024,6 +1024,25 @@ func _test_field_info() -> void:
 	ex.update(0.0)
 	ok(ex.is_open() and ex.target.key == "f%d" % free_land, "festgehaltene Karte bleibt stehen")
 	ex.close()
+	# 4) Feld-Cursor mit Tastatur/Controller: Cursor, A öffnet die Karte, X baut aus, B schließt.
+	if other >= 0:
+		g.players[0].stock.fill(9)
+		g.builds_left = 3
+		s.mode = "main"
+		ok(s.toggle_look(InputRouter.KEYBOARD) and s.looking(), "Feld-Cursor an")
+		s._sel = other
+		s.view.set_selected(other)
+		s._on_pressed(InputRouter.KEYBOARD, &"accept")
+		ok(ex.is_open() and ex.target.hex == other and s.looking(), "A öffnet die Karte des Felds unter dem Cursor")
+		ok(bool(ex.upgrade_state(ex.target).get("show", false)), "Karte bietet Ausbauen")
+		var lv: int = g.field_level(other)
+		s._on_pressed(InputRouter.KEYBOARD, &"x")
+		ok(g.field_level(other) == lv + 1, "X baut das Feld aus")
+		ok(s.looking() and ex.is_open() and ex.target.hex == other, "Cursor und Karte bleiben nach dem Ausbau")
+		s._on_pressed(InputRouter.KEYBOARD, &"back")
+		ok(not ex.is_open() and s.looking(), "B schließt zuerst die Karte")
+		s._on_pressed(InputRouter.KEYBOARD, &"back")
+		ok(not s.looking() and s.mode == "main", "B beendet den Cursor")
 	s.queue_free()
 	await get_tree().process_frame
 	# Der Router meldet einen einfachen Klick auf freie Fläche, nie ein Ziehen.
