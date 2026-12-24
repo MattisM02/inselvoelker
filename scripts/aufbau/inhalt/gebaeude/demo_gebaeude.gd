@@ -1,7 +1,7 @@
 extends Node3D
 ## Aufbau-Inhalt, Gebäude: Demo. Alle Gebäude in einer Reihe, je Gebäude drei Bau-Zustände hintereinander
 ## (vorn Grundriss, Mitte halbfertig, hinten fertig), daneben die vier Völker im Vergleich und der Höhen-Schnitt.
-## Tasten 1–6 wechseln die Ansicht.
+## Tasten 1–8 wechseln die Ansicht.
 ## Aufruf: godot --path . --audio-driver Dummy --screen 1 res://scenes/aufbau/demo_gebaeude.tscn
 ## Vorschaubilder (Beschriftung als Streifen unter dem Bild): … --resolution 1600x900 -- --shots=<ordner>
 
@@ -13,6 +13,8 @@ const GRUPPEN: Array = [
 	["dorf", "Dorf", ["dorfplatz", "huette", "wohnhaus_mittel", "wohnhaus_gross", "lager"]],  # i18n: aus
 	["arbeit", "Arbeit", ["holzfaeller", "bergwerk", "lehmhuette", "acker", "pferch"]],  # i18n: aus
 	["militaer", "Militär", ["schmiede", "kaserne", "wachturm", "palisade", "palisadentor"]],  # i18n: aus
+	["mauern", "Mauern und Türme", ["steinmauer", "steinmauertor", "steinturm", "eckturm"]],  # i18n: aus
+	["neudorf", "Markt und Dorf", ["markt", "brunnen", "werkstatt", "taverne"]],  # i18n: aus
 	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],  # i18n: aus
 ]
 const DORF: Array[String] = ["huette", "wohnhaus_mittel", "lager", "schmiede", "wachturm"]
