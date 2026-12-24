@@ -2639,6 +2639,7 @@ func _show_victory_board() -> void:
 
 
 func _on_victory_choice(id: String) -> void:
+	_flush_before_leave()
 	match id:
 		"rematch":
 			rematch_requested.emit()
@@ -2863,6 +2864,7 @@ func open_pause(device: int) -> void:
 			pause_menu.show_saved("✗ %s Erneut verlassen geht ohne Speichern." % err)
 			return
 		close_pause()
+		_flush_before_leave()
 		quit_to_menu.emit())
 
 
@@ -2878,7 +2880,16 @@ func restart() -> void:
 	if save_slot > 0 and SaveSlots.enabled():
 		SaveSlots.delete(save_slot)
 	save_slot = 0
+	_flush_before_leave()
 	rematch_requested.emit()
+
+
+## Vor dem Abbau der Partie (Revanche, Neustart, Lobby, Hauptmenü): Zurückgehaltene Erfolge gelten jetzt und
+## sind geschrieben (safe_file.gd), bevor Knoten freigegeben werden. Stürzt die Engine beim Abbau ab, geht so
+## nichts verloren; _exit_tree findet dann nichts mehr vor.
+func _flush_before_leave() -> void:
+	if achievements != null:
+		achievements.flush()
 
 
 ## „Spiel beenden“ bestätigt: erst speichern (schlägt das fehl, erst warnen; nochmals bestätigt beendet ohne

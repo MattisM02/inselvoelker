@@ -16,6 +16,7 @@ const NetBoard = preload("res://scripts/net/net_board.gd")
 const NetWire = preload("res://scripts/net/net_wire.gd")
 const NetPunch = preload("res://scripts/net/net_punch.gd")
 const NetPake = preload("res://scripts/net/net_pake.gd")
+const SafeFile = preload("res://scripts/core/safe_file.gd")
 
 ## Code oder Erreichbarkeit haben sich geändert (Tafel in der Lobby neu zeichnen).
 signal status_changed
@@ -853,10 +854,11 @@ func join(code: String, player_name: String) -> String:
 
 
 static func _rejoin_list() -> Dictionary:
-	if rejoin_path == "" or not FileAccess.file_exists(rejoin_path):
+	if rejoin_path == "":
 		return {}
+	# Abgeschnitten (Absturz beim Schreiben): Zwischendatei bzw. Sicherung (safe_file.gd).
 	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(rejoin_path)) != OK or not json.data is Dictionary:
+	if json.parse(SafeFile.read_text(rejoin_path, _rejoin_readable)) != OK or not json.data is Dictionary:
 		return {}
 	var d: Dictionary = json.data
 	var now := int(Time.get_unix_time_from_system())
@@ -888,10 +890,13 @@ static func remember_token(room: String, token: String) -> void:
 		return
 	var d := _rejoin_list()
 	d[room] = {"token": token, "at": int(Time.get_unix_time_from_system())}
-	var f := FileAccess.open(rejoin_path, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(d))
-		f.close()
+	# Atomar wie Spielstände und Optionen: Ein Absturz beim Schreiben lässt die alte Datei stehen.
+	SafeFile.write_text(rejoin_path, JSON.stringify(d), _rejoin_readable)
+
+
+static func _rejoin_readable(text: String) -> bool:
+	var j := JSON.new()
+	return j.parse(text) == OK and j.data is Dictionary
 
 
 func _on_lobby(msg: Dictionary) -> void:
