@@ -98,17 +98,37 @@ func _test_world() -> void:
 			var s: Vector2 = g.players[p].start
 			eq(g.pop(p), int(_cfg.start.islanders), "Start-Insulaner")
 			eq(g.beds(p), int(_cfg.buildings.dorfplatz.beds), "Schlafplätze am Dorfplatz")
-			for kind in ["tree", "rock", "clay", "grain"]:
+			for kind in ["tree", "rock", "clay", "grain", "schaf"]:
 				var n := _nearest(g, kind, s)
-				check(n >= 0 and s.distance_to(Vector2(g.nodes[n].x, g.nodes[n].z)) < 30.0, "%s in Reichweite von Dorf %d" % [kind, p])
+				check(n >= 0 and s.distance_to(Vector2(g.nodes[n].x, g.nodes[n].z)) < 42.0, "%s in Reichweite von Dorf %d" % [kind, p])
+			eq(g.biome_at(s.x, s.y), "wiese", "der Dorfplatz liegt auf der Wiese")
 			for nd in g.nodes:
 				check(s.distance_to(Vector2(nd.x, nd.z)) > float(_cfg.buildings.dorfplatz.radius) + 1.0, "nichts steht im Dorfplatz")
 		for nd in g.nodes:
 			if Vector2(nd.x, nd.z).length() > g.play_r + 2.5:
 				check(false, "Quelle außerhalb der Lichtung")
 				break
+		# Landschaften: jede Art kommt vor, und jede Quelle liegt in ihrer Landschaft.
+		var seen := {}
+		for pt in g.patches:
+			seen[str(pt.kind)] = true
+			check(Vector2(pt.x, pt.z).length() < g.play_r, "Landschaft liegt in der Lichtung")
+		eq(seen.size(), 4, "Felsland, Lehmhügel, Kornaue und Heide kommen vor")
+		check(g.patches.size() >= players * 4, "jedes Dorf hat alle vier Landschaften (%d)" % g.patches.size())
+		var home := {"rock": "fels", "clay": "lehm", "grain": "korn", "schaf": "heide"}
+		var in_forest := 0
+		for nd in g.nodes:
+			if home.has(str(nd.kind)):
+				var near := false
+				for pt in g.patches:
+					if str(pt.kind) == home[str(nd.kind)] and Vector2(nd.x, nd.z).distance_to(Vector2(pt.x, pt.z)) < float(pt.r):
+						near = true
+				check(near, "%s liegt in seiner Landschaft (%s)" % [nd.kind, home[str(nd.kind)]])
+			elif g.biome_at(nd.x, nd.z) == "wald":
+				in_forest += 1
 		var trees := g.nodes.filter(func(nd): return str(nd.kind) == "tree").size()
 		check(trees >= int(_cfg.map.trees) * 0.7, "genug Bäume (%d)" % trees)
+		check(in_forest >= trees * 0.9, "die Bäume stehen im Wald (%d von %d)" % [in_forest, trees])
 
 
 ## Der Kreislauf: schicken, ernten, tragen, einlagern – der Vorrat wächst, die Quelle nimmt ab.

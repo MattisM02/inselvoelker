@@ -5,6 +5,7 @@ extends Node
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
 const DGame = preload("res://scripts/dorf/d_game.gd")
+const DMesh = preload("res://scripts/dorf/d_mesh.gd")
 
 var _out := ""
 var scr
@@ -104,10 +105,10 @@ func _until_working(node: int) -> float:
 
 func _run() -> void:
 	var s: Vector2 = game.players[0].start
-	_cam(s, 0.6, 33.0, 50.0)
-	await _shot("01_lichtung", false)
-	_cam(s + Vector2(2, 3), 2.5, 15.0, 30.0)
-	await _shot("02_am_boden", false)
+	_cam(s, 0.6, 52.0, 62.0)
+	await _shot("01_start", false)
+	_cam(s, 0.6, 62.0, 105.0)
+	await _shot("02_landschaften", false)
 
 	# Drehbuch: sammeln, Hütten, Lager, Acker, Pferch, wachsen.
 	game.players[0].res = [40, 30, 12, 12, 4]
@@ -120,48 +121,73 @@ func _run() -> void:
 	_forward(22.0)
 	_build("huette", s + Vector2(-7, 5), 7)
 	_build("acker", s + Vector2(2, 10), 0, 3.0)
-	for k in 5:
+	for k in 6:
 		game.cmd(0, "train", [])
-		_forward(14.0)
+		_forward(16.0)
 		if k == 1:
 			_build("pferch", s + Vector2(-9, -4), 0, 3.0)
 		if k == 2:
-			_build("lager", Vector2(game.nodes[tree].x, game.nodes[tree].z), 2, 4.5)
+			_build("lager", Vector2(game.nodes[rock].x, game.nodes[rock].z), 2, 5.0)
 			game.cmd(0, "send", ["n", rock])
 			game.cmd(0, "send", ["n", rock])
 		if k == 3:
 			game.cmd(0, "send", ["n", tree])
 			game.cmd(0, "send", ["n", _nearest("grain", s)])
-	_forward(25.0)
+		if k == 4:
+			game.cmd(0, "send", ["n", _nearest("schaf", s)])
+			_build("huette", s + Vector2(9, 8), 2)
+	_forward(30.0)
 	game.players[0].res = [14, 9, 3, 6, 5]
 	_build("huette", s + Vector2(8, -6), 3)
 	game.cmd(0, "train", [])
 	_forward(4.0)
-	_cam(s + Vector2(0.5, 1.5), 0.75, 30.0, 40.0)
+	_cam(s + Vector2(0.5, 1.5), 0.75, 52.0, 58.0)
 	await _shot("03_dorf_im_bau", true)
-	_cam(s + Vector2(1, 2), 3.6, 17.0, 27.0)
-	await _shot("04_dorf_am_boden", false)
+	_cam(s + Vector2(1, 2), 3.6, 40.0, 40.0)
+	await _shot("04_dorf_nah", false)
 
-	# Nah heran: Holzfäller und Steinbruch.
-	var t2 := -1
-	for isl in game.islanders:
-		if str(isl.task) == "gather" and str(isl.tk) == "n" and str(game.nodes[int(isl.t)].kind) == "tree":
-			t2 = int(isl.t)
-	if t2 >= 0:
-		var yaw := _until_working(t2)
-		_cam(Vector2(game.nodes[t2].x, game.nodes[t2].z), yaw, 17.0, 15.0)
-		await _shot("05_holzfaeller", false)
-	var yaw2 := _until_working(rock)
-	_cam(Vector2(game.nodes[rock].x, game.nodes[rock].z), yaw2, 18.0, 15.0)
-	await _shot("06_steinbruch", false)
+	# Die Landschaften einzeln: Felsland, Lehmhügel, Kornaue, Heide.
+	var n := 5
+	for kind in ["fels", "lehm", "korn", "heide"]:
+		var best := {}
+		for pt in game.patches:
+			if str(pt.kind) == kind and (best.is_empty() or s.distance_to(Vector2(pt.x, pt.z)) < s.distance_to(Vector2(best.x, best.z))):
+				best = pt
+		_cam(Vector2(best.x, best.z), 0.9 + n, 46.0, 44.0)
+		await _shot("%02d_%s" % [n, kind], false)
+		n += 1
 
 	# Bauen: Hütte am Zeiger, Grundriss, Oberfläche.
 	scr.hud.ghost = "huette"
 	scr._ghost_rot = 1
-	_cam(_spot("huette", s + Vector2(-3, -8)), 0.3, 27.0, 26.0)
-	await _shot("07_bauen", true)
+	_cam(_spot("huette", s + Vector2(-3, -8)), 0.3, 50.0, 46.0)
+	await _shot("09_bauen", true)
 	scr.hud.ghost = ""
-	# Zeigen: Schild an der Lehmgrube.
-	_cam(Vector2(game.nodes[clay].x, game.nodes[clay].z), 5.2, 26.0, 20.0)
-	await _shot("08_zeigen", true)
+	_cam(Vector2(game.nodes[clay].x, game.nodes[clay].z), 5.2, 48.0, 40.0)
+	await _shot("10_zeigen", true)
+
+	# Tätigkeiten aus der Nähe (näher als im Spiel erlaubt, nur zum Prüfen der Bewegungen und Werkzeuge).
+	game.players[0].res = [30, 30, 10, 10, 5]
+	_build("huette", s + Vector2(-9, 7), 5)
+	for kind in ["tree", "rock", "clay", "grain", "schaf"]:
+		game.cmd(0, "send", ["n", _nearest(kind, s)])
+	var names := {DMesh.MODE_CHOP: "axt", DMesh.MODE_MINE: "hacke", DMesh.MODE_DIG: "spaten", DMesh.MODE_REAP: "sichel",
+		DMesh.MODE_SHEAR: "schere", DMesh.MODE_HAMMER: "hammer", DMesh.MODE_CARRY: "tragen", DMesh.MODE_IDLE: "warten"}
+	for mode in names:
+		for tries in 240:
+			_forward(0.3)
+			scr.world.update(1.0, 0.016, true)
+			var found := -1
+			for id in scr.world.modes:
+				if scr.world.modes[id] == mode:
+					found = int(id)
+			if found >= 0:
+				var isl: Dictionary = game.islanders.filter(func(i): return int(i.id) == found)[0]
+				var at := Vector2(isl.x, isl.z)
+				var yaw: float = scr.world._face.get(found, 0.0) + 1.9
+				for frame in 2:
+					scr.world._clock += 0.45 * frame
+					_cam(at, yaw, 30.0, 9.0)
+					await _shot("t_%s_%d" % [names[mode], frame + 1], false)
+				break
 	get_tree().quit()

@@ -1,38 +1,146 @@
 {
   "map": {
-    "size": 96,
-    "border": 42,
-    "cell": 1.5,
+    "size": 150,
+    "border": 40,
+    "cell": 2.0,
     "clearing": 15.0,
-    "start_ring": 22.0,
-    "trees": 460,
-    "rocks": 9,
-    "clay": 7,
-    "grain": 9
+    "start_ring": 36.0,
+    "trees": 1100,
+    "patch_r": [
+      9.0,
+      12.0
+    ],
+    "extra_patches": 8
   },
   "nodes": {
-    "tree": {"res": "wood", "amount": 10, "slots": 2, "ticks": 14, "radius": 0.7},
-    "rock": {"res": "ore", "amount": 60, "slots": 3, "ticks": 22, "radius": 1.6},
-    "clay": {"res": "brick", "amount": 50, "slots": 3, "ticks": 18, "radius": 1.5},
-    "grain": {"res": "grain", "amount": 14, "slots": 2, "ticks": 12, "radius": 0.9}
+    "tree": {
+      "res": "wood",
+      "amount": 10,
+      "slots": 2,
+      "ticks": 14,
+      "radius": 0.7
+    },
+    "rock": {
+      "res": "ore",
+      "amount": 30,
+      "slots": 3,
+      "ticks": 22,
+      "radius": 1.6
+    },
+    "clay": {
+      "res": "brick",
+      "amount": 30,
+      "slots": 3,
+      "ticks": 18,
+      "radius": 1.5
+    },
+    "grain": {
+      "res": "grain",
+      "amount": 14,
+      "slots": 2,
+      "ticks": 12,
+      "radius": 0.9
+    },
+    "schaf": {
+      "res": "wool",
+      "amount": 10,
+      "slots": 1,
+      "ticks": 20,
+      "radius": 0.6
+    }
   },
   "islander": {
     "speed": 2.6,
     "carry": 4,
-    "cost": {"grain": 1, "wool": 1},
+    "cost": {
+      "grain": 1,
+      "wool": 1
+    },
     "train_ticks": 80,
-    "seek": 16.0
+    "seek": 18.0
   },
   "start": {
     "islanders": 4,
-    "res": {"wood": 10, "brick": 4, "wool": 3, "grain": 4, "ore": 0}
+    "res": {
+      "wood": 10,
+      "brick": 4,
+      "wool": 3,
+      "grain": 4,
+      "ore": 0
+    }
   },
   "buildings": {
-    "dorfplatz": {"radius": 3.4, "beds": 5, "store": true, "work": 0, "cost": {}},
-    "huette": {"radius": 2.0, "beds": 3, "work": 70, "cost": {"wood": 4, "brick": 2}},
-    "lager": {"radius": 2.1, "store": true, "work": 55, "cost": {"wood": 5}},
-    "acker": {"radius": 2.8, "work": 45, "cost": {"wood": 3}, "res": "grain", "slots": 2, "ticks": 34},
-    "pferch": {"radius": 2.8, "work": 45, "cost": {"wood": 4}, "res": "wool", "slots": 2, "ticks": 38}
+    "dorfplatz": {
+      "radius": 3.4,
+      "beds": 5,
+      "store": true,
+      "work": 0,
+      "cost": {}
+    },
+    "huette": {
+      "radius": 2.0,
+      "beds": 3,
+      "work": 70,
+      "cost": {
+        "wood": 4,
+        "brick": 2
+      }
+    },
+    "lager": {
+      "radius": 2.1,
+      "store": true,
+      "work": 55,
+      "cost": {
+        "wood": 5
+      }
+    },
+    "acker": {
+      "radius": 2.8,
+      "work": 45,
+      "cost": {
+        "wood": 3
+      },
+      "res": "grain",
+      "slots": 2,
+      "ticks": 34
+    },
+    "pferch": {
+      "radius": 2.8,
+      "work": 45,
+      "cost": {
+        "wood": 4
+      },
+      "res": "wool",
+      "slots": 2,
+      "ticks": 38
+    }
   },
-  "build_order": ["huette", "lager", "acker", "pferch"]
+  "build_order": [
+    "huette",
+    "lager",
+    "acker",
+    "pferch"
+  ],
+  "biomes": {
+    "fels": {
+      "node": "rock",
+      "count": 4,
+      "keep": 2.4
+    },
+    "lehm": {
+      "node": "clay",
+      "count": 3,
+      "keep": 2.6
+    },
+    "korn": {
+      "node": "grain",
+      "count": 9,
+      "keep": 1.4
+    },
+    "heide": {
+      "node": "schaf",
+      "count": 5,
+      "keep": 2.0
+    }
+  }
 }

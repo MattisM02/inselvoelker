@@ -15,41 +15,168 @@ const BEAM := Color("#6b4d34")
 const WOOD_LIGHT := Color("#a47a50")
 const STRAW := Color("#cfa860")
 const SOIL := Color("#8b6a49")
-const FIGURE := 7.5
+const FIGURE := 9.0
 
 ## Bewegt Arme und Beine der Figur. UV.x: 0 Rumpf, 1/2 Bein, 3/4 Arm; UV.y: Höhe des Gelenks.
 ## INSTANCE_CUSTOM: x Schrittphase, y Art (0 steht, 1 geht, 2 arbeitet, 3 trägt).
+## Insulaner bewegen sich im Vertex-Shader. UV.x = Körperteil (0 Rumpf, 1/2 Beine, 3 linker, 4 rechter Arm; Werkzeug
+## zählt als rechter Arm), UV.y = Höhe des Gelenks. INSTANCE_CUSTOM: x Takt, y Tätigkeit, z Eigenart (0..1), w geht (0/1).
+## Tätigkeiten: 0 warten, 1 gehen, 2 Axt, 3 tragen, 4 Hacke, 5 Spaten, 6 Sichel, 7 Schere, 8 Hammer.
+const MODE_IDLE := 0.0
+const MODE_WALK := 1.0
+const MODE_CHOP := 2.0
+const MODE_CARRY := 3.0
+const MODE_MINE := 4.0
+const MODE_DIG := 5.0
+const MODE_REAP := 6.0
+const MODE_SHEAR := 7.0
+const MODE_HAMMER := 8.0
+const HIP := 0.06
 const FIGURE_SHADER := """
 shader_type spatial;
 render_mode cull_back, diffuse_lambert, specular_disabled;
 varying vec3 tint;
+vec3 turn(vec3 v, float a, float pivot) {
+	v.y -= pivot;
+	float c = cos(a);
+	float s = sin(a);
+	return vec3(v.x, v.y * c - v.z * s + pivot, v.y * s + v.z * c);
+}
 void vertex() {
 	float part = UV.x;
-	float mode = INSTANCE_CUSTOM.y;
-	float swing = 0.0;
-	if (part > 0.5) {
-		float side = (part < 1.5 || part > 3.5) ? 1.0 : -1.0;
-		if (mode > 0.5 && (mode < 1.5 || mode > 2.5)) {
-			swing = sin(INSTANCE_CUSTOM.x) * 0.75 * side;
+	float ph = INSTANCE_CUSTOM.x;
+	float mode = floor(INSTANCE_CUSTOM.y + 0.5);
+	float own = INSTANCE_CUSTOM.z;
+	float walks = INSTANCE_CUSTOM.w;
+	float leg = 0.0;
+	float arm_l = 0.0;
+	float arm_r = 0.0;
+	float lean = 0.0;
+	float bob = 0.0;
+	float s = sin(ph);
+	if (mode == 0.0) {
+		// Warten: atmen, ab und zu winken oder sich strecken.
+		bob = sin(ph * 0.3) * 0.0012;
+		float cyc = fract(ph * 0.012 + own);
+		if (cyc > 0.84) {
+			arm_r = -2.6 + sin(ph * 1.1) * 0.4;
+		} else if (cyc > 0.5 && cyc < 0.6) {
+			float up = sin((cyc - 0.5) * 31.4159);
+			arm_l = -2.9 * up;
+			arm_r = -2.9 * up;
+			lean = -0.14 * up;
+		} else {
+			arm_l = sin(ph * 0.3) * 0.06;
+			arm_r = -arm_l;
 		}
-		if (part > 2.5) {
-			if (mode > 2.5) {
-				swing = -2.5;
-			} else if (mode > 1.5) {
-				swing = -1.0 + sin(INSTANCE_CUSTOM.x) * 0.8;
-			}
-		}
-		vec3 v = VERTEX - vec3(0.0, UV.y, 0.0);
-		float c = cos(swing);
-		float s = sin(swing);
-		VERTEX = vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c) + vec3(0.0, UV.y, 0.0);
-		NORMAL = vec3(NORMAL.x, NORMAL.y * c - NORMAL.z * s, NORMAL.y * s + NORMAL.z * c);
+	} else if (mode == 1.0) {
+		leg = s * 0.8;
+		arm_l = s * 0.7;
+		arm_r = -s * 0.7;
+		bob = abs(cos(ph)) * 0.005;
+		lean = 0.08;
+	} else if (mode == 2.0) {
+		// Axt: weit ausholen, in den Stamm schlagen.
+		float t = fract(ph / 6.2832);
+		float a = t < 0.6 ? mix(-0.9, -2.5, smoothstep(0.0, 0.6, t)) : mix(-2.5, -0.9, smoothstep(0.6, 0.78, t));
+		arm_l = a;
+		arm_r = a;
+		lean = 0.3 + (a + 2.5) * 0.16;
+	} else if (mode == 3.0) {
+		leg = s * 0.65 * walks;
+		arm_l = -2.5;
+		arm_r = -2.5;
+		bob = abs(cos(ph)) * 0.004 * walks;
+	} else if (mode == 4.0) {
+		// Hacke: langsam über den Kopf, schnell hinunter.
+		float t = fract(ph / 6.2832);
+		float a = t < 0.7 ? mix(-0.5, -2.9, smoothstep(0.0, 0.7, t)) : mix(-2.9, -0.5, smoothstep(0.7, 0.82, t));
+		arm_l = a;
+		arm_r = a;
+		lean = 0.05 + (a + 2.9) * 0.2;
+		bob = (a + 2.9) * -0.002;
+	} else if (mode == 5.0) {
+		// Spaten: gebückt stechen und anheben.
+		arm_l = -0.55 + s * 0.3;
+		arm_r = -0.75 + s * 0.45;
+		lean = 0.5 + s * 0.22;
+		bob = -0.004 + s * 0.003;
+	} else if (mode == 6.0) {
+		// Sichel: tief gebückt, der rechte Arm mäht.
+		arm_l = -0.5;
+		arm_r = -0.9 + s * 0.75;
+		lean = 0.7 + sin(ph * 0.5) * 0.08;
+		bob = -0.006;
+	} else if (mode == 7.0) {
+		// Schere: gebückt, kurze schnelle Griffe.
+		arm_l = -0.8 + cos(ph * 2.0) * 0.2;
+		arm_r = -0.9 + sin(ph * 2.0) * 0.28;
+		lean = 0.8;
+		bob = -0.008;
+	} else {
+		// Hammer: kurze Schläge mit rechts, links hält.
+		arm_l = -0.9;
+		arm_r = -1.9 + abs(s) * 1.1;
+		lean = 0.12;
 	}
+	vec3 v = VERTEX;
+	vec3 n = NORMAL;
+	if (part > 2.5) {
+		float a = part > 3.5 ? arm_r : arm_l;
+		v = turn(v, a, UV.y);
+		n = turn(n, a, 0.0);
+	} else if (part > 0.5) {
+		float a = part < 1.5 ? leg : -leg;
+		v = turn(v, a, UV.y);
+		n = turn(n, a, 0.0);
+	}
+	if (part < 0.5 || part > 2.5) {
+		v = turn(v, lean, 0.06);
+		n = turn(n, lean, 0.0);
+	}
+	v.y += bob;
+	VERTEX = v;
+	NORMAL = n;
 	vec3 c3 = COLOR.rgb;
 	tint = mix(pow((c3 + vec3(0.055)) / 1.055, vec3(2.4)), c3 / 12.92, lessThan(c3, vec3(0.04045)));
 }
 void fragment() {
 	ALBEDO = tint;
+	ROUGHNESS = 1.0;
+}
+"""
+
+## Wind: Bäume, Halme und Blumen wiegen sich; je höher der Punkt, desto weiter. `amp` 0 = still (Bewegung reduzieren).
+const SWAY_SHADER := """
+shader_type spatial;
+render_mode cull_back, diffuse_lambert, specular_disabled;
+uniform float amp = 1.0;
+uniform float bend = 0.004;
+varying vec3 tint;
+void vertex() {
+	vec3 home = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float h = max(VERTEX.y, 0.0);
+	float w = sin(TIME * 1.1 + home.x * 0.19 + home.z * 0.13) + 0.45 * sin(TIME * 2.7 + home.x * 0.47 + home.z * 0.31);
+	VERTEX.x += w * h * h * bend * amp;
+	VERTEX.z += w * h * h * bend * amp * 0.6;
+	vec3 c3 = COLOR.rgb;
+	tint = mix(pow((c3 + vec3(0.055)) / 1.055, vec3(2.4)), c3 / 12.92, lessThan(c3, vec3(0.04045)));
+}
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 1.0;
+}
+"""
+
+## Vögel: Die Flügel (weit von der Mitte) schlagen.
+const BIRD_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+void vertex() {
+	VERTEX.y += abs(VERTEX.x) * sin(TIME * 9.0 + INSTANCE_CUSTOM.x) * 0.7;
+}
+void fragment() {
+	ALBEDO = vec3(0.06, 0.055, 0.05);
 	ROUGHNESS = 1.0;
 }
 """
@@ -151,6 +278,47 @@ static func figure(col: Color, shape: String) -> ArrayMesh:
 	return _end(st)
 
 
+## Werkzeug in der rechten Hand: zählt im Shader als rechter Arm (Teil 4, Schultergelenk) und schwingt mit.
+## Der Stiel zeigt vom Körper weg nach vorn.
+static func tool(kind: String) -> ArrayMesh:
+	var st := _begin()
+	var wood := Color("#8a6a48")
+	var iron := Color("#8b9097")
+	var hx := 0.043
+	var hy := 0.072
+	var arm := 4.0
+	var sh := 0.126
+	match kind:
+		"axe":
+			add(st, box(Vector3(0.007, 0.007, 0.085)), at(hx, hy, 0.035), wood, arm, sh)
+			add(st, box(Vector3(0.008, 0.036, 0.022)), at(hx, hy - 0.012, 0.07), iron, arm, sh)
+		"pick":
+			add(st, box(Vector3(0.007, 0.007, 0.09)), at(hx, hy, 0.038), wood, arm, sh)
+			add(st, box(Vector3(0.009, 0.07, 0.011)), at(hx, hy, 0.08), iron, arm, sh)
+		"spade":
+			add(st, box(Vector3(0.007, 0.007, 0.085)), at(hx, hy, 0.035), wood, arm, sh)
+			add(st, box(Vector3(0.03, 0.006, 0.036)), at(hx, hy, 0.092), iron, arm, sh)
+		"sickle":
+			add(st, box(Vector3(0.007, 0.007, 0.03)), at(hx, hy, 0.012), wood, arm, sh)
+			add(st, box(Vector3(0.034, 0.005, 0.009)), at(hx - 0.014, hy, 0.03), iron.lightened(0.2), arm, sh)
+			add(st, box(Vector3(0.009, 0.005, 0.03)), at(hx - 0.03, hy, 0.042), iron.lightened(0.2), arm, sh)
+		"shears":
+			add(st, box(Vector3(0.005, 0.005, 0.045)), at(hx - 0.004, hy, 0.02, Vector3(0, 0.25, 0)), iron.lightened(0.2), arm, sh)
+			add(st, box(Vector3(0.005, 0.005, 0.045)), at(hx + 0.004, hy, 0.02, Vector3(0, -0.25, 0)), iron.lightened(0.2), arm, sh)
+		_:
+			add(st, box(Vector3(0.007, 0.007, 0.065)), at(hx, hy, 0.026), wood, arm, sh)
+			add(st, box(Vector3(0.02, 0.02, 0.03)), at(hx, hy, 0.062), iron.darkened(0.15), arm, sh)
+	return _end(st)
+
+
+## Vogel: Rumpf und zwei flache Flügel (schlagen im Shader).
+static func bird() -> ArrayMesh:
+	var st := _begin()
+	add(st, box(Vector3(0.16, 0.1, 0.5)), at(0, 0, 0), Color("#2b2723"))
+	add(st, box(Vector3(1.5, 0.03, 0.3)), at(0, 0.03, 0.04), Color("#2b2723"))
+	return _end(st)
+
+
 ## Was ein Insulaner trägt (über dem Kopf): Stamm, Ziegel, Wollballen, Garbe, Erzbrocken.
 static func load_mesh(r: int) -> ArrayMesh:
 	var st := _begin()
@@ -207,13 +375,16 @@ static func stump() -> ArrayMesh:
 ## Felsgruppe mit Erzadern (grau, wenige warme Flecken; keine Kristalle).
 static func rock() -> ArrayMesh:
 	var st := _begin()
-	var greys: Array = [Color("#908f8a"), Color("#a3a19b"), Color("#7d7c78")]
+	var greys: Array = [Color("#6f7379"), Color("#80848a"), Color("#5f6368")]
 	add(st, ball(1.25, 5, 3), at(0, 0.55, 0, Vector3(0.2, 0.4, 0.1), Vector3(1.1, 0.9, 0.95)), greys[0])
 	add(st, ball(0.85, 5, 2), at(1.0, 0.4, 0.55, Vector3(0, 1.0, 0.3)), greys[1])
 	add(st, ball(0.7, 4, 2), at(-0.95, 0.3, 0.6, Vector3(0.3, 0.2, 0)), greys[2])
 	add(st, ball(0.5, 4, 2), at(0.2, 0.2, 1.15), greys[1])
-	add(st, box(Vector3(0.3, 0.22, 0.24)), at(0.55, 1.05, 0.5, Vector3(0.5, 0.6, 0.2)), Color("#b3836a"))
-	add(st, box(Vector3(0.24, 0.2, 0.2)), at(-0.5, 0.95, 0.45, Vector3(0.2, 0.3, 0.6)), Color("#b3836a"))
+	# Erzadern: warme Brocken im dunklen Stein, daran erkennt man den Fels, der etwas hergibt.
+	add(st, box(Vector3(0.5, 0.36, 0.4)), at(0.55, 1.1, 0.5, Vector3(0.5, 0.6, 0.2)), Color("#c08a66"))
+	add(st, box(Vector3(0.42, 0.34, 0.36)), at(-0.55, 1.0, 0.4, Vector3(0.2, 0.3, 0.6)), Color("#c08a66"))
+	add(st, box(Vector3(0.36, 0.3, 0.3)), at(0.1, 1.45, -0.2, Vector3(0.4, 0.9, 0.1)), Color("#cf9a72"))
+	add(st, box(Vector3(0.3, 0.26, 0.26)), at(1.15, 0.75, 0.7, Vector3(0.1, 0.2, 0.5)), Color("#c08a66"))
 	return _end(st)
 
 
@@ -245,6 +416,56 @@ static func sheep(st: SurfaceTool, x: float, z: float, yaw: float) -> void:
 	for sx in [-0.16, 0.16]:
 		for sz in [-0.22, 0.22]:
 			add(st, box(Vector3(0.08, 0.3, 0.08)), xf * at(sx, 0.15, sz), Color("#4a3d33"))
+
+
+## Wildes Schaf auf der Heide (Quelle für Wolle).
+static func wild_sheep() -> ArrayMesh:
+	var st := _begin()
+	sheep(st, 0.0, 0.0, 0.0)
+	return _end(st)
+
+
+static func pebbles() -> ArrayMesh:
+	var st := _begin()
+	add(st, ball(0.42, 5, 2), at(0, 0.12, 0, Vector3(0.3, 0.5, 0), Vector3(1, 0.6, 0.9)), Color("#8f8d87"))
+	add(st, ball(0.26, 4, 2), at(0.55, 0.08, 0.2, Vector3(0, 1.1, 0.2), Vector3(1, 0.6, 1)), Color("#a7a59e"))
+	add(st, ball(0.2, 4, 2), at(-0.4, 0.06, 0.45, Vector3.ZERO, Vector3(1, 0.6, 1)), Color("#7f7d78"))
+	return _end(st)
+
+
+static func dry_bush() -> ArrayMesh:
+	var st := _begin()
+	add(st, ball(0.4, 5, 2), at(0, 0.24, 0, Vector3.ZERO, Vector3(1, 0.7, 1)), Color("#a98f5c"))
+	add(st, ball(0.26, 4, 2), at(0.36, 0.17, 0.12), Color("#b89a63"))
+	add(st, box(Vector3(0.36, 0.14, 0.22)), at(-0.5, 0.07, 0.3, Vector3(0, 0.6, 0)), Color("#b9684d"))
+	return _end(st)
+
+
+static func grass_tuft() -> ArrayMesh:
+	var st := _begin()
+	for k in 5:
+		var a := k * 1.26
+		add(st, cyl(0.0, 0.09, 0.55 + 0.12 * (k % 2), 3), at(cos(a) * 0.2, 0.27, sin(a) * 0.2, Vector3(sin(a) * 0.3, 0, cos(a) * 0.3)), Color("#e3c872").darkened(0.06 * (k % 3)))
+	return _end(st)
+
+
+## Heidekraut: flache malvenfarbene Polster.
+static func heather() -> ArrayMesh:
+	var st := _begin()
+	add(st, ball(0.42, 5, 2), at(0, 0.14, 0, Vector3.ZERO, Vector3(1, 0.55, 1)), Color("#a98aa6"))
+	add(st, ball(0.3, 4, 2), at(0.4, 0.11, 0.18, Vector3.ZERO, Vector3(1, 0.55, 1)), Color("#bb9db4"))
+	add(st, ball(0.24, 4, 2), at(-0.3, 0.1, 0.34, Vector3.ZERO, Vector3(1, 0.6, 1)), Color("#8fa367"))
+	return _end(st)
+
+
+static func flowers() -> ArrayMesh:
+	var st := _begin()
+	var cols: Array = [Color("#f3ead2"), Color("#f0d38a"), Color("#e9b9c4")]
+	for k in 3:
+		var a := k * 2.1
+		add(st, cyl(0.02, 0.02, 0.3, 3), at(cos(a) * 0.22, 0.15, sin(a) * 0.22), Color("#7d9a56"))
+		add(st, ball(0.09, 4, 2), at(cos(a) * 0.22, 0.33, sin(a) * 0.22, Vector3.ZERO, Vector3(1, 0.6, 1)), cols[k])
+	return _end(st)
 
 
 # --- Gebäude ----------------------------------------------------------------------
