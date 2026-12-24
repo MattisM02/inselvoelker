@@ -402,6 +402,13 @@ func test_rejoin_token() -> void:
 	f.store_string(JSON.stringify({"ABCDEF": {"token": "alt", "at": 0}, "X": "kaputt"}))
 	f.close()
 	eq(OnlineSession.token_for("ABCDEF"), "", "abgelaufene Kennung gilt nicht")
+	eq(OnlineSession.last_room(), "", "abgelaufen: kein Code vom letzten Mal")
+	# Code vom letzten Mal (Vorschlag in „Online beitreten“): der zuletzt benutzte, solange er gilt.
+	var now := int(Time.get_unix_time_from_system())
+	f = FileAccess.open(OnlineSession.rejoin_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"ABCDEF": {"token": "a", "at": now - 500}, "GHJKMN": {"token": "b", "at": now - 20}, "PQRSTV": {"token": "c", "at": now - 90}}))
+	f.close()
+	eq(OnlineSession.last_room(), "GHJKMN", "Code vom letzten Mal: der jüngste")
 	f = FileAccess.open(OnlineSession.rejoin_path, FileAccess.WRITE)
 	f.store_string("{kein json")
 	f.close()

@@ -365,6 +365,16 @@ func _take(device: int) -> void:
 	Audio.play("join", -2.0)
 
 
+## Genau ein Mensch am Tisch (und kein Gast, auf den gewartet wird): Der Platz gehört dem Gerät, das geladen hat.
+func take_single(device: int) -> bool:
+	var h := humans()
+	if h.size() != 1 or not net_seats().is_empty() or not claims.is_empty():
+		return false
+	claims[int(h[0])] = {"device": device, "locked": true}
+	_render()
+	return true
+
+
 func all_assigned() -> bool:
 	for i in humans():
 		if not claims.has(i) or not claims[i].locked:

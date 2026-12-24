@@ -2,13 +2,16 @@ extends Control
 ## Offene Rohstoffe eines Spielers: fünf Münzen in Rohstofffarbe mit Anzahl, als schmale senkrechte Spalte
 ## rechts neben der Spielertafel (so hoch wie die Tafel). 0 = nur die ausgegraute Münze, ohne Ziffer: so fallen die
 ## Zahlen auf, die zählen. Die Ziffern sind groß (DIGIT), damit man sie vom Sofa aus liest. Ändert sich eine Zahl, leuchtet die Münze kurz auf
-## (heller Ring, die Zahl wächst nur optisch – die Leiste selbst ändert nie Größe oder Lage).
+## (weicher Ring, die Zahl wächst nur optisch – die Leiste selbst ändert nie Größe oder Lage). Steigt eine Zahl,
+## pulsiert ihr Münzbild kurz um seine Mitte (CoinFlight.pulse): Eine fliegende Münze, die deckungsgleich darin
+## aufgeht (fx.gd, Archipel a_hud.gd), und das Symbol sind dann ein Objekt.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
 const Baked = preload("res://scripts/ui/baked.gd")
+const CoinFlight = preload("res://scripts/view/coin_flight.gd")
 
 const COIN := 15.0
 const SLOT := 17.6
@@ -22,6 +25,8 @@ const DIGIT := 20
 ## Zeichen der Archipel-Waren (marks) und der Platz, um den ihre Spalte dafür breiter ist.
 const STAR := 17.0
 const MARK_W := 17.0
+## Eigene Bilder (Archipel-Waren) stehen etwas größer als die Rohstoffmünzen.
+const ICON_OVER := 1.1
 ## Tönung eines Warenbilds mit 0 (Archipel): ausgegraut, aber noch erkennbar. Mit OFF_TINT bei Deckkraft 0,6 lagen
 ## die Bilder nur bei Kontrast 2:1 auf dem dunklen Holz (Kritik 23.12.), jetzt bei etwa 3:1.
 const EMPTY_ICON_TINT := Color(0.56, 0.53, 0.51)
@@ -39,6 +44,8 @@ var marks: Array = []:
 var _flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 ## Restzeit des Hüpfers je Rohstoff (s).
 var _pop: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+## Restzeit des Pulses des Münzbilds je Rohstoff (s), nur wenn die Zahl gestiegen ist.
+var _pulse: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 var _known := false
 
 
@@ -59,6 +66,7 @@ func set_counts(res: Array) -> void:
 				_flash[r] = FLASH_TIME
 				if n > int(counts[r]):
 					_pop[r] = POP_TIME
+					_pulse[r] = CoinFlight.PULSE_SECONDS
 				changed = true
 			counts[r] = n
 	_known = true
@@ -76,6 +84,20 @@ func coin_center(r: int) -> Vector2:
 	return PAD + Vector2(COIN * 0.5, r * SLOT + COIN * 0.5)
 
 
+## Durchmesser des Münzbilds einer Zeile: die Größe, in der eine fliegende Münze deckungsgleich darin aufgeht.
+func coin_px() -> float:
+	return COIN if icons.is_empty() else COIN * ICON_OVER
+
+
+## Größenfaktor des Münzbilds von Rohstoff r: 1, außer kurz nachdem seine Zahl gestiegen ist (Puls, beginnt bei
+## genau 1). Der Puls bleibt in der Zeile: höchstens so groß wie der Zeilenabstand.
+func pulse_scale(r: int) -> float:
+	if float(_pulse[r]) <= 0.0:
+		return 1.0
+	var room := SLOT / coin_px() - 1.0
+	return 1.0 + minf(CoinFlight.pulse(1.0 - float(_pulse[r]) / CoinFlight.PULSE_SECONDS), room)
+
+
 func _process(delta: float) -> void:
 	var any := false
 	for r in Res.COUNT:
@@ -85,6 +107,9 @@ func _process(delta: float) -> void:
 		if _pop[r] > 0.0:
 			_pop[r] = maxf(0.0, _pop[r] - delta)
 			any = any or _pop[r] > 0.0
+		if _pulse[r] > 0.0:
+			_pulse[r] = maxf(0.0, _pulse[r] - delta)
+			any = any or _pulse[r] > 0.0
 	queue_redraw()
 	if not any:
 		set_process(false)
@@ -96,10 +121,13 @@ func _draw() -> void:
 	var sheet: Texture2D = Baked.texture(self, "leiste", Vector2(COIN_CELL * 2, COIN_CELL * Res.COUNT), _paint_sheet)
 	for r in Res.COUNT:
 		var empty := int(counts[r]) <= 0
+		var grow := pulse_scale(r)
+		if grow != 1.0:
+			draw_set_transform(coin_center(r) * (1.0 - grow), 0.0, Vector2(grow, grow))
 		if not icons.is_empty():
 			if flashing(r):
 				draw_circle(coin_center(r), COIN * 0.5 + COIN * 0.25 * _glow(r), Color(UITheme.LANTERN, 0.35 * _glow(r)))
-			draw_texture_rect(icons[r], Rect2(coin_center(r) - Vector2(COIN, COIN) * 0.55, Vector2(COIN, COIN) * 1.1), false,
+			draw_texture_rect(icons[r], Rect2(coin_center(r) - Vector2(COIN, COIN) * ICON_OVER * 0.5, Vector2(COIN, COIN) * ICON_OVER), false,
 				EMPTY_ICON_TINT if empty else Color.WHITE)
 		elif sheet != null:
 			# Aufleuchten: fertiges Münzbild aus dem Blatt, nur der Lichtring wird gezeichnet.
@@ -108,6 +136,8 @@ func _draw() -> void:
 			ResCoin.draw_flash_over(self, coin_center(r), COIN * 0.5, _glow(r))
 		else:
 			ResCoin.draw_coin(self, coin_center(r), COIN * 0.5, r, empty, _glow(r))
+		if grow != 1.0:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var font := UITheme.font_bold()
 	for outline in [true, false]:
 		for r in Res.COUNT:
@@ -134,8 +164,9 @@ func _draw() -> void:
 				SymbolIcon.draw_symbol(self, "haken", Rect2(c - Vector2(STAR, STAR) * 0.5, Vector2(STAR, STAR)))
 
 
+## Glanz 0..1 einer geänderten Zeile: steigt weich an statt aufzublitzen und klingt aus.
 func _glow(r: int) -> float:
-	return clampf(float(_flash[r]) / FLASH_TIME, 0.0, 1.0)
+	return CoinFlight.glow(1.0 - float(_flash[r]) / FLASH_TIME) if float(_flash[r]) > 0.0 else 0.0
 
 
 ## Hüpfer einer steigenden Zahl: (zusätzliche Größe, Versatz nach oben in px). Groß, dann federnd zurück.
