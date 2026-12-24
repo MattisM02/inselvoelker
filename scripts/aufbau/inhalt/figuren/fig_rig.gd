@@ -11,6 +11,7 @@ extends RefCounted
 ##   w = Überblenden: vorherige Tätigkeit + Anteil 0..0,99 (0 = kein Überblenden)
 ##
 ## Ecken: COLOR = Farbe, UV.x = Gelenk, UV.y = Maske (0 fest, 1 Haut, 2 Haar, 3 Stoff/Wolle/Gefieder),
+## CUSTOM0 = dieselbe Farbe roh (RGBA8, a = 1); der Shader nimmt sie vor COLOR, damit Web/iPad (GLES3) nicht schwarz wird.
 ## UV2.x = Werkzeug-Nummer (0 = immer sichtbar, sonst nur, wenn die Tätigkeit dieses Werkzeug zeigt).
 
 ## Stützstellen je Durchlauf; dazwischen mischt der Shader linear. Ein Gerüst kann mehr verlangen (neu(..., proben)):
@@ -86,7 +87,9 @@ void vertex() {
 	}
 	VERTEX = v + o;
 	NORMAL = n;
-	vec3 c3 = COLOR.rgb;
+	// Farbe der Ecke: bevorzugt roh aus CUSTOM0 (siehe fig_netz.teil), sonst COLOR. Im GLES3-/Web-Renderer ist
+	// COLOR hier schon mit der Instanzfarbe des MultiMesh multipliziert (ohne use_colors schwarz).
+	vec3 c3 = CUSTOM0.a > 0.5 ? CUSTOM0.rgb : COLOR.rgb;
 	float keim = INSTANCE_CUSTOM.z;
 	if (keim > 0.0005) {
 		int maske = int(UV.y + 0.5);
@@ -104,7 +107,12 @@ void vertex() {
 		}
 		c3 = clamp(c3, vec3(0.0), vec3(1.0));
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum: die Farbe unverändert lassen, sonst wird sie doppelt dunkel.
+	tint = c3;
+#else
 	tint = mix(pow((c3 + vec3(0.055)) / 1.055, vec3(2.4)), c3 / 12.92, lessThan(c3, vec3(0.04045)));
+#endif
 }
 
 void fragment() {
