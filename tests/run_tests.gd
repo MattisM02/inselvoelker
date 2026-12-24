@@ -110,7 +110,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_touch_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_web_shell", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
@@ -5092,6 +5092,17 @@ func test_music_moods() -> void:
 		check(AudioScript.NAMES.has(n) and float(AudioScript.DUCK_DB[n]) < 0.0, "Ausweichen %s gültig" % n)
 	a.stop_music()
 	eq(a.music_mood, "", "Musik gestoppt")
+	# Browser (web_musik.gd): Menü still, weil die Musik noch lädt; sobald sie da ist, kommt das Menüstück.
+	a.music_mood = "menu"
+	a.music_arrived()
+	eq(a.piece_path, AudioScript.music_path("menu"), "Musik nachgeladen: Menüstück setzt ein")
+	var running: String = a.piece_path
+	a.music_arrived()
+	eq(a.piece_path, running, "läuft schon ein Stück, bleibt es")
+	a.stop_music()
+	a.music_arrived()
+	eq(a.piece_path, "", "ohne Anlass bleibt es still")
+	check(not load("res://scripts/platform/web_musik.gd").wanted(), "Windows: Musik liegt im Paket, nichts nachladen")
 	a.free()
 
 
@@ -6847,6 +6858,20 @@ func test_mouse_scene() -> void:
 	eq(code, 0, "mouse_test.tscn Exit-Code")
 
 
+## Touch in eigenem Prozess (tests/touch_test.gd): Fingerereignisse über Input.parse_input_event, Geräteart Touch
+## und Brett-Gesten.
+func test_touch_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/touch_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("TOUCH_TEST Ergebnis"), "Touch-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "touch_test: " + line.strip_edges())
+	eq(code, 0, "touch_test.tscn Exit-Code")
+
+
 ## Archipel ganz ohne Maus in eigenem Prozess: je eine Partie nur mit Controllern und nur mit der Tastatur,
 ## vom Hauptmenü bis zur Siegtafel (tests/archipel_input_test.gd, etwa 10 s je Lauf).
 func test_archipel_input_scene() -> void:
@@ -7866,6 +7891,20 @@ func test_web_env() -> void:
 	n.set_shown(false)
 	check(not n.visible, "Tafel wieder aus")
 	n.free()
+
+
+## Die Seite des Web-Exports (Ladebild, Shader-Vorrat) hängt an festen Namen in Vorgabe, Seite und Spiel.
+func test_web_shell() -> void:
+	var shell := FileAccess.get_file_as_string("res://tools/web/shell.html")
+	check(shell != "", "tools/web/shell.html vorhanden")
+	for mark in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_THREADS_ENABLED", "$GODOT_PROJECT_NAME", "$GODOT_HEAD_INCLUDE"]:
+		check(mark in shell, "Seite enthält den Platzhalter %s" % mark)
+	check("window.ivBereit" in shell, "Seite wartet auf das erste Bild des Spiels")
+	check("shader_vorrat.bin" in shell and "KHR_parallel_shader_compile" in shell, "Seite wärmt die Shader vor")
+	check("ivBereit" in FileAccess.get_file_as_string("res://scripts/platform/web_env.gd"), "Spiel meldet das erste Bild")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check('html/custom_html_shell="res://tools/web/shell.html"' in presets, "Vorgabe „Web“ nutzt die eigene Seite")
+	check("variant/thread_support=false" in presets, "Web-Export bleibt bei einem Faden (läuft ohne besondere Kopfzeilen)")
 
 
 func test_credits() -> void:
