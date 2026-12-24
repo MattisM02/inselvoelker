@@ -49,7 +49,7 @@ var journal = null
 var players: Array = []
 ## Quellen in der Landschaft: {"id", "kind", "x", "z", "left", "var"}; left 0 = abgeerntet (bleibt als Stumpf stehen).
 var nodes: Array = []
-## Gebäude: {"id", "type", "p", "x", "z", "rot", "done", "work", "queue", "train"}
+## Gebäude: {"id", "type", "p", "x", "z", "rot", "done", "work", "queue", "train", "lvl"} (lvl: Stufe ab 1, Ausbau)
 var buildings: Array = []
 var islanders: Array = []
 ## Landschaften außer Wiese und Wald: {"kind": "fels"/"lehm"/"korn"/"heide", "x", "z", "r"}. Jede hat ihren Rohstoff.
@@ -450,6 +450,50 @@ func cost_of(type: String) -> Array:
 	return Res.from_dict(cfg.buildings[type].get("cost", {}))
 
 
+# --- Ausbau und Abriss ------------------------------------------------------------
+# Gebäude mit „up“ in dorf.json lassen sich ausbauen (Stufe 2, 3 …): je Stufe mehr Schlafplätze bzw.
+# Arbeitsplätze. Der Ausbau kostet den Baupreis mal upgrade.cost[Stufe - 1] (aufgerundet) und gilt sofort.
+# Abreißen nimmt ein fertiges eigenes Gebäude weg (nie den Dorfplatz) und gibt raze_refund des Baupreises zurück.
+
+func level(b: Dictionary) -> int:
+	return maxi(1, int(b.get("lvl", 1)))
+
+
+## Höchste Stufe dieser Art (1 = kein Ausbau).
+func max_level(type: String) -> int:
+	if not (cfg.buildings.get(type, {}) as Dictionary).has("up"):
+		return 1
+	return 1 + ((cfg.get("upgrade", {}) as Dictionary).get("cost", []) as Array).size()
+
+
+## Preis des nächsten Ausbaus (leer, wenn keiner mehr geht).
+func upgrade_cost(b: Dictionary) -> Array:
+	var lv := level(b)
+	if lv >= max_level(str(b.type)):
+		return Res.empty()
+	var f := float((cfg.upgrade.cost as Array)[lv - 1])
+	var base := cost_of(str(b.type))
+	var out := Res.empty()
+	for r in Res.COUNT:
+		out[r] = ceili(int(base[r]) * f)
+	return out
+
+
+## Was das Abreißen zurückgibt.
+func raze_refund(b: Dictionary) -> Array:
+	var f := float((cfg.get("upgrade", {}) as Dictionary).get("raze_refund", 0.5))
+	var base := cost_of(str(b.type))
+	var out := Res.empty()
+	for r in Res.COUNT:
+		out[r] = floori(int(base[r]) * f)
+	return out
+
+
+## Zusatz einer Stufe: Wert „key“ aus „up“ mal (Stufe - 1).
+func level_bonus(b: Dictionary, key: String) -> int:
+	return int((btype(b).get("up", {}) as Dictionary).get(key, 0)) * (level(b) - 1)
+
+
 func islander_cost() -> Array:
 	return Res.from_dict(cfg.islander.cost)
 
@@ -470,7 +514,7 @@ func beds(p: int) -> int:
 	var n := 0
 	for b in buildings:
 		if int(b.p) == p and bool(b.done):
-			n += int(btype(b).get("beds", 0))
+			n += int(btype(b).get("beds", 0)) + level_bonus(b, "beds")
 	return n
 
 
@@ -577,7 +621,7 @@ func slots_at(tk: String, t: int) -> int:
 	var b := building(t)
 	if b.is_empty():
 		return 0
-	return 3 if not bool(b.done) else int(btype(b).get("slots", 0))
+	return 3 if not bool(b.done) else int(btype(b).get("slots", 0)) + (level_bonus(b, "slots") if int(btype(b).get("slots", 0)) > 0 else 0)
 
 
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
@@ -863,6 +907,16 @@ func why_not(p: int, name: String, args: Array) -> String:
 			var site := building(int(args[0]))
 			if site.is_empty() or int(site.p) != p or bool(site.done):
 				return "nothing"
+		"upgrade":
+			if args.size() != 1 or not _is_num(args[0]):
+				return "args"
+			var b := building(int(args[0]))
+			if b.is_empty() or int(b.p) != p or not bool(b.done):
+				return "nothing"
+			if level(b) >= max_level(str(b.type)):
+				return "max"
+			if not Res.covers(players[p].res, upgrade_cost(b)):
+				return "cost"
 		"decor":
 			if args.size() != 4 or not (args[0] is String) or not _is_num(args[1]) or not _is_num(args[2]) or not _is_num(args[3]):
 				return "args"
@@ -878,6 +932,11 @@ func why_not(p: int, name: String, args: Array) -> String:
 			if str(args[0]) == "d":
 				var piece := decor_by_id(int(args[1]))
 				if args.size() != 2 or piece.is_empty() or int(piece.p) != p:
+					return "nothing"
+			elif str(args[0]) == "b":
+				# ["b", Nummer]: ein fertiges eigenes Gebäude (der Dorfplatz bleibt immer).
+				var house := building(int(args[1]))
+				if args.size() != 2 or house.is_empty() or int(house.p) != p or not bool(house.done) or str(house.type) == "dorfplatz":
 					return "nothing"
 			elif str(args[0]) == "w":
 				if args.size() != 3 or not _is_num(args[2]):
@@ -989,7 +1048,21 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			paths[c2] = {"art": str(args[0]), "p": p}
 			decor_rev += 1
 			event.emit("path", {"cx": c2.x, "cz": c2.y, "p": p})
+		"upgrade":
+			var b := building(int(args[0]))
+			_pay(p, upgrade_cost(b))
+			b.lvl = level(b) + 1
+			event.emit("upgraded", {"b": int(b.id), "p": p, "lvl": int(b.lvl)})
 		"raze":
+			if str(args[0]) == "b":
+				var house := building(int(args[1]))
+				_refund(p, raze_refund(house))
+				for isl in islanders:
+					if str(isl.tk) == "b" and int(isl.t) == int(house.id):
+						_idle(isl)
+				buildings.erase(house)
+				event.emit("razed", {"p": p, "b": int(args[1])})
+				return true
 			if str(args[0]) == "d":
 				var gone := decor_by_id(int(args[1]))
 				if not bool(gone.get("gift", false)):
@@ -1049,7 +1122,7 @@ func _hall(p: int) -> Dictionary:
 
 func _add_building(type: String, p: int, x: float, z: float, rot: int, done: bool) -> Dictionary:
 	var b := {"id": _next_b, "type": type, "p": p, "x": x, "z": z, "rot": rot, "done": done,
-		"work": 0 if done else int(cfg.buildings[type].work), "queue": 0, "train": 0}
+		"work": 0 if done else int(cfg.buildings[type].work), "queue": 0, "train": 0, "lvl": 1}
 	_next_b += 1
 	buildings.append(b)
 	return b
@@ -2026,7 +2099,7 @@ func checksum() -> int:
 		a.append(int(nd.left))
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
-			int(b.done), int(b.work), int(b.queue), int(b.train)])
+			int(b.done), int(b.work), int(b.queue), int(b.train), level(b)])
 	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
@@ -2100,7 +2173,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		if not cfg.buildings.has(str(b.type)) or int(b.p) < 0 or int(b.p) >= players.size():
 			return false
 		buildings.append({"id": int(b.id), "type": str(b.type), "p": int(b.p), "x": float(b.x), "z": float(b.z), "rot": int(b.rot),
-			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train)})
+			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train),
+			"lvl": clampi(int(b.get("lvl", 1)), 1, max_level(str(b.type)))})
 	islanders = []
 	for i in d.islanders:
 		if int(i.p) < 0 or int(i.p) >= players.size() or not (str(i.task) in ["idle", "gather", "build", "craft", "drill", "guard"]):

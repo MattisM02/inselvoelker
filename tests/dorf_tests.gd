@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1307,3 +1307,66 @@ func _test_fight() -> void:
 
 func Held_art(people: String) -> String:
 	return str(load("res://scripts/aufbau/inhalt/helden/held.gd").staerke(people).art)
+
+## Ausbauen und Abreißen: Stufe kostet den Baupreis mal Faktor, bringt Schlaf- bzw. Arbeitsplätze; Abreißen gibt die
+## Hälfte zurück, lässt den Dorfplatz stehen und schickt die Arbeiter heim. Spielstand und Prüfsumme kennen die Stufe.
+func _test_upgrade() -> void:
+	var g := _new()
+	g.players[0].res = [60, 60, 60, 60, 60]
+	var at := _spot(g, 0, "huette")
+	check(g.cmd(0, "build", ["huette", at.x, at.y, 0]), "Hütte gesetzt")
+	var hut: Dictionary = g.buildings[g.buildings.size() - 1]
+	eq(g.level(hut), 1, "neu: Stufe 1")
+	eq(g.why_not(0, "upgrade", [int(hut.id)]), "nothing", "eine Baustelle lässt sich nicht ausbauen")
+	_run(g, 40.0)
+	check(bool(hut.done), "fertig")
+	eq(g.max_level("huette"), 3, "Hütte: drei Stufen")
+	eq(g.max_level("lager"), 1, "Lager: kein Ausbau")
+	var beds := g.beds(0)
+	var res: Array = (g.players[0].res as Array).duplicate()
+	var price := g.upgrade_cost(hut)
+	eq(price, g.cost_of("huette"), "Stufe 2 kostet den Baupreis")
+	check(g.cmd(0, "upgrade", [int(hut.id)]), "ausgebaut")
+	eq(g.level(hut), 2, "Stufe 2")
+	eq(g.beds(0), beds + int(_cfg.buildings.huette.up.beds), "mehr Schlafplätze")
+	for r in Res.COUNT:
+		eq(int(g.players[0].res[r]), int(res[r]) - int(price[r]), "bezahlt (%s)" % Res.KEYS[r])
+	var third := g.upgrade_cost(hut)
+	eq(int(third[Res.WOOD]), ceili(int(g.cost_of("huette")[Res.WOOD]) * 1.5), "Stufe 3 kostet mehr")
+	check(g.cmd(0, "upgrade", [int(hut.id)]), "Stufe 3")
+	eq(g.why_not(0, "upgrade", [int(hut.id)]), "max", "höher geht es nicht")
+	eq(g.why_not(1, "upgrade", [int(hut.id)]) != "", true, "fremde Gebäude nie")
+	g.players[0].res = [0, 0, 0, 0, 0]
+	# Acker: Stufe bringt einen Arbeitsplatz mehr.
+	g.players[0].res = [60, 60, 60, 60, 60]
+	var at2 := _spot(g, 0, "acker")
+	g.cmd(0, "build", ["acker", at2.x, at2.y, 0])
+	var farm: Dictionary = g.buildings[g.buildings.size() - 1]
+	_run(g, 40.0)
+	var slots := g.slots_at("b", int(farm.id))
+	g.players[0].res = [0, 0, 0, 0, 0]
+	eq(g.why_not(0, "upgrade", [int(farm.id)]), "cost", "ohne Vorrat kein Ausbau")
+	g.players[0].res = [60, 60, 60, 60, 60]
+	check(g.cmd(0, "upgrade", [int(farm.id)]), "Acker ausgebaut")
+	eq(g.slots_at("b", int(farm.id)), slots + 1, "ein Arbeitsplatz mehr")
+	# Spielstand und Prüfsumme.
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, g.to_dict()), "Stand geladen")
+	eq(copy.level(copy.building(int(hut.id))), 3, "Stufe im Spielstand")
+	eq(copy.checksum(), g.checksum(), "gleiche Prüfsumme")
+	# Abreißen.
+	eq(g.why_not(0, "raze", ["b", int(g.buildings[0].id)]), "nothing", "der Dorfplatz bleibt")
+	var sent := false
+	for k in 3:
+		sent = g.cmd(0, "send", ["b", int(farm.id)]) or sent
+	check(g.workers_at("b", int(farm.id)) > 0, "Arbeiter am Acker")
+	var before: Array = (g.players[0].res as Array).duplicate()
+	var back := g.raze_refund(farm)
+	eq(int(back[Res.WOOD]), int(g.cost_of("acker")[Res.WOOD]) / 2, "die Hälfte zurück")
+	check(g.cmd(0, "raze", ["b", int(farm.id)]), "Acker abgerissen")
+	check(g.building(int(farm.id)).is_empty(), "weg")
+	eq(g.workers_at("b", int(farm.id)), 0, "die Arbeiter sind frei")
+	eq(int(g.players[0].res[Res.WOOD]), int(before[Res.WOOD]) + int(back[Res.WOOD]), "Holz zurück")
+	eq(g.why_not(0, "raze", ["b", int(farm.id)]), "nothing", "zweimal geht nicht")
+	_run(g, 10.0)
+	check(g.islanders.all(func(i): return str(i.task) != "gather" or str(i.tk) != "b" or int(i.t) != int(farm.id)), "niemand läuft zum abgerissenen Acker")

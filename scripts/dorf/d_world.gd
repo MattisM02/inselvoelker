@@ -1097,6 +1097,13 @@ static func building_mesh(type: String, col: Color) -> Mesh:
 	return Gebaeude.mesh(type, col) if Gebaeude.ARTEN.has(type) else DMesh.building(type, col)
 
 
+## Modell der Stufe eines Gebäudes (dorf.json: up.look je Stufe ab 2; sonst das eigene).
+func level_look(b: Dictionary) -> String:
+	var looks: Array = (game.btype(b).get("up", {}) as Dictionary).get("look", [])
+	var k := game.level(b) - 2
+	return str(looks[mini(k, looks.size() - 1)]) if k >= 0 and not looks.is_empty() else str(b.type)
+
+
 ## Grundfläche eines Bauplatzes (X, Z) samt Rand für das Fundament.
 func footprint(type: String) -> Vector2:
 	if Gebaeude.ARTEN.has(type):
@@ -1443,6 +1450,7 @@ func _sync_buildings() -> void:
 		var id := int(b.id)
 		seen[id] = true
 		var e: Dictionary = _built.get(id, {})
+		var fresh := e.is_empty()
 		if e.is_empty():
 			var root := Node3D.new()
 			# Das Haus steht auf dem höchsten Punkt seines Platzes; ein Fundament füllt bis zum tiefsten (nichts schwebt,
@@ -1476,6 +1484,15 @@ func _sync_buildings() -> void:
 			e = {"root": root, "body": body, "scaf": scaf, "done": false, "pop": 1.0}
 			_built[id] = e
 		var done := bool(b.done)
+		if done and int(e.get("lvl", 1)) != game.level(b):
+			# Ausgebaut: das Modell der Stufe (Hütte → Wohnhaus), so verkleinert, dass es auf demselben Platz bleibt.
+			e.lvl = game.level(b)
+			var look := level_look(b)
+			(e.body as MeshInstance3D).mesh = building_mesh(look, _colors[int(b.p)])
+			e.k = minf(1.0, Gebaeude.radius(str(b.type)) / Gebaeude.radius(look)) if look != str(b.type) and Gebaeude.ARTEN.has(look) else 1.0
+			if not fresh:
+				e.pop = 0.0
+				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
 		var full := maxf(1.0, float(game.btype(b).work))
 		var grown := 1.0 if done else clampf(1.0 - float(b.work) / full, 0.0, 1.0)
 		(e.scaf as MeshInstance3D).visible = not done
@@ -1505,7 +1522,7 @@ func _sync_buildings() -> void:
 		var bounce := 1.0
 		if float(e.pop) < 1.0:
 			bounce = 1.0 + 0.12 * sin(float(e.pop) * PI) * (1.0 - float(e.pop))
-		body_mi.scale = Vector3(bounce, bounce, bounce)
+		body_mi.scale = Vector3.ONE * bounce * float(e.get("k", 1.0))
 	for id in _built.keys():
 		if not seen.has(id):
 			(_built[id].root as Node3D).queue_free()
