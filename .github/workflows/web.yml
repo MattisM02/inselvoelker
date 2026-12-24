@@ -12,6 +12,7 @@ on:
       - "tools/export_web.sh"
       - "export_presets.cfg"
       - "scripts/platform/web_env.gd"
+      - "scripts/platform/web_musik.gd"
       - ".github/workflows/web.yml"
 
 concurrency:
@@ -28,7 +29,7 @@ env:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -77,6 +78,10 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Sicherheit (docs/security.md): Inhaltsrichtlinie, SRI, ivWeb und Angriffe auf die Seite, nur gegen 127.0.0.1.
+      - name: Seite angreifen (lokal)
+        run: node tools/web/seite_pruefen.mjs --sekunden=900
+
       - name: Ganze Partie im Browser (Autoplay)
         run: |
           set -uo pipefail
@@ -86,7 +91,7 @@ jobs:
           # Ohne Grafikkarte rechnet Chrome die Bilder selbst: kleines Bild, viel Geduld.
           node tools/web/start_messen.mjs --breite=480 --hoehe=270 \
             "--url=http://127.0.0.1:8391/?arg=--&arg=--qa-autoplay" \
-            --sekunden=2700 "--bis=RELEASE_AUTOPLAY (OK|FEHLER)" --kurz --erwarte="RELEASE_AUTOPLAY OK" | tee /tmp/web.txt
+            --sekunden=2700 "--bis=RELEASE_AUTOPLAY (OK|FEHLER)" --kurz --erwarte="RELEASE_AUTOPLAY OK" --verbiete="CSP-Verstoss" | tee /tmp/web.txt
           status=${PIPESTATUS[0]}
           echo '```' >> "$GITHUB_STEP_SUMMARY"; tail -5 /tmp/web.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit $status
