@@ -214,6 +214,21 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
   ist ein weiterer `DScreen` mit `host`, der Partie und Welt mitbenutzt. Online gibt es den geteilten Bildschirm nicht.
 - Test: `tests/dorf_screen_test.gd` `_sofa`; Bilder: `tools/dorf_sofa_shots.tscn`.
 
+## Online
+
+- In der Online-Lobby wählt der Gastgeber den Modus mit ◀ ▶; nach Klassisch, Archipel und Aufbau steht **Aufbau NEU**
+  (nur mit `--dev`). Jeder Mensch gründet sein Dorf, Computer füllen freie Plätze.
+- Der Host rechnet die Partie (scripts/net/net_dorf.gd) und schreibt jeden ausgeführten Befehl und jeden Zeitschritt
+  mit (`d_game.gd` `journal`). Der Gast spielt die Mitschrift auf seinem Abbild nach (`d_replica.gd`); das Dorf kennt
+  nach dem Anlegen der Welt keinen Zufall, also entsteht derselbe Stand. Kommazahlen in Befehlen gehen auf 1/1024
+  gerundet über die Leitung, der Host rechnet ab Beginn mit den Zahlen, die der Gast aus dem Text liest.
+- Befehle des Gastes sind Wünsche: Der Host prüft sie mit `why_not` und führt sie aus. Alle 2,5 Sekunden geht eine
+  Prüfsumme mit; weicht der Gast ab, holt er sich den ganzen Stand neu.
+- Online steht die Uhr nie still (auch nicht im Menü), es wird nicht gespeichert und es gibt keinen geteilten
+  Bildschirm. Reißt die Leitung eines Gastes ab, baut ein Computer sein Dorf weiter, bis er zurück ist.
+- Tests: `dorf_tests` `_test_online`, `_test_online_start` (Mitschrift über Text, Prüfsummen, kaputte Nachrichten);
+  `tests/dorf_online_test.tscn` (zwei echte Prozesse, Lobby, Abbruch und Rückkehr; im Nachtlauf).
+
 ## Handel unter den Dörfern
 
 - Ein Dorf bietet allen Nachbarn **5 Stück einer Ware gegen 5 einer anderen** an (`dorf.json` `trade.lot`). Wer

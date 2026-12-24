@@ -12,6 +12,7 @@ const SaveGame = preload("res://scripts/core/save_game.gd")
 const PlayerState = preload("res://scripts/core/player_state.gd")
 const NetArchipel = preload("res://scripts/net/net_archipel.gd")
 const NetAufbau = preload("res://scripts/net/net_aufbau.gd")
+const NetDorf = preload("res://scripts/net/net_dorf.gd")
 
 ## In der Lobby angekommen (auch nach dem Wiederverbinden).
 signal joined
@@ -415,6 +416,19 @@ func _init_game(msg: Dictionary) -> String:
 	var inf = msg.get("info")
 	if not st is Dictionary or not inf is Dictionary or not msg.get("seat") is int:
 		return "Ungültige Nachricht vom Host."
+	if str(st.get("mode", "")) == "dorf":
+		var made: Array = NetDorf.mirror_from(st)
+		if made[0] == null:
+			return str(made[1])
+		var count: int = made[0].players.size()
+		if not inf.get("seats") is Array or inf.seats.size() != count or msg.seat < -1 or msg.seat >= count:
+			return "Ungültige Nachricht vom Host."
+		kind = "dorf"
+		game = made[0]
+		seat = msg.seat
+		info = inf
+		recap = {}
+		return ""
 	if str(st.get("mode", "")) == "aufbau":
 		var made: Array = NetAufbau.mirror_from(st)
 		if made[0] == null:

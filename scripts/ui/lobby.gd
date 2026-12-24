@@ -123,6 +123,9 @@ var archipel := false
 ## Gewählt ist der Modus Aufbau (dritter Modus, Vorschau); aufbau_choice: Er steht beim Moduswechsel zur Wahl.
 var aufbau := false
 var aufbau_choice := false
+## Online: Aufbau NEU (Dorf, scripts/dorf) ist gewählt. Steht mit dem Aufbau zur Wahl (Vorschau, nur mit --dev).
+var dorf := false
+const DORF_NOTE := "Aufbau NEU (Vorschau)"
 const AUFBAU_NOTE := "Aufbau (Vorschau)"
 var _archipel_styles := {}  # Volk -> Satz aus data/archipel.json
 const ARCHIPEL_NOTE := "Archipel: Heimatinseln, Seewege, Monument"
@@ -325,6 +328,7 @@ func net_apply(d: Dictionary) -> void:
 		_board_idx = d.board
 	archipel = str(d.get("mode", "")) == "archipel"
 	aufbau = str(d.get("mode", "")) == "aufbau"
+	dorf = str(d.get("mode", "")) == "dorf"
 	if Settings.speed_index(str(d.get("speed", speed))) >= 0:
 		speed = str(d.get("speed", speed))
 	if d.get("win") is int and int(d.win) >= WIN_MIN and int(d.win) <= WIN_MAX:
@@ -382,11 +386,15 @@ func get_options() -> Dictionary:
 		out["win_points"] = win_points
 		if aufbau:
 			out["mode"] = "aufbau"
+		elif dorf:
+			out["mode"] = "dorf"
 	return out
 
 
 ## Gewählter Modus: "" (klassisch), "archipel" oder "aufbau".
 func mode_id() -> String:
+	if dorf:
+		return "dorf"
 	return "archipel" if archipel else ("aufbau" if aufbau else "")
 
 
@@ -432,7 +440,7 @@ func cycle_speed(step: int) -> void:
 
 
 func min_seats() -> int:
-	return MIN_SEATS_ARCHIPEL if archipel or aufbau else MIN_SEATS
+	return MIN_SEATS_ARCHIPEL if archipel or aufbau or dorf else MIN_SEATS
 
 
 ## Der eine Satz zum Volk; im Archipel zählen andere Stärken als im klassischen Spiel.
@@ -1312,10 +1320,11 @@ func _first_valid_board() -> int:
 ## Online (Gastgeber, bereit): Klassisch -> Archipel (-> Aufbau, wenn er zur Wahl steht) -> Klassisch.
 ## Die Brettgröße aus „Neues Spiel“ bleibt.
 func _toggle_mode() -> void:
-	var modes: Array = ["", "archipel"] + (["aufbau"] if aufbau_choice or aufbau else [])
+	var modes: Array = ["", "archipel"] + (["aufbau", "dorf"] if aufbau_choice or aufbau or dorf else [])
 	var next := str(modes[(modes.find(mode_id()) + 1) % modes.size()])
 	archipel = next == "archipel"
 	aufbau = next == "aufbau"
+	dorf = next == "dorf"
 	net_changed.emit()
 
 
@@ -1921,6 +1930,8 @@ func _board_text() -> String:
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
+	if dorf:
+		return tr(DORF_NOTE)
 	if aufbau:
 		return "%s  ·  %s  ·  %s" % [tr(AUFBAU_NOTE), tr(BOARD_SIZES[_board_idx][1]), tr(detail)]
 	return "Brett: %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail]
