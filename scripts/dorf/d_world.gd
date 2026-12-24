@@ -5,6 +5,8 @@ extends Node3D
 
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const DMesh = preload("res://scripts/dorf/d_mesh.gd")
+## Gebäude kommen aus der Inhalts-Bibliothek (scripts/aufbau/inhalt/gebaeude, eigene Bauart je Volk).
+const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 const Res = preload("res://scripts/core/res.gd")
 
@@ -735,6 +737,11 @@ func _smoke(root: Node3D, at: Vector3) -> void:
 
 # --- Gebäude ----------------------------------------------------------------------
 
+## Modell eines Gebäudes: aus der Bibliothek; was sie nicht kennt (Banner), aus dem eigenen Baukasten.
+static func building_mesh(type: String, col: Color) -> Mesh:
+	return Gebaeude.mesh(type, col) if Gebaeude.ARTEN.has(type) else DMesh.building(type, col)
+
+
 func _sync_buildings() -> void:
 	var seen := {}
 	for b in game.buildings:
@@ -747,7 +754,7 @@ func _sync_buildings() -> void:
 			root.rotation.y = int(b.rot) * PI * 0.25
 			add_child(root)
 			var body := MeshInstance3D.new()
-			body.mesh = DMesh.building(str(b.type), _colors[int(b.p)])
+			body.mesh = building_mesh(str(b.type), _colors[int(b.p)])
 			body.material_override = _plain
 			if not bool(b.done):
 				# Im Bau wächst das Haus von unten nach oben: Alles über der Bauhöhe bleibt unsichtbar.
@@ -873,7 +880,7 @@ func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0) -> vo
 		return
 	_ghost.visible = true
 	_ghost.position = Vector3(at.x, ground(at.x, at.y) + 0.03, at.y)
-	_ghost_mesh.mesh = DMesh.building(type, _colors[p])
+	_ghost_mesh.mesh = building_mesh(type, _colors[p])
 	_ghost_mesh.rotation.y = rot * PI * 0.25
 	_ghost_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
 	var r := float(game.cfg.guard.ring) + 0.8 if type == "banner" else float(game.cfg.buildings[type].radius)
