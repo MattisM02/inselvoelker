@@ -675,3 +675,78 @@ func test_touch_keyboards() -> void:
 		await frames(2)
 	TouchScale.force = 0
 	preload("res://scripts/ui/ui_theme.gd").text_scale = keep_text
+
+
+## Klau-Minispiel mit dem Finger: erstes Tippen hebt die Karte, zweites auf dieselbe zieht sie; Gegner per Tippen
+## aufs Medaillon; der Fächer passt auch auf kleine Flächen.
+func test_klau_touch() -> void:
+	var gs = await _board_game()
+	var p: int = gs.mode_player
+	var victims: Array = []
+	for v in gs.game.players.size():
+		if v != p:
+			victims.append(v)
+	for v in victims:
+		gs.game.players[v].res = [1, 1, 1, 1, 1]
+	gs._steal_fan(p, victims)
+	await frames(40)
+	var show = gs._steal_show
+	check(is_instance_valid(show) and not show.busy(), "Klau: Fächer offen")
+	eq(show.count(), 5, "Klau: fünf Karten")
+	var st: Control = show._stage
+	var k: float = show._k
+	# Karte links außen antippen: erst markiert, dann gezogen.
+	var target := 0
+	var pos: Vector2 = st.global_position + (show._cards[target].pos as Vector2) * k
+	await tap(pos)
+	eq(show.index(), target, "Klau: erstes Tippen hebt die Karte")
+	check(not show.busy(), "Klau: erstes Tippen zieht noch nicht")
+	pos = st.global_position + (show._cards[target].pos as Vector2) * k
+	await tap(pos, false)
+	check(show.busy(), "Klau: zweites Tippen zieht die Karte")
+	eq(show.index(), target, "Klau: die angetippte Karte wird gezogen")
+	await frames(120)
+	# Gegner wechseln per Tippen aufs Medaillon.
+	gs._advance()
+	gs.game.phase = P.STEAL
+	gs._steal_fan(p, victims)
+	await frames(40)
+	show = gs._steal_show
+	if victims.size() > 1 and check(show._medals.size() > 1, "Klau: mehrere Medaillons"):
+		var second: Control = show._medals[1]
+		await tap(center(second))
+		eq(show.victim(), int(victims[1]), "Klau: Tippen aufs Medaillon wählt den Gegner")
+	remove_child(gs)
+	gs.free()
+
+
+## Abwurf nach einer 7 mit dem Finger: nichts vorbelegt, Karte antippen = +1, „−“-Feld = −1.
+func test_abwurf_touch() -> void:
+	var gs = await _board_game()
+	var p: int = gs.mode_player
+	gs.game.players[p].res = [4, 3, 0, 0, 0]
+	gs.game.discard_needed[p] = 3
+	gs.game.phase = P.DISCARD
+	gs.game.active = p
+	TouchScale.force = 1
+	gs._advance()
+	await frames(6)
+	var pk = gs._widget
+	if not check(pk != null and pk.has_method("setup_counts"), "Abwurf: Auswahl offen"):
+		remove_child(gs)
+		gs.free()
+		TouchScale.force = 0
+		return
+	eq(pk._counts, [0, 0, 0, 0, 0], "Abwurf: nichts vorbelegt")
+	eq(pk._minus.size(), 5, "Abwurf: „−“-Feld je Rohstoff")
+	var cell0: Control = pk._row.get_child(0)
+	await tap(center(cell0.get_child(0).get_child(0)))
+	await tap(center(cell0.get_child(0).get_child(0)))
+	eq(pk._counts[0], 2, "Abwurf: Karte zweimal antippen = 2")
+	var minus0: Control = pk._minus[0]
+	check(minus0.size.x >= 44.0 or minus0.size.y >= 30.0, "Abwurf: „−“-Feld hat Fläche")
+	await tap(center(minus0))
+	eq(pk._counts[0], 1, "Abwurf: „−“ antippen = −1")
+	TouchScale.force = 0
+	remove_child(gs)
+	gs.free()
