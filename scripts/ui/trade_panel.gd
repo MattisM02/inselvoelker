@@ -591,10 +591,16 @@ func _fit_status(l: Label, text: String) -> void:
 		var widest := 0.0
 		for word in shown.split(" "):
 			widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-		# Höhe so, wie das Label sie zeichnet: Zeilen × Zeilenhöhe, dazwischen der (negative) Zeilenabstand.
-		var line_h := font.get_height(fs)
-		var lines := maxf(1.0, roundf(font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y / line_h))
-		var h := lines * line_h + (lines - 1.0) * float(l.get_theme_constant("line_spacing"))
+		# Höhe so, wie das Label sie zeichnet (mit Ersatzschrift für „✗“ und Zeilenabstand): nach dem Ordnen
+		# seine eigene Mindesthöhe bei dieser Schrift, vorher geschätzt aus Zeilen × Zeilenhöhe.
+		var h: float
+		if l.size.x > 1.0:
+			l.add_theme_font_size_override("font_size", fs)
+			h = l.get_minimum_size().y
+		else:
+			var line_h := font.get_height(fs)
+			var lines := maxf(1.0, roundf(font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y / line_h))
+			h = lines * line_h + (lines - 1.0) * float(l.get_theme_constant("line_spacing"))
 		if widest <= w and h <= minf(room_h, 44.0):
 			break
 		fs -= 1
