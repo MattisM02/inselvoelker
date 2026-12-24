@@ -295,6 +295,31 @@ Tasten (dort verdecken sie keinen Platz). Am
 Ziel unter dem Zeiger ein kleines Schild: Rohstoff, Rest, Arbeitsplätze. Keine Erklärtexte im Spiel. Kein Knopf
 bewegt sich (Test `dorf_screen_test`, „Plätze der Leiste unverändert“).
 
+## Räuberlager und Gelände
+
+Neutrale Gegner, ohne Glück: Alles folgt aus Startwert und Uhr, Host und Gäste rechnen gleich (`d_game.gd`, Abschnitt
+„Räuberlager“; Werte in `data/dorf.json` unter `bandits`).
+
+- **Stufe** im Aufbau-Menü, Zeile „Räuber“: Keine, Leicht, Mittel (Vorgabe), Schwer. Leicht: zwei Lager, kleinere
+  Trupps, die seltener kommen und weniger mitnehmen; Schwer: vier Lager, größer, häufiger, gieriger.
+- **Lager** liegen weit weg von allen Dorfplätzen auf ebenem, freiem Boden (drei graue Zelte, Feuer, Beutesäcke).
+  Im Lager baut man nicht. Lager, Hügel und Teiche haben je einen eigenen Zufall: Die übrige Welt bleibt gleich.
+- **Raubzug**: Nach etwa drei Minuten zieht ein Trupp (alle Räuber bis auf einen) zum nächsten Dorf in Reichweite,
+  der Reihe nach. Am Dorfplatz nimmt er vier vom größten Vorrat und trägt es ins Lager. Stehen mindestens so viele
+  Wächter zu Hause (kein Banner gesetzt), wie der Trupp Räuber hat, zieht er leer ab.
+- **Sanfte Steigerung**: Ein Lager, das fünf Minuten steht, holt sich einen Räuber mehr; ab dann nimmt der Trupp fünf.
+- **Räumen**: Sammelbanner ans Lager (höchstens 10 m weg), die Wächter ziehen hin und zermürben es; je mehr Wächter,
+  desto schneller. Die Beute (Grundbeute und alles Gestohlene) geht an das Dorf mit den meisten Wächtern dort. Ein
+  belagertes Lager schickt keinen Trupp los; ein geräumtes bleibt als kalte Feuerstelle liegen, dort darf man bauen.
+- **Ton**: Warnung, wenn ein Trupp auf das eigene Dorf zieht; Abwehr und Räumen klingen nach Sieg.
+- **Gelände**: Hügel (sanfte Kuppen, oben bebaubar) und kleine Teiche (Wasser, Schilf am Ufer). Im Teich baut man
+  nichts, Wege und Schmuck auch nicht; Insulaner laufen am Ufer entlang. Gebäude prüfen wie immer die Neigung unter dem
+  Grundriss, sie sitzen nie schief im Hang.
+- Später: Nebel (Lager erst sichtbar, wenn erkundet) und der Kampf-Schalter (friedlich schaltet die Räuber ab).
+
+Bilder: `entwuerfe/abend_1712/dorf_kern/lager.png`, `lager_trupp.png`, `gelaende_teich.png`, `gelaende_huegel.png`
+(`tools/dorf_gelaende_shots.tscn`).
+
 ## Was unter der Haube bleibt
 
 | Teil | Woher | Wie im Dorf |

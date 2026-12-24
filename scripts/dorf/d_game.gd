@@ -23,6 +23,10 @@ const PATH_SLOPE := 1.6
 const LINE_SLOPE := 2.2
 ## Feierabend im Computer-Dorf: So oft (Takte) sucht sich ein freier Bewohner einen neuen Platz im Dorf.
 const STROLL_TICKS := 320
+## Anteil des Teich-Halbmessers, der Wasser ist (der Rest ist flaches Ufer).
+const POND_WATER := 0.8
+## Gelände ohne eigene Landschaft (biome_at sieht sie nicht): Hügel und Teiche.
+const RELIEF := ["huegel", "teich"]
 ## Richtung eines Abschnitts je Achtelschritt (so dreht auch die Ansicht: um die Hochachse, X nach −Z).
 const DIRS: Array = [
 	Vector2(1.0, 0.0), Vector2(0.7071, -0.7071), Vector2(0.0, -1.0), Vector2(-0.7071, -0.7071),
@@ -50,6 +54,10 @@ var buildings: Array = []
 var islanders: Array = []
 ## Landschaften außer Wiese und Wald: {"kind": "fels"/"lehm"/"korn"/"heide", "x", "z", "r"}. Jede hat ihren Rohstoff.
 var patches: Array = []
+## Räuberlager (neutrale Gegner): "aus", "leicht", "mittel" oder "schwer". Lager liegen weit weg von den Dörfern,
+## schicken ab und zu einen Trupp, der aus dem größten Vorrat stiehlt, und lassen sich mit Wachen am Banner räumen.
+var wild := "aus"
+var camps: Array = []
 ## Vom Spieler gesetzter Schmuck: Zäune, Mauern, Tore (Abschnitte entlang ihrer Richtung) und Einzelteile.
 ## {"id", "type", "p", "x", "z", "rot"}; rot in Achtelschritten. Ohne Baustelle, ohne Arbeit: steht sofort.
 var decor: Array = []
@@ -80,9 +88,10 @@ static func load_config() -> Dictionary:
 
 # --- Aufbau der Welt --------------------------------------------------------------
 
-func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
+func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus") -> void:
 	cfg = config
 	seed_value = world_seed
+	wild = wild_level if not bandit_level(wild_level).is_empty() else "aus"
 	var m: Dictionary = cfg.map
 	play_r = float(m.size) * 0.5
 	var n := people_ids.size()
@@ -97,6 +106,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
 	_place_patches(rng)
 	_build_ground()
 	_scatter(rng)
+	_place_camps()
 	for p in n:
 		var s: Vector2 = players[p].start
 		var b := _add_building("dorfplatz", p, s.x, s.y, 0, true)
@@ -160,10 +170,18 @@ func _gen_height(x: float, z: float) -> float:
 			base += k * (1.2 + _noise(x * 0.35 + 5.0, z * 0.35 + 8.0) * 2.4)
 		elif str(pt.kind) == "lehm":
 			base += k * (0.3 + _noise(x * 0.2 + 2.0, z * 0.2) * 0.9)
+		elif str(pt.kind) == "huegel":
+			# Runde Kuppe: zur Mitte hin sanft ansteigend, oben weit genug flach zum Bauen.
+			var kk := 1.0 - smoothstep(0.0, float(pt.r) * 1.25, Vector2(x, z).distance_to(Vector2(pt.x, pt.z)))
+			base += kk * kk * (3.0 - 2.0 * kk) * (3.2 + _noise(x * 0.08 + 7.0, z * 0.08 + 1.0) * 1.6)
+		elif str(pt.kind) == "teich":
+			var kw := 1.0 - smoothstep(float(pt.r) * 0.3, float(pt.r) * 1.0, Vector2(x, z).distance_to(Vector2(pt.x, pt.z)))
+			base -= kw * 1.2
 	var d := sqrt(x * x + z * z)
 	var rise := smoothstep(play_r * 0.86, half, d)
 	var ridge := (_noise(x * 0.07 + 9.0, z * 0.07 + 3.0) - 0.3) * 7.0
-	return 2.0 + base * (0.25 + 0.75 * flat) + rise * rise * (15.0 + ridge) + rise * 2.0
+	# Nie unter null: Teiche sind Mulden im Land, kein Meer.
+	return maxf(0.2, 2.0 + base * (0.25 + 0.75 * flat) + rise * rise * (15.0 + ridge) + rise * 2.0)
 
 
 ## Höhe des Bodens an einer Stelle (dieselben Dreiecke, die die Ansicht zeichnet).
@@ -252,6 +270,45 @@ func _place_patches(rng: RandomNumberGenerator) -> void:
 		if _near_start(at3) > clearing + r3 and _patch_fits(at3, r3, Vector2(1e6, 1e6)):
 			patches.append({"kind": "wiese", "x": at3.x, "z": at3.y, "r": r3})
 			meadows -= 1
+	_place_relief()
+
+
+## Abwechslung im Gelände: Hügel (höher, sanft) und kleine Teiche (nicht bebaubar, man läuft drumherum), weit weg
+## von den Dorfplätzen. Eigener Zufall aus dem Startwert: Die übrige Welt bleibt dieselbe.
+func _place_relief() -> void:
+	var m: Dictionary = cfg.map
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 31 + 977
+	var clearing := float(m.clearing)
+	for spec in [["huegel", int(m.get("hills", 0)), m.get("hill_r", [12.0, 18.0])], ["teich", int(m.get("ponds", 0)), m.get("pond_r", [4.0, 6.5])]]:
+		var left: int = spec[1]
+		var guard := 0
+		while left > 0 and guard < 800:
+			guard += 1
+			var r := rng.randf_range(float(spec[2][0]), float(spec[2][1]))
+			var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - r - 4.0)
+			if _near_start(at) > clearing + r + 8.0 and _relief_fits(at, r):
+				patches.append({"kind": spec[0], "x": at.x, "z": at.y, "r": r})
+				left -= 1
+
+
+## Hügel und Teiche dürfen in Wald und an den Rand anderer Landschaften reichen, nur nicht ineinander.
+func _relief_fits(at: Vector2, r: float) -> bool:
+	if at.length() > play_r - r - 4.0:
+		return false
+	for pt in patches:
+		var gap := r + float(pt.r) + 2.0 if str(pt.kind) in RELIEF or str(pt.kind) == "wiese" else r * 0.6 + float(pt.r) * 0.6
+		if at.distance_to(Vector2(pt.x, pt.z)) < gap:
+			return false
+	return true
+
+
+## Liegt die Stelle im Wasser eines Teichs (mit Abstand pad)?
+func in_pond(x: float, z: float, pad := 0.0) -> bool:
+	for pt in patches:
+		if str(pt.kind) == "teich" and Vector2(x, z).distance_to(Vector2(pt.x, pt.z)) < float(pt.r) * POND_WATER + pad:
+			return true
+	return false
 
 
 func _patch_fits(at: Vector2, r: float, own: Vector2) -> bool:
@@ -272,6 +329,8 @@ func biome_at(x: float, z: float) -> String:
 	var at := Vector2(x, z)
 	var wobble := 0.82 + 0.36 * _noise(x * 0.11 + 31.0, z * 0.11 + 17.0)
 	for pt in patches:
+		if str(pt.kind) in RELIEF:
+			continue
 		if at.distance_to(Vector2(pt.x, pt.z)) < float(pt.r) * wobble:
 			return str(pt.kind)
 	if _near_start(at) < float(cfg.map.clearing) * wobble:
@@ -283,7 +342,7 @@ func biome_at(x: float, z: float) -> String:
 ## der Heide, Bäume im Wald (dicht) und vereinzelt am Rand der anderen Landschaften.
 func _scatter(rng: RandomNumberGenerator) -> void:
 	for pt in patches:
-		if str(pt.kind) == "wiese":
+		if str(pt.kind) == "wiese" or str(pt.kind) in RELIEF:
 			continue
 		var spec: Dictionary = cfg.biomes[pt.kind]
 		var kind := str(spec.node)
@@ -292,7 +351,7 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 		while made < int(spec.count) and tries < 300:
 			tries += 1
 			var at := Vector2(pt.x, pt.z) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(pt.r) * 0.72
-			if at.length() < play_r - 3.0 and _free_spot(at, float(spec.get("keep", 2.0))):
+			if at.length() < play_r - 3.0 and _free_spot(at, float(spec.get("keep", 2.0))) and not in_pond(at.x, at.y, 1.5):
 				_add_node(kind, at, rng)
 				made += 1
 	var want := int(cfg.map.trees)
@@ -311,7 +370,7 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 				chance = 0.05
 			"lehm":
 				chance = 0.03
-		if rng.randf() > chance or not _free_spot(at3, 1.6):
+		if rng.randf() > chance or not _free_spot(at3, 1.6) or in_pond(at3.x, at3.y, 1.2):
 			continue
 		# Mindestabstand über ein grobes Raster (schnell auch bei vielen Bäumen).
 		var cx := int(floor(at3.x / 2.0))
@@ -497,6 +556,10 @@ func why_not_place(p: int, type: String, x: float, z: float, check_cost := true)
 	var r := float(cfg.buildings[type].radius)
 	if sqrt(x * x + z * z) > play_r - r - 2.0:
 		return "edge"
+	if in_pond(x, z, r + 0.6):
+		return "water"
+	if in_camp(x, z, r + 1.0):
+		return "blocked"
 	for b in buildings:
 		if Vector2(x, z).distance_to(Vector2(b.x, b.z)) < r + float(btype(b).radius) + GAP:
 			return "blocked"
@@ -605,6 +668,10 @@ func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cos
 	for pt in pts:
 		if (pt as Vector2).length() > play_r - 2.0:
 			return "edge"
+		if in_pond((pt as Vector2).x, (pt as Vector2).y, body):
+			return "water"
+		if in_camp((pt as Vector2).x, (pt as Vector2).y, body + 0.5):
+			return "blocked"
 		for b in buildings:
 			if (pt as Vector2).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) * 0.9 + body:
 				return "blocked"
@@ -648,6 +715,10 @@ func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> 
 	var mid := path_mid(c)
 	if mid.length() > play_r - PATH_CELL:
 		return "edge"
+	if in_pond(mid.x, mid.y, PATH_CELL * 0.5):
+		return "water"
+	if in_camp(mid.x, mid.y, PATH_CELL * 0.5):
+		return "blocked"
 	if paths.has(c) and str(paths[c].art) == art:
 		return "blocked"
 	for b in buildings:
@@ -1030,6 +1101,8 @@ func step() -> void:
 				event.emit("born", {"isl": int(isl.id), "p": int(b.p)})
 	for isl in islanders:
 		_step_islander(isl)
+	for c in camps:
+		_step_camp(c)
 	for p in players.size():
 		if has_offer(p) and (tick >= int(players[p].offer[2]) or int(players[p].res[int(players[p].offer[0])]) < trade_lot()):
 			_end_offer(p)
@@ -1278,9 +1351,223 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 			if side.dot(dir) < 0.0:
 				side = -side
 			at = c + off / ln * r + side * pace * 0.6
+	for pt in patches:
+		if str(pt.kind) != "teich":
+			continue
+		var pc := Vector2(pt.x, pt.z)
+		var pr := float(pt.r) * POND_WATER + 0.4
+		var po := at - pc
+		var pl := po.length()
+		if pl < pr:
+			if pl < 0.001:
+				po = Vector2(dir.y, -dir.x)
+				pl = 1.0
+			# Am Ufer entlang, wie um ein Haus.
+			var ps := Vector2(-po.y, po.x) / pl
+			if ps.dot(dir) < 0.0:
+				ps = -ps
+			at = pc + po / pl * pr + ps * pace * 0.6
 	isl.x = at.x
 	isl.z = at.y
 	return at.distance_to(to)
+
+
+# --- Räuberlager -------------------------------------------------------------------
+
+## Werte der Räuber für eine Stufe ({} = keine Räuber).
+func bandit_level(level: String) -> Dictionary:
+	var b: Dictionary = cfg.get("bandits", {})
+	if b.is_empty() or not (b.get("levels", {}) as Dictionary).has(level):
+		return {}
+	var lv: Dictionary = b.levels[level]
+	return {"camps": maxi(0, int(b.camps) + int(lv.get("camps", 0))), "men": maxi(2, int(b.men) + int(lv.get("men", 0))),
+		"grow_men": maxi(2, int(b.grow_men) + int(lv.get("men", 0))), "take": maxi(1, int(b.take) + int(lv.get("take", 0))),
+		"grow_take": maxi(1, int(b.grow_take) + int(lv.get("take", 0))),
+		"every": maxi(100, roundi(float(b.raid_every) * float(lv.get("every", 1.0)))),
+		"first": maxi(100, roundi(float(b.first_raid) * float(lv.get("every", 1.0))))}
+
+
+## Lager weit weg von allen Dorfplätzen, auf ebenem freiem Boden, nicht im Teich. Eigener Zufall aus dem Startwert:
+## Die übrige Welt bleibt dieselbe, ob mit oder ohne Räuber.
+func _place_camps() -> void:
+	camps = []
+	var lv := bandit_level(wild)
+	if lv.is_empty():
+		return
+	var b: Dictionary = cfg.bandits
+	var r := float(b.r)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 53 + 11
+	var guard := 0
+	while camps.size() < int(lv.camps) and guard < 4000:
+		guard += 1
+		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - r - 6.0)
+		# Wird es eng, darf ein Lager etwas näher heran (nie näher als die halbe Weite).
+		var keep := float(b.keep) * (1.0 - 0.5 * guard / 4000.0)
+		if _near_start(at) < keep or in_pond(at.x, at.y, r + 1.0) or not _free_spot(at, r + 1.0):
+			continue
+		var ok := true
+		for c in camps:
+			if at.distance_to(Vector2(c.x, c.z)) < float(b.spacing):
+				ok = false
+		var lo := 1e9
+		var hi := -1e9
+		for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+			var hgt := height(at.x + o.x, at.y + o.y)
+			lo = minf(lo, hgt)
+			hi = maxf(hi, hgt)
+		if not ok or hi - lo > MAX_SLOPE:
+			continue
+		var men := int(lv.men)
+		camps.append({"id": camps.size(), "x": at.x, "z": at.y, "men": men, "hp": men * int(b.hp_per_man), "born": tick,
+			"next": tick + int(lv.first) + camps.size() * 150, "raids": 0, "gone": false, "loot": Res.empty(),
+			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0})
+
+
+func camp(id: int) -> Dictionary:
+	if id >= 0 and id < camps.size():
+		return camps[id]
+	return {}
+
+
+## Liegt die Stelle in einem bewohnten Lager (mit Abstand pad)?
+func in_camp(x: float, z: float, pad := 0.0) -> bool:
+	for c in camps:
+		if not bool(c.gone) and Vector2(x, z).distance_to(Vector2(c.x, c.z)) < float(cfg.bandits.r) + pad:
+			return true
+	return false
+
+
+## Wie viele Räuber im Trupp gehen (einer bleibt immer am Feuer).
+func party_men(c: Dictionary) -> int:
+	return maxi(1, int(c.men) - 1)
+
+
+## Wächter eines Spielers, die ein Lager belagern: Ihr Banner steht nah am Lager, und sie sind schon dort.
+func besiegers(c: Dictionary, p: int) -> int:
+	var pl: Dictionary = players[p]
+	var reach := float(cfg.bandits.siege_r)
+	if not bool(pl.rally) or Vector2(pl.rx, pl.rz).distance_to(Vector2(c.x, c.z)) > reach:
+		return 0
+	var n := 0
+	for isl in guards(p):
+		if Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach + float(cfg.guard.ring) + 3.0:
+			n += 1
+	return n
+
+
+## Wächter, die zu Hause stehen (kein Banner gesetzt) und einen Trupp abwehren.
+func defenders(p: int) -> int:
+	return 0 if bool(players[p].rally) else guards(p).size()
+
+
+func _step_camp(c: Dictionary) -> void:
+	if bool(c.gone):
+		return
+	var lv := bandit_level(wild)
+	if lv.is_empty():
+		return
+	var b: Dictionary = cfg.bandits
+	# Sanfte Steigerung: Ein Lager, das lange steht, holt sich einen Räuber mehr und nimmt mehr mit.
+	if int(c.men) < int(lv.grow_men) and tick - int(c.born) >= int(b.grow_after):
+		c.men = int(c.men) + 1
+		c.hp = int(c.hp) + int(b.hp_per_man)
+		event.emit("camp_grew", {"camp": int(c.id)})
+	var siege: Array = []
+	var total := 0
+	for p in players.size():
+		var n := besiegers(c, p)
+		siege.append(n)
+		total += n
+	if total > 0:
+		c.hp = int(c.hp) - total
+		if int(c.hp) <= 0:
+			_clear_camp(c, siege)
+			return
+	if int(c.pt) < 0:
+		if total == 0 and tick >= int(c.next):
+			var p := _raid_target(c)
+			c.next = tick + int(lv.every)
+			if p >= 0:
+				c.pt = p
+				c.px = float(c.x)
+				c.pz = float(c.z)
+				c.pb = false
+				c.pr = -1
+				c.pn = 0
+				c.raids = int(c.raids) + 1
+				event.emit("raid_out", {"camp": int(c.id), "p": p})
+		return
+	var tp := int(c.pt)
+	var mover := {"x": float(c.px), "z": float(c.pz)}
+	if bool(c.pb):
+		var left := _move(mover, Vector2(c.x, c.z), -1)
+		c.px = mover.x
+		c.pz = mover.z
+		if left <= 1.0:
+			if int(c.pr) >= 0:
+				c.loot[int(c.pr)] = int(c.loot[int(c.pr)]) + int(c.pn)
+			c.pt = -1
+			c.pr = -1
+			c.pn = 0
+		return
+	var hall := _hall(tp)
+	var skip := int(hall.id) if not hall.is_empty() else -1
+	var reach := float(btype(hall).radius) if not hall.is_empty() else 2.0
+	var far := _move(mover, players[tp].start, skip)
+	c.px = mover.x
+	c.pz = mover.z
+	if far > reach:
+		return
+	c.pb = true
+	if defenders(tp) >= party_men(c):
+		event.emit("raid_repelled", {"camp": int(c.id), "p": tp})
+		return
+	var res: Array = players[tp].res
+	var best := 0
+	for r in Res.COUNT:
+		if int(res[r]) > int(res[best]):
+			best = r
+	var take := int(lv.grow_take) if int(c.men) > int(lv.men) else int(lv.take)
+	var got := mini(take, int(res[best]))
+	if got > 0:
+		res[best] = int(res[best]) - got
+		c.pr = best
+		c.pn = got
+	event.emit("raided", {"camp": int(c.id), "p": tp, "res": best, "n": got})
+
+
+## Der Trupp nimmt sich ein Dorf in Reichweite vor, der Reihe nach (nächstes zuerst).
+func _raid_target(c: Dictionary) -> int:
+	var at := Vector2(c.x, c.z)
+	var near: Array = []
+	for p in players.size():
+		if at.distance_to(players[p].start) <= float(cfg.bandits.reach):
+			near.append(p)
+	if near.is_empty():
+		return -1
+	near.sort_custom(func(a, b2): return at.distance_to(players[a].start) < at.distance_to(players[b2].start))
+	return int(near[int(c.raids) % near.size()])
+
+
+## Geräumt: Die Beute (Grundbeute und alles Gestohlene) geht an das Dorf mit den meisten Wächtern am Lager.
+func _clear_camp(c: Dictionary, siege: Array) -> void:
+	var win := 0
+	for p in siege.size():
+		if int(siege[p]) > int(siege[win]):
+			win = p
+	var loot := Res.from_dict(cfg.bandits.get("loot", {}))
+	for r in Res.COUNT:
+		loot[r] = int(loot[r]) + int(c.loot[r])
+		if int(c.pt) >= 0 and bool(c.pb) and int(c.pr) == r:
+			loot[r] = int(loot[r]) + int(c.pn)
+		players[win].res[r] = int(players[win].res[r]) + int(loot[r])
+	c.gone = true
+	c.hp = 0
+	c.pt = -1
+	c.pn = 0
+	c.pr = -1
+	event.emit("camp_cleared", {"camp": int(c.id), "p": win, "loot": loot})
 
 
 # --- Stand ------------------------------------------------------------------------
@@ -1310,6 +1597,11 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train)])
+	a.append(wild.hash())
+	for c in camps:
+		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
+			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn)])
+		a.append_array(c.loot)
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
 			int(i.w), roundi(float(i.x) * 1000.0), roundi(float(i.z) * 1000.0)])
@@ -1326,7 +1618,7 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "camps": camps.duplicate(true)}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -1358,7 +1650,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			players[-1].offer = [give, want, int(o[2])]
 	patches = []
 	for pt in d.patches:
-		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese":
+		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese" and not str(pt.kind) in RELIEF:
 			return false
 		patches.append({"kind": str(pt.kind), "x": float(pt.x), "z": float(pt.z), "r": float(pt.r)})
 	nodes = []
@@ -1405,6 +1697,26 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 				return false
 			paths[Vector2i(int(w[0]), int(w[1]))] = {"art": str(w[2]), "p": int(w[3])}
 	_next_d = maxi(top_d, int(d.get("next_d", 0)))
+	# Räuberlager (fehlen in älteren Ständen: dann ohne Räuber).
+	wild = str(d.get("wild", "aus"))
+	if wild != "aus" and bandit_level(wild).is_empty():
+		return false
+	camps = []
+	if not (d.get("camps", []) is Array):
+		return false
+	for c in d.get("camps", []):
+		if not (c is Dictionary) or not (c.get("loot") is Array) or (c.loot as Array).size() != Res.COUNT:
+			return false
+		var pt := int(c.get("pt", -1))
+		var pr := int(c.get("pr", -1))
+		if pt < -1 or pt >= players.size() or pr < -1 or pr >= Res.COUNT:
+			return false
+		var loot: Array = []
+		for r in Res.COUNT:
+			loot.append(maxi(0, int(c.loot[r])))
+		camps.append({"id": camps.size(), "x": float(c.x), "z": float(c.z), "men": maxi(1, int(c.men)), "hp": int(c.hp), "born": int(c.born),
+			"next": int(c.next), "raids": maxi(0, int(c.raids)), "gone": bool(c.gone), "loot": loot, "pt": pt, "px": float(c.px),
+			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn))})
 	decor_rev += 1
 	_build_ground()
 	return true

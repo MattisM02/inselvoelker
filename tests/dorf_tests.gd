@@ -18,6 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
+		"_test_bandits",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -46,6 +47,23 @@ func _new(players := 1, seed_value := 7) -> DGame:
 	var g := DGame.new()
 	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), seed_value)
 	return g
+
+
+func _wild(players: int, level: String, seed_value := 7) -> DGame:
+	var g := DGame.new()
+	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), seed_value, level)
+	return g
+
+
+## Macht n freie Insulaner sofort zu Wächtern (Abkürzung für die Räuber-Tests).
+func _make_guards(g: DGame, p: int, n: int) -> Array:
+	var made: Array = []
+	for isl in g.islanders:
+		if made.size() < n and int(isl.p) == p and str(isl.task) == "idle":
+			isl.task = "guard"
+			isl.st = "idle"
+			made.append(isl)
+	return made
 
 
 func _run(g: DGame, seconds: float) -> void:
@@ -85,7 +103,7 @@ func _test_world() -> void:
 		for j in g.grid_n:
 			for i in g.grid_n:
 				lowest = minf(lowest, g.grid_height(i, j))
-		check(lowest > 0.0, "kein Punkt des Geländes liegt unter null (kein Wasser, kein Meer)")
+		check(lowest > 0.0, "kein Punkt des Geländes liegt unter null (kein Meer; Teiche sind nur Mulden)")
 		check(not ("board" in g), "kein Sechseckbrett im neuen Aufbau")
 		var edge := 0.0
 		var mid := 0.0
@@ -117,7 +135,17 @@ func _test_world() -> void:
 			check(Vector2(pt.x, pt.z).length() < g.play_r, "Landschaft liegt in der Lichtung")
 		check(seen.has("wiese"), "freie Wiesen als Bauland im weiten Land")
 		seen.erase("wiese")
+		check(seen.has("huegel") and seen.has("teich"), "Hügel und Teiche geben dem Land Abwechslung")
+		seen.erase("huegel")
+		seen.erase("teich")
 		eq(seen.size(), 4, "Felsland, Lehmhügel, Kornaue und Heide kommen vor")
+		for pt in g.patches:
+			if str(pt.kind) in ["teich", "huegel"]:
+				check(g._near_start(Vector2(pt.x, pt.z)) > float(g.cfg.map.clearing) + float(pt.r), "Hügel und Teiche weit weg vom Dorfplatz")
+		for nd in g.nodes:
+			if g.in_pond(nd.x, nd.z):
+				check(false, "keine Quelle im Teich")
+				break
 		# Weitläufig: reichlich freier Bauplatz, nicht nur am Dorfplatz.
 		var free_spots := 0
 		for k in 400:
@@ -844,3 +872,114 @@ func _test_online() -> void:
 func _wire(NetProto, d: Dictionary) -> Dictionary:
 	var msg: Dictionary = NetProto.decode(NetProto.encode({"t": "x", "d": d}), 1 << 24)
 	return msg.get("d", {})
+
+
+## Räuberlager: weit weg, eigener Zufall (die Welt bleibt gleich), Raubzug auf den größten Vorrat, Abwehr durch
+## Wächter zu Hause, sanfte Steigerung, Räumen mit Wächtern am Banner, Stufen, Speichern und gleicher Lauf.
+func _test_bandits() -> void:
+	var calm := _wild(2, "aus")
+	eq(calm.camps.size(), 0, "ohne Räuber keine Lager")
+	var g := _wild(2, "mittel")
+	eq(g.patches, calm.patches, "Räuber ändern die Landschaft nicht")
+	eq(g.nodes.size(), calm.nodes.size(), "Räuber ändern die Quellen nicht")
+	eq(g.camps.size(), int(_cfg.bandits.camps), "drei Lager auf mittel")
+	for c in g.camps:
+		var at := Vector2(c.x, c.z)
+		check(g._near_start(at) >= float(_cfg.bandits.keep) * 0.5, "Lager weit weg vom Dorf")
+		check(not g.in_pond(at.x, at.y), "Lager nicht im Teich")
+		eq(g.why_not_place(0, "huette", at.x, at.y, false), "blocked", "im Lager baut man nicht")
+	var easy := _wild(2, "leicht")
+	var hard := _wild(2, "schwer")
+	check(easy.camps.size() < g.camps.size() and hard.camps.size() > g.camps.size(), "Stufe bestimmt die Zahl der Lager")
+	check(int(easy.bandit_level("leicht").every) > int(hard.bandit_level("schwer").every), "leicht seltener als schwer")
+	check(int(easy.bandit_level("leicht").take) < int(hard.bandit_level("schwer").take), "leicht nimmt weniger mit")
+	eq(_wild(1, "gibtsnicht").wild, "aus", "unbekannte Stufe heißt ohne Räuber")
+	# Raubzug: Der Trupp zieht los, nimmt aus dem größten Vorrat und bringt es ins Lager.
+	var seen := []
+	g.event.connect(func(kind, data): if kind in ["raid_out", "raided", "raid_repelled", "camp_grew", "camp_cleared"]: seen.append([kind, data]))
+	var first := -1
+	for k in 6000:
+		g.step()
+		if not seen.is_empty() and first < 0:
+			first = g.tick
+		if seen.any(func(e): return e[0] == "raided"):
+			break
+	check(first >= int(g.bandit_level("mittel").first), "der erste Trupp kommt nicht sofort")
+	var hit: Array = seen.filter(func(e): return e[0] == "raided")
+	if check(hit.size() == 1, "ein Dorf wurde beraubt"):
+		var d: Dictionary = hit[0][1]
+		eq(int(d.n), int(_cfg.bandits.take), "der Trupp nimmt vier")
+		var c: Dictionary = g.camp(int(d.camp))
+		eq(int(c.pr), int(d.res), "er trägt die Beute")
+		for k in 3000:
+			g.step()
+			if int(c.pt) < 0:
+				break
+		eq(int(c.pt), -1, "der Trupp ist zurück")
+		eq(int(c.loot[int(d.res)]), int(d.n), "die Beute liegt im Lager")
+	# Abwehr: Wächter zu Hause schicken den Trupp leer heim.
+	var h := _wild(1, "mittel", 11)
+	var log := []
+	h.event.connect(func(kind, data): log.append(kind))
+	_make_guards(h, 0, 2)
+	var before := (h.players[0].res as Array).duplicate()
+	for k in 6000:
+		h.step()
+		if "raid_repelled" in log or "raided" in log:
+			break
+	check("raid_repelled" in log and not ("raided" in log), "Wächter wehren den Trupp ab")
+	eq(h.players[0].res, before, "nichts gestohlen")
+	# Sanfte Steigerung: Ein Lager, das lange steht, wird größer.
+	var grow := _wild(1, "mittel", 11)
+	grow.tick = int(_cfg.bandits.grow_after)
+	grow.step()
+	eq(int(grow.camps[0].men), int(_cfg.bandits.grow_men), "nach einer Weile ein Räuber mehr")
+	# Räumen: Banner ans Lager, Wächter dort, das Lager fällt, die Beute geht ans Dorf.
+	var r := _wild(2, "mittel", 13)
+	var c0: Dictionary = r.camps[0]
+	var squad := _make_guards(r, 1, 3)
+	check(r.cmd(1, "rally", [float(c0.x) + 3.0, float(c0.z)]), "Banner ans Lager")
+	for isl in squad:
+		isl.x = float(c0.x) + 3.0
+		isl.z = float(c0.z)
+	c0.loot[Res.WOOL] = 5
+	var wool := int(r.players[1].res[Res.WOOL])
+	var cleared := []
+	r.event.connect(func(kind, data): if kind == "camp_cleared": cleared.append(data))
+	var hp := int(c0.hp)
+	for k in hp + 50:
+		r.step()
+		if bool(c0.gone):
+			break
+	check(bool(c0.gone), "das Lager ist geräumt")
+	check(r.tick >= hp / 3, "Räumen dauert")
+	if check(cleared.size() == 1, "eine Meldung"):
+		eq(int(cleared[0].p), 1, "Beute an das Dorf mit den Wächtern")
+	eq(int(r.players[1].res[Res.WOOL]), wool + int(_cfg.bandits.loot.wool) + 5, "Grundbeute und Gestohlenes")
+	eq(r.why_not_place(1, "huette", float(c0.x), float(c0.z), false) in ["", "steep", "tree"], true, "wo das Lager stand, darf man bauen")
+	var next := int(c0.next)
+	r.tick = next + 1
+	r.step()
+	eq(int(c0.pt), -1, "ein geräumtes Lager schickt niemanden")
+	# Speichern und gleicher Lauf.
+	var a := _wild(2, "schwer", 5)
+	var b := _wild(2, "schwer", 5)
+	_run(a, 260.0)
+	_run(b, 260.0)
+	eq(a.checksum(), b.checksum(), "gleicher Startwert, gleicher Lauf mit Räubern")
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(a.to_dict()))), "Stand mit Lagern lädt")
+	eq(back.camps.size(), a.camps.size(), "alle Lager im Stand")
+	eq(back.wild, "schwer", "Stufe im Stand")
+	_run(a, 60.0)
+	_run(back, 60.0)
+	eq(back.checksum(), a.checksum(), "nach dem Laden geht es gleich weiter")
+	var old := a.to_dict()
+	old.erase("camps")
+	old.erase("wild")
+	var plain := DGame.new()
+	check(plain.from_dict(_cfg, old), "alter Stand ohne Lager lädt")
+	eq(plain.camps.size(), 0, "dann ohne Räuber")
+	var bad := a.to_dict()
+	bad.camps[0].pt = 9
+	check(not DGame.new().from_dict(_cfg, bad), "falsches Ziel im Lager wird abgelehnt")

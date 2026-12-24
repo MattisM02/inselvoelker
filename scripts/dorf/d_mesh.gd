@@ -699,3 +699,63 @@ static func ring(r: float, width: float, seg := 28) -> ArrayMesh:
 		for v in [p0, q1, q0, p0, p1, q1]:
 			st.add_vertex(v)
 	return _end(st)
+
+
+# --- Räuberlager --------------------------------------------------------------------
+
+const CANVAS: Array = [Color("#a2968a"), Color("#8e877e"), Color("#b0a28c")]
+
+## Räuberlager: festgetretener Boden, drei Spitzzelte aus grauem Tuch, Feuerstelle mit Steinen, Holzbank, Beutesäcke.
+## Die Flamme zeichnet die Welt selbst (sie flackert).
+static func camp() -> ArrayMesh:
+	var st := _begin()
+	add(st, cyl(4.2, 4.4, 0.06, 9), at(0, 0.02, 0), Color("#a88f6e"))
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.4
+		var x := cos(a) * 2.6
+		var z := sin(a) * 2.6
+		add(st, cyl(0.0, 1.25, 1.9, 4), at(x, 0.95, z, Vector3(0, a, 0)), CANVAS[k])
+		add(st, cyl(0.04, 0.04, 0.5, 4), at(x, 2.05, z), BEAM)
+		add(st, box(Vector3(0.05, 0.9, 0.5)), at(x - cos(a) * 0.9, 0.45, z - sin(a) * 0.9, Vector3(0, a, 0)), (CANVAS[k] as Color).darkened(0.35))
+	for k in 7:
+		var a2 := TAU * k / 7.0
+		add(st, ball(0.17, 5, 2), at(cos(a2) * 0.55, 0.08, sin(a2) * 0.55), STONE.darkened(0.1))
+	for k in 3:
+		add(st, cyl(0.07, 0.07, 0.8, 5), at(0, 0.12, 0, Vector3(PI * 0.5, TAU * k / 3.0, 0)), BEAM.darkened(0.25))
+	add(st, cyl(0.16, 0.16, 1.4, 6), at(1.5, 0.2, -0.9, Vector3(0, 0.5, PI * 0.5)), BEAM)
+	add(st, ball(0.32, 5, 3), at(-1.3, 0.25, 1.4, Vector3.ZERO, Vector3(1.0, 0.8, 1.0)), Color("#c9b48a"))
+	add(st, ball(0.26, 5, 3), at(-1.0, 0.2, 1.75, Vector3.ZERO, Vector3(1.0, 0.8, 1.0)), Color("#b9a27a"))
+	add(st, box(Vector3(0.55, 0.45, 0.45)), at(-1.75, 0.22, 1.0, Vector3(0, 0.3, 0)), BEAM.lightened(0.1))
+	return _end(st)
+
+
+## Geräumtes Lager: nur die kalte Feuerstelle und ein umgestürztes Zelt.
+static func camp_ruin() -> ArrayMesh:
+	var st := _begin()
+	add(st, cyl(1.0, 1.1, 0.05, 8), at(0, 0.02, 0), Color("#6f655c"))
+	for k in 7:
+		var a2 := TAU * k / 7.0
+		add(st, ball(0.17, 5, 2), at(cos(a2) * 0.55, 0.08, sin(a2) * 0.55), STONE.darkened(0.15))
+	add(st, box(Vector3(1.8, 0.08, 1.3)), at(2.3, 0.05, 0.8, Vector3(0, 0.6, 0.06)), (CANVAS[0] as Color).darkened(0.15))
+	return _end(st)
+
+
+## Räuber: grauer Kapuzenmantel bis unters Knie, Kapuze über dem Kopf, Knüppel in der rechten Hand. Gebaut aus den
+## Bausteinen der Figuren-Bibliothek (gleiches Gerüst, gleiche Posen wie die Wächter).
+static func bandit() -> ArrayMesh:
+	const N = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
+	const P = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+	var grey := Color("#7f7a74")
+	var st := N._begin()
+	N._beine(st, Color("#4f4a45"), N.BOOT)
+	N.teil(st, N.cyl(0.21, 0.34, 0.72, 7), at(0, 0.72, 0), grey, P.R, N.MASKE_STOFF)
+	N.teil(st, N.cyl(0.2, 0.23, 0.22, 7), at(0, 1.0, 0), grey.darkened(0.08), P.R)
+	N.teil(st, N.cyl(0.26, 0.27, 0.06, 7), at(0, 0.7, 0), Color("#5b4636"), P.R)
+	N._arme(st, grey.darkened(0.05))
+	N._kopf(st, false)
+	N.teil(st, N.cyl(0.04, 0.25, 0.42, 6), at(0, 1.5, -0.04), grey.darkened(0.12), P.K)
+	N.teil(st, N.box(0.42, 0.2, 0.12), at(0, 1.18, -0.16), grey.darkened(0.18), P.K)
+	var h := Vector3(-P.SCHULTER, 0.56, 0)
+	var quer := Vector3(PI * 0.5, 0, 0)
+	N.teil(st, N.cyl(0.05, 0.03, 0.7, 5), at(h.x, h.y, 0.3, quer), N.WOOD.darkened(0.15), P.HR)
+	return N._end(st, AABB(Vector3(-1.5, -0.6, -1.5), Vector3(3.0, 3.4, 3.0)))
