@@ -98,6 +98,10 @@ var sun: DirectionalLight3D
 ## Kamera: Blickpunkt am Boden, Drehung, Neigung (Grad über dem Boden), Abstand.
 ## Das Ziel liegt im Kameramodell (kam); das Bild folgt ihm weich.
 var kam := DKamera.new()
+## Augenblick einer Arbeitsbewegung (Name aus FigPosen.ereignisse: Schlag, Schnitt, Ablegen, Tritt …), dazu was
+## abgebaut wird ("holz", "stein", "lehm", "getreide", "wolle"; am Bau "bau") und wo. Für den Ton-Bus (melde_figur).
+signal figur(augenblick: String, art: String, daten: Dictionary)
+const ART_DER_QUELLE := {"tree": "holz", "rock": "stein", "clay": "lehm", "grain": "getreide", "schaf": "wolle"}
 var cam_at: Vector2:
 	get:
 		return kam.at
@@ -612,15 +616,22 @@ func _update_people(alpha: float, delta: float) -> void:
 			fig.takt = fposmod(last + float(FigPosen.TEMPO[nr]) * delta, TAU)
 		fig.at = pos
 		_fig[id] = fig
+		var moments: Array = [] if FigPosen.SCHRITT.has(nr) else FigPosen.ereignisse(nr, last, last + float(FigPosen.TEMPO[nr]) * delta)
 		if st == "work" and str(isl.tk) == "n" and int(isl.t) >= 0:
 			var nd: Dictionary = game.nodes[int(isl.t)]
 			_restage(nd)
 			if mode == DMesh.MODE_CHOP:
 				shake[int(isl.t)] = float(fig.takt)
 			# Späne, Splitter, Staub genau im Aufprall: Die Figuren-Bibliothek sagt, wann und wo das Werkzeug aufkommt.
-			if not FigPosen.SCHRITT.has(nr) and not FigPosen.ereignisse(nr, last, last + float(FigPosen.TEMPO[nr]) * delta).is_empty():
+			if not moments.is_empty():
 				var hit: Vector3 = FigPosen.TREFFER.get(nr, Vector3(0.0, 0.7, 0.6))
 				puff(pos + Basis.from_euler(Vector3(0, yaw, 0)) * hit, CHIPS.get(str(nd.kind), Color.WHITE), 3)
+				for e in moments:
+					figur.emit(str(e), str(ART_DER_QUELLE.get(str(nd.kind), "")), {"p": p, "x": pos.x, "z": pos.z})
+		elif st == "work" and str(isl.tk) == "b" and not moments.is_empty():
+			# Hammer am Bau (und an der Schmiede).
+			for e in moments:
+				figur.emit(str(e), "bau", {"p": p, "x": pos.x, "z": pos.z})
 		var still := reduced and not (st == "work")
 		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
 			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)

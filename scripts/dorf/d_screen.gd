@@ -24,6 +24,8 @@ const STEP := 1.0 / DGame.TICKS_PER_SECOND
 const BOT_DEVICE := -10
 ## Kamera: Rechenmodell in d_kamera.gd (world.kam), Eingaben in d_steuerung.gd.
 const DSteuerung = preload("res://scripts/dorf/d_steuerung.gd")
+## Ton-Bus des Dorfs: Der Kern meldet, was geschieht; der Bus entscheidet, wie es klingt (scripts/dorf/ton/LIESMICH.md).
+const DorfTon = preload("res://scripts/dorf/ton/dorf_ton.gd")
 const HELP_LINES: Array = [
 	"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.",
 	"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.",
@@ -41,6 +43,7 @@ var game: DGame
 var world: DWorld
 var hud: DHud
 var steuerung: DSteuerung
+var ton: DorfTon
 var me := 0
 ## Computer-Dörfer: Platz -> DBot (d_bot.gd).
 var bots := {}
@@ -169,6 +172,10 @@ func _begin() -> void:
 	steuerung.ground_at = world.ground_at
 	add_child(steuerung)
 	game.event.connect(_on_game_event)
+	ton = DorfTon.new()
+	add_child(ton)
+	ton.verbinde(game, me)
+	world.figur.connect(ton.melde_figur)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
@@ -244,6 +251,7 @@ func _process(delta: float) -> void:
 	else:
 		steuerung.rest()
 	_aim()
+	ton.ohr = world.cam_at
 	world.update(_acc / STEP, delta, running)
 
 
@@ -495,11 +503,11 @@ func _choose(i: int) -> void:
 		return
 	if kind == "insulaner":
 		if game.cmd(me, "train", []):
-			Audio.play("ui_confirm")
+			ton.melde("ausbildung_start", {"p": me, "volk": str(game.players[me].people), "art": "bewohner"})
 		return
 	if kind == "waechter":
-		if game.cmd(me, "enlist", []):
-			Audio.play("ui_confirm")
+		# Klingt über den Bus (enlisted → ausbildung_start).
+		game.cmd(me, "enlist", [])
 		return
 	if kind == "handel":
 		# Öffnet die Handelstafel (noch einmal: schließt sie). Mit Tasten steht die Wahl auf der ersten Gabe.
@@ -616,7 +624,6 @@ func _place() -> void:
 	if hud.ghost == "banner":
 		# Sammelbanner: Alle Wächter ziehen dorthin.
 		if _ghost_valid and game.cmd(me, "rally", [_ghost_at.x, _ghost_at.y]):
-			Audio.play("build_settlement")
 			_stop_ghost()
 		else:
 			hud.deny(hud.slots.find("banner"))
@@ -627,7 +634,6 @@ func _place() -> void:
 		if not _raze.is_empty():
 			args = ["d", int(_raze.id)] if str(_raze.k) == "d" else ["w", (_raze.c as Vector2i).x, (_raze.c as Vector2i).y]
 		if not args.is_empty() and game.cmd(me, "raze", args):
-			Audio.play("ui_back")
 			_raze = {}
 		else:
 			Audio.play("not_allowed")
@@ -647,7 +653,6 @@ func _place() -> void:
 				Audio.play("not_allowed")
 			return
 		_painted = _ghost_at
-		Audio.play("build_road")
 		# Reicht der Vorrat nicht mehr, legt der Zeiger das Teil ab.
 		if not Res.covers(game.players[me].res, game.decor_cost(hud.ghost)):
 			_stop_ghost()
@@ -656,7 +661,6 @@ func _place() -> void:
 		hud.deny(hud.slots.find(hud.ghost))
 		Audio.play("not_allowed")
 		return
-	Audio.play("build_settlement")
 	world.sync()
 	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or not hud.slots.has(hud.ghost) or hud.slot_locked(hud.slots.find(hud.ghost)):
@@ -666,17 +670,14 @@ func _place() -> void:
 func _send() -> void:
 	if hud.hover.is_empty():
 		return
-	if game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
-		Audio.play("ui_confirm")
-	else:
+	if not game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
 		Audio.play("not_allowed")
 
 
 func _recall() -> void:
 	if hud.hover.is_empty():
 		return
-	if game.cmd(me, "recall", [str(hud.hover.tk), int(hud.hover.t)]):
-		Audio.play("ui_back")
+	game.cmd(me, "recall", [str(hud.hover.tk), int(hud.hover.t)])
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
@@ -686,12 +687,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 			world.sync()
 		"built", "canceled":
 			world.sync()
-			if kind == "built" and int(data.p) == me:
-				Audio.play("bonus", -6.0)
 			Audio.set_music(music_mood())
 		"guard":
-			if int(data.p) == me:
-				Audio.play("bonus", -6.0)
 			Audio.set_music(music_mood())
 		"deal":
 			if int(data.from) == me or int(data.to) == me:
