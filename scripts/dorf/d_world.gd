@@ -37,6 +37,7 @@ var reduced := false
 ## Insulaner und Wächter kommen aus der Figuren-Bibliothek (scripts/aufbau/inhalt/figuren): ein Mesh je Volk, die
 ## Bewegung im Shader, das Werkzeug steckt im Mesh und erscheint mit der Tätigkeit.
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
+const Held = preload("res://scripts/aufbau/inhalt/helden/held.gd")
 const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
 const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
@@ -144,6 +145,8 @@ var _built := {}
 var _prev := {}
 ## Räuberlager in der Ansicht: je Lager Zelte, Ruine, Flamme; die Räuber als eine Figurengruppe.
 var _camp_vis := {}
+## Anführer je Volk (Helden-Bibliothek), je Volk eine Figurengruppe mit höchstens einem Platz.
+var _heroes: Array = []
 ## Nebel als Wolkendecke über unerkundetem Land. fog_for: die Menschen an diesem Bildschirm (zu zweit: was einer
 ## gesehen hat, ist für beide offen).
 var fog_for: Array = [0]
@@ -772,6 +775,7 @@ func _build_people() -> void:
 		flag.visible = false
 		add_child(flag)
 		_banners.append(flag)
+		_heroes.append(_mm(Held.mesh(str(game.players[p].people), _colors[p]), 1, false, true, Held.material()))
 	# Die Last sitzt in der Kiepe und folgt der Figur (gleiche Lage, gleiche Werte).
 	for r in Res.COUNT:
 		_loads.append(_mm(FigNetz.last(r), MAX_PEOPLE, false, true, mat))
@@ -831,6 +835,9 @@ func isl_pos(isl: Dictionary, alpha: float) -> Vector3:
 
 
 func _update_people(alpha: float, delta: float) -> void:
+	var hero_seen: Array = []
+	hero_seen.resize(game.players.size())
+	hero_seen.fill(0)
 	var counts: Array = []
 	var gear: Array = []
 	var loads: Array = []
@@ -903,6 +910,12 @@ func _update_people(alpha: float, delta: float) -> void:
 		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
 			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)
 		var xf := Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos)
+		if bool(isl.get("hero", false)):
+			var hm: MultiMesh = _heroes[p]
+			hm.set_instance_transform(0, Held.transform(pos, yaw))
+			hm.set_instance_custom_data(0, custom)
+			hero_seen[p] = 1
+			continue
 		if mode >= DMesh.MODE_GUARD:
 			var gm: MultiMesh = _gear[p]
 			gm.set_instance_transform(gear[p], xf)
@@ -925,6 +938,7 @@ func _update_people(alpha: float, delta: float) -> void:
 	for r in Res.COUNT:
 		(_loads[r] as MultiMesh).visible_instance_count = loads[r]
 	for p in game.players.size():
+		(_heroes[p] as MultiMesh).visible_instance_count = int(hero_seen[p])
 		(_bodies[p] as MultiMesh).visible_instance_count = counts[p]
 		(_gear[p] as MultiMesh).visible_instance_count = gear[p]
 		var pl: Dictionary = game.players[p]

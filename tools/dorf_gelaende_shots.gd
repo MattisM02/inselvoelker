@@ -79,6 +79,16 @@ func _run() -> void:
 		c.px = float(c.x) + 5.3
 		await _frames(20)
 		await _shot("lager_trupp.png")
+	var h: Dictionary = scr.game.hero_of(0)
+	if not h.is_empty():
+		var k3 = scr.world.view_kam(0)
+		k3.at = Vector2(h.x, h.z)
+		k3.dist = 12.0
+		scr.world.cam_at = k3.at
+		scr.world.cam_dist = 12.0
+		scr.world._place_camera(true)
+		await _frames(30)
+		await _shot("anfuehrer.png")
 	scr._show_won(0)
 	await _frames(4)
 	await _shot("sieg.png")
