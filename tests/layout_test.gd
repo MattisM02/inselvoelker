@@ -526,16 +526,24 @@ func _fits(vp: SubViewport, root: Node, what: String) -> void:
 ## Bild statt oben abgeschnitten; bei 720 Zeilen an der alten Stelle.
 func test_workbench_low() -> void:
 	const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
-	for sz in [Vector2i(1280, 720), Vector2i(1246, 576), Vector2i(1184, 576)]:
+	for sz in [Vector2i(1280, 720), Vector2i(1246, 576), Vector2i(1184, 576), Vector2i(1024, 576)]:
 		var vp := SubViewport.new()
 		vp.size = sz
 		add_child(vp)
 		var w = AWorkbench.new()
 		vp.add_child(w)
-		await frames(2)
+		await frames(3)
 		var o: Vector2 = w._origin()
-		var panel := Rect2(o + AWorkbench.PANEL.position, AWorkbench.PANEL.size)
+		var panel := Rect2(w.to_canvas(AWorkbench.PANEL.position), AWorkbench.PANEL.size * w.scale.x)
 		check(Rect2(Vector2.ZERO, Vector2(sz)).encloses(panel), "Werkbank %dx%d ganz im Bild (%s)" % [sz.x, sz.y, panel])
+		# Der Schleier deckt immer das ganze Bild, auch verkleinert.
+		check((w.size * w.scale.x).is_equal_approx(Vector2(sz)), "Werkbank %dx%d: Schleier über das ganze Bild (%s)" % [sz.x, sz.y, w.size * w.scale.x])
+		if sz.x >= 1184:
+			eq_v(w.scale, Vector2.ONE, "Werkbank %dx%d in voller Größe" % [sz.x, sz.y])
+		else:
+			check(w.scale.x < 1.0 and panel.position.x >= 12.0 - 0.5, "Werkbank %dx%d auf den freien Platz verkleinert (%.3f)" % [sz.x, sz.y, w.scale.x])
+			# Zeiger trifft auch verkleinert die richtige Karte und den richtigen Knopf.
+			check(w.hover(w.to_canvas(w._button_rect(1).get_center())) == &"back", "Werkbank %dx%d: Zeiger auf Fertig" % [sz.x, sz.y])
 		if sz == Vector2i(1280, 720):
 			eq_v(o, Vector2.ZERO, "Werkbank 1280×720 an der alten Stelle")
 		vp.queue_free()

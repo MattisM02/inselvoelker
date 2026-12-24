@@ -41,6 +41,7 @@ func _ready() -> void:
 		await test_touch_scale()
 		await test_finger_tip()
 		test_touch_options()
+		await test_touch_options_live()
 		await test_touch_keyboards()
 	router.set_touch_mode(false)
 	TestSaves.clear(saves)
@@ -559,6 +560,30 @@ func test_touch_options() -> void:
 		o._open_page("main")
 		eq(o.rows.has("hold_to_show"), f == 0, "Optionen %s: Zeile „nur beim Halten“" % ("mit Finger" if f == 1 else "ohne Finger"))
 		o.free()
+	TouchScale.force = 0
+
+
+## Der erste Finger blendet die Zeile sofort aus (nicht erst beim nächsten Aufbau der Liste), Maus/Taste wieder ein;
+## die Auswahl bleibt auf derselben Zeile.
+func test_touch_options_live() -> void:
+	router.set_touch_mode(false)
+	TouchScale.force = -1
+	var o = OptionsList.new()
+	o.save_path = ""
+	o.setup({})
+	add_child(o)
+	await frames(2)
+	o._index = o.rows.find("open_res")
+	check(o.rows.has("hold_to_show"), "ohne Finger: Zeile „nur beim Halten“ da")
+	router.set_touch_mode(true)
+	await frames(2)
+	check(not o.rows.has("hold_to_show"), "erster Finger: Zeile sofort weg")
+	eq(o.rows[o._index], "open_res", "Auswahl bleibt auf derselben Zeile")
+	router.set_touch_mode(false)
+	await frames(2)
+	check(o.rows.has("hold_to_show"), "zurück zur Maus: Zeile sofort wieder da")
+	o.queue_free()
+	await frames(1)
 	TouchScale.force = 0
 
 

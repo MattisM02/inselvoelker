@@ -180,7 +180,24 @@ func _enter_tree() -> void:
 	if r != null:
 		r.wheel.connect(_on_wheel)
 		r.window_mode_changed.connect(_on_window_mode)
+		r.touch_mode_changed.connect(_on_touch_mode)
 	_render.call_deferred()
+
+
+## Finger kommt (oder geht): die Zeile „Karten nur beim Halten“ sofort aus- bzw. einblenden, nicht erst beim nächsten
+## Aufbau der Liste. Verzögert, damit das Tippen, das den Finger erkennt, noch die Zeile unter dem Finger trifft.
+func _on_touch_mode(_on: bool) -> void:
+	_refresh_rows.call_deferred()
+
+
+func _refresh_rows() -> void:
+	if not is_inside_tree():
+		return
+	if page == "main" and rows.has("hold_to_show") == TouchScale.finger():
+		var cur: String = rows[_index] if _index >= 0 and _index < rows.size() else ""
+		_set_rows()
+		_index = maxi(0, rows.find(cur)) if cur != "hold_to_show" else clampi(_index, 0, rows.size() - 1)
+	_render()
 
 
 ## F11/Alt+Enter bei offenen Optionen: angezeigten (und beim Schließen gespeicherten) Modus nachziehen.
@@ -457,6 +474,7 @@ func _exit_tree() -> void:
 	if r != null:
 		r.wheel.disconnect(_on_wheel)
 		r.window_mode_changed.disconnect(_on_window_mode)
+		r.touch_mode_changed.disconnect(_on_touch_mode)
 
 
 func _close() -> void:
