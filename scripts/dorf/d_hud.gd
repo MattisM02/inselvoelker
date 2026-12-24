@@ -50,6 +50,11 @@ var prof_hover := -1
 ## Abreißen braucht zwei Drücke: Der erste macht den Knopf scharf (rot).
 var prof_armed := false
 var _deny_prof := -1
+## Gewählte Einheiten (Nummern der Insulaner, Wächter, Anführer); das Profil zeigt dann ihre Zahl.
+var units: Array = []
+## Auswahlrahmen, der gerade gezogen wird (leer: keiner), und ob der Fingerknopf „Rahmen“ scharf ist.
+var box := Rect2()
+var lasso := false
 ## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
 const PAL_COLS := 8
 const PAL_SLOT := Vector2(62, 62)
@@ -104,7 +109,7 @@ var reticle := false
 var finger := false
 ## Fingerknöpfe von rechts: Zurück, Grundriss drehen, Insulaner abrufen. Jeder hat seinen festen Platz und
 ## erscheint nur, wenn er gerade etwas tut.
-const FINGER_CMDS: Array[StringName] = [&"back", &"rb", &"x", &"accept"]
+const FINGER_CMDS: Array[StringName] = [&"back", &"rb", &"x", &"accept", &"lasso"]
 const FINGER_BTN := Vector2(64, 56)
 ## Geteilter Bildschirm: Diese Hälfte wartet auf ihr Gerät (eine Taste eines weiteren Controllers tritt bei).
 var waiting := false
@@ -222,7 +227,7 @@ func hit(pos: Vector2) -> int:
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
-		or (bm_open and bm_panel().has_point(pos)) or (not selected().is_empty() and prof_panel().has_point(pos)) \
+		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty()) and prof_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
 
 
@@ -275,6 +280,9 @@ func finger_rect(i: int) -> Rect2:
 	if FINGER_CMDS[i] == &"accept":
 		# Häkchen: fest über dem Zurück-Knopf am rechten Rand (eine Reihe höher, damit die Bildhälfte reicht).
 		return Rect2(finger_rect(0).position - Vector2(0, FINGER_BTN.y + 10.0), FINGER_BTN)
+	if FINGER_CMDS[i] == &"lasso":
+		# Rahmen: über dem Drehknopf (beide nie zugleich: Drehen nur mit Bauteil, Rahmen nur ohne).
+		return Rect2(finger_rect(1).position - Vector2(0, FINGER_BTN.y + 10.0), FINGER_BTN)
 	return Rect2(Vector2(size.x - 20.0 - (i + 1) * FINGER_BTN.x - i * 10.0, size.y - SLOT.y - 14.0 - 12.0 - FINGER_BTN.y), FINGER_BTN)
 
 
@@ -283,7 +291,7 @@ func finger_shown(i: int) -> bool:
 		return false
 	match FINGER_CMDS[i]:
 		&"back":
-			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty()
+			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty() or not units.is_empty() or lasso
 		&"rb":
 			return ghost != "" and ghost != "abriss"
 		&"x":
@@ -292,6 +300,8 @@ func finger_shown(i: int) -> bool:
 		&"accept":
 			# Bestätigen: nur mit Bauteil in der Hand; das Loslassen des Fingers platziert nie.
 			return ghost != ""
+		&"lasso":
+			return ghost == "" and not pal_open and not tr_open and not bm_open and won < 0
 	return false
 
 
@@ -335,6 +345,20 @@ func _finger_buttons() -> void:
 				_person(c + Vector2(-6, 6), 28.0, col)
 				_line([c + Vector2(12, 12), c + Vector2(12, -12)], col, 3.0)
 				_line([c + Vector2(6, -6), c + Vector2(12, -12), c + Vector2(18, -6)], col, 3.0)
+			&"lasso":
+				# Gestrichelter Rahmen um zwei Figuren; scharf: hell hinterlegt.
+				if lasso:
+					_box("slot", r, "selected")
+				for k in 4:
+					var a := c + Vector2(-16, -14) + Vector2(k * 9, 0)
+					_line([a, a + Vector2(5, 0)], col, 2.0)
+					_line([a + Vector2(0, 28), a + Vector2(5, 28)], col, 2.0)
+				for k in 3:
+					var a2 := c + Vector2(-16, -14) + Vector2(0, k * 10)
+					_line([a2, a2 + Vector2(0, 5)], col, 2.0)
+					_line([a2 + Vector2(32, 0), a2 + Vector2(32, 5)], col, 2.0)
+				_person(c + Vector2(-5, 3), 16.0, col)
+				_person(c + Vector2(6, 3), 16.0, col)
 
 
 ## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
@@ -475,6 +499,8 @@ func prof_rect(k: int) -> Rect2:
 
 
 func prof_hit(pos: Vector2) -> int:
+	if not units.is_empty():
+		return PROF_CLOSE if prof_rect(PROF_CLOSE).has_point(pos) else -1
 	if selected().is_empty():
 		return -1
 	for k in 4:
@@ -485,6 +511,8 @@ func prof_hit(pos: Vector2) -> int:
 
 ## Befehl hinter einem Knopf des Profils ("" = tut bei diesem Gebäude nichts).
 func prof_act(k: int) -> String:
+	if not units.is_empty():
+		return "close" if k == PROF_CLOSE else ""
 	var b := selected()
 	if b.is_empty():
 		return ""
@@ -1109,8 +1137,51 @@ func _small_costs(rect: Rect2, cost: Array, alarm: float) -> void:
 		x += pitch
 
 
+## Tafel der gewählten Einheiten (am Platz des Profils): wie viele Arbeiter, Wächter und ob der Anführer dabei ist.
+func _unit_panel() -> void:
+	var p := prof_panel()
+	_box("tafel", p)
+	var fb := UITheme.font_bold()
+	var id := str(game.players[me].people)
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f")))
+	var workers := 0
+	var guards := 0
+	var hero := false
+	for u in units:
+		var isl := game.islander(int(u))
+		if isl.is_empty():
+			continue
+		if bool(isl.get("hero", false)):
+			hero = true
+		elif str(isl.task) == "guard":
+			guards += 1
+		else:
+			workers += 1
+	var y := p.position.y + 62.0
+	var x := p.position.x + 26.0
+	_person(Vector2(x, y), 34.0, light if workers > 0 else UITheme.ASH_TEXT)
+	_txt(fb, Vector2(x + 18, y + 9), str(workers), 24, UITheme.GOLD_LIGHT if workers > 0 else UITheme.ASH_TEXT)
+	x += 84.0
+	_shield(Vector2(x, y), 13.0, light if guards > 0 else UITheme.ASH_TEXT, guards == 0)
+	_txt(fb, Vector2(x + 18, y + 9), str(guards), 24, UITheme.GOLD_LIGHT if guards > 0 else UITheme.ASH_TEXT)
+	x += 84.0
+	if hero:
+		KtArt.draw(self, KtArt.shield(id, 34.0), Rect2(Vector2(x - 17, y - 19), Vector2(34, 34)))
+	# Kleine Figuren in einer Reihe: je gewählte Einheit eine.
+	for k in mini(units.size(), 12):
+		_person(Vector2(p.position.x + 22 + k * 22, p.end.y - 40), 20.0, light)
+	var rect := prof_rect(PROF_CLOSE)
+	_box("neutral", rect, "focus" if prof_hover == PROF_CLOSE else "")
+	var c := rect.get_center()
+	_line([c + Vector2(-8, -8), c + Vector2(8, 8)], UITheme.GOLD_LIGHT, 2.6)
+	_line([c + Vector2(8, -8), c + Vector2(-8, 8)], UITheme.GOLD_LIGHT, 2.6)
+
+
 ## Das Profil des gewählten Gebäudes.
 func _profile() -> void:
+	if not units.is_empty():
+		_unit_panel()
+		return
 	var b := selected()
 	if b.is_empty():
 		return
@@ -1270,6 +1341,8 @@ func _hints() -> void:
 		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
 	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0) or (bm_open and bm_sel >= 0) or prof_sel >= 0:
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
+	elif not units.is_empty():
+		_keys([[ok, tr("Befehlen")], [back, tr("Zurück")]])
 	elif not selected().is_empty():
 		_keys([[_key(&"up"), tr("Gebäude")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]])
 	elif not hover.is_empty():
@@ -1298,6 +1371,10 @@ func _draw() -> void:
 		draw_circle(c, 9.0, col, false, 1.8, true)
 		draw_circle(c, 1.6, col, true, -1.0, true)
 	_hover()
+	if box.size.x > 4.0 or box.size.y > 4.0:
+		var rb := box.abs()
+		draw_rect(rb, Color(0.93, 0.82, 0.56, 0.12))
+		draw_rect(rb, UITheme.GOLD_LIGHT, false, 2.0)
 	_stock()
 	_folk()
 	_wehr()
