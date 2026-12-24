@@ -26,8 +26,9 @@ const STUFEN := 3
 ## Rohstoff-Arten und ihre Zahl an Varianten.
 const ROHSTOFFE := {"tree": 8, "rock": 2, "clay": 2, "grain": 2, "schaf": 2}
 ## Deko-Arten und ihre Zahl an Varianten. "saat" ist wachsendes Korn (Variante = Wuchsphase 0..2).
-const DEKO := {"busch": 3, "blume": 3, "stein": 4, "heidekraut": 3, "gras": 2, "farn": 1, "stumpf": 1,
-	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3}
+const DEKO := {"busch": 5, "blume": 6, "stein": 4, "heidekraut": 4, "gras": 4, "farn": 2, "stumpf": 1,
+	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3, "pilz": 2, "findling": 2, "totholz": 1,
+	"jungbaum": 2}
 
 const RINDE := Color("#6a4a33")
 const RINDE_HELL := Color("#735238")
@@ -62,6 +63,9 @@ const FELL_DUNKEL := Color("#5a4a40")
 const FELL_HELL := Color("#d8c6ae")
 const HEIDE: Array = [Color("#96768a"), Color("#80647a"), Color("#a98c9b")]
 const BLUETE: Array = [Color("#f1ead6"), Color("#e3c56a"), Color("#d99a8f")]
+const BLAUBLUETE := Color("#8f8cb4")
+const MOHN := Color("#c4685a")
+const BEERE := Color("#a8504a")
 
 ## Baumarten: Stammhöhe bis zur Krone, Stammradius, Gesamthöhe, Rindenfarbe, Länge des liegenden Stamms.
 const BAUM: Array = [
@@ -144,7 +148,7 @@ static func mesh(art: String, stufe := VOLL, variante := 0) -> ArrayMesh:
 		"gras":
 			_gras(st, variante)
 		"farn":
-			_farn(st)
+			_farn(st, variante)
 		"stumpf":
 			_stumpf(st, 0.24, RINDE, 0)
 		"stamm":
@@ -157,6 +161,14 @@ static func mesh(art: String, stufe := VOLL, variante := 0) -> ArrayMesh:
 			_schlot(st)
 		"saat":
 			_saat(st, variante)
+		"pilz":
+			_pilz(st, variante)
+		"findling":
+			_findling(st, variante)
+		"totholz":
+			_totholz(st)
+		"jungbaum":
+			_jungbaum(st, variante)
 	var m := M.end(st)
 	m.resource_name = key
 	_cache[key] = m
@@ -269,14 +281,14 @@ static func _spitz(st: SurfaceTool, fuss: Vector3, spitze: Vector3, r: float, c_
 
 
 ## Flache Scheibe (Fächer) in der XZ-Ebene von xf, Vorderseite nach +Y von xf: Schnittflächen.
-static func _scheibe(st: SurfaceTool, xf: Transform3D, r: float, seg: int, c_mitte: Color, c_rand: Color, dreh := 0.0) -> void:
+static func _scheibe(st: SurfaceTool, xf: Transform3D, r: float, seg: int, c_mitte: Color, c_rand: Color, dreh := 0.0, sway := 0.0) -> void:
 	var mitte := xf * Vector3.ZERO
 	var innen := xf * Vector3(0, -1, 0)
 	for k in seg:
 		var a := dreh + k * TAU / seg
 		var b := dreh + (k + 1) * TAU / seg
 		var f := 1.0 + ((k % 2) * 2 - 1) * 0.03
-		_tri(st, mitte, xf * Vector3(cos(a) * r, 0, sin(a) * r), xf * Vector3(cos(b) * r, 0, sin(b) * r), c_mitte, _mal(c_rand, f), _mal(c_rand, f), innen)
+		_tri(st, mitte, xf * Vector3(cos(a) * r, 0, sin(a) * r), xf * Vector3(cos(b) * r, 0, sin(b) * r), c_mitte, _mal(c_rand, f), _mal(c_rand, f), innen, sway)
 
 
 # --- Bäume --------------------------------------------------------------------------------------
@@ -669,125 +681,337 @@ static func _plaetze(n: int, radius: float, salz: int) -> Array:
 	return out
 
 
+## Halm mit nickender Ähre (aehre 0 = ohne). Wenige Flächen, damit ein Feld dicht stehen kann.
 static func _halm(st: SurfaceTool, x: float, z: float, zufall: float, h: float, c_halm: Color, c_aehre: Color, aehre: float) -> void:
-	var neig := Vector3((zufall - 0.5) * 0.3, zufall * TAU, (0.5 - zufall) * 0.24)
+	var neig := Vector3((zufall - 0.5) * 0.3, 0, (M.rausch(Vector3(x, z, 1), 61) - 0.5) * 0.3)
+	var fuss := Vector3(x, 0, z)
+	var kopf := fuss + Vector3(neig.x * h, h, neig.z * h)
 	var sway := 0.2
-	M.add(st, M.cyl(0.012, 0.03, h, 3), M.at(x, h / 2.0, z, neig), c_halm, sway, 0.0, 0.06)
+	_spitz(st, fuss, kopf, 0.032, _mal(c_halm, 0.88), c_halm, sway, zufall * 6.0)
 	if aehre > 0.0:
-		M.add(st, M.ball(0.062 * aehre, 4, 2), M.at(x + neig.z * -h * 0.5, h + 0.07 * aehre, z + neig.x * h * 0.5, neig, Vector3(1, 2.5, 1)), c_aehre, sway, 0.0, 0.06)
+		var nick := neig.normalized() if neig.length() > 0.01 else Vector3.RIGHT
+		var mitte := kopf + Vector3(0, 0.05 * aehre, 0) + nick * 0.02
+		_spitz(st, mitte, kopf + Vector3(0, 0.22 * aehre, 0) + nick * 0.09 * aehre, 0.066 * aehre, c_aehre, _mal(c_aehre, 1.06), sway, zufall * 3.0)
+		_spitz(st, mitte, kopf - Vector3(0, 0.04, 0), 0.066 * aehre, c_aehre, c_halm, sway, zufall * 3.0)
 
 
 static func _stoppel(st: SurfaceTool, x: float, z: float, zufall: float) -> void:
-	M.add(st, M.cyl(0.02, 0.032, 0.11 + zufall * 0.05, 3), M.at(x, 0.06, z, Vector3(0, zufall * TAU, 0)), STOPPEL, 0.0, 0.0, 0.08)
+	_spitz(st, Vector3(x, 0, z), Vector3(x + (zufall - 0.5) * 0.05, 0.12 + zufall * 0.06, z + (0.5 - zufall) * 0.05), 0.034, _mal(STOPPEL, 0.86), STOPPEL, 0.0, zufall * 6.0)
 
 
-## Garbe: gebundenes Bündel, steht.
+## Garbe: gebundenes Bündel, steht; unten gespreizt, oben der Ährenschopf.
 static func _garbe(st: SurfaceTool, x: float, z: float) -> void:
-	M.add(st, M.cyl(0.2, 0.3, 0.75, 6), M.at(x, 0.375, z), HALM, 0.0, 0.03, 0.07, 3)
-	M.add(st, M.cyl(0.31, 0.2, 0.3, 6), M.at(x, 0.88, z), AEHRE, 0.0, 0.04, 0.07, 4)
-	M.add(st, M.cyl(0.215, 0.215, 0.06, 6), M.at(x, 0.66, z), Color("#a47a50"), 0.0, 0.0, 0.03)
+	_teil(st, _rohr(0.16, 0.31, 0.68, 6), M.at(x, 0.34, z), _mal(HALM, 0.86), HALM, 0.0, 0.03, 0.07, 3, 0.05)
+	_teil(st, _rohr(0.33, 0.16, 0.3, 6), M.at(x, 0.83, z), HALM, AEHRE, 0.0, 0.04, 0.07, 4, 0.1)
+	_scheibe(st, M.at(x, 0.98, z), 0.33, 6, _mal(AEHRE, 1.04), AEHRE, 0.3)
+	M.add(st, _rohr(0.175, 0.185, 0.07, 6), M.at(x, 0.66, z), Color("#a47a50"), 0.0, 0.0, 0.03)
+	for k in 5:
+		var a := k * TAU / 5.0 + 0.4
+		_spitz(st, Vector3(x + cos(a) * 0.2, 0.9, z + sin(a) * 0.2), Vector3(x + cos(a) * 0.3, 1.06 + (k % 2) * 0.04, z + sin(a) * 0.3), 0.06, AEHRE, _mal(AEHRE, 1.07))
 
 
 static func _grain(st: SurfaceTool, v: int, stufe: int) -> void:
-	var pl := _plaetze(24, 0.85, v)
-	for p in pl:
+	var pl := _plaetze(46, 0.88, v)
+	for p: Vector3 in pl:
 		var gemaeht: bool = stufe == LEER or (stufe == HALB and p.x > -0.05)
 		if gemaeht:
 			_stoppel(st, p.x, p.z, p.y)
 		else:
-			_halm(st, p.x, p.z, p.y, 0.92 + p.y * 0.22, M.heller(HALM, (p.y - 0.5) * 0.1), AEHRE, 1.0)
+			_halm(st, p.x, p.z, p.y, 0.86 + p.y * 0.2, _mal(HALM, 1.0 + (p.y - 0.5) * 0.12), _mal(AEHRE, 1.0 + (0.5 - p.y) * 0.08), 1.0)
 	if stufe == HALB:
 		_garbe(st, 0.5, 0.15)
 
 
 ## Wachsendes Korn: 0 Keimling, 1 halbhoch und grün, 2 fast reif.
 static func _saat(st: SurfaceTool, phase: int) -> void:
-	var pl := _plaetze(24, 0.85, 0)
-	var h: float = [0.2, 0.55, 0.88][phase]
+	var pl := _plaetze(46, 0.88, 0)
+	var h: float = [0.2, 0.55, 0.84][phase]
 	var c: Color = [SAATGRUEN, SAATGRUEN.lerp(HALM, 0.25), SAATGRUEN.lerp(HALM, 0.65)][phase]
-	for p in pl:
-		_halm(st, p.x, p.z, p.y, h * (0.85 + p.y * 0.3), c, c.lerp(AEHRE, 0.5), [0.0, 0.0, 0.8][phase])
+	for p: Vector3 in pl:
+		_halm(st, p.x, p.z, p.y, h * (0.85 + p.y * 0.3), _mal(c, 1.0 + (p.y - 0.5) * 0.14), c.lerp(AEHRE, 0.5), [0.0, 0.0, 0.8][phase])
 
 
 # --- Schaf --------------------------------------------------------------------------------------
 
 static func _schaf(st: SurfaceTool, v: int, stufe: int) -> void:
 	var fell := FELL_DUNKEL if v == 0 else FELL_HELL
-	var bein := Color("#4b3d34") if v == 0 else Color("#bfae98")
+	var huf := Color("#3d322b") if v == 0 else Color("#8f7f6c")
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			M.add(st, M.cyl(0.045, 0.04, 0.42, 4), M.at(sx * 0.19, 0.21, sz * 0.3), bein, 0.0, 0.0, 0.04)
-	# Rumpf: geschoren schlank, mit Wolle rund.
+			_teil(st, _rohr(0.05, 0.038, 0.3, 4), M.at(sx * 0.18, 0.27, sz * 0.29), fell, fell, 0.0, 0.0, 0.04, 0, 0.0)
+			M.add(st, M.cyl(0.04, 0.048, 0.12, 4), M.at(sx * 0.18, 0.06, sz * 0.29), huf, 0.0, 0.0, 0.03)
+	var wolle_u := _mal(WOLLE, 0.84)
+	# Rumpf: geschoren schlank, mit Wolle rund und in Büscheln.
 	if stufe != VOLL:
-		M.add(st, M.ball(0.33, 6, 3), M.at(0, 0.6, 0, Vector3.ZERO, Vector3(0.82, 0.8, 1.45)), GESCHOREN, 0.0, 0.015, 0.04, v)
+		_teil(st, M.ball(0.33, 6, 3), M.at(0, 0.6, 0, Vector3.ZERO, Vector3(0.82, 0.8, 1.45)), _mal(GESCHOREN, 0.88), GESCHOREN, 0.0, 0.015, 0.04, v, 0.1)
 	if stufe == VOLL:
-		M.add(st, M.ball(0.45, 6, 3), M.at(0, 0.66, -0.02, Vector3.ZERO, Vector3(0.88, 0.84, 1.22)), WOLLE, 0.0, 0.06, 0.06, v + 1)
-		M.add(st, M.ball(0.15, 5, 2), M.at(0, 1.0, 0.5), WOLLE, 0.0, 0.03, 0.05, v + 2)
+		_teil(st, M.ball(0.44, 7, 4), M.at(0, 0.67, -0.03, Vector3.ZERO, Vector3(0.9, 0.84, 1.2)), wolle_u, WOLLE, 0.0, 0.05, 0.05, v + 1, 0.12)
+		_teil(st, M.ball(0.24, 5, 3), M.at(0.0, 0.93, -0.3), wolle_u, WOLLE, 0.0, 0.03, 0.05, v + 4, 0.12)
+		_teil(st, M.ball(0.22, 5, 3), M.at(0.05, 0.95, 0.18), wolle_u, WOLLE, 0.0, 0.03, 0.05, v + 5, 0.12)
+		_teil(st, M.ball(0.15, 5, 2), M.at(0, 1.0, 0.5), wolle_u, WOLLE, 0.0, 0.03, 0.05, v + 2, 0.12)
 	elif stufe == HALB:
-		M.add(st, M.ball(0.42, 6, 3), M.at(0, 0.66, -0.24, Vector3.ZERO, Vector3(0.88, 0.84, 0.72)), WOLLE, 0.0, 0.06, 0.06, v + 1)
-	# Kopf, Ohren, Schwanz.
-	M.add(st, M.ball(0.17, 5, 3), M.at(0, 0.84, 0.6, Vector3(0.35, 0, 0), Vector3(0.85, 0.95, 1.3)), fell, 0.0, 0.01, 0.04, v + 3)
+		_teil(st, M.ball(0.42, 7, 4), M.at(0, 0.67, -0.24, Vector3.ZERO, Vector3(0.9, 0.84, 0.72)), wolle_u, WOLLE, 0.0, 0.05, 0.05, v + 1, 0.12)
+		_teil(st, M.ball(0.22, 5, 3), M.at(0.0, 0.94, -0.36), wolle_u, WOLLE, 0.0, 0.03, 0.05, v + 4, 0.12)
+	# Hals, Kopf mit Schnauze, hängende Ohren, Schwanz.
+	var hals: Color = fell if stufe == VOLL else GESCHOREN
+	_ast(st, Vector3(0, 0.62, 0.34), Vector3(0, 0.84, 0.56), 0.13, 0.1, _mal(hals, 0.9), hals, 0.0, 5, v)
+	_teil(st, M.ball(0.17, 5, 3), M.at(0, 0.84, 0.6, Vector3(0.4, 0, 0), Vector3(0.82, 0.92, 1.3)), _mal(fell, 0.9), fell, 0.0, 0.01, 0.04, v + 3, 0.1)
+	_teil(st, M.ball(0.095, 4, 2), M.at(0, 0.76, 0.78, Vector3(0.4, 0, 0), Vector3(0.9, 0.8, 1.1)), _mal(fell, 0.82), _mal(fell, 0.92), 0.0, 0.0, 0.03, v + 6, 0.06)
 	for sx in [-1.0, 1.0]:
-		M.add(st, M.box(Vector3(0.14, 0.035, 0.07)), M.at(sx * 0.17, 0.9, 0.5, Vector3(0, 0, sx * -0.45)), fell, 0.0, 0.0, 0.0)
-	M.add(st, M.ball(0.08, 4, 2), M.at(0, 0.68, -0.52 if stufe != LEER else -0.47), WOLLE if stufe != LEER else GESCHOREN, 0.0, 0.01, 0.04)
+		_spitz(st, Vector3(sx * 0.11, 0.93, 0.5), Vector3(sx * 0.29, 0.83, 0.46), 0.05, fell, _mal(fell, 0.85))
+	var hinten := -0.52 if stufe != LEER else -0.47
+	_teil(st, M.ball(0.085, 4, 2), M.at(0, 0.7, hinten), wolle_u if stufe != LEER else _mal(GESCHOREN, 0.9), WOLLE if stufe != LEER else GESCHOREN, 0.0, 0.01, 0.04, v + 7, 0.1)
 
 
-# --- Deko ---------------------------------------------------------------------------------------
+# --- Bodendecker --------------------------------------------------------------------------------
 
+## Büschel aus spitzen Blättern, die sich nach außen neigen.
+static func _bueschel(st: SurfaceTool, n: int, radius: float, h0: float, h1: float, c_fuss: Color, c_spitze: Color, salz: int, sway := 0.22, r := 0.03, mitte := Vector3.ZERO) -> void:
+	for p: Vector3 in _plaetze(n, radius, salz):
+		var h := lerpf(h0, h1, p.y)
+		var f := 1.0 + (p.y - 0.5) * 0.22
+		var fuss := mitte + Vector3(p.x, 0, p.z)
+		var spitze := fuss + Vector3(p.x * 0.9 + (p.y - 0.5) * 0.14, h, p.z * 0.9 + (0.5 - p.y) * 0.14)
+		_spitz(st, fuss, spitze, r, _mal(c_fuss, f), _mal(c_spitze, f), sway, p.y * 6.0)
+
+
+## Busch: 0 runder Laubbusch, 1 dunkler Wacholder, 2 heller kleiner, 3 Beerenbusch, 4 dürrer Busch (Lehmland).
 static func _busch(st: SurfaceTool, v: int) -> void:
-	var c: Array = [LAUB, TANNE, BIRKENLAUB][v]
-	var g := [1.0, 0.85, 0.7][v] as float
-	M.add(st, M.ball(0.55 * g, 6, 3), M.at(0, 0.38 * g, 0, Vector3.ZERO, Vector3(1.15, 0.85, 1.0)), c[0], 0.03, 0.09 * g, 0.07, v)
-	M.add(st, M.ball(0.4 * g, 5, 3), M.at(0.45 * g, 0.3 * g, 0.2 * g), c[1], 0.03, 0.07 * g, 0.07, v + 1)
-	M.add(st, M.ball(0.34 * g, 5, 2), M.at(-0.42 * g, 0.26 * g, -0.15 * g), c[2], 0.03, 0.06 * g, 0.07, v + 2)
+	var sway := 0.03
+	match v:
+		0:
+			_krone(st, Transform3D.IDENTITY, [
+				[0.0, 0.42, 0.0, 0.55, 0.82, 6, 3],
+				[0.47, 0.32, 0.2, 0.4, 0.85, 5, 3],
+				[-0.44, 0.28, -0.15, 0.36, 0.85, 5, 3],
+				[0.05, 0.26, -0.42, 0.3, 0.85, 5, 2],
+			], KRONE_LAUB, sway, 11)
+		1:
+			for k in 3:
+				var a := k * TAU / 3.0 + 0.3
+				var h: float = [1.05, 0.8, 0.62][k]
+				var d := 0.0 if k == 0 else 0.3
+				_teil(st, _rohr(0.0, 0.3 - k * 0.04, h, 5), M.at(cos(a) * d, h / 2.0, sin(a) * d, Vector3((k - 1) * 0.07, k, 0)), FICHTE[0], FICHTE[3], sway, 0.045, 0.06, 20 + k, 0.1)
+		2:
+			_krone(st, Transform3D.IDENTITY, [
+				[0.0, 0.3, 0.0, 0.4, 0.85, 6, 3],
+				[0.32, 0.22, 0.14, 0.28, 0.85, 5, 2],
+				[-0.3, 0.2, -0.1, 0.24, 0.85, 5, 2],
+			], KRONE_BIRKE, sway, 12)
+		3:
+			var ballen: Array = [
+				[0.0, 0.4, 0.0, 0.5, 0.85, 6, 3],
+				[0.42, 0.3, 0.15, 0.36, 0.85, 5, 3],
+				[-0.38, 0.3, 0.1, 0.36, 0.85, 5, 3],
+			]
+			_krone(st, Transform3D.IDENTITY, ballen, KRONE_EICHE, sway, 13)
+			for k in 9:
+				var a2 := k * 2.4 + 0.5
+				var hb := 0.25 + 0.45 * M.rausch(Vector3(k, 3, 1), 71)
+				var rb := 0.5 * sqrt(maxf(0.05, 1.0 - pow((hb - 0.4) / 0.5, 2.0))) + 0.12
+				M.add(st, M.ball(0.05, 4, 2), M.at(cos(a2) * rb, hb, sin(a2) * rb * 0.85), BEERE, sway, 0.0, 0.06, k)
+		4:
+			for k in 7:
+				var a3 := k * TAU / 7.0 + 0.2
+				var l := 0.55 + 0.3 * M.rausch(Vector3(k, 4, 1), 72)
+				var spitze := Vector3(cos(a3) * l * 0.62, l * 0.85, sin(a3) * l * 0.62)
+				_spitz(st, Vector3(cos(a3) * 0.05, 0, sin(a3) * 0.05), spitze, 0.035, _mal(RINDE_HELL, 0.9), Color("#9a8a5c"), sway, k)
+				if k % 2 == 0:
+					_teil(st, M.ball(0.13, 4, 2), M.at(spitze.x * 0.85, spitze.y * 0.9, spitze.z * 0.85, Vector3(0, k, 0), Vector3(1.2, 0.7, 1.2)), Color("#8a8a55"), Color("#a9a468"), sway, 0.02, 0.06, 30 + k, 0.12)
 
 
+## Blütenkopf. typ: stern (flach, helle Mitte), kelch (Mohn), kerze (Lupine), dolde (Schirm), glocke (hängt).
+static func _kopf(st: SurfaceTool, typ: String, p: Vector3, r: float, c: Color, c_mitte: Color, sway: float, salz: float) -> void:
+	match typ:
+		"stern":
+			_scheibe(st, M.at(p.x, p.y, p.z, Vector3(sin(salz) * 0.35, salz, cos(salz) * 0.35)), r, 5, c_mitte, c, salz, sway)
+		"dolde":
+			_scheibe(st, M.at(p.x, p.y, p.z, Vector3(sin(salz) * 0.2, salz, cos(salz) * 0.2)), r, 6, c, _mal(c, 0.9), salz, sway)
+		"kelch":
+			_teil(st, _rohr(r, r * 0.3, r * 0.9, 5), M.at(p.x, p.y + r * 0.4, p.z, Vector3(0, salz, 0)), _mal(c, 0.82), c, sway, 0.0, 0.05, int(salz * 10.0), 0.0)
+			_scheibe(st, M.at(p.x, p.y + r * 0.6, p.z), r * 0.82, 5, c_mitte, _mal(c, 1.06), salz, sway)
+		"kerze":
+			_spitz(st, p - Vector3(0, r * 0.6, 0), p + Vector3(0, r * 3.4, 0), r * 0.6, c, _mal(c, 1.18), sway, salz)
+		"glocke":
+			_spitz(st, p - Vector3(sin(salz) * r, r * 1.2, cos(salz) * r), p, r * 0.75, _mal(c, 1.1), c, sway, salz)
+
+
+## Blumen: 0 Margeriten, 1 Butterblumen, 2 rosa Kelche, 3 blaue Glocken und Kerzen, 4 Mohn, 5 bunte Wiesenecke.
 static func _blume(st: SurfaceTool, v: int) -> void:
-	var pl := _plaetze(6, 0.32, 40 + v)
-	for p in pl:
-		var h: float = 0.26 + p.y * 0.16
-		M.add(st, M.cyl(0.01, 0.014, h, 3), M.at(p.x, h / 2.0, p.z), Color("#7f9a58"), 0.18, 0.0, 0.0)
-		M.add(st, M.ball(0.055, 4, 2), M.at(p.x, h + 0.02, p.z, Vector3(p.y, p.y * 3.0, 0), Vector3(1.25, 0.6, 1.25)), BLUETE[v], 0.18, 0.0, 0.05)
-		M.add(st, M.ball(0.022, 4, 2), M.at(p.x, h + 0.05, p.z), Color("#c9a24e") if v != 1 else Color("#8a6a3a"), 0.18, 0.0, 0.0)
-
-
-## Heidekraut: flaches dunkles Polster mit vielen kleinen Blütenkerzen in gedämpftem Lila.
-static func _heidekraut(st: SurfaceTool, v: int) -> void:
-	var g := [1.0, 0.8, 1.2][v] as float
-	M.add(st, M.ball(0.44 * g, 6, 3), M.at(0, 0.2 * g, 0, Vector3.ZERO, Vector3(1.2, 0.5, 1.0)), Color("#667650"), 0.0, 0.05 * g, 0.07, 70 + v)
-	M.add(st, M.ball(0.36 * g, 6, 3), M.at(0.03, 0.3 * g, -0.02, Vector3(0, v, 0), Vector3(1.15, 0.45, 0.95)), HEIDE[(v + 1) % 3], 0.0, 0.05 * g, 0.08, 73 + v)
-	var pl := _plaetze(13, 0.4 * g, 50 + v)
+	var sway := 0.18
+	var stiel := Color("#7f9a58")
+	var n: int = [7, 8, 6, 7, 5, 9][v]
+	var pl := _plaetze(n, 0.34 if v != 5 else 0.45, 40 + v)
 	for k in pl.size():
 		var p: Vector3 = pl[k]
-		var h: float = 0.24 + p.y * 0.2
-		M.add(st, M.cyl(0.0, 0.06, h, 4), M.at(p.x, 0.26 * g + h / 2.0, p.z, Vector3((p.y - 0.5) * 0.5, p.y * 5.0, (0.5 - p.y) * 0.4)), HEIDE[(k + v) % 3], 0.1, 0.0, 0.06)
+		var h: float = [0.3, 0.24, 0.3, 0.36, 0.46, 0.34][v] + p.y * 0.16
+		var kopf := Vector3(p.x + (p.y - 0.5) * 0.08, h, p.z + (0.5 - p.y) * 0.08)
+		_spitz(st, Vector3(p.x, 0, p.z), kopf, 0.016, _mal(stiel, 0.9), stiel, sway, p.y * 6.0)
+		_spitz(st, Vector3(p.x, 0.0, p.z), Vector3(p.x + cos(p.y * 9.0) * 0.12, 0.1, p.z + sin(p.y * 9.0) * 0.12), 0.03, _mal(stiel, 0.92), _mal(stiel, 1.08), sway)
+		var s := p.y * 7.0 + k
+		match v:
+			0:
+				_kopf(st, "stern", kopf, 0.085, BLUETE[0], Color("#e0b653"), sway, s)
+			1:
+				_kopf(st, "stern", kopf, 0.065, BLUETE[1], Color("#c9963c"), sway, s)
+			2:
+				_kopf(st, "kelch", kopf, 0.07, BLUETE[2], Color("#f0dcc0"), sway, s)
+			3:
+				_kopf(st, "kerze" if k % 3 != 0 else "glocke", kopf, 0.055 if k % 3 != 0 else 0.07, BLAUBLUETE if k % 2 == 0 else _mal(BLAUBLUETE, 1.12), Color.WHITE, sway, s)
+			4:
+				_kopf(st, "kelch", kopf, 0.095, MOHN, Color("#4a3a34"), sway, s)
+			5:
+				match k % 4:
+					0:
+						_kopf(st, "dolde", kopf, 0.11, Color("#efe9d8"), Color.WHITE, sway, s)
+					1:
+						_kopf(st, "stern", kopf, 0.065, BLUETE[1], Color("#c9963c"), sway, s)
+					2:
+						_kopf(st, "kerze", kopf, 0.05, BLAUBLUETE, Color.WHITE, sway, s)
+					3:
+						_kopf(st, "stern", kopf, 0.075, BLUETE[2], Color("#f0dcc0"), sway, s)
+	if v == 5:
+		_bueschel(st, 8, 0.4, 0.2, 0.36, Color("#7c9858"), Color("#96b068"), 45, sway)
 
 
+## Heidekraut: dunkles Polster mit vielen kleinen Blütenkerzen. 0 mittel, 1 klein, 2 groß, 3 flacher Teppich.
+static func _heidekraut(st: SurfaceTool, v: int) -> void:
+	var g := [1.0, 0.8, 1.2, 1.0][v] as float
+	var flach := 0.62 if v == 3 else 1.0
+	var gruen := Color("#667650")
+	_teil(st, M.ball(0.44 * g, 6, 3), M.at(0, 0.2 * g * flach, 0, Vector3.ZERO, Vector3(1.2 if v != 3 else 1.6, 0.5 * flach, 1.0 if v != 3 else 1.35)), _mal(gruen, 0.86), gruen, 0.0, 0.05 * g, 0.07, 70 + v, 0.1)
+	if v != 1:
+		_teil(st, M.ball(0.3 * g, 5, 2), M.at(0.34 * g, 0.16 * g * flach, 0.22 * g, Vector3(0, v, 0), Vector3(1.15, 0.5 * flach, 1.0)), _mal(gruen, 0.9), _mal(gruen, 1.06), 0.0, 0.04 * g, 0.07, 73 + v, 0.1)
+	var pl := _plaetze(30 if v != 1 else 20, (0.42 if v != 3 else 0.6) * g, 50 + v)
+	for k in pl.size():
+		var p: Vector3 = pl[k]
+		var h: float = (0.2 + p.y * 0.2) * (0.8 if v == 3 else 1.0)
+		var c: Color = HEIDE[(k + v) % 3]
+		if k % 7 == 3:
+			c = c.lerp(Color("#e6dcd2"), 0.45)
+		var fuss := Vector3(p.x, 0.2 * g * flach, p.z)
+		_spitz(st, fuss, fuss + Vector3((p.y - 0.5) * 0.14, h, (0.5 - p.y) * 0.14), 0.05, _mal(c, 0.86), _mal(c, 1.1), 0.1, p.y * 6.0)
+
+
+## Gras: 0 kurzes frisches Büschel, 1 trockenes hohes, 2 üppiger Horst mit Rispen, 3 breiter niedriger Teppich.
 static func _gras(st: SurfaceTool, v: int) -> void:
-	var pl := _plaetze(6 + v * 2, 0.16 + v * 0.05, 80 + v)
-	var c := Color("#84a05e") if v == 0 else Color("#a6ab6a")
-	for p in pl:
-		var h: float = 0.22 + p.y * 0.2 + v * 0.1
-		M.add(st, M.cyl(0.0, 0.03, h, 3), M.at(p.x, h / 2.0, p.z, Vector3((p.y - 0.5) * 0.7, p.y * 6.0, (0.5 - p.y) * 0.6)), M.heller(c, (p.y - 0.5) * 0.16), 0.22, 0.0, 0.0)
+	match v:
+		0:
+			_bueschel(st, 12, 0.16, 0.2, 0.4, Color("#7a965a"), Color("#93b066"), 80)
+		1:
+			_bueschel(st, 14, 0.2, 0.32, 0.6, Color("#9a9a60"), Color("#b9b070"), 81)
+		2:
+			_bueschel(st, 16, 0.22, 0.28, 0.52, Color("#72905a"), Color("#8fae64"), 82)
+			for k in 3:
+				var a := k * 2.1 + 0.4
+				var fuss := Vector3(cos(a) * 0.08, 0, sin(a) * 0.08)
+				var kopf := Vector3(cos(a) * 0.24, 0.72 + k * 0.07, sin(a) * 0.24)
+				_spitz(st, fuss, kopf, 0.014, Color("#9aa468"), Color("#b9ad74"), 0.22, k)
+				_spitz(st, kopf - Vector3(0, 0.02, 0), kopf + Vector3(cos(a) * 0.05, 0.17, sin(a) * 0.05), 0.035, Color("#c9b780"), Color("#d8c690"), 0.22, k)
+		3:
+			_bueschel(st, 22, 0.4, 0.12, 0.26, Color("#7c9858"), Color("#9ab46a"), 83, 0.2, 0.034)
 
 
-static func _farn(st: SurfaceTool) -> void:
-	for k in 7:
-		var a := k * TAU / 7.0
-		var l := 0.5 + 0.12 * (k % 3)
-		var xf := Transform3D(Basis.from_euler(Vector3(0, -a, 0)) * Basis.from_euler(Vector3(0, 0, -1.05)), Vector3.ZERO)
-		xf = xf * M.at(0, l / 2.0, 0, Vector3.ZERO, Vector3(1.0, 1.0, 0.28))
-		M.add(st, M.cyl(0.0, 0.11, l, 4), xf, TANNE[1 + k % 3], 0.12, 0.0, 0.05)
+## Farnwedel: gebogenes, spitz zulaufendes Blatt vom Ursprung nach außen (Oberseite sichtbar).
+static func _wedel(st: SurfaceTool, a: float, l: float, breite: float, hub: float, c0: Color, c1: Color, sway: float) -> void:
+	var dir := Vector3(cos(a), 0, sin(a))
+	var seite := Vector3(-sin(a), 0, cos(a))
+	var li: Array = []
+	var re: Array = []
+	var farbe: Array = []
+	for t in [0.0, 0.35, 0.7, 1.0]:
+		var m: Vector3 = dir * (l * t) + Vector3(0, hub * sin(t * PI * 0.8) + 0.02, 0)
+		var w: float = breite * pow(sin(clampf(t, 0.06, 1.0) * PI), 0.7)
+		li.append(m - seite * w)
+		re.append(m + seite * w)
+		farbe.append(c0.lerp(c1, t))
+	for k in 3:
+		var innen: Vector3 = (li[k] + re[k + 1]) / 2.0 - Vector3(0, 3.0, 0)
+		_tri(st, li[k], re[k], re[k + 1], farbe[k], _mal(farbe[k], 1.06), farbe[k + 1], innen, sway)
+		if k < 2:
+			_tri(st, li[k], re[k + 1], li[k + 1], _mal(farbe[k], 0.94), farbe[k + 1], _mal(farbe[k + 1], 0.94), innen, sway)
+
+
+## Farn: 0 ausgewachsene Rosette, 1 junger heller Farn mit eingerollten Trieben.
+static func _farn(st: SurfaceTool, v := 0) -> void:
+	if v == 0:
+		for k in 8:
+			_wedel(st, k * TAU / 8.0 + (k % 2) * 0.15, 0.62 + 0.14 * (k % 3), 0.13, 0.3 + 0.06 * (k % 2), TANNE[0], TANNE[2 + k % 2], 0.12)
+	else:
+		for k in 6:
+			_wedel(st, k * TAU / 6.0 + 0.4, 0.4 + 0.08 * (k % 2), 0.1, 0.22, TANNE[2], BIRKENLAUB[0], 0.12)
+		for k in 2:
+			var x := 0.06 - k * 0.12
+			_spitz(st, Vector3(x, 0, 0.02), Vector3(x * 1.6, 0.3 + k * 0.06, 0.05), 0.018, TANNE[2], BIRKENLAUB[0], 0.12)
+			M.add(st, M.ball(0.04, 4, 2), M.at(x * 1.6, 0.32 + k * 0.06, 0.05), BIRKENLAUB[1], 0.12, 0.0, 0.05, k)
+
+
+## Pilze: 0 braune Röhrlinge, 1 helle Schirmlinge.
+static func _pilz(st: SurfaceTool, v: int) -> void:
+	var hut_u := Color("#7d5238") if v == 0 else Color("#c9b48c")
+	var hut_o := Color("#a8754a") if v == 0 else Color("#e6d8b4")
+	var stiel := Color("#e4d8bc")
+	var teile: Array = [[0.0, 0.0, 1.0], [0.2, 0.08, 0.72], [-0.14, 0.16, 0.55], [0.05, -0.2, 0.42]]
+	for k in teile.size():
+		var e: Array = teile[k]
+		var g: float = e[2]
+		var h := (0.2 if v == 0 else 0.3) * g
+		var r := (0.13 if v == 0 else 0.15) * g
+		_teil(st, _rohr(r * 0.3, r * (0.48 if v == 0 else 0.3), h, 5), M.at(e[0], h / 2.0, e[1], Vector3(0.0, k, (k - 1.5) * 0.08)), _mal(stiel, 0.9), stiel, 0.0, 0.0, 0.04, k, 0.0)
+		_teil(st, M.ball(r, 6, 2), M.at(e[0], h + r * 0.12, e[1], Vector3((k - 1.5) * 0.1, k, 0), Vector3(1.0, 0.55 if v == 0 else 0.34, 1.0)), hut_u, hut_o, 0.0, r * 0.08, 0.05, 90 + k, 0.14)
+
+
+## Findling: 0 breiter, bemooster Block mit Begleiter, 1 aufrechter Stein.
+static func _findling(st: SurfaceTool, v: int) -> void:
+	if v == 0:
+		_fels(st, 1.0, Vector3(0, 0.55, 0), Vector3(0.1, 0.5, 0.05), Vector3(1.3, 0.85, 1.05), STEIN[0], 101, 4, 7, 4, {}, 0.55)
+		_fels(st, 0.5, Vector3(1.1, 0.25, 0.5), Vector3(0.2, 1.1, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[1], 102, 3, 6, 3, {}, 0.3)
+		_fels(st, 0.22, Vector3(-1.2, 0.1, 0.6), Vector3(0.4, 0.3, 0), Vector3(1.2, 0.75, 1.0), STEIN[2], 103, 2, 5, 2)
+	else:
+		_fels(st, 1.0, Vector3(0, 0.95, 0), Vector3(0.06, 0.8, -0.08), Vector3(0.62, 1.35, 0.5), STEIN[2], 104, 4, 7, 4, {}, 0.3)
+		_fels(st, 0.4, Vector3(0.6, 0.2, 0.3), Vector3(0.2, 0.4, 0.1), Vector3(1.2, 0.8, 1.0), STEIN[0], 105, 3, 5, 3, {}, 0.4)
+		_fels(st, 0.25, Vector3(-0.55, 0.12, 0.4), Vector3(0.1, 1.3, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[1], 106, 2, 5, 2)
+
+
+## Totholz: alter, bemooster Stamm mit Bruchende, einem Aststumpf und zwei Pilzen.
+static func _totholz(st: SurfaceTool) -> void:
+	var quer := Vector3(0, 0, -PI / 2)
+	var alt := Color("#5e4a3a")
+	_teil(st, _rohr(0.2, 0.27, 2.4, 6), M.at(0, 0.24, 0, quer), _mal(alt, 0.82), MOOS.lerp(alt, 0.35), 0.0, 0.03, 0.07, 110, 0.12)
+	_scheibe(st, M.at(-1.2, 0.24, 0, Vector3(0, 0, PI / 2)), 0.27, 6, Color("#4a3a2e"), SCHNITT_KERN, 0.2)
+	for k in 4:
+		var a := k * TAU / 4.0 + 0.3
+		_spitz(st, Vector3(1.2, 0.24 + cos(a) * 0.12, sin(a) * 0.12), Vector3(1.42 + (k % 2) * 0.12, 0.24 + cos(a) * 0.17, sin(a) * 0.17), 0.07, alt, SCHNITT_KERN)
+	_ast(st, Vector3(0.3, 0.4, 0.05), Vector3(0.45, 0.8, 0.3), 0.07, 0.04, alt, _mal(alt, 1.1))
+	for k in 2:
+		_teil(st, M.ball(0.11 - k * 0.03, 5, 2), M.at(-0.5 + k * 0.25, 0.5, 0.12 - k * 0.2, Vector3.ZERO, Vector3(1.0, 0.35, 1.0)), Color("#c9b48c"), Color("#e6d8b4"), 0.0, 0.01, 0.05, 111 + k, 0.12)
+
+
+## Jungbaum: 0 junger Laubbaum am Stützpfahl-losen Stämmchen, 1 kleine Tanne.
+static func _jungbaum(st: SurfaceTool, v: int) -> void:
+	if v == 0:
+		var B := M.at(0, 0, 0, Vector3(0.04, 0, -0.05))
+		_teil(st, _rohr(0.03, 0.06, 1.3, 4), B * M.at(0, 0.65, 0), _mal(RINDE_HELL, 0.88), RINDE_HELL, 0.04, 0.0, 0.05, 120, 0.04)
+		_krone(st, B, [
+			[0.0, 1.45, 0.0, 0.42, 1.05, 6, 3],
+			[0.22, 1.12, 0.12, 0.28, 0.95, 5, 2],
+			[-0.2, 1.2, -0.1, 0.26, 0.95, 5, 2],
+		], KRONE_BIRKE, 0.04, 121)
+	else:
+		_nadelbaum(st, M.at(0, 0, 0, Vector3(-0.03, 0, 0.03)), {"r": 0.07, "hoch": 1.7, "rinde": RINDE}, 3, 0.5, 0.3, TANNE.slice(1), 5, 122)
 
 
 static func _holzstapel(st: SurfaceTool) -> void:
 	var lagen: Array = [[-0.26, 0.0, 0.26], [-0.13, 0.13], [0.0]]
+	var quer := Vector3(0, 0, -PI / 2)
 	for j in lagen.size():
 		for z in lagen[j]:
 			var y: float = 0.13 + j * 0.225
-			M.add(st, M.cyl(0.125, 0.13, 1.3, 6), M.at(0, y, z, Vector3(0, 0, -PI / 2)), RINDE if (j + int(z * 10.0)) % 2 == 0 else RINDE_HELL, 0.0, 0.01, 0.05, j)
-			for sx in [-1.0, 1.0]:
-				M.add(st, M.cyl(0.11, 0.11, 0.02, 6), M.at(sx * 0.66, y, z, Vector3(0, 0, -PI / 2)), SCHNITT, 0.0, 0.0, 0.03)
+			var rinde := RINDE if (j + int(z * 10.0)) % 2 == 0 else RINDE_HELL
+			var versatz: float = (M.rausch(Vector3(j, z, 0), 81) - 0.5) * 0.08
+			_teil(st, _rohr(0.125, 0.13, 1.3, 6), M.at(versatz, y, z, quer), _mal(rinde, 0.86), _mal(rinde, 1.04), 0.0, 0.01, 0.05, j, 0.08)
+			_scheibe(st, M.at(versatz - 0.65, y, z, Vector3(0, 0, PI / 2)), 0.13, 6, SCHNITT_KERN, SCHNITT, z)
+			_scheibe(st, M.at(versatz + 0.65, y, z, quer), 0.125, 6, SCHNITT_KERN, SCHNITT, z)
 
 
 ## Kleiner Brennofen aus Lehmziegeln mit Schlot (für den Rauch im Lehmland). Öffnung nach +Z.

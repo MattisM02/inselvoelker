@@ -14,31 +14,49 @@ const PLAETZE: Array[Vector3] = [
 const MENGE: Array[int] = [2, 5, 8]
 
 
-## Holzzaun: drei Pfosten, zwei Riegel, leicht schief.
+## Zaunpfosten mit dunkler, spitzer Kappe. Endpfosten (fest = true) sind in jedem Abschnitt gleich, damit sich
+## aneinandergereihte Abschnitte decken; der mittlere steht leicht schief.
+static func _zaunpfosten(b: K, x: float, fest: bool) -> void:
+	var h := 1.12 if fest else 1.12 + b.zufall(-0.07, 0.08)
+	b.auf(K.at(x, 0, 0, Vector3.ZERO if fest else Vector3(b.zufall(-0.05, 0.05), b.zufall(0.0, 1.5), b.zufall(-0.05, 0.05))))
+	b.pfosten(0, 0, h, 0.115)
+	b.walze(0.0, 0.1, 0.11, 0, h + 0.055, 0, b.s.holz.darkened(0.12), 5)
+	b.zu()
+
+
+## Riegel: kräftiges Spaltholz, leicht verdreht und nie ganz gerade.
+static func _riegel(b: K, l: float, x: float, y: float) -> void:
+	b.kasten(Vector3(l, 0.13, 0.075), x, y + b.zufall(-0.03, 0.03), 0.07, b.ton(K.HOLZ_HELL, 0.08), Vector3(b.zufall(-0.1, 0.1), 0, b.zufall(-0.025, 0.025)))
+
+
+## Holzzaun: drei kräftige Pfosten mit Kappe, zwei Riegel aus Spaltholz, Gras am Fuß.
 static func holzzaun(b: K) -> void:
 	b.saat("holzzaun")
 	for x in [-2.0, 0.0, 2.0]:
-		b.pfosten(x, 0, 1.05, 0.085)
+		_zaunpfosten(b, x, x != 0.0)
 	for sx in [-1.0, 1.0]:
-		for y in [0.42, 0.82]:
-			b.kasten(Vector3(2.04, 0.1, 0.06), sx, y + b.zufall(-0.02, 0.02), 0.05, b.ton(K.HOLZ_HELL, 0.06), Vector3(0, 0, b.zufall(-0.02, 0.02)))
+		for y in [0.4, 0.82]:
+			_riegel(b, 2.1, sx, y)
+	b.gras(-1.8, 0.17, 0.24)
+	b.gras(0.22, -0.15, 0.2)
 
 
 ## Gatter im Holzzaun: Durchgang 1,8 breit, zwei Flügel leicht geöffnet, Band in Volksfarbe.
 static func zauntor(b: K) -> void:
 	b.saat("zauntor")
 	for sx in [-1.0, 1.0]:
-		b.pfosten(sx * 2.0, 0, 1.05, 0.085)
-		b.pfosten(sx * 0.95, 0, 1.6, 0.1)
-		b.kasten(Vector3(0.24, 0.1, 0.24), sx * 0.95, 1.42, 0, b.s.akzent)
-		for y in [0.42, 0.82]:
-			b.kasten(Vector3(1.05, 0.1, 0.06), sx * 1.475, y, 0.05, b.ton(K.HOLZ_HELL, 0.06))
+		_zaunpfosten(b, sx * 2.0, true)
+		b.pfosten(sx * 0.95, 0, 1.6, 0.125)
+		b.walze(0.0, 0.11, 0.12, sx * 0.95, 1.66, 0, b.s.holz.darkened(0.12), 5)
+		b.kasten(Vector3(0.28, 0.1, 0.28), sx * 0.95, 1.42, 0, b.s.akzent)
+		for y in [0.4, 0.82]:
+			_riegel(b, 1.08, sx * 1.475, y)
 		# Flügel: am Torpfosten angeschlagen, nach vorn (+Z) aufgeschwenkt.
 		b.auf(K.at(sx * 0.9, 0, 0.06, Vector3(0, sx * 0.5, 0)))
 		for y in [0.3, 0.62, 0.94]:
-			b.kasten(Vector3(0.86, 0.09, 0.05), -sx * 0.43, y, 0, K.HOLZ_HELL.lightened(0.05))
-		b.kasten(Vector3(0.07, 0.86, 0.05), -sx * 0.82, 0.6, 0, b.s.holz)
-		b.balken(Vector3(-sx * 0.04, 0.28, 0.03), Vector3(-sx * 0.8, 0.94, 0.03), 0.06, b.s.holz)
+			b.kasten(Vector3(0.86, 0.11, 0.06), -sx * 0.43, y, 0, K.HOLZ_HELL.lightened(0.05))
+		b.kasten(Vector3(0.09, 0.88, 0.06), -sx * 0.82, 0.6, 0, b.s.holz)
+		b.balken(Vector3(-sx * 0.04, 0.28, 0.035), Vector3(-sx * 0.8, 0.94, 0.035), 0.07, b.s.holz)
 		b.zu()
 
 
@@ -55,16 +73,21 @@ static func flechtzaun(b: K) -> void:
 			b.kasten(Vector3(LANG / (n - 1.0) * 1.08, 0.12, 0.035), x, 0.14 + j * 0.15, vorn * 0.045, b.ton(K.STROH.darkened(0.22), 0.07))
 
 
-## Feldbegrenzung: Reihe aus Lesesteinen.
+## Feldbegrenzung: Reihe aus Lesesteinen, große und kleine gemischt, einzelne bemoost, Gras dazwischen.
 static func lesesteine(b: K) -> void:
 	b.saat("lesesteine")
-	var x := -1.9
-	while x < 1.85:
-		var r := b.zufall(0.16, 0.3)
-		b.kugel(r, x + r, r * 0.45, b.zufall(-0.08, 0.08), b.ton(K.FELS.lightened(0.18), 0.1), Vector3(1.1, 0.75, 0.9), 5, 2, Vector3(0, b.zufall(0.0, 3.0), 0))
-		x += r * 1.9
-	for k in 3:
-		b.gras(-1.4 + k * 1.3, 0.22, 0.26)
+	var x := -1.95
+	while x < 1.75:
+		var r := b.zufall(0.2, 0.36)
+		var grund: Color = K.FELS.lightened(0.16)
+		if b.zufall(0.0, 1.0) < 0.3:
+			grund = K.FELS.lightened(0.1).lerp(K.LAUB, 0.35)
+		b.kugel(r, x + r, r * 0.42, b.zufall(-0.1, 0.1), b.ton(grund, 0.1), Vector3(1.15, 0.72, 0.95), 5, 3, Vector3(b.zufall(-0.2, 0.2), b.zufall(0.0, 3.0), 0))
+		if r > 0.29:
+			b.kugel(r * 0.45, x + r * 1.5, r * 0.18, 0.3, b.ton(K.FELS.lightened(0.2), 0.1), Vector3(1.1, 0.7, 1.0), 4, 2, Vector3(0, b.zufall(0.0, 3.0), 0))
+		x += r * 1.75
+	for k in 4:
+		b.gras(-1.6 + k * 1.05, 0.3 if k % 2 == 0 else -0.28, 0.24)
 
 
 ## Trockenmauer: drei Lagen Bruchstein im Verband, Decksteine obenauf.

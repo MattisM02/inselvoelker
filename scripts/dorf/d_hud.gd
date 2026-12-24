@@ -10,6 +10,8 @@ const ResCoin = preload("res://scripts/ui/res_coin.gd")
 const Res = preload("res://scripts/core/res.gd")
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
+const DWorld = preload("res://scripts/dorf/d_world.gd")
+const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 
 const SLOT := Vector2(78, 84)
 const SLOT_GAP := 8.0
@@ -20,8 +22,21 @@ const WEHR := Rect2(570, 12, 150, 46)
 ## Wappen des eigenen Volks; rechts oben je Nachbar ein fester Platz mit Wappen und Bewohnern.
 const WAPPEN := Rect2(728, 12, 54, 46)
 const NACHBAR := Vector2(92, 46)
-## Plätze der Bauleiste: Gebäude aus dorf.json, dann Insulaner, Wächter, Sammelbanner und Schmuck.
+## Plätze der Bauleiste: Bauen (öffnet das Bau-Panel), Insulaner, Wächter, Sammelbanner, Handel und Schmuck.
 var slots: Array = []
+## Bau-Panel über der Leiste: je Reihe eine Art (zivil; Militär mit Schmiede, Kaserne, Türmen; Befestigung mit
+## Mauern und Toren; Wahrzeichen; links ihr Zeichen), je Platz Bild und Preis der Gebäude aus dorf.json
+## (build_menu). Festes Raster, öffnet und schließt, verschiebt nichts.
+const BM_KINDS: Array = ["zivil", "militaer", "befestigung", "wahrzeichen"]
+const BM_COLS := 8
+const BM_SLOT := Vector2(64, 74)
+const BM_HEAD := 34.0
+var menu: Array = []
+var bm_open := false
+## Mit Tasten gewählter Platz (Reihe * BM_COLS + Spalte; -1 = keiner) und der unter dem Mauszeiger.
+var bm_sel := -1
+var bm_hover := -1
+var _deny_bm := -1
 ## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
 const PAL_COLS := 8
 const PAL_SLOT := Vector2(62, 62)
@@ -90,7 +105,14 @@ var _shown: Array = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slots = (game.cfg.get("build_order", []) as Array).duplicate()
+	slots = ["bauen"]
+	var rows: Dictionary = game.cfg.get("build_menu", {})
+	for kind in BM_KINDS:
+		var row: Array = []
+		for type in rows.get(kind, game.cfg.get("build_order", []) if kind == "zivil" else []):
+			if game.cfg.buildings.has(str(type)) and str(type) != "dorfplatz" and row.size() < BM_COLS:
+				row.append(str(type))
+		menu.append(row)
 	slots.append("insulaner")
 	slots.append("waechter")
 	slots.append("banner")
@@ -108,11 +130,17 @@ func _ready() -> void:
 ## Rendert je Schmuckteil einmal ein kleines Bild seines Modells (eigene kleine Welt je Bild).
 func _build_thumbs() -> void:
 	var col := Color(str((KtArt.PEOPLE.get(str(game.players[me].people), {}) as Dictionary).get("color", "#b9a27c")))
-	for type in palette:
-		if str(type) in ["", "abriss"]:
+	var types: Array = palette.duplicate()
+	for row in menu:
+		types.append_array(row)
+	for type in types:
+		if str(type) in ["", "abriss"] or _thumbs.has(str(type)):
 			continue
+		var house: bool = game.cfg.buildings.has(str(type))
 		var typ := str(type) + "_gerade" if Dekor.WEG_ARTEN.has(str(type)) else str(type)
-		var mesh: Mesh = Dekor.dekor_mesh(typ, col)
+		var mesh: Mesh = DWorld.building_mesh(typ, col) if house else Dekor.dekor_mesh(typ, col)
+		if mesh == null:
+			continue
 		var box := mesh.get_aabb()
 		var vp := SubViewport.new()
 		vp.size = Vector2i(112, 112)
@@ -123,7 +151,7 @@ func _build_thumbs() -> void:
 		add_child(vp)
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
-		mi.material_override = Dekor.material()
+		mi.material_override = Gebaeude.material() if house else Dekor.material()
 		vp.add_child(mi)
 		var sun := DirectionalLight3D.new()
 		sun.rotation_degrees = Vector3(-48, -35, 0)
@@ -142,7 +170,10 @@ func _build_thumbs() -> void:
 		var mid := box.get_center()
 		var flat := box.size.y < 0.4
 		var from := Vector3(0.9, 1.5, 1.2) if flat else Vector3(1.0, 0.7, 1.25)
-		if game.decor_len(str(type)) > 0.0:
+		if house:
+			# Häuser von schräg oben, wie im Spiel: Dach und Vorderseite.
+			from = Vector3(1.0, 0.85, 1.2)
+		if not house and game.decor_len(str(type)) > 0.0:
 			# Abschnitte von vorn, leicht schräg: So füllen Zaun und Mauer das Bild.
 			from = Vector3(0.45, 0.5, 1.0)
 		cam.size = maxf(maxf(box.size.x, box.size.z) * (1.05 if flat else 1.0), box.size.y * 1.15) + 0.3
@@ -178,6 +209,7 @@ func hit(pos: Vector2) -> int:
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
+		or (bm_open and bm_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
 
 
@@ -238,11 +270,11 @@ func finger_shown(i: int) -> bool:
 		return false
 	match FINGER_CMDS[i]:
 		&"back":
-			return ghost != "" or bar_sel >= 0 or pal_open or tr_open
+			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open
 		&"rb":
 			return ghost != "" and ghost != "abriss"
 		&"x":
-			return ghost == "" and not hover.is_empty() and not pal_open and not tr_open
+			return ghost == "" and not hover.is_empty() and not pal_open and not tr_open and not bm_open
 		&"accept":
 			# Bestätigen: nur mit Bauteil in der Hand; das Loslassen des Fingers platziert nie.
 			return ghost != ""
@@ -312,6 +344,99 @@ func pal_hit(pos: Vector2) -> int:
 		if str(palette[i]) != "" and pal_rect(i).has_point(pos):
 			return i
 	return -1
+
+
+## Fläche des Bau-Panels (fest über der Bauleiste, mittig; Größe hängt nie vom Inhalt ab).
+func bm_panel() -> Rect2:
+	var rows := BM_KINDS.size()
+	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, rows * BM_SLOT.y + (rows - 1) * PAL_GAP)
+	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
+	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+
+
+func bm_rect(i: int) -> Rect2:
+	var at := bm_panel().position + Vector2(PAL_PAD + BM_HEAD, PAL_PAD)
+	return Rect2(at + Vector2((i % BM_COLS) * (BM_SLOT.x + PAL_GAP), (i / BM_COLS) * (BM_SLOT.y + PAL_GAP)), BM_SLOT)
+
+
+## Zeichen der Art links vor ihrer Reihe.
+func bm_head(row: int) -> Rect2:
+	var r := bm_rect(row * BM_COLS)
+	return Rect2(Vector2(bm_panel().position.x + PAL_PAD, r.position.y), Vector2(BM_HEAD - 4.0, BM_SLOT.y))
+
+
+## Gebäude auf diesem Platz des Bau-Panels ("" = leer).
+func bm_kind(i: int) -> String:
+	if i < 0:
+		return ""
+	var row := i / BM_COLS
+	var col := i % BM_COLS
+	if row >= menu.size() or col >= (menu[row] as Array).size():
+		return ""
+	return str(menu[row][col])
+
+
+## Platz eines Gebäudes im Bau-Panel (-1 = steht nicht darin).
+func bm_index(type: String) -> int:
+	for row in menu.size():
+		var col := (menu[row] as Array).find(type)
+		if col >= 0:
+			return row * BM_COLS + col
+	return -1
+
+
+func bm_hit(pos: Vector2) -> int:
+	if not bm_open:
+		return -1
+	for row in menu.size():
+		for col in (menu[row] as Array).size():
+			var i: int = row * BM_COLS + col
+			if bm_rect(i).has_point(pos):
+				return i
+	return -1
+
+
+## Gesperrt: zu teuer oder (Wahrzeichen) schon gebaut. Die Wahl darf trotzdem darauf stehen.
+func bm_locked(i: int) -> bool:
+	var type := bm_kind(i)
+	if type == "":
+		return true
+	return game.has_unique(me, type) or not Res.covers(game.players[me].res, game.cost_of(type))
+
+
+## Schritt im Bau-Panel mit den Richtungstasten: waagrecht innerhalb der Reihe, senkrecht in die nächste belegte
+## Reihe (auf die nächstgelegene Spalte).
+func bm_move(dx: int, dy: int) -> void:
+	var i := bm_sel if bm_kind(bm_sel) != "" else bm_first()
+	if i < 0:
+		return
+	var row := i / BM_COLS
+	var col := i % BM_COLS
+	if dx != 0:
+		col = posmod(col + dx, (menu[row] as Array).size())
+	elif dy != 0:
+		for k in menu.size():
+			row = posmod(row + dy, menu.size())
+			if not (menu[row] as Array).is_empty():
+				break
+		col = mini(col, (menu[row] as Array).size() - 1)
+	bm_sel = row * BM_COLS + col
+
+
+## Erster belegter Platz (für die Wahl mit Tasten).
+func bm_first() -> int:
+	for row in menu.size():
+		if not (menu[row] as Array).is_empty():
+			return row * BM_COLS
+	return -1
+
+
+func deny_bm(i: int) -> void:
+	_deny = 1.0
+	_deny_slot = -1
+	_deny_pal = -1
+	_deny_tr = -1
+	_deny_bm = i
 
 
 func tr_panel() -> Rect2:
@@ -384,6 +509,7 @@ func tr_move(dx: int, dy: int) -> void:
 
 func deny_tr(i: int) -> void:
 	_deny = 1.0
+	_deny_bm = -1
 	_deny_slot = -1
 	_deny_pal = -1
 	_deny_tr = i
@@ -412,6 +538,7 @@ func pal_move(dx: int, dy: int) -> void:
 
 func deny_pal(i: int) -> void:
 	_deny = 1.0
+	_deny_bm = -1
 	_deny_slot = -1
 	_deny_tr = -1
 	_deny_pal = i
@@ -421,7 +548,7 @@ func slot_cost(i: int) -> Array:
 	match str(slots[i]):
 		"insulaner":
 			return game.islander_cost()
-		"waechter", "banner", "handel", "schmuck":
+		"bauen", "waechter", "banner", "handel", "schmuck":
 			return Res.empty()
 	return game.cost_of(str(slots[i]))
 
@@ -446,6 +573,8 @@ func neighbour_rect(k: int) -> Rect2:
 
 
 func slot_locked(i: int) -> bool:
+	if str(slots[i]) == "bauen":
+		return false
 	if game.has_unique(me, str(slots[i])):
 		return true
 	match str(slots[i]):
@@ -463,9 +592,15 @@ func ghost_decor() -> bool:
 	return ghost == "abriss" or (ghost != "" and not game.decor_spec(ghost).is_empty())
 
 
+## Ist das gerade gesetzte Teil ein Gebäude aus dem Bau-Panel?
+func ghost_house() -> bool:
+	return ghost != "" and bm_index(ghost) >= 0
+
+
 ## Kurzes rotes Aufleuchten der Kosten (Bau abgelehnt). Der Platz selbst bleibt, wo er ist.
 func deny(i: int) -> void:
 	_deny = 1.0
+	_deny_bm = -1
 	_deny_slot = i
 	_deny_tr = -1
 	_deny_pal = -1
@@ -547,7 +682,7 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			# Spitzhacke.
 			_line([c + Vector2(-11, 12), c + Vector2(8, -9)], col, 2.4)
 			draw_polyline(PackedVector2Array([c + Vector2(-6, -12), c + Vector2(4, -13), c + Vector2(12, -6), c + Vector2(14, 4)]), col, 3.0, true)
-		"wahrzeichen":
+		"wahrzeichen", "wahrzeichen_art":
 			# Turm mit Stern: das Wahrzeichen des Volks.
 			_line([c + Vector2(-9, 13), c + Vector2(-7, -5), c + Vector2(7, -5), c + Vector2(9, 13), c + Vector2(-9, 13)], col)
 			_line([c + Vector2(-10, -5), c + Vector2(10, -5)], col, 2.4)
@@ -556,6 +691,24 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			for k in 10:
 				star.append(c + Vector2(0, -13) + Vector2.from_angle(TAU * k / 10.0 - PI * 0.5) * (6.5 if k % 2 == 0 else 2.8))
 			draw_colored_polygon(star, col)
+		"bauen":
+			# Hammer über einem Giebel: das Bau-Panel.
+			_line([c + Vector2(-16, 13), c + Vector2(-16, 1), c + Vector2(-4, -9), c + Vector2(8, 1), c + Vector2(8, 13), c + Vector2(-16, 13)], col)
+			draw_rect(Rect2(c + Vector2(-8, 4), Vector2(7, 9)), col)
+			_line([c + Vector2(3, -2), c + Vector2(16, -15)], col, 2.6)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(9, -19), c + Vector2(17, -11), c + Vector2(20, -14), c + Vector2(12, -22)]), col)
+		"zivil":
+			# Garbe: Wohnen, Lager, Rohstoffe.
+			for k in 5:
+				_line([c + Vector2(0, 11), c + Vector2(-8 + k * 4, -11)], col, 1.8)
+			_line([c + Vector2(-6, 2), c + Vector2(6, 2)], col, 2.4)
+		"militaer":
+			_shield(c, 10.0, col)
+		"befestigung":
+			# Mauer mit Zinnen.
+			_line([c + Vector2(-12, 11), c + Vector2(-12, -9), c + Vector2(-7, -9), c + Vector2(-7, -4), c + Vector2(-2, -4), c + Vector2(-2, -9),
+				c + Vector2(3, -9), c + Vector2(3, -4), c + Vector2(8, -4), c + Vector2(8, -9), c + Vector2(12, -9), c + Vector2(12, 11), c + Vector2(-12, 11)], col)
+			_line([c + Vector2(-12, 1), c + Vector2(12, 1)], col, 1.4)
 		"handel":
 			# Zwei Pfeile gegeneinander: geben und nehmen.
 			_line([c + Vector2(-15, -6), c + Vector2(13, -6)], col, 2.2)
@@ -671,7 +824,7 @@ func _bar() -> void:
 		var kind := str(slots[i])
 		var locked := slot_locked(i)
 		var state := ""
-		if ghost == kind or (kind == "handel" and tr_open):
+		if ghost == kind or (kind == "handel" and tr_open) or (kind == "bauen" and (bm_open or ghost_house())):
 			state = "selected"
 		elif locked:
 			state = "disabled"
@@ -699,6 +852,8 @@ func _bar() -> void:
 			_costs(cost_c, slot_cost(i), _deny if i == _deny_slot else 0.0)
 	if pal_open:
 		_palette()
+	if bm_open:
+		_menu()
 	if tr_open:
 		_trade()
 
@@ -808,6 +963,60 @@ func _palette() -> void:
 			x += 26.0
 
 
+## Das Bau-Panel: links je Reihe das Zeichen ihrer Art, rechts die Gebäude mit Bild und Preis.
+func _menu() -> void:
+	_box("tafel", bm_panel())
+	for row in menu.size():
+		var head := bm_head(row)
+		var kind := str(BM_KINDS[row])
+		if (menu[row] as Array).is_empty():
+			continue
+		_glyph("wahrzeichen_art" if kind == "wahrzeichen" else kind, head.get_center(), UITheme.GOLD_SHADE)
+		for col in (menu[row] as Array).size():
+			var i: int = row * BM_COLS + col
+			var type := str(menu[row][col])
+			var rect := bm_rect(i)
+			var locked := bm_locked(i)
+			var state := ""
+			if ghost == type:
+				state = "selected"
+			elif i == bm_sel or i == bm_hover:
+				state = "focus"
+			elif locked:
+				state = "disabled"
+			_box("neutral", rect, state)
+			var art := Rect2(rect.position + Vector2((rect.size.x - 46.0) * 0.5, 3), Vector2(46, 46))
+			if _thumbs.has(type):
+				draw_texture_rect(_thumbs[type], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
+			else:
+				_glyph(type, art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
+			_small_costs(rect, game.cost_of(type), _deny if i == _deny_bm else 0.0)
+
+
+## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot.
+func _small_costs(rect: Rect2, cost: Array, alarm: float) -> void:
+	var fb := UITheme.font_bold()
+	var shown := 0
+	var wide := false
+	for r in cost.size():
+		if int(cost[r]) > 0:
+			shown += 1
+			wide = wide or int(cost[r]) >= 10
+	var pitch := minf(26.0 if not wide else 30.0, (rect.size.x - 4.0) / maxf(1.0, shown))
+	var x := rect.get_center().x - shown * pitch * 0.5
+	for r in cost.size():
+		var n := int(cost[r])
+		if n <= 0:
+			continue
+		var lack: bool = int(game.players[me].res[r]) < n
+		draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 17, 12, 12), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
+		if lack and alarm > 0.0:
+			col = col.lerp(Color("#ffd9cc"), alarm)
+		_txt(fb, Vector2(x + 12, rect.end.y - 6), str(n), 12, col)
+		x += pitch
+
+
 ## Schild am Ziel unter dem Zeiger: Münze und Rest der Quelle, darunter die Arbeitsplätze (besetzt / frei).
 func _hover() -> void:
 	if hover.is_empty() or ghost != "":
@@ -867,7 +1076,7 @@ func _hints() -> void:
 		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
 	elif ghost != "":
 		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
-	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0):
+	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0) or (bm_open and bm_sel >= 0):
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
 	elif not hover.is_empty():
 		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
@@ -941,6 +1150,22 @@ func layout_findings() -> Array[String]:
 	for i in 2:
 		if not won_panel().encloses(won_rect(i)) or won_rect(i).size.y < 44.0:
 			out.append("Knopf der Siegertafel")  # i18n: aus
+	# Das Bau-Panel liegt über der Leiste (an Stelle der Schmucktafel): ganz im Bild, Plätze groß genug, und es
+	# verdeckt weder Vorrat noch Leiste noch Fingerknöpfe.
+	var bm := bm_panel()
+	if not Rect2(Vector2.ZERO, size).encloses(bm):
+		out.append("Bau-Panel ragt aus dem Bild")  # i18n: aus
+	if BM_SLOT.x < 44.0 or BM_SLOT.y < 44.0:
+		out.append("Plätze des Bau-Panels zu klein")  # i18n: aus
+	var below: Array = [STOCK, FOLK, WEHR, WAPPEN]
+	for i in slots.size():
+		below.append(bar_rect(i))
+	for i in FINGER_CMDS.size():
+		below.append(finger_rect(i))
+	for r in below:
+		if bm.intersects(r):
+			out.append("Bau-Panel verdeckt eine feste Fläche")  # i18n: aus
+			break
 	# Die Handelstafel steht am selben Ort und ist nie größer als die Schmucktafel.
 	if not pal_panel().encloses(tr_panel()):
 		out.append("Handelstafel größer als die Schmucktafel")  # i18n: aus

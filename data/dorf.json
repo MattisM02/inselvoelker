@@ -166,6 +166,12 @@
     "waldlaeufer": [["holzstapel", -5.4, 3.2, 2], ["lagerfeuer", 5.2, 4.2, 0], ["bank", 6.6, 3.0, 6]],
     "seefahrerbund": [["fahne", -4.8, 4.4, 0], ["laterne", 4.8, 4.4, 0], ["faesser", -5.8, 2.6, 0]]
   },
+  "build_menu": {
+    "zivil": ["huette", "lager", "acker", "pferch"],
+    "militaer": ["schmiede", "kaserne"],
+    "befestigung": [],
+    "wahrzeichen": ["wahrzeichen"]
+  },
   "build_order": [
     "huette",
     "lager",
