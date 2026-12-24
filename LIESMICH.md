@@ -61,6 +61,7 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 | N | RT: Schnelltaste zu „Zug beenden“ |
 | V | Verlauf der Ereignisse auf/zu |
 | K | Rechter Stickdruck: Volkskarte |
+| F | Linker Stickdruck: Archipel, Feld-Cursor (A öffnet die Feldkarte, X baut aus, B zurück) |
 | I | Y in der Lobby (Völker-Infos); im Archipel: Erklärung zum gewählten Gebäude (Controller: Menü/Options) |
 | F1 | Y in der Lobby (Völker-Infos); im Archipel: Anleitung |
 

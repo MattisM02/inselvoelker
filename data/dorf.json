@@ -219,6 +219,24 @@
     "offer_seconds": 45
   },
   "fog": {"islander": 10.0, "guard": 14.0, "building": 8.0},
+  "goals": {"dorf": {"choices": [20, 30, 40], "default": 30}, "reich": {"choices": [100, 150, 200], "default": 150}},
+  "traits": {
+    "waldlaeufer": {"work": {"wood": 0.8}},
+    "bergvolk": {"work": {"ore": 0.8}, "craft": 0.8},
+    "handelsliga": {"carry": 1},
+    "seefahrerbund": {"sight": 1.25, "guard_speed": 1.15}
+  },
+  "sky": {
+    "dawn": 6.0,
+    "dusk": 21.0,
+    "day_seconds": 600.0,
+    "night_seconds": 90.0,
+    "start_hour": 9.0,
+    "weather": [["klar", 1.0, 200.0], ["wolkig", 0.6, 90.0], ["klar", 1.0, 140.0], ["regen", 0.6, 70.0], ["wolkig", 0.4, 60.0], ["klar", 1.0, 220.0], ["nebel", 0.35, 60.0]],
+    "night_work": 1.15,
+    "rain_speed": 0.9,
+    "fog_sight": 0.8
+  },
   "bandits": {
     "camps": 3,
     "r": 4.5,

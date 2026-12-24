@@ -181,6 +181,8 @@ func selection(dev: int) -> Dictionary:
 		return {}
 	var g: AGame = s.game
 	var p := g.current
+	if s.looking():
+		return {}  # Feld-Cursor: die Karte gehört dem Feld, das A geöffnet hat.
 	match s.mode:
 		"main":
 			var id: String = s.bar.current()
@@ -307,10 +309,10 @@ func open_at(pos: Vector2) -> bool:
 
 
 ## Karte zu Ziel t öffnen und festhalten (Maus oder Finger).
-func open_target(t: Dictionary) -> bool:
+func open_target(t: Dictionary, dev := InputRouter.KEYBOARD) -> bool:
 	t["mouse"] = true
 	t["pinned"] = true
-	device = InputRouter.KEYBOARD
+	device = dev
 	_turn = s.game.turn
 	_mode = s.mode
 	_sel_key = str(selection(device).get("key", ""))
@@ -375,7 +377,7 @@ func upgrade_state(t: Dictionary) -> Dictionary:
 	if t.is_empty() or str(t.get("id", "")) != "prod" or not t.has("slot") or int(t.slot) != AGame.CENTER_SLOT or not bool(t.get("mouse", false)):
 		return {}
 	var g: AGame = s.game
-	if s.mode != "main" or not s._owns(InputRouter.KEYBOARD) or int(t.p) != g.current:
+	if (s.mode != "main" and not s.looking()) or not s._owns(device) or int(t.p) != g.current:
 		return {}
 	var b = g.slots[t.hex][t.slot]
 	if b == null or b.kind != "prod" or int(b.owner) != g.current or int(b.level) >= AGame.MAX_LEVEL:

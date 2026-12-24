@@ -1059,6 +1059,7 @@ func _bot_stepped(what: String, seen: int) -> void:
 
 func show_main() -> void:
 	mode = "main"
+	_look = false
 	_map_site = false
 	view.set_targets("", [], Color.WHITE)
 	bar.close()
@@ -1173,6 +1174,7 @@ func _site_dist(pos: Vector2) -> float:
 ## info (nur Feldwahl): siehe _pick_info; seine gesperrten Felder kommen zu den wählbaren ids dazu.
 func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_back := Callable(), info := {}) -> void:
 	mode = "pick"
+	_look = false
 	bar.close()
 	_leave_field()
 	# Automatische Kamerafahrt: näher heran, die Kamera folgt dann der Auswahl.
@@ -1205,6 +1207,71 @@ func pick_board(kind: String, ids: Array, prompt: String, on_pick: Callable, on_
 	_pick_note()
 	if ids.is_empty() and on_back.is_valid():
 		on_back.call()
+
+
+## Feld-Cursor (Controller/Tastatur im eigenen Zug): die Feldwahl "pick" über alle sichtbaren Felder. A öffnet die
+## Karte des Felds (a_explain.gd, wie Klick/Tipp), X baut aus, B schließt die Karte, dann den Cursor.
+var _look := false
+
+
+func looking() -> bool:
+	return _look and mode == "pick"
+
+
+## Taste Feld-Cursor (Tastatur F, linker Stickdruck): ein- und ausschalten. false, wenn es gerade nichts zu tun gibt.
+func toggle_look(device: int) -> bool:
+	if looking():
+		if not _owns(device):
+			return false
+		_look_exit()
+		return true
+	if mode != "main" or not _owns(device) or is_paused() or hud.base.is_history_open() or explain.is_open():
+		return false
+	var ids: Array = game.visible.keys()
+	if ids.is_empty():
+		return false
+	pick_board("hex", ids, "Feld ansehen", _look_open, _look_exit)
+	_look = true
+	_look_device = device
+	hud.set_hints(_kind(), "A: Karte des Felds · B: zurück · LB/RB: Zoom", true)
+	Audio.play("ui_confirm", -6.0)
+	return true
+
+
+var _look_device := InputRouter.KEYBOARD
+
+
+## X auf der offenen Karte: Feld ausbauen (derselbe Weg wie Klick), danach bleibt der Cursor auf dem Feld.
+func _look_upgrade() -> void:
+	var hi := _sel
+	if not explain.upgrade():
+		return
+	explain.close()
+	if mode == "main" and toggle_look(_look_device):
+		_sel = hi
+		view.set_selected(_sel)
+		_look_open(hi)
+
+
+func _look_exit() -> void:
+	explain.close()
+	_look = false
+	_marks.show_items([])
+	show_main()
+
+
+## A auf einem Feld: seine Karte (wie Klick/Tipp); der Cursor bleibt sichtbar und führt die offene Karte weiter.
+func _look_open(hi: int) -> void:
+	explain.open_target(explain._field_target(hi), _look_device)
+	view.set_targets("hex", _pick_ids, vm.players[game.current].color(), [])
+	view.set_selected(_sel)
+	hud.set_hints(_kind(), "Links/Rechts: Feld · X: ausbauen · B: Karte zu", true)
+
+
+## Cursor weitergewandert: eine offene Karte zeigt das neue Feld.
+func _look_moved() -> void:
+	if explain.is_open():
+		explain.open_target(explain._field_target(_sel), _look_device)
 
 
 ## Infozeile der Feldwahl: Aufforderung und Belegung des gewählten Felds, bei gesperrten Feldern der Grund.
@@ -1248,10 +1315,14 @@ func _pick_input(cmd: StringName, device: int) -> void:
 			_sel = lost_target(view, _pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
 		_pick_note()
+		if _look:
+			_look_moved()
 	elif cmd == &"x":
 		_sel = view.cycle_selection(_pick_kind, _pick_ids, _sel)
 		view.set_selected(_sel)
 		_pick_note()
+		if _look:
+			_look_moved()
 	elif cmd == &"accept" and _sel >= 0:
 		if _pick_info.has(_sel) and bool(_pick_info[_sel].blocked) and not _pick_info[_sel].has("open"):
 			Audio.play("not_allowed", -8.0)
@@ -2083,6 +2154,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"explain_up":
 		explain.upgrade()
 		return
+	if looking() and cmd == &"x" and explain.is_open() and _owns(device):
+		_look_upgrade()
+		return
+	if cmd == &"look" and toggle_look(device):
+		return
 	# Volkskarte: offen ruhen die übrigen Tasten ihres Geräts; K öffnet sie für den eigenen Spieler.
 	if volk.handle(device, cmd):
 		return
@@ -2255,6 +2331,9 @@ func _is_explain(device: int, cmd: StringName) -> bool:
 
 ## Einzelner Joy-Con: seine einzige Mitteltaste ist die Pause, die Erklärung liegt auf dem Stickdruck.
 func _on_any_button(device: int) -> void:
+	if game != null and device != InputRouter.KEYBOARD and InputRouter.last_button == JOY_BUTTON_LEFT_STICK \
+			and not ControllerType.is_sideways(InputRouter.device_kind(device)) and toggle_look(device):
+		return
 	if explain != null and device != InputRouter.KEYBOARD and InputRouter.last_button == JOY_BUTTON_LEFT_STICK \
 			and ControllerType.is_sideways(InputRouter.device_kind(device)) and not is_paused():
 		# Reihum: Erklärung, Volkskarte, zu (der einzelne Joy-Con hat nur diesen einen Stickdruck).
