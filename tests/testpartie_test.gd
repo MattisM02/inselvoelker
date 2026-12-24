@@ -2117,7 +2117,7 @@ func test_new_game_flow() -> void:
 	if not check(await wait_screen("menu"), "Hauptmenü erreicht (Neues Spiel)"):
 		return
 	var menu = _main.get("_menu_layer").get_child(0)
-	eq(menu._items.map(func(it): return it.id), ["new", "tutorial", "test", "options", "quit"], "Einträge ohne Spielstände (mit --dev)")
+	eq(menu._items.map(func(it): return it.id), ["new", "tutorial", "aufbau", "test", "options", "quit"], "Einträge ohne Spielstände (mit --dev)")
 	eq(menu._buttons[menu._index].id, "new", "Fokus auf Neues Spiel")
 	# Esc in einer Tafel = Zurück.
 	press(&"accept")
@@ -2132,7 +2132,7 @@ func test_new_game_flow() -> void:
 	eq(menu._buttons[menu._index].id, "options", "Hoch von oben: untere Zeile (Optionen)")
 	press(&"right")
 	eq(menu._buttons[menu._index].id, "quit", "Rechts: Spiel beenden")
-	check(menu._buttons[3].get_parent() == menu._buttons[4].get_parent(), "Optionen und Spiel beenden in einer Zeile")
+	check(menu._buttons[4].get_parent() == menu._buttons[5].get_parent(), "Optionen und Spiel beenden in einer Zeile")
 	press(&"right")
 	eq(menu._buttons[menu._index].id, "options", "Rechts im Kreis: Optionen")
 	press(&"left")

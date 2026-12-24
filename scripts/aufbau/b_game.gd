@@ -18,7 +18,7 @@ const CONFIG_PATH := "res://data/aufbau.json"
 const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
 const KINDS: Array[String] = ["road", "settlement", "city", "landmark"]
 ## Wie weit ein Insulaner ins Feld hineingeht (0 = Feldmitte, 1 = bleibt an der Ecke).
-const FIELD_SPOT := 0.42
+const FIELD_SPOT := 0.6
 
 var cfg := {}
 var acfg := {}
