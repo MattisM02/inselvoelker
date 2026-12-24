@@ -69,6 +69,9 @@ static func refresh_all(tree: SceneTree) -> void:
 	if tree == null or tree.root == null:
 		return
 	for row in tree.root.find_children("*", "HBoxContainer", true, false):
+		# Eine neu gebaute Zeile gibt ihre alten Teile frei (z. B. die Erklärungszeile im Archipel).
+		if not is_instance_valid(row):
+			continue
 		if not row.has_meta("key_hints"):
 			if row.has_meta("pairs"):
 				fill_pairs(row, row.get_meta("pairs_kind", "keyboard"), row.get_meta("pairs"))
