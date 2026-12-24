@@ -8,6 +8,9 @@ extends Node3D
 ## fig_rig.gd das Material, die Nummern stehen in fig_posen.gd und fig_tiere.gd.
 
 signal angekommen(id: int)
+## Ein Insulaner hat in seiner Arbeit einen Augenblick aus P.EREIGNISSE erreicht ("schlag", "stich", "wurf", …):
+## jetzt gehören Ton, Späne und das Zucken des Rohstoffs hin.
+signal ereignis(id: int, name: String)
 
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
 const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
@@ -199,9 +202,11 @@ func schritt(delta: float) -> void:
 	for key in _mm:
 		_mm[key].n = 0
 	var da: Array = []
+	var faellig: Array = []
 	for id in _figuren:
 		var f: Dictionary = _figuren[id]
 		var art: Dictionary = _arten[f.art]
+		var takt_alt: float = f.takt
 		if f.ziel != null:
 			var to: Vector3 = f.ziel - f.ort
 			if not f.frei:
@@ -232,6 +237,9 @@ func schritt(delta: float) -> void:
 				f.takt = 0.0
 			f.ruhe_bis -= delta
 			f.takt += float(art.tempo[f.anim]) * f.tempo * f.eile * delta
+		if f.art == "mensch":
+			for name in P.ereignisse(f.anim, takt_alt, f.takt):
+				faellig.append([id, name])
 		f.takt = fposmod(f.takt, TAU)
 		f.blende = maxf(0.0, f.blende - delta / BLENDE)
 		f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, delta * 9.0))
@@ -246,6 +254,8 @@ func schritt(delta: float) -> void:
 		(_mm[key].mm as MultiMesh).visible_instance_count = _mm[key].n
 	for id in da:
 		angekommen.emit(id)
+	for e in faellig:
+		ereignis.emit(e[0], e[1])
 
 
 func _zeichne(mesh: Mesh, rig: Dictionary, xf: Transform3D, daten: Color) -> void:

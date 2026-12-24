@@ -108,7 +108,7 @@ static func _beine(st: SurfaceTool, hose: Color, stiefel: Color) -> void:
 		var schien := P.SL if side > 0.0 else P.SR
 		teil(st, box(0.17, 0.3, 0.18), at(side * 0.11, 0.43, 0), hose, bein)
 		teil(st, box(0.15, 0.2, 0.16), at(side * 0.11, 0.22, 0), hose.darkened(0.08), schien)
-		teil(st, box(0.18, 0.12, 0.27), at(side * 0.11, 0.06, 0.04), stiefel, schien)
+		teil(st, box(0.18, 0.12, 0.27), at(side * 0.11, 0.06, 0.04), stiefel, P.FL if side > 0.0 else P.FR)
 
 
 static func _arme(st: SurfaceTool, aermel: Color) -> void:

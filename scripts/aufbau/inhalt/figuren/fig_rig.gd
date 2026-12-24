@@ -13,7 +13,8 @@ extends RefCounted
 ## Ecken: COLOR = Farbe, UV.x = Gelenk, UV.y = Maske (0 fest, 1 Haut, 2 Haar, 3 Stoff/Wolle/Gefieder),
 ## UV2.x = Werkzeug-Nummer (0 = immer sichtbar, sonst nur, wenn die Tätigkeit dieses Werkzeug zeigt).
 
-## Stützstellen je Durchlauf; dazwischen mischt der Shader linear.
+## Stützstellen je Durchlauf; dazwischen mischt der Shader linear. Ein Gerüst kann mehr verlangen (neu(..., proben)):
+## Die Menschen nehmen 64, damit ein Aufprall hart bleibt.
 const PROBEN := 24
 
 const SHADER := """
@@ -26,14 +27,20 @@ uniform int proben = 24;
 uniform int anzahl = 1;
 varying vec3 tint;
 
-mat3 dreh(vec3 e) {
-	float cx = cos(e.x); float sx = sin(e.x);
-	float cy = cos(e.y); float sy = sin(e.y);
-	float cz = cos(e.z); float sz = sin(e.z);
-	mat3 rx = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cx, sx), vec3(0.0, -sx, cx));
-	mat3 ry = mat3(vec3(cy, 0.0, -sy), vec3(0.0, 1.0, 0.0), vec3(sy, 0.0, cy));
-	mat3 rz = mat3(vec3(cz, sz, 0.0), vec3(-sz, cz, 0.0), vec3(0.0, 0.0, 1.0));
-	return ry * rx * rz;
+// Drehung aus einem Drehvektor (Achse mal Winkel). Solche Vektoren lassen sich ohne Sprünge mischen.
+mat3 dreh(vec3 r) {
+	float w = length(r);
+	if (w < 0.00001) {
+		return mat3(1.0);
+	}
+	vec3 k = r / w;
+	float s = sin(w);
+	float c = cos(w);
+	float u = 1.0 - c;
+	return mat3(
+		vec3(c + k.x * k.x * u, k.x * k.y * u + k.z * s, k.x * k.z * u - k.y * s),
+		vec3(k.x * k.y * u - k.z * s, c + k.y * k.y * u, k.y * k.z * u + k.x * s),
+		vec3(k.x * k.z * u + k.y * s, k.y * k.z * u - k.x * s, c + k.z * k.z * u));
 }
 
 vec4 probe(int anim, int a, int b, float t, int j) {
@@ -107,7 +114,7 @@ void fragment() {
 """
 
 
-## Eine Pose: Drehung je Gelenk (Euler wie Basis.from_euler), Versatz der ganzen Figur, gezeigtes Werkzeug.
+## Eine Pose: Drehung je Gelenk (Euler wie Basis.from_euler; die Textur speichert sie als Drehvektor), Versatz der ganzen Figur, gezeigtes Werkzeug.
 class Pose:
 	var d: Array = []
 	var ort := Vector3.ZERO
@@ -123,10 +130,10 @@ static var _cache := {}
 
 ## Gerüst anlegen. gelenke: Array aus [Name, Elter (-1 = keiner), Drehpunkt]. namen: Tätigkeiten in der
 ## Reihenfolge ihrer Nummern. posen: `func(nr: int, t: float, p: Pose)` füllt die Pose zum Takt t (0..1).
-static func neu(name: String, gelenke: Array, namen: Array, posen: Callable) -> Dictionary:
+static func neu(name: String, gelenke: Array, namen: Array, posen: Callable, proben := PROBEN) -> Dictionary:
 	if _cache.has(name):
 		return _cache[name]
-	var rig := {"name": name, "gelenke": gelenke, "posen": posen, "namen": namen, "index": {}}
+	var rig := {"name": name, "gelenke": gelenke, "posen": posen, "namen": namen, "index": {}, "proben": proben}
 	for i in gelenke.size():
 		rig.index[str(gelenke[i][0])] = i
 	_cache[name] = rig
@@ -168,27 +175,51 @@ static func punkt(rig: Dictionary, nr: int, t: float, gelenk: int, ruhe: Vector3
 	return gelenk_xf(rig, nr, t, gelenk) * ruhe
 
 
-## Posen-Textur: Zeile = Tätigkeit, je Stützstelle (gelenke + 1) Texel: Drehungen, dann Versatz (w = Werkzeug).
+## Posen-Textur: Zeile = Tätigkeit, je Stützstelle (gelenke + 1) Texel: Drehvektoren (Achse mal Winkel), dann
+## Versatz (w = Werkzeug). Drehvektoren schließen stetig an die vorige Stützstelle an, auch über das Ende hinweg.
 static func posen_bild(rig: Dictionary) -> Image:
 	var n: int = (rig.gelenke as Array).size()
 	var anims: int = (rig.namen as Array).size()
-	var breite := PROBEN * (n + 1)
+	var proben: int = rig.get("proben", PROBEN)
+	var breite := proben * (n + 1)
 	var daten := PackedFloat32Array()
 	daten.resize(breite * anims * 4)
 	for nr in anims:
-		for s in PROBEN:
-			var p := pose(rig, nr, float(s) / PROBEN)
-			var o := (nr * breite + s * (n + 1)) * 4
-			for j in n:
-				var e: Vector3 = p.d[j]
-				daten[o + j * 4] = e.x
-				daten[o + j * 4 + 1] = e.y
-				daten[o + j * 4 + 2] = e.z
-			daten[o + n * 4] = p.ort.x
-			daten[o + n * 4 + 1] = p.ort.y
-			daten[o + n * 4 + 2] = p.ort.z
-			daten[o + n * 4 + 3] = float(p.wz)
+		var vor: Array = []
+		vor.resize(n)
+		vor.fill(Vector3.ZERO)
+		# Zwei Runden: Die zweite schließt die erste Stützstelle an die letzte an.
+		for runde in 2:
+			for s in proben:
+				var p := pose(rig, nr, float(s) / proben)
+				var o := (nr * breite + s * (n + 1)) * 4
+				for j in n:
+					var e := drehvektor(p.d[j], vor[j])
+					vor[j] = e
+					daten[o + j * 4] = e.x
+					daten[o + j * 4 + 1] = e.y
+					daten[o + j * 4 + 2] = e.z
+				daten[o + n * 4] = p.ort.x
+				daten[o + n * 4 + 1] = p.ort.y
+				daten[o + n * 4 + 2] = p.ort.z
+				daten[o + n * 4 + 3] = float(p.wz)
 	return Image.create_from_data(breite, anims, false, Image.FORMAT_RGBAF, daten.to_byte_array())
+
+
+## Euler-Drehung (wie Basis.from_euler) als Drehvektor, und zwar als der, der `nah` am nächsten liegt
+## (dieselbe Drehung lässt sich um volle Umläufe versetzt schreiben).
+static func drehvektor(euler: Vector3, nah := Vector3.ZERO) -> Vector3:
+	var q := Basis.from_euler(euler).get_rotation_quaternion()
+	var winkel := q.get_angle()
+	if winkel < 0.000001:
+		return Vector3.ZERO if nah.length() < PI else nah.normalized() * TAU
+	var achse := q.get_axis().normalized()
+	var best := achse * winkel
+	for k in [-1.0, 1.0]:
+		var anders: Vector3 = achse * (winkel + TAU * float(k))
+		if anders.distance_squared_to(nah) < best.distance_squared_to(nah):
+			best = anders
+	return best
 
 
 static func rig_bild(rig: Dictionary) -> Image:
@@ -218,7 +249,7 @@ static func material(rig: Dictionary) -> ShaderMaterial:
 	mat.set_shader_parameter("posen", ImageTexture.create_from_image(posen_bild(rig)))
 	mat.set_shader_parameter("rig", ImageTexture.create_from_image(rig_bild(rig)))
 	mat.set_shader_parameter("gelenke", (rig.gelenke as Array).size())
-	mat.set_shader_parameter("proben", PROBEN)
+	mat.set_shader_parameter("proben", int(rig.get("proben", PROBEN)))
 	mat.set_shader_parameter("anzahl", (rig.namen as Array).size())
 	rig.material = mat
 	return mat
