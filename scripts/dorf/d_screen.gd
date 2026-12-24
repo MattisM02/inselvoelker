@@ -60,6 +60,11 @@ var _ghost_rot := 0
 ## der Oberfläche ändern ihn nicht). null = noch nichts angetippt.
 var _finger_at = null
 var _finger_key := ""
+## Finger mit Bauteil in der Hand: 0 = Kontakt noch nicht entschieden, 1 = greift das Bauteil, -1 = fährt die Kamera.
+var _grab := 0
+var _grab_off := Vector2.ZERO
+## Greifradius (Bildpunkte) um das Bauteil: Wer hier aufsetzt und zieht, nimmt es mit.
+const GRAB_PX := 120.0
 var _ghost_at := Vector2.ZERO
 var _ghost_valid := false
 ## Abriss: das Teil unter dem Zeiger ({} = nichts).
@@ -148,8 +153,9 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			peoples.append(str(s.get("people", "bergvolk")))
 		game = DGame.new()
 		var goal := str(options.get("goal", "frei"))
+		var fight := str(options.get("fight", "raeuber"))
 		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()), str(options.get("wild", "mittel")),
-			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0)
+			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0, fight, fight != "friedlich")
 	me = 0
 	bots = {}
 	for p in mini(seats.size(), game.players.size()):
@@ -397,7 +403,8 @@ const MARKET_BUILDINGS := 5
 
 
 func music_mood() -> String:
-	if not game.guards(me).is_empty():
+	# Wehrmusik erst mit eigenen Wächtern (der Anführer allein zählt nicht).
+	if game.guards(me).any(func(i): return not bool(i.get("hero", false))):
 		return "dorf_wehr"
 	var done := 0
 	for b in game.buildings:
@@ -499,6 +506,13 @@ func _aim() -> void:
 	var at = null if (_mouse and hud.covers(px)) or is_paused() else world.ground_at(px, blick)
 	if hud.finger and _mouse and not is_paused():
 		at = _finger_at
+	if not InputRouter.finger_down():
+		_grab = 0
+	if hud.finger and hud.ghost != "" and not is_paused():
+		# Finger: Das Bauteil liegt, wo es zuletzt hingelegt wurde (nie am Zeiger), bis Häkchen oder X.
+		if _finger_at == null:
+			_finger_at = world.ground_at(hud.size * 0.5, blick)
+		at = _finger_at
 	if hud.ghost != "":
 		hud.hover = {}
 		world.mark("", -1, blick)
@@ -570,7 +584,9 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	var fb := hud.finger_hit(pos)
 	if fb >= 0:
-		InputRouter.claim_pointer(DHud.FINGER_CMDS[fb])
+		# Häkchen bei ungültigem Platz: gesperrt.
+		var fc: StringName = DHud.FINGER_CMDS[fb]
+		InputRouter.claim_pointer(&"d_none" if fc == &"accept" and not hud.ghost_ok else fc)
 		return
 	hud.tr_hover = hud.tr_hit(pos)
 	if hud.tr_hover >= 0:
@@ -600,8 +616,10 @@ func _on_pointer(pos: Vector2) -> void:
 			return
 		var key := ""
 		if hud.ghost != "":
-			var cell := Vector2i((at as Vector2 / TOUCH_CELL).round())
-			key = "dorf_bau:%s:%d:%d" % [hud.ghost, cell.x, cell.y]  # i18n: aus
+			# Bauteil in der Hand: Tippen legt es nur dorthin, gebaut wird erst mit dem Häkchen (wie Clash of Clans).
+			if not InputRouter.touch_probe:
+				_finger_at = at
+			return
 		else:
 			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
 			if not hit.is_empty():
@@ -638,6 +656,21 @@ func _on_wheel(step: int, pos: Vector2) -> void:
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 	if world != null and not is_paused() and _inside(pos):
 		var sc := 1.0 if _half.is_empty() else float(_half.scale)
+		if button == MOUSE_BUTTON_LEFT and InputRouter.touch_mode and hud.finger and hud.ghost != "":
+			# Finger mit Bauteil: Wer auf dem Bauteil aufsetzt, zieht es mit (der Abstand bleibt); sonst fährt die Kamera.
+			var here := _local(pos)
+			if _grab == 0:
+				var start := here - rel / sc
+				var from = _finger_at
+				var sp = world.screen_of(from, 0.0, blick) if from != null else null
+				_grab = 1 if sp != null and (sp as Vector2).distance_to(start) <= GRAB_PX else -1
+				if _grab == 1:
+					_grab_off = (sp as Vector2) - start
+			if _grab == 1:
+				var to = world.ground_at(here + _grab_off, blick)
+				if to != null:
+					_finger_at = to
+				return
 		steuerung.on_drag(button, rel / sc, _local(pos))
 
 
@@ -809,6 +842,7 @@ func _choose(i: int) -> void:
 	hud.pal_open = false
 	hud.pal_sel = -1
 	hud.ghost = kind
+	_ghost_start()
 	hud.bar_sel = -1
 	if kind == "banner":
 		ton.melde("einheit_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
@@ -826,6 +860,7 @@ func _choose_pal(i: int) -> void:
 		return
 	_last_decor = str(hud.palette[i])
 	hud.ghost = _last_decor
+	_ghost_start()
 	hud.pal_open = false
 	hud.pal_sel = -1
 	_ghost_rot = 0
@@ -893,8 +928,16 @@ func _on_released(device: int, cmd: StringName) -> void:
 		Audio.play("ui_move")
 
 
+## Finger: Das Bauteil erscheint in der Bildmitte und lässt sich von dort verschieben.
+func _ghost_start() -> void:
+	if InputRouter.touch_mode:
+		_finger_at = world.ground_at(hud.size * 0.5, blick)
+
+
 func _stop_ghost() -> void:
 	hud.ghost = ""
+	_finger_at = null
+	_finger_key = ""
 	_painting = false
 	_raze = {}
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
@@ -1052,6 +1095,15 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 				ton.melde("sieg", {"p": int(data.p)})
 		"won":
 			_show_won(int(data.p))
+		# Kampf: Wer einen Wächter verliert oder geplündert wird, hört es.
+		"guard_lost":
+			if _mine_p(int(data.p)):
+				ton.melde("rueckzug", {"p": int(data.p)})
+		"plundered":
+			if _mine_p(int(data.from)):
+				ton.melde("warnung", {"p": int(data.from)})
+			elif _mine_p(int(data.p)):
+				ton.melde("sieg", {"p": int(data.p)})
 		"camp_cleared":
 			var c := game.camp(int(data.camp))
 			if not c.is_empty():

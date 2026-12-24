@@ -76,7 +76,7 @@ var reticle := false
 var finger := false
 ## Fingerknöpfe von rechts: Zurück, Grundriss drehen, Insulaner abrufen. Jeder hat seinen festen Platz und
 ## erscheint nur, wenn er gerade etwas tut.
-const FINGER_CMDS: Array[StringName] = [&"back", &"rb", &"x"]
+const FINGER_CMDS: Array[StringName] = [&"back", &"rb", &"x", &"accept"]
 const FINGER_BTN := Vector2(64, 56)
 ## Geteilter Bildschirm: Diese Hälfte wartet auf ihr Gerät (eine Taste eines weiteren Controllers tritt bei).
 var waiting := false
@@ -227,6 +227,9 @@ func _won_panel() -> void:
 
 
 func finger_rect(i: int) -> Rect2:
+	if FINGER_CMDS[i] == &"accept":
+		# Häkchen: fest über dem Zurück-Knopf am rechten Rand (eine Reihe höher, damit die Bildhälfte reicht).
+		return Rect2(finger_rect(0).position - Vector2(0, FINGER_BTN.y + 10.0), FINGER_BTN)
 	return Rect2(Vector2(size.x - 20.0 - (i + 1) * FINGER_BTN.x - i * 10.0, size.y - SLOT.y - 14.0 - 12.0 - FINGER_BTN.y), FINGER_BTN)
 
 
@@ -240,6 +243,9 @@ func finger_shown(i: int) -> bool:
 			return ghost != "" and ghost != "abriss"
 		&"x":
 			return ghost == "" and not hover.is_empty() and not pal_open and not tr_open
+		&"accept":
+			# Bestätigen: nur mit Bauteil in der Hand; das Loslassen des Fingers platziert nie.
+			return ghost != ""
 	return false
 
 
@@ -260,8 +266,18 @@ func _finger_buttons() -> void:
 		var col := UITheme.GOLD_LIGHT
 		match FINGER_CMDS[i]:
 			&"back":
-				_line([c + Vector2(12, 0), c + Vector2(-12, 0)], col, 3.5)
-				_line([c + Vector2(-3, -9), c + Vector2(-12, 0), c + Vector2(-3, 9)], col, 3.5)
+				if ghost != "":
+					# Abbrechen (X): verwirft das Bauteil in der Hand.
+					var no := Color(0.86, 0.45, 0.4)
+					_line([c + Vector2(-10, -10), c + Vector2(10, 10)], no, 4.0)
+					_line([c + Vector2(10, -10), c + Vector2(-10, 10)], no, 4.0)
+				else:
+					_line([c + Vector2(12, 0), c + Vector2(-12, 0)], col, 3.5)
+					_line([c + Vector2(-3, -9), c + Vector2(-12, 0), c + Vector2(-3, 9)], col, 3.5)
+			&"accept":
+				# Häkchen: grün bei gültigem Platz, sonst gedämpft (gesperrt).
+				var ok := Color(0.5, 0.82, 0.5) if ghost_ok else Color(0.5, 0.5, 0.46, 0.55)
+				_line([c + Vector2(-11, 1), c + Vector2(-3, 9), c + Vector2(12, -9)], ok, 4.5)
 			&"rb":
 				var pts: Array = []
 				for k in 10:

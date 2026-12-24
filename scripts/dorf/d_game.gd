@@ -58,6 +58,10 @@ var patches: Array = []
 ## schicken ab und zu einen Trupp, der aus dem größten Vorrat stiehlt, und lassen sich mit Wachen am Banner räumen.
 var wild := "aus"
 var camps: Array = []
+## Kampf-Schalter: "friedlich" (keine Räuber, keine Anführer), "raeuber" (Räuber, die sich wehren), "alle" (dazu
+## Plündern bei den Nachbarn). Mit Kampf hat jedes Volk genau einen Anführer (Helden-Bibliothek: Stärke je Volk).
+const FIGHTS: Array = ["friedlich", "raeuber", "alle"]
+var fight := "raeuber"
 ## Siegziel: "frei" (kein Ende), "wahrzeichen" (zuerst fertig gebaut), "dorf" (zuerst goal_n Bewohner), "reich" (zuerst
 ## goal_n im Vorrat), "raeuber" (alle Lager geräumt: wer die meisten geräumt hat). Weitere Ziele (etwa „letztes Volk“ mit
 ## dem Kampf) kommen in GOALS und _goal_winner dazu. Gewonnen ist einmal; die Partie läuft danach frei weiter.
@@ -107,10 +111,12 @@ static func load_config() -> Dictionary:
 
 # --- Aufbau der Welt --------------------------------------------------------------
 
-func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus", goal_name := "frei", goal_value := 0) -> void:
+func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus", goal_name := "frei", goal_value := 0,
+		fight_mode := "raeuber", with_heroes := false) -> void:
 	cfg = config
 	seed_value = world_seed
-	wild = wild_level if not bandit_level(wild_level).is_empty() else "aus"
+	fight = fight_mode if fight_mode in FIGHTS else "raeuber"
+	wild = wild_level if not bandit_level(wild_level).is_empty() and fight != "friedlich" else "aus"
 	var m: Dictionary = cfg.map
 	play_r = float(m.size) * 0.5
 	var n := people_ids.size()
@@ -135,6 +141,10 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 		var b := _add_building("dorfplatz", p, s.x, s.y, 0, true)
 		for k in int(cfg.start.islanders):
 			_add_islander(p, b)
+		if with_heroes and fight != "friedlich":
+			var hero := _add_islander(p, b)
+			hero.hero = true
+			hero.task = "guard"
 		# Jedes Volk beginnt mit seinen eigenen Dingen vor dem Dorfplatz (nur Aussehen). Sie sind geschenkt ("gift"):
 		# Abreißen geht, bringt aber nichts ein.
 		for e in (cfg.get("start_decor", {}) as Dictionary).get(str(players[p].people), []):
@@ -444,10 +454,11 @@ func islander_cost() -> Array:
 	return Res.from_dict(cfg.islander.cost)
 
 
+## Bewohner (der Anführer zählt nicht mit und braucht kein Bett).
 func pop(p: int) -> int:
 	var n := 0
 	for isl in islanders:
-		if int(isl.p) == p:
+		if int(isl.p) == p and not bool(isl.get("hero", false)):
 			n += 1
 	for b in buildings:
 		if int(b.p) == p:
@@ -1048,7 +1059,7 @@ func _add_islander(p: int, hall: Dictionary) -> Dictionary:
 	var k := _next_i
 	var spot := _wait_spot(hall, k)
 	var isl := {"id": k, "p": p, "x": spot.x, "z": spot.y, "task": "idle", "tk": "", "t": -1, "st": "idle",
-		"res": -1, "n": 0, "w": 0, "quit": false, "hx": spot.x, "hz": spot.y}
+		"res": -1, "n": 0, "w": 0, "quit": false, "hx": spot.x, "hz": spot.y, "hero": false}
 	_next_i += 1
 	islanders.append(isl)
 	return isl
@@ -1126,6 +1137,8 @@ func step() -> void:
 		_step_islander(isl)
 	for c in camps:
 		_step_camp(c)
+	if fight == "alle" and tick % int(_combat().get("plunder_every", 100)) == 0:
+		_plunder()
 	if tick % FOG_EVERY == 0:
 		for p in players.size():
 			_scout(p)
@@ -1165,6 +1178,7 @@ func _step_islander(isl: Dictionary) -> void:
 				b.work = int(b.work) - 1
 				if int(b.work) <= 0:
 					b.done = true
+					_builder_bonus(b)
 					event.emit("built", {"b": int(b.id), "p": int(b.p)})
 					_after_build(isl)
 			else:
@@ -1361,6 +1375,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var pace := float(cfg.islander.speed) / TICKS_PER_SECOND
 	if str(isl.get("task", "")) == "guard":
 		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0))
+	if bool(isl.get("hero", false)) and str(hero_power(int(isl.p)).get("art", "")) == "tempo_sicht":
+		pace *= 1.0 + float(hero_power(int(isl.p)).wert)
 	if weather_art() in ["regen", "sturm"]:
 		pace *= float(_sky().get("rain_speed", 1.0))
 	if not paths.is_empty():
@@ -1630,6 +1646,8 @@ func sight_of(isl: Dictionary) -> float:
 	var r := float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
 	if weather_art() == "nebel":
 		r *= float(_sky().get("fog_sight", 1.0))
+	if bool(isl.get("hero", false)) and hero_power(int(isl.p)).has("sicht"):
+		r *= 1.0 + float(hero_power(int(isl.p)).sicht)
 	return r * float(people_trait(int(isl.p), "sight", 1.0))
 
 
@@ -1660,6 +1678,117 @@ func _scout(p: int) -> void:
 	for b in buildings:
 		if int(b.p) == p:
 			_reveal(p, Vector2(b.x, b.z), float(btype(b).radius) + extra)
+
+
+# --- Kampf ------------------------------------------------------------------------
+
+const Held = preload("res://scripts/aufbau/inhalt/helden/held.gd")
+
+
+func _combat() -> Dictionary:
+	return cfg.get("combat", {})
+
+
+## Der Anführer eines Volks ({} = keiner, etwa friedlich).
+func hero_of(p: int) -> Dictionary:
+	for isl in islanders:
+		if int(isl.p) == p and bool(isl.get("hero", false)):
+			return isl
+	return {}
+
+
+## Stärke des Anführers aus der Helden-Bibliothek ({} ohne Anführer).
+func hero_power(p: int) -> Dictionary:
+	if hero_of(p).is_empty():
+		return {}
+	return Held.staerke(str(players[p].people))
+
+
+## Wächter eines Spielers am Lager (in Reichweite des Banners).
+func _siege_squad(c: Dictionary, p: int) -> Array:
+	if besiegers(c, p) == 0:
+		return []
+	var reach := float(cfg.bandits.siege_r) + float(cfg.guard.ring) + 3.0
+	return guards(p).filter(func(isl): return Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach)
+
+
+func _home_guards(p: int) -> Array:
+	return [] if bool(players[p].rally) else guards(p)
+
+
+## Kraft einer Gruppe: Wächter 10, Anführer 15 (Werte unter combat); die Stärke des Anführers (Ansturm im Angriff, Panzerung in der
+## Abwehr) wirkt auf alle in ihrem Umkreis. Gleichartige Stärken zählen nicht doppelt (je Volk ein Anführer).
+func _power(squad: Array, art: String) -> int:
+	var cb := _combat()
+	var n := 0
+	for isl in squad:
+		var base := float(cb.get("hero", 20)) if bool(isl.get("hero", false)) else float(cb.get("guard", 10))
+		var st := hero_power(int(isl.p))
+		var hero := hero_of(int(isl.p))
+		if str(st.get("art", "")) == art and not hero.is_empty() and Vector2(isl.x, isl.z).distance_to(Vector2(hero.x, hero.z)) <= float(st.radius) + 0.01:
+			base *= 1.0 + float(st.wert)
+		n += roundi(base)
+	return n
+
+
+## Ein Wächter (nie der Anführer) gibt auf und wird wieder ein freier Bewohner; die Waffe ist verloren.
+func _lose_guard(p: int, squad: Array) -> void:
+	for k in range(squad.size() - 1, -1, -1):
+		var isl: Dictionary = squad[k]
+		if not bool(isl.get("hero", false)):
+			_idle(isl)
+			event.emit("guard_lost", {"p": p, "isl": int(isl.id)})
+			return
+
+
+## Plündern (nur „alle“): Steht das Banner nah am Dorfplatz eines Nachbarn und sind die Angreifer stärker als seine
+## Wächter zu Hause, wandern regelmäßig ein paar Waren vom größten Vorrat herüber; sonst fällt ein Angreifer zurück.
+func _plunder() -> void:
+	var cb := _combat()
+	var reach := float(cb.get("plunder_r", 14.0))
+	for p in players.size():
+		var pl: Dictionary = players[p]
+		if not bool(pl.rally):
+			continue
+		var flag := Vector2(pl.rx, pl.rz)
+		for q in players.size():
+			if q == p or flag.distance_to(players[q].start) > reach:
+				continue
+			var squad := guards(p).filter(func(isl): return Vector2(isl.x, isl.z).distance_to(flag) <= float(cfg.guard.ring) + 4.0)
+			if squad.is_empty():
+				continue
+			var atk := _power(squad, "ansturm")
+			var dfn := _power(_home_guards(q), "panzerung")
+			if atk > dfn:
+				var res: Array = players[q].res
+				var best := 0
+				for r in Res.COUNT:
+					if int(res[r]) > int(res[best]):
+						best = r
+				var got := mini(int(cb.get("plunder_take", 2)), int(res[best]))
+				if got > 0:
+					res[best] = int(res[best]) - got
+					players[p].res[best] = int(players[p].res[best]) + got
+					event.emit("plundered", {"p": p, "from": q, "res": best, "n": got})
+			else:
+				_lose_guard(p, squad)
+
+
+## Marktmeister: Ein Bau, der in seiner Nähe fertig wird, gibt einen Teil der Kosten zurück.
+func _builder_bonus(b: Dictionary) -> void:
+	var p := int(b.p)
+	var st := hero_power(p)
+	var hero := hero_of(p)
+	if str(st.get("art", "")) != "baukosten" or hero.is_empty():
+		return
+	if Vector2(hero.x, hero.z).distance_to(Vector2(b.x, b.z)) > float(st.radius):
+		return
+	var cost := cost_of(str(b.type))
+	var back := Res.empty()
+	for r in Res.COUNT:
+		back[r] = int(floor(int(cost[r]) * float(st.wert)))
+		players[p].res[r] = int(players[p].res[r]) + int(back[r])
+	event.emit("discount", {"p": p, "b": int(b.id), "res": back})
 
 
 # --- Räuberlager -------------------------------------------------------------------
@@ -1770,10 +1899,20 @@ func _step_camp(c: Dictionary) -> void:
 		siege.append(n)
 		total += n
 	if total > 0:
-		c.hp = int(c.hp) - total
+		var power := 0
+		for p in players.size():
+			if int(siege[p]) > 0:
+				power += _power(_siege_squad(c, p), "ansturm")
+		c.hp = int(c.hp) - maxi(1, power / int(_combat().get("guard", 10)))
 		if int(c.hp) <= 0:
 			_clear_camp(c, siege)
 			return
+		# Die Räuber wehren sich: Sind sie stärker als die Verteidigung der Belagerer, fällt ein Wächter zurück.
+		if tick % int(_combat().get("strike_every", 50)) == 0:
+			for p in players.size():
+				var squad := _siege_squad(c, p)
+				if not squad.is_empty() and int(c.men) * int(_combat().get("guard", 10)) > _power(squad, "panzerung"):
+					_lose_guard(p, squad)
 	if int(c.pt) < 0:
 		if total == 0 and tick >= int(c.next):
 			var p := _raid_target(c)
@@ -1810,7 +1949,7 @@ func _step_camp(c: Dictionary) -> void:
 	if far > reach:
 		return
 	c.pb = true
-	if defenders(tp) >= party_men(c):
+	if _power(_home_guards(tp), "panzerung") >= party_men(c) * int(_combat().get("guard", 10)):
 		event.emit("raid_repelled", {"camp": int(c.id), "p": tp})
 		return
 	var res: Array = players[tp].res
@@ -1888,7 +2027,7 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train)])
-	a.append_array([wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
+	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
 			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn)])
@@ -1909,7 +2048,7 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "camps": camps.duplicate(true), "seen": _fog_out()}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "camps": camps.duplicate(true), "seen": _fog_out()}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -1971,7 +2110,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			return false
 		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": str(i.task), "tk": str(i.tk),
 			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
-			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz)})
+			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false))})
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
 	# Schmuck und Wege (fehlen in älteren Ständen).
@@ -1996,6 +2135,9 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			paths[Vector2i(int(w[0]), int(w[1]))] = {"art": str(w[2]), "p": int(w[3])}
 	_next_d = maxi(top_d, int(d.get("next_d", 0)))
 	# Räuberlager (fehlen in älteren Ständen: dann ohne Räuber).
+	fight = str(d.get("fight", "raeuber"))
+	if not fight in FIGHTS:
+		return false
 	wild = str(d.get("wild", "aus"))
 	if wild != "aus" and bandit_level(wild).is_empty():
 		return false

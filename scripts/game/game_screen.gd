@@ -1252,14 +1252,6 @@ func _advance() -> void:
 			picker.confirmed.connect(func(counts): _do(_discard(p, counts)))
 			if int(_discard_draft.get("player", -1)) == p and int(_discard_draft.get("turn", -1)) == int(game.turn_number):
 				picker.restore(_discard_draft.counts, int(_discard_draft.index))
-			else:
-				# Vorschlag schon eingestellt (vom größten Stapel): A genügt, ändern geht wie immer.
-				var plan: Array = TurnActions.discard_suggestion(pl.res, need)
-				var at := 0
-				for r in Res.COUNT:
-					if int(plan[r]) > int(plan[at]):
-						at = r
-				picker.restore(plan, at)
 			_discard_draft = {}
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
 			hud.cue(hud._prompt.text, p)

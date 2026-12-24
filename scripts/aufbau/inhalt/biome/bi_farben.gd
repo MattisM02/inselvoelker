@@ -38,7 +38,7 @@ const PALETTE := {
 	FELS: [Color("#908f8a"), Color("#9b9a95"), Color("#7f7e7a"), Color("#9a7f6e")],
 	LEHM: [Color("#ad6d57"), Color("#ba7a62"), Color("#9a5e4b"), Color("#84503f")],
 	KORN: [Color("#edce83"), Color("#f2d792"), Color("#dfbd6f"), Color("#c9a65e")],
-	HEIDE: [Color("#8d7d5c"), Color("#9a8a68"), Color("#7d6e50"), Color("#8f7a86")],
+	HEIDE: [Color("#8d7d5c"), Color("#9a8a68"), Color("#7d6e50"), Color("#8c7d68")],
 }
 
 ## Welcher Rohstoff-Prop zu welchem Biom gehört ("" = Bauland ohne Rohstoff).

@@ -1,0 +1,110 @@
+extends Node
+## Aufbau NEU („Dorf“): das Look-Modul (scripts/dorf/look.gd) an der echten Welt, ohne Fenster.
+## Ein Aufruf, Boden-Shader mit Kontaktschatten, Schatten folgen dem Zoom, Stufen, Vignette fängt keine Eingaben.
+## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/dorf_look_test.tscn
+
+const DScreen = preload("res://scripts/dorf/d_screen.gd")
+const Look = preload("res://scripts/dorf/look.gd")
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+var _fails := 0
+var _checks := 0
+
+
+func check(cond: bool, msg: String) -> bool:
+	_checks += 1
+	if not cond:
+		_fails += 1
+		print("  FEHLER: " + msg)
+	return cond
+
+
+func _ready() -> void:
+	ErrorGuard.install()
+	await _run()
+	print("dorf_look_test: %d Prüfungen, %d Fehler" % [_checks, _fails])
+	get_tree().quit(ErrorGuard.code(_fails == 0))
+
+
+func _frames(n: int) -> void:
+	for k in n:
+		await get_tree().process_frame
+
+
+func _wert(look, x: float, z: float) -> int:
+	var n: int = look.kontakt_bild.get_width()
+	var u: Vector2 = (Vector2(x, z) - look._ursprung) / look._spanne
+	return int(look.kontakt_bild.get_pixel(clampi(int(u.x * n), 0, n - 1), clampi(int(u.y * n), 0, n - 1)).r8)
+
+
+func _run() -> void:
+	var scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": -1, "people": "bergvolk", "bot": false, "name": "Test"}], {"test": true, "fresh": true}, 7)
+	await _frames(3)
+	var world: Node3D = scr.world
+	var t0 := Time.get_ticks_usec()
+	var look = Look.setup(world, "high")
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	print("  Einrichten: %.0f ms" % ms)
+	check(look != null and look.get_parent() == world, "ein Aufruf hängt das Look-Modul an die Welt")
+	check(Look.setup(world, "high") == look, "ein zweiter Aufruf nimmt denselben Knoten")
+	check(world.find_children("Look", "", false, false).size() == 1, "nur ein Look-Modul an der Welt")
+	check(ms < 3000.0, "Einrichten bleibt unter 3 s (%.0f ms)" % ms)
+	check(look.umgebung != null and is_equal_approx(look.umgebung.adjustment_saturation, 0.82), "Sättigung bleibt 0,82 (docs/stil.md)")
+	check(look.sonne != null, "findet die Sonne der Wetter-Bibliothek")
+	var ground := world.get_node_or_null(^"Ground") as MeshInstance3D
+	check(ground != null and ground.material_override == look.boden_material, "der Boden trägt das Look-Material")
+	check(look.boden_material.get_shader_parameter("kontakt") == look.kontakt_tex, "der Boden bekommt die Kontaktschatten")
+	check(look.kontakt_bild.get_width() == 512, "Stufe hoch: Kontakttextur 512")
+
+	# Ein neuer Gegenstand auf freier Wiese dunkelt den Boden darunter; bewegt er sich, gilt er als unterwegs.
+	var spot: Vector2 = scr.game.players[0].start + Vector2(0.0, -30.0)
+	var vorher := _wert(look, spot.x, spot.y)
+	var kiste := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(3, 3, 3)
+	kiste.mesh = box
+	world.add_child(kiste)
+	kiste.position = Vector3(spot.x, 1.5, spot.y)
+	t0 = Time.get_ticks_usec()
+	look.kontakt_neu()
+	ms = (Time.get_ticks_usec() - t0) / 1000.0
+	print("  Neu zeichnen nach einem Bau: %.1f ms" % ms)
+	var mit := _wert(look, spot.x, spot.y)
+	check(mit < vorher - 40, "Kontaktschatten unter einem neuen Bau (%d -> %d)" % [vorher, mit])
+	check(_wert(look, spot.x + 2.0, spot.y) < vorher - 5, "der Schatten läuft weich nach außen aus")
+	check(_wert(look, spot.x + 5.0, spot.y) >= vorher - 2, "weiter weg bleibt der Boden hell")
+	check(ms < 250.0, "ein Bau zeichnet nur die einzelnen Meshes neu (%.1f ms)" % ms)
+	kiste.position += Vector3(40, 0, 0)
+	look._pruefe()
+	check(_wert(look, spot.x, spot.y) >= vorher - 2, "was sich bewegt, lässt keinen Schatten am alten Platz")
+	kiste.queue_free()
+
+	# Schatten folgen dem Zoom: nah kurz und scharf, weit lang genug fürs ganze Bild.
+	var cam: Camera3D = world.camera
+	cam.global_position = Vector3(0, 20, 20)
+	cam.look_at(Vector3.ZERO)
+	look._schatten_folgen()
+	var nah: float = look.sonne.directional_shadow_max_distance
+	cam.global_position = Vector3(0, 120, 120)
+	cam.look_at(Vector3.ZERO)
+	look._schatten_folgen()
+	var weit: float = look.sonne.directional_shadow_max_distance
+	check(nah < weit, "Schattenreichweite wächst mit dem Zoom (%.0f < %.0f)" % [nah, weit])
+	check(nah >= 50.0 and weit <= 260.0, "Schattenreichweite in ihren Grenzen")
+
+	# Vignette: unter der Oberfläche, fängt weder Maus noch Fokus.
+	check(look.vignette != null and look.vignette.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Vignette lässt die Maus durch")
+	check(look.vignette.focus_mode == Control.FOCUS_NONE, "Vignette nimmt keinen Fokus")
+	check((look.vignette.get_parent() as CanvasLayer).layer < 1, "Vignette liegt unter der Oberfläche")
+
+	# Stufe niedrig (Web, schwache Geräte): kleinere Textur, zwei Schattenstufen.
+	look.setze_stufe("low")
+	check(look.kontakt_bild.get_width() == 256, "Stufe niedrig: Kontakttextur 256")
+	check(look.sonne.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Stufe niedrig: zwei Schattenstufen")
+	check(ground.material_override == look.boden_material, "Stufenwechsel behält das Boden-Material")
+	look.setze_stufe("gibtsnicht")
+	check(look.stufe in ["low", "high"], "unbekannte Stufe fällt auf die eigene Wahl zurück")
+	await _frames(2)

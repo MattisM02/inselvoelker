@@ -1,0 +1,369 @@
+extends Node
+## Aufbau NEU („Dorf“): das Look-Modul. Ein Aufruf legt die Bildpolitur über die fertige Welt:
+##
+##     const Look = preload("res://scripts/dorf/look.gd")
+##     look = Look.setup(world)              # nach world.build(); stufe: "low", "medium", "high" oder "" (selbst wählen)
+##     look.setze_stufe(settings.quality)    # optional, wenn die Grafikstufe im Spiel wechselt
+##     look.kontakt_neu()                    # optional: Kontaktschatten sofort neu (sonst von selbst nach Änderungen)
+##
+## Was es tut (nur Aussehen, keine Spiellogik, keine Eingaben):
+## - Farbstimmung: das filmische Tonemapping der Wetter-Bibliothek bleibt (ACES wusch die Pastelltöne aus, AgX graute
+##   sie ein), Sättigung bleibt 0,82 (docs/stil.md), etwas mehr Tiefe im Kontrast.
+## - Sonnenschatten: Reichweite folgt dem Zoom der Kamera (nah scharf, weit noch vollständig), weiche Übergänge.
+## - Boden: sanfte Farbverläufe und kleine Unregelmäßigkeiten statt eines gleichförmigen Dreiecksrasters, dazu
+##   Kontaktschatten unter Gebäuden, Bäumen, Felsen und Zäunen (alles steht sichtbar auf dem Boden). Läuft auf jedem
+##   Renderer (auch Web), weil die Schatten als kleine Textur auf dem Boden liegen statt aus einem Bildschirmeffekt.
+## - Boden: Die Farben der Rasterdreiecke werden einmal über ihre Nachbarn geglättet (weiche Übergänge zwischen
+##   den Landschaften, kein Schachbrett mehr); die Facetten des Geländes bleiben im Licht sichtbar.
+## - Mit Forward+ zusätzlich SSAO; im Mobile- und Web-Renderer übernimmt das die Bodentextur.
+## - Eine leichte, warme Vignette unter der Oberfläche.
+##
+## Die Wetter-Bibliothek (scripts/aufbau/inhalt/wetter) bleibt die Lichtstimmung: Das Look-Modul fasst nur Werte an,
+## die sie nicht jedes Bild neu setzt. Eigenständig: hängt an keiner Spieldatei.
+
+const BODEN := preload("res://scripts/dorf/look_boden.gdshader")
+const VIGNETTE := preload("res://scripts/dorf/look_vignette.gdshader")
+
+## Werte je Stufe: Auflösung der Kontakttextur, Schattenreichweite je Kameraabstand, Vignette, weiche Schatten-Übergänge.
+const STUFEN := {
+	"low": {"kontakt": 256, "schatten_faktor": 1.6, "vignette": 0.1, "uebergang": false, "splits": 2},
+	"medium": {"kontakt": 384, "schatten_faktor": 1.8, "vignette": 0.12, "uebergang": true, "splits": 4},
+	"high": {"kontakt": 512, "schatten_faktor": 1.9, "vignette": 0.12, "uebergang": true, "splits": 4},
+}
+## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
+const PRUEF_TAKT := 1.0
+## Was größer ist (Grundfläche, Halbmesser), wirft keinen Kontaktschatten (Kulisse, Boden, Nebel).
+const MAX_FLAECHE := 9.0
+## Anteil der geglätteten Eckfarbe am Boden (0 = Rasterfacetten wie gebaut, 1 = ganz weich).
+const GLAETTEN := 0.7
+
+var welt: Node3D
+var stufe := "high"
+var umgebung: Environment
+var sonne: DirectionalLight3D
+var mond: DirectionalLight3D
+var boden: MeshInstance3D
+var boden_material: ShaderMaterial
+var kontakt_bild: Image
+var kontakt_tex: ImageTexture
+var vignette: ColorRect
+
+var _ursprung := Vector2.ZERO
+var _spanne := Vector2.ONE
+var _pruef := 0.0
+var _signatur := -1
+## Letzte Lage jedes einzelnen Meshes: Was sich seitdem bewegt hat, wirft diese Runde keinen Kontaktschatten.
+var _lage := {}
+var _sig_viele := -1
+var _geglaettet := 0
+## Dauer des Glättens beim Einrichten (Messwert für Tests und Bilder).
+var glaetten_ms := 0.0
+var _grund := PackedByteArray()
+
+
+## Hängt das Look-Modul an die Welt und wendet alles an. Gibt den Knoten zurück.
+static func setup(welt_: Node3D, stufe_ := "") -> Node:
+	# Schon eingerichtet (zweiter Aufruf): denselben Knoten nehmen, nie zwei, die sich den Boden streitig machen.
+	var da = welt_.get_node_or_null(^"Look")
+	if da != null and da.has_method(&"setze_stufe"):
+		da.setze_stufe(stufe_)
+		return da
+	var l = load("res://scripts/dorf/look.gd").new()
+	l.name = &"Look"
+	l.welt = welt_
+	l.stufe = stufe_ if STUFEN.has(stufe_) else _selbst()
+	welt_.add_child(l)
+	l._anwenden()
+	return l
+
+
+static func _selbst() -> String:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility" or OS.has_feature("web"):
+		return "low"
+	return "high"
+
+
+func setze_stufe(stufe_: String) -> void:
+	stufe = stufe_ if STUFEN.has(stufe_) else _selbst()
+	_anwenden()
+
+
+## Kontaktschatten jetzt neu zeichnen (z. B. gleich nach einem Bau).
+func kontakt_neu() -> void:
+	_signatur = -1
+	_pruefe()
+
+
+func _anwenden() -> void:
+	var s: Dictionary = STUFEN[stufe]
+	_finde()
+	if umgebung != null:
+		umgebung.adjustment_contrast = 1.1
+		umgebung.adjustment_saturation = 0.82
+		var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
+		umgebung.ssao_enabled = forward_plus and stufe != "low"
+		if umgebung.ssao_enabled:
+			umgebung.ssao_radius = 1.4
+			umgebung.ssao_intensity = 1.6
+			umgebung.ssao_power = 1.4
+			umgebung.ssao_detail = 0.5
+			umgebung.ssao_light_affect = 0.15
+	for l in [sonne, mond]:
+		if l == null:
+			continue
+		l.directional_shadow_blend_splits = s["uebergang"]
+		l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(s["splits"]) == 4 \
+				else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		l.directional_shadow_split_1 = 0.08
+		l.directional_shadow_split_2 = 0.22
+		l.directional_shadow_split_3 = 0.5
+		l.shadow_normal_bias = 1.4
+		l.shadow_bias = 0.06
+	_boden_anlegen(int(s["kontakt"]))
+	_vignette_anlegen(float(s["vignette"]))
+	_signatur = -1
+	_pruefe()
+	_schatten_folgen()
+
+
+func _finde() -> void:
+	umgebung = null
+	sonne = null
+	mond = null
+	for n in welt.find_children("*", "WorldEnvironment", true, false):
+		umgebung = (n as WorldEnvironment).environment
+		break
+	for n in welt.find_children("*", "DirectionalLight3D", true, false):
+		if n.name == &"Sonne":
+			sonne = n
+		elif n.name == &"Mond":
+			mond = n
+	boden = welt.get_node_or_null(^"Ground") as MeshInstance3D
+
+
+func _process(delta: float) -> void:
+	if welt == null:
+		return
+	_schatten_folgen()
+	_pruef -= delta
+	if _pruef <= 0.0:
+		_pruef = PRUEF_TAKT
+		if boden == null or not is_instance_valid(boden) or boden.material_override != boden_material:
+			_finde()
+			_boden_anlegen(int(STUFEN[stufe]["kontakt"]))
+			_signatur = -1
+		_pruefe()
+
+
+# --- Schatten folgen dem Zoom ---------------------------------------------------------------
+
+func _schatten_folgen() -> void:
+	var cam := welt.get_viewport().get_camera_3d() if welt.is_inside_tree() else null
+	if cam == null:
+		return
+	var vor := -cam.global_basis.z
+	var weg := 80.0
+	if vor.y < -0.05:
+		weg = clampf(cam.global_position.y / -vor.y, 10.0, 400.0)
+	var reichweite := clampf(weg * float(STUFEN[stufe]["schatten_faktor"]) + 24.0, 50.0, 260.0)
+	for l in [sonne, mond]:
+		if l != null and absf(l.directional_shadow_max_distance - reichweite) > 2.0:
+			l.directional_shadow_max_distance = reichweite
+
+
+# --- Boden ----------------------------------------------------------------------------------
+
+func _boden_anlegen(n: int) -> void:
+	if boden == null:
+		return
+	if boden.mesh != null and boden.mesh.get_instance_id() != _geglaettet:
+		var t0 := Time.get_ticks_usec()
+		_boden_glaetten(GLAETTEN)
+		glaetten_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	var box := boden.get_aabb()
+	var t := boden.global_transform if boden.is_inside_tree() else boden.transform
+	_ursprung = Vector2(box.position.x, box.position.z) + Vector2(t.origin.x, t.origin.z)
+	_spanne = Vector2(maxf(box.size.x, 1.0), maxf(box.size.z, 1.0))
+	if kontakt_bild == null or kontakt_bild.get_width() != n:
+		kontakt_bild = Image.create(n, n, false, Image.FORMAT_L8)
+		kontakt_bild.fill(Color.WHITE)
+		kontakt_tex = ImageTexture.create_from_image(kontakt_bild)
+	if boden_material == null:
+		boden_material = ShaderMaterial.new()
+		boden_material.shader = BODEN
+	boden_material.set_shader_parameter("kontakt", kontakt_tex)
+	boden_material.set_shader_parameter("ursprung", _ursprung)
+	boden_material.set_shader_parameter("spanne", _spanne)
+	boden.material_override = boden_material
+
+
+## Weiche Farbverläufe: Jede Ecke nimmt den Mittelwert aller Dreiecke an, die sie berühren; das Dreieck behält
+## nur `1 - anteil` seiner eigenen Farbe. So verschwindet das gleichförmige Schachbrett der Rasterdreiecke, und die
+## Landschaften laufen weich ineinander. Ein Durchgang beim Einrichten (das Gelände ist ein Raster mit fester Weite).
+func _boden_glaetten(anteil: float) -> void:
+	var mesh := boden.mesh
+	_geglaettet = mesh.get_instance_id()
+	if mesh.get_surface_count() != 1:
+		return
+	var arr := mesh.surface_get_arrays(0)
+	var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var col: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	if pos.size() < 3 or col.size() != pos.size() or arr[Mesh.ARRAY_INDEX] != null:
+		return
+	var box := mesh.get_aabb()
+	var zelle := absf(pos[1].x - pos[0].x)
+	if zelle < 0.01:
+		return
+	var nx := int(round(box.size.x / zelle)) + 1
+	var nz := int(round(box.size.z / zelle)) + 1
+	var summe := PackedFloat32Array()
+	summe.resize(nx * nz * 4)
+	var idx := PackedInt32Array()
+	idx.resize(pos.size())
+	for i in pos.size():
+		var p := pos[i]
+		var k := (clampi(int(round((p.z - box.position.z) / zelle)), 0, nz - 1) * nx \
+				+ clampi(int(round((p.x - box.position.x) / zelle)), 0, nx - 1)) * 4
+		idx[i] = k
+		var c := col[i]
+		summe[k] += c.r
+		summe[k + 1] += c.g
+		summe[k + 2] += c.b
+		summe[k + 3] += 1.0
+	var neu := PackedColorArray()
+	neu.resize(col.size())
+	var eigen := 1.0 - anteil
+	for i in col.size():
+		var k := idx[i]
+		var w := anteil / summe[k + 3]
+		var c := col[i]
+		neu[i] = Color(c.r * eigen + summe[k] * w, c.g * eigen + summe[k + 1] * w, c.b * eigen + summe[k + 2] * w)
+	arr[Mesh.ARRAY_COLOR] = neu
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	boden.mesh = am
+	_geglaettet = am.get_instance_id()
+
+
+## Sieht nach, ob sich die Welt verändert hat (neue Gebäude, Bäume gefällt), und zeichnet dann die Kontaktschatten neu.
+## Die vielen Bäume und Felsen (MultiMesh) werden nur neu gerechnet, wenn sich ihre Zahl ändert; Gebäude und Zäune
+## (wenige einzelne Meshes) kommen jedes Mal frisch darauf. Was sich seit der letzten Prüfung bewegt hat (Figuren,
+## Tiere, ein Bau, der gerade aus dem Boden wächst), lässt diese Runde aus.
+func _pruefe() -> void:
+	if boden == null or kontakt_bild == null:
+		return
+	var viele: Array = []
+	var einzelne: Array = []
+	_sammle(welt, viele, einzelne)
+	var sig_viele := viele.size()
+	for w in viele:
+		var mm := (w as MultiMeshInstance3D).multimesh
+		sig_viele = sig_viele * 31 + mm.visible_instance_count + mm.instance_count * 7
+	var sig := sig_viele
+	for w in einzelne:
+		var p: Vector3 = (w as Node3D).global_position
+		sig = sig * 31 + int(p.x * 4.0) * 7 + int(p.z * 4.0)
+	if sig == _signatur:
+		return
+	_signatur = sig
+	var n := kontakt_bild.get_width()
+	if sig_viele != _sig_viele or _grund.size() != n * n:
+		_sig_viele = sig_viele
+		_grund = PackedByteArray()
+		_grund.resize(n * n)
+		_grund.fill(255)
+		_zeichne(_grund, viele, 1.1)
+	var daten := _grund.duplicate()
+	_zeichne(daten, einzelne, 1.45)
+	kontakt_bild.set_data(n, n, false, Image.FORMAT_L8, daten)
+	kontakt_tex.update(kontakt_bild)
+
+
+func _sammle(n: Node, viele: Array, einzelne: Array) -> void:
+	for k in n.get_children():
+		if k == boden or k is CanvasLayer or k.name == &"Wetter":
+			continue
+		if k is GeometryInstance3D and k.visible:
+			var g := k as GeometryInstance3D
+			if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				if k is MultiMeshInstance3D:
+					if (k as MultiMeshInstance3D).multimesh != null and (k as MultiMeshInstance3D).multimesh.mesh != null:
+						viele.append(k)
+				elif k is MeshInstance3D and (k as MeshInstance3D).mesh != null:
+					var id := k.get_instance_id()
+					var p: Vector3 = g.global_position
+					var still := not _lage.has(id) or (_lage[id] as Vector3).distance_squared_to(p) < 0.0004
+					_lage[id] = p
+					if still:
+						einzelne.append(k)
+		if k is Node3D and (k as Node3D).visible:
+			_sammle(k, viele, einzelne)
+
+
+func _zeichne(daten: PackedByteArray, werfer: Array, rand: float) -> void:
+	var n := kontakt_bild.get_width()
+	var px := Vector2(n / _spanne.x, n / _spanne.y)
+	for w in werfer:
+		if w is MultiMeshInstance3D:
+			var mm := (w as MultiMeshInstance3D).multimesh
+			var box := mm.mesh.get_aabb()
+			var basis_t := (w as Node3D).global_transform
+			for i in mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count:
+				_blob(daten, n, px, basis_t * mm.get_instance_transform(i), box, rand)
+		else:
+			_blob(daten, n, px, (w as Node3D).global_transform, (w as MeshInstance3D).get_aabb(), rand)
+
+
+## Ein weicher, dunkler Fleck unter einem Gegenstand: so groß wie seine Grundfläche, außen auslaufend.
+func _blob(daten: PackedByteArray, n: int, px: Vector2, t: Transform3D, box: AABB, rand: float) -> void:
+	if box.size == Vector3.ZERO:
+		return
+	var g := t * box
+	var r := maxf(g.size.x, g.size.z) * 0.5
+	if g.size.y < 0.35 or r < 0.12 or r > MAX_FLAECHE:
+		return
+	# Flache Dinge (Wege, Felder) dunkeln kaum, hohe Dinge (Häuser, Bäume, Felsen) deutlich.
+	var tiefe := clampf(g.size.y / maxf(r, 0.3), 0.25, 1.0) * 0.62
+	var mitte := Vector2(g.position.x + g.size.x * 0.5, g.position.z + g.size.z * 0.5)
+	var innen := r * 0.55
+	var aussen := r * rand + 0.35
+	var c := (mitte - _ursprung) * px
+	var ra := Vector2(aussen * px.x, aussen * px.y)
+	var x0 := maxi(int(c.x - ra.x), 0)
+	var x1 := mini(int(c.x + ra.x) + 1, n - 1)
+	var y0 := maxi(int(c.y - ra.y), 0)
+	var y1 := mini(int(c.y + ra.y) + 1, n - 1)
+	for y in range(y0, y1 + 1):
+		var wz := (y + 0.5) / px.y + _ursprung.y - mitte.y
+		var zeile := y * n
+		for x in range(x0, x1 + 1):
+			var wx := (x + 0.5) / px.x + _ursprung.x - mitte.x
+			var d := sqrt(wx * wx + wz * wz)
+			if d >= aussen:
+				continue
+			var f := 1.0 - smoothstep(innen, aussen, d)
+			var v := int(255.0 * (1.0 - tiefe * f))
+			if v < daten[zeile + x]:
+				daten[zeile + x] = v
+
+
+# --- Vignette -------------------------------------------------------------------------------
+
+func _vignette_anlegen(staerke: float) -> void:
+	if vignette == null:
+		var schicht := CanvasLayer.new()
+		schicht.name = &"LookVignette"
+		# Über dem Bild (auch über den Ansichten zu zweit, Ebene -1), unter der Oberfläche (Ebene 1 und höher).
+		schicht.layer = 0
+		add_child(schicht)
+		vignette = ColorRect.new()
+		vignette.name = &"Vignette"
+		vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vignette.focus_mode = Control.FOCUS_NONE
+		vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var m := ShaderMaterial.new()
+		m.shader = VIGNETTE
+		vignette.material = m
+		schicht.add_child(vignette)
+	(vignette.material as ShaderMaterial).set_shader_parameter("staerke", staerke)
+	vignette.visible = staerke > 0.0

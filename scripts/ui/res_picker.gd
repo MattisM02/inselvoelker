@@ -38,6 +38,8 @@ var _need: Label
 var _icon
 var _medal
 var _who: Label
+## Mit Finger im Mengenmodus: je Rohstoff ein „−“-Feld unter der Karte (Karte antippen = +1, Feld = −1).
+var _minus: Array = []
 ## Symbol vor der Überschrift (z. B. "sturm" beim Abwerfen, "pfeil" beim Geben); leer = keins.
 var title_icon := "":
 	set(v):
@@ -176,6 +178,8 @@ func _valid() -> bool:
 func _render() -> void:
 	for c in _row.get_children():
 		c.queue_free()
+	_minus = []
+	var finger := mode == "counts" and TouchScale.finger()
 	for i in Res.COUNT:
 		# Rohstoff als Karte (UI-Kit): Symbol und Zahl, gewählt mit Goldrand und angehoben.
 		var muted: bool = (mode != "counts" and not _enabled[i]) or (mode == "counts" and int(_max[i]) <= 0 and _counts[i] == 0)
@@ -203,6 +207,8 @@ func _render() -> void:
 		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted or (mode == "counts" and not chosen) else UITheme.PARCHMENT)
 		val.text = ("%d / %d" % [int(_counts[i]), int(_max[i])]) if mode == "counts" else str(_info[i])
 		v.add_child(val)
+		if finger:
+			v.add_child(_minus_chip(i))
 		cell.add_child(v)
 		_row.add_child(cell)
 	var keys := ""
@@ -223,10 +229,36 @@ func _render() -> void:
 		KeyHints.fill(_status_keys, kind, keys, UITheme.KEY_GLYPH_SMALL, UITheme.FS_SMALL)
 
 
+## „−“-Feld (Finger): immer da, bei Menge 0 gedämpft, damit nichts springt.
+func _minus_chip(i: int) -> Control:
+	var chip := PanelContainer.new()
+	chip.name = "Minus%d" % i
+	chip.custom_minimum_size = Vector2(maxf(CARD.x - 4.0, 40.0), 30)
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	chip.add_theme_stylebox_override("panel", UITheme.plaque_box(UITheme.WOOD_DARK, UITheme.BRASS, UITheme.R_M))
+	var l := Label.new()
+	l.text = "−"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", UITheme.font_bold())
+	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
+	l.add_theme_color_override("font_color", UITheme.GOLD if int(_counts[i]) > 0 else UITheme.PARCHMENT_DIM)
+	chip.add_child(l)
+	chip.modulate.a = 1.0 if int(_counts[i]) > 0 else 0.55
+	_minus.append(chip)
+	return chip
+
+
 ## Maus: markiert den Rohstoff unter dem Zeiger. Einzelwahl: Klick wählt ihn. Mengen: Linksklick auf den
 ## Rohstoff erhöht um 1, Rechtsklick verringert um 1 (hover_alt), ein Klick auf die Tafel daneben bestätigt.
 ## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
+	for k in _minus.size():
+		if is_instance_valid(_minus[k]) and not _minus[k].is_queued_for_deletion() and Pointer.over_target(_minus[k], pos):
+			if k != _index:
+				_index = k
+				_render()
+			return &"down"
 	var i := Pointer.index_at(_row, pos)
 	if i < 0:
 		i = _gap_card(pos)
