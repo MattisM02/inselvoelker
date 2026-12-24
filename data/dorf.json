@@ -207,7 +207,12 @@
     "guards": {"easy": 0, "medium": 2, "hard": 4},
     "schmuck": {"easy": 0, "medium": 1, "hard": 1},
     "wahrzeichen": {"easy": 0, "medium": 1, "hard": 1},
-    "ausbau": {"easy": 0, "medium": 8, "hard": 16}
+    "ausbau": {"easy": 0, "medium": 8, "hard": 16},
+    "offer_gap": {"easy": 0.0, "medium": 90.0, "hard": 45.0}
+  },
+  "trade": {
+    "lot": 5,
+    "offer_seconds": 45
   },
   "guard": {
     "arms": 1,

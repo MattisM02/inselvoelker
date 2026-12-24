@@ -88,7 +88,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
 		if n > 1:
 			at = Vector2.from_angle(TAU * i / n + 0.6) * float(m.start_ring)
 		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at,
-			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0, "auto": false})
+			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0, "auto": false, "offer": []})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	_place_patches(rng)
@@ -727,6 +727,26 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "nothing"
 			if Vector2(float(args[0]), float(args[1])).length() > play_r - 2.0:
 				return "edge"
+		"offer":
+			if args.size() != 2 or not _is_num(args[0]) or not _is_num(args[1]):
+				return "args"
+			var give := int(args[0])
+			var want := int(args[1])
+			if give < 0 or give >= Res.COUNT or want < 0 or want >= Res.COUNT or give == want:
+				return "args"
+			if int(players[p].res[give]) < trade_lot():
+				return "cost"
+		"accept":
+			if args.size() != 1 or not _is_num(args[0]):
+				return "args"
+			var from := int(args[0])
+			if from < 0 or from >= players.size() or from == p or not has_offer(from):
+				return "nothing"
+			if int(players[p].res[int(players[from].offer[1])]) < trade_lot():
+				return "cost"
+		"withdraw":
+			if not args.is_empty() or not has_offer(p):
+				return "nothing"
 		"cancel":
 			if args.size() != 1 or not (args[0] is float or args[0] is int):
 				return "args"
@@ -812,6 +832,24 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			players[p].rx = float(args[0])
 			players[p].rz = float(args[1])
 			event.emit("rally", {"p": p, "x": float(args[0]), "z": float(args[1])})
+		"offer":
+			# Ein Angebot gilt allen Nachbarn; ein neues ersetzt das alte. Bezahlt wird erst beim Handel.
+			players[p].offer = [int(args[0]), int(args[1]), tick + int(float(_trade_cfg().get("offer_seconds", 45.0)) * TICKS_PER_SECOND)]
+			event.emit("offer", {"p": p, "give": int(args[0]), "want": int(args[1])})
+		"accept":
+			var from := int(args[0])
+			var o: Array = players[from].offer
+			var lot := trade_lot()
+			var give := int(o[0])
+			var want := int(o[1])
+			players[from].res[give] = int(players[from].res[give]) - lot
+			players[p].res[give] = int(players[p].res[give]) + lot
+			players[p].res[want] = int(players[p].res[want]) - lot
+			players[from].res[want] = int(players[from].res[want]) + lot
+			players[from].offer = []
+			event.emit("deal", {"from": from, "to": p, "give": give, "want": want, "n": lot})
+		"withdraw":
+			_end_offer(p)
 		"cancel":
 			var site := building(int(args[0]))
 			var back := cost_of(str(site.type))
@@ -850,6 +888,37 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			decor_rev += 1
 			event.emit("razed", {"p": p})
 	return true
+
+
+# --- Handel unter den Dörfern -----------------------------------------------------
+# Ein Angebot gilt allen Nachbarn: trade.lot Stück eines Rohstoffs gegen ebenso viele eines anderen, eine Zeit lang
+# (trade.offer_seconds). Wer zuerst annimmt, bekommt es. Je Dorf steht höchstens eins. Es verfällt auch, wenn der
+# Anbieter das Gebotene nicht mehr hat.
+
+func _trade_cfg() -> Dictionary:
+	return cfg.get("trade", {}) as Dictionary
+
+
+## Stück je Seite eines Handels.
+func trade_lot() -> int:
+	return maxi(1, int(_trade_cfg().get("lot", 5)))
+
+
+func has_offer(p: int) -> bool:
+	return p >= 0 and p < players.size() and (players[p].get("offer", []) as Array).size() == 3
+
+
+## Angebot des Dorfs p: {"give", "want", "until"} (aus seiner Sicht); leer = keins.
+func offer_of(p: int) -> Dictionary:
+	if not has_offer(p):
+		return {}
+	var o: Array = players[p].offer
+	return {"give": int(o[0]), "want": int(o[1]), "until": int(o[2])}
+
+
+func _end_offer(p: int) -> void:
+	players[p].offer = []
+	event.emit("offer_end", {"p": p})
 
 
 func _pay(p: int, cost: Array) -> void:
@@ -950,6 +1019,9 @@ func step() -> void:
 				event.emit("born", {"isl": int(isl.id), "p": int(b.p)})
 	for isl in islanders:
 		_step_islander(isl)
+	for p in players.size():
+		if has_offer(p) and (tick >= int(players[p].offer[2]) or int(players[p].res[int(players[p].offer[0])]) < trade_lot()):
+			_end_offer(p)
 
 
 func _step_islander(isl: Dictionary) -> void:
@@ -1206,7 +1278,8 @@ func to_dict() -> Dictionary:
 	var ps: Array = []
 	for pl in players:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
-			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz), "auto": bool(pl.auto)})
+			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz), "auto": bool(pl.auto),
+			"offer": (pl.offer as Array).duplicate()})
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
@@ -1234,7 +1307,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			res.append(int(pl.res[r]))
 		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz)),
 			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0)),
-			"auto": bool(pl.get("auto", false))})
+			"auto": bool(pl.get("auto", false)), "offer": []})
+		var o = pl.get("offer", [])
+		if o is Array and (o as Array).size() == 3:
+			var give := int(o[0])
+			var want := int(o[1])
+			if give < 0 or give >= Res.COUNT or want < 0 or want >= Res.COUNT or give == want:
+				return false
+			players[-1].offer = [give, want, int(o[2])]
 	patches = []
 	for pt in d.patches:
 		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese":

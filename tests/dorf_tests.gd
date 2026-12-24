@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_cfg = DGame.load_config()
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -717,3 +717,45 @@ func _spot_for(g: DGame, p: int, type: String) -> Vector2:
 			if g.why_not_place(p, type, at.x, at.y, false) == "":
 				return at
 	return Vector2(999, 999)
+
+
+## Handel unter den Dörfern: Angebot an alle, lot gegen lot, wer zuerst annimmt; verfällt; steht im Stand.
+func _test_trade() -> void:
+	var g := _new(3, 9)
+	var lot := g.trade_lot()
+	check(lot >= 1, "Handel hat eine Menge")
+	g.players[0].res = [12, 0, 0, 0, 0]
+	g.players[1].res = [0, 0, 0, 0, 7]
+	g.players[2].res = [0, 0, 0, 0, 2]
+	eq(g.why_not(0, "offer", [0, 0]), "args", "gleiche Ware abgelehnt")
+	eq(g.why_not(0, "offer", [1, 4]), "cost", "ohne Vorrat kein Angebot")
+	eq(g.why_not(0, "offer", [0]), "args", "falsche Angaben abgelehnt")
+	eq(g.why_not(1, "accept", [0]), "nothing", "ohne Angebot nichts anzunehmen")
+	eq(g.why_not(0, "withdraw", []), "nothing", "ohne Angebot nichts zurückzuziehen")
+	check(g.cmd(0, "offer", [0, 4]), "Angebot steht")
+	check(g.has_offer(0), "Angebot sichtbar")
+	eq(g.why_not(0, "accept", [0]), "nothing", "eigenes Angebot nicht annehmbar")
+	eq(g.why_not(2, "accept", [0]), "cost", "wer nicht zahlen kann, nimmt nicht an")
+	check(g.cmd(1, "accept", [0]), "Nachbar nimmt an")
+	eq(g.players[0].res, [12 - lot, 0, 0, 0, lot], "Anbieter bekommt Erz")
+	eq(g.players[1].res, [lot, 0, 0, 0, 7 - lot], "Annehmer bekommt Holz")
+	check(not g.has_offer(0), "Angebot nach dem Handel weg")
+	# Verfallen nach der Zeit, und wenn das Gebotene fehlt.
+	g.players[0].res = [lot, 0, 0, 0, 0]
+	check(g.cmd(0, "offer", [0, 4]), "zweites Angebot")
+	_run(g, float(g.cfg.trade.offer_seconds) + 1.0)
+	check(not g.has_offer(0), "Angebot verfällt")
+	check(g.cmd(0, "offer", [0, 4]), "drittes Angebot")
+	g.players[0].res[0] = lot - 1
+	g.step()
+	check(not g.has_offer(0), "Angebot weg, wenn das Gebotene fehlt")
+	g.players[0].res[0] = lot
+	check(g.cmd(0, "offer", [0, 4]) and g.cmd(0, "withdraw", []) and not g.has_offer(0), "zurückziehen")
+	# Im Stand.
+	check(g.cmd(0, "offer", [0, 3]), "Angebot für den Stand")
+	var b := DGame.new()
+	check(b.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand mit Angebot geladen")
+	eq(b.offer_of(0), g.offer_of(0), "Angebot im Stand")
+	var broken: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	broken.players[0].offer = [2, 2, 5]
+	check(not DGame.new().from_dict(_cfg, broken), "kaputtes Angebot abgelehnt")
