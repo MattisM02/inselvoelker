@@ -98,6 +98,11 @@ var sun: DirectionalLight3D
 ## Kamera: Blickpunkt am Boden, Drehung, Neigung (Grad über dem Boden), Abstand.
 ## Das Ziel liegt im Kameramodell (kam); das Bild folgt ihm weich.
 var kam := DKamera.new()
+## Blicke auf die Welt: je Blick {"kam": Kameramodell, "camera": Camera3D}. Blick 0 ist kam/camera; am geteilten
+## Bildschirm kommt je weiterer Mensch einer dazu (add_view).
+var views: Array = []
+## Zeiger je Blick: goldener Ring am Ziel und Grundriss beim Bauen ({"marker", "ghost", "mesh", "ring", "mat"}).
+var _cursors: Array = []
 ## Augenblick einer Arbeitsbewegung (Name aus FigPosen.ereignisse: Schlag, Schnitt, Ablegen, Tritt …), dazu was
 ## abgebaut wird ("holz", "stein", "lehm", "getreide", "wolle"; am Bau "bau") und wo. Für den Ton-Bus (melde_figur).
 signal figur(augenblick: String, art: String, daten: Dictionary)
@@ -160,15 +165,39 @@ func build(g: DGame) -> void:
 	_build_birds()
 	_build_people()
 	_build_marker()
-	camera = Camera3D.new()
-	camera.fov = DKamera.FOV
-	camera.near = 0.3
-	camera.far = 600.0
-	add_child(camera)
+	camera = _new_camera()
+	views = [{"kam": kam, "camera": camera}]
 	wetter.kamera = camera
 	cam_at = game.players[0].start
 	_place_camera(true)
 	sync()
+
+
+func _new_camera() -> Camera3D:
+	var cam := Camera3D.new()
+	cam.fov = DKamera.FOV
+	cam.near = 0.3
+	cam.far = 600.0
+	add_child(cam)
+	return cam
+
+
+## Neuer Blick (geteilter Bildschirm) mit eigenem Kameramodell, Blick auf at. Gibt seine Nummer.
+func add_view(at: Vector2) -> int:
+	var k := DKamera.new()
+	k.at = at
+	k.yaw = kam.yaw
+	views.append({"kam": k, "camera": _new_camera()})
+	_place_camera(true)
+	return views.size() - 1
+
+
+func view_kam(v := 0) -> DKamera:
+	return views[clampi(v, 0, views.size() - 1)].kam if not views.is_empty() else kam
+
+
+func view_camera(v := 0) -> Camera3D:
+	return views[clampi(v, 0, views.size() - 1)].camera if not views.is_empty() else camera
 
 
 # --- Licht und Himmel -------------------------------------------------------------
@@ -1219,83 +1248,103 @@ func _build_marker() -> void:
 	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glow.no_depth_test = true
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_marker = MeshInstance3D.new()
-	_marker.mesh = DMesh.ring(1.0, 0.12)
-	_marker.material_override = glow
-	_marker.visible = false
-	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_marker)
-	_ghost = Node3D.new()
-	_ghost.visible = false
-	add_child(_ghost)
-	_ghost_mat = StandardMaterial3D.new()
-	_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost_mat.vertex_color_use_as_albedo = true
-	_ghost_mat.vertex_color_is_srgb = true
-	_ghost_mat.roughness = 1.0
-	_ghost_mesh = MeshInstance3D.new()
-	_ghost_mesh.material_override = _ghost_mat
-	_ghost_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ghost.add_child(_ghost_mesh)
-	_ghost_ring = MeshInstance3D.new()
-	_ghost_ring.material_override = glow.duplicate()
-	_ghost_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ghost.add_child(_ghost_ring)
+	var marker := MeshInstance3D.new()
+	marker.mesh = DMesh.ring(1.0, 0.12)
+	marker.material_override = glow
+	marker.visible = false
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(marker)
+	var g := Node3D.new()
+	g.visible = false
+	add_child(g)
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 1.0
+	var mesh := MeshInstance3D.new()
+	mesh.material_override = mat
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(mesh)
+	var ring := MeshInstance3D.new()
+	ring.material_override = glow.duplicate()
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(ring)
+	_cursors.append({"marker": marker, "ghost": g, "mesh": mesh, "ring": ring, "mat": mat})
+	if _cursors.size() == 1:
+		_marker = marker
+		_ghost = g
+		_ghost_mesh = mesh
+		_ghost_ring = ring
+		_ghost_mat = mat
 
 
-## Goldener Ring um das Ziel unter dem Zeiger ("" blendet ihn aus).
-func mark(tk: String, t: int) -> void:
+## Zeiger des Blicks v (legt ihn beim ersten Mal an).
+func _cursor(v: int) -> Dictionary:
+	while _cursors.size() <= v:
+		_build_marker()
+	return _cursors[v]
+
+
+## Goldener Ring um das Ziel unter dem Zeiger ("" blendet ihn aus). v = Blick (geteilter Bildschirm).
+func mark(tk: String, t: int, v := 0) -> void:
+	var marker: MeshInstance3D = _cursor(v).marker
 	if tk == "" or t < 0:
-		_marker.visible = false
+		marker.visible = false
 		return
 	var at := game.target_pos(tk, t)
 	var r := game.target_radius(tk, t) + 0.35
-	_marker.visible = true
-	_marker.position = Vector3(at.x, ground(at.x, at.y) + 0.25, at.y)
-	_marker.scale = Vector3(r, 1, r)
+	marker.visible = true
+	marker.position = Vector3(at.x, ground(at.x, at.y) + 0.25, at.y)
+	marker.scale = Vector3(r, 1, r)
 
 
 ## Grundriss und Vorschau beim Bauen: grünlich, wenn es geht, rötlich, wenn nicht ("" blendet aus).
-func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0) -> void:
+func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0, v := 0) -> void:
+	var cur := _cursor(v)
+	var g_node: Node3D = cur.ghost
+	var g_mesh: MeshInstance3D = cur.mesh
+	var g_ring: MeshInstance3D = cur.ring
+	var g_mat: StandardMaterial3D = cur.mat
 	if type == "":
-		_ghost.visible = false
+		g_node.visible = false
 		return
-	_ghost.visible = true
-	_ghost.transform = Transform3D.IDENTITY
-	_ghost_mesh.transform = Transform3D.IDENTITY
-	_ghost_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
+	g_node.visible = true
+	g_node.transform = Transform3D.IDENTITY
+	g_mesh.transform = Transform3D.IDENTITY
+	g_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
 	var r := 1.0
 	if type == "abriss":
 		# Abriss: nur der Ring, rot über dem Teil, das weicht.
-		_ghost_mesh.mesh = null
-		_ghost.position = Vector3(at.x, ground(at.x, at.y) + 0.05, at.y)
+		g_mesh.mesh = null
+		g_node.position = Vector3(at.x, ground(at.x, at.y) + 0.05, at.y)
 		r = 1.6
 	elif not game.decor_spec(type).is_empty():
 		var spec: Dictionary = game.decor_spec(type)
 		if bool(spec.get("path", false)):
-			_ghost_mesh.mesh = Dekor.dekor_mesh(type + "_gerade" if Dekor.WEG_ARTEN.has(type) else type)
+			g_mesh.mesh = Dekor.dekor_mesh(type + "_gerade" if Dekor.WEG_ARTEN.has(type) else type)
 			var txf := tile_xf(at, rot * PI * 0.5 if Dekor.WEG_ARTEN.has(type) else 0.0)
-			_ghost.position = txf.origin + Vector3(0, 0.04, 0)
-			_ghost_mesh.basis = txf.basis
+			g_node.position = txf.origin + Vector3(0, 0.04, 0)
+			g_mesh.basis = txf.basis
 			r = PATH_CELL * 0.62
 		else:
-			_ghost_mesh.mesh = Dekor.dekor_mesh(type, _colors[p])
+			g_mesh.mesh = Dekor.dekor_mesh(type, _colors[p])
 			var dxf := decor_xf(type, at.x, at.y, rot)
-			_ghost.position = dxf.origin + Vector3(0, 0.03, 0)
-			_ghost_mesh.basis = dxf.basis
+			g_node.position = dxf.origin + Vector3(0, 0.03, 0)
+			g_mesh.basis = dxf.basis
 			r = maxf(0.7, float(spec.get("r", 1.0)))
 	else:
 		var top := ground(at.x, at.y) if type == "banner" else site_span(type, at.x, at.y, rot).y
-		_ghost.position = Vector3(at.x, top + 0.03, at.y)
-		_ghost_mesh.mesh = building_mesh(type, _colors[p])
-		_ghost_mesh.rotation.y = rot * PI * 0.25
+		g_node.position = Vector3(at.x, top + 0.03, at.y)
+		g_mesh.mesh = building_mesh(type, _colors[p])
+		g_mesh.rotation.y = rot * PI * 0.25
 		r = float(game.cfg.guard.ring) + 0.8 if type == "banner" else float(game.cfg.buildings[type].radius)
-	if _ghost_ring.mesh == null:
-		_ghost_ring.mesh = DMesh.ring(1.0, 0.1)
-	_ghost_ring.scale = Vector3(r, 1, r)
-	_ghost_ring.position.y = 0.2
-	(_ghost_ring.material_override as StandardMaterial3D).albedo_color = Color("#cfe6a6") if ok else Color("#e5927c")
-	(_ghost_ring.material_override as StandardMaterial3D).emission = Color("#cfe6a6") if ok else Color("#e5927c")
+	if g_ring.mesh == null:
+		g_ring.mesh = DMesh.ring(1.0, 0.1)
+	g_ring.scale = Vector3(r, 1, r)
+	g_ring.position.y = 0.2
+	(g_ring.material_override as StandardMaterial3D).albedo_color = Color("#cfe6a6") if ok else Color("#e5927c")
+	(g_ring.material_override as StandardMaterial3D).emission = Color("#cfe6a6") if ok else Color("#e5927c")
 
 
 # --- Kamera -----------------------------------------------------------------------
@@ -1306,11 +1355,16 @@ func clamp_camera() -> void:
 
 
 func _place_camera(snap := false, delta := 0.0) -> void:
-	kam.limit = game.play_r - 3.0
-	kam.ground = ground
-	kam.step(delta, snap)
-	camera.position = kam.eye
-	camera.look_at(kam.focus, Vector3.UP)
+	if views.is_empty():
+		views = [{"kam": kam, "camera": camera}]
+	for view in views:
+		var k: DKamera = view.kam
+		var cam: Camera3D = view.camera
+		k.limit = game.play_r - 3.0
+		k.ground = ground
+		k.step(delta, snap)
+		cam.position = k.eye
+		cam.look_at(k.focus, Vector3.UP)
 
 
 ## Verschiebt den Blickpunkt in Blickrichtung (v: x rechts, y nach vorn, in Welteinheiten).
@@ -1320,9 +1374,10 @@ func pan(v: Vector2) -> void:
 
 
 ## Bodenpunkt unter einem Bildpunkt (Schnitt des Sehstrahls mit dem Gelände); null, wenn der Strahl in den Himmel geht.
-func ground_at(screen: Vector2) -> Variant:
-	var from := camera.project_ray_origin(screen)
-	var dir := camera.project_ray_normal(screen)
+func ground_at(screen: Vector2, v := 0) -> Variant:
+	var cam := view_camera(v)
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
 	var t := 0.0
 	var step := 0.6
 	while t < 260.0:
@@ -1366,8 +1421,8 @@ func target_at(at: Vector2, reach := 1.2) -> Dictionary:
 	return best
 
 
-func screen_of(at: Vector2, up := 0.0) -> Vector2:
-	return camera.unproject_position(Vector3(at.x, ground(at.x, at.y) + up, at.y))
+func screen_of(at: Vector2, up := 0.0, v := 0) -> Vector2:
+	return view_camera(v).unproject_position(Vector3(at.x, ground(at.x, at.y) + up, at.y))
 
 
 # --- Takt -------------------------------------------------------------------------
@@ -1406,6 +1461,8 @@ func update(alpha: float, delta: float, running: bool) -> void:
 		near.append(Vector3(isl.x, 0.0, isl.z))
 	leben.stoerer = near
 	_place_camera(false, delta)
-	if _marker.visible:
-		var m := _marker.material_override as StandardMaterial3D
-		m.albedo_color.a = 0.75 + 0.25 * sin(_clock * 4.0)
+	for cur in _cursors:
+		var marker: MeshInstance3D = cur.marker
+		if marker.visible:
+			var m := marker.material_override as StandardMaterial3D
+			m.albedo_color.a = 0.75 + 0.25 * sin(_clock * 4.0)

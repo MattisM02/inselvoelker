@@ -40,6 +40,9 @@ var covered := Callable()
 var ground_at := Callable()
 ## Wohin „zurück zum Dorf“ fährt.
 var home := Vector2.ZERO
+## Welche Geräte diese Kamera führen (geteilter Bildschirm: je Bildhälfte ihre). Leer = alle, wie im Spiel allein.
+## Maus und Tastatur gelten nur, wenn InputRouter.KEYBOARD darin steht.
+var devices: Array = []
 ## Schwenkt die Maus am Bildrand? Ohne Fenster (Tests) aus.
 var edge_scroll := DisplayServer.get_name() != "headless"
 var _mouse_inside := true
@@ -48,6 +51,10 @@ var _edge_time := 0.0
 var _held := {}
 ## Hat der Stick gedreht, während SR gehalten war? Dann zoomt das Loslassen nicht.
 var _mod_used := {}
+
+
+func uses(device: int) -> bool:
+	return devices.is_empty() or devices.has(device)
 
 
 func _size() -> Vector2:
@@ -65,7 +72,7 @@ func _notification(what: int) -> void:
 ## das Ereignis nach diesem Knoten und wertet es wie gewohnt aus.)
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.double_click \
-			and not InputRouter.is_emulated(event):
+			and not InputRouter.is_emulated(event) and uses(InputRouter.KEYBOARD):
 		center_on(event.position)
 
 
@@ -115,12 +122,15 @@ func tick(delta: float, steer := true) -> void:
 	var turn := 0.0
 	var tilt := 0.0
 	var zoom := 0.0
-	if steer:
+	var kb := uses(InputRouter.KEYBOARD)
+	if steer and kb:
 		var keys := InputRouter.nav_vector(InputRouter.KEYBOARD)
 		move += Vector2(keys.x, -keys.y)
 	# Jeder Controller, der sich je gemeldet hat (jeder am Tisch darf die Kamera führen).
 	for d in InputRouter._joy.keys():
 		var dev := int(d)
+		if not uses(dev):
+			continue
 		var st: Dictionary = InputRouter._state(dev)
 		var stick := shape(st.get("stick", Vector2.ZERO))
 		if stick == Vector2.ZERO and steer:
@@ -140,9 +150,10 @@ func tick(delta: float, steer := true) -> void:
 		turn += rs.x
 		tilt += rs.y
 		zoom += float(_is_held(dev, &"rt")) - float(_is_held(dev, &"lt"))
-	zoom += float(_is_held(InputRouter.KEYBOARD, &"rt")) - float(_is_held(InputRouter.KEYBOARD, &"lt"))
-	zoom += float(Input.is_physical_key_pressed(KEY_PAGEUP)) - float(Input.is_physical_key_pressed(KEY_PAGEDOWN))
-	move += _edge(delta)
+	if kb:
+		zoom += float(_is_held(InputRouter.KEYBOARD, &"rt")) - float(_is_held(InputRouter.KEYBOARD, &"lt"))
+		zoom += float(Input.is_physical_key_pressed(KEY_PAGEUP)) - float(Input.is_physical_key_pressed(KEY_PAGEDOWN))
+		move += _edge(delta)
 	kam.drive(move.limit_length(1.0), clampf(turn, -1.0, 1.0), clampf(tilt, -1.0, 1.0), clampf(zoom, -1.0, 1.0), delta)
 
 
@@ -164,7 +175,7 @@ func _edge(delta: float) -> Vector2:
 
 ## Rad: zoomt auf den Zeiger; mit Umschalt oder Strg dreht es.
 func on_wheel(step: int, pos: Vector2) -> void:
-	if kam == null:
+	if kam == null or not uses(InputRouter.KEYBOARD):
 		return
 	if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
 		kam.yaw += step * WHEEL_TURN
@@ -174,7 +185,7 @@ func on_wheel(step: int, pos: Vector2) -> void:
 
 ## Linksziehen greift den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt.
 func on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if kam == null:
+	if kam == null or not uses(InputRouter.KEYBOARD):
 		return
 	if button == MOUSE_BUTTON_LEFT:
 		kam.grab(pos - rel, pos, _size())
@@ -196,7 +207,7 @@ func on_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: f
 
 ## Taste gedrückt. free = kein Bauteil am Zeiger (sonst drehen LB/RB das Bauteil). true = hat die Kamera bewegt.
 func on_pressed(device: int, cmd: StringName, free := true) -> bool:
-	if kam == null:
+	if kam == null or not uses(device):
 		return false
 	if cmd == &"lt" or cmd == &"rt":
 		_held.get_or_add(device, {})[cmd] = true
@@ -219,6 +230,8 @@ func on_pressed(device: int, cmd: StringName, free := true) -> bool:
 
 
 func on_released(device: int, cmd: StringName, free := true) -> bool:
+	if not uses(device):
+		return false
 	var was := _is_held(device, cmd)
 	if _held.has(device):
 		(_held[device] as Dictionary).erase(cmd)
