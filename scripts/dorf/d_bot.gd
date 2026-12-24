@@ -1,0 +1,399 @@
+extends RefCounted
+## Aufbau NEU („Dorf“): Computer, der sein EIGENES Dorf aufbaut – sammeln, bauen, wachsen. Noch ohne Kampf und
+## ohne Blick auf die Nachbarn. Er spielt über dieselben Befehle wie ein Mensch (d_game.gd cmd) und prüft jeden
+## Wunsch vorher mit why_not; er kennt keinen Zufall (gleiche Partie, gleiche Züge).
+## Die drei Stufen unterscheiden sich nur in Werten aus dorf.json (bot.<Wert>.<Stufe>), geprüft in tests/dorf_bot_test.gd:
+##   think_seconds  wie oft er nachdenkt
+##   grow_seconds   Abstand zwischen zwei neuen Bewohnern (sein Tempo: Leicht wächst gemächlich)
+##   max_pop        so groß wird sein Dorf höchstens
+##   stock_cap      ab diesem Vorrat sammelt nur noch einer weiter; wer nichts zu tun hat, wartet am Dorfplatz
+##   actions        wie viele Insulaner er je Nachdenken einteilt (Leicht lässt Leute lange stehen)
+##   reach          wie weit vom Lager er Quellen noch nutzt
+##   farm_pop       ab so vielen Bewohnern legt er Acker und Pferch an (Leicht spät: lebt lange vom Wildkorn)
+##   lager          baut ein zweites Lager an der fernsten genutzten Landschaft (kürzere Wege)
+##   craft_pop      ab so vielen Bewohnern Schmiede, danach Kaserne (0 = nie)
+##   guards         so viele Wächter stellt er auf
+##   schmuck        schmückt sein Dorf (Brunnen, Fackeln, Bank, Beete), wenn Vorrat übrig ist
+
+const DGame = preload("res://scripts/dorf/d_game.gd")
+const Res = preload("res://scripts/core/res.gd")
+
+## Grundbedarf je Rohstoff (Holz, Lehm, Wolle, Getreide, Erz): So verteilt er seine Leute ohne besonderes Ziel.
+const BASE_NEED: Array = [3.0, 2.0, 1.4, 1.4, 0.3]
+## Quelle je Rohstoff in der Landschaft und das Gebäude, das ihn ohne Ende liefert ("" = keins).
+const WILD: Array = ["tree", "clay", "schaf", "grain", "rock"]
+const FARM: Array = ["", "", "pferch", "acker", ""]
+## Schmuck in dieser Reihenfolge: Typ und Platz vor dem Dorfplatz (x quer, z nach vorn).
+const SCHMUCK: Array = [
+	["brunnen", Vector2(0.0, 7.5)], ["fackel", Vector2(-3.2, 5.6)], ["fackel", Vector2(3.2, 5.6)],
+	["bank", Vector2(-3.0, 9.0)], ["blumenbeet", Vector2(4.2, 9.2)], ["pflanzkuebel", Vector2(-1.8, 5.0)],
+]
+
+var game: DGame
+var player := 0
+var level := "medium"
+## Online am Gast (Tests): (Befehl, Angaben) geht als Wunsch an den Host statt direkt in die Partie.
+var act := Callable()
+var _next := 0
+var _grow_next := 0
+## Was er als Nächstes bauen will und noch nicht bezahlen kann ("" = nichts): Dafür sammelt er gezielt.
+var goal := ""
+## Zählt abgelehnte Befehle (Tests: muss 0 bleiben, er fragt vorher).
+var refused := 0
+
+
+func _init(g: DGame, p: int, lv := "medium") -> void:
+	game = g
+	player = p
+	level = lv
+
+
+## Wert der Stufe aus dorf.json (bot.<key>.<Stufe>).
+func _opt(key: String, fallback: float) -> float:
+	return float((game.cfg.get("bot", {}) as Dictionary).get(key, {}).get(level, fallback))
+
+
+func _do(name: String, args: Array) -> bool:
+	if game.why_not(player, name, args) != "":
+		return false
+	if act.is_valid():
+		act.call(name, args)
+		return true
+	if not game.cmd(player, name, args):
+		refused += 1
+		return false
+	return true
+
+
+## Nach jedem Schritt der Partie aufrufen; er denkt nur alle think_seconds.
+func tick() -> void:
+	if game.phase != "run" or game.tick < _next:
+		return
+	_next = game.tick + maxi(1, int(_opt("think_seconds", 4.0) * DGame.TICKS_PER_SECOND))
+	_plan()
+	_military()
+	_staff(int(_opt("actions", 2.0)))
+
+
+# --- Zählen -----------------------------------------------------------------------
+
+func _count(type: String, only_done := false) -> int:
+	var n := 0
+	for b in game.buildings:
+		if int(b.p) == player and str(b.type) == type and (bool(b.done) or not only_done):
+			n += 1
+	return n
+
+
+func _first(type: String, only_done := true) -> Dictionary:
+	for b in game.buildings:
+		if int(b.p) == player and str(b.type) == type and (bool(b.done) or not only_done):
+			return b
+	return {}
+
+
+func _sites() -> int:
+	var n := 0
+	for b in game.buildings:
+		if int(b.p) == player and not bool(b.done):
+			n += 1
+	return n
+
+
+func _stock(r: int) -> int:
+	return int(game.players[player].res[r])
+
+
+func _hall() -> Vector2:
+	return game.players[player].start
+
+
+## Wie viele eigene Insulaner holen gerade diesen Rohstoff?
+func _gathering(r: int) -> int:
+	var n := 0
+	for isl in game.islanders:
+		if int(isl.p) != player or str(isl.task) != "gather" or bool(isl.quit):
+			continue
+		var tk := str(isl.tk)
+		var t := int(isl.t)
+		if tk == "n" and t >= 0 and t < game.nodes.size():
+			if Res.KEYS.find(str(game.cfg.nodes[game.nodes[t].kind].res)) == r:
+				n += 1
+		elif tk == "b":
+			var b := game.building(t)
+			if not b.is_empty() and Res.KEYS.find(str(game.btype(b).get("res", ""))) == r:
+				n += 1
+	return n
+
+
+# --- Bauen ------------------------------------------------------------------------
+
+## Was das Dorf als Nächstes braucht ("" = nichts, "insulaner" = einen Bewohner rufen).
+func _want() -> String:
+	var pop := game.pop(player)
+	var beds := game.beds(player)
+	var farm_pop := int(_opt("farm_pop", 6.0))
+	var grows := pop < int(_opt("max_pop", 24.0))
+	# Betten zuerst: Ohne Schlafplatz wächst nichts. Hütten im Bau zählen schon mit.
+	var coming := _count("huette") - _count("huette", true)
+	if grows and coming == 0 and pop >= beds:
+		return "huette"
+	if pop >= farm_pop and _count("acker") < 1 + int(pop >= farm_pop + 8):
+		return "acker"
+	if pop >= farm_pop and _count("pferch") < 1 + int(pop >= farm_pop + 8):
+		return "pferch"
+	if _opt("lager", 0.0) > 0.0 and pop >= 9 and _count("lager") < 1:
+		return "lager"
+	var craft_pop := int(_opt("craft_pop", 0.0))
+	if craft_pop > 0 and pop >= craft_pop and _opt("guards", 0.0) > 0.0:
+		if _count("schmiede") < 1:
+			return "schmiede"
+		if _count("kaserne") < 1 and pop >= craft_pop + 2:
+			return "kaserne"
+	if grows and pop < beds and game.tick >= _grow_next:
+		return "insulaner"
+	return ""
+
+
+func _plan() -> void:
+	goal = ""
+	var want := _want()
+	if want == "":
+		_decorate()
+		return
+	if want == "insulaner":
+		if _do("train", []):
+			_grow_next = game.tick + int(_opt("grow_seconds", 30.0) * DGame.TICKS_PER_SECOND)
+		else:
+			goal = want
+		return
+	# Nie mehr als zwei Baustellen zugleich: Sonst steht alles halb fertig herum.
+	if _sites() >= 2:
+		return
+	if not Res.covers(game.players[player].res, game.cost_of(want)):
+		goal = want
+		return
+	var at := _spot(want)
+	if at.x > 1e5:
+		return
+	_do("build", [want, at.x, at.y, _facing(at)])
+
+
+## Kosten des Ziels, das er gerade nicht bezahlen kann (sonst leer).
+func _goal_cost() -> Array:
+	if goal == "":
+		return Res.empty()
+	return game.islander_cost() if goal == "insulaner" else game.cost_of(goal)
+
+
+## Drehung, mit der die Vorderseite (+Z) zum Dorfplatz zeigt.
+func _facing(at: Vector2) -> int:
+	var to := _hall() - at
+	if to.length() < 0.01:
+		return 0
+	return posmod(int(round(atan2(to.x, to.y) / (PI * 0.25))), 8)
+
+
+## Bauplatz: in Ringen um den Dorfplatz, zuerst auf der Wiese; Felder etwas weiter draußen. Lager an der
+## fernsten eigenen Landschaft. Vector2(1e6, 1e6), wenn nichts frei ist.
+func _spot(type: String) -> Vector2:
+	var center := _hall()
+	var from := 7.0
+	if type in ["acker", "pferch"]:
+		from = 11.0
+	elif type in ["schmiede", "kaserne"]:
+		from = 9.0
+	elif type == "lager":
+		center = _far_patch()
+		from = 3.0
+	for meadow_only in [true, false]:
+		for ring in 16:
+			var r := from + ring * 1.6
+			for k in 16:
+				# Abwechselnd rechts und links herum, damit das Dorf nicht nur in eine Richtung wächst.
+				var a := TAU * (k * 5 % 16) / 16.0 + ring * 0.39
+				var at := center + Vector2.from_angle(a) * r
+				if meadow_only and game.biome_at(at.x, at.y) != "wiese":
+					continue
+				if game.why_not_place(player, type, at.x, at.y, false) == "":
+					return at
+	return Vector2(1e6, 1e6)
+
+
+## Rand der fernsten Rohstoff-Landschaft in Reichweite (dort lohnt ein zweites Lager), zum Dorfplatz hin.
+func _far_patch() -> Vector2:
+	var hall := _hall()
+	var best := hall
+	var best_d := 0.0
+	var reach := _opt("reach", 70.0)
+	for pt in game.patches:
+		if str(pt.kind) == "wiese":
+			continue
+		var c := Vector2(pt.x, pt.z)
+		var d := c.distance_to(hall)
+		if d > best_d and d < reach:
+			best_d = d
+			best = c + (hall - c).normalized() * (float(pt.r) + 3.0)
+	return best
+
+
+# --- Schmuck ----------------------------------------------------------------------
+
+func _decorate() -> void:
+	if _opt("schmuck", 0.0) <= 0.0 or game.pop(player) < 7 or game.decor_spec("brunnen").is_empty():
+		return
+	var mine := 0
+	for d in game.decor:
+		if int(d.p) == player:
+			mine += 1
+	if mine >= SCHMUCK.size():
+		return
+	var type := str(SCHMUCK[mine][0])
+	# Nur aus dem Überschuss: Das Dorf geht vor.
+	var cost := game.decor_cost(type)
+	for r in Res.COUNT:
+		if int(cost[r]) > 0 and _stock(r) < int(cost[r]) + 8:
+			return
+	var want: Vector2 = _hall() + (SCHMUCK[mine][1] as Vector2)
+	for ring in 6:
+		for k in 8:
+			var at := want + (Vector2.from_angle(TAU * k / 8.0) * ring * 1.2 if ring > 0 else Vector2.ZERO)
+			if game.why_not_decor(player, type, at.x, at.y, 0) == "":
+				_do("decor", [type, at.x, at.y, 0])
+				return
+			if ring == 0:
+				break
+
+
+# --- Wehr -------------------------------------------------------------------------
+
+func _military() -> void:
+	var want := int(_opt("guards", 0.0))
+	var smithy := _first("schmiede")
+	if want <= 0 or smithy.is_empty():
+		return
+	var have := game.guards(player).size()
+	for isl in game.islanders:
+		if int(isl.p) == player and str(isl.task) == "drill":
+			have += 1
+	var need_arms := have + game.arms(player) < want
+	var at_work := game.workers_at("b", int(smithy.id), player)
+	if need_arms and at_work == 0 and _stock(Res.ORE) >= 1 and _stock(Res.WOOD) >= 3:
+		_do("send", ["b", int(smithy.id)])
+	elif not need_arms and at_work > 0:
+		_do("recall", ["b", int(smithy.id)])
+	if have < want and game.arms(player) >= int(game.cfg.guard.arms):
+		_do("enlist", [])
+
+
+# --- Leute einteilen --------------------------------------------------------------
+
+## Wie dringend der Rohstoff ist: Grundbedarf, mehr für das wartende Ziel, weniger bei vollem Vorrat und wenn
+## schon viele daran arbeiten.
+func _need(r: int, extra: Array) -> float:
+	var w := float(BASE_NEED[r])
+	if r == Res.ORE and _count("schmiede") > 0 and _opt("guards", 0.0) > 0.0:
+		w = 1.2
+	var lack := int(_goal_cost()[r]) - _stock(r)
+	if lack > 0:
+		w += 3.0 + lack
+	elif _stock(r) >= int(_opt("stock_cap", 40.0)):
+		# Voller Vorrat: Einer bleibt dabei (das Dorf soll nicht stillstehen), mehr nicht.
+		return 0.05 if _gathering(r) + int(extra[r]) == 0 else 0.0
+	w /= 1.0 + _stock(r) / 14.0
+	return w / (1.0 + float(_gathering(r)) + float(extra[r]))
+
+
+## Beste Quelle für den Rohstoff: eigener Acker oder Pferch mit freiem Platz, sonst die nächste wilde Quelle am
+## Lager. {} = keine in Reichweite.
+func _source(r: int) -> Dictionary:
+	if str(FARM[r]) != "":
+		for b in game.buildings:
+			if int(b.p) == player and str(b.type) == str(FARM[r]) and bool(b.done) and game.workers_at("b", int(b.id)) < game.slots_at("b", int(b.id)):
+				return {"tk": "b", "t": int(b.id)}
+	var stores: Array = []
+	for b in game.buildings:
+		if int(b.p) == player and bool(b.done) and bool(game.btype(b).get("store", false)):
+			stores.append(Vector2(b.x, b.z))
+	var reach := _opt("reach", 70.0)
+	var best := -1
+	var best_d := reach
+	for nd in game.nodes:
+		if str(nd.kind) != str(WILD[r]) or int(nd.left) <= 0:
+			continue
+		var at := Vector2(nd.x, nd.z)
+		var d := 1e9
+		for s in stores:
+			d = minf(d, at.distance_to(s))
+		if d < best_d and game.workers_at("n", int(nd.id)) < game.slots_at("n", int(nd.id)):
+			best_d = d
+			best = int(nd.id)
+	return {} if best < 0 else {"tk": "n", "t": best}
+
+
+func _staff(actions: int) -> void:
+	# Baustellen ohne Bauleute zuerst.
+	for b in game.buildings:
+		if actions <= 0 or game.idle_count(player) == 0:
+			break
+		if int(b.p) == player and not bool(b.done) and game.workers_at("b", int(b.id)) == 0:
+			if _do("send", ["b", int(b.id)]):
+				actions -= 1
+	var extra: Array = [0, 0, 0, 0, 0]
+	while actions > 0 and game.idle_count(player) > 0:
+		var order: Array = [0, 1, 2, 3, 4]
+		var needs: Array = []
+		for r in Res.COUNT:
+			needs.append(_need(r, extra))
+		order.sort_custom(func(a, b): return float(needs[a]) > float(needs[b]) or (float(needs[a]) == float(needs[b]) and a < b))
+		var sent := false
+		for r in order:
+			if float(needs[r]) <= 0.0:
+				continue
+			var src := _source(int(r))
+			if not src.is_empty() and _do("send", [str(src.tk), int(src.t)]):
+				extra[int(r)] = int(extra[int(r)]) + 1
+				sent = true
+				break
+		if not sent:
+			break
+		actions -= 1
+	# Volle Vorräte: Wer daran noch sammelt, hört auf (einer je Nachdenken).
+	for r in Res.COUNT:
+		if _stock(r) >= int(_opt("stock_cap", 40.0)) + 4 and int(_goal_cost()[r]) <= _stock(r) and _gathering(r) > 1 and _recall_from(r):
+			break
+	# Steht eine Baustelle still, weil alle sammeln: einen vom vollsten Vorrat abziehen.
+	if game.idle_count(player) == 0:
+		for b in game.buildings:
+			if int(b.p) == player and not bool(b.done) and game.workers_at("b", int(b.id)) == 0:
+				_free_one()
+				break
+
+
+## Rohstoff, den dieser Insulaner gerade holt (-1 = keinen).
+func _res_of(isl: Dictionary) -> int:
+	if int(isl.p) != player or str(isl.task) != "gather" or bool(isl.quit) or int(isl.t) < 0:
+		return -1
+	if str(isl.tk) == "n":
+		return Res.KEYS.find(str(game.cfg.nodes[game.nodes[int(isl.t)].kind].res))
+	var b := game.building(int(isl.t))
+	return -1 if b.is_empty() else Res.KEYS.find(str(game.btype(b).get("res", "")))
+
+
+## Ruft einen Sammler dieses Rohstoffs ab; false, wenn keiner daran sammelt.
+func _recall_from(r: int) -> bool:
+	for isl in game.islanders:
+		if _res_of(isl) == r:
+			return _do("recall", [str(isl.tk), int(isl.t)])
+	return false
+
+
+## Ruft einen Sammler ab, und zwar vom Rohstoff mit dem größten Vorrat.
+func _free_one() -> void:
+	var best := -1
+	for isl in game.islanders:
+		var r := _res_of(isl)
+		if r >= 0 and (best < 0 or _stock(r) > _stock(best)):
+			best = r
+	if best >= 0:
+		_recall_from(best)
