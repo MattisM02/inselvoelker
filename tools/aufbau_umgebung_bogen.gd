@@ -36,7 +36,9 @@ func _ready() -> void:
 		"gefaellt": [_gefaellt, "Gefällt: Stumpf mit liegendem Stamm und nur Stumpf, je Baumart – vorn Stumpf, Stamm, Holzstapel"],
 		"felsen": [_felsen, "Felsland: Erzfels in zwei Formen (voll, angebrochen, Geröllrest) – vorn Lesesteine"],
 		"wald": [_wald, "Mischwald aus allen Baumarten, zufällig gedreht und skaliert wie im Spiel"],
-		"decker": [_decker, "Bodendecker: Büsche, Blumen, Gräser, Farn, Heidekraut, Korn – jede Variante"],
+		"decker": [_decker, "Bodendecker je Reihe: Büsche, Blumen, Gräser, Farne, Heidekraut, Pilze, Jungbäume – jede Variante"],
+		"feld": [_feld, "Korn und Schaf in voll, halb, leer – Mitte: Saat in drei Phasen, Garbe, Holzstapel, Totholz – außen Findlinge"],
+		"wiese": [_wiese, "Eine Wiese, dicht gestreut aus allen Bodendeckern (dichter als im Spiel), Kamera wie nah herangezoomt"],
 	}
 	for name in saetze:
 		if not nur.is_empty() and not nur.has(name):
@@ -129,17 +131,41 @@ func _wald() -> void:
 
 func _decker() -> void:
 	_boden(F.BODEN["wiese"])
-	var arten := ["busch", "blume", "gras", "farn", "heidekraut", "saat", "grain", "garbe"]
-	var z := -7.0
+	var arten := ["busch", "blume", "gras", "farn", "heidekraut", "pilz", "jungbaum"]
+	var z := -6.0
 	for art in arten:
-		if P.varianten(art) == 0:
-			continue
 		var n: int = P.varianten(art)
 		for v in n:
-			var x := (v - (n - 1) / 2.0) * 2.6
-			_stelle(P.mesh(art, 0, v), Vector3(x, 0, z), 0.3)
-		z += 2.3
-	_blick(Vector3(0, 0.3, 1.0), 22.0, 46.0)
+			_stelle(P.mesh(art, 0, v), Vector3((v - (n - 1) / 2.0) * 1.9, 0, z), 0.3)
+		z += 1.9
+	_blick(Vector3(0, 0.3, -0.3), 15.5, 46.0)
+
+
+func _feld() -> void:
+	_boden(F.BODEN["korn"])
+	for v in 2:
+		for s in P.STUFEN:
+			_stelle(P.mesh("grain", s, v), Vector3((s - 1) * 2.6 + (v * 2 - 1) * 4.6, 0, -3.5), 0.3)
+			_stelle(P.mesh("schaf", s, v), Vector3((s - 1) * 2.0 + (v * 2 - 1) * 4.6, 0, 3.6), 0.6 + s)
+	for v in 3:
+		_stelle(P.mesh("saat", 0, v), Vector3((v - 1) * 2.6 - 4.6, 0, 0.0), 0.3)
+	_stelle(P.mesh("garbe"), Vector3(2.4, 0, 0.0))
+	_stelle(P.mesh("holzstapel"), Vector3(4.4, 0, 0.0), 0.5)
+	_stelle(P.mesh("totholz"), Vector3(7.2, 0, 0.2), 0.3)
+	for v in 2:
+		_stelle(P.mesh("findling", 0, v), Vector3(-9.0 + v * 18.0, 0, 3.0), 0.4)
+	_blick(Vector3(0, 0.4, 0.2), 17.0, 44.0)
+
+
+func _wiese() -> void:
+	_boden(F.BODEN["wiese"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var streu := {"blume": 70, "gras": 90, "busch": 9, "farn": 8, "stein": 6, "pilz": 4, "jungbaum": 3, "findling": 1, "totholz": 1}
+	for art in streu:
+		for k in int(streu[art]):
+			_stelle(P.mesh(art, 0, rng.randi() % P.varianten(art)), Vector3(rng.randf_range(-11.0, 11.0), 0, rng.randf_range(-7.0, 6.0)), rng.randf() * TAU, 0.9 + rng.randf() * 0.3)
+	_blick(Vector3(0, 0.3, 0.0), 22.0, 48.0)
 
 
 func _warte(sekunden: float) -> void:
