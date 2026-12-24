@@ -50,6 +50,8 @@ const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const SafeFile = preload("res://scripts/core/safe_file.gd")
 const RandEnde = preload("res://tests/rand_ende.gd")
+const RegelLuecken = preload("res://tests/regel_luecken.gd")
+const Invarianten = preload("res://tests/invarianten.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -104,24 +106,33 @@ func _initialize() -> void:
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
-		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats",
+		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats", "test_regel_luecken", "test_invarianten_kurz",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
+	# --failfast: beim ersten Fehler aufhören (Mutationstests, tools/mutation.py); --zeit: Dauer je Test.
+	var failfast := false
+	var timed := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			var only := arg.trim_prefix("--only=").split(",")
 			tests.assign(tests.filter(func(t): return t in only))
+		failfast = failfast or arg == "--failfast"
+		timed = timed or arg == "--zeit"
 	for t in tests:
 		_current = t
 		var before := failed
 		var errors_before := _errlog.count
+		var t0 := Time.get_ticks_msec()
 		call(t)
 		if _errlog.count != errors_before:
 			check(false, "Laufzeitfehler, Test abgebrochen")
+		var ms := " (%d ms)" % (Time.get_ticks_msec() - t0) if timed else ""
 		if failed == before:
-			print("PASS  ", t)
+			print("PASS  ", t, ms)
 		else:
-			print("FAIL  ", t)
+			print("FAIL  ", t, ms)
+			if failfast:
+				break
 	print("")
 	for f in _fails:
 		print("  - ", f)
@@ -131,6 +142,20 @@ func _initialize() -> void:
 
 
 # --- Hilfen ------------------------------------------------------------------
+
+## Lücken aus den Mutationstests (tests/regel_luecken.gd, tools/mutation.py).
+func test_regel_luecken() -> void:
+	RegelLuecken.run(self)
+
+
+## Regel-Invarianten über einige Zufallspartien (klassisch und Archipel); die lange Fassung: tests/invarianten.gd.
+func test_invarianten_kurz() -> void:
+	var c: Dictionary = Invarianten.run_classic(9, 11)
+	var a: Dictionary = Invarianten.run_archipel(6, 11)
+	for e in c.errors + a.errors:
+		check(false, str(e))
+	check(c.steps > 1000 and a.steps > 500 and c.follows > 0 and a.follows > 0 and c.rejected > 0, "Invarianten: genug geprüft")
+
 
 ## Volkswerte je Brettgröße und Spielerzahl ("tuning" in balance.json).
 func test_people_tuning() -> void:
