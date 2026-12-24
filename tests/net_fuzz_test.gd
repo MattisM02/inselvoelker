@@ -16,6 +16,7 @@ const NetCode = preload("res://scripts/net/net_code.gd")
 const NetPake = preload("res://scripts/net/net_pake.gd")
 const NetProto = preload("res://scripts/net/net_proto.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
+const NetSicher = preload("res://scripts/net/net_sicher.gd")
 const NetRules = preload("res://scripts/net/net_rules.gd")
 const NetHost = preload("res://scripts/net/net_host.gd")
 const NetClient = preload("res://scripts/net/net_client.gd")
@@ -502,8 +503,19 @@ func _session() -> Dictionary:
 
 
 ## Rohe Verbindung (DTLS + ENet) ohne Anmeldung: Was darüber kommt, bestimmt der Test.
+## Zustellsicherung je roher Verbindung (wie ein echter Gast: Teile, Quittungen), Schlüssel: die Verbindung.
+var _raw_rel := {}
+
+
+## Nachricht über die Zustellsicherung schicken (so kommt seit Version 4 alles beim Host an).
+func _raw_send(raw: Array, data: PackedByteArray) -> void:
+	for f in _raw_rel[raw[0]].sende(data, Time.get_ticks_msec()):
+		raw[1].send(0, f, NetLink.ROH)
+
+
 func _raw_enet(port: int) -> Array:
 	var conn := ENetConnection.new()
+	_raw_rel[conn] = NetSicher.new(8 * 1024 * 1024)
 	conn.create_host(1, 1)
 	conn.dtls_client_setup("inselvoelker", TLSOptions.client_unsafe(NetTransport.cert()))
 	var peer := conn.connect_to_host("127.0.0.1", port, 1)
@@ -530,7 +542,15 @@ func _raw_service(raw: Array) -> void:
 			break
 		raw.append(ev[0])
 		if ev[0] == ENetConnection.EVENT_RECEIVE:
-			raw.append(ev[1].get_packet())
+			var pkt: PackedByteArray = ev[1].get_packet()
+			var magic := NetProto.MAGIC.to_ascii_buffer()
+			if pkt.size() == magic.size() + 1 and pkt.slice(0, magic.size()) == magic:
+				raw.append(pkt)  # Absage im alten Format
+			else:
+				raw.append_array(_raw_rel[conn].empfange(pkt, Time.get_ticks_msec()))
+	if raw[1].get_state() == ENetPacketPeer.STATE_CONNECTED:
+		for f in _raw_rel[conn].takt(Time.get_ticks_msec()):
+			raw[1].send(0, f, NetLink.ROH)
 
 
 func _connected(raw: Array) -> bool:
@@ -557,7 +577,12 @@ func test_hello_fuzz() -> void:
 	old.append(NetProto.VERSION - 1)
 	old.append_array(sid)
 	old.append_array(pake.public)
-	cases["alte Version %d" % (NetProto.VERSION - 1)] = [old, NetLink.Hello.VERSION]
+	# Ein Gast mit älterer Version kennt die Zustellsicherung nicht: Er schickt roh und bekommt die Absage roh.
+	cases["alte Version %d" % (NetProto.VERSION - 1)] = [old, NetLink.Hello.VERSION, true]
+	cases["roh: abgeschnitten"] = [magic.duplicate(), -1, true]
+	cases["roh: Unsinn"] = [PackedByteArray([1, 2, 3, 4, 5, 6, 7]), -1, true]
+	var half := PackedByteArray([NetSicher.Art.TEIL, 0, 0])
+	cases["roh: halbes Teil"] = [half, -1, true]
 	var future := magic.duplicate()
 	future.append(NetProto.VERSION + 1)
 	future.append_array(sid)
@@ -601,10 +626,13 @@ func test_hello_fuzz() -> void:
 		if not check(_connected(raw), "%s: Verbindung steht" % name):
 			continue
 		var m0 := OS.get_static_memory_usage()
-		raw[1].send(0, cases[name][0], ENetPacketPeer.FLAG_RELIABLE)
+		if cases[name].size() > 2:
+			raw[1].send(0, cases[name][0], ENetPacketPeer.FLAG_RELIABLE)
+		else:
+			_raw_send(raw, cases[name][0])
 		var want: int = cases[name][1]
 		if want == NetLink.Hello.OK:
-			_raw_run(host, raw, func(r): return r.has(ENetConnection.EVENT_RECEIVE), 10000)
+			_raw_run(host, raw, func(r): return r.any(func(x): return x is PackedByteArray), 10000)
 		else:
 			_raw_run(host, raw, _done, 10000)
 			check(_done(raw), "%s: Host trennt" % name)
@@ -649,9 +677,10 @@ func test_hello_flood() -> void:
 		hello.append(NetProto.VERSION)
 		hello.append_array(sid)
 		hello.append_array(_rand_bytes(NetPake.POINT_BYTES))
-		raw[1].send(0, hello, ENetPacketPeer.FLAG_RELIABLE)
+		_raw_send(raw, hello)
+		var answer := func(r: Array) -> bool: return r.any(func(x): return x is PackedByteArray)
 		var until := Time.get_ticks_msec() + 4000
-		while Time.get_ticks_msec() < until and not raw.has(ENetConnection.EVENT_RECEIVE):
+		while Time.get_ticks_msec() < until and not answer.call(raw):
 			var p0 := Time.get_ticks_usec()
 			host.poll()
 			var d := Time.get_ticks_usec() - p0
@@ -719,7 +748,7 @@ func test_wire_fuzz() -> void:
 		var why := [""]
 		raw.link_down.connect(func(w): why[0] = w if w != "" else "getrennt")
 		var payload: PackedByteArray = payloads[name]
-		raw.link_up.connect(func(): raw._server.send(0, raw._session.seal(payload), ENetPacketPeer.FLAG_RELIABLE))
+		raw.link_up.connect(func(): raw._out(raw._server, raw._rel, raw._session.seal(payload)))
 		_pump([host, raw, s.client], func(): return why[0] != "", 15000)
 		check(why[0] != "", "%s: Gast wird getrennt (%s)" % [name, why[0]])
 		raw.close()
