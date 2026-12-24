@@ -272,11 +272,8 @@ func _run() -> void:
 	await _military()
 	await _living_world()
 	await _decor()
-<<<<<<< HEAD
-	await _neighbours()
-=======
 	await _music()
->>>>>>> origin/main
+	await _neighbours()
 	scr.queue_free()
 	scr = null
 	await frames(2)
