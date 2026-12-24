@@ -1151,6 +1151,7 @@ Verbindung zu %s hakt …,Connection to %s is stalling …
 Online-Partien werden nicht gespeichert,Online games are not saved
 Hier geht gerade kein Ausbau.,No upgrade possible here right now.
 Wähle das Gebäude. Abreißen geht auf seiner Erklärung.,Choose the building. You can demolish it from its explanation.
+Abreißen,Demolish
 Abreißen (halten),Demolish (hold)
 %s reißt %s ab.,%s {demolishes|demolish} %s.
 Fleiß: ,Diligence: 

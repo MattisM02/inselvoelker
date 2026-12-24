@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_cfg = DGame.load_config()
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -519,3 +519,142 @@ func _test_long_run() -> void:
 			for b in g.buildings:
 				if str(isl.task) == "idle":
 					check(Vector2(isl.x, isl.z).distance_to(Vector2(b.x, b.z)) > float(g.btype(b).radius) * 0.6, "niemand steht im Haus")
+
+
+## Freie Wegzelle nahe dem Dorfplatz.
+func _free_cell(g: DGame, art: String, skip := {}) -> Vector2i:
+	var s: Vector2 = g.players[0].start
+	var c0 := g.path_cell(s.x, s.y)
+	for ring in range(2, 9):
+		for dx in range(-ring, ring + 1):
+			for dz in range(-ring, ring + 1):
+				var c := c0 + Vector2i(dx, dz)
+				if not skip.has(c) and g.why_not_path(0, art, c.x, c.y, false) == "":
+					return c
+	return Vector2i(999, 999)
+
+
+func _free_decor(g: DGame, type: String, rot := 0, avoid := Vector2(1e6, 1e6)) -> Vector2:
+	var s: Vector2 = g.players[0].start
+	for ring in range(5, 24):
+		for k in 16:
+			var at := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if at.distance_to(avoid) > 9.0 and g.why_not_decor(0, type, at.x, at.y, rot, false) == "":
+				return at
+	return Vector2(999, 999)
+
+
+## Der Spieler setzt selbst: Wege, Zäune, Mauern, Tore und Schmuck. Bezahlt wird sofort, Abriss gibt zurück.
+func _test_decor() -> void:
+	var Dekor = load("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+	var g := _new(2, 7)
+	g.players[0].res = [20, 20, 20, 20, 20]
+	# Jedes Teil der Liste gibt es in der Bibliothek, mit denselben Maßen.
+	for type in g.cfg.decor_order:
+		var spec: Dictionary = g.decor_spec(str(type))
+		check(not spec.is_empty(), "%s steht in dorf.json" % type)
+		if bool(spec.get("path", false)):
+			check(Dekor.ARTEN.has(str(type) + "_gerade") or Dekor.ARTEN.has(str(type)), "Weg %s in der Bibliothek" % type)
+			check(float(spec.speed) > 1.0, "auf %s läuft es sich schneller" % type)
+		else:
+			check(Dekor.ARTEN.has(str(type)), "%s in der Bibliothek" % type)
+			eq(float(spec.get("len", 0.0)), float(Dekor.laenge(str(type))), "Länge von %s" % type)
+			if not spec.has("len"):
+				eq(float(spec.r), float(Dekor.radius(str(type))), "Radius von %s" % type)
+	# Wege: auf dem Raster, bezahlt, einmal je Zelle, Abriss gibt zurück.
+	var c := _free_cell(g, "pflaster")
+	check(c.x < 900, "freie Wegzelle gefunden")
+	var brick := int(g.players[0].res[Res.BRICK])
+	check(g.cmd(0, "path", ["pflaster", c.x, c.y]), "Pflaster gelegt")
+	eq(int(g.players[0].res[Res.BRICK]), brick - 1, "Pflaster kostet 1 Lehm")
+	eq(g.why_not(0, "path", ["pflaster", c.x, c.y]), "blocked", "kein zweites Pflaster auf derselben Zelle")
+	check(g.cmd(0, "path", ["pfad", c.x, c.y]), "ein Pfad ersetzt das Pflaster")
+	eq(int(g.players[0].res[Res.BRICK]), brick, "das ersetzte Pflaster kommt zurück")
+	eq(g.why_not(1, "raze", ["w", c.x, c.y]), "nothing", "fremde Wege reißt niemand ab")
+	check(g.cmd(0, "raze", ["w", c.x, c.y]), "Weg abgerissen")
+	check(g.paths.is_empty(), "die Zelle ist wieder frei")
+	var hall: Vector2 = g.players[0].start
+	var hc := g.path_cell(hall.x, hall.y)
+	eq(g.why_not(0, "path", ["pfad", hc.x, hc.y]), "blocked", "kein Weg unter dem Dorfplatz")
+	eq(g.why_not(0, "path", ["pfad", 9999, 0]), "edge", "kein Weg jenseits des Landes")
+	eq(g.why_not(0, "path", ["holzzaun", c.x, c.y]), "args", "ein Zaun ist kein Weg")
+	eq(g.why_not(0, "decor", ["pfad", 0.0, 0.0, 0]), "args", "ein Weg ist kein Schmuck")
+	eq(g.why_not(0, "decor", ["schloss", 0.0, 0.0, 0]), "args", "unbekanntes Teil")
+	eq(g.why_not(0, "decor", ["holzzaun", 0.0]), "args", "zu wenige Angaben")
+	# Auf dem Weg geht es schneller.
+	check(g.cmd(0, "path", ["pflaster", c.x, c.y]), "Pflaster für den Lauf")
+	var mid := g.path_mid(c)
+	var on := {"x": mid.x - 1.0, "z": mid.y}
+	var off := {"x": mid.x - 1.0, "z": mid.y}
+	g._move(on, mid + Vector2(1.5, 0.0), -1)
+	g.paths.clear()
+	g._move(off, mid + Vector2(1.5, 0.0), -1)
+	check(float(on.x) > float(off.x) + 0.01, "auf Pflaster kommt man weiter (%.3f zu %.3f)" % [float(on.x) - mid.x, float(off.x) - mid.x])
+	# Zaun: frei gesetzt, der nächste rastet bündig an das Ende.
+	var at := _free_decor(g, "holzzaun")
+	var wood := int(g.players[0].res[Res.WOOD])
+	check(g.cmd(0, "decor", ["holzzaun", at.x, at.y, 0]), "Zaun gesetzt")
+	eq(int(g.players[0].res[Res.WOOD]), wood - 1, "Zaun kostet 1 Holz")
+	eq(g.why_not(0, "decor", ["holzzaun", at.x + 0.4, at.y, 0]), "blocked", "kein Zaun auf dem Zaun")
+	var near := g.snap_decor("holzzaun", at.x + 4.5, at.y + 0.6, 0)
+	check(near.distance_to(at + Vector2(4.0, 0.0)) < 0.001, "der zweite Abschnitt rastet an das Ende (%s)" % str(near - at))
+	var corner := g.snap_decor("holzzaun", at.x + 2.3, at.y - 2.4, 2)
+	check(corner.distance_to(at + Vector2(2.0, -2.0)) < 0.001, "ein gedrehter Abschnitt rastet zur Ecke (%s)" % str(corner - at))
+	if g.why_not(0, "decor", ["holzzaun", corner.x, corner.y, 2]) == "":
+		check(g.cmd(0, "decor", ["holzzaun", corner.x, corner.y, 2]), "Ecke gesetzt")
+	var post := g.snap_decor("mauerpfeiler", at.x + 2.5, at.y + 0.5, 0)
+	check(post.distance_to(at + Vector2(2.0, 0.0)) < 0.001, "der Pfeiler rastet auf das Ende")
+	var far := g.snap_decor("holzzaun", at.x + 30.0, at.y, 0)
+	eq(far, Vector2(at.x + 30.0, at.y), "weit weg rastet nichts")
+	eq(g.why_not_place(0, "huette", at.x, at.y, false), "blocked", "kein Haus auf dem Zaun")
+	eq(g.why_not(0, "decor", ["brunnen", hall.x, hall.y, 0]), "blocked", "kein Schmuck im Dorfplatz")
+	var tree := _nearest(g, "tree", hall)
+	eq(g.why_not(0, "decor", ["bank", g.nodes[tree].x, g.nodes[tree].z, 0]), "tree", "kein Schmuck im Baum")
+	eq(g.why_not(0, "decor", ["bank", g.play_r + 3.0, 0.0, 0]), "edge", "kein Schmuck jenseits des Landes")
+	# Einzelteile halten Abstand voneinander, dürfen aber am Zaun stehen.
+	var b1 := _free_decor(g, "brunnen", 0, at)
+	check(g.cmd(0, "decor", ["brunnen", b1.x, b1.y, 3]), "Brunnen gesetzt")
+	eq(g.why_not(0, "decor", ["bank", b1.x + 0.3, b1.y, 0]), "blocked", "nicht ineinander")
+	eq(g.why_not(0, "decor", ["bank", at.x, at.y + 0.6, 0]), "", "eine Bank am Zaun geht")
+	g.players[0].res = Res.empty()
+	eq(g.why_not(0, "decor", ["bank", at.x, at.y + 0.6, 0]), "cost", "ohne Holz keine Bank")
+	eq(g.why_not(0, "decor", ["blumenbeet", at.x, at.y + 2.6, 0]), "", "ein Blumenbeet kostet nichts")
+	# Abriss: nur eigene Teile, der Preis kommt zurück.
+	var fence: Dictionary = g.decor[0]
+	eq(g.why_not(1, "raze", ["d", int(fence.id)]), "nothing", "fremden Schmuck reißt niemand ab")
+	check(g.cmd(0, "raze", ["d", int(fence.id)]), "Zaun abgerissen")
+	eq(int(g.players[0].res[Res.WOOD]), 1, "das Holz kommt zurück")
+	eq(g.why_not(0, "raze", ["d", int(fence.id)]), "nothing", "weg ist weg")
+	eq(g.why_not(0, "raze", ["x", 1]), "args", "unbekannte Art")
+	# Ein neues Haus verdrängt den Weg darunter.
+	g.players[0].res = [20, 20, 20, 20, 20]
+	var spot := _spot(g, 0, "huette")
+	var sc := g.path_cell(spot.x, spot.y)
+	var smid := g.path_mid(sc)
+	if g.why_not(0, "path", ["pfad", sc.x, sc.y]) == "" and g.why_not_place(0, "huette", smid.x, smid.y) == "":
+		g.cmd(0, "path", ["pfad", sc.x, sc.y])
+		check(g.cmd(0, "build", ["huette", smid.x, smid.y, 0]), "Hütte auf den Weg gesetzt")
+		check(not g.paths.has(sc), "der Weg unter der Hütte ist weg")
+	# Stand: Schmuck und Wege gehen mit, die Nummern laufen weiter.
+	var c2 := _free_cell(g, "pfad")
+	g.cmd(0, "path", ["pfad", c2.x, c2.y])
+	var text := JSON.stringify(g.to_dict())
+	var h := DGame.new()
+	check(h.from_dict(_cfg, JSON.parse_string(text)), "Stand mit Schmuck geladen")
+	eq(JSON.stringify(h.to_dict()), text, "derselbe Stand nach dem Laden")
+	eq(h.decor.size(), g.decor.size(), "Schmuck im Stand")
+	eq(h.paths.size(), g.paths.size(), "Wege im Stand")
+	var spot2 := _free_decor(h, "bank", 0, at)
+	h.cmd(0, "decor", ["bank", spot2.x, spot2.y, 0])
+	g.cmd(0, "decor", ["bank", spot2.x, spot2.y, 0])
+	eq(int(h.decor[-1].id), int(g.decor[-1].id), "die Nummern laufen nach dem Laden weiter")
+	var old: Dictionary = JSON.parse_string(text)
+	old.erase("decor")
+	old.erase("paths")
+	check(DGame.new().from_dict(_cfg, old), "ein älterer Stand ohne Schmuck lädt")
+	var bad: Dictionary = JSON.parse_string(text)
+	bad.decor[0].type = "schloss"
+	check(not DGame.new().from_dict(_cfg, bad), "unbekannter Schmuck abgelehnt")
+	var bad2: Dictionary = JSON.parse_string(text)
+	bad2.paths[0][2] = "holzzaun"
+	check(not DGame.new().from_dict(_cfg, bad2), "unbekannter Weg abgelehnt")

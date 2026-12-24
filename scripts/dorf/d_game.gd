@@ -16,6 +16,16 @@ const REACH := 0.6
 const GAP := 0.5
 ## Höchster Höhenunterschied unter einem Gebäude.
 const MAX_SLOPE := 0.9
+## Kante einer Wegkachel.
+const PATH_CELL := 4.0
+## Höchster Höhenunterschied unter einer Wegkachel bzw. zwischen den Enden eines Zaunabschnitts.
+const PATH_SLOPE := 1.6
+const LINE_SLOPE := 2.2
+## Richtung eines Abschnitts je Achtelschritt (so dreht auch die Ansicht: um die Hochachse, X nach −Z).
+const DIRS: Array = [
+	Vector2(1.0, 0.0), Vector2(0.7071, -0.7071), Vector2(0.0, -1.0), Vector2(-0.7071, -0.7071),
+	Vector2(-1.0, 0.0), Vector2(-0.7071, 0.7071), Vector2(0.0, 1.0), Vector2(0.7071, 0.7071),
+]
 ## Zwölf feste Richtungen (Einheitsvektoren) für Warteplätze am Dorfplatz; ohne Winkelfunktionen im Schritt.
 const RING: Array = [
 	Vector2(1.0, 0.0), Vector2(0.866, 0.5), Vector2(0.5, 0.866), Vector2(0.0, 1.0), Vector2(-0.5, 0.866), Vector2(-0.866, 0.5),
@@ -35,8 +45,16 @@ var buildings: Array = []
 var islanders: Array = []
 ## Landschaften außer Wiese und Wald: {"kind": "fels"/"lehm"/"korn"/"heide", "x", "z", "r"}. Jede hat ihren Rohstoff.
 var patches: Array = []
+## Vom Spieler gesetzter Schmuck: Zäune, Mauern, Tore (Abschnitte entlang ihrer Richtung) und Einzelteile.
+## {"id", "type", "p", "x", "z", "rot"}; rot in Achtelschritten. Ohne Baustelle, ohne Arbeit: steht sofort.
+var decor: Array = []
+## Gelegte Wege: Zelle (Vector2i, Raster PATH_CELL) -> {"art", "p"}. Auf Wegen läuft es sich schneller.
+var paths := {}
+## Zählt jede Änderung an Schmuck und Wegen (die Ansicht baut dann neu; steht nicht im Stand).
+var decor_rev := 0
 var _next_b := 0
 var _next_i := 0
+var _next_d := 0
 
 # Gelände: Höhen an den Gitterpunkten, n × n, Mitte der Welt im Ursprung.
 var grid_n := 0
@@ -451,6 +469,10 @@ func why_not_place(p: int, type: String, x: float, z: float, check_cost := true)
 	for nd in nodes:
 		if int(nd.left) > 0 and Vector2(x, z).distance_to(Vector2(nd.x, nd.z)) < r + float(cfg.nodes[nd.kind].radius) * 0.6:
 			return "tree"
+	for d in decor:
+		for pt in decor_points(d):
+			if Vector2(x, z).distance_to(pt) < r + 0.3:
+				return "blocked"
 	var lo := 1e9
 	var hi := -1e9
 	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
@@ -462,6 +484,165 @@ func why_not_place(p: int, type: String, x: float, z: float, check_cost := true)
 	if check_cost and not Res.covers(players[p].res, cost_of(type)):
 		return "cost"
 	return ""
+
+
+# --- Schmuck und Wege -------------------------------------------------------------
+
+func decor_spec(type: String) -> Dictionary:
+	return (cfg.get("decor", {}) as Dictionary).get(type, {})
+
+
+func decor_cost(type: String) -> Array:
+	return Res.from_dict(decor_spec(type).get("cost", {}))
+
+
+## Länge eines Abschnitts (Zaun, Mauer, Tor); 0 bei Einzelteilen.
+func decor_len(type: String) -> float:
+	return float(decor_spec(type).get("len", 0.0))
+
+
+func path_cell(x: float, z: float) -> Vector2i:
+	return Vector2i(int(floor(x / PATH_CELL)), int(floor(z / PATH_CELL)))
+
+
+func path_mid(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
+
+
+## Beide Enden eines Abschnitts.
+func line_ends(type: String, x: float, z: float, rot: int) -> Array:
+	var half_len := (DIRS[posmod(rot, 8)] as Vector2) * decor_len(type) * 0.5
+	return [Vector2(x, z) - half_len, Vector2(x, z) + half_len]
+
+
+## Punkte, an denen ein Teil den Boden belegt (Abschnitt: Mitte und beide Enden etwas eingerückt).
+func decor_points(d: Dictionary) -> Array:
+	var at := Vector2(d.x, d.z)
+	var ln := decor_len(str(d.type))
+	if ln <= 0.0:
+		return [at]
+	var dir := (DIRS[posmod(int(d.rot), 8)] as Vector2) * ln * 0.4
+	return [at, at - dir, at + dir]
+
+
+func decor_by_id(id: int) -> Dictionary:
+	for d in decor:
+		if int(d.id) == id:
+			return d
+	return {}
+
+
+## Rastet einen Abschnitt an das Ende eines schon stehenden ein (Zäune und Mauern schließen bündig an);
+## Pfosten rasten auf ein Ende. Sonst bleibt die Stelle, wie sie ist.
+func snap_decor(type: String, x: float, z: float, rot: int) -> Vector2:
+	var spec := decor_spec(type)
+	var mine: Array = []
+	if decor_len(type) > 0.0:
+		mine = line_ends(type, x, z, rot)
+	elif bool(spec.get("post", false)):
+		mine = [Vector2(x, z)]
+	else:
+		return Vector2(x, z)
+	var best := Vector2.ZERO
+	var best_d := 1.7
+	for d in decor:
+		if decor_len(str(d.type)) <= 0.0:
+			continue
+		for e in line_ends(str(d.type), float(d.x), float(d.z), int(d.rot)):
+			for m in mine:
+				var dist := (m as Vector2).distance_to(e)
+				if dist < best_d:
+					best_d = dist
+					best = (e as Vector2) - (m as Vector2)
+	return Vector2(x, z) + best
+
+
+## Warum Schmuck hier nicht stehen kann: "" = geht, sonst "args", "edge", "blocked", "tree", "steep", "cost".
+func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cost := true) -> String:
+	var spec := decor_spec(type)
+	if spec.is_empty() or bool(spec.get("path", false)):
+		return "args"
+	var at := Vector2(x, z)
+	var r := float(spec.get("r", 1.0))
+	var ln := decor_len(type)
+	var probe := {"type": type, "x": x, "z": z, "rot": rot}
+	var pts := decor_points(probe)
+	var body := 0.3 if ln > 0.0 else r * 0.7
+	for pt in pts:
+		if (pt as Vector2).length() > play_r - 2.0:
+			return "edge"
+		for b in buildings:
+			if (pt as Vector2).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) * 0.9 + body:
+				return "blocked"
+		for nd in nodes:
+			if int(nd.left) > 0 and (pt as Vector2).distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + body:
+				return "tree"
+	for d in decor:
+		var other := Vector2(d.x, d.z)
+		var oln := decor_len(str(d.type))
+		if ln > 0.0 and oln > 0.0:
+			# Zwei Abschnitte dürfen sich kreuzen und aneinanderstoßen, aber nicht aufeinanderliegen.
+			if posmod(int(d.rot) - rot, 4) == 0 and at.distance_to(other) < minf(ln, oln) * 0.6:
+				return "blocked"
+		elif ln <= 0.0 and oln <= 0.0:
+			if at.distance_to(other) < (r + float(decor_spec(str(d.type)).get("r", 1.0))) * 0.5:
+				return "blocked"
+	if ln > 0.0:
+		var ends := line_ends(type, x, z, rot)
+		if absf(height(ends[0].x, ends[0].y) - height(ends[1].x, ends[1].y)) > LINE_SLOPE:
+			return "steep"
+	else:
+		var lo := 1e9
+		var hi := -1e9
+		for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+			var hgt := height(x + o.x * 0.6, z + o.y * 0.6)
+			lo = minf(lo, hgt)
+			hi = maxf(hi, hgt)
+		if hi - lo > MAX_SLOPE:
+			return "steep"
+	if check_cost and not Res.covers(players[p].res, decor_cost(type)):
+		return "cost"
+	return ""
+
+
+## Warum hier kein Weg liegen kann: "" = geht, sonst "args", "edge", "blocked", "tree", "steep", "cost".
+func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> String:
+	var spec := decor_spec(art)
+	if spec.is_empty() or not bool(spec.get("path", false)):
+		return "args"
+	var c := Vector2i(cx, cz)
+	var mid := path_mid(c)
+	if mid.length() > play_r - PATH_CELL:
+		return "edge"
+	if paths.has(c) and str(paths[c].art) == art:
+		return "blocked"
+	for b in buildings:
+		if mid.distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
+			return "blocked"
+	for nd in nodes:
+		if int(nd.left) > 0 and mid.distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + 1.2:
+			return "tree"
+	var lo := 1e9
+	var hi := -1e9
+	var e := PATH_CELL * 0.5
+	for o in [Vector2.ZERO, Vector2(e, e), Vector2(-e, e), Vector2(e, -e), Vector2(-e, -e)]:
+		var hgt := height(mid.x + o.x, mid.y + o.y)
+		lo = minf(lo, hgt)
+		hi = maxf(hi, hgt)
+	if hi - lo > PATH_SLOPE:
+		return "steep"
+	if check_cost and not Res.covers(players[p].res, decor_cost(art)):
+		return "cost"
+	return ""
+
+
+func _refund(p: int, cost: Array) -> void:
+	for r in Res.COUNT:
+		players[p].res[r] = int(players[p].res[r]) + int(cost[r])
+
+
+static func _is_num(v) -> bool:
+	return v is float or v is int
 
 
 func why_not(p: int, name: String, args: Array) -> String:
@@ -523,6 +704,30 @@ func why_not(p: int, name: String, args: Array) -> String:
 			var site := building(int(args[0]))
 			if site.is_empty() or int(site.p) != p or bool(site.done):
 				return "nothing"
+		"decor":
+			if args.size() != 4 or not (args[0] is String) or not _is_num(args[1]) or not _is_num(args[2]) or not _is_num(args[3]):
+				return "args"
+			return why_not_decor(p, str(args[0]), float(args[1]), float(args[2]), posmod(int(args[3]), 8))
+		"path":
+			if args.size() != 3 or not (args[0] is String) or not _is_num(args[1]) or not _is_num(args[2]):
+				return "args"
+			return why_not_path(p, str(args[0]), int(args[1]), int(args[2]))
+		"raze":
+			# ["d", Nummer] nimmt ein Schmuckteil weg, ["w", cx, cz] eine Wegkachel; nur eigene.
+			if args.size() < 2 or not (args[0] is String) or not _is_num(args[1]):
+				return "args"
+			if str(args[0]) == "d":
+				var piece := decor_by_id(int(args[1]))
+				if args.size() != 2 or piece.is_empty() or int(piece.p) != p:
+					return "nothing"
+			elif str(args[0]) == "w":
+				if args.size() != 3 or not _is_num(args[2]):
+					return "args"
+				var cell_ := Vector2i(int(args[1]), int(args[2]))
+				if not paths.has(cell_) or int(paths[cell_].p) != p:
+					return "nothing"
+			else:
+				return "args"
 		_:
 			return "args"
 	return ""
@@ -541,6 +746,11 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"build":
 			_pay(p, cost_of(str(args[0])))
 			var b := _add_building(str(args[0]), p, float(args[1]), float(args[2]), posmod(int(args[3]), 8), false)
+			# Wege unter dem neuen Haus weichen.
+			for c in paths.keys():
+				if path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
+					paths.erase(c)
+					decor_rev += 1
 			event.emit("placed", {"b": int(b.id), "p": p})
 			if idle_count(p) > 0:
 				_send(p, "b", int(b.id))
@@ -583,6 +793,32 @@ func cmd(p: int, name: String, args: Array) -> bool:
 					_idle(isl)
 			buildings.erase(site)
 			event.emit("canceled", {"b": int(site.id), "p": p})
+		"decor":
+			_pay(p, decor_cost(str(args[0])))
+			var piece := {"id": _next_d, "type": str(args[0]), "p": p, "x": float(args[1]), "z": float(args[2]), "rot": posmod(int(args[3]), 8)}
+			_next_d += 1
+			decor.append(piece)
+			decor_rev += 1
+			event.emit("decor", {"d": int(piece.id), "p": p})
+		"path":
+			var c2 := Vector2i(int(args[1]), int(args[2]))
+			if paths.has(c2):
+				_refund(int(paths[c2].p), decor_cost(str(paths[c2].art)))
+			_pay(p, decor_cost(str(args[0])))
+			paths[c2] = {"art": str(args[0]), "p": p}
+			decor_rev += 1
+			event.emit("path", {"cx": c2.x, "cz": c2.y, "p": p})
+		"raze":
+			if str(args[0]) == "d":
+				var gone := decor_by_id(int(args[1]))
+				_refund(p, decor_cost(str(gone.type)))
+				decor.erase(gone)
+			else:
+				var c3 := Vector2i(int(args[1]), int(args[2]))
+				_refund(p, decor_cost(str(paths[c3].art)))
+				paths.erase(c3)
+			decor_rev += 1
+			event.emit("razed", {"p": p})
 	return true
 
 
@@ -874,7 +1110,12 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var d := at.distance_to(to)
 	if d < 0.05:
 		return d
-	var pace := minf(float(cfg.islander.speed) / TICKS_PER_SECOND, d)
+	var pace := float(cfg.islander.speed) / TICKS_PER_SECOND
+	if not paths.is_empty():
+		var road: Dictionary = paths.get(path_cell(at.x, at.y), {})
+		if not road.is_empty():
+			pace *= float(decor_spec(str(road.art)).get("speed", 1.0))
+	pace = minf(pace, d)
 	var dir := (to - at) / d
 	at += dir * pace
 	for b in buildings:
@@ -905,8 +1146,12 @@ func to_dict() -> Dictionary:
 	for pl in players:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
 			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz)})
+	var ways: Array = []
+	for c in paths:
+		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
-		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i}
+		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -956,5 +1201,26 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz)})
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
+	# Schmuck und Wege (fehlen in älteren Ständen).
+	decor = []
+	paths = {}
+	var top_d := 0
+	if d.get("decor", []) is Array:
+		for piece in d.get("decor", []):
+			if not (piece is Dictionary) or decor_spec(str(piece.get("type", ""))).is_empty() or bool(decor_spec(str(piece.type)).get("path", false)):
+				return false
+			if int(piece.get("p", -1)) < 0 or int(piece.p) >= players.size():
+				return false
+			decor.append({"id": int(piece.id), "type": str(piece.type), "p": int(piece.p), "x": float(piece.x), "z": float(piece.z), "rot": posmod(int(piece.rot), 8)})
+			top_d = maxi(top_d, int(piece.id) + 1)
+	if d.get("paths", []) is Array:
+		for w in d.get("paths", []):
+			if not (w is Array) or (w as Array).size() != 4 or not bool(decor_spec(str(w[2])).get("path", false)):
+				return false
+			if int(w[3]) < 0 or int(w[3]) >= players.size():
+				return false
+			paths[Vector2i(int(w[0]), int(w[1]))] = {"art": str(w[2]), "p": int(w[3])}
+	_next_d = maxi(top_d, int(d.get("next_d", 0)))
+	decor_rev += 1
 	_build_ground()
 	return true

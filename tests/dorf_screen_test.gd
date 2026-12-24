@@ -198,7 +198,7 @@ func _run() -> void:
 
 	# Insulaner rufen: Platz in der Leiste; ohne Nahrung gesperrt (er bleibt, wo er ist).
 	var last: int = scr.hud.slots.find("insulaner")
-	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner"], "nach den Gebäuden: Insulaner, Wächter, Banner")
+	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner", "schmuck"], "nach den Gebäuden: Insulaner, Wächter, Banner, Schmuck")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
 	var pop := g.pop(0)
@@ -271,6 +271,7 @@ func _run() -> void:
 	_animations()
 	await _military()
 	await _living_world()
+	await _decor()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -583,3 +584,182 @@ func _menu() -> void:
 	MainMenu.force_dev = false
 	main.queue_free()
 	await frames(3)
+
+
+## Abstand eines Punkts im Bezug eines Knotens zum Boden darunter.
+func off_ground(node: Node3D, local: Vector3) -> float:
+	var p: Vector3 = node.transform * local
+	return absf(p.y - scr.world.ground(p.x, p.z))
+
+
+## Der Spieler setzt selbst: Schmucktafel mit Tasten und Maus, Wege auf dem Raster, Zäune bündig aneinander und
+## auf dem Boden, Abriss. Kein Platz der Oberfläche bewegt sich dabei.
+func _decor() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var w = scr.world
+	g.players[0].res = [30, 30, 30, 30, 30]
+	var rects := bar_rects()
+	var panel: Rect2 = hud.pal_panel()
+	var cells: Array = []
+	for i in hud.palette.size():
+		cells.append(hud.pal_rect(i))
+	eq(hud.palette.size() % hud.PAL_COLS, 0, "die Schmucktafel ist ein volles Raster")
+	eq(str(hud.palette[-1]), "abriss", "der letzte Platz ist der Abriss")
+	check(Rect2(Vector2.ZERO, hud.size).encloses(panel), "die Schmucktafel liegt im Bild")
+	check(panel.end.y <= (rects[0] as Rect2).position.y, "die Schmucktafel liegt über der Leiste")
+	# Mit Tasten: Y, zum Platz „Schmuck“, Enter öffnet die Tafel, die Wahl steht im Raster.
+	press(&"y")
+	var want: int = hud.slots.find("schmuck")
+	for k in want:
+		press(&"right")
+	eq(hud.bar_sel, want, "die Leiste steht auf Schmuck")
+	press(&"accept")
+	check(hud.pal_open, "Enter öffnet die Schmucktafel")
+	eq(hud.pal_sel, 0, "die Wahl steht auf dem ersten Platz")
+	eq(hud.bar_sel, -1, "die Leiste ruht")
+	var cam: Vector2 = w.cam_at
+	press(&"right")
+	press(&"down")
+	eq(hud.pal_sel, hud.PAL_COLS + 1, "rechts und runter wandern im Raster")
+	await frames(3)
+	eq(w.cam_at, cam, "die Kamera bleibt dabei stehen")
+	press(&"up")
+	press(&"left")
+	press(&"left")
+	eq(hud.pal_sel, hud.PAL_COLS - 1, "links am Rand springt in dieselbe Zeile")
+	press(&"right")
+	eq(hud.pal_sel, 0, "und zurück")
+	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+	check(hud.layout_findings().is_empty(), "Flächen sauber mit offener Tafel: %s" % str(hud.layout_findings()))
+	# Weg legen: Pfad wählen, zeigen, setzen. Das Teil bleibt am Zeiger.
+	eq(str(hud.palette[0]), "pfad", "der erste Platz ist der Pfad")
+	press(&"accept")
+	eq(hud.ghost, "pfad", "der Pfad hängt am Zeiger")
+	check(not hud.pal_open, "die Tafel gibt den Blick frei")
+	var c := Vector2i(999, 999)
+	var s: Vector2 = g.players[0].start
+	var c0 := g.path_cell(s.x, s.y)
+	for dx in range(2, 8):
+		if g.why_not_path(0, "pfad", c0.x + dx, c0.y) == "" and g.why_not_path(0, "pfad", c0.x + dx + 1, c0.y) == "":
+			c = c0 + Vector2i(dx, 0)
+			break
+	check(c.x < 900, "zwei freie Zellen nebeneinander")
+	look_at(g.path_mid(c) + Vector2(0.7, -0.9))
+	check(scr._ghost_valid, "hier geht ein Weg")
+	eq(scr._ghost_at, g.path_mid(c), "der Weg rastet auf sein Raster")
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	check(g.paths.has(c), "der Weg liegt")
+	eq(hud.ghost, "pfad", "der Pfad bleibt am Zeiger")
+	# Gedrückt halten und weiterziehen legt den Weg fort.
+	look_at(g.path_mid(c))
+	press(&"accept")
+	check(g.paths.has(c), "auf derselben Zelle ändert sich nichts")
+	look_at(g.path_mid(c + Vector2i(1, 0)))
+	check(g.paths.has(c + Vector2i(1, 0)), "im Ziehen legt sich die nächste Kachel")
+	InputRouter.released.emit(KB, &"accept")
+	await frames(2)
+	var tile: Node3D = null
+	for n in w._paths.get_children():
+		if n.get_meta(&"zelle", Vector2i(0, 0)) == c:
+			tile = n
+	check(tile != null, "die Kachel steht in der Welt")
+	if tile != null:
+		check(off_ground(tile, Vector3.ZERO) < 0.2, "die Kachel liegt auf dem Boden (%.2f)" % off_ground(tile, Vector3.ZERO))
+		check(off_ground(tile, Vector3(1.9, 0, 0)) < 0.45 and off_ground(tile, Vector3(-1.9, 0, 0)) < 0.45, "auch ihre Ränder")
+	# Zurück führt in die Tafel, noch einmal zurück schließt sie.
+	press(&"back")
+	eq(hud.ghost, "", "Zurück legt das Teil ab")
+	check(hud.pal_open, "und öffnet die Tafel wieder")
+	eq(str(hud.palette[hud.pal_sel]), "pfad", "die Wahl steht auf dem letzten Teil")
+	press(&"back")
+	check(not hud.pal_open, "Zurück schließt die Tafel")
+	eq(hud.bar_sel, want, "und steht wieder auf Schmuck in der Leiste")
+	press(&"back")
+	eq(hud.bar_sel, -1, "Zurück schließt die Leiste")
+	check(scr.pause_menu == null, "ohne die Pause zu öffnen")
+	# Mit der Maus: Platz „Schmuck“ anklicken, Zaun anklicken, zweimal setzen – der zweite rastet an.
+	click((rects[want] as Rect2).get_center())
+	check(hud.pal_open, "Klick auf Schmuck öffnet die Tafel")
+	eq(hud.pal_sel, -1, "mit der Maus ohne Tastenwahl")
+	var fi: int = hud.palette.find("holzzaun")
+	click((cells[fi] as Rect2).get_center())
+	eq(hud.ghost, "holzzaun", "Klick auf den Zaun nimmt ihn an den Zeiger")
+	var at := Vector2(999, 999)
+	for ring in range(6, 24):
+		for k in 16:
+			var q := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if at.x > 900 and q.distance_to(g.path_mid(c)) > 12.0 and q.distance_to(s + Vector2(0.0, 9.0)) > 8.0 and g.why_not_decor(0, "holzzaun", q.x, q.y, 0) == "" and g.why_not_decor(0, "holzzaun", q.x + 4.0, q.y, 0) == "":
+				at = q
+	check(at.x < 900, "Platz für zwei Abschnitte")
+	look_at(at)
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	eq(g.decor.size(), 1, "der erste Abschnitt steht")
+	look_at(at + Vector2(4.4, 0.5))
+	check(scr._ghost_at.distance_to(Vector2(g.decor[0].x + 4.0, g.decor[0].z)) < 0.01, "der zweite rastet bündig an")
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	eq(g.decor.size(), 2, "der zweite Abschnitt steht")
+	# Drehen in Achtelschritten.
+	press(&"rb")
+	eq(scr._ghost_rot, 1, "RB dreht den Abschnitt")
+	press(&"lb")
+	await frames(2)
+	for d in g.decor:
+		var node: MeshInstance3D = w.decor_node(int(d.id))
+		check(node != null, "der Abschnitt steht in der Welt")
+		if node != null:
+			check(off_ground(node, Vector3(-2, 0, 0)) < 0.05 and off_ground(node, Vector3(2, 0, 0)) < 0.05,
+				"beide Enden stehen auf dem Boden (%.2f, %.2f)" % [off_ground(node, Vector3(-2, 0, 0)), off_ground(node, Vector3(2, 0, 0))])
+			check(absf((node.transform.basis.y as Vector3).y - 1.0) < 0.001 and absf((node.transform.basis.y as Vector3).x) < 0.001, "die Pfosten stehen senkrecht")
+	# Licht: Eine Fackel glüht und wirft nachts Schein.
+	var ti: int = hud.palette.find("fackel")
+	scr._choose_pal(ti)
+	look_at(at + Vector2(0.0, 3.0))
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	await frames(2)
+	eq(str(g.decor[-1].type), "fackel", "die Fackel steht")
+	eq(w.decor_lights(), 1, "sie trägt ein Licht")
+	check(off_ground(w.decor_node(int(g.decor[-1].id)), Vector3.ZERO) < 0.05, "sie steht auf dem Boden")
+	# Zu teuer: Der Platz bleibt, wo er ist, und das Teil kommt nicht an den Zeiger.
+	scr._stop_ghost()
+	g.players[0].res = Res.empty()
+	scr._choose_pal(hud.palette.find("brunnen"))
+	eq(hud.ghost, "", "ohne Lehm kein Brunnen am Zeiger")
+	scr._choose_pal(hud.palette.find("blumenbeet"))
+	eq(hud.ghost, "blumenbeet", "ein Blumenbeet geht immer")
+	# Abriss: zeigen, abreißen, der Preis kommt zurück.
+	scr._choose_pal(hud.palette.size() - 1)
+	eq(hud.ghost, "abriss", "die Spitzhacke hängt am Zeiger")
+	look_at(Vector2(g.decor[0].x, g.decor[0].z))
+	check(scr._ghost_valid, "der Zaun ist getroffen")
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	eq(g.decor.size(), 2, "ein Abschnitt ist weg")
+	eq(int(g.players[0].res[Res.WOOD]), 1, "sein Holz ist zurück")
+	look_at(g.path_mid(c))
+	check(scr._ghost_valid, "der Weg ist getroffen")
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	check(not g.paths.has(c), "die Wegkachel ist weg")
+	look_at(s + Vector2(0.0, 9.0))
+	press(&"accept")
+	InputRouter.released.emit(KB, &"accept")
+	eq(g.decor.size(), 2, "ins Leere reißt nichts ab")
+	await frames(2)
+	eq(w._decor.size(), 2, "die Welt zeigt dieselben Teile")
+	press(&"back")
+	press(&"back")
+	press(&"back")
+	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+	for i in hud.palette.size():
+		eq(hud.pal_rect(i), cells[i], "Platz %d der Schmucktafel unverändert" % i)
+	# Die Pause schließt Tafel und Zeiger.
+	scr._choose(want)
+	scr.open_pause(KB)
+	check(not hud.pal_open, "die Pause schließt die Schmucktafel")
+	scr.close_pause()
