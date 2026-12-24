@@ -41,6 +41,23 @@ const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const IMPACT := 0.63
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
+const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
+## Tag von 6 bis 21 Uhr in zehn Minuten, die Nacht in anderthalb.
+const DAWN := 6.0
+const DUSK := 21.0
+const DAY_SECONDS := 600.0
+const NIGHT_SECONDS := 90.0
+## Wetterfolge: Art, Stärke, Dauer in Sekunden.
+const WEATHER: Array = [["klar", 1.0, 200.0], ["wolkig", 0.6, 90.0], ["klar", 1.0, 140.0], ["regen", 0.6, 70.0], ["wolkig", 0.4, 60.0],
+	["klar", 1.0, 220.0], ["nebel", 0.35, 60.0]]
+## Höchstens so viele Fackeln mit eigenem Schein (der mobile Renderer zeigt acht Lichter je Mesh).
+const TORCHES := 6
+var wetter
+var hour := 9.0
+var day_speed := 1.0
+var _weather_at := 0
+var _weather_left := 0.0
+var _torches := 0
 ## Wächter je Volk (Speer und Schild im Mesh).
 var _gear: Array = []
 ## Takt, Tätigkeit und Überblendung je Figur.
@@ -106,6 +123,7 @@ func build(g: DGame) -> void:
 	camera.near = 0.3
 	camera.far = 600.0
 	add_child(camera)
+	wetter.kamera = camera
 	cam_at = game.players[0].start
 	_place_camera(true)
 	sync()
@@ -113,65 +131,47 @@ func build(g: DGame) -> void:
 
 # --- Licht und Himmel -------------------------------------------------------------
 
+## Himmel, Licht, Wolken, Regen und Wind kommen aus der Wetter-Bibliothek (scripts/aufbau/inhalt/wetter): Sie ist die
+## eine Lichtstimmung der Szene und führt den Wind der Bäume und des Korns.
 func _build_environment() -> void:
-	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#8db3cf")
-	sky_mat.sky_horizon_color = Color("#f2e0c6")
-	# Unter dem Horizont kein Meer: derselbe Dunst wie über dem Wald.
-	sky_mat.ground_horizon_color = Color("#e3d6b8")
-	sky_mat.ground_bottom_color = Color("#6f8356")
-	sky_mat.sun_angle_max = 8.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.7
-	env.ambient_light_color = Color("#f6e4cc")
-	env.ambient_light_energy = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.97
-	env.tonemap_white = 5.0
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.82
-	env.adjustment_contrast = 1.06
-	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.06
-	env.glow_hdr_threshold = 0.85
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	# Dunst lässt den Wald am Rand weich im warmen Licht verschwinden.
-	env.fog_enabled = true
-	env.fog_light_color = Color("#efdcc4")
-	env.fog_density = 0.0011
-	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.12
-	env.ssao_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.4
-	var we := WorldEnvironment.new()
-	we.name = "Environment"
-	we.environment = env
-	add_child(we)
-	sun = DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.light_color = Color("#ffd3a3")
-	sun.light_energy = 2.15
-	sun.shadow_enabled = RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	sun.shadow_blur = 2.5
-	sun.light_angular_distance = 2.0
-	sun.shadow_opacity = 0.85
-	sun.directional_shadow_max_distance = 190.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.rotation_degrees = Vector3(-34, -55, 0)
-	add_child(sun)
-	var fill := DirectionalLight3D.new()
-	fill.name = "Fill"
-	fill.light_color = Color("#bccbdb")
-	fill.light_energy = 0.25
-	fill.rotation_degrees = Vector3(-40, 130, 0)
-	add_child(fill)
+	wetter = Wetter.new()
+	wetter.name = "Wetter"  # i18n: aus
+	add_child(wetter)
+	wetter.tageslaenge = 0.0
+	wetter.setze_zeit(hour)
+	wetter.melde_windmaterial(BiMesh.material())
+	wetter.sofort()
+
+
+## Die Uhr läuft nur in der Ansicht: der Tag gemächlich, die Nacht zügig (sie wird nie schwarz). Dazu wechselt das
+## Wetter in fester Folge.
+func _weather(delta: float) -> void:
+	var night := hour < DAWN or hour >= DUSK
+	hour = fposmod(hour + delta * day_speed * ((24.0 - DUSK + DAWN) / NIGHT_SECONDS if night else (DUSK - DAWN) / DAY_SECONDS), 24.0)
+	wetter.setze_zeit(hour)
+	wetter.blitz_hell = 0.0 if reduced else 1.0
+	wetter.setze_wind(0.0 if reduced else 1.0)
+	_weather_left -= delta * day_speed
+	if _weather_left <= 0.0:
+		var w: Array = WEATHER[_weather_at % WEATHER.size()]
+		_weather_at += 1
+		_weather_left = float(w[2])
+		wetter.setze(str(w[0]), float(w[1]), 14.0)
+
+
+## Für den Spielstand (Blick): Uhrzeit und Wetter gehen dort weiter.
+func weather_state() -> Dictionary:
+	return {"hour": hour, "at": _weather_at, "left": _weather_left, "wetter": wetter.stand()}
+
+
+func weather_load(d: Dictionary) -> void:
+	hour = clampf(float(d.get("hour", hour)), 0.0, 23.99)
+	_weather_at = maxi(0, int(d.get("at", 0)))
+	_weather_left = maxf(0.0, float(d.get("left", 0.0)))
+	if d.get("wetter") is Dictionary:
+		wetter.lade(d.wetter)
+	wetter.setze_zeit(hour)
+	wetter.sofort()
 
 
 # --- Gelände ----------------------------------------------------------------------
@@ -229,6 +229,8 @@ func _build_ground() -> void:
 	mi.material_override = _plain
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	# Nässe, Schnee und Jahreszeit legt das Wetter als Decke über das Land.
+	wetter.belege(mi)
 
 
 func ground(x: float, z: float) -> float:
@@ -249,6 +251,8 @@ func _mm(mesh: Mesh, count: int, colors := false, custom := false, mat: Material
 	node.custom_aabb = AABB(Vector3(-game.half, -4, -game.half), Vector3(game.half * 2.0, 40, game.half * 2.0))
 	add_child(node)
 	mm.set_meta("node", node)
+	if mat == BiMesh.material():
+		wetter.belege(node, true)
 	return mm
 
 
@@ -840,6 +844,14 @@ func _sync_buildings() -> void:
 			if float(e.pop) == 0.0:
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
 			body_mi.material_override = _plain
+			wetter.belege(body_mi)
+			# Fackeln am Dorfplatz und an den großen Häusern: Sie brennen von selbst, wenn es dunkel wird.
+			if _torches < TORCHES and str(b.type) in ["dorfplatz", "kaserne", "lager", "schmiede"]:
+				_torches += 1
+				var torch: Node3D = wetter.lichter.fackel()
+				var fp2 := footprint(str(b.type))
+				torch.position = Vector3(fp2.x * 0.5 + 0.3, 0.0, fp2.y * 0.5 + 0.3)
+				(e.root as Node3D).add_child(torch)
 			if str(b.type) == "huette":
 				_smoke(e.root, Vector3(0.8, 3.0, -0.5))
 			elif str(b.type) == "schmiede":
@@ -1066,6 +1078,8 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_graze()
 	_fly()
 	BiMesh.setze_wind(0.0 if reduced else 1.0)
+	if running:
+		_weather(delta)
 	_place_camera(false, delta)
 	if _marker.visible:
 		var m := _marker.material_override as StandardMaterial3D

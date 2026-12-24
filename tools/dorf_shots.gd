@@ -187,6 +187,24 @@ func _run() -> void:
 	await _shot("11_wehr", true)
 	_cam(s + Vector2(1, -12), 2.4, 40.0, 24.0)
 	await _shot("12_waechter", false)
+	# Tageszeit und Wetter (aus der Wetter-Bibliothek): Abend, Nacht mit Fackeln, Regen.
+	var wd = scr.world
+	_cam(s, 0.6, 50.0, 46.0)
+	for pair in [["13_abend", 20.4, "klar"], ["14_nacht", 23.5, "klar"], ["15_regen", 14.0, "regen"]]:
+		wd.hour = float(pair[1])
+		wd.wetter.setze_zeit(wd.hour)
+		wd.wetter.setze(str(pair[2]), 0.8, 0.0)
+		wd.wetter.setze_naesse(0.8 if str(pair[2]) == "regen" else 0.0)
+		wd.wetter.sofort()
+		wd._weather_left = 999.0
+		for k in 20:
+			await get_tree().process_frame
+		await _shot(str(pair[0]), false)
+	wd.hour = 9.0
+	wd.wetter.setze("klar", 1.0, 0.0)
+	wd.wetter.setze_naesse(0.0)
+	wd.wetter.setze_zeit(9.0)
+	wd.wetter.sofort()
 	if not OS.get_cmdline_user_args().has("--nah"):
 		get_tree().quit()
 		return
