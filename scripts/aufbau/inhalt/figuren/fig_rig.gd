@@ -185,31 +185,38 @@ static func posen_bild(rig: Dictionary) -> Image:
 	var daten := PackedFloat32Array()
 	daten.resize(breite * anims * 4)
 	for nr in anims:
-		var vor: Array = []
-		vor.resize(n)
-		vor.fill(Vector3.ZERO)
-		# Zwei Runden: Die zweite schließt die erste Stützstelle an die letzte an.
-		for runde in 2:
+		var folge: Array = []
+		for s in proben:
+			var p := pose(rig, nr, float(s) / proben)
+			var o := (nr * breite + s * (n + 1)) * 4
+			daten[o + n * 4] = p.ort.x
+			daten[o + n * 4 + 1] = p.ort.y
+			daten[o + n * 4 + 2] = p.ort.z
+			daten[o + n * 4 + 3] = float(p.wz)
+			folge.append(p.d)
+		for j in n:
+			# Zwei Runden: Die zweite schließt die erste Stützstelle an die letzte an.
+			var vor := Vector3.ZERO
+			var q: Array = []
 			for s in proben:
-				var p := pose(rig, nr, float(s) / proben)
-				var o := (nr * breite + s * (n + 1)) * 4
-				for j in n:
-					var e := drehvektor(p.d[j], vor[j])
-					vor[j] = e
-					daten[o + j * 4] = e.x
-					daten[o + j * 4 + 1] = e.y
-					daten[o + j * 4 + 2] = e.z
-				daten[o + n * 4] = p.ort.x
-				daten[o + n * 4 + 1] = p.ort.y
-				daten[o + n * 4 + 2] = p.ort.z
-				daten[o + n * 4 + 3] = float(p.wz)
+				q.append(Basis.from_euler(folge[s][j]).get_rotation_quaternion())
+			for runde in 2:
+				for s in proben:
+					vor = _drehvektor(q[s], vor)
+					var o := (nr * breite + s * (n + 1) + j) * 4
+					daten[o] = vor.x
+					daten[o + 1] = vor.y
+					daten[o + 2] = vor.z
 	return Image.create_from_data(breite, anims, false, Image.FORMAT_RGBAF, daten.to_byte_array())
 
 
 ## Euler-Drehung (wie Basis.from_euler) als Drehvektor, und zwar als der, der `nah` am nächsten liegt
 ## (dieselbe Drehung lässt sich um volle Umläufe versetzt schreiben).
 static func drehvektor(euler: Vector3, nah := Vector3.ZERO) -> Vector3:
-	var q := Basis.from_euler(euler).get_rotation_quaternion()
+	return _drehvektor(Basis.from_euler(euler).get_rotation_quaternion(), nah)
+
+
+static func _drehvektor(q: Quaternion, nah: Vector3) -> Vector3:
 	var winkel := q.get_angle()
 	if winkel < 0.000001:
 		return Vector3.ZERO if nah.length() < PI else nah.normalized() * TAU

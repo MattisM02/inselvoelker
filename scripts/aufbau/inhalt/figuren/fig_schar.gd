@@ -203,6 +203,8 @@ func schritt(delta: float) -> void:
 		_mm[key].n = 0
 	var da: Array = []
 	var faellig: Array = []
+	# Nur wenn jemand zuhört: sonst kostet die Abfrage bei vielen Figuren unnötig Zeit.
+	var melden := has_connections(&"ereignis")
 	for id in _figuren:
 		var f: Dictionary = _figuren[id]
 		var art: Dictionary = _arten[f.art]
@@ -237,7 +239,7 @@ func schritt(delta: float) -> void:
 				f.takt = 0.0
 			f.ruhe_bis -= delta
 			f.takt += float(art.tempo[f.anim]) * f.tempo * f.eile * delta
-		if f.art == "mensch":
+		if melden and f.art == "mensch" and P.EREIGNISSE.has(f.anim):
 			for name in P.ereignisse(f.anim, takt_alt, f.takt):
 				faellig.append([id, name])
 		f.takt = fposmod(f.takt, TAU)
