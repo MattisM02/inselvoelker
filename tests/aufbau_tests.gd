@@ -24,7 +24,7 @@ func _initialize() -> void:
 	_acfg = BGame.load_aufbau()
 	var tests: Array[String] = [
 		"_test_setup", "_test_harvest", "_test_assign", "_test_build", "_test_race", "_test_grow",
-		"_test_guard_and_storm", "_test_trade", "_test_abilities", "_test_titles_and_win", "_test_landmark",
+		"_test_guard_and_storm", "_test_trade", "_test_offers", "_test_abilities", "_test_titles_and_win", "_test_landmark",
 		"_test_snapshot", "_test_bots",
 	]
 	for arg in OS.get_cmdline_user_args():
@@ -346,6 +346,102 @@ func _test_trade() -> void:
 	var harbor: Dictionary = g.board.harbors.filter(func(h): return int(h.resource) >= 0)[0]
 	g.buildings[int(harbor.vertices[0])] = {"player": 2, "city": false}
 	eq(g.trade_rate(2, int(harbor.resource)), 2, "Rohstoffhafen 2:1")
+
+
+## Handel unter Spielern: Angebot an alle (1 gegen 1), wer zuerst annimmt, bekommt es.
+func _test_offers() -> void:
+	var g := fresh()
+	for p in 4:
+		g.players[p].res = [0, 0, 0, 0, 0]
+	g.players[0].res = [2, 0, 0, 0, 0]
+	g.players[1].res = [0, 0, 0, 0, 1]
+	g.players[2].res = [0, 0, 0, 0, 1]
+	eq(g.why_not(0, "offer", [Res.WOOD, Res.WOOD]), "spot", "nicht gegen dasselbe")
+	eq(g.why_not(0, "offer", [Res.ORE, Res.WOOD]), "cost", "nur, was man hat")
+	eq(g.why_not(1, "accept", [0]), "none", "ohne Angebot nichts anzunehmen")
+	eq(g.why_not(0, "withdraw", []), "none", "ohne Angebot nichts zurückzuziehen")
+	check(g.command(0, "offer", [Res.WOOD, Res.ORE]).ok, "Holz gegen Erz angeboten")
+	eq(g.offer_of(0).get("give", -1), Res.WOOD, "Angebot steht")
+	eq(g.why_not(0, "accept", [0]), "none", "das eigene nimmt man nicht an")
+	eq(g.why_not(3, "accept", [0]), "cost", "wem das Verlangte fehlt, der kann nicht")
+	eq(g.why_not(1, "accept", [9]), "spot", "Platz außerhalb")
+	var total := _res_total(g)
+	check(g.command(1, "accept", [0]).ok, "Spieler 2 nimmt an")
+	eq(g.players[0].res, [1, 0, 0, 0, 1], "Anbieter: 1 Holz weg, 1 Erz da")
+	eq(g.players[1].res, [1, 0, 0, 0, 0], "Annehmer: 1 Erz weg, 1 Holz da")
+	eq(_res_total(g), total, "nichts entsteht, nichts verschwindet")
+	check(not g.has_offer(0), "das Angebot ist weg")
+	check(not g.command(2, "accept", [0]).ok, "der Zweite kommt zu spät")
+	# Zurückziehen und ersetzen.
+	check(g.command(0, "offer", [Res.WOOD, Res.ORE]).ok, "neues Angebot")
+	check(g.command(0, "offer", [Res.ORE, Res.WOOD]).ok, "ein neues ersetzt das alte")
+	eq(g.offer_of(0).give, Res.ORE, "es gilt das neue")
+	check(g.command(0, "withdraw", []).ok, "zurückgezogen")
+	check(not g.has_offer(0), "kein Angebot mehr")
+	# Verfällt nach seiner Zeit.
+	check(g.command(0, "offer", [Res.WOOD, Res.ORE]).ok, "Angebot für die Frist")
+	g.run(float(_acfg.offer_seconds) - 1.0)
+	check(g.has_offer(0), "kurz vor Ablauf steht es noch")
+	g.run(1.2)
+	check(not g.has_offer(0), "nach %d Sekunden verfallen" % int(_acfg.offer_seconds))
+	# Verfällt, wenn der Anbieter das Gebotene nicht mehr hat.
+	g.players[0].res = [1, 0, 0, 0, 0]
+	check(g.command(0, "offer", [Res.WOOD, Res.ORE]).ok, "Angebot mit dem letzten Holz")
+	g.players[0].res[Res.WOOD] = 0
+	g.step()
+	check(not g.has_offer(0), "ohne das Gebotene fällt es weg")
+	# Stand, Prüfsumme, Mitschrift.
+	g.players[0].res = [3, 0, 0, 0, 0]
+	var before := g.checksum()
+	g.command(0, "offer", [Res.WOOD, Res.BRICK])
+	check(g.checksum() != before, "die Prüfsumme sieht das Angebot")
+	var snap := g.snapshot()
+	var h := fresh()
+	h.restore(JSON.parse_string(JSON.stringify(snap)))
+	eq(h.checksum(), g.checksum(), "geladen gleich")
+	eq(h.offer_of(0), g.offer_of(0), "Angebot überlebt das Laden")
+	g.run(3.0)
+	h.run(3.0)
+	eq(h.checksum(), g.checksum(), "läuft gleich weiter")
+	# Computer untereinander: Mittel und Schwer bieten an und nehmen an, Leicht nimmt nur an.
+	var m := fresh()
+	var bots: Array = []
+	var levels := ["hard", "medium", "easy", "medium"]
+	for p in 4:
+		bots.append(BBot.new(m, p, levels[p]))
+	var seen := {"offer": 0, "deal": 0, "easy_offer": 0, "self": 0, "bad": 0}
+	m.event.connect(func(kind: String, d: Dictionary):
+		if kind == "offer":
+			seen.offer += 1
+			if int(d.player) == 2:
+				seen.easy_offer += 1
+		elif kind == "deal":
+			seen.deal += 1
+			if int(d.from) == int(d.to):
+				seen.self += 1)
+	for n in m.ticks(15 * 60.0):
+		if m.phase != "run":
+			break
+		m.step()
+		for b in bots:
+			b.think()
+		for pl in m.players:
+			for r in Res.COUNT:
+				if int(pl.res[r]) < 0:
+					seen.bad += 1
+	check(seen.offer >= 5, "Computer bieten einander an (%d Angebote)" % seen.offer)
+	check(seen.deal >= 2, "Computer nehmen Angebote an (%d Tausche)" % seen.deal)
+	eq(seen.easy_offer, 0, "Leicht bietet selbst nicht an")
+	eq(seen.self, 0, "keiner tauscht mit sich selbst")
+	eq(seen.bad, 0, "kein Vorrat fällt unter null")
+
+
+func _res_total(g: BGame) -> int:
+	var n := 0
+	for pl in g.players:
+		for r in Res.COUNT:
+			n += int(pl.res[r])
+	return n
 
 
 func _test_abilities() -> void:

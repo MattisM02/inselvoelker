@@ -66,9 +66,12 @@ Platz); die Stufen unterscheiden sich in Werten aus `data/aufbau.json` (`bot.<We
 | `trade_gap` | 200 s | 60 s | 0 | Wartezeit zwischen zwei Tauschen: Leicht lässt Rohstoffe lange liegen |
 | `trade_finish` | – | – | ja | tauscht erst, wenn das Ziel damit bezahlt ist, dann alles auf einmal |
 | `storm_guards` | 0 | 3 | 0 | Wächter gegen den Sturm (bringt Mittel oft die Stärkste Wache) |
+| `offer_gap` | nie | 45 s | 30 s | Abstand zwischen zwei Angeboten an die Mitspieler; annehmen können alle drei |
 
 Gemessen (24.12.2026, je Paarung 48 Partien, zwei Plätze je Stufe, Sitzfolge und Völker wechseln):
-Schwer gegen Leicht 81 % der Siege · Schwer gegen Mittel 75 % · Mittel gegen Leicht 63 %.
+Schwer gegen Leicht 75 % der Siege · Schwer gegen Mittel 67 % · Mittel gegen Leicht 73 %.
+(Vor dem Handel unter Spielern: 81 / 75 / 63 %. Der Tausch 1:1 hilft vor allem „Mittel“, das sonst teuer bei der
+Bank tauscht.)
 `tests/aufbau_stufen_test.gd` prüft das in der CI-Reihe „aufbau“ (Schwellen 70 / 62 / 55 %).
 
 Was die Messung auch zeigte: Den größten Unterschied macht, wie gut einer tauscht. Wer bei jedem Nachdenken 4:1
@@ -77,6 +80,21 @@ tauscht, verliert gegen den, der wartet; wer fast nie tauscht, verliert gegen be
 und sind darum nicht eingebaut.
 
 Selbst messen: `godot --headless --audio-driver Dummy --path . -s res://tests/aufbau_sim.gd -- stufen 96`
+
+## Handel unter Spielern
+
+Regelkern (`b_game.gd`): Befehle `offer [gibt, will]`, `accept [Platz des Anbieters]`, `withdraw`; das Angebot steht
+je Spieler in `px` (`offer_give`, `offer_get`, `offer_until`) und gehört damit zu Stand, Prüfsumme, Mitschrift,
+Spielstand und Wiedereinstieg. Online sind es Wünsche an den Host wie jeder andere Befehl.
+
+Bedienung: Die Handelstafel hat eine dritte Zeile. Links der eigene Platz (A bietet an, was oben gewählt ist;
+steht schon ein Angebot, zieht A es zurück), daneben je Mitspieler ein fester Platz mit seinem Angebot aus eigener
+Sicht (links, was ich gebe; rechts, was ich bekomme), blass, wenn mir das Verlangte fehlt. Mit der Maus nimmt auch
+ein Klick auf das Schild am Mitspieler an. Beim Tausch fliegen beide Rohstoffe zwischen den Tafeln.
+
+Computer: nehmen ein Angebot an, wenn ihnen das Gebotene fürs nächste Ziel fehlt und sie das Verlangte übrig haben
+(Mittel und Schwer nicht von dem, dem nur noch 2 Punkte zum Sieg fehlen), und bieten selbst an, was am meisten
+übrig ist, für das, was am meisten fehlt. Bilder: `tools/aufbau_handel_shots.tscn -- --out=<ordner>`.
 
 ## Speichern und Pause
 
@@ -115,6 +133,9 @@ Im Code: `scripts/aufbau/b_save.gd`; `b_screen.save_now()`, `start_loaded()`; `m
 - **Punkte**: Siedlung 1 · Stadt 2 · Längster Handelsweg 2 (ab 5) · Stärkste Wache 2 (ab 3 Wächtern) ·
   Wahrzeichen 2 (an einer eigenen Stadt, eins je Volk). Wer das Ziel (Vorgabe 10) erreicht, gewinnt sofort.
 - **Handel**: Bank und Häfen zu den klassischen Kursen. Kein direkter Kampf.
+- **Handel unter Spielern**: Jeder kann allen ein Angebot machen, 1 Rohstoff gegen 1 anderen. Es steht 20 Sekunden
+  (`offer_seconds`) als Schild unter seinen Rohstoffen; wer zuerst annimmt, bekommt es. Je Spieler ein Angebot, ein
+  neues ersetzt das alte, zurückziehen geht jederzeit. Es verfällt auch, wenn der Anbieter das Gebotene ausgibt.
 - **Völker**: Passiv und Schwäche aus `data/balance.json`; im Aufbau dazu (`data/aufbau.json`):
   Handelsliga – Markttag (einen Tag 1:1, bis zu 3-mal), Sturm auf eigenem Feld kostet 1 Rohstoff ·
   Bergvolk – Tiefer Stollen (eigenes Gebirge einen Tag 3-mal so schnell) ·
@@ -176,6 +197,6 @@ ist offen (Phase 4).
 
 ## Offen (Phase 3 und 4)
 
-Handel mit Mitspielern, Völker neu ausbalancieren (siehe Messwerte), eine online gespeicherte Partie später fortsetzen,
+Völker neu ausbalancieren (siehe Messwerte), eine online gespeicherte Partie später fortsetzen,
 Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
 Wahrzeichen je Volk als Modell.

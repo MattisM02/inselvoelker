@@ -43,7 +43,7 @@ var hint := 0
 ## Führt die Maus eine Hand? (Sonst trifft sie nur Menü und Siegtafel.)
 var mouse_hand := true
 const HAND_FIELDS: Array[String] = ["cursor_kind", "cursor_id", "spots", "ring_open", "ring_at", "ring_sel", "ring_items",
-	"trade_open", "trade_row", "trade_give", "trade_get", "device_kind"]
+	"trade_open", "trade_row", "trade_give", "trade_get", "trade_slot", "device_kind"]
 var names: Array = []
 ## Tastenbilder: "keyboard" oder "pad".
 var device_kind := "keyboard"
@@ -60,6 +60,8 @@ var trade_open := false
 var trade_row := 0
 var trade_give := 0
 var trade_get := 1
+## Dritte Zeile der Handelstafel (Mitspieler): 0 = selbst anbieten, 1… = Angebot des k-ten Mitspielers.
+var trade_slot := 0
 ## Das Pausemenü liegt darüber (b_screen.gd): Cursor, Hinweise und Tafeln schweigen.
 var paused := false
 var over := false
@@ -148,9 +150,33 @@ func ring_rect(i: int) -> Rect2:
 ## Handelstafel. Mehrere am Gerät: jeder Platz hat seine feste Stelle (zwei nebeneinander, darüber die nächsten).
 func trade_panel() -> Rect2:
 	if hands.size() <= 1:
-		return Rect2(size.x * 0.5 - 220, size.y - 262, 440, 178)
+		return Rect2(size.x * 0.5 - 220, size.y - 336, 440, 252)
 	var i := _hand_index()
-	return Rect2(270.0 + (i % 2) * 450.0, size.y - 262 - (i / 2) * 190.0, 440, 178)
+	return Rect2(270.0 + (i % 2) * 450.0, size.y - 336 - (i / 2) * 260.0, 440, 252)
+
+
+## Die Mitspieler des Platzes me in Sitzfolge (ihre Angebote stehen in der dritten Zeile der Handelstafel).
+func others() -> Array:
+	var out: Array = []
+	for i in game.players.size():
+		if i != me:
+			out.append(i)
+	return out
+
+
+## Dritte Zeile der Handelstafel: Platz 0 = selbst anbieten, danach je Mitspieler einer (feste Plätze).
+func trade_slot_rect(k: int) -> Rect2:
+	var p := trade_panel()
+	var n := others().size()
+	var w := minf(96.0, (p.size.x - 36.0 - 104.0) / maxf(1.0, n) - 8.0)
+	if k == 0:
+		return Rect2(p.position.x + 18, p.position.y + 176, 96, 60)
+	return Rect2(p.position.x + 18 + 104 + (k - 1) * (w + 8.0), p.position.y + 176, w, 60)
+
+
+## Schild mit dem Angebot eines Spielers unter seinen Rohstoffen (für alle sichtbar, mit der Maus annehmbar).
+func offer_rect(i: int) -> Rect2:
+	return Rect2(coin_pos(i, 0) + Vector2(-14, 22), Vector2(112, 38))
 
 
 func trade_coin(row: int, r: int) -> Vector2:
@@ -185,6 +211,9 @@ func hit(pos: Vector2) -> Dictionary:
 			for r in Res.COUNT:
 				if trade_coin(row, r).distance_to(pos) < 30.0:
 					return {"what": "trade_give" if row == 0 else "trade_get", "i": r}
+		for k in others().size() + 1:
+			if trade_slot_rect(k).has_point(pos):
+				return {"what": "trade_slot", "i": k}
 		if trade_panel().has_point(pos):
 			return {"what": "block"}
 	if ring_open:
@@ -195,6 +224,10 @@ func hit(pos: Vector2) -> Dictionary:
 		return {"what": "ability"}
 	if trade_rect().has_point(pos):
 		return {"what": "trade"}
+	if game.phase == "run":
+		for i in game.players.size():
+			if i != me and game.has_offer(i) and offer_rect(i).has_point(pos):
+				return {"what": "offer", "i": i}
 	return {}
 
 
@@ -375,6 +408,8 @@ func _tile(i: int) -> void:
 		_tex(Res.icon(r), c, 26.0, Color(1, 1, 1, 1.0 if n > 0 else 0.45))
 		if n > 0:
 			_txt(UITheme.font_bold(), c + Vector2(14, 8), str(n), 20, UITheme.GOLD_LIGHT)
+	if game.phase == "run":
+		_offer_tag(i)
 
 
 ## Knöpfe unten rechts für den Platz me: Fähigkeit (mit Ladung) und, wo die Maus diese Hand führt, Handel.
@@ -517,6 +552,65 @@ func _trade() -> void:
 				_txt(fb, Vector2(c.x + 12, c.y - 12), str(have), 16, UITheme.LACQUER_LINE if off else UITheme.PARCHMENT)
 	var mid := Vector2(p.get_center().x, p.position.y + 100)
 	_tex(KtArt.icon("handel", 26.0, UITheme.OLD_GOLD), mid, 26.0)
+	# Dritte Zeile: mit den Mitspielern, 1 gegen 1. Links das eigene Angebot, daneben die der anderen.
+	draw_line(Vector2(p.position.x + 18, p.position.y + 166), Vector2(p.end.x - 18, p.position.y + 166), Color(UITheme.GOLD_SHADE, 0.6), 1.0)
+	var mine := game.offer_of(me)
+	var r0 := trade_slot_rect(0)
+	var on0 := trade_row == 2 and trade_slot == 0
+	_box("neutral", r0, "selected" if not mine.is_empty() else ("focus" if on0 else ""))
+	if on0:
+		draw_rect(r0.grow(2.0), UITheme.GOLD_LIGHT, false, 2.0)
+	var can := int(game.players[me].res[trade_give]) >= 1 and trade_give != trade_get
+	_swap(r0.get_center() + Vector2(0, -3), int(mine.get("give", trade_give)), int(mine.get("get", trade_get)), 26.0, 1.0 if (can or not mine.is_empty()) else 0.4)
+	if not mine.is_empty():
+		_offer_time(r0, int(mine.until))
+	var list := others()
+	for k in list.size():
+		var o: int = list[k]
+		var rect := trade_slot_rect(k + 1)
+		var on := trade_row == 2 and trade_slot == k + 1
+		var offer := game.offer_of(o)
+		_box("neutral", rect, "disabled" if offer.is_empty() else ("focus" if on else ""))
+		if on:
+			draw_rect(rect.grow(2.0), UITheme.GOLD_LIGHT, false, 2.0)
+		_tex(KtArt.shield(_people_id(o), 20.0), rect.position + Vector2(13, 14), 20.0, Color(1, 1, 1, 0.45 if offer.is_empty() else 1.0))
+		if not offer.is_empty():
+			# Aus meiner Sicht: Ich gebe, was er will, und bekomme, was er gibt.
+			var ok := game.can_accept(me, o) == ""
+			_swap(rect.get_center() + Vector2(6, 2), int(offer.get), int(offer.give), minf(24.0, rect.size.x * 0.3), 1.0 if ok else 0.4)
+			_offer_time(rect, int(offer.until))
+
+
+## Zwei Rohstoffe mit Pfeil: links der gegebene, rechts der bekommene.
+func _swap(c: Vector2, give: int, want: int, px: float, alpha: float) -> void:
+	var col := Color(1, 1, 1, alpha)
+	var dx := px * 0.95
+	_tex(Res.icon(give), c + Vector2(-dx, 0), px, col)
+	_tex(Res.icon(want), c + Vector2(dx, 0), px, col)
+	var gold := Color(UITheme.GOLD_LIGHT, alpha)
+	draw_line(c + Vector2(-px * 0.26, 0), c + Vector2(px * 0.26, 0), gold, 2.0, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(px * 0.34, 0), c + Vector2(px * 0.1, -px * 0.2), c + Vector2(px * 0.1, px * 0.2)]), gold)
+
+
+## Restzeit eines Angebots als Leiste am unteren Rand.
+func _offer_time(rect: Rect2, until: int) -> void:
+	var total := float(game.ticks(float(game.acfg.get("offer_seconds", 20))))
+	var k := clampf(float(until - game.tick) / maxf(1.0, total), 0.0, 1.0)
+	draw_rect(Rect2(rect.position.x + 6, rect.end.y - 7, (rect.size.x - 12) * k, 3), UITheme.GOLD_LIGHT)
+
+
+## Angebot eines Spielers neben seinen Rohstoffen: was er gibt, Pfeil, was er dafür will.
+func _offer_tag(i: int) -> void:
+	var o := game.offer_of(i)
+	if o.is_empty():
+		return
+	var rect := offer_rect(i)
+	var pk := "offer%d" % i
+	_box("plakette", rect)
+	if _pulse.has(pk):
+		draw_rect(rect.grow(2.0), Color(UITheme.GOLD_LIGHT, clampf(float(_pulse[pk]) / 0.6, 0.0, 1.0)), false, 2.0)
+	_swap(rect.get_center() + Vector2(0, -2), int(o.give), int(o.get), 24.0, 1.0)
+	_offer_time(rect, int(o.until))
 
 
 func _scrim() -> void:

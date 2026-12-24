@@ -436,6 +436,8 @@ func test_bad_input() -> void:
 		["order", [3, "road"]], ["order", ["road", 3, 4]], ["assign", [99999]], ["assign", ["x"]], ["grow", [-5]], ["trade", [0, 9]],
 		["trade", [7, 1]], ["trade", [0]], ["use_ability", [1]], ["setup_place", [0, 0]], ["resync", [1]], ["step", []], ["restore", []],
 		["setup", []], ["_finish", []], ["command", []], ["play", []], ["make_guard", [99999]], ["recall", [true]],
+		["offer", [0, 0]], ["offer", [0, 9]], ["offer", [0]], ["accept", [99]], ["accept", [-1]], ["accept", []], ["withdraw", [1]],
+		["_end_offer", [0]],
 	]
 	for b in bad:
 		var n: int = s.rejects
@@ -445,6 +447,33 @@ func test_bad_input() -> void:
 	eq(s.answers + s.rejects, s.requests + bad.size(), "keiner wurde ausgeführt")
 	eq(g.checksum(), sum, "Stand des Hosts unverändert")
 	check(client.is_up(), "Gast bleibt verbunden")
+	# Handel unter Spielern über die Leitung: Der Gast bietet an (Wunsch), ein Platz am Host nimmt an.
+	var seat := int(s.seat)
+	var other := (seat + 1) % g.players.size()
+	var give := -1
+	var want := -1
+	for r in Res.COUNT:
+		if give < 0 and int(g.players[seat].res[r]) >= 1:
+			give = r
+	for r in Res.COUNT:
+		if r != give and int(g.players[other].res[r]) >= 1:
+			want = r
+	if give >= 0 and want >= 0:
+		g.command(seat, "withdraw", [])
+		client.request("offer", [give, want])
+		check(_pump([s.host, client], func():
+			_tick(s, false)
+			return g.has_offer(seat) and _synced(s), 5000), "Angebot des Gastes steht am Host")
+		eq(client.game.offer_of(seat).get("give", -1), give, "der Gast sieht sein Angebot")
+		var mine := int(g.players[seat].res[want])
+		check(g.command(other, "accept", [seat]).ok, "ein Platz am Host nimmt an")
+		check(_pump([s.host, client], func():
+			_tick(s, false)
+			return _synced(s) and not client.game.has_offer(seat), 5000), "der Tausch kommt beim Gast an")
+		eq(int(client.game.players[seat].res[want]), mine + 1, "der Gast hat das Verlangte bekommen")
+		eq(client.game.checksum(), g.checksum(), "beide Seiten gleich nach dem Tausch")
+	else:
+		check(false, "Vorräte für den Handelstest vorhanden")
 	# Form, die schon die Leitung abweist (Gast wird getrennt): kein Text als Name, zu viele Angaben.
 	check(NetProto.check_client({"t": "do", "id": 1, "a": "order", "args": [1, 2, 3, 4, 5, 6, 7, 8, 9]}) != "", "zu viele Angaben: Form abgewiesen")
 	eq(NetProto.check_client({"t": "do", "id": 1, "a": "order", "args": ["road", 5]}), "", "Form eines Aufbau-Wunschs")

@@ -1382,6 +1382,6 @@ Spielzustand passt nicht,Game state does not fit
 "Bauen: Cursor auf einen Platz, dann wählen. Bezahlt wird sofort, ein Insulaner baut fertig.","Building: Move the cursor to a spot, then choose. You pay at once, an islander finishes the work."
 "Wachsen: 1 Getreide und 1 Wolle für einen weiteren Insulaner, solange ein Schlafplatz frei ist.","Growing: 1 grain and 1 wool for another islander, as long as a bed is free."
 "Sturm: Er zieht jeden zweiten Tag weiter, ein Pfeil zeigt wohin. Unter dem Sturm wird nicht geerntet. Wächter lenken ihn von ihren Feldern ab.","Storm: It moves on every second day, an arrow shows where. Nothing is harvested under the storm. Guards turn it away from their fields."
-"Handel: Bank 4:1, Häfen 3:1 und 2:1.","Trade: Bank 4:1, harbors 3:1 and 2:1."
 Partie wirklich verlassen? Die Partie wird gespeichert.,Really leave the game? The game will be saved.
 Gespeichert. Fortsetzen über das Hauptmenü.,Saved. Continue from the main menu.
+"Handel: Bank 4:1, Häfen 3:1 und 2:1. Mit Mitspielern 1:1: ein Angebot an alle, wer zuerst annimmt, bekommt es.","Trade: Bank 4:1, harbors 3:1 and 2:1. With other players 1:1: one offer to all, the first to accept gets it."

@@ -8,6 +8,7 @@ extends RefCounted
 ##   trade_gap      Wartezeit zwischen zwei Tauschen (Leicht lässt seine Rohstoffe lange liegen)
 ##   trade_finish   tauscht erst, wenn das Ziel damit bezahlt ist, dann alles auf einmal (Schwer)
 ##   storm_guards   so viele Wächter stellt er gegen den Sturm (Mittel; bringt die Stärkste Wache)
+##   offer_gap      Wartezeit zwischen zwei Angeboten an die Mitspieler (1:1; b_game.gd offer/accept); 0 = bietet nie an
 
 const BGame = preload("res://scripts/aufbau/b_game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -17,6 +18,7 @@ var player := 0
 var level := "medium"
 var _next := 0
 var _trade_next := 0
+var _offer_next := 0
 ## Online am Gast (Tests): (Befehl, Angaben) geht als Wunsch an den Host statt direkt in die Partie.
 var act := Callable()
 
@@ -272,6 +274,10 @@ func _turn() -> bool:
 	if goal.is_empty():
 		return false
 	var cost := _goal_cost(goal)
+	# Mit Mitspielern tauscht es sich 1:1, also zuerst dort: ein passendes Angebot annehmen, sonst selbst anbieten.
+	if _take_offer(cost):
+		return _buy(goal)
+	_post_offer(cost)
 	if _opt("trade_finish", 0.0) > 0.0:
 		# Nur tauschen, wenn das Ziel damit bezahlt ist: erst rechnen, dann alles auf einmal.
 		if not _can_finish(cost):
@@ -285,6 +291,47 @@ func _turn() -> bool:
 		_trade_next = game.tick + game.ticks(_opt("trade_gap", 0.0))
 		return _buy(goal)
 	return false
+
+
+## Angebot eines Mitspielers annehmen, wenn ihm das Gebotene fürs Ziel fehlt und er das Verlangte übrig hat.
+## Mittel und Schwer geben nichts an den, der kurz vor dem Sieg steht.
+func _take_offer(cost: Array) -> bool:
+	var res: Array = game.players[player].res
+	for from in game.players.size():
+		if from == player or not game.has_offer(from):
+			continue
+		var o: Dictionary = game.offer_of(from)
+		if int(res[o.give]) >= int(cost[o.give]) or int(res[o.get]) - int(cost[o.get]) < 1:
+			continue
+		if level != "easy" and game.vp(from) >= game.win_points() - 2:
+			continue
+		if _do("accept", [from]):
+			return true
+	return false
+
+
+## Den Mitspielern anbieten: gibt, wovon nach Abzug des Bedarfs am meisten übrig ist, für das, was am meisten fehlt.
+func _post_offer(cost: Array) -> void:
+	var gap := _opt("offer_gap", 45.0)
+	if gap <= 0.0 or game.tick < _offer_next or game.has_offer(player):
+		return
+	var res: Array = game.players[player].res
+	var want := -1
+	var lack := 0
+	var give := -1
+	var spare := 0
+	for r in Res.COUNT:
+		var d := int(res[r]) - int(cost[r])
+		if -d > lack:
+			lack = -d
+			want = r
+		if d > spare:
+			spare = d
+			give = r
+	if want < 0 or give < 0:
+		return
+	if _do("offer", [give, want]):
+		_offer_next = game.tick + game.ticks(gap)
 
 
 ## Reicht der Überschuss, um alles Fehlende für cost einzutauschen?
