@@ -97,9 +97,13 @@ func press(device: int, cmd: StringName) -> void:
 	InputRouter.released.emit(device, cmd)
 
 
-## Wartet die Schutzzeit nach einer Trennung ab (echte Zeit).
+## Wartet die Schutzzeit nach einer Trennung ab, auf derselben Uhr wie das Spiel (Time.get_ticks_msec). Ein Timer
+## reichte nicht: Er bekommt im ersten Bild das ganze Bild-Delta gutgeschrieben, auch die Zeit vor seinem Start, und
+## feuerte unter Last real zu früh – dann ignorierte das Spiel den Tastendruck noch (gelegentlich rot).
 func guard() -> void:
-	await get_tree().create_timer(LostSeats.GUARD_MS / 1000.0 + 0.1, true, false, true).timeout
+	var until := Time.get_ticks_msec() + LostSeats.GUARD_MS + 100
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
 
 
 # ---------------------------------------------------------------- klassisch
