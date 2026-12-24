@@ -35,6 +35,8 @@ const HOLD_SECONDS := 0.3
 ## Ab hier (Anteil der Zeit) springt die Ware heraus.
 const POP_AT := 0.45
 const KtBox = preload("res://scripts/ui/kt_box.gd")
+## Rand um die Tafel, wenn sie verkleinert werden muss (wie UITheme.fit_box im klassischen Spiel).
+const FIT_MARGIN := 12.0
 const MISSING := UITheme.RED
 
 var game: AGame
@@ -68,6 +70,48 @@ func _init() -> void:
 	set_process(false)
 
 
+func _enter_tree() -> void:
+	get_viewport().size_changed.connect(_fit_later)
+	_fit_later()
+
+
+func _exit_tree() -> void:
+	get_viewport().size_changed.disconnect(_fit_later)
+
+
+func _fit_later() -> void:
+	_fit.call_deferred()
+
+
+## Verkleinerung der Tafel auf den freien Platz (1 = volle Größe): Die Tafel ist für 1280×720 gezeichnet; bei UI-Größe
+## 125 % (1024×576) ragte sie links und rechts hinaus. Wie UITheme.fit_box: als Ganzes verkleinert, nie vergrößert.
+func fit_factor() -> float:
+	var room := get_parent_area_size() - Vector2.ONE * FIT_MARGIN * 2.0
+	if room.x <= 0.0 or room.y <= 0.0:
+		return 1.0
+	return minf(1.0, minf(room.x / PANEL.size.x, room.y / PANEL.size.y))
+
+
+## Die ganze Fläche (Schleier, Tafel, Tastenbilder) wird um fit_factor() verkleinert; damit der Schleier trotzdem das
+## ganze Bild deckt, ist die Fläche selbst um denselben Faktor größer.
+func _fit() -> void:
+	if not is_inside_tree():
+		return
+	var f := fit_factor()
+	var p := get_parent_area_size()
+	scale = Vector2(f, f)
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = p.x / f - p.x
+	offset_bottom = p.y / f - p.y
+	queue_redraw()
+
+
+## Punkt der Tafel (Koordinaten wie PANEL, _card_rect, _button_rect) im Bild (Canvas), für Zeiger und Prüfungen.
+func to_canvas(local: Vector2) -> Vector2:
+	return global_position + (_origin() + local) * scale.x
+
+
 func is_open() -> bool:
 	return visible
 
@@ -91,6 +135,7 @@ func open(g: AGame, p: int, kind := "keyboard") -> void:
 	_hold = false
 	_hover_button = -1
 	focus = _suggest()
+	_fit()
 	visible = true
 	set_process(true)
 	queue_redraw()
@@ -194,7 +239,7 @@ func _button_rect(i: int) -> Rect2:
 
 ## Zeiger über dem Fenster: markiert, was darunter liegt, und liefert den Befehl für einen Klick ("" = nichts).
 func hover(pos: Vector2) -> StringName:
-	var at := pos - global_position - _origin()
+	var at := (pos - global_position) / maxf(scale.x, 0.01) - _origin()
 	# Ein Klick ins Fenster soll nie das Brett dahinter ziehen.
 	var hit: StringName = &"wb_none" if PANEL.has_point(at) else &""
 	_hover_button = -1
