@@ -530,13 +530,11 @@ func test_menu() -> void:
 			break
 		await get_tree().process_frame
 	eq(main.screen(), "menu", "Hauptmenü erreicht")
+	# Der Menü-Eintrag startet seit dem 24.12.2026 das Dorf (Aufbau NEU; geprüft in dorf_screen_test). Der alte
+	# Aufbau auf dem Brett startet hier auf demselben Weg wie früher der Eintrag.
 	var menu = main.get("_menu_layer").get_child(0)
-	for i in 8:
-		if menu._buttons[menu._index].id == "aufbau":
-			break
-		press(&"down")
-	eq(menu._buttons[menu._index].id, "aufbau", "Eintrag erreichbar")
-	press(&"accept")
+	menu.test_requested.emit(KB, {"mode": "aufbau", "opponents": 3, "board": "standard",
+		"speed": str(menu.settings.get("bot_speed", "normal")), "name": str(menu.test_values.get("name", ""))})
 	for i in 300:
 		if is_instance_valid(main.get("_game")) and main._game.get("game") != null:
 			break
