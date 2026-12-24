@@ -1,0 +1,70 @@
+extends Node
+## Aufbau-Inhalt, Gebäude: lädt nur die Demo (scenes/aufbau/demo_gebaeude.tscn), rendert sie und prüft die
+## Bibliothek: jede Art in jedem Bau-Zustand, Schnittstelle des Aufbaus, Maße, ein Material.
+## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn
+
+const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+
+## Typnamen und Radien, die der Aufbau erwartet (Schnittstelle des Lead-Workers).
+const AUFBAU := {"dorfplatz": 3.4, "huette": 2.0, "lager": 2.1, "acker": 2.8, "pferch": 2.8, "schmiede": 2.2, "kaserne": 2.6, "wachturm": 1.6, "wahrzeichen": 4.0}
+
+var _fails := 0
+var _checks := 0
+
+
+func check(cond: bool, msg: String) -> void:
+	_checks += 1
+	if not cond:
+		_fails += 1
+		print("  FEHLER: " + msg)
+
+
+func _ready() -> void:
+	var demo: Node3D = (load("res://scenes/aufbau/demo_gebaeude.tscn") as PackedScene).instantiate()
+	add_child(demo)
+	for i in 4:
+		await get_tree().process_frame
+	check(demo.ansichten.size() == 6, "Demo hat 6 Ansichten (ist %d)" % demo.ansichten.size())
+	for i in demo.ansichten.size():
+		demo.zeige(i)
+		await get_tree().process_frame
+	check(demo.gebaeude.size() >= Gebaeude.ARTEN.size() * 3 - 3, "Demo zeigt alle Arten in drei Zuständen (%d Gebäude)" % demo.gebaeude.size())
+
+	for typ in AUFBAU:
+		check(Gebaeude.ARTEN.has(typ), "Typname des Aufbaus fehlt: %s" % typ)
+		check(is_equal_approx(Gebaeude.radius(typ), AUFBAU[typ]), "Radius %s" % typ)
+
+	for volk in Gebaeude.VOELKER:
+		var col: Color = Gebaeude.VOELKER[volk]
+		check(Gebaeude.volk_von(col) == volk, "Farbe -> Volk: %s" % volk)
+		for typ in Gebaeude.ARTEN:
+			var r := Gebaeude.radius(typ)
+			var hoch := [0.0, 0.0, 0.0]
+			for stufe in 3:
+				var m := Gebaeude.mesh_stufe(typ, col, stufe) as ArrayMesh
+				var wo := "%s/%s/%s" % [typ, volk, Gebaeude.STUFEN[stufe]]
+				if m == null or m.get_surface_count() != 1:
+					check(false, "%s: genau eine Fläche (ein Material)" % wo)
+					continue
+				var box := m.get_aabb()
+				hoch[stufe] = box.end.y
+				# Fels, Ofen und Heu sind Kugeln, die ein Stück im Boden stecken (hilft auf welligem Gelände).
+				check(box.position.y > -1.3 and box.position.y < 0.05, "%s: steht auf dem Boden (unten %.2f)" % [wo, box.position.y])
+				# Dachüberstand und Beiwerk dürfen etwas über den Radius hinaus, das Gebäude nicht.
+				var weit := maxf(maxf(absf(box.position.x), absf(box.end.x)), maxf(absf(box.position.z), absf(box.end.z)))
+				check(weit <= r + 0.45, "%s: passt in den Radius %.1f (reicht bis %.2f)" % [wo, r, weit])
+				var tris := m.surface_get_array_len(0) / 3
+				check(tris > 20 and tris <= 5000, "%s: 20 bis 5.000 Dreiecke (ist %d)" % [wo, tris])
+			check(hoch[0] < 1.2, "%s/%s: Grundriss bleibt flach (%.2f)" % [typ, volk, hoch[0]])
+			# Die Palisade ist halbfertig schon voll hoch, nur noch nicht voll lang.
+			check(hoch[1] <= hoch[2] and hoch[1] > hoch[0], "%s/%s: halbfertig liegt zwischen Grundriss und fertig (%.2f / %.2f / %.2f)" % [typ, volk, hoch[0], hoch[1], hoch[2]])
+			check(is_equal_approx(Gebaeude.hoehe(typ, col), hoch[2]), "%s/%s: hoehe()" % [typ, volk])
+		check(Gebaeude.mesh("wahrzeichen", col) == Gebaeude.mesh("wahrzeichen", col), "mesh() ist je Typ und Farbe nur einmal gebaut")
+		check((Gebaeude.mesh("wahrzeichen", col) as ArrayMesh).surface_get_array_len(0) == (Gebaeude.mesh("wahrzeichen_" + volk, col) as ArrayMesh).surface_get_array_len(0), "wahrzeichen folgt der Volksfarbe: %s" % volk)
+
+	var mat := Gebaeude.material_schnitt(1.5)
+	check(is_equal_approx(float(mat.get_shader_parameter("cut")), 1.5), "Schnitt-Material trägt die Uniform cut")
+	check(Gebaeude.material() == Gebaeude.material(), "ein gemeinsames Material")
+
+	print("Gebäude-Bibliothek: %d Prüfungen, %d Fehler" % [_checks, _fails])
+	get_tree().quit(1 if _fails > 0 else 0)
