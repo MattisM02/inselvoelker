@@ -279,6 +279,8 @@ func _run() -> void:
 	await _music()
 	await _neighbours()
 	await _sofa()
+	await _touch_play()
+	await _pad_play()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -1111,3 +1113,127 @@ func _sofa() -> void:
 	scr.close_pause()
 	await frames(2)
 	check(not scr.is_paused(), "weiter")
+
+
+func _finger(pos: Vector2, down: bool, index := 0) -> void:
+	var ev := InputEventScreenTouch.new()
+	ev.index = index
+	ev.position = pos
+	ev.pressed = down
+	InputRouter._touch(ev)
+
+
+func _finger_drag(from: Vector2, to: Vector2, index := 0) -> void:
+	var ev := InputEventScreenDrag.new()
+	ev.index = index
+	ev.position = to
+	ev.relative = to - from
+	InputRouter._touch_drag(ev)
+
+
+## Tippen und so lange warten, dass das nächste Tippen kein Doppeltippen ist.
+func _tap(pos: Vector2) -> void:
+	_finger(pos, true)
+	_finger(pos, false)
+	scr._aim()
+	await get_tree().create_timer(0.45).timeout
+
+
+## Finger (Handy, Tablet, Browser): erst zeigen, dann bestätigen; Ziehen fährt die Kamera; zwei Finger zoomen.
+func _touch_play() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var tree := nearest("tree")
+	look_at(Vector2(tree.x, tree.z))
+	var px: Vector2 = scr.world.screen_of(Vector2(tree.x, tree.z), 1.0)
+	await _tap(px)
+	check(InputRouter.touch_mode and scr.hud.finger, "Finger erkannt: Fingerknöpfe statt Tastenhinweise")
+	eq(scr.hud.hover, {"tk": "n", "t": int(tree.id)}, "erstes Tippen zeigt den Baum")
+	eq(g.workers_at("n", int(tree.id), 0), 0, "erstes Tippen schickt noch niemanden")
+	await _tap(px)
+	eq(g.workers_at("n", int(tree.id), 0), 1, "zweites Tippen schickt einen Insulaner")
+	# Abrufen über den festen Fingerknopf.
+	var xi := DHud.FINGER_CMDS.find(&"x")
+	check(scr.hud.finger_shown(xi), "Knopf „Abrufen“ ist da, solange ein Ziel gezeigt ist")
+	var xr: Rect2 = scr.hud.finger_rect(xi)
+	await _tap(xr.get_center())
+	eq(g.workers_at("n", int(tree.id), 0), 0, "Fingerknopf ruft ihn zurück")
+	eq(scr.hud.finger_rect(xi), xr, "der Knopf steht fest")
+	# Ziehen fährt die Kamera und schickt nie.
+	var cam: Vector2 = scr.world.view_kam(0).at
+	_finger(px, true)
+	for k in 6:
+		_finger_drag(px + Vector2(-k * 30.0, 0), px + Vector2(-(k + 1) * 30.0, 0))
+	_finger(px + Vector2(-180, 0), false)
+	await frames(2)
+	check(scr.world.view_kam(0).at.distance_to(cam) > 1.0, "ein Finger ziehen fährt die Kamera")
+	eq(g.workers_at("n", int(tree.id), 0), 0, "Ziehen schickt niemanden")
+	# Zwei Finger: Zoom.
+	await get_tree().create_timer(0.45).timeout
+	var dist: float = scr.world.view_kam(0).dist
+	var mid: Vector2 = scr.hud.size * 0.5
+	_finger(mid - Vector2(60, 0), true, 0)
+	_finger(mid + Vector2(60, 0), true, 1)
+	for k in 5:
+		_finger_drag(mid + Vector2(60 + k * 20, 0), mid + Vector2(80 + k * 20, 0), 1)
+	_finger(mid + Vector2(160, 0), false, 1)
+	_finger(mid - Vector2(60, 0), false, 0)
+	await frames(2)
+	check(scr.world.view_kam(0).dist < dist - 0.5, "zwei Finger auseinander zoomen heran")
+	# Bauen: Platz antippen zeigt den Grundriss, zweites Tippen baut; Drehen und Zurück über Fingerknöpfe.
+	await get_tree().create_timer(0.45).timeout
+	g.players[0].res = [60, 60, 60, 60, 60]
+	var hut: int = scr.hud.slots.find("huette")
+	await _tap(scr.hud.bar_rect(hut).get_center())
+	eq(scr.hud.ghost, "huette", "Tippen auf den Platz der Hütte nimmt sie in die Hand")
+	var spot := free_spot("huette")
+	look_at(spot)
+	var sp: Vector2 = scr.world.screen_of(spot, 0.0)
+	var before := g.buildings.size()
+	await _tap(sp)
+	check(scr._ghost_valid and scr._ghost_at.distance_to(spot) < 2.0, "erstes Tippen setzt den Grundriss")
+	eq(g.buildings.size(), before, "noch nicht gebaut")
+	var ri := DHud.FINGER_CMDS.find(&"rb")
+	await _tap(scr.hud.finger_rect(ri).get_center())
+	eq(scr._ghost_rot, 1, "Fingerknopf dreht den Grundriss")
+	check(scr._ghost_at.distance_to(spot) < 2.0, "der Grundriss bleibt am getippten Ort")
+	await _tap(sp)
+	eq(g.buildings.size(), before + 1, "zweites Tippen baut")
+	if scr.hud.ghost != "":
+		await _tap(scr.hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
+	eq(scr.hud.ghost, "", "Zurück legt das Bauteil weg")
+	var hits: Array = []
+	for i in DHud.FINGER_CMDS.size():
+		hits.append(scr.hud.finger_rect(i).size.x >= 44.0 and scr.hud.finger_rect(i).size.y >= 44.0)
+	eq(hits, [true, true, true], "Fingerknöpfe mindestens 44 Punkte")
+	eq(scr.hud.layout_findings(), [] as Array[String], "feste Flächen mit Fingerknöpfen")
+	InputRouter.set_touch_mode(false)
+
+
+## Controller: Leiste, Bauen, Drehen, Schicken und Abrufen ohne Maus; Tastenbilder des Geräts.
+func _pad_play() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	g.players[0].res = [60, 60, 60, 60, 60]
+	press(&"y", 0)
+	eq(scr.hud.device_kind, "pad", "Controller in der Hand: Tastenbilder des Controllers")
+	eq(scr.hud.bar_sel, 0, "Y öffnet die Leiste")
+	var hut: int = scr.hud.slots.find("huette")
+	for k in hut:
+		press(&"right", 0)
+	press(&"accept", 0)
+	eq(scr.hud.ghost, "huette", "A nimmt die Hütte in die Hand")
+	var spot := free_spot("huette")
+	look_at(spot)
+	press(&"rb", 0)
+	eq(scr._ghost_rot, 1, "RB dreht")
+	var before := g.buildings.size()
+	press(&"accept", 0)
+	eq(g.buildings.size(), before + 1, "A baut am Fadenkreuz")
+	press(&"back", 0)
+	var tree := nearest("tree")
+	look_at(Vector2(tree.x, tree.z))
+	press(&"accept", 0)
+	eq(g.workers_at("n", int(tree.id), 0), 1, "A schickt an das Ziel im Fadenkreuz")
+	press(&"x", 0)
+	eq(g.workers_at("n", int(tree.id), 0), 0, "X ruft ab")

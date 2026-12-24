@@ -214,6 +214,18 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
   ist ein weiterer `DScreen` mit `host`, der Partie und Welt mitbenutzt. Online gibt es den geteilten Bildschirm nicht.
 - Test: `tests/dorf_screen_test.gd` `_sofa`; Bilder: `tools/dorf_sofa_shots.tscn`.
 
+## Bedienung mit Finger und Controller
+
+- **Finger** (Handy, Tablet, Browser): Das erste Tippen auf ein Ziel zeigt es (goldener Ring), das zweite schickt
+  einen Insulaner. Mit einem Bauteil in der Hand setzt das erste Tippen den Grundriss, das zweite baut. Ein Finger
+  ziehen fährt die Kamera, zwei Finger zoomen und drehen, Doppeltippen fährt heim; nichts davon löst etwas aus.
+- Statt der Tastenhinweise stehen rechts über der Leiste feste Fingerknöpfe: Zurück, Drehen, Abrufen. Jeder hat
+  seinen Platz und erscheint nur, wenn er etwas tut (`d_hud.gd` `FINGER_CMDS`, mindestens 44 Punkte, im
+  Layout-Check). Was schon gezeigt ist, bestätigt das nächste Tippen auch nach einem Fingerknopf.
+- **Controller**: Y öffnet die Leiste, Richtungen wählen, A nimmt und setzt, LB/RB drehen, A schickt an das Ziel im
+  Fadenkreuz, X ruft ab, B zurück; die Hinweise zeigen die Tasten des Geräts in der Hand.
+- Tests: `dorf_screen_test` `_touch_play`, `_pad_play`.
+
 ## Online
 
 - In der Online-Lobby wählt der Gastgeber den Modus mit ◀ ▶; nach Klassisch, Archipel und Aufbau steht **Aufbau NEU**

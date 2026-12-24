@@ -63,6 +63,12 @@ var hover := {}
 var hover_px := Vector2.ZERO
 ## Fadenkreuz in der Bildmitte (Controller, Tastatur) statt Mauszeiger.
 var reticle := false
+## Finger bedient das Spiel (InputRouter.touch_mode): statt der Tastenhinweise feste Knöpfe rechts über der Leiste.
+var finger := false
+## Fingerknöpfe von rechts: Zurück, Grundriss drehen, Insulaner abrufen. Jeder hat seinen festen Platz und
+## erscheint nur, wenn er gerade etwas tut.
+const FINGER_CMDS: Array[StringName] = [&"back", &"rb", &"x"]
+const FINGER_BTN := Vector2(64, 56)
 ## Geteilter Bildschirm: Diese Hälfte wartet auf ihr Gerät (eine Taste eines weiteren Controllers tritt bei).
 var waiting := false
 var paused := false
@@ -162,8 +168,57 @@ func hit(pos: Vector2) -> int:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
+	return hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos))
+
+
+func finger_rect(i: int) -> Rect2:
+	return Rect2(Vector2(size.x - 20.0 - (i + 1) * FINGER_BTN.x - i * 10.0, size.y - SLOT.y - 14.0 - 12.0 - FINGER_BTN.y), FINGER_BTN)
+
+
+func finger_shown(i: int) -> bool:
+	if not finger or paused:
+		return false
+	match FINGER_CMDS[i]:
+		&"back":
+			return ghost != "" or bar_sel >= 0 or pal_open or tr_open
+		&"rb":
+			return ghost != "" and ghost != "abriss"
+		&"x":
+			return ghost == "" and not hover.is_empty() and not pal_open and not tr_open
+	return false
+
+
+func finger_hit(pos: Vector2) -> int:
+	for i in FINGER_CMDS.size():
+		if finger_shown(i) and finger_rect(i).has_point(pos):
+			return i
+	return -1
+
+
+func _finger_buttons() -> void:
+	for i in FINGER_CMDS.size():
+		if not finger_shown(i):
+			continue
+		var r := finger_rect(i)
+		_box("slot", r)
+		var c := r.get_center()
+		var col := UITheme.GOLD_LIGHT
+		match FINGER_CMDS[i]:
+			&"back":
+				_line([c + Vector2(12, 0), c + Vector2(-12, 0)], col, 3.5)
+				_line([c + Vector2(-3, -9), c + Vector2(-12, 0), c + Vector2(-3, 9)], col, 3.5)
+			&"rb":
+				var pts: Array = []
+				for k in 10:
+					pts.append(c + Vector2.from_angle(-PI * 0.9 + k * PI * 1.4 / 9.0) * 12.0)
+				_line(pts, col, 3.0)
+				var tip: Vector2 = pts[-1]
+				_line([tip + Vector2(-8, -2), tip, tip + Vector2(-1, -9)], col, 3.0)
+			&"x":
+				_person(c + Vector2(-6, 6), 28.0, col)
+				_line([c + Vector2(12, 12), c + Vector2(12, -12)], col, 3.0)
+				_line([c + Vector2(6, -6), c + Vector2(12, -12), c + Vector2(18, -6)], col, 3.0)
 
 
 ## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
@@ -775,7 +830,9 @@ func _draw() -> void:
 	_wehr()
 	_crests()
 	_bar()
-	if not paused:
+	if finger:
+		_finger_buttons()
+	elif not paused:
 		_hints()
 
 
@@ -803,6 +860,9 @@ func layout_findings() -> Array[String]:
 		rects.append(bar_rect(i))
 	# Die Schmucktafel zählt immer mit: Sie darf auch offen nichts verdecken und nicht aus dem Bild ragen.
 	rects.append(pal_panel())
+	# Die Fingerknöpfe zählen immer mit (auch wenn gerade keiner zu sehen ist): Ihr Platz ist fest.
+	for i in FINGER_CMDS.size():
+		rects.append(finger_rect(i))
 	# Die Handelstafel steht am selben Ort und ist nie größer als die Schmucktafel.
 	if not pal_panel().encloses(tr_panel()):
 		out.append("Handelstafel größer als die Schmucktafel")  # i18n: aus

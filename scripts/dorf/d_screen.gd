@@ -56,6 +56,10 @@ var _device := InputRouter.KEYBOARD
 ## Zeigt die Maus (true) oder das Fadenkreuz in der Bildmitte?
 var _mouse := false
 var _ghost_rot := 0
+## Finger: zuletzt angetippter Ort am Boden (dort zeigen Ring und Grundriss, bis der nächste Tipp kommt; Knöpfe
+## der Oberfläche ändern ihn nicht). null = noch nichts angetippt.
+var _finger_at = null
+var _finger_key := ""
 var _ghost_at := Vector2.ZERO
 var _ghost_valid := false
 ## Abriss: das Teil unter dem Zeiger ({} = nichts).
@@ -484,8 +488,11 @@ func _cursor() -> Vector2:
 func _aim() -> void:
 	hud.reticle = not _mouse
 	hud.paused = is_paused()
+	hud.finger = InputRouter.touch_mode and _mine(InputRouter.KEYBOARD)
 	var px := _cursor()
 	var at = null if (_mouse and hud.covers(px)) or is_paused() else world.ground_at(px, blick)
+	if hud.finger and _mouse and not is_paused():
+		at = _finger_at
 	if hud.ghost != "":
 		hud.hover = {}
 		world.mark("", -1, blick)
@@ -518,7 +525,7 @@ func _aim() -> void:
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick)
 		return
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
-	var target: Dictionary = {} if at == null else world.target_at(at, 1.6 if _mouse else 2.2)
+	var target: Dictionary = {} if at == null else world.target_at(at, (TOUCH_REACH if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
 		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res") and not game.btype(b).has("craft")):
@@ -549,6 +556,10 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	pos = _local(pos)
 	_mouse = true
+	var fb := hud.finger_hit(pos)
+	if fb >= 0:
+		InputRouter.claim_pointer(DHud.FINGER_CMDS[fb])
+		return
 	hud.tr_hover = hud.tr_hit(pos)
 	if hud.tr_hover >= 0:
 		hud.tr_sel = -1
@@ -569,12 +580,41 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud.covers(pos):
 		InputRouter.claim_pointer(&"d_none")
 		return
+	var at = world.ground_at(pos, blick)
+	if InputRouter.touch_pointer:
+		# Finger: Das erste Tippen zeigt (Grundriss bzw. Ring am Ziel), erst ein zweites Tippen auf dieselbe Stelle
+		# baut oder schickt. Aufsetzen und Ziehen (Kamera) lösen nie etwas aus.
+		if at == null:
+			return
+		var key := ""
+		if hud.ghost != "":
+			var cell := Vector2i((at as Vector2 / TOUCH_CELL).round())
+			key = "dorf_bau:%s:%d:%d" % [hud.ghost, cell.x, cell.y]  # i18n: aus
+		else:
+			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
+			if not hit.is_empty():
+				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
+		var show := not InputRouter.touch_probe
+		if key != "":
+			# Was schon gezeigt ist (auch nach einem Fingerknopf wie Drehen), bestätigt das nächste Tippen.
+			if key == _finger_key:
+				InputRouter.touch_mark = key
+			show = InputRouter.claim_board(key)
+		if show:
+			_finger_at = at
+			_finger_key = key
+		return
 	if hud.ghost != "":
 		InputRouter.claim_pointer(&"accept")
 		return
-	var at = world.ground_at(pos, blick)
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
+
+
+## Finger: Bauplätze zählen als dieselbe Stelle, wenn sie in derselben Zelle dieser Größe liegen (Meter).
+const TOUCH_CELL := 1.5
+## Finger: so weit (Meter) um den Finger sucht das Tippen ein Ziel (Maus: 1,6).
+const TOUCH_REACH := 2.6
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
