@@ -3,14 +3,18 @@ extends RefCounted
 ## (a_hud.gd): Bahn, Tempo, Größe, Neigung und Schatten hängen nur vom Fortschritt k (0..1) ab. So sieht jeder Flug
 ## gleich aus und bleibt bei jeder Bildrate und jedem Spieltempo ruckfrei (das Tempo ändert nur, wie schnell k läuft).
 
-## Aufgehen in der Anzeige nach der Ruhezeit: Die Münze sinkt in das Symbol der Anzeige (sink) und wird zu ihm.
-const MERGE_SECONDS := 0.13
+## Hineingleiten nach der Ruhezeit: Die Münze gleitet von ihrem Platz neben dem Symbol der Anzeige in das Symbol
+## (sink) und wird zu ihm.
+const MERGE_SECONDS := 0.16
 ## Bogenhöhe (logische Bildpunkte): Anteil der Strecke, mit Grenzen.
 const ARC_SHARE := 0.22
 const ARC_MIN := 36.0
 const ARC_MAX := 110.0
-## Wartende Münzen am selben Ziel liegen als kleiner, flacher Stapel: jede weitere ein Stück zur Seite (Anteil ihres
-## Durchmessers), höchstens STACK_SHOWN versetzt sichtbar – weitere liegen genau auf der obersten und verschmelzen.
+## Eine angekommene Münze wartet in der Größe des Symbols dicht neben ihm: um NEAR ihres Durchmessers zur Seite
+## gerückt (nur so weit Platz ist). Weitere am selben Ziel legen sich als kleiner, flacher Stapel darauf, jede ein
+## Stück näher am Symbol (Anteil des Durchmessers), höchstens STACK_SHOWN versetzt sichtbar – weitere liegen genau
+## auf der obersten.
+const NEAR := 0.55
 const STACK_STEP := 0.14
 const STACK_SHOWN := 3
 
@@ -74,11 +78,13 @@ static func merge(m: float) -> Vector3:
 	return Vector3(smoothstep(0.0, 1.0, m), lerpf(1.0, 0.55, mm), 1.0 - mm)
 
 
-## Einsinken in das Symbol der Anzeige, m = 0..1: Anteil des Wegs von der ruhenden Münze (Lage im Stapel, Ruhegröße)
-## zum Symbol (seine Mitte, seine Größe). Die Münze bleibt dabei deckend und zeigt dasselbe Bild wie das Symbol:
-## Bei m = 1 liegt sie deckungsgleich darauf, im selben Bild übernimmt das Symbol (pulse) und die Zahl springt.
+## Hineingleiten in das Symbol der Anzeige, m = 0..1: Anteil des Wegs von der wartenden Münze (ihr Platz neben dem
+## Symbol) zum Symbol (seine Mitte, seine Größe). Tempo und Beschleunigung sind an beiden Enden 0: Die Münze löst sich
+## ohne Ruck und kommt ohne Einrasten an. Sie bleibt deckend und zeigt dasselbe Bild wie das Symbol: Bei m = 1 liegt
+## sie ein Bild lang deckungsgleich darauf, im nächsten übernimmt das Symbol (pulse) und die Zahl springt.
 static func sink(m: float) -> float:
-	return smoothstep(0.0, 1.0, clampf(m, 0.0, 1.0))
+	m = clampf(m, 0.0, 1.0)
+	return m * m * m * (10.0 + m * (-15.0 + 6.0 * m))
 
 
 ## Puls des Symbols, in dem eine Münze aufgegangen ist: so lange dauert er, so viel größer wird es höchstens.
@@ -86,11 +92,31 @@ const PULSE_SECONDS := 0.3
 const PULSE := 0.2
 
 
-## Größenzuwachs des Symbols, x = Anteil der Pulszeit: beginnt bei 0 (schließt ohne Sprung an die eingesunkene
-## Münze an), schwillt kurz an (höchstens etwa PULSE · 0,58) und klingt weich auf 0 aus.
+## Größenzuwachs des Symbols, x = Anteil der Pulszeit: beginnt bei 0 und ohne Tempo (schließt ohne Sprung und ohne
+## Ruck an die deckungsgleich angekommene Münze an), schwillt an (höchstens PULSE · 0,58 bei 40 % der Zeit) und
+## klingt weich auf 0 aus.
 static func pulse(x: float) -> float:
 	x = clampf(x, 0.0, 1.0)
-	return PULSE * sin(x * PI) * (1.0 - x)
+	var y := 1.0 - x
+	return PULSE * 0.58 / 0.03456 * x * x * y * y * y
+
+
+## Rest eines Pulses, der noch lief, als der nächste begann (zweite Münze kurz nach der ersten), x = Anteil der
+## neuen Pulszeit: beginnt bei 1 ohne Tempo und klingt auf 0 aus. So springt die Größe des Symbols nie.
+static func pulse_rest(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	var y := 1.0 - x
+	return y * y * y * (1.0 + 3.0 * x)
+
+
+## So lange liegt das Bild der angekommenen Münze noch über dem Symbol und blendet aus (landed), während ein zuvor
+## leeres Symbol darunter Farbe annimmt: Im Bild der Übergabe ändert sich so kein einziger Bildpunkt.
+const LAND_SECONDS := 0.12
+
+
+## Deckkraft des Bilds der angekommenen Münze über dem Symbol, x = Anteil von LAND_SECONDS: 1 im Bild der Übergabe.
+static func landed(x: float) -> float:
+	return 1.0 - smoothstep(0.0, 1.0, clampf(x, 0.0, 1.0))
 
 
 ## Glanz des Symbols nach einer Änderung, x = Anteil der Leuchtzeit: steigt weich an statt aufzublitzen, klingt aus.
@@ -105,10 +131,16 @@ static func shadow(h: float) -> Vector3:
 	return Vector3(3.0 + 13.0 * h, 1.0 - 0.18 * h, 0.3 - 0.14 * h)
 
 
-## Versatz der Münze auf Platz rank eines Stapels (0 = unten, Kommazahlen beim Nachrücken), d = Durchmesser der
-## ruhenden Münze, room = freier Platz (Bildpunkte) links neben der ruhenden Münze. Der Stapel wächst nur zur Seite, weg
-## von der Zahl rechts daneben, und nie weiter als room: Er deckt nie die Zeile darüber oder darunter, die eigene Zahl
-## oder die Nachbarmünze in der Hand zu. Ab Platz STACK_SHOWN − 1 liegen alle weiteren auf der obersten.
-static func stack_offset(rank: float, d: float, room := INF) -> Vector2:
-	var step := minf(STACK_STEP * d, maxf(room, 0.0) / (STACK_SHOWN - 1))
-	return Vector2(-clampf(rank, 0.0, STACK_SHOWN - 1) * step, 0.0)
+## Versatz der wartenden Münze auf Platz rank (0 = die erste, unten) gegenüber dem Symbol, d = Durchmesser des
+## Symbols, room = freier Platz (Bildpunkte) links neben dem Symbol, lift = freier Platz schräg nach oben (0 = keiner:
+## die Zeile darüber gehört einem anderen Rohstoff). Die erste liegt am weitesten weg (NEAR · d, höchstens room), jede
+## weitere ein Stück näher am Symbol. Nie weiter als room und lift: Die wartende Münze deckt nie die Zeile darüber
+## oder darunter, die eigene Zahl oder die Nachbarmünze in der Hand zu. Ab Platz STACK_SHOWN − 1 liegen alle
+## weiteren auf der obersten.
+static func stack_offset(rank: float, d: float, room := INF, lift := 0.0) -> Vector2:
+	var reach := minf(NEAR * d, maxf(room, 0.0))
+	if reach <= 0.0:
+		return Vector2.ZERO
+	var step := minf(STACK_STEP * d, reach / STACK_SHOWN)
+	var x := reach - clampf(rank, 0.0, STACK_SHOWN - 1) * step
+	return Vector2(-x, -maxf(lift, 0.0) * x / reach)
