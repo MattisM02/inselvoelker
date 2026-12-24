@@ -155,6 +155,8 @@ REIHEN = [
      "Aufbau online in zwei Prozessen: Lobby, ganze Partie, Abbruch, zurück in die Lobby"),
     ("beitritt", ["res://tests/join_test.tscn"], 600, True, 1, False,
      "Beitrittsablauf der Lobby"),
+    ("lobby_einfach", ["res://tests/lobby_einfach_test.tscn"], 600, True, 1, False,
+     "Lobby: Spieler und Computer hinzufügen/entfernen, mehrere an einem Gerät, Stufe, Start erst bereit"),
     ("lochstanzen", ["-s", "res://tests/punch_test.gd"], 600, True, 1, False,
      "Lochstanzen durch nachgebaute Heimrouter"),
 ]
