@@ -159,7 +159,12 @@ const engine = new Engine(GODOT_CONFIG);
 		setTimeout(() => lade.remove(), 400);
 	}
 	// Das Spiel meldet sein erstes Bild (web_env.gd); bis dahin bleibt das Ladebild stehen.
-	window.ivBereit = weg;
+	window.ivBereit = function () {
+		weg();
+		if (window.ivRestShader) {
+			setTimeout(window.ivRestShader, 1500);
+		}
+	};
 
 	function fehler(err) {
 		console.error(err);
@@ -192,8 +197,7 @@ const engine = new Engine(GODOT_CONFIG);
 				gl.getExtension(n);
 			}
 			const ext = gl.getExtension('KHR_parallel_shader_compile');
-			const progs = [];
-			for (const p of d.progs) {
+			const baue = (p) => {
 				const pr = gl.createProgram();
 				for (const [k, typ] of [['v', gl.VERTEX_SHADER], ['f', gl.FRAGMENT_SHADER]]) {
 					const s = gl.createShader(typ);
@@ -208,17 +212,16 @@ const engine = new Engine(GODOT_CONFIG);
 					gl.transformFeedbackVaryings(pr, p.t, p.m ? gl.INTERLEAVED_ATTRIBS : gl.SEPARATE_ATTRIBS);
 				}
 				gl.linkProgram(pr);
-				progs.push(pr);
-			}
+				return pr;
+			};
+			const fertig_ist = (pr) => gl.getProgramParameter(pr, ext.COMPLETION_STATUS_KHR);
+			// Erst nur, was das Menü braucht (d.menue Programme): darauf wartet der Start.
+			const menue = Math.min(d.menue === undefined ? d.progs.length : d.menue, d.progs.length);
+			const progs = d.progs.slice(0, menue).map(baue);
 			const t0 = performance.now();
 			await new Promise((ok) => {
 				const tick = () => {
-					let n = 0;
-					for (const pr of progs) {
-						if (gl.getProgramParameter(pr, ext.COMPLETION_STATUS_KHR)) {
-							n += 1;
-						}
-					}
+					const n = progs.filter(fertig_ist).length;
 					teil.shader = progs.length ? n / progs.length : 1;
 					zeige();
 					if (n >= progs.length || performance.now() - t0 > HOECHSTENS_MS) {
@@ -229,6 +232,21 @@ const engine = new Engine(GODOT_CONFIG);
 				};
 				tick();
 			});
+			// Der Rest (Partie, Archipel, Sieg) in kleinen Portionen, während das Menü schon läuft: Der Start einer
+			// Partie stand sonst noch einmal rund 10 s still.
+			const rest = d.progs.slice(menue);
+			const PORTION = 4;
+			let laufend = [];
+			const weiter = () => {
+				laufend = laufend.filter((pr) => !fertig_ist(pr));
+				while (laufend.length < PORTION && rest.length) {
+					laufend.push(baue(rest.shift()));
+				}
+				if (laufend.length || rest.length) {
+					setTimeout(weiter, 120);
+				}
+			};
+			window.ivRestShader = weiter;
 		} catch (e) {
 			console.warn('Shader-Vorrat übersprungen:', e);
 		}

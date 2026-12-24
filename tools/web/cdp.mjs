@@ -6,7 +6,11 @@ import { mkdtempSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const WIN = process.platform === "win32";
+const CHROME = process.env.CHROME || (WIN ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "google-chrome");
+// Windows: echte Grafikkarte über Direct3D. Sonst (CI unter Linux, ohne Grafikkarte): Software-Renderer.
+const GPU = WIN ? ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"]
+  : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox", "--disable-dev-shm-usage"];
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launch({ port = 9333, width = 1280, height = 720, mobile = false, dpr = 1, log = null, headless = true, extra = [] } = {}) {
@@ -14,13 +18,13 @@ export async function launch({ port = 9333, width = 1280, height = 720, mobile =
   const args = [
     `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check",
     "--disable-extensions", `--lang=${process.env.IV_LANG || "de"}`, "--autoplay-policy=no-user-gesture-required", "--mute-audio",
-    "--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader",
+    ...GPU,
     `--window-size=${width},${height}`, ...extra, "about:blank",
   ];
   if (headless) args.unshift("--headless=new");
   const proc = spawn(CHROME, args, { stdio: "ignore" });
   let target = null;
-  for (let i = 0; i < 100 && !target; i++) {
+  for (let i = 0; i < 400 && !target; i++) {  // bis zu 80 s: unter Last startet Chrome langsam
     await sleep(200);
     try {
       const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();

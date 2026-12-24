@@ -6,6 +6,7 @@
 //         [--danach=20] (Sekunden nach den Tasten weiter messen)
 //         [--fruehbild=datei.png] [--fruehbild_ms=1500] (Bild vom Ladebild kurz nach dem Aufruf)
 //         [--bis=TEXT] (statt die volle Wartezeit: weiter, sobald eine Zeile der Konsole auf den Ausdruck TEXT passt)
+//         [--breite=1280] [--hoehe=720] [--erwarte=TEXT] (Exit 1, wenn die Konsole TEXT nie gemeldet hat; für die CI)
 //         [--dazu] (Aufnahme in eine vorhandene Datei einfügen statt sie zu ersetzen); Dateien auf .bin sind gzip
 // Ausgabe: JSON mit Stillständen (Bilder über 100 ms), Zeit in den WebGL-Aufrufen, Zahl der Programme, Marken
 // (das Spiel meldet sie mit print("IV_MARKE name")) und Fehlern der Konsole.
@@ -27,7 +28,12 @@ const VK = { Enter: 13, Escape: 27, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, A
 
 // Läuft in der Seite vor dem Spiel: Stillstände, Zeiten der WebGL-Aufrufe, Aufnahme der Programme.
 const HAKEN = `(() => {
-  window.__raf = []; window.__gl = {}; window.__sh = []; window.__marken = []; window.__erw = []; window.__attr = null;
+  window.__raf = []; window.__gl = {}; window.__sh = []; window.__marken = []; window.__erw = []; window.__attr = null; window.__menue = null;
+  // Die Seite setzt window.ivBereit; das Spiel ruft es beim ersten Bild des Menüs: bis hierhin zählt „fürs Menü“.
+  let bereit = null;
+  Object.defineProperty(window, "ivBereit", { configurable: true,
+    set(f) { bereit = f; },
+    get() { return function () { if (window.__menue === null) window.__menue = window.__sh.length; return bereit && bereit(); }; } });
   let last = performance.now();
   const f = (t) => { if (t - last > 100) window.__raf.push([Math.round(last), Math.round(t - last)]); last = t; requestAnimationFrame(f); };
   requestAnimationFrame(f);
@@ -83,7 +89,7 @@ async function lauf(b, name) {
     else { await b.key(t, t, VK[t] || 0); await sleep(350); }
   }
   if (DANACH > 0) await sleep(DANACH * 1000);
-  const r = JSON.parse(await b.eval("JSON.stringify({raf: window.__raf, gl: window.__gl, glvw: window.__gl_vw, erw: window.__erw, attr: window.__attr, sh: window.__sh, marken: window.__marken})", 60000));
+  const r = JSON.parse(await b.eval("JSON.stringify({raf: window.__raf, gl: window.__gl, glvw: window.__gl_vw, erw: window.__erw, attr: window.__attr, menue: window.__menue, sh: window.__sh, marken: window.__marken})", 60000));
   const bild = arg("bild", "");
   if (bild) await b.shot(String(bild).replace(".png", name === "erster" ? ".png" : "_zweiter.png"));
   const gl = {};
@@ -95,12 +101,12 @@ async function lauf(b, name) {
     stillstaende: r.raf.filter((x) => x[1] >= 250).slice(0, 60),
     programme: r.sh.length, gl, glvw: r.glvw && r.glvw.getProgramParameter, marken: r.marken,
     konsole: b.lines.filter((l) => /RELEASE_AUTOPLAY/.test(l)).slice(-3),
-    fehler: b.lines.filter((l) => /\[(error|exception|log:error)\]/.test(l) && !/AudioContext/.test(l)).slice(0, 20),
-    sh: r.sh, erw: r.erw, attr: r.attr,
+    fehler: b.lines.filter((l) => /\[(error|exception|log:error)\]/.test(l) && !/AudioContext|shader_vorrat/.test(l)).slice(0, 20),
+    sh: r.sh, erw: r.erw, attr: r.attr, menue: r.menue,
   };
 }
 
-const b = await launch({ port: Number(arg("port", 9351)) });
+const b = await launch({ port: Number(arg("port", 9351)), width: Number(arg("breite", 1280)), height: Number(arg("hoehe", 720)) });
 await b.init(HAKEN);
 const out = [];
 try {
@@ -112,21 +118,31 @@ try {
     const ref = (s) => { if (!idx.has(s)) { idx.set(s, texte.length); texte.push(s); } return idx.get(s); };
     const gz = String(ziel).endsWith(".bin");
     let alt = [];
+    // „menue“: so viele Programme (vom Anfang der Liste) braucht das Menü; die Seite wärmt sie vor dem Start vor,
+    // den Rest danach im Hintergrund.
+    let menue = erster.menue ?? erster.sh.length;
     if (arg("dazu", false) && existsSync(String(ziel))) {
       const roh = readFileSync(String(ziel));
       const d = JSON.parse(gz ? gunzipSync(roh).toString("utf8") : roh.toString("utf8"));
       alt = d.progs.map((p) => ({ v: d.texte[p.v], f: d.texte[p.f], a: p.a, t: p.t, m: p.m }));
+      menue = d.menue ?? alt.length;
     }
-    for (const s of alt.concat(erster.sh)) {
+    // Ohne vorhandene Datei zählt „menue“ rohe Aufrufe: in die Zahl verschiedener Programme umrechnen.
+    const roh_menue = alt.length ? -1 : menue;
+    const alle = alt.concat(erster.sh);
+    for (let i = 0; i < alle.length; i++) {
+      const s = alle[i];
+      if (i === roh_menue) menue = progs.length;
       const key = JSON.stringify(s);
       if (seen.has(key)) continue;
       seen.add(key);
       progs.push({ v: ref(s.v), f: ref(s.f), a: s.a, t: s.t, m: s.m });
     }
-    const text = JSON.stringify({ erw: erster.erw, attr: erster.attr, texte, progs });
+    menue = Math.min(menue, progs.length);
+    const text = JSON.stringify({ erw: erster.erw, attr: erster.attr, menue, texte, progs });
     const bytes = gz ? gzipSync(Buffer.from(text, "utf8"), { level: 9 }) : Buffer.from(text, "utf8");
     writeFileSync(String(ziel), bytes);
-    erster.aufnahme = { programme: progs.length, davor: alt.length, texte: texte.length, bytes_roh: text.length, bytes_datei: bytes.length };
+    erster.aufnahme = { programme: progs.length, menue, davor: alt.length, texte: texte.length, bytes_roh: text.length, bytes_datei: bytes.length };
   }
   delete erster.sh;
   erster.erw = erster.erw.length;
@@ -139,9 +155,17 @@ try {
 } finally {
   await b.close();
 }
+const ERWARTE = String(arg("erwarte", ""));
+const erfuellt = !ERWARTE || b.lines.some((l) => l.includes(ERWARTE));
+if (!erfuellt) {
+  console.log(`FEHLER: „${ERWARTE}“ kam nicht. Letzte Zeilen der Konsole:`);
+  for (const l of b.lines.slice(-25)) console.log("  " + l);
+  process.exitCode = 1;
+}
 if (arg("kurz", false)) {
   for (const r of out) console.log(`${r.lauf}: Stillstand ${r.stillstand_ms} ms (längster ${r.laengster_ms} ms), ${r.programme} Programme` +
-    (r.aufnahme ? `, Vorrat ${r.aufnahme.programme} Programme, ${r.aufnahme.bytes_datei} Bytes` : "") + (r.fehler.length ? `, Fehler: ${r.fehler.join(" | ")}` : ""));
+    (r.konsole.length ? `, ${r.konsole[r.konsole.length - 1]}` : "") +
+    (r.aufnahme ? `, Vorrat ${r.aufnahme.programme} Programme (${r.aufnahme.menue} fürs Menü), ${r.aufnahme.bytes_datei} Bytes` : "") + (r.fehler.length ? `, Fehler: ${r.fehler.join(" | ")}` : ""));
 } else {
   console.log(JSON.stringify(out, null, 1));
 }

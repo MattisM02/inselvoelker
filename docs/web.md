@@ -36,7 +36,7 @@ Lösung ohne Eingriff in die Engine: Die Seite übersetzt dieselben Programme vo
 
 - `tools/web/start_messen.mjs --aufnehmen=…` hängt sich im Browser vor die WebGL-Aufrufe und schreibt alle Programme nach `builds/web/shader_vorrat.bin` (gzip, rund 2,4 MB für das Menü; mit Partie und Archipel mehr).
 - `tools/export_web.sh --vorrat` nimmt Menü, eine ganze klassische Partie (Autoplay) und den Start einer Archipel-Partie auf.
-- `shell.html` lädt die Datei neben dem Spiel, wärmt vor und startet das Spiel erst danach. Fehlt die Datei, kann der Browser die Erweiterung nicht oder dauert es länger als 25 s, startet das Spiel wie bisher.
+- `shell.html` lädt die Datei neben dem Spiel, wärmt zuerst nur die Programme des Menüs vor (Feld `menue`) und startet das Spiel danach; den Rest (Partie, Archipel, Sieg) übersetzt die Seite in kleinen Portionen, während das Menü schon läuft. Fehlt die Datei, kann der Browser die Erweiterung nicht oder dauert es länger als 25 s, startet das Spiel wie bisher.
 
 Grenzen: Der Vorrat passt zu genau diesem Export und zu Browsern, die dieselben Shader-Quelltexte bekommen (gemessen: Chrome unter Windows). Wo er nicht passt, kostet er nur Rechenzeit im Hintergrund, nie einen Fehler. Nach jeder Änderung an Material oder Shadern neu aufnehmen (der Export löscht einen alten Vorrat). Die CI baut ohne Vorrat (keine Grafikkarte).
 
