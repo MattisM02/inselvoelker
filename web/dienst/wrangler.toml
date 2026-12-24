@@ -1,0 +1,32 @@
+# Cloudflare Worker: Signalisierung + Relay für Inselvölker im Browser.
+# Keine Zugangsdaten hier. Anmelden und Ausrollen macht Mattis selbst: docs/deploy.md.
+name = "inselvoelker-dienst"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Keine Logs mit Inhalten oder Adressen: Beobachtung aus.
+[observability]
+enabled = false
+
+[vars]
+# Exakte Origin(s) der Seite, durch Komma getrennt. Vor dem Ausrollen auf die echte Adresse setzen (docs/deploy.md).
+ERLAUBTE_ORIGINS = "https://mattism02.github.io"
+
+[[durable_objects.bindings]]
+name = "RAEUME"
+class_name = "RaumObjekt"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RaumObjekt"]
+
+# Ratenbremse je IP (Schlüssel: gesalzener Hash, nie die Adresse). namespace_id frei wählbar, nur eindeutig.
+[[ratelimits]]
+name = "BREMSE_VERBINDUNG"
+namespace_id = "24601"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "BREMSE_HOST"
+namespace_id = "24602"
+simple = { limit = 3, period = 60 }  # Cloudflare erlaubt nur 10 s oder 60 s als Fenster
