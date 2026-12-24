@@ -19,7 +19,12 @@ void vertex() {
 		VERTEX += (vec4(off, 0.0) * MODEL_MATRIX).xyz;
 	}
 	vec3 c = COLOR.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum: die Farbe unverändert lassen, sonst wird sie doppelt dunkel.
+	farbe = c;
+#else
 	farbe = mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+#endif
 }
 
 void fragment() {
