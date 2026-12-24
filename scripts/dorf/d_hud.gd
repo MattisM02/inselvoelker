@@ -17,6 +17,9 @@ const STOCK := Rect2(14, 12, 372, 46)
 const FOLK := Rect2(394, 12, 168, 46)
 ## Wehr: Waffen im Vorrat und Wächter.
 const WEHR := Rect2(570, 12, 150, 46)
+## Wappen des eigenen Volks; rechts oben je Nachbar ein fester Platz mit Wappen und Bewohnern.
+const WAPPEN := Rect2(728, 12, 54, 46)
+const NACHBAR := Vector2(92, 46)
 ## Plätze der Bauleiste: Gebäude aus dorf.json, dann Insulaner, Wächter, Sammelbanner und Schmuck.
 var slots: Array = []
 ## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
@@ -146,7 +149,7 @@ func hit(pos: Vector2) -> int:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or (pal_open and pal_panel().has_point(pos))
+	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos))
 
 
 ## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
@@ -213,7 +216,23 @@ func slot_arms(i: int) -> int:
 	return int(game.cfg.guard.arms) if str(slots[i]) == "waechter" else 0
 
 
+## Die anderen Dörfer in Sitzfolge.
+func neighbours() -> Array:
+	var out: Array = []
+	for p in game.players.size():
+		if p != me:
+			out.append(p)
+	return out
+
+
+## Fester Platz des k-ten Nachbarn, von rechts oben nach links.
+func neighbour_rect(k: int) -> Rect2:
+	return Rect2(Vector2(size.x - 14.0 - (k + 1) * NACHBAR.x - k * 8.0, 12.0), NACHBAR)
+
+
 func slot_locked(i: int) -> bool:
+	if game.has_unique(me, str(slots[i])):
+		return true
 	match str(slots[i]):
 		"waechter":
 			return game.why_not(me, "enlist", []) != ""
@@ -312,6 +331,15 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			# Spitzhacke.
 			_line([c + Vector2(-11, 12), c + Vector2(8, -9)], col, 2.4)
 			draw_polyline(PackedVector2Array([c + Vector2(-6, -12), c + Vector2(4, -13), c + Vector2(12, -6), c + Vector2(14, 4)]), col, 3.0, true)
+		"wahrzeichen":
+			# Turm mit Stern: das Wahrzeichen des Volks.
+			_line([c + Vector2(-9, 13), c + Vector2(-7, -5), c + Vector2(7, -5), c + Vector2(9, 13), c + Vector2(-9, 13)], col)
+			_line([c + Vector2(-10, -5), c + Vector2(10, -5)], col, 2.4)
+			draw_rect(Rect2(c + Vector2(-3, 4), Vector2(6, 9)), col)
+			var star := PackedVector2Array()
+			for k in 10:
+				star.append(c + Vector2(0, -13) + Vector2.from_angle(TAU * k / 10.0 - PI * 0.5) * (6.5 if k % 2 == 0 else 2.8))
+			draw_colored_polygon(star, col)
 		"banner":
 			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
@@ -357,6 +385,10 @@ func _costs(c: Vector2, cost: Array, alarm: float) -> void:
 			shown += 1
 	# Drei Kosten rücken enger zusammen, damit sie im festen Platz bleiben.
 	var pitch := 32.0 if shown <= 2 else 24.0
+	# Zweistellige Preise (Wahrzeichen) brauchen etwas mehr Platz; zwei davon passen in den festen Platz.
+	for r in cost.size():
+		if int(cost[r]) >= 10 and shown <= 2:
+			pitch = 37.0
 	var x := c.x - shown * pitch * 0.5
 	for r in cost.size():
 		var n := int(cost[r])
@@ -379,6 +411,22 @@ func _stock() -> void:
 		var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
 		ResCoin.draw_coin(self, c, 14.0, r, int(res[r]) <= 0, float(_flash[r]))
 		_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT)
+
+
+## Wappen des eigenen Volks und die Nachbarn (Wappen, Bewohner): Wer wohnt auf dieser Karte?
+func _crests() -> void:
+	_box("tafel", WAPPEN)
+	var own := str(game.players[me].people)
+	KtArt.draw(self, KtArt.shield(own, 34.0), Rect2(WAPPEN.get_center() - Vector2(17, 17), Vector2(34, 34)))
+	var fb := UITheme.font_bold()
+	var others := neighbours()
+	for k in others.size():
+		var p := int(others[k])
+		var rect := neighbour_rect(k)
+		_box("tafel", rect)
+		var id := str(game.players[p].people)
+		KtArt.draw(self, KtArt.shield(id, 30.0), Rect2(rect.position + Vector2(8, 8), Vector2(30, 30)))
+		_txt(fb, rect.position + Vector2(46, 30), str(game.pop(p)), 19, Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f"))))
 
 
 func _folk() -> void:
@@ -557,6 +605,7 @@ func _draw() -> void:
 	_stock()
 	_folk()
 	_wehr()
+	_crests()
 	_bar()
 	if not paused:
 		_hints()
@@ -565,7 +614,9 @@ func _draw() -> void:
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.
 func layout_findings() -> Array[String]:
 	var out: Array[String] = []
-	var rects: Array = [STOCK, FOLK, WEHR]
+	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN]
+	for k in neighbours().size():
+		rects.append(neighbour_rect(k))
 	for i in slots.size():
 		rects.append(bar_rect(i))
 	# Die Schmucktafel zählt immer mit: Sie darf auch offen nichts verdecken und nicht aus dem Bild ragen.

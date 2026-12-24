@@ -1,7 +1,7 @@
 extends Node
 ## Aufbau NEU („Dorf“), Runde 2: Standbilder der neuen Teile am echten Bildschirm, jedes mit einem Streifen
 ## Beschriftung UNTER dem Bild (nie über der gezeigten Stelle). Braucht ein Fenster.
-## Aufruf: godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_runde2.tscn -- --out=<ordner> [--szene=schmuck|nachbarn]
+## Aufruf: godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_runde2.tscn -- --out=<ordner> [--szene=schmuck|nachbarn|voelker]
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
 const DGame = preload("res://scripts/dorf/d_game.gd")
@@ -113,6 +113,8 @@ func _run() -> void:
 		await _schmuck()
 	if _scene in ["", "nachbarn"]:
 		await _nachbarn()
+	if _scene in ["", "voelker"]:
+		await _voelker()
 	get_tree().quit()
 
 
@@ -254,3 +256,42 @@ func _nachbarn() -> void:
 	await _shot("r2_15_schwer_fertig", "Schwer nach 26 Minuten, fertig gebaut: %d Bewohner, %d frei, davon %d am Dorfplatz – die anderen schlendern durchs Dorf" % [game.pop(3), game.idle_count(3), at_hall], false)
 	_cam(game.players[3].start + Vector2(0, 6), 2.6, 40.0, 30.0)
 	await _shot("r2_16_schwer_fertig_nah", "Pflasterwege zu den Häusern, Fackeln an den Hütten, Markt und Feuer am Platz; Vorrat %s" % str(game.players[3].res), false)
+
+
+## Völker-Identität: vier Dörfer, jedes mit seinem Startschmuck, seinen Farben und seinem Wahrzeichen.
+func _voelker() -> void:
+	if scr != null:
+		scr.queue_free()
+		await get_tree().process_frame
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal"}
+	add_child(scr)
+	var ids: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+	var names: Array = ["Handelsliga: Kontor", "Bergvolk: Bergfried", "Waldläufer: Hüterbaum", "Seefahrerbund: Leuchtfeuer"]
+	var seats: Array = []
+	for i in 4:
+		seats.append({"device": -1 if i == 0 else -10, "people": ids[i], "bot": i > 0, "level": "hard", "name": "Mattis"})
+	scr.start(seats, {"test": true, "fresh": true}, 11)
+	scr.set_process(false)
+	game = scr.game
+	await _shot("r2_20_start_wappen", "Beginn: oben das eigene Wappen, rechts die Nachbarn mit Wappen und Bewohnern; in der Leiste das Wahrzeichen")
+	for p in 4:
+		_cam(game.players[p].start + Vector2(0, 2.0), 0.0, 36.0, 26.0)
+		await _shot("r2_2%d_start_%s" % [p + 1, ids[p]], "Dorfplatz der %s zu Beginn: eigene Farben und eigener Schmuck" % str(names[p]).get_slice(":", 0), false)
+	# Der Mensch setzt sein Wahrzeichen selbst, die Computer bauen ihres am Ende.
+	game.players[0].res = [90, 90, 90, 90, 90]
+	var at := _spot("wahrzeichen", game.players[0].start, 12.0)
+	game.cmd(0, "build", ["wahrzeichen", at.x, at.y, 0])
+	for k in 16 * 60 * DGame.TICKS_PER_SECOND:
+		scr.world.remember()
+		game.step()
+		for p in scr.bots:
+			scr.bots[p].tick()
+	scr.world.sync()
+	for p in 4:
+		var mark := Vector2.ZERO
+		for b in game.buildings:
+			if int(b.p) == p and str(b.type) == "wahrzeichen":
+				mark = Vector2(b.x, b.z)
+		_cam(mark.lerp(game.players[p].start, 0.35), 0.5 + p * 0.9, 34.0, 40.0)
+		await _shot("r2_2%d_wahrzeichen_%s" % [p + 5, ids[p]], "%s – das Wahrzeichen krönt das Dorf (nur Aussehen, kein Vorteil)" % names[p], false)

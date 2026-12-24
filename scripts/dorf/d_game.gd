@@ -99,6 +99,14 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
 		var b := _add_building("dorfplatz", p, s.x, s.y, 0, true)
 		for k in int(cfg.start.islanders):
 			_add_islander(p, b)
+		# Jedes Volk beginnt mit seinen eigenen Dingen vor dem Dorfplatz (nur Aussehen). Sie sind geschenkt ("gift"):
+		# Abreißen geht, bringt aber nichts ein.
+		for e in (cfg.get("start_decor", {}) as Dictionary).get(str(players[p].people), []):
+			if decor_spec(str(e[0])).is_empty():
+				continue
+			decor.append({"id": _next_d, "type": str(e[0]), "p": p, "x": s.x + float(e[1]), "z": s.y + float(e[2]), "rot": posmod(int(e[3]), 8), "gift": true})
+			_next_d += 1
+		decor_rev += 1
 
 
 func _build_ground() -> void:
@@ -329,6 +337,16 @@ func building(id: int) -> Dictionary:
 	return {}
 
 
+## Hat der Spieler dieses einmalige Gebäude (Wahrzeichen) schon, fertig oder im Bau?
+func has_unique(p: int, type: String) -> bool:
+	if not bool((cfg.buildings.get(type, {}) as Dictionary).get("unique", false)):
+		return false
+	for b in buildings:
+		if int(b.p) == p and str(b.type) == type:
+			return true
+	return false
+
+
 func btype(b: Dictionary) -> Dictionary:
 	return cfg.buildings[b.type]
 
@@ -465,10 +483,12 @@ func slots_at(tk: String, t: int) -> int:
 
 
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
-## "tree" (Baum, Fels, Grube im Weg).
+## "tree" (Baum, Fels, Grube im Weg), "one" (das Wahrzeichen gibt es je Dorf nur einmal).
 func why_not_place(p: int, type: String, x: float, z: float, check_cost := true) -> String:
 	if not cfg.buildings.has(type) or type == "dorfplatz":
 		return "blocked"
+	if has_unique(p, type):
+		return "one"
 	var r := float(cfg.buildings[type].radius)
 	if sqrt(x * x + z * z) > play_r - r - 2.0:
 		return "edge"
@@ -804,7 +824,7 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			event.emit("canceled", {"b": int(site.id), "p": p})
 		"decor":
 			_pay(p, decor_cost(str(args[0])))
-			var piece := {"id": _next_d, "type": str(args[0]), "p": p, "x": float(args[1]), "z": float(args[2]), "rot": posmod(int(args[3]), 8)}
+			var piece := {"id": _next_d, "type": str(args[0]), "p": p, "x": float(args[1]), "z": float(args[2]), "rot": posmod(int(args[3]), 8), "gift": false}
 			_next_d += 1
 			decor.append(piece)
 			decor_rev += 1
@@ -820,7 +840,8 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"raze":
 			if str(args[0]) == "d":
 				var gone := decor_by_id(int(args[1]))
-				_refund(p, decor_cost(str(gone.type)))
+				if not bool(gone.get("gift", false)):
+					_refund(p, decor_cost(str(gone.type)))
 				decor.erase(gone)
 			else:
 				var c3 := Vector2i(int(args[1]), int(args[2]))
@@ -1252,7 +1273,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 				return false
 			if int(piece.get("p", -1)) < 0 or int(piece.p) >= players.size():
 				return false
-			decor.append({"id": int(piece.id), "type": str(piece.type), "p": int(piece.p), "x": float(piece.x), "z": float(piece.z), "rot": posmod(int(piece.rot), 8)})
+			decor.append({"id": int(piece.id), "type": str(piece.type), "p": int(piece.p), "x": float(piece.x), "z": float(piece.z), "rot": posmod(int(piece.rot), 8),
+				"gift": bool(piece.get("gift", false))})
 			top_d = maxi(top_d, int(piece.id) + 1)
 	if d.get("paths", []) is Array:
 		for w in d.get("paths", []):

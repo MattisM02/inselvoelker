@@ -15,6 +15,7 @@ extends RefCounted
 ##   lager          baut ein zweites Lager an der fernsten genutzten Landschaft (kürzere Wege)
 ##   craft_pop      ab so vielen Bewohnern Schmiede, danach Kaserne (0 = nie)
 ##   guards         so viele Wächter stellt er auf
+##   wahrzeichen    krönt das ausgewachsene Dorf mit dem Wahrzeichen seines Volks
 ##   schmuck        schmückt sein Dorf (Brunnen, Fackeln, Bank, Beete), wenn Vorrat übrig ist
 ##   ausbau         baut danach weiter aus dem Überschuss: Pflasterwege vom Dorfplatz zu jedem Haus, eine Fackel
 ##                  an jeder Hütte, Marktstände und Vorräte am Platz (so viele Teile; 0 = nie)
@@ -171,6 +172,9 @@ func _want() -> String:
 			return "kaserne"
 	if grows and pop < beds and game.tick >= _grow_next:
 		return "insulaner"
+	# Ist das Dorf ausgewachsen, krönt er es mit dem Wahrzeichen seines Volks.
+	if not grows and _opt("wahrzeichen", 0.0) > 0.0 and game.cfg.buildings.has("wahrzeichen") and not game.has_unique(player, "wahrzeichen"):
+		return "wahrzeichen"
 	return ""
 
 
@@ -178,6 +182,14 @@ func _plan() -> void:
 	goal = ""
 	var want := _want()
 	if want == "":
+		_decorate()
+		return
+	if want == "wahrzeichen":
+		# Das Wahrzeichen hält den Ausbau nie auf: Geht es gerade nicht (Vorrat, Platz, Baustellen), schmückt er weiter.
+		if _sites() < 2 and Res.covers(game.players[player].res, game.cost_of(want)):
+			var spot := _spot(want)
+			if spot.x < 1e5 and _do("build", [want, spot.x, spot.y, _facing(spot)]):
+				return
 		_decorate()
 		return
 	if want == "insulaner":
@@ -222,6 +234,8 @@ func _spot(type: String) -> Vector2:
 		from = 14.0
 	elif type in ["schmiede", "kaserne"]:
 		from = 11.0
+	elif type == "wahrzeichen":
+		from = 13.0
 	elif type == "lager":
 		center = _far_patch()
 		from = 3.0
@@ -277,7 +291,7 @@ func _decorate() -> void:
 		return
 	var mine := 0
 	for d in game.decor:
-		if int(d.p) == player:
+		if int(d.p) == player and not bool(d.get("gift", false)):
 			mine += 1
 	if mine < SCHMUCK.size():
 		_put(str(SCHMUCK[mine][0]), _hall() + (SCHMUCK[mine][1] as Vector2))
@@ -340,7 +354,8 @@ func _pave() -> bool:
 func _torches() -> int:
 	var n := 0
 	for d in game.decor:
-		if int(d.p) == player and str(d.type) == "fackel":
+		# Geschenkte Fackeln vom Start (Völker-Schmuck) zählen nicht: Sie hat er nicht selbst gesetzt.
+		if int(d.p) == player and str(d.type) == "fackel" and not bool(d.get("gift", false)):
 			n += 1
 	return maxi(0, n - 2)
 
@@ -407,6 +422,10 @@ func _need(r: int, extra: Array) -> float:
 		if _stock(r) >= int(_opt("stock_max", 90.0)):
 			return 0.0
 		return 0.05 if _gathering(r) + int(extra[r]) == 0 else 0.0
+	# Fehlt nur wenig bis zur Sparschwelle, gehen auch nur wenige: Sonst holen nach einer großen Ausgabe alle Freien
+	# zugleich denselben Rohstoff und der Vorrat schießt weit über die Obergrenze.
+	if lack <= 0 and (_gathering(r) + int(extra[r])) * 3 >= int(_opt("stock_cap", 40.0)) - _stock(r) + 3:
+		return 0.0
 	w /= 1.0 + _stock(r) / 14.0
 	return w / (1.0 + float(_gathering(r)) + float(extra[r]))
 

@@ -199,6 +199,7 @@ func _run() -> void:
 	# Insulaner rufen: Platz in der Leiste; ohne Nahrung gesperrt (er bleibt, wo er ist).
 	var last: int = scr.hud.slots.find("insulaner")
 	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner", "schmuck"], "nach den Gebäuden: Insulaner, Wächter, Banner, Schmuck")
+	eq(str(scr.hud.slots[last - 1]), "wahrzeichen", "letztes Gebäude der Leiste: das Wahrzeichen")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
 	var pop := g.pop(0)
@@ -639,6 +640,14 @@ func _decor() -> void:
 	var g: DGame = scr.game
 	var hud = scr.hud
 	var w = scr.world
+	# Der Startschmuck des Volks steht schon und ist in der Welt zu sehen; für die Zählungen unten räumen wir ihn weg.
+	var gifts: Array = g.decor.filter(func(d): return bool(d.gift))
+	check(gifts.size() >= 3, "das Volk beginnt mit eigenem Schmuck am Dorfplatz")
+	w.sync()
+	for d in gifts:
+		check(w.decor_node(int(d.id)) != null, "Startschmuck %s steht in der Welt" % str(d.type))
+		check(g.cmd(0, "raze", ["d", int(d.id)]), "und lässt sich abreißen")
+	w.sync()
 	g.players[0].res = [30, 30, 30, 30, 30]
 	var rects := bar_rects()
 	var panel: Rect2 = hud.pal_panel()
@@ -847,6 +856,7 @@ func _neighbours() -> void:
 				at = c
 	g.players[1].res = [50, 50, 50, 50, 50]
 	check(g.cmd(1, "build", ["huette", at.x, at.y, 0]), "der Mensch baut in seinem Dorf")
+	await _peoples()
 
 
 ## Hauptmenü: Nachbarn und Stufe wählen, Dorf mit Computer-Nachbarn gründen, fortsetzen behält sie.
@@ -927,3 +937,50 @@ func _menu_neighbours(main) -> void:
 				break
 			await get_tree().process_frame
 	DSave.delete()
+
+
+## Völker-Identität am Bildschirm: Wappen des eigenen Volks, die Nachbarn mit Wappen, Wahrzeichen in der Leiste.
+func _peoples() -> void:
+	var g: DGame = scr.game
+	var hud = scr.hud
+	eq(hud.neighbours(), [0, 2], "die Nachbarn in Sitzfolge")
+	var view := Rect2(Vector2.ZERO, hud.size)
+	check(view.encloses(hud.WAPPEN), "eigenes Wappen im Bild")
+	var first: Rect2 = hud.neighbour_rect(0)
+	check(view.encloses(first) and view.encloses(hud.neighbour_rect(1)), "Plätze der Nachbarn im Bild")
+	check(not first.intersects(hud.neighbour_rect(1)) and not first.intersects(hud.WAPPEN), "sie überlappen nicht")
+	for k in 3:
+		check(view.encloses(hud.neighbour_rect(k)) and not hud.neighbour_rect(k).intersects(hud.WAPPEN), "auch drei Nachbarn passen (Platz %d)" % k)
+	eq(hud.layout_findings(), [] as Array[String], "feste Flächen mit Wappen und Nachbarn")
+	g.players[0].res = [90, 90, 90, 90, 90]
+	g.step()
+	await frames(2)
+	eq(hud.neighbour_rect(0), first, "Plätze der Nachbarn bleiben fest")
+	# Wahrzeichen: ein Platz in der Leiste; steht es, ist der Platz grau.
+	var i: int = hud.slots.find("wahrzeichen")
+	check(i >= 0, "Wahrzeichen in der Bauleiste")
+	g.players[1].res = [90, 90, 90, 90, 90]
+	check(not hud.slot_locked(i), "mit Vorrat wählbar")
+	var at := Vector2(1e9, 1e9)
+	for ring in range(6, 24):
+		for k in 16:
+			var c: Vector2 = g.players[1].start + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if at.x > 1e8 and g.why_not_place(1, "wahrzeichen", c.x, c.y, false) == "":
+				at = c
+	check(g.cmd(1, "build", ["wahrzeichen", at.x, at.y, 0]), "Wahrzeichen gesetzt")
+	check(hud.slot_locked(i), "danach grau: je Dorf eines")
+	var site: Dictionary = g.buildings[-1]
+	site.done = true
+	site.work = 0
+	scr.world.sync()
+	await frames(2)
+	# Jedes Volk zeigt sein eigenes Wahrzeichen (Bibliothek: Kontor, Bergfried, Hüterbaum, Leuchtfeuer).
+	var DWorld = load("res://scripts/dorf/d_world.gd")
+	var seen := {}
+	for id in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+		var col := Color(str(load("res://scripts/ui/kt_art.gd").PEOPLE[id].color))
+		var mesh: Mesh = DWorld.building_mesh("wahrzeichen", col)
+		check(mesh != null and mesh.get_aabb().size.y > 4.0, "Wahrzeichen der %s ist ein hohes Bauwerk" % id)
+		var box := mesh.get_aabb()
+		seen["%.2f|%.2f|%.2f" % [box.size.x, box.size.y, box.size.z]] = true
+	eq(seen.size(), 4, "vier Völker, vier verschiedene Wahrzeichen")

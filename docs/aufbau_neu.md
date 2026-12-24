@@ -260,6 +260,22 @@ Standbild-Werkzeuge. Sie bleiben im Repo, bis Online und Speichern im Dorf laufe
 und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur noch über „Online hosten“ (mit
 `--dev`) erreichbar; der Eintrag im Hauptmenü startet das Dorf.
 
+## Völker-Identität (sichtbar, noch ohne Vorteile)
+
+Jedes Volk ist auf den ersten Blick zu erkennen, spielt sich aber gleich (Startvorrat, Kosten, Tempo für alle
+gleich; Test `_test_peoples`):
+
+- **Farben und Bauart:** Dächer, Fahnen und Kleidung in der Volksfarbe, Holz, Putz und Stein je Volk leicht anders
+  (Gebäude-Bibliothek), Figuren mit der Form des Volks.
+- **Startschmuck am Dorfplatz** (`dorf.json` `start_decor`): Handelsliga Marktstand, Kisten und Fässer; Bergvolk
+  Mauerpfeiler und Fackeln; Waldläufer Holzstapel, Lagerfeuer und Bank; Seefahrerbund Fahne, Laterne und Fässer.
+  Er ist geschenkt: Abreißen geht, bringt aber nichts ein.
+- **Wahrzeichen:** letztes Gebäude der Bauleiste (30 Holz, 20 Lehm, lange Bauzeit), je Dorf eines. Es zeigt das
+  Bauwerk des Volks – Kontor, Bergfried, Hüterbaum, Leuchtfeuer – und hat keine Spielwirkung. Mittel und Schwer
+  krönen ihr ausgewachsenes Dorf damit. Ob es einmal das Siegziel wird, entscheidet Mattis.
+- **Wappen:** oben neben der Wehr das eigene Wappen, rechts oben je Nachbar ein fester Platz mit Wappen und
+  Bewohnerzahl.
+
 ## Vier Völker mit eigenem Charakter (geplant)
 
 Bisher unterscheiden sich die Völker in Farbe, Form und Bauart der Häuser. Geplant ist je Volk ein eigener Zug, der
