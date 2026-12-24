@@ -413,6 +413,13 @@ func _tile(id: int) -> Tile:
 	t.custom_minimum_size = Vector2(0, TILE_H)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.size_flags_stretch_ratio = 1.0
+	# Große Schrift (130 %): Der Bankkurs steht neben zwei Symbolen und braucht mehr Breite; „An alle“ zeigt
+	# nie einen Stand und gibt sie ab (Summe der Anteile bleibt gleich).
+	if UITheme.text_scale > 1.0 and not _bank.is_empty() and _ids().has(ALL):
+		if id == BANK:
+			t.size_flags_stretch_ratio = 1.3
+		elif id == ALL:
+			t.size_flags_stretch_ratio = 0.7
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	t.add_child(v)
@@ -446,6 +453,8 @@ func _tile(id: int) -> Tile:
 	t.status.add_theme_constant_override("line_spacing", -3)
 	t.status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	area.add_child(t.status)
+	# Die echte Breite kennt das Feld erst nach dem Ordnen: dann die Schrift noch einmal einpassen.
+	area.resized.connect(func(): _fit_status(t.status, t.status.text))
 	t.offer = Control.new()
 	t.offer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	t.offer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -573,14 +582,20 @@ func _update() -> void:
 func _fit_status(l: Label, text: String) -> void:
 	l.text = text
 	var fs := UITheme.fs(UITheme.FS_SMALL)
-	var w := maxf(l.get_parent().size.x, 62.0)
+	# Echte Breite des Felds (vor dem ersten Ordnen noch 0: dann eine übliche Breite).
+	var w: float = l.get_parent().size.x if l.get_parent().size.x > 1.0 else 62.0
 	var shown := l.atr(text)
+	var room_h: float = l.get_parent().size.y if l.get_parent().size.y > 1.0 else 44.0
+	var font := UITheme.font_body()
 	while fs > 10:
-		var font := UITheme.font_body()
 		var widest := 0.0
 		for word in shown.split(" "):
 			widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-		if widest <= w and font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y <= 41.0:
+		# Höhe so, wie das Label sie zeichnet: Zeilen × Zeilenhöhe, dazwischen der (negative) Zeilenabstand.
+		var line_h := font.get_height(fs)
+		var lines := maxf(1.0, roundf(font.get_multiline_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y / line_h))
+		var h := lines * line_h + (lines - 1.0) * float(l.get_theme_constant("line_spacing"))
+		if widest <= w and h <= minf(room_h, 44.0):
 			break
 		fs -= 1
 	l.add_theme_font_size_override("font_size", fs)
