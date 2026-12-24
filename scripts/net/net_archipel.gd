@@ -245,7 +245,9 @@ func change_hash(s: Dictionary) -> int:
 
 ## Zustand für die Leitung: fast nur Nullen und -1, also gepackt ({"z": Base64}).
 static func pack(d: Dictionary) -> Dictionary:
-	var raw := JSON.stringify(d).to_utf8_buffer()
+	# Volle Genauigkeit: Der Aufbau rechnet mit den Wegpunkten seiner Insulaner weiter; gerundet liefe das Abbild
+	# beim Gast (und der geladene Spielstand) nach einiger Zeit anders als die Partie.
+	var raw := JSON.stringify(d, "", true, true).to_utf8_buffer()
 	return {"z": Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_DEFLATE)), "n": raw.size()}
 
 

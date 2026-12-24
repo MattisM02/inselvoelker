@@ -13,6 +13,8 @@ const PlayerState = preload("res://scripts/core/player_state.gd")
 const Game = preload("res://scripts/core/game.gd")
 
 const TICKS_PER_SECOND := 5
+## Fassung der Regeln im Spielstand (b_save.gd): hochzählen, wenn ein alter Stand nicht mehr passt.
+const SAVE_VERSION := 1
 const CONFIG_PATH := "res://data/aufbau.json"
 ## Ergiebigkeit eines Felds: die Punkte unter der Zahl.
 const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
@@ -494,7 +496,8 @@ func setup_place(p: int, v: int, ei: int) -> Dictionary:
 func _spawn(p: int, v: int) -> Dictionary:
 	var hp := vertex_pos(v)
 	var isl := {"id": next_id, "player": p, "home": v, "job": "idle", "hex": -1, "manual": false, "act": "idle",
-		"t": 0, "dur": 1, "x0": hp.x, "y0": hp.y, "x1": hp.x, "y1": hp.y, "carry": -1, "site": -1}
+		"t": 0, "dur": 1, "x0": snappedf(hp.x, 0.001), "y0": snappedf(hp.y, 0.001), "x1": snappedf(hp.x, 0.001),
+		"y1": snappedf(hp.y, 0.001), "carry": -1, "site": -1}
 	next_id += 1
 	_set_act(isl, "idle", hp, hp, 1)
 	islanders.append(isl)
@@ -1195,6 +1198,10 @@ func restore(d: Dictionary) -> void:
 		var isl: Dictionary = src.duplicate()
 		for k in ["id", "player", "home", "hex", "t", "dur", "carry", "site"]:
 			isl[k] = int(isl[k])
+		# Wegpunkte bleiben Kommazahlen (aus JSON kommt eine glatte 0.0 als ganze Zahl zurück) und rasten wieder auf
+		# Tausendstel: Beim Lesen aus Text kann die letzte Stelle kippen, dann liefe die Partie anders weiter.
+		for k in ["x0", "y0", "x1", "y1"]:
+			isl[k] = snappedf(float(isl[k]), 0.001)
 		islanders.append(isl)
 	sites = []
 	for src in d.sites:

@@ -19,7 +19,6 @@ const RING: Array = [
 	{"id": "settlement", "icon": "siedlung"}, {"id": "city", "icon": "stadt"}, {"id": "grow", "icon": "person"},
 	{"id": "guard", "icon": "waechter"}, {"id": "landmark", "icon": "stern"},
 ]
-const PAUSE_ROWS: Array = ["Weiter", "Hauptmenü"]
 ## Knöpfe unter der Siegtafel (der Bildschirm setzt sie: nach der Lobby „Lobby“, beim Gast nur „Hauptmenü“).
 var over_rows: Array = ["Revanche", "Hauptmenü"]
 ## Online: Das Menü hält die Partie nicht an, darum heißt es dort nicht „Pause“.
@@ -61,8 +60,8 @@ var trade_open := false
 var trade_row := 0
 var trade_give := 0
 var trade_get := 1
+## Das Pausemenü liegt darüber (b_screen.gd): Cursor, Hinweise und Tafeln schweigen.
 var paused := false
-var pause_sel := 0
 var over := false
 var over_sel := 0
 var reduced := false
@@ -159,10 +158,6 @@ func trade_coin(row: int, r: int) -> Vector2:
 	return Vector2(p.position.x + 60 + r * 80, p.position.y + (50 if row == 0 else 128))
 
 
-func pause_row(i: int) -> Rect2:
-	return Rect2(size.x * 0.5 - 150, size.y * 0.5 - 14 + i * 52, 300, 44)
-
-
 func over_panel() -> Rect2:
 	var h := 150.0 + names.size() * 46.0
 	return Rect2(size.x * 0.5 - 260, size.y * 0.5 - h * 0.5, 520, h)
@@ -182,9 +177,6 @@ func hit(pos: Vector2) -> Dictionary:
 				return {"what": "over", "i": i}
 		return {"what": "block"}
 	if paused:
-		for i in PAUSE_ROWS.size():
-			if pause_row(i).has_point(pos):
-				return {"what": "pause", "i": i}
 		return {"what": "block"}
 	if not mouse_hand:
 		return {}
@@ -539,15 +531,6 @@ func _rows(rows: Array, rect_of: Callable, sel: int) -> void:
 			r.size.x, 20, UITheme.INK_ON_GOLD if i == sel else UITheme.PARCHMENT)
 
 
-func _pause() -> void:
-	_scrim()
-	var p := Rect2(size.x * 0.5 - 190, size.y * 0.5 - 100, 380, 220)
-	_box("tafel", p)
-	_txt(UITheme.font_title(), Vector2(p.position.x, p.position.y + 54), tr("Menü") if menu_only else tr("Pause"), 30,
-		UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
-	_rows(PAUSE_ROWS, pause_row, pause_sel)
-
-
 ## Gast: Die Leitung hakt oder wird neu aufgebaut – Plakette unten in der Mitte (über dem Wasser), das Brett und
 ## die Vorräte bleiben frei.
 func _net_wait() -> void:
@@ -626,8 +609,6 @@ func _draw() -> void:
 			draw_rect(Rect2(dp.x - 64, dp.y + 24, 128, 34), Color(UITheme.NIGHT, 1.0 - a))
 	if net_wait and not over:
 		_net_wait()
-	if paused and not over:
-		_pause()
 	if over:
 		_over()
 

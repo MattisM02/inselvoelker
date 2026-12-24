@@ -8,8 +8,11 @@ const BScreen = preload("res://scripts/aufbau/b_screen.gd")
 const BHud = preload("res://scripts/aufbau/b_hud.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
+const BSave = preload("res://scripts/aufbau/b_save.gd")
 
 const KB := -1
+## Eigener Ordner für die Spielstände dieses Tests.
+const SAVES := "user://aufbau_screen_test_saves"
 
 var _fails := 0
 var _checks := 0
@@ -96,6 +99,7 @@ func _ready() -> void:
 	await test_end()
 	await test_watch()
 	await test_menu()
+	await test_save_sofa()
 	await test_sofa()
 	await test_sofa_shared()
 	print("aufbau_screen_test: %d Prüfungen, %d Fehler" % [_checks, _fails])
@@ -283,10 +287,22 @@ func test_pause_and_mouse() -> void:
 	var left := [false]
 	scr.quit_to_menu.connect(func(): left[0] = true)
 	press(&"start")
-	press(&"down")
-	press(&"accept")
+	check(scr.pause_menu != null and scr.hud.paused, "das Pausemenü der anderen Modi ist offen")
+	check(not scr.pause_menu.can_save, "ohne Speicherordner bietet es kein Speichern an")
+	check(not scr.pause_menu.show_history and scr.pause_menu.rules_override != "", "eigene Regeln, kein Verlauf")
+	eq(scr.hud.hit(scr.hud.trade_rect().get_center()).get("what", ""), "block", "unter der Pause ist nichts anklickbar")
+	scr.pause_menu.quit_confirmed.emit()
 	check(left[0], "Pause → Hauptmenü verlässt die Partie")
-	scr.hud.paused = false
+	check(not scr.is_paused() and not scr.hud.paused, "die Pause ist zu")
+	# Neu starten: nur, wenn jemand die Revanche abnimmt (main.gd).
+	check(not scr.can_restart(), "ohne Abnehmer kein „Neu starten“")
+	var again := [0]
+	scr.rematch_requested.connect(func(): again[0] += 1)
+	press(&"start")
+	check(scr.pause_menu.can_restart, "am eigenen Gerät bietet die Pause „Neu starten“ an")
+	scr.pause_menu.restart_confirmed.emit()
+	eq(again[0], 1, "„Neu starten“ verlangt die Revanche")
+	check(not scr.is_paused(), "und schließt die Pause")
 
 
 func test_end() -> void:
@@ -354,7 +370,9 @@ func test_menu() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.game_seed = 4242
 	main.settings_path = ""
+	main.saves_dir = SAVES
 	add_child(main)
+	BSave.delete()
 	for i in 300:
 		if main.screen() == "menu":
 			break
@@ -386,13 +404,59 @@ func test_menu() -> void:
 	check(scr.game.tick > 0, "die Partie läuft")
 	press(&"back")
 	check(scr.is_paused(), "Esc pausiert")
-	press(&"down")
-	press(&"accept")
+	check(scr.pause_menu.can_save and scr.pause_menu.can_restart, "die Pause bietet Speichern und „Neu starten“ an")
+	var sum: int = scr.game.checksum()
+	var tick: int = scr.game.tick
+	scr.pause_menu.quit_confirmed.emit()
 	for i in 300:
 		if main.screen() == "menu":
 			break
 		await get_tree().process_frame
 	eq(main.screen(), "menu", "Pause → Hauptmenü führt zurück ins Menü")
+	# Fortsetzen: Das Hauptmenü bietet die gespeicherte Partie an und setzt sie an derselben Stelle fort.
+	eq(BSave.info().status, "ok", "die Partie ist gespeichert")
+	eq(MainMenu.continue_target(), {"aufbau": true}, "„Fortsetzen“ meint die Aufbau-Partie")
+	await frames(3)
+	menu = main.get("_menu_layer").get_child(0)
+	for i in 12:
+		if menu._buttons[menu._index].id == "continue":
+			break
+		press(&"up")
+	eq(menu._buttons[menu._index].id, "continue", "„Fortsetzen“ steht im Menü")
+	press(&"accept")
+	for i in 300:
+		if is_instance_valid(main.get("_game")) and main._game.get("game") != null:
+			break
+		await get_tree().process_frame
+	scr = main.get("_game")
+	if check(scr is BScreen, "„Fortsetzen“ öffnet den Aufbau"):
+		eq(scr.game.checksum(), sum, "derselbe Stand wie beim Verlassen")
+		eq(scr.game.tick, tick, "dieselbe Zeit")
+		eq([scr.mode, scr.me, scr.hands.size()], ["play", 0, 1], "der Mensch spielt auf seinem Platz weiter")
+		eq(scr.bots.size(), 3, "drei Computer spielen weiter")
+		for i in 600:
+			if scr.game.tick > tick + 5:
+				break
+			await get_tree().process_frame
+		check(scr.game.tick > tick + 5, "die Partie läuft weiter")
+		# Jeder neue Tag wird gesichert.
+		var day: int = scr.game.day()
+		for i in 3000:
+			if scr.game.day() > day:
+				break
+			await get_tree().process_frame
+		await frames(2)
+		var info := BSave.info()
+		check(info.status == "ok" and BSave.build(info.doc).day() == scr.game.day(), "der neue Tag ist gesichert")
+		# Ist die Partie entschieden, gibt es nichts mehr fortzusetzen.
+		scr.game.cfg = scr.game.cfg.duplicate()
+		scr.game.cfg["win_points"] = scr.game.vp(0)
+		scr.game._check_win()
+		eq(scr.mode, "over", "Partie entschieden")
+		check(not BSave.exists(), "der Spielstand ist gelöscht")
+		check(MainMenu.continue_target().is_empty(), "das Hauptmenü bietet nichts mehr an")
+	BSave.delete()
+	BSave.dir = ""
 	MainMenu.force_dev = false
 	main.queue_free()
 	await frames(2)
@@ -450,6 +514,46 @@ func put(hi: int, kind: String, id: int) -> void:
 	scr._use(hi)
 	scr.cursor_kind = kind
 	scr.cursor_id = id
+
+
+## Mehrere Menschen: Der Stand trägt keine Geräte; beim Fortsetzen bekommt jeder Platz sein Gerät von heute.
+func test_save_sofa() -> void:
+	BSave.dir = SAVES
+	BSave.delete()
+	await open_sofa([KB, 0])
+	await sofa_setup()
+	await frames(30)
+	eq(scr.save_now(), "", "Speichern mit zwei Menschen")
+	var doc := BSave.read()
+	if not check(not doc.is_empty(), "Spielstand ladbar"):
+		BSave.dir = ""
+		return
+	check(not doc.seats[0].has("device") and not doc.seats[1].has("device"), "der Stand merkt sich keine Geräte")
+	eq([str(doc.seats[0].name), str(doc.seats[1].name), bool(doc.seats[2].bot)], ["Anna", "Ben", true], "Namen und Computer bleiben")
+	var sum: int = scr.game.checksum()
+	var g2 = BSave.build(doc)
+	scr.queue_free()
+	await frames(2)
+	scr = BScreen.new()
+	scr.settings = {"bot_speed": "very_fast", "reduce_motion": false}
+	add_child(scr)
+	var seats: Array = []
+	for i in 4:
+		var st: Dictionary = (doc.seats[i] as Dictionary).duplicate()
+		# Heute sitzt Anna am Controller und Ben an der Tastatur.
+		st["device"] = -10 if bool(st.bot) else [0, KB][i]
+		seats.append(st)
+	scr.start_loaded(seats, doc.options, g2, BSave.preset_of(doc))
+	await frames(3)
+	eq(scr.game.checksum(), sum, "derselbe Stand")
+	eq([scr.mode, scr.hands.size(), scr.bots.size()], ["play", 2, 2], "zwei Menschen und zwei Computer spielen weiter")
+	eq([int(scr.hands[0].device), int(scr.hands[1].device)], [0, KB], "jeder mit seinem Gerät von heute")
+	eq(scr.hud.names[0], "Anna", "die Namen stehen wieder an den Tafeln")
+	var t: int = scr.game.tick
+	await frames(20)
+	check(scr.game.tick > t, "die Partie läuft")
+	BSave.delete()
+	BSave.dir = ""
 
 
 func test_sofa() -> void:
