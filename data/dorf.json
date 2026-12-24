@@ -182,13 +182,15 @@
     "grow_seconds": {"easy": 60.0, "medium": 40.0, "hard": 25.0},
     "max_pop": {"easy": 14, "medium": 22, "hard": 30},
     "stock_cap": {"easy": 30, "medium": 40, "hard": 50},
+    "stock_max": {"easy": 60, "medium": 80, "hard": 100},
     "actions": {"easy": 1, "medium": 2, "hard": 4},
     "reach": {"easy": 45.0, "medium": 60.0, "hard": 80.0},
     "farm_pop": {"easy": 9, "medium": 7, "hard": 6},
     "lager": {"easy": 0, "medium": 0, "hard": 1},
     "craft_pop": {"easy": 0, "medium": 12, "hard": 10},
     "guards": {"easy": 0, "medium": 2, "hard": 4},
-    "schmuck": {"easy": 0, "medium": 1, "hard": 1}
+    "schmuck": {"easy": 0, "medium": 1, "hard": 1},
+    "ausbau": {"easy": 0, "medium": 8, "hard": 16}
   },
   "guard": {
     "arms": 1,

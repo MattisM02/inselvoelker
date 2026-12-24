@@ -6,7 +6,9 @@ extends RefCounted
 ##   think_seconds  wie oft er nachdenkt
 ##   grow_seconds   Abstand zwischen zwei neuen Bewohnern (sein Tempo: Leicht wächst gemächlich)
 ##   max_pop        so groß wird sein Dorf höchstens
-##   stock_cap      ab diesem Vorrat sammelt nur noch einer weiter; wer nichts zu tun hat, wartet am Dorfplatz
+##   stock_cap      ab diesem Vorrat sammelt nur noch einer weiter
+##   stock_max      ab diesem Vorrat sammelt niemand mehr (Obergrenze: Er hortet nicht endlos); wer nichts zu tun
+##                  hat, hat Feierabend und schlendert durchs Dorf (d_game.gd _leisure)
 ##   actions        wie viele Insulaner er je Nachdenken einteilt (Leicht lässt Leute lange stehen)
 ##   reach          wie weit vom Lager er Quellen noch nutzt
 ##   farm_pop       ab so vielen Bewohnern legt er Acker und Pferch an (Leicht spät: lebt lange vom Wildkorn)
@@ -14,6 +16,8 @@ extends RefCounted
 ##   craft_pop      ab so vielen Bewohnern Schmiede, danach Kaserne (0 = nie)
 ##   guards         so viele Wächter stellt er auf
 ##   schmuck        schmückt sein Dorf (Brunnen, Fackeln, Bank, Beete), wenn Vorrat übrig ist
+##   ausbau         baut danach weiter aus dem Überschuss: Pflasterwege vom Dorfplatz zu jedem Haus, eine Fackel
+##                  an jeder Hütte, Marktstände und Vorräte am Platz (so viele Teile; 0 = nie)
 
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -30,6 +34,15 @@ const SCHMUCK: Array = [
 	["brunnen", Vector2(0.0, 7.5)], ["fackel", Vector2(-3.2, 5.6)], ["fackel", Vector2(3.2, 5.6)],
 	["bank", Vector2(-3.0, 9.0)], ["blumenbeet", Vector2(4.2, 9.2)], ["pflanzkuebel", Vector2(-1.8, 5.0)],
 ]
+## Ausbau am Dorfplatz, wenn das Dorf steht (nach den Wegen und den Fackeln an den Hütten).
+const AUSBAU: Array = [
+	["marktstand", Vector2(-6.5, 7.0)], ["marktstand_tuch", Vector2(6.5, 7.0)], ["fahne", Vector2(0.0, 11.5)],
+	["lagerfeuer", Vector2(-7.5, 12.0)], ["bank", Vector2(-9.6, 13.4)], ["bank", Vector2(-5.4, 14.2)],
+	["wegweiser", Vector2(2.6, 12.5)], ["holzstapel", Vector2(8.6, 10.4)], ["faesser", Vector2(7.2, 12.6)],
+	["kisten", Vector2(9.4, 12.8)], ["sackstapel", Vector2(-9.2, 8.6)], ["laterne", Vector2(-2.6, 11.6)],
+	["laterne", Vector2(2.6, 9.4)], ["heuhaufen", Vector2(10.6, 7.4)], ["pflanzkuebel", Vector2(1.8, 5.0)],
+	["blumenbeet", Vector2(-5.0, 11.0)],
+]
 
 var game: DGame
 var player := 0
@@ -42,12 +55,16 @@ var _grow_next := 0
 var goal := ""
 ## Zählt abgelehnte Befehle (Tests: muss 0 bleiben, er fragt vorher).
 var refused := 0
+## Ausbau-Teile, für die sich kein Platz fand.
+var _skipped := 0
 
 
 func _init(g: DGame, p: int, lv := "medium") -> void:
 	game = g
 	player = p
 	level = lv
+	if not bool(game.players[p].get("auto", false)):
+		game.set_auto(p, true)
 
 
 ## Wert der Stufe aus dorf.json (bot.<key>.<Stufe>).
@@ -262,23 +279,95 @@ func _decorate() -> void:
 	for d in game.decor:
 		if int(d.p) == player:
 			mine += 1
-	if mine >= SCHMUCK.size():
+	if mine < SCHMUCK.size():
+		_put(str(SCHMUCK[mine][0]), _hall() + (SCHMUCK[mine][1] as Vector2))
 		return
-	var type := str(SCHMUCK[mine][0])
-	# Nur aus dem Überschuss: Das Dorf geht vor.
-	var cost := game.decor_cost(type)
-	for r in Res.COUNT:
-		if int(cost[r]) > 0 and _stock(r) < int(cost[r]) + 8:
-			return
-	var want: Vector2 = _hall() + (SCHMUCK[mine][1] as Vector2)
+	# Das Dorf steht: weiter ausbauen, ein Teil je Nachdenken, solange Überschuss da ist.
+	var more := int(_opt("ausbau", 0.0))
+	if more <= 0 or game.pop(player) < int(_opt("max_pop", 24.0)):
+		return
+	if _pave() or _torch():
+		return
+	# Passt ein Teil nirgends hin, lässt er es aus (sonst bliebe er daran hängen).
+	var k := mine - SCHMUCK.size() - _torches() + _skipped
+	if k >= 0 and k < mini(more, AUSBAU.size()) and _spare(game.decor_cost(str(AUSBAU[k][0]))):
+		if not _put(str(AUSBAU[k][0]), _hall() + (AUSBAU[k][1] as Vector2)):
+			_skipped += 1
+
+
+## Setzt ein Schmuckteil an die Stelle oder dicht daneben; nur aus dem Überschuss (das Dorf geht vor).
+func _put(type: String, want: Vector2) -> bool:
+	if game.decor_spec(type).is_empty() or not _spare(game.decor_cost(type)):
+		return false
 	for ring in 6:
 		for k in 8:
 			var at := want + (Vector2.from_angle(TAU * k / 8.0) * ring * 1.2 if ring > 0 else Vector2.ZERO)
 			if game.why_not_decor(player, type, at.x, at.y, 0) == "":
-				_do("decor", [type, at.x, at.y, 0])
-				return
+				return _do("decor", [type, at.x, at.y, 0])
 			if ring == 0:
 				break
+	return false
+
+
+func _spare(cost: Array) -> bool:
+	for r in Res.COUNT:
+		if int(cost[r]) > 0 and _stock(r) < int(cost[r]) + 8:
+			return false
+	return true
+
+
+## Pflastert den Weg vom Dorfplatz zu den eigenen Häusern, eine Kachel je Nachdenken. true = gelegt.
+func _pave() -> bool:
+	if game.decor_spec("pflaster").is_empty() or not _spare(game.decor_cost("pflaster")):
+		return false
+	var hall := _hall()
+	for b in game.buildings:
+		if int(b.p) != player or not bool(b.done) or str(b.type) == "dorfplatz":
+			continue
+		var to := Vector2(b.x, b.z)
+		var steps := int(hall.distance_to(to) / (DGame.PATH_CELL * 0.5))
+		for k in range(1, steps):
+			var at := hall.lerp(to, float(k) / steps)
+			var c: Vector2i = game.path_cell(at.x, at.y)
+			if game.paths.has(c):
+				continue
+			if game.why_not_path(player, "pflaster", c.x, c.y) == "":
+				return _do("path", ["pflaster", c.x, c.y])
+	return false
+
+
+## Fackeln an den Hütten: so viele stehen schon (über die zwei am Dorfplatz hinaus).
+func _torches() -> int:
+	var n := 0
+	for d in game.decor:
+		if int(d.p) == player and str(d.type) == "fackel":
+			n += 1
+	return maxi(0, n - 2)
+
+
+## Eine Fackel neben die Tür jeder Hütte, die noch keine hat. true = gesetzt.
+func _torch() -> bool:
+	if not _spare(game.decor_cost("fackel")):
+		return false
+	for b in game.buildings:
+		if int(b.p) != player or not bool(b.done) or str(b.type) != "huette":
+			continue
+		var c := Vector2(b.x, b.z)
+		var r := float(game.btype(b).radius)
+		var lit := false
+		for d in game.decor:
+			if str(d.type) == "fackel" and c.distance_to(Vector2(d.x, d.z)) < r + 1.8:
+				lit = true
+				break
+		if lit:
+			continue
+		var front := (_hall() - c).normalized()
+		var side := Vector2(-front.y, front.x)
+		for off in [front * (r + 0.5) + side * 1.2, front * (r + 0.5) - side * 1.2, side * (r + 0.6), -side * (r + 0.6)]:
+			var at: Vector2 = c + off
+			if game.why_not_decor(player, "fackel", at.x, at.y, 0) == "":
+				return _do("decor", ["fackel", at.x, at.y, 0])
+	return false
 
 
 # --- Wehr -------------------------------------------------------------------------
@@ -315,6 +404,8 @@ func _need(r: int, extra: Array) -> float:
 		w += 3.0 + lack
 	elif _stock(r) >= int(_opt("stock_cap", 40.0)):
 		# Voller Vorrat: Einer bleibt dabei (das Dorf soll nicht stillstehen), mehr nicht.
+		if _stock(r) >= int(_opt("stock_max", 90.0)):
+			return 0.0
 		return 0.05 if _gathering(r) + int(extra[r]) == 0 else 0.0
 	w /= 1.0 + _stock(r) / 14.0
 	return w / (1.0 + float(_gathering(r)) + float(extra[r]))
@@ -374,9 +465,10 @@ func _staff(actions: int) -> void:
 		if not sent:
 			break
 		actions -= 1
-	# Volle Vorräte: Wer daran noch sammelt, hört auf (einer je Nachdenken).
+	# Volle Vorräte: Wer daran noch sammelt, hört auf (einer je Nachdenken); an der Obergrenze auch der Letzte.
 	for r in Res.COUNT:
-		if _stock(r) >= int(_opt("stock_cap", 40.0)) + 4 and int(_goal_cost()[r]) <= _stock(r) and _gathering(r) > 1 and _recall_from(r):
+		var keep := 0 if _stock(r) >= int(_opt("stock_max", 90.0)) else 1
+		if _stock(r) >= int(_opt("stock_cap", 40.0)) + 4 and int(_goal_cost()[r]) <= _stock(r) and _gathering(r) > keep and _recall_from(r):
 			break
 	# Steht eine Baustelle still, weil alle sammeln: einen vom vollsten Vorrat abziehen.
 	if game.idle_count(player) == 0:

@@ -21,6 +21,8 @@ const PATH_CELL := 4.0
 ## Höchster Höhenunterschied unter einer Wegkachel bzw. zwischen den Enden eines Zaunabschnitts.
 const PATH_SLOPE := 1.6
 const LINE_SLOPE := 2.2
+## Feierabend im Computer-Dorf: So oft (Takte) sucht sich ein freier Bewohner einen neuen Platz im Dorf.
+const STROLL_TICKS := 320
 ## Richtung eines Abschnitts je Achtelschritt (so dreht auch die Ansicht: um die Hochachse, X nach −Z).
 const DIRS: Array = [
 	Vector2(1.0, 0.0), Vector2(0.7071, -0.7071), Vector2(0.0, -1.0), Vector2(-0.7071, -0.7071),
@@ -36,7 +38,7 @@ var cfg := {}
 var seed_value := 0
 var tick := 0
 var phase := "run"
-## Je Spieler: {"people": Volk, "res": [5 Zahlen], "start": Vector2}
+## Je Spieler: {"people": Volk, "res": [5 Zahlen], "start": Vector2, "auto": Computer-Dorf}
 var players: Array = []
 ## Quellen in der Landschaft: {"id", "kind", "x", "z", "left", "var"}; left 0 = abgeerntet (bleibt als Stumpf stehen).
 var nodes: Array = []
@@ -86,7 +88,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
 		if n > 1:
 			at = Vector2.from_angle(TAU * i / n + 0.6) * float(m.start_ring)
 		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at,
-			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0})
+			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0, "auto": false})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	_place_patches(rng)
@@ -399,6 +401,13 @@ func guard_spot(p: int, k: int) -> Vector2:
 		else:
 			ring += float(cfg.buildings.dorfplatz.radius) + 3.0
 	return c + (RING[(k * 5) % RING.size()] as Vector2) * (ring + 1.4 * float(k / RING.size()))
+
+
+## Computer-Dorf: Wer frei ist, steht nicht am Dorfplatz herum, sondern schlendert durchs Dorf (_leisure).
+## Bei Menschen warten die Freien sichtbar am Dorfplatz, dort sucht man sie.
+func set_auto(p: int, on: bool) -> void:
+	if p >= 0 and p < players.size():
+		players[p].auto = on
 
 
 func idle_count(p: int) -> int:
@@ -925,6 +934,8 @@ func step() -> void:
 func _step_islander(isl: Dictionary) -> void:
 	match str(isl.task):
 		"idle":
+			if bool(players[int(isl.p)].auto) and (tick + int(isl.id) * 23) % STROLL_TICKS == 0:
+				_leisure(isl)
 			_move(isl, Vector2(isl.hx, isl.hz), -1)
 		"gather":
 			_gather(isl)
@@ -950,6 +961,35 @@ func _step_islander(isl: Dictionary) -> void:
 					_after_build(isl)
 			else:
 				isl.st = "go"
+
+
+## Feierabend: Der freie Bewohner geht zu einem Treffpunkt seines Dorfs (Hütte, Lager, Brunnen, Bank, Feuer) und
+## bleibt dort, bis er wieder wechselt. Ohne Zufall: Platz und Seite folgen aus Nummer und Uhr.
+func _leisure(isl: Dictionary) -> void:
+	var p := int(isl.p)
+	var spots: Array = []
+	for b in buildings:
+		if int(b.p) == p and bool(b.done) and (btype(b).has("beds") or bool(btype(b).get("store", false))):
+			spots.append([Vector2(b.x, b.z), float(btype(b).radius) + 1.3])
+	for d in decor:
+		if int(d.p) == p and decor_len(str(d.type)) <= 0.0:
+			spots.append([Vector2(d.x, d.z), float(decor_spec(str(d.type)).get("r", 1.0)) + 0.9])
+	if spots.is_empty():
+		return
+	var id := int(isl.id)
+	var turn := (tick + id * 23) / STROLL_TICKS
+	var pick: Array = spots[posmod(id * 7 + turn * (3 + id % 4), spots.size())]
+	for k in RING.size():
+		var at: Vector2 = (pick[0] as Vector2) + (RING[posmod(id * 5 + turn + k, RING.size())] as Vector2) * float(pick[1])
+		var free := true
+		for b in buildings:
+			if at.distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
+				free = false
+				break
+		if free:
+			isl.hx = at.x
+			isl.hz = at.y
+			return
 
 
 ## Schmieden: Der Schmied nimmt Erz und Holz aus dem Vorrat und macht daraus eine Waffe. Fehlt etwas, wartet er.
@@ -1145,7 +1185,7 @@ func to_dict() -> Dictionary:
 	var ps: Array = []
 	for pl in players:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
-			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz)})
+			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz), "auto": bool(pl.auto)})
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
@@ -1172,7 +1212,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		for r in Res.COUNT:
 			res.append(int(pl.res[r]))
 		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz)),
-			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0))})
+			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0)),
+			"auto": bool(pl.get("auto", false))})
 	patches = []
 	for pt in d.patches:
 		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese":
