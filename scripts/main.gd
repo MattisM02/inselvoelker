@@ -87,6 +87,7 @@ func _ready() -> void:
 	# Testmodus Archipel: eigener Unterordner, die vier Speicherplätze des heutigen Spiels bleiben unberührt.
 	ASave.dir = "" if saves_dir == "" else saves_dir.path_join("archipel")
 	BSave.dir = "" if saves_dir == "" else saves_dir.path_join("aufbau")
+	load("res://scripts/dorf/d_save.gd").dir = "" if saves_dir == "" else saves_dir.path_join("dorf")
 	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
 	if settings_path != "":
 		SteamLayer.path = SteamLayer.LOCAL_PATH

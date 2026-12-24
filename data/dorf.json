@@ -67,7 +67,8 @@
       "wool": 3,
       "grain": 4,
       "ore": 0
-    }
+    },
+    "arms": 0
   },
   "buildings": {
     "dorfplatz": {
@@ -113,13 +114,41 @@
       "res": "wool",
       "slots": 2,
       "ticks": 38
+    },
+    "schmiede": {
+      "radius": 2.2,
+      "work": 70,
+      "cost": {
+        "wood": 4,
+        "brick": 3
+      },
+      "slots": 1,
+      "craft": {
+        "in": {
+          "ore": 1,
+          "wood": 1
+        },
+        "ticks": 60
+      }
+    },
+    "kaserne": {
+      "radius": 2.6,
+      "work": 90,
+      "cost": {
+        "wood": 6,
+        "brick": 4,
+        "ore": 2
+      },
+      "guards": true
     }
   },
   "build_order": [
     "huette",
     "lager",
     "acker",
-    "pferch"
+    "pferch",
+    "schmiede",
+    "kaserne"
   ],
   "biomes": {
     "fels": {
@@ -142,5 +171,10 @@
       "count": 5,
       "keep": 2.0
     }
+  },
+  "guard": {
+    "arms": 1,
+    "drill_ticks": 50,
+    "ring": 2.2
   }
 }

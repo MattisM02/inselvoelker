@@ -21,7 +21,8 @@ const FIGURE := 9.0
 ## INSTANCE_CUSTOM: x Schrittphase, y Art (0 steht, 1 geht, 2 arbeitet, 3 trägt).
 ## Insulaner bewegen sich im Vertex-Shader. UV.x = Körperteil (0 Rumpf, 1/2 Beine, 3 linker, 4 rechter Arm; Werkzeug
 ## zählt als rechter Arm), UV.y = Höhe des Gelenks. INSTANCE_CUSTOM: x Takt, y Tätigkeit, z Eigenart (0..1), w geht (0/1).
-## Tätigkeiten: 0 warten, 1 gehen, 2 Axt, 3 tragen, 4 Hacke, 5 Spaten, 6 Sichel, 7 Schere, 8 Hammer.
+## Tätigkeiten: 0 warten, 1 gehen, 2 Axt, 3 tragen, 4 Hacke, 5 Spaten, 6 Sichel, 7 Schere, 8 Hammer,
+## 9 Wache stehen, 10 marschieren, 11 mit dem Speer üben.
 const MODE_IDLE := 0.0
 const MODE_WALK := 1.0
 const MODE_CHOP := 2.0
@@ -31,6 +32,9 @@ const MODE_DIG := 5.0
 const MODE_REAP := 6.0
 const MODE_SHEAR := 7.0
 const MODE_HAMMER := 8.0
+const MODE_GUARD := 9.0
+const MODE_MARCH := 10.0
+const MODE_DRILL := 11.0
 const HIP := 0.06
 const FIGURE_SHADER := """
 shader_type spatial;
@@ -113,6 +117,25 @@ void vertex() {
 		arm_r = -0.9 + sin(ph * 2.0) * 0.28;
 		lean = 0.8;
 		bob = -0.008;
+	} else if (mode == 9.0) {
+		// Wache: Speer aufrecht, Schild vor dem Leib, ruhig atmen.
+		arm_r = -1.5708;
+		arm_l = -0.55;
+		bob = sin(ph * 0.3) * 0.001;
+	} else if (mode == 10.0) {
+		// Marsch: fester Schritt, Speer aufrecht.
+		leg = s * 0.7;
+		arm_r = -1.5708;
+		arm_l = -0.55;
+		bob = abs(cos(ph)) * 0.005;
+	} else if (mode == 11.0) {
+		// Üben: Speer senken und zustoßen, wieder aufrichten.
+		float t = fract(ph / 6.2832);
+		float a = t < 0.5 ? mix(-1.5708, -0.15, smoothstep(0.25, 0.5, t)) : mix(-0.15, -1.5708, smoothstep(0.6, 0.9, t));
+		arm_r = a;
+		arm_l = -0.7;
+		lean = (a + 1.5708) * 0.22;
+		leg = (a + 1.5708) * 0.3;
 	} else {
 		// Hammer: kurze Schläge mit rechts, links hält.
 		arm_l = -0.9;
@@ -311,6 +334,18 @@ static func tool(kind: String) -> ArrayMesh:
 	return _end(st)
 
 
+## Rüstzeug eines Wächters: Speer in der rechten Hand, Schild in Volksfarbe am linken Arm, Helm.
+static func gear(col: Color) -> ArrayMesh:
+	var st := _begin()
+	var sh := 0.126
+	add(st, box(Vector3(0.006, 0.006, 0.21)), at(0.043, 0.072, 0.07), Color("#8a6a48"), 4.0, sh)
+	add(st, cyl(0.0, 0.011, 0.03, 4), at(0.043, 0.072, 0.188, Vector3(PI * 0.5, 0, 0)), Color("#c9ced4"), 4.0, sh)
+	add(st, cyl(0.036, 0.036, 0.008, 8), at(-0.055, 0.082, 0.004, Vector3(0, 0, PI * 0.5)), col, 3.0, sh)
+	add(st, cyl(0.012, 0.012, 0.012, 6), at(-0.06, 0.082, 0.004, Vector3(0, 0, PI * 0.5)), Color("#d9c27a"), 3.0, sh)
+	add(st, ball(0.033, 6, 3), at(0, 0.172, 0, Vector3.ZERO, Vector3(1, 0.8, 1)), Color("#9aa0a8"))
+	return _end(st)
+
+
 ## Vogel: Rumpf und zwei flache Flügel (schlagen im Shader).
 static func bird() -> ArrayMesh:
 	var st := _begin()
@@ -483,10 +518,59 @@ static func building(type: String, col: Color) -> ArrayMesh:
 				_store(st, col)
 			"acker":
 				_field(st)
+			"schmiede":
+				_smithy(st, col)
+			"kaserne":
+				_barracks(st, col)
+			"banner":
+				_banner(st, col)
 			_:
 				_pen(st)
 		_cache[key] = _end(st)
 	return _cache[key]
+
+
+## Schmiede: gemauert und dunkel, großer Schlot, offene Esse mit Amboss davor.
+static func _smithy(st: SurfaceTool, col: Color) -> void:
+	var dark := STONE.darkened(0.28)
+	add(st, box(Vector3(3.3, 0.3, 2.9)), at(0, 0.15, 0), STONE.darkened(0.1))
+	add(st, box(Vector3(2.9, 1.5, 2.3)), at(0, 1.05, -0.2), dark)
+	add(st, box(Vector3(1.0, 1.0, 0.12)), at(-0.6, 0.85, 0.96), Color("#2e2622"))
+	add(st, box(Vector3(0.5, 0.3, 0.1)), at(-0.6, 0.55, 1.0), Color("#f0a24a"))
+	_roof(st, 1.8, 3.5, 1.2, 3.0, col, 0.0, -0.2)
+	add(st, box(Vector3(0.75, 2.6, 0.75)), at(0.95, 2.1, -0.75), dark.darkened(0.12))
+	add(st, box(Vector3(0.95, 0.18, 0.95)), at(0.95, 3.45, -0.75), dark)
+	add(st, cyl(0.22, 0.3, 0.5, 6), at(0.9, 0.55, 1.25), BEAM)
+	add(st, box(Vector3(0.6, 0.2, 0.28)), at(0.9, 0.9, 1.25), Color("#5b6068"))
+	add(st, cyl(0.3, 0.26, 0.45, 8), at(-1.35, 0.52, 1.2), Color("#7b5a3c"))
+
+
+## Kaserne: lange Halle hinter Palisadenpfählen, Waffenständer, Fahne in Volksfarbe.
+static func _barracks(st: SurfaceTool, col: Color) -> void:
+	add(st, box(Vector3(4.4, 0.3, 3.2)), at(0, 0.15, -0.3), STONE)
+	add(st, box(Vector3(4.0, 1.5, 2.6)), at(0, 1.05, -0.3), WALL.darkened(0.08))
+	_frame(st, 4.0, 2.6, 1.5, 0.3)
+	add(st, box(Vector3(0.9, 1.2, 0.1)), at(0, 0.9, 1.01), BEAM.darkened(0.2))
+	_roof(st, 1.8, 4.7, 1.3, 3.4, col, 0.0, -0.3)
+	for k in 7:
+		if k == 3:
+			continue
+		add(st, cyl(0.0, 0.13, 1.5, 5), at(-2.1 + k * 0.7, 0.75, 1.75), BEAM.lightened(0.08))
+	add(st, box(Vector3(1.1, 0.08, 0.08)), at(1.5, 0.95, 1.2), BEAM)
+	for k in 3:
+		add(st, box(Vector3(0.05, 1.3, 0.05)), at(1.15 + k * 0.35, 0.75, 1.2, Vector3(0.12, 0, 0)), Color("#9aa0a8"))
+	add(st, cyl(0.05, 0.05, 3.4, 5), at(-1.9, 2.0, -1.3), BEAM)
+	add(st, box(Vector3(0.9, 0.55, 0.05)), at(-1.42, 3.35, -1.3), col)
+
+
+## Sammelbanner der Wächter: Stange mit langem Wimpel in Volksfarbe.
+static func _banner(st: SurfaceTool, col: Color) -> void:
+	add(st, cyl(0.3, 0.38, 0.2, 6), at(0, 0.1, 0), STONE)
+	add(st, cyl(0.05, 0.06, 3.6, 5), at(0, 1.9, 0), BEAM)
+	add(st, box(Vector3(1.0, 0.1, 0.06)), at(0.42, 3.55, 0), BEAM)
+	add(st, box(Vector3(0.8, 1.3, 0.04)), at(0.5, 2.85, 0), col)
+	add(st, box(Vector3(0.8, 0.16, 0.05)), at(0.5, 2.85, 0), Color("#e7d49a"))
+	add(st, ball(0.1, 5, 2), at(0, 3.75, 0), Color("#d9c27a"))
 
 
 static func _frame(st: SurfaceTool, w: float, d: float, h: float, y: float) -> void:

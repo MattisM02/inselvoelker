@@ -13,7 +13,9 @@ const SLOT := Vector2(78, 84)
 const SLOT_GAP := 8.0
 const STOCK := Rect2(14, 12, 372, 46)
 const FOLK := Rect2(394, 12, 168, 46)
-## Plätze der Bauleiste: Gebäude aus dorf.json, zuletzt der Insulaner.
+## Wehr: Waffen im Vorrat und Wächter.
+const WEHR := Rect2(570, 12, 150, 46)
+## Plätze der Bauleiste: Gebäude aus dorf.json, dann Insulaner, Wächter und Sammelbanner.
 var slots: Array = []
 
 var game: DGame
@@ -43,6 +45,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slots = (game.cfg.get("build_order", []) as Array).duplicate()
 	slots.append("insulaner")
+	slots.append("waechter")
+	slots.append("banner")
 	_shown = (game.players[me].res as Array).duplicate()
 
 
@@ -72,14 +76,29 @@ func hit(pos: Vector2) -> int:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos)
+	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos)
 
 
 func slot_cost(i: int) -> Array:
-	return game.islander_cost() if str(slots[i]) == "insulaner" else game.cost_of(str(slots[i]))
+	match str(slots[i]):
+		"insulaner":
+			return game.islander_cost()
+		"waechter", "banner":
+			return Res.empty()
+	return game.cost_of(str(slots[i]))
+
+
+## Waffen, die ein Platz kostet (nur der Wächter).
+func slot_arms(i: int) -> int:
+	return int(game.cfg.guard.arms) if str(slots[i]) == "waechter" else 0
 
 
 func slot_locked(i: int) -> bool:
+	match str(slots[i]):
+		"waechter":
+			return game.why_not(me, "enlist", []) != ""
+		"banner":
+			return game.guards(me).is_empty()
 	if not Res.covers(game.players[me].res, slot_cost(i)):
 		return true
 	return str(slots[i]) == "insulaner" and game.pop(me) >= game.beds(me)
@@ -140,8 +159,56 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 				_line([c + Vector2(-15 + k * 10, -8), c + Vector2(-15 + k * 10, 12)], col, 2.2)
 			_line([c + Vector2(-18, -2), c + Vector2(18, -2)], col, 1.8)
 			_line([c + Vector2(-18, 6), c + Vector2(18, 6)], col, 1.8)
+		"schmiede":
+			# Amboss mit Hammer.
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -3), c + Vector2(12, -3), c + Vector2(17, 1), c + Vector2(4, 3),
+				c + Vector2(4, 8), c + Vector2(10, 12), c + Vector2(-10, 12), c + Vector2(-4, 8), c + Vector2(-4, 3), c + Vector2(-12, 3)]), col)
+			_line([c + Vector2(-2, -7), c + Vector2(9, -16)], col, 2.2)
+			draw_rect(Rect2(c + Vector2(-9, -13), Vector2(9, 6)), col)
+		"kaserne":
+			# Schild vor gekreuzten Speeren.
+			_line([c + Vector2(-16, 12), c + Vector2(14, -15)], col, 2.0)
+			_line([c + Vector2(16, 12), c + Vector2(-14, -15)], col, 2.0)
+			_shield(c + Vector2(0, 1), 11.0, col)
+		"waechter":
+			_person(c + Vector2(-4, 2), 30.0, col)
+			_line([c + Vector2(11, 13), c + Vector2(11, -15)], col, 2.0)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(8, -13), c + Vector2(11, -20), c + Vector2(14, -13)]), col)
+		"banner":
+			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
 		_:
 			_person(c + Vector2(0, 2), 30.0, col)
+
+
+func _shield(c: Vector2, s: float, col: Color, hollow := false) -> void:
+	var pts := PackedVector2Array([c + Vector2(-s * 0.8, -s), c + Vector2(s * 0.8, -s), c + Vector2(s * 0.8, s * 0.1),
+		c + Vector2(0, s), c + Vector2(-s * 0.8, s * 0.1)])
+	if hollow:
+		pts.append(pts[0])
+		draw_polyline(pts, col, 1.6, true)
+	else:
+		draw_colored_polygon(pts, col)
+
+
+## Waffe als Zeichen (Speerspitze am Schaft).
+func _arm(c: Vector2, s: float, col: Color) -> void:
+	_line([c + Vector2(-s * 0.5, s * 0.6), c + Vector2(s * 0.25, -s * 0.3)], col, 2.0)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.05, -s * 0.38), c + Vector2(s * 0.6, -s * 0.75), c + Vector2(s * 0.36, -s * 0.12)]), col)
+
+
+func _wehr() -> void:
+	_box("tafel", WEHR)
+	var fb := UITheme.font_bold()
+	var have := game.arms(me)
+	var c := Vector2(WEHR.position.x + 24, WEHR.get_center().y + 1)
+	_arm(c, 20.0, UITheme.GOLD_LIGHT if have > 0 else UITheme.ASH_TEXT)
+	_txt(fb, c + Vector2(14, 6), str(have), 19, UITheme.GOLD_LIGHT if have > 0 else UITheme.ASH_TEXT)
+	var n := game.guards(me).size()
+	var col := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
+	var c2 := Vector2(WEHR.position.x + 92, c.y)
+	_shield(c2, 10.0, col if n > 0 else UITheme.ASH_TEXT, n == 0)
+	_txt(fb, c2 + Vector2(14, 6), str(n), 19, UITheme.GOLD_LIGHT if n > 0 else UITheme.ASH_TEXT)
 
 
 func _costs(c: Vector2, cost: Array, alarm: float) -> void:
@@ -150,7 +217,9 @@ func _costs(c: Vector2, cost: Array, alarm: float) -> void:
 	for r in cost.size():
 		if int(cost[r]) > 0:
 			shown += 1
-	var x := c.x - shown * 16.0
+	# Drei Kosten rücken enger zusammen, damit sie im festen Platz bleiben.
+	var pitch := 32.0 if shown <= 2 else 24.0
+	var x := c.x - shown * pitch * 0.5
 	for r in cost.size():
 		var n := int(cost[r])
 		if n <= 0:
@@ -160,8 +229,8 @@ func _costs(c: Vector2, cost: Array, alarm: float) -> void:
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 		if lack and alarm > 0.0:
 			col = col.lerp(Color("#ffd9cc"), alarm)
-		_txt(fb, Vector2(x + 19, c.y + 5), str(n), 14, col)
-		x += 32.0
+		_txt(fb, Vector2(x + 18, c.y + 5), str(n), 14, col)
+		x += pitch
 
 
 func _stock() -> void:
@@ -202,7 +271,16 @@ func _bar() -> void:
 			state = "focus"
 		_box("neutral", rect, state)
 		_glyph(kind, rect.position + Vector2(SLOT.x * 0.5, 31), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
-		_costs(rect.position + Vector2(SLOT.x * 0.5, SLOT.y - 17), slot_cost(i), _deny if i == _deny_slot else 0.0)
+		var cost_c := rect.position + Vector2(SLOT.x * 0.5, SLOT.y - 17)
+		if slot_arms(i) > 0:
+			var lack := game.arms(me) < slot_arms(i)
+			var acol := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
+			if lack and i == _deny_slot and _deny > 0.0:
+				acol = acol.lerp(Color("#ffd9cc"), _deny)
+			_arm(cost_c + Vector2(-9, 0), 15.0, acol)
+			_txt(UITheme.font_bold(), cost_c + Vector2(3, 5), str(slot_arms(i)), 14, acol)
+		else:
+			_costs(cost_c, slot_cost(i), _deny if i == _deny_slot else 0.0)
 
 
 ## Schild am Ziel unter dem Zeiger: Münze und Rest der Quelle, darunter die Arbeitsplätze (besetzt / frei).
@@ -282,6 +360,7 @@ func _draw() -> void:
 	_hover()
 	_stock()
 	_folk()
+	_wehr()
 	_bar()
 	if not paused:
 		_hints()
@@ -290,7 +369,7 @@ func _draw() -> void:
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.
 func layout_findings() -> Array[String]:
 	var out: Array[String] = []
-	var rects: Array = [STOCK, FOLK]
+	var rects: Array = [STOCK, FOLK, WEHR]
 	for i in slots.size():
 		rects.append(bar_rect(i))
 	var screen := Rect2(Vector2.ZERO, size)

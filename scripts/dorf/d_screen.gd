@@ -13,6 +13,7 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const DWorld = preload("res://scripts/dorf/d_world.gd")
 const DHud = preload("res://scripts/dorf/d_hud.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const DSave = preload("res://scripts/dorf/d_save.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 
@@ -49,6 +50,11 @@ var _mouse := false
 var _ghost_rot := 0
 var _ghost_at := Vector2.ZERO
 var _ghost_valid := false
+## Spielzeit (Takte) beim letzten Speichern; alle AUTOSAVE_TICKS wird von selbst gespeichert.
+const AUTOSAVE_TICKS := 1200
+var _saved_tick := 0
+## Wurde dieses Dorf aus dem Spielstand fortgesetzt?
+var resumed := false
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -61,9 +67,42 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			people = str(s.get("people", people))
 			_device = int(s.get("device", InputRouter.KEYBOARD))
 			break
-	game = DGame.new()
-	game.setup(DGame.load_config(), [people], seed_value if seed_value >= 0 else int(randi()))
+	# Liegt ein Dorf im Spielstand, geht es dort weiter („Neu starten“ in der Pause beginnt ein neues).
+	var doc: Dictionary = {} if bool(opts.get("fresh", false)) else DSave.read()
+	var view: Dictionary = {}
+	game = null if doc.is_empty() else DSave.build(doc)
+	resumed = game != null
+	if resumed:
+		view = doc.get("view", {})
+	else:
+		game = DGame.new()
+		game.setup(DGame.load_config(), [people], seed_value if seed_value >= 0 else int(randi()))
+	_saved_tick = game.tick
 	_begin()
+	if resumed and view.has("x"):
+		world.cam_at = Vector2(float(view.x), float(view.z))
+		world.cam_yaw = float(view.get("yaw", world.cam_yaw))
+		world.cam_pitch = float(view.get("pitch", world.cam_pitch))
+		world.cam_dist = float(view.get("dist", world.cam_dist))
+		world._place_camera(true)
+
+
+## Darf dieses Dorf gespeichert werden?
+func saves() -> bool:
+	return DSave.enabled() and game != null and not online()
+
+
+## Schreibt den Spielstand; "" oder eine Fehlermeldung.
+func save_now() -> String:
+	if not saves():
+		return "Speichern ist abgeschaltet"
+	var plain: Array = []
+	for s in seats:
+		plain.append({"people": str(s.get("people", "")), "bot": bool(s.get("bot", false)), "name": str(s.get("name", ""))})
+	var keep := {"speed": str(options.get("speed", "normal"))}
+	var view := {"x": world.cam_at.x, "z": world.cam_at.y, "yaw": world.cam_yaw, "pitch": world.cam_pitch, "dist": world.cam_dist}
+	_saved_tick = game.tick
+	return DSave.write(game, plain, keep, view)
 
 
 func _begin() -> void:
@@ -131,6 +170,8 @@ func _process(delta: float) -> void:
 			world.remember()
 			game.step()
 		_acc = minf(_acc, STEP)
+		if game.tick - _saved_tick >= AUTOSAVE_TICKS and saves():
+			save_now()
 		_camera_input(delta)
 	_aim()
 	world.update(_acc / STEP, delta, running)
@@ -171,7 +212,10 @@ func _aim() -> void:
 			world.ghost("")
 			return
 		_ghost_at = at
-		_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
+		if hud.ghost == "banner":
+			_ghost_valid = game.why_not(me, "rally", [_ghost_at.x, _ghost_at.y]) == ""
+		else:
+			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
 		hud.ghost_ok = _ghost_valid
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me)
 		return
@@ -179,7 +223,7 @@ func _aim() -> void:
 	var target: Dictionary = {} if at == null else world.target_at(at, 1.6 if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
-		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res")):
+		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res") and not game.btype(b).has("craft")):
 			target = {}
 	hud.hover = target
 	if target.is_empty():
@@ -307,6 +351,10 @@ func _choose(i: int) -> void:
 		if game.cmd(me, "train", []):
 			Audio.play("ui_confirm")
 		return
+	if kind == "waechter":
+		if game.cmd(me, "enlist", []):
+			Audio.play("ui_confirm")
+		return
 	hud.ghost = kind
 	hud.bar_sel = -1
 	_ghost_rot = 0
@@ -319,6 +367,15 @@ func _stop_ghost() -> void:
 
 
 func _place() -> void:
+	if hud.ghost == "banner":
+		# Sammelbanner: Alle Wächter ziehen dorthin.
+		if _ghost_valid and game.cmd(me, "rally", [_ghost_at.x, _ghost_at.y]):
+			Audio.play("build_settlement")
+			_stop_ghost()
+		else:
+			hud.deny(hud.slots.find("banner"))
+			Audio.play("not_allowed")
+		return
 	if not _ghost_valid or not game.cmd(me, "build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
 		hud.deny(hud.slots.find(hud.ghost))
 		Audio.play("not_allowed")
@@ -355,6 +412,9 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 			world.sync()
 			if kind == "built" and int(data.p) == me:
 				Audio.play("bonus", -6.0)
+		"guard":
+			if int(data.p) == me:
+				Audio.play("bonus", -6.0)
 
 
 # --- Pause ------------------------------------------------------------------------
@@ -376,15 +436,22 @@ func open_pause(device: int) -> void:
 	for line in HELP_LINES:
 		rules.append(tr(line))
 	pause_menu.rules_override = "\n".join(rules)
-	pause_menu.can_save = false
+	pause_menu.can_save = saves()
+	pause_menu.save_requested.connect(func():
+		var err := save_now()
+		pause_menu.show_saved("Gespeichert. Fortsetzen über das Hauptmenü." if err == "" else "✗ " + tr(err)))
 	pause_menu.can_restart = not rematch_requested.get_connections().is_empty()
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
 	pause_menu.restart_confirmed.connect(func():
 		close_pause()
+		# Neu starten heißt: neues Dorf. Der alte Spielstand weicht.
+		DSave.delete()
 		rematch_requested.emit())
 	pause_menu.exit_confirmed.connect(func():
+		if saves():
+			save_now()
 		close_pause()
 		Audio.quit_game())
 	pause_menu.options_changed.connect(func(v: Dictionary):
@@ -394,6 +461,9 @@ func open_pause(device: int) -> void:
 		Settings.apply_speed({"bot_speed": options.speed})
 		settings_changed.emit(v))
 	pause_menu.quit_confirmed.connect(func():
+		# Zurück ins Hauptmenü: Das Dorf bleibt erhalten und geht beim nächsten Mal weiter.
+		if saves():
+			save_now()
 		close_pause()
 		quit_to_menu.emit())
 	Audio.play("pause", -8.0)
