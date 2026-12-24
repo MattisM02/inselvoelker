@@ -8,6 +8,7 @@
 # Die Musik steckt im Web nicht in index.pck (Vorgabe „Web“ schließt assets/music/ aus), sondern in
 # musik_<prüfsumme>.pck daneben; musik.json nennt das Paket. Das Spiel lädt es nach dem ersten Menübild nach
 # (scripts/platform/web_musik.gd). Alle Dateien in builds/web gehören zusammen auf den Server.
+# Veröffentlichen: docs/deploy.md (macht Mattis selbst).
 GODOT="${GODOT:-C:/Users/Mattis/Godot/Godot_v4.8-stable_win64_console.exe}"
 PORT="${IV_VORRAT_PORT:-8391}"
 mkdir -p builds/web
@@ -18,6 +19,9 @@ rm -f builds/web/shader_vorrat.bin
 "$GODOT" --headless --audio-driver Dummy --export-release "Web" builds/web/index.html || exit 1
 "$GODOT" --headless --audio-driver Dummy -s res://tools/musik_pack.gd -- --out=builds/web || exit 1
 [ -f builds/web/index.wasm ] || { echo "Export fehlgeschlagen: builds/web/index.wasm fehlt"; exit 1; }
+# Seitendateien (tools/web/iv_*.js, iv_seite.css, datenschutz.html) dazulegen, Prüfsummen (SRI) setzen und die Seite
+# prüfen: keine eingebetteten Skripte/Stile, Inhaltsrichtlinie, keine Schlüssel (docs/security.md). Braucht Node.
+node tools/web/seite_sichern.mjs builds/web || exit 1
 
 if [ "$1" = "--vorrat" ]; then
 	python -m http.server "$PORT" --bind 127.0.0.1 --directory builds/web > /dev/null 2>&1 &
