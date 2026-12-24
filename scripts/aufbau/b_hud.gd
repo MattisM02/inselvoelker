@@ -594,7 +594,8 @@ func _draw() -> void:
 			idle = bool(list[k].get("idle", false))
 		if game.phase != "setup":
 			_buttons(list.size() == 1 or device_kind == "keyboard")
-		if k == hint_k:
+		# Unter dem Pausemenü schweigen die Hinweise: Es bringt seine eigene Fußzeile mit.
+		if k == hint_k and not paused:
 			_hints()
 		if not over and not paused:
 			_hand_layer(idle)
