@@ -184,6 +184,14 @@ func _plan() -> void:
 	if want == "":
 		_decorate()
 		return
+	if want == "wahrzeichen":
+		# Das Wahrzeichen hält den Ausbau nie auf: Geht es gerade nicht (Vorrat, Platz, Baustellen), schmückt er weiter.
+		if _sites() < 2 and Res.covers(game.players[player].res, game.cost_of(want)):
+			var spot := _spot(want)
+			if spot.x < 1e5 and _do("build", [want, spot.x, spot.y, _facing(spot)]):
+				return
+		_decorate()
+		return
 	if want == "insulaner":
 		if _do("train", []):
 			_grow_next = game.tick + int(_opt("grow_seconds", 30.0) * DGame.TICKS_PER_SECOND)
@@ -346,7 +354,8 @@ func _pave() -> bool:
 func _torches() -> int:
 	var n := 0
 	for d in game.decor:
-		if int(d.p) == player and str(d.type) == "fackel":
+		# Geschenkte Fackeln vom Start (Völker-Schmuck) zählen nicht: Sie hat er nicht selbst gesetzt.
+		if int(d.p) == player and str(d.type) == "fackel" and not bool(d.get("gift", false)):
 			n += 1
 	return maxi(0, n - 2)
 
@@ -413,6 +422,10 @@ func _need(r: int, extra: Array) -> float:
 		if _stock(r) >= int(_opt("stock_max", 90.0)):
 			return 0.0
 		return 0.05 if _gathering(r) + int(extra[r]) == 0 else 0.0
+	# Fehlt nur wenig bis zur Sparschwelle, gehen auch nur wenige: Sonst holen nach einer großen Ausgabe alle Freien
+	# zugleich denselben Rohstoff und der Vorrat schießt weit über die Obergrenze.
+	if lack <= 0 and (_gathering(r) + int(extra[r])) * 3 >= int(_opt("stock_cap", 40.0)) - _stock(r) + 3:
+		return 0.0
 	w /= 1.0 + _stock(r) / 14.0
 	return w / (1.0 + float(_gathering(r)) + float(extra[r]))
 
