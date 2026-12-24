@@ -18,7 +18,8 @@ const BUDGET := 400
 ## Um diesen Punkt ziehen die Wolken (wetter.gd führt ihn mit der Kamera).
 var mitte := Vector3.ZERO
 var radius := 130.0
-var hoehe := 46.0
+## Klar über der höchsten Kamera (d_kamera: DIST_MAX 175 · sin 70° ≈ 165), damit Wolken bei jedem Zoom über dem Blick bleiben.
+var hoehe := 200.0
 ## Wolken werfen ziehende Schatten aufs Land (nur die ersten SCHATTEN_WOLKEN).
 var schatten := true:
 	set(v):
