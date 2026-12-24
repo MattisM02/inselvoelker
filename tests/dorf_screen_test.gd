@@ -121,6 +121,8 @@ func _run() -> void:
 	eq(scr.hud.hover, {"tk": "n", "t": int(tree.id)}, "das Fadenkreuz zeigt auf den Baum")
 	press(&"accept")
 	eq(g.workers_at("n", int(tree.id)), 1, "A schickt einen Insulaner")
+	check(scr.ton != null and int(scr.ton.gemeldet.get("befehl_bestaetigt", 0)) >= 1, "Ton-Bus hört den Befehl")
+	check(scr.world.figur.is_connected(scr.ton.melde_figur), "Arbeitsbewegungen gehen an den Ton-Bus")
 	press(&"accept")
 	press(&"accept")
 	eq(g.workers_at("n", int(tree.id)), 2, "höchstens zwei am Baum")
