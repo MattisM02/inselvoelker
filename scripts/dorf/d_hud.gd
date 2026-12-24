@@ -35,6 +35,16 @@ var pal_hover := -1
 var _deny_pal := -1
 ## Bilder der Schmuckteile (aus ihren Modellen gerendert; ohne Fenster bleiben sie leer).
 var _thumbs := {}
+## Handelstafel (Platz „Handel“): oben die Angebote der Nachbarn (rechts das eigene), darunter „ich gebe“ und
+## „ich will“ je eine Reihe der fünf Münzen. Fest über der Leiste wie die Schmucktafel, ohne Worte.
+const TR_COLS := 5
+const TR_ROWS := 3
+var tr_open := false
+## Gewählter Platz (Zeile * TR_COLS + Spalte; -1 = keiner), Platz unter der Maus und die gewählte Gabe (-1 = noch keine).
+var tr_sel := -1
+var tr_hover := -1
+var tr_give := -1
+var _deny_tr := -1
 
 var game: DGame
 var me := 0
@@ -67,6 +77,7 @@ func _ready() -> void:
 	slots.append("insulaner")
 	slots.append("waechter")
 	slots.append("banner")
+	slots.append("handel")
 	slots.append("schmuck")
 	palette = (game.cfg.get("decor_order", []) as Array).duplicate()
 	while palette.size() % PAL_COLS != PAL_COLS - 1:
@@ -149,7 +160,8 @@ func hit(pos: Vector2) -> int:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos))
+	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
+		or (tr_open and tr_panel().has_point(pos))
 
 
 ## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
@@ -173,6 +185,81 @@ func pal_hit(pos: Vector2) -> int:
 		if str(palette[i]) != "" and pal_rect(i).has_point(pos):
 			return i
 	return -1
+
+
+func tr_panel() -> Rect2:
+	var inner := Vector2(TR_COLS * PAL_SLOT.x + (TR_COLS - 1) * PAL_GAP, TR_ROWS * PAL_SLOT.y + (TR_ROWS - 1) * PAL_GAP)
+	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
+	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+
+
+func tr_rect(i: int) -> Rect2:
+	var at := tr_panel().position + Vector2(PAL_PAD, PAL_PAD)
+	return Rect2(at + Vector2((i % TR_COLS) * (PAL_SLOT.x + PAL_GAP), (i / TR_COLS) * (PAL_SLOT.y + PAL_GAP)), PAL_SLOT)
+
+
+## Die Nachbarn mit offenem Angebot, in Sitzfolge (je einer in den ersten Plätzen der oberen Reihe).
+func tr_offers() -> Array:
+	var out: Array = []
+	for p in neighbours():
+		if game.has_offer(int(p)) and out.size() < TR_COLS - 1:
+			out.append(int(p))
+	return out
+
+
+## Ist dieser Platz der Handelstafel belegt? (Obere Reihe: Angebote und das eigene, darunter alle Münzen.)
+func tr_used(i: int) -> bool:
+	if i < 0 or i >= TR_COLS * TR_ROWS:
+		return false
+	if i >= TR_COLS:
+		return true
+	if i == TR_COLS - 1:
+		return game.has_offer(me)
+	return i < tr_offers().size()
+
+
+func tr_hit(pos: Vector2) -> int:
+	if not tr_open:
+		return -1
+	for i in TR_COLS * TR_ROWS:
+		if tr_used(i) and tr_rect(i).has_point(pos):
+			return i
+	return -1
+
+
+## Gesperrt: Angebot, das man nicht bezahlen kann; Gabe, von der zu wenig da ist; Wunsch gleich der Gabe.
+func tr_locked(i: int) -> bool:
+	if i < TR_COLS - 1:
+		var offers := tr_offers()
+		return i >= offers.size() or game.why_not(me, "accept", [offers[i]]) != ""
+	if i == TR_COLS - 1:
+		return not game.has_offer(me)
+	if i < TR_COLS * 2:
+		return int(game.players[me].res[i - TR_COLS]) < game.trade_lot()
+	return tr_give < 0 or tr_give == i - TR_COLS * 2
+
+
+## Schritt in der Handelstafel; leere Plätze werden übersprungen.
+func tr_move(dx: int, dy: int) -> void:
+	var i := maxi(tr_sel, TR_COLS)
+	for k in TR_COLS * TR_ROWS:
+		var col := posmod(i % TR_COLS + dx, TR_COLS)
+		var row := posmod(i / TR_COLS + dy, TR_ROWS)
+		i = row * TR_COLS + col
+		if tr_used(i):
+			break
+		if dx == 0:
+			# Senkrecht auf eine leere Stelle der oberen Reihe: zur Seite weiter.
+			dx = 1
+			dy = 0
+	tr_sel = i
+
+
+func deny_tr(i: int) -> void:
+	_deny = 1.0
+	_deny_slot = -1
+	_deny_pal = -1
+	_deny_tr = i
 
 
 func pal_cost(i: int) -> Array:
@@ -199,6 +286,7 @@ func pal_move(dx: int, dy: int) -> void:
 func deny_pal(i: int) -> void:
 	_deny = 1.0
 	_deny_slot = -1
+	_deny_tr = -1
 	_deny_pal = i
 
 
@@ -206,7 +294,7 @@ func slot_cost(i: int) -> Array:
 	match str(slots[i]):
 		"insulaner":
 			return game.islander_cost()
-		"waechter", "banner", "schmuck":
+		"waechter", "banner", "handel", "schmuck":
 			return Res.empty()
 	return game.cost_of(str(slots[i]))
 
@@ -252,6 +340,7 @@ func ghost_decor() -> bool:
 func deny(i: int) -> void:
 	_deny = 1.0
 	_deny_slot = i
+	_deny_tr = -1
 	_deny_pal = -1
 
 
@@ -340,6 +429,12 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			for k in 10:
 				star.append(c + Vector2(0, -13) + Vector2.from_angle(TAU * k / 10.0 - PI * 0.5) * (6.5 if k % 2 == 0 else 2.8))
 			draw_colored_polygon(star, col)
+		"handel":
+			# Zwei Pfeile gegeneinander: geben und nehmen.
+			_line([c + Vector2(-15, -6), c + Vector2(13, -6)], col, 2.2)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(11, -12), c + Vector2(18, -6), c + Vector2(11, 0)]), col)
+			_line([c + Vector2(15, 7), c + Vector2(-13, 7)], col, 2.2)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 1), c + Vector2(-18, 7), c + Vector2(-11, 13)]), col)
 		"banner":
 			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
@@ -449,7 +544,7 @@ func _bar() -> void:
 		var kind := str(slots[i])
 		var locked := slot_locked(i)
 		var state := ""
-		if ghost == kind:
+		if ghost == kind or (kind == "handel" and tr_open):
 			state = "selected"
 		elif locked:
 			state = "disabled"
@@ -457,6 +552,14 @@ func _bar() -> void:
 			state = "focus"
 		_box("neutral", rect, state)
 		_glyph(kind, rect.position + Vector2(SLOT.x * 0.5, 31), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
+		if kind == "handel":
+			# Wie viele Nachbarn gerade etwas anbieten: kleine Marke in der Ecke (der Platz selbst bleibt, wo er ist).
+			var n := tr_offers().size()
+			if n > 0:
+				var bc := rect.position + Vector2(SLOT.x - 13, 13)
+				draw_circle(bc, 9.0, UITheme.LACQUER_LINE, true, -1.0, true)
+				_txt(UITheme.font_bold(), bc + Vector2(-9, 5), str(n), 13, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER, 18.0)
+			continue
 		var cost_c := rect.position + Vector2(SLOT.x * 0.5, SLOT.y - 17)
 		if slot_arms(i) > 0:
 			var lack := game.arms(me) < slot_arms(i)
@@ -469,6 +572,66 @@ func _bar() -> void:
 			_costs(cost_c, slot_cost(i), _deny if i == _deny_slot else 0.0)
 	if pal_open:
 		_palette()
+	if tr_open:
+		_trade()
+
+
+## Ein Tausch auf einem Platz der Handelstafel: Wappen des Anbieters, darunter Gabe und Wunsch (je trade_lot Stück).
+func _deal(rect: Rect2, p: int, give: int, want: int, dim: bool) -> void:
+	var tint := Color(1, 1, 1, 0.5) if dim else Color.WHITE
+	KtArt.draw(self, KtArt.shield(str(game.players[p].people), 20.0), Rect2(rect.position + Vector2(rect.size.x * 0.5 - 10, 4), Vector2(20, 20)))
+	draw_texture_rect(Res.icon(give), Rect2(rect.position + Vector2(4, 27), Vector2(20, 20)), false, tint)
+	var col := UITheme.ASH_TEXT if dim else UITheme.GOLD_LIGHT
+	_line([rect.position + Vector2(25, 37), rect.position + Vector2(34, 37)], col, 1.8)
+	draw_colored_polygon(PackedVector2Array([rect.position + Vector2(33, 33), rect.position + Vector2(38, 37), rect.position + Vector2(33, 41)]), col)
+	draw_texture_rect(Res.icon(want), Rect2(rect.position + Vector2(38, 27), Vector2(20, 20)), false, tint)
+	_txt(UITheme.font_bold(), Vector2(rect.position.x, rect.end.y - 3), str(game.trade_lot()), 12, col, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+
+
+func _trade() -> void:
+	_box("tafel", tr_panel())
+	var offers := tr_offers()
+	var fb := UITheme.font_bold()
+	for i in TR_COLS * TR_ROWS:
+		if not tr_used(i):
+			continue
+		var rect := tr_rect(i)
+		var locked := tr_locked(i)
+		# Die Wahl bleibt auch auf einem gesperrten Platz sichtbar (mit Tasten muss man sehen, wo man steht).
+		var state := ""
+		if i >= TR_COLS and i < TR_COLS * 2 and i - TR_COLS == tr_give:
+			state = "selected"
+		elif i == tr_sel or i == tr_hover:
+			state = "focus"
+		elif locked:
+			state = "disabled"
+		_box("neutral", rect, state)
+		if i < TR_COLS - 1:
+			var o := game.offer_of(int(offers[i]))
+			# Aus Sicht des Nachbarn: Er gibt o.give und will o.want.
+			_deal(rect, int(offers[i]), int(o.give), int(o.want), locked)
+			continue
+		if i == TR_COLS - 1:
+			var mine := game.offer_of(me)
+			_deal(rect, me, int(mine.give), int(mine.want), false)
+			# Zurückziehen: kleines Kreuz oben rechts.
+			var x := rect.position + Vector2(rect.size.x - 10, 10)
+			_line([x + Vector2(-4, -4), x + Vector2(4, 4)], UITheme.LACQUER_LINE, 2.0)
+			_line([x + Vector2(4, -4), x + Vector2(-4, 4)], UITheme.LACQUER_LINE, 2.0)
+			continue
+		var r := (i - TR_COLS) % TR_COLS
+		var alarm := _deny if i == _deny_tr else 0.0
+		ResCoin.draw_coin(self, rect.get_center() + Vector2(0, -6), 15.0, r, locked, 0.0)
+		# Reihe „ich gebe“: Pfeil hinaus (nach oben), Reihe „ich will“: Pfeil hinein (nach unten).
+		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
+		if locked and alarm > 0.0:
+			col = UITheme.LACQUER_LINE.lerp(Color("#ffd9cc"), alarm)
+		var ac := rect.get_center() + Vector2(-6, 20)
+		if i < TR_COLS * 2:
+			draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, 3), ac + Vector2(0, -3), ac + Vector2(5, 3)]), col)
+		else:
+			draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, -3), ac + Vector2(0, 3), ac + Vector2(5, -3)]), col)
+		_txt(fb, ac + Vector2(8, 5), str(game.trade_lot()), 12, col)
 
 
 ## Die Schmucktafel: festes Raster, je Platz Bild und Preis. Sie öffnet und schließt, verschiebt aber nichts.
@@ -577,7 +740,7 @@ func _hints() -> void:
 		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
 	elif ghost != "":
 		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
-	elif bar_sel >= 0 or (pal_open and pal_sel >= 0):
+	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0):
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
 	elif not hover.is_empty():
 		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
@@ -621,6 +784,9 @@ func layout_findings() -> Array[String]:
 		rects.append(bar_rect(i))
 	# Die Schmucktafel zählt immer mit: Sie darf auch offen nichts verdecken und nicht aus dem Bild ragen.
 	rects.append(pal_panel())
+	# Die Handelstafel steht am selben Ort und ist nie größer als die Schmucktafel.
+	if not pal_panel().encloses(tr_panel()):
+		out.append("Handelstafel größer als die Schmucktafel")  # i18n: aus
 	var screen := Rect2(Vector2.ZERO, size)
 	for a in rects.size():
 		if not screen.encloses(rects[a]):

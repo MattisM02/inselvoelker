@@ -5,6 +5,7 @@ extends Node
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
 const DGame = preload("res://scripts/dorf/d_game.gd")
+const DHud = preload("res://scripts/dorf/d_hud.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
 
@@ -198,7 +199,7 @@ func _run() -> void:
 
 	# Insulaner rufen: Platz in der Leiste; ohne Nahrung gesperrt (er bleibt, wo er ist).
 	var last: int = scr.hud.slots.find("insulaner")
-	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner", "schmuck"], "nach den Gebäuden: Insulaner, Wächter, Banner, Schmuck")
+	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner", "handel", "schmuck"], "nach den Gebäuden: Insulaner, Wächter, Banner, Handel, Schmuck")
 	eq(str(scr.hud.slots[last - 1]), "wahrzeichen", "letztes Gebäude der Leiste: das Wahrzeichen")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
@@ -856,7 +857,61 @@ func _neighbours() -> void:
 				at = c
 	g.players[1].res = [50, 50, 50, 50, 50]
 	check(g.cmd(1, "build", ["huette", at.x, at.y, 0]), "der Mensch baut in seinem Dorf")
+	await _trade_screen()
 	await _peoples()
+
+
+## Handelstafel mit drei Dörfern (Mensch auf Platz 1): Angebot eines Nachbarn annehmen, selbst anbieten, zurückziehen.
+func _trade_screen() -> void:
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var lot := g.trade_lot()
+	for p in g.players.size():
+		g.players[p].offer = []
+	g.players[0].res = [0, 0, 0, 0, 20]
+	g.players[1].res = [20, 0, 0, 0, 0]
+	check(g.cmd(0, "offer", [4, 0]), "der Nachbar bietet Erz gegen Holz")
+	var rects := bar_rects()
+	var slot := int(hud.slots.find("handel"))
+	check(slot >= 0, "Platz Handel in der Leiste")
+	press(&"y")
+	hud.bar_sel = slot
+	press(&"accept")
+	check(hud.tr_open, "A auf Handel öffnet die Tafel")
+	eq(hud.tr_sel, 0, "die Wahl steht auf dem Angebot")
+	eq(bar_rects(), rects, "die Leiste bleibt, wo sie ist")
+	eq(hud.layout_findings(), [] as Array[String], "Handelstafel im Bild, ohne Überlappung")
+	await frames(1)
+	press(&"accept")
+	eq(g.players[1].res, [20 - lot, 0, 0, 0, lot], "angenommen: Holz weg, Erz da")
+	eq(g.players[0].res, [lot, 0, 0, 0, 20 - lot], "der Nachbar bekommt Holz")
+	check(hud.tr_used(hud.tr_sel), "die Wahl steht auf einem belegten Platz")
+	# Selbst anbieten: Holz geben, Lehm wollen.
+	hud.tr_sel = DHud.TR_COLS
+	press(&"accept")
+	eq(hud.tr_give, 0, "Gabe gewählt")
+	eq(hud.tr_sel, DHud.TR_COLS * 2 + 1, "die Wahl springt in die Reihe der Wünsche")
+	press(&"left")
+	press(&"accept")
+	check(not g.has_offer(1), "gleiche Ware als Wunsch geht nicht")
+	press(&"right")
+	press(&"accept")
+	eq(g.offer_of(1).get("give", -1), 0, "eigenes Angebot: gibt Holz")
+	eq(g.offer_of(1).get("want", -1), 1, "eigenes Angebot: will Lehm")
+	eq(hud.tr_sel, DHud.TR_COLS - 1, "die Wahl steht auf dem eigenen Angebot")
+	await frames(1)
+	press(&"back")
+	check(not hud.tr_open, "Zurück schließt die Tafel")
+	eq(hud.bar_sel, slot, "und die Wahl steht wieder auf Handel")
+	press(&"back")
+	# Mit der Maus: Platz klicken, eigenes Angebot zurückziehen, Platz noch einmal klicken.
+	click(hud.bar_rect(slot).get_center())
+	check(hud.tr_open, "Klick auf Handel öffnet die Tafel")
+	click(hud.tr_rect(DHud.TR_COLS - 1).get_center())
+	check(not g.has_offer(1), "Klick aufs eigene Angebot zieht es zurück")
+	click(hud.bar_rect(slot).get_center())
+	check(not hud.tr_open, "noch ein Klick schließt sie")
+	eq(bar_rects(), rects, "die Leiste ist unverändert")
 
 
 ## Hauptmenü: Nachbarn und Stufe wählen, Dorf mit Computer-Nachbarn gründen, fortsetzen behält sie.

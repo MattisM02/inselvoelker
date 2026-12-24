@@ -19,6 +19,8 @@ extends RefCounted
 ##   schmuck        schmückt sein Dorf (Brunnen, Fackeln, Bank, Beete), wenn Vorrat übrig ist
 ##   ausbau         baut danach weiter aus dem Überschuss: Pflasterwege vom Dorfplatz zu jedem Haus, eine Fackel
 ##                  an jeder Hütte, Marktstände und Vorräte am Platz (so viele Teile; 0 = nie)
+##   offer_gap      Abstand zwischen zwei eigenen Angeboten an die Nachbarn (0 = bietet nie an). Angebote der
+##                  Nachbarn nimmt jede Stufe an, wenn ihr das Gebotene fehlt und das Verlangte reichlich da ist.
 
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -52,6 +54,7 @@ var level := "medium"
 var act := Callable()
 var _next := 0
 var _grow_next := 0
+var _offer_next := 0
 ## Was er als Nächstes bauen will und noch nicht bezahlen kann ("" = nichts): Dafür sammelt er gezielt.
 var goal := ""
 ## Zählt abgelehnte Befehle (Tests: muss 0 bleiben, er fragt vorher).
@@ -91,6 +94,7 @@ func tick() -> void:
 		return
 	_next = game.tick + maxi(1, int(_opt("think_seconds", 4.0) * DGame.TICKS_PER_SECOND))
 	_plan()
+	_trade()
 	_military()
 	_staff(int(_opt("actions", 2.0)))
 
@@ -218,6 +222,48 @@ func _goal_cost() -> Array:
 
 
 ## Drehung, mit der die Vorderseite (+Z) zum Dorfplatz zeigt.
+# --- Handel -----------------------------------------------------------------------
+
+## Nimmt ein passendes Angebot eines Nachbarn an, sonst bietet er selbst an, was ihm fürs Ziel fehlt.
+func _trade() -> void:
+	var cost := _goal_cost()
+	var lot := game.trade_lot()
+	for from in game.players.size():
+		if from == player or not game.has_offer(from):
+			continue
+		var o := game.offer_of(from)
+		var give := int(o.give)
+		var want := int(o.want)
+		var spare := _stock(want) - int(cost[want])
+		if spare < lot * 2:
+			continue
+		# Er braucht das Gebotene fürs Ziel, oder davon liegt weniger als seine Sparschwelle im Lager.
+		if _stock(give) < int(cost[give]) or _stock(give) < int(_opt("stock_cap", 40.0)):
+			if _do("accept", [from]):
+				return
+	var gap := _opt("offer_gap", 0.0)
+	if gap <= 0.0 or game.tick < _offer_next or game.has_offer(player):
+		return
+	# Fehlt etwas fürs Ziel, will er das; sonst die Ware, von der unter der halben Sparschwelle liegt.
+	# Er gibt, wovon nach dem Ziel am meisten übrig ist (mindestens zwei Lose).
+	var cap := int(_opt("stock_cap", 40.0))
+	var lack_r := -1
+	var lack := 0
+	var give_r := -1
+	var most := lot * 2 - 1
+	for r in Res.COUNT:
+		var d := _stock(r) - int(cost[r])
+		var short := maxi(-d, cap / 2 - _stock(r))
+		if short > lack:
+			lack = short
+			lack_r = r
+		if d > most:
+			most = d
+			give_r = r
+	if lack_r >= 0 and give_r >= 0 and lack_r != give_r and _do("offer", [give_r, lack_r]):
+		_offer_next = game.tick + int(gap * DGame.TICKS_PER_SECOND)
+
+
 func _facing(at: Vector2) -> int:
 	var to := _hall() - at
 	if to.length() < 0.01:

@@ -249,7 +249,7 @@ func _process(delta: float) -> void:
 
 ## Kamerafahrt je Bild (d_steuerung.gd). Die Leiste hält die Richtungstasten fest.
 func _camera_input(delta: float) -> void:
-	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0))
+	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0) and not (hud.tr_open and hud.tr_sel >= 0))
 
 
 ## Gilt ein Klick an dieser Stelle nicht dem freien Boden? (Oberfläche, Bauteil am Zeiger, Ziel, Pause.)
@@ -326,6 +326,12 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(pc)
 		return
 	_mouse = true
+	hud.tr_hover = hud.tr_hit(pos)
+	if hud.tr_hover >= 0:
+		hud.tr_sel = -1
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_tr")
+		return
 	hud.pal_hover = hud.pal_hit(pos)
 	if hud.pal_hover >= 0:
 		hud.pal_sel = -1
@@ -386,10 +392,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and not by_mouse:
+	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and cmd != &"d_tr" and not by_mouse:
 		_mouse = false
 		hud.bar_hover = -1
 		hud.pal_hover = -1
+		hud.tr_hover = -1
 	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
 	hud.pad_kind = InputRouter.device_kind(device)
 	match cmd:
@@ -399,17 +406,23 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			pass
 		&"d_pal":
 			_choose_pal(hud.pal_hover)
+		&"d_tr":
+			_choose_tr(hud.tr_hover)
 		&"y":
 			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
 			if hud.ghost != "":
 				_stop_ghost()
-			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open
+			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open or hud.tr_open
 			hud.pal_open = false
 			hud.pal_sel = -1
+			_close_trade()
 			hud.bar_sel = -1 if was_open else 0
 			Audio.play("ui_move")
 		&"left", &"right", &"up", &"down":
-			if hud.pal_open and hud.pal_sel >= 0:
+			if hud.tr_open and hud.tr_sel >= 0:
+				hud.tr_move(int(cmd == &"right") - int(cmd == &"left"), int(cmd == &"down") - int(cmd == &"up"))
+				Audio.play("ui_move")
+			elif hud.pal_open and hud.pal_sel >= 0:
 				hud.pal_move(int(cmd == &"right") - int(cmd == &"left"), int(cmd == &"down") - int(cmd == &"up"))
 				Audio.play("ui_move")
 			elif cmd in [&"up", &"down"]:
@@ -418,7 +431,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				hud.bar_sel = posmod(hud.bar_sel + (1 if cmd == &"right" else -1), hud.slots.size())
 				Audio.play("ui_move")
 		&"accept":
-			if hud.pal_open and hud.pal_sel >= 0:
+			if hud.tr_open and hud.tr_sel >= 0:
+				_choose_tr(hud.tr_sel)
+			elif hud.pal_open and hud.pal_sel >= 0:
 				_choose_pal(hud.pal_sel)
 			elif hud.bar_sel >= 0:
 				_choose(hud.bar_sel)
@@ -449,6 +464,14 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 					hud.pal_open = true
 					hud.pal_sel = -1 if _mouse else _pal_home()
 				Audio.play("ui_back")
+			elif hud.tr_open:
+				# Erst die gewählte Gabe zurücknehmen, dann die Tafel schließen.
+				if hud.tr_give >= 0:
+					hud.tr_give = -1
+				else:
+					_close_trade()
+					hud.bar_sel = -1 if _mouse else hud.slots.find("handel")
+				Audio.play("ui_back")
 			elif hud.pal_open:
 				hud.pal_open = false
 				hud.pal_sel = -1
@@ -478,6 +501,19 @@ func _choose(i: int) -> void:
 		if game.cmd(me, "enlist", []):
 			Audio.play("ui_confirm")
 		return
+	if kind == "handel":
+		# Öffnet die Handelstafel (noch einmal: schließt sie). Mit Tasten steht die Wahl auf der ersten Gabe.
+		_stop_ghost()
+		hud.pal_open = false
+		hud.pal_sel = -1
+		var opening: bool = not hud.tr_open
+		_close_trade()
+		hud.tr_open = opening
+		hud.tr_sel = -1 if _mouse or not opening else (0 if not hud.tr_offers().is_empty() else DHud.TR_COLS)
+		hud.bar_sel = -1
+		Audio.play("ui_confirm" if opening else "ui_back")
+		return
+	_close_trade()
 	if kind == "schmuck":
 		# Öffnet die Schmucktafel (noch einmal: schließt sie). Mit Tasten steht die Wahl gleich im Raster.
 		_stop_ghost()
@@ -509,6 +545,46 @@ func _choose_pal(i: int) -> void:
 	_ghost_rot = 0
 	_painted = Vector2(1e9, 1e9)
 	Audio.play("ui_confirm")
+
+
+func _close_trade() -> void:
+	hud.tr_open = false
+	hud.tr_sel = -1
+	hud.tr_hover = -1
+	hud.tr_give = -1
+
+
+## Platz der Handelstafel gewählt: oben ein Angebot annehmen (rechts das eigene zurückziehen), Mitte die Gabe,
+## unten den Wunsch – dann steht das eigene Angebot für alle Nachbarn.
+func _choose_tr(i: int) -> void:
+	if not hud.tr_used(i):
+		return
+	var cols := DHud.TR_COLS
+	if hud.tr_locked(i):
+		hud.deny_tr(i)
+		Audio.play("not_allowed")
+		return
+	if i < cols - 1:
+		if game.cmd(me, "accept", [int(hud.tr_offers()[i])]):
+			Audio.play("ui_confirm")
+	elif i == cols - 1:
+		if game.cmd(me, "withdraw", []):
+			Audio.play("ui_back")
+	elif i < cols * 2:
+		hud.tr_give = i - cols
+		if not _mouse:
+			hud.tr_sel = cols * 2 + (hud.tr_give + 1) % cols
+		Audio.play("ui_move")
+	else:
+		if game.cmd(me, "offer", [hud.tr_give, i - cols * 2]):
+			hud.tr_give = -1
+			if not _mouse:
+				hud.tr_sel = cols - 1
+			Audio.play("ui_confirm")
+		else:
+			Audio.play("not_allowed")
+	if not hud.tr_used(hud.tr_sel) and hud.tr_sel >= 0:
+		hud.tr_sel = cols
 
 
 ## Wo die Wahl steht, wenn die Schmucktafel mit Tasten aufgeht: beim zuletzt gewählten Teil, sonst vorn.
@@ -617,6 +693,9 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 			if int(data.p) == me:
 				Audio.play("bonus", -6.0)
 			Audio.set_music(music_mood())
+		"deal":
+			if int(data.from) == me or int(data.to) == me:
+				Audio.play("trade_ok", -6.0)
 
 
 # --- Pause ------------------------------------------------------------------------
@@ -628,6 +707,7 @@ func open_pause(device: int) -> void:
 	hud.bar_sel = -1
 	hud.pal_open = false
 	hud.pal_sel = -1
+	_close_trade()
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)
