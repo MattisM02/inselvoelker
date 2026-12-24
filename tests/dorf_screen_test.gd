@@ -289,15 +289,17 @@ func _animations() -> void:
 		var isl := {"st": "work", "task": "gather", "tk": "n", "t": int(nd.id), "n": 0}
 		eq(w.mode_of(isl, false), want[kind], "eigene Bewegung an %s" % kind)
 		seen[want[kind]] = true
-		check(w.TOOL_OF.has(int(want[kind])), "Werkzeug an %s" % kind)
 	eq(seen.size(), 5, "fünf verschiedene Arbeiten")
 	eq(w.mode_of({"st": "work", "task": "build", "tk": "b", "t": 0, "n": 0}, false), DMesh.MODE_HAMMER, "am Bau wird gehämmert")
 	eq(w.mode_of({"st": "go", "task": "gather", "tk": "n", "t": 0, "n": 3}, true), DMesh.MODE_CARRY, "mit Last: tragen")
 	eq(w.mode_of({"st": "go", "task": "gather", "tk": "n", "t": 0, "n": 0}, true), DMesh.MODE_WALK, "ohne Last: gehen")
 	eq(w.mode_of({"st": "", "task": "idle", "tk": "", "t": -1, "n": 0}, false), DMesh.MODE_IDLE, "frei: warten")
-	eq(w.TOOLS.size(), 6, "sechs Werkzeuge")
-	for k in w.TOOLS.size():
-		check(DMesh.tool(w.TOOLS[k]).get_faces().size() > 0, "Werkzeug %s hat eine Gestalt" % w.TOOLS[k])
+	# Die Nummern der Tätigkeiten stimmen mit der Figuren-Bibliothek überein (dort steckt das Werkzeug im Mesh).
+	var Posen = load("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+	eq([DMesh.MODE_CHOP, DMesh.MODE_CARRY, DMesh.MODE_MINE, DMesh.MODE_DIG, DMesh.MODE_REAP, DMesh.MODE_SHEAR, DMesh.MODE_HAMMER,
+		DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL].map(func(m): return int(m)),
+		[Posen.AXT, Posen.TRAGEN, Posen.HACKE, Posen.SPATEN, Posen.SICHEL, Posen.SCHERE, Posen.HAMMER, Posen.WACHE, Posen.MARSCH, Posen.UEBEN],
+		"Tätigkeiten passen zur Figuren-Bibliothek")
 
 	# Im Spiel: Holzfäller am Baum hält die Axt, der Baum zittert.
 	var tree := nearest("tree")
@@ -315,7 +317,9 @@ func _animations() -> void:
 	w.reduced = false
 	w.update(1.0, 0.05, true)
 	check(w.modes.values().has(DMesh.MODE_CHOP), "die Ansicht zeigt die Axt-Bewegung")
-	eq(w._tools[0].visible_instance_count, 1, "eine Axt ist zu sehen")
+	var FigPosen = load("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+	check(w._fig.values().any(func(f): return int(f.nr) == FigPosen.AXT), "die Figur aus der Bibliothek holzt (die Axt steckt im Mesh)")
+	check(w._bodies[0].visible_instance_count >= 1, "Insulaner sind zu sehen")
 	check(w._shaken.has(int(tree.id)), "der Baum zittert unter der Axt")
 	eq(w._birds.visible_instance_count, w.BIRDS, "Vögel kreisen")
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")

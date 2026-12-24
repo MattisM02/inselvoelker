@@ -32,12 +32,19 @@ const DIST_MAX := 175.0
 
 var game: DGame
 var reduced := false
-## Werkzeug je Tätigkeit (Reihenfolge = MultiMesh in _tools).
-const TOOLS: Array = ["axe", "pick", "spade", "sickle", "shears", "hammer"]
-const TOOL_OF := {2: 0, 4: 1, 5: 2, 6: 3, 7: 4, 8: 5}
+## Insulaner und Wächter kommen aus der Figuren-Bibliothek (scripts/aufbau/inhalt/figuren): ein Mesh je Volk, die
+## Bewegung im Shader, das Werkzeug steckt im Mesh und erscheint mit der Tätigkeit.
+const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
+const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
+const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+## Der Schlag einer Arbeit fällt bei 0,60 bis 0,66 des Durchlaufs: dann fliegen Späne und der Baum ruckt.
+const IMPACT := 0.63
+const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
-var _tools: Array = []
+## Wächter je Volk (Speer und Schild im Mesh).
 var _gear: Array = []
+## Takt, Tätigkeit und Überblendung je Figur.
+var _fig := {}
 var _banners: Array = []
 ## Gezeigte Abbau-Stufe je Quelle (BiProps.VOLL / HALB / LEER).
 var _stage := {}
@@ -441,25 +448,20 @@ func _build_deco() -> void:
 # --- Insulaner --------------------------------------------------------------------
 
 func _build_people() -> void:
-	var shader := Shader.new()
-	shader.code = DMesh.FIGURE_SHADER
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
+	var mat := FigRig.material(FigPosen.rig())
 	for p in game.players.size():
 		var shape := str(KtArt.PEOPLE.get(str(game.players[p].people), {}).get("shape", "circle"))
-		_bodies.append(_mm(DMesh.figure(_colors[p], shape), MAX_PEOPLE, false, true, mat))
-	for r in Res.COUNT:
-		_loads.append(_mm(DMesh.load_mesh(r), MAX_PEOPLE))
-	for kind in TOOLS:
-		_tools.append(_mm(DMesh.tool(kind), MAX_PEOPLE, false, true, mat))
-	for p in game.players.size():
-		_gear.append(_mm(DMesh.gear(_colors[p]), MAX_PEOPLE, false, true, mat))
+		_bodies.append(_mm(FigNetz.insulaner(_colors[p], shape), MAX_PEOPLE, false, true, mat))
+		_gear.append(_mm(FigNetz.waechter(_colors[p], shape), MAX_PEOPLE, false, true, mat))
 		var flag := MeshInstance3D.new()
 		flag.mesh = DMesh.building("banner", _colors[p])
 		flag.material_override = _plain
 		flag.visible = false
 		add_child(flag)
 		_banners.append(flag)
+	# Die Last sitzt in der Kiepe und folgt der Figur (gleiche Lage, gleiche Werte).
+	for r in Res.COUNT:
+		_loads.append(_mm(FigNetz.last(r), MAX_PEOPLE, false, true, mat))
 
 
 ## Tätigkeit eines Insulaners für die Ansicht: jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug.
@@ -515,24 +517,22 @@ func isl_pos(isl: Dictionary, alpha: float) -> Vector3:
 
 func _update_people(alpha: float, delta: float) -> void:
 	var counts: Array = []
+	var gear: Array = []
 	var loads: Array = []
 	for p in game.players.size():
 		counts.append(0)
+		gear.append(0)
 	for r in Res.COUNT:
 		loads.append(0)
-	var tools: Array = []
-	for k in TOOLS.size():
-		tools.append(0)
-	var gear: Array = []
-	for p in game.players.size():
-		gear.append(0)
 	var shake := {}
+	var alive := {}
 	modes.clear()
 	for isl in game.islanders:
 		var id := int(isl.id)
 		var p := int(isl.p)
-		if counts[p] >= MAX_PEOPLE:
+		if counts[p] + gear[p] >= MAX_PEOPLE:
 			continue
+		alive[id] = true
 		var pos := isl_pos(isl, alpha)
 		var now := Vector2(isl.x, isl.z)
 		var before: Vector2 = _prev.get(id, now)
@@ -549,67 +549,60 @@ func _update_people(alpha: float, delta: float) -> void:
 		_face[id] = yaw
 		var mode := mode_of(isl, moving)
 		modes[id] = mode
-		if mode == DMesh.MODE_CHOP:
-			shake[int(isl.t)] = true
+		var nr := int(mode)
+		# Wer wartet, wechselt zwischen den Ruheposen (umsehen, strecken, Stirn wischen).
+		if nr == FigPosen.WARTEN and not reduced:
+			nr = int(FigPosen.RUHE[(int(_clock / 6.0) + id) % FigPosen.RUHE.size()])
+		var fig: Dictionary = _fig.get(id, {"nr": nr, "old": nr, "mix": 0.0, "takt": fposmod(id * 1.7, TAU), "at": pos})
+		if int(fig.nr) != nr:
+			fig.old = int(fig.nr)
+			fig.mix = 0.99
+			fig.nr = nr
+		fig.mix = maxf(0.0, float(fig.mix) - delta * 4.0)
+		var last := float(fig.takt)
+		if FigPosen.SCHRITT.has(nr):
+			# Schritte passend zum Weg: Die Füße rutschen nicht.
+			var step := Vector2(pos.x, pos.z).distance_to(Vector2(fig.at.x, fig.at.z))
+			fig.takt = fposmod(last + step / float(FigPosen.SCHRITT[nr]) * TAU, TAU)
+		else:
+			fig.takt = fposmod(last + float(FigPosen.TEMPO[nr]) * delta, TAU)
+		fig.at = pos
+		_fig[id] = fig
 		if st == "work" and str(isl.tk) == "n" and int(isl.t) >= 0:
-			_restage(game.nodes[int(isl.t)])
-		# Wer wartet, sieht sich um.
-		var look := 0.0
-		if not reduced and mode == DMesh.MODE_IDLE:
-			look = sin(_clock * 0.45 + id * 2.3) * 0.7
-		elif not reduced and mode == DMesh.MODE_GUARD:
-			look = sin(_clock * 0.3 + id * 1.9) * 0.45
-		var basis := Basis.from_euler(Vector3(0, yaw + look, 0)).scaled(Vector3.ONE * DMesh.FIGURE)
-		var mm: MultiMesh = _bodies[p]
-		mm.set_instance_transform(counts[p], Transform3D(basis, pos))
-		var speed := 9.0
-		match mode:
-			DMesh.MODE_IDLE:
-				speed = 6.0
-			DMesh.MODE_CHOP:
-				speed = 5.5
-			DMesh.MODE_MINE:
-				speed = 4.2
-			DMesh.MODE_DIG:
-				speed = 3.6
-			DMesh.MODE_REAP:
-				speed = 5.0
-			DMesh.MODE_SHEAR:
-				speed = 6.0
-			DMesh.MODE_HAMMER:
-				speed = 8.0
-			DMesh.MODE_GUARD:
-				speed = 6.0
-			DMesh.MODE_DRILL:
-				speed = 3.4
-		var phase := _clock * speed + id * 1.7
-		var still := reduced and (mode == DMesh.MODE_WALK or mode == DMesh.MODE_IDLE or mode == DMesh.MODE_CARRY)
-		var custom := Color(0.0 if still else phase, mode, fmod(id * 0.37, 1.0), 1.0 if moving else 0.0)
-		mm.set_instance_custom_data(counts[p], custom)
-		counts[p] += 1
-		if TOOL_OF.has(int(mode)):
-			var k := int(TOOL_OF[int(mode)])
-			var tm: MultiMesh = _tools[k]
-			tm.set_instance_transform(tools[k], Transform3D(basis, pos))
-			tm.set_instance_custom_data(tools[k], custom)
-			tools[k] += 1
+			var nd: Dictionary = game.nodes[int(isl.t)]
+			_restage(nd)
+			if mode == DMesh.MODE_CHOP:
+				shake[int(isl.t)] = float(fig.takt)
+			# Späne, Splitter, Staub genau im Aufprall.
+			if last < IMPACT * TAU and float(fig.takt) >= IMPACT * TAU:
+				puff(Vector3(nd.x, ground(nd.x, nd.z) + 0.7, nd.z).lerp(pos + Vector3(0, 0.7, 0), 0.35), CHIPS.get(str(nd.kind), Color.WHITE), 3)
+		var still := reduced and not (st == "work")
+		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
+			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)
+		var xf := Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos)
 		if mode >= DMesh.MODE_GUARD:
 			var gm: MultiMesh = _gear[p]
-			gm.set_instance_transform(gear[p], Transform3D(basis, pos))
+			gm.set_instance_transform(gear[p], xf)
 			gm.set_instance_custom_data(gear[p], custom)
 			gear[p] += 1
+		else:
+			var mm: MultiMesh = _bodies[p]
+			mm.set_instance_transform(counts[p], xf)
+			mm.set_instance_custom_data(counts[p], custom)
+			counts[p] += 1
 		if int(isl.n) > 0 and int(isl.res) >= 0:
 			var r := int(isl.res)
 			var lm: MultiMesh = _loads[r]
-			lm.set_instance_transform(loads[r], Transform3D(basis, pos + Vector3(0, 0.215 * DMesh.FIGURE, 0)))
+			lm.set_instance_transform(loads[r], xf)
+			lm.set_instance_custom_data(loads[r], custom)
 			loads[r] += 1
-	for p in game.players.size():
-		(_bodies[p] as MultiMesh).visible_instance_count = counts[p]
+	for id in _fig.keys():
+		if not alive.has(id):
+			_fig.erase(id)
 	for r in Res.COUNT:
 		(_loads[r] as MultiMesh).visible_instance_count = loads[r]
-	for k in TOOLS.size():
-		(_tools[k] as MultiMesh).visible_instance_count = tools[k]
 	for p in game.players.size():
+		(_bodies[p] as MultiMesh).visible_instance_count = counts[p]
 		(_gear[p] as MultiMesh).visible_instance_count = gear[p]
 		var pl: Dictionary = game.players[p]
 		var flag: MeshInstance3D = _banners[p]
@@ -637,8 +630,10 @@ func _shake_trees(shake: Dictionary) -> void:
 			continue
 		_shaken[id] = true
 		var xf := _node_xf(nd)
-		var hit := maxf(0.0, sin(_clock * 5.5 + int(id)))
-		xf.basis = Basis(Vector3(1, 0, 0.3).normalized(), sin(_clock * 31.0) * 0.022 * hit * hit) * xf.basis
+		# Der Ruck folgt dem Axthieb: stark im Aufprall, dann klingt er ab.
+		var since := fposmod(float(shake[id]) / TAU - IMPACT, 1.0)
+		var hit := exp(-since * 8.0)
+		xf.basis = Basis(Vector3(1, 0, 0.3).normalized(), sin(_clock * 31.0) * 0.03 * hit) * xf.basis
 		_node_set(int(id), BiProps.VOLL, xf)
 
 
