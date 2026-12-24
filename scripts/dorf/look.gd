@@ -63,6 +63,11 @@ var _grund := PackedByteArray()
 
 ## Hängt das Look-Modul an die Welt und wendet alles an. Gibt den Knoten zurück.
 static func setup(welt_: Node3D, stufe_ := "") -> Node:
+	# Schon eingerichtet (zweiter Aufruf): denselben Knoten nehmen, nie zwei, die sich den Boden streitig machen.
+	var da = welt_.get_node_or_null(^"Look")
+	if da != null and da.has_method(&"setze_stufe"):
+		da.setze_stufe(stufe_)
+		return da
 	var l = load("res://scripts/dorf/look.gd").new()
 	l.name = &"Look"
 	l.welt = welt_

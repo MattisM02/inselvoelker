@@ -43,7 +43,6 @@ const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
-const Look = preload("res://scripts/dorf/look.gd")
 ## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
 ## Reihenfolge wie Res (Holz, Lehm, Wolle, Getreide, Erz).
@@ -75,8 +74,6 @@ const WEATHER: Array = [["klar", 1.0, 200.0], ["wolkig", 0.6, 90.0], ["klar", 1.
 ## Höchstens so viele Fackeln mit eigenem Schein (der mobile Renderer zeigt acht Lichter je Mesh).
 const TORCHES := 6
 var wetter
-## Bildpolitur (Boden, Kontaktschatten, Schatten folgen dem Zoom, Vignette): scripts/dorf/look.gd.
-var look
 ## Uhrzeit kommt aus dem Regelkern (d_game.gd hour); Stellen stellt die Uhr der Partie.
 var hour: float:
 	get:
@@ -199,7 +196,6 @@ func build(g: DGame) -> void:
 	cam_at = game.players[0].start
 	_place_camera(true)
 	sync()
-	look = Look.setup(self)
 
 
 func _new_camera() -> Camera3D:

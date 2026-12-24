@@ -49,6 +49,8 @@ func _run() -> void:
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	print("  Einrichten: %.0f ms" % ms)
 	check(look != null and look.get_parent() == world, "ein Aufruf hängt das Look-Modul an die Welt")
+	check(Look.setup(world, "high") == look, "ein zweiter Aufruf nimmt denselben Knoten")
+	check(world.find_children("Look", "", false, false).size() == 1, "nur ein Look-Modul an der Welt")
 	check(ms < 3000.0, "Einrichten bleibt unter 3 s (%.0f ms)" % ms)
 	check(look.umgebung != null and is_equal_approx(look.umgebung.adjustment_saturation, 0.82), "Sättigung bleibt 0,82 (docs/stil.md)")
 	check(look.sonne != null, "findet die Sonne der Wetter-Bibliothek")
