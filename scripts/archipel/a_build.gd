@@ -52,6 +52,47 @@ func upgrade_hexes() -> Array:
 	return out
 
 
+## Erster Seeweg: Zielinseln zur Wahl, ein Feld je Insel ({hex: island}). Ab dem zweiten Seeweg und bei nur einer
+## erreichbaren Insel leer: dann gibt es keine Inselabfrage.
+func sea_island_hexes(spots: Array = []) -> Dictionary:
+	var g: AGame = s.game
+	if not g.players[_p()].routes.is_empty():
+		return {}
+	var out := {}
+	var islands := {}
+	for vi in (spots if not spots.is_empty() else targets("sealane")):
+		islands[int(g.board.vertex_island[int(vi)])] = true
+	if islands.size() < 2:
+		return {}
+	for island in islands:
+		var isl: Dictionary = g.board.islands[island]
+		out[int(g.board.hex_at.get(isl.anchor, isl.hexes[0]))] = island
+	return out
+
+
+## Seeweg bauen: beim ersten erst die Insel wählen (mehrere erreichbar), dann die Küste dort; hat die gewählte Insel
+## nur eine mögliche Küste, wird sie ohne weitere Abfrage angefahren.
+func _choose_sealane(spots: Array, back: Callable) -> void:
+	var g: AGame = s.game
+	var p := _p()
+	var from: Dictionary = g.sealane_targets(p)
+	var build := func(vi: int):
+		g.build_sealane(p, int(from[vi]), vi)
+		_done()
+	var isles := sea_island_hexes(spots)
+	if isles.is_empty():
+		s.pick_board("vertex", spots, "Wähle eine Küste für den Seeweg. Dort entsteht ein Dorf mit Hafen.", build, back)
+		return
+	var again := func(): _choose_sealane(spots, back)
+	s.pick_board("hex", isles.keys(), "Wähle die Insel für den Seeweg.", func(hi: int):
+		var island: int = int(isles[hi])
+		var coasts: Array = spots.filter(func(vi): return int(g.board.vertex_island[int(vi)]) == island)
+		if coasts.size() == 1:
+			build.call(int(coasts[0]))
+		else:
+			s.pick_board("vertex", coasts, "Wähle eine Küste für den Seeweg. Dort entsteht ein Dorf mit Hafen.", build, again), back)
+
+
 ## Ein Feld je Insel, auf der ein Handelsposten möglich ist: {hex: island}.
 func post_hexes() -> Dictionary:
 	var g: AGame = s.game
@@ -248,10 +289,7 @@ func choose(item: Dictionary) -> void:
 	var spots := targets(id)
 	match id:
 		"sealane":
-			var from: Dictionary = g.sealane_targets(p)
-			s.pick_board("vertex", spots, "Wähle eine Küste für den Seeweg. Dort entsteht ein Dorf mit Hafen.", func(vi: int):
-				g.build_sealane(p, int(from[vi]), vi)
-				_done(), back)
+			_choose_sealane(spots, back)
 		"work":
 			var hf := g.home_field(p)
 			s.pick_slot(hf, work_slots(), "Wähle die Werkstatt.", func(i: int): return Bauten.werkstatt(i, 1, s.color_of(p)),
