@@ -38,6 +38,9 @@ var cfg := {}
 var seed_value := 0
 var tick := 0
 var phase := "run"
+## Online (scripts/net/net_dorf.gd): Mitschrift des Hosts – jeder ausgeführte Befehl ["c", p, name, args] und jeder
+## Zeitschritt ["s"]. Der Gast spielt sie auf seinem Abbild nach (d_replica.gd). null = keine Mitschrift.
+var journal = null
 ## Je Spieler: {"people": Volk, "res": [5 Zahlen], "start": Vector2, "auto": Computer-Dorf}
 var players: Array = []
 ## Quellen in der Landschaft: {"id", "kind", "x", "z", "left", "var"}; left 0 = abgeerntet (bleibt als Stumpf stehen).
@@ -426,6 +429,8 @@ func guard_spot(p: int, k: int) -> Vector2:
 func set_auto(p: int, on: bool) -> void:
 	if p >= 0 and p < players.size():
 		players[p].auto = on
+		if journal != null:
+			journal.append(["a", p, on])
 
 
 func idle_count(p: int) -> int:
@@ -785,8 +790,12 @@ func why_not(p: int, name: String, args: Array) -> String:
 # --- Befehle ----------------------------------------------------------------------
 
 func cmd(p: int, name: String, args: Array) -> bool:
+	if journal != null:
+		args = _wire_args(args)
 	if why_not(p, name, args) != "":
 		return false
+	if journal != null:
+		journal.append(["c", p, name, args])
 	match name:
 		"send":
 			_send(p, str(args[0]), int(args[1]))
@@ -1004,6 +1013,8 @@ func _recall(p: int, tk: String, t: int) -> void:
 # --- Zeit -------------------------------------------------------------------------
 
 func step() -> void:
+	if journal != null:
+		journal.append(["s"])
 	if phase != "run":
 		return
 	tick += 1
@@ -1273,6 +1284,36 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 
 
 # --- Stand ------------------------------------------------------------------------
+
+## Angaben so, wie sie über die Leitung ankommen: Kommazahlen auf 1/1024 (exakt im Text darstellbar), ganze
+## Kommazahlen als ganze Zahl (JSON kennt den Unterschied nicht). So rechnen Host und Gast mit denselben Werten.
+static func _wire_args(args: Array) -> Array:
+	var out: Array = []
+	for a in args:
+		if a is float:
+			var v := snappedf(a, 1.0 / 1024.0)
+			out.append(int(v) if v == floorf(v) and absf(v) < 1.0e9 else v)
+		else:
+			out.append(a)
+	return out
+
+
+## Prüfsumme des Stands aus ganzen Zahlen (Orte auf Tausendstel): gleich auf jedem Rechner mit gleichem Stand.
+func checksum() -> int:
+	var a: Array = [tick, phase.hash(), _next_b, _next_i, _next_d, paths.size(), decor.size()]
+	for pl in players:
+		a.append_array(pl.res)
+		a.append_array([int(pl.arms), int(pl.rally), int(pl.auto)])
+		a.append_array(pl.offer)
+	for nd in nodes:
+		a.append(int(nd.left))
+	for b in buildings:
+		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
+			int(b.done), int(b.work), int(b.queue), int(b.train)])
+	for i in islanders:
+		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
+			int(i.w), roundi(float(i.x) * 1000.0), roundi(float(i.z) * 1000.0)])
+	return hash(a)
 
 func to_dict() -> Dictionary:
 	var ps: Array = []

@@ -88,6 +88,21 @@ var devices: Array = []
 var _half := {}
 var _split_layer: CanvasLayer
 
+# --- Online (scripts/net/net_dorf.gd) ------------------------------------------------
+# Der Host rechnet die Partie und schreibt mit; der Gast spielt die Mitschrift auf seinem Abbild nach (d_replica.gd).
+# Befehle des Gastes gehen als Wunsch an den Host. Die Uhr steht online nie still, auch nicht im Menü.
+const NetDorf = preload("res://scripts/net/net_dorf.gd")
+const NetHost = preload("res://scripts/net/net_host.gd")
+## Liegt der Gast so viele Zeitschritte zurück, holt er ohne Anzeige auf.
+const CATCH_UP := 50
+## Host: Leitung zu den Gästen (net_host.gd): main.gd setzt sie vor start (oben bei save_slot).
+## Gast: Verbindung zum Host (net_client.gd); game ist dann das Abbild.
+var net_client = null
+var kit = null
+## Host: Plätze getrennter Gäste (der Computer vertritt sie bis zur Rückkehr).
+var away := {}
+var _resync_sent := false
+
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
@@ -95,13 +110,13 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	# Jeder Platz gründet sein eigenes Dorf; Computer bauen ihres selbst (d_bot.gd). Der erste Mensch spielt hier.
 	var human := {}
 	for s in seats:
-		if not bool(s.get("bot", false)):
+		if not bool(s.get("bot", false)) and not s.has("net"):
 			human = s
 			_device = int(s.get("device", InputRouter.KEYBOARD))
 			break
 	# Ein zweiter Mensch am selben Rechner spielt in der anderen Bildhälfte (sein Gerät meldet sich mit einer Taste).
 	# Liegt ein Dorf im Spielstand, geht es dort weiter („Neu starten“ in der Pause beginnt ein neues).
-	var doc: Dictionary = {} if bool(opts.get("fresh", false)) else DSave.read()
+	var doc: Dictionary = {} if bool(opts.get("fresh", false)) or net_host != null else DSave.read()
 	var view: Dictionary = {}
 	game = null if doc.is_empty() else DSave.build(doc)
 	resumed = game != null
@@ -136,13 +151,15 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			bots[p] = DBot.new(game, p, str(seats[p].get("level", "medium")))
 	var me2 := -1
 	for p in mini(seats.size(), game.players.size()):
-		if not bool(seats[p].get("bot", false)):
+		if not bool(seats[p].get("bot", false)) and not seats[p].has("net"):
 			if me2 == -2:
 				me2 = p
 				break
 			me = p
 			me2 = -2
 	_saved_tick = game.tick
+	if net_host != null:
+		kit = NetDorf.new(game)
 	_begin()
 	if me2 >= 0 and not online():
 		_open_pane(me2, int(seats[me2].get("device", WAITING)))
@@ -157,6 +174,25 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		world._place_camera(true)
 	if resumed and view.get("weather") is Dictionary:
 		world.weather_load(view.weather)
+
+
+## Gast einer Online-Partie: client.game ist das Abbild, das die Mitschrift des Hosts nachspielt.
+func start_net(seat_list: Array, opts: Dictionary, client) -> void:
+	seats = seat_list
+	options = opts
+	net_client = client
+	game = client.game
+	me = clampi(int(client.seat), 0, game.players.size() - 1)
+	if me < seats.size():
+		_device = int(seats[me].get("device", InputRouter.KEYBOARD))
+	bots = {}
+	_begin()
+	steuerung.home = game.players[me].start
+	world.cam_at = game.players[me].start
+	world._place_camera(true)
+	client.inbox_changed.connect(_drain_inbox)
+	client.rejected.connect(_on_rejected)
+	_drain_inbox()
 
 
 ## Darf dieses Dorf gespeichert werden?
@@ -334,6 +370,11 @@ func _join(device: int, cmd: StringName) -> bool:
 func _exit_tree() -> void:
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
+	if net_client != null:
+		if net_client.inbox_changed.is_connected(_drain_inbox):
+			net_client.inbox_changed.disconnect(_drain_inbox)
+		if net_client.rejected.is_connected(_on_rejected):
+			net_client.rejected.disconnect(_on_rejected)
 	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home], [InputRouter.touch_gesture, _on_touch_gesture]]:
 		if pair[0].is_connected(pair[1]):
@@ -369,7 +410,7 @@ func is_paused() -> bool:
 
 
 func online() -> bool:
-	return false
+	return net_host != null or net_client != null
 
 
 # --- Zeit -------------------------------------------------------------------------
@@ -385,8 +426,10 @@ func _process(delta: float) -> void:
 			steuerung.rest()
 		_aim()
 		return
-	var running := not is_paused()
-	if running:
+	var running := online() or not is_paused()
+	if net_client != null:
+		_guest_time(delta)
+	elif running:
 		_acc += delta * Tempo.rate()
 		var steps := 0
 		while _acc >= STEP and steps < 20:
@@ -399,6 +442,7 @@ func _process(delta: float) -> void:
 		_acc = minf(_acc, STEP)
 		if game.tick - _saved_tick >= AUTOSAVE_TICKS and saves():
 			save_now()
+	if not is_paused():
 		_camera_input(delta)
 	else:
 		steuerung.rest()
@@ -408,6 +452,15 @@ func _process(delta: float) -> void:
 	var w: Dictionary = world.wetter.stand()
 	ton.umgebung(world.cam_dist, world.hour, str(w.get("art", "klar")), float(w.get("staerke", 1.0)), game.biome_at(world.cam_at.x, world.cam_at.y))
 	world.update(_acc / STEP, delta, running)
+
+
+## Befehl des Menschen an dieser Hälfte: allein und am Host sofort, beim Gast als Wunsch an den Host (das Ergebnis
+## kommt mit dessen Mitschrift zurück). true = ausgeführt bzw. unterwegs.
+func _cmd(name: String, args: Array) -> bool:
+	var c = host.net_client if host != null else net_client
+	if c != null:
+		return game.why_not(me, name, args) == "" and c.request(name, args) >= 0
+	return game.cmd(me, name, args)
 
 
 ## Kamerafahrt je Bild (d_steuerung.gd). Die Leiste hält die Richtungstasten fest.
@@ -670,12 +723,12 @@ func _choose(i: int) -> void:
 		Audio.play("not_allowed")
 		return
 	if kind == "insulaner":
-		if game.cmd(me, "train", []):
+		if _cmd("train", []):
 			ton.melde("ausbildung_start", {"p": me, "volk": str(game.players[me].people), "art": "bewohner"})
 		return
 	if kind == "waechter":
 		# Klingt über den Bus (enlisted → ausbildung_start).
-		game.cmd(me, "enlist", [])
+		_cmd("enlist", [])
 		return
 	if kind == "handel":
 		# Öffnet die Handelstafel (noch einmal: schließt sie). Mit Tasten steht die Wahl auf der ersten Gabe.
@@ -743,10 +796,10 @@ func _choose_tr(i: int) -> void:
 		Audio.play("not_allowed")
 		return
 	if i < cols - 1:
-		if game.cmd(me, "accept", [int(hud.tr_offers()[i])]):
+		if _cmd("accept", [int(hud.tr_offers()[i])]):
 			Audio.play("ui_confirm")
 	elif i == cols - 1:
-		if game.cmd(me, "withdraw", []):
+		if _cmd("withdraw", []):
 			Audio.play("ui_back")
 	elif i < cols * 2:
 		hud.tr_give = i - cols
@@ -754,7 +807,7 @@ func _choose_tr(i: int) -> void:
 			hud.tr_sel = cols * 2 + (hud.tr_give + 1) % cols
 		Audio.play("ui_move")
 	else:
-		if game.cmd(me, "offer", [hud.tr_give, i - cols * 2]):
+		if _cmd("offer", [hud.tr_give, i - cols * 2]):
 			hud.tr_give = -1
 			if not _mouse:
 				hud.tr_sel = cols - 1
@@ -795,7 +848,7 @@ func _stop_ghost() -> void:
 func _place() -> void:
 	if hud.ghost == "banner":
 		# Sammelbanner: Alle Wächter ziehen dorthin.
-		if _ghost_valid and game.cmd(me, "rally", [_ghost_at.x, _ghost_at.y]):
+		if _ghost_valid and _cmd("rally", [_ghost_at.x, _ghost_at.y]):
 			_stop_ghost()
 		else:
 			hud.deny(hud.slots.find("banner"))
@@ -805,7 +858,7 @@ func _place() -> void:
 		var args: Array = []
 		if not _raze.is_empty():
 			args = ["d", int(_raze.id)] if str(_raze.k) == "d" else ["w", (_raze.c as Vector2i).x, (_raze.c as Vector2i).y]
-		if not args.is_empty() and game.cmd(me, "raze", args):
+		if not args.is_empty() and _cmd("raze", args):
 			_raze = {}
 		else:
 			Audio.play("not_allowed")
@@ -815,9 +868,9 @@ func _place() -> void:
 		if _ghost_valid:
 			if bool(game.decor_spec(hud.ghost).get("path", false)):
 				var cell: Vector2i = game.path_cell(_ghost_at.x, _ghost_at.y)
-				done = game.cmd(me, "path", [hud.ghost, cell.x, cell.y])
+				done = _cmd("path", [hud.ghost, cell.x, cell.y])
 			else:
-				done = game.cmd(me, "decor", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot])
+				done = _cmd("decor", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot])
 		if not done:
 			# Im Ziehen bleibt es still; nur der einzelne Klick meldet, dass es hier nicht geht.
 			if _painted.x > 1e8 or not _painting:
@@ -829,7 +882,7 @@ func _place() -> void:
 		if not Res.covers(game.players[me].res, game.decor_cost(hud.ghost)):
 			_stop_ghost()
 		return
-	if not _ghost_valid or not game.cmd(me, "build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
+	if not _ghost_valid or not _cmd("build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
 		hud.deny(hud.slots.find(hud.ghost))
 		Audio.play("not_allowed")
 		return
@@ -842,7 +895,7 @@ func _place() -> void:
 func _send() -> void:
 	if hud.hover.is_empty():
 		return
-	if game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
+	if _cmd("send", [str(hud.hover.tk), int(hud.hover.t)]):
 		# Der Insulaner, der losgeht, antwortet (der Befehl selbst klingt über den Bus: sent).
 		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	else:
@@ -852,7 +905,7 @@ func _send() -> void:
 func _recall() -> void:
 	if hud.hover.is_empty():
 		return
-	game.cmd(me, "recall", [str(hud.hover.tk), int(hud.hover.t)])
+	_cmd("recall", [str(hud.hover.tk), int(hud.hover.t)])
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
@@ -905,7 +958,7 @@ func open_pause(device: int) -> void:
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
 		pause_menu.show_saved("Gespeichert. Fortsetzen über das Hauptmenü." if err == "" else "✗ " + tr(err)))
-	pause_menu.can_restart = not rematch_requested.get_connections().is_empty()
+	pause_menu.can_restart = not online() and not rematch_requested.get_connections().is_empty()
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -941,3 +994,93 @@ func close_pause() -> void:
 	_pause_layer.queue_free()
 	_pause_layer = null
 	pause_menu = null
+
+
+# --- Online -----------------------------------------------------------------------
+
+## Gast: Schritte des Hosts aus dem Postfach ins Abbild (dort warten sie auf ihren Takt).
+func _drain_inbox() -> void:
+	while net_client != null and net_client.game == game and not net_client.inbox.is_empty():
+		var item: Dictionary = net_client.inbox.pop_front()
+		if str(item.get("t", "")) == "ev" and not net_client.apply_batch(item):
+			return
+
+
+## Gast: die Mitschrift nachspielen – Befehle sofort, Zeitschritte im Takt des Hosts. Liegt er zurück, läuft die
+## Uhr etwas schneller; nach einem Aussetzer holt er ohne Anzeige auf.
+func _guest_time(delta: float) -> void:
+	var waiting: int = game.steps_waiting()
+	if waiting > CATCH_UP:
+		while game.steps_waiting() > 2 and game.play_next():
+			pass
+		_acc = 0.0
+		waiting = game.steps_waiting()
+	_acc += delta * float(game.host_rate) * (1.0 + 0.3 * maxf(0.0, waiting - 1.0))
+	var n := 0
+	while not game.ops.is_empty() and n < 60:
+		if game.step_next():
+			if _acc < STEP:
+				break
+			_acc -= STEP
+			world.remember()
+		if not game.play_next():
+			break
+		n += 1
+	if not game.step_next():
+		_acc = minf(_acc, STEP)
+	if game.desync and not _resync_sent:
+		# Das Abbild weicht ab: den ganzen Stand neu holen (der Host schickt ihn wie nach einem Abbruch).
+		_resync_sent = true
+		net_client.request(NetDorf.RESYNC, [])
+
+
+## Gast: Der Host hat einen Wunsch abgelehnt (z. B. war ein anderer schneller).
+func _on_rejected(_id: int, _err: String) -> void:
+	Audio.play("not_allowed")
+
+
+## Host (online_session.gd): Wünsche der Gäste kommen sofort dran, die Regeln prüft net_apply.
+func net_gate(_seat: int, _a: String) -> int:
+	return NetHost.Gate.APPLY
+
+
+func net_apply(seat: int, a: String, args: Array) -> Dictionary:
+	var r: Dictionary = kit.apply(seat, a, args)
+	if bool(r.get("resync", false)) and net_host != null:
+		# Erst alles Bisherige hinaus (sonst käme es nach dem neuen Stand ein zweites Mal), dann der ganze Stand.
+		net_host.flush()
+		net_host._send_init(net_host.gid_of_seat(seat))
+	return r
+
+
+func net_kit():
+	return kit
+
+
+func recap_data(_seat: int) -> Dictionary:
+	return {}
+
+
+func player_name(seat: int) -> String:
+	return str(seats[seat].get("name", "")) if seat >= 0 and seat < seats.size() else ""
+
+
+## Host: Der Gast auf diesem Platz ist getrennt – bis er zurück ist, baut der Computer sein Dorf weiter.
+func net_away(seat: int) -> void:
+	away[seat] = true
+	bots[seat] = DBot.new(game, seat, "medium")
+
+
+func net_back(seat: int) -> void:
+	away.erase(seat)
+	if not bool(seats[seat].get("bot", false)):
+		bots.erase(seat)
+		game.set_auto(seat, false)
+
+
+func net_reconnecting() -> void:
+	pass
+
+
+func net_stalled(_active: bool) -> void:
+	pass
