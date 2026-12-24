@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1134,3 +1134,56 @@ func _test_traits() -> void:
 			else:
 				check(absf(float(v) - 1.0) <= 0.3, "%s %s klein" % [id, key])
 	eq((_cfg.traits as Dictionary).size(), 4, "alle vier Völker")
+
+
+## Himmel: Uhr und Wetter aus dem Takt, leichte Wirkungen für alle gleich, Stellen, Stand.
+func _test_sky() -> void:
+	var g := _new(2)
+	check(absf(g.hour() - 9.0) < 0.01, "es beginnt um neun")
+	check(not g.is_night(), "am Tag")
+	_run(g, 60.0)
+	check(g.hour() > 9.5, "die Uhr läuft mit dem Takt")
+	var tree: Dictionary = _cfg.nodes.tree
+	var day_ticks := g.work_ticks(0, tree)
+	g.set_hour(22.0)
+	check(absf(g.hour() - 22.0) < 0.01 and g.is_night(), "Uhr stellen: Nacht")
+	check(g.work_ticks(0, tree) > day_ticks, "nachts arbeitet man etwas langsamer")
+	check(float(g.work_ticks(0, tree)) <= day_ticks * 1.3, "aber nur ein wenig")
+	_run(g, float(_cfg.sky.night_seconds) + 1.0)
+	check(not g.is_night(), "nach der Nacht kommt der Morgen")
+	# Wetter: feste Folge, Regen bremst, Nebel kürzt die Sicht.
+	var w0: Array = g.weather_now()
+	eq(w0.size(), 4, "Art, Stärke, Rest, Nummer")
+	var rain := -1
+	var mist := -1
+	for k in (_cfg.sky.weather as Array).size():
+		if str(_cfg.sky.weather[k][0]) == "regen":
+			rain = k
+		if str(_cfg.sky.weather[k][0]) == "nebel":
+			mist = k
+	g.set_weather(0, 50.0)
+	eq(int(g.weather_now()[3]), 0, "Wetter stellen")
+	check(absf(float(g.weather_now()[2]) - 50.0) < 0.2, "mit Restzeit")
+	var dry := {"p": 0, "task": "idle", "x": 0.0, "z": 0.0}
+	g._move(dry, Vector2(0, 40), -1)
+	g.set_weather(rain, 30.0)
+	eq(g.weather_art(), "regen", "Regen")
+	var wet := {"p": 0, "task": "idle", "x": 0.0, "z": 0.0}
+	g._move(wet, Vector2(0, 40), -1)
+	check(float(wet.z) < float(dry.z), "im Regen geht man etwas langsamer")
+	var eye := {"p": 0, "task": "idle"}
+	g.set_weather(0, 50.0)
+	var clear := g.sight_of(eye)
+	g.set_weather(mist, 30.0)
+	check(g.sight_of(eye) < clear, "im Nebel sieht man weniger weit")
+	_run(g, 31.0)
+	check(g.weather_art() != "nebel", "das Wetter wechselt von selbst")
+	# Gleich für alle, im Stand, gleicher Lauf.
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand mit Himmel lädt")
+	check(absf(back.hour() - g.hour()) < 0.01 and back.weather_now()[3] == g.weather_now()[3], "Uhr und Wetter im Stand")
+	eq(back.checksum(), g.checksum(), "gleiche Prüfsumme")
+	var old := g.to_dict()
+	old.erase("sky0")
+	old.erase("wx0")
+	check(DGame.new().from_dict(_cfg, old), "alter Stand ohne Himmel lädt")
