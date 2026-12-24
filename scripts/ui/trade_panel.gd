@@ -34,6 +34,12 @@ const ROW := 5
 ## So breit, dass die volle Hand (fünf Entwicklungskarten) links daneben frei bleibt.
 const WIDTH := 760.0
 const CELL_W := 65.0
+
+
+## Kartenbreite: mit Finger auf kleinem Bild mindestens 44 Punkte (TouchScale.pitch_px), am PC CELL_W.
+static func cell_w() -> float:
+	var px: float = load("res://scripts/ui/touch_scale.gd").pitch_px((Engine.get_main_loop() as SceneTree).root)
+	return maxf(CELL_W, px)
 const TILE_H := 78.0
 const FOOT_H := 42.0
 ## Rot der Werkbank für „geht nicht“ (a_workbench.gd, MISSING).
@@ -126,7 +132,12 @@ class Card extends Control:
 
 	func on_minus(pos: Vector2) -> bool:
 		var local := get_global_transform_with_canvas().affine_inverse() * pos
-		return count > 0 and mark == NONE and local.distance_to(minus_center()) <= 14.0
+		# Mit Finger trifft das kleine „−“ einen Kreis von 44 Punkten (unsichtbar, die Karte bleibt gleich).
+		var r := 14.0
+		var router := get_tree().root.get_node_or_null("InputRouter") if is_inside_tree() else null
+		if router != null and bool(router.touch_pointer):
+			r = maxf(r, load("res://scripts/ui/touch_scale.gd").pitch_px(get_tree().root) * 0.5)
+		return count > 0 and mark == NONE and local.distance_to(minus_center()) <= r
 
 	func _draw() -> void:
 		var rect := card_rect()
@@ -346,7 +357,7 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	pc.add_child(v)
-	var head := _fixed_label(title, ROW * CELL_W, HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT, UITheme.FS_BODY)
+	var head := _fixed_label(title, ROW * cell_w(), HORIZONTAL_ALIGNMENT_CENTER, UITheme.PARCHMENT, UITheme.FS_BODY)
 	head.add_theme_font_override("font", UITheme.font_title())
 	head.uppercase = true
 	v.add_child(head)
@@ -363,7 +374,7 @@ func _tray(title: String, incoming: bool, color: Color) -> Control:
 			# Zwei Kartenreihen: etwas kleinere Karten, damit mehr vom Brett zu sehen bleibt.
 			if _goods > ROW:
 				c.px = Vector2(50, 69)
-			c.custom_minimum_size = Vector2(CELL_W, Card.TOP + c.px.y + 7 + UITheme.fs(UITheme.FS_SMALL))
+			c.custom_minimum_size = Vector2(cell_w(), Card.TOP + c.px.y + 7 + UITheme.fs(UITheme.FS_SMALL))
 			c.tooltip_text = str(_names[start + i])
 			row.add_child(c)
 			cards.append(c)

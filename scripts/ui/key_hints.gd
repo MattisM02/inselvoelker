@@ -148,6 +148,8 @@ static func touch_button(text: String, font: int, outline: bool) -> Label:
 	var l := _label(text, font, false, outline)
 	l.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 2, UITheme.R_M, Vector2(12, 4)))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# In einer höheren Zeile (mit Finger 44 Punkte) steht der Text mittig im Knopf.
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l
 
 

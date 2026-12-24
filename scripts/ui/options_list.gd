@@ -185,7 +185,7 @@ func _enter_tree() -> void:
 
 
 ## Finger kommt (oder geht): die Zeile „Karten nur beim Halten“ sofort aus- bzw. einblenden, nicht erst beim nächsten
-## Aufbau der Liste. Verzögert, damit das Tippen, das den Finger erkennt, noch die Zeile unter dem Finger trifft.
+## Aufbau der Liste; die Zeilen bekommen die Höhe für den Finger. Verzögert, damit das Tippen, das den Finger erkennt, noch die Zeile unter dem Finger trifft.
 func _on_touch_mode(_on: bool) -> void:
 	_refresh_rows.call_deferred()
 
@@ -193,6 +193,7 @@ func _on_touch_mode(_on: bool) -> void:
 func _refresh_rows() -> void:
 	if not is_inside_tree():
 		return
+	# Auch die Zeilenhöhe hängt am Finger (row_h): immer neu zeichnen.
 	if page == "main" and rows.has("hold_to_show") == TouchScale.finger():
 		var cur: String = rows[_index] if _index >= 0 and _index < rows.size() else ""
 		_set_rows()
@@ -226,8 +227,11 @@ func visible_rows(view_h: float) -> int:
 
 
 ## Zeilenhöhe: bei größerer Schrift (115/130 %) höher, sonst ragt der Text unten aus dem Kasten. Fest je Einstellung.
+## Mit Finger auf kleinem Bild so hoch, dass jede Zeile mindestens 44 Punkte trifft (am PC unverändert).
 static func row_h() -> float:
-	return UITheme.ROW_H + float(UITheme.fs(UITheme.FS_SUBHEAD) - UITheme.FS_SUBHEAD)
+	var h := UITheme.ROW_H + float(UITheme.fs(UITheme.FS_SUBHEAD) - UITheme.FS_SUBHEAD)
+	var tree := Engine.get_main_loop() as SceneTree
+	return maxf(h, TouchScale.pitch_px(tree.root if tree != null else null) - ROW_GAP)
 
 
 ## Kleine Pfeile über und unter der Liste, wenn dort weitere Zeilen folgen (verschieben nichts).

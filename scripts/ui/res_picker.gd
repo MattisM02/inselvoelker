@@ -5,6 +5,7 @@ extends PanelContainer
 
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
@@ -181,6 +182,9 @@ func _render() -> void:
 		var cell := PanelContainer.new()
 		cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		cell.tooltip_text = Res.NAMES[i]
+		# Mit Finger auf kleinem Bild ist jede Karte mindestens 44 Punkte breit (die Lücke daneben bestätigt; am PC
+		# unverändert).
+		cell.custom_minimum_size.x = TouchScale.pitch_px((Engine.get_main_loop() as SceneTree).root)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.add_theme_constant_override("separation", 2)

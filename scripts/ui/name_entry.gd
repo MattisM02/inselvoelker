@@ -39,7 +39,7 @@ const COMPACT_ROWS: Array = [
 ]
 const KEY_PX := Vector2(64, 60)
 ## Große Tafel mit Finger (Handy quer): breitere Tasten wie bei einer Handy-Tastatur quer.
-const FINGER_KEY_PX := Vector2(78, 60)
+const FINGER_KEY_PX := Vector2(78, 64)
 ## Mindesthöhe jeder Taste in der kompakten Tafel (Lobby-Karte).
 const KEY_MIN_H := 28.0
 ## Schmale Form: so viele Namen der Schnellauswahl, zwei je Zeile.
@@ -172,7 +172,8 @@ func _build_wide() -> void:
 	var room := get_viewport_rect().size - Vector2(24, 16) if is_inside_tree() else Vector2.ZERO
 	center.add_child(UITheme.fit_box(panel, room))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", UITheme.GAP_L)
+	# Mit Finger enger um die Tasten: mehr Höhe für die Tastenreihen (jede trifft 44 Punkte, Handy quer).
+	box.add_theme_constant_override("separation", UITheme.GAP_XS if finger else UITheme.GAP_L)
 	panel.add_child(box)
 	var head := UITheme.title_label(_title, UITheme.FS_HEADING)
 	head.draw.connect(UITheme.draw_head_divider.bind(head))
@@ -184,7 +185,7 @@ func _build_wide() -> void:
 	_text_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text_l.add_theme_font_override("font", UITheme.font_bold())
 	_text_l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_DISPLAY))
-	_text_l.custom_minimum_size = Vector2(520, 54)
+	_text_l.custom_minimum_size = Vector2(520, 46 if finger else 54)
 	field.add_child(_text_l)
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 6)

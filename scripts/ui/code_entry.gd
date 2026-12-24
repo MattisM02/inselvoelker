@@ -24,11 +24,21 @@ const KEY_ROWS: Array = [
 	["Y", "X", "C", "V", "B", "N", "M"],
 	["⌫", "Einfügen", "Verbinden"],
 ]
+## Mit Finger: nur Tasten, die im Code vorkommen (ohne die grauen und den Strich), damit vier Reihen reichen und jede
+## Taste mindestens 44 Punkte trifft (Handy quer). Löschen, Einfügen und Verbinden stehen am Ende der Reihen.
+const FINGER_ROWS: Array = [
+	["2", "3", "4", "5", "6", "7", "8", "9", "⌫"],
+	["Q", "W", "E", "R", "T", "Z", "P"],
+	["A", "S", "D", "F", "G", "H", "J", "K", "Einfügen"],
+	["Y", "X", "C", "V", "B", "N", "M", "Verbinden"],
+]
+## Breite der Sondertasten in Tastenbreiten (mit Finger).
+const FINGER_WIDE := {"⌫": 1.6, "Einfügen": 2.4, "Verbinden": 2.4}
 ## Tasten ohne Code-Zeichen (grau): Druck gibt nur einen Hinweis.
 const DEAD_KEYS := ["0", "1", "I", "L", "O", "U"]
 const KEY_PX := Vector2(60, 52)
 ## Mit Finger: breitere, höhere Tasten (Platz in der Breite ist am Handy quer genug), damit kein Fehlgriff passiert.
-const TOUCH_KEY_PX := Vector2(100, 58)
+const TOUCH_KEY_PX := Vector2(100, 62)
 const DEAD_NOTE := "0, O, 1, I, L und U kommen im Code nicht vor."
 const HINT := "Graue Tasten: Diese Zeichen kommen in Codes nie vor."
 const INTRO := "Einladungscode vom Host eingeben:"
@@ -58,14 +68,19 @@ var _note: Label
 var _note_text := ""
 var _note_warn := true
 var _rows: Array = []
+## Tastenreihen dieser Tafel: KEY_ROWS, mit Finger FINGER_ROWS.
+var key_rows: Array = KEY_ROWS
 
 
 func _ready() -> void:
 	text = NetCode.normalize(text)
 	finger = TouchScale.finger()
+	key_rows = FINGER_ROWS if finger else KEY_ROWS
+	if finger and row == 0 and col == 1:
+		col = 0  # „2“ steht mit Finger ganz links.
 	if suggested and (text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH):
-		row = KEY_ROWS.size() - 1
-		col = KEY_ROWS[row].size() - 1
+		row = key_rows.size() - 1
+		col = key_rows[row].size() - 1
 	else:
 		suggested = false
 	UITheme.menu_panel(self)
@@ -146,13 +161,13 @@ func _build(k: float) -> void:
 	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	_text_l.clip_text = true
 	_long.add_child(_text_l)
-	for r in KEY_ROWS.size():
+	for r in key_rows.size():
 		var line := HBoxContainer.new()
 		line.alignment = BoxContainer.ALIGNMENT_CENTER
 		line.add_theme_constant_override("separation", roundi(6 * k))
 		box.add_child(line)
 		var keys: Array = []
-		for key in KEY_ROWS[r]:
+		for key in key_rows[r]:
 			var b := PanelContainer.new()
 			var l := Label.new()
 			l.text = str(key)
@@ -162,6 +177,8 @@ func _build(k: float) -> void:
 			l.add_theme_font_size_override("font_size", roundi(UITheme.FS_LEAD * k))
 			var kp := TOUCH_KEY_PX if finger else KEY_PX
 			var px := Vector2(kp.x * (1.6 if key == "⌫" else 3.6), kp.y) if r == KEY_ROWS.size() - 1 else kp
+			if finger:
+				px = Vector2(kp.x * float(FINGER_WIDE.get(key, 1.0)), kp.y)
 			b.custom_minimum_size = (px * k).round()
 			b.add_child(l)
 			line.add_child(b)
@@ -202,7 +219,7 @@ func _render() -> void:
 		for c in _rows[r].size():
 			var sel: bool = r == row and c == col
 			var b: PanelContainer = _rows[r][c]
-			var key := str(KEY_ROWS[r][c])
+			var key := str(key_rows[r][c])
 			var go := key == "Verbinden"
 			# Grau: Tasten ohne Code-Zeichen und „Verbinden“, solange der Code unvollständig ist.
 			var dead: bool = key in DEAD_KEYS or (go and not full)
@@ -232,14 +249,14 @@ func set_note(t: String, warn := true) -> void:
 func handle(cmd: StringName) -> void:
 	match cmd:
 		&"up", &"down":
-			var old_w: float = maxf(KEY_ROWS[row].size() - 1, 1)
+			var old_w: float = maxf(key_rows[row].size() - 1, 1)
 			var frac := float(col) / old_w
-			row = posmod(row + (1 if cmd == &"down" else -1), KEY_ROWS.size())
-			col = clampi(roundi(frac * maxf(KEY_ROWS[row].size() - 1, 1)), 0, KEY_ROWS[row].size() - 1)
+			row = posmod(row + (1 if cmd == &"down" else -1), key_rows.size())
+			col = clampi(roundi(frac * maxf(key_rows[row].size() - 1, 1)), 0, key_rows[row].size() - 1)
 		&"left", &"right":
-			col = posmod(col + (1 if cmd == &"right" else -1), KEY_ROWS[row].size())
+			col = posmod(col + (1 if cmd == &"right" else -1), key_rows[row].size())
 		&"accept":
-			press(str(KEY_ROWS[row][col]))
+			press(str(key_rows[row][col]))
 			return
 		&"back":
 			if text == "":
@@ -293,8 +310,8 @@ func type(s: String) -> void:
 	_sound("ui_move", -6.0, 1.1)
 	# Code vollständig: gleich auf „Verbinden“ springen.
 	if text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH:
-		row = KEY_ROWS.size() - 1
-		col = KEY_ROWS[row].size() - 1
+		row = key_rows.size() - 1
+		col = key_rows[row].size() - 1
 	_render()
 
 
