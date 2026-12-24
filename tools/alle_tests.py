@@ -59,6 +59,11 @@ REIHEN = [
      "Spiellogik, Regeln, Bots, Speichern, Ansichten (run_tests.gd, 2. Hälfte)"),
     ("online_stress_archipel", ["res://tests/online_stress_test.tscn", "--", "--archipel"], 900, False, 3, False,
      "Host und zwei Gäste unter schlechter Leitung bis zum Sieg, Archipel"),
+    # Wie der Nachtlauf (200 Partien), klassisch und Archipel zugleich.
+    ("invarianten_klassisch", ["-s", "res://tests/invarianten.gd", "--", "--partien=200", "--nur=klassisch"], 900, False, 1,
+     False, "Regel-Invarianten über Zufallspartien, klassisch (Rohstoffe, Karten, Speichern/Fortsetzen)"),
+    ("invarianten_archipel", ["-s", "res://tests/invarianten.gd", "--", "--partien=200", "--nur=archipel"], 900, False, 1,
+     False, "Regel-Invarianten über Zufallspartien, Archipel"),
     ("netz_fuzz", ["-s", "res://tests/net_fuzz_test.gd"], 600, False, 1, False,
      "kaputte, zu große, fremde Nachrichten an den Host"),
     ("save", ["res://tests/save_test.tscn"], 900, False, 1, False,
@@ -142,6 +147,12 @@ def auswerten(name, text, streng):
         bestanden = sum(1 for z in text.splitlines() if z.startswith("UI_FUZZ") and "bestanden" in z)
         ok = schluss[-1].startswith("UI_FUZZ OK")
         return bestanden + (1 if ok else 0), 0 if ok else 1
+    if name.startswith("invarianten"):
+        m = re.findall(r"Invarianten: (\d+) Fehler", text)
+        if not m:
+            return None
+        schritte = sum(int(x) for x in re.findall(r"Partien, (\d+) Schritte", text))
+        return schritte, int(m[-1])
     # Letzte Ergebniszeile des Hosts (die Gäste melden ihre eigene, mit „(Gast)“).
     treffer = None
     for zeile in text.splitlines():

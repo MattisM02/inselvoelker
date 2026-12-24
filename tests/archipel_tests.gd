@@ -26,22 +26,43 @@ const ErrorGuard = preload("res://tests/error_guard.gd")
 func _initialize() -> void:
 	ErrorGuard.install()
 	# Die langsamen zuerst, abwechselnd: so teilen sich --teil=0/2 und 1/2 die Zeit etwa hälftig.
-	var tests: Array = ["_test_sealanes_a", "_test_sealanes_b", "_test_fleet", "_test_bots", "_test_map", "_test_start", "_test_yield_and_fleiss", "_test_build_rules", "_test_workshops", "_test_sea", "_test_monument_site", "_test_ship_lines", "_test_merchant_ship", "_test_storm", "_test_provision", "_test_purpose", "_test_trade", "_test_monument", "_test_tuning", "_test_save", "_test_save_edges", "_test_player_trade", "_test_trade_answers", "_test_bot_thinker", "_test_rand_boxed_in"]
-	# Teil K von N: jeder N-te Test ab K (tools/alle_tests.py startet die Teile zugleich).
+	var tests: Array[String] = [
+		"_test_sealanes_a", "_test_sealanes_b", "_test_fleet", "_test_bots",
+		"_test_map", "_test_start", "_test_yield_and_fleiss", "_test_build_rules",
+		"_test_workshops", "_test_sea", "_test_monument_site",
+		"_test_ship_lines", "_test_merchant_ship", "_test_storm",
+		"_test_provision", "_test_purpose", "_test_trade", "_test_monument",
+		"_test_tuning", "_test_save", "_test_save_edges", "_test_player_trade",
+		"_test_trade_answers", "_test_bot_thinker", "_test_rand_boxed_in",
+	]
+	# Teilmenge: -- --only=_test_a,_test_b; --failfast: nach dem ersten Fehler aufhören (tools/mutation.py); --zeit: Dauer je Test.
+	# Teil K von N: -- --teil=K/N, jeder N-te Test ab K (tools/alle_tests.py startet die Teile zugleich).
+	var failfast := false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			var only := arg.trim_prefix("--only=").split(",")
+			tests.assign(tests.filter(func(t): return t in only))
+		failfast = failfast or arg == "--failfast"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--teil="):
 			var k := int(arg.trim_prefix("--teil=").get_slice("/", 0))
 			var n := maxi(1, int(arg.get_slice("/", 1)))
-			var picked: Array = []
+			var picked: Array[String] = []
 			for i in tests.size():
 				if i % n == k:
 					picked.append(tests[i])
 			tests = picked
+	var timed := OS.get_cmdline_user_args().has("--zeit")
 	var slow: Array = []
 	for t in tests:
-		var t_start := Time.get_ticks_msec()
+		var t0 := Time.get_ticks_msec()
 		call(t)
-		slow.append([Time.get_ticks_msec() - t_start, t])
+		slow.append([Time.get_ticks_msec() - t0, t])
+		if timed:
+			print("ZEIT  %s (%d ms)" % [t, Time.get_ticks_msec() - t0])
+		if failfast and (_fails > 0 or ErrorGuard._counter.count > 0):
+			print("FAIL  ", t)
+			break
 	slow.sort_custom(func(a, b): return a[0] > b[0])
 	print("Langsamste: ", ", ".join(slow.slice(0, 6).map(func(x): return "%s %.1f s" % [x[1], x[0] / 1000.0])))
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])

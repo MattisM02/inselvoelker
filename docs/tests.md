@@ -69,6 +69,7 @@ controller und layout als Unterprozesse; der Läufer startet sie als eigene Reih
 | archipel_online | `tests/archipel_online_test.tscn` | dasselbe im Archipel |
 | online_stress(_archipel) | `tests/online_stress_test.tscn` | Host und zwei Gäste unter schlechter Leitung bis zum Sieg |
 | online_mehrprozess | `tests/online_multi_test.gd` | Online in 2–4 Prozessen, Zustandsvergleich nach jedem Schritt |
+| invarianten_klassisch/_archipel | `tests/invarianten.gd` | Regel-Invarianten über 200 Zufallspartien (wie der Nachtlauf) |
 
 Nicht im Läufer: `golden_test` (Bildvergleich, braucht ein Fenster, läuft im Nachtlauf) und alles, was misst statt
 prüft: `ki_sim.gd`, `level_sim.gd`, `sim.gd`, `balance_report.gd`, `optimize_balance.gd`, `archipel_sim.gd`,
