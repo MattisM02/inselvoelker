@@ -131,6 +131,13 @@ func start_host(port: int, code: String, bind := "*") -> int:
 	var err := pipe.listen(port, bind, MAX_PEERS)
 	if err != OK:
 		return err
+	return start_host_on(pipe, code)
+
+
+## Host auf einer schon geöffneten Leitung starten (andere Leitung als ENet, Tests mit einer Attrappe).
+func start_host_on(pipe: NetPipeEnet, code: String) -> int:
+	if _pipe != pipe:
+		close()
 	_pipe = pipe
 	is_host = true
 	_code = code
@@ -141,10 +148,18 @@ func start_host(port: int, code: String, bind := "*") -> int:
 func start_client(ip: String, port: int, code: String) -> int:
 	close()
 	var pipe := NetPipeEnet.new()
-	_server = pipe.connect_to(ip, port)
-	if _server == null:
+	var end = pipe.connect_to(ip, port)
+	if end == null:
 		return ERR_CANT_CONNECT
+	return start_client_on(pipe, end, code)
+
+
+## Als Gast auf einer schon geöffneten Leitung verbinden; server ist deren Ende zum Host (von connect_to).
+func start_client_on(pipe: NetPipeEnet, server, code: String) -> int:
+	if _pipe != pipe:
+		close()
 	_pipe = pipe
+	_server = server
 	is_host = false
 	_code = code
 	_state = "connecting"
@@ -466,8 +481,10 @@ func _host_frame(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 	if data.size() > magic.size() and data.slice(0, magic.size()) == magic:
 		# Anmeldung im alten Format (ohne Zustellsicherung): Ein Gast mit anderer Version bekommt die Absage so, wie
 		# er sie versteht. Dieselbe Version schickt sie nur zusätzlich (für alte Hosts) – übergehen.
-		if rec.state != "hello" or data.size() != magic.size() + 1 + SID_BYTES + NetPake.POINT_BYTES:
+		if data.size() != magic.size() + 1 + SID_BYTES + NetPake.POINT_BYTES:
 			kick(id, "")
+		elif rec.state != "hello":
+			pass  # verspätet oder von der Leitung verdoppelt: ohne Folgen (trennte früher den Gast)
 		elif int(data[magic.size()]) != NetProto.VERSION:
 			_pipe.send_legacy(rec.peer, _plain(Hello.VERSION))
 			_pipe.drop(rec.peer, true)
@@ -571,7 +588,8 @@ func _client_event(ev: Array) -> void:
 			hello.append_array(_pake.public)
 			# Einmal im alten Format (ein Host mit älterer Version antwortet darauf „verschiedene Versionen“), dann
 			# über die Zustellsicherung.
-			_pipe.send_legacy(_server, hello)
+			if _pipe.has_legacy():
+				_pipe.send_legacy(_server, hello)
 			_rel = NetSicher.new(NetProto.MAX_HOST_BYTES + SEAL_OVERHEAD)
 			_out(_server, _rel, hello)
 			_state = "hello"

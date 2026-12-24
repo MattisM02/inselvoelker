@@ -262,6 +262,9 @@ stumm, und ENet trennte kurz nach der Rückkehr der Leitung, weil seine eigenen 
 Schicht passt später auf jeden anderen Transport (WebRTC, Relay), der nur einzelne Pakete trägt.
 Die ENet-Aufrufe selbst stecken seit dem 24.12. in `scripts/net/net_pipe_enet.gd`; `net_link.gd` spricht nur noch
 mit dieser Leitung (öffnen, Ereignisse, Paket senden, Ende trennen).
+Eine andere Leitung hängt man mit `start_host_on(pipe, code)` / `start_client_on(pipe, ende, code)` ein. Die Anmeldung
+im alten Format (Protokoll 3) schickt der Gast nur, wenn die Leitung `has_legacy()` meldet (ENet: ja); kommt sie
+nach der Anmeldung noch einmal an (verdoppelndes Relay), wird sie übergangen.
 `tests/net_sicher_test.gd` prüft sie ohne Netz (Verlust bis 40 %, Verdoppeln, Vertauschen, Ausfall 10 s, 300 KB,
 unsinnige Pakete).
 
