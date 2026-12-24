@@ -1,7 +1,9 @@
 extends Node3D
 ## Das Leben der Tiere: stellt Wild und Hoftiere in ihren Lebensraum und lässt sie von selbst leben.
 ## Sie ruhen, äsen, wandern in ihrem Revier, sichern, wenn jemand näher kommt, und fliehen, wenn er zu nah ist.
-## Ein Rudel flieht gemeinsam; Hasen und Mäuse weichen auch dem Fuchs. Gezeichnet wird je Art ein MultiMesh.
+## Ein Rudel flieht gemeinsam; Hasen und Mäuse weichen auch dem Fuchs. Krähen und Rebhühner fliegen auf und
+## landen ein Stück weiter, der Steinadler zieht seine Kreise, Falter, Bienen und Libellen gaukeln von Rast zu
+## Rast. Gezeichnet wird je Art ein MultiMesh.
 ##
 ##   var leben := TierLeben.new()
 ##   leben.boden = func(x, z): return welt.ground(x, z)      # optional
@@ -65,8 +67,24 @@ func tier(art: String, wo: Vector3, revier := 6.0, gruppe := 0, groesse := 1.0) 
 		"anim": 0, "alt": 0, "blende": 0.0, "takt": _rng.randf() * TAU, "keim": _rng.randf_range(0.02, 0.98),
 		"heim": wo, "revier": revier, "gruppe": gruppe, "zustand": RUHE, "bis": _rng.randf_range(0.0, 3.0),
 		"ziel": null, "pruef": _rng.randf() * 0.25, "schreck": -1.0, "vor": Vector3.ZERO, "fest": false,
-		"lang": float(m.laenge(art)) * groesse,
+		"lang": float(m.laenge(art)) * groesse, "flucht": int(a.get("flucht", m.FLUCHT)), "luft": _luftart(m, a),
+		"grund": wo.y, "hoch": 0.0, "nick": 0.0, "roll": 0.0, "ab": Vector3.ZERO, "von": wo, "weg": 1.0,
+		"gipfel": 0.0, "winkel": _rng.randf() * TAU, "bahn": 0.0, "dreh": 1.0, "phase": _rng.randf() * TAU, "sitz": false,
 	}
+	var f: Dictionary = _tiere[id]
+	if f.luft != "":
+		var hoehen: Vector2 = a.flughoehe
+		f.gipfel = _rng.randf_range(hoehen.x, hoehen.y)
+	if f.luft == "kreis":
+		f.hoch = f.gipfel
+		f.bahn = maxf(6.0, revier * _rng.randf_range(1.2, 2.0))
+		f.dreh = 1.0 if _rng.randf() < 0.5 else -1.0
+		f.anim = m.GLEITEN
+		f.zustand = GANG
+		f.bis = _rng.randf_range(6.0, 12.0)
+	elif f.luft == "falter":
+		f.hoch = f.gipfel
+		f.anim = m.SCHWEBEN
 	_tiere[id].gier_soll = _tiere[id].gier
 	return id
 
@@ -92,12 +110,36 @@ func besiedle(lebensraum: String, mitte: Vector3, radius: float, menge := 1.0) -
 		if not Art.gibt(str(e[0])):
 			continue
 		var n := maxi(1, roundi(float(e[1]) * menge))
-		if e[2]:
+		if Art.werte(str(e[0])).get("falter", false):
+			# Insekten als kleiner, dichter Schwarm, sonst sieht man sie nicht.
+			liste.append_array(schwarm(str(e[0]), _platz(mitte, radius * 0.6), minf(radius * 0.2, 2.5), n))
+		elif e[2]:
 			liste.append_array(rudel(str(e[0]), _platz(mitte, radius * 0.6), radius * 0.45, n))
 		else:
 			for i in n:
 				liste.append(tier(str(e[0]), _freier_platz(mitte, radius * 0.85, Art.laenge(str(e[0]))), radius * 0.4))
 	return liste
+
+
+## Mehrere Insekten, die um einen Fleck gaukeln (wie rudel(), nur ohne gemeinsames Fliehen).
+func schwarm(art: String, mitte: Vector3, radius: float, anzahl: int) -> Array:
+	var liste: Array = []
+	for i in anzahl:
+		var id := tier(art, _platz(mitte, radius), radius)
+		if id > 0:
+			_tiere[id].heim = mitte
+			liste.append(id)
+	return liste
+
+
+func _luftart(m: GDScript, a: Dictionary) -> String:
+	if not m.LUFT:
+		return ""
+	if a.get("falter", false):
+		return "falter"
+	if a.kreist:
+		return "kreis"
+	return "vogel" if a.fliegt else ""
 
 
 func entferne(id: int) -> void:
@@ -126,6 +168,11 @@ func ort(id: int) -> Vector3:
 	return _tiere[id].ort
 
 
+## Mitte des Reviers (bei Rudel und Schwarm ihr gemeinsamer Fleck).
+func revier_mitte(id: int) -> Vector3:
+	return _tiere[id].heim
+
+
 func art_von(id: int) -> String:
 	return _tiere[id].art
 
@@ -143,6 +190,7 @@ func setze(id: int, wo: Vector3, gier := NAN) -> void:
 	var f: Dictionary = _tiere[id]
 	f.ort = wo
 	f.heim = wo
+	f.grund = wo.y
 	if not is_nan(gier):
 		f.gier = gier
 		f.gier_soll = gier
@@ -157,6 +205,10 @@ func spiele(id: int, was: Variant, takt := NAN) -> void:
 		return
 	f.fest = true
 	f.ziel = null
+	f.hoch = 0.0
+	f.nick = 0.0
+	f.roll = 0.0
+	f.ab = Vector3.ZERO
 	_wechsle(f, nr)
 	if not is_nan(takt):
 		f.takt = takt
@@ -177,14 +229,14 @@ func gehe(id: int, ziel: Vector3, eilig := false) -> void:
 	f.ziel = ziel
 	f.zustand = FLUCHT if eilig else GANG
 	f.bis = 30.0
-	_wechsle(f, f.m.FLUCHT if eilig else f.m.GANG)
+	_wechsle(f, f.flucht if eilig and f.luft == "" else f.m.GANG)
 
 
 ## Schreckt alle scheuen Tiere im Umkreis auf (ein Ruf, ein fallender Baum).
 func scheuche(von: Vector3, radius := 8.0) -> void:
 	for id in _tiere:
 		var f: Dictionary = _tiere[id]
-		if f.fest or f.a.zahm:
+		if f.fest or f.a.zahm or f.luft == "kreis" or f.luft == "falter":
 			continue
 		if Vector2(f.ort.x - von.x, f.ort.z - von.z).length() <= radius:
 			_fliehe(id, f, von, false)
@@ -207,15 +259,29 @@ func schritt(delta: float) -> void:
 			raeuber[id] = jaeger
 	for id in _tiere:
 		var f: Dictionary = _tiere[id]
-		if not f.fest:
-			_denke(id, f, delta, raeuber)
-		_bewege(f, delta)
+		match str(f.luft):
+			"kreis":
+				if f.fest:
+					_bewege(f, delta)
+				else:
+					_kreise(f, delta)
+			"falter":
+				if not f.fest:
+					_gaukle(f, delta)
+				_bewege(f, delta)
+			_:
+				if not f.fest:
+					_denke(id, f, delta, raeuber)
+				_bewege(f, delta)
+				if f.luft == "vogel" and not f.fest:
+					_fliege(f, delta)
 		f.takt = fposmod(f.takt, TAU)
 		f.blende = maxf(0.0, f.blende - delta / BLENDE)
 		f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, delta * (10.0 if f.zustand == FLUCHT else 5.0)))
 		if boden.is_valid():
-			f.ort.y = boden.call(f.ort.x, f.ort.z)
-		var xf := Transform3D(Basis.from_euler(Vector3(0, f.gier, 0)).scaled(Vector3.ONE * f.mass), f.ort)
+			f.grund = boden.call(f.ort.x, f.ort.z)
+		f.ort.y = float(f.grund) + float(f.hoch)
+		var xf := Transform3D(Basis.from_euler(Vector3(f.nick, f.gier, f.roll)).scaled(Vector3.ONE * f.mass), f.ort + f.ab)
 		_zeichne(f.mesh, f.rig, xf, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
 	for key in _mm:
 		(_mm[key].mm as MultiMesh).visible_instance_count = _mm[key].n
@@ -316,7 +382,11 @@ func _fliehe(id: int, f: Dictionary, von: Vector3, anstecken: bool) -> void:
 	if weg.length() < 0.05:
 		weg = Vector3(sin(f.gier), 0, cos(f.gier))
 	weg = weg.normalized().rotated(Vector3.UP, _rng.randf_range(-0.5, 0.5))
+	if f.luft == "vogel" and float(f.hoch) > 0.2:
+		return
 	var strecke: float = maxf(float(a.scheu), 4.0) * _rng.randf_range(1.0, 1.5)
+	if f.luft == "vogel":
+		strecke *= 2.0
 	var ziel: Vector3 = f.ort + weg * strecke
 	# Nicht quer über die ganze Karte: am Rand des weiteren Reviers seitlich ausweichen.
 	var grenze: float = maxf(float(f.revier) * 2.5, strecke)
@@ -335,7 +405,14 @@ func _fliehe(id: int, f: Dictionary, von: Vector3, anstecken: bool) -> void:
 	f.zustand = FLUCHT
 	f.bis = 12.0
 	f.schreck = -1.0
-	_wechsle(f, f.m.FLUCHT)
+	_wechsle(f, f.flucht)
+	if f.luft == "vogel":
+		# Auffliegen: im Bogen zum Landeplatz.
+		f.bis = 60.0
+		f.von = f.ort
+		f.weg = maxf(1.0, Vector2(ziel.x - f.ort.x, ziel.z - f.ort.z).length())
+		var hoehen: Vector2 = a.flughoehe
+		f.gipfel = _rng.randf_range(hoehen.x, hoehen.y)
 	if neu:
 		aufgescheucht.emit(id)
 	if anstecken and int(f.gruppe) > 0:
@@ -415,6 +492,97 @@ func _freier_platz(mitte: Vector3, radius: float, lang: float, selbst: Dictionar
 
 func _darf(wo: Vector3) -> bool:
 	return not begehbar.is_valid() or bool(begehbar.call(wo.x, wo.z))
+
+
+# --- In der Luft --------------------------------------------------------------------
+
+## Vogel auf der Flucht: steigt im Bogen, gleitet zum Landen aus. Sonst sinkt er zu Boden.
+func _fliege(f: Dictionary, delta: float) -> void:
+	if f.zustand == FLUCHT and f.ziel != null:
+		var ziel: Vector3 = f.ziel
+		var rest := Vector2(ziel.x - f.ort.x, ziel.z - f.ort.z).length()
+		var u := clampf(1.0 - rest / float(f.weg), 0.0, 1.0)
+		f.hoch = float(f.gipfel) * pow(sin(PI * u), 0.7)
+		f.nick = lerpf(f.nick, -0.4 * cos(PI * u), minf(1.0, delta * 6.0))
+		if u > 0.8:
+			_wechsle(f, f.m.GLEITEN)
+	else:
+		f.hoch = move_toward(f.hoch, 0.0, delta * 6.0)
+		f.nick = lerpf(f.nick, 0.0, minf(1.0, delta * 8.0))
+
+
+## Der Adler: zieht Kreise um seinen Platz, gleitet meist und schlägt ab und zu ein paar Mal.
+func _kreise(f: Dictionary, delta: float) -> void:
+	var m: GDScript = f.m
+	f.bis -= delta
+	if f.bis <= 0.0:
+		if int(f.anim) == m.GLEITEN and not ruhig:
+			_wechsle(f, m.FLIEGEN)
+			f.bis = _rng.randf_range(1.4, 2.6)
+		else:
+			_wechsle(f, m.GLEITEN)
+			f.bis = _rng.randf_range(7.0, 14.0)
+			# Mal enger, mal weiter, mal höher.
+			f.bahn = maxf(6.0, float(f.revier) * _rng.randf_range(1.2, 2.0))
+			var hoehen: Vector2 = f.a.flughoehe
+			f.gipfel = _rng.randf_range(hoehen.x, hoehen.y)
+	var takt: float = m.tempo(f.art, f.anim) * f.tempo
+	var schnell: float = m.schritt(f.art, f.anim) * takt / TAU
+	var bahn: float = lerpf(Vector2(f.ort.x - f.heim.x, f.ort.z - f.heim.z).length(), f.bahn, minf(1.0, delta * 0.4))
+	bahn = maxf(bahn, 3.0)
+	f.winkel = fposmod(float(f.winkel) + float(f.dreh) * schnell / bahn * delta, TAU)
+	var w: float = f.winkel
+	f.ort.x = f.heim.x + cos(w) * bahn
+	f.ort.z = f.heim.z + sin(w) * bahn
+	f.gier = atan2(-sin(w) * float(f.dreh), cos(w) * float(f.dreh))
+	f.gier_soll = f.gier
+	f.roll = lerpf(f.roll, float(f.dreh) * 0.36, minf(1.0, delta * 2.0))
+	f.hoch = lerpf(f.hoch, f.gipfel, minf(1.0, delta * 0.3))
+	f.takt += takt * delta
+
+
+## Falter, Biene, Libelle: fliegen gaukelnd von Rast zu Rast, sitzen oder schweben dort und weichen Störern.
+func _gaukle(f: Dictionary, delta: float) -> void:
+	var m: GDScript = f.m
+	var a: Dictionary = f.a
+	f.phase = fposmod(float(f.phase) + delta * 5.0 * float(f.tempo), TAU * 16.0)
+	f.bis -= delta
+	if f.zustand == GANG and f.ziel != null:
+		var wackel: float = a.wackel
+		var seite := Vector3(cos(f.gier), 0, -sin(f.gier))
+		f.ab = seite * wackel * sin(f.phase) + Vector3.UP * wackel * 0.6 * sin(float(f.phase) * 1.7)
+		f.hoch = move_toward(f.hoch, f.gipfel, delta * 1.2)
+		return
+	if f.zustand != RUHE:
+		# Angekommen: rasten.
+		var rast: Vector2 = a.rast
+		f.zustand = RUHE
+		f.bis = _rng.randf_range(rast.x, rast.y)
+		f.sitz = _rng.randf() < float(a.sitzt)
+		f.gipfel = _rng.randf_range(0.0, 0.3) if f.sitz else float(f.hoch)
+		_wechsle(f, m.SCHWEBEN)
+	f.ab = (f.ab as Vector3).lerp(Vector3.ZERO, minf(1.0, delta * 5.0))
+	f.hoch = move_toward(f.hoch, f.gipfel, delta * 1.0)
+	if f.sitz and is_equal_approx(f.hoch, f.gipfel):
+		_wechsle(f, m.SITZEN)
+	var los: bool = f.bis <= 0.0 and not ruhig
+	var ziel := _platz(f.heim, f.revier)
+	for stoer in stoerer:
+		var von: Vector3 = stoer
+		var weg := Vector2(f.ort.x - von.x, f.ort.z - von.z)
+		if weg.length() < float(a.scheu) and float(f.hoch) < 2.2:
+			# Auf und davon, weg vom Störer.
+			los = true
+			var fort := Vector3(weg.x, 0, weg.y).normalized() if weg.length() > 0.01 else Vector3(cos(f.phase), 0, sin(f.phase))
+			ziel = f.ort + fort.rotated(Vector3.UP, _rng.randf_range(-0.6, 0.6)) * _rng.randf_range(1.5, 3.0)
+			break
+	if los:
+		var hoehen: Vector2 = a.flughoehe
+		f.ziel = ziel
+		f.zustand = GANG
+		f.bis = 30.0
+		f.gipfel = _rng.randf_range(hoehen.x, hoehen.y)
+		_wechsle(f, m.FLIEGEN)
 
 
 # --- Zeichnen -----------------------------------------------------------------------
