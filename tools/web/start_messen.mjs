@@ -7,6 +7,7 @@
 //         [--fruehbild=datei.png] [--fruehbild_ms=1500] (Bild vom Ladebild kurz nach dem Aufruf)
 //         [--bis=TEXT] (statt die volle Wartezeit: weiter, sobald eine Zeile der Konsole auf den Ausdruck TEXT passt)
 //         [--breite=1280] [--hoehe=720] [--erwarte=TEXT] (Exit 1, wenn die Konsole TEXT nie gemeldet hat; für die CI)
+//         [--verbiete=TEXT] (Exit 1, wenn eine Zeile der Konsole TEXT enthält, z. B. CSP-Verstoss)
 //         [--dazu] (Aufnahme in eine vorhandene Datei einfügen statt sie zu ersetzen); Dateien auf .bin sind gzip
 // Ausgabe: JSON mit Stillständen (Bilder über 100 ms), Zeit in den WebGL-Aufrufen, Zahl der Programme, Marken
 // (das Spiel meldet sie mit print("IV_MARKE name")) und Fehlern der Konsole.
@@ -160,6 +161,14 @@ const erfuellt = !ERWARTE || b.lines.some((l) => l.includes(ERWARTE));
 if (!erfuellt) {
   console.log(`FEHLER: „${ERWARTE}“ kam nicht. Letzte Zeilen der Konsole:`);
   for (const l of b.lines.slice(-25)) console.log("  " + l);
+  process.exitCode = 1;
+}
+// --verbiete=TEXT: Exit 1, sobald eine Zeile der Konsole TEXT enthält (z. B. CSP-Verstoss aus tools/web/iv_web.js).
+const VERBIETE = String(arg("verbiete", ""));
+const verboten = VERBIETE ? b.lines.filter((l) => l.includes(VERBIETE)) : [];
+if (verboten.length) {
+  console.log(`FEHLER: „${VERBIETE}“ in der Konsole:`);
+  for (const l of verboten.slice(0, 25)) console.log("  " + l);
   process.exitCode = 1;
 }
 if (arg("kurz", false)) {
