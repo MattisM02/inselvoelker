@@ -190,7 +190,8 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
 | Werte | `data/dorf.json` |
 | Regelkern ohne Anzeige | `scripts/dorf/d_game.gd` |
 | Welt (Gelände, Wald, Gebäude, Insulaner, Kamera) | `scripts/dorf/d_world.gd` |
-| Modelle aus dem Code | `scripts/dorf/d_mesh.gd` |
+| Modelle aus dem Code (Figuren, Quellen, Banner) | `scripts/dorf/d_mesh.gd` |
+| Gebäude (Bibliothek, Bauart je Volk) | `scripts/aufbau/inhalt/gebaeude/gebaeude.gd` |
 | Bildschirm (Eingaben, Uhr) | `scripts/dorf/d_screen.gd` |
 | Oberfläche | `scripts/dorf/d_hud.gd` |
 | Spielstand | `scripts/dorf/d_save.gd` |

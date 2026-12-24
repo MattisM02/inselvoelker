@@ -694,8 +694,9 @@ func test_save_sofa() -> void:
 		st["device"] = -10 if bool(st.bot) else [0, KB][i]
 		seats.append(st)
 	scr.start_loaded(seats, doc.options, g2, BSave.preset_of(doc))
-	await frames(3)
+	# Sofort vergleichen: In den Bildern danach läuft die Partie schon weiter (unter Last mehrere Takte je Bild).
 	eq(scr.game.checksum(), sum, "derselbe Stand")
+	await frames(3)
 	eq([scr.mode, scr.hands.size(), scr.bots.size()], ["play", 2, 2], "zwei Menschen und zwei Computer spielen weiter")
 	eq([int(scr.hands[0].device), int(scr.hands[1].device)], [0, KB], "jeder mit seinem Gerät von heute")
 	eq(scr.hud.names[0], "Anna", "die Namen stehen wieder an den Tafeln")
