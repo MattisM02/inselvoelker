@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog",
+		"_test_bandits", "_test_fog", "_test_goal",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1023,3 +1023,79 @@ func _test_fog() -> void:
 	var junk := g.to_dict()
 	junk.seen = ["AAAA", 5]
 	check(DGame.new().from_dict(_cfg, junk), "kaputter Nebel im Stand wird neu erkundet statt abzustürzen")
+
+
+func _goal(players: int, name: String, value := 0, level := "aus") -> DGame:
+	var g := DGame.new()
+	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), 7, level, name, value)
+	return g
+
+
+## Siegziel: frei ohne Ende; Wahrzeichen, großes Dorf, reiches Dorf, Räuber vertrieben. Gewonnen ist einmal, danach
+## läuft die Partie weiter. Schwellen wählbar, Stand und gleicher Lauf.
+func _test_goal() -> void:
+	var free := _goal(2, "frei")
+	free.players[0].res[Res.WOOD] = 999
+	_run(free, 2.0)
+	eq(free.winner, -1, "frei: niemand gewinnt")
+	eq(_goal(1, "gibtsnicht").goal, "frei", "unbekanntes Ziel heißt frei")
+	eq(_goal(1, "raeuber").goal, "frei", "ohne Räuber kein Räuber-Ziel")
+	eq(_goal(1, "dorf").goal_n, 30, "großes Dorf: 30 als Vorgabe")
+	eq(_goal(1, "dorf", 40).goal_n, 40, "Schwelle wählbar")
+	eq(_goal(1, "dorf", 33).goal_n, 30, "nur angebotene Schwellen")
+	eq(_goal(1, "wahrzeichen").goal_n, 0, "Wahrzeichen ohne Schwelle")
+	# Reich: zuerst die Schwelle im Vorrat.
+	var rich := _goal(2, "reich", 100)
+	var won := []
+	rich.event.connect(func(kind, data): if kind == "won": won.append(data))
+	rich.players[1].res[Res.WOOD] = 100
+	rich.step()
+	eq(rich.winner, 1, "der Reichere gewinnt")
+	eq(won.size(), 1, "eine Siegmeldung")
+	rich.players[0].res[Res.WOOD] = 500
+	_run(rich, 2.0)
+	eq(rich.winner, 1, "gewonnen ist gewonnen")
+	eq(won.size(), 1, "keine zweite Meldung")
+	var t0 := rich.tick
+	_run(rich, 1.0)
+	check(rich.tick > t0, "die Partie läuft weiter")
+	eq(rich.goal_progress(0), [rich.wealth(0), 100], "Fortschritt: Vorrat und Ziel")
+	# Großes Dorf.
+	var big := _goal(2, "dorf", 20)
+	for k in 20 - big.pop(0):
+		big._add_islander(0, big._hall(0))
+	big.step()
+	eq(big.winner, 0, "zuerst 20 Bewohner")
+	# Wahrzeichen: zuerst fertig gebaut.
+	var mark := _goal(2, "wahrzeichen")
+	var b := _built(mark, 1, "wahrzeichen")
+	mark.step()
+	eq(mark.winner, 1, "wer das Wahrzeichen fertig hat")
+	eq(mark.goal_progress(1)[0], mark.goal_progress(1)[1], "Fortschritt voll")
+	# Räuber vertrieben: alle Lager geräumt, die meisten gewinnt.
+	var rob := _goal(2, "raeuber", 0, "mittel")
+	eq(rob.goal, "raeuber", "Räuber-Ziel mit Räubern")
+	for k in rob.camps.size():
+		var c: Dictionary = rob.camps[k]
+		var siege := [0, 0]
+		siege[1 if k > 0 else 0] = 1
+		rob._clear_camp(c, siege)
+		if k < rob.camps.size() - 1:
+			rob.step()
+			eq(rob.winner, -1, "erst wenn alle geräumt sind")
+	rob.step()
+	eq(rob.winner, 1, "wer die meisten Lager geräumt hat")
+	# Stand.
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(rich.to_dict()))), "Stand mit Ziel lädt")
+	eq([back.goal, back.goal_n, back.winner], ["reich", 100, 1], "Ziel und Sieger im Stand")
+	eq(back.checksum(), rich.checksum(), "gleiche Prüfsumme nach dem Laden")
+	var bad := rich.to_dict()
+	bad.goal_n = 77
+	check(not DGame.new().from_dict(_cfg, bad), "falsche Schwelle wird abgelehnt")
+	var old := rich.to_dict()
+	for key in ["goal", "goal_n", "winner"]:
+		old.erase(key)
+	var plain := DGame.new()
+	check(plain.from_dict(_cfg, old), "alter Stand ohne Ziel lädt")
+	eq(plain.goal, "frei", "dann frei")
