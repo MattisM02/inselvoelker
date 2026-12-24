@@ -85,6 +85,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		world.cam_pitch = float(view.get("pitch", world.cam_pitch))
 		world.cam_dist = float(view.get("dist", world.cam_dist))
 		world._place_camera(true)
+	if resumed and view.get("weather") is Dictionary:
+		world.weather_load(view.weather)
 
 
 ## Darf dieses Dorf gespeichert werden?
@@ -100,7 +102,8 @@ func save_now() -> String:
 	for s in seats:
 		plain.append({"people": str(s.get("people", "")), "bot": bool(s.get("bot", false)), "name": str(s.get("name", ""))})
 	var keep := {"speed": str(options.get("speed", "normal"))}
-	var view := {"x": world.cam_at.x, "z": world.cam_at.y, "yaw": world.cam_yaw, "pitch": world.cam_pitch, "dist": world.cam_dist}
+	var view := {"x": world.cam_at.x, "z": world.cam_at.y, "yaw": world.cam_yaw, "pitch": world.cam_pitch, "dist": world.cam_dist,
+		"weather": world.weather_state()}
 	_saved_tick = game.tick
 	return DSave.write(game, plain, keep, view)
 

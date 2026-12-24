@@ -270,6 +270,7 @@ func _run() -> void:
 	check(scr.hud.reticle, "Fadenkreuz in der Bildmitte")
 	_animations()
 	await _military()
+	await _living_world()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -289,15 +290,17 @@ func _animations() -> void:
 		var isl := {"st": "work", "task": "gather", "tk": "n", "t": int(nd.id), "n": 0}
 		eq(w.mode_of(isl, false), want[kind], "eigene Bewegung an %s" % kind)
 		seen[want[kind]] = true
-		check(w.TOOL_OF.has(int(want[kind])), "Werkzeug an %s" % kind)
 	eq(seen.size(), 5, "fünf verschiedene Arbeiten")
 	eq(w.mode_of({"st": "work", "task": "build", "tk": "b", "t": 0, "n": 0}, false), DMesh.MODE_HAMMER, "am Bau wird gehämmert")
 	eq(w.mode_of({"st": "go", "task": "gather", "tk": "n", "t": 0, "n": 3}, true), DMesh.MODE_CARRY, "mit Last: tragen")
 	eq(w.mode_of({"st": "go", "task": "gather", "tk": "n", "t": 0, "n": 0}, true), DMesh.MODE_WALK, "ohne Last: gehen")
 	eq(w.mode_of({"st": "", "task": "idle", "tk": "", "t": -1, "n": 0}, false), DMesh.MODE_IDLE, "frei: warten")
-	eq(w.TOOLS.size(), 6, "sechs Werkzeuge")
-	for k in w.TOOLS.size():
-		check(DMesh.tool(w.TOOLS[k]).get_faces().size() > 0, "Werkzeug %s hat eine Gestalt" % w.TOOLS[k])
+	# Die Nummern der Tätigkeiten stimmen mit der Figuren-Bibliothek überein (dort steckt das Werkzeug im Mesh).
+	var Posen = load("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+	eq([DMesh.MODE_CHOP, DMesh.MODE_CARRY, DMesh.MODE_MINE, DMesh.MODE_DIG, DMesh.MODE_REAP, DMesh.MODE_SHEAR, DMesh.MODE_HAMMER,
+		DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL].map(func(m): return int(m)),
+		[Posen.AXT, Posen.TRAGEN, Posen.HACKE, Posen.SPATEN, Posen.SICHEL, Posen.SCHERE, Posen.HAMMER, Posen.WACHE, Posen.MARSCH, Posen.UEBEN],
+		"Tätigkeiten passen zur Figuren-Bibliothek")
 
 	# Im Spiel: Holzfäller am Baum hält die Axt, der Baum zittert.
 	var tree := nearest("tree")
@@ -315,7 +318,9 @@ func _animations() -> void:
 	w.reduced = false
 	w.update(1.0, 0.05, true)
 	check(w.modes.values().has(DMesh.MODE_CHOP), "die Ansicht zeigt die Axt-Bewegung")
-	eq(w._tools[0].visible_instance_count, 1, "eine Axt ist zu sehen")
+	var FigPosen = load("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+	check(w._fig.values().any(func(f): return int(f.nr) == FigPosen.AXT), "die Figur aus der Bibliothek holzt (die Axt steckt im Mesh)")
+	check(w._bodies[0].visible_instance_count >= 1, "Insulaner sind zu sehen")
 	check(w._shaken.has(int(tree.id)), "der Baum zittert unter der Axt")
 	eq(w._birds.visible_instance_count, w.BIRDS, "Vögel kreisen")
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
@@ -405,6 +410,74 @@ func _military() -> void:
 	scr.world.update(1.0, 0.05, true)
 	check(scr.world._banners[0].visible, "Banner steht in der Welt")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+
+
+## Wetter, Vorräte, Pfade und Tiere aus den Bibliotheken: je eine Lichtstimmung, sichtbare Stapel, Pfade folgen dem
+## Boden, Hoftiere am fertigen Acker.
+func _living_world() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	check(w.wetter != null, "das Wetter hängt in der Welt")
+	eq(w.find_children("*", "WorldEnvironment", true, false).size(), 1, "genau eine Lichtstimmung")
+	var hour: float = w.hour
+	w.update(1.0, 2.0, true)
+	check(w.hour > hour, "die Uhr läuft")
+	var paused: float = w.hour
+	w.update(1.0, 2.0, false)
+	eq(w.hour, paused, "Pause: keine Zeit vergeht")
+	var st: Dictionary = w.weather_state()
+	w.weather_load({"hour": 22.5, "at": 3, "left": 12.0})
+	check(absf(w.hour - 22.5) < 0.01 and w.wetter.nacht() > 0.5, "geladene Uhrzeit: Nacht")
+	w.weather_load(st)
+	check(absf(w.hour - float(st.hour)) < 0.01, "Stand des Wetters kommt zurück")
+
+	g.players[0].res = [0, 0, 0, 0, 0]
+	w.sync()
+	eq(w.stock_type(0, Res.WOOD), "", "leeres Lager: kein Stapel")
+	g.players[0].res = [12, 70, 0, 30, 3]
+	w.sync()
+	eq(w.stock_type(0, Res.WOOD), "lager_holz_1", "wenig Holz: kleiner Stapel")
+	eq(w.stock_type(0, Res.BRICK), "lager_lehm_3", "viel Lehm: voller Stapel")
+	eq(w.stock_type(0, Res.GRAIN), "lager_getreide_2", "Getreide: mittlerer Stapel")
+	eq(w.stock_type(0, Res.WOOL), "", "keine Wolle: nichts")
+
+	check(w.leben.anzahl() > 40, "Tiere beleben das Land (%d)" % w.leben.anzahl())
+	var kinds := {}
+	for id in w.leben.ids():
+		kinds[w.leben.art_von(id)] = true
+	check(kinds.has("reh") and kinds.has("ziege"), "Wild im Wald und am Fels")
+	check(not kinds.has("huhn"), "ohne Acker keine Hühner")
+	eq(w.path_tiles(), 0, "ohne Gebäude keine Pfade")
+	g.players[0].res = [60, 60, 60, 60, 60]
+	var s: Vector2 = g.players[0].start
+	var at := Vector2(999, 999)
+	for ring in range(8, 20):
+		for k in 16:
+			var c := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if at.x > 900 and g.why_not_place(0, "acker", c.x, c.y, false) == "":
+				at = c
+	check(g.cmd(0, "build", ["acker", at.x, at.y, 0]), "Acker gesetzt")
+	for k in 3000:
+		g.step()
+		if g.buildings.any(func(b): return str(b.type) == "acker" and bool(b.done)):
+			break
+	w.sync()
+	check(w.path_tiles() > 0, "ein Pfad führt zum Acker (%d Kacheln)" % w.path_tiles())
+	var flat := true
+	for tile in w._paths.get_children():
+		var t := tile as Node3D
+		if absf(t.position.y - w.ground(t.position.x, t.position.z)) > 0.4:
+			flat = false
+	check(flat, "Pfade liegen auf dem Boden")
+	kinds.clear()
+	for id in w.leben.ids():
+		kinds[w.leben.art_von(id)] = true
+	check(kinds.has("huhn") and kinds.has("hahn"), "am fertigen Acker picken Hühner")
+	w.reduced = true
+	w.update(1.0, 0.05, true)
+	check(w.leben.ruhig and w.wetter.blitz_hell == 0.0, "Bewegung reduzieren: ruhige Tiere, kein Aufblitzen")
+	w.reduced = false
 
 
 func free_spot_in(g: DGame, type: String) -> Vector2:

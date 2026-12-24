@@ -16,6 +16,13 @@ zum Original ist Inselvölker selbst: dieselben Rohstoffe und Münzen, dieselben
 dieselben Landschaften wie auf dem Brett (Wald, Hügel, Weide, Acker, Gebirge – hier als Wald, Lehmhügel, Heide,
 Kornaue, Felsland), derselbe Low-Poly-Stil im warmen Licht, dieselbe Kartentisch-Oberfläche.
 
+Woran sich das Spielgefühl orientiert (Mattis): an den großen Aufbau- und Echtzeit-Strategiespielen – ein Dorf, das
+aus dem Nichts wächst, Träger auf den Wegen, eine Welt, in der man gern zusieht; dazu das Gefühl eines
+Fantasy-Strategiespiels: **Völker, die sich deutlich unterscheiden**, und ein **klarer militärischer Teil** mit
+Kaserne, Waffen und mehreren Truppenarten. Übernommen wird nur dieses Gefühl. Namen, Völker, Einheiten, Gebäude,
+Grafik, Karten und Bedienung sind eigene: Die Völker sind die vier von Inselvölker, die Truppen entstehen aus den
+fünf Rohstoffen, und geführt wird mit Zeigen und Bannern statt mit Auswahlrahmen.
+
 Eigener Kern der Bedienung: **zeigen statt einzeln führen.** Man wählt keine einzelnen Arbeiter aus und zieht keine
 Auswahlrahmen. Man zeigt auf einen Baum und drückt „Schicken“ – das Dorf schickt den nächsten freien Insulaner.
 Das geht mit Maus, Controller, Tastatur und Finger gleich gut und passt zur Regel „ein Joy-Con muss reichen“.
@@ -97,11 +104,22 @@ laufen), Wachturm, Markt (Handel), Wahrzeichen je Volk als Ziel.
 
 Mattis: „vielfältige Animationen“ – Insulaner und Welt sollen leben, Low Poly, aber abwechslungsreich.
 
-- Insulaner: je Arbeit eine eigene Bewegung mit Werkzeug (Axt am Baum, Hacke am Fels, Spaten in der Grube,
-  Sichel im Korn, Schere am Schaf, Hammer am Bau), Gehen mit Wippen, Tragen mit Last über dem Kopf, Warten mit
-  Umsehen, Strecken und Winken.
-- Welt: Bäume wiegen sich, wackeln unter der Axt und fallen; Staub am Bau und beim Fällen; Rauch aus den
-  Schornsteinen; Halme und Fahne im Wind; Schafe grasen und heben den Kopf; Vögel kreisen über dem Wald.
+- Insulaner (Figuren-Bibliothek): je Arbeit eine eigene Bewegung mit Werkzeug (Axt am Baum, Hacke am Fels, Spaten
+  in der Grube, Sichel im Korn, Schere am Schaf, Hammer am Bau), Schritte passend zum Weg, Tragen mit der Kiepe auf
+  dem Rücken, wechselnde Ruheposen, weiches Überblenden zwischen den Tätigkeiten.
+- Der Schlag zählt: Späne, Splitter und Staub fliegen im Aufprall (0,63 des Durchlaufs), der Baum ruckt im selben
+  Moment und klingt dann aus.
+- Welt: Bäume wiegen sich und fallen; Staub am Bau; Rauch aus den Schornsteinen; Halme und Fahne im Wind; Schafe
+  grasen; Vögel kreisen über dem Wald.
+- Tageszeit und Wetter (Wetter-Bibliothek, die eine Lichtstimmung der Szene): Der Tag dauert zehn Minuten, die Nacht
+  anderthalb und wird nie schwarz; Fenster und Fackeln gehen in der Dämmerung an. Das Wetter wechselt in fester Folge
+  (klar, wolkig, Regen, Nebel); Regen macht Boden und Dächer dunkel. Uhrzeit und Wetter stehen im Spielstand. Beides
+  ist bisher Stimmung ohne Wirkung auf die Regeln.
+- Tiere (Tier-Bibliothek): Rehe, Hirsche, Wildschweine und Füchse im Wald, Ziegen, Murmeltiere und ein Adler am
+  Fels, Hasen, Rebhühner, Bienen auf Wiese und Korn, Kaninchen und Krähen auf der Heide. Sie weichen den Insulanern
+  und fliehen, wenn ein Baum fällt. Am fertigen Acker picken Hühner, am Pferch steht ein Esel.
+- Dorfbild (Dekor-Bibliothek): Der Vorrat liegt hinter dem Dorfplatz, je Ware ein Stapel in drei Größen.
+  Trampelpfade führen vom Dorfplatz zu jedem Gebäude und liegen auf Bodenhöhe (Zierde; gelaufen wird frei).
 - Alles aus dem Code (Vertex-Shader, MultiMesh), nichts vorgerendert; „Bewegung reduzieren“ in den Optionen
   beruhigt es.
 
@@ -169,15 +187,34 @@ Standbild-Werkzeuge. Sie bleiben im Repo, bis Online und Speichern im Dorf laufe
 und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur noch über „Online hosten“ (mit
 `--dev`) erreichbar; der Eintrag im Hauptmenü startet das Dorf.
 
+## Vier Völker mit eigenem Charakter (geplant)
+
+Bisher unterscheiden sich die Völker in Farbe, Form und Bauart der Häuser. Geplant ist je Volk ein eigener Zug, der
+aus seinem Namen folgt und das Spiel anders anfühlen lässt, ohne die Regeln zu verdoppeln:
+
+| Volk | Charakter | Vorteil im Dorf | Eigene Truppe (später) |
+| --- | --- | --- | --- |
+| Waldläufer | leben vom Wald | fällen schneller, Bäume wachsen nach | Bogenschützen aus dem Unterholz |
+| Bergvolk | Stein und Erz | mehr Erz je Gang, Schmiede arbeitet schneller | schwere Schildträger |
+| Handelsliga | Markt und Wege | tauscht Waren am Markt günstiger, Träger tragen mehr | Söldner gegen Münzen |
+| Seefahrerbund | Entdecker im Binnenland | sehen weiter, Wächter marschieren schneller | Kundschafter |
+
+Dazu denkbar: je Volk eine Anführerfigur, die man wie das Banner führt (Entscheidung offen, siehe unten). Namen,
+Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
+
 ## Stufen
 
-1. **Vorschau (diese Nacht):** Welt mit Landschaften, hohe Kamera, Ernten und Tragen, fünf Bauten, Wachsen,
-   Oberfläche, Animationen, Tests. Ein Dorf, ein Mensch.
-2. Ziel und Verlauf: Wahrzeichen als Sieg, Werkzeug, Wege, Forsthaus, Ziegelei; Speichern; Münzflug; wortlose
-   Einführung in Bildern.
-3. Militär: Schmiede, Waffen, Kaserne, Wächter, Wachturm.
-4. Mehrere Dörfer: Computer in drei Stufen, online über die bestehende Leitung, Handel.
-5. Politur: Ton des Waldes, Tageslicht, Film; der alte Brett-Aufbau wird gelöscht.
+1. **Vorschau (erledigt):** Welt mit Landschaften, hohe Kamera, Ernten und Tragen, Bauen, Wachsen, Oberfläche,
+   Speichern, Schmiede, Kaserne, Wächter, Banner. Ein Dorf, ein Mensch.
+2. **Inhalt aus den Bibliotheken (erledigt):** Gebäude je Volk, Quellen mit Abbau-Stufen, weites Land, Gebäude
+   bündig auf Fundamenten, Figuren, Tageszeit und Wetter, Tiere, Vorräte und Pfade.
+3. **Ziviler Kreislauf rund machen:** Ziel der Partie (Wahrzeichen), Forsthaus und Nachwachsen, Ziegelei und
+   Werkzeug als Ketten, Markt, Zäune und Wege zum Selbersetzen, wortlose Einführung in Bildern, Ton.
+4. **Militär:** Wachturm, zwei bis drei Truppenarten aus Waffen plus einer zweiten Ware, Gegner und Kampf nach
+   Mattis' Entscheidung, mehrere Trupps mit je eigenem Banner.
+5. **Völker:** die Züge aus der Tabelle oben, je Volk eine eigene Truppe, vielleicht ein Anführer.
+6. **Mehrere Dörfer:** Computer in drei Stufen, online über die bestehende Leitung, Handel.
+7. Politur; der alte Brett-Aufbau wird gelöscht.
 
 ## Entscheidungen für Mattis
 
@@ -190,7 +227,13 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
    Wald, die Dörfer der Mitspieler oder beides) und Kampf (Wachen wehren selbsttätig ab oder man führt Trupps in
    den Angriff). Empfehlung: zuerst Räuber aus dem Wald und selbsttätige Abwehr, Angriff auf Mitspieler später
    als eigene Entscheidung.
-4. **Name** des Modus (Arbeitsname „Aufbau“).
+4. **Anführer je Volk.** Eine besondere Figur je Volk, die man wie das Banner führt und die Trupps in ihrer Nähe
+   stärkt – ja oder nein? Empfehlung: erst nach dem Kampf entscheiden, wenn man sieht, ob er fehlt.
+5. **Völker-Vorteile.** Sollen sich die vier Völker im Spiel unterscheiden (Tabelle oben) oder nur im Aussehen?
+   Empfehlung: ja, je ein kleiner Vorteil und eine eigene Truppe.
+6. **Tag, Nacht und Wetter.** Bisher nur Stimmung. Sollen sie etwas bewirken (nachts schlafen, Regen lässt Korn
+   wachsen)? Empfehlung: Stimmung lassen, höchstens Räuber bei Nacht.
+7. **Name** des Modus (Arbeitsname „Aufbau“).
 
 ## Dateien
 
@@ -203,6 +246,10 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
 | Modelle aus dem Code (Figuren, Quellen, Banner) | `scripts/dorf/d_mesh.gd` |
 | Gebäude (Bibliothek, Bauart je Volk) | `scripts/aufbau/inhalt/gebaeude/gebaeude.gd` |
 | Quellen mit Abbau-Stufen, Bewuchs, Bodenfarben, Wind (Bibliothek) | `scripts/aufbau/inhalt/biome/` |
+| Insulaner, Wächter, Last (Bibliothek) | `scripts/aufbau/inhalt/figuren/` |
+| Tageszeit, Wetter, Himmel, Fackeln (Bibliothek) | `scripts/aufbau/inhalt/wetter/` |
+| Vorräte, Pfade (Bibliothek) | `scripts/aufbau/inhalt/dekor/` |
+| Wild und Hoftiere (Bibliothek) | `scripts/aufbau/inhalt/tiere/` |
 | Bildschirm (Eingaben, Uhr) | `scripts/dorf/d_screen.gd` |
 | Oberfläche | `scripts/dorf/d_hud.gd` |
 | Spielstand | `scripts/dorf/d_save.gd` |

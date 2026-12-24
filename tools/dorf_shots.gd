@@ -187,6 +187,43 @@ func _run() -> void:
 	await _shot("11_wehr", true)
 	_cam(s + Vector2(1, -12), 2.4, 40.0, 24.0)
 	await _shot("12_waechter", false)
+	# Tageszeit und Wetter (aus der Wetter-Bibliothek): Abend, Nacht mit Fackeln, Regen.
+	var wd = scr.world
+	_cam(s, 0.6, 50.0, 46.0)
+	for pair in [["13_abend", 20.4, "klar"], ["14_nacht", 23.5, "klar"], ["15_regen", 14.0, "regen"]]:
+		wd.hour = float(pair[1])
+		wd.wetter.setze_zeit(wd.hour)
+		wd.wetter.setze(str(pair[2]), 0.8, 0.0)
+		wd.wetter.setze_naesse(0.8 if str(pair[2]) == "regen" else 0.0)
+		wd.wetter.sofort()
+		wd._weather_left = 999.0
+		for k in 20:
+			await get_tree().process_frame
+		await _shot(str(pair[0]), false)
+	# Tiere: das nächste Wild im Wald und die Hoftiere am Acker.
+	var best := -1
+	for id in wd.leben.ids():
+		if wd.leben.art_von(id) in ["reh", "hirsch", "ziege"] and (best < 0 or Vector2(wd.leben.ort(id).x, wd.leben.ort(id).z).distance_to(s) < Vector2(wd.leben.ort(best).x, wd.leben.ort(best).z).distance_to(s)):
+			best = id
+	print("DORF_TIERE ", wd.leben.anzahl())
+	wd.hour = 9.0
+	wd.wetter.setze("klar", 1.0, 0.0)
+	wd.wetter.setze_naesse(0.0)
+	wd.wetter.setze_zeit(9.0)
+	wd.wetter.sofort()
+	if best >= 0:
+		var o: Vector3 = wd.leben.ort(best)
+		_cam(Vector2(o.x, o.z), 0.6, 36.0, 24.0)
+		for k in 30:
+			await get_tree().process_frame
+		await _shot("16_wild", false)
+	for b in game.buildings:
+		if str(b.type) == "acker" and bool(b.done):
+			_cam(Vector2(b.x, b.z), 0.6, 40.0, 22.0)
+			for k in 30:
+				await get_tree().process_frame
+			await _shot("17_hof", false)
+			break
 	if not OS.get_cmdline_user_args().has("--nah"):
 		get_tree().quit()
 		return

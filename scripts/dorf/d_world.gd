@@ -32,12 +32,53 @@ const DIST_MAX := 175.0
 
 var game: DGame
 var reduced := false
-## Werkzeug je Tätigkeit (Reihenfolge = MultiMesh in _tools).
-const TOOLS: Array = ["axe", "pick", "spade", "sickle", "shears", "hammer"]
-const TOOL_OF := {2: 0, 4: 1, 5: 2, 6: 3, 7: 4, 8: 5}
+## Insulaner und Wächter kommen aus der Figuren-Bibliothek (scripts/aufbau/inhalt/figuren): ein Mesh je Volk, die
+## Bewegung im Shader, das Werkzeug steckt im Mesh und erscheint mit der Tätigkeit.
+const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
+const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
+const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+## Der Schlag einer Arbeit fällt bei 0,60 bis 0,66 des Durchlaufs: dann fliegen Späne und der Baum ruckt.
+const IMPACT := 0.63
+const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
-var _tools: Array = []
+const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
+## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
+const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+## Reihenfolge wie Res (Holz, Lehm, Wolle, Getreide, Erz).
+const STOCK_WARES: Array = ["holz", "lehm", "wolle", "getreide", "erz"]
+## Ab so viel von einer Ware ist ihr Stapel am Dorfplatz voll.
+const STOCK_FULL := 60.0
+const STOCK_SPOTS: Array = [Vector3(-3.3, 0, -3.6), Vector3(-1.65, 0, -4.1), Vector3(0, 0, -4.3), Vector3(1.65, 0, -4.1), Vector3(3.3, 0, -3.6)]
+const PATH_CELL := 4.0
+## Wild in Wald und Fels, Kleintiere auf Wiese, Korn und Heide, Hoftiere am Acker: Tier-Bibliothek
+## (scripts/aufbau/inhalt/tiere). Die Tiere leben von selbst und weichen den Insulanern.
+const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
+const WILD_SPOTS := 9
+var leben
+var _farm := {}
+var _stock := {}
+var _paths: Node3D
+var _path_key := ""
+## Tag von 6 bis 21 Uhr in zehn Minuten, die Nacht in anderthalb.
+const DAWN := 6.0
+const DUSK := 21.0
+const DAY_SECONDS := 600.0
+const NIGHT_SECONDS := 90.0
+## Wetterfolge: Art, Stärke, Dauer in Sekunden.
+const WEATHER: Array = [["klar", 1.0, 200.0], ["wolkig", 0.6, 90.0], ["klar", 1.0, 140.0], ["regen", 0.6, 70.0], ["wolkig", 0.4, 60.0],
+	["klar", 1.0, 220.0], ["nebel", 0.35, 60.0]]
+## Höchstens so viele Fackeln mit eigenem Schein (der mobile Renderer zeigt acht Lichter je Mesh).
+const TORCHES := 6
+var wetter
+var hour := 9.0
+var day_speed := 1.0
+var _weather_at := 0
+var _weather_left := 0.0
+var _torches := 0
+## Wächter je Volk (Speer und Schild im Mesh).
 var _gear: Array = []
+## Takt, Tätigkeit und Überblendung je Figur.
+var _fig := {}
 var _banners: Array = []
 ## Gezeigte Abbau-Stufe je Quelle (BiProps.VOLL / HALB / LEER).
 var _stage := {}
@@ -91,6 +132,7 @@ func build(g: DGame) -> void:
 	_build_nodes()
 	_build_far_forest()
 	_build_deco()
+	_build_animals()
 	_build_birds()
 	_build_people()
 	_build_marker()
@@ -99,6 +141,7 @@ func build(g: DGame) -> void:
 	camera.near = 0.3
 	camera.far = 600.0
 	add_child(camera)
+	wetter.kamera = camera
 	cam_at = game.players[0].start
 	_place_camera(true)
 	sync()
@@ -106,65 +149,47 @@ func build(g: DGame) -> void:
 
 # --- Licht und Himmel -------------------------------------------------------------
 
+## Himmel, Licht, Wolken, Regen und Wind kommen aus der Wetter-Bibliothek (scripts/aufbau/inhalt/wetter): Sie ist die
+## eine Lichtstimmung der Szene und führt den Wind der Bäume und des Korns.
 func _build_environment() -> void:
-	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#8db3cf")
-	sky_mat.sky_horizon_color = Color("#f2e0c6")
-	# Unter dem Horizont kein Meer: derselbe Dunst wie über dem Wald.
-	sky_mat.ground_horizon_color = Color("#e3d6b8")
-	sky_mat.ground_bottom_color = Color("#6f8356")
-	sky_mat.sun_angle_max = 8.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.7
-	env.ambient_light_color = Color("#f6e4cc")
-	env.ambient_light_energy = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.97
-	env.tonemap_white = 5.0
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.82
-	env.adjustment_contrast = 1.06
-	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.06
-	env.glow_hdr_threshold = 0.85
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	# Dunst lässt den Wald am Rand weich im warmen Licht verschwinden.
-	env.fog_enabled = true
-	env.fog_light_color = Color("#efdcc4")
-	env.fog_density = 0.0011
-	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.12
-	env.ssao_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.4
-	var we := WorldEnvironment.new()
-	we.name = "Environment"
-	we.environment = env
-	add_child(we)
-	sun = DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.light_color = Color("#ffd3a3")
-	sun.light_energy = 2.15
-	sun.shadow_enabled = RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	sun.shadow_blur = 2.5
-	sun.light_angular_distance = 2.0
-	sun.shadow_opacity = 0.85
-	sun.directional_shadow_max_distance = 190.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.rotation_degrees = Vector3(-34, -55, 0)
-	add_child(sun)
-	var fill := DirectionalLight3D.new()
-	fill.name = "Fill"
-	fill.light_color = Color("#bccbdb")
-	fill.light_energy = 0.25
-	fill.rotation_degrees = Vector3(-40, 130, 0)
-	add_child(fill)
+	wetter = Wetter.new()
+	wetter.name = "Wetter"  # i18n: aus
+	add_child(wetter)
+	wetter.tageslaenge = 0.0
+	wetter.setze_zeit(hour)
+	wetter.melde_windmaterial(BiMesh.material())
+	wetter.sofort()
+
+
+## Die Uhr läuft nur in der Ansicht: der Tag gemächlich, die Nacht zügig (sie wird nie schwarz). Dazu wechselt das
+## Wetter in fester Folge.
+func _weather(delta: float) -> void:
+	var night := hour < DAWN or hour >= DUSK
+	hour = fposmod(hour + delta * day_speed * ((24.0 - DUSK + DAWN) / NIGHT_SECONDS if night else (DUSK - DAWN) / DAY_SECONDS), 24.0)
+	wetter.setze_zeit(hour)
+	wetter.blitz_hell = 0.0 if reduced else 1.0
+	wetter.setze_wind(0.0 if reduced else 1.0)
+	_weather_left -= delta * day_speed
+	if _weather_left <= 0.0:
+		var w: Array = WEATHER[_weather_at % WEATHER.size()]
+		_weather_at += 1
+		_weather_left = float(w[2])
+		wetter.setze(str(w[0]), float(w[1]), 14.0)
+
+
+## Für den Spielstand (Blick): Uhrzeit und Wetter gehen dort weiter.
+func weather_state() -> Dictionary:
+	return {"hour": hour, "at": _weather_at, "left": _weather_left, "wetter": wetter.stand()}
+
+
+func weather_load(d: Dictionary) -> void:
+	hour = clampf(float(d.get("hour", hour)), 0.0, 23.99)
+	_weather_at = maxi(0, int(d.get("at", 0)))
+	_weather_left = maxf(0.0, float(d.get("left", 0.0)))
+	if d.get("wetter") is Dictionary:
+		wetter.lade(d.wetter)
+	wetter.setze_zeit(hour)
+	wetter.sofort()
 
 
 # --- Gelände ----------------------------------------------------------------------
@@ -222,6 +247,8 @@ func _build_ground() -> void:
 	mi.material_override = _plain
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	# Nässe, Schnee und Jahreszeit legt das Wetter als Decke über das Land.
+	wetter.belege(mi)
 
 
 func ground(x: float, z: float) -> float:
@@ -242,6 +269,8 @@ func _mm(mesh: Mesh, count: int, colors := false, custom := false, mat: Material
 	node.custom_aabb = AABB(Vector3(-game.half, -4, -game.half), Vector3(game.half * 2.0, 40, game.half * 2.0))
 	add_child(node)
 	mm.set_meta("node", node)
+	if mat == BiMesh.material():
+		wetter.belege(node, true)
 	return mm
 
 
@@ -357,6 +386,8 @@ func _is_falling(id: int) -> bool:
 func fell(id: int) -> void:
 	if _node_slot.has(id):
 		_restage(game.nodes[id])
+		# Ein fallender Baum scheucht das Wild auf.
+		leben.scheuche(Vector3(game.nodes[id].x, 0.0, game.nodes[id].z), 10.0)
 
 
 ## Ein gefällter Baum kippt um; danach liegt der Stamm am Stumpf (oder nur noch der Stumpf).
@@ -441,25 +472,20 @@ func _build_deco() -> void:
 # --- Insulaner --------------------------------------------------------------------
 
 func _build_people() -> void:
-	var shader := Shader.new()
-	shader.code = DMesh.FIGURE_SHADER
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
+	var mat := FigRig.material(FigPosen.rig())
 	for p in game.players.size():
 		var shape := str(KtArt.PEOPLE.get(str(game.players[p].people), {}).get("shape", "circle"))
-		_bodies.append(_mm(DMesh.figure(_colors[p], shape), MAX_PEOPLE, false, true, mat))
-	for r in Res.COUNT:
-		_loads.append(_mm(DMesh.load_mesh(r), MAX_PEOPLE))
-	for kind in TOOLS:
-		_tools.append(_mm(DMesh.tool(kind), MAX_PEOPLE, false, true, mat))
-	for p in game.players.size():
-		_gear.append(_mm(DMesh.gear(_colors[p]), MAX_PEOPLE, false, true, mat))
+		_bodies.append(_mm(FigNetz.insulaner(_colors[p], shape), MAX_PEOPLE, false, true, mat))
+		_gear.append(_mm(FigNetz.waechter(_colors[p], shape), MAX_PEOPLE, false, true, mat))
 		var flag := MeshInstance3D.new()
 		flag.mesh = DMesh.building("banner", _colors[p])
 		flag.material_override = _plain
 		flag.visible = false
 		add_child(flag)
 		_banners.append(flag)
+	# Die Last sitzt in der Kiepe und folgt der Figur (gleiche Lage, gleiche Werte).
+	for r in Res.COUNT:
+		_loads.append(_mm(FigNetz.last(r), MAX_PEOPLE, false, true, mat))
 
 
 ## Tätigkeit eines Insulaners für die Ansicht: jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug.
@@ -515,24 +541,22 @@ func isl_pos(isl: Dictionary, alpha: float) -> Vector3:
 
 func _update_people(alpha: float, delta: float) -> void:
 	var counts: Array = []
+	var gear: Array = []
 	var loads: Array = []
 	for p in game.players.size():
 		counts.append(0)
+		gear.append(0)
 	for r in Res.COUNT:
 		loads.append(0)
-	var tools: Array = []
-	for k in TOOLS.size():
-		tools.append(0)
-	var gear: Array = []
-	for p in game.players.size():
-		gear.append(0)
 	var shake := {}
+	var alive := {}
 	modes.clear()
 	for isl in game.islanders:
 		var id := int(isl.id)
 		var p := int(isl.p)
-		if counts[p] >= MAX_PEOPLE:
+		if counts[p] + gear[p] >= MAX_PEOPLE:
 			continue
+		alive[id] = true
 		var pos := isl_pos(isl, alpha)
 		var now := Vector2(isl.x, isl.z)
 		var before: Vector2 = _prev.get(id, now)
@@ -549,67 +573,60 @@ func _update_people(alpha: float, delta: float) -> void:
 		_face[id] = yaw
 		var mode := mode_of(isl, moving)
 		modes[id] = mode
-		if mode == DMesh.MODE_CHOP:
-			shake[int(isl.t)] = true
+		var nr := int(mode)
+		# Wer wartet, wechselt zwischen den Ruheposen (umsehen, strecken, Stirn wischen).
+		if nr == FigPosen.WARTEN and not reduced:
+			nr = int(FigPosen.RUHE[(int(_clock / 6.0) + id) % FigPosen.RUHE.size()])
+		var fig: Dictionary = _fig.get(id, {"nr": nr, "old": nr, "mix": 0.0, "takt": fposmod(id * 1.7, TAU), "at": pos})
+		if int(fig.nr) != nr:
+			fig.old = int(fig.nr)
+			fig.mix = 0.99
+			fig.nr = nr
+		fig.mix = maxf(0.0, float(fig.mix) - delta * 4.0)
+		var last := float(fig.takt)
+		if FigPosen.SCHRITT.has(nr):
+			# Schritte passend zum Weg: Die Füße rutschen nicht.
+			var step := Vector2(pos.x, pos.z).distance_to(Vector2(fig.at.x, fig.at.z))
+			fig.takt = fposmod(last + step / float(FigPosen.SCHRITT[nr]) * TAU, TAU)
+		else:
+			fig.takt = fposmod(last + float(FigPosen.TEMPO[nr]) * delta, TAU)
+		fig.at = pos
+		_fig[id] = fig
 		if st == "work" and str(isl.tk) == "n" and int(isl.t) >= 0:
-			_restage(game.nodes[int(isl.t)])
-		# Wer wartet, sieht sich um.
-		var look := 0.0
-		if not reduced and mode == DMesh.MODE_IDLE:
-			look = sin(_clock * 0.45 + id * 2.3) * 0.7
-		elif not reduced and mode == DMesh.MODE_GUARD:
-			look = sin(_clock * 0.3 + id * 1.9) * 0.45
-		var basis := Basis.from_euler(Vector3(0, yaw + look, 0)).scaled(Vector3.ONE * DMesh.FIGURE)
-		var mm: MultiMesh = _bodies[p]
-		mm.set_instance_transform(counts[p], Transform3D(basis, pos))
-		var speed := 9.0
-		match mode:
-			DMesh.MODE_IDLE:
-				speed = 6.0
-			DMesh.MODE_CHOP:
-				speed = 5.5
-			DMesh.MODE_MINE:
-				speed = 4.2
-			DMesh.MODE_DIG:
-				speed = 3.6
-			DMesh.MODE_REAP:
-				speed = 5.0
-			DMesh.MODE_SHEAR:
-				speed = 6.0
-			DMesh.MODE_HAMMER:
-				speed = 8.0
-			DMesh.MODE_GUARD:
-				speed = 6.0
-			DMesh.MODE_DRILL:
-				speed = 3.4
-		var phase := _clock * speed + id * 1.7
-		var still := reduced and (mode == DMesh.MODE_WALK or mode == DMesh.MODE_IDLE or mode == DMesh.MODE_CARRY)
-		var custom := Color(0.0 if still else phase, mode, fmod(id * 0.37, 1.0), 1.0 if moving else 0.0)
-		mm.set_instance_custom_data(counts[p], custom)
-		counts[p] += 1
-		if TOOL_OF.has(int(mode)):
-			var k := int(TOOL_OF[int(mode)])
-			var tm: MultiMesh = _tools[k]
-			tm.set_instance_transform(tools[k], Transform3D(basis, pos))
-			tm.set_instance_custom_data(tools[k], custom)
-			tools[k] += 1
+			var nd: Dictionary = game.nodes[int(isl.t)]
+			_restage(nd)
+			if mode == DMesh.MODE_CHOP:
+				shake[int(isl.t)] = float(fig.takt)
+			# Späne, Splitter, Staub genau im Aufprall.
+			if last < IMPACT * TAU and float(fig.takt) >= IMPACT * TAU:
+				puff(Vector3(nd.x, ground(nd.x, nd.z) + 0.7, nd.z).lerp(pos + Vector3(0, 0.7, 0), 0.35), CHIPS.get(str(nd.kind), Color.WHITE), 3)
+		var still := reduced and not (st == "work")
+		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
+			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)
+		var xf := Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos)
 		if mode >= DMesh.MODE_GUARD:
 			var gm: MultiMesh = _gear[p]
-			gm.set_instance_transform(gear[p], Transform3D(basis, pos))
+			gm.set_instance_transform(gear[p], xf)
 			gm.set_instance_custom_data(gear[p], custom)
 			gear[p] += 1
+		else:
+			var mm: MultiMesh = _bodies[p]
+			mm.set_instance_transform(counts[p], xf)
+			mm.set_instance_custom_data(counts[p], custom)
+			counts[p] += 1
 		if int(isl.n) > 0 and int(isl.res) >= 0:
 			var r := int(isl.res)
 			var lm: MultiMesh = _loads[r]
-			lm.set_instance_transform(loads[r], Transform3D(basis, pos + Vector3(0, 0.215 * DMesh.FIGURE, 0)))
+			lm.set_instance_transform(loads[r], xf)
+			lm.set_instance_custom_data(loads[r], custom)
 			loads[r] += 1
-	for p in game.players.size():
-		(_bodies[p] as MultiMesh).visible_instance_count = counts[p]
+	for id in _fig.keys():
+		if not alive.has(id):
+			_fig.erase(id)
 	for r in Res.COUNT:
 		(_loads[r] as MultiMesh).visible_instance_count = loads[r]
-	for k in TOOLS.size():
-		(_tools[k] as MultiMesh).visible_instance_count = tools[k]
 	for p in game.players.size():
+		(_bodies[p] as MultiMesh).visible_instance_count = counts[p]
 		(_gear[p] as MultiMesh).visible_instance_count = gear[p]
 		var pl: Dictionary = game.players[p]
 		var flag: MeshInstance3D = _banners[p]
@@ -637,8 +654,10 @@ func _shake_trees(shake: Dictionary) -> void:
 			continue
 		_shaken[id] = true
 		var xf := _node_xf(nd)
-		var hit := maxf(0.0, sin(_clock * 5.5 + int(id)))
-		xf.basis = Basis(Vector3(1, 0, 0.3).normalized(), sin(_clock * 31.0) * 0.022 * hit * hit) * xf.basis
+		# Der Ruck folgt dem Axthieb: stark im Aufprall, dann klingt er ab.
+		var since := fposmod(float(shake[id]) / TAU - IMPACT, 1.0)
+		var hit := exp(-since * 8.0)
+		xf.basis = Basis(Vector3(1, 0, 0.3).normalized(), sin(_clock * 31.0) * 0.03 * hit) * xf.basis
 		_node_set(int(id), BiProps.VOLL, xf)
 
 
@@ -796,6 +815,161 @@ func _stone() -> StandardMaterial3D:
 	return _stone_mat
 
 
+## Der Vorrat liegt sichtbar hinter dem Dorfplatz: je Ware ein Stapel, der mit dem Bestand wächst.
+func _sync_stock() -> void:
+	for p in game.players.size():
+		var hall: Dictionary = {}
+		for b in game.buildings:
+			if int(b.p) == p and str(b.type) == "dorfplatz":
+				hall = b
+				break
+		if hall.is_empty() or not _built.has(int(hall.id)):
+			continue
+		var root: Node3D = _built[int(hall.id)].root
+		for r in Res.COUNT:
+			var key := "%d|%d" % [p, r]
+			var type := Dekor.lager_typ(str(STOCK_WARES[r]), clampf(float(game.players[p].res[r]) / STOCK_FULL, 0.0, 1.0))
+			var e: Dictionary = _stock.get(key, {})
+			if e.is_empty():
+				var mi := MeshInstance3D.new()
+				mi.material_override = Dekor.material()
+				mi.position = STOCK_SPOTS[r]
+				mi.scale = Vector3.ONE * 0.62
+				root.add_child(mi)
+				e = {"node": mi, "type": "-"}
+				_stock[key] = e
+			if str(e.type) != type:
+				e.type = type
+				(e.node as MeshInstance3D).mesh = null if type == "" else Dekor.dekor_mesh(type, _colors[p])
+
+
+## Sichtbarer Füllstand einer Ware am Dorfplatz ("" = nichts da).
+func stock_type(p: int, r: int) -> String:
+	return str(_stock.get("%d|%d" % [p, r], {}).get("type", ""))
+
+
+func _path_cell(at: Vector2) -> Vector2i:
+	return Vector2i(int(floor(at.x / PATH_CELL)), int(floor(at.y / PATH_CELL)))
+
+
+## Trampelpfade vom Dorfplatz zu jedem Gebäude (Zierde: Die Insulaner laufen weiter frei). Kacheln von 4 × 4, die
+## Stücke wählt die Bibliothek aus den Anschlüssen der Nachbarn.
+func _sync_paths() -> void:
+	var key := ""
+	for b in game.buildings:
+		key += "%d," % int(b.id)
+	if key == _path_key:
+		return
+	_path_key = key
+	if _paths != null:
+		_paths.queue_free()
+	_paths = Node3D.new()
+	_paths.name = "Pfade"  # i18n: aus
+	add_child(_paths)
+	var cells := {}
+	for b in game.buildings:
+		if str(b.type) == "dorfplatz":
+			continue
+		var hall: Vector2 = game.players[int(b.p)].start
+		var from := _path_cell(Vector2(b.x, b.z))
+		var to := _path_cell(hall)
+		var c := from
+		cells[c] = true
+		while c.x != to.x:
+			c.x += signi(to.x - c.x)
+			cells[c] = true
+		while c.y != to.y:
+			c.y += signi(to.y - c.y)
+			cells[c] = true
+	# Keine Kachel unter Gebäuden, an Quellen oder am Hang.
+	for c in cells.keys():
+		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
+		var bad := false
+		for b in game.buildings:
+			if mid.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.4:
+				bad = true
+		for nd in game.nodes:
+			if int(nd.left) > 0 and mid.distance_to(Vector2(nd.x, nd.z)) < 2.4:
+				bad = true
+		var lo := 1e9
+		var hi := -1e9
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
+			var h := ground(mid.x + o.x, mid.y + o.y)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+		if bad or hi - lo > 0.35:
+			cells.erase(c)
+	for c in cells:
+		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
+		var k: Dictionary = Dekor.weg_kachel("pfad", cells.has(c + Vector2i(-1, 0)), cells.has(c + Vector2i(0, 1)),
+			cells.has(c + Vector2i(1, 0)), cells.has(c + Vector2i(0, -1)))
+		var mi := MeshInstance3D.new()
+		mi.mesh = Dekor.dekor_mesh(str(k.typ))
+		mi.material_override = Dekor.material()
+		mi.rotation.y = float(k.dreh)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var top := -1e9
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
+			top = maxf(top, ground(mid.x + o.x, mid.y + o.y))
+		mi.position = Vector3(mid.x, top - 0.02, mid.y)
+		_paths.add_child(mi)
+
+
+## Anzahl der Pfadkacheln (Test).
+func path_tiles() -> int:
+	return 0 if _paths == null else _paths.get_child_count()
+
+
+func _walkable(x: float, z: float) -> bool:
+	if absf(x) > game.half - 3.0 or absf(z) > game.half - 3.0:
+		return false
+	for b in game.buildings:
+		if Vector2(x, z).distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.8:
+			return false
+	return true
+
+
+func _build_animals() -> void:
+	leben = TierLeben.new()
+	leben.name = "Tiere"  # i18n: aus
+	leben.keim = absi(int(game.seed_value)) % 9973 + 1
+	leben.boden = func(x, z): return ground(x, z)
+	leben.begehbar = func(x, z): return _walkable(x, z)
+	add_child(leben)
+	for pt in game.patches:
+		var kind := str(pt.kind)
+		if kind in ["fels", "korn", "heide", "wiese"]:
+			leben.besiedle(kind, Vector3(pt.x, 0.0, pt.z), float(pt.r) * 0.8, 0.7)
+	# Wild im Wald: feste Stellen rund um die Lichtung, dort wo wirklich Wald steht.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	var placed := 0
+	for k in 200:
+		if placed >= WILD_SPOTS:
+			break
+		var at := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(40.0, game.half - 20.0)
+		if game.biome_at(at.x, at.y) == "wald":
+			leben.besiedle("wald", Vector3(at.x, 0.0, at.y), 12.0, 0.6)
+			placed += 1
+
+
+## Hoftiere ziehen ein, sobald Acker oder Pferch stehen.
+func _sync_farm() -> void:
+	for b in game.buildings:
+		var id := int(b.id)
+		if _farm.has(id) or not bool(b.done):
+			continue
+		var at := Vector3(b.x, 0.0, b.z)
+		var r := float(game.btype(b).radius)
+		match str(b.type):
+			"acker":
+				_farm[id] = leben.rudel("huhn", at, r + 3.0, 4) + [leben.tier("hahn", at + Vector3(r + 1.5, 0, 0), r + 3.0)]
+			"pferch":
+				_farm[id] = [leben.tier("esel", at + Vector3(r + 2.0, 0, 1.0), r + 4.0)]
+			"dorfplatz":
+				_farm[id] = leben.rudel("schwein", at + Vector3(-r - 3.0, 0, 2.0), 3.0, 2)
+
+
 func _sync_buildings() -> void:
 	var seen := {}
 	for b in game.buildings:
@@ -845,6 +1019,14 @@ func _sync_buildings() -> void:
 			if float(e.pop) == 0.0:
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
 			body_mi.material_override = _plain
+			wetter.belege(body_mi)
+			# Fackeln am Dorfplatz und an den großen Häusern: Sie brennen von selbst, wenn es dunkel wird.
+			if _torches < TORCHES and str(b.type) in ["dorfplatz", "kaserne", "lager", "schmiede"]:
+				_torches += 1
+				var torch: Node3D = wetter.lichter.fackel()
+				var fp2 := footprint(str(b.type))
+				torch.position = Vector3(fp2.x * 0.5 + 0.3, 0.0, fp2.y * 0.5 + 0.3)
+				(e.root as Node3D).add_child(torch)
 			if str(b.type) == "huette":
 				_smoke(e.root, Vector3(0.8, 3.0, -0.5))
 			elif str(b.type) == "schmiede":
@@ -1055,6 +1237,9 @@ func screen_of(at: Vector2, up := 0.0) -> Vector2:
 
 func sync() -> void:
 	_sync_buildings()
+	_sync_stock()
+	_sync_paths()
+	_sync_farm()
 	_refresh_nodes()
 
 
@@ -1071,6 +1256,14 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_graze()
 	_fly()
 	BiMesh.setze_wind(0.0 if reduced else 1.0)
+	if running:
+		_weather(delta)
+	leben.set_process(running)
+	leben.ruhig = reduced
+	var near: Array = []
+	for isl in game.islanders:
+		near.append(Vector3(isl.x, 0.0, isl.z))
+	leben.stoerer = near
 	_place_camera(false, delta)
 	if _marker.visible:
 		var m := _marker.material_override as StandardMaterial3D
