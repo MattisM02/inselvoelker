@@ -169,7 +169,7 @@ Die Namen `WOOD…`, `BRASS…`, `PARCHMENT…` stammen aus dem früheren Stil u
 - **Rot** (`RED`) heißt „fehlt“ oder „weniger“, **Grün** (`GREEN`) „Plus“ auf Pergament; auf dunkel stehen dafür `WARN` und `OK`. Dazu kommt immer ein Zeichen (Menge, Strich, Haken); Farbe allein trägt nie eine Auskunft.
 - **Abdunkelung** (`SCRIM`, Mulde mit 78 % Deckkraft) hinter jeder Tafel, die über dem Spiel liegt; leichte Stufe `SCRIM_LIGHT` (58 %) für Tafeln, die man nur ansieht. Nie reines Schwarz.
 - **Nicht verfügbar**: Bild mit `OFF_TINT` einfärben, Schrift `ASH_TEXT`; eine leere Münze steht mit 45 % Deckkraft, ihre Null in `#a09479`.
-- **Volksfarben** bleiben wie in `data/balance.json` (Handelsliga `#E07A2E`, Bergvolk `#76132F`, Waldläufer `#FFAEC9`, Seefahrerbund `#6AA3E0`). Sie stehen nur im Wappenschild; jedes Schild hat einen hellen Papierrand, damit auch Weinrot und Purpur auf dunklem Grund klar stehen. Für Linien und Namen auf dunkel gibt es aufgehellte Töne (`KtArt.PEOPLE_LIGHT`, `UITheme.people_text`).
+- **Volksfarben** bleiben wie in `data/balance.json` (Handelsliga `#E07A2E`, Bergvolk `#76132F`, Waldläufer `#FFAEC9`, Seefahrerbund `#2F62AE`). Sie stehen nur im Wappenschild; jedes Schild hat einen hellen Papierrand, damit auch Weinrot und Purpur auf dunklem Grund klar stehen. Für Linien und Namen auf dunkel gibt es aufgehellte Töne (`KtArt.PEOPLE_LIGHT`, `UITheme.people_text`).
 - **Rohstoffe** (Münze hell / dunkel): Holz `#bfcc98` / `#93a66e`, Lehm `#c47f60` / `#99502f`, Wolle `#f4eeda` / `#d6ccb0`, Getreide `#ecc96a` / `#c99c38`, Erz `#b3c0c6` / `#84959d`. **Waren**: Bretter `#cdb07c`, Ziegel `#d58a66`, Tuch `#bccdd0`, Brot `#e6bb78`, Quader `#cfcabb` (`KtArt.COINS`).
 
 ### Kontrast (gemessen, WCAG; geprüft in `tests/run_tests.gd`)
