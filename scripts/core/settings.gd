@@ -176,7 +176,8 @@ static func clean_last_game(raw: Dictionary) -> Dictionary:
 	return out
 
 
-## Gemerkte Plätze einer Runde: höchstens 4 Einträge {people, bot, level}; alles andere fällt weg.
+## Gemerkte Plätze einer Runde: höchstens 4 Einträge {people, bot, level, name (nur selbst gewählte Namen
+## von Menschen)}; alles andere fällt weg.
 static func clean_last_seats(raw) -> Array:
 	var out: Array = []
 	if typeof(raw) != TYPE_ARRAY:
@@ -187,6 +188,8 @@ static func clean_last_seats(raw) -> Array:
 		var e := {"people": str(st.people), "bot": typeof(st.get("bot")) == TYPE_BOOL and st.bot}
 		if e.bot:
 			e["level"] = str(st.get("level", ""))
+		elif typeof(st.get("name")) == TYPE_STRING and st.name != "":
+			e["name"] = str(st.name).left(24)
 		out.append(e)
 	return out
 

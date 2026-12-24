@@ -2806,7 +2806,7 @@ func test_settings() -> void:
 	# Wie zuletzt: Wahl aus „Neues Spiel“ und die letzte Runde je Modus überstehen Speichern und Laden.
 	var s2 := Settings.defaults()
 	s2.last_game = {"mode": "archipel", "controllers": 2, "players": 3, "board": "gross", "win": 12, "win_touched": true}
-	s2.last_seats = {"classic": [{"people": "bergvolk", "bot": false}, {"people": "handelsliga", "bot": true, "level": "hard"}]}
+	s2.last_seats = {"classic": [{"people": "bergvolk", "bot": false, "name": "Mia"}, {"people": "handelsliga", "bot": true, "level": "hard"}]}
 	eq(Settings.save_settings(s2, TEST_SETTINGS), OK, "speichern mit letzter Runde")
 	eq(Settings.load_settings(TEST_SETTINGS), s2, "letzte Wahl und letzte Runde bleiben")
 	var odd := Settings.sanitize({"last_game": {"mode": "quatsch", "controllers": 9, "board": "winzig", "fremd": 1},

@@ -288,12 +288,13 @@ func _test_keyboard_join_any_key(lobby) -> void:
 ## damals, und Start füllt wieder auf so viele Plätze auf wie beim letzten Mal.
 func _test_like_last_time(lobby) -> void:
 	var ids: Array = lobby._people_ids
-	lobby.defaults["last_seats"] = [{"people": ids[2], "bot": false}, {"people": ids[0], "bot": true, "level": "hard"},
+	lobby.defaults["last_seats"] = [{"people": ids[2], "bot": false, "name": "Mia"}, {"people": ids[0], "bot": true, "level": "hard"},
 		{"people": ids[1], "bot": true, "level": "easy"}, {"people": ids[3], "bot": true, "level": "hard"}]
 	lobby.reset()
 	lobby._started = false
 	InputRouter.pressed.emit(0, &"accept")
 	eq(lobby._seats[0].idx, 2, "Beitritt: Volk vom letzten Mal")
+	eq(lobby.seat_name(0), "Mia", "Beitritt: selbst gewählter Name vom letzten Mal")
 	InputRouter.pressed.emit(0, &"accept")
 	var started: Array = []
 	var on_start := func(seats: Array, _o: Dictionary): started.append(seats)
@@ -312,6 +313,7 @@ func _test_like_last_time(lobby) -> void:
 	InputRouter.pressed.emit(1, &"accept")
 	eq(lobby._seats[0].idx, 2, "erster Mensch: Volk vom letzten Mal")
 	check(lobby._seats[1].idx != 2, "zweiter Mensch: ein anderes, freies Volk")
+	eq(lobby.seat_name(1), "Spieler 2", "zweiter Mensch: kein fremder Name")
 	eq(lobby._fill_seats(), lobby.min_seats(), "andere Zahl Menschen: kleinste Runde")
 	# Volk vom letzten Mal schon vergeben: wie bisher das erste freie.
 	lobby.defaults["last_seats"] = [{"people": ids[1], "bot": false}, {"people": ids[1], "bot": false}]
@@ -1931,6 +1933,20 @@ func test_bar_shortcuts() -> void:
 	press(&"back")
 	await frames(1)
 	check(gs._widget_bar, "B führt zurück zur Aktionsleiste (mode %s, widget %s)" % [gs.mode, str(gs._widget)])
+	# QoL: Im selben Zug bleibt die Auswahl auf der zuletzt benutzten Aktion, solange sie noch geht.
+	if gs._widget_bar:
+		eq(gs._widget.current().get("id"), "trade_menu", "zurück aus dem Handel: Auswahl bleibt auf Handeln")
+		g.players[p].res = [0, 0, 2, 2, 2]
+		gs._main_menu()
+		gs._widget.select("dev")
+		press(&"accept")
+		await frames(2)
+		if check(gs._widget_bar, "nach dem Kartenkauf: Aktionsleiste"):
+			eq(gs._widget.current().get("id"), "dev", "eine Karte gekauft: Auswahl bleibt auf „Karte kaufen“")
+			press(&"accept")
+			await frames(2)
+			check(gs._widget_bar and gs._widget.current().get("id") != "dev" and gs._widget.current().get("enabled", true),
+				"nicht mehr bezahlbar: Auswahl geht auf die erste mögliche Aktion")
 	_main.queue_free()
 	await frames(2)
 
