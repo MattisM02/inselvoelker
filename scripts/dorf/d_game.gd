@@ -58,6 +58,14 @@ var patches: Array = []
 ## schicken ab und zu einen Trupp, der aus dem größten Vorrat stiehlt, und lassen sich mit Wachen am Banner räumen.
 var wild := "aus"
 var camps: Array = []
+## Nebel: je Spieler ein Raster (FOG_CELL Meter) mit 1 = erkundet. Was einmal gesehen ist, bleibt offen.
+## Folgt nur aus dem Stand (Bewohner, Gebäude), Host und Gäste rechnen gleich. Computer sehen alles.
+const FOG_CELL := 4.0
+const FOG_EVERY := 10
+var fog_n := 0
+var seen: Array = []
+## Zählt hoch, sobald sich der Nebel eines Spielers lichtet (die Ansicht malt dann neu).
+var seen_rev: Array = []
 ## Vom Spieler gesetzter Schmuck: Zäune, Mauern, Tore (Abschnitte entlang ihrer Richtung) und Einzelteile.
 ## {"id", "type", "p", "x", "z", "rot"}; rot in Achtelschritten. Ohne Baustelle, ohne Arbeit: steht sofort.
 var decor: Array = []
@@ -107,6 +115,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 	_build_ground()
 	_scatter(rng)
 	_place_camps()
+	_reset_fog()
 	for p in n:
 		var s: Vector2 = players[p].start
 		var b := _add_building("dorfplatz", p, s.x, s.y, 0, true)
@@ -1103,6 +1112,9 @@ func step() -> void:
 		_step_islander(isl)
 	for c in camps:
 		_step_camp(c)
+	if tick % FOG_EVERY == 0:
+		for p in players.size():
+			_scout(p)
 	for p in players.size():
 		if has_offer(p) and (tick >= int(players[p].offer[2]) or int(players[p].res[int(players[p].offer[0])]) < trade_lot()):
 			_end_offer(p)
@@ -1372,6 +1384,67 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	return at.distance_to(to)
 
 
+# --- Nebel ------------------------------------------------------------------------
+
+func _reset_fog() -> void:
+	fog_n = int(ceil(half * 2.0 / FOG_CELL))
+	seen = []
+	seen_rev = []
+	for p in players.size():
+		var a := PackedByteArray()
+		a.resize(fog_n * fog_n)
+		seen.append(a)
+		seen_rev.append(0)
+		_reveal(p, players[p].start, float(cfg.map.clearing) * 1.35)
+
+
+func fog_cell(x: float, z: float) -> Vector2i:
+	return Vector2i(clampi(int(floor((x + half) / FOG_CELL)), 0, fog_n - 1), clampi(int(floor((z + half) / FOG_CELL)), 0, fog_n - 1))
+
+
+## Hat der Spieler diese Stelle schon gesehen? (Ohne Nebel-Raster: ja.)
+func explored(p: int, x: float, z: float) -> bool:
+	if p < 0 or p >= seen.size():
+		return true
+	var c := fog_cell(x, z)
+	return (seen[p] as PackedByteArray)[c.y * fog_n + c.x] != 0
+
+
+## Wie weit man sieht (Meter): Bewohner, Wächter weiter, Gebäude um ihren Grundriss.
+func sight_of(isl: Dictionary) -> float:
+	var f: Dictionary = cfg.get("fog", {})
+	return float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
+
+
+func _reveal(p: int, at: Vector2, r: float) -> void:
+	var a: PackedByteArray = seen[p]
+	var lo := fog_cell(at.x - r, at.y - r)
+	var hi := fog_cell(at.x + r, at.y + r)
+	var changed := false
+	for j in range(lo.y, hi.y + 1):
+		for i in range(lo.x, hi.x + 1):
+			var k := j * fog_n + i
+			if a[k] != 0:
+				continue
+			var mid := Vector2(-half + (i + 0.5) * FOG_CELL, -half + (j + 0.5) * FOG_CELL)
+			if mid.distance_to(at) <= r + FOG_CELL * 0.5:
+				a[k] = 1
+				changed = true
+	if changed:
+		seen[p] = a
+		seen_rev[p] = int(seen_rev[p]) + 1
+
+
+func _scout(p: int) -> void:
+	for isl in islanders:
+		if int(isl.p) == p:
+			_reveal(p, Vector2(isl.x, isl.z), sight_of(isl))
+	var extra := float((cfg.get("fog", {}) as Dictionary).get("building", 8.0))
+	for b in buildings:
+		if int(b.p) == p:
+			_reveal(p, Vector2(b.x, b.z), float(btype(b).radius) + extra)
+
+
 # --- Räuberlager -------------------------------------------------------------------
 
 ## Werte der Räuber für eine Stufe ({} = keine Räuber).
@@ -1618,10 +1691,17 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "camps": camps.duplicate(true)}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "camps": camps.duplicate(true), "seen": _fog_out()}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
+func _fog_out() -> Array:
+	var out: Array = []
+	for a in seen:
+		out.append(Marshalls.raw_to_base64(a))
+	return out
+
+
 func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
@@ -1719,4 +1799,16 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn))})
 	decor_rev += 1
 	_build_ground()
+	# Nebel (fehlt in älteren Ständen: dann vom Dorfplatz und vom heutigen Stand aus neu erkundet).
+	_reset_fog()
+	var fog = d.get("seen", [])
+	if fog is Array and (fog as Array).size() == players.size():
+		for p in players.size():
+			var raw := Marshalls.base64_to_raw(str(fog[p])) if fog[p] is String else PackedByteArray()
+			if raw.size() == fog_n * fog_n:
+				for k in raw.size():
+					raw[k] = 1 if raw[k] != 0 or (seen[p] as PackedByteArray)[k] != 0 else 0
+				seen[p] = raw
+	for p in players.size():
+		_scout(p)
 	return true

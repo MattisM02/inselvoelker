@@ -138,6 +138,13 @@ var _built := {}
 var _prev := {}
 ## Räuberlager in der Ansicht: je Lager Zelte, Ruine, Flamme; die Räuber als eine Figurengruppe.
 var _camp_vis := {}
+## Nebel als Wolkendecke über unerkundetem Land. fog_for: die Menschen an diesem Bildschirm (zu zweit: was einer
+## gesehen hat, ist für beide offen).
+var fog_for: Array = [0]
+var _fog_img: Image
+var _fog_tex: ImageTexture
+var _fog_mat: ShaderMaterial
+var _fog_seen := []
 var _bandits: MultiMesh
 var _party_prev := {}
 var _bandit_yaw := {}
@@ -172,6 +179,7 @@ func build(g: DGame) -> void:
 	_build_birds()
 	_build_people()
 	_build_camps()
+	_build_fog()
 	_build_marker()
 	camera = _new_camera()
 	views = [{"kam": kam, "camera": camera}]
@@ -533,6 +541,118 @@ func _build_deco() -> void:
 
 
 # --- Insulaner --------------------------------------------------------------------
+
+const FOG_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_always, shadows_disabled;
+uniform sampler2D fog : filter_linear, repeat_disable;
+uniform float origin = -170.0;
+uniform float span = 340.0;
+uniform float zeit = 0.0;
+uniform vec4 tone : source_color = vec4(0.92, 0.93, 0.94, 1.0);
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y += sin(wpos.x * 0.23 + zeit * 0.15) * sin(wpos.z * 0.19 - zeit * 0.11) * 0.9;
+}
+void fragment() {
+	vec2 uv = (wpos.xz - origin) / span;
+	float open = texture(fog, uv).r;
+	float n = sin(wpos.x * 0.31 + zeit * 0.2) * sin(wpos.z * 0.27 - zeit * 0.17) * 0.5 + 0.5;
+	float a = smoothstep(0.3, 0.7, 1.0 - open + (n - 0.5) * 0.3);
+	if (a < 0.03) {
+		discard;
+	}
+	ALBEDO = mix(tone.rgb * 0.86, tone.rgb, n);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	ALPHA = a;
+}
+"""
+
+
+## Wolkendecke: ein Netz über dem ganzen Land, je Ecke ein Stück über dem höchsten Boden ringsum. Wie dicht sie ist,
+## sagt ein kleines Bild (ein Bildpunkt je Nebelfeld), weich gefiltert.
+func _build_fog() -> void:
+	var n := game.fog_n
+	if n <= 0:
+		return
+	_fog_img = Image.create(n, n, false, Image.FORMAT_L8)
+	_fog_img.fill(Color.BLACK)
+	_fog_tex = ImageTexture.create_from_image(_fog_img)
+	_fog_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = FOG_SHADER
+	_fog_mat.shader = sh
+	_fog_mat.set_shader_parameter("fog", _fog_tex)
+	_fog_mat.set_shader_parameter("origin", -game.half)
+	_fog_mat.set_shader_parameter("span", game.fog_n * DGame.FOG_CELL)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := DGame.FOG_CELL
+	var h0 := -game.half
+	var top := PackedFloat32Array()
+	top.resize((n + 1) * (n + 1))
+	for j in n + 1:
+		for i in n + 1:
+			var x := h0 + i * c
+			var z := h0 + j * c
+			var hi := ground(x, z)
+			for o in [Vector2(c, 0), Vector2(-c, 0), Vector2(0, c), Vector2(0, -c)]:
+				hi = maxf(hi, ground(x + o.x, z + o.y))
+			top[j * (n + 1) + i] = hi + 7.5
+	for j in n:
+		for i in n:
+			var x0 := h0 + i * c
+			var z0 := h0 + j * c
+			var a := Vector3(x0, top[j * (n + 1) + i], z0)
+			var b := Vector3(x0 + c, top[j * (n + 1) + i + 1], z0)
+			var d := Vector3(x0, top[(j + 1) * (n + 1) + i], z0 + c)
+			var e := Vector3(x0 + c, top[(j + 1) * (n + 1) + i + 1], z0 + c)
+			for v in [a, b, d, b, e, d]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Nebel"  # i18n: aus
+	mi.mesh = st.commit()
+	mi.material_override = _fog_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_fog_seen = []
+	_update_fog()
+
+
+func _update_fog() -> void:
+	if _fog_img == null:
+		return
+	_fog_mat.set_shader_parameter("zeit", 0.0 if reduced else _clock)
+	var revs: Array = []
+	for p in fog_for:
+		revs.append(int(game.seen_rev[p]) if p >= 0 and p < game.seen_rev.size() else -1)
+	if revs == _fog_seen:
+		return
+	_fog_seen = revs
+	var n := game.fog_n
+	var data := PackedByteArray()
+	data.resize(n * n)
+	for p in fog_for:
+		if p < 0 or p >= game.seen.size():
+			continue
+		var a: PackedByteArray = game.seen[p]
+		for k in a.size():
+			if a[k] != 0:
+				data[k] = 255
+	_fog_img.set_data(n, n, false, Image.FORMAT_L8, data)
+	_fog_tex.update(_fog_img)
+
+
+## Ist die Stelle für die Menschen an diesem Bildschirm schon erkundet?
+func fog_open(x: float, z: float) -> bool:
+	for p in fog_for:
+		if game.explored(p, x, z):
+			return true
+	return fog_for.is_empty()
+
 
 ## Räuberlager: Zelte und Feuer je Lager, die Räuber (graue Kapuzen) als eigene Figurengruppe.
 func _build_camps() -> void:
@@ -1612,6 +1732,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
 	_update_people(alpha, delta)
 	_update_camps(alpha, delta)
+	_update_fog()
 	_graze()
 	_fly()
 	BiMesh.setze_wind(0.0 if reduced else 1.0)

@@ -218,6 +218,7 @@
     "lot": 5,
     "offer_seconds": 45
   },
+  "fog": {"islander": 10.0, "guard": 14.0, "building": 8.0},
   "bandits": {
     "camps": 3,
     "r": 4.5,

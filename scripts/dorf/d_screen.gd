@@ -233,6 +233,7 @@ func _begin() -> void:
 	ton = DorfTon.new()
 	add_child(ton)
 	ton.verbinde(game, me)
+	world.fog_for = [me]
 	world.figur.connect(ton.melde_figur)
 	_listen()
 
@@ -282,6 +283,8 @@ func _open_pane(p: int, device: int) -> void:
 	pane.world = world
 	pane.ton = ton
 	pane.me = p
+	if not world.fog_for.has(p):
+		world.fog_for.append(p)
 	pane.settings = settings
 	pane._device = device
 	pane.devices = [device]
@@ -518,14 +521,15 @@ func _aim() -> void:
 			if _painting and _ghost_valid and _ghost_at.distance_to(_painted) > 0.5 and _paintable(hud.ghost):
 				_place()
 		elif hud.ghost == "banner":
+			# Das Banner darf in den Nebel: Wächter erkunden.
 			_ghost_valid = game.why_not(me, "rally", [_ghost_at.x, _ghost_at.y]) == ""
 		else:
-			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
+			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == "" and game.explored(me, _ghost_at.x, _ghost_at.y)
 		hud.ghost_ok = _ghost_valid
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick)
 		return
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
-	var target: Dictionary = {} if at == null else world.target_at(at, (TOUCH_REACH if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
+	var target: Dictionary = {} if at == null or not game.explored(me, at.x, at.y) else world.target_at(at, (TOUCH_REACH if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
 		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res") and not game.btype(b).has("craft")):
