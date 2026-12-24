@@ -16,6 +16,7 @@ const BoardView = preload("res://scripts/view/board_view.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
+const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 const P := Game.Phase
 
 var passed := 0
@@ -40,6 +41,7 @@ func _ready() -> void:
 		await test_touch_scale()
 		await test_finger_tip()
 		test_touch_options()
+		await test_touch_keyboards()
 	router.set_touch_mode(false)
 	TestSaves.clear(saves)
 	print("TOUCH_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -558,4 +560,69 @@ func test_touch_options() -> void:
 		eq(o.rows.has("hold_to_show"), f == 0, "Optionen %s: Zeile „nur beim Halten“" % ("mit Finger" if f == 1 else "ohne Finger"))
 		o.free()
 	TouchScale.force = 0
+
+
+## Kleinste Taste (Breite, Höhe) in CSS-Punkten bei Handy quer 844×390 mit Finger (Canvas 1246×576, Maßstab 0,677).
+func _min_key(rows: Array) -> Vector2:
+	var m := Vector2(INF, INF)
+	for line in rows:
+		for b in line:
+			var r: Rect2 = (b as Control).get_global_transform_with_canvas() * Rect2(Vector2.ZERO, (b as Control).size)
+			m = m.min(r.size)
+	return m * (390.0 / 576.0)
+
+
+## T5: Namens- und Code-Tastatur mit Finger am Handy quer: große Tafel mittig, Tasten rund 44 Punkte, ganz im Bild.
+func test_touch_keyboards() -> void:
+	var keep_text := preload("res://scripts/ui/ui_theme.gd").text_scale
+	preload("res://scripts/ui/ui_theme.gd").text_scale = TouchScale.TEXT
+	for f in [0, 1]:
+		TouchScale.force = f
+		var vp := SubViewport.new()
+		vp.size = Vector2i(1246, 576)
+		add_child(vp)
+		var lobby = LobbyScript.new()
+		vp.add_child(lobby)
+		await frames(3)
+		lobby.handle_pressed(-1, &"accept")
+		await frames(2)
+		lobby.open_name_entry(0)
+		await frames(4)
+		var e = lobby.name_entry(-1)
+		if check(e != null, "Namenstafel offen (%s)" % ("Finger" if f == 1 else "Maus")):
+			eq(e.compact, f == 0, "Finger: große Tafel statt der kleinen in der Karte")
+			var k := _min_key(e._rows.slice(e.quick_rows().size()))
+			var fb = e.find_children("Einpassen", "", true, false)
+			if not fb.is_empty():
+				var pn: Control = fb[0].get_child(0)
+				print("touch_test: Namenstafel braucht %s, Faktor %.2f, Text %s, Zeilen %s" % [pn.get_combined_minimum_size(), fb[0].factor(), e._text_l.get_combined_minimum_size(), e._rows_box.get_combined_minimum_size()])
+			if f == 1:
+				check(k.x >= 44.0 and k.y >= 36.0, "Finger: Namenstasten groß genug (%.0f × %.0f Punkte)" % [k.x, k.y])
+				var view := Rect2(Vector2.ZERO, Vector2(vp.size))
+				for line in e._rows:
+					for b in line:
+						check(view.encloses((b as Control).get_global_rect()), "Namenstaste „%s“ im Bild" % b.get_child(0).text)
+				eq(e.get_parent(), lobby, "große Tafel liegt über der Lobby")
+		vp.queue_free()
+		await frames(2)
+		vp = SubViewport.new()
+		vp.size = Vector2i(1246, 576)
+		add_child(vp)
+		var c = CodeEntry.new()
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vp.add_child(center)
+		center.add_child(c)
+		await frames(4)
+		var ck := _min_key(c._rows)
+		if f == 1:
+			check(ck.x >= 44.0 and ck.y >= 32.0, "Finger: Code-Tasten groß (%.0f × %.0f Punkte)" % [ck.x, ck.y])
+		else:
+			check(not c.finger, "ohne Finger: Code-Tastatur wie bisher")
+		check(Rect2(Vector2.ZERO, Vector2(vp.size)).encloses(c.get_global_rect()), "Code-Tafel ganz im Bild")
+		print("touch_test: Code-Tasten %s: %s" % ["Finger" if f == 1 else "Maus", ck])
+		vp.queue_free()
+		await frames(2)
+	TouchScale.force = 0
+	preload("res://scripts/ui/ui_theme.gd").text_scale = keep_text
 

@@ -28,7 +28,7 @@ const KEY_ROWS: Array = [
 const DEAD_KEYS := ["0", "1", "I", "L", "O", "U"]
 const KEY_PX := Vector2(60, 52)
 ## Mit Finger: breitere, höhere Tasten (Platz in der Breite ist am Handy quer genug), damit kein Fehlgriff passiert.
-const TOUCH_KEY_PX := Vector2(86, 62)
+const TOUCH_KEY_PX := Vector2(90, 62)
 const DEAD_NOTE := "0, O, 1, I, L und U kommen im Code nicht vor."
 const HINT := "Graue Tasten: Diese Zeichen kommen in Codes nie vor."
 const INTRO := "Einladungscode vom Host eingeben:"
@@ -78,7 +78,9 @@ func _ready() -> void:
 func _fit() -> void:
 	if not is_inside_tree():
 		return
-	var room := get_viewport().get_visible_rect().size - RESERVED * Vector2(1.0, UITheme.text_scale)
+	# Mit Finger ist die Tastenzeile darunter flacher (Knöpfe ohne Tastenbilder): weniger Rand.
+	var reserved := Vector2(RESERVED.x, 120.0) if finger else RESERVED
+	var room := get_viewport().get_visible_rect().size - reserved * Vector2(1.0, UITheme.text_scale)
 	_build(1.0)
 	var need := get_combined_minimum_size()
 	var k := clampf(minf(room.x / need.x, room.y / need.y), 0.4, 1.0)

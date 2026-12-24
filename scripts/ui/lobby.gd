@@ -478,6 +478,7 @@ func open_name_entry(seat: int) -> void:
 	# Finger (Handy): große Tafel mittig über der Lobby; die kleine in der Karte hätte Tasten von 20 Punkten.
 	var big := device == KEYBOARD and TouchScale.finger()
 	e.compact = not big
+	e.finger = big
 	e.typing = device == KEYBOARD
 	e.kind = InputRouter.device_kind(device)
 	e.setup(tr("Name für Spieler %d") % (seat + 1) if big else "", str(st.get("name", "")), PlayerNames.default_name(seat))
