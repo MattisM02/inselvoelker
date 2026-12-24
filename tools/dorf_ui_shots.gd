@@ -59,4 +59,27 @@ func _run() -> void:
 	await _shot("bau_panel_tasten")
 	scr._choose_bm(scr.hud.bm_sel)
 	await _shot("bau_geist")
+	scr._stop_ghost()
+	# Profil: eine fertige, einmal ausgebaute Hütte, gewählt.
+	g.players[0].res = [20, 10, 4, 4, 2]
+	var at: Vector2 = g.players[0].start + Vector2(9, 3)
+	for k in 32:
+		var c: Vector2 = g.players[0].start + Vector2.from_angle(TAU * k / 16.0) * (8.0 + k / 16 * 3.0)
+		if g.why_not_place(0, "huette", c.x, c.y, false) == "":
+			at = c
+			break
+	g.cmd(0, "build", ["huette", at.x, at.y, 1])
+	var hut: Dictionary = g.buildings[-1]
+	hut.done = true
+	hut.work = 0
+	g.cmd(0, "upgrade", [int(hut.id)])
+	scr.world.sync()
+	scr.world.cam_at = at
+	scr.world._place_camera(true)
+	scr._select(int(hut.id))
+	scr._aim()
+	await _shot("profil")
+	scr.hud.prof_sel = 2
+	scr.hud.prof_armed = true
+	await _shot("profil_abriss_scharf")
 	get_tree().quit(0)

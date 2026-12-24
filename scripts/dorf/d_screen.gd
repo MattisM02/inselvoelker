@@ -486,7 +486,7 @@ func _cmd(name: String, args: Array) -> bool:
 
 ## Kamerafahrt je Bild (d_steuerung.gd). Die Leiste hält die Richtungstasten fest.
 func _camera_input(delta: float) -> void:
-	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0) and not (hud.tr_open and hud.tr_sel >= 0) and not (hud.bm_open and hud.bm_sel >= 0))
+	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0) and not (hud.tr_open and hud.tr_sel >= 0) and not (hud.bm_open and hud.bm_sel >= 0) and hud.prof_sel < 0)
 
 
 ## Gilt ein Klick an dieser Stelle nicht dem freien Boden? (Oberfläche, Bauteil am Zeiger, Ziel, Pause.)
@@ -550,16 +550,22 @@ func _aim() -> void:
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick)
 		return
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
+	if hud.sel >= 0 and hud.selected().is_empty():
+		_deselect()
 	var target: Dictionary = {} if at == null or not game.explored(me, at.x, at.y) else world.target_at(at, (TOUCH_REACH if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
-		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res") and not game.btype(b).has("craft")):
+		# Eigene Gebäude sind Ziele (Schicken oder Auswählen); der fertige Dorfplatz nicht.
+		if int(b.p) != me or (bool(b.done) and str(b.type) == "dorfplatz"):
 			target = {}
 	if target != hud.hover and not target.is_empty() and str(target.tk) == "b":
 		# Neues eigenes Gebäude unter dem Zeiger.
 		ton.melde("gebaeude_gewaehlt", {"p": me, "art": str(game.building(int(target.t)).type)})
 	hud.hover = target
-	if target.is_empty():
+	if target.is_empty() and not hud.selected().is_empty():
+		# Das gewählte Gebäude bleibt markiert, solange der Zeiger nichts anderes zeigt.
+		world.mark("b", hud.sel, blick)
+	elif target.is_empty():
 		world.mark("", -1, blick)
 	else:
 		world.mark(str(target.tk), int(target.t), blick)
@@ -598,6 +604,12 @@ func _on_pointer(pos: Vector2) -> void:
 		hud.bar_hover = -1
 		InputRouter.claim_pointer(&"d_tr")
 		return
+	hud.prof_hover = hud.prof_hit(pos)
+	if hud.prof_hover >= 0:
+		hud.prof_sel = -1
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_prof" if hud.prof_act(hud.prof_hover) != "" else &"d_none")
+		return
 	hud.bm_hover = hud.bm_hit(pos)
 	if hud.bm_hover >= 0:
 		hud.bm_sel = -1
@@ -634,6 +646,13 @@ func _on_pointer(pos: Vector2) -> void:
 			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
+			if not InputRouter.touch_probe:
+				# Tippen auf ein eigenes Gebäude wählt es gleich (Profil); Tippen ins Leere wählt ab.
+				var own := _own_building(hit)
+				if own >= 0:
+					_select(own)
+				elif hud.sel >= 0:
+					_deselect()
 		var show := not InputRouter.touch_probe
 		if key != "":
 			# Was schon gezeigt ist (auch nach einem Fingerknopf wie Drehen), bestätigt das nächste Tippen.
@@ -649,6 +668,9 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
+	elif at != null and hud.sel >= 0:
+		# Klick ins Leere wählt das Gebäude ab.
+		InputRouter.claim_pointer(&"d_unsel")
 
 
 ## Finger: Bauplätze zählen als dieselbe Stelle, wenn sie in derselben Zelle dieser Größe liegen (Meter).
@@ -719,9 +741,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and cmd != &"d_tr" and cmd != &"d_bm" and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
+		hud.prof_hover = -1
 		hud.bar_hover = -1
 		hud.pal_hover = -1
 		hud.tr_hover = -1
@@ -738,10 +761,16 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_choose_tr(hud.tr_hover)
 		&"d_bm":
 			_choose_bm(hud.bm_hover)
+		&"d_prof":
+			_choose_prof(hud.prof_hover)
+		&"d_unsel":
+			_deselect()
+			Audio.play("ui_back")
 		&"y":
 			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
 			if hud.ghost != "":
 				_stop_ghost()
+			_deselect()
 			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open or hud.tr_open or hud.bm_open
 			hud.pal_open = false
 			hud.pal_sel = -1
@@ -759,6 +788,16 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			elif hud.bm_open and hud.bm_sel >= 0:
 				hud.bm_move(int(cmd == &"right") - int(cmd == &"left"), int(cmd == &"down") - int(cmd == &"up"))
 				Audio.play("ui_move")
+			elif hud.prof_sel >= 0:
+				# Knöpfe des Profils: links/rechts wählt, runter verlässt sie.
+				if cmd == &"down":
+					hud.prof_sel = -1
+				elif cmd != &"up":
+					hud.prof_sel = posmod(hud.prof_sel + (1 if cmd == &"right" else -1), 3)
+				Audio.play("ui_move")
+			elif cmd == &"up" and hud.ghost == "" and hud.bar_sel < 0 and not hud.selected().is_empty():
+				hud.prof_sel = 0
+				Audio.play("ui_move")
 			elif cmd in [&"up", &"down"]:
 				pass
 			elif hud.bar_sel >= 0:
@@ -771,6 +810,8 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_choose_pal(hud.pal_sel)
 			elif hud.bm_open and hud.bm_sel >= 0:
 				_choose_bm(hud.bm_sel)
+			elif hud.prof_sel >= 0:
+				_choose_prof(hud.prof_sel)
 			elif hud.bar_sel >= 0:
 				_choose(hud.bar_sel)
 			elif hud.ghost != "":
@@ -825,6 +866,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			elif hud.bar_sel >= 0:
 				hud.bar_sel = -1
 				Audio.play("ui_back")
+			elif hud.prof_sel >= 0:
+				hud.prof_sel = -1
+				hud.prof_armed = false
+				Audio.play("ui_back")
+			elif hud.sel >= 0:
+				_deselect()
+				Audio.play("ui_back")
 			elif InputRouter.is_escape(device, cmd) or device != InputRouter.KEYBOARD:
 				open_pause(device)
 
@@ -834,6 +882,7 @@ func _choose(i: int) -> void:
 	if i < 0 or i >= hud.slots.size():
 		return
 	var kind := str(hud.slots[i])
+	_deselect()
 	if hud.slot_locked(i):
 		hud.deny(i)
 		Audio.play("not_allowed")
@@ -925,6 +974,68 @@ func _choose_bm(i: int) -> void:
 	_ghost_start()
 	_ghost_rot = 0
 	Audio.play("ui_confirm")
+
+
+## Eigenes Gebäude unter einem Ziel (Nummer; -1 = keins).
+func _own_building(target: Dictionary) -> int:
+	if target.is_empty() or str(target.tk) != "b":
+		return -1
+	var b := game.building(int(target.t))
+	return int(b.id) if not b.is_empty() and int(b.p) == me and not (bool(b.done) and str(b.type) == "dorfplatz") else -1
+
+
+## Wählt ein eigenes Gebäude: Das Profil erscheint links über der Leiste, offene Tafeln schließen.
+func _select(id: int) -> void:
+	if hud.sel != id:
+		hud.prof_armed = false
+		hud.prof_sel = -1
+	hud.sel = id
+	_close_menu()
+	_close_trade()
+	hud.pal_open = false
+	hud.pal_sel = -1
+
+
+func _deselect() -> void:
+	hud.sel = -1
+	hud.prof_sel = -1
+	hud.prof_hover = -1
+	hud.prof_armed = false
+
+
+## Knopf des Profils gedrückt: Ausbauen, Einsatz, Abreißen (zweimal) oder Schließen.
+func _choose_prof(k: int) -> void:
+	var b := hud.selected()
+	var act := hud.prof_act(k)
+	if b.is_empty() or act == "":
+		return
+	if act == "close":
+		_deselect()
+		Audio.play("ui_back")
+		return
+	if hud.prof_locked(k):
+		hud.deny_prof(k)
+		Audio.play("not_allowed")
+		return
+	if k != 2:
+		hud.prof_armed = false
+	match act:
+		"upgrade":
+			if _cmd("upgrade", [int(b.id)]):
+				world.sync()
+				Audio.play("ui_confirm")
+		"enlist":
+			_cmd("enlist", [])
+		"send":
+			if _cmd("send", ["b", int(b.id)]):
+				ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
+		"raze":
+			if not hud.prof_armed:
+				hud.prof_armed = true
+				Audio.play("ui_move")
+			elif _cmd("raze", ["b", int(b.id)]):
+				_deselect()
+				world.sync()
 
 
 func _close_menu() -> void:
@@ -1064,6 +1175,15 @@ func _place() -> void:
 func _send() -> void:
 	if hud.hover.is_empty():
 		return
+	var own := _own_building(hud.hover)
+	if own >= 0:
+		_select(own)
+		# Fertige Häuser ohne Arbeitsplätze werden nur gewählt.
+		if game.slots_at("b", own) <= 0:
+			Audio.play("ui_confirm")
+			return
+	else:
+		_deselect()
 	if _cmd("send", [str(hud.hover.tk), int(hud.hover.t)]):
 		# Der Insulaner, der losgeht, antwortet (der Befehl selbst klingt über den Bus: sent).
 		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
@@ -1097,6 +1217,7 @@ func _show_won(p: int) -> void:
 		scr.hud.pal_open = false
 		scr.hud.pal_sel = -1
 		scr._close_menu()
+		scr._deselect()
 		scr.hud.names = _names()
 		scr.hud.won = p
 		scr.hud.won_sel = -1 if scr._mouse else 0
@@ -1147,7 +1268,7 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"gone":
 			world.fell(int(data.node))
 			world.sync()
-		"built", "canceled":
+		"built", "canceled", "upgraded", "razed":
 			world.sync()
 			Audio.set_music(music_mood())
 		"guard":
@@ -1205,6 +1326,7 @@ func open_pause(device: int) -> void:
 	hud.pal_sel = -1
 	_close_trade()
 	_close_menu()
+	_deselect()
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)

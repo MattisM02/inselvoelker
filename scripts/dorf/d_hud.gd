@@ -37,6 +37,19 @@ var bm_open := false
 var bm_sel := -1
 var bm_hover := -1
 var _deny_bm := -1
+## Profil des gewählten eigenen Gebäudes (links über der Leiste): Wappen, Name, Stufe, Zustand; darunter feste
+## Knöpfe Ausbauen, Einsatz (Kaserne: Wächter ausbilden; mit Arbeitsplätzen: Insulaner schicken), Abreißen, und
+## oben rechts Schließen. Ein Knopf, der hier nichts tut, bleibt grau an seinem Platz.
+const PROF_SIZE := Vector2(300, 168)
+const PROF_BTN := Vector2(84, 62)
+const PROF_CLOSE := 3
+## Nummer des gewählten Gebäudes (-1 = keins), mit Tasten gewählter Knopf und der unter der Maus.
+var sel := -1
+var prof_sel := -1
+var prof_hover := -1
+## Abreißen braucht zwei Drücke: Der erste macht den Knopf scharf (rot).
+var prof_armed := false
+var _deny_prof := -1
 ## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
 const PAL_COLS := 8
 const PAL_SLOT := Vector2(62, 62)
@@ -209,7 +222,7 @@ func hit(pos: Vector2) -> int:
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
-		or (bm_open and bm_panel().has_point(pos)) \
+		or (bm_open and bm_panel().has_point(pos)) or (not selected().is_empty() and prof_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
 
 
@@ -270,11 +283,12 @@ func finger_shown(i: int) -> bool:
 		return false
 	match FINGER_CMDS[i]:
 		&"back":
-			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open
+			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty()
 		&"rb":
 			return ghost != "" and ghost != "abriss"
 		&"x":
-			return ghost == "" and not hover.is_empty() and not pal_open and not tr_open and not bm_open
+			return ghost == "" and not hover.is_empty() and not pal_open and not tr_open and not bm_open \
+				and game.slots_at(str(hover.tk), int(hover.t)) > 0
 		&"accept":
 			# Bestätigen: nur mit Bauteil in der Hand; das Loslassen des Fingers platziert nie.
 			return ghost != ""
@@ -433,10 +447,85 @@ func bm_first() -> int:
 
 func deny_bm(i: int) -> void:
 	_deny = 1.0
+	_deny_prof = -1
 	_deny_slot = -1
 	_deny_pal = -1
 	_deny_tr = -1
 	_deny_bm = i
+
+
+## Das gewählte Gebäude (leer: keins oder nicht mehr da).
+func selected() -> Dictionary:
+	if sel < 0:
+		return {}
+	var b := game.building(sel)
+	return b if not b.is_empty() and int(b.p) == me else {}
+
+
+func prof_panel() -> Rect2:
+	return Rect2(Vector2(14.0, size.y - SLOT.y - 14.0 - 10.0 - PROF_SIZE.y), PROF_SIZE)
+
+
+## Knopf k des Profils: 0 Ausbauen, 1 Einsatz, 2 Abreißen (unten nebeneinander), 3 Schließen (oben rechts).
+func prof_rect(k: int) -> Rect2:
+	var p := prof_panel()
+	if k == PROF_CLOSE:
+		return Rect2(Vector2(p.end.x - 8.0 - 44.0, p.position.y + 8.0), Vector2(44, 44))
+	return Rect2(p.position + Vector2(10.0 + k * (PROF_BTN.x + 8.0), p.size.y - 10.0 - PROF_BTN.y), PROF_BTN)
+
+
+func prof_hit(pos: Vector2) -> int:
+	if selected().is_empty():
+		return -1
+	for k in 4:
+		if prof_rect(k).has_point(pos):
+			return k
+	return -1
+
+
+## Befehl hinter einem Knopf des Profils ("" = tut bei diesem Gebäude nichts).
+func prof_act(k: int) -> String:
+	var b := selected()
+	if b.is_empty():
+		return ""
+	match k:
+		0:
+			return "upgrade" if game.max_level(str(b.type)) > 1 else ""
+		1:
+			if str(b.type) == "kaserne" and bool(b.done):
+				return "enlist"
+			return "send" if game.slots_at("b", int(b.id)) > 0 else ""
+		2:
+			return "raze" if bool(b.done) and str(b.type) != "dorfplatz" else ""
+		PROF_CLOSE:
+			return "close"
+	return ""
+
+
+## Ausgegraut: Der Befehl geht gerade nicht (oder es gibt keinen). Schließen geht immer.
+func prof_locked(k: int) -> bool:
+	var b := selected()
+	match prof_act(k):
+		"upgrade":
+			return game.why_not(me, "upgrade", [int(b.id)]) != ""
+		"enlist":
+			return game.why_not(me, "enlist", []) != ""
+		"send":
+			return game.why_not(me, "send", ["b", int(b.id)]) != ""
+		"raze":
+			return game.why_not(me, "raze", ["b", int(b.id)]) != ""
+		"close":
+			return false
+	return true
+
+
+func deny_prof(k: int) -> void:
+	_deny = 1.0
+	_deny_slot = -1
+	_deny_pal = -1
+	_deny_tr = -1
+	_deny_bm = -1
+	_deny_prof = k
 
 
 func tr_panel() -> Rect2:
@@ -509,6 +598,7 @@ func tr_move(dx: int, dy: int) -> void:
 
 func deny_tr(i: int) -> void:
 	_deny = 1.0
+	_deny_prof = -1
 	_deny_bm = -1
 	_deny_slot = -1
 	_deny_pal = -1
@@ -538,6 +628,7 @@ func pal_move(dx: int, dy: int) -> void:
 
 func deny_pal(i: int) -> void:
 	_deny = 1.0
+	_deny_prof = -1
 	_deny_bm = -1
 	_deny_slot = -1
 	_deny_tr = -1
@@ -600,6 +691,7 @@ func ghost_house() -> bool:
 ## Kurzes rotes Aufleuchten der Kosten (Bau abgelehnt). Der Platz selbst bleibt, wo er ist.
 func deny(i: int) -> void:
 	_deny = 1.0
+	_deny_prof = -1
 	_deny_bm = -1
 	_deny_slot = i
 	_deny_tr = -1
@@ -1017,6 +1109,106 @@ func _small_costs(rect: Rect2, cost: Array, alarm: float) -> void:
 		x += pitch
 
 
+## Das Profil des gewählten Gebäudes.
+func _profile() -> void:
+	var b := selected()
+	if b.is_empty():
+		return
+	var p := prof_panel()
+	_box("tafel", p)
+	var fb := UITheme.font_bold()
+	var id := str(game.players[me].people)
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f")))
+	KtArt.draw(self, KtArt.shield(id, 28.0), Rect2(p.position + Vector2(12, 12), Vector2(28, 28)))
+	# Der Name folgt der Stufe (ausgebaute Hütte: Wohnhaus mittel, groß).
+	var looks: Array = (game.btype(b).get("up", {}) as Dictionary).get("look", [])
+	var look := str(looks[mini(game.level(b) - 2, looks.size() - 1)]) if game.level(b) >= 2 and not looks.is_empty() else str(b.type)
+	var name := tr(Gebaeude.name_von(look)) if Gebaeude.ARTEN.has(look) else str(b.type)
+	_txt(fb, p.position + Vector2(48, 31), name, 18, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - 48.0 - 60.0)
+	# Stufe: volle und leere Punkte unter dem Namen.
+	var top := game.max_level(str(b.type))
+	for k in top:
+		var c := p.position + Vector2(54 + k * 14, 46)
+		if k < game.level(b):
+			draw_circle(c, 4.5, UITheme.GOLD_LIGHT, true, -1.0, true)
+		else:
+			draw_circle(c, 4.5, UITheme.GOLD_SHADE, false, 1.4, true)
+	# Zustand: Baufortschritt, Ertrag mit Arbeitern, Schlafplätze, Wächter, Waffen.
+	var y := p.position.y + 74.0
+	var x := p.position.x + 16.0
+	if not bool(b.done):
+		var full := maxf(1.0, float(game.btype(b).work))
+		var grown := clampf(1.0 - float(b.work) / full, 0.0, 1.0)
+		_glyph("bauen", Vector2(x + 12, y), UITheme.GOLD_LIGHT)
+		var bar := Rect2(x + 34, y - 5, 150, 10)
+		draw_rect(bar, Color(0.05, 0.04, 0.02, 0.55))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * grown, bar.size.y)), UITheme.GOLD_LIGHT)
+		x += 200.0
+	else:
+		var r := Res.KEYS.find(str(game.btype(b).get("res", "")))
+		if r >= 0:
+			draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
+			x += 32.0
+		if game.btype(b).has("craft"):
+			_arm(Vector2(x + 8, y), 18.0, UITheme.GOLD_LIGHT)
+			_txt(fb, Vector2(x + 20, y + 6), str(game.arms(me)), 17, UITheme.GOLD_LIGHT)
+			x += 50.0
+		var beds := int(game.btype(b).get("beds", 0)) + game.level_bonus(b, "beds")
+		if beds > 0:
+			_person(Vector2(x + 8, y + 1), 22.0, light)
+			_txt(fb, Vector2(x + 20, y + 7), str(beds), 17, UITheme.GOLD_LIGHT)
+			x += 50.0
+		if str(b.type) == "kaserne":
+			_shield(Vector2(x + 8, y), 9.0, light)
+			_txt(fb, Vector2(x + 20, y + 7), str(game.guards(me).size()), 17, UITheme.GOLD_LIGHT)
+			x += 50.0
+	var total := game.slots_at("b", int(b.id))
+	var busy := game.workers_at("b", int(b.id), me)
+	for k in total:
+		_person(Vector2(x + 8 + k * 20, y + 1), 20.0, light if k < busy else UITheme.GOLD_SHADE, k >= busy)
+	# Knöpfe.
+	for k in 4:
+		var rect := prof_rect(k)
+		var act := prof_act(k)
+		var locked := prof_locked(k)
+		var state := ""
+		if k == 2 and prof_armed:
+			state = "selected"
+		elif k == prof_sel or k == prof_hover:
+			state = "focus"
+		elif locked:
+			state = "disabled"
+		_box("neutral", rect, state)
+		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
+		var c := rect.get_center() + Vector2(0, -8 if k != PROF_CLOSE else 0)
+		var alarm := _deny if k == _deny_prof else 0.0
+		match k:
+			0:
+				# Pfeil nach oben über einem Giebel.
+				_line([c + Vector2(-14, 12), c + Vector2(-14, 4), c + Vector2(0, -6), c + Vector2(14, 4), c + Vector2(14, 12)], col)
+				_line([c + Vector2(0, 10), c + Vector2(0, -16)], col, 2.4)
+				_line([c + Vector2(-6, -10), c + Vector2(0, -16), c + Vector2(6, -10)], col, 2.4)
+				if act != "":
+					_small_costs(rect, game.upgrade_cost(b), alarm)
+			1:
+				if act == "enlist":
+					_glyph("waechter", c, col)
+					var acol := UITheme.LACQUER_LINE if game.arms(me) < int(game.cfg.guard.arms) else col
+					if alarm > 0.0:
+						acol = acol.lerp(Color("#ffd9cc"), alarm)
+					_arm(Vector2(rect.get_center().x - 8, rect.end.y - 11), 13.0, acol)
+					_txt(fb, Vector2(rect.get_center().x + 2, rect.end.y - 6), str(int(game.cfg.guard.arms)), 12, acol)
+				else:
+					_person(c + Vector2(-6, 2), 26.0, col)
+					_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)
+					_line([c + Vector2(13, -9), c + Vector2(13, 1)], col, 2.4)
+			2:
+				_glyph("abriss", c, Color(0.95, 0.62, 0.55) if prof_armed else col)
+			PROF_CLOSE:
+				_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.6)
+				_line([c + Vector2(8, -8), c + Vector2(-8, 8)], col, 2.6)
+
+
 ## Schild am Ziel unter dem Zeiger: Münze und Rest der Quelle, darunter die Arbeitsplätze (besetzt / frei).
 func _hover() -> void:
 	if hover.is_empty() or ghost != "":
@@ -1076,8 +1268,10 @@ func _hints() -> void:
 		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
 	elif ghost != "":
 		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
-	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0) or (bm_open and bm_sel >= 0):
+	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0) or (bm_open and bm_sel >= 0) or prof_sel >= 0:
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
+	elif not selected().is_empty():
+		_keys([[_key(&"up"), tr("Gebäude")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]])
 	elif not hover.is_empty():
 		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
 	else:
@@ -1108,6 +1302,7 @@ func _draw() -> void:
 	_folk()
 	_wehr()
 	_crests()
+	_profile()
 	_bar()
 	if finger:
 		_finger_buttons()
@@ -1166,6 +1361,17 @@ func layout_findings() -> Array[String]:
 		if bm.intersects(r):
 			out.append("Bau-Panel verdeckt eine feste Fläche")  # i18n: aus
 			break
+	# Das Profil steht links über der Leiste: ganz im Bild, verdeckt keine feste Fläche, Knöpfe in ihm.
+	var pr := prof_panel()
+	if not Rect2(Vector2.ZERO, size).encloses(pr):
+		out.append("Profil ragt aus dem Bild")  # i18n: aus
+	for r in below:
+		if pr.intersects(r):
+			out.append("Profil verdeckt eine feste Fläche")  # i18n: aus
+			break
+	for k in 4:
+		if not pr.encloses(prof_rect(k)) or prof_rect(k).size.y < 44.0 or prof_rect(k).size.x < 44.0:
+			out.append("Knopf %d des Profils" % k)  # i18n: aus
 	# Die Handelstafel steht am selben Ort und ist nie größer als die Schmucktafel.
 	if not pal_panel().encloses(tr_panel()):
 		out.append("Handelstafel größer als die Schmucktafel")  # i18n: aus
