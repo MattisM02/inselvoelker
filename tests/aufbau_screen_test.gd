@@ -103,6 +103,7 @@ func _ready() -> void:
 	await test_setup_and_cursor()
 	await test_ring_and_build()
 	await test_fields_trade_ability()
+	await test_coin_flight()
 	await test_pause_and_mouse()
 	await test_end()
 	await test_watch()
@@ -302,6 +303,107 @@ func test_fields_trade_ability() -> void:
 	g.px[0].charge = g.cooldown(0)
 	press(&"y")
 	eq(int(g.px[0].charge), 0, "Y setzt die Fähigkeit ein")
+
+
+## Rohstoff-Flug: Die Münze wartet neben ihrem Symbol, gleitet deckungsgleich hinein und wird zum Symbol; erst dann
+## zählt die Tafel. Dazu die Schriftgröße aus den Optionen: Zahlen wachsen, die Flächen bleiben frei.
+func test_coin_flight() -> void:
+	var g = scr.game
+	var hud = scr.hud
+	const CoinFlight = preload("res://scripts/view/coin_flight.gd")
+	const UITheme = preload("res://scripts/ui/ui_theme.gd")
+	hud.set_process(false)
+	hud._flights.clear()
+	hud._sym.clear()
+	hud._streak.clear()
+	g.players[0].res = [0, 0, 0, 0, 0]
+	var landed: Array = []
+	var on_land := func(p: int, r: int, streak: int): landed.append([p, r, streak])
+	hud.coin_landed.connect(on_land)
+	var goal: Vector2 = hud.coin_pos(0, Res.WOOD)
+	# Der Regelkern hat schon gezählt, die Tafel noch nicht.
+	g.players[0].res[Res.WOOD] = 1
+	check(hud.fly(Vector2(700, 420), 0, Res.WOOD), "die Münze fliegt")
+	eq(hud.shown_res(0, Res.WOOD), 0, "unterwegs zählt die Tafel die Münze noch nicht")
+	var f: Dictionary = hud._flights[0]
+	eq(hud.flight_pose(f).pos, Vector2(700, 420), "Start genau an der Brettstelle")
+	# Flug: ohne Sprung (kein Schritt weiter als 1/8 der Strecke bei 60 Bildern je Sekunde).
+	var prev: Vector2 = hud.flight_pose(f).pos
+	var far := 0.0
+	while float(f.t) + 1.0 / 60.0 < float(f.fly):
+		hud._fly_tick(1.0 / 60.0)
+		var q: Dictionary = hud.flight_pose(f)
+		far = maxf(far, prev.distance_to(q.pos))
+		prev = q.pos
+	check(far < Vector2(700, 420).distance_to(goal) / 6.0,"der Flug springt nicht (größter Schritt %.1f)" % far)
+	hud._fly_tick(float(f.fly) - float(f.t) + 0.001)
+	var wait: Dictionary = hud.flight_pose(f)
+	var off: Vector2 = wait.pos - goal
+	check(off.length() > 6.0 and off.length() < CoinFlight.NEAR * hud.COIN + 3.0, "angekommen wartet sie dicht neben dem Symbol (%.1f)" % off.length())
+	check(off.x < 0.0 and off.y < 0.0, "links über dem Symbol: Zahl und Nachbarmünze bleiben frei")
+	check(absf(float(wait.px) - hud.COIN) < hud.COIN * (CoinFlight.REST_PULSE + 0.01), "in der Größe des Symbols")
+	eq(hud.shown_res(0, Res.WOOD), 0, "wartend zählt sie noch nicht")
+	# Hineingleiten bis zum Bild der Übergabe: deckungsgleich auf dem Symbol.
+	for n in 200:
+		if bool(f.done):
+			break
+		hud._fly_tick(1.0 / 60.0)
+	check(bool(f.done), "die Münze kommt an")
+	var last: Dictionary = hud.flight_pose(f)
+	eq(last.pos, goal, "im Bild der Übergabe liegt sie genau auf dem Symbol")
+	eq(float(last.px), hud.COIN, "und ist genau so groß")
+	eq(float(last.shade), 0.0, "ohne Schatten")
+	eq(hud.shown_res(0, Res.WOOD), 0, "die Zahl springt erst im Bild danach")
+	check(landed.is_empty(), "noch kein Ton")
+	hud._fly_tick(1.0 / 60.0)
+	eq(hud.flights(), 0, "im nächsten Bild übernimmt das Symbol")
+	eq(hud.shown_res(0, Res.WOOD), 1, "jetzt zählt die Tafel")
+	eq(landed, [[0, Res.WOOD, 0]], "Ton bei der Ankunft")
+	check(hud.sym_grow(0, Res.WOOD) < 0.01, "das Symbol beginnt seinen Puls ohne Sprung")
+	hud._fly_tick(CoinFlight.PULSE_SECONDS * 0.4)
+	check(hud.sym_grow(0, Res.WOOD) > 0.05, "dann pulsiert es")
+	# Zweite Münze gleich danach: Der Puls springt nicht, der Ton steigt an.
+	var before: float = hud.sym_grow(0, Res.WOOD)
+	g.players[0].res[Res.WOOD] = 2
+	hud._land(0, Res.WOOD)
+	check(absf(hud.sym_grow(0, Res.WOOD) - before) < 0.001, "ein neuer Puls schließt ohne Sprung an den laufenden an")
+	eq(landed[-1], [0, Res.WOOD, 1], "die zweite Münze kurz danach klingt höher")
+	hud.reduced = true
+	check(not hud.fly(Vector2(700, 420), 0, Res.WOOD), "Bewegung reduziert: kein Flug")
+	eq(hud.shown_res(0, Res.WOOD), 2, "dann zählt die Tafel sofort")
+	eq(hud.sym_grow(0, Res.WOOD), 0.0, "und das Symbol wächst nicht")
+	hud.reduced = false
+	# Zwei warten zugleich: als flacher Stapel, jede an ihrem Platz.
+	g.players[0].res[Res.WOOD] = 4
+	hud.fly(Vector2(700, 420), 0, Res.WOOD)
+	hud.fly(Vector2(700, 420), 0, Res.WOOD)
+	eq(hud.shown_res(0, Res.WOOD), 2, "zwei unterwegs")
+	check(hud.wait_offset(0).length() > hud.wait_offset(1).length(), "die zweite wartet näher am Symbol")
+	# Zwischen den Tafeln (Handel): hebt deckungsgleich vom Symbol ab.
+	hud.fly_between(1, 0, Res.BRICK)
+	var lift: Dictionary = hud.flight_pose(hud._flights[-1])
+	eq(lift.pos, hud.coin_pos(1, Res.BRICK), "abgegebene Münze startet auf ihrem Symbol")
+	eq(float(lift.px), hud.COIN, "in dessen Größe")
+	for n in 400:
+		hud._fly_tick(1.0 / 60.0)
+	eq(hud.flights(), 0, "alle angekommen")
+	hud.coin_landed.disconnect(on_land)
+	# Schriftgröße aus den Optionen: Zahlen wachsen, nichts überdeckt sich, die Tafeln stehen fest.
+	var tile: Rect2 = hud.tile_rect(1)
+	var keep := UITheme.text_scale
+	var font: Font = UITheme.font_bold()
+	var small := BHud._fit(font, "7", 20, 100.0)
+	UITheme.text_scale = 1.3
+	check(BHud._fit(font, "7", 20, 100.0) > small, "größere Schrift wirkt im Aufbau (%d statt %d)" % [BHud._fit(font, "7", 20, 100.0), small])
+	check(hud.coin_step() > hud.COIN_STEP, "die Münzen rücken für die größeren Zahlen auseinander")
+	eq(hud.tile_rect(1), tile, "die Tafeln stehen fest")
+	var room: float = hud.coin_step() - hud.COIN - 1.0
+	check(font.get_string_size("12", HORIZONTAL_ALIGNMENT_LEFT, -1, BHud._fit(font, "12", 20, room)).x <= room, "zweistellige Zahlen reichen nicht in die Nachbarmünze")
+	hud.trade_open = true
+	check(hud.layout_findings().is_empty(), "Layout bei Schrift 130 %% in Ordnung: %s" % str(hud.layout_findings()))
+	hud.trade_open = false
+	UITheme.text_scale = keep
+	hud.set_process(true)
 
 
 func test_pause_and_mouse() -> void:
