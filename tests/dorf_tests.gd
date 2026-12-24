@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1099,3 +1099,38 @@ func _test_goal() -> void:
 	var plain := DGame.new()
 	check(plain.from_dict(_cfg, old), "alter Stand ohne Ziel lädt")
 	eq(plain.goal, "frei", "dann frei")
+
+
+## Völker: leichte, faire Vorteile, je einer pro Volk, alle aus der JSON-Datei.
+func _test_traits() -> void:
+	var g := DGame.new()
+	g.setup(_cfg, ["waldlaeufer", "bergvolk", "handelsliga", "seefahrerbund"], 7)
+	var tree: Dictionary = _cfg.nodes.tree
+	var rock: Dictionary = _cfg.nodes.rock
+	check(g.work_ticks(0, tree) < int(tree.ticks), "Waldläufer fällen schneller")
+	eq(g.work_ticks(1, tree), int(tree.ticks), "andere fällen normal")
+	check(g.work_ticks(1, rock) < int(rock.ticks), "Bergvolk bricht Erz schneller")
+	check(float(g.people_trait(1, "craft", 1.0)) < 1.0, "Bergvolk schmiedet schneller")
+	eq(g.carry(2), int(_cfg.islander.carry) + 1, "Handelsliga trägt eins mehr")
+	eq(g.carry(0), int(_cfg.islander.carry), "andere tragen normal")
+	var look := {"p": 3, "task": "idle"}
+	var other := {"p": 0, "task": "idle"}
+	check(g.sight_of(look) > g.sight_of(other), "Seefahrer sehen weiter")
+	# Wächter des Seefahrerbunds marschieren schneller (gleicher Weg, gleiche Zeit).
+	var a := {"p": 3, "task": "guard", "x": 0.0, "z": 0.0}
+	var b := {"p": 0, "task": "guard", "x": 0.0, "z": 0.0}
+	g._move(a, Vector2(0, 40), -1)
+	g._move(b, Vector2(0, 40), -1)
+	check(float(a.z) > float(b.z), "Seefahrer-Wächter marschieren schneller")
+	# Fair: Jedes Volk hat genau einen kleinen Vorteil, keiner mehr als 30 Prozent.
+	for id in _cfg.traits:
+		for key in _cfg.traits[id]:
+			var v = _cfg.traits[id][key]
+			if v is Dictionary:
+				for r in v:
+					check(absf(float(v[r]) - 1.0) <= 0.3, "%s %s klein" % [id, key])
+			elif key == "carry":
+				check(int(v) <= 1, "%s trägt höchstens eins mehr" % id)
+			else:
+				check(absf(float(v) - 1.0) <= 0.3, "%s %s klein" % [id, key])
+	eq((_cfg.traits as Dictionary).size(), 4, "alle vier Völker")

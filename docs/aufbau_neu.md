@@ -386,6 +386,21 @@ gleich; Test `_test_peoples`):
 - **Wappen:** oben neben der Wehr das eigene Wappen, rechts oben je Nachbar ein fester Platz mit Wappen und
   Bewohnerzahl.
 
+## Leichte Vorteile der Völker (eingebaut)
+
+Je Volk genau ein kleiner Vorteil, keiner über 25 Prozent, alle Werte unter `traits` in `data/dorf.json`
+(`d_game.gd`, Abschnitt „Völker“: `people_trait`, `work_ticks`, `carry`):
+
+| Volk | Vorteil |
+| --- | --- |
+| Waldläufer | fällen 20 % schneller |
+| Bergvolk | brechen Erz 20 % schneller, die Schmiede arbeitet 20 % schneller |
+| Handelsliga | Träger tragen eins mehr (5 statt 4) |
+| Seefahrerbund | sehen 25 % weiter (Nebel), Wächter marschieren 15 % schneller |
+
+Das gilt auch für Computer-Dörfer, und es ist im Stand und online gleich. Die Anführer (Helden-Bibliothek) kommen mit
+dem Kampf-Schritt dazu.
+
 ## Vier Völker mit eigenem Charakter (geplant)
 
 Bisher unterscheiden sich die Völker in Farbe, Form und Bauart der Häuser. Geplant ist je Volk ein eigener Zug, der
