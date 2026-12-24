@@ -16,6 +16,8 @@ const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
+const BBot = preload("res://scripts/aufbau/b_bot.gd")
+const BSave = preload("res://scripts/aufbau/b_save.gd")
 const TestSetup = preload("res://scripts/ui/test_setup.gd")
 const TextFit = preload("res://tools/text_fit.gd")
 const LayoutAudit = preload("res://tools/layout_audit.gd")
@@ -111,6 +113,9 @@ func _run() -> void:
 	await _classic()
 	await _after_save(saves)
 	await _archipel()
+	await _aufbau()
+	_clear_dir(saves.path_join("aufbau"))
+	DirAccess.remove_absolute(saves.path_join("aufbau"))
 	_clear_dir(saves)
 	DirAccess.remove_absolute(saves)
 	_finish()
@@ -433,6 +438,73 @@ func _archipel() -> void:
 	await _shot("archipel_siegtafel")
 
 
+# --- Aufbau --------------------------------------------------------------------------------
+
+func _aufbau() -> void:
+	var seats := [
+		{"device": InputRouter.KEYBOARD, "people": "bergvolk", "bot": false, "name": "Mattis"},
+		{"device": -10, "people": "handelsliga", "bot": true, "name": "", "level": "medium"},
+		{"device": -10, "people": "waldlaeufer", "bot": true, "name": "", "level": "medium"},
+		{"device": -10, "people": "seefahrerbund", "bot": true, "name": "", "level": "medium"},
+	]
+	_main._start_game(seats, {"mode": "aufbau", "speed": "normal", "board": "standard"})
+	await _frames(90)
+	var screen = _main._game
+	var g = screen.game
+	await _shot("aufbau_start")
+	# Startplätze: alle setzen sofort (der Mensch wie ein Computer), dann läuft die Partie.
+	var helper = BBot.new(g, 0, "medium")
+	while g.phase == "setup":
+		var p: int = g.setup_player()
+		var c: Array = (helper if p == 0 else screen.bots[p]).setup_choice()
+		g.setup_place(p, int(c[0]), int(c[1]))
+	screen.mode = "play"
+	await _frames(240)
+	# Die Computer ruhen, Vorräte und Angebote stehen fest: so zeigen die Bilder immer dasselbe.
+	screen.bots.clear()
+	for p in 4:
+		g.command(p, "withdraw", [])
+		g.players[p].res = [3, 2, 1, 2, 1]
+	g.command(1, "offer", [Res.BRICK, Res.WOOD])
+	g.command(3, "offer", [Res.WOOL, Res.ORE])
+	await _frames(20)
+	await _shot("aufbau_spiel")
+	# Bauring am eigenen Gebäude.
+	var own := -1
+	for v in g.buildings:
+		if int(g.buildings[v].player) == 0 and (own < 0 or int(v) < own):
+			own = int(v)
+	screen.cursor_kind = "vertex"
+	screen.cursor_id = own
+	_press(&"accept")
+	await _frames(20)
+	await _shot("aufbau_bauring")
+	_press(&"back")
+	await _frames(10)
+	# Handelstafel: Bank, Häfen und die Zeile der Mitspieler.
+	_press(&"lt")
+	screen.hud.trade_give = Res.WOOD
+	screen.hud.trade_get = Res.GRAIN
+	screen.hud.trade_row = 2
+	screen.hud.trade_slot = 1
+	await _frames(20)
+	await _shot("aufbau_handel")
+	_press(&"back")
+	await _frames(10)
+	screen.open_pause(InputRouter.KEYBOARD)
+	await _frames(30)
+	await _shot("aufbau_pause")
+	screen.close_pause()
+	await _frames(10)
+	# Siegtafel.
+	g.winner = 1
+	g.phase = "over"
+	screen._on_game_event("win", {"player": 1, "vp": g.vp(1)})
+	await _frames(60)
+	await _shot("aufbau_siegtafel")
+	BSave.delete()
+
+
 # --- Aufnehmen und prüfen ------------------------------------------------------------------
 
 func _shot(shot_name: String) -> void:
@@ -479,6 +551,11 @@ func _shot(shot_name: String) -> void:
 			findings.append("%s | %s | Text: %s" % [tag, shot_name, f])
 		for f in LayoutAudit.check(root):
 			findings.append("%s | %s | %s" % [tag, shot_name, f])
+		# Der Aufbau zeichnet sein HUD selbst (keine Controls): Er prüft seine Flächen selbst.
+		var own_hud = _main.get("_game").get("hud") if is_instance_valid(_main) and is_instance_valid(_main.get("_game")) else null
+		if own_hud != null and own_hud.has_method("layout_findings"):
+			for f in own_hud.layout_findings():
+				findings.append("%s | %s | %s" % [tag, shot_name, f])
 		var fc := LayoutAudit.focus_count(root)
 		focus_counts.append("%s %d" % [shot_name, fc])
 		if fc > 1 and not shot_name in FOCUS_ANY:

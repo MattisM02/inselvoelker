@@ -3,6 +3,7 @@
 	"day_seconds": 40,
 	"harvest_base_seconds": 360,
 	"walk_seconds": 4,
+	"offer_seconds": 20,
 	"build_seconds": {"road": 6, "settlement": 12, "city": 16, "landmark": 24},
 	"beds": {"settlement": 2, "city": 4},
 	"start_islanders": 2,
@@ -18,7 +19,7 @@
 	"peoples": {
 		"handelsliga": {"cooldown_days": 5, "storm_loss": 1},
 		"bergvolk": {"cooldown_days": 2, "bank_rate": 4, "shaft_speed": 3},
-		"waldlaeufer": {"cooldown_days": 3, "storm_harvest_half": true},
+		"waldlaeufer": {"cooldown_days": 4, "storm_harvest_half": true},
 		"seefahrerbund": {"cooldown_days": 5, "fish": 1, "fish_every_days": 4}
 	},
 	"bot": {
@@ -26,6 +27,7 @@
 		"actions": {"easy": 1, "medium": 1, "hard": 3},
 		"trade_gap": {"easy": 200.0, "medium": 60.0, "hard": 0.0},
 		"trade_finish": {"easy": 0, "medium": 0, "hard": 1},
-		"storm_guards": {"easy": 0, "medium": 3, "hard": 0}
+		"storm_guards": {"easy": 0, "medium": 3, "hard": 0},
+		"offer_gap": {"easy": 0.0, "medium": 90.0, "hard": 20.0}
 	}
 }

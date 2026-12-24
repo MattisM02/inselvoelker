@@ -35,6 +35,14 @@ func press(cmd: StringName) -> void:
 	InputRouter.pressed.emit(KB, cmd)
 
 
+## Mausklick an einer Stelle: Zeiger dorthin, dann das, was der Bildschirm dafür angemeldet hat.
+func click(pos: Vector2) -> void:
+	InputRouter.claim_pointer(&"")
+	InputRouter.pointer_moved.emit(pos)
+	if InputRouter._pointer_cmd != &"":
+		press(InputRouter._pointer_cmd)
+
+
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -243,8 +251,50 @@ func test_fields_trade_ability() -> void:
 	press(&"accept")
 	eq(g.players[0].res[Res.ORE], 1, "getauscht")
 	eq(scr.hud.trade_panel(), panel, "die Handelstafel steht fest")
+	# Mit den Mitspielern: dritte Zeile. Links anbieten, daneben die Angebote der anderen.
+	g.players[0].res = [2, 0, 0, 0, 0]
+	g.players[1].res = [0, 3, 0, 0, 0]
+	scr.hud.trade_give = Res.WOOD
+	scr.hud.trade_get = Res.BRICK
+	press(&"down")
+	eq(scr.hud.trade_row, 2, "runter zur Zeile der Mitspieler")
+	scr.hud.trade_slot = 0
+	press(&"accept")
+	check(g.has_offer(0), "A bietet den Mitspielern an")
+	eq(g.offer_of(0).give, Res.WOOD, "angeboten wird, was oben gewählt ist")
+	eq(scr.hud.trade_panel(), panel, "die Handelstafel steht fest (Angebot)")
+	press(&"accept")
+	check(not g.has_offer(0), "A zieht das eigene Angebot zurück")
+	check(g.command(1, "offer", [Res.BRICK, Res.WOOD]).ok, "ein Mitspieler bietet Lehm gegen Holz")
+	var slots: Array = []
+	for k in scr.hud.others().size() + 1:
+		slots.append(scr.hud.trade_slot_rect(k))
+	for a in slots.size():
+		check(panel.encloses(slots[a]), "Platz %d liegt in der Tafel" % a)
+		for b in range(a + 1, slots.size()):
+			check(not slots[a].intersects(slots[b]), "Plätze %d und %d überlappen nicht" % [a, b])
+	press(&"right")
+	eq(scr.hud.trade_slot, 1, "rechts steht der erste Mitspieler")
+	var flights: int = scr.hud.flights()
+	press(&"accept")
+	eq(g.players[0].res, [1, 1, 0, 0, 0], "angenommen: 1 Holz gegen 1 Lehm")
+	eq(g.players[1].res, [1, 2, 0, 0, 0], "der Mitspieler hat getauscht")
+	eq(scr.hud.flights(), flights + 2, "beide Rohstoffe fliegen zwischen den Tafeln")
+	press(&"accept")
+	eq(g.players[0].res, [1, 1, 0, 0, 0], "ohne Angebot passiert nichts")
 	press(&"back")
 	check(not scr.hud.trade_open, "Esc schließt den Handel")
+	# Mit der Maus: Das Schild am Mitspieler nimmt das Angebot an.
+	check(g.command(1, "offer", [Res.BRICK, Res.WOOD]).ok, "noch ein Angebot")
+	var tag: Rect2 = scr.hud.offer_rect(1)
+	eq(scr.hud.hit(tag.get_center()).get("what", ""), "offer", "das Schild ist anklickbar")
+	check(Rect2(Vector2.ZERO, scr.hud.size).encloses(tag), "das Schild liegt im Bild")
+	for i in g.players.size():
+		for j in range(i + 1, g.players.size()):
+			check(not scr.hud.offer_rect(i).intersects(scr.hud.offer_rect(j)), "Schilder %d und %d überlappen nicht" % [i, j])
+	click(tag.get_center())
+	eq(g.players[0].res, [0, 2, 0, 0, 0], "Klick nimmt an")
+	g.command(0, "withdraw", [])
 	# Fähigkeit.
 	g.px[0].charge = 0
 	press(&"y")

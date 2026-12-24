@@ -224,9 +224,13 @@ static func state_ok(g: BGame, d: Dictionary) -> bool:
 	for e in d.px:
 		if not e is Dictionary or not e.get("free_road") is bool:
 			return false
-		for k in ["charge", "market_until", "market_left", "shaft_until", "harvested"]:
+		for k in ["charge", "market_until", "market_left", "shaft_until", "harvested", "offer_until"]:
 			if not _int_in(e.get(k), 0, 1 << 40):
 				return false
+		# Angebot an die Mitspieler: beide Rohstoffe oder keiner.
+		if not _int_in(e.get("offer_give"), -1, Res.COUNT) or not _int_in(e.get("offer_get"), -1, Res.COUNT) \
+				or (e.offer_give < 0) != (e.offer_get < 0) or (e.offer_give >= 0 and e.offer_give == e.offer_get):
+			return false
 	for v in d.buildings:
 		var b = d.buildings[v]
 		if not _int_in(v, 0, nv) or not b is Dictionary or not _int_in(b.get("player"), 0, n) or not b.get("city") is bool:
