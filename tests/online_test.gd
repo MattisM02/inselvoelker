@@ -371,7 +371,6 @@ func test_lobby() -> void:
 	# Host stellt etwas um: Der Gast sieht es.
 	press(&"x")
 	check(await wait_for(func(): return gl._seats.size() == 3 and bool(gl._seats[2].get("bot", false))), "Gast sieht den Computer des Hosts")
-	press(&"accept")
 	await frames(2)
 	eq(banner.get_global_rect(), before, "die Code-Tafel hat sich nicht bewegt")
 
